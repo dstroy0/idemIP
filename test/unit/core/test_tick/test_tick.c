@@ -139,6 +139,9 @@ static size_t fake_rx_claim(const uint8_t **frame)
     *frame = rx_buf_at(g_eng_idx[k]);
     return g_eng_len[k];
 }
+static void fake_rx_open(void)
+{
+}
 static void fake_rx_release(const uint8_t *frame)
 {
     (void)frame;
@@ -183,6 +186,7 @@ static const IdemIpPhyDriver g_drv = {
     .link = fake_link,
     .mac = fake_mac,
     .rx_claim = fake_rx_claim,
+    .rx_open = fake_rx_open,
     .rx_release = fake_rx_release,
     .tx_claim = fake_tx_claim,
     .tx_commit = fake_tx_commit,

@@ -287,6 +287,9 @@ static inline void idemip_fake_phy_poll(IdemIpFakePhy *f)
         f->rx_claims++;                                                                                                \
         return (size_t)f->rx_len[slot];                                                                                \
     }                                                                                                                  \
+    static void idemip_fake_phy_rx_open_##port(void)                                                                   \
+    {                                                                                                                  \
+    }                                                                                                                  \
     static void idemip_fake_phy_rx_release_##port(const uint8_t *frame)                                                \
     {                                                                                                                  \
         IdemIpFakePhy *f = &g_idemip_fake_phy[port];                                                                   \
@@ -359,6 +362,7 @@ static inline void idemip_fake_phy_poll(IdemIpFakePhy *f)
     static const IdemIpPhyDriver idemip_fake_phy_drv_##port = {.link = idemip_fake_phy_link_##port,                    \
                                                                .mac = idemip_fake_phy_mac_##port,                      \
                                                                .rx_claim = idemip_fake_phy_rx_claim_##port,            \
+                                                               .rx_open = idemip_fake_phy_rx_open_##port,              \
                                                                .rx_release = idemip_fake_phy_rx_release_##port,        \
                                                                .tx_claim = idemip_fake_phy_tx_claim_##port,            \
                                                                .tx_commit = idemip_fake_phy_tx_commit_##port,          \

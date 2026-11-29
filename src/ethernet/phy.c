@@ -59,7 +59,8 @@ void idemip_phy_bind(uint8_t *work)
     {
         return;
     }
-    if (drv->link == NULL || drv->mac == NULL || drv->rx_claim == NULL || drv->rx_release == NULL ||
+    if (drv->link == NULL || drv->mac == NULL || drv->rx_claim == NULL || drv->rx_open == NULL ||
+        drv->rx_release == NULL ||
         drv->tx_claim == NULL || drv->tx_commit == NULL || drv->cache_invalidate == NULL || drv->cache_clean == NULL ||
         drv->mdio_read == NULL || drv->mdio_write == NULL)
     {
