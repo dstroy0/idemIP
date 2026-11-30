@@ -3751,22 +3751,10 @@ void test_a_reset_that_belongs_to_no_connection_is_not_answered_with_another(voi
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(rsts, ctr(IDEMIP_STAT_TCP_OUT_RSTS), "tcpOutRsts counted a reset never sent");
 }
 
-// The table itself, rather than one listener's backlog. RFC 9293 sec 3.10.7.2 opens a TCB for the SYN
-// that reaches SYN-RECEIVED, and a build has IDEMIP_TCP_PCBS of them for every listener, connection
-// and half-open connection at once. With none left the SYN takes nothing and is dropped without a
-// reset, for the reason the backlog case gives: the segment belongs to a listener that has no room
-// for it right now, and the peer's own retransmission is what recovers it.
-//
-// tcpAttemptFails stays where it was. RFC 1213 sec 6.5 counts there "the number of times TCP
-// connections have made a direct transition to the CLOSED state from either the SYN-SENT state or the
-// SYN-RCVD state, plus the number of times TCP connections have made a direct transition to the
-// LISTEN state from the SYN-RCVD state" - and no TCB existed here to transition anywhere.
-void test_a_syn_with_no_control_block_left_takes_no_connection(void)
+// Every remaining entry of the table taken by something that is not a listener's, until there are none.
+static void fill_the_table(void)
 {
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
-    listen_on(5001u);
-
-    // Every remaining entry taken by something that is not this listener's, until there are none.
     unsigned int taken = 0u;
     for (;;)
     {
@@ -3779,58 +3767,12 @@ void test_a_syn_with_no_control_block_left_takes_no_connection(void)
         taken++;
         TEST_ASSERT_TRUE_MESSAGE(taken <= (unsigned int)IDEMIP_TCP_PCBS, "the table never filled");
     }
-
-    const uint32_t fails = ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS);
-    const uint32_t opens = ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS);
-    const uint32_t rsts = ctr(IDEMIP_STAT_TCP_OUT_RSTS);
-    size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
-    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_NONE, IDEMIP_DISPATCH_IO(work_a)->pcb_kind,
-                                  "a SYN took a control block the table did not have");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(work_a)->drop);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, IDEMIP_DISPATCH_IO(work_a)->tcp_act,
-                                     "the listener's answer was left standing");
-    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_TCP) == 0u);
-    TEST_ASSERT_EQUAL_UINT32(opens, ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS));
-    TEST_ASSERT_EQUAL_UINT32(rsts, ctr(IDEMIP_STAT_TCP_OUT_RSTS));
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(fails, ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS),
-                                     "nothing transitioned, so nothing failed");
 }
 
-// The backlog the passive OPEN named, applied where a SYN would take a connection. listen_on asks
-// for two, so the third SYN from a fresh peer gets none: no TCB, no tcpPassiveOpens, and no reset -
-// sec 3.10.7.4 resets a segment that belongs to no connection, and this one belongs to a listener
-// with no room for it right now, so the peer's own retransmission is what recovers it. The TCB
-// opened before the refusal goes back, which the opens after it prove: five in the build, two held,
-// three left. One leaked and there would be two.
-void test_a_syn_past_the_listeners_backlog_takes_no_connection(void)
+// The free entries of the table. Each count takes them, and the case ends after it.
+static uint16_t free_entries(void)
 {
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
-    listen_on(5001u);
-
-    for (uint16_t port = 5000u; port < 5002u; port++)
-    {
-        size_t end = build_tcp4(g_frame, port, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
-        input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind,
-                                      "a SYN within the backlog was refused");
-    }
-
-    const uint32_t opens = ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS);
-    const uint32_t rsts = ctr(IDEMIP_STAT_TCP_OUT_RSTS);
-    size_t end = build_tcp4(g_frame, 5002u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
-    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_NONE, IDEMIP_DISPATCH_IO(work_a)->pcb_kind,
-                                  "a third SYN went past a backlog of two");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(work_a)->drop);
-    TEST_ASSERT_FALSE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_TCP) != 0u);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(opens, ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS),
-                                     "nothing transitioned to SYN-RECEIVED, so nothing is a passive open");
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(rsts, ctr(IDEMIP_STAT_TCP_OUT_RSTS),
-                                     "a listener with no room reset a peer it should have left to retransmit");
-
     uint16_t free_left = 0u;
     for (;;)
     {
@@ -3842,8 +3784,116 @@ void test_a_syn_past_the_listeners_backlog_takes_no_connection(void)
         }
         free_left++;
     }
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE((uint16_t)(IDEMIP_TCP_PCBS - 2u), free_left,
-                                     "the connection the refused SYN opened was never given back");
+    return free_left;
+}
+
+// The SYN that finds no room: no TCB, no tcpPassiveOpens and no reset, and a SYN,ACK with a cookie as its ISS (RFC
+// 4987 sec 3.6). @return the cookie.
+static uint32_t expect_a_cookie(uint32_t opens, uint32_t rsts)
+{
+    const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_NONE, io->pcb_kind, "a SYN with no room took a control block");
+    TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_TCP) != 0u);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_IN_ACT_ACK, io->tcp_act);
+    TEST_ASSERT_EQUAL_UINT16((uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), io->reply.flags);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(101u, io->reply.ack, "the SYN,ACK does not acknowledge the SYN");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(opens, ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS),
+                                     "nothing transitioned to SYN-RECEIVED, so nothing is a passive open");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(rsts, ctr(IDEMIP_STAT_TCP_OUT_RSTS), "a listener with no room sent a reset");
+    return io->reply.seq;
+}
+
+// The table itself, rather than one listener's backlog. RFC 9293 sec 3.10.7.2 opens a TCB for the SYN
+// that reaches SYN-RECEIVED, and a build has IDEMIP_TCP_PCBS of them for every listener, connection
+// and half-open connection at once. With none left the SYN takes nothing. It gets a SYN,ACK whose ISS
+// is a cookie (RFC 4987 sec 3.6), and the ACK of the peer brings the cookie back.
+//
+// tcpAttemptFails stays where it was. RFC 1213 sec 6.5 counts there "the number of times TCP
+// connections have made a direct transition to the CLOSED state from either the SYN-SENT state or the
+// SYN-RCVD state, plus the number of times TCP connections have made a direct transition to the
+// LISTEN state from the SYN-RCVD state" - and no TCB existed here to transition anywhere.
+void test_a_syn_with_no_control_block_left_gets_a_cookie(void)
+{
+    listen_on(5001u);
+    fill_the_table();
+
+    const uint32_t fails = ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS);
+    size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    (void)expect_a_cookie(ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS), ctr(IDEMIP_STAT_TCP_OUT_RSTS));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(fails, ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS),
+                                     "nothing transitioned, so nothing failed");
+}
+
+// The ACK brings a valid cookie back, and the table has no free TCB and no half-open one to recycle. The handshake
+// is complete, so no reset goes. The segment drops, and the retransmission of the peer finds a TCB later.
+void test_a_cookie_ack_with_no_control_block_drops_without_a_reset(void)
+{
+    listen_on(5001u);
+    fill_the_table();
+    size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    const uint32_t cookie = expect_a_cookie(ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS), ctr(IDEMIP_STAT_TCP_OUT_RSTS));
+
+    const uint32_t rsts = ctr(IDEMIP_STAT_TCP_OUT_RSTS);
+    end = build_tcp4(g_frame, 5000u, 5001u, 101u, cookie + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_NONE, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(work_a)->drop);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(rsts, ctr(IDEMIP_STAT_TCP_OUT_RSTS), "a complete handshake was reset");
+}
+
+// The backlog the passive OPEN named, applied where a SYN would take a connection. listen_on asks for two, so the
+// third SYN from a fresh peer gets no TCB: it gets a cookie. The TCB opened before the refusal goes back. The ACK of
+// that peer brings the cookie back. The backlog is still full of half-open connections, so the oldest of them goes
+// (RFC 4987 sec 3.4), and the connection of the cookie enters ESTABLISHED. Five TCBs in the build: one half-open and
+// one established after it, and three left.
+void test_a_cookie_ack_past_a_full_backlog_recycles_the_oldest_half_open_connection(void)
+{
+    listen_on(5001u);
+    for (uint16_t port = 5000u; port < 5002u; port++)
+    {
+        size_t end = build_tcp4(g_frame, port, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+        input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind,
+                                      "a SYN within the backlog was refused");
+    }
+
+    const uint32_t opens = ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS);
+    size_t end = build_tcp4(g_frame, 5002u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    const uint32_t cookie = expect_a_cookie(opens, ctr(IDEMIP_STAT_TCP_OUT_RSTS));
+
+    end = build_tcp4(g_frame, 5002u, 5001u, 101u, cookie + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind,
+                                  "a valid cookie opened no connection");
+    TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u,
+                             "the ACK of the cookie did not complete the handshake");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(opens + 1u, ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS),
+                                     "the connection of the cookie is one passive open");
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE((uint16_t)(IDEMIP_TCP_PCBS - 2u), free_entries(),
+                                     "the recycle or the refused SYN left a TCB behind");
+}
+
+// A cookie names the SYN that it answers. An ACK that carries it from another port, or for another sequence number,
+// is a bare ACK at a listener, and the second check of RFC 9293 sec 3.10.7.2 resets it.
+void test_a_cookie_does_not_open_a_connection_for_another_segment(void)
+{
+    listen_on(5001u);
+    fill_the_table();
+    size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    const uint32_t cookie = expect_a_cookie(ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS), ctr(IDEMIP_STAT_TCP_OUT_RSTS));
+
+    end = build_tcp4(g_frame, 5003u, 5001u, 101u, cookie + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_RST) != 0u,
+                             "a cookie from another port opened a connection");
+    end = build_tcp4(g_frame, 5000u, 5001u, 500u, cookie + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_RST) != 0u,
+                             "a cookie for another sequence number opened a connection");
 }
 
 // The second check: an ACK-bearing segment at a listener draws "<SEQ=SEG.ACK><CTL=RST>" and returns,

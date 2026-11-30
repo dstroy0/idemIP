@@ -738,6 +738,204 @@ static void d_tcp_reply(uint8_t *work, uint16_t pcb)
     }
 }
 
+// --- RFC 4987 sec 3.6 SYN cookies ---------------------------------------------------------------------------------
+
+// RFC 4987 sec 3.4, "Recycling the Oldest Half-Open TCB". A passive TCB in SYN-RECEIVED goes: one of @p listener, or
+// of any listener where @p listener is IDEMIP_TCP_PCB_NONE. The oldest is the TCB that sent the most SYN,ACK
+// retransmissions, and of those, the one whose timer ends first. Such a TCB has no user yet. Thus nothing above the
+// stack sees it go. @return true where one went.
+static embed_bool d_tcp_recycle(uint8_t *work, uint16_t listener)
+{
+    DispatchCtx *ctx = D_CTX(work);
+    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(ctx->tcp_pcb);
+    uint16_t oldest = IDEMIP_TCP_PCB_NONE;
+    uint8_t oldest_nrtx = 0u;
+    uint32_t oldest_deadline = 0u;
+    for (uint16_t pcb = 0u; pcb < IDEMIP_TCP_PCBS; pcb++)
+    {
+        tp->pcb_args.index = pcb;
+        TcpPcb.load(ctx->tcp_pcb);
+        if (tp->status != IDEMIP_OK || tp->state != IDEMIP_TCP_STATE_SYN_RECEIVED ||
+            tp->info.listener == IDEMIP_TCP_PCB_NONE ||
+            (listener != IDEMIP_TCP_PCB_NONE && tp->info.listener != listener))
+        {
+            continue;
+        }
+        if (oldest == IDEMIP_TCP_PCB_NONE || tp->ctl.nrtx > oldest_nrtx ||
+            (tp->ctl.nrtx == oldest_nrtx && (int32_t)(tp->ctl.rtx_deadline - oldest_deadline) < 0))
+        {
+            oldest = pcb;
+            oldest_nrtx = tp->ctl.nrtx;
+            oldest_deadline = tp->ctl.rtx_deadline;
+        }
+    }
+    if (oldest == IDEMIP_TCP_PCB_NONE)
+    {
+        return EMBED_FALSE;
+    }
+    tp->pcb_args.index = oldest;
+    TcpPcb.close(ctx->tcp_pcb);
+    return tp->status == IDEMIP_OK;
+}
+
+// The connection-id of the segment at @p seg, for a cookie or a cookie check.
+static void d_tcp_cookie_id(uint8_t *work, const uint8_t *seg, const uint8_t *local_ip, const uint8_t *remote_ip,
+                            uint8_t ip_version)
+{
+    DispatchCtx *ctx = D_CTX(work);
+    const DispatchIo *io = D_IO(work);
+    TcpIsnIo *isn = IDEMIP_TCP_ISN_IO(ctx->tcp_isn);
+    isn->gen_args.local_ip = local_ip;
+    isn->gen_args.remote_ip = remote_ip;
+    isn->gen_args.local_port = idemip_tcp_dst_port(seg);
+    isn->gen_args.remote_port = idemip_tcp_src_port(seg);
+    isn->gen_args.ip_version = ip_version;
+    isn->gen_args.now_ms = io->input_args.now_ms;
+}
+
+// RFC 4987 sec 3.6: a SYN that finds no free TCB, or a listener with its backlog full, gets a SYN,ACK whose ISS is a
+// cookie. The SYN leaves no state. The ACK of the client brings the cookie back, and the TCB opens then. The SYN,ACK
+// carries an MSS option alone. Thus the connection loses no option that the cookie does not hold.
+static void d_tcp_cookie_reply(uint8_t *work, const uint8_t *seg, const uint8_t *local_ip, const uint8_t *remote_ip,
+                               uint8_t ip_version)
+{
+    DispatchCtx *ctx = D_CTX(work);
+    DispatchIo *io = D_IO(work);
+    const TcpInIo *ti = IDEMIP_TCP_IN_IO(ctx->tcp_in);
+    TcpIsnIo *isn = IDEMIP_TCP_ISN_IO(ctx->tcp_isn);
+    io->pcb_kind = IDEMIP_DISPATCH_PCB_NONE;
+    d_tcp_cookie_id(work, seg, local_ip, remote_ip, ip_version);
+    isn->cookie_args.irs = ti->seg.seq;
+    isn->cookie_args.mss = (ti->opts.present & IDEMIP_TCP_IN_OPT_MSS) != 0u ? ti->opts.mss : 0u;
+    TcpIsn.cookie(ctx->tcp_isn);
+    if (isn->status != IDEMIP_OK)
+    {
+        io->tcp_act = 0u;
+        io->act &= ~(uint32_t)IDEMIP_DISPATCH_ACT_TCP;
+        d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_STAT_IF_IN_DISCARDS);
+        return;
+    }
+    io->reply.seq = isn->cookie_args.value;
+    io->reply.ack = ti->seg.seq + 1u;
+    io->reply.flags = (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK);
+    io->tcp_act = IDEMIP_TCP_IN_ACT_ACK;
+    io->act |= IDEMIP_DISPATCH_ACT_TCP;
+}
+
+/** @brief What a cookie check of a segment to a listener found. */
+typedef enum
+{
+    D_COOKIE_NONE = 0, ///< the segment carries no valid cookie; the LISTEN state takes it
+    D_COOKIE_OPEN,     ///< the cookie is valid, and a TCB in SYN-RECEIVED holds the connection
+    D_COOKIE_DROP,     ///< the cookie is valid, and no TCB or no place in the backlog is free
+} DCookie;
+
+// A segment to a listener with ACK, and with no SYN and no RST, can carry a cookie in SEG.ACK - 1, and the IRS is
+// SEG.SEQ - 1. A valid cookie opens a TCB in SYN-RECEIVED, as the third check of RFC 9293 sec 3.10.7.2 would have left
+// it with the cookie as the ISS. The caller then gives the segment to the SYN-RECEIVED state, which takes the ACK and
+// enters ESTABLISHED. With no free TCB, the TCB of the oldest half-open connection goes (RFC 4987 sec 3.4). The ACK of a
+// complete handshake is proof of a peer, and a half-open TCB is not.
+static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *seg, const uint8_t *local_ip, const uint8_t *remote_ip,
+                                 uint8_t ip_version, uint16_t listener, uint32_t listen_wnd, uint16_t *opened)
+{
+    DispatchCtx *ctx = D_CTX(work);
+    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(ctx->tcp_pcb);
+    TcpInIo *ti = IDEMIP_TCP_IN_IO(ctx->tcp_in);
+    if (ctx->tcp_isn == NULL ||
+        (ti->seg.flags & (IDEMIP_TCP_ACK | IDEMIP_TCP_SYN | IDEMIP_TCP_RST)) != (uint16_t)IDEMIP_TCP_ACK)
+    {
+        return D_COOKIE_NONE;
+    }
+    TcpIsnIo *isn = IDEMIP_TCP_ISN_IO(ctx->tcp_isn);
+    d_tcp_cookie_id(work, seg, local_ip, remote_ip, ip_version);
+    isn->cookie_args.value = ti->seg.ack - 1u;
+    isn->cookie_args.irs = ti->seg.seq - 1u;
+    TcpIsn.cookie_check(ctx->tcp_isn);
+    if (isn->status != IDEMIP_OK)
+    {
+        return D_COOKIE_NONE;
+    }
+    const uint32_t iss = isn->cookie_args.value;
+    const uint16_t mss = isn->cookie_args.mss;
+
+    tp->open_args.ip_version = ip_version;
+    TcpPcb.open(ctx->tcp_pcb);
+    if (tp->status != IDEMIP_OK)
+    {
+        if (!d_tcp_recycle(work, IDEMIP_TCP_PCB_NONE))
+        {
+            return D_COOKIE_DROP;
+        }
+        tp->open_args.ip_version = ip_version;
+        TcpPcb.open(ctx->tcp_pcb);
+        // Not measured: the recycle closed a TCB a moment ago, and nothing between the two calls takes one.
+        if (tp->status != IDEMIP_OK) // GCOVR_EXCL_BR_LINE
+        {
+            return D_COOKIE_DROP; // GCOVR_EXCL_LINE
+        }
+    }
+    const uint16_t pcb = tp->index;
+    tp->bind_args.index = pcb;
+    tp->bind_args.ip = local_ip;
+    tp->bind_args.port = idemip_tcp_dst_port(seg);
+    tp->bind_args.zone = 0u;
+    tp->bind_args.netif = D_IO(work)->netif;
+    TcpPcb.bind(ctx->tcp_pcb);
+    tp->connect_args.index = pcb;
+    tp->connect_args.ip = remote_ip;
+    tp->connect_args.port = idemip_tcp_src_port(seg);
+    tp->connect_args.zone = 0u;
+    tp->connect_args.netif = D_IO(work)->netif;
+    TcpPcb.connect(ctx->tcp_pcb);
+    tp->accept_args.index = pcb;
+    tp->accept_args.listener = listener;
+    TcpPcb.accept(ctx->tcp_pcb);
+    if (tp->status != IDEMIP_OK && d_tcp_recycle(work, listener))
+    {
+        tp->accept_args.index = pcb;
+        tp->accept_args.listener = listener;
+        TcpPcb.accept(ctx->tcp_pcb);
+    }
+    if (tp->status != IDEMIP_OK)
+    {
+        tp->pcb_args.index = pcb;
+        TcpPcb.close(ctx->tcp_pcb);
+        return D_COOKIE_DROP;
+    }
+    // TcpPcb.open gave the TCB its RFC 9293 sec 3.8.3 R2 thresholds, as for a SYN.
+    tp->pcb_args.index = pcb;
+    TcpPcb.load(ctx->tcp_pcb);
+    const uint8_t r2 = tp->ctl.r2;
+    const uint8_t r2_syn = tp->ctl.r2_syn;
+    // RFC 9293 sec 3.10.7.2 third: "Set RCV.NXT to SEG.SEQ+1, IRS is set to SEG.SEQ ... SND.NXT is set to ISS+1 and
+    // SND.UNA to ISS." The SYN had the sequence number IRS, and so this segment has IRS + 1.
+    ti->vars = (IdemIpTcpVars){0};
+    ti->ctl = (TcpPcbCtl){0};
+    ti->ctl.r2 = r2;
+    ti->ctl.r2_syn = r2_syn;
+    ti->vars.iss = iss;
+    ti->vars.irs = ti->seg.seq - 1u;
+    ti->vars.rcv_nxt = ti->seg.seq;
+    ti->vars.rcv_wnd = listen_wnd;
+    ti->vars.snd_una = iss;
+    ti->vars.snd_nxt = iss + 1u;
+    ti->vars.snd_wnd = ti->seg.wnd;
+    ti->vars.snd_wl1 = ti->vars.irs;
+    ti->vars.snd_wl2 = iss;
+    ti->ctl.max_snd_wnd = ti->seg.wnd;
+    ti->ctl.mss = mss;
+    ti->ctl.last_ack_sent = ti->vars.rcv_nxt;
+    ti->state = IDEMIP_TCP_STATE_SYN_RECEIVED;
+    d_tcp_store(work, pcb);
+    tp->pcb_args.index = pcb;
+    TcpPcb.load(ctx->tcp_pcb);
+    // RFC 1213 sec 6.5 tcpPassiveOpens: "The number of times TCP connections have made a direct transition to the
+    // SYN-RCVD state from the LISTEN state". The cookie makes that transition at this segment.
+    d_bump(work, IDEMIP_STAT_TCP_PASSIVE_OPENS);
+    *opened = pcb;
+    return D_COOKIE_OPEN;
+}
+
 // RFC 9293 sec 3.10.7, over the connection an arriving segment's four-tuple names.
 static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_ip, uint8_t ip_version)
 {
@@ -844,6 +1042,15 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         return;
     }
 
+    if (pcb == IDEMIP_TCP_PCB_NONE &&
+        d_tcp_cookie_open(work, seg, local_ip, remote_ip, ip_version, listener, listen_wnd, &pcb) == D_COOKIE_DROP)
+    {
+        // The handshake is complete, and no TCB can hold it now. No reset goes: the peer sends again, and a TCB can be
+        // free then.
+        io->pcb_kind = IDEMIP_DISPATCH_PCB_NONE;
+        d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_STAT_IF_IN_DISCARDS);
+        return;
+    }
     if (pcb == IDEMIP_TCP_PCB_NONE)
     {
         // RFC 9293 sec 3.10.7.2 LISTEN STATE. Only the third check creates anything: "The connection
@@ -908,13 +1115,11 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         TcpPcb.open(ctx->tcp_pcb);
         if (tp->status != IDEMIP_OK)
         {
+            // No TCB is free. The SYN gets a SYN,ACK with a cookie (RFC 4987 sec 3.6), and leaves no state.
             // RFC 1213 sec 6.5 tcpAttemptFails counts only "a direct transition to the CLOSED state
             // from either the SYN-SENT state or the SYN-RCVD state, plus ... to the LISTEN state from
             // the SYN-RCVD state". No TCB exists here, so no connection transitioned anywhere.
-            io->pcb_kind = IDEMIP_DISPATCH_PCB_NONE;
-            io->tcp_act = 0u;
-            io->act &= ~(uint32_t)IDEMIP_DISPATCH_ACT_TCP;
-            d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_STAT_IF_IN_DISCARDS);
+            d_tcp_cookie_reply(work, seg, local_ip, remote_ip, ip_version);
             return;
         }
         pcb = tp->index;
@@ -936,17 +1141,15 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         if (tp->status != IDEMIP_OK)
         {
             // The listener is already holding the connections its passive OPEN asked to hold, so
-            // this SYN gets none. The TCB opened for it goes back rather than becoming a connection
-            // the listener never agreed to, and the segment is dropped without a reset: sec 3.10.7.4
-            // resets a segment that belongs to no connection, and this one belongs to a listener
-            // that simply has no room right now. The peer's own retransmission is what recovers it.
-            // Not tcpAttemptFails, for the reason the open path above gives: nothing transitioned.
+            // this SYN gets no TCB. The TCB opened for it goes back rather than becoming a connection
+            // the listener never agreed to. The SYN gets a SYN,ACK with a cookie (RFC 4987 sec 3.6), and
+            // no reset: sec 3.10.7.4 resets a segment that belongs to no connection, and this one belongs
+            // to a listener that has no room now. The ACK of the client opens the TCB when it brings the
+            // cookie back. Not tcpAttemptFails, for the reason the open path above gives: nothing
+            // transitioned.
             tp->pcb_args.index = pcb;
             TcpPcb.close(ctx->tcp_pcb);
-            io->pcb_kind = IDEMIP_DISPATCH_PCB_NONE;
-            io->tcp_act = 0u;
-            io->act &= ~(uint32_t)IDEMIP_DISPATCH_ACT_TCP;
-            d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_STAT_IF_IN_DISCARDS);
+            d_tcp_cookie_reply(work, seg, local_ip, remote_ip, ip_version);
             return;
         }
         // TcpPcb.open gave the TCB its RFC 9293 sec 3.8.3 R2 thresholds. The scratch image starts with

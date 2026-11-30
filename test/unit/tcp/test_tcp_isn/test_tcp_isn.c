@@ -715,3 +715,118 @@ void test_a_generation_that_names_no_address_is_refused(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_TCP_ISN_IO(work_a)->status,
                                   "a sequence number was formed with no remote address");
 }
+
+// --- RFC 4987 sec 3.6 SYN cookies ------------------------------------------------
+
+// A reset, a seed and an aim: a generator that can make cookies.
+static void keyed(uint8_t *w)
+{
+    TcpIsn.reset(w);
+    IDEMIP_TCP_ISN_IO(w)->seed_args.key = g_key;
+    IDEMIP_TCP_ISN_IO(w)->seed_args.key_len = sizeof g_key;
+    TcpIsn.seed(w);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TCP_ISN_IO(w)->status);
+    aim(w);
+}
+
+// The cookie for an IRS and a client MSS, at the clock of aim().
+static uint32_t cookie_of(uint8_t *w, uint32_t irs, uint16_t mss)
+{
+    IDEMIP_TCP_ISN_IO(w)->cookie_args.irs = irs;
+    IDEMIP_TCP_ISN_IO(w)->cookie_args.mss = mss;
+    TcpIsn.cookie(w);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TCP_ISN_IO(w)->status);
+    return IDEMIP_TCP_ISN_IO(w)->cookie_args.value;
+}
+
+// The check of @p value for @p irs at the clock @p now_ms. The MSS that it names is in cookie_args.mss.
+static IdemIpStatus check_of(uint8_t *w, uint32_t value, uint32_t irs, uint32_t now_ms)
+{
+    IDEMIP_TCP_ISN_IO(w)->cookie_args.value = value;
+    IDEMIP_TCP_ISN_IO(w)->cookie_args.irs = irs;
+    IDEMIP_TCP_ISN_IO(w)->gen_args.now_ms = now_ms;
+    TcpIsn.cookie_check(w);
+    return IDEMIP_TCP_ISN_IO(w)->status;
+}
+
+void test_the_cookie_entries_survive_a_null_borrow(void)
+{
+    TcpIsn.cookie(NULL);
+    TcpIsn.cookie_check(NULL);
+    TEST_PASS();
+}
+
+// No key, no cookie: a cookie that anybody could compute would let anybody open a connection with no handshake.
+void test_a_cookie_before_a_seed_is_refused(void)
+{
+    TcpIsn.reset(work_a);
+    aim(work_a);
+    TcpIsn.cookie(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_ISN_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, check_of(work_a, 0u, 0u, 1000u));
+}
+
+// The ACK of the client brings the cookie back, and the check takes it and gives the MSS that the cookie names.
+void test_a_cookie_checks_and_gives_its_mss(void)
+{
+    keyed(work_a);
+    const uint32_t c = cookie_of(work_a, 0x12345678u, 1460u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, check_of(work_a, c, 0x12345678u, 1000u));
+    TEST_ASSERT_EQUAL_UINT16(1460u, IDEMIP_TCP_ISN_IO(work_a)->cookie_args.mss);
+}
+
+// RFC 4987 sec 3.6: the three bits name "an MSS selected by the server in response to the client's MSS option". The
+// value is the largest of the table that is not above the MSS of the client. No option is the default 536.
+void test_the_mss_of_a_cookie_is_the_largest_value_not_above_the_client(void)
+{
+    const uint16_t client[] = {0u, 536u, 1000u, 1300u, 1460u, 1500u, 9000u};
+    const uint16_t named[] = {536u, 536u, 536u, 1280u, 1460u, 1460u, 8960u};
+    for (size_t i = 0u; i < sizeof client / sizeof client[0]; i++)
+    {
+        keyed(work_a);
+        const uint32_t c = cookie_of(work_a, 7u, client[i]);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, check_of(work_a, c, 7u, 1000u));
+        TEST_ASSERT_EQUAL_UINT16(named[i], IDEMIP_TCP_ISN_IO(work_a)->cookie_args.mss);
+    }
+}
+
+// The MAC takes the IRS, the connection-id and the MSS bits. Thus a cookie for one SYN does not open another
+// connection, and a peer cannot raise the MSS that the cookie names.
+void test_a_cookie_does_not_check_for_another_syn(void)
+{
+    keyed(work_a);
+    const uint32_t c = cookie_of(work_a, 1000u, 536u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, check_of(work_a, c, 1001u, 1000u), "another IRS checked");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, check_of(work_a, c ^ (7u << 24), 1000u, 1000u), "other MSS bits checked");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, check_of(work_a, c ^ 1u, 1000u, 1000u), "another MAC checked");
+    aim(work_a);
+    IDEMIP_TCP_ISN_IO(work_a)->gen_args.remote_port = 81u;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, check_of(work_a, c, 1000u, 1000u), "another port checked");
+    aim(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, check_of(work_a, c, 1000u, 1000u));
+}
+
+// The check takes the counter of now and of the period before it. Thus a cookie of one period checks in the next,
+// and not in the one after that.
+void test_a_cookie_holds_for_its_period_and_the_next(void)
+{
+    const uint32_t period = 1u << IDEMIP_TCP_COOKIE_TIME_SHIFT;
+    keyed(work_a);
+    const uint32_t c = cookie_of(work_a, 42u, 536u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, check_of(work_a, c, 42u, 1000u + period));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, check_of(work_a, c, 42u, 1000u + (2u * period)));
+}
+
+// A cookie is a key of another generator only by chance, as two generators share no key.
+void test_a_cookie_of_one_key_does_not_check_under_another(void)
+{
+    static const uint8_t other_key[IDEMIP_TCP_ISN_SECRET_BYTES] = {1u};
+    keyed(work_a);
+    const uint32_t c = cookie_of(work_a, 42u, 536u);
+    TcpIsn.reset(work_b);
+    IDEMIP_TCP_ISN_IO(work_b)->seed_args.key = other_key;
+    IDEMIP_TCP_ISN_IO(work_b)->seed_args.key_len = sizeof other_key;
+    TcpIsn.seed(work_b);
+    aim(work_b);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, check_of(work_b, c, 42u, 1000u));
+}

@@ -305,6 +305,53 @@ static uint32_t tcp_isn_derive(uint8_t *work, size_t addr_len)
     return m + f;
 }
 
+// ---------------------------------------------------------------------------
+// The SYN cookie, RFC 4987 sec 3.6
+// ---------------------------------------------------------------------------
+
+// The connection-id, the key, the counter, the IRS and the MSS index go into the block, 61 octets at the widest.
+EMBED_STATIC_ASSERT(IDEMIP_TCP_ISN_BLOCK_BYTES >= (2u * IDEMIP_TCP_ISN_ADDR_BYTES) + 4u + IDEMIP_TCP_ISN_SECRET_BYTES + 9u,
+                    "the connection-id block is short of the connection-id, the key, the counter, the IRS and the MSS "
+                    "index of a SYN cookie");
+
+static const uint16_t tcp_isn_cookie_mss[IDEMIP_TCP_COOKIE_MSS_COUNT] = IDEMIP_TCP_COOKIE_MSS_TABLE;
+
+#define TCP_ISN_COOKIE_MAC_MASK 0x00FFFFFFu ///< the bottom 24 bits
+#define TCP_ISN_COOKIE_MSS_SHIFT 24u        ///< the next 3 bits
+#define TCP_ISN_COOKIE_TIME_SHIFT 27u       ///< the top 5 bits
+#define TCP_ISN_COOKIE_TIME_MASK 0x1Fu
+
+// The bottom 24 bits of a cookie: the PRF over the connection-id and the key, then the counter @p t, the IRS and the
+// MSS index @p mss_index. The block and the PRF state are scratch, and both are zeroed after the read.
+static uint32_t tcp_isn_cookie_mac(uint8_t *work, size_t addr_len, uint32_t t, uint32_t irs, uint8_t mss_index)
+{
+    size_t len = tcp_isn_lay(work, addr_len);
+    uint8_t *blk = TCP_ISN_BLOCK(work);
+    idemip_wr32(blk + len, t);
+    len += 4u;
+    idemip_wr32(blk + len, irs);
+    len += 4u;
+    blk[len] = mss_index;
+    len += 1u;
+    tcp_isn_prf(work, len);
+    const uint32_t mac = TCP_ISN_STATE(work)[0] & TCP_ISN_COOKIE_MAC_MASK;
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_TCP_ISN_OFF_BLOCK, .val = 0,
+               .bytes = (size_t)IDEMIP_TCP_ISN_BORROW - IDEMIP_TCP_ISN_OFF_BLOCK);
+    return mac;
+}
+
+// The length of the addresses of a cookie call, or 0 where the generator cannot take the call.
+static size_t tcp_isn_cookie_ready(const uint8_t *work)
+{
+    const TcpIsnIo *io = TCP_ISN_IO(work);
+    if (TCP_ISN_CTX(work)->ready != TCP_ISN_READY || !TCP_ISN_CTX(work)->keyed || io->gen_args.local_ip == NULL ||
+        io->gen_args.remote_ip == NULL)
+    {
+        return 0u;
+    }
+    return tcp_isn_addr_len(io->gen_args.ip_version);
+}
+
 // --- the entries -----------------------------------------------------------
 
 // The context, the connection-id block and the working set are contiguous from
@@ -374,6 +421,74 @@ void idemip_tcp_isn_generate(uint8_t *work)
     }
     io->isn = tcp_isn_derive(work, addr_len);
     io->status = IDEMIP_OK;
+}
+
+// RFC 4987 sec 3.6: the top 5 bits are the counter, the next 3 bits name an MSS, and the bottom 24 bits are the MAC.
+// The MSS is the largest value of the table that is not above the MSS of the client. A client with no MSS option has
+// the default of 536 (RFC 9293 sec 3.7.1), which is the first value.
+void idemip_tcp_isn_cookie(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpIsnIo *io = TCP_ISN_IO(work);
+    io->status = IDEMIP_ERR;
+    io->cookie_args.value = 0u;
+    const size_t addr_len = tcp_isn_cookie_ready(work);
+    if (addr_len == 0u)
+    {
+        return;
+    }
+    uint8_t mss_index = 0u;
+    for (uint8_t i = 1u; i < IDEMIP_TCP_COOKIE_MSS_COUNT; i++)
+    {
+        if (tcp_isn_cookie_mss[i] <= io->cookie_args.mss)
+        {
+            mss_index = i;
+        }
+    }
+    const uint32_t t = io->gen_args.now_ms >> IDEMIP_TCP_COOKIE_TIME_SHIFT;
+    const uint32_t mac = tcp_isn_cookie_mac(work, addr_len, t, io->cookie_args.irs, mss_index);
+    io->cookie_args.value = ((t & TCP_ISN_COOKIE_TIME_MASK) << TCP_ISN_COOKIE_TIME_SHIFT) |
+                            ((uint32_t)mss_index << TCP_ISN_COOKIE_MSS_SHIFT) | mac;
+    io->status = IDEMIP_OK;
+}
+
+// The counter of the cookie is the counter of now, or the one before it. The MAC over that counter, the IRS and the
+// MSS index of the cookie must be the bottom 24 bits of the cookie. Any other cookie is ERR, and gives no MSS.
+void idemip_tcp_isn_cookie_check(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpIsnIo *io = TCP_ISN_IO(work);
+    io->status = IDEMIP_ERR;
+    const uint32_t value = io->cookie_args.value;
+    io->cookie_args.mss = 0u;
+    const size_t addr_len = tcp_isn_cookie_ready(work);
+    if (addr_len == 0u)
+    {
+        return;
+    }
+    // Explicit cast narrows the index, which the mask holds below IDEMIP_TCP_COOKIE_MSS_COUNT
+    const uint8_t mss_index = (uint8_t)((value >> TCP_ISN_COOKIE_MSS_SHIFT) & (IDEMIP_TCP_COOKIE_MSS_COUNT - 1u));
+    const uint32_t now_t = io->gen_args.now_ms >> IDEMIP_TCP_COOKIE_TIME_SHIFT;
+    for (uint32_t age = 0u; age < 2u; age++)
+    {
+        const uint32_t t = now_t - age;
+        if ((t & TCP_ISN_COOKIE_TIME_MASK) != (value >> TCP_ISN_COOKIE_TIME_SHIFT))
+        {
+            continue;
+        }
+        if (tcp_isn_cookie_mac(work, addr_len, t, io->cookie_args.irs, mss_index) == (value & TCP_ISN_COOKIE_MAC_MASK))
+        {
+            io->cookie_args.mss = tcp_isn_cookie_mss[mss_index];
+            io->status = IDEMIP_OK;
+        }
+        return;
+    }
 }
 
 EMBED_END_DECLS

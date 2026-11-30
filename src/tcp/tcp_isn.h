@@ -94,6 +94,40 @@ typedef struct
 } TcpIsnGenArgs;
 
 /**
+ * @brief The period of the counter that a SYN cookie carries, as a shift of the millisecond clock: 65536 ms.
+ *
+ * RFC 4987 sec 3.6: "the top 5 bits are t mod 32, where t is a 32-bit time counter that increases every 64 seconds".
+ * A check takes the counter of now and of the period before it. Thus a cookie holds for 65 s at the least, and for
+ * 131 s at the most.
+ */
+#define IDEMIP_TCP_COOKIE_TIME_SHIFT 16u
+
+/** @brief The MSS values that the three MSS bits of a SYN cookie name, in rising order. */
+#define IDEMIP_TCP_COOKIE_MSS_TABLE {536u, 1220u, 1280u, 1360u, 1400u, 1440u, 1460u, 8960u}
+
+/** @brief The count of IDEMIP_TCP_COOKIE_MSS_TABLE, which three bits index. */
+#define IDEMIP_TCP_COOKIE_MSS_COUNT 8u
+
+/**
+ * @brief What a cookie and a cookie check take, and what they give.
+ *
+ * RFC 4987 sec 3.6: "the next 3 bits are an encoding of an MSS selected by the server in response to the client's
+ * MSS option, and the bottom 24 bits are a server-selected secret function of the client IP address and port number,
+ * the server IP address and port number, and t." The function here also takes the IRS, the sequence number of the
+ * SYN of the client. Thus a cookie names the SYN that it answers.
+ *
+ * @var TcpIsnCookieArgs::irs   the IRS: the sequence number of the SYN that the cookie answers
+ * @var TcpIsnCookieArgs::value the cookie: what a cookie gives as the ISS, and what a check reads, which is SEG.ACK - 1
+ * @var TcpIsnCookieArgs::mss   the MSS of the client that a cookie takes, and the MSS that a valid check gives
+ */
+typedef struct
+{
+    uint32_t irs;
+    uint32_t value;
+    uint16_t mss;
+} TcpIsnCookieArgs;
+
+/**
  * @brief The operands and results of a call, in the caller's borrow.
  *
  * Not on the namespace. An entry is a function of @c work alone, so everything a call reads and
@@ -101,7 +135,9 @@ typedef struct
  * of this.
  *
  * @var TcpIsnIo::seed_args the secret key a seed takes, and the tick M is counted from
- * @var TcpIsnIo::gen_args  the connection-id a generate hashes, and the clock it reads M from
+ * @var TcpIsnIo::gen_args  the connection-id a generate hashes, and the clock it reads M from. A cookie and a cookie
+ *                          check read the same connection-id and the same clock.
+ * @var TcpIsnIo::cookie_args what a cookie and a cookie check take and give
  * @var TcpIsnIo::status    what the call reports: OK, BUSY, or ERR
  * @var TcpIsnIo::isn       what a generate produced: M + F(localip, localport, remoteip, remoteport,
  *                          secretkey)
@@ -110,6 +146,7 @@ typedef struct
 {
     TcpIsnSeedArgs seed_args;
     TcpIsnGenArgs gen_args;
+    TcpIsnCookieArgs cookie_args;
 
     IdemIpStatus status;
     uint32_t isn;
@@ -172,12 +209,19 @@ typedef struct
  * @var TcpIsnNs::seed     take the secret key and the tick M is counted from
  * @var TcpIsnNs::generate build the connection-id, run the PRF over it, and report
  *                        M + F(...) in @ref TcpIsnIo::isn
+ * @var TcpIsnNs::cookie   the RFC 4987 sec 3.6 SYN cookie for the connection-id, the IRS and the MSS of the client,
+ *                        in @ref TcpIsnCookieArgs::value
+ * @var TcpIsnNs::cookie_check OK where @ref TcpIsnCookieArgs::value is a cookie of this key for the connection-id and
+ *                        the IRS, made in this period of the counter or the one before it. The MSS that it names is
+ *                        in @ref TcpIsnCookieArgs::mss.
  */
 typedef struct
 {
     void (*const reset)(uint8_t *work);
     void (*const seed)(uint8_t *work);
     void (*const generate)(uint8_t *work);
+    void (*const cookie)(uint8_t *work);
+    void (*const cookie_check)(uint8_t *work);
 } TcpIsnNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -186,6 +230,8 @@ typedef struct
 void idemip_tcp_isn_reset(uint8_t *work);
 void idemip_tcp_isn_seed(uint8_t *work);
 void idemip_tcp_isn_generate(uint8_t *work);
+void idemip_tcp_isn_cookie(uint8_t *work);
+void idemip_tcp_isn_cookie_check(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -197,8 +243,11 @@ void idemip_tcp_isn_generate(uint8_t *work);
  * caller loads the pointer and branches through it, because nothing at the call site says what it
  * holds.
  */
-EMBED_TABLE_STORAGE TcpIsnNs TcpIsn EMBED_UNUSED = {
-    .reset = idemip_tcp_isn_reset, .seed = idemip_tcp_isn_seed, .generate = idemip_tcp_isn_generate};
+EMBED_TABLE_STORAGE TcpIsnNs TcpIsn EMBED_UNUSED = {.reset = idemip_tcp_isn_reset,
+                                                   .seed = idemip_tcp_isn_seed,
+                                                   .generate = idemip_tcp_isn_generate,
+                                                   .cookie = idemip_tcp_isn_cookie,
+                                                   .cookie_check = idemip_tcp_isn_cookie_check};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_TCP
