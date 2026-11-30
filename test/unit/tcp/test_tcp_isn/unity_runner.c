@@ -43,6 +43,13 @@ extern void test_a_refused_seed_leaves_the_generator_unkeyed(void);
 extern void test_generate_reports_only_through_status_and_isn(void);
 extern void test_two_borrows_generate_in_their_own_spaces(void);
 extern void test_a_generation_that_names_no_address_is_refused(void);
+extern void test_the_cookie_entries_survive_a_null_borrow(void);
+extern void test_a_cookie_before_a_seed_is_refused(void);
+extern void test_a_cookie_checks_and_gives_its_mss(void);
+extern void test_the_mss_of_a_cookie_is_the_largest_value_not_above_the_client(void);
+extern void test_a_cookie_does_not_check_for_another_syn(void);
+extern void test_a_cookie_holds_for_its_period_and_the_next(void);
+extern void test_a_cookie_of_one_key_does_not_check_under_another(void);
 
 
 /*=======Mock Management=====*/
@@ -139,6 +146,13 @@ int main(void)
   run_test(test_generate_reports_only_through_status_and_isn, "test_generate_reports_only_through_status_and_isn", 664);
   run_test(test_two_borrows_generate_in_their_own_spaces, "test_two_borrows_generate_in_their_own_spaces", 682);
   run_test(test_a_generation_that_names_no_address_is_refused, "test_a_generation_that_names_no_address_is_refused", 698);
+  run_test(test_the_cookie_entries_survive_a_null_borrow, "test_the_cookie_entries_survive_a_null_borrow", 752);
+  run_test(test_a_cookie_before_a_seed_is_refused, "test_a_cookie_before_a_seed_is_refused", 760);
+  run_test(test_a_cookie_checks_and_gives_its_mss, "test_a_cookie_checks_and_gives_its_mss", 770);
+  run_test(test_the_mss_of_a_cookie_is_the_largest_value_not_above_the_client, "test_the_mss_of_a_cookie_is_the_largest_value_not_above_the_client", 780);
+  run_test(test_a_cookie_does_not_check_for_another_syn, "test_a_cookie_does_not_check_for_another_syn", 795);
+  run_test(test_a_cookie_holds_for_its_period_and_the_next, "test_a_cookie_holds_for_its_period_and_the_next", 811);
+  run_test(test_a_cookie_of_one_key_does_not_check_under_another, "test_a_cookie_of_one_key_does_not_check_under_another", 821);
 
   return UNITY_END();
 }
