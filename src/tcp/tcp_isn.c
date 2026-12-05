@@ -310,7 +310,8 @@ static uint32_t tcp_isn_derive(uint8_t *work, size_t addr_len)
 // ---------------------------------------------------------------------------
 
 // The connection-id, the key, the counter, the IRS and the MSS index go into the block, 61 octets at the widest.
-EMBED_STATIC_ASSERT(IDEMIP_TCP_ISN_BLOCK_BYTES >= (2u * IDEMIP_TCP_ISN_ADDR_BYTES) + 4u + IDEMIP_TCP_ISN_SECRET_BYTES + 9u,
+EMBED_STATIC_ASSERT(IDEMIP_TCP_ISN_BLOCK_BYTES >=
+                        (2u * IDEMIP_TCP_ISN_ADDR_BYTES) + 4u + IDEMIP_TCP_ISN_SECRET_BYTES + 9u,
                     "the connection-id block is short of the connection-id, the key, the counter, the IRS and the MSS "
                     "index of a SYN cookie");
 
@@ -423,7 +424,7 @@ void idemip_tcp_isn_generate(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-// RFC 4987 sec 3.6: the top 5 bits are the counter, the next 3 bits name an MSS, and the bottom 24 bits are the MAC.
+// RFC 4987 Appendix A: the top 5 bits are the counter, the next 3 bits name an MSS, and the bottom 24 bits are the MAC.
 // The MSS is the largest value of the table that is not above the MSS of the client. A client with no MSS option has
 // the default of 536 (RFC 9293 sec 3.7.1), which is the first value.
 void idemip_tcp_isn_cookie(uint8_t *work)

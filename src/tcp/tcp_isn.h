@@ -96,7 +96,8 @@ typedef struct
 /**
  * @brief The period of the counter that a SYN cookie carries, as a shift of the millisecond clock: 65536 ms.
  *
- * RFC 4987 sec 3.6: "the top 5 bits are t mod 32, where t is a 32-bit time counter that increases every 64 seconds".
+ * RFC 4987 Appendix A: "the top five bits come from a 32-bit counter value modulo 32, where the counter increases
+ * every 64 seconds".
  * A check takes the counter of now and of the period before it. Thus a cookie holds for 65 s at the least, and for
  * 131 s at the most.
  */
@@ -111,10 +112,10 @@ typedef struct
 /**
  * @brief What a cookie and a cookie check take, and what they give.
  *
- * RFC 4987 sec 3.6: "the next 3 bits are an encoding of an MSS selected by the server in response to the client's
- * MSS option, and the bottom 24 bits are a server-selected secret function of the client IP address and port number,
- * the server IP address and port number, and t." The function here also takes the IRS, the sequence number of the
- * SYN of the client. Thus a cookie names the SYN that it answers.
+ * RFC 4987 Appendix A: "the next 3 bits encode a usable MSS near to the one in the SYN, and the bottom 24 bits are a
+ * server-selected secret function of pair of IP addresses, the pair of port numbers, and the 32-bit counter used for
+ * the first 5 bits." The function here also takes the IRS, the sequence number of the SYN of the client. Thus a
+ * cookie names the SYN that it answers.
  *
  * @var TcpIsnCookieArgs::irs   the IRS: the sequence number of the SYN that the cookie answers
  * @var TcpIsnCookieArgs::value the cookie: what a cookie gives as the ISS, and what a check reads, which is SEG.ACK - 1
@@ -161,7 +162,8 @@ typedef struct
 // operand block and the context growing does not move either.
 
 #define IDEMIP_TCP_ISN_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_TCP_ISN_OFF_CTX (IDEMIP_TCP_ISN_OFF_IO + IDEMIP_ROUND_UP(sizeof(TcpIsnIo), IDEMIP_ALIGN)) ///< the secret key and M's base
+#define IDEMIP_TCP_ISN_OFF_CTX                                                                                         \
+    (IDEMIP_TCP_ISN_OFF_IO + IDEMIP_ROUND_UP(sizeof(TcpIsnIo), IDEMIP_ALIGN)) ///< the secret key and M's base
 
 /**
  * @brief The connection-id the PRF is fed, IDEMIP_TCP_ISN_BLOCK_BYTES octets.
@@ -244,10 +246,10 @@ void idemip_tcp_isn_cookie_check(uint8_t *work);
  * holds.
  */
 EMBED_TABLE_STORAGE TcpIsnNs TcpIsn EMBED_UNUSED = {.reset = idemip_tcp_isn_reset,
-                                                   .seed = idemip_tcp_isn_seed,
-                                                   .generate = idemip_tcp_isn_generate,
-                                                   .cookie = idemip_tcp_isn_cookie,
-                                                   .cookie_check = idemip_tcp_isn_cookie_check};
+                                                    .seed = idemip_tcp_isn_seed,
+                                                    .generate = idemip_tcp_isn_generate,
+                                                    .cookie = idemip_tcp_isn_cookie,
+                                                    .cookie_check = idemip_tcp_isn_cookie_check};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_TCP

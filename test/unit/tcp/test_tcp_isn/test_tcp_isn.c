@@ -775,8 +775,8 @@ void test_a_cookie_checks_and_gives_its_mss(void)
     TEST_ASSERT_EQUAL_UINT16(1460u, IDEMIP_TCP_ISN_IO(work_a)->cookie_args.mss);
 }
 
-// RFC 4987 sec 3.6: the three bits name "an MSS selected by the server in response to the client's MSS option". The
-// value is the largest of the table that is not above the MSS of the client. No option is the default 536.
+// RFC 4987 Appendix A: "the next 3 bits encode a usable MSS near to the one in the SYN". The value is the largest of
+// the table that is not above the MSS of the client. No option is the default 536.
 void test_the_mss_of_a_cookie_is_the_largest_value_not_above_the_client(void)
 {
     const uint16_t client[] = {0u, 536u, 1000u, 1300u, 1460u, 1500u, 9000u};
