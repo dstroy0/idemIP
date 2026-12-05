@@ -283,7 +283,7 @@ static uint8_t pkt[PKT_CAP];
 
 static void fill_addr(uint8_t *a, uint8_t tag)
 {
-    mmgr_zero_buf(a, IDEMIP_IP6_ADDR_LEN);
+    mmgr_buf_zero(a, IDEMIP_IP6_ADDR_LEN);
     a[0] = 0xFEu;
     a[1] = 0x80u;
     a[IDEMIP_IP6_ADDR_LEN - 1] = tag;
@@ -305,7 +305,7 @@ typedef struct
 
 static size_t build_frag_ctx(const BuildFragArgs *args)
 {
-    mmgr_zero_buf(pkt, PKT_CAP);
+    mmgr_buf_zero(pkt, PKT_CAP);
     IdemIpIp6BuildArgs a;
     a.src = args->src;
     a.dst = args->dst;

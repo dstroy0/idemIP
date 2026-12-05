@@ -66,7 +66,7 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_ip4_reass);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_zero_buf(g_hdr, sizeof g_hdr);
+    mmgr_buf_zero(g_hdr, sizeof g_hdr);
 }
 
 void tearDown(void)
@@ -266,7 +266,7 @@ static uint8_t * frag_full_ctx(const FragFullArgs *args)
 {
     uint8_t *h = g_frags[args->slot];
     IdemIpIp4Fields f;
-    mmgr_zero_buf(h, FRAG_BUF);
+    mmgr_buf_zero(h, FRAG_BUF);
     f = (IdemIpIp4Fields){0};
     f.tos = 0u;
     f.total_len = (uint16_t)((uint16_t)(args->ihl * 4u) + args->data_len);

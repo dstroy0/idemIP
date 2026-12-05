@@ -46,7 +46,7 @@ static void put16(uint8_t *p, uint16_t v)
 // type, code, the whole unused word, then a quoted header of ihl words carrying dst, tos and total.
 static size_t build(uint8_t type, uint8_t code, uint32_t unused, uint8_t ihl, uint8_t tos, uint16_t total, uint32_t dst)
 {
-    mmgr_zero_buf(g_msg, sizeof g_msg);
+    mmgr_buf_zero(g_msg, sizeof g_msg);
     g_msg[0] = type;
     g_msg[1] = code;
     put16(g_msg + 2, 0u); // checksum, not this module's
@@ -92,7 +92,7 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_pmtu4);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_zero_buf(g_msg, sizeof g_msg);
+    mmgr_buf_zero(g_msg, sizeof g_msg);
 }
 
 void tearDown(void)

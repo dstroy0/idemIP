@@ -61,7 +61,7 @@
 
 // The memory entries in this tree are MMgr's, called by their own names. memor works on memory on
 // the grain of a word. proxim moves bytes at any address. locus_carcerum gives the borrows and
-// mmgr_zero_buf. Through mmgr.h they also bring the embedded_types names: the dispatch tables, the
+// mmgr_buf_zero. Through mmgr.h they also bring the embedded_types names: the dispatch tables, the
 // call shape, the truth value and the word.
 #include "locus_carcerum/locus_carcerum.h"
 #include "memoria_operor/memoria_operor.h"
@@ -220,12 +220,12 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 // IPv4
 // ---------------------------------------------------------------------------
 
-/** @brief lwIP ARP_TABLE_SIZE. */
+/** @brief Rows of the ARP table (RFC 826). */
 #ifndef IDEMIP_ARP_ENTRIES
 #define IDEMIP_ARP_ENTRIES 10u
 #endif
 
-/** @brief lwIP ARP_MAXAGE, seconds an entry survives without use (RFC 1122 sec 2.3.2.1). */
+/** @brief Seconds an entry survives without use (RFC 1122 sec 2.3.2.1). */
 #ifndef IDEMIP_ARP_MAXAGE_S
 #define IDEMIP_ARP_MAXAGE_S 300u
 #endif
@@ -236,17 +236,16 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 #endif
 
 /**
- * @brief lwIP ARP_MAXPENDING, seconds a row waits for the ar$sha a REQUEST is out for.
+ * @brief Seconds a row waits for the ar$sha a REQUEST is out for.
  *
- * lwIP etharp.c ARP_MAXPENDING is 5, and etharp_tmr ages a row once per ARP_TMR_INTERVAL of 1000 ms,
- * so the pending life is 5 seconds. RFC 826 "Related issue" states the bound without a number: "If a
- * REPLY is not seen in a short amount of time, the entry is deleted."
+ * The sweep ages a row once per IDEMIP_ARP_TMR_INTERVAL_MS. RFC 826 "Related issue" states the bound
+ * without a number: "If a REPLY is not seen in a short amount of time, the entry is deleted."
  */
 #ifndef IDEMIP_ARP_MAXPENDING_S
 #define IDEMIP_ARP_MAXPENDING_S 5u
 #endif
 
-/** @brief lwIP ARP_TMR_INTERVAL, milliseconds between two sweeps of the table. */
+/** @brief Milliseconds between two sweeps of the table. */
 #ifndef IDEMIP_ARP_TMR_INTERVAL_MS
 #define IDEMIP_ARP_TMR_INTERVAL_MS 1000u
 #endif
@@ -263,7 +262,7 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 #define IDEMIP_IP4_REASS_FRAGS 12u
 #endif
 
-/** @brief lwIP MEMP_NUM_REASSDATA, datagrams reassembled at once (RFC 791 sec 3.2). */
+/** @brief Datagrams reassembled at once (RFC 791 sec 3.2). */
 #ifndef IDEMIP_IP4_REASS_DATAGRAMS
 #define IDEMIP_IP4_REASS_DATAGRAMS 5u
 #endif
@@ -277,7 +276,7 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
  */
 #define IDEMIP_IP4_REASS_HOLES (IDEMIP_IP4_REASS_DATAGRAMS + IDEMIP_IP4_REASS_FRAGS)
 
-/** @brief lwIP IP_TMR_INTERVAL, milliseconds between two reassembly timeout sweeps. */
+/** @brief Milliseconds between two reassembly timeout sweeps. */
 #ifndef IDEMIP_IP_TMR_INTERVAL_MS
 #define IDEMIP_IP_TMR_INTERVAL_MS 1000u
 #endif
@@ -378,7 +377,7 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 #define IDEMIP_PAD_THREADS 2u
 #endif
 
-/** @brief lwIP IP_DEFAULT_TTL. */
+/** @brief The Time to Live of an IPv4 datagram that this host sends (RFC 791 sec 3.1). */
 #ifndef IDEMIP_IP_DEFAULT_TTL
 #define IDEMIP_IP_DEFAULT_TTL 255u
 #endif
@@ -441,7 +440,7 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 #define IDEMIP_ACD_DEFEND_INTERVAL_MS 10000u
 #endif
 
-/** @brief lwIP ACD_TMR_INTERVAL, milliseconds between two probe/announce/defend ticks. */
+/** @brief Milliseconds between two probe/announce/defend ticks. */
 #ifndef IDEMIP_ACD_TMR_INTERVAL_MS
 #define IDEMIP_ACD_TMR_INTERVAL_MS 100u
 #endif
@@ -478,7 +477,7 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 #define IDEMIP_IGMP_V1_ROUTER_PRESENT_MS 400000u
 #endif
 
-/** @brief lwIP IGMP_TMR_INTERVAL. Deadlines are held in milliseconds, so this scales nothing. */
+/** @brief Milliseconds between two IGMP ticks. Deadlines are held in milliseconds, so this scales nothing. */
 #ifndef IDEMIP_IGMP_TMR_INTERVAL_MS
 #define IDEMIP_IGMP_TMR_INTERVAL_MS 100u
 #endif
@@ -498,22 +497,22 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 // IPv6
 // ---------------------------------------------------------------------------
 
-/** @brief lwIP LWIP_ND6_NUM_NEIGHBORS (RFC 4861 sec 5.1 Neighbor Cache). */
+/** @brief Entries of the Neighbor Cache (RFC 4861 sec 5.1). */
 #ifndef IDEMIP_ND6_NUM_NEIGHBORS
 #define IDEMIP_ND6_NUM_NEIGHBORS 10u
 #endif
 
-/** @brief lwIP LWIP_ND6_NUM_DESTINATIONS (RFC 4861 sec 5.1 Destination Cache). */
+/** @brief Entries of the Destination Cache (RFC 4861 sec 5.1). */
 #ifndef IDEMIP_ND6_NUM_DESTINATIONS
 #define IDEMIP_ND6_NUM_DESTINATIONS 10u
 #endif
 
-/** @brief lwIP LWIP_ND6_NUM_PREFIXES (RFC 4861 sec 5.1 Prefix List). */
+/** @brief Entries of the Prefix List (RFC 4861 sec 5.1). */
 #ifndef IDEMIP_ND6_NUM_PREFIXES
 #define IDEMIP_ND6_NUM_PREFIXES 5u
 #endif
 
-/** @brief lwIP LWIP_ND6_NUM_ROUTERS (RFC 4861 sec 5.1 Default Router List). */
+/** @brief Entries of the Default Router List (RFC 4861 sec 5.1). */
 #ifndef IDEMIP_ND6_NUM_ROUTERS
 #define IDEMIP_ND6_NUM_ROUTERS 3u
 #endif
@@ -523,7 +522,7 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 #define IDEMIP_ND6_PENDING 4u
 #endif
 
-/** @brief lwIP ND6_TMR_INTERVAL, milliseconds between two sweeps of the neighbor cache. */
+/** @brief Milliseconds between two sweeps of the neighbor cache. */
 #ifndef IDEMIP_ND6_TMR_INTERVAL_MS
 #define IDEMIP_ND6_TMR_INTERVAL_MS 1000u
 #endif
@@ -533,7 +532,7 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 #define IDEMIP_IP6_REASS_FRAGS 8u
 #endif
 
-/** @brief Datagrams reassembled at once, lwIP MEMP_NUM_REASSDATA (RFC 8200 sec 4.5). */
+/** @brief Datagrams reassembled at once (RFC 8200 sec 4.5). */
 #ifndef IDEMIP_IP6_REASS_DATAGRAMS
 #define IDEMIP_IP6_REASS_DATAGRAMS 5u
 #endif
@@ -557,7 +556,7 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 #define IDEMIP_IP6_ADDRESSES 4u
 #endif
 
-/** @brief lwIP MEMP_NUM_MLD6_GROUP (RFC 2710). */
+/** @brief Multicast addresses that this host listens to (RFC 2710). */
 #ifndef IDEMIP_MLD6_GROUPS
 #define IDEMIP_MLD6_GROUPS 4u
 #endif
@@ -644,7 +643,7 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 #define IDEMIP_ND6_MIN_RANDOM(x) ((x) >> 1)
 #define IDEMIP_ND6_MAX_RANDOM(x) ((x) + ((x) >> 1))
 
-/** @brief lwIP MLD6_TMR_INTERVAL. Deadlines are held in milliseconds, so this scales nothing. */
+/** @brief Milliseconds between two MLD ticks. Deadlines are held in milliseconds, so this scales nothing. */
 #ifndef IDEMIP_MLD6_TMR_INTERVAL_MS
 #define IDEMIP_MLD6_TMR_INTERVAL_MS 100u
 #endif
@@ -657,9 +656,8 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
  * value chosen uniformly from the interval [0, [Unsolicited Report Interval] ]", and sec 4 gives the
  * purpose: "To cover the possibility of the initial Report being lost or damaged, it is recommended
  * that it be repeated once or twice after short delays [Unsolicited Report Interval]." sec 7 opens
- * "Most of these timers are configurable", so this takes lwIP's
- * MLD6_JOIN_DELAYING_MEMBER_TMR_MS rather than sec 7.10's 10-second default; the draw over it is
- * what spreads two nodes joining at the same instant.
+ * "Most of these timers are configurable", so this takes 500 ms in place of sec 7.10's 10-second
+ * default; the draw over it is what spreads two nodes joining at the same instant.
  */
 #ifndef IDEMIP_MLD6_JOIN_DELAY_MS
 #define IDEMIP_MLD6_JOIN_DELAY_MS 500u
@@ -678,7 +676,7 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 #define IDEMIP_MLD6_DONE_ALWAYS 0
 #endif
 
-/** @brief lwIP MLD6_HL: RFC 2710 sec 3 puts every MLD message at hop limit 1. */
+/** @brief The hop limit of an MLD message: RFC 2710 sec 3 puts every MLD message at hop limit 1. */
 #ifndef IDEMIP_MLD6_HL
 #define IDEMIP_MLD6_HL 1u
 #endif
@@ -738,17 +736,17 @@ EMBED_STATIC_ASSERT(IDEMIP_ICMP6_ERR_BUCKET != 0u,
 // Transport
 // ---------------------------------------------------------------------------
 
-/** @brief lwIP MEMP_NUM_TCP_PCB. */
+/** @brief TCBs (RFC 9293 sec 3.3.1), each one connection. */
 #ifndef IDEMIP_TCP_PCBS
 #define IDEMIP_TCP_PCBS 5u
 #endif
 
-/** @brief lwIP MEMP_NUM_TCP_PCB_LISTEN. */
+/** @brief Listening bindings, each one local port in the LISTEN state. */
 #ifndef IDEMIP_TCP_LISTEN_PCBS
 #define IDEMIP_TCP_LISTEN_PCBS 8u
 #endif
 
-/** @brief lwIP MEMP_NUM_TCP_SEG. */
+/** @brief TCP segments held across all connections. */
 #ifndef IDEMIP_TCP_SEGS
 #define IDEMIP_TCP_SEGS 16u
 #endif
@@ -758,12 +756,12 @@ EMBED_STATIC_ASSERT(IDEMIP_ICMP6_ERR_BUCKET != 0u,
 #define IDEMIP_TCP_OOSEQ_SEGS 4u
 #endif
 
-/** @brief lwIP TCP_MSS. */
+/** @brief The Maximum Segment Size that this host sends (RFC 9293 sec 3.7.1). */
 #ifndef IDEMIP_TCP_MSS
 #define IDEMIP_TCP_MSS 536u
 #endif
 
-/** @brief lwIP TCP_WND. */
+/** @brief The receive window of a connection, in octets (RFC 9293 sec 3.8.6). */
 #ifndef IDEMIP_TCP_WND
 #define IDEMIP_TCP_WND (4u * IDEMIP_TCP_MSS)
 #endif
@@ -774,7 +772,7 @@ EMBED_STATIC_ASSERT(IDEMIP_ICMP6_ERR_BUCKET != 0u,
  *
  * SHLD-11: "The value of R2 SHOULD correspond to at least 100 seconds." RFC 6298 (5.5) doubles RTO on
  * each expiry from IDEMIP_TCP_RTO_INIT_MS, bounded by IDEMIP_TCP_RTO_MAX_MS, so the twelfth expiry
- * falls far past that. lwIP TCP_MAXRTX.
+ * falls far past that.
  */
 #ifndef IDEMIP_TCP_MAXRTX
 #define IDEMIP_TCP_MAXRTX 12u
@@ -792,7 +790,7 @@ EMBED_STATIC_ASSERT(IDEMIP_ICMP6_ERR_BUCKET != 0u,
 #define IDEMIP_TCP_SYNMAXRTX 8u
 #endif
 
-/** @brief lwIP TCP_TMR_INTERVAL. */
+/** @brief Milliseconds between two TCP timer ticks. */
 #ifndef IDEMIP_TCP_TMR_INTERVAL_MS
 #define IDEMIP_TCP_TMR_INTERVAL_MS 250u
 #endif
@@ -966,8 +964,7 @@ EMBED_STATIC_ASSERT(IDEMIP_ICMP6_ERR_BUCKET != 0u,
 /**
  * @brief Octets one held name spans, terminator included.
  *
- * RFC 1035 sec 2.3.4 size limits: "names 255 octets or less". lwIP DNS_MAX_NAME_LENGTH is the same
- * 256 with the terminator.
+ * RFC 1035 sec 2.3.4 size limits: "names 255 octets or less". The terminator makes 256.
  */
 #ifndef IDEMIP_DNS_NAME_MAX
 #define IDEMIP_DNS_NAME_MAX 256u
@@ -976,22 +973,22 @@ EMBED_STATIC_ASSERT(IDEMIP_ICMP6_ERR_BUCKET != 0u,
 /** @brief Names held: one per outstanding query, one per cached answer. */
 #define IDEMIP_DNS_NAMES (IDEMIP_DNS_QUERIES + IDEMIP_DNS_ENTRIES)
 
-/** @brief lwIP DNS_TMR_INTERVAL, milliseconds between two retry sweeps. */
+/** @brief Milliseconds between two retry sweeps. */
 #ifndef IDEMIP_DNS_TMR_INTERVAL_MS
 #define IDEMIP_DNS_TMR_INTERVAL_MS 1000u
 #endif
 
-/** @brief lwIP DHCP_FINE_TIMER_MSECS, the request retransmission tick (RFC 2131 sec 4.1). */
+/** @brief The request retransmission tick (RFC 2131 sec 4.1). */
 #ifndef IDEMIP_DHCP4_FINE_TIMER_MS
 #define IDEMIP_DHCP4_FINE_TIMER_MS 500u
 #endif
 
-/** @brief lwIP DHCP_COARSE_TIMER_SECS, the T1 and T2 lease tick (RFC 2131 sec 4.4.5). */
+/** @brief The T1 and T2 lease tick (RFC 2131 sec 4.4.5). */
 #ifndef IDEMIP_DHCP4_COARSE_TIMER_MS
 #define IDEMIP_DHCP4_COARSE_TIMER_MS 60000u
 #endif
 
-/** @brief lwIP DHCP6_TIMER_MSECS, the retransmission tick (RFC 8415 sec 15). */
+/** @brief The retransmission tick (RFC 8415 sec 15). */
 #ifndef IDEMIP_DHCP6_TIMER_MS
 #define IDEMIP_DHCP6_TIMER_MS 500u
 #endif
@@ -1009,8 +1006,7 @@ EMBED_STATIC_ASSERT(IDEMIP_ICMP6_ERR_BUCKET != 0u,
 /**
  * @brief Timeouts the list carries at once.
  *
- * lwIP MEMP_NUM_SYS_TIMEOUT is LWIP_NUM_SYS_TIMEOUT_INTERNAL, one deadline per active service
- * summed over the enabled features. The same sum here: one for TCP; three under IPv4 for
+ * One deadline for each active service, summed over the enabled features: one for TCP; three under IPv4 for
  * reassembly, ARP and IGMP; four under IPv6 for ND, reassembly, MLD and DAD; one for DNS; and four
  * per interface for ACD, AutoIP, DHCPv4 and DHCPv6.
  */
@@ -1038,7 +1034,7 @@ EMBED_STATIC_ASSERT(IDEMIP_ICMP6_ERR_BUCKET != 0u,
  *                                  IN THE .c MUST BE PADDED TO 1 << SHIFT, and the .c must assert
  *                                  sizeof(entry) == (1u << SHIFT), so an index is (i << SHIFT) and
  *                                  never (i * sizeof). Each width below is the field list the RFC
- *                                  or the lwIP struct names, rounded up to a power of two.
+ *                                  names, rounded up to a power of two.
  *   a count                        from the sections above, so capacity and footprint move together.
  *
  * The borrow IS the instance, so a unit whose state the RFC puts on one interface has one borrow per
@@ -1232,8 +1228,8 @@ EMBED_STATIC_ASSERT(IDEMIP_ICMP6_ERR_BUCKET != 0u,
 #define IDEMIP_AUTOIP_BORROW (IDEMIP_AUTOIP_CTX_BYTES)
 
 // --- igmp: RFC 2236 ------------------------------------------------------------------------------
-// One table across interfaces, as lwIP MEMP_NUM_IGMP_GROUP counts "The number of multicast groups
-// whose network interfaces can be members at the same time". An entry holds the group address, the
+// One table across interfaces: the count is the multicast groups that the interfaces can be members of at the same
+// time. An entry holds the group address, the
 // interface index, the RFC 2236 sec 6 state, the last-reporter flag, and the report deadline.
 #ifndef IDEMIP_IGMP_ENTRY_SHIFT
 #define IDEMIP_IGMP_ENTRY_SHIFT 4u
@@ -1412,7 +1408,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
                     "IDEMIP_ALIGN: a table starts at the end of its context");
 
 // --- mld6: RFC 2710 ------------------------------------------------------------------------------
-// One table across interfaces, as lwIP MEMP_NUM_MLD6_GROUP counts them. An entry holds the 16-octet
+// One table across interfaces, as the IGMP table is. An entry holds the 16-octet
 // group address, the interface index, the state, the last-reporter flag, and the report deadline in
 // milliseconds, which is what RFC 2710 sec 3.4 states Maximum Response Delay in.
 #ifndef IDEMIP_MLD6_ENTRY_SHIFT

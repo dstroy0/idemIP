@@ -222,14 +222,14 @@ static void tcp_isn_prf(uint8_t *work, size_t len)
         // GCOVR_EXCL_STOP
     }
 
-    mmgr_zero_buf(pad, TCP_ISN_SHA_BLOCK);
+    mmgr_buf_zero(pad, TCP_ISN_SHA_BLOCK);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = pad, .at = msg, .size = left);
     pad[left] = (uint8_t)0x80u;
     if (left >= TCP_ISN_SHA_LEN_OFF) // GCOVR_EXCL_BR_LINE
     {
         // GCOVR_EXCL_START
         tcp_isn_sha_block(work, pad);
-        mmgr_zero_buf(pad, TCP_ISN_SHA_BLOCK);
+        mmgr_buf_zero(pad, TCP_ISN_SHA_BLOCK);
         // GCOVR_EXCL_STOP
     }
 

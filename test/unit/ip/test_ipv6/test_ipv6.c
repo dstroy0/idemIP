@@ -812,7 +812,7 @@ void test_an_option_area_that_ends_inside_an_option_is_malformed(void)
     size_t bad;
 
     // An Option Type at the last octet of the area, with no length octet behind it.
-    mmgr_zero_buf(opts, sizeof opts);
+    mmgr_buf_zero(opts, sizeof opts);
     opts[0] = IDEMIP_IP6_OPT_PADN;
     opts[1] = 0u;
     opts[2] = IDEMIP_IP6_OPT_PADN;
@@ -822,7 +822,7 @@ void test_an_option_area_that_ends_inside_an_option_is_malformed(void)
     TEST_ASSERT_EQUAL_size_t_MESSAGE(0xFFFFu, bad, "a malformed area named an Option Type");
 
     // An option whose length runs past the area it stands in.
-    mmgr_zero_buf(opts, sizeof opts);
+    mmgr_buf_zero(opts, sizeof opts);
     opts[0] = IDEMIP_IP6_OPT_PADN;
     opts[1] = 6u;
     bad = 0xFFFFu;
@@ -831,7 +831,7 @@ void test_an_option_area_that_ends_inside_an_option_is_malformed(void)
     TEST_ASSERT_EQUAL_size_t_MESSAGE(0xFFFFu, bad, "an option past the area named an Option Type");
 
     // A Pad1 at the last octet is one octet and needs no length, so the area is walked to its end.
-    mmgr_zero_buf(opts, sizeof opts);
+    mmgr_buf_zero(opts, sizeof opts);
     opts[0] = IDEMIP_IP6_OPT_PAD1;
     opts[1] = IDEMIP_IP6_OPT_PAD1;
     bad = 0xFFFFu;

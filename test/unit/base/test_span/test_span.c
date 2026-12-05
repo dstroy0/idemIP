@@ -150,8 +150,8 @@ void test_the_address_widths_the_call_sites_use(void)
     // the slack is never in a span.
     uint8_t a6[16u + sizeof(embed_word)];
     uint8_t b6[16u + sizeof(embed_word)];
-    mmgr_zero_buf(a6, sizeof a6);
-    mmgr_zero_buf(b6, sizeof b6);
+    mmgr_buf_zero(a6, sizeof a6);
+    mmgr_buf_zero(b6, sizeof b6);
     TEST_ASSERT_TRUE(idemip_bytes_zero(a6, 16u));
     TEST_ASSERT_TRUE(idemip_bytes_eq(a6, b6, 16u));
 
@@ -164,8 +164,8 @@ void test_the_address_widths_the_call_sites_use(void)
 
     uint8_t a4[4u + sizeof(embed_word)];
     uint8_t b4[4u + sizeof(embed_word)];
-    mmgr_zero_buf(a4, sizeof a4);
-    mmgr_zero_buf(b4, sizeof b4);
+    mmgr_buf_zero(a4, sizeof a4);
+    mmgr_buf_zero(b4, sizeof b4);
     b4[3] = 1u;
     TEST_ASSERT_TRUE_MESSAGE(idemip_bytes_zero(a4, 4u), "RFC 1122 sec 3.2.1.3 (a) is four zero octets");
     TEST_ASSERT_FALSE(idemip_bytes_zero(b4, 4u));

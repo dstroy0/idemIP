@@ -136,7 +136,7 @@ static embed_bool udp_pcb_addr_any(const uint8_t *a, uint8_t n)
 static void udp_pcb_addr_store(uint8_t *dst, const uint8_t *src, uint8_t n)
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = dst, .at = src, .size = (size_t)n);
-    mmgr_zero_buf(dst + n, (size_t)IDEMIP_UDP_PCB_ADDR_BYTES - (size_t)n);
+    mmgr_buf_zero(dst + n, (size_t)IDEMIP_UDP_PCB_ADDR_BYTES - (size_t)n);
 }
 
 // The first entry no binding holds, or IDEMIP_UDP_PCB_NONE when every one is open.
@@ -411,7 +411,7 @@ void idemip_udp_pcb_open(uint8_t *work)
         return;
     }
     UdpPcbEntry *e = UDP_PCB_AT(work, i);
-    mmgr_zero_buf(e->raw, sizeof e->raw);
+    mmgr_buf_zero(e->raw, sizeof e->raw);
     e->f.ip_version = io->open_args.ip_version;
     e->f.lite = io->open_args.lite ? EMBED_TRUE : EMBED_FALSE;
     e->f.ttl = (uint8_t)IDEMIP_IP_DEFAULT_TTL;
@@ -445,7 +445,7 @@ void idemip_udp_pcb_close(uint8_t *work)
         return;
     }
     // RFC 768, releasing a receive port
-    mmgr_zero_buf(e->raw, sizeof e->raw);
+    mmgr_buf_zero(e->raw, sizeof e->raw);
     io->status = IDEMIP_OK;
 }
 
@@ -558,7 +558,7 @@ void idemip_udp_pcb_disconnect(uint8_t *work)
         return;
     }
     // RFC 768, clearing the Destination Port and address a connect set
-    mmgr_zero_buf(e->f.remote_ip, sizeof e->f.remote_ip);
+    mmgr_buf_zero(e->f.remote_ip, sizeof e->f.remote_ip);
     e->f.remote_port = IDEMIP_UDP_PCB_PORT_ANY;
     e->f.remote_zone = 0u;
     e->f.connected = EMBED_FALSE;

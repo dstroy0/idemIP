@@ -185,7 +185,7 @@ static void dad_clear_results(DadIo *io)
 {
     io->target = NULL;
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &io->deadline, .count = 0u);
-    mmgr_zero_buf(io->solicited, sizeof io->solicited);
+    mmgr_buf_zero(io->solicited, sizeof io->solicited);
     io->entry = (uint8_t)IDEMIP_DAD_NONE;
     io->state = IDEMIP_DAD_STATE_FREE;
     io->sent = 0u;

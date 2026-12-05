@@ -30,7 +30,7 @@ static uint8_t seg_b[SEG_CAP + 16u];
 
 static void arm(uint8_t *s)
 {
-    mmgr_zero_buf(s, SEG_CAP);
+    mmgr_buf_zero(s, SEG_CAP);
     fill_bytes(s + SEG_CAP, CANARY, 16u);
 }
 
@@ -780,7 +780,7 @@ void test_checksum_pads_an_odd_length(void)
 void test_a_sack_option_shorter_than_its_own_fixed_octets_carries_no_blocks(void)
 {
     uint8_t opt[IDEMIP_TCP_OPTS_MAX];
-    mmgr_zero_buf(opt, sizeof opt);
+    mmgr_buf_zero(opt, sizeof opt);
     opt[IDEMIP_TCP_OPT_OFF_KIND] = (uint8_t)IDEMIP_TCP_OPT_SACK;
 
     for (uint8_t len = 0u; len < (uint8_t)IDEMIP_TCP_OPT_LEN_MIN; len++)

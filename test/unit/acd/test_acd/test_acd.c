@@ -462,8 +462,8 @@ void test_start_waits_out_a_delay_inside_probe_wait(void)
     }
 }
 
-// "in the range zero to PROBE_WAIT" is closed at both ends, so both are reachable. lwIP's
-// ACD_RANDOM_PROBE_WAIT is a modulo (src/core/ipv4/acd.c:95) and can never return PROBE_WAIT itself.
+// "in the range zero to PROBE_WAIT" is closed at both ends, so both are reachable. A draw by a plain modulo can
+// never return PROBE_WAIT itself.
 void test_the_initial_delay_reaches_zero_and_probe_wait(void)
 {
     clear_and_start(work_a, ADDR_A, IDEMIP_ACD_DEFEND_ONCE, 0u, 0u);
@@ -541,8 +541,8 @@ void test_every_probe_gap_lies_between_probe_min_and_probe_max(void)
     }
 }
 
-// "PROBE_MIN to PROBE_MAX seconds apart" is closed at both ends. lwIP's ACD_RANDOM_PROBE_INTERVAL is a
-// modulo plus PROBE_MIN (src/core/ipv4/acd.c:98) and can never return PROBE_MAX itself.
+// "PROBE_MIN to PROBE_MAX seconds apart" is closed at both ends. A draw by a plain modulo plus PROBE_MIN can never
+// return PROBE_MAX itself.
 void test_the_probe_gap_reaches_probe_min_and_probe_max(void)
 {
     clear_and_start(work_a, ADDR_A, IDEMIP_ACD_DEFEND_ONCE, 0u, 0u);
@@ -741,8 +741,8 @@ void test_a_foreign_probe_for_another_address_is_not_a_conflict(void)
 
 // sec 1.1 defines an 'ARP Probe' as "an ARP Request packet ... with an all-zero 'sender IP address'", so
 // the second sec 2.1.1 clause reaches Requests only. A Reply with an all-zero 'sender IP address' is not
-// an ARP Probe and matches neither clause. lwIP tests only ip4_addr_isany_val(sipaddr) and never ar$op
-// (src/core/ipv4/acd.c:397-401), so it counts such a Reply as a conflict.
+// an ARP Probe and matches neither clause. A test of the sender address alone, with no test of ar$op, counts such a
+// Reply as a conflict.
 void test_a_reply_with_an_all_zero_sender_ip_is_not_a_probe(void)
 {
     clear_and_start(work_a, ADDR_A, IDEMIP_ACD_DEFEND_ONCE, 0u, 0u);
@@ -940,9 +940,7 @@ void test_defend_once_announces_again_a_full_defend_interval_later(void)
 // --- sec 2.4 (c) --------------------------------------------------------------
 
 // sec 2.4 (c): a host "configured such that it should not give up its address under any circumstances
-// ... MAY elect to defend its address indefinitely". lwIP models only (a) and (b): its comment at
-// src/core/ipv4/acd.c:441-458 says "We use option b) ... We use option a)", and no state defends
-// indefinitely.
+// ... MAY elect to defend its address indefinitely". IDEMIP_ACD_DEFEND_ALWAYS is that state.
 void test_defend_always_announces_and_never_ceases(void)
 {
     clear_and_start(work_a, ADDR_A, IDEMIP_ACD_DEFEND_ALWAYS, 0u, 0u);
@@ -1112,9 +1110,8 @@ void test_a_tick_ends_the_rate_limit_interval(void)
 
 // sec 2.1.1's count is of "address conflicts on a given interface", and the rule "applies not only to
 // conflicts experienced during the initial probing phase, but also to conflicts experienced later". The
-// RFC nowhere authorizes clearing it on a successful claim, so start does not. lwIP zeroes
-// acd->num_conflicts on entering ANNOUNCING (src/core/ipv4/acd.c:288), which makes the count per attempt
-// rather than per interface.
+// RFC nowhere authorizes clearing it on a successful claim, so start does not. A clear on entering ANNOUNCING
+// would make the count per attempt and not per interface.
 void test_a_claim_does_not_clear_the_conflict_count(void)
 {
     clear_and_start(work_a, ADDR_A, IDEMIP_ACD_DEFEND_NEVER, 0u, 0u);

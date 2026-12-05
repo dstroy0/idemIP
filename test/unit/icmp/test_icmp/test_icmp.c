@@ -31,7 +31,7 @@ static uint8_t msg[MSG_CAP + 16u];
 
 static void arm(void)
 {
-    mmgr_zero_buf(msg, MSG_CAP);
+    mmgr_buf_zero(msg, MSG_CAP);
     fill_bytes(msg + MSG_CAP, CANARY, sizeof msg - MSG_CAP);
 }
 
@@ -420,7 +420,7 @@ void test_rfc792_timestamp_figure_offsets(void)
 void test_rfc792_nonstandard_timestamp_high_order_bit(void)
 {
     uint8_t ts[IDEMIP_ICMP_TS_LEN];
-    mmgr_zero_buf(ts, sizeof ts);
+    mmgr_buf_zero(ts, sizeof ts);
     idemip_wr32(ts + IDEMIP_ICMP_OFF_ORIG_TS, IDEMIP_ICMP_TS_NONSTANDARD | 5u);
     TEST_ASSERT_EQUAL_HEX32(0x80000000u, IDEMIP_ICMP_TS_NONSTANDARD);
     TEST_ASSERT_EQUAL_HEX8(0x80u, ts[IDEMIP_ICMP_OFF_ORIG_TS]);

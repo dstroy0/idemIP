@@ -432,7 +432,7 @@ static embed_bool dns_text_wire_len(const char *text, size_t *out_wire, size_t *
 static void dns_name_store(uint8_t *work, size_t idx, const char *text, size_t text_len)
 {
     char *dst = DNS_NAME_AT(work, idx);
-    mmgr_zero_buf(dst, DNS_NAME_BYTES);
+    mmgr_buf_zero(dst, DNS_NAME_BYTES);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = dst, .at = text, .size = text_len);
 }
 
@@ -808,7 +808,7 @@ static void dns_lookup_cached(uint8_t *work)
     DnsIo *io = DNS_IO(work);
     const DnsLookupArgs *a = &io->lookup_args;
 
-    mmgr_zero_buf(io->addr, sizeof io->addr);
+    mmgr_buf_zero(io->addr, sizeof io->addr);
     io->ipv6 = EMBED_FALSE;
     io->type = 0u;
     io->ttl_s = 0u;
@@ -1189,7 +1189,7 @@ static void dns_take(uint8_t *work)
     const uint8_t *msg = a->msg;
     size_t len = a->len;
 
-    mmgr_zero_buf(io->addr, sizeof io->addr);
+    mmgr_buf_zero(io->addr, sizeof io->addr);
     io->ipv6 = EMBED_FALSE;
     io->type = 0u;
     io->ttl_s = 0u;
@@ -1280,7 +1280,7 @@ static void dns_take(uint8_t *work)
         // lands, a pointer ring or an out-of-domain owner among them, so caching it would let a
         // forged answer hold the name negative for the whole negative TTL. RFC 1123 sec 6.1.3.3 (4)
         // is taken on the Name Error alone, which is a server's own statement about the name.
-        mmgr_zero_buf(io->addr, sizeof io->addr);
+        mmgr_buf_zero(io->addr, sizeof io->addr);
         q->state = IDEMIP_DNS_QUERY_FAILED;
         io->status = IDEMIP_OK;
         return;

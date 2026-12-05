@@ -145,50 +145,50 @@ void test_each_accessor_reads_only_its_own_field(void)
 {
     uint8_t h[24];
 
-    mmgr_zero_buf(h, sizeof h);
+    mmgr_buf_zero(h, sizeof h);
     idemip_ip4_set_total_len(h, 0xFFFFu);
     TEST_ASSERT_EQUAL_HEX16(0xFFFFu, idemip_ip4_total_len(h));
     TEST_ASSERT_EQUAL_UINT8(0u, h[IDEMIP_IP4_OFF_VER_IHL]);
     TEST_ASSERT_EQUAL_UINT8(0u, idemip_ip4_tos(h));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_ip4_id(h));
 
-    mmgr_zero_buf(h, sizeof h);
+    mmgr_buf_zero(h, sizeof h);
     idemip_ip4_set_id(h, 0xFFFFu);
     TEST_ASSERT_EQUAL_HEX16(0xFFFFu, idemip_ip4_id(h));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_ip4_total_len(h));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_ip4_flags_frag(h));
 
-    mmgr_zero_buf(h, sizeof h);
+    mmgr_buf_zero(h, sizeof h);
     idemip_ip4_set_flags_frag(h, 0xFFFFu);
     TEST_ASSERT_EQUAL_HEX16(0xFFFFu, idemip_ip4_flags_frag(h));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_ip4_id(h));
     TEST_ASSERT_EQUAL_UINT8(0u, idemip_ip4_ttl(h));
 
-    mmgr_zero_buf(h, sizeof h);
+    mmgr_buf_zero(h, sizeof h);
     idemip_ip4_set_ttl(h, 0xFFu);
     TEST_ASSERT_EQUAL_UINT8(0xFFu, idemip_ip4_ttl(h));
     TEST_ASSERT_EQUAL_UINT8(0u, idemip_ip4_proto(h));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_ip4_flags_frag(h));
 
-    mmgr_zero_buf(h, sizeof h);
+    mmgr_buf_zero(h, sizeof h);
     idemip_ip4_set_proto(h, 0xFFu);
     TEST_ASSERT_EQUAL_UINT8(0xFFu, idemip_ip4_proto(h));
     TEST_ASSERT_EQUAL_UINT8(0u, idemip_ip4_ttl(h));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_ip4_cksum(h));
 
-    mmgr_zero_buf(h, sizeof h);
+    mmgr_buf_zero(h, sizeof h);
     idemip_ip4_set_cksum(h, 0xFFFFu);
     TEST_ASSERT_EQUAL_HEX16(0xFFFFu, idemip_ip4_cksum(h));
     TEST_ASSERT_EQUAL_UINT8(0u, idemip_ip4_proto(h));
     TEST_ASSERT_EQUAL_HEX32(0u, idemip_ip4_src(h));
 
-    mmgr_zero_buf(h, sizeof h);
+    mmgr_buf_zero(h, sizeof h);
     idemip_ip4_set_src(h, 0xFFFFFFFFu);
     TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFFu, idemip_ip4_src(h));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_ip4_cksum(h));
     TEST_ASSERT_EQUAL_HEX32(0u, idemip_ip4_dst(h));
 
-    mmgr_zero_buf(h, sizeof h);
+    mmgr_buf_zero(h, sizeof h);
     idemip_ip4_set_dst(h, 0xFFFFFFFFu);
     TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFFu, idemip_ip4_dst(h));
     TEST_ASSERT_EQUAL_HEX32(0u, idemip_ip4_src(h));
@@ -201,7 +201,7 @@ void test_version_and_ihl_share_the_first_octet(void)
 {
     uint8_t h[20];
 
-    mmgr_zero_buf(h, sizeof h);
+    mmgr_buf_zero(h, sizeof h);
     idemip_ip4_set_ver_ihl(h, 5u);
     TEST_ASSERT_EQUAL_HEX8(0x45u, h[IDEMIP_IP4_OFF_VER_IHL]);
     TEST_ASSERT_EQUAL_UINT8(4u, idemip_ip4_version(h));
@@ -224,7 +224,7 @@ void test_version_and_ihl_share_the_first_octet(void)
 void test_ihl_bounds_are_five_through_fifteen(void)
 {
     uint8_t h[20];
-    mmgr_zero_buf(h, sizeof h);
+    mmgr_buf_zero(h, sizeof h);
 
     TEST_ASSERT_EQUAL_UINT8(5u, IDEMIP_IP4_IHL_MIN);
     TEST_ASSERT_EQUAL_UINT8(15u, IDEMIP_IP4_IHL_MAX);
@@ -277,7 +277,7 @@ void test_flag_bit_positions(void)
 void test_each_flag_predicate_reads_its_own_bit(void)
 {
     uint8_t h[20];
-    mmgr_zero_buf(h, sizeof h);
+    mmgr_buf_zero(h, sizeof h);
 
     idemip_ip4_set_flags_frag(h, IDEMIP_IP4_FLAG_RESERVED);
     TEST_ASSERT_TRUE(idemip_ip4_reserved(h));
@@ -310,7 +310,7 @@ void test_each_flag_predicate_reads_its_own_bit(void)
 void test_fragment_offset_is_units_of_eight_octets(void)
 {
     uint8_t h[20];
-    mmgr_zero_buf(h, sizeof h);
+    mmgr_buf_zero(h, sizeof h);
 
     TEST_ASSERT_EQUAL_size_t(8u, IDEMIP_IP4_FRAG_UNIT);
     TEST_ASSERT_EQUAL_size_t(8u, (size_t)1u << IDEMIP_IP4_FRAG_SHIFT);
@@ -337,7 +337,7 @@ void test_fragment_offset_is_units_of_eight_octets(void)
 void test_unfragmented_has_all_zero_fragmentation_information(void)
 {
     uint8_t h[20];
-    mmgr_zero_buf(h, sizeof h);
+    mmgr_buf_zero(h, sizeof h);
 
     idemip_ip4_set_flags_frag(h, 0u);
     TEST_ASSERT_FALSE(idemip_ip4_is_fragment(h));
@@ -472,9 +472,9 @@ void test_rfc791_appendix_a_fragments_cover_the_original(void)
     uint8_t whole[32];
     uint8_t first[32];
     uint8_t second[32];
-    mmgr_zero_buf(whole, sizeof whole);
-    mmgr_zero_buf(first, sizeof first);
-    mmgr_zero_buf(second, sizeof second);
+    mmgr_buf_zero(whole, sizeof whole);
+    mmgr_buf_zero(first, sizeof first);
+    mmgr_buf_zero(second, sizeof second);
     build_figure6(whole);
     build_figure7(first);
     build_figure8(second);
@@ -512,7 +512,7 @@ void test_rfc791_example_fragmentation_procedure(void)
     // RFC 791 sec 3.2: "If an internet datagram is fragmented, its data portion must be broken on 8
     // octet boundaries", so the first fragment's data is a whole number of units.
     uint8_t first[32];
-    mmgr_zero_buf(first, sizeof first);
+    mmgr_buf_zero(first, sizeof first);
     build_figure7(first);
     TEST_ASSERT_EQUAL_UINT16(0u, (uint16_t)(idemip_ip4_payload_len(first) & (IDEMIP_IP4_FRAG_UNIT - 1u)));
 }
@@ -916,7 +916,7 @@ void test_a_contiguous_mask_is_rebuilt_from_its_own_count(void)
 void test_a_header_length_below_the_minimum_is_not_a_header(void)
 {
     uint8_t h[IDEMIP_IPV4_HDR_LEN];
-    mmgr_zero_buf(h, sizeof h);
+    mmgr_buf_zero(h, sizeof h);
 
     for (uint8_t ihl = 0u; ihl < (uint8_t)IDEMIP_IP4_IHL_MIN; ihl++)
     {

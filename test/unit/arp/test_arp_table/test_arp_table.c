@@ -72,7 +72,7 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_arp);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_zero_buf(g_packet, sizeof g_packet);
+    mmgr_buf_zero(g_packet, sizeof g_packet);
     idemip_arp_build_request(g_packet, g_sha, 0x0A000001u, 0x0A000002u);
 }
 

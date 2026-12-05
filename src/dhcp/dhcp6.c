@@ -216,7 +216,7 @@ static embed_bool dhcp6_reached(IdemIpMs now, IdemIpMs deadline)
 // RFC 8415 sec 7.1: "All_DHCP_Relay_Agents_and_Servers (ff02::1:2)".
 static void dhcp6_all_agents(uint8_t *dst)
 {
-    mmgr_zero_buf(dst, IDEMIP_IP6_ADDR_LEN);
+    mmgr_buf_zero(dst, IDEMIP_IP6_ADDR_LEN);
     dst[0] = 0xffu;
     dst[1] = 0x02u;
     dst[13] = 0x01u;
@@ -568,7 +568,7 @@ static void dhcp6_publish(uint8_t *work)
 static void dhcp6_forget_lease(uint8_t *work)
 {
     Dhcp6Ctx *ctx = DHCP6_CTX(work);
-    mmgr_zero_buf(ctx->addr, IDEMIP_IP6_ADDR_LEN);
+    mmgr_buf_zero(ctx->addr, IDEMIP_IP6_ADDR_LEN);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = DHCP6_SERVER_DUID(work), .val = 0, .bytes = IDEMIP_DHCP6_DUID_MAX);
     ctx->server_duid_len = 0u;
     ctx->preferred_s = 0u;

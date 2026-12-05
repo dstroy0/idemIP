@@ -81,7 +81,7 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_ip4_forward);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_zero_buf(g_pkt, sizeof g_pkt);
+    mmgr_buf_zero(g_pkt, sizeof g_pkt);
 }
 
 void tearDown(void)
@@ -120,7 +120,7 @@ static size_t build_with_option(uint32_t src, uint32_t dst, uint8_t ttl, const u
     size_t padded = (optlen + 3u) & ~(size_t)3u;
     size_t hdr = IDEMIP_IPV4_HDR_LEN + padded;
     (void)build(src, dst, ttl, 0u, (uint8_t)IDEMIP_IP4_PROTO_TCP, (uint16_t)hdr);
-    mmgr_zero_buf(g_pkt + IDEMIP_IP4_OFF_OPTIONS, padded);
+    mmgr_buf_zero(g_pkt + IDEMIP_IP4_OFF_OPTIONS, padded);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = g_pkt + IDEMIP_IP4_OFF_OPTIONS, .at = opt, .size = optlen);
     idemip_ip4_set_ver_ihl(g_pkt, (uint8_t)(hdr >> IDEMIP_IP4_IHL_SHIFT));
     idemip_ip4_recksum(g_pkt);

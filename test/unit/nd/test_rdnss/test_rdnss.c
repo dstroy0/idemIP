@@ -55,7 +55,7 @@ static uint8_t g_opt[8u + (16u * 4u)];
 
 static size_t build(uint8_t type, uint8_t length, uint32_t lifetime, const uint8_t *const *addrs, uint8_t n)
 {
-    mmgr_zero_buf(g_opt, sizeof g_opt);
+    mmgr_buf_zero(g_opt, sizeof g_opt);
     g_opt[IDEMIP_RDNSS_OPT_OFF_TYPE] = type;
     g_opt[IDEMIP_RDNSS_OPT_OFF_LEN] = length;
     g_opt[IDEMIP_RDNSS_OPT_OFF_LIFETIME + 0u] = (uint8_t)(lifetime >> 24);
@@ -131,7 +131,7 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_rdnss);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_zero_buf(g_opt, sizeof g_opt);
+    mmgr_buf_zero(g_opt, sizeof g_opt);
 }
 
 void tearDown(void)

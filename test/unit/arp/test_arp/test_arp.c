@@ -259,7 +259,7 @@ void test_reply_in_place_ignores_whatever_ar_tha_arrived_as(void)
 void test_a_build_is_a_function_of_its_arguments(void)
 {
     idemip_arp_build_request(buf, EA_X, IPA_X, IPA_Y);
-    mmgr_zero_buf(alt, IDEMIP_ARP_LEN);
+    mmgr_buf_zero(alt, IDEMIP_ARP_LEN);
     idemip_arp_build_request(alt, EA_X, IPA_X, IPA_Y);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(buf, alt, IDEMIP_ARP_LEN);
 
@@ -287,7 +287,7 @@ void test_build_request_carries_a_zero_sender_protocol_address(void)
 void test_a_padded_frame_still_parses(void)
 {
     uint8_t padded[IDEMIP_ETH_MIN_PAYLOAD];
-    mmgr_zero_buf(padded, sizeof padded);
+    mmgr_buf_zero(padded, sizeof padded);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = padded, .at = REQ, .size = IDEMIP_ARP_LEN);
     TEST_ASSERT_TRUE(IDEMIP_ARP_LEN < IDEMIP_ETH_MIN_PAYLOAD);
     TEST_ASSERT_TRUE(idemip_arp_is_ethernet_ipv4(padded));

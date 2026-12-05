@@ -181,8 +181,8 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_icmp6_in);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_zero_buf(pkt, sizeof pkt);
-    mmgr_zero_buf(out, sizeof out);
+    mmgr_buf_zero(pkt, sizeof pkt);
+    mmgr_buf_zero(out, sizeof out);
     pkt_len = 0;
     Icmp6In.clear(work_a);
     Icmp6In.clear(work_b);
@@ -478,7 +478,7 @@ void test_a_truncated_quote_is_dropped_without_being_counted_an_error(void)
     // A Destination Options header whose Hdr Ext Len runs past the quote the message carries.
     uint8_t *m = pkt + IDEMIP_IPV6_HDR_LEN;
     uint8_t *body = m + IDEMIP_ICMP6_ERR_HDR_LEN;
-    mmgr_zero_buf(body, IDEMIP_IPV6_HDR_LEN + 8u);
+    mmgr_buf_zero(body, IDEMIP_IPV6_HDR_LEN + 8u);
     IdemIpIp6BuildArgs f;
     f = (IdemIpIp6BuildArgs){0};
     f.src = HOST6;
@@ -506,7 +506,7 @@ void test_a_truncated_quote_is_dropped_without_being_counted_an_error(void)
     TEST_ASSERT_TRUE_MESSAGE(io->cksum_ok, "the message itself is well formed");
 
     // The same through a quote whose own Next Header is 59, RFC 8200 sec 4.7's No Next Header.
-    mmgr_zero_buf(body, IDEMIP_IPV6_HDR_LEN + 8u);
+    mmgr_buf_zero(body, IDEMIP_IPV6_HDR_LEN + 8u);
     f.next_hdr = IDEMIP_IP6_NH_NONE;
     idemip_ip6_build(body, &f);
     idemip_icmp6_hdr_write(m, (uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG, IDEMIP_ICMP6_CODE_PTB);
@@ -826,7 +826,7 @@ static void put_option_victim(const uint8_t *dst, uint8_t action)
     hop[1] = 0u;
     hop[2] = action;
     hop[3] = 4u;
-    mmgr_zero_buf(hop + 4, 4u);
+    mmgr_buf_zero(hop + 4, 4u);
     put_ip6(PEER6, dst, IDEMIP_IP6_NH_HOPOPT, IDEMIP_IP6_EXT_UNIT);
 }
 
@@ -1039,7 +1039,7 @@ void test_a_built_error_repeats(void)
     uint8_t copy[128];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = copy, .at = out, .size = first);
 
-    mmgr_zero_buf(out, sizeof out);
+    mmgr_buf_zero(out, sizeof out);
     load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_size_t(first, IDEMIP_ICMP6_IN_IO(work_a)->out_len);
@@ -1122,7 +1122,7 @@ void test_the_invoking_type_is_read_only_where_the_packet_carries_one(void)
     // the error about it.
     Icmp6In.clear(work_a);
     uint8_t *frag = pkt + IDEMIP_IPV6_HDR_LEN;
-    mmgr_zero_buf(frag, IDEMIP_IP6_FRAG_HDR_LEN);
+    mmgr_buf_zero(frag, IDEMIP_IP6_FRAG_HDR_LEN);
     frag[0] = IDEMIP_IP6_NH_ICMPV6;
     idemip_wr16(frag + 2u, 0u); // offset zero, more fragments clear
     idemip_wr32(frag + 4u, 0x1234u);
@@ -1137,7 +1137,7 @@ void test_the_invoking_type_is_read_only_where_the_packet_carries_one(void)
     // A later fragment of the same: the head is in the fragment before it, so there is no type here.
     Icmp6In.clear(work_a);
     frag = pkt + IDEMIP_IPV6_HDR_LEN;
-    mmgr_zero_buf(frag, IDEMIP_IP6_FRAG_HDR_LEN);
+    mmgr_buf_zero(frag, IDEMIP_IP6_FRAG_HDR_LEN);
     frag[0] = IDEMIP_IP6_NH_ICMPV6;
     idemip_wr16(frag + 2u, 8u); // offset one unit on
     idemip_wr32(frag + 4u, 0x1234u);
@@ -1207,7 +1207,7 @@ void test_a_header_chain_that_runs_off_the_end_names_no_upper_layer(void)
 {
     // A Hop-by-Hop header with fewer octets behind it than sec 4.3 gives one.
     Icmp6In.clear(work_a);
-    mmgr_zero_buf(pkt + IDEMIP_IPV6_HDR_LEN, 4u);
+    mmgr_buf_zero(pkt + IDEMIP_IPV6_HDR_LEN, 4u);
     pkt[IDEMIP_IPV6_HDR_LEN] = IDEMIP_IP6_NH_ICMPV6;
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_HOPOPT, 4u);
     load_recv(work_a);

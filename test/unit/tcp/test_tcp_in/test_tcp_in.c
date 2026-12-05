@@ -135,7 +135,7 @@ typedef struct
 
 static uint16_t wire_ctx(const WireArgs *args)
 {
-    mmgr_zero_buf(g_wire, sizeof g_wire);
+    mmgr_buf_zero(g_wire, sizeof g_wire);
     uint16_t hdr = (uint16_t)(IDEMIP_TCP_HDR_LEN + args->opts_len);
     idemip_wr16(g_wire + IDEMIP_TCP_OFF_SRC_PORT, 40000u);
     idemip_wr16(g_wire + IDEMIP_TCP_OFF_DST_PORT, 80u);

@@ -91,7 +91,7 @@ void idemip_ethip6_multicast_map(uint8_t *work)
     }
     Ethip6Io *io = ETHIP6_IO(work);
     io->status = IDEMIP_ERR;
-    mmgr_zero_buf(io->mac, IDEMIP_MAC_LEN);
+    mmgr_buf_zero(io->mac, IDEMIP_MAC_LEN);
     if (!ETHIP6_CTX(work)->ready || io->multicast_args.dst == NULL)
     {
         return;
@@ -117,7 +117,7 @@ void idemip_ethip6_eui64(uint8_t *work)
     }
     Ethip6Io *io = ETHIP6_IO(work);
     io->status = IDEMIP_ERR;
-    mmgr_zero_buf(io->iid, IDEMIP_ETHIP6_IID_LEN);
+    mmgr_buf_zero(io->iid, IDEMIP_ETHIP6_IID_LEN);
     io->universal = EMBED_FALSE;
     if (!ETHIP6_CTX(work)->ready || io->mac_args.mac == NULL)
     {
@@ -139,7 +139,7 @@ void idemip_ethip6_linklocal(uint8_t *work)
     }
     Ethip6Io *io = ETHIP6_IO(work);
     io->status = IDEMIP_ERR;
-    mmgr_zero_buf(io->addr, IDEMIP_IP6_ADDR_LEN);
+    mmgr_buf_zero(io->addr, IDEMIP_IP6_ADDR_LEN);
     io->universal = EMBED_FALSE;
     if (!ETHIP6_CTX(work)->ready || io->mac_args.mac == NULL)
     {

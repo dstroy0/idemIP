@@ -48,7 +48,7 @@ static void put32(uint8_t *p, uint32_t v)
 // Returns the octets built through that header; an extension header is appended by the caller.
 static size_t build(uint8_t type, uint8_t code, uint32_t mtu, uint8_t nh, const uint8_t *dst)
 {
-    mmgr_zero_buf(g_msg, sizeof g_msg);
+    mmgr_buf_zero(g_msg, sizeof g_msg);
     g_msg[0] = type;
     g_msg[1] = code;
     put32(g_msg + 4, mtu);
@@ -98,7 +98,7 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_pmtu6);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_zero_buf(g_msg, sizeof g_msg);
+    mmgr_buf_zero(g_msg, sizeof g_msg);
 }
 
 void tearDown(void)

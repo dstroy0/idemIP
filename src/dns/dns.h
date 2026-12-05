@@ -114,7 +114,7 @@ EMBED_BEGIN_DECLS
  * @brief Seconds an answer is held at most.
  *
  * RFC 2181 sec 8: "Implementations are always free to place an upper bound on any TTL received, and
- * treat any larger values as if they were that upper bound." lwIP DNS_MAX_TTL is the same 604800.
+ * treat any larger values as if they were that upper bound." The bound here is one week, 604800 seconds.
  */
 #ifndef IDEMIP_DNS_TTL_MAX_S
 #define IDEMIP_DNS_TTL_MAX_S 604800u

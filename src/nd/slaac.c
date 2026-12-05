@@ -149,7 +149,7 @@ static void slaac_place_iid(uint8_t *out, const uint8_t *iid, uint8_t iid_bits)
 // right-most N bits are the interface identifier.
 static void slaac_form_link_local(uint8_t *out, const uint8_t *iid, uint8_t iid_bits)
 {
-    mmgr_zero_buf(out, IDEMIP_IP6_ADDR_LEN);
+    mmgr_buf_zero(out, IDEMIP_IP6_ADDR_LEN);
     out[0] = 0xFEu;
     out[1] = 0x80u;
     slaac_place_iid(out, iid, iid_bits);
@@ -160,7 +160,7 @@ static void slaac_form_link_local(uint8_t *out, const uint8_t *iid, uint8_t iid_
 static void slaac_form_global(uint8_t *out, const uint8_t *prefix, uint8_t prefix_len, const uint8_t *iid,
                               uint8_t iid_bits)
 {
-    mmgr_zero_buf(out, IDEMIP_IP6_ADDR_LEN);
+    mmgr_buf_zero(out, IDEMIP_IP6_ADDR_LEN);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = prefix, .size = (size_t)(prefix_len >> 3));
     slaac_place_iid(out, iid, iid_bits);
 }
@@ -255,7 +255,7 @@ static uint8_t slaac_count(uint8_t *work)
 // did.
 static void slaac_clear_results(SlaacIo *io)
 {
-    mmgr_zero_buf(io->addr, sizeof io->addr);
+    mmgr_buf_zero(io->addr, sizeof io->addr);
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &io->valid_at, .count = 0u);
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &io->preferred_at, .count = 0u);
     io->entry = (uint8_t)IDEMIP_SLAAC_NONE;

@@ -32,7 +32,7 @@ static const uint8_t vec_ip4_header[IDEMIP_ETH_HDR_LEN] = {0x02, 0x00, 0x00, 0x0
 
 void setUp(void)
 {
-    mmgr_zero_buf(frame, FRAME_CAP);
+    mmgr_buf_zero(frame, FRAME_CAP);
     fill_bytes(frame + FRAME_CAP, CANARY, sizeof frame - FRAME_CAP);
 }
 
@@ -123,7 +123,7 @@ void test_type_code_reads_the_same_at_any_frame_address(void)
 {
     for (size_t off = 0; off < 4; off++)
     {
-        mmgr_zero_buf(frame, FRAME_CAP);
+        mmgr_buf_zero(frame, FRAME_CAP);
         EMBED_CALL(proxim.read, ProximusCfg, .dst = frame + off, .at = vec_ip4_header, .size = sizeof vec_ip4_header);
         TEST_ASSERT_EQUAL_HEX16(0x0800u, idemip_eth_type(frame + off));
         TEST_ASSERT_EQUAL_UINT8_ARRAY(vec_src, idemip_eth_src(frame + off), IDEMIP_MAC_LEN);

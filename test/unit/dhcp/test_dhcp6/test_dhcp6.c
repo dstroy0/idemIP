@@ -368,7 +368,7 @@ static uint32_t rd32(const uint8_t *p)
 // RFC 8415 sec 8, Figure 2: msg-type then the 3-octet transaction-id.
 static void msg_begin(uint8_t type, uint32_t xid)
 {
-    mmgr_zero_buf(g_msg, sizeof g_msg);
+    mmgr_buf_zero(g_msg, sizeof g_msg);
     g_msg[IDEMIP_DHCP6_MSG_OFF_TYPE] = type;
     g_msg[IDEMIP_DHCP6_MSG_OFF_XID] = (uint8_t)(xid >> 16);
     g_msg[IDEMIP_DHCP6_MSG_OFF_XID + 1u] = (uint8_t)(xid >> 8);
@@ -474,7 +474,7 @@ static void tick(uint8_t *w, uint32_t now_ms, uint32_t rand)
 
 static size_t build(uint8_t *w)
 {
-    mmgr_zero_buf(g_out, sizeof g_out);
+    mmgr_buf_zero(g_out, sizeof g_out);
     IDEMIP_DHCP6_IO(w)->build_args.out = g_out;
     IDEMIP_DHCP6_IO(w)->build_args.cap = sizeof g_out;
     Dhcp6.build(w);

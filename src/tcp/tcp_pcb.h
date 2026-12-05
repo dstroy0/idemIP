@@ -190,10 +190,8 @@ typedef struct
  *                               acknowledgement packets have been received for the connection within
  *                               an interval", and that interval "MUST default to no less than two
  *                               hours"
- * @var TcpPcbCtl::keep_intvl_ms milliseconds between two keep-alive probes, lwIP
- *                               TCP_KEEPINTVL_DEFAULT
- * @var TcpPcbCtl::keep_cnt      probes sent before the connection is dropped, lwIP
- *                               TCP_KEEPCNT_DEFAULT
+ * @var TcpPcbCtl::keep_intvl_ms milliseconds between two keep-alive probes
+ * @var TcpPcbCtl::keep_cnt      probes sent before the connection is dropped
  * @var TcpPcbCtl::sack_left     RFC 2018 sec 3 "Left Edge of Block", one per block
  * @var TcpPcbCtl::sack_right    RFC 2018 sec 3 "Right Edge of Block", one per block
  * @var TcpPcbCtl::mss           the RFC 9293 sec 3.7.1 send MSS this connection settled on

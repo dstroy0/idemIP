@@ -92,7 +92,7 @@ void idemip_ip6_addr_solicited_io(uint8_t *work)
     }
     Ip6AddrIo *io = IP6_ADDR_IO(work);
     io->status = IDEMIP_ERR;
-    mmgr_zero_buf(io->solicited, IDEMIP_IP6_ADDR_LEN);
+    mmgr_buf_zero(io->solicited, IDEMIP_IP6_ADDR_LEN);
     const uint8_t *addr = io->solicited_args.addr;
     if (!IP6_ADDR_CTX(work)->ready || addr == NULL)
     {

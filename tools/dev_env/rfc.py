@@ -39,7 +39,7 @@ nonzero when a quote does not hold, so it can be run as a gate.
 
 Three kinds of quotation defeat a text comparison by construction and every one of them is correct:
 the words of a state diagram read down a column of ASCII art, RFC 791's numbered pseudocode, and a
-quotation of something that is not an RFC at all - this tree's own headers, lwIP, IEEE 802.3ac.
+quotation of something that is not an RFC at all - this tree's own headers.
 rfc_exempt.txt lists those with the reason, so the audit can reach zero and be a gate. An entry that
 matches nothing in the tree any more is reported as stale and fails the run, the same way
 tools/dev_env/counters.py reports a register that has drifted.

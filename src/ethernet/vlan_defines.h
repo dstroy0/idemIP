@@ -41,8 +41,7 @@
 /**
  * @brief Octets the tag adds to a frame: the C-Tag Ethertype and the Tag Control Information.
  *
- * RFC 6325 sec 4.1 Figure 7 draws both as 16-bit fields. lwIP `SIZEOF_VLAN_HDR` and Linux
- * `VLAN_HLEN` are the same four.
+ * RFC 6325 sec 4.1 Figure 7 draws both as 16-bit fields.
  */
 #define IDEMIP_VLAN_TAG_LEN 4u
 
@@ -58,15 +57,13 @@
 /** @brief The data field of a tagged frame. */
 #define IDEMIP_VLAN_OFF_PAYLOAD (IDEMIP_VLAN_OFF_TYPE + IDEMIP_ETH_TYPE_LEN)
 
-/** @brief Header octets a tagged frame carries ahead of its data field. Linux `VLAN_ETH_HLEN`. */
+/** @brief Header octets a tagged frame carries ahead of its data field. */
 #define IDEMIP_VLAN_HDR_LEN (IDEMIP_ETH_HDR_LEN + IDEMIP_VLAN_TAG_LEN)
 
 /**
  * @brief Whole tagged frame on the wire, the tag included.
  *
- * The tag is four octets no untagged frame carries. Linux `include/linux/if_vlan.h` states the same
- * 1518 as `VLAN_ETH_FRAME_LEN`, noting "According to 802.3ac, the packet can be 4 bytes longer";
- * IEEE Std 802.3ac is not readable without purchase and is not cited.
+ * The tag is four octets no untagged frame carries.
  */
 #define IDEMIP_VLAN_FRAME_MAX (IDEMIP_ETH_FRAME_MAX + IDEMIP_VLAN_TAG_LEN)
 
@@ -85,7 +82,7 @@
 /** @brief RFC 6325 sec 4.1.1: "the priority field contains an unsigned value from 0 through 7". */
 #define IDEMIP_VLAN_PCP_MAX 7u
 
-/** @brief Values the 12-bit VLAN ID field spans. Linux `VLAN_N_VID`. */
+/** @brief Values the 12-bit VLAN ID field spans. */
 #define IDEMIP_VLAN_VIDS 4096u
 
 /**

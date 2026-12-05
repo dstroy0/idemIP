@@ -227,7 +227,7 @@ static void rdnss_insert_at(uint8_t *work, uint8_t index, const uint8_t *addr, u
 // did.
 static void rdnss_clear_results(RdnssIo *io)
 {
-    mmgr_zero_buf(io->addr, sizeof io->addr);
+    mmgr_buf_zero(io->addr, sizeof io->addr);
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &io->expire_at, .count = 0u);
     io->lifetime_s = 0u;
     io->entry = (uint8_t)IDEMIP_RDNSS_NONE;

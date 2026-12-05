@@ -426,7 +426,7 @@ void test_rfc2710_sec3_mld_field_offsets(void)
     TEST_ASSERT_EQUAL_UINT(8u, IDEMIP_ICMP6_OFF_MLD_GROUP);
     TEST_ASSERT_EQUAL_UINT(24u, IDEMIP_ICMP6_MLD_MSG_LEN);
 
-    mmgr_zero_buf(msg, IDEMIP_ICMP6_MLD_MSG_LEN);
+    mmgr_buf_zero(msg, IDEMIP_ICMP6_MLD_MSG_LEN);
     msg[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_MLD_QUERY;
     idemip_wr16(msg + IDEMIP_ICMP6_OFF_MLD_MAX_RESP, 10000u); // sec 7.3's default, in milliseconds
     idemip_wr16(msg + IDEMIP_ICMP6_OFF_MLD_RESERVED, 0xFFFFu);
@@ -453,7 +453,7 @@ void test_rfc4861_sec42_router_advertisement_field_offsets(void)
     TEST_ASSERT_EQUAL_HEX8(0x80u, IDEMIP_ICMP6_RA_FLAG_M);
     TEST_ASSERT_EQUAL_HEX8(0x40u, IDEMIP_ICMP6_RA_FLAG_O);
 
-    mmgr_zero_buf(msg, IDEMIP_ICMP6_RA_HDR_LEN);
+    mmgr_buf_zero(msg, IDEMIP_ICMP6_RA_HDR_LEN);
     msg[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT;
     msg[IDEMIP_ICMP6_OFF_RA_CUR_HOP] = 64u;
     msg[IDEMIP_ICMP6_OFF_RA_FLAGS] = (uint8_t)(IDEMIP_ICMP6_RA_FLAG_M | IDEMIP_ICMP6_RA_FLAG_O);
@@ -488,7 +488,7 @@ void test_rfc4861_sec44_neighbor_advertisement_field_offsets(void)
     TEST_ASSERT_EQUAL_HEX8(0x40u, IDEMIP_ICMP6_NA_FLAG_S);
     TEST_ASSERT_EQUAL_HEX8(0x20u, IDEMIP_ICMP6_NA_FLAG_O);
 
-    mmgr_zero_buf(msg, IDEMIP_ICMP6_NA_HDR_LEN);
+    mmgr_buf_zero(msg, IDEMIP_ICMP6_NA_HDR_LEN);
     msg[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_NEIGHBOR_ADVERT;
     msg[IDEMIP_ICMP6_OFF_NA_FLAGS] = (uint8_t)(IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP6_OFF_NA_TARGET, .at = target, .size = 16u);
@@ -511,7 +511,7 @@ void test_rfc4861_sec45_redirect_field_offsets(void)
     TEST_ASSERT_EQUAL_UINT(24u, IDEMIP_ICMP6_OFF_RD_DEST);
     TEST_ASSERT_EQUAL_UINT(40u, IDEMIP_ICMP6_RD_HDR_LEN);
 
-    mmgr_zero_buf(msg, IDEMIP_ICMP6_RD_HDR_LEN);
+    mmgr_buf_zero(msg, IDEMIP_ICMP6_RD_HDR_LEN);
     msg[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_REDIRECT;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP6_OFF_RD_TARGET, .at = target, .size = 16u);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP6_OFF_RD_DEST, .at = dest, .size = 16u);
@@ -547,7 +547,7 @@ void test_rfc4861_sec46_option_length_counts_eight_octet_units(void)
     TEST_ASSERT_EQUAL_UINT(2u, IDEMIP_ICMP6_ND_OPT_HDR_LEN);
 
     uint8_t opt[16];
-    mmgr_zero_buf(opt, sizeof opt);
+    mmgr_buf_zero(opt, sizeof opt);
     opt[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = IDEMIP_ICMP6_ND_OPT_SLLA;
     opt[IDEMIP_ICMP6_ND_OPT_OFF_LEN] = 1u;
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_ND_OPT_SLLA, idemip_icmp6_nd_opt_type(opt));
@@ -566,7 +566,7 @@ void test_rfc4861_sec46_option_length_counts_eight_octet_units(void)
 void test_rfc4861_sec46_the_option_walk_refuses_zero_and_overrun(void)
 {
     uint8_t opts[24];
-    mmgr_zero_buf(opts, sizeof opts);
+    mmgr_buf_zero(opts, sizeof opts);
 
     // Two well-formed options, eight octets each.
     opts[0] = IDEMIP_ICMP6_ND_OPT_SLLA;

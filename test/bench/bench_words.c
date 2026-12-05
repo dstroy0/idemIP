@@ -176,7 +176,7 @@ static const char *dist_name(unsigned d)
 // runs of this bench compare.
 static void fill(uint8_t *p, size_t n, size_t bits, unsigned d)
 {
-    mmgr_zero_buf(p, n + 16u); // the tail reads out to a word past the span
+    mmgr_buf_zero(p, n + 16u); // the tail reads out to a word past the span
     const size_t total = n * 8u;
     if (bits > total)
     {

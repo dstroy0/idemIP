@@ -438,7 +438,7 @@ void test_octets_past_the_coverage_do_not_enter_the_sum(void)
     uint16_t base = idemip_udplite_cksum_compute(buf, 8u, V_LITE_IPL, SRC, DST);
     TEST_ASSERT_EQUAL_HEX16(V_LITE_COV8_CKSUM, base);
 
-    mmgr_zero_buf(buf + 8u, sizeof v_lite - 8u);
+    mmgr_buf_zero(buf + 8u, sizeof v_lite - 8u);
     TEST_ASSERT_EQUAL_HEX16_MESSAGE(base, idemip_udplite_cksum_compute(buf, 8u, V_LITE_IPL, SRC, DST),
                                     "a payload octet outside the coverage moved the checksum");
 

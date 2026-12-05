@@ -157,19 +157,19 @@ int main(void)
   run_test(test_a_wildcard_binding_matches_any_local_address, "test_a_wildcard_binding_matches_any_local_address", 756);
   run_test(test_a_specific_binding_matches_only_its_own_local_address, "test_a_specific_binding_matches_only_its_own_local_address", 769);
   run_test(test_a_v4_binding_compares_four_octets, "test_a_v4_binding_compares_four_octets", 782);
-  run_test(test_a_connected_binding_matches_only_its_own_remote_address, "test_a_connected_binding_matches_only_its_own_remote_address", 801);
-  run_test(test_a_specific_binding_outranks_a_wildcard, "test_a_specific_binding_outranks_a_wildcard", 816);
-  run_test(test_a_connected_binding_outranks_an_unconnected_one, "test_a_connected_binding_outranks_an_unconnected_one", 832);
-  run_test(test_find_is_the_same_call_on_the_same_table, "test_find_is_the_same_call_on_the_same_table", 847);
-  run_test(test_find_matches_only_the_version_the_binding_was_opened_on, "test_find_matches_only_the_version_the_binding_was_opened_on", 860);
-  run_test(test_find_refuses_a_version_that_is_not_4_or_6, "test_find_refuses_a_version_that_is_not_4_or_6", 880);
-  run_test(test_a_netif_pinned_binding_answers_only_that_interface, "test_a_netif_pinned_binding_answers_only_that_interface", 891);
-  run_test(test_the_rfc_4007_zone_index_qualifies_a_link_local_address, "test_the_rfc_4007_zone_index_qualifies_a_link_local_address", 908);
-  run_test(test_the_rfc_4007_zone_index_qualifies_a_connected_remote, "test_the_rfc_4007_zone_index_qualifies_a_connected_remote", 930);
-  run_test(test_no_binding_is_err_and_not_busy, "test_no_binding_is_err_and_not_busy", 945);
-  run_test(test_a_binding_on_one_borrow_matches_nothing_on_the_other, "test_a_binding_on_one_borrow_matches_nothing_on_the_other", 956);
-  run_test(test_a_binding_takes_no_broadcast_source_and_no_index_past_the_table, "test_a_binding_takes_no_broadcast_source_and_no_index_past_the_table", 976);
-  run_test(test_a_lookup_with_no_destination_address_is_refused, "test_a_lookup_with_no_destination_address_is_refused", 1014);
+  run_test(test_a_connected_binding_matches_only_its_own_remote_address, "test_a_connected_binding_matches_only_its_own_remote_address", 800);
+  run_test(test_a_specific_binding_outranks_a_wildcard, "test_a_specific_binding_outranks_a_wildcard", 814);
+  run_test(test_a_connected_binding_outranks_an_unconnected_one, "test_a_connected_binding_outranks_an_unconnected_one", 830);
+  run_test(test_find_is_the_same_call_on_the_same_table, "test_find_is_the_same_call_on_the_same_table", 845);
+  run_test(test_find_matches_only_the_version_the_binding_was_opened_on, "test_find_matches_only_the_version_the_binding_was_opened_on", 858);
+  run_test(test_find_refuses_a_version_that_is_not_4_or_6, "test_find_refuses_a_version_that_is_not_4_or_6", 878);
+  run_test(test_a_netif_pinned_binding_answers_only_that_interface, "test_a_netif_pinned_binding_answers_only_that_interface", 889);
+  run_test(test_the_rfc_4007_zone_index_qualifies_a_link_local_address, "test_the_rfc_4007_zone_index_qualifies_a_link_local_address", 906);
+  run_test(test_the_rfc_4007_zone_index_qualifies_a_connected_remote, "test_the_rfc_4007_zone_index_qualifies_a_connected_remote", 928);
+  run_test(test_no_binding_is_err_and_not_busy, "test_no_binding_is_err_and_not_busy", 943);
+  run_test(test_a_binding_on_one_borrow_matches_nothing_on_the_other, "test_a_binding_on_one_borrow_matches_nothing_on_the_other", 954);
+  run_test(test_a_binding_takes_no_broadcast_source_and_no_index_past_the_table, "test_a_binding_takes_no_broadcast_source_and_no_index_past_the_table", 974);
+  run_test(test_a_lookup_with_no_destination_address_is_refused, "test_a_lookup_with_no_destination_address_is_refused", 1012);
 
   return UNITY_END();
 }

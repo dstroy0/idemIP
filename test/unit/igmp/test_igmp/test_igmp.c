@@ -697,8 +697,8 @@ void test_a_full_table_is_busy_and_a_leave_makes_the_retry_succeed(void)
 // --- sec 6 start timer, the draw over (0, Max Response Time] -----------------
 
 // sec 6's start timer draws "a delay value chosen uniformly from the interval (0, Max Response Time]".
-// The interval is closed at the top, so the top value must be producible. lwIP's
-// lwip_ref/src/core/ipv4/igmp.c:695 draws LWIP_RAND() % max_time, which cannot ever produce max_time.
+// The interval is closed at the top, so the top value must be producible. A draw of rand % max_time cannot ever
+// produce max_time.
 void test_the_delay_draw_reaches_the_top_of_the_interval(void)
 {
     Igmp.clear(work_a);
@@ -910,8 +910,7 @@ void test_a_group_specific_query_needs_a_class_d_group(void)
 // --- sec 4 and sec 6, the IGMPv1 Router Present state ------------------------
 
 // sec 4: "The IGMPv1 router will send General Queries with the Max Response Time set to 0. This MUST
-// be interpreted as a value of 100 (10 seconds)." lwIP substitutes 1 second instead
-// (lwip_ref/src/include/lwip/igmp.h:56, used at lwip_ref/src/core/ipv4/igmp.c:376).
+// be interpreted as a value of 100 (10 seconds)."
 void test_a_v1_query_arms_the_ten_second_interval_sec_4_prints(void)
 {
     Igmp.clear(work_a);
@@ -928,8 +927,7 @@ void test_a_v1_query_arms_the_ten_second_interval_sec_4_prints(void)
 // sec 4: "a state variable MUST be kept for each interface, describing whether the multicast Querier on
 // that interface is running IGMPv1 or IGMPv2 ... This state variable MUST be used to decide what type
 // of Membership Reports to send for unsolicited Membership Reports as well as Membership Reports in
-// response to Queries." lwIP keeps no such variable and always sends Version 2
-// (lwip_ref/src/core/ipv4/igmp.c:374).
+// response to Queries."
 void test_a_v1_query_makes_the_reports_version_one_reports(void)
 {
     Igmp.clear(work_a);
@@ -979,8 +977,7 @@ void test_the_v1_router_record_is_per_interface(void)
 
 // sec 6's send leave: "If the interface state says the Querier is running IGMPv1, this action SHOULD be
 // skipped." sec 4 grants the same: "An IGMPv2 host MAY suppress Leave Group messages on a network
-// where the Querier is using IGMPv1." lwIP has no such state and sends the Leave regardless
-// (lwip_ref/src/core/ipv4/igmp.c:608).
+// where the Querier is using IGMPv1."
 void test_a_v1_querier_suppresses_the_leave_message(void)
 {
     Igmp.clear(work_a);

@@ -96,7 +96,7 @@ EMBED_STATIC_ASSERT(IDEMIP_RAW_PCBS < IDEMIP_RAW_PCB_NONE,
 
 // What a find ranks a candidate by. A binding whose remote the source matched outranks one that
 // named no remote, and a binding whose local address the destination matched exactly outranks a
-// wildcard, the precedence lwIP states at src/core/udp.c:249-252 and applies at src/core/udp.c:281.
+// wildcard.
 #define RAW_PCB_SCORE_REMOTE 2u
 #define RAW_PCB_SCORE_LOCAL 1u
 
@@ -179,7 +179,7 @@ static void raw_pcb_take(uint8_t *work, uint8_t proto, uint8_t ip_version)
         {
             continue;
         }
-        mmgr_zero_buf(e->raw, sizeof e->raw);
+        mmgr_buf_zero(e->raw, sizeof e->raw);
         e->f.proto = proto;
         e->f.ip_version = ip_version;
         e->f.tos = 0u;
@@ -212,7 +212,7 @@ static void raw_pcb_set_local(uint8_t *work, const RawPcbAddrArgs *args)
     {
         return;
     }
-    mmgr_zero_buf(e->f.local_ip, sizeof e->f.local_ip);
+    mmgr_buf_zero(e->f.local_ip, sizeof e->f.local_ip);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = e->f.local_ip, .at = args->ip, .size = len);
     e->f.local_zone = args->zone;
     e->f.netif = args->netif;
@@ -244,7 +244,7 @@ static void raw_pcb_set_remote(uint8_t *work, const RawPcbAddrArgs *args)
     {
         return;
     }
-    mmgr_zero_buf(e->f.remote_ip, sizeof e->f.remote_ip);
+    mmgr_buf_zero(e->f.remote_ip, sizeof e->f.remote_ip);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = e->f.remote_ip, .at = args->ip, .size = len);
     e->f.remote_zone = args->zone;
     e->f.connected = EMBED_TRUE;
@@ -305,7 +305,7 @@ static void raw_pcb_read(uint8_t *work, uint16_t index)
 
 // Scores one binding against the RFC 1122 sec 3.4 RECV parameters prot, dst and src. The Protocol
 // field of RFC 791 sec 3.1 selects the binding; the interface the datagram arrived on is a filter,
-// not a rank, as lwIP applies it at src/core/raw.c:74-77. A binding whose src is all-zero is the
+// not a rank. A binding whose src is all-zero is the
 // wildcard and matches any destination, per RFC 1122 sec 3.2.1.3 (a). One with no dst matches any
 // source, one with a dst matches only that source.
 static embed_bool raw_pcb_score(const RawPcbEntry *e, const RawPcbFindArgs *a, uint8_t *score)
@@ -440,7 +440,7 @@ void idemip_raw_pcb_close(uint8_t *work)
     {
         return;
     }
-    mmgr_zero_buf(e->raw, sizeof e->raw);
+    mmgr_buf_zero(e->raw, sizeof e->raw);
     io->status = IDEMIP_OK;
 }
 
@@ -496,7 +496,7 @@ void idemip_raw_pcb_disconnect(uint8_t *work)
     {
         return;
     }
-    mmgr_zero_buf(e->f.remote_ip, sizeof e->f.remote_ip);
+    mmgr_buf_zero(e->f.remote_ip, sizeof e->f.remote_ip);
     e->f.remote_zone = 0u;
     e->f.connected = EMBED_FALSE;
     io->status = IDEMIP_OK;

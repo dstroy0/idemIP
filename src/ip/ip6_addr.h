@@ -279,7 +279,7 @@ EMBED_INLINE embed_bool idemip_ip6_addr_prefix_eq(const uint8_t *a, const uint8_
  */
 EMBED_INLINE void idemip_ip6_addr_solicited(uint8_t *out, const uint8_t *addr)
 {
-    mmgr_zero_buf(out, IDEMIP_IP6_ADDR_LEN);
+    mmgr_buf_zero(out, IDEMIP_IP6_ADDR_LEN);
     out[0] = 0xFFu;
     out[1] = 0x02u;
     out[11] = 0x01u;

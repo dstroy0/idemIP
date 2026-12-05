@@ -99,7 +99,7 @@ void setUp(void)
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
     pool_n = 0;
-    mmgr_zero_buf(pool, sizeof pool);
+    mmgr_buf_zero(pool, sizeof pool);
 }
 
 void tearDown(void)
@@ -527,7 +527,7 @@ void test_sec3_1_and_3_4_ipv6_scopes(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_SCOPE_SITE_LOCAL, IDEMIP_IP6_SELECT_IO(work_a)->scope);
 
     // sec 3.1: "ULAs are considered as global, not site-local, scope but are handled via the prefix
-    // policy table". lwIP's ip6.c:268 says it "deliberately deviate[s]" from this.
+    // policy table".
     q->addr = A(0xFD00u, 0, 0, 0, 0, 0, 0, 1u);
     Ip6Select.scope_of(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_SCOPE_GLOBAL, IDEMIP_IP6_SELECT_IO(work_a)->scope);

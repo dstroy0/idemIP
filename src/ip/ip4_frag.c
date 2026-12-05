@@ -238,7 +238,7 @@ static void ip4_frag_emit_rest(const Ip4FragCtx *ctx, uint8_t *out, uint16_t chu
     const uint16_t kept = ip4_frag_copy_options(ctx->dgram, ctx->hdr_len, out + IDEMIP_IPV4_HDR_LEN);
     // End of Option List is octet 0, so the fill is a clear of frame bytes off the grain.
     EMBED_STATIC_ASSERT(IDEMIP_IP4_FRAG_OPT_EOL == 0u, "the End of Option List fill must be a clear");
-    mmgr_zero_buf(out + IDEMIP_IPV4_HDR_LEN + kept, (size_t)ctx->hdr2_len - IDEMIP_IPV4_HDR_LEN - kept);
+    mmgr_buf_zero(out + IDEMIP_IPV4_HDR_LEN + kept, (size_t)ctx->hdr2_len - IDEMIP_IPV4_HDR_LEN - kept);
     idemip_ip4_set_ver_ihl(out, (uint8_t)(ctx->hdr2_len >> IDEMIP_IP4_IHL_SHIFT));
     idemip_ip4_set_total_len(out, (uint16_t)(ctx->hdr2_len + chunk));
     idemip_ip4_set_flags_frag(out, (uint16_t)((more ? IDEMIP_IP4_FLAG_MF : 0u) | units));

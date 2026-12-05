@@ -419,12 +419,12 @@ static size_t build_icmp_echo(uint8_t *f, size_t off, size_t data_len)
 // @p gateway is the Redirect's own field, and is the unused word for the other four.
 static size_t build_icmp_error(uint8_t *f, size_t off, uint8_t type, uint32_t gateway)
 {
-    mmgr_zero_buf(f + off, IDEMIP_ICMP_ERR_HDR_LEN);
+    mmgr_buf_zero(f + off, IDEMIP_ICMP_ERR_HDR_LEN);
     f[off + IDEMIP_ICMP_OFF_TYPE] = type;
     idemip_wr32(f + off + 4u, gateway);
     const size_t quoted =
         build_ip4(f, off + IDEMIP_ICMP_OFF_QUOTE, IDEMIP_IP4_PROTO_UDP, LOCAL_IP4, REMOTE_IP4, 8u, 0u);
-    mmgr_zero_buf(f + quoted, 8u);
+    mmgr_buf_zero(f + quoted, 8u);
     const size_t len = (quoted + 8u) - off;
     idemip_wr16(f + off + 2u, idemip_cksum(f + off, len));
     return off + len;
@@ -522,8 +522,8 @@ void setUp(void)
     g_rand = DISPATCH_TEST_RAND;
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_zero_buf(g_frame, sizeof g_frame);
-    mmgr_zero_buf(g_out, sizeof g_out);
+    mmgr_buf_zero(g_frame, sizeof g_frame);
+    mmgr_buf_zero(g_out, sizeof g_out);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = phy_mem, .val = 0, .bytes = PHY_MEM_BYTES);
     wire_units();
     Dispatch.clear(work_a);
@@ -1032,7 +1032,7 @@ void test_an_ipv6_address_the_loopback_interface_does_not_own_is_not_ours(void)
 // preventing them from being deliverable to a higher-layer protocol", and not ifInUnknownProtos.
 void test_a_frame_shorter_than_an_ethernet_header_is_an_error_not_an_unknown_proto(void)
 {
-    mmgr_zero_buf(g_frame, 16u);
+    mmgr_buf_zero(g_frame, 16u);
     input(work_a, 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_DISPATCH_IO(work_a)->drop,
                                   "a frame with no type field to read was reported as an encapsulation");
@@ -1320,7 +1320,7 @@ void test_an_igmp_report_from_another_host_reaches_the_group_table(void)
         join_group(0xE0000102u);
 
         // A General Query arms this host's own delayed Report for the group.
-        mmgr_zero_buf(g_frame, sizeof g_frame);
+        mmgr_buf_zero(g_frame, sizeof g_frame);
         size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
         const uint32_t all_systems = IDEMIP_IGMP_ALL_SYSTEMS;
         off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, all_systems, IDEMIP_IGMP_MSG_LEN, 0u);
@@ -1330,7 +1330,7 @@ void test_an_igmp_report_from_another_host_reaches_the_group_table(void)
                                       "the General Query did not arm a delayed Report");
 
         // Another host's Report for the same group, which withdraws it.
-        mmgr_zero_buf(g_frame, sizeof g_frame);
+        mmgr_buf_zero(g_frame, sizeof g_frame);
         off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
         off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, 0xE0000102u, IDEMIP_IGMP_MSG_LEN, 0u);
         end = build_igmp(g_frame, off, reports[i], 0u, 0xE0000102u);
@@ -1351,7 +1351,7 @@ void test_an_igmp_message_shorter_than_its_header_is_refused(void)
     join_group(0xE0000102u);
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, 0xE0000102u, IDEMIP_IGMP_MSG_LEN - 4u, 0u);
-    mmgr_zero_buf(g_frame + off, IDEMIP_IGMP_MSG_LEN - 4u);
+    mmgr_buf_zero(g_frame + off, IDEMIP_IGMP_MSG_LEN - 4u);
     input(work_a, off + (IDEMIP_IGMP_MSG_LEN - 4u), 0u, IDEMIP_DISPATCH_DESC_NONE);
 
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_DISPATCH_IO(work_a)->drop,
@@ -1400,7 +1400,7 @@ void test_an_rfc_1042_encapsulated_datagram_is_received(void)
     up->open_args.lite = EMBED_FALSE;
     UdpPcb.open(udp_mem);
     uint8_t local[IDEMIP_UDP_PCB_ADDR_BYTES];
-    mmgr_zero_buf(local, sizeof local);
+    mmgr_buf_zero(local, sizeof local);
     idemip_wr32(local, LOCAL_IP4);
     up->bind_args.index = up->index;
     up->bind_args.ip = local;
@@ -1544,7 +1544,7 @@ void test_a_udp_datagram_shorter_than_its_header_is_an_error(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN - 4u, 0u);
-    mmgr_zero_buf(g_frame + off, IDEMIP_UDP_HDR_LEN - 4u);
+    mmgr_buf_zero(g_frame + off, IDEMIP_UDP_HDR_LEN - 4u);
     input(work_a, off + (IDEMIP_UDP_HDR_LEN - 4u), 0u, IDEMIP_DISPATCH_DESC_NONE);
 
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_DISPATCH_IO(work_a)->drop,
@@ -1643,7 +1643,7 @@ void test_each_icmp_error_type_counts_itself_by_type(void)
         Dispatch.clear(work_a);
         bind_all(work_a);
         if_untagged(work_a, 0u);
-        mmgr_zero_buf(g_frame, sizeof g_frame);
+        mmgr_buf_zero(g_frame, sizeof g_frame);
 
         size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
         const size_t ip = off;
@@ -1683,7 +1683,7 @@ void test_a_timestamp_is_discarded_without_counting_as_an_error(void)
         Dispatch.clear(work_a);
         bind_all(work_a);
         if_untagged(work_a, 0u);
-        mmgr_zero_buf(g_frame, sizeof g_frame);
+        mmgr_buf_zero(g_frame, sizeof g_frame);
 
         // RFC 792's Timestamp: type, code and checksum, an Identifier and a Sequence Number, then the
         // three timestamps. Twenty octets and a checksum that holds, so neither length nor checksum is
@@ -1691,7 +1691,7 @@ void test_a_timestamp_is_discarded_without_counting_as_an_error(void)
         size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
         const size_t ip = off;
         off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_ICMP, REMOTE_IP4, LOCAL_IP4, 20u, 0u);
-        mmgr_zero_buf(g_frame + off, 20u);
+        mmgr_buf_zero(g_frame + off, 20u);
         g_frame[off + IDEMIP_ICMP_OFF_TYPE] = rows[r].type;
         idemip_wr16(g_frame + off + 4u, 0x0AAAu);
         idemip_wr16(g_frame + off + 6u, 0x0001u);
@@ -1804,7 +1804,7 @@ void test_an_icmp_message_too_short_for_its_type_is_an_error(void)
     size_t ip = off;
     const size_t len = (size_t)IDEMIP_ICMP_ECHO_HDR_LEN - 2u; // through the Identifier, and no more
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_ICMP, REMOTE_IP4, LOCAL_IP4, len, 0u);
-    mmgr_zero_buf(g_frame + off, len);
+    mmgr_buf_zero(g_frame + off, len);
     g_frame[off + IDEMIP_ICMP_OFF_TYPE] = IDEMIP_ICMP_ECHO;
     idemip_wr16(g_frame + off + 2u, idemip_cksum(g_frame + off, len));
     idemip_ip4_set_total_len(g_frame + ip, (uint16_t)(off + len - ip));
@@ -1840,7 +1840,7 @@ void test_an_unclaimed_ipv6_next_header_counts_unknown_protos(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, 253u, g_remote_ip6, g_local_ip6, 8u); // RFC 3692 leaves 253 to testing
-    mmgr_zero_buf(g_frame + off, 8u);
+    mmgr_buf_zero(g_frame + off, 8u);
     input(work_a, off + 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_PROTO, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_UNKNOWN_PROTOS));
@@ -2307,7 +2307,7 @@ void test_a_second_hop_by_hop_header_is_a_header_error(void)
     (void)build_ip6(g_frame, off, IDEMIP_IP6_NH_HOPOPT, g_remote_ip6, g_local_ip6, IDEMIP_IP6_EXT_UNIT * 2u);
 
     // Two Hop-by-Hop headers of one unit each, the first naming the second, the second naming UDP.
-    mmgr_zero_buf(g_frame + hop1, IDEMIP_IP6_EXT_UNIT * 2u);
+    mmgr_buf_zero(g_frame + hop1, IDEMIP_IP6_EXT_UNIT * 2u);
     g_frame[hop1 + IDEMIP_IP6_EXT_OFF_NEXT_HDR] = IDEMIP_IP6_NH_HOPOPT;
     g_frame[hop1 + IDEMIP_IP6_EXT_OFF_LEN] = 0u; // one unit, which sec 4.3 counts as the header alone
     g_frame[hop1 + 2u] = IDEMIP_IP6_OPT_PADN;
@@ -2538,7 +2538,7 @@ void test_an_icmpv6_error_of_unknown_type_is_passed_up_and_counted_once(void)
     const size_t msg_len = (size_t)IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_IP6_OFF_PAYLOAD + IDEMIP_UDP_HDR_LEN;
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_ICMPV6, g_remote_ip6, g_local_ip6, msg_len);
-    mmgr_zero_buf(g_frame + off, msg_len);
+    mmgr_buf_zero(g_frame + off, msg_len);
     g_frame[off + IDEMIP_ICMP6_OFF_TYPE] = 100u;
     g_frame[off + IDEMIP_ICMP6_OFF_CODE] = 0u;
     // sec 2.4 (c)'s invoking packet, whole enough that sec 2.4 (d) can read a protocol out of it. A
@@ -2644,7 +2644,7 @@ void test_an_icmpv6_message_shorter_than_its_own_header_is_an_error(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_ICMPV6, g_remote_ip6, g_local_ip6, 2u);
-    mmgr_zero_buf(g_frame + off, 2u);
+    mmgr_buf_zero(g_frame + off, 2u);
     input(work_a, off + 2u, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
     TEST_ASSERT_FALSE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_SEND) != 0u,
@@ -2895,7 +2895,7 @@ static size_t build_icmp6_msg(uint8_t *f, size_t off, uint8_t type, const uint8_
     {
         idemip_ip6_set_hop_limit(f + ip, 1u);
     }
-    mmgr_zero_buf(f + off, msg_len);
+    mmgr_buf_zero(f + off, msg_len);
     f[off + IDEMIP_ICMP6_OFF_TYPE] = type;
     f[off + IDEMIP_ICMP6_OFF_CODE] = 0u;
     return off;
@@ -3158,7 +3158,7 @@ void test_the_remaining_icmp6_error_types_take_their_own_counters(void)
         Dispatch.clear(work_a);
         bind_all(work_a);
         if_untagged(work_a, 0u);
-        mmgr_zero_buf(g_frame, sizeof g_frame);
+        mmgr_buf_zero(g_frame, sizeof g_frame);
 
         const size_t quoted = (size_t)IDEMIP_IPV6_HDR_LEN + (size_t)IDEMIP_UDP_HDR_LEN;
         const size_t msg_len = (size_t)IDEMIP_ICMP6_ERR_HDR_LEN + quoted;
@@ -3670,7 +3670,7 @@ static uint16_t listen_on(uint16_t port)
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     // Static, because the TCP borrow keeps this address after the call returns.
     static uint8_t local[IDEMIP_TCP_PCB_ADDR_BYTES];
-    mmgr_zero_buf(local, sizeof local);
+    mmgr_buf_zero(local, sizeof local);
     idemip_wr32(local, LOCAL_IP4);
     tp->listen_args.ip = local;
     tp->listen_args.port = port;
@@ -3691,7 +3691,7 @@ static size_t build_tcp4(uint8_t *f, uint16_t sport, uint16_t dport, uint32_t se
     size_t ip = off;
     off = build_ip4(f, off, IDEMIP_IP4_PROTO_TCP, REMOTE_IP4, LOCAL_IP4, IDEMIP_TCP_HDR_LEN + data_len, 0u);
     uint8_t *seg = f + off;
-    mmgr_zero_buf(seg, IDEMIP_TCP_HDR_LEN);
+    mmgr_buf_zero(seg, IDEMIP_TCP_HDR_LEN);
     idemip_wr16(seg + IDEMIP_TCP_OFF_SRC_PORT, sport);
     idemip_wr16(seg + IDEMIP_TCP_OFF_DST_PORT, dport);
     idemip_wr32(seg + IDEMIP_TCP_OFF_SEQ, seq);
@@ -3942,7 +3942,7 @@ void test_tcp_in_segs_counts_a_segment_shorter_than_the_header(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_TCP, REMOTE_IP4, LOCAL_IP4, 12u, 0u);
-    mmgr_zero_buf(g_frame + off, 12u);
+    mmgr_buf_zero(g_frame + off, 12u);
     input(work_a, off + 12u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_IN_ERRS));
@@ -4138,8 +4138,8 @@ static uint16_t active_open(uint16_t local_port, uint16_t remote_port)
     static uint8_t local[IDEMIP_TCP_PCB_ADDR_BYTES];
     // Static, because the TCP borrow keeps this address after the call returns.
     static uint8_t remote[IDEMIP_TCP_PCB_ADDR_BYTES];
-    mmgr_zero_buf(local, sizeof local);
-    mmgr_zero_buf(remote, sizeof remote);
+    mmgr_buf_zero(local, sizeof local);
+    mmgr_buf_zero(remote, sizeof remote);
     idemip_wr32(local, LOCAL_IP4);
     idemip_wr32(remote, REMOTE_IP4);
 
@@ -4655,7 +4655,7 @@ static size_t build_tcp6(uint8_t *f, uint16_t sport, uint16_t dport, uint32_t se
     off = build_ip6(f, off, IDEMIP_IP6_NH_TCP, g_remote_ip6, g_local_ip6, IDEMIP_TCP_HDR_LEN + data_len);
     uint8_t *seg = f + off;
     const size_t len = (size_t)IDEMIP_TCP_HDR_LEN + data_len;
-    mmgr_zero_buf(seg, IDEMIP_TCP_HDR_LEN);
+    mmgr_buf_zero(seg, IDEMIP_TCP_HDR_LEN);
     idemip_wr16(seg + IDEMIP_TCP_OFF_SRC_PORT, sport);
     idemip_wr16(seg + IDEMIP_TCP_OFF_DST_PORT, dport);
     idemip_wr32(seg + IDEMIP_TCP_OFF_SEQ, seq);

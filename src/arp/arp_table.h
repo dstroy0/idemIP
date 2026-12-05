@@ -40,8 +40,7 @@ EMBED_BEGIN_DECLS
  * RFC 826 names no state. It names one table operation, merging a triplet, and one reason a row can
  * be short of a hardware address: "It does not set ar$tha to anything in particular, because it is
  * this value that it is trying to determine." A row is therefore absent, waiting for the REPLY that
- * carries ar$sha, or complete. lwIP etharp.c spells the same three ETHARP_STATE_EMPTY, _PENDING and
- * _STABLE.
+ * carries ar$sha, or complete.
  */
 EMBED_ENUM_BYTE(IdemIpArpState,
                 IDEMIP_ARP_STATE_FREE = 0, ///< no triplet in this row

@@ -790,9 +790,8 @@ void idemip_arp_dequeue(uint8_t *work)
 //
 // A report carrying a nonzero len is a pinned descriptor to hand back, in desc and len, with ip the
 // address it was waiting on. A report with len zero is an address a REQUEST is due for, in ip, with
-// index and netif naming its row. The row sweep runs at most once per IDEMIP_ARP_TMR_INTERVAL_MS,
-// which is the interval lwIP's etharp_tmr is documented to run on; the holds and the REQUESTs are
-// looked at on every call.
+// index and netif naming its row. The row sweep runs at most once per IDEMIP_ARP_TMR_INTERVAL_MS;
+// the holds and the REQUESTs are looked at on every call.
 void idemip_arp_tick(uint8_t *work)
 {
     if (!work)

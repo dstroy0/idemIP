@@ -796,8 +796,7 @@ void test_a_v4_binding_compares_four_octets(void)
                                      IDEMIP_RAW_PCB_ADDR_BYTES - 4u, "the twelve octets behind a v4 address are zero");
 }
 
-// A binding with a dst answers only a datagram from it, the condition lwIP states at
-// src/core/raw.c:167-169.
+// A binding with a dst answers only a datagram from it.
 void test_a_connected_binding_matches_only_its_own_remote_address(void)
 {
     RawPcb.clear(work_a);
@@ -811,8 +810,7 @@ void test_a_connected_binding_matches_only_its_own_remote_address(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, find4(work_a, PROTO_A, v4_a, v4_other));
 }
 
-// lwIP src/core/udp.c:281-283 "prefer specific IPs over catch-all", and RFC 1122 sec 3.4 leaves the
-// precedence unstated, so the more specific binding takes the datagram.
+// RFC 1122 sec 3.4 leaves the precedence unstated. The more specific binding takes the datagram.
 void test_a_specific_binding_outranks_a_wildcard(void)
 {
     RawPcb.clear(work_a);
@@ -827,8 +825,8 @@ void test_a_specific_binding_outranks_a_wildcard(void)
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, IDEMIP_RAW_PCB_IO(work_a)->index, "only the wildcard is left");
 }
 
-// lwIP src/core/udp.c:249-252: "'Perfect match' pcbs (connected to the remote port & ip address) are
-// preferred. If no perfect match is found, the first unconnected pcb ... gets the datagram."
+// A binding connected to the remote address outranks an unconnected one. Where none is connected, the first
+// unconnected binding gets the datagram.
 void test_a_connected_binding_outranks_an_unconnected_one(void)
 {
     RawPcb.clear(work_a);
@@ -886,8 +884,8 @@ void test_find_refuses_a_version_that_is_not_4_or_6(void)
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_RAW_PCB_NONE, IDEMIP_RAW_PCB_IO(work_a)->index);
 }
 
-// The interface a binding is pinned to is a filter and not a rank, as lwIP applies it at
-// src/core/raw.c:74-77. A binding pinned to none answers whatever interface the datagram arrived on.
+// The interface a binding is pinned to is a filter and not a rank. A binding pinned to none answers whatever
+// interface the datagram arrived on.
 void test_a_netif_pinned_binding_answers_only_that_interface(void)
 {
     RawPcb.clear(work_a);

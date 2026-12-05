@@ -183,7 +183,7 @@ void setUp(void)
     g_ev_n = 0;
     g_tx_full = 0;
     g_tx_commit_fails = 0;
-    mmgr_zero_buf(g_regs, sizeof g_regs);
+    mmgr_buf_zero(g_regs, sizeof g_regs);
 }
 void tearDown(void)
 {

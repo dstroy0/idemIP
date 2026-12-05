@@ -444,7 +444,7 @@ static uint8_t g_many[24][IDEMIP_IP6_ADDR_LEN];
 static const uint8_t *nth(unsigned n)
 {
     uint8_t *a = g_many[n];
-    mmgr_zero_buf(a, IDEMIP_IP6_ADDR_LEN);
+    mmgr_buf_zero(a, IDEMIP_IP6_ADDR_LEN);
     a[0] = 0x20u;
     a[1] = 0x01u;
     a[2] = 0x0Du;
@@ -524,7 +524,7 @@ static uint8_t g_many_ll[24][IDEMIP_IP6_ADDR_LEN];
 static const uint8_t *nth_ll(unsigned n)
 {
     uint8_t *a = g_many_ll[n];
-    mmgr_zero_buf(a, IDEMIP_IP6_ADDR_LEN);
+    mmgr_buf_zero(a, IDEMIP_IP6_ADDR_LEN);
     a[0] = 0xFEu;
     a[1] = 0x80u;
     a[15] = (uint8_t)(n + 1u);
@@ -2027,7 +2027,7 @@ static uint8_t g_redirect[IDEMIP_ICMP6_RD_HDR_LEN];
 
 static IdemIpStatus redirect(uint8_t *w, const uint8_t *src, const uint8_t *target, const uint8_t *dst)
 {
-    mmgr_zero_buf(g_redirect, sizeof g_redirect);
+    mmgr_buf_zero(g_redirect, sizeof g_redirect);
     g_redirect[0] = (uint8_t)IDEMIP_ICMP6_REDIRECT;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = g_redirect + IDEMIP_ICMP6_OFF_RD_TARGET, .at = target,
                .size = IDEMIP_IP6_ADDR_LEN);

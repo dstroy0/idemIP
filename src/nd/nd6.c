@@ -537,7 +537,7 @@ static void nd6_drop_router(uint8_t *work, uint8_t ri)
     r->used = EMBED_FALSE;
     r->invalidate_ms = 0u;
     r->neighbor = IDEMIP_ND6_NONE;
-    mmgr_zero_buf(r->addr, IDEMIP_IP6_ADDR_LEN);
+    mmgr_buf_zero(r->addr, IDEMIP_IP6_ADDR_LEN);
     // Not measured on the empty arm: the count rises with the router that is being given back
     // here, so it cannot be at zero while one is in hand. It is written because the count is what
     // the entries read to report a table as full, and a count that wrapped would report every one

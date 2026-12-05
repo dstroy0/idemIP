@@ -111,7 +111,7 @@ EMBED_INLINE size_t eth_frame_len(const EthCtx *c)
 EMBED_INLINE size_t eth_pad(const EthCtx *c)
 {
     size_t padded = eth_padded_payload(c);
-    mmgr_zero_buf(c->w + IDEMIP_ETH_OFF_PAYLOAD + c->payload_len, padded - c->payload_len);
+    mmgr_buf_zero(c->w + IDEMIP_ETH_OFF_PAYLOAD + c->payload_len, padded - c->payload_len);
     return padded;
 }
 

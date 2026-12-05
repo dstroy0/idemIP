@@ -26,10 +26,8 @@
  *     "The VLAN ID 0xFFF MUST NOT be used".
  *
  * The one-bit field between Priority and VLAN ID is named "C" by RFC 6325 sec 4.1.1, for the
- * Canonical Format Indicator. It is called the Drop Eligible Indicator here, which is the name lwIP
- * `src/include/lwip/ip.h:102` gives it in `pcb_tci_set_pcp_dei_vid(pcb, pcp, dei, vid)` and Linux
- * `include/linux/if_vlan.h:75` gives it in "Canonical Format Indicator / Drop Eligible Indicator".
- * The rename is IEEE's and is not stated in any document read here; only the bit's position is.
+ * Canonical Format Indicator. It is called the Drop Eligible Indicator here, which is the name that
+ * IEEE 802.1Q gives the same bit. RFC 6325 states only the position of the bit.
  */
 
 #ifndef IDEMIP_VLAN_H

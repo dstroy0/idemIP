@@ -292,8 +292,8 @@ void test_the_range_is_the_one_rfc_3927_prints(void)
 }
 
 // sec 2.1: "The first 256 and last 256 addresses in the 169.254/16 prefix are reserved for future use
-// and MUST NOT be selected by a host using this dynamic configuration mechanism", which leaves the
-// 254 * 256 addresses lwIP counts as well.
+// and MUST NOT be selected by a host using this dynamic configuration mechanism", which leaves
+// 254 * 256 addresses.
 void test_the_reserved_ends_are_outside_the_range(void)
 {
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_AUTOIP_PREFIX + 256u, IDEMIP_AUTOIP_FIRST);

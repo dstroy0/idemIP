@@ -54,7 +54,7 @@ static uint8_t *g_borrow;
 static void pattern_fill(uint8_t *p, size_t n, unsigned density_pct, unsigned pattern)
 {
     const size_t set = (n * density_pct) / 100u;
-    mmgr_zero_buf(p, n);
+    mmgr_buf_zero(p, n);
     switch (pattern)
     {
     case 0: // clustered: the set octets first
@@ -97,7 +97,7 @@ static void setup_ip4_frag(unsigned density_pct, unsigned pattern)
     const uint16_t hdr = (uint16_t)(ihl * 4u);
     const uint16_t data = 1200u;
 
-    mmgr_zero_buf(g_frame, sizeof g_frame);
+    mmgr_buf_zero(g_frame, sizeof g_frame);
     IdemIpIp4Fields f;
     f = (IdemIpIp4Fields){0};
     f.total_len = (uint16_t)(hdr + data);

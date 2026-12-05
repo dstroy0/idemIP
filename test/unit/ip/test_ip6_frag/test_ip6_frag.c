@@ -79,7 +79,7 @@ static const uint8_t g_dst[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0, 0,
 
 static void pkt_start(uint8_t first_nh)
 {
-    mmgr_zero_buf(g_pkt, sizeof g_pkt);
+    mmgr_buf_zero(g_pkt, sizeof g_pkt);
     g_build = IDEMIP_IPV6_HDR_LEN;
     g_first_nh = first_nh;
 }
@@ -176,8 +176,8 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_ip6_frag);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_zero_buf(g_pkt, sizeof g_pkt);
-    mmgr_zero_buf(g_out, sizeof g_out);
+    mmgr_buf_zero(g_pkt, sizeof g_pkt);
+    mmgr_buf_zero(g_out, sizeof g_out);
     g_pkt_len = 0;
     g_build = IDEMIP_IPV6_HDR_LEN;
     g_frags = 0;
@@ -626,7 +626,7 @@ void test_the_fragments_carry_the_whole_fragmentable_part(void)
     drain(work_a);
 
     static uint8_t rebuilt[PKT_MAX];
-    mmgr_zero_buf(rebuilt, sizeof rebuilt);
+    mmgr_buf_zero(rebuilt, sizeof rebuilt);
     uint32_t total = 0u;
     for (int i = 0; i < g_frags; i++)
     {

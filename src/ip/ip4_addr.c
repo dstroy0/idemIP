@@ -126,7 +126,7 @@ void idemip_ip4_addr_mcast_mac_io(uint8_t *work)
     }
     Ip4AddrIo *io = IP4_ADDR_IO(work);
     io->status = IDEMIP_ERR;
-    mmgr_zero_buf(io->mac, IDEMIP_MAC_LEN);
+    mmgr_buf_zero(io->mac, IDEMIP_MAC_LEN);
     if (!IP4_ADDR_CTX(work)->ready)
     {
         return;

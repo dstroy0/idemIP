@@ -524,7 +524,7 @@ static size_t wrr(uint8_t *p, size_t at, uint16_t type, uint16_t cls, uint32_t t
 
 static void mhdr(uint16_t id, uint16_t flags, uint16_t qd, uint16_t an)
 {
-    mmgr_zero_buf(g_msg, sizeof g_msg);
+    mmgr_buf_zero(g_msg, sizeof g_msg);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_ID, id);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS, flags);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_QDCOUNT, qd);
@@ -601,7 +601,7 @@ static uint8_t g_out[IDEMIP_DNS_MSG_MAX];
 
 static void put_on_the_wire_from(uint8_t *w, uint8_t slot, const uint8_t *src)
 {
-    mmgr_zero_buf(g_out, sizeof g_out);
+    mmgr_buf_zero(g_out, sizeof g_out);
     IDEMIP_DNS_IO(w)->build_args.out = g_out;
     IDEMIP_DNS_IO(w)->build_args.cap = sizeof g_out;
     IDEMIP_DNS_IO(w)->build_args.query = slot;
@@ -1603,8 +1603,7 @@ void test_a_zero_ttl_answer_is_reported_and_not_cached(void)
 }
 
 // RFC 2181 sec 8: "Implementations should treat TTL values received with the most significant bit set
-// as if the entire value received was zero." lwIP clamps such a value to DNS_MAX_TTL instead
-// (lwip_ref/src/core/dns.c:1167).
+// as if the entire value received was zero." A clamp to the upper bound would break this.
 void test_a_ttl_with_the_sign_bit_set_is_taken_as_zero(void)
 {
     uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -2082,7 +2081,7 @@ void test_a_question_name_at_the_wire_bound_is_built_and_one_past_it_is_not(void
     over[at + 1u] = '\0';
 
     uint8_t slot = ask(work_a, fits, IDEMIP_DNS_TYPE_A);
-    mmgr_zero_buf(g_out, sizeof g_out);
+    mmgr_buf_zero(g_out, sizeof g_out);
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
     IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;
@@ -2131,7 +2130,7 @@ void test_a_build_with_no_room_for_the_question_writes_nothing(void)
 void test_a_name_written_with_its_root_separator_builds_the_same_question(void)
 {
     uint8_t slot = ask(work_a, NAME ".", IDEMIP_DNS_TYPE_A);
-    mmgr_zero_buf(g_out, sizeof g_out);
+    mmgr_buf_zero(g_out, sizeof g_out);
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
     IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;
@@ -2699,7 +2698,7 @@ void test_a_query_reaches_an_ipv6_server_on_the_port_it_was_given(void)
     const uint8_t slot = IDEMIP_DNS_IO(work_a)->query;
 
     // The datagram goes out over IPv6, to the port the caller named, from an address of this host's.
-    mmgr_zero_buf(g_out, sizeof g_out);
+    mmgr_buf_zero(g_out, sizeof g_out);
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
     IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;

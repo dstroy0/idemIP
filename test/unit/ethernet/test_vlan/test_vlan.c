@@ -68,7 +68,7 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_vlan);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_zero_buf(frame, FRAME_BYTES);
+    mmgr_buf_zero(frame, FRAME_BYTES);
     fill_bytes(frame + FRAME_BYTES, FRAME_CANARY, sizeof frame - FRAME_BYTES);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = frame + IDEMIP_ETH_OFF_DST, .at = dst_mac, .size = 6);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = frame + IDEMIP_ETH_OFF_SRC, .at = src_mac, .size = 6);
@@ -776,14 +776,14 @@ void test_a_length_frame_that_carries_no_snap_header_is_not_decoded(void)
     ready(work_a);
 
     // Untagged, with a Length and nothing behind it.
-    mmgr_zero_buf(frame, FRAME_BYTES);
+    mmgr_buf_zero(frame, FRAME_BYTES);
     make_untagged(46u);
     parse_frame(work_a, (size_t)IDEMIP_ETH_HDR_LEN + 4u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_VLAN_IO(work_a)->status,
                                   "a frame with no room for the LLC and SNAP headers was decoded");
 
     // Untagged, with the eight octets there and something other than a SNAP header in them.
-    mmgr_zero_buf(frame, FRAME_BYTES);
+    mmgr_buf_zero(frame, FRAME_BYTES);
     make_untagged(46u);
     frame[IDEMIP_ETH_OFF_PAYLOAD] = 0x42u;
     parse_frame(work_a, (size_t)IDEMIP_ETH_HDR_LEN + IDEMIP_LLC_SNAP_LEN + 4u);
@@ -791,7 +791,7 @@ void test_a_length_frame_that_carries_no_snap_header_is_not_decoded(void)
                                   "a frame carrying something other than a SNAP header was decoded");
 
     // Tagged, with a Length behind the tag and nothing behind that.
-    mmgr_zero_buf(frame, FRAME_BYTES);
+    mmgr_buf_zero(frame, FRAME_BYTES);
     make_tagged(0x0064u, 46u);
     parse_frame(work_a, (size_t)IDEMIP_VLAN_OFF_PAYLOAD + 4u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_VLAN_IO(work_a)->status,
@@ -800,7 +800,7 @@ void test_a_length_frame_that_carries_no_snap_header_is_not_decoded(void)
                               "a tagged frame this does not decode was still reported as tagged");
 
     // Tagged, with the eight octets there and something other than a SNAP header in them.
-    mmgr_zero_buf(frame, FRAME_BYTES);
+    mmgr_buf_zero(frame, FRAME_BYTES);
     make_tagged(0x0064u, 46u);
     frame[IDEMIP_VLAN_OFF_PAYLOAD] = 0x42u;
     parse_frame(work_a, (size_t)IDEMIP_VLAN_OFF_PAYLOAD + IDEMIP_LLC_SNAP_LEN);

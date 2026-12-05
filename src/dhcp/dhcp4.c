@@ -702,7 +702,7 @@ static void dhcp4_write(uint8_t *work)
 
     // Table 5 leaves 'hops', 'yiaddr', 'siaddr', 'giaddr', 'sname' and 'file' zero on every client
     // message, and every octet past the last option is a pad.
-    mmgr_zero_buf(out, IDEMIP_DHCP4_MSG_BOOTP_MIN);
+    mmgr_buf_zero(out, IDEMIP_DHCP4_MSG_BOOTP_MIN);
 
     // Table 4: 'ciaddr' holds the address in RENEWING and REBINDING and is zero in INIT-REBOOT and
     // SELECTING. Table 5: it holds the address in a DHCPINFORM and a DHCPRELEASE and is zero in a

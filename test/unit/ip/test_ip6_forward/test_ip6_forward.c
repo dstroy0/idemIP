@@ -91,7 +91,7 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_ip6_forward);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_zero_buf(g_pkt, sizeof g_pkt);
+    mmgr_buf_zero(g_pkt, sizeof g_pkt);
 }
 
 void tearDown(void)
@@ -881,7 +881,7 @@ void test_the_error_rules_read_the_source_and_the_chain(void)
     // close, so there is no ICMPv6 type to read and the packet is not carrying an error.
     clear_ok(work_a);
     len = build6(DOC_HOST_A, DOC_HOST_B, 1u, (uint8_t)IDEMIP_IP6_NH_HOPOPT, 4u);
-    mmgr_zero_buf(g_pkt + IDEMIP_IPV6_HDR_LEN, 4u);
+    mmgr_buf_zero(g_pkt + IDEMIP_IPV6_HDR_LEN, 4u);
     g_pkt[IDEMIP_IPV6_HDR_LEN] = (uint8_t)IDEMIP_IP6_NH_ICMPV6;
     args_default(work_a, len);
     Ip6Forward.decide(work_a);

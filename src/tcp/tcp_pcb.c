@@ -230,7 +230,7 @@ static embed_bool tcp_pcb_addr_unspecified(const uint8_t *a, uint8_t n)
 static void tcp_pcb_addr_set(uint8_t *dst, const uint8_t *src, uint8_t n)
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = dst, .at = src, .size = (size_t)n);
-    mmgr_zero_buf(dst + n, (size_t)IDEMIP_TCP_PCB_ADDR_BYTES - n);
+    mmgr_buf_zero(dst + n, (size_t)IDEMIP_TCP_PCB_ADDR_BYTES - n);
 }
 
 // --- the RFC 9293 sec 3.3.2 state machine ----------------------------------
@@ -530,8 +530,7 @@ static embed_bool tcp_pcb_tcb_matches(const TcpPcbTcbFields *t, const TcpPcbFind
 // A listener matches on the local half alone. RFC 9293 sec 3.9.1.1: "If the parameter is
 // unspecified, a passive OPEN will await an incoming connection request to any local IP address", so
 // an all-zero local address matches every destination. A listener bound to the destination is
-// preferred over one that is not, which is the order lwIP walks in
-// lwip_ref/src/core/tcp_in.c:353 "first try specific local IP".
+// preferred over one that is not.
 static embed_bool tcp_pcb_listener_matches(const TcpPcbListenFields *l, const TcpPcbFindArgs *a, uint8_t n,
                                            embed_bool wildcard)
 {

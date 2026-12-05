@@ -17,7 +17,7 @@
  * Every deadline here is a millisecond. sec 5.1 states the Lifetime in seconds, multiplied once on
  * arrival, so the clock an expiration is compared against needs no conversion and no divide exists.
  *
- * RFC 8106 obsoletes RFC 6106, which is the number lwIP cites.
+ * RFC 8106 obsoletes RFC 6106.
  */
 
 #ifndef IDEMIP_RDNSS_H

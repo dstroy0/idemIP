@@ -334,7 +334,7 @@ static uint16_t get16(const uint8_t *p)
 // The fixed part of a reply, then the RFC 2132 sec 9.6 message type option.
 static void msg_begin(uint32_t xid, uint32_t yiaddr, uint8_t type, const uint8_t *chaddr)
 {
-    mmgr_zero_buf(g_msg, sizeof g_msg);
+    mmgr_buf_zero(g_msg, sizeof g_msg);
     g_msg[IDEMIP_DHCP4_MSG_OFF_OP] = IDEMIP_DHCP4_OP_BOOTREPLY;
     g_msg[IDEMIP_DHCP4_MSG_OFF_HTYPE] = 1u;
     g_msg[IDEMIP_DHCP4_MSG_OFF_HLEN] = 6u;
@@ -423,7 +423,7 @@ static void tick_at(uint8_t *w, uint32_t now, uint32_t rand)
 
 static void build_ok(uint8_t *w)
 {
-    mmgr_zero_buf(g_out, sizeof g_out);
+    mmgr_buf_zero(g_out, sizeof g_out);
     IDEMIP_DHCP4_IO(w)->build_args.out = g_out;
     IDEMIP_DHCP4_IO(w)->build_args.cap = sizeof g_out;
     Dhcp4.build(w);
@@ -518,7 +518,7 @@ void test_an_option_of_the_wrong_length_discards_the_message(void)
     for (size_t r = 0; r < sizeof rows / sizeof rows[0]; r++)
     {
         uint8_t v[8];
-        mmgr_zero_buf(v, sizeof v);
+        mmgr_buf_zero(v, sizeof v);
         if (rows[r].code == IDEMIP_DHCP4_OPT_OVERLOAD && rows[r].len == 1u)
         {
             v[0] = 0u; // sec 9.3's legal values are 1, 2 and 3
@@ -1712,7 +1712,7 @@ void test_an_illegal_overload_value_is_discarded(void)
 void test_a_message_with_no_message_type_option_is_discarded(void)
 {
     to_selecting(work_a);
-    mmgr_zero_buf(g_msg, sizeof g_msg);
+    mmgr_buf_zero(g_msg, sizeof g_msg);
     g_msg[IDEMIP_DHCP4_MSG_OFF_OP] = IDEMIP_DHCP4_OP_BOOTREPLY;
     g_msg[IDEMIP_DHCP4_MSG_OFF_HTYPE] = 1u;
     g_msg[IDEMIP_DHCP4_MSG_OFF_HLEN] = 6u;

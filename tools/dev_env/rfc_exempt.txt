@@ -70,9 +70,8 @@ IF FO = 0 AND MF = 0 THEN IF buffer with BUFID is allocated THEN flush all reass
 
 [not-an-rfc]
 # A quotation of something that is not an RFC. This tree quotes its own headers - endian.h's alignment
-# rule, dispatch.h's pin contract - and it quotes lwIP where a case exists because lwIP does it
-# differently, and IEEE 802.3ac through lwIP's comment on it. The audit has no way to tell those from a
-# quotation of the RFC named nearby, and there is nothing to check them against on the RFC path.
+# rule, dispatch.h's pin contract. The audit has no way to tell those from a quotation of the RFC named
+# nearby, and there is nothing to check them against on the RFC path.
 
 # src/checksum.h
 a cast to a wider type at an odd address is a fault on the parts in the target list that require natural alignment
@@ -88,22 +87,12 @@ and post the descriptor back when the last pin goes
 no transaction-id and no first message yet
 # src/ethernet/phy.c
 come back on a later tick
-# src/ethernet/vlan.h
-According to 802.3ac, the packet can be 4 bytes longer
-# src/ethernet/vlan.h - IEEE 802.1Q field names, which no RFC defines
-Canonical Format Indicator / Drop Eligible Indicator
-# src/idemip_config.h
-The number of multicast groups whose network interfaces can be members at the same time
 # src/ip/ip4_reass.c
 A pinned descriptor is released when the retaining unit is done with it: reassembly on completion or timeout
-# src/tcp/tcp_pcb.c
-first try specific local IP
 # test/integration/test_loopback/test_loopback.c
 A segment that begins past RCV.NXT is held
 # test/integration/test_loopback/test_loopback.c
 begins past RCV.NXT
-# test/unit/acd/test_acd/test_acd.c
-We use option b) ... We use option a)
 # test/unit/core/test_dispatch/test_dispatch.c
 nothing discarded
 # test/unit/core/test_dispatch/test_dispatch.c
@@ -114,14 +103,8 @@ returned to the only one
 returned to the right one
 # test/unit/ip/test_ip4_reass/test_ip4_reass.c
 no pin outlives its unit's own bound
-# test/unit/ip/test_ip6_select/test_ip6_select.c
-deliberately deviate[s]
 # test/unit/netif/test_netif/test_netif.c
 this interface holds no link
-# test/unit/raw/test_raw_pcb/test_raw_pcb.c
-'Perfect match' pcbs (connected to the remote port & ip address) are preferred. If no perfect match is found, the first unconnected pcb ... gets the datagram.
-# test/unit/raw/test_raw_pcb/test_raw_pcb.c
-prefer specific IPs over catch-all
 # test/unit/tcp/test_tcp_isn/test_tcp_isn.c
 the RFC equation
 # test/unit/tcp/test_tcp_out/test_tcp_out.c

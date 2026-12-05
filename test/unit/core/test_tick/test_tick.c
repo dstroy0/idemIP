@@ -359,7 +359,7 @@ static void open_tick(uint8_t *w, uint32_t now_ms)
 static uint16_t fill_ip4_id(unsigned slot, uint32_t dst, uint16_t flags_frag, uint16_t id)
 {
     uint8_t *f = rx_buf_at(slot);
-    mmgr_zero_buf(f, IDEMIP_DMA_BUF_STRIDE);
+    mmgr_buf_zero(f, IDEMIP_DMA_BUF_STRIDE);
     idemip_eth_build(f, g_local_mac, g_remote_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
     IdemIpIp4Fields fields;
     fields = (IdemIpIp4Fields){0};
@@ -387,7 +387,7 @@ static uint16_t fill_ip4(unsigned slot, uint32_t dst, uint16_t flags_frag)
 static uint16_t fill_tcp(unsigned slot, uint32_t seq, uint32_t ack, uint8_t flags, uint16_t data_len)
 {
     uint8_t *f = rx_buf_at(slot);
-    mmgr_zero_buf(f, IDEMIP_DMA_BUF_STRIDE);
+    mmgr_buf_zero(f, IDEMIP_DMA_BUF_STRIDE);
     idemip_eth_build(f, g_local_mac, g_remote_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
     IdemIpIp4Fields fields;
     fields = (IdemIpIp4Fields){0};
@@ -450,7 +450,7 @@ void setUp(void)
                .bytes = sizeof mmgr_pars_storage_rx_bufs);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = mmgr_pars_storage_tx_bufs, .val = 0,
                .bytes = sizeof mmgr_pars_storage_tx_bufs);
-    mmgr_zero_buf(out_buf, sizeof out_buf);
+    mmgr_buf_zero(out_buf, sizeof out_buf);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = phy_mem, .val = 0, .bytes = PHY_MEM_BYTES);
     g_eng_head = 0u;
     g_eng_tail = 0u;
@@ -959,7 +959,7 @@ static void give_the_interface_an_ipv6_address(void)
 static uint16_t fill_ip6_fragment(unsigned slot, uint16_t frag_off, embed_bool more)
 {
     uint8_t *f = rx_buf_at(slot);
-    mmgr_zero_buf(f, IDEMIP_DMA_BUF_STRIDE);
+    mmgr_buf_zero(f, IDEMIP_DMA_BUF_STRIDE);
     idemip_eth_build(f, g_local_mac, g_remote_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
 
     uint8_t *ip = f + IDEMIP_ETH_OFF_PAYLOAD;
@@ -1170,7 +1170,7 @@ void test_the_drain_takes_a_frame_addressed_to_our_directed_broadcast(void)
 void test_the_drain_reads_a_tagged_frame_behind_its_tag(void)
 {
     uint8_t *f = rx_buf_at(0u);
-    mmgr_zero_buf(f, IDEMIP_DMA_BUF_STRIDE);
+    mmgr_buf_zero(f, IDEMIP_DMA_BUF_STRIDE);
     idemip_eth_build(f, g_local_mac, g_remote_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
     VlanIo *v = IDEMIP_VLAN_IO(vlan_mem);
     v->build_args.frame = f;
@@ -1394,7 +1394,7 @@ void test_the_flush_phase_sends_the_acknowledgment_the_batch_aggregated(void)
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     // Static, because the TCP borrow keeps this address after the call returns.
     static uint8_t local[IDEMIP_TCP_PCB_ADDR_BYTES];
-    mmgr_zero_buf(local, sizeof local);
+    mmgr_buf_zero(local, sizeof local);
     idemip_wr32(local, LOCAL_IP4);
     tp->listen_args.ip = local;
     tp->listen_args.port = 5001u;

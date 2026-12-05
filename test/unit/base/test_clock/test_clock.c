@@ -90,7 +90,7 @@ void setUp(void)
     g_work[0] = 0u;
     g_gives = IDEMIP_OK;
     g_status = IDEMIP_ERR;
-    mmgr_zero_buf(g_pads, sizeof g_pads);
+    mmgr_buf_zero(g_pads, sizeof g_pads);
     time_determinism.clear(g_pads);
 }
 

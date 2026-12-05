@@ -146,8 +146,8 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_ip4_frag);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_zero_buf(g_dgram, sizeof g_dgram);
-    mmgr_zero_buf(g_out, sizeof g_out);
+    mmgr_buf_zero(g_dgram, sizeof g_dgram);
+    mmgr_buf_zero(g_out, sizeof g_out);
     g_frags = 0;
     g_dgram_len = 0;
     g_dgram_hdr = 0;
@@ -454,7 +454,7 @@ void test_the_fragments_carry_the_whole_datagram(void)
     begin_ok(work_a, 300u);
     drain(work_a);
     uint8_t rebuilt[DGRAM_MAX];
-    mmgr_zero_buf(rebuilt, sizeof rebuilt);
+    mmgr_buf_zero(rebuilt, sizeof rebuilt);
     for (int i = 0; i < g_frags; i++)
     {
         const size_t hdr = idemip_ip4_hdr_len(g_frag[i]);

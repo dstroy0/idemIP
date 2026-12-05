@@ -422,8 +422,8 @@ static void node_udp_in(Node *n, const uint8_t *ip, size_t len)
     {
         return;
     }
-    mmgr_zero_buf(local16, sizeof local16);
-    mmgr_zero_buf(remote16, sizeof remote16);
+    mmgr_buf_zero(local16, sizeof local16);
+    mmgr_buf_zero(remote16, sizeof remote16);
     idemip_wr32(local16, idemip_ip4_dst(ip));
     idemip_wr32(remote16, idemip_ip4_src(ip));
 
@@ -481,8 +481,8 @@ static embed_bool node_tcp_send_ctx(const NodeTcpSendArgs *args)
     {
         return EMBED_FALSE;
     }
-    mmgr_zero_buf(local16, sizeof local16);
-    mmgr_zero_buf(remote16, sizeof remote16);
+    mmgr_buf_zero(local16, sizeof local16);
+    mmgr_buf_zero(remote16, sizeof remote16);
     idemip_wr32(local16, args->n->ip);
     idemip_wr32(remote16, args->n->tcp.remote_ip);
 
@@ -527,8 +527,8 @@ static uint32_t node_isn(Node *n, uint32_t remote_ip, uint16_t local_port, uint1
     uint8_t local16[IDEMIP_TCP_PCB_ADDR_BYTES];
     uint8_t remote16[IDEMIP_TCP_PCB_ADDR_BYTES];
 
-    mmgr_zero_buf(local16, sizeof local16);
-    mmgr_zero_buf(remote16, sizeof remote16);
+    mmgr_buf_zero(local16, sizeof local16);
+    mmgr_buf_zero(remote16, sizeof remote16);
     idemip_wr32(local16, n->ip);
     idemip_wr32(remote16, remote_ip);
 
@@ -668,8 +668,8 @@ static void node_tcp_in(Node *n, const uint8_t *ip, size_t len, uint16_t desc)
     uint8_t remote16[IDEMIP_TCP_PCB_ADDR_BYTES];
 
     (void)len;
-    mmgr_zero_buf(local16, sizeof local16);
-    mmgr_zero_buf(remote16, sizeof remote16);
+    mmgr_buf_zero(local16, sizeof local16);
+    mmgr_buf_zero(remote16, sizeof remote16);
     idemip_wr32(local16, idemip_ip4_dst(ip));
     idemip_wr32(remote16, idemip_ip4_src(ip));
 
@@ -916,7 +916,7 @@ static void node_fragment_in(Node *n, const uint8_t *ip, size_t avail, uint8_t d
     uint16_t total = io->total_len;
     size_t hdr_len = 0;
 
-    mmgr_zero_buf(n->big_rx, sizeof n->big_rx);
+    mmgr_buf_zero(n->big_rx, sizeof n->big_rx);
     for (;;)
     {
         io->next_args.index = row;
@@ -1262,7 +1262,7 @@ static void node_open_udp(Node *n, uint16_t port)
 {
     uint8_t local16[IDEMIP_TCP_PCB_ADDR_BYTES];
 
-    mmgr_zero_buf(local16, sizeof local16);
+    mmgr_buf_zero(local16, sizeof local16);
     idemip_wr32(local16, n->ip);
 
     UdpPcbIo *io = IDEMIP_UDP_PCB_IO(n->b->udp);
@@ -1381,8 +1381,8 @@ static void tcp_connect(Node *n, uint32_t remote_ip, uint16_t local_port, uint16
     uint8_t local16[IDEMIP_TCP_PCB_ADDR_BYTES];
     uint8_t remote16[IDEMIP_TCP_PCB_ADDR_BYTES];
 
-    mmgr_zero_buf(local16, sizeof local16);
-    mmgr_zero_buf(remote16, sizeof remote16);
+    mmgr_buf_zero(local16, sizeof local16);
+    mmgr_buf_zero(remote16, sizeof remote16);
     idemip_wr32(local16, n->ip);
     idemip_wr32(remote16, remote_ip);
 
@@ -1432,7 +1432,7 @@ static void tcp_listen(Node *n, uint16_t port)
 {
     uint8_t local16[IDEMIP_TCP_PCB_ADDR_BYTES];
 
-    mmgr_zero_buf(local16, sizeof local16);
+    mmgr_buf_zero(local16, sizeof local16);
     idemip_wr32(local16, n->ip);
 
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(n->b->tpcb);
@@ -1628,7 +1628,7 @@ void test_the_engine_advances_only_in_poll(void)
 {
     uint8_t frame[64];
 
-    mmgr_zero_buf(frame, sizeof frame);
+    mmgr_buf_zero(frame, sizeof frame);
     idemip_eth_build(frame, MAC_A, MAC_B, (uint16_t)IDEMIP_ETHERTYPE_ARP);
     TEST_ASSERT_TRUE(idemip_fake_phy_feed(g_a.rig, frame, sizeof frame));
 
@@ -1777,7 +1777,7 @@ void test_a_request_for_a_third_party_creates_no_entry(void)
 {
     uint8_t frame[IDEMIP_ETH_FRAME_MIN];
 
-    mmgr_zero_buf(frame, sizeof frame);
+    mmgr_buf_zero(frame, sizeof frame);
     idemip_eth_build(frame, MAC_BCAST, MAC_A, (uint16_t)IDEMIP_ETHERTYPE_ARP);
     idemip_arp_build_request(frame + IDEMIP_ETH_HDR_LEN, MAC_A, IP_A, IP_C);
     TEST_ASSERT_TRUE(idemip_fake_phy_feed(g_b.rig, frame, sizeof frame));
@@ -1806,7 +1806,7 @@ void test_a_request_for_a_third_party_still_updates_a_known_pair(void)
     ArpTable.find(g_b.b->arp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ARP_IO(g_b.b->arp)->status);
 
-    mmgr_zero_buf(frame, sizeof frame);
+    mmgr_buf_zero(frame, sizeof frame);
     idemip_eth_build(frame, MAC_BCAST, other_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP);
     idemip_arp_build_request(frame + IDEMIP_ETH_HDR_LEN, other_mac, IP_A, IP_C);
     TEST_ASSERT_TRUE(idemip_fake_phy_feed(g_b.rig, frame, sizeof frame));
@@ -1848,7 +1848,7 @@ void test_an_unhandled_ethertype_is_an_interface_unknown_proto(void)
 {
     uint8_t frame[IDEMIP_ETH_FRAME_MIN];
 
-    mmgr_zero_buf(frame, sizeof frame);
+    mmgr_buf_zero(frame, sizeof frame);
     idemip_eth_build(frame, MAC_B, MAC_A, 0x88CCu); // LLDP, which nothing here handles
     TEST_ASSERT_TRUE(idemip_fake_phy_feed(g_b.rig, frame, sizeof frame));
     pump(4);
@@ -1868,7 +1868,7 @@ void test_an_unhandled_ip_protocol_is_an_ip_unknown_proto(void)
     uint8_t frame[IDEMIP_ETH_FRAME_MIN];
     IdemIpIp4Fields f;
 
-    mmgr_zero_buf(frame, sizeof frame);
+    mmgr_buf_zero(frame, sizeof frame);
     idemip_eth_build(frame, MAC_B, MAC_A, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
     f = (IdemIpIp4Fields){0};
     f.total_len = (uint16_t)(IDEMIP_IPV4_HDR_LEN + 8u);
@@ -1899,7 +1899,7 @@ void test_a_datagram_for_another_address_is_an_interface_discard(void)
     uint8_t frame[IDEMIP_ETH_FRAME_MIN];
     IdemIpIp4Fields f;
 
-    mmgr_zero_buf(frame, sizeof frame);
+    mmgr_buf_zero(frame, sizeof frame);
     idemip_eth_build(frame, MAC_B, MAC_A, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
     f = (IdemIpIp4Fields){0};
     f.total_len = (uint16_t)(IDEMIP_IPV4_HDR_LEN + 8u);
@@ -1929,7 +1929,7 @@ void test_a_bad_header_is_an_interface_error(void)
     uint8_t frame[IDEMIP_ETH_FRAME_MIN];
     IdemIpIp4Fields f;
 
-    mmgr_zero_buf(frame, sizeof frame);
+    mmgr_buf_zero(frame, sizeof frame);
     idemip_eth_build(frame, MAC_B, MAC_A, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
     f = (IdemIpIp4Fields){0};
     f.total_len = (uint16_t)(IDEMIP_IPV4_HDR_LEN + 8u);
@@ -2032,8 +2032,8 @@ void test_the_two_binding_tables_are_two_borrows(void)
     uint8_t remote16[IDEMIP_TCP_PCB_ADDR_BYTES];
 
     node_open_udp(&g_a, UDP_PORT_A);
-    mmgr_zero_buf(local16, sizeof local16);
-    mmgr_zero_buf(remote16, sizeof remote16);
+    mmgr_buf_zero(local16, sizeof local16);
+    mmgr_buf_zero(remote16, sizeof remote16);
     idemip_wr32(local16, IP_A);
     idemip_wr32(remote16, IP_B);
 
@@ -2365,8 +2365,8 @@ void test_the_two_tcb_tables_are_two_borrows(void)
     tcp_connect(&g_a, IP_B, 0u, TCP_PORT_B);
     pump(20);
 
-    mmgr_zero_buf(a16, sizeof a16);
-    mmgr_zero_buf(b16, sizeof b16);
+    mmgr_buf_zero(a16, sizeof a16);
+    mmgr_buf_zero(b16, sizeof b16);
     idemip_wr32(a16, IP_A);
     idemip_wr32(b16, IP_B);
 

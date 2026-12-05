@@ -151,7 +151,7 @@ EMBED_INLINE void arp_build_pkt(const ArpCtx *c)
 EMBED_INLINE void arp_request(const ArpCtx *c)
 {
     idemip_arp_build(c->w, (uint16_t)IDEMIP_ARP_OP_REQUEST, c->sha, c->spa, c->tpa);
-    mmgr_zero_buf(c->w + IDEMIP_ARP_OFF_THA, IDEMIP_ARP_HLN_ETHERNET);
+    mmgr_buf_zero(c->w + IDEMIP_ARP_OFF_THA, IDEMIP_ARP_HLN_ETHERNET);
 }
 
 /**

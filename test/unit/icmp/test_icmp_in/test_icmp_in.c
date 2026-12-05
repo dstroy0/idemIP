@@ -156,8 +156,8 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_icmp_in);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_zero_buf(dgram, sizeof dgram);
-    mmgr_zero_buf(out, sizeof out);
+    mmgr_buf_zero(dgram, sizeof dgram);
+    mmgr_buf_zero(out, sizeof out);
     dgram_len = 0;
     IcmpIn.clear(work_a);
     IcmpIn.clear(work_b);
@@ -410,7 +410,7 @@ void test_an_information_request_is_discarded(void)
 void test_a_timestamp_request_is_discarded(void)
 {
     uint8_t *m = dgram + IDEMIP_IPV4_HDR_LEN;
-    mmgr_zero_buf(m, IDEMIP_ICMP_TS_LEN);
+    mmgr_buf_zero(m, IDEMIP_ICMP_TS_LEN);
     idemip_icmp_build_echo(m, (uint8_t)IDEMIP_ICMP_TIMESTAMP, 1u, 1u, IDEMIP_ICMP_TS_LEN);
     put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, IDEMIP_ICMP_TS_LEN);
     load_recv(work_a);
@@ -508,7 +508,7 @@ void test_source_quench_time_exceeded_and_parameter_problem_reach_the_transport(
                               (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM};
     for (int i = 0; i < 3; i++)
     {
-        mmgr_zero_buf(dgram, sizeof dgram);
+        mmgr_buf_zero(dgram, sizeof dgram);
         const size_t len = put_error(types[i], 0u, 0u);
         put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, len);
         load_recv(work_a);
@@ -560,7 +560,7 @@ void test_a_redirect_naming_a_broadcast_or_multicast_gateway_is_discarded(void)
     const uint32_t forms[2] = {0xC0A801FFu, 0xE0000001u};
     for (int i = 0; i < 2; i++)
     {
-        mmgr_zero_buf(dgram, sizeof dgram);
+        mmgr_buf_zero(dgram, sizeof dgram);
         const size_t len = put_error((uint8_t)IDEMIP_ICMP_REDIRECT, IDEMIP_ICMP_RD_HOST, forms[i]);
         put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, len);
         load_recv(work_a);
@@ -992,7 +992,7 @@ void test_a_built_error_repeats(void)
     uint8_t copy[64];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = copy, .at = out, .size = first);
 
-    mmgr_zero_buf(out, sizeof out);
+    mmgr_buf_zero(out, sizeof out);
     load_error(work_a, (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT);
     IcmpIn.error(work_a);
     TEST_ASSERT_EQUAL_size_t(first, IDEMIP_ICMP_IN_IO(work_a)->out_len);
@@ -1011,7 +1011,7 @@ void test_a_redirect_naming_a_classful_broadcast_is_discarded(void)
     const uint32_t gateway[3] = {0x0AFFFFFFu, 0x8001FFFFu, 0xC0A801FFu};
     for (int i = 0; i < 3; i++)
     {
-        mmgr_zero_buf(dgram, sizeof dgram);
+        mmgr_buf_zero(dgram, sizeof dgram);
         const size_t len = put_error((uint8_t)IDEMIP_ICMP_REDIRECT, IDEMIP_ICMP_RD_HOST, gateway[i]);
         put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, len);
         load_recv(work_a);
@@ -1027,7 +1027,7 @@ void test_a_redirect_naming_a_classful_broadcast_is_discarded(void)
     const uint32_t host[3] = {0x0A000002u, 0x80010002u, 0xC0A80102u};
     for (int i = 0; i < 3; i++)
     {
-        mmgr_zero_buf(dgram, sizeof dgram);
+        mmgr_buf_zero(dgram, sizeof dgram);
         const size_t len = put_error((uint8_t)IDEMIP_ICMP_REDIRECT, IDEMIP_ICMP_RD_HOST, host[i]);
         put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, len);
         load_recv(work_a);
@@ -1046,7 +1046,7 @@ void test_a_redirect_naming_a_classful_broadcast_is_discarded(void)
     const uint8_t expect[2] = {(uint8_t)IDEMIP_ICMP_IN_SUPPRESS_REDIRECT, 0u};
     for (int i = 0; i < 2; i++)
     {
-        mmgr_zero_buf(dgram, sizeof dgram);
+        mmgr_buf_zero(dgram, sizeof dgram);
         const size_t len = put_error((uint8_t)IDEMIP_ICMP_REDIRECT, IDEMIP_ICMP_RD_HOST, not_hosts[i]);
         put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, len);
         load_recv(work_a);
@@ -1062,7 +1062,7 @@ void test_a_redirect_naming_a_classful_broadcast_is_discarded(void)
 // nothing there and the classful forms are the only ones left to test.
 void test_a_single_host_interface_has_no_subnet_broadcast(void)
 {
-    mmgr_zero_buf(dgram, sizeof dgram);
+    mmgr_buf_zero(dgram, sizeof dgram);
     const size_t len = put_error((uint8_t)IDEMIP_ICMP_REDIRECT, IDEMIP_ICMP_RD_HOST, 0xC0A801FFu);
     put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, len);
     load_recv(work_a);
@@ -1077,7 +1077,7 @@ void test_a_single_host_interface_has_no_subnet_broadcast(void)
 // destination for sec 3.2.2.2's "first-hop gateway for the specified destination" to be tested on.
 void test_a_redirect_with_no_gateway_field_or_no_readable_quote(void)
 {
-    mmgr_zero_buf(dgram, sizeof dgram);
+    mmgr_buf_zero(dgram, sizeof dgram);
     uint8_t *m = dgram + IDEMIP_IPV4_HDR_LEN;
     m[0] = (uint8_t)IDEMIP_ICMP_REDIRECT;
     m[1] = IDEMIP_ICMP_RD_HOST;
@@ -1090,7 +1090,7 @@ void test_a_redirect_with_no_gateway_field_or_no_readable_quote(void)
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_ICMP_IN_IO(work_a)->bad_len, "a Redirect with no gateway field was read");
 
     // The gateway is on this subnet and the quote behind it is not an IPv4 header at all.
-    mmgr_zero_buf(dgram, sizeof dgram);
+    mmgr_buf_zero(dgram, sizeof dgram);
     const size_t len = put_error((uint8_t)IDEMIP_ICMP_REDIRECT, IDEMIP_ICMP_RD_HOST, PEER_IP);
     uint8_t *msg = dgram + IDEMIP_IPV4_HDR_LEN;
     msg[IDEMIP_ICMP_OFF_QUOTE] = 0x00u; // version zero: not IPv4
@@ -1115,14 +1115,14 @@ void test_the_icmp_error_suppression_reads_the_message_the_datagram_carries(void
     // A later fragment of an ICMP datagram. sec 3.2.2 (4) refuses it for being a non-initial
     // fragment, and the ICMP-error rule above passes it by for the same reason: the message head is
     // in fragment zero, which this is not.
-    mmgr_zero_buf(dgram, sizeof dgram);
+    mmgr_buf_zero(dgram, sizeof dgram);
     fill_bytes(dgram + IDEMIP_IPV4_HDR_LEN, 0x33, 16u);
     put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 2u, 16u);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(IDEMIP_ICMP_IN_SUPPRESS_FRAGMENT, suppress_of(work_a),
                                     "a later fragment was answered as something other than one");
 
     // An ICMP datagram with no room for a Type and Code at all.
-    mmgr_zero_buf(dgram, sizeof dgram);
+    mmgr_buf_zero(dgram, sizeof dgram);
     put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, 2u);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, suppress_of(work_a),
                                     "a datagram too short to carry a message was read for one");
@@ -1132,7 +1132,7 @@ void test_the_icmp_error_suppression_reads_the_message_the_datagram_carries(void
 // datagram's data", and a datagram with fewer than 64 bits behind its header carries what there is.
 void test_an_error_about_a_datagram_shorter_than_the_quote_carries_what_there_is(void)
 {
-    mmgr_zero_buf(dgram, sizeof dgram);
+    mmgr_buf_zero(dgram, sizeof dgram);
     put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_UDP, 0u, 0u); // header only, no data at all
     load_error(work_a, (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT);
     IcmpIn.error(work_a);
@@ -1148,7 +1148,7 @@ void test_an_error_about_a_datagram_shorter_than_the_quote_carries_what_there_is
 // with one to give back leaves the bucket full and not over.
 void test_the_token_bucket_refill_stops_at_the_top(void)
 {
-    mmgr_zero_buf(dgram, sizeof dgram);
+    mmgr_buf_zero(dgram, sizeof dgram);
     put_victim();
 
     // One token spent.
@@ -1171,7 +1171,7 @@ void test_the_token_bucket_refill_stops_at_the_top(void)
 // the version alone is not enough to say it is one.
 void test_a_quote_whose_header_length_is_below_the_minimum_names_no_protocol(void)
 {
-    mmgr_zero_buf(dgram, sizeof dgram);
+    mmgr_buf_zero(dgram, sizeof dgram);
     const size_t len = put_error((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT, 0u);
     uint8_t *msg = dgram + IDEMIP_IPV4_HDR_LEN;
     msg[IDEMIP_ICMP_OFF_QUOTE] = 0x44u; // version 4, IHL 4: one word short of a header

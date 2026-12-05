@@ -179,7 +179,7 @@ static uint16_t tcp_out_put_opts(uint8_t *o, const TcpOutBuildArgs *a, const Tcp
     // be header padding of zeros."
     if (n < room)
     {
-        mmgr_zero_buf(o + n, (size_t)room - n);
+        mmgr_buf_zero(o + n, (size_t)room - n);
     }
     return room;
 }

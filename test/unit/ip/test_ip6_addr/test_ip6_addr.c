@@ -82,9 +82,9 @@ void setUp(void)
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_ip6_addr);
     arm(work_a, WORK_A_BYTES);
     arm(work_b, WORK_B_BYTES);
-    mmgr_zero_buf(addr_a, sizeof addr_a);
-    mmgr_zero_buf(addr_b, sizeof addr_b);
-    mmgr_zero_buf(want, sizeof want);
+    mmgr_buf_zero(addr_a, sizeof addr_a);
+    mmgr_buf_zero(addr_b, sizeof addr_b);
+    mmgr_buf_zero(want, sizeof want);
 }
 
 void tearDown(void)

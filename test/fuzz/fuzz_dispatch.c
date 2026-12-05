@@ -186,7 +186,7 @@ static void fuzz_wire(void)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_DISPATCH_BORROW, .val = FUZZ_CANARY,
                .bytes = WORK_BYTES - IDEMIP_DISPATCH_BORROW);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = phy_mem, .val = 0, .bytes = PHY_MEM_BYTES);
-    mmgr_zero_buf(out, sizeof out);
+    mmgr_buf_zero(out, sizeof out);
 
     Stats.clear(stats_mem);
     Vlan.clear(vlan_mem);
@@ -299,7 +299,7 @@ static void fuzz_wire(void)
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
 #if IDEMIP_ENABLE_IPV4
     static uint8_t tcp_local[IDEMIP_TCP_PCB_ADDR_BYTES];
-    mmgr_zero_buf(tcp_local, sizeof tcp_local);
+    mmgr_buf_zero(tcp_local, sizeof tcp_local);
     idemip_wr32(tcp_local, FUZZ_LOCAL_IP4);
     tp->listen_args.ip = tcp_local;
     tp->listen_args.port = (uint16_t)FUZZ_TCP_PORT;
