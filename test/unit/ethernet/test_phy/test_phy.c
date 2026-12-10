@@ -79,6 +79,7 @@ static size_t fake_rx_claim(const uint8_t **frame)
 }
 static void fake_rx_open(void)
 {
+    // The fake engine fills no frame during a pass, so a pass needs no bound.
 }
 static void fake_rx_release(const uint8_t *frame)
 {

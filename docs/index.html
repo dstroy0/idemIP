@@ -345,10 +345,10 @@ dl.io dd { margin:2px 0 0; color:var(--muted); font-size:.9rem; }
 <!-- docsgen:stats -->
 <div class="stat"><b>31,616</b><span>bytes of .bss</span><em>IDEMIP_TOTAL_BORROW, at the counts in idemip_config.h</em></div>
 <div class="stat"><b>0</b><span>heap allocations</span><em>there is no <code>&lt;stdlib.h&gt;</code> anywhere in <code>src/</code></em></div>
-<div class="stat"><b>62</b><span>translation units</span><em>74 headers, 54,726 lines</em></div>
-<div class="stat"><b>71,763</b><span>lines of test</span><em>against 54,726 lines of library</em></div>
-<div class="stat"><b>56</b><span>CTest suites</span><em>3,107 cases</em></div>
-<div class="stat"><b>112</b><span>RFCs vendored</span><em>the text every rule is written against</em></div>
+<div class="stat"><b>62</b><span>translation units</span><em>74 headers, 55,093 lines</em></div>
+<div class="stat"><b>72,291</b><span>lines of test</span><em>against 55,093 lines of library</em></div>
+<div class="stat"><b>56</b><span>CTest suites</span><em>3,120 cases</em></div>
+<div class="stat"><b>113</b><span>RFCs vendored</span><em>the text every rule is written against</em></div>
 <!-- /docsgen:stats -->
   </div>
 </section>
@@ -815,7 +815,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <article class="card"><header><b>RawPcb</b><span class="hdr">src/raw/raw_pcb.h</span></header><div class="entries"><code>clear</code><code>open</code><code>close</code><code>bind</code><code>connect</code><code>disconnect</code><code>set_opts</code><code>load</code><code>find</code></div><div class="borrow"><code>IDEMIP_RAW_PCB_BORROW</code><span>288 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc1122.txt">RFC 1122</a></footer></article>
 <article class="card plain"><header><b>tcp.h</b><span class="hdr">src/tcp/tcp.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc9293.txt">RFC 9293</a></footer></article>
 <article class="card"><header><b>TcpIn</b><span class="hdr">src/tcp/tcp_in.h</span></header><div class="entries"><code>clear</code><code>parse</code><code>acceptable</code><code>closed</code><code>listen</code><code>syn_sent</code><code>segment</code></div><div class="borrow"><code>IDEMIP_TCP_IN_BORROW</code><span>304 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc9293.txt">RFC 9293</a></footer></article>
-<article class="card"><header><b>TcpIsn</b><span class="hdr">src/tcp/tcp_isn.h</span></header><div class="entries"><code>reset</code><code>seed</code><code>generate</code></div><div class="borrow"><code>IDEMIP_TCP_ISN_BORROW</code><span>448 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc6528.txt">RFC 6528</a></footer></article>
+<article class="card"><header><b>TcpIsn</b><span class="hdr">src/tcp/tcp_isn.h</span></header><div class="entries"><code>reset</code><code>seed</code><code>generate</code><code>cookie</code><code>cookie_check</code></div><div class="borrow"><code>IDEMIP_TCP_ISN_BORROW</code><span>448 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc6528.txt">RFC 6528</a></footer></article>
 <article class="card"><header><b>TcpOut</b><span class="hdr">src/tcp/tcp_out.h</span></header><div class="entries"><code>clear</code><code>build</code><code>send</code><code>ack</code><code>rst</code><code>rtt</code><code>rtx_arm</code><code>rtx_stop</code><code>rtx_restart</code><code>rtx_expire</code><code>cc_init</code><code>cc_ack</code><code>cc_dupack</code><code>cc_recover</code></div><div class="borrow"><code>IDEMIP_TCP_OUT_BORROW</code><span>336 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc9293.txt">RFC 9293</a></footer></article>
 <article class="card"><header><b>TcpPcb</b><span class="hdr">src/tcp/tcp_pcb.h</span></header><div class="entries"><code>clear</code><code>open</code><code>opt</code><code>close</code><code>bind</code><code>connect</code><code>load</code><code>store</code><code>accept</code><code>listen</code><code>unlisten</code><code>find</code><code>find_listener</code><code>seg_alloc</code><code>seg_load</code><code>seg_sent</code><code>seg_free</code><code>oos_alloc</code><code>oos_load</code><code>oos_free</code></div><div class="borrow"><code>IDEMIP_TCP_PCB_BORROW</code><span>3,056 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc9293.txt">RFC 9293</a></footer></article>
 <article class="card plain"><header><b>udp.h</b><span class="hdr">src/udp/udp.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc768.txt">RFC 768</a></footer></article>
@@ -921,6 +921,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <a class="lex hot" href="learn/RFC/rfc4862.txt" title="IPv6 Stateless Address Autoconfiguration"><b>4862</b><span>IPv6 Stateless Address Autoconfiguration</span></a>
 <a class="lex" href="learn/RFC/rfc4884.txt" title="Extended ICMP to Support Multi-Part Messages"><b>4884</b><span>Extended ICMP to Support Multi-Part Messages</span></a>
 <a class="lex" href="learn/RFC/rfc4941.txt" title="Privacy Extensions for Stateless Address Autoconfiguration in IPv6"><b>4941</b><span>Privacy Extensions for Stateless Address Autoconfiguration in IPv6</span></a>
+<a class="lex hot" href="learn/RFC/rfc4987.txt" title=""><b>4987</b><span></span></a>
 <a class="lex hot" href="learn/RFC/rfc5227.txt" title="IPv4 Address Conflict Detection"><b>5227</b><span>IPv4 Address Conflict Detection</span></a>
 <a class="lex" href="learn/RFC/rfc5342.txt" title="IANA Considerations and IETF Protocol Usage for IEEE 802 Parameters"><b>5342</b><span>IANA Considerations and IETF Protocol Usage for IEEE 802 Parameters</span></a>
 <a class="lex hot" href="learn/RFC/rfc5452.txt" title="Measures for Making DNS More Resilient against Forged Answers"><b>5452</b><span>Measures for Making DNS More Resilient against Forged Answers</span></a>
@@ -1018,7 +1019,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/base/test_checksum</code></td><td class="n">10</td><td><span class="cc any">any build</span></td></tr>
 <tr><td><code>test/unit/base/test_clock</code></td><td class="n">25</td><td><span class="cc any">any build</span></td></tr>
 <tr><td><code>test/unit/base/test_span</code></td><td class="n">5</td><td><span class="cc any">any build</span></td></tr>
-<tr><td><code>test/unit/core/test_dispatch</code></td><td class="n">189</td><td><span class="cc">IPV4</span><span class="cc">IPV6</span><span class="cc">TCP</span><span class="cc">UDP</span></td></tr>
+<tr><td><code>test/unit/core/test_dispatch</code></td><td class="n">194</td><td><span class="cc">IPV4</span><span class="cc">IPV6</span><span class="cc">TCP</span><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/core/test_stats</code></td><td class="n">52</td><td><span class="cc">ETHERNET</span></td></tr>
 <tr><td><code>test/unit/core/test_tick</code></td><td class="n">41</td><td><span class="cc">IPV4</span><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/core/test_timeouts</code></td><td class="n">52</td><td><span class="cc">ETHERNET</span></td></tr>
@@ -1060,13 +1061,13 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/raw/test_raw_pcb</code></td><td class="n">50</td><td><span class="cc">IPV4</span><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/tcp/test_tcp</code></td><td class="n">31</td><td><span class="cc">TCP</span></td></tr>
 <tr><td><code>test/unit/tcp/test_tcp_in</code></td><td class="n">107</td><td><span class="cc">TCP</span><span class="cc">IPV4</span></td></tr>
-<tr><td><code>test/unit/tcp/test_tcp_isn</code></td><td class="n">35</td><td><span class="cc">TCP</span></td></tr>
+<tr><td><code>test/unit/tcp/test_tcp_isn</code></td><td class="n">43</td><td><span class="cc">TCP</span></td></tr>
 <tr><td><code>test/unit/tcp/test_tcp_out</code></td><td class="n">71</td><td><span class="cc">TCP</span><span class="cc">IPV4</span><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/tcp/test_tcp_pcb</code></td><td class="n">102</td><td><span class="cc">TCP</span></td></tr>
 <tr><td><code>test/unit/udp/test_udp</code></td><td class="n">43</td><td><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/udp/test_udp_pcb</code></td><td class="n">62</td><td><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/udp/test_udplite</code></td><td class="n">36</td><td><span class="cc">UDP</span><span class="cc">IPV4</span><span class="cc">IPV6</span></td></tr>
-<tr class="total"><td>56 suites</td><td class="n">3,107</td><td></td></tr>
+<tr class="total"><td>56 suites</td><td class="n">3,120</td><td></td></tr>
 </tbody></table>
 <!-- /docsgen:suites -->
 </section>

@@ -96,30 +96,30 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/ethernet/test_phy/test_phy.c");
-  run_test(test_every_entry_survives_a_null_borrow, "test_every_entry_survives_a_null_borrow", 205);
-  run_test(test_two_borrows_share_no_byte, "test_two_borrows_share_no_byte", 220);
-  run_test(test_a_call_is_a_function_of_its_borrow_alone, "test_a_call_is_a_function_of_its_borrow_alone", 242);
-  run_test(test_unbound_borrow_refuses_work, "test_unbound_borrow_refuses_work", 262);
-  run_test(test_bind_refuses_null_driver, "test_bind_refuses_null_driver", 275);
-  run_test(test_bind_refuses_out_of_range_address, "test_bind_refuses_out_of_range_address", 283);
-  run_test(test_bind_refuses_an_incomplete_driver, "test_bind_refuses_an_incomplete_driver", 293);
-  run_test(test_bind_accepts_a_complete_driver, "test_bind_accepts_a_complete_driver", 309);
-  run_test(test_empty_ring_is_busy, "test_empty_ring_is_busy", 323);
-  run_test(test_claim_invalidates_before_the_frame_is_readable, "test_claim_invalidates_before_the_frame_is_readable", 335);
-  run_test(test_claim_and_release_round_trip, "test_claim_and_release_round_trip", 350);
-  run_test(test_double_claim_is_refused, "test_double_claim_is_refused", 365);
-  run_test(test_release_without_claim_is_refused, "test_release_without_claim_is_refused", 376);
-  run_test(test_claims_on_two_borrows_are_independent, "test_claims_on_two_borrows_are_independent", 386);
-  run_test(test_commit_cleans_before_handing_over, "test_commit_cleans_before_handing_over", 408);
-  run_test(test_tx_claim_refuses_a_length_no_frame_can_carry, "test_tx_claim_refuses_a_length_no_frame_can_carry", 427);
-  run_test(test_tx_claim_admits_a_full_length_frame, "test_tx_claim_admits_a_full_length_frame", 439);
-  run_test(test_full_ring_is_busy_and_the_retry_succeeds, "test_full_ring_is_busy_and_the_retry_succeeds", 450);
-  run_test(test_commit_that_could_not_queue_is_busy_and_the_retry_succeeds, "test_commit_that_could_not_queue_is_busy_and_the_retry_succeeds", 470);
-  run_test(test_commit_without_claim_is_refused, "test_commit_without_claim_is_refused", 498);
-  run_test(test_mdio_refuses_an_out_of_range_register, "test_mdio_refuses_an_out_of_range_register", 511);
-  run_test(test_mdio_write_then_read, "test_mdio_write_then_read", 521);
-  run_test(test_an_unbound_link_is_refused, "test_an_unbound_link_is_refused", 536);
-  run_test(test_a_frame_of_no_octets_and_a_claim_with_no_address, "test_a_frame_of_no_octets_and_a_claim_with_no_address", 563);
+  run_test(test_every_entry_survives_a_null_borrow, "test_every_entry_survives_a_null_borrow", 206);
+  run_test(test_two_borrows_share_no_byte, "test_two_borrows_share_no_byte", 221);
+  run_test(test_a_call_is_a_function_of_its_borrow_alone, "test_a_call_is_a_function_of_its_borrow_alone", 243);
+  run_test(test_unbound_borrow_refuses_work, "test_unbound_borrow_refuses_work", 263);
+  run_test(test_bind_refuses_null_driver, "test_bind_refuses_null_driver", 276);
+  run_test(test_bind_refuses_out_of_range_address, "test_bind_refuses_out_of_range_address", 284);
+  run_test(test_bind_refuses_an_incomplete_driver, "test_bind_refuses_an_incomplete_driver", 294);
+  run_test(test_bind_accepts_a_complete_driver, "test_bind_accepts_a_complete_driver", 310);
+  run_test(test_empty_ring_is_busy, "test_empty_ring_is_busy", 324);
+  run_test(test_claim_invalidates_before_the_frame_is_readable, "test_claim_invalidates_before_the_frame_is_readable", 336);
+  run_test(test_claim_and_release_round_trip, "test_claim_and_release_round_trip", 351);
+  run_test(test_double_claim_is_refused, "test_double_claim_is_refused", 366);
+  run_test(test_release_without_claim_is_refused, "test_release_without_claim_is_refused", 377);
+  run_test(test_claims_on_two_borrows_are_independent, "test_claims_on_two_borrows_are_independent", 387);
+  run_test(test_commit_cleans_before_handing_over, "test_commit_cleans_before_handing_over", 409);
+  run_test(test_tx_claim_refuses_a_length_no_frame_can_carry, "test_tx_claim_refuses_a_length_no_frame_can_carry", 428);
+  run_test(test_tx_claim_admits_a_full_length_frame, "test_tx_claim_admits_a_full_length_frame", 440);
+  run_test(test_full_ring_is_busy_and_the_retry_succeeds, "test_full_ring_is_busy_and_the_retry_succeeds", 451);
+  run_test(test_commit_that_could_not_queue_is_busy_and_the_retry_succeeds, "test_commit_that_could_not_queue_is_busy_and_the_retry_succeeds", 471);
+  run_test(test_commit_without_claim_is_refused, "test_commit_without_claim_is_refused", 499);
+  run_test(test_mdio_refuses_an_out_of_range_register, "test_mdio_refuses_an_out_of_range_register", 512);
+  run_test(test_mdio_write_then_read, "test_mdio_write_then_read", 522);
+  run_test(test_an_unbound_link_is_refused, "test_an_unbound_link_is_refused", 537);
+  run_test(test_a_frame_of_no_octets_and_a_claim_with_no_address, "test_a_frame_of_no_octets_and_a_claim_with_no_address", 564);
 
   return UNITY_END();
 }

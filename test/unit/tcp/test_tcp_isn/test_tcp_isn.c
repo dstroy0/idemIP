@@ -766,6 +766,25 @@ void test_a_cookie_before_a_seed_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, check_of(work_a, 0u, 0u, 1000u));
 }
 
+// A borrow with no reset has no key. A call with no local or no remote address names no connection. Each call gets
+// ERR, and no cookie.
+void test_a_cookie_with_no_reset_or_no_address_is_refused(void)
+{
+    aim(work_a);
+    TcpIsn.cookie(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_TCP_ISN_IO(work_a)->status,
+                                  "a borrow with no reset made a cookie");
+
+    keyed(work_a);
+    IDEMIP_TCP_ISN_IO(work_a)->gen_args.local_ip = NULL;
+    TcpIsn.cookie(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_TCP_ISN_IO(work_a)->status, "a cookie named no local address");
+
+    aim(work_a);
+    IDEMIP_TCP_ISN_IO(work_a)->gen_args.remote_ip = NULL;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, check_of(work_a, 0u, 0u, 1000u), "a check named no remote address");
+}
+
 // The ACK of the client brings the cookie back, and the check takes it and gives the MSS that the cookie names.
 void test_a_cookie_checks_and_gives_its_mss(void)
 {

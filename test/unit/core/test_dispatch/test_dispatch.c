@@ -3665,7 +3665,7 @@ void test_an_ipv6_fragment_the_reassembler_refuses_counts_a_reassembly_failure(v
 
 #if IDEMIP_ENABLE_TCP
 
-static uint16_t listen_on(uint16_t port)
+static uint16_t listen_with_backlog(uint16_t port, uint8_t backlog)
 {
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     // Static, because the TCP borrow keeps this address after the call returns.
@@ -3676,12 +3676,17 @@ static uint16_t listen_on(uint16_t port)
     tp->listen_args.port = port;
     tp->listen_args.zone = 0u;
     tp->listen_args.netif = 0u;
-    tp->listen_args.backlog = 2u;
+    tp->listen_args.backlog = backlog;
     tp->listen_args.rcv_wnd = IDEMIP_TCP_WND;
     tp->listen_args.ip_version = 4u;
     TcpPcb.listen(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     return tp->index;
+}
+
+static uint16_t listen_on(uint16_t port)
+{
+    return listen_with_backlog(port, 2u);
 }
 
 static size_t build_tcp4(uint8_t *f, uint16_t sport, uint16_t dport, uint32_t seq, uint32_t ack, uint8_t flags,
@@ -3894,6 +3899,151 @@ void test_a_cookie_does_not_open_a_connection_for_another_segment(void)
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_RST) != 0u,
                              "a cookie for another sequence number opened a connection");
+}
+
+// A SYN to port 5001 from @p sport with an MSS option of @p mss. @return the end of the frame.
+static size_t build_syn4_with_mss(uint8_t *f, uint16_t sport, uint16_t mss)
+{
+    const size_t end = build_tcp4(f, sport, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, IDEMIP_TCP_OPT_MSS_LEN);
+    uint8_t *seg = f + end - IDEMIP_TCP_HDR_LEN - IDEMIP_TCP_OPT_MSS_LEN;
+    idemip_wr16(seg + IDEMIP_TCP_OFF_OFFS_FLAGS,
+                (uint16_t)(((uint16_t)(IDEMIP_TCP_DOFF_MIN + 1u) << IDEMIP_TCP_DOFF_SHIFT) | IDEMIP_TCP_SYN));
+    seg[IDEMIP_TCP_HDR_LEN + IDEMIP_TCP_OPT_OFF_KIND] = (uint8_t)IDEMIP_TCP_OPT_MSS;
+    seg[IDEMIP_TCP_HDR_LEN + IDEMIP_TCP_OPT_OFF_LEN] = (uint8_t)IDEMIP_TCP_OPT_MSS_LEN;
+    idemip_wr16(seg + IDEMIP_TCP_HDR_LEN + IDEMIP_TCP_OPT_OFF_DATA, mss);
+    idemip_wr16(seg + IDEMIP_TCP_OFF_CKSUM, 0u);
+    idemip_wr16(seg + IDEMIP_TCP_OFF_CKSUM,
+                idemip_tcp_cksum_compute(seg, IDEMIP_TCP_HDR_LEN + IDEMIP_TCP_OPT_MSS_LEN, REMOTE_IP4, LOCAL_IP4));
+    return end;
+}
+
+// The SYN finds no free TCB and gets a cookie. A TCB is free when the ACK brings the cookie back. The listener has
+// room, so the first accept takes the connection. The MSS of the SYN goes in the cookie, and the TCB gets it back.
+void test_a_cookie_ack_opens_a_free_control_block_with_the_mss_of_its_syn(void)
+{
+    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    listen_on(5001u);
+    fill_the_table();
+    const uint32_t opens = ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS);
+    size_t end = build_syn4_with_mss(g_frame, 5000u, 1460u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    const uint32_t cookie = expect_a_cookie(opens, ctr(IDEMIP_STAT_TCP_OUT_RSTS));
+
+    tp->pcb_args.index = 0u;
+    TcpPcb.close(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    end = build_tcp4(g_frame, 5000u, 5001u, 101u, cookie + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind,
+                                  "a valid cookie opened no connection");
+    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_DISPATCH_IO(work_a)->pcb);
+    TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u,
+                             "the ACK of the cookie did not complete the handshake");
+    TEST_ASSERT_EQUAL_UINT32(opens + 1u, ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS));
+    tp->pcb_args.index = 0u;
+    TcpPcb.load(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(1460u, tp->ctl.mss, "the TCB did not get the MSS of the cookie");
+}
+
+// Write the retransmission count and the timer deadline of the TCB at @p pcb.
+static void age_tcb(uint16_t pcb, uint8_t nrtx, uint32_t deadline)
+{
+    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    tp->pcb_args.index = pcb;
+    TcpPcb.load(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    tp->ctl.nrtx = nrtx;
+    tp->ctl.rtx_deadline = deadline;
+    TcpPcb.store(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+}
+
+// The SYN that arrives on @p dport from @p sport opens a half-open TCB. @return its index.
+static uint16_t half_open(uint16_t sport, uint16_t dport)
+{
+    const size_t end = build_tcp4(g_frame, sport, dport, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
+    return IDEMIP_DISPATCH_IO(work_a)->pcb;
+}
+
+// RFC 4987 sec 3.4: with no free TCB, the ACK of a cookie recycles the oldest half-open TCB of any listener. The
+// oldest TCB has the most retransmissions, and of those, the first deadline. A TCB of a simultaneous open has no
+// listener, so it does not go. The accept on 5001 then finds the backlog full, and the oldest TCB of 5001 goes.
+void test_a_cookie_ack_with_no_free_control_block_recycles_the_oldest_of_any_listener(void)
+{
+    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    listen_on(5001u);
+    listen_on(5002u);
+    const uint16_t first = half_open(5000u, 5001u);
+    const uint16_t earliest = half_open(5001u, 5001u);
+    const uint16_t retried = half_open(6000u, 5002u);
+    const uint16_t last = half_open(6001u, 5002u);
+    TEST_ASSERT_TRUE_MESSAGE(first < earliest && earliest < retried && retried < last,
+                             "the table did not give the lowest free entry");
+    age_tcb(first, 0u, 5000u);
+    age_tcb(earliest, 0u, 4990u);
+    age_tcb(retried, 1u, 5000u);
+    age_tcb(last, 0u, 5000u);
+    tp->open_args.ip_version = 4u;
+    TcpPcb.open(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    const uint16_t simultaneous = tp->index;
+    tp->pcb_args.index = simultaneous;
+    TcpPcb.load(tcp_pcb_mem);
+    tp->state = IDEMIP_TCP_STATE_SYN_RECEIVED;
+    TcpPcb.store(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    fill_the_table();
+
+    size_t end = build_tcp4(g_frame, 5002u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    const uint32_t cookie = expect_a_cookie(ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS), ctr(IDEMIP_STAT_TCP_OUT_RSTS));
+    end = build_tcp4(g_frame, 5002u, 5001u, 101u, cookie + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind,
+                                  "a valid cookie opened no connection");
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(retried, IDEMIP_DISPATCH_IO(work_a)->pcb,
+                                     "the TCB with the most retransmissions did not go first");
+
+    const uint16_t kept[] = {first, last, simultaneous};
+    for (size_t i = 0u; i < sizeof kept / sizeof kept[0]; i++)
+    {
+        tp->pcb_args.index = kept[i];
+        TcpPcb.load(tcp_pcb_mem);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_TCP_STATE_SYN_RECEIVED, tp->state, "a TCB that is not the oldest went");
+    }
+    tp->pcb_args.index = earliest;
+    TcpPcb.load(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, tp->status, "the oldest TCB of the full backlog stayed");
+}
+
+// A listen again on 5001 with a backlog of 1 finds two half-open TCBs of the first listen. The ACK of a cookie
+// recycles one of them, and the backlog is still full. The ACK drops with no reset, and the TCB of the cookie goes.
+void test_a_cookie_ack_past_a_backlog_smaller_than_its_half_open_connections_drops(void)
+{
+    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    const uint16_t listener = listen_on(5001u);
+    (void)half_open(5000u, 5001u);
+    (void)half_open(5001u, 5001u);
+    tp->pcb_args.index = listener;
+    TcpPcb.unlisten(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    TEST_ASSERT_EQUAL_UINT16(listener, listen_with_backlog(5001u, 1u));
+
+    const uint32_t opens = ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS);
+    size_t end = build_tcp4(g_frame, 5002u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    const uint32_t cookie = expect_a_cookie(opens, ctr(IDEMIP_STAT_TCP_OUT_RSTS));
+    const uint32_t rsts = ctr(IDEMIP_STAT_TCP_OUT_RSTS);
+    end = build_tcp4(g_frame, 5002u, 5001u, 101u, cookie + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_NONE, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(work_a)->drop);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(rsts, ctr(IDEMIP_STAT_TCP_OUT_RSTS), "a complete handshake was reset");
+    TEST_ASSERT_EQUAL_UINT32(opens, ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS));
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE((uint16_t)(IDEMIP_TCP_PCBS - 1u), free_entries(),
+                                     "the TCB of the cookie or the recycled TCB stayed");
 }
 
 // The second check: an ACK-bearing segment at a listener draws "<SEQ=SEG.ACK><CTL=RST>" and returns,

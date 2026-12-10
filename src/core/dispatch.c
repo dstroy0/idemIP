@@ -808,12 +808,16 @@ static void d_tcp_cookie_reply(uint8_t *work, const uint8_t *seg, const uint8_t 
     isn->cookie_args.irs = ti->seg.seq;
     isn->cookie_args.mss = (ti->opts.present & IDEMIP_TCP_IN_OPT_MSS) != 0u ? ti->opts.mss : 0u;
     TcpIsn.cookie(ctx->tcp_isn);
-    if (isn->status != IDEMIP_OK)
+    // Not measured: TcpIsn.generate took the same key and connection-id before this call, and a cookie has no other
+    // condition. The test stays, so that a refused cookie sends no SYN,ACK.
+    if (isn->status != IDEMIP_OK) // GCOVR_EXCL_BR_LINE
     {
+        // GCOVR_EXCL_START
         io->tcp_act = 0u;
         io->act &= ~(uint32_t)IDEMIP_DISPATCH_ACT_TCP;
         d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_STAT_IF_IN_DISCARDS);
         return;
+        // GCOVR_EXCL_STOP
     }
     io->reply.seq = isn->cookie_args.value;
     io->reply.ack = ti->seg.seq + 1u;
@@ -835,10 +839,11 @@ typedef enum
 // it with the cookie as the ISS. The caller then gives the segment to the SYN-RECEIVED state, which takes the ACK and
 // enters ESTABLISHED. With no free TCB, the TCB of the oldest half-open connection goes (RFC 4987 sec 3.4). The ACK of a
 // complete handshake is proof of a peer, and a half-open TCB is not.
-static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *seg, const uint8_t *local_ip, const uint8_t *remote_ip,
-                                 uint8_t ip_version, uint16_t listener, uint32_t listen_wnd, uint16_t *opened)
+static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_ip, uint8_t ip_version,
+                                 uint16_t listener, uint32_t listen_wnd, uint16_t *opened)
 {
     DispatchCtx *ctx = D_CTX(work);
+    const uint8_t *const seg = D_IO(work)->input_args.frame + D_IO(work)->payload_off;
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(ctx->tcp_pcb);
     TcpInIo *ti = IDEMIP_TCP_IN_IO(ctx->tcp_in);
     if (ctx->tcp_isn == NULL ||
@@ -890,8 +895,10 @@ static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *seg, const uint8_
     tp->accept_args.index = pcb;
     tp->accept_args.listener = listener;
     TcpPcb.accept(ctx->tcp_pcb);
-    if (tp->status != IDEMIP_OK && d_tcp_recycle(work, listener))
+    if (tp->status != IDEMIP_OK)
     {
+        // A busy accept counts a half-open TCB of this listener, so the recycle always finds one to close.
+        (void)d_tcp_recycle(work, listener);
         tp->accept_args.index = pcb;
         tp->accept_args.listener = listener;
         TcpPcb.accept(ctx->tcp_pcb);
@@ -1043,7 +1050,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     }
 
     if (pcb == IDEMIP_TCP_PCB_NONE &&
-        d_tcp_cookie_open(work, seg, local_ip, remote_ip, ip_version, listener, listen_wnd, &pcb) == D_COOKIE_DROP)
+        d_tcp_cookie_open(work, local_ip, remote_ip, ip_version, listener, listen_wnd, &pcb) == D_COOKIE_DROP)
     {
         // The handshake is complete, and no TCB can hold it now. No reset goes: the peer sends again, and a TCB can be
         // free then.
