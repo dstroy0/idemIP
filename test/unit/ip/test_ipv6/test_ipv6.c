@@ -1,5 +1,5 @@
 // idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // RFC 8200, the IPv6 specification. The document carries no hex dump, so every vector here is laid
 // out octet by octet from the figures themselves:

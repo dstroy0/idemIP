@@ -1,5 +1,5 @@
 // idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // Two idemIP instances, wired back to back through test/support/fake_phy.h, driven by one tick
 // loop. Each instance is its own set of borrows, and this suite exists to prove the property the

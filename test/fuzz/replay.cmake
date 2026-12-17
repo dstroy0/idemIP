@@ -1,5 +1,5 @@
 # idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 #
 # Hand every seed in the corpus to the replay binary, in one call. The glob is done here rather
 # than at configure time because the corpus is written by the build: a seed added to

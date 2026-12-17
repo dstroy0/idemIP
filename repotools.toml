@@ -1,5 +1,5 @@
 # idemIP - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 #
 # This repository's settings for the shared toolkit at ../../private/repo_tools. Everything not stated here
 # comes from lib/repotools/defaults.toml; what is stated differs from the default and says why.
@@ -11,7 +11,7 @@
 [project]
 name = "idemIP"
 version = "0.1.0"
-spdx = "AGPL-3.0-or-later"
+spdx = "AGPL-3.0-or-later WITH AdditionRef-Game-exception"
 copyright = "Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>"
 prefix = "IDEMIP"
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 """Write the parts of docs/index.html that are facts about this tree, from this tree.
 
 README.md printed a footprint of 20328 / 4976 / 30280 while idemip_sizes printed 20872 / 5376 /

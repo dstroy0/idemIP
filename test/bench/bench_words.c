@@ -1,5 +1,5 @@
 // idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // What a span operation costs, swept over every axis that can change it: the system's word width,
 // the endianness of the tail mask, the span's length, and the density and distribution of the bits

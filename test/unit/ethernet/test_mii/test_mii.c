@@ -1,5 +1,5 @@
 // idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // mii.h holds no state, so there is no borrow to test. What there is to test is whether every
 // constant matches an outside source and whether the resolve helper walks the base page in the

@@ -1,5 +1,5 @@
 // idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // The suite for RFC 9293 sec 3.10.7 SEGMENT ARRIVES. It tests the contract and the protocol:
 //

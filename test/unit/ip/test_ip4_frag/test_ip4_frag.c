@@ -1,5 +1,5 @@
 // idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // RFC 791 sec 3.2 prints its fragmentation procedure as pseudo code and prints no numeric example of
 // a split datagram anywhere in the document, so there is no figure here to replay. What the section

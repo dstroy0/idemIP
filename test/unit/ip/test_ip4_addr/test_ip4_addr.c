@@ -1,5 +1,5 @@
 // idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // ip4_addr against RFC 791 sec 3.2, RFC 1122 sec 3.2.1.3, RFC 1112 sec 4 and sec 6.4, RFC 919
 // sec 7 and RFC 3927 sec 2.1.

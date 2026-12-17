@@ -1,5 +1,5 @@
 // idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // The TCP header, RFC 9293 sec 3.1 Figure 1 and sec 3.2, with the options RFC 7323 sec 2.2 and
 // sec 3.2 and RFC 2018 sec 2 and sec 3 add. Every vector is laid out from the figure in the RFC

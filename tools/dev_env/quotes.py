@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 """Every quotation in src/, checked against the RFC text it says it came from.
 
 docs/learn/RFC/README.md states the rule this enforces: "Read the section, do not recall it." A

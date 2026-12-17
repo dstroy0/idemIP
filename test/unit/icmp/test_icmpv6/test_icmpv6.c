@@ -1,5 +1,5 @@
 // idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // RFC 4443, ICMPv6. Every vector is the RFC's own: the sec 2.1 general format figure, the code
 // lists of sec 3.1 / 3.3 / 3.4, the worked Type 4 / Code 1 / Pointer 40 example of sec 3.4, the

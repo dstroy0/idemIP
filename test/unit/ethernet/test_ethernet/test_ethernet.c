@@ -1,5 +1,5 @@
 // idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // RFC 894, Ethernet II framing for IP. RFC 894 prints no octet figure, so the byte values it
 // actually fixes are the IPv4 type code 0800 ("Frame Format"), the broadcast address
