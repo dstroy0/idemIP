@@ -221,6 +221,9 @@ typedef struct
  *                             segment reaches or exceeds threshold R1, pass negative advice ... to the
  *                             IP layer". Set by rtx_expire, so the caller does that, and tells the
  *                             application by (e).
+ * @var TcpOutResult::ecn      the RFC 3168 sec 5 codepoint that an ecn chose for the segment. The
+ *                             caller puts it in the low two bits of the TOS or Traffic Class octet,
+ *                             with the Differentiated Services bits of @ref TcpPcbInfo::tos above it.
  */
 typedef struct
 {
@@ -241,6 +244,7 @@ typedef struct
     embed_bool delack;
     embed_bool fast_rtx;
     embed_bool partial;
+    uint8_t ecn;
 } TcpOutResult;
 
 /**
@@ -361,6 +365,13 @@ typedef struct
  * @var TcpOutNs::delack_expire the deadline of the RFC 9293 sec 3.8.6.3 delayed acknowledgment has
  *                            passed. Form the acknowledgment that waits, and stop the timer. A send
  *                            and an ack carry the acknowledgment too, and stop the timer.
+ * @var TcpOutNs::ecn         the RFC 3168 sec 6.1 marks of the segment in @ref TcpOutIo::build_args,
+ *                            before its build: ECE and CWR in its flags, and the IP codepoint in
+ *                            @ref TcpOutResult::ecn. It reads SND.NXT and SND.WND to tell new data
+ *                            from a retransmission and a window probe.
+ * @var TcpOutNs::cc_ecn      RFC 3168 sec 6.1.2, the response to an ECN-Echo ACK, on
+ *                            @ref IDEMIP_TCP_IN_ACT_ECE and in place of cc_ack: the congestion window
+ *                            goes down once in each window of data
  */
 typedef struct
 {
@@ -387,6 +398,8 @@ typedef struct
     void (*const keep_arm)(uint8_t *work);
     void (*const keep_expire)(uint8_t *work);
     void (*const delack_expire)(uint8_t *work);
+    void (*const ecn)(uint8_t *work);
+    void (*const cc_ecn)(uint8_t *work);
 } TcpOutNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -415,6 +428,8 @@ void idemip_tcp_out_pmtu_expire(uint8_t *work);
 void idemip_tcp_out_keep_arm(uint8_t *work);
 void idemip_tcp_out_keep_expire(uint8_t *work);
 void idemip_tcp_out_delack_expire(uint8_t *work);
+void idemip_tcp_out_ecn(uint8_t *work);
+void idemip_tcp_out_cc_ecn(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -448,7 +463,9 @@ EMBED_TABLE_STORAGE TcpOutNs TcpOut EMBED_UNUSED = {.clear = idemip_tcp_out_clea
                                                     .pmtu_expire = idemip_tcp_out_pmtu_expire,
                                                     .keep_arm = idemip_tcp_out_keep_arm,
                                                     .keep_expire = idemip_tcp_out_keep_expire,
-                                                    .delack_expire = idemip_tcp_out_delack_expire};
+                                                    .delack_expire = idemip_tcp_out_delack_expire,
+                                                    .ecn = idemip_tcp_out_ecn,
+                                                    .cc_ecn = idemip_tcp_out_cc_ecn};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_TCP

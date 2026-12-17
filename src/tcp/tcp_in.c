@@ -13,10 +13,10 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
-#include "src/ip/pseudo.h"
-#include "src/tcp/tcp_in.h"
 #include "src/common_defines.h"
+#include "src/ip/pseudo.h"
 #include "src/tcp/tcp_defines.h"
+#include "src/tcp/tcp_in.h"
 
 EMBED_BEGIN_DECLS
 
@@ -130,11 +130,19 @@ static embed_bool tcp_in_rst_in_window(uint32_t seq, uint32_t rcv_nxt, uint32_t 
 // sec 3.5.2 group 3's "empty acknowledgment segment ... containing the current send sequence number
 // and an acknowledgment indicating the next sequence number expected to be received", RFC 5961 sec
 // 3.2's challenge ACK and RFC 5961 sec 4.2's.
+// RFC 3168 sec 6.1.3: the receiver "continues to set the ECN-Echo flag in all the ACK packets it sends
+// ... until it receives a CWR packet". The ECE bit that an ACK of this connection carries, or zero.
+static uint16_t tcp_in_echo(const TcpInIo *io)
+{
+    const uint16_t both = (uint16_t)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_ECE_OWED);
+    return ((io->ctl.flags & both) == both) ? (uint16_t)IDEMIP_TCP_ECE : 0u;
+}
+
 static void tcp_in_put_ack(TcpInIo *io)
 {
     io->reply.seq = io->vars.snd_nxt;
     io->reply.ack = io->vars.rcv_nxt;
-    io->reply.flags = (uint16_t)IDEMIP_TCP_ACK;
+    io->reply.flags = (uint16_t)(IDEMIP_TCP_ACK | tcp_in_echo(io));
     io->res.act |= IDEMIP_TCP_IN_ACT_ACK;
     // RFC 7323 sec 4.3: "Last.ACK.sent holds the ACK field from the last segment sent."
     io->ctl.last_ack_sent = io->reply.ack;
@@ -319,6 +327,8 @@ void idemip_tcp_in_parse(uint8_t *work)
     io->seg.data_len = data;
     io->seg.up = idemip_tcp_urgent(h);
     io->seg.flags = flags;
+    // Explicit cast narrows the mask result, which holds two bits.
+    io->seg.ecn = (uint8_t)(io->parse_args.ecn & IDEMIP_ECN_MASK);
     io->seg.wnd = (uint32_t)idemip_tcp_window(h);
     if ((flags & IDEMIP_TCP_SYN) == 0u)
     {
@@ -433,8 +443,58 @@ static void tcp_in_take_mss(TcpInIo *io)
         io->ctl.mss = io->opts.mss;
         return;
     }
-    io->ctl.mss = (io->parse_args.ip_version == 6u) ? (uint16_t)IDEMIP_TCP_MSS_DEFAULT_IP6
-                                                    : (uint16_t)IDEMIP_TCP_MSS_DEFAULT_IP4;
+    io->ctl.mss =
+        (io->parse_args.ip_version == 6u) ? (uint16_t)IDEMIP_TCP_MSS_DEFAULT_IP6 : (uint16_t)IDEMIP_TCP_MSS_DEFAULT_IP4;
+}
+
+// RFC 3168 sec 6.1.1, on a SYN or a SYN-ACK. An "ECN-setup SYN packet" has "the ECE and CWR flags
+// set", and an "ECN-setup SYN-ACK packet" has "only the ECE flag set but the CWR flag not set". The
+// connection uses ECN when this end takes part and the segment is the ECN-setup form. Any other form
+// ends it: "If a host has received at least one non-ECN-setup SYN or non-ECN-setup SYN-ACK packet,
+// then it SHOULD NOT set ECT on data packets."
+static void tcp_in_ecn_setup(TcpInIo *io)
+{
+    const uint8_t marks = (uint8_t)(io->seg.flags & (IDEMIP_TCP_ECE | IDEMIP_TCP_CWR));
+    const uint8_t setup =
+        ((io->seg.flags & IDEMIP_TCP_ACK) != 0u) ? (uint8_t)IDEMIP_TCP_ECE : (uint8_t)(IDEMIP_TCP_ECE | IDEMIP_TCP_CWR);
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_ECN_SETUP) != 0u && marks == setup)
+    {
+        io->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+    }
+    else
+    {
+        io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_ECN_OK;
+    }
+}
+
+// The SYN,ACK that answers a SYN. RFC 3168 sec 6.1.1: "If a host has received an ECN-setup SYN packet,
+// then it MAY send an ECN-setup SYN-ACK packet. Otherwise, it MUST NOT send an ECN-setup SYN-ACK
+// packet." "When Host B sends an ECN-setup SYN-ACK packet, it sets the ECE flag but not the CWR flag."
+static uint16_t tcp_in_syn_ack(const TcpInIo *io)
+{
+    const uint16_t ece = ((io->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) != 0u) ? (uint16_t)IDEMIP_TCP_ECE : 0u;
+    return (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | ece);
+}
+
+// RFC 3168 sec 6.1.3, the receiver. A CWR packet ends the echo, and a CE data packet starts it:
+// "After the receipt of the CWR packet, acknowledgments for subsequent non-CE data packets do not have
+// the ECN-Echo flag set. If another CE packet is received by the data receiver, the receiver would
+// once again send ACK packets with the ECN-Echo flag set." The callers pass only a segment inside the
+// window, since sec 6.1.5 has the receiver "ignore the CE codepoint on out-of-window packets".
+static void tcp_in_ecn_take(TcpInIo *io)
+{
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) == 0u)
+    {
+        return;
+    }
+    if ((io->seg.flags & IDEMIP_TCP_CWR) != 0u)
+    {
+        io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_ECE_OWED;
+    }
+    if (io->seg.ecn == (uint8_t)IDEMIP_ECN_CE && io->seg.data_len != 0u)
+    {
+        io->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_ECE_OWED;
+    }
 }
 
 // RFC 9293 sec 3.10.7.2 LISTEN STATE, its four checks in order. The ISS the third needs is
@@ -490,9 +550,10 @@ void idemip_tcp_in_listen(uint8_t *work)
     }
     io->state = IDEMIP_TCP_STATE_SYN_RECEIVED;
     tcp_in_take_mss(io);
+    tcp_in_ecn_setup(io);
     io->reply.seq = io->vars.iss;
     io->reply.ack = io->vars.rcv_nxt;
-    io->reply.flags = (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK);
+    io->reply.flags = tcp_in_syn_ack(io);
     io->res.act |= IDEMIP_TCP_IN_ACT_ACK;
     // RFC 7323 Appendix A, the SYN,ACK of the second and fourth checks: "Last.ACK.sent is set to
     // RCV.NXT."
@@ -600,6 +661,7 @@ void idemip_tcp_in_syn_sent(uint8_t *work)
     io->vars.rcv_nxt = io->seg.seq + 1u;
     io->vars.irs = io->seg.seq;
     tcp_in_take_mss(io);
+    tcp_in_ecn_setup(io);
     if (ack_ok)
     {
         io->res.acked = tcp_in_from(io->seg.ack, io->vars.snd_una);
@@ -644,7 +706,7 @@ void idemip_tcp_in_syn_sent(uint8_t *work)
     io->state = IDEMIP_TCP_STATE_SYN_RECEIVED;
     io->reply.seq = io->vars.iss;
     io->reply.ack = io->vars.rcv_nxt;
-    io->reply.flags = (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK);
+    io->reply.flags = tcp_in_syn_ack(io);
     io->res.act |= IDEMIP_TCP_IN_ACT_ACK;
     // RFC 7323 Appendix A, the SYN,ACK of the second and fourth checks: "Last.ACK.sent is set to
     // RCV.NXT."
@@ -949,6 +1011,13 @@ static embed_bool tcp_in_check_ack(TcpInIo *io)
         io->res.act |= IDEMIP_TCP_IN_ACT_DUPACK;
     }
     tcp_in_sack_update(io);
+    // RFC 3168 sec 6.1.2: "If the sender receives an ECN-Echo (ECE) ACK packet (that is, an ACK packet
+    // with the ECN-Echo flag set in the TCP header), then the sender knows that congestion was
+    // encountered in the network on the path from the sender to the receiver."
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) != 0u && (io->seg.flags & IDEMIP_TCP_ECE) != 0u)
+    {
+        io->res.act |= IDEMIP_TCP_IN_ACT_ECE;
+    }
 
     // "If SND.UNA =< SEG.ACK =< SND.NXT, the send window should be updated. If (SND.WL1 < SEG.SEQ or
     // (SND.WL1 = SEG.SEQ and SND.WL2 =< SEG.ACK)), set SND.WND <- SEG.WND, set SND.WL1 <- SEG.SEQ,
@@ -1243,6 +1312,12 @@ void idemip_tcp_in_segment(uint8_t *work)
         // sec 3.4 MUST-66: "A TCP receiver MUST process the RST and URG fields of all incoming
         // segments, even when the receive window is zero."
         tcp_in_check_urg(io);
+        // RFC 3168 sec 6.1.6: "if a window probe arrives with the CE codepoint set, then the receiver
+        // SHOULD respond to the ECN indications." A probe of a shut window sits at RCV.NXT exactly.
+        if (io->vars.rcv_wnd == 0u && io->seg.seq == io->vars.rcv_nxt)
+        {
+            tcp_in_ecn_take(io);
+        }
         // "If the RCV.WND is zero, no segments will be acceptable, but special allowance should be
         // made to accept valid ACKs, URGs, and RSTs." The fifth check runs on the ACK a zero-window
         // probe carries, so SND.UNA advances while the receive window stays shut.
@@ -1265,6 +1340,9 @@ void idemip_tcp_in_segment(uint8_t *work)
     {
         return;
     }
+    // The CWR and CE marks of a segment that the window took, ahead of the acknowledgments that the
+    // checks below form.
+    tcp_in_ecn_take(io);
     // Fifth: the ACK field.
     if (tcp_in_check_ack(io))
     {

@@ -55,6 +55,21 @@
 #define IDEMIP_IPV6_HDR_LEN 40u
 
 /**
+ * @name The ECN field (RFC 3168 sec 5)
+ *
+ * "Bits 6 and 7 in the IPv4 TOS octet are designated as the ECN field. The IPv4 TOS octet corresponds
+ * to the Traffic Class octet in IPv6, and the ECN field is defined identically in both cases." Bits 6
+ * and 7 are the two low-order bits of the octet. Figure 1 gives the four codepoints.
+ * @{
+ */
+#define IDEMIP_ECN_MASK 0x03u    ///< the ECN field in the TOS or Traffic Class octet
+#define IDEMIP_ECN_NOT_ECT 0x00u ///< '00', "a packet that is not using ECN"
+#define IDEMIP_ECN_ECT1 0x01u    ///< '01', ECT(1)
+#define IDEMIP_ECN_ECT0 0x02u    ///< '10', ECT(0)
+#define IDEMIP_ECN_CE 0x03u      ///< '11', "set by a router to indicate congestion to the end nodes"
+/** @} */
+
+/**
  * @brief RFC 8200 sec 8.3: over IPv6 "the MSS must be computed as the maximum packet size minus 60
  * octets", the minimum IPv6 header plus the minimum TCP header.
  */

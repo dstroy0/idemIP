@@ -91,6 +91,26 @@ static void tcp_out_ack_sent(TcpOutIo *io)
     io->ctl.ack_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
 }
 
+// RFC 3168 sec 6.1.3: the receiver "continues to set the ECN-Echo flag in all the ACK packets it sends
+// ... until it receives a CWR packet". The ECE bit that an ACK of this connection carries, or zero.
+static uint8_t tcp_out_echo(const TcpOutIo *io)
+{
+    const uint16_t both = (uint16_t)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_ECE_OWED);
+    return ((io->ctl.flags & both) == both) ? (uint8_t)IDEMIP_TCP_ECE : 0u;
+}
+
+// RFC 3168 sec 6.1.2: "When an ECN-Capable TCP sender reduces its congestion window for any reason
+// (because of a retransmit timeout, a Fast Retransmit, or in response to an ECN Notification), the TCP
+// sender sets the CWR flag in the TCP header of the first new data packet sent after the window
+// reduction."
+static void tcp_out_cwr_owed(TcpOutIo *io)
+{
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) != 0u)
+    {
+        io->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_CWR_OWED;
+    }
+}
+
 // RFC 5681 sec 3.1's three-way table for IW: "If SMSS > 2190 bytes: IW = 2 * SMSS bytes and MUST NOT
 // be more than 2 segments. If (SMSS > 1095 bytes) and (SMSS <= 2190 bytes): IW = 3 * SMSS bytes and
 // MUST NOT be more than 3 segments. if SMSS <= 1095 bytes: IW = 4 * SMSS bytes and MUST NOT be more
@@ -550,7 +570,7 @@ void idemip_tcp_out_ack(uint8_t *work)
     }
     io->reply.seq = io->vars.snd_nxt;
     io->reply.ack = io->vars.rcv_nxt;
-    io->reply.flags = (uint16_t)IDEMIP_TCP_ACK;
+    io->reply.flags = (uint16_t)(IDEMIP_TCP_ACK | tcp_out_echo(io));
     tcp_out_ack_sent(io);
     io->status = IDEMIP_OK;
 }
@@ -759,6 +779,7 @@ void idemip_tcp_out_rtx_expire(uint8_t *work)
     io->ctl.flags = (uint16_t)((io->ctl.flags | IDEMIP_TCP_CTL_RECOVER_SET) &
                                ~(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RESCUE_SET));
     io->ctl.sacked_count = 0u;
+    tcp_out_cwr_owed(io);
     if (io->ctl.rto == 0u)
     {
         io->ctl.rto = (uint32_t)IDEMIP_TCP_RTO_INIT_MS;
@@ -1120,6 +1141,7 @@ static void tcp_out_sack_dupack(TcpOutIo *io)
     io->ctl.high_rxt = io->vars.snd_una + len - 1u;
     io->ctl.rescue_rxt = io->ctl.high_rxt;
     io->res.fast_rtx = EMBED_TRUE;
+    tcp_out_cwr_owed(io);
     tcp_out_pmtu_lost(io, EMBED_FALSE);
 }
 
@@ -1181,6 +1203,7 @@ void idemip_tcp_out_cc_dupack(uint8_t *work)
     io->ctl.ssthresh = (half > floor2) ? half : floor2;
     io->ctl.cwnd = io->ctl.ssthresh + (io->timer_args.smss << 1) + io->timer_args.smss;
     io->res.fast_rtx = EMBED_TRUE;
+    tcp_out_cwr_owed(io);
     tcp_out_pmtu_lost(io, EMBED_FALSE);
 }
 
@@ -1575,7 +1598,7 @@ void idemip_tcp_out_keep_expire(uint8_t *work)
     }
     io->reply.seq = io->vars.snd_nxt - 1u;
     io->reply.ack = io->vars.rcv_nxt;
-    io->reply.flags = (uint16_t)IDEMIP_TCP_ACK;
+    io->reply.flags = (uint16_t)(IDEMIP_TCP_ACK | tcp_out_echo(io));
     io->res.keep_probe = EMBED_TRUE;
     io->ctl.keep_cnt_sent++;
     io->ctl.keep_deadline = tcp_out_deadline(io->timer_args.now_ms, io->ctl.keep_intvl_ms);
@@ -1606,9 +1629,152 @@ void idemip_tcp_out_delack_expire(uint8_t *work)
     }
     io->reply.seq = io->vars.snd_nxt;
     io->reply.ack = io->vars.rcv_nxt;
-    io->reply.flags = (uint16_t)IDEMIP_TCP_ACK;
+    io->reply.flags = (uint16_t)(IDEMIP_TCP_ACK | tcp_out_echo(io));
     io->res.delack = EMBED_TRUE;
     tcp_out_ack_sent(io);
+}
+
+// --- RFC 3168, Explicit Congestion Notification ----------------------------
+
+// RFC 3168 sec 6.1, the marks of one outgoing segment. The entry sets ECE and CWR itself, whatever the
+// caller put there, and chooses the codepoint of the IP header.
+//
+// A SYN takes no ECT: "A host MUST NOT set ECT on SYN or SYN-ACK packets." An ECN-setup SYN carries ECE
+// and CWR, and an ECN-setup SYN-ACK carries ECE alone, under the rules of tcp_in_ecn_setup. A RST takes
+// neither mark.
+//
+// On a synchronized connection an ACK carries the echo that the receiver owes. Sec 6.1.2: "new data
+// packets are transmitted with an ECT codepoint set", and "When only one ECT codepoint is needed by a
+// sender for all packets sent on a TCP connection, ECT(0) SHOULD be used." Sec 6.1.4: "pure
+// acknowledgement packets ... MUST be sent with the not-ECT codepoint." Sec 6.1.5: "ECN-capable TCP
+// implementations MUST NOT set either ECT codepoint (ECT(0) or ECT(1)) in the IP header for
+// retransmitted data packets". Sec 6.1.6: "the TCP data sender MUST NOT set either an ECT codepoint or
+// the CWR bit on window probe packets." New data starts at SND.NXT, and a probe goes into a shut send
+// window. CWR goes "only on the first new data packet" after a reduction.
+void idemip_tcp_out_ecn(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+    io->res.ecn = (uint8_t)IDEMIP_ECN_NOT_ECT;
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    TcpOutBuildArgs *a = &io->build_args;
+    const embed_bool ecn_ok = ((io->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) != 0u) ? EMBED_TRUE : EMBED_FALSE;
+    // Explicit cast narrows the mask result, which keeps the eight bits of the flags.
+    uint8_t flags = (uint8_t)(a->flags & ~(IDEMIP_TCP_ECE | IDEMIP_TCP_CWR));
+    if ((flags & IDEMIP_TCP_RST) != 0u)
+    {
+        a->flags = flags;
+        return;
+    }
+    if ((flags & IDEMIP_TCP_SYN) != 0u)
+    {
+        if ((flags & IDEMIP_TCP_ACK) == 0u && (io->ctl.flags & IDEMIP_TCP_CTL_ECN_SETUP) != 0u)
+        {
+            flags |= (uint8_t)(IDEMIP_TCP_ECE | IDEMIP_TCP_CWR);
+        }
+        else if ((flags & IDEMIP_TCP_ACK) != 0u && ecn_ok)
+        {
+            flags |= (uint8_t)IDEMIP_TCP_ECE;
+        }
+        a->flags = flags;
+        return;
+    }
+    if ((flags & IDEMIP_TCP_ACK) != 0u)
+    {
+        flags |= tcp_out_echo(io);
+    }
+    if (ecn_ok && a->len != 0u && a->seq == io->vars.snd_nxt && io->vars.snd_wnd != 0u)
+    {
+        io->res.ecn = (uint8_t)IDEMIP_ECN_ECT0;
+        if ((io->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) != 0u)
+        {
+            flags |= (uint8_t)IDEMIP_TCP_CWR;
+            io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_CWR_OWED;
+        }
+    }
+    a->flags = flags;
+}
+
+// RFC 3168 sec 6.1.2: "TCP should not react to congestion indications more than once every window of
+// data". True when a reduction already covers the window that SND.UNA is in: fast recovery, a fast
+// retransmit or a timeout under RFC 6582 recover, or an earlier echo under ecn_recover. The test is the
+// one RFC 6582 sec 3.2 step 2 makes, "the acknowledgment 'ack_number' covers more than recover when
+// ack_number - 1 > recover".
+static embed_bool tcp_out_window_cut(const TcpOutIo *io)
+{
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u)
+    {
+        return EMBED_TRUE;
+    }
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVER_SET) != 0u && (int32_t)(io->vars.snd_una - 1u - io->ctl.recover) <= 0)
+    {
+        return EMBED_TRUE;
+    }
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_ECN_RECOVER_SET) != 0u &&
+        (int32_t)(io->vars.snd_una - 1u - io->ctl.ecn_recover) <= 0)
+    {
+        return EMBED_TRUE;
+    }
+    return EMBED_FALSE;
+}
+
+// RFC 3168 sec 6.1.2, the sender's response to an ECN-Echo ACK. "The indication of congestion should
+// be treated just as a congestion loss in non-ECN-Capable TCP. That is, the TCP source halves the
+// congestion window "cwnd" and reduces the slow start threshold "ssthresh"." RFC 5681 sec 3.1 gives the
+// threshold for a loss, equation (4), "ssthresh = max (FlightSize / 2, 2*SMSS)". cwnd comes down to it
+// and never goes up: "The sending TCP SHOULD NOT increase the congestion window in response to the
+// receipt of an ECN-Echo ACK packet."
+//
+// With cwnd at one segment, "the sending TCP MUST reset the retransmit timer on receiving the ECN-Echo
+// packet when the congestion window is one." A connection that did not negotiate ECN changes nothing.
+void idemip_tcp_out_cc_ecn(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || io->timer_args.smss == 0u)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) == 0u)
+    {
+        return;
+    }
+    const uint32_t smss = io->timer_args.smss;
+    if (io->ctl.cwnd <= smss)
+    {
+        if (io->ctl.rto == 0u)
+        {
+            io->ctl.rto = (uint32_t)IDEMIP_TCP_RTO_INIT_MS;
+        }
+        io->ctl.rtx_deadline = tcp_out_deadline(io->timer_args.now_ms, io->ctl.rto);
+    }
+    if (tcp_out_window_cut(io))
+    {
+        return;
+    }
+    const uint32_t half = io->timer_args.flight >> 1;
+    const uint32_t floor2 = smss << 1;
+    io->ctl.ssthresh = (half > floor2) ? half : floor2;
+    if (io->ctl.cwnd > io->ctl.ssthresh)
+    {
+        io->ctl.cwnd = io->ctl.ssthresh;
+    }
+    io->ctl.bytes_acked = 0u;
+    io->ctl.ecn_recover = io->vars.snd_nxt - 1u;
+    io->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_ECN_RECOVER_SET | IDEMIP_TCP_CTL_CWR_OWED);
 }
 
 EMBED_END_DECLS

@@ -1448,6 +1448,33 @@ void test_an_open_delays_the_acknowledgment_and_opt_turns_the_delay_off_and_on(v
     TEST_ASSERT_EQUAL_UINT16((uint16_t)IDEMIP_TCP_DELACK_MS, IO(work_a)->ctl.delack_ms);
 }
 
+// RFC 3168 sec 6.1.1: "Before a TCP connection can use ECN, Host A sends an ECN-setup SYN packet".
+// An open does not take part, and opt turns the part on and off for the one connection.
+void test_an_open_does_not_use_ecn_and_opt_turns_it_on_and_off(void)
+{
+    TcpPcb.clear(work_a);
+    const uint16_t idx = open_pcb(work_a);
+    IO(work_a)->pcb_args.index = idx;
+    TcpPcb.load(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECN_SETUP) == 0u);
+
+    IO(work_a)->opt_args = (TcpPcbOptArgs){0};
+    IO(work_a)->opt_args.index = idx;
+    IO(work_a)->opt_args.ecn = EMBED_TRUE;
+    TcpPcb.opt(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    IO(work_a)->pcb_args.index = idx;
+    TcpPcb.load(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECN_SETUP) != 0u);
+
+    IO(work_a)->opt_args.ecn = EMBED_FALSE;
+    TcpPcb.opt(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    IO(work_a)->pcb_args.index = idx;
+    TcpPcb.load(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECN_SETUP) == 0u);
+}
+
 void test_opt_turns_keep_alives_on_with_the_defaults_or_the_given_values_and_off_again(void)
 {
     TcpPcb.clear(work_a);
@@ -2062,6 +2089,44 @@ void test_a_listener_keeps_its_window_and_refuses_none(void)
     TcpPcb.find_listener(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->listen_wnd);
+}
+
+// RFC 3168 sec 6.1.1 lets a host send an ECN-setup SYN-ACK, so the passive OPEN says whether its
+// connections take part. A listener reports what its OPEN gave, and a miss reports no part.
+void test_a_listener_reports_whether_its_connections_use_ecn(void)
+{
+    TcpPcb.clear(work_a);
+    IO(work_a)->listen_args.ip = g_local;
+    IO(work_a)->listen_args.port = 80u;
+    IO(work_a)->listen_args.backlog = 1u;
+    IO(work_a)->listen_args.ip_version = G_IP_VERSION;
+    IO(work_a)->listen_args.rcv_wnd = 1234u;
+    IO(work_a)->listen_args.ecn = EMBED_TRUE;
+    TcpPcb.listen(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    IO(work_a)->listen_args.port = 81u;
+    IO(work_a)->listen_args.ecn = EMBED_FALSE;
+    TcpPcb.listen(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+
+    IO(work_a)->find_args.local_ip = g_local;
+    IO(work_a)->find_args.local_port = 80u;
+    IO(work_a)->find_args.ip_version = G_IP_VERSION;
+    TcpPcb.find_listener(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_TRUE(IO(work_a)->listen_ecn);
+
+    IO(work_a)->find_args.local_port = 81u;
+    TcpPcb.find_listener(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_FALSE(IO(work_a)->listen_ecn);
+
+    IO(work_a)->find_args.local_port = 80u;
+    TcpPcb.find_listener(work_a);
+    IO(work_a)->find_args.local_port = 82u;
+    TcpPcb.find_listener(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->listen_ecn, "a miss kept the mark of the call before it");
 }
 
 // A second passive OPEN on one local socket is BUSY, since an unlisten frees it, and a table with
@@ -3217,9 +3282,9 @@ void test_a_lookup_differing_in_any_part_of_the_four_tuple_finds_nothing(void)
 }
 
 // RFC 9293 sec 3.10.1 answers an active OPEN naming a connection that already stands with Return
-// "error: connection already exists", where the four parts name one the table is already carrying. The scan that says so is over all four, so
-// a table full of connections sharing three of them does not stand in the way of the fourth. Here it
-// is BUSY rather than that error, because the connection holding the name can be closed.
+// "error: connection already exists", where the four parts name one the table is already carrying. The scan that says
+// so is over all four, so a table full of connections sharing three of them does not stand in the way of the fourth.
+// Here it is BUSY rather than that error, because the connection holding the name can be closed.
 void test_an_active_open_is_refused_only_where_all_four_parts_already_stand_together(void)
 {
     TcpPcb.clear(work_a);

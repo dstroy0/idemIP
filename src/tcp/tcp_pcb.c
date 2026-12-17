@@ -15,8 +15,8 @@
 
 #include "src/ip/ip4_addr.h"
 #include "src/ip/ip6_addr.h"
-#include "src/tcp/tcp_pcb.h"
 #include "src/tcp/tcp_defines.h"
+#include "src/tcp/tcp_pcb.h"
 
 EMBED_BEGIN_DECLS
 
@@ -57,6 +57,7 @@ typedef struct
     uint8_t ip_version;
     IdemIpTcpState state;
     embed_bool in_use;
+    embed_bool ecn;
     uint32_t rcv_wnd;
 } TcpPcbListenFields;
 
@@ -695,6 +696,15 @@ void idemip_tcp_pcb_opt(uint8_t *work)
     // An acknowledgment that already waits keeps its deadline, so it still goes out.
     // Explicit cast narrows the delay, which the static assert of idemip_config.h holds below 500
     t->ctl.delack_ms = (uint16_t)(io->opt_args.ack_now ? 0u : IDEMIP_TCP_DELACK_MS);
+    // RFC 3168 sec 6.1.1. The SYN exchange reads the bit, so a change after it alters nothing.
+    if (io->opt_args.ecn)
+    {
+        t->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_ECN_SETUP;
+    }
+    else
+    {
+        t->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_ECN_SETUP;
+    }
     io->status = IDEMIP_OK;
 }
 
@@ -733,7 +743,7 @@ void idemip_tcp_pcb_close(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-// RFC 9293 sec 3.3.1's "local... IP address and port number" half of the four-tuple, which sec
+// The local half of RFC 9293 sec 3.3.1's "local and remote IP addresses and port numbers", which sec
 // 3.10.1's OPEN fills in from its "local port" and "local IP address" parameters. Those are OPEN
 // parameters, so a TCB past sec 3.3.2's CLOSED refuses the call: sec 3.9.1.1 (MUST-45) fixes the
 // local address once "a previous segment has either been sent or received on this connection".
@@ -1072,6 +1082,7 @@ void idemip_tcp_pcb_listen(uint8_t *work)
         l->backlog = io->listen_args.backlog;
         l->ip_version = io->listen_args.ip_version;
         l->rcv_wnd = io->listen_args.rcv_wnd;
+        l->ecn = io->listen_args.ecn;
         l->state = IDEMIP_TCP_STATE_LISTEN;
         l->in_use = EMBED_TRUE;
         io->index = i;
@@ -1149,6 +1160,7 @@ void idemip_tcp_pcb_find_listener(uint8_t *work)
     io->status = IDEMIP_ERR;
     io->index = IDEMIP_TCP_PCB_NONE;
     io->listen_wnd = 0u;
+    io->listen_ecn = EMBED_FALSE;
     if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->find_args.local_ip == NULL)
     {
         return;
@@ -1168,6 +1180,7 @@ void idemip_tcp_pcb_find_listener(uint8_t *work)
             {
                 io->index = i;
                 io->listen_wnd = l->rcv_wnd;
+                io->listen_ecn = l->ecn;
                 io->status = IDEMIP_OK;
                 return;
             }

@@ -130,6 +130,15 @@ extern void test_a_cumulative_acknowledgment_trims_the_scoreboard(void);
 extern void test_a_sack_block_outside_the_flight_is_not_kept(void);
 extern void test_a_full_scoreboard_gives_way_from_its_highest_range(void);
 extern void test_a_connection_without_sack_keeps_no_scoreboard(void);
+extern void test_parse_keeps_the_two_bits_of_the_ecn_field(void);
+extern void test_a_listener_that_takes_part_answers_an_ecn_setup_syn_with_an_ecn_setup_syn_ack(void);
+extern void test_a_listener_sends_a_plain_syn_ack_unless_both_ends_take_part(void);
+extern void test_the_active_end_uses_ecn_only_after_an_ecn_setup_syn_ack(void);
+extern void test_a_simultaneous_open_answers_an_ecn_setup_syn_with_an_ecn_setup_syn_ack(void);
+extern void test_a_ce_data_packet_starts_the_echo_and_a_cwr_packet_ends_it(void);
+extern void test_ce_on_a_pure_ack_or_off_an_ecn_connection_starts_no_echo(void);
+extern void test_a_ce_window_probe_starts_the_echo(void);
+extern void test_an_ece_ack_on_an_ecn_connection_reports_congestion(void);
 
 
 /*=======Mock Management=====*/
@@ -311,6 +320,15 @@ int main(void)
   run_test(test_a_sack_block_outside_the_flight_is_not_kept, "test_a_sack_block_outside_the_flight_is_not_kept", 2357);
   run_test(test_a_full_scoreboard_gives_way_from_its_highest_range, "test_a_full_scoreboard_gives_way_from_its_highest_range", 2373);
   run_test(test_a_connection_without_sack_keeps_no_scoreboard, "test_a_connection_without_sack_keeps_no_scoreboard", 2397);
+  run_test(test_parse_keeps_the_two_bits_of_the_ecn_field, "test_parse_keeps_the_two_bits_of_the_ecn_field", 2412);
+  run_test(test_a_listener_that_takes_part_answers_an_ecn_setup_syn_with_an_ecn_setup_syn_ack, "test_a_listener_that_takes_part_answers_an_ecn_setup_syn_with_an_ecn_setup_syn_ack", 2426);
+  run_test(test_a_listener_sends_a_plain_syn_ack_unless_both_ends_take_part, "test_a_listener_sends_a_plain_syn_ack_unless_both_ends_take_part", 2440);
+  run_test(test_the_active_end_uses_ecn_only_after_an_ecn_setup_syn_ack, "test_the_active_end_uses_ecn_only_after_an_ecn_setup_syn_ack", 2459);
+  run_test(test_a_simultaneous_open_answers_an_ecn_setup_syn_with_an_ecn_setup_syn_ack, "test_a_simultaneous_open_answers_an_ecn_setup_syn_with_an_ecn_setup_syn_ack", 2482);
+  run_test(test_a_ce_data_packet_starts_the_echo_and_a_cwr_packet_ends_it, "test_a_ce_data_packet_starts_the_echo_and_a_cwr_packet_ends_it", 2496);
+  run_test(test_ce_on_a_pure_ack_or_off_an_ecn_connection_starts_no_echo, "test_ce_on_a_pure_ack_or_off_an_ecn_connection_starts_no_echo", 2527);
+  run_test(test_a_ce_window_probe_starts_the_echo, "test_a_ce_window_probe_starts_the_echo", 2547);
+  run_test(test_an_ece_ack_on_an_ecn_connection_reports_congestion, "test_an_ece_ack_on_an_ecn_connection_reports_congestion", 2570);
 
   return UNITY_END();
 }

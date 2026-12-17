@@ -4494,6 +4494,66 @@ void test_two_segments_earn_one_acknowledgment(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io->status);
 }
 
+// RFC 3168 sec 5: the ECN field is the two low-order bits of the IPv4 TOS octet. This writes it into
+// the datagram that build_tcp4 left in g_frame, with the header checksum again.
+static void set_ecn4(uint8_t ecn)
+{
+    uint8_t *const ip = g_frame + IDEMIP_ETH_OFF_PAYLOAD;
+    idemip_ip4_set_tos(ip, ecn);
+    idemip_ip4_recksum(ip);
+}
+
+// RFC 3168 sec 6.1.1: a listener whose passive OPEN takes part answers an ECN-setup SYN with an
+// ECN-setup SYN-ACK. Sec 6.1.3: after a CE data packet, the receiver sets ECE "in all the ACK packets
+// it sends", and the acknowledgment of the batch is one of them.
+void test_an_ecn_listener_answers_with_ecn_and_echoes_ce_from_the_ipv4_tos_octet(void)
+{
+    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
+    tp->listen_args.ecn = EMBED_TRUE;
+    (void)listen_on(5001u);
+    tp->listen_args.ecn = EMBED_FALSE;
+
+    size_t end =
+        build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR), 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, io->pcb_kind);
+    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), io->reply.flags);
+    const uint16_t pcb = io->pcb;
+    tp->pcb_args.index = pcb;
+    TcpPcb.load(tcp_pcb_mem);
+    TEST_ASSERT_TRUE((tp->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) != 0u);
+    const uint32_t iss = tp->vars.iss;
+
+    end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, (uint8_t)IDEMIP_TCP_ACK, 4u);
+    set_ecn4((uint8_t)IDEMIP_ECN_CE);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, (uint8_t)IDEMIP_TCP_ACK, 4u);
+    set_ecn4((uint8_t)IDEMIP_ECN_ECT0);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    tp->pcb_args.index = pcb;
+    TcpPcb.load(tcp_pcb_mem);
+    TEST_ASSERT_TRUE_MESSAGE((tp->ctl.flags & IDEMIP_TCP_CTL_ECE_OWED) != 0u, "the CE mark of the TOS octet was lost");
+
+    Dispatch.tcp_ack(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), io->reply.flags);
+}
+
+// A listener whose passive OPEN does not take part sends no ECN-setup SYN-ACK. Sec 6.1.1: "Otherwise,
+// it MUST NOT send an ECN-setup SYN-ACK packet."
+void test_a_listener_without_ecn_answers_an_ecn_setup_syn_with_a_plain_syn_ack(void)
+{
+    (void)listen_on(5001u);
+    size_t end =
+        build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR), 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
+    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), IDEMIP_DISPATCH_IO(work_a)->reply.flags);
+}
+
 // The third segment waits for the sec 3.8.6.3 delayed ACK, but the acknowledgment of the batch carries
 // the RCV.NXT past it. So after the flush no delayed acknowledgment waits, and Last.ACK.sent of RFC
 // 7323 sec 4.3 is that RCV.NXT.
@@ -4952,6 +5012,42 @@ void test_a_syn_at_an_ipv6_listener_takes_a_connection(void)
     TcpPcb.load(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_RECEIVED, tp->state);
+}
+
+// RFC 3168 sec 5: the ECN field is the two low-order bits of the IPv6 Traffic Class octet, "defined
+// identically in both cases". A CE data packet over IPv6 starts the echo.
+void test_a_ce_mark_in_the_ipv6_traffic_class_starts_the_echo(void)
+{
+    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    tp->listen_args.ecn = EMBED_TRUE;
+    (void)listen_on6(5001u);
+    tp->listen_args.ecn = EMBED_FALSE;
+
+    size_t end =
+        build_tcp6(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR), 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    const uint16_t pcb = IDEMIP_DISPATCH_IO(work_a)->pcb;
+    tp->pcb_args.index = pcb;
+    TcpPcb.load(tcp_pcb_mem);
+    const uint32_t iss = tp->vars.iss;
+    end = build_tcp6(g_frame, 5000u, 5001u, 101u, iss + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+
+    end = build_tcp6(g_frame, 5000u, 5001u, 101u, iss + 1u, (uint8_t)IDEMIP_TCP_ACK, 4u);
+    IdemIpIp6BuildArgs a = {0};
+    a.src = g_remote_ip6;
+    a.dst = g_local_ip6;
+    a.payload_len = (uint16_t)(IDEMIP_TCP_HDR_LEN + 4u);
+    a.next_hdr = IDEMIP_IP6_NH_TCP;
+    a.hop_limit = 64u;
+    a.traffic_class = (uint8_t)IDEMIP_ECN_CE;
+    idemip_ip6_build(g_frame + IDEMIP_ETH_OFF_PAYLOAD, &a);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    tp->pcb_args.index = pcb;
+    TcpPcb.load(tcp_pcb_mem);
+    TEST_ASSERT_TRUE((tp->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) != 0u);
+    TEST_ASSERT_TRUE_MESSAGE((tp->ctl.flags & IDEMIP_TCP_CTL_ECE_OWED) != 0u,
+                             "the CE mark of the Traffic Class octet was lost");
 }
 
 // RFC 9293 sec 3.1 makes the TCP checksum mandatory at both versions, and RFC 8200 sec 8.1 removes

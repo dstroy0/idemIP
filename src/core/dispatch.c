@@ -946,8 +946,10 @@ static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *local_ip, const u
     return D_COOKIE_OPEN;
 }
 
-// RFC 9293 sec 3.10.7, over the connection an arriving segment's four-tuple names.
-static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_ip, uint8_t ip_version)
+// RFC 9293 sec 3.10.7, over the connection an arriving segment's four-tuple names. @p tos is the IPv4
+// TOS octet or the IPv6 Traffic Class octet of the datagram. RFC 3168 sec 5 puts the ECN field in its
+// two low-order bits, "defined identically in both cases".
+static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_ip, uint8_t ip_version, uint8_t tos)
 {
     DispatchCtx *ctx = D_CTX(work);
     DispatchIo *io = D_IO(work);
@@ -984,6 +986,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     uint16_t pcb = IDEMIP_TCP_PCB_NONE;
     uint16_t listener = IDEMIP_TCP_PCB_NONE;
     uint32_t listen_wnd = 0u;
+    embed_bool listen_ecn = EMBED_FALSE;
     if (tp->status == IDEMIP_OK)
     {
         pcb = tp->index;
@@ -995,6 +998,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         {
             listener = tp->index;
             listen_wnd = tp->listen_wnd;
+            listen_ecn = tp->listen_ecn;
         }
     }
 
@@ -1005,6 +1009,8 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     ti->parse_args.len = (uint16_t)io->payload_len;
     ti->parse_args.ip_version = ip_version;
     ti->parse_args.snd_scale = 0u;
+    // Explicit cast narrows the mask result, which holds two bits.
+    ti->parse_args.ecn = (uint8_t)(tos & IDEMIP_ECN_MASK);
     if (pcb != IDEMIP_TCP_PCB_NONE)
     {
         tp->pcb_args.index = pcb;
@@ -1095,6 +1101,12 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         }
         ti->vars = (IdemIpTcpVars){0};
         ti->ctl = (TcpPcbCtl){0};
+        // RFC 3168 sec 6.1.1: the passive OPEN says whether this connection answers an ECN-setup SYN
+        // with an ECN-setup SYN-ACK.
+        if (listen_ecn)
+        {
+            ti->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_ECN_SETUP;
+        }
         ti->vars.iss = isn->isn;
         ti->vars.rcv_wnd = listen_wnd;
         ti->listener = listener;
@@ -1567,7 +1579,7 @@ static void d_ip4_proto(uint8_t *work, const uint8_t *ip4, size_t hdr_len, size_
 #endif
 #if IDEMIP_ENABLE_TCP
     case IDEMIP_IP4_PROTO_TCP:
-        d_tcp(work, local_ip, remote_ip, IDEMIP_IP4_VERSION);
+        d_tcp(work, local_ip, remote_ip, IDEMIP_IP4_VERSION, idemip_ip4_tos(ip4));
         return;
 #endif
     default:
@@ -2325,7 +2337,8 @@ static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
 #endif
 #if IDEMIP_ENABLE_TCP
     case IDEMIP_IP6_NH_TCP:
-        d_tcp(work, ip6 + IDEMIP_IP6_OFF_DST, ip6 + IDEMIP_IP6_OFF_SRC, IDEMIP_IP6_VERSION);
+        d_tcp(work, ip6 + IDEMIP_IP6_OFF_DST, ip6 + IDEMIP_IP6_OFF_SRC, IDEMIP_IP6_VERSION,
+              idemip_ip6_traffic_class(ip6));
         return;
 #endif
     default:
@@ -2690,7 +2703,9 @@ void idemip_dispatch_tcp_deliver(uint8_t *work)
 }
 
 // RFC 9293 sec 3.10.7.4 (MUST-58, MUST-59). One acknowledgment per connection per batch, of the
-// sec 3.10.7.4 seventh form "<SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>".
+// sec 3.10.7.4 seventh form "<SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>". RFC 3168 sec 6.1.3: the receiver
+// "continues to set the ECN-Echo flag in all the ACK packets it sends ... until it receives a CWR
+// packet", so this acknowledgment carries the echo that the connection owes.
 void idemip_dispatch_tcp_ack(uint8_t *work)
 {
     if (!work)
@@ -2730,7 +2745,9 @@ void idemip_dispatch_tcp_ack(uint8_t *work)
         io->netif = row->netif;
         io->reply.seq = tp->vars.snd_nxt;
         io->reply.ack = tp->vars.rcv_nxt;
-        io->reply.flags = IDEMIP_TCP_ACK;
+        const uint16_t echo = (uint16_t)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_ECE_OWED);
+        io->reply.flags =
+            ((tp->ctl.flags & echo) == echo) ? (uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE) : (uint16_t)IDEMIP_TCP_ACK;
         io->tcp_act = IDEMIP_TCP_IN_ACT_ACK;
         // The acknowledgment carries RCV.NXT past each segment of the batch. RFC 7323 sec 4.3: "Last.ACK.sent
         // holds the ACK field from the last segment sent." No RFC 9293 sec 3.8.6.3 delayed acknowledgment

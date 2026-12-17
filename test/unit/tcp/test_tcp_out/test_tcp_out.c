@@ -98,6 +98,8 @@ static void call_every_entry(uint8_t *w)
     TcpOut.keep_arm(w);
     TcpOut.keep_expire(w);
     TcpOut.delack_expire(w);
+    TcpOut.ecn(w);
+    TcpOut.cc_ecn(w);
 }
 
 // Every entry, with the status read between each pair. One read after the whole run would only ever
@@ -133,6 +135,8 @@ static void every_entry_is_refused(uint8_t *w)
     REFUSED(TcpOut.keep_arm(w), "keep_arm");
     REFUSED(TcpOut.keep_expire(w), "keep_expire");
     REFUSED(TcpOut.delack_expire(w), "delack_expire");
+    REFUSED(TcpOut.ecn(w), "ecn");
+    REFUSED(TcpOut.cc_ecn(w), "cc_ecn");
 }
 
 // A build aimed at the suite's buffer over IPv4, with nothing optional set.
@@ -2698,4 +2702,295 @@ void test_the_pmtu_entries_refuse_a_connection_without_plpmtud(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
     TcpOut.pmtu_expire(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+}
+
+// --- RFC 3168, Explicit Congestion Notification ---------------------------------
+
+// A build of @p flags and @p len octets at @p seq on a connection with SND.NXT 1000, an open send
+// window and the control flags @p ctl.
+static void ecn_build(uint8_t *w, uint32_t seq, uint8_t flags, uint16_t len, uint16_t ctl)
+{
+    static const uint8_t data[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
+    aim_build(w, seq, 5000u, flags, len, (len != 0u) ? data : NULL);
+    IO(w)->vars = (IdemIpTcpVars){0};
+    IO(w)->vars.snd_una = 900u;
+    IO(w)->vars.snd_nxt = 1000u;
+    IO(w)->vars.snd_wnd = 4096u;
+    IO(w)->ctl.flags = ctl;
+}
+
+// RFC 3168 sec 6.1.1: "Before a TCP connection can use ECN, Host A sends an ECN-setup SYN packet, and
+// Host B sends an ECN-setup SYN-ACK packet." "A host MUST NOT set ECT on SYN or SYN-ACK packets." The
+// entry sets ECE and CWR itself, so a mark from the caller does not go out.
+void test_a_syn_carries_the_ecn_setup_marks_and_no_ect(void)
+{
+    ecn_build(work_a, 999u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE), 0u, (uint16_t)IDEMIP_TCP_CTL_ECN_SETUP);
+    TcpOut.ecn(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR), IO(work_a)->build_args.flags);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
+
+    ecn_build(work_a, 999u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE), 0u, 0u);
+    TcpOut.ecn(work_a);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)IDEMIP_TCP_SYN, IO(work_a)->build_args.flags,
+                                   "a SYN of a connection without ECN carried a mark");
+
+    ecn_build(work_a, 999u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), 0u, (uint16_t)IDEMIP_TCP_CTL_ECN_OK);
+    TcpOut.ecn(work_a);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), IO(work_a)->build_args.flags);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
+
+    ecn_build(work_a, 999u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_CWR), 0u,
+              (uint16_t)IDEMIP_TCP_CTL_ECN_SETUP);
+    TcpOut.ecn(work_a);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), IO(work_a)->build_args.flags,
+                                   "a SYN-ACK went out as the ECN-setup form without an ECN-setup SYN");
+}
+
+// A reset takes neither mark and no ECT, whatever the connection owes.
+void test_a_reset_carries_no_ecn_mark(void)
+{
+    ecn_build(work_a, 1000u, (uint8_t)(IDEMIP_TCP_RST | IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), 0u,
+              (uint16_t)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_ECE_OWED));
+    TcpOut.ecn(work_a);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)(IDEMIP_TCP_RST | IDEMIP_TCP_ACK), IO(work_a)->build_args.flags);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
+}
+
+// RFC 3168 sec 6.1.4: "pure acknowledgement packets ... MUST be sent with the not-ECT codepoint." Sec
+// 6.1.3: the receiver "continues to set the ECN-Echo flag in all the ACK packets it sends ... until it
+// receives a CWR packet". A segment without ACK carries no echo.
+void test_a_pure_acknowledgment_carries_the_echo_and_no_ect(void)
+{
+    const uint16_t owed = (uint16_t)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_ECE_OWED);
+    ecn_build(work_a, 1000u, (uint8_t)IDEMIP_TCP_ACK, 0u, owed);
+    TcpOut.ecn(work_a);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), IO(work_a)->build_args.flags);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
+
+    ecn_build(work_a, 1000u, (uint8_t)IDEMIP_TCP_ACK, 0u, (uint16_t)IDEMIP_TCP_CTL_ECN_OK);
+    TcpOut.ecn(work_a);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_TCP_ACK, IO(work_a)->build_args.flags);
+
+    ecn_build(work_a, 1000u, (uint8_t)IDEMIP_TCP_FIN, 0u, owed);
+    TcpOut.ecn(work_a);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_TCP_FIN, IO(work_a)->build_args.flags);
+}
+
+// RFC 3168 sec 6.1.2: "new data packets are transmitted with an ECT codepoint set", and "ECT(0) SHOULD
+// be used". The sender sets CWR "only on the first new data packet" after a reduction.
+void test_new_data_carries_ect0_and_the_first_carries_the_owed_cwr(void)
+{
+    ecn_build(work_a, 1000u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH), 8u,
+              (uint16_t)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_CWR_OWED));
+    TcpOut.ecn(work_a);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_ECT0, IO(work_a)->res.ecn);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH | IDEMIP_TCP_CWR), IO(work_a)->build_args.flags);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) == 0u);
+
+    IO(work_a)->build_args.flags = (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+    TcpOut.ecn(work_a);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_ECT0, IO(work_a)->res.ecn);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH), IO(work_a)->build_args.flags,
+                                   "CWR went on a second packet after one reduction");
+}
+
+// Sec 6.1.5: "ECN-capable TCP implementations MUST NOT set either ECT codepoint (ECT(0) or ECT(1)) in
+// the IP header for retransmitted data packets". Sec 6.1.6: "the TCP data sender MUST NOT set either an
+// ECT codepoint or the CWR bit on window probe packets." The owed CWR waits for new data.
+void test_a_retransmission_and_a_window_probe_carry_no_ect_and_no_cwr(void)
+{
+    const uint16_t owed = (uint16_t)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_CWR_OWED);
+    ecn_build(work_a, 900u, (uint8_t)IDEMIP_TCP_ACK, 8u, owed);
+    TcpOut.ecn(work_a);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_TCP_ACK, IO(work_a)->build_args.flags);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) != 0u);
+
+    ecn_build(work_a, 1000u, (uint8_t)IDEMIP_TCP_ACK, 1u, owed);
+    IO(work_a)->vars.snd_wnd = 0u;
+    TcpOut.ecn(work_a);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_TCP_ACK, IO(work_a)->build_args.flags);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) != 0u);
+}
+
+// Sec 6.1.1: a host that "has received at least one non-ECN-setup SYN or non-ECN-setup SYN-ACK packet
+// ... SHOULD NOT set ECT on data packets."
+void test_new_data_of_a_connection_without_ecn_carries_no_ect(void)
+{
+    ecn_build(work_a, 1000u, (uint8_t)IDEMIP_TCP_ACK, 8u, 0u);
+    TcpOut.ecn(work_a);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_TCP_ACK, IO(work_a)->build_args.flags);
+}
+
+// The connection of loss_conn with ECN in use.
+static void ecn_conn(uint8_t *w)
+{
+    loss_conn(w);
+    IO(w)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+}
+
+// RFC 3168 sec 6.1.2: "the TCP source halves the congestion window "cwnd" and reduces the slow start
+// threshold "ssthresh"." RFC 5681 equation (4) gives ssthresh, and the sender owes CWR on the next new
+// data. "TCP should not react to congestion indications more than once every window of data", so a
+// second echo inside the window changes nothing, and one past it cuts again.
+void test_an_ecn_echo_halves_cwnd_once_per_window_of_data(void)
+{
+    ecn_conn(work_a);
+    IO(work_a)->ctl.bytes_acked = 300u;
+    TcpOut.cc_ecn(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.bytes_acked);
+    TEST_ASSERT_EQUAL_UINT32(9999u, IO(work_a)->ctl.ecn_recover);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECN_RECOVER_SET) != 0u);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) != 0u);
+
+    IO(work_a)->vars.snd_una = 10000u;
+    IO(work_a)->timer_args.flight = 4000u;
+    TcpOut.cc_ecn(work_a);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(4000u, IO(work_a)->ctl.cwnd, "a second echo in one window cut cwnd again");
+
+    IO(work_a)->vars.snd_una = 10001u;
+    IO(work_a)->vars.snd_nxt = 14000u;
+    TcpOut.cc_ecn(work_a);
+    TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(13999u, IO(work_a)->ctl.ecn_recover);
+}
+
+// Equation (4) keeps ssthresh at two segments or more, and "The sending TCP SHOULD NOT increase the
+// congestion window in response to the receipt of an ECN-Echo ACK packet."
+void test_an_ecn_echo_never_raises_cwnd_and_keeps_ssthresh_at_two_segments(void)
+{
+    ecn_conn(work_a);
+    IO(work_a)->timer_args.flight = 600u;
+    TcpOut.cc_ecn(work_a);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.cwnd);
+
+    ecn_conn(work_a);
+    IO(work_a)->ctl.cwnd = 800u;
+    TcpOut.cc_ecn(work_a);
+    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_UINT32(800u, IO(work_a)->ctl.cwnd);
+}
+
+// A loss already cut the window: fast recovery runs, or recover from a fast retransmit or a timeout
+// still covers SND.UNA. The echo then changes nothing. Once SND.UNA passes recover, an echo cuts.
+void test_an_ecn_echo_inside_a_window_that_a_loss_cut_changes_nothing(void)
+{
+    ecn_conn(work_a);
+    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVERY;
+    TcpOut.cc_ecn(work_a);
+    TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) == 0u);
+
+    ecn_conn(work_a);
+    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVER_SET;
+    IO(work_a)->ctl.recover = 2999u;
+    TcpOut.cc_ecn(work_a);
+    TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->ctl.cwnd);
+
+    ecn_conn(work_a);
+    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVER_SET;
+    IO(work_a)->ctl.recover = 1998u;
+    TcpOut.cc_ecn(work_a);
+    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.cwnd);
+}
+
+// "the sending TCP MUST reset the retransmit timer on receiving the ECN-Echo packet when the congestion
+// window is one." A connection with no RTO yet takes the initial one of RFC 6298 sec 2.1.
+void test_an_ecn_echo_at_a_window_of_one_segment_resets_the_retransmission_timer(void)
+{
+    ecn_conn(work_a);
+    IO(work_a)->ctl.cwnd = 500u;
+    IO(work_a)->ctl.rto = 3000u;
+    IO(work_a)->timer_args.now_ms = 1000u;
+    TcpOut.cc_ecn(work_a);
+    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.rtx_deadline);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(500u, IO(work_a)->ctl.cwnd, "the echo raised cwnd");
+
+    ecn_conn(work_a);
+    IO(work_a)->ctl.cwnd = 500u;
+    IO(work_a)->ctl.rto = 0u;
+    IO(work_a)->timer_args.now_ms = 1000u;
+    TcpOut.cc_ecn(work_a);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_RTO_INIT_MS, IO(work_a)->ctl.rto);
+    TEST_ASSERT_EQUAL_UINT32(1000u + (uint32_t)IDEMIP_TCP_RTO_INIT_MS, IO(work_a)->ctl.rtx_deadline);
+}
+
+// A connection without ECN takes no echo, and a zero segment size has no window to cut.
+void test_cc_ecn_changes_nothing_without_ecn_and_refuses_a_zero_segment_size(void)
+{
+    loss_conn(work_a);
+    TcpOut.cc_ecn(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT16(0u, IO(work_a)->ctl.flags);
+
+    ecn_conn(work_a);
+    IO(work_a)->timer_args.smss = 0u;
+    TcpOut.cc_ecn(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->ctl.cwnd);
+}
+
+// RFC 3168 sec 6.1.2: "When an ECN-Capable TCP sender reduces its congestion window for any reason
+// (because of a retransmit timeout, a Fast Retransmit, or in response to an ECN Notification), the TCP
+// sender sets the CWR flag in the TCP header of the first new data packet sent after the window
+// reduction." A connection without ECN owes none.
+void test_a_timeout_and_a_fast_retransmit_owe_cwr_on_an_ecn_connection(void)
+{
+    ecn_conn(work_a);
+    TcpOut.rtx_expire(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) != 0u);
+
+    loss_conn(work_a);
+    TcpOut.rtx_expire(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) == 0u);
+
+    ecn_conn(work_a);
+    for (int i = 0; i < 3; i++)
+    {
+        TcpOut.cc_dupack(work_a);
+    }
+    TEST_ASSERT_TRUE(IO(work_a)->res.fast_rtx);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) != 0u);
+
+    sack_conn(work_a);
+    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+    sacked(work_a, 0u, 2500u, 3000u);
+    sacked(work_a, 1u, 3500u, 4000u);
+    sacked(work_a, 2u, 4500u, 5000u);
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.fast_rtx);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) != 0u);
+}
+
+// Sec 6.1.3: every ACK carries the echo that the receiver owes, so the acknowledgment, the delayed
+// acknowledgment and the keep-alive probe each set ECE.
+void test_every_acknowledgment_of_the_timers_carries_the_owed_echo(void)
+{
+    const uint16_t owed = (uint16_t)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_ECE_OWED);
+    conn(work_a, 100u, 140u, 4096u);
+    IO(work_a)->vars.rcv_nxt = 500u;
+    IO(work_a)->ctl.flags = owed;
+    TcpOut.ack(work_a);
+    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), IO(work_a)->reply.flags);
+
+    delack_conn(work_a);
+    IO(work_a)->ctl.flags = owed;
+    TcpOut.delack_expire(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.delack);
+    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), IO(work_a)->reply.flags);
+
+    idle_conn(work_a, 9u);
+    IO(work_a)->ctl.flags = owed;
+    IO(work_a)->timer_args.now_ms = 7201000u;
+    TcpOut.keep_expire(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.keep_probe);
+    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), IO(work_a)->reply.flags);
 }

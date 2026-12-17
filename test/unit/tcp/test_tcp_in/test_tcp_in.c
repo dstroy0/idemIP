@@ -2401,3 +2401,189 @@ void test_a_connection_without_sack_keeps_no_scoreboard(void)
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.sacked_count);
     TEST_ASSERT_TRUE((IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_SACKED) == 0u);
 }
+
+// --- RFC 3168, Explicit Congestion Notification ---------------------------------
+
+#define ECN_SETUP_SYN ((uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR))
+#define ECN_SETUP_SYN_ACK ((uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_ECE))
+
+// RFC 3168 sec 5: the ECN field is two bits. The parse keeps the two low-order bits that the caller
+// gives and no others.
+void test_parse_keeps_the_two_bits_of_the_ecn_field(void)
+{
+    TcpIn.clear(work_a);
+    uint16_t total = wire(300u, 101u, (uint8_t)IDEMIP_TCP_ACK, 4096u, NULL, 0u, NULL, 0u);
+    aim_parse(work_a, total, 0u);
+    IO(work_a)->parse_args.ecn = 0xFEu;
+    TcpIn.parse(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_ECT0, IO(work_a)->seg.ecn);
+}
+
+// RFC 3168 sec 6.1.1: "If a host has received an ECN-setup SYN packet, then it MAY send an ECN-setup
+// SYN-ACK packet." "When Host B sends an ECN-setup SYN-ACK packet, it sets the ECE flag but not the
+// CWR flag."
+void test_a_listener_that_takes_part_answers_an_ecn_setup_syn_with_an_ecn_setup_syn_ack(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_LISTEN, 0u, 0u, 0u, 4096u);
+    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_ECN_SETUP;
+    IO(work_a)->vars.iss = 300u;
+    seg(work_a, 100u, 0u, 1u, 0u, ECN_SETUP_SYN);
+    TcpIn.listen(work_a);
+    TEST_ASSERT_EQUAL_INT((int)IDEMIP_TCP_STATE_SYN_RECEIVED, (int)IO(work_a)->state);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) != 0u);
+    TEST_ASSERT_EQUAL_HEX16((uint16_t)ECN_SETUP_SYN_ACK, IO(work_a)->reply.flags);
+}
+
+// "Otherwise, it MUST NOT send an ECN-setup SYN-ACK packet." A SYN with ECE alone is not the setup
+// form, and a listener that does not take part never sets ECE.
+void test_a_listener_sends_a_plain_syn_ack_unless_both_ends_take_part(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_LISTEN, 0u, 0u, 0u, 4096u);
+    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_ECN_SETUP;
+    seg(work_a, 100u, 0u, 1u, 0u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE));
+    TcpIn.listen(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) == 0u);
+    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), IO(work_a)->reply.flags);
+
+    conn(work_a, IDEMIP_TCP_STATE_LISTEN, 0u, 0u, 0u, 4096u);
+    seg(work_a, 100u, 0u, 1u, 0u, ECN_SETUP_SYN);
+    TcpIn.listen(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) == 0u);
+    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), IO(work_a)->reply.flags);
+}
+
+// "If a host has received at least one non-ECN-setup SYN or non-ECN-setup SYN-ACK packet, then it
+// SHOULD NOT set ECT on data packets." An ECN-setup SYN-ACK has ECE without CWR, so a SYN-ACK with
+// both is not one.
+void test_the_active_end_uses_ecn_only_after_an_ecn_setup_syn_ack(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_SYN_SENT, 100u, 101u, 0u, 4096u);
+    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_ECN_SETUP;
+    IO(work_a)->vars.iss = 100u;
+    seg(work_a, 300u, 101u, 1u, 0u, ECN_SETUP_SYN_ACK);
+    TcpIn.syn_sent(work_a);
+    TEST_ASSERT_EQUAL_INT((int)IDEMIP_TCP_STATE_ESTABLISHED, (int)IO(work_a)->state);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) != 0u);
+    TEST_ASSERT_EQUAL_HEX16_MESSAGE((uint16_t)IDEMIP_TCP_ACK, IO(work_a)->reply.flags,
+                                    "the third segment of the handshake echoes no congestion");
+
+    conn(work_a, IDEMIP_TCP_STATE_SYN_SENT, 100u, 101u, 0u, 4096u);
+    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_ECN_SETUP;
+    IO(work_a)->vars.iss = 100u;
+    seg(work_a, 300u, 101u, 1u, 0u, (uint8_t)(ECN_SETUP_SYN_ACK | IDEMIP_TCP_CWR));
+    TcpIn.syn_sent(work_a);
+    TEST_ASSERT_EQUAL_INT((int)IDEMIP_TCP_STATE_ESTABLISHED, (int)IO(work_a)->state);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) == 0u);
+}
+
+// RFC 9293 sec 3.10.7.3 fourth: a SYN without ACK in SYN-SENT is a simultaneous open, and its
+// SYN,ACK follows the rule of the passive end.
+void test_a_simultaneous_open_answers_an_ecn_setup_syn_with_an_ecn_setup_syn_ack(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_SYN_SENT, 100u, 101u, 0u, 4096u);
+    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_ECN_SETUP;
+    IO(work_a)->vars.iss = 100u;
+    seg(work_a, 300u, 0u, 1u, 0u, ECN_SETUP_SYN);
+    TcpIn.syn_sent(work_a);
+    TEST_ASSERT_EQUAL_INT((int)IDEMIP_TCP_STATE_SYN_RECEIVED, (int)IO(work_a)->state);
+    TEST_ASSERT_EQUAL_HEX16((uint16_t)ECN_SETUP_SYN_ACK, IO(work_a)->reply.flags);
+}
+
+// RFC 3168 sec 6.1.3: the receiver "continues to set the ECN-Echo flag in all the ACK packets it
+// sends ... until it receives a CWR packet". "If another CE packet is received by the data receiver,
+// the receiver would once again send ACK packets with the ECN-Echo flag set."
+void test_a_ce_data_packet_starts_the_echo_and_a_cwr_packet_ends_it(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
+    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+    seg(work_a, 500u, 100u, 40u, 40u, (uint8_t)IDEMIP_TCP_ACK);
+    IO(work_a)->seg.ecn = (uint8_t)IDEMIP_ECN_CE;
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECE_OWED) != 0u);
+    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), IO(work_a)->reply.flags);
+
+    seg(work_a, 540u, 100u, 40u, 40u, (uint8_t)IDEMIP_TCP_ACK);
+    IO(work_a)->seg.ecn = (uint8_t)IDEMIP_ECN_ECT0;
+    TcpIn.segment(work_a);
+    TEST_ASSERT_EQUAL_HEX16_MESSAGE((uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), IO(work_a)->reply.flags,
+                                    "the echo stopped before a CWR packet");
+
+    seg(work_a, 580u, 100u, 40u, 40u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_CWR));
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECE_OWED) == 0u);
+    TEST_ASSERT_EQUAL_HEX16((uint16_t)IDEMIP_TCP_ACK, IO(work_a)->reply.flags);
+
+    seg(work_a, 620u, 100u, 40u, 40u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_CWR));
+    IO(work_a)->seg.ecn = (uint8_t)IDEMIP_ECN_CE;
+    TcpIn.segment(work_a);
+    TEST_ASSERT_EQUAL_HEX16_MESSAGE((uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), IO(work_a)->reply.flags,
+                                    "a CE packet with CWR did not start the echo again");
+}
+
+// RFC 3168 sec 6.1.4: "Current TCP receivers have no mechanisms for reducing traffic on the ACK-path in
+// response to congestion notification." So CE on a pure ACK starts no echo. A connection without ECN
+// keeps no echo.
+void test_ce_on_a_pure_ack_or_off_an_ecn_connection_starts_no_echo(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
+    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+    seg(work_a, 500u, 150u, 0u, 0u, (uint8_t)IDEMIP_TCP_ACK);
+    IO(work_a)->seg.ecn = (uint8_t)IDEMIP_ECN_CE;
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECE_OWED) == 0u);
+
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
+    seg(work_a, 500u, 100u, 40u, 40u, (uint8_t)IDEMIP_TCP_ACK);
+    IO(work_a)->seg.ecn = (uint8_t)IDEMIP_ECN_CE;
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECE_OWED) == 0u);
+    TEST_ASSERT_EQUAL_HEX16((uint16_t)IDEMIP_TCP_ACK, IO(work_a)->reply.flags);
+}
+
+// RFC 3168 sec 6.1.6: "if a window probe arrives with the CE codepoint set, then the receiver SHOULD
+// respond to the ECN indications." A probe sits at RCV.NXT. Sec 6.1.5 has the receiver "ignore the CE
+// codepoint on out-of-window packets", and another segment outside a shut window is not a probe.
+void test_a_ce_window_probe_starts_the_echo(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 1000u, 0u);
+    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+    seg(work_a, 1000u, 100u, 1u, 1u, (uint8_t)IDEMIP_TCP_ACK);
+    IO(work_a)->seg.ecn = (uint8_t)IDEMIP_ECN_CE;
+    TcpIn.segment(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.acceptable);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECE_OWED) != 0u);
+    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), IO(work_a)->reply.flags);
+
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 1000u, 0u);
+    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+    seg(work_a, 990u, 100u, 5u, 5u, (uint8_t)IDEMIP_TCP_ACK);
+    IO(work_a)->seg.ecn = (uint8_t)IDEMIP_ECN_CE;
+    TcpIn.segment(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.acceptable);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECE_OWED) == 0u);
+}
+
+// RFC 3168 sec 6.1.2: "If the sender receives an ECN-Echo (ECE) ACK packet ... then the sender knows
+// that congestion was encountered in the network". The module reports it, and the caller cuts the
+// window. Off an ECN connection, an ECE bit is not an echo.
+void test_an_ece_ack_on_an_ecn_connection_reports_congestion(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
+    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+    seg(work_a, 500u, 150u, 0u, 0u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE));
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ECE) != 0u);
+    TEST_ASSERT_TRUE((IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACKED) != 0u);
+
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
+    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+    seg(work_a, 500u, 150u, 0u, 0u, (uint8_t)IDEMIP_TCP_ACK);
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ECE) == 0u);
+
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
+    seg(work_a, 500u, 150u, 0u, 0u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE));
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ECE) == 0u);
+}

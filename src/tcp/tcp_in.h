@@ -95,6 +95,16 @@ EMBED_BEGIN_DECLS
  */
 #define IDEMIP_TCP_IN_ACT_SACKED (1u << 21)
 
+/**
+ * @brief The segment is an RFC 3168 sec 6.1.2 ECN-Echo ACK: "an ACK packet with the ECN-Echo flag set
+ * in the TCP header".
+ *
+ * Set only while @ref IDEMIP_TCP_CTL_ECN_OK is set, on an ACK that the fifth check takes. The caller
+ * calls TcpOut.cc_ecn on this bit and not TcpOut.cc_ack, since "The sending TCP SHOULD NOT increase the
+ * congestion window in response to the receipt of an ECN-Echo ACK packet."
+ */
+#define IDEMIP_TCP_IN_ACT_ECE (1u << 22)
+
 // ---------------------------------------------------------------------------
 // Options a parse found (RFC 9293 sec 3.2, RFC 7323, RFC 2018)
 // ---------------------------------------------------------------------------
@@ -117,6 +127,8 @@ EMBED_BEGIN_DECLS
  * @var TcpInParseArgs::ip_version 4 for the RFC 9293 sec 3.1 pseudo-header, 6 for RFC 8200 sec 8.1's
  * @var TcpInParseArgs::snd_scale RFC 7323 sec 2.2 Snd.Wind.Shift, left-shifted onto every Window
  *                                field but a SYN's
+ * @var TcpInParseArgs::ecn       the RFC 3168 sec 5 ECN field of the IP header that carried the
+ *                                segment, the two low-order bits of its TOS or Traffic Class octet
  */
 typedef struct
 {
@@ -126,6 +138,7 @@ typedef struct
     uint16_t len;
     uint8_t ip_version;
     uint8_t snd_scale;
+    uint8_t ecn;
 } TcpInParseArgs;
 
 /**
@@ -140,6 +153,8 @@ typedef struct
  * @var TcpInSegArgs::up    SEG.UP, "segment urgent pointer", the sec 3.1 Urgent Pointer field, "a
  *                          positive offset from the sequence number in this segment"
  * @var TcpInSegArgs::flags the eight sec 3.1 control bits as carried
+ * @var TcpInSegArgs::ecn   the RFC 3168 sec 5 ECN codepoint of the datagram, which a parse takes from
+ *                          @ref TcpInParseArgs::ecn
  */
 typedef struct
 {
@@ -150,6 +165,7 @@ typedef struct
     uint16_t data_len;
     uint16_t up;
     uint8_t flags;
+    uint8_t ecn;
 } TcpInSegArgs;
 
 /**

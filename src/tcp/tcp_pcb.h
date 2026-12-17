@@ -205,6 +205,43 @@ typedef struct
 #define IDEMIP_TCP_CTL_PROBE_AGAIN (1u << 7)
 
 /**
+ * @brief This end takes part in ECN, RFC 3168 sec 6.1.1. An active OPEN sends an "ECN-setup SYN
+ * packet", and a passive OPEN answers an ECN-setup SYN with an "ECN-setup SYN-ACK packet".
+ *
+ * TcpPcb.opt sets it on a TCB, and dispatch copies it from the listener onto a connection that the
+ * listener accepts. It does not commit the connection to ECN: @ref IDEMIP_TCP_CTL_ECN_OK does that.
+ */
+#define IDEMIP_TCP_CTL_ECN_SETUP (1u << 8)
+
+/**
+ * @brief The SYN exchange negotiated ECN. RFC 3168 sec 6.1.1: "Before a TCP connection can use ECN,
+ * Host A sends an ECN-setup SYN packet, and Host B sends an ECN-setup SYN-ACK packet."
+ *
+ * tcp_in sets it in LISTEN and SYN-SENT, and only on a connection with
+ * @ref IDEMIP_TCP_CTL_ECN_SETUP. While it is set, new data goes out with ECT(0), a CE mark on
+ * arriving data starts the echo, and an ECN-Echo ACK reduces the congestion window.
+ */
+#define IDEMIP_TCP_CTL_ECN_OK (1u << 9)
+
+/**
+ * @brief RFC 3168 sec 6.1.3: this end received a CE data packet, so each ACK it sends carries ECE.
+ * The receiver "continues to set the ECN-Echo flag in all the ACK packets it sends ... until it
+ * receives a CWR packet".
+ */
+#define IDEMIP_TCP_CTL_ECE_OWED (1u << 10)
+
+/**
+ * @brief RFC 3168 sec 6.1.2: the congestion window went down, so the first new data packet carries
+ * CWR. "When an ECN-Capable TCP sender reduces its congestion window for any reason (because of a
+ * retransmit timeout, a Fast Retransmit, or in response to an ECN Notification), the TCP sender sets
+ * the CWR flag in the TCP header of the first new data packet sent after the window reduction."
+ */
+#define IDEMIP_TCP_CTL_CWR_OWED (1u << 11)
+
+/** @brief @ref TcpPcbCtl::ecn_recover holds a sequence number. */
+#define IDEMIP_TCP_CTL_ECN_RECOVER_SET (1u << 12)
+
+/**
  * @brief The estimator, congestion, option and keepalive state of one TCB.
  *
  * Everything a connection carries that RFC 9293 sec 3.3.1 does not name, each field from the RFC that
@@ -274,6 +311,11 @@ typedef struct
  * @var TcpPcbCtl::pmtu_floor    the sec 7.7 lower bound, "68 bytes for IPv4 and 1280 bytes for IPv6"
  * @var TcpPcbCtl::probe_size    the size of the outstanding or last probe, IP headers included
  * @var TcpPcbCtl::probe_len     the data octets of that probe
+ * @var TcpPcbCtl::ecn_recover   the highest sequence number sent when an ECN-Echo ACK last reduced
+ *                               the window, while IDEMIP_TCP_CTL_ECN_RECOVER_SET is set. RFC 3168
+ *                               sec 6.1.2: "TCP should not react to congestion indications more than
+ *                               once every window of data", so the next reduction waits until SND.UNA
+ *                               passes it.
  * @var TcpPcbCtl::sack_left   RFC 2018 sec 3 "Left Edge of Block", one per block
  * @var TcpPcbCtl::sack_right    RFC 2018 sec 3 "Right Edge of Block", one per block
  * @var TcpPcbCtl::mss           the RFC 9293 sec 3.7.1 send MSS this connection settled on
@@ -327,6 +369,7 @@ typedef struct
     uint32_t rescue_rxt;
     uint32_t probe_seq;
     uint32_t pmtu_deadline;
+    uint32_t ecn_recover;
     uint32_t sack_left[IDEMIP_TCP_SACK_BLOCKS_MAX];
     uint32_t sack_right[IDEMIP_TCP_SACK_BLOCKS_MAX];
     uint32_t rcv_ann_wnd;
@@ -393,6 +436,10 @@ typedef struct
  * @var TcpPcbOptArgs::ack_now       each data segment gets its acknowledgment at once, which turns the
  *                                   RFC 9293 sec 3.8.6.3 delayed ACK off on the connection. A zeroed
  *                                   member keeps the delay of IDEMIP_TCP_DELACK_MS.
+ * @var TcpPcbOptArgs::ecn           the connection takes part in RFC 3168 ECN, which sets
+ *                                   @ref IDEMIP_TCP_CTL_ECN_SETUP. Its SYN asks for ECN. A zeroed
+ *                                   member is off, since sec 6.1.1.1 names middleboxes that drop an
+ *                                   ECN-setup SYN.
  */
 typedef struct
 {
@@ -406,6 +453,7 @@ typedef struct
     uint8_t keep_cnt;
     embed_bool keepalive;
     embed_bool ack_now;
+    embed_bool ecn;
 } TcpPcbOptArgs;
 
 /**
@@ -483,6 +531,10 @@ typedef struct
  *                                   9293 sec 3.3.1 takes RCV.WND from the receive buffer that the OPEN
  *                                   supplies. This call refuses zero, because a connection with no window
  *                                   can accept no octet.
+ * @var TcpPcbListenArgs::ecn        each connection that the listener accepts takes part in RFC 3168
+ *                                   ECN. Sec 6.1.1: "If a host has received an ECN-setup SYN packet,
+ *                                   then it MAY send an ECN-setup SYN-ACK packet." A zeroed member is
+ *                                   off.
  */
 typedef struct
 {
@@ -493,6 +545,7 @@ typedef struct
     uint8_t backlog;
     uint8_t ip_version;
     uint32_t rcv_wnd;
+    embed_bool ecn;
 } TcpPcbListenArgs;
 
 /**
@@ -683,6 +736,7 @@ typedef struct
  * @var TcpPcbIo::port          the local port a bind settled on, which is the one it was given unless
  *                              that was IDEMIP_TCP_PCB_PORT_ANY
  * @var TcpPcbIo::listen_wnd    the receive window of the listener that a find_listener matched
+ * @var TcpPcbIo::listen_ecn    that listener's @ref TcpPcbListenArgs::ecn
  * @var TcpPcbIo::info          the four-tuple a load read
  * @var TcpPcbIo::seg           what a seg_load read
  * @var TcpPcbIo::oos           what an oos_load read
@@ -708,6 +762,7 @@ typedef struct
     uint16_t index;
     uint16_t port;
     uint32_t listen_wnd;
+    embed_bool listen_ecn;
     TcpPcbInfo info;
     TcpPcbSegInfo seg;
     TcpPcbOosInfo oos;
