@@ -172,8 +172,8 @@ lightweight model) over IGMPv2 (RFC 2236), and DHCP (RFC 2131).
 **IPv6.** The header and its extension chain (RFC 8200 sec 3), addresses (RFC 4291 sec 2) with the
 zones of RFC 4007, default address selection (RFC 6724), forwarding, fragmentation and reassembly
 (RFC 8200 sec 4.5), Path MTU Discovery (RFC 8201), IPv6 over Ethernet (RFC 2464), ICMPv6 (RFC 4443),
-Neighbor Discovery (RFC 4861) with Duplicate Address Detection (RFC 4862 sec 5.4), SLAAC
-(RFC 4862 sec 5.3), the RDNSS option (RFC 8106), MLD (RFC 2710), and DHCPv6 (RFC 8415).
+Neighbor Discovery (RFC 4861) with Default Router Preferences and More-Specific Routes (RFC 4191),
+Duplicate Address Detection (RFC 4862 sec 5.4), SLAAC (RFC 4862 sec 5.3), the RDNSS option (RFC 8106), MLD (RFC 2710), and DHCPv6 (RFC 8415).
 
 **Transport.** TCP (RFC 9293) — SEGMENT ARRIVES of sec 3.10.7, the send path with its timers and
 windows, the transmission control blocks and queues, and RFC 6528 initial sequence numbers. UDP

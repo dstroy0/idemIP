@@ -558,6 +558,12 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_ROBUSTNESS >= 1u && IDEMIP_IGMP_ROBUSTNESS <= 7u
 #define IDEMIP_ND6_NUM_ROUTERS 3u
 #endif
 
+/** @brief Entries of the RFC 4191 sec 3.1 Routing Table, for the more-specific routes that Route
+ *  Information Options carry. A ::/0 route is a Default Router List entry, so it takes none. */
+#ifndef IDEMIP_ND6_NUM_ROUTES
+#define IDEMIP_ND6_NUM_ROUTES 4u
+#endif
+
 /** @brief Frames held pending neighbor resolution. Each pins a receive descriptor. */
 #ifndef IDEMIP_ND6_PENDING
 #define IDEMIP_ND6_PENDING 4u
@@ -1617,7 +1623,10 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 //   prefix list       the prefix and "an associated invalidation timer value": 16 and 4, plus the
 //                     prefix length and the interface index.
 //   default router    "Router list entries point to entries in the Neighbor Cache" and each "has an
-//                     associated invalidation timer value": an index, 4 octets, and the flags.
+//                     associated invalidation timer value": an index, 4 octets, and the flags. RFC
+//                     4191 sec 3.1 adds the preference and the sec 3.5 probe deadline, 4 octets.
+//   route             RFC 4191 sec 3.1: "a prefix, prefix length, preference value, lifetime, and
+//                     next-hop router": 16, 1, 1, 4 and 16, plus the sec 3.5 probe deadline.
 //   pending           one pinned receive descriptor per held frame, with its length, the neighbor it
 //                     waits on, its deadline and the next index.
 #ifndef IDEMIP_ND6_NEIGHBOR_ENTRY_SHIFT
@@ -1631,6 +1640,9 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 #ifndef IDEMIP_ND6_ROUTER_ENTRY_SHIFT
 #define IDEMIP_ND6_ROUTER_ENTRY_SHIFT 5u
+#endif
+#ifndef IDEMIP_ND6_ROUTE_ENTRY_SHIFT
+#define IDEMIP_ND6_ROUTE_ENTRY_SHIFT 6u
 #endif
 #ifndef IDEMIP_ND6_PENDING_ENTRY_SHIFT
 #define IDEMIP_ND6_PENDING_ENTRY_SHIFT 4u
@@ -1646,7 +1658,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
      (IDEMIP_ND6_NUM_DESTINATIONS << IDEMIP_ND6_DESTINATION_ENTRY_SHIFT) +                                             \
      (IDEMIP_ND6_NUM_PREFIXES << IDEMIP_ND6_PREFIX_ENTRY_SHIFT) +                                                      \
      (IDEMIP_ND6_NUM_ROUTERS << IDEMIP_ND6_ROUTER_ENTRY_SHIFT) +                                                       \
-     (IDEMIP_ND6_PENDING << IDEMIP_ND6_PENDING_ENTRY_SHIFT))
+     (IDEMIP_ND6_NUM_ROUTES << IDEMIP_ND6_ROUTE_ENTRY_SHIFT) + (IDEMIP_ND6_PENDING << IDEMIP_ND6_PENDING_ENTRY_SHIFT))
 
 // --- dad: RFC 4862 sec 5.4, PER INTERFACE --------------------------------------------------------
 // sec 5.4: "Duplicate Address Detection MUST be performed on all unicast addresses prior to assigning

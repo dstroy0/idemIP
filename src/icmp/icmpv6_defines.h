@@ -160,6 +160,22 @@
 /** @brief sec 4.2: "1-bit 'Other configuration' flag." */
 #define IDEMIP_ICMP6_RA_FLAG_O 0x40u
 
+/**
+ * @brief RFC 4191 sec 2.2: "Prf (Default Router Preference) 2-bit signed integer", the fourth and
+ * fifth bits of the flags octet.
+ */
+#define IDEMIP_ICMP6_RA_PRF_MASK 0x18u
+#define IDEMIP_ICMP6_RA_PRF_SHIFT 3u
+
+/**
+ * @brief RFC 4191 sec 2.1 prints the 2-bit preference values: 01 is High, 00 is Medium and the
+ * default, 11 is Low, and 10 is Reserved, which "MUST NOT be sent".
+ */
+#define IDEMIP_ICMP6_PRF_HIGH 1u
+#define IDEMIP_ICMP6_PRF_MEDIUM 0u
+#define IDEMIP_ICMP6_PRF_LOW 3u
+#define IDEMIP_ICMP6_PRF_RESERVED 2u
+
 #define IDEMIP_ICMP6_OFF_NS_RESERVED 4u ///< 32-bit Reserved (sec 4.3)
 #define IDEMIP_ICMP6_OFF_NS_TARGET 8u   ///< 128-bit Target Address (sec 4.3)
 #define IDEMIP_ICMP6_NS_HDR_LEN 24u     ///< through it; options follow
@@ -200,6 +216,20 @@
 #define IDEMIP_ICMP6_ND_OPT_PREFIX 3u ///< sec 4.6.2, Prefix Information
 #define IDEMIP_ICMP6_ND_OPT_RD_HDR 4u ///< sec 4.6.3, Redirected Header
 #define IDEMIP_ICMP6_ND_OPT_MTU 5u    ///< sec 4.6.4, MTU
+/** @brief RFC 4191 sec 2.3, Route Information: "Type 24". */
+#define IDEMIP_ICMP6_ND_OPT_ROUTE_INFO 24u
+
+#define IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX_LEN 2u ///< 8-bit Prefix Length (RFC 4191 sec 2.3)
+#define IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_FLAGS 3u      ///< Resvd, Prf, Resvd (RFC 4191 sec 2.3)
+#define IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME 4u   ///< 32-bit Route Lifetime, seconds (RFC 4191 sec 2.3)
+#define IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX 8u     ///< the Prefix, 0, 8 or 16 octets (RFC 4191 sec 2.3)
+/** @brief RFC 4191 sec 2.3: "The Length field is 1, 2, or 3 depending on the Prefix Length." */
+#define IDEMIP_ICMP6_ND_OPT_ROUTE_LEN_MAX 3u
+/** @brief RFC 4191 sec 2.3: "If Prefix Length is greater than 64, then Length must be 3." */
+#define IDEMIP_ICMP6_ND_OPT_ROUTE_HALF_BITS 64u
+/** @brief The Route Preference sits where the Default Router Preference does in the RA flags. */
+#define IDEMIP_ICMP6_ND_ROUTE_PRF_MASK 0x18u
+#define IDEMIP_ICMP6_ND_ROUTE_PRF_SHIFT 3u
 
 #define IDEMIP_ICMP6_ND_OPT_OFF_LLADDR 2u ///< the Link-Layer Address (sec 4.6.1)
 

@@ -33,7 +33,7 @@ static uint8_t *work_a;
 #define WORK_B_BYTES ((size_t)(IDEMIP_ND6_BORROW + 16))
 static uint8_t *work_b;
 
-// The span clear owns: the context and the five tables.
+// The span clear owns: the context and the six tables.
 #define STATE_OFF ((size_t)IDEMIP_ND6_OFF_CTX)
 #define TABLE_OFF ((size_t)IDEMIP_ND6_OFF_NEIGHBORS)
 #define STATE_END ((size_t)IDEMIP_ND6_OFF_END)
@@ -86,6 +86,7 @@ static void call_every_entry(uint8_t *w)
     Nd6.prefix_set(w);
     Nd6.prefix_on_link(w);
     Nd6.router_set(w);
+    Nd6.route_set(w);
     Nd6.router_select(w);
     Nd6.pending_push(w);
     Nd6.pending_pop(w);
@@ -142,7 +143,7 @@ void test_clear_on_one_borrow_leaves_the_other_untouched(void)
 
 // --- the published map -------------------------------------------------------
 
-// The map is public so a reader can place every region without opening the .c. Each of the five
+// The map is public so a reader can place every region from the header alone. Each of the six
 // tables starts where the one before it ends, so nothing overlaps and nothing is unreachable.
 void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 {
@@ -160,6 +161,9 @@ void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
                              (size_t)IDEMIP_ND6_OFF_ROUTERS);
     TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_ND6_OFF_ROUTERS +
                                  ((size_t)IDEMIP_ND6_NUM_ROUTERS << IDEMIP_ND6_ROUTER_ENTRY_SHIFT),
+                             (size_t)IDEMIP_ND6_OFF_ROUTES);
+    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_ND6_OFF_ROUTES +
+                                 ((size_t)IDEMIP_ND6_NUM_ROUTES << IDEMIP_ND6_ROUTE_ENTRY_SHIFT),
                              (size_t)IDEMIP_ND6_OFF_PENDING);
     TEST_ASSERT_EQUAL_size_t(
         (size_t)IDEMIP_ND6_OFF_PENDING + ((size_t)IDEMIP_ND6_PENDING << IDEMIP_ND6_PENDING_ENTRY_SHIFT), STATE_END);
@@ -175,6 +179,7 @@ void test_every_published_offset_is_aligned(void)
     TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_ND6_OFF_DESTINATIONS & (IDEMIP_ALIGN - 1u));
     TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_ND6_OFF_PREFIXES & (IDEMIP_ALIGN - 1u));
     TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_ND6_OFF_ROUTERS & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_ND6_OFF_ROUTES & (IDEMIP_ALIGN - 1u));
     TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_ND6_OFF_PENDING & (IDEMIP_ALIGN - 1u));
 }
 
@@ -193,8 +198,8 @@ void test_clear_reports_ok(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
 }
 
-// The five tables come out of clear zeroed whatever was in them, so no stale neighbor, destination,
-// prefix, router or queued frame survives into the next use of the borrow.
+// The six tables come out of clear zeroed whatever was in them, so no stale neighbor, destination,
+// prefix, router, route or queued frame survives into the next use of the borrow.
 void test_clear_zeroes_the_tables(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0xFF, .bytes = IDEMIP_ND6_BORROW);
@@ -2661,4 +2666,482 @@ void test_dropping_a_neighbor_takes_only_the_router_that_named_it(void)
     Nd6.router_select(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status,
                                   "the default router list lost the router that named nobody");
+}
+
+// --- RFC 4191, router preferences and more-specific routes -------------------
+
+static const uint8_t g_addr_c[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x03};
+static const uint8_t g_addr_d[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x04};
+static const uint8_t g_in64_b[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0x06};
+
+// The widest Route Information Option, three units of eight octets.
+#define RIO_BYTES 24u
+static uint8_t g_rio[RIO_BYTES];
+
+// RFC 4191 sec 2.3 lays out a Route Information Option. The Length is the one the Prefix Length asks
+// for: 1 for ::/0, 2 up to /64 and 3 past it. Returns the octets of the option.
+static size_t rio_build(const uint8_t *prefix, uint8_t prefix_len, uint8_t prf, uint32_t life_s)
+{
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_rio, .val = 0, .bytes = RIO_BYTES);
+    const uint8_t units = (prefix_len == 0u) ? 1u : ((prefix_len > 64u) ? 3u : 2u);
+    g_rio[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_ND_OPT_ROUTE_INFO;
+    g_rio[IDEMIP_ICMP6_ND_OPT_OFF_LEN] = units;
+    g_rio[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX_LEN] = prefix_len;
+    // Explicit casts narrow the shifted preference and each octet of the lifetime to one octet.
+    g_rio[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_FLAGS] = (uint8_t)(prf << IDEMIP_ICMP6_ND_ROUTE_PRF_SHIFT);
+    g_rio[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME] = (uint8_t)(life_s >> 24);
+    g_rio[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME + 1u] = (uint8_t)(life_s >> 16);
+    g_rio[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME + 2u] = (uint8_t)(life_s >> 8);
+    g_rio[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME + 3u] = (uint8_t)life_s;
+    if (units > 1u)
+    {
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = g_rio + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX, .at = prefix,
+                   .size = ((size_t)units - 1u) << 3);
+    }
+    return (size_t)units << 3;
+}
+
+// Hands g_rio as it stands to route_set, at the length given.
+static IdemIpStatus rio_raw(uint8_t *w, const uint8_t *router, size_t len)
+{
+    Nd6Io *io = IDEMIP_ND6_IO(w);
+    io->route_args.router = router;
+    io->route_args.option = g_rio;
+    io->route_args.len = len;
+    Nd6.route_set(w);
+    return io->status;
+}
+
+static IdemIpStatus rio_set(uint8_t *w, const uint8_t *router, const uint8_t *prefix, uint8_t prefix_len, uint8_t prf,
+                            uint32_t life_s)
+{
+    return rio_raw(w, router, rio_build(prefix, prefix_len, prf, life_s));
+}
+
+static void rtr_set_prf(uint8_t *w, const uint8_t *addr, uint8_t prf)
+{
+    IDEMIP_ND6_IO(w)->router_args.prf = prf;
+    rtr_set(w, addr, 1800u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(w)->status);
+    IDEMIP_ND6_IO(w)->router_args.prf = (uint8_t)IDEMIP_ICMP6_PRF_MEDIUM;
+}
+
+static IdemIpStatus select_for(uint8_t *w, const uint8_t *dst)
+{
+    IDEMIP_ND6_IO(w)->router_args.dst = dst;
+    Nd6.router_select(w);
+    return IDEMIP_ND6_IO(w)->status;
+}
+
+static void dst_put(uint8_t *w, const uint8_t *dst, const uint8_t *next_hop)
+{
+    Nd6Io *io = IDEMIP_ND6_IO(w);
+    io->dest_args.dst = dst;
+    io->dest_args.next_hop = next_hop;
+    io->dest_args.pmtu = 1500u;
+    io->dest_args.neighbor = IDEMIP_ND6_NONE;
+    Nd6.dest_set(w);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+}
+
+static IdemIpStatus dst_find(uint8_t *w, const uint8_t *dst)
+{
+    IDEMIP_ND6_IO(w)->dest_args.dst = dst;
+    Nd6.dest_find(w);
+    return IDEMIP_ND6_IO(w)->status;
+}
+
+// RFC 4191 sec 3.1 takes a route from a Router Advertisement, and RFC 4861 sec 6.1.2 makes a
+// link-local source the first check of a valid one. route_set needs a cleared borrow, a router and an
+// option.
+void test_a_route_needs_a_cleared_borrow_a_link_local_router_and_an_option(void)
+{
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, rio_set(work_a, g_addr_a, g_pfx64, 64u, IDEMIP_ICMP6_PRF_MEDIUM, 600u));
+
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    Nd6Io *io = IDEMIP_ND6_IO(work_a);
+    io->route_args.router = NULL;
+    io->route_args.option = g_rio;
+    io->route_args.len = rio_build(g_pfx64, 64u, IDEMIP_ICMP6_PRF_MEDIUM, 600u);
+    Nd6.route_set(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+    io->route_args.router = g_addr_a;
+    io->route_args.option = NULL;
+    Nd6.route_set(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, rio_set(work_a, g_off, g_pfx64, 64u, IDEMIP_ICMP6_PRF_MEDIUM, 600u),
+                                  "a route from a global source was taken");
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ND6_NONE, io->route);
+}
+
+// RFC 4191 sec 2.3, Length: "If Prefix Length is greater than 64, then Length must be 3. If Prefix
+// Length is greater than 0, then Length must be 2 or 3." Prefix Length: "The value ranges from 0 to
+// 128." An option that breaks one of them, or that the message does not hold whole, is no option.
+void test_a_malformed_route_information_option_is_refused(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    const size_t len = rio_build(g_pfx64, 64u, IDEMIP_ICMP6_PRF_MEDIUM, 600u);
+
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, rio_raw(work_a, g_addr_a, 7u), "an option shorter than a unit");
+    g_rio[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = 3u;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, rio_raw(work_a, g_addr_a, len), "an option of another type");
+    g_rio[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_ND_OPT_ROUTE_INFO;
+    g_rio[IDEMIP_ICMP6_ND_OPT_OFF_LEN] = 0u;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, rio_raw(work_a, g_addr_a, len), "a Length of zero");
+    g_rio[IDEMIP_ICMP6_ND_OPT_OFF_LEN] = 4u;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, rio_raw(work_a, g_addr_a, RIO_BYTES), "a Length of four");
+    g_rio[IDEMIP_ICMP6_ND_OPT_OFF_LEN] = 3u;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, rio_raw(work_a, g_addr_a, 16u), "a Length past the message");
+    g_rio[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX_LEN] = 129u;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, rio_raw(work_a, g_addr_a, RIO_BYTES), "a Prefix Length past 128");
+    g_rio[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX_LEN] = 65u;
+    g_rio[IDEMIP_ICMP6_ND_OPT_OFF_LEN] = 2u;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, rio_raw(work_a, g_addr_a, 16u), "a Prefix Length past 64 in two units");
+    g_rio[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX_LEN] = 1u;
+    g_rio[IDEMIP_ICMP6_ND_OPT_OFF_LEN] = 1u;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, rio_raw(work_a, g_addr_a, 8u), "a Prefix Length past 0 in one unit");
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ND6_NONE, IDEMIP_ND6_IO(work_a)->route);
+
+    // The two that sec 2.3 allows at the edges: /128 in three units and /1 in two.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_a, g_in64, 128u, IDEMIP_ICMP6_PRF_MEDIUM, 600u));
+    TEST_ASSERT_NOT_EQUAL_UINT8(IDEMIP_ND6_NONE, IDEMIP_ND6_IO(work_a)->route);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_a, g_in64, 1u, IDEMIP_ICMP6_PRF_MEDIUM, 600u));
+    TEST_ASSERT_NOT_EQUAL_UINT8(IDEMIP_ND6_NONE, IDEMIP_ND6_IO(work_a)->route);
+}
+
+// RFC 4191 sec 2.3: "If the Reserved (10) value is received, the Route Information Option MUST be
+// ignored."
+void test_a_reserved_route_preference_drops_the_option(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_a, g_pfx64, 64u, IDEMIP_ICMP6_PRF_RESERVED, 600u));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ND6_NONE, IDEMIP_ND6_IO(work_a)->route);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, select_for(work_a, g_in64), "an ignored option left a route");
+}
+
+// RFC 4191 sec 3.1: "The Router Preference and Lifetime values in a ::/0 Route Information Option
+// override the preference and lifetime values in the Router Advertisement header." The ::/0 route is
+// the router's Default Router List entry.
+void test_a_route_to_the_default_prefix_is_the_default_router_entry(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    rtr_set(work_a, g_addr_b, 1800u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_a, g_pfx64, 0u, IDEMIP_ICMP6_PRF_HIGH, 600u));
+    const uint8_t ri = IDEMIP_ND6_IO(work_a)->router;
+    TEST_ASSERT_NOT_EQUAL_UINT8(IDEMIP_ND6_NONE, ri);
+
+    // The high preference router wins every time, since the round robin keeps to the best preference.
+    for (unsigned k = 0u; k < 2u; k++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, NULL));
+        TEST_ASSERT_EQUAL_UINT8(ri, IDEMIP_ND6_IO(work_a)->router);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+    }
+
+    // The same route again with a low preference updates the entry it made.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_a, g_pfx64, 0u, IDEMIP_ICMP6_PRF_LOW, 600u));
+    TEST_ASSERT_EQUAL_UINT8(ri, IDEMIP_ND6_IO(work_a)->router);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, NULL));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+
+    // sec 3.1: "If the received route's lifetime is zero, the route is removed from the Routing Table if
+    // present." A zero lifetime for a router not in the list makes nothing.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_a, g_pfx64, 0u, IDEMIP_ICMP6_PRF_LOW, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_c, g_pfx64, 0u, IDEMIP_ICMP6_PRF_LOW, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_b, g_pfx64, 0u, IDEMIP_ICMP6_PRF_LOW, 0u));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, select_for(work_a, NULL), "a zero lifetime left a default router");
+}
+
+// The ::/0 route of a router the full Default Router List has no slot for is BUSY, as router_set is.
+void test_a_default_prefix_route_on_a_full_router_list_is_busy(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    rtr_set(work_a, g_addr_a, 1800u);
+    rtr_set(work_a, g_addr_b, 1800u);
+    rtr_set(work_a, g_addr_c, 1800u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, rio_set(work_a, g_addr_d, g_pfx64, 0u, IDEMIP_ICMP6_PRF_HIGH, 600u));
+}
+
+// RFC 4191 sec 2.2 carries a Default Router Preference in the advertisement header, and sec 3.2 ranks
+// the default routers by it. "If the Reserved (10) value is received, the receiver MUST treat the
+// value as if it were (00)."
+void test_a_router_advertisement_carries_its_preference(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    rtr_set_prf(work_a, g_addr_a, IDEMIP_ICMP6_PRF_LOW);
+    rtr_set_prf(work_a, g_addr_b, IDEMIP_ICMP6_PRF_HIGH);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, NULL));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+
+    // A Reserved preference reads as medium, which is above the low one.
+    rtr_set_prf(work_a, g_addr_b, IDEMIP_ICMP6_PRF_RESERVED);
+    rtr_set_prf(work_a, g_addr_a, IDEMIP_ICMP6_PRF_LOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, NULL));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+
+    rtr_set_prf(work_a, g_addr_a, IDEMIP_ICMP6_PRF_HIGH);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, NULL));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+}
+
+// RFC 4191 sec 3.2: "it searches its routing table to find the route with the longest prefix that
+// matches the destination". A route under the destination is longer than ::/0, so it wins over the
+// default router whatever their preferences.
+void test_a_more_specific_route_wins_over_the_default_router(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    rtr_set_prf(work_a, g_addr_a, IDEMIP_ICMP6_PRF_HIGH);
+    const uint8_t ri = IDEMIP_ND6_IO(work_a)->router;
+    const uint8_t ni = nb_set(work_a, g_addr_b, g_lladdr2, IDEMIP_ND6_REACHABLE, T, F, T);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_b, g_pfx64, 64u, IDEMIP_ICMP6_PRF_LOW, 600u));
+    const uint8_t k = IDEMIP_ND6_IO(work_a)->route;
+    TEST_ASSERT_NOT_EQUAL_UINT8(IDEMIP_ND6_NONE, k);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ND6_NONE, IDEMIP_ND6_IO(work_a)->router);
+
+    // The route's router is in the Neighbor Cache, so the next hop is its entry and the entry reports.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, g_in64));
+    TEST_ASSERT_EQUAL_UINT8(k, IDEMIP_ND6_IO(work_a)->route);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ND6_NONE, IDEMIP_ND6_IO(work_a)->router);
+    TEST_ASSERT_EQUAL_UINT8(ni, IDEMIP_ND6_IO(work_a)->neighbor);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_FALSE(IDEMIP_ND6_IO(work_a)->probe);
+
+    // A destination outside the prefix, and a search with no destination, take the default router.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, g_in32));
+    TEST_ASSERT_EQUAL_UINT8(ri, IDEMIP_ND6_IO(work_a)->router);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ND6_NONE, IDEMIP_ND6_IO(work_a)->route);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, NULL));
+    TEST_ASSERT_EQUAL_UINT8(ri, IDEMIP_ND6_IO(work_a)->router);
+}
+
+// sec 3.2 uses "route preference values as a tie-breaker if multiple matching routes have the same
+// prefix length". The prefix length comes first.
+void test_the_longest_prefix_wins_and_the_preference_breaks_a_tie(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_a, g_pfx32, 32u, IDEMIP_ICMP6_PRF_HIGH, 600u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_b, g_pfx64, 64u, IDEMIP_ICMP6_PRF_LOW, 600u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, g_in64));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, g_in32));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_c, g_pfx64, 64u, IDEMIP_ICMP6_PRF_HIGH, 600u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, g_in64));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_addr_c, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN,
+                                         "the preference did not break the tie");
+}
+
+// sec 3.1: "A route is located in the Routing Table based on the prefix, prefix length, and next-hop
+// router." A full table is BUSY, since a slot frees when a route's lifetime runs out.
+void test_a_route_is_found_by_prefix_prefix_length_and_router(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_a, g_pfx64, 64u, IDEMIP_ICMP6_PRF_MEDIUM, 600u));
+    const uint8_t first = IDEMIP_ND6_IO(work_a)->route;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_a, g_pfx64, 48u, IDEMIP_ICMP6_PRF_MEDIUM, 600u));
+    TEST_ASSERT_NOT_EQUAL_UINT8(first, IDEMIP_ND6_IO(work_a)->route);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_a, g_pfx32, 64u, IDEMIP_ICMP6_PRF_MEDIUM, 600u));
+    TEST_ASSERT_NOT_EQUAL_UINT8(first, IDEMIP_ND6_IO(work_a)->route);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_b, g_pfx64, 64u, IDEMIP_ICMP6_PRF_MEDIUM, 600u));
+    TEST_ASSERT_NOT_EQUAL_UINT8(first, IDEMIP_ND6_IO(work_a)->route);
+
+    // The same three keys find the first entry again.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_a, g_pfx64, 64u, IDEMIP_ICMP6_PRF_HIGH, 600u));
+    TEST_ASSERT_EQUAL_UINT8(first, IDEMIP_ND6_IO(work_a)->route);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, rio_set(work_a, g_addr_c, g_pfx64, 64u, IDEMIP_ICMP6_PRF_MEDIUM, 600u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_c, g_pfx64, 64u, IDEMIP_ICMP6_PRF_MEDIUM, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_a, g_pfx64, 64u, IDEMIP_ICMP6_PRF_MEDIUM, 0u));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, rio_set(work_a, g_addr_c, g_pfx64, 64u, IDEMIP_ICMP6_PRF_MEDIUM, 600u),
+                                  "a zero lifetime did not free the slot");
+}
+
+// sec 2.3: "The bits in the prefix after the prefix length (if any) are reserved and MUST be
+// initialized to zero by the sender and ignored by the receiver."
+void test_the_bits_past_the_prefix_length_are_ignored(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    uint8_t prefix[IDEMIP_IP6_ADDR_LEN];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = prefix, .at = g_pfx64, .size = IDEMIP_IP6_ADDR_LEN);
+    prefix[7] = 0x07u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_a, prefix, 61u, IDEMIP_ICMP6_PRF_MEDIUM, 600u));
+    const uint8_t k = IDEMIP_ND6_IO(work_a)->route;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_a, g_pfx32, 61u, IDEMIP_ICMP6_PRF_MEDIUM, 600u));
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(k, IDEMIP_ND6_IO(work_a)->route, "the reserved bits made a second route");
+
+    // The masked /61 holds 2001:db8::/61, which covers g_in32's 2001:db8:0:2::.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, g_in32));
+    TEST_ASSERT_EQUAL_UINT8(k, IDEMIP_ND6_IO(work_a)->route);
+}
+
+// sec 3.3: "it MUST invalidate or remove Destination Cache Entries and redo next-hop determination for
+// destinations affected by the Routing Table changes". A new route, a new preference and a removal
+// each change the routes to the destinations under the prefix. An on-link destination and one outside
+// the prefix stay.
+void test_a_route_change_sends_its_destinations_back_to_next_hop_determination(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_b, g_pfx64, 64u, IDEMIP_ICMP6_PRF_MEDIUM, 600u));
+    dst_put(work_a, g_in64, g_addr_b);
+    dst_put(work_a, g_in64_b, g_in64_b);
+    dst_put(work_a, g_off, g_addr_a);
+
+    // The same preference again changes no route.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_b, g_pfx64, 64u, IDEMIP_ICMP6_PRF_MEDIUM, 600u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, dst_find(work_a, g_in64));
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_b, g_pfx64, 64u, IDEMIP_ICMP6_PRF_HIGH, 600u));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, dst_find(work_a, g_in64), "a new preference kept the destination");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, dst_find(work_a, g_in64_b), "an on-link destination went");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, dst_find(work_a, g_off), "a destination outside the prefix went");
+
+    dst_put(work_a, g_in64, g_addr_b);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_b, g_pfx64, 64u, IDEMIP_ICMP6_PRF_HIGH, 0u));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, dst_find(work_a, g_in64), "a removed route kept the destination");
+
+    dst_put(work_a, g_in64, g_addr_b);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_c, g_pfx64, 64u, IDEMIP_ICMP6_PRF_LOW, 600u));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, dst_find(work_a, g_in64), "a new route kept the destination");
+
+    // A new default router covers every off-link destination, and a new preference on it does too.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, dst_find(work_a, g_off));
+    rtr_set(work_a, g_addr_a, 1800u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, dst_find(work_a, g_off), "a new default router kept the destination");
+    dst_put(work_a, g_off, g_addr_a);
+    rtr_set(work_a, g_addr_a, 1800u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, dst_find(work_a, g_off));
+    rtr_set_prf(work_a, g_addr_a, IDEMIP_ICMP6_PRF_HIGH);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, dst_find(work_a, g_off), "a new router preference kept the destination");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, dst_find(work_a, g_in64_b));
+}
+
+// sec 2.3: the Route Lifetime is "the length of time in seconds ... that the prefix is valid for route
+// determination", and all one bits "represents infinity". The sweep expires a finite route and keeps
+// an infinite route or router, and only the finite one sets the next deadline.
+void test_a_route_lifetime_expires_and_an_infinite_one_stays(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_a, g_pfx64, 64u, IDEMIP_ICMP6_PRF_MEDIUM, 10u));
+    TEST_ASSERT_EQUAL_INT(
+        IDEMIP_OK, rio_set(work_a, g_addr_b, g_pfx32, 32u, IDEMIP_ICMP6_PRF_MEDIUM, IDEMIP_ND6_LIFETIME_INFINITE));
+    TEST_ASSERT_EQUAL_INT(
+        IDEMIP_OK, rio_set(work_a, g_addr_c, g_pfx64, 0u, IDEMIP_ICMP6_PRF_MEDIUM, IDEMIP_ND6_LIFETIME_INFINITE));
+
+    Nd6.tick(work_a);
+    TEST_ASSERT_EQUAL_UINT32(11000u, IDEMIP_ND6_IO(work_a)->next_event_ms);
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_ND6_IO(work_a)->expired);
+
+    at(work_a, 11000u);
+    Nd6.tick(work_a);
+    TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_ND6_IO(work_a)->expired);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(11000u, IDEMIP_ND6_IO(work_a)->next_event_ms, "an infinite entry set a deadline");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, g_in64));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN,
+                                         "the expired /64 still routes");
+
+    at(work_a, 0x7FFFFFFFu);
+    Nd6.tick(work_a);
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_ND6_IO(work_a)->expired);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, g_off));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_c, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+}
+
+// sec 3.2: "If the best route points to a non-reachable router, this router is remembered for the
+// algorithm described in Section 3.5 below, and the next best route is consulted." sec 3.5 probes it,
+// at most "one per minute per router".
+void test_an_unreachable_preferable_route_is_skipped_and_its_router_probed(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    nb_set(work_a, g_addr_b, NULL, IDEMIP_ND6_INCOMPLETE, T, F, F);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_b, g_pfx64, 64u, IDEMIP_ICMP6_PRF_HIGH, 600u));
+    rtr_set(work_a, g_addr_a, 1800u);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, g_in64));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_TRUE(IDEMIP_ND6_IO(work_a)->probe);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->target, IDEMIP_IP6_ADDR_LEN);
+
+    at(work_a, 30000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, g_in64));
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_ND6_IO(work_a)->probe, "a second probe inside the minute");
+    TEST_ASSERT_NULL(IDEMIP_ND6_IO(work_a)->target);
+
+    at(work_a, 61000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, g_in64));
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_ND6_IO(work_a)->probe, "no probe after the minute");
+}
+
+// sec 3.5 probes a default router too: here the high preference one, which is INCOMPLETE, while the
+// low preference one carries the traffic. A suspect router of no higher preference is no probe.
+void test_an_unreachable_preferable_default_router_is_probed(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    nb_set(work_a, g_addr_b, NULL, IDEMIP_ND6_INCOMPLETE, T, F, F);
+    rtr_set_prf(work_a, g_addr_b, IDEMIP_ICMP6_PRF_HIGH);
+    rtr_set_prf(work_a, g_addr_a, IDEMIP_ICMP6_PRF_LOW);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, NULL));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_TRUE(IDEMIP_ND6_IO(work_a)->probe);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->target, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, NULL));
+    TEST_ASSERT_FALSE(IDEMIP_ND6_IO(work_a)->probe);
+
+    rtr_set_prf(work_a, g_addr_b, IDEMIP_ICMP6_PRF_LOW);
+    at(work_a, 120000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, NULL));
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_ND6_IO(work_a)->probe, "a router of no higher preference was probed");
+}
+
+// With no reachable router at all, a route under the destination still names its router. It is a
+// longer match than any default router, and the address resolution on its neighbor entry runs on.
+void test_with_no_reachable_router_a_matching_route_still_wins(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    const uint8_t ni = nb_set(work_a, g_addr_b, NULL, IDEMIP_ND6_INCOMPLETE, T, F, F);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_b, g_pfx64, 64u, IDEMIP_ICMP6_PRF_LOW, 600u));
+    nb_set(work_a, g_addr_a, NULL, IDEMIP_ND6_INCOMPLETE, T, F, F);
+    rtr_set(work_a, g_addr_a, 1800u);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, g_in64));
+    TEST_ASSERT_NOT_EQUAL_UINT8(IDEMIP_ND6_NONE, IDEMIP_ND6_IO(work_a)->route);
+    TEST_ASSERT_EQUAL_UINT8(ni, IDEMIP_ND6_IO(work_a)->neighbor);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_FALSE(IDEMIP_ND6_IO(work_a)->probe);
+}
+
+// RFC 4861 sec 6.3.6 rule 2 turns the round robin over the routers that the host knows nothing of.
+// Here it keeps to the ones of the best preference, and passes over a suspect one of the same
+// preference.
+void test_the_round_robin_keeps_to_the_best_routers_of_unknown_reachability(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    nb_set(work_a, g_addr_c, NULL, IDEMIP_ND6_INCOMPLETE, T, F, F);
+    rtr_set_prf(work_a, g_addr_c, IDEMIP_ICMP6_PRF_HIGH);
+    rtr_set_prf(work_a, g_addr_b, IDEMIP_ICMP6_PRF_MEDIUM);
+    rtr_set_prf(work_a, g_addr_a, IDEMIP_ICMP6_PRF_HIGH);
+    for (unsigned k = 0u; k < 3u; k++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_for(work_a, NULL));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN,
+                                             "the round robin left the best router of unknown reachability");
+    }
 }

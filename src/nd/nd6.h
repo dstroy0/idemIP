@@ -11,16 +11,17 @@
  * table holds the frames sec 7.2.2 requires be queued while address resolution completes; each pins
  * the receive descriptor its octets lie in.
  *
- * The Neighbor Discovery message and option formats are icmpv6.h's. Nothing here parses one.
+ * The Neighbor Discovery message and option formats are icmpv6.h's. This unit reads two of them: the
+ * Redirect, and the RFC 4191 sec 2.3 Route Information Option of the sec 3.1 Routing Table.
  */
 
 #ifndef IDEMIP_ND6_H
 #define IDEMIP_ND6_H
 
-#include "src/ethernet/ethernet.h" // IDEMIP_MAC_LEN, the link-layer address RFC 2464 sec 2 fixes
-#include "src/ip/ipv6.h"
 #include "src/common_defines.h"
+#include "src/ethernet/ethernet.h" // IDEMIP_MAC_LEN, the link-layer address RFC 2464 sec 2 fixes
 #include "src/ethernet/ethernet_defines.h"
+#include "src/ip/ipv6.h"
 #include "src/ip/ipv6_defines.h"
 
 #if IDEMIP_ENABLE_IPV6
@@ -37,6 +38,12 @@ EMBED_BEGIN_DECLS
  * remains valid forever".
  */
 #define IDEMIP_ND6_LIFETIME_INFINITE 0xFFFFFFFFu
+
+/**
+ * @brief RFC 4191 sec 3.5: router probes "MUST be rate-limited to no more than one per minute per
+ * router".
+ */
+#define IDEMIP_ND6_ROUTER_PROBE_MS 60000u
 
 /**
  * @brief A neighbor's reachability state, RFC 4861 sec 5.1 and sec 7.3.2.
@@ -148,15 +155,38 @@ typedef struct
  *                                balancing over replicated interfaces", and sec 7.2 makes the
  *                                difference matter: a message without one "MUST NOT create or update
  *                                neighbor cache entries, except with respect to the IsRouter flag".
+ * @var Nd6RouterArgs::dst        the destination that @ref Nd6Ns::router_select determines a next hop
+ *                                for, IDEMIP_IP6_ADDR_LEN octets, or NULL for a default router alone.
+ *                                router_set does not read it.
  * @var Nd6RouterArgs::lifetime_s the sec 4.2 Router Lifetime in seconds. sec 6.3.4: a zero one
  *                                "immediately time-out the entry".
+ * @var Nd6RouterArgs::prf        the RFC 4191 sec 2.2 Default Router Preference, the two bits under
+ *                                IDEMIP_ICMP6_RA_PRF_MASK shifted down. "If the Reserved (10) value is
+ *                                received, the receiver MUST treat the value as if it were (00)."
  */
 typedef struct
 {
     const uint8_t *addr;
     const uint8_t *lladdr;
+    const uint8_t *dst;
     uint16_t lifetime_s;
+    uint8_t prf;
 } Nd6RouterArgs;
+
+/**
+ * @brief What a Routing Table call takes (RFC 4191 sec 2.3, sec 3.1).
+ *
+ * @var Nd6RouteArgs::router the source address of the advertisement, IDEMIP_IP6_ADDR_LEN octets, which
+ *                           sec 3.1 makes the route's "next-hop router"
+ * @var Nd6RouteArgs::option the Route Information Option from its Type field
+ * @var Nd6RouteArgs::len    octets of the option the message holds
+ */
+typedef struct
+{
+    const uint8_t *router;
+    const uint8_t *option;
+    size_t len;
+} Nd6RouteArgs;
 
 /**
  * @brief What a queued frame takes (RFC 4861 sec 7.2.2).
@@ -233,13 +263,15 @@ typedef struct
  * @var Nd6Io::redirect_args  the Redirect operands
  * @var Nd6Io::prefix_args    the Prefix List operands
  * @var Nd6Io::router_args    the Default Router List operands
+ * @var Nd6Io::route_args     the Routing Table operands
  * @var Nd6Io::pending_args   the queued frame operands
  * @var Nd6Io::params_args    the sec 6.3.4 host variables
  * @var Nd6Io::tick_args      the clock a sweep ages against
  * @var Nd6Io::status         what the call reports: OK, BUSY, or ERR
  * @var Nd6Io::lladdr         the cached link-layer address, IDEMIP_MAC_LEN octets where it lies
  * @var Nd6Io::next_hop       the destination's next hop, IDEMIP_IP6_ADDR_LEN octets where it lies
- * @var Nd6Io::target         the address a sweep wants a Neighbor Solicitation sent to
+ * @var Nd6Io::target         the address a sweep wants a Neighbor Solicitation sent to, or the router
+ *                            that @ref Nd6Ns::router_select asks a probe of
  * @var Nd6Io::next_event_ms  when the entry's next Neighbor Unreachability Detection event is due
  * @var Nd6Io::reachable_ms   ReachableTime, drawn between MIN_RANDOM_FACTOR and MAX_RANDOM_FACTOR
  *                            times BaseReachableTime (sec 6.3.2)
@@ -252,6 +284,7 @@ typedef struct
  * @var Nd6Io::destination    the Destination Cache entry, or IDEMIP_ND6_NONE
  * @var Nd6Io::prefix         the Prefix List entry, or IDEMIP_ND6_NONE
  * @var Nd6Io::router         the Default Router List entry, or IDEMIP_ND6_NONE
+ * @var Nd6Io::route          the Routing Table entry, or IDEMIP_ND6_NONE
  * @var Nd6Io::pending        the queued frame entry, or IDEMIP_ND6_NONE
  * @var Nd6Io::state          that neighbor's reachability state
  * @var Nd6Io::probes         unanswered solicitations on that entry (sec 5.1)
@@ -262,6 +295,9 @@ typedef struct
  * @var Nd6Io::solicit        a sweep asks for a Neighbor Solicitation to @ref Nd6Io::target
  * @var Nd6Io::multicast      that solicitation goes to the solicited-node multicast address rather
  *                            than to the cached link-layer address (sec 7.2.2, sec 7.3.3)
+ * @var Nd6Io::probe          router_select asks for one Neighbor Solicitation to
+ *                            @ref Nd6Io::target, the RFC 4191 sec 3.5 probe of a preferable router
+ *                            that it skipped as not reachable
  * @var Nd6Io::managed        the M flag last advertised
  * @var Nd6Io::other          the O flag last advertised
  */
@@ -272,6 +308,7 @@ typedef struct
     Nd6RedirectArgs redirect_args;
     Nd6PrefixArgs prefix_args;
     Nd6RouterArgs router_args;
+    Nd6RouteArgs route_args;
     Nd6PendingArgs pending_args;
     Nd6ParamsArgs params_args;
     Nd6TickArgs tick_args;
@@ -291,6 +328,7 @@ typedef struct
     uint8_t destination;
     uint8_t prefix;
     uint8_t router;
+    uint8_t route;
     uint8_t pending;
     IdemIpNd6State state;
     uint8_t probes;
@@ -300,6 +338,7 @@ typedef struct
     embed_bool on_link;
     embed_bool solicit;
     embed_bool multicast;
+    embed_bool probe;
     embed_bool managed;
     embed_bool other;
 } Nd6Io;
@@ -323,7 +362,8 @@ typedef struct
 #define IDEMIP_ND6_OFF_PREFIXES                                                                                        \
     (IDEMIP_ND6_OFF_DESTINATIONS + (IDEMIP_ND6_NUM_DESTINATIONS << IDEMIP_ND6_DESTINATION_ENTRY_SHIFT))
 #define IDEMIP_ND6_OFF_ROUTERS (IDEMIP_ND6_OFF_PREFIXES + (IDEMIP_ND6_NUM_PREFIXES << IDEMIP_ND6_PREFIX_ENTRY_SHIFT))
-#define IDEMIP_ND6_OFF_PENDING (IDEMIP_ND6_OFF_ROUTERS + (IDEMIP_ND6_NUM_ROUTERS << IDEMIP_ND6_ROUTER_ENTRY_SHIFT))
+#define IDEMIP_ND6_OFF_ROUTES (IDEMIP_ND6_OFF_ROUTERS + (IDEMIP_ND6_NUM_ROUTERS << IDEMIP_ND6_ROUTER_ENTRY_SHIFT))
+#define IDEMIP_ND6_OFF_PENDING (IDEMIP_ND6_OFF_ROUTES + (IDEMIP_ND6_NUM_ROUTES << IDEMIP_ND6_ROUTE_ENTRY_SHIFT))
 #define IDEMIP_ND6_OFF_END (IDEMIP_ND6_OFF_PENDING + (IDEMIP_ND6_PENDING << IDEMIP_ND6_PENDING_ENTRY_SHIFT))
 
 /** @brief The operand block, at its offset in the caller's borrow. */
@@ -356,7 +396,7 @@ typedef struct
  * descriptor index. Every entry that hands one back reports it in @ref Nd6Io::desc with
  * @ref Nd6Io::len nonzero, and the caller unpins it through dma.
  *
- * @var Nd6Ns::clear            zero the context and the five tables, and mark the borrow cleared
+ * @var Nd6Ns::clear            zero the context and the six tables, and mark the borrow cleared
  * @var Nd6Ns::neighbor_find    the Neighbor Cache entry keyed on an on-link unicast address
  * @var Nd6Ns::neighbor_set     create or update one, per sec 7.2.3, sec 7.2.5, sec 6.3.4 and sec 8.3
  * @var Nd6Ns::neighbor_confirm upper-layer advice that the forward path works, which sec 7.3.3 makes
@@ -376,8 +416,19 @@ typedef struct
  * @var Nd6Ns::prefix_set       install a Prefix Information option's prefix (sec 6.3.4)
  * @var Nd6Ns::prefix_on_link   longest prefix match over the Prefix List (sec 5.2), which answers
  *                              IDEMIP_OK either way and puts the answer in @ref Nd6Io::on_link
- * @var Nd6Ns::router_set       install or time out a Default Router List entry (sec 6.3.4)
- * @var Nd6Ns::router_select    pick a default router, favoring the reachable (sec 6.3.6)
+ * @var Nd6Ns::router_set       install or time out a Default Router List entry (sec 6.3.4), at the
+ *                              RFC 4191 sec 2.2 Default Router Preference
+ * @var Nd6Ns::route_set        apply an RFC 4191 sec 2.3 Route Information Option by the sec 3.1
+ *                              rules. A ::/0 one overrides the Default Router List entry's preference
+ *                              and lifetime. A malformed option is ERR, and one with the Reserved
+ *                              preference is OK with @ref Nd6Io::route at IDEMIP_ND6_NONE, since
+ *                              sec 2.3 says it "MUST be ignored".
+ * @var Nd6Ns::router_select    next-hop determination for an off-link destination by RFC 4191 sec
+ *                              3.2: the longest route that matches, the preference as the tie-breaker,
+ *                              and a reachable router over one that is not. With a NULL
+ *                              destination only the default routers take part. With no reachable
+ *                              router it falls back to sec 6.3.6's round robin over the default
+ *                              routers, and with no route at all it is ERR.
  * @var Nd6Ns::pending_push     hold a frame awaiting resolution (sec 7.2.2). A full table with a
  *                              frame already queued on that neighbor replaces the oldest and hands
  *                              its descriptor back.
@@ -401,6 +452,7 @@ typedef struct
     void (*const prefix_set)(uint8_t *work);
     void (*const prefix_on_link)(uint8_t *work);
     void (*const router_set)(uint8_t *work);
+    void (*const route_set)(uint8_t *work);
     void (*const router_select)(uint8_t *work);
     void (*const pending_push)(uint8_t *work);
     void (*const pending_pop)(uint8_t *work);
@@ -423,6 +475,7 @@ void idemip_nd6_redirect(uint8_t *work);
 void idemip_nd6_prefix_set(uint8_t *work);
 void idemip_nd6_prefix_on_link(uint8_t *work);
 void idemip_nd6_router_set(uint8_t *work);
+void idemip_nd6_route_set(uint8_t *work);
 void idemip_nd6_router_select(uint8_t *work);
 void idemip_nd6_pending_push(uint8_t *work);
 void idemip_nd6_pending_pop(uint8_t *work);
@@ -451,6 +504,7 @@ EMBED_TABLE_STORAGE Nd6Ns Nd6 EMBED_UNUSED = {.clear = idemip_nd6_clear,
                                               .prefix_set = idemip_nd6_prefix_set,
                                               .prefix_on_link = idemip_nd6_prefix_on_link,
                                               .router_set = idemip_nd6_router_set,
+                                              .route_set = idemip_nd6_route_set,
                                               .router_select = idemip_nd6_router_select,
                                               .pending_push = idemip_nd6_pending_push,
                                               .pending_pop = idemip_nd6_pending_pop,
