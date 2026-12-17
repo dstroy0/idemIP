@@ -38,6 +38,7 @@ extern void test_rfc4443_sec23_checksum_verifies_over_an_odd_length_message(void
 extern void test_rfc4443_sec23_checksum_covers_the_addresses(void);
 extern void test_rfc4443_sec23_pseudo_header_next_header_is_58(void);
 extern void test_rfc4443_sec23_checksum_covers_the_quote(void);
+extern void test_rfc3810_sec51_query_fields_and_their_codes(void);
 extern void test_rfc2710_sec3_mld_field_offsets(void);
 extern void test_rfc4861_sec42_router_advertisement_field_offsets(void);
 extern void test_rfc4861_sec44_neighbor_advertisement_field_offsets(void);
@@ -135,15 +136,16 @@ int main(void)
   run_test(test_rfc4443_sec23_checksum_covers_the_addresses, "test_rfc4443_sec23_checksum_covers_the_addresses", 374);
   run_test(test_rfc4443_sec23_pseudo_header_next_header_is_58, "test_rfc4443_sec23_pseudo_header_next_header_is_58", 392);
   run_test(test_rfc4443_sec23_checksum_covers_the_quote, "test_rfc4443_sec23_checksum_covers_the_quote", 404);
-  run_test(test_rfc2710_sec3_mld_field_offsets, "test_rfc2710_sec3_mld_field_offsets", 421);
-  run_test(test_rfc4861_sec42_router_advertisement_field_offsets, "test_rfc4861_sec42_router_advertisement_field_offsets", 444);
-  run_test(test_rfc4861_sec44_neighbor_advertisement_field_offsets, "test_rfc4861_sec44_neighbor_advertisement_field_offsets", 481);
-  run_test(test_rfc4861_sec45_redirect_field_offsets, "test_rfc4861_sec45_redirect_field_offsets", 506);
-  run_test(test_rfc4861_sec4_each_type_has_its_own_length, "test_rfc4861_sec4_each_type_has_its_own_length", 525);
-  run_test(test_rfc4861_sec46_option_length_counts_eight_octet_units, "test_rfc4861_sec46_option_length_counts_eight_octet_units", 543);
-  run_test(test_rfc4861_sec46_the_option_walk_refuses_zero_and_overrun, "test_rfc4861_sec46_the_option_walk_refuses_zero_and_overrun", 566);
-  run_test(test_a_type_outside_the_five_has_no_neighbor_discovery_header, "test_a_type_outside_the_five_has_no_neighbor_discovery_header", 594);
-  run_test(test_an_error_about_a_packet_of_no_octets_carries_no_quote, "test_an_error_about_a_packet_of_no_octets_carries_no_quote", 610);
+  run_test(test_rfc3810_sec51_query_fields_and_their_codes, "test_rfc3810_sec51_query_fields_and_their_codes", 424);
+  run_test(test_rfc2710_sec3_mld_field_offsets, "test_rfc2710_sec3_mld_field_offsets", 472);
+  run_test(test_rfc4861_sec42_router_advertisement_field_offsets, "test_rfc4861_sec42_router_advertisement_field_offsets", 495);
+  run_test(test_rfc4861_sec44_neighbor_advertisement_field_offsets, "test_rfc4861_sec44_neighbor_advertisement_field_offsets", 532);
+  run_test(test_rfc4861_sec45_redirect_field_offsets, "test_rfc4861_sec45_redirect_field_offsets", 557);
+  run_test(test_rfc4861_sec4_each_type_has_its_own_length, "test_rfc4861_sec4_each_type_has_its_own_length", 576);
+  run_test(test_rfc4861_sec46_option_length_counts_eight_octet_units, "test_rfc4861_sec46_option_length_counts_eight_octet_units", 594);
+  run_test(test_rfc4861_sec46_the_option_walk_refuses_zero_and_overrun, "test_rfc4861_sec46_the_option_walk_refuses_zero_and_overrun", 617);
+  run_test(test_a_type_outside_the_five_has_no_neighbor_discovery_header, "test_a_type_outside_the_five_has_no_neighbor_discovery_header", 645);
+  run_test(test_an_error_about_a_packet_of_no_octets_carries_no_quote, "test_an_error_about_a_packet_of_no_octets_carries_no_quote", 661);
 
   return UNITY_END();
 }

@@ -28,14 +28,14 @@
 #include "src/udp/udp.h"
 #endif
 #if IDEMIP_ENABLE_TCP
-#include "src/tcp/tcp.h"
+#include "src/arp/arp_defines.h"
 #include "src/common_defines.h"
 #include "src/ethernet/ethernet_defines.h"
 #include "src/ethernet/vlan_defines.h"
-#include "src/arp/arp_defines.h"
+#include "src/icmp/icmpv6_defines.h"
 #include "src/ip/ipv4_defines.h"
 #include "src/ip/ipv6_defines.h"
-#include "src/icmp/icmpv6_defines.h"
+#include "src/tcp/tcp.h"
 #include "src/tcp/tcp_defines.h"
 #include "src/udp/udp_defines.h"
 #endif
@@ -62,6 +62,7 @@ typedef struct
     uint8_t *ip6_reass;
     uint8_t *icmp6_in;
     uint8_t *mld6;
+    embed_bool ip6_alert; ///< the packet in hand carried an RFC 2711 Router Alert
 #endif
 #if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
     uint8_t *raw_pcb;
@@ -461,7 +462,7 @@ static void d_raw(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
             {
                 const uint8_t *body = io->input_args.frame + io->payload_off;
                 uint32_t sum = 0u;
-                if ((size_t)rp->info.cksum_offset + 2u > io->payload_len ||           // GCOVR_EXCL_BR_LINE
+                if ((size_t)rp->info.cksum_offset + 2u > io->payload_len ||                // GCOVR_EXCL_BR_LINE
                     !idemip_pseudo_accum(&sum, ip_version, io->proto, remote_ip, local_ip, // GCOVR_EXCL_BR_LINE
                                          (uint32_t)io->payload_len) ||
                     idemip_cksum_final(idemip_cksum_accum(sum, body, io->payload_len)) != 0u)
@@ -511,7 +512,7 @@ static embed_bool d_udp_cksum_ok(const uint8_t *udp, const uint8_t *local_ip, co
     // read as one that held.
     uint32_t sum = 0u;
     if (!idemip_pseudo_accum(&sum, ip_version, (uint8_t)IDEMIP_UDP_PROTO, remote_ip, // GCOVR_EXCL_BR_LINE
-                             local_ip, (uint32_t)len))                              // GCOVR_EXCL_BR_LINE
+                             local_ip, (uint32_t)len))                               // GCOVR_EXCL_BR_LINE
     {
         return EMBED_FALSE; // GCOVR_EXCL_LINE
     }
@@ -584,8 +585,7 @@ static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
                                         ul->reason == IDEMIP_UDPLITE_REASON_CKSUM_ZERO) // GCOVR_EXCL_BR_LINE
                                            ? EMBED_TRUE
                                            : EMBED_FALSE; // GCOVR_EXCL_BR_LINE
-            d_drop(work, bad_sum ? IDEMIP_DISPATCH_DROP_CKSUM : IDEMIP_DISPATCH_DROP_SHORT,
-                   IDEMIP_STAT_IF_IN_ERRORS);
+            d_drop(work, bad_sum ? IDEMIP_DISPATCH_DROP_CKSUM : IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_STAT_IF_IN_ERRORS);
             d_bump(work, IDEMIP_STAT_UDP_IN_ERRORS);
             return;
         }
@@ -838,8 +838,8 @@ typedef enum
 // A segment to a listener with ACK, and with no SYN and no RST, can carry a cookie in SEG.ACK - 1, and the IRS is
 // SEG.SEQ - 1. A valid cookie opens a TCB in SYN-RECEIVED, as the third check of RFC 9293 sec 3.10.7.2 would have left
 // it with the cookie as the ISS. The caller then gives the segment to the SYN-RECEIVED state, which takes the ACK and
-// enters ESTABLISHED. With no free TCB, the TCB of the oldest half-open connection goes (RFC 4987 sec 3.4). The ACK of a
-// complete handshake is proof of a peer, and a half-open TCB is not.
+// enters ESTABLISHED. With no free TCB, the TCB of the oldest half-open connection goes (RFC 4987 sec 3.4). The ACK of
+// a complete handshake is proof of a peer, and a half-open TCB is not.
 static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_ip, uint8_t ip_version,
                                  uint16_t listener, uint32_t listen_wnd, uint16_t *opened)
 {
@@ -1832,8 +1832,10 @@ static void d_arp(uint8_t *work, const uint8_t *packet, size_t avail)
 // field was not a valid address to be received at this entity ... For entities which are not IPv6
 // routers and therefore do not forward datagrams, this counter includes datagrams discarded because
 // the destination address was not a local address." A multicast group this node does not hold is
-// that address; a unicast address of some other node is a valid address elsewhere and forwards.
-static DispatchDest d_ip6_dest(uint8_t *work, const uint8_t *dst)
+// that address; a unicast address of some other node is a valid address elsewhere and forwards. RFC
+// 3810 sec 4.2 lets a group's record take only the sources of its INCLUDE list, so mld6 hears the
+// Source Address too.
+static DispatchDest d_ip6_dest(uint8_t *work, const uint8_t *dst, const uint8_t *src)
 {
     DispatchCtx *ctx = D_CTX(work);
     const DispatchIo *io = D_IO(work);
@@ -1883,6 +1885,7 @@ static DispatchDest d_ip6_dest(uint8_t *work, const uint8_t *dst)
     if (ctx->mld6 != NULL)
     {
         IDEMIP_MLD6_IO(ctx->mld6)->group_args.group = dst;
+        IDEMIP_MLD6_IO(ctx->mld6)->group_args.source = src;
         IDEMIP_MLD6_IO(ctx->mld6)->group_args.netif = io->netif;
         Mld6.find(ctx->mld6);
         if (IDEMIP_MLD6_IO(ctx->mld6)->status == IDEMIP_OK)
@@ -1944,8 +1947,7 @@ static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, si
     DispatchIo *io = D_IO(work);
     const DispatchInputArgs *a = &io->input_args;
 
-    io->pcb_kind =
-        idemip_icmp6_is_mld(type) ? IDEMIP_DISPATCH_PCB_GROUP : IDEMIP_DISPATCH_PCB_ND;
+    io->pcb_kind = idemip_icmp6_is_mld(type) ? IDEMIP_DISPATCH_PCB_GROUP : IDEMIP_DISPATCH_PCB_ND;
 
     // sec 11.2: "The protocol reduces the exposure to the above threats in the absence of
     // authentication by ignoring ND packets received from off-link senders. The Hop Limit field of
@@ -1976,6 +1978,18 @@ static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, si
         d_bump(work, IDEMIP_STAT_IP6_IN_DISCARDS);
         return;
     }
+    // RFC 3810 sec 6.2: "Upon reception of an MLD message that contains a Query, the node checks if
+    // the source address of the message is a valid link-local address, if the Hop Limit is set to 1,
+    // and if the Router Alert option is present in the Hop-By-Hop Options header of the IPv6 packet.
+    // If any of these checks fails, the packet is dropped." The source is the test above.
+    if (type == (uint8_t)IDEMIP_ICMP6_MLD_QUERY &&
+        (idemip_ip6_hop_limit(ip6) != (uint8_t)IDEMIP_MLD6_HL || !D_CTX(work)->ip6_alert))
+    {
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_STAT_IF_IN_ERRORS);
+        d_bump(work, IDEMIP_STAT_ICMP6_IN_ERRORS);
+        d_bump(work, IDEMIP_STAT_IP6_IN_DISCARDS);
+        return;
+    }
 
     // RFC 4443 sec 2.3 takes the checksum over "the entire ICMPv6 message, starting with the ICMPv6
     // message type field, and prepended with a 'pseudo-header' of IPv6 header fields", so recomputing
@@ -2002,6 +2016,19 @@ static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, si
         return;
     }
     if (!idemip_icmp6_is_mld(type) && !idemip_icmp6_nd_opts_ok(msg + hdr_len, msg_len - hdr_len))
+    {
+        d_bump(work, IDEMIP_STAT_ICMP6_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_STAT_IF_IN_ERRORS);
+        d_bump(work, IDEMIP_STAT_IP6_IN_DISCARDS);
+        return;
+    }
+    // RFC 3810 sec 8.1: "MLDv1 Query: length = 24 octets", "MLDv2 Query: length >= 28 octets", and
+    // "Query messages that do not match any of the above conditions (e.g., a Query of length 26
+    // octets) MUST be silently ignored." An MLDv2 Query must also hold the Number of Sources it
+    // names, sec 5.1.10.
+    if (type == (uint8_t)IDEMIP_ICMP6_MLD_QUERY && msg_len != (size_t)IDEMIP_ICMP6_MLD_MSG_LEN &&
+        (msg_len < (size_t)IDEMIP_ICMP6_MLD2_QUERY_LEN ||
+         msg_len < (size_t)IDEMIP_ICMP6_MLD2_QUERY_LEN + ((size_t)idemip_icmp6_mld2_nsrc(msg) * IDEMIP_IP6_ADDR_LEN)))
     {
         d_bump(work, IDEMIP_STAT_ICMP6_IN_ERRORS);
         d_drop(work, IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_STAT_IF_IN_ERRORS);
@@ -2219,7 +2246,7 @@ static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
         d_bump(work, IDEMIP_STAT_IP6_IN_HDR_ERRORS);
         return;
     }
-    DispatchDest dest = d_ip6_dest(work, idemip_ip6_dst(ip6));
+    DispatchDest dest = d_ip6_dest(work, idemip_ip6_dst(ip6), idemip_ip6_src(ip6));
     if (dest == D_DEST_FORWARD)
     {
         io->act |= IDEMIP_DISPATCH_ACT_FORWARD;
@@ -2281,6 +2308,7 @@ static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
     io->proto = chain.next_hdr;
     io->payload_off = io->ip_off + chain.offset;
     io->payload_len = total_len - chain.offset;
+    D_CTX(work)->ip6_alert = chain.alert;
 
     switch (chain.next_hdr)
     {
@@ -2474,8 +2502,7 @@ void idemip_dispatch_if_bind(uint8_t *work)
     {
         return;
     }
-    if (io->if_args.tagged &&
-        (io->if_args.vid < IDEMIP_VLAN_VID_FIRST || io->if_args.vid > IDEMIP_VLAN_VID_LAST))
+    if (io->if_args.tagged && (io->if_args.vid < IDEMIP_VLAN_VID_FIRST || io->if_args.vid > IDEMIP_VLAN_VID_LAST))
     {
         return;
     }

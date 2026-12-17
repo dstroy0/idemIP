@@ -14,9 +14,9 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
+#include "src/common_defines.h"
 #include "src/ip/ipv6.h"
 #include "src/ip/ipv6_defines.h" // the RFC 8200 field map, which this file is the first user of
-#include "src/common_defines.h"
 
 #if IDEMIP_ENABLE_IPV6
 
@@ -25,22 +25,22 @@ EMBED_BEGIN_DECLS
 /** @brief One header, extension header, option or pseudo-header access. */
 typedef struct
 {
-    const uint8_t *h;              /**< The header, extension header or option a read walks. */
-    uint8_t *w;                    /**< The header a write puts fields into. */
-    const IdemIpIp6BuildArgs *a;   /**< The fields a build writes. */
-    const IdemIpIp6Chain *chain;   /**< A walk's result, when a caller asks what it stepped. */
-    const uint8_t *src;            /**< Source address, summing the sec 8.1 pseudo-header. */
-    const uint8_t *dst;            /**< Destination address, the same. */
-    size_t *bad;                   /**< Where an option walk reports the offset it refused. */
-    size_t len;                    /**< Readable octets, or the bound of an option walk. */
-    size_t first;                  /**< Octets to the first Option Type. */
-    uint32_t sum;                  /**< A running checksum. */
-    uint32_t upper_len;            /**< Upper-Layer Packet Length (sec 8.1). */
-    uint32_t ident;                /**< A Fragment header Identification. */
-    uint16_t v16;                  /**< A 16-bit field a write sends. */
-    uint8_t v8;                    /**< An 8-bit field a write sends. */
-    uint8_t nh;                    /**< A Next Header value. */
-    embed_bool more;               /**< The sec 4.5 M flag a build sets. */
+    const uint8_t *h;            /**< The header, extension header or option a read walks. */
+    uint8_t *w;                  /**< The header a write puts fields into. */
+    const IdemIpIp6BuildArgs *a; /**< The fields a build writes. */
+    const IdemIpIp6Chain *chain; /**< A walk's result, when a caller asks what it stepped. */
+    const uint8_t *src;          /**< Source address, summing the sec 8.1 pseudo-header. */
+    const uint8_t *dst;          /**< Destination address, the same. */
+    size_t *bad;                 /**< Where an option walk reports the offset it refused. */
+    size_t len;                  /**< Readable octets, or the bound of an option walk. */
+    size_t first;                /**< Octets to the first Option Type. */
+    uint32_t sum;                /**< A running checksum. */
+    uint32_t upper_len;          /**< Upper-Layer Packet Length (sec 8.1). */
+    uint32_t ident;              /**< A Fragment header Identification. */
+    uint16_t v16;                /**< A 16-bit field a write sends. */
+    uint8_t v8;                  /**< An 8-bit field a write sends. */
+    uint8_t nh;                  /**< A Next Header value. */
+    embed_bool more;             /**< The sec 4.5 M flag a build sets. */
 } Ip6Ctx;
 
 // --- reading the fixed header ----------------------------------------------
@@ -176,8 +176,7 @@ EMBED_INLINE size_t ip6_ext_len(const Ip6Ctx *c)
 /** @brief Bytes an option occupies: Pad1 is one octet, every other type carries its length. */
 EMBED_INLINE size_t ip6_opt_len(const Ip6Ctx *c)
 {
-    return (c->h[IDEMIP_IP6_OPT_OFF_TYPE] == IDEMIP_IP6_OPT_PAD1) ? 1u
-                                                                  : ((size_t)c->h[IDEMIP_IP6_OPT_OFF_LEN] + 2u);
+    return (c->h[IDEMIP_IP6_OPT_OFF_TYPE] == IDEMIP_IP6_OPT_PAD1) ? 1u : ((size_t)c->h[IDEMIP_IP6_OPT_OFF_LEN] + 2u);
 }
 
 /**
@@ -219,6 +218,30 @@ EMBED_INLINE embed_bool ip6_opts_refused(const Ip6Ctx *c)
             return EMBED_TRUE;
         }
         at += step;
+    }
+    return EMBED_FALSE;
+}
+
+/**
+ * @brief Walk the options of one Hop-by-Hop Options header for an RFC 2711 Router Alert.
+ * @param c The walk. @c h is the packet, @c first the first Option Type, @c len one past the header.
+ * @return true when an option of type IDEMIP_IP6_OPT_ROUTER_ALERT and Opt Data Len 2 appears.
+ *
+ * The caller runs this only over options that ip6_opts_refused accepted, so each option lies inside
+ * the header and each step is at least one octet.
+ */
+EMBED_INLINE embed_bool ip6_opt_alert(const Ip6Ctx *c)
+{
+    const uint8_t *p = c->h;
+    size_t at = c->first;
+    while (at < c->len)
+    {
+        if (p[at + IDEMIP_IP6_OPT_OFF_TYPE] == IDEMIP_IP6_OPT_ROUTER_ALERT &&
+            p[at + IDEMIP_IP6_OPT_OFF_LEN] == IDEMIP_IP6_OPT_ROUTER_ALERT_LEN)
+        {
+            return EMBED_TRUE;
+        }
+        at += idemip_ip6_opt_len(p + at);
     }
     return EMBED_FALSE;
 }
@@ -310,6 +333,7 @@ EMBED_INLINE IdemIpIp6Chain ip6_walk(const Ip6Ctx *ctx)
     c.fragmented = EMBED_FALSE;
     c.routed = EMBED_FALSE;
     c.refused = EMBED_FALSE;
+    c.alert = EMBED_FALSE;
     c.ok = EMBED_FALSE;
 
     if (len < IDEMIP_IPV6_HDR_LEN)
@@ -373,6 +397,13 @@ EMBED_INLINE IdemIpIp6Chain ip6_walk(const Ip6Ctx *ctx)
                 }
                 c.refused = EMBED_TRUE;
                 c.opt_hdr = bad;
+            }
+            // RFC 2711 sec 2.1 places the Router Alert in the Hop-by-Hop Options header, which RFC 3810
+            // sec 6.2 reads on each Query.
+            else if (c.next_hdr == IDEMIP_IP6_NH_HOPOPT &&
+                     EMBED_CALL(ip6_opt_alert, Ip6Ctx, .h = p, .first = c.offset + 2u, .len = c.offset + step))
+            {
+                c.alert = EMBED_TRUE;
             }
         }
         c.next_hdr_off = c.offset;

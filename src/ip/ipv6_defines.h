@@ -14,8 +14,8 @@
 #ifndef IDEMIP_IPV6_DEFINES_H
 #define IDEMIP_IPV6_DEFINES_H
 
-#include "src/idemip_config.h"
 #include "src/common_defines.h" // IDEMIP_IPV6_HDR_LEN, which the field map is asserted against
+#include "src/idemip_config.h"
 
 // ---------------------------------------------------------------------------
 // Field offsets (RFC 8200 sec 3)
@@ -107,6 +107,17 @@
 #define IDEMIP_IP6_OPT_OFF_LEN 1u  ///< 8-bit Opt Data Len
 #define IDEMIP_IP6_OPT_PAD1 0u     ///< one octet of padding, no length and no value
 #define IDEMIP_IP6_OPT_PADN 1u     ///< N octets of padding, the length field reading N-2
+
+/**
+ * @brief The Router Alert option of RFC 2711 sec 2.1, with "the value 5 in the remaining five bits",
+ *        and its "length = 2".
+ *
+ * "The first three bits of the first byte are zero", so a node that skips it obeys RFC 8200 sec 4.2
+ * too. RFC 3810 sec 6.2 drops a Query without it, so the chain walk records whether a Hop-by-Hop
+ * Options header carried one.
+ */
+#define IDEMIP_IP6_OPT_ROUTER_ALERT 0x05u
+#define IDEMIP_IP6_OPT_ROUTER_ALERT_LEN 2u
 
 /**
  * @brief The two bits saying what to do with a type this node does not recognize.

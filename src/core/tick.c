@@ -62,8 +62,7 @@ IDEMIP_ASSERT_REGION(IDEMIP_TICK_OFF_CTX, sizeof(TickCtx), IDEMIP_TICK_OFF_END, 
 // builds a reply into. The fields fill the stride exactly on a target with 8-octet pointers, so the
 // row is padded by the span it overlays rather than by a trailing array, which would be zero-sized
 // there and is not C11.
-typedef union
-{
+typedef union {
     struct
     {
         uint8_t *dma;
@@ -353,6 +352,7 @@ static embed_bool t_service_mld6(uint8_t *work)
         return EMBED_FALSE;
     }
     IDEMIP_MLD6_IO(ctx->mld6)->tick_args.now_ms = ctx->now_ms;
+    IDEMIP_MLD6_IO(ctx->mld6)->tick_args.rand = ctx->rand;
     Mld6.tick(ctx->mld6);
     return (embed_bool)(IDEMIP_MLD6_IO(ctx->mld6)->status == IDEMIP_OK && // GCOVR_EXCL_BR_LINE
                         IDEMIP_MLD6_IO(ctx->mld6)->expired != 0u);
@@ -771,7 +771,7 @@ void idemip_tick_service(uint8_t *work)
         case IDEMIP_TICK_UNIT_TIMEOUTS:
             ran = t_service_timeouts(work);
             break;
-        default: // GCOVR_EXCL_LINE
+        default:   // GCOVR_EXCL_LINE
             break; // GCOVR_EXCL_LINE
         }
         if (ran)
@@ -834,7 +834,7 @@ void idemip_tick_flush(uint8_t *work)
             ran = t_flush_tcp_ack(work);
             break;
 #endif
-        default: // GCOVR_EXCL_LINE
+        default:   // GCOVR_EXCL_LINE
             break; // GCOVR_EXCL_LINE
         }
         if (ran)

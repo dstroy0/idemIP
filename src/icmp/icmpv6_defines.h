@@ -15,7 +15,7 @@
 #ifndef IDEMIP_ICMPV6_DEFINES_H
 #define IDEMIP_ICMPV6_DEFINES_H
 
-#include "src/common_defines.h" // the minimum IPv6 MTU, which bounds an error message's quote
+#include "src/common_defines.h"  // the minimum IPv6 MTU, which bounds an error message's quote
 #include "src/ip/ipv6_defines.h" // IDEMIP_IP6_ADDR_LEN, which the message bodies are measured in
 
 // ---------------------------------------------------------------------------
@@ -36,7 +36,6 @@
  * messages have message types from 128 to 255."
  */
 #define IDEMIP_ICMP6_INFORMATIONAL 0x80u
-
 
 // ---------------------------------------------------------------------------
 // Codes (RFC 4443 sec 3)
@@ -93,6 +92,42 @@
 #define IDEMIP_ICMP6_OFF_MLD_RESERVED 6u ///< 16-bit Reserved, "ignored by receivers" (sec 3.5)
 #define IDEMIP_ICMP6_OFF_MLD_GROUP 8u    ///< 128-bit Multicast Address (sec 3.6)
 #define IDEMIP_ICMP6_MLD_MSG_LEN 24u     ///< through the Multicast Address, which ends the message
+
+// ---------------------------------------------------------------------------
+// MLDv2 Query and Report bodies (RFC 3810 sec 5.1 and sec 5.2)
+// ---------------------------------------------------------------------------
+// The Query keeps the RFC 2710 fields through the Multicast Address and adds four more. sec 8.1 tells
+// the two versions apart by length alone: "MLDv1 Query: length = 24 octets", "MLDv2 Query: length >=
+// 28 octets".
+
+#define IDEMIP_ICMP6_OFF_MLD2_FLAGS 24u    ///< Resv, the S Flag and QRV (sec 5.1.6 through sec 5.1.8)
+#define IDEMIP_ICMP6_OFF_MLD2_QQIC 25u     ///< 8-bit Querier's Query Interval Code (sec 5.1.9)
+#define IDEMIP_ICMP6_OFF_MLD2_NSRC 26u     ///< 16-bit Number of Sources (sec 5.1.10)
+#define IDEMIP_ICMP6_OFF_MLD2_SOURCES 28u  ///< the first Source Address (sec 5.1.11)
+#define IDEMIP_ICMP6_MLD2_QUERY_LEN 28u    ///< through Number of Sources, the shortest MLDv2 Query
+#define IDEMIP_ICMP6_MLD2_QRV_MASK 0x07u   ///< the low three bits of the flags octet (sec 5.1.8)
+#define IDEMIP_ICMP6_MLD2_CODE_EXP 0x8000u ///< sec 5.1.3: a Maximum Response Code at or above this is a float
+#define IDEMIP_ICMP6_MLD2_QQIC_EXP 0x80u   ///< sec 5.1.9: a QQIC at or above this is a float
+
+/** @brief sec 5.2: "Type = 143", the Version 2 Multicast Listener Report. */
+#define IDEMIP_ICMP6_MLD2_REPORT 143u
+
+#define IDEMIP_ICMP6_OFF_MLD2_RESERVED 4u ///< 16-bit Reserved, "set to zero on transmission" (sec 5.2.1)
+#define IDEMIP_ICMP6_OFF_MLD2_NREC 6u     ///< 16-bit Nr of Mcast Address Records (sec 5.2.3)
+#define IDEMIP_ICMP6_MLD2_REPORT_HDR 8u   ///< through Nr of Mcast Address Records
+#define IDEMIP_ICMP6_OFF_MLD2_REC_TYPE 0u ///< 8-bit Record Type (sec 5.2.5)
+#define IDEMIP_ICMP6_OFF_MLD2_REC_AUX 1u  ///< 8-bit Aux Data Len (sec 5.2.6)
+#define IDEMIP_ICMP6_OFF_MLD2_REC_NSRC 2u ///< 16-bit Number of Sources (sec 5.2.7)
+#define IDEMIP_ICMP6_OFF_MLD2_REC_ADDR 4u ///< 128-bit Multicast Address (sec 5.2.8)
+#define IDEMIP_ICMP6_MLD2_REC_HDR 20u     ///< through the Multicast Address; the sources follow
+
+// sec 5.2.12, the Record Types.
+#define IDEMIP_ICMP6_MLD2_IS_IN 1u ///< MODE_IS_INCLUDE, a Current State Record
+#define IDEMIP_ICMP6_MLD2_IS_EX 2u ///< MODE_IS_EXCLUDE, a Current State Record
+#define IDEMIP_ICMP6_MLD2_TO_IN 3u ///< CHANGE_TO_INCLUDE_MODE, a Filter Mode Change Record
+#define IDEMIP_ICMP6_MLD2_TO_EX 4u ///< CHANGE_TO_EXCLUDE_MODE, a Filter Mode Change Record
+#define IDEMIP_ICMP6_MLD2_ALLOW 5u ///< ALLOW_NEW_SOURCES, a Source List Change Record
+#define IDEMIP_ICMP6_MLD2_BLOCK 6u ///< BLOCK_OLD_SOURCES, a Source List Change Record
 
 // ---------------------------------------------------------------------------
 // Neighbor Discovery message bodies (RFC 4861 sec 4.1 through sec 4.5)
@@ -153,10 +188,10 @@
 // sec 4.6: "Length: 8-bit unsigned integer. The length of the option (including the type and
 // length fields) in units of 8 octets", so an option's octet count is its Length shifted up three.
 
-#define IDEMIP_ICMP6_ND_OPT_OFF_TYPE 0u  ///< 8-bit Type
-#define IDEMIP_ICMP6_ND_OPT_OFF_LEN 1u   ///< 8-bit Length, in units of 8 octets
-#define IDEMIP_ICMP6_ND_OPT_OFF_VALUE 2u ///< the rest, its shape fixed by the type
-#define IDEMIP_ICMP6_ND_OPT_HDR_LEN 2u   ///< the part every option shares
+#define IDEMIP_ICMP6_ND_OPT_OFF_TYPE 0u   ///< 8-bit Type
+#define IDEMIP_ICMP6_ND_OPT_OFF_LEN 1u    ///< 8-bit Length, in units of 8 octets
+#define IDEMIP_ICMP6_ND_OPT_OFF_VALUE 2u  ///< the rest, its shape fixed by the type
+#define IDEMIP_ICMP6_ND_OPT_HDR_LEN 2u    ///< the part every option shares
 #define IDEMIP_ICMP6_ND_OPT_UNIT_SHIFT 3u ///< Length counts eight-octet units
 
 /** @brief The option types RFC 4861 sec 4.6 assigns. */

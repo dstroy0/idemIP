@@ -11,9 +11,9 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
+#include "src/common_defines.h"
 #include "src/icmp/icmpv6.h"
 #include "src/icmp/icmpv6_defines.h" // the message layouts, which this file is the first user of
-#include "src/common_defines.h"
 #include "src/ip/ipv6_defines.h"
 
 #if IDEMIP_ENABLE_IPV6
@@ -46,6 +46,13 @@ EMBED_STATIC_ASSERT(IDEMIP_ICMP6_REDIRECT - IDEMIP_ICMP6_ROUTER_SOLICIT == 4,
                     "RFC 4861 sec 4.1 through sec 4.5 assign five consecutive types");
 EMBED_STATIC_ASSERT(IDEMIP_ICMP6_OFF_MLD_GROUP + IDEMIP_IP6_ADDR_LEN == IDEMIP_ICMP6_MLD_MSG_LEN,
                     "the RFC 2710 sec 3 Multicast Address must end the MLD message");
+EMBED_STATIC_ASSERT(IDEMIP_ICMP6_OFF_MLD2_FLAGS == IDEMIP_ICMP6_MLD_MSG_LEN &&
+                        IDEMIP_ICMP6_OFF_MLD2_NSRC + 2u == IDEMIP_ICMP6_MLD2_QUERY_LEN &&
+                        IDEMIP_ICMP6_OFF_MLD2_SOURCES == IDEMIP_ICMP6_MLD2_QUERY_LEN,
+                    "RFC 3810 sec 5.1 puts its four fields after the Multicast Address, and the sources after them");
+EMBED_STATIC_ASSERT(IDEMIP_ICMP6_OFF_MLD2_NREC + 2u == IDEMIP_ICMP6_MLD2_REPORT_HDR &&
+                        IDEMIP_ICMP6_OFF_MLD2_REC_ADDR + IDEMIP_IP6_ADDR_LEN == IDEMIP_ICMP6_MLD2_REC_HDR,
+                    "the RFC 3810 sec 5.2 Report header and record header must sum to their lengths");
 EMBED_STATIC_ASSERT(IDEMIP_ICMP6_OFF_RS_RESERVED + 4u == IDEMIP_ICMP6_RS_HDR_LEN,
                     "RFC 4861 sec 4.1 puts the options where the 32-bit Reserved ends");
 EMBED_STATIC_ASSERT(IDEMIP_ICMP6_OFF_RA_RETRANS + 4u == IDEMIP_ICMP6_RA_HDR_LEN,
@@ -191,6 +198,65 @@ EMBED_INLINE uint16_t icmp6_mld_max_resp(const Icmp6Ctx *c)
 EMBED_INLINE const uint8_t *icmp6_mld_group(const Icmp6Ctx *c)
 {
     return c->m + IDEMIP_ICMP6_OFF_MLD_GROUP;
+}
+
+// --- the MLDv2 Query body (RFC 3810 sec 5.1) -------------------------------
+
+/**
+ * @brief The Maximum Response Delay in milliseconds, out of the Maximum Response Code.
+ *
+ * RFC 3810 sec 5.1.3: "If Maximum Response Code < 32768, Maximum Response Delay = Maximum Response
+ * Code". At or above it the code is "|1| exp | mant |", three bits of exp and twelve of mant, and
+ * "Maximum Response Delay = (mant | 0x1000) << (exp+3)". The largest result is 0x1FFF << 10, which a
+ * 32-bit word holds.
+ */
+EMBED_INLINE uint32_t icmp6_mld2_max_resp_ms(const Icmp6Ctx *c)
+{
+    const uint32_t code = idemip_rd16(c->m + IDEMIP_ICMP6_OFF_MLD_MAX_RESP);
+    if (code < IDEMIP_ICMP6_MLD2_CODE_EXP)
+    {
+        return code;
+    }
+    const uint32_t exp = (code >> 12) & 0x07u;
+    const uint32_t mant = code & 0x0FFFu;
+    return (mant | 0x1000u) << (exp + 3u);
+}
+
+/** @brief The Querier's Robustness Variable, zero when the Querier's exceeds 7 (RFC 3810 sec 5.1.8). */
+EMBED_INLINE uint8_t icmp6_mld2_qrv(const Icmp6Ctx *c)
+{
+    // Explicit cast narrows the masked octet, which holds three bits.
+    return (uint8_t)(c->m[IDEMIP_ICMP6_OFF_MLD2_FLAGS] & IDEMIP_ICMP6_MLD2_QRV_MASK);
+}
+
+/**
+ * @brief The Querier's Query Interval in seconds, out of the QQIC.
+ *
+ * RFC 3810 sec 5.1.9: "If QQIC < 128, QQI = QQIC". At or above it the code is "|1| exp | mant |",
+ * three bits of exp and four of mant, and "QQI = (mant | 0x10) << (exp + 3)".
+ */
+EMBED_INLINE uint32_t icmp6_mld2_qqi_s(const Icmp6Ctx *c)
+{
+    const uint32_t code = c->m[IDEMIP_ICMP6_OFF_MLD2_QQIC];
+    if (code < IDEMIP_ICMP6_MLD2_QQIC_EXP)
+    {
+        return code;
+    }
+    const uint32_t exp = (code >> 4) & 0x07u;
+    const uint32_t mant = code & 0x0Fu;
+    return (mant | 0x10u) << (exp + 3u);
+}
+
+/** @brief Number of Sources (N): it "specifies how many source addresses are present in the Query" (sec 5.1.10). */
+EMBED_INLINE uint16_t icmp6_mld2_nsrc(const Icmp6Ctx *c)
+{
+    return idemip_rd16(c->m + IDEMIP_ICMP6_OFF_MLD2_NSRC);
+}
+
+/** @brief The first Source Address, where it lies, with the others behind it (sec 5.1.11). */
+EMBED_INLINE const uint8_t *icmp6_mld2_sources(const Icmp6Ctx *c)
+{
+    return c->m + IDEMIP_ICMP6_OFF_MLD2_SOURCES;
 }
 
 // --- the Neighbor Discovery bodies (RFC 4861 sec 4.1 through sec 4.5) ------
@@ -360,8 +426,7 @@ EMBED_INLINE size_t icmp6_packet_too_big(const Icmp6Ctx *c)
 /** @brief Time Exceeded, sec 3.3: Type 3, Code 0 or 1, Unused zero. */
 EMBED_INLINE size_t icmp6_time_exceeded(const Icmp6Ctx *c)
 {
-    return idemip_icmp6_err_build(c->w, (uint8_t)IDEMIP_ICMP6_TIME_EXCEEDED, c->code, 0u, c->invoking,
-                                  c->invoking_len);
+    return idemip_icmp6_err_build(c->w, (uint8_t)IDEMIP_ICMP6_TIME_EXCEEDED, c->code, 0u, c->invoking, c->invoking_len);
 }
 
 /**
@@ -479,6 +544,31 @@ uint16_t idemip_icmp6_mld_max_resp(const uint8_t *m)
 const uint8_t *idemip_icmp6_mld_group(const uint8_t *m)
 {
     return EMBED_CALL(icmp6_mld_group, Icmp6Ctx, .m = m);
+}
+
+uint32_t idemip_icmp6_mld2_max_resp_ms(const uint8_t *m)
+{
+    return EMBED_CALL(icmp6_mld2_max_resp_ms, Icmp6Ctx, .m = m);
+}
+
+uint8_t idemip_icmp6_mld2_qrv(const uint8_t *m)
+{
+    return EMBED_CALL(icmp6_mld2_qrv, Icmp6Ctx, .m = m);
+}
+
+uint32_t idemip_icmp6_mld2_qqi_s(const uint8_t *m)
+{
+    return EMBED_CALL(icmp6_mld2_qqi_s, Icmp6Ctx, .m = m);
+}
+
+uint16_t idemip_icmp6_mld2_nsrc(const uint8_t *m)
+{
+    return EMBED_CALL(icmp6_mld2_nsrc, Icmp6Ctx, .m = m);
+}
+
+const uint8_t *idemip_icmp6_mld2_sources(const uint8_t *m)
+{
+    return EMBED_CALL(icmp6_mld2_sources, Icmp6Ctx, .m = m);
 }
 
 const uint8_t *idemip_icmp6_nd_target(const uint8_t *m)

@@ -3,18 +3,25 @@
 
 /**
  * @file mld6.h
- * @brief Multicast Listener Discovery, RFC 2710: which groups this node listens to, and when it
- *        answers a Query about them.
+ * @brief Multicast Listener Discovery, RFC 3810 with the RFC 2710 compatibility mode: which groups
+ *        this node listens to, from which sources, and when it reports them.
  *
- * One table across interfaces, an entry per group an interface listens to. RFC 2710 sec 5 gives a
- * group on an interface one of three states, and sec 4 runs a report delay timer over it.
+ * RFC 8504 sec 5.11: "Nodes that need to join multicast groups MUST support MLDv2 [RFC3810]." The
+ * listener part is the lightweight one of RFC 5790 sec 3.1, which "inherits the service interface
+ * model": INCLUDE (S,G) joins, and EXCLUDE only "for excluding null source-lists, which denotes a
+ * (*,G) join as used by IGMPv2/IGMPv1/MLDv1".
  *
- * Every deadline here is a millisecond, because sec 3.4 states Maximum Response Delay "in units of
- * milliseconds" and the clock this compares against is a millisecond clock. No conversion exists, so
- * no divide exists.
+ * One table across interfaces, an entry per group an interface listens to. Each interface has an
+ * RFC 3810 sec 8.2.1 Host Compatibility Mode. In MLDv1 mode an entry runs the three RFC 2710 sec 5
+ * states and the sec 4 report delay timer. In MLDv2 mode an entry runs the sec 6.1 Retransmission
+ * Timer and the sec 6.2 Multicast Address Timer, and the interface runs the sec 6.2 Interface Timer.
  *
- * The MLD message format is icmpv6.h's, whose types 130 through 132 sec 3.1 assigns. Nothing here
- * parses one.
+ * Every deadline here is a millisecond, because RFC 2710 sec 3.4 and RFC 3810 sec 5.1.3 both state
+ * the Maximum Response Delay in milliseconds and the clock this compares against is a millisecond
+ * clock.
+ *
+ * The caller builds the MLDv1 messages, whose 24 octets need nothing this table holds but the group.
+ * An MLDv2 Report carries the source lists this table holds, so @ref Mld6Ns::write builds its body.
  */
 
 #ifndef IDEMIP_MLD6_H
@@ -41,6 +48,7 @@ EMBED_BEGIN_DECLS
  *
  * "A node may be in one of three possible states with respect to any single IPv6 multicast address on
  * any single interface". Non-Listener "requires no storage in the node", so a cleared entry is in it.
+ * In MLDv2 mode a listened group reads Idle Listener, since no RFC 2710 timer runs there.
  */
 EMBED_ENUM_BYTE(IdemIpMld6State,
                 IDEMIP_MLD6_NON_LISTENER = 0,  ///< not listening to the address on the interface
@@ -49,65 +57,108 @@ EMBED_ENUM_BYTE(IdemIpMld6State,
 );
 
 /**
+ * @brief The filter mode of an interface record, RFC 3810 sec 4.2.
+ *
+ * sec 6.1: the "non-existent" state "is considered to have an INCLUDE filter mode and an empty source
+ * list", so INCLUDE is zero and a cleared entry holds it.
+ */
+EMBED_ENUM_BYTE(IdemIpMld6Mode,
+                IDEMIP_MLD6_INCLUDE = 0, ///< only the sources in the list
+                IDEMIP_MLD6_EXCLUDE,     ///< every source, since RFC 5790 keeps the list empty
+);
+
+/**
  * @brief What a membership call takes.
  *
- * @var Mld6GroupArgs::group  the sec 3.6 Multicast Address, IDEMIP_IP6_ADDR_LEN octets
- * @var Mld6GroupArgs::netif  the interface the node listens on
- * @var Mld6GroupArgs::now_ms the caller's monotonic millisecond count, which a join's sec 5 start
- *                            timer runs from
- * @var Mld6GroupArgs::rand   a random word, which a join draws its sec 5 delay out of: "If this is an
- *                            unsolicited Report, the timer is set to a delay value chosen uniformly
- *                            from the interval [0, [Unsolicited Report Interval] ]"
- * @var Mld6GroupArgs::done_always sec 4's Done optimization turned off. "If the node's most recent
- *                            Report message was suppressed by hearing another Report message, it MAY
- *                            send nothing ... If this optimization is implemented, it MUST be able to
- *                            be turned off but SHOULD default to on." Clear is that default, so a
- *                            leave after a suppressed Report sends nothing; set, the Done goes out for
- *                            every group sec 5 reports at all, and for none of the ones it forbids MLD
- *                            messages for.
+ * @var Mld6GroupArgs::group   the Multicast Address, IDEMIP_IP6_ADDR_LEN octets
+ * @var Mld6GroupArgs::sources @c nsrc source addresses of IDEMIP_IP6_ADDR_LEN octets each, back to
+ *                             back, for an INCLUDE listen
+ * @var Mld6GroupArgs::source  the Source Address of an arriving packet, which find tests against an
+ *                             INCLUDE list. Null tests nothing.
+ * @var Mld6GroupArgs::now_ms  the caller's monotonic millisecond count
+ * @var Mld6GroupArgs::rand    a random word, which a join or a listen draws its delay out of
+ * @var Mld6GroupArgs::netif   the interface the node listens on
+ * @var Mld6GroupArgs::mode    the filter mode a listen asks for
+ * @var Mld6GroupArgs::nsrc    sources at @c sources
+ * @var Mld6GroupArgs::done_always RFC 2710 sec 4's Done optimization turned off. "If the node's most
+ *                             recent Report message was suppressed by hearing another Report message,
+ *                             it MAY send nothing ... If this optimization is implemented, it MUST be
+ *                             able to be turned off but SHOULD default to on." Clear is that default,
+ *                             so a leave after a suppressed Report sends nothing; set, the Done goes
+ *                             out for every group sec 5 reports at all.
  */
 typedef struct
 {
     const uint8_t *group;
+    const uint8_t *sources;
+    const uint8_t *source;
     uint32_t now_ms;
     uint32_t rand;
     uint8_t netif;
+    IdemIpMld6Mode mode;
+    uint8_t nsrc;
     embed_bool done_always;
 } Mld6GroupArgs;
 
 /**
- * @brief What an arriving Query takes (RFC 2710 sec 4).
+ * @brief What an arriving Query takes (RFC 2710 sec 4, RFC 3810 sec 6.2).
  *
- * sec 3.6: the Multicast Address field "is set to zero when sending a General Query, and set to a
- * specific IPv6 multicast address when sending a Multicast-Address-Specific Query". sec 4 sets each
- * timer "to a different random value, using the highest clock granularity available on the node,
- * selected from the range [0, Maximum Response Delay]".
+ * The Multicast Address field "is set to zero when sending a General Query". RFC 3810 sec 8.1 tells
+ * the versions apart by length: "MLDv1 Query: length = 24 octets", "MLDv2 Query: length >= 28 octets".
  *
  * @var Mld6QueryArgs::group       the queried group, unread when @p general
- * @var Mld6QueryArgs::max_resp_ms the sec 3.4 Maximum Response Delay, in milliseconds
- * @var Mld6QueryArgs::rand        a random word the caller supplies, from which the delay over
- *                                 [0, Maximum Response Delay] is drawn
+ * @var Mld6QueryArgs::sources     @c nsrc source addresses an MLDv2 Query names, back to back
+ * @var Mld6QueryArgs::max_resp_ms the Maximum Response Delay in milliseconds. For an MLDv2 Query this
+ *                                 is the sec 5.1.3 delay that icmp6_mld.max_resp_ms decodes.
+ * @var Mld6QueryArgs::qqi_s       the sec 5.1.9 Querier's Query Interval in seconds, zero for none
+ * @var Mld6QueryArgs::rand        a random word the caller supplies, from which each delay is drawn
  * @var Mld6QueryArgs::now_ms      the millisecond clock the drawn delay is added to
+ * @var Mld6QueryArgs::nsrc        the sec 5.1.10 Number of Sources
  * @var Mld6QueryArgs::netif       the interface the Query arrived on
- * @var Mld6QueryArgs::general     the Multicast Address field was zero, so the Query "applies to all
- *                                 multicast addresses on the interface from which the Query is
- *                                 received"
+ * @var Mld6QueryArgs::qrv         the sec 5.1.8 QRV, zero for none
+ * @var Mld6QueryArgs::general     the Multicast Address field was zero
+ * @var Mld6QueryArgs::v2          the Query was at least 28 octets, an MLDv2 Query
  */
 typedef struct
 {
     const uint8_t *group;
+    const uint8_t *sources;
     uint32_t max_resp_ms;
+    uint32_t qqi_s;
     uint32_t rand;
     uint32_t now_ms;
+    uint16_t nsrc;
     uint8_t netif;
+    uint8_t qrv;
     embed_bool general;
+    embed_bool v2;
 } Mld6QueryArgs;
 
-/** @brief What a sweep takes: the millisecond clock every deadline is compared against. */
+/**
+ * @brief What a sweep takes.
+ *
+ * @var Mld6TickArgs::now_ms the millisecond clock every deadline is compared against
+ * @var Mld6TickArgs::rand   a random word, which a sec 6.1 retransmission draws its next delay out of
+ */
 typedef struct
 {
     uint32_t now_ms;
+    uint32_t rand;
 } Mld6TickArgs;
+
+/**
+ * @brief Where @ref Mld6Ns::write puts the Report.
+ *
+ * @var Mld6WriteArgs::out the ICMPv6 message, from its Type octet
+ * @var Mld6WriteArgs::cap octets at @c out. RFC 3810 sec 5.2.15 sizes a Report by "the MTU of the
+ *                         link on which it will be sent", less the IPv6 header and the Hop-by-Hop
+ *                         Options header that carries the Router Alert.
+ */
+typedef struct
+{
+    uint8_t *out;
+    size_t cap;
+} Mld6WriteArgs;
 
 /**
  * @brief The operands and results of a call, in the caller's borrow.
@@ -118,33 +169,52 @@ typedef struct
  * @var Mld6Io::group_args    the group a membership call names
  * @var Mld6Io::query_args    the arriving Query
  * @var Mld6Io::tick_args     the clock a sweep ages against
+ * @var Mld6Io::write_args    where a write puts the Report
  * @var Mld6Io::status        what the call reports: OK, BUSY, or ERR
  * @var Mld6Io::group         the group address, IDEMIP_IP6_ADDR_LEN octets where it lies
+ * @var Mld6Io::dest          the Destination Address of the Report a write built, FF02::16 by RFC 3810
+ *                            sec 5.2.14
+ * @var Mld6Io::out_len       octets a write put at @ref Mld6WriteArgs::out
  * @var Mld6Io::deadline_ms   when that group's report delay timer fires
  * @var Mld6Io::index         the entry the call touched, or IDEMIP_MLD6_NONE
- * @var Mld6Io::state         that group's sec 5 state
+ * @var Mld6Io::state         that group's RFC 2710 sec 5 state
+ * @var Mld6Io::mode          that group's RFC 3810 sec 4.2 filter mode
+ * @var Mld6Io::nsrc          sources in that group's INCLUDE list
  * @var Mld6Io::netif         the interface that entry belongs to
- * @var Mld6Io::expired       report delay timers a sweep fired
+ * @var Mld6Io::expired       timers a sweep found due
  * @var Mld6Io::last_reporter this node sent the last Report for that group
- * @var Mld6Io::send_report   a Report goes out for @ref Mld6Io::group, to the group itself
- * @var Mld6Io::send_done     a Done goes out for @ref Mld6Io::group, to the all-routers address
+ * @var Mld6Io::v1            that interface's Host Compatibility Mode is MLDv1
+ * @var Mld6Io::send_report   an MLDv1 Report goes out for @ref Mld6Io::group, to the group itself
+ * @var Mld6Io::send_done     an MLDv1 Done goes out for @ref Mld6Io::group, to the all-routers address
+ * @var Mld6Io::send_v2       an MLDv2 Report is owed on @ref Mld6Io::netif: call write before the next
+ *                            call into this table
+ * @var Mld6Io::more          the Report a write built holds part of a General Query response, and the
+ *                            next write holds more of it
  */
 typedef struct
 {
     Mld6GroupArgs group_args;
     Mld6QueryArgs query_args;
     Mld6TickArgs tick_args;
+    Mld6WriteArgs write_args;
 
     IdemIpStatus status;
     const uint8_t *group;
+    const uint8_t *dest;
+    size_t out_len;
     uint32_t deadline_ms;
     uint8_t index;
     IdemIpMld6State state;
+    IdemIpMld6Mode mode;
+    uint8_t nsrc;
     uint8_t netif;
     uint8_t expired;
     embed_bool last_reporter;
+    embed_bool v1;
     embed_bool send_report;
     embed_bool send_done;
+    embed_bool send_v2;
+    embed_bool more;
 } Mld6Io;
 
 // ---------------------------------------------------------------------------
@@ -166,42 +236,56 @@ typedef struct
 #define IDEMIP_MLD6_IO(w) ((Mld6Io *)(void *)((w) + IDEMIP_MLD6_OFF_IO))
 
 /**
- * @brief The group membership table, RFC 2710.
+ * @brief The group membership table, RFC 3810 and RFC 2710.
  *
  *   Mld6.clear(work);
  *   IDEMIP_MLD6_IO(work)->group_args.group = solicited_node;
  *   IDEMIP_MLD6_IO(work)->group_args.netif = 0u;
  *   Mld6.join(work);
+ *   if (IDEMIP_MLD6_IO(work)->send_v2) { Mld6.write(work); ... }
  *   if (IDEMIP_MLD6_IO(work)->send_report) { ... }
  *
- * @c work is IDEMIP_MLD6_BORROW bytes the CALLER took, at an address it knows. It is
- * not held past the call, so nothing here aliases it. The borrow IS the
- * instance, so two tables are two borrows and share not one byte.
+ * @c work is IDEMIP_MLD6_BORROW bytes the CALLER took, at an address it knows. It is not held past the
+ * call, so nothing here aliases it. The borrow IS the instance, so two tables are two borrows and
+ * share not one byte.
  *
  * A borrow is refused until @ref Mld6Ns::clear has run on it: clear zeroes every region above and
  * leaves one nonzero octet in the context region, the mark that says these bytes are this module's.
- * It does not touch the operand block.
+ * It does not touch the operand block. A cleared interface is in MLDv2 mode, as RFC 3810 sec 8.2.1
+ * leaves it until an MLDv1 Query arrives.
  *
- * Nothing here blocks. A table with no free entry reports IDEMIP_BUSY, since an entry frees when the
- * node stops listening. A bad argument or a group that is not listened to reports IDEMIP_ERR.
+ * Nothing here blocks. A table with no free entry, or a source change that the sec 6.1 Retransmission
+ * List has no room for, reports IDEMIP_BUSY, since both free with time. A bad argument or a group that
+ * is not listened to reports IDEMIP_ERR.
+ *
+ * The interface record is the caller's to derive from its sockets, by the RFC 3810 sec 4.2 rules: the
+ * union of every INCLUDE list, or EXCLUDE when any socket holds EXCLUDE. RFC 5790 sec 3.1 keeps that
+ * EXCLUDE list empty.
  *
  * @var Mld6Ns::clear     zero the context and the group table, and mark the borrow cleared
- * @var Mld6Ns::join      start listening, which sec 4 answers with an unsolicited Report
- * @var Mld6Ns::leave     stop listening, which sec 4 answers with a Done to FF02::2
- * @var Mld6Ns::find      the entry for a group on an interface, and its state and deadline
- * @var Mld6Ns::query_in  a Query arrived: set the sec 4 report delay timers it applies to
- * @var Mld6Ns::report_in another node's Report arrived, which sec 4 suppresses ours with
- * @var Mld6Ns::tick      fire every report delay timer whose deadline has passed
+ * @var Mld6Ns::join      listen with EXCLUDE and no sources, the (*,G) join
+ * @var Mld6Ns::leave     delete the record of a group that the interface listens to
+ * @var Mld6Ns::listen    set the RFC 3810 sec 4.2 interface record a group holds
+ * @var Mld6Ns::find      the entry for a group on an interface, and whether it takes a source
+ * @var Mld6Ns::query_in  a Query arrived: set the timers it applies to
+ * @var Mld6Ns::report_in another node's MLDv1 Report arrived, which RFC 2710 sec 4 suppresses ours with
+ * @var Mld6Ns::tick      fire one due timer, and count every timer due
+ * @var Mld6Ns::write     build the MLDv2 Report the last call owes
+ * @var Mld6Ns::resend    report every group of an interface again, as RFC 3810 sec 5.2.13 asks once a
+ *                        valid link-local address is available
  */
 typedef struct
 {
     void (*const clear)(uint8_t *work);
     void (*const join)(uint8_t *work);
     void (*const leave)(uint8_t *work);
+    void (*const listen)(uint8_t *work);
     void (*const find)(uint8_t *work);
     void (*const query_in)(uint8_t *work);
     void (*const report_in)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const write)(uint8_t *work);
+    void (*const resend)(uint8_t *work);
 } Mld6Ns;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -210,10 +294,13 @@ typedef struct
 void idemip_mld6_clear(uint8_t *work);
 void idemip_mld6_join(uint8_t *work);
 void idemip_mld6_leave(uint8_t *work);
+void idemip_mld6_listen(uint8_t *work);
 void idemip_mld6_find(uint8_t *work);
 void idemip_mld6_query_in(uint8_t *work);
 void idemip_mld6_report_in(uint8_t *work);
 void idemip_mld6_tick(uint8_t *work);
+void idemip_mld6_write(uint8_t *work);
+void idemip_mld6_resend(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -228,10 +315,13 @@ void idemip_mld6_tick(uint8_t *work);
 EMBED_TABLE_STORAGE Mld6Ns Mld6 EMBED_UNUSED = {.clear = idemip_mld6_clear,
                                                 .join = idemip_mld6_join,
                                                 .leave = idemip_mld6_leave,
+                                                .listen = idemip_mld6_listen,
                                                 .find = idemip_mld6_find,
                                                 .query_in = idemip_mld6_query_in,
                                                 .report_in = idemip_mld6_report_in,
-                                                .tick = idemip_mld6_tick};
+                                                .tick = idemip_mld6_tick,
+                                                .write = idemip_mld6_write,
+                                                .resend = idemip_mld6_resend};
 // RFC 2710 sec 3 draws Type, Code, Checksum, Maximum Response Delay and Reserved above the 16-octet
 // Multicast Address, which is the 24 octets sec 3.7 bounds a message at.
 EMBED_STATIC_ASSERT(IDEMIP_MLD6_MSG_LEN == 8u + IDEMIP_IP6_ADDR_LEN,

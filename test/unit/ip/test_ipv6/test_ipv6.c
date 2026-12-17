@@ -632,6 +632,49 @@ void test_walk_steps_over_hop_by_hop_options_when_it_is_first(void)
     TEST_ASSERT_EQUAL_size_t(48u, c.offset);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_ICMPV6, c.next_hdr);
     TEST_ASSERT_EQUAL_UINT16(1u, c.hops);
+    TEST_ASSERT_FALSE_MESSAGE(c.alert, "a header of PadN alone holds no Router Alert");
+}
+
+// One eight-octet extension header of type nh after the IPv6 header, with these six option octets.
+static IdemIpIp6Chain walk_options(uint8_t nh, const uint8_t opts[6])
+{
+    size_t at = lay_hdr(nh, 16u);
+    lay_ext(at, IDEMIP_IP6_NH_ICMPV6, 0u);
+    for (size_t j = 0u; j < 6u; j++)
+    {
+        pkt[at + 2u + j] = opts[j];
+    }
+    return idemip_ip6_walk(pkt, at + 16u);
+}
+
+// RFC 2711 sec 2.1: the Router Alert has "the value 5 in the remaining five bits" and "length = 2", and
+// it sits in a Hop-by-Hop Options header. "The first three bits of the first byte are zero", so a node
+// that does not read it skips it. RFC 3810 sec 6.2 asks whether a Query carried one, so the walk reports
+// it. An option of type 5 with another length is not this option, and one in a Destination Options
+// header is not where sec 2.1 puts it.
+void test_walk_reports_a_router_alert_in_hop_by_hop_options(void)
+{
+    static const uint8_t alert[6] = {IDEMIP_IP6_OPT_ROUTER_ALERT, 2u, 0u, 0u, IDEMIP_IP6_OPT_PADN, 0u};
+    static const uint8_t after_pad1[6] = {IDEMIP_IP6_OPT_PAD1, IDEMIP_IP6_OPT_ROUTER_ALERT, 2u, 0u, 0u,
+                                          IDEMIP_IP6_OPT_PAD1};
+    static const uint8_t long_one[6] = {IDEMIP_IP6_OPT_ROUTER_ALERT, 4u, 0u, 0u, 0u, 0u};
+
+    IdemIpIp6Chain c = walk_options(IDEMIP_IP6_NH_HOPOPT, alert);
+    TEST_ASSERT_TRUE(c.ok);
+    TEST_ASSERT_FALSE(c.refused);
+    TEST_ASSERT_TRUE(c.alert);
+
+    c = walk_options(IDEMIP_IP6_NH_HOPOPT, after_pad1);
+    TEST_ASSERT_TRUE_MESSAGE(c.alert, "a Router Alert after a Pad1 was missed");
+
+    c = walk_options(IDEMIP_IP6_NH_HOPOPT, long_one);
+    TEST_ASSERT_TRUE(c.ok);
+    TEST_ASSERT_FALSE_MESSAGE(c.refused, "an option whose action bits are 00 is skipped");
+    TEST_ASSERT_FALSE_MESSAGE(c.alert, "a type 5 option of length 4 is not a Router Alert");
+
+    c = walk_options(IDEMIP_IP6_NH_DSTOPTS, alert);
+    TEST_ASSERT_TRUE(c.ok);
+    TEST_ASSERT_FALSE_MESSAGE(c.alert, "a Router Alert outside Hop-by-Hop Options was reported");
 }
 
 // sec 4: "The same action should be taken if a node encounters a Next Header value of zero in any

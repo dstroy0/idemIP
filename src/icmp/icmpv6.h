@@ -76,13 +76,24 @@ typedef struct
 } Icmp6ClassNs;
 EMBED_TABLE_LAYOUT(Icmp6ClassNs, is_nd, is_mld, nd_hdr_len);
 
-/** @brief The Multicast Listener Discovery body, RFC 2710 sec 3. One shape for all three types. */
+/**
+ * @brief The Multicast Listener Discovery body, RFC 2710 sec 3, and the fields RFC 3810 sec 5.1 adds
+ *        to the Query.
+ *
+ * The five MLDv2 reads are valid only over a Query of at least IDEMIP_ICMP6_MLD2_QUERY_LEN octets,
+ * and @c sources only over the Number of Sources it carries.
+ */
 typedef struct
 {
     uint16_t (*max_resp)(const uint8_t *m);
     const uint8_t *(*group)(const uint8_t *m);
+    uint32_t (*max_resp_ms)(const uint8_t *m);
+    uint8_t (*qrv)(const uint8_t *m);
+    uint32_t (*qqi_s)(const uint8_t *m);
+    uint16_t (*nsrc)(const uint8_t *m);
+    const uint8_t *(*sources)(const uint8_t *m);
 } Icmp6MldNs;
-EMBED_TABLE_LAYOUT(Icmp6MldNs, max_resp, group);
+EMBED_TABLE_LAYOUT(Icmp6MldNs, max_resp, group, max_resp_ms, qrv, qqi_s, nsrc, sources);
 
 /** @brief The Neighbor Discovery bodies, RFC 4861 sec 4.1 through sec 4.5. */
 typedef struct
@@ -147,6 +158,11 @@ size_t idemip_icmp6_nd_hdr_len(uint8_t type);
 
 uint16_t idemip_icmp6_mld_max_resp(const uint8_t *m);
 const uint8_t *idemip_icmp6_mld_group(const uint8_t *m);
+uint32_t idemip_icmp6_mld2_max_resp_ms(const uint8_t *m);
+uint8_t idemip_icmp6_mld2_qrv(const uint8_t *m);
+uint32_t idemip_icmp6_mld2_qqi_s(const uint8_t *m);
+uint16_t idemip_icmp6_mld2_nsrc(const uint8_t *m);
+const uint8_t *idemip_icmp6_mld2_sources(const uint8_t *m);
 
 const uint8_t *idemip_icmp6_nd_target(const uint8_t *m);
 const uint8_t *idemip_icmp6_rd_dest(const uint8_t *m);
@@ -201,6 +217,11 @@ EMBED_TABLE_STORAGE Icmp6ClassNs icmp6_class EMBED_UNUSED = {
 EMBED_TABLE_STORAGE Icmp6MldNs icmp6_mld EMBED_UNUSED = {
     .max_resp = idemip_icmp6_mld_max_resp,
     .group = idemip_icmp6_mld_group,
+    .max_resp_ms = idemip_icmp6_mld2_max_resp_ms,
+    .qrv = idemip_icmp6_mld2_qrv,
+    .qqi_s = idemip_icmp6_mld2_qqi_s,
+    .nsrc = idemip_icmp6_mld2_nsrc,
+    .sources = idemip_icmp6_mld2_sources,
 };
 
 EMBED_TABLE_STORAGE Icmp6NdNs icmp6_nd EMBED_UNUSED = {

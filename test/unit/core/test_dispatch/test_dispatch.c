@@ -119,7 +119,8 @@ static const uint8_t g_bcast_mac[IDEMIP_MAC_LEN] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF
 // RFC 3849: 2001:DB8::/32 is "for use in documentation".
 static const uint8_t g_ip6_any[IDEMIP_IP6_ADDR_LEN] = {0};
 static const uint8_t g_local_ip6[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
-static const uint8_t g_remote_ip6[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09};
+static const uint8_t g_remote_ip6[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0,
+                                                          0,    0,    0,    0,    0, 0, 0, 0x09};
 // The same remote at link-local scope. RFC 2710 sec 5 makes an MLD Query or Report valid only from
 // a link-local source.
 static const uint8_t g_remote_ll6[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09};
@@ -790,8 +791,8 @@ void test_a_discarded_priority_tagged_frame_records_zero_not_the_sentinel(void)
 void test_the_reserved_vid_is_an_error_not_a_policy_discard(void)
 {
     if_tagged(work_a, 0u, VID_OURS);
-    size_t off = build_eth_tagged_raw(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4,
-                                      (uint16_t)IDEMIP_VLAN_VID_RESERVED);
+    size_t off =
+        build_eth_tagged_raw(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4, (uint16_t)IDEMIP_VLAN_VID_RESERVED);
     size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_VLAN_RESERVED, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -803,8 +804,8 @@ void test_the_reserved_vid_is_an_error_not_a_policy_discard(void)
 // this interface is configured.
 void test_the_reserved_vid_is_refused_on_an_untagged_interface(void)
 {
-    size_t off = build_eth_tagged_raw(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4,
-                                      (uint16_t)IDEMIP_VLAN_VID_RESERVED);
+    size_t off =
+        build_eth_tagged_raw(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4, (uint16_t)IDEMIP_VLAN_VID_RESERVED);
     size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_VLAN_RESERVED, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -1163,7 +1164,6 @@ void test_an_igmp_query_with_a_good_checksum_is_processed(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
 }
 
-
 // The report delay a Query arms, and where it comes from. RFC 2236 sec 3: "When a host receives a
 // General Query, it sets delay timers for each group ... of which it is a member on the interface
 // from which it received the query. Each timer is set to a different random value, using the highest
@@ -1231,9 +1231,8 @@ void test_the_igmp_report_delay_is_drawn_from_the_random_word_and_not_the_clock(
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     const uint32_t high = igmp_deadline(group);
 
-    TEST_ASSERT_TRUE_MESSAGE(low != high,
-                             "one clock and two random words drew the same delay: the draw is not "
-                             "reading the word");
+    TEST_ASSERT_TRUE_MESSAGE(low != high, "one clock and two random words drew the same delay: the draw is not "
+                                          "reading the word");
 
     // Both inside sec 3's range, and the second past its middle. The clock the caller supplies is
     // 1000 ms, whose high half is zero, so a path drawing from it lands one millisecond out however
@@ -1469,8 +1468,7 @@ void test_the_all_hosts_group_is_this_node_s_whether_or_not_it_joined_one(void)
     join_group(0xE0000102u);
 
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, IDEMIP_IGMP_ALL_SYSTEMS, IDEMIP_IGMP_MSG_LEN,
-                    0u);
+    off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, IDEMIP_IGMP_ALL_SYSTEMS, IDEMIP_IGMP_MSG_LEN, 0u);
     size_t end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, 0u); // group zero: General
 
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -1510,8 +1508,7 @@ void test_a_bad_udp_checksum_is_discarded(void)
     size_t end = build_udp(g_frame, off, 4000u, 4001u, 4u);
     seal_udp4(g_frame, off, REMOTE_IP4, LOCAL_IP4);
     // One bit of the sealed sum, so the field is non-zero and wrong.
-    idemip_wr16(g_frame + off + IDEMIP_UDP_OFF_CKSUM,
-                (uint16_t)(idemip_udp_cksum(g_frame + off) ^ 0x0001u));
+    idemip_wr16(g_frame + off + IDEMIP_UDP_OFF_CKSUM, (uint16_t)(idemip_udp_cksum(g_frame + off) ^ 0x0001u));
 
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -1610,8 +1607,7 @@ void test_an_icmp_echo_counts_itself_by_message_and_by_type(void)
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_ICMP4_IN_MSGS), "icmpInMsgs counted nothing");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_ICMP4_IN_ECHOS), "icmpInEchos counted nothing");
     TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_ICMP4_IN_ERRORS));
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_ICMP4_IN_ECHO_REPS),
-                                     "an Echo was counted as an Echo Reply");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_ICMP4_IN_ECHO_REPS), "an Echo was counted as an Echo Reply");
 }
 
 // RFC 2011 gives each Type its own counter, and dispatch counts the type of every message icmp_in
@@ -1724,8 +1720,7 @@ void test_the_echo_reply_this_path_builds_takes_its_two_out_counters(void)
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_SEND) != 0u,
                              "the request built no reply, so this case counts nothing either way");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_ICMP4_OUT_MSGS), "icmpOutMsgs counted nothing");
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_ICMP4_OUT_ECHO_REPS),
-                                     "icmpOutEchoReps counted nothing");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_ICMP4_OUT_ECHO_REPS), "icmpOutEchoReps counted nothing");
 
     // An Echo Reply arriving is an ICMPv4 message this path does not answer, so the two stay where
     // they are: the counters attach to what dispatch built and not to what it saw.
@@ -1849,7 +1844,6 @@ void test_an_unclaimed_ipv6_next_header_counts_unknown_protos(void)
     TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_UNKNOWN_PROTOS));
 }
 #endif
-
 
 #if IDEMIP_ENABLE_IPV6
 // RFC 3542 sec 3.1: "the application must set the new IPV6_CHECKSUM socket option to have the kernel
@@ -2253,8 +2247,7 @@ static size_t build_ip6_atomic_icmp6(uint8_t *f, size_t off, uint8_t type)
 {
     const size_t fh = off + IDEMIP_IPV6_HDR_LEN;
     const size_t msg_len = 8u;
-    (void)build_ip6(f, off, IDEMIP_IP6_NH_FRAGMENT, g_remote_ip6, g_local_ip6,
-                    IDEMIP_IP6_FRAG_HDR_LEN + msg_len);
+    (void)build_ip6(f, off, IDEMIP_IP6_NH_FRAGMENT, g_remote_ip6, g_local_ip6, IDEMIP_IP6_FRAG_HDR_LEN + msg_len);
     idemip_ip6_frag_build(f + fh, IDEMIP_IP6_NH_ICMPV6, 0u, EMBED_FALSE, 0x12345678u);
     const size_t m = fh + IDEMIP_IP6_FRAG_HDR_LEN;
     for (size_t i = 0u; i < msg_len; i++)
@@ -2330,8 +2323,7 @@ void test_a_second_hop_by_hop_header_is_a_header_error(void)
 static size_t build_ip6_routing(uint8_t *f, size_t off, uint8_t segs_left)
 {
     const size_t rt = off + IDEMIP_IPV6_HDR_LEN;
-    (void)build_ip6(f, off, IDEMIP_IP6_NH_ROUTING, g_remote_ip6, g_local_ip6,
-                    IDEMIP_IP6_EXT_UNIT + IDEMIP_UDP_HDR_LEN);
+    (void)build_ip6(f, off, IDEMIP_IP6_NH_ROUTING, g_remote_ip6, g_local_ip6, IDEMIP_IP6_EXT_UNIT + IDEMIP_UDP_HDR_LEN);
     f[rt + IDEMIP_IP6_EXT_OFF_NEXT_HDR] = IDEMIP_IP6_NH_UDP;
     f[rt + IDEMIP_IP6_EXT_OFF_LEN] = 0u; // 8 octets, the header alone
     f[rt + IDEMIP_IP6_RT_OFF_TYPE] = 43u;
@@ -2392,8 +2384,7 @@ void test_a_routing_header_with_no_segments_left_is_ignored(void)
 static size_t build_ip6_dstopts(uint8_t *f, size_t off, uint8_t opt_type)
 {
     const size_t dh = off + IDEMIP_IPV6_HDR_LEN;
-    (void)build_ip6(f, off, IDEMIP_IP6_NH_DSTOPTS, g_remote_ip6, g_local_ip6,
-                    IDEMIP_IP6_EXT_UNIT + IDEMIP_UDP_HDR_LEN);
+    (void)build_ip6(f, off, IDEMIP_IP6_NH_DSTOPTS, g_remote_ip6, g_local_ip6, IDEMIP_IP6_EXT_UNIT + IDEMIP_UDP_HDR_LEN);
     f[dh + IDEMIP_IP6_EXT_OFF_NEXT_HDR] = IDEMIP_IP6_NH_UDP;
     f[dh + IDEMIP_IP6_EXT_OFF_LEN] = 0u; // 8 octets, the header alone
     f[dh + 2u] = opt_type;
@@ -2596,8 +2587,7 @@ void test_the_icmpv6_echo_reply_this_path_builds_takes_its_two_out_counters(void
 
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_SEND) != 0u,
                              "the request built no reply, so this case counts nothing either way");
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_ICMP6_OUT_MSGS),
-                                     "ipv6IfIcmpOutMsgs counted nothing");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_ICMP6_OUT_MSGS), "ipv6IfIcmpOutMsgs counted nothing");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_ICMP6_OUT_ECHO_REPLIES),
                                      "ipv6IfIcmpOutEchoReplies counted nothing");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_ICMP4_OUT_MSGS),
@@ -2727,8 +2717,7 @@ void test_a_bad_udp_checksum_is_discarded_over_ipv6(void)
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, IDEMIP_UDP_HDR_LEN);
     size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, off, g_remote_ip6, g_local_ip6);
-    idemip_wr16(g_frame + off + IDEMIP_UDP_OFF_CKSUM,
-                (uint16_t)(idemip_udp_cksum(g_frame + off) ^ 0x0001u));
+    idemip_wr16(g_frame + off + IDEMIP_UDP_OFF_CKSUM, (uint16_t)(idemip_udp_cksum(g_frame + off) ^ 0x0001u));
 
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_DISPATCH_IO(work_a)->drop);
@@ -2782,8 +2771,7 @@ void test_an_ipv6_version_that_is_not_six_is_a_header_error(void)
     g_frame[ip] = (uint8_t)((g_frame[ip] & 0x0Fu) | 0x40u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_DISPATCH_IO(work_a)->drop);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_IP6_IN_HDR_ERRORS),
-                                     "ipv6IfStatsInHdrErrors counted nothing");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_IP6_IN_HDR_ERRORS), "ipv6IfStatsInHdrErrors counted nothing");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_IP6_IN_TRUNCATED_PKTS),
                                      "a malformed header was counted as a truncated frame");
 }
@@ -2871,7 +2859,6 @@ void test_the_solicited_node_address_of_our_own_is_local(void)
                              "a solicited-node group this node did not join is not its own");
 }
 
-
 // --- RFC 4861 Neighbor Discovery and RFC 2710 MLD ----------------------------
 // These are ICMPv6 types this library implements, so RFC 4443 sec 2.4 (b)'s silent discard of an
 // informational message "of unknown type" is not theirs. icmp6_in answers Echo and nothing else, so
@@ -2883,7 +2870,27 @@ static size_t build_icmp6_msg(uint8_t *f, size_t off, uint8_t type, const uint8_
                               size_t msg_len)
 {
     size_t ip = off;
-    off = build_ip6(f, off, IDEMIP_IP6_NH_ICMPV6, src, dst, msg_len);
+    // RFC 2710 sec 3: "All MLD messages described in this document are sent with a link-local IPv6
+    // Source Address, an IPv6 Hop Limit of 1, and an IPv6 Router Alert option [RTR-ALERT] in a
+    // Hop-by-Hop Options header." RFC 3810 sec 5 says the same of MLDv2. The header here is eight
+    // octets: the Router Alert option, then a PadN of two.
+    if (idemip_icmp6_is_mld(type))
+    {
+        off = build_ip6(f, off, IDEMIP_IP6_NH_HOPOPT, src, dst, IDEMIP_IP6_EXT_UNIT + msg_len);
+        f[off + IDEMIP_IP6_EXT_OFF_NEXT_HDR] = IDEMIP_IP6_NH_ICMPV6;
+        f[off + IDEMIP_IP6_EXT_OFF_LEN] = 0u;
+        f[off + 2u] = IDEMIP_IP6_OPT_ROUTER_ALERT;
+        f[off + 3u] = IDEMIP_IP6_OPT_ROUTER_ALERT_LEN;
+        f[off + 4u] = 0u; // RFC 2711 sec 2.1 Value 0: "Datagram contains a Multicast Listener Discovery message"
+        f[off + 5u] = 0u;
+        f[off + 6u] = IDEMIP_IP6_OPT_PADN;
+        f[off + 7u] = 0u;
+        off += IDEMIP_IP6_EXT_UNIT;
+    }
+    else
+    {
+        off = build_ip6(f, off, IDEMIP_IP6_NH_ICMPV6, src, dst, msg_len);
+    }
     // RFC 4861 sec 6.1.1, sec 6.1.2, sec 7.1.1, sec 7.1.2 and sec 8.1 all require 255 of the five ND
     // types, and RFC 2710 sec 3 sends its three with 1. A frame built any other way is one a
     // neighbor never sent, so the valid cases here carry what the RFC that owns the type states.
@@ -2928,9 +2935,8 @@ void test_a_neighbor_solicitation_reaches_the_neighbor_discovery_module(void)
                              "the solicitation must reach the module that answers it");
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_ND, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
     // where the caller reads the Target Address from
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_local_ip6,
-                                  idemip_icmp6_nd_target(g_frame + IDEMIP_DISPATCH_IO(work_a)->payload_off),
-                                  IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(
+        g_local_ip6, idemip_icmp6_nd_target(g_frame + IDEMIP_DISPATCH_IO(work_a)->payload_off), IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_ICMP6_IN_MSGS));
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_ICMP6_IN_ERRORS),
                                      "a type this library implements is not an ICMP-specific error");
@@ -2976,8 +2982,7 @@ void test_a_router_advertisement_carrying_a_prefix_option_reaches_the_module(voi
     size_t len = (size_t)IDEMIP_ICMP6_RA_HDR_LEN + opt;
 
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg =
-        build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, g_remote_ip6, g_local_ip6, len);
+    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, g_remote_ip6, g_local_ip6, len);
     g_frame[msg + IDEMIP_ICMP6_OFF_RA_CUR_HOP] = 64u;
     idemip_wr16(g_frame + msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, 1800u);
     uint8_t *o = g_frame + msg + IDEMIP_ICMP6_RA_HDR_LEN;
@@ -3012,8 +3017,84 @@ void test_an_mld_query_reaches_the_group_module(void)
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_GROUP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind,
                                   "an MLD message belongs to the group table, as an IGMP one does");
-    TEST_ASSERT_EQUAL_UINT16(10000u,
-                             idemip_icmp6_mld_max_resp(g_frame + IDEMIP_DISPATCH_IO(work_a)->payload_off));
+    TEST_ASSERT_EQUAL_UINT16(10000u, idemip_icmp6_mld_max_resp(g_frame + IDEMIP_DISPATCH_IO(work_a)->payload_off));
+}
+
+// A Query to this node from a link-local source, msg_len octets long, sealed. Returns its end.
+static size_t build_mld_query(size_t msg_len, uint16_t nsrc)
+{
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_remote_ll6, g_local_ip6, msg_len);
+    if (msg_len >= (size_t)IDEMIP_ICMP6_MLD2_QUERY_LEN)
+    {
+        idemip_wr16(g_frame + msg + IDEMIP_ICMP6_OFF_MLD2_NSRC, nsrc);
+    }
+    seal_icmp6(g_frame, msg, msg_len, g_remote_ll6, g_local_ip6);
+    return msg + msg_len;
+}
+
+// RFC 3810 sec 6.2: "Upon reception of an MLD message that contains a Query, the node checks if the
+// source address of the message is a valid link-local address, if the Hop Limit is set to 1, and if
+// the Router Alert option is present in the Hop-By-Hop Options header of the IPv6 packet. If any of
+// these checks fails, the packet is dropped."
+void test_an_mld_query_without_hop_limit_1_or_a_router_alert_is_dropped(void)
+{
+    const size_t ip = IDEMIP_ETH_HDR_LEN;
+    const size_t hbh = ip + IDEMIP_IPV6_HDR_LEN;
+
+    size_t end = build_mld_query(IDEMIP_ICMP6_MLD_MSG_LEN, 0u);
+    idemip_ip6_set_hop_limit(g_frame + ip, 2u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_DISPATCH_IO(work_a)->drop,
+                                  "a Query with a Hop Limit of 2 was taken");
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_ICMP6_IN_ERRORS));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_DISCARDS));
+
+    // The Router Alert becomes a PadN of the same four octets, so the header holds no option at all.
+    end = build_mld_query(IDEMIP_ICMP6_MLD_MSG_LEN, 0u);
+    g_frame[hbh + 2u] = IDEMIP_IP6_OPT_PADN;
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_DISPATCH_IO(work_a)->drop,
+                                  "a Query with no Router Alert was taken");
+    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u);
+
+    // sec 6.2 puts the checks on a Query alone, so a Report with no Router Alert still reaches the table.
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_MLD_REPORT, g_remote_ll6, g_local_ip6,
+                                 IDEMIP_ICMP6_MLD_MSG_LEN);
+    g_frame[hbh + 2u] = IDEMIP_IP6_OPT_PADN;
+    seal_icmp6(g_frame, msg, IDEMIP_ICMP6_MLD_MSG_LEN, g_remote_ll6, g_local_ip6);
+    input(work_a, msg + IDEMIP_ICMP6_MLD_MSG_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
+}
+
+// RFC 3810 sec 8.1: "MLDv1 Query: length = 24 octets", "MLDv2 Query: length >= 28 octets", and "Query
+// messages that do not match any of the above conditions (e.g., a Query of length 26 octets) MUST be
+// silently ignored." sec 5.1.10's Number of Sources (N) says how many addresses follow, so a Query
+// shorter than they need is short too.
+void test_an_mld_query_of_a_length_rfc_3810_does_not_define_is_ignored(void)
+{
+    size_t end = build_mld_query(26u, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_DISPATCH_IO(work_a)->drop,
+                                  "a Query of length 26 octets was taken");
+
+    end = build_mld_query(IDEMIP_ICMP6_MLD2_QUERY_LEN, 1u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_DISPATCH_IO(work_a)->drop,
+                                  "a Query short of the source it names was taken");
+    TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_ICMP6_IN_ERRORS));
+
+    end = build_mld_query((size_t)IDEMIP_ICMP6_MLD2_QUERY_LEN + IDEMIP_IP6_ADDR_LEN, 1u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_GROUP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
+    TEST_ASSERT_EQUAL_UINT16(1u, idemip_icmp6_mld2_nsrc(g_frame + IDEMIP_DISPATCH_IO(work_a)->payload_off));
+
+    end = build_mld_query(IDEMIP_ICMP6_MLD2_QUERY_LEN, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop,
+                                  "an MLDv2 General Query of 28 octets was dropped");
 }
 
 // RFC 2710 sec 5: a Query or a Report is valid only from a link-local source. RFC 3590 sec 4: a Query
@@ -3065,8 +3146,7 @@ void test_every_neighbor_discovery_and_listener_type_takes_its_own_rfc_2466_coun
         size_t len;
         IdemIpStatsCounter id;
     } table[] = {
-        {(uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT, (size_t)IDEMIP_ICMP6_RS_HDR_LEN,
-         IDEMIP_STAT_ICMP6_IN_ROUTER_SOLICITS},
+        {(uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT, (size_t)IDEMIP_ICMP6_RS_HDR_LEN, IDEMIP_STAT_ICMP6_IN_ROUTER_SOLICITS},
         {(uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, (size_t)IDEMIP_ICMP6_RA_HDR_LEN,
          IDEMIP_STAT_ICMP6_IN_ROUTER_ADVERTISEMENTS},
         {(uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, (size_t)IDEMIP_ICMP6_NS_HDR_LEN,
@@ -3074,12 +3154,9 @@ void test_every_neighbor_discovery_and_listener_type_takes_its_own_rfc_2466_coun
         {(uint8_t)IDEMIP_ICMP6_NEIGHBOR_ADVERT, (size_t)IDEMIP_ICMP6_NA_HDR_LEN,
          IDEMIP_STAT_ICMP6_IN_NEIGHBOR_ADVERTISEMENTS},
         {(uint8_t)IDEMIP_ICMP6_REDIRECT, (size_t)IDEMIP_ICMP6_RD_HDR_LEN, IDEMIP_STAT_ICMP6_IN_REDIRECTS},
-        {(uint8_t)IDEMIP_ICMP6_MLD_QUERY, (size_t)IDEMIP_ICMP6_MLD_MSG_LEN,
-         IDEMIP_STAT_ICMP6_IN_GROUP_MEMB_QUERIES},
-        {(uint8_t)IDEMIP_ICMP6_MLD_REPORT, (size_t)IDEMIP_ICMP6_MLD_MSG_LEN,
-         IDEMIP_STAT_ICMP6_IN_GROUP_MEMB_RESPONSES},
-        {(uint8_t)IDEMIP_ICMP6_MLD_DONE, (size_t)IDEMIP_ICMP6_MLD_MSG_LEN,
-         IDEMIP_STAT_ICMP6_IN_GROUP_MEMB_REDUCTIONS},
+        {(uint8_t)IDEMIP_ICMP6_MLD_QUERY, (size_t)IDEMIP_ICMP6_MLD_MSG_LEN, IDEMIP_STAT_ICMP6_IN_GROUP_MEMB_QUERIES},
+        {(uint8_t)IDEMIP_ICMP6_MLD_REPORT, (size_t)IDEMIP_ICMP6_MLD_MSG_LEN, IDEMIP_STAT_ICMP6_IN_GROUP_MEMB_RESPONSES},
+        {(uint8_t)IDEMIP_ICMP6_MLD_DONE, (size_t)IDEMIP_ICMP6_MLD_MSG_LEN, IDEMIP_STAT_ICMP6_IN_GROUP_MEMB_REDUCTIONS},
     };
 
     for (size_t i = 0u; i < sizeof table / sizeof table[0]; i++)
@@ -3115,8 +3192,8 @@ void test_a_packet_too_big_takes_the_rfc_2466_counter_of_its_own(void)
     const size_t msg_len = (size_t)IDEMIP_ICMP6_ERR_HDR_LEN + quoted;
 
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG, g_remote_ip6, g_local_ip6,
-                                 msg_len);
+    size_t msg =
+        build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG, g_remote_ip6, g_local_ip6, msg_len);
     // sec 3.2's MTU field, and the invoking packet the error quotes: a datagram this node sent.
     idemip_wr32(g_frame + msg + IDEMIP_ICMP6_OFF_MTU, 1280u);
     size_t q = build_ip6(g_frame, msg + IDEMIP_ICMP6_ERR_HDR_LEN, IDEMIP_IP6_NH_UDP, g_local_ip6, g_remote_ip6,
@@ -3186,8 +3263,8 @@ void test_a_prohibited_destination_unreachable_counts_under_both_its_counters(vo
     const size_t msg_len = (size_t)IDEMIP_ICMP6_ERR_HDR_LEN + quoted;
 
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, g_remote_ip6, g_local_ip6,
-                                 msg_len);
+    size_t msg =
+        build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, g_remote_ip6, g_local_ip6, msg_len);
     g_frame[msg + IDEMIP_ICMP6_OFF_CODE] = IDEMIP_ICMP6_DU_PROHIBITED;
     size_t q = build_ip6(g_frame, msg + IDEMIP_ICMP6_ERR_HDR_LEN, IDEMIP_IP6_NH_UDP, g_local_ip6, g_remote_ip6,
                          IDEMIP_UDP_HDR_LEN);
@@ -3210,8 +3287,8 @@ void test_a_destination_unreachable_at_another_code_is_not_an_admin_prohibition(
     const size_t msg_len = (size_t)IDEMIP_ICMP6_ERR_HDR_LEN + quoted;
 
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, g_remote_ip6, g_local_ip6,
-                                 msg_len);
+    size_t msg =
+        build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, g_remote_ip6, g_local_ip6, msg_len);
     g_frame[msg + IDEMIP_ICMP6_OFF_CODE] = IDEMIP_ICMP6_DU_NO_ROUTE;
     size_t q = build_ip6(g_frame, msg + IDEMIP_ICMP6_ERR_HDR_LEN, IDEMIP_IP6_NH_UDP, g_local_ip6, g_remote_ip6,
                          IDEMIP_UDP_HDR_LEN);
@@ -3255,8 +3332,7 @@ void test_a_neighbor_solicitation_without_its_target_address_is_discarded(void)
     idemip_ip6_addr_solicited(solicited, g_local_ip6);
 
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg =
-        build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, g_remote_ip6, solicited, len);
+    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, g_remote_ip6, solicited, len);
     seal_icmp6(g_frame, msg, len, g_remote_ip6, solicited);
     input(work_a, msg + len, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -3368,8 +3444,7 @@ void test_an_nd_option_of_length_zero_discards_the_packet(void)
     idemip_ip6_addr_solicited(solicited, g_local_ip6);
 
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg =
-        build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, g_remote_ip6, solicited, len);
+    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, g_remote_ip6, solicited, len);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = g_frame + msg + IDEMIP_ICMP6_OFF_NS_TARGET, .at = g_local_ip6,
                .size = IDEMIP_IP6_ADDR_LEN);
     uint8_t *o = g_frame + msg + IDEMIP_ICMP6_NS_HDR_LEN;
@@ -3391,9 +3466,8 @@ void test_the_all_nodes_address_identifies_this_host(void)
     static const uint8_t all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
 
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg =
-        build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, g_remote_ip6, all_nodes,
-                        IDEMIP_ICMP6_RA_HDR_LEN);
+    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, g_remote_ip6, all_nodes,
+                                 IDEMIP_ICMP6_RA_HDR_LEN);
     idemip_wr16(g_frame + msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, 1800u);
     seal_icmp6(g_frame, msg, IDEMIP_ICMP6_RA_HDR_LEN, g_remote_ip6, all_nodes);
     input(work_a, msg + IDEMIP_ICMP6_RA_HDR_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -3425,8 +3499,8 @@ void test_a_multicast_group_this_node_never_joined_is_not_local(void)
     static const uint8_t other[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09};
 
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_remote_ip6, other,
-                                 IDEMIP_ICMP6_MLD_MSG_LEN);
+    size_t msg =
+        build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_remote_ip6, other, IDEMIP_ICMP6_MLD_MSG_LEN);
     seal_icmp6(g_frame, msg, IDEMIP_ICMP6_MLD_MSG_LEN, g_remote_ip6, other);
     input(work_a, msg + IDEMIP_ICMP6_MLD_MSG_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
@@ -3449,7 +3523,7 @@ void test_a_multicast_group_this_node_never_joined_is_not_local(void)
 void test_a_unicast_address_that_is_not_ours_is_still_forwarded(void)
 {
     static const uint8_t elsewhere[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0,    0,
-                                                            0,    0,    0,    0,    0, 0, 0x77, 0x77};
+                                                           0,    0,    0,    0,    0, 0, 0x77, 0x77};
 
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
     size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, g_remote_ip6, elsewhere,
@@ -3474,8 +3548,7 @@ void test_a_multicast_group_this_node_joined_is_local(void)
     ml->group_args.netif = 0u;
     Mld6.join(mld6_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_MLD6_DELAYING_LISTENER, ml->state,
-                                  "RFC 2710 sec 3: a join starts the report delay timer");
+    TEST_ASSERT_TRUE_MESSAGE(ml->send_v2, "RFC 3810 sec 6.1: a join sends a State Change Report");
 
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
     size_t msg =
@@ -3514,8 +3587,7 @@ void test_an_nd_option_running_past_the_message_discards_the_packet(void)
     idemip_ip6_addr_solicited(solicited, g_local_ip6);
 
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    size_t msg =
-        build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, g_remote_ip6, solicited, len);
+    size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, g_remote_ip6, solicited, len);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = g_frame + msg + IDEMIP_ICMP6_OFF_NS_TARGET, .at = g_local_ip6,
                .size = IDEMIP_IP6_ADDR_LEN);
     uint8_t *o = g_frame + msg + IDEMIP_ICMP6_NS_HDR_LEN;
@@ -3553,9 +3625,8 @@ static size_t build_ip6_fragment_ctx(const BuildIp6FragmentArgs *args)
 {
     // The operand block is read-only, so where the flat form advanced its own `off` parameter this
     // walks a local from it.
-    const size_t off =
-        build_ip6(args->f, args->off, IDEMIP_IP6_NH_FRAGMENT, args->src, args->dst,
-                  (size_t)IDEMIP_IP6_FRAG_HDR_LEN + args->data_len);
+    const size_t off = build_ip6(args->f, args->off, IDEMIP_IP6_NH_FRAGMENT, args->src, args->dst,
+                                 (size_t)IDEMIP_IP6_FRAG_HDR_LEN + args->data_len);
     idemip_ip6_frag_build(args->f + off, args->next_hdr, args->frag_off, args->more, args->ident);
     fill_bytes(args->f + off + IDEMIP_IP6_FRAG_HDR_LEN, 0x5C, args->data_len);
     return off + IDEMIP_IP6_FRAG_HDR_LEN + args->data_len;
@@ -3708,7 +3779,8 @@ static size_t build_tcp4(uint8_t *f, uint16_t sport, uint16_t dport, uint32_t se
     idemip_wr16(seg + IDEMIP_TCP_OFF_CKSUM, 0u);
     idemip_wr16(seg + IDEMIP_TCP_OFF_CKSUM,
                 idemip_tcp_cksum_compute(seg, IDEMIP_TCP_HDR_LEN + data_len, REMOTE_IP4, LOCAL_IP4));
-    idemip_ip4_set_total_len(f + ip, (uint16_t)(IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN) + IDEMIP_TCP_HDR_LEN + data_len));
+    idemip_ip4_set_total_len(f + ip,
+                             (uint16_t)(IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN) + IDEMIP_TCP_HDR_LEN + data_len));
     idemip_ip4_recksum(f + ip);
     return off + IDEMIP_TCP_HDR_LEN + data_len;
 }
@@ -5703,4 +5775,3 @@ void test_a_tcp_segment_with_an_unbound_unit_is_refused(void)
 }
 
 #endif // IDEMIP_ENABLE_TCP
-

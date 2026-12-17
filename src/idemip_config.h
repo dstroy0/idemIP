@@ -560,6 +560,22 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 #define IDEMIP_MLD6_GROUPS 4u
 #endif
 
+/**
+ * @brief Sources one multicast address's INCLUDE list holds, RFC 3810 sec 4.2.
+ *
+ * RFC 5790 sec 3.1 keeps INCLUDE for the (S,G) join and EXCLUDE only "for excluding null source-
+ * lists", so this bounds the one list a host keeps. RFC 3810 sec 4.2: "If system resource limits are
+ * reached when a per-interface state source list is calculated, an error MUST be returned to the
+ * application which requested the operation." A list past this bound is that error. The same bound
+ * holds the sources a Multicast Address and Source Specific Query names, and twice it holds the sec
+ * 6.1 Retransmission List.
+ */
+#ifndef IDEMIP_MLD6_SOURCES
+#define IDEMIP_MLD6_SOURCES 2u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_MLD6_SOURCES >= 1u && IDEMIP_MLD6_SOURCES <= 16u,
+                    "IDEMIP_MLD6_SOURCES must be 1..16, so one Report of any record fits the minimum MTU");
+
 // RFC 4861 sec 10, read from the RFC. Node constants.
 #ifndef IDEMIP_ND6_MAX_MULTICAST_SOLICIT
 #define IDEMIP_ND6_MAX_MULTICAST_SOLICIT 3u
@@ -678,6 +694,39 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 /** @brief The hop limit of an MLD message: RFC 2710 sec 3 puts every MLD message at hop limit 1. */
 #ifndef IDEMIP_MLD6_HL
 #define IDEMIP_MLD6_HL 1u
+#endif
+
+/**
+ * @brief RFC 3810 sec 9.1 [Robustness Variable], "Default value: 2".
+ *
+ * "The value of the Robustness Variable MUST NOT be zero, and SHOULD NOT be one." An interface takes
+ * the QRV of the last Query in its place, as sec 5.1.8 lets a router do, so that every node on a link
+ * holds the one value sec 9 asks for. The QRV field is three bits, so 7 is the top.
+ */
+#ifndef IDEMIP_MLD6_ROBUSTNESS
+#define IDEMIP_MLD6_ROBUSTNESS 2u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_MLD6_ROBUSTNESS >= 1u && IDEMIP_MLD6_ROBUSTNESS <= 7u,
+                    "RFC 3810 sec 9.1 bars a Robustness Variable of zero, and the QRV field holds 7 at most");
+
+/** @brief RFC 3810 sec 9.2 [Query Interval], "Default value: 125 seconds", in milliseconds. */
+#ifndef IDEMIP_MLD6_QUERY_INTERVAL_MS
+#define IDEMIP_MLD6_QUERY_INTERVAL_MS 125000u
+#endif
+
+/** @brief RFC 3810 sec 9.3 [Query Response Interval], "Default value: 10000 (10 seconds)". */
+#ifndef IDEMIP_MLD6_QUERY_RESPONSE_MS
+#define IDEMIP_MLD6_QUERY_RESPONSE_MS 10000u
+#endif
+
+/**
+ * @brief RFC 3810 sec 9.11 [Unsolicited Report Interval], "Default value: 1 second", in milliseconds.
+ *
+ * sec 6.1 schedules each State Change Report retransmission "at intervals chosen at random from the
+ * range (0, [Unsolicited Report Interval])".
+ */
+#ifndef IDEMIP_MLD6_UNSOLICITED_MS
+#define IDEMIP_MLD6_UNSOLICITED_MS 1000u
 #endif
 
 // RFC 4443 sec 2.4 (f): "an IPv6 node MUST limit the rate of ICMPv6 error messages it originates ...
@@ -1127,8 +1176,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
  */
 #ifndef IDEMIP_TIMEOUTS
 #define IDEMIP_TIMEOUTS                                                                                                \
-    ((IDEMIP_ENABLE_TCP * 1u) + (IDEMIP_ENABLE_IPV4 * 3u) + (IDEMIP_ENABLE_IPV6 * 4u) + 1u +                           \
-     (IDEMIP_NETIF_COUNT * 4u))
+    ((IDEMIP_ENABLE_TCP * 1u) + (IDEMIP_ENABLE_IPV4 * 3u) + (IDEMIP_ENABLE_IPV6 * 4u) + 1u + (IDEMIP_NETIF_COUNT * 4u))
 #endif
 
 // ---------------------------------------------------------------------------
@@ -1266,8 +1314,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #ifndef IDEMIP_IP4_ROUTE_CTX_BYTES
 #define IDEMIP_IP4_ROUTE_CTX_BYTES 96u
 #endif
-#define IDEMIP_IP4_ROUTE_BORROW                                                                                        \
-    (IDEMIP_IP4_ROUTE_CTX_BYTES + (IDEMIP_IP4_ROUTES << IDEMIP_IP4_ROUTE_ENTRY_SHIFT))
+#define IDEMIP_IP4_ROUTE_BORROW (IDEMIP_IP4_ROUTE_CTX_BYTES + (IDEMIP_IP4_ROUTES << IDEMIP_IP4_ROUTE_ENTRY_SHIFT))
 
 // --- ip4_forward: RFC 1812 sec 5.2.1.2 -----------------------------------------------------------
 // No table: an RFC 1812 sec 5.2.1.2 decision is a function of one datagram and the route the caller
@@ -1522,18 +1569,20 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
                     "IDEMIP_DAD_CTX_BYTES, IDEMIP_SLAAC_CTX_BYTES and IDEMIP_RDNSS_CTX_BYTES must be multiples of "
                     "IDEMIP_ALIGN: a table starts at the end of its context");
 
-// --- mld6: RFC 2710 ------------------------------------------------------------------------------
-// One table across interfaces, as the IGMP table is. An entry holds the 16-octet
-// group address, the interface index, the state, the last-reporter flag, and the report deadline in
-// milliseconds, which is what RFC 2710 sec 3.4 states Maximum Response Delay in.
+// --- mld6: RFC 2710 and RFC 3810 -----------------------------------------------------------------
+// One table across interfaces, as the IGMP table is. An entry holds the 16-octet group address, the
+// interface index, the RFC 2710 state and flag, the RFC 3810 filter mode and source list, the
+// sources a Query recorded, the sec 6.1 Retransmission List, and three deadlines in milliseconds.
+// IDEMIP_MLD6_SOURCES of 2 makes that 167 octets, so the entry is 256. The assert in mld6.c names
+// this shift when a larger source bound outgrows it.
 #ifndef IDEMIP_MLD6_ENTRY_SHIFT
-#define IDEMIP_MLD6_ENTRY_SHIFT 5u
+#define IDEMIP_MLD6_ENTRY_SHIFT 8u
 #endif
 // Spans the operand block and the context together, as IDEMIP_PHY_BORROW does: mld6.h puts Mld6Io at
 // offset zero and the context behind it, and the assert in mld6.c fires naming this macro if either
-// outgrows the pair.
+// outgrows the pair. The context holds one 16-octet row per interface.
 #ifndef IDEMIP_MLD6_CTX_BYTES
-#define IDEMIP_MLD6_CTX_BYTES 96u
+#define IDEMIP_MLD6_CTX_BYTES (192u + (IDEMIP_NETIF_COUNT << 4))
 #endif
 #define IDEMIP_MLD6_BORROW (IDEMIP_MLD6_CTX_BYTES + (IDEMIP_MLD6_GROUPS << IDEMIP_MLD6_ENTRY_SHIFT))
 
@@ -1621,8 +1670,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 #endif
 #define IDEMIP_TCP_PCB_BORROW                                                                                          \
     (IDEMIP_TCP_PCB_CTX_BYTES + (IDEMIP_TCP_PCBS << IDEMIP_TCP_PCB_ENTRY_SHIFT) +                                      \
-     (IDEMIP_TCP_LISTEN_PCBS << IDEMIP_TCP_LISTEN_ENTRY_SHIFT) +                                                       \
-     (IDEMIP_TCP_SEGS << IDEMIP_TCP_SEG_ENTRY_SHIFT) +                                                                 \
+     (IDEMIP_TCP_LISTEN_PCBS << IDEMIP_TCP_LISTEN_ENTRY_SHIFT) + (IDEMIP_TCP_SEGS << IDEMIP_TCP_SEG_ENTRY_SHIFT) +     \
      ((IDEMIP_TCP_PCBS * IDEMIP_TCP_OOSEQ_SEGS) << IDEMIP_TCP_OOSEQ_ENTRY_SHIFT))
 
 // --- tcp_in: RFC 9293 sec 3.10.7 -----------------------------------------------------------------
@@ -1947,37 +1995,20 @@ EMBED_STATIC_ASSERT((1u << IDEMIP_PMTU6_ENTRY_SHIFT) >= IDEMIP_ALIGN,
 // One term per line, so a unit adding itself appends a line and never rewrites the macro. Two
 // agents rewrote it at once and a union merge kept both copies; a line each cannot collide.
 #define IDEMIP_PER_NETIF_BORROW                                                                                        \
-    (IDEMIP_PHY_BORROW +                                                                                               \
-     IDEMIP_DMA_BORROW +                                                                                               \
-     IDEMIP_ND6_BORROW +                                                                                               \
-     IDEMIP_ACD_BORROW +                                                                                               \
-     IDEMIP_AUTOIP_BORROW +                                                                                            \
-     IDEMIP_PMTU6_BORROW +                                                                                             \
-     IDEMIP_DHCP4_BORROW +                                                                                             \
-     IDEMIP_DHCP6_BORROW +                                                                                             \
-     IDEMIP_DAD_BORROW +                                                                                               \
-     IDEMIP_SLAAC_BORROW +                                                                                             \
+    (IDEMIP_PHY_BORROW + IDEMIP_DMA_BORROW + IDEMIP_ND6_BORROW + IDEMIP_ACD_BORROW + IDEMIP_AUTOIP_BORROW +            \
+     IDEMIP_PMTU6_BORROW + IDEMIP_DHCP4_BORROW + IDEMIP_DHCP6_BORROW + IDEMIP_DAD_BORROW + IDEMIP_SLAAC_BORROW +       \
      IDEMIP_RDNSS_BORROW)
 
 /** @brief Every borrow a unit holding one table across all interfaces takes. */
 #define IDEMIP_SHARED_BORROW                                                                                           \
     (IDEMIP_NETIF_BORROW + IDEMIP_LOOPIF_BORROW + IDEMIP_ARP_BORROW + IDEMIP_IP4_ROUTE_BORROW +                        \
-     IDEMIP_IP4_FORWARD_BORROW + IDEMIP_IP6_FORWARD_BORROW +                                                           \
-     IDEMIP_IP4_REASS_BORROW + IDEMIP_IGMP_BORROW + IDEMIP_IP6_REASS_BORROW + IDEMIP_MLD6_BORROW +                     \
-     IDEMIP_ICMP_IN_BORROW + IDEMIP_ICMP6_IN_BORROW +                                                                  \
+     IDEMIP_IP4_FORWARD_BORROW + IDEMIP_IP6_FORWARD_BORROW + IDEMIP_IP4_REASS_BORROW + IDEMIP_IGMP_BORROW +            \
+     IDEMIP_IP6_REASS_BORROW + IDEMIP_MLD6_BORROW + IDEMIP_ICMP_IN_BORROW + IDEMIP_ICMP6_IN_BORROW +                   \
      IDEMIP_RAW_PCB_BORROW + IDEMIP_UDP_PCB_BORROW + IDEMIP_TCP_PCB_BORROW + IDEMIP_TCP_IN_BORROW +                    \
-     IDEMIP_UDPLITE_BORROW +                                                                                           \
-     IDEMIP_TCP_OUT_BORROW + IDEMIP_TCP_ISN_BORROW +                                                                   \
-     IDEMIP_IP4_FRAG_BORROW + IDEMIP_IP6_FRAG_BORROW +                                                                 \
-     IDEMIP_IP4_ADDR_BORROW + IDEMIP_IP6_ADDR_BORROW + IDEMIP_IP6_SELECT_BORROW +                                      \
-     IDEMIP_PMTU4_BORROW +                                                                                             \
-     IDEMIP_VLAN_BORROW +                                                                                              \
-     IDEMIP_ETHIP6_BORROW +                                                                                            \
-     IDEMIP_DNS_BORROW +                                                                                               \
-     IDEMIP_TIMEOUTS_BORROW +                                                                                          \
-     IDEMIP_TICK_BORROW +                                                                                              \
-     IDEMIP_DISPATCH_BORROW +                                                                                          \
-     IDEMIP_STATS_BORROW)
+     IDEMIP_UDPLITE_BORROW + IDEMIP_TCP_OUT_BORROW + IDEMIP_TCP_ISN_BORROW + IDEMIP_IP4_FRAG_BORROW +                  \
+     IDEMIP_IP6_FRAG_BORROW + IDEMIP_IP4_ADDR_BORROW + IDEMIP_IP6_ADDR_BORROW + IDEMIP_IP6_SELECT_BORROW +             \
+     IDEMIP_PMTU4_BORROW + IDEMIP_VLAN_BORROW + IDEMIP_ETHIP6_BORROW + IDEMIP_DNS_BORROW + IDEMIP_TIMEOUTS_BORROW +    \
+     IDEMIP_TICK_BORROW + IDEMIP_DISPATCH_BORROW + IDEMIP_STATS_BORROW)
 
 /**
  * @brief Every octet of .bss a full build takes, so the footprint is one number a reader can see.

@@ -416,6 +416,57 @@ void test_rfc4443_sec23_checksum_covers_the_quote(void)
 // an RFC 826 packet's body is, so every accessor below is one no library .c file names and only a
 // case can hold to its offset.
 
+// RFC 3810 sec 5.1: the Version 2 Query keeps the RFC 2710 fields and adds "Resv", "S", "QRV" at octet
+// 24, "QQIC" at 25, "Number of Sources (N)" at 26, and the Source Addresses from 28. sec 5.1.3: "If
+// Maximum Response Code >= 32768, Maximum Response Code represents a floating-point value as follows",
+// with "Maximum Response Delay = (mant | 0x1000) << (exp+3)". sec 5.1.9 is the same for QQIC from 128,
+// with "QQI = (mant | 0x10) << (exp + 3)".
+void test_rfc3810_sec51_query_fields_and_their_codes(void)
+{
+    TEST_ASSERT_EQUAL_UINT(24u, IDEMIP_ICMP6_OFF_MLD2_FLAGS);
+    TEST_ASSERT_EQUAL_UINT(25u, IDEMIP_ICMP6_OFF_MLD2_QQIC);
+    TEST_ASSERT_EQUAL_UINT(26u, IDEMIP_ICMP6_OFF_MLD2_NSRC);
+    TEST_ASSERT_EQUAL_UINT(28u, IDEMIP_ICMP6_OFF_MLD2_SOURCES);
+    TEST_ASSERT_EQUAL_UINT(28u, IDEMIP_ICMP6_MLD2_QUERY_LEN);
+
+    mmgr_buf_zero(msg, IDEMIP_ICMP6_MLD2_QUERY_LEN + 32u);
+    msg[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_MLD_QUERY;
+
+    // The Maximum Response Code: below 32768 it is the delay, and from it the code is exp and mant.
+    static const struct
+    {
+        uint16_t code;
+        uint32_t ms;
+    } codes[] = {{0u, 0u}, {10000u, 10000u}, {32767u, 32767u}, {0x8000u, 0x1000u << 3}, {0xFFFFu, 0x1FFFu << 10}};
+    for (size_t i = 0u; i < sizeof codes / sizeof codes[0]; i++)
+    {
+        idemip_wr16(msg + IDEMIP_ICMP6_OFF_MLD_MAX_RESP, codes[i].code);
+        TEST_ASSERT_EQUAL_UINT32(codes[i].ms, idemip_icmp6_mld2_max_resp_ms(msg));
+    }
+
+    // The QQIC: below 128 it is the interval in seconds, and from it the code is exp and mant.
+    static const struct
+    {
+        uint8_t code;
+        uint32_t s;
+    } qqic[] = {{125u, 125u}, {127u, 127u}, {0x80u, 0x10u << 3}, {0xFFu, 0x1Fu << 10}};
+    for (size_t i = 0u; i < sizeof qqic / sizeof qqic[0]; i++)
+    {
+        msg[IDEMIP_ICMP6_OFF_MLD2_QQIC] = qqic[i].code;
+        TEST_ASSERT_EQUAL_UINT32(qqic[i].s, idemip_icmp6_mld2_qqi_s(msg));
+    }
+
+    // QRV is the low three bits, apart from the S flag and the Resv bits above it.
+    msg[IDEMIP_ICMP6_OFF_MLD2_FLAGS] = 0xFAu;
+    TEST_ASSERT_EQUAL_UINT8(2u, idemip_icmp6_mld2_qrv(msg));
+    msg[IDEMIP_ICMP6_OFF_MLD2_FLAGS] = 0x0Fu;
+    TEST_ASSERT_EQUAL_UINT8(7u, idemip_icmp6_mld2_qrv(msg));
+
+    idemip_wr16(msg + IDEMIP_ICMP6_OFF_MLD2_NSRC, 2u);
+    TEST_ASSERT_EQUAL_UINT16(2u, idemip_icmp6_mld2_nsrc(msg));
+    TEST_ASSERT_EQUAL_PTR(msg + 28u, idemip_icmp6_mld2_sources(msg));
+}
+
 // sec 3: "Maximum Response Delay" at octet 4, "Reserved" at 6, "Multicast Address" at 8, and the
 // message ends there. sec 3.5: the Reserved field is "ignored by receivers".
 void test_rfc2710_sec3_mld_field_offsets(void)

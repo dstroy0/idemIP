@@ -554,7 +554,8 @@ void test_a_phase_entry_after_its_turn_is_refused(void)
     open_tick(work_a, 1000u);
     while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs it dry.
+        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
+        // it dry.
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_TICK_PHASE_SERVICE, IDEMIP_TICK_IO(work_a)->phase);
     Tick.drain(work_a);
@@ -579,18 +580,21 @@ void test_the_three_phases_run_in_order_to_done(void)
     open_tick(work_a, 1000u);
     while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs it dry.
+        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
+        // it dry.
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_TICK_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TICK_PHASE_SERVICE, IDEMIP_TICK_IO(work_a)->phase);
     while (Tick.service(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: service runs one unit per call and reports OK while one was due, so the loop runs it dry.
+        // The condition is the body: service runs one unit per call and reports OK while one was due, so the loop runs
+        // it dry.
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_TICK_PHASE_FLUSH, IDEMIP_TICK_IO(work_a)->phase);
     while (Tick.flush(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: flush posts one deferred transmit per call and reports OK while one went out, so the loop runs it dry.
+        // The condition is the body: flush posts one deferred transmit per call and reports OK while one went out, so
+        // the loop runs it dry.
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_TICK_PHASE_DONE, IDEMIP_TICK_IO(work_a)->phase);
 }
@@ -601,15 +605,18 @@ void test_opening_again_starts_the_order_over(void)
     open_tick(work_a, 1000u);
     while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs it dry.
+        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
+        // it dry.
     }
     while (Tick.service(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: service runs one unit per call and reports OK while one was due, so the loop runs it dry.
+        // The condition is the body: service runs one unit per call and reports OK while one was due, so the loop runs
+        // it dry.
     }
     while (Tick.flush(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: flush posts one deferred transmit per call and reports OK while one went out, so the loop runs it dry.
+        // The condition is the body: flush posts one deferred transmit per call and reports OK while one went out, so
+        // the loop runs it dry.
     }
     open_tick(work_a, 2000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TICK_PHASE_DRAIN, IDEMIP_TICK_IO(work_a)->phase);
@@ -634,7 +641,8 @@ void test_the_service_phase_reports_its_units_in_dependency_order(void)
     open_tick(work_a, 100000u);
     while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs it dry.
+        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
+        // it dry.
     }
     int last = 0;
     int steps = 0;
@@ -692,7 +700,8 @@ void test_an_expired_deadline_is_reported_with_its_unit(void)
     open_tick(work_a, 1000u);
     while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs it dry.
+        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
+        // it dry.
     }
     int found = 0;
     while (Tick.service(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
@@ -920,7 +929,8 @@ void test_a_completed_datagram_still_holds_its_descriptors(void)
     open_tick(work_a, 1000u);
     while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs it dry.
+        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
+        // it dry.
     }
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(dispatch_mem)->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) != 0u,
                              "the last fragment did not complete the datagram");
@@ -1064,7 +1074,8 @@ void test_a_completed_ipv6_datagram_still_holds_its_descriptors(void)
     open_tick(work_a, 1000u);
     while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs it dry.
+        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
+        // it dry.
     }
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(dispatch_mem)->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) != 0u,
                              "the last fragment did not complete the datagram");
@@ -1072,9 +1083,10 @@ void test_a_completed_ipv6_datagram_still_holds_its_descriptors(void)
     TEST_ASSERT_EQUAL_UINT16(2u, IDEMIP_DMA_IO(dma_mem)->pinned);
 }
 
-// RFC 2710 sec 3: a node that has joined a group sends its Report after a delay, and the service
-// phase is what runs that clock down. This suite bound the mld6 borrow to the tick and never joined
-// a group, so t_service_mld6 was reached only with an empty table, where every path reports nothing.
+// RFC 3810 sec 6.1: a join sends a State Change Report at once, and "[Robustness Variable] - 1
+// retransmissions are scheduled, through a Retransmission Timer". The service phase runs that timer
+// down. With no group joined, t_service_mld6 meets only an empty table, where every path reports
+// nothing, so this case joins one.
 void test_the_service_phase_runs_the_mld_report_delay_down(void)
 {
     static const uint8_t group[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09};
@@ -1082,31 +1094,28 @@ void test_the_service_phase_runs_the_mld_report_delay_down(void)
     Mld6Io *ml = IDEMIP_MLD6_IO(mld6_mem);
     ml->group_args.group = group;
     ml->group_args.netif = 0u;
+    ml->group_args.now_ms = 0u;
     Mld6.join(mld6_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
-    TEST_ASSERT_TRUE_MESSAGE(ml->send_report, "a join owes an unsolicited Report");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, ml->state);
+    TEST_ASSERT_TRUE_MESSAGE(ml->send_v2, "a join owes a State Change Report");
 
-    // Past IDEMIP_MLD6_JOIN_DELAY_MS, measured from the clock the unit last read, which is zero
-    // until a tick sets it.
+    // Past the Unsolicited Report Interval from the join at zero, so the retransmission is due.
     open_tick(work_a, 100000u);
     TEST_ASSERT_TRUE(run_phase(work_a, Tick.drain));
     TEST_ASSERT_TRUE_MESSAGE(run_phase(work_a, Tick.service),
-                             "the service phase never stopped reporting steps for the delayed Report");
+                             "the service phase never stopped reporting steps for the retransmission");
 
-    // The unit's own state: the timer fired, the group is listening with no timer running, and a
-    // second sweep at the same clock finds nothing due. A row left DELAYING is one the service
-    // phase reports a step for on every later tick.
+    // The unit's own state: the group still listens, and a second sweep at the same clock finds
+    // nothing due. A timer that still runs is one the service phase reports a step for on every tick.
     ml->group_args.group = group;
     ml->group_args.netif = 0u;
     Mld6.find(mld6_mem);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, ml->status, "the joined group left the table");
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_MLD6_IDLE_LISTENER, ml->state, "the report delay timer never fired");
 
     ml->tick_args.now_ms = 100000u;
     Mld6.tick(mld6_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, ml->expired, "a report delay timer is still due after the sweep");
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, ml->expired, "a retransmission timer is still due after the sweep");
 }
 
 #endif // IDEMIP_ENABLE_IPV6
@@ -1291,11 +1300,13 @@ void test_a_resolved_hold_is_reported_and_unpinned_one_step_later(void)
     open_tick(work_a, 1000u);
     while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs it dry.
+        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
+        // it dry.
     }
     while (Tick.service(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: service runs one unit per call and reports OK while one was due, so the loop runs it dry.
+        // The condition is the body: service runs one unit per call and reports OK while one was due, so the loop runs
+        // it dry.
     }
     Tick.flush(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TICK_IO(work_a)->status);
@@ -1489,7 +1500,8 @@ void test_the_flush_phase_reports_its_units_in_order(void)
     open_tick(work_a, 1000u);
     while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs it dry.
+        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
+        // it dry.
     }
 
     // Past both fixed bounds, so both rows are reached by one sweep.
@@ -1497,11 +1509,13 @@ void test_the_flush_phase_reports_its_units_in_order(void)
     open_tick(work_a, at);
     while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs it dry.
+        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
+        // it dry.
     }
     while (Tick.service(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: service runs one unit per call and reports OK while one was due, so the loop runs it dry.
+        // The condition is the body: service runs one unit per call and reports OK while one was due, so the loop runs
+        // it dry.
     }
     int last = 0;
     int steps = 0;
@@ -1546,13 +1560,15 @@ void test_an_expired_ipv4_datagram_is_reported_for_a_time_exceeded(void)
     open_tick(work_a, 1000u);
     while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs it dry.
+        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
+        // it dry.
     }
 
     open_tick(work_a, 1000u + TICK_REASS_MS);
     while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs it dry.
+        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
+        // it dry.
     }
     // The sweep reports the source the message goes to and the fragment-zero mark it is gated on.
     int saw_sweep = 0;
@@ -1602,17 +1618,20 @@ void test_an_abandoned_ipv6_datagram_is_reported_for_a_time_exceeded(void)
     open_tick(work_a, 1000u);
     while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs it dry.
+        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
+        // it dry.
     }
 
     open_tick(work_a, 1000u + (uint32_t)IDEMIP_IP6_REASS_MAXAGE_MS);
     while (Tick.drain(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs it dry.
+        // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
+        // it dry.
     }
     while (Tick.service(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
-        // The condition is the body: service runs one unit per call and reports OK while one was due, so the loop runs it dry.
+        // The condition is the body: service runs one unit per call and reports OK while one was due, so the loop runs
+        // it dry.
     }
     int saw = 0;
     while (Tick.flush(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
@@ -1730,7 +1749,8 @@ void test_a_descriptor_from_the_second_interface_goes_back_to_it(void)
         open_tick(work_a, t);
         while (Tick.drain(work_a), io->status == IDEMIP_OK)
         {
-            // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs it dry.
+            // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop
+            // runs it dry.
         }
         while (Tick.service(work_a), io->status == IDEMIP_OK)
         {
@@ -1742,7 +1762,8 @@ void test_a_descriptor_from_the_second_interface_goes_back_to_it(void)
         }
         while (Tick.flush(work_a), io->status == IDEMIP_OK)
         {
-            // The condition is the body: flush posts one deferred transmit per call and reports OK while one went out, so the loop runs it dry.
+            // The condition is the body: flush posts one deferred transmit per call and reports OK while one went out,
+            // so the loop runs it dry.
         }
     }
     TEST_ASSERT_TRUE_MESSAGE(reported, "the ARP hold was never reported at all");
