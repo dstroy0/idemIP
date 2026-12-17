@@ -148,10 +148,12 @@ set(CMAKE_C_FLAGS "${IDEMIP_C_FLAGS}")
 
 set(IDEMIP_SOURCES "")
 # The base modules every build carries: the wire-integer accessors, the RFC 1071 checksum taken
-# over them, the epoch, and the readings taken onto it. None of these sits behind a capability.
+# over them, the FIPS 180-4 digest the keyed generators take, the epoch, and the readings taken onto
+# it. None of these sits behind a capability.
 list(APPEND IDEMIP_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/common.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/checksum.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/sha256.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/ms.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/clock.c")
 
@@ -190,6 +192,7 @@ feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_IPV6
     src/ethernet/ethip6.c
     src/icmp/icmpv6.c
     src/icmp/icmp6_in.c
+    src/ip/flow6.c
     src/ip/ipv6.c
     src/ip/ip6_addr.c
     src/ip/ip6_forward.c
@@ -198,6 +201,7 @@ feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_IPV6
     src/ip/ip6_select.c
     src/mld/mld6.c
     src/nd/dad.c
+    src/nd/iid.c
     src/nd/nd6.c
     src/nd/rdnss.c
     src/nd/slaac.c

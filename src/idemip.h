@@ -202,6 +202,7 @@
 #include "src/checksum.h"         // RFC 1071
 #include "src/common.h"           // the sizes and widths each standard fixes
 #include "src/endian.h"           // the wire-integer accessors
+#include "src/sha256.h"           // FIPS 180-4, the PRF of the keyed generators
 #include "src/time_determinism.h" // the padded call, which a build chooses
 
 // --- link ----------------------------------------------------------------------------------------
@@ -218,51 +219,53 @@
 #include "src/core/timeouts.h" // the deadline list
 
 // --- IPv4 ----------------------------------------------------------------------------------------
-#include "src/acd/acd.h"           // RFC 5227
-#include "src/arp/arp.h"           // RFC 826 packet format
-#include "src/arp/arp_table.h"     // RFC 826 translation table and pending holds
-#include "src/autoip/autoip.h"     // RFC 3927
-#include "src/dhcp/dhcp4.h"        // RFC 2131
-#include "src/icmp/icmp.h"         // RFC 792 message format
-#include "src/icmp/icmp_in.h"      // RFC 792 message path, RFC 1122 sec 3.2.2
-#include "src/igmp/igmp.h"         // RFC 2236
-#include "src/ip/ip4_addr.h"       // RFC 1122 sec 3.2.1.3 address classification
-#include "src/ip/ip4_forward.h"    // RFC 1812 sec 5.2.1.2
-#include "src/ip/ip4_frag.h"       // RFC 791 sec 3.2 fragmentation
-#include "src/ip/ip4_reass.h"      // RFC 791 sec 3.2, RFC 815 reassembly
-#include "src/ip/ip4_route.h"      // RFC 1122 sec 3.3.1
-#include "src/ip/ipv4.h"           // RFC 791 sec 3.1 internet header
-#include "src/pmtu/pmtu4.h"        // RFC 1191
+#include "src/acd/acd.h"        // RFC 5227
+#include "src/arp/arp.h"        // RFC 826 packet format
+#include "src/arp/arp_table.h"  // RFC 826 translation table and pending holds
+#include "src/autoip/autoip.h"  // RFC 3927
+#include "src/dhcp/dhcp4.h"     // RFC 2131
+#include "src/icmp/icmp.h"      // RFC 792 message format
+#include "src/icmp/icmp_in.h"   // RFC 792 message path, RFC 1122 sec 3.2.2
+#include "src/igmp/igmp.h"      // RFC 2236
+#include "src/ip/ip4_addr.h"    // RFC 1122 sec 3.2.1.3 address classification
+#include "src/ip/ip4_forward.h" // RFC 1812 sec 5.2.1.2
+#include "src/ip/ip4_frag.h"    // RFC 791 sec 3.2 fragmentation
+#include "src/ip/ip4_reass.h"   // RFC 791 sec 3.2, RFC 815 reassembly
+#include "src/ip/ip4_route.h"   // RFC 1122 sec 3.3.1
+#include "src/ip/ipv4.h"        // RFC 791 sec 3.1 internet header
+#include "src/pmtu/pmtu4.h"     // RFC 1191
 
 // --- IPv6 ----------------------------------------------------------------------------------------
-#include "src/dhcp/dhcp6.h"        // RFC 8415
-#include "src/ethernet/ethip6.h"   // RFC 2464
-#include "src/icmp/icmp6_in.h"     // RFC 4443 message path
-#include "src/icmp/icmpv6.h"       // RFC 4443 message format
-#include "src/ip/ip6_addr.h"       // RFC 4291 sec 2, RFC 4007
-#include "src/ip/ip6_forward.h"    // RFC 8200 sec 3, RFC 4861 sec 8
-#include "src/ip/ip6_frag.h"       // RFC 8200 sec 4.5 fragmentation
-#include "src/ip/ip6_reass.h"      // RFC 8200 sec 4.5 reassembly
-#include "src/ip/ip6_select.h"     // RFC 6724
-#include "src/ip/ipv6.h"           // RFC 8200 sec 3 header
-#include "src/mld/mld6.h"          // RFC 2710
-#include "src/nd/dad.h"            // RFC 4862 sec 5.4
-#include "src/nd/nd6.h"            // RFC 4861 sec 5.1
-#include "src/nd/rdnss.h"          // RFC 8106
-#include "src/nd/slaac.h"          // RFC 4862 sec 5.3, sec 5.5
-#include "src/pmtu/pmtu6.h"        // RFC 8201
+#include "src/dhcp/dhcp6.h"      // RFC 8415
+#include "src/ethernet/ethip6.h" // RFC 2464
+#include "src/icmp/icmp6_in.h"   // RFC 4443 message path
+#include "src/icmp/icmpv6.h"     // RFC 4443 message format
+#include "src/ip/flow6.h"        // RFC 6437 sec 3 flow label
+#include "src/ip/ip6_addr.h"     // RFC 4291 sec 2, RFC 4007
+#include "src/ip/ip6_forward.h"  // RFC 8200 sec 3, RFC 4861 sec 8
+#include "src/ip/ip6_frag.h"     // RFC 8200 sec 4.5 fragmentation
+#include "src/ip/ip6_reass.h"    // RFC 8200 sec 4.5 reassembly
+#include "src/ip/ip6_select.h"   // RFC 6724
+#include "src/ip/ipv6.h"         // RFC 8200 sec 3 header
+#include "src/mld/mld6.h"        // RFC 2710
+#include "src/nd/dad.h"          // RFC 4862 sec 5.4
+#include "src/nd/iid.h"          // RFC 7217, RFC 8981 sec 3.3.2
+#include "src/nd/nd6.h"          // RFC 4861 sec 5.1
+#include "src/nd/rdnss.h"        // RFC 8106
+#include "src/nd/slaac.h"        // RFC 4862 sec 5.3, sec 5.5
+#include "src/pmtu/pmtu6.h"      // RFC 8201
 
 // --- transport -----------------------------------------------------------------------------------
-#include "src/ip/pseudo.h"    // RFC 768, RFC 9293 sec 3.1 and RFC 8200 sec 8.1 pseudo-headers
-#include "src/raw/raw_pcb.h"  // RFC 1122 sec 3.4 raw bindings
-#include "src/tcp/tcp.h"      // RFC 9293 sec 3.1 header and sec 3.2 options
-#include "src/tcp/tcp_in.h"   // RFC 9293 sec 3.10.7 SEGMENT ARRIVES
-#include "src/tcp/tcp_isn.h"  // RFC 6528
-#include "src/tcp/tcp_out.h"  // RFC 9293 sec 3.7, sec 3.8
-#include "src/tcp/tcp_pcb.h"  // RFC 9293 sec 3.3.1 Transmission Control Blocks
-#include "src/udp/udp.h"      // RFC 768 header
-#include "src/udp/udp_pcb.h"  // RFC 768 bindings
-#include "src/udp/udplite.h"  // RFC 3828
+#include "src/ip/pseudo.h"   // RFC 768, RFC 9293 sec 3.1 and RFC 8200 sec 8.1 pseudo-headers
+#include "src/raw/raw_pcb.h" // RFC 1122 sec 3.4 raw bindings
+#include "src/tcp/tcp.h"     // RFC 9293 sec 3.1 header and sec 3.2 options
+#include "src/tcp/tcp_in.h"  // RFC 9293 sec 3.10.7 SEGMENT ARRIVES
+#include "src/tcp/tcp_isn.h" // RFC 6528
+#include "src/tcp/tcp_out.h" // RFC 9293 sec 3.7, sec 3.8
+#include "src/tcp/tcp_pcb.h" // RFC 9293 sec 3.3.1 Transmission Control Blocks
+#include "src/udp/udp.h"     // RFC 768 header
+#include "src/udp/udp_pcb.h" // RFC 768 bindings
+#include "src/udp/udplite.h" // RFC 3828
 
 // --- services ------------------------------------------------------------------------------------
 #include "src/dns/dns.h" // RFC 1035, RFC 5452

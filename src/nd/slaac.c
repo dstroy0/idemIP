@@ -13,8 +13,8 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
-#include "src/nd/slaac.h"
 #include "src/ip/ipv6_defines.h"
+#include "src/nd/slaac.h"
 
 EMBED_BEGIN_DECLS
 
@@ -26,18 +26,27 @@ EMBED_BEGIN_DECLS
 // their corresponding lifetimes"). prefix_len is what sec 5.5.3 (e) compares an advertised prefix
 // against, "the two prefix lengths are the same and the first prefix-length bits of the prefixes are
 // identical".
+//
+// A temporary address also holds what RFC 8981 sec 3.4 step 2 bounds its lifetimes by: "a creation
+// time (called CREATION_TIME) that indicates the time at which the address was created", and the
+// DESYNC_FACTOR "computed when the address was created". regen marks that a tick has already asked
+// for its successor.
 typedef struct
 {
     embed_stored_u64 valid_at;
     embed_stored_u64 preferred_at;
+    embed_stored_u64 created_at;
     uint8_t addr[IDEMIP_IP6_ADDR_LEN];
+    uint32_t desync_s;
     uint8_t prefix_len;
     IdemIpSlaacAddrState state;
     embed_bool valid_infinite;
     embed_bool preferred_infinite;
     embed_bool used;
+    embed_bool temporary;
+    embed_bool regen;
     uint8_t pad[(1u << IDEMIP_SLAAC_ENTRY_SHIFT) -
-                ((2u * sizeof(IdemIpMs)) + IDEMIP_IP6_ADDR_LEN + 2u + (3u * sizeof(embed_bool)))];
+                ((3u * sizeof(IdemIpMs)) + IDEMIP_IP6_ADDR_LEN + 4u + 2u + (5u * sizeof(embed_bool)))];
 } SlaacEntry;
 
 // The running context: the mark clear leaves, and the two readings that carry the caller's 32-bit
@@ -211,19 +220,42 @@ static uint8_t slaac_find_addr(uint8_t *work, const uint8_t *addr)
     return (uint8_t)IDEMIP_SLAAC_NONE;
 }
 
+// An entry holds an address on the prefix: the same prefix length and the same leading bits.
+static embed_bool slaac_on_prefix(const SlaacEntry *e, const uint8_t *prefix, uint8_t prefix_len)
+{
+    return (embed_bool)(e->used && e->prefix_len == prefix_len && slaac_prefix_eq(e->addr, prefix, prefix_len));
+}
+
 // sec 5.5.3 (d) and (e) match "the prefix of an address configured by stateless autoconfiguration
-// already in the list", which is the same prefix length and the same leading bits.
+// already in the list", which is the same prefix length and the same leading bits. That is the
+// stable address of the prefix. The temporary addresses on it follow it, and RFC 8981 sec 3.4 step 1
+// adjusts them separately.
 static uint8_t slaac_find_prefix(uint8_t *work, const uint8_t *prefix, uint8_t prefix_len)
 {
     for (uint8_t i = 0; i < SLAAC_ENTRIES; i++)
     {
         const SlaacEntry *e = SLAAC_AT(work, i);
-        if (e->used && e->prefix_len == prefix_len && slaac_prefix_eq(e->addr, prefix, prefix_len))
+        if (!e->temporary && slaac_on_prefix(e, prefix, prefix_len))
         {
             return i;
         }
     }
     return (uint8_t)IDEMIP_SLAAC_NONE;
+}
+
+// RFC 8981 sec 3.5: "at most one temporary address per prefix should be in a nondeprecated state at
+// any given time on a given interface". This finds that one.
+static embed_bool slaac_has_preferred_temporary(uint8_t *work, const uint8_t *prefix, uint8_t prefix_len)
+{
+    for (uint8_t i = 0; i < SLAAC_ENTRIES; i++)
+    {
+        const SlaacEntry *e = SLAAC_AT(work, i);
+        if (e->temporary && e->state == IDEMIP_SLAAC_ADDR_PREFERRED && slaac_on_prefix(e, prefix, prefix_len))
+        {
+            return EMBED_TRUE;
+        }
+    }
+    return EMBED_FALSE;
 }
 
 static uint8_t slaac_free_slot(uint8_t *work)
@@ -270,6 +302,9 @@ static void slaac_clear_results(SlaacIo *io)
     io->two_hour = EMBED_FALSE;
     io->deprecated = EMBED_FALSE;
     io->invalidated = EMBED_FALSE;
+    io->temporary = EMBED_FALSE;
+    io->temporary_wanted = EMBED_FALSE;
+    io->regenerate = EMBED_FALSE;
 }
 
 // One entry, into the result members of the operand block. The address is copied rather than pointed
@@ -288,6 +323,7 @@ static void slaac_publish(uint8_t *work, uint8_t index)
     io->prefix_len = e->prefix_len;
     io->valid_infinite = e->valid_infinite;
     io->preferred_infinite = e->preferred_infinite;
+    io->temporary = e->temporary;
     io->addresses = slaac_count(work);
 }
 
@@ -361,6 +397,76 @@ static void slaac_two_hour_rule(uint8_t *work, SlaacEntry *e, IdemIpMs now, uint
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &e->valid_at,
                .count = now + (IdemIpMs)IDEMIP_SLAAC_TWO_HOURS_MS);
     io->two_hour = EMBED_TRUE;
+}
+
+// --- temporary addresses, RFC 8981 -------------------------------------------
+
+// A deadline on the 64-bit clock, read out of its stored form.
+static IdemIpMs slaac_at(const embed_stored_u64 *stored)
+{
+    return EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = stored);
+}
+
+static void slaac_set_at(embed_stored_u64 *stored, IdemIpMs count)
+{
+    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = stored, .count = count);
+}
+
+// RFC 8981 sec 3.4 step 2: an update sets the preferred lifetime "to expire at whichever time is
+// earlier: the time indicated by the received lifetime or (CREATION_TIME + TEMP_PREFERRED_LIFETIME -
+// DESYNC_FACTOR). A similar approach can be used with the valid lifetime." The section bounds a
+// temporary address so it never stays "valid" or "preferred" past TEMP_VALID_LIFETIME or
+// (TEMP_PREFERRED_LIFETIME - DESYNC_FACTOR). An infinite lifetime is past both.
+static void slaac_cap(SlaacEntry *e, IdemIpMs now)
+{
+    const IdemIpMs created = slaac_at(&e->created_at);
+    const IdemIpMs valid_cap = created + idemip_ms_from_s(IDEMIP_SLAAC_TEMP_VALID_S);
+    const IdemIpMs preferred_cap = created + idemip_ms_from_s(IDEMIP_SLAAC_TEMP_PREFERRED_S - e->desync_s);
+    if (e->valid_infinite || slaac_at(&e->valid_at) > valid_cap)
+    {
+        e->valid_infinite = EMBED_FALSE;
+        slaac_set_at(&e->valid_at, valid_cap);
+    }
+    if (e->preferred_infinite || slaac_at(&e->preferred_at) > preferred_cap)
+    {
+        e->preferred_infinite = EMBED_FALSE;
+        slaac_set_at(&e->preferred_at, preferred_cap);
+    }
+    if (slaac_due(now, slaac_at(&e->preferred_at)))
+    {
+        e->state = IDEMIP_SLAAC_ADDR_DEPRECATED;
+    }
+}
+
+// RFC 8981 sec 3.4 step 1: "Process the Prefix Information option as specified in [RFC4862],
+// adjusting the lifetimes of existing temporary addresses". Each temporary address on the prefix takes
+// the option as sec 5.5.3 (e) gives it, then the bound of step 2.
+static void slaac_adjust_temporaries(uint8_t *work, IdemIpMs now)
+{
+    const SlaacPrefixArgs *a = &SLAAC_IO(work)->prefix_args;
+    for (uint8_t i = 0; i < SLAAC_ENTRIES; i++)
+    {
+        SlaacEntry *e = SLAAC_AT(work, i);
+        if (!e->temporary || !slaac_on_prefix(e, a->prefix, a->prefix_len))
+        {
+            continue;
+        }
+        slaac_two_hour_rule(work, e, now, a->valid_s, a->authenticated);
+        slaac_set_preferred(e, now, a->preferred_s);
+        slaac_cap(e, now);
+    }
+}
+
+// RFC 8981 sec 3.4 step 4: the lower of the prefix's lifetime and the bound. The prefix's lifetime is
+// what is left of its stable address's, and an infinite one leaves the bound.
+static IdemIpMs slaac_lower(embed_bool infinite, IdemIpMs now, IdemIpMs deadline, IdemIpMs bound)
+{
+    if (infinite)
+    {
+        return bound;
+    }
+    const IdemIpMs left = slaac_remaining(now, deadline);
+    return (left < bound) ? left : bound;
 }
 
 // --- the entries -----------------------------------------------------------
@@ -498,16 +604,23 @@ void idemip_slaac_prefix_in(uint8_t *work)
         slaac_set_valid(e, now, a->valid_s);
         slaac_publish(work, slot);
         io->created = EMBED_TRUE;
-        io->status = IDEMIP_OK;
-        return;
+    }
+    else
+    {
+        // (e) the prefix is one an address in the list was configured from.
+        SlaacEntry *e = SLAAC_AT(work, index);
+        slaac_two_hour_rule(work, e, now, a->valid_s, a->authenticated);
+        slaac_set_preferred(e, now, a->preferred_s);
+        slaac_publish(work, index);
+        io->updated = EMBED_TRUE;
     }
 
-    // (e) the prefix is one an address in the list was configured from.
-    SlaacEntry *e = SLAAC_AT(work, index);
-    slaac_two_hour_rule(work, e, now, a->valid_s, a->authenticated);
-    slaac_set_preferred(e, now, a->preferred_s);
-    slaac_publish(work, index);
-    io->updated = EMBED_TRUE;
+    // RFC 8981 sec 3.4 steps 1 and 3. sec 3.5: "if a temporary address becomes deprecated as result of
+    // processing a Prefix Information option with a zero preferred lifetime, then a new temporary
+    // address MUST NOT be generated (in response to the same Prefix Information option)".
+    slaac_adjust_temporaries(work, now);
+    io->temporary_wanted =
+        (embed_bool)(a->preferred_s != 0u && !slaac_has_preferred_temporary(work, a->prefix, a->prefix_len));
     io->status = IDEMIP_OK;
 }
 
@@ -612,6 +725,20 @@ void idemip_slaac_tick(uint8_t *work)
             io->status = IDEMIP_OK;
             return;
         }
+        // RFC 8981 sec 3.5: "The host SHOULD start the process of address regeneration REGEN_ADVANCE
+        // time units before a temporary address is deprecated." This comes before the deprecation
+        // test, so a successor is asked for before its predecessor deprecates, as sec 3.5 says: "When a
+        // temporary address becomes deprecated, a new one MUST be generated." The bound of sec 3.4
+        // step 2 keeps a temporary preferred lifetime finite.
+        if (e->temporary && e->state == IDEMIP_SLAAC_ADDR_PREFERRED && !e->regen &&
+            slaac_due(now + idemip_ms_from_s(IDEMIP_SLAAC_REGEN_ADVANCE_S), slaac_at(&e->preferred_at)))
+        {
+            e->regen = EMBED_TRUE;
+            slaac_publish(work, i);
+            io->regenerate = EMBED_TRUE;
+            io->status = IDEMIP_OK;
+            return;
+        }
         if (e->state == IDEMIP_SLAAC_ADDR_PREFERRED && !e->preferred_infinite &&
             slaac_due(now, EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &e->preferred_at)))
         {
@@ -624,6 +751,114 @@ void idemip_slaac_tick(uint8_t *work)
     }
     io->addresses = slaac_count(work);
     io->status = IDEMIP_BUSY;
+}
+
+// RFC 8981 sec 3.4 steps 4 to 6, on a prefix the list holds a stable address for. Step 4: "Its valid
+// lifetime is the lower of the Valid Lifetime of the prefix and TEMP_VALID_LIFETIME", and "Its
+// preferred lifetime is the lower of the Preferred Lifetime of the prefix and TEMP_PREFERRED_LIFETIME -
+// DESYNC_FACTOR." Step 5: "A temporary address is created only if this calculated preferred lifetime is
+// greater than REGEN_ADVANCE time units." Step 6: "New temporary addresses MUST be created by appending
+// a randomized IID to the prefix that was received."
+void idemip_slaac_temporary_in(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    SlaacIo *io = SLAAC_IO(work);
+    io->status = IDEMIP_ERR;
+    slaac_clear_results(io);
+    const SlaacPrefixArgs *a = &io->prefix_args;
+    const IdemIpMs now = idemip_ms_extend(&SLAAC_CTX(work)->tick_ms, &SLAAC_CTX(work)->tick_hi, a->now_ms);
+    // The prefix and the identifier sum to the whole address, as sec 5.5.3 (d) of RFC 4862 requires.
+    if (!slaac_ready(work) || a->prefix == NULL || (uint32_t)a->prefix_len + (uint32_t)a->iid_bits != SLAAC_ADDR_BITS ||
+        !slaac_iid_ok(a->iid, a->iid_bits, a->prefix_len))
+    {
+        return;
+    }
+    // RFC 8981 sec 3.2 assumes "an implementation can determine the prefix from which it was
+    // generated". The lifetimes of the prefix are its stable address's, so a prefix with none is ERR.
+    const uint8_t index = slaac_find_prefix(work, a->prefix, a->prefix_len);
+    if (index == (uint8_t)IDEMIP_SLAAC_NONE)
+    {
+        return;
+    }
+    const SlaacEntry *stable = SLAAC_AT(work, index);
+    // sec 3.8: DESYNC_FACTOR is "A random value within the range 0 - MAX_DESYNC_FACTOR". The word scales
+    // onto that range by a multiply and a shift.
+    // Explicit cast narrows the top half of the product, which is MAX_DESYNC_S at most.
+    const uint32_t desync_s = (uint32_t)(((uint64_t)a->rand * ((uint64_t)IDEMIP_SLAAC_MAX_DESYNC_S + 1u)) >> 32u);
+    const IdemIpMs valid_ms = slaac_lower(stable->valid_infinite, now, slaac_at(&stable->valid_at),
+                                          idemip_ms_from_s(IDEMIP_SLAAC_TEMP_VALID_S));
+    const IdemIpMs preferred_ms = slaac_lower(stable->preferred_infinite, now, slaac_at(&stable->preferred_at),
+                                              idemip_ms_from_s(IDEMIP_SLAAC_TEMP_PREFERRED_S - desync_s));
+    // sec 3.4 step 5: "an implementation MUST NOT create a temporary address with a zero preferred
+    // lifetime." The option was not a fault, so this is OK with ignored set.
+    if (preferred_ms <= idemip_ms_from_s(IDEMIP_SLAAC_REGEN_ADVANCE_S))
+    {
+        io->ignored = EMBED_TRUE;
+        io->addresses = slaac_count(work);
+        io->status = IDEMIP_OK;
+        return;
+    }
+    slaac_form_global(io->addr, a->prefix, a->prefix_len, a->iid, a->iid_bits);
+    // RFC 8981 sec 3.3.1 step 3 compares the identifier "against those IIDs already employed in an
+    // address of the same network interface and the same network prefix". One already in the list is
+    // ERR with its entry named, and the caller draws another.
+    const uint8_t held = slaac_find_addr(work, io->addr);
+    if (held != (uint8_t)IDEMIP_SLAAC_NONE)
+    {
+        slaac_publish(work, held);
+        return;
+    }
+    const uint8_t slot = slaac_free_slot(work);
+    if (slot == (uint8_t)IDEMIP_SLAAC_NONE)
+    {
+        io->status = IDEMIP_BUSY;
+        return;
+    }
+    SlaacEntry *e = SLAAC_AT(work, slot);
+    *e = (SlaacEntry){0};
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = e->addr, .at = io->addr, .size = IDEMIP_IP6_ADDR_LEN);
+    e->prefix_len = a->prefix_len;
+    e->used = EMBED_TRUE;
+    e->temporary = EMBED_TRUE;
+    e->desync_s = desync_s;
+    e->state = IDEMIP_SLAAC_ADDR_PREFERRED;
+    slaac_set_at(&e->created_at, now);
+    slaac_set_at(&e->valid_at, now + valid_ms);
+    slaac_set_at(&e->preferred_at, now + preferred_ms);
+    slaac_publish(work, slot);
+    io->created = EMBED_TRUE;
+    io->status = IDEMIP_OK;
+}
+
+// RFC 8981 sec 3.6: "when an interface connects to a new (different) link, existing temporary addresses
+// for the corresponding interface MUST be removed, and new temporary addresses MUST be generated for
+// use on the new link". This is the removal. The stable addresses stay.
+void idemip_slaac_drop_temporaries(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    SlaacIo *io = SLAAC_IO(work);
+    io->status = IDEMIP_ERR;
+    slaac_clear_results(io);
+    if (!slaac_ready(work))
+    {
+        return;
+    }
+    for (uint8_t i = 0; i < SLAAC_ENTRIES; i++)
+    {
+        SlaacEntry *e = SLAAC_AT(work, i);
+        if (e->temporary)
+        {
+            *e = (SlaacEntry){0};
+        }
+    }
+    io->addresses = slaac_count(work);
+    io->status = IDEMIP_OK;
 }
 
 EMBED_END_DECLS

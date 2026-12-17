@@ -1,0 +1,80 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+
+/**
+ * @file sha256.h
+ * @brief FIPS 180-4 SHA-256, the PRF every keyed generator in the stack takes its output from.
+ *
+ * RFC 6528 sec 3 gives the TCP ISN "a cryptographic hash of the concatenation of the connection-id and
+ * some secret data". RFC 7217 sec 5 names "SHA-1 [FIPS-SHS] and SHA-256" as "two possible options for
+ * F()". RFC 6437 sec 6 asks a flow label hash to "include a step that makes the flow label value
+ * significantly difficult to predict". One digest serves all three.
+ *
+ * The caller hands a working set of IDEMIP_SHA256_WORK_BYTES and the message. The digest goes into
+ * the first eight words of the working set, and @ref Sha256Ns::word reads them. Nothing is held
+ * between calls.
+ *
+ * The table is the whole surface. There are no free functions to call.
+ */
+
+#ifndef IDEMIP_SHA256_H
+#define IDEMIP_SHA256_H
+
+#include "src/common.h"
+#include "src/endian.h"
+
+EMBED_BEGIN_DECLS
+
+/** @brief H(0) through H(7), the eight words of FIPS 180-4 sec 5.3.3 and of the digest. */
+#define IDEMIP_SHA256_WORDS 8u
+
+/** @brief The 512-bit block of FIPS 180-4 sec 5.1.1, in octets. */
+#define IDEMIP_SHA256_BLOCK 64u
+
+/**
+ * @brief Octets of the working set: the eight hash words, the sixteen-word schedule window and the
+ *        padded last block.
+ *
+ * The working set must start on IDEMIP_ALIGN, because the words and the schedule are read as words.
+ */
+#define IDEMIP_SHA256_WORK_BYTES ((IDEMIP_SHA256_WORDS * 4u) + (16u * 4u) + IDEMIP_SHA256_BLOCK)
+
+/**
+ * @brief Dispatch table. Addressed by offset, so the layout is asserted below.
+ *
+ * @var Sha256Ns::digest the digest of @p len octets at @p msg, into the words of @p work
+ * @var Sha256Ns::word   word @p index of the digest the last digest left in @p work, H(index) of FIPS
+ *                       180-4 sec 6.2.2. The digest is the eight words in order, big-endian.
+ * @var Sha256Ns::wipe   zero the working set, so nothing of a key the message held is left in it
+ */
+typedef struct
+{
+    void (*digest)(uint8_t *work, const uint8_t *msg, size_t len);
+    uint32_t (*word)(const uint8_t *work, uint8_t index);
+    void (*wipe)(uint8_t *work);
+} Sha256Ns;
+EMBED_TABLE_LAYOUT(Sha256Ns, digest, word, wipe);
+
+/** @name The entries the table points at.
+ *  @brief Nameable so a static const table can name them, and for no other reason. The table is
+ *         still the whole surface: call through it.
+ *  @{ */
+void idemip_sha256_digest(uint8_t *work, const uint8_t *msg, size_t len);
+uint32_t idemip_sha256_word(const uint8_t *work, uint8_t index);
+void idemip_sha256_wipe(uint8_t *work);
+/** @} */
+
+/**
+ * @brief Module namespace.
+ *
+ * static const, like every other module's, so a call through it resolves to the function it names.
+ */
+EMBED_TABLE_STORAGE Sha256Ns sha256 EMBED_UNUSED = {
+    .digest = idemip_sha256_digest,
+    .word = idemip_sha256_word,
+    .wipe = idemip_sha256_wipe,
+};
+
+EMBED_END_DECLS
+
+#endif // IDEMIP_SHA256_H

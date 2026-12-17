@@ -102,6 +102,8 @@ static void call_every_entry(uint8_t *w)
     Slaac.get(w);
     Slaac.remove(w);
     Slaac.tick(w);
+    Slaac.temporary_in(w);
+    Slaac.drop_temporaries(w);
 }
 
 static void link_local(uint8_t *w, const uint8_t *iid, uint8_t iid_bits)
@@ -1099,9 +1101,9 @@ void test_the_address_entries_refuse_an_uncleared_borrow(void)
 
 // RFC 4862 sec 5.5.3 (e) compares the received Valid Lifetime against "the remaining time to the
 // valid lifetime expiration of the previously autoconfigured address", which it calls
-// "RemainingLifetime". An address whose lifetime is already behind it has none remaining. The sweep that removes such an
-// address runs on a tick, so an advertisement arriving before that tick meets it still in the list
-// with nothing left - which is at or under two hours, so rule 3 is what the option takes.
+// "RemainingLifetime". An address whose lifetime is already behind it has none left. A tick removes such an address,
+// so an advertisement that arrives before that tick meets it still in the list with nothing left. That is at or under
+// two hours, so rule 3 is what the option takes.
 void test_an_advertisement_meeting_an_address_with_nothing_left_takes_the_two_hour_rule(void)
 {
     Slaac.clear(work_a);
@@ -1121,4 +1123,331 @@ void test_an_advertisement_meeting_an_address_with_nothing_left_takes_the_two_ho
         EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &IO(work_a)->valid_at) > first_at,
         "an advertisement meeting an address with nothing left did not move its lifetime");
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, IO(work_a)->addresses, "the address was formed a second time");
+}
+
+// --- RFC 8981 temporary addresses ------------------------------------------------
+
+#define DAY_S 86400u
+#define DAY_MS (DAY_S * 1000u)
+#define T0_MS 1000u
+#define REGEN_MS (IDEMIP_SLAAC_REGEN_ADVANCE_S * 1000u)
+
+static const uint8_t g_temp_iid[8] = {0x5Cu, 0x13u, 0x77u, 0x02u, 0x9Eu, 0x41u, 0xD0u, 0x08u};
+static const uint8_t g_temp_iid2[8] = {0x6Au, 0x24u, 0x88u, 0x13u, 0xAFu, 0x52u, 0xE1u, 0x19u};
+static const uint8_t g_temp_addr[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0,    0,    0,    0x01,
+                                                         0x5C, 0x13, 0x77, 0x02, 0x9E, 0x41, 0xD0, 0x08};
+
+static IdemIpMs stored(const embed_stored_u64 *at)
+{
+    return EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = at);
+}
+
+static void temp_in(uint8_t *w, const uint8_t *prefix, const uint8_t *iid, uint32_t now_ms, uint32_t rand)
+{
+    IO(w)->prefix_args.prefix = prefix;
+    IO(w)->prefix_args.prefix_len = 64u;
+    IO(w)->prefix_args.iid = iid;
+    IO(w)->prefix_args.iid_bits = 64u;
+    IO(w)->prefix_args.now_ms = now_ms;
+    IO(w)->prefix_args.rand = rand;
+    Slaac.temporary_in(w);
+}
+
+// A stable address on g_prefix, valid for a week and preferred for three days, then one temporary
+// address on it at T0_MS with a DESYNC_FACTOR of zero.
+static void stable_and_temporary(uint8_t *w)
+{
+    Slaac.clear(w);
+    feed_prefix(w, g_prefix, 64u, 7u * DAY_S, 3u * DAY_S, T0_MS, EMBED_TRUE, EMBED_FALSE);
+    TEST_ASSERT_TRUE(IO(w)->created);
+    temp_in(w, g_prefix, g_temp_iid, T0_MS, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(w)->status);
+    TEST_ASSERT_TRUE(IO(w)->created);
+}
+
+// RFC 8981 sec 3.4 step 3: "If the host has not configured any temporary address for the corresponding
+// prefix, the host SHOULD create a new temporary address for such prefix." Once one is there, the next
+// option wants none.
+void test_a_prefix_with_no_temporary_address_wants_one(void)
+{
+    Slaac.clear(work_a);
+    feed_prefix(work_a, g_prefix, 64u, 7u * DAY_S, 3u * DAY_S, T0_MS, EMBED_TRUE, EMBED_FALSE);
+    TEST_ASSERT_TRUE(IO(work_a)->created);
+    TEST_ASSERT_TRUE(IO(work_a)->temporary_wanted);
+    TEST_ASSERT_FALSE(IO(work_a)->temporary);
+
+    temp_in(work_a, g_prefix, g_temp_iid, T0_MS, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    feed_prefix(work_a, g_prefix, 64u, 7u * DAY_S, 3u * DAY_S, T0_MS + 1000u, EMBED_TRUE, EMBED_FALSE);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->updated, "the temporary address took the place of the stable one");
+    TEST_ASSERT_FALSE(IO(work_a)->temporary);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->temporary_wanted,
+                              "a prefix with a preferred temporary address wanted another");
+}
+
+// sec 3.4 step 6: "New temporary addresses MUST be created by appending a randomized IID to the prefix
+// that was received." Step 4 bounds its lifetimes: the lower of the prefix's and TEMP_VALID_LIFETIME,
+// and the lower of the prefix's and TEMP_PREFERRED_LIFETIME - DESYNC_FACTOR.
+void test_a_temporary_address_takes_the_lower_lifetimes(void)
+{
+    stable_and_temporary(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->temporary);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_temp_addr, IO(work_a)->addr, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_SLAAC_ADDR_PREFERRED, IO(work_a)->state);
+    TEST_ASSERT_FALSE(IO(work_a)->valid_infinite);
+    TEST_ASSERT_FALSE(IO(work_a)->preferred_infinite);
+    TEST_ASSERT_EQUAL_UINT64((IdemIpMs)T0_MS + (IdemIpMs)IDEMIP_SLAAC_TEMP_VALID_S * 1000u,
+                             stored(&IO(work_a)->valid_at));
+    TEST_ASSERT_EQUAL_UINT64((IdemIpMs)T0_MS + (IdemIpMs)IDEMIP_SLAAC_TEMP_PREFERRED_S * 1000u,
+                             stored(&IO(work_a)->preferred_at));
+    TEST_ASSERT_EQUAL_UINT8(2u, IO(work_a)->addresses);
+
+    // A prefix whose own lifetimes are the lower ones gives those.
+    feed_prefix(work_a, g_prefix2, 64u, HOUR_S, HOUR_S / 2u, T0_MS, EMBED_TRUE, EMBED_FALSE);
+    temp_in(work_a, g_prefix2, g_temp_iid, T0_MS, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT64((IdemIpMs)T0_MS + (IdemIpMs)HOUR_S * 1000u, stored(&IO(work_a)->valid_at));
+    TEST_ASSERT_EQUAL_UINT64((IdemIpMs)T0_MS + (IdemIpMs)(HOUR_S / 2u) * 1000u, stored(&IO(work_a)->preferred_at));
+}
+
+// sec 3.8: DESYNC_FACTOR is "A random value within the range 0 - MAX_DESYNC_FACTOR". The top random word
+// gives the top of that range, and an infinite prefix lifetime leaves the bound.
+void test_desync_factor_spans_its_range_and_an_infinite_prefix_leaves_the_bound(void)
+{
+    Slaac.clear(work_a);
+    feed_prefix(work_a, g_prefix, 64u, IDEMIP_SLAAC_LIFETIME_INFINITE, IDEMIP_SLAAC_LIFETIME_INFINITE, T0_MS,
+                EMBED_TRUE, EMBED_FALSE);
+    temp_in(work_a, g_prefix, g_temp_iid, T0_MS, 0xFFFFFFFFu);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT64((IdemIpMs)T0_MS + (IdemIpMs)IDEMIP_SLAAC_TEMP_VALID_S * 1000u,
+                             stored(&IO(work_a)->valid_at));
+    TEST_ASSERT_EQUAL_UINT64((IdemIpMs)T0_MS +
+                                 (IdemIpMs)(IDEMIP_SLAAC_TEMP_PREFERRED_S - IDEMIP_SLAAC_MAX_DESYNC_S) * 1000u,
+                             stored(&IO(work_a)->preferred_at));
+}
+
+// sec 3.4 step 5: "A temporary address is created only if this calculated preferred lifetime is greater
+// than REGEN_ADVANCE time units. In particular, an implementation MUST NOT create a temporary address
+// with a zero preferred lifetime."
+void test_a_preferred_lifetime_of_regen_advance_or_less_forms_nothing(void)
+{
+    Slaac.clear(work_a);
+    feed_prefix(work_a, g_prefix, 64u, HOUR_S, IDEMIP_SLAAC_REGEN_ADVANCE_S, T0_MS, EMBED_TRUE, EMBED_FALSE);
+    temp_in(work_a, g_prefix, g_temp_iid, T0_MS, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_TRUE(IO(work_a)->ignored);
+    TEST_ASSERT_FALSE(IO(work_a)->created);
+    TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->addresses);
+
+    feed_prefix(work_a, g_prefix, 64u, HOUR_S, 0u, T0_MS, EMBED_TRUE, EMBED_FALSE);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->temporary_wanted, "a zero preferred lifetime asked for a temporary address");
+    temp_in(work_a, g_prefix, g_temp_iid, T0_MS, 0u);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->ignored, "a deprecated prefix formed a temporary address");
+
+    feed_prefix(work_a, g_prefix, 64u, HOUR_S, IDEMIP_SLAAC_REGEN_ADVANCE_S + 1u, T0_MS, EMBED_TRUE, EMBED_FALSE);
+    temp_in(work_a, g_prefix, g_temp_iid, T0_MS, 0u);
+    TEST_ASSERT_TRUE(IO(work_a)->created);
+}
+
+// A temporary address needs a prefix the list holds a stable address for, its operands, and a cleared
+// borrow. The prefix and the identifier must sum to the whole address.
+void test_temporary_in_refuses_what_it_cannot_form(void)
+{
+    temp_in(work_a, g_prefix, g_temp_iid, T0_MS, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "an uncleared borrow took a temporary address");
+    Slaac.clear(work_a);
+    temp_in(work_a, g_prefix, g_temp_iid, T0_MS, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a prefix with no stable address took one");
+    feed_prefix(work_a, g_prefix, 64u, HOUR_S, HOUR_S, T0_MS, EMBED_TRUE, EMBED_FALSE);
+    temp_in(work_a, NULL, g_temp_iid, T0_MS, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    temp_in(work_a, g_prefix, NULL, T0_MS, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    IO(work_a)->prefix_args.iid = g_temp_iid;
+    IO(work_a)->prefix_args.iid_bits = 56u;
+    Slaac.temporary_in(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_SLAAC_NONE, IO(work_a)->entry);
+}
+
+// sec 3.3.1 step 3 compares the identifier "against those IIDs already employed in an address of the
+// same network interface and the same network prefix". One already in the list is ERR, and the result
+// names it.
+void test_an_identifier_already_on_the_prefix_is_refused(void)
+{
+    stable_and_temporary(work_a);
+    const uint8_t temp_slot = IO(work_a)->entry;
+    temp_in(work_a, g_prefix, g_temp_iid, T0_MS, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8(temp_slot, IO(work_a)->entry);
+    temp_in(work_a, g_prefix, g_iid, T0_MS, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a temporary address took the stable identifier");
+    TEST_ASSERT_FALSE(IO(work_a)->temporary);
+}
+
+// A full list frees a slot on a lifetime or a removal, so it is a retry.
+void test_a_full_list_is_busy_for_a_temporary_address(void)
+{
+    stable_and_temporary(work_a);
+    link_local(work_a, g_iid, 64u);
+    temp_in(work_a, g_prefix, g_temp_iid2, T0_MS, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_ADDRESSES, IO(work_a)->addresses);
+    temp_in(work_a, g_prefix, g_iid2, T0_MS, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
+}
+
+// sec 3.5: "The host SHOULD start the process of address regeneration REGEN_ADVANCE time units before a
+// temporary address is deprecated." The tick asks once, and the address deprecates on its own deadline.
+void test_a_tick_asks_for_a_successor_regen_advance_before_deprecation(void)
+{
+    stable_and_temporary(work_a);
+    const uint32_t deprecate_ms = T0_MS + DAY_MS;
+    tick_at(work_a, deprecate_ms - REGEN_MS - 1u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
+    tick_at(work_a, deprecate_ms - REGEN_MS);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_TRUE(IO(work_a)->regenerate);
+    TEST_ASSERT_TRUE(IO(work_a)->temporary);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_temp_addr, IO(work_a)->addr, IDEMIP_IP6_ADDR_LEN);
+    tick_at(work_a, deprecate_ms - 1u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IO(work_a)->status, "a tick asked twice for one successor");
+
+    // The successor, as the caller forms it, and then the deprecation.
+    temp_in(work_a, g_prefix, g_temp_iid2, deprecate_ms - 1u, 0u);
+    TEST_ASSERT_TRUE(IO(work_a)->created);
+    tick_at(work_a, deprecate_ms);
+    TEST_ASSERT_TRUE(IO(work_a)->deprecated);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_temp_addr, IO(work_a)->addr, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_FALSE(IO(work_a)->regenerate);
+}
+
+// sec 3.5: "When a temporary address becomes deprecated, a new one MUST be generated." A deadline that
+// an option pulled in past REGEN_ADVANCE still asks for the successor first. The stable address sits
+// first in the list, so its deprecation comes before both.
+void test_a_successor_is_asked_for_before_a_late_deprecation(void)
+{
+    stable_and_temporary(work_a);
+    feed_prefix(work_a, g_prefix, 64u, 7u * DAY_S, 2u, T0_MS, EMBED_TRUE, EMBED_FALSE);
+    tick_at(work_a, T0_MS + 3000u);
+    TEST_ASSERT_TRUE(IO(work_a)->deprecated);
+    TEST_ASSERT_FALSE(IO(work_a)->temporary);
+    tick_at(work_a, T0_MS + 3000u);
+    TEST_ASSERT_TRUE(IO(work_a)->regenerate);
+    TEST_ASSERT_FALSE(IO(work_a)->deprecated);
+    tick_at(work_a, T0_MS + 3000u);
+    TEST_ASSERT_TRUE(IO(work_a)->deprecated);
+    TEST_ASSERT_TRUE(IO(work_a)->temporary);
+}
+
+// sec 3.4 step 2: an update sets the preferred lifetime "to expire at whichever time is earlier: the time
+// indicated by the received lifetime or (CREATION_TIME + TEMP_PREFERRED_LIFETIME - DESYNC_FACTOR). A
+// similar approach can be used with the valid lifetime."
+void test_an_option_bounds_a_temporary_address_by_its_creation_time(void)
+{
+    stable_and_temporary(work_a);
+    const IdemIpMs valid_cap = (IdemIpMs)T0_MS + (IdemIpMs)IDEMIP_SLAAC_TEMP_VALID_S * 1000u;
+    const IdemIpMs preferred_cap = (IdemIpMs)T0_MS + (IdemIpMs)IDEMIP_SLAAC_TEMP_PREFERRED_S * 1000u;
+    const uint32_t later = T0_MS + (HOUR_S * 1000u);
+
+    // Lifetimes past the bounds are held at them.
+    feed_prefix(work_a, g_prefix, 64u, 7u * DAY_S, 3u * DAY_S, later, EMBED_TRUE, EMBED_FALSE);
+    find_addr(work_a, g_temp_addr);
+    TEST_ASSERT_EQUAL_UINT64(valid_cap, stored(&IO(work_a)->valid_at));
+    TEST_ASSERT_EQUAL_UINT64(preferred_cap, stored(&IO(work_a)->preferred_at));
+
+    // Infinite lifetimes too.
+    feed_prefix(work_a, g_prefix, 64u, IDEMIP_SLAAC_LIFETIME_INFINITE, IDEMIP_SLAAC_LIFETIME_INFINITE, later,
+                EMBED_TRUE, EMBED_FALSE);
+    find_addr(work_a, g_temp_addr);
+    TEST_ASSERT_FALSE(IO(work_a)->valid_infinite);
+    TEST_ASSERT_FALSE(IO(work_a)->preferred_infinite);
+    TEST_ASSERT_EQUAL_UINT64(valid_cap, stored(&IO(work_a)->valid_at));
+    TEST_ASSERT_EQUAL_UINT64(preferred_cap, stored(&IO(work_a)->preferred_at));
+
+    // Lifetimes under the bounds are taken: three hours valid, which rule 1 takes, and one hour
+    // preferred.
+    feed_prefix(work_a, g_prefix, 64u, 3u * HOUR_S, HOUR_S, later, EMBED_TRUE, EMBED_FALSE);
+    find_addr(work_a, g_temp_addr);
+    TEST_ASSERT_EQUAL_UINT64((IdemIpMs)later + (IdemIpMs)3u * HOUR_S * 1000u, stored(&IO(work_a)->valid_at));
+    TEST_ASSERT_EQUAL_UINT64((IdemIpMs)later + (IdemIpMs)HOUR_S * 1000u, stored(&IO(work_a)->preferred_at));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_SLAAC_ADDR_PREFERRED, IO(work_a)->state);
+}
+
+// sec 3.5: "if a temporary address becomes deprecated as result of processing a Prefix Information
+// option with a zero preferred lifetime, then a new temporary address MUST NOT be generated (in
+// response to the same Prefix Information option)". A later option once the bound has passed finds
+// the prefix with no preferred temporary address, and wants one.
+void test_a_zero_preferred_lifetime_deprecates_the_temporary_address_and_wants_none(void)
+{
+    stable_and_temporary(work_a);
+    feed_prefix(work_a, g_prefix, 64u, 7u * DAY_S, 0u, T0_MS + 1000u, EMBED_TRUE, EMBED_FALSE);
+    TEST_ASSERT_FALSE(IO(work_a)->temporary_wanted);
+    find_addr(work_a, g_temp_addr);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_SLAAC_ADDR_DEPRECATED, IO(work_a)->state);
+    tick_at(work_a, T0_MS + 1000u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IO(work_a)->status,
+                                  "a deprecated temporary address asked for a successor");
+
+    feed_prefix(work_a, g_prefix, 64u, 7u * DAY_S, 3u * DAY_S, T0_MS + DAY_MS, EMBED_TRUE, EMBED_FALSE);
+    TEST_ASSERT_TRUE(IO(work_a)->temporary_wanted);
+    find_addr(work_a, g_temp_addr);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_SLAAC_ADDR_DEPRECATED, IO(work_a)->state,
+                                  "an option took a temporary address past its preferred bound");
+}
+
+// An option on one prefix leaves the temporary addresses on another as they are, and each prefix keeps
+// count of its own.
+void test_each_prefix_has_its_own_temporary_address(void)
+{
+    stable_and_temporary(work_a);
+    feed_prefix(work_a, g_prefix2, 64u, 7u * DAY_S, 3u * DAY_S, T0_MS, EMBED_TRUE, EMBED_FALSE);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->temporary_wanted, "a temporary address on one prefix served another");
+    temp_in(work_a, g_prefix2, g_temp_iid, T0_MS, 0u);
+    TEST_ASSERT_TRUE(IO(work_a)->created);
+    feed_prefix(work_a, g_prefix2, 64u, HOUR_S, HOUR_S, T0_MS, EMBED_TRUE, EMBED_FALSE);
+    find_addr(work_a, g_temp_addr);
+    TEST_ASSERT_EQUAL_UINT64((IdemIpMs)T0_MS + (IdemIpMs)IDEMIP_SLAAC_TEMP_PREFERRED_S * 1000u,
+                             stored(&IO(work_a)->preferred_at));
+}
+
+// A stable address removed while its temporary address stays is formed again by the next option, and
+// the temporary address does not stand in for it.
+void test_a_temporary_address_does_not_stand_in_for_the_stable_one(void)
+{
+    stable_and_temporary(work_a);
+    find_addr(work_a, g_formed);
+    IO(work_a)->addr_args.addr = g_formed;
+    Slaac.remove(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    feed_prefix(work_a, g_prefix, 64u, 7u * DAY_S, 3u * DAY_S, T0_MS, EMBED_TRUE, EMBED_FALSE);
+    TEST_ASSERT_TRUE(IO(work_a)->created);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_formed, IO(work_a)->addr, IDEMIP_IP6_ADDR_LEN);
+}
+
+// A temporary address invalidates on its valid lifetime as any address does.
+void test_a_temporary_address_invalidates_on_its_valid_lifetime(void)
+{
+    stable_and_temporary(work_a);
+    tick_at(work_a, T0_MS + (IDEMIP_SLAAC_TEMP_VALID_S * 1000u));
+    TEST_ASSERT_TRUE(IO(work_a)->invalidated);
+    TEST_ASSERT_TRUE(IO(work_a)->temporary);
+    TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->addresses);
+}
+
+// sec 3.6: "when an interface connects to a new (different) link, existing temporary addresses for the
+// corresponding interface MUST be removed". The stable addresses stay.
+void test_drop_temporaries_removes_only_the_temporary_addresses(void)
+{
+    Slaac.drop_temporaries(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    stable_and_temporary(work_a);
+    link_local(work_a, g_iid, 64u);
+    Slaac.drop_temporaries(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8(2u, IO(work_a)->addresses);
+    find_addr(work_a, g_temp_addr);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    find_addr(work_a, g_formed);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
 }

@@ -21,6 +21,15 @@
  *
  * Nothing here parses a Router Advertisement or runs Duplicate Address Detection: sec 5.4 is dad.h's,
  * and an address formed here is tentative until dad reports it unique.
+ *
+ * RFC 8981 temporary addresses live in the same list, each marked temporary. RFC 8981 sec 3.4 step 3:
+ * "If the host has not configured any temporary address for the corresponding prefix, the host SHOULD
+ * create a new temporary address for such prefix." A Prefix Information option reports when one is
+ * due, and so does a tick REGEN_ADVANCE before one deprecates. The caller draws the identifier, from
+ * iid.h or from a PRNG, and hands it to @ref SlaacNs::temporary_in. A caller that never does has no
+ * temporary addresses, which is the switch RFC 8981 sec 3.7 asks for: "Devices implementing this
+ * specification MUST provide a way for the end user to explicitly enable or disable the use of
+ * temporary addresses."
  */
 
 #ifndef IDEMIP_SLAAC_H
@@ -98,6 +107,12 @@ typedef struct
  * @var SlaacPrefixArgs::authenticated the Router Advertisement this option came from "has been
  *                                     authenticated (e.g., via Secure Neighbor Discovery)", which
  *                                     sec 5.5.3 (e) 2 is the one exception to the two-hour rule
+ * @var SlaacPrefixArgs::rand          a random word, which only @ref SlaacNs::temporary_in reads. RFC
+ *                                     8981 sec 3.8 draws DESYNC_FACTOR from it: "A random value within
+ *                                     the range 0 - MAX_DESYNC_FACTOR".
+ *
+ * @ref SlaacNs::temporary_in reads the prefix, its length, the identifier and the clock from here. It
+ * takes the lifetimes from the stable address of the prefix, which the options keep current.
  */
 typedef struct
 {
@@ -106,6 +121,7 @@ typedef struct
     uint32_t valid_s;
     uint32_t preferred_s;
     uint32_t now_ms;
+    uint32_t rand;
     uint8_t prefix_len;
     uint8_t iid_bits;
     embed_bool autonomous;
@@ -165,6 +181,17 @@ typedef struct
  * @var SlaacIo::invalidated     a tick found a valid lifetime expired, so the address "MUST NOT be
  *                               used as a source address in outgoing communications and MUST NOT be
  *                               recognized as a destination on a receiving interface" (sec 5.5.4)
+ * @var SlaacIo::temporary       the address is an RFC 8981 temporary address. RFC 6724 sec 5 Rule 7
+ *                               reads it: "If SA is a temporary address and SB is a public address,
+ *                               then prefer SA."
+ * @var SlaacIo::temporary_wanted a Prefix Information option left its prefix with no preferred
+ *                               temporary address, so the caller draws an identifier and calls
+ *                               @ref SlaacNs::temporary_in for @ref SlaacIo::addr's prefix
+ * @var SlaacIo::regenerate      a tick reached REGEN_ADVANCE before a temporary address deprecates.
+ *                               RFC 8981 sec 3.5: "The host SHOULD start the process of address
+ *                               regeneration REGEN_ADVANCE time units before a temporary address is
+ *                               deprecated." The caller calls @ref SlaacNs::temporary_in for the
+ *                               prefix of @ref SlaacIo::addr.
  */
 typedef struct
 {
@@ -189,6 +216,9 @@ typedef struct
     embed_bool two_hour;
     embed_bool deprecated;
     embed_bool invalidated;
+    embed_bool temporary;
+    embed_bool temporary_wanted;
+    embed_bool regenerate;
 } SlaacIo;
 
 // ---------------------------------------------------------------------------
@@ -246,8 +276,16 @@ typedef struct
  * @var SlaacNs::find       report the list entry holding an address
  * @var SlaacNs::get        report the list entry at @ref SlaacIo::entry, so a caller walks the list
  * @var SlaacNs::remove     drop an address from the list, freeing its slot
- * @var SlaacNs::tick       age the list per sec 5.5.4: one deprecation or one invalidation per call,
- *                          and IDEMIP_BUSY when nothing was due
+ * @var SlaacNs::tick       age the list per sec 5.5.4: one deprecation, one invalidation or one RFC
+ *                          8981 regeneration per call, and IDEMIP_BUSY when nothing was due
+ * @var SlaacNs::temporary_in form an RFC 8981 sec 3.4 temporary address on a prefix the list holds a
+ *                          stable address for. An identifier already in the list is ERR, with
+ *                          @ref SlaacIo::entry set to the address, and the caller draws another. A
+ *                          preferred lifetime of REGEN_ADVANCE or less forms nothing and reports
+ *                          @ref SlaacIo::ignored.
+ * @var SlaacNs::drop_temporaries remove every temporary address. RFC 8981 sec 3.6: "when an interface
+ *                          connects to a new (different) link, existing temporary addresses for the
+ *                          corresponding interface MUST be removed".
  */
 typedef struct
 {
@@ -258,6 +296,8 @@ typedef struct
     void (*const get)(uint8_t *work);
     void (*const remove)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const temporary_in)(uint8_t *work);
+    void (*const drop_temporaries)(uint8_t *work);
 } SlaacNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -270,6 +310,8 @@ void idemip_slaac_find(uint8_t *work);
 void idemip_slaac_get(uint8_t *work);
 void idemip_slaac_remove(uint8_t *work);
 void idemip_slaac_tick(uint8_t *work);
+void idemip_slaac_temporary_in(uint8_t *work);
+void idemip_slaac_drop_temporaries(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -287,7 +329,9 @@ EMBED_TABLE_STORAGE SlaacNs Slaac EMBED_UNUSED = {.clear = idemip_slaac_clear,
                                                   .find = idemip_slaac_find,
                                                   .get = idemip_slaac_get,
                                                   .remove = idemip_slaac_remove,
-                                                  .tick = idemip_slaac_tick};
+                                                  .tick = idemip_slaac_tick,
+                                                  .temporary_in = idemip_slaac_temporary_in,
+                                                  .drop_temporaries = idemip_slaac_drop_temporaries};
 // Every slot index counts the addresses the borrow holds, so IDEMIP_SLAAC_NONE names none of them.
 EMBED_STATIC_ASSERT(IDEMIP_IP6_ADDRESSES < IDEMIP_SLAAC_NONE,
                     "the list is wider than the index a result member carries");

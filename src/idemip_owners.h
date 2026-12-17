@@ -72,7 +72,9 @@
     macro_(idemip_owner_dhcp6, "idemip.dhcp6") \
     macro_(idemip_owner_dad, "idemip.dad") \
     macro_(idemip_owner_slaac, "idemip.slaac") \
-    macro_(idemip_owner_rdnss, "idemip.rdnss")
+    macro_(idemip_owner_rdnss, "idemip.rdnss") \
+    macro_(idemip_owner_iid, "idemip.iid") \
+    macro_(idemip_owner_flow6, "idemip.flow6")
 // clang-format on
 
 EMBED_BEGIN_DECLS

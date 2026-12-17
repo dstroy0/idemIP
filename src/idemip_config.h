@@ -643,6 +643,77 @@ EMBED_STATIC_ASSERT(IDEMIP_MLD6_SOURCES >= 1u && IDEMIP_MLD6_SOURCES <= 16u,
 #endif
 
 /**
+ * @brief RFC 8981 sec 3.8 TEMP_VALID_LIFETIME, in seconds: "Default value: 2 days. Users should be
+ *        able to override the default value."
+ */
+#ifndef IDEMIP_SLAAC_TEMP_VALID_S
+#define IDEMIP_SLAAC_TEMP_VALID_S 172800u
+#endif
+
+/**
+ * @brief RFC 8981 sec 3.8 TEMP_PREFERRED_LIFETIME, in seconds: "Default value: 1 day."
+ *
+ * "The TEMP_PREFERRED_LIFETIME value MUST be smaller than the TEMP_VALID_LIFETIME value", and an
+ * assert below holds that.
+ */
+#ifndef IDEMIP_SLAAC_TEMP_PREFERRED_S
+#define IDEMIP_SLAAC_TEMP_PREFERRED_S 86400u
+#endif
+
+/** @brief RFC 8981 sec 3.8 TEMP_IDGEN_RETRIES: "Default value: 3". */
+#ifndef IDEMIP_SLAAC_TEMP_IDGEN_RETRIES
+#define IDEMIP_SLAAC_TEMP_IDGEN_RETRIES 3u
+#endif
+
+/**
+ * @brief RFC 8981 sec 3.8 REGEN_ADVANCE, in seconds: "2 + (TEMP_IDGEN_RETRIES *
+ *        DupAddrDetectTransmits * RetransTimer / 1000)".
+ *
+ * DupAddrDetectTransmits and RetransTimer are the defaults this tree starts an interface with.
+ */
+#define IDEMIP_SLAAC_REGEN_ADVANCE_S                                                                                   \
+    (2u + ((IDEMIP_SLAAC_TEMP_IDGEN_RETRIES * IDEMIP_DAD_TRANSMITS_DEFAULT * IDEMIP_ND6_RETRANS_TIMER_MS) / 1000u))
+
+/** @brief RFC 8981 sec 3.8 MAX_DESYNC_FACTOR, in seconds: "0.4 * TEMP_PREFERRED_LIFETIME". */
+#define IDEMIP_SLAAC_MAX_DESYNC_S ((IDEMIP_SLAAC_TEMP_PREFERRED_S / 5u) * 2u)
+
+EMBED_STATIC_ASSERT(IDEMIP_SLAAC_TEMP_PREFERRED_S < IDEMIP_SLAAC_TEMP_VALID_S,
+                    "RFC 8981 sec 3.8: \"The TEMP_PREFERRED_LIFETIME value MUST be smaller than the "
+                    "TEMP_VALID_LIFETIME value\"");
+EMBED_STATIC_ASSERT(IDEMIP_SLAAC_MAX_DESYNC_S < IDEMIP_SLAAC_TEMP_PREFERRED_S - IDEMIP_SLAAC_REGEN_ADVANCE_S,
+                    "RFC 8981 sec 3.8: DESYNC_FACTOR \"MUST be smaller than (TEMP_PREFERRED_LIFETIME - "
+                    "REGEN_ADVANCE)\"");
+
+/**
+ * @brief Octets of each secret key the RFC 7217 and RFC 8981 identifier generator holds.
+ *
+ * RFC 7217 sec 5: "The secret key SHOULD be of at least 128 bits."
+ */
+#ifndef IDEMIP_IID_SECRET_BYTES
+#define IDEMIP_IID_SECRET_BYTES 16u
+#endif
+
+/** @brief Octets of the RFC 7217 sec 5 Net_Iface a caller can hand the generator. */
+#ifndef IDEMIP_IID_NET_IFACE_MAX
+#define IDEMIP_IID_NET_IFACE_MAX 16u
+#endif
+
+/**
+ * @brief Octets of the RFC 7217 sec 5 Network_ID a caller can hand the generator.
+ *
+ * The section gives "the IEEE 802.11 Service Set Identifier (SSID)" as an example, and an SSID is 32
+ * octets at most.
+ */
+#ifndef IDEMIP_IID_NETWORK_ID_MAX
+#define IDEMIP_IID_NETWORK_ID_MAX 32u
+#endif
+
+/** @brief RFC 7217 sec 7 IDGEN_RETRIES: "defaults to 3." */
+#ifndef IDEMIP_IID_IDGEN_RETRIES
+#define IDEMIP_IID_IDGEN_RETRIES 3u
+#endif
+
+/**
  * @brief RDNSS addresses the RFC 8106 sec 6.1 DNS Server List holds.
  *
  * sec 5.3.1: "the ability to store a total of at least three RDNSS addresses (or DNSSL domain names)
@@ -1531,20 +1602,67 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 // sec 5.2: "A host maintains a list of addresses together with their corresponding lifetimes." An
 // entry holds the address, the prefix length it was formed at, which sec 5.5.3 (e) matches an
 // advertised prefix against, what sec 2 makes it (preferred or deprecated), and the two sec 5.5.4
-// deadlines with the flag each carries for RFC 4861 sec 4.6.2's all-ones infinity: 16, 1, 1, 4, 4 and
-// 2 octets, at a power of two.
-// The entry carries the two RFC 4862 sec 5.5.4 deadlines on the 64-bit millisecond clock, which is
+// deadlines with the flag each carries for RFC 4861 sec 4.6.2's all-ones infinity. A temporary
+// address adds RFC 8981 sec 3.4's CREATION_TIME and DESYNC_FACTOR and two marks. That is 16, 1, 1, 8,
+// 8, 8, 4 and 5 octets, at a power of two.
+// The entry carries the RFC 4862 sec 5.5.4 deadlines on the 64-bit millisecond clock, which is
 // what lets a lifetime the RFC states in 32-bit seconds be held without a bound.
 #ifndef IDEMIP_SLAAC_ENTRY_SHIFT
 #define IDEMIP_SLAAC_ENTRY_SHIFT 6u
 #endif
 // Spans the operand block and the context together: slaac.h puts SlaacIo at offset zero and the
-// context behind it, which is the mark clear leaves. sizeof(SlaacIo) is 112 on a target with 8-octet
-// pointers and the context is 4, so the assert in slaac.c holds at 128.
+// context behind it, which is the mark clear leaves and the two clock readings. sizeof(SlaacIo) is 128
+// on a target with 8-octet pointers and the context is 12, so the assert in slaac.c holds at 144.
 #ifndef IDEMIP_SLAAC_CTX_BYTES
 #define IDEMIP_SLAAC_CTX_BYTES 144u
 #endif
 #define IDEMIP_SLAAC_BORROW (IDEMIP_SLAAC_CTX_BYTES + (IDEMIP_IP6_ADDRESSES << IDEMIP_SLAAC_ENTRY_SHIFT))
+
+// --- iid: RFC 7217 sec 5 and RFC 8981 sec 3.3.2, ONE PER HOST -------------------------------------
+// The two secret keys are the host's, and RFC 7217 sec 5's Net_Iface tells one interface from
+// another, so one generator serves every interface. iid.h puts IidIo at offset zero and the context
+// behind it, which holds the mark and the two keys. sizeof(IidIo) is 72 on a target with 8-octet
+// pointers and the context is 40, so the assert in iid.c holds at 128.
+#ifndef IDEMIP_IID_CTX_BYTES
+#define IDEMIP_IID_CTX_BYTES 128u
+#endif
+// The PRF input: the prefix and its length, Net_Iface and Network_ID each behind its length, the
+// time, DAD_Counter and the key. 16, 1, 17, 33, 4, 1 and IDEMIP_IID_SECRET_BYTES octets at the widest.
+#ifndef IDEMIP_IID_BLOCK_BYTES
+#define IDEMIP_IID_BLOCK_BYTES 128u
+#endif
+// The working set sha256.h digests in, which iid.c asserts this holds.
+#ifndef IDEMIP_IID_HASH_BYTES
+#define IDEMIP_IID_HASH_BYTES 160u
+#endif
+#define IDEMIP_IID_BORROW (IDEMIP_IID_CTX_BYTES + IDEMIP_IID_BLOCK_BYTES + IDEMIP_IID_HASH_BYTES)
+
+// --- flow6: RFC 6437 sec 3, ONE PER HOST ----------------------------------------------------------
+// One key labels every flow the host sources. flow6.h puts Flow6Io at offset zero and the context
+// behind it, which holds the mark and the key. sizeof(Flow6Io) is 40 on a target with 8-octet
+// pointers and the context is 24, so the assert in flow6.c holds at 64.
+#ifndef IDEMIP_FLOW6_CTX_BYTES
+#define IDEMIP_FLOW6_CTX_BYTES 64u
+#endif
+/**
+ * @brief Octets of the secret key the RFC 6437 flow label hash holds.
+ *
+ * sec 6: a hash "SHOULD include a step that makes the flow label value significantly difficult to
+ * predict [RFC4086], even with knowledge of the algorithm being used." The key is that step.
+ */
+#ifndef IDEMIP_FLOW6_SECRET_BYTES
+#define IDEMIP_FLOW6_SECRET_BYTES 16u
+#endif
+// The hash input: the destination and source addresses, the protocol, the two ports and the key. 16,
+// 16, 1, 2, 2 and IDEMIP_FLOW6_SECRET_BYTES octets.
+#ifndef IDEMIP_FLOW6_BLOCK_BYTES
+#define IDEMIP_FLOW6_BLOCK_BYTES 64u
+#endif
+// The working set sha256.h digests in, which flow6.c asserts this holds.
+#ifndef IDEMIP_FLOW6_HASH_BYTES
+#define IDEMIP_FLOW6_HASH_BYTES 160u
+#endif
+#define IDEMIP_FLOW6_BORROW (IDEMIP_FLOW6_CTX_BYTES + IDEMIP_FLOW6_BLOCK_BYTES + IDEMIP_FLOW6_HASH_BYTES)
 
 // --- rdnss: RFC 8106 sec 5.1, sec 6.1, PER INTERFACE ---------------------------------------------
 // sec 6.1 keeps "the DNS Server List, which keeps the list of RDNSS addresses", each entry "a pair of
@@ -2008,7 +2126,7 @@ EMBED_STATIC_ASSERT((1u << IDEMIP_PMTU6_ENTRY_SHIFT) >= IDEMIP_ALIGN,
      IDEMIP_UDPLITE_BORROW + IDEMIP_TCP_OUT_BORROW + IDEMIP_TCP_ISN_BORROW + IDEMIP_IP4_FRAG_BORROW +                  \
      IDEMIP_IP6_FRAG_BORROW + IDEMIP_IP4_ADDR_BORROW + IDEMIP_IP6_ADDR_BORROW + IDEMIP_IP6_SELECT_BORROW +             \
      IDEMIP_PMTU4_BORROW + IDEMIP_VLAN_BORROW + IDEMIP_ETHIP6_BORROW + IDEMIP_DNS_BORROW + IDEMIP_TIMEOUTS_BORROW +    \
-     IDEMIP_TICK_BORROW + IDEMIP_DISPATCH_BORROW + IDEMIP_STATS_BORROW)
+     IDEMIP_TICK_BORROW + IDEMIP_DISPATCH_BORROW + IDEMIP_STATS_BORROW + IDEMIP_IID_BORROW + IDEMIP_FLOW6_BORROW)
 
 /**
  * @brief Every octet of .bss a full build takes, so the footprint is one number a reader can see.
@@ -2072,7 +2190,8 @@ EMBED_STATIC_ASSERT(
       IDEMIP_RAW_PCB_CTX_BYTES | IDEMIP_UDP_PCB_CTX_BYTES | IDEMIP_UDPLITE_CTX_BYTES | IDEMIP_TCP_PCB_CTX_BYTES |
       IDEMIP_TCP_IN_CTX_BYTES | IDEMIP_TCP_OUT_CTX_BYTES | IDEMIP_TCP_ISN_CTX_BYTES | IDEMIP_DHCP4_CTX_BYTES |
       IDEMIP_DHCP6_CTX_BYTES | IDEMIP_DNS_CTX_BYTES | IDEMIP_TIMEOUTS_CTX_BYTES | IDEMIP_TICK_CTX_BYTES |
-      IDEMIP_DISPATCH_CTX_BYTES | IDEMIP_STATS_CTX_BYTES) &
+      IDEMIP_DISPATCH_CTX_BYTES | IDEMIP_STATS_CTX_BYTES | IDEMIP_IID_CTX_BYTES | IDEMIP_IID_BLOCK_BYTES |
+      IDEMIP_FLOW6_CTX_BYTES | IDEMIP_FLOW6_BLOCK_BYTES) &
      (IDEMIP_ALIGN - 1u)) == 0u,
     "every IDEMIP_*_CTX_BYTES must be a multiple of IDEMIP_ALIGN: a table starts at the end of its context");
 
