@@ -548,8 +548,7 @@ static size_t good_response(const char *name, uint16_t type, uint32_t ttl, const
 static const uint8_t g_local_a[4] = {192u, 0u, 2u, 10u};
 static const uint8_t g_local_b[4] = {192u, 0u, 2u, 11u};
 
-static void deliver_to(uint8_t *w, size_t len, const uint8_t *src, uint16_t sport, uint16_t dport,
-                       const uint8_t *dst)
+static void deliver_to(uint8_t *w, size_t len, const uint8_t *src, uint16_t sport, uint16_t dport, const uint8_t *dst)
 {
     IDEMIP_DNS_IO(w)->input_args.msg = g_msg;
     IDEMIP_DNS_IO(w)->input_args.len = len;
@@ -558,6 +557,7 @@ static void deliver_to(uint8_t *w, size_t len, const uint8_t *src, uint16_t spor
     IDEMIP_DNS_IO(w)->input_args.src_port = sport;
     IDEMIP_DNS_IO(w)->input_args.dst_port = dport;
     IDEMIP_DNS_IO(w)->input_args.ipv6 = EMBED_FALSE;
+    IDEMIP_DNS_IO(w)->input_args.tcp = EMBED_FALSE;
     IDEMIP_DNS_IO(w)->now_ms = g_now_ms;
     Dns.input(w);
 }
@@ -1840,30 +1840,161 @@ void test_a_server_failure_moves_the_question_to_the_other_server(void)
                                           "a failing server was asked again before the other one");
 }
 
+// --- DNS over TCP (RFC 7766) --------------------------------------------------
+
+// The octets a TCP connection delivers: RFC 1035 sec 4.2.2's "two byte length field which gives the
+// message length, excluding the two byte length field", then the message in g_msg.
+static uint8_t g_tcp[2u + sizeof g_msg + 8u];
+
+static size_t frame_tcp(size_t msg_len)
+{
+    (void)w16(g_tcp, 0u, (uint16_t)msg_len);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = g_tcp + 2u, .at = g_msg, .size = msg_len);
+    return 2u + msg_len;
+}
+
+// A TCP connection to the server in g_v4 delivers len octets of g_tcp. The local port is the
+// connection's and not the question's, so it is one the question never named.
+static void deliver_tcp(uint8_t *w, size_t len)
+{
+    IDEMIP_DNS_IO(w)->input_args = (DnsInputArgs){
+        .msg = g_tcp, .len = len, .src = g_v4, .src_port = IDEMIP_DNS_PORT, .dst_port = 0x1111u, .tcp = EMBED_TRUE};
+    IDEMIP_DNS_IO(w)->now_ms = g_now_ms;
+    Dns.input(w);
+    IDEMIP_DNS_IO(w)->input_args.tcp = EMBED_FALSE;
+}
+
+// A TC response over UDP to the question about NAME.
+static void truncate_it(uint8_t *w)
+{
+    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS,
+              (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_FLAG_TC));
+    deliver_ok(w, len);
+}
+
 // RFC 2181 sec 9: "When a DNS client receives a reply with TC set, it should ignore that response, and
-// query again, using a mechanism, such as a TCP connection, that will permit larger replies." There is
-// no such mechanism here, so the response is refused and the question stays outstanding for the sweep.
-void test_a_truncated_response_is_ignored_and_the_question_stays(void)
+// query again, using a mechanism, such as a TCP connection, that will permit larger replies." RFC 1123
+// sec 6.1.3.2: "If the Answer section of the response is truncated and if the requester supports TCP,
+// it SHOULD try the query again using TCP." RFC 7766 sec 5 makes TCP a MUST for a stub resolver.
+void test_a_truncated_response_moves_the_question_to_tcp(void)
 {
     uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_DNS_IO(work_a)->tcp, "RFC 1123 sec 6.1.3.2 sends a UDP query first");
+    const size_t udp_len = IDEMIP_DNS_IO(work_a)->len;
+    uint8_t udp[64];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = udp, .at = g_out, .size = udp_len);
+
+    truncate_it(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8(slot, IDEMIP_DNS_IO(work_a)->query);
+    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_DNS_IO(work_a)->answers);
+    look(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status, "a truncated response was cached");
+
+    // The same question again, behind the sec 4.2.2 length field, in the one buffer RFC 7766 sec 8 asks
+    // for, to the same server on its port.
+    put_on_the_wire(work_a, slot);
+    TEST_ASSERT_TRUE(IDEMIP_DNS_IO(work_a)->tcp);
+    TEST_ASSERT_EQUAL_size_t(2u + udp_len, IDEMIP_DNS_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT16(udp_len, (uint16_t)((g_out[0] << 8) | g_out[1]));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(udp, g_out + 2u, udp_len);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_v4, IDEMIP_DNS_IO(work_a)->dst, 4);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DNS_PORT, IDEMIP_DNS_IO(work_a)->dst_port);
+
+    // A datagram now answers nothing: the question waits on the connection.
+    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    deliver_ok(work_a, len);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a UDP reply answered a TCP question");
+
+    // RFC 7766 sec 7: the match is on "the Message ID" and "the QNAME, QCLASS, and QTYPE fields", on the
+    // connection to the server. The local port of the connection is not the question's.
+    deliver_tcp(work_a, frame_tcp(len));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+    TEST_ASSERT_TRUE(IDEMIP_DNS_IO(work_a)->tcp);
+    TEST_ASSERT_EQUAL_size_t(2u + len, IDEMIP_DNS_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_ans4, IDEMIP_DNS_IO(work_a)->addr, 4);
+    look(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+}
+
+// RFC 1035 sec 4.2.2: the length field "allows the low-level processing to assemble a complete message
+// before beginning to parse it". Octets short of it are BUSY. Once whole, len reports the octets the
+// message took, so the caller steps to the next one RFC 7766 sec 6.2.1.1 lets the server pipeline.
+void test_tcp_input_waits_for_the_whole_message_and_reports_what_it_took(void)
+{
+    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    put_on_the_wire(work_a, slot);
+    truncate_it(work_a);
+    put_on_the_wire(work_a, slot);
+
+    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    const size_t whole = frame_tcp(len);
+    deliver_tcp(work_a, 1u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status, "half a length field was parsed");
+    deliver_tcp(work_a, whole - 1u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status, "a message short one octet was parsed");
+    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_DNS_IO(work_a)->len);
+
+    // The whole message, with the first octets of the next behind it.
+    deliver_tcp(work_a, whole + 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_size_t(whole, IDEMIP_DNS_IO(work_a)->len);
+
+    // A message too short to be a response is refused, and still reports its octets.
+    (void)w16(g_tcp, 0u, 5u);
+    deliver_tcp(work_a, 7u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_size_t(7u, IDEMIP_DNS_IO(work_a)->len);
+}
+
+// RFC 1035 sec 4.2.1 restricts a UDP message to 512 octets, and TCP is what "will permit larger
+// replies". A response past 512 is taken over TCP.
+void test_a_tcp_response_may_be_larger_than_512_octets(void)
+{
+    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    put_on_the_wire(work_a, slot);
+    truncate_it(work_a);
+    put_on_the_wire(work_a, slot);
+
+    (void)good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    const size_t big = sizeof g_msg;
+    TEST_ASSERT_TRUE(big > IDEMIP_DNS_MSG_MAX);
+    deliver_tcp(work_a, frame_tcp(big));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status, "a 600-octet TCP response was refused");
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_ans4, IDEMIP_DNS_IO(work_a)->addr, 4);
+}
+
+// A TCP message has room for any RRSet, so TC on one is a fault of the server, and RFC 1035 sec 4.2.1
+// asks a resolver to "try other servers and server addresses before repeating a query to a specific
+// address of a server". The question stays on TCP. A buffer short of the length field is ERR.
+void test_a_truncated_response_over_tcp_moves_to_the_next_server(void)
+{
+    uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    server_at(work_a, 1u, g_v4_other);
+    put_on_the_wire(work_a, slot);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_v4, IDEMIP_DNS_IO(work_a)->dst, 4);
+    truncate_it(work_a);
+    put_on_the_wire(work_a, slot);
+    const size_t framed = IDEMIP_DNS_IO(work_a)->len;
 
     size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS,
               (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_FLAG_TC));
-    deliver_ok(work_a, len);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT8(slot, IDEMIP_DNS_IO(work_a)->query);
-    look(work_a, NAME, IDEMIP_DNS_TYPE_A);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status, "a truncated response was cached");
+    deliver_tcp(work_a, frame_tcp(len));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 
-    // Still outstanding, so the sweep puts it back on the wire.
-    run_tick(work_a, IDEMIP_DNS_RETRY_MS);
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;
+    IDEMIP_DNS_IO(work_a)->build_args.cap = framed - 1u;
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
     Dns.build(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a buffer short of the frame took it");
+
+    put_on_the_wire(work_a, slot);
+    TEST_ASSERT_TRUE(IDEMIP_DNS_IO(work_a)->tcp);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY_MESSAGE(g_v4_other, IDEMIP_DNS_IO(work_a)->dst, 4,
+                                          "a server that truncated over TCP was asked again first");
 }
 
 // A response with no record of the type asked for is a definitive negative, so the exchange is over and
@@ -2045,8 +2176,7 @@ void test_the_retry_interval_backs_off(void)
     IDEMIP_DNS_IO(work_a)->build_args.cap = sizeof g_out;
     IDEMIP_DNS_IO(work_a)->build_args.src = NULL;
     Dns.build(work_a);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status,
-                                  "the second interval did not double");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "the second interval did not double");
 
     // At twice the interval it is due.
     run_tick(work_a, sent + (2u * (uint32_t)IDEMIP_DNS_RETRY_MS));
@@ -2505,8 +2635,7 @@ void test_a_spent_entry_answers_nothing_and_is_the_slot_the_next_answer_takes(vo
     // in its slot and it is the lookup that refuses it.
     g_now_ms += 1000u;
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status,
-                                  "an answer past its TTL was handed back");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status, "an answer past its TTL was handed back");
 
     // A second name, answered now. It takes the spent slot rather than one holding a live answer.
     IDEMIP_DNS_IO(work_a)->query_args.name = "other.example.com";

@@ -48,7 +48,10 @@ typedef struct
     /** RFC 1123 sec 6.1.3.3 (2): the tries ran out with no response at all, as against a question a
      *  server answered with NXDOMAIN or with no record of the type. */
     embed_bool gave_up;
-    uint8_t pad[29];
+    /** RFC 2181 sec 9: a reply with TC set sends the client to "query again, using a mechanism, such as
+     *  a TCP connection, that will permit larger replies". The question goes over TCP from then on. */
+    embed_bool tcp;
+    uint8_t pad[28];
 } DnsQuery;
 
 // One cached answer: the address, the RFC 1035 sec 4.1.3 TTL it was given, and the deadline that TTL
@@ -926,13 +929,20 @@ static void dns_build_query(uint8_t *work)
     // Not measured on the second: sec 3.1 bounds a name at IDEMIP_DNS_NAME_WIRE_MAX octets, so the
     // largest question this can need is 271 and sec 4.2.1's 512 is not reachable from here. It is
     // written because the question is what the datagram carries and sec 4.2.1's bound is on that.
-    if ((a->cap < need) || (need > IDEMIP_DNS_MSG_MAX)) // GCOVR_EXCL_BR_LINE
+    // Over TCP, sec 4.2.2 puts the length field in front of the message.
+    const size_t frame = q->tcp ? (size_t)IDEMIP_DNS_TCP_LEN_FIELD : 0u;
+    if ((a->cap < frame + need) || (need > IDEMIP_DNS_MSG_MAX)) // GCOVR_EXCL_BR_LINE
     {
         io->status = IDEMIP_ERR;
         return;
     }
+    if (q->tcp)
+    {
+        // Explicit cast narrows the length, which the bound above holds under IDEMIP_DNS_MSG_MAX.
+        idemip_wr16(a->out, (uint16_t)need);
+    }
 
-    uint8_t *out = a->out;
+    uint8_t *out = a->out + frame;
     idemip_wr16(out + IDEMIP_DNS_HDR_OFF_ID, q->id);
     idemip_wr16(out + IDEMIP_DNS_HDR_OFF_FLAGS,
                 (uint16_t)(((uint16_t)IDEMIP_DNS_OPCODE_QUERY << IDEMIP_DNS_OPCODE_SHIFT) | IDEMIP_DNS_FLAG_RD));
@@ -979,7 +989,8 @@ static void dns_build_query(uint8_t *work)
     at += IDEMIP_DNS_QFIXED_LEN;
 
     const DnsServer *s = DNS_SERVER_AT(work, si);
-    io->len = at;
+    io->len = frame + at;
+    io->tcp = q->tcp;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = io->dst, .at = s->addr, .size = sizeof io->dst);
     io->dst_zone = s->zone;
     io->dst_port = s->port;
@@ -1031,6 +1042,7 @@ void idemip_dns_build(uint8_t *work)
     DnsIo *io = DNS_IO(work);
     const DnsCtx *ctx = DNS_CTX(work);
     io->len = 0;
+    io->tcp = EMBED_FALSE;
     if (ctx->cfg == NULL)
     {
         io->status = IDEMIP_ERR;
@@ -1047,6 +1059,11 @@ void idemip_dns_build(uint8_t *work)
  * destination ports, the query ID, the query name, and the query class and type. Each is tested here;
  * the question's own destination address is the server entry it was sent to, and its source address
  * is the one build recorded.
+ *
+ * A response answers only a question sent over the same transport. Over TCP, RFC 7766 sec 7 says
+ * "clients MUST match responses to outstanding queries on the same TCP connection using the Message
+ * ID", and "the client MUST match the QNAME, QCLASS, and QTYPE fields". The connection holds the
+ * local port, so the question's source port is not compared.
  */
 static uint8_t dns_match(uint8_t *work, const uint8_t *msg, size_t len)
 {
@@ -1057,7 +1074,8 @@ static uint8_t dns_match(uint8_t *work, const uint8_t *msg, size_t len)
     for (uint8_t i = 0; i < IDEMIP_DNS_QUERIES; i++)
     {
         const DnsQuery *q = DNS_QUERY_AT(work, i);
-        if (q->state != IDEMIP_DNS_QUERY_SENT || q->id != id || q->src_port != a->dst_port)
+        if (q->state != IDEMIP_DNS_QUERY_SENT || q->id != id || q->tcp != a->tcp ||
+            (!a->tcp && q->src_port != a->dst_port))
         {
             continue;
         }
@@ -1196,12 +1214,33 @@ static void dns_take(uint8_t *work)
     io->answers = 0u;
     io->rcode = 0u;
     io->query = (uint8_t)IDEMIP_DNS_QUERIES;
+    io->len = 0u;
+    io->tcp = a->tcp;
     io->status = IDEMIP_ERR;
 
+    if ((msg == NULL) || (a->src == NULL))
+    {
+        return;
+    }
+    // RFC 1035 sec 4.2.2: the length field "allows the low-level processing to assemble a complete
+    // message before beginning to parse it". Octets short of that message are BUSY, and the caller
+    // reads more from the connection. Once they hold it, len reports what the message took, so a
+    // message this refuses is still one the caller steps past.
+    if (a->tcp)
+    {
+        if ((len < (size_t)IDEMIP_DNS_TCP_LEN_FIELD) ||
+            (len < (size_t)IDEMIP_DNS_TCP_LEN_FIELD + (size_t)idemip_rd16(msg)))
+        {
+            io->status = IDEMIP_BUSY;
+            return;
+        }
+        len = (size_t)idemip_rd16(msg);
+        msg += IDEMIP_DNS_TCP_LEN_FIELD;
+        io->len = (size_t)IDEMIP_DNS_TCP_LEN_FIELD + len;
+    }
     // The shortest response is a header, a root QNAME and its fixed fields, and sec 4.2.1 restricts a
-    // UDP message to 512 octets.
-    if ((msg == NULL) || (a->src == NULL) || (len < ((size_t)IDEMIP_DNS_HDR_LEN + 1u + IDEMIP_DNS_QFIXED_LEN)) ||
-        (len > IDEMIP_DNS_MSG_MAX))
+    // UDP message to 512 octets. A TCP message has the 65535 octets its length field can give.
+    if ((len < ((size_t)IDEMIP_DNS_HDR_LEN + 1u + IDEMIP_DNS_QFIXED_LEN)) || (!a->tcp && (len > IDEMIP_DNS_MSG_MAX)))
     {
         return;
     }
@@ -1230,12 +1269,25 @@ static void dns_take(uint8_t *work)
     io->src_port = q->src_port;
     io->answers = idemip_rd16(msg + IDEMIP_DNS_HDR_OFF_ANCOUNT);
 
-    // RFC 2181 sec 9: a client receiving a reply with TC set "should ignore that response, and query
-    // again, using a mechanism, such as a TCP connection, that will permit larger replies". There is
-    // no such mechanism here, so the question is left outstanding for the retry sweep.
+    // RFC 2181 sec 9: a client that receives a reply with TC set "should ignore that response, and
+    // query again, using a mechanism, such as a TCP connection, that will permit larger replies". RFC
+    // 1123 sec 6.1.3.2: "If the Answer section of the response is truncated and if the requester
+    // supports TCP, it SHOULD try the query again using TCP." So the question goes back to NEW over
+    // TCP, at the same server, and the next build writes it. A TCP message has room for any RRSet, so
+    // TC there is a fault of the server, and RFC 1035 sec 4.2.1's "try other servers" applies.
     if ((flags & IDEMIP_DNS_FLAG_TC) != 0u)
     {
         io->answers = 0u;
+        if (q->tcp)
+        {
+            dns_advance(work, q);
+        }
+        else
+        {
+            q->tcp = EMBED_TRUE;
+            q->state = IDEMIP_DNS_QUERY_NEW;
+        }
+        io->status = IDEMIP_OK;
         return;
     }
 

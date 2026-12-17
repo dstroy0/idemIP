@@ -12,6 +12,11 @@
  * RFC 5452 sec 9.2 requires "an unpredictable query ID" and "an unpredictable source port". Both
  * arrive as operands the caller's generator fills, so an entry stays a function of the borrow alone
  * and the resolver holds no counter an attacker could step.
+ *
+ * RFC 7766 sec 5: "Stub resolver implementations (e.g., an operating system's DNS resolution library)
+ * MUST support TCP". A question goes over UDP first, as RFC 1123 sec 6.1.3.2 says. A response with TC
+ * set moves it to TCP, and the caller carries the octets build writes over a TCP connection to the
+ * server. The resolver frames and parses them, and holds no connection.
  */
 
 #ifndef IDEMIP_DNS_H
@@ -70,6 +75,12 @@ EMBED_BEGIN_DECLS
  * IP or UDP headers)."
  */
 #define IDEMIP_DNS_MSG_MAX 512u
+
+/**
+ * @brief RFC 1035 sec 4.2.2: over TCP "The message is prefixed with a two byte length field which gives
+ * the message length, excluding the two byte length field."
+ */
+#define IDEMIP_DNS_TCP_LEN_FIELD 2u
 
 /** @brief Octets of QTYPE and QCLASS behind a QNAME (RFC 1035 sec 4.1.2). */
 #define IDEMIP_DNS_QFIXED_LEN 4u
@@ -305,6 +316,10 @@ typedef struct
  * @var DnsInputArgs::dst      the destination address it carried, which RFC 5452 sec 9.1 matches
  *                             "against query source address". Null skips that one comparison
  * @var DnsInputArgs::ipv6     true when @ref DnsInputArgs::src is 16 octets
+ * @var DnsInputArgs::tcp      true when @ref DnsInputArgs::msg holds the octets a TCP connection to
+ *                             the server delivered, from an RFC 1035 sec 4.2.2 length field on. The
+ *                             connection is the match on ports, so @ref DnsInputArgs::dst_port is
+ *                             not read
  */
 typedef struct
 {
@@ -315,6 +330,7 @@ typedef struct
     uint16_t src_port;
     uint16_t dst_port;
     embed_bool ipv6;
+    embed_bool tcp;
 } DnsInputArgs;
 
 /** @brief What cancel takes. */
@@ -323,11 +339,9 @@ typedef struct
     uint8_t query; ///< the query slot to drop, below IDEMIP_DNS_QUERIES
 } DnsCancelArgs;
 
-// The clock is not a tick operand. It was, and every other entry read the one the last tick left
-// behind: build stamped a retry deadline with it, input stamped a cached answer's TTL with it, and
-// lookup tested the cache against it. Before the first tick that clock is zero, so a question sent
-// and an answer cached at boot were both stamped against zero and the first real tick retired them.
-// See DnsIo::now_ms.
+// The clock is an operand of each call that reads it, and not of tick alone. A clock that only tick
+// sets is zero before the first tick, so a question sent and an answer cached at boot carry deadlines
+// against zero, and the first real tick retires them. See DnsIo::now_ms.
 
 /**
  * @brief The operands and results of a call, in the caller's borrow.
@@ -356,7 +370,11 @@ typedef struct
  * @var DnsIo::rcode       the sec 4.1.1 RCODE the response carried, and on lookup the one the
  *                         outstanding question last got
  * @var DnsIo::answers     the sec 4.1.1 ANCOUNT it carried
- * @var DnsIo::len         octets build wrote
+ * @var DnsIo::len         octets build wrote, the length field included over TCP. On input over TCP,
+ *                         the octets of the stream the message took, so the caller steps past them
+ *                         to the next one RFC 7766 sec 6.2.1.1 lets the server pipeline behind it
+ * @var DnsIo::tcp         on build, the question goes over TCP to @ref DnsIo::dst; on input, the
+ *                         response came over TCP
  * @var DnsIo::dst         the server build addressed, IDEMIP_DNS_ADDR_LEN octets
  * @var DnsIo::dst_zone    that server's RFC 4007 zone index
  * @var DnsIo::dst_port    that server's port
@@ -394,6 +412,7 @@ typedef struct
     uint16_t src_port;
     uint16_t xid;
     embed_bool failed;
+    embed_bool tcp;
 } DnsIo;
 
 // ---------------------------------------------------------------------------
@@ -472,10 +491,14 @@ typedef struct
  * @var DnsNs::lookup     answer from the cache alone. BUSY when the name is not cached.
  * @var DnsNs::build      write a registered question into the caller's buffer (sec 4.1.2). ERR
  *                        unless the slot is IDEMIP_DNS_QUERY_NEW, BUSY while the server table is
- *                        empty, since DHCP option 6 or RFC 8106 RDNSS may still fill it.
+ *                        empty, since DHCP option 6 or RFC 8106 RDNSS may still fill it. A question
+ *                        that a truncated response moved to TCP is written behind its sec 4.2.2
+ *                        length field, in the one buffer RFC 7766 sec 8 asks for, with tcp set.
  * @var DnsNs::input      take one response, matched on every attribute RFC 5452 sec 9.1 lists. ERR
  *                        leaves every question exactly as it was, which is what sec 9.1's "A
  *                        mismatch and the response MUST be considered invalid" requires of a forgery.
+ *                        Over TCP, BUSY until the octets hold the whole message its length field
+ *                        gives, which sec 4.2.2 says "allows the low-level processing to assemble".
  * @var DnsNs::tick       run the retry deadlines and expire answers past their TTL, both against
  *                        @ref DnsIo::now_ms
  * @var DnsNs::cancel     drop one outstanding question
