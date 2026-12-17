@@ -256,15 +256,6 @@ void test_bind_refuses_an_unusable_cfg(void)
     Dns.bind(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status,
                                   "an interface index past the count was accepted");
-
-    // RFC 6891 sec 6.2.3: "Values lower than 512 MUST be treated as equal to 512."
-    bad = g_cfg;
-    bad.edns_size = (uint16_t)(IDEMIP_DNS_MSG_MAX - 1u);
-    Dns.bind(work_a);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a payload size below 512 was accepted");
-    bad.edns_size = (uint16_t)IDEMIP_DNS_MSG_MAX;
-    Dns.bind(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 }
 
 void test_bind_accepts_a_complete_cfg(void)
@@ -625,6 +616,26 @@ static void put_on_the_wire(uint8_t *w, uint8_t slot)
     put_on_the_wire_from(w, slot, NULL);
 }
 
+// The octets of the RFC 6891 sec 6.1.1 OPT record behind each question.
+#define OPT_TAIL ((size_t)(IDEMIP_ENABLE_DNS_EDNS ? IDEMIP_DNS_OPT_LEN : 0u))
+
+// RFC 6891 sec 7: a server without EDNS answers FORMERR with no OPT record, and the question about NAME
+// goes on the wire again without one. It then takes the RFC 1035 sec 4.2.1 path of 512 octets. With
+// IDEMIP_ENABLE_DNS_EDNS off, the question already has no OPT record.
+static void drop_opt(uint8_t *w, uint8_t slot)
+{
+#if IDEMIP_ENABLE_DNS_EDNS
+    const size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS,
+              (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_RCODE_FORMAT_ERR));
+    deliver_ok(w, len);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(w)->status);
+    put_on_the_wire(w, slot);
+#endif
+    (void)slot;
+    TEST_ASSERT_FALSE(IDEMIP_DNS_IO(w)->edns);
+}
+
 static void run_tick(uint8_t *w, uint32_t now_ms)
 {
     g_now_ms = now_ms;
@@ -868,20 +879,20 @@ void test_query_is_busy_when_every_slot_is_taken(void)
 
 // --- build -------------------------------------------------------------------
 
-// RFC 1035 sec 4.1.1 the header and sec 4.1.2 the question, field by field. QDCOUNT is one and the
-// other three counts are zero, since a query carries no records.
+// RFC 1035 sec 4.1.1 the header and sec 4.1.2 the question, field by field. QDCOUNT is one. ANCOUNT
+// and NSCOUNT are zero, since a query carries no records, and ARCOUNT counts the RFC 6891 OPT record.
 void test_build_writes_the_header_and_question_the_rfc_prints(void)
 {
     uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
-    TEST_ASSERT_EQUAL_size_t(OFF_QTYPE + IDEMIP_DNS_QFIXED_LEN, IDEMIP_DNS_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_size_t(OFF_QTYPE + IDEMIP_DNS_QFIXED_LEN + OPT_TAIL, IDEMIP_DNS_IO(work_a)->len);
     TEST_ASSERT_EQUAL_HEX16((uint16_t)XID, (uint16_t)((g_out[0] << 8) | g_out[1]));
     TEST_ASSERT_EQUAL_HEX16(IDEMIP_DNS_FLAG_RD, (uint16_t)((g_out[2] << 8) | g_out[3]));
     TEST_ASSERT_EQUAL_UINT16(1u, (uint16_t)((g_out[4] << 8) | g_out[5]));
     TEST_ASSERT_EQUAL_UINT16(0u, (uint16_t)((g_out[6] << 8) | g_out[7]));
     TEST_ASSERT_EQUAL_UINT16(0u, (uint16_t)((g_out[8] << 8) | g_out[9]));
-    TEST_ASSERT_EQUAL_UINT16(0u, (uint16_t)((g_out[10] << 8) | g_out[11]));
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_ENABLE_DNS_EDNS, (uint16_t)((g_out[10] << 8) | g_out[11]));
 
     // QNAME: "a length octet followed by that number of octets", ending at "the zero length octet for
     // the null label of the root".
@@ -915,7 +926,7 @@ void test_build_encodes_a_trailing_separator_as_the_root_octet(void)
 {
     uint8_t slot = ask(work_a, "example.com.", IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
-    TEST_ASSERT_EQUAL_size_t(OFF_QTYPE + IDEMIP_DNS_QFIXED_LEN, IDEMIP_DNS_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_size_t(OFF_QTYPE + IDEMIP_DNS_QFIXED_LEN + OPT_TAIL, IDEMIP_DNS_IO(work_a)->len);
     TEST_ASSERT_EQUAL_UINT8(7u, g_out[OFF_QNAME]);
     TEST_ASSERT_EQUAL_UINT8(3u, g_out[OFF_COM]);
     TEST_ASSERT_EQUAL_UINT8(0u, g_out[OFF_COM + 4u]);
@@ -928,7 +939,7 @@ void test_build_refuses_a_buffer_that_cannot_hold_the_question(void)
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
     IDEMIP_DNS_IO(work_a)->build_args.query = slot;
 
-    IDEMIP_DNS_IO(work_a)->build_args.cap = OFF_QTYPE + IDEMIP_DNS_QFIXED_LEN - 1u;
+    IDEMIP_DNS_IO(work_a)->build_args.cap = OFF_QTYPE + IDEMIP_DNS_QFIXED_LEN + OPT_TAIL - 1u;
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_DNS_IO(work_a)->len);
@@ -938,9 +949,9 @@ void test_build_refuses_a_buffer_that_cannot_hold_the_question(void)
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 
-    // One octet more than the question needs is enough.
+    // One octet more, the size of the message, is enough.
     IDEMIP_DNS_IO(work_a)->build_args.out = g_out;
-    IDEMIP_DNS_IO(work_a)->build_args.cap = OFF_QTYPE + IDEMIP_DNS_QFIXED_LEN;
+    IDEMIP_DNS_IO(work_a)->build_args.cap = OFF_QTYPE + IDEMIP_DNS_QFIXED_LEN + OPT_TAIL;
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 }
@@ -1179,11 +1190,12 @@ void test_a_response_with_another_question_count_is_refused(void)
 }
 
 // RFC 1035 sec 4.2.1: "Messages carried by UDP are restricted to 512 bytes", and the shortest response
-// is a header, a root QNAME and its sec 4.1.2 fixed fields.
+// is a header, a root QNAME and its sec 4.1.2 fixed fields. The question here carries no OPT record.
 void test_a_message_outside_the_rfc_length_bounds_is_refused(void)
 {
     uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
+    drop_opt(work_a, slot);
     size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
 
     deliver_ok(work_a, IDEMIP_DNS_HDR_LEN + IDEMIP_DNS_QFIXED_LEN);
@@ -1539,13 +1551,25 @@ void test_a_record_of_the_wrong_rdlength_is_not_an_answer(void)
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_DNS_IO(work_a)->addr[0]);
 }
 
-// A count larger than the section holds must not carry the walk past the message.
+// A count larger than the section holds must not carry the walk past the message. A question with an
+// OPT record cannot find the RFC 6891 sec 6.1.3 EXTENDED-RCODE behind it, so the response changes no
+// question. A question without one reads the records the message holds.
 void test_an_ancount_past_the_message_reads_nothing_past_it(void)
 {
     uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
 
-    size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    size_t len = 0u;
+#if IDEMIP_ENABLE_DNS_EDNS
+    len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_ANCOUNT, 40u);
+    deliver_ok(work_a, len);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
+#endif
+
+    drop_opt(work_a, slot);
+    len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_ANCOUNT, 40u);
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
@@ -2029,15 +2053,33 @@ void test_a_response_with_no_record_of_the_type_retires_the_question(void)
 
 // --- RFC 6891, EDNS(0) -------------------------------------------------------
 
-// 1232 octets: the IPv6 minimum link MTU of 1280 less the IPv6 and UDP headers.
-#define EDNS_SIZE 1232u
-static const IdemIpDnsCfg g_cfg_edns = {.netif = 0u, .retries = 3u, .edns_size = EDNS_SIZE};
-static const IdemIpDnsCfg g_cfg_edns_512 = {.netif = 0u, .retries = 3u, .edns_size = 512u};
+// RFC 1035 sec 4.2.1: "Messages carried by UDP are restricted to 512 bytes". A question without an
+// OPT record, with IDEMIP_ENABLE_DNS_EDNS off or after a FORMERR, counts no additional record and takes
+// a UDP response of no more than that.
+void test_a_question_without_an_opt_record_takes_512_octets_at_most(void)
+{
+    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    put_on_the_wire(work_a, slot);
+    drop_opt(work_a, slot);
+    TEST_ASSERT_EQUAL_size_t(OFF_QTYPE + IDEMIP_DNS_QFIXED_LEN, IDEMIP_DNS_IO(work_a)->len);
+    TEST_ASSERT_EQUAL_UINT16(
+        0u, (uint16_t)((g_out[IDEMIP_DNS_HDR_OFF_ARCOUNT] << 8) | g_out[IDEMIP_DNS_HDR_OFF_ARCOUNT + 1u]));
+
+    const size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    deliver_ok(work_a, IDEMIP_DNS_MSG_MAX + 1u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a plain question took 513 octets");
+    deliver_ok(work_a, len);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+    TEST_ASSERT_FALSE(IDEMIP_DNS_IO(work_a)->edns);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_ans4, IDEMIP_DNS_IO(work_a)->addr, 4);
+}
+
+#if IDEMIP_ENABLE_DNS_EDNS
 
 // The question about NAME with an OPT record, on the wire to g_v4 and g_v4_other.
-static uint8_t ask_edns(uint8_t *w, const IdemIpDnsCfg *cfg)
+static uint8_t ask_edns(uint8_t *w)
 {
-    bind_ok(w, cfg);
+    bind_ok(w, &g_cfg);
     server_at(w, 0u, g_v4);
     server_at(w, 1u, g_v4_other);
     IDEMIP_DNS_IO(w)->query_args.name = NAME;
@@ -2067,10 +2109,10 @@ static void counts(uint16_t ns, uint16_t ar)
 
 // RFC 6891 sec 6.1.1: "An OPT pseudo-RR (sometimes called a meta-RR) MAY be added to the additional
 // data section of a request." sec 6.1.3: version '0', and a request has no RCODE to extend, so the TTL
-// is zero. With no payload size in the cfg the question carries none.
-void test_a_question_carries_an_opt_record_when_the_cfg_gives_a_payload_size(void)
+// is zero. CLASS is IDEMIP_DNS_EDNS_UDP_SIZE.
+void test_a_question_carries_an_opt_record(void)
 {
-    (void)ask_edns(work_a, &g_cfg_edns);
+    (void)ask_edns(work_a);
     const size_t q = IDEMIP_DNS_HDR_LEN + 13u + IDEMIP_DNS_QFIXED_LEN;
     TEST_ASSERT_TRUE(IDEMIP_DNS_IO(work_a)->edns);
     TEST_ASSERT_EQUAL_size_t(q + IDEMIP_DNS_OPT_LEN, IDEMIP_DNS_IO(work_a)->len);
@@ -2078,7 +2120,7 @@ void test_a_question_carries_an_opt_record_when_the_cfg_gives_a_payload_size(voi
         1u, (uint16_t)((g_out[IDEMIP_DNS_HDR_OFF_ARCOUNT] << 8) | g_out[IDEMIP_DNS_HDR_OFF_ARCOUNT + 1u]));
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, g_out[q], "the OPT owner is not the root");
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DNS_TYPE_OPT, (uint16_t)((g_out[q + 1u] << 8) | g_out[q + 2u]));
-    TEST_ASSERT_EQUAL_UINT16(EDNS_SIZE, (uint16_t)((g_out[q + 3u] << 8) | g_out[q + 4u]));
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DNS_EDNS_UDP_SIZE, (uint16_t)((g_out[q + 3u] << 8) | g_out[q + 4u]));
     const uint8_t zero[6] = {0u, 0u, 0u, 0u, 0u, 0u};
     TEST_ASSERT_EQUAL_UINT8_ARRAY_MESSAGE(zero, g_out + q + 5u, 6u, "the TTL or RDLEN is not zero");
 
@@ -2088,14 +2130,6 @@ void test_a_question_carries_an_opt_record_when_the_cfg_gives_a_payload_size(voi
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_FALSE(IDEMIP_DNS_IO(work_a)->edns);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_ans4, IDEMIP_DNS_IO(work_a)->addr, 4);
-
-    Dns.clear(work_a);
-    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
-    put_on_the_wire(work_a, slot);
-    TEST_ASSERT_FALSE(IDEMIP_DNS_IO(work_a)->edns);
-    TEST_ASSERT_EQUAL_size_t(q, IDEMIP_DNS_IO(work_a)->len);
-    TEST_ASSERT_EQUAL_UINT16(
-        0u, (uint16_t)((g_out[IDEMIP_DNS_HDR_OFF_ARCOUNT] << 8) | g_out[IDEMIP_DNS_HDR_OFF_ARCOUNT + 1u]));
 }
 
 // sec 6.1.1: "The OPT RR MAY be placed anywhere within the additional data section." The walk steps
@@ -2103,7 +2137,7 @@ void test_a_question_carries_an_opt_record_when_the_cfg_gives_a_payload_size(voi
 // response run to the advertised size, past the 512 octets of RFC 1035 sec 4.2.1.
 void test_a_response_with_an_opt_record_is_read_and_may_pass_512_octets(void)
 {
-    (void)ask_edns(work_a, &g_cfg_edns);
+    (void)ask_edns(work_a);
     size_t at = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     const uint8_t ns_rd[2] = {(uint8_t)(IDEMIP_DNS_LABEL_PTR | 0u), (uint8_t)OFF_COM};
     at = wptr(g_msg, at, (uint16_t)OFF_COM);
@@ -2119,10 +2153,16 @@ void test_a_response_with_an_opt_record_is_read_and_may_pass_512_octets(void)
     TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_DNS_IO(work_a)->rcode);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_ans4, IDEMIP_DNS_IO(work_a)->addr, 4);
 
-    // Past the advertised size, the response is refused.
+    // One octet past the advertised size, the response is refused.
     Dns.clear(work_a);
-    (void)ask_edns(work_a, &g_cfg_edns_512);
-    deliver_ok(work_a, sizeof g_msg);
+    (void)ask_edns(work_a);
+    static uint8_t big[IDEMIP_DNS_EDNS_UDP_SIZE + 1u];
+    (void)good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = big, .at = g_msg, .size = sizeof g_msg);
+    IDEMIP_DNS_IO(work_a)->input_args =
+        (DnsInputArgs){.msg = big, .len = sizeof big, .src = g_v4, .src_port = IDEMIP_DNS_PORT, .dst_port = SPORT};
+    IDEMIP_DNS_IO(work_a)->now_ms = g_now_ms;
+    Dns.input(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status,
                                   "a response past the advertised size was taken");
 }
@@ -2132,7 +2172,7 @@ void test_a_response_with_an_opt_record_is_read_and_may_pass_512_octets(void)
 // record is still final.
 void test_the_extended_rcode_stands_above_the_four_header_bits(void)
 {
-    (void)ask_edns(work_a, &g_cfg_edns);
+    (void)ask_edns(work_a);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_v4, IDEMIP_DNS_IO(work_a)->dst, 4);
     size_t at = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     (void)wopt(g_msg, at, 4096u, 0x01000000u);
@@ -2164,7 +2204,7 @@ void test_the_extended_rcode_stands_above_the_four_header_bits(void)
 // error within EDNS, and the question keeps its OPT record.
 void test_a_formerr_without_an_opt_record_sends_the_question_again_without_one(void)
 {
-    const uint8_t slot = ask_edns(work_a, &g_cfg_edns);
+    const uint8_t slot = ask_edns(work_a);
     size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS,
               (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_RCODE_FORMAT_ERR));
@@ -2185,7 +2225,7 @@ void test_a_formerr_without_an_opt_record_sends_the_question_again_without_one(v
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_ans4, IDEMIP_DNS_IO(work_a)->addr, 4);
 
     Dns.clear(work_a);
-    const uint8_t again = ask_edns(work_a, &g_cfg_edns);
+    const uint8_t again = ask_edns(work_a);
     size_t at = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS,
               (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_RCODE_FORMAT_ERR));
@@ -2203,7 +2243,7 @@ void test_a_formerr_without_an_opt_record_sends_the_question_again_without_one(v
 // the root (sec 6.1.2), or a record that runs past the message.
 void test_a_malformed_opt_record_is_refused(void)
 {
-    const uint8_t slot = ask_edns(work_a, &g_cfg_edns);
+    const uint8_t slot = ask_edns(work_a);
     size_t base = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
 
     size_t at = wopt(g_msg, base, 4096u, 0u);
@@ -2252,6 +2292,7 @@ void test_a_malformed_opt_record_is_refused(void)
     TEST_ASSERT_EQUAL_UINT8(slot, IDEMIP_DNS_IO(work_a)->query);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_ans4, IDEMIP_DNS_IO(work_a)->addr, 4);
 }
+#endif
 
 // --- the retry sweep ---------------------------------------------------------
 
@@ -2455,7 +2496,7 @@ void test_a_question_name_at_the_wire_bound_is_built_and_one_past_it_is_not(void
     Dns.build(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status, "a name at the bound was refused");
     TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DNS_HDR_LEN + (size_t)IDEMIP_DNS_NAME_WIRE_MAX +
-                                 (size_t)IDEMIP_DNS_QFIXED_LEN,
+                                 (size_t)IDEMIP_DNS_QFIXED_LEN + OPT_TAIL,
                              IDEMIP_DNS_IO(work_a)->len);
 
     // One octet more and there is no question to register: the name is measured where it is taken in,
@@ -2508,7 +2549,7 @@ void test_a_name_written_with_its_root_separator_builds_the_same_question(void)
     const size_t end = wname(expect, 0u, NAME);
     TEST_ASSERT_EQUAL_MEMORY_MESSAGE(expect, g_out + IDEMIP_DNS_HDR_LEN, end,
                                      "the trailing separator was written as a label of its own");
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DNS_HDR_LEN + end + (size_t)IDEMIP_DNS_QFIXED_LEN,
+    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DNS_HDR_LEN + end + (size_t)IDEMIP_DNS_QFIXED_LEN + OPT_TAIL,
                              IDEMIP_DNS_IO(work_a)->len);
 
     // The response's question, written without the separator, still answers it: sec 3.1's root is the
@@ -2648,12 +2689,23 @@ void test_a_response_ending_before_its_qtype_answers_nothing(void)
 
 // RFC 1035 sec 4.1.3's RDLENGTH "specifies the length in octets of the RDATA field", and a length
 // naming more octets than the datagram carries names data that is not there. The walk stops at that
-// record rather than reading past the message, and the records before it stand.
+// record and does not read past the message, and the records before it stand. To a question with an
+// OPT record, the message hides the RFC 6891 OPT record and changes no question.
 void test_a_record_whose_rdlength_runs_past_the_message_ends_the_walk(void)
 {
     (void)ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, 0u);
-    const size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    size_t len = 0u;
+#if IDEMIP_ENABLE_DNS_EDNS
+    len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    (void)w16(g_msg, len - 4u - 2u, 200u);
+    deliver_ok(work_a, len);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
+#endif
+
+    drop_opt(work_a, 0u);
+    len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     (void)w16(g_msg, len - 4u - 2u, 200u); // the RDLENGTH ahead of the four octets of RDATA
     deliver_ok(work_a, len);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -2977,12 +3029,21 @@ void test_the_source_port_is_matched_and_a_query_with_no_local_address_takes_any
 // RFC 1035 sec 4.1.2 puts QTYPE and QCLASS behind the QNAME, and sec 4.1.3 puts a record's fixed
 // fields behind its NAME. A message that ends before either of them is not the question it echoes
 // and not the record it claims. The first is RFC 5452 sec 9.1's "A mismatch and the response MUST be
-// considered invalid", which leaves the question outstanding; the second is a record the section
-// refuses, which ends the exchange with nothing cached.
+// considered invalid", which leaves the question outstanding. The second, to a question with an OPT
+// record, hides the RFC 6891 OPT record and changes no question. To a question without one, it is a
+// record the section refuses, which ends the exchange with nothing cached.
 void test_a_message_ending_inside_its_own_fixed_fields_answers_nothing(void)
 {
     const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
     put_on_the_wire(work_a, slot);
+#if IDEMIP_ENABLE_DNS_EDNS
+    (void)good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    deliver_ok(work_a, (size_t)OFF_AN + 2u + (size_t)IDEMIP_DNS_RR_FIXED_LEN - 1u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
+#endif
+
+    drop_opt(work_a, slot);
     (void)good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
 
     // One octet short of the echoed question's QTYPE and QCLASS.

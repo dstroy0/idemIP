@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-112 documents.
+133 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -57,16 +57,23 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [2465](rfc2465.txt) | Management Information Base for IP Version 6: Textual Conventions and General Group |
 | [2466](rfc2466.txt) | Management Information Base for IP Version 6: ICMPv6 Group |
 | [2474](rfc2474.txt) | Definition of the Differentiated Services Field (DS Field) in the IPv4 and IPv6 Headers |
+| [2526](rfc2526.txt) | Reserved IPv6 Subnet Anycast Addresses |
 | [2578](rfc2578.txt) | Structure of Management Information Version 2 (SMIv2) |
 | [2579](rfc2579.txt) | Textual Conventions for SMIv2 |
 | [2710](rfc2710.txt) | Multicast Listener Discovery (MLD) for IPv6 |
 | [2711](rfc2711.txt) | IPv6 Router Alert Option |
+| [2760](rfc2760.txt) | Ongoing TCP Research Related to Satellites |
 | [2827](rfc2827.txt) | Network Ingress Filtering: Defeating Denial of Service Attacks which employ IP Source Address Spoofing |
 | [3021](rfc3021.txt) | Using 31-Bit Prefixes on IPv4 Point-to-Point Links |
+| [3042](rfc3042.txt) | Enhancing TCP's Loss Recovery Using Limited Transmit |
 | [3128](rfc3128.txt) | Protection Against a Variant of the Tiny Fragment Attack |
+| [3168](rfc3168.txt) | The Addition of Explicit Congestion Notification (ECN) to IP |
 | [3306](rfc3306.txt) | Unicast-Prefix-based IPv6 Multicast Addresses |
+| [3315](rfc3315.txt) | Dynamic Host Configuration Protocol for IPv6 (DHCPv6) |
 | [3376](rfc3376.txt) | Internet Group Management Protocol, Version 3 |
 | [3390](rfc3390.txt) | Increasing TCP's Initial Window |
+| [3396](rfc3396.txt) | Encoding Long Options in the Dynamic Host Configuration Protocol (DHCPv4) |
+| [3442](rfc3442.txt) | The Classless Static Route Option for Dynamic Host Configuration Protocol (DHCP) version 4 |
 | [3465](rfc3465.txt) | TCP Congestion Control with Appropriate Byte Counting (ABC) |
 | [3542](rfc3542.txt) | Advanced Sockets Application Program Interface (API) for IPv6 |
 | [3590](rfc3590.txt) | Source Address Selection for the Multicast Listener Discovery (MLD) Protocol |
@@ -81,6 +88,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [3956](rfc3956.txt) | Embedding the Rendezvous Point (RP) Address in an IPv6 Multicast Address |
 | [4007](rfc4007.txt) | IPv6 Scoped Address Architecture |
 | [4086](rfc4086.txt) | Randomness Requirements for Security |
+| [4191](rfc4191.txt) | Default Router Preferences and More-Specific Routes |
 | [4193](rfc4193.txt) | Unique Local IPv6 Unicast Addresses |
 | [4291](rfc4291.txt) | IP Version 6 Addressing Architecture |
 | [4302](rfc4302.txt) | IP Authentication Header |
@@ -88,16 +96,21 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [4343](rfc4343.txt) | Domain Name System (DNS) Case Insensitivity Clarification |
 | [4443](rfc4443.txt) | Internet Control Message Protocol (ICMPv6) for the Internet Protocol Version 6 (IPv6) Specification |
 | [4632](rfc4632.txt) | Classless Inter-domain Routing (CIDR): The Internet Address Assignment and Aggregation Plan |
+| [4821](rfc4821.txt) | Packetization Layer Path MTU Discovery |
 | [4861](rfc4861.txt) | Neighbor Discovery for IP version 6 (IPv6) |
 | [4862](rfc4862.txt) | IPv6 Stateless Address Autoconfiguration |
 | [4884](rfc4884.txt) | Extended ICMP to Support Multi-Part Messages |
 | [4941](rfc4941.txt) | Privacy Extensions for Stateless Address Autoconfiguration in IPv6 |
+| [4987](rfc4987.txt) | TCP SYN Flooding Attacks and Common Mitigations |
 | [5227](rfc5227.txt) | IPv4 Address Conflict Detection |
 | [5342](rfc5342.txt) | IANA Considerations and IETF Protocol Usage for IEEE 802 Parameters |
 | [5452](rfc5452.txt) | Measures for Making DNS More Resilient against Forged Answers |
+| [5453](rfc5453.txt) | Reserved IPv6 Interface Identifiers |
 | [5681](rfc5681.txt) | TCP Congestion Control |
 | [5722](rfc5722.txt) | Handling of Overlapping IPv6 Fragments |
 | [5737](rfc5737.txt) | IPv4 Address Blocks Reserved for Documentation |
+| [5790](rfc5790.txt) | Lightweight Internet Group Management Protocol Version 3 (IGMPv3) and Multicast Listener Discovery Version 2 (MLDv2) Protocols |
+| [5908](rfc5908.txt) | Network Time Protocol (NTP) Server Option for DHCPv6 |
 | [5942](rfc5942.txt) | IPv6 Subnet Model: The Relationship between Links and Subnet Prefixes |
 | [5952](rfc5952.txt) | A Recommendation for IPv6 Address Text Representation |
 | [5961](rfc5961.txt) | Improving TCP's Robustness to Blind In-Window Attacks |
@@ -108,21 +121,29 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [6298](rfc6298.txt) | Computing TCP's Retransmission Timer |
 | [6325](rfc6325.txt) | Routing Bridges (RBridges): Base Protocol Specification |
 | [6335](rfc6335.txt) | Internet Assigned Numbers Authority (IANA) Procedures for the Management of the Service Name and Transport Protocol Port Number Registry |
+| [6437](rfc6437.txt) | IPv6 Flow Label Specification |
 | [6528](rfc6528.txt) | Defending against Sequence Number Attacks |
+| [6582](rfc6582.txt) | The NewReno Modification to TCP's Fast Recovery Algorithm |
+| [6675](rfc6675.txt) | A Conservative Loss Recovery Algorithm Based on Selective Acknowledgment (SACK) for TCP |
 | [6724](rfc6724.txt) | Default Address Selection for Internet Protocol Version 6 (IPv6) |
 | [6890](rfc6890.txt) | Special-Purpose IP Address Registries |
+| [6891](rfc6891.txt) | Extension Mechanisms for DNS (EDNS(0)) |
 | [6946](rfc6946.txt) | Processing of IPv6 "Atomic" Fragments |
 | [6980](rfc6980.txt) | Security Implications of IPv6 Fragmentation with IPv6 Neighbor Discovery |
 | [7042](rfc7042.txt) | IANA Considerations and IETF Protocol and Documentation Usage for IEEE 802 Parameters |
 | [7112](rfc7112.txt) | Implications of Oversized IPv6 Header Chains |
+| [7217](rfc7217.txt) | A Method for Generating Semantically Opaque Interface Identifiers with IPv6 Stateless Address Autoconfiguration (SLAAC) |
 | [7323](rfc7323.txt) | TCP Extensions for High Performance |
 | [7527](rfc7527.txt) | Enhanced Duplicate Address Detection |
+| [7559](rfc7559.txt) | Packet-Loss Resiliency for Router Solicitations |
+| [7766](rfc7766.txt) | DNS Transport over TCP - Implementation Requirements |
 | [8106](rfc8106.txt) | IPv6 Router Advertisement Options for DNS Configuration |
 | [8174](rfc8174.txt) | Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words |
 | [8200](rfc8200.txt) | Internet Protocol, Version 6 (IPv6) Specification |
 | [8201](rfc8201.txt) | Path MTU Discovery for IP version 6 |
 | [8415](rfc8415.txt) | Dynamic Host Configuration Protocol for IPv6 (DHCPv6) |
 | [8504](rfc8504.txt) | IPv6 Node Requirements |
+| [8899](rfc8899.txt) | Packetization Layer Path MTU Discovery for Datagram Transports |
 | [8900](rfc8900.txt) | IP Fragmentation Considered Fragile |
 | [8981](rfc8981.txt) | Temporary Address Extensions for Stateless Address Autoconfiguration in IPv6 |
 | [9260](rfc9260.txt) | Stream Control Transmission Protocol |

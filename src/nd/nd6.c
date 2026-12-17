@@ -140,9 +140,10 @@ typedef struct
     uint32_t reachable_redraw_ms; // when sec 6.3.2's "at least every few hours" draw next comes round
     uint32_t retrans_ms;
     uint32_t link_mtu;
-    uint32_t rtr_solicit_ms;
+    uint32_t rtr_solicit_ms;    // when the next sec 6.3.7 Router Solicitation is due
+    uint32_t rtr_solicit_rt_ms; // the RFC 7559 sec 2 RT that the last solicitation armed, zero before it
     uint8_t cur_hop_limit;
-    uint8_t rtr_solicits;
+    uint8_t rtr_solicits; // solicitations since the schedule began, held at MAX_RTR_SOLICITATIONS
     uint8_t neighbors;
     uint8_t destinations;
     uint8_t prefixes;
@@ -152,6 +153,8 @@ typedef struct
     uint8_t router_cursor;
     embed_bool managed;
     embed_bool other;
+    embed_bool rtr_soliciting; // the sec 6.3.7 schedule runs
+    embed_bool rtr_found;      // a non-zero Router Lifetime came before the first solicitation
     embed_bool ready;
 } Nd6Ctx;
 
@@ -333,6 +336,53 @@ static uint32_t nd6_draw_reachable(uint32_t base_ms, uint32_t rand_word)
     uint32_t offset = (uint32_t)(((uint64_t)rand_word * (uint64_t)base) >> 32);
     return IDEMIP_ND6_MIN_RANDOM(base) + offset;
 }
+
+// RFC 4861 sec 6.3.7: "Before a host sends an initial solicitation, it SHOULD delay the transmission
+// for a random amount of time between 0 and MAX_RTR_SOLICITATION_DELAY." The top 32 bits of rand
+// times the span land uniformly in [0, MAX_RTR_SOLICITATION_DELAY].
+static uint32_t nd6_draw_solicit_delay(uint32_t rand_word)
+{
+    // Explicit cast narrows the product shifted down 32 bits, which is below the span and fits.
+    return (uint32_t)(((uint64_t)rand_word * ((uint64_t)IDEMIP_ND6_MAX_RTR_SOLICITATION_DELAY_MS + 1u)) >> 32);
+}
+
+#if IDEMIP_ENABLE_ND6_RS_RETRANSMIT
+// RFC 7559 sec 2 retransmits by "the exponential backoff algorithm for retransmits that is described
+// in Section 14 of [RFC3315]", which RFC 8415 sec 15 carries on. RAND is "a random number chosen with
+// a uniform distribution between -0.1 and +0.1". One RAND term is @p base plus or minus a fraction of
+// a tenth of @p span. The top 31 bits of rand give the fraction, and the low bit gives the side. Each
+// call has span at most base, so the minus side stays above zero.
+static uint32_t nd6_rand_term(uint32_t base_ms, uint32_t span_ms, uint32_t rand_word)
+{
+    // Explicit cast narrows the product shifted down 31 bits, which is below a tenth of the span.
+    const uint32_t mag = (uint32_t)(((uint64_t)(rand_word >> 1) * (uint64_t)(span_ms / 10u)) >> 31);
+    return ((rand_word & 1u) != 0u) ? (base_ms + mag) : (base_ms - mag);
+}
+
+// RFC 8415 sec 15: "RT for the first message transmission is based on IRT: RT = IRT + RAND*IRT", and
+// each later RT is "2*RTprev + RAND*RTprev", then "if (RT > MRT) RT = MRT + RAND*MRT". RFC 7559 sec 2
+// gives IRT as 4 seconds, in line with RTR_SOLICITATION_INTERVAL, and MRT as 3600 seconds.
+static uint32_t nd6_solicit_rt(uint32_t prev_ms, uint32_t rand_word)
+{
+    if (prev_ms == 0u)
+    {
+        return nd6_rand_term((uint32_t)IDEMIP_ND6_RTR_SOLICITATION_INTERVAL_MS,
+                             (uint32_t)IDEMIP_ND6_RTR_SOLICITATION_INTERVAL_MS, rand_word);
+    }
+    const uint32_t rt = nd6_rand_term(prev_ms << 1, prev_ms, rand_word);
+    if (rt > (uint32_t)IDEMIP_ND6_RS_MAX_RT_MS)
+    {
+        return nd6_rand_term((uint32_t)IDEMIP_ND6_RS_MAX_RT_MS, (uint32_t)IDEMIP_ND6_RS_MAX_RT_MS, rand_word);
+    }
+    return rt;
+}
+
+// RTprev is at most MRT plus a tenth, so 2*RTprev plus a tenth of RTprev must fit a deadline.
+EMBED_STATIC_ASSERT((uint64_t)IDEMIP_ND6_RS_MAX_RT_MS * 11u * 21u <= (uint64_t)ND6_DEADLINE_MAX_MS * 100u,
+                    "IDEMIP_ND6_RS_MAX_RT_MS is too large for the RFC 8415 sec 15 RT to fit a deadline");
+EMBED_STATIC_ASSERT(IDEMIP_ND6_RS_MAX_RT_MS >= IDEMIP_ND6_RTR_SOLICITATION_INTERVAL_MS,
+                    "IDEMIP_ND6_RS_MAX_RT_MS is below IRT, RTR_SOLICITATION_INTERVAL");
+#endif
 
 // RFC 4861 sec 6.3.2: the host variables "have default values that are overridden by information
 // received in Router Advertisement messages". A zero is the value clear leaves, so it reads as the
@@ -1482,6 +1532,15 @@ void idemip_nd6_router_set(uint8_t *work)
     // therefore takes the router out of the Default Router List and nothing else; the Source
     // Link-Layer Address recording and the IsRouter write below run for every valid advertisement.
     const embed_bool default_router = (embed_bool)(a->lifetime_s != 0u);
+    // RFC 4861 sec 6.3.7: "Once the host sends a Router Solicitation, and receives a valid Router
+    // Advertisement with a non-zero Router Lifetime, the host MUST desist from sending additional
+    // solicitations on that interface". RFC 7559 sec 2.1: with a zero Router Lifetime, "the host MUST
+    // continue retransmitting the RSs". Before the first solicitation, one still goes out.
+    if (default_router && ctx->rtr_soliciting)
+    {
+        ctx->rtr_found = EMBED_TRUE;
+        ctx->rtr_soliciting = (embed_bool)(ctx->rtr_solicits == 0u);
+    }
     if (!default_router && ri != IDEMIP_ND6_NONE)
     {
         nd6_drop_router(work, ri);
@@ -1970,6 +2029,42 @@ void idemip_nd6_params_set(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// One Router Solicitation goes out, and the next one is armed. RFC 4861 sec 6.3.7: "a host SHOULD send
+// at least one solicitation in the case where an advertisement is received prior to having sent a
+// solicitation", so a Router Lifetime that came first ends the schedule here, after this one.
+static void nd6_solicit_sent(uint8_t *work)
+{
+    Nd6Io *io = ND6_IO(work);
+    Nd6Ctx *ctx = ND6_CTX(work);
+    io->router_solicit = EMBED_TRUE;
+    if (ctx->rtr_solicits < (uint8_t)IDEMIP_ND6_MAX_RTR_SOLICITATIONS)
+    {
+        ctx->rtr_solicits++;
+    }
+    if (ctx->rtr_found)
+    {
+        ctx->rtr_soliciting = EMBED_FALSE;
+        return;
+    }
+#if IDEMIP_ENABLE_ND6_RS_RETRANSMIT
+    // RFC 7559 sec 2: MRC and MRD are 0, so the solicitations go on "until a Router Advertisement is
+    // received". The random word turns by half its width, so this draw and the sec 6.3.2 redraw of
+    // the same sweep take different bits.
+    const uint32_t rand_word = (io->tick_args.rand << 16) | (io->tick_args.rand >> 16);
+    ctx->rtr_solicit_rt_ms = nd6_solicit_rt(ctx->rtr_solicit_rt_ms, rand_word);
+    ctx->rtr_solicit_ms = ctx->now_ms + ctx->rtr_solicit_rt_ms;
+#else
+    // sec 6.3.7: "up to MAX_RTR_SOLICITATIONS Router Solicitation messages, each separated by at least
+    // RTR_SOLICITATION_INTERVAL seconds".
+    if (ctx->rtr_solicits >= (uint8_t)IDEMIP_ND6_MAX_RTR_SOLICITATIONS)
+    {
+        ctx->rtr_soliciting = EMBED_FALSE;
+        return;
+    }
+    ctx->rtr_solicit_ms = ctx->now_ms + (uint32_t)IDEMIP_ND6_RTR_SOLICITATION_INTERVAL_MS;
+#endif
+}
+
 // RFC 4861 sec 6.3.5 ages the Prefix List and the Default Router List, and sec 7.3.3 walks the
 // reachability machine. One event comes back per sweep, a released frame before a due solicitation,
 // since a released frame carries the descriptor the caller has to unpin.
@@ -2147,8 +2242,15 @@ static void nd6_sweep(uint8_t *work)
         reported = EMBED_TRUE;
     }
 
-    // The soonest deadline any table still holds, so the caller knows when to come back.
-    uint32_t soonest = 0xFFFFFFFFu;
+    if (!reported && ctx->rtr_soliciting && nd6_due(now, ctx->rtr_solicit_ms))
+    {
+        nd6_solicit_sent(work);
+        reported = EMBED_TRUE;
+    }
+
+    // The soonest deadline any table or the Router Solicitation schedule still holds, so the caller
+    // knows when to come back.
+    uint32_t soonest = ctx->rtr_soliciting ? nd6_remaining(now, ctx->rtr_solicit_ms) : 0xFFFFFFFFu;
     for (uint8_t i = 0u; i < ND6_NEIGHBORS; i++)
     {
         const Nd6Neighbor *n = ND6_NEIGHBOR_AT(work, i);
@@ -2210,6 +2312,7 @@ void idemip_nd6_tick(uint8_t *work)
     io->status = IDEMIP_ERR;
     io->expired = 0u;
     io->solicit = EMBED_FALSE;
+    io->router_solicit = EMBED_FALSE;
     io->multicast = EMBED_FALSE;
     io->target = NULL;
     io->neighbor = IDEMIP_ND6_NONE;
@@ -2222,6 +2325,32 @@ void idemip_nd6_tick(uint8_t *work)
     }
     ctx->now_ms = io->tick_args.now_ms;
     nd6_sweep(work);
+}
+
+// RFC 4861 sec 6.3.7 lists the events that start the schedule, and a new one restarts it: a host
+// desists "until the next time one of the above events occurs".
+void idemip_nd6_solicit_start(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Nd6Io *io = ND6_IO(work);
+    Nd6Ctx *ctx = ND6_CTX(work);
+    io->status = IDEMIP_ERR;
+    if (!ctx->ready)
+    {
+        return;
+    }
+    ctx->now_ms = io->tick_args.now_ms;
+    const uint32_t delay = io->solicit_args.delayed ? 0u : nd6_draw_solicit_delay(io->tick_args.rand);
+    ctx->rtr_solicit_ms = ctx->now_ms + delay;
+    ctx->rtr_solicit_rt_ms = 0u;
+    ctx->rtr_solicits = 0u;
+    ctx->rtr_soliciting = EMBED_TRUE;
+    ctx->rtr_found = EMBED_FALSE;
+    io->next_event_ms = ctx->rtr_solicit_ms;
+    io->status = IDEMIP_OK;
 }
 
 EMBED_END_DECLS

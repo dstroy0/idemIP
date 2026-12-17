@@ -670,6 +670,29 @@ EMBED_STATIC_ASSERT(IDEMIP_MLD6_SOURCES >= 1u && IDEMIP_MLD6_SOURCES <= 16u,
 #endif
 
 /**
+ * @brief RFC 7559 Router Solicitation retransmission: 1 on, 0 off.
+ *
+ * sec 2: hosts "MUST use the exponential backoff algorithm for retransmits that is described in
+ * Section 14 of [RFC3315] in order to continuously retransmit the Router Solicitations until a Router
+ * Advertisement is received." sec 3: "If a configuration option is provided, it MUST enable RS
+ * retransmissions by default." With 0, a host sends RFC 4861 sec 6.3.7's MAX_RTR_SOLICITATIONS and
+ * stops.
+ */
+#ifndef IDEMIP_ENABLE_ND6_RS_RETRANSMIT
+#define IDEMIP_ENABLE_ND6_RS_RETRANSMIT 1
+#endif
+
+/**
+ * @brief RFC 7559 sec 2 MRT (Maximum Retransmission Time), 3600 seconds.
+ *
+ * IRT is RTR_SOLICITATION_INTERVAL, which sec 2 prints as 4 seconds. MRC and MRD are 0, so the
+ * retransmissions do not end until a Router Advertisement stops them.
+ */
+#ifndef IDEMIP_ND6_RS_MAX_RT_MS
+#define IDEMIP_ND6_RS_MAX_RT_MS 3600000u
+#endif
+
+/**
  * @brief RFC 4862 sec 5.1 DupAddrDetectTransmits, "Default: 1".
  *
  * "The number of consecutive Neighbor Solicitation messages sent while performing Duplicate Address
@@ -1255,6 +1278,27 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 
 /** @brief Names held: one per outstanding query, one per cached answer. */
 #define IDEMIP_DNS_NAMES (IDEMIP_DNS_QUERIES + IDEMIP_DNS_ENTRIES)
+
+/**
+ * @brief RFC 6891 EDNS(0) in the stub resolver: 1 on, 0 off.
+ *
+ * RFC 8504 sec 7 asks every stub resolver for "Extension Mechanisms for DNS (EDNS(0)) [RFC6891] to
+ * allow for DNS packet sizes larger than 512 octets", so it is on.
+ */
+#ifndef IDEMIP_ENABLE_DNS_EDNS
+#define IDEMIP_ENABLE_DNS_EDNS 1
+#endif
+
+/**
+ * @brief The RFC 6891 sec 6.2.3 requestor's UDP payload size each question gives in its OPT record.
+ *
+ * sec 6.2.3: "The requestor SHOULD place a value in this field that it can actually receive." So it is
+ * at most the UDP payload that the receive buffer and reassembly hold. 1232 octets, the IPv6 minimum
+ * link MTU of 1280 less the IPv6 and UDP headers, causes no fragmentation.
+ */
+#ifndef IDEMIP_DNS_EDNS_UDP_SIZE
+#define IDEMIP_DNS_EDNS_UDP_SIZE 1232u
+#endif
 
 /** @brief Milliseconds between two retry sweeps. */
 #ifndef IDEMIP_DNS_TMR_INTERVAL_MS

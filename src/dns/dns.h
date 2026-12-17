@@ -19,9 +19,11 @@
  * server. The resolver frames and parses them, and holds no connection.
  *
  * RFC 6891 sec 6.1.1: "An OPT pseudo-RR (sometimes called a meta-RR) MAY be added to the additional
- * data section of a request." With IdemIpDnsCfg::edns_size set, each question carries one, and a UDP
- * response may then run to that size instead of 512 octets. sec 7 has a server without EDNS answer
- * FORMERR with no OPT record, and the question then goes again without one, as sec 6.2.2 allows.
+ * data section of a request." RFC 8504 sec 7 asks a node's stub resolver for "Extension Mechanisms
+ * for DNS (EDNS(0)) [RFC6891] to allow for DNS packet sizes larger than 512 octets". With
+ * IDEMIP_ENABLE_DNS_EDNS set, each question carries one, and a UDP response may run to
+ * IDEMIP_DNS_EDNS_UDP_SIZE instead of 512 octets. sec 7 has a server without EDNS answer FORMERR with
+ * no OPT record, and the question then goes again without one, as sec 6.2.2 allows.
  */
 
 #ifndef IDEMIP_DNS_H
@@ -247,23 +249,15 @@ EMBED_ENUM_BYTE(IdemIpDnsEntryState,
 /**
  * @brief What the resolver is configured with, in the caller's rodata.
  *
- * @var IdemIpDnsCfg::netif     the interface index questions go out of
- * @var IdemIpDnsCfg::retries   tries at one server before the next. RFC 1035 sec 4.2.1 asks a
- *                              resolver to "try other servers and server addresses before repeating
- *                              a query to a specific address of a server"
- * @var IdemIpDnsCfg::edns_size the RFC 6891 sec 6.2.3 requestor's UDP payload size, which each
- *                              question gives in an OPT record. Zero sends no OPT record. Else it is
- *                              IDEMIP_DNS_MSG_MAX or more, and bind refuses a value below that. sec
- *                              6.2.3: "The requestor SHOULD place a value in this field that it can
- *                              actually receive." So it is at most the UDP payload that the caller's
- *                              receive buffer and reassembly hold. 1232 octets, the IPv6 minimum link
- *                              MTU of 1280 less the IPv6 and UDP headers, causes no fragmentation
+ * @var IdemIpDnsCfg::netif   the interface index questions go out of
+ * @var IdemIpDnsCfg::retries tries at one server before the next. RFC 1035 sec 4.2.1 asks a
+ *                            resolver to "try other servers and server addresses before repeating a
+ *                            query to a specific address of a server"
  */
 typedef struct
 {
     uint8_t netif;
     uint8_t retries;
-    uint16_t edns_size;
 } IdemIpDnsCfg;
 
 /** @brief What bind takes. */
@@ -530,8 +524,9 @@ typedef struct
  *                        empty, since DHCP option 6 or RFC 8106 RDNSS may still fill it. A question
  *                        that a truncated response moved to TCP is written behind its sec 4.2.2
  *                        length field, in the one buffer RFC 7766 sec 8 asks for, with tcp set.
- *                        With IdemIpDnsCfg::edns_size set, an RFC 6891 OPT record follows the
- *                        question, and @ref DnsIo::edns reports it.
+ *                        With IDEMIP_ENABLE_DNS_EDNS set, an RFC 6891 OPT record follows the
+ *                        question, unless a FORMERR showed the server has no EDNS, and
+ *                        @ref DnsIo::edns reports it.
  * @var DnsNs::input      take one response, matched on every attribute RFC 5452 sec 9.1 lists. ERR
  *                        leaves every question exactly as it was, which is what sec 9.1's "A
  *                        mismatch and the response MUST be considered invalid" requires of a forgery.
@@ -619,6 +614,10 @@ EMBED_STATIC_ASSERT(IDEMIP_DNS_HDR_LEN + 1u + IDEMIP_DNS_QFIXED_LEN < IDEMIP_DNS
 EMBED_STATIC_ASSERT(IDEMIP_DNS_HDR_LEN + IDEMIP_DNS_NAME_WIRE_MAX + IDEMIP_DNS_QFIXED_LEN + IDEMIP_DNS_OPT_LEN <=
                         IDEMIP_DNS_MSG_MAX,
                     "the widest sec 3.1 name and an RFC 6891 OPT record do not fit a sec 4.2.1 UDP message");
+EMBED_STATIC_ASSERT(IDEMIP_ENABLE_DNS_EDNS == 0 || IDEMIP_ENABLE_DNS_EDNS == 1, "IDEMIP_ENABLE_DNS_EDNS is 0 or 1");
+// RFC 6891 sec 6.2.3: "Values lower than 512 MUST be treated as equal to 512." CLASS is 16 bits.
+EMBED_STATIC_ASSERT(IDEMIP_DNS_EDNS_UDP_SIZE >= IDEMIP_DNS_MSG_MAX && IDEMIP_DNS_EDNS_UDP_SIZE <= 0xFFFFu,
+                    "IDEMIP_DNS_EDNS_UDP_SIZE is outside RFC 6891 sec 6.2.3's 512 to 65535 octets");
 // The dotted form a question is given trades one separator for each length octet and adds the root.
 EMBED_STATIC_ASSERT(IDEMIP_DNS_NAME_TEXT_MAX + 2u == IDEMIP_DNS_NAME_WIRE_MAX,
                     "the dotted bound is not the sec 3.1 wire bound less the length and root octets");

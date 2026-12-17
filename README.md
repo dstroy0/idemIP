@@ -135,6 +135,11 @@ build that turns a parent off is refused with the reason:
 Each value reaches the library and every consumer as a compile definition, because
 `idemip_config.h` sizes tables with them: `IDEMIP_TIMEOUTS` is arithmetic over the five.
 
+| feature                           | default | RFC                                                        |
+| --------------------------------- | ------- | ---------------------------------------------------------- |
+| `IDEMIP_ENABLE_DNS_EDNS`          | ON      | Extension Mechanisms for DNS (EDNS(0)) (RFC 6891)          |
+| `IDEMIP_ENABLE_ND6_RS_RETRANSMIT` | ON      | Packet-Loss Resiliency for Router Solicitations (RFC 7559) |
+
 A build with no compile definitions gives the values in a header, `idemip_capabilities.h`, on its
 include path. The Arduino IDE builds a library that way. `idemip_config.h` reads the header before
 the first capability, and this repository holds no such header.
@@ -172,8 +177,8 @@ lightweight model) over IGMPv2 (RFC 2236), and DHCP (RFC 2131).
 **IPv6.** The header and its extension chain (RFC 8200 sec 3), addresses (RFC 4291 sec 2) with the
 zones of RFC 4007, default address selection (RFC 6724), forwarding, fragmentation and reassembly
 (RFC 8200 sec 4.5), Path MTU Discovery (RFC 8201), IPv6 over Ethernet (RFC 2464), ICMPv6 (RFC 4443),
-Neighbor Discovery (RFC 4861) with Default Router Preferences and More-Specific Routes (RFC 4191),
-Duplicate Address Detection (RFC 4862 sec 5.4), SLAAC (RFC 4862 sec 5.3), the RDNSS option (RFC 8106), MLD (RFC 2710), and DHCPv6 (RFC 8415).
+Neighbor Discovery (RFC 4861) with Default Router Preferences and More-Specific Routes (RFC 4191)
+and Packet-Loss Resiliency for Router Solicitations (RFC 7559), Duplicate Address Detection (RFC 4862 sec 5.4), SLAAC (RFC 4862 sec 5.3), the RDNSS option (RFC 8106), MLD (RFC 2710), and DHCPv6 (RFC 8415).
 
 **Transport.** TCP (RFC 9293) — SEGMENT ARRIVES of sec 3.10.7, the send path with its timers and
 windows, the transmission control blocks and queues, and RFC 6528 initial sequence numbers. UDP

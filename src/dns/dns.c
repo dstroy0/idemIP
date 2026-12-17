@@ -662,10 +662,7 @@ void idemip_dns_bind(uint8_t *work)
     DnsIo *io = DNS_IO(work);
     io->status = IDEMIP_ERR;
     const IdemIpDnsCfg *cfg = io->bind_args.cfg;
-    // RFC 6891 sec 6.2.3: "Values lower than 512 MUST be treated as equal to 512." A configuration that
-    // gives one is refused, so the size the wire shows is the size the resolver accepts.
-    if (cfg == NULL || cfg->netif >= IDEMIP_NETIF_COUNT || cfg->retries == 0u ||
-        (cfg->edns_size != 0u && cfg->edns_size < IDEMIP_DNS_MSG_MAX))
+    if (cfg == NULL || cfg->netif >= IDEMIP_NETIF_COUNT || cfg->retries == 0u)
     {
         return;
     }
@@ -936,7 +933,7 @@ static void dns_build_query(uint8_t *work)
         // GCOVR_EXCL_STOP
     }
     // RFC 6891 sec 6.1.1: the OPT record goes in "the additional data section of a request".
-    const embed_bool edns = (embed_bool)(DNS_CTX(work)->cfg->edns_size != 0u && !q->plain);
+    const embed_bool edns = (embed_bool)(IDEMIP_ENABLE_DNS_EDNS && !q->plain);
     size_t need =
         (size_t)IDEMIP_DNS_HDR_LEN + wire + (size_t)IDEMIP_DNS_QFIXED_LEN + (edns ? (size_t)IDEMIP_DNS_OPT_LEN : 0u);
     // Not measured on the second: sec 3.1 bounds a name at IDEMIP_DNS_NAME_WIRE_MAX octets, so the
@@ -1009,7 +1006,7 @@ static void dns_build_query(uint8_t *work)
         out[at] = 0u;
         at++;
         idemip_wr16(out + at + IDEMIP_DNS_RR_OFF_TYPE, (uint16_t)IDEMIP_DNS_TYPE_OPT);
-        idemip_wr16(out + at + IDEMIP_DNS_RR_OFF_CLASS, DNS_CTX(work)->cfg->edns_size);
+        idemip_wr16(out + at + IDEMIP_DNS_RR_OFF_CLASS, (uint16_t)IDEMIP_DNS_EDNS_UDP_SIZE);
         idemip_wr32(out + at + IDEMIP_DNS_RR_OFF_TTL, (uint32_t)IDEMIP_DNS_EDNS_VERSION << 16);
         idemip_wr16(out + at + IDEMIP_DNS_RR_OFF_RDLENGTH, 0u);
         at += IDEMIP_DNS_RR_FIXED_LEN;
@@ -1335,8 +1332,7 @@ static void dns_take(uint8_t *work)
     // UDP message to 512 octets. RFC 6891 sec 6.2.3 lets a question that advertises a larger payload
     // take a response of that size, and the question it answers is checked below. A TCP message has
     // the 65535 octets its length field can give.
-    const uint16_t edns_size = DNS_CTX(work)->cfg->edns_size;
-    const size_t udp_max = (edns_size != 0u) ? (size_t)edns_size : (size_t)IDEMIP_DNS_MSG_MAX;
+    const size_t udp_max = IDEMIP_ENABLE_DNS_EDNS ? (size_t)IDEMIP_DNS_EDNS_UDP_SIZE : (size_t)IDEMIP_DNS_MSG_MAX;
     if ((len < ((size_t)IDEMIP_DNS_HDR_LEN + 1u + IDEMIP_DNS_QFIXED_LEN)) || (!a->tcp && (len > udp_max)))
     {
         return;

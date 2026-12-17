@@ -237,6 +237,22 @@ typedef struct
 } Nd6ParamsArgs;
 
 /**
+ * @brief What the start of the Router Solicitation schedule takes (RFC 4861 sec 6.3.7).
+ *
+ * @var Nd6SolicitArgs::delayed a random delay already ran since the interface became (re)enabled, so
+ *                              the first solicitation goes at once. sec 6.3.7: "If a host has already
+ *                              performed a random delay since the interface became (re)enabled (e.g.,
+ *                              as part of Duplicate Address Detection [ADDRCONF]), there is no need to
+ *                              delay again before sending the first Router Solicitation message."
+ *                              Zero draws the delay "between 0 and MAX_RTR_SOLICITATION_DELAY" from
+ *                              @ref Nd6TickArgs::rand.
+ */
+typedef struct
+{
+    embed_bool delayed;
+} Nd6SolicitArgs;
+
+/**
  * @brief The millisecond clock every deadline is stamped from and compared against.
  *
  * Every entry latches it, not the sweep alone, so a caller that sets it once per tick has every
@@ -266,6 +282,7 @@ typedef struct
  * @var Nd6Io::route_args     the Routing Table operands
  * @var Nd6Io::pending_args   the queued frame operands
  * @var Nd6Io::params_args    the sec 6.3.4 host variables
+ * @var Nd6Io::solicit_args   the sec 6.3.7 Router Solicitation operands
  * @var Nd6Io::tick_args      the clock a sweep ages against
  * @var Nd6Io::status         what the call reports: OK, BUSY, or ERR
  * @var Nd6Io::lladdr         the cached link-layer address, IDEMIP_MAC_LEN octets where it lies
@@ -298,6 +315,12 @@ typedef struct
  * @var Nd6Io::probe          router_select asks for one Neighbor Solicitation to
  *                            @ref Nd6Io::target, the RFC 4191 sec 3.5 probe of a preferable router
  *                            that it skipped as not reachable
+ * @var Nd6Io::router_solicit a sweep asks for one Router Solicitation. sec 6.3.7: "A host sends Router
+ *                            Solicitations to the all-routers multicast address. The IP source address
+ *                            is set to either one of the interface's unicast addresses or the
+ *                            unspecified address. The Source Link-Layer Address option SHOULD be set to
+ *                            the host's link-layer address, if the IP source address is not the
+ *                            unspecified address."
  * @var Nd6Io::managed        the M flag last advertised
  * @var Nd6Io::other          the O flag last advertised
  */
@@ -311,6 +334,7 @@ typedef struct
     Nd6RouteArgs route_args;
     Nd6PendingArgs pending_args;
     Nd6ParamsArgs params_args;
+    Nd6SolicitArgs solicit_args;
     Nd6TickArgs tick_args;
 
     IdemIpStatus status;
@@ -339,6 +363,7 @@ typedef struct
     embed_bool solicit;
     embed_bool multicast;
     embed_bool probe;
+    embed_bool router_solicit;
     embed_bool managed;
     embed_bool other;
 } Nd6Io;
@@ -434,9 +459,18 @@ typedef struct
  *                              its descriptor back.
  * @var Nd6Ns::pending_pop      take back the next frame held for a neighbor (sec 7.2.2)
  * @var Nd6Ns::params_set       copy the sec 6.3.4 host variables out of a Router Advertisement
- * @var Nd6Ns::tick             run the sec 7.3.3 reachability machine and every invalidation timer.
- *                              Reports one event per call, a released frame before a due
- *                              solicitation, and IDEMIP_BUSY when nothing was due.
+ * @var Nd6Ns::solicit_start    begin the sec 6.3.7 Router Solicitation schedule after one of its
+ *                              events: "The interface is initialized at system startup time", is
+ *                              "reinitialized", "The system changes from being a router to being a
+ *                              host", or the host attaches or "re-attaches to a link". The schedule
+ *                              runs in tick. With IDEMIP_ENABLE_ND6_RS_RETRANSMIT set, it retransmits by
+ *                              RFC 7559 sec 2 until a Router Advertisement stops it, else it sends
+ *                              MAX_RTR_SOLICITATIONS. sec 6.3.7: after a solicitation, a "valid Router
+ *                              Advertisement with a non-zero Router Lifetime" to router_set ends it.
+ * @var Nd6Ns::tick             run the sec 7.3.3 reachability machine, every invalidation timer and
+ *                              the Router Solicitation schedule. Reports one event per call: a
+ *                              released frame, then a due Neighbor Solicitation, then a due Router
+ *                              Solicitation, and IDEMIP_BUSY when nothing was due.
  */
 typedef struct
 {
@@ -457,6 +491,7 @@ typedef struct
     void (*const pending_push)(uint8_t *work);
     void (*const pending_pop)(uint8_t *work);
     void (*const params_set)(uint8_t *work);
+    void (*const solicit_start)(uint8_t *work);
     void (*const tick)(uint8_t *work);
 } Nd6Ns;
 
@@ -480,6 +515,7 @@ void idemip_nd6_router_select(uint8_t *work);
 void idemip_nd6_pending_push(uint8_t *work);
 void idemip_nd6_pending_pop(uint8_t *work);
 void idemip_nd6_params_set(uint8_t *work);
+void idemip_nd6_solicit_start(uint8_t *work);
 void idemip_nd6_tick(uint8_t *work);
 
 /**
@@ -509,6 +545,7 @@ EMBED_TABLE_STORAGE Nd6Ns Nd6 EMBED_UNUSED = {.clear = idemip_nd6_clear,
                                               .pending_push = idemip_nd6_pending_push,
                                               .pending_pop = idemip_nd6_pending_pop,
                                               .params_set = idemip_nd6_params_set,
+                                              .solicit_start = idemip_nd6_solicit_start,
                                               .tick = idemip_nd6_tick};
 EMBED_END_DECLS
 

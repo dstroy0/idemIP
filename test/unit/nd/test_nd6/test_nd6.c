@@ -91,6 +91,7 @@ static void call_every_entry(uint8_t *w)
     Nd6.pending_push(w);
     Nd6.pending_pop(w);
     Nd6.params_set(w);
+    Nd6.solicit_start(w);
     Nd6.tick(w);
 }
 
@@ -288,6 +289,8 @@ void test_an_uncleared_borrow_is_refused(void)
     Nd6.pending_pop(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
     Nd6.params_set(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
+    Nd6.solicit_start(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
     Nd6.tick(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
@@ -3144,4 +3147,163 @@ void test_the_round_robin_keeps_to_the_best_routers_of_unknown_reachability(void
         TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN,
                                              "the round robin left the best router of unknown reachability");
     }
+}
+
+// --- RFC 4861 sec 6.3.7 and RFC 7559, Router Solicitations ---------------------
+
+static void rs_start(uint8_t *w, uint32_t now_ms, uint32_t rand_word, embed_bool delayed)
+{
+    at(w, now_ms);
+    IDEMIP_ND6_IO(w)->tick_args.rand = rand_word;
+    IDEMIP_ND6_IO(w)->solicit_args.delayed = delayed;
+    Nd6.solicit_start(w);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(w)->status);
+}
+
+// One tick at @p now_ms. It reports whether a Router Solicitation is due.
+static embed_bool rs_tick(uint8_t *w, uint32_t now_ms, uint32_t rand_word)
+{
+    at(w, now_ms);
+    IDEMIP_ND6_IO(w)->tick_args.rand = rand_word;
+    Nd6.tick(w);
+    return IDEMIP_ND6_IO(w)->router_solicit;
+}
+
+// sec 6.3.7: "Before a host sends an initial solicitation, it SHOULD delay the transmission for a
+// random amount of time between 0 and MAX_RTR_SOLICITATION_DELAY." A delay that already ran, as DAD's
+// does, means "there is no need to delay again".
+void test_the_first_router_solicitation_waits_a_random_delay(void)
+{
+    Nd6.clear(work_a);
+    rs_start(work_a, 1000u, 0u, F);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IDEMIP_ND6_IO(work_a)->next_event_ms);
+    TEST_ASSERT_TRUE(rs_tick(work_a, 1000u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
+
+    rs_start(work_a, 1000u, 0xFFFFFFFFu, F);
+    const uint32_t due = 1000u + IDEMIP_ND6_MAX_RTR_SOLICITATION_DELAY_MS;
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(due, IDEMIP_ND6_IO(work_a)->next_event_ms, "the delay passed the maximum");
+    TEST_ASSERT_FALSE(rs_tick(work_a, due - 1u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_ND6_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(due, IDEMIP_ND6_IO(work_a)->next_event_ms);
+    TEST_ASSERT_TRUE(rs_tick(work_a, due, 0u));
+
+    rs_start(work_a, 1000u, 0xFFFFFFFFu, T);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IDEMIP_ND6_IO(work_a)->next_event_ms);
+    TEST_ASSERT_TRUE(rs_tick(work_a, 1000u, 0u));
+}
+
+// sec 6.3.7: "a host SHOULD transmit up to MAX_RTR_SOLICITATIONS Router Solicitation messages, each
+// separated by at least RTR_SOLICITATION_INTERVAL seconds." With IDEMIP_ENABLE_ND6_RS_RETRANSMIT off,
+// that is all. With it on, RFC 7559 sec 2 doubles the interval with RAND at zero, and the
+// solicitations go on past MAX_RTR_SOLICITATIONS.
+void test_router_solicitations_go_past_max_rtr_solicitations_only_by_rfc_7559(void)
+{
+    Nd6.clear(work_a);
+    rs_start(work_a, 0u, 0u, T);
+    uint32_t now = 0u;
+    for (unsigned k = 0u; k < (unsigned)IDEMIP_ND6_MAX_RTR_SOLICITATIONS; k++)
+    {
+        if (k != 0u)
+        {
+            TEST_ASSERT_FALSE_MESSAGE(rs_tick(work_a, now - 1u, 0u), "two solicitations came too close");
+        }
+        TEST_ASSERT_TRUE(rs_tick(work_a, now, 0u));
+        now += (uint32_t)IDEMIP_ND6_RTR_SOLICITATION_INTERVAL_MS << (k * (unsigned)IDEMIP_ENABLE_ND6_RS_RETRANSMIT);
+    }
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ENABLE_ND6_RS_RETRANSMIT, rs_tick(work_a, now, 0u),
+                                  "the solicitations past MAX_RTR_SOLICITATIONS do not follow the build");
+}
+
+#if IDEMIP_ENABLE_ND6_RS_RETRANSMIT
+// RFC 7559 sec 2: "MUST use the exponential backoff algorithm for retransmits that is described in
+// Section 14 of [RFC3315] in order to continuously retransmit the Router Solicitations until a Router
+// Advertisement is received", with IRT 4 seconds, MRT 3600 seconds, and MRC and MRD 0. With RAND at
+// zero, RT doubles from IRT and then holds at MRT, and it never stops.
+void test_router_solicitations_back_off_to_the_mrt_and_go_on(void)
+{
+    Nd6.clear(work_a);
+    rs_start(work_a, 0u, 0u, T);
+    uint32_t now = 0u;
+    uint32_t rt = (uint32_t)IDEMIP_ND6_RTR_SOLICITATION_INTERVAL_MS;
+    for (unsigned k = 0u; k < 16u; k++)
+    {
+        TEST_ASSERT_TRUE_MESSAGE(rs_tick(work_a, now, 0u), "a retransmission did not go out");
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(now + rt, IDEMIP_ND6_IO(work_a)->next_event_ms, "RT is not the backoff");
+        TEST_ASSERT_FALSE(rs_tick(work_a, now + rt - 1u, 0u));
+        now += rt;
+        rt = ((rt << 1) > (uint32_t)IDEMIP_ND6_RS_MAX_RT_MS) ? (uint32_t)IDEMIP_ND6_RS_MAX_RT_MS : (rt << 1);
+    }
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ND6_RS_MAX_RT_MS, rt);
+}
+
+// RFC 8415 sec 15: RAND is "a random number chosen with a uniform distribution between -0.1 and +0.1".
+// The tick's random word, turned by half its width, gives the side in its low bit and the fraction
+// in the rest.
+void test_the_router_solicitation_rt_takes_a_rand_term_either_side(void)
+{
+    const uint32_t irt = (uint32_t)IDEMIP_ND6_RTR_SOLICITATION_INTERVAL_MS;
+    const uint32_t most = (uint32_t)(((uint64_t)0x7FFFFFFFu * (uint64_t)(irt / 10u)) >> 31);
+
+    Nd6.clear(work_a);
+    rs_start(work_a, 0u, 0u, T);
+    TEST_ASSERT_TRUE(rs_tick(work_a, 0u, 0xFFFFFFFFu));
+    TEST_ASSERT_EQUAL_UINT32(irt + most, IDEMIP_ND6_IO(work_a)->next_event_ms);
+
+    rs_start(work_a, 0u, 0u, T);
+    TEST_ASSERT_TRUE(rs_tick(work_a, 0u, 0xFFFEFFFFu));
+    TEST_ASSERT_EQUAL_UINT32(irt - most, IDEMIP_ND6_IO(work_a)->next_event_ms);
+}
+#endif
+
+// sec 6.3.7: "Once the host sends a Router Solicitation, and receives a valid Router Advertisement with a
+// non-zero Router Lifetime, the host MUST desist from sending additional solicitations on that
+// interface, until the next time one of the above events occurs." RFC 7559 sec 2.1: with a zero
+// Router Lifetime, "the host MUST continue retransmitting the RSs".
+void test_a_router_lifetime_ends_the_router_solicitations(void)
+{
+    const uint32_t irt = (uint32_t)IDEMIP_ND6_RTR_SOLICITATION_INTERVAL_MS;
+    Nd6.clear(work_a);
+    rs_start(work_a, 0u, 0u, T);
+    TEST_ASSERT_TRUE(rs_tick(work_a, 0u, 0u));
+    rtr_set(work_a, g_addr_a, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
+    TEST_ASSERT_TRUE_MESSAGE(rs_tick(work_a, irt, 0u), "a zero Router Lifetime ended the solicitations");
+
+    rtr_set(work_a, g_addr_a, 1800u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
+    TEST_ASSERT_FALSE_MESSAGE(rs_tick(work_a, irt * 3u, 0u), "a solicitation went out after a default router");
+    TEST_ASSERT_FALSE(rs_tick(work_a, (uint32_t)IDEMIP_ND6_RS_MAX_RT_MS * 2u, 0u));
+
+    // One of the sec 6.3.7 events starts the schedule again.
+    rs_start(work_a, (uint32_t)IDEMIP_ND6_RS_MAX_RT_MS * 2u, 0u, T);
+    TEST_ASSERT_TRUE(rs_tick(work_a, (uint32_t)IDEMIP_ND6_RS_MAX_RT_MS * 2u, 0u));
+}
+
+// sec 6.3.7: "a host SHOULD send at least one solicitation in the case where an advertisement is
+// received prior to having sent a solicitation. Responses to solicited advertisements may contain more
+// information than unsolicited advertisements." One goes out, and the schedule then ends.
+void test_an_advertisement_before_the_first_solicitation_lets_one_go_out(void)
+{
+    Nd6.clear(work_a);
+    rs_start(work_a, 0u, 0xFFFFFFFFu, F);
+    rtr_set(work_a, g_addr_a, 1800u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
+    const uint32_t due = (uint32_t)IDEMIP_ND6_MAX_RTR_SOLICITATION_DELAY_MS;
+    TEST_ASSERT_TRUE_MESSAGE(rs_tick(work_a, due, 0u), "no solicitation went out after an early advertisement");
+    TEST_ASSERT_FALSE(rs_tick(work_a, due + (uint32_t)IDEMIP_ND6_RTR_SOLICITATION_INTERVAL_MS * 2u, 0u));
+}
+
+// A tick reports one event. A Neighbor Solicitation due in the same tick goes first, and the Router
+// Solicitation goes on the next tick.
+void test_a_router_solicitation_waits_for_a_neighbor_solicitation_of_the_same_tick(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    nb_set(work_a, g_addr_b, NULL, IDEMIP_ND6_INCOMPLETE, F, F, F);
+    rs_start(work_a, 0u, 0u, T);
+    TEST_ASSERT_FALSE(rs_tick(work_a, 0u, 0u));
+    TEST_ASSERT_TRUE(IDEMIP_ND6_IO(work_a)->solicit);
+    TEST_ASSERT_TRUE(rs_tick(work_a, 0u, 0u));
+    TEST_ASSERT_FALSE(IDEMIP_ND6_IO(work_a)->solicit);
 }

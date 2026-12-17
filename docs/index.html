@@ -345,10 +345,10 @@ dl.io dd { margin:2px 0 0; color:var(--muted); font-size:.9rem; }
 <!-- docsgen:stats -->
 <div class="stat"><b>36,008</b><span>bytes of .bss</span><em>IDEMIP_TOTAL_BORROW, at the counts in idemip_config.h</em></div>
 <div class="stat"><b>0</b><span>heap allocations</span><em>there is no <code>&lt;stdlib.h&gt;</code> anywhere in <code>src/</code></em></div>
-<div class="stat"><b>65</b><span>translation units</span><em>77 headers, 62,168 lines</em></div>
-<div class="stat"><b>79,117</b><span>lines of test</span><em>against 62,168 lines of library</em></div>
-<div class="stat"><b>59</b><span>CTest suites</span><em>3,352 cases</em></div>
-<div class="stat"><b>131</b><span>RFCs vendored</span><em>the text every rule is written against</em></div>
+<div class="stat"><b>65</b><span>translation units</span><em>77 headers, 62,373 lines</em></div>
+<div class="stat"><b>79,340</b><span>lines of test</span><em>against 62,373 lines of library</em></div>
+<div class="stat"><b>59</b><span>CTest suites</span><em>3,360 cases</em></div>
+<div class="stat"><b>132</b><span>RFCs vendored</span><em>the text every rule is written against</em></div>
 <!-- /docsgen:stats -->
   </div>
 </section>
@@ -808,7 +808,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <article class="card"><header><b>Mld6</b><span class="hdr">src/mld/mld6.h</span></header><div class="entries"><code>clear</code><code>join</code><code>leave</code><code>listen</code><code>find</code><code>query_in</code><code>report_in</code><code>tick</code><code>write</code><code>resend</code></div><div class="borrow"><code>IDEMIP_MLD6_BORROW</code><span>1,248 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc2710.txt">RFC 2710</a></footer></article>
 <article class="card"><header><b>Dad</b><span class="hdr">src/nd/dad.h</span></header><div class="entries"><code>clear</code><code>bind</code><code>start</code><code>stop</code><code>find</code><code>ns_in</code><code>na_in</code><code>tick</code></div><div class="borrow"><code>IDEMIP_DAD_BORROW</code><span>400 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc4862.txt">RFC 4862</a></footer></article>
 <article class="card"><header><b>Iid</b><span class="hdr">src/nd/iid.h</span></header><div class="entries"><code>clear</code><code>seed</code><code>stable</code><code>temporary</code><code>reserved</code></div><div class="borrow"><code>IDEMIP_IID_BORROW</code><span>per build</span></div><footer><a class="rfc" href="learn/RFC/rfc7217.txt">RFC 7217</a><a class="rfc" href="learn/RFC/rfc8981.txt">RFC 8981</a></footer></article>
-<article class="card"><header><b>Nd6</b><span class="hdr">src/nd/nd6.h</span></header><div class="entries"><code>clear</code><code>neighbor_find</code><code>neighbor_set</code><code>neighbor_confirm</code><code>neighbor_used</code><code>neighbor_remove</code><code>dest_find</code><code>dest_set</code><code>redirect</code><code>prefix_set</code><code>prefix_on_link</code><code>router_set</code><code>route_set</code><code>router_select</code><code>pending_push</code><code>pending_pop</code><code>params_set</code><code>tick</code></div><div class="borrow"><code>IDEMIP_ND6_BORROW</code><span>1,856 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc4861.txt">RFC 4861</a></footer></article>
+<article class="card"><header><b>Nd6</b><span class="hdr">src/nd/nd6.h</span></header><div class="entries"><code>clear</code><code>neighbor_find</code><code>neighbor_set</code><code>neighbor_confirm</code><code>neighbor_used</code><code>neighbor_remove</code><code>dest_find</code><code>dest_set</code><code>redirect</code><code>prefix_set</code><code>prefix_on_link</code><code>router_set</code><code>route_set</code><code>router_select</code><code>pending_push</code><code>pending_pop</code><code>params_set</code><code>solicit_start</code><code>tick</code></div><div class="borrow"><code>IDEMIP_ND6_BORROW</code><span>1,856 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc4861.txt">RFC 4861</a></footer></article>
 <article class="card"><header><b>Rdnss</b><span class="hdr">src/nd/rdnss.h</span></header><div class="entries"><code>clear</code><code>option_in</code><code>get</code><code>find</code><code>remove</code><code>tick</code></div><div class="borrow"><code>IDEMIP_RDNSS_BORROW</code><span>208 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc8106.txt">RFC 8106</a></footer></article>
 <article class="card"><header><b>Slaac</b><span class="hdr">src/nd/slaac.h</span></header><div class="entries"><code>clear</code><code>link_local</code><code>prefix_in</code><code>find</code><code>get</code><code>remove</code><code>tick</code><code>temporary_in</code><code>drop_temporaries</code></div><div class="borrow"><code>IDEMIP_SLAAC_BORROW</code><span>400 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc4862.txt">RFC 4862</a></footer></article>
 <article class="card"><header><b>Pmtu6</b><span class="hdr">src/pmtu/pmtu6.h</span></header><div class="entries"><code>clear</code><code>too_big</code><code>tick</code><code>forget</code></div><div class="borrow"><code>IDEMIP_PMTU6_BORROW</code><span>416 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc8201.txt">RFC 8201</a></footer></article>
@@ -966,6 +966,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <a class="lex hot" href="learn/RFC/rfc7217.txt" title=""><b>7217</b><span></span></a>
 <a class="lex hot" href="learn/RFC/rfc7323.txt" title="TCP Extensions for High Performance"><b>7323</b><span>TCP Extensions for High Performance</span></a>
 <a class="lex" href="learn/RFC/rfc7527.txt" title="Enhanced Duplicate Address Detection"><b>7527</b><span>Enhanced Duplicate Address Detection</span></a>
+<a class="lex" href="learn/RFC/rfc7559.txt" title=""><b>7559</b><span></span></a>
 <a class="lex" href="learn/RFC/rfc7766.txt" title=""><b>7766</b><span></span></a>
 <a class="lex hot" href="learn/RFC/rfc8106.txt" title="IPv6 Router Advertisement Options for DNS Configuration"><b>8106</b><span>IPv6 Router Advertisement Options for DNS Configuration</span></a>
 <a class="lex" href="learn/RFC/rfc8174.txt" title="Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words"><b>8174</b><span>Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words</span></a>
@@ -1047,7 +1048,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/core/test_timeouts</code></td><td class="n">52</td><td><span class="cc">ETHERNET</span></td></tr>
 <tr><td><code>test/unit/dhcp/test_dhcp4</code></td><td class="n">91</td><td><span class="cc">IPV4</span></td></tr>
 <tr><td><code>test/unit/dhcp/test_dhcp6</code></td><td class="n">112</td><td><span class="cc">IPV6</span></td></tr>
-<tr><td><code>test/unit/dns/test_dns</code></td><td class="n">122</td><td><span class="cc">UDP</span></td></tr>
+<tr><td><code>test/unit/dns/test_dns</code></td><td class="n">123</td><td><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/ethernet/test_ethernet</code></td><td class="n">16</td><td><span class="cc">ETHERNET</span></td></tr>
 <tr><td><code>test/unit/ethernet/test_ethip6</code></td><td class="n">36</td><td><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/ethernet/test_mii</code></td><td class="n">34</td><td><span class="cc">ETHERNET</span></td></tr>
@@ -1074,7 +1075,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/mld/test_mld6</code></td><td class="n">94</td><td><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/nd/test_dad</code></td><td class="n">58</td><td><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/nd/test_iid</code></td><td class="n">12</td><td><span class="cc">IPV6</span></td></tr>
-<tr><td><code>test/unit/nd/test_nd6</code></td><td class="n">131</td><td><span class="cc">IPV6</span></td></tr>
+<tr><td><code>test/unit/nd/test_nd6</code></td><td class="n">138</td><td><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/nd/test_rdnss</code></td><td class="n">45</td><td><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/nd/test_slaac</code></td><td class="n">78</td><td><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/netif/test_dma</code></td><td class="n">56</td><td><span class="cc">ETHERNET</span></td></tr>
@@ -1091,7 +1092,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/udp/test_udp</code></td><td class="n">43</td><td><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/udp/test_udp_pcb</code></td><td class="n">62</td><td><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/udp/test_udplite</code></td><td class="n">36</td><td><span class="cc">UDP</span><span class="cc">IPV4</span><span class="cc">IPV6</span></td></tr>
-<tr class="total"><td>59 suites</td><td class="n">3,352</td><td></td></tr>
+<tr class="total"><td>59 suites</td><td class="n">3,360</td><td></td></tr>
 </tbody></table>
 <!-- /docsgen:suites -->
 </section>

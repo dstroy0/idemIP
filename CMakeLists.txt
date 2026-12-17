@@ -66,6 +66,13 @@ add_child_option(IDEMIP_ENABLE_UDP "Build the UDP capability" ON
     "IDEMIP_ENABLE_UDP needs IDEMIP_ENABLE_IPV4 or IDEMIP_ENABLE_IPV6: the checksum covers a pseudo-header"
     IDEMIP_ENABLE_IPV4 IDEMIP_ENABLE_IPV6)
 
+# The RFC features inside a capability. Each one is on, as its RFC asks, and a build can turn it off.
+# The value goes to the library and every consumer as a definition, as a capability does, so a test
+# case under #if sees the same value as the library.
+option(IDEMIP_ENABLE_DNS_EDNS "RFC 6891 EDNS(0) in the stub resolver" ON)
+option(IDEMIP_ENABLE_ND6_RS_RETRANSMIT "RFC 7559 Router Solicitation retransmission" ON)
+set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT)
+
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the
 # input does not set when. It is not a capability, because it parses no wire field. So it is not in
 # the list above, and it is off unless a build asks for it. See src/time_determinism.h.
@@ -271,7 +278,7 @@ else()
 endif()
 message(STATUS "idemIP: a ${IDEMIP_WORD_BITS}-bit machine word")
 
-foreach(cap ${IDEMIP_CAPABILITIES})
+foreach(cap ${IDEMIP_CAPABILITIES} ${IDEMIP_FEATURES})
     if(IDEMIP_ENABLE_${cap})
         target_compile_definitions(idemip PUBLIC IDEMIP_ENABLE_${cap}=1)
     else()
