@@ -391,6 +391,60 @@ void test_an_option_of_a_known_kind_at_the_wrong_length_is_not_read(void)
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, IO(work_a)->opts.mss, "an MSS was taken from an option of the wrong length");
 }
 
+// RFC 2018 sec 3: "A SACK option that specifies n blocks will have a length of 8*n+2 bytes, so the 40
+// bytes available for TCP options can specify a maximum of 4 blocks."
+void test_parse_reads_the_blocks_of_a_sack_option(void)
+{
+    static const uint8_t four[36] = {
+        5u,    34u,                                             // kind 5, length 34: four blocks
+        0x00u, 0x00u, 0x0Bu, 0xB8u, 0x00u, 0x00u, 0x0Fu, 0xA0u, // 3000 to 4000
+        0x00u, 0x00u, 0x13u, 0x88u, 0x00u, 0x00u, 0x17u, 0x70u, // 5000 to 6000
+        0x00u, 0x00u, 0x1Bu, 0x58u, 0x00u, 0x00u, 0x1Fu, 0x40u, // 7000 to 8000
+        0xFFu, 0xFFu, 0xFFu, 0xF0u, 0x00u, 0x00u, 0x00u, 0x10u, // 0xFFFFFFF0 to 16, across the wrap
+        1u,    1u};                                             // NOP, NOP
+    TcpIn.clear(work_a);
+    uint16_t total = wire(100u, 2000u, (uint8_t)IDEMIP_TCP_ACK, 4096u, four, 36u, NULL, 0u);
+    aim_parse(work_a, total, 0u);
+    TcpIn.parse(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_IN_OPT_SACK, IO(work_a)->opts.present);
+    TEST_ASSERT_EQUAL_UINT8(4u, IO(work_a)->opts.sack_blocks);
+    TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->opts.sack_left[0]);
+    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->opts.sack_right[0]);
+    TEST_ASSERT_EQUAL_UINT32(7000u, IO(work_a)->opts.sack_left[2]);
+    TEST_ASSERT_EQUAL_UINT32(0xFFFFFFF0u, IO(work_a)->opts.sack_left[3]);
+    TEST_ASSERT_EQUAL_UINT32(16u, IO(work_a)->opts.sack_right[3]);
+
+    static const uint8_t one[12] = {1u, 1u, 5u, 10u, 0x00u, 0x00u, 0x0Bu, 0xB8u, 0x00u, 0x00u, 0x0Fu, 0xA0u};
+    TcpIn.clear(work_a);
+    total = wire(100u, 2000u, (uint8_t)IDEMIP_TCP_ACK, 4096u, one, 12u, NULL, 0u);
+    aim_parse(work_a, total, 0u);
+    TcpIn.parse(work_a);
+    TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->opts.sack_blocks);
+    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->opts.sack_right[0]);
+}
+
+// A kind 5 option at a length that is not 8*n+2 for n from one to four carries no whole block, so the
+// walk steps over it and no block is read.
+void test_a_sack_option_at_a_length_no_count_of_blocks_has_is_not_read(void)
+{
+    static const uint8_t short_len[8] = {5u, 8u, 0u, 0u, 0u, 0u, 0u, 0u};
+    static const uint8_t odd_len[12] = {5u, 12u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
+    static const uint8_t long_len[40] = {5u, 36u, [36] = 1u, 1u, 1u, 1u};
+    const uint8_t *const opts[3] = {short_len, odd_len, long_len};
+    const uint16_t lens[3] = {8u, 12u, 40u};
+    for (int i = 0; i < 3; i++)
+    {
+        TcpIn.clear(work_a);
+        uint16_t total = wire(100u, 2000u, (uint8_t)IDEMIP_TCP_ACK, 4096u, opts[i], lens[i], NULL, 0u);
+        aim_parse(work_a, total, 0u);
+        TcpIn.parse(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IO(work_a)->opts.present, "a SACK option of no whole block was read");
+        TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->opts.sack_blocks);
+    }
+}
+
 // RFC 9293 sec 3.1 MUST-7: "TCP implementations MUST be prepared to handle an illegal option length
 // (e.g., zero)." The walk stops on one and the parse says so.
 void test_parse_refuses_an_illegal_option_length(void)
@@ -2211,4 +2265,139 @@ void test_the_same_segment_on_the_same_variables_decides_the_same_way(void)
     TEST_ASSERT_EQUAL_UINT32(act, IO(work_b)->res.act);
     TEST_ASSERT_EQUAL_UINT32(nxt, IO(work_b)->vars.rcv_nxt);
     TEST_ASSERT_EQUAL_UINT32(una, IO(work_b)->vars.snd_una);
+}
+
+// --- RFC 6675 sec 4, the scoreboard --------------------------------------------
+
+// A connection with SACK: SND.UNA 2000 and SND.NXT 10000, so 8000 octets wait for an acknowledgment.
+static void sack_conn(uint8_t *w)
+{
+    conn(w, IDEMIP_TCP_STATE_ESTABLISHED, 2000u, 10000u, 5000u, 4096u);
+    IO(w)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_SACK_OK;
+}
+
+// An ACK of @p ack with @p blocks SACK blocks, edges in pairs, run through the segment entry.
+static void sack_seg(uint8_t *w, uint32_t ack, uint8_t blocks, const uint32_t *edges)
+{
+    seg(w, 5000u, ack, 0u, 0u, (uint8_t)IDEMIP_TCP_ACK);
+    IO(w)->opts.present = (blocks != 0u) ? (uint8_t)IDEMIP_TCP_IN_OPT_SACK : 0u;
+    IO(w)->opts.sack_blocks = blocks;
+    for (uint8_t b = 0u; b < blocks; b++)
+    {
+        IO(w)->opts.sack_left[b] = edges[2u * b];
+        IO(w)->opts.sack_right[b] = edges[(2u * b) + 1u];
+    }
+    TcpIn.segment(w);
+}
+
+// Update (): "each octet that is cumulatively ACKed or SACKed should be marked accordingly in the
+// scoreboard data structure". A block joins each range it overlaps or touches. Only a block that marks
+// a new octet makes the ACK an RFC 6675 sec 2 duplicate acknowledgment.
+void test_a_sack_block_marks_the_scoreboard_and_reports_new_information(void)
+{
+    sack_conn(work_a);
+    sack_seg(work_a, 2000u, 1u, (const uint32_t[]){3000u, 4000u});
+    TEST_ASSERT_TRUE((IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_DUPACK) != 0u);
+    TEST_ASSERT_TRUE_MESSAGE((IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_SACKED) != 0u, "a new block was not reported");
+    TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->ctl.sacked_count);
+    TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->ctl.sacked_left[0]);
+    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.sacked_right[0]);
+
+    sack_seg(work_a, 2000u, 1u, (const uint32_t[]){3000u, 4000u});
+    TEST_ASSERT_TRUE_MESSAGE((IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_SACKED) == 0u, "a block seen before was new");
+
+    sack_seg(work_a, 2000u, 1u, (const uint32_t[]){3500u, 4500u});
+    TEST_ASSERT_TRUE((IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_SACKED) != 0u);
+    TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->ctl.sacked_count);
+    TEST_ASSERT_EQUAL_UINT32(4500u, IO(work_a)->ctl.sacked_right[0]);
+
+    sack_seg(work_a, 2000u, 1u, (const uint32_t[]){4500u, 5000u});
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, IO(work_a)->ctl.sacked_count, "a touching block made a second range");
+    TEST_ASSERT_EQUAL_UINT32(5000u, IO(work_a)->ctl.sacked_right[0]);
+
+    sack_seg(work_a, 2000u, 2u, (const uint32_t[]){6000u, 7000u, 2100u, 2200u});
+    TEST_ASSERT_EQUAL_UINT8(3u, IO(work_a)->ctl.sacked_count);
+
+    // One block across the gap between two ranges joins all three.
+    sack_seg(work_a, 2000u, 1u, (const uint32_t[]){2200u, 3000u});
+    TEST_ASSERT_TRUE((IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_SACKED) != 0u);
+    TEST_ASSERT_EQUAL_UINT8(2u, IO(work_a)->ctl.sacked_count);
+    TEST_ASSERT_EQUAL_UINT32(6000u, IO(work_a)->ctl.sacked_left[0]);
+    TEST_ASSERT_EQUAL_UINT32(7000u, IO(work_a)->ctl.sacked_right[0]);
+    TEST_ASSERT_EQUAL_UINT32(2100u, IO(work_a)->ctl.sacked_left[1]);
+    TEST_ASSERT_EQUAL_UINT32(5000u, IO(work_a)->ctl.sacked_right[1]);
+}
+
+// An octet below SND.UNA is cumulatively acknowledged, so the scoreboard lets it go.
+void test_a_cumulative_acknowledgment_trims_the_scoreboard(void)
+{
+    sack_conn(work_a);
+    IO(work_a)->ctl.sacked_left[0] = 3000u;
+    IO(work_a)->ctl.sacked_right[0] = 4000u;
+    IO(work_a)->ctl.sacked_left[1] = 5000u;
+    IO(work_a)->ctl.sacked_right[1] = 6000u;
+    IO(work_a)->ctl.sacked_count = 2u;
+
+    sack_seg(work_a, 3500u, 0u, NULL);
+    TEST_ASSERT_TRUE((IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACKED) != 0u);
+    TEST_ASSERT_TRUE((IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_SACKED) == 0u);
+    TEST_ASSERT_EQUAL_UINT8(2u, IO(work_a)->ctl.sacked_count);
+    TEST_ASSERT_EQUAL_UINT32(3500u, IO(work_a)->ctl.sacked_left[0]);
+
+    sack_seg(work_a, 4000u, 0u, NULL);
+    TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->ctl.sacked_count);
+    TEST_ASSERT_EQUAL_UINT32(5000u, IO(work_a)->ctl.sacked_left[0]);
+
+    sack_seg(work_a, 7000u, 0u, NULL);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.sacked_count);
+}
+
+// A block outside SND.UNA to SND.NXT names no octet that waits for an acknowledgment. A block that
+// starts below SND.UNA keeps only its octets above it.
+void test_a_sack_block_outside_the_flight_is_not_kept(void)
+{
+    sack_conn(work_a);
+    sack_seg(work_a, 2000u, 4u, (const uint32_t[]){1000u, 1500u, 9000u, 11000u, 1000u, 2000u, 3000u, 3000u});
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.sacked_count);
+    TEST_ASSERT_TRUE((IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_SACKED) == 0u);
+
+    sack_seg(work_a, 2000u, 1u, (const uint32_t[]){1500u, 2500u});
+    TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->ctl.sacked_count);
+    TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->ctl.sacked_left[0]);
+    TEST_ASSERT_EQUAL_UINT32(2500u, IO(work_a)->ctl.sacked_right[0]);
+    TEST_ASSERT_TRUE((IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_SACKED) != 0u);
+}
+
+// IDEMIP_TCP_SACK_RANGES bounds the scoreboard. A block that does not fit takes the place of the
+// highest range, or is not kept where it is the highest itself.
+void test_a_full_scoreboard_gives_way_from_its_highest_range(void)
+{
+    TEST_ASSERT_EQUAL_UINT32(4u, (uint32_t)IDEMIP_TCP_SACK_RANGES);
+    sack_conn(work_a);
+    sack_seg(work_a, 2000u, 4u, (const uint32_t[]){3000u, 3100u, 4000u, 4100u, 5000u, 5100u, 6000u, 6100u});
+    TEST_ASSERT_EQUAL_UINT8(4u, IO(work_a)->ctl.sacked_count);
+
+    sack_seg(work_a, 2000u, 1u, (const uint32_t[]){7000u, 7100u});
+    TEST_ASSERT_TRUE_MESSAGE((IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_SACKED) == 0u, "a block not kept was reported");
+    TEST_ASSERT_EQUAL_UINT32(6000u, IO(work_a)->ctl.sacked_left[3]);
+
+    sack_seg(work_a, 2000u, 1u, (const uint32_t[]){2500u, 2600u});
+    TEST_ASSERT_TRUE((IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_SACKED) != 0u);
+    TEST_ASSERT_EQUAL_UINT8(4u, IO(work_a)->ctl.sacked_count);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(2500u, IO(work_a)->ctl.sacked_left[3], "the highest range did not give way");
+
+    sack_seg(work_a, 2000u, 1u, (const uint32_t[]){2300u, 2400u});
+    TEST_ASSERT_EQUAL_UINT32(2300u, IO(work_a)->ctl.sacked_left[2]);
+    TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->ctl.sacked_left[0]);
+    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.sacked_left[1]);
+}
+
+// RFC 2018 sec 2 enables SACK only where both SYNs carried SACK-permitted, so a connection without it
+// keeps no scoreboard.
+void test_a_connection_without_sack_keeps_no_scoreboard(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 2000u, 10000u, 5000u, 4096u);
+    sack_seg(work_a, 2000u, 1u, (const uint32_t[]){3000u, 4000u});
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.sacked_count);
+    TEST_ASSERT_TRUE((IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_SACKED) == 0u);
 }

@@ -345,9 +345,12 @@ void idemip_tcp_out_send(uint8_t *work)
     // RFC 3042 sec 2, Limited Transmit, on "the first two consecutive duplicate ACKs": "The amount of
     // outstanding data would remain less than or equal to the congestion window plus 2 segments." Each
     // duplicate ACK lets one more segment out, and "The congestion window (cwnd) MUST NOT be changed".
-    // Fast recovery sets its own window, so the allowance applies only outside it.
+    // Fast recovery sets its own window, so the allowance applies only outside it. RFC 6675 sec 5 step
+    // (3) governs Limited Transmit "by pipe and cwnd" on a connection with SACK, so sack_next applies it
+    // there.
     uint32_t cwnd = io->ctl.cwnd;
-    if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u && io->ctl.dupacks < (uint8_t)IDEMIP_TCP_DUPACK_THRESH)
+    if ((io->ctl.flags & (IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_SACK_OK)) == 0u &&
+        io->ctl.dupacks < (uint8_t)IDEMIP_TCP_DUPACK_THRESH)
     {
         const uint64_t limit = (uint64_t)cwnd + ((uint64_t)io->ctl.dupacks * (uint64_t)io->send_args.eff_snd_mss);
         // Explicit cast narrows the limit, which the test before it holds at or below 0xFFFFFFFF
@@ -643,8 +646,13 @@ void idemip_tcp_out_rtx_expire(uint8_t *work)
     io->ctl.dupacks = 0u;
     // RFC 6582 sec 3.2 step 4: "After a retransmit timeout, record the highest sequence number
     // transmitted in the variable recover, and exit the fast recovery procedure if applicable."
+    // RFC 6675 sec 5.1 sets the same RecoveryPoint: "If an RTO occurs during loss recovery as specified
+    // in this document, RecoveryPoint MUST be set to HighData." Its "a TCP sender SHOULD expunge the SACK
+    // information gathered from a receiver upon a retransmission timeout (RTO)" empties the scoreboard.
     io->ctl.recover = io->vars.snd_nxt - 1u;
-    io->ctl.flags = (uint16_t)((io->ctl.flags | IDEMIP_TCP_CTL_RECOVER_SET) & ~IDEMIP_TCP_CTL_RECOVERY);
+    io->ctl.flags = (uint16_t)((io->ctl.flags | IDEMIP_TCP_CTL_RECOVER_SET) &
+                               ~(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RESCUE_SET));
+    io->ctl.sacked_count = 0u;
     if (io->ctl.rto == 0u)
     {
         io->ctl.rto = (uint32_t)IDEMIP_TCP_RTO_INIT_MS;
@@ -760,6 +768,243 @@ void idemip_tcp_out_cc_ack(uint8_t *work)
     }
 }
 
+// --- RFC 6675 sec 4, the scoreboard functions -------------------------------
+
+// The scoreboard as offsets above SND.UNA, in a copy on the stack. tcp_in keeps each range inside
+// SND.UNA to SND.NXT. A range outside that names no octet that waits for an acknowledgment, so it does
+// not count.
+typedef struct
+{
+    uint32_t lo[IDEMIP_TCP_SACK_RANGES];
+    uint32_t hi[IDEMIP_TCP_SACK_RANGES];
+    uint32_t flight; // SND.NXT - SND.UNA, the end of the space the scoreboard covers
+    uint32_t top;    // the octet after the highest SACKed octet, or zero with no range
+    uint8_t count;
+} TcpOutBoard;
+
+static void tcp_out_board_load(const TcpOutIo *io, TcpOutBoard *board)
+{
+    board->flight = io->vars.snd_nxt - io->vars.snd_una;
+    board->top = 0u;
+    board->count = 0u;
+    const uint8_t ranges = (io->ctl.sacked_count < (uint8_t)IDEMIP_TCP_SACK_RANGES) ? io->ctl.sacked_count
+                                                                                    : (uint8_t)IDEMIP_TCP_SACK_RANGES;
+    for (uint8_t i = 0u; i < ranges; i++)
+    {
+        const uint32_t lo = io->ctl.sacked_left[i] - io->vars.snd_una;
+        const uint32_t hi = io->ctl.sacked_right[i] - io->vars.snd_una;
+        if (lo < hi && hi <= board->flight)
+        {
+            board->lo[board->count] = lo;
+            board->hi[board->count] = hi;
+            board->count++;
+            board->top = (hi > board->top) ? hi : board->top;
+        }
+    }
+}
+
+// The hole of unSACKed octets that starts at @p at. It ends at the lowest range at or above @p at, or
+// at SND.NXT. *next is where the next hole starts: the end of that range, or SND.NXT.
+static uint32_t tcp_out_hole_end(const TcpOutBoard *board, uint32_t at, uint32_t *next)
+{
+    uint32_t end = board->flight;
+    *next = board->flight;
+    for (uint8_t i = 0u; i < board->count; i++)
+    {
+        if (board->lo[i] >= at && board->lo[i] < end)
+        {
+            end = board->lo[i];
+            *next = board->hi[i];
+        }
+    }
+    return end;
+}
+
+// IsLost (SeqNum) for the unSACKed octet at offset @p at: "The routine returns true when either
+// DupThresh discontiguous SACKed sequences have arrived above 'SeqNum' or more than (DupThresh - 1) *
+// SMSS bytes with sequence numbers greater than 'SeqNum' have been SACKed." Each octet of one hole has
+// the same ranges above it, so the answer holds for the whole hole.
+static embed_bool tcp_out_lost(const TcpOutBoard *board, uint32_t at, uint32_t smss)
+{
+    uint32_t ranges = 0u;
+    uint32_t octets = 0u;
+    for (uint8_t i = 0u; i < board->count; i++)
+    {
+        if (board->lo[i] > at)
+        {
+            ranges++;
+            octets += board->hi[i] - board->lo[i];
+        }
+    }
+    const uint64_t limit = (uint64_t)(IDEMIP_TCP_DUPACK_THRESH - 1u) * (uint64_t)smss;
+    return (ranges >= (uint32_t)IDEMIP_TCP_DUPACK_THRESH || (uint64_t)octets > limit) ? EMBED_TRUE : EMBED_FALSE;
+}
+
+// The offset of the octet after HighRxt. HighRxt has a value only in loss recovery. Step (3.1) sets it
+// to HighACK outside loss recovery, and that offset is zero.
+static uint32_t tcp_out_rxt_end(const TcpOutIo *io)
+{
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u)
+    {
+        return 0u;
+    }
+    const uint32_t end = io->ctl.high_rxt + 1u - io->vars.snd_una;
+    return (end < 0x80000000u) ? end : 0u;
+}
+
+// SetPipe (): "After initializing pipe to zero, the following steps are taken for each octet 'S1' in
+// the sequence space between HighACK and HighData that has not been SACKed: (a) If IsLost (S1) returns
+// false: Pipe is incremented by 1 octet. ... (b) If S1 <= HighRxt: Pipe is incremented by 1 octet."
+static uint32_t tcp_out_pipe(const TcpOutBoard *board, uint32_t rxt_end, uint32_t smss)
+{
+    uint32_t pipe = 0u;
+    uint32_t at = 0u;
+    while (at < board->flight)
+    {
+        uint32_t next = 0u;
+        const uint32_t end = tcp_out_hole_end(board, at, &next);
+        if (!tcp_out_lost(board, at, smss))
+        {
+            pipe += end - at;
+        }
+        if (rxt_end > at)
+        {
+            pipe += ((rxt_end < end) ? rxt_end : end) - at;
+        }
+        at = next;
+    }
+    return pipe;
+}
+
+// NextSeg () rules (1) and (3): the lowest unSACKed octet above HighRxt and below the highest SACKed
+// octet, IsLost under rule (1) only. The segment stays inside its hole, so it carries no SACKed octet.
+// (C.2): "HighRxt MUST be set to the highest sequence number of the retransmitted segment".
+static embed_bool tcp_out_sack_hole(TcpOutIo *io, const TcpOutBoard *board, uint32_t smss, embed_bool lost_only)
+{
+    const uint32_t rxt_end = tcp_out_rxt_end(io);
+    uint32_t at = 0u;
+    while (at < board->top)
+    {
+        uint32_t next = 0u;
+        const uint32_t end = tcp_out_hole_end(board, at, &next);
+        const uint32_t from = (rxt_end > at) ? rxt_end : at;
+        if (from < end && (!lost_only || tcp_out_lost(board, at, smss)))
+        {
+            const uint32_t len = ((end - from) < smss) ? (end - from) : smss;
+            io->res.seg_seq = io->vars.snd_una + from;
+            io->res.seg_len = len;
+            io->ctl.high_rxt = io->res.seg_seq + len - 1u;
+            return EMBED_TRUE;
+        }
+        at = next;
+    }
+    return EMBED_FALSE;
+}
+
+// NextSeg () rule (2): "If no sequence number 'S2' per rule (1) exists but there exists available
+// unsent data and the receiver's advertised window allows, the sequence range of one segment of up to
+// SMSS octets of previously unsent data starting with sequence number HighData+1 MUST be returned."
+static embed_bool tcp_out_sack_unsent(TcpOutIo *io, uint32_t smss)
+{
+    const uint32_t edge = tcp_out_from(io->vars.snd_una + io->vars.snd_wnd, io->vars.snd_nxt);
+    uint32_t len = (edge < 0x80000000u) ? edge : 0u; // SND.NXT past the offered window leaves none
+    len = (io->send_args.queued < len) ? io->send_args.queued : len;
+    len = (smss < len) ? smss : len;
+    if (len == 0u)
+    {
+        return EMBED_FALSE;
+    }
+    io->res.seg_seq = io->vars.snd_nxt;
+    io->res.seg_len = len;
+    io->res.seg_new = EMBED_TRUE;
+    return EMBED_TRUE;
+}
+
+// NextSeg () rule (4), the rescue: "If HighACK is greater than RescueRxt (or RescueRxt is undefined),
+// then one segment of up to SMSS octets that MUST include the highest outstanding unSACKed sequence
+// number SHOULD be returned, and RescueRxt set to RecoveryPoint. HighRxt MUST NOT be updated."
+static void tcp_out_sack_rescue(TcpOutIo *io, const TcpOutBoard *board, uint32_t smss)
+{
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_RESCUE_SET) != 0u && (int32_t)(io->vars.snd_una - 1u - io->ctl.rescue_rxt) <= 0)
+    {
+        return;
+    }
+    uint32_t from = 0u;
+    uint32_t last = 0u;
+    uint32_t at = 0u;
+    while (at < board->flight)
+    {
+        uint32_t next = 0u;
+        const uint32_t end = tcp_out_hole_end(board, at, &next);
+        if (end > at)
+        {
+            from = at;
+            last = end;
+        }
+        at = next;
+    }
+    if (last == 0u)
+    {
+        return; // no unSACKed octet is outstanding
+    }
+    const uint32_t len = ((last - from) < smss) ? (last - from) : smss;
+    io->res.seg_seq = io->vars.snd_una + last - len;
+    io->res.seg_len = len;
+    io->ctl.rescue_rxt = io->ctl.recover;
+    io->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RESCUE_SET;
+}
+
+// RFC 6675 sec 5, an ACK that is a duplicate acknowledgment by sec 2. "If the incoming ACK is a
+// duplicate acknowledgment per the definition in Section 2 (regardless of its status as a cumulative
+// acknowledgment), and the TCP is not currently in loss recovery, the TCP MUST increase DupAcks by one".
+// Step (3) is sack_next. Step (4.2) takes RFC 5681 equation (4), "ssthresh = max (FlightSize / 2,
+// 2*SMSS)", for both ssthresh and cwnd.
+static void tcp_out_sack_dupack(TcpOutIo *io)
+{
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u)
+    {
+        return;
+    }
+    if (io->ctl.dupacks < 0xFFu)
+    {
+        io->ctl.dupacks++;
+    }
+    const uint32_t smss = io->timer_args.smss;
+    TcpOutBoard board;
+    tcp_out_board_load(io, &board);
+    // (1) "If DupAcks >= DupThresh, go to step (4)." (2) "If DupAcks < DupThresh but IsLost (HighACK +
+    // 1) returns true ... go to step (4)."
+    if (io->ctl.dupacks < (uint8_t)IDEMIP_TCP_DUPACK_THRESH && !tcp_out_lost(&board, 0u, smss))
+    {
+        return;
+    }
+    // sec 5.1: "a new recovery phase (as described in Section 5) MUST NOT be initiated until HighACK is
+    // greater than or equal to the new value of RecoveryPoint."
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVER_SET) != 0u && (int32_t)(io->vars.snd_una - 1u - io->ctl.recover) < 0)
+    {
+        return;
+    }
+    // (4.1) "RecoveryPoint = HighData"
+    io->ctl.recover = io->vars.snd_nxt - 1u;
+    io->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_RECOVER_SET | IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RESCUE_SET);
+    const uint32_t half = io->timer_args.flight >> 1;
+    const uint32_t floor2 = smss << 1;
+    io->ctl.ssthresh = (half > floor2) ? half : floor2;
+    io->ctl.cwnd = io->ctl.ssthresh;
+    // (4.3) "Retransmit the first data segment presumed dropped -- the segment starting with sequence
+    // number HighACK + 1. To prevent repeated retransmission of the same data or a premature rescue
+    // retransmission, set both HighRxt and RescueRxt to the highest sequence number in the retransmitted
+    // segment."
+    uint32_t next = 0u;
+    const uint32_t end = tcp_out_hole_end(&board, 0u, &next);
+    const uint32_t len = (end < smss) ? end : smss;
+    io->res.seg_seq = io->vars.snd_una;
+    io->res.seg_len = len;
+    io->ctl.high_rxt = io->vars.snd_una + len - 1u;
+    io->ctl.rescue_rxt = io->ctl.high_rxt;
+    io->res.fast_rtx = EMBED_TRUE;
+}
+
 // RFC 5681 sec 3.2 steps 2, 3 and 4, with the check of RFC 6582 sec 3.2 step 2. "When the third
 // duplicate ACK is received, the TCP sender first checks the value of recover to see if the Cumulative
 // Acknowledgment field covers more than recover. If so, the value of recover is incremented to the
@@ -780,11 +1025,18 @@ void idemip_tcp_out_cc_dupack(uint8_t *work)
     TcpOutIo *io = TCP_OUT_IO(work);
     io->status = IDEMIP_ERR;
     io->res.fast_rtx = EMBED_FALSE;
+    io->res.seg_seq = 0u;
+    io->res.seg_len = 0u;
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || io->timer_args.smss == 0u)
     {
         return;
     }
     io->status = IDEMIP_OK;
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) != 0u)
+    {
+        tcp_out_sack_dupack(io);
+        return;
+    }
     if (io->ctl.dupacks < 0xFFu)
     {
         io->ctl.dupacks++;
@@ -844,8 +1096,21 @@ void idemip_tcp_out_cc_recover(uint8_t *work)
         io->ctl.dupacks = 0u;
         return;
     }
+    const embed_bool full = ((int32_t)(io->vars.snd_una - 1u - io->ctl.recover) >= 0) ? EMBED_TRUE : EMBED_FALSE;
+    // RFC 6675 sec 5: "If the incoming ACK is a cumulative acknowledgment, the TCP MUST reset DupAcks
+    // to zero." (A): "An incoming cumulative ACK for a sequence number greater than RecoveryPoint
+    // signals the end of loss recovery". cwnd keeps the value of step (4.2), and sack_next carries (B).
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) != 0u)
+    {
+        io->ctl.dupacks = 0u;
+        if (full)
+        {
+            io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_RECOVERY;
+        }
+        return;
+    }
     const uint32_t smss = io->timer_args.smss;
-    if ((int32_t)(io->vars.snd_una - 1u - io->ctl.recover) >= 0)
+    if (full)
     {
         const uint32_t flight = io->vars.snd_nxt - io->vars.snd_una;
         const uint32_t window = ((flight > smss) ? flight : smss) + smss;
@@ -861,6 +1126,58 @@ void idemip_tcp_out_cc_recover(uint8_t *work)
         io->ctl.cwnd += smss;
     }
     io->res.partial = EMBED_TRUE;
+}
+
+// RFC 6675 sec 5 (C) in loss recovery, and step (3) out of it on a duplicate acknowledgment. "(C) If
+// cwnd - pipe >= 1 SMSS, the sender SHOULD transmit one or more segments as follows: (C.1) The
+// scoreboard MUST be queried via NextSeg () for the sequence number range of the next segment to
+// transmit (if any), and the given segment sent."
+//
+// Step (3) sends only "previously unsent data segments", so out of loss recovery NextSeg () takes
+// rule (2) alone, with HighRxt at HighACK by (3.1). The caller sends the segment, moves SND.NXT past
+// new data, and calls again while the entry returns a segment: SetPipe () runs on each call, so
+// (C.4) and (C.5) hold.
+void idemip_tcp_out_sack_next(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+    io->res.seg_seq = 0u;
+    io->res.seg_len = 0u;
+    io->res.seg_new = EMBED_FALSE;
+    io->res.pipe = 0u;
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || io->send_args.eff_snd_mss == 0u ||
+        (io->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) == 0u)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    const uint32_t smss = io->send_args.eff_snd_mss;
+    TcpOutBoard board;
+    tcp_out_board_load(io, &board);
+    const uint32_t pipe = tcp_out_pipe(&board, tcp_out_rxt_end(io), smss);
+    io->res.pipe = pipe;
+    if (io->ctl.cwnd < pipe || (io->ctl.cwnd - pipe) < smss)
+    {
+        return;
+    }
+    const embed_bool recovery = ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u) ? EMBED_TRUE : EMBED_FALSE;
+    if (recovery && tcp_out_sack_hole(io, &board, smss, EMBED_TRUE))
+    {
+        return;
+    }
+    if (tcp_out_sack_unsent(io, smss) || !recovery)
+    {
+        return;
+    }
+    if (tcp_out_sack_hole(io, &board, smss, EMBED_FALSE))
+    {
+        return;
+    }
+    tcp_out_sack_rescue(io, &board, smss);
 }
 
 // RFC 9293 sec 3.8.4: "Keep-alive packets MUST only be sent when no sent data is outstanding, and no

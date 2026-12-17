@@ -89,6 +89,7 @@ static void call_every_entry(uint8_t *w)
     TcpOut.cc_ack(w);
     TcpOut.cc_dupack(w);
     TcpOut.cc_recover(w);
+    TcpOut.sack_next(w);
     TcpOut.keep_arm(w);
     TcpOut.keep_expire(w);
     TcpOut.delack_expire(w);
@@ -118,6 +119,7 @@ static void every_entry_is_refused(uint8_t *w)
     REFUSED(TcpOut.cc_ack(w), "cc_ack");
     REFUSED(TcpOut.cc_dupack(w), "cc_dupack");
     REFUSED(TcpOut.cc_recover(w), "cc_recover");
+    REFUSED(TcpOut.sack_next(w), "sack_next");
     REFUSED(TcpOut.keep_arm(w), "keep_arm");
     REFUSED(TcpOut.keep_expire(w), "keep_expire");
     REFUSED(TcpOut.delack_expire(w), "delack_expire");
@@ -2006,4 +2008,305 @@ void test_a_send_and_an_ack_carry_the_delayed_acknowledgment(void)
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.ack_segs);
     TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.ack_deadline);
     TEST_ASSERT_EQUAL_UINT32(5000u, IO(work_a)->ctl.last_ack_sent);
+}
+
+// --- RFC 6675 SACK-based loss recovery -----------------------------------------
+
+// The connection of loss_conn with SACK on and a segment size of 500 for sack_next.
+static void sack_conn(uint8_t *w)
+{
+    loss_conn(w);
+    IO(w)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_SACK_OK;
+    IO(w)->send_args.eff_snd_mss = 500u;
+}
+
+// Range @p at of the scoreboard, and a count that ends at it.
+static void sacked(uint8_t *w, uint8_t at, uint32_t left, uint32_t right)
+{
+    IO(w)->ctl.sacked_left[at] = left;
+    IO(w)->ctl.sacked_right[at] = right;
+    IO(w)->ctl.sacked_count = (uint8_t)(at + 1u);
+}
+
+// RFC 6675 sec 5 step (2): "If DupAcks < DupThresh but IsLost (HighACK + 1) returns true -- indicating
+// at least three segments have arrived above the current cumulative acknowledgment point ... go to step
+// (4)." IsLost takes three discontiguous ranges, or "more than (DupThresh - 1) * SMSS bytes".
+void test_with_sack_three_ranges_above_snd_una_start_loss_recovery_on_the_first_duplicate(void)
+{
+    sack_conn(work_a);
+    sacked(work_a, 0u, 2500u, 3000u);
+    sacked(work_a, 1u, 3500u, 4000u);
+    sacked(work_a, 2u, 4500u, 5000u);
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.fast_rtx, "three ranges above SND.UNA did not start loss recovery");
+    TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->ctl.dupacks);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(9999u, IO(work_a)->ctl.recover, "(4.1) RecoveryPoint = HighData");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(4000u, IO(work_a)->ctl.ssthresh, "(4.2) ssthresh = FlightSize / 2");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(4000u, IO(work_a)->ctl.cwnd, "(4.2) cwnd = ssthresh");
+    TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(2499u, IO(work_a)->ctl.high_rxt, "(4.3) HighRxt");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(2499u, IO(work_a)->ctl.rescue_rxt, "(4.3) RescueRxt");
+    TEST_ASSERT_EQUAL_UINT16((uint16_t)(IDEMIP_TCP_CTL_SACK_OK | IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RECOVER_SET |
+                                        IDEMIP_TCP_CTL_RESCUE_SET),
+                             IO(work_a)->ctl.flags);
+
+    sack_conn(work_a);
+    sacked(work_a, 0u, 2500u, 3600u);
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.fast_rtx, "1100 SACKed octets above SND.UNA did not start loss recovery");
+
+    sack_conn(work_a);
+    sacked(work_a, 0u, 2500u, 3500u);
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.fast_rtx, "1000 SACKed octets are not more than (DupThresh - 1) * SMSS");
+}
+
+// Step (1): "If DupAcks >= DupThresh, go to step (4)." The retransmission of (4.3) stays inside the hole
+// at SND.UNA, so it carries no SACKed octet.
+void test_with_sack_the_third_duplicate_starts_loss_recovery_and_a_fourth_changes_nothing(void)
+{
+    sack_conn(work_a);
+    sacked(work_a, 0u, 2200u, 2400u);
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.fast_rtx);
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.fast_rtx);
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.fast_rtx);
+    TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_EQUAL_UINT32(200u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_EQUAL_UINT32(2199u, IO(work_a)->ctl.high_rxt);
+
+    // sec 5 counts DupAcks only when "the TCP is not currently in loss recovery".
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_FALSE(IO(work_a)->res.fast_rtx);
+    TEST_ASSERT_EQUAL_UINT8(3u, IO(work_a)->ctl.dupacks);
+    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.cwnd);
+}
+
+// sec 5.1: "a new recovery phase (as described in Section 5) MUST NOT be initiated until HighACK is
+// greater than or equal to the new value of RecoveryPoint."
+void test_with_sack_a_new_loss_recovery_waits_until_highack_reaches_recoverypoint(void)
+{
+    sack_conn(work_a);
+    sacked(work_a, 0u, 2500u, 3000u);
+    sacked(work_a, 1u, 3500u, 4000u);
+    sacked(work_a, 2u, 4500u, 5000u);
+    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVER_SET;
+    IO(work_a)->ctl.recover = 2000u;
+    IO(work_a)->ctl.dupacks = 0xFFu;
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.fast_rtx, "loss recovery began with HighACK below RecoveryPoint");
+    TEST_ASSERT_EQUAL_UINT8(0xFFu, IO(work_a)->ctl.dupacks);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u);
+
+    IO(work_a)->ctl.recover = 1999u;
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.fast_rtx, "HighACK at RecoveryPoint must let loss recovery begin");
+}
+
+// sec 5: "If the incoming ACK is a cumulative acknowledgment, the TCP MUST reset DupAcks to zero." (A):
+// "An incoming cumulative ACK for a sequence number greater than RecoveryPoint signals the end of loss
+// recovery". The window keeps the value of step (4.2) through the whole phase.
+void test_with_sack_a_cumulative_ack_past_recoverypoint_ends_loss_recovery_and_keeps_cwnd(void)
+{
+    sack_conn(work_a);
+    sacked(work_a, 0u, 2500u, 3000u);
+    sacked(work_a, 1u, 3500u, 4000u);
+    sacked(work_a, 2u, 4500u, 5000u);
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.fast_rtx);
+
+    IO(work_a)->vars.snd_una = 5000u;
+    TcpOut.cc_recover(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_FALSE(IO(work_a)->res.partial);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.dupacks);
+    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.cwnd);
+
+    IO(work_a)->vars.snd_una = 10000u;
+    TcpOut.cc_recover(work_a);
+    TEST_ASSERT_TRUE_MESSAGE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u,
+                             "an ACK past RecoveryPoint did not end loss recovery");
+    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.cwnd);
+}
+
+// sack_next reads the scoreboard, which only a connection with SACK keeps, and a segment of no octets
+// is not one it can return.
+void test_sack_next_refuses_a_connection_without_sack_and_a_zero_segment_size(void)
+{
+    loss_conn(work_a);
+    IO(work_a)->send_args.eff_snd_mss = 500u;
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+
+    sack_conn(work_a);
+    IO(work_a)->send_args.eff_snd_mss = 0u;
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+}
+
+// Step (3) out of loss recovery: "transmit up to 1 SMSS of data starting with the octet HighData+1",
+// while "(cwnd - pipe) >= 1 SMSS, there exists previously unsent data, and the receiver's advertised
+// window allows". (3.1) puts HighRxt at HighACK, so SetPipe () counts no octet twice.
+void test_sack_next_out_of_loss_recovery_sends_new_data_while_cwnd_less_pipe_allows(void)
+{
+    sack_conn(work_a);
+    IO(work_a)->vars.snd_wnd = 20000u;
+    IO(work_a)->send_args.queued = 1000u;
+    sacked(work_a, 0u, 2500u, 3000u);
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(7500u, IO(work_a)->res.pipe, "the SACKed 500 octets are not in the pipe");
+    TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_TRUE(IO(work_a)->res.seg_new);
+
+    IO(work_a)->send_args.queued = 300u;
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32(300u, IO(work_a)->res.seg_len);
+
+    IO(work_a)->send_args.queued = 0u;
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, IO(work_a)->res.seg_len, "rule (5): no segment with nothing to send");
+    TEST_ASSERT_FALSE(IO(work_a)->res.seg_new);
+
+    IO(work_a)->send_args.queued = 1000u;
+    IO(work_a)->vars.snd_wnd = 0u;
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, IO(work_a)->res.seg_len, "new data went past the offered window");
+
+    IO(work_a)->vars.snd_wnd = 20000u;
+    IO(work_a)->ctl.cwnd = 7999u;
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, IO(work_a)->res.seg_len, "a segment went with cwnd - pipe below SMSS");
+    IO(work_a)->ctl.cwnd = 7000u;
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_EQUAL_UINT32(7500u, IO(work_a)->res.pipe);
+}
+
+// (C) in loss recovery, NextSeg () in the order of its rules. Rule (1) takes the lost hole above
+// HighRxt, rule (2) new data, and rule (3) a hole that is not lost. (C.2) moves HighRxt past each
+// retransmission, so SetPipe () counts it and NextSeg () goes on to the next hole.
+void test_sack_next_in_loss_recovery_takes_nextseg_rules_1_2_and_3_in_order(void)
+{
+    sack_conn(work_a);
+    sacked(work_a, 0u, 2500u, 3000u);
+    sacked(work_a, 1u, 3500u, 4000u);
+    sacked(work_a, 2u, 4500u, 5000u);
+    sacked(work_a, 3u, 5500u, 6000u);
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.fast_rtx);
+    IO(work_a)->ctl.cwnd = 20000u;
+
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32(5500u, IO(work_a)->res.pipe);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(3000u, IO(work_a)->res.seg_seq, "rule (1) did not take the lost hole");
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_FALSE(IO(work_a)->res.seg_new);
+    TEST_ASSERT_EQUAL_UINT32(3499u, IO(work_a)->ctl.high_rxt);
+
+    IO(work_a)->vars.snd_wnd = 20000u;
+    IO(work_a)->send_args.queued = 500u;
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32(6000u, IO(work_a)->res.pipe);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(10000u, IO(work_a)->res.seg_seq, "rule (2) did not take the new data");
+    TEST_ASSERT_TRUE(IO(work_a)->res.seg_new);
+
+    IO(work_a)->send_args.queued = 0u;
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(4000u, IO(work_a)->res.seg_seq, "rule (3) did not take the next hole");
+    TEST_ASSERT_EQUAL_UINT32(4499u, IO(work_a)->ctl.high_rxt);
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32(5000u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_EQUAL_UINT32(5499u, IO(work_a)->ctl.high_rxt);
+
+    // (4.3) set RescueRxt above HighACK, so rule (4) waits, and rule (5) returns no segment.
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.seg_len);
+}
+
+// NextSeg () rule (4): "If HighACK is greater than RescueRxt (or RescueRxt is undefined), then one
+// segment of up to SMSS octets that MUST include the highest outstanding unSACKed sequence number SHOULD
+// be returned, and RescueRxt set to RecoveryPoint. HighRxt MUST NOT be updated."
+void test_the_rescue_retransmission_goes_once_and_carries_the_highest_unsacked_octet(void)
+{
+    sack_conn(work_a);
+    IO(work_a)->vars.snd_una = 3000u;
+    IO(work_a)->ctl.flags |=
+        (uint16_t)(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RECOVER_SET | IDEMIP_TCP_CTL_RESCUE_SET);
+    IO(work_a)->ctl.recover = 9999u;
+    IO(work_a)->ctl.rescue_rxt = 2499u;
+    IO(work_a)->ctl.high_rxt = 2499u;
+    IO(work_a)->ctl.cwnd = 20000u;
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(7000u, IO(work_a)->res.pipe, "a HighRxt below SND.UNA counted an octet twice");
+    TEST_ASSERT_EQUAL_UINT32(9500u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(9999u, IO(work_a)->ctl.rescue_rxt, "RescueRxt is not RecoveryPoint");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(2499u, IO(work_a)->ctl.high_rxt, "the rescue moved HighRxt");
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, IO(work_a)->res.seg_len, "a second rescue went in one recovery");
+
+    // RescueRxt undefined, and a last hole shorter than SMSS.
+    IO(work_a)->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_RESCUE_SET;
+    sacked(work_a, 0u, 3000u, 9800u);
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32(9800u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_EQUAL_UINT32(200u, IO(work_a)->res.seg_len);
+
+    // Each outstanding octet SACKed: no unSACKed octet is left to rescue.
+    IO(work_a)->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_RESCUE_SET;
+    sacked(work_a, 0u, 3000u, 10000u);
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RESCUE_SET) == 0u);
+}
+
+// tcp_in keeps each range inside SND.UNA to SND.NXT. A range outside that, or a count past the
+// scoreboard, names no octet that waits for an acknowledgment, so SetPipe () counts every octet.
+void test_a_scoreboard_range_outside_the_flight_does_not_count(void)
+{
+    sack_conn(work_a);
+    IO(work_a)->ctl.sacked_count = 200u;
+    IO(work_a)->ctl.sacked_left[0] = 9000u;
+    IO(work_a)->ctl.sacked_right[0] = 11000u;
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(8000u, IO(work_a)->res.pipe);
+}
+
+// sec 5.1: "a TCP sender SHOULD expunge the SACK information gathered from a receiver upon a
+// retransmission timeout (RTO)", and "the loss recovery algorithm outlined in this document MUST be
+// terminated".
+void test_a_retransmission_timeout_expunges_the_scoreboard(void)
+{
+    sack_conn(work_a);
+    sacked(work_a, 0u, 2500u, 3000u);
+    IO(work_a)->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RESCUE_SET);
+    TcpOut.rtx_expire(work_a);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.sacked_count);
+    TEST_ASSERT_EQUAL_UINT16((uint16_t)(IDEMIP_TCP_CTL_SACK_OK | IDEMIP_TCP_CTL_RECOVER_SET), IO(work_a)->ctl.flags);
+}
+
+// sec 5 step (3) governs Limited Transmit on a connection with SACK "by pipe and cwnd", so send does not
+// add the RFC 3042 allowance there.
+void test_send_leaves_limited_transmit_to_sack_next_on_a_connection_with_sack(void)
+{
+    conn(work_a, 1000u, 3000u, 20000u);
+    IO(work_a)->ctl.cwnd = 2000u;
+    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_SACK_OK;
+    IO(work_a)->ctl.dupacks = 1u;
+    IO(work_a)->send_args.eff_snd_mss = 500u;
+    IO(work_a)->send_args.queued = 5000u;
+    TcpOut.send(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.send_now);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.usable);
 }

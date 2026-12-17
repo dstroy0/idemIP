@@ -949,6 +949,20 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_KEEP_CNT >= 2u && IDEMIP_TCP_KEEP_CNT <= 255u,
 EMBED_STATIC_ASSERT(IDEMIP_TCP_DELACK_MS < 500u,
                     "RFC 9293 sec 3.8.6.3 MUST-40: IDEMIP_TCP_DELACK_MS must be less than 500");
 
+/**
+ * @brief The SACKed ranges the RFC 6675 sec 4 scoreboard of one connection holds.
+ *
+ * RFC 2018 sec 3 puts four blocks at most in one option, so four ranges hold each block of one ACK.
+ * A range that does not fit takes the place of the highest range. Where it is the highest range
+ * itself, the scoreboard does not keep it. SACK information is advisory, so a range that the
+ * scoreboard does not keep makes the sender more careful and never wrong.
+ */
+#ifndef IDEMIP_TCP_SACK_RANGES
+#define IDEMIP_TCP_SACK_RANGES 4u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16u,
+                    "IDEMIP_TCP_SACK_RANGES must be from 1 to 16");
+
 /** @brief UDP bindings. */
 #ifndef IDEMIP_UDP_PCBS
 #define IDEMIP_UDP_PCBS 8u
@@ -1529,12 +1543,14 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // the sec 3.3.2 state, the RFC 6298 SRTT, RTTVAR and RTO with the retransmission count, the RFC 5681
 // cwnd and ssthresh with the RFC 3465 byte counter, the RFC 5961 sec 5 MAX.SND.WND the ACK range is
 // checked against, the RFC 7323 window scales and timestamps, the
-// RFC 2018 SACK blocks at 8 octets each, the RFC 1122 sec 4.2.3.6 keepalive counters, and the heads
-// of the three queues below. A listener is the address pair, the port, the state and the backlog. A
-// send-queue segment is its sequence number, length, option flags and data reference. An
-// out-of-order segment is the pinned receive descriptor with its sequence number, length and offset.
+// RFC 2018 SACK blocks at 8 octets each, the RFC 6675 scoreboard of IDEMIP_TCP_SACK_RANGES ranges at 8
+// octets each with HighRxt and RescueRxt, the RFC 1122 sec 4.2.3.6 keepalive counters, and the heads
+// of the three queues below. That is more than 256 octets, so a TCB takes 512. A listener is the
+// address pair, the port, the state and the backlog. A send-queue segment is its sequence number,
+// length, option flags and data reference. An out-of-order segment is the pinned receive descriptor
+// with its sequence number, length and offset.
 #ifndef IDEMIP_TCP_PCB_ENTRY_SHIFT
-#define IDEMIP_TCP_PCB_ENTRY_SHIFT 8u
+#define IDEMIP_TCP_PCB_ENTRY_SHIFT 9u
 #endif
 #ifndef IDEMIP_TCP_LISTEN_ENTRY_SHIFT
 #define IDEMIP_TCP_LISTEN_ENTRY_SHIFT 6u
@@ -1545,11 +1561,11 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 #ifndef IDEMIP_TCP_OOSEQ_ENTRY_SHIFT
 #define IDEMIP_TCP_OOSEQ_ENTRY_SHIFT 4u
 #endif
-// The region also carries tcp_pcb.h's operand block, which is 440 octets, the context 8 behind it.
+// The region also carries tcp_pcb.h's operand block, which is 480 octets, the context 8 behind it.
 // The block holds one whole TCB's worth of fields, load and store copying the RFC 9293 sec 3.3.1
 // variables, the sec 3.3.2 state and the estimator and congestion state through it.
 #ifndef IDEMIP_TCP_PCB_CTX_BYTES
-#define IDEMIP_TCP_PCB_CTX_BYTES 448u
+#define IDEMIP_TCP_PCB_CTX_BYTES 488u
 #endif
 #define IDEMIP_TCP_PCB_BORROW                                                                                          \
     (IDEMIP_TCP_PCB_CTX_BYTES + (IDEMIP_TCP_PCBS << IDEMIP_TCP_PCB_ENTRY_SHIFT) +                                      \
@@ -1561,11 +1577,11 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // tcp_in holds no table, so this region is the whole borrow and carries the operand block of tcp_in.h
 // as well as the context. The block is one arriving segment's RFC 9293 sec 3.3.1 Table 4 variables
 // with the sec 3.1 control bits, one whole TCB's worth of sec 3.3.1 variables and control state that
-// a load fills and a store takes back, and what the call reports: 296 octets on a target with
+// a load fills and a store takes back, and what the call reports: 368 octets on a target with
 // 8-octet pointers. The context behind it is the mark clear leaves and RFC 5961 sec 7's challenge-ACK
 // counter with the millisecond its window opened at, 12 more.
 #ifndef IDEMIP_TCP_IN_CTX_BYTES
-#define IDEMIP_TCP_IN_CTX_BYTES 312u
+#define IDEMIP_TCP_IN_CTX_BYTES 384u
 #endif
 #define IDEMIP_TCP_IN_BORROW (IDEMIP_TCP_IN_CTX_BYTES)
 
@@ -1573,9 +1589,9 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // tcp_out holds no table either. The operand block is what a build takes (the caller's buffer, the
 // four-tuple, the sec 3.1 header fields and the sec 3.2 options), what the sec 3.8.6.2.1 send rule
 // takes, one whole TCB's worth of sec 3.3.1 variables and control state, and what the call reports:
-// 344 octets on a target with 8-octet pointers. The context behind it is the mark clear leaves.
+// 400 octets on a target with 8-octet pointers. The context behind it is the mark clear leaves.
 #ifndef IDEMIP_TCP_OUT_CTX_BYTES
-#define IDEMIP_TCP_OUT_CTX_BYTES 352u
+#define IDEMIP_TCP_OUT_CTX_BYTES 408u
 #endif
 #define IDEMIP_TCP_OUT_BORROW (IDEMIP_TCP_OUT_CTX_BYTES)
 

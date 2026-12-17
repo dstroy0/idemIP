@@ -182,6 +182,20 @@ typedef struct
 #define IDEMIP_TCP_CTL_RECOVER_SET (1u << 3)
 
 /**
+ * @brief RFC 2018 sec 2: both SYNs carried SACK-permitted, so the connection uses SACK.
+ *
+ * The caller sets it, as for @ref IDEMIP_TCP_CTL_TS_OK. While it is set, tcp_in keeps the RFC 6675
+ * sec 4 scoreboard, and the congestion entries of tcp_out follow RFC 6675 sec 5 in place of RFC 6582.
+ */
+#define IDEMIP_TCP_CTL_SACK_OK (1u << 4)
+
+/**
+ * @brief RFC 6675 RescueRxt holds a sequence number. While this bit is clear, RescueRxt is
+ * "undefined".
+ */
+#define IDEMIP_TCP_CTL_RESCUE_SET (1u << 5)
+
+/**
  * @brief The estimator, congestion, option and keepalive state of one TCB.
  *
  * Everything a connection carries that RFC 9293 sec 3.3.1 does not name, each field from the RFC that
@@ -228,7 +242,15 @@ typedef struct
  * @var TcpPcbCtl::ack_segs      in-order data segments that wait for an acknowledgment. SHLD-19: "An
  *                               ACK SHOULD be generated for at least every second full-sized
  *                               segment", so the second segment takes it at once.
- * @var TcpPcbCtl::sack_left    RFC 2018 sec 3 "Left Edge of Block", one per block
+ * @var TcpPcbCtl::sacked_left   the first octet of each range the RFC 6675 sec 4 scoreboard marks as
+ *                               SACKed, above SND.UNA. The ranges are disjoint, and in no order.
+ * @var TcpPcbCtl::sacked_right  the octet after the last of each range, as RFC 2018 sec 3 "Right Edge
+ *                               of Block"
+ * @var TcpPcbCtl::high_rxt      RFC 6675 sec 2 HighRxt, "the highest sequence number which has been
+ *                               retransmitted during the current loss recovery phase"
+ * @var TcpPcbCtl::rescue_rxt    RFC 6675 sec 2 RescueRxt, while IDEMIP_TCP_CTL_RESCUE_SET is set
+ * @var TcpPcbCtl::sacked_count  the ranges of the scoreboard that hold a value
+ * @var TcpPcbCtl::sack_left   RFC 2018 sec 3 "Left Edge of Block", one per block
  * @var TcpPcbCtl::sack_right    RFC 2018 sec 3 "Right Edge of Block", one per block
  * @var TcpPcbCtl::mss           the RFC 9293 sec 3.7.1 send MSS this connection settled on
  * @var TcpPcbCtl::rcv_ann_wnd   the receive window last announced in a Window field
@@ -275,6 +297,10 @@ typedef struct
     uint32_t keep_deadline;
     uint32_t ack_deadline;
     uint32_t time_wait_deadline;
+    uint32_t sacked_left[IDEMIP_TCP_SACK_RANGES];
+    uint32_t sacked_right[IDEMIP_TCP_SACK_RANGES];
+    uint32_t high_rxt;
+    uint32_t rescue_rxt;
     uint32_t sack_left[IDEMIP_TCP_SACK_BLOCKS_MAX];
     uint32_t sack_right[IDEMIP_TCP_SACK_BLOCKS_MAX];
     uint32_t rcv_ann_wnd;
@@ -291,6 +317,7 @@ typedef struct
     uint8_t dupacks;
     uint8_t keep_cnt_sent;
     uint8_t ack_segs;
+    uint8_t sacked_count;
 } TcpPcbCtl;
 
 /**

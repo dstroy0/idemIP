@@ -190,6 +190,13 @@ typedef struct
  *                             sec 3.2 step 2 permits. The caller sends the segment at SND.UNA again.
  * @var TcpOutResult::partial  a cc_recover took an RFC 6582 sec 3.2 partial acknowledgment: "retransmit
  *                             the first unacknowledged segment". The connection stays in fast recovery.
+ * @var TcpOutResult::seg_seq  the first octet of the segment sack_next chose, or of the fast
+ *                             retransmission a cc_dupack with SACK chose
+ * @var TcpOutResult::seg_len  its octets. Zero is RFC 6675 NextSeg () rule (5): "no segment is
+ *                             returned".
+ * @var TcpOutResult::pipe     RFC 6675 sec 4 "pipe", from SetPipe () at the start of a sack_next
+ * @var TcpOutResult::seg_new  the segment is RFC 6675 NextSeg () rule (2), previously unsent data at
+ *                             SND.NXT. Otherwise the caller sends the octets again.
  */
 typedef struct
 {
@@ -197,6 +204,10 @@ typedef struct
     uint16_t hdr_len;
     uint32_t usable;
     uint32_t send_len;
+    uint32_t seg_seq;
+    uint32_t seg_len;
+    uint32_t pipe;
+    embed_bool seg_new;
     embed_bool send_now;
     embed_bool r2;
     embed_bool keep_probe;
@@ -296,10 +307,15 @@ typedef struct
  *                            2.1 and sec 2.2 byte counting
  * @var TcpOutNs::cc_dupack   RFC 5681 sec 3.2 steps 2, 3 and 4, fast retransmit and fast recovery,
  *                            with the recover check of RFC 6582 sec 3.2 step 2. send applies the RFC
- *                            3042 Limited Transmit allowance of the first two duplicate ACKs.
+ *                            3042 Limited Transmit allowance of the first two duplicate ACKs. With
+ *                            @ref IDEMIP_TCP_CTL_SACK_OK, RFC 6675 sec 5 steps (1) to (4.3) in their
+ *                            place, on @ref IDEMIP_TCP_IN_ACT_SACKED.
  * @var TcpOutNs::cc_recover  RFC 6582 sec 3.2 step 3 on an ACK of new data in fast recovery: a full
  *                            acknowledgment deflates cwnd and ends fast recovery, and a partial one
- *                            deflates it in part and asks for a retransmission
+ *                            deflates it in part and asks for a retransmission. With
+ *                            @ref IDEMIP_TCP_CTL_SACK_OK, RFC 6675 sec 5 (A) in its place.
+ * @var TcpOutNs::sack_next   RFC 6675 SetPipe () and NextSeg (), steps (C) and (3.3) of sec 5: the
+ *                            next segment that cwnd - pipe lets out, in @ref TcpOutResult::seg_seq
  * @var TcpOutNs::keep_arm    RFC 9293 sec 3.8.4 MUST-26, start the idle interval of a connection
  *                            whose keep-alives are on, and stop the timer of one whose keep-alives
  *                            are off. tcp_in starts the interval again on each acceptable segment.
@@ -326,6 +342,7 @@ typedef struct
     void (*const cc_ack)(uint8_t *work);
     void (*const cc_dupack)(uint8_t *work);
     void (*const cc_recover)(uint8_t *work);
+    void (*const sack_next)(uint8_t *work);
     void (*const keep_arm)(uint8_t *work);
     void (*const keep_expire)(uint8_t *work);
     void (*const delack_expire)(uint8_t *work);
@@ -348,6 +365,7 @@ void idemip_tcp_out_cc_init(uint8_t *work);
 void idemip_tcp_out_cc_ack(uint8_t *work);
 void idemip_tcp_out_cc_dupack(uint8_t *work);
 void idemip_tcp_out_cc_recover(uint8_t *work);
+void idemip_tcp_out_sack_next(uint8_t *work);
 void idemip_tcp_out_keep_arm(uint8_t *work);
 void idemip_tcp_out_keep_expire(uint8_t *work);
 void idemip_tcp_out_delack_expire(uint8_t *work);
@@ -376,6 +394,7 @@ EMBED_TABLE_STORAGE TcpOutNs TcpOut EMBED_UNUSED = {.clear = idemip_tcp_out_clea
                                                     .cc_ack = idemip_tcp_out_cc_ack,
                                                     .cc_dupack = idemip_tcp_out_cc_dupack,
                                                     .cc_recover = idemip_tcp_out_cc_recover,
+                                                    .sack_next = idemip_tcp_out_sack_next,
                                                     .keep_arm = idemip_tcp_out_keep_arm,
                                                     .keep_expire = idemip_tcp_out_keep_expire,
                                                     .delack_expire = idemip_tcp_out_delack_expire};

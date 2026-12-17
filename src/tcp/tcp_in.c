@@ -358,6 +358,22 @@ void idemip_tcp_in_parse(uint8_t *work)
         {
             io->opts.present |= (uint8_t)IDEMIP_TCP_IN_OPT_SACK_PERM;
         }
+        else if (w.kind == (uint8_t)IDEMIP_TCP_OPT_SACK && w.len >= IDEMIP_TCP_SACK_BYTES(1u) &&
+                 w.len <= IDEMIP_TCP_SACK_BYTES(IDEMIP_TCP_SACK_BLOCKS_MAX) &&
+                 ((w.len - IDEMIP_TCP_OPT_LEN_MIN) & (IDEMIP_TCP_SACK_BLOCK_LEN - 1u)) == 0u)
+        {
+            // RFC 2018 sec 3: "A SACK option that specifies n blocks will have a length of 8*n+2 bytes".
+            // Each block is "Left Edge of Block" and then "Right Edge of Block", 32 bits each.
+            // Explicit cast narrows the count, which the length test above holds at four or less
+            io->opts.sack_blocks = (uint8_t)((w.len - IDEMIP_TCP_OPT_LEN_MIN) >> IDEMIP_TCP_SACK_BLOCK_SHIFT);
+            for (uint8_t b = 0u; b < io->opts.sack_blocks; b++)
+            {
+                const uint8_t *edge = w.opt + IDEMIP_TCP_OPT_OFF_DATA + ((size_t)b << IDEMIP_TCP_SACK_BLOCK_SHIFT);
+                io->opts.sack_left[b] = idemip_rd32(edge);
+                io->opts.sack_right[b] = idemip_rd32(edge + 4u);
+            }
+            io->opts.present |= (uint8_t)IDEMIP_TCP_IN_OPT_SACK;
+        }
     }
     // RFC 9293 sec 3.1 MUST-7: "TCP implementations MUST be prepared to handle an illegal option
     // length (e.g., zero)". The walk stops on one and says so, and the options read before it stand.
@@ -743,6 +759,139 @@ static embed_bool tcp_in_check_syn(uint8_t *work, TcpInIo *io)
 
 // RFC 9293 sec 3.10.7.4 fifth, the ACK field, with RFC 5961 sec 5.2's range check ahead of it.
 // Reports true when processing stops here.
+// --- RFC 6675 sec 4, the scoreboard ------------------------------------------
+
+// The offset of @p seq above SND.UNA. RFC 7323 sec 2.3 keeps each edge within 2^31 of SND.UNA, so an
+// offset of 2^31 or more is an edge below SND.UNA.
+static uint32_t tcp_in_above_una(const TcpInIo *io, uint32_t seq)
+{
+    return seq - io->vars.snd_una;
+}
+
+// Range @p at goes, and the last range takes its place. The ranges are in no order.
+static void tcp_in_sacked_drop(TcpInIo *io, uint8_t at)
+{
+    // Explicit cast narrows the index, which the count of at least one keeps in its octet
+    const uint8_t last = (uint8_t)(io->ctl.sacked_count - 1u);
+    io->ctl.sacked_left[at] = io->ctl.sacked_left[last];
+    io->ctl.sacked_right[at] = io->ctl.sacked_right[last];
+    io->ctl.sacked_count = last;
+}
+
+// An octet below SND.UNA is cumulatively acknowledged, so no range of the scoreboard keeps it.
+static void tcp_in_sacked_trim(TcpInIo *io)
+{
+    uint8_t i = 0u;
+    while (i < io->ctl.sacked_count)
+    {
+        const uint32_t right = tcp_in_above_una(io, io->ctl.sacked_right[i]);
+        if (right == 0u || right >= 0x80000000u)
+        {
+            tcp_in_sacked_drop(io, i);
+            continue;
+        }
+        if (tcp_in_above_una(io, io->ctl.sacked_left[i]) >= 0x80000000u)
+        {
+            io->ctl.sacked_left[i] = io->vars.snd_una;
+        }
+        i++;
+    }
+}
+
+// One block of the ACK into the scoreboard. A block outside SND.UNA to SND.NXT names no octet that
+// waits for an acknowledgment, so the scoreboard does not take it. The block joins each range that it
+// overlaps or touches. @return true where the scoreboard keeps the block and the block marks an octet
+// that no range marked before, RFC 6675 sec 2's "previously unacknowledged and un-SACKed octets".
+static embed_bool tcp_in_sacked_add(TcpInIo *io, uint32_t left, uint32_t right)
+{
+    const uint32_t flight = tcp_in_above_una(io, io->vars.snd_nxt);
+    uint32_t hi = tcp_in_above_una(io, right);
+    if (hi == 0u || hi > flight)
+    {
+        return EMBED_FALSE;
+    }
+    uint32_t lo = tcp_in_above_una(io, left);
+    if (lo >= 0x80000000u)
+    {
+        lo = 0u; // a left edge below SND.UNA: only the octets above SND.UNA count
+    }
+    if (lo >= hi)
+    {
+        return EMBED_FALSE;
+    }
+    uint32_t marked = 0u;
+    uint8_t i = 0u;
+    while (i < io->ctl.sacked_count)
+    {
+        const uint32_t l = tcp_in_above_una(io, io->ctl.sacked_left[i]);
+        const uint32_t r = tcp_in_above_una(io, io->ctl.sacked_right[i]);
+        if (r < lo || l > hi)
+        {
+            i++;
+            continue;
+        }
+        marked += r - l;
+        lo = (l < lo) ? l : lo;
+        hi = (r > hi) ? r : hi;
+        tcp_in_sacked_drop(io, i);
+    }
+    const embed_bool fresh = ((hi - lo) > marked) ? EMBED_TRUE : EMBED_FALSE;
+    uint8_t slot = io->ctl.sacked_count;
+    if (slot == (uint8_t)IDEMIP_TCP_SACK_RANGES)
+    {
+        // The scoreboard is full. The highest range gives way to a lower one, and a block above each
+        // range is not kept.
+        uint8_t top = 0u;
+        for (uint8_t k = 1u; k < slot; k++)
+        {
+            if (tcp_in_above_una(io, io->ctl.sacked_left[k]) > tcp_in_above_una(io, io->ctl.sacked_left[top]))
+            {
+                top = k;
+            }
+        }
+        if (tcp_in_above_una(io, io->ctl.sacked_left[top]) < lo)
+        {
+            return EMBED_FALSE;
+        }
+        slot = top;
+    }
+    else
+    {
+        io->ctl.sacked_count++;
+    }
+    io->ctl.sacked_left[slot] = io->vars.snd_una + lo;
+    io->ctl.sacked_right[slot] = io->vars.snd_una + hi;
+    return fresh;
+}
+
+// RFC 6675 sec 4 Update (): "Given the information provided in an ACK, each octet that is cumulatively
+// ACKed or SACKed should be marked accordingly in the scoreboard data structure". Only a connection
+// with SACK keeps the scoreboard.
+static void tcp_in_sack_update(TcpInIo *io)
+{
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) == 0u)
+    {
+        return;
+    }
+    tcp_in_sacked_trim(io);
+    if ((io->opts.present & IDEMIP_TCP_IN_OPT_SACK) == 0u)
+    {
+        return;
+    }
+    embed_bool fresh = EMBED_FALSE;
+    for (uint8_t b = 0u; b < io->opts.sack_blocks; b++)
+    {
+        if (tcp_in_sacked_add(io, io->opts.sack_left[b], io->opts.sack_right[b]))
+        {
+            fresh = EMBED_TRUE;
+        }
+    }
+    if (fresh)
+    {
+        io->res.act |= IDEMIP_TCP_IN_ACT_SACKED;
+    }
+}
+
 static embed_bool tcp_in_check_ack(TcpInIo *io)
 {
     // "if the ACK bit is off, drop the segment and return"
@@ -799,6 +948,7 @@ static embed_bool tcp_in_check_ack(TcpInIo *io)
     {
         io->res.act |= IDEMIP_TCP_IN_ACT_DUPACK;
     }
+    tcp_in_sack_update(io);
 
     // "If SND.UNA =< SEG.ACK =< SND.NXT, the send window should be updated. If (SND.WL1 < SEG.SEQ or
     // (SND.WL1 = SEG.SEQ and SND.WL2 =< SEG.ACK)), set SND.WND <- SEG.WND, set SND.WL1 <- SEG.SEQ,

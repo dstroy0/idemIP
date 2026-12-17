@@ -85,6 +85,16 @@ EMBED_BEGIN_DECLS
  */
 #define IDEMIP_TCP_IN_ACT_DELACK (1u << 20)
 
+/**
+ * @brief The segment is an RFC 6675 sec 2 duplicate acknowledgment: it carries "a SACK block that
+ * identifies previously unacknowledged and un-SACKed octets between HighACK and HighData".
+ *
+ * Set only while @ref IDEMIP_TCP_CTL_SACK_OK is set, after the scoreboard took the blocks. On a
+ * connection with SACK, the caller calls TcpOut.cc_dupack on this bit and not on
+ * @ref IDEMIP_TCP_IN_ACT_DUPACK.
+ */
+#define IDEMIP_TCP_IN_ACT_SACKED (1u << 21)
+
 // ---------------------------------------------------------------------------
 // Options a parse found (RFC 9293 sec 3.2, RFC 7323, RFC 2018)
 // ---------------------------------------------------------------------------
@@ -93,6 +103,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_TCP_IN_OPT_WS (1u << 1)        ///< kind 3 was present
 #define IDEMIP_TCP_IN_OPT_TS (1u << 2)        ///< kind 8 was present
 #define IDEMIP_TCP_IN_OPT_SACK_PERM (1u << 3) ///< kind 4 was present
+#define IDEMIP_TCP_IN_OPT_SACK (1u << 4)      ///< kind 5 was present, with one to four blocks
 
 /**
  * @brief What a parse takes: one segment as it lies, and the addresses its checksum covers.
@@ -152,15 +163,22 @@ typedef struct
  * @var TcpInOpts::ws      RFC 7323 sec 2.2 shift.cnt, clamped to fourteen, read only from a segment
  *                         with the SYN bit: "A Window Scale option in a segment without a SYN bit
  *                         MUST be ignored"
+ * @var TcpInOpts::sack_left   RFC 2018 sec 3 "Left Edge of Block" of each block of kind 5, valid with
+ *                             IDEMIP_TCP_IN_OPT_SACK
+ * @var TcpInOpts::sack_right  its "Right Edge of Block"
+ * @var TcpInOpts::sack_blocks the blocks kind 5 carried
  */
 typedef struct
 {
     uint32_t tsval;
     uint32_t tsecr;
+    uint32_t sack_left[IDEMIP_TCP_SACK_BLOCKS_MAX];
+    uint32_t sack_right[IDEMIP_TCP_SACK_BLOCKS_MAX];
     uint16_t mss;
     uint16_t hdr_len;
     uint8_t present;
     uint8_t ws;
+    uint8_t sack_blocks;
 } TcpInOpts;
 
 /**
