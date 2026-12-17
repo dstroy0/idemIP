@@ -90,8 +90,15 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DHCP6_OPT_DNS_SERVERS 23u  ///< RFC 3646 sec 3, 16 octets per server
 #define IDEMIP_DHCP6_OPT_DOMAIN_LIST 24u  ///< RFC 3646 sec 4, the search list
 #define IDEMIP_DHCP6_OPT_INFO_REFRESH 32u ///< sec 21.23, seconds, Information-request only
+#define IDEMIP_DHCP6_OPT_NTP_SERVER 56u   ///< RFC 5908 sec 4, one time source per instance
 #define IDEMIP_DHCP6_OPT_SOL_MAX_RT 82u   ///< sec 21.24, seconds
 #define IDEMIP_DHCP6_OPT_INF_MAX_RT 83u   ///< sec 21.25, seconds
+
+/** @brief RFC 5908 sec 4.1, sec 4.2 and sec 4.3: the time source suboption codes. */
+#define IDEMIP_DHCP6_NTP_SRV_ADDR 1u   ///< sec 4.1, an IPv6 unicast address, 16 octets
+#define IDEMIP_DHCP6_NTP_MC_ADDR 2u    ///< sec 4.2, an IPv6 multicast group address, 16 octets
+#define IDEMIP_DHCP6_NTP_SRV_FQDN 3u   ///< sec 4.3, a name in the encoding of RFC 8415 sec 10
+#define IDEMIP_DHCP6_NTP_FQDN_MAX 255u ///< RFC 1035 sec 3.1, the octets of a whole name
 
 /** @brief Octets of the sec 21.9 elapsed-time, sec 21.13 status-code and sec 21.8 preference fields. */
 #define IDEMIP_DHCP6_ELAPSED_LEN 2u
@@ -300,6 +307,21 @@ typedef struct
 } Dhcp6TickArgs;
 
 /**
+ * @brief One RFC 5908 time source, in the caller's message octets.
+ *
+ * @var Dhcp6NtpSource::at    the suboption data: an address, or a name in RFC 8415 sec 10 encoding
+ * @var Dhcp6NtpSource::len   octets at @ref Dhcp6NtpSource::at
+ * @var Dhcp6NtpSource::kind  IDEMIP_DHCP6_NTP_SRV_ADDR, IDEMIP_DHCP6_NTP_MC_ADDR or
+ *                            IDEMIP_DHCP6_NTP_SRV_FQDN
+ */
+typedef struct
+{
+    const uint8_t *at;
+    uint16_t len;
+    uint8_t kind;
+} Dhcp6NtpSource;
+
+/**
  * @brief The operands and results of a call, in the caller's borrow.
  *
  * Not on the namespace. An entry is a function of @c work alone, so everything a call reads and
@@ -323,6 +345,8 @@ typedef struct
  * @var Dhcp6Io::t2_s         the sec 21.4 T2, seconds
  * @var Dhcp6Io::dns          the RFC 3646 sec 3 servers, in the caller's message octets, 16 each
  * @var Dhcp6Io::dns_count    servers in that option
+ * @var Dhcp6Io::ntp          the RFC 5908 time sources, one for each valid instance of option 56
+ * @var Dhcp6Io::ntp_count    sources in @ref Dhcp6Io::ntp, at most IDEMIP_DHCP6_NTP_MAX
  * @var Dhcp6Io::len          octets build wrote
  * @var Dhcp6Io::dst          where build's message goes, IDEMIP_IP6_ADDR_LEN octets
  * @var Dhcp6Io::dst_port     IDEMIP_DHCP6_PORT_SERVER
@@ -348,7 +372,9 @@ typedef struct
     uint32_t t1_s;
     uint32_t t2_s;
     const uint8_t *dns;
+    Dhcp6NtpSource ntp[IDEMIP_DHCP6_NTP_MAX];
     uint8_t dns_count;
+    uint8_t ntp_count;
     size_t len;
     uint8_t dst[IDEMIP_IP6_ADDR_LEN];
     uint16_t dst_port;

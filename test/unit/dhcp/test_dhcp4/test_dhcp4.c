@@ -488,11 +488,11 @@ static void offer_with(uint8_t *w, uint8_t code, uint8_t len, const uint8_t *v)
 }
 
 // RFC 2132 gives each option this client reads a length it must have: sec 3.3's mask is "4 octets",
-// sec 3.5's router list and sec 3.8's server list are each "a multiple of 4" and hold at least one
-// address, sec 9.2's lease time, sec 9.7's server identifier and sec 9.11 and sec 9.12's T1 and T2 are
-// four octets, sec 9.3's overload and sec 9.6's message type are one. An option of any other length is
-// not one this client can read, and dhcp4_walk refuses the message rather than the option: half a
-// message is not a configuration.
+// sec 3.5's router list and the server lists of sec 3.8 and sec 8.3 are each "a multiple of 4" and
+// hold at least one address. sec 9.2's lease time, sec 9.7's server identifier and sec 9.11 and sec
+// 9.12's T1 and T2 are four octets, and sec 9.3's overload and sec 9.6's message type are one. This
+// client cannot read an option of any other length, so dhcp4_walk refuses the message and not only
+// the option: half a message is not a configuration.
 void test_an_option_of_the_wrong_length_discards_the_message(void)
 {
     static const struct
@@ -506,6 +506,8 @@ void test_an_option_of_the_wrong_length_discards_the_message(void)
         {IDEMIP_DHCP4_OPT_ROUTER, 0u, "sec 3.5 lists at least one router"},
         {IDEMIP_DHCP4_OPT_DNS_SERVER, 6u, "sec 3.8 makes the server list a multiple of four"},
         {IDEMIP_DHCP4_OPT_DNS_SERVER, 0u, "sec 3.8 lists at least one server"},
+        {IDEMIP_DHCP4_OPT_NTP_SERVER, 6u, "sec 8.3 makes the NTP server list a multiple of four"},
+        {IDEMIP_DHCP4_OPT_NTP_SERVER, 0u, "sec 8.3 gives the NTP server list a minimum length of 4"},
         {IDEMIP_DHCP4_OPT_LEASE_TIME, 3u, "sec 9.2 makes the lease time four octets"},
         {IDEMIP_DHCP4_OPT_OVERLOAD, 2u, "sec 9.3 makes the overload one octet"},
         {IDEMIP_DHCP4_OPT_OVERLOAD, 1u, "sec 9.3 leaves 0 out of the legal values"},
@@ -1094,10 +1096,11 @@ void test_the_discover_carries_the_table_5_fields(void)
     // sec 9.8: one octet per requested code, which are the options this client reads.
     v = opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_PARAM_LIST, &n);
     TEST_ASSERT_NOT_NULL(v);
-    TEST_ASSERT_EQUAL_UINT8(3u, n);
+    TEST_ASSERT_EQUAL_UINT8(4u, n);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_OPT_SUBNET_MASK, v[0]);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_OPT_ROUTER, v[1]);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_OPT_DNS_SERVER, v[2]);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_OPT_NTP_SERVER, v[3]);
 
     // sec 9.2: the lease the client asks for, which g_cfg_a sets to 7200 seconds.
     v = opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_LEASE_TIME, &n);
@@ -1198,6 +1201,37 @@ void test_the_dns_option_reports_every_address_where_it_lies(void)
                              "the option 6 addresses were copied out of the caller's octets");
     TEST_ASSERT_EQUAL_HEX32(IP_DNS1, get32(IDEMIP_DHCP4_IO(work_a)->dns));
     TEST_ASSERT_EQUAL_HEX32(IP_DNS2, get32(IDEMIP_DHCP4_IO(work_a)->dns + 4));
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IDEMIP_DHCP4_IO(work_a)->ntp_count,
+                                    "an offer with no option 42 named NTP servers");
+    TEST_ASSERT_NULL(IDEMIP_DHCP4_IO(work_a)->ntp);
+}
+
+// RFC 2132 sec 8.3: "This option specifies a list of IP addresses indicating NTP [18] servers
+// available to the client. Servers SHOULD be listed in order of preference." The list stays in the
+// caller's octets, and the first copy of the option is the one read.
+void test_the_ntp_option_reports_every_address_and_the_first_copy_stands(void)
+{
+    uint8_t ntp[8];
+    uint8_t other[4];
+    put32(ntp, IP_DNS2);
+    put32(ntp + 4, IP_ROUTER);
+    put32(other, 0x0A0A0A0Au);
+
+    to_selecting(work_a);
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_opt(IDEMIP_DHCP4_OPT_NTP_SERVER, 8u, ntp);
+    msg_opt(IDEMIP_DHCP4_OPT_NTP_SERVER, 4u, other);
+    msg_end();
+    feed(work_a);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(2u, IDEMIP_DHCP4_IO(work_a)->ntp_count, "the two NTP lists were read as one");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_DHCP4_IO(work_a)->ntp > g_msg &&
+                                 IDEMIP_DHCP4_IO(work_a)->ntp < (g_msg + sizeof g_msg),
+                             "the option 42 addresses were copied out of the caller's octets");
+    TEST_ASSERT_EQUAL_HEX32(IP_DNS2, get32(IDEMIP_DHCP4_IO(work_a)->ntp));
+    TEST_ASSERT_EQUAL_HEX32(IP_ROUTER, get32(IDEMIP_DHCP4_IO(work_a)->ntp + 4));
 }
 
 // Table 4's SELECTING column: broadcast, server-ip MUST, requested-ip MUST, 'ciaddr' zero. sec 4.4.1:

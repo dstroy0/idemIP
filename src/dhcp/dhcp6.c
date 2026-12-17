@@ -507,14 +507,15 @@ static size_t dhcp6_write(uint8_t *work, uint8_t type, uint8_t *out, size_t cap)
     // sec 21.7. sec 21.24 makes the SOL_MAX_RT code a MUST in a Solicit's ORO and sec 18.2.2 and
     // sec 18.2.4 ask for it too; sec 21.25 makes INF_MAX_RT and sec 21.23 the Information Refresh Time
     // a MUST in an Information-request's, and sec 21.23 forbids that code anywhere else. RFC 3646
-    // sec 3 and sec 4 are the two this client reads back out of a Reply.
+    // sec 3 and sec 4 and RFC 5908 sec 4 are the ones this client reads back out of a Reply. RFC 5908
+    // sec 5 lets the NTP code go in the Option Request option of each of these five messages.
     embed_bool wants_oro = (type == (uint8_t)IDEMIP_DHCP6_SOLICIT) || (type == (uint8_t)IDEMIP_DHCP6_REQUEST) ||
                            (type == (uint8_t)IDEMIP_DHCP6_RENEW) || (type == (uint8_t)IDEMIP_DHCP6_REBIND) ||
                            (type == (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST);
     if (wants_oro)
     {
         embed_bool info = (type == (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST);
-        uint16_t codes = info ? 4u : 3u;
+        uint16_t codes = info ? 5u : 4u;
         uint16_t olen = (uint16_t)(codes << 1u);
         at = dhcp6_put(out, cap, at, IDEMIP_DHCP6_OPT_ORO, NULL, olen);
         if (at == 0u)
@@ -535,6 +536,7 @@ static size_t dhcp6_write(uint8_t *work, uint8_t type, uint8_t *out, size_t cap)
         }
         idemip_wr16(o, IDEMIP_DHCP6_OPT_DNS_SERVERS);
         idemip_wr16(o + 2u, IDEMIP_DHCP6_OPT_DOMAIN_LIST);
+        idemip_wr16(o + 4u, IDEMIP_DHCP6_OPT_NTP_SERVER);
     }
 
     // sec 21.14, option-len 0. sec 18.2.1 puts it in a Solicit when the client wants the two-message
@@ -736,6 +738,87 @@ static void dhcp6_take_dns(uint8_t *work, const uint8_t *opts, size_t olen)
     // 16-bit length inside a datagram this client takes at IDEMIP_DHCP6_MSG_MAX. The clamp is written
     // because the count is reported in one octet and a wrapped count would name the wrong servers.
     io->dns_count = (n > 0xFFu) ? 0xFFu : (uint8_t)n; // GCOVR_EXCL_BR_LINE
+}
+
+// RFC 5908 sec 4: an instance "MUST include one, and only one, time source suboption". A suboption has
+// the sec 21.1 layout, so the option walk reads it. Sec 4.1 gives a unicast address, sec 4.2 a
+// multicast group address and sec 4.3 a name. An instance that does not hold exactly one valid source
+// gives none.
+static embed_bool dhcp6_ntp_source(const uint8_t *d, uint16_t dlen, Dhcp6NtpSource *src)
+{
+    if (!dhcp6_opts_ok(d, dlen))
+    {
+        return EMBED_FALSE;
+    }
+    uint8_t found = 0u;
+    size_t at = 0u;
+    while (at + IDEMIP_DHCP6_OPT_HDR_LEN <= dlen)
+    {
+        const uint16_t code = idemip_rd16(d + at + IDEMIP_DHCP6_OPT_OFF_CODE);
+        const uint16_t len = idemip_rd16(d + at + IDEMIP_DHCP6_OPT_OFF_LEN);
+        if ((code == IDEMIP_DHCP6_NTP_SRV_ADDR) || (code == IDEMIP_DHCP6_NTP_MC_ADDR) ||
+            (code == IDEMIP_DHCP6_NTP_SRV_FQDN))
+        {
+            found = (found == 0u) ? 1u : 2u;
+            src->at = d + at + IDEMIP_DHCP6_OPT_OFF_DATA;
+            src->len = len;
+            // Explicit cast narrows the code: the test above holds it at 3 or less.
+            src->kind = (uint8_t)code;
+        }
+        at += IDEMIP_DHCP6_OPT_HDR_LEN + (size_t)len;
+    }
+    if (found != 1u)
+    {
+        return EMBED_FALSE;
+    }
+    if (src->kind == IDEMIP_DHCP6_NTP_SRV_FQDN)
+    {
+        return ((src->len != 0u) && (src->len <= IDEMIP_DHCP6_NTP_FQDN_MAX)) ? EMBED_TRUE : EMBED_FALSE;
+    }
+    // RFC 4291 sec 2.7: a multicast address starts with the octet FF, and no unicast address does.
+    const embed_bool multicast = (src->at[0] == 0xFFu) ? EMBED_TRUE : EMBED_FALSE;
+    const embed_bool wants_multicast = (src->kind == IDEMIP_DHCP6_NTP_MC_ADDR) ? EMBED_TRUE : EMBED_FALSE;
+    return ((src->len == IDEMIP_IP6_ADDR_LEN) && (multicast == wants_multicast)) ? EMBED_TRUE : EMBED_FALSE;
+}
+
+// RFC 5908 sec 5: "The OPTION_NTP_SERVER option can appear multiple times in a DHCPv6 message." Each
+// valid instance gives one source, up to IDEMIP_DHCP6_NTP_MAX. The sources stay in the caller's
+// message octets.
+static void dhcp6_take_ntp(uint8_t *work, const uint8_t *opts, size_t olen)
+{
+    Dhcp6Io *io = DHCP6_IO(work);
+    uint16_t dlen = 0u;
+    const uint8_t *d = dhcp6_find(opts, olen, IDEMIP_DHCP6_OPT_NTP_SERVER, &dlen);
+    while ((d != NULL) && (io->ntp_count < IDEMIP_DHCP6_NTP_MAX))
+    {
+        Dhcp6NtpSource src = {0};
+        if (dhcp6_ntp_source(d, dlen, &src))
+        {
+            io->ntp[io->ntp_count] = src;
+            io->ntp_count++;
+        }
+        // Explicit cast widens the offset: dhcp6_find returns a pointer inside opts, so it is not
+        // negative.
+        const size_t at = (size_t)(d - opts) + (size_t)dlen;
+        d = dhcp6_find(opts + at, olen - at, IDEMIP_DHCP6_OPT_NTP_SERVER, &dlen);
+    }
+}
+
+// The configuration a Reply carries beside its lease: RFC 3646 sec 3 the name servers and RFC 5908
+// the time sources. The client asks for both in its Option Request option.
+static void dhcp6_take_config(uint8_t *work, const uint8_t *opts, size_t olen)
+{
+    dhcp6_take_dns(work, opts, olen);
+    dhcp6_take_ntp(work, opts, olen);
+}
+
+// No reported name server or time source, so none of a past message is left in the operand block.
+static void dhcp6_drop_config(Dhcp6Io *io)
+{
+    io->dns = NULL;
+    io->dns_count = 0u;
+    io->ntp_count = 0u;
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = io->ntp, .val = 0, .bytes = sizeof io->ntp);
 }
 
 // sec 21.23: the refresh time a stateless client holds until its next Information-request. "If the
@@ -994,8 +1077,7 @@ void idemip_dhcp6_stop(uint8_t *work)
     ctx->max_rt_ms = ctx->cfg->stateless ? IDEMIP_DHCP6_INF_MAX_RT_MS : IDEMIP_DHCP6_SOL_MAX_RT_MS;
     io->msg_type = 0u;
     io->len = 0u;
-    io->dns = NULL;
-    io->dns_count = 0u;
+    dhcp6_drop_config(io);
     io->status = IDEMIP_OK;
     dhcp6_publish(work);
 }
@@ -1029,8 +1111,7 @@ void idemip_dhcp6_input(uint8_t *work)
     }
     io->status = IDEMIP_ERR;
     io->msg_type = 0u;
-    io->dns = NULL;
-    io->dns_count = 0u;
+    dhcp6_drop_config(io);
 
     const uint8_t *msg = io->input_args.msg;
     size_t len = io->input_args.len;
@@ -1144,6 +1225,7 @@ void idemip_dhcp6_input(uint8_t *work)
             dhcp6_publish(work);
             return;
         }
+        dhcp6_take_config(work, opts, olen);
         dhcp6_enter_bound(work);
         break;
 
@@ -1181,6 +1263,7 @@ void idemip_dhcp6_input(uint8_t *work)
             dhcp6_publish(work);
             return;
         }
+        dhcp6_take_config(work, opts, olen);
         dhcp6_enter_bound(work);
         break;
 
@@ -1199,7 +1282,7 @@ void idemip_dhcp6_input(uint8_t *work)
     case IDEMIP_DHCP6_INFO_REQUESTING:
         // sec 18.2.10.4 and sec 21.23: the configuration is taken and the refresh time becomes the next
         // scheduled contact, which BOUND holds as T1.
-        dhcp6_take_dns(work, opts, olen);
+        dhcp6_take_config(work, opts, olen);
         ctx->t1_s = dhcp6_take_info_refresh(opts, olen);
         ctx->t2_s = IDEMIP_DHCP6_INFINITY;
         ctx->valid_s = IDEMIP_DHCP6_INFINITY;

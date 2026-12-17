@@ -1239,6 +1239,16 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 
 /**
+ * @brief The RFC 5908 time sources one Reply reports.
+ *
+ * RFC 5908 sec 5: "The OPTION_NTP_SERVER option can appear multiple times in a DHCPv6 message." Each
+ * valid instance gives one source, and the client reports the first of them up to this count.
+ */
+#ifndef IDEMIP_DHCP6_NTP_MAX
+#define IDEMIP_DHCP6_NTP_MAX 4u
+#endif
+
+/**
  * @brief Timeouts the list carries at once.
  *
  * One deadline for each active service, summed over the enabled features: one for TCP; three under IPv4 for
@@ -1831,7 +1841,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // it; a build that wants BOOTP's 128-octet boot file name raises this macro.
 //
 // dhcp4 holds no table, so this region is the whole borrow and carries the operand block of dhcp4.h
-// as well as the context: 144 and 72 octets on a target with 8-octet pointers.
+// as well as the context: 152 and 72 octets on a target with 8-octet pointers.
 #ifndef IDEMIP_DHCP4_CTX_BYTES
 #define IDEMIP_DHCP4_CTX_BYTES 264u
 #endif
@@ -1844,9 +1854,9 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // octets.
 //
 // This region carries the operand block of dhcp6.h as well as the context, the DUID region following
-// both: 168 and 104 octets on a target with 8-octet pointers.
+// both: 232 and 144 octets on a target with 8-octet pointers, with four RFC 5908 time sources.
 #ifndef IDEMIP_DHCP6_CTX_BYTES
-#define IDEMIP_DHCP6_CTX_BYTES 352u
+#define IDEMIP_DHCP6_CTX_BYTES 384u
 #endif
 #define IDEMIP_DHCP6_BORROW (IDEMIP_DHCP6_CTX_BYTES + IDEMIP_ROUND_UP(IDEMIP_DHCP6_DUID_MAX, IDEMIP_ALIGN))
 
@@ -2217,6 +2227,10 @@ EMBED_STATIC_ASSERT((1u << IDEMIP_DNS_NAME_SHIFT) >= IDEMIP_DNS_NAME_MAX,
 
 // RFC 8415 sec 11.1: at most 128 octets, behind a 2-octet type code.
 EMBED_STATIC_ASSERT(IDEMIP_DHCP6_DUID_MAX >= 130u, "IDEMIP_DHCP6_DUID_MAX is short of RFC 8415 sec 11.1's 128 octets");
+
+// dhcp6 counts its RFC 5908 time sources in one octet.
+EMBED_STATIC_ASSERT((IDEMIP_DHCP6_NTP_MAX >= 1u) && (IDEMIP_DHCP6_NTP_MAX <= 255u),
+                    "IDEMIP_DHCP6_NTP_MAX is outside 1 to 255");
 
 // RFC 6528 sec 3 feeds the PRF localip, localport, remoteip, remoteport and the key: 16, 2, 16, 2.
 EMBED_STATIC_ASSERT(IDEMIP_TCP_ISN_SECRET_BYTES >= 16u,

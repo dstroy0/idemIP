@@ -653,7 +653,7 @@ void test_the_solicit_carries_the_options_sec_18_2_1_names(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_a)->state);
-    TEST_ASSERT_EQUAL_size_t(50u, build(work_a));
+    TEST_ASSERT_EQUAL_size_t(52u, build(work_a));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status);
 
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP6_SOLICIT, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
@@ -681,11 +681,13 @@ void test_the_solicit_carries_the_options_sec_18_2_1_names(void)
 
     d = out_opt(IDEMIP_DHCP6_OPT_ORO, &l);
     TEST_ASSERT_NOT_NULL_MESSAGE(d, "sec 18.2.1 makes the Option Request option a MUST");
-    TEST_ASSERT_EQUAL_UINT16(6u, l);
+    TEST_ASSERT_EQUAL_UINT16(8u, l);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(IDEMIP_DHCP6_OPT_SOL_MAX_RT, rd16(d),
                                      "sec 21.24 makes the SOL_MAX_RT code a MUST in a Solicit's ORO");
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_OPT_DNS_SERVERS, rd16(d + 2u));
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_OPT_DOMAIN_LIST, rd16(d + 4u));
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(IDEMIP_DHCP6_OPT_NTP_SERVER, rd16(d + 6u),
+                                     "RFC 5908 sec 5 lets the NTP code go in a Solicit's ORO");
 
     TEST_ASSERT_NULL_MESSAGE(out_opt(IDEMIP_DHCP6_OPT_SERVERID, &l),
                              "sec 16.2 has a server discard a Solicit that carries a Server Identifier");
@@ -697,7 +699,7 @@ void test_the_solicit_carries_the_options_sec_18_2_1_names(void)
 void test_the_solicit_carries_rapid_commit_when_configured(void)
 {
     arm_start(work_a, &g_cfg_rc, 0x00000001u);
-    TEST_ASSERT_EQUAL_size_t(54u, build(work_a));
+    TEST_ASSERT_EQUAL_size_t(56u, build(work_a));
     uint16_t l = 0xFFFFu;
     TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_RAPID_COMMIT, &l));
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, l, "sec 21.14 gives the Rapid Commit option option-len 0");
@@ -709,7 +711,7 @@ void test_a_stateless_client_sends_an_information_request(void)
 {
     arm_start(work_b, &g_cfg_b, 0x00112233u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_INFO_REQUESTING, IDEMIP_DHCP6_IO(work_b)->state);
-    TEST_ASSERT_EQUAL_size_t(36u, build(work_b));
+    TEST_ASSERT_EQUAL_size_t(38u, build(work_b));
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP6_INFORMATION_REQUEST, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
 
     uint16_t l = 0u;
@@ -719,13 +721,14 @@ void test_a_stateless_client_sends_an_information_request(void)
     TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_ELAPSED_TIME, &l));
     const uint8_t *d = out_opt(IDEMIP_DHCP6_OPT_ORO, &l);
     TEST_ASSERT_NOT_NULL(d);
-    TEST_ASSERT_EQUAL_UINT16(8u, l);
+    TEST_ASSERT_EQUAL_UINT16(10u, l);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(IDEMIP_DHCP6_OPT_INF_MAX_RT, rd16(d),
                                      "sec 21.25 makes the INF_MAX_RT code a MUST in this ORO");
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(IDEMIP_DHCP6_OPT_INFO_REFRESH, rd16(d + 2u),
                                      "sec 21.23 makes the Information Refresh Time code a MUST in this ORO");
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_OPT_DNS_SERVERS, rd16(d + 4u));
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_OPT_DOMAIN_LIST, rd16(d + 6u));
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_OPT_NTP_SERVER, rd16(d + 8u));
 }
 
 // sec 21.23 forbids the Information Refresh Time code in any ORO but an Information-request's.
@@ -1612,7 +1615,7 @@ void test_the_request_names_the_server_and_the_offered_address(void)
     tick(work_a, 0u, 0u);
     // 4 header, 12 Server Identifier, 14 Client Identifier, 6 Elapsed Time, 44 IA_NA with its IA
     // Address, 10 Option Request.
-    TEST_ASSERT_EQUAL_size_t(90u, build(work_a));
+    TEST_ASSERT_EQUAL_size_t(92u, build(work_a));
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP6_REQUEST, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
 
     uint16_t l = 0u;
@@ -1827,7 +1830,7 @@ void test_t1_starts_the_renew_and_t2_the_rebind(void)
     tick(work_a, 10000u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_RENEWING, IDEMIP_DHCP6_IO(work_a)->state);
     tick(work_a, 10000u, 0u);
-    TEST_ASSERT_EQUAL_size_t(90u, build(work_a));
+    TEST_ASSERT_EQUAL_size_t(92u, build(work_a));
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP6_RENEW, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
     uint16_t l = 0u;
     TEST_ASSERT_NOT_NULL_MESSAGE(out_opt(IDEMIP_DHCP6_OPT_SERVERID, &l),
@@ -2279,6 +2282,190 @@ void test_a_dns_servers_option_of_a_ragged_length_is_ignored(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_b)->status);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_DHCP6_IO(work_b)->dns_count);
     TEST_ASSERT_NULL(IDEMIP_DHCP6_IO(work_b)->dns);
+}
+
+// --- RFC 5908, the NTP server option ------------------------------------------
+
+static const uint8_t g_ntp_mc[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x01};
+static const uint8_t g_ntp_name[] = {4u, 't', 'i', 'm', 'e', 7u, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0u};
+
+// One OPTION_NTP_SERVER whose suboptions are @p subs, @p len octets of them.
+static void msg_ntp(const uint8_t *subs, uint16_t len)
+{
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = msg_opt(IDEMIP_DHCP6_OPT_NTP_SERVER, len), .at = subs, .size = len);
+}
+
+// One suboption at @p out: the sec 21.1 header, then @p len octets of @p data. Returns the octets written.
+static uint16_t ntp_sub(uint8_t *out, uint16_t code, const uint8_t *data, uint16_t len)
+{
+    put16(out, code);
+    put16(out + 2u, len);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = out + IDEMIP_DHCP6_OPT_HDR_LEN, .at = data, .size = len);
+    return (uint16_t)(IDEMIP_DHCP6_OPT_HDR_LEN + len);
+}
+
+// The Reply to the stateless client's Information-request, with what the case put after the two
+// identifiers.
+static void info_reply_begin(void)
+{
+    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_clientid(&g_cfg_b);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+}
+
+// RFC 5908 sec 4: "This option can appear multiple times in a DHCPv6 message. Each instance of this
+// option is to be considered by the NTP client or SNTP client as a server to include in its
+// configuration." Sec 4.1, sec 4.2 and sec 4.3 give the three kinds, and each stays in the caller's
+// octets.
+void test_each_ntp_server_option_gives_one_time_source(void)
+{
+    uint8_t sub[64];
+    arm_start(work_b, &g_cfg_b, 0x00112233u);
+    build(work_b);
+    info_reply_begin();
+    msg_ntp(sub, ntp_sub(sub, IDEMIP_DHCP6_NTP_SRV_ADDR, g_lease, IDEMIP_IP6_ADDR_LEN));
+    msg_ntp(sub, ntp_sub(sub, IDEMIP_DHCP6_NTP_MC_ADDR, g_ntp_mc, IDEMIP_IP6_ADDR_LEN));
+    msg_ntp(sub, ntp_sub(sub, IDEMIP_DHCP6_NTP_SRV_FQDN, g_ntp_name, (uint16_t)sizeof g_ntp_name));
+    feed(work_b);
+
+    const Dhcp6Io *io = IDEMIP_DHCP6_IO(work_b);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT8(3u, io->ntp_count);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_NTP_SRV_ADDR, io->ntp[0].kind);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_IP6_ADDR_LEN, io->ntp[0].len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_lease, io->ntp[0].at, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_NTP_MC_ADDR, io->ntp[1].kind);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_ntp_mc, io->ntp[1].at, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_NTP_SRV_FQDN, io->ntp[2].kind);
+    TEST_ASSERT_EQUAL_UINT16(sizeof g_ntp_name, io->ntp[2].len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_ntp_name, io->ntp[2].at, sizeof g_ntp_name);
+    TEST_ASSERT_TRUE_MESSAGE(io->ntp[2].at > g_msg && io->ntp[2].at < (g_msg + sizeof g_msg),
+                             "the time source was copied out of the caller's octets");
+}
+
+// RFC 5908 sec 4: "This option MUST include one, and only one, time source suboption." An instance
+// with none or with two gives no source, and a suboption of another code is not a time source.
+// Sec 4.1 and sec 4.2 give the two addresses 16 octets, and sec 4.1's is unicast and sec 4.2's a
+// multicast group. A name has at least one octet and at most the 255 of RFC 1035 sec 3.1.
+void test_an_ntp_server_option_without_exactly_one_valid_source_is_ignored(void)
+{
+    uint8_t sub[64];
+    uint16_t n = 0u;
+    arm_start(work_b, &g_cfg_b, 0x00112233u);
+    build(work_b);
+    info_reply_begin();
+
+    // Two sources in one instance.
+    n = ntp_sub(sub, IDEMIP_DHCP6_NTP_SRV_ADDR, g_lease, IDEMIP_IP6_ADDR_LEN);
+    n = (uint16_t)(n + ntp_sub(sub + n, IDEMIP_DHCP6_NTP_SRV_ADDR, g_lease2, IDEMIP_IP6_ADDR_LEN));
+    msg_ntp(sub, n);
+    // No source: only a suboption code RFC 5908 does not define.
+    msg_ntp(sub, ntp_sub(sub, 9u, g_lease, IDEMIP_IP6_ADDR_LEN));
+    // A unicast address that is short, and one that is a multicast group.
+    msg_ntp(sub, ntp_sub(sub, IDEMIP_DHCP6_NTP_SRV_ADDR, g_lease, IDEMIP_IP6_ADDR_LEN - 1u));
+    msg_ntp(sub, ntp_sub(sub, IDEMIP_DHCP6_NTP_SRV_ADDR, g_ntp_mc, IDEMIP_IP6_ADDR_LEN));
+    // A multicast suboption that holds a unicast address.
+    msg_ntp(sub, ntp_sub(sub, IDEMIP_DHCP6_NTP_MC_ADDR, g_lease, IDEMIP_IP6_ADDR_LEN));
+    // An empty name.
+    msg_ntp(sub, ntp_sub(sub, IDEMIP_DHCP6_NTP_SRV_FQDN, g_ntp_name, 0u));
+    // A suboption whose length runs past its option.
+    put16(sub, IDEMIP_DHCP6_NTP_SRV_ADDR);
+    put16(sub + 2u, IDEMIP_DHCP6_OPT_HDR_LEN + IDEMIP_IP6_ADDR_LEN);
+    msg_ntp(sub, IDEMIP_DHCP6_OPT_HDR_LEN + IDEMIP_IP6_ADDR_LEN);
+    // A valid source beside an unknown suboption, which is the one source the Reply gives.
+    n = ntp_sub(sub, 9u, g_lease2, 2u);
+    n = (uint16_t)(n + ntp_sub(sub + n, IDEMIP_DHCP6_NTP_SRV_ADDR, g_lease2, IDEMIP_IP6_ADDR_LEN));
+    msg_ntp(sub, n);
+    feed(work_b);
+
+    const Dhcp6Io *io = IDEMIP_DHCP6_IO(work_b);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, io->ntp_count, "an instance without exactly one valid source gave one");
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_lease2, io->ntp[0].at, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_NULL_MESSAGE(io->ntp[1].at, "a source past the count was left in the operand block");
+}
+
+// RFC 1035 sec 3.1 limits a whole name to 255 octets, so a longer name gives no source, and a name
+// of exactly 255 octets gives one.
+void test_an_ntp_server_name_past_255_octets_is_ignored(void)
+{
+    static uint8_t long_name[IDEMIP_DHCP6_NTP_FQDN_MAX + 1u];
+    static uint8_t sub[IDEMIP_DHCP6_OPT_HDR_LEN + IDEMIP_DHCP6_NTP_FQDN_MAX + 1u];
+    arm_start(work_b, &g_cfg_b, 0x00112233u);
+    build(work_b);
+    info_reply_begin();
+    msg_ntp(sub, ntp_sub(sub, IDEMIP_DHCP6_NTP_SRV_FQDN, long_name, (uint16_t)sizeof long_name));
+    feed(work_b);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_b)->status);
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_DHCP6_IO(work_b)->ntp_count);
+
+    Dhcp6.clear(work_b);
+    arm_start(work_b, &g_cfg_b, 0x00112233u);
+    build(work_b);
+    info_reply_begin();
+    msg_ntp(sub, ntp_sub(sub, IDEMIP_DHCP6_NTP_SRV_FQDN, long_name, IDEMIP_DHCP6_NTP_FQDN_MAX));
+    feed(work_b);
+    TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_DHCP6_IO(work_b)->ntp_count);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_NTP_FQDN_MAX, IDEMIP_DHCP6_IO(work_b)->ntp[0].len);
+}
+
+// IDEMIP_DHCP6_NTP_MAX bounds the sources one Reply reports, and the first ones are the ones kept.
+void test_the_ntp_sources_stop_at_their_bound(void)
+{
+    uint8_t sub[32];
+    arm_start(work_b, &g_cfg_b, 0x00112233u);
+    build(work_b);
+    info_reply_begin();
+    for (uint8_t i = 0u; i <= IDEMIP_DHCP6_NTP_MAX; i++)
+    {
+        uint8_t addr[IDEMIP_IP6_ADDR_LEN];
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = addr, .at = g_lease, .size = IDEMIP_IP6_ADDR_LEN);
+        addr[IDEMIP_IP6_ADDR_LEN - 1u] = i;
+        msg_ntp(sub, ntp_sub(sub, IDEMIP_DHCP6_NTP_SRV_ADDR, addr, IDEMIP_IP6_ADDR_LEN));
+    }
+    feed(work_b);
+    const Dhcp6Io *io = IDEMIP_DHCP6_IO(work_b);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_NTP_MAX, io->ntp_count);
+    for (uint8_t i = 0u; i < IDEMIP_DHCP6_NTP_MAX; i++)
+    {
+        TEST_ASSERT_EQUAL_HEX8(i, io->ntp[i].at[IDEMIP_IP6_ADDR_LEN - 1u]);
+    }
+}
+
+// A stateful client asks for the name servers and the time sources in its Request, so the Reply that
+// assigns its lease gives them. The next message that does not carry them drops them.
+void test_the_reply_that_binds_a_lease_gives_its_configuration(void)
+{
+    uint8_t sub[32];
+    arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
+    build(work_a);
+    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_clientid(&g_cfg_a);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
+    msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
+    feed(work_a);
+    tick(work_a, 0u, 0u);
+    build(work_a);
+    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_clientid(&g_cfg_a);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_ia_na(g_cfg_a.iaid, 50u, 80u, g_lease, 100u, 200u, 0, 0u);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = msg_opt(IDEMIP_DHCP6_OPT_DNS_SERVERS, IDEMIP_IP6_ADDR_LEN),
+               .at = g_lease2, .size = IDEMIP_IP6_ADDR_LEN);
+    msg_ntp(sub, ntp_sub(sub, IDEMIP_DHCP6_NTP_SRV_ADDR, g_lease2, IDEMIP_IP6_ADDR_LEN));
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, IDEMIP_DHCP6_IO(work_a)->dns_count,
+                                    "a stateful Reply's name servers were dropped");
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, IDEMIP_DHCP6_IO(work_a)->ntp_count,
+                                    "a stateful Reply's time source was dropped");
+
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_DHCP6_IO(work_a)->dns_count);
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_DHCP6_IO(work_a)->ntp_count);
+    TEST_ASSERT_NULL(IDEMIP_DHCP6_IO(work_a)->ntp[0].at);
 }
 
 // sec 21.23: the refresh time schedules the next Information-request, an absent option means

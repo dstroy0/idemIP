@@ -88,6 +88,7 @@ EMBED_STATIC_ASSERT((IDEMIP_DHCP4_OFF_CTX & (IDEMIP_ALIGN - 1u)) == 0u,
 #define DHCP4_HAS_T1 0x0040u
 #define DHCP4_HAS_T2 0x0080u
 #define DHCP4_HAS_OVERLOAD 0x0100u
+#define DHCP4_HAS_NTP 0x0200u
 
 // The options one message carried, gathered before any of them is committed, so a message that turns
 // out to be malformed leaves the machine as it was. Scalars only: no array has automatic storage.
@@ -101,14 +102,16 @@ typedef struct
     uint32_t t1_s;
     uint32_t t2_s;
     const uint8_t *dns;
+    const uint8_t *ntp;
     uint8_t dns_count;
+    uint8_t ntp_count;
     uint8_t msg_type;
     uint8_t overload;
 } Dhcp4Opts;
 
 // The option 55 codes this client asks for, which are the options input reads: RFC 2132 sec 3.3 the
-// subnet mask, sec 3.5 the router list and sec 3.8 the domain name servers.
-#define DHCP4_PARAM_COUNT 3u
+// subnet mask, sec 3.5 the router list, sec 3.8 the domain name servers and sec 8.3 the NTP servers.
+#define DHCP4_PARAM_COUNT 4u
 
 // The widest option set any message carries: sec 9.6 the type, sec 9.10 the maximum message size,
 // sec 9.1 the requested address, sec 9.7 the server, sec 9.2 the lease, sec 9.8 the request list, and
@@ -332,6 +335,19 @@ static embed_bool dhcp4_walk(const uint8_t *base, size_t bytes, Dhcp4Opts *o)
                 o->has |= DHCP4_HAS_DNS;
             }
             break;
+        case IDEMIP_DHCP4_OPT_NTP_SERVER: // sec 8.3, "the length MUST be a multiple of 4"
+            if ((olen < 4u) || ((olen & 3u) != 0u))
+            {
+                return EMBED_FALSE;
+            }
+            if ((o->has & DHCP4_HAS_NTP) == 0u)
+            {
+                o->ntp = v;
+                // Explicit cast narrows the count: olen is one octet, so a quarter of it fits.
+                o->ntp_count = (uint8_t)(olen >> 2);
+                o->has |= DHCP4_HAS_NTP;
+            }
+            break;
         case IDEMIP_DHCP4_OPT_LEASE_TIME: // sec 9.2, length 4, seconds
             if (olen != 4u)
             {
@@ -462,6 +478,11 @@ static void dhcp4_adopt(uint8_t *work, const Dhcp4Opts *o)
     {
         io->dns = o->dns; // in the caller's message octets, valid while the caller holds them
         io->dns_count = o->dns_count;
+    }
+    if ((o->has & DHCP4_HAS_NTP) != 0u)
+    {
+        io->ntp = o->ntp; // in the caller's message octets, valid while the caller holds them
+        io->ntp_count = o->ntp_count;
     }
 }
 
@@ -830,6 +851,7 @@ static void dhcp4_write(uint8_t *work)
         out[at + 2u] = IDEMIP_DHCP4_OPT_SUBNET_MASK;
         out[at + 3u] = IDEMIP_DHCP4_OPT_ROUTER;
         out[at + 4u] = IDEMIP_DHCP4_OPT_DNS_SERVER;
+        out[at + 5u] = IDEMIP_DHCP4_OPT_NTP_SERVER;
         at += 2u + DHCP4_PARAM_COUNT;
     }
     out[at] = IDEMIP_DHCP4_OPT_END; // sec 3.2, "The last option must always be the 'end' option"
@@ -1120,6 +1142,8 @@ void idemip_dhcp4_input(uint8_t *work)
     io->msg_type = 0u;
     io->dns = NULL;
     io->dns_count = 0u;
+    io->ntp = NULL;
+    io->ntp_count = 0u;
     if (ctx->cfg == NULL)
     {
         io->status = IDEMIP_ERR;

@@ -96,6 +96,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DHCP4_OPT_SUBNET_MASK 1u   ///< sec 3.3, length 4
 #define IDEMIP_DHCP4_OPT_ROUTER 3u        ///< sec 3.5, a multiple of 4
 #define IDEMIP_DHCP4_OPT_DNS_SERVER 6u    ///< sec 3.8, a multiple of 4
+#define IDEMIP_DHCP4_OPT_NTP_SERVER 42u   ///< sec 8.3, a multiple of 4
 #define IDEMIP_DHCP4_OPT_REQUESTED_IP 50u ///< sec 9.1, length 4
 #define IDEMIP_DHCP4_OPT_LEASE_TIME 51u   ///< sec 9.2, length 4, seconds
 #define IDEMIP_DHCP4_OPT_OVERLOAD 52u     ///< sec 9.3, 'sname' and 'file' carry options
@@ -309,7 +310,9 @@ typedef struct
  * @var Dhcp4Io::t1_s        option 58, seconds, sec 4.4.5's T1
  * @var Dhcp4Io::t2_s        option 59, seconds, sec 4.4.5's T2
  * @var Dhcp4Io::dns         option 6, in the caller's message octets, 4 per address
+ * @var Dhcp4Io::ntp         option 42, in the caller's message octets, 4 per address
  * @var Dhcp4Io::dns_count   addresses in option 6
+ * @var Dhcp4Io::ntp_count   addresses in option 42
  * @var Dhcp4Io::len         octets build wrote
  * @var Dhcp4Io::dst         where build's message goes: 0xFFFFFFFF, or the server
  * @var Dhcp4Io::dst_port    IDEMIP_DHCP4_PORT_SERVER
@@ -335,7 +338,9 @@ typedef struct
     uint32_t t1_s;
     uint32_t t2_s;
     const uint8_t *dns;
+    const uint8_t *ntp;
     uint8_t dns_count;
+    uint8_t ntp_count;
     size_t len;
     uint32_t dst;
     uint16_t dst_port;
