@@ -572,6 +572,56 @@ void test_five_word_header_has_no_options(void)
     TEST_ASSERT_EQUAL_PTR(buf + IDEMIP_IPV4_HDR_LEN, idemip_ip4_options(buf));
 }
 
+// --- the Router Alert, RFC 2113 ----------------------------------------------
+
+// A Figure 5 header with an option area of words words, which holds the n octets at opts.
+static embed_bool router_alert_in(const uint8_t *opts, size_t n, uint8_t words)
+{
+    uint8_t buf[64];
+    build_figure5(buf);
+    if (n != 0u)
+    {
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = buf + IDEMIP_IP4_OFF_OPTIONS, .at = opts, .size = n);
+    }
+    // Explicit cast narrows the IHL sum to its four-bit field; every case keeps it at 7 or under.
+    idemip_ip4_set_ver_ihl(buf, (uint8_t)(IDEMIP_IP4_IHL_MIN + words));
+    return ip4_read.router_alert(buf);
+}
+
+// RFC 2113 sec 2.1 prints the Router Alert as type 10010100, 148, with "Length: 4" and "A two octet
+// code". A host finds it among the other options. RFC 791 sec 3.1: "No Operation ... may be used between options", and
+// "End of Option List ... is used at the end of all options". An option whose length runs past the area, or is under
+// the two octets of its own type and length, ends the walk with no answer.
+void test_the_router_alert_is_found_wherever_the_option_list_holds_it(void)
+{
+    static const uint8_t alone[4] = {0x94u, 4u, 0u, 0u};
+    static const uint8_t after_nops[8] = {1u, 1u, 1u, 1u, 0x94u, 4u, 0u, 0u};
+    static const uint8_t after_other[8] = {0x07u, 3u, 0u, 1u, 0x94u, 4u, 0u, 0u};
+    static const uint8_t after_wrong[8] = {0x94u, 3u, 0u, 1u, 0x94u, 4u, 0u, 0u};
+    TEST_ASSERT_TRUE(router_alert_in(alone, sizeof alone, 1u));
+    TEST_ASSERT_TRUE(router_alert_in(after_nops, sizeof after_nops, 2u));
+    TEST_ASSERT_TRUE(router_alert_in(after_other, sizeof after_other, 2u));
+    TEST_ASSERT_TRUE_MESSAGE(router_alert_in(after_wrong, sizeof after_wrong, 2u),
+                             "a type 148 option of the wrong length hid the real one behind it");
+}
+
+void test_no_router_alert_is_read_out_of_a_list_that_does_not_hold_one(void)
+{
+    static const uint8_t past_eol[4] = {0u, 0x94u, 4u, 0u};
+    static const uint8_t no_length[4] = {1u, 1u, 1u, 0x94u};
+    static const uint8_t short_length[4] = {0x94u, 1u, 0u, 0u};
+    static const uint8_t long_length[4] = {0x07u, 8u, 0u, 0u};
+    static const uint8_t wrong_length[4] = {0x94u, 3u, 0u, 1u};
+    static const uint8_t other[4] = {0x07u, 4u, 0u, 0u};
+    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(NULL, 0u, 0u), "a header with no options");
+    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(past_eol, sizeof past_eol, 1u), "an option past End of List");
+    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(no_length, sizeof no_length, 1u), "a type with no length octet");
+    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(short_length, sizeof short_length, 1u), "a length under two");
+    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(long_length, sizeof long_length, 1u), "a length past the area");
+    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(wrong_length, sizeof wrong_length, 1u), "type 148 at length 3");
+    TEST_ASSERT_FALSE_MESSAGE(router_alert_in(other, sizeof other, 1u), "another option alone");
+}
+
 // --- the header checksum, RFC 791 sec 3.1 ------------------------------------
 
 // "The checksum field is the 16 bit one's complement of the one's complement sum of all 16 bit

@@ -15,8 +15,8 @@
 #ifndef IDEMIP_IPV4_DEFINES_H
 #define IDEMIP_IPV4_DEFINES_H
 
-#include "src/idemip_config.h"
 #include "src/common_defines.h" // IDEMIP_IPV4_HDR_LEN, which the field map is asserted against
+#include "src/idemip_config.h"
 
 // ---------------------------------------------------------------------------
 // Field offsets (RFC 791 sec 3.1, Figure 4)
@@ -113,6 +113,27 @@
 #define IDEMIP_IP4_PROTO_ICMP 1u
 #define IDEMIP_IP4_PROTO_TCP 6u
 #define IDEMIP_IP4_PROTO_UDP 17u
+
+// ---------------------------------------------------------------------------
+// Options (RFC 791 sec 3.1)
+// ---------------------------------------------------------------------------
+// RFC 791 sec 3.1 gives an option two forms: "Case 1: A single octet of option-type", and "Case 2:
+// An option-type octet, an option-length octet, and the actual option-data octets." "The
+// option-length octet counts the option-type octet and the option-length octet as well as the
+// option-data octets."
+
+#define IDEMIP_IP4_OPT_EOL 0u     ///< End of Option List, a Case 1 option
+#define IDEMIP_IP4_OPT_NOP 1u     ///< No Operation, a Case 1 option
+#define IDEMIP_IP4_OPT_TLV_MIN 2u ///< the type octet and the length octet of a Case 2 option
+
+/**
+ * @brief The Router Alert option of RFC 2113 sec 2.1, its type octet and its length.
+ *
+ * RFC 2113 sec 2.1 draws it as |10010100|00000100| 2 octet value |: "Copied flag: 1", "Option class:
+ * 0 (control)", "Option number: 20 (decimal)", and "Length: 4".
+ */
+#define IDEMIP_IP4_OPT_RA 0x94u
+#define IDEMIP_IP4_OPT_RA_LEN 4u
 
 // ---------------------------------------------------------------------------
 // The map closes on itself

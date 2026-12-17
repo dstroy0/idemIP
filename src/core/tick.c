@@ -287,6 +287,7 @@ static embed_bool t_service_igmp(uint8_t *work)
         return EMBED_FALSE;
     }
     IDEMIP_IGMP_IO(ctx->igmp)->tick_args.now_ms = ctx->now_ms;
+    IDEMIP_IGMP_IO(ctx->igmp)->tick_args.rand = ctx->rand;
     Igmp.tick(ctx->igmp);
     // The reported status is not measured, here and at the three units below it: each reports ERR only
     // for a borrow no clear has marked, which Tick.bind would not have taken. What each call decides

@@ -1286,9 +1286,10 @@ static embed_bool d_on_loopback(uint8_t *work)
 // class D group this node joined (RFC 1112 sec 4), case (g) "{ 127, <any> }" loopback, any
 // interface's own address, and case (e) "{ <Network-number>, <Subnet-number>, -1 }" directed
 // broadcast on the receiving interface's subnet.
-static DispatchDest d_ip4_dest(uint8_t *work, uint32_t dst)
+static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
 {
     DispatchCtx *ctx = D_CTX(work);
+    const uint32_t dst = idemip_ip4_dst(ip4);
     const DispatchIo *io = D_IO(work);
 
     if (idemip_ip4_addr_type(dst) == IDEMIP_IP4_TYPE_BROADCAST)
@@ -1310,8 +1311,11 @@ static DispatchDest d_ip4_dest(uint8_t *work, uint32_t dst)
         {
             return D_DEST_DROP;
         }
+        // RFC 3376 sec 3.2: an INCLUDE record takes only the sources in its list, so find tests the
+        // Source Address against that list.
         IDEMIP_IGMP_IO(ctx->igmp)->group_args.group = dst;
         IDEMIP_IGMP_IO(ctx->igmp)->group_args.netif = io->netif;
+        IDEMIP_IGMP_IO(ctx->igmp)->group_args.source = idemip_ip4_src(ip4);
         Igmp.find(ctx->igmp);
         return (IDEMIP_IGMP_IO(ctx->igmp)->status == IDEMIP_OK) ? D_DEST_LOCAL : D_DEST_DROP;
     }
@@ -1473,9 +1477,56 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
     d_delivered(work, a->frame);
 }
 
-// RFC 2236, over the group table. sec 2.2: the Max Resp Time field is "in units of 1/10 second";
-// sec 4 makes a Query carrying zero there a Version 1 Query.
-static void d_igmp(uint8_t *work, const uint8_t *msg)
+// The Query fields, by RFC 3376 sec 7.1: "IGMPv1 Query: length = 8 octets AND Max Resp Code field is
+// zero", "IGMPv2 Query: length = 8 octets AND Max Resp Code field is non-zero", and "IGMPv3 Query:
+// length >= 12 octets". "Query messages that do not match any of the above conditions (e.g., a Query
+// of length 10 octets) MUST be silently ignored", and so are the two sec 9.1 SHOULDs: "Hosts SHOULD
+// ignore v2 or v3 Queries without the Router-Alert option", and "Hosts SHOULD ignore v1, v2 or v3
+// General Queries sent to a multicast address other than 224.0.0.1". It returns whether the Query
+// goes on. An IGMPv3 Query whose Number of Sources runs past the message drops as SHORT.
+static embed_bool d_igmp_query(uint8_t *work, const uint8_t *ip4, const uint8_t *msg, uint32_t group)
+{
+    DispatchIo *io = D_IO(work);
+    IgmpQueryArgs *q = &IDEMIP_IGMP_IO(D_CTX(work)->igmp)->query_args;
+    const uint8_t max_resp = msg[IDEMIP_IGMP_OFF_MAX_RESP];
+    q->v3 = (embed_bool)(io->payload_len >= IDEMIP_IGMP_V3_QUERY_LEN);
+    q->v1 = (embed_bool)(!q->v3 && max_resp == 0u);
+    q->general = (embed_bool)(group == 0u);
+    if (io->payload_len != IDEMIP_IGMP_MSG_LEN && !q->v3)
+    {
+        return EMBED_FALSE;
+    }
+    if ((!q->v1 && !idemip_ip4_router_alert(ip4)) || (q->general && idemip_ip4_dst(ip4) != IDEMIP_IGMP_ALL_SYSTEMS))
+    {
+        return EMBED_FALSE;
+    }
+    q->max_resp_ms = (uint32_t)max_resp * IDEMIP_IGMP_MAX_RESP_UNIT_MS;
+    q->qrv = 0u;
+    q->qqi_s = 0u;
+    q->nsrc = 0u;
+    q->sources = NULL;
+    if (q->v3)
+    {
+        const uint16_t nsrc = IgmpMsg.nsrc(msg);
+        if ((size_t)IDEMIP_IGMP_V3_QUERY_LEN + ((size_t)nsrc * IDEMIP_IGMP_ADDR_LEN) > io->payload_len)
+        {
+            d_drop(work, IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_STAT_IF_IN_ERRORS);
+            return EMBED_FALSE;
+        }
+        q->max_resp_ms = IgmpMsg.max_resp_ms(msg);
+        q->qrv = IgmpMsg.qrv(msg);
+        q->qqi_s = IgmpMsg.qqi_s(msg);
+        q->nsrc = nsrc;
+        q->sources = IgmpMsg.sources(msg);
+    }
+    q->group = group;
+    return EMBED_TRUE;
+}
+
+// RFC 3376 and RFC 2236, over the group table. RFC 3376 sec 5: "Received IGMP messages of types other
+// than Query are silently ignored, except as required for interoperation with earlier versions of
+// IGMP", which is the RFC 2236 sec 3 suppression by a Version 1 or Version 2 Report.
+static void d_igmp(uint8_t *work, const uint8_t *ip4, const uint8_t *msg)
 {
     DispatchCtx *ctx = D_CTX(work);
     DispatchIo *io = D_IO(work);
@@ -1505,29 +1556,27 @@ static void d_igmp(uint8_t *work, const uint8_t *msg)
         return;
     }
     IgmpIo *ig = IDEMIP_IGMP_IO(ctx->igmp);
-    uint8_t type = msg[IDEMIP_IGMP_OFF_TYPE];
-    uint8_t max_resp = msg[IDEMIP_IGMP_OFF_MAX_RESP];
-    uint32_t group = idemip_rd32(msg + IDEMIP_IGMP_OFF_GROUP);
+    const uint8_t type = msg[IDEMIP_IGMP_OFF_TYPE];
+    const uint32_t group = idemip_rd32(msg + IDEMIP_IGMP_OFF_GROUP);
 
     if (type == (uint8_t)IDEMIP_IGMP_TYPE_QUERY)
     {
-        ig->query_args.group = group;
-        ig->query_args.max_resp_ms = (uint32_t)max_resp * IDEMIP_IGMP_MAX_RESP_UNIT_MS;
-        // The caller's random word, not the clock beside it. sec 3 arms the Report timer with "a
-        // different random value, using the highest clock granularity available on the host,
-        // selected from the range (0, Max Response Time]", and the paragraph above it says what for:
-        // a delay the members of a group draw independently is what lets the first Report suppress
-        // the rest instead of every host answering the same Query in the same instant.
+        if (!d_igmp_query(work, ip4, msg, group))
+        {
+            return;
+        }
+        // The caller's random word, not the clock beside it. RFC 2236 sec 3 arms the Report timer
+        // with "a different random value, using the highest clock granularity available on the
+        // host, selected from the range (0, Max Response Time]", and the paragraph above it says
+        // what for: a delay the members of a group draw independently is what lets the first Report
+        // suppress the rest, so that the hosts do not all answer the same Query in the same instant.
         //
-        // now_ms is not that word. It is monotonic, so the draw would be a function of uptime and
-        // never of chance, and igmp_draw scales by the HIGH half of it - the half that moves once
-        // every 65.536 seconds - so a ten-second Max Response Time comes out as 1 ms for the first
-        // seven minutes of uptime, 202 ms after a day, and reaches ten seconds only after 49.7 days.
+        // now_ms is not that word. It is monotonic, so a draw from it is a function of uptime and
+        // never of chance. igmp_draw scales by the high half of the word, which in now_ms moves once
+        // every 65.536 seconds.
         ig->query_args.rand = a->rand;
         ig->query_args.now_ms = a->now_ms;
         ig->query_args.netif = io->netif;
-        ig->query_args.general = (embed_bool)(group == 0u);
-        ig->query_args.v1 = (embed_bool)(max_resp == 0u);
         Igmp.query_in(ctx->igmp);
     }
     else if (type == (uint8_t)IDEMIP_IGMP_TYPE_REPORT_V1 || type == (uint8_t)IDEMIP_IGMP_TYPE_REPORT_V2)
@@ -1567,7 +1616,7 @@ static void d_ip4_proto(uint8_t *work, const uint8_t *ip4, size_t hdr_len, size_
         d_icmp4(work, ip4, total_len);
         return;
     case IDEMIP_IGMP_IP_PROTO:
-        d_igmp(work, ip4 + hdr_len);
+        d_igmp(work, ip4, ip4 + hdr_len);
         return;
 #if IDEMIP_ENABLE_UDP
     case IDEMIP_IP4_PROTO_UDP:
@@ -1718,7 +1767,7 @@ static void d_ip4(uint8_t *work, const uint8_t *ip4, size_t avail)
     }
 
     // (2) verifies that it is destined to the local host
-    DispatchDest dest = d_ip4_dest(work, idemip_ip4_dst(ip4));
+    DispatchDest dest = d_ip4_dest(work, ip4);
     if (dest == D_DEST_FORWARD)
     {
         io->act |= IDEMIP_DISPATCH_ACT_FORWARD;

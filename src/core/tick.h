@@ -65,7 +65,7 @@ EMBED_ENUM_BYTE(IdemIpTickUnit, IDEMIP_TICK_UNIT_NONE = 0,
                 IDEMIP_TICK_UNIT_ND6,         ///< RFC 4861 sec 7.3 resolution, per interface, for the same reason
                 IDEMIP_TICK_UNIT_IP4_REASS,   ///< RFC 791 sec 3.2, before the protocols that read a datagram
                 IDEMIP_TICK_UNIT_IP6_REASS,   ///< RFC 8200 sec 4.5
-                IDEMIP_TICK_UNIT_IGMP,        ///< RFC 2236 report delays
+                IDEMIP_TICK_UNIT_IGMP,        ///< RFC 3376 and RFC 2236 report delays
                 IDEMIP_TICK_UNIT_MLD6,        ///< RFC 2710 report delays
                 IDEMIP_TICK_UNIT_NETIF,       ///< RFC 4862 sec 5.5.4 address lifetimes
                 IDEMIP_TICK_UNIT_TIMEOUTS,    ///< the deadline list, whose expiries name the units above and below
@@ -90,7 +90,7 @@ EMBED_ENUM_BYTE(IdemIpTickUnit, IDEMIP_TICK_UNIT_NONE = 0,
  * @var TickBindArgs::arp       the RFC 826 table, whose tick ages rows and whose dequeue releases
  *                              the frames held for resolution
  * @var TickBindArgs::ip4_reass the RFC 791 sec 3.2 reassembler
- * @var TickBindArgs::igmp      the RFC 2236 group table
+ * @var TickBindArgs::igmp      the RFC 3376 and RFC 2236 group table
  * @var TickBindArgs::ip6_reass the RFC 8200 sec 4.5 reassembler
  * @var TickBindArgs::mld6      the RFC 2710 group table
  * @var TickBindArgs::netif     the interface table, whose tick ages the RFC 4862 sec 5.5.4 lifetimes

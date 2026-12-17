@@ -15,9 +15,9 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
+#include "src/common_defines.h"
 #include "src/ip/ipv4.h"
 #include "src/ip/ipv4_defines.h" // the RFC 791 field map, which this file is the first user of
-#include "src/common_defines.h"
 
 #if IDEMIP_ENABLE_IPV4
 
@@ -26,14 +26,14 @@ EMBED_BEGIN_DECLS
 /** @brief One header access. */
 typedef struct
 {
-    const uint8_t *h;          /**< The header a read takes its fields out of. */
-    uint8_t *w;                /**< The header a write puts them into. */
-    const IdemIpIp4Fields *f;  /**< The fields a build writes. */
-    size_t avail;              /**< Readable octets at the header, for the length checks. */
-    uint32_t addr;             /**< An address a write sends. */
-    uint32_t mask;             /**< A subnet mask the arithmetic reads. */
-    uint16_t v16;              /**< A 16-bit field a write sends. */
-    uint8_t v8;                /**< An 8-bit field a write sends. */
+    const uint8_t *h;         /**< The header a read takes its fields out of. */
+    uint8_t *w;               /**< The header a write puts them into. */
+    const IdemIpIp4Fields *f; /**< The fields a build writes. */
+    size_t avail;             /**< Readable octets at the header, for the length checks. */
+    uint32_t addr;            /**< An address a write sends. */
+    uint32_t mask;            /**< A subnet mask the arithmetic reads. */
+    uint16_t v16;             /**< A 16-bit field a write sends. */
+    uint8_t v8;               /**< An 8-bit field a write sends. */
 } Ip4Ctx;
 
 // --- reading a field -------------------------------------------------------
@@ -167,6 +167,49 @@ EMBED_INLINE const uint8_t *ip4_options(const Ip4Ctx *c)
 EMBED_INLINE size_t ip4_options_len(const Ip4Ctx *c)
 {
     return ip4_hdr_len(c) - IDEMIP_IPV4_HDR_LEN;
+}
+
+/**
+ * @brief Whether the option area carries the RFC 2113 sec 2.1 Router Alert.
+ *
+ * Each option is one step of the walk. RFC 791 sec 3.1: "This option indicates the end of the
+ * option list", and No Operation "occupies only 1 octet". Every other option carries its length, and
+ * the walk steps over it. A length under two, or one that runs past the header, ends the walk with
+ * no alert, since the walk cannot find the next option. The caller has checked the header length.
+ */
+EMBED_INLINE embed_bool ip4_router_alert(const Ip4Ctx *c)
+{
+    const uint8_t *opt = ip4_options(c);
+    const size_t len = ip4_options_len(c);
+    size_t at = 0u;
+    while (at < len)
+    {
+        const uint8_t type = opt[at];
+        if (type == (uint8_t)IDEMIP_IP4_OPT_EOL)
+        {
+            return EMBED_FALSE;
+        }
+        if (type == (uint8_t)IDEMIP_IP4_OPT_NOP)
+        {
+            at++;
+            continue;
+        }
+        if (at + 1u >= len)
+        {
+            return EMBED_FALSE;
+        }
+        const size_t opt_len = opt[at + 1u];
+        if (opt_len < (size_t)IDEMIP_IP4_OPT_TLV_MIN || at + opt_len > len)
+        {
+            return EMBED_FALSE;
+        }
+        if (type == (uint8_t)IDEMIP_IP4_OPT_RA && opt_len == (size_t)IDEMIP_IP4_OPT_RA_LEN)
+        {
+            return EMBED_TRUE;
+        }
+        at += opt_len;
+    }
+    return EMBED_FALSE;
 }
 
 // --- writing a field -------------------------------------------------------
@@ -470,6 +513,11 @@ const uint8_t *idemip_ip4_options(const uint8_t *h)
 size_t idemip_ip4_options_len(const uint8_t *h)
 {
     return EMBED_CALL(ip4_options_len, Ip4Ctx, .h = h);
+}
+
+embed_bool idemip_ip4_router_alert(const uint8_t *h)
+{
+    return EMBED_CALL(ip4_router_alert, Ip4Ctx, .h = h);
 }
 
 void idemip_ip4_set_ver_ihl(uint8_t *h, uint8_t ihl)

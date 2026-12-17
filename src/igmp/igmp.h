@@ -3,24 +3,34 @@
 
 /**
  * @file igmp.h
- * @brief Internet Group Management Protocol version 2, RFC 2236: which multicast groups this node
- *        belongs to, and when it answers a Query about them.
+ * @brief Internet Group Management Protocol, RFC 3376 with the RFC 2236 and RFC 1112 compatibility
+ *        modes: which multicast groups this node belongs to, from which sources, and when it reports
+ *        them.
  *
- * One table across interfaces, an entry per group an interface is a member of. RFC 2236 sec 6 gives a
- * group on an interface one of three states and runs a report delay timer over it.
+ * The group member part is the lightweight one of RFC 5790 sec 3.1, which "inherits the service
+ * interface model": INCLUDE (S,G) joins, and EXCLUDE only "for excluding null source-lists, which
+ * denotes a (*,G) join as used by IGMPv2/IGMPv1/MLDv1".
  *
- * Every deadline here is a millisecond. RFC 2236 sec 2.2 states Max Response Time "in units of 1/10
- * second", so a field value reaches milliseconds by multiplying by
- * IDEMIP_IGMP_MAX_RESP_UNIT_MS. Nothing here divides.
+ * One table across interfaces, an entry per group an interface is a member of. Each interface has an
+ * RFC 3376 sec 7.2.1 Host Compatibility Mode of IGMPv1, IGMPv2 or IGMPv3. In the IGMPv1 and IGMPv2
+ * modes an entry runs the three RFC 2236 sec 6 states and the sec 3 report delay timer. In IGMPv3
+ * mode an entry runs the RFC 3376 sec 5.1 retransmissions and the sec 5.2 group timer, and the
+ * interface runs the sec 5.2 interface timer.
  *
- * The message format is sec 2's, at the offsets below. RFC 2236 sec 2 puts every message behind an
- * IPv4 header carrying "the IP Router Alert option [RFC 2113]", whose four octets are below as well.
+ * Every deadline here is a millisecond. RFC 3376 sec 4.1.1 states Max Resp Time "in units of 1/10
+ * second", so a field value times IDEMIP_IGMP_MAX_RESP_UNIT_MS gives milliseconds.
+ *
+ * The caller builds the IGMPv1 and IGMPv2 messages, whose 8 octets need nothing this table holds but
+ * the group. An IGMPv3 Report carries the source lists this table holds, so @ref IgmpNs::write builds
+ * it. RFC 3376 sec 4 puts every message behind an IPv4 header that carries "an IP Router Alert option
+ * [RFC-2113]", whose four octets are below as well.
  */
 
 #ifndef IDEMIP_IGMP_H
 #define IDEMIP_IGMP_H
 
 #include "src/ip/ipv4.h"
+#include "src/ip/ipv4_defines.h"
 
 #if IDEMIP_ENABLE_IPV4
 
@@ -32,70 +42,133 @@ EMBED_BEGIN_DECLS
 /**
  * @brief The IP protocol number a message rides on.
  *
- * RFC 2236 sec 2: "IGMP messages are encapsulated in IP datagrams, with an IP protocol number of 2."
+ * RFC 3376 sec 4: "IGMP messages are encapsulated in IPv4 datagrams, with an IP protocol number of 2."
  */
 #define IDEMIP_IGMP_IP_PROTO 2u
 
 /**
  * @brief The IPv4 Time to Live every message carries.
  *
- * RFC 2236 sec 2: "All IGMP messages described in this document are sent with IP TTL 1".
+ * RFC 3376 sec 4: "Every IGMP message described in this document is sent with an IP Time-to-Live of 1".
  */
 #define IDEMIP_IGMP_TTL 1u
 
+/**
+ * @brief The IPv4 Type of Service every message carries.
+ *
+ * RFC 3376 sec 4: "IP Precedence of Internetwork Control (e.g., Type of Service 0xc0)".
+ */
+#define IDEMIP_IGMP_TOS 0xC0u
+
 // ---------------------------------------------------------------------------
-// Field offsets (RFC 2236 sec 2)
+// Field offsets (RFC 2236 sec 2, RFC 3376 sec 4.1 and sec 4.2)
 // ---------------------------------------------------------------------------
-// sec 2 draws Type, Max Resp Time and Checksum above the 32-bit Group Address.
+// RFC 2236 sec 2 draws Type, Max Resp Time and Checksum above the 32-bit Group Address. RFC 3376 sec
+// 4.1 keeps those four fields in a Query and adds "Resv |S| QRV", QQIC and Number of Sources, then
+// the Source Addresses.
 
 #define IDEMIP_IGMP_OFF_TYPE 0u     ///< 8-bit Type
-#define IDEMIP_IGMP_OFF_MAX_RESP 1u ///< 8-bit Max Resp Time, in units of 1/10 second
+#define IDEMIP_IGMP_OFF_MAX_RESP 1u ///< 8-bit Max Resp Time, or the RFC 3376 Max Resp Code
 #define IDEMIP_IGMP_OFF_CKSUM 2u    ///< 16-bit Checksum
 #define IDEMIP_IGMP_OFF_GROUP 4u    ///< 32-bit Group Address
+#define IDEMIP_IGMP_OFF_QRV 8u      ///< 4-bit Resv, the S flag, and the 3-bit QRV
+#define IDEMIP_IGMP_OFF_QQIC 9u     ///< 8-bit QQIC
+#define IDEMIP_IGMP_OFF_NSRC 10u    ///< 16-bit Number of Sources (N)
+#define IDEMIP_IGMP_OFF_SOURCES 12u ///< the first 32-bit Source Address
+
+/** @brief RFC 3376 sec 4.1.6: the QRV is the low three bits of its octet. */
+#define IDEMIP_IGMP_QRV_MASK 0x07u
+
+/** @brief Octets of one IPv4 address in a Query or a Report. */
+#define IDEMIP_IGMP_ADDR_LEN 4u
 
 /**
- * @brief Octets of a message this version reads.
+ * @brief Octets of an IGMPv1 or IGMPv2 message.
  *
- * RFC 2236 sec 2.5: "As long as the Type is one that is recognized, an IGMPv2 implementation MUST
- * ignore anything past the first 8 octets while processing the packet.  However, the IGMP checksum is
+ * RFC 3376 sec 7.1: "IGMPv1 Query: length = 8 octets AND Max Resp Code field is zero", "IGMPv2 Query:
+ * length = 8 octets AND Max Resp Code field is non-zero". RFC 2236 sec 2.5: "the IGMP checksum is
  * always computed over the whole IP payload, not just over the first 8 octets."
  */
 #define IDEMIP_IGMP_MSG_LEN 8u
 
+/** @brief RFC 3376 sec 7.1: "IGMPv3 Query: length >= 12 octets". */
+#define IDEMIP_IGMP_V3_QUERY_LEN 12u
+
+// RFC 3376 sec 4.2 draws a Report as "Type = 0x22", Reserved, Checksum, Reserved, and "Number of Group
+// Records (M)", then the Group Records. Each record is "Record Type", "Aux Data Len", "Number of
+// Sources (N)", "Multicast Address", then the Source Addresses.
+
+#define IDEMIP_IGMP_OFF_V3_RESERVED 4u ///< 16-bit Reserved of a Report
+#define IDEMIP_IGMP_OFF_V3_NREC 6u     ///< 16-bit Number of Group Records (M)
+#define IDEMIP_IGMP_V3_REPORT_HDR 8u   ///< octets ahead of the first Group Record
+#define IDEMIP_IGMP_OFF_REC_TYPE 0u    ///< 8-bit Record Type
+#define IDEMIP_IGMP_OFF_REC_AUX 1u     ///< 8-bit Aux Data Len
+#define IDEMIP_IGMP_OFF_REC_NSRC 2u    ///< 16-bit Number of Sources (N)
+#define IDEMIP_IGMP_OFF_REC_ADDR 4u    ///< 32-bit Multicast Address
+#define IDEMIP_IGMP_REC_HDR 8u         ///< octets ahead of the first Source Address of a record
+
 /**
- * @brief What a message is (RFC 2236 sec 2.1).
+ * @brief The code at or above which RFC 3376 sec 4.1.1 and sec 4.1.7 read a field as "|1| exp | mant |".
  *
- * sec 2.1 names three types "of concern to the host-router interaction" and one more "for
- * backwards-compatibility with IGMPv1". "Unrecognized message types should be silently ignored."
+ * "If Max Resp Code >= 128, Max Resp Code represents a floating-point value", and the same for QQIC.
+ */
+#define IDEMIP_IGMP_CODE_EXP 128u
+
+/**
+ * @brief What a message is (RFC 2236 sec 2.1, RFC 3376 sec 4).
+ *
+ * RFC 2236 sec 2.1 names three types "of concern to the host-router interaction" and one more "for
+ * backwards-compatibility with IGMPv1". RFC 3376 sec 4 adds the "Version 3 Membership Report". RFC 2236
+ * sec 2.1: "Unrecognized message types should be silently ignored."
  */
 EMBED_ENUM_BYTE(IdemIpIgmpType,
-                IDEMIP_IGMP_TYPE_QUERY = 0x11u,     ///< Membership Query, General or Group-Specific
+                IDEMIP_IGMP_TYPE_QUERY = 0x11u,     ///< Membership Query, of any version
                 IDEMIP_IGMP_TYPE_REPORT_V1 = 0x12u, ///< Version 1 Membership Report (RFC 1112 Appendix I type 2)
                 IDEMIP_IGMP_TYPE_REPORT_V2 = 0x16u, ///< Version 2 Membership Report
                 IDEMIP_IGMP_TYPE_LEAVE = 0x17u,     ///< Leave Group
+                IDEMIP_IGMP_TYPE_REPORT_V3 = 0x22u, ///< Version 3 Membership Report
 );
 
 /**
- * @brief Where a message goes (RFC 2236 sec 9).
+ * @brief The type of a Group Record (RFC 3376 sec 4.2.12).
  *
- * sec 9: a General Query to ALL-SYSTEMS (224.0.0.1), a Group-Specific Query and a Membership Report
- * to the group itself, and a Leave Message to ALL-ROUTERS (224.0.0.2).
+ * A "Current-State Record" is MODE_IS_INCLUDE or MODE_IS_EXCLUDE, a "Filter-Mode-Change Record" is
+ * CHANGE_TO_INCLUDE_MODE or CHANGE_TO_EXCLUDE_MODE, and a "Source-List-Change Record" is
+ * ALLOW_NEW_SOURCES or BLOCK_OLD_SOURCES.
+ */
+EMBED_ENUM_BYTE(IdemIpIgmpRecord,
+                IDEMIP_IGMP_IS_IN = 1u, ///< MODE_IS_INCLUDE
+                IDEMIP_IGMP_IS_EX = 2u, ///< MODE_IS_EXCLUDE
+                IDEMIP_IGMP_TO_IN = 3u, ///< CHANGE_TO_INCLUDE_MODE
+                IDEMIP_IGMP_TO_EX = 4u, ///< CHANGE_TO_EXCLUDE_MODE
+                IDEMIP_IGMP_ALLOW = 5u, ///< ALLOW_NEW_SOURCES
+                IDEMIP_IGMP_BLOCK = 6u, ///< BLOCK_OLD_SOURCES
+);
+
+/**
+ * @brief Where a message goes (RFC 2236 sec 9, RFC 3376 sec 4.2.14).
+ *
+ * RFC 2236 sec 9: a General Query to ALL-SYSTEMS (224.0.0.1), a Group-Specific Query and a Membership
+ * Report to the group itself, and a Leave Message to ALL-ROUTERS (224.0.0.2). RFC 3376 sec 4.2.14:
+ * "Version 3 Reports are sent with an IP destination address of 224.0.0.22, to which all IGMPv3-capable
+ * multicast routers listen."
  */
 #define IDEMIP_IGMP_ALL_SYSTEMS 0xE0000001u
 #define IDEMIP_IGMP_ALL_ROUTERS 0xE0000002u
+#define IDEMIP_IGMP_V3_ROUTERS 0xE0000016u
 
 /**
  * @brief Milliseconds one unit of the Max Resp Time field stands for.
  *
- * RFC 2236 sec 2.2: the field "specifies the maximum allowed time before sending a responding report
- * in units of 1/10 second". A field value reaches milliseconds by multiplying, so no divide exists.
+ * RFC 3376 sec 4.1.1: the Max Resp Time "is represented in units of 1/10 second". A field value
+ * reaches milliseconds by a multiply, so no divide exists.
  */
 #define IDEMIP_IGMP_MAX_RESP_UNIT_MS 100u
 
 /**
  * @brief What an IGMPv1 Query's zero Max Response Time stands for.
  *
- * RFC 2236 sec 4: "The IGMPv1 router will send General Queries with the Max Response Time set to 0.
+ * RFC 3376 sec 7.2.1: "An IGMPv1 router will send General Queries with the Max Resp Code set to 0.
  * This MUST be interpreted as a value of 100 (10 seconds)."
  */
 #define IDEMIP_IGMP_V1_MAX_RESP 100u
@@ -107,16 +180,17 @@ EMBED_ENUM_BYTE(IdemIpIgmpType,
 // fragments must carry the option), Option class: 0 (control), Option number: 20 (decimal)",
 // "Length: 4", and value "0 - Router shall examine packet".
 
-#define IDEMIP_IGMP_RA_TYPE 0x94u  ///< the option type octet: copied flag set, class 0, number 20
-#define IDEMIP_IGMP_RA_LEN 4u      ///< the whole option, type and length octets included
-#define IDEMIP_IGMP_RA_VALUE 0x0000u ///< "0 - Router shall examine packet"
+#define IDEMIP_IGMP_RA_TYPE IDEMIP_IP4_OPT_RA    ///< the option type octet: copied flag set, class 0, number 20
+#define IDEMIP_IGMP_RA_LEN IDEMIP_IP4_OPT_RA_LEN ///< the whole option, type and length octets included
+#define IDEMIP_IGMP_RA_VALUE 0x0000u             ///< "0 - Router shall examine packet"
 
 /**
  * @brief What a group is doing on an interface (RFC 2236 sec 6).
  *
  * sec 6: "A host may be in one of three possible states with respect to any single IP multicast group
  * on any single network interface". Non-Member "is the initial state for all memberships on all
- * network interfaces; it requires no storage in the host", so a cleared entry is in it.
+ * network interfaces; it requires no storage in the host", so a cleared entry is in it. In IGMPv3 mode
+ * a member group reads Idle Member, since no RFC 2236 timer runs there.
  */
 EMBED_ENUM_BYTE(IdemIpIgmpState,
                 IDEMIP_IGMP_NON_MEMBER = 0,  ///< not a member of the group on the interface
@@ -125,52 +199,88 @@ EMBED_ENUM_BYTE(IdemIpIgmpState,
 );
 
 /**
+ * @brief The filter mode of an interface record, RFC 3376 sec 3.2.
+ *
+ * sec 5.1: the "non-existent" state "is considered to have a filter mode of INCLUDE and an empty
+ * source list", so INCLUDE is zero and a cleared entry holds it.
+ */
+EMBED_ENUM_BYTE(IdemIpIgmpMode,
+                IDEMIP_IGMP_INCLUDE = 0, ///< only the sources in the list
+                IDEMIP_IGMP_EXCLUDE,     ///< every source, since RFC 5790 keeps the list empty
+);
+
+/**
+ * @brief The Host Compatibility Mode of an interface (RFC 3376 sec 7.2.1).
+ *
+ * "This variable is kept per interface and is dependent on the version of General Queries heard on
+ * that interface as well as the Older Version Querier Present timers for the interface."
+ */
+EMBED_ENUM_BYTE(IdemIpIgmpVersion,
+                IDEMIP_IGMP_V1 = 1u, ///< the IGMPv1 Querier Present timer runs
+                IDEMIP_IGMP_V2 = 2u, ///< the IGMPv2 Querier Present timer runs and the IGMPv1 one does not
+                IDEMIP_IGMP_V3 = 3u, ///< "IGMPv3 (default)", and neither timer runs
+);
+
+/**
  * @brief What a membership call takes.
  *
- * RFC 2236 sec 3: on joining, a host "should immediately transmit an unsolicited Version 2 Membership
- * Report for that group", and sec 6 then starts a timer "chosen uniformly from the interval (0,
- * [Unsolicited Report Interval] ]".
- *
- * @var IgmpGroupArgs::group  the sec 2.4 Group Address, in host order
- * @var IgmpGroupArgs::rand   a random word the unsolicited report delay is drawn from
- * @var IgmpGroupArgs::now_ms the millisecond clock that delay is added to
- * @var IgmpGroupArgs::netif  the interface the membership is on
+ * @var IgmpGroupArgs::group   the Group Address, in host order
+ * @var IgmpGroupArgs::sources @c nsrc source addresses in host order, for an INCLUDE listen
+ * @var IgmpGroupArgs::source  the Source Address of an arriving datagram in host order, which find
+ *                             tests against an INCLUDE list. Zero tests nothing.
+ * @var IgmpGroupArgs::rand    a random word the unsolicited report delay is drawn from
+ * @var IgmpGroupArgs::now_ms  the millisecond clock that delay is added to
+ * @var IgmpGroupArgs::netif   the interface the membership is on
+ * @var IgmpGroupArgs::mode    the filter mode a listen asks for
+ * @var IgmpGroupArgs::nsrc    sources at @c sources
  */
 typedef struct
 {
     uint32_t group;
+    const uint32_t *sources;
+    uint32_t source;
     uint32_t rand;
     uint32_t now_ms;
     uint8_t netif;
+    IdemIpIgmpMode mode;
+    uint8_t nsrc;
 } IgmpGroupArgs;
 
 /**
- * @brief What an arriving Query takes (RFC 2236 sec 3).
+ * @brief What an arriving Query takes (RFC 2236 sec 3, RFC 3376 sec 5.2).
  *
- * sec 2.4: the Group Address field "is set to zero when sending a General Query, and set to the group
- * address being queried when sending a Group-Specific Query". sec 3 sets each timer "to a different
- * random value, using the highest clock granularity available on the host, selected from the range (0,
- * Max Response Time]".
+ * RFC 3376 sec 4.1.3: the Group Address field "is set to zero when sending a General Query". sec 7.1
+ * tells the versions apart by length and by the Max Resp Code.
  *
  * @var IgmpQueryArgs::group       the queried group, unread when @p general
- * @var IgmpQueryArgs::max_resp_ms the sec 2.2 Max Resp Time, already in milliseconds
- * @var IgmpQueryArgs::rand        a random word the delay over (0, Max Response Time] is drawn from
+ * @var IgmpQueryArgs::sources     @c nsrc Source Addresses of an IGMPv3 Query, where they lie, four
+ *                                 octets each in network order
+ * @var IgmpQueryArgs::max_resp_ms the Max Resp Time in milliseconds. For an IGMPv3 Query it is the sec
+ *                                 4.1.1 time that IgmpMsg.max_resp_ms decodes.
+ * @var IgmpQueryArgs::qqi_s       the sec 4.1.7 Querier's Query Interval in seconds, zero for none
+ * @var IgmpQueryArgs::rand        a random word the delay is drawn from
  * @var IgmpQueryArgs::now_ms      the millisecond clock the drawn delay is added to
+ * @var IgmpQueryArgs::nsrc        the sec 4.1.8 Number of Sources
  * @var IgmpQueryArgs::netif       the interface the Query arrived on
- * @var IgmpQueryArgs::general     the Group Address field was zero, so the Query "applies to all
- *                                 memberships on the interface from which the Query is received"
- * @var IgmpQueryArgs::v1          the Query was an IGMPv1 one, which sec 4 keeps a per-interface
- *                                 state variable for over [Version 1 Router Present Timeout]
+ * @var IgmpQueryArgs::qrv         the sec 4.1.6 QRV, zero for none
+ * @var IgmpQueryArgs::general     the Group Address field was zero
+ * @var IgmpQueryArgs::v1          the Query was an IGMPv1 one: 8 octets with a zero Max Resp Code
+ * @var IgmpQueryArgs::v3          the Query was at least 12 octets, an IGMPv3 Query
  */
 typedef struct
 {
     uint32_t group;
+    const uint8_t *sources;
     uint32_t max_resp_ms;
+    uint32_t qqi_s;
     uint32_t rand;
     uint32_t now_ms;
+    uint16_t nsrc;
     uint8_t netif;
+    uint8_t qrv;
     embed_bool general;
     embed_bool v1;
+    embed_bool v3;
 } IgmpQueryArgs;
 
 /**
@@ -178,8 +288,7 @@ typedef struct
  *
  * sec 3: "If the host receives another host's Report (version 1 or 2) while it has a timer running, it
  * stops its timer for the specified group and does not send a Report, in order to suppress duplicate
- * Reports", and sec 5 requires a v2 host to "allow its Membership Report to be suppressed by either a
- * Version 1 Membership Report or a Version 2 Membership Report".
+ * Reports".
  *
  * @var IgmpReportArgs::group the group the Report named
  * @var IgmpReportArgs::netif the interface it arrived on
@@ -190,11 +299,32 @@ typedef struct
     uint8_t netif;
 } IgmpReportArgs;
 
-/** @brief What a sweep takes: the millisecond clock every deadline is compared against. */
+/**
+ * @brief What a sweep takes.
+ *
+ * @var IgmpTickArgs::now_ms the millisecond clock every deadline is compared against
+ * @var IgmpTickArgs::rand   a random word, which an RFC 3376 sec 5.1 retransmission draws its next
+ *                           delay out of
+ */
 typedef struct
 {
     uint32_t now_ms;
+    uint32_t rand;
 } IgmpTickArgs;
+
+/**
+ * @brief Where @ref IgmpNs::write puts the Report.
+ *
+ * @var IgmpWriteArgs::out the IGMP message, from its Type octet
+ * @var IgmpWriteArgs::cap octets at @c out. RFC 3376 sec 4.2.16 sizes a Report by "the MTU of the
+ *                         network on which it will be sent", less the IPv4 header with its Router
+ *                         Alert option.
+ */
+typedef struct
+{
+    uint8_t *out;
+    size_t cap;
+} IgmpWriteArgs;
 
 /**
  * @brief The operands and results of a call, in the caller's borrow.
@@ -206,22 +336,32 @@ typedef struct
  * @var IgmpIo::query_args    the arriving Query
  * @var IgmpIo::report_args   another host's arriving Report
  * @var IgmpIo::tick_args     the clock a sweep ages against
+ * @var IgmpIo::write_args    where a write puts the Report
  * @var IgmpIo::status        what the call reports: OK, BUSY, or ERR
  * @var IgmpIo::group         the group address the call touched
+ * @var IgmpIo::dest          the Destination Address of the Report a write built, 224.0.0.22 by RFC
+ *                            3376 sec 4.2.14
+ * @var IgmpIo::out_len       octets a write put at @ref IgmpWriteArgs::out
  * @var IgmpIo::deadline_ms   when that group's report delay timer fires
  * @var IgmpIo::index         the entry the call touched, or IDEMIP_IGMP_NONE
- * @var IgmpIo::state         that group's sec 6 state
+ * @var IgmpIo::state         that group's RFC 2236 sec 6 state
+ * @var IgmpIo::mode          that group's RFC 3376 sec 3.2 filter mode
+ * @var IgmpIo::version       that interface's RFC 3376 sec 7.2.1 Host Compatibility Mode
+ * @var IgmpIo::nsrc          sources in that group's INCLUDE list
  * @var IgmpIo::netif         the interface that entry belongs to
- * @var IgmpIo::expired       report delay timers a sweep found due. The lowest-numbered entry among
- *                            them is the one the sweep fires, so a caller ticks again while this is
- *                            non-zero and each call hands it one group to report.
- * @var IgmpIo::last_reporter sec 6's "set flag that we were the last host to send a report for this
- *                            group"
- * @var IgmpIo::send_report   sec 6's "send report" for @ref IgmpIo::group, to the group itself
- * @var IgmpIo::send_leave    sec 6's "send leave" for @ref IgmpIo::group, to ALL-ROUTERS
- * @var IgmpIo::report_v1     the Report to send is a Version 1 one, which sec 4 decides from the
- *                            per-interface record of whether an IGMPv1 Query was heard within
- *                            [Version 1 Router Present Timeout]
+ * @var IgmpIo::expired       timers a sweep found due. The first of them is the one the sweep fires,
+ *                            so a caller ticks again while this is non-zero.
+ * @var IgmpIo::last_reporter RFC 2236 sec 6's "set flag that we were the last host to send a report
+ *                            for this group"
+ * @var IgmpIo::send_report   an IGMPv1 or IGMPv2 Report goes out for @ref IgmpIo::group, to the group
+ *                            itself
+ * @var IgmpIo::send_leave    an IGMPv2 Leave Group goes out for @ref IgmpIo::group, to ALL-ROUTERS
+ * @var IgmpIo::report_v1     the Report to send is a Version 1 one, which the IGMPv1 Host
+ *                            Compatibility Mode decides
+ * @var IgmpIo::send_v3       an IGMPv3 Report is owed on @ref IgmpIo::netif: call write before the
+ *                            next call into this table
+ * @var IgmpIo::more          the Report a write built holds part of a General Query response, and the
+ *                            next write holds more of it
  */
 typedef struct
 {
@@ -229,11 +369,17 @@ typedef struct
     IgmpQueryArgs query_args;
     IgmpReportArgs report_args;
     IgmpTickArgs tick_args;
+    IgmpWriteArgs write_args;
 
+    size_t out_len;
     uint32_t group;
+    uint32_t dest;
     uint32_t deadline_ms;
     IdemIpStatus status;
     IdemIpIgmpState state;
+    IdemIpIgmpMode mode;
+    IdemIpIgmpVersion version;
+    uint8_t nsrc;
     uint8_t index;
     uint8_t netif;
     uint8_t expired;
@@ -241,6 +387,8 @@ typedef struct
     embed_bool send_report;
     embed_bool send_leave;
     embed_bool report_v1;
+    embed_bool send_v3;
+    embed_bool more;
 } IgmpIo;
 
 // ---------------------------------------------------------------------------
@@ -262,52 +410,59 @@ typedef struct
 #define IDEMIP_IGMP_IO(w) ((IgmpIo *)(void *)((w) + IDEMIP_IGMP_OFF_IO))
 
 /**
- * @brief The group membership table, RFC 2236.
+ * @brief The group membership table, RFC 3376 with RFC 2236 and RFC 1112.
  *
  *   Igmp.clear(work);
  *   IDEMIP_IGMP_IO(work)->group_args.group = 0xE0000009u;
  *   IDEMIP_IGMP_IO(work)->group_args.netif = 0u;
  *   Igmp.join(work);
+ *   if (IDEMIP_IGMP_IO(work)->send_v3) { Igmp.write(work); ... }
  *   if (IDEMIP_IGMP_IO(work)->send_report) { ... }
  *
- * @c work is IDEMIP_IGMP_BORROW bytes the CALLER took, at an address it knows. It is
- * not held past the call, so nothing here aliases it. How those bytes are carved is
- * this module's and is never named here beyond the map above. The borrow IS the instance, so two
- * tables are two borrows and share not one byte.
+ * @c work is IDEMIP_IGMP_BORROW bytes the CALLER took, at an address it knows. It is not held past the
+ * call, so nothing here aliases it. The borrow IS the instance, so two tables are two borrows and
+ * share not one byte.
  *
  * Every member is `const`, and the struct holds no mutable state, so this symbol lives in rodata and
  * the module occupies no RAM of its own.
  *
  * A borrow is refused until @ref IgmpNs::clear has run on it: clear zeroes the context and the table
- * and leaves the mark that says these bytes are this module's. It does not touch the operand block.
+ * and leaves the mark that says these bytes are this module's. It does not touch the operand block. A
+ * cleared interface is in IGMPv3 mode, the RFC 3376 sec 7.2.1 default.
  *
- * Nothing here blocks. A table with no free entry reports IDEMIP_BUSY, since an entry frees when a
- * membership is dropped. A bad argument, an uncleared borrow or a group that is not joined reports
- * IDEMIP_ERR.
+ * Nothing here blocks. A table with no free entry, or a source change that the RFC 3376 sec 5.1
+ * retransmission state has no room for, reports IDEMIP_BUSY, since both free with time. A bad
+ * argument, an uncleared borrow or a group that is not joined reports IDEMIP_ERR.
  *
  * An arriving Query or Report the host holds no membership for reports IDEMIP_OK with
  * @ref IgmpIo::index at IDEMIP_IGMP_NONE. RFC 2236 sec 6 ignores both "for memberships in the
- * Non-Member state" rather than refusing them, so the call completed and changed nothing.
+ * Non-Member state" and does not refuse them, so the call completed and changed nothing.
+ *
+ * The interface record is the caller's to derive from its sockets, by the RFC 3376 sec 3.2 rules: the
+ * union of every INCLUDE list, or EXCLUDE when any socket holds EXCLUDE. RFC 5790 sec 3.1 keeps that
+ * EXCLUDE list empty.
  *
  * @var IgmpNs::clear     zero the context and the group table, and mark the borrow cleared
- * @var IgmpNs::join      sec 6's "join group", which "may occur only in the Non-Member state"
- * @var IgmpNs::leave     sec 6's "leave group", which "may occur only in the Delaying Member and Idle
- *                        Member states"
- * @var IgmpNs::find      the entry for a group on an interface, and its state and deadline
- * @var IgmpNs::query_in  sec 6's "query received": set the report delay timers the Query applies to
- * @var IgmpNs::report_in sec 6's "report received", which suppresses this node's own Report
- * @var IgmpNs::tick      sec 6's "timer expired": fire every report delay timer that has passed, and
- *                        age the sec 4 record of an IGMPv1 Querier
+ * @var IgmpNs::join      one more holder of the (*,G) join, EXCLUDE with no source
+ * @var IgmpNs::leave     one less holder of it, and with none left, delete the record
+ * @var IgmpNs::listen    set the RFC 3376 sec 3.2 interface record a group holds
+ * @var IgmpNs::find      the entry for a group on an interface, and whether it takes a source
+ * @var IgmpNs::query_in  a Query arrived: set the timers it applies to
+ * @var IgmpNs::report_in another host's IGMPv1 or IGMPv2 Report arrived, which suppresses this node's
+ * @var IgmpNs::tick      fire one due timer, and count every timer due
+ * @var IgmpNs::write     build the IGMPv3 Report the last call owes
  */
 typedef struct
 {
     void (*const clear)(uint8_t *work);
     void (*const join)(uint8_t *work);
     void (*const leave)(uint8_t *work);
+    void (*const listen)(uint8_t *work);
     void (*const find)(uint8_t *work);
     void (*const query_in)(uint8_t *work);
     void (*const report_in)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const write)(uint8_t *work);
 } IgmpNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -316,10 +471,12 @@ typedef struct
 void idemip_igmp_clear(uint8_t *work);
 void idemip_igmp_join(uint8_t *work);
 void idemip_igmp_leave(uint8_t *work);
+void idemip_igmp_listen(uint8_t *work);
 void idemip_igmp_find(uint8_t *work);
 void idemip_igmp_query_in(uint8_t *work);
 void idemip_igmp_report_in(uint8_t *work);
 void idemip_igmp_tick(uint8_t *work);
+void idemip_igmp_write(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -334,27 +491,66 @@ void idemip_igmp_tick(uint8_t *work);
 EMBED_TABLE_STORAGE IgmpNs Igmp EMBED_UNUSED = {.clear = idemip_igmp_clear,
                                                 .join = idemip_igmp_join,
                                                 .leave = idemip_igmp_leave,
+                                                .listen = idemip_igmp_listen,
                                                 .find = idemip_igmp_find,
                                                 .query_in = idemip_igmp_query_in,
                                                 .report_in = idemip_igmp_report_in,
-                                                .tick = idemip_igmp_tick};
+                                                .tick = idemip_igmp_tick,
+                                                .write = idemip_igmp_write};
+
+/**
+ * @brief The fields RFC 3376 sec 4.1 adds to a Query.
+ *
+ * Each read is valid only over a Query of at least IDEMIP_IGMP_V3_QUERY_LEN octets, and @c sources only
+ * over the Number of Sources it carries.
+ */
+typedef struct
+{
+    uint32_t (*max_resp_ms)(const uint8_t *m);
+    uint8_t (*qrv)(const uint8_t *m);
+    uint32_t (*qqi_s)(const uint8_t *m);
+    uint16_t (*nsrc)(const uint8_t *m);
+    const uint8_t *(*sources)(const uint8_t *m);
+} IgmpMsgNs;
+EMBED_TABLE_LAYOUT(IgmpMsgNs, max_resp_ms, qrv, qqi_s, nsrc, sources);
+
+uint32_t idemip_igmp_msg_max_resp_ms(const uint8_t *m);
+uint8_t idemip_igmp_msg_qrv(const uint8_t *m);
+uint32_t idemip_igmp_msg_qqi_s(const uint8_t *m);
+uint16_t idemip_igmp_msg_nsrc(const uint8_t *m);
+const uint8_t *idemip_igmp_msg_sources(const uint8_t *m);
+
+/** @brief The IGMPv3 Query reads. static const, like every other module's namespace. */
+EMBED_TABLE_STORAGE IgmpMsgNs IgmpMsg EMBED_UNUSED = {
+    .max_resp_ms = idemip_igmp_msg_max_resp_ms,
+    .qrv = idemip_igmp_msg_qrv,
+    .qqi_s = idemip_igmp_msg_qqi_s,
+    .nsrc = idemip_igmp_msg_nsrc,
+    .sources = idemip_igmp_msg_sources,
+};
+
 // RFC 2236 sec 2 draws Type, Max Resp Time and Checksum above the 32-bit Group Address, which is the 8
 // octets sec 2.5 bounds the processed part of a message at.
 EMBED_STATIC_ASSERT(IDEMIP_IGMP_OFF_GROUP + 4u == IDEMIP_IGMP_MSG_LEN,
                     "the RFC 2236 sec 2 fields must sum to the 8 octets sec 2.5 processes");
 
+// RFC 3376 sec 4.1: "the IGMP fields up to including the Number of Sources (N) field consume 12 octets".
+EMBED_STATIC_ASSERT(IDEMIP_IGMP_OFF_NSRC + 2u == IDEMIP_IGMP_V3_QUERY_LEN &&
+                        IDEMIP_IGMP_OFF_SOURCES == IDEMIP_IGMP_V3_QUERY_LEN,
+                    "the RFC 3376 sec 4.1 fields must sum to 12 octets ahead of the sources");
+
 // RFC 2113 sec 2.1: the type octet is the copied flag over class 0 and option number 20.
 EMBED_STATIC_ASSERT(IDEMIP_IGMP_RA_TYPE == (0x80u | 20u),
                     "RFC 2113 sec 2.1: Router Alert is copied flag 1, option class 0, option number 20");
 
-// sec 4 reads a zero Max Response Time as 100 units, and sec 8.3's default Query Response Interval is
-// the same 100, which is the 10 seconds both name.
+// RFC 3376 sec 7.2.1 reads a zero Max Resp Code as 100 units, which is the 10 seconds it names.
 EMBED_STATIC_ASSERT(IDEMIP_IGMP_V1_MAX_RESP *IDEMIP_IGMP_MAX_RESP_UNIT_MS == 10000u,
-                    "RFC 2236 sec 4: a zero Max Response Time is \"a value of 100 (10 seconds)\"");
+                    "RFC 3376 sec 7.2.1: a zero Max Resp Code is \"a value of 100 (10 seconds)\"");
 
-// RFC 2236 sec 9 sends a General Query to ALL-SYSTEMS and a Leave to ALL-ROUTERS, both in 224/4.
+// RFC 2236 sec 9 and RFC 3376 sec 4.2.14 send to ALL-SYSTEMS, ALL-ROUTERS and 224.0.0.22, all in 224/4.
 EMBED_STATIC_ASSERT((IDEMIP_IGMP_ALL_SYSTEMS & 0xF0000000u) == 0xE0000000u &&
-                        (IDEMIP_IGMP_ALL_ROUTERS & 0xF0000000u) == 0xE0000000u,
+                        (IDEMIP_IGMP_ALL_ROUTERS & 0xF0000000u) == 0xE0000000u &&
+                        (IDEMIP_IGMP_V3_ROUTERS & 0xF0000000u) == 0xE0000000u,
                     "RFC 1112 sec 4: a host group address is class D, the high four bits 1110");
 
 // An entry index and the result member that carries it are one octet, so a count at or above the

@@ -166,7 +166,8 @@ the interface table, and a loopback interface (RFC 1122 sec 3.2.1.3, RFC 4291 se
 (RFC 1122 sec 3.3.1), forwarding (RFC 1812 sec 5.2.1.2), fragmentation (RFC 791 sec 3.2) and
 reassembly by the RFC 815 hole list, Path MTU Discovery (RFC 1191), ARP (RFC 826) with its
 translation table, Address Conflict Detection (RFC 5227), Link-Local addressing (RFC 3927), ICMP
-(RFC 792) under the RFC 1122 sec 3.2.2 origination rules, IGMPv2 (RFC 2236), and DHCP (RFC 2131).
+(RFC 792) under the RFC 1122 sec 3.2.2 origination rules, IGMPv3 (RFC 3376, with the RFC 5790
+lightweight model) over IGMPv2 (RFC 2236), and DHCP (RFC 2131).
 
 **IPv6.** The header and its extension chain (RFC 8200 sec 3), addresses (RFC 4291 sec 2) with the
 zones of RFC 4007, default address selection (RFC 6724), forwarding, fragmentation and reassembly

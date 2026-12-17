@@ -71,10 +71,11 @@ def vlan(dst, src, ethertype, vid, pcp=0):
     return dst + src + struct.pack("!HHH", ETHERTYPE_VLAN, tci, ethertype)
 
 
-def ip4(proto, payload, src=REMOTE_IP4, dst=LOCAL_IP4, ident=0x1234, flags=0, offset=0, ttl=64):
-    total = 20 + len(payload)
+def ip4(proto, payload, src=REMOTE_IP4, dst=LOCAL_IP4, ident=0x1234, flags=0, offset=0, ttl=64, options=b""):
+    total = 20 + len(options) + len(payload)
     frag = (flags << 13) | offset
-    head = struct.pack("!BBHHHBBH", 0x45, 0, total, ident, frag, ttl, proto, 0) + src + dst
+    ver_ihl = 0x40 | (5 + len(options) // 4)
+    head = struct.pack("!BBHHHBBH", ver_ihl, 0, total, ident, frag, ttl, proto, 0) + src + dst + options
     head = head[:10] + struct.pack("!H", ones_complement(head)) + head[12:]
     return head + payload
 
@@ -155,10 +156,22 @@ def seeds():
                      eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4) + second),
               "RFC 791 sec 3.2: two fragments of one datagram, the second completing it"))
 
+    all_systems = bytes.fromhex("e0000001")
     s.append(("ip4_igmp_query",
               record(eth(bytes.fromhex("01005e000001"), REMOTE_MAC, ETHERTYPE_IPV4)
-                     + ip4(2, icmp4(0x11, 0, 0) + b"\x00" * 0, ttl=1)),
+                     + ip4(2, icmp4(0x11, 0, 0), dst=all_systems, ttl=1)),
               "RFC 2236 sec 2.1: a Membership Query, whose checksum sec 2.3 says MUST be verified"))
+
+    # RFC 3376 sec 4.1: a Group-and-Source-Specific Query with one source, behind the RFC 2113 Router
+    # Alert that sec 9.1 has a host ask for.
+    group = bytes.fromhex("e0000102")
+    v3_rest = struct.unpack("!I", group)[0]
+    v3_body = struct.pack("!BBH", 0x02, 125, 1) + bytes.fromhex("0a000001")
+    s.append(("ip4_igmpv3_query",
+              record(eth(bytes.fromhex("01005e000102"), REMOTE_MAC, ETHERTYPE_IPV4)
+                     + ip4(2, icmp4(0x11, 10, v3_rest, v3_body), dst=group, ttl=1,
+                           options=b"\x94\x04\x00\x00")),
+              "RFC 3376 sec 4.1: an IGMPv3 Query with a source list, which sec 7.1 tells apart by length"))
 
     # RFC 1042: the same datagram behind an 802.3 length and a SNAP header.
     payload = ip4(17, udp(b"snap"))

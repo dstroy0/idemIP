@@ -113,9 +113,9 @@ EMBED_BEGIN_DECLS
 // One bit per action. A caller acts on the set and nothing else: no entry here sends a frame,
 // signals a user, or returns a descriptor to the ring.
 
-#define IDEMIP_DISPATCH_ACT_SEND (1u << 0)    ///< @ref DispatchIo::out_len octets were built at @c out
-#define IDEMIP_DISPATCH_ACT_DELIVER (1u << 1) ///< the payload named below goes to the pcb named below
-#define IDEMIP_DISPATCH_ACT_PINNED (1u << 2)  ///< a unit retained the frame: do NOT return the descriptor
+#define IDEMIP_DISPATCH_ACT_SEND (1u << 0)        ///< @ref DispatchIo::out_len octets were built at @c out
+#define IDEMIP_DISPATCH_ACT_DELIVER (1u << 1)     ///< the payload named below goes to the pcb named below
+#define IDEMIP_DISPATCH_ACT_PINNED (1u << 2)      ///< a unit retained the frame: do NOT return the descriptor
 #define IDEMIP_DISPATCH_ACT_REASSEMBLED (1u << 3) ///< a datagram completed; walk it out of the reassembler
 #define IDEMIP_DISPATCH_ACT_FORWARD (1u << 4)     ///< not for this host, and the caller routes it
 #define IDEMIP_DISPATCH_ACT_USER (1u << 5)        ///< signal the user, as the protocol unit asked
@@ -224,7 +224,7 @@ EMBED_ENUM_BYTE(IdemIpDispatchPcb,
  *                                 places a Destination Address against
  * @var DispatchBindArgs::ip4_reass the RFC 791 sec 3.2 reassembler
  * @var DispatchBindArgs::icmp_in  the RFC 792 receiver
- * @var DispatchBindArgs::igmp     the RFC 2236 group table
+ * @var DispatchBindArgs::igmp     the RFC 3376 and RFC 2236 group table
  * @var DispatchBindArgs::ip6_addr the RFC 4291 sec 2.7.1 solicited-node form, which the destination
  *                                 test builds from each of the interface's own addresses
  * @var DispatchBindArgs::ip6_reass the RFC 8200 sec 4.5 reassembler
@@ -437,11 +437,9 @@ typedef struct
 #define IDEMIP_DISPATCH_OFF_IF IDEMIP_DISPATCH_CTX_BYTES ///< IDEMIP_NETIF_COUNT interface rows
 
 /** @brief IDEMIP_TCP_PCBS aggregation rows, one per Transmission Control Block. */
-#define IDEMIP_DISPATCH_OFF_PCB                                                                                        \
-    (IDEMIP_DISPATCH_OFF_IF + (IDEMIP_NETIF_COUNT << IDEMIP_DISPATCH_IF_ENTRY_SHIFT))
+#define IDEMIP_DISPATCH_OFF_PCB (IDEMIP_DISPATCH_OFF_IF + (IDEMIP_NETIF_COUNT << IDEMIP_DISPATCH_IF_ENTRY_SHIFT))
 
-#define IDEMIP_DISPATCH_OFF_END                                                                                        \
-    (IDEMIP_DISPATCH_OFF_PCB + (IDEMIP_TCP_PCBS << IDEMIP_DISPATCH_PCB_ENTRY_SHIFT))
+#define IDEMIP_DISPATCH_OFF_END (IDEMIP_DISPATCH_OFF_PCB + (IDEMIP_TCP_PCBS << IDEMIP_DISPATCH_PCB_ENTRY_SHIFT))
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_DISPATCH_IO(w) ((DispatchIo *)(void *)((w) + IDEMIP_DISPATCH_OFF_IO))

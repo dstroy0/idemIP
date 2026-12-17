@@ -1122,9 +1122,8 @@ void test_the_unspecified_source_an_address_request_carries_still_arrives(void)
     TEST_ASSERT_EQUAL_UINT16(pcb, IDEMIP_DISPATCH_IO(work_a)->pcb);
 }
 
-// --- IGMP, RFC 2236 ----------------------------------------------------------
-// The IGMP borrow was bound here from the start and no case ever fed it a message, which is how a
-// missing MUST survived: an unexercised path cannot fail.
+// --- IGMP, RFC 3376 and RFC 2236 -------------------------------------------
+// These cases feed the bound IGMP borrow real messages, so each MUST on the path runs at least once.
 
 #if IDEMIP_ENABLE_IPV4
 
@@ -1139,6 +1138,32 @@ static size_t build_igmp(uint8_t *f, size_t off, uint8_t type, uint8_t max_resp,
     idemip_wr32(m + IDEMIP_IGMP_OFF_GROUP, group);
     idemip_wr16(m + IDEMIP_IGMP_OFF_CKSUM, idemip_cksum(m, IDEMIP_IGMP_MSG_LEN));
     return off + IDEMIP_IGMP_MSG_LEN;
+}
+
+// An IPv4 header at off with the RFC 2113 Router Alert in its one option word, which RFC 3376 sec 9.1
+// has a host ask of every IGMPv2 and IGMPv3 Query.
+static size_t build_ip4_ra(uint8_t *f, size_t off, uint32_t dst, size_t payload_len)
+{
+    const size_t end = build_ip4(f, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, dst, payload_len + 4u, 0u);
+    uint8_t *h = f + off;
+    idemip_ip4_set_ver_ihl(h, (uint8_t)(IDEMIP_IP4_IHL_MIN + 1u));
+    h[end - off] = (uint8_t)IDEMIP_IP4_OPT_RA;
+    h[end - off + 1u] = (uint8_t)IDEMIP_IP4_OPT_RA_LEN;
+    h[end - off + 2u] = 0u;
+    h[end - off + 3u] = 0u;
+    idemip_ip4_recksum(h);
+    return end + 4u;
+}
+
+// An IGMPv2 General Query to 224.0.0.1, with the Router Alert, which puts interface 0 in the RFC 3376
+// sec 7.2.1 IGMPv2 mode.
+static void igmp_v2_general_query(void)
+{
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4_ra(g_frame, off, IDEMIP_IGMP_ALL_SYSTEMS, IDEMIP_IGMP_MSG_LEN);
+    const size_t end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
 }
 
 static void join_group(uint32_t group)
@@ -1157,11 +1182,61 @@ void test_an_igmp_query_with_a_good_checksum_is_processed(void)
     join_group(0xE0000102u);
 
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, 0xE0000102u, IDEMIP_IGMP_MSG_LEN, 0u);
+    off = build_ip4_ra(g_frame, off, 0xE0000102u, IDEMIP_IGMP_MSG_LEN);
     size_t end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, 0xE0000102u);
 
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
+    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
+}
+
+// RFC 3376 sec 9.1: "Hosts SHOULD ignore v2 or v3 Queries without the Router-Alert option", and "Hosts
+// SHOULD ignore v1, v2 or v3 General Queries sent to a multicast address other than 224.0.0.1". An
+// IGMPv1 Query carries no Router Alert, so the first rule does not reach it.
+void test_an_igmp_query_the_rfc_3376_security_rules_ignore_reaches_no_table(void)
+{
+    join_group(0xE0000102u);
+
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, 0xE0000102u, IDEMIP_IGMP_MSG_LEN, 0u);
+    size_t end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, 0xE0000102u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop, "silently ignored");
+    TEST_ASSERT_FALSE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u,
+                              "an IGMPv2 Query with no Router Alert reached the table");
+
+    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, IDEMIP_IGMP_ALL_SYSTEMS, IDEMIP_IGMP_MSG_LEN, 0u);
+    end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 0u, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u,
+                             "an IGMPv1 Query needs no Router Alert");
+
+    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4_ra(g_frame, off, 0xE0000102u, IDEMIP_IGMP_MSG_LEN);
+    end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_FALSE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u,
+                              "a General Query to a group other than 224.0.0.1 reached the table");
+}
+
+// RFC 3376 sec 7.1: "Query messages that do not match any of the above conditions (e.g., a Query of
+// length 10 octets) MUST be silently ignored."
+void test_an_igmp_query_of_ten_octets_is_silently_ignored(void)
+{
+    join_group(0xE0000102u);
+    const size_t msg_len = IDEMIP_IGMP_MSG_LEN + 2u;
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4_ra(g_frame, off, 0xE0000102u, msg_len);
+    uint8_t *m = g_frame + off;
+    mmgr_buf_zero(m, msg_len);
+    m[IDEMIP_IGMP_OFF_TYPE] = (uint8_t)IDEMIP_IGMP_TYPE_QUERY;
+    m[IDEMIP_IGMP_OFF_MAX_RESP] = 100u;
+    idemip_wr32(m + IDEMIP_IGMP_OFF_GROUP, 0xE0000102u);
+    idemip_wr16(m + IDEMIP_IGMP_OFF_CKSUM, idemip_cksum(m, msg_len));
+    input(work_a, off + msg_len, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
+    TEST_ASSERT_FALSE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
 }
 
 // The report delay a Query arms, and where it comes from. RFC 2236 sec 3: "When a host receives a
@@ -1172,11 +1247,9 @@ void test_an_igmp_query_with_a_good_checksum_is_processed(void)
 // Reports". A delay every member of the group draws independently is what lets the first
 // Report suppress the rest, which is the whole of sec 3's suppression rule.
 //
-// The word that value comes out of is DispatchInputArgs::rand, and this path took now_ms instead.
-// A monotonic count is not a random value: it is the same on every host that has been up as long,
-// it never decreases, and igmp_draw scales by its HIGH half - the half that moves once every 65.536
-// seconds - so a ten-second Max Response Time came out as 1 ms for the first seven minutes of
-// uptime, 202 ms after a day, and reached ten seconds only after 49.7 days of it.
+// The value comes out of DispatchInputArgs::rand and never out of now_ms. A monotonic count is not a
+// random value: it is the same on every host with the same uptime, and it never decreases. igmp_draw
+// scales by its high half, which moves once every 65.536 seconds.
 static uint32_t igmp_deadline(uint32_t group)
 {
     IgmpIo *ig = IDEMIP_IGMP_IO(igmp_mem);
@@ -1213,11 +1286,12 @@ void test_the_igmp_report_delay_is_drawn_from_the_random_word_and_not_the_clock(
     const uint32_t group = 0xE0000102u;
     const uint32_t max_resp_ms = 100u * IDEMIP_IGMP_MAX_RESP_UNIT_MS; // sec 2.2, in units of 1/10 s
 
-    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, group, IDEMIP_IGMP_MSG_LEN, 0u);
-    const size_t end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, group);
-
     join_group(group);
+    igmp_v2_general_query();
+
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4_ra(g_frame, off, group, IDEMIP_IGMP_MSG_LEN);
+    const size_t end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, group);
 
     // Two Queries, one clock, two words. input() holds now_ms at 1000 for every case in this file,
     // so anything the clock decided would be equal across the pair.
@@ -1244,6 +1318,89 @@ void test_the_igmp_report_delay_is_drawn_from_the_random_word_and_not_the_clock(
                              "not being spread, and every member answers at once");
 }
 
+// One RFC 3376 sec 4.1 Query at off: the Max Resp Code, the Group Address, a QRV of 2, a QQIC of 125,
+// the Number of Sources, and the sources that follow it, with the checksum over the whole message.
+static size_t build_igmp_v3(uint8_t *f, size_t off, uint32_t group, uint16_t nsrc, const uint32_t *sources,
+                            uint8_t carried)
+{
+    uint8_t *m = f + off;
+    const size_t len = (size_t)IDEMIP_IGMP_V3_QUERY_LEN + ((size_t)carried * IDEMIP_IGMP_ADDR_LEN);
+    mmgr_buf_zero(m, len);
+    m[IDEMIP_IGMP_OFF_TYPE] = (uint8_t)IDEMIP_IGMP_TYPE_QUERY;
+    m[IDEMIP_IGMP_OFF_MAX_RESP] = 10u;
+    idemip_wr32(m + IDEMIP_IGMP_OFF_GROUP, group);
+    m[IDEMIP_IGMP_OFF_QRV] = 2u;
+    m[IDEMIP_IGMP_OFF_QQIC] = 125u;
+    idemip_wr16(m + IDEMIP_IGMP_OFF_NSRC, nsrc);
+    for (uint8_t i = 0u; i < carried; i++)
+    {
+        idemip_wr32(m + IDEMIP_IGMP_OFF_SOURCES + ((size_t)i * IDEMIP_IGMP_ADDR_LEN), sources[i]);
+    }
+    idemip_wr16(m + IDEMIP_IGMP_OFF_CKSUM, idemip_cksum(m, len));
+    return off + len;
+}
+
+// RFC 3376 sec 7.1: "IGMPv3 Query: length >= 12 octets". Its sources reach the table, and sec 5.2 arms
+// the group timer inside the Max Resp Time, here 1 s. A Number of Sources past the message is a short
+// message, and it drops.
+void test_an_igmpv3_query_reaches_the_table_with_its_sources(void)
+{
+    const uint32_t group = 0xE0000102u;
+    const uint32_t source = 0x0A000001u;
+    join_group(group);
+
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4_ra(g_frame, off, group, IDEMIP_IGMP_V3_QUERY_LEN + IDEMIP_IGMP_ADDR_LEN);
+    size_t end = build_igmp_v3(g_frame, off, group, 1u, &source, 1u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
+    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
+    const uint32_t deadline = igmp_deadline(group);
+    TEST_ASSERT_TRUE_MESSAGE(deadline > 1000u && deadline <= 2000u, "outside (0, Max Resp Time]");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(igmp_mem)->version);
+
+    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4_ra(g_frame, off, group, IDEMIP_IGMP_V3_QUERY_LEN);
+    end = build_igmp_v3(g_frame, off, group, 1u, &source, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_DISPATCH_IO(work_a)->drop,
+                                  "a source the message does not carry was read");
+}
+
+#if IDEMIP_ENABLE_UDP
+// RFC 3376 sec 3.2: a socket's INCLUDE list names the sources it takes from the group. The datagram's
+// Source Address is what the group table tests.
+void test_a_group_datagram_from_a_source_the_include_list_lacks_is_not_ours(void)
+{
+    const uint32_t group = 0xE0000102u;
+    const uint32_t source = 0x0A000009u;
+    IgmpIo *ig = IDEMIP_IGMP_IO(igmp_mem);
+    ig->group_args.group = group;
+    ig->group_args.netif = 0u;
+    ig->group_args.mode = IDEMIP_IGMP_INCLUDE;
+    ig->group_args.sources = &source;
+    ig->group_args.nsrc = 1u;
+    Igmp.listen(igmp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
+
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, group, IDEMIP_UDP_HDR_LEN, 0u);
+    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    seal_udp4(g_frame, off, REMOTE_IP4, group);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_DISPATCH_IO(work_a)->drop,
+                                  "a source the INCLUDE list does not name was taken");
+
+    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, source, group, IDEMIP_UDP_HDR_LEN, 0u);
+    end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    seal_udp4(g_frame, off, source, group);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_DISPATCH_IO(work_a)->drop != IDEMIP_DISPATCH_DROP_IP_ADDRESS,
+                             "the source the INCLUDE list names was refused");
+}
+#endif // IDEMIP_ENABLE_UDP
+
 // RFC 2236 sec 2.5: "As long as the Type is one that is recognized, an IGMPv2 implementation MUST
 // ignore anything past the first 8 octets while processing the packet. However, the IGMP checksum is
 // always computed over the whole IP payload, not just over the first 8 octets", and sec 2.3: "The
@@ -1253,14 +1410,15 @@ void test_an_igmp_message_longer_than_eight_octets_sums_over_the_whole_payload(v
 {
     join_group(0xE0000102u);
 
-    // Twelve octets, the extra four sec 2.5 has a recognized Type ignore, with the sum over all of
-    // them the way sec 2.3 requires.
+    // A Version 2 Report of twelve octets, the extra four sec 2.5 has a recognized Type ignore, with
+    // the sum over all of them the way sec 2.3 requires. A Query of twelve octets is an IGMPv3 Query
+    // by RFC 3376 sec 7.1, so a Report carries the case.
     const size_t msg_len = IDEMIP_IGMP_MSG_LEN + 4u;
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, 0xE0000102u, msg_len, 0u);
     uint8_t *m = g_frame + off;
-    m[IDEMIP_IGMP_OFF_TYPE] = (uint8_t)IDEMIP_IGMP_TYPE_QUERY;
-    m[IDEMIP_IGMP_OFF_MAX_RESP] = 100u;
+    m[IDEMIP_IGMP_OFF_TYPE] = (uint8_t)IDEMIP_IGMP_TYPE_REPORT_V2;
+    m[IDEMIP_IGMP_OFF_MAX_RESP] = 0u;
     idemip_wr16(m + IDEMIP_IGMP_OFF_CKSUM, 0u);
     idemip_wr32(m + IDEMIP_IGMP_OFF_GROUP, 0xE0000102u);
     fill_bytes(m + IDEMIP_IGMP_MSG_LEN, 0xA5, 4u);
@@ -1321,8 +1479,7 @@ void test_an_igmp_report_from_another_host_reaches_the_group_table(void)
         // A General Query arms this host's own delayed Report for the group.
         mmgr_buf_zero(g_frame, sizeof g_frame);
         size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-        const uint32_t all_systems = IDEMIP_IGMP_ALL_SYSTEMS;
-        off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, all_systems, IDEMIP_IGMP_MSG_LEN, 0u);
+        off = build_ip4_ra(g_frame, off, IDEMIP_IGMP_ALL_SYSTEMS, IDEMIP_IGMP_MSG_LEN);
         size_t end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, 0u);
         input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IGMP_DELAYING_MEMBER, igmp_state(0xE0000102u),
@@ -1468,7 +1625,7 @@ void test_the_all_hosts_group_is_this_node_s_whether_or_not_it_joined_one(void)
     join_group(0xE0000102u);
 
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, IDEMIP_IGMP_ALL_SYSTEMS, IDEMIP_IGMP_MSG_LEN, 0u);
+    off = build_ip4_ra(g_frame, off, IDEMIP_IGMP_ALL_SYSTEMS, IDEMIP_IGMP_MSG_LEN);
     size_t end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, 0u); // group zero: General
 
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);

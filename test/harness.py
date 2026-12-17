@@ -255,9 +255,8 @@ def generate_runner(suite_dir, unity_rb):
     return out
 
 
-# A suite that binds a dependency and never drives it looks covered and is not. test_dispatch bound
-# the IGMP borrow from the day it was written and no case ever fed it a message, so RFC 2236
-# sec 2.3's "the checksum MUST be verified" went missing for a whole phase behind a green suite.
+# A suite that binds a dependency and never drives it looks covered and is not. A MUST on a path that
+# no case feeds a message can be absent while the suite stays green.
 BIND_DEP = re.compile(r"bind_args\.(\w+)\s*=\s*(\w+_mem)\b")
 
 
@@ -266,8 +265,8 @@ def _is_setup_use(line, mem):
 
     Those three are how a dependency is made ready, not how it is exercised, and a suite that does
     only them has bound a unit it never asks anything of. Where the setup lives does not matter:
-    test_dispatch clears in a wire_units() helper rather than in setUp, so keying on the function
-    would have missed exactly the case this check exists for.
+    a suite can clear in a helper such as wire_units() and not in setUp, so the test keys on the
+    line and not on the function.
     """
     esc = re.escape(mem)
     if re.search(r"\b(static|uint8_t)\b.*\b" + esc + r"\b\s*\[", line):
@@ -316,9 +315,7 @@ def cmd_deps(a):
         "  ASSERTS anything about the dependency's own state, so a defect in the interaction\n"
         "  between the two is invisible either way.\n"
         "\n"
-        "  test_dispatch bound the IGMP borrow this way from the day it was written. No case ever\n"
-        "  fed it a message, RFC 2236 sec 2.3's 'the checksum MUST be verified' was simply absent,\n"
-        "  and the suite was green throughout.\n"
+        "  A MUST on a path that no case feeds a message can be absent while the suite is green.\n"
         "\n"
         "  Fix one of two ways: drive it and assert its state, or stop binding it so the suite\n"
         "  says what it tests." % bad

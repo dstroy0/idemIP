@@ -79,9 +79,11 @@ typedef struct
     uint16_t (*payload_len)(const uint8_t *h);
     const uint8_t *(*options)(const uint8_t *h);
     size_t (*options_len)(const uint8_t *h);
+    embed_bool (*router_alert)(const uint8_t *h);
 } Ip4ReadNs;
 EMBED_TABLE_LAYOUT(Ip4ReadNs, version, ihl, hdr_len, tos, total_len, id, flags_frag, reserved, df, mf, frag_units,
-                   frag_offset_bytes, is_fragment, ttl, proto, cksum, src, dst, payload_len, options, options_len);
+                   frag_offset_bytes, is_fragment, ttl, proto, cksum, src, dst, payload_len, options, options_len,
+                   router_alert);
 
 /** @brief Writing a field into a header, in network order, and sealing one. */
 typedef struct
@@ -157,6 +159,7 @@ uint32_t idemip_ip4_dst(const uint8_t *h);
 uint16_t idemip_ip4_payload_len(const uint8_t *h);
 const uint8_t *idemip_ip4_options(const uint8_t *h);
 size_t idemip_ip4_options_len(const uint8_t *h);
+embed_bool idemip_ip4_router_alert(const uint8_t *h);
 
 void idemip_ip4_set_ver_ihl(uint8_t *h, uint8_t ihl);
 void idemip_ip4_set_tos(uint8_t *h, uint8_t tos);
@@ -210,6 +213,7 @@ EMBED_TABLE_STORAGE Ip4ReadNs ip4_read EMBED_UNUSED = {
     .payload_len = idemip_ip4_payload_len,
     .options = idemip_ip4_options,
     .options_len = idemip_ip4_options_len,
+    .router_alert = idemip_ip4_router_alert,
 };
 
 EMBED_TABLE_STORAGE Ip4WriteNs ip4_write EMBED_UNUSED = {

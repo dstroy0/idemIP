@@ -457,23 +457,65 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 #define IDEMIP_AUTOIP_FIRST 0xA9FE0100u
 #define IDEMIP_AUTOIP_LAST 0xA9FEFEFFu
 
-/** @brief IPv4 multicast groups joined (RFC 2236). */
+/** @brief IPv4 multicast groups joined (RFC 3376, RFC 2236). */
 #ifndef IDEMIP_IGMP_GROUPS
 #define IDEMIP_IGMP_GROUPS 4u
 #endif
 
-// RFC 2236 sec 8, the host-side values as printed.
-/** @brief RFC 2236 sec 8.1 Robustness Variable, "Default: 2". */
+/**
+ * @brief Sources one INCLUDE record holds (RFC 3376 sec 3.2, RFC 5790 sec 3.1).
+ *
+ * RFC 5790 sec 3.1 keeps the EXCLUDE list empty, so this bounds the one list a host keeps. RFC 3376
+ * sec 3.2: "If system resource limits are reached when an interface state source-list is calculated,
+ * an error MUST be returned to the application which requested the operation." A list past this
+ * bound is that error. The same bound holds the sources a Group-and-Source-Specific Query names, and
+ * twice it holds the sec 5.1 retransmission state.
+ */
+#ifndef IDEMIP_IGMP_SOURCES
+#define IDEMIP_IGMP_SOURCES 2u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_IGMP_SOURCES >= 1u && IDEMIP_IGMP_SOURCES <= 16u,
+                    "IDEMIP_IGMP_SOURCES must be 1..16, so one Report of any record fits 576 octets");
+
+/**
+ * @brief RFC 3376 sec 8.1 Robustness Variable, "Default: 2".
+ *
+ * "The Robustness Variable MUST NOT be zero, and SHOULD NOT be one." An interface takes the QRV of the
+ * last Query in its place, as sec 4.1.6 asks. The QRV field is three bits, so 7 is the top.
+ */
 #ifndef IDEMIP_IGMP_ROBUSTNESS
 #define IDEMIP_IGMP_ROBUSTNESS 2u
 #endif
-/** @brief RFC 2236 sec 8.10 Unsolicited Report Interval, "Default: 10 seconds". */
+EMBED_STATIC_ASSERT(IDEMIP_IGMP_ROBUSTNESS >= 1u && IDEMIP_IGMP_ROBUSTNESS <= 7u,
+                    "RFC 3376 sec 8.1 bars a Robustness Variable of zero, and the QRV field holds 7 at most");
+
+/** @brief RFC 3376 sec 8.2 Query Interval, "Default: 125 seconds", in milliseconds. */
+#ifndef IDEMIP_IGMP_QUERY_INTERVAL_MS
+#define IDEMIP_IGMP_QUERY_INTERVAL_MS 125000u
+#endif
+
+/** @brief RFC 3376 sec 8.3 Query Response Interval, "Default: 100 (10 seconds)", in milliseconds. */
+#ifndef IDEMIP_IGMP_QUERY_RESPONSE_MS
+#define IDEMIP_IGMP_QUERY_RESPONSE_MS 10000u
+#endif
+
+/**
+ * @brief RFC 2236 sec 8.10 Unsolicited Report Interval, "Default: 10 seconds".
+ *
+ * The IGMPv1 and IGMPv2 Host Compatibility Modes draw the timer of a join from it.
+ */
 #ifndef IDEMIP_IGMP_UNSOLICITED_REPORT_MS
 #define IDEMIP_IGMP_UNSOLICITED_REPORT_MS 10000u
 #endif
-/** @brief RFC 2236 sec 8.11 Version 1 Router Present Timeout, "Value: 400 seconds". */
-#ifndef IDEMIP_IGMP_V1_ROUTER_PRESENT_MS
-#define IDEMIP_IGMP_V1_ROUTER_PRESENT_MS 400000u
+
+/**
+ * @brief RFC 3376 sec 8.11 Unsolicited Report Interval, "Default: 1 second", in milliseconds.
+ *
+ * sec 5.1 sends each State-Change Report retransmission "at intervals chosen at random from the range
+ * (0, [Unsolicited Report Interval])".
+ */
+#ifndef IDEMIP_IGMP_V3_UNSOLICITED_MS
+#define IDEMIP_IGMP_V3_UNSOLICITED_MS 1000u
 #endif
 
 /** @brief Milliseconds between two IGMP ticks. Deadlines are held in milliseconds, so this scales nothing. */
@@ -1487,19 +1529,21 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 #define IDEMIP_AUTOIP_BORROW (IDEMIP_AUTOIP_CTX_BYTES)
 
-// --- igmp: RFC 2236 ------------------------------------------------------------------------------
-// One table across interfaces: the count is the multicast groups that the interfaces can be members of at the same
-// time. An entry holds the group address, the
-// interface index, the RFC 2236 sec 6 state, the last-reporter flag, and the report deadline.
+// --- igmp: RFC 3376 and RFC 2236 -----------------------------------------------------------------
+// One table across interfaces: the count is the multicast groups that the interfaces can be members
+// of at the same time. An entry holds the group address, the interface index, the RFC 2236 sec 6
+// state and flag, the RFC 1112 reference count, the RFC 3376 filter mode and source list, the sources
+// a Query recorded, the sec 5.1 retransmission state, and two deadlines in milliseconds. The assert
+// in igmp.c names the entry width that IDEMIP_IGMP_SOURCES needs.
 #ifndef IDEMIP_IGMP_ENTRY_SHIFT
-#define IDEMIP_IGMP_ENTRY_SHIFT 4u
+#define IDEMIP_IGMP_ENTRY_SHIFT 6u
 #endif
 // Spans the operand block and the context together, as IDEMIP_PHY_BORROW does: igmp.h puts IgmpIo at
-// offset zero and the context behind it, holding the RFC 2236 sec 4 record of an IGMPv1 Querier for
-// each interface. sizeof(IgmpIo) is 68 on a target with 8-octet pointers and the context is 16 at two
-// interfaces, so the assert in igmp.c holds at 128.
+// offset zero and the context behind it, which holds the RFC 3376 sec 7.2.1 timers and the sec 5.2
+// interface timer of each interface. The assert in igmp.c holds at this value on a target with
+// 8-octet pointers.
 #ifndef IDEMIP_IGMP_CTX_BYTES
-#define IDEMIP_IGMP_CTX_BYTES 128u
+#define IDEMIP_IGMP_CTX_BYTES 256u
 #endif
 #define IDEMIP_IGMP_BORROW (IDEMIP_IGMP_CTX_BYTES + (IDEMIP_IGMP_GROUPS << IDEMIP_IGMP_ENTRY_SHIFT))
 
