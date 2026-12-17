@@ -298,28 +298,27 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 // ---------------------------------------------------------------------------
 
 /**
- * @brief One region of a caller's borrow: where it starts, how wide it is, and what holds it.
+ * @brief One region of a caller's borrow: its start, its width, and what holds it.
  *
- * Every address in this tree is a compile-time fact, and this is what says so. A unit states its map
- * as offsets, an entry reaches a region as the one pointer it was handed plus one of them, and
- * nothing is derived at run time - so the compiler knows every address before it emits a single
- * instruction, and is free to group and order the accesses accordingly.
+ * The build knows each address in this tree. A unit states its map as offsets. An entry reaches a
+ * region through the one pointer that it gets, plus one of these offsets. No address comes from a
+ * calculation at run time. Thus the compiler knows each address before it emits an instruction, and
+ * it can group and order the accesses.
  *
- * The two claims:
+ * The macro makes two claims:
  *
- *   Aligned. A region that starts off the word turns every access to it into a split load on a
- *   target that permits one at all, and a fault on the parts that do not. Twelve of the thirteen
- *   offsets computed as OFF_IO + sizeof(XIo) landed on the alignment because their operand block
- *   happened to be a whole number of words; ip4_route's did not, and sat four octets past a
- *   boundary. That was luck holding the invariant, and this is the arithmetic holding it instead.
+ *   Aligned. The region starts on IDEMIP_ALIGN. A region off the word makes each access a split load
+ *   on a target that permits one, and a fault on a target that does not. An offset of the form
+ *   OFF_IO + sizeof(XIo) is on the word only when the operand block is a whole number of words. This
+ *   assertion holds each offset on the word, whatever the size of the block.
  *
- *   Contained. The region ends at or before the end of whatever holds it, so a map that outgrows its
- *   borrow says so at compile time and not by writing over the region behind it.
+ *   Contained. The region ends at or before the end of what holds it. A map that grows past its
+ *   borrow fails at compile time, and does not write over the region after it.
  *
- * @param OFF   the region's offset in the borrow
- * @param BYTES how wide it is, usually a sizeof
+ * @param OFF   the offset of the region in the borrow
+ * @param BYTES the width of the region, usually a sizeof
  * @param END   the first offset past what holds it: the context region, or the whole borrow
- * @param WHAT  a string naming the region, for the message
+ * @param WHAT  a string that names the region, for the message
  */
 #define IDEMIP_ASSERT_REGION(OFF, BYTES, END, WHAT)                                                                    \
     EMBED_STATIC_ASSERT(((size_t)(OFF) & (size_t)(IDEMIP_ALIGN - 1u)) == 0u,                                           \

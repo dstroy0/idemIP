@@ -248,9 +248,11 @@ Warnings are attached to an INTERFACE target so they reach the suites as well as
 Licensed AGPL-3.0-or-later. // various commercial contracts available
 It will always be free to use under the AGPL.
 
-**A game** takes the AGPL with the game exception, and needs no permission. The game can convey its own
-code under any terms, and it can keep that code closed. A change to idemIP itself stays under
-the AGPL, and each person who receives the game can get the source of the change.
+**A consumer game** takes the AGPL with the consumer game exception, and needs no permission. A
+gambling program, a program that sells a chance at a random reward such as a loot box, a machine
+that a venue runs, or a program for an organization is not a consumer game. The game can convey its
+own code under any terms, and it can keep that code closed. A change to idemIP itself stays
+under the AGPL, and each person who receives the game can get the source of the change.
 See [`LICENSES/AdditionRef-Game-exception.txt`](LICENSES/AdditionRef-Game-exception.txt).
 
 Educators: If you would like an exception to use this in your classrooms or research projects,

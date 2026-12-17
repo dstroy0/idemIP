@@ -1,0 +1,71 @@
+# Security
+
+This document tells what idemIP takes from the network, what a build refuses to compile, what has no
+check, and where to send a report.
+
+## Attack surface
+
+Each frame that a link driver gives `Dispatch.input` is hostile input. The receive path walks the
+link layer, the internet layer and the transport layer of RFC 1122 sec 3.1 over that one frame. A
+frame that fails a check of a layer drops, and `Dispatch.input` names the reason of the drop.
+
+idemIP takes no memory from a heap. No source in `src/` calls `malloc`, `calloc`, `realloc` or
+`free`. Each unit keeps its state in a borrow that the caller gives it, at offsets that the build
+fixes.
+
+## What fails the build
+
+### A region past its borrow
+
+`IDEMIP_ASSERT_REGION` holds each region of a borrow to `IDEMIP_ALIGN`, and holds its end at or
+before the end of what holds it. A region that outgrows its borrow fails to compile, and the message
+names the region.
+
+### A short secret key
+
+A static assertion in `idemip_config.h` holds `IDEMIP_TCP_ISN_SECRET_BYTES` to 16 octets or more.
+RFC 6528 sec 3 says "Key lengths of 128 bits should be adequate."
+
+## TCP sequence numbers
+
+`TcpIsn` gives each initial sequence number by RFC 6528 sec 3, with FIPS 180-4 SHA-256 as the PRF
+over the connection-id and the secret key. The key block and the state of the PRF are zeroed after
+each read.
+
+A SYN that finds no free TCB, or no room in the backlog of its listener, gets a SYN cookie of RFC
+4987 and holds no TCB. The ACK of a valid cookie opens the connection.
+
+## What has no check
+
+### The secret key
+
+idemIP does not make the key. The caller gives it to `TcpIsn.seed`, and a key shorter than
+`IDEMIP_TCP_ISN_SECRET_BYTES` gets `IDEMIP_ERR`. Nothing checks where the key comes from. RFC 6528
+sec 3 says that it "can either be a true random number [RFC4086] or some per-host secret". A key
+that an attacker can guess lets the attacker guess sequence numbers.
+
+### A borrow that two callers share
+
+A borrow belongs to the unit that the caller bound it to. Nothing stops a caller that gives the same
+storage to two units, or that writes into a borrow while a call reads it.
+
+## Harden the build
+
+Build only the capabilities that the product uses. `IDEMIP_ENABLE_ETHERNET`, `IDEMIP_ENABLE_IPV4`,
+`IDEMIP_ENABLE_IPV6`, `IDEMIP_ENABLE_TCP` and `IDEMIP_ENABLE_UDP` each remove their code when they
+are `OFF`.
+
+`IDEMIP_FUZZ=ON` builds `test/fuzz/fuzz_dispatch.c`, a libFuzzer harness over `Dispatch.input`,
+with the address and undefined-behavior sanitizers on the library as well as the harness. The
+`fuzz` workflow runs it on each push. A crash file is the whole reproduction.
+
+## Report
+
+Open a private security advisory at
+<https://github.com/dstroy0/idemIP/security/advisories/new>, or write to dquigg123@gmail.com.
+Include the version, the capabilities of the build, the compiler and the target, and the frames
+that show the behavior. A crash file from `fuzz_dispatch` is enough.
+
+This library has one maintainer. There is no patch SLA. Fixes land on `main`.
+
+**Author:** dstroy0 (Douglas Quigg) <dquigg123@gmail.com>
