@@ -17,6 +17,11 @@
  * MUST support TCP". A question goes over UDP first, as RFC 1123 sec 6.1.3.2 says. A response with TC
  * set moves it to TCP, and the caller carries the octets build writes over a TCP connection to the
  * server. The resolver frames and parses them, and holds no connection.
+ *
+ * RFC 6891 sec 6.1.1: "An OPT pseudo-RR (sometimes called a meta-RR) MAY be added to the additional
+ * data section of a request." With IdemIpDnsCfg::edns_size set, each question carries one, and a UDP
+ * response may then run to that size instead of 512 octets. sec 7 has a server without EDNS answer
+ * FORMERR with no OPT record, and the question then goes again without one, as sec 6.2.2 allows.
  */
 
 #ifndef IDEMIP_DNS_H
@@ -176,6 +181,24 @@ EMBED_BEGIN_DECLS
 /** @brief Octets one answer address spans: RFC 3596 sec 2.2's 128-bit AAAA is the widest. */
 #define IDEMIP_DNS_ADDR_LEN 16u
 
+/**
+ * @brief Octets of an RFC 6891 sec 6.1.2 OPT record with no options: the root NAME, which "MUST be 0
+ * (root domain)", then the TYPE, CLASS, TTL and RDLEN fields of RFC 1035 sec 4.1.3.
+ */
+#define IDEMIP_DNS_OPT_LEN (1u + IDEMIP_DNS_RR_FIXED_LEN)
+
+/**
+ * @brief RFC 6891 sec 6.1.3: the EXTENDED-RCODE "Forms the upper 8 bits of extended 12-bit RCODE
+ * (together with the 4 bits defined in [RFC1035]." It is the first octet of the OPT record's TTL.
+ */
+#define IDEMIP_DNS_RCODE_BITS 4u
+
+/**
+ * @brief RFC 6891 sec 6.1.3, VERSION: "Full conformance with this specification is indicated by
+ * version '0'."
+ */
+#define IDEMIP_DNS_EDNS_VERSION 0u
+
 /** @brief Octets of RDATA an A record carries (RFC 1035 sec 3.4.1). */
 #define IDEMIP_DNS_A_RDLEN 4u
 
@@ -190,6 +213,7 @@ EMBED_ENUM_BYTE(IdemIpDnsType,
                 IDEMIP_DNS_TYPE_PTR = 12,  ///< sec 3.2.2: a domain name pointer
                 IDEMIP_DNS_TYPE_TXT = 16,  ///< sec 3.2.2: text strings
                 IDEMIP_DNS_TYPE_AAAA = 28, ///< RFC 3596 sec 2.1: "The IANA assigned value of the type is 28"
+                IDEMIP_DNS_TYPE_OPT = 41,  ///< RFC 6891 sec 6.1.1: "The OPT RR has RR type 41."
 );
 
 /** @brief RCODE, the response codes of RFC 1035 sec 4.1.1. */
@@ -223,15 +247,23 @@ EMBED_ENUM_BYTE(IdemIpDnsEntryState,
 /**
  * @brief What the resolver is configured with, in the caller's rodata.
  *
- * @var IdemIpDnsCfg::netif   the interface index questions go out of
- * @var IdemIpDnsCfg::retries tries at one server before the next, RFC 1035 sec 4.2.1 asking a
- *                            resolver to "try other servers and server addresses before repeating a
- *                            query to a specific address of a server"
+ * @var IdemIpDnsCfg::netif     the interface index questions go out of
+ * @var IdemIpDnsCfg::retries   tries at one server before the next. RFC 1035 sec 4.2.1 asks a
+ *                              resolver to "try other servers and server addresses before repeating
+ *                              a query to a specific address of a server"
+ * @var IdemIpDnsCfg::edns_size the RFC 6891 sec 6.2.3 requestor's UDP payload size, which each
+ *                              question gives in an OPT record. Zero sends no OPT record. Else it is
+ *                              IDEMIP_DNS_MSG_MAX or more, and bind refuses a value below that. sec
+ *                              6.2.3: "The requestor SHOULD place a value in this field that it can
+ *                              actually receive." So it is at most the UDP payload that the caller's
+ *                              receive buffer and reassembly hold. 1232 octets, the IPv6 minimum link
+ *                              MTU of 1280 less the IPv6 and UDP headers, causes no fragmentation
  */
 typedef struct
 {
     uint8_t netif;
     uint8_t retries;
+    uint16_t edns_size;
 } IdemIpDnsCfg;
 
 /** @brief What bind takes. */
@@ -368,7 +400,10 @@ typedef struct
  * @var DnsIo::query       the slot query took, build wrote, or input matched, IDEMIP_DNS_QUERIES for
  *                         none, which is what lookup reports when no question is outstanding
  * @var DnsIo::rcode       the sec 4.1.1 RCODE the response carried, and on lookup the one the
- *                         outstanding question last got
+ *                         outstanding question last got. When an RFC 6891 OPT record came with the
+ *                         response, its EXTENDED-RCODE stands above those four bits
+ * @var DnsIo::edns        on build, the question carries an RFC 6891 OPT record; on input, the
+ *                         response carried one
  * @var DnsIo::answers     the sec 4.1.1 ANCOUNT it carried
  * @var DnsIo::len         octets build wrote, the length field included over TCP. On input over TCP,
  *                         the octets of the stream the message took, so the caller steps past them
@@ -403,7 +438,7 @@ typedef struct
     uint16_t type;
     uint32_t ttl_s;
     uint8_t query;
-    uint8_t rcode;
+    uint16_t rcode;
     uint16_t answers;
     size_t len;
     uint8_t dst[IDEMIP_DNS_ADDR_LEN];
@@ -413,6 +448,7 @@ typedef struct
     uint16_t xid;
     embed_bool failed;
     embed_bool tcp;
+    embed_bool edns;
 } DnsIo;
 
 // ---------------------------------------------------------------------------
@@ -494,11 +530,16 @@ typedef struct
  *                        empty, since DHCP option 6 or RFC 8106 RDNSS may still fill it. A question
  *                        that a truncated response moved to TCP is written behind its sec 4.2.2
  *                        length field, in the one buffer RFC 7766 sec 8 asks for, with tcp set.
+ *                        With IdemIpDnsCfg::edns_size set, an RFC 6891 OPT record follows the
+ *                        question, and @ref DnsIo::edns reports it.
  * @var DnsNs::input      take one response, matched on every attribute RFC 5452 sec 9.1 lists. ERR
  *                        leaves every question exactly as it was, which is what sec 9.1's "A
  *                        mismatch and the response MUST be considered invalid" requires of a forgery.
  *                        Over TCP, BUSY until the octets hold the whole message its length field
  *                        gives, which sec 4.2.2 says "allows the low-level processing to assemble".
+ *                        A response to a question with an OPT record is ERR when it holds two of
+ *                        them, one whose owner is not the root, or a record past its end. A FORMERR
+ *                        with no OPT record sends the question again without one.
  * @var DnsNs::tick       run the retry deadlines and expire answers past their TTL, both against
  *                        @ref DnsIo::now_ms
  * @var DnsNs::cancel     drop one outstanding question
@@ -575,8 +616,9 @@ EMBED_STATIC_ASSERT(IDEMIP_DNS_RR_OFF_TTL + 4u == IDEMIP_DNS_RR_OFF_RDLENGTH, "t
 // fields, and the longest question this resolver can ask has to fit under that cap.
 EMBED_STATIC_ASSERT(IDEMIP_DNS_HDR_LEN + 1u + IDEMIP_DNS_QFIXED_LEN < IDEMIP_DNS_MSG_MAX,
                     "the sec 4.1.2 question does not fit a sec 4.2.1 UDP message");
-EMBED_STATIC_ASSERT(IDEMIP_DNS_HDR_LEN + IDEMIP_DNS_NAME_WIRE_MAX + IDEMIP_DNS_QFIXED_LEN <= IDEMIP_DNS_MSG_MAX,
-                    "the widest sec 3.1 name does not fit a sec 4.2.1 UDP message");
+EMBED_STATIC_ASSERT(IDEMIP_DNS_HDR_LEN + IDEMIP_DNS_NAME_WIRE_MAX + IDEMIP_DNS_QFIXED_LEN + IDEMIP_DNS_OPT_LEN <=
+                        IDEMIP_DNS_MSG_MAX,
+                    "the widest sec 3.1 name and an RFC 6891 OPT record do not fit a sec 4.2.1 UDP message");
 // The dotted form a question is given trades one separator for each length octet and adds the root.
 EMBED_STATIC_ASSERT(IDEMIP_DNS_NAME_TEXT_MAX + 2u == IDEMIP_DNS_NAME_WIRE_MAX,
                     "the dotted bound is not the sec 3.1 wire bound less the length and root octets");

@@ -40,7 +40,9 @@ typedef struct
     uint8_t retries;
     uint8_t name; ///< the name region this question asked about
     IdemIpDnsQueryState state;
-    uint8_t rcode; ///< the RFC 1035 sec 4.1.1 RCODE the last response to it carried
+    /** The RFC 1035 sec 4.1.1 RCODE the last response to it carried, with the RFC 6891 sec 6.1.3
+     *  EXTENDED-RCODE above it. */
+    uint16_t rcode;
     /** RFC 5452 sec 9.1 matches a response's "Destination address against query source address", so
      *  the address the question's datagram left from is kept here for that comparison. */
     uint8_t local[IDEMIP_DNS_ADDR_LEN];
@@ -51,7 +53,12 @@ typedef struct
     /** RFC 2181 sec 9: a reply with TC set sends the client to "query again, using a mechanism, such as
      *  a TCP connection, that will permit larger replies". The question goes over TCP from then on. */
     embed_bool tcp;
-    uint8_t pad[28];
+    /** The last build wrote an RFC 6891 OPT record into the question. */
+    embed_bool edns;
+    /** RFC 6891 sec 6.2.2: "If a requestor detects that the remote end does not support EDNS(0), it MAY
+     *  issue queries without an OPT record." The question goes without one from then on. */
+    embed_bool plain;
+    uint8_t pad[25];
 } DnsQuery;
 
 // One cached answer: the address, the RFC 1035 sec 4.1.3 TTL it was given, and the deadline that TTL
@@ -655,7 +662,10 @@ void idemip_dns_bind(uint8_t *work)
     DnsIo *io = DNS_IO(work);
     io->status = IDEMIP_ERR;
     const IdemIpDnsCfg *cfg = io->bind_args.cfg;
-    if (cfg == NULL || cfg->netif >= IDEMIP_NETIF_COUNT || cfg->retries == 0u)
+    // RFC 6891 sec 6.2.3: "Values lower than 512 MUST be treated as equal to 512." A configuration that
+    // gives one is refused, so the size the wire shows is the size the resolver accepts.
+    if (cfg == NULL || cfg->netif >= IDEMIP_NETIF_COUNT || cfg->retries == 0u ||
+        (cfg->edns_size != 0u && cfg->edns_size < IDEMIP_DNS_MSG_MAX))
     {
         return;
     }
@@ -925,9 +935,12 @@ static void dns_build_query(uint8_t *work)
         return;
         // GCOVR_EXCL_STOP
     }
-    size_t need = (size_t)IDEMIP_DNS_HDR_LEN + wire + (size_t)IDEMIP_DNS_QFIXED_LEN;
+    // RFC 6891 sec 6.1.1: the OPT record goes in "the additional data section of a request".
+    const embed_bool edns = (embed_bool)(DNS_CTX(work)->cfg->edns_size != 0u && !q->plain);
+    size_t need =
+        (size_t)IDEMIP_DNS_HDR_LEN + wire + (size_t)IDEMIP_DNS_QFIXED_LEN + (edns ? (size_t)IDEMIP_DNS_OPT_LEN : 0u);
     // Not measured on the second: sec 3.1 bounds a name at IDEMIP_DNS_NAME_WIRE_MAX octets, so the
-    // largest question this can need is 271 and sec 4.2.1's 512 is not reachable from here. It is
+    // largest question this can need is 282 and sec 4.2.1's 512 is not reachable from here. It is
     // written because the question is what the datagram carries and sec 4.2.1's bound is on that.
     // Over TCP, sec 4.2.2 puts the length field in front of the message.
     const size_t frame = q->tcp ? (size_t)IDEMIP_DNS_TCP_LEN_FIELD : 0u;
@@ -949,7 +962,7 @@ static void dns_build_query(uint8_t *work)
     idemip_wr16(out + IDEMIP_DNS_HDR_OFF_QDCOUNT, 1u);
     idemip_wr16(out + IDEMIP_DNS_HDR_OFF_ANCOUNT, 0u);
     idemip_wr16(out + IDEMIP_DNS_HDR_OFF_NSCOUNT, 0u);
-    idemip_wr16(out + IDEMIP_DNS_HDR_OFF_ARCOUNT, 0u);
+    idemip_wr16(out + IDEMIP_DNS_HDR_OFF_ARCOUNT, edns ? 1u : 0u);
 
     // sec 4.1.2 QNAME: "each label consists of a length octet followed by that number of octets", and
     // "The domain name terminates with the zero length octet for the null label of the root."
@@ -987,10 +1000,26 @@ static void dns_build_query(uint8_t *work)
     idemip_wr16(out + at + IDEMIP_DNS_RR_OFF_TYPE, q->type);
     idemip_wr16(out + at + IDEMIP_DNS_RR_OFF_CLASS, q->qclass);
     at += IDEMIP_DNS_QFIXED_LEN;
+    if (edns)
+    {
+        // RFC 6891 sec 6.1.2: NAME "MUST be 0 (root domain)", TYPE is OPT, CLASS is the "requestor's UDP
+        // payload size", and the TTL holds the EXTENDED-RCODE, the VERSION, DO and Z. A request has no
+        // RCODE to extend, this resolver asks for no DNSSEC data, and sec 6.1.4 sets Z to zero, so the
+        // TTL is the VERSION alone. The question carries no options, so RDLEN is zero.
+        out[at] = 0u;
+        at++;
+        idemip_wr16(out + at + IDEMIP_DNS_RR_OFF_TYPE, (uint16_t)IDEMIP_DNS_TYPE_OPT);
+        idemip_wr16(out + at + IDEMIP_DNS_RR_OFF_CLASS, DNS_CTX(work)->cfg->edns_size);
+        idemip_wr32(out + at + IDEMIP_DNS_RR_OFF_TTL, (uint32_t)IDEMIP_DNS_EDNS_VERSION << 16);
+        idemip_wr16(out + at + IDEMIP_DNS_RR_OFF_RDLENGTH, 0u);
+        at += IDEMIP_DNS_RR_FIXED_LEN;
+    }
+    q->edns = edns;
 
     const DnsServer *s = DNS_SERVER_AT(work, si);
     io->len = frame + at;
     io->tcp = q->tcp;
+    io->edns = edns;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = io->dst, .at = s->addr, .size = sizeof io->dst);
     io->dst_zone = s->zone;
     io->dst_port = s->port;
@@ -1043,6 +1072,7 @@ void idemip_dns_build(uint8_t *work)
     const DnsCtx *ctx = DNS_CTX(work);
     io->len = 0;
     io->tcp = EMBED_FALSE;
+    io->edns = EMBED_FALSE;
     if (ctx->cfg == NULL)
     {
         io->status = IDEMIP_ERR;
@@ -1193,6 +1223,68 @@ static embed_bool dns_answers_read(const uint8_t *msg, size_t len, size_t at, ui
     return found;
 }
 
+// Steps over the RFC 1035 sec 4.1.3 record at @p at, and reports the offset of its fixed fields. A
+// record that runs past the message is FALSE.
+static embed_bool dns_record_skip(const uint8_t *msg, size_t len, size_t *at, size_t *fixed)
+{
+    if (!dns_name_end(msg, len, *at, fixed) || ((*fixed + IDEMIP_DNS_RR_FIXED_LEN) > len))
+    {
+        return EMBED_FALSE;
+    }
+    const size_t end =
+        *fixed + IDEMIP_DNS_RR_FIXED_LEN + (size_t)idemip_rd16(msg + *fixed + IDEMIP_DNS_RR_OFF_RDLENGTH);
+    if (end > len)
+    {
+        return EMBED_FALSE;
+    }
+    *at = end;
+    return EMBED_TRUE;
+}
+
+/**
+ * Find the RFC 6891 OPT record of a response and read its EXTENDED-RCODE.
+ *
+ * sec 6.1.1: "The OPT RR MAY be placed anywhere within the additional data section. When an OPT RR is
+ * included within any DNS message, it MUST be the only OPT RR in that message." sec 6.1.2: its NAME
+ * "MUST be 0 (root domain)". A second OPT record, an OPT record with another owner, or a record past
+ * the end of the message makes the response FALSE. The walk steps over the answer and authority
+ * sections first, @p skip records in all.
+ */
+static embed_bool dns_opt_read(const uint8_t *msg, size_t len, size_t at, uint32_t skip, uint16_t arcount, uint8_t *ext,
+                               embed_bool *seen)
+{
+    size_t fixed = 0;
+    *ext = 0u;
+    *seen = EMBED_FALSE;
+    for (uint32_t n = 0u; n < skip; n++)
+    {
+        if (!dns_record_skip(msg, len, &at, &fixed))
+        {
+            return EMBED_FALSE;
+        }
+    }
+    for (uint16_t n = 0u; n < arcount; n++)
+    {
+        const size_t owner = at;
+        if (!dns_record_skip(msg, len, &at, &fixed))
+        {
+            return EMBED_FALSE;
+        }
+        if (idemip_rd16(msg + fixed + IDEMIP_DNS_RR_OFF_TYPE) != (uint16_t)IDEMIP_DNS_TYPE_OPT)
+        {
+            continue;
+        }
+        // The root name is the one zero octet, so the fixed fields stand right behind the owner.
+        if (*seen || fixed != owner + 1u)
+        {
+            return EMBED_FALSE;
+        }
+        *seen = EMBED_TRUE;
+        *ext = msg[fixed + IDEMIP_DNS_RR_OFF_TTL];
+    }
+    return EMBED_TRUE;
+}
+
 /**
  * Take one response.
  *
@@ -1216,6 +1308,7 @@ static void dns_take(uint8_t *work)
     io->query = (uint8_t)IDEMIP_DNS_QUERIES;
     io->len = 0u;
     io->tcp = a->tcp;
+    io->edns = EMBED_FALSE;
     io->status = IDEMIP_ERR;
 
     if ((msg == NULL) || (a->src == NULL))
@@ -1239,8 +1332,12 @@ static void dns_take(uint8_t *work)
         io->len = (size_t)IDEMIP_DNS_TCP_LEN_FIELD + len;
     }
     // The shortest response is a header, a root QNAME and its fixed fields, and sec 4.2.1 restricts a
-    // UDP message to 512 octets. A TCP message has the 65535 octets its length field can give.
-    if ((len < ((size_t)IDEMIP_DNS_HDR_LEN + 1u + IDEMIP_DNS_QFIXED_LEN)) || (!a->tcp && (len > IDEMIP_DNS_MSG_MAX)))
+    // UDP message to 512 octets. RFC 6891 sec 6.2.3 lets a question that advertises a larger payload
+    // take a response of that size, and the question it answers is checked below. A TCP message has
+    // the 65535 octets its length field can give.
+    const uint16_t edns_size = DNS_CTX(work)->cfg->edns_size;
+    const size_t udp_max = (edns_size != 0u) ? (size_t)edns_size : (size_t)IDEMIP_DNS_MSG_MAX;
+    if ((len < ((size_t)IDEMIP_DNS_HDR_LEN + 1u + IDEMIP_DNS_QFIXED_LEN)) || (!a->tcp && (len > udp_max)))
     {
         return;
     }
@@ -1264,6 +1361,11 @@ static void dns_take(uint8_t *work)
         return;
     }
     DnsQuery *q = DNS_QUERY_AT(work, i);
+    // A question without an OPT record offered no more than sec 4.2.1's 512 octets.
+    if (!a->tcp && !q->edns && (len > IDEMIP_DNS_MSG_MAX))
+    {
+        return;
+    }
     io->query = i;
     io->xid = q->id;
     io->src_port = q->src_port;
@@ -1291,19 +1393,59 @@ static void dns_take(uint8_t *work)
         return;
     }
 
-    uint8_t rcode = (uint8_t)(flags & IDEMIP_DNS_FLAG_RCODE);
+    // Not measured: the loop that picked this question made the same call on the same octets and
+    // moved to the next question when it failed, so the name ends inside the message by the time the
+    // answers are read. It is written because the offset it reports is where the answer section
+    // starts, and an offset from a walk that the call did not check is a guess.
+    size_t at = 0;
+    if (!dns_name_end(msg, len, IDEMIP_DNS_HDR_LEN, &at)) // GCOVR_EXCL_BR_LINE
+    {
+        return; // GCOVR_EXCL_LINE
+    }
+    at += IDEMIP_DNS_QFIXED_LEN;
+
+    uint16_t rcode = (uint16_t)(flags & IDEMIP_DNS_FLAG_RCODE);
+    if (q->edns)
+    {
+        uint8_t ext = 0u;
+        embed_bool seen = EMBED_FALSE;
+        const uint32_t skip = (uint32_t)io->answers + (uint32_t)idemip_rd16(msg + IDEMIP_DNS_HDR_OFF_NSCOUNT);
+        if (!dns_opt_read(msg, len, at, skip, idemip_rd16(msg + IDEMIP_DNS_HDR_OFF_ARCOUNT), &ext, &seen))
+        {
+            // A malformed response changes no question, as a forgery does not.
+            io->query = (uint8_t)IDEMIP_DNS_QUERIES;
+            io->answers = 0u;
+            return;
+        }
+        // RFC 6891 sec 7: "Responders that choose not to implement the protocol extensions defined in
+        // this document MUST respond with a return code (RCODE) of FORMERR to messages containing an
+        // OPT record in the additional section and MUST NOT include an OPT record in the response."
+        // sec 6.2.2 then lets the question go again without one, to the same server.
+        if (!seen && rcode == (uint16_t)IDEMIP_DNS_RCODE_FORMAT_ERR)
+        {
+            io->answers = 0u;
+            io->rcode = rcode;
+            q->rcode = rcode;
+            q->plain = EMBED_TRUE;
+            q->state = IDEMIP_DNS_QUERY_NEW;
+            io->status = IDEMIP_OK;
+            return;
+        }
+        rcode = (uint16_t)(rcode | ((uint16_t)ext << IDEMIP_DNS_RCODE_BITS));
+        io->edns = seen;
+    }
     io->rcode = rcode;
     q->rcode = rcode;
-    if (rcode != (uint8_t)IDEMIP_DNS_RCODE_NO_ERROR)
+    if (rcode != (uint16_t)IDEMIP_DNS_RCODE_NO_ERROR)
     {
         io->answers = 0u;
         // sec 4.1.1 says a Name Error is "Meaningful only for responses from an authoritative name
         // server", and a stub resolver asking a recursive one has nowhere better to go, so it is final.
         // Any other RCODE is a fault of the server asked, so sec 4.2.1's "try other servers" applies.
-        if (rcode == (uint8_t)IDEMIP_DNS_RCODE_NAME_ERR)
+        if (rcode == (uint16_t)IDEMIP_DNS_RCODE_NAME_ERR)
         {
             q->state = IDEMIP_DNS_QUERY_FAILED;
-            dns_cache_negative(work, i, q->type, rcode, io->now_ms);
+            dns_cache_negative(work, i, q->type, (uint8_t)IDEMIP_DNS_RCODE_NAME_ERR, io->now_ms);
         }
         else
         {
@@ -1312,17 +1454,6 @@ static void dns_take(uint8_t *work)
         io->status = IDEMIP_OK;
         return;
     }
-
-    // Not measured: the loop that picked this question made the same call on the same octets and
-    // moved to the next question when it failed, so the name ends inside the message by the time the
-    // answers are read. It is written because the offset it reports is what the answer section
-    // starts at, and reading that from a walk that was not checked would be reading a guess.
-    size_t at = 0;
-    if (!dns_name_end(msg, len, IDEMIP_DNS_HDR_LEN, &at)) // GCOVR_EXCL_BR_LINE
-    {
-        return; // GCOVR_EXCL_LINE
-    }
-    at += IDEMIP_DNS_QFIXED_LEN;
 
     uint32_t ttl = 0;
     if (!dns_answers_read(msg, len, at, io->answers, q->type, io->addr, &ttl))

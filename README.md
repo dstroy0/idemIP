@@ -178,7 +178,7 @@ Duplicate Address Detection (RFC 4862 sec 5.4), SLAAC (RFC 4862 sec 5.3), the RD
 **Transport.** TCP (RFC 9293) — SEGMENT ARRIVES of sec 3.10.7, the send path with its timers and
 windows, the transmission control blocks and queues, and RFC 6528 initial sequence numbers. UDP
 (RFC 768), UDP-Lite (RFC 3828), raw bindings on an IP protocol number, and a stub resolver
-(RFC 1035).
+(RFC 1035) with DNS over TCP (RFC 7766) and EDNS(0) (RFC 6891).
 
 **Core.** The receive path from one frame to the pcb that owns it, the scheduler, the deadline
 list, and the management counters — RFC 1213 for IPv4, ICMPv4, TCP, UDP and the interface, RFC 2465
