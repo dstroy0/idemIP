@@ -261,4 +261,7 @@ Academic exemptions can lead to viable market products, in which case this licen
 based arbitrarily off of the amount of goodwill you've shown and how well you've adhered to crediting students and
 other faculty involved in the project, a portion of the royalties go directly to your institution at a minimum and
 straight to your department if their rules allow for it.
+
+This project does not accept contributions. Suggestions and feature asks are welcome: open an
+[issue](https://github.com/dstroy0/idemIP/issues).
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
