@@ -89,10 +89,12 @@ static void call_every_entry(uint8_t *w)
     TcpOut.cc_ack(w);
     TcpOut.cc_dupack(w);
     TcpOut.cc_recover(w);
+    TcpOut.keep_arm(w);
+    TcpOut.keep_expire(w);
 }
 
 // Every entry, with the status read between each pair. One read after the whole run would only ever
-// observe the last call's, so a regression in any of the other twelve would pass unnoticed.
+// observe the last call's, so a regression in any of the others would pass unnoticed.
 #define REFUSED(call, name)                                                                                            \
     do                                                                                                                 \
     {                                                                                                                  \
@@ -115,6 +117,8 @@ static void every_entry_is_refused(uint8_t *w)
     REFUSED(TcpOut.cc_ack(w), "cc_ack");
     REFUSED(TcpOut.cc_dupack(w), "cc_dupack");
     REFUSED(TcpOut.cc_recover(w), "cc_recover");
+    REFUSED(TcpOut.keep_arm(w), "keep_arm");
+    REFUSED(TcpOut.keep_expire(w), "keep_expire");
 }
 
 // A build aimed at the suite's buffer over IPv4, with nothing optional set.
@@ -1633,4 +1637,136 @@ void test_the_duplicate_count_holds_at_the_top_of_its_width(void)
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0xFFu, IO(work_a)->ctl.dupacks, "the duplicate count turned over");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(before + 536u, IO(work_a)->ctl.cwnd,
                                      "the count that held did not still open the window by SMSS");
+}
+
+// --- keep-alives, RFC 9293 sec 3.8.4 ----------------------------------------
+
+// An idle connection with keep-alives on: nothing outstanding, ESTABLISHED, two hours of idle time,
+// probes every 75 seconds, and a count of @p cnt.
+static void idle_conn(uint8_t *w, uint8_t cnt)
+{
+    conn(w, 1000u, 1000u, 4096u);
+    IO(w)->vars.rcv_nxt = 5000u;
+    IO(w)->ctl.keep_idle_ms = 7200000u;
+    IO(w)->ctl.keep_intvl_ms = 75000u;
+    IO(w)->ctl.keep_cnt = cnt;
+}
+
+// MUST-26 counts the interval from now, and the probes with no answer start again at zero.
+void test_keep_arm_starts_the_idle_interval_and_the_count_of_probes_again(void)
+{
+    idle_conn(work_a, 9u);
+    IO(work_a)->ctl.keep_cnt_sent = 3u;
+    IO(work_a)->timer_args.now_ms = 1000u;
+    TcpOut.keep_arm(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(7201000u, IO(work_a)->ctl.keep_deadline);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.keep_cnt_sent);
+}
+
+// A deadline that falls on the value of a stopped timer takes the next millisecond, so the timer
+// still runs.
+void test_a_keep_alive_deadline_that_falls_on_the_stopped_value_takes_the_next_millisecond(void)
+{
+    idle_conn(work_a, 9u);
+    IO(work_a)->timer_args.now_ms = 0u - 7200000u;
+    TcpOut.keep_arm(work_a);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF + 1u, IO(work_a)->ctl.keep_deadline);
+}
+
+// MUST-25: keep-alives are off until the application turns them on, and a connection with them off
+// has no timer.
+void test_a_connection_with_keep_alives_off_has_no_keep_alive_timer_and_sends_no_probe(void)
+{
+    conn(work_a, 1000u, 1000u, 4096u);
+    IO(work_a)->ctl.keep_deadline = 500u;
+    IO(work_a)->timer_args.now_ms = 1000u;
+    TcpOut.keep_arm(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.keep_deadline);
+
+    IO(work_a)->ctl.keep_deadline = 500u;
+    TcpOut.keep_expire(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_FALSE(IO(work_a)->res.keep_probe);
+    TEST_ASSERT_FALSE(IO(work_a)->res.keep_dead);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.keep_deadline);
+}
+
+// sec 3.8.4: "Such a segment generally contains SEG.SEQ = SND.NXT-1", and SHLD-12 sends it with no
+// data. The next probe is due one probe interval later.
+void test_an_expired_keep_alive_forms_the_probe_with_the_sequence_number_before_snd_nxt(void)
+{
+    idle_conn(work_a, 9u);
+    IO(work_a)->timer_args.now_ms = 7201000u;
+    TcpOut.keep_expire(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_TRUE(IO(work_a)->res.keep_probe);
+    TEST_ASSERT_FALSE(IO(work_a)->res.keep_dead);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(999u, IO(work_a)->reply.seq, "SEG.SEQ = SND.NXT-1");
+    TEST_ASSERT_EQUAL_UINT32(5000u, IO(work_a)->reply.ack);
+    TEST_ASSERT_EQUAL_HEX16((uint16_t)IDEMIP_TCP_ACK, IO(work_a)->reply.flags);
+    TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->ctl.keep_cnt_sent);
+    TEST_ASSERT_EQUAL_UINT32(7201000u + 75000u, IO(work_a)->ctl.keep_deadline);
+}
+
+// MUST-26: "Keep-alive packets MUST only be sent when no sent data is outstanding". The interval
+// starts again, and the retransmission timer has the connection.
+void test_no_probe_goes_while_sent_data_is_outstanding(void)
+{
+    idle_conn(work_a, 9u);
+    IO(work_a)->vars.snd_nxt = 1100u;
+    IO(work_a)->ctl.keep_cnt_sent = 2u;
+    IO(work_a)->timer_args.now_ms = 50u;
+    TcpOut.keep_expire(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_FALSE(IO(work_a)->res.keep_probe);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.keep_cnt_sent);
+    TEST_ASSERT_EQUAL_UINT32(50u + 7200000u, IO(work_a)->ctl.keep_deadline);
+}
+
+// A probe goes on a synchronized connection that is idle: ESTABLISHED, FIN-WAIT-2 and CLOSE-WAIT.
+// Every other state has a handshake, a FIN in flight or no peer to ask, so the interval starts again.
+void test_a_probe_goes_only_in_the_three_idle_states(void)
+{
+    static const IdemIpTcpState probe_states[] = {IDEMIP_TCP_STATE_ESTABLISHED, IDEMIP_TCP_STATE_FIN_WAIT_2,
+                                                  IDEMIP_TCP_STATE_CLOSE_WAIT};
+    static const IdemIpTcpState quiet_states[] = {
+        IDEMIP_TCP_STATE_CLOSED,     IDEMIP_TCP_STATE_LISTEN,  IDEMIP_TCP_STATE_SYN_SENT, IDEMIP_TCP_STATE_SYN_RECEIVED,
+        IDEMIP_TCP_STATE_FIN_WAIT_1, IDEMIP_TCP_STATE_CLOSING, IDEMIP_TCP_STATE_LAST_ACK, IDEMIP_TCP_STATE_TIME_WAIT};
+    for (size_t i = 0u; i < sizeof probe_states / sizeof probe_states[0]; i++)
+    {
+        idle_conn(work_a, 9u);
+        IO(work_a)->state = probe_states[i];
+        TcpOut.keep_expire(work_a);
+        TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.keep_probe, "an idle synchronized connection got no probe");
+    }
+    for (size_t i = 0u; i < sizeof quiet_states / sizeof quiet_states[0]; i++)
+    {
+        idle_conn(work_a, 9u);
+        IO(work_a)->state = quiet_states[i];
+        IO(work_a)->timer_args.now_ms = 10u;
+        TcpOut.keep_expire(work_a);
+        TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.keep_probe, "a probe went in a state with no idle peer");
+        TEST_ASSERT_EQUAL_UINT32(10u + 7200000u, IO(work_a)->ctl.keep_deadline);
+    }
+}
+
+// MUST-29: "it MUST NOT interpret failure to respond to any specific probe as a dead connection." Two
+// probes with no answer go out, and the expiry after the second is the one that reports it dead.
+void test_the_connection_is_dead_only_after_the_count_of_probes_gets_no_answer(void)
+{
+    idle_conn(work_a, 2u);
+    IO(work_a)->timer_args.now_ms = 100u;
+    TcpOut.keep_expire(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.keep_probe);
+    TEST_ASSERT_FALSE(IO(work_a)->res.keep_dead);
+    TcpOut.keep_expire(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.keep_probe);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.keep_dead, "one probe with no answer made the connection dead");
+    TcpOut.keep_expire(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_FALSE(IO(work_a)->res.keep_probe);
+    TEST_ASSERT_TRUE(IO(work_a)->res.keep_dead);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.keep_deadline);
 }

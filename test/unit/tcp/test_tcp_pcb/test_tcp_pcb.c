@@ -1401,6 +1401,72 @@ void test_opt_sets_the_diffserv_field_and_the_r2_thresholds(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 }
 
+// RFC 9293 sec 3.8.4: "the application MUST be able to turn them on or off for each TCP connection
+// (MUST-24), and they MUST default to off (MUST-25)", and the interval "MUST be configurable (MUST-27)
+// and MUST default to no less than two hours (MUST-28)".
+void test_opt_turns_keep_alives_on_with_the_defaults_or_the_given_values_and_off_again(void)
+{
+    TcpPcb.clear(work_a);
+    const uint16_t idx = open_pcb(work_a);
+
+    // An open leaves keep-alives off: MUST-25.
+    IO(work_a)->pcb_args.index = idx;
+    TcpPcb.load(work_a);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, IO(work_a)->ctl.keep_idle_ms, "an open TCB has keep-alives on");
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.keep_deadline);
+
+    // On, with every value left at zero: the defaults, two hours first.
+    IO(work_a)->opt_args = (TcpPcbOptArgs){0};
+    IO(work_a)->opt_args.index = idx;
+    IO(work_a)->opt_args.keepalive = EMBED_TRUE;
+    TcpPcb.opt(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    IO(work_a)->pcb_args.index = idx;
+    TcpPcb.load(work_a);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(7200000u, IO(work_a)->ctl.keep_idle_ms, "MUST-28's two hours");
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_KEEP_INTVL_MS, IO(work_a)->ctl.keep_intvl_ms);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_KEEP_CNT, IO(work_a)->ctl.keep_cnt);
+
+    // On, with the values the application gives: MUST-27.
+    IO(work_a)->opt_args.keep_idle_ms = 60000u;
+    IO(work_a)->opt_args.keep_intvl_ms = 5000u;
+    IO(work_a)->opt_args.keep_cnt = 3u;
+    TcpPcb.opt(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    IO(work_a)->pcb_args.index = idx;
+    TcpPcb.load(work_a);
+    TEST_ASSERT_EQUAL_UINT32(60000u, IO(work_a)->ctl.keep_idle_ms);
+    TEST_ASSERT_EQUAL_UINT32(5000u, IO(work_a)->ctl.keep_intvl_ms);
+    TEST_ASSERT_EQUAL_UINT8(3u, IO(work_a)->ctl.keep_cnt);
+
+    // A count of one is MUST-29's dead connection on one probe: ERR, and the TCB keeps what it had.
+    IO(work_a)->opt_args.keep_cnt = 1u;
+    IO(work_a)->opt_args.tos = 0xB8u;
+    TcpPcb.opt(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    IO(work_a)->pcb_args.index = idx;
+    TcpPcb.load(work_a);
+    TEST_ASSERT_EQUAL_UINT8(3u, IO(work_a)->ctl.keep_cnt);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IO(work_a)->info.tos, "a refused opt changed the TCB");
+
+    // Off again: MUST-24. The timer stops.
+    IO(work_a)->ctl.keep_deadline = 12345u;
+    IO(work_a)->ctl.keep_cnt_sent = 2u;
+    TcpPcb.store(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    IO(work_a)->opt_args = (TcpPcbOptArgs){0};
+    IO(work_a)->opt_args.index = idx;
+    TcpPcb.opt(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    IO(work_a)->pcb_args.index = idx;
+    TcpPcb.load(work_a);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.keep_idle_ms);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.keep_intvl_ms);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.keep_cnt);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.keep_cnt_sent);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.keep_deadline);
+}
+
 // RFC 9293 sec 3.8.3 MUST-23: "R2 for a SYN segment MUST be set large enough to provide
 // retransmission of the segment for at least 3 minutes." RFC 6298 (5.5) doubles RTO on each expiry
 // from IDEMIP_TCP_RTO_INIT_MS under the IDEMIP_TCP_RTO_MAX_MS bound, so the default threshold has to

@@ -47,7 +47,7 @@ EMBED_STATIC_ASSERT(
 // A retransmission timer that is not running. RFC 6298 (5.2) turns it off and (5.1) asks whether it
 // is, so one deadline value has to mean off; an arm that lands exactly there takes the next
 // millisecond instead.
-#define TCP_OUT_RTX_OFF 0u
+#define TCP_OUT_RTX_OFF IDEMIP_TCP_TIMER_OFF
 
 // --- the sequence space ----------------------------------------------------
 
@@ -781,6 +781,82 @@ void idemip_tcp_out_cc_recover(uint8_t *work)
     }
     io->ctl.dupacks = 0u;
     io->status = IDEMIP_OK;
+}
+
+// RFC 9293 sec 3.8.4: "Keep-alive packets MUST only be sent when no sent data is outstanding, and no
+// data or acknowledgment packets have been received for the connection within an interval (MUST-26)."
+// The interval starts here, and the count of probes with no answer goes back to zero. A connection
+// whose keep-alives are off has an idle interval of zero, and its timer stops.
+void idemip_tcp_out_keep_arm(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY)
+    {
+        return;
+    }
+    io->ctl.keep_cnt_sent = 0u;
+    io->ctl.keep_deadline = (io->ctl.keep_idle_ms == 0u)
+                                ? (uint32_t)IDEMIP_TCP_TIMER_OFF
+                                : tcp_out_deadline(io->timer_args.now_ms, io->ctl.keep_idle_ms);
+    io->status = IDEMIP_OK;
+}
+
+// RFC 9293 sec 3.8.4: "To confirm that an idle connection is still active, these implementations send
+// a probe segment designed to elicit a response from the TCP peer. Such a segment generally contains
+// SEG.SEQ = SND.NXT-1 and may or may not contain one garbage octet of data." SHLD-12 sends no data
+// octet, so the probe is an ACK alone.
+//
+// A probe goes only on a synchronized connection with no sent data outstanding, as MUST-26 says. On
+// any other connection the interval starts again. After keep_cnt probes with no answer the connection
+// is dead, which MUST-29 permits because the count is two or more.
+void idemip_tcp_out_keep_expire(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+    io->reply = (TcpOutReply){0};
+    io->res.keep_probe = EMBED_FALSE;
+    io->res.keep_dead = EMBED_FALSE;
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    if (io->ctl.keep_idle_ms == 0u)
+    {
+        io->ctl.keep_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+        return;
+    }
+    const embed_bool idle_state = (io->state == IDEMIP_TCP_STATE_ESTABLISHED ||
+                                   io->state == IDEMIP_TCP_STATE_FIN_WAIT_2 || io->state == IDEMIP_TCP_STATE_CLOSE_WAIT)
+                                      ? EMBED_TRUE
+                                      : EMBED_FALSE;
+    if (!idle_state || io->vars.snd_nxt != io->vars.snd_una)
+    {
+        io->ctl.keep_cnt_sent = 0u;
+        io->ctl.keep_deadline = tcp_out_deadline(io->timer_args.now_ms, io->ctl.keep_idle_ms);
+        return;
+    }
+    if (io->ctl.keep_cnt_sent >= io->ctl.keep_cnt)
+    {
+        io->ctl.keep_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+        io->res.keep_dead = EMBED_TRUE;
+        return;
+    }
+    io->reply.seq = io->vars.snd_nxt - 1u;
+    io->reply.ack = io->vars.rcv_nxt;
+    io->reply.flags = (uint16_t)IDEMIP_TCP_ACK;
+    io->res.keep_probe = EMBED_TRUE;
+    io->ctl.keep_cnt_sent++;
+    io->ctl.keep_deadline = tcp_out_deadline(io->timer_args.now_ms, io->ctl.keep_intvl_ms);
 }
 
 EMBED_END_DECLS

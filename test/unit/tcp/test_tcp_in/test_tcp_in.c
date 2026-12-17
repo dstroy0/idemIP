@@ -548,6 +548,52 @@ void test_an_unacceptable_reset_is_dropped_without_an_acknowledgment(void)
     TEST_ASSERT_EQUAL_INT((int)IDEMIP_TCP_STATE_ESTABLISHED, (int)IO(work_a)->state);
 }
 
+// --- RFC 9293 sec 3.8.4, the keep-alive interval -------------------------------
+
+// MUST-26 counts the interval from the last data or acknowledgment the connection received. An
+// acceptable segment starts it again from now, and the probes with no answer go back to zero.
+void test_an_acceptable_segment_starts_the_keep_alive_interval_again(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 100u, 500u, 100u);
+    IO(work_a)->ctl.keep_idle_ms = 7200000u;
+    IO(work_a)->ctl.keep_deadline = 300u;
+    IO(work_a)->ctl.keep_cnt_sent = 4u;
+    IO(work_a)->now_ms = 2000u;
+    seg(work_a, 500u, 100u, 0u, 0u, (uint8_t)IDEMIP_TCP_ACK);
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.acceptable);
+    TEST_ASSERT_EQUAL_UINT32(2000u + 7200000u, IO(work_a)->ctl.keep_deadline);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.keep_cnt_sent);
+
+    // The deadline that falls on the stopped value takes the next millisecond.
+    IO(work_a)->now_ms = 0u - 7200000u;
+    TcpIn.segment(work_a);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF + 1u, IO(work_a)->ctl.keep_deadline);
+}
+
+// A segment outside the window answers nothing about the peer's state, so the interval stays where it
+// is. A connection with keep-alives off keeps no deadline at all.
+void test_an_unacceptable_segment_or_keep_alives_off_leave_the_keep_alive_deadline(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 100u, 500u, 100u);
+    IO(work_a)->ctl.keep_idle_ms = 7200000u;
+    IO(work_a)->ctl.keep_deadline = 300u;
+    IO(work_a)->ctl.keep_cnt_sent = 4u;
+    IO(work_a)->now_ms = 2000u;
+    seg(work_a, 900u, 100u, 4u, 4u, (uint8_t)IDEMIP_TCP_ACK);
+    TcpIn.segment(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.acceptable);
+    TEST_ASSERT_EQUAL_UINT32(300u, IO(work_a)->ctl.keep_deadline);
+    TEST_ASSERT_EQUAL_UINT8(4u, IO(work_a)->ctl.keep_cnt_sent);
+
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 100u, 500u, 100u);
+    IO(work_a)->now_ms = 2000u;
+    seg(work_a, 500u, 100u, 0u, 0u, (uint8_t)IDEMIP_TCP_ACK);
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.acceptable);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.keep_deadline);
+}
+
 // --- RFC 5961 sec 3, the blind reset attack using the RST bit -----------------
 
 // RFC 5961 sec 3.2 step 3: "If the RST bit is set and the sequence number does not exactly match the

@@ -142,6 +142,14 @@ typedef struct
     uint32_t irs;
 } IdemIpTcpVars;
 
+/**
+ * @brief The deadline of a timer that does not run.
+ *
+ * A deadline that falls on this value takes the next millisecond, so a timer that runs never reads
+ * as off.
+ */
+#define IDEMIP_TCP_TIMER_OFF 0u
+
 // ---------------------------------------------------------------------------
 // The bits of TcpPcbCtl::flags
 // ---------------------------------------------------------------------------
@@ -191,6 +199,8 @@ typedef struct
  *                               an interval", and that interval "MUST default to no less than two
  *                               hours"
  * @var TcpPcbCtl::keep_intvl_ms milliseconds between two keep-alive probes
+ * @var TcpPcbCtl::keep_deadline the millisecond the next RFC 9293 sec 3.8.4 keep-alive probe is due
+ *                               at, IDEMIP_TCP_TIMER_OFF while keep-alives are off
  * @var TcpPcbCtl::keep_cnt      probes sent before the connection is dropped
  * @var TcpPcbCtl::sack_left     RFC 2018 sec 3 "Left Edge of Block", one per block
  * @var TcpPcbCtl::sack_right    RFC 2018 sec 3 "Right Edge of Block", one per block
@@ -235,6 +245,7 @@ typedef struct
     uint32_t last_send_ms;
     uint32_t keep_idle_ms;
     uint32_t keep_intvl_ms;
+    uint32_t keep_deadline;
     uint32_t time_wait_deadline;
     uint32_t sack_left[IDEMIP_TCP_SACK_BLOCKS_MAX];
     uint32_t sack_right[IDEMIP_TCP_SACK_BLOCKS_MAX];
@@ -278,14 +289,29 @@ typedef struct
  *                            value for R2 for a particular connection." Zero is clause (d)'s
  *                            "infinity".
  * @var TcpPcbOptArgs::r2_syn the same threshold while the SYN is unacknowledged
+ * @var TcpPcbOptArgs::keepalive     RFC 9293 sec 3.8.4: "the application MUST be able to turn them on
+ *                                   or off for each TCP connection (MUST-24), and they MUST default to
+ *                                   off (MUST-25)". A zeroed member is off.
+ * @var TcpPcbOptArgs::keep_idle_ms  the idle interval before the first probe, which MUST-27 makes
+ *                                   configurable. Zero takes IDEMIP_TCP_KEEP_IDLE_MS, the two hours of
+ *                                   MUST-28.
+ * @var TcpPcbOptArgs::keep_intvl_ms the interval between two probes that get no answer. Zero takes
+ *                                   IDEMIP_TCP_KEEP_INTVL_MS.
+ * @var TcpPcbOptArgs::keep_cnt      the probes that get no answer before the connection is dead. Zero
+ *                                   takes IDEMIP_TCP_KEEP_CNT. One is ERR, because MUST-29 forbids a
+ *                                   dead connection on one probe.
  */
 typedef struct
 {
+    uint32_t keep_idle_ms;
+    uint32_t keep_intvl_ms;
     uint16_t index;
     uint8_t tos;
     uint8_t ttl;
     uint8_t r2;
     uint8_t r2_syn;
+    uint8_t keep_cnt;
+    embed_bool keepalive;
 } TcpPcbOptArgs;
 
 /**

@@ -899,6 +899,42 @@ EMBED_STATIC_ASSERT(IDEMIP_ICMP6_ERR_BUCKET != 0u,
  */
 #define IDEMIP_TCP_RTO_SYN_FLOOR_MS 3000u
 
+/**
+ * @brief The idle interval before the first keep-alive probe, in milliseconds, where the application
+ *        turns keep-alives on and gives no interval.
+ *
+ * RFC 9293 sec 3.8.4: "This interval MUST be configurable (MUST-27) and MUST default to no less than
+ * two hours (MUST-28)." Two hours is 7200000 milliseconds.
+ */
+#ifndef IDEMIP_TCP_KEEP_IDLE_MS
+#define IDEMIP_TCP_KEEP_IDLE_MS 7200000u
+#endif
+
+/**
+ * @brief The interval between two keep-alive probes that get no answer, in milliseconds, where the
+ *        application gives none. RFC 9293 sec 3.8.4 sets no value for it.
+ */
+#ifndef IDEMIP_TCP_KEEP_INTVL_MS
+#define IDEMIP_TCP_KEEP_INTVL_MS 75000u
+#endif
+
+/**
+ * @brief The keep-alive probes that get no answer before the connection is dead, where the
+ *        application gives no count.
+ *
+ * RFC 9293 sec 3.8.4: "it MUST NOT interpret failure to respond to any specific probe as a dead
+ * connection (MUST-29)." So the count is two or more.
+ */
+#ifndef IDEMIP_TCP_KEEP_CNT
+#define IDEMIP_TCP_KEEP_CNT 9u
+#endif
+
+EMBED_STATIC_ASSERT(IDEMIP_TCP_KEEP_IDLE_MS >= 7200000u,
+                    "RFC 9293 sec 3.8.4 MUST-28: IDEMIP_TCP_KEEP_IDLE_MS must be two hours or more");
+EMBED_STATIC_ASSERT(IDEMIP_TCP_KEEP_INTVL_MS != 0u, "IDEMIP_TCP_KEEP_INTVL_MS must be more than zero");
+EMBED_STATIC_ASSERT(IDEMIP_TCP_KEEP_CNT >= 2u && IDEMIP_TCP_KEEP_CNT <= 255u,
+                    "RFC 9293 sec 3.8.4 MUST-29: IDEMIP_TCP_KEEP_CNT must be from 2 to 255");
+
 /** @brief UDP bindings. */
 #ifndef IDEMIP_UDP_PCBS
 #define IDEMIP_UDP_PCBS 8u
@@ -1495,11 +1531,11 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 #ifndef IDEMIP_TCP_OOSEQ_ENTRY_SHIFT
 #define IDEMIP_TCP_OOSEQ_ENTRY_SHIFT 4u
 #endif
-// The region also carries tcp_pcb.h's operand block, which is 392 octets, the context 8 behind it.
+// The region also carries tcp_pcb.h's operand block, which is 432 octets, the context 8 behind it.
 // The block holds one whole TCB's worth of fields, load and store copying the RFC 9293 sec 3.3.1
 // variables, the sec 3.3.2 state and the estimator and congestion state through it.
 #ifndef IDEMIP_TCP_PCB_CTX_BYTES
-#define IDEMIP_TCP_PCB_CTX_BYTES 432u
+#define IDEMIP_TCP_PCB_CTX_BYTES 440u
 #endif
 #define IDEMIP_TCP_PCB_BORROW                                                                                          \
     (IDEMIP_TCP_PCB_CTX_BYTES + (IDEMIP_TCP_PCBS << IDEMIP_TCP_PCB_ENTRY_SHIFT) +                                      \

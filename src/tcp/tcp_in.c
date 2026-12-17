@@ -190,6 +190,20 @@ static void tcp_in_put_2msl(TcpInIo *io)
     io->ctl.time_wait_deadline = io->now_ms + (2u * (uint32_t)IDEMIP_TCP_MSL_MS);
 }
 
+// RFC 9293 sec 3.8.4 MUST-26 counts the keep-alive interval from the last data or acknowledgment
+// that the connection received. An acceptable segment starts the interval again, and the count of
+// probes with no answer goes back to zero. A connection whose keep-alives are off keeps no deadline.
+static void tcp_in_keep_rearm(TcpInIo *io)
+{
+    if (io->ctl.keep_idle_ms == 0u)
+    {
+        return;
+    }
+    const uint32_t at = io->now_ms + io->ctl.keep_idle_ms;
+    io->ctl.keep_deadline = (at == (uint32_t)IDEMIP_TCP_TIMER_OFF) ? (at + 1u) : at;
+    io->ctl.keep_cnt_sent = 0u;
+}
+
 // The operand block's result members, before a call decides anything.
 static void tcp_in_result_clear(TcpInIo *io)
 {
@@ -1066,6 +1080,7 @@ void idemip_tcp_in_segment(uint8_t *work)
         tcp_in_put_ack(io);
         return;
     }
+    tcp_in_keep_rearm(io);
 
     // Second: the RST bit.
     if (tcp_in_check_rst(work, io))

@@ -654,10 +654,34 @@ void idemip_tcp_pcb_opt(uint8_t *work)
     {
         return;
     }
+    // RFC 9293 sec 3.8.4: "it MUST NOT interpret failure to respond to any specific probe as a dead
+    // connection (MUST-29)." A count of one does that, so the call changes nothing and refuses it.
+    if (io->opt_args.keepalive && io->opt_args.keep_cnt == 1u)
+    {
+        return;
+    }
     t->tos = io->opt_args.tos;
     t->ttl = io->opt_args.ttl;
     t->ctl.r2 = io->opt_args.r2;
     t->ctl.r2_syn = io->opt_args.r2_syn;
+    // A nonzero idle interval is the mark of keep-alives that are on. A zero member takes the default
+    // of idemip_config.h.
+    if (io->opt_args.keepalive)
+    {
+        t->ctl.keep_idle_ms =
+            (io->opt_args.keep_idle_ms != 0u) ? io->opt_args.keep_idle_ms : (uint32_t)IDEMIP_TCP_KEEP_IDLE_MS;
+        t->ctl.keep_intvl_ms =
+            (io->opt_args.keep_intvl_ms != 0u) ? io->opt_args.keep_intvl_ms : (uint32_t)IDEMIP_TCP_KEEP_INTVL_MS;
+        t->ctl.keep_cnt = (io->opt_args.keep_cnt != 0u) ? io->opt_args.keep_cnt : (uint8_t)IDEMIP_TCP_KEEP_CNT;
+    }
+    else
+    {
+        t->ctl.keep_idle_ms = 0u;
+        t->ctl.keep_intvl_ms = 0u;
+        t->ctl.keep_cnt = 0u;
+        t->ctl.keep_deadline = IDEMIP_TCP_TIMER_OFF;
+    }
+    t->ctl.keep_cnt_sent = 0u;
     io->status = IDEMIP_OK;
 }
 

@@ -180,6 +180,10 @@ typedef struct
  *                             same segment reaches a threshold R2 greater than R1, close the
  *                             connection." Set by rtx_expire when @ref TcpPcbCtl::nrtx reached the
  *                             threshold for the state, so the caller closes the TCB.
+ * @var TcpOutResult::keep_probe a keep_expire formed the RFC 9293 sec 3.8.4 probe in
+ *                             @ref TcpOutIo::reply, and the caller sends it
+ * @var TcpOutResult::keep_dead  a keep_expire found that @ref TcpPcbCtl::keep_cnt probes got no
+ *                             answer, so the caller closes the TCB
  */
 typedef struct
 {
@@ -189,6 +193,8 @@ typedef struct
     uint32_t send_len;
     embed_bool send_now;
     embed_bool r2;
+    embed_bool keep_probe;
+    embed_bool keep_dead;
 } TcpOutResult;
 
 /**
@@ -281,6 +287,12 @@ typedef struct
  *                            2.1 and sec 2.2 byte counting
  * @var TcpOutNs::cc_dupack   RFC 5681 sec 3.2 steps 2, 3 and 4, fast retransmit and fast recovery
  * @var TcpOutNs::cc_recover  RFC 5681 sec 3.2 step 6, deflating cwnd back to ssthresh
+ * @var TcpOutNs::keep_arm    RFC 9293 sec 3.8.4 MUST-26, start the idle interval of a connection
+ *                            whose keep-alives are on, and stop the timer of one whose keep-alives
+ *                            are off. tcp_in starts the interval again on each acceptable segment.
+ * @var TcpOutNs::keep_expire the keep-alive deadline has passed. Form the probe of sec 3.8.4, or
+ *                            report the connection dead after @ref TcpPcbCtl::keep_cnt probes with
+ *                            no answer, and set the next deadline.
  */
 typedef struct
 {
@@ -298,6 +310,8 @@ typedef struct
     void (*const cc_ack)(uint8_t *work);
     void (*const cc_dupack)(uint8_t *work);
     void (*const cc_recover)(uint8_t *work);
+    void (*const keep_arm)(uint8_t *work);
+    void (*const keep_expire)(uint8_t *work);
 } TcpOutNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -317,6 +331,8 @@ void idemip_tcp_out_cc_init(uint8_t *work);
 void idemip_tcp_out_cc_ack(uint8_t *work);
 void idemip_tcp_out_cc_dupack(uint8_t *work);
 void idemip_tcp_out_cc_recover(uint8_t *work);
+void idemip_tcp_out_keep_arm(uint8_t *work);
+void idemip_tcp_out_keep_expire(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -341,7 +357,9 @@ EMBED_TABLE_STORAGE TcpOutNs TcpOut EMBED_UNUSED = {.clear = idemip_tcp_out_clea
                                                     .cc_init = idemip_tcp_out_cc_init,
                                                     .cc_ack = idemip_tcp_out_cc_ack,
                                                     .cc_dupack = idemip_tcp_out_cc_dupack,
-                                                    .cc_recover = idemip_tcp_out_cc_recover};
+                                                    .cc_recover = idemip_tcp_out_cc_recover,
+                                                    .keep_arm = idemip_tcp_out_keep_arm,
+                                                    .keep_expire = idemip_tcp_out_keep_expire};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_TCP
