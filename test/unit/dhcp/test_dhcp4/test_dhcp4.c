@@ -490,9 +490,10 @@ static void offer_with(uint8_t *w, uint8_t code, uint8_t len, const uint8_t *v)
 // RFC 2132 gives each option this client reads a length it must have: sec 3.3's mask is "4 octets",
 // sec 3.5's router list and the server lists of sec 3.8 and sec 8.3 are each "a multiple of 4" and
 // hold at least one address. sec 9.2's lease time, sec 9.7's server identifier and sec 9.11 and sec
-// 9.12's T1 and T2 are four octets, and sec 9.3's overload and sec 9.6's message type are one. This
-// client cannot read an option of any other length, so dhcp4_walk refuses the message and not only
-// the option: half a message is not a configuration.
+// 9.12's T1 and T2 are four octets, and sec 9.3's overload and sec 9.6's message type are one. RFC
+// 3442 gives option 121 5 octets at least, made of whole routes. The lengths hold for the option
+// after RFC 3396 joins its instances. This client cannot read an option of any other length, so
+// dhcp4_whole refuses the message and not only the option: half a message is not a configuration.
 void test_an_option_of_the_wrong_length_discards_the_message(void)
 {
     static const struct
@@ -503,11 +504,13 @@ void test_an_option_of_the_wrong_length_discards_the_message(void)
     } rows[] = {
         {IDEMIP_DHCP4_OPT_SUBNET_MASK, 3u, "sec 3.3 makes the subnet mask four octets"},
         {IDEMIP_DHCP4_OPT_ROUTER, 6u, "sec 3.5 makes the router list a multiple of four"},
-        {IDEMIP_DHCP4_OPT_ROUTER, 0u, "sec 3.5 lists at least one router"},
         {IDEMIP_DHCP4_OPT_DNS_SERVER, 6u, "sec 3.8 makes the server list a multiple of four"},
-        {IDEMIP_DHCP4_OPT_DNS_SERVER, 0u, "sec 3.8 lists at least one server"},
         {IDEMIP_DHCP4_OPT_NTP_SERVER, 6u, "sec 8.3 makes the NTP server list a multiple of four"},
         {IDEMIP_DHCP4_OPT_NTP_SERVER, 0u, "sec 8.3 gives the NTP server list a minimum length of 4"},
+        {IDEMIP_DHCP4_OPT_ROUTES, 0u, "RFC 3442 gives option 121 a minimum length of 5"},
+        {IDEMIP_DHCP4_OPT_ROUTES, 4u, "RFC 3442 ends a route with the router's 4 octets"},
+        {IDEMIP_DHCP4_OPT_ROUTES, 7u, "RFC 3442 ends the option with a whole route"},
+        {IDEMIP_DHCP4_OPT_ROUTES, 10u, "RFC 3442 gives a subnet mask a width of 32 at most"},
         {IDEMIP_DHCP4_OPT_LEASE_TIME, 3u, "sec 9.2 makes the lease time four octets"},
         {IDEMIP_DHCP4_OPT_OVERLOAD, 2u, "sec 9.3 makes the overload one octet"},
         {IDEMIP_DHCP4_OPT_OVERLOAD, 1u, "sec 9.3 leaves 0 out of the legal values"},
@@ -519,11 +522,15 @@ void test_an_option_of_the_wrong_length_discards_the_message(void)
 
     for (size_t r = 0; r < sizeof rows / sizeof rows[0]; r++)
     {
-        uint8_t v[8];
+        uint8_t v[12];
         mmgr_buf_zero(v, sizeof v);
         if (rows[r].code == IDEMIP_DHCP4_OPT_OVERLOAD && rows[r].len == 1u)
         {
             v[0] = 0u; // sec 9.3's legal values are 1, 2 and 3
+        }
+        if (rows[r].code == IDEMIP_DHCP4_OPT_ROUTES && rows[r].len == 10u)
+        {
+            v[0] = 33u; // a width one past 32: 5 octets of subnet number and 4 of router follow it
         }
         Dhcp4.clear(work_a);
         to_selecting(work_a);
@@ -532,69 +539,85 @@ void test_an_option_of_the_wrong_length_discards_the_message(void)
     }
 }
 
-// RFC 2131 sec 4.1 has a client read "the 'options' field" of an arriving message, and RFC 2132 sec 2
-// puts no bar on an option appearing twice: "Options may appear only once, unless otherwise
-// specified", which is a rule for the sender. A receiver that read the second copy over the first
-// would take whatever a rogue server put last, so the first occurrence of each option is the one that
-// stands and every later copy is stepped over. The option area is sixty-four octets, so the two
-// halves of the list are split across two cases.
-void test_the_first_occurrence_of_each_option_is_the_one_read(void)
+// RFC 3396 sec 4: "Any DHCP protocol agent that implements the mechanisms described in this document
+// can assume that when it receives two options of the same type, it should concatenate them." Two
+// whole copies of a fixed option join into twice its length, which RFC 2132 does not allow, so the
+// message is discarded. A rogue copy cannot take the place of the first.
+void test_two_whole_copies_of_a_fixed_option_discard_the_message(void)
 {
+    static const struct
+    {
+        uint8_t code;
+        uint8_t len;
+    } rows[] = {
+        {IDEMIP_DHCP4_OPT_SUBNET_MASK, 4u}, {IDEMIP_DHCP4_OPT_LEASE_TIME, 4u}, {IDEMIP_DHCP4_OPT_SERVER_ID, 4u},
+        {IDEMIP_DHCP4_OPT_T1, 4u},          {IDEMIP_DHCP4_OPT_T2, 4u},         {IDEMIP_DHCP4_OPT_MSG_TYPE, 1u},
+    };
+    static const uint8_t v[4] = {2u, 0u, 0u, 0u};
+
+    for (size_t r = 0; r < sizeof rows / sizeof rows[0]; r++)
+    {
+        Dhcp4.clear(work_a);
+        to_selecting(work_a);
+        msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
+        msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+        msg_opt(rows[r].code, rows[r].len, v);
+        msg_opt(rows[r].code, rows[r].len, v);
+        msg_end();
+        feed(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_SELECTING, IDEMIP_DHCP4_IO(work_a)->state);
+    }
+
+    // A second Message Type that is a DHCPNAK joins the first, and the Offer is not read as a NAK.
     Dhcp4.clear(work_a);
     to_selecting(work_a);
-
     msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
-    msg_opt32(IDEMIP_DHCP4_OPT_SUBNET_MASK, IP_MASK);
-    msg_opt32(IDEMIP_DHCP4_OPT_ROUTER, IP_ROUTER);
-    msg_opt32(IDEMIP_DHCP4_OPT_LEASE_TIME, 600u);
     msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
-    // A second copy of each, naming something else, and a second Message Type that is a DHCPNAK.
-    msg_opt32(IDEMIP_DHCP4_OPT_SUBNET_MASK, 0xFFFF0000u);
-    msg_opt32(IDEMIP_DHCP4_OPT_ROUTER, 0x0A000001u);
-    msg_opt32(IDEMIP_DHCP4_OPT_LEASE_TIME, 99999u);
-    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, 0x0A0000FEu);
     msg_opt(IDEMIP_DHCP4_OPT_MSG_TYPE, 1u, g_nak_type);
     msg_end();
     feed(work_a);
-
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP4_REQUESTING, IDEMIP_DHCP4_IO(work_a)->state,
-                                  "a second Message Type was read over the first");
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(IP_MASK, IDEMIP_DHCP4_IO(work_a)->subnet_mask, "a second subnet mask was read");
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(IP_ROUTER, IDEMIP_DHCP4_IO(work_a)->router, "a second router was read");
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(600u, IDEMIP_DHCP4_IO(work_a)->lease_s, "a second lease time was read");
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(IP_SERVER, IDEMIP_DHCP4_IO(work_a)->server_id, "a second server id was read");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_SELECTING, IDEMIP_DHCP4_IO(work_a)->state);
 }
 
-// The other half of the list: sec 3.8's server list and sec 9.11 and sec 9.12's T1 and T2.
-void test_the_first_occurrence_of_the_remaining_options_is_the_one_read(void)
+// RFC 3396 sec 6: "Options can be split on any octet boundary", and the parts join in the order they
+// appear. A list split inside an address, or into an empty part, is still the one list.
+void test_a_list_split_into_parts_is_joined_into_one(void)
 {
-    uint8_t one[4];
-    uint8_t other[4];
-    put32(one, IP_DNS1);
-    put32(other, 0x0A0A0A0Au);
+    static const uint8_t empty[1] = {0u};
+    uint8_t dns[8];
+    uint8_t ntp[8];
+    uint8_t router[4];
+    put32(dns, IP_DNS1);
+    put32(dns + 4, IP_DNS2);
+    put32(ntp, IP_ROUTER);
+    put32(ntp + 4, IP_DNS2);
+    put32(router, IP_ROUTER);
 
     Dhcp4.clear(work_a);
     to_selecting(work_a);
-
     msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
-    msg_opt(IDEMIP_DHCP4_OPT_DNS_SERVER, 4u, one);
-    msg_opt32(IDEMIP_DHCP4_OPT_LEASE_TIME, 600u);
+    msg_opt(IDEMIP_DHCP4_OPT_DNS_SERVER, 4u, dns);
+    msg_opt(IDEMIP_DHCP4_OPT_ROUTER, 0u, empty);
+    msg_opt(IDEMIP_DHCP4_OPT_ROUTER, 2u, router);
     msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
-    msg_opt32(IDEMIP_DHCP4_OPT_T1, 300u);
-    msg_opt32(IDEMIP_DHCP4_OPT_T2, 525u);
-    msg_opt(IDEMIP_DHCP4_OPT_DNS_SERVER, 4u, other);
-    msg_opt32(IDEMIP_DHCP4_OPT_T1, 11u);
-    msg_opt32(IDEMIP_DHCP4_OPT_T2, 22u);
+    msg_opt(IDEMIP_DHCP4_OPT_NTP_SERVER, 3u, ntp);
+    msg_opt(IDEMIP_DHCP4_OPT_DNS_SERVER, 4u, dns + 4);
+    msg_opt(IDEMIP_DHCP4_OPT_ROUTER, 2u, router + 2);
+    msg_opt(IDEMIP_DHCP4_OPT_NTP_SERVER, 5u, ntp + 3);
     msg_end();
     feed(work_a);
 
-    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_REQUESTING, IDEMIP_DHCP4_IO(work_a)->state);
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, IDEMIP_DHCP4_IO(work_a)->dns_count, "the two lists were read as one");
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(IP_DNS1, get32(IDEMIP_DHCP4_IO(work_a)->dns), "a second DNS list was read");
-    // sec 4.4.5's T1 and T2 are read the same way and are held until the DHCPACK binds the lease, so
-    // what this case shows of them is that a second copy of either disturbs nothing: the Offer is
-    // still an Offer and the machine still moved on it.
-    TEST_ASSERT_EQUAL_UINT32(600u, IDEMIP_DHCP4_IO(work_a)->lease_s);
+    const Dhcp4Io *io = IDEMIP_DHCP4_IO(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_HEX32(IP_ROUTER, io->router);
+    TEST_ASSERT_EQUAL_UINT16(2u, io->dns_count);
+    TEST_ASSERT_EQUAL_HEX32(IP_DNS1, io->dns[0]);
+    TEST_ASSERT_EQUAL_HEX32(IP_DNS2, io->dns[1]);
+    TEST_ASSERT_EQUAL_UINT16(2u, io->ntp_count);
+    TEST_ASSERT_EQUAL_HEX32(IP_ROUTER, io->ntp[0]);
+    TEST_ASSERT_EQUAL_HEX32(IP_DNS2, io->ntp[1]);
 }
 
 // RFC 2132 sec 2: "All other options are variable-length with a length octet following the tag
@@ -955,10 +978,10 @@ void test_a_tick_before_the_deadline_sends_nothing(void)
 }
 
 // RFC 2131 sec 4.1 reads the option area first "so that any 'option overload' options may be
-// interpreted", then the file field, then sname. A value of three sends the walk into both, and a
-// second overload option is stepped over the way every other repeated option is - which matters more
-// here than anywhere else, since a second one read late would send the walk into a field the first
-// one had already said nothing was in.
+// interpreted", then the file field, then sname. A value of three sends the walk into both. RFC 3396
+// sec 4 joins two overload options into one of two octets, which sec 9.3 does not allow, so that
+// message is discarded. An overload option inside an overloaded field is not read: only the
+// 'options' field says which fields hold options.
 void test_an_overload_naming_both_fields_is_read_once(void)
 {
     static const uint8_t both[1] = {3u};
@@ -970,6 +993,17 @@ void test_an_overload_naming_both_fields_is_read_once(void)
     msg_opt(IDEMIP_DHCP4_OPT_OVERLOAD, 1u, both);
     msg_opt(IDEMIP_DHCP4_OPT_OVERLOAD, 1u, sname_only);
     msg_end();
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status,
+                                  "two overload options were not joined into one of a bad length");
+
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
+    msg_opt(IDEMIP_DHCP4_OPT_OVERLOAD, 1u, both);
+    msg_end();
+    // An overload option of a bad value in 'file' is stepped over.
+    g_msg[IDEMIP_DHCP4_MSG_OFF_FILE + 6u] = IDEMIP_DHCP4_OPT_OVERLOAD;
+    g_msg[IDEMIP_DHCP4_MSG_OFF_FILE + 7u] = 1u;
+    g_msg[IDEMIP_DHCP4_MSG_OFF_FILE + 8u] = 0u;
     // The lease and the server identifier live in the two overloaded fields, which is what the
     // overload option is for. The rest of each field is zeros, which sec 3.1 makes pad options.
     g_msg[IDEMIP_DHCP4_MSG_OFF_FILE] = IDEMIP_DHCP4_OPT_LEASE_TIME;
@@ -1093,14 +1127,16 @@ void test_the_discover_carries_the_table_5_fields(void)
     TEST_ASSERT_EQUAL_UINT8(2u, n);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP4_MSG_MIN, get16(v));
 
-    // sec 9.8: one octet per requested code, which are the options this client reads.
+    // sec 9.8: one octet per requested code, which are the options this client reads. RFC 3442 puts
+    // option 121 before the Router option.
     v = opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_PARAM_LIST, &n);
     TEST_ASSERT_NOT_NULL(v);
-    TEST_ASSERT_EQUAL_UINT8(4u, n);
+    TEST_ASSERT_EQUAL_UINT8(5u, n);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_OPT_SUBNET_MASK, v[0]);
-    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_OPT_ROUTER, v[1]);
-    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_OPT_DNS_SERVER, v[2]);
-    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_OPT_NTP_SERVER, v[3]);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_OPT_ROUTES, v[1]);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_OPT_ROUTER, v[2]);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_OPT_DNS_SERVER, v[3]);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_OPT_NTP_SERVER, v[4]);
 
     // sec 9.2: the lease the client asks for, which g_cfg_a sets to 7200 seconds.
     v = opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_LEASE_TIME, &n);
@@ -1188,50 +1224,185 @@ void test_an_offer_records_the_parameters_and_moves_to_requesting(void)
     TEST_ASSERT_EQUAL_UINT32(7200u, IDEMIP_DHCP4_IO(work_a)->lease_s);
 }
 
-// RFC 2132 sec 3.8 lists the name servers "in order of preference", every one of them, and they stay
-// in the caller's message octets rather than being copied into the borrow.
-void test_the_dns_option_reports_every_address_where_it_lies(void)
+// RFC 2132 sec 3.8 lists the name servers "in order of preference". The client decodes them into the
+// operand block, and an offer with no option 42 names no NTP server.
+void test_the_dns_option_reports_every_address_in_order(void)
 {
     to_selecting(work_a);
     offer_in(work_a, 7200u);
-    TEST_ASSERT_EQUAL_UINT8(2u, IDEMIP_DHCP4_IO(work_a)->dns_count);
-    TEST_ASSERT_NOT_NULL(IDEMIP_DHCP4_IO(work_a)->dns);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_DHCP4_IO(work_a)->dns > g_msg &&
-                                 IDEMIP_DHCP4_IO(work_a)->dns < (g_msg + sizeof g_msg),
-                             "the option 6 addresses were copied out of the caller's octets");
-    TEST_ASSERT_EQUAL_HEX32(IP_DNS1, get32(IDEMIP_DHCP4_IO(work_a)->dns));
-    TEST_ASSERT_EQUAL_HEX32(IP_DNS2, get32(IDEMIP_DHCP4_IO(work_a)->dns + 4));
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IDEMIP_DHCP4_IO(work_a)->ntp_count,
-                                    "an offer with no option 42 named NTP servers");
-    TEST_ASSERT_NULL(IDEMIP_DHCP4_IO(work_a)->ntp);
+    const Dhcp4Io *io = IDEMIP_DHCP4_IO(work_a);
+    TEST_ASSERT_EQUAL_UINT16(2u, io->dns_count);
+    TEST_ASSERT_EQUAL_UINT16(2u, io->dns_total);
+    TEST_ASSERT_EQUAL_HEX32(IP_DNS1, io->dns[0]);
+    TEST_ASSERT_EQUAL_HEX32(IP_DNS2, io->dns[1]);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, io->ntp_count, "an offer with no option 42 named NTP servers");
+    TEST_ASSERT_EQUAL_UINT16(0u, io->ntp_total);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, io->route_total, "an offer with no option 121 gave routes");
 }
 
 // RFC 2132 sec 8.3: "This option specifies a list of IP addresses indicating NTP [18] servers
-// available to the client. Servers SHOULD be listed in order of preference." The list stays in the
-// caller's octets, and the first copy of the option is the one read.
-void test_the_ntp_option_reports_every_address_and_the_first_copy_stands(void)
+// available to the client. Servers SHOULD be listed in order of preference." A list longer than its
+// bound reports the first addresses, which the server prefers, and the total it carried.
+void test_a_list_past_its_bound_keeps_the_preferred_addresses(void)
 {
-    uint8_t ntp[8];
-    uint8_t other[4];
-    put32(ntp, IP_DNS2);
-    put32(ntp + 4, IP_ROUTER);
-    put32(other, 0x0A0A0A0Au);
+    uint8_t dns[16];
+    uint8_t ntp[12];
+    for (uint32_t i = 0u; i < 4u; i++)
+    {
+        put32(dns + (4u * i), 0x0A000001u + i);
+    }
+    for (uint32_t i = 0u; i < 3u; i++)
+    {
+        put32(ntp + (4u * i), 0x0A000101u + i);
+    }
 
     to_selecting(work_a);
     msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
     msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
-    msg_opt(IDEMIP_DHCP4_OPT_NTP_SERVER, 8u, ntp);
-    msg_opt(IDEMIP_DHCP4_OPT_NTP_SERVER, 4u, other);
+    msg_opt(IDEMIP_DHCP4_OPT_DNS_SERVER, (uint8_t)sizeof dns, dns);
+    msg_opt(IDEMIP_DHCP4_OPT_NTP_SERVER, (uint8_t)sizeof ntp, ntp);
+    msg_end();
+    feed(work_a);
+
+    const Dhcp4Io *io = IDEMIP_DHCP4_IO(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP4_DNS_MAX, io->dns_count);
+    TEST_ASSERT_EQUAL_UINT16(4u, io->dns_total);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP4_NTP_MAX, io->ntp_count);
+    TEST_ASSERT_EQUAL_UINT16(3u, io->ntp_total);
+    for (uint32_t i = 0u; i < IDEMIP_DHCP4_DNS_MAX; i++)
+    {
+        TEST_ASSERT_EQUAL_HEX32(0x0A000001u + i, io->dns[i]);
+    }
+    for (uint32_t i = 0u; i < IDEMIP_DHCP4_NTP_MAX; i++)
+    {
+        TEST_ASSERT_EQUAL_HEX32(0x0A000101u + i, io->ntp[i]);
+    }
+}
+
+// --- RFC 3442, the classless static routes ------------------------------------
+
+#define IP_GW2 0x0A0000FEu // 10.0.0.254
+
+// RFC 3442 gives the encoding by example: "10.0.0.0 255.0.0.0 8.10" and "10.198.122.47
+// 255.255.255.255 32.10.198.122.47". The client "MUST zero any bits in the subnet number where the
+// corresponding bit in the mask is zero", as its example 129.210.177.132/25 shows, and a router of
+// 0.0.0.0 is a subnet on the link. With option 121 present, "the DHCP client MUST ignore the Router
+// option", and the route of width 0 names the router. RFC 3396 joins the option from its two parts.
+void test_the_classless_routes_are_decoded_and_the_router_option_ignored(void)
+{
+    uint8_t routes[29];
+    size_t at = 0u;
+    routes[at++] = 0u; // the default route
+    put32(routes + at, IP_ROUTER);
+    at += 4u;
+    routes[at++] = 8u; // 8.10
+    routes[at++] = 10u;
+    put32(routes + at, IP_GW2);
+    at += 4u;
+    routes[at++] = 25u; // 25.129.210.177.132, through no router
+    routes[at++] = 129u;
+    routes[at++] = 210u;
+    routes[at++] = 177u;
+    routes[at++] = 132u;
+    put32(routes + at, 0u);
+    at += 4u;
+    routes[at++] = 32u; // 32.10.198.122.47
+    put32(routes + at, 0x0AC67A2Fu);
+    at += 4u;
+    put32(routes + at, IP_GW2);
+    at += 4u;
+    TEST_ASSERT_EQUAL_size_t(sizeof routes, at);
+
+    to_selecting(work_a);
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_opt(IDEMIP_DHCP4_OPT_ROUTES, 13u, routes);
+    msg_opt32(IDEMIP_DHCP4_OPT_ROUTER, 0x0A0A0A0Au);
+    msg_opt(IDEMIP_DHCP4_OPT_ROUTES, 16u, routes + 13);
+    msg_end();
+    feed(work_a);
+
+    const Dhcp4Io *io = IDEMIP_DHCP4_IO(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(IP_ROUTER, io->router, "the Router option was read beside option 121");
+    TEST_ASSERT_EQUAL_UINT16(4u, io->route_count);
+    TEST_ASSERT_EQUAL_UINT16(4u, io->route_total);
+    TEST_ASSERT_EQUAL_HEX32(0u, io->routes[0].dest);
+    TEST_ASSERT_EQUAL_HEX32(0u, io->routes[0].mask);
+    TEST_ASSERT_EQUAL_HEX32(IP_ROUTER, io->routes[0].router);
+    TEST_ASSERT_EQUAL_HEX32(0x0A000000u, io->routes[1].dest);
+    TEST_ASSERT_EQUAL_HEX32(0xFF000000u, io->routes[1].mask);
+    TEST_ASSERT_EQUAL_HEX32(IP_GW2, io->routes[1].router);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x81D2B180u, io->routes[2].dest, "the host bits were not zeroed");
+    TEST_ASSERT_EQUAL_HEX32(0xFFFFFF80u, io->routes[2].mask);
+    TEST_ASSERT_EQUAL_HEX32(0u, io->routes[2].router);
+    TEST_ASSERT_EQUAL_HEX32(0x0AC67A2Fu, io->routes[3].dest);
+    TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFFu, io->routes[3].mask);
+    TEST_ASSERT_EQUAL_HEX32(IP_GW2, io->routes[3].router);
+}
+
+// RFC 3442 has the client "ignore the Router option" whenever option 121 comes with it, so option 121
+// with no default route leaves the client with no router.
+void test_classless_routes_with_no_default_route_name_no_router(void)
+{
+    uint8_t route[6] = {8u, 10u, 0u, 0u, 0u, 0u};
+    put32(route + 2, IP_GW2);
+
+    to_selecting(work_a);
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_opt32(IDEMIP_DHCP4_OPT_ROUTER, IP_ROUTER);
+    msg_opt(IDEMIP_DHCP4_OPT_ROUTES, (uint8_t)sizeof route, route);
     msg_end();
     feed(work_a);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(2u, IDEMIP_DHCP4_IO(work_a)->ntp_count, "the two NTP lists were read as one");
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_DHCP4_IO(work_a)->ntp > g_msg &&
-                                 IDEMIP_DHCP4_IO(work_a)->ntp < (g_msg + sizeof g_msg),
-                             "the option 42 addresses were copied out of the caller's octets");
-    TEST_ASSERT_EQUAL_HEX32(IP_DNS2, get32(IDEMIP_DHCP4_IO(work_a)->ntp));
-    TEST_ASSERT_EQUAL_HEX32(IP_ROUTER, get32(IDEMIP_DHCP4_IO(work_a)->ntp + 4));
+    TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_DHCP4_IO(work_a)->router);
+    TEST_ASSERT_EQUAL_UINT16(1u, IDEMIP_DHCP4_IO(work_a)->route_count);
+}
+
+// RFC 3442 has the client "install the routes specified in the option". A table cut short sends some
+// datagrams the wrong way, so a table past IDEMIP_DHCP4_ROUTE_MAX reports no routes and its total.
+// The first route of width 0 still names the router.
+void test_a_route_table_past_its_bound_reports_no_routes(void)
+{
+    uint8_t routes[5u * (IDEMIP_DHCP4_ROUTE_MAX + 1u)];
+    for (uint32_t i = 0u; i <= IDEMIP_DHCP4_ROUTE_MAX; i++)
+    {
+        routes[5u * i] = 0u;
+        put32(routes + (5u * i) + 1u, 0x0A000001u + i);
+    }
+
+    to_selecting(work_a);
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_opt(IDEMIP_DHCP4_OPT_ROUTES, (uint8_t)sizeof routes, routes);
+    msg_end();
+    feed(work_a);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_DHCP4_IO(work_a)->route_count);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP4_ROUTE_MAX + 1u, IDEMIP_DHCP4_IO(work_a)->route_total);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x0A000001u, IDEMIP_DHCP4_IO(work_a)->router,
+                                    "a later default route took the place of the first");
+}
+
+// RFC 791 sec 3.1 bounds a datagram at 65,535 octets, so no message is longer than IDEMIP_DHCP4_MSG_MAX.
+void test_a_message_past_the_longest_datagram_is_discarded(void)
+{
+    to_selecting(work_a);
+    offer_in(work_a, 7200u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+
+    Dhcp4.clear(work_a);
+    to_selecting(work_a);
+    IDEMIP_DHCP4_IO(work_a)->input_args.msg = g_msg;
+    IDEMIP_DHCP4_IO(work_a)->input_args.len = IDEMIP_DHCP4_MSG_MAX + 1u;
+    IDEMIP_DHCP4_IO(work_a)->input_args.src = IP_SERVER;
+    Dhcp4.input(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_SELECTING, IDEMIP_DHCP4_IO(work_a)->state);
 }
 
 // Table 4's SELECTING column: broadcast, server-ip MUST, requested-ip MUST, 'ciaddr' zero. sec 4.4.1:
@@ -1679,10 +1850,14 @@ void test_a_router_option_that_is_not_a_multiple_of_four_is_discarded(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status);
 }
 
-// RFC 2131 sec 4.1: "Options may appear only once, unless otherwise specified in the options
-// document", so the first of a repeated option is the one that counts.
-void test_a_repeated_option_takes_the_first(void)
+// RFC 3396 sec 4: "when it receives two options of the same type, it should concatenate them." Two
+// whole subnet masks join into 8 octets, which sec 3.3's "length is 4 octets" does not allow. A mask
+// split into two parts joins into one whole mask.
+void test_a_repeated_option_is_joined_into_one(void)
 {
+    static const uint8_t front[2] = {0xFFu, 0xFFu};
+    static const uint8_t back[2] = {0xF0u, 0x00u};
+
     to_selecting(work_a);
     msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
     msg_opt32(IDEMIP_DHCP4_OPT_SUBNET_MASK, IP_MASK);
@@ -1690,8 +1865,17 @@ void test_a_repeated_option_takes_the_first(void)
     msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
     msg_end();
     feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_SELECTING, IDEMIP_DHCP4_IO(work_a)->state);
+
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
+    msg_opt(IDEMIP_DHCP4_OPT_SUBNET_MASK, 2u, front);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_opt(IDEMIP_DHCP4_OPT_SUBNET_MASK, 2u, back);
+    msg_end();
+    feed(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_HEX32(IP_MASK, IDEMIP_DHCP4_IO(work_a)->subnet_mask);
+    TEST_ASSERT_EQUAL_HEX32(0xFFFFF000u, IDEMIP_DHCP4_IO(work_a)->subnet_mask);
 }
 
 // RFC 2132 sec 9.3: option 52 value 3 means "both fields are used to hold options", and RFC 2131

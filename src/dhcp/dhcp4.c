@@ -77,8 +77,7 @@ EMBED_STATIC_ASSERT((IDEMIP_DHCP4_OFF_CTX & (IDEMIP_ALIGN - 1u)) == 0u,
 // RFC 2131 sec 4.1 doubles the retransmission delay four times to reach its 64-second maximum.
 #define DHCP4_RETRY_SHIFT_MAX 4u
 
-// One option each bit records as read, so an option that appears twice is taken once (RFC 2131
-// sec 4.1: "Options may appear only once, unless otherwise specified in the options document").
+// One bit for each option the message carried at least once, an instance of no octets included.
 #define DHCP4_HAS_MSG_TYPE 0x0001u
 #define DHCP4_HAS_MASK 0x0002u
 #define DHCP4_HAS_ROUTER 0x0004u
@@ -89,29 +88,62 @@ EMBED_STATIC_ASSERT((IDEMIP_DHCP4_OFF_CTX & (IDEMIP_ALIGN - 1u)) == 0u,
 #define DHCP4_HAS_T2 0x0080u
 #define DHCP4_HAS_OVERLOAD 0x0100u
 #define DHCP4_HAS_NTP 0x0200u
+#define DHCP4_HAS_ROUTES 0x0400u
+
+// RFC 3442: a route has "one octet describing the width of the subnet mask", at most 4 octets of the
+// subnet number, and the router's 4 octets.
+#define DHCP4_ROUTE_WIDTH_MAX 32u
+#define DHCP4_ROUTE_MIN 5u
 
 // The options one message carried, gathered before any of them is committed, so a message that turns
-// out to be malformed leaves the machine as it was. Scalars only: no array has automatic storage.
+// out to be malformed leaves the machine as it was. RFC 3396 sec 4: "when it receives two options of
+// the same type, it should concatenate them." Each option folds the octets of every instance in the
+// order of the aggregate option buffer. A fixed value folds into one word, and its octet count shows
+// a wrong length. The lists decode into the operand block, and input publishes their counts only
+// once the message stands. Scalars only: no array has automatic storage.
 typedef struct
 {
+    Dhcp4Io *io; ///< where the lists decode
     uint32_t has;
     uint32_t subnet_mask;
-    uint32_t router;
     uint32_t server_id;
     uint32_t lease_s;
     uint32_t t1_s;
     uint32_t t2_s;
-    const uint8_t *dns;
-    const uint8_t *ntp;
-    uint8_t dns_count;
-    uint8_t ntp_count;
+    uint32_t type_word;     ///< option 53, folded
+    uint32_t overload_word; ///< option 52, folded
+    uint32_t router;        ///< the first address of option 3
+    uint32_t router_word;   ///< the option 3 octets of the address in progress
+    uint32_t dns_word;
+    uint32_t ntp_word;
+    uint32_t route_dest; ///< the subnet number of the option 121 route in progress
+    uint32_t route_gw;   ///< its router
+    uint32_t default_gw; ///< the router of the first option 121 route of width 0
+    uint16_t mask_len;
+    uint16_t server_len;
+    uint16_t lease_len;
+    uint16_t t1_len;
+    uint16_t t2_len;
+    uint16_t type_len;
+    uint16_t overload_len;
+    uint16_t router_len;
+    uint16_t dns_len;
+    uint16_t ntp_len;
+    uint16_t route_len;   ///< option 121 octets
+    uint16_t route_total; ///< whole routes option 121 gave
+    uint8_t route_at;     ///< the octet of the route in progress, 0 at its width
+    uint8_t route_end;    ///< the octets of the route in progress
+    uint8_t route_width;
+    embed_bool route_bad; ///< a width past 32
+    embed_bool have_default;
     uint8_t msg_type;
     uint8_t overload;
 } Dhcp4Opts;
 
 // The option 55 codes this client asks for, which are the options input reads: RFC 2132 sec 3.3 the
-// subnet mask, sec 3.5 the router list, sec 3.8 the domain name servers and sec 8.3 the NTP servers.
-#define DHCP4_PARAM_COUNT 4u
+// subnet mask, RFC 3442 the classless static routes, sec 3.5 the router list, sec 3.8 the domain name
+// servers and sec 8.3 the NTP servers.
+#define DHCP4_PARAM_COUNT 5u
 
 // The widest option set any message carries: sec 9.6 the type, sec 9.10 the maximum message size,
 // sec 9.1 the requested address, sec 9.7 the server, sec 9.2 the lease, sec 9.8 the request list, and
@@ -268,18 +300,182 @@ static void dhcp4_halt(uint8_t *work)
     dhcp4_publish(work);
 }
 
-// --- the option walk (RFC 2132) --------------------------------------------
+// --- the option walk (RFC 2132, RFC 3396) ----------------------------------
+
+// One octet more of a fixed-length option, folded big-endian into @p value. The count shows a wrong
+// length once the whole message is read.
+static void dhcp4_fold(uint32_t *value, uint16_t *len, uint8_t octet)
+{
+    *value = (*value << 8) | (uint32_t)octet;
+    // Explicit cast narrows the count: input refuses a message past IDEMIP_DHCP4_MSG_MAX octets.
+    *len = (uint16_t)(*len + 1u);
+}
+
+// One octet more of an address list. Each fourth octet ends an address, which goes into @p out at its
+// place in the list while that place is under @p cap.
+static void dhcp4_fold_list(uint32_t *word, uint16_t *len, uint8_t octet, uint32_t *out, uint16_t cap)
+{
+    dhcp4_fold(word, len, octet);
+    if ((*len & 3u) == 0u)
+    {
+        // Explicit cast narrows the place: it is a quarter of a 16-bit count.
+        const uint16_t place = (uint16_t)((*len >> 2) - 1u);
+        if (place < cap)
+        {
+            out[place] = *word;
+        }
+    }
+}
+
+// The route in progress is whole. RFC 3442: "the subnet number installed in the routing table is the
+// logical AND of the subnet number and subnet mask". A width past 32 gives no mask, and the message
+// that carried it is discarded.
+static void dhcp4_route_done(Dhcp4Opts *o)
+{
+    o->route_at = 0u;
+    if (o->route_bad)
+    {
+        return;
+    }
+    const uint32_t mask = (o->route_width == 0u) ? 0u : (0xFFFFFFFFu << (DHCP4_ROUTE_WIDTH_MAX - o->route_width));
+    if ((o->route_width == 0u) && !o->have_default)
+    {
+        o->default_gw = o->route_gw;
+        o->have_default = EMBED_TRUE;
+    }
+    if (o->route_total < IDEMIP_DHCP4_ROUTE_MAX)
+    {
+        Dhcp4Route *const route = &o->io->routes[o->route_total];
+        route->dest = o->route_dest & mask;
+        route->mask = mask;
+        route->router = o->route_gw;
+    }
+    // Explicit cast narrows the count: a route is 5 octets at least, so a message holds fewer than 65536.
+    o->route_total = (uint16_t)(o->route_total + 1u);
+}
+
+// One octet more of option 121. RFC 3442: a destination descriptor is "one octet describing the width
+// of the subnet mask, followed by all the significant octets of the subnet number", and "The number of
+// significant octets is the width of the subnet mask divided by eight, rounding up". The router's 4
+// octets follow it.
+static void dhcp4_fold_route(Dhcp4Opts *o, uint8_t octet)
+{
+    // Explicit cast narrows the count: input refuses a message past IDEMIP_DHCP4_MSG_MAX octets.
+    o->route_len = (uint16_t)(o->route_len + 1u);
+    if (o->route_at == 0u)
+    {
+        if (octet > DHCP4_ROUTE_WIDTH_MAX)
+        {
+            o->route_bad = EMBED_TRUE;
+        }
+        o->route_width = octet;
+        // Explicit cast narrows the length: a width of 255 gives 37 octets.
+        o->route_end = (uint8_t)(1u + (((uint32_t)octet + 7u) >> 3) + 4u);
+        o->route_dest = 0u;
+        o->route_gw = 0u;
+    }
+    else if (o->route_at < (uint8_t)(o->route_end - 4u))
+    {
+        if (!o->route_bad)
+        {
+            o->route_dest |= (uint32_t)octet << (DHCP4_ROUTE_WIDTH_MAX - (8u * (uint32_t)o->route_at));
+        }
+    }
+    else
+    {
+        o->route_gw = (o->route_gw << 8) | (uint32_t)octet;
+    }
+    o->route_at++;
+    if (o->route_at == o->route_end)
+    {
+        dhcp4_route_done(o);
+    }
+}
+
+// The bit of DHCP4_HAS_* an option code sets, or 0 for an option this client does not read.
+static uint32_t dhcp4_bit(uint8_t code)
+{
+    switch (code)
+    {
+    case IDEMIP_DHCP4_OPT_SUBNET_MASK:
+        return DHCP4_HAS_MASK;
+    case IDEMIP_DHCP4_OPT_ROUTER:
+        return DHCP4_HAS_ROUTER;
+    case IDEMIP_DHCP4_OPT_DNS_SERVER:
+        return DHCP4_HAS_DNS;
+    case IDEMIP_DHCP4_OPT_NTP_SERVER:
+        return DHCP4_HAS_NTP;
+    case IDEMIP_DHCP4_OPT_LEASE_TIME:
+        return DHCP4_HAS_LEASE;
+    case IDEMIP_DHCP4_OPT_OVERLOAD:
+        return DHCP4_HAS_OVERLOAD;
+    case IDEMIP_DHCP4_OPT_MSG_TYPE:
+        return DHCP4_HAS_MSG_TYPE;
+    case IDEMIP_DHCP4_OPT_SERVER_ID:
+        return DHCP4_HAS_SERVER_ID;
+    case IDEMIP_DHCP4_OPT_T1:
+        return DHCP4_HAS_T1;
+    case IDEMIP_DHCP4_OPT_T2:
+        return DHCP4_HAS_T2;
+    case IDEMIP_DHCP4_OPT_ROUTES:
+        return DHCP4_HAS_ROUTES;
+    default:
+        return 0u;
+    }
+}
+
+// One octet of an option this client reads, folded into what that option gathered so far.
+static void dhcp4_octet(Dhcp4Opts *o, uint8_t code, uint8_t octet)
+{
+    switch (code)
+    {
+    case IDEMIP_DHCP4_OPT_SUBNET_MASK:
+        dhcp4_fold(&o->subnet_mask, &o->mask_len, octet);
+        break;
+    case IDEMIP_DHCP4_OPT_ROUTER: // sec 3.5: "Routers SHOULD be listed in order of preference"
+        dhcp4_fold_list(&o->router_word, &o->router_len, octet, &o->router, 1u);
+        break;
+    case IDEMIP_DHCP4_OPT_DNS_SERVER:
+        dhcp4_fold_list(&o->dns_word, &o->dns_len, octet, o->io->dns, IDEMIP_DHCP4_DNS_MAX);
+        break;
+    case IDEMIP_DHCP4_OPT_NTP_SERVER:
+        dhcp4_fold_list(&o->ntp_word, &o->ntp_len, octet, o->io->ntp, IDEMIP_DHCP4_NTP_MAX);
+        break;
+    case IDEMIP_DHCP4_OPT_LEASE_TIME:
+        dhcp4_fold(&o->lease_s, &o->lease_len, octet);
+        break;
+    case IDEMIP_DHCP4_OPT_OVERLOAD:
+        dhcp4_fold(&o->overload_word, &o->overload_len, octet);
+        break;
+    case IDEMIP_DHCP4_OPT_MSG_TYPE:
+        dhcp4_fold(&o->type_word, &o->type_len, octet);
+        break;
+    case IDEMIP_DHCP4_OPT_SERVER_ID:
+        dhcp4_fold(&o->server_id, &o->server_len, octet);
+        break;
+    case IDEMIP_DHCP4_OPT_T1:
+        dhcp4_fold(&o->t1_s, &o->t1_len, octet);
+        break;
+    case IDEMIP_DHCP4_OPT_T2:
+        dhcp4_fold(&o->t2_s, &o->t2_len, octet);
+        break;
+    default: // IDEMIP_DHCP4_OPT_ROUTES, the one code left that dhcp4_bit names
+        dhcp4_fold_route(o, octet);
+        break;
+    }
+}
 
 // One options region. RFC 2132 sec 2: every option begins with a tag octet, "All other options are
 // variable-length with a length octet following the tag octet", and only sec 3.1's pad and sec 3.2's
-// end are the tag alone. False when an option's length runs past the region, or when a fixed-length
-// option carries the wrong length, both of which make the message one to discard.
-static embed_bool dhcp4_walk(const uint8_t *base, size_t bytes, Dhcp4Opts *o)
+// end are the tag alone. False when an option's length runs past the region, which makes the message
+// one to discard. Option 52 says which other regions hold options, so only the 'options' field gives
+// it.
+static embed_bool dhcp4_walk(const uint8_t *base, size_t bytes, Dhcp4Opts *o, embed_bool options_field)
 {
     size_t i = 0;
     while (i < bytes)
     {
-        uint8_t code = base[i];
+        const uint8_t code = base[i];
         if (code == IDEMIP_DHCP4_OPT_END)
         {
             return EMBED_TRUE;
@@ -293,167 +489,113 @@ static embed_bool dhcp4_walk(const uint8_t *base, size_t bytes, Dhcp4Opts *o)
         {
             return EMBED_FALSE;
         }
-        size_t olen = (size_t)base[i + 1u];
+        const size_t olen = (size_t)base[i + 1u];
         if ((i + 2u + olen) > bytes)
         {
             return EMBED_FALSE;
         }
-        const uint8_t *v = base + i + 2u;
-        switch (code)
+        const uint32_t bit = dhcp4_bit(code);
+        if ((bit != 0u) && (options_field || (code != IDEMIP_DHCP4_OPT_OVERLOAD)))
         {
-        case IDEMIP_DHCP4_OPT_SUBNET_MASK: // sec 3.3, "its length is 4 octets"
-            if (olen != 4u)
+            o->has |= bit;
+            const uint8_t *const v = base + i + 2u;
+            for (size_t k = 0; k < olen; k++)
             {
-                return EMBED_FALSE;
+                dhcp4_octet(o, code, v[k]);
             }
-            if ((o->has & DHCP4_HAS_MASK) == 0u)
-            {
-                o->subnet_mask = idemip_rd32(v);
-                o->has |= DHCP4_HAS_MASK;
-            }
-            break;
-        case IDEMIP_DHCP4_OPT_ROUTER: // sec 3.5, "the length MUST always be a multiple of 4"
-            if ((olen < 4u) || ((olen & 3u) != 0u))
-            {
-                return EMBED_FALSE;
-            }
-            if ((o->has & DHCP4_HAS_ROUTER) == 0u)
-            {
-                o->router = idemip_rd32(v); // "Routers SHOULD be listed in order of preference"
-                o->has |= DHCP4_HAS_ROUTER;
-            }
-            break;
-        case IDEMIP_DHCP4_OPT_DNS_SERVER: // sec 3.8, a multiple of 4, in order of preference
-            if ((olen < 4u) || ((olen & 3u) != 0u))
-            {
-                return EMBED_FALSE;
-            }
-            if ((o->has & DHCP4_HAS_DNS) == 0u)
-            {
-                o->dns = v;
-                o->dns_count = (uint8_t)(olen >> 2);
-                o->has |= DHCP4_HAS_DNS;
-            }
-            break;
-        case IDEMIP_DHCP4_OPT_NTP_SERVER: // sec 8.3, "the length MUST be a multiple of 4"
-            if ((olen < 4u) || ((olen & 3u) != 0u))
-            {
-                return EMBED_FALSE;
-            }
-            if ((o->has & DHCP4_HAS_NTP) == 0u)
-            {
-                o->ntp = v;
-                // Explicit cast narrows the count: olen is one octet, so a quarter of it fits.
-                o->ntp_count = (uint8_t)(olen >> 2);
-                o->has |= DHCP4_HAS_NTP;
-            }
-            break;
-        case IDEMIP_DHCP4_OPT_LEASE_TIME: // sec 9.2, length 4, seconds
-            if (olen != 4u)
-            {
-                return EMBED_FALSE;
-            }
-            if ((o->has & DHCP4_HAS_LEASE) == 0u)
-            {
-                o->lease_s = idemip_rd32(v);
-                o->has |= DHCP4_HAS_LEASE;
-            }
-            break;
-        case IDEMIP_DHCP4_OPT_OVERLOAD: // sec 9.3, length 1, values 1, 2 and 3
-            if ((olen != 1u) || (v[0] == 0u) || (v[0] > (DHCP4_OVERLOAD_FILE | DHCP4_OVERLOAD_SNAME)))
-            {
-                return EMBED_FALSE;
-            }
-            if ((o->has & DHCP4_HAS_OVERLOAD) == 0u)
-            {
-                o->overload = v[0];
-                o->has |= DHCP4_HAS_OVERLOAD;
-            }
-            break;
-        case IDEMIP_DHCP4_OPT_MSG_TYPE: // sec 9.6, length 1
-            if (olen != 1u)
-            {
-                return EMBED_FALSE;
-            }
-            if ((o->has & DHCP4_HAS_MSG_TYPE) == 0u)
-            {
-                o->msg_type = v[0];
-                o->has |= DHCP4_HAS_MSG_TYPE;
-            }
-            break;
-        case IDEMIP_DHCP4_OPT_SERVER_ID: // sec 9.7, length 4
-            if (olen != 4u)
-            {
-                return EMBED_FALSE;
-            }
-            if ((o->has & DHCP4_HAS_SERVER_ID) == 0u)
-            {
-                o->server_id = idemip_rd32(v);
-                o->has |= DHCP4_HAS_SERVER_ID;
-            }
-            break;
-        case IDEMIP_DHCP4_OPT_T1: // sec 9.11, length 4, seconds
-            if (olen != 4u)
-            {
-                return EMBED_FALSE;
-            }
-            if ((o->has & DHCP4_HAS_T1) == 0u)
-            {
-                o->t1_s = idemip_rd32(v);
-                o->has |= DHCP4_HAS_T1;
-            }
-            break;
-        case IDEMIP_DHCP4_OPT_T2: // sec 9.12, length 4, seconds
-            if (olen != 4u)
-            {
-                return EMBED_FALSE;
-            }
-            if ((o->has & DHCP4_HAS_T2) == 0u)
-            {
-                o->t2_s = idemip_rd32(v);
-                o->has |= DHCP4_HAS_T2;
-            }
-            break;
-        default: // an option this client does not read, skipped by its own length
-            break;
         }
         i += 2u + olen;
     }
     return EMBED_TRUE;
 }
 
+// Whether option @p bit, if the message carried it, came to @p want octets in all.
+static embed_bool dhcp4_fixed_ok(uint32_t has, uint32_t bit, uint16_t len, uint16_t want)
+{
+    return (((has & bit) == 0u) || (len == want)) ? EMBED_TRUE : EMBED_FALSE;
+}
+
+// Whether address list @p bit, if the message carried it, came to whole addresses, one at least.
+// RFC 2132 sec 3.5, sec 3.8 and sec 8.3: "Its minimum length is 4, and the length MUST be a multiple
+// of 4."
+static embed_bool dhcp4_list_ok(uint32_t has, uint32_t bit, uint16_t len)
+{
+    return (((has & bit) == 0u) || ((len >= 4u) && ((len & 3u) == 0u))) ? EMBED_TRUE : EMBED_FALSE;
+}
+
+// RFC 3396 sec 4 joins the instances first, and the lengths RFC 2132 and RFC 3442 give each option
+// hold for the whole. A fixed option of another length, a list that is not whole addresses, or a route
+// with a bad width or cut short makes the message one to discard.
+static embed_bool dhcp4_whole(const Dhcp4Opts *o)
+{
+    const embed_bool fixed = dhcp4_fixed_ok(o->has, DHCP4_HAS_MSG_TYPE, o->type_len, 1u) &&    // sec 9.6
+                             dhcp4_fixed_ok(o->has, DHCP4_HAS_MASK, o->mask_len, 4u) &&        // sec 3.3
+                             dhcp4_fixed_ok(o->has, DHCP4_HAS_LEASE, o->lease_len, 4u) &&      // sec 9.2
+                             dhcp4_fixed_ok(o->has, DHCP4_HAS_SERVER_ID, o->server_len, 4u) && // sec 9.7
+                             dhcp4_fixed_ok(o->has, DHCP4_HAS_T1, o->t1_len, 4u) &&            // sec 9.11
+                             dhcp4_fixed_ok(o->has, DHCP4_HAS_T2, o->t2_len, 4u);              // sec 9.12
+    const embed_bool lists = dhcp4_list_ok(o->has, DHCP4_HAS_ROUTER, o->router_len) &&
+                             dhcp4_list_ok(o->has, DHCP4_HAS_DNS, o->dns_len) &&
+                             dhcp4_list_ok(o->has, DHCP4_HAS_NTP, o->ntp_len);
+    // RFC 3442: "its minimum length is 5 bytes", and the last route ends where the option does.
+    const embed_bool routes = ((o->has & DHCP4_HAS_ROUTES) == 0u) ||
+                              ((o->route_len >= DHCP4_ROUTE_MIN) && (o->route_at == 0u) && !o->route_bad);
+    return (fixed && lists && routes) ? EMBED_TRUE : EMBED_FALSE;
+}
+
 // RFC 2131 sec 4.1: "The options in the 'options' field MUST be interpreted first, so that any
 // 'option overload' options may be interpreted. The 'file' field MUST be interpreted next (if the
 // 'option overload' option indicates that the 'file' field contains DHCP options), followed by the
-// 'sname' field."
-static embed_bool dhcp4_parse(const uint8_t *msg, size_t len, Dhcp4Opts *o)
+// 'sname' field." RFC 3396 sec 5 gives the same order to "the aggregate option buffer".
+static embed_bool dhcp4_parse(const uint8_t *msg, size_t len, Dhcp4Opts *o, Dhcp4Io *io)
 {
     *o = (Dhcp4Opts){0};
-    if (!dhcp4_walk(msg + IDEMIP_DHCP4_MSG_OFF_OPTIONS, len - IDEMIP_DHCP4_MSG_OFF_OPTIONS, o))
+    o->io = io;
+    if (!dhcp4_walk(msg + IDEMIP_DHCP4_MSG_OFF_OPTIONS, len - IDEMIP_DHCP4_MSG_OFF_OPTIONS, o, EMBED_TRUE))
     {
         return EMBED_FALSE;
     }
-    if ((o->has & DHCP4_HAS_OVERLOAD) == 0u)
+    if ((o->has & DHCP4_HAS_OVERLOAD) != 0u)
     {
-        return EMBED_TRUE;
+        // sec 9.3: length 1, and the values 1, 2 and 3.
+        if ((o->overload_len != 1u) || (o->overload_word == 0u) ||
+            (o->overload_word > (DHCP4_OVERLOAD_FILE | DHCP4_OVERLOAD_SNAME)))
+        {
+            return EMBED_FALSE;
+        }
+        // Explicit cast narrows the value: the test above holds it at 3 or less.
+        o->overload = (uint8_t)o->overload_word;
+        if (((o->overload & DHCP4_OVERLOAD_FILE) != 0u) &&
+            !dhcp4_walk(msg + IDEMIP_DHCP4_MSG_OFF_FILE, DHCP4_FILE_LEN, o, EMBED_FALSE))
+        {
+            return EMBED_FALSE;
+        }
+        // The bit is read on this line and the walk behind it is what the case beside this drives; the
+        // arm gcov counts here is the pair where the bit is set and the file field's walk already
+        // returned - the two are one decision, and the file half above is where it is measured.
+        if (((o->overload & DHCP4_OVERLOAD_SNAME) != 0u) && // GCOVR_EXCL_BR_LINE
+            !dhcp4_walk(msg + IDEMIP_DHCP4_MSG_OFF_SNAME, DHCP4_SNAME_LEN, o, EMBED_FALSE))
+        {
+            return EMBED_FALSE;
+        }
     }
-    if (((o->overload & DHCP4_OVERLOAD_FILE) != 0u) &&
-        !dhcp4_walk(msg + IDEMIP_DHCP4_MSG_OFF_FILE, DHCP4_FILE_LEN, o))
+    if (!dhcp4_whole(o))
     {
         return EMBED_FALSE;
     }
-    // The bit is read on this line and the walk behind it is what the case beside this drives; the
-    // arm gcov counts here is the pair where the bit is set and the file field's walk already
-    // returned - the two are one decision, and the file half above is where it is measured.
-    if (((o->overload & DHCP4_OVERLOAD_SNAME) != 0u) && // GCOVR_EXCL_BR_LINE
-        !dhcp4_walk(msg + IDEMIP_DHCP4_MSG_OFF_SNAME, DHCP4_SNAME_LEN, o))
-    {
-        return EMBED_FALSE;
-    }
+    // Explicit cast narrows the type: dhcp4_whole holds option 53 at one octet.
+    o->msg_type = (uint8_t)o->type_word;
     return EMBED_TRUE;
 }
 
 // --- what a received message changes ---------------------------------------
+
+// The lesser of @p count and @p bound.
+static uint16_t dhcp4_least(uint16_t count, uint16_t bound)
+{
+    // Explicit cast narrows the promoted result back to the width of both operands.
+    return (uint16_t)((count < bound) ? count : bound);
+}
 
 // The parameters a DHCPOFFER or DHCPACK carried. An option the message left out leaves what the
 // machine already holds: RFC 2132 sec 9.7 makes the server identifier optional in a DHCPACK, and
@@ -466,7 +608,17 @@ static void dhcp4_adopt(uint8_t *work, const Dhcp4Opts *o)
     {
         ctx->subnet_mask = o->subnet_mask;
     }
-    if ((o->has & DHCP4_HAS_ROUTER) != 0u)
+    if ((o->has & DHCP4_HAS_ROUTES) != 0u)
+    {
+        // RFC 3442: "If the DHCP server returns both a Classless Static Routes option and a Router
+        // option, the DHCP client MUST ignore the Router option." The default route of option 121,
+        // when it has one, names the router.
+        ctx->router = o->default_gw;
+        io->route_total = o->route_total;
+        // Explicit cast narrows the promoted result back to the width of the count.
+        io->route_count = (uint16_t)((o->route_total <= IDEMIP_DHCP4_ROUTE_MAX) ? o->route_total : 0u);
+    }
+    else if ((o->has & DHCP4_HAS_ROUTER) != 0u)
     {
         ctx->router = o->router;
     }
@@ -474,16 +626,13 @@ static void dhcp4_adopt(uint8_t *work, const Dhcp4Opts *o)
     {
         ctx->server_id = o->server_id;
     }
-    if ((o->has & DHCP4_HAS_DNS) != 0u)
-    {
-        io->dns = o->dns; // in the caller's message octets, valid while the caller holds them
-        io->dns_count = o->dns_count;
-    }
-    if ((o->has & DHCP4_HAS_NTP) != 0u)
-    {
-        io->ntp = o->ntp; // in the caller's message octets, valid while the caller holds them
-        io->ntp_count = o->ntp_count;
-    }
+    // The addresses decoded into the operand block as the message was read. A list with more than
+    // its bound reports the first of them, which are the ones the server prefers.
+    // Explicit casts narrow the counts: each is a quarter of a 16-bit octet count.
+    io->dns_total = (uint16_t)(o->dns_len >> 2);
+    io->dns_count = dhcp4_least(io->dns_total, IDEMIP_DHCP4_DNS_MAX);
+    io->ntp_total = (uint16_t)(o->ntp_len >> 2);
+    io->ntp_count = dhcp4_least(io->ntp_total, IDEMIP_DHCP4_NTP_MAX);
 }
 
 // The lease a DHCPACK carried, and the sec 4.4.5 times over it. T1 and T2 default to "(0.5 *
@@ -631,8 +780,9 @@ static embed_bool dhcp4_take(uint8_t *work)
     // RFC 1542 sec 2.1: "The IP Total Length and UDP Length must be large enough to contain the
     // minimal BOOTP header of 300 octets (in the UDP data field)", and "BOOTP messages not meeting
     // these consistency checks MUST be silently discarded". The build path already holds to the same
-    // 300 octets.
-    if ((msg == NULL) || (io->input_args.len < IDEMIP_DHCP4_MSG_BOOTP_MIN))
+    // 300 octets. No UDP datagram over IPv4 holds more than IDEMIP_DHCP4_MSG_MAX octets.
+    if ((msg == NULL) || (io->input_args.len < IDEMIP_DHCP4_MSG_BOOTP_MIN) ||
+        (io->input_args.len > IDEMIP_DHCP4_MSG_MAX))
     {
         return EMBED_FALSE;
     }
@@ -659,7 +809,7 @@ static embed_bool dhcp4_take(uint8_t *work)
         return EMBED_FALSE;
     }
     Dhcp4Opts o;
-    if (!dhcp4_parse(msg, io->input_args.len, &o))
+    if (!dhcp4_parse(msg, io->input_args.len, &o, io))
     {
         return EMBED_FALSE;
     }
@@ -845,13 +995,16 @@ static void dhcp4_write(uint8_t *work)
     if (want_hints)
     {
         // sec 9.8: "The list of requested parameters is specified as n octets, where each octet is a
-        // valid DHCP option code."
+        // valid DHCP option code." RFC 3442: "The Classless Static Routes option code MUST appear in
+        // the parameter request list prior to both the Router option code and the Static Routes
+        // option code, if present."
         out[at] = IDEMIP_DHCP4_OPT_PARAM_LIST;
         out[at + 1u] = (uint8_t)DHCP4_PARAM_COUNT;
         out[at + 2u] = IDEMIP_DHCP4_OPT_SUBNET_MASK;
-        out[at + 3u] = IDEMIP_DHCP4_OPT_ROUTER;
-        out[at + 4u] = IDEMIP_DHCP4_OPT_DNS_SERVER;
-        out[at + 5u] = IDEMIP_DHCP4_OPT_NTP_SERVER;
+        out[at + 3u] = IDEMIP_DHCP4_OPT_ROUTES;
+        out[at + 4u] = IDEMIP_DHCP4_OPT_ROUTER;
+        out[at + 5u] = IDEMIP_DHCP4_OPT_DNS_SERVER;
+        out[at + 6u] = IDEMIP_DHCP4_OPT_NTP_SERVER;
         at += 2u + DHCP4_PARAM_COUNT;
     }
     out[at] = IDEMIP_DHCP4_OPT_END; // sec 3.2, "The last option must always be the 'end' option"
@@ -1140,10 +1293,12 @@ void idemip_dhcp4_input(uint8_t *work)
     Dhcp4Io *io = DHCP4_IO(work);
     const Dhcp4Ctx *ctx = DHCP4_CTX(work);
     io->msg_type = 0u;
-    io->dns = NULL;
     io->dns_count = 0u;
-    io->ntp = NULL;
+    io->dns_total = 0u;
     io->ntp_count = 0u;
+    io->ntp_total = 0u;
+    io->route_count = 0u;
+    io->route_total = 0u;
     if (ctx->cfg == NULL)
     {
         io->status = IDEMIP_ERR;

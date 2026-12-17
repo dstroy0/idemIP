@@ -76,6 +76,15 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DHCP4_MSG_MIN 576u
 
 /**
+ * @brief The longest message a UDP datagram over IPv4 carries.
+ *
+ * RFC 791 sec 3.1: "This field allows the length of a datagram to be up to 65,535 octets." Less the
+ * 20-octet header with no options and the 8-octet UDP header, 65507 octets are left. Input refuses
+ * a longer message, so no count of the option octets passes 16 bits.
+ */
+#define IDEMIP_DHCP4_MSG_MAX 65507u
+
+/**
  * @brief Octets a built message spans.
  *
  * RFC 1542 sec 2.1 has every BOOTP entity check that "The IP Total Length and UDP Length must be
@@ -108,6 +117,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DHCP4_OPT_T1 58u           ///< sec 9.11, length 4, seconds
 #define IDEMIP_DHCP4_OPT_T2 59u           ///< sec 9.12, length 4, seconds
 #define IDEMIP_DHCP4_OPT_CLIENT_ID 61u    ///< sec 9.14, a type octet then the identifier
+#define IDEMIP_DHCP4_OPT_ROUTES 121u      ///< RFC 3442, classless static routes, at least 5
 #define IDEMIP_DHCP4_OPT_END 255u         ///< sec 3.2, length 1
 
 // ---------------------------------------------------------------------------
@@ -287,10 +297,33 @@ typedef struct
 } Dhcp4TickArgs;
 
 /**
+ * @brief One RFC 3442 classless static route.
+ *
+ * RFC 3442: "the subnet number installed in the routing table is the logical AND of the subnet number
+ * and subnet mask given in the Classless Static Routes option", and @c dest already holds that AND.
+ * A @c router of 0.0.0.0 is a route to a subnet on the link, with no gateway.
+ *
+ * @var Dhcp4Route::dest    the subnet number
+ * @var Dhcp4Route::mask    the subnet mask, from the width the descriptor gives
+ * @var Dhcp4Route::router  the router that reaches the subnet, or 0 for one on the link
+ */
+typedef struct
+{
+    uint32_t dest;
+    uint32_t mask;
+    uint32_t router;
+} Dhcp4Route;
+
+/**
  * @brief The operands and results of a call, in the caller's borrow.
  *
  * Not on the namespace. An entry is a function of @c work alone, so everything a call reads and
  * everything it reports lives in the bytes the caller owns, and two interfaces share no byte of it.
+ *
+ * RFC 3396 sec 4: "an implementation which supports any concatenation-requiring option MUST be capable
+ * of concatenating received options for both concatenation-requiring and non-concatenation-requiring
+ * options." Option 121 is one, so input joins every instance of an option, and the lists can span
+ * more than one place in the message. Input decodes them into the arrays here.
  *
  * @var Dhcp4Io::bind_args   the configuration this machine runs on
  * @var Dhcp4Io::start_args  the transaction id, the clock, and the first delay's random word
@@ -304,15 +337,23 @@ typedef struct
  * @var Dhcp4Io::offered_ip  'yiaddr' from the offer or the ack, and, before start or inform runs, the
  *                           known address of sec 4.4.2 or the externally configured one of sec 4.4.3
  * @var Dhcp4Io::subnet_mask option 1
- * @var Dhcp4Io::router      option 3, the first address
+ * @var Dhcp4Io::router      option 3, the first address. With option 121 present, RFC 3442 has the
+ *                           client "ignore the Router option", so this is the router of the first
+ *                           option 121 route of width 0, or 0 when there is none
  * @var Dhcp4Io::server_id   option 54, the server a unicast request goes to
  * @var Dhcp4Io::lease_s     option 51, seconds
  * @var Dhcp4Io::t1_s        option 58, seconds, sec 4.4.5's T1
  * @var Dhcp4Io::t2_s        option 59, seconds, sec 4.4.5's T2
- * @var Dhcp4Io::dns         option 6, in the caller's message octets, 4 per address
- * @var Dhcp4Io::ntp         option 42, in the caller's message octets, 4 per address
- * @var Dhcp4Io::dns_count   addresses in option 6
- * @var Dhcp4Io::ntp_count   addresses in option 42
+ * @var Dhcp4Io::dns         option 6, the first IDEMIP_DHCP4_DNS_MAX addresses, in order of preference
+ * @var Dhcp4Io::ntp         option 42, the first IDEMIP_DHCP4_NTP_MAX addresses, in order of preference
+ * @var Dhcp4Io::routes      option 121, every route when they fit IDEMIP_DHCP4_ROUTE_MAX
+ * @var Dhcp4Io::dns_count   addresses in @ref Dhcp4Io::dns
+ * @var Dhcp4Io::dns_total   addresses option 6 carried, which can be more than the count
+ * @var Dhcp4Io::ntp_count   addresses in @ref Dhcp4Io::ntp
+ * @var Dhcp4Io::ntp_total   addresses option 42 carried, which can be more than the count
+ * @var Dhcp4Io::route_count routes in @ref Dhcp4Io::routes. A route table cut short sends some
+ *                           datagrams the wrong way, so more than IDEMIP_DHCP4_ROUTE_MAX routes give 0
+ * @var Dhcp4Io::route_total routes option 121 carried. More than the count means the table did not fit
  * @var Dhcp4Io::len         octets build wrote
  * @var Dhcp4Io::dst         where build's message goes: 0xFFFFFFFF, or the server
  * @var Dhcp4Io::dst_port    IDEMIP_DHCP4_PORT_SERVER
@@ -337,10 +378,15 @@ typedef struct
     uint32_t lease_s;
     uint32_t t1_s;
     uint32_t t2_s;
-    const uint8_t *dns;
-    const uint8_t *ntp;
-    uint8_t dns_count;
-    uint8_t ntp_count;
+    uint32_t dns[IDEMIP_DHCP4_DNS_MAX];
+    uint32_t ntp[IDEMIP_DHCP4_NTP_MAX];
+    Dhcp4Route routes[IDEMIP_DHCP4_ROUTE_MAX];
+    uint16_t dns_count;
+    uint16_t dns_total;
+    uint16_t ntp_count;
+    uint16_t ntp_total;
+    uint16_t route_count;
+    uint16_t route_total;
     size_t len;
     uint32_t dst;
     uint16_t dst_port;

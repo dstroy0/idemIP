@@ -1239,6 +1239,23 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 
 /**
+ * @brief The addresses and routes one DHCPv4 message reports.
+ *
+ * RFC 2132 sec 3.8 and sec 8.3 list servers "in order of preference", so the client keeps the first
+ * IDEMIP_DHCP4_DNS_MAX and IDEMIP_DHCP4_NTP_MAX. RFC 3442 has the client "install the routes
+ * specified in the option", and a table with more than IDEMIP_DHCP4_ROUTE_MAX is not reported.
+ */
+#ifndef IDEMIP_DHCP4_DNS_MAX
+#define IDEMIP_DHCP4_DNS_MAX 3u
+#endif
+#ifndef IDEMIP_DHCP4_NTP_MAX
+#define IDEMIP_DHCP4_NTP_MAX 2u
+#endif
+#ifndef IDEMIP_DHCP4_ROUTE_MAX
+#define IDEMIP_DHCP4_ROUTE_MAX 8u
+#endif
+
+/**
  * @brief The RFC 5908 time sources one Reply reports.
  *
  * RFC 5908 sec 5: "The OPTION_NTP_SERVER option can appear multiple times in a DHCPv6 message." Each
@@ -1841,9 +1858,11 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // it; a build that wants BOOTP's 128-octet boot file name raises this macro.
 //
 // dhcp4 holds no table, so this region is the whole borrow and carries the operand block of dhcp4.h
-// as well as the context: 152 and 72 octets on a target with 8-octet pointers.
+// as well as the context: 256 and 104 octets on a target with 8-octet pointers. The operand block
+// holds the decoded server lists and routes, so a raise of IDEMIP_DHCP4_DNS_MAX, IDEMIP_DHCP4_NTP_MAX
+// or IDEMIP_DHCP4_ROUTE_MAX also raises this macro.
 #ifndef IDEMIP_DHCP4_CTX_BYTES
-#define IDEMIP_DHCP4_CTX_BYTES 264u
+#define IDEMIP_DHCP4_CTX_BYTES 360u
 #endif
 #define IDEMIP_DHCP4_BORROW (IDEMIP_DHCP4_CTX_BYTES)
 
@@ -2227,6 +2246,10 @@ EMBED_STATIC_ASSERT((1u << IDEMIP_DNS_NAME_SHIFT) >= IDEMIP_DNS_NAME_MAX,
 
 // RFC 8415 sec 11.1: at most 128 octets, behind a 2-octet type code.
 EMBED_STATIC_ASSERT(IDEMIP_DHCP6_DUID_MAX >= 130u, "IDEMIP_DHCP6_DUID_MAX is short of RFC 8415 sec 11.1's 128 octets");
+
+// dhcp4 keeps one address of each list and one route at least.
+EMBED_STATIC_ASSERT((IDEMIP_DHCP4_DNS_MAX >= 1u) && (IDEMIP_DHCP4_NTP_MAX >= 1u) && (IDEMIP_DHCP4_ROUTE_MAX >= 1u),
+                    "IDEMIP_DHCP4_DNS_MAX, IDEMIP_DHCP4_NTP_MAX and IDEMIP_DHCP4_ROUTE_MAX must each be 1 or more");
 
 // dhcp6 counts its RFC 5908 time sources in one octet.
 EMBED_STATIC_ASSERT((IDEMIP_DHCP6_NTP_MAX >= 1u) && (IDEMIP_DHCP6_NTP_MAX <= 255u),
