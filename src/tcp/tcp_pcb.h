@@ -202,7 +202,14 @@ typedef struct
  * @var TcpPcbCtl::keep_deadline the millisecond the next RFC 9293 sec 3.8.4 keep-alive probe is due
  *                               at, IDEMIP_TCP_TIMER_OFF while keep-alives are off
  * @var TcpPcbCtl::keep_cnt      probes sent before the connection is dropped
- * @var TcpPcbCtl::sack_left     RFC 2018 sec 3 "Left Edge of Block", one per block
+ * @var TcpPcbCtl::ack_deadline  the millisecond the RFC 9293 sec 3.8.6.3 delayed acknowledgment is due
+ *                               at, IDEMIP_TCP_TIMER_OFF while no acknowledgment waits
+ * @var TcpPcbCtl::delack_ms     the delay of that acknowledgment, which MUST-40 keeps below 500
+ *                               milliseconds. Zero acknowledges each data segment at once.
+ * @var TcpPcbCtl::ack_segs      in-order data segments that wait for an acknowledgment. SHLD-19: "An
+ *                               ACK SHOULD be generated for at least every second full-sized
+ *                               segment", so the second segment takes it at once.
+ * @var TcpPcbCtl::sack_left    RFC 2018 sec 3 "Left Edge of Block", one per block
  * @var TcpPcbCtl::sack_right    RFC 2018 sec 3 "Right Edge of Block", one per block
  * @var TcpPcbCtl::mss           the RFC 9293 sec 3.7.1 send MSS this connection settled on
  * @var TcpPcbCtl::rcv_ann_wnd   the receive window last announced in a Window field
@@ -246,12 +253,14 @@ typedef struct
     uint32_t keep_idle_ms;
     uint32_t keep_intvl_ms;
     uint32_t keep_deadline;
+    uint32_t ack_deadline;
     uint32_t time_wait_deadline;
     uint32_t sack_left[IDEMIP_TCP_SACK_BLOCKS_MAX];
     uint32_t sack_right[IDEMIP_TCP_SACK_BLOCKS_MAX];
     uint32_t rcv_ann_wnd;
     uint16_t mss;
     uint16_t flags;
+    uint16_t delack_ms;
     uint8_t keep_cnt;
     uint8_t snd_scale;
     uint8_t rcv_scale;
@@ -261,6 +270,7 @@ typedef struct
     uint8_t backoff;
     uint8_t dupacks;
     uint8_t keep_cnt_sent;
+    uint8_t ack_segs;
 } TcpPcbCtl;
 
 /**
@@ -300,6 +310,9 @@ typedef struct
  * @var TcpPcbOptArgs::keep_cnt      the probes that get no answer before the connection is dead. Zero
  *                                   takes IDEMIP_TCP_KEEP_CNT. One is ERR, because MUST-29 forbids a
  *                                   dead connection on one probe.
+ * @var TcpPcbOptArgs::ack_now       each data segment gets its acknowledgment at once, which turns the
+ *                                   RFC 9293 sec 3.8.6.3 delayed ACK off on the connection. A zeroed
+ *                                   member keeps the delay of IDEMIP_TCP_DELACK_MS.
  */
 typedef struct
 {
@@ -312,6 +325,7 @@ typedef struct
     uint8_t r2_syn;
     uint8_t keep_cnt;
     embed_bool keepalive;
+    embed_bool ack_now;
 } TcpPcbOptArgs;
 
 /**

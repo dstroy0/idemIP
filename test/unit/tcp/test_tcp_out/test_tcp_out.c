@@ -91,6 +91,7 @@ static void call_every_entry(uint8_t *w)
     TcpOut.cc_recover(w);
     TcpOut.keep_arm(w);
     TcpOut.keep_expire(w);
+    TcpOut.delack_expire(w);
 }
 
 // Every entry, with the status read between each pair. One read after the whole run would only ever
@@ -119,6 +120,7 @@ static void every_entry_is_refused(uint8_t *w)
     REFUSED(TcpOut.cc_recover(w), "cc_recover");
     REFUSED(TcpOut.keep_arm(w), "keep_arm");
     REFUSED(TcpOut.keep_expire(w), "keep_expire");
+    REFUSED(TcpOut.delack_expire(w), "delack_expire");
 }
 
 // A build aimed at the suite's buffer over IPv4, with nothing optional set.
@@ -1769,4 +1771,67 @@ void test_the_connection_is_dead_only_after_the_count_of_probes_gets_no_answer(v
     TEST_ASSERT_FALSE(IO(work_a)->res.keep_probe);
     TEST_ASSERT_TRUE(IO(work_a)->res.keep_dead);
     TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.keep_deadline);
+}
+
+// --- the delayed acknowledgment, RFC 9293 sec 3.8.6.3 ----------------------------
+
+// A connection with one in-order segment that waits for its acknowledgment.
+static void delack_conn(uint8_t *w)
+{
+    conn(w, 1000u, 1000u, 4096u);
+    IO(w)->vars.rcv_nxt = 5000u;
+    IO(w)->ctl.ack_segs = 1u;
+    IO(w)->ctl.ack_deadline = 3200u;
+    IO(w)->ctl.last_ack_sent = 4996u;
+}
+
+// MUST-40: the delay "MUST be less than 0.5 seconds". At the deadline the acknowledgment
+// "<SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>" goes, and the timer stops.
+void test_an_expired_delayed_acknowledgment_forms_the_acknowledgment_and_stops_the_timer(void)
+{
+    delack_conn(work_a);
+    TcpOut.delack_expire(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_TRUE(IO(work_a)->res.delack);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->reply.seq);
+    TEST_ASSERT_EQUAL_UINT32(5000u, IO(work_a)->reply.ack);
+    TEST_ASSERT_EQUAL_HEX16((uint16_t)IDEMIP_TCP_ACK, IO(work_a)->reply.flags);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.ack_segs);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.ack_deadline);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(5000u, IO(work_a)->ctl.last_ack_sent,
+                                     "RFC 7323 sec 4.3 Last.ACK.sent is not the ACK field of the segment");
+}
+
+// A send or an ack took the acknowledgment first, so at the deadline nothing waits and no segment goes.
+void test_a_delayed_acknowledgment_timer_with_nothing_that_waits_sends_nothing(void)
+{
+    delack_conn(work_a);
+    IO(work_a)->ctl.ack_segs = 0u;
+    TcpOut.delack_expire(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_FALSE(IO(work_a)->res.delack);
+    TEST_ASSERT_EQUAL_HEX16(0u, IO(work_a)->reply.flags);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.ack_deadline);
+}
+
+// RFC 9293 sec 3.10.7.4 puts the acknowledgment on each segment of a synchronized connection. A segment
+// of data and an acknowledgment of TcpOut.ack carry RCV.NXT, so no delayed acknowledgment waits after
+// either.
+void test_a_send_and_an_ack_carry_the_delayed_acknowledgment(void)
+{
+    delack_conn(work_a);
+    IO(work_a)->send_args.eff_snd_mss = 536u;
+    IO(work_a)->send_args.queued = 536u;
+    TcpOut.send(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.send_now);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.ack_segs);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.ack_deadline);
+    TEST_ASSERT_EQUAL_UINT32(5000u, IO(work_a)->ctl.last_ack_sent);
+
+    delack_conn(work_a);
+    TcpOut.ack(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.ack_segs);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.ack_deadline);
+    TEST_ASSERT_EQUAL_UINT32(5000u, IO(work_a)->ctl.last_ack_sent);
 }

@@ -104,6 +104,7 @@ static void conn(uint8_t *w, IdemIpTcpState st, uint32_t una, uint32_t nxt, uint
     IO(w)->state = st;
     IO(w)->listener = IDEMIP_TCP_PCB_NONE;
     IO(w)->now_ms = 0u;
+    IO(w)->held = EMBED_FALSE;
 }
 
 // One arriving segment's RFC 9293 sec 3.3.1 Table 4 variables.
@@ -592,6 +593,82 @@ void test_an_unacceptable_segment_or_keep_alives_off_leave_the_keep_alive_deadli
     TcpIn.segment(work_a);
     TEST_ASSERT_TRUE(IO(work_a)->res.acceptable);
     TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.keep_deadline);
+}
+
+// --- RFC 9293 sec 3.8.6.3, the delayed acknowledgment --------------------------
+
+// An established connection with a delay of 200 milliseconds, at 3000 milliseconds.
+static void delack_conn(uint8_t *w)
+{
+    conn(w, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 100u, 500u, 1000u);
+    IO(w)->ctl.delack_ms = 200u;
+    IO(w)->ctl.last_ack_sent = 500u;
+    IO(w)->now_ms = 3000u;
+}
+
+// SHLD-18 delays the acknowledgment of the first in-order segment, and MUST-40 keeps the delay below
+// 500 milliseconds. No acknowledgment goes, and Last.ACK.sent of RFC 7323 sec 4.3 stays where it was.
+void test_the_first_in_order_segment_waits_for_the_delayed_acknowledgment(void)
+{
+    delack_conn(work_a);
+    seg(work_a, 500u, 100u, 4u, 4u, (uint8_t)IDEMIP_TCP_ACK);
+    TcpIn.segment(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_TEXT);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACK, "the first segment got no delay");
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_DELACK);
+    TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->ctl.ack_segs);
+    TEST_ASSERT_EQUAL_UINT32(3200u, IO(work_a)->ctl.ack_deadline);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->ctl.last_ack_sent);
+}
+
+// SHLD-19: "An ACK SHOULD be generated for at least every second full-sized segment". The second
+// segment takes the acknowledgment at once, and no delayed acknowledgment waits after it.
+void test_the_second_in_order_segment_takes_the_acknowledgment_at_once(void)
+{
+    delack_conn(work_a);
+    seg(work_a, 500u, 100u, 4u, 4u, (uint8_t)IDEMIP_TCP_ACK);
+    TcpIn.segment(work_a);
+    seg(work_a, 504u, 100u, 4u, 4u, (uint8_t)IDEMIP_TCP_ACK);
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACK);
+    TEST_ASSERT_FALSE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_DELACK);
+    TEST_ASSERT_EQUAL_UINT32(508u, IO(work_a)->reply.ack);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.ack_segs);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.ack_deadline);
+    TEST_ASSERT_EQUAL_UINT32(508u, IO(work_a)->ctl.last_ack_sent);
+}
+
+// RFC 5681 sec 4.2: "the receiver SHOULD send an immediate duplicate ACK when it receives a data
+// segment above a gap in the sequence space", and "an immediate ACK when it receives a data segment
+// that fills in all or part of a gap in the sequence space."
+void test_a_segment_above_a_gap_or_into_a_gap_takes_the_acknowledgment_at_once(void)
+{
+    delack_conn(work_a);
+    seg(work_a, 520u, 100u, 4u, 4u, (uint8_t)IDEMIP_TCP_ACK);
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_HOLD);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACK, "a segment above the gap waited");
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->reply.ack);
+
+    delack_conn(work_a);
+    IO(work_a)->held = EMBED_TRUE;
+    seg(work_a, 500u, 100u, 4u, 4u, (uint8_t)IDEMIP_TCP_ACK);
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_TEXT);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACK, "a segment into the gap waited");
+    TEST_ASSERT_FALSE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_DELACK);
+}
+
+// A deadline that falls on the value of a stopped timer takes the next millisecond, so the timer
+// still runs.
+void test_a_delayed_acknowledgment_deadline_on_the_stopped_value_takes_the_next_millisecond(void)
+{
+    delack_conn(work_a);
+    IO(work_a)->now_ms = 0u - 200u;
+    seg(work_a, 500u, 100u, 4u, 4u, (uint8_t)IDEMIP_TCP_ACK);
+    TcpIn.segment(work_a);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF + 1u, IO(work_a)->ctl.ack_deadline);
 }
 
 // --- RFC 5961 sec 3, the blind reset attack using the RST bit -----------------

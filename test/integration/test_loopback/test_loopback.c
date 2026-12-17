@@ -753,6 +753,7 @@ static void node_tcp_in(Node *n, const uint8_t *ip, size_t len, uint16_t desc)
     ti->state = tp->state;
     ti->listener = tp->info.listener;
     ti->now_ms = g_now_ms;
+    ti->held = (tp->info.ooseq != IDEMIP_TCP_PCB_NONE) ? EMBED_TRUE : EMBED_FALSE;
 
     if (tp->state == IDEMIP_TCP_STATE_CLOSED)
     {

@@ -76,6 +76,15 @@ EMBED_BEGIN_DECLS
  */
 #define IDEMIP_TCP_IN_ACT_PAWS (1u << 19)
 
+/**
+ * @brief The acknowledgment of in-order data waits for the RFC 9293 sec 3.8.6.3 delayed ACK, and
+ * @ref TcpPcbCtl::ack_deadline holds the millisecond it is due at.
+ *
+ * Set without @ref IDEMIP_TCP_IN_ACT_ACK. TcpOut.delack_expire forms the acknowledgment at the
+ * deadline, unless a later segment or a send carries it first.
+ */
+#define IDEMIP_TCP_IN_ACT_DELACK (1u << 20)
+
 // ---------------------------------------------------------------------------
 // Options a parse found (RFC 9293 sec 3.2, RFC 7323, RFC 2018)
 // ---------------------------------------------------------------------------
@@ -210,7 +219,10 @@ typedef struct
  *                          measured on
  * @var TcpInIo::listener   the listener the connection was accepted through, IDEMIP_TCP_PCB_NONE for
  *                          an active OPEN. sec 3.5 (MUST-11).
- * @var TcpInIo::status     what the call reports: OK, BUSY, or ERR
+ * @var TcpInIo::held       the connection holds a segment above RCV.NXT. An in-order segment then
+ *                          fills all or part of a gap, and RFC 5681 sec 4.2 says "the receiver SHOULD
+ *                          send an immediate ACK" for it.
+ * @var TcpInIo::status    what the call reports: OK, BUSY, or ERR
  * @var TcpInIo::opts       what a parse read out of the options
  * @var TcpInIo::reply      the segment to send, when the actions ask for one
  * @var TcpInIo::res        what the call decided
@@ -225,6 +237,7 @@ typedef struct
     IdemIpTcpState state;
     uint16_t listener;
     uint32_t now_ms;
+    embed_bool held;
 
     IdemIpStatus status;
     TcpInOpts opts;

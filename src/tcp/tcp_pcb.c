@@ -622,6 +622,8 @@ void idemip_tcp_pcb_open(uint8_t *work)
         // RFC 9293 sec 3.8.3's R2, which sec 3.10.1's OPEN fills in and TcpPcb.opt resets.
         t->ctl.r2 = (uint8_t)IDEMIP_TCP_MAXRTX;
         t->ctl.r2_syn = (uint8_t)IDEMIP_TCP_SYNMAXRTX;
+        // RFC 9293 sec 3.8.6.3 SHLD-18, the delayed ACK. TcpPcb.opt turns it off.
+        t->ctl.delack_ms = (uint16_t)IDEMIP_TCP_DELACK_MS;
         t->ip_version = io->open_args.ip_version;
         t->state = IDEMIP_TCP_STATE_CLOSED;
         t->in_use = EMBED_TRUE;
@@ -682,6 +684,9 @@ void idemip_tcp_pcb_opt(uint8_t *work)
         t->ctl.keep_deadline = IDEMIP_TCP_TIMER_OFF;
     }
     t->ctl.keep_cnt_sent = 0u;
+    // An acknowledgment that already waits keeps its deadline, so it still goes out.
+    // Explicit cast narrows the delay, which the static assert of idemip_config.h holds below 500
+    t->ctl.delack_ms = (uint16_t)(io->opt_args.ack_now ? 0u : IDEMIP_TCP_DELACK_MS);
     io->status = IDEMIP_OK;
 }
 

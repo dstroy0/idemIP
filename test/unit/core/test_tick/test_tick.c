@@ -1424,19 +1424,22 @@ void test_the_flush_phase_sends_the_acknowledgment_the_batch_aggregated(void)
     tp->pcb_args.index = pcb;
     TcpPcb.store(tcp_pcb_mem);
 
-    // The handshake's acknowledgment, then four octets of text: the text is what earns the
-    // aggregated acknowledgment the flush phase takes.
+    // The handshake's acknowledgment, then two segments of four octets of text. The first waits for the
+    // RFC 9293 sec 3.8.6.3 delayed ACK, and the second earns the aggregated acknowledgment the flush
+    // phase takes.
     len = fill_tcp(0u, 101u, iss + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u);
     engine_queue(0u, len);
     len = fill_tcp(1u, 101u, iss + 1u, (uint8_t)IDEMIP_TCP_ACK, 4u);
     engine_queue(1u, len);
+    len = fill_tcp(2u, 105u, iss + 1u, (uint8_t)IDEMIP_TCP_ACK, 4u);
+    engine_queue(2u, len);
     open_tick(work_a, 1001u);
     TEST_ASSERT_TRUE(run_phase(work_a, Tick.drain));
 
     tp->pcb_args.index = pcb;
     TcpPcb.load(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_TCP_STATE_ESTABLISHED, tp->state, "the handshake did not complete");
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(105u, tp->vars.rcv_nxt, "the four octets of text were not taken");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(109u, tp->vars.rcv_nxt, "the eight octets of text were not taken");
 
     // The phases run in order, so the service phase has to be run through before the flush is open.
     (void)run_phase(work_a, Tick.service);

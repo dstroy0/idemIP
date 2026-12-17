@@ -80,6 +80,16 @@ static uint32_t tcp_out_deadline(uint32_t now, uint32_t rto)
     return (at == TCP_OUT_RTX_OFF) ? (at + 1u) : at;
 }
 
+// A segment with the acknowledgment "<ACK=RCV.NXT>" goes out. RFC 7323 sec 4.3: "Last.ACK.sent holds
+// the ACK field from the last segment sent." The segment also carries the RFC 9293 sec 3.8.6.3
+// delayed acknowledgment, so none waits after it.
+static void tcp_out_ack_sent(TcpOutIo *io)
+{
+    io->ctl.last_ack_sent = io->vars.rcv_nxt;
+    io->ctl.ack_segs = 0u;
+    io->ctl.ack_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+}
+
 // RFC 5681 sec 3.1's three-way table for IW: "If SMSS > 2190 bytes: IW = 2 * SMSS bytes and MUST NOT
 // be more than 2 segments. If (SMSS > 1095 bytes) and (SMSS <= 2190 bytes): IW = 3 * SMSS bytes and
 // MUST NOT be more than 3 segments. if SMSS <= 1095 bytes: IW = 4 * SMSS bytes and MUST NOT be more
@@ -396,6 +406,9 @@ void idemip_tcp_out_send(uint8_t *work)
             // The stamp sec 4.1's idle interval is measured from. Zero names the connection that has
             // never sent, so a now_ms of zero takes the next millisecond.
             io->ctl.last_send_ms = (io->send_args.now_ms == 0u) ? 1u : io->send_args.now_ms;
+            // RFC 9293 sec 3.10.7.4 puts ACK on each segment of a synchronized connection, so the data
+            // carries the acknowledgment.
+            tcp_out_ack_sent(io);
         }
     }
 }
@@ -418,6 +431,7 @@ void idemip_tcp_out_ack(uint8_t *work)
     io->reply.seq = io->vars.snd_nxt;
     io->reply.ack = io->vars.rcv_nxt;
     io->reply.flags = (uint16_t)IDEMIP_TCP_ACK;
+    tcp_out_ack_sent(io);
     io->status = IDEMIP_OK;
 }
 
@@ -857,6 +871,36 @@ void idemip_tcp_out_keep_expire(uint8_t *work)
     io->res.keep_probe = EMBED_TRUE;
     io->ctl.keep_cnt_sent++;
     io->ctl.keep_deadline = tcp_out_deadline(io->timer_args.now_ms, io->ctl.keep_intvl_ms);
+}
+
+// RFC 9293 sec 3.8.6.3 MUST-40: the delay "MUST be less than 0.5 seconds". The deadline of the
+// delayed acknowledgment has passed, so the acknowledgment "<SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>" of
+// sec 3.10.7.4 goes now. A connection with no acknowledgment that waits gets no segment.
+void idemip_tcp_out_delack_expire(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+    io->reply = (TcpOutReply){0};
+    io->res.delack = EMBED_FALSE;
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    if (io->ctl.ack_segs == 0u)
+    {
+        io->ctl.ack_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+        return;
+    }
+    io->reply.seq = io->vars.snd_nxt;
+    io->reply.ack = io->vars.rcv_nxt;
+    io->reply.flags = (uint16_t)IDEMIP_TCP_ACK;
+    io->res.delack = EMBED_TRUE;
+    tcp_out_ack_sent(io);
 }
 
 EMBED_END_DECLS

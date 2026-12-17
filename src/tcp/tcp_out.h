@@ -184,6 +184,8 @@ typedef struct
  *                             @ref TcpOutIo::reply, and the caller sends it
  * @var TcpOutResult::keep_dead  a keep_expire found that @ref TcpPcbCtl::keep_cnt probes got no
  *                             answer, so the caller closes the TCB
+ * @var TcpOutResult::delack   a delack_expire formed the RFC 9293 sec 3.8.6.3 delayed acknowledgment
+ *                             in @ref TcpOutIo::reply, and the caller sends it
  */
 typedef struct
 {
@@ -195,6 +197,7 @@ typedef struct
     embed_bool r2;
     embed_bool keep_probe;
     embed_bool keep_dead;
+    embed_bool delack;
 } TcpOutResult;
 
 /**
@@ -293,6 +296,9 @@ typedef struct
  * @var TcpOutNs::keep_expire the keep-alive deadline has passed. Form the probe of sec 3.8.4, or
  *                            report the connection dead after @ref TcpPcbCtl::keep_cnt probes with
  *                            no answer, and set the next deadline.
+ * @var TcpOutNs::delack_expire the deadline of the RFC 9293 sec 3.8.6.3 delayed acknowledgment has
+ *                            passed. Form the acknowledgment that waits, and stop the timer. A send
+ *                            and an ack carry the acknowledgment too, and stop the timer.
  */
 typedef struct
 {
@@ -312,6 +318,7 @@ typedef struct
     void (*const cc_recover)(uint8_t *work);
     void (*const keep_arm)(uint8_t *work);
     void (*const keep_expire)(uint8_t *work);
+    void (*const delack_expire)(uint8_t *work);
 } TcpOutNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -333,6 +340,7 @@ void idemip_tcp_out_cc_dupack(uint8_t *work);
 void idemip_tcp_out_cc_recover(uint8_t *work);
 void idemip_tcp_out_keep_arm(uint8_t *work);
 void idemip_tcp_out_keep_expire(uint8_t *work);
+void idemip_tcp_out_delack_expire(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -359,7 +367,8 @@ EMBED_TABLE_STORAGE TcpOutNs TcpOut EMBED_UNUSED = {.clear = idemip_tcp_out_clea
                                                     .cc_dupack = idemip_tcp_out_cc_dupack,
                                                     .cc_recover = idemip_tcp_out_cc_recover,
                                                     .keep_arm = idemip_tcp_out_keep_arm,
-                                                    .keep_expire = idemip_tcp_out_keep_expire};
+                                                    .keep_expire = idemip_tcp_out_keep_expire,
+                                                    .delack_expire = idemip_tcp_out_delack_expire};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_TCP

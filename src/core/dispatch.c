@@ -642,6 +642,7 @@ static void d_tcp_load_in(uint8_t *work, uint16_t listener, uint32_t now_ms)
     ti->state = tp->state;
     ti->listener = listener;
     ti->now_ms = now_ms;
+    ti->held = (tp->info.ooseq != IDEMIP_TCP_PCB_NONE) ? EMBED_TRUE : EMBED_FALSE;
 }
 
 static void d_tcp_store(uint8_t *work, uint16_t pcb)
@@ -914,12 +915,14 @@ static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *local_ip, const u
     TcpPcb.load(ctx->tcp_pcb);
     const uint8_t r2 = tp->ctl.r2;
     const uint8_t r2_syn = tp->ctl.r2_syn;
+    const uint16_t delack_ms = tp->ctl.delack_ms;
     // RFC 9293 sec 3.10.7.2 third: "Set RCV.NXT to SEG.SEQ+1, IRS is set to SEG.SEQ ... SND.NXT is set to ISS+1 and
     // SND.UNA to ISS." The SYN had the sequence number IRS, and so this segment has IRS + 1.
     ti->vars = (IdemIpTcpVars){0};
     ti->ctl = (TcpPcbCtl){0};
     ti->ctl.r2 = r2;
     ti->ctl.r2_syn = r2_syn;
+    ti->ctl.delack_ms = delack_ms;
     ti->vars.iss = iss;
     ti->vars.irs = ti->seg.seq - 1u;
     ti->vars.rcv_nxt = ti->seg.seq;
@@ -1159,12 +1162,14 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
             d_tcp_cookie_reply(work, seg, local_ip, remote_ip, ip_version);
             return;
         }
-        // TcpPcb.open gave the TCB its RFC 9293 sec 3.8.3 R2 thresholds. The scratch image starts with
-        // zero, and clause (d) reads zero as infinity. The store thus carries the thresholds of the TCB.
+        // TcpPcb.open gave the TCB its RFC 9293 sec 3.8.3 R2 thresholds and its sec 3.8.6.3 delay of the
+        // acknowledgment. The scratch image starts with zero, and clause (d) reads zero as infinity. The
+        // store thus carries the values of the TCB.
         tp->pcb_args.index = pcb;
         TcpPcb.load(ctx->tcp_pcb);
         ti->ctl.r2 = tp->ctl.r2;
         ti->ctl.r2_syn = tp->ctl.r2_syn;
+        ti->ctl.delack_ms = tp->ctl.delack_ms;
         ti->vars = vars;
         ti->reply = reply;
         ti->res.act = act;
@@ -2700,6 +2705,13 @@ void idemip_dispatch_tcp_ack(uint8_t *work)
         io->reply.ack = tp->vars.rcv_nxt;
         io->reply.flags = IDEMIP_TCP_ACK;
         io->tcp_act = IDEMIP_TCP_IN_ACT_ACK;
+        // The acknowledgment carries RCV.NXT past each segment of the batch. RFC 7323 sec 4.3: "Last.ACK.sent
+        // holds the ACK field from the last segment sent." No RFC 9293 sec 3.8.6.3 delayed acknowledgment
+        // waits after it.
+        tp->ctl.last_ack_sent = tp->vars.rcv_nxt;
+        tp->ctl.ack_segs = 0u;
+        tp->ctl.ack_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+        TcpPcb.store(ctx->tcp_pcb);
         io->act |= IDEMIP_DISPATCH_ACT_TCP;
         io->status = IDEMIP_OK;
         return;

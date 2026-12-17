@@ -935,6 +935,20 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_KEEP_INTVL_MS != 0u, "IDEMIP_TCP_KEEP_INTVL_MS mu
 EMBED_STATIC_ASSERT(IDEMIP_TCP_KEEP_CNT >= 2u && IDEMIP_TCP_KEEP_CNT <= 255u,
                     "RFC 9293 sec 3.8.4 MUST-29: IDEMIP_TCP_KEEP_CNT must be from 2 to 255");
 
+/**
+ * @brief The longest delay of the acknowledgment for in-order data, in milliseconds. Zero sends an
+ *        acknowledgment for each data segment at once.
+ *
+ * RFC 9293 sec 3.8.6.3: "A TCP endpoint SHOULD implement a delayed ACK (SHLD-18), but an ACK should
+ * not be excessively delayed; in particular, the delay MUST be less than 0.5 seconds (MUST-40)."
+ * TcpPcb.opt turns the delay off on one connection.
+ */
+#ifndef IDEMIP_TCP_DELACK_MS
+#define IDEMIP_TCP_DELACK_MS 200u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_TCP_DELACK_MS < 500u,
+                    "RFC 9293 sec 3.8.6.3 MUST-40: IDEMIP_TCP_DELACK_MS must be less than 500");
+
 /** @brief UDP bindings. */
 #ifndef IDEMIP_UDP_PCBS
 #define IDEMIP_UDP_PCBS 8u
@@ -1559,9 +1573,9 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // tcp_out holds no table either. The operand block is what a build takes (the caller's buffer, the
 // four-tuple, the sec 3.1 header fields and the sec 3.2 options), what the sec 3.8.6.2.1 send rule
 // takes, one whole TCB's worth of sec 3.3.1 variables and control state, and what the call reports:
-// 320 octets on a target with 8-octet pointers. The context behind it is the mark clear leaves.
+// 336 octets on a target with 8-octet pointers. The context behind it is the mark clear leaves.
 #ifndef IDEMIP_TCP_OUT_CTX_BYTES
-#define IDEMIP_TCP_OUT_CTX_BYTES 336u
+#define IDEMIP_TCP_OUT_CTX_BYTES 344u
 #endif
 #define IDEMIP_TCP_OUT_BORROW (IDEMIP_TCP_OUT_CTX_BYTES)
 

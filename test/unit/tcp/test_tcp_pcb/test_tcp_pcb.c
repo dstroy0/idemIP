@@ -1404,6 +1404,34 @@ void test_opt_sets_the_diffserv_field_and_the_r2_thresholds(void)
 // RFC 9293 sec 3.8.4: "the application MUST be able to turn them on or off for each TCP connection
 // (MUST-24), and they MUST default to off (MUST-25)", and the interval "MUST be configurable (MUST-27)
 // and MUST default to no less than two hours (MUST-28)".
+// RFC 9293 sec 3.8.6.3: "A TCP endpoint SHOULD implement a delayed ACK (SHLD-18)". An open gives the
+// TCB the delay of IDEMIP_TCP_DELACK_MS, and opt turns it off and on again for the one connection.
+void test_an_open_delays_the_acknowledgment_and_opt_turns_the_delay_off_and_on(void)
+{
+    TcpPcb.clear(work_a);
+    const uint16_t idx = open_pcb(work_a);
+    IO(work_a)->pcb_args.index = idx;
+    TcpPcb.load(work_a);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE((uint16_t)IDEMIP_TCP_DELACK_MS, IO(work_a)->ctl.delack_ms,
+                                     "an open TCB has no delayed ACK");
+
+    IO(work_a)->opt_args = (TcpPcbOptArgs){0};
+    IO(work_a)->opt_args.index = idx;
+    IO(work_a)->opt_args.ack_now = EMBED_TRUE;
+    TcpPcb.opt(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    IO(work_a)->pcb_args.index = idx;
+    TcpPcb.load(work_a);
+    TEST_ASSERT_EQUAL_UINT16(0u, IO(work_a)->ctl.delack_ms);
+
+    IO(work_a)->opt_args.ack_now = EMBED_FALSE;
+    TcpPcb.opt(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    IO(work_a)->pcb_args.index = idx;
+    TcpPcb.load(work_a);
+    TEST_ASSERT_EQUAL_UINT16((uint16_t)IDEMIP_TCP_DELACK_MS, IO(work_a)->ctl.delack_ms);
+}
+
 void test_opt_turns_keep_alives_on_with_the_defaults_or_the_given_values_and_off_again(void)
 {
     TcpPcb.clear(work_a);

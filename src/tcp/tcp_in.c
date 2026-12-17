@@ -138,6 +138,28 @@ static void tcp_in_put_ack(TcpInIo *io)
     io->res.act |= IDEMIP_TCP_IN_ACT_ACK;
     // RFC 7323 sec 4.3: "Last.ACK.sent holds the ACK field from the last segment sent."
     io->ctl.last_ack_sent = io->reply.ack;
+    // This acknowledgment carries RCV.NXT, so no RFC 9293 sec 3.8.6.3 delayed acknowledgment waits.
+    io->ctl.ack_segs = 0u;
+    io->ctl.ack_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+}
+
+// RFC 9293 sec 3.8.6.3, the acknowledgment of in-order data. RFC 5681 sec 4.2: "an ACK SHOULD be
+// generated for at least every second full-sized segment, and MUST be generated within 500 ms of the
+// arrival of the first unacknowledged packet." This end counts segments of each size, as sec 4.2
+// prefers: "acknowledging at least every second segment, regardless of size". The first segment waits
+// for TcpPcbCtl::delack_ms, and the second takes the acknowledgment at once. A segment that fills all
+// or part of a gap takes it at once too.
+static void tcp_in_ack_text(TcpInIo *io)
+{
+    if (io->ctl.delack_ms == 0u || io->ctl.ack_segs != 0u || io->held)
+    {
+        tcp_in_put_ack(io);
+        return;
+    }
+    const uint32_t at = io->now_ms + (uint32_t)io->ctl.delack_ms;
+    io->ctl.ack_deadline = (at == (uint32_t)IDEMIP_TCP_TIMER_OFF) ? (at + 1u) : at;
+    io->ctl.ack_segs = 1u;
+    io->res.act |= IDEMIP_TCP_IN_ACT_DELACK;
 }
 
 // RFC 9293 sec 3.5.2 group 2: "If the incoming segment has an ACK field, the reset takes its sequence
@@ -947,8 +969,9 @@ static void tcp_in_check_text(TcpInIo *io)
     {
         io->res.act |= IDEMIP_TCP_IN_ACT_PUSH;
     }
-    // "Send an acknowledgment of the form: <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>"
-    tcp_in_put_ack(io);
+    // "Send an acknowledgment of the form: <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>", at once or after the
+    // delay of sec 3.8.6.3.
+    tcp_in_ack_text(io);
 }
 
 // RFC 9293 sec 3.10.7.4 eighth, the FIN bit. "If the FIN bit is set, signal the user 'connection

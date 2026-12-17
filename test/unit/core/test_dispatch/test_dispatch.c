@@ -4363,7 +4363,8 @@ void test_a_segment_for_a_pcb_in_closed_answers_with_a_reset(void)
 }
 
 // JOIN 3, RFC 9293 sec 3.10.7.4 (MUST-58): the acknowledgment a segment earns is recorded rather than
-// reported, so a batch of segments does not put one acknowledgment each on the wire.
+// reported, so a batch of segments does not put one acknowledgment each on the wire. The first segment
+// of in-order data waits for the sec 3.8.6.3 delayed ACK, and the second earns the acknowledgment.
 void test_an_ordinary_acknowledgment_is_aggregated_and_not_reported(void)
 {
     uint16_t pcb = establish();
@@ -4376,7 +4377,15 @@ void test_an_ordinary_acknowledgment_is_aggregated_and_not_reported(void)
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
     TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
-    TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_ACK_OWED) != 0u);
+    TEST_ASSERT_TRUE_MESSAGE((io->tcp_act & IDEMIP_TCP_IN_ACT_DELACK) != 0u,
+                             "the first segment did not wait for the delayed ACK");
+    TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_ACK_OWED) == 0u);
+
+    end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH), 4u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
+    TEST_ASSERT_TRUE_MESSAGE((io->act & IDEMIP_DISPATCH_ACT_ACK_OWED) != 0u,
+                             "the second segment did not earn the acknowledgment");
     TEST_ASSERT_TRUE_MESSAGE((io->tcp_act & IDEMIP_TCP_IN_ACT_ACK) == 0u,
                              "an ordinary acknowledgment was reported per segment rather than aggregated");
 }
@@ -4413,6 +4422,38 @@ void test_two_segments_earn_one_acknowledgment(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io->status);
 }
 
+// The third segment waits for the sec 3.8.6.3 delayed ACK, but the acknowledgment of the batch carries
+// the RCV.NXT past it. So after the flush no delayed acknowledgment waits, and Last.ACK.sent of RFC
+// 7323 sec 4.3 is that RCV.NXT.
+void test_the_acknowledgment_of_the_batch_carries_the_delayed_acknowledgment_too(void)
+{
+    uint16_t pcb = establish();
+    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    tp->pcb_args.index = pcb;
+    TcpPcb.load(tcp_pcb_mem);
+    uint32_t iss = tp->vars.iss;
+
+    for (uint32_t seq = 101u; seq < 113u; seq += 4u)
+    {
+        size_t end = build_tcp4(g_frame, 5000u, 5001u, seq, iss + 1u, IDEMIP_TCP_ACK, 4u);
+        input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    }
+    TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_DELACK) != 0u,
+                             "the third segment did not wait for the delayed ACK");
+    tp->pcb_args.index = pcb;
+    TcpPcb.load(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_UINT8(1u, tp->ctl.ack_segs);
+
+    Dispatch.tcp_ack(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DISPATCH_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(113u, IDEMIP_DISPATCH_IO(work_a)->reply.ack);
+    tp->pcb_args.index = pcb;
+    TcpPcb.load(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, tp->ctl.ack_segs, "a delayed acknowledgment still waits after the flush");
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, tp->ctl.ack_deadline);
+    TEST_ASSERT_EQUAL_UINT32(113u, tp->ctl.last_ack_sent);
+}
+
 // MUST-59 aggregates an acknowledgment and takes it on a later call, so between the segment that
 // earned one and the call that sends it the connection can go: RFC 9293 sec 3.10.4 CLOSE deletes the
 // TCB, and sec 3.10.7.4 deletes it on a reset. The row is left owing an acknowledgment for a
@@ -4426,8 +4467,10 @@ void test_an_acknowledgment_owed_by_a_connection_that_closed_is_not_sent(void)
     TcpPcb.load(tcp_pcb_mem);
     uint32_t iss = tp->vars.iss;
 
-    // Four octets of text, which earns the acknowledgment MUST-58 aggregates.
+    // Two segments of four octets. The second earns the acknowledgment MUST-58 aggregates.
     size_t end = build_tcp4(g_frame, 5000u, 5001u, 101u, iss + 1u, IDEMIP_TCP_ACK, 4u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    end = build_tcp4(g_frame, 5000u, 5001u, 105u, iss + 1u, IDEMIP_TCP_ACK, 4u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_ACK_OWED) != 0u,
                              "the segment earned no acknowledgment, so there is nothing to leave owed");
