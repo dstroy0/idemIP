@@ -1545,11 +1545,11 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 #ifndef IDEMIP_TCP_OOSEQ_ENTRY_SHIFT
 #define IDEMIP_TCP_OOSEQ_ENTRY_SHIFT 4u
 #endif
-// The region also carries tcp_pcb.h's operand block, which is 432 octets, the context 8 behind it.
+// The region also carries tcp_pcb.h's operand block, which is 440 octets, the context 8 behind it.
 // The block holds one whole TCB's worth of fields, load and store copying the RFC 9293 sec 3.3.1
 // variables, the sec 3.3.2 state and the estimator and congestion state through it.
 #ifndef IDEMIP_TCP_PCB_CTX_BYTES
-#define IDEMIP_TCP_PCB_CTX_BYTES 440u
+#define IDEMIP_TCP_PCB_CTX_BYTES 448u
 #endif
 #define IDEMIP_TCP_PCB_BORROW                                                                                          \
     (IDEMIP_TCP_PCB_CTX_BYTES + (IDEMIP_TCP_PCBS << IDEMIP_TCP_PCB_ENTRY_SHIFT) +                                      \
@@ -1561,11 +1561,11 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // tcp_in holds no table, so this region is the whole borrow and carries the operand block of tcp_in.h
 // as well as the context. The block is one arriving segment's RFC 9293 sec 3.3.1 Table 4 variables
 // with the sec 3.1 control bits, one whole TCB's worth of sec 3.3.1 variables and control state that
-// a load fills and a store takes back, and what the call reports: 280 octets on a target with
+// a load fills and a store takes back, and what the call reports: 296 octets on a target with
 // 8-octet pointers. The context behind it is the mark clear leaves and RFC 5961 sec 7's challenge-ACK
 // counter with the millisecond its window opened at, 12 more.
 #ifndef IDEMIP_TCP_IN_CTX_BYTES
-#define IDEMIP_TCP_IN_CTX_BYTES 304u
+#define IDEMIP_TCP_IN_CTX_BYTES 312u
 #endif
 #define IDEMIP_TCP_IN_BORROW (IDEMIP_TCP_IN_CTX_BYTES)
 
@@ -1573,9 +1573,9 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // tcp_out holds no table either. The operand block is what a build takes (the caller's buffer, the
 // four-tuple, the sec 3.1 header fields and the sec 3.2 options), what the sec 3.8.6.2.1 send rule
 // takes, one whole TCB's worth of sec 3.3.1 variables and control state, and what the call reports:
-// 336 octets on a target with 8-octet pointers. The context behind it is the mark clear leaves.
+// 344 octets on a target with 8-octet pointers. The context behind it is the mark clear leaves.
 #ifndef IDEMIP_TCP_OUT_CTX_BYTES
-#define IDEMIP_TCP_OUT_CTX_BYTES 344u
+#define IDEMIP_TCP_OUT_CTX_BYTES 352u
 #endif
 #define IDEMIP_TCP_OUT_BORROW (IDEMIP_TCP_OUT_CTX_BYTES)
 

@@ -959,34 +959,88 @@ void test_congestion_avoidance_counts_bytes_acked_per_rfc_3465(void)
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.bytes_acked);
 }
 
+// A connection with ISS 1000, SND.UNA 2000 and SND.NXT 10000: 8000 octets in flight, the cumulative
+// acknowledgment past ISS, and recover not yet set.
+static void loss_conn(uint8_t *w)
+{
+    conn(w, 2000u, 10000u, 0u);
+    IO(w)->vars.iss = 1000u;
+    IO(w)->ctl.cwnd = 10000u;
+    IO(w)->ctl.ssthresh = 65535u;
+    IO(w)->timer_args.smss = 500u;
+    IO(w)->timer_args.flight = 8000u;
+}
+
 // RFC 5681 sec 3.2 steps 2 and 3: "When the third duplicate ACK is received, a TCP MUST set ssthresh
 // to no more than the value given in equation (4) ... The lost segment starting at SND.UNA MUST be
-// retransmitted and cwnd set to ssthresh plus 3*SMSS."
+// retransmitted and cwnd set to ssthresh plus 3*SMSS." RFC 6582 sec 3.2 step 2 then sets recover to
+// "the highest sequence number transmitted by the TCP so far".
 void test_the_third_duplicate_ack_sets_ssthresh_and_inflates_cwnd(void)
 {
-    conn(work_a, 0u, 0u, 0u);
-    IO(work_a)->ctl.cwnd = 10000u;
-    IO(work_a)->ctl.ssthresh = 65535u;
-    IO(work_a)->timer_args.smss = 500u;
-    IO(work_a)->timer_args.flight = 8000u;
+    loss_conn(work_a);
     TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.fast_rtx);
     TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.fast_rtx);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(10000u, IO(work_a)->ctl.cwnd, "the first two duplicates must not change cwnd");
     TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.fast_rtx, "the third duplicate did not ask for the retransmission");
     TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.ssthresh);
     TEST_ASSERT_EQUAL_UINT32(4000u + 1500u, IO(work_a)->ctl.cwnd);
     TEST_ASSERT_EQUAL_UINT8(3u, IO(work_a)->ctl.dupacks);
+    TEST_ASSERT_EQUAL_UINT32(9999u, IO(work_a)->ctl.recover);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u);
+}
+
+// RFC 6582 sec 3.2 step 2: "If not, the TCP does not enter fast retransmit and does not reset
+// ssthresh." Step 1 starts recover at ISS, so a loss of the first segment of data is not a fast
+// retransmit. After a retransmission timeout, step 4 sets recover to SND.NXT - 1, so the duplicate ACKs
+// of the data sent before the timeout do not start a second fast retransmit.
+void test_the_third_duplicate_ack_that_does_not_cover_recover_is_not_a_fast_retransmit(void)
+{
+    loss_conn(work_a);
+    IO(work_a)->vars.iss = 1999u;
+    for (int i = 0; i < 4; i++)
+    {
+        TcpOut.cc_dupack(work_a);
+        TEST_ASSERT_FALSE(IO(work_a)->res.fast_rtx);
+    }
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(65535u, IO(work_a)->ctl.ssthresh, "ssthresh was reset");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(10000u, IO(work_a)->ctl.cwnd, "a duplicate outside fast recovery opened cwnd");
+
+    loss_conn(work_a);
+    TcpOut.rtx_expire(work_a);
+    TEST_ASSERT_EQUAL_UINT32(9999u, IO(work_a)->ctl.recover);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVER_SET) != 0u);
+    const uint32_t ssthresh = IO(work_a)->ctl.ssthresh;
+    for (int i = 0; i < 3; i++)
+    {
+        TcpOut.cc_dupack(work_a);
+        TEST_ASSERT_FALSE(IO(work_a)->res.fast_rtx);
+    }
+    TEST_ASSERT_EQUAL_UINT32(ssthresh, IO(work_a)->ctl.ssthresh);
+}
+
+// RFC 6582 sec 3.2 step 4: a retransmission timeout will "exit the fast recovery procedure".
+void test_a_retransmission_timeout_ends_fast_recovery(void)
+{
+    loss_conn(work_a);
+    for (int i = 0; i < 3; i++)
+    {
+        TcpOut.cc_dupack(work_a);
+    }
+    IO(work_a)->vars.snd_nxt = 12000u;
+    TcpOut.rtx_expire(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u);
+    TEST_ASSERT_EQUAL_UINT32(11999u, IO(work_a)->ctl.recover);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.dupacks);
 }
 
 // Step 4: "For each additional duplicate ACK received (after the third), cwnd MUST be incremented by
 // SMSS."
 void test_each_duplicate_ack_after_the_third_inflates_cwnd_by_one_segment(void)
 {
-    conn(work_a, 0u, 0u, 0u);
-    IO(work_a)->ctl.cwnd = 10000u;
-    IO(work_a)->ctl.ssthresh = 65535u;
-    IO(work_a)->timer_args.smss = 500u;
-    IO(work_a)->timer_args.flight = 8000u;
+    loss_conn(work_a);
     for (int i = 0; i < 3; i++)
     {
         TcpOut.cc_dupack(work_a);
@@ -998,24 +1052,140 @@ void test_each_duplicate_ack_after_the_third_inflates_cwnd_by_one_segment(void)
     TEST_ASSERT_EQUAL_UINT32(at + 1000u, IO(work_a)->ctl.cwnd);
 }
 
-// Step 6: "When the next ACK arrives that acknowledges previously unacknowledged data, a TCP MUST set
-// cwnd to ssthresh (the value set in step 2). This is termed 'deflating' the window."
-void test_the_recovering_acknowledgment_deflates_cwnd_to_ssthresh(void)
+// RFC 6582 sec 3.2 step 3, "Full acknowledgments": "Set cwnd to either (1) min (ssthresh,
+// max(FlightSize, SMSS) + SMSS) or (2) ssthresh". This end takes (1), and "Exit the fast recovery
+// procedure."
+void test_the_full_acknowledgment_deflates_cwnd_and_ends_fast_recovery(void)
 {
-    conn(work_a, 0u, 0u, 0u);
-    IO(work_a)->ctl.cwnd = 10000u;
-    IO(work_a)->ctl.ssthresh = 65535u;
-    IO(work_a)->timer_args.smss = 500u;
-    IO(work_a)->timer_args.flight = 8000u;
+    loss_conn(work_a);
     for (int i = 0; i < 5; i++)
     {
         TcpOut.cc_dupack(work_a);
     }
+    // The ACK covers recover with 3000 octets of new data still in flight: min(4000, 3000 + 500).
+    IO(work_a)->vars.snd_una = 10000u;
+    IO(work_a)->vars.snd_nxt = 13000u;
+    IO(work_a)->timer_args.acked = 8000u;
+    TcpOut.cc_recover(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_FALSE(IO(work_a)->res.partial);
+    TEST_ASSERT_EQUAL_UINT32(3500u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.dupacks);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u);
+
+    // Nothing in flight: max(FlightSize, SMSS) is SMSS, so min(4000, 500 + 500).
+    loss_conn(work_a);
+    for (int i = 0; i < 3; i++)
+    {
+        TcpOut.cc_dupack(work_a);
+    }
+    IO(work_a)->vars.snd_una = 10000u;
+    TcpOut.cc_recover(work_a);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.cwnd);
+
+    // A flight past ssthresh: the window is ssthresh.
+    loss_conn(work_a);
+    for (int i = 0; i < 3; i++)
+    {
+        TcpOut.cc_dupack(work_a);
+    }
+    IO(work_a)->vars.snd_una = 10000u;
+    IO(work_a)->vars.snd_nxt = 20000u;
     TcpOut.cc_recover(work_a);
     TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.cwnd);
-    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.dupacks);
+}
 
-    // Fewer than three duplicates was never a recovery, so cwnd is left where it was.
+// RFC 6582 sec 3.2 step 3, "Partial acknowledgments": "retransmit the first unacknowledged segment.
+// Deflate the congestion window by the amount of new data acknowledged by the Cumulative
+// Acknowledgment field. If the partial ACK acknowledges at least one SMSS of new data, then add back
+// SMSS bytes to the congestion window." "Do not exit the fast recovery procedure".
+void test_a_partial_acknowledgment_deflates_cwnd_in_part_and_asks_for_a_retransmission(void)
+{
+    loss_conn(work_a);
+    for (int i = 0; i < 3; i++)
+    {
+        TcpOut.cc_dupack(work_a);
+    }
+    TEST_ASSERT_EQUAL_UINT32(5500u, IO(work_a)->ctl.cwnd);
+    IO(work_a)->vars.snd_una = 4000u;
+    IO(work_a)->timer_args.acked = 2000u;
+    TcpOut.cc_recover(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.partial, "the partial acknowledgment asked for no retransmission");
+    TEST_ASSERT_EQUAL_UINT32(5500u - 2000u + 500u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(3u, IO(work_a)->ctl.dupacks, "a partial acknowledgment reset the duplicate count");
+
+    // Less than one SMSS of new data adds nothing back, and cc_ack leaves the window to step 3.
+    IO(work_a)->vars.snd_una = 4200u;
+    IO(work_a)->timer_args.acked = 200u;
+    TcpOut.cc_recover(work_a);
+    TEST_ASSERT_EQUAL_UINT32(3800u, IO(work_a)->ctl.cwnd);
+    TcpOut.cc_ack(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(3800u, IO(work_a)->ctl.cwnd, "cc_ack opened the window in fast recovery");
+
+    // A window smaller than the new data goes to zero before SMSS comes back, and does not wrap.
+    IO(work_a)->ctl.cwnd = 100u;
+    IO(work_a)->vars.snd_una = 6200u;
+    IO(work_a)->timer_args.acked = 2000u;
+    TcpOut.cc_recover(work_a);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->ctl.cwnd);
+
+    // In fast recovery each later duplicate ACK still opens the window by SMSS.
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.fast_rtx);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.cwnd);
+}
+
+// RFC 3042 sec 2, Limited Transmit: on each of "the first two consecutive duplicate ACKs" one segment
+// of new data goes past cwnd, while "The amount of outstanding data would remain less than or equal to
+// the congestion window plus 2 segments", and "The congestion window (cwnd) MUST NOT be changed".
+void test_limited_transmit_lets_one_segment_past_cwnd_on_each_of_the_first_two_duplicates(void)
+{
+    // cwnd is all in flight, so without a duplicate ACK nothing may go.
+    conn(work_a, 1000u, 3000u, 20000u);
+    IO(work_a)->ctl.cwnd = 2000u;
+    IO(work_a)->send_args.eff_snd_mss = 500u;
+    IO(work_a)->send_args.queued = 5000u;
+    TcpOut.send(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.send_now);
+
+    IO(work_a)->ctl.dupacks = 1u;
+    TcpOut.send(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.send_now);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.usable);
+    TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->ctl.cwnd);
+
+    IO(work_a)->vars.snd_nxt = 3500u;
+    IO(work_a)->ctl.dupacks = 2u;
+    TcpOut.send(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.send_now);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.usable);
+
+    // The third duplicate ACK is fast retransmit, and fast recovery sets its own window.
+    IO(work_a)->vars.snd_nxt = 4000u;
+    IO(work_a)->ctl.dupacks = 3u;
+    TcpOut.send(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.send_now);
+    IO(work_a)->ctl.dupacks = 1u;
+    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_RECOVERY;
+    TcpOut.send(work_a);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.send_now, "the allowance applied in fast recovery");
+
+    // A window at the top of its width stays there, and the allowance does not wrap it.
+    conn(work_a, 1000u, 3000u, 20000u);
+    IO(work_a)->send_args.eff_snd_mss = 500u;
+    IO(work_a)->send_args.queued = 500u;
+    IO(work_a)->ctl.dupacks = 2u;
+    TcpOut.send(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.send_now);
+    TEST_ASSERT_EQUAL_UINT32(18000u, IO(work_a)->res.usable);
+}
+
+// Out of fast recovery, an ACK of new data ends a run of duplicate ACKs.
+void test_an_acknowledgment_of_new_data_out_of_fast_recovery_ends_the_duplicate_count(void)
+{
     conn(work_a, 0u, 0u, 0u);
     IO(work_a)->ctl.cwnd = 10000u;
     IO(work_a)->ctl.ssthresh = 2000u;
@@ -1623,8 +1793,9 @@ void test_the_congestion_entries_refuse_a_segment_size_of_nothing_and_an_acknowl
 }
 
 // RFC 5681 sec 3.2 counts duplicate acknowledgments to reach the threshold of three and then to open
-// the window "by SMSS" for each one past it. The count is what a peer can send without bound, so it
-// holds at the top of its own width rather than turning over and reading as the first of a new run.
+// the window "by SMSS" for each one past it in fast recovery. The count is what a peer can send without
+// bound, so it holds at the top of its own width rather than turning over and reading as the first of
+// a new run.
 void test_the_duplicate_count_holds_at_the_top_of_its_width(void)
 {
     TcpOut.clear(work_a);
@@ -1632,6 +1803,7 @@ void test_the_duplicate_count_holds_at_the_top_of_its_width(void)
     IO(work_a)->timer_args.smss = 536u;
     IO(work_a)->timer_args.flight = 10000u;
     IO(work_a)->ctl.cwnd = 10000u;
+    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_RECOVERY;
     IO(work_a)->ctl.dupacks = 0xFFu;
     const uint32_t before = IO(work_a)->ctl.cwnd;
     TcpOut.cc_dupack(work_a);

@@ -342,12 +342,24 @@ void idemip_tcp_out_send(uint8_t *work)
         io->ctl.cwnd = rw;
     }
 
+    // RFC 3042 sec 2, Limited Transmit, on "the first two consecutive duplicate ACKs": "The amount of
+    // outstanding data would remain less than or equal to the congestion window plus 2 segments." Each
+    // duplicate ACK lets one more segment out, and "The congestion window (cwnd) MUST NOT be changed".
+    // Fast recovery sets its own window, so the allowance applies only outside it.
+    uint32_t cwnd = io->ctl.cwnd;
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u && io->ctl.dupacks < (uint8_t)IDEMIP_TCP_DUPACK_THRESH)
+    {
+        const uint64_t limit = (uint64_t)cwnd + ((uint64_t)io->ctl.dupacks * (uint64_t)io->send_args.eff_snd_mss);
+        // Explicit cast narrows the limit, which the test before it holds at or below 0xFFFFFFFF
+        cwnd = (limit > 0xFFFFFFFFull) ? 0xFFFFFFFFu : (uint32_t)limit;
+    }
+
     uint32_t flight = tcp_out_from(io->vars.snd_nxt, io->vars.snd_una);
     uint32_t edge = tcp_out_from(io->vars.snd_una + io->vars.snd_wnd, io->vars.snd_nxt);
     uint32_t u = (edge < 0x80000000u) ? edge : 0u; // SND.NXT past the offered window leaves none
-    if (io->ctl.cwnd > flight)
+    if (cwnd > flight)
     {
-        uint32_t room = io->ctl.cwnd - flight;
+        uint32_t room = cwnd - flight;
         if (room < u)
         {
             u = room;
@@ -629,6 +641,10 @@ void idemip_tcp_out_rtx_expire(uint8_t *work)
     io->ctl.cwnd = io->timer_args.smss;
     io->ctl.bytes_acked = 0u;
     io->ctl.dupacks = 0u;
+    // RFC 6582 sec 3.2 step 4: "After a retransmit timeout, record the highest sequence number
+    // transmitted in the variable recover, and exit the fast recovery procedure if applicable."
+    io->ctl.recover = io->vars.snd_nxt - 1u;
+    io->ctl.flags = (uint16_t)((io->ctl.flags | IDEMIP_TCP_CTL_RECOVER_SET) & ~IDEMIP_TCP_CTL_RECOVERY);
     if (io->ctl.rto == 0u)
     {
         io->ctl.rto = (uint32_t)IDEMIP_TCP_RTO_INIT_MS;
@@ -683,6 +699,7 @@ void idemip_tcp_out_cc_init(uint8_t *work)
     io->ctl.ssthresh = (uint32_t)IDEMIP_TCP_SSTHRESH_INIT;
     io->ctl.bytes_acked = 0u;
     io->ctl.dupacks = 0u;
+    io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_RECOVERY;
     io->ctl.last_send_ms = 0u;
     io->status = IDEMIP_OK;
 }
@@ -718,6 +735,12 @@ void idemip_tcp_out_cc_ack(uint8_t *work)
     {
         return;
     }
+    // RFC 6582 sec 3.2 step 3 sets cwnd on each ACK of new data in fast recovery, so the window does not
+    // also grow by the octets of the ACK.
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u)
+    {
+        return;
+    }
     uint32_t n = io->timer_args.acked;
     if (n == 0u)
     {
@@ -737,11 +760,17 @@ void idemip_tcp_out_cc_ack(uint8_t *work)
     }
 }
 
-// RFC 5681 sec 3.2 steps 2, 3 and 4. "When the third duplicate ACK is received, a TCP MUST set
-// ssthresh to no more than the value given in equation (4)", which is "ssthresh = max (FlightSize /
-// 2, 2*SMSS)". "The lost segment starting at SND.UNA MUST be retransmitted and cwnd set to ssthresh
-// plus 3*SMSS." "For each additional duplicate ACK received (after the third), cwnd MUST be
-// incremented by SMSS."
+// RFC 5681 sec 3.2 steps 2, 3 and 4, with the check of RFC 6582 sec 3.2 step 2. "When the third
+// duplicate ACK is received, the TCP sender first checks the value of recover to see if the Cumulative
+// Acknowledgment field covers more than recover. If so, the value of recover is incremented to the
+// value of the highest sequence number transmitted by the TCP so far. The TCP then enters fast
+// retransmit". "If not, the TCP does not enter fast retransmit and does not reset ssthresh."
+//
+// Fast retransmit sets "ssthresh = max (FlightSize / 2, 2*SMSS)", and "The lost segment starting at
+// SND.UNA MUST be retransmitted and cwnd set to ssthresh plus 3*SMSS". In fast recovery, "For each
+// additional duplicate ACK received (after the third), cwnd MUST be incremented by SMSS."
+//
+// A duplicate ACK carries SEG.ACK = SND.UNA, so SND.UNA is the ack_number of the check.
 void idemip_tcp_out_cc_dupack(uint8_t *work)
 {
     if (!work)
@@ -750,6 +779,7 @@ void idemip_tcp_out_cc_dupack(uint8_t *work)
     }
     TcpOutIo *io = TCP_OUT_IO(work);
     io->status = IDEMIP_ERR;
+    io->res.fast_rtx = EMBED_FALSE;
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || io->timer_args.smss == 0u)
     {
         return;
@@ -759,24 +789,42 @@ void idemip_tcp_out_cc_dupack(uint8_t *work)
     {
         io->ctl.dupacks++;
     }
-    if (io->ctl.dupacks < (uint8_t)IDEMIP_TCP_DUPACK_THRESH)
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u)
+    {
+        io->ctl.cwnd += io->timer_args.smss;
+        return;
+    }
+    if (io->ctl.dupacks != (uint8_t)IDEMIP_TCP_DUPACK_THRESH)
     {
         return;
     }
-    if (io->ctl.dupacks == (uint8_t)IDEMIP_TCP_DUPACK_THRESH)
+    const uint32_t recover = ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVER_SET) != 0u) ? io->ctl.recover : io->vars.iss;
+    // "the acknowledgment 'ack_number' covers more than recover when ack_number - 1 > recover"
+    if ((int32_t)(io->vars.snd_una - 1u - recover) <= 0)
     {
-        uint32_t half = io->timer_args.flight >> 1;
-        uint32_t floor2 = io->timer_args.smss << 1;
-        io->ctl.ssthresh = (half > floor2) ? half : floor2;
-        io->ctl.cwnd = io->ctl.ssthresh + (io->timer_args.smss << 1) + io->timer_args.smss;
         return;
     }
-    io->ctl.cwnd += io->timer_args.smss;
+    io->ctl.recover = io->vars.snd_nxt - 1u;
+    io->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_RECOVER_SET | IDEMIP_TCP_CTL_RECOVERY);
+    const uint32_t half = io->timer_args.flight >> 1;
+    const uint32_t floor2 = io->timer_args.smss << 1;
+    io->ctl.ssthresh = (half > floor2) ? half : floor2;
+    io->ctl.cwnd = io->ctl.ssthresh + (io->timer_args.smss << 1) + io->timer_args.smss;
+    io->res.fast_rtx = EMBED_TRUE;
 }
 
-// RFC 5681 sec 3.2 step 6: "When the next ACK arrives that acknowledges previously unacknowledged
-// data, a TCP MUST set cwnd to ssthresh (the value set in step 2). This is termed 'deflating' the
-// window."
+// RFC 6582 sec 3.2 step 3, the response to an ACK of new data in fast recovery. Out of fast recovery,
+// the count of duplicate ACKs goes back to zero and nothing else changes.
+//
+// "Full acknowledgments: If this ACK acknowledges all of the data up to and including recover ... Set
+// cwnd to either (1) min (ssthresh, max(FlightSize, SMSS) + SMSS) or (2) ssthresh". This end takes
+// (1), which sends no burst. "Exit the fast recovery procedure."
+//
+// "Partial acknowledgments: ... retransmit the first unacknowledged segment. Deflate the congestion
+// window by the amount of new data acknowledged by the Cumulative Acknowledgment field. If the partial
+// ACK acknowledges at least one SMSS of new data, then add back SMSS bytes to the congestion window."
+// "Do not exit the fast recovery procedure". The count of duplicate ACKs stays, so only the third
+// duplicate ACK of a new loss reaches step 2 again.
 void idemip_tcp_out_cc_recover(uint8_t *work)
 {
     if (!work)
@@ -785,16 +833,34 @@ void idemip_tcp_out_cc_recover(uint8_t *work)
     }
     TcpOutIo *io = TCP_OUT_IO(work);
     io->status = IDEMIP_ERR;
+    io->res.partial = EMBED_FALSE;
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY)
     {
         return;
     }
-    if (io->ctl.dupacks >= (uint8_t)IDEMIP_TCP_DUPACK_THRESH)
-    {
-        io->ctl.cwnd = io->ctl.ssthresh;
-    }
-    io->ctl.dupacks = 0u;
     io->status = IDEMIP_OK;
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u)
+    {
+        io->ctl.dupacks = 0u;
+        return;
+    }
+    const uint32_t smss = io->timer_args.smss;
+    if ((int32_t)(io->vars.snd_una - 1u - io->ctl.recover) >= 0)
+    {
+        const uint32_t flight = io->vars.snd_nxt - io->vars.snd_una;
+        const uint32_t window = ((flight > smss) ? flight : smss) + smss;
+        io->ctl.cwnd = (io->ctl.ssthresh < window) ? io->ctl.ssthresh : window;
+        io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_RECOVERY;
+        io->ctl.dupacks = 0u;
+        return;
+    }
+    const uint32_t acked = io->timer_args.acked;
+    io->ctl.cwnd = (io->ctl.cwnd > acked) ? (io->ctl.cwnd - acked) : 0u;
+    if (acked >= smss)
+    {
+        io->ctl.cwnd += smss;
+    }
+    io->res.partial = EMBED_TRUE;
 }
 
 // RFC 9293 sec 3.8.4: "Keep-alive packets MUST only be sent when no sent data is outstanding, and no

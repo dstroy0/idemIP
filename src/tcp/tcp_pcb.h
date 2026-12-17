@@ -166,6 +166,22 @@ typedef struct
 #define IDEMIP_TCP_CTL_TS_OK (1u << 1)
 
 /**
+ * @brief RFC 6582 sec 3.2, the connection is in fast recovery.
+ *
+ * The third duplicate ACK sets it when the cumulative acknowledgment covers more than recover. A full
+ * acknowledgment or a retransmission timeout clears it.
+ */
+#define IDEMIP_TCP_CTL_RECOVERY (1u << 2)
+
+/**
+ * @brief @ref TcpPcbCtl::recover holds a sequence number.
+ *
+ * RFC 6582 sec 3.2 step 1: "When the TCP protocol control block is initialized, recover is set to the
+ * initial send sequence number." While this bit is clear, recover is ISS.
+ */
+#define IDEMIP_TCP_CTL_RECOVER_SET (1u << 3)
+
+/**
  * @brief The estimator, congestion, option and keepalive state of one TCB.
  *
  * Everything a connection carries that RFC 9293 sec 3.3.1 does not name, each field from the RFC that
@@ -182,6 +198,9 @@ typedef struct
  * @var TcpPcbCtl::ssthresh      RFC 5681 sec 2 ssthresh, the slow start threshold
  * @var TcpPcbCtl::bytes_acked   RFC 3465 sec 2.1 bytes_acked, the byte counter Appropriate Byte
  *                               Counting keeps "in the TCP control block"
+ * @var TcpPcbCtl::recover       RFC 6582 sec 3.2 recover, "the highest sequence number transmitted"
+ *                               when fast retransmit or a retransmission timeout last ran. ISS while
+ *                               IDEMIP_TCP_CTL_RECOVER_SET is clear.
  * @var TcpPcbCtl::max_snd_wnd   RFC 5961 sec 5.2 MAX.SND.WND, "the largest window that the local
  *                               sender has ever received from its peer", which RFC 9293 sec 3.10.7.4
  *                               fifth checks SEG.ACK against and RFC 9293 sec 3.8.6.2.1 calls
@@ -245,6 +264,7 @@ typedef struct
     uint32_t cwnd;
     uint32_t ssthresh;
     uint32_t bytes_acked;
+    uint32_t recover;
     uint32_t max_snd_wnd;
     uint32_t ts_recent;
     uint32_t last_ack_sent;

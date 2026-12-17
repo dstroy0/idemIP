@@ -186,6 +186,10 @@ typedef struct
  *                             answer, so the caller closes the TCB
  * @var TcpOutResult::delack   a delack_expire formed the RFC 9293 sec 3.8.6.3 delayed acknowledgment
  *                             in @ref TcpOutIo::reply, and the caller sends it
+ * @var TcpOutResult::fast_rtx a cc_dupack entered RFC 5681 sec 3.2 fast retransmit, which RFC 6582
+ *                             sec 3.2 step 2 permits. The caller sends the segment at SND.UNA again.
+ * @var TcpOutResult::partial  a cc_recover took an RFC 6582 sec 3.2 partial acknowledgment: "retransmit
+ *                             the first unacknowledged segment". The connection stays in fast recovery.
  */
 typedef struct
 {
@@ -198,6 +202,8 @@ typedef struct
     embed_bool keep_probe;
     embed_bool keep_dead;
     embed_bool delack;
+    embed_bool fast_rtx;
+    embed_bool partial;
 } TcpOutResult;
 
 /**
@@ -288,8 +294,12 @@ typedef struct
  *                            transfer starts at
  * @var TcpOutNs::cc_ack      RFC 5681 sec 3.1 slow start and congestion avoidance, by RFC 3465 sec
  *                            2.1 and sec 2.2 byte counting
- * @var TcpOutNs::cc_dupack   RFC 5681 sec 3.2 steps 2, 3 and 4, fast retransmit and fast recovery
- * @var TcpOutNs::cc_recover  RFC 5681 sec 3.2 step 6, deflating cwnd back to ssthresh
+ * @var TcpOutNs::cc_dupack   RFC 5681 sec 3.2 steps 2, 3 and 4, fast retransmit and fast recovery,
+ *                            with the recover check of RFC 6582 sec 3.2 step 2. send applies the RFC
+ *                            3042 Limited Transmit allowance of the first two duplicate ACKs.
+ * @var TcpOutNs::cc_recover  RFC 6582 sec 3.2 step 3 on an ACK of new data in fast recovery: a full
+ *                            acknowledgment deflates cwnd and ends fast recovery, and a partial one
+ *                            deflates it in part and asks for a retransmission
  * @var TcpOutNs::keep_arm    RFC 9293 sec 3.8.4 MUST-26, start the idle interval of a connection
  *                            whose keep-alives are on, and stop the timer of one whose keep-alives
  *                            are off. tcp_in starts the interval again on each acceptable segment.
