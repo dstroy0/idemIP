@@ -662,6 +662,14 @@ void idemip_tcp_pcb_opt(uint8_t *work)
     {
         return;
     }
+    // sec 3.8.3 (c): "When the number of transmissions of the same segment reaches a threshold R2
+    // greater than R1, close the connection." An R2 from 1 to R1 is not greater, so the call refuses
+    // it. Zero is clause (d)'s "infinity".
+    if ((io->opt_args.r2 != 0u && io->opt_args.r2 <= (uint8_t)IDEMIP_TCP_R1) ||
+        (io->opt_args.r2_syn != 0u && io->opt_args.r2_syn <= (uint8_t)IDEMIP_TCP_R1))
+    {
+        return;
+    }
     t->tos = io->opt_args.tos;
     t->ttl = io->opt_args.ttl;
     t->ctl.r2 = io->opt_args.r2;

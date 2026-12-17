@@ -789,6 +789,58 @@ EMBED_STATIC_ASSERT(IDEMIP_ICMP6_ERR_BUCKET != 0u,
 #define IDEMIP_TCP_SYNMAXRTX 8u
 #endif
 
+/**
+ * @brief RFC 9293 sec 3.8.3's R1, counted as retransmissions of the same segment.
+ *
+ * Clause (b): "When the number of transmissions of the same segment reaches or exceeds threshold R1,
+ * pass negative advice (see Section 3.3.1.4 of [19]) to the IP layer, to trigger dead-gateway
+ * diagnosis." SHLD-10: "The value of R1 SHOULD correspond to at least 3 retransmissions, at the current
+ * RTO". Clause (c) puts R2 above it, so a per-connection R2 from 1 to R1 is refused.
+ */
+#ifndef IDEMIP_TCP_R1
+#define IDEMIP_TCP_R1 3u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_TCP_R1 >= 3u, "RFC 9293 sec 3.8.3 SHLD-10: IDEMIP_TCP_R1 must be at least 3");
+EMBED_STATIC_ASSERT(IDEMIP_TCP_MAXRTX > IDEMIP_TCP_R1 && IDEMIP_TCP_SYNMAXRTX > IDEMIP_TCP_R1,
+                    "RFC 9293 sec 3.8.3 (c): R2 must be greater than R1");
+
+/**
+ * @brief RFC 4821 sec 7.2: the initial search_low of packetization layer path MTU discovery, in octets
+ * of the whole IP packet.
+ *
+ * "It is RECOMMENDED that search_low be initially set to an MTU size that is likely to work over a
+ * very wide range of environments. Given today's technologies, a value of 1024 bytes is probably safe
+ * enough. The initial value for search_low SHOULD be configurable." An IPv6 flow takes the RFC 8200
+ * sec 5 minimum link MTU of 1280 where it is higher.
+ */
+#ifndef IDEMIP_TCP_PLPMTU_LOW
+#define IDEMIP_TCP_PLPMTU_LOW 1024u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_LOW >= 68u && IDEMIP_TCP_PLPMTU_LOW <= 65535u,
+                    "IDEMIP_TCP_PLPMTU_LOW must be from the RFC 791 minimum of 68 to 65535");
+
+/**
+ * @brief RFC 4821 sec 7.3: the probe size range at which probing has converged, in octets.
+ *
+ * "Each Packetization Layer MUST determine when probing has converged, that is, when the probe size
+ * range is small enough that further probing is no longer worth its cost."
+ */
+#ifndef IDEMIP_TCP_PLPMTU_CONVERGED
+#define IDEMIP_TCP_PLPMTU_CONVERGED 16u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_CONVERGED >= 1u, "IDEMIP_TCP_PLPMTU_CONVERGED must be at least 1");
+
+/**
+ * @brief RFC 4821 sec 7.3: the timer that resets search_high after probing converged.
+ *
+ * "The value for this timer MUST NOT be less than 5 minutes and is recommended to be 10 minutes".
+ */
+#ifndef IDEMIP_TCP_PLPMTU_RAISE_MS
+#define IDEMIP_TCP_PLPMTU_RAISE_MS 600000u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
+                    "RFC 4821 sec 7.3: IDEMIP_TCP_PLPMTU_RAISE_MS must not be less than 5 minutes");
+
 /** @brief Milliseconds between two TCP timer ticks. */
 #ifndef IDEMIP_TCP_TMR_INTERVAL_MS
 #define IDEMIP_TCP_TMR_INTERVAL_MS 250u
@@ -1561,11 +1613,11 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 #ifndef IDEMIP_TCP_OOSEQ_ENTRY_SHIFT
 #define IDEMIP_TCP_OOSEQ_ENTRY_SHIFT 4u
 #endif
-// The region also carries tcp_pcb.h's operand block, which is 480 octets, the context 8 behind it.
+// The region also carries tcp_pcb.h's operand block, which is 504 octets, the context 8 behind it.
 // The block holds one whole TCB's worth of fields, load and store copying the RFC 9293 sec 3.3.1
 // variables, the sec 3.3.2 state and the estimator and congestion state through it.
 #ifndef IDEMIP_TCP_PCB_CTX_BYTES
-#define IDEMIP_TCP_PCB_CTX_BYTES 488u
+#define IDEMIP_TCP_PCB_CTX_BYTES 512u
 #endif
 #define IDEMIP_TCP_PCB_BORROW                                                                                          \
     (IDEMIP_TCP_PCB_CTX_BYTES + (IDEMIP_TCP_PCBS << IDEMIP_TCP_PCB_ENTRY_SHIFT) +                                      \
@@ -1577,11 +1629,11 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // tcp_in holds no table, so this region is the whole borrow and carries the operand block of tcp_in.h
 // as well as the context. The block is one arriving segment's RFC 9293 sec 3.3.1 Table 4 variables
 // with the sec 3.1 control bits, one whole TCB's worth of sec 3.3.1 variables and control state that
-// a load fills and a store takes back, and what the call reports: 368 octets on a target with
+// a load fills and a store takes back, and what the call reports: 392 octets on a target with
 // 8-octet pointers. The context behind it is the mark clear leaves and RFC 5961 sec 7's challenge-ACK
 // counter with the millisecond its window opened at, 12 more.
 #ifndef IDEMIP_TCP_IN_CTX_BYTES
-#define IDEMIP_TCP_IN_CTX_BYTES 384u
+#define IDEMIP_TCP_IN_CTX_BYTES 408u
 #endif
 #define IDEMIP_TCP_IN_BORROW (IDEMIP_TCP_IN_CTX_BYTES)
 
@@ -1589,9 +1641,9 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // tcp_out holds no table either. The operand block is what a build takes (the caller's buffer, the
 // four-tuple, the sec 3.1 header fields and the sec 3.2 options), what the sec 3.8.6.2.1 send rule
 // takes, one whole TCB's worth of sec 3.3.1 variables and control state, and what the call reports:
-// 400 octets on a target with 8-octet pointers. The context behind it is the mark clear leaves.
+// 432 octets on a target with 8-octet pointers. The context behind it is the mark clear leaves.
 #ifndef IDEMIP_TCP_OUT_CTX_BYTES
-#define IDEMIP_TCP_OUT_CTX_BYTES 408u
+#define IDEMIP_TCP_OUT_CTX_BYTES 440u
 #endif
 #define IDEMIP_TCP_OUT_BORROW (IDEMIP_TCP_OUT_CTX_BYTES)
 

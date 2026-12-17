@@ -1395,6 +1395,22 @@ void test_opt_sets_the_diffserv_field_and_the_r2_thresholds(void)
     TcpPcb.load(work_a);
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.r2);
 
+    // Clause (c) puts R2 above R1, so an R2 from 1 to R1 is refused, for data and for the SYN.
+    IO(work_a)->opt_args.index = idx;
+    IO(work_a)->opt_args.r2 = (uint8_t)IDEMIP_TCP_R1;
+    TcpPcb.opt(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "an R2 at R1 was taken");
+    IO(work_a)->opt_args.r2 = 0u;
+    IO(work_a)->opt_args.r2_syn = 1u;
+    TcpPcb.opt(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a SYN R2 below R1 was taken");
+    IO(work_a)->opt_args.r2 = (uint8_t)(IDEMIP_TCP_R1 + 1u);
+    IO(work_a)->opt_args.r2_syn = (uint8_t)(IDEMIP_TCP_R1 + 1u);
+    TcpPcb.opt(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    IO(work_a)->opt_args.r2 = 0u;
+    IO(work_a)->opt_args.r2_syn = 0u;
+
     // An index that names no open TCB is ERR.
     IO(work_a)->opt_args.index = (uint16_t)IDEMIP_TCP_PCBS;
     TcpPcb.opt(work_a);

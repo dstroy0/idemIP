@@ -90,6 +90,11 @@ static void call_every_entry(uint8_t *w)
     TcpOut.cc_dupack(w);
     TcpOut.cc_recover(w);
     TcpOut.sack_next(w);
+    TcpOut.pmtu_init(w);
+    TcpOut.pmtu_probe(w);
+    TcpOut.pmtu_acked(w);
+    TcpOut.pmtu_ptb(w);
+    TcpOut.pmtu_expire(w);
     TcpOut.keep_arm(w);
     TcpOut.keep_expire(w);
     TcpOut.delack_expire(w);
@@ -120,6 +125,11 @@ static void every_entry_is_refused(uint8_t *w)
     REFUSED(TcpOut.cc_dupack(w), "cc_dupack");
     REFUSED(TcpOut.cc_recover(w), "cc_recover");
     REFUSED(TcpOut.sack_next(w), "sack_next");
+    REFUSED(TcpOut.pmtu_init(w), "pmtu_init");
+    REFUSED(TcpOut.pmtu_probe(w), "pmtu_probe");
+    REFUSED(TcpOut.pmtu_acked(w), "pmtu_acked");
+    REFUSED(TcpOut.pmtu_ptb(w), "pmtu_ptb");
+    REFUSED(TcpOut.pmtu_expire(w), "pmtu_expire");
     REFUSED(TcpOut.keep_arm(w), "keep_arm");
     REFUSED(TcpOut.keep_expire(w), "keep_expire");
     REFUSED(TcpOut.delack_expire(w), "delack_expire");
@@ -789,23 +799,26 @@ void test_the_timeout_doubles_the_rto_and_restarts_from_the_doubled_value(void)
 }
 
 // RFC 9293 sec 3.8.3 (c): "When the number of transmissions of the same segment reaches a threshold
-// R2 greater than R1, close the connection." Clause (a) lets R2 be "a count of retransmissions".
-void test_the_retransmission_count_reaching_r2_asks_the_caller_to_close(void)
+// R2 greater than R1, close the connection." Clause (a) lets R2 be "a count of retransmissions". (b):
+// "When the number of transmissions of the same segment reaches or exceeds threshold R1, pass negative
+// advice ... to the IP layer".
+void test_the_retransmission_count_reaching_r1_and_then_r2_asks_for_advice_and_then_to_close(void)
 {
     conn(work_a, 0u, 0u, 0u);
     IO(work_a)->ctl.rto = 1000u;
     IO(work_a)->ctl.ssthresh = 65535u;
-    IO(work_a)->ctl.r2 = 3u;
+    IO(work_a)->ctl.r2 = (uint8_t)(IDEMIP_TCP_R1 + 1u);
     IO(work_a)->ctl.r2_syn = 8u;
     IO(work_a)->timer_args.smss = 536u;
-    for (uint8_t n = 1u; n < 3u; n++)
+    for (uint8_t n = 1u; n <= (uint8_t)IDEMIP_TCP_R1; n++)
     {
         TcpOut.rtx_expire(work_a);
         TEST_ASSERT_EQUAL_UINT8(n, IO(work_a)->ctl.nrtx);
         TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.r2, "R2 is not reached yet");
+        TEST_ASSERT_EQUAL_MESSAGE(n == (uint8_t)IDEMIP_TCP_R1, IO(work_a)->res.r1, "R1 is the third retransmission");
     }
     TcpOut.rtx_expire(work_a);
-    TEST_ASSERT_EQUAL_UINT8(3u, IO(work_a)->ctl.nrtx);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.r1, "R1 holds past the threshold, as \"reaches or exceeds\"");
     TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.r2, "reaching R2 closes the connection");
 }
 
@@ -2309,4 +2322,380 @@ void test_send_leaves_limited_transmit_to_sack_next_on_a_connection_with_sack(vo
     TcpOut.send(work_a);
     TEST_ASSERT_FALSE(IO(work_a)->res.send_now);
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.usable);
+}
+
+// --- RFC 4821 packetization layer path MTU discovery ---------------------------
+
+// A connection over IPv4 with nothing in flight and room for a probe, after pmtu_init with an initial
+// search_high of 1500. A probe of a packet carries 40 header octets, and a full segment 984 data octets.
+static void pmtu_conn(uint8_t *w)
+{
+    conn(w, 1000u, 1000u, 20000u);
+    IO(w)->ctl.cwnd = 20000u;
+    IO(w)->pmtu_args = (TcpOutPmtuArgs){.mtu = 1500u, .overhead = 40u, .ip_version = 4u};
+    TcpOut.pmtu_init(w);
+    IO(w)->timer_args.smss = 500u;
+    IO(w)->timer_args.now_ms = 5000u;
+    IO(w)->send_args.eff_snd_mss = 984u;
+    IO(w)->send_args.queued = 10000u;
+}
+
+// pmtu_conn after a black hole brought eff_pmtu down to search_low, so sec 7.1 probes upward.
+static void upward_conn(uint8_t *w)
+{
+    pmtu_conn(w);
+    IO(w)->ctl.eff_pmtu = IO(w)->ctl.search_low;
+}
+
+// The probe entry runs and chooses no probe. The status and the result start at values that the entry
+// must overwrite, so a value left from an earlier call cannot pass.
+static void no_probe(uint8_t *w, const char *why)
+{
+    IO(w)->status = IDEMIP_BUSY;
+    IO(w)->res.probe = EMBED_TRUE;
+    TcpOut.pmtu_probe(w);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(w)->status);
+    TEST_ASSERT_FALSE_MESSAGE(IO(w)->res.probe, why);
+}
+
+// RFC 4821 sec 7.2: search_high is "the largest possible packet that might be supported by the flow",
+// search_low "1024 bytes", and eff_pmtu starts at search_high, which sec 7.2 calls conservative. An IPv6
+// flow starts search_low at the RFC 8200 minimum link MTU of 1280.
+void test_pmtu_init_starts_eff_pmtu_at_search_high_and_search_low_at_the_configured_value(void)
+{
+    pmtu_conn(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT16(1500u, IO(work_a)->ctl.search_high);
+    TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.search_low);
+    TEST_ASSERT_EQUAL_UINT16(1500u, IO(work_a)->ctl.eff_pmtu);
+    TEST_ASSERT_EQUAL_UINT16(1500u, IO(work_a)->ctl.pmtu_max);
+    TEST_ASSERT_EQUAL_UINT16(68u, IO(work_a)->ctl.pmtu_floor);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.pmtu_deadline);
+
+    IO(work_a)->pmtu_args.ip_version = 6u;
+    TcpOut.pmtu_init(work_a);
+    TEST_ASSERT_EQUAL_UINT16(1280u, IO(work_a)->ctl.search_low);
+    TEST_ASSERT_EQUAL_UINT16(1280u, IO(work_a)->ctl.pmtu_floor);
+
+    IO(work_a)->pmtu_args = (TcpOutPmtuArgs){.mtu = 576u, .ip_version = 4u};
+    TcpOut.pmtu_init(work_a);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(576u, IO(work_a)->ctl.search_low, "search_low went above search_high");
+
+    IO(work_a)->pmtu_args = (TcpOutPmtuArgs){.mtu = 1500u, .ip_version = 5u};
+    TcpOut.pmtu_init(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a version that names no lower bound");
+    IO(work_a)->pmtu_args = (TcpOutPmtuArgs){.mtu = 1279u, .ip_version = 6u};
+    TcpOut.pmtu_init(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "an IPv6 path below 1280");
+    IO(work_a)->pmtu_args = (TcpOutPmtuArgs){.mtu = 67u, .ip_version = 4u};
+    TcpOut.pmtu_init(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "an IPv4 path below 68");
+}
+
+// sec 7.1: "When such a packet is acknowledged, it is effectively an 'implicit probe' and search_low
+// SHOULD be raised to the size of the acknowledged packet." sec 7.3: "When probing has converged, a
+// timer SHOULD be set. When the timer expires, search_high should be reset to its initial value".
+void test_an_acknowledged_full_sized_packet_is_an_implicit_probe_and_convergence_sets_the_raise_timer(void)
+{
+    pmtu_conn(work_a);
+    no_probe(work_a, "a probe went with eff_pmtu above search_low");
+
+    IO(work_a)->pmtu_args.mtu = 1400u;
+    TcpOut.pmtu_acked(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT16(1400u, IO(work_a)->ctl.search_low);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.pmtu_deadline);
+
+    IO(work_a)->pmtu_args.mtu = 1300u;
+    TcpOut.pmtu_acked(work_a);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(1400u, IO(work_a)->ctl.search_low, "search_low went down");
+    IO(work_a)->pmtu_args.mtu = 1600u;
+    TcpOut.pmtu_acked(work_a);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(1400u, IO(work_a)->ctl.search_low, "a packet above eff_pmtu moved search_low");
+
+    IO(work_a)->pmtu_args.mtu = 1500u;
+    TcpOut.pmtu_acked(work_a);
+    TEST_ASSERT_EQUAL_UINT16(1500u, IO(work_a)->ctl.search_low);
+    TEST_ASSERT_EQUAL_UINT32(5000u + (uint32_t)IDEMIP_TCP_PLPMTU_RAISE_MS, IO(work_a)->ctl.pmtu_deadline);
+
+    IO(work_a)->timer_args.now_ms = 605000u;
+    TcpOut.pmtu_expire(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT16(1500u, IO(work_a)->ctl.search_high);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(605000u + (uint32_t)IDEMIP_TCP_PLPMTU_RAISE_MS, IO(work_a)->ctl.pmtu_deadline,
+                                     "a range still converged did not set the timer again");
+}
+
+// sec 7.4's preconditions, each in turn, and sec 7.3's binary search for the size: halfway between
+// search_low 1024 and search_high 1500 is 1262, which carries 1222 data octets after 40 of headers.
+void test_a_probe_goes_only_when_each_rfc_4821_precondition_holds(void)
+{
+    upward_conn(work_a);
+    TcpOut.pmtu_probe(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_TRUE(IO(work_a)->res.probe);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_EQUAL_UINT32(1222u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_EQUAL_UINT16(1262u, IO(work_a)->ctl.probe_size);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.probe_seq);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_PROBE) != 0u);
+    no_probe(work_a, "\"It has no outstanding probes\"");
+
+    upward_conn(work_a);
+    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVERY;
+    no_probe(work_a, "a probe went during loss recovery");
+    upward_conn(work_a);
+    IO(work_a)->ctl.dupacks = 1u;
+    no_probe(work_a, "a probe went after a duplicate ACK");
+    upward_conn(work_a);
+    IO(work_a)->ctl.nrtx = 1u;
+    no_probe(work_a, "a probe went with a retransmission outstanding");
+    upward_conn(work_a);
+    IO(work_a)->ctl.pmtu_deadline = 6000u;
+    no_probe(work_a, "a probe went before the probe timeout expired");
+    IO(work_a)->ctl.pmtu_deadline = 4000u;
+    TcpOut.pmtu_probe(work_a);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.probe, "a probe after the timeout expired did not go");
+
+    // The probe plus IDEMIP_TCP_DUPACK_THRESH full segments: 1222 + 3 * 984 = 4174.
+    upward_conn(work_a);
+    IO(work_a)->send_args.queued = 4173u;
+    no_probe(work_a, "a probe went without enough data queued behind it");
+    upward_conn(work_a);
+    IO(work_a)->vars.snd_wnd = 4173u;
+    no_probe(work_a, "a probe went without enough receive window behind it");
+    upward_conn(work_a);
+    IO(work_a)->ctl.cwnd = 1222u;
+    no_probe(work_a, "\"The available window is greater than the probe size\"");
+    upward_conn(work_a);
+    IO(work_a)->vars.snd_wnd = 40000u;
+    IO(work_a)->vars.snd_nxt = 21000u;
+    no_probe(work_a, "a probe went with all of cwnd in flight");
+    upward_conn(work_a);
+    IO(work_a)->pmtu_args.overhead = 1262u;
+    no_probe(work_a, "a probe went with no data octet in it");
+    upward_conn(work_a);
+    IO(work_a)->ctl.search_low = 1490u;
+    IO(work_a)->ctl.eff_pmtu = 1490u;
+    no_probe(work_a, "a probe went after probing converged");
+
+    upward_conn(work_a);
+    IO(work_a)->send_args.eff_snd_mss = 0u;
+    TcpOut.pmtu_probe(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+}
+
+// sec 7.6.1: "Set search_low to the probe size. If the probe size is larger than the eff_pmtu, raise
+// eff_pmtu to the probe size." The next probe halves the range that is left.
+void test_an_acknowledged_probe_raises_search_low_and_eff_pmtu(void)
+{
+    upward_conn(work_a);
+    TcpOut.pmtu_probe(work_a);
+    IO(work_a)->vars.snd_nxt = 2222u;
+
+    IO(work_a)->vars.snd_una = 2000u;
+    IO(work_a)->pmtu_args.mtu = 0u;
+    TcpOut.pmtu_acked(work_a);
+    TEST_ASSERT_TRUE_MESSAGE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_PROBE) != 0u, "a probe in part acknowledged");
+
+    IO(work_a)->vars.snd_una = 2222u;
+    TcpOut.pmtu_acked(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_PROBE) == 0u);
+    TEST_ASSERT_EQUAL_UINT16(1262u, IO(work_a)->ctl.search_low);
+    TEST_ASSERT_EQUAL_UINT16(1262u, IO(work_a)->ctl.eff_pmtu);
+
+    TcpOut.pmtu_probe(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.probe);
+    TEST_ASSERT_EQUAL_UINT16(1381u, IO(work_a)->ctl.probe_size);
+    TEST_ASSERT_EQUAL_UINT32(2222u, IO(work_a)->res.seg_seq);
+}
+
+// sec 7.6.2: "set search_high to the probe size minus one", and "PLPMTUD MUST NOT probe again until an
+// interval that is larger than the expected interval between congestion control events", "the same
+// number of round trips as the current congestion window in packets". Fast retransmit sets cwnd to
+// 2111 + 3 * 500, seven packets of 500, so seven round trips of 100 milliseconds.
+void test_a_probe_lost_alone_lowers_search_high_and_holds_the_next_probe_back(void)
+{
+    upward_conn(work_a);
+    TcpOut.pmtu_probe(work_a);
+    IO(work_a)->vars.snd_nxt = 5222u;
+    IO(work_a)->ctl.srtt = 100u;
+    IO(work_a)->timer_args.flight = 4222u;
+    for (int i = 0; i < 3; i++)
+    {
+        TcpOut.cc_dupack(work_a);
+    }
+    TEST_ASSERT_TRUE(IO(work_a)->res.fast_rtx);
+    TEST_ASSERT_EQUAL_UINT32(3611u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT16(1261u, IO(work_a)->ctl.search_high);
+    TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.eff_pmtu);
+    TEST_ASSERT_EQUAL_UINT16(0u,
+                             (uint16_t)(IO(work_a)->ctl.flags & (IDEMIP_TCP_CTL_PROBE | IDEMIP_TCP_CTL_PROBE_AGAIN)));
+    TEST_ASSERT_EQUAL_UINT32(5000u + 700u, IO(work_a)->ctl.pmtu_deadline);
+}
+
+// sec 7.6.3: "A time interval that is five times the non-timeout failure case (Section 7.6.2) is
+// RECOMMENDED." The timeout leaves cwnd at one packet, so the wait is five round trips. A connection with
+// no measurement takes IDEMIP_TCP_RTO_INIT_MS for the round trip, and a wait past 2^31 - 1 stops there.
+void test_a_probe_lost_to_a_timeout_waits_five_times_as_long(void)
+{
+    upward_conn(work_a);
+    TcpOut.pmtu_probe(work_a);
+    TcpOut.rtx_expire(work_a);
+    TEST_ASSERT_EQUAL_UINT16(1261u, IO(work_a)->ctl.search_high);
+    TEST_ASSERT_EQUAL_UINT32(5000u + (5u * (uint32_t)IDEMIP_TCP_RTO_INIT_MS), IO(work_a)->ctl.pmtu_deadline);
+
+    upward_conn(work_a);
+    TcpOut.pmtu_probe(work_a);
+    IO(work_a)->ctl.srtt = 0x20000000u;
+    TcpOut.rtx_expire(work_a);
+    TEST_ASSERT_EQUAL_UINT32(5000u + 0x7FFFFFFFu, IO(work_a)->ctl.pmtu_deadline);
+}
+
+// sec 7.6.4: "In this case, the state variables eff_pmtu, search_low, and search_high SHOULD NOT be
+// updated, and the same-sized probe SHOULD be attempted again". A loss above the start of the probe is
+// not the probe's, so the probe waits for its acknowledgment.
+void test_a_loss_below_the_probe_is_inconclusive_and_the_same_probe_goes_again(void)
+{
+    upward_conn(work_a);
+    TcpOut.pmtu_probe(work_a);
+    IO(work_a)->ctl.probe_seq = 3000u;
+    TcpOut.rtx_expire(work_a);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_CTL_PROBE_AGAIN,
+                             (uint16_t)(IO(work_a)->ctl.flags & (IDEMIP_TCP_CTL_PROBE | IDEMIP_TCP_CTL_PROBE_AGAIN)));
+    TEST_ASSERT_EQUAL_UINT16(1500u, IO(work_a)->ctl.search_high);
+
+    IO(work_a)->ctl.nrtx = 0u;
+    IO(work_a)->ctl.cwnd = 20000u;
+    IO(work_a)->ctl.search_high = 1400u;
+    TcpOut.pmtu_probe(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.probe);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(1262u, IO(work_a)->ctl.probe_size, "the inconclusive probe size did not go again");
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_PROBE_AGAIN) == 0u);
+
+    upward_conn(work_a);
+    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_PROBE_AGAIN;
+    IO(work_a)->ctl.probe_size = 1600u;
+    TcpOut.pmtu_probe(work_a);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(1262u, IO(work_a)->ctl.probe_size, "a size outside the range went again");
+    IO(work_a)->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_PROBE;
+    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_PROBE_AGAIN;
+    IO(work_a)->ctl.probe_size = 1024u;
+    TcpOut.pmtu_probe(work_a);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(1262u, IO(work_a)->ctl.probe_size, "a size at search_low went again");
+
+    upward_conn(work_a);
+    TcpOut.pmtu_probe(work_a);
+    IO(work_a)->ctl.probe_seq = 500u;
+    TcpOut.rtx_expire(work_a);
+    TEST_ASSERT_TRUE_MESSAGE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_PROBE) != 0u, "a loss above the probe ended it");
+}
+
+// sec 7.6.2: "If eff_pmtu is larger than the probe size, eff_pmtu MUST be reduced to no larger than
+// search_high, and SHOULD be reduced to search_low". A range that the failure leaves converged takes the
+// sec 7.3 timer in place of the probe wait.
+void test_a_failed_probe_below_eff_pmtu_brings_eff_pmtu_down_and_convergence_sets_the_raise_timer(void)
+{
+    upward_conn(work_a);
+    TcpOut.pmtu_probe(work_a);
+    IO(work_a)->ctl.eff_pmtu = 1400u;
+    IO(work_a)->ctl.search_low = 1250u;
+    TcpOut.rtx_expire(work_a);
+    TEST_ASSERT_EQUAL_UINT16(1250u, IO(work_a)->ctl.eff_pmtu);
+    TEST_ASSERT_EQUAL_UINT16(1261u, IO(work_a)->ctl.search_high);
+    TEST_ASSERT_EQUAL_UINT32(5000u + (uint32_t)IDEMIP_TCP_PLPMTU_RAISE_MS, IO(work_a)->ctl.pmtu_deadline);
+}
+
+// sec 7.7 at R1: "If eff_pmtu is larger than search_low, set eff_pmtu to search_low. Otherwise, set both
+// eff_pmtu and search_low to the initial value for search_low. Upon additional successive timeouts,
+// search_low and eff_pmtu SHOULD be halved, with a lower bound of 68 bytes for IPv4".
+void test_a_black_hole_at_r1_drops_eff_pmtu_then_halves_it_on_each_later_timeout(void)
+{
+    pmtu_conn(work_a);
+    IO(work_a)->ctl.rto = 1000u;
+    IO(work_a)->ctl.pmtu_deadline = 9000u;
+    for (uint8_t n = 1u; n < (uint8_t)IDEMIP_TCP_R1; n++)
+    {
+        TcpOut.rtx_expire(work_a);
+        TEST_ASSERT_EQUAL_UINT16(1500u, IO(work_a)->ctl.eff_pmtu);
+    }
+    TcpOut.rtx_expire(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.r1);
+    TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.eff_pmtu);
+    TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.search_low);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.pmtu_deadline,
+                                     "a black hole left a timer that holds probing back");
+    const uint16_t halves[4] = {512u, 256u, 128u, 68u};
+    for (int i = 0; i < 4; i++)
+    {
+        TcpOut.rtx_expire(work_a);
+        TEST_ASSERT_EQUAL_UINT16(halves[i], IO(work_a)->ctl.search_low);
+        TEST_ASSERT_EQUAL_UINT16(halves[i], IO(work_a)->ctl.eff_pmtu);
+    }
+
+    pmtu_conn(work_a);
+    IO(work_a)->ctl.search_low = 1300u;
+    IO(work_a)->ctl.eff_pmtu = 1300u;
+    IO(work_a)->ctl.nrtx = (uint8_t)(IDEMIP_TCP_R1 - 1u);
+    TcpOut.rtx_expire(work_a);
+    TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.search_low);
+    TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.eff_pmtu);
+}
+
+// sec 7.2 relies "on ICMP PTB messages to set the eff_pmtu down", and sec 7.6.2: "If an ICMP PTB
+// message is received matching the probe packet, then search_high and eff_pmtu MAY be set from the MTU
+// value indicated in the message." A message below the lower bound takes the bound.
+void test_a_packet_too_big_bounds_the_path_and_ends_a_probe_it_matches(void)
+{
+    upward_conn(work_a);
+    TcpOut.pmtu_probe(work_a);
+    IO(work_a)->pmtu_args.mtu = 1300u;
+    TcpOut.pmtu_ptb(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.eff_pmtu);
+    TEST_ASSERT_EQUAL_UINT16(1300u, IO(work_a)->ctl.search_high);
+    TEST_ASSERT_TRUE_MESSAGE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_PROBE) != 0u,
+                             "a message above the probe ended it");
+
+    IO(work_a)->pmtu_args.mtu = 1200u;
+    TcpOut.pmtu_ptb(work_a);
+    TEST_ASSERT_TRUE_MESSAGE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_PROBE) == 0u, "the probe outlived its message");
+    TEST_ASSERT_EQUAL_UINT16(1200u, IO(work_a)->ctl.search_high);
+
+    IO(work_a)->pmtu_args.mtu = 1000u;
+    TcpOut.pmtu_ptb(work_a);
+    TEST_ASSERT_EQUAL_UINT16(1000u, IO(work_a)->ctl.eff_pmtu);
+    TEST_ASSERT_EQUAL_UINT16(1000u, IO(work_a)->ctl.search_low);
+    TEST_ASSERT_EQUAL_UINT32(5000u + (uint32_t)IDEMIP_TCP_PLPMTU_RAISE_MS, IO(work_a)->ctl.pmtu_deadline);
+
+    IO(work_a)->pmtu_args.mtu = 10u;
+    TcpOut.pmtu_ptb(work_a);
+    TEST_ASSERT_EQUAL_UINT16(68u, IO(work_a)->ctl.eff_pmtu);
+    TEST_ASSERT_EQUAL_UINT16(68u, IO(work_a)->ctl.search_high);
+}
+
+// Before convergence the deadline only holds the next probe back, so its end changes no variable.
+void test_pmtu_expire_before_convergence_only_ends_the_wait(void)
+{
+    upward_conn(work_a);
+    IO(work_a)->ctl.pmtu_deadline = 6000u;
+    IO(work_a)->ctl.search_high = 1400u;
+    TcpOut.pmtu_expire(work_a);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_TCP_TIMER_OFF, IO(work_a)->ctl.pmtu_deadline);
+    TEST_ASSERT_EQUAL_UINT16(1400u, IO(work_a)->ctl.search_high);
+}
+
+// A connection that pmtu_init never started has no search range to move.
+void test_the_pmtu_entries_refuse_a_connection_without_plpmtud(void)
+{
+    conn(work_a, 1000u, 1000u, 20000u);
+    IO(work_a)->send_args.eff_snd_mss = 984u;
+    TcpOut.pmtu_probe(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TcpOut.pmtu_acked(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TcpOut.pmtu_ptb(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TcpOut.pmtu_expire(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 }

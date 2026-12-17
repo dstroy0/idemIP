@@ -195,6 +195,15 @@ typedef struct
  */
 #define IDEMIP_TCP_CTL_RESCUE_SET (1u << 5)
 
+/** @brief An RFC 4821 sec 7.5 probe is outstanding, at @ref TcpPcbCtl::probe_seq. */
+#define IDEMIP_TCP_CTL_PROBE (1u << 6)
+
+/**
+ * @brief The last probe was RFC 4821 sec 7.6.4 inconclusive: "the same-sized probe SHOULD be attempted
+ * again as soon as the probing preconditions are met".
+ */
+#define IDEMIP_TCP_CTL_PROBE_AGAIN (1u << 7)
+
 /**
  * @brief The estimator, congestion, option and keepalive state of one TCB.
  *
@@ -250,6 +259,21 @@ typedef struct
  *                               retransmitted during the current loss recovery phase"
  * @var TcpPcbCtl::rescue_rxt    RFC 6675 sec 2 RescueRxt, while IDEMIP_TCP_CTL_RESCUE_SET is set
  * @var TcpPcbCtl::sacked_count  the ranges of the scoreboard that hold a value
+ * @var TcpPcbCtl::probe_seq     the first octet of the outstanding RFC 4821 sec 7.5 probe
+ * @var TcpPcbCtl::pmtu_deadline the millisecond of the next RFC 4821 event, or IDEMIP_TCP_TIMER_OFF.
+ *                               Before probing converges, no probe goes until it. After, it is the
+ *                               sec 7.3 timer that resets search_high.
+ * @var TcpPcbCtl::search_low    RFC 4821 sec 7.1 search_low, in octets of the whole IP packet:
+ *                               "The network is expected to be able to deliver packets of size
+ *                               search_low."
+ * @var TcpPcbCtl::search_high   sec 7.1 search_high: "Packets of size search_high are expected to be
+ *                               too large for the network to deliver."
+ * @var TcpPcbCtl::eff_pmtu      sec 7.1 eff_pmtu, "the largest non-probe packet permitted by PLPMTUD
+ *                               for the path". Zero while the connection does not use PLPMTUD.
+ * @var TcpPcbCtl::pmtu_max      the sec 7.2 initial search_high, which sec 7.3's timer restores
+ * @var TcpPcbCtl::pmtu_floor    the sec 7.7 lower bound, "68 bytes for IPv4 and 1280 bytes for IPv6"
+ * @var TcpPcbCtl::probe_size    the size of the outstanding or last probe, IP headers included
+ * @var TcpPcbCtl::probe_len     the data octets of that probe
  * @var TcpPcbCtl::sack_left   RFC 2018 sec 3 "Left Edge of Block", one per block
  * @var TcpPcbCtl::sack_right    RFC 2018 sec 3 "Right Edge of Block", one per block
  * @var TcpPcbCtl::mss           the RFC 9293 sec 3.7.1 send MSS this connection settled on
@@ -301,12 +325,21 @@ typedef struct
     uint32_t sacked_right[IDEMIP_TCP_SACK_RANGES];
     uint32_t high_rxt;
     uint32_t rescue_rxt;
+    uint32_t probe_seq;
+    uint32_t pmtu_deadline;
     uint32_t sack_left[IDEMIP_TCP_SACK_BLOCKS_MAX];
     uint32_t sack_right[IDEMIP_TCP_SACK_BLOCKS_MAX];
     uint32_t rcv_ann_wnd;
     uint16_t mss;
     uint16_t flags;
     uint16_t delack_ms;
+    uint16_t search_low;
+    uint16_t search_high;
+    uint16_t eff_pmtu;
+    uint16_t pmtu_max;
+    uint16_t pmtu_floor;
+    uint16_t probe_size;
+    uint16_t probe_len;
     uint8_t keep_cnt;
     uint8_t snd_scale;
     uint8_t rcv_scale;
@@ -344,8 +377,8 @@ typedef struct
  * @var TcpPcbOptArgs::ttl    RFC 791 sec 3.1 Time to Live, the RFC 8200 sec 3 Hop Limit over IPv6
  * @var TcpPcbOptArgs::r2     RFC 9293 sec 3.8.3 MUST-21: "An application MUST be able to set the
  *                            value for R2 for a particular connection." Zero is clause (d)'s
- *                            "infinity".
- * @var TcpPcbOptArgs::r2_syn the same threshold while the SYN is unacknowledged
+ *                            "infinity". Clause (c) puts R2 above R1, so 1 to IDEMIP_TCP_R1 is ERR.
+ * @var TcpPcbOptArgs::r2_syn the same threshold while the SYN is unacknowledged, with the same bound
  * @var TcpPcbOptArgs::keepalive     RFC 9293 sec 3.8.4: "the application MUST be able to turn them on
  *                                   or off for each TCP connection (MUST-24), and they MUST default to
  *                                   off (MUST-25)". A zeroed member is off.

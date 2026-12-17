@@ -13,10 +13,11 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
-#include "src/ip/pseudo.h"
-#include "src/tcp/tcp_out.h"
 #include "src/common_defines.h"
+#include "src/ip/ipv4_defines.h"
+#include "src/ip/pseudo.h"
 #include "src/tcp/tcp_defines.h"
+#include "src/tcp/tcp_out.h"
 
 EMBED_BEGIN_DECLS
 
@@ -192,6 +193,110 @@ static uint16_t tcp_out_put_opts(uint8_t *o, const TcpOutBuildArgs *a, const Tcp
         mmgr_buf_zero(o + n, (size_t)room - n);
     }
     return room;
+}
+
+// --- RFC 4821, packetization layer path MTU discovery ---------------------------
+
+// sec 7.7's "initial value for search_low": IDEMIP_TCP_PLPMTU_LOW, not below the lower bound of the IP
+// version and not above the initial search_high.
+static uint16_t tcp_out_pmtu_low(const TcpPcbCtl *ctl)
+{
+    uint16_t low = (uint16_t)IDEMIP_TCP_PLPMTU_LOW;
+    low = (low < ctl->pmtu_floor) ? ctl->pmtu_floor : low;
+    return (low < ctl->pmtu_max) ? low : ctl->pmtu_max;
+}
+
+// sec 7.3: probing "has converged ... when the probe size range is small enough that further probing
+// is no longer worth its cost".
+static embed_bool tcp_out_pmtu_converged(const TcpPcbCtl *ctl)
+{
+    const uint32_t range = (ctl->search_high > ctl->search_low) ? (uint32_t)(ctl->search_high - ctl->search_low) : 0u;
+    return (range <= (uint32_t)IDEMIP_TCP_PLPMTU_CONVERGED) ? EMBED_TRUE : EMBED_FALSE;
+}
+
+// sec 7.3: "When probing has converged, a timer SHOULD be set. When the timer expires, search_high
+// should be reset to its initial value". @p was tells whether probing had converged before the call.
+static void tcp_out_pmtu_raise_arm(TcpOutIo *io, embed_bool was)
+{
+    if (!was && tcp_out_pmtu_converged(&io->ctl))
+    {
+        io->ctl.pmtu_deadline = tcp_out_deadline(io->timer_args.now_ms, (uint32_t)IDEMIP_TCP_PLPMTU_RAISE_MS);
+    }
+}
+
+// TCP has detected the loss of the octet at SND.UNA. sec 7.5 sorts the outstanding probe by where the
+// loss falls. A loss below the probe is "Inconclusive: The probe was lost in addition to other packets
+// in the leading or trailing windows." A loss at the probe is "Failure", or "Timeout failure" where a
+// retransmission timeout found it, @p timeout. A loss above the probe start leaves it to pmtu_acked.
+//
+// sec 7.6.2: "set search_high to the probe size minus one. ... If eff_pmtu is larger than the probe
+// size, eff_pmtu MUST be reduced to no larger than search_high, and SHOULD be reduced to search_low".
+// "PLPMTUD MUST NOT probe again until an interval that is larger than the expected interval between
+// congestion control events. ... The simplest estimate of the interval to the next congestion event is
+// the same number of round trips as the current congestion window in packets." sec 7.6.3: "A time
+// interval that is five times the non-timeout failure case (Section 7.6.2) is RECOMMENDED."
+//
+// The loss takes the full congestion response of RFC 5681. sec 7.6.2 says it "SHOULD NOT be
+// interpreted as congestion signal" only "When only the probe is lost", and this end cannot know that
+// at the loss. So it takes the response that is safe for the path.
+static void tcp_out_pmtu_lost(TcpOutIo *io, embed_bool timeout)
+{
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_PROBE) == 0u)
+    {
+        return;
+    }
+    const int32_t at = (int32_t)(io->vars.snd_una - io->ctl.probe_seq);
+    if (at > 0)
+    {
+        return;
+    }
+    io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_PROBE;
+    if (at < 0)
+    {
+        io->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_PROBE_AGAIN;
+        return;
+    }
+    const embed_bool was = tcp_out_pmtu_converged(&io->ctl);
+    // Explicit cast narrows the size, which a probe above search_low holds at one or more
+    io->ctl.search_high = (uint16_t)(io->ctl.probe_size - 1u);
+    if (io->ctl.eff_pmtu > io->ctl.probe_size)
+    {
+        io->ctl.eff_pmtu = io->ctl.search_low;
+    }
+    // Each caller sets cwnd to one SMSS or more first, so the window holds one packet or more.
+    const uint32_t rounds = io->ctl.cwnd / io->timer_args.smss;
+    const uint32_t rtt = (io->ctl.srtt != 0u) ? io->ctl.srtt : (uint32_t)IDEMIP_TCP_RTO_INIT_MS;
+    uint64_t wait = (uint64_t)rounds * (uint64_t)rtt;
+    wait = timeout ? (wait * 5u) : wait;
+    // Explicit cast narrows the wait, which the test before it holds below 2^31 for the sequence test
+    // of pmtu_probe
+    io->ctl.pmtu_deadline =
+        tcp_out_deadline(io->timer_args.now_ms, (wait < 0x7FFFFFFFull) ? (uint32_t)wait : 0x7FFFFFFFu);
+    tcp_out_pmtu_raise_arm(io, was);
+}
+
+// sec 7.7, a full-stop timeout at R1: "If eff_pmtu is larger than search_low, set eff_pmtu to
+// search_low. Otherwise, set both eff_pmtu and search_low to the initial value for search_low. Upon
+// additional successive timeouts, search_low and eff_pmtu SHOULD be halved, with a lower bound of 68
+// bytes for IPv4 and 1280 bytes for IPv6." The probe range is open again, so no sec 7.3 timer waits,
+// and probing upward starts once the losses are repaired.
+static void tcp_out_pmtu_black_hole(TcpOutIo *io)
+{
+    io->ctl.pmtu_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+    if (io->ctl.nrtx > (uint8_t)IDEMIP_TCP_R1)
+    {
+        const uint16_t half = (uint16_t)(io->ctl.search_low >> 1);
+        io->ctl.search_low = (half > io->ctl.pmtu_floor) ? half : io->ctl.pmtu_floor;
+        io->ctl.eff_pmtu = io->ctl.search_low;
+        return;
+    }
+    if (io->ctl.eff_pmtu > io->ctl.search_low)
+    {
+        io->ctl.eff_pmtu = io->ctl.search_low;
+        return;
+    }
+    io->ctl.search_low = tcp_out_pmtu_low(&io->ctl);
+    io->ctl.eff_pmtu = io->ctl.search_low;
 }
 
 // --- the entries -----------------------------------------------------------
@@ -630,6 +735,7 @@ void idemip_tcp_out_rtx_expire(uint8_t *work)
     }
     TcpOutIo *io = TCP_OUT_IO(work);
     io->status = IDEMIP_ERR;
+    io->res.r1 = EMBED_FALSE;
     io->res.r2 = EMBED_FALSE;
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || io->timer_args.smss == 0u)
     {
@@ -672,6 +778,17 @@ void idemip_tcp_out_rtx_expire(uint8_t *work)
     if (io->ctl.backoff < 0xFFu)
     {
         io->ctl.backoff++;
+    }
+    tcp_out_pmtu_lost(io, EMBED_TRUE);
+    // RFC 9293 sec 3.8.3 (b), with R1 as a count of retransmissions. RFC 4821 sec 7.7 takes the same
+    // threshold: "For TCP, this occurs when the R1 timeout threshold described by [RFC1122] expires."
+    if (io->ctl.nrtx >= (uint8_t)IDEMIP_TCP_R1)
+    {
+        io->res.r1 = EMBED_TRUE;
+        if (io->ctl.eff_pmtu != 0u)
+        {
+            tcp_out_pmtu_black_hole(io);
+        }
     }
     // RFC 9293 sec 3.8.3 (c): "When the number of transmissions of the same segment reaches a
     // threshold R2 greater than R1, close the connection." Clause (a) lets R2 be "a count of
@@ -1003,6 +1120,7 @@ static void tcp_out_sack_dupack(TcpOutIo *io)
     io->ctl.high_rxt = io->vars.snd_una + len - 1u;
     io->ctl.rescue_rxt = io->ctl.high_rxt;
     io->res.fast_rtx = EMBED_TRUE;
+    tcp_out_pmtu_lost(io, EMBED_FALSE);
 }
 
 // RFC 5681 sec 3.2 steps 2, 3 and 4, with the check of RFC 6582 sec 3.2 step 2. "When the third
@@ -1063,6 +1181,7 @@ void idemip_tcp_out_cc_dupack(uint8_t *work)
     io->ctl.ssthresh = (half > floor2) ? half : floor2;
     io->ctl.cwnd = io->ctl.ssthresh + (io->timer_args.smss << 1) + io->timer_args.smss;
     io->res.fast_rtx = EMBED_TRUE;
+    tcp_out_pmtu_lost(io, EMBED_FALSE);
 }
 
 // RFC 6582 sec 3.2 step 3, the response to an ACK of new data in fast recovery. Out of fast recovery,
@@ -1178,6 +1297,212 @@ void idemip_tcp_out_sack_next(uint8_t *work)
         return;
     }
     tcp_out_sack_rescue(io, &board, smss);
+}
+
+// RFC 4821 sec 7.2. "The initial value for search_high SHOULD be the largest possible packet that might
+// be supported by the flow." This end takes the configuration sec 7.2 calls conservative: "set
+// eff_pmtu to search_high, and rely on ICMP PTB messages to set the eff_pmtu down as appropriate. In
+// this configuration, classical PMTUD is fully functional and PLPMTUD is only invoked to recover from
+// ICMP black holes". Each full-sized packet that the peer acknowledges then raises search_low.
+void idemip_tcp_out_pmtu_init(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY)
+    {
+        return;
+    }
+    uint16_t floor = 0u;
+    if (io->pmtu_args.ip_version == 4u)
+    {
+        floor = (uint16_t)IDEMIP_IP4_MIN_FORWARD_MTU;
+    }
+    else if (io->pmtu_args.ip_version == 6u)
+    {
+        floor = (uint16_t)IDEMIP_IPV6_MIN_MTU;
+    }
+    if (floor == 0u || io->pmtu_args.mtu < floor)
+    {
+        return;
+    }
+    io->ctl.pmtu_floor = floor;
+    io->ctl.pmtu_max = io->pmtu_args.mtu;
+    io->ctl.search_high = io->pmtu_args.mtu;
+    io->ctl.search_low = tcp_out_pmtu_low(&io->ctl);
+    io->ctl.eff_pmtu = io->pmtu_args.mtu;
+    io->ctl.probe_size = 0u;
+    io->ctl.probe_len = 0u;
+    io->ctl.probe_seq = 0u;
+    io->ctl.pmtu_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+    io->ctl.flags &= (uint16_t)~(IDEMIP_TCP_CTL_PROBE | IDEMIP_TCP_CTL_PROBE_AGAIN);
+    io->status = IDEMIP_OK;
+}
+
+// RFC 4821 sec 7.4: "Before sending a probe, the flow MUST meet at least the following conditions: It
+// has no outstanding probes or losses. If the last probe failed or was inconclusive, then the probe
+// timeout has expired ... The available window is greater than the probe size. For a protocol using
+// in-band data for probing, enough data is available to send the probe." And "the sender SHOULD have
+// enough data queued and sufficient receiver window to send the probe plus at least Tcprexmtthresh
+// [RFC2760] additional segments", which is IDEMIP_TCP_DUPACK_THRESH here.
+//
+// sec 7.3: "A simple strategy might be to do a binary search halving the probe size range with each
+// probe." sec 7.1: "the Packetization Layer MUST select a probe size that is larger than search_low and
+// smaller than or equal to search_high."
+void idemip_tcp_out_pmtu_probe(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+    io->res.probe = EMBED_FALSE;
+    io->res.seg_seq = 0u;
+    io->res.seg_len = 0u;
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || io->ctl.eff_pmtu == 0u || io->send_args.eff_snd_mss == 0u)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    if ((io->ctl.flags & (IDEMIP_TCP_CTL_PROBE | IDEMIP_TCP_CTL_RECOVERY)) != 0u || io->ctl.dupacks != 0u ||
+        io->ctl.nrtx != 0u)
+    {
+        return;
+    }
+    if (io->ctl.pmtu_deadline != (uint32_t)IDEMIP_TCP_TIMER_OFF &&
+        (int32_t)(io->timer_args.now_ms - io->ctl.pmtu_deadline) < 0)
+    {
+        return;
+    }
+    // sec 7.1: "When probing upward, eff_pmtu always equals search_low." A larger eff_pmtu waits for an
+    // implicit probe or for a black hole to bring it down.
+    if (io->ctl.eff_pmtu > io->ctl.search_low || tcp_out_pmtu_converged(&io->ctl))
+    {
+        return;
+    }
+    // sec 7.6.4: "the same-sized probe SHOULD be attempted again", while it is still in the range.
+    uint32_t size = (uint32_t)io->ctl.search_low + (((uint32_t)io->ctl.search_high - io->ctl.search_low + 1u) >> 1);
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_PROBE_AGAIN) != 0u && io->ctl.probe_size > io->ctl.search_low &&
+        io->ctl.probe_size <= io->ctl.search_high)
+    {
+        size = io->ctl.probe_size;
+    }
+    if (size <= io->pmtu_args.overhead)
+    {
+        return; // the headers leave no data octet for the probe to carry
+    }
+    const uint32_t len = size - io->pmtu_args.overhead;
+    const uint64_t need = (uint64_t)len + ((uint64_t)IDEMIP_TCP_DUPACK_THRESH * io->send_args.eff_snd_mss);
+    const uint32_t edge = tcp_out_from(io->vars.snd_una + io->vars.snd_wnd, io->vars.snd_nxt);
+    const uint32_t window = (edge < 0x80000000u) ? edge : 0u;
+    const uint32_t flight = tcp_out_from(io->vars.snd_nxt, io->vars.snd_una);
+    const uint32_t room = (io->ctl.cwnd > flight) ? (io->ctl.cwnd - flight) : 0u;
+    const uint32_t avail = (window < room) ? window : room;
+    if (avail <= len || (uint64_t)avail < need || (uint64_t)io->send_args.queued < need)
+    {
+        return;
+    }
+    // Explicit cast narrows the size and the length, which the range of search_high holds in 16 bits
+    io->ctl.probe_size = (uint16_t)size;
+    io->ctl.probe_len = (uint16_t)len;
+    io->ctl.probe_seq = io->vars.snd_nxt;
+    io->ctl.flags = (uint16_t)((io->ctl.flags | IDEMIP_TCP_CTL_PROBE) & ~IDEMIP_TCP_CTL_PROBE_AGAIN);
+    io->res.seg_seq = io->vars.snd_nxt;
+    io->res.seg_len = len;
+    io->res.probe = EMBED_TRUE;
+}
+
+// RFC 4821 sec 7.6.1: "When the probe is delivered, it is an indication that the Path MTU is at least
+// as large as the probe size. Set search_low to the probe size. If the probe size is larger than the
+// eff_pmtu, raise eff_pmtu to the probe size." sec 7.1: "If eff_pmtu is larger than search_low, it is
+// explicitly permitted to send non-probe packets larger than search_low. When such a packet is
+// acknowledged, it is effectively an 'implicit probe' and search_low SHOULD be raised to the size of
+// the acknowledged packet."
+void idemip_tcp_out_pmtu_acked(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || io->ctl.eff_pmtu == 0u)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    const embed_bool was = tcp_out_pmtu_converged(&io->ctl);
+    const uint32_t probe_end = io->ctl.probe_seq + io->ctl.probe_len;
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_PROBE) != 0u && (int32_t)(io->vars.snd_una - probe_end) >= 0)
+    {
+        io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_PROBE;
+        io->ctl.search_low = io->ctl.probe_size;
+        io->ctl.eff_pmtu = (io->ctl.probe_size > io->ctl.eff_pmtu) ? io->ctl.probe_size : io->ctl.eff_pmtu;
+    }
+    else if (io->pmtu_args.mtu > io->ctl.search_low && io->pmtu_args.mtu <= io->ctl.eff_pmtu)
+    {
+        io->ctl.search_low = io->pmtu_args.mtu;
+    }
+    tcp_out_pmtu_raise_arm(io, was);
+}
+
+// RFC 4821 sec 7.2 relies "on ICMP PTB messages to set the eff_pmtu down as appropriate", and sec 7.6.2:
+// "If an ICMP PTB message is received matching the probe packet, then search_high and eff_pmtu MAY be
+// set from the MTU value indicated in the message." The MTU bounds the probe range as well, and a value
+// below the sec 7.7 lower bound takes the bound.
+void idemip_tcp_out_pmtu_ptb(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || io->ctl.eff_pmtu == 0u)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    const embed_bool was = tcp_out_pmtu_converged(&io->ctl);
+    const uint16_t mtu = (io->pmtu_args.mtu > io->ctl.pmtu_floor) ? io->pmtu_args.mtu : io->ctl.pmtu_floor;
+    io->ctl.eff_pmtu = (mtu < io->ctl.eff_pmtu) ? mtu : io->ctl.eff_pmtu;
+    io->ctl.search_high = (mtu < io->ctl.search_high) ? mtu : io->ctl.search_high;
+    io->ctl.search_low = (mtu < io->ctl.search_low) ? mtu : io->ctl.search_low;
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_PROBE) != 0u && io->ctl.probe_size > mtu)
+    {
+        io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_PROBE; // the message matches the probe, so it failed
+    }
+    tcp_out_pmtu_raise_arm(io, was);
+}
+
+// RFC 4821 sec 7.3: "When the timer expires, search_high should be reset to its initial value
+// (described above) so that probing can resume. Thus, if the path changes, increasing the Path MTU, then
+// the flow will eventually take advantage of it." Before convergence the deadline only holds the next
+// probe back, and its end needs nothing more. A range that the reset leaves converged sets the timer
+// again.
+void idemip_tcp_out_pmtu_expire(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || io->ctl.eff_pmtu == 0u)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    if (tcp_out_pmtu_converged(&io->ctl))
+    {
+        io->ctl.search_high = io->ctl.pmtu_max;
+    }
+    io->ctl.pmtu_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+    tcp_out_pmtu_raise_arm(io, EMBED_FALSE);
 }
 
 // RFC 9293 sec 3.8.4: "Keep-alive packets MUST only be sent when no sent data is outstanding, and no

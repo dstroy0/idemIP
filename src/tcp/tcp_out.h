@@ -138,6 +138,24 @@ typedef struct
 } TcpOutTimerArgs;
 
 /**
+ * @brief What the RFC 4821 entries take. Each size is in octets of the whole IP packet.
+ *
+ * @var TcpOutPmtuArgs::mtu        pmtu_init: the sec 7.2 initial search_high, "the largest possible
+ *                                 packet that might be supported by the flow". pmtu_acked: the largest
+ *                                 packet the ACK acknowledged, or zero. pmtu_ptb: the MTU that an ICMP
+ *                                 Packet Too Big or Fragmentation Needed message carried.
+ * @var TcpOutPmtuArgs::overhead   pmtu_probe: the IP and TCP header octets of the probe, options
+ *                                 included, so the data of the probe is its size less these
+ * @var TcpOutPmtuArgs::ip_version pmtu_init: 4 or 6, which sets the sec 7.7 lower bound
+ */
+typedef struct
+{
+    uint16_t mtu;
+    uint16_t overhead;
+    uint8_t ip_version;
+} TcpOutPmtuArgs;
+
+/**
  * @brief What a reset takes: the fields of the segment it answers (RFC 9293 sec 3.5.2).
  *
  * @var TcpOutSegArgs::seq   that segment's SEG.SEQ
@@ -197,6 +215,12 @@ typedef struct
  * @var TcpOutResult::pipe     RFC 6675 sec 4 "pipe", from SetPipe () at the start of a sack_next
  * @var TcpOutResult::seg_new  the segment is RFC 6675 NextSeg () rule (2), previously unsent data at
  *                             SND.NXT. Otherwise the caller sends the octets again.
+ * @var TcpOutResult::probe    a pmtu_probe chose an RFC 4821 sec 7.5 probe of seg_len data octets at
+ *                             seg_seq, which is SND.NXT. The caller sends it as one segment.
+ * @var TcpOutResult::r1       RFC 9293 sec 3.8.3 (b): "When the number of transmissions of the same
+ *                             segment reaches or exceeds threshold R1, pass negative advice ... to the
+ *                             IP layer". Set by rtx_expire, so the caller does that, and tells the
+ *                             application by (e).
  */
 typedef struct
 {
@@ -208,6 +232,8 @@ typedef struct
     uint32_t seg_len;
     uint32_t pipe;
     embed_bool seg_new;
+    embed_bool probe;
+    embed_bool r1;
     embed_bool send_now;
     embed_bool r2;
     embed_bool keep_probe;
@@ -227,7 +253,8 @@ typedef struct
  * @var TcpOutIo::send_args  what the sec 3.8.6.2.1 sender's algorithm takes
  * @var TcpOutIo::timer_args what the RFC 6298 and RFC 5681 entries take
  * @var TcpOutIo::seg_args   the segment a rst answers
- * @var TcpOutIo::vars       the connection's RFC 9293 sec 3.3.1 variables, in and out
+ * @var TcpOutIo::pmtu_args  what the RFC 4821 entries take
+ * @var TcpOutIo::vars      the connection's RFC 9293 sec 3.3.1 variables, in and out
  * @var TcpOutIo::ctl        its estimator, congestion and option state, in and out
  * @var TcpOutIo::state      its RFC 9293 sec 3.3.2 state
  * @var TcpOutIo::status     what the call reports: OK, BUSY, or ERR
@@ -240,6 +267,7 @@ typedef struct
     TcpOutSendArgs send_args;
     TcpOutTimerArgs timer_args;
     TcpOutSegArgs seg_args;
+    TcpOutPmtuArgs pmtu_args;
 
     IdemIpTcpVars vars;
     TcpPcbCtl ctl;
@@ -316,6 +344,14 @@ typedef struct
  *                            @ref IDEMIP_TCP_CTL_SACK_OK, RFC 6675 sec 5 (A) in its place.
  * @var TcpOutNs::sack_next   RFC 6675 SetPipe () and NextSeg (), steps (C) and (3.3) of sec 5: the
  *                            next segment that cwnd - pipe lets out, in @ref TcpOutResult::seg_seq
+ * @var TcpOutNs::pmtu_init   RFC 4821 sec 7.2, start packetization layer path MTU discovery on the
+ *                            connection, with eff_pmtu at search_high
+ * @var TcpOutNs::pmtu_probe  sec 7.3 and sec 7.4: where each precondition holds, choose the next probe
+ * @var TcpOutNs::pmtu_acked  sec 7.6.1 on an ACK of new data: a probe that the ACK covers succeeded, and
+ *                            sec 7.1's "implicit probe" raises search_low
+ * @var TcpOutNs::pmtu_ptb    sec 7.6.2 and sec 7.2: an ICMP message gives the MTU of the path
+ * @var TcpOutNs::pmtu_expire @ref TcpPcbCtl::pmtu_deadline has passed. After convergence, sec 7.3
+ *                            resets search_high so that probing can resume.
  * @var TcpOutNs::keep_arm    RFC 9293 sec 3.8.4 MUST-26, start the idle interval of a connection
  *                            whose keep-alives are on, and stop the timer of one whose keep-alives
  *                            are off. tcp_in starts the interval again on each acceptable segment.
@@ -343,6 +379,11 @@ typedef struct
     void (*const cc_dupack)(uint8_t *work);
     void (*const cc_recover)(uint8_t *work);
     void (*const sack_next)(uint8_t *work);
+    void (*const pmtu_init)(uint8_t *work);
+    void (*const pmtu_probe)(uint8_t *work);
+    void (*const pmtu_acked)(uint8_t *work);
+    void (*const pmtu_ptb)(uint8_t *work);
+    void (*const pmtu_expire)(uint8_t *work);
     void (*const keep_arm)(uint8_t *work);
     void (*const keep_expire)(uint8_t *work);
     void (*const delack_expire)(uint8_t *work);
@@ -366,6 +407,11 @@ void idemip_tcp_out_cc_ack(uint8_t *work);
 void idemip_tcp_out_cc_dupack(uint8_t *work);
 void idemip_tcp_out_cc_recover(uint8_t *work);
 void idemip_tcp_out_sack_next(uint8_t *work);
+void idemip_tcp_out_pmtu_init(uint8_t *work);
+void idemip_tcp_out_pmtu_probe(uint8_t *work);
+void idemip_tcp_out_pmtu_acked(uint8_t *work);
+void idemip_tcp_out_pmtu_ptb(uint8_t *work);
+void idemip_tcp_out_pmtu_expire(uint8_t *work);
 void idemip_tcp_out_keep_arm(uint8_t *work);
 void idemip_tcp_out_keep_expire(uint8_t *work);
 void idemip_tcp_out_delack_expire(uint8_t *work);
@@ -395,6 +441,11 @@ EMBED_TABLE_STORAGE TcpOutNs TcpOut EMBED_UNUSED = {.clear = idemip_tcp_out_clea
                                                     .cc_dupack = idemip_tcp_out_cc_dupack,
                                                     .cc_recover = idemip_tcp_out_cc_recover,
                                                     .sack_next = idemip_tcp_out_sack_next,
+                                                    .pmtu_init = idemip_tcp_out_pmtu_init,
+                                                    .pmtu_probe = idemip_tcp_out_pmtu_probe,
+                                                    .pmtu_acked = idemip_tcp_out_pmtu_acked,
+                                                    .pmtu_ptb = idemip_tcp_out_pmtu_ptb,
+                                                    .pmtu_expire = idemip_tcp_out_pmtu_expire,
                                                     .keep_arm = idemip_tcp_out_keep_arm,
                                                     .keep_expire = idemip_tcp_out_keep_expire,
                                                     .delack_expire = idemip_tcp_out_delack_expire};
