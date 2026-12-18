@@ -88,6 +88,8 @@ static void call_every_entry(uint8_t *w)
     Nd6.router_set(w);
     Nd6.route_set(w);
     Nd6.router_select(w);
+    Nd6.router_prefix_set(w);
+    Nd6.router_prefix_find(w);
     Nd6.pending_push(w);
     Nd6.pending_pop(w);
     Nd6.params_set(w);
@@ -166,8 +168,12 @@ void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
     TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_ND6_OFF_ROUTES +
                                  ((size_t)IDEMIP_ND6_NUM_ROUTES << IDEMIP_ND6_ROUTE_ENTRY_SHIFT),
                              (size_t)IDEMIP_ND6_OFF_PENDING);
-    TEST_ASSERT_EQUAL_size_t(
-        (size_t)IDEMIP_ND6_OFF_PENDING + ((size_t)IDEMIP_ND6_PENDING << IDEMIP_ND6_PENDING_ENTRY_SHIFT), STATE_END);
+    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_ND6_OFF_PENDING +
+                                 ((size_t)IDEMIP_ND6_PENDING << IDEMIP_ND6_PENDING_ENTRY_SHIFT),
+                             (size_t)IDEMIP_ND6_OFF_ROUTER_PREFIXES);
+    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_ND6_OFF_ROUTER_PREFIXES +
+                                 ((size_t)IDEMIP_ND6_ROUTER_PREFIX_SLOTS << IDEMIP_ND6_ROUTER_PREFIX_ENTRY_SHIFT),
+                             STATE_END);
     TEST_ASSERT_TRUE_MESSAGE(STATE_END <= (size_t)IDEMIP_ND6_BORROW, "the map runs past IDEMIP_ND6_BORROW");
 }
 
@@ -182,6 +188,7 @@ void test_every_published_offset_is_aligned(void)
     TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_ND6_OFF_ROUTERS & (IDEMIP_ALIGN - 1u));
     TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_ND6_OFF_ROUTES & (IDEMIP_ALIGN - 1u));
     TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_ND6_OFF_PENDING & (IDEMIP_ALIGN - 1u));
+    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_ND6_OFF_ROUTER_PREFIXES & (IDEMIP_ALIGN - 1u));
 }
 
 // The operand block is reached at its published offset and nowhere else.
@@ -2287,10 +2294,12 @@ void test_a_redirect_revises_the_next_hop_and_keeps_the_path_mtu(void)
 
 // --- the Redirect, sec 8.1 and sec 8.3 ----------------------------------------
 
-// A Redirect from @p src that sends @p dst to @p target, in g_redirect.
+// A Redirect from @p src that sends @p dst to @p target, in g_redirect. Its Redirected Header names
+// g_in64 as the source of the packet, the source that route_off_link_through_a pairs g_off with.
 static uint8_t g_redirect[IDEMIP_ICMP6_RD_HDR_LEN];
 
-static IdemIpStatus redirect(uint8_t *w, const uint8_t *src, const uint8_t *target, const uint8_t *dst)
+static IdemIpStatus redirect_pair(uint8_t *w, const uint8_t *src, const uint8_t *target, const uint8_t *dst,
+                                  const uint8_t *pair_src)
 {
     mmgr_buf_zero(g_redirect, sizeof g_redirect);
     g_redirect[0] = (uint8_t)IDEMIP_ICMP6_REDIRECT;
@@ -2300,16 +2309,23 @@ static IdemIpStatus redirect(uint8_t *w, const uint8_t *src, const uint8_t *targ
                .size = IDEMIP_IP6_ADDR_LEN);
     IDEMIP_ND6_IO(w)->redirect_args.src = src;
     IDEMIP_ND6_IO(w)->redirect_args.msg = g_redirect;
+    IDEMIP_ND6_IO(w)->redirect_args.redirected_src = pair_src;
     IDEMIP_ND6_IO(w)->redirect_args.len = sizeof g_redirect;
     Nd6.redirect(w);
     return IDEMIP_ND6_IO(w)->status;
 }
 
-// g_off goes through the router at g_addr_a, with a PMTU of 1400.
+static IdemIpStatus redirect(uint8_t *w, const uint8_t *src, const uint8_t *target, const uint8_t *dst)
+{
+    return redirect_pair(w, src, target, dst, g_in64);
+}
+
+// g_off goes through the router at g_addr_a, with a PMTU of 1400, from the source g_in64.
 static void route_off_link_through_a(uint8_t *w)
 {
     Nd6.clear(w);
     at(w, 0u);
+    IDEMIP_ND6_IO(w)->dest_args.src = g_in64;
     IDEMIP_ND6_IO(w)->dest_args.dst = g_off;
     IDEMIP_ND6_IO(w)->dest_args.next_hop = g_addr_a;
     IDEMIP_ND6_IO(w)->dest_args.pmtu = 1400u;
@@ -2407,6 +2423,7 @@ void test_a_redirect_passes_over_the_entry_of_another_destination(void)
     Nd6.clear(work_a);
     at(work_a, 0u);
     const uint8_t *other = nth(0u);
+    IDEMIP_ND6_IO(work_a)->dest_args.src = g_in64;
     IDEMIP_ND6_IO(work_a)->dest_args.dst = other;
     IDEMIP_ND6_IO(work_a)->dest_args.next_hop = g_addr_a;
     IDEMIP_ND6_IO(work_a)->dest_args.pmtu = 1280u;
@@ -3564,3 +3581,367 @@ void test_a_router_solicitation_waits_for_a_neighbor_solicitation_of_the_same_ti
     TEST_ASSERT_TRUE(rs_tick(work_a, 0u, 0u));
     TEST_ASSERT_FALSE(IDEMIP_ND6_IO(work_a)->solicit);
 }
+
+// --- RFC 8028, the first hop of a source --------------------------------------
+
+// The record that @p router advertised @p prefix, at a Valid Lifetime of @p life_s.
+static IdemIpStatus rp_set(uint8_t *w, const uint8_t *router, const uint8_t *prefix, uint8_t len, uint32_t life_s)
+{
+    Nd6Io *io = IDEMIP_ND6_IO(w);
+    io->prefix_args.router = router;
+    io->prefix_args.prefix = prefix;
+    io->prefix_args.prefix_len = len;
+    io->prefix_args.lifetime_s = life_s;
+    Nd6.router_prefix_set(w);
+    return io->status;
+}
+
+// Whether the record says @p router advertised a prefix that holds @p addr.
+static embed_bool rp_find(uint8_t *w, const uint8_t *router, const uint8_t *addr)
+{
+    Nd6Io *io = IDEMIP_ND6_IO(w);
+    io->prefix_args.router = router;
+    io->prefix_args.prefix = addr;
+    Nd6.router_prefix_find(w);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    return io->advertised;
+}
+
+// The record needs a cleared borrow, a router, a prefix and a Prefix Length "from 0 to 128" (RFC 4861
+// sec 4.6.2). A build without the feature keeps no record: router_prefix_set is ERR on a request it
+// would take, and router_prefix_find answers that no router advertised the address.
+void test_the_router_prefix_record_needs_a_cleared_borrow_a_router_and_a_prefix(void)
+{
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, rp_set(work_a, g_addr_a, g_pfx64, 64u, 600u));
+    IDEMIP_ND6_IO(work_a)->prefix_args.prefix = g_in64;
+    Nd6.router_prefix_find(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
+
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, rp_set(work_a, NULL, g_pfx64, 64u, 600u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, rp_set(work_a, g_addr_a, NULL, 64u, 600u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, rp_set(work_a, g_addr_a, g_pfx64, 129u, 600u));
+    IDEMIP_ND6_IO(work_a)->prefix_args.router = NULL;
+    IDEMIP_ND6_IO(work_a)->prefix_args.prefix = g_in64;
+    Nd6.router_prefix_find(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
+    IDEMIP_ND6_IO(work_a)->prefix_args.router = g_addr_a;
+    IDEMIP_ND6_IO(work_a)->prefix_args.prefix = NULL;
+    Nd6.router_prefix_find(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_ND6_SOURCE_ROUTER ? IDEMIP_OK : IDEMIP_ERR,
+                          rp_set(work_a, g_addr_a, g_pfx64, 64u, 600u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_ND6_SOURCE_ROUTER ? EMBED_TRUE : EMBED_FALSE,
+                          rp_find(work_a, g_addr_a, g_in64));
+}
+
+#if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
+// 2001:DB8:0:2::/64, the prefix g_in32 lies in.
+static const uint8_t g_pfx_b[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0};
+
+static IdemIpStatus select_from(uint8_t *w, const uint8_t *src, const uint8_t *dst)
+{
+    IDEMIP_ND6_IO(w)->router_args.src = src;
+    return select_for(w, dst);
+}
+
+static void pair_put(uint8_t *w, const uint8_t *src, const uint8_t *dst, const uint8_t *next_hop)
+{
+    IDEMIP_ND6_IO(w)->dest_args.src = src;
+    dst_put(w, dst, next_hop);
+}
+
+static IdemIpStatus pair_find(uint8_t *w, const uint8_t *src, const uint8_t *dst)
+{
+    IDEMIP_ND6_IO(w)->dest_args.src = src;
+    return dst_find(w, dst);
+}
+
+// A router on the list that the host has confirmed reachable, at a preference.
+static void rtr_reachable(uint8_t *w, const uint8_t *addr, uint8_t prf)
+{
+    nb_set(w, addr, g_lladdr, IDEMIP_ND6_REACHABLE, T, F, T);
+    rtr_set_prf(w, addr, prf);
+}
+
+// A router on the list whose address resolution has not completed, which RFC 4861 sec 6.3.6 calls
+// suspect.
+static void rtr_incomplete(uint8_t *w, const uint8_t *addr)
+{
+    nb_set(w, addr, NULL, IDEMIP_ND6_INCOMPLETE, T, F, F);
+    rtr_set(w, addr, 1800u);
+}
+
+// RFC 8028 sec 3.2: "Routers that have advertised the prefix in their Router Advertisement message
+// SHOULD be preferred over routers that do not advertise the prefix, regardless of Default Router
+// Preference." A source in no advertised prefix, and no source at all, leave the preference to rule.
+void test_a_router_that_advertised_the_prefix_of_the_source_goes_first(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    rtr_reachable(work_a, g_addr_a, IDEMIP_ICMP6_PRF_HIGH);
+    rtr_reachable(work_a, g_addr_b, IDEMIP_ICMP6_PRF_LOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_b, g_pfx64, 64u, 600u));
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_from(work_a, g_in64, g_off));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN,
+                                         "the router of the source prefix lost to the preference");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_from(work_a, g_in32, g_off));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_from(work_a, NULL, g_off));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+}
+
+// RFC 8028 sec 3.1: when the routers of the source prefix have no route that includes the
+// destination "but router Bob-B has, it is irrelevant". The route of another router is longer, and
+// the router of the source prefix still goes first.
+void test_the_router_of_the_source_prefix_goes_before_a_longer_route(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    rtr_reachable(work_a, g_addr_a, IDEMIP_ICMP6_PRF_MEDIUM);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_a, g_off, 32u, IDEMIP_ICMP6_PRF_HIGH, 600u));
+    rtr_reachable(work_a, g_addr_b, IDEMIP_ICMP6_PRF_MEDIUM);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_b, g_pfx64, 64u, 600u));
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_from(work_a, g_in64, g_off));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ND6_NONE, IDEMIP_ND6_IO(work_a)->route);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_from(work_a, g_in32, g_off));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_NOT_EQUAL_UINT8(IDEMIP_ND6_NONE, IDEMIP_ND6_IO(work_a)->route);
+
+    // A route through the router of the source prefix goes before its default route.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_b, g_off, 32u, IDEMIP_ICMP6_PRF_LOW, 600u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_from(work_a, g_in64, g_off));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_NOT_EQUAL_UINT8(IDEMIP_ND6_NONE, IDEMIP_ND6_IO(work_a)->route);
+}
+
+// RFC 4191 sec 3.2 still skips a router that is not reachable, and sec 3.5 probes it: the router of
+// the source prefix is the router X of "the host would have used router X if router X were reachable".
+void test_an_unreachable_router_of_the_source_prefix_is_probed(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    rtr_reachable(work_a, g_addr_a, IDEMIP_ICMP6_PRF_MEDIUM);
+    rtr_incomplete(work_a, g_addr_b);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_b, g_pfx64, 64u, 600u));
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_from(work_a, g_in64, NULL));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_TRUE(IDEMIP_ND6_IO(work_a)->probe);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->target, IDEMIP_IP6_ADDR_LEN);
+}
+
+// RFC 4861 sec 6.3.6 rule 2's round robin over the routers the host knows nothing of keeps to the
+// routers of the source prefix when the best one is one of them.
+void test_the_round_robin_keeps_to_the_routers_of_the_source_prefix(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    rtr_set(work_a, g_addr_a, 1800u);
+    rtr_set(work_a, g_addr_b, 1800u);
+    rtr_set(work_a, g_addr_c, 1800u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_b, g_pfx64, 64u, 600u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_c, g_pfx64, 64u, 600u));
+
+    uint8_t last = IDEMIP_ND6_NONE;
+    for (unsigned k = 0u; k < 4u; k++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_from(work_a, g_in64, NULL));
+        TEST_ASSERT_FALSE_MESSAGE(idemip_bytes_eq(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN),
+                                  "the round robin left the routers of the source prefix");
+        TEST_ASSERT_NOT_EQUAL_UINT8(last, IDEMIP_ND6_IO(work_a)->router);
+        last = IDEMIP_ND6_IO(work_a)->router;
+    }
+}
+
+// With no router reachable, sec 6.3.6 rule 2 goes round every router, and RFC 8028 sec 3.2 keeps the
+// turn among the routers of the source prefix. For a source in no advertised prefix, "normal routing
+// metrics will apply", so the turn goes round all of them.
+void test_with_no_router_reachable_the_round_robin_keeps_to_the_routers_of_the_source_prefix(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    rtr_incomplete(work_a, g_addr_a);
+    rtr_incomplete(work_a, g_addr_b);
+    rtr_incomplete(work_a, g_addr_c);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_b, g_pfx64, 64u, 600u));
+
+    for (unsigned k = 0u; k < 3u; k++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_from(work_a, g_in64, NULL));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+    }
+    unsigned seen = 0u;
+    for (unsigned k = 0u; k < 3u; k++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_from(work_a, g_in32, NULL));
+        seen |= 1u << IDEMIP_ND6_IO(work_a)->router;
+    }
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(7u, seen, "the turn left out a router for a source in no advertised prefix");
+}
+
+// The record takes the Valid Lifetime of the option, and a zero one removes it. A prefix of another
+// length from the same router is another entry, an infinite one stays, and RFC 4861 sec 6.3.4 says to
+// "silently ignore" a link-local prefix.
+void test_a_router_prefix_takes_the_valid_lifetime_and_a_zero_one_removes_it(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_a, g_pfx64, 64u, 600u));
+    TEST_ASSERT_TRUE(rp_find(work_a, g_addr_a, g_in64));
+    TEST_ASSERT_FALSE_MESSAGE(rp_find(work_a, g_addr_b, g_in64), "another router took the prefix");
+    TEST_ASSERT_FALSE_MESSAGE(rp_find(work_a, g_addr_a, g_in32), "an address outside the prefix matched");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_a, g_pfx64, 64u, 0u));
+    TEST_ASSERT_FALSE(rp_find(work_a, g_addr_a, g_in64));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_a, g_pfx64, 64u, 0u));
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_a, g_addr_b, 64u, 600u));
+    TEST_ASSERT_FALSE_MESSAGE(rp_find(work_a, g_addr_a, g_addr_b), "a link-local prefix was taken");
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_a, g_pfx_b, 64u, IDEMIP_ND6_LIFETIME_INFINITE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_b, g_pfx64, 64u, 600u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_b, g_pfx64, 48u, 600u));
+    TEST_ASSERT_TRUE(rp_find(work_a, g_addr_b, g_in32));
+    Nd6.tick(work_a);
+    TEST_ASSERT_EQUAL_UINT32(600000u, IDEMIP_ND6_IO(work_a)->next_event_ms);
+
+    at(work_a, 500000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_b, g_pfx64, 64u, 600u));
+    at(work_a, 601000u);
+    Nd6.tick(work_a);
+    TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_ND6_IO(work_a)->expired);
+    TEST_ASSERT_FALSE_MESSAGE(rp_find(work_a, g_addr_b, g_in32), "the expired /48 still holds");
+    TEST_ASSERT_TRUE_MESSAGE(rp_find(work_a, g_addr_b, g_in64), "the refreshed /64 expired");
+
+    at(work_a, 1101000u);
+    Nd6.tick(work_a);
+    TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_ND6_IO(work_a)->expired);
+    TEST_ASSERT_FALSE(rp_find(work_a, g_addr_b, g_in64));
+    TEST_ASSERT_TRUE_MESSAGE(rp_find(work_a, g_addr_a, g_in32), "the infinite entry expired");
+}
+
+// A full record gives up an entry whose router is on neither the Default Router List nor the Routing
+// Table, since such an entry steers no packet. With every entry from a listed router or a routed one,
+// it is BUSY.
+void test_a_full_router_prefix_record_gives_up_an_entry_of_a_router_on_no_list(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 1000u);
+    rtr_set(work_a, g_addr_a, 1800u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_c, g_off, 32u, IDEMIP_ICMP6_PRF_MEDIUM, 600u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_d, g_pfx32, 32u, IDEMIP_ICMP6_PRF_MEDIUM, 600u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_c, nth(0u), 64u, 600u));
+    for (unsigned k = 1u; k < IDEMIP_ND6_NUM_ROUTER_PREFIXES; k++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_a, nth(k), 64u, 600u));
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, rp_set(work_a, g_addr_b, g_pfx_b, 64u, 600u));
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_c, g_off, 32u, IDEMIP_ICMP6_PRF_MEDIUM, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_b, g_pfx_b, 64u, 600u));
+    TEST_ASSERT_TRUE(rp_find(work_a, g_addr_b, g_in32));
+    TEST_ASSERT_FALSE_MESSAGE(rp_find(work_a, g_addr_c, nth(0u)), "the entry of the router on no list stayed");
+    TEST_ASSERT_TRUE(rp_find(work_a, g_addr_a, nth(1u)));
+}
+
+// RFC 8028 sec 3.4: "the host's Destination Cache might need to contain appropriate source-specific
+// entries". Two sources to one destination hold two entries, each with its own next hop.
+void test_the_destination_cache_keys_on_the_source_and_the_destination(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    pair_put(work_a, g_in64, g_off, g_addr_a);
+    const uint8_t first = IDEMIP_ND6_IO(work_a)->destination;
+    pair_put(work_a, g_in32, g_off, g_addr_b);
+    TEST_ASSERT_NOT_EQUAL_UINT8(first, IDEMIP_ND6_IO(work_a)->destination);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pair_find(work_a, g_in64, g_off));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pair_find(work_a, g_in32, g_off));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, pair_find(work_a, NULL, g_off), "a pair with no source matched");
+}
+
+// RFC 8028 sec 3.4: "Hosts SHOULD apply off-link redirects only for the specific pair of source and
+// destination addresses concerned". A Redirect that names no source names no pair.
+void test_an_off_link_redirect_moves_only_its_pair(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    pair_put(work_a, g_in32, g_off, g_addr_a);
+    pair_put(work_a, g_in64, g_off, g_addr_a);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, redirect_pair(work_a, g_addr_a, g_addr_b, g_off, NULL));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, redirect_pair(work_a, g_addr_a, g_addr_b, g_off, g_in64));
+    TEST_ASSERT_TRUE(IDEMIP_ND6_IO(work_a)->is_router);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pair_find(work_a, g_in64, g_off));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pair_find(work_a, g_in32, g_off));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN,
+                                         "an off-link Redirect moved the next hop of another source");
+}
+
+// An on-link Redirect is no off-link one: RFC 4861 sec 8.3 makes the destination on-link, whatever
+// the source. Every pair of the destination through the router that sent it moves, and a pair
+// through another router does not.
+void test_an_on_link_redirect_moves_every_pair_of_the_destination_through_its_router(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    pair_put(work_a, g_in64, g_off, g_addr_a);
+    const uint8_t first = IDEMIP_ND6_IO(work_a)->destination;
+    pair_put(work_a, g_in32, g_off, g_addr_a);
+    pair_put(work_a, g_in64_b, g_off, g_addr_b);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, redirect_pair(work_a, g_addr_a, g_off, g_off, NULL));
+    TEST_ASSERT_TRUE(IDEMIP_ND6_IO(work_a)->on_link);
+    TEST_ASSERT_EQUAL_UINT8(first, IDEMIP_ND6_IO(work_a)->destination);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pair_find(work_a, g_in64, g_off));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_off, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pair_find(work_a, g_in32, g_off));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_off, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pair_find(work_a, g_in64_b, g_off));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+}
+
+// A new record, a removed one and an expired one each change which router goes first for the sources
+// under the prefix, so those pairs redo next-hop determination. An on-link pair and a pair from a
+// source outside the prefix stay.
+void test_a_change_to_the_record_sends_the_sources_under_the_prefix_back_to_next_hop_determination(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    pair_put(work_a, g_in64, g_off, g_addr_a);
+    pair_put(work_a, g_in32, g_off, g_addr_a);
+    pair_put(work_a, g_in64, g_in64_b, g_in64_b);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_b, g_pfx64, 64u, 600u));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, pair_find(work_a, g_in64, g_off), "a new record kept the pair");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, pair_find(work_a, g_in32, g_off), "a source outside the prefix went");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, pair_find(work_a, g_in64, g_in64_b), "an on-link pair went");
+
+    // A refresh changes no first hop.
+    pair_put(work_a, g_in64, g_off, g_addr_b);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_b, g_pfx64, 64u, 600u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pair_find(work_a, g_in64, g_off));
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_b, g_pfx64, 64u, 0u));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, pair_find(work_a, g_in64, g_off), "a removed record kept the pair");
+
+    pair_put(work_a, g_in64, g_off, g_addr_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_b, g_pfx64, 64u, 10u));
+    pair_put(work_a, g_in64, g_off, g_addr_b);
+    at(work_a, 10000u);
+    Nd6.tick(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, pair_find(work_a, g_in64, g_off), "an expired record kept the pair");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pair_find(work_a, g_in32, g_off));
+}
+#endif

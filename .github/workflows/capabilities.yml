@@ -117,6 +117,7 @@ jobs:
           -DIDEMIP_ENABLE_ND6_GRATUITOUS_NA=OFF
           -DIDEMIP_ENABLE_ND6_UNREACHABLE=OFF
           -DIDEMIP_ENABLE_ND6_ENHANCED_DAD=OFF
+          -DIDEMIP_ENABLE_ND6_SOURCE_ROUTER=OFF
 
       - name: Build
         run: cmake --build build

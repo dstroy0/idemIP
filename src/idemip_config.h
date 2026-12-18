@@ -564,6 +564,12 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_ROBUSTNESS >= 1u && IDEMIP_IGMP_ROBUSTNESS <= 7u
 #define IDEMIP_ND6_NUM_ROUTES 4u
 #endif
 
+/** @brief Entries of the RFC 8028 sec 3.1 record of the prefixes each router advertised: one entry is
+ *  one prefix from one router. */
+#ifndef IDEMIP_ND6_NUM_ROUTER_PREFIXES
+#define IDEMIP_ND6_NUM_ROUTER_PREFIXES 6u
+#endif
+
 /** @brief Frames held pending neighbor resolution. Each pins a receive descriptor. */
 #ifndef IDEMIP_ND6_PENDING
 #define IDEMIP_ND6_PENDING 4u
@@ -713,6 +719,19 @@ EMBED_STATIC_ASSERT(IDEMIP_DAD_NONCES >= 1u && IDEMIP_DAD_NONCES <= 0xFFu,
 #define IDEMIP_ND6_MAX_RETRANS_TIMER_MS 60000u
 #endif
 EMBED_STATIC_ASSERT(IDEMIP_ND6_BACKOFF_MULTIPLE >= 1u, "BACKOFF_MULTIPLE of 0 would make the timeout zero");
+/**
+ * @brief RFC 8028, first-hop router selection by source address: 1 on, 0 off.
+ *
+ * sec 3.2: "A host SHOULD select default routers for each prefix it is assigned an address in. Routers
+ * that have advertised the prefix in their Router Advertisement message SHOULD be preferred over
+ * routers that do not advertise the prefix, regardless of Default Router Preference." sec 3.4: "Hosts
+ * SHOULD apply off-link redirects only for the specific pair of source and destination addresses
+ * concerned". The document is Standards Track, so it is on. With 0, next-hop determination reads the
+ * destination alone, and the Destination Cache keys on it alone.
+ */
+#ifndef IDEMIP_ENABLE_ND6_SOURCE_ROUTER
+#define IDEMIP_ENABLE_ND6_SOURCE_ROUTER 1
+#endif
 /**
  * @brief RFC 4861 sec 6.3.2: milliseconds between two draws of ReachableTime.
  *
@@ -1780,18 +1799,29 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #ifndef IDEMIP_ND6_PENDING_ENTRY_SHIFT
 #define IDEMIP_ND6_PENDING_ENTRY_SHIFT 4u
 #endif
+#ifndef IDEMIP_ND6_ROUTER_PREFIX_ENTRY_SHIFT
+#define IDEMIP_ND6_ROUTER_PREFIX_ENTRY_SHIFT 6u
+#endif
+// The RFC 8028 table takes its entries only in a build that has the feature.
+#if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
+#define IDEMIP_ND6_ROUTER_PREFIX_SLOTS IDEMIP_ND6_NUM_ROUTER_PREFIXES
+#else
+#define IDEMIP_ND6_ROUTER_PREFIX_SLOTS 0u
+#endif
 // Spans the operand block, the context, and the RFC 4862 sec 5.4 state dad.c and slaac.c keep in this
 // borrow. nd6.h puts Nd6Io at offset zero and the context behind it, and the assert in nd6.c fires
 // naming this macro if the pair outgrows it.
 #ifndef IDEMIP_ND6_CTX_BYTES
-#define IDEMIP_ND6_CTX_BYTES 320u
+#define IDEMIP_ND6_CTX_BYTES 352u
 #endif
 #define IDEMIP_ND6_BORROW                                                                                              \
     (IDEMIP_ND6_CTX_BYTES + (IDEMIP_ND6_NUM_NEIGHBORS << IDEMIP_ND6_NEIGHBOR_ENTRY_SHIFT) +                            \
      (IDEMIP_ND6_NUM_DESTINATIONS << IDEMIP_ND6_DESTINATION_ENTRY_SHIFT) +                                             \
      (IDEMIP_ND6_NUM_PREFIXES << IDEMIP_ND6_PREFIX_ENTRY_SHIFT) +                                                      \
      (IDEMIP_ND6_NUM_ROUTERS << IDEMIP_ND6_ROUTER_ENTRY_SHIFT) +                                                       \
-     (IDEMIP_ND6_NUM_ROUTES << IDEMIP_ND6_ROUTE_ENTRY_SHIFT) + (IDEMIP_ND6_PENDING << IDEMIP_ND6_PENDING_ENTRY_SHIFT))
+     (IDEMIP_ND6_NUM_ROUTES << IDEMIP_ND6_ROUTE_ENTRY_SHIFT) +                                                         \
+     (IDEMIP_ND6_PENDING << IDEMIP_ND6_PENDING_ENTRY_SHIFT) +                                                          \
+     (IDEMIP_ND6_ROUTER_PREFIX_SLOTS << IDEMIP_ND6_ROUTER_PREFIX_ENTRY_SHIFT))
 
 // --- dad: RFC 4862 sec 5.4, PER INTERFACE --------------------------------------------------------
 // sec 5.4: "Duplicate Address Detection MUST be performed on all unicast addresses prior to assigning
