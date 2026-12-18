@@ -111,6 +111,300 @@ static void tcp_out_cwr_owed(TcpOutIo *io)
     }
 }
 
+#if IDEMIP_ENABLE_TCP_RACK
+// --- RFC 8985, the per-segment table ----------------------------------------
+
+// The slots of the table. IDEMIP_TCP_RACK_SEGS is at most 255, so an index fits one octet.
+#define TCP_OUT_RACK_SLOTS ((uint8_t)IDEMIP_TCP_RACK_SEGS)
+
+// The bits of a detection's result: a segment took the loss mark, and a retransmission took it.
+#define TCP_OUT_RACK_MARKED 1u
+#define TCP_OUT_RACK_MARKED_RESENT 2u
+
+// RFC 8985 sec 4: "The connection MUST use selective acknowledgment (SACK) options". A connection
+// without SACK keeps RFC 5681 and RFC 6582, and the RACK entries leave it as it is.
+static embed_bool tcp_out_rack_on(const TcpOutIo *io)
+{
+    return ((io->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) != 0u) ? EMBED_TRUE : EMBED_FALSE;
+}
+
+// RFC 8985 sec 4: "For each data segment sent, the sender MUST store its most recent transmission
+// time". A connection with each slot in use has no place for the time of a new segment, so it sends
+// none.
+static embed_bool tcp_out_rack_full(const TcpOutIo *io)
+{
+    return (tcp_out_rack_on(io) && io->ctl.rack_count >= TCP_OUT_RACK_SLOTS) ? EMBED_TRUE : EMBED_FALSE;
+}
+
+// The state of the first RACK call on a connection. A TCB opens zeroed, so a zero multiplier marks a
+// connection that RACK has not seen. RFC 8985 sec 6.2 step 4: "RACK.reo_wnd_mult, which is initialized
+// to 1". RACK.fack starts at SND.UNA, below each segment that the connection sends later.
+static void tcp_out_rack_begin(TcpOutIo *io)
+{
+    if (io->ctl.rack_reo_mult == 0u)
+    {
+        io->ctl.rack_reo_mult = 1u;
+        io->ctl.rack_fack = io->vars.snd_una;
+    }
+}
+
+// RFC 8985 sec 6.2 step 2: "RACK_sent_after(t1, seq1, t2, seq2): If t1 > t2: Return true Else if t1 ==
+// t2 AND seq1 > seq2: Return true Else: Return false". The clock and the sequence space both wrap, so
+// each comparison is on the signed difference.
+static embed_bool tcp_out_rack_after(uint32_t t1, uint32_t seq1, uint32_t t2, uint32_t seq2)
+{
+    const int32_t later = (int32_t)(t1 - t2);
+    return (later > 0 || (later == 0 && (int32_t)(seq1 - seq2) > 0)) ? EMBED_TRUE : EMBED_FALSE;
+}
+
+// A free slot, or TCP_OUT_RACK_SLOTS with none. A free slot holds no flag bit.
+static uint8_t tcp_out_rack_free(const TcpOutIo *io)
+{
+    const uint8_t *const at = (const uint8_t *)EMBED_CALL(memor.chr, MemoriaCfg, .src = io->ctl.rack_seg_flags,
+                                                          .bytes = sizeof(io->ctl.rack_seg_flags), .val = 0u);
+    // Explicit cast narrows the index, which the table bound of 255 holds in one octet.
+    return (at != NULL) ? (uint8_t)(at - io->ctl.rack_seg_flags) : TCP_OUT_RACK_SLOTS;
+}
+
+// Put [seq, end) at the tail of the list in the free slot @p slot, sent at @p now. RFC 8985 sec 6.1:
+// "RACK_transmit_new_data(Segment): Segment.xmit_ts = Now() Segment.lost = FALSE".
+static void tcp_out_rack_append(TcpOutIo *io, uint8_t slot, uint32_t seq, uint32_t end, uint32_t now)
+{
+    if (io->ctl.rack_count == 0u)
+    {
+        io->ctl.rack_first_seq = seq;
+        io->ctl.rack_head = slot;
+    }
+    else
+    {
+        io->ctl.rack_seg_next[io->ctl.rack_tail] = slot;
+    }
+    io->ctl.rack_tail = slot;
+    io->ctl.rack_seg_end[slot] = end;
+    io->ctl.rack_seg_ts[slot] = now;
+    io->ctl.rack_seg_flags[slot] = (uint8_t)IDEMIP_TCP_RACK_SEG_USED;
+    io->ctl.rack_count++;
+}
+
+// Cut the segment in @p slot at @p at. The part from @p at takes a free slot after it, with the same
+// time and marks. With no free slot, the segment stays whole and the return is false.
+static embed_bool tcp_out_rack_split(TcpOutIo *io, uint8_t slot, uint32_t at)
+{
+    const uint8_t part = tcp_out_rack_free(io);
+    if (part == TCP_OUT_RACK_SLOTS)
+    {
+        return EMBED_FALSE;
+    }
+    io->ctl.rack_seg_end[part] = io->ctl.rack_seg_end[slot];
+    io->ctl.rack_seg_ts[part] = io->ctl.rack_seg_ts[slot];
+    io->ctl.rack_seg_flags[part] = io->ctl.rack_seg_flags[slot];
+    io->ctl.rack_seg_next[part] = io->ctl.rack_seg_next[slot];
+    io->ctl.rack_seg_end[slot] = at;
+    io->ctl.rack_seg_next[slot] = part;
+    if (io->ctl.rack_tail == slot)
+    {
+        io->ctl.rack_tail = part;
+    }
+    io->ctl.rack_count++;
+    return EMBED_TRUE;
+}
+
+// RFC 8985 sec 6.1: "RACK_retransmit_data(Segment): Segment.retransmitted = TRUE Segment.xmit_ts =
+// Now() Segment.lost = FALSE", on each segment that [seq, end) overlaps. A segment that the
+// retransmission covers in part is cut at the edges of the retransmission first, so the part that did
+// not go again keeps its time and its mark. With no free slot, the whole segment takes the new time,
+// as sec 4 lets "multiple segments in a TSO aggregate share the same timestamp".
+static void tcp_out_rack_resent(TcpOutIo *io, uint32_t seq, uint32_t end, uint32_t now)
+{
+    uint8_t slot = io->ctl.rack_head;
+    uint32_t start = io->ctl.rack_first_seq;
+    embed_bool more = (io->ctl.rack_count != 0u) ? EMBED_TRUE : EMBED_FALSE;
+    while (more)
+    {
+        // The acknowledged octets of a segment need no retransmission, so its part from SND.UNA counts.
+        const uint32_t from = ((int32_t)(io->vars.snd_una - start) > 0) ? io->vars.snd_una : start;
+        if ((int32_t)(io->ctl.rack_seg_end[slot] - seq) > 0 && (int32_t)(end - start) > 0 &&
+            !((int32_t)(seq - from) > 0 && tcp_out_rack_split(io, slot, seq)))
+        {
+            if ((int32_t)(io->ctl.rack_seg_end[slot] - end) > 0)
+            {
+                (void)tcp_out_rack_split(io, slot, end);
+            }
+            io->ctl.rack_seg_flags[slot] =
+                (uint8_t)((io->ctl.rack_seg_flags[slot] | IDEMIP_TCP_RACK_SEG_RETRANS) & ~IDEMIP_TCP_RACK_SEG_LOST);
+            io->ctl.rack_seg_ts[slot] = now;
+        }
+        more =
+            (slot != io->ctl.rack_tail && (int32_t)(end - io->ctl.rack_seg_end[slot]) > 0) ? EMBED_TRUE : EMBED_FALSE;
+        start = io->ctl.rack_seg_end[slot];
+        slot = io->ctl.rack_seg_next[slot];
+    }
+}
+
+// RFC 8985 sec 5.3 RACK.segs_sacked, "the total number of segments selectively acknowledged in the
+// SACK scoreboard".
+static uint8_t tcp_out_rack_segs_sacked(const TcpOutIo *io)
+{
+    uint8_t sacked = 0u;
+    uint8_t slot = io->ctl.rack_head;
+    for (uint8_t left = io->ctl.rack_count; left != 0u; left--)
+    {
+        if ((io->ctl.rack_seg_flags[slot] & IDEMIP_TCP_RACK_SEG_SACKED) != 0u)
+        {
+            sacked++;
+        }
+        slot = io->ctl.rack_seg_next[slot];
+    }
+    return sacked;
+}
+
+// RFC 8985 sec 6.2 step 4 and sec 7.2 ask whether the sender is "in Fast or RTO recovery". Each sets
+// recover to the highest octet sent, and each lasts until an ACK covers it. RFC 6675 sec 5.1 has the
+// same bound: "a new recovery phase ... MUST NOT be initiated until HighACK is greater than or equal to
+// the new value of RecoveryPoint."
+static embed_bool tcp_out_rack_recovering(const TcpOutIo *io)
+{
+    return ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u || ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVER_SET) != 0u &&
+                                                                (int32_t)(io->vars.snd_una - 1u - io->ctl.recover) < 0))
+               ? EMBED_TRUE
+               : EMBED_FALSE;
+}
+
+// RFC 8985 sec 6.2 step 4, RACK_update_reo_wnd (). @p dsack tells whether the latest ACK carried a
+// D-SACK block. The window is "min(RACK.reo_wnd_mult * RACK.min_RTT / 4, SRTT)", and zero without a
+// measurement of either.
+static uint32_t tcp_out_rack_reo_wnd(TcpOutIo *io, embed_bool dsack)
+{
+    // "If RACK.dsack_round is not None AND SND.UNA >= RACK.dsack_round: RACK.dsack_round = None"
+    if ((io->ctl.rack_flags & IDEMIP_TCP_RACK_DSACK_ROUND) != 0u &&
+        (int32_t)(io->vars.snd_una - io->ctl.rack_dsack_round) >= 0)
+    {
+        io->ctl.rack_flags &= (uint8_t)~IDEMIP_TCP_RACK_DSACK_ROUND;
+    }
+    const embed_bool recovering = tcp_out_rack_recovering(io);
+    const embed_bool exiting =
+        ((io->ctl.rack_flags & IDEMIP_TCP_RACK_RECOVERY) != 0u && !recovering) ? EMBED_TRUE : EMBED_FALSE;
+    io->ctl.rack_flags = (uint8_t)(recovering ? (io->ctl.rack_flags | IDEMIP_TCP_RACK_RECOVERY)
+                                              : (io->ctl.rack_flags & ~IDEMIP_TCP_RACK_RECOVERY));
+    if ((io->ctl.rack_flags & IDEMIP_TCP_RACK_DSACK_ROUND) == 0u && dsack)
+    {
+        // "RACK.dsack_round = SND.NXT RACK.reo_wnd_mult += 1 RACK.reo_wnd_persist = 16"
+        io->ctl.rack_dsack_round = io->vars.snd_nxt;
+        io->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_DSACK_ROUND;
+        if (io->ctl.rack_reo_mult < 0xFFu)
+        {
+            io->ctl.rack_reo_mult++;
+        }
+        io->ctl.rack_reo_persist = (uint8_t)IDEMIP_TCP_RACK_REO_PERSIST;
+    }
+    else if (exiting)
+    {
+        // "RACK.reo_wnd_persist -= 1 If RACK.reo_wnd_persist <= 0: RACK.reo_wnd_mult = 1"
+        if (io->ctl.rack_reo_persist != 0u)
+        {
+            io->ctl.rack_reo_persist--;
+        }
+        if (io->ctl.rack_reo_persist == 0u)
+        {
+            io->ctl.rack_reo_mult = 1u;
+        }
+    }
+    // "If RACK.reordering_seen is FALSE: If in Fast or RTO recovery: Return 0 Else if RACK.segs_sacked >=
+    // DupThresh: Return 0"
+    if ((io->ctl.rack_flags & IDEMIP_TCP_RACK_REORDERING) == 0u &&
+        (recovering || tcp_out_rack_segs_sacked(io) >= (uint8_t)IDEMIP_TCP_DUPACK_THRESH))
+    {
+        return 0u;
+    }
+    const uint32_t min_rtt = ((io->ctl.rack_flags & IDEMIP_TCP_RACK_MIN_RTT) != 0u) ? io->ctl.rack_min_rtt : 0u;
+    const uint64_t wnd = ((uint64_t)io->ctl.rack_reo_mult * (uint64_t)min_rtt) >> 2;
+    // Explicit cast narrows the window, which the test holds at or below SRTT.
+    return (wnd < (uint64_t)io->ctl.srtt) ? (uint32_t)wnd : io->ctl.srtt;
+}
+
+// RFC 6298 (5.1) and (5.6): the RTO, as rtx_arm and rtx_expire set it, from @p now.
+static uint32_t tcp_out_rto_at(const TcpOutIo *io, uint32_t now)
+{
+    return tcp_out_deadline(now, (io->ctl.rto != 0u) ? io->ctl.rto : (uint32_t)IDEMIP_TCP_RTO_INIT_MS);
+}
+
+// RFC 8985 sec 7.2. "The sender SHOULD start or restart a loss probe PTO timer after transmitting new
+// data (that was not itself a loss probe) or upon receiving an ACK that cumulatively acknowledges new
+// data unless it is already in fast recovery, RTO recovery, or segments have been SACKed". The interval
+// is TLP_calc_PTO (). sec 8: "When arming a RACK reordering timer or TLP PTO timer, the sender SHOULD
+// cancel any other pending timers." The return tells whether the PTO runs.
+static embed_bool tcp_out_tlp_arm(TcpOutIo *io)
+{
+    if (io->vars.snd_nxt == io->vars.snd_una || tcp_out_rack_recovering(io) || tcp_out_rack_segs_sacked(io) != 0u)
+    {
+        return EMBED_FALSE;
+    }
+    const uint32_t now = io->timer_args.now_ms;
+    // "If SRTT is available: PTO = 2 * SRTT If FlightSize is one segment: PTO += TLP.max_ack_delay Else:
+    // PTO = 1 sec"
+    uint64_t pto = (uint64_t)IDEMIP_TCP_TLP_PTO_INIT_MS;
+    if (io->ctl.srtt != 0u)
+    {
+        pto = (uint64_t)io->ctl.srtt << 1;
+        if (io->ctl.rack_count == 1u)
+        {
+            pto += (uint64_t)IDEMIP_TCP_TLP_MAX_ACK_DELAY_MS;
+        }
+    }
+    // "If Now() + PTO > TCP_RTO_expiration(): PTO = TCP_RTO_expiration() - Now()"
+    const uint32_t rto_at = (io->ctl.rtx_deadline != TCP_OUT_RTX_OFF) ? io->ctl.rtx_deadline : tcp_out_rto_at(io, now);
+    const int32_t until = (int32_t)(rto_at - now);
+    uint32_t wait = 0u; // an RTO that is due already takes the PTO with it
+    if (until > 0)
+    {
+        // Explicit cast widens the positive interval to its unsigned width.
+        const uint64_t cap = (uint64_t)until;
+        // Explicit cast narrows the interval, which the test holds at or below the RTO's.
+        wait = (uint32_t)((pto < cap) ? pto : cap);
+    }
+    io->ctl.rack_deadline = tcp_out_deadline(now, wait);
+    io->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_PTO;
+    io->ctl.rtx_deadline = TCP_OUT_RTX_OFF;
+    return EMBED_TRUE;
+}
+
+// RFC 8985 sec 6.3, RACK_mark_losses_on_RTO (). RFC 2018 comes first: "After a retransmit timeout the
+// data sender SHOULD turn off all of the SACKed bits". sec 7.1 resets TLP at "RTO recovery", and the
+// RTO takes the place of the RACK timer. rtx_expire sets recover before this, so the window is the one
+// RTO recovery takes.
+static void tcp_out_rack_rto(TcpOutIo *io)
+{
+    if (!tcp_out_rack_on(io))
+    {
+        return;
+    }
+    tcp_out_rack_begin(io);
+    io->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_NONE;
+    io->ctl.rack_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+    io->ctl.rack_flags &= (uint8_t)~(IDEMIP_TCP_RACK_TLP | IDEMIP_TCP_RACK_TLP_RETRANS);
+    uint8_t slot = io->ctl.rack_head;
+    for (uint8_t left = io->ctl.rack_count; left != 0u; left--)
+    {
+        io->ctl.rack_seg_flags[slot] &= (uint8_t)~IDEMIP_TCP_RACK_SEG_SACKED;
+        slot = io->ctl.rack_seg_next[slot];
+    }
+    const uint32_t now = io->timer_args.now_ms;
+    const uint64_t wait = (uint64_t)io->ctl.rack_rtt + (uint64_t)tcp_out_rack_reo_wnd(io, EMBED_FALSE);
+    slot = io->ctl.rack_head;
+    for (uint8_t left = io->ctl.rack_count; left != 0u; left--)
+    {
+        // "If SEG.SEQ == SND.UNA OR Segment.xmit_ts + RACK.rtt + RACK.reo_wnd - Now() <= 0: Segment.lost =
+        // TRUE"
+        if (slot == io->ctl.rack_head || (uint64_t)(now - io->ctl.rack_seg_ts[slot]) >= wait)
+        {
+            io->ctl.rack_seg_flags[slot] |= (uint8_t)IDEMIP_TCP_RACK_SEG_LOST;
+            io->res.rack_lost = EMBED_TRUE;
+        }
+        slot = io->ctl.rack_seg_next[slot];
+    }
+}
+#endif
+
 // RFC 5681 sec 3.1's three-way table for IW: "If SMSS > 2190 bytes: IW = 2 * SMSS bytes and MUST NOT
 // be more than 2 segments. If (SMSS > 1095 bytes) and (SMSS <= 2190 bytes): IW = 3 * SMSS bytes and
 // MUST NOT be more than 3 segments. if SMSS <= 1095 bytes: IW = 4 * SMSS bytes and MUST NOT be more
@@ -497,6 +791,12 @@ void idemip_tcp_out_send(uint8_t *work)
     {
         u = 0u;
     }
+#if IDEMIP_ENABLE_TCP_RACK
+    if (tcp_out_rack_full(io))
+    {
+        u = 0u; // no slot of the RFC 8985 table can hold the time of a new segment
+    }
+#endif
     io->res.usable = u;
 
     uint32_t d = io->send_args.queued;
@@ -686,7 +986,13 @@ void idemip_tcp_out_rtx_arm(uint8_t *work)
         }
         io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_SYN_RTX;
     }
-    if (io->ctl.rtx_deadline == TCP_OUT_RTX_OFF)
+    embed_bool idle = (io->ctl.rtx_deadline == TCP_OUT_RTX_OFF) ? EMBED_TRUE : EMBED_FALSE;
+#if IDEMIP_ENABLE_TCP_RACK
+    // RFC 8985 sec 8: the RACK reordering timer, the TLP PTO and the RTO "are mutually exclusive". A
+    // pending RACK timer stands in for the RTO, and each path that stops it sets the RTO.
+    idle = (idle && io->ctl.rack_timer == (uint8_t)IDEMIP_TCP_RACK_TIMER_NONE) ? EMBED_TRUE : EMBED_FALSE;
+#endif
+    if (idle)
     {
         io->ctl.rtx_deadline = tcp_out_deadline(io->timer_args.now_ms, io->ctl.rto);
     }
@@ -710,6 +1016,11 @@ void idemip_tcp_out_rtx_stop(uint8_t *work)
     io->ctl.rtx_deadline = TCP_OUT_RTX_OFF;
     io->ctl.nrtx = 0u;
     io->ctl.backoff = 0u;
+#if IDEMIP_ENABLE_TCP_RACK
+    // With no data outstanding, no segment waits for the RACK reordering timer or a loss probe.
+    io->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_NONE;
+    io->ctl.rack_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+#endif
     io->status = IDEMIP_OK;
 }
 
@@ -757,6 +1068,7 @@ void idemip_tcp_out_rtx_expire(uint8_t *work)
     io->status = IDEMIP_ERR;
     io->res.r1 = EMBED_FALSE;
     io->res.r2 = EMBED_FALSE;
+    io->res.rack_lost = EMBED_FALSE;
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || io->timer_args.smss == 0u)
     {
         return;
@@ -779,6 +1091,9 @@ void idemip_tcp_out_rtx_expire(uint8_t *work)
     io->ctl.flags = (uint16_t)((io->ctl.flags | IDEMIP_TCP_CTL_RECOVER_SET) &
                                ~(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RESCUE_SET));
     io->ctl.sacked_count = 0u;
+#if IDEMIP_ENABLE_TCP_RACK
+    tcp_out_rack_rto(io);
+#endif
     tcp_out_cwr_owed(io);
     if (io->ctl.rto == 0u)
     {
@@ -958,6 +1273,22 @@ static uint32_t tcp_out_hole_end(const TcpOutBoard *board, uint32_t at, uint32_t
     return end;
 }
 
+#if IDEMIP_ENABLE_TCP_PRR || IDEMIP_ENABLE_TCP_RACK
+// The SACKed octets of the scoreboard. tcp_in keeps the ranges disjoint.
+static uint32_t tcp_out_board_sacked(const TcpOutBoard *board)
+{
+    uint32_t sacked = 0u;
+    for (uint8_t i = 0u; i < board->count; i++)
+    {
+        sacked += board->hi[i] - board->lo[i];
+    }
+    return sacked;
+}
+#endif
+
+// RFC 8985 sec 9.2: "the algorithm [RFC6675] MUST NOT be used with RACK-TLP". IsLost (), SetPipe (),
+// NextSeg () and the rescue exist only without IDEMIP_ENABLE_TCP_RACK.
+#if !IDEMIP_ENABLE_TCP_RACK
 // IsLost (SeqNum) for the unSACKed octet at offset @p at: "The routine returns true when either
 // DupThresh discontiguous SACKed sequences have arrived above 'SeqNum' or more than (DupThresh - 1) *
 // SMSS bytes with sequence numbers greater than 'SeqNum' have been SACKed." Each octet of one hole has
@@ -1038,6 +1369,7 @@ static embed_bool tcp_out_sack_hole(TcpOutIo *io, const TcpOutBoard *board, uint
     }
     return EMBED_FALSE;
 }
+#endif
 
 // NextSeg () rule (2): "If no sequence number 'S2' per rule (1) exists but there exists available
 // unsent data and the receiver's advertised window allows, the sequence range of one segment of up to
@@ -1048,6 +1380,12 @@ static embed_bool tcp_out_sack_unsent(TcpOutIo *io, uint32_t smss)
     uint32_t len = (edge < 0x80000000u) ? edge : 0u; // SND.NXT past the offered window leaves none
     len = (io->send_args.queued < len) ? io->send_args.queued : len;
     len = (smss < len) ? smss : len;
+#if IDEMIP_ENABLE_TCP_RACK
+    if (tcp_out_rack_full(io))
+    {
+        len = 0u; // no slot of the RFC 8985 table can hold the time of a new segment
+    }
+#endif
     if (len == 0u)
     {
         return EMBED_FALSE;
@@ -1058,6 +1396,7 @@ static embed_bool tcp_out_sack_unsent(TcpOutIo *io, uint32_t smss)
     return EMBED_TRUE;
 }
 
+#if !IDEMIP_ENABLE_TCP_RACK
 // NextSeg () rule (4), the rescue: "If HighACK is greater than RescueRxt (or RescueRxt is undefined),
 // then one segment of up to SMSS octets that MUST include the highest outstanding unSACKed sequence
 // number SHOULD be returned, and RescueRxt set to RecoveryPoint. HighRxt MUST NOT be updated."
@@ -1091,21 +1430,12 @@ static void tcp_out_sack_rescue(TcpOutIo *io, const TcpOutBoard *board, uint32_t
     io->ctl.rescue_rxt = io->ctl.recover;
     io->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RESCUE_SET;
 }
+#endif
 
 #if IDEMIP_ENABLE_TCP_PRR
 // --- RFC 9937, Proportional Rate Reduction ----------------------------------
 
-// The SACKed octets of the scoreboard. tcp_in keeps the ranges disjoint.
-static uint32_t tcp_out_board_sacked(const TcpOutBoard *board)
-{
-    uint32_t sacked = 0u;
-    for (uint8_t i = 0u; i < board->count; i++)
-    {
-        sacked += board->hi[i] - board->lo[i];
-    }
-    return sacked;
-}
-
+#if !IDEMIP_ENABLE_TCP_RACK
 // The offset of the octet after the highest hole that IsLost () marks, or 0 when it marks none. IsLost
 // () counts the ranges above an octet, so a hole that it marks has each lower hole marked too.
 static uint32_t tcp_out_lost_end(const TcpOutBoard *board, uint32_t smss)
@@ -1124,6 +1454,7 @@ static uint32_t tcp_out_lost_end(const TcpOutBoard *board, uint32_t smss)
     }
     return lost_end;
 }
+#endif
 
 // RFC 9937 sec 6.2: "With SACK, DeliveredData can be computed precisely as the change in SND.UNA, plus
 // the signed change in quantity of data marked SACKed in the scoreboard." This is that sum between the
@@ -1206,18 +1537,17 @@ static void tcp_out_prr_step(TcpOutIo *io, uint32_t delivered, uint32_t inflight
 // "inflight, the bytes cumulatively acknowledged in the ACK triggering recovery, the bytes SACKed in the
 // ACK triggering recovery, and the bytes between SND.UNA and SND.NXT that have been marked lost". That
 // sum is the unSACKed octets from SND.UNA to SND.NXT before the ACK, which the record holds. The ACK
-// shows a loss, so it is not a SafeACK.
-static void tcp_out_prr_begin(TcpOutIo *io, const TcpOutBoard *board)
+// shows a loss, so it is not a SafeACK. @p inflight is the estimate of the loss detection in use.
+static void tcp_out_prr_begin(TcpOutIo *io, uint32_t inflight)
 {
-    const uint32_t smss = io->timer_args.smss;
     io->ctl.prr_delivered = 0u;
     io->ctl.prr_out = 0u;
     const uint32_t before = io->vars.snd_nxt - io->ctl.prr_prev_una;
     io->ctl.prr_recover_fs = (before > io->ctl.prr_prev_sacked) ? (before - io->ctl.prr_prev_sacked) : 0u;
-    io->ctl.prr_lost_end = io->vars.snd_una + tcp_out_lost_end(board, smss);
-    tcp_out_prr_step(io, tcp_out_prr_delta(io), tcp_out_pipe(board, 0u, smss), EMBED_FALSE);
+    tcp_out_prr_step(io, tcp_out_prr_delta(io), inflight, EMBED_FALSE);
 }
 
+#if !IDEMIP_ENABLE_TCP_RACK
 // RFC 9937 sec 6.2 on each later ACK: "if (DeliveredData is 0) Return". inflight is the RFC 6675 pipe,
 // which the section permits. SafeACK holds when "SND.UNA advances and no further loss indicated", and
 // a further loss is a rise of the highest octet that IsLost () marks. Out of a recovery, and on a
@@ -1248,7 +1578,9 @@ static void tcp_out_prr_ack(TcpOutIo *io)
                      (advanced && !further) ? EMBED_TRUE : EMBED_FALSE);
 }
 #endif
+#endif
 
+#if !IDEMIP_ENABLE_TCP_RACK
 // RFC 6675 sec 5, an ACK that is a duplicate acknowledgment by sec 2. "If the incoming ACK is a
 // duplicate acknowledgment per the definition in Section 2 (regardless of its status as a cumulative
 // acknowledgment), and the TCP is not currently in loss recovery, the TCP MUST increase DupAcks by one".
@@ -1290,7 +1622,8 @@ static void tcp_out_sack_dupack(TcpOutIo *io)
     const uint32_t floor2 = smss << 1;
     io->ctl.ssthresh = (half > floor2) ? half : floor2;
 #if IDEMIP_ENABLE_TCP_PRR
-    tcp_out_prr_begin(io, &board);
+    io->ctl.prr_lost_end = io->vars.snd_una + tcp_out_lost_end(&board, smss);
+    tcp_out_prr_begin(io, tcp_out_pipe(&board, 0u, smss));
 #else
     io->ctl.cwnd = io->ctl.ssthresh;
 #endif
@@ -1311,6 +1644,612 @@ static void tcp_out_sack_dupack(TcpOutIo *io)
 #endif
     tcp_out_cwr_owed(io);
     tcp_out_pmtu_lost(io, EMBED_FALSE);
+}
+#endif
+
+#if IDEMIP_ENABLE_TCP_RACK
+// --- RFC 8985, RACK-TLP on the scoreboard -----------------------------------
+
+// The offset above SND.UNA of the sequence number @p seq, or zero for one at or below it.
+static uint32_t tcp_out_rack_off(const TcpOutIo *io, uint32_t seq)
+{
+    return ((int32_t)(seq - io->vars.snd_una) > 0) ? (seq - io->vars.snd_una) : 0u;
+}
+
+// The SACKed octets of [lo, hi), offsets above SND.UNA.
+static uint32_t tcp_out_rack_sacked_in(const TcpOutBoard *board, uint32_t lo, uint32_t hi)
+{
+    uint32_t sacked = 0u;
+    for (uint8_t i = 0u; i < board->count; i++)
+    {
+        const uint32_t from = (board->lo[i] > lo) ? board->lo[i] : lo;
+        const uint32_t to = (board->hi[i] < hi) ? board->hi[i] : hi;
+        if (to > from)
+        {
+            sacked += to - from;
+        }
+    }
+    return sacked;
+}
+
+// The first octet of [lo, hi) that no range holds, or @p hi. tcp_in joins the ranges that touch, so the
+// right edge of a range is in no other range, and one pass finds it.
+static uint32_t tcp_out_rack_unsacked(const TcpOutBoard *board, uint32_t lo, uint32_t hi)
+{
+    uint32_t at = lo;
+    for (uint8_t i = 0u; i < board->count; i++)
+    {
+        if (board->lo[i] <= at && at < board->hi[i])
+        {
+            at = board->hi[i];
+        }
+    }
+    return (at < hi) ? at : hi;
+}
+
+// RFC 9937 sec 6.2: "SACK-enabled connections using RACK-TLP loss detection [RFC8985] or other loss
+// detection algorithms MUST calculate inflight by starting with SND.NXT - SND.UNA, subtracting out
+// bytes SACKed in the scoreboard, subtracting out bytes marked lost in the scoreboard, and adding bytes
+// in the scoreboard that have been retransmitted since they were last marked lost." A retransmission
+// clears the loss mark of its segment, so the sum counts it once. A segment that RACK marked SACKed
+// counts as SACKed, with a range or without.
+static uint32_t tcp_out_rack_inflight(const TcpOutIo *io, const TcpOutBoard *board)
+{
+    uint32_t out = board->flight - tcp_out_board_sacked(board);
+    uint8_t slot = io->ctl.rack_head;
+    uint32_t start = io->ctl.rack_first_seq;
+    for (uint8_t left = io->ctl.rack_count; left != 0u; left--)
+    {
+        if ((io->ctl.rack_seg_flags[slot] & (IDEMIP_TCP_RACK_SEG_LOST | IDEMIP_TCP_RACK_SEG_SACKED)) != 0u)
+        {
+            const uint32_t lo = tcp_out_rack_off(io, start);
+            const uint32_t hi = tcp_out_rack_off(io, io->ctl.rack_seg_end[slot]);
+            const uint32_t gone = (hi - lo) - tcp_out_rack_sacked_in(board, lo, hi);
+            out = (out > gone) ? (out - gone) : 0u;
+        }
+        start = io->ctl.rack_seg_end[slot];
+        slot = io->ctl.rack_seg_next[slot];
+    }
+    return out;
+}
+
+// The next retransmission: the lowest segment that RACK marked lost, from its first unSACKed octet, up
+// to @p smss octets and inside the unSACKed run. The return is false with no such segment.
+static embed_bool tcp_out_rack_next(TcpOutIo *io, const TcpOutBoard *board, uint32_t smss)
+{
+    uint8_t slot = io->ctl.rack_head;
+    uint32_t start = io->ctl.rack_first_seq;
+    for (uint8_t left = io->ctl.rack_count; left != 0u; left--)
+    {
+        const uint32_t lo = tcp_out_rack_off(io, start);
+        const uint32_t hi = tcp_out_rack_off(io, io->ctl.rack_seg_end[slot]);
+        const uint32_t at = tcp_out_rack_unsacked(board, lo, hi);
+        if ((io->ctl.rack_seg_flags[slot] & IDEMIP_TCP_RACK_SEG_LOST) != 0u && at < hi)
+        {
+            uint32_t next = 0u;
+            uint32_t end = tcp_out_hole_end(board, at, &next);
+            end = (end < hi) ? end : hi;
+            io->res.seg_seq = io->vars.snd_una + at;
+            io->res.seg_len = ((end - at) < smss) ? (end - at) : smss;
+            return EMBED_TRUE;
+        }
+        start = io->ctl.rack_seg_end[slot];
+        slot = io->ctl.rack_seg_next[slot];
+    }
+    return EMBED_FALSE;
+}
+
+// A segment that the ACK delivers: at or below SND.UNA, or held whole by a range of the scoreboard, and
+// not delivered by an earlier ACK. @p start is its first octet.
+static embed_bool tcp_out_rack_newly(const TcpOutIo *io, const TcpOutBoard *board, uint8_t slot, uint32_t start)
+{
+    if ((io->ctl.rack_seg_flags[slot] & IDEMIP_TCP_RACK_SEG_SACKED) != 0u)
+    {
+        return EMBED_FALSE;
+    }
+    const uint32_t lo = tcp_out_rack_off(io, start);
+    const uint32_t hi = tcp_out_rack_off(io, io->ctl.rack_seg_end[slot]);
+    return (tcp_out_rack_sacked_in(board, lo, hi) == hi - lo) ? EMBED_TRUE : EMBED_FALSE;
+}
+
+// RFC 8985 sec 6.2 step 1: "Use the RTT measurements obtained via [RFC6298] or [RFC7323] to update the
+// estimated minimum RTT in RACK.min_RTT. The sender SHOULD track a windowed min-filtered estimate of
+// recent RTT measurements". The measurement is that of the latest segment that the ACK delivers and that
+// never went again, which RFC 6298 sec 3's Karn's algorithm permits. A minimum older than
+// IDEMIP_TCP_RACK_MIN_RTT_WIN_MS gives way to the next measurement.
+static void tcp_out_rack_min_rtt(TcpOutIo *io, const TcpOutBoard *board, uint32_t now)
+{
+    embed_bool have = EMBED_FALSE;
+    uint32_t latest = 0u;
+    uint8_t slot = io->ctl.rack_head;
+    uint32_t start = io->ctl.rack_first_seq;
+    for (uint8_t left = io->ctl.rack_count; left != 0u; left--)
+    {
+        const uint32_t ts = io->ctl.rack_seg_ts[slot];
+        if ((io->ctl.rack_seg_flags[slot] & IDEMIP_TCP_RACK_SEG_RETRANS) == 0u &&
+            tcp_out_rack_newly(io, board, slot, start) && (!have || (int32_t)(ts - latest) > 0))
+        {
+            latest = ts;
+            have = EMBED_TRUE;
+        }
+        start = io->ctl.rack_seg_end[slot];
+        slot = io->ctl.rack_seg_next[slot];
+    }
+    if (!have)
+    {
+        return;
+    }
+    const uint32_t sample = now - latest;
+    io->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_RTT_SAMPLE;
+    if ((io->ctl.rack_flags & IDEMIP_TCP_RACK_MIN_RTT) == 0u || sample <= io->ctl.rack_min_rtt ||
+        (now - io->ctl.rack_min_rtt_ms) > (uint32_t)IDEMIP_TCP_RACK_MIN_RTT_WIN_MS)
+    {
+        io->ctl.rack_min_rtt = sample;
+        io->ctl.rack_min_rtt_ms = now;
+        io->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_MIN_RTT;
+    }
+}
+
+// RFC 8985 sec 6.2 steps 2 and 3 on each segment that the ACK delivers, in ascending order of
+// Segment.end_seq. Step 2 processes them "in ascending order of Segment.xmit_ts", so RACK.rtt takes the
+// sample of the latest one sent that passes its checks. The segments at or below SND.UNA leave the list.
+static void tcp_out_rack_deliver(TcpOutIo *io, const TcpOutBoard *board, uint32_t now)
+{
+    embed_bool have = EMBED_FALSE;
+    uint32_t best_ts = 0u;
+    uint32_t best_end = 0u;
+    uint8_t slot = io->ctl.rack_head;
+    uint32_t start = io->ctl.rack_first_seq;
+    for (uint8_t left = io->ctl.rack_count; left != 0u; left--)
+    {
+        const uint32_t end = io->ctl.rack_seg_end[slot];
+        const uint32_t ts = io->ctl.rack_seg_ts[slot];
+        const uint8_t marks = io->ctl.rack_seg_flags[slot];
+        if (tcp_out_rack_newly(io, board, slot, start))
+        {
+            io->ctl.rack_seg_flags[slot] |= (uint8_t)IDEMIP_TCP_RACK_SEG_SACKED;
+            // Step 3: "If Segment.end_seq > RACK.fack: RACK.fack = Segment.end_seq Else if Segment.end_seq <
+            // RACK.fack AND Segment.retransmitted is FALSE: RACK.reordering_seen = TRUE". The segment that
+            // ends at RACK.fack is delivered already, so a newly delivered one not above it is below it.
+            if ((int32_t)(end - io->ctl.rack_fack) > 0)
+            {
+                io->ctl.rack_fack = end;
+            }
+            else if ((marks & IDEMIP_TCP_RACK_SEG_RETRANS) == 0u)
+            {
+                io->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_REORDERING;
+            }
+            // Step 2: "If Segment.retransmitted is TRUE: If ACK.ts_option.echo_reply < Segment.xmit_ts:
+            // Continue If rtt < RACK.min_rtt: Continue"
+            const embed_bool resent = ((marks & IDEMIP_TCP_RACK_SEG_RETRANS) != 0u) ? EMBED_TRUE : EMBED_FALSE;
+            const embed_bool stale =
+                (io->rack_args.ts && (int32_t)(io->rack_args.tsecr - ts) < 0) ||
+                ((io->ctl.rack_flags & IDEMIP_TCP_RACK_MIN_RTT) != 0u && (now - ts) < io->ctl.rack_min_rtt);
+            if ((!resent || !stale) && (!have || tcp_out_rack_after(ts, end, best_ts, best_end)))
+            {
+                best_ts = ts;
+                best_end = end;
+                have = EMBED_TRUE;
+            }
+        }
+        start = end;
+        slot = io->ctl.rack_seg_next[slot];
+    }
+    while (io->ctl.rack_count != 0u && (int32_t)(io->vars.snd_una - io->ctl.rack_seg_end[io->ctl.rack_head]) >= 0)
+    {
+        const uint8_t gone = io->ctl.rack_head;
+        io->ctl.rack_first_seq = io->ctl.rack_seg_end[gone];
+        io->ctl.rack_head = io->ctl.rack_seg_next[gone];
+        io->ctl.rack_seg_flags[gone] = 0u;
+        io->ctl.rack_count--;
+    }
+    if (!have)
+    {
+        return;
+    }
+    // "RACK.rtt = rtt If RACK_sent_after(Segment.xmit_ts, Segment.end_seq RACK.xmit_ts, RACK.end_seq):
+    // RACK.xmit_ts = Segment.xmit_ts RACK.end_seq = Segment.end_seq"
+    io->ctl.rack_rtt = now - best_ts;
+    if ((io->ctl.rack_flags & IDEMIP_TCP_RACK_SEEN) == 0u ||
+        tcp_out_rack_after(best_ts, best_end, io->ctl.rack_xmit_ts, io->ctl.rack_end_seq))
+    {
+        io->ctl.rack_xmit_ts = best_ts;
+        io->ctl.rack_end_seq = best_end;
+        io->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_SEEN;
+    }
+}
+
+// RFC 8985 sec 6.2 step 5, RACK_detect_loss (), with step 4 first. The return is the timeout of the
+// reordering timer, zero for none, and the TCP_OUT_RACK_MARKED bits tell what took the loss mark.
+static uint32_t tcp_out_rack_detect(TcpOutIo *io, embed_bool dsack, uint8_t *marked)
+{
+    const uint32_t reo_wnd = tcp_out_rack_reo_wnd(io, dsack);
+    if ((io->ctl.rack_flags & IDEMIP_TCP_RACK_SEEN) == 0u)
+    {
+        return 0u;
+    }
+    const uint32_t now = io->timer_args.now_ms;
+    const uint64_t wait = (uint64_t)io->ctl.rack_rtt + (uint64_t)reo_wnd;
+    uint64_t timeout = 0u;
+    uint8_t slot = io->ctl.rack_head;
+    for (uint8_t left = io->ctl.rack_count; left != 0u; left--)
+    {
+        const uint8_t marks = io->ctl.rack_seg_flags[slot];
+        const uint32_t ts = io->ctl.rack_seg_ts[slot];
+        // "For each segment, Segment, not acknowledged yet: If RACK_sent_after(RACK.xmit_ts, RACK.end_seq,
+        // Segment.xmit_ts, Segment.end_seq): remaining = Segment.xmit_ts + RACK.rtt + RACK.reo_wnd -
+        // Now() If remaining <= 0: Segment.lost = TRUE ... Else: timeout = max(remaining, timeout)". A
+        // segment marked lost has the INFINITE_TS of sec 5.2, so no later segment is sent after it.
+        if ((marks & (IDEMIP_TCP_RACK_SEG_SACKED | IDEMIP_TCP_RACK_SEG_LOST)) == 0u &&
+            tcp_out_rack_after(io->ctl.rack_xmit_ts, io->ctl.rack_end_seq, ts, io->ctl.rack_seg_end[slot]))
+        {
+            const uint64_t elapsed = (uint64_t)(now - ts);
+            if (elapsed >= wait)
+            {
+                io->ctl.rack_seg_flags[slot] |= (uint8_t)IDEMIP_TCP_RACK_SEG_LOST;
+                *marked |= (uint8_t)(((marks & IDEMIP_TCP_RACK_SEG_RETRANS) != 0u)
+                                         ? (TCP_OUT_RACK_MARKED | TCP_OUT_RACK_MARKED_RESENT)
+                                         : TCP_OUT_RACK_MARKED);
+            }
+            else if ((wait - elapsed) > timeout)
+            {
+                timeout = wait - elapsed;
+            }
+        }
+        slot = io->ctl.rack_seg_next[slot];
+    }
+    // Explicit cast narrows the timeout, which RACK.rtt and a window of at most SRTT hold below 2^33,
+    // and the clamp holds below 2^32.
+    return (timeout > 0xFFFFFFFFull) ? 0xFFFFFFFFu : (uint32_t)timeout;
+}
+
+// RFC 8985 sec 7.4.2, TLP_process_ack (ACK), on SND.UNA after the ACK.
+static void tcp_out_tlp_ack(TcpOutIo *io)
+{
+    // "If TLP.end_seq is not None AND ACK's ack. number >= TLP.end_seq:"
+    if ((io->ctl.rack_flags & IDEMIP_TCP_RACK_TLP) == 0u || (int32_t)(io->vars.snd_una - io->ctl.tlp_end_seq) < 0)
+    {
+        return;
+    }
+    embed_bool done = EMBED_TRUE;
+    if ((io->ctl.rack_flags & IDEMIP_TCP_RACK_TLP_RETRANS) == 0u)
+    {
+        // "If not TLP.is_retrans: TLP.end_seq = None /* TLP of new data delivered */"
+    }
+    else if (io->rack_args.dsack && io->rack_args.dsack_right == io->ctl.tlp_end_seq)
+    {
+        // "Else if ACK has a DSACK option matching TLP.end_seq: TLP.end_seq = None /* Case 1, above */"
+    }
+    else if ((int32_t)(io->vars.snd_una - io->ctl.tlp_end_seq) > 0)
+    {
+        // "Else If ACK's ack. number > TLP.end_seq: TLP.end_seq = None /* Repaired the single loss */
+        // (Invoke congestion control to react to the loss event the probe has repaired)". The sender
+        // "SHOULD invoke a congestion control response equivalent to a fast recovery": RFC 5681 equation
+        // (4) for ssthresh, and cwnd no larger than ssthresh, where that recovery ends.
+        const uint32_t half = io->timer_args.flight >> 1;
+        const uint32_t floor2 = io->timer_args.smss << 1;
+        io->ctl.ssthresh = (half > floor2) ? half : floor2;
+        io->ctl.cwnd = (io->ctl.cwnd < io->ctl.ssthresh) ? io->ctl.cwnd : io->ctl.ssthresh;
+        tcp_out_cwr_owed(io);
+    }
+    else
+    {
+        // "Else If ACK is a DupAck without any SACK option: TLP.end_seq = None /* Case 2, above */"
+        done = io->rack_args.dupack;
+    }
+    if (done)
+    {
+        io->ctl.rack_flags &= (uint8_t)~(IDEMIP_TCP_RACK_TLP | IDEMIP_TCP_RACK_TLP_RETRANS);
+    }
+}
+
+// The congestion response to the marks of one detection. RFC 8985 sec 9.3: RACK-TLP "only detects
+// losses; it does not modify the congestion control algorithm". Out of a recovery, the first mark starts
+// RFC 6675 sec 5 step (4)'s, with the fast retransmit of (4.3) on the lowest segment marked lost. sec
+// 7.1 resets TLP "when initiating a connection, fast recovery, or RTO recovery". In a recovery without
+// PRR, "when RACK-TLP detects a lost retransmission, the congestion control MUST trigger an additional
+// congestion response". RFC 9937 paces the window of a fast recovery, so only RTO
+// recovery takes that response with IDEMIP_ENABLE_TCP_PRR.
+static void tcp_out_rack_respond(TcpOutIo *io, const TcpOutBoard *board, uint8_t marked)
+{
+    if (marked == 0u)
+    {
+        return;
+    }
+    io->res.rack_lost = EMBED_TRUE;
+    const uint32_t smss = io->timer_args.smss;
+    const uint32_t half = io->timer_args.flight >> 1;
+    const uint32_t floor2 = smss << 1;
+    const uint32_t ssthresh = (half > floor2) ? half : floor2;
+    if (tcp_out_rack_recovering(io))
+    {
+#if IDEMIP_ENABLE_TCP_PRR
+        const embed_bool paced = ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u) ? EMBED_TRUE : EMBED_FALSE;
+#else
+        const embed_bool paced = EMBED_FALSE;
+#endif
+        if ((marked & TCP_OUT_RACK_MARKED_RESENT) != 0u && !paced)
+        {
+            io->ctl.ssthresh = ssthresh;
+            io->ctl.cwnd = (io->ctl.cwnd < ssthresh) ? io->ctl.cwnd : ssthresh;
+            io->ctl.recover = io->vars.snd_nxt - 1u;
+            tcp_out_cwr_owed(io);
+        }
+        return;
+    }
+    // (4.1) "RecoveryPoint = HighData"
+    io->ctl.recover = io->vars.snd_nxt - 1u;
+    io->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_RECOVER_SET | IDEMIP_TCP_CTL_RECOVERY);
+    io->ctl.ssthresh = ssthresh;
+    io->ctl.rack_flags &= (uint8_t)~(IDEMIP_TCP_RACK_TLP | IDEMIP_TCP_RACK_TLP_RETRANS);
+#if IDEMIP_ENABLE_TCP_PRR
+    tcp_out_prr_begin(io, tcp_out_rack_inflight(io, board));
+#else
+    io->ctl.cwnd = ssthresh;
+#endif
+    if (tcp_out_rack_next(io, board, smss))
+    {
+        io->res.fast_rtx = EMBED_TRUE;
+#if IDEMIP_ENABLE_TCP_PRR
+        io->ctl.prr_out += io->res.seg_len; // RFC 9937 sec 6.3: "prr_out += (data sent)"
+#endif
+    }
+    tcp_out_cwr_owed(io);
+    tcp_out_pmtu_lost(io, EMBED_FALSE);
+}
+
+// The timers after a detection. RFC 8985 sec 6.2 step 5: "If timeout != 0 Arm the RACK timer to call
+// RACK_detect_loss_and_arm_timer() after timeout". Else sec 7.2's PTO, where @p acked names an ACK that
+// "cumulatively acknowledges new data", or a PTO that runs already. Else the RTO, while data is
+// outstanding. sec 8: "When arming a RACK reordering timer or TLP PTO timer, the sender SHOULD cancel
+// any other pending timers."
+static void tcp_out_rack_arm(TcpOutIo *io, uint32_t timeout, embed_bool acked)
+{
+    const uint32_t now = io->timer_args.now_ms;
+    if (timeout != 0u)
+    {
+        io->ctl.rack_deadline = tcp_out_deadline(now, timeout);
+        io->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_REO;
+        io->ctl.rtx_deadline = TCP_OUT_RTX_OFF;
+        return;
+    }
+    const embed_bool probe = (io->ctl.rack_timer == (uint8_t)IDEMIP_TCP_RACK_TIMER_PTO) ? EMBED_TRUE : EMBED_FALSE;
+    const uint32_t deadline = io->ctl.rack_deadline;
+    io->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_NONE;
+    io->ctl.rack_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+    if ((acked || probe) && tcp_out_tlp_arm(io) && !acked)
+    {
+        io->ctl.rack_deadline = deadline; // the PTO that runs keeps its deadline
+    }
+    if (io->ctl.rack_timer == (uint8_t)IDEMIP_TCP_RACK_TIMER_NONE && io->vars.snd_nxt != io->vars.snd_una &&
+        io->ctl.rtx_deadline == TCP_OUT_RTX_OFF)
+    {
+        io->ctl.rtx_deadline = tcp_out_rto_at(io, now);
+    }
+}
+
+// RFC 8985 sec 7.3, TLP_send_probe (). "If TLP.end_seq is None and Sender has taken a new RTT sample
+// since last probe or the start of connection". The probe is "the lowest-sequence unsent Segment" where
+// one "exists and fits the peer receive window limit" and a slot of the table is free, else "the
+// highest-sequence Segment sent". The entry records the probe: the sender "MUST follow the RACK
+// transmission procedures" of sec 6.1 "upon sending either a retransmission or a new data loss probe."
+static void tcp_out_tlp_probe(TcpOutIo *io)
+{
+    if ((io->ctl.rack_flags & IDEMIP_TCP_RACK_TLP) != 0u || (io->ctl.rack_flags & IDEMIP_TCP_RACK_RTT_SAMPLE) == 0u ||
+        io->ctl.rack_count == 0u)
+    {
+        return;
+    }
+    const uint32_t now = io->timer_args.now_ms;
+    const uint32_t smss = io->timer_args.smss;
+    const uint32_t tail_end = io->ctl.rack_seg_end[io->ctl.rack_tail];
+    const uint32_t edge = tcp_out_from(io->vars.snd_una + io->vars.snd_wnd, io->vars.snd_nxt);
+    const uint32_t room = (edge < 0x80000000u) ? edge : 0u;
+    const uint32_t len = (io->send_args.queued < smss) ? io->send_args.queued : smss;
+    const uint8_t slot = tcp_out_rack_free(io);
+    io->ctl.rack_flags &= (uint8_t)~IDEMIP_TCP_RACK_TLP_RETRANS;
+    if (len != 0u && len <= room && slot != TCP_OUT_RACK_SLOTS && tail_end == io->vars.snd_nxt)
+    {
+        tcp_out_rack_append(io, slot, io->vars.snd_nxt, io->vars.snd_nxt + len, now);
+        io->res.seg_seq = io->vars.snd_nxt;
+        io->res.seg_len = len;
+        io->res.seg_new = EMBED_TRUE;
+        io->ctl.tlp_end_seq = io->vars.snd_nxt + len;
+    }
+    else
+    {
+        // "Segment = send buffer segment ending at SND.NXT". The segment is the last one of the list, up
+        // to SMSS octets of it, and not below SND.UNA.
+        uint32_t start = io->ctl.rack_first_seq;
+        uint8_t walk = io->ctl.rack_head;
+        while (walk != io->ctl.rack_tail)
+        {
+            start = io->ctl.rack_seg_end[walk];
+            walk = io->ctl.rack_seg_next[walk];
+        }
+        const uint32_t from = ((int32_t)(io->vars.snd_una - start) > 0) ? io->vars.snd_una : start;
+        const uint32_t unacked = tail_end - from;
+        const uint32_t sent = (unacked < smss) ? unacked : smss;
+        tcp_out_rack_resent(io, tail_end - sent, tail_end, now);
+        io->res.seg_seq = tail_end - sent;
+        io->res.seg_len = sent;
+        io->ctl.tlp_end_seq = io->vars.snd_nxt;
+        io->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_TLP_RETRANS;
+    }
+    io->ctl.rack_flags = (uint8_t)((io->ctl.rack_flags | IDEMIP_TCP_RACK_TLP) & ~IDEMIP_TCP_RACK_RTT_SAMPLE);
+    io->res.tlp = EMBED_TRUE;
+}
+#endif
+
+// RFC 8985 sec 6.1 on a data segment that went out: [rack_args.seq, rack_args.seq + rack_args.len) at
+// timer_args.now_ms. "Upon transmitting a new segment or retransmitting an old segment, record the time
+// in Segment.xmit_ts and set Segment.lost to FALSE. Upon retransmitting a segment, set
+// Segment.retransmitted to TRUE." The octets above the last segment recorded are new data, and those at
+// or below it a retransmission. sec 7.2 starts the PTO "after transmitting new data (that was not itself
+// a loss probe)". New data with no free slot is BUSY and changes nothing. send and sack_next give no new
+// data while each slot is in use.
+void idemip_tcp_out_rack_sent(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_TCP_RACK
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || io->rack_args.len == 0u)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    if (!tcp_out_rack_on(io))
+    {
+        return;
+    }
+    tcp_out_rack_begin(io);
+    const uint32_t now = io->timer_args.now_ms;
+    const uint32_t seq = io->rack_args.seq;
+    const uint32_t end = seq + io->rack_args.len;
+    uint32_t last = seq;
+    if (io->ctl.rack_count != 0u)
+    {
+        last = io->ctl.rack_seg_end[io->ctl.rack_tail];
+        if ((int32_t)(seq - last) > 0)
+        {
+            io->status = IDEMIP_ERR; // octets between the list and the segment went out unrecorded
+            return;
+        }
+    }
+    const embed_bool fresh = ((int32_t)(end - last) > 0) ? EMBED_TRUE : EMBED_FALSE;
+    const uint8_t slot = tcp_out_rack_free(io);
+    if (fresh && slot == TCP_OUT_RACK_SLOTS)
+    {
+        io->status = IDEMIP_BUSY;
+        return;
+    }
+    // The new part takes its slot first, so a cut of the retransmitted part cannot take it.
+    if (fresh)
+    {
+        tcp_out_rack_append(io, slot, last, end, now);
+    }
+    if ((int32_t)(last - seq) > 0)
+    {
+        tcp_out_rack_resent(io, seq, fresh ? last : end, now);
+    }
+    if (fresh)
+    {
+        (void)tcp_out_tlp_arm(io);
+    }
+#endif
+}
+
+// RFC 8985 sec 6.2 on an ACK that tcp_in took: steps 1 to 5, then sec 7.4.2's TLP_process_ack (), then
+// the congestion response and the timers. timer_args gives the time, SMSS, FlightSize before the ACK,
+// and the octets that it acknowledged; rack_args gives the timestamp, the D-SACK block and the kind of
+// duplicate. With IDEMIP_ENABLE_TCP_PRR, RFC 9937 sec 6.2 runs here on each ACK of a fast recovery.
+void idemip_tcp_out_rack_ack(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+    io->res.rack_lost = EMBED_FALSE;
+    io->res.fast_rtx = EMBED_FALSE;
+    io->res.seg_seq = 0u;
+    io->res.seg_len = 0u;
+#if IDEMIP_ENABLE_TCP_RACK
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || io->timer_args.smss == 0u)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    if (!tcp_out_rack_on(io))
+    {
+        return;
+    }
+    tcp_out_rack_begin(io);
+    const uint32_t now = io->timer_args.now_ms;
+    TcpOutBoard board;
+    tcp_out_board_load(io, &board);
+    tcp_out_rack_min_rtt(io, &board, now);
+    tcp_out_rack_deliver(io, &board, now);
+    uint8_t marked = 0u;
+    const uint32_t timeout = tcp_out_rack_detect(io, io->rack_args.dsack, &marked);
+    tcp_out_tlp_ack(io);
+#if IDEMIP_ENABLE_TCP_PRR
+    // RFC 9937 sec 6.2: "if (DeliveredData is 0) Return", and SafeACK holds when "SND.UNA advances and no
+    // further loss indicated". A further loss is a mark of this ACK.
+    const uint32_t delivered = tcp_out_prr_track(io, &board);
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u && delivered != 0u)
+    {
+        const embed_bool safe =
+            (io->ctl.prr_cur_una != io->ctl.prr_prev_una && marked == 0u) ? EMBED_TRUE : EMBED_FALSE;
+        tcp_out_prr_step(io, delivered, tcp_out_rack_inflight(io, &board), safe);
+    }
+#endif
+    tcp_out_rack_respond(io, &board, marked);
+    tcp_out_rack_arm(io, timeout, (io->timer_args.acked != 0u) ? EMBED_TRUE : EMBED_FALSE);
+#endif
+}
+
+// RFC 8985 sec 8 on @ref TcpPcbCtl::rack_deadline: "one timer with an additional state variable
+// indicating the type of the timer". The reordering timer runs RACK_detect_loss_and_arm_timer (), and a
+// PTO runs TLP_send_probe (). sec 7.3: "After attempting to send a loss probe, regardless of whether a
+// loss probe was sent, the sender MUST re-arm the RTO timer, not the PTO timer, if the FlightSize is not
+// zero."
+void idemip_tcp_out_rack_expire(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+    io->res.rack_lost = EMBED_FALSE;
+    io->res.tlp = EMBED_FALSE;
+    io->res.fast_rtx = EMBED_FALSE;
+    io->res.seg_seq = 0u;
+    io->res.seg_len = 0u;
+    io->res.seg_new = EMBED_FALSE;
+#if IDEMIP_ENABLE_TCP_RACK
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || io->timer_args.smss == 0u)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    const uint8_t kind = io->ctl.rack_timer;
+    if (!tcp_out_rack_on(io) || kind == (uint8_t)IDEMIP_TCP_RACK_TIMER_NONE)
+    {
+        return;
+    }
+    io->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_NONE;
+    io->ctl.rack_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+    const uint32_t now = io->timer_args.now_ms;
+    if (kind == (uint8_t)IDEMIP_TCP_RACK_TIMER_PTO)
+    {
+        tcp_out_tlp_probe(io);
+        // A probe needs a segment in the table, so SND.NXT is past SND.UNA after each probe.
+        if (io->vars.snd_nxt != io->vars.snd_una)
+        {
+            io->ctl.rtx_deadline = tcp_out_rto_at(io, now); // "Rearm RTO timer to fire at timeout = now + RTO"
+        }
+        return;
+    }
+    TcpOutBoard board;
+    tcp_out_board_load(io, &board);
+#if IDEMIP_ENABLE_TCP_PRR
+    // A timer is not an ACK, so the record shows no delivery, and RecoverFS counts from now.
+    (void)tcp_out_prr_track(io, &board);
+    io->ctl.prr_prev_una = io->ctl.prr_cur_una;
+    io->ctl.prr_prev_sacked = io->ctl.prr_cur_sacked;
+#endif
+    uint8_t marked = 0u;
+    const uint32_t timeout = tcp_out_rack_detect(io, EMBED_FALSE, &marked);
+    tcp_out_rack_respond(io, &board, marked);
+    tcp_out_rack_arm(io, timeout, EMBED_FALSE);
+#endif
 }
 
 // RFC 5681 sec 3.2 steps 2, 3 and 4, with the check of RFC 6582 sec 3.2 step 2. "When the third
@@ -1340,9 +2279,14 @@ void idemip_tcp_out_cc_dupack(uint8_t *work)
         return;
     }
     io->status = IDEMIP_OK;
+    // With IDEMIP_ENABLE_TCP_RACK, a connection with SACK leaves loss detection to rack_ack, and RFC
+    // 8985 sec 6.2 step 4 has "RACK does not trigger fast recovery based on DupThresh" once it sees
+    // reordering.
     if ((io->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) != 0u)
     {
+#if !IDEMIP_ENABLE_TCP_RACK
         tcp_out_sack_dupack(io);
+#endif
         return;
     }
     if (io->ctl.dupacks < 0xFFu)
@@ -1401,8 +2345,9 @@ void idemip_tcp_out_cc_recover(uint8_t *work)
         return;
     }
     io->status = IDEMIP_OK;
-#if IDEMIP_ENABLE_TCP_PRR
+#if IDEMIP_ENABLE_TCP_PRR && !IDEMIP_ENABLE_TCP_RACK
     // RFC 9937 sec 6.2 on a partial ACK. On the ACK that ends the recovery, sec 6.4 sets cwnd below.
+    // With IDEMIP_ENABLE_TCP_RACK, rack_ack takes this step after its loss detection.
     tcp_out_prr_ack(io);
 #endif
     if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u)
@@ -1477,12 +2422,25 @@ void idemip_tcp_out_sack_next(uint8_t *work)
     const uint32_t smss = io->send_args.eff_snd_mss;
     TcpOutBoard board;
     tcp_out_board_load(io, &board);
+#if IDEMIP_ENABLE_TCP_RACK
+    const uint32_t pipe = tcp_out_rack_inflight(io, &board);
+#else
     const uint32_t pipe = tcp_out_pipe(&board, tcp_out_rxt_end(io), smss);
+#endif
     io->res.pipe = pipe;
     if (io->ctl.cwnd < pipe || (io->ctl.cwnd - pipe) < smss)
     {
         return;
     }
+#if IDEMIP_ENABLE_TCP_RACK
+    // RFC 8985 sec 9.3: "A segment marked as lost by RACK-TLP MUST NOT be retransmitted until congestion
+    // control deems this appropriate." cwnd less inflight is that appropriate room. The segments that
+    // RACK marked lost go first, then new data.
+    if (!tcp_out_rack_next(io, &board, smss))
+    {
+        (void)tcp_out_sack_unsent(io, smss);
+    }
+#else
     const embed_bool recovery = ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u) ? EMBED_TRUE : EMBED_FALSE;
     if (recovery && tcp_out_sack_hole(io, &board, smss, EMBED_TRUE))
     {
@@ -1496,8 +2454,9 @@ void idemip_tcp_out_sack_next(uint8_t *work)
     {
         tcp_out_sack_rescue(io, &board, smss);
     }
+#endif
 #if IDEMIP_ENABLE_TCP_PRR
-    if (recovery)
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u)
     {
         io->ctl.prr_out += io->res.seg_len; // RFC 9937 sec 6.3: "prr_out += (data sent)"
     }

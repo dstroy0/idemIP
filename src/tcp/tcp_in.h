@@ -105,6 +105,18 @@ EMBED_BEGIN_DECLS
  */
 #define IDEMIP_TCP_IN_ACT_ECE (1u << 22)
 
+/**
+ * @brief The first SACK block of the segment is an RFC 2883 D-SACK block, "specifying the sequence
+ * numbers for the duplicate segment that triggers the acknowledgement".
+ *
+ * RFC 2883 sec 5: "the sender should compare the sequence space in the first SACK block to the
+ * cumulative ACK which is carried IN THE SAME PACKET", and next "compares the sequence space in the
+ * first SACK block with the sequence space in the second SACK block". The block is in
+ * @ref TcpInResult::dsack_left and @ref TcpInResult::dsack_right. Set only while
+ * @ref IDEMIP_TCP_CTL_SACK_OK is set and IDEMIP_ENABLE_TCP_RACK is 1, for TcpOut.rack_ack.
+ */
+#define IDEMIP_TCP_IN_ACT_DSACK (1u << 23)
+
 // ---------------------------------------------------------------------------
 // Options a parse found (RFC 9293 sec 3.2, RFC 7323, RFC 2018)
 // ---------------------------------------------------------------------------
@@ -226,11 +238,15 @@ typedef struct
  *                              between old and new, only the new parts are processed."
  * @var TcpInResult::text_len   octets of that data inside the receive window
  * @var TcpInResult::acceptable the sec 3.4 Table 6 test's answer for this segment
+ * @var TcpInResult::dsack_left  the left edge of the D-SACK block, with IDEMIP_TCP_IN_ACT_DSACK
+ * @var TcpInResult::dsack_right its right edge
  */
 typedef struct
 {
     uint32_t act;
     uint32_t acked;
+    uint32_t dsack_left;
+    uint32_t dsack_right;
     uint32_t text_seq;
     uint16_t text_off;
     uint16_t text_len;

@@ -151,6 +151,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_UDP_ZERO_CKSUM`     | ON      | Applicability Statement for the Use of IPv6 UDP Datagrams with Zero Checksums (RFC 6936)                                                                              |
 | `IDEMIP_ENABLE_TCP_EFF_MSS`        | ON      | TCP Options and Maximum Segment Size (MSS) (RFC 6691)                                                                                                                 |
 | `IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD` | ON      | Optimistic Duplicate Address Detection (DAD) for IPv6 (RFC 4429)                                                                                                      |
+| `IDEMIP_ENABLE_TCP_RACK`           | ON      | The RACK-TLP Loss Detection Algorithm for TCP (RFC 8985), An Extension to the Selective Acknowledgement (SACK) Option for TCP (RFC 2883)                              |
 
 A build with no compile definitions gives the values in a header, `idemip_capabilities.h`, on its
 include path. The Arduino IDE builds a library that way. `idemip_config.h` reads the header before
@@ -200,7 +201,7 @@ with Extended ICMP to Support Multi-Part Messages (RFC 4884), Neighbor Discovery
 Packet-Loss Resiliency for Router Solicitations (RFC 7559), Neighbor Unreachability Detection Is Too Impatient (RFC 7048) and First-Hop Router Selection by Hosts in a Multi-Prefix Network (RFC 8028), Duplicate Address Detection (RFC 4862 sec 5.4) with Gratuitous Neighbor Discovery: Creating Neighbor Cache Entries on First-Hop Routers (RFC 9131), Enhanced Duplicate Address Detection (RFC 7527) and Optimistic Duplicate Address Detection (DAD) for IPv6 (RFC 4429), SLAAC (RFC 4862 sec 5.3) with A Method for Generating Semantically Opaque Interface Identifiers with IPv6 Stateless Address Autoconfiguration (SLAAC) (RFC 7217), Recommendation on Stable IPv6 Interface Identifiers (RFC 8064) and Temporary Address Extensions for Stateless Address Autoconfiguration in IPv6 (RFC 8981), the RDNSS option (RFC 8106), MLD (RFC 2710), and DHCPv6 (RFC 8415).
 
 **Transport.** TCP (RFC 9293) — SEGMENT ARRIVES of sec 3.10.7, the send path with its timers and
-windows with Proportional Rate Reduction (PRR) (RFC 9937) and TCP Options and Maximum Segment Size (MSS) (RFC 6691), the transmission control blocks and
+windows with Proportional Rate Reduction (PRR) (RFC 9937), The RACK-TLP Loss Detection Algorithm for TCP (RFC 8985) with An Extension to the Selective Acknowledgement (SACK) Option for TCP (RFC 2883), and TCP Options and Maximum Segment Size (MSS) (RFC 6691), the transmission control blocks and
 queues, and RFC 6528 initial sequence numbers. UDP
 (RFC 768) with IPv6 and UDP Checksums for Tunneled Packets (RFC 6935), UDP-Lite (RFC 3828), raw bindings on an IP protocol number, and a stub resolver
 (RFC 1035) with DNS over TCP (RFC 7766) and EDNS(0) (RFC 6891).

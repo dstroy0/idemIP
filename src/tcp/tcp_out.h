@@ -185,6 +185,33 @@ typedef struct
 } TcpOutMssArgs;
 
 /**
+ * @brief What the RFC 8985 entries take. Each reads its clock from @ref TcpOutTimerArgs::now_ms.
+ *
+ * @var TcpOutRackArgs::seq         rack_sent: the first octet of the data segment that goes out
+ * @var TcpOutRackArgs::len         rack_sent: its octets, a FIN included
+ * @var TcpOutRackArgs::tsecr       rack_ack: the TSecr of the ACK, read with ts set
+ * @var TcpOutRackArgs::dsack_left  rack_ack: @ref TcpInResult::dsack_left, read with dsack set
+ * @var TcpOutRackArgs::dsack_right rack_ack: @ref TcpInResult::dsack_right
+ * @var TcpOutRackArgs::ts          rack_ack: the ACK carried an RFC 7323 timestamp option, and this end
+ *                                  takes TSval from the clock of now_ms. Sec 6.2 step 2 then reads
+ *                                  TSecr: "If ACK.ts_option.echo_reply < Segment.xmit_ts: Continue".
+ * @var TcpOutRackArgs::dsack       rack_ack: tcp_in reported IDEMIP_TCP_IN_ACT_DSACK
+ * @var TcpOutRackArgs::dupack      rack_ack: the ACK is a duplicate acknowledgment that carries no SACK
+ *                                  option, sec 7.4.2's "DupAck without any SACK option"
+ */
+typedef struct
+{
+    uint32_t seq;
+    uint32_t len;
+    uint32_t tsecr;
+    uint32_t dsack_left;
+    uint32_t dsack_right;
+    embed_bool ts;
+    embed_bool dsack;
+    embed_bool dupack;
+} TcpOutRackArgs;
+
+/**
  * @brief What a reset takes: the fields of the segment it answers (RFC 9293 sec 3.5.2).
  *
  * @var TcpOutSegArgs::seq   that segment's SEG.SEQ
@@ -256,6 +283,13 @@ typedef struct
  * @var TcpOutResult::ecn      the RFC 3168 sec 5 codepoint that an ecn chose for the segment. The
  *                             caller puts it in the low two bits of the TOS or Traffic Class octet,
  *                             with the Differentiated Services bits of @ref TcpPcbInfo::tos above it.
+ * @var TcpOutResult::rack_lost a rack_ack, a rack_expire or an rtx_expire marked a segment lost by RFC
+ *                             8985. The caller calls sack_next, which returns the lost octets first,
+ *                             as congestion control allows: "A segment marked as lost by RACK-TLP MUST
+ *                             NOT be retransmitted until congestion control deems this appropriate."
+ * @var TcpOutResult::tlp      a rack_expire chose the RFC 8985 sec 7.3 loss probe in seg_seq and
+ *                             seg_len, new data when seg_new is set. The caller sends it at once, and
+ *                             does not call rack_sent for it: the entry recorded the transmission.
  */
 typedef struct
 {
@@ -278,6 +312,8 @@ typedef struct
     embed_bool delack;
     embed_bool fast_rtx;
     embed_bool partial;
+    embed_bool rack_lost;
+    embed_bool tlp;
     uint8_t ecn;
 } TcpOutResult;
 
@@ -293,6 +329,7 @@ typedef struct
  * @var TcpOutIo::seg_args   the segment a rst answers
  * @var TcpOutIo::pmtu_args  what the RFC 4821 entries take
  * @var TcpOutIo::mss_args   what an mss takes
+ * @var TcpOutIo::rack_args  what the RFC 8985 entries take
  * @var TcpOutIo::vars      the connection's RFC 9293 sec 3.3.1 variables, in and out
  * @var TcpOutIo::ctl        its estimator, congestion and option state, in and out
  * @var TcpOutIo::state      its RFC 9293 sec 3.3.2 state
@@ -308,6 +345,7 @@ typedef struct
     TcpOutSegArgs seg_args;
     TcpOutPmtuArgs pmtu_args;
     TcpOutMssArgs mss_args;
+    TcpOutRackArgs rack_args;
 
     IdemIpTcpVars vars;
     TcpPcbCtl ctl;
@@ -348,8 +386,8 @@ typedef struct
  *
  * Nothing here blocks. A borrow that was never cleared, a null buffer, a version that names no
  * address family, and a buffer shorter than the segment asked for are ERR: none of them changes on a
- * later tick. No entry reports BUSY, because none holds a resource a later call frees; a transmit
- * ring with no room is phy's BUSY, on the buffer this builds into.
+ * later tick. Only rack_sent reports BUSY, for new data with each slot of the RFC 8985 table in use,
+ * which an ACK frees. A transmit ring with no room is phy's BUSY, on the buffer this builds into.
  *
  * @var TcpOutNs::clear       zero the context and mark the borrow usable
  * @var TcpOutNs::build       write one sec 3.1 header, its sec 3.2 options and the data into
@@ -412,6 +450,16 @@ typedef struct
  *                            @ref TcpOutIo::mss_args with its TCP and IP options, and the MSS Option
  *                            value RFC 6691 sec 2 gives from the fixed headers alone. ERR when
  *                            IDEMIP_ENABLE_TCP_EFF_MSS is 0.
+ * @var TcpOutNs::rack_sent   RFC 8985 sec 6.1 on the data segment in @ref TcpOutIo::rack_args that
+ *                            went out, new or again, and sec 7.2's PTO after new data. ERR when
+ *                            IDEMIP_ENABLE_TCP_RACK is 0.
+ * @var TcpOutNs::rack_ack    RFC 8985 sec 6.2 steps 1 to 5 and sec 7.4.2 on an ACK that tcp_in took,
+ *                            then the congestion response to the losses it marks, and the timers of
+ *                            sec 8. On a connection with @ref IDEMIP_TCP_CTL_SACK_OK this takes the
+ *                            place of RFC 6675's loss detection. ERR when IDEMIP_ENABLE_TCP_RACK is 0.
+ * @var TcpOutNs::rack_expire @ref TcpPcbCtl::rack_deadline has passed: the reordering timer of sec 6.2
+ *                            step 5, or the PTO of sec 7.3 with its loss probe. ERR when
+ *                            IDEMIP_ENABLE_TCP_RACK is 0.
  */
 typedef struct
 {
@@ -441,6 +489,9 @@ typedef struct
     void (*const ecn)(uint8_t *work);
     void (*const cc_ecn)(uint8_t *work);
     void (*const mss)(uint8_t *work);
+    void (*const rack_sent)(uint8_t *work);
+    void (*const rack_ack)(uint8_t *work);
+    void (*const rack_expire)(uint8_t *work);
 } TcpOutNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -472,6 +523,9 @@ void idemip_tcp_out_delack_expire(uint8_t *work);
 void idemip_tcp_out_ecn(uint8_t *work);
 void idemip_tcp_out_cc_ecn(uint8_t *work);
 void idemip_tcp_out_mss(uint8_t *work);
+void idemip_tcp_out_rack_sent(uint8_t *work);
+void idemip_tcp_out_rack_ack(uint8_t *work);
+void idemip_tcp_out_rack_expire(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -508,7 +562,10 @@ EMBED_TABLE_STORAGE TcpOutNs TcpOut EMBED_UNUSED = {.clear = idemip_tcp_out_clea
                                                     .delack_expire = idemip_tcp_out_delack_expire,
                                                     .ecn = idemip_tcp_out_ecn,
                                                     .cc_ecn = idemip_tcp_out_cc_ecn,
-                                                    .mss = idemip_tcp_out_mss};
+                                                    .mss = idemip_tcp_out_mss,
+                                                    .rack_sent = idemip_tcp_out_rack_sent,
+                                                    .rack_ack = idemip_tcp_out_rack_ack,
+                                                    .rack_expire = idemip_tcp_out_rack_expire};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_TCP

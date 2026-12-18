@@ -248,6 +248,59 @@ typedef struct
 #define IDEMIP_TCP_CTL_PRR_SEEN (1u << 13)
 
 /**
+ * @brief The bits of @ref TcpPcbCtl::rack_seg_flags, RFC 8985 sec 5.2's per-segment variables.
+ *
+ * @var IDEMIP_TCP_RACK_SEG_USED    the slot holds a segment of the list
+ * @var IDEMIP_TCP_RACK_SEG_LOST    Segment.lost, "True if the most recent (re)transmission of the
+ *                                  segment has been marked as lost and needs to be retransmitted"
+ * @var IDEMIP_TCP_RACK_SEG_RETRANS Segment.retransmitted, "True if the segment has ever been
+ *                                  retransmitted"
+ * @var IDEMIP_TCP_RACK_SEG_SACKED  the scoreboard marks each octet of the segment SACKed
+ */
+#define IDEMIP_TCP_RACK_SEG_USED (1u << 0)
+#define IDEMIP_TCP_RACK_SEG_LOST (1u << 1)
+#define IDEMIP_TCP_RACK_SEG_RETRANS (1u << 2)
+#define IDEMIP_TCP_RACK_SEG_SACKED (1u << 3)
+
+/**
+ * @brief The bits of @ref TcpPcbCtl::rack_flags, the RFC 8985 sec 5.3 variables that hold a truth or
+ * the "None" of another variable.
+ *
+ * @var IDEMIP_TCP_RACK_SEEN        RACK.segment exists, so RACK.xmit_ts, RACK.end_seq and RACK.rtt hold
+ *                                  values
+ * @var IDEMIP_TCP_RACK_REORDERING  RACK.reordering_seen
+ * @var IDEMIP_TCP_RACK_DSACK_ROUND RACK.dsack_round holds a sequence number, and is not None
+ * @var IDEMIP_TCP_RACK_TLP         TLP.end_seq holds a sequence number, and is not None
+ * @var IDEMIP_TCP_RACK_TLP_RETRANS TLP.is_retrans
+ * @var IDEMIP_TCP_RACK_RTT_SAMPLE  sec 7.3 condition 2: "the sender has obtained an RTT measurement
+ *                                  since the last loss probe transmission or the start of the
+ *                                  connection"
+ * @var IDEMIP_TCP_RACK_RECOVERY    the last RACK call found the connection in fast or RTO recovery,
+ *                                  so the next one can tell when it exits
+ * @var IDEMIP_TCP_RACK_MIN_RTT     RACK.min_RTT holds a measurement
+ */
+#define IDEMIP_TCP_RACK_SEEN (1u << 0)
+#define IDEMIP_TCP_RACK_REORDERING (1u << 1)
+#define IDEMIP_TCP_RACK_DSACK_ROUND (1u << 2)
+#define IDEMIP_TCP_RACK_TLP (1u << 3)
+#define IDEMIP_TCP_RACK_TLP_RETRANS (1u << 4)
+#define IDEMIP_TCP_RACK_RTT_SAMPLE (1u << 5)
+#define IDEMIP_TCP_RACK_RECOVERY (1u << 6)
+#define IDEMIP_TCP_RACK_MIN_RTT (1u << 7)
+
+/**
+ * @brief What @ref TcpPcbCtl::rack_deadline times. RFC 8985 sec 8: "An implementation is expected to
+ * have one timer with an additional state variable indicating the type of the timer."
+ *
+ * @var IDEMIP_TCP_RACK_TIMER_NONE neither timer runs, and the deadline is IDEMIP_TCP_TIMER_OFF
+ * @var IDEMIP_TCP_RACK_TIMER_REO  sec 5.4's "RACK reordering timer"
+ * @var IDEMIP_TCP_RACK_TIMER_PTO  sec 5.4's "TLP PTO"
+ */
+#define IDEMIP_TCP_RACK_TIMER_NONE 0u
+#define IDEMIP_TCP_RACK_TIMER_REO 1u
+#define IDEMIP_TCP_RACK_TIMER_PTO 2u
+
+/**
  * @brief The estimator, congestion, option and keepalive state of one TCB.
  *
  * Everything a connection carries that RFC 9293 sec 3.3.1 does not name, each field from the RFC that
@@ -337,6 +390,42 @@ typedef struct
  * @var TcpPcbCtl::prr_prev_sacked the SACKed octets above @ref TcpPcbCtl::prr_prev_una then
  * @var TcpPcbCtl::prr_cur_una   SND.UNA after the last ACK that a congestion entry saw
  * @var TcpPcbCtl::prr_cur_sacked the SACKed octets above @ref TcpPcbCtl::prr_cur_una then
+ * @var TcpPcbCtl::rack_seg_end  RFC 8985 sec 5.2 Segment.end_seq of each slot, "The next sequence
+ *                               number after the last sequence number of the data segment". A
+ *                               segment starts where the one before it in the list ends, and the
+ *                               first one at @ref TcpPcbCtl::rack_first_seq.
+ * @var TcpPcbCtl::rack_seg_ts   Segment.xmit_ts of each slot, "The time of the last transmission of a
+ *                               data segment, including retransmissions", in milliseconds
+ * @var TcpPcbCtl::rack_first_seq the first octet of the first segment of the list
+ * @var TcpPcbCtl::rack_xmit_ts  sec 5.3 RACK.xmit_ts, "The latest transmission timestamp of
+ *                               RACK.segment"
+ * @var TcpPcbCtl::rack_end_seq  RACK.end_seq, "The Segment.end_seq of RACK.segment"
+ * @var TcpPcbCtl::rack_rtt      RACK.rtt, "The RTT of the most recently delivered segment on the
+ *                               connection ... that was not marked as invalid as a possible spurious
+ *                               retransmission"
+ * @var TcpPcbCtl::rack_min_rtt  RACK.min_RTT, "The estimated minimum round-trip time (RTT) of the
+ *                               connection"
+ * @var TcpPcbCtl::rack_min_rtt_ms the millisecond that minimum was taken at
+ * @var TcpPcbCtl::rack_fack     RACK.fack, "The highest selectively or cumulatively acknowledged
+ *                               sequence"
+ * @var TcpPcbCtl::rack_dsack_round RACK.dsack_round, while IDEMIP_TCP_RACK_DSACK_ROUND is set
+ * @var TcpPcbCtl::rack_deadline the millisecond the timer of @ref TcpPcbCtl::rack_timer expires at,
+ *                               IDEMIP_TCP_TIMER_OFF while neither runs
+ * @var TcpPcbCtl::tlp_end_seq   TLP.end_seq, "The value of SND.NXT at the time of sending a TLP
+ *                               probe", while IDEMIP_TCP_RACK_TLP is set
+ * @var TcpPcbCtl::rack_seg_next the slot of the next segment in sequence order, read for each slot
+ *                               but the last
+ * @var TcpPcbCtl::rack_seg_flags the IDEMIP_TCP_RACK_SEG_ bits of each slot
+ * @var TcpPcbCtl::rack_head     the slot of the first segment of the list
+ * @var TcpPcbCtl::rack_tail     the slot of the last segment of the list
+ * @var TcpPcbCtl::rack_count    the segments of the list
+ * @var TcpPcbCtl::rack_reo_mult RACK.reo_wnd_mult, "The multiplier applied to adjust RACK.reo_wnd",
+ *                               zero until the first RACK call takes it to 1
+ * @var TcpPcbCtl::rack_reo_persist RACK.reo_wnd_persist, "The number of loss recoveries before
+ *                               resetting RACK.reo_wnd"
+ * @var TcpPcbCtl::rack_flags    the IDEMIP_TCP_RACK_ bits
+ * @var TcpPcbCtl::rack_timer    the IDEMIP_TCP_RACK_TIMER_ value that names what
+ *                               @ref TcpPcbCtl::rack_deadline times
  * @var TcpPcbCtl::flags         the connection's option bits
  * @var TcpPcbCtl::snd_scale     RFC 7323 sec 2.2 Snd.Wind.Shift, applied to an incoming Window field
  * @var TcpPcbCtl::rcv_scale     RFC 7323 sec 2.2 Rcv.Wind.Shift, applied to an outgoing one
@@ -399,6 +488,29 @@ typedef struct
     uint32_t prr_prev_sacked;
     uint32_t prr_cur_una;
     uint32_t prr_cur_sacked;
+#endif
+#if IDEMIP_ENABLE_TCP_RACK
+    uint32_t rack_seg_end[IDEMIP_TCP_RACK_SEGS];
+    uint32_t rack_seg_ts[IDEMIP_TCP_RACK_SEGS];
+    uint32_t rack_first_seq;
+    uint32_t rack_xmit_ts;
+    uint32_t rack_end_seq;
+    uint32_t rack_rtt;
+    uint32_t rack_min_rtt;
+    uint32_t rack_min_rtt_ms;
+    uint32_t rack_fack;
+    uint32_t rack_dsack_round;
+    uint32_t rack_deadline;
+    uint32_t tlp_end_seq;
+    uint8_t rack_seg_next[IDEMIP_TCP_RACK_SEGS];
+    uint8_t rack_seg_flags[IDEMIP_TCP_RACK_SEGS];
+    uint8_t rack_head;
+    uint8_t rack_tail;
+    uint8_t rack_count;
+    uint8_t rack_reo_mult;
+    uint8_t rack_reo_persist;
+    uint8_t rack_flags;
+    uint8_t rack_timer;
 #endif
     uint16_t mss;
     uint16_t flags;

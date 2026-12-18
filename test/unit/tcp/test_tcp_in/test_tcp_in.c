@@ -2392,6 +2392,34 @@ void test_a_full_scoreboard_gives_way_from_its_highest_range(void)
     TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.sacked_left[1]);
 }
 
+// RFC 2883 sec 5: "If the SACK sequence space is less than this cumulative ACK, it is an indication that
+// the segment identified by the SACK block has been received more than once by the receiver." Else the
+// first block is a D-SACK block where the second block holds it. A first block that the second does not
+// hold, and a lone block above the ACK, are no D-SACK. Without IDEMIP_ENABLE_TCP_RACK, tcp_in reports
+// none.
+void test_a_dsack_block_is_reported_with_its_edges(void)
+{
+    const uint32_t dsack = IDEMIP_ENABLE_TCP_RACK ? (uint32_t)IDEMIP_TCP_IN_ACT_DSACK : 0u;
+    sack_conn(work_a);
+    sack_seg(work_a, 3000u, 1u, (const uint32_t[]){2500u, 3000u});
+    TEST_ASSERT_EQUAL_UINT32(dsack, IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_DSACK);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_TCP_RACK ? 2500u : 0u, IO(work_a)->res.dsack_left);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_TCP_RACK ? 3000u : 0u, IO(work_a)->res.dsack_right);
+
+    sack_seg(work_a, 3000u, 2u, (const uint32_t[]){4000u, 4500u, 3500u, 5000u});
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(dsack, IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_DSACK, "the second block holds it");
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_TCP_RACK ? 4000u : 0u, IO(work_a)->res.dsack_left);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_TCP_RACK ? 4500u : 0u, IO(work_a)->res.dsack_right);
+
+    sack_seg(work_a, 3000u, 2u, (const uint32_t[]){6000u, 6500u, 3500u, 5000u});
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_DSACK, "past the second block");
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.dsack_left);
+    sack_seg(work_a, 3000u, 2u, (const uint32_t[]){3000u, 5500u, 3500u, 5000u});
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_DSACK, "below the second block");
+    sack_seg(work_a, 3000u, 1u, (const uint32_t[]){6000u, 6500u});
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_DSACK, "a lone block above the ACK");
+}
+
 // RFC 2018 sec 2 enables SACK only where both SYNs carried SACK-permitted, so a connection without it
 // keeps no scoreboard.
 void test_a_connection_without_sack_keeps_no_scoreboard(void)

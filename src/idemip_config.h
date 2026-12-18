@@ -1226,6 +1226,18 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 /** @brief RFC 5681 sec 3.2: "the arrival of 3 duplicate ACKs" is the fast retransmit threshold. */
 #define IDEMIP_TCP_DUPACK_THRESH 3u
 
+/**
+ * @brief RFC 8985 sec 6.2 step 4: "RACK persists using the inflated RACK.reo_wnd for up to 16 loss
+ * recoveries, after which it resets RACK.reo_wnd to its starting value".
+ */
+#define IDEMIP_TCP_RACK_REO_PERSIST 16u
+
+/**
+ * @brief RFC 8985 sec 7.2: "when there is no SRTT estimate available, the PTO SHOULD be 1 second", in
+ * milliseconds.
+ */
+#define IDEMIP_TCP_TLP_PTO_INIT_MS 1000u
+
 /** @brief RFC 5681 sec 3.1: the SMSS above which the initial window IW is 2 segments. */
 #define IDEMIP_TCP_IW_SMSS_HI 2190u
 
@@ -1536,6 +1548,56 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
  */
 #ifndef IDEMIP_ENABLE_TCP_EFF_MSS
 #define IDEMIP_ENABLE_TCP_EFF_MSS 1
+#endif
+
+/**
+ * @brief RFC 8985 RACK-TLP loss detection on a connection with SACK: 1 on, 0 off.
+ *
+ * RFC 8985 sec 1 says RACK-TLP "is RECOMMENDED as an alternative to" the duplicate acknowledgment
+ * counting of RFC 5681 and RFC 6675, and sec 9.2 says "the algorithm [RFC6675] MUST NOT be used with
+ * RACK-TLP". With 1, each SACK connection records the transmission time of each data segment, finds
+ * losses by time, and sends a loss probe before the RTO. Its recovery retransmits what RACK marked
+ * lost. tcp_in also reports the RFC 2883 D-SACK block that RACK adapts its reordering window to. With
+ * 0, the entries of RACK-TLP report ERR, and a SACK connection keeps RFC 6675.
+ */
+#ifndef IDEMIP_ENABLE_TCP_RACK
+#define IDEMIP_ENABLE_TCP_RACK 1
+#endif
+
+/**
+ * @brief The data segments that RACK-TLP tracks on one connection, 2 to 255.
+ *
+ * RFC 8985 sec 4: "For each data segment sent, the sender MUST store its most recent transmission
+ * time". Each segment takes ten octets of the TCB. A connection with every slot in use sends no new
+ * data until an acknowledgment frees one.
+ */
+#ifndef IDEMIP_TCP_RACK_SEGS
+#define IDEMIP_TCP_RACK_SEGS 16u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_TCP_RACK_SEGS >= 2u && IDEMIP_TCP_RACK_SEGS <= 255u,
+                    "IDEMIP_TCP_RACK_SEGS must be 2..255, an index one octet holds");
+
+/**
+ * @brief The window of the RACK.min_RTT filter, in milliseconds.
+ *
+ * RFC 8985 sec 6.2 step 1: "The sender SHOULD track a windowed min-filtered estimate of recent RTT
+ * measurements that can adapt when migrating to significantly longer paths". A minimum older than
+ * this gives way to the next sample.
+ */
+#ifndef IDEMIP_TCP_RACK_MIN_RTT_WIN_MS
+#define IDEMIP_TCP_RACK_MIN_RTT_WIN_MS 300000u
+#endif
+
+/**
+ * @brief TLP.max_ack_delay, in milliseconds.
+ *
+ * RFC 8985 sec 7.2: "when the FlightSize is one segment, the sender MAY inflate the PTO by
+ * TLP.max_ack_delay to accommodate a potentially delayed acknowledgment", and "The actual value of
+ * TLP.max_ack_delay is implementation specific." RFC 9293 sec 3.8.6.3 MUST-40 keeps a delayed
+ * acknowledgment below 500 milliseconds.
+ */
+#ifndef IDEMIP_TCP_TLP_MAX_ACK_DELAY_MS
+#define IDEMIP_TCP_TLP_MAX_ACK_DELAY_MS 200u
 #endif
 
 /**
@@ -2121,12 +2183,14 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // checked against, the RFC 7323 window scales and timestamps, the
 // RFC 2018 SACK blocks at 8 octets each, the RFC 6675 scoreboard of IDEMIP_TCP_SACK_RANGES ranges at 8
 // octets each with HighRxt and RescueRxt, the RFC 1122 sec 4.2.3.6 keepalive counters, and the heads
-// of the three queues below. That is more than 256 octets, so a TCB takes 512. A listener is the
+// of the three queues below. That is more than 256 octets, so a TCB takes 512. The RFC 8985 table of
+// IDEMIP_ENABLE_TCP_RACK takes it past 512 at the default IDEMIP_TCP_RACK_SEGS, so a TCB then takes
+// 1024. A static assert in tcp_pcb.c names the shift that a larger table needs. A listener is the
 // address pair, the port, the state and the backlog. A send-queue segment is its sequence number,
 // length, option flags and data reference. An out-of-order segment is the pinned receive descriptor
 // with its sequence number, length and offset.
 #ifndef IDEMIP_TCP_PCB_ENTRY_SHIFT
-#define IDEMIP_TCP_PCB_ENTRY_SHIFT 9u
+#define IDEMIP_TCP_PCB_ENTRY_SHIFT (9u + IDEMIP_ENABLE_TCP_RACK)
 #endif
 #ifndef IDEMIP_TCP_LISTEN_ENTRY_SHIFT
 #define IDEMIP_TCP_LISTEN_ENTRY_SHIFT 6u
@@ -2140,10 +2204,13 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // The region also carries tcp_pcb.h's operand block, which is 512 octets, the context 8 behind it.
 // The block holds one whole TCB's worth of fields, load and store copying the RFC 9293 sec 3.3.1
 // variables, the sec 3.3.2 state and the estimator and congestion state through it. The RFC 9937
-// state of IDEMIP_ENABLE_TCP_PRR adds 32 octets to each TCP operand block.
+// state of IDEMIP_ENABLE_TCP_PRR adds 32 octets to each TCP operand block. The RFC 8985 state of
+// IDEMIP_ENABLE_TCP_RACK adds ten octets for each slot of its table and 47 for the connection, which
+// the expression rounds up to eight.
 #define IDEMIP_TCP_PRR_BYTES (32u * IDEMIP_ENABLE_TCP_PRR)
+#define IDEMIP_TCP_RACK_BYTES ((((10u * IDEMIP_TCP_RACK_SEGS) + 55u) & ~7u) * IDEMIP_ENABLE_TCP_RACK)
 #ifndef IDEMIP_TCP_PCB_CTX_BYTES
-#define IDEMIP_TCP_PCB_CTX_BYTES (520u + IDEMIP_TCP_PRR_BYTES)
+#define IDEMIP_TCP_PCB_CTX_BYTES (520u + IDEMIP_TCP_PRR_BYTES + IDEMIP_TCP_RACK_BYTES)
 #endif
 #define IDEMIP_TCP_PCB_BORROW                                                                                          \
     (IDEMIP_TCP_PCB_CTX_BYTES + (IDEMIP_TCP_PCBS << IDEMIP_TCP_PCB_ENTRY_SHIFT) +                                      \
@@ -2154,11 +2221,11 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // tcp_in holds no table, so this region is the whole borrow and carries the operand block of tcp_in.h
 // as well as the context. The block is one arriving segment's RFC 9293 sec 3.3.1 Table 4 variables
 // with the sec 3.1 control bits, one whole TCB's worth of sec 3.3.1 variables and control state that
-// a load fills and a store takes back, and what the call reports: 392 octets on a target with
+// a load fills and a store takes back, and what the call reports: 400 octets on a target with
 // 8-octet pointers. The context behind it is the mark clear leaves and RFC 5961 sec 7's challenge-ACK
 // counter with the millisecond its window opened at, 12 more.
 #ifndef IDEMIP_TCP_IN_CTX_BYTES
-#define IDEMIP_TCP_IN_CTX_BYTES (408u + IDEMIP_TCP_PRR_BYTES)
+#define IDEMIP_TCP_IN_CTX_BYTES (416u + IDEMIP_TCP_PRR_BYTES + IDEMIP_TCP_RACK_BYTES)
 #endif
 #define IDEMIP_TCP_IN_BORROW (IDEMIP_TCP_IN_CTX_BYTES)
 
@@ -2166,10 +2233,10 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // tcp_out holds no table either. The operand block is what a build takes (the caller's buffer, the
 // four-tuple, the sec 3.1 header fields and the sec 3.2 options), what the sec 3.8.6.2.1 send rule
 // takes, the sec 3.7.1 quantities an mss takes, one whole TCB's worth of sec 3.3.1 variables and
-// control state, and what the call reports: 448 octets on a target with 8-octet pointers. The context
+// control state, and what the call reports: 480 octets on a target with 8-octet pointers. The context
 // behind it is the mark clear leaves.
 #ifndef IDEMIP_TCP_OUT_CTX_BYTES
-#define IDEMIP_TCP_OUT_CTX_BYTES (456u + IDEMIP_TCP_PRR_BYTES)
+#define IDEMIP_TCP_OUT_CTX_BYTES (488u + IDEMIP_TCP_PRR_BYTES + IDEMIP_TCP_RACK_BYTES)
 #endif
 #define IDEMIP_TCP_OUT_BORROW (IDEMIP_TCP_OUT_CTX_BYTES)
 

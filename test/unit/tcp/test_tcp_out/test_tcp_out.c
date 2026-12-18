@@ -101,6 +101,9 @@ static void call_every_entry(uint8_t *w)
     TcpOut.ecn(w);
     TcpOut.cc_ecn(w);
     TcpOut.mss(w);
+    TcpOut.rack_sent(w);
+    TcpOut.rack_ack(w);
+    TcpOut.rack_expire(w);
 }
 
 // Every entry, with the status read between each pair. One read after the whole run would only ever
@@ -139,6 +142,9 @@ static void every_entry_is_refused(uint8_t *w)
     REFUSED(TcpOut.ecn(w), "ecn");
     REFUSED(TcpOut.cc_ecn(w), "cc_ecn");
     REFUSED(TcpOut.mss(w), "mss");
+    REFUSED(TcpOut.rack_sent(w), "rack_sent");
+    REFUSED(TcpOut.rack_ack(w), "rack_ack");
+    REFUSED(TcpOut.rack_expire(w), "rack_expire");
 }
 
 // A build aimed at the suite's buffer over IPv4, with nothing optional set.
@@ -2055,6 +2061,9 @@ static void sacked(uint8_t *w, uint8_t at, uint32_t left, uint32_t right)
 // (4)." IsLost takes three discontiguous ranges, or "more than (DupThresh - 1) * SMSS bytes".
 void test_with_sack_three_ranges_above_snd_una_start_loss_recovery_on_the_first_duplicate(void)
 {
+#if IDEMIP_ENABLE_TCP_RACK
+    TEST_IGNORE_MESSAGE("RFC 8985 sec 9.2: RFC 6675 recovery runs without IDEMIP_ENABLE_TCP_RACK");
+#else
     sack_conn(work_a);
     sacked(work_a, 0u, 2500u, 3000u);
     sacked(work_a, 1u, 3500u, 4000u);
@@ -2086,12 +2095,16 @@ void test_with_sack_three_ranges_above_snd_una_start_loss_recovery_on_the_first_
     sacked(work_a, 0u, 2500u, 3500u);
     TcpOut.cc_dupack(work_a);
     TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.fast_rtx, "1000 SACKed octets are not more than (DupThresh - 1) * SMSS");
+#endif
 }
 
 // Step (1): "If DupAcks >= DupThresh, go to step (4)." The retransmission of (4.3) stays inside the hole
 // at SND.UNA, so it carries no SACKed octet.
 void test_with_sack_the_third_duplicate_starts_loss_recovery_and_a_fourth_changes_nothing(void)
 {
+#if IDEMIP_ENABLE_TCP_RACK
+    TEST_IGNORE_MESSAGE("RFC 8985 sec 9.2: RFC 6675 recovery runs without IDEMIP_ENABLE_TCP_RACK");
+#else
     sack_conn(work_a);
     sacked(work_a, 0u, 2200u, 2400u);
     TcpOut.cc_dupack(work_a);
@@ -2111,12 +2124,16 @@ void test_with_sack_the_third_duplicate_starts_loss_recovery_and_a_fourth_change
     TEST_ASSERT_EQUAL_UINT8(3u, IO(work_a)->ctl.dupacks);
     // RFC 9937: the pipe of 7800 and one forced SMSS. The fourth duplicate delivers no octet.
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_TCP_PRR ? 8300u : 4000u, IO(work_a)->ctl.cwnd);
+#endif
 }
 
 // sec 5.1: "a new recovery phase (as described in Section 5) MUST NOT be initiated until HighACK is
 // greater than or equal to the new value of RecoveryPoint."
 void test_with_sack_a_new_loss_recovery_waits_until_highack_reaches_recoverypoint(void)
 {
+#if IDEMIP_ENABLE_TCP_RACK
+    TEST_IGNORE_MESSAGE("RFC 8985 sec 9.2: RFC 6675 recovery runs without IDEMIP_ENABLE_TCP_RACK");
+#else
     sack_conn(work_a);
     sacked(work_a, 0u, 2500u, 3000u);
     sacked(work_a, 1u, 3500u, 4000u);
@@ -2132,6 +2149,7 @@ void test_with_sack_a_new_loss_recovery_waits_until_highack_reaches_recoverypoin
     IO(work_a)->ctl.recover = 1999u;
     TcpOut.cc_dupack(work_a);
     TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.fast_rtx, "HighACK at RecoveryPoint must let loss recovery begin");
+#endif
 }
 
 // sec 5: "If the incoming ACK is a cumulative acknowledgment, the TCP MUST reset DupAcks to zero." (A):
@@ -2140,6 +2158,9 @@ void test_with_sack_a_new_loss_recovery_waits_until_highack_reaches_recoverypoin
 // 9937 sec 6.4 sets it to ssthresh at the end.
 void test_with_sack_a_cumulative_ack_past_recoverypoint_ends_loss_recovery_and_keeps_cwnd(void)
 {
+#if IDEMIP_ENABLE_TCP_RACK
+    TEST_IGNORE_MESSAGE("RFC 8985 sec 9.2: RFC 6675 recovery runs without IDEMIP_ENABLE_TCP_RACK");
+#else
     sack_conn(work_a);
     sacked(work_a, 0u, 2500u, 3000u);
     sacked(work_a, 1u, 3500u, 4000u);
@@ -2162,6 +2183,7 @@ void test_with_sack_a_cumulative_ack_past_recoverypoint_ends_loss_recovery_and_k
     TEST_ASSERT_TRUE_MESSAGE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u,
                              "an ACK past RecoveryPoint did not end loss recovery");
     TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.cwnd);
+#endif
 }
 
 // sack_next reads the scoreboard, which only a connection with SACK keeps, and a segment of no octets
@@ -2225,6 +2247,9 @@ void test_sack_next_out_of_loss_recovery_sends_new_data_while_cwnd_less_pipe_all
 // retransmission, so SetPipe () counts it and NextSeg () goes on to the next hole.
 void test_sack_next_in_loss_recovery_takes_nextseg_rules_1_2_and_3_in_order(void)
 {
+#if IDEMIP_ENABLE_TCP_RACK
+    TEST_IGNORE_MESSAGE("RFC 8985 sec 9.2: RFC 6675 recovery runs without IDEMIP_ENABLE_TCP_RACK");
+#else
     sack_conn(work_a);
     sacked(work_a, 0u, 2500u, 3000u);
     sacked(work_a, 1u, 3500u, 4000u);
@@ -2260,6 +2285,7 @@ void test_sack_next_in_loss_recovery_takes_nextseg_rules_1_2_and_3_in_order(void
     TcpOut.sack_next(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.seg_len);
+#endif
 }
 
 // NextSeg () rule (4): "If HighACK is greater than RescueRxt (or RescueRxt is undefined), then one
@@ -2267,6 +2293,9 @@ void test_sack_next_in_loss_recovery_takes_nextseg_rules_1_2_and_3_in_order(void
 // be returned, and RescueRxt set to RecoveryPoint. HighRxt MUST NOT be updated."
 void test_the_rescue_retransmission_goes_once_and_carries_the_highest_unsacked_octet(void)
 {
+#if IDEMIP_ENABLE_TCP_RACK
+    TEST_IGNORE_MESSAGE("RFC 8985 sec 9.2: RFC 6675 recovery runs without IDEMIP_ENABLE_TCP_RACK");
+#else
     sack_conn(work_a);
     IO(work_a)->vars.snd_una = 3000u;
     IO(work_a)->ctl.flags |=
@@ -2297,6 +2326,7 @@ void test_the_rescue_retransmission_goes_once_and_carries_the_highest_unsacked_o
     TcpOut.sack_next(work_a);
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.seg_len);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RESCUE_SET) == 0u);
+#endif
 }
 
 // tcp_in keeps each range inside SND.UNA to SND.NXT. A range outside that, or a count past the
@@ -2321,6 +2351,9 @@ void test_a_scoreboard_range_outside_the_flight_does_not_count(void)
 // ssthresh of 4000, so "out = DIV_ROUND_UP(prr_delivered * ssthresh, RecoverFS)" gives 1000.
 void test_prr_paces_loss_recovery_by_the_octets_that_each_ack_delivers(void)
 {
+#if IDEMIP_ENABLE_TCP_RACK
+    TEST_IGNORE_MESSAGE("RFC 8985 sec 9.2: RFC 6675 recovery runs without IDEMIP_ENABLE_TCP_RACK");
+#else
     sack_conn(work_a);
     TcpOut.cc_recover(work_a);
     sacked(work_a, 0u, 2500u, 4500u);
@@ -2369,10 +2402,12 @@ void test_prr_paces_loss_recovery_by_the_octets_that_each_ack_delivers(void)
     TcpOut.cc_recover(work_a);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u);
     TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.cwnd);
+#endif
 }
 
 // A loss recovery in its course: RecoverFS 8000, 4000 octets delivered, 3800 sent, ssthresh 5000, the
 // highest lost hole that ends at 2500, and an ACK record of SND.UNA 2000 with 4000 octets SACKed.
+#if !IDEMIP_ENABLE_TCP_RACK
 static void prr_recovery(uint8_t *w)
 {
     sack_conn(w);
@@ -2391,12 +2426,16 @@ static void prr_recovery(uint8_t *w)
     IO(w)->ctl.prr_cur_una = 2000u;
     IO(w)->ctl.prr_cur_sacked = 4000u;
 }
+#endif
 
 // With inflight at or below ssthresh, sec 6.2 takes "SndCnt = MAX(prr_delivered - prr_out,
 // DeliveredData)". PRR-SSRB adds "SndCnt += SMSS" on a SafeACK, "SND.UNA advances and no further loss
 // indicated". Both stay under "SndCnt = MIN(ssthresh - inflight, SndCnt)".
 void test_prr_takes_crb_below_ssthresh_and_ssrb_on_a_safe_ack(void)
 {
+#if IDEMIP_ENABLE_TCP_RACK
+    TEST_IGNORE_MESSAGE("RFC 8985 sec 9.2: RFC 6675 recovery runs without IDEMIP_ENABLE_TCP_RACK");
+#else
     // 500 octets SACKed, SND.UNA still: prr_delivered - prr_out is 700, and the pipe is 3500.
     prr_recovery(work_a);
     sacked(work_a, 0u, 2500u, 7000u);
@@ -2421,12 +2460,16 @@ void test_prr_takes_crb_below_ssthresh_and_ssrb_on_a_safe_ack(void)
     TEST_ASSERT_EQUAL_UINT32(5500u, IO(work_a)->ctl.prr_delivered);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(3500u, IO(work_a)->ctl.prr_lost_end, "the further loss did not move");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(3700u, IO(work_a)->ctl.cwnd, "a SafeACK came of a further loss");
+#endif
 }
 
 // The ACK that starts the recovery SACKs 5500 octets and leaves a pipe of 2000, below the ssthresh of
 // 4000. PRR-CRB brings inflight to ssthresh, so no forced segment is due.
 void test_prr_lets_the_first_ack_fill_the_pipe_to_ssthresh(void)
 {
+#if IDEMIP_ENABLE_TCP_RACK
+    TEST_IGNORE_MESSAGE("RFC 8985 sec 9.2: RFC 6675 recovery runs without IDEMIP_ENABLE_TCP_RACK");
+#else
     sack_conn(work_a);
     TcpOut.cc_recover(work_a);
     sacked(work_a, 0u, 2500u, 8000u);
@@ -2434,6 +2477,7 @@ void test_prr_lets_the_first_ack_fill_the_pipe_to_ssthresh(void)
     TEST_ASSERT_TRUE(IO(work_a)->res.fast_rtx);
     TEST_ASSERT_EQUAL_UINT32(5500u, IO(work_a)->ctl.prr_delivered);
     TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.cwnd);
+#endif
 }
 
 // A record of more SACKed octets than the flight leaves gives RecoverFS no octet and DeliveredData no
@@ -2441,6 +2485,9 @@ void test_prr_lets_the_first_ack_fill_the_pipe_to_ssthresh(void)
 // ssthresh - inflight is zero. sec 6.2: "Force a fast retransmit upon entering recovery".
 void test_prr_with_no_recoverfs_forces_one_segment_and_divides_by_nothing(void)
 {
+#if IDEMIP_ENABLE_TCP_RACK
+    TEST_IGNORE_MESSAGE("RFC 8985 sec 9.2: RFC 6675 recovery runs without IDEMIP_ENABLE_TCP_RACK");
+#else
     sack_conn(work_a);
     IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_PRR_SEEN;
     IO(work_a)->ctl.prr_cur_una = 2000u;
@@ -2453,12 +2500,16 @@ void test_prr_with_no_recoverfs_forces_one_segment_and_divides_by_nothing(void)
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.prr_recover_fs);
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.prr_delivered);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(6500u, IO(work_a)->ctl.cwnd, "the pipe of 6000 and one forced SMSS");
+#endif
 }
 
 // The proportional part with prr_out ahead of its share sends nothing, and no segment is forced once
 // one went. A RecoverFS of one octet and a large prr_delivered hold cwnd at the 32-bit window.
 void test_prr_holds_back_a_sender_ahead_of_its_share_and_bounds_cwnd(void)
 {
+#if IDEMIP_ENABLE_TCP_RACK
+    TEST_IGNORE_MESSAGE("RFC 8985 sec 9.2: RFC 6675 recovery runs without IDEMIP_ENABLE_TCP_RACK");
+#else
     // DIV_ROUND_UP (4500 * 4000, 8000) is 2250, less than the 3800 sent. The pipe is 7500.
     prr_recovery(work_a);
     IO(work_a)->ctl.ssthresh = 4000u;
@@ -2478,6 +2529,7 @@ void test_prr_holds_back_a_sender_ahead_of_its_share_and_bounds_cwnd(void)
     sacked(work_a, 0u, 2500u, 4000u);
     TcpOut.cc_dupack(work_a);
     TEST_ASSERT_EQUAL_UINT32(0xFFFFFFFFu, IO(work_a)->ctl.cwnd);
+#endif
 }
 #endif
 
@@ -3141,6 +3193,9 @@ void test_a_timeout_and_a_fast_retransmit_owe_cwr_on_an_ecn_connection(void)
     TEST_ASSERT_TRUE(IO(work_a)->res.fast_rtx);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) != 0u);
 
+#if !IDEMIP_ENABLE_TCP_RACK
+    // With RACK, rack_ack starts the fast retransmit of a connection with SACK, and its suite checks
+    // the CWR that it owes.
     sack_conn(work_a);
     IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
     sacked(work_a, 0u, 2500u, 3000u);
@@ -3149,6 +3204,7 @@ void test_a_timeout_and_a_fast_retransmit_owe_cwr_on_an_ecn_connection(void)
     TcpOut.cc_dupack(work_a);
     TEST_ASSERT_TRUE(IO(work_a)->res.fast_rtx);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) != 0u);
+#endif
 }
 
 // Sec 6.1.3: every ACK carries the echo that the receiver owes, so the acknowledgment, the delayed
@@ -3279,3 +3335,1072 @@ void test_mss_refuses_what_no_segment_fits(void)
     TEST_ASSERT_EQUAL_UINT16(0u, IO(work_a)->res.eff_snd_mss);
     TEST_ASSERT_EQUAL_UINT16(0u, IO(work_a)->res.mss_option);
 }
+
+// --- RFC 8985 RACK-TLP -----------------------------------------------------------
+
+// A connection with SACK and nothing in flight, with an SRTT of 100, an RTO of 1000 and an offered
+// window of 20000.
+static void rack_conn(uint8_t *w)
+{
+    conn(w, 2000u, 2000u, 20000u);
+    IO(w)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_SACK_OK;
+    IO(w)->ctl.cwnd = 10000u;
+    IO(w)->ctl.ssthresh = 65535u;
+    IO(w)->ctl.srtt = 100u;
+    IO(w)->ctl.rto = 1000u;
+    IO(w)->timer_args.smss = 500u;
+    IO(w)->send_args.eff_snd_mss = 500u;
+    IO(w)->rack_args = (TcpOutRackArgs){0};
+}
+
+// rack_sent on [seq, seq + len) at now.
+static void rack_send(uint8_t *w, uint32_t seq, uint32_t len, uint32_t now)
+{
+    IO(w)->rack_args.seq = seq;
+    IO(w)->rack_args.len = len;
+    IO(w)->timer_args.now_ms = now;
+    TcpOut.rack_sent(w);
+}
+
+// count new segments of 500 octets from SND.NXT, the first at now and each next one step later. Each
+// moves SND.NXT, then goes to rack_sent, as a caller records a segment after it sends it.
+static void rack_flight(uint8_t *w, uint32_t count, uint32_t now, uint32_t step)
+{
+    for (uint32_t i = 0u; i < count; i++)
+    {
+        IO(w)->vars.snd_nxt += 500u;
+        rack_send(w, IO(w)->vars.snd_nxt - 500u, 500u, now + (i * step));
+    }
+}
+
+// An ACK that moves SND.UNA to una at now, as tcp_in leaves it, then rack_ack. FlightSize is the one
+// before the ACK.
+static void rack_ack_at(uint8_t *w, uint32_t una, uint32_t now)
+{
+    IO(w)->timer_args.flight = IO(w)->vars.snd_nxt - IO(w)->vars.snd_una;
+    IO(w)->timer_args.acked = una - IO(w)->vars.snd_una;
+    IO(w)->vars.snd_una = una;
+    IO(w)->timer_args.now_ms = now;
+    TcpOut.rack_ack(w);
+}
+
+// A build without IDEMIP_ENABLE_TCP_RACK reports ERR from each RACK entry.
+void test_the_rack_entries_need_their_build_feature(void)
+{
+    const int want = IDEMIP_ENABLE_TCP_RACK ? IDEMIP_OK : IDEMIP_ERR;
+    rack_conn(work_a);
+    rack_send(work_a, 2000u, 500u, 1000u);
+    TEST_ASSERT_EQUAL_INT(want, IO(work_a)->status);
+    rack_ack_at(work_a, 2000u, 1100u);
+    TEST_ASSERT_EQUAL_INT(want, IO(work_a)->status);
+    TcpOut.rack_expire(work_a);
+    TEST_ASSERT_EQUAL_INT(want, IO(work_a)->status);
+}
+
+#if IDEMIP_ENABLE_TCP_RACK
+// The slot of the segment at position index of the list.
+static uint8_t rack_at(uint8_t *w, uint8_t index)
+{
+    uint8_t slot = IO(w)->ctl.rack_head;
+    for (uint8_t i = 0u; i < index; i++)
+    {
+        slot = IO(w)->ctl.rack_seg_next[slot];
+    }
+    return slot;
+}
+
+#define SEG_END(w, i) (IO(w)->ctl.rack_seg_end[rack_at((w), (i))])
+#define SEG_TS(w, i) (IO(w)->ctl.rack_seg_ts[rack_at((w), (i))])
+#define SEG_FLAGS(w, i) (IO(w)->ctl.rack_seg_flags[rack_at((w), (i))])
+#define SEG_HAS(w, i, bit_) ((SEG_FLAGS((w), (i)) & (bit_)) != 0u)
+#define RACK_HAS(w, bit_) ((IO(w)->ctl.rack_flags & (bit_)) != 0u)
+#define TIMER_OFF ((uint32_t)IDEMIP_TCP_TIMER_OFF)
+
+// RFC 8985 sec 4: "The connection MUST use selective acknowledgment (SACK) options". A connection
+// without SACK keeps no table. An entry with no octets or no SMSS refuses, and a timer that does not
+// run does nothing.
+void test_rack_leaves_a_connection_without_sack_alone(void)
+{
+    rack_conn(work_a);
+    IO(work_a)->ctl.flags = 0u;
+    rack_send(work_a, 2000u, 500u, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.rack_count);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.rack_reo_mult);
+    rack_ack_at(work_a, 2000u, 1100u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_FALSE(IO(work_a)->res.rack_lost);
+    IO(work_a)->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_PTO;
+    TcpOut.rack_expire(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer);
+
+    rack_conn(work_a);
+    TcpOut.rack_expire(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_FALSE(IO(work_a)->res.tlp);
+    rack_send(work_a, 2000u, 0u, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    IO(work_a)->timer_args.smss = 0u;
+    TcpOut.rack_ack(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TcpOut.rack_expire(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+}
+
+// sec 6.1: "Upon transmitting a new segment ... record the time in Segment.xmit_ts and set
+// Segment.lost to FALSE." sec 7.2 starts the PTO after new data: 2*SRTT, and TLP.max_ack_delay of 200
+// more with one segment in flight. The RTO stops. A segment past octets that went out unrecorded is ERR.
+void test_rack_sent_records_each_segment_and_starts_the_pto(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 1u, 1000u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->ctl.rack_count);
+    TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->ctl.rack_first_seq);
+    TEST_ASSERT_EQUAL_UINT32(2500u, SEG_END(work_a, 0u));
+    TEST_ASSERT_EQUAL_UINT32(1000u, SEG_TS(work_a, 0u));
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_SEG_USED, SEG_FLAGS(work_a, 0u));
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, IO(work_a)->ctl.rack_reo_mult, "RACK.reo_wnd_mult starts at 1");
+    TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->ctl.rack_fack);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT32(1400u, IO(work_a)->ctl.rack_deadline);
+    TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rtx_deadline);
+
+    rack_flight(work_a, 1u, 1010u, 0u);
+    TEST_ASSERT_EQUAL_UINT8(2u, IO(work_a)->ctl.rack_count);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1210u, IO(work_a)->ctl.rack_deadline, "two segments take 2*SRTT");
+
+    rack_send(work_a, 3500u, 500u, 1020u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8(2u, IO(work_a)->ctl.rack_count);
+}
+
+// With each slot in use, new data is BUSY and changes nothing, and send and sack_next offer none. A
+// retransmission still records its time.
+void test_a_full_table_holds_new_data_back(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, IDEMIP_TCP_RACK_SEGS, 1000u, 1u);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_SEGS, IO(work_a)->ctl.rack_count);
+    const uint32_t nxt = IO(work_a)->vars.snd_nxt;
+    rack_send(work_a, nxt, 500u, 2000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_SEGS, IO(work_a)->ctl.rack_count);
+    TEST_ASSERT_EQUAL_UINT32(nxt, SEG_END(work_a, (uint8_t)(IDEMIP_TCP_RACK_SEGS - 1u)));
+
+    IO(work_a)->ctl.cwnd = 30000u;
+    IO(work_a)->send_args.queued = 1000u;
+    TcpOut.send(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.send_now);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.usable);
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_FALSE(IO(work_a)->res.seg_new);
+
+    rack_send(work_a, 2000u, 500u, 2100u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_RETRANS));
+    TEST_ASSERT_EQUAL_UINT32(2100u, SEG_TS(work_a, 0u));
+}
+
+// sec 6.2 steps 1 to 3 on a cumulative ACK of both segments: they leave the list, RACK.segment is the
+// one sent last, RACK.rtt and RACK.min_RTT are its RTT of 90, and RACK.fack is SND.UNA. Nothing is
+// outstanding, so no timer runs.
+void test_a_cumulative_ack_delivers_the_segments_below_it(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 2u, 1000u, 10u);
+    rack_ack_at(work_a, 3000u, 1100u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.rack_count);
+    TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->ctl.rack_first_seq);
+    TEST_ASSERT_EQUAL_UINT32(90u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(1010u, IO(work_a)->ctl.rack_xmit_ts);
+    TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->ctl.rack_end_seq);
+    TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->ctl.rack_fack);
+    TEST_ASSERT_EQUAL_UINT32(90u, IO(work_a)->ctl.rack_min_rtt);
+    TEST_ASSERT_EQUAL_UINT32(1100u, IO(work_a)->ctl.rack_min_rtt_ms);
+    TEST_ASSERT_TRUE(RACK_HAS(work_a, IDEMIP_TCP_RACK_SEEN | IDEMIP_TCP_RACK_RTT_SAMPLE));
+    TEST_ASSERT_FALSE(RACK_HAS(work_a, IDEMIP_TCP_RACK_REORDERING));
+    TEST_ASSERT_FALSE(IO(work_a)->res.rack_lost);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rack_deadline);
+    TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rtx_deadline);
+}
+
+// Four segments 10 ms apart from 1000, and an ACK at 1200 that SACKs the third.
+static void hole_flight(uint8_t *w)
+{
+    rack_conn(w);
+    rack_flight(w, 4u, 1000u, 10u);
+    sacked(w, 0u, 3000u, 3500u);
+    rack_ack_at(w, 2000u, 1200u);
+}
+
+// sec 6.2. The SACK delivers the third segment, sent at 1020, so RACK.rtt and RACK.min_RTT are 180. No
+// reordering was seen and one segment is SACKed, so the window is RACK.min_RTT/4, 45. The two segments
+// sent before RACK.segment wait, the later one until 1010 + 180 + 45. The fourth went after it. New data
+// starts no PTO while a segment is SACKed.
+void test_a_sack_arms_the_reordering_timer_for_the_segments_sent_before_it(void)
+{
+    hole_flight(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_FALSE(IO(work_a)->res.rack_lost);
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 2u, IDEMIP_TCP_RACK_SEG_SACKED));
+    TEST_ASSERT_FALSE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_LOST));
+    TEST_ASSERT_EQUAL_UINT32(180u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(180u, IO(work_a)->ctl.rack_min_rtt);
+    TEST_ASSERT_EQUAL_UINT32(1020u, IO(work_a)->ctl.rack_xmit_ts);
+    TEST_ASSERT_EQUAL_UINT32(3500u, IO(work_a)->ctl.rack_end_seq);
+    TEST_ASSERT_EQUAL_UINT32(3500u, IO(work_a)->ctl.rack_fack);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_REO, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT32(1235u, IO(work_a)->ctl.rack_deadline);
+    TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rtx_deadline);
+
+    rack_flight(work_a, 1u, 1210u, 0u);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_REO, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT32(1235u, IO(work_a)->ctl.rack_deadline);
+}
+
+// The reordering timer expires at 1235 and the first two segments are lost. sec 9.3 leaves the response
+// to congestion control, so the first mark starts RFC 6675 step (4)'s recovery with the fast
+// retransmit of the first segment: ssthresh is max (FlightSize / 2, 2*SMSS). RFC 9937 sets cwnd to the
+// inflight of 500 and the forced SMSS, which is ssthresh again. The RTO takes over, and CWR is owed.
+void test_the_reordering_timer_marks_the_late_segments_lost_and_starts_recovery(void)
+{
+    hole_flight(work_a);
+    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+    IO(work_a)->timer_args.now_ms = 1235u;
+    TcpOut.rack_expire(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_TRUE(IO(work_a)->res.rack_lost);
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_LOST));
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 1u, IDEMIP_TCP_RACK_SEG_LOST));
+    TEST_ASSERT_FALSE(SEG_HAS(work_a, 3u, IDEMIP_TCP_RACK_SEG_LOST));
+    TEST_ASSERT_TRUE(IO(work_a)->res.fast_rtx);
+    TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_EQUAL_UINT32(3999u, IO(work_a)->ctl.recover);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVER_SET) != 0u);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rack_deadline);
+    TEST_ASSERT_EQUAL_UINT32(2235u, IO(work_a)->ctl.rtx_deadline);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) != 0u);
+}
+
+// The retransmission of the first segment comes back at 1300, sooner than RACK.min_RTT after it went,
+// so step 2 takes no RTT from it. sack_next gives the second lost segment once cwnd less inflight
+// allows. The second retransmission comes back at 1600, and the fourth segment, sent at 1030, is lost
+// too. A loss in the same recovery takes no second response.
+void test_a_recovery_retransmits_what_rack_marked_lost_as_cwnd_allows(void)
+{
+    hole_flight(work_a);
+    IO(work_a)->timer_args.now_ms = 1235u;
+    TcpOut.rack_expire(work_a);
+    rack_send(work_a, 2000u, 500u, 1240u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_RETRANS));
+    TEST_ASSERT_FALSE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_LOST));
+    TEST_ASSERT_EQUAL_UINT32(1240u, SEG_TS(work_a, 0u));
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->res.pipe);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.seg_len);
+
+    rack_ack_at(work_a, 2500u, 1300u);
+    TEST_ASSERT_EQUAL_UINT8(3u, IO(work_a)->ctl.rack_count);
+    TEST_ASSERT_EQUAL_UINT32(2500u, IO(work_a)->ctl.rack_first_seq);
+    TEST_ASSERT_EQUAL_UINT32(180u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(1020u, IO(work_a)->ctl.rack_xmit_ts);
+    TEST_ASSERT_FALSE(RACK_HAS(work_a, IDEMIP_TCP_RACK_REORDERING));
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.cwnd);
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.pipe);
+    TEST_ASSERT_EQUAL_UINT32(2500u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_FALSE(IO(work_a)->res.seg_new);
+
+    rack_send(work_a, 2500u, 500u, 1310u);
+    IO(work_a)->ctl.ssthresh = 3000u;
+    rack_ack_at(work_a, 3000u, 1600u);
+    TEST_ASSERT_TRUE(IO(work_a)->res.rack_lost);
+    TEST_ASSERT_FALSE(IO(work_a)->res.fast_rtx);
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 1u, IDEMIP_TCP_RACK_SEG_LOST));
+    TEST_ASSERT_EQUAL_UINT32(290u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(1310u, IO(work_a)->ctl.rack_xmit_ts);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(3000u, IO(work_a)->ctl.ssthresh, "a loss in the recovery reduced again");
+    TEST_ASSERT_EQUAL_UINT32(3999u, IO(work_a)->ctl.recover);
+}
+
+// sec 9.3, without PRR: "when RACK-TLP detects a lost retransmission, the congestion control MUST
+// trigger an additional congestion response". The retransmission of the second
+// segment at 1250 arrives, and the one of the first, sent before it at 1240, is lost. RFC 9937 paces
+// the window of a fast recovery in its place.
+void test_a_lost_retransmission_in_fast_recovery_reduces_again_without_prr(void)
+{
+    hole_flight(work_a);
+    IO(work_a)->timer_args.now_ms = 1235u;
+    TcpOut.rack_expire(work_a);
+    rack_send(work_a, 2000u, 500u, 1240u);
+    rack_send(work_a, 2500u, 500u, 1250u);
+    IO(work_a)->ctl.ssthresh = 3000u;
+    sacked(work_a, 0u, 2500u, 3500u);
+    rack_ack_at(work_a, 2000u, 1600u);
+    TEST_ASSERT_TRUE(IO(work_a)->res.rack_lost);
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_LOST));
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 3u, IDEMIP_TCP_RACK_SEG_LOST));
+    TEST_ASSERT_EQUAL_UINT32(350u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_TCP_PRR ? 3000u : 1000u, IO(work_a)->ctl.ssthresh);
+}
+
+// RTO recovery runs until an ACK covers recover. A lost retransmission there takes the additional
+// response with RFC 9937 too, since PRR paces fast recovery alone. cwnd does not rise to ssthresh.
+void test_a_lost_retransmission_in_rto_recovery_reduces_again(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 3u, 1000u, 100u);
+    IO(work_a)->timer_args.now_ms = 2500u;
+    IO(work_a)->timer_args.flight = 1500u;
+    TcpOut.rtx_expire(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.rack_lost);
+    rack_send(work_a, 2000u, 500u, 2510u);
+    rack_send(work_a, 2500u, 500u, 2520u);
+    IO(work_a)->ctl.ssthresh = 5000u;
+    IO(work_a)->ctl.cwnd = 3000u;
+    sacked(work_a, 0u, 2500u, 3000u);
+    rack_ack_at(work_a, 2000u, 2700u);
+    TEST_ASSERT_TRUE(IO(work_a)->res.rack_lost);
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_LOST));
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(3499u, IO(work_a)->ctl.recover);
+}
+
+// sec 6.3, after RFC 2018's "After a retransmit timeout the data sender SHOULD turn off all of the
+// SACKed bits". The first segment is lost, and each other one where RACK.rtt and the reordering window
+// have passed since it went. TLP resets, and the RTO takes the place of the RACK timer.
+void test_an_rto_clears_the_sacked_marks_and_marks_the_old_segments_lost(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 3u, 1000u, 100u);
+    SEG_FLAGS(work_a, 2u) |= (uint8_t)IDEMIP_TCP_RACK_SEG_SACKED;
+    IO(work_a)->ctl.rack_rtt = 250u;
+    IO(work_a)->ctl.rack_flags |= (uint8_t)(IDEMIP_TCP_RACK_TLP | IDEMIP_TCP_RACK_TLP_RETRANS);
+    IO(work_a)->timer_args.now_ms = 1400u;
+    IO(work_a)->timer_args.flight = 1500u;
+    TcpOut.rtx_expire(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.rack_lost);
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_LOST));
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 1u, IDEMIP_TCP_RACK_SEG_LOST));
+    TEST_ASSERT_FALSE(SEG_HAS(work_a, 2u, IDEMIP_TCP_RACK_SEG_LOST | IDEMIP_TCP_RACK_SEG_SACKED));
+    TEST_ASSERT_FALSE(RACK_HAS(work_a, IDEMIP_TCP_RACK_TLP | IDEMIP_TCP_RACK_TLP_RETRANS));
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rack_deadline);
+}
+
+// sec 6.2 step 3: "If a never-retransmitted segment that's below RACK.fack is (selectively or
+// cumulatively) acknowledged, it has been delivered out of order." RACK.rtt is the RTT of the segment
+// delivered last, and RACK.xmit_ts stays with the one sent last. The SACKed segment excludes a PTO, so
+// the RTO runs.
+void test_a_segment_delivered_below_rack_fack_shows_reordering(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 2u, 1000u, 10u);
+    sacked(work_a, 0u, 2500u, 3000u);
+    rack_ack_at(work_a, 2000u, 1100u);
+    TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->ctl.rack_fack);
+    TEST_ASSERT_FALSE(RACK_HAS(work_a, IDEMIP_TCP_RACK_REORDERING));
+    TEST_ASSERT_EQUAL_UINT32(1112u, IO(work_a)->ctl.rack_deadline);
+
+    rack_ack_at(work_a, 2500u, 1105u);
+    TEST_ASSERT_TRUE(RACK_HAS(work_a, IDEMIP_TCP_RACK_REORDERING));
+    TEST_ASSERT_EQUAL_UINT32(105u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(1010u, IO(work_a)->ctl.rack_xmit_ts);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(90u, IO(work_a)->ctl.rack_min_rtt, "a larger RTT moved the minimum");
+    TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->ctl.rack_count);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT32(2105u, IO(work_a)->ctl.rtx_deadline);
+}
+
+// sec 6.2 step 4: "If RACK.dsack_round is None AND any DSACK option is present on latest received ACK:
+// RACK.dsack_round = SND.NXT RACK.reo_wnd_mult += 1 RACK.reo_wnd_persist = 16". A second D-SACK in
+// the round changes nothing, and one after SND.UNA passes the round opens the next. The multiplier
+// stops at 255.
+void test_a_dsack_widens_the_reordering_window_once_in_each_round(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 2u, 1000u, 10u);
+    IO(work_a)->rack_args.dsack = EMBED_TRUE;
+    rack_ack_at(work_a, 2000u, 1100u);
+    TEST_ASSERT_EQUAL_UINT8(2u, IO(work_a)->ctl.rack_reo_mult);
+    TEST_ASSERT_EQUAL_UINT8(16u, IO(work_a)->ctl.rack_reo_persist);
+    TEST_ASSERT_TRUE(RACK_HAS(work_a, IDEMIP_TCP_RACK_DSACK_ROUND));
+    TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->ctl.rack_dsack_round);
+    rack_ack_at(work_a, 2500u, 1110u);
+    TEST_ASSERT_EQUAL_UINT8(2u, IO(work_a)->ctl.rack_reo_mult);
+    rack_ack_at(work_a, 3000u, 1120u);
+    TEST_ASSERT_EQUAL_UINT8(3u, IO(work_a)->ctl.rack_reo_mult);
+
+    IO(work_a)->ctl.rack_reo_mult = 255u;
+    IO(work_a)->ctl.rack_flags &= (uint8_t)~IDEMIP_TCP_RACK_DSACK_ROUND;
+    rack_ack_at(work_a, 3000u, 1130u);
+    TEST_ASSERT_EQUAL_UINT8(255u, IO(work_a)->ctl.rack_reo_mult);
+}
+
+// "Else if exiting Fast or RTO recovery: RACK.reo_wnd_persist -= 1 If RACK.reo_wnd_persist <= 0:
+// RACK.reo_wnd_mult = 1". Each recovery that ends with no D-SACK counts down.
+void test_the_widened_window_resets_after_the_recoveries_that_it_persists_for(void)
+{
+    rack_conn(work_a);
+    IO(work_a)->ctl.rack_reo_mult = 3u;
+    IO(work_a)->ctl.rack_reo_persist = 2u;
+    for (uint8_t round = 0u; round < 3u; round++)
+    {
+        IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVERY;
+        rack_ack_at(work_a, 2000u, 1000u);
+        IO(work_a)->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_RECOVERY;
+        rack_ack_at(work_a, 2000u, 1010u);
+        TEST_ASSERT_EQUAL_UINT8((round == 0u) ? 1u : 0u, IO(work_a)->ctl.rack_reo_persist);
+        TEST_ASSERT_EQUAL_UINT8((round == 0u) ? 3u : 1u, IO(work_a)->ctl.rack_reo_mult);
+    }
+}
+
+// "If RACK.reordering_seen is FALSE: ... Else if RACK.segs_sacked >= DupThresh: Return 0". Three SACKed
+// segments leave no window, so the two before them are lost at once, and the fast retransmit goes with
+// the ACK.
+void test_three_sacked_segments_leave_no_reordering_window(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 5u, 1000u, 10u);
+    sacked(work_a, 0u, 3000u, 4500u);
+    rack_ack_at(work_a, 2000u, 1200u);
+    TEST_ASSERT_TRUE(IO(work_a)->res.rack_lost);
+    TEST_ASSERT_TRUE(IO(work_a)->res.fast_rtx);
+    TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_LOST));
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 1u, IDEMIP_TCP_RACK_SEG_LOST));
+    TEST_ASSERT_EQUAL_UINT32(4499u, IO(work_a)->ctl.recover);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT32(2200u, IO(work_a)->ctl.rtx_deadline);
+}
+
+// RACK.reo_wnd is "min(RACK.reo_wnd_mult * RACK.min_RTT / 4, SRTT)". A measurement above RACK.min_RTT
+// inside its window leaves it.
+void test_srtt_caps_the_reordering_window(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 2u, 1000u, 10u);
+    IO(work_a)->ctl.rack_flags |= (uint8_t)(IDEMIP_TCP_RACK_REORDERING | IDEMIP_TCP_RACK_MIN_RTT);
+    IO(work_a)->ctl.rack_min_rtt = 400u;
+    IO(work_a)->ctl.rack_min_rtt_ms = 1000u;
+    IO(work_a)->ctl.srtt = 50u;
+    sacked(work_a, 0u, 2500u, 3000u);
+    rack_ack_at(work_a, 2000u, 1500u);
+    TEST_ASSERT_EQUAL_UINT32(400u, IO(work_a)->ctl.rack_min_rtt);
+    TEST_ASSERT_EQUAL_UINT32(490u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(1540u, IO(work_a)->ctl.rack_deadline);
+}
+
+// Step 1's "windowed min-filtered estimate": a minimum older than IDEMIP_TCP_RACK_MIN_RTT_WIN_MS gives
+// way to the next measurement, and a smaller one always takes its place.
+void test_an_old_minimum_rtt_gives_way(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 1u, 400000u, 0u);
+    IO(work_a)->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_MIN_RTT;
+    IO(work_a)->ctl.rack_min_rtt = 10u;
+    IO(work_a)->ctl.rack_min_rtt_ms = 1u;
+    rack_ack_at(work_a, 2500u, 400100u);
+    TEST_ASSERT_EQUAL_UINT32(100u, IO(work_a)->ctl.rack_min_rtt);
+    TEST_ASSERT_EQUAL_UINT32(400100u, IO(work_a)->ctl.rack_min_rtt_ms);
+    rack_flight(work_a, 1u, 400200u, 0u);
+    rack_ack_at(work_a, 3000u, 400250u);
+    TEST_ASSERT_EQUAL_UINT32(50u, IO(work_a)->ctl.rack_min_rtt);
+}
+
+// A segment stamped one millisecond ahead of the clock gives a RACK.rtt of 2^32 - 1. The reordering
+// timer then holds its timeout to 32 bits.
+void test_the_reordering_timeout_holds_to_32_bits(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 2u, 4999u, 1u);
+    IO(work_a)->ctl.rack_flags |= (uint8_t)(IDEMIP_TCP_RACK_REORDERING | IDEMIP_TCP_RACK_MIN_RTT);
+    IO(work_a)->ctl.rack_min_rtt = 1000u;
+    IO(work_a)->ctl.rack_min_rtt_ms = 4999u;
+    IO(work_a)->ctl.srtt = 1000u;
+    sacked(work_a, 0u, 2500u, 3000u);
+    rack_ack_at(work_a, 2000u, 4999u);
+    TEST_ASSERT_EQUAL_UINT32(0xFFFFFFFFu, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_REO, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT32(4998u, IO(work_a)->ctl.rack_deadline);
+}
+
+// The reordering timer waits for the segment that went last: the first one went again at 1015, after
+// the second.
+void test_the_reordering_timer_waits_for_the_segment_sent_last(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 3u, 1000u, 10u);
+    rack_send(work_a, 2000u, 500u, 1015u);
+    sacked(work_a, 0u, 3000u, 3500u);
+    rack_ack_at(work_a, 2000u, 1100u);
+    TEST_ASSERT_EQUAL_UINT32(80u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(1115u, IO(work_a)->ctl.rack_deadline);
+}
+
+// Step 2 breaks a tie of the clock by the sequence space: "Else if t1 == t2 AND seq1 > seq2: Return
+// true". Of two segments of one millisecond, the higher is RACK.segment, and a higher one of that
+// millisecond did not go before it.
+void test_segments_of_one_millisecond_order_by_sequence(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 3u, 1000u, 0u);
+    sacked(work_a, 0u, 2000u, 3000u);
+    rack_ack_at(work_a, 2000u, 1100u);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.rack_xmit_ts);
+    TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->ctl.rack_end_seq);
+    TEST_ASSERT_EQUAL_UINT32(100u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_FALSE(SEG_HAS(work_a, 2u, IDEMIP_TCP_RACK_SEG_LOST));
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT32(2100u, IO(work_a)->ctl.rtx_deadline);
+}
+
+// "If Segment.retransmitted is TRUE: If ACK.ts_option.echo_reply < Segment.xmit_ts: Continue". The ACK
+// echoes the TSval of the original, so the retransmitted first segment gives no RTT.
+void test_an_ack_that_echoes_the_original_takes_no_rtt_from_the_retransmission(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 2u, 1000u, 10u);
+    rack_send(work_a, 2000u, 500u, 1100u);
+    IO(work_a)->rack_args.ts = EMBED_TRUE;
+    IO(work_a)->rack_args.tsecr = 1050u;
+    rack_ack_at(work_a, 3000u, 1200u);
+    TEST_ASSERT_EQUAL_UINT32(190u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(1010u, IO(work_a)->ctl.rack_xmit_ts);
+}
+
+// A retransmission that the ACK echoes, and that went RACK.min_RTT ago or more, is RACK.segment. A
+// segment that went before it and arrives later sets RACK.rtt and leaves RACK.xmit_ts.
+void test_a_valid_retransmission_is_rack_segment(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 3u, 1000u, 10u);
+    IO(work_a)->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_MIN_RTT;
+    IO(work_a)->ctl.rack_min_rtt = 50u;
+    IO(work_a)->ctl.rack_min_rtt_ms = 1000u;
+    rack_send(work_a, 2000u, 500u, 1100u);
+    IO(work_a)->rack_args.ts = EMBED_TRUE;
+    IO(work_a)->rack_args.tsecr = 1100u;
+    rack_ack_at(work_a, 3000u, 1200u);
+    TEST_ASSERT_EQUAL_UINT32(100u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(1100u, IO(work_a)->ctl.rack_xmit_ts);
+    TEST_ASSERT_EQUAL_UINT32(2500u, IO(work_a)->ctl.rack_end_seq);
+    IO(work_a)->rack_args.ts = EMBED_FALSE;
+    rack_ack_at(work_a, 3500u, 1300u);
+    TEST_ASSERT_EQUAL_UINT32(280u, IO(work_a)->ctl.rack_rtt);
+    TEST_ASSERT_EQUAL_UINT32(1100u, IO(work_a)->ctl.rack_xmit_ts);
+}
+
+// sec 7.3 condition 2: "the sender has obtained an RTT measurement since the last loss probe
+// transmission or the start of the connection". With none, the PTO sends no probe, and "the sender
+// MUST re-arm the RTO timer, not the PTO timer, if the FlightSize is not zero". With no segment in the
+// table there is no probe, and with nothing in flight no RTO.
+void test_a_pto_with_no_rtt_measurement_sends_no_probe(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 2u, 1000u, 10u);
+    TEST_ASSERT_EQUAL_UINT32(1210u, IO(work_a)->ctl.rack_deadline);
+    IO(work_a)->send_args.queued = 1000u;
+    IO(work_a)->timer_args.now_ms = 1210u;
+    TcpOut.rack_expire(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_FALSE(IO(work_a)->res.tlp);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rack_deadline);
+    TEST_ASSERT_EQUAL_UINT32(2210u, IO(work_a)->ctl.rtx_deadline);
+
+    rack_conn(work_a);
+    IO(work_a)->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_PTO;
+    IO(work_a)->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_RTT_SAMPLE;
+    IO(work_a)->send_args.queued = 1000u;
+    TcpOut.rack_expire(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.tlp);
+    TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rtx_deadline);
+}
+
+// sec 7.3: "the sender SHOULD transmit a previously unsent data segment, if one exists and the receive
+// window allows". The PTO after the ACK, with one segment in flight, is 2*SRTT + TLP.max_ack_delay. The
+// entry records the probe. A second probe waits for the first: "there is no other previous loss probe
+// still in flight". The ACK of the probe ends the episode: "If not TLP.is_retrans: TLP.end_seq = None".
+void test_a_pto_sends_new_data_as_the_loss_probe(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 2u, 1000u, 10u);
+    rack_ack_at(work_a, 2500u, 1100u);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT32(1500u, IO(work_a)->ctl.rack_deadline);
+    IO(work_a)->send_args.queued = 200u;
+    IO(work_a)->timer_args.now_ms = 1500u;
+    TcpOut.rack_expire(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.tlp);
+    TEST_ASSERT_TRUE(IO(work_a)->res.seg_new);
+    TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_EQUAL_UINT32(200u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_EQUAL_UINT32(3200u, IO(work_a)->ctl.tlp_end_seq);
+    TEST_ASSERT_TRUE(RACK_HAS(work_a, IDEMIP_TCP_RACK_TLP));
+    TEST_ASSERT_FALSE(RACK_HAS(work_a, IDEMIP_TCP_RACK_TLP_RETRANS | IDEMIP_TCP_RACK_RTT_SAMPLE));
+    TEST_ASSERT_EQUAL_UINT8(2u, IO(work_a)->ctl.rack_count);
+    TEST_ASSERT_EQUAL_UINT32(3200u, SEG_END(work_a, 1u));
+    TEST_ASSERT_EQUAL_UINT32(1500u, SEG_TS(work_a, 1u));
+    TEST_ASSERT_EQUAL_UINT32(2500u, IO(work_a)->ctl.rtx_deadline);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
+
+    IO(work_a)->vars.snd_nxt = 3200u;
+    IO(work_a)->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_PTO;
+    TcpOut.rack_expire(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.tlp);
+
+    rack_ack_at(work_a, 3200u, 1600u);
+    TEST_ASSERT_FALSE(RACK_HAS(work_a, IDEMIP_TCP_RACK_TLP));
+    TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->ctl.cwnd);
+}
+
+// The ACK of the first of two segments arms the PTO, and the PTO expires with nothing new to send.
+static void probe_retransmission(uint8_t *w)
+{
+    rack_conn(w);
+    rack_flight(w, 2u, 1000u, 10u);
+    rack_ack_at(w, 2500u, 1100u);
+    IO(w)->timer_args.now_ms = 1500u;
+    TcpOut.rack_expire(w);
+}
+
+// "If such an unsent segment is not available, then the sender SHOULD retransmit the highest-sequence
+// segment sent so far and set TLP.is_retrans to true."
+void test_a_pto_with_nothing_new_retransmits_the_last_segment(void)
+{
+    probe_retransmission(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.tlp);
+    TEST_ASSERT_FALSE(IO(work_a)->res.seg_new);
+    TEST_ASSERT_EQUAL_UINT32(2500u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->ctl.tlp_end_seq);
+    TEST_ASSERT_TRUE(RACK_HAS(work_a, IDEMIP_TCP_RACK_TLP | IDEMIP_TCP_RACK_TLP_RETRANS));
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_RETRANS));
+    TEST_ASSERT_EQUAL_UINT32(1500u, SEG_TS(work_a, 0u));
+}
+
+// Case 1 of sec 7.4.2: "a receiver that uses DSACK would return an ACK that covers TLP.end_seq with a
+// DSACK option". Both copies arrived, so there was no loss.
+void test_a_dsack_of_the_probe_ends_the_episode_with_no_response(void)
+{
+    probe_retransmission(work_a);
+    IO(work_a)->rack_args.dsack = EMBED_TRUE;
+    IO(work_a)->rack_args.dsack_left = 2500u;
+    IO(work_a)->rack_args.dsack_right = 3000u;
+    rack_ack_at(work_a, 3000u, 1600u);
+    TEST_ASSERT_FALSE(RACK_HAS(work_a, IDEMIP_TCP_RACK_TLP));
+    TEST_ASSERT_EQUAL_UINT32(65535u, IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->ctl.cwnd);
+}
+
+// Case 2: "If the receiver does not support DSACK, it would return a DupAck without any SACK option".
+// An ACK below TLP.end_seq, and one at it that is neither case, leave the episode open.
+void test_a_duplicate_ack_of_the_probe_ends_the_episode_with_no_response(void)
+{
+    probe_retransmission(work_a);
+    rack_ack_at(work_a, 2500u, 1550u);
+    TEST_ASSERT_TRUE(RACK_HAS(work_a, IDEMIP_TCP_RACK_TLP));
+    IO(work_a)->rack_args.dsack = EMBED_TRUE;
+    IO(work_a)->rack_args.dsack_right = 2800u;
+    rack_ack_at(work_a, 3000u, 1600u);
+    TEST_ASSERT_TRUE(RACK_HAS(work_a, IDEMIP_TCP_RACK_TLP));
+    IO(work_a)->rack_args.dsack = EMBED_FALSE;
+    IO(work_a)->rack_args.dupack = EMBED_TRUE;
+    rack_ack_at(work_a, 3000u, 1610u);
+    TEST_ASSERT_FALSE(RACK_HAS(work_a, IDEMIP_TCP_RACK_TLP));
+    TEST_ASSERT_EQUAL_UINT32(65535u, IO(work_a)->ctl.ssthresh);
+}
+
+// "Else If ACK's ack. number > TLP.end_seq: TLP.end_seq = None /* Repaired the single loss */". The
+// sender "SHOULD invoke a congestion control response equivalent to a fast recovery", and owes CWR.
+void test_an_ack_past_the_probe_with_no_sign_of_both_copies_reduces_cwnd(void)
+{
+    probe_retransmission(work_a);
+    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+    rack_flight(work_a, 1u, 1510u, 0u);
+    rack_ack_at(work_a, 3500u, 1700u);
+    TEST_ASSERT_FALSE(RACK_HAS(work_a, IDEMIP_TCP_RACK_TLP));
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) != 0u);
+}
+
+// The probe is new data only where a segment "exists and fits the peer receive window limit", where a
+// slot of the table is free, and where the table reaches SND.NXT. Else it is the last segment again, up
+// to SMSS octets of it and none below SND.UNA.
+void test_the_probe_falls_back_to_the_last_segment(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 2u, 1000u, 10u);
+    IO(work_a)->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_RTT_SAMPLE;
+    IO(work_a)->vars.snd_wnd = 500u;
+    IO(work_a)->send_args.queued = 1000u;
+    IO(work_a)->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_PTO;
+    IO(work_a)->timer_args.now_ms = 1500u;
+    TcpOut.rack_expire(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.tlp);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.seg_new, "new data went past the offered window");
+    TEST_ASSERT_EQUAL_UINT32(2500u, IO(work_a)->res.seg_seq);
+
+    rack_conn(work_a);
+    rack_flight(work_a, IDEMIP_TCP_RACK_SEGS, 1000u, 1u);
+    IO(work_a)->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_RTT_SAMPLE;
+    IO(work_a)->send_args.queued = 1000u;
+    IO(work_a)->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_PTO;
+    IO(work_a)->timer_args.now_ms = 1500u;
+    TcpOut.rack_expire(work_a);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.seg_new, "new data went with no free slot");
+    TEST_ASSERT_EQUAL_UINT32(IO(work_a)->vars.snd_nxt - 500u, IO(work_a)->res.seg_seq);
+
+    rack_conn(work_a);
+    rack_send(work_a, 2000u, 300u, 1000u);
+    IO(work_a)->vars.snd_nxt = 2400u;
+    IO(work_a)->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_RTT_SAMPLE;
+    IO(work_a)->send_args.queued = 1000u;
+    IO(work_a)->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_PTO;
+    IO(work_a)->timer_args.now_ms = 1500u;
+    TcpOut.rack_expire(work_a);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.seg_new, "new data went past octets the table does not hold");
+    TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_EQUAL_UINT32(300u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_EQUAL_UINT32(2400u, IO(work_a)->ctl.tlp_end_seq);
+
+    rack_conn(work_a);
+    rack_send(work_a, 2000u, 1500u, 1000u);
+    IO(work_a)->vars.snd_nxt = 3500u;
+    IO(work_a)->vars.snd_una = 2200u;
+    IO(work_a)->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_RTT_SAMPLE;
+    IO(work_a)->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_PTO;
+    IO(work_a)->timer_args.now_ms = 1500u;
+    TcpOut.rack_expire(work_a);
+    TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_EQUAL_UINT8(2u, IO(work_a)->ctl.rack_count);
+    TEST_ASSERT_EQUAL_UINT32(3000u, SEG_END(work_a, 0u));
+    TEST_ASSERT_EQUAL_UINT32(1000u, SEG_TS(work_a, 0u));
+    TEST_ASSERT_EQUAL_UINT32(1500u, SEG_TS(work_a, 1u));
+}
+
+// sec 7.2 starts no PTO where "it is already in fast recovery, RTO recovery, or segments have been SACKed".
+// Without SRTT, "the PTO SHOULD be 1 second", and "If Now() + PTO > TCP_RTO_expiration(): PTO =
+// TCP_RTO_expiration() - Now()". An RTO that is due takes the PTO with it.
+void test_the_pto_follows_its_conditions_and_the_rto(void)
+{
+    rack_conn(work_a);
+    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVERY;
+    rack_flight(work_a, 1u, 1000u, 0u);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
+
+    rack_conn(work_a);
+    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVER_SET;
+    IO(work_a)->ctl.recover = 2000u;
+    rack_flight(work_a, 1u, 1000u, 0u);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer, "recover holds");
+    IO(work_a)->ctl.recover = 1999u;
+    rack_flight(work_a, 1u, 1010u, 0u);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE((uint8_t)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer,
+                                    "an ACK covers recover");
+
+    rack_conn(work_a);
+    IO(work_a)->ctl.srtt = 0u;
+    IO(work_a)->ctl.rto = 0u;
+    rack_flight(work_a, 1u, 1000u, 0u);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->ctl.rack_deadline);
+
+    rack_conn(work_a);
+    IO(work_a)->ctl.rtx_deadline = 1100u;
+    rack_flight(work_a, 1u, 1000u, 0u);
+    TEST_ASSERT_EQUAL_UINT32(1100u, IO(work_a)->ctl.rack_deadline);
+    TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rtx_deadline);
+
+    rack_conn(work_a);
+    IO(work_a)->ctl.rtx_deadline = 900u;
+    rack_flight(work_a, 1u, 1000u, 0u);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.rack_deadline);
+}
+
+// An ACK that acknowledges no new data leaves the PTO that runs, where its conditions still hold.
+void test_a_duplicate_ack_keeps_the_pto_deadline(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 2u, 1000u, 10u);
+    rack_ack_at(work_a, 2000u, 1100u);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT32(1210u, IO(work_a)->ctl.rack_deadline);
+}
+
+// sec 8: the RACK reordering timer, the TLP PTO and the RTO "are mutually exclusive". rtx_arm leaves the
+// RTO off while a RACK timer runs, and rtx_stop stops both.
+void test_a_rack_timer_stands_in_for_the_rto(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 1u, 1000u, 0u);
+    TcpOut.rtx_arm(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rtx_deadline);
+    TcpOut.rtx_stop(work_a);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
+    TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rack_deadline);
+    TcpOut.rtx_arm(work_a);
+    TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->ctl.rtx_deadline);
+}
+
+// sec 6.1 on a retransmission of part of a segment: the part that went again takes the new time and
+// the retransmitted mark, and the rest keeps its time. Octets below the table change nothing.
+void test_a_partial_retransmission_cuts_the_segment(void)
+{
+    rack_conn(work_a);
+    rack_send(work_a, 2000u, 1500u, 1000u);
+    IO(work_a)->vars.snd_nxt = 3500u;
+    rack_send(work_a, 2500u, 500u, 1100u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8(3u, IO(work_a)->ctl.rack_count);
+    TEST_ASSERT_EQUAL_UINT32(2500u, SEG_END(work_a, 0u));
+    TEST_ASSERT_EQUAL_UINT32(3000u, SEG_END(work_a, 1u));
+    TEST_ASSERT_EQUAL_UINT32(3500u, SEG_END(work_a, 2u));
+    TEST_ASSERT_EQUAL_UINT32(1000u, SEG_TS(work_a, 0u));
+    TEST_ASSERT_EQUAL_UINT32(1100u, SEG_TS(work_a, 1u));
+    TEST_ASSERT_EQUAL_UINT32(1000u, SEG_TS(work_a, 2u));
+    TEST_ASSERT_FALSE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_RETRANS));
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 1u, IDEMIP_TCP_RACK_SEG_RETRANS));
+    TEST_ASSERT_FALSE(SEG_HAS(work_a, 2u, IDEMIP_TCP_RACK_SEG_RETRANS));
+
+    rack_send(work_a, 1500u, 300u, 1200u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8(3u, IO(work_a)->ctl.rack_count);
+    TEST_ASSERT_EQUAL_UINT32(1000u, SEG_TS(work_a, 0u));
+
+    rack_send(work_a, 2000u, 200u, 1300u);
+    TEST_ASSERT_EQUAL_UINT8(4u, IO(work_a)->ctl.rack_count);
+    TEST_ASSERT_EQUAL_UINT32(2200u, SEG_END(work_a, 0u));
+    TEST_ASSERT_EQUAL_UINT32(1300u, SEG_TS(work_a, 0u));
+    TEST_ASSERT_EQUAL_UINT32(2500u, SEG_END(work_a, 1u));
+    TEST_ASSERT_EQUAL_UINT32(1000u, SEG_TS(work_a, 1u));
+    TEST_ASSERT_EQUAL_UINT32(3500u, IO(work_a)->ctl.rack_seg_end[IO(work_a)->ctl.rack_tail]);
+}
+
+// With no free slot, a segment that went again in part takes the new time whole, as sec 4 lets
+// "multiple segments in a TSO aggregate share the same timestamp".
+void test_a_partial_retransmission_with_no_free_slot_marks_the_whole_segment(void)
+{
+    rack_conn(work_a);
+    rack_send(work_a, 2000u, 1500u, 1000u);
+    IO(work_a)->vars.snd_nxt = 3500u;
+    rack_flight(work_a, IDEMIP_TCP_RACK_SEGS - 1u, 1001u, 0u);
+    rack_send(work_a, 2500u, 500u, 1100u);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_SEGS, IO(work_a)->ctl.rack_count);
+    TEST_ASSERT_EQUAL_UINT32(3500u, SEG_END(work_a, 0u));
+    TEST_ASSERT_EQUAL_UINT32(1100u, SEG_TS(work_a, 0u));
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_RETRANS));
+}
+
+// One call can carry a retransmission and new data. The retransmission spans two segments, and the new
+// part starts the PTO.
+void test_one_segment_can_retransmit_and_carry_new_data(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 2u, 1000u, 10u);
+    IO(work_a)->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_NONE;
+    rack_send(work_a, 2000u, 1500u, 1100u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8(3u, IO(work_a)->ctl.rack_count);
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_RETRANS));
+    TEST_ASSERT_TRUE(SEG_HAS(work_a, 1u, IDEMIP_TCP_RACK_SEG_RETRANS));
+    TEST_ASSERT_FALSE(SEG_HAS(work_a, 2u, IDEMIP_TCP_RACK_SEG_RETRANS));
+    TEST_ASSERT_EQUAL_UINT32(1100u, SEG_TS(work_a, 1u));
+    TEST_ASSERT_EQUAL_UINT32(3500u, SEG_END(work_a, 2u));
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_PTO, IO(work_a)->ctl.rack_timer);
+}
+
+// RFC 9937 sec 6.2's inflight: SND.NXT - SND.UNA, less the SACKed octets, less the octets marked lost. A
+// segment that RACK marked SACKed counts so after its range leaves the scoreboard.
+void test_inflight_takes_out_the_sacked_and_the_lost_octets(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 2u, 1000u, 10u);
+    SEG_FLAGS(work_a, 0u) |= (uint8_t)IDEMIP_TCP_RACK_SEG_LOST;
+    SEG_FLAGS(work_a, 1u) |= (uint8_t)IDEMIP_TCP_RACK_SEG_SACKED;
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.pipe);
+    TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_FALSE(IO(work_a)->res.seg_new);
+}
+
+// The retransmission starts at the first unSACKed octet of the lowest segment marked lost, and stays
+// inside its run of unSACKed octets, inside the segment and inside SMSS.
+void test_the_next_retransmission_skips_what_the_scoreboard_holds(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 2u, 1000u, 10u);
+    SEG_FLAGS(work_a, 0u) |= (uint8_t)IDEMIP_TCP_RACK_SEG_LOST;
+    SEG_FLAGS(work_a, 1u) |= (uint8_t)IDEMIP_TCP_RACK_SEG_LOST;
+    sacked(work_a, 0u, 2000u, 2500u);
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32(2500u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg_len);
+
+    rack_conn(work_a);
+    rack_send(work_a, 2000u, 1000u, 1000u);
+    IO(work_a)->vars.snd_nxt = 3000u;
+    SEG_FLAGS(work_a, 0u) |= (uint8_t)IDEMIP_TCP_RACK_SEG_LOST;
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg_len);
+    sacked(work_a, 0u, 2300u, 2500u);
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_EQUAL_UINT32(300u, IO(work_a)->res.seg_len);
+    sacked(work_a, 0u, 2100u, 2200u);
+    sacked(work_a, 1u, 2300u, 2400u);
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(100u, IO(work_a)->res.seg_len, "the lower range comes first in the scoreboard");
+}
+
+// A segment that the scoreboard holds whole, though not yet marked SACKed, needs no fast retransmit.
+// The recovery starts, and sack_next finds nothing lost to send.
+void test_a_loss_held_by_the_scoreboard_takes_no_fast_retransmit(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 2u, 1000u, 10u);
+    IO(work_a)->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_SEEN;
+    IO(work_a)->ctl.rack_xmit_ts = 1010u;
+    IO(work_a)->ctl.rack_end_seq = 3000u;
+    IO(work_a)->ctl.rack_rtt = 50u;
+    sacked(work_a, 0u, 2000u, 2500u);
+    IO(work_a)->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_REO;
+    IO(work_a)->timer_args.now_ms = 1100u;
+    IO(work_a)->timer_args.flight = 1000u;
+    TcpOut.rack_expire(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.rack_lost);
+    TEST_ASSERT_FALSE(IO(work_a)->res.fast_rtx);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u);
+}
+
+// sec 9.2: RFC 6675's "DupAck counting" "MUST NOT be used with RACK-TLP". A duplicate ACK on a connection
+// with SACK counts nothing and starts no recovery. cc_recover ends the recovery once an ACK covers
+// recover, and RFC 9937 sec 6.4 then gives "cwnd = ssthresh".
+void test_a_sack_recovery_under_rack_counts_no_duplicates_and_ends_at_recover(void)
+{
+    rack_conn(work_a);
+    IO(work_a)->vars.snd_nxt = 6000u;
+    for (uint8_t dup = 0u; dup < 4u; dup++)
+    {
+        TcpOut.cc_dupack(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+        TEST_ASSERT_FALSE(IO(work_a)->res.fast_rtx);
+    }
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.dupacks);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u);
+
+    IO(work_a)->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RECOVER_SET);
+    IO(work_a)->ctl.recover = 5999u;
+    IO(work_a)->ctl.ssthresh = 2000u;
+    IO(work_a)->ctl.cwnd = 1500u;
+    IO(work_a)->ctl.dupacks = 2u;
+    IO(work_a)->vars.snd_una = 4000u;
+    TcpOut.cc_recover(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.dupacks);
+    TEST_ASSERT_EQUAL_UINT32(1500u, IO(work_a)->ctl.cwnd);
+    IO(work_a)->vars.snd_una = 6000u;
+    TcpOut.cc_recover(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_TCP_PRR ? 2000u : 1500u, IO(work_a)->ctl.cwnd);
+}
+#endif
+
+#if IDEMIP_ENABLE_TCP_RACK && IDEMIP_ENABLE_TCP_PRR
+// A fast recovery under RACK with RFC 9937 at ssthresh 3000 and RecoverFS 4000. Eight segments went from
+// 1000, and each cumulative ACK delivers the lowest, so it marks no loss.
+static void rack_prr_recovery(uint8_t *w)
+{
+    rack_conn(w);
+    rack_flight(w, 8u, 1000u, 10u);
+    rack_ack_at(w, 2000u, 1005u);
+    IO(w)->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RECOVER_SET);
+    IO(w)->ctl.recover = 5999u;
+    IO(w)->ctl.ssthresh = 3000u;
+    IO(w)->ctl.prr_recover_fs = 4000u;
+    IO(w)->ctl.prr_delivered = 0u;
+    IO(w)->ctl.prr_out = 0u;
+}
+
+// RFC 9937 sec 6.2 on each ACK of the recovery, with RACK's inflight. Above ssthresh, "out =
+// DIV_ROUND_UP(prr_delivered * ssthresh, RecoverFS)" and "SndCnt = out - prr_out", or none where prr_out
+// passed out. At or below it, "SndCnt = MAX(prr_delivered - prr_out, DeliveredData)", "SndCnt += SMSS"
+// on a SafeACK, and "SndCnt = MIN(ssthresh - inflight, SndCnt)". A RecoverFS of 0 takes the second
+// rule, and cwnd holds to 32 bits.
+void test_rack_paces_its_recovery_with_prr(void)
+{
+    rack_prr_recovery(work_a);
+    rack_ack_at(work_a, 2500u, 1100u);
+    TEST_ASSERT_FALSE(IO(work_a)->res.rack_lost);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->ctl.prr_delivered);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(3875u, IO(work_a)->ctl.cwnd, "inflight 3500 and SndCnt 375");
+
+    IO(work_a)->ctl.prr_out = 600u;
+    rack_ack_at(work_a, 3000u, 1110u);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(3000u, IO(work_a)->ctl.cwnd, "inflight at ssthresh leaves no room");
+
+    IO(work_a)->ctl.ssthresh = 1000u;
+    IO(work_a)->ctl.prr_out = 100000u;
+    rack_ack_at(work_a, 3500u, 1120u);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(2500u, IO(work_a)->ctl.cwnd, "prr_out passed out");
+
+    IO(work_a)->ctl.prr_recover_fs = 0u;
+    rack_ack_at(work_a, 4000u, 1130u);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(2000u, IO(work_a)->ctl.cwnd, "no RecoverFS");
+
+    IO(work_a)->ctl.prr_recover_fs = 1u;
+    IO(work_a)->ctl.prr_delivered = 0xFFFF0000u;
+    IO(work_a)->ctl.prr_out = 0u;
+    rack_ack_at(work_a, 4500u, 1140u);
+    TEST_ASSERT_EQUAL_UINT32(0xFFFFFFFFu, IO(work_a)->ctl.cwnd);
+}
+
+// Below ssthresh, an ACK that delivers more than PRR sent gives the difference, SMSS more on a SafeACK,
+// and the first SndCnt of the recovery stands as it is when it is not zero.
+void test_rack_prr_below_ssthresh_takes_what_was_delivered(void)
+{
+    rack_prr_recovery(work_a);
+    IO(work_a)->ctl.ssthresh = 5000u;
+    rack_ack_at(work_a, 2500u, 1100u);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(4500u, IO(work_a)->ctl.cwnd, "inflight 3500 and SndCnt 1000");
+}
+
+// RecoverFS counts the unSACKed octets from SND.UNA to SND.NXT. Where the scoreboard holds each of them,
+// it is 0.
+void test_rack_recover_fs_is_zero_where_the_scoreboard_holds_the_flight(void)
+{
+    rack_conn(work_a);
+    rack_flight(work_a, 2u, 1000u, 10u);
+    IO(work_a)->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_SEEN;
+    IO(work_a)->ctl.rack_xmit_ts = 1010u;
+    IO(work_a)->ctl.rack_end_seq = 3000u;
+    IO(work_a)->ctl.rack_rtt = 50u;
+    sacked(work_a, 0u, 2000u, 3000u);
+    IO(work_a)->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_REO;
+    IO(work_a)->timer_args.now_ms = 1100u;
+    IO(work_a)->timer_args.flight = 1000u;
+    TcpOut.rack_expire(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.rack_lost);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.prr_recover_fs);
+}
+#endif

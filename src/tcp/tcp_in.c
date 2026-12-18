@@ -242,6 +242,8 @@ static void tcp_in_result_clear(TcpInIo *io)
     io->reply.flags = 0u;
     io->res.act = 0u;
     io->res.acked = 0u;
+    io->res.dsack_left = 0u;
+    io->res.dsack_right = 0u;
     io->res.text_seq = 0u;
     io->res.text_off = 0u;
     io->res.text_len = 0u;
@@ -926,6 +928,33 @@ static embed_bool tcp_in_sacked_add(TcpInIo *io, uint32_t left, uint32_t right)
     return fresh;
 }
 
+#if IDEMIP_ENABLE_TCP_RACK
+// RFC 2883 sec 5. "If the SACK sequence space is less than this cumulative ACK, it is an indication that
+// the segment identified by the SACK block has been received more than once by the receiver." Else
+// "the sender next compares the sequence space in the first SACK block with the sequence space in the
+// second SACK block", which sec 4 (4) has "specify that (possibly larger) block of data". The test is
+// against SEG.ACK, since an implementation "MUST NOT compare the sequence space in the SACK block to
+// the TCP state variable snd.una".
+static void tcp_in_dsack(TcpInIo *io)
+{
+    const uint32_t left = io->opts.sack_left[0];
+    const uint32_t right = io->opts.sack_right[0];
+    embed_bool dup = ((int32_t)(left - io->seg.ack) < 0) ? EMBED_TRUE : EMBED_FALSE;
+    if (!dup && io->opts.sack_blocks > 1u)
+    {
+        dup = ((int32_t)(left - io->opts.sack_left[1]) >= 0 && (int32_t)(io->opts.sack_right[1] - right) >= 0)
+                  ? EMBED_TRUE
+                  : EMBED_FALSE;
+    }
+    if (dup)
+    {
+        io->res.act |= IDEMIP_TCP_IN_ACT_DSACK;
+        io->res.dsack_left = left;
+        io->res.dsack_right = right;
+    }
+}
+#endif
+
 // RFC 6675 sec 4 Update (): "Given the information provided in an ACK, each octet that is cumulatively
 // ACKed or SACKed should be marked accordingly in the scoreboard data structure". Only a connection
 // with SACK keeps the scoreboard.
@@ -940,6 +969,9 @@ static void tcp_in_sack_update(TcpInIo *io)
     {
         return;
     }
+#if IDEMIP_ENABLE_TCP_RACK
+    tcp_in_dsack(io);
+#endif
     embed_bool fresh = EMBED_FALSE;
     for (uint8_t b = 0u; b < io->opts.sack_blocks; b++)
     {
