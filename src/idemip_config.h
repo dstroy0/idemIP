@@ -1331,6 +1331,19 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 
 /**
+ * @brief RFC 4361 node-specific client identifiers for DHCPv4: 1 on, 0 off.
+ *
+ * RFC 4361 sec 6.1: "DHCPv4 clients MUST send a 'client identifier' option containing an Identity
+ * Association Unique Identifier, as defined in section 10 of RFC 3315, and a DHCP Unique Identifier,
+ * as defined in section 9 of RFC 3315." RFC 6842 sec 3 then has the client "compare that client
+ * identifier to the one it is configured to send", so it is on. With 0, the client sends none, and
+ * a reply that carries one does not match.
+ */
+#ifndef IDEMIP_ENABLE_DHCP4_CLIENT_ID
+#define IDEMIP_ENABLE_DHCP4_CLIENT_ID 1
+#endif
+
+/**
  * @brief The addresses and routes one DHCPv4 message reports.
  *
  * RFC 2132 sec 3.8 and sec 8.3 list servers "in order of preference", so the client keeps the first

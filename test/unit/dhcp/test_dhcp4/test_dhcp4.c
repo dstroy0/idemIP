@@ -35,12 +35,32 @@ static uint8_t *work_b;
 static const uint8_t g_mac_a[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x0A};
 static const uint8_t g_mac_b[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x0B};
 
+// RFC 8415 sec 11.4, a DUID-LL: type 3, hardware type 1, then the link-layer address. One DUID for
+// both interfaces, as RFC 4361 sec 6.1 asks, and a different IAID on each.
+static const uint8_t g_duid[10] = {0x00, 0x03, 0x00, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x0A};
+#define IAID_A 0x01020304u
+#define IAID_B 0x0000000Bu
+
 // RFC 2131 sec 2, Table 1: 'htype' is an ARP hardware type, '1' = 10mb ethernet, and 'hlen' is 6 for
 // it.
-static const IdemIpDhcp4Cfg g_cfg_a = {
-    .chaddr = g_mac_a, .lease_s = 7200u, .netif = 0u, .htype = 1u, .hlen = 6u, .broadcast = EMBED_TRUE};
-static const IdemIpDhcp4Cfg g_cfg_b = {
-    .chaddr = g_mac_b, .lease_s = 3600u, .netif = 1u, .htype = 1u, .hlen = 6u, .broadcast = EMBED_FALSE};
+static const IdemIpDhcp4Cfg g_cfg_a = {.chaddr = g_mac_a,
+                                       .duid = g_duid,
+                                       .lease_s = 7200u,
+                                       .iaid = IAID_A,
+                                       .duid_len = sizeof g_duid,
+                                       .netif = 0u,
+                                       .htype = 1u,
+                                       .hlen = 6u,
+                                       .broadcast = EMBED_TRUE};
+static const IdemIpDhcp4Cfg g_cfg_b = {.chaddr = g_mac_b,
+                                       .duid = g_duid,
+                                       .lease_s = 3600u,
+                                       .iaid = IAID_B,
+                                       .duid_len = sizeof g_duid,
+                                       .netif = 1u,
+                                       .htype = 1u,
+                                       .hlen = 6u,
+                                       .broadcast = EMBED_FALSE};
 
 static void arm(uint8_t *w, size_t cap)
 {
@@ -254,6 +274,36 @@ void test_bind_refuses_an_unusable_cfg(void)
     Dhcp4.bind(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status, "an interface index past the count was accepted");
 }
+
+#if IDEMIP_ENABLE_DHCP4_CLIENT_ID
+// RFC 4361 sec 6.1: the client "MUST send a 'client identifier' option containing" an IAID and a DUID,
+// and RFC 8415 sec 11.1 gives the DUID its 2-octet type code, then 1 to 128 octets.
+void test_bind_refuses_a_cfg_without_a_usable_duid(void)
+{
+    IdemIpDhcp4Cfg bad = g_cfg_a;
+    bad.duid = NULL;
+    IDEMIP_DHCP4_IO(work_a)->bind_args.cfg = &bad;
+    Dhcp4.bind(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status, "a cfg with no DUID was accepted");
+
+    bad = g_cfg_a;
+    bad.duid_len = (uint16_t)(IDEMIP_DHCP4_DUID_MIN - 1u);
+    Dhcp4.bind(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status,
+                                  "a DUID of a type code alone was accepted");
+
+    static const uint8_t wide[IDEMIP_DHCP4_DUID_MAX + 1u] = {0x00, 0x04};
+    bad = g_cfg_a;
+    bad.duid = wide;
+    bad.duid_len = (uint16_t)sizeof wide;
+    Dhcp4.bind(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status, "a DUID past 130 octets was accepted");
+
+    bad.duid_len = (uint16_t)IDEMIP_DHCP4_DUID_MAX;
+    Dhcp4.bind(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status, "a DUID of 130 octets was refused");
+}
+#endif
 
 void test_bind_accepts_a_complete_cfg(void)
 {
@@ -1156,24 +1206,207 @@ void test_a_built_message_spans_the_minimal_bootp_header(void)
     to_selecting(work_a);
     TEST_ASSERT_EQUAL_size_t(IDEMIP_DHCP4_MSG_BOOTP_MIN, IDEMIP_DHCP4_IO(work_a)->len);
 
+    // RFC 2132 sec 2: a tag, then a length and that many octets, except the pad and the end. An octet
+    // of 255 inside an option is data, as the type of the RFC 4361 client identifier is.
     size_t end = 0;
-    for (size_t i = IDEMIP_DHCP4_MSG_OFF_OPTIONS; i < IDEMIP_DHCP4_IO(work_a)->len; i++)
+    size_t i = IDEMIP_DHCP4_MSG_OFF_OPTIONS;
+    while (i < IDEMIP_DHCP4_IO(work_a)->len)
     {
         if (g_out[i] == IDEMIP_DHCP4_OPT_END)
         {
             end = i;
             break;
         }
+        i += (g_out[i] == IDEMIP_DHCP4_OPT_PAD) ? 1u : (2u + (size_t)g_out[i + 1u]);
     }
     TEST_ASSERT_TRUE_MESSAGE(end != 0u, "the built message carries no sec 3.2 end option");
-    for (size_t i = end + 1u; i < IDEMIP_DHCP4_IO(work_a)->len; i++)
+    for (size_t pad = end + 1u; pad < IDEMIP_DHCP4_IO(work_a)->len; pad++)
     {
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE(IDEMIP_DHCP4_OPT_PAD, g_out[i], "an octet past the end option is not a pad");
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(IDEMIP_DHCP4_OPT_PAD, g_out[pad], "an octet past the end option is not a pad");
     }
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP4_PORT_SERVER, IDEMIP_DHCP4_IO(work_a)->dst_port);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP4_PORT_CLIENT, IDEMIP_DHCP4_IO(work_a)->src_port);
     TEST_ASSERT_EQUAL_HEX32(IP_BROADCAST, IDEMIP_DHCP4_IO(work_a)->dst);
 }
+
+// --- RFC 4361 and RFC 6842, the client identifier ---------------------------
+
+// The RFC 4361 sec 6.1 client identifier with g_duid: type 255, the IAID, then the DUID.
+static uint8_t client_id_of(uint8_t *v, uint32_t iaid)
+{
+    v[0] = IDEMIP_DHCP4_CLIENT_ID_TYPE_DUID;
+    put32(v + IDEMIP_DHCP4_CLIENT_ID_OFF_IAID, iaid);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = v + IDEMIP_DHCP4_CLIENT_ID_OFF_DUID, .at = g_duid,
+               .size = sizeof g_duid);
+    return (uint8_t)(IDEMIP_DHCP4_CLIENT_ID_OFF_DUID + sizeof g_duid);
+}
+
+// The option 61 of the message in g_out against the identifier of @p iaid. With
+// IDEMIP_ENABLE_DHCP4_CLIENT_ID off, the message carries none.
+static void check_client_id(uint32_t iaid)
+{
+    uint8_t n = 0u;
+    const uint8_t *v = opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_CLIENT_ID, &n);
+    if (!IDEMIP_ENABLE_DHCP4_CLIENT_ID)
+    {
+        TEST_ASSERT_NULL_MESSAGE(v, "a client identifier went out with the feature off");
+        return;
+    }
+    uint8_t want[IDEMIP_DHCP4_CLIENT_ID_OFF_DUID + sizeof g_duid];
+    const uint8_t want_len = client_id_of(want, iaid);
+    TEST_ASSERT_NOT_NULL_MESSAGE(v, "a client message went out without the RFC 4361 client identifier");
+    TEST_ASSERT_EQUAL_UINT8(want_len, n);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, v, want_len);
+}
+
+// RFC 4361 sec 6.1: "DHCPv4 clients MUST send a 'client identifier' option containing an Identity
+// Association Unique Identifier ... and a DHCP Unique Identifier". sec 6.3: "The client MUST use the
+// same 'client identifier' option for all messages."
+void test_every_message_carries_the_rfc_4361_client_identifier(void)
+{
+    to_selecting(work_a);
+    check_client_id(IAID_A);
+    offer_in(work_a, 600u);
+    build_ok(work_a);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_REQUEST, IDEMIP_DHCP4_IO(work_a)->msg_type);
+    check_client_id(IAID_A);
+}
+
+// RFC 6842 sec 3: "If the two client identifiers do not match, the client MUST silently discard the
+// message." With the feature on, a reply that carries this client's own identifier is taken. With it
+// off, this client sends none, so any identifier in a reply is one that does not match.
+void test_a_reply_with_the_client_identifier_this_client_sends_matches_only_when_sent(void)
+{
+    uint8_t v[IDEMIP_DHCP4_CLIENT_ID_OFF_DUID + sizeof g_duid];
+    const uint8_t len = client_id_of(v, IAID_A);
+    to_selecting(work_a);
+    offer_with(work_a, IDEMIP_DHCP4_OPT_CLIENT_ID, len, v);
+    if (IDEMIP_ENABLE_DHCP4_CLIENT_ID)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_REQUESTING, IDEMIP_DHCP4_IO(work_a)->state);
+    }
+    else
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_SELECTING, IDEMIP_DHCP4_IO(work_a)->state);
+    }
+}
+
+// RFC 6842 sec 3: "When a client receives a DHCP message containing a 'client identifier' option, the
+// client MUST compare that client identifier to the one it is configured to send. If the two client
+// identifiers do not match, the client MUST silently discard the message." Each row differs from the
+// identifier of g_cfg_a in one place.
+void test_a_reply_with_another_client_identifier_is_discarded(void)
+{
+    enum
+    {
+        ROW_TYPE,
+        ROW_IAID,
+        ROW_OTHER_IAID,
+        ROW_DUID,
+        ROW_LONGER,
+        ROW_SHORTER,
+        ROW_EMPTY,
+        ROW_COUNT
+    };
+    static const char *const why[ROW_COUNT] = {
+        "a type other than 255 was taken",         "an IAID one bit off was taken",
+        "the IAID of another interface was taken", "a DUID one bit off was taken",
+        "one octet past the DUID was taken",       "a DUID one octet short was taken",
+        "an empty client identifier was taken",
+    };
+    for (int r = 0; r < (int)ROW_COUNT; r++)
+    {
+        uint8_t v[IDEMIP_DHCP4_CLIENT_ID_OFF_DUID + sizeof g_duid + 1u];
+        uint8_t len = client_id_of(v, (r == ROW_OTHER_IAID) ? IAID_B : IAID_A);
+        v[len] = 0u;
+        switch (r)
+        {
+        case ROW_TYPE:
+            v[0] = 1u; // RFC 2132 sec 9.14, a hardware type in place of 255
+            break;
+        case ROW_IAID:
+            v[IDEMIP_DHCP4_CLIENT_ID_OFF_IAID + 3u] ^= 1u;
+            break;
+        case ROW_DUID:
+            v[len - 1u] ^= 1u;
+            break;
+        case ROW_LONGER:
+            len++;
+            break;
+        case ROW_SHORTER:
+            len--;
+            break;
+        case ROW_EMPTY:
+            len = 0u;
+            break;
+        default:
+            break;
+        }
+        Dhcp4.clear(work_a);
+        to_selecting(work_a);
+        offer_with(work_a, IDEMIP_DHCP4_OPT_CLIENT_ID, len, v);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status, why[r]);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP4_SELECTING, IDEMIP_DHCP4_IO(work_a)->state, why[r]);
+    }
+}
+
+#if IDEMIP_ENABLE_DHCP4_CLIENT_ID
+// RFC 3396 sec 4 has the receiver "concatenate" two options of the same type, so an identifier in two
+// instances is the identifier whole.
+void test_a_client_identifier_in_two_instances_is_compared_whole(void)
+{
+    uint8_t v[IDEMIP_DHCP4_CLIENT_ID_OFF_DUID + sizeof g_duid];
+    const uint8_t len = client_id_of(v, IAID_A);
+    to_selecting(work_a);
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_opt(IDEMIP_DHCP4_OPT_CLIENT_ID, 3u, v);
+    msg_opt(IDEMIP_DHCP4_OPT_CLIENT_ID, (uint8_t)(len - 3u), v + 3u);
+    msg_end();
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_REQUESTING, IDEMIP_DHCP4_IO(work_a)->state);
+}
+
+// RFC 3315 sec 9.1: a DUID "can be no more than 128 octets long (not including the type code)". The
+// identifier with the widest DUID ends past the 300 octets of RFC 1542 sec 2.1, and the message ends
+// at its end option. build refuses a buffer that cannot hold the widest message with it.
+void test_a_long_duid_carries_the_message_past_300_octets(void)
+{
+    static uint8_t wide[IDEMIP_DHCP4_DUID_MAX];
+    for (size_t i = 0; i < sizeof wide; i++)
+    {
+        wide[i] = (uint8_t)(i + 1u);
+    }
+    IdemIpDhcp4Cfg cfg = g_cfg_a;
+    cfg.duid = wide;
+    cfg.duid_len = (uint16_t)sizeof wide;
+    bind_ok(work_a, &cfg);
+    start_at(work_a, 0u, 0u);
+    tick_at(work_a, 1000u, 0u);
+    build_ok(work_a);
+    const size_t len = IDEMIP_DHCP4_IO(work_a)->len;
+    TEST_ASSERT_TRUE(len > IDEMIP_DHCP4_MSG_BOOTP_MIN);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP4_OPT_END, g_out[len - 1u]);
+
+    uint8_t n = 0u;
+    const uint8_t *v = opt_find(g_out, len, IDEMIP_DHCP4_OPT_CLIENT_ID, &n);
+    TEST_ASSERT_NOT_NULL(v);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_CLIENT_ID_OFF_DUID + sizeof wide, n);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP4_CLIENT_ID_TYPE_DUID, v[0]);
+    TEST_ASSERT_EQUAL_HEX32(IAID_A, get32(v + IDEMIP_DHCP4_CLIENT_ID_OFF_IAID));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(wide, v + IDEMIP_DHCP4_CLIENT_ID_OFF_DUID, sizeof wide);
+
+    // A buffer one octet short of the message can never hold it.
+    IDEMIP_DHCP4_IO(work_a)->build_args.out = g_out;
+    IDEMIP_DHCP4_IO(work_a)->build_args.cap = len - 1u;
+    Dhcp4.build(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_DHCP4_IO(work_a)->len);
+}
+#endif
 
 // sec 4.1: "A client that cannot receive unicast IP datagrams until its protocol software has been
 // configured with an IP address SHOULD set the BROADCAST bit in the 'flags' field to 1 ... A client

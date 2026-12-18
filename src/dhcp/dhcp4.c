@@ -89,6 +89,7 @@ EMBED_STATIC_ASSERT((IDEMIP_DHCP4_OFF_CTX & (IDEMIP_ALIGN - 1u)) == 0u,
 #define DHCP4_HAS_OVERLOAD 0x0100u
 #define DHCP4_HAS_NTP 0x0200u
 #define DHCP4_HAS_ROUTES 0x0400u
+#define DHCP4_HAS_CLIENT_ID 0x0800u
 
 // RFC 3442: a route has "one octet describing the width of the subnet mask", at most 4 octets of the
 // subnet number, and the router's 4 octets.
@@ -103,7 +104,8 @@ EMBED_STATIC_ASSERT((IDEMIP_DHCP4_OFF_CTX & (IDEMIP_ALIGN - 1u)) == 0u,
 // once the message stands. Scalars only: no array has automatic storage.
 typedef struct
 {
-    Dhcp4Io *io; ///< where the lists decode
+    Dhcp4Io *io;               ///< where the lists decode
+    const IdemIpDhcp4Cfg *cfg; ///< the client identifier option 61 is compared against
     uint32_t has;
     uint32_t subnet_mask;
     uint32_t server_id;
@@ -129,10 +131,12 @@ typedef struct
     uint16_t router_len;
     uint16_t dns_len;
     uint16_t ntp_len;
-    uint16_t route_len;   ///< option 121 octets
-    uint16_t route_total; ///< whole routes option 121 gave
-    uint8_t route_at;     ///< the octet of the route in progress, 0 at its width
-    uint8_t route_end;    ///< the octets of the route in progress
+    uint16_t route_len;       ///< option 121 octets
+    uint16_t route_total;     ///< whole routes option 121 gave
+    uint16_t client_id_len;   ///< option 61 octets
+    embed_bool client_id_bad; ///< an option 61 octet that is not the one this client sends
+    uint8_t route_at;         ///< the octet of the route in progress, 0 at its width
+    uint8_t route_end;        ///< the octets of the route in progress
     uint8_t route_width;
     embed_bool route_bad; ///< a width past 32
     embed_bool have_default;
@@ -151,6 +155,10 @@ typedef struct
 #define DHCP4_OPTS_MAX (3u + 4u + 6u + 6u + 6u + (2u + DHCP4_PARAM_COUNT) + 1u)
 EMBED_STATIC_ASSERT(IDEMIP_DHCP4_FIXED_LEN + DHCP4_OPTS_MAX <= IDEMIP_DHCP4_MSG_BOOTP_MIN,
                     "every option a client message carries fits the 300-octet minimal BOOTP header (RFC 1542 sec 2.1)");
+
+// The RFC 4361 sec 6.1 client identifier ahead of its DUID: the tag, the length, the type and the
+// IAID.
+#define DHCP4_CLIENT_ID_HEAD (2u + IDEMIP_DHCP4_CLIENT_ID_OFF_DUID)
 
 // --- the clock -------------------------------------------------------------
 
@@ -419,9 +427,49 @@ static uint32_t dhcp4_bit(uint8_t code)
         return DHCP4_HAS_T2;
     case IDEMIP_DHCP4_OPT_ROUTES:
         return DHCP4_HAS_ROUTES;
+    case IDEMIP_DHCP4_OPT_CLIENT_ID:
+        return DHCP4_HAS_CLIENT_ID;
     default:
         return 0u;
     }
+}
+
+// One octet of option 61, against the same octet of the RFC 4361 sec 6.1 identifier this client
+// sends: the type 255, the IAID, then the DUID. An octet that differs, or one past the end, is a
+// mismatch. With IDEMIP_ENABLE_DHCP4_CLIENT_ID off, this client sends none, and the option alone is a
+// mismatch, which dhcp4_whole reads off the bit.
+static void dhcp4_fold_client_id(Dhcp4Opts *o, uint8_t octet)
+{
+#if IDEMIP_ENABLE_DHCP4_CLIENT_ID
+    const IdemIpDhcp4Cfg *cfg = o->cfg;
+    const uint16_t at = o->client_id_len;
+    o->client_id_len++;
+    uint8_t want = IDEMIP_DHCP4_CLIENT_ID_TYPE_DUID;
+    if (at >= (uint16_t)IDEMIP_DHCP4_CLIENT_ID_OFF_DUID)
+    {
+        const uint16_t duid_at = (uint16_t)(at - (uint16_t)IDEMIP_DHCP4_CLIENT_ID_OFF_DUID);
+        if (duid_at >= cfg->duid_len)
+        {
+            o->client_id_bad = EMBED_TRUE;
+            return;
+        }
+        want = cfg->duid[duid_at];
+    }
+    else if (at >= (uint16_t)IDEMIP_DHCP4_CLIENT_ID_OFF_IAID)
+    {
+        // The IAID in network order: the octet at offset 1 is its top eight bits.
+        const uint32_t shift = (uint32_t)(IDEMIP_DHCP4_CLIENT_ID_OFF_DUID - 1u - at) << 3;
+        // Explicit cast narrows the word shifted down to its low eight bits, one octet of the IAID.
+        want = (uint8_t)((cfg->iaid >> shift) & 0xFFu);
+    }
+    if (octet != want)
+    {
+        o->client_id_bad = EMBED_TRUE;
+    }
+#else
+    (void)o;
+    (void)octet;
+#endif
 }
 
 // One octet of an option this client reads, folded into what that option gathered so far.
@@ -458,6 +506,9 @@ static void dhcp4_octet(Dhcp4Opts *o, uint8_t code, uint8_t octet)
         break;
     case IDEMIP_DHCP4_OPT_T2:
         dhcp4_fold(&o->t2_s, &o->t2_len, octet);
+        break;
+    case IDEMIP_DHCP4_OPT_CLIENT_ID:
+        dhcp4_fold_client_id(o, octet);
         break;
     default: // IDEMIP_DHCP4_OPT_ROUTES, the one code left that dhcp4_bit names
         dhcp4_fold_route(o, octet);
@@ -540,17 +591,28 @@ static embed_bool dhcp4_whole(const Dhcp4Opts *o)
     // RFC 3442: "its minimum length is 5 bytes", and the last route ends where the option does.
     const embed_bool routes = ((o->has & DHCP4_HAS_ROUTES) == 0u) ||
                               ((o->route_len >= DHCP4_ROUTE_MIN) && (o->route_at == 0u) && !o->route_bad);
-    return (fixed && lists && routes) ? EMBED_TRUE : EMBED_FALSE;
+    // RFC 6842 sec 3: "When a client receives a DHCP message containing a 'client identifier' option,
+    // the client MUST compare that client identifier to the one it is configured to send. If the two
+    // client identifiers do not match, the client MUST silently discard the message."
+#if IDEMIP_ENABLE_DHCP4_CLIENT_ID
+    const embed_bool client_id =
+        ((o->has & DHCP4_HAS_CLIENT_ID) == 0u) ||
+        (!o->client_id_bad && (o->client_id_len == (uint16_t)(IDEMIP_DHCP4_CLIENT_ID_OFF_DUID + o->cfg->duid_len)));
+#else
+    const embed_bool client_id = (o->has & DHCP4_HAS_CLIENT_ID) == 0u;
+#endif
+    return (fixed && lists && routes && client_id) ? EMBED_TRUE : EMBED_FALSE;
 }
 
 // RFC 2131 sec 4.1: "The options in the 'options' field MUST be interpreted first, so that any
 // 'option overload' options may be interpreted. The 'file' field MUST be interpreted next (if the
 // 'option overload' option indicates that the 'file' field contains DHCP options), followed by the
 // 'sname' field." RFC 3396 sec 5 gives the same order to "the aggregate option buffer".
-static embed_bool dhcp4_parse(const uint8_t *msg, size_t len, Dhcp4Opts *o, Dhcp4Io *io)
+static embed_bool dhcp4_parse(const uint8_t *msg, size_t len, Dhcp4Opts *o, Dhcp4Io *io, const IdemIpDhcp4Cfg *cfg)
 {
     *o = (Dhcp4Opts){0};
     o->io = io;
+    o->cfg = cfg;
     if (!dhcp4_walk(msg + IDEMIP_DHCP4_MSG_OFF_OPTIONS, len - IDEMIP_DHCP4_MSG_OFF_OPTIONS, o, EMBED_TRUE))
     {
         return EMBED_FALSE;
@@ -809,7 +871,7 @@ static embed_bool dhcp4_take(uint8_t *work)
         return EMBED_FALSE;
     }
     Dhcp4Opts o;
-    if (!dhcp4_parse(msg, io->input_args.len, &o, io))
+    if (!dhcp4_parse(msg, io->input_args.len, &o, io, cfg))
     {
         return EMBED_FALSE;
     }
@@ -860,9 +922,23 @@ static size_t dhcp4_opt_u32(uint8_t *out, size_t at, uint8_t code, uint32_t v)
     return at + 6u;
 }
 
+// The octets the widest message spans: every option, the RFC 4361 client identifier included, and at
+// least RFC 1542 sec 2.1's 300.
+static size_t dhcp4_need(const IdemIpDhcp4Cfg *cfg)
+{
+#if IDEMIP_ENABLE_DHCP4_CLIENT_ID
+    const size_t widest =
+        (size_t)IDEMIP_DHCP4_FIXED_LEN + (size_t)DHCP4_OPTS_MAX + (size_t)DHCP4_CLIENT_ID_HEAD + (size_t)cfg->duid_len;
+    return (widest > IDEMIP_DHCP4_MSG_BOOTP_MIN) ? widest : IDEMIP_DHCP4_MSG_BOOTP_MIN;
+#else
+    (void)cfg;
+    return IDEMIP_DHCP4_MSG_BOOTP_MIN;
+#endif
+}
+
 // The message the state owes, as RFC 2131 Table 4 and Table 5 give its fields and options. Every
-// octet past the last option is a sec 3.1 pad, left by the zeroing above, and the message spans the
-// 300 octets RFC 1542 sec 2.1 checks for.
+// octet past the last option is a sec 3.1 pad, left zero by mmgr_buf_zero, and the message spans at
+// least the 300 octets RFC 1542 sec 2.1 checks for.
 static void dhcp4_write(uint8_t *work)
 {
     Dhcp4Io *io = DHCP4_IO(work);
@@ -967,6 +1043,19 @@ static void dhcp4_write(uint8_t *work)
 
     size_t at = IDEMIP_DHCP4_MSG_OFF_OPTIONS;
     at = dhcp4_opt_u8(out, at, IDEMIP_DHCP4_OPT_MSG_TYPE, type); // sec 9.6
+#if IDEMIP_ENABLE_DHCP4_CLIENT_ID
+    // RFC 4361 sec 6.3 has the client "explicitly provide a client identifier through the 'client
+    // identifier' option", and "The client MUST use the same 'client identifier' option for all
+    // messages."
+    out[at] = IDEMIP_DHCP4_OPT_CLIENT_ID;
+    // Explicit cast narrows the length: dhcp4.h asserts the widest identifier fits one octet.
+    out[at + 1u] = (uint8_t)(IDEMIP_DHCP4_CLIENT_ID_OFF_DUID + cfg->duid_len);
+    out[at + 2u] = IDEMIP_DHCP4_CLIENT_ID_TYPE_DUID;
+    idemip_wr32(out + at + 2u + IDEMIP_DHCP4_CLIENT_ID_OFF_IAID, cfg->iaid);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = out + at + DHCP4_CLIENT_ID_HEAD, .at = cfg->duid,
+               .size = cfg->duid_len);
+    at += DHCP4_CLIENT_ID_HEAD + cfg->duid_len;
+#endif
     if (want_hints)
     {
         // sec 3.5: "The client SHOULD include the 'maximum DHCP message size' option to let the
@@ -1008,7 +1097,9 @@ static void dhcp4_write(uint8_t *work)
         at += 2u + DHCP4_PARAM_COUNT;
     }
     out[at] = IDEMIP_DHCP4_OPT_END; // sec 3.2, "The last option must always be the 'end' option"
-    io->len = IDEMIP_DHCP4_MSG_BOOTP_MIN;
+    // A client identifier with a long DUID ends past the 300 octets, and the message ends at its end
+    // option.
+    io->len = (at + 1u > IDEMIP_DHCP4_MSG_BOOTP_MIN) ? (at + 1u) : IDEMIP_DHCP4_MSG_BOOTP_MIN;
     io->dst = dst;
     io->dst_port = (uint16_t)IDEMIP_DHCP4_PORT_SERVER;
     io->src_port = (uint16_t)IDEMIP_DHCP4_PORT_CLIENT;
@@ -1183,7 +1274,7 @@ void idemip_dhcp4_clear(uint8_t *work)
 }
 
 // 'chaddr' is 16 octets and 'hlen' counts how many of them carry the address (RFC 2131 sec 2), so a
-// length past that, or a missing address, is refused here rather than read past at the first build.
+// length past that, or no address, is refused here and not read past at the first build.
 void idemip_dhcp4_bind(uint8_t *work)
 {
     if (!work)
@@ -1198,6 +1289,15 @@ void idemip_dhcp4_bind(uint8_t *work)
     {
         return;
     }
+#if IDEMIP_ENABLE_DHCP4_CLIENT_ID
+    // RFC 4361 sec 6.1: "DHCPv4 clients MUST send a 'client identifier' option containing an Identity
+    // Association Unique Identifier, as defined in section 10 of RFC 3315, and a DHCP Unique
+    // Identifier, as defined in section 9 of RFC 3315." A cfg without a DUID cannot send one.
+    if (cfg->duid == NULL || cfg->duid_len < IDEMIP_DHCP4_DUID_MIN || cfg->duid_len > IDEMIP_DHCP4_DUID_MAX)
+    {
+        return;
+    }
+#endif
     Dhcp4Ctx *ctx = DHCP4_CTX(work);
     ctx->cfg = cfg;
     ctx->state = IDEMIP_DHCP4_INIT;
@@ -1325,9 +1425,9 @@ void idemip_dhcp4_build(uint8_t *work)
         io->status = IDEMIP_ERR;
         return;
     }
-    // A buffer shorter than RFC 1542 sec 2.1's minimal BOOTP header can never hold a message, so it
-    // is ERR and not BUSY.
-    if ((io->build_args.out == NULL) || (io->build_args.cap < IDEMIP_DHCP4_MSG_BOOTP_MIN))
+    // A buffer shorter than RFC 1542 sec 2.1's minimal BOOTP header, or than the widest message with
+    // this client's identifier, can never hold a message, so it is ERR and not BUSY.
+    if ((io->build_args.out == NULL) || (io->build_args.cap < dhcp4_need(ctx->cfg)))
     {
         io->status = IDEMIP_ERR;
         return;

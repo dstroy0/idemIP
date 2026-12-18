@@ -120,6 +120,29 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DHCP4_OPT_ROUTES 121u      ///< RFC 3442, classless static routes, at least 5
 #define IDEMIP_DHCP4_OPT_END 255u         ///< sec 3.2, length 1
 
+/**
+ * @brief RFC 4361 sec 6.1: "the type of the 'client identifier' option is set to 255. The type field
+ * is immediately followed by the IAID, which is an opaque 32-bit quantity. The IAID is immediately
+ * followed by the DUID, which consumes the remaining contents of the 'client identifier' option."
+ */
+#define IDEMIP_DHCP4_CLIENT_ID_TYPE_DUID 255u
+#define IDEMIP_DHCP4_CLIENT_ID_OFF_IAID 1u ///< the IAID, behind the type octet
+#define IDEMIP_DHCP4_CLIENT_ID_OFF_DUID 5u ///< the DUID, behind the IAID
+
+/**
+ * @brief RFC 3315 sec 9.1: a DUID "can be no more than 128 octets long (not including the type code)".
+ *
+ * RFC 4361 sec 6.1 puts the DUID of RFC 3315 sec 9 in the option, so this is the DHCPv6 bound.
+ */
+#define IDEMIP_DHCP4_DUID_MAX IDEMIP_DHCP6_DUID_MAX
+
+/** @brief The shortest DUID: the 2-octet type code and one octet (RFC 8415 sec 11.1). */
+#define IDEMIP_DHCP4_DUID_MIN 3u
+
+// RFC 2132 sec 2: an option's length is one octet.
+EMBED_STATIC_ASSERT(IDEMIP_DHCP4_CLIENT_ID_OFF_DUID + IDEMIP_DHCP4_DUID_MAX <= 0xFFu,
+                    "the widest RFC 4361 client identifier does not fit one option's length octet");
+
 // ---------------------------------------------------------------------------
 // The client's own timers, as RFC 2131 states them
 // ---------------------------------------------------------------------------
@@ -227,11 +250,25 @@ EMBED_ENUM_BYTE(IdemIpDhcp4State,
  * @var IdemIpDhcp4Cfg::htype     'htype', an ARP hardware type
  * @var IdemIpDhcp4Cfg::hlen      'hlen', octets of 'chaddr'
  * @var IdemIpDhcp4Cfg::broadcast sets the sec 4.1 BROADCAST bit in 'flags'
+ * @var IdemIpDhcp4Cfg::duid      the RFC 3315 sec 9 DUID, its 2-octet type code included, that the
+ *                                RFC 4361 sec 6.1 client identifier carries. "A device that is
+ *                                normally configured by both a DHCPv4 and DHCPv6 client SHOULD
+ *                                automatically use the same DUID for DHCPv4 and DHCPv6", and
+ *                                "DHCPv4 clients that support more than one network interface SHOULD
+ *                                use the same DUID on every interface." With
+ *                                IDEMIP_ENABLE_DHCP4_CLIENT_ID set, bind refuses a NULL one.
+ * @var IdemIpDhcp4Cfg::iaid      the RFC 3315 sec 10 IAID ahead of the DUID. RFC 4361 sec 6.1:
+ *                                "DHCPv4 clients that support more than one network interface SHOULD
+ *                                use a different IAID on each interface."
+ * @var IdemIpDhcp4Cfg::duid_len  octets of the DUID, IDEMIP_DHCP4_DUID_MIN to IDEMIP_DHCP4_DUID_MAX
  */
 typedef struct
 {
     const uint8_t *chaddr;
+    const uint8_t *duid;
     uint32_t lease_s;
+    uint32_t iaid;
+    uint16_t duid_len;
     uint8_t netif;
     uint8_t htype;
     uint8_t hlen;

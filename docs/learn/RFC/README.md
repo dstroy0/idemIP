@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-133 documents.
+135 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -94,6 +94,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [4302](rfc4302.txt) | IP Authentication Header |
 | [4303](rfc4303.txt) | IP Encapsulating Security Payload (ESP) |
 | [4343](rfc4343.txt) | Domain Name System (DNS) Case Insensitivity Clarification |
+| [4361](rfc4361.txt) | Node-specific Client Identifiers for Dynamic Host Configuration Protocol Version Four (DHCPv4) |
 | [4443](rfc4443.txt) | Internet Control Message Protocol (ICMPv6) for the Internet Protocol Version 6 (IPv6) Specification |
 | [4632](rfc4632.txt) | Classless Inter-domain Routing (CIDR): The Internet Address Assignment and Aggregation Plan |
 | [4821](rfc4821.txt) | Packetization Layer Path MTU Discovery |
@@ -126,6 +127,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [6582](rfc6582.txt) | The NewReno Modification to TCP's Fast Recovery Algorithm |
 | [6675](rfc6675.txt) | A Conservative Loss Recovery Algorithm Based on Selective Acknowledgment (SACK) for TCP |
 | [6724](rfc6724.txt) | Default Address Selection for Internet Protocol Version 6 (IPv6) |
+| [6842](rfc6842.txt) | Client Identifier Option in DHCP Server Replies |
 | [6890](rfc6890.txt) | Special-Purpose IP Address Registries |
 | [6891](rfc6891.txt) | Extension Mechanisms for DNS (EDNS(0)) |
 | [6946](rfc6946.txt) | Processing of IPv6 "Atomic" Fragments |

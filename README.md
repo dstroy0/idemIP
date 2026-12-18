@@ -135,10 +135,11 @@ build that turns a parent off is refused with the reason:
 Each value reaches the library and every consumer as a compile definition, because
 `idemip_config.h` sizes tables with them: `IDEMIP_TIMEOUTS` is arithmetic over the five.
 
-| feature                           | default | RFC                                                        |
-| --------------------------------- | ------- | ---------------------------------------------------------- |
-| `IDEMIP_ENABLE_DNS_EDNS`          | ON      | Extension Mechanisms for DNS (EDNS(0)) (RFC 6891)          |
-| `IDEMIP_ENABLE_ND6_RS_RETRANSMIT` | ON      | Packet-Loss Resiliency for Router Solicitations (RFC 7559) |
+| feature                           | default | RFC                                                                                                                                                                   |
+| --------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IDEMIP_ENABLE_DNS_EDNS`          | ON      | Extension Mechanisms for DNS (EDNS(0)) (RFC 6891)                                                                                                                     |
+| `IDEMIP_ENABLE_ND6_RS_RETRANSMIT` | ON      | Packet-Loss Resiliency for Router Solicitations (RFC 7559)                                                                                                            |
+| `IDEMIP_ENABLE_DHCP4_CLIENT_ID`   | ON      | Node-specific Client Identifiers for Dynamic Host Configuration Protocol Version Four (DHCPv4) (RFC 4361), Client Identifier Option in DHCP Server Replies (RFC 6842) |
 
 A build with no compile definitions gives the values in a header, `idemip_capabilities.h`, on its
 include path. The Arduino IDE builds a library that way. `idemip_config.h` reads the header before
@@ -172,7 +173,9 @@ the interface table, and a loopback interface (RFC 1122 sec 3.2.1.3, RFC 4291 se
 reassembly by the RFC 815 hole list, Path MTU Discovery (RFC 1191), ARP (RFC 826) with its
 translation table, Address Conflict Detection (RFC 5227), Link-Local addressing (RFC 3927), ICMP
 (RFC 792) under the RFC 1122 sec 3.2.2 origination rules, IGMPv3 (RFC 3376, with the RFC 5790
-lightweight model) over IGMPv2 (RFC 2236), and DHCP (RFC 2131).
+lightweight model) over IGMPv2 (RFC 2236), and DHCP (RFC 2131) with Node-specific Client
+Identifiers for Dynamic Host Configuration Protocol Version Four (DHCPv4) (RFC 4361) and the Client
+Identifier Option in DHCP Server Replies (RFC 6842).
 
 **IPv6.** The header and its extension chain (RFC 8200 sec 3), addresses (RFC 4291 sec 2) with the
 zones of RFC 4007, default address selection (RFC 6724), forwarding, fragmentation and reassembly
