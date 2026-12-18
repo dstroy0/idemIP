@@ -216,8 +216,12 @@ typedef struct
  *
  * @var Ethip6Ns::clear         zero the context and mark the borrow cleared
  * @var Ethip6Ns::multicast_map sec 7: 3333 hexadecimal, then the last four octets of DST
- * @var Ethip6Ns::eui64         sec 4: the EUI-64 interface identifier, U/L bit complemented
- * @var Ethip6Ns::linklocal     sec 5: that identifier appended to FE80::/64
+ * @var Ethip6Ns::eui64         sec 4: the EUI-64 interface identifier, U/L bit complemented. RFC 8064
+ *                              sec 3 recommends "that nodes do not generate stable IIDs with the
+ *                              schemes specified in" RFC 2464 and others, so the default identifier
+ *                              is RFC 7217's, from iid.h. This one is for a configuration that
+ *                              chooses it.
+ * @var Ethip6Ns::linklocal     sec 5: that identifier appended to FE80::/64, under the same rule
  */
 typedef struct
 {

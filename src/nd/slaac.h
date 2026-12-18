@@ -243,8 +243,14 @@ typedef struct
  * @brief One interface's autoconfigured addresses, RFC 4862 sec 5.2's "list of addresses together
  *        with their corresponding lifetimes".
  *
+ * RFC 8064 sec 3: "Nodes SHOULD implement and employ [RFC7217] as the default scheme for generating
+ * stable IPv6 addresses with SLAAC." The same section states that nodes "SHOULD NOT employ IPv6
+ * address generation schemes that embed a stable link-layer address in the IID", and it names RFC
+ * 2464. So the default identifier comes from Iid.stable in iid.h, once for each prefix, FE80::/64
+ * included. The EUI-64 of ethip6.h stays for a configuration that chooses it.
+ *
  *   Slaac.clear(work);
- *   IDEMIP_SLAAC_IO(work)->link_local_args.iid = eui64;
+ *   IDEMIP_SLAAC_IO(work)->link_local_args.iid = IDEMIP_IID_IO(iid_work)->iid;
  *   IDEMIP_SLAAC_IO(work)->link_local_args.iid_bits = 64u;
  *   Slaac.link_local(work);
  *   IDEMIP_SLAAC_IO(work)->prefix_args.prefix = pio_prefix;

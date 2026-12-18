@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-148 documents.
+149 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -149,6 +149,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [7766](rfc7766.txt) | DNS Transport over TCP - Implementation Requirements |
 | [8021](rfc8021.txt) | Generation of IPv6 Atomic Fragments Considered Harmful |
 | [8028](rfc8028.txt) | First-Hop Router Selection by Hosts in a Multi-Prefix Network |
+| [8064](rfc8064.txt) | Recommendation on Stable IPv6 Interface Identifiers |
 | [8106](rfc8106.txt) | IPv6 Router Advertisement Options for DNS Configuration |
 | [8174](rfc8174.txt) | Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words |
 | [8200](rfc8200.txt) | Internet Protocol, Version 6 (IPv6) Specification |
