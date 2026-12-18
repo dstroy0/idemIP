@@ -156,6 +156,35 @@ typedef struct
 } TcpOutPmtuArgs;
 
 /**
+ * @brief What an mss takes: the RFC 9293 sec 3.7.1 quantities of one connection and one segment.
+ *
+ * @var TcpOutMssArgs::send_mss    SendMSS, "the MSS value received from the remote host". Zero when
+ *                                 the SYN carried no MSS Option, which MUST-15 replaces with 536 for
+ *                                 IPv4 and 1220 for IPv6.
+ * @var TcpOutMssArgs::mms_s       MMS_S, "the maximum size for a transport-layer message that TCP may
+ *                                 send"
+ * @var TcpOutMssArgs::emtu_r      EMTU_R of the interface, the largest IP datagram it can receive.
+ *                                 SHLD-6 asks for "the smallest effective MTU of the interface" where
+ *                                 that MTU varies.
+ * @var TcpOutMssArgs::opts        the IDEMIP_TCP_OUT_OPT_ bits of the segment. Kinds 2, 3 and 4 add
+ *                                 nothing, because build puts them only on a SYN.
+ * @var TcpOutMssArgs::ip_opts_len IPoptionsize, "the size of any IPv4 options or IPv6 extension headers
+ *                                 associated with a TCP connection"
+ * @var TcpOutMssArgs::sack_blocks the SACK blocks the kind 5 option of the segment carries
+ * @var TcpOutMssArgs::ip_version  4 or 6, which sets the fixed IP header and the MUST-15 default
+ */
+typedef struct
+{
+    uint16_t send_mss;
+    uint16_t mms_s;
+    uint16_t emtu_r;
+    uint16_t opts;
+    uint16_t ip_opts_len;
+    uint8_t sack_blocks;
+    uint8_t ip_version;
+} TcpOutMssArgs;
+
+/**
  * @brief What a reset takes: the fields of the segment it answers (RFC 9293 sec 3.5.2).
  *
  * @var TcpOutSegArgs::seq   that segment's SEG.SEQ
@@ -190,6 +219,9 @@ typedef struct
  *
  * @var TcpOutResult::built    octets a build wrote, header, options and data
  * @var TcpOutResult::hdr_len  the header octets of those, options included
+ * @var TcpOutResult::eff_snd_mss an mss: RFC 9293 sec 3.7.1 Eff.snd.MSS, the most data octets that the
+ *                             segment of @ref TcpOutMssArgs may carry
+ * @var TcpOutResult::mss_option  an mss: the value of the MSS Option to send, "MMS_R - 20"
  * @var TcpOutResult::usable   U, "SND.UNA + SND.WND - SND.NXT", already held down to what the RFC
  *                             5681 congestion window leaves
  * @var TcpOutResult::send_len octets the sec 3.8.6.2.1 rules say to send now
@@ -229,6 +261,8 @@ typedef struct
 {
     uint16_t built;
     uint16_t hdr_len;
+    uint16_t eff_snd_mss;
+    uint16_t mss_option;
     uint32_t usable;
     uint32_t send_len;
     uint32_t seg_seq;
@@ -258,6 +292,7 @@ typedef struct
  * @var TcpOutIo::timer_args what the RFC 6298 and RFC 5681 entries take
  * @var TcpOutIo::seg_args   the segment a rst answers
  * @var TcpOutIo::pmtu_args  what the RFC 4821 entries take
+ * @var TcpOutIo::mss_args   what an mss takes
  * @var TcpOutIo::vars      the connection's RFC 9293 sec 3.3.1 variables, in and out
  * @var TcpOutIo::ctl        its estimator, congestion and option state, in and out
  * @var TcpOutIo::state      its RFC 9293 sec 3.3.2 state
@@ -272,6 +307,7 @@ typedef struct
     TcpOutTimerArgs timer_args;
     TcpOutSegArgs seg_args;
     TcpOutPmtuArgs pmtu_args;
+    TcpOutMssArgs mss_args;
 
     IdemIpTcpVars vars;
     TcpPcbCtl ctl;
@@ -372,6 +408,10 @@ typedef struct
  * @var TcpOutNs::cc_ecn      RFC 3168 sec 6.1.2, the response to an ECN-Echo ACK, on
  *                            @ref IDEMIP_TCP_IN_ACT_ECE and in place of cc_ack: the congestion window
  *                            goes down once in each window of data
+ * @var TcpOutNs::mss         RFC 9293 sec 3.7.1 MUST-16, Eff.snd.MSS for the segment in
+ *                            @ref TcpOutIo::mss_args with its TCP and IP options, and the MSS Option
+ *                            value RFC 6691 sec 2 gives from the fixed headers alone. ERR when
+ *                            IDEMIP_ENABLE_TCP_EFF_MSS is 0.
  */
 typedef struct
 {
@@ -400,6 +440,7 @@ typedef struct
     void (*const delack_expire)(uint8_t *work);
     void (*const ecn)(uint8_t *work);
     void (*const cc_ecn)(uint8_t *work);
+    void (*const mss)(uint8_t *work);
 } TcpOutNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -430,6 +471,7 @@ void idemip_tcp_out_keep_expire(uint8_t *work);
 void idemip_tcp_out_delack_expire(uint8_t *work);
 void idemip_tcp_out_ecn(uint8_t *work);
 void idemip_tcp_out_cc_ecn(uint8_t *work);
+void idemip_tcp_out_mss(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -465,7 +507,8 @@ EMBED_TABLE_STORAGE TcpOutNs TcpOut EMBED_UNUSED = {.clear = idemip_tcp_out_clea
                                                     .keep_expire = idemip_tcp_out_keep_expire,
                                                     .delack_expire = idemip_tcp_out_delack_expire,
                                                     .ecn = idemip_tcp_out_ecn,
-                                                    .cc_ecn = idemip_tcp_out_cc_ecn};
+                                                    .cc_ecn = idemip_tcp_out_cc_ecn,
+                                                    .mss = idemip_tcp_out_mss};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_TCP

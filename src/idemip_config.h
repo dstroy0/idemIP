@@ -1518,6 +1518,17 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 
 /**
+ * @brief The RFC 9293 sec 3.7.1 effective send MSS entry of tcp_out: 1 on, 0 off.
+ *
+ * With 1, TcpOut.mss gives Eff.snd.MSS for a segment with its TCP and IP options, and the MSS Option
+ * value RFC 6691 sec 2 gives from the fixed headers. With 0, the entry reports ERR, and the caller
+ * computes both itself.
+ */
+#ifndef IDEMIP_ENABLE_TCP_EFF_MSS
+#define IDEMIP_ENABLE_TCP_EFF_MSS 1
+#endif
+
+/**
  * @brief The addresses and routes one DHCPv4 message reports.
  *
  * RFC 2132 sec 3.8 and sec 8.3 list servers "in order of preference", so the client keeps the first
@@ -2144,10 +2155,11 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // --- tcp_out: RFC 9293 sec 3.7, sec 3.8 ----------------------------------------------------------
 // tcp_out holds no table either. The operand block is what a build takes (the caller's buffer, the
 // four-tuple, the sec 3.1 header fields and the sec 3.2 options), what the sec 3.8.6.2.1 send rule
-// takes, one whole TCB's worth of sec 3.3.1 variables and control state, and what the call reports:
-// 432 octets on a target with 8-octet pointers. The context behind it is the mark clear leaves.
+// takes, the sec 3.7.1 quantities an mss takes, one whole TCB's worth of sec 3.3.1 variables and
+// control state, and what the call reports: 448 octets on a target with 8-octet pointers. The context
+// behind it is the mark clear leaves.
 #ifndef IDEMIP_TCP_OUT_CTX_BYTES
-#define IDEMIP_TCP_OUT_CTX_BYTES (440u + IDEMIP_TCP_PRR_BYTES)
+#define IDEMIP_TCP_OUT_CTX_BYTES (456u + IDEMIP_TCP_PRR_BYTES)
 #endif
 #define IDEMIP_TCP_OUT_BORROW (IDEMIP_TCP_OUT_CTX_BYTES)
 

@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-147 documents.
+148 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -128,6 +128,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [6582](rfc6582.txt) | The NewReno Modification to TCP's Fast Recovery Algorithm |
 | [6633](rfc6633.txt) | Deprecation of ICMP Source Quench Messages |
 | [6675](rfc6675.txt) | A Conservative Loss Recovery Algorithm Based on Selective Acknowledgment (SACK) for TCP |
+| [6691](rfc6691.txt) | TCP Options and Maximum Segment Size (MSS) |
 | [6724](rfc6724.txt) | Default Address Selection for Internet Protocol Version 6 (IPv6) |
 | [6842](rfc6842.txt) | Client Identifier Option in DHCP Server Replies |
 | [6864](rfc6864.txt) | Updated Specification of the IPv4 ID Field |

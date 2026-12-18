@@ -1959,4 +1959,62 @@ void idemip_tcp_out_cc_ecn(uint8_t *work)
     io->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_ECN_RECOVER_SET | IDEMIP_TCP_CTL_CWR_OWED);
 }
 
+// RFC 9293 sec 3.7.1 MUST-16: "Eff.snd.MSS = min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize",
+// where "TCPhdrsize is the size of the fixed TCP header and any options". RFC 6691 sec 2 states the
+// same rule: "the sender MUST reduce the TCP data length to account for any IP or TCP options that it
+// is including in the packets that it sends". The option length comes from the encoder that build
+// writes with, so this entry subtracts what build puts on the wire.
+//
+// The MSS Option value takes the other half of RFC 6691 sec 2: "the MTU value SHOULD be decreased by
+// only the size of the fixed IP and TCP headers". MUST-67 holds it at "MMS_R - 20", and MMS_R is
+// EMTU_R less the fixed IP header. A bound that leaves no data octet is ERR, since no segment fits it.
+void idemip_tcp_out_mss(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+    io->res.eff_snd_mss = 0u;
+    io->res.mss_option = 0u;
+#if IDEMIP_ENABLE_TCP_EFF_MSS
+    const TcpOutMssArgs *m = &io->mss_args;
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || m->sack_blocks > (uint8_t)IDEMIP_TCP_SACK_BLOCKS_MAX ||
+        (m->ip_version != 4u && m->ip_version != 6u))
+    {
+        return;
+    }
+    const embed_bool v6 = (m->ip_version == 6u) ? EMBED_TRUE : EMBED_FALSE;
+    const uint32_t ip_hdr = v6 ? (uint32_t)IDEMIP_IPV6_HDR_LEN : (uint32_t)IDEMIP_IPV4_HDR_LEN;
+    // MUST-15: "If an MSS Option is not received at connection setup, TCP implementations MUST assume
+    // a default send MSS of 536 (576 - 40) for IPv4 or 1220 (1280 - 60) for IPv6".
+    const uint32_t fallback = v6 ? (uint32_t)IDEMIP_IPV6_DEFAULT_SEND_MSS : (uint32_t)IDEMIP_IPV4_DEFAULT_SEND_MSS;
+    const uint32_t send_mss = (m->send_mss != 0u) ? (uint32_t)m->send_mss : fallback;
+    // A data segment carries no SYN, so the encoder leaves out the kinds that only a SYN carries.
+    TcpOutBuildArgs seg = {0};
+    seg.flags = (uint8_t)IDEMIP_TCP_ACK;
+    seg.opts = m->opts;
+    seg.sack_blocks = m->sack_blocks;
+    const uint16_t opts_len = tcp_out_opts_len(&seg);
+    if (opts_len > (uint16_t)IDEMIP_TCP_OPTS_MAX)
+    {
+        return;
+    }
+    // Explicit casts widen the sixteen-bit operands to the thirty-two bits of the sums below
+    const uint32_t top = (send_mss + (uint32_t)IDEMIP_TCP_HDR_LEN < (uint32_t)m->mms_s)
+                             ? send_mss + (uint32_t)IDEMIP_TCP_HDR_LEN
+                             : (uint32_t)m->mms_s;
+    const uint32_t cost = (uint32_t)IDEMIP_TCP_HDR_LEN + (uint32_t)opts_len + (uint32_t)m->ip_opts_len;
+    if (top <= cost || (uint32_t)m->emtu_r <= ip_hdr + (uint32_t)IDEMIP_TCP_HDR_LEN)
+    {
+        return;
+    }
+    // Explicit cast narrows both, which MMS_S and EMTU_R hold below 65536 as sixteen-bit operands
+    io->res.eff_snd_mss = (uint16_t)(top - cost);
+    io->res.mss_option = (uint16_t)((uint32_t)m->emtu_r - ip_hdr - (uint32_t)IDEMIP_TCP_HDR_LEN);
+    io->status = IDEMIP_OK;
+#endif
+}
+
 EMBED_END_DECLS

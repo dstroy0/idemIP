@@ -100,6 +100,7 @@ static void call_every_entry(uint8_t *w)
     TcpOut.delack_expire(w);
     TcpOut.ecn(w);
     TcpOut.cc_ecn(w);
+    TcpOut.mss(w);
 }
 
 // Every entry, with the status read between each pair. One read after the whole run would only ever
@@ -137,6 +138,7 @@ static void every_entry_is_refused(uint8_t *w)
     REFUSED(TcpOut.delack_expire(w), "delack_expire");
     REFUSED(TcpOut.ecn(w), "ecn");
     REFUSED(TcpOut.cc_ecn(w), "cc_ecn");
+    REFUSED(TcpOut.mss(w), "mss");
 }
 
 // A build aimed at the suite's buffer over IPv4, with nothing optional set.
@@ -206,6 +208,9 @@ void test_an_uncleared_borrow_is_refused(void)
     IO(work_a)->send_args.eff_snd_mss = 536u;
     IO(work_a)->timer_args.smss = 536u;
     IO(work_a)->timer_args.sample_ms = 100u;
+    IO(work_a)->mss_args.mms_s = 1480u;
+    IO(work_a)->mss_args.emtu_r = 1500u;
+    IO(work_a)->mss_args.ip_version = 4u;
     every_entry_is_refused(work_a);
 }
 
@@ -3169,4 +3174,108 @@ void test_every_acknowledgment_of_the_timers_carries_the_owed_echo(void)
     TcpOut.keep_expire(work_a);
     TEST_ASSERT_TRUE(IO(work_a)->res.keep_probe);
     TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE), IO(work_a)->reply.flags);
+}
+
+// A build without IDEMIP_ENABLE_TCP_EFF_MSS refuses every mss and reports zero for both values.
+#define MSS_STATUS (IDEMIP_ENABLE_TCP_EFF_MSS ? IDEMIP_OK : IDEMIP_ERR)
+#define MSS_VALUE(value_) (IDEMIP_ENABLE_TCP_EFF_MSS ? (value_) : 0u)
+
+// One mss on a cleared borrow.
+static IdemIpStatus run_mss(TcpOutMssArgs args)
+{
+    TcpOut.clear(work_a);
+    IO(work_a)->mss_args = args;
+    TcpOut.mss(work_a);
+    return IO(work_a)->status;
+}
+
+// RFC 9293 sec 3.7.1 MUST-16: "Eff.snd.MSS = min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize".
+// With no option, the smaller of the two bounds sets it, less the fixed TCP header.
+void test_mss_is_the_smaller_of_send_mss_plus_twenty_and_mms_s_less_twenty(void)
+{
+    TEST_ASSERT_EQUAL_INT(
+        MSS_STATUS, run_mss((TcpOutMssArgs){.send_mss = 1460u, .mms_s = 1480u, .emtu_r = 1500u, .ip_version = 4u}));
+    TEST_ASSERT_EQUAL_UINT16(MSS_VALUE(1460u), IO(work_a)->res.eff_snd_mss);
+    TEST_ASSERT_EQUAL_UINT16(MSS_VALUE(1460u), IO(work_a)->res.mss_option);
+
+    TEST_ASSERT_EQUAL_INT(
+        MSS_STATUS, run_mss((TcpOutMssArgs){.send_mss = 1460u, .mms_s = 556u, .emtu_r = 1500u, .ip_version = 4u}));
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(MSS_VALUE(536u), IO(work_a)->res.eff_snd_mss, "MMS_S is the smaller bound");
+
+    TEST_ASSERT_EQUAL_INT(
+        MSS_STATUS, run_mss((TcpOutMssArgs){.send_mss = 1000u, .mms_s = 1480u, .emtu_r = 1500u, .ip_version = 4u}));
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(MSS_VALUE(1000u), IO(work_a)->res.eff_snd_mss, "SendMSS is the smaller bound");
+}
+
+// MUST-15: with no MSS Option, "a default send MSS of 536 (576 - 40) for IPv4 or 1220 (1280 - 60) for
+// IPv6". MUST-67 holds the MSS Option at MMS_R - 20, and MMS_R is EMTU_R less the fixed IP header.
+void test_mss_takes_the_must15_default_when_the_syn_carried_no_mss_option(void)
+{
+    TEST_ASSERT_EQUAL_INT(MSS_STATUS, run_mss((TcpOutMssArgs){.mms_s = 1480u, .emtu_r = 1500u, .ip_version = 4u}));
+    TEST_ASSERT_EQUAL_UINT16(MSS_VALUE((uint16_t)IDEMIP_IPV4_DEFAULT_SEND_MSS), IO(work_a)->res.eff_snd_mss);
+
+    TEST_ASSERT_EQUAL_INT(MSS_STATUS, run_mss((TcpOutMssArgs){.mms_s = 1460u, .emtu_r = 1500u, .ip_version = 6u}));
+    TEST_ASSERT_EQUAL_UINT16(MSS_VALUE((uint16_t)IDEMIP_IPV6_DEFAULT_SEND_MSS), IO(work_a)->res.eff_snd_mss);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(MSS_VALUE(1440u), IO(work_a)->res.mss_option, "1500 less 40 and 20");
+}
+
+// RFC 6691 sec 2: "the sender MUST reduce the TCP data length to account for any IP or TCP options
+// that it is including", while the MSS Option value "SHOULD NOT be decreased to account for any
+// possible IP or TCP options". The kinds that only a SYN carries cost a data segment nothing.
+void test_mss_subtracts_the_options_of_the_segment_and_the_mss_option_does_not(void)
+{
+    const TcpOutMssArgs base = {.send_mss = 1460u, .mms_s = 1480u, .emtu_r = 1500u, .ip_version = 4u};
+
+    TcpOutMssArgs args = base;
+    args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_TS;
+    TEST_ASSERT_EQUAL_INT(MSS_STATUS, run_mss(args));
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(MSS_VALUE(1448u), IO(work_a)->res.eff_snd_mss, "Timestamps take 12 octets");
+    TEST_ASSERT_EQUAL_UINT16(MSS_VALUE(1460u), IO(work_a)->res.mss_option);
+
+    args.opts = (uint16_t)(IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_SACK);
+    args.sack_blocks = 3u;
+    TEST_ASSERT_EQUAL_INT(MSS_STATUS, run_mss(args));
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(MSS_VALUE(1420u), IO(work_a)->res.eff_snd_mss, "three SACK blocks take 28 more");
+
+    args = base;
+    args.opts = (uint16_t)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_WS | IDEMIP_TCP_OUT_OPT_SACK_PERM);
+    TEST_ASSERT_EQUAL_INT(MSS_STATUS, run_mss(args));
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(MSS_VALUE(1460u), IO(work_a)->res.eff_snd_mss, "the SYN-only kinds cost no data");
+
+    args = base;
+    args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_TS;
+    args.ip_opts_len = 8u;
+    TEST_ASSERT_EQUAL_INT(MSS_STATUS, run_mss(args));
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(MSS_VALUE(1440u), IO(work_a)->res.eff_snd_mss, "IPoptionsize comes off too");
+}
+
+// A version with no fixed header, more SACK blocks than the option holds, options past the forty
+// octets of RFC 9293 sec 3.1, and bounds that leave no data octet are all ERR with both values zero.
+void test_mss_refuses_what_no_segment_fits(void)
+{
+    const TcpOutMssArgs base = {.send_mss = 1460u, .mms_s = 1480u, .emtu_r = 1500u, .ip_version = 4u};
+
+    TcpOutMssArgs args = base;
+    args.ip_version = 5u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, run_mss(args));
+
+    args = base;
+    args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_SACK;
+    args.sack_blocks = (uint8_t)(IDEMIP_TCP_SACK_BLOCKS_MAX + 1u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, run_mss(args));
+
+    args = base;
+    args.opts = (uint16_t)(IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_SACK);
+    args.sack_blocks = (uint8_t)IDEMIP_TCP_SACK_BLOCKS_MAX;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, run_mss(args), "Timestamps and four SACK blocks exceed forty octets");
+
+    args = base;
+    args.mms_s = (uint16_t)IDEMIP_TCP_HDR_LEN;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, run_mss(args), "an MMS_S of the bare header carries no data");
+
+    args = base;
+    args.emtu_r = (uint16_t)(IDEMIP_IPV4_HDR_LEN + IDEMIP_TCP_HDR_LEN);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, run_mss(args), "an EMTU_R of the bare headers gives no MSS Option");
+    TEST_ASSERT_EQUAL_UINT16(0u, IO(work_a)->res.eff_snd_mss);
+    TEST_ASSERT_EQUAL_UINT16(0u, IO(work_a)->res.mss_option);
 }
