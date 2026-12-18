@@ -77,6 +77,16 @@
 #define IDEMIP_ICMP6_OFF_UNUSED 4u  ///< 32-bit Unused, zero on transmission (sec 3.1, sec 3.3)
 #define IDEMIP_ICMP6_ERR_HDR_LEN 8u ///< through that field; the invoking packet follows
 
+/**
+ * @brief The RFC 4884 sec 4 length attribute of Destination Unreachable and Time Exceeded.
+ *
+ * "Because the fifth octet of each of the impacted ICMPv6 messages was reserved for future use, this
+ * octet was selected as the location of the length attribute in ICMPv6." "For ICMPv6 messages, the
+ * length attribute represents 64-bit words."
+ */
+#define IDEMIP_ICMP6_OFF_LENGTH 4u
+#define IDEMIP_ICMP6_LENGTH_UNIT 8u ///< octets in one count of the length attribute
+
 #define IDEMIP_ICMP6_OFF_ID 4u       ///< 16-bit Identifier (sec 4.1)
 #define IDEMIP_ICMP6_OFF_SEQ 6u      ///< 16-bit Sequence Number (sec 4.1)
 #define IDEMIP_ICMP6_ECHO_HDR_LEN 8u ///< through the sequence number; data follows

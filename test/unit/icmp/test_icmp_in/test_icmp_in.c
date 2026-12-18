@@ -548,6 +548,9 @@ void test_a_redirect_reports_the_gateway(void)
     TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP_IN_ACT_ROUTE, io->act);
     TEST_ASSERT_BITS_LOW(IDEMIP_ICMP_IN_ACT_TRANSPORT, io->act);
     TEST_ASSERT_EQUAL_HEX32(PEER_IP, io->gateway);
+    // RFC 4884 sec 4 gives a Redirect no length attribute, so its quote runs to the end of the message.
+    TEST_ASSERT_EQUAL_size_t(IDEMIP_IPV4_HDR_LEN + 8u, io->quote_len);
+    TEST_ASSERT_EQUAL_size_t(0u, io->ext_len);
 }
 
 // RFC 1122 sec 3.2.2.2: "A Redirect message SHOULD be silently discarded if the new gateway address
@@ -1203,4 +1206,123 @@ void test_a_quote_whose_header_length_is_below_the_minimum_names_no_protocol(voi
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP_IN_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IDEMIP_ICMP_IN_IO(work_a)->proto,
                                     "a Protocol was read out of a quote shorter than a header");
+}
+
+// --- RFC 4884, the length attribute and the extension structure ---------------
+
+// A received error of @p type whose length attribute is @p length. Its "original datagram" field is
+// @p field_len octets: the UDP quote of put_error, zero padded. Behind it lie @p ext_len octets of an
+// extension structure: a version 2 header with no checksum, and one object that fills the rest.
+static size_t put_extended(uint8_t type, uint8_t length, size_t field_len, size_t ext_len)
+{
+    const size_t quoted = put_error(type, 0u, 0u);
+    uint8_t *m = dgram + IDEMIP_IPV4_HDR_LEN;
+    mmgr_buf_zero(m + quoted, IDEMIP_ICMP_OFF_QUOTE + field_len - quoted);
+    uint8_t *ext = m + IDEMIP_ICMP_OFF_QUOTE + field_len;
+    if (ext_len != 0u)
+    {
+        mmgr_buf_zero(ext, 4u);
+        ext[0] = 0x20u; // version 2 in the top four bits
+        idemip_wr16(ext + 4u, (uint16_t)(ext_len - 4u));
+        ext[6] = 1u; // Class-Num
+        ext[7] = 1u; // C-Type
+        fill_bytes(ext + 8u, 0x77, ext_len - 8u);
+    }
+    const size_t len = IDEMIP_ICMP_OFF_QUOTE + field_len + ext_len;
+    idemip_icmp_build_error(m, type, 0u, (uint32_t)length << 16, len);
+    return len;
+}
+
+// Receive the message put_extended built, @p len octets, from PEER_IP.
+static const IcmpInIo *recv_extended(size_t len)
+{
+    put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, len);
+    load_recv(work_a);
+    IcmpIn.recv(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP_IN_IO(work_a)->status);
+    return IDEMIP_ICMP_IN_IO(work_a);
+}
+
+// sec 4.2: a Time Exceeded with a length attribute of 32 words carries a 128-octet field and the
+// structure behind it. A build without IDEMIP_ENABLE_ICMP_MULTIPART reads the whole body as the field.
+void test_an_extended_time_exceeded_reports_the_field_and_the_structure(void)
+{
+    const IcmpInIo *io = recv_extended(put_extended((uint8_t)IDEMIP_ICMP_TIME_EXCEEDED, 32u, 128u, 12u));
+    TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP_IN_ACT_TRANSPORT, io->act);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_PROTO_UDP, io->proto);
+    TEST_ASSERT_EQUAL_size_t(IDEMIP_ENABLE_ICMP_MULTIPART ? 128u : 140u, io->quote_len);
+    TEST_ASSERT_EQUAL_size_t(IDEMIP_ENABLE_ICMP_MULTIPART ? 12u : 0u, io->ext_len);
+}
+
+// A length attribute that names the whole body leaves no structure behind the field.
+void test_a_length_attribute_that_fills_the_message_reports_no_structure(void)
+{
+    const IcmpInIo *io = recv_extended(put_extended((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, 7u, 28u, 0u));
+    TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP_IN_ACT_TRANSPORT, io->act);
+    TEST_ASSERT_EQUAL_size_t(28u, io->quote_len);
+    TEST_ASSERT_EQUAL_size_t(0u, io->ext_len);
+}
+
+// sec 9: "Improperly specified length attributes and other syntax problems may result in buffer
+// overruns." A Parameter Problem whose length attribute runs past it is discarded.
+void test_a_length_attribute_past_the_message_is_discarded(void)
+{
+    const IcmpInIo *io = recv_extended(put_extended((uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM, 33u, 128u, 0u));
+    TEST_ASSERT_BITS_HIGH(IDEMIP_ENABLE_ICMP_MULTIPART ? IDEMIP_ICMP_IN_ACT_DISCARD : IDEMIP_ICMP_IN_ACT_TRANSPORT,
+                          io->act);
+    TEST_ASSERT_EQUAL(IDEMIP_ENABLE_ICMP_MULTIPART, io->bad_len);
+}
+
+// sec 9: "The extension checksum must be verified." A structure of the wrong version fails the same
+// checks, and the message goes with it.
+void test_a_malformed_extension_structure_discards_the_message(void)
+{
+    const size_t len = put_extended((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, 32u, 128u, 12u);
+    uint8_t *msg = dgram + IDEMIP_IPV4_HDR_LEN;
+    msg[IDEMIP_ICMP_OFF_QUOTE + 128u] = 0x10u; // version 1
+    idemip_wr16(msg + IDEMIP_ICMP_OFF_CKSUM, 0u);
+    idemip_wr16(msg + IDEMIP_ICMP_OFF_CKSUM, idemip_cksum(msg, len));
+    const IcmpInIo *io = recv_extended(len);
+    TEST_ASSERT_BITS_HIGH(IDEMIP_ENABLE_ICMP_MULTIPART ? IDEMIP_ICMP_IN_ACT_DISCARD : IDEMIP_ICMP_IN_ACT_TRANSPORT,
+                          io->act);
+    TEST_ASSERT_EQUAL(IDEMIP_ENABLE_ICMP_MULTIPART, io->bad_len);
+}
+
+// An error message that stops inside its own 8-octet head carries no field at all.
+void test_an_error_shorter_than_its_head_is_discarded(void)
+{
+    uint8_t *m = dgram + IDEMIP_IPV4_HDR_LEN;
+    idemip_icmp_build_dest_unreachable(m, IDEMIP_ICMP_DU_PORT, 6u);
+    const IcmpInIo *io = recv_extended(6u);
+    TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP_IN_ACT_DISCARD, io->act);
+    TEST_ASSERT_TRUE(io->bad_len);
+    TEST_ASSERT_EQUAL_size_t(0u, io->quote_len);
+}
+
+// The word at offset 4 of an originated error, and the status the build reports for it.
+static IdemIpStatus build_with_word(uint8_t type, uint8_t code, uint32_t word)
+{
+    put_victim();
+    load_error(work_a, type, code);
+    IDEMIP_ICMP_IN_IO(work_a)->err_args.word = word;
+    IcmpIn.error(work_a);
+    return IDEMIP_ICMP_IN_IO(work_a)->status;
+}
+
+// RFC 792: an unused field "is reserved for later extensions and must be zero when sent". RFC 1191
+// sec 4 puts the Next-Hop MTU in the low 16 bits of a Code 4 Destination Unreachable, and "The
+// high-order 16 bits remain unused, and MUST be set to zero." The RFC 4884 length attribute lies in
+// those bits, so a message with no extension structure carries zero there.
+void test_an_error_refuses_a_bit_in_a_field_its_type_leaves_unused(void)
+{
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_with_word((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT, 1u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR,
+                          build_with_word((uint8_t)IDEMIP_ICMP_TIME_EXCEEDED, IDEMIP_ICMP_TE_TTL, 1u << 16));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_with_word((uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM, IDEMIP_ICMP_PP_POINTER,
+                                                      ((uint32_t)20u << IDEMIP_ICMP_POINTER_SHIFT) | 1u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_with_word((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_FRAG_NEEDED,
+                                                      (1u << 16) | 1500u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK,
+                          build_with_word((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_FRAG_NEEDED, 1500u));
+    TEST_ASSERT_EQUAL_HEX32(1500u, idemip_rd32(out + IDEMIP_ICMP_OFF_UNUSED));
 }

@@ -79,8 +79,9 @@ option(IDEMIP_ENABLE_ND6_SOURCE_ROUTER "RFC 8028 first-hop router selection by s
 option(IDEMIP_ENABLE_DHCP4_V6ONLY "RFC 8925 IPv6-Only Preferred option for DHCPv4" ON)
 option(IDEMIP_ENABLE_TCP_PRR "RFC 9937 Proportional Rate Reduction" ON)
 option(IDEMIP_ENABLE_IP4_IDENT "RFC 6864 Identification source for non-atomic IPv4 datagrams" ON)
+option(IDEMIP_ENABLE_ICMP_MULTIPART "RFC 4884 length attribute and extension structure of ICMP error messages" ON)
 set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA ND6_UNREACHABLE ND6_ENHANCED_DAD
-                    ND6_SOURCE_ROUTER DHCP4_V6ONLY TCP_PRR IP4_IDENT)
+                    ND6_SOURCE_ROUTER DHCP4_V6ONLY TCP_PRR IP4_IDENT ICMP_MULTIPART)
 
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the
 # input does not set when. It is not a capability, because it parses no wire field. So it is not in
@@ -240,6 +241,11 @@ feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_UDP
 # raw_pcb binds a protocol number on an IP layer, so either version carries it.
 if(IDEMIP_ENABLE_IPV4 OR IDEMIP_ENABLE_IPV6)
     list(APPEND IDEMIP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/raw/raw_pcb.c")
+endif()
+
+# The RFC 4884 split serves the ICMP of either version.
+if(IDEMIP_ENABLE_ICMP_MULTIPART AND (IDEMIP_ENABLE_IPV4 OR IDEMIP_ENABLE_IPV6))
+    list(APPEND IDEMIP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/icmp/icmp_ext.c")
 endif()
 
 # The pseudo-header every transport checksum covers: the version branch once, and one arm per

@@ -1494,6 +1494,18 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 
 /**
+ * @brief The RFC 4884 length attribute on a received ICMP error message: 1 on, 0 off.
+ *
+ * With 1, src/icmp/icmp_ext.h splits each ICMPv4 Destination Unreachable, Time Exceeded and Parameter
+ * Problem, and each ICMPv6 Destination Unreachable and Time Exceeded, into its "original datagram"
+ * field and its ICMP Extension Structure. With 0, the module is absent, the field runs to the end of
+ * the message, and the structure is never reported.
+ */
+#ifndef IDEMIP_ENABLE_ICMP_MULTIPART
+#define IDEMIP_ENABLE_ICMP_MULTIPART 1
+#endif
+
+/**
  * @brief The addresses and routes one DHCPv4 message reports.
  *
  * RFC 2132 sec 3.8 and sec 8.3 list servers "in order of preference", so the client keeps the first
@@ -1774,10 +1786,10 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 // --- icmp_in: RFC 792, RFC 1122 sec 3.2.2 --------------------------------------------------------
 // icmp_in holds no table, so this region is the whole borrow and carries the operand block of
 // icmp_in.h as well as the context. The block is what an arriving message takes, what originating an
-// error takes, and what a call reports: 136 octets on a target with 8-octet pointers. The context
-// behind it is the mark clear leaves, 4 more.
+// error takes, and what a call reports: 160 octets on a target with 8-octet pointers. The context
+// behind it is the mark clear leaves and the RFC 1812 sec 4.3.2.8 token bucket, 12 more.
 #ifndef IDEMIP_ICMP_IN_CTX_BYTES
-#define IDEMIP_ICMP_IN_CTX_BYTES 160u
+#define IDEMIP_ICMP_IN_CTX_BYTES 176u
 #endif
 #define IDEMIP_ICMP_IN_BORROW (IDEMIP_ICMP_IN_CTX_BYTES)
 
@@ -2019,11 +2031,11 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // --- icmp6_in: RFC 4443 sec 2.4, sec 3, sec 4 ----------------------------------------------------
 // icmp6_in holds no table, so this region is the whole borrow and carries the operand block of
 // icmp6_in.h as well as the context. The block is what an arriving message takes, what originating an
-// error takes, and what a call reports: 168 octets on a target with 8-octet pointers. The context
+// error takes, and what a call reports: 184 octets on a target with 8-octet pointers. The context
 // behind it is the mark clear leaves and the sec 2.4 (f) token bucket, which is the tokens left and
 // the millisecond the next one refills at, 12 more.
 #ifndef IDEMIP_ICMP6_IN_CTX_BYTES
-#define IDEMIP_ICMP6_IN_CTX_BYTES 192u
+#define IDEMIP_ICMP6_IN_CTX_BYTES 200u
 #endif
 #define IDEMIP_ICMP6_IN_BORROW (IDEMIP_ICMP6_IN_CTX_BYTES)
 

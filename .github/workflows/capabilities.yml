@@ -121,6 +121,7 @@ jobs:
           -DIDEMIP_ENABLE_DHCP4_V6ONLY=OFF
           -DIDEMIP_ENABLE_TCP_PRR=OFF
           -DIDEMIP_ENABLE_IP4_IDENT=OFF
+          -DIDEMIP_ENABLE_ICMP_MULTIPART=OFF
 
       - name: Build
         run: cmake --build build

@@ -40,6 +40,29 @@
 #define IDEMIP_ICMP_OFF_QUOTE 8u      ///< "Internet Header + 64 bits of Original Data Datagram"
 #define IDEMIP_ICMP_POINTER_SHIFT 24u ///< the Pointer is the top octet of the word at offset 4
 
+/** @brief The bits of the word at offset 4 that the Pointer of a Parameter Problem holds. */
+#define IDEMIP_ICMP_POINTER_MASK 0xFF000000u
+
+/**
+ * @brief The bits of the word at offset 4 that the Next-Hop MTU of RFC 1191 sec 4 holds.
+ *
+ * A Destination Unreachable with the "fragmentation needed and DF set" Code carries it: "the router
+ * MUST include the MTU of that next-hop network in the low-order 16 bits of the ICMP header field",
+ * and "The high-order 16 bits remain unused, and MUST be set to zero."
+ */
+#define IDEMIP_ICMP_NEXT_HOP_MTU_MASK 0x0000FFFFu
+
+/**
+ * @brief The RFC 4884 sec 4 length attribute of Destination Unreachable, Time Exceeded and
+ *        Parameter Problem.
+ *
+ * "Because the sixth octet of each of the impacted ICMPv4 messages was reserved for future use, this
+ * octet was selected as the location of the length attribute in ICMPv4." It is the second octet of
+ * the word at offset 4. "For ICMPv4 messages, the length attribute represents 32-bit words."
+ */
+#define IDEMIP_ICMP_OFF_LENGTH 5u
+#define IDEMIP_ICMP_LENGTH_UNIT 4u ///< octets in one count of the length attribute
+
 /**
  * @brief Octets of the original datagram's data an error message carries after its header.
  *
@@ -162,6 +185,10 @@ EMBED_STATIC_ASSERT(IDEMIP_ICMP_OFF_POINTER == IDEMIP_ICMP_OFF_UNUSED &&
                         IDEMIP_ICMP_OFF_GATEWAY == IDEMIP_ICMP_OFF_UNUSED,
                     "RFC 792 puts the pointer, the gateway address and the unused word at the same offset");
 EMBED_STATIC_ASSERT(IDEMIP_ICMP_POINTER_SHIFT == 24u, "the RFC 792 pointer is the first octet of the word at offset 4");
+EMBED_STATIC_ASSERT(IDEMIP_ICMP_POINTER_MASK == (0xFFu << IDEMIP_ICMP_POINTER_SHIFT),
+                    "the RFC 792 pointer mask covers the first octet of the word at offset 4");
+EMBED_STATIC_ASSERT(IDEMIP_ICMP_OFF_LENGTH == IDEMIP_ICMP_OFF_UNUSED + 1u,
+                    "the RFC 4884 length attribute is the second octet of the word at offset 4");
 EMBED_STATIC_ASSERT(IDEMIP_ICMP_OFF_XMIT_TS + 4u == IDEMIP_ICMP_TS_LEN,
                     "the RFC 792 timestamp fields must sum to the timestamp message length");
 EMBED_STATIC_ASSERT(IDEMIP_ICMP_ERR_QUOTE_DATA == 64u / 8u,

@@ -143,7 +143,8 @@ typedef struct
  *                               anycast address the node implements is not one of these - sec 2.2 (b)
  *                               lists it - and neither is an address the node only forwards toward.
  * @var Icmp6InErrArgs::word     the 32 bits at IDEMIP_ICMP6_OFF_BODY: Unused for sec 3.1 and sec 3.3,
- *                               MTU for sec 3.2, Pointer for sec 3.4
+ *                               MTU for sec 3.2, Pointer for sec 3.4. A nonzero Unused is ERR, so
+ *                               the RFC 4884 sec 4 length attribute of the message is always zero.
  * @var Icmp6InErrArgs::now_ms   the caller's monotonic millisecond count, which the sec 2.4 (f) token
  *                               bucket refills on
  * @var Icmp6InErrArgs::type     one of the four sec 3 error types
@@ -196,6 +197,16 @@ typedef struct
  * @var Icmp6InIo::code      the arriving Code
  * @var Icmp6InIo::proto     the upper-layer protocol sec 2.4 (d) extracted from the invoking packet
  * @var Icmp6InIo::suppress  which sec 2.4 rule refused an error message
+ * @var Icmp6InIo::quote_len octets of the quoted packet an error message carries, from
+ *                           IDEMIP_ICMP6_ERR_HDR_LEN of the message. With
+ *                           IDEMIP_ENABLE_ICMP_MULTIPART, the RFC 4884 sec 4 length attribute of a
+ *                           Destination Unreachable or a Time Exceeded bounds it. Otherwise it runs
+ *                           to the end of the message.
+ * @var Icmp6InIo::ext_len   octets of the RFC 4884 ICMP Extension Structure that follows the
+ *                           quoted packet, zero when the message carries none. A length attribute
+ *                           past the message, or a structure that fails the checks of
+ *                           src/icmp/icmp_ext.h, sets @ref Icmp6InIo::bad_len and discards the
+ *                           message.
  * @var Icmp6InIo::tokens    sec 2.4 (f) error messages the bucket still allows in a burst
  * @var Icmp6InIo::cksum_ok  the sec 2.3 checksum over the message and the RFC 8200 sec 8.1
  *                           pseudo-header held
@@ -224,6 +235,8 @@ typedef struct
     size_t out_len;
     size_t msg_off;
     size_t msg_len;
+    size_t quote_len;
+    size_t ext_len;
     uint32_t mtu;
     uint32_t pointer;
     uint16_t id;

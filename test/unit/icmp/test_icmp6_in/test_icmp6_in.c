@@ -546,6 +546,9 @@ void test_packet_too_big_reports_the_mtu(void)
     // sec 3.2: "An incoming Packet Too Big message MUST be passed to the upper-layer process."
     TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP6_IN_ACT_TRANSPORT, IDEMIP_ICMP6_IN_IO(work_a)->act);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_UDP, IDEMIP_ICMP6_IN_IO(work_a)->proto);
+    // RFC 4884 sec 4.6 defines no extension for a Packet Too Big, so its quote runs to the end.
+    TEST_ASSERT_EQUAL_size_t(IDEMIP_IPV6_HDR_LEN + 8u, IDEMIP_ICMP6_IN_IO(work_a)->quote_len);
+    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_ICMP6_IN_IO(work_a)->ext_len);
 }
 
 // sec 3.4: "Pointer: Identifies the octet offset within the invoking packet where the error was
@@ -1282,4 +1285,78 @@ void test_the_token_bucket_refill_stops_at_the_top(void)
     Icmp6In.error(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status,
                                   "the token that was spent did not come back");
+}
+
+// --- RFC 4884, the length attribute and the extension structure ---------------
+
+// A received error of @p type whose length attribute is @p length. Its quoted packet field is
+// @p field_len octets: the UDP packet of put_error6, zero padded. Behind it lie @p ext_len octets of
+// an extension structure: a version 2 header with no checksum, and one object that fills the rest.
+static size_t put_extended6(uint8_t type, uint8_t length, size_t field_len, size_t ext_len)
+{
+    const size_t quoted = put_error6(type, 0u, 0u);
+    uint8_t *m = pkt + IDEMIP_IPV6_HDR_LEN;
+    mmgr_buf_zero(m + quoted, IDEMIP_ICMP6_ERR_HDR_LEN + field_len - quoted);
+    uint8_t *ext = m + IDEMIP_ICMP6_ERR_HDR_LEN + field_len;
+    if (ext_len != 0u)
+    {
+        mmgr_buf_zero(ext, 4u);
+        ext[0] = 0x20u; // version 2 in the top four bits
+        idemip_wr16(ext + 4u, (uint16_t)(ext_len - 4u));
+        ext[6] = 1u; // Class-Num
+        ext[7] = 1u; // C-Type
+        fill_bytes(ext + 8u, 0x77, ext_len - 8u);
+    }
+    const size_t len = IDEMIP_ICMP6_ERR_HDR_LEN + field_len + ext_len;
+    idemip_wr32(m + IDEMIP_ICMP6_OFF_BODY, (uint32_t)length << 24);
+    put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_ICMPV6, len);
+    seal(len);
+    return len;
+}
+
+// sec 4.4: a Destination Unreachable with a length attribute of 16 64-bit words carries a 128-octet
+// field and the structure behind it. A build without IDEMIP_ENABLE_ICMP_MULTIPART reads the whole body
+// as the quoted packet.
+void test_an_extended_destination_unreachable_reports_the_field_and_the_structure(void)
+{
+    put_extended6((uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, 16u, 128u, 12u);
+    load_recv(work_a);
+    Icmp6In.recv(work_a);
+    const Icmp6InIo *io = IDEMIP_ICMP6_IN_IO(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP6_IN_ACT_TRANSPORT, io->act);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_UDP, io->proto);
+    TEST_ASSERT_EQUAL_size_t(IDEMIP_ENABLE_ICMP_MULTIPART ? 128u : 140u, io->quote_len);
+    TEST_ASSERT_EQUAL_size_t(IDEMIP_ENABLE_ICMP_MULTIPART ? 12u : 0u, io->ext_len);
+}
+
+// sec 9: "Improperly specified length attributes and other syntax problems may result in buffer
+// overruns." A Time Exceeded whose length attribute runs past it is discarded.
+void test_a_length_attribute_past_the_message_is_discarded(void)
+{
+    put_extended6((uint8_t)IDEMIP_ICMP6_TIME_EXCEEDED, 17u, 128u, 0u);
+    load_recv(work_a);
+    Icmp6In.recv(work_a);
+    const Icmp6InIo *io = IDEMIP_ICMP6_IN_IO(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_BITS_HIGH(IDEMIP_ENABLE_ICMP_MULTIPART ? IDEMIP_ICMP6_IN_ACT_DISCARD : IDEMIP_ICMP6_IN_ACT_TRANSPORT,
+                          io->act);
+    TEST_ASSERT_EQUAL(IDEMIP_ENABLE_ICMP_MULTIPART, io->bad_len);
+}
+
+// sec 3.1 and sec 3.3 Unused: "It must be initialized to zero by the originator and ignored by the
+// receiver." The RFC 4884 length attribute lies in it, so a message with no extension structure
+// carries zero there.
+void test_an_error_refuses_a_nonzero_unused_field(void)
+{
+    const uint8_t types[2] = {(uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, (uint8_t)IDEMIP_ICMP6_TIME_EXCEEDED};
+    for (int i = 0; i < 2; i++)
+    {
+        put_victim6(PEER6, HOST6);
+        load_error(work_a, types[i], 0u);
+        IDEMIP_ICMP6_IN_IO(work_a)->err_args.word = 1u << 24;
+        Icmp6In.error(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP6_IN_IO(work_a)->status);
+        TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_NONE, IDEMIP_ICMP6_IN_IO(work_a)->suppress);
+    }
 }

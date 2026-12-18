@@ -16,6 +16,7 @@
 
 #include "src/common_defines.h"
 #include "src/icmp/icmp_defines.h"
+#include "src/icmp/icmp_ext.h"
 #include "src/icmp/icmp_in.h"
 #include "src/ip/ipv4_defines.h"
 
@@ -191,6 +192,30 @@ static embed_bool icmp_in_quoted_proto(const uint8_t *msg, size_t msg_len, uint8
     return EMBED_TRUE;
 }
 
+// The "original datagram" field of a Destination Unreachable, a Time Exceeded or a Parameter Problem.
+// With IDEMIP_ENABLE_ICMP_MULTIPART, the RFC 4884 sec 4 length attribute bounds the field, and an
+// ICMP Extension Structure can follow it. Otherwise the field runs to the end of the message.
+static embed_bool icmp_in_quote_split(IcmpInIo *io, const uint8_t *msg, size_t msg_len)
+{
+    if (msg_len < (size_t)IDEMIP_ICMP_ERR_HDR_LEN)
+    {
+        return EMBED_FALSE;
+    }
+    const size_t body_len = msg_len - IDEMIP_ICMP_ERR_HDR_LEN;
+#if IDEMIP_ENABLE_ICMP_MULTIPART
+    // Explicit cast widens the length octet to the width of the octet count.
+    const size_t field_len = (size_t)msg[IDEMIP_ICMP_OFF_LENGTH] * IDEMIP_ICMP_LENGTH_UNIT;
+    const IdemIpIcmpExtSplit split = icmp_ext.split(idemip_icmp_quote(msg), body_len, field_len);
+    io->quote_len = split.quote_len;
+    io->ext_len = split.ext_len;
+    return split.ok;
+#else
+    (void)msg; // only the length attribute reads the message past its head, and this build reads none
+    io->quote_len = body_len;
+    return EMBED_TRUE;
+#endif
+}
+
 // The five types RFC 1122 sec 3.2.2 groups as errors carry a quoted datagram, so each reports the
 // transport demux of that section. RFC 1122 sec 3.2.2.2 makes a Redirect a routing update instead:
 // "A host receiving a Redirect message MUST update its routing information accordingly."
@@ -213,6 +238,7 @@ static void icmp_in_error_arrived(IcmpInIo *io, const uint8_t *msg, size_t msg_l
             return;
         }
         io->gateway = idemip_icmp_gateway(msg);
+        io->quote_len = msg_len - IDEMIP_ICMP_ERR_HDR_LEN; // RFC 4884 sec 4 gives a Redirect no length attribute
         // RFC 1122 sec 3.2.2.2: "A Redirect message SHOULD be silently discarded if the new gateway
         // address it specifies is not on the same connected (sub-) net through which the Redirect
         // arrived", the sec 4.2.2 summary listing it as "Discard illegal Redirect". A broadcast or
@@ -235,7 +261,10 @@ static void icmp_in_error_arrived(IcmpInIo *io, const uint8_t *msg, size_t msg_l
         io->act |= IDEMIP_ICMP_IN_ACT_ROUTE;
         return;
     }
-    if (!icmp_in_quoted_proto(msg, msg_len, &io->proto))
+    // The quoted header has to lie inside the "original datagram" field, and not run on into an
+    // extension structure behind it.
+    if (!icmp_in_quote_split(io, msg, msg_len) ||
+        !icmp_in_quoted_proto(msg, (size_t)IDEMIP_ICMP_OFF_QUOTE + io->quote_len, &io->proto))
     {
         io->bad_len = EMBED_TRUE;
         io->act |= IDEMIP_ICMP_IN_ACT_DISCARD;
@@ -309,6 +338,8 @@ static void icmp_in_result_clear(IcmpInIo *io)
     io->suppress = IDEMIP_ICMP_IN_SUPPRESS_NONE;
     io->tokens = 0u;
     io->quoted_dst = 0u;
+    io->quote_len = 0u;
+    io->ext_len = 0u;
     io->cksum_ok = EMBED_FALSE;
     io->bad_len = EMBED_FALSE;
     io->truncated = EMBED_FALSE;
@@ -453,6 +484,25 @@ static void icmp_in_refill(IcmpInCtx *ctx, uint32_t now_ms)
     }
 }
 
+// The bits of the word at offset 4 that an error of this type and code may carry. RFC 792: an unused
+// field "is reserved for later extensions and must be zero when sent". A Parameter Problem carries its
+// Pointer there, and a Code 4 Destination Unreachable carries the RFC 1191 sec 4 Next-Hop MTU. The RFC
+// 4884 sec 4 length attribute lies in the unused bits, and a message with no extension structure
+// carries zero there: "If the length attribute is zero, the compliant application MUST determine that
+// the message contains no extensions."
+static uint32_t icmp_in_word_mask(uint8_t type, uint8_t code)
+{
+    if (type == (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM)
+    {
+        return IDEMIP_ICMP_POINTER_MASK;
+    }
+    if (type == (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE && code == (uint8_t)IDEMIP_ICMP_DU_FRAG_NEEDED)
+    {
+        return IDEMIP_ICMP_NEXT_HOP_MTU_MASK;
+    }
+    return 0u;
+}
+
 // One error message about a datagram, its head written by icmp.h and the quote copied behind it.
 // RFC 792 carries "The internet header plus the first 64 bits of the original datagram's data", and
 // RFC 1122 sec 3.2.2 requires "the Internet header and at least the first 8 data octets of the
@@ -499,6 +549,10 @@ void idemip_icmp_in_error(uint8_t *work)
     {
         io->suppress = IDEMIP_ICMP_IN_SUPPRESS_SOURCE_QUENCH;
         return;
+    }
+    if ((a->word & ~icmp_in_word_mask(a->type, a->code)) != 0u)
+    {
+        return; // a bit in a field that the type leaves unused
     }
     io->suppress = icmp_in_suppressed(a);
     if (io->suppress != IDEMIP_ICMP_IN_SUPPRESS_NONE)

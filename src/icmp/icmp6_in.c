@@ -13,10 +13,11 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
-#include "src/icmp/icmp6_in.h"
 #include "src/common_defines.h"
-#include "src/ip/ipv6_defines.h"
+#include "src/icmp/icmp6_in.h"
+#include "src/icmp/icmp_ext.h"
 #include "src/icmp/icmpv6_defines.h"
+#include "src/ip/ipv6_defines.h"
 
 EMBED_BEGIN_DECLS
 
@@ -219,9 +220,34 @@ static void icmp6_in_result_clear(Icmp6InIo *io)
     io->code = 0u;
     io->proto = 0u;
     io->suppress = IDEMIP_ICMP6_IN_SUPPRESS_NONE;
+    io->quote_len = 0u;
+    io->ext_len = 0u;
     io->cksum_ok = EMBED_FALSE;
     io->bad_len = EMBED_FALSE;
     io->truncated = EMBED_FALSE;
+}
+
+// The quote of the packet that caused an error, behind the 8-octet head of the message. With
+// IDEMIP_ENABLE_ICMP_MULTIPART, the RFC 4884 sec 4 length attribute of a Destination Unreachable or a
+// Time Exceeded bounds it, and an ICMP Extension Structure can follow it. RFC 4884 sec 4.6 defines no
+// extension for the other two types, "because these messages lack space for a length attribute."
+static embed_bool icmp6_in_quote_split(Icmp6InIo *io, const uint8_t *msg, size_t body_len)
+{
+#if IDEMIP_ENABLE_ICMP_MULTIPART
+    if (io->type == (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE || io->type == (uint8_t)IDEMIP_ICMP6_TIME_EXCEEDED)
+    {
+        // Explicit cast widens the length octet to the width of the octet count.
+        const size_t field_len = (size_t)msg[IDEMIP_ICMP6_OFF_LENGTH] * IDEMIP_ICMP6_LENGTH_UNIT;
+        const IdemIpIcmpExtSplit split = icmp_ext.split(msg + IDEMIP_ICMP6_ERR_HDR_LEN, body_len, field_len);
+        io->quote_len = split.quote_len;
+        io->ext_len = split.ext_len;
+        return split.ok;
+    }
+#else
+    (void)msg; // only the length attribute reads the message, and this build reads none
+#endif
+    io->quote_len = body_len;
+    return EMBED_TRUE;
 }
 
 // RFC 4443 sec 2.4 (d): "the upper-layer protocol type is extracted from the original packet
@@ -244,7 +270,14 @@ static void icmp6_in_error_arrived(Icmp6InIo *io, const uint8_t *msg, size_t msg
         io->pointer = idemip_icmp6_pointer(msg);
     }
     const uint8_t *body = msg + IDEMIP_ICMP6_ERR_HDR_LEN;
-    const size_t body_len = msg_len - IDEMIP_ICMP6_ERR_HDR_LEN;
+    if (!icmp6_in_quote_split(io, msg, msg_len - IDEMIP_ICMP6_ERR_HDR_LEN))
+    {
+        io->bad_len = EMBED_TRUE;
+        io->act = (uint8_t)(io->act | IDEMIP_ICMP6_IN_ACT_DISCARD);
+        return;
+    }
+    // The walk stays inside the quote, and does not run on into an extension structure.
+    const size_t body_len = io->quote_len;
     // A body shorter than an IPv6 header carries no quoted packet at all, which is a length error of
     // the message itself. Past that, sec 2.4 (d) names the two outcomes below as ordinary: "In cases
     // where it is not possible to retrieve the upper-layer protocol type from the ICMPv6 message, the
@@ -433,6 +466,14 @@ void idemip_icmp6_in_error(uint8_t *work)
     if (a->type < (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE || a->type > (uint8_t)IDEMIP_ICMP6_PARAMETER_PROBLEM)
     {
         return; // not one of the four types sec 3 defines
+    }
+    // sec 3.1 and sec 3.3 Unused: "It must be initialized to zero by the originator and ignored by the
+    // receiver." The RFC 4884 sec 4 length attribute lies in it, and a message with no extension
+    // structure carries zero there.
+    if ((a->type == (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE || a->type == (uint8_t)IDEMIP_ICMP6_TIME_EXCEEDED) &&
+        a->word != 0u)
+    {
+        return;
     }
     // RFC 8200 sec 3 Payload Length bounds the packet, and a frame carrying padding behind it reads
     // longer, so the quote runs to whichever ends first.

@@ -147,6 +147,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_DHCP4_V6ONLY`      | ON      | IPv6-Only Preferred Option for DHCPv4 (RFC 8925)                                                                                                                      |
 | `IDEMIP_ENABLE_TCP_PRR`           | ON      | Proportional Rate Reduction (PRR) (RFC 9937)                                                                                                                          |
 | `IDEMIP_ENABLE_IP4_IDENT`         | ON      | Updated Specification of the IPv4 ID Field (RFC 6864)                                                                                                                 |
+| `IDEMIP_ENABLE_ICMP_MULTIPART`    | ON      | Extended ICMP to Support Multi-Part Messages (RFC 4884)                                                                                                               |
 
 A build with no compile definitions gives the values in a header, `idemip_capabilities.h`, on its
 include path. The Arduino IDE builds a library that way. `idemip_config.h` reads the header before
@@ -180,8 +181,8 @@ the interface table, and a loopback interface (RFC 1122 sec 3.2.1.3, RFC 4291 se
 reassembly by the RFC 815 hole list, the Identification of the Updated Specification of the IPv4 ID
 Field (RFC 6864), Path MTU Discovery (RFC 1191), ARP (RFC 826) with its
 translation table, Address Conflict Detection (RFC 5227), Link-Local addressing (RFC 3927), ICMP
-(RFC 792) under the RFC 1122 sec 3.2.2 origination rules and Deprecation of ICMP Source Quench
-Messages (RFC 6633), IGMPv3 (RFC 3376, with the RFC 5790
+(RFC 792) under the RFC 1122 sec 3.2.2 origination rules, Deprecation of ICMP Source Quench
+Messages (RFC 6633) and Extended ICMP to Support Multi-Part Messages (RFC 4884), IGMPv3 (RFC 3376, with the RFC 5790
 lightweight model) over IGMPv2 (RFC 2236), and DHCP (RFC 2131) with Node-specific Client
 Identifiers for Dynamic Host Configuration Protocol Version Four (DHCPv4) (RFC 4361), the Client
 Identifier Option in DHCP Server Replies (RFC 6842) and the IPv6-Only Preferred Option for DHCPv4
@@ -189,8 +190,8 @@ Identifier Option in DHCP Server Replies (RFC 6842) and the IPv6-Only Preferred 
 
 **IPv6.** The header and its extension chain (RFC 8200 sec 3), addresses (RFC 4291 sec 2) with the
 zones of RFC 4007, default address selection (RFC 6724), forwarding, fragmentation and reassembly
-(RFC 8200 sec 4.5), Path MTU Discovery (RFC 8201), IPv6 over Ethernet (RFC 2464), ICMPv6 (RFC 4443),
-Neighbor Discovery (RFC 4861) with Default Router Preferences and More-Specific Routes (RFC 4191),
+(RFC 8200 sec 4.5), Path MTU Discovery (RFC 8201), IPv6 over Ethernet (RFC 2464), ICMPv6 (RFC 4443)
+with Extended ICMP to Support Multi-Part Messages (RFC 4884), Neighbor Discovery (RFC 4861) with Default Router Preferences and More-Specific Routes (RFC 4191),
 Packet-Loss Resiliency for Router Solicitations (RFC 7559), Neighbor Unreachability Detection Is Too Impatient (RFC 7048) and First-Hop Router Selection by Hosts in a Multi-Prefix Network (RFC 8028), Duplicate Address Detection (RFC 4862 sec 5.4) with Gratuitous Neighbor Discovery: Creating Neighbor Cache Entries on First-Hop Routers (RFC 9131) and Enhanced Duplicate Address Detection (RFC 7527), SLAAC (RFC 4862 sec 5.3), the RDNSS option (RFC 8106), MLD (RFC 2710), and DHCPv6 (RFC 8415).
 
 **Transport.** TCP (RFC 9293) — SEGMENT ARRIVES of sec 3.10.7, the send path with its timers and

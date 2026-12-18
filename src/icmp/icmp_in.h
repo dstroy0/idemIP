@@ -151,7 +151,9 @@ typedef struct
  *                              RFC 1122 sec 3.2.1.3 (e) directed broadcast form
  * @var IcmpInErrArgs::word     the 32 bits at IDEMIP_ICMP_OFF_UNUSED: zero where RFC 792 labels the
  *                              field unused, the Pointer at IDEMIP_ICMP_POINTER_SHIFT for parameter
- *                              problem
+ *                              problem, and the RFC 1191 sec 4 Next-Hop MTU in the low 16 bits for a
+ *                              Code 4 destination unreachable. A bit outside those fields is ERR, so
+ *                              the RFC 4884 sec 4 length attribute of the message is always zero.
  * @var IcmpInErrArgs::now_ms   the caller's monotonic millisecond count, which RFC 1812 sec 4.3.2.8's
  *                              rate limit refills its bucket from
  * @var IcmpInErrArgs::type     one of the five types RFC 1122 sec 3.2.2 groups as errors
@@ -212,6 +214,15 @@ typedef struct
  *                          second test, "the source of the Redirect is not the current first-hop
  *                          gateway for the specified destination", is the caller's to apply against
  *                          it, and sec 3.3.1.2 (c) keys the route cache entry on it.
+ * @var IcmpInIo::quote_len octets of the "original datagram" field of an error message, which begins
+ *                          at IDEMIP_ICMP_OFF_QUOTE of the message. With IDEMIP_ENABLE_ICMP_MULTIPART,
+ *                          the RFC 4884 sec 4 length attribute of a destination unreachable, a time
+ *                          exceeded or a parameter problem bounds it. Otherwise it runs to the end of
+ *                          the message.
+ * @var IcmpInIo::ext_len   octets of the RFC 4884 ICMP Extension Structure that follows that field,
+ *                          zero when the message carries none. A length attribute past the message,
+ *                          or a structure that fails the checks of src/icmp/icmp_ext.h, sets
+ *                          @ref IcmpInIo::bad_len and discards the message.
  */
 typedef struct
 {
@@ -224,6 +235,8 @@ typedef struct
     uint32_t dst;
     uint32_t gateway;
     uint32_t quoted_dst;
+    size_t quote_len;
+    size_t ext_len;
     uint8_t act;
     uint8_t type;
     uint8_t code;

@@ -59,6 +59,8 @@ set(IDEMIP_SUITE_CAP_test_ip4_addr IPV4)
 set(IDEMIP_SUITE_CAP_test_ipv4     IPV4)
 set(IDEMIP_SUITE_CAP_test_icmp     IPV4)
 set(IDEMIP_SUITE_CAP_test_icmp_in  IPV4)
+# icmp_ext.h opens under IPV4 or IPV6, and the suite runs where IPV4 holds.
+set(IDEMIP_SUITE_CAP_test_icmp_ext IPV4 ICMP_MULTIPART)
 set(IDEMIP_SUITE_CAP_test_acd      IPV4)
 set(IDEMIP_SUITE_CAP_test_autoip   IPV4)
 set(IDEMIP_SUITE_CAP_test_igmp     IPV4)
