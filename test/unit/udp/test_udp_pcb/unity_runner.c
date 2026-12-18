@@ -71,6 +71,10 @@ extern void test_a_lookup_with_no_source_address_is_refused(void);
 extern void test_a_binding_that_is_not_udp_lite_takes_no_partial_coverage_at_either_end(void);
 extern void test_a_rebind_of_a_connected_binding_is_refused_only_where_the_whole_tuple_would_repeat(void);
 extern void test_the_connect_scan_passes_over_what_cannot_be_the_same_tuple(void);
+extern void test_a_binding_opens_with_both_zero_checksum_modes_off(void);
+extern void test_set_opts_enables_both_zero_checksum_modes_on_an_ipv6_binding(void);
+extern void test_set_opts_takes_only_the_transmission_mode_on_an_ipv4_binding(void);
+extern void test_set_opts_refuses_a_zero_checksum_mode_on_a_udp_lite_binding(void);
 
 
 /*=======Mock Management=====*/
@@ -194,6 +198,10 @@ int main(void)
   run_test(test_a_binding_that_is_not_udp_lite_takes_no_partial_coverage_at_either_end, "test_a_binding_that_is_not_udp_lite_takes_no_partial_coverage_at_either_end", 1452);
   run_test(test_a_rebind_of_a_connected_binding_is_refused_only_where_the_whole_tuple_would_repeat, "test_a_rebind_of_a_connected_binding_is_refused_only_where_the_whole_tuple_would_repeat", 1478);
   run_test(test_the_connect_scan_passes_over_what_cannot_be_the_same_tuple, "test_the_connect_scan_passes_over_what_cannot_be_the_same_tuple", 1516);
+  run_test(test_a_binding_opens_with_both_zero_checksum_modes_off, "test_a_binding_opens_with_both_zero_checksum_modes_off", 1579);
+  run_test(test_set_opts_enables_both_zero_checksum_modes_on_an_ipv6_binding, "test_set_opts_enables_both_zero_checksum_modes_on_an_ipv6_binding", 1591);
+  run_test(test_set_opts_takes_only_the_transmission_mode_on_an_ipv4_binding, "test_set_opts_takes_only_the_transmission_mode_on_an_ipv4_binding", 1611);
+  run_test(test_set_opts_refuses_a_zero_checksum_mode_on_a_udp_lite_binding, "test_set_opts_refuses_a_zero_checksum_mode_on_a_udp_lite_binding", 1626);
 
   return UNITY_END();
 }

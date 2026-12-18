@@ -148,6 +148,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_TCP_PRR`           | ON      | Proportional Rate Reduction (PRR) (RFC 9937)                                                                                                                          |
 | `IDEMIP_ENABLE_IP4_IDENT`         | ON      | Updated Specification of the IPv4 ID Field (RFC 6864)                                                                                                                 |
 | `IDEMIP_ENABLE_ICMP_MULTIPART`    | ON      | Extended ICMP to Support Multi-Part Messages (RFC 4884)                                                                                                               |
+| `IDEMIP_ENABLE_UDP_ZERO_CKSUM`    | ON      | Applicability Statement for the Use of IPv6 UDP Datagrams with Zero Checksums (RFC 6936)                                                                              |
 
 A build with no compile definitions gives the values in a header, `idemip_capabilities.h`, on its
 include path. The Arduino IDE builds a library that way. `idemip_config.h` reads the header before
@@ -199,7 +200,7 @@ Packet-Loss Resiliency for Router Solicitations (RFC 7559), Neighbor Unreachabil
 **Transport.** TCP (RFC 9293) — SEGMENT ARRIVES of sec 3.10.7, the send path with its timers and
 windows with Proportional Rate Reduction (PRR) (RFC 9937), the transmission control blocks and
 queues, and RFC 6528 initial sequence numbers. UDP
-(RFC 768), UDP-Lite (RFC 3828), raw bindings on an IP protocol number, and a stub resolver
+(RFC 768) with IPv6 and UDP Checksums for Tunneled Packets (RFC 6935), UDP-Lite (RFC 3828), raw bindings on an IP protocol number, and a stub resolver
 (RFC 1035) with DNS over TCP (RFC 7766) and EDNS(0) (RFC 6891).
 
 **Core.** The receive path from one frame to the pcb that owns it, the scheduler, the deadline

@@ -1555,3 +1555,83 @@ void test_the_connect_scan_passes_over_what_cannot_be_the_same_tuple(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_UDP_PCB_IO(work_b)->status,
                                   "two bindings on one interface took the same five-tuple");
 }
+
+// One set_opts that changes only the two RFC 6936 sec 4 modes, every other option at a legal value.
+static IdemIpStatus set_zero_modes(uint8_t *w, uint16_t index, embed_bool zero_tx, embed_bool zero_rx)
+{
+    UdpPcbIo *io = IDEMIP_UDP_PCB_IO(w);
+    io->opt_args.index = index;
+    io->opt_args.cksum_len_tx = 0u;
+    io->opt_args.cksum_len_rx = 0u;
+    io->opt_args.tos = 0u;
+    io->opt_args.ttl = 64u;
+    io->opt_args.mcast_ttl = 1u;
+    io->opt_args.mcast_netif = 0u;
+    io->opt_args.flags = 0u;
+    io->opt_args.zero_cksum_tx = zero_tx;
+    io->opt_args.zero_cksum_rx = zero_rx;
+    UdpPcb.set_opts(w);
+    return io->status;
+}
+
+// RFC 6936 sec 4 item 2: "IPv6 nodes SHOULD, by default, NOT allow the zero UDP checksum method for
+// transmission." Item 5 makes discard the default for reception. A binding opens with both modes off.
+void test_a_binding_opens_with_both_zero_checksum_modes_off(void)
+{
+    UdpPcb.clear(work_a);
+    UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
+    const uint16_t i = open_binding(work_a, 6u, EMBED_FALSE);
+    load_ok(work_a, i);
+    TEST_ASSERT_FALSE(io->info.zero_cksum_tx);
+    TEST_ASSERT_FALSE(io->info.zero_cksum_rx);
+}
+
+// Items 3 and 6: the application names the ports that send and receive a zero Checksum. A second
+// set_opts with both off restores the default.
+void test_set_opts_enables_both_zero_checksum_modes_on_an_ipv6_binding(void)
+{
+    UdpPcb.clear(work_a);
+    UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
+    const uint16_t i = open_binding(work_a, 6u, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_UDP_ZERO_CKSUM ? IDEMIP_OK : IDEMIP_ERR,
+                          set_zero_modes(work_a, i, EMBED_TRUE, EMBED_TRUE));
+    load_ok(work_a, i);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ENABLE_UDP_ZERO_CKSUM ? 1u : 0u, io->info.zero_cksum_tx);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ENABLE_UDP_ZERO_CKSUM ? 1u : 0u, io->info.zero_cksum_rx);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_zero_modes(work_a, i, EMBED_FALSE, EMBED_FALSE));
+    load_ok(work_a, i);
+    TEST_ASSERT_FALSE(io->info.zero_cksum_tx);
+    TEST_ASSERT_FALSE(io->info.zero_cksum_rx);
+}
+
+// RFC 1122 sec 4.1.3.4: "An application MAY optionally be able to control whether a UDP checksum
+// will be generated". RFC 768 over IPv4 accepts a zero Checksum on every port, so a reception mode
+// there is refused and leaves the binding as it was.
+void test_set_opts_takes_only_the_transmission_mode_on_an_ipv4_binding(void)
+{
+    UdpPcb.clear(work_a);
+    UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
+    const uint16_t i = open_binding(work_a, 4u, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_UDP_ZERO_CKSUM ? IDEMIP_OK : IDEMIP_ERR,
+                          set_zero_modes(work_a, i, EMBED_TRUE, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, set_zero_modes(work_a, i, EMBED_FALSE, EMBED_TRUE));
+    load_ok(work_a, i);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ENABLE_UDP_ZERO_CKSUM ? 1u : 0u, io->info.zero_cksum_tx);
+    TEST_ASSERT_FALSE(io->info.zero_cksum_rx);
+}
+
+// RFC 3828 sec 3.1: "the transmitted checksum MUST NOT be all zeroes", so a UDP-Lite binding takes
+// neither mode, over either version.
+void test_set_opts_refuses_a_zero_checksum_mode_on_a_udp_lite_binding(void)
+{
+    UdpPcb.clear(work_a);
+    UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
+    const uint16_t i = open_binding(work_a, 6u, EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, set_zero_modes(work_a, i, EMBED_TRUE, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, set_zero_modes(work_a, i, EMBED_FALSE, EMBED_TRUE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_zero_modes(work_a, i, EMBED_FALSE, EMBED_FALSE));
+    load_ok(work_a, i);
+    TEST_ASSERT_FALSE(io->info.zero_cksum_tx);
+    TEST_ASSERT_FALSE(io->info.zero_cksum_rx);
+}

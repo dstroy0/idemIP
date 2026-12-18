@@ -130,6 +130,17 @@ typedef struct
  *                                  multicast transmission", 0 for the default
  * @var UdpPcbOptArgs::flags        the binding's option bits, one of them the RFC 1112 sec 6.1
  *                                  inhibit on looping a multicast datagram back
+ * @var UdpPcbOptArgs::zero_cksum_tx RFC 6936 sec 4 item 3: the binding may send "datagrams with a
+ *                                  zero UDP checksum". RFC 1122 sec 4.1.3.4 gives the same control
+ *                                  over IPv4. The mode permits a zero Checksum and never requires
+ *                                  one, so the caller still computes it for a datagram that item 4
+ *                                  names. ERR on a UDP-Lite binding, and ERR when
+ *                                  IDEMIP_ENABLE_UDP_ZERO_CKSUM is 0.
+ * @var UdpPcbOptArgs::zero_cksum_rx RFC 6936 sec 4 item 6: the binding may "receive datagrams with a
+ *                                  zero UDP checksum". A nonzero Checksum still has to check out,
+ *                                  item 7. ERR on a binding that is not IPv6, where RFC 768 already
+ *                                  accepts a zero Checksum, on a UDP-Lite binding, and when
+ *                                  IDEMIP_ENABLE_UDP_ZERO_CKSUM is 0.
  */
 typedef struct
 {
@@ -141,6 +152,8 @@ typedef struct
     uint8_t mcast_ttl;
     uint8_t mcast_netif;
     uint8_t flags;
+    embed_bool zero_cksum_tx;
+    embed_bool zero_cksum_rx;
 } UdpPcbOptArgs;
 
 /**
@@ -194,6 +207,8 @@ typedef struct
  * @var UdpPcbInfo::ip_version   4 or 6
  * @var UdpPcbInfo::lite         RFC 3828 UDP-Lite rather than RFC 768 UDP
  * @var UdpPcbInfo::connected    a remote address and port were set, so both are significant
+ * @var UdpPcbInfo::zero_cksum_tx the binding may send a zero Checksum, RFC 6936 sec 4 item 3
+ * @var UdpPcbInfo::zero_cksum_rx the binding accepts a zero Checksum over IPv6, RFC 6936 sec 4 item 6
  */
 typedef struct
 {
@@ -214,6 +229,8 @@ typedef struct
     uint8_t ip_version;
     embed_bool lite;
     embed_bool connected;
+    embed_bool zero_cksum_tx;
+    embed_bool zero_cksum_rx;
 } UdpPcbInfo;
 
 /**

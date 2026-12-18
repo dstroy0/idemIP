@@ -19,8 +19,8 @@ EMBED_BEGIN_DECLS
 
 // One binding: the RFC 768 Source Port and Destination Port with the addresses they belong to, the
 // RFC 4007 sec 6 zone of each address, the RFC 1122 sec 3.4 Type-of-Service and Time-to-Live, the
-// RFC 1112 sec 6.1 multicast time-to-live and outgoing interface, and the two RFC 3828 sec 3.1
-// Checksum Coverage lengths.
+// RFC 1112 sec 6.1 multicast time-to-live and outgoing interface, the two RFC 3828 sec 3.1
+// Checksum Coverage lengths, and the two RFC 6936 sec 4 zero checksum modes.
 typedef struct
 {
     uint8_t local_ip[IDEMIP_UDP_PCB_ADDR_BYTES];
@@ -41,6 +41,8 @@ typedef struct
     embed_bool lite;
     embed_bool connected;
     embed_bool in_use;
+    embed_bool zero_cksum_tx;
+    embed_bool zero_cksum_rx;
 } UdpPcbFields;
 
 // Entry i sits at (i << IDEMIP_UDP_PCB_ENTRY_SHIFT), so the entry is exactly that wide.
@@ -565,6 +567,26 @@ void idemip_udp_pcb_disconnect(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// RFC 6936 sec 4 item 3 lets an application enable a zero Checksum for transmission, and item 6 for
+// reception. RFC 1122 sec 4.1.3.4 gives IPv4 the first: "An application MAY optionally be able to
+// control whether a UDP checksum will be generated". RFC 768 over IPv4 accepts a zero Checksum on
+// every port, so a reception mode there adds nothing and the call refuses it. RFC 3828 sec 3.1 states
+// that "the transmitted checksum MUST NOT be all zeroes", so a UDP-Lite binding takes neither mode.
+static embed_bool udp_pcb_zero_ok(const UdpPcbFields *fields, embed_bool zero_tx, embed_bool zero_rx)
+{
+    const embed_bool any = (zero_tx || zero_rx) ? EMBED_TRUE : EMBED_FALSE;
+#if IDEMIP_ENABLE_UDP_ZERO_CKSUM
+    if (fields->lite && any)
+    {
+        return EMBED_FALSE;
+    }
+    return (zero_rx && fields->ip_version != UDP_PCB_V6) ? EMBED_FALSE : EMBED_TRUE;
+#else
+    (void)fields; // the build has no zero checksum mode, so the binding plays no part
+    return any ? EMBED_FALSE : EMBED_TRUE;
+#endif
+}
+
 // Sets the RFC 1122 sec 3.4 mechanisms of one binding. A Time-to-Live of zero is ERR, RFC 1122 sec
 // 3.2.1.7 stating "A host MUST NOT send a datagram with a Time-to-Live (TTL) value of zero". A
 // Checksum Coverage that is neither zero nor at least eight is ERR, RFC 3828 sec 3.1 stating "the
@@ -601,6 +623,12 @@ void idemip_udp_pcb_set_opts(uint8_t *work)
     {
         return;
     }
+    if (!udp_pcb_zero_ok(&e->f, io->opt_args.zero_cksum_tx, io->opt_args.zero_cksum_rx))
+    {
+        return;
+    }
+    e->f.zero_cksum_tx = io->opt_args.zero_cksum_tx ? EMBED_TRUE : EMBED_FALSE;
+    e->f.zero_cksum_rx = io->opt_args.zero_cksum_rx ? EMBED_TRUE : EMBED_FALSE;
     e->f.cksum_len_tx = tx;
     e->f.cksum_len_rx = rx;
     e->f.tos = io->opt_args.tos;
@@ -649,6 +677,8 @@ void idemip_udp_pcb_load(uint8_t *work)
     io->info.ip_version = e->f.ip_version;
     io->info.lite = e->f.lite;
     io->info.connected = e->f.connected;
+    io->info.zero_cksum_tx = e->f.zero_cksum_tx;
+    io->info.zero_cksum_rx = e->f.zero_cksum_rx;
     io->status = IDEMIP_OK;
 }
 

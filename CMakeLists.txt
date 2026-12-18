@@ -80,8 +80,9 @@ option(IDEMIP_ENABLE_DHCP4_V6ONLY "RFC 8925 IPv6-Only Preferred option for DHCPv
 option(IDEMIP_ENABLE_TCP_PRR "RFC 9937 Proportional Rate Reduction" ON)
 option(IDEMIP_ENABLE_IP4_IDENT "RFC 6864 Identification source for non-atomic IPv4 datagrams" ON)
 option(IDEMIP_ENABLE_ICMP_MULTIPART "RFC 4884 length attribute and extension structure of ICMP error messages" ON)
+option(IDEMIP_ENABLE_UDP_ZERO_CKSUM "RFC 6936 zero UDP checksum mode of a binding" ON)
 set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA ND6_UNREACHABLE ND6_ENHANCED_DAD
-                    ND6_SOURCE_ROUTER DHCP4_V6ONLY TCP_PRR IP4_IDENT ICMP_MULTIPART)
+                    ND6_SOURCE_ROUTER DHCP4_V6ONLY TCP_PRR IP4_IDENT ICMP_MULTIPART UDP_ZERO_CKSUM)
 
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the
 # input does not set when. It is not a capability, because it parses no wire field. So it is not in

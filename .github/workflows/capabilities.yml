@@ -122,6 +122,7 @@ jobs:
           -DIDEMIP_ENABLE_TCP_PRR=OFF
           -DIDEMIP_ENABLE_IP4_IDENT=OFF
           -DIDEMIP_ENABLE_ICMP_MULTIPART=OFF
+          -DIDEMIP_ENABLE_UDP_ZERO_CKSUM=OFF
 
       - name: Build
         run: cmake --build build

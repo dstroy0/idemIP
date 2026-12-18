@@ -494,15 +494,26 @@ static void d_raw(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
 // it. RFC 1122 sec 4.1.3.4: a datagram whose checksum "is non-zero and invalid" is discarded
 // silently, while an all-zero field means the sender computed none and the datagram is accepted.
 // RFC 8200 sec 8.1 removes that exemption over IPv6: "IPv6 receivers must discard UDP packets
-// containing a zero checksum", the IPv6 header carrying no checksum of its own.
-static embed_bool d_udp_cksum_ok(const uint8_t *udp, const uint8_t *local_ip, const uint8_t *remote_ip,
-                                 uint8_t ip_version)
+// containing a zero checksum", the IPv6 header carrying no checksum of its own. RFC 6935 sec 5 keeps
+// that discard as the default mode and lets a port enable "zero-checksum mode". A build with that mode
+// reports the IPv6 zero Checksum apart, so the binding decides after the match.
+#define D_UDP_SUM_OK 0u
+#define D_UDP_SUM_BAD 1u
+#define D_UDP_SUM_ZERO6 2u
+#if IDEMIP_ENABLE_UDP_ZERO_CKSUM
+#define D_UDP_SUM_V6_ABSENT D_UDP_SUM_ZERO6
+#else
+#define D_UDP_SUM_V6_ABSENT D_UDP_SUM_BAD
+#endif
+
+static uint8_t d_udp_cksum_kind(const uint8_t *udp, const uint8_t *local_ip, const uint8_t *remote_ip,
+                                uint8_t ip_version)
 {
     size_t len = (size_t)idemip_udp_len(udp);
 
     if (!idemip_udp_cksum_present(udp))
     {
-        return (ip_version == (uint8_t)IDEMIP_IP6_VERSION) ? EMBED_FALSE : EMBED_TRUE;
+        return (ip_version == (uint8_t)IDEMIP_IP6_VERSION) ? (uint8_t)D_UDP_SUM_V6_ABSENT : (uint8_t)D_UDP_SUM_OK;
     }
     // Not measured: d_udp is reached from d_ip4 and d_ip6 alone, each of which passes its own
     // version, so the two the pseudo-header is defined for are the only two that arrive. The test is
@@ -512,10 +523,24 @@ static embed_bool d_udp_cksum_ok(const uint8_t *udp, const uint8_t *local_ip, co
     if (!idemip_pseudo_accum(&sum, ip_version, (uint8_t)IDEMIP_UDP_PROTO, remote_ip, // GCOVR_EXCL_BR_LINE
                              local_ip, (uint32_t)len))                               // GCOVR_EXCL_BR_LINE
     {
-        return EMBED_FALSE; // GCOVR_EXCL_LINE
+        return (uint8_t)D_UDP_SUM_BAD; // GCOVR_EXCL_LINE
     }
-    return (idemip_cksum_final(idemip_cksum_accum(sum, udp, len)) == 0u) ? EMBED_TRUE : EMBED_FALSE;
+    return (idemip_cksum_final(idemip_cksum_accum(sum, udp, len)) == 0u) ? (uint8_t)D_UDP_SUM_OK
+                                                                         : (uint8_t)D_UDP_SUM_BAD;
 }
+
+#if IDEMIP_ENABLE_UDP_ZERO_CKSUM
+// RFC 6936 sec 4 item 5: "The default IPv6 node receiver behavior MUST be to discard all IPv6 packets
+// carrying datagrams with a zero UDP checksum." Item 6 lets the application name the ports exempt
+// from it. So the datagram goes on only to a binding that enabled reception with a zero Checksum.
+static embed_bool d_udp_zero_rx(uint8_t *work, uint16_t pcb)
+{
+    UdpPcbIo *up = IDEMIP_UDP_PCB_IO(D_CTX(work)->udp_pcb);
+    up->pcb_args.index = pcb;
+    UdpPcb.load(D_CTX(work)->udp_pcb);
+    return up->info.zero_cksum_rx;
+}
+#endif
 
 static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_ip, uint8_t ip_version, embed_bool lite)
 {
@@ -538,6 +563,7 @@ static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     // asked with IDEMIP_UDPLITE_COV_ALL. RFC 3828 sec 3.1 puts the Checksum Coverage in the same
     // sixteen bits, and udplite reads it and checks the sum over the octets it names.
     uint16_t cov = (uint16_t)IDEMIP_UDPLITE_COV_ALL;
+    uint8_t sum_kind = (uint8_t)D_UDP_SUM_OK;
     if (!lite)
     {
         // RFC 768: Length "is the length in octets of this user datagram including this header and
@@ -549,7 +575,8 @@ static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
             d_bump(work, IDEMIP_STAT_UDP_IN_ERRORS);
             return;
         }
-        if (!d_udp_cksum_ok(udp, local_ip, remote_ip, ip_version))
+        sum_kind = d_udp_cksum_kind(udp, local_ip, remote_ip, ip_version);
+        if (sum_kind == (uint8_t)D_UDP_SUM_BAD)
         {
             d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_STAT_IF_IN_ERRORS);
             d_bump(work, IDEMIP_STAT_UDP_IN_ERRORS);
@@ -603,6 +630,17 @@ static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     up->find_args.remote_zone = 0u;
     up->find_args.netif = io->netif;
     UdpPcb.find(ctx->udp_pcb);
+#if IDEMIP_ENABLE_UDP_ZERO_CKSUM
+    // A zero Checksum over IPv6 with no binding that enabled it is the default discard of RFC 6936 sec
+    // 4 item 5, the same udpInErrors as a sum that fails. The node never verified such a datagram, so
+    // no Port Unreachable goes back for one that matched no binding.
+    if (sum_kind == (uint8_t)D_UDP_SUM_ZERO6 && (up->status != IDEMIP_OK || !d_udp_zero_rx(work, up->index)))
+    {
+        d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_STAT_IF_IN_ERRORS);
+        d_bump(work, IDEMIP_STAT_UDP_IN_ERRORS);
+        return;
+    }
+#endif
     if (up->status != IDEMIP_OK)
     {
         d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_STAT_IF_IN_DISCARDS);

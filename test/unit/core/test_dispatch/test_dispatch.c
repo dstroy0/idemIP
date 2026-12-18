@@ -2886,6 +2886,95 @@ void test_a_bad_udp_checksum_is_discarded_over_ipv6(void)
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u);
 }
 
+// An IPv6 binding on port 4001 that asks for the RFC 6936 sec 4 item 6 reception mode. A build
+// without the mode refuses the set_opts, so the binding keeps the default discard.
+static void bind_udp6_zero_rx(void)
+{
+    UdpPcbIo *up = IDEMIP_UDP_PCB_IO(udp_mem);
+    up->open_args.ip_version = 6u;
+    up->open_args.lite = EMBED_FALSE;
+    UdpPcb.open(udp_mem);
+    const uint16_t index = up->index;
+    up->bind_args.index = index;
+    up->bind_args.ip = g_local_ip6;
+    up->bind_args.port = 4001u;
+    up->bind_args.zone = 0u;
+    up->bind_args.netif = 0u;
+    UdpPcb.bind(udp_mem);
+    up->opt_args.index = index;
+    up->opt_args.cksum_len_tx = 0u;
+    up->opt_args.cksum_len_rx = 0u;
+    up->opt_args.tos = 0u;
+    up->opt_args.ttl = 64u;
+    up->opt_args.mcast_ttl = 1u;
+    up->opt_args.mcast_netif = 0u;
+    up->opt_args.flags = 0u;
+    up->opt_args.zero_cksum_tx = EMBED_FALSE;
+    up->opt_args.zero_cksum_rx = EMBED_TRUE;
+    UdpPcb.set_opts(udp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_UDP_ZERO_CKSUM ? IDEMIP_OK : IDEMIP_ERR, up->status);
+}
+
+// RFC 6936 sec 4 item 6: a port the application enabled receives "datagrams with a zero UDP
+// checksum". Item 8: such a port "MUST NOT log the datagram solely because the checksum value is
+// zero", so no error counter moves.
+void test_a_zero_udp_checksum_reaches_an_ipv6_binding_that_enabled_it(void)
+{
+    bind_udp6_zero_rx();
+
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, IDEMIP_UDP_HDR_LEN);
+    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    idemip_wr16(g_frame + off + IDEMIP_UDP_OFF_CKSUM, 0u);
+
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_UDP_ZERO_CKSUM ? IDEMIP_DISPATCH_DROP_NONE : IDEMIP_DISPATCH_DROP_CKSUM,
+                          io->drop);
+    TEST_ASSERT_EQUAL(IDEMIP_ENABLE_UDP_ZERO_CKSUM ? 1 : 0, (io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_UDP_ZERO_CKSUM ? 1u : 0u, ctr(IDEMIP_STAT_UDP_IN_DATAGRAMS));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_UDP_ZERO_CKSUM ? 0u : 1u, ctr(IDEMIP_STAT_UDP_IN_ERRORS));
+}
+
+// Item 7: such ports "MUST also allow reception using a calculated UDP checksum", and a nonzero
+// Checksum takes the usual test. A sum that fails is still a discard on a port with the mode, and
+// one that holds is still a delivery.
+void test_a_nonzero_udp_checksum_still_has_to_hold_on_a_zero_checksum_binding(void)
+{
+    bind_udp6_zero_rx();
+
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, IDEMIP_UDP_HDR_LEN);
+    size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    seal_udp6(g_frame, off, g_remote_ip6, g_local_ip6);
+    const uint16_t good = idemip_udp_cksum(g_frame + off);
+    idemip_wr16(g_frame + off + IDEMIP_UDP_OFF_CKSUM, (uint16_t)(good ^ 0x0001u));
+
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_DISPATCH_IO(work_a)->drop);
+    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u);
+
+    idemip_wr16(g_frame + off + IDEMIP_UDP_OFF_CKSUM, good);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
+    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
+}
+
+// Item 5's default discard covers a datagram that matches no binding at all. The node never verified
+// it, so it counts as a checksum error and draws no RFC 1122 sec 4.1.3.1 Port Unreachable.
+void test_a_zero_udp_checksum_to_no_ipv6_binding_is_a_checksum_discard(void)
+{
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, IDEMIP_UDP_HDR_LEN);
+    size_t end = build_udp(g_frame, off, 4000u, 4009u, 0u);
+    idemip_wr16(g_frame + off + IDEMIP_UDP_OFF_CKSUM, 0u);
+
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_DISPATCH_IO(work_a)->drop);
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_UDP_NO_PORTS));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_UDP_IN_ERRORS));
+}
+
 #endif // IDEMIP_ENABLE_UDP
 
 void test_an_ipv6_packet_for_somewhere_else_is_reported_for_forwarding(void)
@@ -5267,6 +5356,8 @@ void test_a_udp_lite_datagram_reaches_a_lite_binding(void)
     up->opt_args.mcast_ttl = 1u;
     up->opt_args.mcast_netif = 0u;
     up->opt_args.flags = 0u;
+    up->opt_args.zero_cksum_tx = EMBED_FALSE;
+    up->opt_args.zero_cksum_rx = EMBED_FALSE;
     UdpPcb.set_opts(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
 
@@ -5433,6 +5524,8 @@ void test_a_udp_lite_datagram_over_ipv6_reaches_a_lite_binding(void)
     up->opt_args.mcast_ttl = 1u;
     up->opt_args.mcast_netif = 0u;
     up->opt_args.flags = 0u;
+    up->opt_args.zero_cksum_tx = EMBED_FALSE;
+    up->opt_args.zero_cksum_rx = EMBED_FALSE;
     UdpPcb.set_opts(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
 

@@ -1506,6 +1506,18 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 
 /**
+ * @brief The RFC 6936 sec 4 zero UDP checksum mode of a binding: 1 on, 0 off.
+ *
+ * With 1, src/udp/udp_pcb.h lets a binding enable a zero Checksum for transmission, and an IPv6
+ * binding enable it for reception. Every binding opens with both off, so RFC 6935 sec 5's default
+ * mode holds until the application asks. With 0, set_opts refuses either, and an IPv6 datagram with
+ * a zero Checksum is always discarded.
+ */
+#ifndef IDEMIP_ENABLE_UDP_ZERO_CKSUM
+#define IDEMIP_ENABLE_UDP_ZERO_CKSUM 1
+#endif
+
+/**
  * @brief The addresses and routes one DHCPv4 message reports.
  *
  * RFC 2132 sec 3.8 and sec 8.3 list servers "in order of preference", so the client keeps the first
@@ -2061,7 +2073,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 #ifndef IDEMIP_UDP_PCB_ENTRY_SHIFT
 #define IDEMIP_UDP_PCB_ENTRY_SHIFT 6u
 #endif
-// The region also carries udp_pcb.h's operand block, which is 136 octets, the context 8 behind it.
+// The region also carries udp_pcb.h's operand block, which is 152 octets, the context 8 behind it.
 #ifndef IDEMIP_UDP_PCB_CTX_BYTES
 #define IDEMIP_UDP_PCB_CTX_BYTES 192u
 #endif
