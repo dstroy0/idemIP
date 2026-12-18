@@ -19,6 +19,10 @@
 #include "src/ip/pseudo.h"
 #include "src/ip/ipv6_defines.h"
 
+// A build that compiles every source compiles pseudo_v6_off.c too, so each body compiles under its
+// own value of the capability and one definition links.
+#if IDEMIP_ENABLE_IPV6
+
 EMBED_BEGIN_DECLS
 
 /** @brief One accumulate, RFC 8200 sec 8.1's form. */
@@ -63,3 +67,5 @@ embed_bool idemip_pseudo6_accum(uint32_t *sum, uint8_t proto, const uint8_t *src
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV6

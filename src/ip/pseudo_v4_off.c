@@ -16,6 +16,10 @@
 
 #include "src/ip/pseudo.h"
 
+// A build that compiles every source compiles pseudo_v4.c too, so each body compiles under its own
+// value of the capability and one definition links.
+#if !IDEMIP_ENABLE_IPV4
+
 EMBED_BEGIN_DECLS
 
 /** @brief One accumulate that has no form in this build. */
@@ -53,3 +57,5 @@ embed_bool idemip_pseudo4_accum(uint32_t *sum, uint8_t proto, const uint8_t *src
 }
 
 EMBED_END_DECLS
+
+#endif // !IDEMIP_ENABLE_IPV4

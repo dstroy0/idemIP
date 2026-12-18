@@ -18,6 +18,10 @@
 
 #include "src/ip/pseudo.h"
 
+// A build that compiles every source compiles pseudo_v4_off.c too, so each body compiles under its
+// own value of the capability and one definition links.
+#if IDEMIP_ENABLE_IPV4
+
 /** @brief Largest upper-layer length the IPv4 form's 16-bit field carries. */
 #define IDEMIP_PSEUDO_V4_LEN_MAX 0xFFFFu
 
@@ -73,3 +77,5 @@ embed_bool idemip_pseudo4_accum(uint32_t *sum, uint8_t proto, const uint8_t *src
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV4
