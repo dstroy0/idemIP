@@ -183,25 +183,24 @@ static void d_drop(uint8_t *work, IdemIpDispatchDrop why, IdemIpStatsIfCounter i
     }
 }
 
-// RFC 2011 gives one counter per ICMP Type it names, so a well-formed message is counted by its Type
-// as well as by icmpInMsgs. A Type with no counter of its own - RFC 792's Information Request pair,
-// and every unassigned value - is counted only in icmpInMsgs. RFC 950's Address Mask pair is not a
-// type this library carries, RFC 1122 sec 3.2.2.9 leaving it optional, so those two counters have no
-// Type to reach them.
+// RFC 2011 gives one counter per ICMP Type it names, so a well-formed message counts by its Type and
+// in icmpInMsgs. A Type with no counter of its own - RFC 792's Information Request pair, and every
+// unassigned value - counts only in icmpInMsgs. RFC 950's Address Mask pair is not a type this
+// library carries, because RFC 1122 sec 3.2.2.9 leaves it optional and RFC 6918 sec 2.4 and sec 2.5
+// deprecate it. So those two counters have no Type to reach them.
 //
-// RFC 792's Timestamp pair is in the same position, sec 3.2.2.8 leaving it a MAY that this build
-// declines: icmp_in discards both on their Type, and the call below runs only where that discard did
-// not happen. The two arms that stood here for them could not be reached by any frame, so they are
-// gone and icmpInTimestamps and icmpInTimestampReps read zero the way the Address Mask pair does -
-// the table keeps RFC 2011's shape, and the switch keeps only the Types that can arrive. A build that
-// implements Timestamp brings its arms back with the implementation, not before.
+// RFC 792's Timestamp pair is in the same position. RFC 1122 sec 3.2.2.8 leaves it a MAY that this
+// build declines. icmp_in discards both on their Type, and the call below runs only where that discard
+// did not happen. So icmpInTimestamps and icmpInTimestampReps read zero, as the Address Mask pair does.
+// The table keeps RFC 2011's shape, and the switch keeps only the Types that can arrive. A build that
+// implements Timestamp adds its arms with the implementation.
 //
-// Which leaves the default arm reachable by no frame. A Type is read off the wire, so the switch is
-// written over the whole octet, but icmp_in delivers exactly two query types - Echo and Echo Reply,
-// every other one discarded on its Type - and four of the five idemip_icmp_is_error names, and those
+// So no frame reaches the default arm. The switch covers the whole octet because a Type comes off the
+// wire. But icmp_in delivers exactly two query types, Echo and Echo Reply, and discards every other
+// one on its Type. It also delivers four of the five types that idemip_icmp_is_error names, and those
 // six are the six cases above. The fifth, Source Quench, icmp_in discards by RFC 6633 sec 3, and the
-// discard arm counts it. The arm is the shape of a switch over a wire field, not a path, so it
-// is out of the measurement rather than waiting for a test that cannot be written.
+// discard arm counts it. The default arm is the shape of a switch over a wire field, not a path. So
+// it is out of the measurement, because no test can reach it.
 #if IDEMIP_ENABLE_IPV4
 static void d_icmp4_type_bump(uint8_t *work, uint8_t type)
 {

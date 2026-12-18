@@ -276,7 +276,8 @@ static void icmp_in_error_arrived(IcmpInIo *io, const uint8_t *msg, size_t msg_l
 // RFC 792's query types. An Echo is answered here, an Echo Reply goes to the user, and the three
 // RFC 1122 leaves unimplemented are discarded: sec 3.2.2.7 "A host SHOULD NOT implement these
 // messages" for information request and reply, and sec 3.2.2.8's "A host MAY implement Timestamp and
-// Timestamp Reply", which this build does not.
+// Timestamp Reply", which this build does not. RFC 6918 sec 2.2 and sec 2.3 go further and deprecate
+// the information pair, along with RFC 950's Address Mask pair, so no type of the four reaches a user.
 static void icmp_in_query_arrived(IcmpInIo *io, const uint8_t *msg, size_t msg_len, uint32_t dst)
 {
     if (io->type != (uint8_t)IDEMIP_ICMP_ECHO && io->type != (uint8_t)IDEMIP_ICMP_ECHO_REPLY)
