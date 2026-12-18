@@ -246,7 +246,8 @@ void test_rfc1122_port_unreachable_message(void)
 }
 
 // RFC 792: "Any field labeled 'unused' is reserved for later extensions and must be zero when sent".
-// Types 3, 4 and 11 all label the word at octet 4 unused.
+// Types 3 and 11 label the word at octet 4 unused. Type 4 does too, and RFC 6633 sec 3 has a host
+// send none.
 void test_rfc792_unused_word_is_zero_when_sent(void)
 {
     const size_t len = IDEMIP_ICMP_ERR_HDR_LEN + sizeof quoted;
@@ -256,10 +257,6 @@ void test_rfc792_unused_word_is_zero_when_sent(void)
 
     fill_bytes(msg, 0xFFu, MSG_CAP);
     idemip_icmp_build_time_exceeded(msg, IDEMIP_ICMP_TE_TTL, len);
-    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(msg + IDEMIP_ICMP_OFF_UNUSED));
-
-    fill_bytes(msg, 0xFFu, MSG_CAP);
-    idemip_icmp_build_source_quench(msg, len);
     TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(msg + IDEMIP_ICMP_OFF_UNUSED));
 }
 
@@ -331,21 +328,6 @@ void test_rfc792_pointer_one_is_the_type_of_service_octet(void)
                           idemip_icmp_quote(msg) + idemip_icmp_pointer(msg));
     TEST_ASSERT_EQUAL_HEX8(quoted[IDEMIP_IP4_OFF_TOS], idemip_icmp_quote(msg)[idemip_icmp_pointer(msg)]);
     TEST_ASSERT_EQUAL_HEX8(0x45u, idemip_icmp_quote(msg)[0]);
-}
-
-// --- source quench ------------------------------------------------------------
-
-// RFC 792, type 4: "Code 0". RFC 1122 sec 3.2.2.3 keeps it a host option.
-void test_rfc792_source_quench_message(void)
-{
-    const size_t len = IDEMIP_ICMP_ERR_HDR_LEN + sizeof quoted;
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP_OFF_QUOTE, .at = quoted, .size = sizeof quoted);
-    idemip_icmp_build_source_quench(msg, len);
-
-    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_SOURCE_QUENCH, idemip_icmp_type(msg));
-    TEST_ASSERT_EQUAL_UINT8(0u, idemip_icmp_code(msg));
-    TEST_ASSERT_EQUAL_UINT(0u, IDEMIP_ICMP_CODE_SOURCE_QUENCH);
-    TEST_ASSERT_TRUE(idemip_cksum_valid(msg, len));
 }
 
 // --- redirect -----------------------------------------------------------------

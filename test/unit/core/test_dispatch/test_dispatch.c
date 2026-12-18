@@ -1770,7 +1770,9 @@ void test_an_icmp_echo_counts_itself_by_message_and_by_type(void)
 // RFC 2011 gives each Type its own counter, and dispatch counts the type of every message icmp_in
 // accepted. The five RFC 1122 sec 3.2.2 groups as errors reach that count: sec 3.2.2.1 Destination
 // Unreachable, sec 3.2.2.3 Source Quench, sec 3.2.2.2 Redirect, sec 3.2.2.4 Time Exceeded and
-// sec 3.2.2.5 Parameter Problem. Each is counted once, as itself, and as an icmpInMsgs.
+// sec 3.2.2.5 Parameter Problem. Each is counted once, as itself, and as an icmpInMsgs. RFC 6633 sec
+// 8 makes hosts "silently discard received ICMP Source Quench packets and SHOULD log such drops", so
+// the Source Quench is also a discard.
 //
 // The Redirect names REMOTE_IP4 as its gateway because sec 3.2.2.2 discards one whose gateway is not
 // "on the same connected (sub-) net through which the Redirect arrived", and that address is.
@@ -1808,6 +1810,9 @@ void test_each_icmp_error_type_counts_itself_by_type(void)
 
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_ICMP4_IN_MSGS), rows[r].name);
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(rows[r].id), rows[r].name);
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(rows[r].type == (uint8_t)IDEMIP_ICMP_SOURCE_QUENCH ? 1u : 0u,
+                                         ctr(IDEMIP_STAT_IP4_IN_DISCARDS), rows[r].name);
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_ICMP4_IN_ERRORS), rows[r].name);
     }
 }
 

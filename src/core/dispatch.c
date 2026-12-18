@@ -198,8 +198,9 @@ static void d_drop(uint8_t *work, IdemIpDispatchDrop why, IdemIpStatsIfCounter i
 //
 // Which leaves the default arm reachable by no frame. A Type is read off the wire, so the switch is
 // written over the whole octet, but icmp_in delivers exactly two query types - Echo and Echo Reply,
-// every other one discarded on its Type - and the five idemip_icmp_is_error names, and those seven
-// are the seven cases above. The arm is the shape of a switch over a wire field, not a path, so it
+// every other one discarded on its Type - and four of the five idemip_icmp_is_error names, and those
+// six are the six cases above. The fifth, Source Quench, icmp_in discards by RFC 6633 sec 3, and the
+// discard arm counts it. The arm is the shape of a switch over a wire field, not a path, so it
 // is out of the measurement rather than waiting for a test that cannot be written.
 #if IDEMIP_ENABLE_IPV4
 static void d_icmp4_type_bump(uint8_t *work, uint8_t type)
@@ -213,9 +214,6 @@ static void d_icmp4_type_bump(uint8_t *work, uint8_t type)
         return;
     case IDEMIP_ICMP_DEST_UNREACHABLE:
         d_bump(work, IDEMIP_STAT_ICMP4_IN_DEST_UNREACHS);
-        return;
-    case IDEMIP_ICMP_SOURCE_QUENCH:
-        d_bump(work, IDEMIP_STAT_ICMP4_IN_SRC_QUENCHS);
         return;
     case IDEMIP_ICMP_REDIRECT:
         d_bump(work, IDEMIP_STAT_ICMP4_IN_REDIRECTS);
@@ -1450,6 +1448,12 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
         }
         else
         {
+            // RFC 6633 sec 8: hosts "SHOULD log such drops as a security fault", and RFC 2011
+            // icmpInSrcQuenchs is "The number of ICMP Source Quench messages received".
+            if (ic->type == (uint8_t)IDEMIP_ICMP_SOURCE_QUENCH)
+            {
+                d_bump(work, IDEMIP_STAT_ICMP4_IN_SRC_QUENCHS);
+            }
             d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_STAT_IF_IN_DISCARDS);
         }
         d_bump(work, IDEMIP_STAT_IP4_IN_DISCARDS);

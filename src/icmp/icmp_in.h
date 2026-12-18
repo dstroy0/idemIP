@@ -20,9 +20,9 @@
 #ifndef IDEMIP_ICMP_IN_H
 #define IDEMIP_ICMP_IN_H
 
-#include "src/icmp/icmp.h"
 #include "src/common_defines.h"
 #include "src/ethernet/ethernet_defines.h"
+#include "src/icmp/icmp.h"
 #include "src/icmp/icmp_defines.h"
 
 #if IDEMIP_ENABLE_IPV4
@@ -68,7 +68,10 @@ EMBED_BEGIN_DECLS
  *
  * RFC 1122 sec 3.2.2: "If an ICMP message of unknown type is received, it MUST be silently
  * discarded." Also set for a message whose checksum does not hold, for one shorter than its own
- * type requires, and for the types RFC 1122 sec 3.2.2.7 and sec 3.2.2.8 leave unimplemented here.
+ * type requires, for the types RFC 1122 sec 3.2.2.7 and sec 3.2.2.8 leave unimplemented here, and
+ * for a Source Quench. RFC 6633 sec 3: "If a Source Quench message is received, the IP layer MAY
+ * silently discard it", and sec 5 and sec 4.2.3.9 of RFC 1122 as it updates make every transport
+ * discard it.
  */
 #define IDEMIP_ICMP_IN_ACT_DISCARD (1u << 4)
 
@@ -103,6 +106,9 @@ EMBED_BEGIN_DECLS
  * the bucket and a later call succeeds.
  */
 #define IDEMIP_ICMP_IN_SUPPRESS_RATE 8u
+
+/** @brief RFC 6633 sec 3: "A host MUST NOT send ICMP Source Quench messages." */
+#define IDEMIP_ICMP_IN_SUPPRESS_SOURCE_QUENCH 9u
 
 /**
  * @brief What a received message takes.

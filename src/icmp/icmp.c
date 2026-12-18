@@ -224,18 +224,6 @@ EMBED_INLINE void icmp_parameter_problem(const IcmpCtx *c)
 }
 
 /**
- * @brief Write a source quench message, type 4, code 0.
- *
- * RFC 1122 sec 3.2.2.3: "A host MAY send a Source Quench message if it is approaching, or has
- * reached, the point at which it is forced to discard incoming datagrams due to a shortage of
- * reassembly buffers or other resources."
- */
-EMBED_INLINE void icmp_source_quench(const IcmpCtx *c)
-{
-    idemip_icmp_build_error(c->w, (uint8_t)IDEMIP_ICMP_SOURCE_QUENCH, IDEMIP_ICMP_CODE_SOURCE_QUENCH, 0u, c->len);
-}
-
-/**
  * @brief Bytes an error message quoting the datagram whose internet header is given occupies.
  *
  * The error head, then the quoted header of IHL 32-bit words (RFC 791 sec 3.1), then eight octets of
@@ -342,11 +330,6 @@ void idemip_icmp_build_time_exceeded(uint8_t *m, uint8_t code, size_t len)
 void idemip_icmp_build_parameter_problem(uint8_t *m, uint8_t code, uint8_t pointer, size_t len)
 {
     EMBED_CALL(icmp_parameter_problem, IcmpCtx, .w = m, .code = code, .pointer = pointer, .len = len);
-}
-
-void idemip_icmp_build_source_quench(uint8_t *m, size_t len)
-{
-    EMBED_CALL(icmp_source_quench, IcmpCtx, .w = m, .len = len);
 }
 
 size_t idemip_icmp_err_len(const uint8_t *ip)

@@ -99,9 +99,6 @@
 #define IDEMIP_ICMP_PP_POINTER 0u
 #define IDEMIP_ICMP_PP_MISSING_OPTION 1u
 
-/** @brief RFC 792, Source Quench, type 4: "Code 0". */
-#define IDEMIP_ICMP_CODE_SOURCE_QUENCH 0u
-
 // ---------------------------------------------------------------------------
 // Echo or Echo Reply (RFC 792), the type this end answers
 // ---------------------------------------------------------------------------

@@ -65,11 +65,9 @@ typedef struct
     void (*dest_unreachable)(uint8_t *m, uint8_t code, size_t len);
     void (*time_exceeded)(uint8_t *m, uint8_t code, size_t len);
     void (*parameter_problem)(uint8_t *m, uint8_t code, uint8_t pointer, size_t len);
-    void (*source_quench)(uint8_t *m, size_t len);
     size_t (*err_len)(const uint8_t *ip);
 } IcmpBuildNs;
-EMBED_TABLE_LAYOUT(IcmpBuildNs, echo, echo_reply, error, dest_unreachable, time_exceeded, parameter_problem,
-                   source_quench, err_len);
+EMBED_TABLE_LAYOUT(IcmpBuildNs, echo, echo_reply, error, dest_unreachable, time_exceeded, parameter_problem, err_len);
 
 /** @name The entries the tables point at.
  *  @brief Nameable so a static const table can name them, and for no other reason. The tables are
@@ -95,7 +93,6 @@ void idemip_icmp_build_error(uint8_t *m, uint8_t type, uint8_t code, uint32_t wo
 void idemip_icmp_build_dest_unreachable(uint8_t *m, uint8_t code, size_t len);
 void idemip_icmp_build_time_exceeded(uint8_t *m, uint8_t code, size_t len);
 void idemip_icmp_build_parameter_problem(uint8_t *m, uint8_t code, uint8_t pointer, size_t len);
-void idemip_icmp_build_source_quench(uint8_t *m, size_t len);
 size_t idemip_icmp_err_len(const uint8_t *ip);
 /** @} */
 
@@ -129,7 +126,6 @@ EMBED_TABLE_STORAGE IcmpBuildNs icmp_build EMBED_UNUSED = {
     .dest_unreachable = idemip_icmp_build_dest_unreachable,
     .time_exceeded = idemip_icmp_build_time_exceeded,
     .parameter_problem = idemip_icmp_build_parameter_problem,
-    .source_quench = idemip_icmp_build_source_quench,
     .err_len = idemip_icmp_err_len,
 };
 

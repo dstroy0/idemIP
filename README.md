@@ -175,7 +175,8 @@ the interface table, and a loopback interface (RFC 1122 sec 3.2.1.3, RFC 4291 se
 (RFC 1122 sec 3.3.1), forwarding (RFC 1812 sec 5.2.1.2), fragmentation (RFC 791 sec 3.2) and
 reassembly by the RFC 815 hole list, Path MTU Discovery (RFC 1191), ARP (RFC 826) with its
 translation table, Address Conflict Detection (RFC 5227), Link-Local addressing (RFC 3927), ICMP
-(RFC 792) under the RFC 1122 sec 3.2.2 origination rules, IGMPv3 (RFC 3376, with the RFC 5790
+(RFC 792) under the RFC 1122 sec 3.2.2 origination rules and Deprecation of ICMP Source Quench
+Messages (RFC 6633), IGMPv3 (RFC 3376, with the RFC 5790
 lightweight model) over IGMPv2 (RFC 2236), and DHCP (RFC 2131) with Node-specific Client
 Identifiers for Dynamic Host Configuration Protocol Version Four (DHCPv4) (RFC 4361) and the Client
 Identifier Option in DHCP Server Replies (RFC 6842).

@@ -14,10 +14,10 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
-#include "src/icmp/icmp_in.h"
 #include "src/common_defines.h"
-#include "src/ip/ipv4_defines.h"
 #include "src/icmp/icmp_defines.h"
+#include "src/icmp/icmp_in.h"
+#include "src/ip/ipv4_defines.h"
 
 EMBED_BEGIN_DECLS
 
@@ -196,6 +196,14 @@ static embed_bool icmp_in_quoted_proto(const uint8_t *msg, size_t msg_len, uint8
 // "A host receiving a Redirect message MUST update its routing information accordingly."
 static void icmp_in_error_arrived(IcmpInIo *io, const uint8_t *msg, size_t msg_len)
 {
+    // RFC 6633 sec 3: "If a Source Quench message is received, the IP layer MAY silently discard it",
+    // and sec 8: "Hosts, security gateways, and firewalls MUST silently discard received ICMP Source
+    // Quench packets". Every transport discards it too, so the IP layer does it once.
+    if (io->type == (uint8_t)IDEMIP_ICMP_SOURCE_QUENCH)
+    {
+        io->act |= IDEMIP_ICMP_IN_ACT_DISCARD;
+        return;
+    }
     if (io->type == (uint8_t)IDEMIP_ICMP_REDIRECT)
     {
         if (msg_len < (size_t)IDEMIP_ICMP_ERR_HDR_LEN)
@@ -484,6 +492,12 @@ void idemip_icmp_in_error(uint8_t *work)
     if (a->type == (uint8_t)IDEMIP_ICMP_REDIRECT)
     {
         io->suppress = IDEMIP_ICMP_IN_SUPPRESS_REDIRECT;
+        return;
+    }
+    // RFC 6633 sec 3: "A host MUST NOT send ICMP Source Quench messages."
+    if (a->type == (uint8_t)IDEMIP_ICMP_SOURCE_QUENCH)
+    {
+        io->suppress = IDEMIP_ICMP_IN_SUPPRESS_SOURCE_QUENCH;
         return;
     }
     io->suppress = icmp_in_suppressed(a);

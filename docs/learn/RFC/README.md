@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-138 documents.
+140 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -126,11 +126,13 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [6437](rfc6437.txt) | IPv6 Flow Label Specification |
 | [6528](rfc6528.txt) | Defending against Sequence Number Attacks |
 | [6582](rfc6582.txt) | The NewReno Modification to TCP's Fast Recovery Algorithm |
+| [6633](rfc6633.txt) | Deprecation of ICMP Source Quench Messages |
 | [6675](rfc6675.txt) | A Conservative Loss Recovery Algorithm Based on Selective Acknowledgment (SACK) for TCP |
 | [6724](rfc6724.txt) | Default Address Selection for Internet Protocol Version 6 (IPv6) |
 | [6842](rfc6842.txt) | Client Identifier Option in DHCP Server Replies |
 | [6890](rfc6890.txt) | Special-Purpose IP Address Registries |
 | [6891](rfc6891.txt) | Extension Mechanisms for DNS (EDNS(0)) |
+| [6918](rfc6918.txt) | Formally Deprecating Some ICMPv4 Message Types |
 | [6946](rfc6946.txt) | Processing of IPv6 "Atomic" Fragments |
 | [6980](rfc6980.txt) | Security Implications of IPv6 Fragmentation with IPv6 Neighbor Discovery |
 | [7042](rfc7042.txt) | IANA Considerations and IETF Protocol and Documentation Usage for IEEE 802 Parameters |

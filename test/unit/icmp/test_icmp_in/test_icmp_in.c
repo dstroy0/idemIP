@@ -500,13 +500,12 @@ void test_destination_unreachable_demuxes_on_the_quoted_protocol(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_DU_PORT, io->code);
 }
 
-// The other three error types RFC 1122 sec 3.2.2.3, sec 3.2.2.4 and sec 3.2.2.5 pass to the transport
-// layer take the same path.
-void test_source_quench_time_exceeded_and_parameter_problem_reach_the_transport(void)
+// The other two error types RFC 1122 sec 3.2.2.4 and sec 3.2.2.5 pass to the transport layer take the
+// same path.
+void test_time_exceeded_and_parameter_problem_reach_the_transport(void)
 {
-    const uint8_t types[3] = {(uint8_t)IDEMIP_ICMP_SOURCE_QUENCH, (uint8_t)IDEMIP_ICMP_TIME_EXCEEDED,
-                              (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM};
-    for (int i = 0; i < 3; i++)
+    const uint8_t types[2] = {(uint8_t)IDEMIP_ICMP_TIME_EXCEEDED, (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM};
+    for (int i = 0; i < 2; i++)
     {
         mmgr_buf_zero(dgram, sizeof dgram);
         const size_t len = put_error(types[i], 0u, 0u);
@@ -517,6 +516,23 @@ void test_source_quench_time_exceeded_and_parameter_problem_reach_the_transport(
                                       "an RFC 1122 sec 3.2.2 error type did not reach the transport layer");
         TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_PROTO_UDP, IDEMIP_ICMP_IN_IO(work_a)->proto);
     }
+}
+
+// RFC 6633 sec 3: "If a Source Quench message is received, the IP layer MAY silently discard it", and
+// sec 4.2.3.9 of RFC 1122 as it updates reads "TCP MUST silently discard any received ICMP Source
+// Quench messages". No transport acts on one, so the IP layer discards it and passes it to none.
+void test_a_source_quench_is_discarded_and_reaches_no_transport(void)
+{
+    const size_t len = put_error((uint8_t)IDEMIP_ICMP_SOURCE_QUENCH, 0u, 0u);
+    put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, len);
+    load_recv(work_a);
+    IcmpIn.recv(work_a);
+    const IcmpInIo *io = IDEMIP_ICMP_IN_IO(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP_IN_ACT_DISCARD, io->act);
+    TEST_ASSERT_BITS_LOW_MESSAGE(IDEMIP_ICMP_IN_ACT_TRANSPORT, io->act, "a Source Quench reached a transport");
+    TEST_ASSERT_FALSE(io->bad_len);
+    TEST_ASSERT_TRUE(io->cksum_ok);
 }
 
 // RFC 1122 sec 3.2.2.2: "A host receiving a Redirect message MUST update its routing information
@@ -914,22 +930,26 @@ void test_originated_errors_are_rate_limited(void)
     TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP4_ERR_BUCKET - 1u, IDEMIP_ICMP_IN_IO(work_a)->tokens);
 }
 
-// The section names Source Quench first: "A router which sends ICMP Source Quench messages MUST be
-// able to limit the rate at which the messages can be generated."
-void test_source_quench_is_rate_limited(void)
+// RFC 6633 sec 3: "A host MUST NOT send ICMP Source Quench messages." The call is refused before the
+// rate limit, so it spends no token and builds nothing.
+void test_a_source_quench_is_never_sent(void)
 {
     put_victim();
+    load_error(work_a, (uint8_t)IDEMIP_ICMP_SOURCE_QUENCH, 0u);
+    IDEMIP_ICMP_IN_IO(work_a)->err_args.now_ms = 0u;
+    IcmpIn.error(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP_IN_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_IN_SUPPRESS_SOURCE_QUENCH, IDEMIP_ICMP_IN_IO(work_a)->suppress);
+    TEST_ASSERT_EQUAL_size_t_MESSAGE(0u, IDEMIP_ICMP_IN_IO(work_a)->out_len, "a Source Quench was built");
+
+    // The bucket is whole: a full burst of other errors still goes out.
     for (uint8_t n = 0u; n < (uint8_t)IDEMIP_ICMP4_ERR_BUCKET; n++)
     {
-        load_error(work_a, (uint8_t)IDEMIP_ICMP_SOURCE_QUENCH, 0u);
+        load_error(work_a, (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT);
         IDEMIP_ICMP_IN_IO(work_a)->err_args.now_ms = 0u;
         IcmpIn.error(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP_IN_IO(work_a)->status);
     }
-    load_error(work_a, (uint8_t)IDEMIP_ICMP_SOURCE_QUENCH, 0u);
-    IDEMIP_ICMP_IN_IO(work_a)->err_args.now_ms = 0u;
-    IcmpIn.error(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_ICMP_IN_IO(work_a)->status);
 }
 
 // The bucket is one borrow's, so a burst through one does not spend another's tokens.
