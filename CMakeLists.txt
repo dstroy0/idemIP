@@ -72,7 +72,8 @@ add_child_option(IDEMIP_ENABLE_UDP "Build the UDP capability" ON
 option(IDEMIP_ENABLE_DNS_EDNS "RFC 6891 EDNS(0) in the stub resolver" ON)
 option(IDEMIP_ENABLE_ND6_RS_RETRANSMIT "RFC 7559 Router Solicitation retransmission" ON)
 option(IDEMIP_ENABLE_DHCP4_CLIENT_ID "RFC 4361 and RFC 6842 DHCPv4 client identifier" ON)
-set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID)
+option(IDEMIP_ENABLE_ND6_GRATUITOUS_NA "RFC 9131 unsolicited Neighbor Advertisements for a new global address" ON)
+set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA)
 
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the
 # input does not set when. It is not a capability, because it parses no wire field. So it is not in

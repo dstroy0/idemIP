@@ -637,6 +637,19 @@ EMBED_STATIC_ASSERT(IDEMIP_MLD6_SOURCES >= 1u && IDEMIP_MLD6_SOURCES <= 16u,
 #ifndef IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT
 #define IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT 3u
 #endif
+EMBED_STATIC_ASSERT(IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT >= 1u && IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT <= 0xFFu,
+                    "MAX_NEIGHBOR_ADVERTISEMENT must be 1..255, the count one octet of a DAD entry holds");
+/**
+ * @brief RFC 9131 sec 6.1.2 unsolicited Neighbor Advertisements for a new global address: 1 on, 0 off.
+ *
+ * "A node may also wish to notify its first-hop routers when it configures a new global IPv6 address
+ * so the routers can proactively populate their Neighbor Caches with the corresponding entries. In
+ * such cases, a node SHOULD send up to MAX_NEIGHBOR_ADVERTISEMENT Neighbor Advertisement messages."
+ * The SHOULD makes it on.
+ */
+#ifndef IDEMIP_ENABLE_ND6_GRATUITOUS_NA
+#define IDEMIP_ENABLE_ND6_GRATUITOUS_NA 1
+#endif
 /**
  * @brief RFC 4861 sec 6.3.2: milliseconds between two draws of ReachableTime.
  *
@@ -1722,17 +1735,16 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 // them to an interface", so one machine runs per tentative address and the table is as wide as the
 // interface's address list. An entry holds the tentative address, its state, the solicitations sent
 // against DupAddrDetectTransmits and the ones received against the loopback semantics of sec 5.4.3,
-// its RetransTimer, the sec 5.4.5 flag saying the identifier came from the hardware address, and the
-// millisecond its next deadline falls on: 16, 1, 1, 1, 4, 1 and 4 octets, at a power of two.
-// The entry carries its RFC 4862 sec 5.4 deadline on the 64-bit millisecond clock, so a RetransTimer
-// a Router Advertisement set is served whole.
+// its RetransTimer, the sec 5.4.5 flag that says the identifier came from the hardware address, the
+// RFC 9131 sec 6.1.2 advertisements sent after the procedure, and the millisecond its next deadline
+// falls on, at a power of two. The deadline is on the 64-bit millisecond clock, so a RetransTimer
+// that a Router Advertisement set is served whole. dad.c asserts the width.
 #ifndef IDEMIP_DAD_ENTRY_SHIFT
 #define IDEMIP_DAD_ENTRY_SHIFT 6u
 #endif
 // Spans the operand block and the context together, as IDEMIP_PHY_BORROW does: dad.h puts DadIo at
 // offset zero and the context behind it, holding the bound sec 5.1 configuration and the mark clear
-// leaves. sizeof(DadIo) is 112 on a target with 8-octet pointers and the context is 16, so the assert
-// in dad.c holds at 128.
+// leaves. dad.c asserts that both fit.
 #ifndef IDEMIP_DAD_CTX_BYTES
 #define IDEMIP_DAD_CTX_BYTES 144u
 #endif
@@ -2252,8 +2264,6 @@ EMBED_STATIC_ASSERT((1u << IDEMIP_PMTU6_ENTRY_SHIFT) >= IDEMIP_ALIGN,
  * dad, slaac and rdnss are the same: RFC 4862 sec 5 performs autoconfiguration "on a per-interface
  * basis", and RFC 8106 sec 6.1 refreshes a DNS Server List entry per interface.
  */
-// One term per line, so a unit adding itself appends a line and never rewrites the macro. Two
-// agents rewrote it at once and a union merge kept both copies; a line each cannot collide.
 #define IDEMIP_PER_NETIF_BORROW                                                                                        \
     (IDEMIP_PHY_BORROW + IDEMIP_DMA_BORROW + IDEMIP_ND6_BORROW + IDEMIP_ACD_BORROW + IDEMIP_AUTOIP_BORROW +            \
      IDEMIP_PMTU6_BORROW + IDEMIP_DHCP4_BORROW + IDEMIP_DHCP6_BORROW + IDEMIP_DAD_BORROW + IDEMIP_SLAAC_BORROW +       \

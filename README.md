@@ -140,6 +140,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_DNS_EDNS`          | ON      | Extension Mechanisms for DNS (EDNS(0)) (RFC 6891)                                                                                                                     |
 | `IDEMIP_ENABLE_ND6_RS_RETRANSMIT` | ON      | Packet-Loss Resiliency for Router Solicitations (RFC 7559)                                                                                                            |
 | `IDEMIP_ENABLE_DHCP4_CLIENT_ID`   | ON      | Node-specific Client Identifiers for Dynamic Host Configuration Protocol Version Four (DHCPv4) (RFC 4361), Client Identifier Option in DHCP Server Replies (RFC 6842) |
+| `IDEMIP_ENABLE_ND6_GRATUITOUS_NA` | ON      | Gratuitous Neighbor Discovery: Creating Neighbor Cache Entries on First-Hop Routers (RFC 9131)                                                                        |
 
 A build with no compile definitions gives the values in a header, `idemip_capabilities.h`, on its
 include path. The Arduino IDE builds a library that way. `idemip_config.h` reads the header before
@@ -181,7 +182,7 @@ Identifier Option in DHCP Server Replies (RFC 6842).
 zones of RFC 4007, default address selection (RFC 6724), forwarding, fragmentation and reassembly
 (RFC 8200 sec 4.5), Path MTU Discovery (RFC 8201), IPv6 over Ethernet (RFC 2464), ICMPv6 (RFC 4443),
 Neighbor Discovery (RFC 4861) with Default Router Preferences and More-Specific Routes (RFC 4191)
-and Packet-Loss Resiliency for Router Solicitations (RFC 7559), Duplicate Address Detection (RFC 4862 sec 5.4), SLAAC (RFC 4862 sec 5.3), the RDNSS option (RFC 8106), MLD (RFC 2710), and DHCPv6 (RFC 8415).
+and Packet-Loss Resiliency for Router Solicitations (RFC 7559), Duplicate Address Detection (RFC 4862 sec 5.4) with Gratuitous Neighbor Discovery: Creating Neighbor Cache Entries on First-Hop Routers (RFC 9131), SLAAC (RFC 4862 sec 5.3), the RDNSS option (RFC 8106), MLD (RFC 2710), and DHCPv6 (RFC 8415).
 
 **Transport.** TCP (RFC 9293) — SEGMENT ARRIVES of sec 3.10.7, the send path with its timers and
 windows, the transmission control blocks and queues, and RFC 6528 initial sequence numbers. UDP

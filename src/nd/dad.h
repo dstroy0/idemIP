@@ -179,6 +179,14 @@ typedef struct
  *                         address, and the IP destination is set to the solicited-node multicast
  *                         address of the target address" (sec 5.4.2)
  * @var DadIo::unique      the procedure completed and the address "may be assigned to an interface"
+ * @var DadIo::send_na     with IDEMIP_ENABLE_ND6_GRATUITOUS_NA set, an unsolicited Neighbor
+ *                         Advertisement for @ref DadIo::target, an address that is not link-local,
+ *                         is due. RFC 9131 sec 6.1.2: "If the address is preferred, then the
+ *                         Override flag SHOULD NOT be set", and "The destination address SHOULD be
+ *                         set to the all-routers multicast address". The Solicited flag is clear, as
+ *                         RFC 4861 sec 7.2.6 gives an unsolicited one. The first comes on the call
+ *                         that reports @ref DadIo::unique, and each next one RetransTimer later, up to
+ *                         IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT in all.
  * @var DadIo::duplicate   a test found the address in use, so it "MUST NOT be assigned to an
  *                         interface" (sec 5.4.5)
  * @var DadIo::disable_ip  sec 5.4.5: the duplicate is a link-local address formed from a
@@ -208,6 +216,7 @@ typedef struct
     embed_bool join;
     embed_bool send_ns;
     embed_bool unique;
+    embed_bool send_na;
     embed_bool duplicate;
     embed_bool disable_ip;
     embed_bool tentative;
@@ -268,7 +277,8 @@ typedef struct
  * @var DadNs::ns_in  one received Neighbor Solicitation, against sec 5.4.3's two tests
  * @var DadNs::na_in  one received Neighbor Advertisement, against sec 5.4.4 (1)
  * @var DadNs::tick   fire the deadline that has passed: the sec 5.4.2 delay, the next solicitation,
- *                    or the RetransTimer that ends the procedure
+ *                    the RetransTimer that ends the procedure, or the next RFC 9131 sec 6.1.2
+ *                    advertisement
  */
 typedef struct
 {

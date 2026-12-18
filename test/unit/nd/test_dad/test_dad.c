@@ -439,9 +439,23 @@ void test_zero_transmits_skips_the_procedure(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_DAD_STATE_UNIQUE, IO(work_a)->state);
     TEST_ASSERT_FALSE(IO(work_a)->send_ns);
 
-    // And no tick has anything to fire for it.
-    tick_at(work_a, 100000u);
+    // RFC 9131 sec 6.1.2: the address is preferred on this call, so the first advertisement comes
+    // with it and the rest follow RetransTimer apart. Then no tick has anything to fire for it.
+    TEST_ASSERT_EQUAL(IDEMIP_ENABLE_ND6_GRATUITOUS_NA, IO(work_a)->send_na);
+    unsigned advertised = IO(work_a)->send_na ? 1u : 0u;
+    for (uint32_t now = 100000u; now < 200000u; now += 100000u / 8u)
+    {
+        tick_at(work_a, now);
+        if (IO(work_a)->status == IDEMIP_BUSY)
+        {
+            break;
+        }
+        TEST_ASSERT_TRUE(IO(work_a)->send_na);
+        TEST_ASSERT_FALSE(IO(work_a)->send_ns);
+        advertised++;
+    }
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ENABLE_ND6_GRATUITOUS_NA ? IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT : 0u, advertised);
 }
 
 // --- soliciting, sec 5.4.2 ---------------------------------------------------
@@ -913,6 +927,76 @@ void test_two_borrows_run_independent_machines(void)
     tick_at(work_b, 0u);
     tick_at(work_b, 700u);
     TEST_ASSERT_TRUE_MESSAGE(IO(work_b)->unique, "the second interface's address was held back by the first's");
+}
+
+// --- RFC 9131 sec 6.1.2, the advertisements of a new global address ------------
+
+// One solicitation at 0, then the RetransTimer of 1000 that ends the procedure.
+static void pass_at_1000(uint8_t *w, const uint8_t *addr)
+{
+    bind_cfg(w, &g_cfg_one);
+    start_at(w, addr, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
+    tick_at(w, 0u);
+    TEST_ASSERT_TRUE(IO(w)->send_ns);
+    TEST_ASSERT_FALSE(IO(w)->send_na);
+    tick_at(w, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(w)->status);
+    TEST_ASSERT_TRUE(IO(w)->unique);
+}
+
+#if IDEMIP_ENABLE_ND6_GRATUITOUS_NA
+// "a node SHOULD send up to MAX_NEIGHBOR_ADVERTISEMENT Neighbor Advertisement messages", "These
+// advertisements MUST be separated by at least RetransTimer seconds", and without Optimistic DAD the
+// first "SHOULD be sent as soon as" "An address changes the state from tentative to preferred".
+void test_a_global_address_that_passes_announces_itself_retrans_timer_apart(void)
+{
+    pass_at_1000(work_a, g_global);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->send_na, "the first advertisement did not come with the pass");
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_global, IO(work_a)->target, IDEMIP_IP6_ADDR_LEN);
+
+    for (uint8_t n = 1u; n < (uint8_t)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT; n++)
+    {
+        const uint32_t due = 1000u + (1000u * n);
+        tick_at(work_a, due - 1u);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IO(work_a)->status, "an advertisement came inside RetransTimer");
+        tick_at(work_a, due);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+        TEST_ASSERT_TRUE(IO(work_a)->send_na);
+        TEST_ASSERT_FALSE(IO(work_a)->unique);
+        TEST_ASSERT_FALSE(IO(work_a)->send_ns);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DAD_STATE_UNIQUE, IO(work_a)->state);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_global, IO(work_a)->target, IDEMIP_IP6_ADDR_LEN);
+    }
+
+    tick_at(work_a, 1000000u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IO(work_a)->status, "an advertisement past MAX_NEIGHBOR_ADVERTISEMENT");
+}
+
+// The interval is the RetransTimer the machine was opened with, which RFC 4861 sec 6.3.4 lets a Router
+// Advertisement set.
+void test_the_advertisements_take_the_machine_s_retrans_timer(void)
+{
+    bind_cfg(work_a, &g_cfg_off);
+    start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 2500u, 0u);
+    TEST_ASSERT_TRUE(IO(work_a)->send_na);
+    tick_at(work_a, 2499u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
+    tick_at(work_a, 2500u);
+    TEST_ASSERT_TRUE(IO(work_a)->send_na);
+}
+#endif
+
+// "notify its first-hop routers when it configures a new global IPv6 address": a link-local address
+// sends none. With IDEMIP_ENABLE_ND6_GRATUITOUS_NA off, a global one sends none either.
+void test_only_a_global_address_announces_itself(void)
+{
+    pass_at_1000(work_a, g_ll_hw);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->send_na, "a link-local address announced itself");
+    tick_at(work_a, 1000000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
+
+    pass_at_1000(work_b, g_global);
+    TEST_ASSERT_EQUAL(IDEMIP_ENABLE_ND6_GRATUITOUS_NA, IO(work_b)->send_na);
 }
 
 // --- the operands an entry cannot work from -------------------------------------

@@ -14,8 +14,8 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
-#include "src/nd/dad.h"
 #include "src/ip/ipv6_defines.h"
+#include "src/nd/dad.h"
 
 EMBED_BEGIN_DECLS
 
@@ -29,7 +29,8 @@ EMBED_BEGIN_DECLS
 
 // One machine over one tentative address (RFC 4862 sec 5.4). sent counts the solicitations sec 5.4.2
 // transmits, received the ones sec 5.4.3 counts against the loopback semantics, and hw_derived is
-// sec 5.4.5's "interface identifier based on the hardware address".
+// sec 5.4.5's "interface identifier based on the hardware address". announced counts the RFC 9131
+// sec 6.1.2 advertisements after the procedure.
 typedef struct
 {
     embed_stored_u64 deadline;
@@ -38,10 +39,11 @@ typedef struct
     IdemIpDadState state;
     uint8_t sent;
     uint8_t received;
+    uint8_t announced;
     embed_bool hw_derived;
     embed_bool used;
-    uint8_t pad[(1u << IDEMIP_DAD_ENTRY_SHIFT) -
-                (sizeof(IdemIpMs) + 4u + IDEMIP_IP6_ADDR_LEN + sizeof(IdemIpDadState) + (4u * sizeof(embed_bool)))];
+    uint8_t pad[(1u << IDEMIP_DAD_ENTRY_SHIFT) - (sizeof(IdemIpMs) + 4u + IDEMIP_IP6_ADDR_LEN + sizeof(IdemIpDadState) +
+                                                  3u + (2u * sizeof(embed_bool)))];
 } DadEntry;
 
 // The running context: the sec 5.1 configuration this interface was bound to, and the mark.
@@ -193,6 +195,7 @@ static void dad_clear_results(DadIo *io)
     io->join = EMBED_FALSE;
     io->send_ns = EMBED_FALSE;
     io->unique = EMBED_FALSE;
+    io->send_na = EMBED_FALSE;
     io->duplicate = EMBED_FALSE;
     io->disable_ip = EMBED_FALSE;
     io->tentative = EMBED_FALSE;
@@ -230,15 +233,56 @@ static void dad_fail(uint8_t *work, uint8_t index)
     io->disable_ip = (embed_bool)(e->hw_derived && dad_is_link_local(e->addr));
 }
 
+#if IDEMIP_ENABLE_ND6_GRATUITOUS_NA
+// RFC 9131 sec 6.1.2: "a node SHOULD send up to MAX_NEIGHBOR_ADVERTISEMENT Neighbor Advertisement
+// messages", and "These advertisements MUST be separated by at least RetransTimer seconds." The
+// deadline is the next one, or zero after the last.
+static void dad_announce(uint8_t *work, uint8_t index, IdemIpMs now)
+{
+    DadEntry *e = DAD_AT(work, index);
+    DAD_IO(work)->send_na = EMBED_TRUE;
+    e->announced++;
+    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &e->deadline,
+               .count = (e->announced < (uint8_t)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT) ? now + (IdemIpMs)e->retrans_ms
+                                                                                        : 0u);
+}
+#endif
+
+// An entry with no deadline left to fire: no address, a duplicate, or a unique address with no RFC
+// 9131 advertisement still owed.
+static embed_bool dad_settled(const DadEntry *e)
+{
+    const embed_bool owed =
+        (embed_bool)(e->announced != 0u && e->announced < (uint8_t)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT);
+    // Not measured on the FREE test: idemip_dad_start puts an entry in DELAY or UNIQUE as it takes it,
+    // so an entry in use is never FREE. It is written because the switch in dad_fire has no case for a
+    // state where no detection runs.
+    if (e->state == IDEMIP_DAD_STATE_FREE) // GCOVR_EXCL_BR_LINE
+    {
+        return EMBED_TRUE; // GCOVR_EXCL_LINE
+    }
+    return (embed_bool)(e->state == IDEMIP_DAD_STATE_DUPLICATE || (e->state == IDEMIP_DAD_STATE_UNIQUE && !owed));
+}
+
 // sec 5.4: the procedure ends when "none of the tests indicate the presence of a duplicate address
 // within RetransTimer milliseconds after having sent DupAddrDetectTransmits Neighbor Solicitations",
-// after which the address "may be assigned to an interface".
-static void dad_pass(uint8_t *work, uint8_t index)
+// after which the address "may be assigned to an interface". RFC 9131 sec 6.1.2: without Optimistic
+// DAD, the first advertisement "SHOULD be sent as soon as" "An address changes the state from tentative
+// to preferred", and it is for "a new global IPv6 address", so a link-local address sends none.
+static void dad_pass(uint8_t *work, uint8_t index, IdemIpMs now)
 {
     DadEntry *e = DAD_AT(work, index);
     e->state = IDEMIP_DAD_STATE_UNIQUE;
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &e->deadline, .count = 0u);
     DAD_IO(work)->unique = EMBED_TRUE;
+#if IDEMIP_ENABLE_ND6_GRATUITOUS_NA
+    if (!dad_is_link_local(e->addr))
+    {
+        dad_announce(work, index, now);
+    }
+#else
+    (void)now;
+#endif
 }
 
 // sec 5.4.2: "To check an address, a node sends DupAddrDetectTransmits Neighbor Solicitations, each
@@ -257,9 +301,9 @@ static void dad_send(uint8_t *work, uint8_t index, IdemIpMs now)
     e->state = (e->sent >= ctx->cfg->transmits) ? IDEMIP_DAD_STATE_WAIT : IDEMIP_DAD_STATE_PROBING;
 }
 
-// The deadline that has passed on the lowest slot holding one: sec 5.4.2's delay before joining and
-// soliciting, the next of DupAddrDetectTransmits solicitations, and the RetransTimer that ends the
-// procedure.
+// The deadline that has passed on the lowest slot that holds one: sec 5.4.2's delay before the join
+// and the first solicitation, the next of DupAddrDetectTransmits solicitations, the RetransTimer that
+// ends the procedure, and the next RFC 9131 sec 6.1.2 advertisement.
 //
 // A slot whose deadline is still ahead is passed over, and a call that found none reports BUSY, since
 // the same call on a later tick fires one.
@@ -271,22 +315,16 @@ static void dad_fire(uint8_t *work)
     for (uint8_t i = 0; i < DAD_ENTRIES; i++)
     {
         const DadEntry *e = DAD_AT(work, i);
-        // Not measured on the second: idemip_dad_start puts an entry in DELAY or PROBING as it takes
-        // it, and the state is only IDEMIP_DAD_STATE_FREE where the entry is not in use - which the
-        // test before it answers. It is written because the state is what the switch below reads,
-        // and a state with no detection running is not one it has a case for.
-        if (!e->used ||                            // GCOVR_EXCL_BR_LINE
-            e->state == IDEMIP_DAD_STATE_FREE ||   // GCOVR_EXCL_BR_LINE
-            e->state == IDEMIP_DAD_STATE_UNIQUE || // GCOVR_EXCL_BR_LINE
-            e->state == IDEMIP_DAD_STATE_DUPLICATE ||
+        if (!e->used || dad_settled(e) ||
             !dad_due(now, EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &e->deadline)))
         {
             continue;
         }
         // gcov counts a switch's arms on the switch line, so the line is out of the measurement: the
-        // test above passes over FREE, UNIQUE and DUPLICATE, which leaves the three states below and
-        // nothing for the default to take. It is written because the state is one octet in an entry
-        // the caller's borrow holds, and a walk over it must say what it does with a stranger.
+        // test above passes over FREE, DUPLICATE and a UNIQUE that owes nothing, which leaves the four
+        // cases below and nothing for the default to take. It is written because the state is one
+        // octet in an entry the caller's borrow holds, and a walk over it must say what it does with a
+        // stranger.
         switch (e->state) // GCOVR_EXCL_BR_LINE
         {
         case IDEMIP_DAD_STATE_DELAY:
@@ -300,8 +338,13 @@ static void dad_fire(uint8_t *work)
             dad_send(work, i, now);
             break;
         case IDEMIP_DAD_STATE_WAIT:
-            dad_pass(work, i);
+            dad_pass(work, i, now);
             break;
+#if IDEMIP_ENABLE_ND6_GRATUITOUS_NA
+        case IDEMIP_DAD_STATE_UNIQUE:
+            dad_announce(work, i, now);
+            break;
+#endif
         default:   // GCOVR_EXCL_LINE
             break; // GCOVR_EXCL_LINE
         }
@@ -419,19 +462,19 @@ void idemip_dad_start(uint8_t *work)
     e->retrans_ms = retrans;
     e->sent = 0u;
     e->received = 0u;
+    e->announced = 0u;
     e->hw_derived = io->start_args.hw_derived;
     e->used = EMBED_TRUE;
+    const IdemIpMs start = idemip_ms_extend(&DAD_CTX(work)->tick_ms, &DAD_CTX(work)->tick_hi, io->start_args.now_ms);
     if (ctx->cfg->transmits == 0u)
     {
-        dad_pass(work, index);
+        dad_pass(work, index, start);
     }
     else
     {
         e->state = IDEMIP_DAD_STATE_DELAY;
         // sec 5.4.2 draws the delay "between 0 and MAX_RTR_SOLICITATION_DELAY"; without one the
         // first solicitation is due on the next tick.
-        const IdemIpMs start =
-            idemip_ms_extend(&DAD_CTX(work)->tick_ms, &DAD_CTX(work)->tick_hi, io->start_args.now_ms);
         EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &e->deadline,
                    .count = io->start_args.delay
                                 ? start + (IdemIpMs)dad_draw(io->start_args.rand,
