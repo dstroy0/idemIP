@@ -313,6 +313,9 @@ static embed_bool t_service_nd6(uint8_t *work, uint8_t netif)
     }
     Nd6Io *nd = IDEMIP_ND6_IO(row->f.nd6);
     nd->tick_args.now_ms = ctx->now_ms;
+    // RFC 4861 sec 6.3.2 redraws ReachableTime from it, and RFC 7559 sec 2 draws the RAND term of each
+    // Router Solicitation RT from it.
+    nd->tick_args.rand = ctx->rand;
     Nd6.tick(row->f.nd6);
     if (nd->status != IDEMIP_OK)
     {

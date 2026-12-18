@@ -1327,6 +1327,26 @@ void test_a_resolved_hold_is_reported_and_unpinned_one_step_later(void)
                                      "the pin outlived the step after the one that reported it");
 }
 
+// RFC 4861 sec 6.3.2 redraws ReachableTime from a random word and RFC 7559 sec 2 draws the RAND term
+// of a Router Solicitation RT from one, so the ND6 step takes the word of the tick, as IGMP and MLD do.
+void test_the_service_phase_hands_neighbor_discovery_the_random_word(void)
+{
+    give_the_interface_an_ipv6_address();
+    IDEMIP_ND6_IO(nd6_mem)->tick_args.rand = 0u;
+    open_tick(work_a, 5000u);
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.drain));
+    for (int i = 0; i < 64; i++)
+    {
+        Tick.service(work_a);
+        if (IDEMIP_TICK_IO(work_a)->status != IDEMIP_OK)
+        {
+            break;
+        }
+    }
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(g_open_rand, IDEMIP_ND6_IO(nd6_mem)->tick_args.rand,
+                                    "the ND6 step ran without the random word of the tick");
+}
+
 // RFC 4861 sec 7.2.2 has a sender "retain a small queue of packets waiting for address resolution to
 // complete", and sec 7.3.3 deletes the entry when the solicitations go unanswered - which is when the
 // frames waiting behind it come back. The service phase is where that happens, and a report carrying
