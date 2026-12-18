@@ -190,7 +190,9 @@ Identifier Option in DHCP Server Replies (RFC 6842) and the IPv6-Only Preferred 
 
 **IPv6.** The header and its extension chain (RFC 8200 sec 3), addresses (RFC 4291 sec 2) with the
 zones of RFC 4007, default address selection (RFC 6724), forwarding, fragmentation and reassembly
-(RFC 8200 sec 4.5), Path MTU Discovery (RFC 8201), IPv6 over Ethernet (RFC 2464), ICMPv6 (RFC 4443)
+(RFC 8200 sec 4.5) with Processing of IPv6 "Atomic" Fragments (RFC 6946), Implications of Oversized
+IPv6 Header Chains (RFC 7112) and Generation of IPv6 Atomic Fragments Considered Harmful (RFC 8021),
+Path MTU Discovery (RFC 8201), IPv6 over Ethernet (RFC 2464), ICMPv6 (RFC 4443)
 with Extended ICMP to Support Multi-Part Messages (RFC 4884), Neighbor Discovery (RFC 4861) with Default Router Preferences and More-Specific Routes (RFC 4191),
 Packet-Loss Resiliency for Router Solicitations (RFC 7559), Neighbor Unreachability Detection Is Too Impatient (RFC 7048) and First-Hop Router Selection by Hosts in a Multi-Prefix Network (RFC 8028), Duplicate Address Detection (RFC 4862 sec 5.4) with Gratuitous Neighbor Discovery: Creating Neighbor Cache Entries on First-Hop Routers (RFC 9131) and Enhanced Duplicate Address Detection (RFC 7527), SLAAC (RFC 4862 sec 5.3), the RDNSS option (RFC 8106), MLD (RFC 2710), and DHCPv6 (RFC 8415).
 

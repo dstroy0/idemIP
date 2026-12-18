@@ -535,7 +535,9 @@ static void ip6_reass_file(uint8_t *work)
     // sec 4.5: "If the first fragment does not include all headers through an Upper-Layer header,
     // then that fragment should be discarded and an ICMP Parameter Problem, Code 3, message should be
     // sent ... with the Pointer field set to zero." The chain walk of sec 4 answers both halves: it
-    // stops short when a header runs past the packet, and it ends on the upper-layer header.
+    // stops short when a header runs past the packet, and it ends on the upper-layer header. RFC 7112
+    // sec 5 gives the same rule: "A host that receives a First Fragment that does not satisfy the
+    // above-stated requirement SHOULD discard the packet".
     if (f.offset == 0u)
     {
         size_t bound = (size_t)idemip_ip6_payload_len(pkt) + IDEMIP_IPV6_HDR_LEN;
@@ -554,7 +556,9 @@ static void ip6_reass_file(uint8_t *work)
     // reassembled packet ... Any other fragments that match this packet (i.e., the same IPv6 Source
     // Address, IPv6 Destination Address, and Fragment Identification) should be processed
     // independently." It joins nothing already held, so one of these cannot reach into a reassembly it
-    // shares a key with.
+    // shares a key with. RFC 6946 sec 4 requires both halves. A host "MUST process that packet in
+    // isolation from any other packets/fragments", and fragments held under its key "MUST NOT be
+    // discarded upon receipt of the" atomic fragment.
     const embed_bool atomic = (embed_bool)(f.offset == 0u && !f.more);
     uint8_t d = atomic ? (uint8_t)IDEMIP_IP6_REASS_NONE : ip6_reass_match(work, src, dst, f.ident);
     uint8_t prev = IDEMIP_IP6_REASS_NONE;

@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-144 documents.
+147 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -134,6 +134,8 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [6890](rfc6890.txt) | Special-Purpose IP Address Registries |
 | [6891](rfc6891.txt) | Extension Mechanisms for DNS (EDNS(0)) |
 | [6918](rfc6918.txt) | Formally Deprecating Some ICMPv4 Message Types |
+| [6935](rfc6935.txt) | IPv6 and UDP Checksums for Tunneled Packets |
+| [6936](rfc6936.txt) | Applicability Statement for the Use of IPv6 UDP Datagrams with Zero Checksums |
 | [6946](rfc6946.txt) | Processing of IPv6 "Atomic" Fragments |
 | [6980](rfc6980.txt) | Security Implications of IPv6 Fragmentation with IPv6 Neighbor Discovery |
 | [7042](rfc7042.txt) | IANA Considerations and IETF Protocol and Documentation Usage for IEEE 802 Parameters |
@@ -144,6 +146,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [7527](rfc7527.txt) | Enhanced Duplicate Address Detection |
 | [7559](rfc7559.txt) | Packet-Loss Resiliency for Router Solicitations |
 | [7766](rfc7766.txt) | DNS Transport over TCP - Implementation Requirements |
+| [8021](rfc8021.txt) | Generation of IPv6 Atomic Fragments Considered Harmful |
 | [8028](rfc8028.txt) | First-Hop Router Selection by Hosts in a Multi-Prefix Network |
 | [8106](rfc8106.txt) | IPv6 Router Advertisement Options for DNS Configuration |
 | [8174](rfc8174.txt) | Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words |

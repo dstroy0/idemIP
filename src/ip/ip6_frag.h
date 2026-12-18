@@ -67,7 +67,10 @@ EMBED_ENUM_BYTE(IdemIpIp6FragError,
  * @var Ip6FragBeginArgs::pkt   the packet's RFC 8200 sec 3 header, its chain and data behind it
  * @var Ip6FragBeginArgs::len   octets readable at @c pkt, never below the header plus Payload Length
  * @var Ip6FragBeginArgs::ident the 32-bit Identification every fragment of this packet carries
- * @var Ip6FragBeginArgs::mtu   "the MTU of the path to the packet's destination(s)", header included
+ * @var Ip6FragBeginArgs::mtu   "the MTU of the path to the packet's destination(s)", header included.
+ *                              RFC 7112 sec 5: "Hosts that do not discover the Path MTU MUST limit
+ *                              the IPv6 Header Chain length to 1280 bytes." Such a caller passes 1280.
+ *                              Then the split holds every header chain inside 1280 octets.
  * @var Ip6FragBeginArgs::upper_hdr_len octets of the Upper-Layer header, which sec 4.5 item (3) puts
  *                              in the first fragment along with the extension headers. Zero when the
  *                              caller does not know it, which still requires the first fragment to

@@ -173,6 +173,9 @@ static void ip6_frag_take(uint8_t *work)
         io->err = IDEMIP_IP6_FRAG_ERR_HEADER;
         return;
     }
+    // RFC 8021 sec 4 recommends "that IPv6 atomic fragments be deprecated". An MTU below 1280 is the
+    // only reason a node had to send one, so the split refuses it. A packet that fits goes out with
+    // no Fragment header.
     if (mtu < IDEMIP_IPV6_MIN_MTU)
     {
         io->err = IDEMIP_IP6_FRAG_ERR_MTU;
@@ -217,8 +220,10 @@ static void ip6_frag_take(uint8_t *work)
         // within the MTU", and each but the last "is an integer multiple of 8 octets long".
         const uint16_t chunk = (uint16_t)(((size_t)mtu - head) & ~(size_t)IP6_FRAG_UNIT_MASK);
         // "(3) Extension headers, if any, and the Upper-Layer header. These headers must be in the
-        // first fragment." Their octets lead the Fragmentable Part, so the first fragment has to
-        // reach past them and into the upper-layer header, never stop on the boundary between them.
+        // first fragment." RFC 7112 sec 5 makes it a MUST: "When a host fragments an IPv6 datagram, it
+        // MUST include the entire IPv6 Header Chain in the First Fragment." Their octets lead the
+        // Fragmentable Part, so the first fragment has to reach past them and into the upper-layer
+        // header, never stop on the boundary between them.
         // A caller that knows the upper-layer header's own length names it; one that does not still
         // gets the octet that makes the difference between reaching it and not.
         const size_t upper = (io->begin_args.upper_hdr_len != 0u) ? (size_t)io->begin_args.upper_hdr_len : 1u;

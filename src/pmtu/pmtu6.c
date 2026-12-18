@@ -229,6 +229,8 @@ void idemip_pmtu6_too_big(uint8_t *work)
     }
     uint32_t reported = idemip_icmp6_mtu(msg);
     io->reported_mtu = reported;
+    // RFC 8021 sec 4: "IPv6 nodes should therefore be updated to ignore ICMPv6 PTB error messages"
+    // with an MTU below 1280 octets.
     if (reported < (uint32_t)IDEMIP_IPV6_MIN_MTU)
     {
         return;
