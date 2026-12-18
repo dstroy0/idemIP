@@ -117,6 +117,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DHCP4_OPT_T1 58u           ///< sec 9.11, length 4, seconds
 #define IDEMIP_DHCP4_OPT_T2 59u           ///< sec 9.12, length 4, seconds
 #define IDEMIP_DHCP4_OPT_CLIENT_ID 61u    ///< sec 9.14, a type octet then the identifier
+#define IDEMIP_DHCP4_OPT_V6ONLY 108u      ///< RFC 8925 sec 3.1, IPv6-Only Preferred, length 4, seconds
 #define IDEMIP_DHCP4_OPT_ROUTES 121u      ///< RFC 3442, classless static routes, at least 5
 #define IDEMIP_DHCP4_OPT_END 255u         ///< sec 3.2, length 1
 
@@ -203,6 +204,16 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP4_CLIENT_ID_OFF_DUID + IDEMIP_DHCP4_DUID_MAX <= 0
 #define IDEMIP_DHCP4_REQUEST_TRIES 4u
 #endif
 
+/**
+ * @brief RFC 8925 sec 3.4: "MIN_V6ONLY_WAIT:  The lower boundary for V6ONLY_WAIT.  Value: 300
+ * seconds".
+ *
+ * sec 3.2: "If the IPv6-Only Preferred option returned by the server contains a value greater than
+ * or equal to MIN_V6ONLY_WAIT, the client SHOULD set the V6ONLY_WAIT timer to that value. Otherwise,
+ * the client SHOULD set the V6ONLY_WAIT timer to MIN_V6ONLY_WAIT."
+ */
+#define IDEMIP_DHCP4_V6ONLY_WAIT_MIN_S 300u
+
 /** @brief sec 4.4.3: a DHCPINFORM gives up after "60 seconds or 4 tries". */
 #ifndef IDEMIP_DHCP4_INFORM_TRIES
 #define IDEMIP_DHCP4_INFORM_TRIES 4u
@@ -261,6 +272,11 @@ EMBED_ENUM_BYTE(IdemIpDhcp4State,
  *                                "DHCPv4 clients that support more than one network interface SHOULD
  *                                use a different IAID on each interface."
  * @var IdemIpDhcp4Cfg::duid_len  octets of the DUID, IDEMIP_DHCP4_DUID_MIN to IDEMIP_DHCP4_DUID_MAX
+ * @var IdemIpDhcp4Cfg::v6only    the interface is IPv6-only capable. RFC 8925 sec 3.2: "If only a
+ *                                specific interface is configured as IPv6-only capable, the DHCPv4
+ *                                client MUST NOT consider the host an IPv6-only-capable host for the
+ *                                purpose of sending/receiving DHCPv4 packets over any other
+ *                                interfaces." With IDEMIP_ENABLE_DHCP4_V6ONLY clear, bind refuses it.
  */
 typedef struct
 {
@@ -273,6 +289,7 @@ typedef struct
     uint8_t htype;
     uint8_t hlen;
     embed_bool broadcast;
+    embed_bool v6only;
 } IdemIpDhcp4Cfg;
 
 /** @brief What bind takes. */
@@ -381,7 +398,13 @@ typedef struct
  * @var Dhcp4Io::lease_s     option 51, seconds
  * @var Dhcp4Io::t1_s        option 58, seconds, sec 4.4.5's T1
  * @var Dhcp4Io::t2_s        option 59, seconds, sec 4.4.5's T2
- * @var Dhcp4Io::dns         option 6, the first IDEMIP_DHCP4_DNS_MAX addresses, in order of preference
+ * @var Dhcp4Io::v6only_wait_s the RFC 8925 sec 3.2 V6ONLY_WAIT in seconds when input stopped the
+ *                           configuration process on an option 108, and 0 otherwise. "The host MAY
+ *                           disable the IPv4 stack completely on the affected interface for
+ *                           V6ONLY_WAIT seconds or until the network attachment event, whichever
+ *                           happens first." Start is BUSY for that time, and stop is the network
+ *                           attachment event that ends it.
+ * @var Dhcp4Io::dns        option 6, the first IDEMIP_DHCP4_DNS_MAX addresses, in order of preference
  * @var Dhcp4Io::ntp         option 42, the first IDEMIP_DHCP4_NTP_MAX addresses, in order of preference
  * @var Dhcp4Io::routes      option 121, every route when they fit IDEMIP_DHCP4_ROUTE_MAX
  * @var Dhcp4Io::dns_count   addresses in @ref Dhcp4Io::dns
@@ -415,6 +438,7 @@ typedef struct
     uint32_t lease_s;
     uint32_t t1_s;
     uint32_t t2_s;
+    uint32_t v6only_wait_s;
     uint32_t dns[IDEMIP_DHCP4_DNS_MAX];
     uint32_t ntp[IDEMIP_DHCP4_NTP_MAX];
     Dhcp4Route routes[IDEMIP_DHCP4_ROUTE_MAX];
@@ -475,8 +499,10 @@ typedef struct
  * @var Dhcp4Ns::start   leave INIT for SELECTING with a DHCPDISCOVER owed after the sec 4.4.1
  *                       one-to-ten-second delay, or, when @ref Dhcp4Io::offered_ip already holds a
  *                       known address, for INIT-REBOOT with a DHCPREQUEST owed (sec 4.4.2). BUSY
- *                       while the sec 3.1 ten-second wait after a DHCPDECLINE has not passed.
- * @var Dhcp4Ns::stop    halt the machine and return to INIT (sec 4.4.5)
+ *                       while the sec 3.1 ten-second wait after a DHCPDECLINE has not passed, and
+ *                       while the RFC 8925 V6ONLY_WAIT has not passed.
+ * @var Dhcp4Ns::stop    halt the machine and return to INIT (sec 4.4.5). The caller calls it on an
+ *                       RFC 8925 network attachment event, which ends the V6ONLY_WAIT.
  * @var Dhcp4Ns::input   take one received message, matched on 'xid' (sec 4.1). ERR for a message
  *                       this state discards, since the same bytes are discarded again.
  * @var Dhcp4Ns::build   write the message the state owes into the caller's buffer. BUSY when

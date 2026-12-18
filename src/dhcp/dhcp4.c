@@ -90,6 +90,7 @@ EMBED_STATIC_ASSERT((IDEMIP_DHCP4_OFF_CTX & (IDEMIP_ALIGN - 1u)) == 0u,
 #define DHCP4_HAS_NTP 0x0200u
 #define DHCP4_HAS_ROUTES 0x0400u
 #define DHCP4_HAS_CLIENT_ID 0x0800u
+#define DHCP4_HAS_V6ONLY 0x1000u
 
 // RFC 3442: a route has "one octet describing the width of the subnet mask", at most 4 octets of the
 // subnet number, and the router's 4 octets.
@@ -121,6 +122,8 @@ typedef struct
     uint32_t route_dest; ///< the subnet number of the option 121 route in progress
     uint32_t route_gw;   ///< its router
     uint32_t default_gw; ///< the router of the first option 121 route of width 0
+    uint32_t v6only_s;   ///< option 108, folded
+    uint16_t v6only_len;
     uint16_t mask_len;
     uint16_t server_len;
     uint16_t lease_len;
@@ -146,8 +149,11 @@ typedef struct
 
 // The option 55 codes this client asks for, which are the options input reads: RFC 2132 sec 3.3 the
 // subnet mask, RFC 3442 the classless static routes, sec 3.5 the router list, sec 3.8 the domain name
-// servers and sec 8.3 the NTP servers.
-#define DHCP4_PARAM_COUNT 5u
+// servers and sec 8.3 the NTP servers. RFC 8925 sec 3.1 adds option 108 for an IPv6-only-capable
+// interface: "The client includes the Code in the Parameter Request List in DHCPDISCOVER and
+// DHCPREQUEST messages".
+#define DHCP4_PARAM_BASE 5u
+#define DHCP4_PARAM_COUNT (DHCP4_PARAM_BASE + (uint32_t)IDEMIP_ENABLE_DHCP4_V6ONLY)
 
 // The widest option set any message carries: sec 9.6 the type, sec 9.10 the maximum message size,
 // sec 9.1 the requested address, sec 9.7 the server, sec 9.2 the lease, sec 9.8 the request list, and
@@ -429,6 +435,10 @@ static uint32_t dhcp4_bit(uint8_t code)
         return DHCP4_HAS_ROUTES;
     case IDEMIP_DHCP4_OPT_CLIENT_ID:
         return DHCP4_HAS_CLIENT_ID;
+#if IDEMIP_ENABLE_DHCP4_V6ONLY
+    case IDEMIP_DHCP4_OPT_V6ONLY:
+        return DHCP4_HAS_V6ONLY;
+#endif
     default:
         return 0u;
     }
@@ -510,6 +520,11 @@ static void dhcp4_octet(Dhcp4Opts *o, uint8_t code, uint8_t octet)
     case IDEMIP_DHCP4_OPT_CLIENT_ID:
         dhcp4_fold_client_id(o, octet);
         break;
+#if IDEMIP_ENABLE_DHCP4_V6ONLY
+    case IDEMIP_DHCP4_OPT_V6ONLY:
+        dhcp4_fold(&o->v6only_s, &o->v6only_len, octet);
+        break;
+#endif
     default: // IDEMIP_DHCP4_OPT_ROUTES, the one code left that dhcp4_bit names
         dhcp4_fold_route(o, octet);
         break;
@@ -755,6 +770,38 @@ static void dhcp4_lease(uint8_t *work, const Dhcp4Opts *o, const uint8_t *msg)
                .count = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms));
 }
 
+#if IDEMIP_ENABLE_DHCP4_V6ONLY
+// The RFC 8925 sec 3.2 V6ONLY_WAIT that option 108 gives, or 0 when this client ignores the option.
+// sec 3.2: "If the client did not include the IPv6-Only Preferred option code in the Parameter Request
+// List in the DHCPDISCOVER or DHCPREQUEST message, it MUST ignore the IPv6-Only Preferred option in
+// any messages received from the server." sec 3.1: "The client MUST ignore the IPv6-Only Preferred
+// option if the length field value is not 4." RFC 3396 sec 4 joins the instances before that test.
+static uint32_t dhcp4_v6only_wait(const Dhcp4Ctx *ctx, const Dhcp4Opts *o)
+{
+    if (!ctx->cfg->v6only || ((o->has & DHCP4_HAS_V6ONLY) == 0u) || (o->v6only_len != 4u))
+    {
+        return 0u;
+    }
+    // sec 3.2: "If the IPv6-Only Preferred option returned by the server contains a value greater than
+    // or equal to MIN_V6ONLY_WAIT, the client SHOULD set the V6ONLY_WAIT timer to that value.
+    // Otherwise, the client SHOULD set the V6ONLY_WAIT timer to MIN_V6ONLY_WAIT."
+    return (o->v6only_s >= IDEMIP_DHCP4_V6ONLY_WAIT_MIN_S) ? o->v6only_s : IDEMIP_DHCP4_V6ONLY_WAIT_MIN_S;
+}
+
+// sec 3.2: "The client SHOULD stop the DHCPv4 configuration process for V6ONLY_WAIT seconds or until a
+// network attachment event, whichever happens first." The machine halts in INIT and holds no address.
+// Start is BUSY until the wait passes, and stop ends the wait at a network attachment event.
+static void dhcp4_v6only_stop(uint8_t *work, uint32_t wait_s)
+{
+    Dhcp4Ctx *ctx = DHCP4_CTX(work);
+    dhcp4_halt(work);
+    const IdemIpMs now_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms);
+    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->retry_ms,
+               .count = now_ms + idemip_ms_from_s(wait_s));
+    DHCP4_IO(work)->v6only_wait_s = wait_s;
+}
+#endif
+
 // sec 4.4.1: an offer is collected in SELECTING, and the selected one supplies the 'server identifier'
 // that sec 3.1 makes the DHCPREQUEST carry, so an offer without option 54 cannot be selected. The
 // first acceptable offer is taken, which sec 4.4.1 permits: "e.g., the first DHCPOFFER message".
@@ -769,6 +816,18 @@ static embed_bool dhcp4_offer(uint8_t *work, const Dhcp4Opts *o, const uint8_t *
     {
         return EMBED_FALSE;
     }
+#if IDEMIP_ENABLE_DHCP4_V6ONLY
+    // RFC 8925 sec 3.2: "If the client includes the IPv6-Only Preferred option code in the Parameter
+    // Request List and the DHCPOFFER message from the server contains a valid IPv6-Only Preferred
+    // option, the client SHOULD NOT request the IPv4 address provided in the DHCPOFFER." The first
+    // acceptable offer is the selected one, so its option governs.
+    const uint32_t wait_s = dhcp4_v6only_wait(ctx, o);
+    if (wait_s != 0u)
+    {
+        dhcp4_v6only_stop(work, wait_s);
+        return EMBED_TRUE;
+    }
+#endif
     dhcp4_adopt(work, o);
     if ((o->has & DHCP4_HAS_LEASE) != 0u)
     {
@@ -807,6 +866,19 @@ static embed_bool dhcp4_ack(uint8_t *work, const Dhcp4Opts *o, const uint8_t *ms
     {
         return EMBED_FALSE; // sec 4.4.1 discards an ACK in SELECTING, Figure 5 discards one in BOUND
     }
+#if IDEMIP_ENABLE_DHCP4_V6ONLY
+    // RFC 8925 sec 3.2: "If the client is in the INIT-REBOOT state, it SHOULD stop the DHCPv4
+    // configuration process or disable the IPv4 stack completely for V6ONLY_WAIT seconds or until the
+    // network attachment event, whichever happens first." The ACK of that exchange arrives in
+    // REBOOTING, as Figure 5 draws it. "If the client is in any other state, it SHOULD continue to use
+    // the assigned IPv4 address until further DHCPv4 reconfiguration events."
+    const uint32_t wait_s = dhcp4_v6only_wait(ctx, o);
+    if ((ctx->state == IDEMIP_DHCP4_REBOOTING) && (wait_s != 0u))
+    {
+        dhcp4_v6only_stop(work, wait_s);
+        return EMBED_TRUE;
+    }
+#endif
     dhcp4_adopt(work, o);
     dhcp4_lease(work, o, msg);
     return EMBED_TRUE;
@@ -1087,14 +1159,26 @@ static void dhcp4_write(uint8_t *work)
         // valid DHCP option code." RFC 3442: "The Classless Static Routes option code MUST appear in
         // the parameter request list prior to both the Router option code and the Static Routes
         // option code, if present."
+        // Explicit cast narrows the count: DHCP4_PARAM_COUNT codes fit one length octet.
+        uint8_t params = (uint8_t)DHCP4_PARAM_BASE;
         out[at] = IDEMIP_DHCP4_OPT_PARAM_LIST;
-        out[at + 1u] = (uint8_t)DHCP4_PARAM_COUNT;
         out[at + 2u] = IDEMIP_DHCP4_OPT_SUBNET_MASK;
         out[at + 3u] = IDEMIP_DHCP4_OPT_ROUTES;
         out[at + 4u] = IDEMIP_DHCP4_OPT_ROUTER;
         out[at + 5u] = IDEMIP_DHCP4_OPT_DNS_SERVER;
         out[at + 6u] = IDEMIP_DHCP4_OPT_NTP_SERVER;
-        at += 2u + DHCP4_PARAM_COUNT;
+#if IDEMIP_ENABLE_DHCP4_V6ONLY
+        // RFC 8925 sec 3.2: an IPv6-only-capable interface asks for option 108 "in DHCPDISCOVER and
+        // DHCPREQUEST messages", and "The DHCPv4 client on an IPv4-requiring host MUST NOT include the
+        // IPv6-Only Preferred option code in the Parameter Request List of any DHCPv4 packets".
+        if (cfg->v6only && ((type == (uint8_t)IDEMIP_DHCP4_DISCOVER) || (type == (uint8_t)IDEMIP_DHCP4_REQUEST)))
+        {
+            out[at + 2u + params] = IDEMIP_DHCP4_OPT_V6ONLY;
+            params++;
+        }
+#endif
+        out[at + 1u] = params;
+        at += 2u + (size_t)params;
     }
     out[at] = IDEMIP_DHCP4_OPT_END; // sec 3.2, "The last option must always be the 'end' option"
     // A client identifier with a long DUID ends past the 300 octets, and the message ends at its end
@@ -1298,6 +1382,13 @@ void idemip_dhcp4_bind(uint8_t *work)
         return;
     }
 #endif
+#if !IDEMIP_ENABLE_DHCP4_V6ONLY
+    // A build without RFC 8925 cannot ask for option 108, so an IPv6-only-capable interface is refused.
+    if (cfg->v6only)
+    {
+        return;
+    }
+#endif
     Dhcp4Ctx *ctx = DHCP4_CTX(work);
     ctx->cfg = cfg;
     ctx->state = IDEMIP_DHCP4_INIT;
@@ -1377,8 +1468,10 @@ void idemip_dhcp4_stop(uint8_t *work)
         return;
     }
     // sec 4.4.5's "Halt network": the machine holds no address and runs no exchange. A machine
-    // already in INIT is left there, so the same call twice does the same thing.
+    // already in INIT is left there, so the same call twice does the same thing. The retransmission
+    // deadline moves to now, which ends the RFC 8925 V6ONLY_WAIT at a network attachment event.
     dhcp4_halt(work);
+    io->v6only_wait_s = 0u;
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->retry_ms,
                .count = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms));
     io->status = IDEMIP_OK;
@@ -1399,6 +1492,7 @@ void idemip_dhcp4_input(uint8_t *work)
     io->ntp_total = 0u;
     io->route_count = 0u;
     io->route_total = 0u;
+    io->v6only_wait_s = 0u;
     if (ctx->cfg == NULL)
     {
         io->status = IDEMIP_ERR;

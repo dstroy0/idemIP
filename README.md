@@ -144,6 +144,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_ND6_UNREACHABLE`   | ON      | Neighbor Unreachability Detection Is Too Impatient (RFC 7048)                                                                                                         |
 | `IDEMIP_ENABLE_ND6_ENHANCED_DAD`  | ON      | Enhanced Duplicate Address Detection (RFC 7527)                                                                                                                       |
 | `IDEMIP_ENABLE_ND6_SOURCE_ROUTER` | ON      | First-Hop Router Selection by Hosts in a Multi-Prefix Network (RFC 8028)                                                                                              |
+| `IDEMIP_ENABLE_DHCP4_V6ONLY`      | ON      | IPv6-Only Preferred Option for DHCPv4 (RFC 8925)                                                                                                                      |
 
 A build with no compile definitions gives the values in a header, `idemip_capabilities.h`, on its
 include path. The Arduino IDE builds a library that way. `idemip_config.h` reads the header before
@@ -179,8 +180,9 @@ translation table, Address Conflict Detection (RFC 5227), Link-Local addressing 
 (RFC 792) under the RFC 1122 sec 3.2.2 origination rules and Deprecation of ICMP Source Quench
 Messages (RFC 6633), IGMPv3 (RFC 3376, with the RFC 5790
 lightweight model) over IGMPv2 (RFC 2236), and DHCP (RFC 2131) with Node-specific Client
-Identifiers for Dynamic Host Configuration Protocol Version Four (DHCPv4) (RFC 4361) and the Client
-Identifier Option in DHCP Server Replies (RFC 6842).
+Identifiers for Dynamic Host Configuration Protocol Version Four (DHCPv4) (RFC 4361), the Client
+Identifier Option in DHCP Server Replies (RFC 6842) and the IPv6-Only Preferred Option for DHCPv4
+(RFC 8925).
 
 **IPv6.** The header and its extension chain (RFC 8200 sec 3), addresses (RFC 4291 sec 2) with the
 zones of RFC 4007, default address selection (RFC 6724), forwarding, fragmentation and reassembly

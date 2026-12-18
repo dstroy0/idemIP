@@ -1439,6 +1439,18 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 
 /**
+ * @brief RFC 8925 IPv6-Only Preferred option for DHCPv4: 1 on, 0 off.
+ *
+ * RFC 8925 sec 3.2: "DHCPv4 clients running on IPv6-only-capable hosts SHOULD include the IPv6-Only
+ * Preferred option code in the Parameter Request List in DHCPDISCOVER and DHCPREQUEST messages for
+ * interfaces so enabled". The interface states its capability in IdemIpDhcp4Cfg::v6only. With 0, the
+ * client asks for no option 108 and ignores one, and bind refuses a configuration that sets v6only.
+ */
+#ifndef IDEMIP_ENABLE_DHCP4_V6ONLY
+#define IDEMIP_ENABLE_DHCP4_V6ONLY 1
+#endif
+
+/**
  * @brief The addresses and routes one DHCPv4 message reports.
  *
  * RFC 2132 sec 3.8 and sec 8.3 list servers "in order of preference", so the client keeps the first

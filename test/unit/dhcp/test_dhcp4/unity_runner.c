@@ -109,6 +109,18 @@ extern void test_stop_halts_the_machine_and_repeats(void);
 extern void test_build_refuses_a_buffer_shorter_than_the_bootp_minimum(void);
 extern void test_build_with_nothing_owed_is_busy(void);
 extern void test_two_borrows_run_independent_exchanges(void);
+extern void test_bind_takes_an_ipv6_only_capable_interface_with_rfc_8925_alone(void);
+#if (IDEMIP_ENABLE_DHCP4_V6ONLY)
+extern void test_an_ipv6_only_capable_interface_asks_for_option_108_in_a_discover_and_a_request(void);
+extern void test_an_inform_asks_for_no_option_108_and_ignores_one(void);
+extern void test_an_ipv4_requiring_interface_ignores_option_108(void);
+extern void test_an_offer_with_option_108_stops_the_configuration_process_for_v6only_wait(void);
+extern void test_a_wait_under_min_v6only_wait_is_raised_to_it(void);
+extern void test_option_108_of_a_length_other_than_4_is_ignored(void);
+extern void test_stop_ends_the_v6only_wait(void);
+extern void test_a_rebooting_ack_with_option_108_stops_the_configuration_process(void);
+extern void test_an_ack_with_option_108_outside_init_reboot_keeps_the_lease(void);
+#endif
 
 
 /*=======Mock Management=====*/
@@ -271,6 +283,18 @@ int main(void)
   run_test(test_build_refuses_a_buffer_shorter_than_the_bootp_minimum, "test_build_refuses_a_buffer_shorter_than_the_bootp_minimum", 2458);
   run_test(test_build_with_nothing_owed_is_busy, "test_build_with_nothing_owed_is_busy", 2475);
   run_test(test_two_borrows_run_independent_exchanges, "test_two_borrows_run_independent_exchanges", 2489);
+  run_test(test_bind_takes_an_ipv6_only_capable_interface_with_rfc_8925_alone, "test_bind_takes_an_ipv6_only_capable_interface_with_rfc_8925_alone", 2530);
+#if (IDEMIP_ENABLE_DHCP4_V6ONLY)
+  run_test(test_an_ipv6_only_capable_interface_asks_for_option_108_in_a_discover_and_a_request, "test_an_ipv6_only_capable_interface_asks_for_option_108_in_a_discover_and_a_request", 2594);
+  run_test(test_an_inform_asks_for_no_option_108_and_ignores_one, "test_an_inform_asks_for_no_option_108_and_ignores_one", 2612);
+  run_test(test_an_ipv4_requiring_interface_ignores_option_108, "test_an_ipv4_requiring_interface_ignores_option_108", 2635);
+  run_test(test_an_offer_with_option_108_stops_the_configuration_process_for_v6only_wait, "test_an_offer_with_option_108_stops_the_configuration_process_for_v6only_wait", 2652);
+  run_test(test_a_wait_under_min_v6only_wait_is_raised_to_it, "test_a_wait_under_min_v6only_wait_is_raised_to_it", 2678);
+  run_test(test_option_108_of_a_length_other_than_4_is_ignored, "test_option_108_of_a_length_other_than_4_is_ignored", 2700);
+  run_test(test_stop_ends_the_v6only_wait, "test_stop_ends_the_v6only_wait", 2732);
+  run_test(test_a_rebooting_ack_with_option_108_stops_the_configuration_process, "test_a_rebooting_ack_with_option_108_stops_the_configuration_process", 2748);
+  run_test(test_an_ack_with_option_108_outside_init_reboot_keeps_the_lease, "test_an_ack_with_option_108_outside_init_reboot_keeps_the_lease", 2771);
+#endif
 
   return UNITY_END();
 }

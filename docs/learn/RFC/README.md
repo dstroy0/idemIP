@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-141 documents.
+142 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -152,6 +152,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [8504](rfc8504.txt) | IPv6 Node Requirements |
 | [8899](rfc8899.txt) | Packetization Layer Path MTU Discovery for Datagram Transports |
 | [8900](rfc8900.txt) | IP Fragmentation Considered Fragile |
+| [8925](rfc8925.txt) | IPv6-Only Preferred Option for DHCPv4 |
 | [8981](rfc8981.txt) | Temporary Address Extensions for Stateless Address Autoconfiguration in IPv6 |
 | [9131](rfc9131.txt) | Gratuitous Neighbor Discovery: Creating Neighbor Cache Entries on First-Hop Routers |
 | [9260](rfc9260.txt) | Stream Control Transmission Protocol |

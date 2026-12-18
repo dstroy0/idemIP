@@ -2509,3 +2509,284 @@ void test_two_borrows_run_independent_exchanges(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_b)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_SELECTING, IDEMIP_DHCP4_IO(work_b)->state);
 }
+
+// =============================================================================
+// RFC 8925, the IPv6-Only Preferred option
+// =============================================================================
+
+// g_cfg_a on an interface that RFC 8925 sec 1.2 calls IPv6-only capable.
+static const IdemIpDhcp4Cfg g_cfg_v6 = {.chaddr = g_mac_a,
+                                        .duid = g_duid,
+                                        .lease_s = 7200u,
+                                        .iaid = IAID_A,
+                                        .duid_len = sizeof g_duid,
+                                        .netif = 0u,
+                                        .htype = 1u,
+                                        .hlen = 6u,
+                                        .broadcast = EMBED_TRUE,
+                                        .v6only = EMBED_TRUE};
+
+// A build without RFC 8925 cannot ask for option 108, so it refuses an IPv6-only-capable interface.
+void test_bind_takes_an_ipv6_only_capable_interface_with_rfc_8925_alone(void)
+{
+    IDEMIP_DHCP4_IO(work_a)->bind_args.cfg = &g_cfg_v6;
+    Dhcp4.bind(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_DHCP4_V6ONLY ? IDEMIP_OK : IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status);
+}
+
+#if IDEMIP_ENABLE_DHCP4_V6ONLY
+// Whether the option 55 list of the built message names option 108. The list holds the five codes of
+// test_the_discover_carries_the_table_5_fields, and option 108 goes last when it is there.
+static embed_bool asks_for_v6only(void)
+{
+    uint8_t n = 0u;
+    const uint8_t *v = opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_PARAM_LIST, &n);
+    TEST_ASSERT_NOT_NULL(v);
+    if (n == 5u)
+    {
+        return EMBED_FALSE;
+    }
+    TEST_ASSERT_EQUAL_UINT8(6u, n);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_OPT_V6ONLY, v[5]);
+    return EMBED_TRUE;
+}
+
+// g_cfg_v6 bound, started, and its DHCPDISCOVER sent at 1000 ms.
+static void v6_to_selecting(uint8_t *w)
+{
+    bind_ok(w, &g_cfg_v6);
+    start_at(w, 0u, 0u);
+    tick_at(w, 1000u, 0u);
+    build_ok(w);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_DISCOVER, IDEMIP_DHCP4_IO(w)->msg_type);
+}
+
+// A DHCPOFFER that carries option 108 with @p wait_s, as RFC 8925 sec 3.3 has the server send it:
+// "it SHOULD return 0.0.0.0 as the offered address".
+static void v6_offer_in(uint8_t *w, uint32_t wait_s)
+{
+    msg_begin(XID_A, 0u, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_opt32(IDEMIP_DHCP4_OPT_V6ONLY, wait_s);
+    msg_end();
+    feed(w);
+}
+
+// An ACK for IP_OFFER, with option 108 when @p wait_s is not 0.
+static void v6_ack_in(uint8_t *w, uint32_t wait_s)
+{
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_ACK, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_LEASE_TIME, 7200u);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    if (wait_s != 0u)
+    {
+        msg_opt32(IDEMIP_DHCP4_OPT_V6ONLY, wait_s);
+    }
+    msg_end();
+    feed(w);
+}
+
+// RFC 8925 sec 3.2: "DHCPv4 clients running on IPv6-only-capable hosts SHOULD include the IPv6-Only
+// Preferred option code in the Parameter Request List in DHCPDISCOVER and DHCPREQUEST messages".
+// "If the client includes the IPv6-Only Preferred option code in the Parameter Request List and the
+// server responds with a DHCPOFFER message without a valid IPv6-Only Preferred option, the client MUST
+// proceed as normal with a DHCPREQUEST."
+void test_an_ipv6_only_capable_interface_asks_for_option_108_in_a_discover_and_a_request(void)
+{
+    v6_to_selecting(work_a);
+    TEST_ASSERT_TRUE_MESSAGE(asks_for_v6only(), "the DHCPDISCOVER asked for no option 108");
+
+    offer_in(work_a, 7200u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_REQUESTING, IDEMIP_DHCP4_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_DHCP4_IO(work_a)->v6only_wait_s);
+    build_ok(work_a);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_REQUEST, IDEMIP_DHCP4_IO(work_a)->msg_type);
+    TEST_ASSERT_TRUE_MESSAGE(asks_for_v6only(), "the DHCPREQUEST asked for no option 108");
+}
+
+// sec 3.2 names the DHCPDISCOVER and the DHCPREQUEST, so a DHCPINFORM asks for no option 108, and the
+// DHCPACK that answers it is read with the option ignored: "If the client did not include the
+// IPv6-Only Preferred option code in the Parameter Request List in the DHCPDISCOVER or DHCPREQUEST
+// message, it MUST ignore the IPv6-Only Preferred option in any messages received from the server."
+void test_an_inform_asks_for_no_option_108_and_ignores_one(void)
+{
+    bind_ok(work_a, &g_cfg_v6);
+    IDEMIP_DHCP4_IO(work_a)->offered_ip = IP_OFFER;
+    IDEMIP_DHCP4_IO(work_a)->start_args.xid = XID_A;
+    IDEMIP_DHCP4_IO(work_a)->start_args.now_ms = 0u;
+    Dhcp4.inform(work_a);
+    build_ok(work_a);
+    TEST_ASSERT_FALSE_MESSAGE(asks_for_v6only(), "a DHCPINFORM asked for option 108");
+
+    msg_begin(XID_A, 0u, (uint8_t)IDEMIP_DHCP4_ACK, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_SUBNET_MASK, IP_MASK);
+    msg_opt32(IDEMIP_DHCP4_OPT_V6ONLY, 1800u);
+    msg_end();
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_HEX32(IP_MASK, IDEMIP_DHCP4_IO(work_a)->subnet_mask);
+    TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_DHCP4_IO(work_a)->v6only_wait_s);
+}
+
+// sec 3.2: "The DHCPv4 client on an IPv4-requiring host MUST NOT include the IPv6-Only Preferred
+// option code in the Parameter Request List of any DHCPv4 packets and MUST ignore that option in
+// packets received from DHCPv4 servers."
+void test_an_ipv4_requiring_interface_ignores_option_108(void)
+{
+    to_selecting(work_a);
+    TEST_ASSERT_FALSE_MESSAGE(asks_for_v6only(), "an IPv4-requiring interface asked for option 108");
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_opt32(IDEMIP_DHCP4_OPT_V6ONLY, 1800u);
+    msg_end();
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_REQUESTING, IDEMIP_DHCP4_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_DHCP4_IO(work_a)->v6only_wait_s);
+}
+
+// sec 3.2: "the client SHOULD NOT request the IPv4 address provided in the DHCPOFFER", and "The client
+// SHOULD stop the DHCPv4 configuration process for V6ONLY_WAIT seconds". The machine holds no address,
+// owes no message, and start is BUSY until the wait passes.
+void test_an_offer_with_option_108_stops_the_configuration_process_for_v6only_wait(void)
+{
+    v6_to_selecting(work_a);
+    v6_offer_in(work_a, 1800u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_INIT, IDEMIP_DHCP4_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_UINT32(1800u, IDEMIP_DHCP4_IO(work_a)->v6only_wait_s);
+    TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_DHCP4_IO(work_a)->offered_ip);
+    TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_DHCP4_IO(work_a)->server_id);
+
+    IDEMIP_DHCP4_IO(work_a)->build_args.out = g_out;
+    IDEMIP_DHCP4_IO(work_a)->build_args.cap = sizeof g_out;
+    Dhcp4.build(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DHCP4_IO(work_a)->status, "a DHCPREQUEST was owed");
+
+    // The offer arrived on the clock of the last tick, 1000 ms.
+    start_at(work_a, 1000u + 1800000u - 1u, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DHCP4_IO(work_a)->status, "start ran inside V6ONLY_WAIT");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_INIT, IDEMIP_DHCP4_IO(work_a)->state);
+    start_at(work_a, 1000u + 1800000u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_SELECTING, IDEMIP_DHCP4_IO(work_a)->state);
+}
+
+// sec 3.2: a value "greater than or equal to MIN_V6ONLY_WAIT" is the wait, and "Otherwise, the client
+// SHOULD set the V6ONLY_WAIT timer to MIN_V6ONLY_WAIT". sec 3.4 gives MIN_V6ONLY_WAIT 300 seconds.
+void test_a_wait_under_min_v6only_wait_is_raised_to_it(void)
+{
+    static const struct
+    {
+        uint32_t sent;
+        uint32_t want;
+    } rows[] = {{0u, 300u}, {299u, 300u}, {300u, 300u}, {301u, 301u}, {0xFFFFFFFFu, 0xFFFFFFFFu}};
+
+    TEST_ASSERT_EQUAL_UINT32(300u, IDEMIP_DHCP4_V6ONLY_WAIT_MIN_S);
+    for (size_t r = 0u; r < sizeof rows / sizeof rows[0]; r++)
+    {
+        Dhcp4.clear(work_a);
+        v6_to_selecting(work_a);
+        v6_offer_in(work_a, rows[r].sent);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_INIT, IDEMIP_DHCP4_IO(work_a)->state);
+        TEST_ASSERT_EQUAL_UINT32(rows[r].want, IDEMIP_DHCP4_IO(work_a)->v6only_wait_s);
+    }
+}
+
+// sec 3.1: "The client MUST ignore the IPv6-Only Preferred option if the length field value is not
+// 4." RFC 3396 sec 4 joins two instances into one option of 8 octets, so that is ignored too. The
+// offer without a valid option goes on to a DHCPREQUEST.
+void test_option_108_of_a_length_other_than_4_is_ignored(void)
+{
+    static const uint8_t v[4] = {0u, 0u, 0x07u, 0x08u};
+    static const uint8_t lens[] = {3u, 5u, 8u};
+    for (size_t r = 0u; r < sizeof lens; r++)
+    {
+        uint8_t wide[8];
+        mmgr_buf_zero(wide, sizeof wide);
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = wide, .at = v, .size = sizeof v);
+        Dhcp4.clear(work_a);
+        v6_to_selecting(work_a);
+        msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
+        msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+        if (lens[r] == 8u)
+        {
+            msg_opt(IDEMIP_DHCP4_OPT_V6ONLY, 4u, v);
+            msg_opt(IDEMIP_DHCP4_OPT_V6ONLY, 4u, v);
+        }
+        else
+        {
+            msg_opt(IDEMIP_DHCP4_OPT_V6ONLY, lens[r], wide);
+        }
+        msg_end();
+        feed(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_REQUESTING, IDEMIP_DHCP4_IO(work_a)->state);
+        TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_DHCP4_IO(work_a)->v6only_wait_s);
+    }
+}
+
+// sec 3.2: the wait lasts "for V6ONLY_WAIT seconds or until a network attachment event, whichever
+// happens first". Stop is that event, so start runs at once after it.
+void test_stop_ends_the_v6only_wait(void)
+{
+    v6_to_selecting(work_a);
+    v6_offer_in(work_a, 1800u);
+    TEST_ASSERT_EQUAL_UINT32(1800u, IDEMIP_DHCP4_IO(work_a)->v6only_wait_s);
+    Dhcp4.stop(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_DHCP4_IO(work_a)->v6only_wait_s);
+    start_at(work_a, 1000u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_SELECTING, IDEMIP_DHCP4_IO(work_a)->state);
+}
+
+// sec 3.2: "If the client is in the INIT-REBOOT state, it SHOULD stop the DHCPv4 configuration process
+// or disable the IPv4 stack completely for V6ONLY_WAIT seconds". The DHCPREQUEST of INIT-REBOOT asks
+// for option 108, and its DHCPACK arrives in REBOOTING.
+void test_a_rebooting_ack_with_option_108_stops_the_configuration_process(void)
+{
+    bind_ok(work_a, &g_cfg_v6);
+    IDEMIP_DHCP4_IO(work_a)->offered_ip = IP_OFFER;
+    start_at(work_a, 0u, 0u);
+    tick_at(work_a, 0u, 0u);
+    build_ok(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_REBOOTING, IDEMIP_DHCP4_IO(work_a)->state);
+    TEST_ASSERT_TRUE_MESSAGE(asks_for_v6only(), "the INIT-REBOOT DHCPREQUEST asked for no option 108");
+
+    v6_ack_in(work_a, 600u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_INIT, IDEMIP_DHCP4_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_UINT32(600u, IDEMIP_DHCP4_IO(work_a)->v6only_wait_s);
+    TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_DHCP4_IO(work_a)->offered_ip);
+    TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_DHCP4_IO(work_a)->lease_s);
+    start_at(work_a, 600000u - 1u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_DHCP4_IO(work_a)->status);
+}
+
+// sec 3.2: "If the client is in any other state, it SHOULD continue to use the assigned IPv4 address
+// until further DHCPv4 reconfiguration events." A DHCPACK with option 108 in REQUESTING and in
+// RENEWING binds the lease as one without it does.
+void test_an_ack_with_option_108_outside_init_reboot_keeps_the_lease(void)
+{
+    v6_to_selecting(work_a);
+    offer_in(work_a, 7200u);
+    build_ok(work_a);
+    v6_ack_in(work_a, 1800u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_BOUND, IDEMIP_DHCP4_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_HEX32(IP_OFFER, IDEMIP_DHCP4_IO(work_a)->offered_ip);
+    TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_DHCP4_IO(work_a)->v6only_wait_s);
+
+    // T1 is half of the 7200-second lease, measured from the DHCPREQUEST at 1000 ms.
+    tick_at(work_a, 1000u + 3600000u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_RENEWING, IDEMIP_DHCP4_IO(work_a)->state);
+    build_ok(work_a);
+    TEST_ASSERT_TRUE_MESSAGE(asks_for_v6only(), "the RENEWING DHCPREQUEST asked for no option 108");
+    v6_ack_in(work_a, 1800u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_BOUND, IDEMIP_DHCP4_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_HEX32(IP_OFFER, IDEMIP_DHCP4_IO(work_a)->offered_ip);
+}
+#endif
