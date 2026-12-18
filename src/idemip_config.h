@@ -651,6 +651,36 @@ EMBED_STATIC_ASSERT(IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT >= 1u && IDEMIP_ND6_MA
 #define IDEMIP_ENABLE_ND6_GRATUITOUS_NA 1
 #endif
 /**
+ * @brief RFC 7048 sec 3, the UNREACHABLE state of the Neighbor Cache: 1 on, 0 off.
+ *
+ * "In the places where [RFC4861] says to discard/delete the NCE after N probes (Sections 7.3 and
+ * 7.3.3, and Appendix C), this document instead specifies a transition to the UNREACHABLE state." The
+ * update is Standards Track, so it is on. With 0, sec 7.3.3 of RFC 4861 deletes the entry.
+ */
+#ifndef IDEMIP_ENABLE_ND6_UNREACHABLE
+#define IDEMIP_ENABLE_ND6_UNREACHABLE 1
+#endif
+/**
+ * @brief RFC 7048 sec 4, BACKOFF_MULTIPLE: the factor each UNREACHABLE retransmission multiplies the
+ *        timeout by.
+ *
+ * sec 3: "If an implementation transmits more than MAX_UNICAST_SOLICIT/ MAX_MULTICAST_SOLICIT packets,
+ * then it SHOULD use the exponential backoff of the retransmit timer." sec 4 gives the example value 3.
+ */
+#ifndef IDEMIP_ND6_BACKOFF_MULTIPLE
+#define IDEMIP_ND6_BACKOFF_MULTIPLE 3u
+#endif
+/**
+ * @brief RFC 7048 sec 4, MAX_RETRANS_TIMER in milliseconds.
+ *
+ * sec 3: "The exponential backoff SHOULD be clamped at some reasonable maximum retransmit timeout,
+ * such as 60 seconds (see MAX_RETRANS_TIMER below)."
+ */
+#ifndef IDEMIP_ND6_MAX_RETRANS_TIMER_MS
+#define IDEMIP_ND6_MAX_RETRANS_TIMER_MS 60000u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_ND6_BACKOFF_MULTIPLE >= 1u, "BACKOFF_MULTIPLE of 0 would make the timeout zero");
+/**
  * @brief RFC 4861 sec 6.3.2: milliseconds between two draws of ReachableTime.
  *
  * "A new random value should be calculated when BaseReachableTime changes (due to Router

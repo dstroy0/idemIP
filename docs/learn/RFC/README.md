@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-136 documents.
+137 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -133,6 +133,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [6946](rfc6946.txt) | Processing of IPv6 "Atomic" Fragments |
 | [6980](rfc6980.txt) | Security Implications of IPv6 Fragmentation with IPv6 Neighbor Discovery |
 | [7042](rfc7042.txt) | IANA Considerations and IETF Protocol and Documentation Usage for IEEE 802 Parameters |
+| [7048](rfc7048.txt) | Neighbor Unreachability Detection Is Too Impatient |
 | [7112](rfc7112.txt) | Implications of Oversized IPv6 Header Chains |
 | [7217](rfc7217.txt) | A Method for Generating Semantically Opaque Interface Identifiers with IPv6 Stateless Address Autoconfiguration (SLAAC) |
 | [7323](rfc7323.txt) | TCP Extensions for High Performance |

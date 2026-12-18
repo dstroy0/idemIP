@@ -27,7 +27,8 @@ EMBED_BEGIN_DECLS
 // (called IsRouter in this document), a pointer to any queued packets waiting for address resolution
 // to complete", and from Neighbor Unreachability Detection "the reachability state, the number of
 // unanswered probes, and the time the next Neighbor Unreachability Detection event is scheduled to
-// take place".
+// take place". sent is RFC 7048 sec 3's "IPv6 packets sent using the NCE" since the last solicitation
+// of an UNREACHABLE entry.
 typedef struct
 {
     uint32_t next_event_ms;
@@ -38,7 +39,7 @@ typedef struct
     uint8_t pending_head;
     embed_bool is_router;
     embed_bool used;
-    uint8_t pad[1];
+    embed_bool sent;
 } Nd6Neighbor;
 
 // RFC 4861 sec 5.1 Destination Cache: it "maps a destination IP address to the IP address of the
@@ -84,18 +85,18 @@ typedef struct
 // RFC 4191 sec 3.1 makes each entry the ::/0 route of its router, with "a prefix, prefix length,
 // preference value, lifetime, and next-hop router". rank is the preference in order, low 0, medium 1
 // and high 2. A ::/0 Route Information Option can make the lifetime infinite. probe_ms is the next
-// time sec 3.5 lets a probe go to the router, once probed is set.
+// time sec 3.5 lets a probe go to the router, once probed is set. The entry finds its Neighbor Cache
+// entry by addr, since sec 6.3.6 keeps a router "for which no Neighbor Cache entry exists" on the list.
 typedef struct
 {
     uint32_t invalidate_ms;
     uint32_t probe_ms;
     uint8_t addr[IDEMIP_IP6_ADDR_LEN];
-    uint8_t neighbor;
     uint8_t rank;
     embed_bool used;
     embed_bool infinite;
     embed_bool probed;
-    uint8_t pad[3];
+    uint8_t pad[4];
 } Nd6Router;
 
 // RFC 4191 sec 3.1 Routing Table, for a route with a prefix longer than zero: "Entries in the Routing
@@ -457,10 +458,66 @@ static void nd6_arm(const Nd6Ctx *ctx, Nd6Neighbor *n)
 }
 
 // STALE takes no deadline, so nothing schedules an event on it (RFC 4861 sec 7.3.2: "While stale, no
-// action takes place until a packet is sent").
+// action takes place until a packet is sent"). An UNREACHABLE entry takes one only while a packet has
+// used it since its last solicitation (RFC 7048 sec 3).
 static embed_bool nd6_has_timer(const Nd6Neighbor *n)
 {
+    if (n->state == IDEMIP_ND6_UNREACHABLE)
+    {
+        return n->sent;
+    }
     return (n->state != IDEMIP_ND6_STALE) ? EMBED_TRUE : EMBED_FALSE;
+}
+
+// RFC 7048 sec 3: an UNREACHABLE entry waits a timeout "that follows an exponential backoff", which
+// "SHOULD be clamped at some reasonable maximum retransmit timeout". sec 4 takes it as BACKOFF_MULTIPLE
+// to the power of the retransmissions times RetransTimer. @p probes counts every solicitation, and an
+// UNREACHABLE entry has sent more than MAX_UNICAST_SOLICIT, so the power is the count past it. A
+// RetransTimer above MAX_RETRANS_TIMER is the ceiling itself, since RFC 4861 sec 7.3.3 sends no two
+// solicitations closer than RetransTimer.
+static uint32_t nd6_backoff_ms(const Nd6Ctx *ctx, uint8_t probes)
+{
+    const uint32_t retrans = nd6_retrans_ms(ctx);
+    const uint32_t ceiling =
+        (retrans > (uint32_t)IDEMIP_ND6_MAX_RETRANS_TIMER_MS) ? retrans : (uint32_t)IDEMIP_ND6_MAX_RETRANS_TIMER_MS;
+    // Explicit cast narrows the difference, which the caller holds between 1 and 255.
+    const uint8_t power = (uint8_t)(probes - (uint8_t)IDEMIP_ND6_MAX_UNICAST_SOLICIT);
+    uint32_t timeout = retrans;
+    for (uint8_t step = 0u; step < power && timeout < ceiling; step++)
+    {
+        timeout = (timeout > (ceiling / (uint32_t)IDEMIP_ND6_BACKOFF_MULTIPLE))
+                      ? ceiling
+                      : timeout * (uint32_t)IDEMIP_ND6_BACKOFF_MULTIPLE;
+    }
+    return timeout;
+}
+
+static void nd6_free_neighbor(uint8_t *work, uint8_t ni);
+
+// A free slot of the cache, or IDEMIP_ND6_NONE. RFC 7048 sec 3: "An implementation MAY prefer garbage
+// collecting UNREACHABLE NCEs over other NCEs", so a full cache gives up the first UNREACHABLE entry
+// that holds no queued frame.
+static uint8_t nd6_neighbor_slot(uint8_t *work)
+{
+    for (uint8_t i = 0u; i < ND6_NEIGHBORS; i++)
+    {
+        if (!ND6_NEIGHBOR_AT(work, i)->used)
+        {
+            return i;
+        }
+    }
+#if IDEMIP_ENABLE_ND6_UNREACHABLE
+    for (uint8_t i = 0u; i < ND6_NEIGHBORS; i++)
+    {
+        const Nd6Neighbor *n = ND6_NEIGHBOR_AT(work, i);
+        if (n->state == IDEMIP_ND6_UNREACHABLE && n->pending_head >= ND6_PENDINGS)
+        {
+            nd6_free_neighbor(work, i);
+            return i;
+        }
+    }
+#endif
+    return IDEMIP_ND6_NONE;
 }
 
 // RFC 4861 sec 5.2: with no entry for the next hop "the sender creates one, sets its state to
@@ -470,28 +527,25 @@ static uint8_t nd6_create_neighbor(uint8_t *work, const uint8_t *addr, const uin
                                    embed_bool is_router)
 {
     Nd6Ctx *ctx = ND6_CTX(work);
-    for (uint8_t i = 0u; i < ND6_NEIGHBORS; i++)
+    const uint8_t i = nd6_neighbor_slot(work);
+    if (i == IDEMIP_ND6_NONE)
     {
-        Nd6Neighbor *n = ND6_NEIGHBOR_AT(work, i);
-        if (n->used)
-        {
-            continue;
-        }
-        *n = (Nd6Neighbor){0};
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = n->addr, .at = addr, .size = IDEMIP_IP6_ADDR_LEN);
-        n->pending_head = IDEMIP_ND6_NONE;
-        n->state = state;
-        n->is_router = is_router;
-        n->used = EMBED_TRUE;
-        if (lladdr != NULL)
-        {
-            EMBED_CALL(proxim.read, ProximusCfg, .dst = n->lladdr, .at = lladdr, .size = IDEMIP_MAC_LEN);
-        }
-        nd6_arm(ctx, n);
-        ctx->neighbors++;
-        return i;
+        return IDEMIP_ND6_NONE;
     }
-    return IDEMIP_ND6_NONE;
+    Nd6Neighbor *n = ND6_NEIGHBOR_AT(work, i);
+    *n = (Nd6Neighbor){0};
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = n->addr, .at = addr, .size = IDEMIP_IP6_ADDR_LEN);
+    n->pending_head = IDEMIP_ND6_NONE;
+    n->state = state;
+    n->is_router = is_router;
+    n->used = EMBED_TRUE;
+    if (lladdr != NULL)
+    {
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = n->lladdr, .at = lladdr, .size = IDEMIP_MAC_LEN);
+    }
+    nd6_arm(ctx, n);
+    ctx->neighbors++;
+    return i;
 }
 
 static void nd6_report_neighbor(uint8_t *work, uint8_t i)
@@ -619,9 +673,8 @@ static void nd6_drop_router(uint8_t *work, uint8_t ri)
 {
     Nd6Ctx *ctx = ND6_CTX(work);
     Nd6Router *r = ND6_ROUTER_AT(work, ri);
-    uint8_t ni = r->neighbor;
+    const uint8_t ni = nd6_neighbor_lookup(work, r->addr);
     *r = (Nd6Router){0};
-    r->neighbor = IDEMIP_ND6_NONE;
     // Not measured on the empty arm: the count rises with the router that this call gives back, so
     // it cannot be at zero while one is in hand. It is written because the count is what
     // the entries read to report a table as full, and a count that wrapped would report every one
@@ -644,16 +697,15 @@ static void nd6_drop_router(uint8_t *work, uint8_t ri)
 // RFC 4861 sec 7.2.5: when IsRouter goes from TRUE to FALSE "the node MUST remove that router from
 // the Default Router List and update the Destination Cache entries for all destinations using that
 // neighbor as a router".
+static uint8_t nd6_router_lookup(uint8_t *work, const uint8_t *addr);
+
 static void nd6_drop_router_of(uint8_t *work, uint8_t ni)
 {
-    for (uint8_t i = 0u; i < ND6_ROUTERS; i++)
+    const uint8_t ri = nd6_router_lookup(work, ND6_NEIGHBOR_AT(work, ni)->addr);
+    if (ri != IDEMIP_ND6_NONE)
     {
-        const Nd6Router *r = ND6_ROUTER_AT(work, i);
-        if (r->used && r->neighbor == ni)
-        {
-            nd6_drop_router(work, i);
-            return;
-        }
+        nd6_drop_router(work, ri);
+        return;
     }
     nd6_drop_destinations_via(work, ni);
 }
@@ -733,7 +785,6 @@ static uint8_t nd6_router_take(uint8_t *work, const uint8_t *addr)
         }
         *r = (Nd6Router){0};
         r->used = EMBED_TRUE;
-        r->neighbor = IDEMIP_ND6_NONE;
         r->rank = (uint8_t)ND6_RANK_MEDIUM;
         EMBED_CALL(proxim.read, ProximusCfg, .dst = r->addr, .at = addr, .size = IDEMIP_IP6_ADDR_LEN);
         ctx->routers++;
@@ -845,7 +896,6 @@ static void nd6_default_route(uint8_t *work, const uint8_t *addr, uint32_t lifet
             io->status = IDEMIP_BUSY;
             return;
         }
-        ND6_ROUTER_AT(work, ri)->neighbor = nd6_neighbor_lookup(work, addr);
     }
     nd6_router_refresh(work, ri, fresh, rank, lifetime_s);
     io->router = ri;
@@ -871,7 +921,10 @@ static uint8_t nd6_router_level(uint8_t *work, const uint8_t *addr)
         return (uint8_t)ND6_LEVEL_UNKNOWN;
     }
     const IdemIpNd6State state = ND6_NEIGHBOR_AT(work, ni)->state;
-    if (state == IDEMIP_ND6_INCOMPLETE)
+    // RFC 7048 sec 3: "if the NCE for the router is in the UNREACHABLE state, it is not known to be
+    // reachable", so sec 6.3.6's "in any state other than INCOMPLETE" reads "in any state other than
+    // INCOMPLETE or UNREACHABLE".
+    if (state == IDEMIP_ND6_INCOMPLETE || state == IDEMIP_ND6_UNREACHABLE)
     {
         return (uint8_t)ND6_LEVEL_SUSPECT;
     }
@@ -900,12 +953,14 @@ static embed_bool nd6_probe_due(uint32_t now_ms, embed_bool *probed, uint32_t *p
 }
 
 // RFC 4861 sec 7.3.3: "Neighbor Unreachability Detection signals the need for next-hop determination
-// by deleting a Neighbor Cache entry", so every structure pointing at it goes with it.
+// by deleting a Neighbor Cache entry", so the Destination Cache entries through it go. A router stays
+// on the Default Router List: sec 6.3.5 removes one when its lifetime runs out and sec 7.2.5 when
+// IsRouter goes FALSE, and sec 6.3.6 ranks one "for which no Neighbor Cache entry exists".
 static void nd6_free_neighbor(uint8_t *work, uint8_t ni)
 {
     Nd6Ctx *ctx = ND6_CTX(work);
     Nd6Neighbor *n = ND6_NEIGHBOR_AT(work, ni);
-    nd6_drop_router_of(work, ni);
+    nd6_drop_destinations_via(work, ni);
     *n = (Nd6Neighbor){0};
     n->pending_head = IDEMIP_ND6_NONE;
     // Not measured on the empty arm: the count rises with the neighbor that is being given back
@@ -1114,7 +1169,9 @@ void idemip_nd6_neighbor_used(uint8_t *work)
     }
     // RFC 4861 sec 7.3.3: "The first time a node sends a packet to a neighbor whose entry is STALE,
     // the sender changes the state to DELAY and sets a timer to expire in DELAY_FIRST_PROBE_TIME
-    // seconds." Every other state sends nothing and is left as it stands.
+    // seconds." RFC 7048 sec 3 lets the next multicast solicitation of an UNREACHABLE entry go "on the
+    // condition of continued use of the NCE to send IPv6 packets". Every other state sends nothing and
+    // is left as it stands.
     Nd6Neighbor *n = ND6_NEIGHBOR_AT(work, io->neighbor_args.index);
     if (!n->used)
     {
@@ -1126,6 +1183,10 @@ void idemip_nd6_neighbor_used(uint8_t *work)
         n->state = IDEMIP_ND6_DELAY;
         n->probes = 0u;
         nd6_arm(ctx, n);
+    }
+    else if (n->state == IDEMIP_ND6_UNREACHABLE)
+    {
+        n->sent = EMBED_TRUE;
     }
     nd6_report_neighbor(work, io->neighbor_args.index);
     io->status = IDEMIP_OK;
@@ -1586,7 +1647,6 @@ void idemip_nd6_router_set(uint8_t *work)
                 return;
             }
         }
-        ND6_ROUTER_AT(work, ri)->neighbor = ni;
         nd6_router_refresh(work, ri, fresh, nd6_rank(a->prf), (uint32_t)a->lifetime_s);
     }
     // sec 6.3.4: "If no Source Link-Layer Address is included, but a corresponding Neighbor Cache
@@ -2180,11 +2240,14 @@ static void nd6_sweep(uint8_t *work)
     // address resolution has failed. The sender MUST return ICMP destination unreachable indications
     // with code 3 (Address Unreachable) for each packet queued awaiting address resolution."
     // sec 7.3.3: after MAX_UNICAST_SOLICIT solicitations in PROBE "retransmissions cease and the
-    // entry SHOULD be deleted".
+    // entry SHOULD be deleted". The state table of RFC 7048 sec 3 replaces that deletion with a move to
+    // UNREACHABLE, a longer timeout and a multicast solicitation, and the entry "retains the link-layer
+    // address". The Destination Cache entries through it go, so next-hop determination
+    // runs again and can "explore alternate next hops" (sec 4).
     embed_bool reported = EMBED_FALSE;
     for (uint8_t i = 0u; i < ND6_NEIGHBORS && !reported; i++)
     {
-        const Nd6Neighbor *n = ND6_NEIGHBOR_AT(work, i);
+        Nd6Neighbor *n = ND6_NEIGHBOR_AT(work, i);
         if (!n->used || !nd6_due(now, n->next_event_ms))
         {
             continue;
@@ -2200,6 +2263,14 @@ static void nd6_sweep(uint8_t *work)
             nd6_release_pending(work, n->pending_head);
             reported = EMBED_TRUE;
         }
+#if IDEMIP_ENABLE_ND6_UNREACHABLE
+        else if (n->state == IDEMIP_ND6_PROBE)
+        {
+            n->state = IDEMIP_ND6_UNREACHABLE;
+            n->sent = EMBED_TRUE;
+            nd6_drop_destinations_via(work, i);
+        }
+#endif
         else
         {
             nd6_free_neighbor(work, i);
@@ -2221,7 +2292,10 @@ static void nd6_sweep(uint8_t *work)
     // sec 7.2.2 sends the solicitation for an INCOMPLETE entry "to the solicited-node multicast
     // address corresponding to the target address", and sec 7.3.3 sends the PROBE one "to the
     // neighbor using the cached link-layer address". Both are rate-limited to one per neighbor per
-    // RetransTimer, which the next deadline enforces.
+    // RetransTimer, which the next deadline enforces. RFC 7048 sec 3: in UNREACHABLE "the NUD Neighbor
+    // Solicitations are multicast (to the solicited-node multicast address), using a timeout that
+    // follows an exponential backoff", and only while packets use the entry. The count holds at its
+    // ceiling there, since that state has no last solicitation.
     for (uint8_t i = 0u; i < ND6_NEIGHBORS && !reported; i++)
     {
         Nd6Neighbor *n = ND6_NEIGHBOR_AT(work, i);
@@ -2229,14 +2303,19 @@ static void nd6_sweep(uint8_t *work)
         {
             continue;
         }
-        if (n->state != IDEMIP_ND6_INCOMPLETE && n->state != IDEMIP_ND6_PROBE)
+        const embed_bool unreachable = (embed_bool)(n->state == IDEMIP_ND6_UNREACHABLE && n->sent);
+        if (n->state != IDEMIP_ND6_INCOMPLETE && n->state != IDEMIP_ND6_PROBE && !unreachable)
         {
             continue;
         }
-        n->probes++;
-        n->next_event_ms = now + retrans;
+        if (n->probes < 0xFFu)
+        {
+            n->probes++;
+        }
+        n->next_event_ms = now + (unreachable ? nd6_backoff_ms(ctx, n->probes) : retrans);
+        n->sent = EMBED_FALSE;
         io->solicit = EMBED_TRUE;
-        io->multicast = (n->state == IDEMIP_ND6_INCOMPLETE) ? EMBED_TRUE : EMBED_FALSE;
+        io->multicast = (n->state == IDEMIP_ND6_INCOMPLETE || unreachable) ? EMBED_TRUE : EMBED_FALSE;
         io->target = n->addr;
         nd6_report_neighbor(work, i);
         reported = EMBED_TRUE;

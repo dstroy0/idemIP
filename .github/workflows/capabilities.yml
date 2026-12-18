@@ -115,6 +115,7 @@ jobs:
           -DIDEMIP_ENABLE_ND6_RS_RETRANSMIT=OFF
           -DIDEMIP_ENABLE_DHCP4_CLIENT_ID=OFF
           -DIDEMIP_ENABLE_ND6_GRATUITOUS_NA=OFF
+          -DIDEMIP_ENABLE_ND6_UNREACHABLE=OFF
 
       - name: Build
         run: cmake --build build

@@ -46,10 +46,11 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_ND6_ROUTER_PROBE_MS 60000u
 
 /**
- * @brief A neighbor's reachability state, RFC 4861 sec 5.1 and sec 7.3.2.
+ * @brief A neighbor's reachability state, RFC 4861 sec 5.1 and sec 7.3.2, and RFC 7048 sec 3.
  *
  * sec 5.1: "a neighbor's reachability state, which is one of five possible values", and sec 7.3.2
- * gives each its precise definition.
+ * gives each its precise definition. RFC 7048 sec 3 "introduces a new UNREACHABLE state in the
+ * conceptual model", which only a build with IDEMIP_ENABLE_ND6_UNREACHABLE set enters.
  */
 EMBED_ENUM_BYTE(IdemIpNd6State,
                 IDEMIP_ND6_INCOMPLETE = 0, ///< "Address resolution is being performed on the entry"
@@ -57,6 +58,9 @@ EMBED_ENUM_BYTE(IdemIpNd6State,
                 IDEMIP_ND6_STALE,          ///< more than ReachableTime has elapsed since that confirmation
                 IDEMIP_ND6_DELAY,          ///< a packet was sent within the last DELAY_FIRST_PROBE_TIME
                 IDEMIP_ND6_PROBE,          ///< unicast solicitations sent every RetransTimer milliseconds
+                IDEMIP_ND6_UNREACHABLE,    ///< RFC 7048 sec 3: the entry "retains the link-layer address",
+                                           ///< and its solicitations "are multicast ... using a timeout that
+                                           ///< follows an exponential backoff"
 );
 
 /**
@@ -311,7 +315,8 @@ typedef struct
  * @var Nd6Io::on_link        the address matched a Prefix List entry with the L flag set
  * @var Nd6Io::solicit        a sweep asks for a Neighbor Solicitation to @ref Nd6Io::target
  * @var Nd6Io::multicast      that solicitation goes to the solicited-node multicast address rather
- *                            than to the cached link-layer address (sec 7.2.2, sec 7.3.3)
+ *                            than to the cached link-layer address (sec 7.2.2, sec 7.3.3). RFC 7048
+ *                            sec 3 multicasts the solicitations of an UNREACHABLE entry.
  * @var Nd6Io::probe          router_select asks for one Neighbor Solicitation to
  *                            @ref Nd6Io::target, the RFC 4191 sec 3.5 probe of a preferable router
  *                            that it skipped as not reachable
@@ -426,7 +431,12 @@ typedef struct
  * @var Nd6Ns::neighbor_set     create or update one, per sec 7.2.3, sec 7.2.5, sec 6.3.4 and sec 8.3
  * @var Nd6Ns::neighbor_confirm upper-layer advice that the forward path works, which sec 7.3.3 makes
  *                              REACHABLE, and which sec 7.3.3 makes a no-op on an INCOMPLETE entry
- * @var Nd6Ns::neighbor_used    a packet went to a STALE neighbor, which sec 7.3.3 makes DELAY
+ * @var Nd6Ns::neighbor_used    a packet went to a STALE neighbor, which sec 7.3.3 makes DELAY. A
+ *                              packet to an UNREACHABLE neighbor lets its next RFC 7048 sec 3
+ *                              solicitation go: "If there is no IPv6 packet sent using the UNREACHABLE
+ *                              NCE, then it is RECOMMENDED to stop the retransmits of the multicast NS
+ *                              until either the NCE is garbage collected or there are IPv6 packets sent
+ *                              using the NCE."
  * @var Nd6Ns::neighbor_remove  delete an entry, as sec 7.3.3 does when resolution fails. Reports
  *                              IDEMIP_BUSY once per frame still queued on it, handing each
  *                              descriptor back so sec 7.2.2's ICMP Destination Unreachable code 3

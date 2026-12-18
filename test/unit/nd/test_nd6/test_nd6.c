@@ -789,14 +789,13 @@ void test_a_push_with_every_queue_entry_held_elsewhere_is_busy(void)
 // --- sec 7.3.3, deleting an entry and everything that pointed at it ---------
 
 // RFC 4861 sec 7.3.3: "Neighbor Unreachability Detection signals the need for next-hop determination
-// by deleting a Neighbor Cache entry", and sec 6.3.5 of a router that goes with it: "the node MUST
-// update the Destination Cache in such a way that all entries using the router perform next-hop
-// determination again". The entry, its Default Router List row, the Destination Cache entries reached
-// through it and the frames queued in front of it all go together - a queued frame first, so its
-// descriptor comes back to be unpinned, which is what sec 7.2.2 answers a failed resolution with:
-// "The sender MUST return ICMP destination unreachable indications with code 3 (Address
-// Unreachable) for each packet queued awaiting address resolution."
-void test_deleting_a_neighbor_takes_its_router_its_destinations_and_its_queue(void)
+// by deleting a Neighbor Cache entry". The entry, the Destination Cache entries reached through it and
+// the frames queued in front of it all go together - a queued frame first, so its descriptor comes
+// back to be unpinned, which is what sec 7.2.2 answers a failed resolution with: "The sender MUST
+// return ICMP destination unreachable indications with code 3 (Address Unreachable) for each packet
+// queued awaiting address resolution." The Default Router List row stays: sec 6.3.5 removes it when
+// its lifetime runs out, and sec 6.3.6 ranks a router "for which no Neighbor Cache entry exists".
+void test_deleting_a_neighbor_takes_its_destinations_and_its_queue_and_leaves_its_router(void)
 {
     Nd6.clear(work_a);
     at(work_a, 0u);
@@ -829,15 +828,40 @@ void test_deleting_a_neighbor_takes_its_router_its_destinations_and_its_queue(vo
     io->dest_args.dst = g_in64;
     Nd6.dest_find(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a destination through the deleted entry survived it");
+    io->router_args.dst = NULL;
     Nd6.router_select(work_a);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "the Default Router List row survived its neighbor");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, io->status, "the Default Router List row left with its neighbor");
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_a, io->next_hop, IDEMIP_IP6_ADDR_LEN);
 
-    // And every table is empty again, which the counters say by letting a full set be taken.
+    // And the Neighbor Cache is empty again: the count lets a full set be taken.
     for (unsigned int i = 0u; i < (unsigned int)IDEMIP_ND6_NUM_NEIGHBORS; i++)
     {
         (void)nb_set(work_a, nth(i), nth_ll(i), IDEMIP_ND6_REACHABLE, F, T, T);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, io->status, "a slot the deletion should have freed was still held");
     }
+}
+
+// RFC 4861 sec 7.2.5: when IsRouter goes from TRUE to FALSE the node MUST "update the Destination
+// Cache entries for all destinations using that neighbor as a router". A neighbor that is not on the
+// Default Router List still takes its destinations with it.
+void test_a_neighbor_that_stops_being_a_router_off_the_list_drops_its_destinations(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    const uint8_t ni = nb_set(work_a, g_addr_a, g_lladdr, IDEMIP_ND6_STALE, T, F, T);
+    Nd6Io *io = IDEMIP_ND6_IO(work_a);
+    io->dest_args.dst = g_in64;
+    io->dest_args.next_hop = g_addr_a;
+    io->dest_args.pmtu = 0u;
+    io->dest_args.neighbor = ni;
+    Nd6.dest_set(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+
+    nb_set(work_a, g_addr_a, g_lladdr, IDEMIP_ND6_STALE, F, T, F);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    io->dest_args.dst = g_in64;
+    Nd6.dest_find(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a destination kept a neighbor that is no longer a router");
 }
 
 // The same deletion reached the other way: sec 7.3.3 has the tick delete an entry whose solicitations
@@ -1493,22 +1517,255 @@ void test_a_probe_stops_after_max_unicast_solicit_and_a_confirmation_returns_it_
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IDEMIP_ND6_IO(work_a)->probes, "a confirmation clears the unanswered probes");
 }
 
-void test_an_unanswered_probe_deletes_the_entry(void)
+// A STALE entry, a packet that makes it DELAY, then the MAX_UNICAST_SOLICIT unicast probes of PROBE,
+// @p retrans_ms apart. Returns the millisecond the last probe's RetransTimer runs out.
+static uint32_t probe_out(uint8_t *w, const uint8_t *addr, embed_bool router, uint32_t retrans_ms)
+{
+    const uint8_t i = nb_set(w, addr, g_lladdr, IDEMIP_ND6_STALE, router, F, T);
+    nb_index(w, i);
+    Nd6.neighbor_used(w);
+    const uint32_t base = IDEMIP_ND6_DELAY_FIRST_PROBE_MS;
+    for (unsigned k = 0; k < IDEMIP_ND6_MAX_UNICAST_SOLICIT; k++)
+    {
+        at(w, base + (uint32_t)k * retrans_ms);
+        Nd6.tick(w);
+        TEST_ASSERT_TRUE(IDEMIP_ND6_IO(w)->solicit);
+        TEST_ASSERT_FALSE(IDEMIP_ND6_IO(w)->multicast);
+    }
+    return base + (uint32_t)IDEMIP_ND6_MAX_UNICAST_SOLICIT * retrans_ms;
+}
+
+// RFC 4861 sec 7.3.3: the entry "SHOULD be deleted" once the probes go unanswered. RFC 7048 sec 3
+// replaces the deletion with "a transition to the UNREACHABLE state", in which the entry "retains the
+// link-layer address".
+void test_an_unanswered_probe_deletes_the_entry_or_marks_it_unreachable(void)
 {
     Nd6.clear(work_a);
     at(work_a, 0u);
-    uint8_t i = nb_set(work_a, g_addr_a, g_lladdr, IDEMIP_ND6_STALE, F, F, T);
-    nb_index(work_a, i);
-    Nd6.neighbor_used(work_a);
-
-    uint32_t base = IDEMIP_ND6_DELAY_FIRST_PROBE_MS;
-    for (unsigned k = 0; k <= IDEMIP_ND6_MAX_UNICAST_SOLICIT; k++)
+    at(work_a, probe_out(work_a, g_addr_a, F, IDEMIP_ND6_RETRANS_TIMER_MS));
+    Nd6.tick(work_a);
+    if (IDEMIP_ENABLE_ND6_UNREACHABLE)
     {
-        at(work_a, base + (uint32_t)k * IDEMIP_ND6_RETRANS_TIMER_MS);
-        Nd6.tick(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_UNREACHABLE, nb_state(work_a, g_addr_a));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_lladdr, IDEMIP_ND6_IO(work_a)->lladdr, IDEMIP_MAC_LEN);
     }
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, nb_find(work_a, g_addr_a));
+    else
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, nb_find(work_a, g_addr_a));
+    }
 }
+
+#if IDEMIP_ENABLE_ND6_UNREACHABLE
+// --- RFC 7048, the UNREACHABLE state -------------------------------------------
+
+// The entry that probe_out left UNREACHABLE, with its first multicast solicitation sent at @p now.
+static uint8_t to_unreachable(uint8_t *w, const uint8_t *addr, embed_bool router, uint32_t retrans_ms, uint32_t *now)
+{
+    *now = probe_out(w, addr, router, retrans_ms);
+    at(w, *now);
+    Nd6.tick(w);
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_ND6_IO(w)->solicit, "PROBE went to UNREACHABLE without a solicitation");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_ND6_IO(w)->multicast, "an UNREACHABLE solicitation went unicast");
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(addr, IDEMIP_ND6_IO(w)->target, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_UNREACHABLE, IDEMIP_ND6_IO(w)->state);
+    return IDEMIP_ND6_IO(w)->neighbor;
+}
+
+// A packet through entry @p i at @p now.
+static void used_at(uint8_t *w, uint8_t i, uint32_t now)
+{
+    at(w, now);
+    nb_index(w, i);
+    Nd6.neighbor_used(w);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(w)->status);
+}
+
+// The state table of sec 3 moves PROBE to UNREACHABLE on a retransmit timeout, and each later timeout
+// increases the timeout and sends a multicast solicitation. "The exponential backoff SHOULD be clamped at some
+// reasonable maximum retransmit timeout, such as 60 seconds".
+void test_an_unreachable_entry_multicasts_with_a_backoff_to_the_max_retrans_timer(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    uint32_t now = 0u;
+    const uint8_t i = to_unreachable(work_a, g_addr_a, F, IDEMIP_ND6_RETRANS_TIMER_MS, &now);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ND6_MAX_UNICAST_SOLICIT + 1u, IDEMIP_ND6_IO(work_a)->probes);
+
+    uint32_t timeout = IDEMIP_ND6_RETRANS_TIMER_MS;
+    for (unsigned k = 0; k < 6u; k++)
+    {
+        timeout *= IDEMIP_ND6_BACKOFF_MULTIPLE;
+        timeout = (timeout > IDEMIP_ND6_MAX_RETRANS_TIMER_MS) ? IDEMIP_ND6_MAX_RETRANS_TIMER_MS : timeout;
+        used_at(work_a, i, now);
+        at(work_a, now + timeout - 1u);
+        Nd6.tick(work_a);
+        TEST_ASSERT_FALSE_MESSAGE(IDEMIP_ND6_IO(work_a)->solicit, "a solicitation came inside the backoff");
+        at(work_a, now + timeout);
+        Nd6.tick(work_a);
+        TEST_ASSERT_TRUE(IDEMIP_ND6_IO(work_a)->solicit);
+        TEST_ASSERT_TRUE(IDEMIP_ND6_IO(work_a)->multicast);
+        now += timeout;
+    }
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ND6_MAX_RETRANS_TIMER_MS, timeout);
+}
+
+// sec 3: "If there is no IPv6 packet sent using the UNREACHABLE NCE, then it is RECOMMENDED to stop the
+// retransmits of the multicast NS until either the NCE is garbage collected or there are IPv6 packets
+// sent using the NCE."
+void test_an_unused_unreachable_entry_stops_soliciting_until_a_packet_uses_it(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    uint32_t now = 0u;
+    const uint8_t i = to_unreachable(work_a, g_addr_a, F, IDEMIP_ND6_RETRANS_TIMER_MS, &now);
+    now += 3600000u;
+    at(work_a, now);
+    Nd6.tick(work_a);
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_ND6_IO(work_a)->solicit, "an entry no packet used kept soliciting");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_UNREACHABLE, nb_state(work_a, g_addr_a));
+
+    used_at(work_a, i, now);
+    Nd6.tick(work_a);
+    TEST_ASSERT_TRUE(IDEMIP_ND6_IO(work_a)->solicit);
+    TEST_ASSERT_TRUE(IDEMIP_ND6_IO(work_a)->multicast);
+}
+
+// The count of solicitations holds at the octet's ceiling, since an UNREACHABLE entry has no last one.
+void test_the_unreachable_solicitation_count_holds_at_its_ceiling(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    uint32_t now = 0u;
+    const uint8_t i = to_unreachable(work_a, g_addr_a, F, IDEMIP_ND6_RETRANS_TIMER_MS, &now);
+    for (unsigned k = 0; k < 260u; k++)
+    {
+        used_at(work_a, i, now);
+        now += IDEMIP_ND6_MAX_RETRANS_TIMER_MS;
+        at(work_a, now);
+        Nd6.tick(work_a);
+        TEST_ASSERT_TRUE(IDEMIP_ND6_IO(work_a)->solicit);
+    }
+    TEST_ASSERT_EQUAL_UINT8(0xFFu, IDEMIP_ND6_IO(work_a)->probes);
+}
+
+// RFC 4861 sec 7.3.3: "A node MUST NOT send Neighbor Solicitations to the same neighbor more frequently
+// than once every RetransTimer milliseconds", so a RetransTimer above MAX_RETRANS_TIMER is the ceiling.
+void test_a_retrans_timer_above_the_max_retrans_timer_is_the_backoff_ceiling(void)
+{
+    const uint32_t retrans = IDEMIP_ND6_MAX_RETRANS_TIMER_MS + 40000u;
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    IDEMIP_ND6_IO(work_a)->params_args = (Nd6ParamsArgs){0};
+    IDEMIP_ND6_IO(work_a)->params_args.retrans_timer_ms = retrans;
+    Nd6.params_set(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
+
+    uint32_t now = 0u;
+    const uint8_t i = to_unreachable(work_a, g_addr_a, F, retrans, &now);
+    used_at(work_a, i, now);
+    at(work_a, now + retrans - 1u);
+    Nd6.tick(work_a);
+    TEST_ASSERT_FALSE(IDEMIP_ND6_IO(work_a)->solicit);
+    at(work_a, now + retrans);
+    Nd6.tick(work_a);
+    TEST_ASSERT_TRUE(IDEMIP_ND6_IO(work_a)->solicit);
+}
+
+// sec 3: "if the NCE for the router is in the UNREACHABLE state, it is not known to be reachable", so
+// a router the host knows nothing of goes ahead of it.
+void test_an_unreachable_router_is_not_known_to_be_reachable(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    rtr_set(work_a, g_addr_b, 1800u); // no link-layer address advertised, so no cache entry exists
+    const uint32_t now = probe_out(work_a, g_addr_a, T, IDEMIP_ND6_RETRANS_TIMER_MS);
+    rtr_set(work_a, g_addr_a, 1800u);
+    IDEMIP_ND6_IO(work_a)->router_args.dst = NULL;
+    Nd6.router_select(work_a);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_addr_a, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN,
+                                         "a router in PROBE is probably reachable");
+
+    at(work_a, now);
+    Nd6.tick(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_UNREACHABLE, nb_state(work_a, g_addr_a));
+    IDEMIP_ND6_IO(work_a)->router_args.dst = NULL;
+    Nd6.router_select(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN,
+                                         "an UNREACHABLE router went ahead of one of unknown reachability");
+}
+
+// sec 4: the entry goes UNREACHABLE "and as a result explore alternate next hops", so the Destination
+// Cache entries through it go and next-hop determination runs again.
+void test_an_entry_that_goes_unreachable_drops_the_destinations_through_it(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    const uint32_t now = probe_out(work_a, g_addr_a, F, IDEMIP_ND6_RETRANS_TIMER_MS);
+    const uint8_t *dst = nth(0u);
+    Nd6Io *io = IDEMIP_ND6_IO(work_a);
+    io->dest_args.dst = dst;
+    io->dest_args.next_hop = g_addr_a;
+    io->dest_args.pmtu = 1500u;
+    io->dest_args.neighbor = io->neighbor;
+    Nd6.dest_set(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    io->dest_args.dst = dst;
+    Nd6.dest_find(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+
+    at(work_a, now);
+    Nd6.tick(work_a);
+    io->dest_args.dst = dst;
+    Nd6.dest_find(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a destination kept its UNREACHABLE next hop");
+}
+
+// sec 3: "An implementation MAY prefer garbage collecting UNREACHABLE NCEs over other NCEs." One that
+// holds a queued frame keeps it, so a full cache with only that one is BUSY.
+void test_a_full_cache_reclaims_an_unreachable_entry_that_holds_no_frame(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    uint32_t now = 0u;
+    const uint8_t i = to_unreachable(work_a, g_addr_a, F, IDEMIP_ND6_RETRANS_TIMER_MS, &now);
+    push(work_a, i, 7u, 100u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
+    for (unsigned k = 0; k + 1u < IDEMIP_ND6_NUM_NEIGHBORS; k++)
+    {
+        nb_set(work_a, nth(k), g_lladdr2, IDEMIP_ND6_STALE, F, F, T);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
+    }
+    nb_set(work_a, nth(20u), g_lladdr2, IDEMIP_ND6_STALE, F, F, T);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_ND6_IO(work_a)->status,
+                                  "an entry with a queued frame was reclaimed");
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pop(work_a, i));
+    nb_set(work_a, nth(20u), g_lladdr2, IDEMIP_ND6_STALE, F, F, T);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, nb_find(work_a, g_addr_a),
+                                  "the UNREACHABLE entry was not the one reclaimed");
+}
+
+// sec 3: "Apart from the use of multicast NS instead of unicast NS, and the exponential backoff of the
+// timer, the UNREACHABLE state works the same as the current PROBE state." For "NA, Solicited=1,
+// Override=0. Different link-layer address than cached" "the NCE would be unchanged", and a solicited
+// advertisement makes it REACHABLE.
+void test_an_unreachable_entry_takes_advertisements_as_probe_does(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    uint32_t now = 0u;
+    (void)to_unreachable(work_a, g_addr_a, F, IDEMIP_ND6_RETRANS_TIMER_MS, &now);
+    nb_set(work_a, g_addr_a, g_lladdr2, IDEMIP_ND6_STALE, F, T, F);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_UNREACHABLE, nb_state(work_a, g_addr_a));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_lladdr, IDEMIP_ND6_IO(work_a)->lladdr, IDEMIP_MAC_LEN);
+
+    nb_set(work_a, g_addr_a, g_lladdr, IDEMIP_ND6_STALE, F, T, F);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_REACHABLE, nb_state(work_a, g_addr_a));
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_ND6_IO(work_a)->probes);
+}
+#endif
 
 // --- the queued frames, sec 7.2.2 --------------------------------------------
 
