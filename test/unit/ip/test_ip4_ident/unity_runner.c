@@ -81,12 +81,12 @@ int main(void)
   run_test(test_every_entry_survives_a_null_borrow, "test_every_entry_survives_a_null_borrow", 91);
   run_test(test_take_refuses_a_borrow_that_clear_never_marked, "test_take_refuses_a_borrow_that_clear_never_marked", 99);
   run_test(test_two_borrows_share_no_counter, "test_two_borrows_share_no_counter", 107);
-  run_test(test_the_first_pass_gives_every_value_once_in_order, "test_the_first_pass_gives_every_value_once_in_order", 120);
-  run_test(test_a_value_comes_back_only_one_mdl_after_it_went, "test_a_value_comes_back_only_one_mdl_after_it_went", 129);
-  run_test(test_each_block_waits_on_its_own_last_value, "test_each_block_waits_on_its_own_last_value", 146);
-  run_test(test_a_block_that_the_first_pass_began_inside_waits_as_a_whole, "test_a_block_that_the_first_pass_began_inside_waits_as_a_whole", 163);
-  run_test(test_the_age_of_a_block_holds_across_a_clock_wrap, "test_the_age_of_a_block_holds_across_a_clock_wrap", 175);
-  run_test(test_clear_starts_again_and_forgets_every_block, "test_clear_starts_again_and_forgets_every_block", 187);
+  run_test(test_the_first_pass_gives_every_value_once_in_order, "test_the_first_pass_gives_every_value_once_in_order", 121);
+  run_test(test_a_value_comes_back_only_one_mdl_after_it_went, "test_a_value_comes_back_only_one_mdl_after_it_went", 130);
+  run_test(test_each_block_waits_on_its_own_last_value, "test_each_block_waits_on_its_own_last_value", 147);
+  run_test(test_a_block_that_the_first_pass_began_inside_waits_as_a_whole, "test_a_block_that_the_first_pass_began_inside_waits_as_a_whole", 164);
+  run_test(test_the_age_of_a_block_holds_across_a_clock_wrap, "test_the_age_of_a_block_holds_across_a_clock_wrap", 176);
+  run_test(test_clear_starts_again_and_forgets_every_block, "test_clear_starts_again_and_forgets_every_block", 188);
 
   return UNITY_END();
 }
