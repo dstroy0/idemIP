@@ -111,6 +111,14 @@ typedef struct
      *  (note that anycast addresses cannot syntactically be distinguished from unicast addresses)."
      *  The octets cannot say which it is, so the caller that assigned the address says. */
     embed_bool anycast;
+    /** RFC 4429 sec 3.3: "A host MAY choose to configure a new address as an Optimistic Address." The
+     *  first solicitation is due on the next tick and @ref DadStartArgs::delay is not read, since "The
+     *  host SHOULD NOT delay before sending Neighbor Solicitation messages." The caller assigns the
+     *  address as IDEMIP_NETIF_ADDR6_OPTIMISTIC. sec 3.1: "Optimistic DAD SHOULD NOT be used for
+     *  manually entered addresses", and sec 3.3: "A host that does not know the SLLAO of its router
+     *  SHOULD NOT configure a new address as Optimistic." Both facts are the caller's. With
+     *  IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD at 0, start refuses true. */
+    embed_bool optimistic;
 } DadStartArgs;
 
 /** @brief What a call keyed on an address takes. */
@@ -212,7 +220,10 @@ typedef struct
  *                         set to the all-routers multicast address". The Solicited flag is clear, as
  *                         RFC 4861 sec 7.2.6 gives an unsolicited one. The first comes on the call
  *                         that reports @ref DadIo::unique, and each next one RetransTimer later, up to
- *                         IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT in all.
+ *                         IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT in all. For an optimistic address the
+ *                         first comes with the first solicitation instead, since sec 6.1.2 sends it
+ *                         when "A new Optimistic Address is assigned to the node interface". The
+ *                         next ones come with the next solicitations, which are RetransTimer apart.
  * @var DadIo::duplicate   a test found the address in use, so it "MUST NOT be assigned to an
  *                         interface" (sec 5.4.5)
  * @var DadIo::disable_ip  sec 5.4.5: the duplicate is a link-local address formed from a
@@ -220,7 +231,15 @@ typedef struct
  *                         SHOULD be disabled"
  * @var DadIo::tentative   the target named a tentative address of this interface, which sec 5.4
  *                         processes here and never as RFC 4861 would. A node "MUST NOT respond to a
- *                         Neighbor Solicitation for a tentative address" (sec 5.4.3).
+ *                         Neighbor Solicitation for a tentative address" (sec 5.4.3). An optimistic
+ *                         address is not tentative.
+ * @var DadIo::optimistic  the entry is an RFC 4429 Optimistic Address whose procedure still runs.
+ *                         On ns_in, sec 3.3: "The node MUST NOT reply to a Neighbor Solicitation for
+ *                         an Optimistic Address from the unspecified address", and "The node MUST
+ *                         reply to a Neighbor Solicitation for an Optimistic Address from a unicast
+ *                         address, but the reply MUST have the Override flag cleared (O=0)." On a
+ *                         call that reports @ref DadIo::send_na, RFC 9131 sec 6.1.2: "If the address
+ *                         is in the Optimistic state, then the Override flag MUST NOT be set."
  */
 typedef struct
 {
@@ -248,6 +267,7 @@ typedef struct
     embed_bool duplicate;
     embed_bool disable_ip;
     embed_bool tentative;
+    embed_bool optimistic;
 } DadIo;
 
 // ---------------------------------------------------------------------------

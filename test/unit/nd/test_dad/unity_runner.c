@@ -82,6 +82,19 @@ extern void test_an_interface_that_loops_back_expects_one_copy_per_solicitation(
 extern void test_a_nonce_older_than_the_kept_ones_is_another_node_s(void);
 extern void test_the_counts_of_a_link_that_keeps_looping_hold_at_their_ceilings(void);
 #endif
+extern void test_start_takes_an_optimistic_address_only_with_rfc_4429(void);
+#if (IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD)
+extern void test_an_optimistic_address_solicits_without_the_delay(void);
+extern void test_a_solicitation_from_a_unicast_source_for_an_optimistic_address_is_answered(void);
+extern void test_a_solicitation_from_the_unspecified_address_for_an_optimistic_address_is_a_duplicate(void);
+extern void test_an_advertisement_for_an_optimistic_address_is_a_duplicate(void);
+extern void test_an_optimistic_address_stops_being_optimistic_when_the_procedure_ends(void);
+#endif
+#if (IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD) && (IDEMIP_ENABLE_ND6_GRATUITOUS_NA)
+extern void test_an_optimistic_global_address_announces_itself_with_its_solicitations(void);
+extern void test_an_optimistic_address_sends_no_more_than_max_neighbor_advertisement(void);
+extern void test_an_optimistic_link_local_address_does_not_announce_itself(void);
+#endif
 
 
 /*=======Mock Management=====*/
@@ -215,6 +228,19 @@ int main(void)
   run_test(test_an_interface_that_loops_back_expects_one_copy_per_solicitation, "test_an_interface_that_loops_back_expects_one_copy_per_solicitation", 1361);
   run_test(test_a_nonce_older_than_the_kept_ones_is_another_node_s, "test_a_nonce_older_than_the_kept_ones_is_another_node_s", 1382);
   run_test(test_the_counts_of_a_link_that_keeps_looping_hold_at_their_ceilings, "test_the_counts_of_a_link_that_keeps_looping_hold_at_their_ceilings", 1403);
+#endif
+  run_test(test_start_takes_an_optimistic_address_only_with_rfc_4429, "test_start_takes_an_optimistic_address_only_with_rfc_4429", 1436);
+#if (IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD)
+  run_test(test_an_optimistic_address_solicits_without_the_delay, "test_an_optimistic_address_solicits_without_the_delay", 1446);
+  run_test(test_a_solicitation_from_a_unicast_source_for_an_optimistic_address_is_answered, "test_a_solicitation_from_a_unicast_source_for_an_optimistic_address_is_answered", 1459);
+  run_test(test_a_solicitation_from_the_unspecified_address_for_an_optimistic_address_is_a_duplicate, "test_a_solicitation_from_the_unspecified_address_for_an_optimistic_address_is_a_duplicate", 1472);
+  run_test(test_an_advertisement_for_an_optimistic_address_is_a_duplicate, "test_an_advertisement_for_an_optimistic_address_is_a_duplicate", 1485);
+  run_test(test_an_optimistic_address_stops_being_optimistic_when_the_procedure_ends, "test_an_optimistic_address_stops_being_optimistic_when_the_procedure_ends", 1497);
+#endif
+#if (IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD) && (IDEMIP_ENABLE_ND6_GRATUITOUS_NA)
+  run_test(test_an_optimistic_global_address_announces_itself_with_its_solicitations, "test_an_optimistic_global_address_announces_itself_with_its_solicitations", 1517);
+  run_test(test_an_optimistic_address_sends_no_more_than_max_neighbor_advertisement, "test_an_optimistic_address_sends_no_more_than_max_neighbor_advertisement", 1541);
+  run_test(test_an_optimistic_link_local_address_does_not_announce_itself, "test_an_optimistic_link_local_address_does_not_announce_itself", 1561);
 #endif
 
   return UNITY_END();

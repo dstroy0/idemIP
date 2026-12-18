@@ -81,9 +81,23 @@ EMBED_ENUM_BYTE(IdemIpNetifChksum, IDEMIP_NETIF_CHKSUM_IP4 = 0x0001, IDEMIP_NETI
  *                                    but not forbidden"
  * @var IDEMIP_NETIF_ADDR6_DUPLICATE  RFC 4862 sec 5.4.5, a tentative address Duplicate Address
  *                                    Detection found in use
+ * @var IDEMIP_NETIF_ADDR6_OPTIMISTIC RFC 4429 sec 1.3, "an address that is assigned to an interface
+ *                                    and available for use, subject to restrictions, while its
+ *                                    uniqueness on a link is being verified". Input delivers to it.
+ *                                    sec 2.1: "Implementations should treat an address in state
+ *                                    Optimistic as if it were in state Deprecated", so source
+ *                                    selection gets it with Ip6SelectSourceArgs::deprecated set. The
+ *                                    sec 3.2 send rules are the caller's: "A node MUST NOT use an
+ *                                    Optimistic Address as the source address of a Neighbor
+ *                                    Solicitation", nor of "a Router Solicitation with a SLLAO", and
+ *                                    a packet from it to a neighbor of no known link-layer address
+ *                                    "MUST NOT perform Address Resolution". When the procedure ends,
+ *                                    the caller assigns the address again as preferred. With
+ *                                    IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD at 0, add_addr6 refuses it
  */
 EMBED_ENUM_BYTE(IdemIpNetifAddr6State, IDEMIP_NETIF_ADDR6_INVALID = 0, IDEMIP_NETIF_ADDR6_TENTATIVE,
-                IDEMIP_NETIF_ADDR6_PREFERRED, IDEMIP_NETIF_ADDR6_DEPRECATED, IDEMIP_NETIF_ADDR6_DUPLICATE, );
+                IDEMIP_NETIF_ADDR6_PREFERRED, IDEMIP_NETIF_ADDR6_DEPRECATED, IDEMIP_NETIF_ADDR6_DUPLICATE,
+                IDEMIP_NETIF_ADDR6_OPTIMISTIC, );
 
 /**
  * @brief A lifetime that never expires.

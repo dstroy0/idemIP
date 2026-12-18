@@ -769,6 +769,29 @@ void test_find_addr6_reports_neither_a_duplicate_nor_a_tentative_address(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
 }
 
+// RFC 4429 sec 1.3: an Optimistic address "is assigned to an interface and available for use", so an
+// ordinary lookup finds it. A build without RFC 4429 refuses to assign one.
+void test_find_addr6_reports_an_optimistic_address(void)
+{
+    Netif.clear(work_a);
+    up(work_a, 0u, phy_a, g_mac_a, 1500u);
+    add6(work_a, 0u, g_addr6_a, IDEMIP_NETIF_ADDR6_OPTIMISTIC, 600u, 600u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD ? IDEMIP_OK : IDEMIP_ERR,
+                                  IDEMIP_NETIF_IO(work_a)->status,
+                                  "add_addr6 took the wrong side on an optimistic address");
+    IDEMIP_NETIF_IO(work_a)->addr6_args.addr = g_addr6_a;
+    IDEMIP_NETIF_IO(work_a)->addr6_args.tentative = EMBED_FALSE;
+    Netif.find_addr6(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD ? IDEMIP_OK : IDEMIP_ERR,
+                                  IDEMIP_NETIF_IO(work_a)->status, "an optimistic address missed an ordinary lookup");
+
+    // The end of the procedure assigns it again as preferred, in the same slot.
+    add6(work_a, 0u, g_addr6_a, IDEMIP_NETIF_ADDR6_PREFERRED, 600u, 600u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_NETIF_IO(work_a)->slot);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_NETIF_ADDR6_PREFERRED, state_at(work_a, 0u, 0u));
+}
+
 // RFC 4862 sec 5.5.4: "An address (and its association with an interface) becomes invalid when its
 // valid lifetime expires." RFC 4861 sec 4.6.2 makes only 0xffffffff infinite, so a lifetime past
 // what a 32-bit millisecond count spans is still finite and must still expire. This one is 194 days,
@@ -1737,7 +1760,7 @@ void test_an_address_is_taken_on_its_own_terms_and_its_lifetimes_in_order(void)
 
     // A state past the last one this build names.
     IDEMIP_NETIF_IO(work_a)->addr6_args.addr = g_addr6_b;
-    IDEMIP_NETIF_IO(work_a)->addr6_args.state = (uint8_t)(IDEMIP_NETIF_ADDR6_DUPLICATE + 1u);
+    IDEMIP_NETIF_IO(work_a)->addr6_args.state = (uint8_t)(IDEMIP_NETIF_ADDR6_OPTIMISTIC + 1u);
     Netif.add_addr6(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status, "an address took a state with no name");
 

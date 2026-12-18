@@ -30,7 +30,8 @@ EMBED_BEGIN_DECLS
 // One machine over one tentative address (RFC 4862 sec 5.4). sent counts the solicitations sec 5.4.2
 // transmits, received the ones sec 5.4.3 counts against the loopback semantics, and hw_derived is
 // sec 5.4.5's "interface identifier based on the hardware address". announced counts the RFC 9131
-// sec 6.1.2 advertisements after the procedure.
+// sec 6.1.2 advertisements. optimistic marks an RFC 4429 Optimistic Address. A slot in use holds a
+// state other than IDEMIP_DAD_STATE_FREE.
 //
 // RFC 7527 sec 4.1 runs the solicitations in rounds: goal is the count of the round, DupAddrDetectTransmits
 // first and MAX_MULTICAST_SOLICIT after, round_sent the count sent in it, and looped the solicitations
@@ -55,7 +56,7 @@ typedef struct
     uint8_t received;
     uint8_t announced;
     embed_bool hw_derived;
-    embed_bool used;
+    embed_bool optimistic;
 #if IDEMIP_ENABLE_ND6_ENHANCED_DAD
     uint8_t goal;
     uint8_t round_sent;
@@ -175,13 +176,21 @@ static uint32_t dad_draw(uint32_t rand, uint32_t range)
 
 // --- the table -------------------------------------------------------------
 
+// sec 5.4: an address is "tentative until the procedure has completed successfully", and these three
+// states are the procedure.
+static embed_bool dad_running(IdemIpDadState state)
+{
+    return (embed_bool)(state == IDEMIP_DAD_STATE_DELAY || state == IDEMIP_DAD_STATE_PROBING ||
+                        state == IDEMIP_DAD_STATE_WAIT);
+}
+
 // The slot holding @p addr, or IDEMIP_DAD_NONE.
 static uint8_t dad_find_addr(uint8_t *work, const uint8_t *addr)
 {
     for (uint8_t i = 0; i < DAD_ENTRIES; i++)
     {
         const DadEntry *e = DAD_AT(work, i);
-        if (e->used && dad_addr_eq(e->addr, addr))
+        if (e->state != IDEMIP_DAD_STATE_FREE && dad_addr_eq(e->addr, addr))
         {
             return i;
         }
@@ -194,7 +203,7 @@ static uint8_t dad_free_slot(uint8_t *work)
 {
     for (uint8_t i = 0; i < DAD_ENTRIES; i++)
     {
-        if (!DAD_AT(work, i)->used)
+        if (DAD_AT(work, i)->state == IDEMIP_DAD_STATE_FREE)
         {
             return i;
         }
@@ -222,6 +231,7 @@ static void dad_clear_results(DadIo *io)
     io->duplicate = EMBED_FALSE;
     io->disable_ip = EMBED_FALSE;
     io->tentative = EMBED_FALSE;
+    io->optimistic = EMBED_FALSE;
 }
 
 // One entry, into the result members of the operand block. target and solicited are what sec 5.4.2
@@ -237,6 +247,7 @@ static void dad_publish(uint8_t *work, uint8_t index)
     io->state = e->state;
     io->sent = e->sent;
     io->received = e->received;
+    io->optimistic = (embed_bool)(e->optimistic && dad_running(e->state));
     dad_solicited(io->solicited, e->addr);
 }
 
@@ -271,19 +282,12 @@ static void dad_announce(uint8_t *work, uint8_t index, IdemIpMs now)
 }
 #endif
 
-// An entry with no deadline left to fire: no address, a duplicate, or a unique address with no RFC
-// 9131 advertisement still owed.
+// An entry in use with no deadline left to fire: a duplicate, or a unique address with no RFC 9131
+// advertisement still owed.
 static embed_bool dad_settled(const DadEntry *e)
 {
     const embed_bool owed =
         (embed_bool)(e->announced != 0u && e->announced < (uint8_t)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT);
-    // Not measured on the FREE test: idemip_dad_start puts an entry in DELAY or UNIQUE as it takes it,
-    // so an entry in use is never FREE. It is written because the switch in dad_fire has no case for a
-    // state where no detection runs.
-    if (e->state == IDEMIP_DAD_STATE_FREE) // GCOVR_EXCL_BR_LINE
-    {
-        return EMBED_TRUE; // GCOVR_EXCL_LINE
-    }
     return (embed_bool)(e->state == IDEMIP_DAD_STATE_DUPLICATE || (e->state == IDEMIP_DAD_STATE_UNIQUE && !owed));
 }
 
@@ -291,7 +295,9 @@ static embed_bool dad_settled(const DadEntry *e)
 // within RetransTimer milliseconds after having sent DupAddrDetectTransmits Neighbor Solicitations",
 // after which the address "may be assigned to an interface". RFC 9131 sec 6.1.2: without Optimistic
 // DAD, the first advertisement "SHOULD be sent as soon as" "An address changes the state from tentative
-// to preferred", and it is for "a new global IPv6 address", so a link-local address sends none.
+// to preferred", and it is for "a new global IPv6 address", so a link-local address sends none. An
+// optimistic address began its advertisements with its first solicitation, so it sends here only the
+// ones it still owes.
 static void dad_pass(uint8_t *work, uint8_t index, IdemIpMs now)
 {
     DadEntry *e = DAD_AT(work, index);
@@ -299,7 +305,7 @@ static void dad_pass(uint8_t *work, uint8_t index, IdemIpMs now)
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &e->deadline, .count = 0u);
     DAD_IO(work)->unique = EMBED_TRUE;
 #if IDEMIP_ENABLE_ND6_GRATUITOUS_NA
-    if (!dad_is_link_local(e->addr))
+    if (!dad_is_link_local(e->addr) && e->announced < (uint8_t)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT)
     {
         dad_announce(work, index, now);
     }
@@ -328,6 +334,17 @@ static void dad_send(uint8_t *work, uint8_t index, IdemIpMs now)
     }
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &e->deadline,
                .count = now + (IdemIpMs)e->retrans_ms);
+#if IDEMIP_ENABLE_ND6_GRATUITOUS_NA && IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD
+    // RFC 9131 sec 6.1.2 sends the first advertisement when "A new Optimistic Address is assigned to
+    // the node interface", and "These advertisements MUST be separated by at least RetransTimer
+    // seconds." The solicitations of RFC 4429 run RetransTimer apart from that same moment, so each
+    // owed advertisement goes with one. The deadline stays the solicitation's.
+    if (e->optimistic && !dad_is_link_local(e->addr) && e->announced < (uint8_t)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT)
+    {
+        io->send_na = EMBED_TRUE;
+        e->announced++;
+    }
+#endif
 #if IDEMIP_ENABLE_ND6_ENHANCED_DAD
     uint8_t *const nonce = e->nonces[e->next];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = nonce, .at = io->tick_args.nonce, .size = IDEMIP_DAD_NONCE_LEN);
@@ -400,7 +417,7 @@ static void dad_fire(uint8_t *work)
     for (uint8_t i = 0; i < DAD_ENTRIES; i++)
     {
         const DadEntry *e = DAD_AT(work, i);
-        if (!e->used || dad_settled(e) ||
+        if (e->state == IDEMIP_DAD_STATE_FREE || dad_settled(e) ||
             !dad_due(now, EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &e->deadline)))
         {
             continue;
@@ -538,6 +555,13 @@ void idemip_dad_start(uint8_t *work)
     {
         return;
     }
+#if !IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD
+    // A build without RFC 4429 holds no Optimistic Address, so it refuses to open one.
+    if (io->start_args.optimistic)
+    {
+        return;
+    }
+#endif
     if (dad_find_addr(work, io->start_args.addr) != (uint8_t)IDEMIP_DAD_NONE)
     {
         return;
@@ -566,7 +590,7 @@ void idemip_dad_start(uint8_t *work)
     e->next = 0u;
 #endif
     e->hw_derived = io->start_args.hw_derived;
-    e->used = EMBED_TRUE;
+    e->optimistic = io->start_args.optimistic;
     const IdemIpMs start = idemip_ms_extend(&DAD_CTX(work)->tick_ms, &DAD_CTX(work)->tick_hi, io->start_args.now_ms);
     if (ctx->cfg->transmits == 0u)
     {
@@ -576,9 +600,10 @@ void idemip_dad_start(uint8_t *work)
     {
         e->state = IDEMIP_DAD_STATE_DELAY;
         // sec 5.4.2 draws the delay "between 0 and MAX_RTR_SOLICITATION_DELAY"; without one the
-        // first solicitation is due on the next tick.
+        // first solicitation is due on the next tick. RFC 4429 sec 3.3: "The host SHOULD NOT delay
+        // before sending Neighbor Solicitation messages" for an Optimistic Address.
         EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &e->deadline,
-                   .count = io->start_args.delay
+                   .count = (io->start_args.delay && !e->optimistic)
                                 ? start + (IdemIpMs)dad_draw(io->start_args.rand,
                                                              (uint32_t)IDEMIP_ND6_MAX_RTR_SOLICITATION_DELAY_MS)
                                 : start);
@@ -630,8 +655,7 @@ void idemip_dad_find(uint8_t *work)
         return;
     }
     dad_publish(work, index);
-    io->tentative = (embed_bool)(io->state == IDEMIP_DAD_STATE_DELAY || io->state == IDEMIP_DAD_STATE_PROBING ||
-                                 io->state == IDEMIP_DAD_STATE_WAIT);
+    io->tentative = (embed_bool)(dad_running(io->state) && !io->optimistic);
     io->status = IDEMIP_OK;
 }
 
@@ -640,6 +664,10 @@ void idemip_dad_find(uint8_t *work)
 // "If the target address is tentative, and the source address is a unicast address, the solicitation's
 // sender is performing address resolution on the target; the solicitation should be silently ignored."
 // A node "MUST NOT respond to a Neighbor Solicitation for a tentative address" in any case.
+//
+// RFC 4429 sec 3.3 runs the same two tests on an Optimistic Address: "Receipt of such an NS indicates
+// that the address is a duplicate", and the address is deconfigured as a tentative one is. A
+// solicitation from a unicast address gets a reply with O=0, which optimistic true reports.
 void idemip_dad_ns_in(uint8_t *work)
 {
     if (!work)
@@ -659,10 +687,9 @@ void idemip_dad_ns_in(uint8_t *work)
         io->status = IDEMIP_OK;
         return;
     }
-    IdemIpDadState state = DAD_AT(work, index)->state;
-    embed_bool tentative = (embed_bool)(state == IDEMIP_DAD_STATE_DELAY || state == IDEMIP_DAD_STATE_PROBING ||
-                                        state == IDEMIP_DAD_STATE_WAIT);
-    if (tentative && io->ns_in_args.unspecified)
+    const embed_bool running = dad_running(DAD_AT(work, index)->state);
+    const embed_bool optimistic = (embed_bool)(running && DAD_AT(work, index)->optimistic);
+    if (running && io->ns_in_args.unspecified)
     {
 #if IDEMIP_ENABLE_ND6_ENHANCED_DAD
         // RFC 7527 sec 4.2: a solicitation that carries a nonce this entry sent is its own come back,
@@ -686,13 +713,16 @@ void idemip_dad_ns_in(uint8_t *work)
 #endif
     }
     dad_publish(work, index);
-    io->tentative = tentative;
+    io->tentative = (embed_bool)(running && !optimistic);
+    io->optimistic = optimistic;
     io->status = IDEMIP_OK;
 }
 
 // sec 5.4.4 (1): "If the target address is tentative, the tentative address is not unique." Case 2, a
 // target matching an assigned address, is "beyond the scope of this document", and case 3 is
-// RFC 4861's, which tentative false reports.
+// RFC 4861's, which tentative false reports. RFC 4429 sec 4.2 treats an Optimistic Address the same
+// way: "When an NA is received from the collidee defending the address, the ON immediately stops using
+// the address and deconfigures it."
 void idemip_dad_na_in(uint8_t *work)
 {
     if (!work)
@@ -712,15 +742,15 @@ void idemip_dad_na_in(uint8_t *work)
         io->status = IDEMIP_OK;
         return;
     }
-    IdemIpDadState state = DAD_AT(work, index)->state;
-    embed_bool tentative = (embed_bool)(state == IDEMIP_DAD_STATE_DELAY || state == IDEMIP_DAD_STATE_PROBING ||
-                                        state == IDEMIP_DAD_STATE_WAIT);
-    if (tentative)
+    const embed_bool running = dad_running(DAD_AT(work, index)->state);
+    const embed_bool optimistic = (embed_bool)(running && DAD_AT(work, index)->optimistic);
+    if (running)
     {
         dad_fail(work, index);
     }
     dad_publish(work, index);
-    io->tentative = tentative;
+    io->tentative = (embed_bool)(running && !optimistic);
+    io->optimistic = optimistic;
     io->status = IDEMIP_OK;
 }
 

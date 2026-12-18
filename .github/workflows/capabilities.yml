@@ -124,6 +124,7 @@ jobs:
           -DIDEMIP_ENABLE_ICMP_MULTIPART=OFF
           -DIDEMIP_ENABLE_UDP_ZERO_CKSUM=OFF
           -DIDEMIP_ENABLE_TCP_EFF_MSS=OFF
+          -DIDEMIP_ENABLE_ND6_OPTIMISTIC_DAD=OFF
 
       - name: Build
         run: cmake --build build

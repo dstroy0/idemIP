@@ -1421,3 +1421,149 @@ void test_the_counts_of_a_link_that_keeps_looping_hold_at_their_ceilings(void)
     }
 }
 #endif
+
+// --- RFC 4429, the Optimistic Address ----------------------------------------------
+
+static void start_optimistic(uint8_t *w, const uint8_t *addr, const IdemIpDadCfg *cfg)
+{
+    bind_cfg(w, cfg);
+    IO(w)->start_args.optimistic = EMBED_TRUE;
+    start_at(w, addr, 0u, EMBED_TRUE, EMBED_FALSE, 1000u, 0xFFFFFFFFu);
+}
+
+// sec 3.3: "A host MAY choose to configure a new address as an Optimistic Address." A build without
+// RFC 4429 holds no such address and refuses it.
+void test_start_takes_an_optimistic_address_only_with_rfc_4429(void)
+{
+    start_optimistic(work_a, g_global, &g_cfg_one);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD ? IDEMIP_OK : IDEMIP_ERR, IO(work_a)->status);
+    TEST_ASSERT_EQUAL(IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD, IO(work_a)->optimistic);
+}
+
+#if IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD
+// sec 3.3: "The host SHOULD NOT delay before sending Neighbor Solicitation messages." The start asks
+// for the longest sec 5.4.2 delay, and the first tick still joins and solicits.
+void test_an_optimistic_address_solicits_without_the_delay(void)
+{
+    start_optimistic(work_a, g_global, &g_cfg_one);
+    tick_at(work_a, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->send_ns, "an optimistic address waited out the sec 5.4.2 delay");
+    TEST_ASSERT_TRUE(IO(work_a)->join);
+    TEST_ASSERT_TRUE(IO(work_a)->optimistic);
+}
+
+// sec 3.3: "The node MUST reply to a Neighbor Solicitation for an Optimistic Address from a unicast
+// address, but the reply MUST have the Override flag cleared (O=0)." So the address is not tentative,
+// and it is not a duplicate.
+void test_a_solicitation_from_a_unicast_source_for_an_optimistic_address_is_answered(void)
+{
+    start_optimistic(work_a, g_global, &g_cfg_one);
+    tick_at(work_a, 0u);
+    ns_in(work_a, g_global, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->tentative, "an optimistic address was held as tentative");
+    TEST_ASSERT_TRUE(IO(work_a)->optimistic);
+    TEST_ASSERT_FALSE(IO(work_a)->duplicate);
+}
+
+// sec 3.3: "The node MUST NOT reply to a Neighbor Solicitation for an Optimistic Address from the
+// unspecified address. Receipt of such an NS indicates that the address is a duplicate".
+void test_a_solicitation_from_the_unspecified_address_for_an_optimistic_address_is_a_duplicate(void)
+{
+    start_optimistic(work_a, g_global, &g_cfg_one);
+    ns_in(work_a, g_global, EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_TRUE(IO(work_a)->duplicate);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->optimistic, "the answer did not say the address was optimistic");
+    TEST_ASSERT_FALSE(IO(work_a)->tentative);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DAD_STATE_DUPLICATE, IO(work_a)->state);
+}
+
+// sec 4.2: "When an NA is received from the collidee defending the address, the ON immediately stops
+// using the address and deconfigures it."
+void test_an_advertisement_for_an_optimistic_address_is_a_duplicate(void)
+{
+    start_optimistic(work_a, g_global, &g_cfg_one);
+    tick_at(work_a, 0u);
+    na_in(work_a, g_global);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_TRUE(IO(work_a)->duplicate);
+    TEST_ASSERT_TRUE(IO(work_a)->optimistic);
+    TEST_ASSERT_FALSE(IO(work_a)->tentative);
+}
+
+// sec 3.3: "When DAD completes for an Optimistic Address, the address is no longer Optimistic".
+void test_an_optimistic_address_stops_being_optimistic_when_the_procedure_ends(void)
+{
+    start_optimistic(work_a, g_ll_other, &g_cfg_one);
+    IO(work_a)->addr_args.addr = g_ll_other;
+    Dad.find(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->optimistic);
+    TEST_ASSERT_FALSE(IO(work_a)->tentative);
+    tick_at(work_a, 0u);
+    tick_at(work_a, 1000u);
+    TEST_ASSERT_TRUE(IO(work_a)->unique);
+    TEST_ASSERT_FALSE(IO(work_a)->optimistic);
+    Dad.find(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->optimistic);
+    TEST_ASSERT_FALSE(IO(work_a)->tentative);
+}
+
+#if IDEMIP_ENABLE_ND6_GRATUITOUS_NA
+// RFC 9131 sec 6.1.2: the first advertisement goes when "A new Optimistic Address is assigned to the
+// node interface", and the next ones RetransTimer apart, so each goes with a solicitation. The pass
+// sends the ones still owed.
+void test_an_optimistic_global_address_announces_itself_with_its_solicitations(void)
+{
+    start_optimistic(work_a, g_global, &g_cfg_one);
+    tick_at(work_a, 0u);
+    TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->send_na, "the first advertisement did not come with the assignment");
+    TEST_ASSERT_TRUE(IO(work_a)->optimistic);
+    tick_at(work_a, 1000u);
+    TEST_ASSERT_TRUE(IO(work_a)->unique);
+    TEST_ASSERT_TRUE(IO(work_a)->send_na);
+    TEST_ASSERT_FALSE(IO(work_a)->optimistic);
+    for (uint8_t n = 2u; n < (uint8_t)IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT; n++)
+    {
+        tick_at(work_a, 1000u * n - 1u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
+        tick_at(work_a, 1000u * n);
+        TEST_ASSERT_TRUE(IO(work_a)->send_na);
+    }
+    tick_at(work_a, 1000000u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IO(work_a)->status, "an advertisement past MAX_NEIGHBOR_ADVERTISEMENT");
+}
+
+// More solicitations than MAX_NEIGHBOR_ADVERTISEMENT: the advertisements stop at that count, and the
+// pass sends none.
+void test_an_optimistic_address_sends_no_more_than_max_neighbor_advertisement(void)
+{
+    static const IdemIpDadCfg cfg_many = {(uint8_t)(IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT + 2u), EMBED_FALSE};
+    start_optimistic(work_a, g_global, &cfg_many);
+    uint8_t announced = 0u;
+    for (uint8_t k = 0u; k < cfg_many.transmits; k++)
+    {
+        tick_at(work_a, 1000u * k);
+        TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+        announced = (uint8_t)(announced + (IO(work_a)->send_na ? 1u : 0u));
+    }
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT, announced);
+    tick_at(work_a, 1000u * cfg_many.transmits);
+    TEST_ASSERT_TRUE(IO(work_a)->unique);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->send_na, "the pass sent an advertisement past the count");
+    tick_at(work_a, 1000000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
+}
+
+// RFC 9131 is for "a new global IPv6 address", so an optimistic link-local address sends none.
+void test_an_optimistic_link_local_address_does_not_announce_itself(void)
+{
+    start_optimistic(work_a, g_ll_other, &g_cfg_one);
+    tick_at(work_a, 0u);
+    TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+    TEST_ASSERT_FALSE(IO(work_a)->send_na);
+}
+#endif
+#endif

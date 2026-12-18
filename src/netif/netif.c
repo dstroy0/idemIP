@@ -241,10 +241,12 @@ static IdemIpMs netif_deadline(IdemIpMs now, uint32_t lifetime_s)
 
 // RFC 4862 sec 5.4.5: a duplicate address "MUST NOT be assigned to an interface". sec 5.4: a
 // tentative one "is not considered 'assigned to an interface' in the traditional sense", and only
-// the sec 5.4.3 Target Address match may see it.
+// the sec 5.4.3 Target Address match may see it. RFC 4429 sec 1.3 makes an Optimistic one "assigned
+// to an interface and available for use".
 static embed_bool netif_addr6_assigned(uint8_t state, embed_bool tentative)
 {
-    if (state == (uint8_t)IDEMIP_NETIF_ADDR6_PREFERRED || state == (uint8_t)IDEMIP_NETIF_ADDR6_DEPRECATED)
+    if (state == (uint8_t)IDEMIP_NETIF_ADDR6_PREFERRED || state == (uint8_t)IDEMIP_NETIF_ADDR6_DEPRECATED ||
+        state == (uint8_t)IDEMIP_NETIF_ADDR6_OPTIMISTIC)
     {
         return EMBED_TRUE;
     }
@@ -674,10 +676,17 @@ void idemip_netif_add_addr6(uint8_t *work)
     io->status = IDEMIP_ERR;
     if (NETIF_CTX(work)->ready != NETIF_READY || io->addr6_args.index >= IDEMIP_NETIF_COUNT ||
         io->addr6_args.addr == NULL || io->addr6_args.state == IDEMIP_NETIF_ADDR6_INVALID ||
-        io->addr6_args.state > IDEMIP_NETIF_ADDR6_DUPLICATE || io->addr6_args.valid_s < io->addr6_args.preferred_s)
+        io->addr6_args.state > IDEMIP_NETIF_ADDR6_OPTIMISTIC || io->addr6_args.valid_s < io->addr6_args.preferred_s)
     {
         return;
     }
+#if !IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD
+    // A build without RFC 4429 holds no Optimistic Address.
+    if (io->addr6_args.state == IDEMIP_NETIF_ADDR6_OPTIMISTIC)
+    {
+        return;
+    }
+#endif
     const NetifEntry *entry = NETIF_AT(work, io->addr6_args.index);
     if (entry->phy == NULL || netif_addr6_barred(io->addr6_args.addr, entry->flags))
     {

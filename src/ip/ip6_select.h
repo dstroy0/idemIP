@@ -84,7 +84,9 @@ EMBED_BEGIN_DECLS
  * @var Ip6SelectSourceArgs::addr       IDEMIP_IP6_ADDR_LEN octets, copied into the borrow
  * @var Ip6SelectSourceArgs::zone       its RFC 4007 sec 6 zone index, or IDEMIP_IP6_ZONE_DEFAULT
  * @var Ip6SelectSourceArgs::netif      the interface it is assigned to (Rule 5)
- * @var Ip6SelectSourceArgs::deprecated the RFC 4862 state Rule 3 reads
+ * @var Ip6SelectSourceArgs::deprecated the RFC 4862 state Rule 3 reads. An RFC 4429 Optimistic
+ *                                      address sets it too, since sec 2.1 says to "treat an address
+ *                                      in state Optimistic as if it were in state Deprecated"
  * @var Ip6SelectSourceArgs::temporary  the RFC 4941 kind Rule 7 reads
  * @var Ip6SelectSourceArgs::home       a home address (Rule 4)
  * @var Ip6SelectSourceArgs::care_of    a care-of address; both flags set is the "simultaneously"

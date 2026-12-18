@@ -1948,7 +1948,8 @@ static DispatchDest d_ip6_dest(uint8_t *work, const uint8_t *dst, const uint8_t 
         // RFC 4862 sec 5.4: packets addressed to a tentative address "should be silently discarded",
         // and sec 5.4.5 bars a duplicate one from being assigned at all, so neither is this host's
         // for delivery. The sec 5.4.3 Target Address match is the one that wants a tentative address,
-        // and it is not this path.
+        // and it is not this path. An RFC 4429 Optimistic Address is "assigned to an interface and
+        // available for use" (sec 1.3), so this path delivers to it.
         IDEMIP_NETIF_IO(ctx->netif)->addr6_args.tentative = EMBED_FALSE;
         Netif.find_addr6(ctx->netif);
         if (IDEMIP_NETIF_IO(ctx->netif)->status == IDEMIP_OK)

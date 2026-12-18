@@ -667,6 +667,16 @@ EMBED_STATIC_ASSERT(IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT >= 1u && IDEMIP_ND6_MA
 #define IDEMIP_ENABLE_ND6_ENHANCED_DAD 1
 #endif
 /**
+ * @brief RFC 4429, Optimistic Duplicate Address Detection (DAD) for IPv6: 1 on, 0 off.
+ *
+ * sec 3.3: "A host MAY choose to configure a new address as an Optimistic Address." An Optimistic
+ * address "is assigned to an interface and available for use, subject to restrictions, while its
+ * uniqueness on a link is being verified" (sec 1.3). With 0, Dad.start and Netif.add_addr6 refuse it.
+ */
+#ifndef IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD
+#define IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD 1
+#endif
+/**
  * @brief RFC 3971 sec 5.3.2, the octets of the Nonce field of a Nonce option.
  *
  * The Nonce is "A field containing a random number selected by the sender of the solicitation message.

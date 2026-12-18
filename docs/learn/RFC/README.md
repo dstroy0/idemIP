@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-149 documents.
+150 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -96,6 +96,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [4303](rfc4303.txt) | IP Encapsulating Security Payload (ESP) |
 | [4343](rfc4343.txt) | Domain Name System (DNS) Case Insensitivity Clarification |
 | [4361](rfc4361.txt) | Node-specific Client Identifiers for Dynamic Host Configuration Protocol Version Four (DHCPv4) |
+| [4429](rfc4429.txt) | Optimistic Duplicate Address Detection (DAD) for IPv6 |
 | [4443](rfc4443.txt) | Internet Control Message Protocol (ICMPv6) for the Internet Protocol Version 6 (IPv6) Specification |
 | [4632](rfc4632.txt) | Classless Inter-domain Routing (CIDR): The Internet Address Assignment and Aggregation Plan |
 | [4821](rfc4821.txt) | Packetization Layer Path MTU Discovery |
