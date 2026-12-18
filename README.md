@@ -145,6 +145,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_ND6_ENHANCED_DAD`  | ON      | Enhanced Duplicate Address Detection (RFC 7527)                                                                                                                       |
 | `IDEMIP_ENABLE_ND6_SOURCE_ROUTER` | ON      | First-Hop Router Selection by Hosts in a Multi-Prefix Network (RFC 8028)                                                                                              |
 | `IDEMIP_ENABLE_DHCP4_V6ONLY`      | ON      | IPv6-Only Preferred Option for DHCPv4 (RFC 8925)                                                                                                                      |
+| `IDEMIP_ENABLE_TCP_PRR`           | ON      | Proportional Rate Reduction (PRR) (RFC 9937)                                                                                                                          |
 
 A build with no compile definitions gives the values in a header, `idemip_capabilities.h`, on its
 include path. The Arduino IDE builds a library that way. `idemip_config.h` reads the header before
@@ -191,7 +192,8 @@ Neighbor Discovery (RFC 4861) with Default Router Preferences and More-Specific 
 Packet-Loss Resiliency for Router Solicitations (RFC 7559), Neighbor Unreachability Detection Is Too Impatient (RFC 7048) and First-Hop Router Selection by Hosts in a Multi-Prefix Network (RFC 8028), Duplicate Address Detection (RFC 4862 sec 5.4) with Gratuitous Neighbor Discovery: Creating Neighbor Cache Entries on First-Hop Routers (RFC 9131) and Enhanced Duplicate Address Detection (RFC 7527), SLAAC (RFC 4862 sec 5.3), the RDNSS option (RFC 8106), MLD (RFC 2710), and DHCPv6 (RFC 8415).
 
 **Transport.** TCP (RFC 9293) — SEGMENT ARRIVES of sec 3.10.7, the send path with its timers and
-windows, the transmission control blocks and queues, and RFC 6528 initial sequence numbers. UDP
+windows with Proportional Rate Reduction (PRR) (RFC 9937), the transmission control blocks and
+queues, and RFC 6528 initial sequence numbers. UDP
 (RFC 768), UDP-Lite (RFC 3828), raw bindings on an IP protocol number, and a stub resolver
 (RFC 1035) with DNS over TCP (RFC 7766) and EDNS(0) (RFC 6891).
 

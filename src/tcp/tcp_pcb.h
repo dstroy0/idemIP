@@ -242,6 +242,12 @@ typedef struct
 #define IDEMIP_TCP_CTL_ECN_RECOVER_SET (1u << 12)
 
 /**
+ * @brief The RFC 9937 ACK record, @ref TcpPcbCtl::prr_cur_una and @ref TcpPcbCtl::prr_cur_sacked,
+ * holds the state that an ACK left.
+ */
+#define IDEMIP_TCP_CTL_PRR_SEEN (1u << 13)
+
+/**
  * @brief The estimator, congestion, option and keepalive state of one TCB.
  *
  * Everything a connection carries that RFC 9293 sec 3.3.1 does not name, each field from the RFC that
@@ -320,6 +326,17 @@ typedef struct
  * @var TcpPcbCtl::sack_right    RFC 2018 sec 3 "Right Edge of Block", one per block
  * @var TcpPcbCtl::mss           the RFC 9293 sec 3.7.1 send MSS this connection settled on
  * @var TcpPcbCtl::rcv_ann_wnd   the receive window last announced in a Window field
+ * @var TcpPcbCtl::prr_recover_fs RFC 9937 sec 3 RecoverFS, "The number of bytes the sender estimates
+ *                               might possibly be delivered over the course of the current PRR
+ *                               episode"
+ * @var TcpPcbCtl::prr_delivered RFC 9937 sec 6.1 prr_delivered, "Total bytes delivered in recovery"
+ * @var TcpPcbCtl::prr_out       RFC 9937 sec 6.1 prr_out, "Total bytes sent in recovery"
+ * @var TcpPcbCtl::prr_lost_end  the octet after the highest octet that RFC 6675 IsLost () marked, as
+ *                               of the last ACK of the recovery. A rise is a further loss.
+ * @var TcpPcbCtl::prr_prev_una  SND.UNA after the ACK before the one in @ref TcpPcbCtl::prr_cur_una
+ * @var TcpPcbCtl::prr_prev_sacked the SACKed octets above @ref TcpPcbCtl::prr_prev_una then
+ * @var TcpPcbCtl::prr_cur_una   SND.UNA after the last ACK that a congestion entry saw
+ * @var TcpPcbCtl::prr_cur_sacked the SACKed octets above @ref TcpPcbCtl::prr_cur_una then
  * @var TcpPcbCtl::flags         the connection's option bits
  * @var TcpPcbCtl::snd_scale     RFC 7323 sec 2.2 Snd.Wind.Shift, applied to an incoming Window field
  * @var TcpPcbCtl::rcv_scale     RFC 7323 sec 2.2 Rcv.Wind.Shift, applied to an outgoing one
@@ -373,6 +390,16 @@ typedef struct
     uint32_t sack_left[IDEMIP_TCP_SACK_BLOCKS_MAX];
     uint32_t sack_right[IDEMIP_TCP_SACK_BLOCKS_MAX];
     uint32_t rcv_ann_wnd;
+#if IDEMIP_ENABLE_TCP_PRR
+    uint32_t prr_recover_fs;
+    uint32_t prr_delivered;
+    uint32_t prr_out;
+    uint32_t prr_lost_end;
+    uint32_t prr_prev_una;
+    uint32_t prr_prev_sacked;
+    uint32_t prr_cur_una;
+    uint32_t prr_cur_sacked;
+#endif
     uint16_t mss;
     uint16_t flags;
     uint16_t delack_ms;

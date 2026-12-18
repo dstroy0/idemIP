@@ -1451,6 +1451,18 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 
 /**
+ * @brief RFC 9937 Proportional Rate Reduction: 1 on, 0 off.
+ *
+ * RFC 9937 sec 5 states PRR as a modification to the RFC 6675 recovery, and "It is most accurate with
+ * SACK [RFC2018]". PRR sets cwnd on each ACK of an RFC 6675 recovery, and cwnd goes to ssthresh at its
+ * end. A connection without SACK keeps RFC 6582. With 0, cwnd is ssthresh through the whole recovery,
+ * as RFC 6675 step (4.2) sets it.
+ */
+#ifndef IDEMIP_ENABLE_TCP_PRR
+#define IDEMIP_ENABLE_TCP_PRR 1
+#endif
+
+/**
  * @brief The addresses and routes one DHCPv4 message reports.
  *
  * RFC 2132 sec 3.8 and sec 8.3 list servers "in order of preference", so the client keeps the first
@@ -2040,9 +2052,11 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 #endif
 // The region also carries tcp_pcb.h's operand block, which is 512 octets, the context 8 behind it.
 // The block holds one whole TCB's worth of fields, load and store copying the RFC 9293 sec 3.3.1
-// variables, the sec 3.3.2 state and the estimator and congestion state through it.
+// variables, the sec 3.3.2 state and the estimator and congestion state through it. The RFC 9937
+// state of IDEMIP_ENABLE_TCP_PRR adds 32 octets to each TCP operand block.
+#define IDEMIP_TCP_PRR_BYTES (32u * IDEMIP_ENABLE_TCP_PRR)
 #ifndef IDEMIP_TCP_PCB_CTX_BYTES
-#define IDEMIP_TCP_PCB_CTX_BYTES 520u
+#define IDEMIP_TCP_PCB_CTX_BYTES (520u + IDEMIP_TCP_PRR_BYTES)
 #endif
 #define IDEMIP_TCP_PCB_BORROW                                                                                          \
     (IDEMIP_TCP_PCB_CTX_BYTES + (IDEMIP_TCP_PCBS << IDEMIP_TCP_PCB_ENTRY_SHIFT) +                                      \
@@ -2057,7 +2071,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // 8-octet pointers. The context behind it is the mark clear leaves and RFC 5961 sec 7's challenge-ACK
 // counter with the millisecond its window opened at, 12 more.
 #ifndef IDEMIP_TCP_IN_CTX_BYTES
-#define IDEMIP_TCP_IN_CTX_BYTES 408u
+#define IDEMIP_TCP_IN_CTX_BYTES (408u + IDEMIP_TCP_PRR_BYTES)
 #endif
 #define IDEMIP_TCP_IN_BORROW (IDEMIP_TCP_IN_CTX_BYTES)
 
@@ -2067,7 +2081,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // takes, one whole TCB's worth of sec 3.3.1 variables and control state, and what the call reports:
 // 432 octets on a target with 8-octet pointers. The context behind it is the mark clear leaves.
 #ifndef IDEMIP_TCP_OUT_CTX_BYTES
-#define IDEMIP_TCP_OUT_CTX_BYTES 440u
+#define IDEMIP_TCP_OUT_CTX_BYTES (440u + IDEMIP_TCP_PRR_BYTES)
 #endif
 #define IDEMIP_TCP_OUT_BORROW (IDEMIP_TCP_OUT_CTX_BYTES)
 

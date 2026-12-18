@@ -1092,13 +1092,174 @@ static void tcp_out_sack_rescue(TcpOutIo *io, const TcpOutBoard *board, uint32_t
     io->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RESCUE_SET;
 }
 
+#if IDEMIP_ENABLE_TCP_PRR
+// --- RFC 9937, Proportional Rate Reduction ----------------------------------
+
+// The SACKed octets of the scoreboard. tcp_in keeps the ranges disjoint.
+static uint32_t tcp_out_board_sacked(const TcpOutBoard *board)
+{
+    uint32_t sacked = 0u;
+    for (uint8_t i = 0u; i < board->count; i++)
+    {
+        sacked += board->hi[i] - board->lo[i];
+    }
+    return sacked;
+}
+
+// The offset of the octet after the highest hole that IsLost () marks, or 0 when it marks none. IsLost
+// () counts the ranges above an octet, so a hole that it marks has each lower hole marked too.
+static uint32_t tcp_out_lost_end(const TcpOutBoard *board, uint32_t smss)
+{
+    uint32_t lost_end = 0u;
+    uint32_t at = 0u;
+    while (at < board->top)
+    {
+        uint32_t next = 0u;
+        const uint32_t end = tcp_out_hole_end(board, at, &next);
+        if (end > at && tcp_out_lost(board, at, smss))
+        {
+            lost_end = end;
+        }
+        at = next;
+    }
+    return lost_end;
+}
+
+// RFC 9937 sec 6.2: "With SACK, DeliveredData can be computed precisely as the change in SND.UNA, plus
+// the signed change in quantity of data marked SACKed in the scoreboard." This is that sum between the
+// two states of the ACK record, floored at zero.
+static uint32_t tcp_out_prr_delta(const TcpOutIo *io)
+{
+    const uint64_t gain = (uint64_t)(io->ctl.prr_cur_una - io->ctl.prr_prev_una) + (uint64_t)io->ctl.prr_cur_sacked;
+    // Explicit cast narrows the difference: SND.UNA moves less than 2^31 octets, and the SACKed octets
+    // fit the flight.
+    return (gain > (uint64_t)io->ctl.prr_prev_sacked) ? (uint32_t)(gain - (uint64_t)io->ctl.prr_prev_sacked) : 0u;
+}
+
+// The ACK record. Each congestion entry calls this, so the first one on an ACK moves the record, and a
+// later one on the same ACK finds no change. The return is DeliveredData for the first one, else 0.
+static uint32_t tcp_out_prr_track(TcpOutIo *io, const TcpOutBoard *board)
+{
+    const uint32_t sacked = tcp_out_board_sacked(board);
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_PRR_SEEN) == 0u)
+    {
+        io->ctl.prr_prev_una = io->vars.snd_una;
+        io->ctl.prr_prev_sacked = sacked;
+        io->ctl.prr_cur_una = io->vars.snd_una;
+        io->ctl.prr_cur_sacked = sacked;
+        io->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_PRR_SEEN;
+        return 0u;
+    }
+    if (io->vars.snd_una == io->ctl.prr_cur_una && sacked == io->ctl.prr_cur_sacked)
+    {
+        return 0u;
+    }
+    io->ctl.prr_prev_una = io->ctl.prr_cur_una;
+    io->ctl.prr_prev_sacked = io->ctl.prr_cur_sacked;
+    io->ctl.prr_cur_una = io->vars.snd_una;
+    io->ctl.prr_cur_sacked = sacked;
+    return tcp_out_prr_delta(io);
+}
+
+// RFC 9937 sec 6.2, SndCnt and cwnd for one ACK. "if (inflight > ssthresh) { // Proportional Rate
+// Reduction", and "} else { // PRR-CRB by default", with PRR-SSRB "when recovery is making good
+// progress". The first ACK forces one segment: "Force a fast retransmit upon entering recovery".
+static void tcp_out_prr_step(TcpOutIo *io, uint32_t delivered, uint32_t inflight, embed_bool safe)
+{
+    const uint64_t smss = (uint64_t)io->timer_args.smss;
+    const uint64_t ssthresh = (uint64_t)io->ctl.ssthresh;
+    const uint64_t prr_out = (uint64_t)io->ctl.prr_out;
+    io->ctl.prr_delivered += delivered;
+    const uint64_t prr_delivered = (uint64_t)io->ctl.prr_delivered;
+    uint64_t snd_cnt = 0u;
+    if ((uint64_t)inflight > ssthresh && io->ctl.prr_recover_fs != 0u)
+    {
+        // "out = DIV_ROUND_UP(prr_delivered * ssthresh, RecoverFS)", and "SndCnt = out - prr_out"
+        const uint64_t fs = (uint64_t)io->ctl.prr_recover_fs;
+        const uint64_t out = ((prr_delivered * ssthresh) + fs - 1u) / fs;
+        snd_cnt = (out > prr_out) ? (out - prr_out) : 0u;
+    }
+    else
+    {
+        // "SndCnt = MAX(prr_delivered - prr_out, DeliveredData)"
+        const uint64_t ahead = (prr_delivered > prr_out) ? (prr_delivered - prr_out) : 0u;
+        snd_cnt = (ahead > (uint64_t)delivered) ? ahead : (uint64_t)delivered;
+        if (safe)
+        {
+            snd_cnt += smss; // "SndCnt += SMSS"
+        }
+        // "SndCnt = MIN(ssthresh - inflight, SndCnt)"
+        const uint64_t room = (ssthresh > (uint64_t)inflight) ? (ssthresh - (uint64_t)inflight) : 0u;
+        snd_cnt = (room < snd_cnt) ? room : snd_cnt;
+    }
+    if (prr_out == 0u && snd_cnt == 0u)
+    {
+        snd_cnt = smss;
+    }
+    // "cwnd = inflight + SndCnt", held to the 32-bit window.
+    const uint64_t cwnd = (uint64_t)inflight + snd_cnt;
+    // Explicit cast narrows the window, which the test before it holds at or below 0xFFFFFFFF.
+    io->ctl.cwnd = (cwnd > 0xFFFFFFFFull) ? 0xFFFFFFFFu : (uint32_t)cwnd;
+}
+
+// RFC 9937 sec 6.1 at the start of a recovery, then sec 6.2 on the ACK that starts it. RecoverFS is
+// "inflight, the bytes cumulatively acknowledged in the ACK triggering recovery, the bytes SACKed in the
+// ACK triggering recovery, and the bytes between SND.UNA and SND.NXT that have been marked lost". That
+// sum is the unSACKed octets from SND.UNA to SND.NXT before the ACK, which the record holds. The ACK
+// shows a loss, so it is not a SafeACK.
+static void tcp_out_prr_begin(TcpOutIo *io, const TcpOutBoard *board)
+{
+    const uint32_t smss = io->timer_args.smss;
+    io->ctl.prr_delivered = 0u;
+    io->ctl.prr_out = 0u;
+    const uint32_t before = io->vars.snd_nxt - io->ctl.prr_prev_una;
+    io->ctl.prr_recover_fs = (before > io->ctl.prr_prev_sacked) ? (before - io->ctl.prr_prev_sacked) : 0u;
+    io->ctl.prr_lost_end = io->vars.snd_una + tcp_out_lost_end(board, smss);
+    tcp_out_prr_step(io, tcp_out_prr_delta(io), tcp_out_pipe(board, 0u, smss), EMBED_FALSE);
+}
+
+// RFC 9937 sec 6.2 on each later ACK: "if (DeliveredData is 0) Return". inflight is the RFC 6675 pipe,
+// which the section permits. SafeACK holds when "SND.UNA advances and no further loss indicated", and
+// a further loss is a rise of the highest octet that IsLost () marks. Out of a recovery, and on a
+// connection without SACK, this moves the record alone.
+static void tcp_out_prr_ack(TcpOutIo *io)
+{
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) == 0u)
+    {
+        return;
+    }
+    const uint32_t smss = io->timer_args.smss;
+    TcpOutBoard board;
+    tcp_out_board_load(io, &board);
+    const uint32_t delivered = tcp_out_prr_track(io, &board);
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u || delivered == 0u)
+    {
+        return;
+    }
+    const uint32_t lost = tcp_out_lost_end(&board, smss);
+    const embed_bool further =
+        (lost != 0u && (int32_t)(io->vars.snd_una + lost - io->ctl.prr_lost_end) > 0) ? EMBED_TRUE : EMBED_FALSE;
+    if (further)
+    {
+        io->ctl.prr_lost_end = io->vars.snd_una + lost;
+    }
+    const embed_bool advanced = (io->ctl.prr_cur_una != io->ctl.prr_prev_una) ? EMBED_TRUE : EMBED_FALSE;
+    tcp_out_prr_step(io, delivered, tcp_out_pipe(&board, tcp_out_rxt_end(io), smss),
+                     (advanced && !further) ? EMBED_TRUE : EMBED_FALSE);
+}
+#endif
+
 // RFC 6675 sec 5, an ACK that is a duplicate acknowledgment by sec 2. "If the incoming ACK is a
 // duplicate acknowledgment per the definition in Section 2 (regardless of its status as a cumulative
 // acknowledgment), and the TCP is not currently in loss recovery, the TCP MUST increase DupAcks by one".
 // Step (3) is sack_next. Step (4.2) takes RFC 5681 equation (4), "ssthresh = max (FlightSize / 2,
-// 2*SMSS)", for both ssthresh and cwnd.
+// 2*SMSS)", for both ssthresh and cwnd. With IDEMIP_ENABLE_TCP_PRR, RFC 9937 sets cwnd in its place.
 static void tcp_out_sack_dupack(TcpOutIo *io)
 {
+#if IDEMIP_ENABLE_TCP_PRR
+    // RFC 9937 sec 6.2 runs "On every ACK starting or during fast recovery".
+    tcp_out_prr_ack(io);
+#endif
     if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u)
     {
         return;
@@ -1128,7 +1289,11 @@ static void tcp_out_sack_dupack(TcpOutIo *io)
     const uint32_t half = io->timer_args.flight >> 1;
     const uint32_t floor2 = smss << 1;
     io->ctl.ssthresh = (half > floor2) ? half : floor2;
+#if IDEMIP_ENABLE_TCP_PRR
+    tcp_out_prr_begin(io, &board);
+#else
     io->ctl.cwnd = io->ctl.ssthresh;
+#endif
     // (4.3) "Retransmit the first data segment presumed dropped -- the segment starting with sequence
     // number HighACK + 1. To prevent repeated retransmission of the same data or a premature rescue
     // retransmission, set both HighRxt and RescueRxt to the highest sequence number in the retransmitted
@@ -1141,6 +1306,9 @@ static void tcp_out_sack_dupack(TcpOutIo *io)
     io->ctl.high_rxt = io->vars.snd_una + len - 1u;
     io->ctl.rescue_rxt = io->ctl.high_rxt;
     io->res.fast_rtx = EMBED_TRUE;
+#if IDEMIP_ENABLE_TCP_PRR
+    io->ctl.prr_out += len; // RFC 9937 sec 6.3: "prr_out += (data sent)"
+#endif
     tcp_out_cwr_owed(io);
     tcp_out_pmtu_lost(io, EMBED_FALSE);
 }
@@ -1233,6 +1401,10 @@ void idemip_tcp_out_cc_recover(uint8_t *work)
         return;
     }
     io->status = IDEMIP_OK;
+#if IDEMIP_ENABLE_TCP_PRR
+    // RFC 9937 sec 6.2 on a partial ACK. On the ACK that ends the recovery, sec 6.4 sets cwnd below.
+    tcp_out_prr_ack(io);
+#endif
     if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u)
     {
         io->ctl.dupacks = 0u;
@@ -1242,12 +1414,17 @@ void idemip_tcp_out_cc_recover(uint8_t *work)
     // RFC 6675 sec 5: "If the incoming ACK is a cumulative acknowledgment, the TCP MUST reset DupAcks
     // to zero." (A): "An incoming cumulative ACK for a sequence number greater than RecoveryPoint
     // signals the end of loss recovery". cwnd keeps the value of step (4.2), and sack_next carries (B).
+    // RFC 9937 sec 6.4 replaces that value: "On the completion of a PRR episode, PRR executes the
+    // following: cwnd = ssthresh".
     if ((io->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) != 0u)
     {
         io->ctl.dupacks = 0u;
         if (full)
         {
             io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_RECOVERY;
+#if IDEMIP_ENABLE_TCP_PRR
+            io->ctl.cwnd = io->ctl.ssthresh;
+#endif
         }
         return;
     }
@@ -1309,17 +1486,22 @@ void idemip_tcp_out_sack_next(uint8_t *work)
     const embed_bool recovery = ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u) ? EMBED_TRUE : EMBED_FALSE;
     if (recovery && tcp_out_sack_hole(io, &board, smss, EMBED_TRUE))
     {
-        return;
+        // NextSeg () rule (1) found a lost hole.
     }
-    if (tcp_out_sack_unsent(io, smss) || !recovery)
+    else if (tcp_out_sack_unsent(io, smss) || !recovery)
     {
-        return;
+        // Rule (2) found new data, or step (3) out of loss recovery takes rule (2) alone.
     }
-    if (tcp_out_sack_hole(io, &board, smss, EMBED_FALSE))
+    else if (!tcp_out_sack_hole(io, &board, smss, EMBED_FALSE))
     {
-        return;
+        tcp_out_sack_rescue(io, &board, smss);
     }
-    tcp_out_sack_rescue(io, &board, smss);
+#if IDEMIP_ENABLE_TCP_PRR
+    if (recovery)
+    {
+        io->ctl.prr_out += io->res.seg_len; // RFC 9937 sec 6.3: "prr_out += (data sent)"
+    }
+#endif
 }
 
 // RFC 4821 sec 7.2. "The initial value for search_high SHOULD be the largest possible packet that might

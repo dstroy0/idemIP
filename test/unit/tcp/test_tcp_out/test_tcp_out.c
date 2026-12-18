@@ -2060,13 +2060,16 @@ void test_with_sack_three_ranges_above_snd_una_start_loss_recovery_on_the_first_
     TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->ctl.dupacks);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(9999u, IO(work_a)->ctl.recover, "(4.1) RecoveryPoint = HighData");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(4000u, IO(work_a)->ctl.ssthresh, "(4.2) ssthresh = FlightSize / 2");
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(4000u, IO(work_a)->ctl.cwnd, "(4.2) cwnd = ssthresh");
+    // RFC 9937 sets cwnd to the pipe of 6000 and one forced SMSS in place of (4.2) "cwnd = ssthresh".
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_ENABLE_TCP_PRR ? 6500u : 4000u, IO(work_a)->ctl.cwnd,
+                                     "the window at the start of loss recovery");
     TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->res.seg_seq);
     TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg_len);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(2499u, IO(work_a)->ctl.high_rxt, "(4.3) HighRxt");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(2499u, IO(work_a)->ctl.rescue_rxt, "(4.3) RescueRxt");
     TEST_ASSERT_EQUAL_UINT16((uint16_t)(IDEMIP_TCP_CTL_SACK_OK | IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RECOVER_SET |
-                                        IDEMIP_TCP_CTL_RESCUE_SET),
+                                        IDEMIP_TCP_CTL_RESCUE_SET |
+                                        (IDEMIP_ENABLE_TCP_PRR ? IDEMIP_TCP_CTL_PRR_SEEN : 0u)),
                              IO(work_a)->ctl.flags);
 
     sack_conn(work_a);
@@ -2101,7 +2104,8 @@ void test_with_sack_the_third_duplicate_starts_loss_recovery_and_a_fourth_change
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_FALSE(IO(work_a)->res.fast_rtx);
     TEST_ASSERT_EQUAL_UINT8(3u, IO(work_a)->ctl.dupacks);
-    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.cwnd);
+    // RFC 9937: the pipe of 7800 and one forced SMSS. The fourth duplicate delivers no octet.
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_TCP_PRR ? 8300u : 4000u, IO(work_a)->ctl.cwnd);
 }
 
 // sec 5.1: "a new recovery phase (as described in Section 5) MUST NOT be initiated until HighACK is
@@ -2127,7 +2131,8 @@ void test_with_sack_a_new_loss_recovery_waits_until_highack_reaches_recoverypoin
 
 // sec 5: "If the incoming ACK is a cumulative acknowledgment, the TCP MUST reset DupAcks to zero." (A):
 // "An incoming cumulative ACK for a sequence number greater than RecoveryPoint signals the end of loss
-// recovery". The window keeps the value of step (4.2) through the whole phase.
+// recovery". Without RFC 9937 the window keeps the value of step (4.2) through the whole phase. RFC
+// 9937 sec 6.4 sets it to ssthresh at the end.
 void test_with_sack_a_cumulative_ack_past_recoverypoint_ends_loss_recovery_and_keeps_cwnd(void)
 {
     sack_conn(work_a);
@@ -2143,7 +2148,9 @@ void test_with_sack_a_cumulative_ack_past_recoverypoint_ends_loss_recovery_and_k
     TEST_ASSERT_FALSE(IO(work_a)->res.partial);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u);
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.dupacks);
-    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.cwnd);
+    // RFC 9937: 1500 octets delivered, DIV_ROUND_UP (1500 * 4000, 6500) less the 500 sent, over a pipe
+    // of 5000.
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_TCP_PRR ? 5424u : 4000u, IO(work_a)->ctl.cwnd);
 
     IO(work_a)->vars.snd_una = 10000u;
     TcpOut.cc_recover(work_a);
@@ -2299,6 +2306,175 @@ void test_a_scoreboard_range_outside_the_flight_does_not_count(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32(8000u, IO(work_a)->res.pipe);
 }
+
+#if IDEMIP_ENABLE_TCP_PRR
+// --- RFC 9937 Proportional Rate Reduction --------------------------------------
+
+// RFC 9937 sec 6.2 runs "On every ACK starting or during fast recovery". The ACK before the loss fills
+// the record. RecoverFS is then the 8000 unSACKed octets from SND.UNA to SND.NXT before the ACK that starts the
+// recovery, and the 2000 octets that this ACK SACKs are its DeliveredData. inflight is 5500, above the
+// ssthresh of 4000, so "out = DIV_ROUND_UP(prr_delivered * ssthresh, RecoverFS)" gives 1000.
+void test_prr_paces_loss_recovery_by_the_octets_that_each_ack_delivers(void)
+{
+    sack_conn(work_a);
+    TcpOut.cc_recover(work_a);
+    sacked(work_a, 0u, 2500u, 4500u);
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.fast_rtx);
+    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(8000u, IO(work_a)->ctl.prr_recover_fs, "RecoverFS");
+    TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->ctl.prr_delivered);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(500u, IO(work_a)->ctl.prr_out, "the fast retransmission is not in prr_out");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(6500u, IO(work_a)->ctl.cwnd, "cwnd = inflight + SndCnt, 5500 + 1000");
+
+    // The retransmission puts the pipe at 6000, so cwnd lets one segment of new data go, and then none.
+    IO(work_a)->vars.snd_wnd = 20000u;
+    IO(work_a)->send_args.queued = 1000u;
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1000u, IO(work_a)->ctl.prr_out, "sec 6.3: \"prr_out += (data sent)\"");
+    IO(work_a)->vars.snd_nxt = 10500u;
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.prr_out);
+
+    // 500 more octets SACKed: DIV_ROUND_UP (2500 * 4000, 8000) is 1250, so SndCnt is 250 over a pipe of
+    // 6000. A second entry on the same ACK delivers no octet and changes nothing.
+    sacked(work_a, 0u, 2500u, 5000u);
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.fast_rtx);
+    TEST_ASSERT_EQUAL_UINT32(2500u, IO(work_a)->ctl.prr_delivered);
+    TEST_ASSERT_EQUAL_UINT32(6250u, IO(work_a)->ctl.cwnd);
+    TcpOut.cc_recover(work_a);
+    TEST_ASSERT_EQUAL_UINT32(2500u, IO(work_a)->ctl.prr_delivered);
+    TEST_ASSERT_EQUAL_UINT32(6250u, IO(work_a)->ctl.cwnd);
+
+    // The retransmission arrives. 500 octets delivered, DIV_ROUND_UP (3000 * 4000, 8000) is 1500, and
+    // SndCnt is 500 over a pipe of 5500.
+    IO(work_a)->vars.snd_una = 2500u;
+    TcpOut.cc_recover(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u);
+    TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->ctl.prr_delivered);
+    TEST_ASSERT_EQUAL_UINT32(6000u, IO(work_a)->ctl.cwnd);
+
+    // sec 6.4: "On the completion of a PRR episode, PRR executes the following: cwnd = ssthresh"
+    IO(work_a)->vars.snd_una = 10500u;
+    IO(work_a)->ctl.sacked_count = 0u;
+    TcpOut.cc_recover(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u);
+    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.cwnd);
+}
+
+// A loss recovery in its course: RecoverFS 8000, 4000 octets delivered, 3800 sent, ssthresh 5000, the
+// highest lost hole that ends at 2500, and an ACK record of SND.UNA 2000 with 4000 octets SACKed.
+static void prr_recovery(uint8_t *w)
+{
+    sack_conn(w);
+    IO(w)->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RECOVER_SET | IDEMIP_TCP_CTL_RESCUE_SET |
+                                   IDEMIP_TCP_CTL_PRR_SEEN);
+    IO(w)->ctl.recover = 9999u;
+    IO(w)->ctl.high_rxt = 2499u;
+    IO(w)->ctl.rescue_rxt = 2499u;
+    IO(w)->ctl.ssthresh = 5000u;
+    IO(w)->ctl.prr_recover_fs = 8000u;
+    IO(w)->ctl.prr_delivered = 4000u;
+    IO(w)->ctl.prr_out = 3800u;
+    IO(w)->ctl.prr_lost_end = 2500u;
+    IO(w)->ctl.prr_prev_una = 2000u;
+    IO(w)->ctl.prr_prev_sacked = 4000u;
+    IO(w)->ctl.prr_cur_una = 2000u;
+    IO(w)->ctl.prr_cur_sacked = 4000u;
+}
+
+// With inflight at or below ssthresh, sec 6.2 takes "SndCnt = MAX(prr_delivered - prr_out,
+// DeliveredData)". PRR-SSRB adds "SndCnt += SMSS" on a SafeACK, "SND.UNA advances and no further loss
+// indicated". Both stay under "SndCnt = MIN(ssthresh - inflight, SndCnt)".
+void test_prr_takes_crb_below_ssthresh_and_ssrb_on_a_safe_ack(void)
+{
+    // 500 octets SACKed, SND.UNA still: prr_delivered - prr_out is 700, and the pipe is 3500.
+    prr_recovery(work_a);
+    sacked(work_a, 0u, 2500u, 7000u);
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_EQUAL_UINT32(4500u, IO(work_a)->ctl.prr_delivered);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(4200u, IO(work_a)->ctl.cwnd, "PRR-CRB");
+
+    // SND.UNA moves 500 and no hole becomes lost: 1200, and SMSS, over a pipe of 3000.
+    IO(work_a)->vars.snd_una = 2500u;
+    TcpOut.cc_recover(work_a);
+    TEST_ASSERT_EQUAL_UINT32(5000u, IO(work_a)->ctl.prr_delivered);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(4700u, IO(work_a)->ctl.cwnd, "PRR-SSRB on a SafeACK");
+    TEST_ASSERT_EQUAL_UINT32(2500u, IO(work_a)->ctl.prr_lost_end);
+
+    // SND.UNA moves 500, and three ranges above it mark the hole at 3000 lost. That is a further loss,
+    // so no SMSS goes on: 1700 over a pipe of 2000.
+    IO(work_a)->vars.snd_una = 3000u;
+    sacked(work_a, 0u, 3500u, 7000u);
+    sacked(work_a, 1u, 7500u, 8000u);
+    sacked(work_a, 2u, 8500u, 9000u);
+    TcpOut.cc_recover(work_a);
+    TEST_ASSERT_EQUAL_UINT32(5500u, IO(work_a)->ctl.prr_delivered);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(3500u, IO(work_a)->ctl.prr_lost_end, "the further loss did not move");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(3700u, IO(work_a)->ctl.cwnd, "a SafeACK came of a further loss");
+}
+
+// The ACK that starts the recovery SACKs 5500 octets and leaves a pipe of 2000, below the ssthresh of
+// 4000. PRR-CRB brings inflight to ssthresh, so no forced segment is due.
+void test_prr_lets_the_first_ack_fill_the_pipe_to_ssthresh(void)
+{
+    sack_conn(work_a);
+    TcpOut.cc_recover(work_a);
+    sacked(work_a, 0u, 2500u, 8000u);
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.fast_rtx);
+    TEST_ASSERT_EQUAL_UINT32(5500u, IO(work_a)->ctl.prr_delivered);
+    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.cwnd);
+}
+
+// A record of more SACKed octets than the flight leaves gives RecoverFS no octet and DeliveredData no
+// octet. The proportional part divides by RecoverFS, so PRR-CRB takes its place, and the bound of
+// ssthresh - inflight is zero. sec 6.2: "Force a fast retransmit upon entering recovery".
+void test_prr_with_no_recoverfs_forces_one_segment_and_divides_by_nothing(void)
+{
+    sack_conn(work_a);
+    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_PRR_SEEN;
+    IO(work_a)->ctl.prr_cur_una = 2000u;
+    IO(work_a)->ctl.prr_cur_sacked = 9000u;
+    sacked(work_a, 0u, 2500u, 3000u);
+    sacked(work_a, 1u, 3500u, 4000u);
+    sacked(work_a, 2u, 4500u, 5000u);
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.fast_rtx);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.prr_recover_fs);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.prr_delivered);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(6500u, IO(work_a)->ctl.cwnd, "the pipe of 6000 and one forced SMSS");
+}
+
+// The proportional part with prr_out ahead of its share sends nothing, and no segment is forced once
+// one went. A RecoverFS of one octet and a large prr_delivered hold cwnd at the 32-bit window.
+void test_prr_holds_back_a_sender_ahead_of_its_share_and_bounds_cwnd(void)
+{
+    // DIV_ROUND_UP (4500 * 4000, 8000) is 2250, less than the 3800 sent. The pipe is 7500.
+    prr_recovery(work_a);
+    IO(work_a)->ctl.ssthresh = 4000u;
+    IO(work_a)->ctl.prr_cur_sacked = 500u;
+    IO(work_a)->ctl.prr_prev_sacked = 500u;
+    sacked(work_a, 0u, 2500u, 3500u);
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_EQUAL_UINT32(4500u, IO(work_a)->ctl.prr_delivered);
+    TEST_ASSERT_EQUAL_UINT32(7500u, IO(work_a)->ctl.cwnd);
+
+    prr_recovery(work_a);
+    IO(work_a)->ctl.ssthresh = 4000u;
+    IO(work_a)->ctl.prr_recover_fs = 1u;
+    IO(work_a)->ctl.prr_delivered = 0x40000000u;
+    IO(work_a)->ctl.prr_cur_sacked = 1000u;
+    IO(work_a)->ctl.prr_prev_sacked = 1000u;
+    sacked(work_a, 0u, 2500u, 4000u);
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_EQUAL_UINT32(0xFFFFFFFFu, IO(work_a)->ctl.cwnd);
+}
+#endif
 
 // sec 5.1: "a TCP sender SHOULD expunge the SACK information gathered from a receiver upon a
 // retransmission timeout (RTO)", and "the loss recovery algorithm outlined in this document MUST be
