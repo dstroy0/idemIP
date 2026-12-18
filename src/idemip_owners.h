@@ -38,6 +38,7 @@
     macro_(idemip_owner_ip6_forward, "idemip.ip6_forward") \
     macro_(idemip_owner_ip4_reass, "idemip.ip4_reass") \
     macro_(idemip_owner_ip4_frag, "idemip.ip4_frag") \
+    macro_(idemip_owner_ip4_ident, "idemip.ip4_ident") \
     macro_(idemip_owner_igmp, "idemip.igmp") \
     macro_(idemip_owner_ip6_reass, "idemip.ip6_reass") \
     macro_(idemip_owner_ip6_frag, "idemip.ip6_frag") \

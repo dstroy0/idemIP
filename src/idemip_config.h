@@ -1463,6 +1463,37 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 
 /**
+ * @brief The RFC 6864 Identification source of src/ip/ip4_ident.h: 1 on, 0 off.
+ *
+ * RFC 6864 sec 4.3: "Sources emitting non-atomic datagrams MUST NOT repeat IPv4 ID values within one
+ * MDL for a given source address/destination address/protocol tuple." With 0, the module is absent,
+ * and the caller gives each non-atomic datagram its Identification by that rule.
+ */
+#ifndef IDEMIP_ENABLE_IP4_IDENT
+#define IDEMIP_ENABLE_IP4_IDENT 1
+#endif
+
+/**
+ * @brief The maximum datagram lifetime of RFC 6864, in milliseconds.
+ *
+ * RFC 6864 sec 1: the MDL "is typically interpreted as two minutes". A value of the Identification
+ * comes back no earlier than this after it went.
+ */
+#ifndef IDEMIP_IP4_IDENT_MDL_MS
+#define IDEMIP_IP4_IDENT_MDL_MS 120000u
+#endif
+
+/**
+ * @brief The 16-bit Identification space is 1 << IDEMIP_IP4_IDENT_BLOCK_SHIFT blocks, 1 to 5.
+ *
+ * The context keeps the millisecond of the last value of each block, four octets a block. A larger
+ * shift lets a value come back closer to one MDL after it went.
+ */
+#ifndef IDEMIP_IP4_IDENT_BLOCK_SHIFT
+#define IDEMIP_IP4_IDENT_BLOCK_SHIFT 4u
+#endif
+
+/**
  * @brief The addresses and routes one DHCPv4 message reports.
  *
  * RFC 2132 sec 3.8 and sec 8.3 list servers "in order of preference", so the client keeps the first
@@ -1686,6 +1717,17 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #define IDEMIP_IP4_FRAG_CTX_BYTES 128u
 #endif
 #define IDEMIP_IP4_FRAG_BORROW (IDEMIP_IP4_FRAG_CTX_BYTES)
+
+// --- ip4_ident: RFC 6864 -------------------------------------------------------------------------
+// The Identification source holds no table, so the region is the operand block of ip4_ident.h and
+// the context behind it. sizeof(Ip4IdentIo) is 12, which the alignment rounds to 16. The context is
+// the mark, the block bits, four octets a block and the counter: 76 with its pad at the default
+// shift of 4, so the two take 92 of 96.
+// With the feature off, the module is absent and takes no octet.
+#ifndef IDEMIP_IP4_IDENT_CTX_BYTES
+#define IDEMIP_IP4_IDENT_CTX_BYTES (32u + (4u << IDEMIP_IP4_IDENT_BLOCK_SHIFT))
+#endif
+#define IDEMIP_IP4_IDENT_BORROW (IDEMIP_IP4_IDENT_CTX_BYTES * IDEMIP_ENABLE_IP4_IDENT)
 
 // --- acd: RFC 5227, PER INTERFACE ----------------------------------------------------------------
 // RFC 5227 sec 2.1 through sec 2.4 run one machine over one address: the address being probed, the
@@ -2396,9 +2438,10 @@ EMBED_STATIC_ASSERT((1u << IDEMIP_PMTU6_ENTRY_SHIFT) >= IDEMIP_ALIGN,
      IDEMIP_IP6_REASS_BORROW + IDEMIP_MLD6_BORROW + IDEMIP_ICMP_IN_BORROW + IDEMIP_ICMP6_IN_BORROW +                   \
      IDEMIP_RAW_PCB_BORROW + IDEMIP_UDP_PCB_BORROW + IDEMIP_TCP_PCB_BORROW + IDEMIP_TCP_IN_BORROW +                    \
      IDEMIP_UDPLITE_BORROW + IDEMIP_TCP_OUT_BORROW + IDEMIP_TCP_ISN_BORROW + IDEMIP_IP4_FRAG_BORROW +                  \
-     IDEMIP_IP6_FRAG_BORROW + IDEMIP_IP4_ADDR_BORROW + IDEMIP_IP6_ADDR_BORROW + IDEMIP_IP6_SELECT_BORROW +             \
-     IDEMIP_PMTU4_BORROW + IDEMIP_VLAN_BORROW + IDEMIP_ETHIP6_BORROW + IDEMIP_DNS_BORROW + IDEMIP_TIMEOUTS_BORROW +    \
-     IDEMIP_TICK_BORROW + IDEMIP_DISPATCH_BORROW + IDEMIP_STATS_BORROW + IDEMIP_IID_BORROW + IDEMIP_FLOW6_BORROW)
+     IDEMIP_IP4_IDENT_BORROW + IDEMIP_IP6_FRAG_BORROW + IDEMIP_IP4_ADDR_BORROW + IDEMIP_IP6_ADDR_BORROW +              \
+     IDEMIP_IP6_SELECT_BORROW + IDEMIP_PMTU4_BORROW + IDEMIP_VLAN_BORROW + IDEMIP_ETHIP6_BORROW + IDEMIP_DNS_BORROW +  \
+     IDEMIP_TIMEOUTS_BORROW + IDEMIP_TICK_BORROW + IDEMIP_DISPATCH_BORROW + IDEMIP_STATS_BORROW + IDEMIP_IID_BORROW +  \
+     IDEMIP_FLOW6_BORROW)
 
 /**
  * @brief Every octet of .bss a full build takes, so the footprint is one number a reader can see.
@@ -2463,7 +2506,7 @@ EMBED_STATIC_ASSERT(
       IDEMIP_TCP_IN_CTX_BYTES | IDEMIP_TCP_OUT_CTX_BYTES | IDEMIP_TCP_ISN_CTX_BYTES | IDEMIP_DHCP4_CTX_BYTES |
       IDEMIP_DHCP6_CTX_BYTES | IDEMIP_DNS_CTX_BYTES | IDEMIP_TIMEOUTS_CTX_BYTES | IDEMIP_TICK_CTX_BYTES |
       IDEMIP_DISPATCH_CTX_BYTES | IDEMIP_STATS_CTX_BYTES | IDEMIP_IID_CTX_BYTES | IDEMIP_IID_BLOCK_BYTES |
-      IDEMIP_FLOW6_CTX_BYTES | IDEMIP_FLOW6_BLOCK_BYTES) &
+      IDEMIP_FLOW6_CTX_BYTES | IDEMIP_FLOW6_BLOCK_BYTES | IDEMIP_IP4_IDENT_CTX_BYTES) &
      (IDEMIP_ALIGN - 1u)) == 0u,
     "every IDEMIP_*_CTX_BYTES must be a multiple of IDEMIP_ALIGN: a table starts at the end of its context");
 

@@ -78,8 +78,9 @@ option(IDEMIP_ENABLE_ND6_ENHANCED_DAD "RFC 7527 Enhanced Duplicate Address Detec
 option(IDEMIP_ENABLE_ND6_SOURCE_ROUTER "RFC 8028 first-hop router selection by source address" ON)
 option(IDEMIP_ENABLE_DHCP4_V6ONLY "RFC 8925 IPv6-Only Preferred option for DHCPv4" ON)
 option(IDEMIP_ENABLE_TCP_PRR "RFC 9937 Proportional Rate Reduction" ON)
+option(IDEMIP_ENABLE_IP4_IDENT "RFC 6864 Identification source for non-atomic IPv4 datagrams" ON)
 set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA ND6_UNREACHABLE ND6_ENHANCED_DAD
-                    ND6_SOURCE_ROUTER DHCP4_V6ONLY TCP_PRR)
+                    ND6_SOURCE_ROUTER DHCP4_V6ONLY TCP_PRR IP4_IDENT)
 
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the
 # input does not set when. It is not a capability, because it parses no wire field. So it is not in
@@ -198,6 +199,7 @@ feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_IPV4
     src/ip/ip4_addr.c
     src/ip/ip4_forward.c
     src/ip/ip4_frag.c
+    src/ip/ip4_ident.c
     src/ip/ip4_reass.c
     src/ip/ip4_route.c
     src/pmtu/pmtu4.c)

@@ -146,6 +146,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_ND6_SOURCE_ROUTER` | ON      | First-Hop Router Selection by Hosts in a Multi-Prefix Network (RFC 8028)                                                                                              |
 | `IDEMIP_ENABLE_DHCP4_V6ONLY`      | ON      | IPv6-Only Preferred Option for DHCPv4 (RFC 8925)                                                                                                                      |
 | `IDEMIP_ENABLE_TCP_PRR`           | ON      | Proportional Rate Reduction (PRR) (RFC 9937)                                                                                                                          |
+| `IDEMIP_ENABLE_IP4_IDENT`         | ON      | Updated Specification of the IPv4 ID Field (RFC 6864)                                                                                                                 |
 
 A build with no compile definitions gives the values in a header, `idemip_capabilities.h`, on its
 include path. The Arduino IDE builds a library that way. `idemip_config.h` reads the header before
@@ -176,7 +177,8 @@ the interface table, and a loopback interface (RFC 1122 sec 3.2.1.3, RFC 4291 se
 
 **IPv4.** The header (RFC 791 sec 3.1), addresses (RFC 1122 sec 3.2.1.3), the routing table
 (RFC 1122 sec 3.3.1), forwarding (RFC 1812 sec 5.2.1.2), fragmentation (RFC 791 sec 3.2) and
-reassembly by the RFC 815 hole list, Path MTU Discovery (RFC 1191), ARP (RFC 826) with its
+reassembly by the RFC 815 hole list, the Identification of the Updated Specification of the IPv4 ID
+Field (RFC 6864), Path MTU Discovery (RFC 1191), ARP (RFC 826) with its
 translation table, Address Conflict Detection (RFC 5227), Link-Local addressing (RFC 3927), ICMP
 (RFC 792) under the RFC 1122 sec 3.2.2 origination rules and Deprecation of ICMP Source Quench
 Messages (RFC 6633), IGMPv3 (RFC 3376, with the RFC 5790

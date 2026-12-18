@@ -230,6 +230,7 @@
 #include "src/ip/ip4_addr.h"    // RFC 1122 sec 3.2.1.3 address classification
 #include "src/ip/ip4_forward.h" // RFC 1812 sec 5.2.1.2
 #include "src/ip/ip4_frag.h"    // RFC 791 sec 3.2 fragmentation
+#include "src/ip/ip4_ident.h"   // RFC 6864 Identification
 #include "src/ip/ip4_reass.h"   // RFC 791 sec 3.2, RFC 815 reassembly
 #include "src/ip/ip4_route.h"   // RFC 1122 sec 3.3.1
 #include "src/ip/ipv4.h"        // RFC 791 sec 3.1 internet header

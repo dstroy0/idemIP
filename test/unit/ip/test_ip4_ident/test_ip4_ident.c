@@ -1,0 +1,194 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+//
+// RFC 6864 states what a source of non-atomic datagrams owes, and this suite asserts it:
+//
+//   sec 4.3: "Sources emitting non-atomic datagrams MUST NOT repeat IPv4 ID values within one MDL for
+//   a given source address/destination address/protocol tuple."
+//   sec 5.2: "Sources of non-atomic IPv4 datagrams MUST rate-limit their output to comply with the ID
+//   uniqueness requirements."
+//
+// Plus the things every unit's suite checks: the borrow is the caller's, every entry refuses a null
+// borrow, and two borrows share not one byte.
+//
+// test/ is exempt from the src/ style rules, so this reads as plain host C.
+
+#include "src/ip/ip4_ident.h"
+
+#include "support/borrows.h"
+#include <unity.h>
+
+// --- the borrow, the caller's ------------------------------------------------
+
+#define CANARY 0x5Au
+#define WORK_A_BYTES ((size_t)(IDEMIP_IP4_IDENT_BORROW + 16))
+static uint8_t *work_a;
+#define WORK_B_BYTES ((size_t)(IDEMIP_IP4_IDENT_BORROW + 16))
+static uint8_t *work_b;
+
+#define MDL ((uint32_t)IDEMIP_IP4_IDENT_MDL_MS)
+#define BLOCK ((uint32_t)IDEMIP_IP4_IDENT_BLOCK_VALUES)
+
+static void arm(uint8_t *w, size_t cap)
+{
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = w, .val = 0, .bytes = cap);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = w + IDEMIP_IP4_IDENT_BORROW, .val = CANARY,
+               .bytes = cap - IDEMIP_IP4_IDENT_BORROW);
+}
+
+static void check_canary(const uint8_t *w, size_t cap)
+{
+    for (size_t i = IDEMIP_IP4_IDENT_BORROW; i < cap; i++)
+    {
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, w[i], "a write landed past IDEMIP_IP4_IDENT_BORROW");
+    }
+}
+
+void setUp(void)
+{
+    idemip_test_borrow(&work_a, WORK_A_BYTES, idemip_owner_ip4_ident);
+    idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_ip4_ident);
+    arm(work_a, WORK_A_BYTES);
+    arm(work_b, WORK_B_BYTES);
+}
+
+void tearDown(void)
+{
+    check_canary(work_a, WORK_A_BYTES);
+    check_canary(work_b, WORK_B_BYTES);
+}
+
+// A counter that starts at @p start.
+static void start_at(uint8_t *w, uint16_t start)
+{
+    IDEMIP_IP4_IDENT_IO(w)->start = start;
+    Ip4Ident.clear(w);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_IDENT_IO(w)->status);
+}
+
+// One take at @p now. The status is the return, and the value goes to @p id.
+static IdemIpStatus take(uint8_t *w, uint32_t now, uint16_t *id)
+{
+    IDEMIP_IP4_IDENT_IO(w)->now_ms = now;
+    Ip4Ident.take(w);
+    *id = IDEMIP_IP4_IDENT_IO(w)->id;
+    return IDEMIP_IP4_IDENT_IO(w)->status;
+}
+
+// @p count takes at @p now, each OK, each the value after the one before.
+static void take_run(uint8_t *w, uint32_t now, uint32_t count, uint16_t first)
+{
+    for (uint32_t i = 0u; i < count; i++)
+    {
+        uint16_t id = 0u;
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take(w, now, &id));
+        TEST_ASSERT_EQUAL_UINT16((uint16_t)(first + i), id);
+    }
+}
+
+// --- the borrow --------------------------------------------------------------
+
+void test_every_entry_survives_a_null_borrow(void)
+{
+    Ip4Ident.clear(NULL);
+    Ip4Ident.take(NULL);
+    TEST_PASS();
+}
+
+// A borrow that clear never marked gives no value: a counter it never started could repeat one.
+void test_take_refuses_a_borrow_that_clear_never_marked(void)
+{
+    uint16_t id = 0xFFFFu;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, take(work_a, 0u, &id));
+    TEST_ASSERT_EQUAL_UINT16(0u, id);
+}
+
+// Two counters are two borrows, and a take on one leaves the other where it was.
+void test_two_borrows_share_no_counter(void)
+{
+    start_at(work_a, 10u);
+    start_at(work_b, 500u);
+    take_run(work_a, 0u, 3u, 10u);
+    take_run(work_b, 0u, 1u, 500u);
+    take_run(work_a, 0u, 1u, 13u);
+}
+
+// --- RFC 6864 sec 4.3 --------------------------------------------------------
+
+// The counter gives each value in order from its start, and wraps from 65535 to 0. A first pass that
+// starts on a block boundary waits on no block, so every one of the 65536 values goes at one
+// millisecond.
+void test_the_first_pass_gives_every_value_once_in_order(void)
+{
+    start_at(work_a, (uint16_t)(65536u - BLOCK));
+    take_run(work_a, 1000u, BLOCK, (uint16_t)(65536u - BLOCK));
+    take_run(work_a, 1000u, 65536u - BLOCK, 0u);
+}
+
+// sec 4.3 and sec 5.2: a value comes back no earlier than one MDL after it went. Until then the take
+// is BUSY and the counter stays, so the take that the rate limit held back gives that value later.
+void test_a_value_comes_back_only_one_mdl_after_it_went(void)
+{
+    start_at(work_a, 0u);
+    take_run(work_a, 1000u, 65536u, 0u);
+
+    uint16_t id = 0xFFFFu;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, take(work_a, 1000u, &id));
+    TEST_ASSERT_EQUAL_UINT16(0u, id);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, take(work_a, 1000u + MDL - 1u, &id), "value 0 came back inside one MDL");
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take(work_a, 1000u + MDL, &id));
+    TEST_ASSERT_EQUAL_UINT16(0u, id);
+    take_run(work_a, 1000u + MDL, BLOCK - 1u, 1u);
+}
+
+// The first value of a block waits on the last value of that block, so a block that went later
+// comes back later. The values inside a block wait on nothing.
+void test_each_block_waits_on_its_own_last_value(void)
+{
+    start_at(work_a, 0u);
+    take_run(work_a, 1000u, BLOCK, 0u);
+    take_run(work_a, 6000u, 65536u - BLOCK, (uint16_t)BLOCK);
+
+    take_run(work_a, 1000u + MDL, BLOCK, 0u);
+    uint16_t id = 0u;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, take(work_a, 1000u + MDL, &id),
+                                  "the second block came back one MDL after the first block went");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, take(work_a, 6000u + MDL - 1u, &id));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take(work_a, 6000u + MDL, &id));
+    TEST_ASSERT_EQUAL_UINT16((uint16_t)BLOCK, id);
+}
+
+// A start inside a block leaves the values below it unused in the first pass. The block waits as a
+// whole, so the counter reaches those values only one MDL after the block went.
+void test_a_block_that_the_first_pass_began_inside_waits_as_a_whole(void)
+{
+    start_at(work_a, 100u);
+    take_run(work_a, 1000u, 65536u - 100u, 100u);
+    uint16_t id = 0u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, take(work_a, 1001u, &id));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take(work_a, 1000u + MDL, &id));
+    TEST_ASSERT_EQUAL_UINT16(0u, id);
+}
+
+// The age of a block is the 32-bit difference of two readings, so a clock that wraps past zero still
+// reads the age right.
+void test_the_age_of_a_block_holds_across_a_clock_wrap(void)
+{
+    const uint32_t went = 0xFFFFF000u;
+    start_at(work_a, 0u);
+    take_run(work_a, went, 65536u, 0u);
+    uint16_t id = 0u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, take(work_a, went + MDL - 1u, &id));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take(work_a, went + MDL, &id));
+    TEST_ASSERT_EQUAL_UINT16(0u, id);
+}
+
+// A clear starts the counter again at its start, and no block waits.
+void test_clear_starts_again_and_forgets_every_block(void)
+{
+    start_at(work_a, 0u);
+    take_run(work_a, 1000u, 65536u, 0u);
+    start_at(work_a, 0u);
+    take_run(work_a, 1001u, 1u, 0u);
+}
