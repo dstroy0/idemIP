@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-137 documents.
+138 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -86,6 +86,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [3879](rfc3879.txt) | Deprecating Site Local Addresses |
 | [3927](rfc3927.txt) | Dynamic Configuration of IPv4 Link-Local Addresses |
 | [3956](rfc3956.txt) | Embedding the Rendezvous Point (RP) Address in an IPv6 Multicast Address |
+| [3971](rfc3971.txt) | SEcure Neighbor Discovery (SEND) |
 | [4007](rfc4007.txt) | IPv6 Scoped Address Architecture |
 | [4086](rfc4086.txt) | Randomness Requirements for Security |
 | [4191](rfc4191.txt) | Default Router Preferences and More-Specific Routes |

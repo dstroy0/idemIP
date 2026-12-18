@@ -345,10 +345,10 @@ dl.io dd { margin:2px 0 0; color:var(--muted); font-size:.9rem; }
 <!-- docsgen:stats -->
 <div class="stat"><b>36,008</b><span>bytes of .bss</span><em>IDEMIP_TOTAL_BORROW, at the counts in idemip_config.h</em></div>
 <div class="stat"><b>0</b><span>heap allocations</span><em>there is no <code>&lt;stdlib.h&gt;</code> anywhere in <code>src/</code></em></div>
-<div class="stat"><b>65</b><span>translation units</span><em>77 headers, 62,708 lines</em></div>
-<div class="stat"><b>79,934</b><span>lines of test</span><em>against 62,708 lines of library</em></div>
-<div class="stat"><b>59</b><span>CTest suites</span><em>3,379 cases</em></div>
-<div class="stat"><b>137</b><span>RFCs vendored</span><em>the text every rule is written against</em></div>
+<div class="stat"><b>65</b><span>translation units</span><em>77 headers, 62,901 lines</em></div>
+<div class="stat"><b>80,158</b><span>lines of test</span><em>against 62,901 lines of library</em></div>
+<div class="stat"><b>59</b><span>CTest suites</span><em>3,387 cases</em></div>
+<div class="stat"><b>138</b><span>RFCs vendored</span><em>the text every rule is written against</em></div>
 <!-- /docsgen:stats -->
   </div>
 </section>
@@ -918,6 +918,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <a class="lex" href="learn/RFC/rfc3879.txt" title="Deprecating Site Local Addresses"><b>3879</b><span>Deprecating Site Local Addresses</span></a>
 <a class="lex hot" href="learn/RFC/rfc3927.txt" title="Dynamic Configuration of IPv4 Link-Local Addresses"><b>3927</b><span>Dynamic Configuration of IPv4 Link-Local Addresses</span></a>
 <a class="lex" href="learn/RFC/rfc3956.txt" title="Embedding the Rendezvous Point (RP) Address in an IPv6 Multicast Address"><b>3956</b><span>Embedding the Rendezvous Point (RP) Address in an IPv6 Multicast Address</span></a>
+<a class="lex" href="learn/RFC/rfc3971.txt" title="SEcure Neighbor Discovery (SEND)"><b>3971</b><span>SEcure Neighbor Discovery (SEND)</span></a>
 <a class="lex hot" href="learn/RFC/rfc4007.txt" title="IPv6 Scoped Address Architecture"><b>4007</b><span>IPv6 Scoped Address Architecture</span></a>
 <a class="lex" href="learn/RFC/rfc4086.txt" title="Randomness Requirements for Security"><b>4086</b><span>Randomness Requirements for Security</span></a>
 <a class="lex hot" href="learn/RFC/rfc4191.txt" title="Default Router Preferences and More-Specific Routes"><b>4191</b><span>Default Router Preferences and More-Specific Routes</span></a>
@@ -969,7 +970,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <a class="lex" href="learn/RFC/rfc7112.txt" title="Implications of Oversized IPv6 Header Chains"><b>7112</b><span>Implications of Oversized IPv6 Header Chains</span></a>
 <a class="lex hot" href="learn/RFC/rfc7217.txt" title="A Method for Generating Semantically Opaque Interface Identifiers with IPv6 Stateless Address Autoconfiguration (SLAAC)"><b>7217</b><span>A Method for Generating Semantically Opaque Interface Identifiers with IPv6 Stateless…</span></a>
 <a class="lex hot" href="learn/RFC/rfc7323.txt" title="TCP Extensions for High Performance"><b>7323</b><span>TCP Extensions for High Performance</span></a>
-<a class="lex" href="learn/RFC/rfc7527.txt" title="Enhanced Duplicate Address Detection"><b>7527</b><span>Enhanced Duplicate Address Detection</span></a>
+<a class="lex hot" href="learn/RFC/rfc7527.txt" title="Enhanced Duplicate Address Detection"><b>7527</b><span>Enhanced Duplicate Address Detection</span></a>
 <a class="lex" href="learn/RFC/rfc7559.txt" title="Packet-Loss Resiliency for Router Solicitations"><b>7559</b><span>Packet-Loss Resiliency for Router Solicitations</span></a>
 <a class="lex" href="learn/RFC/rfc7766.txt" title="DNS Transport over TCP - Implementation Requirements"><b>7766</b><span>DNS Transport over TCP - Implementation Requirements</span></a>
 <a class="lex hot" href="learn/RFC/rfc8106.txt" title="IPv6 Router Advertisement Options for DNS Configuration"><b>8106</b><span>IPv6 Router Advertisement Options for DNS Configuration</span></a>
@@ -1078,7 +1079,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/ip/test_ipv4</code></td><td class="n">42</td><td><span class="cc">IPV4</span></td></tr>
 <tr><td><code>test/unit/ip/test_ipv6</code></td><td class="n">48</td><td><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/mld/test_mld6</code></td><td class="n">94</td><td><span class="cc">IPV6</span></td></tr>
-<tr><td><code>test/unit/nd/test_dad</code></td><td class="n">61</td><td><span class="cc">IPV6</span></td></tr>
+<tr><td><code>test/unit/nd/test_dad</code></td><td class="n">69</td><td><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/nd/test_iid</code></td><td class="n">12</td><td><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/nd/test_nd6</code></td><td class="n">147</td><td><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/nd/test_rdnss</code></td><td class="n">45</td><td><span class="cc">IPV6</span></td></tr>
@@ -1097,7 +1098,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/udp/test_udp</code></td><td class="n">43</td><td><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/udp/test_udp_pcb</code></td><td class="n">62</td><td><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/udp/test_udplite</code></td><td class="n">36</td><td><span class="cc">UDP</span><span class="cc">IPV4</span><span class="cc">IPV6</span></td></tr>
-<tr class="total"><td>59 suites</td><td class="n">3,379</td><td></td></tr>
+<tr class="total"><td>59 suites</td><td class="n">3,387</td><td></td></tr>
 </tbody></table>
 <!-- /docsgen:suites -->
 </section>

@@ -651,6 +651,39 @@ EMBED_STATIC_ASSERT(IDEMIP_ND6_MAX_NEIGHBOR_ADVERTISEMENT >= 1u && IDEMIP_ND6_MA
 #define IDEMIP_ENABLE_ND6_GRATUITOUS_NA 1
 #endif
 /**
+ * @brief RFC 7527, Enhanced Duplicate Address Detection: 1 on, 0 off.
+ *
+ * sec 4: "The Enhanced DAD algorithm covers detection of a looped back NS(DAD) message", with "a random
+ * number in the Nonce Option specified in SEcure Neighbor Discovery (SEND) [RFC3971]". Without it, a
+ * link that loops a solicitation back makes sec 5.4.3 of RFC 4862 find a duplicate that is not there.
+ */
+#ifndef IDEMIP_ENABLE_ND6_ENHANCED_DAD
+#define IDEMIP_ENABLE_ND6_ENHANCED_DAD 1
+#endif
+/**
+ * @brief RFC 3971 sec 5.3.2, the octets of the Nonce field of a Nonce option.
+ *
+ * The Nonce is "A field containing a random number selected by the sender of the solicitation message.
+ * The length of the random number MUST be at least 6 bytes. The length of the random number MUST be
+ * selected so that the length of the nonce option is a multiple of 8 octets."
+ */
+#ifndef IDEMIP_DAD_NONCE_LEN
+#define IDEMIP_DAD_NONCE_LEN 6u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_DAD_NONCE_LEN >= 6u && ((IDEMIP_DAD_NONCE_LEN + 2u) & 7u) == 0u,
+                    "RFC 3971 sec 5.3.2: a nonce of at least 6 octets, in an option a multiple of 8 octets long");
+/**
+ * @brief RFC 7527 sec 4.1, the nonces a DAD entry keeps: the sender "MUST store the nonce internally".
+ *
+ * The entry keeps the nonces of its last solicitations, so a solicitation that comes back later than
+ * this many solicitations of the same address counts as another node's.
+ */
+#ifndef IDEMIP_DAD_NONCES
+#define IDEMIP_DAD_NONCES 4u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_DAD_NONCES >= 1u && IDEMIP_DAD_NONCES <= 0xFFu,
+                    "IDEMIP_DAD_NONCES must be 1..255, the count one octet of a DAD entry holds");
+/**
  * @brief RFC 7048 sec 3, the UNREACHABLE state of the Neighbor Cache: 1 on, 0 off.
  *
  * "In the places where [RFC4861] says to discard/delete the NCE after N probes (Sections 7.3 and
@@ -1766,9 +1799,10 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 // interface's address list. An entry holds the tentative address, its state, the solicitations sent
 // against DupAddrDetectTransmits and the ones received against the loopback semantics of sec 5.4.3,
 // its RetransTimer, the sec 5.4.5 flag that says the identifier came from the hardware address, the
-// RFC 9131 sec 6.1.2 advertisements sent after the procedure, and the millisecond its next deadline
-// falls on, at a power of two. The deadline is on the 64-bit millisecond clock, so a RetransTimer
-// that a Router Advertisement set is served whole. dad.c asserts the width.
+// RFC 9131 sec 6.1.2 advertisements sent after the procedure, the RFC 7527 sec 4.1 nonces and rounds,
+// and the millisecond its next deadline falls on, at a power of two. The deadline is on the 64-bit
+// millisecond clock, so a RetransTimer that a Router Advertisement set is served whole. dad.c asserts
+// the width.
 #ifndef IDEMIP_DAD_ENTRY_SHIFT
 #define IDEMIP_DAD_ENTRY_SHIFT 6u
 #endif
@@ -1776,7 +1810,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 // offset zero and the context behind it, holding the bound sec 5.1 configuration and the mark clear
 // leaves. dad.c asserts that both fit.
 #ifndef IDEMIP_DAD_CTX_BYTES
-#define IDEMIP_DAD_CTX_BYTES 144u
+#define IDEMIP_DAD_CTX_BYTES 176u
 #endif
 #define IDEMIP_DAD_BORROW (IDEMIP_DAD_CTX_BYTES + (IDEMIP_IP6_ADDRESSES << IDEMIP_DAD_ENTRY_SHIFT))
 

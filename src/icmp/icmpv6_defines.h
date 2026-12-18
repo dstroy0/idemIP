@@ -218,6 +218,8 @@
 #define IDEMIP_ICMP6_ND_OPT_MTU 5u    ///< sec 4.6.4, MTU
 /** @brief RFC 4191 sec 2.3, Route Information: "Type 24". */
 #define IDEMIP_ICMP6_ND_OPT_ROUTE_INFO 24u
+/** @brief RFC 3971 sec 5.3.2, the Nonce option, Type 14. RFC 7527 sec 4.1 puts one in an NS(DAD). */
+#define IDEMIP_ICMP6_ND_OPT_NONCE 14u
 
 #define IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX_LEN 2u ///< 8-bit Prefix Length (RFC 4191 sec 2.3)
 #define IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_FLAGS 3u      ///< Resvd, Prf, Resvd (RFC 4191 sec 2.3)

@@ -123,6 +123,11 @@ typedef struct
  * @brief What an arriving Neighbor Solicitation takes (RFC 4862 sec 5.4.3).
  *
  * @var DadNsInArgs::target       the solicitation's Target Address, IDEMIP_IP6_ADDR_LEN octets
+ * @var DadNsInArgs::nonce        the Nonce field of the solicitation's RFC 3971 sec 5.3.2 Nonce option,
+ *                                or NULL when it carries none. RFC 7527 sec 4.2 "compares the nonce
+ *                                included in the message, with any stored nonce on the receiving
+ *                                interface".
+ * @var DadNsInArgs::nonce_len    the octets of @ref DadNsInArgs::nonce
  * @var DadNsInArgs::unspecified  the IP source was the unspecified address, which sec 5.4.3 reads as
  *                                "the solicitation is from a node performing Duplicate Address
  *                                Detection"
@@ -130,6 +135,8 @@ typedef struct
 typedef struct
 {
     const uint8_t *target;
+    const uint8_t *nonce;
+    uint8_t nonce_len;
     embed_bool unspecified;
 } DadNsInArgs;
 
@@ -143,9 +150,19 @@ typedef struct
     const uint8_t *target;
 } DadNaInArgs;
 
-/** @brief What a tick takes: the clock every deadline is compared against. */
+/**
+ * @brief What a tick takes.
+ *
+ * @var DadTickArgs::now_ms the clock every deadline is compared against
+ * @var DadTickArgs::nonce  with IDEMIP_ENABLE_ND6_ENHANCED_DAD set, IDEMIP_DAD_NONCE_LEN random octets,
+ *                          which the solicitation this tick sends carries as its nonce. A tick without
+ *                          them is refused. RFC 7527 sec 4.1: "the sender MUST generate a random nonce
+ *                          associated with the interface address", and sec 4 points at RFC 4086 for
+ *                          the random source.
+ */
 typedef struct
 {
+    const uint8_t *nonce;
     uint32_t now_ms;
 } DadTickArgs;
 
@@ -178,6 +195,15 @@ typedef struct
  *                         to the address being checked, the IP source is set to the unspecified
  *                         address, and the IP destination is set to the solicited-node multicast
  *                         address of the target address" (sec 5.4.2)
+ * @var DadIo::nonce       with IDEMIP_ENABLE_ND6_ENHANCED_DAD set, the IDEMIP_DAD_NONCE_LEN octets of
+ *                         the Nonce field the solicitation of @ref DadIo::send_ns carries, in an RFC
+ *                         3971 sec 5.3.2 Nonce option of type IDEMIP_ICMP6_ND_OPT_NONCE. RFC 7527 sec
+ *                         4.1: the sender "MUST include the nonce in the Nonce option included in the
+ *                         NS(DAD)". NULL on every other call.
+ * @var DadIo::looped      the solicitation of ns_in carried a nonce this entry sent, so it is this
+ *                         node's own come back. RFC 7527 sec 4.2: "If a match is found, the node SHOULD
+ *                         log a system management message, SHOULD update any statistics counter, and
+ *                         MUST drop the received message."
  * @var DadIo::unique      the procedure completed and the address "may be assigned to an interface"
  * @var DadIo::send_na     with IDEMIP_ENABLE_ND6_GRATUITOUS_NA set, an unsolicited Neighbor
  *                         Advertisement for @ref DadIo::target, an address that is not link-local,
@@ -206,6 +232,7 @@ typedef struct
     DadTickArgs tick_args;
 
     const uint8_t *target;
+    const uint8_t *nonce;
     embed_stored_u64 deadline;
     uint8_t solicited[IDEMIP_IP6_ADDR_LEN];
     IdemIpStatus status;
@@ -215,6 +242,7 @@ typedef struct
     uint8_t received;
     embed_bool join;
     embed_bool send_ns;
+    embed_bool looped;
     embed_bool unique;
     embed_bool send_na;
     embed_bool duplicate;

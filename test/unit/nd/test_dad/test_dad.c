@@ -73,8 +73,17 @@ static void check_canary(const uint8_t *w, size_t cap)
     }
 }
 
+// The random octets each tick hands over, a new value on every tick, and the nonce of the last
+// solicitation sent, which an echo sends back. A build without RFC 7527 sends no nonce, so its echo
+// carries none.
+static uint8_t g_tick_nonce[IDEMIP_DAD_NONCE_LEN];
+static uint32_t g_tick_count;
+static uint8_t g_sent_nonce[IDEMIP_DAD_NONCE_LEN];
+static embed_bool g_sent_has_nonce;
+
 void setUp(void)
 {
+    g_sent_has_nonce = EMBED_FALSE;
     idemip_test_borrow(&work_a, WORK_A_BYTES, idemip_owner_dad);
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_dad);
     arm(work_a, WORK_A_BYTES);
@@ -122,15 +131,43 @@ static void start_at(uint8_t *w, const uint8_t *addr, uint32_t now_ms, embed_boo
 
 static void tick_at(uint8_t *w, uint32_t now_ms)
 {
+    g_tick_count++;
+    g_tick_nonce[0] = 0xA5u;
+    g_tick_nonce[1] = 0x5Au;
+    g_tick_nonce[2] = (uint8_t)(g_tick_count >> 24);
+    g_tick_nonce[3] = (uint8_t)(g_tick_count >> 16);
+    g_tick_nonce[4] = (uint8_t)(g_tick_count >> 8);
+    g_tick_nonce[5] = (uint8_t)g_tick_count;
+    IO(w)->tick_args.nonce = g_tick_nonce;
     IO(w)->tick_args.now_ms = now_ms;
     Dad.tick(w);
+    if (IO(w)->send_ns && IO(w)->nonce != NULL)
+    {
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = g_sent_nonce, .at = IO(w)->nonce, .size = IDEMIP_DAD_NONCE_LEN);
+        g_sent_has_nonce = EMBED_TRUE;
+    }
+}
+
+static void ns_in_nonce(uint8_t *w, const uint8_t *target, embed_bool unspecified, const uint8_t *nonce,
+                        uint8_t nonce_len)
+{
+    IO(w)->ns_in_args.target = target;
+    IO(w)->ns_in_args.nonce = nonce;
+    IO(w)->ns_in_args.nonce_len = nonce_len;
+    IO(w)->ns_in_args.unspecified = unspecified;
+    Dad.ns_in(w);
 }
 
 static void ns_in(uint8_t *w, const uint8_t *target, embed_bool unspecified)
 {
-    IO(w)->ns_in_args.target = target;
-    IO(w)->ns_in_args.unspecified = unspecified;
-    Dad.ns_in(w);
+    ns_in_nonce(w, target, unspecified, NULL, 0u);
+}
+
+// The node's own last solicitation, come back to it.
+static void ns_echo(uint8_t *w, const uint8_t *target)
+{
+    ns_in_nonce(w, target, EMBED_TRUE, g_sent_has_nonce ? g_sent_nonce : NULL,
+                g_sent_has_nonce ? (uint8_t)IDEMIP_DAD_NONCE_LEN : 0u);
 }
 
 static void na_in(uint8_t *w, const uint8_t *target)
@@ -744,14 +781,16 @@ void test_a_solicitation_beyond_the_loopback_expectation_is_a_duplicate(void)
     tick_at(work_a, 0u);
     TEST_ASSERT_TRUE(IO(work_a)->send_ns);
 
-    // This interface does not loop back, so one received solicitation is one too many.
+    // This interface does not loop back, so one received solicitation is one too many. RFC 7527 sec 4.2
+    // reaches the same answer: it carries no nonce this node sent.
     ns_in(work_a, g_global, EMBED_TRUE);
     TEST_ASSERT_TRUE(IO(work_a)->duplicate);
-    TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->received);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ENABLE_ND6_ENHANCED_DAD ? 0u : 1u, IO(work_a)->received);
 }
 
 // The same rule the other way: an interface that loops its own multicast back expects the ones it
-// sent, so the first one is not a duplicate and the one past it is.
+// sent, so the first one is not a duplicate. Without RFC 7527 the one past it is. With it, the nonce
+// says the copy is this node's own, and sec 4.2 drops it.
 void test_a_looped_back_solicitation_is_not_a_duplicate(void)
 {
     bind_cfg(work_a, &g_cfg_loopback);
@@ -759,12 +798,14 @@ void test_a_looped_back_solicitation_is_not_a_duplicate(void)
     tick_at(work_a, 0u);
     TEST_ASSERT_TRUE(IO(work_a)->send_ns);
 
-    ns_in(work_a, g_global, EMBED_TRUE);
+    ns_echo(work_a, g_global);
     TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->duplicate, "the node's own looped-back solicitation is not a duplicate");
     TEST_ASSERT_TRUE(IO(work_a)->tentative);
 
-    ns_in(work_a, g_global, EMBED_TRUE);
-    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->duplicate, "a second solicitation exceeds what loopback explains");
+    ns_echo(work_a, g_global);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(!IDEMIP_ENABLE_ND6_ENHANCED_DAD, IO(work_a)->duplicate,
+                                  "a second copy of the node's own solicitation read wrong");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_ND6_ENHANCED_DAD, IO(work_a)->looped);
 }
 
 // sec 5.4.3: "If the target address is tentative, and the source address is a unicast address, the
@@ -1102,16 +1143,16 @@ void test_the_count_of_looped_back_solicitations_holds_at_the_top_of_its_width(v
     {
         tick_at(work_a, now);
         now += 1000u;
-        ns_in(work_a, g_global, EMBED_TRUE);
+        ns_echo(work_a, g_global);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     }
 
     // The count is at the top of its octet now, and the address is still waiting out the last
     // solicitation. Two more loopbacks land on a count that cannot rise, and do not read as
     // solicitations from somebody else.
-    ns_in(work_a, g_global, EMBED_TRUE);
+    ns_echo(work_a, g_global);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    ns_in(work_a, g_global, EMBED_TRUE);
+    ns_echo(work_a, g_global);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
 
     // Every solicitation it saw was one of its own, so the address is still tentative and not a
@@ -1197,3 +1238,186 @@ void test_an_advertisement_between_two_solicitations_is_about_a_tentative_addres
     Dad.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DAD_STATE_DUPLICATE, IO(work_a)->state);
 }
+
+#if IDEMIP_ENABLE_ND6_ENHANCED_DAD
+// --- RFC 7527, Enhanced Duplicate Address Detection --------------------------
+
+// sec 4.1: the sender "MUST generate a random nonce associated with the interface address, MUST store
+// the nonce internally, and MUST include the nonce in the Nonce option included in the NS(DAD)", and
+// sec 4: "each Enhanced DAD probe uses a different nonce".
+void test_each_solicitation_carries_the_nonce_of_its_tick(void)
+{
+    bind_cfg(work_a, &g_cfg_three);
+    start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
+    uint8_t first[IDEMIP_DAD_NONCE_LEN];
+    for (uint32_t k = 0u; k < 3u; k++)
+    {
+        tick_at(work_a, k * 1000u);
+        TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+        TEST_ASSERT_NOT_NULL(IO(work_a)->nonce);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_tick_nonce, IO(work_a)->nonce, IDEMIP_DAD_NONCE_LEN);
+        if (k == 0u)
+        {
+            EMBED_CALL(proxim.read, ProximusCfg, .dst = first, .at = IO(work_a)->nonce, .size = IDEMIP_DAD_NONCE_LEN);
+        }
+        else
+        {
+            TEST_ASSERT_FALSE_MESSAGE(idemip_bytes_eq(first, IO(work_a)->nonce, IDEMIP_DAD_NONCE_LEN),
+                                      "two solicitations carried one nonce");
+        }
+    }
+    IO(work_a)->addr_args.addr = g_global;
+    Dad.find(work_a);
+    TEST_ASSERT_NULL_MESSAGE(IO(work_a)->nonce, "a call that sends nothing reported a nonce");
+}
+
+// A solicitation needs a nonce, so a tick with no random octets is refused and sends nothing.
+void test_a_tick_without_a_nonce_is_refused(void)
+{
+    bind_cfg(work_a, &g_cfg_one);
+    start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
+    IO(work_a)->tick_args.nonce = NULL;
+    IO(work_a)->tick_args.now_ms = 0u;
+    Dad.tick(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TEST_ASSERT_FALSE(IO(work_a)->send_ns);
+}
+
+// sec 4.2: "If a match is found, the node SHOULD log a system management message, SHOULD update any
+// statistics counter, and MUST drop the received message." The address stays tentative.
+void test_a_solicitation_with_a_nonce_this_node_sent_is_its_own_come_back(void)
+{
+    bind_cfg(work_a, &g_cfg_one);
+    start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
+    tick_at(work_a, 0u);
+    ns_echo(work_a, g_global);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_TRUE(IO(work_a)->looped);
+    TEST_ASSERT_FALSE(IO(work_a)->duplicate);
+    TEST_ASSERT_TRUE(IO(work_a)->tentative);
+}
+
+// sec 4.2: "If the received NS(DAD) message includes a nonce and no match is found with any stored
+// nonce, the node SHOULD log a system management message for a DAD-failed state". A nonce of another
+// length, or none, is not one this node sent either.
+void test_a_solicitation_without_a_nonce_this_node_sent_is_a_duplicate(void)
+{
+    static const uint8_t other[IDEMIP_DAD_NONCE_LEN] = {1u, 2u, 3u, 4u, 5u, 6u};
+    static uint8_t longer[IDEMIP_DAD_NONCE_LEN + 8u];
+    const struct
+    {
+        const uint8_t *nonce;
+        uint8_t len;
+    } rows[] = {
+        {other, (uint8_t)IDEMIP_DAD_NONCE_LEN},
+        {longer, (uint8_t)sizeof longer},
+        {NULL, 0u},
+    };
+    for (size_t row = 0u; row < sizeof rows / sizeof rows[0]; row++)
+    {
+        bind_cfg(work_a, &g_cfg_one);
+        start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
+        tick_at(work_a, 0u);
+        if (rows[row].nonce == longer)
+        {
+            EMBED_CALL(proxim.read, ProximusCfg, .dst = longer, .at = g_sent_nonce, .size = IDEMIP_DAD_NONCE_LEN);
+        }
+        ns_in_nonce(work_a, g_global, EMBED_TRUE, rows[row].nonce, rows[row].len);
+        TEST_ASSERT_FALSE(IO(work_a)->looped);
+        TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->duplicate, "another node's solicitation did not make a duplicate");
+    }
+}
+
+// sec 4.1: "If any probe is looped back within RetransTimer milliseconds after having sent
+// DupAddrDetectTransmits NS(DAD) messages, the interface continues with another MAX_MULTICAST_SOLICIT
+// number of NS(DAD) messages transmitted RetransTimer milliseconds apart." "If no probe is looped back
+// within RetransTimer milliseconds after MAX_MULTICAST_SOLICIT NS(DAD) messages are sent, the probing
+// stops."
+void test_a_come_back_adds_a_round_of_max_multicast_solicit_solicitations(void)
+{
+    bind_cfg(work_a, &g_cfg_one);
+    start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
+    tick_at(work_a, 0u);
+    ns_echo(work_a, g_global);
+
+    unsigned sent = 0u;
+    uint32_t now = 1000u;
+    for (; now <= 1000u * (IDEMIP_ND6_MAX_MULTICAST_SOLICIT - 1u) + 1000u; now += 1000u)
+    {
+        tick_at(work_a, now);
+        TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->send_ns, "the round after a come back sent no solicitation");
+        TEST_ASSERT_FALSE(IO(work_a)->unique);
+        sent++;
+    }
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ND6_MAX_MULTICAST_SOLICIT, sent);
+    tick_at(work_a, now - 1u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IO(work_a)->status);
+    tick_at(work_a, now);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->unique, "a round with no come back did not end the probing");
+}
+
+// An interface that loops its own multicast back returns one copy of each solicitation, which RFC
+// 4862 sec 5.4.3 expects, so only a copy past those starts another round.
+void test_an_interface_that_loops_back_expects_one_copy_per_solicitation(void)
+{
+    bind_cfg(work_a, &g_cfg_loopback);
+    start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
+    tick_at(work_a, 0u);
+    ns_echo(work_a, g_global);
+    tick_at(work_a, 1000u);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->unique, "the interface's own copy started another round");
+
+    bind_cfg(work_a, &g_cfg_loopback);
+    start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
+    tick_at(work_a, 0u);
+    ns_echo(work_a, g_global);
+    ns_echo(work_a, g_global);
+    tick_at(work_a, 1000u);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->send_ns, "a copy past the interface's own did not start another round");
+    TEST_ASSERT_FALSE(IO(work_a)->unique);
+}
+
+// The entry keeps the nonces of its last IDEMIP_DAD_NONCES solicitations, so one older than those
+// reads as another node's.
+void test_a_nonce_older_than_the_kept_ones_is_another_node_s(void)
+{
+    static const IdemIpDadCfg cfg_more = {(uint8_t)(IDEMIP_DAD_NONCES + 1u), EMBED_FALSE};
+    bind_cfg(work_a, &cfg_more);
+    start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
+    tick_at(work_a, 0u);
+    uint8_t oldest[IDEMIP_DAD_NONCE_LEN];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = oldest, .at = g_sent_nonce, .size = IDEMIP_DAD_NONCE_LEN);
+    for (uint32_t k = 1u; k <= IDEMIP_DAD_NONCES; k++)
+    {
+        tick_at(work_a, k * 1000u);
+        TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+    }
+    ns_echo(work_a, g_global);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->looped, "the newest nonce was not kept");
+    ns_in_nonce(work_a, g_global, EMBED_TRUE, oldest, (uint8_t)IDEMIP_DAD_NONCE_LEN);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->duplicate, "a nonce past the kept ones matched");
+}
+
+// The rounds go on while the link loops the solicitations back, so the counts of solicitations sent
+// and of copies come back hold at the top of their octets.
+void test_the_counts_of_a_link_that_keeps_looping_hold_at_their_ceilings(void)
+{
+    bind_cfg(work_a, &g_cfg_one);
+    start_at(work_a, g_global, 0u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
+    uint32_t now = 0u;
+    for (unsigned k = 0u; k < 300u; k++)
+    {
+        tick_at(work_a, now);
+        TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+        ns_echo(work_a, g_global);
+        now += 1000u;
+    }
+    TEST_ASSERT_EQUAL_UINT8(0xFFu, IO(work_a)->sent);
+    for (unsigned k = 0u; k < 300u; k++)
+    {
+        ns_echo(work_a, g_global);
+        TEST_ASSERT_TRUE(IO(work_a)->looped);
+        TEST_ASSERT_FALSE(IO(work_a)->duplicate);
+    }
+}
+#endif

@@ -31,6 +31,20 @@ EMBED_BEGIN_DECLS
 // transmits, received the ones sec 5.4.3 counts against the loopback semantics, and hw_derived is
 // sec 5.4.5's "interface identifier based on the hardware address". announced counts the RFC 9131
 // sec 6.1.2 advertisements after the procedure.
+//
+// RFC 7527 sec 4.1 runs the solicitations in rounds: goal is the count of the round, DupAddrDetectTransmits
+// first and MAX_MULTICAST_SOLICIT after, round_sent the count sent in it, and looped the solicitations
+// of this entry that came back in it. nonces holds the last IDEMIP_DAD_NONCES nonces, held of them
+// written, next the slot the next one takes.
+#if IDEMIP_ENABLE_ND6_ENHANCED_DAD
+#define DAD_ENHANCED_BYTES (5u + ((size_t)IDEMIP_DAD_NONCES * IDEMIP_DAD_NONCE_LEN))
+#else
+#define DAD_ENHANCED_BYTES 0u
+#endif
+#define DAD_ENTRY_USED                                                                                                 \
+    (sizeof(IdemIpMs) + 4u + IDEMIP_IP6_ADDR_LEN + sizeof(IdemIpDadState) + 3u + (2u * sizeof(embed_bool)))
+EMBED_STATIC_ASSERT(DAD_ENTRY_USED + DAD_ENHANCED_BYTES < (1u << IDEMIP_DAD_ENTRY_SHIFT),
+                    "a DAD entry is short of its fields and nonces - raise IDEMIP_DAD_ENTRY_SHIFT in idemip_config.h");
 typedef struct
 {
     embed_stored_u64 deadline;
@@ -42,8 +56,15 @@ typedef struct
     uint8_t announced;
     embed_bool hw_derived;
     embed_bool used;
-    uint8_t pad[(1u << IDEMIP_DAD_ENTRY_SHIFT) - (sizeof(IdemIpMs) + 4u + IDEMIP_IP6_ADDR_LEN + sizeof(IdemIpDadState) +
-                                                  3u + (2u * sizeof(embed_bool)))];
+#if IDEMIP_ENABLE_ND6_ENHANCED_DAD
+    uint8_t goal;
+    uint8_t round_sent;
+    uint8_t looped;
+    uint8_t held;
+    uint8_t next;
+    uint8_t nonces[IDEMIP_DAD_NONCES][IDEMIP_DAD_NONCE_LEN];
+#endif
+    uint8_t pad[(1u << IDEMIP_DAD_ENTRY_SHIFT) - (DAD_ENTRY_USED + DAD_ENHANCED_BYTES)];
 } DadEntry;
 
 // The running context: the sec 5.1 configuration this interface was bound to, and the mark.
@@ -186,6 +207,7 @@ static uint8_t dad_free_slot(uint8_t *work)
 static void dad_clear_results(DadIo *io)
 {
     io->target = NULL;
+    io->nonce = NULL;
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &io->deadline, .count = 0u);
     mmgr_buf_zero(io->solicited, sizeof io->solicited);
     io->entry = (uint8_t)IDEMIP_DAD_NONE;
@@ -194,6 +216,7 @@ static void dad_clear_results(DadIo *io)
     io->received = 0u;
     io->join = EMBED_FALSE;
     io->send_ns = EMBED_FALSE;
+    io->looped = EMBED_FALSE;
     io->unique = EMBED_FALSE;
     io->send_na = EMBED_FALSE;
     io->duplicate = EMBED_FALSE;
@@ -289,17 +312,79 @@ static void dad_pass(uint8_t *work, uint8_t index, IdemIpMs now)
 // separated by RetransTimer milliseconds", and sec 5.1 makes RetransTimer "the time a node waits
 // after sending the last Neighbor Solicitation before ending the Duplicate Address Detection
 // process", which is the WAIT the last transmission enters.
+//
+// RFC 7527 sec 4.1: the sender "MUST generate a random nonce associated with the interface address,
+// MUST store the nonce internally, and MUST include the nonce in the Nonce option included in the
+// NS(DAD)". The count of solicitations sent holds at its ceiling, since the rounds of sec 4.1 have no
+// last one while the link loops them back.
 static void dad_send(uint8_t *work, uint8_t index, IdemIpMs now)
 {
     DadIo *io = DAD_IO(work);
     DadEntry *e = DAD_AT(work, index);
-    const DadCtx *ctx = DAD_CTX(work);
     io->send_ns = EMBED_TRUE;
-    e->sent++;
+    if (e->sent < 0xFFu)
+    {
+        e->sent++;
+    }
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &e->deadline,
                .count = now + (IdemIpMs)e->retrans_ms);
-    e->state = (e->sent >= ctx->cfg->transmits) ? IDEMIP_DAD_STATE_WAIT : IDEMIP_DAD_STATE_PROBING;
+#if IDEMIP_ENABLE_ND6_ENHANCED_DAD
+    uint8_t *const nonce = e->nonces[e->next];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = nonce, .at = io->tick_args.nonce, .size = IDEMIP_DAD_NONCE_LEN);
+    io->nonce = nonce;
+    // Explicit cast narrows the next slot, which stays below IDEMIP_DAD_NONCES and so inside one octet.
+    e->next = (uint8_t)((e->next + 1u) % IDEMIP_DAD_NONCES);
+    if (e->held < (uint8_t)IDEMIP_DAD_NONCES)
+    {
+        e->held++;
+    }
+    e->round_sent++;
+    e->state = (e->round_sent >= e->goal) ? IDEMIP_DAD_STATE_WAIT : IDEMIP_DAD_STATE_PROBING;
+#else
+    e->state = (e->sent >= DAD_CTX(work)->cfg->transmits) ? IDEMIP_DAD_STATE_WAIT : IDEMIP_DAD_STATE_PROBING;
+#endif
 }
+
+#if IDEMIP_ENABLE_ND6_ENHANCED_DAD
+// RFC 7527 sec 4.1: "If any probe is looped back within RetransTimer milliseconds after having sent
+// DupAddrDetectTransmits NS(DAD) messages, the interface continues with another MAX_MULTICAST_SOLICIT
+// number of NS(DAD) messages transmitted RetransTimer milliseconds apart." An interface that loops its
+// own multicast back returns one copy of each solicitation of the round, which RFC 4862 sec 5.4.3
+// expects, so only a copy past those counts.
+static embed_bool dad_round_looped(uint8_t *work, const DadEntry *e)
+{
+    const uint8_t expected = DAD_CTX(work)->cfg->loopback ? e->round_sent : 0u;
+    return (embed_bool)(e->looped > expected);
+}
+
+// The next round of sec 4.1, its first solicitation sent now, RetransTimer after the last.
+static void dad_round(uint8_t *work, uint8_t index, IdemIpMs now)
+{
+    DadEntry *e = DAD_AT(work, index);
+    e->goal = (uint8_t)IDEMIP_ND6_MAX_MULTICAST_SOLICIT;
+    e->round_sent = 0u;
+    e->looped = 0u;
+    dad_send(work, index, now);
+}
+
+// sec 4.2 compares "the nonce included in the message, with any stored nonce on the receiving
+// interface". A nonce of another length is not one this entry sent.
+static embed_bool dad_nonce_held(const DadEntry *e, const uint8_t *nonce, uint8_t nonce_len)
+{
+    if (nonce == NULL || nonce_len != (uint8_t)IDEMIP_DAD_NONCE_LEN)
+    {
+        return EMBED_FALSE;
+    }
+    for (uint8_t i = 0u; i < e->held; i++)
+    {
+        if (idemip_bytes_eq(e->nonces[i], nonce, IDEMIP_DAD_NONCE_LEN))
+        {
+            return EMBED_TRUE;
+        }
+    }
+    return EMBED_FALSE;
+}
+#endif
 
 // The deadline that has passed on the lowest slot that holds one: sec 5.4.2's delay before the join
 // and the first solicitation, the next of DupAddrDetectTransmits solicitations, the RetransTimer that
@@ -338,6 +423,13 @@ static void dad_fire(uint8_t *work)
             dad_send(work, i, now);
             break;
         case IDEMIP_DAD_STATE_WAIT:
+#if IDEMIP_ENABLE_ND6_ENHANCED_DAD
+            if (dad_round_looped(work, e))
+            {
+                dad_round(work, i, now);
+                break;
+            }
+#endif
             dad_pass(work, i, now);
             break;
 #if IDEMIP_ENABLE_ND6_GRATUITOUS_NA
@@ -362,7 +454,9 @@ static void dad_fire(uint8_t *work)
 // tentative address is a duplicate." The second: "If the actual number of Neighbor Solicitations
 // received exceeds the number expected based on the loopback semantics (e.g., the interface does not
 // loop back the packet, yet one or more solicitations was received), the tentative address is a
-// duplicate." An interface that loops its own multicast back expects the ones it sent.
+// duplicate." An interface that loops its own multicast back expects the ones it sent. RFC 7527 tells
+// its own solicitations apart by their nonces, so a build with it has no use for the count.
+#if !IDEMIP_ENABLE_ND6_ENHANCED_DAD
 static void dad_solicitation(uint8_t *work, uint8_t index)
 {
     DadEntry *e = DAD_AT(work, index);
@@ -382,6 +476,7 @@ static void dad_solicitation(uint8_t *work, uint8_t index)
         dad_fail(work, index);
     }
 }
+#endif
 
 // --- the entries -----------------------------------------------------------
 
@@ -463,6 +558,13 @@ void idemip_dad_start(uint8_t *work)
     e->sent = 0u;
     e->received = 0u;
     e->announced = 0u;
+#if IDEMIP_ENABLE_ND6_ENHANCED_DAD
+    e->goal = ctx->cfg->transmits;
+    e->round_sent = 0u;
+    e->looped = 0u;
+    e->held = 0u;
+    e->next = 0u;
+#endif
     e->hw_derived = io->start_args.hw_derived;
     e->used = EMBED_TRUE;
     const IdemIpMs start = idemip_ms_extend(&DAD_CTX(work)->tick_ms, &DAD_CTX(work)->tick_hi, io->start_args.now_ms);
@@ -562,7 +664,26 @@ void idemip_dad_ns_in(uint8_t *work)
                                         state == IDEMIP_DAD_STATE_WAIT);
     if (tentative && io->ns_in_args.unspecified)
     {
+#if IDEMIP_ENABLE_ND6_ENHANCED_DAD
+        // RFC 7527 sec 4.2: a solicitation that carries a nonce this entry sent is its own come back,
+        // and the node "MUST drop the received message". Every other one is from another node, since
+        // each solicitation this entry sends carries a nonce.
+        DadEntry *e = DAD_AT(work, index);
+        if (dad_nonce_held(e, io->ns_in_args.nonce, io->ns_in_args.nonce_len))
+        {
+            if (e->looped < 0xFFu)
+            {
+                e->looped++;
+            }
+            io->looped = EMBED_TRUE;
+        }
+        else
+        {
+            dad_fail(work, index);
+        }
+#else
         dad_solicitation(work, index);
+#endif
     }
     dad_publish(work, index);
     io->tentative = tentative;
@@ -616,6 +737,14 @@ void idemip_dad_tick(uint8_t *work)
     {
         return;
     }
+#if IDEMIP_ENABLE_ND6_ENHANCED_DAD
+    // RFC 7527 sec 4.1: each solicitation carries a random nonce, so a tick that could send one and has
+    // none to give is refused.
+    if (io->tick_args.nonce == NULL)
+    {
+        return;
+    }
+#endif
     dad_fire(work);
 }
 

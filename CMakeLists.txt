@@ -74,7 +74,8 @@ option(IDEMIP_ENABLE_ND6_RS_RETRANSMIT "RFC 7559 Router Solicitation retransmiss
 option(IDEMIP_ENABLE_DHCP4_CLIENT_ID "RFC 4361 and RFC 6842 DHCPv4 client identifier" ON)
 option(IDEMIP_ENABLE_ND6_GRATUITOUS_NA "RFC 9131 unsolicited Neighbor Advertisements for a new global address" ON)
 option(IDEMIP_ENABLE_ND6_UNREACHABLE "RFC 7048 UNREACHABLE state of the Neighbor Cache" ON)
-set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA ND6_UNREACHABLE)
+option(IDEMIP_ENABLE_ND6_ENHANCED_DAD "RFC 7527 Enhanced Duplicate Address Detection" ON)
+set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA ND6_UNREACHABLE ND6_ENHANCED_DAD)
 
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the
 # input does not set when. It is not a capability, because it parses no wire field. So it is not in

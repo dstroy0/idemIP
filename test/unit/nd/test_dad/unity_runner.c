@@ -72,6 +72,16 @@ extern void test_the_count_of_looped_back_solicitations_holds_at_the_top_of_its_
 extern void test_the_sweep_passes_over_an_address_it_has_already_decided(void);
 extern void test_an_advertisement_inside_the_last_interval_is_still_about_a_tentative_address(void);
 extern void test_an_advertisement_between_two_solicitations_is_about_a_tentative_address(void);
+#if (IDEMIP_ENABLE_ND6_ENHANCED_DAD)
+extern void test_each_solicitation_carries_the_nonce_of_its_tick(void);
+extern void test_a_tick_without_a_nonce_is_refused(void);
+extern void test_a_solicitation_with_a_nonce_this_node_sent_is_its_own_come_back(void);
+extern void test_a_solicitation_without_a_nonce_this_node_sent_is_a_duplicate(void);
+extern void test_a_come_back_adds_a_round_of_max_multicast_solicit_solicitations(void);
+extern void test_an_interface_that_loops_back_expects_one_copy_per_solicitation(void);
+extern void test_a_nonce_older_than_the_kept_ones_is_another_node_s(void);
+extern void test_the_counts_of_a_link_that_keeps_looping_hold_at_their_ceilings(void);
+#endif
 
 
 /*=======Mock Management=====*/
@@ -133,69 +143,79 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/nd/test_dad/test_dad.c");
-  run_test(test_every_entry_survives_a_null_borrow, "test_every_entry_survives_a_null_borrow", 145);
-  run_test(test_two_borrows_share_no_byte, "test_two_borrows_share_no_byte", 153);
-  run_test(test_clear_on_one_borrow_leaves_the_other_untouched, "test_clear_on_one_borrow_leaves_the_other_untouched", 174);
-  run_test(test_a_call_is_a_function_of_its_borrow_alone, "test_a_call_is_a_function_of_its_borrow_alone", 186);
-  run_test(test_the_published_offsets_are_ordered_and_do_not_overlap, "test_the_published_offsets_are_ordered_and_do_not_overlap", 205);
-  run_test(test_every_published_offset_is_aligned, "test_every_published_offset_is_aligned", 215);
-  run_test(test_the_io_macro_reaches_the_operand_block, "test_the_io_macro_reaches_the_operand_block", 221);
-  run_test(test_clear_reports_ok, "test_clear_reports_ok", 229);
-  run_test(test_clear_zeroes_the_table, "test_clear_zeroes_the_table", 235);
-  run_test(test_clear_zeroes_the_context_apart_from_the_mark, "test_clear_zeroes_the_context_apart_from_the_mark", 247);
-  run_test(test_clear_leaves_the_operand_block_alone, "test_clear_leaves_the_operand_block_alone", 263);
-  run_test(test_an_uncleared_borrow_is_refused, "test_an_uncleared_borrow_is_refused", 275);
-  run_test(test_bind_refuses_a_null_configuration, "test_bind_refuses_a_null_configuration", 290);
-  run_test(test_start_refuses_an_unbound_borrow, "test_start_refuses_an_unbound_borrow", 299);
-  run_test(test_start_refuses_a_multicast_address, "test_start_refuses_a_multicast_address", 310);
-  run_test(test_start_refuses_an_anycast_address, "test_start_refuses_an_anycast_address", 320);
-  run_test(test_a_retrans_timer_past_a_32_bit_deadline_is_served_whole, "test_a_retrans_timer_past_a_32_bit_deadline_is_served_whole", 341);
-  run_test(test_start_refuses_the_unspecified_address, "test_start_refuses_the_unspecified_address", 362);
-  run_test(test_start_refuses_a_null_address, "test_start_refuses_a_null_address", 369);
-  run_test(test_start_refuses_an_address_already_in_the_table, "test_start_refuses_an_address_already_in_the_table", 378);
-  run_test(test_a_full_table_is_busy_and_a_stop_frees_a_slot, "test_a_full_table_is_busy_and_a_stop_frees_a_slot", 388);
-  run_test(test_stop_refuses_an_address_that_is_not_in_the_table, "test_stop_refuses_an_address_that_is_not_in_the_table", 415);
-  run_test(test_find_refuses_an_address_that_is_not_in_the_table, "test_find_refuses_an_address_that_is_not_in_the_table", 423);
-  run_test(test_zero_transmits_skips_the_procedure, "test_zero_transmits_skips_the_procedure", 433);
-  run_test(test_the_first_tick_joins_and_solicits, "test_the_first_tick_joins_and_solicits", 465);
-  run_test(test_the_solicitation_target_is_the_address_being_checked, "test_the_solicitation_target_is_the_address_being_checked", 477);
-  run_test(test_the_solicited_node_address_is_the_prefix_and_the_low_24_bits, "test_the_solicited_node_address_is_the_prefix_and_the_low_24_bits", 490);
-  run_test(test_the_solicited_node_address_lies_in_the_printed_range, "test_the_solicited_node_address_lies_in_the_printed_range", 501);
-  run_test(test_the_delay_is_drawn_between_zero_and_max_rtr_solicitation_delay, "test_the_delay_is_drawn_between_zero_and_max_rtr_solicitation_delay", 516);
-  run_test(test_the_delay_holds_the_first_solicitation_back, "test_the_delay_holds_the_first_solicitation_back", 538);
-  run_test(test_no_delay_solicits_on_the_next_tick, "test_no_delay_solicits_on_the_next_tick", 555);
-  run_test(test_solicitations_are_spaced_by_retrans_timer, "test_solicitations_are_spaced_by_retrans_timer", 567);
-  run_test(test_the_procedure_ends_one_retrans_timer_after_the_last_solicitation, "test_the_procedure_ends_one_retrans_timer_after_the_last_solicitation", 649);
-  run_test(test_a_retrans_timer_past_the_deadline_span_still_waits, "test_a_retrans_timer_past_the_deadline_span_still_waits", 673);
-  run_test(test_a_zero_retrans_timer_takes_the_rfc_4861_default, "test_a_zero_retrans_timer_takes_the_rfc_4861_default", 689);
-  run_test(test_a_tick_with_nothing_due_is_busy, "test_a_tick_with_nothing_due_is_busy", 699);
-  run_test(test_a_tick_reports_one_event_per_call, "test_a_tick_reports_one_event_per_call", 707);
-  run_test(test_a_solicitation_received_before_one_is_sent_is_a_duplicate, "test_a_solicitation_received_before_one_is_sent_is_a_duplicate", 727);
-  run_test(test_a_solicitation_beyond_the_loopback_expectation_is_a_duplicate, "test_a_solicitation_beyond_the_loopback_expectation_is_a_duplicate", 740);
-  run_test(test_a_looped_back_solicitation_is_not_a_duplicate, "test_a_looped_back_solicitation_is_not_a_duplicate", 755);
-  run_test(test_a_solicitation_from_a_unicast_source_is_ignored, "test_a_solicitation_from_a_unicast_source_is_ignored", 773);
-  run_test(test_a_solicitation_for_an_unknown_target_is_not_tentative, "test_a_solicitation_for_an_unknown_target_is_not_tentative", 788);
-  run_test(test_a_solicitation_for_a_unique_address_is_not_tentative, "test_a_solicitation_for_a_unique_address_is_not_tentative", 799);
-  run_test(test_an_advertisement_for_a_tentative_address_is_a_duplicate, "test_an_advertisement_for_a_tentative_address_is_a_duplicate", 815);
-  run_test(test_an_advertisement_for_an_unknown_target_is_not_tentative, "test_an_advertisement_for_an_unknown_target_is_not_tentative", 827);
-  run_test(test_a_duplicate_hardware_derived_link_local_disables_ip, "test_a_duplicate_hardware_derived_link_local_disables_ip", 841);
-  run_test(test_a_duplicate_link_local_that_is_not_hardware_derived_leaves_ip_up, "test_a_duplicate_link_local_that_is_not_hardware_derived_leaves_ip_up", 853);
-  run_test(test_a_duplicate_global_address_does_not_disable_ip, "test_a_duplicate_global_address_does_not_disable_ip", 864);
-  run_test(test_a_duplicate_never_becomes_unique, "test_a_duplicate_never_becomes_unique", 875);
-  run_test(test_a_duplicate_holds_its_answer_until_it_is_stopped, "test_a_duplicate_holds_its_answer_until_it_is_stopped", 891);
-  run_test(test_two_borrows_run_independent_machines, "test_two_borrows_run_independent_machines", 911);
+  run_test(test_every_entry_survives_a_null_borrow, "test_every_entry_survives_a_null_borrow", 182);
+  run_test(test_two_borrows_share_no_byte, "test_two_borrows_share_no_byte", 190);
+  run_test(test_clear_on_one_borrow_leaves_the_other_untouched, "test_clear_on_one_borrow_leaves_the_other_untouched", 211);
+  run_test(test_a_call_is_a_function_of_its_borrow_alone, "test_a_call_is_a_function_of_its_borrow_alone", 223);
+  run_test(test_the_published_offsets_are_ordered_and_do_not_overlap, "test_the_published_offsets_are_ordered_and_do_not_overlap", 242);
+  run_test(test_every_published_offset_is_aligned, "test_every_published_offset_is_aligned", 252);
+  run_test(test_the_io_macro_reaches_the_operand_block, "test_the_io_macro_reaches_the_operand_block", 258);
+  run_test(test_clear_reports_ok, "test_clear_reports_ok", 266);
+  run_test(test_clear_zeroes_the_table, "test_clear_zeroes_the_table", 272);
+  run_test(test_clear_zeroes_the_context_apart_from_the_mark, "test_clear_zeroes_the_context_apart_from_the_mark", 284);
+  run_test(test_clear_leaves_the_operand_block_alone, "test_clear_leaves_the_operand_block_alone", 300);
+  run_test(test_an_uncleared_borrow_is_refused, "test_an_uncleared_borrow_is_refused", 312);
+  run_test(test_bind_refuses_a_null_configuration, "test_bind_refuses_a_null_configuration", 327);
+  run_test(test_start_refuses_an_unbound_borrow, "test_start_refuses_an_unbound_borrow", 336);
+  run_test(test_start_refuses_a_multicast_address, "test_start_refuses_a_multicast_address", 347);
+  run_test(test_start_refuses_an_anycast_address, "test_start_refuses_an_anycast_address", 357);
+  run_test(test_a_retrans_timer_past_a_32_bit_deadline_is_served_whole, "test_a_retrans_timer_past_a_32_bit_deadline_is_served_whole", 378);
+  run_test(test_start_refuses_the_unspecified_address, "test_start_refuses_the_unspecified_address", 399);
+  run_test(test_start_refuses_a_null_address, "test_start_refuses_a_null_address", 406);
+  run_test(test_start_refuses_an_address_already_in_the_table, "test_start_refuses_an_address_already_in_the_table", 415);
+  run_test(test_a_full_table_is_busy_and_a_stop_frees_a_slot, "test_a_full_table_is_busy_and_a_stop_frees_a_slot", 425);
+  run_test(test_stop_refuses_an_address_that_is_not_in_the_table, "test_stop_refuses_an_address_that_is_not_in_the_table", 452);
+  run_test(test_find_refuses_an_address_that_is_not_in_the_table, "test_find_refuses_an_address_that_is_not_in_the_table", 460);
+  run_test(test_zero_transmits_skips_the_procedure, "test_zero_transmits_skips_the_procedure", 470);
+  run_test(test_the_first_tick_joins_and_solicits, "test_the_first_tick_joins_and_solicits", 502);
+  run_test(test_the_solicitation_target_is_the_address_being_checked, "test_the_solicitation_target_is_the_address_being_checked", 514);
+  run_test(test_the_solicited_node_address_is_the_prefix_and_the_low_24_bits, "test_the_solicited_node_address_is_the_prefix_and_the_low_24_bits", 527);
+  run_test(test_the_solicited_node_address_lies_in_the_printed_range, "test_the_solicited_node_address_lies_in_the_printed_range", 538);
+  run_test(test_the_delay_is_drawn_between_zero_and_max_rtr_solicitation_delay, "test_the_delay_is_drawn_between_zero_and_max_rtr_solicitation_delay", 553);
+  run_test(test_the_delay_holds_the_first_solicitation_back, "test_the_delay_holds_the_first_solicitation_back", 575);
+  run_test(test_no_delay_solicits_on_the_next_tick, "test_no_delay_solicits_on_the_next_tick", 592);
+  run_test(test_solicitations_are_spaced_by_retrans_timer, "test_solicitations_are_spaced_by_retrans_timer", 604);
+  run_test(test_the_procedure_ends_one_retrans_timer_after_the_last_solicitation, "test_the_procedure_ends_one_retrans_timer_after_the_last_solicitation", 686);
+  run_test(test_a_retrans_timer_past_the_deadline_span_still_waits, "test_a_retrans_timer_past_the_deadline_span_still_waits", 710);
+  run_test(test_a_zero_retrans_timer_takes_the_rfc_4861_default, "test_a_zero_retrans_timer_takes_the_rfc_4861_default", 726);
+  run_test(test_a_tick_with_nothing_due_is_busy, "test_a_tick_with_nothing_due_is_busy", 736);
+  run_test(test_a_tick_reports_one_event_per_call, "test_a_tick_reports_one_event_per_call", 744);
+  run_test(test_a_solicitation_received_before_one_is_sent_is_a_duplicate, "test_a_solicitation_received_before_one_is_sent_is_a_duplicate", 764);
+  run_test(test_a_solicitation_beyond_the_loopback_expectation_is_a_duplicate, "test_a_solicitation_beyond_the_loopback_expectation_is_a_duplicate", 777);
+  run_test(test_a_looped_back_solicitation_is_not_a_duplicate, "test_a_looped_back_solicitation_is_not_a_duplicate", 794);
+  run_test(test_a_solicitation_from_a_unicast_source_is_ignored, "test_a_solicitation_from_a_unicast_source_is_ignored", 814);
+  run_test(test_a_solicitation_for_an_unknown_target_is_not_tentative, "test_a_solicitation_for_an_unknown_target_is_not_tentative", 829);
+  run_test(test_a_solicitation_for_a_unique_address_is_not_tentative, "test_a_solicitation_for_a_unique_address_is_not_tentative", 840);
+  run_test(test_an_advertisement_for_a_tentative_address_is_a_duplicate, "test_an_advertisement_for_a_tentative_address_is_a_duplicate", 856);
+  run_test(test_an_advertisement_for_an_unknown_target_is_not_tentative, "test_an_advertisement_for_an_unknown_target_is_not_tentative", 868);
+  run_test(test_a_duplicate_hardware_derived_link_local_disables_ip, "test_a_duplicate_hardware_derived_link_local_disables_ip", 882);
+  run_test(test_a_duplicate_link_local_that_is_not_hardware_derived_leaves_ip_up, "test_a_duplicate_link_local_that_is_not_hardware_derived_leaves_ip_up", 894);
+  run_test(test_a_duplicate_global_address_does_not_disable_ip, "test_a_duplicate_global_address_does_not_disable_ip", 905);
+  run_test(test_a_duplicate_never_becomes_unique, "test_a_duplicate_never_becomes_unique", 916);
+  run_test(test_a_duplicate_holds_its_answer_until_it_is_stopped, "test_a_duplicate_holds_its_answer_until_it_is_stopped", 932);
+  run_test(test_two_borrows_run_independent_machines, "test_two_borrows_run_independent_machines", 952);
 #if (IDEMIP_ENABLE_ND6_GRATUITOUS_NA)
-  run_test(test_a_global_address_that_passes_announces_itself_retrans_timer_apart, "test_a_global_address_that_passes_announces_itself_retrans_timer_apart", 951);
-  run_test(test_the_advertisements_take_the_machine_s_retrans_timer, "test_the_advertisements_take_the_machine_s_retrans_timer", 977);
+  run_test(test_a_global_address_that_passes_announces_itself_retrans_timer_apart, "test_a_global_address_that_passes_announces_itself_retrans_timer_apart", 992);
+  run_test(test_the_advertisements_take_the_machine_s_retrans_timer, "test_the_advertisements_take_the_machine_s_retrans_timer", 1018);
 #endif
-  run_test(test_only_a_global_address_announces_itself, "test_only_a_global_address_announces_itself", 991);
-  run_test(test_the_entries_refuse_a_call_that_names_no_address, "test_the_entries_refuse_a_call_that_names_no_address", 1008);
-  run_test(test_the_link_local_test_is_the_first_ten_bits, "test_the_link_local_test_is_the_first_ten_bits", 1048);
-  run_test(test_an_advertisement_about_an_address_already_unique_is_not_a_duplicate, "test_an_advertisement_about_an_address_already_unique_is_not_a_duplicate", 1065);
-  run_test(test_the_count_of_looped_back_solicitations_holds_at_the_top_of_its_width, "test_the_count_of_looped_back_solicitations_holds_at_the_top_of_its_width", 1092);
-  run_test(test_the_sweep_passes_over_an_address_it_has_already_decided, "test_the_sweep_passes_over_an_address_it_has_already_decided", 1129);
-  run_test(test_an_advertisement_inside_the_last_interval_is_still_about_a_tentative_address, "test_an_advertisement_inside_the_last_interval_is_still_about_a_tentative_address", 1157);
-  run_test(test_an_advertisement_between_two_solicitations_is_about_a_tentative_address, "test_an_advertisement_between_two_solicitations_is_about_a_tentative_address", 1181);
+  run_test(test_only_a_global_address_announces_itself, "test_only_a_global_address_announces_itself", 1032);
+  run_test(test_the_entries_refuse_a_call_that_names_no_address, "test_the_entries_refuse_a_call_that_names_no_address", 1049);
+  run_test(test_the_link_local_test_is_the_first_ten_bits, "test_the_link_local_test_is_the_first_ten_bits", 1089);
+  run_test(test_an_advertisement_about_an_address_already_unique_is_not_a_duplicate, "test_an_advertisement_about_an_address_already_unique_is_not_a_duplicate", 1106);
+  run_test(test_the_count_of_looped_back_solicitations_holds_at_the_top_of_its_width, "test_the_count_of_looped_back_solicitations_holds_at_the_top_of_its_width", 1133);
+  run_test(test_the_sweep_passes_over_an_address_it_has_already_decided, "test_the_sweep_passes_over_an_address_it_has_already_decided", 1170);
+  run_test(test_an_advertisement_inside_the_last_interval_is_still_about_a_tentative_address, "test_an_advertisement_inside_the_last_interval_is_still_about_a_tentative_address", 1198);
+  run_test(test_an_advertisement_between_two_solicitations_is_about_a_tentative_address, "test_an_advertisement_between_two_solicitations_is_about_a_tentative_address", 1222);
+#if (IDEMIP_ENABLE_ND6_ENHANCED_DAD)
+  run_test(test_each_solicitation_carries_the_nonce_of_its_tick, "test_each_solicitation_carries_the_nonce_of_its_tick", 1248);
+  run_test(test_a_tick_without_a_nonce_is_refused, "test_a_tick_without_a_nonce_is_refused", 1275);
+  run_test(test_a_solicitation_with_a_nonce_this_node_sent_is_its_own_come_back, "test_a_solicitation_with_a_nonce_this_node_sent_is_its_own_come_back", 1288);
+  run_test(test_a_solicitation_without_a_nonce_this_node_sent_is_a_duplicate, "test_a_solicitation_without_a_nonce_this_node_sent_is_a_duplicate", 1303);
+  run_test(test_a_come_back_adds_a_round_of_max_multicast_solicit_solicitations, "test_a_come_back_adds_a_round_of_max_multicast_solicit_solicitations", 1336);
+  run_test(test_an_interface_that_loops_back_expects_one_copy_per_solicitation, "test_an_interface_that_loops_back_expects_one_copy_per_solicitation", 1361);
+  run_test(test_a_nonce_older_than_the_kept_ones_is_another_node_s, "test_a_nonce_older_than_the_kept_ones_is_another_node_s", 1382);
+  run_test(test_the_counts_of_a_link_that_keeps_looping_hold_at_their_ceilings, "test_the_counts_of_a_link_that_keeps_looping_hold_at_their_ceilings", 1403);
+#endif
 
   return UNITY_END();
 }
