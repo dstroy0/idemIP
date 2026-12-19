@@ -363,7 +363,8 @@ typedef struct
 // compile-time offset, so nothing is derived at runtime.
 
 #define IDEMIP_TCP_OUT_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_TCP_OUT_OFF_CTX (IDEMIP_TCP_OUT_OFF_IO + IDEMIP_ROUND_UP(sizeof(TcpOutIo), IDEMIP_ALIGN)) ///< the running context
+#define IDEMIP_TCP_OUT_OFF_CTX                                                                                         \
+    (IDEMIP_TCP_OUT_OFF_IO + IDEMIP_ROUND_UP(sizeof(TcpOutIo), IDEMIP_ALIGN)) ///< the running context
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_TCP_OUT_IO(w) ((TcpOutIo *)(void *)((w) + IDEMIP_TCP_OUT_OFF_IO))
@@ -410,7 +411,10 @@ typedef struct
  * @var TcpOutNs::cc_init     RFC 5681 sec 3.1's initial window IW from SMSS, and the ssthresh a
  *                            transfer starts at
  * @var TcpOutNs::cc_ack      RFC 5681 sec 3.1 slow start and congestion avoidance, by RFC 3465 sec
- *                            2.1 and sec 2.2 byte counting
+ *                            2.1 and sec 2.2 byte counting. With IDEMIP_ENABLE_TCP_CUBIC, congestion
+ *                            avoidance is RFC 9438 sec 4.2 to sec 4.5, which reads the clock and
+ *                            the FlightSize before the ACK from @ref TcpOutIo::timer_args, and each
+ *                            congestion event takes the ssthresh of sec 4.6.
  * @var TcpOutNs::cc_dupack   RFC 5681 sec 3.2 steps 2, 3 and 4, fast retransmit and fast recovery,
  *                            with the recover check of RFC 6582 sec 3.2 step 2. send applies the RFC
  *                            3042 Limited Transmit allowance of the first two duplicate ACKs. With

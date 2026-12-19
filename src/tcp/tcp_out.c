@@ -750,8 +750,7 @@ void idemip_tcp_out_send(uint8_t *work)
     // RFC 5681 sec 4.1: "a TCP SHOULD set cwnd to no more than RW before beginning transmission if
     // the TCP has not sent data in an interval exceeding the retransmission timeout", RW being
     // "min(IW,cwnd)". A connection that has never sent carries a zero stamp and is not idle.
-    if (io->ctl.last_send_ms != 0u && io->ctl.rto != 0u &&
-        (io->send_args.now_ms - io->ctl.last_send_ms) > io->ctl.rto)
+    if (io->ctl.last_send_ms != 0u && io->ctl.rto != 0u && (io->send_args.now_ms - io->ctl.last_send_ms) > io->ctl.rto)
     {
         uint32_t rw = tcp_out_iw(io->send_args.eff_snd_mss);
         if (io->ctl.cwnd < rw)
@@ -759,7 +758,19 @@ void idemip_tcp_out_send(uint8_t *work)
             rw = io->ctl.cwnd;
         }
         io->ctl.cwnd = rw;
+#if IDEMIP_ENABLE_TCP_CUBIC
+        io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_CUBIC_EPOCH; // the restart ends the stage
+#endif
     }
+#if IDEMIP_ENABLE_TCP_CUBIC
+    // RFC 9438 sec 5.8 counts "idle periods" as application-limited periods that _t_ does not include. A
+    // connection with nothing in flight is idle, so t_epoch moves forward with the clock.
+    if (io->vars.snd_nxt == io->vars.snd_una && (io->ctl.flags & IDEMIP_TCP_CTL_CUBIC_EPOCH) != 0u)
+    {
+        io->ctl.cubic_epoch_ms += io->send_args.now_ms - io->ctl.cubic_last_ms;
+        io->ctl.cubic_last_ms = io->send_args.now_ms;
+    }
+#endif
 
     // RFC 3042 sec 2, Limited Transmit, on "the first two consecutive duplicate ACKs": "The amount of
     // outstanding data would remain less than or equal to the congestion window plus 2 segments." Each
@@ -941,10 +952,9 @@ void idemip_tcp_out_rtt(uint8_t *work)
         // (2.3) "RTTVAR <- (1 - beta) * RTTVAR + beta * |SRTT - R'|" then
         // "SRTT <- (1 - alpha) * SRTT + alpha * R'", in that order.
         uint32_t diff = (io->ctl.srtt > r) ? (io->ctl.srtt - r) : (r - io->ctl.srtt);
-        io->ctl.rttvar = io->ctl.rttvar - (io->ctl.rttvar >> IDEMIP_TCP_RTO_BETA_SHIFT) +
-                         (diff >> IDEMIP_TCP_RTO_BETA_SHIFT);
-        io->ctl.srtt = io->ctl.srtt - (io->ctl.srtt >> IDEMIP_TCP_RTO_ALPHA_SHIFT) +
-                       (r >> IDEMIP_TCP_RTO_ALPHA_SHIFT);
+        io->ctl.rttvar =
+            io->ctl.rttvar - (io->ctl.rttvar >> IDEMIP_TCP_RTO_BETA_SHIFT) + (diff >> IDEMIP_TCP_RTO_BETA_SHIFT);
+        io->ctl.srtt = io->ctl.srtt - (io->ctl.srtt >> IDEMIP_TCP_RTO_ALPHA_SHIFT) + (r >> IDEMIP_TCP_RTO_ALPHA_SHIFT);
     }
     uint32_t k = io->ctl.rttvar << IDEMIP_TCP_RTO_K_SHIFT;
     if (k < (uint32_t)IDEMIP_TCP_RTO_G_MS)
@@ -1049,6 +1059,183 @@ void idemip_tcp_out_rtx_restart(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// RFC 9438 sec 4.6: "The parameter β__cubic_ SHOULD be set to 0.7", as 7 tenths. sec 4.3 gives
+// α__cubic_ as 3 * (1 - β__cubic_) / (1 + β__cubic_), 9/17 at that β, and "the sender SHOULD set
+// α__cubic_ to 1" once W_est reaches cwnd_prior. sec 5.1: "_C_ SHOULD be set to 0.4", so K^3 is the
+// octets below W_max times 10^9 / (0.4 * SMSS) in cubic milliseconds.
+#if IDEMIP_ENABLE_TCP_CUBIC
+#define TCP_OUT_CUBIC_BETA 7u
+#define TCP_OUT_CUBIC_TENTHS 10u
+#define TCP_OUT_CUBIC_ALPHA 9u
+#define TCP_OUT_CUBIC_ALPHA_ONE 17u
+#define TCP_OUT_CUBIC_K_CUBE 2500000000ull
+#define TCP_OUT_CUBIC_OFFSET_MAX (1u << 21)
+#endif
+
+// RFC 5681 sec 3.1 equation (4), "ssthresh = max (FlightSize / 2, 2*SMSS)", at each congestion event.
+// With IDEMIP_ENABLE_TCP_CUBIC, RFC 9438 sec 4.6 takes its place: ssthresh is FlightSize times
+// β__cubic_, with "ssthresh >= 2 SMSS". It keeps cwnd as cwnd_prior and as W_max, which sec 4.7's fast
+// convergence lowers to cwnd * (1 + β__cubic_) / 2 where cwnd is below W_max, and it ends the
+// congestion avoidance stage. The return is the reduced window before the floor of 2*SMSS.
+static uint32_t tcp_out_cc_cut(TcpOutIo *io)
+{
+    const uint32_t flight = io->timer_args.flight;
+#if IDEMIP_ENABLE_TCP_CUBIC
+    // Explicit cast narrows 0.7 of a 32-bit FlightSize, which stays below it.
+    const uint32_t cut = (uint32_t)(((uint64_t)flight * TCP_OUT_CUBIC_BETA) / TCP_OUT_CUBIC_TENTHS);
+    const uint32_t cwnd = io->ctl.cwnd;
+    uint32_t w_max = cwnd;
+    if (IDEMIP_TCP_CUBIC_FAST_CONVERGENCE != 0u && cwnd < io->ctl.cubic_w_max)
+    {
+        // Explicit cast narrows 0.85 of a 32-bit cwnd, which stays below it.
+        w_max =
+            (uint32_t)(((uint64_t)cwnd * (TCP_OUT_CUBIC_TENTHS + TCP_OUT_CUBIC_BETA)) / (2u * TCP_OUT_CUBIC_TENTHS));
+    }
+    io->ctl.cubic_w_max = w_max;
+    io->ctl.cubic_cwnd_prior = cwnd;
+    io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_CUBIC_EPOCH;
+#else
+    const uint32_t cut = flight >> 1;
+#endif
+    const uint32_t two_segments = io->timer_args.smss << 1;
+    io->ctl.ssthresh = (cut > two_segments) ? cut : two_segments;
+    return cut;
+}
+
+#if IDEMIP_ENABLE_TCP_CUBIC
+// The integer cube root of @p value, rounded down, three bits of the radicand at a time.
+static uint32_t tcp_out_cbrt(uint64_t value)
+{
+    uint64_t rest = value;
+    uint64_t root = 0u;
+    for (int32_t shift = 63; shift >= 0; shift -= 3)
+    {
+        root <<= 1;
+        const uint64_t step = (3u * root * (root + 1u)) + 1u;
+        // Explicit cast widens the shift count to the unsigned width the operator takes.
+        if ((rest >> (uint32_t)shift) >= step)
+        {
+            rest -= step << (uint32_t)shift;
+            root++;
+        }
+    }
+    // Explicit cast narrows the root of a 64-bit value, which is below 2^22.
+    return (uint32_t)root;
+}
+
+// RFC 9438 sec 4.2 Figure 1, W_cubic(t) = C * (t - K)^3 + W_max, in octets at @p elapsed milliseconds.
+// The cube in milliseconds, over 10^6, is the cube in seconds times 10^3, so C * SMSS times it is the
+// term times 10^4 over 4. An offset from K of 2^21 milliseconds or more gives a term past any window.
+static uint64_t tcp_out_cubic_w(const TcpOutIo *io, uint64_t elapsed)
+{
+    const uint64_t k_ms = (uint64_t)io->ctl.cubic_k_ms;
+    const uint64_t offset = (elapsed > k_ms) ? (elapsed - k_ms) : (k_ms - elapsed);
+    uint64_t term = 1ull << 62;
+    if (offset < (uint64_t)TCP_OUT_CUBIC_OFFSET_MAX)
+    {
+        const uint64_t cube = ((offset * offset * offset) / 1000000u) * 4u;
+        term = (cube * (uint64_t)io->timer_args.smss) / 10000u;
+    }
+    const uint64_t w_max = (uint64_t)io->ctl.cubic_w_max;
+    // K is the cube root of (W_max - cwnd_epoch) / C rounded down, so below K the term stays at or below
+    // W_max - cwnd_epoch, and the difference is cwnd_epoch or more.
+    return (elapsed < k_ms) ? (w_max - term) : (w_max + term);
+}
+
+// The start of a congestion avoidance stage at @p now. sec 4.3: "_W_est_ is set equal to _cwnd_epoch_ at
+// the start of the congestion avoidance stage." sec 4.8 and sec 4.10 take W_max as that cwnd, with K
+// at 0, where no congestion event set it, and sec 4.10 sets cwnd_prior too where none did. Else Figure
+// 2 gives K as the cube root of (W_max - cwnd_epoch) / C.
+static void tcp_out_cubic_epoch(TcpOutIo *io, uint32_t now)
+{
+    const uint32_t cwnd = io->ctl.cwnd;
+    io->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_CUBIC_EPOCH;
+    io->ctl.cubic_epoch_ms = now;
+    io->ctl.cubic_w_est = cwnd;
+    io->ctl.cubic_est_rem = 0u;
+    io->ctl.cubic_cwnd_rem = 0u;
+    if (io->ctl.cubic_cwnd_prior == 0u)
+    {
+        io->ctl.cubic_cwnd_prior = cwnd;
+    }
+    if (io->ctl.cubic_w_max == 0u)
+    {
+        io->ctl.cubic_w_max = cwnd;
+    }
+    io->ctl.cubic_k_ms = 0u;
+    if (io->ctl.cubic_w_max > cwnd)
+    {
+        const uint64_t below = (uint64_t)(io->ctl.cubic_w_max - cwnd);
+        io->ctl.cubic_k_ms = tcp_out_cbrt((below * TCP_OUT_CUBIC_K_CUBE) / (uint64_t)io->timer_args.smss);
+    }
+}
+
+// RFC 9438 congestion avoidance on an ACK of @p acked new octets. sec 5.8: "CUBIC does not increase its
+// congestion window if a flow is application limited", and sec 4.2: "The elapsed time _t_ in Figure 1
+// MUST NOT include periods during which _cwnd_ has not been updated due to application-limited
+// behavior". A flow that left SMSS or more of cwnd unused before the ACK is application limited, and
+// t_epoch moves forward past the time since the last update.
+//
+// sec 4.3 grows W_est by Figure 4, α__cubic_ times segments_acked over cwnd, in octets: α times the
+// octets acknowledged times SMSS over cwnd. "If so, CUBIC is in the Reno-friendly region and
+// _cwnd_ SHOULD be set to _W_est_ at each reception of a new ACK." Else sec 4.4 and sec 4.5 add (target
+// - cwnd) / cwnd for each segment acknowledged, where target is W_cubic(t + RTT) held between cwnd and
+// 1.5 * cwnd. cc_ack calls this only with cwnd above ssthresh, so cwnd is not zero. SMSS fits the 16
+// bits of the MSS Option.
+static void tcp_out_cubic_ack(TcpOutIo *io, uint32_t acked)
+{
+    const uint32_t now = io->timer_args.now_ms;
+    const uint32_t smss = io->timer_args.smss;
+    const uint32_t cwnd = io->ctl.cwnd;
+    const embed_bool limited =
+        (((uint64_t)io->timer_args.flight + (uint64_t)smss) <= (uint64_t)cwnd) ? EMBED_TRUE : EMBED_FALSE;
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_CUBIC_EPOCH) == 0u)
+    {
+        if (limited)
+        {
+            return;
+        }
+        tcp_out_cubic_epoch(io, now);
+    }
+    else if (limited)
+    {
+        io->ctl.cubic_epoch_ms += now - io->ctl.cubic_last_ms;
+        io->ctl.cubic_last_ms = now;
+        return;
+    }
+    io->ctl.cubic_last_ms = now;
+    const uint64_t alpha =
+        (io->ctl.cubic_w_est >= io->ctl.cubic_cwnd_prior) ? TCP_OUT_CUBIC_ALPHA_ONE : TCP_OUT_CUBIC_ALPHA;
+    const uint64_t per = (uint64_t)TCP_OUT_CUBIC_ALPHA_ONE * (uint64_t)cwnd;
+    const uint64_t gain = (alpha * (uint64_t)acked * (uint64_t)smss) +
+                          ((uint64_t)io->ctl.cubic_est_rem * (uint64_t)TCP_OUT_CUBIC_ALPHA_ONE);
+    const uint64_t w_est = (uint64_t)io->ctl.cubic_w_est + (gain / per);
+    // Explicit casts narrow W_est, held to the 32-bit window, and the remainder, which is below cwnd.
+    io->ctl.cubic_w_est = (w_est > 0xFFFFFFFFull) ? 0xFFFFFFFFu : (uint32_t)w_est;
+    io->ctl.cubic_est_rem = (uint32_t)((gain % per) / TCP_OUT_CUBIC_ALPHA_ONE);
+    const uint64_t elapsed = (uint64_t)(now - io->ctl.cubic_epoch_ms);
+    if (tcp_out_cubic_w(io, elapsed) < (uint64_t)io->ctl.cubic_w_est)
+    {
+        if (io->ctl.cubic_w_est > cwnd)
+        {
+            io->ctl.cwnd = io->ctl.cubic_w_est;
+        }
+        io->ctl.cubic_cwnd_rem = 0u;
+        return;
+    }
+    const uint64_t lower = (uint64_t)cwnd;
+    const uint64_t upper = lower + (lower >> 1);
+    uint64_t target = tcp_out_cubic_w(io, elapsed + (uint64_t)io->ctl.srtt);
+    target = (target < lower) ? lower : target;
+    target = (target > upper) ? upper : target;
+    const uint64_t step = ((target - lower) * (uint64_t)acked) + (uint64_t)io->ctl.cubic_cwnd_rem;
+    const uint64_t grown = lower + (step / lower);
+    // Explicit casts narrow cwnd, held to the 32-bit window, and the remainder, which is below cwnd.
+    io->ctl.cwnd = (grown > 0xFFFFFFFFull) ? 0xFFFFFFFFu : (uint32_t)grown;
+    io->ctl.cubic_cwnd_rem = (uint32_t)(step % lower);
+}
+#endif
+
 // RFC 6298 (5.5) "The host MUST set RTO <- RTO * 2 ('back off the timer'). The maximum value
 // discussed in (2.5) above may be used to provide an upper bound to this doubling operation." and
 // (5.6) "Start the retransmission timer, such that it expires after RTO seconds (for the value of RTO
@@ -1075,10 +1262,16 @@ void idemip_tcp_out_rtx_expire(uint8_t *work)
     }
     if (!io->timer_args.resent)
     {
-        uint32_t half = io->timer_args.flight >> 1;
-        uint32_t floor2 = io->timer_args.smss << 1;
-        io->ctl.ssthresh = (half > floor2) ? half : floor2;
+        (void)tcp_out_cc_cut(io);
     }
+#if IDEMIP_ENABLE_TCP_CUBIC
+    // RFC 9438 sec 4.8: "During the first congestion avoidance stage after a timeout, CUBIC increases its
+    // congestion window size using Figure 1, where _t_ is the elapsed time since the beginning of the
+    // current congestion avoidance stage, _K_ is set to 0, and _W_max_ is set to the congestion window
+    // size at the beginning of the current congestion avoidance stage."
+    io->ctl.cubic_w_max = 0u;
+    io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_CUBIC_EPOCH;
+#endif
     io->ctl.cwnd = io->timer_args.smss;
     io->ctl.bytes_acked = 0u;
     io->ctl.dupacks = 0u;
@@ -1130,9 +1323,8 @@ void idemip_tcp_out_rtx_expire(uint8_t *work)
     // threshold R2 greater than R1, close the connection." Clause (a) lets R2 be "a count of
     // retransmissions", which nrtx is, and clause (d)'s "infinity" is a threshold of zero. sec 3.8.3
     // separates the two: "the values of R1 and R2 may be different for SYN and data segments".
-    uint8_t r2 = (io->state == IDEMIP_TCP_STATE_SYN_SENT || io->state == IDEMIP_TCP_STATE_SYN_RECEIVED)
-                     ? io->ctl.r2_syn
-                     : io->ctl.r2;
+    uint8_t r2 = (io->state == IDEMIP_TCP_STATE_SYN_SENT || io->state == IDEMIP_TCP_STATE_SYN_RECEIVED) ? io->ctl.r2_syn
+                                                                                                        : io->ctl.r2;
     if (r2 != 0u && io->ctl.nrtx >= r2)
     {
         io->res.r2 = EMBED_TRUE;
@@ -1177,6 +1369,9 @@ void idemip_tcp_out_cc_init(uint8_t *work)
 // 'bytes_acked' variable in the TCP control block. When bytes_acked becomes greater than or equal to
 // the value of the congestion window, bytes_acked is reduced by the value of cwnd. Next, cwnd is
 // incremented by a full-sized segment (SMSS)."
+//
+// With IDEMIP_ENABLE_TCP_CUBIC, RFC 9438 sec 4.10 takes the equal case: "When _cwnd_ is no more than
+// _ssthresh_, CUBIC MUST employ a slow start algorithm." Congestion avoidance is tcp_out_cubic_ack.
 void idemip_tcp_out_cc_ack(uint8_t *work)
 {
     if (!work)
@@ -1207,18 +1402,27 @@ void idemip_tcp_out_cc_ack(uint8_t *work)
     {
         return;
     }
-    if (io->ctl.cwnd < io->ctl.ssthresh)
+#if IDEMIP_ENABLE_TCP_CUBIC
+    const embed_bool slow = (io->ctl.cwnd <= io->ctl.ssthresh) ? EMBED_TRUE : EMBED_FALSE;
+#else
+    const embed_bool slow = (io->ctl.cwnd < io->ctl.ssthresh) ? EMBED_TRUE : EMBED_FALSE;
+#endif
+    if (slow)
     {
         uint32_t step = (n < io->timer_args.smss) ? n : io->timer_args.smss;
         io->ctl.cwnd += step;
         return;
     }
+#if IDEMIP_ENABLE_TCP_CUBIC
+    tcp_out_cubic_ack(io, n);
+#else
     io->ctl.bytes_acked += n;
     if (io->ctl.bytes_acked >= io->ctl.cwnd)
     {
         io->ctl.bytes_acked -= io->ctl.cwnd;
         io->ctl.cwnd += io->timer_args.smss;
     }
+#endif
 }
 
 // --- RFC 6675 sec 4, the scoreboard functions -------------------------------
@@ -1618,9 +1822,7 @@ static void tcp_out_sack_dupack(TcpOutIo *io)
     // (4.1) "RecoveryPoint = HighData"
     io->ctl.recover = io->vars.snd_nxt - 1u;
     io->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_RECOVER_SET | IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RESCUE_SET);
-    const uint32_t half = io->timer_args.flight >> 1;
-    const uint32_t floor2 = smss << 1;
-    io->ctl.ssthresh = (half > floor2) ? half : floor2;
+    (void)tcp_out_cc_cut(io);
 #if IDEMIP_ENABLE_TCP_PRR
     io->ctl.prr_lost_end = io->vars.snd_una + tcp_out_lost_end(&board, smss);
     tcp_out_prr_begin(io, tcp_out_pipe(&board, 0u, smss));
@@ -1924,11 +2126,9 @@ static void tcp_out_tlp_ack(TcpOutIo *io)
     {
         // "Else If ACK's ack. number > TLP.end_seq: TLP.end_seq = None /* Repaired the single loss */
         // (Invoke congestion control to react to the loss event the probe has repaired)". The sender
-        // "SHOULD invoke a congestion control response equivalent to a fast recovery": RFC 5681 equation
-        // (4) for ssthresh, and cwnd no larger than ssthresh, where that recovery ends.
-        const uint32_t half = io->timer_args.flight >> 1;
-        const uint32_t floor2 = io->timer_args.smss << 1;
-        io->ctl.ssthresh = (half > floor2) ? half : floor2;
+        // "SHOULD invoke a congestion control response equivalent to a fast recovery": the ssthresh of a
+        // congestion event, and cwnd no larger than ssthresh, where that recovery ends.
+        (void)tcp_out_cc_cut(io);
         io->ctl.cwnd = (io->ctl.cwnd < io->ctl.ssthresh) ? io->ctl.cwnd : io->ctl.ssthresh;
         tcp_out_cwr_owed(io);
     }
@@ -1958,9 +2158,6 @@ static void tcp_out_rack_respond(TcpOutIo *io, const TcpOutBoard *board, uint8_t
     }
     io->res.rack_lost = EMBED_TRUE;
     const uint32_t smss = io->timer_args.smss;
-    const uint32_t half = io->timer_args.flight >> 1;
-    const uint32_t floor2 = smss << 1;
-    const uint32_t ssthresh = (half > floor2) ? half : floor2;
     if (tcp_out_rack_recovering(io))
     {
 #if IDEMIP_ENABLE_TCP_PRR
@@ -1970,8 +2167,8 @@ static void tcp_out_rack_respond(TcpOutIo *io, const TcpOutBoard *board, uint8_t
 #endif
         if ((marked & TCP_OUT_RACK_MARKED_RESENT) != 0u && !paced)
         {
-            io->ctl.ssthresh = ssthresh;
-            io->ctl.cwnd = (io->ctl.cwnd < ssthresh) ? io->ctl.cwnd : ssthresh;
+            (void)tcp_out_cc_cut(io);
+            io->ctl.cwnd = (io->ctl.cwnd < io->ctl.ssthresh) ? io->ctl.cwnd : io->ctl.ssthresh;
             io->ctl.recover = io->vars.snd_nxt - 1u;
             tcp_out_cwr_owed(io);
         }
@@ -1980,12 +2177,12 @@ static void tcp_out_rack_respond(TcpOutIo *io, const TcpOutBoard *board, uint8_t
     // (4.1) "RecoveryPoint = HighData"
     io->ctl.recover = io->vars.snd_nxt - 1u;
     io->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_RECOVER_SET | IDEMIP_TCP_CTL_RECOVERY);
-    io->ctl.ssthresh = ssthresh;
+    (void)tcp_out_cc_cut(io);
     io->ctl.rack_flags &= (uint8_t)~(IDEMIP_TCP_RACK_TLP | IDEMIP_TCP_RACK_TLP_RETRANS);
 #if IDEMIP_ENABLE_TCP_PRR
     tcp_out_prr_begin(io, tcp_out_rack_inflight(io, board));
 #else
-    io->ctl.cwnd = ssthresh;
+    io->ctl.cwnd = io->ctl.ssthresh;
 #endif
     if (tcp_out_rack_next(io, board, smss))
     {
@@ -2310,9 +2507,7 @@ void idemip_tcp_out_cc_dupack(uint8_t *work)
     }
     io->ctl.recover = io->vars.snd_nxt - 1u;
     io->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_RECOVER_SET | IDEMIP_TCP_CTL_RECOVERY);
-    const uint32_t half = io->timer_args.flight >> 1;
-    const uint32_t floor2 = io->timer_args.smss << 1;
-    io->ctl.ssthresh = (half > floor2) ? half : floor2;
+    (void)tcp_out_cc_cut(io);
     io->ctl.cwnd = io->ctl.ssthresh + (io->timer_args.smss << 1) + io->timer_args.smss;
     io->res.fast_rtx = EMBED_TRUE;
     tcp_out_cwr_owed(io);
@@ -2906,12 +3101,18 @@ void idemip_tcp_out_cc_ecn(uint8_t *work)
     {
         return;
     }
-    const uint32_t half = io->timer_args.flight >> 1;
-    const uint32_t floor2 = smss << 1;
-    io->ctl.ssthresh = (half > floor2) ? half : floor2;
-    if (io->ctl.cwnd > io->ctl.ssthresh)
+#if IDEMIP_ENABLE_TCP_CUBIC
+    // RFC 9438 sec 4.6: "CUBIC MUST continue to reduce _cwnd_ in response to congestion events detected
+    // by ECN-Echo ACKs until it reaches a value of 1 SMSS."
+    const uint32_t cut = tcp_out_cc_cut(io);
+    const uint32_t lowest = (cut > smss) ? cut : smss;
+#else
+    (void)tcp_out_cc_cut(io);
+    const uint32_t lowest = io->ctl.ssthresh;
+#endif
+    if (io->ctl.cwnd > lowest)
     {
-        io->ctl.cwnd = io->ctl.ssthresh;
+        io->ctl.cwnd = lowest;
     }
     io->ctl.bytes_acked = 0u;
     io->ctl.ecn_recover = io->vars.snd_nxt - 1u;

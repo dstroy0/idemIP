@@ -168,6 +168,11 @@ static void aim_build(uint8_t *w, uint32_t seq, uint32_t ack, uint8_t flags, uin
     IO(w)->build_args.ip_version = 4u;
 }
 
+// The window of a congestion event from FlightSize: half by RFC 5681 equation (4), and 0.7 by RFC 9438
+// sec 4.6 with IDEMIP_ENABLE_TCP_CUBIC. CC_SSTHRESH holds it at two segments or more.
+#define CC_CUT(flight_) (IDEMIP_ENABLE_TCP_CUBIC ? (((flight_) * 7u) / 10u) : ((flight_) >> 1))
+#define CC_SSTHRESH(flight_, smss_) ((CC_CUT(flight_) > (2u * (smss_))) ? CC_CUT(flight_) : (2u * (smss_)))
+
 // One connection's variables, for the send rule and the congestion entries.
 static void conn(uint8_t *w, uint32_t una, uint32_t nxt, uint32_t snd_wnd)
 {
@@ -891,8 +896,9 @@ void test_the_doubling_is_bounded_by_the_maximum_rto(void)
 
 // RFC 5681 sec 3.1: "the value of ssthresh MUST be set to no more than the value given in equation
 // (4): ssthresh = max (FlightSize / 2, 2*SMSS)", and "upon a timeout ... cwnd MUST be set to no more
-// than the loss window, LW, which equals 1 full-sized segment".
-void test_the_timeout_halves_ssthresh_and_drops_cwnd_to_one_segment(void)
+// than the loss window, LW, which equals 1 full-sized segment". RFC 9438 sec 4.8 "sets _ssthresh_ using
+// β__cubic_" with IDEMIP_ENABLE_TCP_CUBIC.
+void test_the_timeout_cuts_ssthresh_and_drops_cwnd_to_one_segment(void)
 {
     conn(work_a, 0u, 0u, 0u);
     IO(work_a)->ctl.rto = 1000u;
@@ -901,7 +907,7 @@ void test_the_timeout_halves_ssthresh_and_drops_cwnd_to_one_segment(void)
     IO(work_a)->timer_args.smss = 536u;
     IO(work_a)->timer_args.flight = 10000u;
     TcpOut.rtx_expire(work_a);
-    TEST_ASSERT_EQUAL_UINT32(5000u, IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_UINT32(CC_CUT(10000u), IO(work_a)->ctl.ssthresh);
     TEST_ASSERT_EQUAL_UINT32(536u, IO(work_a)->ctl.cwnd);
 
     // "ssthresh = max (FlightSize / 2, 2*SMSS)": the floor holds when little was outstanding.
@@ -973,6 +979,9 @@ void test_slow_start_resists_the_ack_division_of_rfc_5681_section_3_1(void)
 // segment (SMSS)."
 void test_congestion_avoidance_counts_bytes_acked_per_rfc_3465(void)
 {
+#if IDEMIP_ENABLE_TCP_CUBIC
+    TEST_IGNORE_MESSAGE("RFC 9438 sec 4.2 takes congestion avoidance with IDEMIP_ENABLE_TCP_CUBIC");
+#else
     conn(work_a, 0u, 0u, 0u);
     IO(work_a)->ctl.cwnd = 4000u;
     IO(work_a)->ctl.ssthresh = 2000u; // cwnd is past ssthresh, so congestion avoidance
@@ -987,6 +996,7 @@ void test_congestion_avoidance_counts_bytes_acked_per_rfc_3465(void)
     TcpOut.cc_ack(work_a);
     TEST_ASSERT_EQUAL_UINT32(4500u, IO(work_a)->ctl.cwnd);
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.bytes_acked);
+#endif
 }
 
 // A connection with ISS 1000, SND.UNA 2000 and SND.NXT 10000: 8000 octets in flight, the cumulative
@@ -1015,8 +1025,8 @@ void test_the_third_duplicate_ack_sets_ssthresh_and_inflates_cwnd(void)
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(10000u, IO(work_a)->ctl.cwnd, "the first two duplicates must not change cwnd");
     TcpOut.cc_dupack(work_a);
     TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.fast_rtx, "the third duplicate did not ask for the retransmission");
-    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.ssthresh);
-    TEST_ASSERT_EQUAL_UINT32(4000u + 1500u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(CC_CUT(8000u), IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_UINT32(CC_CUT(8000u) + 1500u, IO(work_a)->ctl.cwnd);
     TEST_ASSERT_EQUAL_UINT8(3u, IO(work_a)->ctl.dupacks);
     TEST_ASSERT_EQUAL_UINT32(9999u, IO(work_a)->ctl.recover);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u);
@@ -1122,7 +1132,7 @@ void test_the_full_acknowledgment_deflates_cwnd_and_ends_fast_recovery(void)
     IO(work_a)->vars.snd_una = 10000u;
     IO(work_a)->vars.snd_nxt = 20000u;
     TcpOut.cc_recover(work_a);
-    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(CC_CUT(8000u), IO(work_a)->ctl.cwnd);
 }
 
 // RFC 6582 sec 3.2 step 3, "Partial acknowledgments": "retransmit the first unacknowledged segment.
@@ -1136,13 +1146,13 @@ void test_a_partial_acknowledgment_deflates_cwnd_in_part_and_asks_for_a_retransm
     {
         TcpOut.cc_dupack(work_a);
     }
-    TEST_ASSERT_EQUAL_UINT32(5500u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(CC_CUT(8000u) + 1500u, IO(work_a)->ctl.cwnd);
     IO(work_a)->vars.snd_una = 4000u;
     IO(work_a)->timer_args.acked = 2000u;
     TcpOut.cc_recover(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.partial, "the partial acknowledgment asked for no retransmission");
-    TEST_ASSERT_EQUAL_UINT32(5500u - 2000u + 500u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(CC_CUT(8000u) + 1500u - 2000u + 500u, IO(work_a)->ctl.cwnd);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(3u, IO(work_a)->ctl.dupacks, "a partial acknowledgment reset the duplicate count");
 
@@ -1150,10 +1160,11 @@ void test_a_partial_acknowledgment_deflates_cwnd_in_part_and_asks_for_a_retransm
     IO(work_a)->vars.snd_una = 4200u;
     IO(work_a)->timer_args.acked = 200u;
     TcpOut.cc_recover(work_a);
-    TEST_ASSERT_EQUAL_UINT32(3800u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(CC_CUT(8000u) - 200u, IO(work_a)->ctl.cwnd);
     TcpOut.cc_ack(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(3800u, IO(work_a)->ctl.cwnd, "cc_ack opened the window in fast recovery");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(CC_CUT(8000u) - 200u, IO(work_a)->ctl.cwnd,
+                                     "cc_ack opened the window in fast recovery");
 
     // A window smaller than the new data goes to zero before SMSS comes back, and does not wrap.
     IO(work_a)->ctl.cwnd = 100u;
@@ -2073,9 +2084,11 @@ void test_with_sack_three_ranges_above_snd_una_start_loss_recovery_on_the_first_
     TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.fast_rtx, "three ranges above SND.UNA did not start loss recovery");
     TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->ctl.dupacks);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(9999u, IO(work_a)->ctl.recover, "(4.1) RecoveryPoint = HighData");
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(4000u, IO(work_a)->ctl.ssthresh, "(4.2) ssthresh = FlightSize / 2");
+    // RFC 9438 sec 4.6 takes the place of (4.2) "ssthresh = cwnd = (FlightSize / 2)" with
+    // IDEMIP_ENABLE_TCP_CUBIC.
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(CC_CUT(8000u), IO(work_a)->ctl.ssthresh, "(4.2) ssthresh");
     // RFC 9937 sets cwnd to the pipe of 6000 and one forced SMSS in place of (4.2) "cwnd = ssthresh".
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_ENABLE_TCP_PRR ? 6500u : 4000u, IO(work_a)->ctl.cwnd,
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_ENABLE_TCP_PRR ? 6500u : CC_CUT(8000u), IO(work_a)->ctl.cwnd,
                                      "the window at the start of loss recovery");
     TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->res.seg_seq);
     TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg_len);
@@ -2123,7 +2136,7 @@ void test_with_sack_the_third_duplicate_starts_loss_recovery_and_a_fourth_change
     TEST_ASSERT_FALSE(IO(work_a)->res.fast_rtx);
     TEST_ASSERT_EQUAL_UINT8(3u, IO(work_a)->ctl.dupacks);
     // RFC 9937: the pipe of 7800 and one forced SMSS. The fourth duplicate delivers no octet.
-    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_TCP_PRR ? 8300u : 4000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_TCP_PRR ? 8300u : CC_CUT(8000u), IO(work_a)->ctl.cwnd);
 #endif
 }
 
@@ -2175,14 +2188,16 @@ void test_with_sack_a_cumulative_ack_past_recoverypoint_ends_loss_recovery_and_k
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u);
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.dupacks);
     // RFC 9937: 1500 octets delivered, DIV_ROUND_UP (1500 * 4000, 6500) less the 500 sent, over a pipe
-    // of 5000.
-    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_TCP_PRR ? 5424u : 4000u, IO(work_a)->ctl.cwnd);
+    // of 5000. The pipe is below the ssthresh of 5600 with IDEMIP_ENABLE_TCP_CUBIC, so the catch-up
+    // step brings it to ssthresh.
+    TEST_ASSERT_EQUAL_UINT32((IDEMIP_ENABLE_TCP_PRR && !IDEMIP_ENABLE_TCP_CUBIC) ? 5424u : CC_CUT(8000u),
+                             IO(work_a)->ctl.cwnd);
 
     IO(work_a)->vars.snd_una = 10000u;
     TcpOut.cc_recover(work_a);
     TEST_ASSERT_TRUE_MESSAGE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u,
                              "an ACK past RecoveryPoint did not end loss recovery");
-    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(CC_CUT(8000u), IO(work_a)->ctl.cwnd);
 #endif
 }
 
@@ -2353,6 +2368,8 @@ void test_prr_paces_loss_recovery_by_the_octets_that_each_ack_delivers(void)
 {
 #if IDEMIP_ENABLE_TCP_RACK
     TEST_IGNORE_MESSAGE("RFC 8985 sec 9.2: RFC 6675 recovery runs without IDEMIP_ENABLE_TCP_RACK");
+#elif IDEMIP_ENABLE_TCP_CUBIC
+    TEST_IGNORE_MESSAGE("RFC 9438 sec 4.6 gives an ssthresh of 5600 with IDEMIP_ENABLE_TCP_CUBIC");
 #else
     sack_conn(work_a);
     TcpOut.cc_recover(work_a);
@@ -2404,6 +2421,61 @@ void test_prr_paces_loss_recovery_by_the_octets_that_each_ack_delivers(void)
     TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.cwnd);
 #endif
 }
+
+#if IDEMIP_ENABLE_TCP_CUBIC
+// The ssthresh of 5600 that RFC 9438 sec 4.6 gives: a recovery that starts with inflight above it. The
+// ACK before the loss fills the record, and this ACK SACKs 1500 octets above SND.UNA. inflight is 6000,
+// so "out = DIV_ROUND_UP(prr_delivered * ssthresh, RecoverFS)" gives 1050.
+void test_prr_paces_a_cubic_recovery_by_the_octets_that_each_ack_delivers(void)
+{
+#if IDEMIP_ENABLE_TCP_RACK
+    TEST_IGNORE_MESSAGE("RFC 8985 sec 9.2: RFC 6675 recovery runs without IDEMIP_ENABLE_TCP_RACK");
+#else
+    sack_conn(work_a);
+    TcpOut.cc_recover(work_a);
+    sacked(work_a, 0u, 2500u, 4000u);
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.fast_rtx);
+    TEST_ASSERT_EQUAL_UINT32(5600u, IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(8000u, IO(work_a)->ctl.prr_recover_fs, "RecoverFS");
+    TEST_ASSERT_EQUAL_UINT32(1500u, IO(work_a)->ctl.prr_delivered);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(500u, IO(work_a)->ctl.prr_out, "the fast retransmission is not in prr_out");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(7050u, IO(work_a)->ctl.cwnd, "cwnd = inflight + SndCnt, 6000 + 1050");
+
+    // The retransmission puts the pipe at 6500, so cwnd lets one segment of new data go, and then none.
+    IO(work_a)->vars.snd_wnd = 20000u;
+    IO(work_a)->send_args.queued = 1000u;
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->res.seg_seq);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.seg_len);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.prr_out);
+    IO(work_a)->vars.snd_nxt = 10500u;
+    TcpOut.sack_next(work_a);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.seg_len);
+
+    // 1000 more octets SACKed: DIV_ROUND_UP (2500 * 5600, 8000) is 1750, so SndCnt is 750 over a pipe of
+    // 6000.
+    sacked(work_a, 0u, 2500u, 5000u);
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_EQUAL_UINT32(2500u, IO(work_a)->ctl.prr_delivered);
+    TEST_ASSERT_EQUAL_UINT32(6750u, IO(work_a)->ctl.cwnd);
+
+    // The retransmission arrives and leaves inflight at 5500, at or below ssthresh. A SafeACK takes
+    // PRR-SSRB, and "SndCnt = MIN(ssthresh - inflight, SndCnt)" gives 100.
+    IO(work_a)->vars.snd_una = 2500u;
+    TcpOut.cc_recover(work_a);
+    TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->ctl.prr_delivered);
+    TEST_ASSERT_EQUAL_UINT32(5600u, IO(work_a)->ctl.cwnd);
+
+    // sec 6.4: "On the completion of a PRR episode, PRR executes the following: cwnd = ssthresh"
+    IO(work_a)->vars.snd_una = 10500u;
+    IO(work_a)->ctl.sacked_count = 0u;
+    TcpOut.cc_recover(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u);
+    TEST_ASSERT_EQUAL_UINT32(5600u, IO(work_a)->ctl.cwnd);
+#endif
+}
+#endif
 
 // A loss recovery in its course: RecoverFS 8000, 4000 octets delivered, 3800 sent, ssthresh 5000, the
 // highest lost hole that ends at 2500, and an ACK record of SND.UNA 2000 with 4000 octets SACKed.
@@ -2464,7 +2536,7 @@ void test_prr_takes_crb_below_ssthresh_and_ssrb_on_a_safe_ack(void)
 }
 
 // The ACK that starts the recovery SACKs 5500 octets and leaves a pipe of 2000, below the ssthresh of
-// 4000. PRR-CRB brings inflight to ssthresh, so no forced segment is due.
+// the cut. PRR-CRB brings inflight to ssthresh, so no forced segment is due.
 void test_prr_lets_the_first_ack_fill_the_pipe_to_ssthresh(void)
 {
 #if IDEMIP_ENABLE_TCP_RACK
@@ -2476,7 +2548,7 @@ void test_prr_lets_the_first_ack_fill_the_pipe_to_ssthresh(void)
     TcpOut.cc_dupack(work_a);
     TEST_ASSERT_TRUE(IO(work_a)->res.fast_rtx);
     TEST_ASSERT_EQUAL_UINT32(5500u, IO(work_a)->ctl.prr_delivered);
-    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(CC_CUT(8000u), IO(work_a)->ctl.cwnd);
 #endif
 }
 
@@ -2750,7 +2822,7 @@ void test_an_acknowledged_probe_raises_search_low_and_eff_pmtu(void)
 // sec 7.6.2: "set search_high to the probe size minus one", and "PLPMTUD MUST NOT probe again until an
 // interval that is larger than the expected interval between congestion control events", "the same
 // number of round trips as the current congestion window in packets". Fast retransmit sets cwnd to
-// 2111 + 3 * 500, seven packets of 500, so seven round trips of 100 milliseconds.
+// the cut of 4222 and 3 * 500, one round trip of 100 milliseconds for each whole packet of 500.
 void test_a_probe_lost_alone_lowers_search_high_and_holds_the_next_probe_back(void)
 {
     upward_conn(work_a);
@@ -2763,12 +2835,12 @@ void test_a_probe_lost_alone_lowers_search_high_and_holds_the_next_probe_back(vo
         TcpOut.cc_dupack(work_a);
     }
     TEST_ASSERT_TRUE(IO(work_a)->res.fast_rtx);
-    TEST_ASSERT_EQUAL_UINT32(3611u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(CC_CUT(4222u) + 1500u, IO(work_a)->ctl.cwnd);
     TEST_ASSERT_EQUAL_UINT16(1261u, IO(work_a)->ctl.search_high);
     TEST_ASSERT_EQUAL_UINT16(1024u, IO(work_a)->ctl.eff_pmtu);
     TEST_ASSERT_EQUAL_UINT16(0u,
                              (uint16_t)(IO(work_a)->ctl.flags & (IDEMIP_TCP_CTL_PROBE | IDEMIP_TCP_CTL_PROBE_AGAIN)));
-    TEST_ASSERT_EQUAL_UINT32(5000u + 700u, IO(work_a)->ctl.pmtu_deadline);
+    TEST_ASSERT_EQUAL_UINT32(5000u + (100u * ((CC_CUT(4222u) + 1500u) / 500u)), IO(work_a)->ctl.pmtu_deadline);
 }
 
 // sec 7.6.3: "A time interval that is five times the non-timeout failure case (Section 7.6.2) is
@@ -3066,17 +3138,17 @@ static void ecn_conn(uint8_t *w)
 }
 
 // RFC 3168 sec 6.1.2: "the TCP source halves the congestion window "cwnd" and reduces the slow start
-// threshold "ssthresh"." RFC 5681 equation (4) gives ssthresh, and the sender owes CWR on the next new
-// data. "TCP should not react to congestion indications more than once every window of data", so a
+// threshold "ssthresh"." The cut of a congestion event gives ssthresh, and the sender owes CWR on the
+// next new data. "TCP should not react to congestion indications more than once every window of data", so a
 // second echo inside the window changes nothing, and one past it cuts again.
-void test_an_ecn_echo_halves_cwnd_once_per_window_of_data(void)
+void test_an_ecn_echo_cuts_cwnd_once_per_window_of_data(void)
 {
     ecn_conn(work_a);
     IO(work_a)->ctl.bytes_acked = 300u;
     TcpOut.cc_ecn(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.ssthresh);
-    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(CC_CUT(8000u), IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_UINT32(CC_CUT(8000u), IO(work_a)->ctl.cwnd);
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.bytes_acked);
     TEST_ASSERT_EQUAL_UINT32(9999u, IO(work_a)->ctl.ecn_recover);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECN_RECOVER_SET) != 0u);
@@ -3085,29 +3157,30 @@ void test_an_ecn_echo_halves_cwnd_once_per_window_of_data(void)
     IO(work_a)->vars.snd_una = 10000u;
     IO(work_a)->timer_args.flight = 4000u;
     TcpOut.cc_ecn(work_a);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(4000u, IO(work_a)->ctl.cwnd, "a second echo in one window cut cwnd again");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(CC_CUT(8000u), IO(work_a)->ctl.cwnd, "a second echo in one window cut cwnd again");
 
     IO(work_a)->vars.snd_una = 10001u;
     IO(work_a)->vars.snd_nxt = 14000u;
     TcpOut.cc_ecn(work_a);
-    TEST_ASSERT_EQUAL_UINT32(2000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(CC_CUT(4000u), IO(work_a)->ctl.cwnd);
     TEST_ASSERT_EQUAL_UINT32(13999u, IO(work_a)->ctl.ecn_recover);
 }
 
 // Equation (4) keeps ssthresh at two segments or more, and "The sending TCP SHOULD NOT increase the
-// congestion window in response to the receipt of an ECN-Echo ACK packet."
+// congestion window in response to the receipt of an ECN-Echo ACK packet." RFC 9438 sec 4.6 takes
+// cwnd down to the cut, and no lower than SMSS, with IDEMIP_ENABLE_TCP_CUBIC.
 void test_an_ecn_echo_never_raises_cwnd_and_keeps_ssthresh_at_two_segments(void)
 {
     ecn_conn(work_a);
     IO(work_a)->timer_args.flight = 600u;
     TcpOut.cc_ecn(work_a);
     TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.ssthresh);
-    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_TCP_CUBIC ? 500u : 1000u, IO(work_a)->ctl.cwnd);
 
     ecn_conn(work_a);
     IO(work_a)->ctl.cwnd = 800u;
     TcpOut.cc_ecn(work_a);
-    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_UINT32(CC_CUT(8000u), IO(work_a)->ctl.ssthresh);
     TEST_ASSERT_EQUAL_UINT32(800u, IO(work_a)->ctl.cwnd);
 }
 
@@ -3131,7 +3204,7 @@ void test_an_ecn_echo_inside_a_window_that_a_loss_cut_changes_nothing(void)
     IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVER_SET;
     IO(work_a)->ctl.recover = 1998u;
     TcpOut.cc_ecn(work_a);
-    TEST_ASSERT_EQUAL_UINT32(4000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(CC_CUT(8000u), IO(work_a)->ctl.cwnd);
 }
 
 // "the sending TCP MUST reset the retransmit timer on receiving the ECN-Echo packet when the congestion
@@ -3565,8 +3638,9 @@ void test_a_sack_arms_the_reordering_timer_for_the_segments_sent_before_it(void)
 
 // The reordering timer expires at 1235 and the first two segments are lost. sec 9.3 leaves the response
 // to congestion control, so the first mark starts RFC 6675 step (4)'s recovery with the fast
-// retransmit of the first segment: ssthresh is max (FlightSize / 2, 2*SMSS). RFC 9937 sets cwnd to the
-// inflight of 500 and the forced SMSS, which is ssthresh again. The RTO takes over, and CWR is owed.
+// retransmit of the first segment, with the ssthresh of a congestion event. RFC 9937 sets cwnd to the
+// inflight of 500 and the forced SMSS. Without RFC 9937, RFC 6675 step (4.2) sets cwnd to ssthresh. The
+// RTO takes over, and CWR is owed.
 void test_the_reordering_timer_marks_the_late_segments_lost_and_starts_recovery(void)
 {
     hole_flight(work_a);
@@ -3584,8 +3658,8 @@ void test_the_reordering_timer_marks_the_late_segments_lost_and_starts_recovery(
     TEST_ASSERT_EQUAL_UINT32(3999u, IO(work_a)->ctl.recover);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVER_SET) != 0u);
-    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.ssthresh);
-    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(CC_SSTHRESH(2000u, 500u), IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_TCP_PRR ? 1000u : CC_SSTHRESH(2000u, 500u), IO(work_a)->ctl.cwnd);
     TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_RACK_TIMER_NONE, IO(work_a)->ctl.rack_timer);
     TEST_ASSERT_EQUAL_UINT32(TIMER_OFF, IO(work_a)->ctl.rack_deadline);
     TEST_ASSERT_EQUAL_UINT32(2235u, IO(work_a)->ctl.rtx_deadline);
@@ -3616,7 +3690,7 @@ void test_a_recovery_retransmits_what_rack_marked_lost_as_cwnd_allows(void)
     TEST_ASSERT_EQUAL_UINT32(180u, IO(work_a)->ctl.rack_rtt);
     TEST_ASSERT_EQUAL_UINT32(1020u, IO(work_a)->ctl.rack_xmit_ts);
     TEST_ASSERT_FALSE(RACK_HAS(work_a, IDEMIP_TCP_RACK_REORDERING));
-    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(CC_SSTHRESH(2000u, 500u), IO(work_a)->ctl.cwnd);
     TcpOut.sack_next(work_a);
     TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->res.pipe);
     TEST_ASSERT_EQUAL_UINT32(2500u, IO(work_a)->res.seg_seq);
@@ -3653,7 +3727,7 @@ void test_a_lost_retransmission_in_fast_recovery_reduces_again_without_prr(void)
     TEST_ASSERT_TRUE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_LOST));
     TEST_ASSERT_TRUE(SEG_HAS(work_a, 3u, IDEMIP_TCP_RACK_SEG_LOST));
     TEST_ASSERT_EQUAL_UINT32(350u, IO(work_a)->ctl.rack_rtt);
-    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_TCP_PRR ? 3000u : 1000u, IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ENABLE_TCP_PRR ? 3000u : CC_SSTHRESH(2000u, 500u), IO(work_a)->ctl.ssthresh);
 }
 
 // RTO recovery runs until an ACK covers recover. A lost retransmission there takes the additional
@@ -3674,8 +3748,8 @@ void test_a_lost_retransmission_in_rto_recovery_reduces_again(void)
     rack_ack_at(work_a, 2000u, 2700u);
     TEST_ASSERT_TRUE(IO(work_a)->res.rack_lost);
     TEST_ASSERT_TRUE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_LOST));
-    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.ssthresh);
-    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(CC_SSTHRESH(1500u, 500u), IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_UINT32(CC_SSTHRESH(1500u, 500u), IO(work_a)->ctl.cwnd);
     TEST_ASSERT_EQUAL_UINT32(3499u, IO(work_a)->ctl.recover);
 }
 
@@ -4402,5 +4476,227 @@ void test_rack_recover_fs_is_zero_where_the_scoreboard_holds_the_flight(void)
     TcpOut.rack_expire(work_a);
     TEST_ASSERT_TRUE(IO(work_a)->res.rack_lost);
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.prr_recover_fs);
+}
+#endif
+
+#if IDEMIP_ENABLE_TCP_CUBIC
+// --- RFC 9438 CUBIC --------------------------------------------------------------
+
+// A connection in congestion avoidance with SMSS 500, an SRTT of 100 and 10000 octets in flight, which
+// cwnd 10000 does not leave room past.
+static void cubic_conn(uint8_t *w)
+{
+    conn(w, 2000u, 12000u, 65535u);
+    IO(w)->ctl.cwnd = 10000u;
+    IO(w)->ctl.ssthresh = 5000u;
+    IO(w)->ctl.srtt = 100u;
+    IO(w)->timer_args.smss = 500u;
+    IO(w)->timer_args.flight = 10000u;
+}
+
+// cc_ack on @p acked octets at @p now.
+static void cubic_ack(uint8_t *w, uint32_t acked, uint32_t now)
+{
+    IO(w)->timer_args.acked = acked;
+    IO(w)->timer_args.now_ms = now;
+    TcpOut.cc_ack(w);
+}
+
+#define CUBIC_EPOCH_ON(w) ((IO(w)->ctl.flags & IDEMIP_TCP_CTL_CUBIC_EPOCH) != 0u)
+
+// RFC 9438 sec 4.10: "it may exit the first slow start without incurring any packet loss and thus
+// _W_max_ is undefined. In this special case, CUBIC sets _cwnd_prior = cwnd_ and switches to congestion
+// avoidance", with K at 0 and W_max at the cwnd of the stage. W_est starts there, and with W_est at
+// cwnd_prior, α__cubic_ is 1: one SMSS of 500 at a cwnd of 10000 adds 25, as Reno does. W_cubic(0) is
+// below W_est, so the Reno-friendly region gives cwnd.
+void test_cubic_starts_congestion_avoidance_with_no_congestion_event(void)
+{
+    cubic_conn(work_a);
+    cubic_ack(work_a, 500u, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_TRUE(CUBIC_EPOCH_ON(work_a));
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.cubic_epoch_ms);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.cubic_k_ms);
+    TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->ctl.cubic_w_max);
+    TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->ctl.cubic_cwnd_prior);
+    TEST_ASSERT_EQUAL_UINT32(10025u, IO(work_a)->ctl.cubic_w_est);
+    TEST_ASSERT_EQUAL_UINT32(10025u, IO(work_a)->ctl.cwnd);
+}
+
+// sec 4.6 on the third duplicate ACK: ssthresh is 0.7 of FlightSize, and W_max and cwnd_prior keep the
+// cwnd of 10000. sec 4.10: "When _cwnd_ is no more than _ssthresh_, CUBIC MUST employ a slow start
+// algorithm", so cwnd at ssthresh still grows by slow start. The stage then starts at 7500, with K the
+// cube root of (W_max - cwnd_epoch) / C: 12.5 cubic seconds, 2320 milliseconds. α__cubic_ is 9/17 below
+// cwnd_prior. At t = K, W_cubic is W_max, past W_est, so cwnd grows by (target - cwnd) / cwnd.
+void test_cubic_grows_toward_w_max_after_a_congestion_event(void)
+{
+    cubic_conn(work_a);
+    IO(work_a)->vars.iss = 1000u;
+    for (uint8_t dup = 0u; dup < 3u; dup++)
+    {
+        TcpOut.cc_dupack(work_a);
+    }
+    TEST_ASSERT_EQUAL_UINT32(7000u, IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->ctl.cubic_w_max);
+    TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->ctl.cubic_cwnd_prior);
+    TEST_ASSERT_FALSE(CUBIC_EPOCH_ON(work_a));
+    IO(work_a)->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_RECOVERY;
+    IO(work_a)->ctl.cwnd = 7000u;
+    IO(work_a)->timer_args.flight = 7000u;
+    cubic_ack(work_a, 500u, 900u);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(7500u, IO(work_a)->ctl.cwnd, "cwnd at ssthresh took no slow start");
+    TEST_ASSERT_FALSE(CUBIC_EPOCH_ON(work_a));
+
+    IO(work_a)->timer_args.flight = 7500u;
+    cubic_ack(work_a, 500u, 1000u);
+    TEST_ASSERT_EQUAL_UINT32(2320u, IO(work_a)->ctl.cubic_k_ms);
+    TEST_ASSERT_EQUAL_UINT32(7517u, IO(work_a)->ctl.cubic_w_est);
+    TEST_ASSERT_EQUAL_UINT32(4852u, IO(work_a)->ctl.cubic_est_rem);
+    TEST_ASSERT_EQUAL_UINT32(7517u, IO(work_a)->ctl.cwnd);
+
+    IO(work_a)->timer_args.flight = 7517u;
+    cubic_ack(work_a, 500u, 3320u);
+    TEST_ASSERT_EQUAL_UINT32(7535u, IO(work_a)->ctl.cubic_w_est);
+    TEST_ASSERT_EQUAL_UINT32(7682u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(1195u, IO(work_a)->ctl.cubic_cwnd_rem);
+}
+
+// sec 4.2 holds the target at 1.5 * cwnd where W_cubic(t + RTT) is above that, and at cwnd where it is
+// below cwnd. Far past K, each octet acknowledged adds half an octet. An offset from K of 2^21
+// milliseconds or more takes the same bound. A target below cwnd adds nothing.
+void test_cubic_holds_its_target_between_cwnd_and_one_and_a_half_cwnd(void)
+{
+    cubic_conn(work_a);
+    cubic_ack(work_a, 500u, 0u);
+    IO(work_a)->ctl.cwnd = 10000u;
+    cubic_ack(work_a, 500u, 100000u);
+    TEST_ASSERT_EQUAL_UINT32(10250u, IO(work_a)->ctl.cwnd);
+    IO(work_a)->timer_args.flight = 10250u;
+    cubic_ack(work_a, 500u, 3000000u);
+    TEST_ASSERT_EQUAL_UINT32(10500u, IO(work_a)->ctl.cwnd);
+
+    cubic_conn(work_a);
+    cubic_ack(work_a, 500u, 0u);
+    IO(work_a)->ctl.cwnd = 12000u;
+    IO(work_a)->ctl.cubic_w_est = 9000u;
+    IO(work_a)->ctl.cubic_cwnd_prior = 20000u;
+    IO(work_a)->timer_args.flight = 12000u;
+    cubic_ack(work_a, 500u, 0u);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(12000u, IO(work_a)->ctl.cwnd, "a target below cwnd moved cwnd");
+}
+
+// The Reno-friendly region sets cwnd to W_est, and a cwnd that the cubic function took past W_est
+// stays.
+void test_cubic_keeps_a_cwnd_above_w_est(void)
+{
+    cubic_conn(work_a);
+    cubic_ack(work_a, 500u, 0u);
+    IO(work_a)->ctl.cwnd = 12000u;
+    IO(work_a)->ctl.cubic_w_est = 11000u;
+    IO(work_a)->ctl.cubic_w_max = 10000u;
+    IO(work_a)->timer_args.flight = 12000u;
+    cubic_ack(work_a, 500u, 0u);
+    TEST_ASSERT_EQUAL_UINT32(12000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(11020u, IO(work_a)->ctl.cubic_w_est);
+}
+
+// W_est and cwnd hold to the 32-bit window.
+void test_cubic_holds_w_est_and_cwnd_to_32_bits(void)
+{
+    cubic_conn(work_a);
+    cubic_ack(work_a, 500u, 0u);
+    IO(work_a)->ctl.cwnd = 0xFFFFFF00u;
+    IO(work_a)->ctl.ssthresh = 5000u;
+    IO(work_a)->ctl.cubic_w_est = 0xFFFFFFFFu;
+    IO(work_a)->ctl.cubic_cwnd_prior = 10000u;
+    IO(work_a)->timer_args.flight = 0xFFFFFF00u;
+    cubic_ack(work_a, 0x01000000u, 1000000u);
+    TEST_ASSERT_EQUAL_UINT32(0xFFFFFFFFu, IO(work_a)->ctl.cubic_w_est);
+    TEST_ASSERT_EQUAL_UINT32(0xFFFFFFFFu, IO(work_a)->ctl.cwnd);
+}
+
+// sec 5.8: "CUBIC does not increase its congestion window if a flow is application limited", and t
+// leaves out "application-limited periods, such as idle periods". An ACK with SMSS or more of cwnd
+// unused grows nothing, starts no stage, and moves t_epoch past the time since the last update. send
+// moves it past each interval with nothing in flight.
+void test_cubic_leaves_application_limited_time_out_of_t(void)
+{
+    cubic_conn(work_a);
+    IO(work_a)->timer_args.flight = 9500u;
+    cubic_ack(work_a, 500u, 1000u);
+    TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_FALSE(CUBIC_EPOCH_ON(work_a));
+
+    IO(work_a)->timer_args.flight = 9501u;
+    cubic_ack(work_a, 500u, 1000u);
+    TEST_ASSERT_TRUE(CUBIC_EPOCH_ON(work_a));
+    const uint32_t grown = IO(work_a)->ctl.cwnd;
+    IO(work_a)->timer_args.flight = 1000u;
+    cubic_ack(work_a, 500u, 1400u);
+    TEST_ASSERT_EQUAL_UINT32(grown, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(1400u, IO(work_a)->ctl.cubic_epoch_ms);
+    TEST_ASSERT_EQUAL_UINT32(1400u, IO(work_a)->ctl.cubic_last_ms);
+
+    IO(work_a)->vars.snd_una = IO(work_a)->vars.snd_nxt;
+    IO(work_a)->send_args.eff_snd_mss = 500u;
+    IO(work_a)->send_args.now_ms = 1900u;
+    TcpOut.send(work_a);
+    TEST_ASSERT_EQUAL_UINT32(1900u, IO(work_a)->ctl.cubic_epoch_ms);
+    TEST_ASSERT_EQUAL_UINT32(1900u, IO(work_a)->ctl.cubic_last_ms);
+}
+
+// RFC 5681 sec 4.1's restart window ends the congestion avoidance stage.
+void test_cubic_ends_its_stage_at_the_restart_window(void)
+{
+    cubic_conn(work_a);
+    cubic_ack(work_a, 500u, 1000u);
+    TEST_ASSERT_TRUE(CUBIC_EPOCH_ON(work_a));
+    IO(work_a)->ctl.rto = 1000u;
+    IO(work_a)->ctl.last_send_ms = 1000u;
+    IO(work_a)->send_args.eff_snd_mss = 500u;
+    IO(work_a)->send_args.now_ms = 5000u;
+    TcpOut.send(work_a);
+    TEST_ASSERT_FALSE(CUBIC_EPOCH_ON(work_a));
+}
+
+// sec 4.7: "With fast convergence, when a congestion event occurs, _W_max_ is updated as follows,
+// before the window reduction". A cwnd below W_max gives cwnd * (1 + β__cubic_) / 2.
+void test_cubic_fast_convergence_lowers_w_max(void)
+{
+    cubic_conn(work_a);
+    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+    IO(work_a)->ctl.cubic_w_max = 12000u;
+    TcpOut.cc_ecn(work_a);
+    TEST_ASSERT_EQUAL_UINT32((IDEMIP_TCP_CUBIC_FAST_CONVERGENCE != 0u) ? 8500u : 10000u, IO(work_a)->ctl.cubic_w_max);
+    TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->ctl.cubic_cwnd_prior);
+    TEST_ASSERT_EQUAL_UINT32(7000u, IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_UINT32(7000u, IO(work_a)->ctl.cwnd);
+}
+
+// sec 4.8: after a timeout, the first stage takes K at 0 and W_max at its cwnd. A timeout of a segment
+// that the timer sent again holds ssthresh and cwnd_prior, and still ends the stage.
+void test_cubic_starts_again_from_the_cwnd_of_the_stage_after_a_timeout(void)
+{
+    cubic_conn(work_a);
+    cubic_ack(work_a, 500u, 1000u);
+    TcpOut.rtx_expire(work_a);
+    TEST_ASSERT_EQUAL_UINT32(7000u, IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.cubic_w_max);
+    TEST_ASSERT_FALSE(CUBIC_EPOCH_ON(work_a));
+    const uint32_t prior = IO(work_a)->ctl.cubic_cwnd_prior;
+
+    IO(work_a)->ctl.cwnd = 8000u;
+    IO(work_a)->timer_args.flight = 8000u;
+    cubic_ack(work_a, 500u, 2000u);
+    TEST_ASSERT_EQUAL_UINT32(8000u, IO(work_a)->ctl.cubic_w_max);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.cubic_k_ms);
+    TEST_ASSERT_EQUAL_UINT32(prior, IO(work_a)->ctl.cubic_cwnd_prior);
+
+    IO(work_a)->timer_args.resent = EMBED_TRUE;
+    TcpOut.rtx_expire(work_a);
+    TEST_ASSERT_EQUAL_UINT32(7000u, IO(work_a)->ctl.ssthresh);
+    TEST_ASSERT_EQUAL_UINT32(prior, IO(work_a)->ctl.cubic_cwnd_prior);
+    TEST_ASSERT_FALSE(CUBIC_EPOCH_ON(work_a));
 }
 #endif

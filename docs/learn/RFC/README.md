@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-152 documents.
+153 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -166,4 +166,5 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [9131](rfc9131.txt) | Gratuitous Neighbor Discovery: Creating Neighbor Cache Entries on First-Hop Routers |
 | [9260](rfc9260.txt) | Stream Control Transmission Protocol |
 | [9293](rfc9293.txt) | Transmission Control Protocol (TCP) |
+| [9438](rfc9438.txt) | CUBIC for Fast and Long-Distance Networks |
 | [9937](rfc9937.txt) | Proportional Rate Reduction (PRR) |

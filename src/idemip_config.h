@@ -1601,6 +1601,29 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_RACK_SEGS >= 2u && IDEMIP_TCP_RACK_SEGS <= 255u,
 #endif
 
 /**
+ * @brief RFC 9438 CUBIC congestion control: 1 on, 0 off.
+ *
+ * With 1, congestion avoidance takes the cubic window increase function of RFC 9438 sec 4.2 with its
+ * Reno-friendly region, and each congestion event sets ssthresh to 0.7 of FlightSize by sec 4.6.
+ * Slow start stays the one of RFC 5681, which sec 4.10 permits. With 0, congestion avoidance and each
+ * reduction stay the ones of RFC 5681.
+ */
+#ifndef IDEMIP_ENABLE_TCP_CUBIC
+#define IDEMIP_ENABLE_TCP_CUBIC 1
+#endif
+
+/**
+ * @brief The RFC 9438 sec 4.7 fast convergence of CUBIC: 1 on, 0 off.
+ *
+ * RFC 9438 sec 4.7: "the following fast convergence mechanism SHOULD be implemented", and "In network
+ * environments with only a single CUBIC flow and without any other traffic, fast convergence SHOULD
+ * be disabled."
+ */
+#ifndef IDEMIP_TCP_CUBIC_FAST_CONVERGENCE
+#define IDEMIP_TCP_CUBIC_FAST_CONVERGENCE 1u
+#endif
+
+/**
  * @brief The addresses and routes one DHCPv4 message reports.
  *
  * RFC 2132 sec 3.8 and sec 8.3 list servers "in order of preference", so the client keeps the first
@@ -2206,11 +2229,12 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // variables, the sec 3.3.2 state and the estimator and congestion state through it. The RFC 9937
 // state of IDEMIP_ENABLE_TCP_PRR adds 32 octets to each TCP operand block. The RFC 8985 state of
 // IDEMIP_ENABLE_TCP_RACK adds ten octets for each slot of its table and 47 for the connection, which
-// the expression rounds up to eight.
+// the expression rounds up to eight. The RFC 9438 state of IDEMIP_ENABLE_TCP_CUBIC adds 32.
 #define IDEMIP_TCP_PRR_BYTES (32u * IDEMIP_ENABLE_TCP_PRR)
 #define IDEMIP_TCP_RACK_BYTES ((((10u * IDEMIP_TCP_RACK_SEGS) + 55u) & ~7u) * IDEMIP_ENABLE_TCP_RACK)
+#define IDEMIP_TCP_CUBIC_BYTES (32u * IDEMIP_ENABLE_TCP_CUBIC)
 #ifndef IDEMIP_TCP_PCB_CTX_BYTES
-#define IDEMIP_TCP_PCB_CTX_BYTES (520u + IDEMIP_TCP_PRR_BYTES + IDEMIP_TCP_RACK_BYTES)
+#define IDEMIP_TCP_PCB_CTX_BYTES (520u + IDEMIP_TCP_PRR_BYTES + IDEMIP_TCP_RACK_BYTES + IDEMIP_TCP_CUBIC_BYTES)
 #endif
 #define IDEMIP_TCP_PCB_BORROW                                                                                          \
     (IDEMIP_TCP_PCB_CTX_BYTES + (IDEMIP_TCP_PCBS << IDEMIP_TCP_PCB_ENTRY_SHIFT) +                                      \
@@ -2225,7 +2249,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // 8-octet pointers. The context behind it is the mark clear leaves and RFC 5961 sec 7's challenge-ACK
 // counter with the millisecond its window opened at, 12 more.
 #ifndef IDEMIP_TCP_IN_CTX_BYTES
-#define IDEMIP_TCP_IN_CTX_BYTES (416u + IDEMIP_TCP_PRR_BYTES + IDEMIP_TCP_RACK_BYTES)
+#define IDEMIP_TCP_IN_CTX_BYTES (416u + IDEMIP_TCP_PRR_BYTES + IDEMIP_TCP_RACK_BYTES + IDEMIP_TCP_CUBIC_BYTES)
 #endif
 #define IDEMIP_TCP_IN_BORROW (IDEMIP_TCP_IN_CTX_BYTES)
 
@@ -2236,7 +2260,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // control state, and what the call reports: 480 octets on a target with 8-octet pointers. The context
 // behind it is the mark clear leaves.
 #ifndef IDEMIP_TCP_OUT_CTX_BYTES
-#define IDEMIP_TCP_OUT_CTX_BYTES (488u + IDEMIP_TCP_PRR_BYTES + IDEMIP_TCP_RACK_BYTES)
+#define IDEMIP_TCP_OUT_CTX_BYTES (488u + IDEMIP_TCP_PRR_BYTES + IDEMIP_TCP_RACK_BYTES + IDEMIP_TCP_CUBIC_BYTES)
 #endif
 #define IDEMIP_TCP_OUT_BORROW (IDEMIP_TCP_OUT_CTX_BYTES)
 

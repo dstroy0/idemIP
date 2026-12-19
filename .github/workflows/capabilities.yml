@@ -126,6 +126,7 @@ jobs:
           -DIDEMIP_ENABLE_TCP_EFF_MSS=OFF
           -DIDEMIP_ENABLE_ND6_OPTIMISTIC_DAD=OFF
           -DIDEMIP_ENABLE_TCP_RACK=OFF
+          -DIDEMIP_ENABLE_TCP_CUBIC=OFF
 
       - name: Build
         run: cmake --build build

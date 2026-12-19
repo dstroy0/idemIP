@@ -248,6 +248,12 @@ typedef struct
 #define IDEMIP_TCP_CTL_PRR_SEEN (1u << 13)
 
 /**
+ * @brief An RFC 9438 congestion avoidance stage runs, so @ref TcpPcbCtl::cubic_epoch_ms holds
+ * t_epoch, "The time in seconds at which the current congestion avoidance stage started".
+ */
+#define IDEMIP_TCP_CTL_CUBIC_EPOCH (1u << 14)
+
+/**
  * @brief The bits of @ref TcpPcbCtl::rack_seg_flags, RFC 8985 sec 5.2's per-segment variables.
  *
  * @var IDEMIP_TCP_RACK_SEG_USED    the slot holds a segment of the list
@@ -426,6 +432,23 @@ typedef struct
  * @var TcpPcbCtl::rack_flags    the IDEMIP_TCP_RACK_ bits
  * @var TcpPcbCtl::rack_timer    the IDEMIP_TCP_RACK_TIMER_ value that names what
  *                               @ref TcpPcbCtl::rack_deadline times
+ * @var TcpPcbCtl::cubic_w_max   RFC 9438 sec 4.1.2 W_max in octets, "Size of _cwnd_ in segments just
+ *                               before _cwnd_ was reduced in the last congestion event", or 0 where
+ *                               the next congestion avoidance stage takes its cwnd
+ * @var TcpPcbCtl::cubic_cwnd_prior cwnd_prior in octets, "Size of _cwnd_ in segments at the time of
+ *                               setting _ssthresh_ most recently", or 0 before the first congestion
+ *                               event
+ * @var TcpPcbCtl::cubic_k_ms    K in milliseconds, "The time period in seconds it takes to increase
+ *                               the congestion window size at the beginning of the current
+ *                               congestion avoidance stage to _W_max_"
+ * @var TcpPcbCtl::cubic_epoch_ms t_epoch in milliseconds, moved forward past each application-limited
+ *                               period
+ * @var TcpPcbCtl::cubic_last_ms the millisecond up to which t counts
+ * @var TcpPcbCtl::cubic_w_est   W_est in octets, "An estimate for the congestion window in segments
+ *                               in the Reno-friendly region"
+ * @var TcpPcbCtl::cubic_est_rem what the last increase of W_est left, in 1/(17 * cwnd) of an octet,
+ *                               divided by 17
+ * @var TcpPcbCtl::cubic_cwnd_rem what the last increase of cwnd left, in 1/cwnd of an octet
  * @var TcpPcbCtl::flags         the connection's option bits
  * @var TcpPcbCtl::snd_scale     RFC 7323 sec 2.2 Snd.Wind.Shift, applied to an incoming Window field
  * @var TcpPcbCtl::rcv_scale     RFC 7323 sec 2.2 Rcv.Wind.Shift, applied to an outgoing one
@@ -511,6 +534,16 @@ typedef struct
     uint8_t rack_reo_persist;
     uint8_t rack_flags;
     uint8_t rack_timer;
+#endif
+#if IDEMIP_ENABLE_TCP_CUBIC
+    uint32_t cubic_w_max;
+    uint32_t cubic_cwnd_prior;
+    uint32_t cubic_k_ms;
+    uint32_t cubic_epoch_ms;
+    uint32_t cubic_last_ms;
+    uint32_t cubic_w_est;
+    uint32_t cubic_est_rem;
+    uint32_t cubic_cwnd_rem;
 #endif
     uint16_t mss;
     uint16_t flags;
@@ -916,7 +949,8 @@ typedef struct
 // operand block and the context growing does not move an entry.
 
 #define IDEMIP_TCP_PCB_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_TCP_PCB_OFF_CTX (IDEMIP_TCP_PCB_OFF_IO + IDEMIP_ROUND_UP(sizeof(TcpPcbIo), IDEMIP_ALIGN)) ///< the running context
+#define IDEMIP_TCP_PCB_OFF_CTX                                                                                         \
+    (IDEMIP_TCP_PCB_OFF_IO + IDEMIP_ROUND_UP(sizeof(TcpPcbIo), IDEMIP_ALIGN)) ///< the running context
 #define IDEMIP_TCP_PCB_OFF_TCB IDEMIP_TCP_PCB_CTX_BYTES ///< IDEMIP_TCP_PCBS Transmission Control Blocks
 
 /** @brief IDEMIP_TCP_LISTEN_PCBS listeners, one per passive OPEN. */
