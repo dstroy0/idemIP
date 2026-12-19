@@ -26,8 +26,8 @@
   "platforms": "*",
   "headers": ["idemip.h"],
   "dependencies": {
-    "MMgr": "https://github.com/dstroy0/MMgr.git",
-    "embedded_types": "https://github.com/dstroy0/embedded_types.git"
+    "MMgr": "https://github.com/dstroy0/MMgr.git#b9188278fe45f4c7a46bd5e1f21c4e963ab9b268",
+    "embedded_types": "https://github.com/dstroy0/embedded_types.git#7c80f50623cee73601d8cb907a99eb77e1463e44"
   },
   "export": {
     "exclude": [

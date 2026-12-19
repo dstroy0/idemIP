@@ -8,13 +8,15 @@
 #
 # SOURCE_DIR puts the checkout at deps/embedded_types, so each build tree in this clone uses the
 # same one. FetchContent keeps its own records in the build tree.
+#
+# GIT_TAG is the commit that library.json names, so this build tests the embedded_types that
+# PlatformIO installs. Change the two together.
 include(FetchContent)
 
 FetchContent_Declare(
     embedded_types
     GIT_REPOSITORY https://github.com/dstroy0/embedded_types.git
-    GIT_TAG main
-    GIT_SHALLOW TRUE
+    GIT_TAG 7c80f50623cee73601d8cb907a99eb77e1463e44
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/embedded_types"
     SYSTEM)
 
