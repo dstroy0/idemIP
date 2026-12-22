@@ -89,6 +89,8 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DHCP6_OPT_RAPID_COMMIT 14u ///< sec 21.14, option-len zero
 #define IDEMIP_DHCP6_OPT_DNS_SERVERS 23u  ///< RFC 3646 sec 3, 16 octets per server
 #define IDEMIP_DHCP6_OPT_DOMAIN_LIST 24u  ///< RFC 3646 sec 4, the search list
+#define IDEMIP_DHCP6_OPT_IA_PD 25u        ///< sec 21.21, IAID, T1, T2, then IA_PD-options
+#define IDEMIP_DHCP6_OPT_IAPREFIX 26u     ///< sec 21.22, a prefix with its two lifetimes
 #define IDEMIP_DHCP6_OPT_INFO_REFRESH 32u ///< sec 21.23, seconds, Information-request only
 #define IDEMIP_DHCP6_OPT_NTP_SERVER 56u   ///< RFC 5908 sec 4, one time source per instance
 #define IDEMIP_DHCP6_OPT_SOL_MAX_RT 82u   ///< sec 21.24, seconds
@@ -119,30 +121,31 @@ EMBED_BEGIN_DECLS
 // Table 1 prints every timeout in seconds. Each is held here in milliseconds, so a deadline is the
 // millisecond clock plus one of these and no conversion divide exists (PLAN sec 5.2).
 
-#define IDEMIP_DHCP6_SOL_MAX_DELAY_MS 1000u    ///< Max delay of first Solicit, 1 sec
-#define IDEMIP_DHCP6_SOL_TIMEOUT_MS 1000u      ///< Initial Solicit timeout, 1 sec
-#define IDEMIP_DHCP6_SOL_MAX_RT_MS 3600000u    ///< Max Solicit timeout value, 3600 secs
-#define IDEMIP_DHCP6_REQ_TIMEOUT_MS 1000u      ///< Initial Request timeout, 1 sec
-#define IDEMIP_DHCP6_REQ_MAX_RT_MS 30000u      ///< Max Request timeout value, 30 secs
-#define IDEMIP_DHCP6_REQ_MAX_RC 10u            ///< Max Request retry attempts
-#define IDEMIP_DHCP6_CNF_MAX_DELAY_MS 1000u    ///< Max delay of first Confirm, 1 sec
-#define IDEMIP_DHCP6_CNF_TIMEOUT_MS 1000u      ///< Initial Confirm timeout, 1 sec
-#define IDEMIP_DHCP6_CNF_MAX_RT_MS 4000u       ///< Max Confirm timeout, 4 secs
-#define IDEMIP_DHCP6_CNF_MAX_RD_MS 10000u      ///< Max Confirm duration, 10 secs
-#define IDEMIP_DHCP6_REN_TIMEOUT_MS 10000u     ///< Initial Renew timeout, 10 secs
-#define IDEMIP_DHCP6_REN_MAX_RT_MS 600000u     ///< Max Renew timeout value, 600 secs
-#define IDEMIP_DHCP6_REB_TIMEOUT_MS 10000u     ///< Initial Rebind timeout, 10 secs
-#define IDEMIP_DHCP6_REB_MAX_RT_MS 600000u     ///< Max Rebind timeout value, 600 secs
-#define IDEMIP_DHCP6_INF_MAX_DELAY_MS 1000u    ///< Max delay of first Information-request, 1 sec
-#define IDEMIP_DHCP6_INF_TIMEOUT_MS 1000u      ///< Initial Information-request timeout, 1 sec
-#define IDEMIP_DHCP6_INF_MAX_RT_MS 3600000u    ///< Max Information-request timeout value, 3600 secs
-#define IDEMIP_DHCP6_REL_TIMEOUT_MS 1000u      ///< Initial Release timeout, 1 sec
-#define IDEMIP_DHCP6_REL_MAX_RC 4u             ///< Max Release retry attempts
-#define IDEMIP_DHCP6_DEC_TIMEOUT_MS 1000u      ///< Initial Decline timeout, 1 sec
-#define IDEMIP_DHCP6_DEC_MAX_RC 4u             ///< Max Decline retry attempts
-#define IDEMIP_DHCP6_MAX_WAIT_TIME_MS 60000u   ///< Max required time to wait for a response, 60 secs
-#define IDEMIP_DHCP6_IRT_DEFAULT_S 86400u      ///< Default information refresh time, 86400 secs
-#define IDEMIP_DHCP6_IRT_MINIMUM_S 600u        ///< Min information refresh time, 600 secs
+#define IDEMIP_DHCP6_SOL_MAX_DELAY_MS 1000u  ///< Max delay of first Solicit, 1 sec
+#define IDEMIP_DHCP6_SOL_TIMEOUT_MS 1000u    ///< Initial Solicit timeout, 1 sec
+#define IDEMIP_DHCP6_SOL_MAX_RT_MS 3600000u  ///< Max Solicit timeout value, 3600 secs
+#define IDEMIP_DHCP6_REQ_TIMEOUT_MS 1000u    ///< Initial Request timeout, 1 sec
+#define IDEMIP_DHCP6_REQ_MAX_RT_MS 30000u    ///< Max Request timeout value, 30 secs
+#define IDEMIP_DHCP6_REQ_MAX_RC 10u          ///< Max Request retry attempts
+#define IDEMIP_DHCP6_CNF_MAX_DELAY_MS 1000u  ///< Max delay of first Confirm, 1 sec
+#define IDEMIP_DHCP6_CNF_TIMEOUT_MS 1000u    ///< Initial Confirm timeout, 1 sec
+#define IDEMIP_DHCP6_CNF_MAX_RT_MS 4000u     ///< Max Confirm timeout, 4 secs
+#define IDEMIP_DHCP6_CNF_MAX_RD_MS 10000u    ///< Max Confirm duration, 10 secs
+#define IDEMIP_DHCP6_REN_TIMEOUT_MS 10000u   ///< Initial Renew timeout, 10 secs
+#define IDEMIP_DHCP6_REN_TIMEOUT_S 10u       ///< the same, in the seconds of T1 and T2
+#define IDEMIP_DHCP6_REN_MAX_RT_MS 600000u   ///< Max Renew timeout value, 600 secs
+#define IDEMIP_DHCP6_REB_TIMEOUT_MS 10000u   ///< Initial Rebind timeout, 10 secs
+#define IDEMIP_DHCP6_REB_MAX_RT_MS 600000u   ///< Max Rebind timeout value, 600 secs
+#define IDEMIP_DHCP6_INF_MAX_DELAY_MS 1000u  ///< Max delay of first Information-request, 1 sec
+#define IDEMIP_DHCP6_INF_TIMEOUT_MS 1000u    ///< Initial Information-request timeout, 1 sec
+#define IDEMIP_DHCP6_INF_MAX_RT_MS 3600000u  ///< Max Information-request timeout value, 3600 secs
+#define IDEMIP_DHCP6_REL_TIMEOUT_MS 1000u    ///< Initial Release timeout, 1 sec
+#define IDEMIP_DHCP6_REL_MAX_RC 4u           ///< Max Release retry attempts
+#define IDEMIP_DHCP6_DEC_TIMEOUT_MS 1000u    ///< Initial Decline timeout, 1 sec
+#define IDEMIP_DHCP6_DEC_MAX_RC 4u           ///< Max Decline retry attempts
+#define IDEMIP_DHCP6_MAX_WAIT_TIME_MS 60000u ///< Max required time to wait for a response, 60 secs
+#define IDEMIP_DHCP6_IRT_DEFAULT_S 86400u    ///< Default information refresh time, 86400 secs
+#define IDEMIP_DHCP6_IRT_MINIMUM_S 600u      ///< Min information refresh time, 600 secs
 
 /**
  * @brief The bound a sec 21.24 or sec 21.25 override must sit inside.
@@ -185,11 +188,17 @@ EMBED_BEGIN_DECLS
  */
 #define IDEMIP_DHCP6_MAX_DEADLINE_S 2097151u
 
-/** @brief Octets of the sec 21.4 IA_NA before its options: IAID, T1 and T2. */
+/** @brief Octets of the sec 21.4 IA_NA and of the sec 21.21 IA_PD before the options: IAID, T1 and T2. */
 #define IDEMIP_DHCP6_IA_NA_FIXED_LEN 12u
 
 /** @brief Octets of the sec 21.6 IAADDR before its options: the address and its two lifetimes. */
 #define IDEMIP_DHCP6_IAADDR_FIXED_LEN 24u
+
+/** @brief Octets of the sec 21.22 IAPREFIX before its options: two lifetimes, prefix-length and prefix. */
+#define IDEMIP_DHCP6_IAPREFIX_FIXED_LEN 25u
+#define IDEMIP_DHCP6_IAPREFIX_OFF_LEN 8u    ///< prefix-length
+#define IDEMIP_DHCP6_IAPREFIX_OFF_PREFIX 9u ///< IPv6-prefix
+#define IDEMIP_DHCP6_PREFIX_BITS_MAX 128u   ///< the longest prefix-length
 
 /** @brief The message types of RFC 8415 sec 7.3, "The numeric encoding for each message type". */
 EMBED_ENUM_BYTE(IdemIpDhcp6MsgType, IDEMIP_DHCP6_SOLICIT = 1, IDEMIP_DHCP6_ADVERTISE = 2, IDEMIP_DHCP6_REQUEST = 3,
@@ -236,15 +245,29 @@ EMBED_ENUM_BYTE(IdemIpDhcp6State,
  * @var IdemIpDhcp6Cfg::netif        the interface index this client configures
  * @var IdemIpDhcp6Cfg::stateless    sec 6.1, configuration by Information-request and no leases
  * @var IdemIpDhcp6Cfg::rapid_commit sec 21.14, the two-message Solicit and Reply exchange
+ * @var IdemIpDhcp6Cfg::pd_iaid      the sec 21.21 IAID of the IA_PD. "The number space for IA_PD IAIDs is
+ *                                   separate from the number space for other IA option types", so it can equal
+ *                                   @ref IdemIpDhcp6Cfg::iaid
+ * @var IdemIpDhcp6Cfg::pd_hint_len  the prefix-length the client prefers, 1 to 128, or 0 for no preference
+ *                                   (sec 21.22)
+ * @var IdemIpDhcp6Cfg::prefix_delegation the client asks for delegated prefixes in an IA_PD. A stateless client
+ *                                   has no leases, so bind refuses both. With IDEMIP_ENABLE_DHCP6_PD clear, bind
+ *                                   refuses it
+ * @var IdemIpDhcp6Cfg::prefix_only  the client asks for prefixes and for no address, so no message has an IA_NA.
+ *                                   Bind refuses it without @ref IdemIpDhcp6Cfg::prefix_delegation
  */
 typedef struct
 {
     const uint8_t *duid;
     uint32_t iaid;
+    uint32_t pd_iaid;
     uint16_t duid_len;
     uint8_t netif;
+    uint8_t pd_hint_len;
     embed_bool stateless;
     embed_bool rapid_commit;
+    embed_bool prefix_delegation;
+    embed_bool prefix_only;
 } IdemIpDhcp6Cfg;
 
 /** @brief What bind takes. */
@@ -322,6 +345,26 @@ typedef struct
 } Dhcp6NtpSource;
 
 /**
+ * @brief One delegated prefix, RFC 8415 sec 21.22.
+ *
+ * The lifetimes are those of the message that gave them. Sec 18.2.10.1: the lifetimes of an address from the
+ * prefix "MUST be no longer than the remaining preferred and valid lifetimes, respectively, for the delegated
+ * prefix at any time." The caller takes the time since that message off them.
+ *
+ * @var Dhcp6Prefix::prefix      the IPv6-prefix, as the server sent it
+ * @var Dhcp6Prefix::preferred_s the preferred-lifetime, seconds
+ * @var Dhcp6Prefix::valid_s     the valid-lifetime, seconds
+ * @var Dhcp6Prefix::len         the prefix-length, 1 to 128
+ */
+typedef struct
+{
+    uint8_t prefix[IDEMIP_IP6_ADDR_LEN];
+    uint32_t preferred_s;
+    uint32_t valid_s;
+    uint8_t len;
+} Dhcp6Prefix;
+
+/**
  * @brief The operands and results of a call, in the caller's borrow.
  *
  * Not on the namespace. An entry is a function of @c work alone, so everything a call reads and
@@ -338,11 +381,11 @@ typedef struct
  * @var Dhcp6Io::status_code  the sec 21.13 code the last Reply carried
  * @var Dhcp6Io::xid          the sec 8 transaction-id a Reply is matched against
  * @var Dhcp6Io::iaid         the sec 21.4 IAID of the IA_NA the lease is in
- * @var Dhcp6Io::addr         the sec 21.6 IPv6-address, IDEMIP_IP6_ADDR_LEN octets
+ * @var Dhcp6Io::addr         the sec 21.6 IPv6-address, IDEMIP_IP6_ADDR_LEN octets, or :: with no address held
  * @var Dhcp6Io::preferred_s  the sec 21.6 preferred-lifetime, seconds
  * @var Dhcp6Io::valid_s      the sec 21.6 valid-lifetime, seconds
- * @var Dhcp6Io::t1_s         the sec 21.4 T1, seconds
- * @var Dhcp6Io::t2_s         the sec 21.4 T2, seconds
+ * @var Dhcp6Io::t1_s         the earliest T1 of the leases held, seconds (sec 18.2.4)
+ * @var Dhcp6Io::t2_s         the earliest T2 of the leases held, seconds
  * @var Dhcp6Io::dns          the RFC 3646 sec 3 servers, in the caller's message octets, 16 each
  * @var Dhcp6Io::dns_count    servers in that option
  * @var Dhcp6Io::ntp          the RFC 5908 time sources, one for each valid instance of option 56
@@ -351,6 +394,9 @@ typedef struct
  * @var Dhcp6Io::dst          where build's message goes, IDEMIP_IP6_ADDR_LEN octets
  * @var Dhcp6Io::dst_port     IDEMIP_DHCP6_PORT_SERVER
  * @var Dhcp6Io::src_port     IDEMIP_DHCP6_PORT_CLIENT
+ * @var Dhcp6Io::prefix_count the delegated prefixes held, which are the first of @ref Dhcp6Io::prefixes. One that
+ *                            expires or that the server withdraws leaves, and the client then stops its use
+ * @var Dhcp6Io::prefixes     those prefixes. While the state is REQUESTING they are only offered
  */
 typedef struct
 {
@@ -379,6 +425,10 @@ typedef struct
     uint8_t dst[IDEMIP_IP6_ADDR_LEN];
     uint16_t dst_port;
     uint16_t src_port;
+#if IDEMIP_ENABLE_DHCP6_PD
+    uint8_t prefix_count;
+    Dhcp6Prefix prefixes[IDEMIP_DHCP6_PD_MAX];
+#endif
 } Dhcp6Io;
 
 // ---------------------------------------------------------------------------
@@ -431,10 +481,12 @@ typedef struct
  * @var Dhcp6Ns::input   take one received message, validated as sec 16 requires
  * @var Dhcp6Ns::build   write the message the state owes into the caller's buffer. BUSY when
  *                       nothing is owed.
- * @var Dhcp6Ns::tick    run the sec 15 retransmission timer and the sec 21.4 T1 and T2 deadlines
- * @var Dhcp6Ns::confirm ask whether the addresses still suit this link (sec 18.2.3)
+ * @var Dhcp6Ns::tick    run the sec 15 retransmission timer, the T1 and T2 deadlines and the valid lifetimes.
+ *                       OK when something moved, a lease that expired included
+ * @var Dhcp6Ns::confirm ask whether the leases still suit this link: a Confirm (sec 18.2.3), or with a
+ *                       delegated prefix held a Rebind at the pace of a Confirm (sec 18.2.12)
  * @var Dhcp6Ns::release give the leases up (sec 18.2.7)
- * @var Dhcp6Ns::decline report an assigned address already in use (sec 18.2.8)
+ * @var Dhcp6Ns::decline report an assigned address already in use (sec 18.2.8). Delegated prefixes stay
  */
 typedef struct
 {
@@ -496,6 +548,8 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_IA_NA_FIXED_LEN == 12u && IDEMIP_DHCP6_IAADDR_F
                     "the IA_NA and IAADDR fixed parts are 12 and 24 octets (RFC 8415 sec 21.4, sec 21.6)");
 EMBED_STATIC_ASSERT(IDEMIP_DHCP6_IAADDR_FIXED_LEN == IDEMIP_IP6_ADDR_LEN + 8u,
                     "an IAADDR is one address and two 4-octet lifetimes (RFC 8415 sec 21.6)");
+EMBED_STATIC_ASSERT(IDEMIP_DHCP6_IAPREFIX_OFF_PREFIX + IDEMIP_IP6_ADDR_LEN == IDEMIP_DHCP6_IAPREFIX_FIXED_LEN,
+                    "an IAPREFIX is two 4-octet lifetimes, a length octet and a prefix (RFC 8415 sec 21.22)");
 
 // sec 15 bounds RAND at a tenth either way, so the quantized magnitude stays under it: k at its
 // largest times ten is short of one whole 1 << IDEMIP_DHCP6_RAND_SHIFT.

@@ -23,9 +23,37 @@
 
 EMBED_BEGIN_DECLS
 
+// The identity associations of one client: the sec 21.4 IA_NA, and the sec 21.21 IA_PD.
+#define DHCP6_IA_NA 0u
+#define DHCP6_IA_PD 1u
+#define DHCP6_IA_COUNT (1u + IDEMIP_ENABLE_DHCP6_PD)
+
+// The leases of them all. The first is the address, and the others are the delegated prefixes.
+#define DHCP6_LEASE_COUNT (1u + (IDEMIP_ENABLE_DHCP6_PD * IDEMIP_DHCP6_PD_MAX))
+
+// One address or one delegated prefix.
+typedef struct
+{
+    embed_stored_u64 valid_ms; ///< the deadline at which the lease is no longer valid
+    uint32_t preferred_s;
+    uint32_t valid_s; ///< 0 in a slot that holds no lease
+    uint8_t addr[IDEMIP_IP6_ADDR_LEN];
+    uint8_t len;      ///< the prefix-length, 128 for an address
+    embed_bool named; ///< the last message that carried the association carried this lease
+} Dhcp6Lease;
+
+// The T1 and the T2 of one association.
+typedef struct
+{
+    embed_stored_u64 t1_ms; ///< the deadline RENEWING starts at
+    embed_stored_u64 t2_ms; ///< the deadline REBINDING starts at
+    uint32_t t1_s;
+    uint32_t t2_s;
+} Dhcp6Times;
+
 // The one definition, private to this TU. The sec 15 retransmission variables RT and the retry count
-// sit beside the sec 21.4 T1 and T2 and the sec 21.6 lifetimes, all as millisecond deadlines against
-// the clock tick hands in. The server's DUID is its own region; only its length is here.
+// sit beside the T1, the T2 and the lifetimes, all as millisecond deadlines against the clock tick
+// hands in. The server's DUID is its own region; only its length is here.
 typedef struct
 {
     const IdemIpDhcp6Cfg *cfg;
@@ -34,29 +62,23 @@ typedef struct
     uint8_t phase; ///< where in the sec 15 schedule the exchange is
     uint8_t retries;
     uint8_t pref;             ///< sec 21.8 pref-value of the recorded server, 0 when none was sent
-    uint8_t inf;              ///< which lifetimes came in as sec 7.7 infinity
+    uint8_t offers;           ///< the associations that server offers leases for
     embed_bool have_adv;      ///< a sec 18.2.9 usable Advertise is recorded
+    embed_bool moved;         ///< REBINDING asks about a new link, at the pace of a Confirm (sec 18.2.12)
     uint16_t server_duid_len; ///< octets of the region at IDEMIP_DHCP6_OFF_SERVER_DUID
     uint16_t status_code;     ///< sec 21.13, what the last Reply carried
     uint32_t xid;             ///< sec 8, the low 24 bits
-    uint32_t iaid;
     embed_stored_u64 now_ms;
-    uint32_t tick_ms;            ///< the last reading of the caller's 32-bit millisecond clock
-    uint32_t tick_hi;            ///< its high word, raised each time that reading wraps
-    uint32_t rt_ms;              ///< sec 15 RT, the current retransmission timeout
-    embed_stored_u64 retry_ms;   ///< when the message goes out again
-    embed_stored_u64 started_ms; ///< when the first message went out, which sec 21.9 elapsed-time counts from
-    embed_stored_u64 t1_ms;      ///< the deadline RENEWING starts at
-    embed_stored_u64 t2_ms;      ///< the deadline REBINDING starts at
-    embed_stored_u64 valid_ms;   ///< the deadline at which the address is no longer valid
-    uint32_t max_rt_ms;       ///< the sec 21.24 or sec 21.25 MRT this client runs with
-    uint32_t max_rt_seen_s;   ///< the first value this exchange carried, 0 when none has
-    embed_bool max_rt_split;  ///< two of them disagreed, so sec 18.2.9 holds the default
-    uint32_t t1_s;
-    uint32_t t2_s;
-    uint32_t preferred_s;
-    uint32_t valid_s;
-    uint8_t addr[IDEMIP_IP6_ADDR_LEN]; ///< the sec 21.6 IPv6-address the lease assigned
+    uint32_t tick_ms;                 ///< the last reading of the caller's 32-bit millisecond clock
+    uint32_t tick_hi;                 ///< its high word, raised each time that reading wraps
+    uint32_t rt_ms;                   ///< sec 15 RT, the current retransmission timeout
+    embed_stored_u64 retry_ms;        ///< when the message goes out again
+    embed_stored_u64 started_ms;      ///< when the first message went out, which sec 21.9 elapsed-time counts from
+    uint32_t max_rt_ms;               ///< the sec 21.24 or sec 21.25 MRT this client runs with
+    uint32_t max_rt_seen_s;           ///< the first value this exchange carried, 0 when none has
+    embed_bool max_rt_split;          ///< two of them disagreed, so sec 18.2.9 holds the default
+    Dhcp6Times times[DHCP6_IA_COUNT]; ///< a stateless client holds its refresh time in the first
+    Dhcp6Lease lease[DHCP6_LEASE_COUNT];
 } Dhcp6Ctx;
 
 // No record of where the server answered from, which this held for three writes and no read. A
@@ -93,11 +115,6 @@ EMBED_STATIC_ASSERT((IDEMIP_DHCP6_OFF_CTX & (IDEMIP_ALIGN - 1u)) == 0u &&
 #define DHCP6_PHASE_NEW 0u
 #define DHCP6_PHASE_DELAY 1u
 #define DHCP6_PHASE_RUN 2u
-
-// Which of the sec 7.7 lifetimes arrived as 0xffffffff.
-#define DHCP6_INF_T1 0x01u
-#define DHCP6_INF_T2 0x02u
-#define DHCP6_INF_VALID 0x04u
 
 // --- arithmetic ------------------------------------------------------------
 
@@ -403,43 +420,239 @@ static size_t dhcp6_put(uint8_t *out, size_t cap, size_t at, uint16_t code, cons
     return at + IDEMIP_DHCP6_OPT_HDR_LEN + (size_t)len;
 }
 
-// sec 21.4, Figure 15: IAID, T1, T2, then IA_NA-options. sec 21.4 has a client send T1 and T2 as 0,
-// and sec 21.6 has it send both lifetimes as 0, so the held address rides in an IAADDR of zeroed
-// lifetimes when @p with_addr asks for it.
-static size_t dhcp6_put_ia_na(uint8_t *work, uint8_t *out, size_t cap, size_t at, embed_bool with_addr)
+// --- the leases ------------------------------------------------------------
+
+// The slots of an association, first and one past the last.
+static uint8_t dhcp6_slot_first(uint8_t ia)
 {
-    const Dhcp6Ctx *ctx = DHCP6_CTX(work);
-    uint16_t body = IDEMIP_DHCP6_IA_NA_FIXED_LEN;
-    if (with_addr)
+    // Explicit cast narrows the constant to the width of a slot number.
+    return (uint8_t)((ia == DHCP6_IA_NA) ? 0u : 1u);
+}
+
+static uint8_t dhcp6_slot_end(uint8_t ia)
+{
+    // Explicit cast narrows the count: IDEMIP_DHCP6_PD_MAX is 64 at most.
+    return (ia == DHCP6_IA_NA) ? 1u : (uint8_t)DHCP6_LEASE_COUNT;
+}
+
+static embed_bool dhcp6_holds(const Dhcp6Ctx *ctx, uint8_t ia)
+{
+    for (uint8_t at = dhcp6_slot_first(ia); at < dhcp6_slot_end(ia); at++)
     {
-        body = (uint16_t)(body + IDEMIP_DHCP6_OPT_HDR_LEN + IDEMIP_DHCP6_IAADDR_FIXED_LEN);
+        if (ctx->lease[at].valid_s != 0u)
+        {
+            return EMBED_TRUE;
+        }
     }
-    size_t past = dhcp6_put(out, cap, at, IDEMIP_DHCP6_OPT_IA_NA, NULL, body);
+    return EMBED_FALSE;
+}
+
+static embed_bool dhcp6_holds_any(const Dhcp6Ctx *ctx)
+{
+    embed_bool held = EMBED_FALSE;
+    for (uint8_t ia = 0u; ia < DHCP6_IA_COUNT; ia++)
+    {
+        held = held || dhcp6_holds(ctx, ia);
+    }
+    return held;
+}
+
+// Whether the configuration asks for leases of an association.
+static embed_bool dhcp6_wants(const Dhcp6Ctx *ctx, uint8_t ia)
+{
+    if (ctx->cfg->stateless)
+    {
+        return EMBED_FALSE;
+    }
+    return (ia == DHCP6_IA_NA) ? !ctx->cfg->prefix_only : ctx->cfg->prefix_delegation;
+}
+
+// Whether the times of an association run: it holds a lease, or it is the refresh time of a stateless
+// client.
+static embed_bool dhcp6_timed(const Dhcp6Ctx *ctx, uint8_t ia)
+{
+    return ctx->cfg->stateless ? (embed_bool)(ia == DHCP6_IA_NA) : dhcp6_holds(ctx, ia);
+}
+
+// sec 18.2.4: "the client MUST select T1 and T2 times from all IA options that will guarantee that the
+// client initiates transmissions of Renew/Rebind messages not later than at the T1/T2 times associated
+// with any of the client's bindings (earliest T1/T2)." Whether the earliest T1, or the earliest T2 with
+// @p rebind set, has come. sec 7.7's 0xffffffff is infinity, which never comes.
+static embed_bool dhcp6_time_due(const Dhcp6Ctx *ctx, embed_bool rebind)
+{
+    const IdemIpMs now_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms);
+    for (uint8_t ia = 0u; ia < DHCP6_IA_COUNT; ia++)
+    {
+        const Dhcp6Times *const times = &ctx->times[ia];
+        const uint32_t seconds = rebind ? times->t2_s : times->t1_s;
+        const embed_stored_u64 *const deadline = rebind ? &times->t2_ms : &times->t1_ms;
+        if (dhcp6_timed(ctx, ia) && seconds != IDEMIP_DHCP6_INFINITY &&
+            dhcp6_reached(now_ms, EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = deadline)))
+        {
+            return EMBED_TRUE;
+        }
+    }
+    return EMBED_FALSE;
+}
+
+// The earliest T1, or T2 with @p rebind set, in seconds as the server or the client chose it, and 0 when
+// no time runs. The value for infinity is the largest there is.
+static uint32_t dhcp6_time_s(const Dhcp6Ctx *ctx, embed_bool rebind)
+{
+    embed_bool found = EMBED_FALSE;
+    uint32_t least = IDEMIP_DHCP6_INFINITY;
+    for (uint8_t ia = 0u; ia < DHCP6_IA_COUNT; ia++)
+    {
+        const uint32_t seconds = rebind ? ctx->times[ia].t2_s : ctx->times[ia].t1_s;
+        if (dhcp6_timed(ctx, ia))
+        {
+            found = EMBED_TRUE;
+            least = (seconds < least) ? seconds : least;
+        }
+    }
+    return found ? least : 0u;
+}
+
+// The T1 and the T2 of an association. The two "are the number of seconds until T1 and T2" (sec 21.4,
+// sec 21.21), counted from the message in hand.
+static void dhcp6_arm_times(Dhcp6Ctx *ctx, uint8_t ia, uint32_t t1_s, uint32_t t2_s)
+{
+    const IdemIpMs now_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms);
+    Dhcp6Times *const times = &ctx->times[ia];
+    times->t1_s = t1_s;
+    times->t2_s = t2_s;
+    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &times->t1_ms,
+               .count = dhcp6_deadline(now_ms, t1_s));
+    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &times->t2_ms,
+               .count = dhcp6_deadline(now_ms, t2_s));
+}
+
+static void dhcp6_drop_leases(Dhcp6Ctx *ctx)
+{
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = ctx->lease, .val = 0, .bytes = sizeof ctx->lease);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = ctx->times, .val = 0, .bytes = sizeof ctx->times);
+}
+
+// Drops the leases that the last message did not carry. The leases of a Request are those that an
+// Advertise offered, and only the Reply assigns them.
+static void dhcp6_drop_unnamed(Dhcp6Ctx *ctx)
+{
+    for (uint8_t at = 0u; at < DHCP6_LEASE_COUNT; at++)
+    {
+        if (!ctx->lease[at].named)
+        {
+            ctx->lease[at] = (Dhcp6Lease){0};
+        }
+    }
+}
+
+// Drops each lease whose valid lifetime has passed. True when one was dropped.
+static embed_bool dhcp6_expire(Dhcp6Ctx *ctx)
+{
+    const IdemIpMs now_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms);
+    embed_bool dropped = EMBED_FALSE;
+    for (uint8_t at = 0u; at < DHCP6_LEASE_COUNT; at++)
+    {
+        Dhcp6Lease *const lease = &ctx->lease[at];
+        if (lease->valid_s != 0u && lease->valid_s != IDEMIP_DHCP6_INFINITY &&
+            dhcp6_reached(now_ms,
+                          EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &lease->valid_ms)))
+        {
+            *lease = (Dhcp6Lease){0};
+            dropped = EMBED_TRUE;
+        }
+    }
+    return dropped;
+}
+
+// The octets of an IA Address option or of an IA Prefix option before its own options.
+static uint16_t dhcp6_lease_fixed(uint8_t ia)
+{
+    return (ia == DHCP6_IA_NA) ? (uint16_t)IDEMIP_DHCP6_IAADDR_FIXED_LEN : (uint16_t)IDEMIP_DHCP6_IAPREFIX_FIXED_LEN;
+}
+
+// The sec 21.6 IA Address option or the sec 21.22 IA Prefix option of one lease. Both sections have a
+// client send its lifetimes as 0. The caller has the room for it.
+static size_t dhcp6_put_lease(uint8_t *out, size_t cap, size_t at, uint8_t ia, const uint8_t *addr, uint8_t len)
+{
+    const uint16_t code = (ia == DHCP6_IA_NA) ? (uint16_t)IDEMIP_DHCP6_OPT_IAADDR : (uint16_t)IDEMIP_DHCP6_OPT_IAPREFIX;
+    const uint16_t fixed = dhcp6_lease_fixed(ia);
+    uint8_t *const data = out + at + IDEMIP_DHCP6_OPT_OFF_DATA;
+    const size_t past = dhcp6_put(out, cap, at, code, NULL, fixed);
+    mmgr_buf_zero(data, fixed);
+    uint8_t *to = data;
+    if (ia != DHCP6_IA_NA)
+    {
+        data[IDEMIP_DHCP6_IAPREFIX_OFF_LEN] = len;
+        to = data + IDEMIP_DHCP6_IAPREFIX_OFF_PREFIX;
+    }
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = to, .at = addr, .size = IDEMIP_IP6_ADDR_LEN);
+    return past;
+}
+
+// The sec 21.4 IA_NA or the sec 21.21 IA_PD: IAID, T1, T2, then its options. Both sections have a client
+// send T1 and T2 as 0. sec 18.2.1 makes a lease in a Solicit a hint, and this client sends none there.
+// sec 21.22: a client can send "a non-zero value in the "prefix-length" field and the unspecified value
+// (::) in the "IPv6-prefix" field to indicate a preference for the size of the prefix to be delegated",
+// which goes in an IA_PD with no prefix.
+static size_t dhcp6_put_ia(const Dhcp6Ctx *ctx, uint8_t type, uint8_t *out, size_t cap, size_t at, uint8_t ia)
+{
+    static const uint8_t any[IDEMIP_IP6_ADDR_LEN] = {0u};
+    const uint16_t each = (uint16_t)(IDEMIP_DHCP6_OPT_HDR_LEN + dhcp6_lease_fixed(ia));
+    const embed_bool leased = type != (uint8_t)IDEMIP_DHCP6_SOLICIT && dhcp6_holds(ctx, ia);
+    const embed_bool hint = !leased && ia != DHCP6_IA_NA && ctx->cfg->pd_hint_len != 0u;
+    uint16_t body = IDEMIP_DHCP6_IA_NA_FIXED_LEN;
+    for (uint8_t slot = dhcp6_slot_first(ia); leased && slot < dhcp6_slot_end(ia); slot++)
+    {
+        // Explicit cast narrows the sum: IDEMIP_DHCP6_PD_MAX prefixes are under 2000 octets.
+        body = (uint16_t)(body + ((ctx->lease[slot].valid_s != 0u) ? each : 0u));
+    }
+    // Explicit cast narrows the sum, as above.
+    body = (uint16_t)(body + (hint ? each : 0u));
+
+    const uint16_t code = (ia == DHCP6_IA_NA) ? (uint16_t)IDEMIP_DHCP6_OPT_IA_NA : (uint16_t)IDEMIP_DHCP6_OPT_IA_PD;
+    const size_t past = dhcp6_put(out, cap, at, code, NULL, body);
     if (past == 0u)
     {
         return 0u;
     }
-    uint8_t *ia = out + at + IDEMIP_DHCP6_OPT_OFF_DATA;
-    idemip_wr32(ia, ctx->iaid);
-    idemip_wr32(ia + 4u, 0u);
-    idemip_wr32(ia + 8u, 0u);
-    if (with_addr)
+    uint8_t *const data = out + at + IDEMIP_DHCP6_OPT_OFF_DATA;
+    mmgr_buf_zero(data, IDEMIP_DHCP6_IA_NA_FIXED_LEN);
+    idemip_wr32(data, (ia == DHCP6_IA_NA) ? ctx->cfg->iaid : ctx->cfg->pd_iaid);
+    size_t sub = at + IDEMIP_DHCP6_OPT_HDR_LEN + IDEMIP_DHCP6_IA_NA_FIXED_LEN;
+    for (uint8_t slot = dhcp6_slot_first(ia); leased && slot < dhcp6_slot_end(ia); slot++)
     {
-        uint8_t *sub = ia + IDEMIP_DHCP6_IA_NA_FIXED_LEN;
-        idemip_wr16(sub + IDEMIP_DHCP6_OPT_OFF_CODE, IDEMIP_DHCP6_OPT_IAADDR);
-        idemip_wr16(sub + IDEMIP_DHCP6_OPT_OFF_LEN, IDEMIP_DHCP6_IAADDR_FIXED_LEN);
-        uint8_t *a = sub + IDEMIP_DHCP6_OPT_OFF_DATA;
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = a, .at = ctx->addr, .size = IDEMIP_IP6_ADDR_LEN);
-        idemip_wr32(a + IDEMIP_IP6_ADDR_LEN, 0u);
-        idemip_wr32(a + IDEMIP_IP6_ADDR_LEN + 4u, 0u);
+        const Dhcp6Lease *const lease = &ctx->lease[slot];
+        if (lease->valid_s != 0u)
+        {
+            sub = dhcp6_put_lease(out, cap, sub, ia, lease->addr, lease->len);
+        }
+    }
+    if (hint)
+    {
+        (void)dhcp6_put_lease(out, cap, sub, ia, any, ctx->cfg->pd_hint_len);
     }
     return past;
 }
 
-// A lease is held once the sec 21.6 IPv6-address is not the unspecified address.
-static embed_bool dhcp6_has_addr(const Dhcp6Ctx *ctx)
+// Whether a message of type @p type carries an association. sec 16.12 has a server discard an
+// Information-request with one, and the stateless client that sends it wants none. A Confirm is about
+// addresses, and sec 18.2.8: "the client MUST NOT include IA_PD options (see Section 21.21) in the
+// Decline message." Those two and the Release name leases, so an association with none stays out of them.
+// Each other message asks for every association that the client wants, held or not: sec 18.2.4 "The client
+// MAY include an IA option for each binding it desires but has been unable to obtain."
+static embed_bool dhcp6_carries(const Dhcp6Ctx *ctx, uint8_t type, uint8_t ia)
 {
-    return (embed_bool)!idemip_bytes_zero(ctx->addr, IDEMIP_IP6_ADDR_LEN);
+    const embed_bool addresses = type == (uint8_t)IDEMIP_DHCP6_CONFIRM || type == (uint8_t)IDEMIP_DHCP6_DECLINE;
+    if (addresses && ia != DHCP6_IA_NA)
+    {
+        return EMBED_FALSE;
+    }
+    if (addresses || type == (uint8_t)IDEMIP_DHCP6_RELEASE)
+    {
+        return dhcp6_holds(ctx, ia);
+    }
+    return dhcp6_wants(ctx, ia);
 }
 
 // --- building ------------------------------------------------------------
@@ -489,19 +702,13 @@ static size_t dhcp6_write(uint8_t *work, uint8_t type, uint8_t *out, size_t cap)
         dhcp6_elapsed_cs(EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms),
                          EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->started_ms)));
 
-    // sec 21.4. sec 16.12 has a server discard an Information-request that carries an IA option, so
-    // the IA_NA goes in every other exchange. sec 18.2.1 makes an address hint a MAY and leaves the
-    // Solicit's IA_NA empty; sec 18.2.3, sec 18.2.4, sec 18.2.7 and sec 18.2.8 each carry the address.
-    if (type != (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST)
+    // sec 21.4 and sec 21.21, each association that this message carries.
+    for (uint8_t ia = 0u; ia < DHCP6_IA_COUNT; ia++)
     {
-        // Not measured on the second: the exchanges that reach here past the Solicit are the ones
-        // sec 18.2.3 through sec 18.2.8 name, and each is entered from a Reply or an Advertise whose
-        // IA Address was recorded - the NoBinding Request of sec 18.2.10.1 included, which keeps the
-        // lease it is recovering. It is written because sec 18.2.1 leaves the Solicit's IA_NA empty
-        // and the same option is built for both.
-        embed_bool with_addr = (type != (uint8_t)IDEMIP_DHCP6_SOLICIT) && // GCOVR_EXCL_BR_LINE
-                               dhcp6_has_addr(ctx);
-        at = dhcp6_put_ia_na(work, out, cap, at, with_addr);
+        if (dhcp6_carries(ctx, type, ia))
+        {
+            at = dhcp6_put_ia(ctx, type, out, cap, at, ia);
+        }
     }
 
     // sec 21.7. sec 21.24 makes the SOL_MAX_RT code a MUST in a Solicit's ORO and sec 18.2.2 and
@@ -557,31 +764,42 @@ static void dhcp6_publish(uint8_t *work)
     const Dhcp6Ctx *ctx = DHCP6_CTX(work);
     io->state = ctx->state;
     io->xid = ctx->xid;
-    io->iaid = ctx->iaid;
+    io->iaid = ctx->cfg->iaid;
     io->status_code = ctx->status_code;
-    io->preferred_s = ctx->preferred_s;
-    io->valid_s = ctx->valid_s;
-    io->t1_s = ctx->t1_s;
-    io->t2_s = ctx->t2_s;
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = io->addr, .at = ctx->addr, .size = IDEMIP_IP6_ADDR_LEN);
+    io->preferred_s = ctx->lease[0].preferred_s;
+    io->valid_s = ctx->lease[0].valid_s;
+    io->t1_s = dhcp6_time_s(ctx, EMBED_FALSE);
+    io->t2_s = dhcp6_time_s(ctx, EMBED_TRUE);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = io->addr, .at = ctx->lease[0].addr, .size = IDEMIP_IP6_ADDR_LEN);
+#if IDEMIP_ENABLE_DHCP6_PD
+    uint8_t count = 0u;
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = io->prefixes, .val = 0, .bytes = sizeof io->prefixes);
+    for (uint8_t slot = dhcp6_slot_first(DHCP6_IA_PD); slot < dhcp6_slot_end(DHCP6_IA_PD); slot++)
+    {
+        const Dhcp6Lease *const lease = &ctx->lease[slot];
+        if (lease->valid_s != 0u)
+        {
+            Dhcp6Prefix *const to = &io->prefixes[count];
+            EMBED_CALL(proxim.read, ProximusCfg, .dst = to->prefix, .at = lease->addr, .size = IDEMIP_IP6_ADDR_LEN);
+            to->preferred_s = lease->preferred_s;
+            to->valid_s = lease->valid_s;
+            to->len = lease->len;
+            count++;
+        }
+    }
+    io->prefix_count = count;
+#endif
 }
 
-// The lease and the server it came from, dropped.
+// The leases and the server they came from, dropped.
 static void dhcp6_forget_lease(uint8_t *work)
 {
     Dhcp6Ctx *ctx = DHCP6_CTX(work);
-    mmgr_buf_zero(ctx->addr, IDEMIP_IP6_ADDR_LEN);
+    dhcp6_drop_leases(ctx);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = DHCP6_SERVER_DUID(work), .val = 0, .bytes = IDEMIP_DHCP6_DUID_MAX);
     ctx->server_duid_len = 0u;
-    ctx->preferred_s = 0u;
-    ctx->valid_s = 0u;
-    ctx->t1_s = 0u;
-    ctx->t2_s = 0u;
-    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->t1_ms, .count = 0u);
-    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->t2_ms, .count = 0u);
-    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->valid_ms, .count = 0u);
-    ctx->inf = 0u;
     ctx->pref = 0u;
+    ctx->offers = 0u;
     ctx->have_adv = EMBED_FALSE;
 }
 
@@ -594,50 +812,12 @@ static void dhcp6_begin(Dhcp6Ctx *ctx, uint8_t state)
     ctx->owed = 0u;
     ctx->retries = 0u;
     ctx->rt_ms = 0u;
+    ctx->moved = EMBED_FALSE;
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->retry_ms,
                .count = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms));
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->started_ms,
                .count = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms));
     ctx->status_code = 0u;
-}
-
-// sec 21.4 and sec 21.6 in a Reply: T1 and T2 "are the number of seconds until T1 and T2 and are
-// calculated since reception of the message", and the two lifetimes are "the number of seconds
-// remaining in each lifetime". sec 7.7's 0xffffffff is infinity and gets no deadline.
-static void dhcp6_arm_lease(Dhcp6Ctx *ctx)
-{
-    const IdemIpMs now_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms);
-    ctx->inf = 0u;
-    if (ctx->t1_s == IDEMIP_DHCP6_INFINITY)
-    {
-        ctx->inf |= DHCP6_INF_T1;
-        EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->t1_ms, .count = now_ms);
-    }
-    else
-    {
-        EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->t1_ms,
-                   .count = dhcp6_deadline(now_ms, ctx->t1_s));
-    }
-    if (ctx->t2_s == IDEMIP_DHCP6_INFINITY)
-    {
-        ctx->inf |= DHCP6_INF_T2;
-        EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->t2_ms, .count = now_ms);
-    }
-    else
-    {
-        EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->t2_ms,
-                   .count = dhcp6_deadline(now_ms, ctx->t2_s));
-    }
-    if (ctx->valid_s == IDEMIP_DHCP6_INFINITY)
-    {
-        ctx->inf |= DHCP6_INF_VALID;
-        EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->valid_ms, .count = now_ms);
-    }
-    else
-    {
-        EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->valid_ms,
-                   .count = dhcp6_deadline(now_ms, ctx->valid_s));
-    }
 }
 
 // sec 21.24 and sec 21.25: an override is taken only when "60 <= value <= 86400", and is otherwise
@@ -840,131 +1020,275 @@ static uint32_t dhcp6_take_info_refresh(const uint8_t *opts, size_t olen)
     return (s < IDEMIP_DHCP6_IRT_MINIMUM_S) ? IDEMIP_DHCP6_IRT_MINIMUM_S : s;
 }
 
-// The sec 21.4 IA_NA this client's IAID names, and the sec 21.6 IAADDR inside it. sec 21.4 discards an
-// IA_NA whose T1 is past T2 with both nonzero; sec 18.2.10.1 discards a lease of valid lifetime 0; and
-// sec 21.6 discards an address "for which the preferred lifetime is greater than the valid lifetime".
-// sec 14.2 has the client pick T1 and T2 itself when the server sent 0.
-static embed_bool dhcp6_take_lease(uint8_t *work, const uint8_t *opts, size_t olen)
+// One association as a message carries it, and where the walk over its leases is.
+typedef struct
 {
-    Dhcp6Ctx *ctx = DHCP6_CTX(work);
+    const uint8_t *subs; ///< the options of the association still to read
+    size_t len;
+    uint32_t t1_s;
+    uint32_t t2_s;
+    uint8_t ia;
+} Dhcp6Ia;
+
+// What a message says of an association.
+#define DHCP6_SAYS_NOTHING 0u ///< no such option, or one to discard
+#define DHCP6_SAYS_NO 1u      ///< a status that is not Success
+#define DHCP6_SAYS_UNBOUND 2u ///< the status NoBinding
+#define DHCP6_SAYS_YES 3u     ///< an option with no failure in it
+#define DHCP6_SAYS_LEASED 4u  ///< and with a lease that the client recorded
+
+// The IA_NA or the IA_PD whose IAID this client gave it. Its IAID tells it from another one of the same
+// type. sec 21.4 and sec 21.21 each discard an option "with T1 greater than T2 and both T1 and T2 are
+// greater than 0", and give the status of the association in its own options.
+static uint8_t dhcp6_ia_find(Dhcp6Ctx *ctx, uint8_t ia, const uint8_t *opts, size_t olen, Dhcp6Ia *view)
+{
+    const uint16_t code = (ia == DHCP6_IA_NA) ? (uint16_t)IDEMIP_DHCP6_OPT_IA_NA : (uint16_t)IDEMIP_DHCP6_OPT_IA_PD;
+    const uint32_t iaid = (ia == DHCP6_IA_NA) ? ctx->cfg->iaid : ctx->cfg->pd_iaid;
     uint16_t dlen = 0u;
-    const uint8_t *ia = dhcp6_find(opts, olen, IDEMIP_DHCP6_OPT_IA_NA, &dlen);
-    if (ia == NULL || dlen < IDEMIP_DHCP6_IA_NA_FIXED_LEN)
+    const uint8_t *data = dhcp6_find(opts, olen, code, &dlen);
+    while (data != NULL && (dlen < IDEMIP_DHCP6_IA_NA_FIXED_LEN || idemip_rd32(data) != iaid))
     {
-        return EMBED_FALSE;
+        // Explicit cast widens the distance: the option is in the region, so it is not negative.
+        const size_t past = (size_t)(data - opts) + dlen;
+        data = dhcp6_find(opts + past, olen - past, code, &dlen);
     }
-    if (idemip_rd32(ia) != ctx->iaid)
+    if (data == NULL)
     {
-        return EMBED_FALSE;
+        return DHCP6_SAYS_NOTHING;
     }
-    uint32_t t1 = idemip_rd32(ia + 4u);
-    uint32_t t2 = idemip_rd32(ia + 8u);
-    if (t1 != 0u && t2 != 0u && t1 > t2)
+    view->ia = ia;
+    view->t1_s = idemip_rd32(data + 4u);
+    view->t2_s = idemip_rd32(data + 8u);
+    view->subs = data + IDEMIP_DHCP6_IA_NA_FIXED_LEN;
+    view->len = (size_t)dlen - IDEMIP_DHCP6_IA_NA_FIXED_LEN;
+    if (view->t1_s != 0u && view->t2_s != 0u && view->t1_s > view->t2_s)
     {
-        return EMBED_FALSE;
+        return DHCP6_SAYS_NOTHING;
     }
+    const uint16_t status = dhcp6_status_of(view->subs, view->len);
+    if (status != (uint16_t)IDEMIP_DHCP6_STATUS_SUCCESS)
+    {
+        ctx->status_code = status;
+        return (status == (uint16_t)IDEMIP_DHCP6_STATUS_NO_BINDING) ? DHCP6_SAYS_UNBOUND : DHCP6_SAYS_NO;
+    }
+    return DHCP6_SAYS_YES;
+}
 
-    const uint8_t *sub = ia + IDEMIP_DHCP6_IA_NA_FIXED_LEN;
-    size_t sublen = (size_t)dlen - IDEMIP_DHCP6_IA_NA_FIXED_LEN;
-    // sec 21.4: "The status of any operations involving this IA_NA is indicated in a Status Code option
-    // ... in the IA_NA-options field", which is where NoAddrsAvail of sec 21.13 Table 3 arrives.
-    uint16_t ia_status = dhcp6_status_of(sub, sublen);
-    if (ia_status != (uint16_t)IDEMIP_DHCP6_STATUS_SUCCESS)
+// One lease out of the option that carries it. sec 21.6 and sec 21.22 discard one "for which the preferred
+// lifetime is greater than the valid lifetime", and give its status in its own options. A prefix-length
+// is 1 to 128, and :: is neither an address to assign nor a prefix to delegate.
+static embed_bool dhcp6_lease_read(uint8_t ia, const uint8_t *data, uint16_t dlen, Dhcp6Lease *out)
+{
+    const uint16_t fixed = dhcp6_lease_fixed(ia);
+    if (dlen < fixed)
     {
-        ctx->status_code = ia_status;
         return EMBED_FALSE;
     }
+    const uint8_t *addr = data;
+    const uint8_t *lifetimes = data + IDEMIP_IP6_ADDR_LEN;
+    uint8_t len = IDEMIP_DHCP6_PREFIX_BITS_MAX;
+    if (ia != DHCP6_IA_NA)
+    {
+        addr = data + IDEMIP_DHCP6_IAPREFIX_OFF_PREFIX;
+        lifetimes = data;
+        len = data[IDEMIP_DHCP6_IAPREFIX_OFF_LEN];
+    }
+    *out = (Dhcp6Lease){0};
+    out->preferred_s = idemip_rd32(lifetimes);
+    out->valid_s = idemip_rd32(lifetimes + 4u);
+    out->len = len;
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = out->addr, .at = addr, .size = IDEMIP_IP6_ADDR_LEN);
+    return (out->preferred_s <= out->valid_s && len != 0u && len <= IDEMIP_DHCP6_PREFIX_BITS_MAX &&
+            !idemip_bytes_zero(out->addr, IDEMIP_IP6_ADDR_LEN) &&
+            dhcp6_status_of(data + fixed, (size_t)dlen - fixed) == (uint16_t)IDEMIP_DHCP6_STATUS_SUCCESS)
+               ? EMBED_TRUE
+               : EMBED_FALSE;
+}
 
-    uint16_t alen = 0u;
-    const uint8_t *a = dhcp6_find(sub, sublen, IDEMIP_DHCP6_OPT_IAADDR, &alen);
-    if (a == NULL || alen < IDEMIP_DHCP6_IAADDR_FIXED_LEN)
+// The next lease of an association that the client can read. The walk passes over each other one.
+static embed_bool dhcp6_lease_next(Dhcp6Ia *view, Dhcp6Lease *out)
+{
+    const uint16_t code =
+        (view->ia == DHCP6_IA_NA) ? (uint16_t)IDEMIP_DHCP6_OPT_IAADDR : (uint16_t)IDEMIP_DHCP6_OPT_IAPREFIX;
+    uint16_t dlen = 0u;
+    const uint8_t *data = dhcp6_find(view->subs, view->len, code, &dlen);
+    while (data != NULL)
     {
-        return EMBED_FALSE;
-    }
-    uint32_t preferred = idemip_rd32(a + IDEMIP_IP6_ADDR_LEN);
-    uint32_t valid = idemip_rd32(a + IDEMIP_IP6_ADDR_LEN + 4u);
-    if (valid == 0u || preferred > valid)
-    {
-        return EMBED_FALSE;
-    }
-
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = ctx->addr, .at = a, .size = IDEMIP_IP6_ADDR_LEN);
-    ctx->preferred_s = preferred;
-    ctx->valid_s = valid;
-    // sec 14.2: T1 or T2 of 0 leaves the time to the client, which "MUST NOT transmit immediately".
-    // sec 21.4 recommends 0.5 and 0.8 of the shortest preferred lifetime, and an infinite preferred
-    // lifetime makes both infinite. Half is x >> 1 exactly; four fifths is taken as
-    // (x >> 1) + (x >> 2) + (x >> 5), which is 0.78125 and so never later than the recommendation.
-    if (t1 == 0u || t2 == 0u)
-    {
-        if (preferred == IDEMIP_DHCP6_INFINITY)
+        // Explicit cast widens the distance: the option is in the region, so it is not negative.
+        const size_t past = (size_t)(data - view->subs) + dlen;
+        view->subs += past;
+        view->len -= past;
+        if (dhcp6_lease_read(view->ia, data, dlen, out))
         {
-            if (t1 == 0u)
-            {
-                t1 = IDEMIP_DHCP6_INFINITY;
-            }
-            if (t2 == 0u)
-            {
-                t2 = IDEMIP_DHCP6_INFINITY;
-            }
+            return EMBED_TRUE;
+        }
+        data = dhcp6_find(view->subs, view->len, code, &dlen);
+    }
+    return EMBED_FALSE;
+}
+
+// How many of the associations that the client wants a message gives a usable lease for.
+static uint8_t dhcp6_offer_count(Dhcp6Ctx *ctx, const uint8_t *opts, size_t olen)
+{
+    uint8_t count = 0u;
+    for (uint8_t ia = 0u; ia < DHCP6_IA_COUNT; ia++)
+    {
+        Dhcp6Ia view = {0};
+        Dhcp6Lease lease = {0};
+        embed_bool more = dhcp6_wants(ctx, ia) && dhcp6_ia_find(ctx, ia, opts, olen, &view) == DHCP6_SAYS_YES;
+        while (more && lease.valid_s == 0u)
+        {
+            more = dhcp6_lease_next(&view, &lease);
+        }
+        count = (uint8_t)(count + (more ? 1u : 0u));
+    }
+    return count;
+}
+
+// The slot for a lease of a message: the one that holds it, then a free one, then one that the message has
+// not named. NULL for a lease that is not held and has a valid lifetime of 0, and for one past the bound.
+static Dhcp6Lease *dhcp6_slot(Dhcp6Ctx *ctx, uint8_t ia, const Dhcp6Lease *lease)
+{
+    Dhcp6Lease *empty = NULL;
+    Dhcp6Lease *old = NULL;
+    for (uint8_t at = dhcp6_slot_first(ia); at < dhcp6_slot_end(ia); at++)
+    {
+        Dhcp6Lease *const slot = &ctx->lease[at];
+        if (slot->valid_s == 0u)
+        {
+            empty = (empty == NULL) ? slot : empty;
+        }
+        else if (slot->len == lease->len && idemip_bytes_eq(slot->addr, lease->addr, IDEMIP_IP6_ADDR_LEN))
+        {
+            return slot;
+        }
+        else if (!slot->named)
+        {
+            old = (old == NULL) ? slot : old;
         }
         else
         {
-            if (t1 == 0u)
-            {
-                t1 = preferred >> 1;
-            }
-            if (t2 == 0u)
-            {
-                t2 = (preferred >> 1) + (preferred >> 2) + (preferred >> 5);
-            }
-            // sec 14.1 bounds the transmission rate, so a client-picked time of zero takes the
-            // sec 7.6 REN_TIMEOUT instead of going out at once.
-            if (t1 == 0u)
-            {
-                t1 = 10u;
-            }
-            if (t2 == 0u)
-            {
-                t2 = 10u;
-            }
+            // This message gave the lease in the slot, so it stays.
         }
     }
-    ctx->t1_s = t1;
-    ctx->t2_s = t2;
-    dhcp6_arm_lease(ctx);
+    if (lease->valid_s == 0u)
+    {
+        return NULL;
+    }
+    return (empty != NULL) ? empty : old;
+}
+
+// sec 14.2: a T1 or a T2 of 0 leaves the time to the client, which "MUST NOT transmit immediately".
+// sec 21.4 and sec 21.21 recommend 0.5 and 0.8 of the shortest preferred lifetime, and an infinite
+// preferred lifetime makes both infinite. Half is x >> 1 exactly; four fifths is taken as
+// (x >> 1) + (x >> 2) + (x >> 5), which is 0.78125 and so never later than the recommendation. sec 14.1
+// bounds the transmission rate, so a client-picked time of zero takes the sec 7.6 REN_TIMEOUT. The time
+// that the client picks yields to the one that the server gave, so T1 is never past T2.
+static void dhcp6_choose_times(Dhcp6Ctx *ctx, const Dhcp6Ia *view, uint32_t preferred_s)
+{
+    const embed_bool infinite = preferred_s == IDEMIP_DHCP6_INFINITY;
+    const uint32_t least_s = IDEMIP_DHCP6_REN_TIMEOUT_S;
+    uint32_t t1_s = view->t1_s;
+    uint32_t t2_s = view->t2_s;
+    if (t2_s == 0u)
+    {
+        t2_s = infinite ? IDEMIP_DHCP6_INFINITY : ((preferred_s >> 1) + (preferred_s >> 2) + (preferred_s >> 5));
+        t2_s = (t2_s == 0u) ? least_s : t2_s;
+        t2_s = (t2_s < t1_s) ? t1_s : t2_s;
+    }
+    if (t1_s == 0u)
+    {
+        t1_s = infinite ? IDEMIP_DHCP6_INFINITY : (preferred_s >> 1);
+        t1_s = (t1_s == 0u) ? least_s : t1_s;
+        t1_s = (t1_s > t2_s) ? t2_s : t1_s;
+    }
+    dhcp6_arm_times(ctx, view->ia, t1_s, t2_s);
+}
+
+// One association of a message into the record. sec 18.2.10.1 has the client "Add any new leases in the IA
+// option to the IA as recorded by the client", update the lifetimes of those it has, "Discard any leases from
+// the IA, as recorded by the client, that have a valid lifetime of 0", and leave the others unchanged.
+static uint8_t dhcp6_take_ia(Dhcp6Ctx *ctx, uint8_t ia, const uint8_t *opts, size_t olen)
+{
+    const IdemIpMs now_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms);
+    for (uint8_t at = dhcp6_slot_first(ia); at < dhcp6_slot_end(ia); at++)
+    {
+        ctx->lease[at].named = EMBED_FALSE;
+    }
+    Dhcp6Ia view = {0};
+    uint8_t says = dhcp6_wants(ctx, ia) ? dhcp6_ia_find(ctx, ia, opts, olen, &view) : (uint8_t)DHCP6_SAYS_NOTHING;
+    if (says != DHCP6_SAYS_YES)
+    {
+        return says;
+    }
+    uint32_t preferred_s = IDEMIP_DHCP6_INFINITY;
+    Dhcp6Lease lease = {0};
+    while (dhcp6_lease_next(&view, &lease))
+    {
+        Dhcp6Lease *const slot = dhcp6_slot(ctx, ia, &lease);
+        if (slot == NULL)
+        {
+            continue;
+        }
+        if (lease.valid_s == 0u)
+        {
+            *slot = (Dhcp6Lease){0};
+            continue;
+        }
+        *slot = lease;
+        slot->named = EMBED_TRUE;
+        EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &slot->valid_ms,
+                   .count = dhcp6_deadline(now_ms, lease.valid_s));
+        preferred_s = (lease.preferred_s < preferred_s) ? lease.preferred_s : preferred_s;
+        says = DHCP6_SAYS_LEASED;
+    }
+    if (says == DHCP6_SAYS_LEASED)
+    {
+        dhcp6_choose_times(ctx, &view, preferred_s);
+    }
+    return says;
+}
+
+// The server and the leases of an Advertise, or of the Reply that a rapid commit gives, in place of those
+// of a server before it. False, with the record as it was, for a message with no usable lease or no usable
+// Server Identifier.
+static embed_bool dhcp6_take_server(uint8_t *work, uint8_t offers, const uint8_t *opts, size_t olen)
+{
+    Dhcp6Ctx *ctx = DHCP6_CTX(work);
+    if (offers == 0u || !dhcp6_take_server_duid(work, opts, olen))
+    {
+        return EMBED_FALSE;
+    }
+    dhcp6_drop_leases(ctx);
+    for (uint8_t ia = 0u; ia < DHCP6_IA_COUNT; ia++)
+    {
+        (void)dhcp6_take_ia(ctx, ia, opts, olen);
+    }
     return EMBED_TRUE;
 }
 
-// sec 18.2.9: an Advertise is recorded when it carries an address, "Those Advertise messages with the
-// highest server preference value SHOULD be preferred over all other Advertise messages", and sec 21.8
-// gives an Advertise with no Preference option a preference of 0.
+// sec 18.2.9: "The client MUST ignore any Advertise message that contains no addresses" and "no delegated
+// prefixes", and "Those Advertise messages with the highest server preference value SHOULD be preferred over
+// all other Advertise messages." Of two with the same preference, the client takes the one that offers more
+// of the associations it wants, and then the first. sec 21.8 gives an Advertise with no Preference option a
+// preference of 0.
 static embed_bool dhcp6_take_advertise(uint8_t *work, const uint8_t *opts, size_t olen)
 {
     Dhcp6Ctx *ctx = DHCP6_CTX(work);
     uint16_t plen = 0u;
     const uint8_t *p = dhcp6_find(opts, olen, IDEMIP_DHCP6_OPT_PREFERENCE, &plen);
-    uint8_t pref = (p != NULL && plen >= IDEMIP_DHCP6_PREFERENCE_LEN) ? p[0] : 0u;
-    if (ctx->have_adv && pref <= ctx->pref)
+    const uint8_t pref = (p != NULL && plen >= IDEMIP_DHCP6_PREFERENCE_LEN) ? p[0] : 0u;
+    const uint8_t offers = dhcp6_offer_count(ctx, opts, olen);
+    if (ctx->have_adv && (pref < ctx->pref || (pref == ctx->pref && offers <= ctx->offers)))
     {
         return EMBED_FALSE;
     }
-    // The recorded server survives a worse Advertise, so nothing is written until both the sec 21.3
-    // DUID and the sec 21.4 IA_NA of this one have passed.
-    uint16_t slen = 0u;
-    const uint8_t *sid = dhcp6_find(opts, olen, IDEMIP_DHCP6_OPT_SERVERID, &slen);
-    // Not measured on the first, for the reason written at dhcp6_take_server_duid.
-    if (sid == NULL || slen < 3u || slen > IDEMIP_DHCP6_DUID_MAX) // GCOVR_EXCL_BR_LINE
+    if (!dhcp6_take_server(work, offers, opts, olen))
     {
         return EMBED_FALSE;
     }
-    if (!dhcp6_take_lease(work, opts, olen))
-    {
-        return EMBED_FALSE;
-    }
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = DHCP6_SERVER_DUID(work), .at = sid, .size = slen);
-    ctx->server_duid_len = slen;
     ctx->pref = pref;
+    ctx->offers = offers;
     ctx->have_adv = EMBED_TRUE;
     return EMBED_TRUE;
 }
@@ -1000,10 +1324,24 @@ void idemip_dhcp6_bind(uint8_t *work)
     {
         return;
     }
+#if IDEMIP_ENABLE_DHCP6_PD
+    // sec 6.1 has no leases in it, so a stateless client asks for no prefix. One that wants no address and no
+    // prefix wants nothing, and a prefix-length is 128 at most.
+    if ((cfg->stateless && cfg->prefix_delegation) || (cfg->prefix_only && !cfg->prefix_delegation) ||
+        cfg->pd_hint_len > IDEMIP_DHCP6_PREFIX_BITS_MAX)
+    {
+        return;
+    }
+#else
+    // A build without prefix delegation refuses a configuration that asks for it.
+    if (cfg->prefix_delegation || cfg->prefix_only)
+    {
+        return;
+    }
+#endif
     Dhcp6Ctx *ctx = DHCP6_CTX(work);
     ctx->cfg = cfg;
     ctx->state = IDEMIP_DHCP6_IDLE;
-    ctx->iaid = cfg->iaid;
     // sec 7.6 Table 1 until sec 21.24 or sec 21.25 overrides it.
     ctx->max_rt_ms = cfg->stateless ? IDEMIP_DHCP6_INF_MAX_RT_MS : IDEMIP_DHCP6_SOL_MAX_RT_MS;
     io->state = IDEMIP_DHCP6_IDLE;
@@ -1091,6 +1429,85 @@ static void dhcp6_enter_bound(uint8_t *work)
     ctx->owed = 0u;
     ctx->retries = 0u;
     ctx->rt_ms = 0u;
+    ctx->moved = EMBED_FALSE;
+}
+
+// The end of an exchange that leaves the client with no lease and none asked for.
+static void dhcp6_enter_idle(uint8_t *work)
+{
+    Dhcp6Ctx *ctx = DHCP6_CTX(work);
+    dhcp6_forget_lease(work);
+    ctx->state = IDEMIP_DHCP6_IDLE;
+    ctx->phase = DHCP6_PHASE_NEW;
+    ctx->owed = 0u;
+    ctx->rt_ms = 0u;
+}
+
+// sec 18.2.8 has the client "treat the failure to acquire a binding (due to the conflict) as equivalent to
+// not having received the binding", so the address goes. The delegated prefixes are no part of a Decline and
+// stay, and the next Renew asks for an address again.
+static void dhcp6_enter_declined(uint8_t *work)
+{
+    Dhcp6Ctx *ctx = DHCP6_CTX(work);
+    ctx->lease[0] = (Dhcp6Lease){0};
+    if (dhcp6_holds_any(ctx))
+    {
+        dhcp6_enter_bound(work);
+        return;
+    }
+    dhcp6_enter_idle(work);
+}
+
+// The Reply to a Request, a Renew or a Rebind, sec 18.2.10.1. True when it moved the client on.
+static embed_bool dhcp6_take_reply(uint8_t *work, uint16_t status, const uint8_t *opts, size_t olen)
+{
+    Dhcp6Ctx *ctx = DHCP6_CTX(work);
+    const embed_bool request = ctx->state == IDEMIP_DHCP6_REQUESTING;
+    embed_bool leased = EMBED_FALSE;
+    embed_bool unbound = EMBED_FALSE;
+    embed_bool silent = EMBED_FALSE;
+    for (uint8_t ia = 0u; ia < DHCP6_IA_COUNT; ia++)
+    {
+        const uint8_t says = dhcp6_take_ia(ctx, ia, opts, olen);
+        leased = leased || says == DHCP6_SAYS_LEASED;
+        unbound = unbound || says == DHCP6_SAYS_UNBOUND;
+        silent = silent || (says != DHCP6_SAYS_LEASED && dhcp6_holds(ctx, ia));
+    }
+    // The client "Sends a Request message to the server that responded if any of the IAs in the Reply message
+    // contain the NoBinding status code. The client places IA options in this message for all IAs." Without this
+    // the Renew or the Rebind goes on until its MRD ends, minutes to hours after one Request can restore the
+    // binding.
+    unbound = unbound || (!leased && status == (uint16_t)IDEMIP_DHCP6_STATUS_NO_BINDING);
+    if (unbound && !request && dhcp6_take_server_duid(work, opts, olen))
+    {
+        dhcp6_begin(ctx, (uint8_t)IDEMIP_DHCP6_REQUESTING);
+        return EMBED_TRUE;
+    }
+    // A server that gives each lease a valid lifetime of 0 withdraws them all, which is where the last lease of a
+    // Rebind that expires also leaves the client: at discovery.
+    if (!request && !dhcp6_holds_any(ctx))
+    {
+        dhcp6_forget_lease(work);
+        dhcp6_begin(ctx, (uint8_t)IDEMIP_DHCP6_SOLICITING);
+        return EMBED_TRUE;
+    }
+    if (!leased)
+    {
+        return EMBED_FALSE;
+    }
+    dhcp6_take_config(work, opts, olen);
+    if (request)
+    {
+        dhcp6_drop_unnamed(ctx);
+    }
+    // sec 18.2.10.1, of an association that the Reply does not have: "the client MUST rate-limit its
+    // transmissions (see Section 14.1) and MAY just wait for the normal retransmission time (as if the Reply
+    // message had not been received)." So the exchange goes on for that one, with the others extended.
+    if (request || !silent)
+    {
+        dhcp6_enter_bound(work);
+    }
+    return EMBED_TRUE;
 }
 
 // One received message, validated as sec 16 requires and acted on per sec 18.2.9 and sec 18.2.10. A
@@ -1220,7 +1637,7 @@ void idemip_dhcp6_input(uint8_t *work)
         {
             return;
         }
-        if (!dhcp6_take_server_duid(work, opts, olen) || !dhcp6_take_lease(work, opts, olen))
+        if (!dhcp6_take_server(work, dhcp6_offer_count(ctx, opts, olen), opts, olen))
         {
             dhcp6_publish(work);
             return;
@@ -1247,24 +1664,11 @@ void idemip_dhcp6_input(uint8_t *work)
             dhcp6_publish(work);
             return;
         }
-        if (!dhcp6_take_lease(work, opts, olen))
+        if (!dhcp6_take_reply(work, status, opts, olen))
         {
-            // sec 18.2.10.1: the client "Sends a Request message to the server that responded if any
-            // of the IAs in the Reply message contain the NoBinding status code." Without this the
-            // Renew or Rebind just keeps retransmitting until its MRD is spent, taking minutes to
-            // hours to recover a binding one Request would have restored.
-            if ((ctx->status_code == (uint16_t)IDEMIP_DHCP6_STATUS_NO_BINDING) &&
-                (ctx->state == IDEMIP_DHCP6_RENEWING || ctx->state == IDEMIP_DHCP6_REBINDING) &&
-                dhcp6_take_server_duid(work, opts, olen))
-            {
-                dhcp6_begin(ctx, (uint8_t)IDEMIP_DHCP6_REQUESTING);
-                io->status = IDEMIP_OK;
-            }
             dhcp6_publish(work);
             return;
         }
-        dhcp6_take_config(work, opts, olen);
-        dhcp6_enter_bound(work);
         break;
 
     case IDEMIP_DHCP6_CONFIRMING:
@@ -1283,32 +1687,19 @@ void idemip_dhcp6_input(uint8_t *work)
         // sec 18.2.10.4 and sec 21.23: the configuration is taken and the refresh time becomes the next
         // scheduled contact, which BOUND holds as T1.
         dhcp6_take_config(work, opts, olen);
-        ctx->t1_s = dhcp6_take_info_refresh(opts, olen);
-        ctx->t2_s = IDEMIP_DHCP6_INFINITY;
-        ctx->valid_s = IDEMIP_DHCP6_INFINITY;
-        dhcp6_arm_lease(ctx);
+        dhcp6_arm_times(ctx, DHCP6_IA_NA, dhcp6_take_info_refresh(opts, olen), IDEMIP_DHCP6_INFINITY);
         dhcp6_enter_bound(work);
         break;
 
     case IDEMIP_DHCP6_RELEASING:
         // sec 18.2.10.2: "the client considers the Release event completed, regardless of the Status
         // Code option ... returned by the server".
-        dhcp6_forget_lease(work);
-        ctx->state = IDEMIP_DHCP6_IDLE;
-        ctx->phase = DHCP6_PHASE_NEW;
-        ctx->owed = 0u;
-        ctx->rt_ms = 0u;
+        dhcp6_enter_idle(work);
         break;
 
     case IDEMIP_DHCP6_DECLINING:
-        // sec 18.2.10.2 completes the Decline event regardless of status, and sec 18.2.8 has the client
-        // "treat the failure to acquire a binding (due to the conflict) as equivalent to not having
-        // received the binding".
-        dhcp6_forget_lease(work);
-        ctx->state = IDEMIP_DHCP6_IDLE;
-        ctx->phase = DHCP6_PHASE_NEW;
-        ctx->owed = 0u;
-        ctx->rt_ms = 0u;
+        // sec 18.2.10.2 completes the Decline event regardless of status.
+        dhcp6_enter_declined(work);
         break;
 
     // sec 16.3 and sec 16.10 turn IDLE and BOUND away above, so the eight exchanges are every state
@@ -1367,6 +1758,14 @@ void idemip_dhcp6_build(uint8_t *work)
     dhcp6_publish(work);
 }
 
+// The exchange whose sec 7.6 parameters the client keeps to. sec 18.2.12 has a client that can have moved to a
+// new link with a delegated prefix send a Rebind, "with the exception that the retransmission parameters should
+// be set as for the Confirm message (see Section 18.2.3)."
+static uint8_t dhcp6_pace(const Dhcp6Ctx *ctx)
+{
+    return ctx->moved ? (uint8_t)IDEMIP_DHCP6_CONFIRMING : (uint8_t)ctx->state;
+}
+
 // The first transmission of an exchange: sec 15's "RT for the first message transmission is based on
 // IRT". sec 21.9 counts elapsed-time from here, so the exchange clock starts here too.
 static void dhcp6_arm_first(Dhcp6Ctx *ctx, uint32_t rand)
@@ -1374,7 +1773,7 @@ static void dhcp6_arm_first(Dhcp6Ctx *ctx, uint32_t rand)
     embed_bool solicit = (ctx->state == IDEMIP_DHCP6_SOLICITING) ? EMBED_TRUE : EMBED_FALSE;
     const IdemIpMs now_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms);
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->started_ms, .count = now_ms);
-    ctx->rt_ms = dhcp6_first_rt(dhcp6_irt_ms((uint8_t)ctx->state), rand, solicit);
+    ctx->rt_ms = dhcp6_first_rt(dhcp6_irt_ms(dhcp6_pace(ctx)), rand, solicit);
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->retry_ms,
                .count = now_ms + ctx->rt_ms);
     ctx->retries = 1u;
@@ -1385,7 +1784,7 @@ static void dhcp6_arm_first(Dhcp6Ctx *ctx, uint32_t rand)
 // A later transmission: sec 15's "RT = 2*RTprev + RAND*RTprev", bounded by MRT.
 static void dhcp6_arm_again(Dhcp6Ctx *ctx, uint32_t rand)
 {
-    ctx->rt_ms = dhcp6_next_rt(ctx->rt_ms, dhcp6_mrt_ms((uint8_t)ctx->state, ctx), rand);
+    ctx->rt_ms = dhcp6_next_rt(ctx->rt_ms, dhcp6_mrt_ms(dhcp6_pace(ctx), ctx), rand);
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->retry_ms,
                .count =
                    EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms) + ctx->rt_ms);
@@ -1396,39 +1795,27 @@ static void dhcp6_arm_again(Dhcp6Ctx *ctx, uint32_t rand)
     ctx->owed = dhcp6_msg_for((uint8_t)ctx->state);
 }
 
-// sec 15's MRD, which sec 18.2.3, sec 18.2.4 and sec 18.2.5 each state as a running deadline rather
-// than a span. TRUE once the exchange has run out of time.
+// sec 15's MRD, which sec 18.2.3 states as a span and sec 18.2.4 as the time until the earliest T2. TRUE once
+// the exchange has run out of time. That of sec 18.2.5, the "Remaining time until valid lifetimes of all leases in
+// all IAs have expired", ends in dhcp6_expire with the last lease.
 static embed_bool dhcp6_mrd_spent(const Dhcp6Ctx *ctx)
 {
-    switch (ctx->state)
+    if (dhcp6_pace(ctx) == (uint8_t)IDEMIP_DHCP6_CONFIRMING)
     {
-    case IDEMIP_DHCP6_CONFIRMING:
         return dhcp6_reached(EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms),
                              EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->started_ms) +
                                  IDEMIP_DHCP6_CNF_MAX_RD_MS);
-    case IDEMIP_DHCP6_RENEWING:
-        return ((ctx->inf & DHCP6_INF_T2) != 0u)
-                   ? EMBED_FALSE
-                   : dhcp6_reached(EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms),
-                                   EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->t2_ms));
-    case IDEMIP_DHCP6_REBINDING:
-        return ((ctx->inf & DHCP6_INF_VALID) != 0u)
-                   ? EMBED_FALSE
-                   : dhcp6_reached(
-                         EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms),
-                         EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->valid_ms));
-    default:
-        return EMBED_FALSE;
     }
+    return ctx->state == IDEMIP_DHCP6_RENEWING && dhcp6_time_due(ctx, EMBED_TRUE);
 }
 
-// What each exchange does when sec 15's MRC or MRD runs out. sec 18.2.3 keeps the leases, sec 18.2.4
-// goes on to the Rebind of sec 18.2.5, sec 18.2.5 goes back to the Solicit of sec 18 with the leases
-// gone, and sec 18.2.2 takes one of the actions it lists, which here is that same discovery restart.
+// What each exchange does when sec 15's MRC or MRD runs out. sec 18.2.3 keeps the leases, and so does the Rebind of
+// sec 18.2.12, sec 18.2.4 goes on to the Rebind of sec 18.2.5, and sec 18.2.2 takes one of the actions it lists,
+// which here is a discovery restart.
 static void dhcp6_exchange_failed(uint8_t *work)
 {
     Dhcp6Ctx *ctx = DHCP6_CTX(work);
-    switch (ctx->state)
+    switch (dhcp6_pace(ctx))
     {
     case IDEMIP_DHCP6_CONFIRMING:
         dhcp6_enter_bound(work);
@@ -1436,17 +1823,15 @@ static void dhcp6_exchange_failed(uint8_t *work)
     case IDEMIP_DHCP6_RENEWING:
         dhcp6_begin(ctx, (uint8_t)IDEMIP_DHCP6_REBINDING);
         return;
-    case IDEMIP_DHCP6_REBINDING:
     case IDEMIP_DHCP6_REQUESTING:
         dhcp6_forget_lease(work);
         dhcp6_begin(ctx, (uint8_t)IDEMIP_DHCP6_SOLICITING);
         return;
-    default:
-        dhcp6_forget_lease(work);
-        ctx->state = IDEMIP_DHCP6_IDLE;
-        ctx->phase = DHCP6_PHASE_NEW;
-        ctx->owed = 0u;
-        ctx->rt_ms = 0u;
+    case IDEMIP_DHCP6_DECLINING:
+        dhcp6_enter_declined(work);
+        return;
+    default: // IDEMIP_DHCP6_RELEASING
+        dhcp6_enter_idle(work);
         return;
     }
 }
@@ -1476,29 +1861,30 @@ void idemip_dhcp6_tick(uint8_t *work)
         return;
     }
 
-    if (ctx->state == IDEMIP_DHCP6_BOUND)
+    // sec 18.2.5: "the valid lifetimes of all leases across all IAs have expired, at which time the client uses the
+    // Solicit message to locate a new DHCP server". One lease of several goes by itself, and its association stays in
+    // the messages that follow.
+    const embed_bool leased =
+        !ctx->cfg->stateless && (ctx->state == IDEMIP_DHCP6_BOUND || ctx->state == IDEMIP_DHCP6_RENEWING ||
+                                 ctx->state == IDEMIP_DHCP6_REBINDING);
+    if (leased && dhcp6_expire(ctx))
     {
-        // sec 18.2.5: the leases are gone once "the valid lifetimes of all leases across all IAs have
-        // expired", "at which time the client uses the Solicit message to locate a new DHCP server".
-        // Not measured on the second: BOUND is entered from a Reply that assigned an address, and
-        // the address is given up only by leaving BOUND. It is written because the lifetime being
-        // tested is that address's, and a client with no address has no lifetime to reach.
-        if ((ctx->inf & DHCP6_INF_VALID) == 0u && dhcp6_has_addr(ctx) && // GCOVR_EXCL_BR_LINE
-            dhcp6_reached(EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms),
-                          EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->valid_ms)))
+        if (!dhcp6_holds_any(ctx))
         {
             dhcp6_forget_lease(work);
             dhcp6_begin(ctx, (uint8_t)IDEMIP_DHCP6_SOLICITING);
-            io->status = IDEMIP_OK;
-            dhcp6_publish(work);
-            return;
         }
+        io->status = IDEMIP_OK;
+        dhcp6_publish(work);
+        return;
+    }
+
+    if (ctx->state == IDEMIP_DHCP6_BOUND)
+    {
         // sec 18.2.4: "At time T1, the client initiates a Renew/Reply message exchange". sec 7.7 has a
         // client with T1 at infinity never extend the lifetimes. For a stateless client the deadline is
         // the sec 21.23 refresh, so the exchange is another Information-request.
-        if ((ctx->inf & DHCP6_INF_T1) == 0u &&
-            dhcp6_reached(EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms),
-                          EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->t1_ms)))
+        if (dhcp6_time_due(ctx, EMBED_FALSE))
         {
             uint8_t next = ctx->cfg->stateless ? (uint8_t)IDEMIP_DHCP6_INFO_REQUESTING : (uint8_t)IDEMIP_DHCP6_RENEWING;
             dhcp6_begin(ctx, next);
@@ -1526,7 +1912,7 @@ void idemip_dhcp6_tick(uint8_t *work)
         // Solicit or Information-request; both come out of the one random word this tick carries, the
         // id from the low 24 bits and the delay from a rotation of it.
         ctx->xid = rand & IDEMIP_DHCP6_XID_MASK;
-        uint32_t delay = dhcp6_draw((rand >> 11) | (rand << 21), dhcp6_max_delay_ms((uint8_t)ctx->state));
+        uint32_t delay = dhcp6_draw((rand >> 11) | (rand << 21), dhcp6_max_delay_ms(dhcp6_pace(ctx)));
         EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->retry_ms,
                    .count =
                        EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms) + delay);
@@ -1583,7 +1969,8 @@ void idemip_dhcp6_tick(uint8_t *work)
 
 // sec 18.2.3, the Confirm that asks whether the addresses still suit this link. It carries the IAs
 // "assigned to the interface", so ERR without a lease: there is nothing to confirm and repeating the
-// call cannot produce one.
+// call cannot produce one. sec 18.2.12: "If the client has any valid delegated prefixes obtained from the DHCP
+// server, the client MUST initiate a Rebind/Reply message exchange" in its place.
 void idemip_dhcp6_confirm(uint8_t *work)
 {
     if (!work)
@@ -1597,12 +1984,14 @@ void idemip_dhcp6_confirm(uint8_t *work)
         io->status = IDEMIP_ERR;
         return;
     }
-    if (ctx->cfg->stateless || !dhcp6_has_addr(ctx))
+    if (!dhcp6_holds_any(ctx))
     {
         io->status = IDEMIP_ERR;
         return;
     }
-    dhcp6_begin(ctx, (uint8_t)IDEMIP_DHCP6_CONFIRMING);
+    const embed_bool prefixes = DHCP6_IA_COUNT > DHCP6_IA_PD && dhcp6_holds(ctx, DHCP6_IA_PD);
+    dhcp6_begin(ctx, prefixes ? (uint8_t)IDEMIP_DHCP6_REBINDING : (uint8_t)IDEMIP_DHCP6_CONFIRMING);
+    ctx->moved = prefixes;
     io->status = IDEMIP_OK;
     dhcp6_publish(work);
 }
@@ -1622,11 +2011,11 @@ void idemip_dhcp6_release(uint8_t *work)
         io->status = IDEMIP_ERR;
         return;
     }
-    // Not measured on the second: an address is recorded by the Reply that assigned it, and that
+    // Not measured on the second: a lease is recorded by the Reply that assigned it, and that
     // same Reply is where the Server Identifier came from, so a client holding one holds both. It is
     // written because sec 18.2.7 and sec 18.2.8 make the Server Identifier a MUST in these two
     // messages and the message cannot be built without it.
-    if (!dhcp6_has_addr(ctx) || ctx->server_duid_len == 0u) // GCOVR_EXCL_BR_LINE
+    if (!dhcp6_holds_any(ctx) || ctx->server_duid_len == 0u) // GCOVR_EXCL_BR_LINE
     {
         io->status = IDEMIP_ERR;
         return;
@@ -1655,7 +2044,7 @@ void idemip_dhcp6_decline(uint8_t *work)
     // same Reply is where the Server Identifier came from, so a client holding one holds both. It is
     // written because sec 18.2.7 and sec 18.2.8 make the Server Identifier a MUST in these two
     // messages and the message cannot be built without it.
-    if (!dhcp6_has_addr(ctx) || ctx->server_duid_len == 0u) // GCOVR_EXCL_BR_LINE
+    if (!dhcp6_holds(ctx, DHCP6_IA_NA) || ctx->server_duid_len == 0u) // GCOVR_EXCL_BR_LINE
     {
         io->status = IDEMIP_ERR;
         return;

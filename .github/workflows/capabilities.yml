@@ -133,6 +133,7 @@ jobs:
           -DIDEMIP_ENABLE_DHCP4_FQDN=OFF
           -DIDEMIP_ENABLE_ND6_RA_FLAGS=OFF
           -DIDEMIP_ENABLE_DHCP4_FORCERENEW=OFF
+          -DIDEMIP_ENABLE_DHCP6_PD=OFF
 
       - name: Build
         run: cmake --build build

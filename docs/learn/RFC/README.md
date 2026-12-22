@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-164 documents.
+165 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -157,6 +157,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [7323](rfc7323.txt) | TCP Extensions for High Performance |
 | [7413](rfc7413.txt) | TCP Fast Open |
 | [7527](rfc7527.txt) | Enhanced Duplicate Address Detection |
+| [7550](rfc7550.txt) | Issues and Recommendations with Multiple Stateful DHCPv6 Options |
 | [7559](rfc7559.txt) | Packet-Loss Resiliency for Router Solicitations |
 | [7766](rfc7766.txt) | DNS Transport over TCP - Implementation Requirements |
 | [8021](rfc8021.txt) | Generation of IPv6 Atomic Fragments Considered Harmful |

@@ -91,10 +91,11 @@ option(IDEMIP_ENABLE_DHCP4_RAPID_COMMIT "RFC 4039 Rapid Commit option for DHCPv4
 option(IDEMIP_ENABLE_DHCP4_FQDN "RFC 4702 Client FQDN option for DHCPv4" ON)
 option(IDEMIP_ENABLE_ND6_RA_FLAGS "RFC 5175 Router Advertisement flags option" ON)
 option(IDEMIP_ENABLE_DHCP4_FORCERENEW "RFC 3203 DHCPFORCERENEW with the RFC 6704 authentication" ON)
+option(IDEMIP_ENABLE_DHCP6_PD "RFC 8415 prefix delegation" ON)
 set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA ND6_UNREACHABLE ND6_ENHANCED_DAD
                     ND6_SOURCE_ROUTER DHCP4_V6ONLY TCP_PRR IP4_IDENT ICMP_MULTIPART UDP_ZERO_CKSUM
                     TCP_EFF_MSS ND6_OPTIMISTIC_DAD TCP_RACK TCP_CUBIC TCP_HYSTART TCP_FASTOPEN DHCP4_RAPID_COMMIT
-                    DHCP4_FQDN ND6_RA_FLAGS DHCP4_FORCERENEW)
+                    DHCP4_FQDN ND6_RA_FLAGS DHCP4_FORCERENEW DHCP6_PD)
 
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the
 # input does not set when. It is not a capability, because it parses no wire field. So it is not in

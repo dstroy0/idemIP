@@ -2878,12 +2878,28 @@ void test_a_no_binding_reply_that_is_not_a_renew_or_a_rebind_sends_no_request(vo
                                   "a Request went to a server whose identifier could not be recorded");
 }
 
+// A server can give NoBinding for the whole message and send no IA. The Renew then goes on to a Request.
+void test_a_no_binding_for_the_whole_reply_sends_a_request(void)
+{
+    to_bound(work_a, &g_cfg_a, 10u, 20u, 300u, 400u);
+    tick(work_a, 10000u, 0u);
+    tick(work_a, 10000u, 0u);
+    (void)build(work_a);
+    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_clientid(&g_cfg_a);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_status((uint16_t)IDEMIP_DHCP6_STATUS_NO_BINDING);
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
+}
+
 // sec 7.7 takes 0xffffffff "to mean \"infinity\" when used as a lifetime ... or a value for T1 or T2",
 // and sec 18.2.4's Renew/Reply exchange ends when T2 is reached. A T2 that is never reached never
 // ends it: the Renew runs on rather than reading the wrap of a deadline as a deadline met.
 void test_an_infinite_t2_never_terminates_the_renew(void)
 {
-    to_bound(work_a, &g_cfg_a, 10u, IDEMIP_DHCP6_INFINITY, 300u, 400u);
+    to_bound(work_a, &g_cfg_a, 10u, IDEMIP_DHCP6_INFINITY, IDEMIP_DHCP6_INFINITY, IDEMIP_DHCP6_INFINITY);
     tick(work_a, 10000u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_RENEWING, IDEMIP_DHCP6_IO(work_a)->state);
     tick(work_a, 0x7FFFFFFFu, 0u);
@@ -2949,3 +2965,509 @@ void test_an_option_that_carries_nothing_usable_is_passed_over(void)
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_DHCP6_IRT_DEFAULT_S, IDEMIP_DHCP6_IO(work_b)->t1_s,
                                      "a refresh time of the wrong width was read as one");
 }
+
+// --- sec 21.21 and sec 21.22, prefix delegation ------------------------------------
+
+// The times that the client picks yield to the time that the server gave. RFC 7550 sec 4.3: with "T1_PD of 0 / T2_PD of
+// 1800", "this value cannot be greater than the T2 value (1800)".
+void test_a_time_the_client_picks_keeps_t1_before_t2(void)
+{
+    to_bound(work_a, &g_cfg_a, 0u, 100u, 3600u, 7200u);
+    TEST_ASSERT_EQUAL_UINT32(100u, IDEMIP_DHCP6_IO(work_a)->t1_s);
+    TEST_ASSERT_EQUAL_UINT32(100u, IDEMIP_DHCP6_IO(work_a)->t2_s);
+    to_bound(work_b, &g_cfg_a, 5000u, 0u, 3600u, 7200u);
+    TEST_ASSERT_EQUAL_UINT32(5000u, IDEMIP_DHCP6_IO(work_b)->t1_s);
+    TEST_ASSERT_EQUAL_UINT32(5000u, IDEMIP_DHCP6_IO(work_b)->t2_s);
+}
+
+// sec 18.2.10.1: "Discard any leases from the IA, as recorded by the client, that have a valid lifetime of 0". With the
+// one lease gone the client looks for a server again.
+void test_a_renewal_that_withdraws_the_address_restarts_discovery(void)
+{
+    to_bound(work_a, &g_cfg_a, 10u, 20u, 300u, 400u);
+    tick(work_a, 10000u, 0u);
+    tick(work_a, 10000u, 0u);
+    (void)build(work_a);
+    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_clientid(&g_cfg_a);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 0u, 0u, 0, 0u);
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_HEX8(0u, IDEMIP_DHCP6_IO(work_a)->addr[0]);
+}
+
+static const IdemIpDhcp6Cfg g_cfg_pd = {.duid = g_duid_a,
+                                        .iaid = 0x0A0A0A0Au,
+                                        .pd_iaid = 0x0A0A0A0Au,
+                                        .duid_len = (uint16_t)sizeof g_duid_a,
+                                        .prefix_delegation = EMBED_TRUE};
+
+// A build without prefix delegation refuses it. So does each build for a stateless client, for a client that wants
+// neither kind of lease, and for a length past 128 bits.
+void test_bind_takes_prefix_delegation_with_its_feature_alone(void)
+{
+    IdemIpDhcp6Cfg cfg[4] = {g_cfg_pd, g_cfg_pd, g_cfg_pd, g_cfg_a};
+    cfg[1].stateless = EMBED_TRUE;
+    cfg[2].pd_hint_len = 129u;
+    cfg[3].prefix_only = EMBED_TRUE;
+    for (size_t i = 0u; i < 4u; i++)
+    {
+        const IdemIpStatus want = (IDEMIP_ENABLE_DHCP6_PD && i == 0u) ? IDEMIP_OK : IDEMIP_ERR;
+        IDEMIP_DHCP6_IO(work_a)->bind_args.cfg = &cfg[i];
+        Dhcp6.bind(work_a);
+        TEST_ASSERT_EQUAL_INT(want, IDEMIP_DHCP6_IO(work_a)->status);
+    }
+}
+
+#if IDEMIP_ENABLE_DHCP6_PD
+#define PD_IAID 0x0A0A0A0Au // the same number as the IAID of the IA_NA, which sec 21.21 allows
+#define PD_XID 0x00ABCDEFu
+
+static const uint8_t g_pfx[3][IDEMIP_IP6_ADDR_LEN] = {
+    {0x20, 0x01, 0x0d, 0xb8, 0x00, 0x01}, {0x20, 0x01, 0x0d, 0xb8, 0x00, 0x02}, {0x20, 0x01, 0x0d, 0xb8, 0x00, 0x03}};
+
+static uint8_t *g_ia; // the option-code of the IA_PD in progress
+
+static void pd_grow(void)
+{
+    put16(g_ia + 2, (uint16_t)((size_t)(g_msg + g_msg_len - g_ia) - IDEMIP_DHCP6_OPT_HDR_LEN));
+}
+
+static void pd_begin(uint32_t iaid, uint32_t t1, uint32_t t2)
+{
+    uint8_t *const data = msg_opt(IDEMIP_DHCP6_OPT_IA_PD, IDEMIP_DHCP6_IA_NA_FIXED_LEN);
+    g_ia = data - IDEMIP_DHCP6_OPT_HDR_LEN;
+    put32(data, iaid);
+    put32(data + 4, t1);
+    put32(data + 8, t2);
+}
+
+static uint8_t *pd_prefix(const uint8_t *prefix, uint8_t len, uint32_t preferred, uint32_t valid)
+{
+    uint8_t *const data = msg_opt(IDEMIP_DHCP6_OPT_IAPREFIX, IDEMIP_DHCP6_IAPREFIX_FIXED_LEN);
+    put32(data, preferred);
+    put32(data + 4, valid);
+    data[IDEMIP_DHCP6_IAPREFIX_OFF_LEN] = len;
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = data + IDEMIP_DHCP6_IAPREFIX_OFF_PREFIX, .at = prefix, .size = 16u);
+    pd_grow();
+    return data;
+}
+
+static void pd_status(uint16_t code)
+{
+    msg_status(code);
+    pd_grow();
+}
+
+static void reply_begin(uint8_t *w, uint8_t type)
+{
+    msg_begin(type, IDEMIP_DHCP6_IO(w)->xid);
+    msg_clientid(&g_cfg_pd);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+}
+
+// The option data of the IA_PD of the built message, or NULL.
+static const uint8_t *out_pd(uint16_t *len)
+{
+    return out_opt(IDEMIP_DHCP6_OPT_IA_PD, len);
+}
+
+// A Solicit sent, then an Advertise of preference 255 with the address and one prefix, then the Request sent.
+static void pd_to_requesting(uint8_t *w, const IdemIpDhcp6Cfg *cfg)
+{
+    arm_start(w, cfg, PD_XID);
+    (void)build(w);
+    reply_begin(w, (uint8_t)IDEMIP_DHCP6_ADVERTISE);
+    msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
+    msg_ia_na(cfg->iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
+    pd_begin(PD_IAID, 0u, 0u);
+    (void)pd_prefix(g_pfx[0], 48u, 100u, 200u);
+    feed(w);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_REQUESTING, IDEMIP_DHCP6_IO(w)->state);
+    tick(w, 0u, 0u);
+    (void)build(w);
+}
+
+// BOUND from 0 ms: the address with T1 100 and T2 200, valid 4000, and g_pfx[0]/48 with T1 50 and T2 150, valid @p
+// valid.
+static void pd_to_bound(uint8_t *w, uint32_t valid)
+{
+    pd_to_requesting(w, &g_cfg_pd);
+    reply_begin(w, (uint8_t)IDEMIP_DHCP6_REPLY);
+    msg_ia_na(g_cfg_pd.iaid, 100u, 200u, g_lease, 300u, 4000u, 0, 0u);
+    pd_begin(PD_IAID, 50u, 150u);
+    (void)pd_prefix(g_pfx[0], 48u, 60u, valid);
+    feed(w);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(w)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(w)->state);
+    TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_DHCP6_IO(w)->prefix_count);
+}
+
+// The Renew of T1, sent.
+static void pd_to_renewing(uint8_t *w, uint32_t valid)
+{
+    pd_to_bound(w, valid);
+    tick(w, 50000u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_RENEWING, IDEMIP_DHCP6_IO(w)->state);
+    tick(w, 50000u, 0u);
+    (void)build(w);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_RENEW, IDEMIP_DHCP6_IO(w)->msg_type);
+}
+
+static void expect_state(const uint8_t *w, IdemIpStatus status, IdemIpDhcp6State state, uint8_t prefixes)
+{
+    const Dhcp6Io *const io = (const Dhcp6Io *)(const void *)w;
+    TEST_ASSERT_EQUAL_INT(status, io->status);
+    TEST_ASSERT_EQUAL_INT(state, io->state);
+    TEST_ASSERT_EQUAL_UINT8(prefixes, io->prefix_count);
+}
+
+// sec 18.2.1: the client uses "IA_PD options (see Section 21.21) to request prefix delegation", T1 and T2 are 0, and
+// the IA_PD is empty with no preference. sec 21.22 has the unspecified prefix with a length give one.
+void test_the_solicit_asks_for_a_prefix(void)
+{
+    uint16_t len = 0u;
+    arm_start(work_a, &g_cfg_pd, PD_XID);
+    (void)build(work_a);
+    TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_IA_NA, &len));
+    const uint8_t *ia = out_pd(&len);
+    TEST_ASSERT_NOT_NULL(ia);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_IA_NA_FIXED_LEN, len);
+    TEST_ASSERT_EQUAL_HEX32(PD_IAID, rd32(ia));
+    TEST_ASSERT_EQUAL_UINT32(0u, rd32(ia + 4));
+    TEST_ASSERT_EQUAL_UINT32(0u, rd32(ia + 8));
+
+    IdemIpDhcp6Cfg cfg = g_cfg_pd;
+    cfg.pd_hint_len = 56u;
+    cfg.prefix_only = EMBED_TRUE;
+    arm_start(work_b, &cfg, PD_XID);
+    (void)build(work_b);
+    TEST_ASSERT_NULL_MESSAGE(out_opt(IDEMIP_DHCP6_OPT_IA_NA, &len), "a client of prefixes alone asked for an address");
+    ia = out_pd(&len);
+    TEST_ASSERT_NOT_NULL(ia);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_IA_NA_FIXED_LEN + 4u + IDEMIP_DHCP6_IAPREFIX_FIXED_LEN, len);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_OPT_IAPREFIX, rd16(ia + 12));
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_IAPREFIX_FIXED_LEN, rd16(ia + 14));
+    TEST_ASSERT_EQUAL_UINT8(56u, ia[16u + IDEMIP_DHCP6_IAPREFIX_OFF_LEN]);
+    TEST_ASSERT_TRUE(idemip_bytes_zero(ia + 16u + IDEMIP_DHCP6_IAPREFIX_OFF_PREFIX, IDEMIP_IP6_ADDR_LEN));
+}
+
+// The Request carries the prefix that the Advertise offered, with lifetimes of 0. The Reply assigns it. sec 18.2.4
+// gives the client the "earliest T1/T2" of its associations.
+void test_a_reply_delegates_a_prefix_beside_the_address(void)
+{
+    uint16_t len = 0u;
+    pd_to_requesting(work_a, &g_cfg_pd);
+    const uint8_t *const ia = out_pd(&len);
+    TEST_ASSERT_NOT_NULL(ia);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_IA_NA_FIXED_LEN + 4u + IDEMIP_DHCP6_IAPREFIX_FIXED_LEN, len);
+    TEST_ASSERT_TRUE(idemip_bytes_zero(ia + 16, 8u));
+    TEST_ASSERT_EQUAL_UINT8(48u, ia[16u + IDEMIP_DHCP6_IAPREFIX_OFF_LEN]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx[0], ia + 16u + IDEMIP_DHCP6_IAPREFIX_OFF_PREFIX, 16u);
+
+    pd_to_bound(work_b, 1000u);
+    const Dhcp6Io *const io = IDEMIP_DHCP6_IO(work_b);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_lease, io->addr, 16u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx[0], io->prefixes[0].prefix, 16u);
+    TEST_ASSERT_EQUAL_UINT8(48u, io->prefixes[0].len);
+    TEST_ASSERT_EQUAL_UINT32(60u, io->prefixes[0].preferred_s);
+    TEST_ASSERT_EQUAL_UINT32(1000u, io->prefixes[0].valid_s);
+    TEST_ASSERT_EQUAL_UINT32(50u, io->t1_s);
+    TEST_ASSERT_EQUAL_UINT32(150u, io->t2_s);
+}
+
+// sec 18.2.9 ignores an Advertise with "no addresses" and "no delegated prefixes". One with either is usable, and of
+// two with the same preference the client takes the one that offers more.
+void test_the_advertise_that_offers_more_wins_at_the_same_preference(void)
+{
+    arm_start(work_a, &g_cfg_pd, PD_XID);
+    (void)build(work_a);
+    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_ADVERTISE);
+    msg_ia_na(g_cfg_pd.iaid, 0u, 0u, NULL, 0u, 0u, 1, (uint16_t)IDEMIP_DHCP6_STATUS_NO_ADDRS_AVAIL);
+    pd_begin(PD_IAID, 0u, 0u);
+    pd_status((uint16_t)IDEMIP_DHCP6_STATUS_NO_PREFIX_AVAIL);
+    feed(work_a);
+    expect_state(work_a, IDEMIP_ERR, IDEMIP_DHCP6_SOLICITING, 0u);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_STATUS_NO_PREFIX_AVAIL, IDEMIP_DHCP6_IO(work_a)->status_code);
+
+    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_ADVERTISE);
+    pd_begin(PD_IAID, 0u, 0u);
+    (void)pd_prefix(g_pfx[1], 56u, 100u, 200u);
+    feed(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_SOLICITING, 1u);
+
+    for (size_t i = 0u; i < 2u; i++)
+    {
+        reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_ADVERTISE);
+        msg_ia_na(g_cfg_pd.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
+        if (i == 0u)
+        {
+            pd_begin(PD_IAID, 0u, 0u);
+            (void)pd_prefix(g_pfx[0], 48u, 100u, 200u);
+        }
+        feed(work_a);
+        expect_state(work_a, (i == 0u) ? IDEMIP_OK : IDEMIP_ERR, IDEMIP_DHCP6_SOLICITING, 1u);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx[0], IDEMIP_DHCP6_IO(work_a)->prefixes[0].prefix, 16u);
+    }
+}
+
+// sec 18.2: "the client SHOULD use the best configuration available and continue to request the additional IAs in
+// subsequent messages." The prefix that the server did not have comes with a later Renew.
+void test_a_renew_asks_again_for_the_prefix_the_server_did_not_have(void)
+{
+    uint16_t len = 0u;
+    pd_to_requesting(work_a, &g_cfg_pd);
+    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    msg_ia_na(g_cfg_pd.iaid, 10u, 20u, g_lease, 300u, 400u, 0, 0u);
+    pd_begin(PD_IAID, 0u, 0u);
+    pd_status((uint16_t)IDEMIP_DHCP6_STATUS_NO_PREFIX_AVAIL);
+    feed(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 0u);
+    TEST_ASSERT_EQUAL_UINT32(10u, IDEMIP_DHCP6_IO(work_a)->t1_s);
+
+    tick(work_a, 10000u, 0u);
+    tick(work_a, 10000u, 0u);
+    (void)build(work_a);
+    TEST_ASSERT_NOT_NULL(out_pd(&len));
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_IA_NA_FIXED_LEN, len);
+    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    msg_ia_na(g_cfg_pd.iaid, 10u, 20u, g_lease, 300u, 400u, 0, 0u);
+    pd_begin(PD_IAID, 5u, 20u);
+    (void)pd_prefix(g_pfx[0], 48u, 300u, 400u);
+    feed(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
+    TEST_ASSERT_EQUAL_UINT32(5u, IDEMIP_DHCP6_IO(work_a)->t1_s);
+}
+
+// sec 18.2.10.1, of a Reply without one of the associations: the client can "wait for the normal retransmission time
+// (as if the Reply message had not been received)", and it "continues to use other bindings for which the server did
+// return information."
+void test_a_renew_goes_on_for_the_association_the_reply_left_out(void)
+{
+    pd_to_renewing(work_a, 1000u);
+    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    msg_ia_na(g_cfg_pd.iaid, 500u, 600u, g_lease, 700u, 800u, 0, 0u);
+    feed(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_RENEWING, 1u);
+    TEST_ASSERT_EQUAL_UINT32(800u, IDEMIP_DHCP6_IO(work_a)->valid_s);
+    tick(work_a, 50001u, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DHCP6_IO(work_a)->status, "the Renew went out again at once");
+
+    tick(work_a, 60000u, 0u);
+    (void)build(work_a);
+    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    msg_ia_na(g_cfg_pd.iaid, 500u, 600u, g_lease, 700u, 800u, 0, 0u);
+    pd_begin(PD_IAID, 400u, 600u);
+    (void)pd_prefix(g_pfx[0], 48u, 700u, 800u);
+    feed(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
+    TEST_ASSERT_EQUAL_UINT32(400u, IDEMIP_DHCP6_IO(work_a)->t1_s);
+}
+
+// A valid lifetime of 0 withdraws one prefix, and the address stays. A new prefix in the same Reply takes its place.
+void test_a_prefix_with_a_valid_lifetime_of_zero_is_withdrawn(void)
+{
+    pd_to_renewing(work_a, 1000u);
+    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    msg_ia_na(g_cfg_pd.iaid, 500u, 600u, g_lease, 700u, 800u, 0, 0u);
+    pd_begin(PD_IAID, 0u, 0u);
+    (void)pd_prefix(g_pfx[2], 48u, 0u, 0u);
+    (void)pd_prefix(g_pfx[0], 48u, 0u, 0u);
+    feed(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 0u);
+
+    pd_to_renewing(work_b, 1000u);
+    reply_begin(work_b, (uint8_t)IDEMIP_DHCP6_REPLY);
+    msg_ia_na(g_cfg_pd.iaid, 500u, 600u, g_lease, 700u, 800u, 0, 0u);
+    pd_begin(PD_IAID, 0u, 0u);
+    (void)pd_prefix(g_pfx[0], 48u, 0u, 0u);
+    (void)pd_prefix(g_pfx[1], 48u, 700u, 800u);
+    feed(work_b);
+    expect_state(work_b, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx[1], IDEMIP_DHCP6_IO(work_b)->prefixes[0].prefix, 16u);
+}
+
+// Each lease ends with its own valid lifetime. The prefix goes and the address stays, and the client asks on.
+void test_a_prefix_expires_by_itself(void)
+{
+    pd_to_renewing(work_a, 100u);
+    tick(work_a, 100000u, 0u);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_RENEWING, 0u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_lease, IDEMIP_DHCP6_IO(work_a)->addr, 16u);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(200u, IDEMIP_DHCP6_IO(work_a)->t2_s,
+                                     "an association with no lease kept its times");
+    tick(work_a, 200000u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_REBINDING, IDEMIP_DHCP6_IO(work_a)->state);
+}
+
+// sec 18.2.10.1: on NoBinding the client "Sends a Request message to the server that responded" and "places IA options
+// in this message for all IAs." The server then has no prefix, so the one it did not renew goes.
+void test_a_prefix_with_no_binding_is_requested_again(void)
+{
+    uint16_t len = 0u;
+    pd_to_renewing(work_a, 1000u);
+    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    msg_ia_na(g_cfg_pd.iaid, 500u, 600u, g_lease, 700u, 800u, 0, 0u);
+    pd_begin(PD_IAID, 0u, 0u);
+    pd_status((uint16_t)IDEMIP_DHCP6_STATUS_NO_BINDING);
+    feed(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_REQUESTING, 1u);
+    tick(work_a, 50000u, 0u);
+    (void)build(work_a);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_REQUEST, IDEMIP_DHCP6_IO(work_a)->msg_type);
+    TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_IA_NA, &len));
+    TEST_ASSERT_NOT_NULL(out_pd(&len));
+
+    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    msg_ia_na(g_cfg_pd.iaid, 500u, 600u, g_lease, 700u, 800u, 0, 0u);
+    pd_begin(PD_IAID, 0u, 0u);
+    pd_status((uint16_t)IDEMIP_DHCP6_STATUS_NO_PREFIX_AVAIL);
+    feed(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 0u);
+}
+
+// sec 18.2.12: with "any valid delegated prefixes" the client sends a Rebind where a client of addresses sends a
+// Confirm, at the pace of the Confirm. With no answer for CNF_MAX_RD it keeps its leases.
+void test_a_client_with_a_prefix_checks_a_new_link_with_a_rebind(void)
+{
+    uint16_t len = 0u;
+    pd_to_bound(work_a, 1000u);
+    Dhcp6.confirm(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_REBINDING, 1u);
+    tick(work_a, 1000u, 0u);
+    (void)build(work_a);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_REBIND, IDEMIP_DHCP6_IO(work_a)->msg_type);
+    TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_IA_NA, &len));
+    TEST_ASSERT_NOT_NULL(out_pd(&len));
+    tick(work_a, 2000u, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status, "the Rebind kept the pace of T2");
+    tick(work_a, 1000u + IDEMIP_DHCP6_CNF_MAX_RD_MS, 0u);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
+}
+
+// sec 18.2.8: "The Decline message is not used in prefix delegation". The address goes, the prefix stays, and with no
+// answer the same is true after the last try. A client of prefixes alone has no address to decline.
+void test_a_decline_leaves_the_prefix(void)
+{
+    uint16_t len = 0u;
+    pd_to_bound(work_a, 1000u);
+    Dhcp6.decline(work_a);
+    tick(work_a, 1000u, 0u);
+    (void)build(work_a);
+    TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_IA_NA, &len));
+    TEST_ASSERT_NULL(out_pd(&len));
+    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    feed(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
+    TEST_ASSERT_TRUE(idemip_bytes_zero(IDEMIP_DHCP6_IO(work_a)->addr, 16u));
+    Dhcp6.decline(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
+
+    pd_to_bound(work_b, 1000u);
+    Dhcp6.decline(work_b);
+    for (uint32_t now = 1000u; now < 40000u; now += 100u)
+    {
+        tick(work_b, now, 0u);
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_b)->state);
+    TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_DHCP6_IO(work_b)->prefix_count);
+}
+
+// sec 18.2.7: "The leases to be released MUST be included in the IAs." The Release names both, and with no address it
+// has no IA_NA.
+void test_a_release_gives_up_the_prefix_with_the_address(void)
+{
+    uint16_t len = 0u;
+    pd_to_bound(work_a, 1000u);
+    Dhcp6.release(work_a);
+    tick(work_a, 1000u, 0u);
+    (void)build(work_a);
+    TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_IA_NA, &len));
+    TEST_ASSERT_NOT_NULL(out_pd(&len));
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_IA_NA_FIXED_LEN + 4u + IDEMIP_DHCP6_IAPREFIX_FIXED_LEN, len);
+    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    feed(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_IDLE, 0u);
+
+    IdemIpDhcp6Cfg cfg = g_cfg_pd;
+    cfg.prefix_only = EMBED_TRUE;
+    cfg.rapid_commit = EMBED_TRUE;
+    arm_start(work_b, &cfg, PD_XID);
+    (void)build(work_b);
+    reply_begin(work_b, (uint8_t)IDEMIP_DHCP6_REPLY);
+    (void)msg_opt(IDEMIP_DHCP6_OPT_RAPID_COMMIT, 0u);
+    msg_ia_na(cfg.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
+    pd_begin(PD_IAID, 0u, 0u);
+    (void)pd_prefix(g_pfx[0], 48u, 100u, 200u);
+    feed(work_b);
+    expect_state(work_b, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
+    TEST_ASSERT_TRUE_MESSAGE(idemip_bytes_zero(IDEMIP_DHCP6_IO(work_b)->addr, 16u),
+                             "an address nobody asked for was taken");
+    Dhcp6.release(work_b);
+    tick(work_b, 1000u, 0u);
+    (void)build(work_b);
+    TEST_ASSERT_NULL(out_opt(IDEMIP_DHCP6_OPT_IA_NA, &len));
+    TEST_ASSERT_NOT_NULL(out_pd(&len));
+}
+
+// Each unusable IA Prefix option is passed over: a length of 0 or past 128, a preferred lifetime past the valid one
+// (sec 21.22), the prefix ::, a failure in its own options, and one cut short. Another IA_PD comes first, and the
+// client finds its own behind it.
+void test_an_unusable_prefix_is_passed_over(void)
+{
+    static const uint8_t none[IDEMIP_IP6_ADDR_LEN] = {0u};
+    pd_to_requesting(work_a, &g_cfg_pd);
+    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    pd_begin(PD_IAID + 1u, 0u, 0u);
+    (void)pd_prefix(g_pfx[2], 48u, 100u, 200u);
+    pd_begin(PD_IAID, 0u, 0u);
+    (void)pd_prefix(g_pfx[0], 0u, 100u, 200u);
+    (void)pd_prefix(g_pfx[0], 129u, 100u, 200u);
+    (void)pd_prefix(g_pfx[0], 48u, 201u, 200u);
+    (void)pd_prefix(none, 48u, 100u, 200u);
+    (void)msg_opt(IDEMIP_DHCP6_OPT_IAPREFIX, IDEMIP_DHCP6_IAPREFIX_FIXED_LEN - 1u);
+    uint8_t *const refused = pd_prefix(g_pfx[0], 48u, 100u, 200u);
+    put16(refused - 2, IDEMIP_DHCP6_IAPREFIX_FIXED_LEN + 6u);
+    pd_status((uint16_t)IDEMIP_DHCP6_STATUS_UNSPEC_FAIL);
+    (void)pd_prefix(g_pfx[1], 56u, 100u, 200u);
+    feed(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx[1], IDEMIP_DHCP6_IO(work_a)->prefixes[0].prefix, 16u);
+    TEST_ASSERT_EQUAL_UINT8(56u, IDEMIP_DHCP6_IO(work_a)->prefixes[0].len);
+    TEST_ASSERT_TRUE_MESSAGE(idemip_bytes_zero(IDEMIP_DHCP6_IO(work_a)->addr, 16u),
+                             "an address that only the Advertise offered was used");
+}
+
+// The client holds IDEMIP_DHCP6_PD_MAX prefixes. The first ones of a message stay, and a full table gives up one that
+// the message does not have for one that it does. The same prefix twice takes one place, and its length tells two
+// apart.
+void test_the_prefixes_stop_at_their_bound(void)
+{
+    TEST_ASSERT_EQUAL_UINT(2u, IDEMIP_DHCP6_PD_MAX);
+    pd_to_requesting(work_a, &g_cfg_pd);
+    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    pd_begin(PD_IAID, 10u, 20u);
+    (void)pd_prefix(g_pfx[0], 48u, 100u, 200u);
+    (void)pd_prefix(g_pfx[0], 48u, 100u, 300u);
+    (void)pd_prefix(g_pfx[0], 56u, 100u, 200u);
+    (void)pd_prefix(g_pfx[1], 48u, 100u, 200u);
+    feed(work_a);
+    const Dhcp6Io *const io = IDEMIP_DHCP6_IO(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 2u);
+    TEST_ASSERT_EQUAL_UINT32(300u, io->prefixes[0].valid_s);
+    TEST_ASSERT_EQUAL_UINT8(56u, io->prefixes[1].len);
+
+    tick(work_a, 10000u, 0u);
+    tick(work_a, 10000u, 0u);
+    (void)build(work_a);
+    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    pd_begin(PD_IAID, 10u, 20u);
+    (void)pd_prefix(g_pfx[2], 48u, 100u, 200u);
+    feed(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 2u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx[2], io->prefixes[0].prefix, 16u);
+    TEST_ASSERT_EQUAL_UINT8(56u, io->prefixes[1].len);
+}
+#endif

@@ -120,8 +120,27 @@ extern void test_the_first_solicit_interval_is_past_the_initial_timeout_on_any_d
 extern void test_the_transmission_count_holds_at_the_top_of_its_width(void);
 extern void test_an_infinite_lifetime_never_spends_the_deadline_of_an_exchange(void);
 extern void test_a_no_binding_reply_that_is_not_a_renew_or_a_rebind_sends_no_request(void);
+extern void test_a_no_binding_for_the_whole_reply_sends_a_request(void);
 extern void test_an_infinite_t2_never_terminates_the_renew(void);
 extern void test_an_option_that_carries_nothing_usable_is_passed_over(void);
+extern void test_a_time_the_client_picks_keeps_t1_before_t2(void);
+extern void test_a_renewal_that_withdraws_the_address_restarts_discovery(void);
+extern void test_bind_takes_prefix_delegation_with_its_feature_alone(void);
+#if (IDEMIP_ENABLE_DHCP6_PD)
+extern void test_the_solicit_asks_for_a_prefix(void);
+extern void test_a_reply_delegates_a_prefix_beside_the_address(void);
+extern void test_the_advertise_that_offers_more_wins_at_the_same_preference(void);
+extern void test_a_renew_asks_again_for_the_prefix_the_server_did_not_have(void);
+extern void test_a_renew_goes_on_for_the_association_the_reply_left_out(void);
+extern void test_a_prefix_with_a_valid_lifetime_of_zero_is_withdrawn(void);
+extern void test_a_prefix_expires_by_itself(void);
+extern void test_a_prefix_with_no_binding_is_requested_again(void);
+extern void test_a_client_with_a_prefix_checks_a_new_link_with_a_rebind(void);
+extern void test_a_decline_leaves_the_prefix(void);
+extern void test_a_release_gives_up_the_prefix_with_the_address(void);
+extern void test_an_unusable_prefix_is_passed_over(void);
+extern void test_the_prefixes_stop_at_their_bound(void);
+#endif
 
 
 /*=======Mock Management=====*/
@@ -293,8 +312,27 @@ int main(void)
   run_test(test_the_transmission_count_holds_at_the_top_of_its_width, "test_the_transmission_count_holds_at_the_top_of_its_width", 2796);
   run_test(test_an_infinite_lifetime_never_spends_the_deadline_of_an_exchange, "test_an_infinite_lifetime_never_spends_the_deadline_of_an_exchange", 2819);
   run_test(test_a_no_binding_reply_that_is_not_a_renew_or_a_rebind_sends_no_request, "test_a_no_binding_reply_that_is_not_a_renew_or_a_rebind_sends_no_request", 2838);
-  run_test(test_an_infinite_t2_never_terminates_the_renew, "test_an_infinite_t2_never_terminates_the_renew", 2884);
-  run_test(test_an_option_that_carries_nothing_usable_is_passed_over, "test_an_option_that_carries_nothing_usable_is_passed_over", 2899);
+  run_test(test_a_no_binding_for_the_whole_reply_sends_a_request, "test_a_no_binding_for_the_whole_reply_sends_a_request", 2882);
+  run_test(test_an_infinite_t2_never_terminates_the_renew, "test_an_infinite_t2_never_terminates_the_renew", 2900);
+  run_test(test_an_option_that_carries_nothing_usable_is_passed_over, "test_an_option_that_carries_nothing_usable_is_passed_over", 2915);
+  run_test(test_a_time_the_client_picks_keeps_t1_before_t2, "test_a_time_the_client_picks_keeps_t1_before_t2", 2973);
+  run_test(test_a_renewal_that_withdraws_the_address_restarts_discovery, "test_a_renewal_that_withdraws_the_address_restarts_discovery", 2985);
+  run_test(test_bind_takes_prefix_delegation_with_its_feature_alone, "test_bind_takes_prefix_delegation_with_its_feature_alone", 3009);
+#if (IDEMIP_ENABLE_DHCP6_PD)
+  run_test(test_the_solicit_asks_for_a_prefix, "test_the_solicit_asks_for_a_prefix", 3129);
+  run_test(test_a_reply_delegates_a_prefix_beside_the_address, "test_a_reply_delegates_a_prefix_beside_the_address", 3159);
+  run_test(test_the_advertise_that_offers_more_wins_at_the_same_preference, "test_the_advertise_that_offers_more_wins_at_the_same_preference", 3183);
+  run_test(test_a_renew_asks_again_for_the_prefix_the_server_did_not_have, "test_a_renew_asks_again_for_the_prefix_the_server_did_not_have", 3218);
+  run_test(test_a_renew_goes_on_for_the_association_the_reply_left_out, "test_a_renew_goes_on_for_the_association_the_reply_left_out", 3247);
+  run_test(test_a_prefix_with_a_valid_lifetime_of_zero_is_withdrawn, "test_a_prefix_with_a_valid_lifetime_of_zero_is_withdrawn", 3270);
+  run_test(test_a_prefix_expires_by_itself, "test_a_prefix_expires_by_itself", 3293);
+  run_test(test_a_prefix_with_no_binding_is_requested_again, "test_a_prefix_with_no_binding_is_requested_again", 3307);
+  run_test(test_a_client_with_a_prefix_checks_a_new_link_with_a_rebind, "test_a_client_with_a_prefix_checks_a_new_link_with_a_rebind", 3333);
+  run_test(test_a_decline_leaves_the_prefix, "test_a_decline_leaves_the_prefix", 3352);
+  run_test(test_a_release_gives_up_the_prefix_with_the_address, "test_a_release_gives_up_the_prefix_with_the_address", 3380);
+  run_test(test_an_unusable_prefix_is_passed_over, "test_an_unusable_prefix_is_passed_over", 3418);
+  run_test(test_the_prefixes_stop_at_their_bound, "test_the_prefixes_stop_at_their_bound", 3446);
+#endif
 
   return UNITY_END();
 }
