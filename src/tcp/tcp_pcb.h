@@ -254,6 +254,16 @@ typedef struct
 #define IDEMIP_TCP_CTL_CUBIC_EPOCH (1u << 14)
 
 /**
+ * @brief The connection takes part in RFC 7413 TCP Fast Open.
+ *
+ * On a passive connection it is sec 4.2's FastOpened flag, "to mark if a connection has successfully
+ * performed a TFO": dispatch sets it when the cookie of the SYN is valid, and TcpIn.listen then takes
+ * the data of the SYN. On an active connection the caller sets it when its SYN carries the Fast Open
+ * option, and dispatch then updates the cookie cache from the SYN-ACK.
+ */
+#define IDEMIP_TCP_CTL_FASTOPEN (1u << 15)
+
+/**
  * @brief The values of @ref TcpPcbCtl::hystart_phase, where RFC 9406 HyStart++ stands.
  *
  * @var IDEMIP_TCP_HYSTART_OFF  HyStart++ does not run: cc_init has not started it, or a congestion
@@ -746,6 +756,9 @@ typedef struct
  *                                   ECN. Sec 6.1.1: "If a host has received an ECN-setup SYN packet,
  *                                   then it MAY send an ECN-setup SYN-ACK packet." A zeroed member is
  *                                   off.
+ * @var TcpPcbListenArgs::fastopen   RFC 7413 sec 4.2 FastOpenEnabled, with IDEMIP_ENABLE_TCP_FASTOPEN:
+ *                                   "default is off. It MUST be turned on explicitly by the
+ *                                   application." A zeroed member is off.
  */
 typedef struct
 {
@@ -757,6 +770,9 @@ typedef struct
     uint8_t ip_version;
     uint32_t rcv_wnd;
     embed_bool ecn;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    embed_bool fastopen;
+#endif
 } TcpPcbListenArgs;
 
 /**
@@ -918,6 +934,59 @@ typedef struct
     uint16_t len;
 } TcpPcbOosInfo;
 
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+
+/**
+ * @brief What a fastopen_put, a fastopen_off and a fastopen_get take: one path of RFC 7413 sec 4.1.3.
+ *
+ * "the cookies are dependent on the client and server IP addresses", and sec 4.1.3.1: "the client's
+ * cache should include remote port numbers, too". A cookie is kept for the address pair, and a negative
+ * response for the pair and the remote port.
+ *
+ * @var TcpPcbFastOpenArgs::local_ip    the address of the client, IDEMIP_TCP_PCB_ADDR_BYTES octets in the
+ *                                      caller's storage
+ * @var TcpPcbFastOpenArgs::remote_ip   the address of the server, the same width
+ * @var TcpPcbFastOpenArgs::now_ms      the caller's monotonic millisecond count
+ * @var TcpPcbFastOpenArgs::remote_port the port of the server. A fastopen_put does not read it.
+ * @var TcpPcbFastOpenArgs::mss         the MSS that the server sent, 0 for none. Only a fastopen_put
+ *                                      reads it.
+ * @var TcpPcbFastOpenArgs::ip_version  4 or 6
+ * @var TcpPcbFastOpenArgs::cookie_len  the octets of @c cookie. Only a fastopen_put reads it.
+ * @var TcpPcbFastOpenArgs::cookie      the cookie that the server sent. Only a fastopen_put reads it.
+ */
+typedef struct
+{
+    const uint8_t *local_ip;
+    const uint8_t *remote_ip;
+    uint32_t now_ms;
+    uint16_t remote_port;
+    uint16_t mss;
+    uint8_t ip_version;
+    uint8_t cookie_len;
+    uint8_t cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
+} TcpPcbFastOpenArgs;
+
+/**
+ * @brief What a fastopen_get reports of one path.
+ *
+ * @var TcpPcbFastOpenInfo::cookie     the cookie of the address pair
+ * @var TcpPcbFastOpenInfo::mss        the MSS that the server sent with it, 0 for none
+ * @var TcpPcbFastOpenInfo::cookie_len the octets of @c cookie, 0 where the cache holds no cookie. A SYN
+ *                                     then carries the option with no cookie, which is sec 4.2.1's
+ *                                     cookie request, and no data.
+ * @var TcpPcbFastOpenInfo::off        a negative response stops Fast Open on the path, so the SYN
+ *                                     carries neither the option nor data
+ */
+typedef struct
+{
+    uint8_t cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
+    uint16_t mss;
+    uint8_t cookie_len;
+    embed_bool off;
+} TcpPcbFastOpenInfo;
+
+#endif // IDEMIP_ENABLE_TCP_FASTOPEN
+
 /**
  * @brief The operands and results of a call, in the caller's borrow.
  *
@@ -948,9 +1017,14 @@ typedef struct
  *                              that was IDEMIP_TCP_PCB_PORT_ANY
  * @var TcpPcbIo::listen_wnd    the receive window of the listener that a find_listener matched
  * @var TcpPcbIo::listen_ecn    that listener's @ref TcpPcbListenArgs::ecn
+ * @var TcpPcbIo::listen_fastopen that listener takes an RFC 7413 Fast Open request now: its
+ *                              @ref TcpPcbListenArgs::fastopen is on, and it holds fewer than
+ *                              IDEMIP_TCP_FASTOPEN_PENDING_MAX Fast Open connections in SYN-RECEIVED
  * @var TcpPcbIo::info          the four-tuple a load read
  * @var TcpPcbIo::seg           what a seg_load read
  * @var TcpPcbIo::oos           what an oos_load read
+ * @var TcpPcbIo::fastopen_args the path a fastopen_put, a fastopen_off and a fastopen_get take
+ * @var TcpPcbIo::fastopen      what a fastopen_get read
  */
 typedef struct
 {
@@ -974,16 +1048,23 @@ typedef struct
     uint16_t port;
     uint32_t listen_wnd;
     embed_bool listen_ecn;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    embed_bool listen_fastopen;
+#endif
     TcpPcbInfo info;
     TcpPcbSegInfo seg;
     TcpPcbOosInfo oos;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    TcpPcbFastOpenArgs fastopen_args;
+    TcpPcbFastOpenInfo fastopen;
+#endif
 } TcpPcbIo;
 
 // ---------------------------------------------------------------------------
 // The borrow map
 // ---------------------------------------------------------------------------
 // Every offset is a constant. An entry computes each region as the one pointer it was handed plus a
-// compile-time offset, so nothing is derived at runtime. The four tables start at
+// compile-time offset, so nothing is derived at runtime. The five tables start at
 // IDEMIP_TCP_PCB_CTX_BYTES, which idemip_config.h asserts is a multiple of IDEMIP_ALIGN, so the
 // operand block and the context growing does not move an entry.
 
@@ -1000,6 +1081,10 @@ typedef struct
 
 /** @brief IDEMIP_TCP_PCBS times IDEMIP_TCP_OOSEQ_SEGS held out-of-order segments. */
 #define IDEMIP_TCP_PCB_OFF_OOSEQ (IDEMIP_TCP_PCB_OFF_SEG + (IDEMIP_TCP_SEGS << IDEMIP_TCP_SEG_ENTRY_SHIFT))
+
+/** @brief IDEMIP_TCP_FASTOPEN_ENTRIES entries of the RFC 7413 sec 4.1.3 client cookie cache. */
+#define IDEMIP_TCP_PCB_OFF_FASTOPEN                                                                                    \
+    (IDEMIP_TCP_PCB_OFF_OOSEQ + ((IDEMIP_TCP_PCBS * IDEMIP_TCP_OOSEQ_SEGS) << IDEMIP_TCP_OOSEQ_ENTRY_SHIFT))
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_TCP_PCB_IO(w) ((TcpPcbIo *)(void *)((w) + IDEMIP_TCP_PCB_OFF_IO))
@@ -1026,7 +1111,7 @@ typedef struct
  * since an oos_free frees one. A borrow that was never cleared, an index past a table, an entry that
  * is not open, and a state that forbids the call are ERR.
  *
- * @var TcpPcbNs::clear         zero the context and the four tables, and mark the borrow usable
+ * @var TcpPcbNs::clear         zero the context and the five tables, and mark the borrow usable
  * @var TcpPcbNs::open          take a free TCB, reporting it in @ref TcpPcbIo::index. BUSY when every
  *                              TCB is open.
  * @var TcpPcbNs::opt           set the per-connection parameters RFC 9293 sec 3.10.1's OPEN names:
@@ -1085,6 +1170,16 @@ typedef struct
  *                              @ref TcpPcbIo::oos
  * @var TcpPcbNs::oos_free      unlink and release that held segment, so its receive descriptor is
  *                              unpinned
+ * @var TcpPcbNs::fastopen_put  keep the RFC 7413 sec 4.1.3 cookie and MSS that a server sent, as the one
+ *                              cookie of the address pair: "the client should cache at most one (most
+ *                              recently received) cookie per client and server IP address pair". A
+ *                              cookie length that sec 4.1.1 does not allow is ERR. A full cache gives up
+ *                              its oldest entry. ERR with IDEMIP_ENABLE_TCP_FASTOPEN at 0.
+ * @var TcpPcbNs::fastopen_off  keep a sec 4.1.3.1 negative response of the path, which stops Fast Open
+ *                              on it for IDEMIP_TCP_FASTOPEN_OFF_MS. ERR with IDEMIP_ENABLE_TCP_FASTOPEN
+ *                              at 0.
+ * @var TcpPcbNs::fastopen_get  read what the cache holds of the path into @ref TcpPcbIo::fastopen. ERR
+ *                              with IDEMIP_ENABLE_TCP_FASTOPEN at 0.
  */
 typedef struct
 {
@@ -1108,6 +1203,9 @@ typedef struct
     void (*const oos_alloc)(uint8_t *work);
     void (*const oos_load)(uint8_t *work);
     void (*const oos_free)(uint8_t *work);
+    void (*const fastopen_put)(uint8_t *work);
+    void (*const fastopen_off)(uint8_t *work);
+    void (*const fastopen_get)(uint8_t *work);
 } TcpPcbNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -1133,6 +1231,9 @@ void idemip_tcp_pcb_seg_free(uint8_t *work);
 void idemip_tcp_pcb_oos_alloc(uint8_t *work);
 void idemip_tcp_pcb_oos_load(uint8_t *work);
 void idemip_tcp_pcb_oos_free(uint8_t *work);
+void idemip_tcp_pcb_fastopen_put(uint8_t *work);
+void idemip_tcp_pcb_fastopen_off(uint8_t *work);
+void idemip_tcp_pcb_fastopen_get(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -1163,7 +1264,10 @@ EMBED_TABLE_STORAGE TcpPcbNs TcpPcb EMBED_UNUSED = {.clear = idemip_tcp_pcb_clea
                                                     .seg_free = idemip_tcp_pcb_seg_free,
                                                     .oos_alloc = idemip_tcp_pcb_oos_alloc,
                                                     .oos_load = idemip_tcp_pcb_oos_load,
-                                                    .oos_free = idemip_tcp_pcb_oos_free};
+                                                    .oos_free = idemip_tcp_pcb_oos_free,
+                                                    .fastopen_put = idemip_tcp_pcb_fastopen_put,
+                                                    .fastopen_off = idemip_tcp_pcb_fastopen_off,
+                                                    .fastopen_get = idemip_tcp_pcb_fastopen_get};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_TCP

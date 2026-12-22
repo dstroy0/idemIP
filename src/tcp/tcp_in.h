@@ -35,23 +35,23 @@ EMBED_BEGIN_DECLS
 // One bit per action RFC 9293 sec 3.10.7 names. A caller acts on the set and nothing else: the
 // entries here send no segment, signal no user, and free no queue.
 
-#define IDEMIP_TCP_IN_ACT_ACK (1u << 0)  ///< send @ref TcpInReply, an acknowledgment
-#define IDEMIP_TCP_IN_ACT_RST (1u << 1)  ///< send @ref TcpInReply, a reset (sec 3.5.2)
-#define IDEMIP_TCP_IN_ACT_TEXT (1u << 2) ///< deliver @ref TcpInResult::text_len octets to the user
-#define IDEMIP_TCP_IN_ACT_PUSH (1u << 3) ///< "carries a PUSH flag, then the user is informed"
-#define IDEMIP_TCP_IN_ACT_URGENT (1u << 4)     ///< "signal the user that the remote side has urgent data"
+#define IDEMIP_TCP_IN_ACT_ACK (1u << 0)         ///< send @ref TcpInReply, an acknowledgment
+#define IDEMIP_TCP_IN_ACT_RST (1u << 1)         ///< send @ref TcpInReply, a reset (sec 3.5.2)
+#define IDEMIP_TCP_IN_ACT_TEXT (1u << 2)        ///< deliver @ref TcpInResult::text_len octets to the user
+#define IDEMIP_TCP_IN_ACT_PUSH (1u << 3)        ///< "carries a PUSH flag, then the user is informed"
+#define IDEMIP_TCP_IN_ACT_URGENT (1u << 4)      ///< "signal the user that the remote side has urgent data"
 #define IDEMIP_TCP_IN_ACT_ESTABLISHED (1u << 5) ///< the connection reached ESTABLISHED on this segment
-#define IDEMIP_TCP_IN_ACT_CLOSING (1u << 6)    ///< signal the user "connection closing"
-#define IDEMIP_TCP_IN_ACT_RESET (1u << 7)      ///< signal the user "connection reset"
-#define IDEMIP_TCP_IN_ACT_REFUSED (1u << 8)    ///< signal the user "connection refused"
-#define IDEMIP_TCP_IN_ACT_LISTEN (1u << 9)     ///< "return this connection to LISTEN state"
-#define IDEMIP_TCP_IN_ACT_DELETE (1u << 10)    ///< "delete the TCB"
-#define IDEMIP_TCP_IN_ACT_FLUSH (1u << 11)     ///< "the retransmission queue should be flushed"
-#define IDEMIP_TCP_IN_ACT_ACKED (1u << 12)     ///< SND.UNA advanced by @ref TcpInResult::acked
-#define IDEMIP_TCP_IN_ACT_HOLD (1u << 13)      ///< hold for later processing (sec 3.10.7.4, SHLD-31)
-#define IDEMIP_TCP_IN_ACT_2MSL (1u << 14)      ///< "restart the 2 MSL time-wait timeout"
-#define IDEMIP_TCP_IN_ACT_DUPACK (1u << 15)    ///< "If the ACK is a duplicate (SEG.ACK =< SND.UNA)"
-#define IDEMIP_TCP_IN_ACT_WND (1u << 16)       ///< "the send window should be updated"
+#define IDEMIP_TCP_IN_ACT_CLOSING (1u << 6)     ///< signal the user "connection closing"
+#define IDEMIP_TCP_IN_ACT_RESET (1u << 7)       ///< signal the user "connection reset"
+#define IDEMIP_TCP_IN_ACT_REFUSED (1u << 8)     ///< signal the user "connection refused"
+#define IDEMIP_TCP_IN_ACT_LISTEN (1u << 9)      ///< "return this connection to LISTEN state"
+#define IDEMIP_TCP_IN_ACT_DELETE (1u << 10)     ///< "delete the TCB"
+#define IDEMIP_TCP_IN_ACT_FLUSH (1u << 11)      ///< "the retransmission queue should be flushed"
+#define IDEMIP_TCP_IN_ACT_ACKED (1u << 12)      ///< SND.UNA advanced by @ref TcpInResult::acked
+#define IDEMIP_TCP_IN_ACT_HOLD (1u << 13)       ///< hold for later processing (sec 3.10.7.4, SHLD-31)
+#define IDEMIP_TCP_IN_ACT_2MSL (1u << 14)       ///< "restart the 2 MSL time-wait timeout"
+#define IDEMIP_TCP_IN_ACT_DUPACK (1u << 15)     ///< "If the ACK is a duplicate (SEG.ACK =< SND.UNA)"
+#define IDEMIP_TCP_IN_ACT_WND (1u << 16)        ///< "the send window should be updated"
 
 /**
  * @brief RFC 5961 sec 3.2 and sec 4.2's challenge ACK, which @ref IDEMIP_TCP_IN_ACT_ACK carries.
@@ -126,6 +126,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_TCP_IN_OPT_TS (1u << 2)        ///< kind 8 was present
 #define IDEMIP_TCP_IN_OPT_SACK_PERM (1u << 3) ///< kind 4 was present
 #define IDEMIP_TCP_IN_OPT_SACK (1u << 4)      ///< kind 5 was present, with one to four blocks
+#define IDEMIP_TCP_IN_OPT_FASTOPEN (1u << 5)  ///< kind 34 was present on a SYN, with a valid Length
 
 /**
  * @brief What a parse takes: one segment as it lies, and the addresses its checksum covers.
@@ -181,7 +182,7 @@ typedef struct
 } TcpInSegArgs;
 
 /**
- * @brief What a parse read out of the options (RFC 9293 sec 3.2, RFC 7323 sec 2 and sec 3, RFC 2018).
+ * @brief What a parse read out of the options (RFC 9293 sec 3.2, RFC 7323 sec 2 and sec 3, RFC 2018, RFC 7413).
  *
  * @var TcpInOpts::tsval   RFC 7323 sec 3.2 TSval, valid when IDEMIP_TCP_IN_OPT_TS is set
  * @var TcpInOpts::tsecr   RFC 7323 sec 3.2 TSecr, valid with TS and the ACK bit both set
@@ -195,6 +196,9 @@ typedef struct
  *                             IDEMIP_TCP_IN_OPT_SACK
  * @var TcpInOpts::sack_right  its "Right Edge of Block"
  * @var TcpInOpts::sack_blocks the blocks kind 5 carried
+ * @var TcpInOpts::fastopen_len    the octets of the RFC 7413 sec 4.1.1 Cookie, valid with
+ *                                 IDEMIP_TCP_IN_OPT_FASTOPEN. 0 is a cookie request.
+ * @var TcpInOpts::fastopen_cookie the Cookie
  */
 typedef struct
 {
@@ -207,6 +211,10 @@ typedef struct
     uint8_t present;
     uint8_t ws;
     uint8_t sack_blocks;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    uint8_t fastopen_len;
+    uint8_t fastopen_cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
+#endif
 } TcpInOpts;
 
 /**
@@ -302,7 +310,8 @@ typedef struct
 // compile-time offset, so nothing is derived at runtime.
 
 #define IDEMIP_TCP_IN_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_TCP_IN_OFF_CTX (IDEMIP_TCP_IN_OFF_IO + IDEMIP_ROUND_UP(sizeof(TcpInIo), IDEMIP_ALIGN)) ///< the running context
+#define IDEMIP_TCP_IN_OFF_CTX                                                                                          \
+    (IDEMIP_TCP_IN_OFF_IO + IDEMIP_ROUND_UP(sizeof(TcpInIo), IDEMIP_ALIGN)) ///< the running context
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_TCP_IN_IO(w) ((TcpInIo *)(void *)((w) + IDEMIP_TCP_IN_OFF_IO))
@@ -337,7 +346,8 @@ typedef struct
  * @var TcpInNs::acceptable the sec 3.4 Table 6 test alone, reported in
  *                          @ref TcpInResult::acceptable
  * @var TcpInNs::closed     sec 3.10.7.1 CLOSED STATE
- * @var TcpInNs::listen     sec 3.10.7.2 LISTEN STATE
+ * @var TcpInNs::listen     sec 3.10.7.2 LISTEN STATE. With @ref IDEMIP_TCP_CTL_FASTOPEN set, it takes the
+ *                          data of the SYN by RFC 7413 sec 4.2.2 and acknowledges it in the SYN,ACK.
  * @var TcpInNs::syn_sent   sec 3.10.7.3 SYN-SENT STATE
  * @var TcpInNs::segment    sec 3.10.7.4 Other States, all eight checks in the order it lists them,
  *                          with RFC 5961 sec 3.2's RST rule, sec 4.2's SYN rule, sec 5.2's ACK range

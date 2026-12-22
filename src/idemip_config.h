@@ -1684,6 +1684,84 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_HYSTART_CSS_ROUNDS >= 1u && IDEMIP_TCP_HYSTART_CS
                     "IDEMIP_TCP_HYSTART_CSS_ROUNDS must be 1..255");
 
 /**
+ * @brief RFC 7413 TCP Fast Open: 1 compiled in, 0 left out.
+ *
+ * With 1, a listener can take data on a SYN that carries a valid Fast Open cookie, and a client can
+ * keep the cookies that servers give it. Neither runs until the application asks for it. sec 4.2:
+ * "FastOpenEnabled: default is off. It MUST be turned on explicitly by the application." With 0, the
+ * Fast Open option is ignored on each segment, and no SYN carries it.
+ */
+#ifndef IDEMIP_ENABLE_TCP_FASTOPEN
+#define IDEMIP_ENABLE_TCP_FASTOPEN 1
+#endif
+
+/**
+ * @brief The octets of the Fast Open cookie that a server gives. RFC 7413 sec 4.1.1: the cookie is
+ * "0, or 4 to 16 bytes", and its Length "MUST be even".
+ *
+ * The cookie is the first octets of a SHA-256 MAC. sec 4.1.2 gives an example that truncates "to 64
+ * bits", so the default is 8.
+ */
+#ifndef IDEMIP_TCP_FASTOPEN_COOKIE_BYTES
+#define IDEMIP_TCP_FASTOPEN_COOKIE_BYTES 8u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_COOKIE_BYTES >= 4u && IDEMIP_TCP_FASTOPEN_COOKIE_BYTES <= 16u &&
+                        (IDEMIP_TCP_FASTOPEN_COOKIE_BYTES & 1u) == 0u,
+                    "RFC 7413 sec 4.1.1: IDEMIP_TCP_FASTOPEN_COOKIE_BYTES must be even and 4..16");
+
+/**
+ * @brief The period of the counter that a Fast Open cookie takes, as a shift of the millisecond clock.
+ *
+ * RFC 7413 sec 4.1.2: "The cookie expires after a certain amount of time", which can be done by
+ * "including a timestamp when generating the cookie". A check takes the counter of now and of the
+ * period before it. Thus a cookie holds for one period at the least, and for two at the most. The
+ * default of 25 is a period of 9.3 hours.
+ */
+#ifndef IDEMIP_TCP_FASTOPEN_TIME_SHIFT
+#define IDEMIP_TCP_FASTOPEN_TIME_SHIFT 25u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_TIME_SHIFT <= 31u, "IDEMIP_TCP_FASTOPEN_TIME_SHIFT must be 0..31");
+
+/**
+ * @brief RFC 7413 sec 4.2's "preset system limit" on PendingFastOpenRequests, for each listener.
+ *
+ * "If this variable goes over a preset system limit, the server MUST disable TFO for all new connection
+ * requests until PendingFastOpenRequests drops below the system limit." A listener takes a Fast Open
+ * request only while it holds fewer than this many Fast Open connections in SYN-RECEIVED.
+ */
+#ifndef IDEMIP_TCP_FASTOPEN_PENDING_MAX
+#define IDEMIP_TCP_FASTOPEN_PENDING_MAX 4u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_PENDING_MAX >= 1u && IDEMIP_TCP_FASTOPEN_PENDING_MAX <= 255u,
+                    "IDEMIP_TCP_FASTOPEN_PENDING_MAX must be 1..255");
+
+/**
+ * @brief The entries of the client cookie cache of RFC 7413 sec 4.1.3.
+ *
+ * "The client MUST cache cookies from servers for later Fast Open connections", and sec 4.1.3.1: "The
+ * client MUST cache negative responses from the server". One entry holds the cookie of one address
+ * pair, or the negative response of one path. A full cache gives up its oldest entry.
+ */
+#ifndef IDEMIP_TCP_FASTOPEN_CACHE
+#define IDEMIP_TCP_FASTOPEN_CACHE 8u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_CACHE >= 1u && IDEMIP_TCP_FASTOPEN_CACHE <= 255u,
+                    "IDEMIP_TCP_FASTOPEN_CACHE must be 1..255");
+
+/**
+ * @brief The milliseconds for which a negative response stops Fast Open on its path.
+ *
+ * RFC 7413 sec 4.1.3.1: "For any negative responses, the client SHOULD disable Fast Open on the
+ * specific path (the source and destination IP addresses and ports) at least temporarily." The default
+ * is one hour.
+ */
+#ifndef IDEMIP_TCP_FASTOPEN_OFF_MS
+#define IDEMIP_TCP_FASTOPEN_OFF_MS 3600000u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_MS <= 0x7FFFFFFFu,
+                    "IDEMIP_TCP_FASTOPEN_OFF_MS must be 1..2^31-1, a span that the wrapping clock can measure");
+
+/**
  * @brief The addresses and routes one DHCPv4 message reports.
  *
  * RFC 2132 sec 3.8 and sec 8.3 list servers "in order of preference", so the client keeps the first
@@ -2284,6 +2362,13 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 #ifndef IDEMIP_TCP_OOSEQ_ENTRY_SHIFT
 #define IDEMIP_TCP_OOSEQ_ENTRY_SHIFT 4u
 #endif
+// An entry of the RFC 7413 sec 4.1.3 client cookie cache is the address pair, the cookie, the MSS of
+// the server, the remote port of a negative response and the millisecond the entry was written: 60
+// octets, so an entry takes 64.
+#ifndef IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT
+#define IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT 6u
+#endif
+#define IDEMIP_TCP_FASTOPEN_ENTRIES (IDEMIP_TCP_FASTOPEN_CACHE * IDEMIP_ENABLE_TCP_FASTOPEN)
 // The region also carries tcp_pcb.h's operand block, which is 512 octets, the context 8 behind it.
 // The block holds one whole TCB's worth of fields, load and store copying the RFC 9293 sec 3.3.1
 // variables, the sec 3.3.2 state and the estimator and congestion state through it. The RFC 9937
@@ -2297,13 +2382,20 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 #define IDEMIP_TCP_HYSTART_BYTES (24u * IDEMIP_ENABLE_TCP_HYSTART)
 #define IDEMIP_TCP_CC_BYTES                                                                                            \
     (IDEMIP_TCP_PRR_BYTES + IDEMIP_TCP_RACK_BYTES + IDEMIP_TCP_CUBIC_BYTES + IDEMIP_TCP_HYSTART_BYTES)
+// The RFC 7413 operands of IDEMIP_ENABLE_TCP_FASTOPEN add to the operand blocks of tcp_pcb, tcp_in and
+// tcp_out: 72 octets for the cache operands and result with the listener flag, 16 for the cookie of a
+// parse, and 8 for the cookie of a build, on a target with 8-octet pointers.
+#define IDEMIP_TCP_FASTOPEN_PCB_BYTES (72u * IDEMIP_ENABLE_TCP_FASTOPEN)
+#define IDEMIP_TCP_FASTOPEN_IN_BYTES (16u * IDEMIP_ENABLE_TCP_FASTOPEN)
+#define IDEMIP_TCP_FASTOPEN_OUT_BYTES (8u * IDEMIP_ENABLE_TCP_FASTOPEN)
 #ifndef IDEMIP_TCP_PCB_CTX_BYTES
-#define IDEMIP_TCP_PCB_CTX_BYTES (520u + IDEMIP_TCP_CC_BYTES)
+#define IDEMIP_TCP_PCB_CTX_BYTES (520u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_PCB_BYTES)
 #endif
 #define IDEMIP_TCP_PCB_BORROW                                                                                          \
     (IDEMIP_TCP_PCB_CTX_BYTES + (IDEMIP_TCP_PCBS << IDEMIP_TCP_PCB_ENTRY_SHIFT) +                                      \
      (IDEMIP_TCP_LISTEN_PCBS << IDEMIP_TCP_LISTEN_ENTRY_SHIFT) + (IDEMIP_TCP_SEGS << IDEMIP_TCP_SEG_ENTRY_SHIFT) +     \
-     ((IDEMIP_TCP_PCBS * IDEMIP_TCP_OOSEQ_SEGS) << IDEMIP_TCP_OOSEQ_ENTRY_SHIFT))
+     ((IDEMIP_TCP_PCBS * IDEMIP_TCP_OOSEQ_SEGS) << IDEMIP_TCP_OOSEQ_ENTRY_SHIFT) +                                     \
+     (IDEMIP_TCP_FASTOPEN_ENTRIES << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT))
 
 // --- tcp_in: RFC 9293 sec 3.10.7 -----------------------------------------------------------------
 // tcp_in holds no table, so this region is the whole borrow and carries the operand block of tcp_in.h
@@ -2313,7 +2405,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // 8-octet pointers. The context behind it is the mark clear leaves and RFC 5961 sec 7's challenge-ACK
 // counter with the millisecond its window opened at, 12 more.
 #ifndef IDEMIP_TCP_IN_CTX_BYTES
-#define IDEMIP_TCP_IN_CTX_BYTES (416u + IDEMIP_TCP_CC_BYTES)
+#define IDEMIP_TCP_IN_CTX_BYTES (416u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_IN_BYTES)
 #endif
 #define IDEMIP_TCP_IN_BORROW (IDEMIP_TCP_IN_CTX_BYTES)
 
@@ -2324,7 +2416,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // control state, and what the call reports: 480 octets on a target with 8-octet pointers. The context
 // behind it is the mark clear leaves.
 #ifndef IDEMIP_TCP_OUT_CTX_BYTES
-#define IDEMIP_TCP_OUT_CTX_BYTES (488u + IDEMIP_TCP_CC_BYTES)
+#define IDEMIP_TCP_OUT_CTX_BYTES (488u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_OUT_BYTES)
 #endif
 #define IDEMIP_TCP_OUT_BORROW (IDEMIP_TCP_OUT_CTX_BYTES)
 

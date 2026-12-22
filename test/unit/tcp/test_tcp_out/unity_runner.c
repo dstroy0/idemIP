@@ -221,6 +221,13 @@ extern void test_hystart_ends_at_a_congestion_event(void);
 #if (IDEMIP_ENABLE_TCP_HYSTART && IDEMIP_ENABLE_TCP_CUBIC)
 extern void test_cubic_takes_w_max_from_the_cwnd_that_hystart_left(void);
 #endif
+#if (IDEMIP_ENABLE_TCP_FASTOPEN)
+extern void test_a_syn_carries_the_fast_open_cookie_it_is_given(void);
+extern void test_a_cookie_request_is_a_fast_open_option_of_length_2(void);
+extern void test_a_segment_without_a_syn_carries_no_fast_open_option(void);
+extern void test_a_build_refuses_a_fast_open_cookie_that_sec_4_1_1_does_not_allow(void);
+extern void test_a_fast_open_cookie_past_the_option_space_is_refused(void);
+#endif
 
 
 /*=======Mock Management=====*/
@@ -488,6 +495,13 @@ int main(void)
 #endif
 #if (IDEMIP_ENABLE_TCP_HYSTART && IDEMIP_ENABLE_TCP_CUBIC)
   run_test(test_cubic_takes_w_max_from_the_cwnd_that_hystart_left, "test_cubic_takes_w_max_from_the_cwnd_that_hystart_left", 4883);
+#endif
+#if (IDEMIP_ENABLE_TCP_FASTOPEN)
+  run_test(test_a_syn_carries_the_fast_open_cookie_it_is_given, "test_a_syn_carries_the_fast_open_cookie_it_is_given", 4929);
+  run_test(test_a_cookie_request_is_a_fast_open_option_of_length_2, "test_a_cookie_request_is_a_fast_open_option_of_length_2", 4950);
+  run_test(test_a_segment_without_a_syn_carries_no_fast_open_option, "test_a_segment_without_a_syn_carries_no_fast_open_option", 4976);
+  run_test(test_a_build_refuses_a_fast_open_cookie_that_sec_4_1_1_does_not_allow, "test_a_build_refuses_a_fast_open_cookie_that_sec_4_1_1_does_not_allow", 4991);
+  run_test(test_a_fast_open_cookie_past_the_option_space_is_refused, "test_a_fast_open_cookie_past_the_option_space_is_refused", 5020);
 #endif
 
   return UNITY_END();

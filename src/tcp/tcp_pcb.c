@@ -6,7 +6,7 @@
  * @brief The RFC 9293 sec 3.3.1 Transmission Control Blocks and their three queues, in the caller's
  *        borrow.
  *
- * The context and the four tables are regions of the one pointer each entry is handed, at
+ * The context and the five tables are regions of the one pointer each entry is handed, at
  * compile-time offsets, and no entry reads or writes a byte outside it. Two borrows therefore share
  * nothing, and the same call on the same borrow does the same thing.
  */
@@ -58,6 +58,9 @@ typedef struct
     IdemIpTcpState state;
     embed_bool in_use;
     embed_bool ecn;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    embed_bool fastopen;
+#endif
     uint32_t rcv_wnd;
 } TcpPcbListenFields;
 
@@ -87,6 +90,38 @@ typedef struct
     uint16_t len;
     embed_bool in_use;
 } TcpPcbOosFields;
+
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+
+// One entry of the RFC 7413 sec 4.1.3 client cookie cache: the cookie and MSS of an address pair, or
+// with @c off the negative response of a path, which is the pair and the remote port. @c ms is the
+// millisecond the entry was written, which ages it.
+typedef struct
+{
+    uint8_t local_ip[IDEMIP_TCP_PCB_ADDR_BYTES];
+    uint8_t remote_ip[IDEMIP_TCP_PCB_ADDR_BYTES];
+    uint8_t cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
+    uint32_t ms;
+    uint16_t mss;
+    uint16_t remote_port;
+    uint8_t cookie_len;
+    uint8_t ip_version;
+    embed_bool off;
+    embed_bool in_use;
+} TcpPcbFastOpenFields;
+
+typedef union {
+    TcpPcbFastOpenFields f;
+    uint8_t raw[1u << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT];
+} TcpPcbFastOpenEntry;
+
+EMBED_STATIC_ASSERT(sizeof(TcpPcbFastOpenEntry) == (1u << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT),
+                    "a cookie cache entry must be 1 << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT wide - raise the shift in "
+                    "idemip_config.h");
+EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_ENTRIES < IDEMIP_TCP_PCB_NONE,
+                    "the cookie cache outgrew the 16-bit index that the entries use");
+
+#endif // IDEMIP_ENABLE_TCP_FASTOPEN
 
 // Entry i of each table sits at (i << SHIFT), so each entry is exactly that wide.
 typedef union {
@@ -147,14 +182,14 @@ IDEMIP_ASSERT_REGION(IDEMIP_TCP_PCB_OFF_CTX, sizeof(TcpPcbCtx), IDEMIP_TCP_PCB_B
 // Held out-of-order segments across every TCB, which is what IDEMIP_MAX_PINNED_FRAMES counts.
 #define TCP_PCB_OOSEQ_ENTRIES (IDEMIP_TCP_PCBS * IDEMIP_TCP_OOSEQ_SEGS)
 
-// The caller's borrow, split: the operand block, the context, then the four tables. tcp_pcb.h
+// The caller's borrow, split: the operand block, the context, then the five tables. tcp_pcb.h
 // publishes the offsets; the asserts below prove the span covers them before anything runs.
 EMBED_STATIC_ASSERT(
     IDEMIP_TCP_PCB_OFF_CTX + sizeof(TcpPcbCtx) <= IDEMIP_TCP_PCB_CTX_BYTES,
     "IDEMIP_TCP_PCB_CTX_BYTES is short of the operand block and the context - raise it in idemip_config.h");
-EMBED_STATIC_ASSERT(IDEMIP_TCP_PCB_OFF_OOSEQ + (TCP_PCB_OOSEQ_ENTRIES << IDEMIP_TCP_OOSEQ_ENTRY_SHIFT) <=
+EMBED_STATIC_ASSERT(IDEMIP_TCP_PCB_OFF_FASTOPEN + (IDEMIP_TCP_FASTOPEN_ENTRIES << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT) <=
                         IDEMIP_TCP_PCB_BORROW,
-                    "IDEMIP_TCP_PCB_BORROW is short of the context and the four tables - raise it in idemip_config.h");
+                    "IDEMIP_TCP_PCB_BORROW is short of the context and the five tables - raise it in idemip_config.h");
 
 // Every index reported through the operand block is 16 bits, so no table may hold more entries than
 // that, and IDEMIP_TCP_PCB_NONE must name none of them.
@@ -173,6 +208,9 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PCBS < IDEMIP_TCP_PCB_NONE && IDEMIP_TCP_LISTEN_P
     ((TcpPcbSegEntry *)(void *)((w) + IDEMIP_TCP_PCB_OFF_SEG + ((size_t)(i) << IDEMIP_TCP_SEG_ENTRY_SHIFT)))
 #define TCP_PCB_OOS_AT(w, i)                                                                                           \
     ((TcpPcbOosEntry *)(void *)((w) + IDEMIP_TCP_PCB_OFF_OOSEQ + ((size_t)(i) << IDEMIP_TCP_OOSEQ_ENTRY_SHIFT)))
+#define TCP_PCB_FASTOPEN_AT(w, i)                                                                                      \
+    ((TcpPcbFastOpenEntry *)(void *)((w) + IDEMIP_TCP_PCB_OFF_FASTOPEN +                                               \
+                                     ((size_t)(i) << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT)))
 
 // --- the sequence space ----------------------------------------------------
 
@@ -560,7 +598,7 @@ static embed_bool tcp_pcb_listener_matches(const TcpPcbListenFields *l, const Tc
 
 // --- the entries -----------------------------------------------------------
 
-// The context and the four tables are contiguous from IDEMIP_TCP_PCB_OFF_CTX to the end of the
+// The context and the five tables are contiguous from IDEMIP_TCP_PCB_OFF_CTX to the end of the
 // borrow, so one store covers them all. The operand block is the caller's and is left as it was
 // found, except for the members a call reports through.
 void idemip_tcp_pcb_clear(uint8_t *work)
@@ -578,6 +616,9 @@ void idemip_tcp_pcb_clear(uint8_t *work)
     io->info = (TcpPcbInfo){0};
     io->seg = (TcpPcbSegInfo){0};
     io->oos = (TcpPcbOosInfo){0};
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    io->fastopen = (TcpPcbFastOpenInfo){0};
+#endif
     io->state = IDEMIP_TCP_STATE_CLOSED;
     io->index = IDEMIP_TCP_PCB_NONE;
     io->port = IDEMIP_TCP_PCB_PORT_ANY;
@@ -965,14 +1006,16 @@ void idemip_tcp_pcb_store(uint8_t *work)
 // SYN arrived on and carries its own sec 3.3.2 state, so the number is a property of the table and
 // not a running total some close path could fail to decrement. IDEMIP_TCP_PCBS TCBs is the whole
 // scan, and the count cannot exceed it. @p except is left out so accepting one TCB twice counts the
-// same as once.
-static uint8_t tcp_pcb_syn_received_on(uint8_t *work, uint16_t listener, uint16_t except)
+// same as once. A TCB is counted only where its control flags hold each bit of @p flags, so 0 counts
+// each one.
+static uint8_t tcp_pcb_syn_received_on(uint8_t *work, uint16_t listener, uint16_t except, uint16_t flags)
 {
     uint8_t n = 0u;
     for (uint16_t i = 0u; i < (uint16_t)IDEMIP_TCP_PCBS; i++)
     {
         const TcpPcbTcbFields *t = &TCP_PCB_TCB_AT(work, i)->f;
-        if (i != except && t->in_use && t->listener == listener && t->state == IDEMIP_TCP_STATE_SYN_RECEIVED)
+        if (i != except && t->in_use && t->listener == listener && t->state == IDEMIP_TCP_STATE_SYN_RECEIVED &&
+            (t->ctl.flags & flags) == flags)
         {
             n = (uint8_t)(n + 1u);
         }
@@ -1018,7 +1061,7 @@ void idemip_tcp_pcb_accept(uint8_t *work)
             return;
         }
         const TcpPcbListenFields *l = &TCP_PCB_LISTEN_AT(work, io->accept_args.listener)->f;
-        if (tcp_pcb_syn_received_on(work, io->accept_args.listener, io->accept_args.index) >= l->backlog)
+        if (tcp_pcb_syn_received_on(work, io->accept_args.listener, io->accept_args.index, 0u) >= l->backlog)
         {
             io->status = IDEMIP_BUSY;
             return;
@@ -1083,6 +1126,9 @@ void idemip_tcp_pcb_listen(uint8_t *work)
         l->ip_version = io->listen_args.ip_version;
         l->rcv_wnd = io->listen_args.rcv_wnd;
         l->ecn = io->listen_args.ecn;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+        l->fastopen = io->listen_args.fastopen;
+#endif
         l->state = IDEMIP_TCP_STATE_LISTEN;
         l->in_use = EMBED_TRUE;
         io->index = i;
@@ -1147,6 +1193,24 @@ void idemip_tcp_pcb_find(uint8_t *work)
     }
 }
 
+// RFC 7413 sec 4.2: PendingFastOpenRequests "tracks the number of TFO connections in SYN-RCVD state.
+// If this variable goes over a preset system limit, the server MUST disable TFO for all new connection
+// requests until PendingFastOpenRequests drops below the system limit." The count is a property of the
+// table, as the backlog is. Thus no close path can fail to decrement it. A listener takes a Fast Open
+// request while the count is below the limit, so the count never goes over it.
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+static embed_bool tcp_pcb_fastopen_open_on(uint8_t *work, uint16_t listener, const TcpPcbListenFields *l)
+{
+    if (!l->fastopen)
+    {
+        return EMBED_FALSE;
+    }
+    const uint8_t pending =
+        tcp_pcb_syn_received_on(work, listener, IDEMIP_TCP_PCB_NONE, (uint16_t)IDEMIP_TCP_CTL_FASTOPEN);
+    return (pending < (uint8_t)IDEMIP_TCP_FASTOPEN_PENDING_MAX) ? EMBED_TRUE : EMBED_FALSE;
+}
+#endif
+
 // RFC 9293 sec 3.10.7.2, the LISTEN state's answer to an arriving segment. A listener bound to the
 // segment's destination is matched before one left unspecified, which sec 3.9.1.1 says "will await an
 // incoming connection request to any local IP address".
@@ -1161,6 +1225,9 @@ void idemip_tcp_pcb_find_listener(uint8_t *work)
     io->index = IDEMIP_TCP_PCB_NONE;
     io->listen_wnd = 0u;
     io->listen_ecn = EMBED_FALSE;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    io->listen_fastopen = EMBED_FALSE;
+#endif
     if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->find_args.local_ip == NULL)
     {
         return;
@@ -1181,6 +1248,9 @@ void idemip_tcp_pcb_find_listener(uint8_t *work)
                 io->index = i;
                 io->listen_wnd = l->rcv_wnd;
                 io->listen_ecn = l->ecn;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+                io->listen_fastopen = tcp_pcb_fastopen_open_on(work, i, l);
+#endif
                 io->status = IDEMIP_OK;
                 return;
             }
@@ -1527,6 +1597,182 @@ void idemip_tcp_pcb_oos_free(uint8_t *work)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = TCP_PCB_OOS_AT(work, io->oos_args.index)->raw, .val = 0,
                .bytes = sizeof(TcpPcbOosEntry));
     io->status = IDEMIP_OK;
+}
+
+// --- RFC 7413 sec 4.1.3, the client cookie cache -------------------------------
+
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+
+// The width of the address pair of a cache call, or 0 where the table cannot take the call.
+static uint8_t tcp_pcb_fastopen_ready(uint8_t *work)
+{
+    const TcpPcbIo *io = TCP_PCB_IO(work);
+    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->fastopen_args.local_ip == NULL ||
+        io->fastopen_args.remote_ip == NULL)
+    {
+        return 0u;
+    }
+    return tcp_pcb_addr_bytes(io->fastopen_args.ip_version);
+}
+
+// The entry that holds the cookie of the address pair, or with @p off the negative response of the
+// path. IDEMIP_TCP_PCB_NONE where the cache holds none.
+static uint16_t tcp_pcb_fastopen_find(uint8_t *work, uint8_t n, embed_bool off)
+{
+    const TcpPcbFastOpenArgs *a = &TCP_PCB_IO(work)->fastopen_args;
+    for (uint16_t i = 0u; i < (uint16_t)IDEMIP_TCP_FASTOPEN_ENTRIES; i++)
+    {
+        const TcpPcbFastOpenFields *e = &TCP_PCB_FASTOPEN_AT(work, i)->f;
+        if (e->in_use && e->off == off && e->ip_version == a->ip_version &&
+            (!off || e->remote_port == a->remote_port) && tcp_pcb_addr_eq(e->local_ip, a->local_ip, n) &&
+            tcp_pcb_addr_eq(e->remote_ip, a->remote_ip, n))
+        {
+            return i;
+        }
+    }
+    return IDEMIP_TCP_PCB_NONE;
+}
+
+// The entry that a write takes: the one that holds the path already, then a free one, then the oldest,
+// which a full cache gives up.
+static uint16_t tcp_pcb_fastopen_slot(uint8_t *work, uint8_t n, embed_bool off)
+{
+    const uint16_t held = tcp_pcb_fastopen_find(work, n, off);
+    if (held != IDEMIP_TCP_PCB_NONE)
+    {
+        return held;
+    }
+    const uint32_t now_ms = TCP_PCB_IO(work)->fastopen_args.now_ms;
+    uint16_t oldest = 0u;
+    uint32_t oldest_age = 0u;
+    for (uint16_t i = 0u; i < (uint16_t)IDEMIP_TCP_FASTOPEN_ENTRIES; i++)
+    {
+        const TcpPcbFastOpenFields *e = &TCP_PCB_FASTOPEN_AT(work, i)->f;
+        if (!e->in_use)
+        {
+            return i;
+        }
+        const uint32_t age = now_ms - e->ms;
+        if (age > oldest_age)
+        {
+            oldest = i;
+            oldest_age = age;
+        }
+    }
+    return oldest;
+}
+
+// Write the path of the operands into entry @p i, with the millisecond of the write.
+static TcpPcbFastOpenFields *tcp_pcb_fastopen_write(uint8_t *work, uint16_t i, uint8_t n, embed_bool off)
+{
+    const TcpPcbFastOpenArgs *a = &TCP_PCB_IO(work)->fastopen_args;
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = TCP_PCB_FASTOPEN_AT(work, i)->raw, .val = 0,
+               .bytes = sizeof(TcpPcbFastOpenEntry));
+    TcpPcbFastOpenFields *e = &TCP_PCB_FASTOPEN_AT(work, i)->f;
+    tcp_pcb_addr_set(e->local_ip, a->local_ip, n);
+    tcp_pcb_addr_set(e->remote_ip, a->remote_ip, n);
+    e->ip_version = a->ip_version;
+    e->ms = a->now_ms;
+    e->off = off;
+    e->in_use = EMBED_TRUE;
+    return e;
+}
+
+#endif // IDEMIP_ENABLE_TCP_FASTOPEN
+
+// RFC 7413 sec 4.1.3: "The client MUST cache cookies from servers for later Fast Open connections",
+// and "we recommend that the client also cache the Maximum Segment Size (MSS) advertised by the
+// server". sec 4.1.1 gives the Cookie as "0, or 4 to 16 bytes", with a Length that "MUST be even". A
+// put keeps a cookie, so a length of 0 is ERR too.
+void idemip_tcp_pcb_fastopen_put(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpPcbIo *io = TCP_PCB_IO(work);
+    io->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    const uint8_t n = tcp_pcb_fastopen_ready(work);
+    const uint8_t len = io->fastopen_args.cookie_len;
+    if (n == 0u || len < (uint8_t)IDEMIP_TCP_FASTOPEN_COOKIE_MIN || len > (uint8_t)IDEMIP_TCP_FASTOPEN_COOKIE_MAX ||
+        (len & 1u) != 0u)
+    {
+        return;
+    }
+    TcpPcbFastOpenFields *e = tcp_pcb_fastopen_write(work, tcp_pcb_fastopen_slot(work, n, EMBED_FALSE), n, EMBED_FALSE);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = e->cookie, .at = io->fastopen_args.cookie, .size = (size_t)len);
+    e->cookie_len = len;
+    e->mss = io->fastopen_args.mss;
+    io->status = IDEMIP_OK;
+#endif
+}
+
+// RFC 7413 sec 4.1.3.1: "The client MUST cache negative responses from the server in order to avoid
+// potential connection failures." A remote port of IDEMIP_TCP_PCB_PORT_ANY names no path, and is ERR.
+void idemip_tcp_pcb_fastopen_off(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpPcbIo *io = TCP_PCB_IO(work);
+    io->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    const uint8_t n = tcp_pcb_fastopen_ready(work);
+    if (n == 0u || io->fastopen_args.remote_port == IDEMIP_TCP_PCB_PORT_ANY)
+    {
+        return;
+    }
+    TcpPcbFastOpenFields *e = tcp_pcb_fastopen_write(work, tcp_pcb_fastopen_slot(work, n, EMBED_TRUE), n, EMBED_TRUE);
+    e->remote_port = io->fastopen_args.remote_port;
+    io->status = IDEMIP_OK;
+#endif
+}
+
+// RFC 7413 sec 4.2.1: "Any client attempting TFO MUST first request a cookie from the server", and sec
+// 4.2.2: "To open a TFO connection, the client MUST have obtained a cookie from the server". A negative
+// response older than IDEMIP_TCP_FASTOPEN_OFF_MS no longer stops the path. Its entry goes, so the wrap
+// of the clock cannot bring it back.
+void idemip_tcp_pcb_fastopen_get(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpPcbIo *io = TCP_PCB_IO(work);
+    io->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    io->fastopen = (TcpPcbFastOpenInfo){0};
+    const uint8_t n = tcp_pcb_fastopen_ready(work);
+    if (n == 0u)
+    {
+        return;
+    }
+    const uint16_t off = tcp_pcb_fastopen_find(work, n, EMBED_TRUE);
+    if (off != IDEMIP_TCP_PCB_NONE)
+    {
+        if (io->fastopen_args.now_ms - TCP_PCB_FASTOPEN_AT(work, off)->f.ms < (uint32_t)IDEMIP_TCP_FASTOPEN_OFF_MS)
+        {
+            io->fastopen.off = EMBED_TRUE;
+        }
+        else
+        {
+            EMBED_CALL(memor.set, MemoriaCfg, .dst = TCP_PCB_FASTOPEN_AT(work, off)->raw, .val = 0,
+                       .bytes = sizeof(TcpPcbFastOpenEntry));
+        }
+    }
+    const uint16_t held = tcp_pcb_fastopen_find(work, n, EMBED_FALSE);
+    if (held != IDEMIP_TCP_PCB_NONE)
+    {
+        const TcpPcbFastOpenFields *e = &TCP_PCB_FASTOPEN_AT(work, held)->f;
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = io->fastopen.cookie, .at = e->cookie,
+                   .size = (size_t)e->cookie_len);
+        io->fastopen.cookie_len = e->cookie_len;
+        io->fastopen.mss = e->mss;
+    }
+    io->status = IDEMIP_OK;
+#endif
 }
 
 EMBED_END_DECLS

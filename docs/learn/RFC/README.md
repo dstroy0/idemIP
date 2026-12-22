@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-154 documents.
+155 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -146,6 +146,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [7112](rfc7112.txt) | Implications of Oversized IPv6 Header Chains |
 | [7217](rfc7217.txt) | A Method for Generating Semantically Opaque Interface Identifiers with IPv6 Stateless Address Autoconfiguration (SLAAC) |
 | [7323](rfc7323.txt) | TCP Extensions for High Performance |
+| [7413](rfc7413.txt) | TCP Fast Open |
 | [7527](rfc7527.txt) | Enhanced Duplicate Address Detection |
 | [7559](rfc7559.txt) | Packet-Loss Resiliency for Router Solicitations |
 | [7766](rfc7766.txt) | DNS Transport over TCP - Implementation Requirements |

@@ -270,6 +270,22 @@ void idemip_tcp_in_clear(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+// RFC 7413 sec 4.1.1: the Cookie is "0, or 4 to 16 bytes (Length - 2)", and the Length "MUST be even".
+// A Length of 2 carries no cookie, which is a cookie request.
+static embed_bool tcp_in_fastopen_len_ok(uint8_t len)
+{
+    if (len == (uint8_t)IDEMIP_TCP_OPT_LEN_MIN)
+    {
+        return EMBED_TRUE;
+    }
+    return (len >= IDEMIP_TCP_OPT_LEN_MIN + IDEMIP_TCP_FASTOPEN_COOKIE_MIN &&
+            len <= IDEMIP_TCP_OPT_LEN_MIN + IDEMIP_TCP_FASTOPEN_COOKIE_MAX && (len & 1u) == 0u)
+               ? EMBED_TRUE
+               : EMBED_FALSE;
+}
+#endif
+
 // RFC 9293 sec 3.1's header and sec 3.2's options, read where they lie. The checksum covers the
 // pseudo-header of sec 3.1 over IPv4 and of RFC 8200 sec 8.1 over IPv6, and RFC 1071 sec 1 makes a
 // span that already carries its checksum sum to all ones, so the verify is that sum against zero.
@@ -386,6 +402,19 @@ void idemip_tcp_in_parse(uint8_t *work)
             }
             io->opts.present |= (uint8_t)IDEMIP_TCP_IN_OPT_SACK;
         }
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+        else if (w.kind == (uint8_t)IDEMIP_TCP_OPT_FASTOPEN && (flags & IDEMIP_TCP_SYN) != 0u &&
+                 tcp_in_fastopen_len_ok(w.len))
+        {
+            // RFC 7413 sec 4.1.1: "Options with invalid Length values or without the SYN flag set MUST be
+            // ignored."
+            // Explicit cast narrows the cookie length, which the test above holds at 16 or less
+            io->opts.fastopen_len = (uint8_t)(w.len - IDEMIP_TCP_OPT_LEN_MIN);
+            EMBED_CALL(proxim.read, ProximusCfg, .dst = io->opts.fastopen_cookie, .at = w.opt + IDEMIP_TCP_OPT_OFF_DATA,
+                       .size = (size_t)io->opts.fastopen_len);
+            io->opts.present |= (uint8_t)IDEMIP_TCP_IN_OPT_FASTOPEN;
+        }
+#endif
     }
     // RFC 9293 sec 3.1 MUST-7: "TCP implementations MUST be prepared to handle an illegal option
     // length (e.g., zero)". The walk stops on one and says so, and the options read before it stand.
@@ -499,6 +528,36 @@ static void tcp_in_ecn_take(TcpInIo *io)
     }
 }
 
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+// RFC 7413 sec 4.2.2, the server on a SYN with a valid cookie: "Buffer the data and notify the
+// application." Then "If the FastOpened flag is set, the packet acknowledges the SYN and data sequence.
+// Otherwise, it acknowledges only the SYN sequence." The caller sets IDEMIP_TCP_CTL_FASTOPEN where
+// IsCookieValid() held. The octets inside RCV.WND are taken, and RCV.NXT advances over them.
+static void tcp_in_fastopen_text(TcpInIo *io)
+{
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_FASTOPEN) == 0u || io->seg.data_len == 0u)
+    {
+        return;
+    }
+    uint32_t avail = (uint32_t)io->seg.data_len;
+    if (avail > io->vars.rcv_wnd)
+    {
+        avail = io->vars.rcv_wnd;
+    }
+    io->res.text_seq = io->vars.rcv_nxt;
+    io->res.text_off = 0u;
+    // Explicit cast narrows the count, which the data length of the segment holds below 65536
+    io->res.text_len = (uint16_t)avail;
+    io->vars.rcv_nxt += avail;
+    io->vars.rcv_wnd -= avail;
+    io->res.act |= IDEMIP_TCP_IN_ACT_TEXT;
+    if ((io->seg.flags & IDEMIP_TCP_PSH) != 0u)
+    {
+        io->res.act |= IDEMIP_TCP_IN_ACT_PUSH;
+    }
+}
+#endif
+
 // RFC 9293 sec 3.10.7.2 LISTEN STATE, its four checks in order. The ISS the third needs is
 // @ref IdemIpTcpVars::iss, which the caller draws through tcp_isn.h before the call.
 void idemip_tcp_in_listen(uint8_t *work)
@@ -553,6 +612,9 @@ void idemip_tcp_in_listen(uint8_t *work)
     io->state = IDEMIP_TCP_STATE_SYN_RECEIVED;
     tcp_in_take_mss(io);
     tcp_in_ecn_setup(io);
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    tcp_in_fastopen_text(io);
+#endif
     io->reply.seq = io->vars.iss;
     io->reply.ack = io->vars.rcv_nxt;
     io->reply.flags = tcp_in_syn_ack(io);
@@ -786,8 +848,8 @@ static embed_bool tcp_in_check_rst(uint8_t *work, TcpInIo *io)
     // sec 3.10.7.3 hold CLOSED, LISTEN and SYN-SENT and are refused at the door. The arm stays so
     // that a state added later stops here rather than falling out of the switch, and it is not
     // measured, because no call can arrive in a state the guard did not already pass.
-    default:                // GCOVR_EXCL_LINE
-        return EMBED_TRUE;  // GCOVR_EXCL_LINE
+    default:               // GCOVR_EXCL_LINE
+        return EMBED_TRUE; // GCOVR_EXCL_LINE
     }
 }
 
@@ -810,8 +872,7 @@ static embed_bool tcp_in_check_syn(uint8_t *work, TcpInIo *io)
     // return." RFC 5961 sec 4.2's "irrespective of the sequence number" is written for the
     // synchronized states, and SYN-RECEIVED is not one, so an out-of-window SYN takes the challenge
     // below and leaves the connection where it is.
-    if (io->state == IDEMIP_TCP_STATE_SYN_RECEIVED && io->listener != IDEMIP_TCP_PCB_NONE &&
-        io->res.acceptable)
+    if (io->state == IDEMIP_TCP_STATE_SYN_RECEIVED && io->listener != IDEMIP_TCP_PCB_NONE && io->res.acceptable)
     {
         io->state = IDEMIP_TCP_STATE_LISTEN;
         io->res.act |= IDEMIP_TCP_IN_ACT_LISTEN;

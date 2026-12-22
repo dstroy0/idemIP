@@ -34,7 +34,8 @@ static uint8_t *work_b;
 #define SEG_BYTES ((size_t)IDEMIP_TCP_SEGS << IDEMIP_TCP_SEG_ENTRY_SHIFT)
 #define OOSEQ_ENTRIES ((size_t)IDEMIP_TCP_PCBS * IDEMIP_TCP_OOSEQ_SEGS)
 #define OOSEQ_BYTES (OOSEQ_ENTRIES << IDEMIP_TCP_OOSEQ_ENTRY_SHIFT)
-#define TABLES_BYTES (TCB_BYTES + LISTEN_BYTES + SEG_BYTES + OOSEQ_BYTES)
+#define FASTOPEN_BYTES ((size_t)IDEMIP_TCP_FASTOPEN_ENTRIES << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT)
+#define TABLES_BYTES (TCB_BYTES + LISTEN_BYTES + SEG_BYTES + OOSEQ_BYTES + FASTOPEN_BYTES)
 
 // This suite is about the connection table and not about either IP version, so it runs on whichever
 // family the build carries - IPv4 where there is one, IPv6 otherwise - and the few cases that are
@@ -117,6 +118,9 @@ static void call_every_entry(uint8_t *w)
     TcpPcb.oos_alloc(w);
     TcpPcb.oos_load(w);
     TcpPcb.oos_free(w);
+    TcpPcb.fastopen_put(w);
+    TcpPcb.fastopen_off(w);
+    TcpPcb.fastopen_get(w);
 }
 
 // --- the borrow --------------------------------------------------------------
@@ -140,8 +144,9 @@ void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
     TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_TCP_PCB_OFF_TCB + TCB_BYTES, (size_t)IDEMIP_TCP_PCB_OFF_LISTEN);
     TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_TCP_PCB_OFF_LISTEN + LISTEN_BYTES, (size_t)IDEMIP_TCP_PCB_OFF_SEG);
     TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_TCP_PCB_OFF_SEG + SEG_BYTES, (size_t)IDEMIP_TCP_PCB_OFF_OOSEQ);
-    TEST_ASSERT_TRUE_MESSAGE((size_t)IDEMIP_TCP_PCB_OFF_OOSEQ + OOSEQ_BYTES <= (size_t)IDEMIP_TCP_PCB_BORROW,
-                             "the out-of-order table runs past IDEMIP_TCP_PCB_BORROW");
+    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_TCP_PCB_OFF_OOSEQ + OOSEQ_BYTES, (size_t)IDEMIP_TCP_PCB_OFF_FASTOPEN);
+    TEST_ASSERT_TRUE_MESSAGE((size_t)IDEMIP_TCP_PCB_OFF_FASTOPEN + FASTOPEN_BYTES <= (size_t)IDEMIP_TCP_PCB_BORROW,
+                             "the cookie cache runs past IDEMIP_TCP_PCB_BORROW");
     TEST_ASSERT_TRUE_MESSAGE(sizeof(TcpPcbIo) <= (size_t)IDEMIP_TCP_PCB_CTX_BYTES,
                              "the operand block runs into the TCB table");
     TEST_ASSERT_EQUAL_PTR(work_a + IDEMIP_TCP_PCB_OFF_IO, IDEMIP_TCP_PCB_IO(work_a));
@@ -194,11 +199,17 @@ void test_an_uncleared_borrow_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
     TcpPcb.seg_sent(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
+    TcpPcb.fastopen_put(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
+    TcpPcb.fastopen_off(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
+    TcpPcb.fastopen_get(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
 }
 
 // --- clear -------------------------------------------------------------------
 
-void test_clear_zeroes_the_four_tables(void)
+void test_clear_zeroes_the_five_tables(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a + IDEMIP_TCP_PCB_OFF_CTX, .val = 0xEE,
                .bytes = (size_t)IDEMIP_TCP_PCB_BORROW - IDEMIP_TCP_PCB_OFF_CTX);
@@ -208,6 +219,7 @@ void test_clear_zeroes_the_four_tables(void)
     check_zero(work_a, IDEMIP_TCP_PCB_OFF_LISTEN, LISTEN_BYTES, "clear left a listener unzeroed");
     check_zero(work_a, IDEMIP_TCP_PCB_OFF_SEG, SEG_BYTES, "clear left a send-queue segment unzeroed");
     check_zero(work_a, IDEMIP_TCP_PCB_OFF_OOSEQ, OOSEQ_BYTES, "clear left a held segment unzeroed");
+    check_zero(work_a, IDEMIP_TCP_PCB_OFF_FASTOPEN, FASTOPEN_BYTES, "clear left a cookie cache entry unzeroed");
 }
 
 // A zeroed TCB is RFC 9293 sec 3.3.2's CLOSED, "the state when there is no TCB", so that is what a
@@ -3500,3 +3512,282 @@ void test_the_ip_version_is_part_of_the_name_a_socket_is_held_under(void)
     }
 }
 #endif
+
+// --- RFC 7413 TCP Fast Open --------------------------------------------------
+
+// With IDEMIP_ENABLE_TCP_FASTOPEN at 0 the three cache entries stay on the namespace and refuse each call.
+void test_the_cookie_cache_refuses_each_call_with_the_feature_off(void)
+{
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_FASTOPEN is 1");
+#else
+    TcpPcb.clear(work_a);
+    TcpPcb.fastopen_put(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TcpPcb.fastopen_off(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TcpPcb.fastopen_get(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+#endif
+}
+
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+
+// A passive OPEN on @p port with the RFC 7413 sec 4.2 FastOpenEnabled flag of @p fastopen.
+static uint16_t fastopen_listen(uint8_t *w, uint16_t port, embed_bool fastopen)
+{
+    IO(w)->listen_args = (TcpPcbListenArgs){0};
+    IO(w)->listen_args.ip = g_local;
+    IO(w)->listen_args.port = port;
+    IO(w)->listen_args.backlog = (uint8_t)IDEMIP_TCP_PCBS;
+    IO(w)->listen_args.rcv_wnd = IDEMIP_TCP_WND;
+    IO(w)->listen_args.ip_version = G_IP_VERSION;
+    IO(w)->listen_args.fastopen = fastopen;
+    TcpPcb.listen(w);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(w)->status);
+    return IO(w)->index;
+}
+
+// The listener a segment to @p port finds, and whether it takes a Fast Open request now.
+static embed_bool fastopen_open_on(uint8_t *w, uint16_t port)
+{
+    IO(w)->find_args.local_ip = g_local;
+    IO(w)->find_args.local_port = port;
+    IO(w)->find_args.ip_version = G_IP_VERSION;
+    TcpPcb.find_listener(w);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(w)->status);
+    return IO(w)->listen_fastopen;
+}
+
+// A connection of @p listener in SYN-RECEIVED, with the FastOpened flag of @p fastopened.
+static uint16_t fastopen_half_open(uint8_t *w, uint16_t listener, embed_bool fastopened)
+{
+    const uint16_t idx = open_pcb(w);
+    IO(w)->accept_args.index = idx;
+    IO(w)->accept_args.listener = listener;
+    TcpPcb.accept(w);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(w)->status);
+    IO(w)->pcb_args.index = idx;
+    TcpPcb.load(w);
+    IO(w)->ctl.flags = fastopened ? (uint16_t)IDEMIP_TCP_CTL_FASTOPEN : 0u;
+    IO(w)->state = IDEMIP_TCP_STATE_SYN_RECEIVED;
+    IO(w)->pcb_args.index = idx;
+    TcpPcb.store(w);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(w)->status);
+    return idx;
+}
+
+// The path of the operands: this end to the server, at @p now_ms.
+static void fastopen_path(uint8_t *w, const uint8_t *remote, uint16_t port, uint32_t now_ms)
+{
+    IO(w)->fastopen_args = (TcpPcbFastOpenArgs){0};
+    IO(w)->fastopen_args.local_ip = g_local;
+    IO(w)->fastopen_args.remote_ip = remote;
+    IO(w)->fastopen_args.remote_port = port;
+    IO(w)->fastopen_args.ip_version = G_IP_VERSION;
+    IO(w)->fastopen_args.now_ms = now_ms;
+}
+
+// A put of @p len octets of a cookie that starts at @p first, with the MSS @p mss.
+static IdemIpStatus fastopen_put(uint8_t *w, uint8_t first, uint8_t len, uint16_t mss)
+{
+    for (uint8_t i = 0u; i < IDEMIP_TCP_FASTOPEN_COOKIE_MAX; i++)
+    {
+        IO(w)->fastopen_args.cookie[i] = (uint8_t)(first + i);
+    }
+    IO(w)->fastopen_args.cookie_len = len;
+    IO(w)->fastopen_args.mss = mss;
+    TcpPcb.fastopen_put(w);
+    return IO(w)->status;
+}
+
+// RFC 7413 sec 4.2: "FastOpenEnabled: default is off. It MUST be turned on explicitly by the application." A zeroed
+// member is off, and a miss reports no Fast Open.
+void test_a_listener_takes_fast_open_only_where_its_passive_open_turned_it_on(void)
+{
+    TcpPcb.clear(work_a);
+    (void)fastopen_listen(work_a, 80u, EMBED_TRUE);
+    (void)fastopen_listen(work_a, 81u, EMBED_FALSE);
+    TEST_ASSERT_TRUE(fastopen_open_on(work_a, 80u));
+    TEST_ASSERT_FALSE(fastopen_open_on(work_a, 81u));
+    (void)fastopen_open_on(work_a, 80u);
+    IO(work_a)->find_args.local_port = 82u;
+    TcpPcb.find_listener(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->listen_fastopen, "a miss kept the mark of the call before it");
+}
+
+// RFC 7413 sec 4.2: past the limit, "the server MUST disable TFO for all new connection requests until
+// PendingFastOpenRequests drops below the system limit." Only FastOpened connections in SYN-RECEIVED count, and one
+// that leaves SYN-RECEIVED frees its place at once.
+void test_a_listener_stops_fast_open_at_its_pending_limit(void)
+{
+    TcpPcb.clear(work_a);
+    const uint16_t lis = fastopen_listen(work_a, 80u, EMBED_TRUE);
+    (void)fastopen_half_open(work_a, lis, EMBED_FALSE);
+    uint16_t first = IDEMIP_TCP_PCB_NONE;
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_TCP_FASTOPEN_PENDING_MAX; i++)
+    {
+        TEST_ASSERT_TRUE_MESSAGE(fastopen_open_on(work_a, 80u), "the listener stopped Fast Open below its limit");
+        const uint16_t idx = fastopen_half_open(work_a, lis, EMBED_TRUE);
+        first = (first == IDEMIP_TCP_PCB_NONE) ? idx : first;
+    }
+    TEST_ASSERT_FALSE_MESSAGE(fastopen_open_on(work_a, 80u), "the listener took Fast Open past its limit");
+    set_state(work_a, first, IDEMIP_TCP_STATE_ESTABLISHED);
+    TEST_ASSERT_TRUE_MESSAGE(fastopen_open_on(work_a, 80u), "an established connection kept its place");
+}
+
+// RFC 7413 sec 4.1.3: "the client should cache at most one (most recently received) cookie per client and server IP
+// address pair", with the MSS that the server sent. The cookie holds for each port of the server.
+void test_the_cache_keeps_the_most_recent_cookie_and_mss_of_a_pair(void)
+{
+    TcpPcb.clear(work_a);
+    fastopen_path(work_a, g_remote, 443u, 1000u);
+    TcpPcb.fastopen_get(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IO(work_a)->fastopen.cookie_len, "an empty cache gave a cookie");
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, fastopen_put(work_a, 0x10u, 8u, 1400u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, fastopen_put(work_a, 0x40u, 4u, 0u));
+    fastopen_path(work_a, g_remote, 80u, 2000u);
+    TcpPcb.fastopen_get(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8(4u, IO(work_a)->fastopen.cookie_len);
+    TEST_ASSERT_EQUAL_HEX8(0x40u, IO(work_a)->fastopen.cookie[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x43u, IO(work_a)->fastopen.cookie[3]);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, IO(work_a)->fastopen.cookie[4], "an octet of the cookie before it stayed");
+    TEST_ASSERT_EQUAL_UINT16(0u, IO(work_a)->fastopen.mss);
+    TEST_ASSERT_FALSE(IO(work_a)->fastopen.off);
+    for (uint16_t i = 1u; i < IDEMIP_TCP_FASTOPEN_ENTRIES; i++)
+    {
+        check_zero(work_a, IDEMIP_TCP_PCB_OFF_FASTOPEN + ((size_t)i << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT),
+                   (size_t)1u << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT, "a pair took a second entry");
+    }
+}
+
+// RFC 7413 sec 4.1.1: the Cookie is "0, or 4 to 16 bytes", and the Length "MUST be even". A put keeps a cookie, so it
+// takes an even length from 4 to 16. A path with no address, or with a version that names none, is refused too.
+void test_a_put_takes_only_a_cookie_length_that_sec_4_1_1_allows(void)
+{
+    static const uint8_t refused[] = {0u, 2u, 5u, 15u, 18u};
+    static const uint8_t taken[] = {4u, 6u, 16u};
+    TcpPcb.clear(work_a);
+    fastopen_path(work_a, g_remote, 443u, 1000u);
+    for (size_t i = 0u; i < sizeof refused; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, fastopen_put(work_a, 1u, refused[i], 0u));
+    }
+    for (size_t i = 0u; i < sizeof taken; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, fastopen_put(work_a, 1u, taken[i], 0u));
+    }
+    IO(work_a)->fastopen_args.local_ip = NULL;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, fastopen_put(work_a, 1u, 8u, 0u));
+    fastopen_path(work_a, NULL, 443u, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, fastopen_put(work_a, 1u, 8u, 0u));
+    fastopen_path(work_a, g_remote, 443u, 1000u);
+    IO(work_a)->fastopen_args.ip_version = 5u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, fastopen_put(work_a, 1u, 8u, 0u));
+    TcpPcb.fastopen_get(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TcpPcb.fastopen_off(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+}
+
+// RFC 7413 sec 4.1.3.1: "the client SHOULD disable Fast Open on the specific path (the source and destination IP
+// addresses and ports) at least temporarily." The path is off for IDEMIP_TCP_FASTOPEN_OFF_MS. The cookie of the pair
+// stays, and another port of the server stays on.
+void test_a_negative_response_stops_its_path_for_its_time(void)
+{
+    TcpPcb.clear(work_a);
+    fastopen_path(work_a, g_remote, 443u, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, fastopen_put(work_a, 0x10u, 8u, 1400u));
+    TcpPcb.fastopen_off(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    fastopen_path(work_a, g_remote, 0u, 1000u);
+    TcpPcb.fastopen_off(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a port of zero named a path");
+
+    fastopen_path(work_a, g_remote, 443u, 1000u + IDEMIP_TCP_FASTOPEN_OFF_MS - 1u);
+    TcpPcb.fastopen_get(work_a);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->fastopen.off, "the path came back on before its time");
+    TEST_ASSERT_EQUAL_UINT8(8u, IO(work_a)->fastopen.cookie_len);
+    TEST_ASSERT_EQUAL_UINT16(1400u, IO(work_a)->fastopen.mss);
+    fastopen_path(work_a, g_remote, 80u, 1000u);
+    TcpPcb.fastopen_get(work_a);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->fastopen.off, "another port of the server went off");
+
+    fastopen_path(work_a, g_remote, 443u, 1000u + IDEMIP_TCP_FASTOPEN_OFF_MS);
+    TcpPcb.fastopen_get(work_a);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->fastopen.off, "the path stayed off past its time");
+    fastopen_path(work_a, g_remote, 443u, 1000u);
+    TcpPcb.fastopen_get(work_a);
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->fastopen.off, "an expired entry stayed in the cache");
+}
+
+// A second negative response on a path takes the entry that the first one took, and starts its time again.
+void test_a_second_negative_response_restarts_the_time_of_its_path(void)
+{
+    TcpPcb.clear(work_a);
+    fastopen_path(work_a, g_remote, 443u, 1000u);
+    TcpPcb.fastopen_off(work_a);
+    fastopen_path(work_a, g_remote, 443u, 5000u);
+    TcpPcb.fastopen_off(work_a);
+    fastopen_path(work_a, g_remote, 443u, 1000u + IDEMIP_TCP_FASTOPEN_OFF_MS);
+    TcpPcb.fastopen_get(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->fastopen.off);
+    for (uint16_t i = 1u; i < IDEMIP_TCP_FASTOPEN_ENTRIES; i++)
+    {
+        check_zero(work_a, IDEMIP_TCP_PCB_OFF_FASTOPEN + ((size_t)i << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT),
+                   (size_t)1u << IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT, "a path took a second entry");
+    }
+}
+
+// A full cache gives up its oldest entry, and keeps each other one.
+void test_a_full_cache_gives_up_its_oldest_entry(void)
+{
+    uint8_t servers[IDEMIP_TCP_FASTOPEN_ENTRIES + 1u][IDEMIP_TCP_PCB_ADDR_BYTES];
+    TcpPcb.clear(work_a);
+    for (uint16_t i = 0u; i <= IDEMIP_TCP_FASTOPEN_ENTRIES; i++)
+    {
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = servers[i], .at = g_remote, .size = IDEMIP_TCP_PCB_ADDR_BYTES);
+        servers[i][G_ADDR_OCTETS - 1u] = (uint8_t)(100u + i);
+        fastopen_path(work_a, servers[i], 443u, 1000u + i);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, fastopen_put(work_a, (uint8_t)i, 4u, 0u));
+    }
+    fastopen_path(work_a, servers[0], 443u, 9000u);
+    TcpPcb.fastopen_get(work_a);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IO(work_a)->fastopen.cookie_len, "the oldest entry stayed");
+    for (uint16_t i = 1u; i <= IDEMIP_TCP_FASTOPEN_ENTRIES; i++)
+    {
+        fastopen_path(work_a, servers[i], 443u, 9000u);
+        TcpPcb.fastopen_get(work_a);
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(4u, IO(work_a)->fastopen.cookie_len, "a newer entry went");
+        TEST_ASSERT_EQUAL_HEX8((uint8_t)i, IO(work_a)->fastopen.cookie[0]);
+    }
+}
+
+// A cookie is for one client address, one server address and one version.
+void test_the_cache_matches_on_the_version_and_both_addresses(void)
+{
+    static const uint8_t other[IDEMIP_TCP_PCB_ADDR_BYTES] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
+                                                             0u,    0u,    0u,    0u,    0u, 0u, 0u, 0x77u};
+    TcpPcb.clear(work_a);
+    fastopen_path(work_a, g_remote, 443u, 1000u);
+    IO(work_a)->fastopen_args.ip_version = G_OTHER_VERSION;
+    (void)fastopen_put(work_a, 0x10u, 4u, 0u);
+    fastopen_path(work_a, g_remote, 443u, 1000u);
+    TcpPcb.fastopen_get(work_a);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IO(work_a)->fastopen.cookie_len, "a cookie crossed the versions");
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, fastopen_put(work_a, 0x20u, 4u, 0u));
+    fastopen_path(work_a, other, 443u, 1000u);
+    TcpPcb.fastopen_get(work_a);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IO(work_a)->fastopen.cookie_len, "a cookie went to another server");
+    fastopen_path(work_a, g_remote, 443u, 1000u);
+    IO(work_a)->fastopen_args.local_ip = other;
+    TcpPcb.fastopen_get(work_a);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IO(work_a)->fastopen.cookie_len, "a cookie went to another client address");
+}
+
+#endif // IDEMIP_ENABLE_TCP_FASTOPEN

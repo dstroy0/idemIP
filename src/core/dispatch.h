@@ -385,6 +385,10 @@ typedef struct
  * @var DispatchIo::err_ptr     octets from the start of the IP header to the field a drop points at,
  *                              which is what an RFC 4443 sec 3.4 Parameter Problem carries in its
  *                              Pointer. Read only for a drop whose reason names it.
+ * @var DispatchIo::fastopen_cookie the RFC 7413 sec 4.1.2 cookie that the SYN,ACK of @ref DispatchIo::reply
+ *                              carries in a kind 34 option. A SYN to a listener with FastOpenEnabled
+ *                              asked for it, or carried a cookie that is not valid.
+ * @var DispatchIo::fastopen_len its octets, 0 where the SYN,ACK carries no Fast Open option
  */
 typedef struct
 {
@@ -422,6 +426,10 @@ typedef struct
     uint16_t text_off;
     uint16_t text_len;
     TcpInReply reply;
+#endif
+#if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_FASTOPEN
+    uint8_t fastopen_len;
+    uint8_t fastopen_cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
 #endif
 } DispatchIo;
 

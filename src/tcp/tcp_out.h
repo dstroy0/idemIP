@@ -27,7 +27,7 @@
 EMBED_BEGIN_DECLS
 
 // ---------------------------------------------------------------------------
-// Which options a build carries (RFC 9293 sec 3.2, RFC 7323, RFC 2018)
+// Which options a build carries (RFC 9293 sec 3.2, RFC 7323, RFC 2018, RFC 7413)
 // ---------------------------------------------------------------------------
 
 #define IDEMIP_TCP_OUT_OPT_MSS (1u << 0)       ///< kind 2, RFC 9293 sec 3.2, SYN segments only
@@ -35,6 +35,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_TCP_OUT_OPT_TS (1u << 2)        ///< kind 8, RFC 7323 sec 3.2
 #define IDEMIP_TCP_OUT_OPT_SACK_PERM (1u << 3) ///< kind 4, RFC 2018 sec 2, SYN segments only
 #define IDEMIP_TCP_OUT_OPT_SACK (1u << 4)      ///< kind 5, RFC 2018 sec 3
+#define IDEMIP_TCP_OUT_OPT_FASTOPEN (1u << 5)  ///< kind 34, RFC 7413 sec 4.1.1, SYN segments only
 
 /**
  * @brief What a build takes: one segment, and the buffer to write it into.
@@ -65,6 +66,10 @@ EMBED_BEGIN_DECLS
  *                                   @ref TcpPcbCtl::sack_right the kind 5 option carries
  * @var TcpOutBuildArgs::ip_version  4 for the RFC 9293 sec 3.1 pseudo-header, 6 for RFC 8200 sec
  *                                   8.1's
+ * @var TcpOutBuildArgs::fastopen_cookie the kind 34 option's Cookie, in the caller's storage, read only
+ *                                   with IDEMIP_ENABLE_TCP_FASTOPEN
+ * @var TcpOutBuildArgs::fastopen_len its octets: 0 for sec 4.2.1's cookie request, or an even count
+ *                                   from 4 to 16. Any other count is ERR.
  */
 typedef struct
 {
@@ -72,6 +77,9 @@ typedef struct
     const uint8_t *data;
     const uint8_t *local_ip;
     const uint8_t *remote_ip;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    const uint8_t *fastopen_cookie;
+#endif
     uint32_t seq;
     uint32_t ack;
     uint32_t wnd;
@@ -89,6 +97,9 @@ typedef struct
     uint8_t rcv_scale;
     uint8_t sack_blocks;
     uint8_t ip_version;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    uint8_t fastopen_len;
+#endif
 } TcpOutBuildArgs;
 
 /**

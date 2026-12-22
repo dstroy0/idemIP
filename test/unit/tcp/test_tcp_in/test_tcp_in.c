@@ -320,23 +320,22 @@ void test_parse_refuses_a_data_offset_that_names_no_header(void)
 // kind 4, read where the Data Offset puts them.
 void test_parse_reads_the_section_3_2_options(void)
 {
-    static const uint8_t opts[24] = {
-        2u, 4u, 0x05u, 0xB4u,               // kind 2, length 4, MSS 1460
-        4u, 2u,                             // kind 4, length 2
-        1u, 3u, 3u, 7u,                     // NOP, kind 3, length 3, shift.cnt 7
-        1u, 1u,                             // NOP, NOP
-        8u, 10u,                            // kind 8, length 10
-        0x11u, 0x22u, 0x33u, 0x44u,         // TSval
-        0x55u, 0x66u, 0x77u, 0x88u,         // TSecr
-        0u, 0u};                            // End of Option List, then padding of zeros
+    static const uint8_t opts[24] = {2u,    4u,    0x05u, 0xB4u, // kind 2, length 4, MSS 1460
+                                     4u,    2u,                  // kind 4, length 2
+                                     1u,    3u,    3u,    7u,    // NOP, kind 3, length 3, shift.cnt 7
+                                     1u,    1u,                  // NOP, NOP
+                                     8u,    10u,                 // kind 8, length 10
+                                     0x11u, 0x22u, 0x33u, 0x44u, // TSval
+                                     0x55u, 0x66u, 0x77u, 0x88u, // TSecr
+                                     0u,    0u};                 // End of Option List, then padding of zeros
     TcpIn.clear(work_a);
     uint16_t total = wire(100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 4096u, opts, 24u, NULL, 0u);
     aim_parse(work_a, total, 0u);
     TcpIn.parse(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT8((uint8_t)(IDEMIP_TCP_IN_OPT_MSS | IDEMIP_TCP_IN_OPT_WS | IDEMIP_TCP_IN_OPT_TS |
-                                      IDEMIP_TCP_IN_OPT_SACK_PERM),
-                            IO(work_a)->opts.present);
+    TEST_ASSERT_EQUAL_UINT8(
+        (uint8_t)(IDEMIP_TCP_IN_OPT_MSS | IDEMIP_TCP_IN_OPT_WS | IDEMIP_TCP_IN_OPT_TS | IDEMIP_TCP_IN_OPT_SACK_PERM),
+        IO(work_a)->opts.present);
     TEST_ASSERT_EQUAL_UINT16(1460u, IO(work_a)->opts.mss);
     TEST_ASSERT_EQUAL_UINT8(7u, IO(work_a)->opts.ws);
     TEST_ASSERT_EQUAL_UINT32(0x11223344u, IO(work_a)->opts.tsval);
@@ -2615,3 +2614,141 @@ void test_an_ece_ack_on_an_ecn_connection_reports_congestion(void)
     TcpIn.segment(work_a);
     TEST_ASSERT_TRUE((IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ECE) == 0u);
 }
+
+// --- RFC 7413 TCP Fast Open --------------------------------------------------
+
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+
+// The parse of a SYN that carries @p opts_len octets of options.
+static void fastopen_parse(uint8_t *w, uint8_t flags, const uint8_t *opts, uint16_t opts_len)
+{
+    TcpIn.clear(w);
+    const uint16_t total = wire(100u, 0u, flags, 4096u, opts, opts_len, NULL, 0u);
+    aim_parse(w, total, 0u);
+    TcpIn.parse(w);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(w)->status);
+}
+
+// RFC 7413 sec 4.1.1: "Kind 1 byte: value = 34", and the Cookie is "0, or 4 to 16 bytes (Length - 2)". A parse reads
+// the Cookie of a SYN, from the shortest to the longest.
+void test_parse_reads_the_fast_open_cookie_of_a_syn(void)
+{
+    static const uint8_t eight[12] = {34u, 10u, 0xC0u, 0xC1u, 0xC2u, 0xC3u, 0xC4u, 0xC5u, 0xC6u, 0xC7u, 1u, 1u};
+    fastopen_parse(work_a, (uint8_t)IDEMIP_TCP_SYN, eight, 12u);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_IN_OPT_FASTOPEN, IO(work_a)->opts.present);
+    TEST_ASSERT_EQUAL_UINT8(8u, IO(work_a)->opts.fastopen_len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(eight + 2u, IO(work_a)->opts.fastopen_cookie, 8u);
+
+    static const uint8_t sixteen[20] = {34u,   18u,   0x00u, 0x01u, 0x02u, 0x03u, 0x04u, 0x05u, 0x06u, 0x07u,
+                                        0x08u, 0x09u, 0x0Au, 0x0Bu, 0x0Cu, 0x0Du, 0x0Eu, 0x0Fu, 1u,    1u};
+    fastopen_parse(work_a, (uint8_t)IDEMIP_TCP_SYN, sixteen, 20u);
+    TEST_ASSERT_EQUAL_UINT8(16u, IO(work_a)->opts.fastopen_len);
+    TEST_ASSERT_EQUAL_HEX8(0x0Fu, IO(work_a)->opts.fastopen_cookie[15]);
+
+    static const uint8_t four[8] = {34u, 6u, 0xA0u, 0xA1u, 0xA2u, 0xA3u, 1u, 1u};
+    fastopen_parse(work_a, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), four, 8u);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(4u, IO(work_a)->opts.fastopen_len, "the cookie of a SYN,ACK was not read");
+}
+
+// RFC 7413 sec 4.2.1: the client "sends a SYN packet with a Fast Open option with a Length field of 0 (empty cookie
+// field)". An option of Length 2 is that request, and carries no cookie.
+void test_parse_reads_a_cookie_request(void)
+{
+    static const uint8_t request[4] = {34u, 2u, 1u, 1u};
+    fastopen_parse(work_a, (uint8_t)IDEMIP_TCP_SYN, request, 4u);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_IN_OPT_FASTOPEN, IO(work_a)->opts.present);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->opts.fastopen_len);
+}
+
+// RFC 7413 sec 4.1.1: "Options with invalid Length values or without the SYN flag set MUST be ignored."
+void test_parse_ignores_a_fast_open_option_at_an_invalid_length_or_without_a_syn(void)
+{
+    static const uint8_t len4[4] = {34u, 4u, 0xA0u, 0xA1u};
+    static const uint8_t len7[8] = {34u, 7u, 0xA0u, 0xA1u, 0xA2u, 0xA3u, 0xA4u, 1u};
+    static const uint8_t len20[20] = {34u, 20u};
+    static const uint8_t len6[8] = {34u, 6u, 0xA0u, 0xA1u, 0xA2u, 0xA3u, 1u, 1u};
+    fastopen_parse(work_a, (uint8_t)IDEMIP_TCP_SYN, len4, 4u);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IO(work_a)->opts.present, "a Length of 4 was read");
+    fastopen_parse(work_a, (uint8_t)IDEMIP_TCP_SYN, len7, 8u);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IO(work_a)->opts.present, "an odd Length was read");
+    fastopen_parse(work_a, (uint8_t)IDEMIP_TCP_SYN, len20, 20u);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IO(work_a)->opts.present, "a Length past 18 was read");
+    fastopen_parse(work_a, (uint8_t)IDEMIP_TCP_ACK, len6, 8u);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IO(work_a)->opts.present, "the option of a segment with no SYN was read");
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->opts.fastopen_len);
+}
+
+// RFC 7413 sec 4.2.2 step 4: "Buffer the data and notify the application", and step 5: "If the FastOpened flag is
+// set, the packet acknowledges the SYN and data sequence."
+void test_listen_takes_the_data_of_a_syn_that_fast_opened(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_LISTEN, 0u, 0u, 0u, 4096u);
+    IO(work_a)->vars.iss = 300u;
+    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_FASTOPEN;
+    seg(work_a, 100u, 0u, 6u, 5u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_PSH));
+    TcpIn.listen(work_a);
+    TEST_ASSERT_EQUAL_INT((int)IDEMIP_TCP_STATE_SYN_RECEIVED, (int)IO(work_a)->state);
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_TCP_IN_ACT_ACK | IDEMIP_TCP_IN_ACT_TEXT | IDEMIP_TCP_IN_ACT_PUSH,
+                            IO(work_a)->res.act);
+    TEST_ASSERT_EQUAL_UINT32(101u, IO(work_a)->res.text_seq);
+    TEST_ASSERT_EQUAL_UINT16(0u, IO(work_a)->res.text_off);
+    TEST_ASSERT_EQUAL_UINT16(5u, IO(work_a)->res.text_len);
+    TEST_ASSERT_EQUAL_UINT32(106u, IO(work_a)->vars.rcv_nxt);
+    TEST_ASSERT_EQUAL_UINT32(4091u, IO(work_a)->vars.rcv_wnd);
+    TEST_ASSERT_EQUAL_UINT32(106u, IO(work_a)->reply.ack);
+    TEST_ASSERT_EQUAL_UINT32(106u, IO(work_a)->ctl.last_ack_sent);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_FASTOPEN) != 0u);
+}
+
+// The data past RCV.WND is not taken, and the SYN,ACK acknowledges only what was.
+void test_listen_takes_only_the_window_of_a_fast_open_syn(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_LISTEN, 0u, 0u, 0u, 3u);
+    IO(work_a)->vars.iss = 300u;
+    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_FASTOPEN;
+    seg(work_a, 100u, 0u, 6u, 5u, (uint8_t)IDEMIP_TCP_SYN);
+    TcpIn.listen(work_a);
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_TCP_IN_ACT_ACK | IDEMIP_TCP_IN_ACT_TEXT, IO(work_a)->res.act);
+    TEST_ASSERT_EQUAL_UINT16(3u, IO(work_a)->res.text_len);
+    TEST_ASSERT_EQUAL_UINT32(104u, IO(work_a)->vars.rcv_nxt);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->vars.rcv_wnd);
+    TEST_ASSERT_EQUAL_UINT32(104u, IO(work_a)->reply.ack);
+}
+
+// RFC 7413 sec 4.2.2 step 5: "Otherwise, it acknowledges only the SYN sequence." A SYN with no FastOpened flag, and a
+// FastOpened SYN with no data, take no text.
+void test_listen_acknowledges_only_the_syn_without_fast_open_data(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_LISTEN, 0u, 0u, 0u, 4096u);
+    IO(work_a)->vars.iss = 300u;
+    seg(work_a, 100u, 0u, 6u, 5u, (uint8_t)IDEMIP_TCP_SYN);
+    TcpIn.listen(work_a);
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_TCP_IN_ACT_ACK, IO(work_a)->res.act);
+    TEST_ASSERT_EQUAL_UINT32(101u, IO(work_a)->reply.ack);
+
+    conn(work_a, IDEMIP_TCP_STATE_LISTEN, 0u, 0u, 0u, 4096u);
+    IO(work_a)->vars.iss = 300u;
+    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_FASTOPEN;
+    seg(work_a, 100u, 0u, 1u, 0u, (uint8_t)IDEMIP_TCP_SYN);
+    TcpIn.listen(work_a);
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_TCP_IN_ACT_ACK, IO(work_a)->res.act);
+    TEST_ASSERT_EQUAL_UINT32(101u, IO(work_a)->reply.ack);
+    TEST_ASSERT_EQUAL_UINT32(4096u, IO(work_a)->vars.rcv_wnd);
+}
+
+// RFC 7413 sec 4.2.2: the client takes the SYN-ACK of a server that acknowledged only the SYN. SND.UNA moves to ISS+1,
+// the data of the SYN stays unacknowledged, and the connection is ESTABLISHED.
+void test_syn_sent_takes_a_syn_ack_that_acknowledges_only_the_syn(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_SYN_SENT, 1000u, 1006u, 0u, 4096u);
+    IO(work_a)->vars.iss = 1000u;
+    IO(work_a)->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_FASTOPEN;
+    seg(work_a, 5000u, 1001u, 1u, 0u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK));
+    TcpIn.syn_sent(work_a);
+    TEST_ASSERT_EQUAL_INT((int)IDEMIP_TCP_STATE_ESTABLISHED, (int)IO(work_a)->state);
+    TEST_ASSERT_EQUAL_UINT32(1001u, IO(work_a)->vars.snd_una);
+    TEST_ASSERT_EQUAL_UINT32(1006u, IO(work_a)->vars.snd_nxt);
+    TEST_ASSERT_EQUAL_UINT32(1u, IO(work_a)->res.acked);
+}
+
+#endif // IDEMIP_ENABLE_TCP_FASTOPEN

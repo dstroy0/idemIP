@@ -452,10 +452,34 @@ static uint16_t tcp_out_opts_len(const TcpOutBuildArgs *a)
     {
         n = (uint16_t)(n + IDEMIP_TCP_SACK_BYTES(a->sack_blocks) + 2u);
     }
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    // RFC 7413 sec 4.1.1: "Options with invalid Length values or without the SYN flag set MUST be
+    // ignored", so kind 34 goes only on a SYN. "alignment is not required", so no NOP aligns it.
+    if (syn && (a->opts & IDEMIP_TCP_OUT_OPT_FASTOPEN) != 0u)
+    {
+        n = (uint16_t)(n + IDEMIP_TCP_OPT_LEN_MIN + a->fastopen_len);
+    }
+#endif
     // RFC 9293 sec 3.1: "The TCP header (even one including options) is an integer multiple of 32
     // bits long", and MUST-69 makes the rest of the header padding of zeros.
     return (uint16_t)((n + 3u) & ~3u);
 }
+
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+// RFC 7413 sec 4.1.1: the Cookie is "0, or 4 to 16 bytes (Length - 2)", and the Length "MUST be even".
+// A Cookie of octets must name them.
+static embed_bool tcp_out_fastopen_ok(const TcpOutBuildArgs *a)
+{
+    if (a->fastopen_len == 0u)
+    {
+        return EMBED_TRUE;
+    }
+    return (a->fastopen_cookie != NULL && a->fastopen_len >= (uint8_t)IDEMIP_TCP_FASTOPEN_COOKIE_MIN &&
+            a->fastopen_len <= (uint8_t)IDEMIP_TCP_FASTOPEN_COOKIE_MAX && (a->fastopen_len & 1u) == 0u)
+               ? EMBED_TRUE
+               : EMBED_FALSE;
+}
+#endif
 
 // The options, written where the fixed fields end. Every write goes through tcp.h's builders, so the
 // kinds and lengths are the ones its RFC-verified constants name.
@@ -500,6 +524,20 @@ static uint16_t tcp_out_put_opts(uint8_t *o, const TcpOutBuildArgs *a, const Tcp
         }
         n = at;
     }
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    if (syn && (a->opts & IDEMIP_TCP_OUT_OPT_FASTOPEN) != 0u)
+    {
+        // RFC 7413 sec 4.1.1: "Kind 1 byte: value = 34", and the Cookie is "(Length - 2)" octets.
+        o[n + IDEMIP_TCP_OPT_OFF_KIND] = (uint8_t)IDEMIP_TCP_OPT_FASTOPEN;
+        o[n + IDEMIP_TCP_OPT_OFF_LEN] = (uint8_t)(IDEMIP_TCP_OPT_LEN_MIN + a->fastopen_len);
+        if (a->fastopen_len != 0u)
+        {
+            EMBED_CALL(proxim.read, ProximusCfg, .dst = o + n + IDEMIP_TCP_OPT_OFF_DATA, .at = a->fastopen_cookie,
+                       .size = (size_t)a->fastopen_len);
+        }
+        n = (uint16_t)(n + IDEMIP_TCP_OPT_LEN_MIN + a->fastopen_len);
+    }
+#endif
     // RFC 9293 sec 3.1 MUST-69: "The content of the header beyond the End of Option List Option MUST
     // be header padding of zeros."
     if (n < room)
@@ -664,6 +702,12 @@ void idemip_tcp_out_build(uint8_t *work)
     {
         return;
     }
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    if ((a->opts & IDEMIP_TCP_OUT_OPT_FASTOPEN) != 0u && !tcp_out_fastopen_ok(a))
+    {
+        return;
+    }
+#endif
     uint16_t opts = tcp_out_opts_len(a);
     if (opts > (uint16_t)IDEMIP_TCP_OPTS_MAX)
     {

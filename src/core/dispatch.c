@@ -402,6 +402,9 @@ static void d_reset(DispatchIo *io)
     io->reply.ack = 0u;
     io->reply.flags = 0u;
 #endif
+#if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_FASTOPEN
+    io->fastopen_len = 0u;
+#endif
 }
 
 // ===========================================================================
@@ -860,6 +863,10 @@ static void d_tcp_cookie_reply(uint8_t *work, const uint8_t *seg, const uint8_t 
     io->reply.flags = (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK);
     io->tcp_act = IDEMIP_TCP_IN_ACT_ACK;
     io->act |= IDEMIP_DISPATCH_ACT_TCP;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    // The SYN leaves no state, so it takes no data, and the SYN,ACK carries no Fast Open option.
+    io->fastopen_len = 0u;
+#endif
 }
 
 /** @brief What a cookie check of a segment to a listener found. */
@@ -981,6 +988,98 @@ static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *local_ip, const u
     return D_COOKIE_OPEN;
 }
 
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+
+// RFC 7413 sec 4.2.2, the server on a SYN with the Fast Open option, steps 1 to 4. @p open is what
+// TcpPcb.find_listener found: FastOpenEnabled is on, and PendingFastOpenRequests is below the limit.
+// "When this flag is off, the server does not perform any TFO-related operations and MUST ignore all
+// cookie options." A valid cookie sets the FastOpened flag, and TcpIn.listen then takes the data. sec
+// 4.1.2: "if the incoming cookie fails the check, a valid cookie is readily available to be sent to
+// the client." A cookie request gets that cookie too. TcpIsn.generate took the connection-id and the
+// clock before this call, so the two cookie entries read them.
+static void d_tcp_fastopen_syn(uint8_t *work, embed_bool open)
+{
+    DispatchCtx *ctx = D_CTX(work);
+    DispatchIo *io = D_IO(work);
+    TcpInIo *ti = IDEMIP_TCP_IN_IO(ctx->tcp_in);
+    if (!open || (ti->opts.present & IDEMIP_TCP_IN_OPT_FASTOPEN) == 0u ||
+        (ti->seg.flags & (IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_RST)) != (uint16_t)IDEMIP_TCP_SYN)
+    {
+        return;
+    }
+    TcpIsnIo *isn = IDEMIP_TCP_ISN_IO(ctx->tcp_isn);
+    if (ti->opts.fastopen_len != 0u)
+    {
+        isn->fastopen_args.cookie_len = ti->opts.fastopen_len;
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = isn->fastopen_args.cookie, .at = ti->opts.fastopen_cookie,
+                   .size = (size_t)ti->opts.fastopen_len);
+        TcpIsn.fastopen_check(ctx->tcp_isn);
+        if (isn->status == IDEMIP_OK)
+        {
+            // Step 4: "Set the FastOpened flag and increment PendingFastOpenRequests." The flag on the TCB
+            // in SYN-RECEIVED is what TcpPcb.find_listener counts.
+            ti->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_FASTOPEN;
+            return;
+        }
+    }
+    // Step 5: "The packet MAY include a Fast Open option." A refused cookie entry leaves a length of 0,
+    // and the SYN,ACK then carries no option.
+    TcpIsn.fastopen_cookie(ctx->tcp_isn);
+    io->fastopen_len = isn->fastopen_args.cookie_len;
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = io->fastopen_cookie, .at = isn->fastopen_args.cookie,
+               .size = (size_t)isn->fastopen_args.cookie_len);
+}
+
+// RFC 7413 sec 4.2.2, the client on the SYN-ACK of a connection whose SYN carried the Fast Open option:
+// "If the SYN-ACK has a Fast Open option, an MSS option, or both, update the corresponding cookie and MSS
+// information in the cookie cache." sec 4.1.3.1: "Negative responses include the server not
+// acknowledging the data in the SYN". sec 4.2.1: "We also RECOMMEND the client to record the set of
+// servers that failed to respond to cookie requests". A negative response stops Fast Open on the path.
+static void d_tcp_fastopen_synack(uint8_t *work, const uint8_t *seg, const uint8_t *local_ip, const uint8_t *remote_ip,
+                                  uint8_t ip_version)
+{
+    DispatchCtx *ctx = D_CTX(work);
+    const TcpInIo *ti = IDEMIP_TCP_IN_IO(ctx->tcp_in);
+    if ((ti->ctl.flags & IDEMIP_TCP_CTL_FASTOPEN) == 0u || (ti->res.act & IDEMIP_TCP_IN_ACT_ESTABLISHED) == 0u)
+    {
+        return;
+    }
+    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(ctx->tcp_pcb);
+    TcpPcbFastOpenArgs *fa = &tp->fastopen_args;
+    fa->local_ip = local_ip;
+    fa->remote_ip = remote_ip;
+    fa->now_ms = D_IO(work)->input_args.now_ms;
+    fa->remote_port = idemip_tcp_src_port(seg);
+    fa->ip_version = ip_version;
+    TcpPcb.fastopen_get(ctx->tcp_pcb);
+    fa->mss = ((ti->opts.present & IDEMIP_TCP_IN_OPT_MSS) != 0u) ? ti->opts.mss : tp->fastopen.mss;
+    fa->cookie_len = tp->fastopen.cookie_len;
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = fa->cookie, .at = tp->fastopen.cookie,
+               .size = (size_t)tp->fastopen.cookie_len);
+    if ((ti->opts.present & IDEMIP_TCP_IN_OPT_FASTOPEN) != 0u && ti->opts.fastopen_len != 0u)
+    {
+        fa->cookie_len = ti->opts.fastopen_len;
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = fa->cookie, .at = ti->opts.fastopen_cookie,
+                   .size = (size_t)ti->opts.fastopen_len);
+    }
+    // A cache with no cookie for the pair sent a cookie request, so a SYN-ACK with no cookie failed it.
+    embed_bool negative = (fa->cookie_len == 0u) ? EMBED_TRUE : EMBED_FALSE;
+    if (!negative)
+    {
+        TcpPcb.fastopen_put(ctx->tcp_pcb);
+    }
+    if (ti->vars.snd_una != ti->vars.snd_nxt)
+    {
+        negative = EMBED_TRUE;
+    }
+    if (negative)
+    {
+        TcpPcb.fastopen_off(ctx->tcp_pcb);
+    }
+}
+
+#endif // IDEMIP_ENABLE_TCP_FASTOPEN
+
 // RFC 9293 sec 3.10.7, over the connection an arriving segment's four-tuple names. @p tos is the IPv4
 // TOS octet or the IPv6 Traffic Class octet of the datagram. RFC 3168 sec 5 puts the ECN field in its
 // two low-order bits, "defined identically in both cases".
@@ -1022,6 +1121,9 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     uint16_t listener = IDEMIP_TCP_PCB_NONE;
     uint32_t listen_wnd = 0u;
     embed_bool listen_ecn = EMBED_FALSE;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    embed_bool listen_fastopen = EMBED_FALSE;
+#endif
     if (tp->status == IDEMIP_OK)
     {
         pcb = tp->index;
@@ -1034,6 +1136,9 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
             listener = tp->index;
             listen_wnd = tp->listen_wnd;
             listen_ecn = tp->listen_ecn;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+            listen_fastopen = tp->listen_fastopen;
+#endif
         }
     }
 
@@ -1142,6 +1247,9 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         {
             ti->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_ECN_SETUP;
         }
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+        d_tcp_fastopen_syn(work, listen_fastopen);
+#endif
         ti->vars.iss = isn->isn;
         ti->vars.rcv_wnd = listen_wnd;
         ti->listener = listener;
@@ -1229,6 +1337,18 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         d_bump(work, IDEMIP_STAT_TCP_PASSIVE_OPENS);
         d_delivered(work, a->frame);
         d_bump(work, d_ip_ctr(ip_version, IDEMIP_STAT_IP4_IN_DELIVERS, IDEMIP_STAT_IP6_IN_DELIVERS));
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+        // RFC 7413 sec 4.2.2 step 4: "Buffer the data and notify the application." TcpIn.listen took the
+        // data of a SYN with a valid cookie, and the TCB now holds the connection.
+        if ((act & IDEMIP_TCP_IN_ACT_TEXT) != 0u)
+        {
+            io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
+            io->text_seq = ti->res.text_seq;
+            // Explicit cast narrows the offset, which the frame length holds below IDEMIP_DMA_FRAME_MAX
+            io->text_off = (uint16_t)(io->payload_off + ti->opts.hdr_len + ti->res.text_off);
+            io->text_len = ti->res.text_len;
+        }
+#endif
         return;
     }
 
@@ -1236,6 +1356,9 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     if (ti->state == IDEMIP_TCP_STATE_SYN_SENT)
     {
         TcpIn.syn_sent(ctx->tcp_in);
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+        d_tcp_fastopen_synack(work, seg, local_ip, remote_ip, ip_version);
+#endif
     }
     else if (ti->state == IDEMIP_TCP_STATE_CLOSED)
     {

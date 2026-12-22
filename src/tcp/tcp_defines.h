@@ -177,6 +177,16 @@
 /** @brief Octets a SACK option carrying @p n blocks occupies, the 8*n+2 of sec 3. */
 #define IDEMIP_TCP_SACK_BYTES(n) (IDEMIP_TCP_OPT_LEN_MIN + ((size_t)(n) << IDEMIP_TCP_SACK_BLOCK_SHIFT))
 
+// ---------------------------------------------------------------------------
+// TCP Fast Open (RFC 7413 sec 4.1.1)
+// ---------------------------------------------------------------------------
+// "Kind 1 byte: value = 34", "Length 1 byte: range 6 to 18 (bytes)", and "The number MUST be even".
+// The Cookie is "0, or 4 to 16 bytes (Length - 2)": a Length of 2 carries no cookie and requests one.
+
+#define IDEMIP_TCP_OPT_FASTOPEN 34u        ///< Fast Open Cookie
+#define IDEMIP_TCP_FASTOPEN_COOKIE_MIN 4u  ///< "The minimum cookie size is 4 bytes."
+#define IDEMIP_TCP_FASTOPEN_COOKIE_MAX 16u ///< the 16 bytes of a Length of 18
+
 /**
  * @brief IANA Assigned Internet Protocol Numbers: TCP is 6.
  *
@@ -218,5 +228,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_BYTES(IDEMIP_TCP_SACK_BLOCKS_MAX) <= IDEMIP_
                     "four SACK blocks fit the options, at 8*n+2 bytes (RFC 2018 sec 3)");
 EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_BYTES(IDEMIP_TCP_SACK_BLOCKS_MAX + 1u) > IDEMIP_TCP_OPTS_MAX,
                     "four is the most 40 bytes of options hold, so a fifth block must not fit (RFC 2018 sec 3)");
+EMBED_STATIC_ASSERT(IDEMIP_TCP_OPT_LEN_MIN + IDEMIP_TCP_FASTOPEN_COOKIE_MAX == 18u,
+                    "the longest Fast Open option is a Length of 18 (RFC 7413 sec 4.1.1)");
 
 #endif // IDEMIP_TCP_DEFINES_H

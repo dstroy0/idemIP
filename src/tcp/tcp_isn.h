@@ -23,6 +23,8 @@
 
 #if IDEMIP_ENABLE_TCP
 
+#include "src/tcp/tcp_defines.h" // the bounds of the Fast Open cookie
+
 EMBED_BEGIN_DECLS
 
 /**
@@ -128,6 +130,27 @@ typedef struct
     uint16_t mss;
 } TcpIsnCookieArgs;
 
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+
+/**
+ * @brief What a fastopen_cookie gives, and what a fastopen_check takes: the cookie of RFC 7413 sec 4.1.2.
+ *
+ * "The cookie authenticates the client's (source) IP address of the SYN packet." The MAC here takes
+ * both addresses of @ref TcpIsnIo::gen_args and the counter of its clock, and no port: sec 4.1.3.1 says
+ * "cookies are independent of service ports".
+ *
+ * @var TcpIsnFastOpenArgs::cookie     the cookie: what a fastopen_cookie gives, and what a
+ *                                     fastopen_check reads
+ * @var TcpIsnFastOpenArgs::cookie_len its octets. A fastopen_cookie gives IDEMIP_TCP_FASTOPEN_COOKIE_BYTES.
+ */
+typedef struct
+{
+    uint8_t cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
+    uint8_t cookie_len;
+} TcpIsnFastOpenArgs;
+
+#endif // IDEMIP_ENABLE_TCP_FASTOPEN
+
 /**
  * @brief The operands and results of a call, in the caller's borrow.
  *
@@ -139,6 +162,7 @@ typedef struct
  * @var TcpIsnIo::gen_args  the connection-id a generate hashes, and the clock it reads M from. A cookie and a cookie
  *                          check read the same connection-id and the same clock.
  * @var TcpIsnIo::cookie_args what a cookie and a cookie check take and give
+ * @var TcpIsnIo::fastopen_args what a fastopen_cookie gives and a fastopen_check takes
  * @var TcpIsnIo::status    what the call reports: OK, BUSY, or ERR
  * @var TcpIsnIo::isn       what a generate produced: M + F(localip, localport, remoteip, remoteport,
  *                          secretkey)
@@ -148,6 +172,9 @@ typedef struct
     TcpIsnSeedArgs seed_args;
     TcpIsnGenArgs gen_args;
     TcpIsnCookieArgs cookie_args;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    TcpIsnFastOpenArgs fastopen_args;
+#endif
 
     IdemIpStatus status;
     uint32_t isn;
@@ -216,6 +243,12 @@ typedef struct
  * @var TcpIsnNs::cookie_check OK where @ref TcpIsnCookieArgs::value is a cookie of this key for the connection-id and
  *                        the IRS, made in this period of the counter or the one before it. The MSS that it names is
  *                        in @ref TcpIsnCookieArgs::mss.
+ * @var TcpIsnNs::fastopen_cookie RFC 7413 sec 4.1.2 GetCookie(IP_Address): the Fast Open cookie of the address pair
+ *                        of @ref TcpIsnIo::gen_args, in @ref TcpIsnIo::fastopen_args. ERR with
+ * IDEMIP_ENABLE_TCP_FASTOPEN at 0.
+ * @var TcpIsnNs::fastopen_check RFC 7413 sec 4.1.2 IsCookieValid(IP_Address, Cookie): OK where
+ *                        @ref TcpIsnIo::fastopen_args holds a cookie of this key for the address pair, made in this
+ *                        period of the counter or the one before it. ERR with IDEMIP_ENABLE_TCP_FASTOPEN at 0.
  */
 typedef struct
 {
@@ -224,6 +257,8 @@ typedef struct
     void (*const generate)(uint8_t *work);
     void (*const cookie)(uint8_t *work);
     void (*const cookie_check)(uint8_t *work);
+    void (*const fastopen_cookie)(uint8_t *work);
+    void (*const fastopen_check)(uint8_t *work);
 } TcpIsnNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -234,6 +269,8 @@ void idemip_tcp_isn_seed(uint8_t *work);
 void idemip_tcp_isn_generate(uint8_t *work);
 void idemip_tcp_isn_cookie(uint8_t *work);
 void idemip_tcp_isn_cookie_check(uint8_t *work);
+void idemip_tcp_isn_fastopen_cookie(uint8_t *work);
+void idemip_tcp_isn_fastopen_check(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -249,7 +286,9 @@ EMBED_TABLE_STORAGE TcpIsnNs TcpIsn EMBED_UNUSED = {.reset = idemip_tcp_isn_rese
                                                     .seed = idemip_tcp_isn_seed,
                                                     .generate = idemip_tcp_isn_generate,
                                                     .cookie = idemip_tcp_isn_cookie,
-                                                    .cookie_check = idemip_tcp_isn_cookie_check};
+                                                    .cookie_check = idemip_tcp_isn_cookie_check,
+                                                    .fastopen_cookie = idemip_tcp_isn_fastopen_cookie,
+                                                    .fastopen_check = idemip_tcp_isn_fastopen_check};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_TCP

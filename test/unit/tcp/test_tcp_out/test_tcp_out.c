@@ -4902,3 +4902,134 @@ void test_cubic_takes_w_max_from_the_cwnd_that_hystart_left(void)
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.cubic_k_ms);
 }
 #endif
+
+// --- RFC 7413 TCP Fast Open --------------------------------------------------
+
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+
+// The offset of the first option of kind @p kind in g_buf, or 0 where the walk finds none.
+static uint16_t fastopen_find(uint8_t kind)
+{
+    IdemIpTcpOptWalk walk;
+    idemip_tcp_opt_walk(&walk, g_buf);
+    while (idemip_tcp_opt_next(&walk))
+    {
+        if (walk.kind == kind)
+        {
+            // Explicit cast narrows the offset of the option in g_buf, which is below sizeof g_buf.
+            return (uint16_t)(walk.opt - g_buf);
+        }
+    }
+    TEST_ASSERT_FALSE(walk.bad);
+    return 0u;
+}
+
+// RFC 7413 sec 4.1.1: "Kind 1 byte: value = 34", "Length 1 byte: range 6 to 18 (bytes); limited by remaining space in
+// the options field", and the Cookie. A SYN carries the cookie it is given.
+void test_a_syn_carries_the_fast_open_cookie_it_is_given(void)
+{
+    static const uint8_t cookie[8] = {0xC0u, 0xC1u, 0xC2u, 0xC3u, 0xC4u, 0xC5u, 0xC6u, 0xC7u};
+    aim_build(work_a, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
+    IO(work_a)->build_args.opts = (uint16_t)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_FASTOPEN);
+    IO(work_a)->build_args.mss = 1460u;
+    IO(work_a)->build_args.fastopen_cookie = cookie;
+    IO(work_a)->build_args.fastopen_len = 8u;
+    TcpOut.build(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_HDR_LEN + 16u, IO(work_a)->res.hdr_len);
+    const uint16_t at = fastopen_find((uint8_t)IDEMIP_TCP_OPT_FASTOPEN);
+    TEST_ASSERT_NOT_EQUAL_UINT16_MESSAGE(0u, at, "the SYN carries no kind 34");
+    TEST_ASSERT_EQUAL_UINT8(10u, g_buf[at + 1u]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(cookie, g_buf + at + 2u, 8u);
+    TEST_ASSERT_EQUAL_UINT8(0u, g_buf[at + 10u]);
+    TEST_ASSERT_EQUAL_UINT8(0u, g_buf[at + 11u]);
+}
+
+// RFC 7413 sec 4.1.2: the client "sends a SYN with a Fast Open option with an empty cookie field to request a cookie".
+// A SYN,ACK carries the cookie that a server gives back.
+void test_a_cookie_request_is_a_fast_open_option_of_length_2(void)
+{
+    aim_build(work_a, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
+    IO(work_a)->build_args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_FASTOPEN;
+    TcpOut.build(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_HDR_LEN + 4u, IO(work_a)->res.hdr_len);
+    const uint16_t at = fastopen_find((uint8_t)IDEMIP_TCP_OPT_FASTOPEN);
+    TEST_ASSERT_NOT_EQUAL_UINT16(0u, at);
+    TEST_ASSERT_EQUAL_UINT8(2u, g_buf[at + 1u]);
+
+    static const uint8_t cookie[16] = {0x00u, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u, 0x66u, 0x77u,
+                                       0x88u, 0x99u, 0xAAu, 0xBBu, 0xCCu, 0xDDu, 0xEEu, 0xFFu};
+    aim_build(work_a, 300u, 101u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), 0u, NULL);
+    IO(work_a)->build_args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_FASTOPEN;
+    IO(work_a)->build_args.fastopen_cookie = cookie;
+    IO(work_a)->build_args.fastopen_len = 16u;
+    TcpOut.build(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    const uint16_t back = fastopen_find((uint8_t)IDEMIP_TCP_OPT_FASTOPEN);
+    TEST_ASSERT_EQUAL_UINT8(18u, g_buf[back + 1u]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(cookie, g_buf + back + 2u, 16u);
+}
+
+// RFC 7413 sec 4.1.1: "Options with invalid Length values or without the SYN flag set MUST be ignored." A build does
+// not send what a receiver must ignore: a segment with no SYN carries no kind 34.
+void test_a_segment_without_a_syn_carries_no_fast_open_option(void)
+{
+    static const uint8_t cookie[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
+    aim_build(work_a, 100u, 300u, (uint8_t)IDEMIP_TCP_ACK, 0u, NULL);
+    IO(work_a)->build_args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_FASTOPEN;
+    IO(work_a)->build_args.fastopen_cookie = cookie;
+    IO(work_a)->build_args.fastopen_len = 8u;
+    TcpOut.build(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_HDR_LEN, IO(work_a)->res.hdr_len);
+    TEST_ASSERT_EQUAL_UINT16(0u, fastopen_find((uint8_t)IDEMIP_TCP_OPT_FASTOPEN));
+}
+
+// RFC 7413 sec 4.1.1: the Cookie is "0, or 4 to 16 bytes (Length - 2)", and the Length "MUST be even". A build refuses
+// a cookie of another length, and a cookie with no octets to copy.
+void test_a_build_refuses_a_fast_open_cookie_that_sec_4_1_1_does_not_allow(void)
+{
+    static const uint8_t cookie[18] = {0};
+    static const uint8_t refused[] = {2u, 5u, 15u, 18u};
+    for (size_t i = 0u; i < sizeof refused; i++)
+    {
+        aim_build(work_a, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
+        IO(work_a)->build_args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_FASTOPEN;
+        IO(work_a)->build_args.fastopen_cookie = cookie;
+        IO(work_a)->build_args.fastopen_len = refused[i];
+        TcpOut.build(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+        TEST_ASSERT_EQUAL_UINT16(0u, IO(work_a)->res.built);
+    }
+    aim_build(work_a, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
+    IO(work_a)->build_args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_FASTOPEN;
+    IO(work_a)->build_args.fastopen_len = 8u;
+    TcpOut.build(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a cookie with no octets was built");
+
+    aim_build(work_a, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
+    IO(work_a)->build_args.fastopen_cookie = cookie;
+    IO(work_a)->build_args.fastopen_len = 5u;
+    TcpOut.build(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IO(work_a)->status, "a cookie that no option sends was checked");
+}
+
+// RFC 7413 sec 4.1.1: the Length is "limited by remaining space in the options field". Where the cookie does not fit
+// beside the other options, the build is refused, and the caller sends a SYN without it.
+void test_a_fast_open_cookie_past_the_option_space_is_refused(void)
+{
+    static const uint8_t cookie[16] = {0};
+    aim_build(work_a, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
+    IO(work_a)->build_args.opts = (uint16_t)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_SACK |
+                                             IDEMIP_TCP_OUT_OPT_FASTOPEN);
+    IO(work_a)->build_args.mss = 1460u;
+    IO(work_a)->build_args.sack_blocks = 1u;
+    IO(work_a)->build_args.fastopen_cookie = cookie;
+    IO(work_a)->build_args.fastopen_len = 16u;
+    TcpOut.build(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT16(0u, IO(work_a)->res.built);
+}
+
+#endif // IDEMIP_ENABLE_TCP_FASTOPEN
