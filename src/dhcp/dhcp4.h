@@ -110,27 +110,29 @@ EMBED_BEGIN_DECLS
 // Options (RFC 2132)
 // ---------------------------------------------------------------------------
 
-#define IDEMIP_DHCP4_OPT_PAD 0u           ///< sec 3.1, length 1
-#define IDEMIP_DHCP4_OPT_SUBNET_MASK 1u   ///< sec 3.3, length 4
-#define IDEMIP_DHCP4_OPT_ROUTER 3u        ///< sec 3.5, a multiple of 4
-#define IDEMIP_DHCP4_OPT_DNS_SERVER 6u    ///< sec 3.8, a multiple of 4
-#define IDEMIP_DHCP4_OPT_NTP_SERVER 42u   ///< sec 8.3, a multiple of 4
-#define IDEMIP_DHCP4_OPT_REQUESTED_IP 50u ///< sec 9.1, length 4
-#define IDEMIP_DHCP4_OPT_LEASE_TIME 51u   ///< sec 9.2, length 4, seconds
-#define IDEMIP_DHCP4_OPT_OVERLOAD 52u     ///< sec 9.3, 'sname' and 'file' carry options
-#define IDEMIP_DHCP4_OPT_MSG_TYPE 53u     ///< sec 9.6, length 1
-#define IDEMIP_DHCP4_OPT_SERVER_ID 54u    ///< sec 9.7, length 4
-#define IDEMIP_DHCP4_OPT_PARAM_LIST 55u   ///< sec 9.8, one octet per requested code
-#define IDEMIP_DHCP4_OPT_MESSAGE 56u      ///< sec 9.9, NVT ASCII text
-#define IDEMIP_DHCP4_OPT_MAX_MSG_SIZE 57u ///< sec 9.10, length 2
-#define IDEMIP_DHCP4_OPT_T1 58u           ///< sec 9.11, length 4, seconds
-#define IDEMIP_DHCP4_OPT_T2 59u           ///< sec 9.12, length 4, seconds
-#define IDEMIP_DHCP4_OPT_CLIENT_ID 61u    ///< sec 9.14, a type octet then the identifier
-#define IDEMIP_DHCP4_OPT_RAPID_COMMIT 80u ///< RFC 4039 sec 4, length 0
-#define IDEMIP_DHCP4_OPT_FQDN 81u         ///< RFC 4702 sec 2, at least 3
-#define IDEMIP_DHCP4_OPT_V6ONLY 108u      ///< RFC 8925 sec 3.1, IPv6-Only Preferred, length 4, seconds
-#define IDEMIP_DHCP4_OPT_ROUTES 121u      ///< RFC 3442, classless static routes, at least 5
-#define IDEMIP_DHCP4_OPT_END 255u         ///< sec 3.2, length 1
+#define IDEMIP_DHCP4_OPT_PAD 0u             ///< sec 3.1, length 1
+#define IDEMIP_DHCP4_OPT_SUBNET_MASK 1u     ///< sec 3.3, length 4
+#define IDEMIP_DHCP4_OPT_ROUTER 3u          ///< sec 3.5, a multiple of 4
+#define IDEMIP_DHCP4_OPT_DNS_SERVER 6u      ///< sec 3.8, a multiple of 4
+#define IDEMIP_DHCP4_OPT_NTP_SERVER 42u     ///< sec 8.3, a multiple of 4
+#define IDEMIP_DHCP4_OPT_REQUESTED_IP 50u   ///< sec 9.1, length 4
+#define IDEMIP_DHCP4_OPT_LEASE_TIME 51u     ///< sec 9.2, length 4, seconds
+#define IDEMIP_DHCP4_OPT_OVERLOAD 52u       ///< sec 9.3, 'sname' and 'file' carry options
+#define IDEMIP_DHCP4_OPT_MSG_TYPE 53u       ///< sec 9.6, length 1
+#define IDEMIP_DHCP4_OPT_SERVER_ID 54u      ///< sec 9.7, length 4
+#define IDEMIP_DHCP4_OPT_PARAM_LIST 55u     ///< sec 9.8, one octet per requested code
+#define IDEMIP_DHCP4_OPT_MESSAGE 56u        ///< sec 9.9, NVT ASCII text
+#define IDEMIP_DHCP4_OPT_MAX_MSG_SIZE 57u   ///< sec 9.10, length 2
+#define IDEMIP_DHCP4_OPT_T1 58u             ///< sec 9.11, length 4, seconds
+#define IDEMIP_DHCP4_OPT_T2 59u             ///< sec 9.12, length 4, seconds
+#define IDEMIP_DHCP4_OPT_CLIENT_ID 61u      ///< sec 9.14, a type octet then the identifier
+#define IDEMIP_DHCP4_OPT_RAPID_COMMIT 80u   ///< RFC 4039 sec 4, length 0
+#define IDEMIP_DHCP4_OPT_FQDN 81u           ///< RFC 4702 sec 2, at least 3
+#define IDEMIP_DHCP4_OPT_AUTH 90u           ///< RFC 3118 sec 2, authentication
+#define IDEMIP_DHCP4_OPT_V6ONLY 108u        ///< RFC 8925 sec 3.1, IPv6-Only Preferred, length 4, seconds
+#define IDEMIP_DHCP4_OPT_ROUTES 121u        ///< RFC 3442, classless static routes, at least 5
+#define IDEMIP_DHCP4_OPT_NONCE_CAPABLE 145u ///< RFC 6704 sec 3.1.1, one octet per algorithm
+#define IDEMIP_DHCP4_OPT_END 255u           ///< sec 3.2, length 1
 
 /**
  * @brief RFC 4361 sec 6.1: "the type of the 'client identifier' option is set to 255. The type field
@@ -257,10 +259,28 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP4_CLIENT_ID_OFF_DUID + IDEMIP_DHCP4_DUID_MAX <= 0
 /** @brief Seconds that fit in @ref IDEMIP_DHCP4_DEADLINE_MAX_MS milliseconds. */
 #define IDEMIP_DHCP4_DEADLINE_MAX_S 2147483u
 
-/** @brief The option 53 values, RFC 2132 sec 9.6. */
+/**
+ * @brief The data of option 90 as RFC 6704 sec 3.1.2 fills it: the RFC 3118 sec 2 fields, then a type octet
+ *        and a value of 128 bits.
+ */
+#define IDEMIP_DHCP4_AUTH_OFF_PROTOCOL 0u
+#define IDEMIP_DHCP4_AUTH_OFF_ALGORITHM 1u
+#define IDEMIP_DHCP4_AUTH_OFF_RDM 2u
+#define IDEMIP_DHCP4_AUTH_OFF_REPLAY 3u ///< 64 bits
+#define IDEMIP_DHCP4_AUTH_OFF_TYPE 11u
+#define IDEMIP_DHCP4_AUTH_OFF_VALUE 12u
+#define IDEMIP_DHCP4_AUTH_VALUE_LEN 16u ///< the nonce, or the HMAC-MD5 of the message
+#define IDEMIP_DHCP4_AUTH_LEN (IDEMIP_DHCP4_AUTH_OFF_VALUE + IDEMIP_DHCP4_AUTH_VALUE_LEN)
+#define IDEMIP_DHCP4_AUTH_PROTOCOL_KEY 3u ///< "Protocol: 3 (Reconfigure Key)"
+#define IDEMIP_DHCP4_AUTH_HMAC_MD5 1u     ///< "Algorithm: 1 (HMAC-MD5)"
+#define IDEMIP_DHCP4_AUTH_RDM_COUNTER 0u  ///< "Replay Detection Method (RDM): 0"
+#define IDEMIP_DHCP4_AUTH_TYPE_NONCE 1u   ///< "Forcerenew nonce Value (used in ACK message)"
+#define IDEMIP_DHCP4_AUTH_TYPE_DIGEST 2u  ///< "HMAC-MD5 digest of the message (Forcerenew message)"
+
+/** @brief The option 53 values, RFC 2132 sec 9.6 and RFC 3203 sec 4. */
 EMBED_ENUM_BYTE(IdemIpDhcp4MsgType, IDEMIP_DHCP4_DISCOVER = 1, IDEMIP_DHCP4_OFFER = 2, IDEMIP_DHCP4_REQUEST = 3,
                 IDEMIP_DHCP4_DECLINE = 4, IDEMIP_DHCP4_ACK = 5, IDEMIP_DHCP4_NAK = 6, IDEMIP_DHCP4_RELEASE = 7,
-                IDEMIP_DHCP4_INFORM = 8, );
+                IDEMIP_DHCP4_INFORM = 8, IDEMIP_DHCP4_FORCERENEW = 9, );
 
 /**
  * @brief The client states of RFC 2131 sec 4.4, Figure 5, named as the figure names them.
@@ -316,6 +336,9 @@ EMBED_ENUM_BYTE(IdemIpDhcp4FqdnUpdate,
  *                                client is prepared to perform the DHCPDISCOVER-DHCPACK message
  *                                exchange described earlier." A zeroed member is off. With
  *                                IDEMIP_ENABLE_DHCP4_RAPID_COMMIT clear, bind refuses it.
+ * @var IdemIpDhcp4Cfg::forcerenew the client lets its server start a renewal with a DHCPFORCERENEW, and says
+ *                                so in option 145 (RFC 6704 sec 3.1.1). A zeroed member is off. With
+ *                                IDEMIP_ENABLE_DHCP4_FORCERENEW clear, bind refuses it.
  * @var IdemIpDhcp4Cfg::fqdn      the name of the client in the RFC 1035 sec 3.1 wire format. RFC 4702 sec
  *                                2.3: "To send a fully qualified domain name, the Domain Name field is
  *                                set to the DNS-encoded domain name including the terminating
@@ -344,6 +367,7 @@ typedef struct
     embed_bool broadcast;
     embed_bool v6only;
     embed_bool rapid_commit;
+    embed_bool forcerenew;
     IdemIpDhcp4FqdnUpdate fqdn_update;
 } IdemIpDhcp4Cfg;
 
@@ -373,12 +397,16 @@ typedef struct
  * @var Dhcp4InputArgs::msg the message octets, IDEMIP_DHCP4_FIXED_LEN or more
  * @var Dhcp4InputArgs::len how many of them there are
  * @var Dhcp4InputArgs::src the IPv4 source address the datagram carried
+ * @var Dhcp4InputArgs::unicast the IPv4 destination address was the unicast address of this interface. RFC 3203
+ *                          sec 2.2: "Receipt of a multicast FORCERENEW message by the client should be silently
+ *                          discarded." Only a DHCPFORCERENEW reads it, and zero discards one.
  */
 typedef struct
 {
     const uint8_t *msg;
     size_t len;
     uint32_t src;
+    embed_bool unicast;
 } Dhcp4InputArgs;
 
 /**
@@ -575,7 +603,11 @@ typedef struct
  * @var Dhcp4Ns::input   take one received message, matched on 'xid' (sec 4.1). ERR for a message
  *                       this state discards, since the same bytes are discarded again. A DHCPACK
  *                       with the RFC 4039 Rapid Commit option moves SELECTING or REQUESTING to BOUND
- *                       when the DHCPDISCOVER carried that option, and no DHCPREQUEST goes out.
+ *                       when the DHCPDISCOVER carried that option, and no DHCPREQUEST goes out. A
+ *                       DHCPFORCERENEW that passes the RFC 6704 authentication moves a machine with
+ *                       a lease to RENEWING, and build then has its DHCPREQUEST. The DHCPACK of a
+ *                       server that offered option 145 and gives no nonce returns the machine to
+ *                       INIT (RFC 6704 sec 3.1.4).
  * @var Dhcp4Ns::build   write the message the state owes into the caller's buffer. BUSY when
  *                       nothing is owed.
  * @var Dhcp4Ns::tick    run the retransmission, T1, T2 and lease deadlines (sec 4.1, sec 4.4.5).

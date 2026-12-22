@@ -132,6 +132,7 @@ jobs:
           -DIDEMIP_ENABLE_DHCP4_RAPID_COMMIT=OFF
           -DIDEMIP_ENABLE_DHCP4_FQDN=OFF
           -DIDEMIP_ENABLE_ND6_RA_FLAGS=OFF
+          -DIDEMIP_ENABLE_DHCP4_FORCERENEW=OFF
 
       - name: Build
         run: cmake --build build

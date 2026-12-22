@@ -90,10 +90,11 @@ option(IDEMIP_ENABLE_TCP_FASTOPEN "RFC 7413 TCP Fast Open, which the application
 option(IDEMIP_ENABLE_DHCP4_RAPID_COMMIT "RFC 4039 Rapid Commit option for DHCPv4" ON)
 option(IDEMIP_ENABLE_DHCP4_FQDN "RFC 4702 Client FQDN option for DHCPv4" ON)
 option(IDEMIP_ENABLE_ND6_RA_FLAGS "RFC 5175 Router Advertisement flags option" ON)
+option(IDEMIP_ENABLE_DHCP4_FORCERENEW "RFC 3203 DHCPFORCERENEW with the RFC 6704 authentication" ON)
 set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA ND6_UNREACHABLE ND6_ENHANCED_DAD
                     ND6_SOURCE_ROUTER DHCP4_V6ONLY TCP_PRR IP4_IDENT ICMP_MULTIPART UDP_ZERO_CKSUM
                     TCP_EFF_MSS ND6_OPTIMISTIC_DAD TCP_RACK TCP_CUBIC TCP_HYSTART TCP_FASTOPEN DHCP4_RAPID_COMMIT
-                    DHCP4_FQDN ND6_RA_FLAGS)
+                    DHCP4_FQDN ND6_RA_FLAGS DHCP4_FORCERENEW)
 
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the
 # input does not set when. It is not a capability, because it parses no wire field. So it is not in
@@ -177,12 +178,13 @@ set(CMAKE_C_FLAGS "${IDEMIP_C_FLAGS}")
 
 set(IDEMIP_SOURCES "")
 # The base modules every build carries: the wire-integer accessors, the RFC 1071 checksum taken
-# over them, the FIPS 180-4 digest the keyed generators take, the epoch, and the readings taken onto
-# it. None of these sits behind a capability.
+# over them, the FIPS 180-4 digest the keyed generators take, the RFC 1321 digest an RFC names, the
+# epoch, and the readings taken onto it. None of these sits behind a capability.
 list(APPEND IDEMIP_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/common.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/checksum.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/sha256.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/md5.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/ms.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/clock.c")
 

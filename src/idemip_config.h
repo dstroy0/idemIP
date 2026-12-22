@@ -1507,6 +1507,18 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 
 /**
+ * @brief RFC 3203 DHCPFORCERENEW with the RFC 6704 authentication: 1 on, 0 off.
+ *
+ * RFC 6704 sec 3: "The Forcerenew message MUST be authenticated using either [RFC3118] or the proposed
+ * Forcerenew Nonce Authentication protocol." This client uses the second, whose key comes in the
+ * DHCPACK. The interface asks for it in IdemIpDhcp4Cfg::forcerenew. With 0, the client sends no option
+ * 145 and discards each DHCPFORCERENEW, and bind refuses a configuration that sets forcerenew.
+ */
+#ifndef IDEMIP_ENABLE_DHCP4_FORCERENEW
+#define IDEMIP_ENABLE_DHCP4_FORCERENEW 1
+#endif
+
+/**
  * @brief RFC 9937 Proportional Rate Reduction: 1 on, 0 off.
  *
  * RFC 9937 sec 5 states PRR as a modification to the RFC 6675 recovery, and "It is most accurate with
@@ -2487,10 +2499,12 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // or IDEMIP_DHCP4_ROUTE_MAX also raises this macro. RFC 4039 adds 8 octets to the context: the time of
 // the DHCPDISCOVER, from which the lease of a rapid DHCPACK runs. RFC 4702 adds the name of option 81
 // and 5 octets to the operand block: the two lengths of the name and the flags. The block holds pointers, so
-// its size is a multiple of 8 on a target with 8-octet pointers.
+// its size is a multiple of 8 on a target with 8-octet pointers. RFC 6704 adds 152 octets to the context:
+// the 16-octet nonce, the server that gave it, the last replay detection value, and the working set of md5.h.
 #define IDEMIP_DHCP4_FQDN_BYTES (IDEMIP_ENABLE_DHCP4_FQDN * IDEMIP_ROUND_UP(IDEMIP_DHCP4_FQDN_MAX + 5u, 8u))
 #ifndef IDEMIP_DHCP4_CTX_BYTES
-#define IDEMIP_DHCP4_CTX_BYTES (360u + (8u * IDEMIP_ENABLE_DHCP4_RAPID_COMMIT) + IDEMIP_DHCP4_FQDN_BYTES)
+#define IDEMIP_DHCP4_CTX_BYTES                                                                                         \
+    (360u + (8u * IDEMIP_ENABLE_DHCP4_RAPID_COMMIT) + (152u * IDEMIP_ENABLE_DHCP4_FORCERENEW) + IDEMIP_DHCP4_FQDN_BYTES)
 #endif
 #define IDEMIP_DHCP4_BORROW (IDEMIP_DHCP4_CTX_BYTES)
 

@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-158 documents.
+164 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -39,6 +39,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [1188](rfc1188.txt) | A Proposed Standard for the Transmission of IP Datagrams over FDDI Networks |
 | [1191](rfc1191.txt) | Path MTU Discovery |
 | [1213](rfc1213.txt) | Management Information Base for Network Management of TCP/IP-based internets: MIB-II |
+| [1321](rfc1321.txt) | The MD5 Message-Digest Algorithm |
 | [1337](rfc1337.txt) | TIME-WAIT Assassination Hazards in TCP |
 | [1533](rfc1533.txt) | DHCP Options and BOOTP Vendor Extensions |
 | [1542](rfc1542.txt) | Clarifications and Extensions for the Bootstrap Protocol |
@@ -47,11 +48,13 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [1918](rfc1918.txt) | Address Allocation for Private Internets |
 | [2011](rfc2011.txt) | SNMPv2 Management Information Base for the Internet Protocol using SMIv2 |
 | [2018](rfc2018.txt) | TCP Selective Acknowledgment Options |
+| [2104](rfc2104.txt) | HMAC: Keyed-Hashing for Message Authentication |
 | [2113](rfc2113.txt) | IP Router Alert Option |
 | [2119](rfc2119.txt) | Key words for use in RFCs to Indicate Requirement Levels |
 | [2131](rfc2131.txt) | Dynamic Host Configuration Protocol |
 | [2132](rfc2132.txt) | DHCP Options and BOOTP Vendor Extensions |
 | [2181](rfc2181.txt) | Clarifications to the DNS Specification |
+| [2202](rfc2202.txt) | Test Cases for HMAC-MD5 and HMAC-SHA-1 |
 | [2236](rfc2236.txt) | Internet Group Management Protocol, Version 2 |
 | [2464](rfc2464.txt) | Transmission of IPv6 Packets over Ethernet Networks |
 | [2465](rfc2465.txt) | Management Information Base for IP Version 6: Textual Conventions and General Group |
@@ -67,8 +70,10 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [2883](rfc2883.txt) | An Extension to the Selective Acknowledgement (SACK) Option for TCP |
 | [3021](rfc3021.txt) | Using 31-Bit Prefixes on IPv4 Point-to-Point Links |
 | [3042](rfc3042.txt) | Enhancing TCP's Loss Recovery Using Limited Transmit |
+| [3118](rfc3118.txt) | Authentication for DHCP Messages |
 | [3128](rfc3128.txt) | Protection Against a Variant of the Tiny Fragment Attack |
 | [3168](rfc3168.txt) | The Addition of Explicit Congestion Notification (ECN) to IP |
+| [3203](rfc3203.txt) | DHCP reconfigure extension |
 | [3306](rfc3306.txt) | Unicast-Prefix-based IPv6 Multicast Addresses |
 | [3315](rfc3315.txt) | Dynamic Host Configuration Protocol for IPv6 (DHCPv6) |
 | [3376](rfc3376.txt) | Internet Group Management Protocol, Version 3 |
@@ -134,6 +139,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [6633](rfc6633.txt) | Deprecation of ICMP Source Quench Messages |
 | [6675](rfc6675.txt) | A Conservative Loss Recovery Algorithm Based on Selective Acknowledgment (SACK) for TCP |
 | [6691](rfc6691.txt) | TCP Options and Maximum Segment Size (MSS) |
+| [6704](rfc6704.txt) | Forcerenew Nonce Authentication |
 | [6724](rfc6724.txt) | Default Address Selection for Internet Protocol Version 6 (IPv6) |
 | [6842](rfc6842.txt) | Client Identifier Option in DHCP Server Replies |
 | [6864](rfc6864.txt) | Updated Specification of the IPv4 ID Field |

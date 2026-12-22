@@ -15,6 +15,7 @@
 
 #include "src/dhcp/dhcp4.h"
 #include "src/endian.h"
+#include "src/md5.h"
 
 EMBED_BEGIN_DECLS
 
@@ -50,6 +51,14 @@ typedef struct
     uint16_t secs; ///< the sec 2 'secs' field, seconds since acquisition began
 #if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
     embed_bool rapid; ///< a DHCPDISCOVER with option 80 went out, and no lease has followed it
+#endif
+#if IDEMIP_ENABLE_DHCP4_FORCERENEW
+    embed_bool nonce_due;    ///< the selected offer had option 145, so its DHCPACK must give a nonce
+    embed_bool nonce_held;   ///< the three members below are those of a DHCPACK
+    uint32_t nonce_server;   ///< the server that gave the nonce
+    embed_stored_u64 replay; ///< the last RFC 3118 replay detection value of that server
+    uint8_t nonce[IDEMIP_DHCP4_AUTH_VALUE_LEN];
+    uint32_t hash[IDEMIP_MD5_WORK_BYTES >> 2]; ///< the md5.h working set, zero between calls
 #endif
 } Dhcp4Ctx;
 
@@ -99,6 +108,8 @@ EMBED_STATIC_ASSERT((IDEMIP_DHCP4_OFF_CTX & (IDEMIP_ALIGN - 1u)) == 0u,
 #define DHCP4_HAS_V6ONLY 0x1000u
 #define DHCP4_HAS_RAPID_COMMIT 0x2000u
 #define DHCP4_HAS_FQDN 0x4000u
+#define DHCP4_HAS_AUTH 0x8000u
+#define DHCP4_HAS_NONCE_CAPABLE 0x10000u
 
 // RFC 3442: a route has "one octet describing the width of the subnet mask", at most 4 octets of the
 // subnet number, and the router's 4 octets.
@@ -155,7 +166,9 @@ typedef struct
     embed_bool have_default;
     uint8_t msg_type;
     uint8_t overload;
-    uint8_t fqdn_flags; ///< the first octet of option 81
+    uint8_t fqdn_flags;       ///< the first octet of option 81
+    embed_bool nonce_capable; ///< option 145 named HMAC-MD5
+    const uint8_t *auth;      ///< the data of option 90 in one instance of IDEMIP_DHCP4_AUTH_LEN octets, or NULL
 } Dhcp4Opts;
 
 // The option 55 codes this client asks for, which are the options input reads: RFC 2132 sec 3.3 the
@@ -166,12 +179,15 @@ typedef struct
 #define DHCP4_PARAM_BASE 5u
 #define DHCP4_PARAM_COUNT (DHCP4_PARAM_BASE + (uint32_t)IDEMIP_ENABLE_DHCP4_V6ONLY)
 
-// The widest option set any message carries: sec 9.6 the type, sec 9.10 the maximum message size,
-// sec 9.1 the requested address, sec 9.7 the server, sec 9.2 the lease, RFC 4039 sec 4 the rapid
-// commit, sec 9.8 the request list, and sec 3.2 the end.
-#define DHCP4_OPTS_MAX                                                                                                 \
-    (3u + 4u + 6u + 6u + 6u + (2u * IDEMIP_ENABLE_DHCP4_RAPID_COMMIT) + (2u + DHCP4_PARAM_COUNT) + 1u)
-EMBED_STATIC_ASSERT(IDEMIP_DHCP4_FIXED_LEN + DHCP4_OPTS_MAX <= IDEMIP_DHCP4_MSG_BOOTP_MIN,
+// The widest option set a message carries, which is that of the DHCPREQUEST out of SELECTING: sec 9.6 the
+// type, sec 9.10 the maximum message size, sec 9.1 the requested address, sec 9.7 the server, sec 9.2 the
+// lease, sec 9.8 the request list, and sec 3.2 the end. The 2 octets of RFC 4039 option 80 go in a
+// DHCPDISCOVER alone, which has no server and no requested address, so they add nothing here.
+#define DHCP4_OPTS_MAX (3u + 4u + 6u + 6u + 6u + (2u + DHCP4_PARAM_COUNT) + 1u)
+
+// The octets of RFC 6704 option 145, which only a client that asks for the DHCPFORCERENEW sends.
+#define DHCP4_NONCE_CAPABLE_SPAN 3u
+EMBED_STATIC_ASSERT(IDEMIP_DHCP4_FIXED_LEN + DHCP4_OPTS_MAX + DHCP4_NONCE_CAPABLE_SPAN <= IDEMIP_DHCP4_MSG_BOOTP_MIN,
                     "every option a client message carries fits the 300-octet minimal BOOTP header (RFC 1542 sec 2.1)");
 
 // The RFC 4361 sec 6.1 client identifier ahead of its DUID: the tag, the length, the type and the
@@ -263,9 +279,9 @@ static embed_bool dhcp4_timed(uint32_t seconds)
 static uint32_t dhcp4_half_left(IdemIpMs now, IdemIpMs deadline, embed_bool timed)
 {
     // The two readings that leave no time are written because the caller passes whatever the machine
-    // holds, and neither is measured: this is called only out of the RENEWING and REBINDING backoff,
-    // where a deadline already reached has moved the machine on before the interval is asked for, and
-    // a lease naming no duration never put the machine in either state.
+    // holds. A deadline already reached is not measured: this is called only out of the RENEWING and
+    // REBINDING backoff, where that deadline has moved the machine on. A lease with no duration gets
+    // here only when a DHCPFORCERENEW starts its renewal, and it then waits the minimum.
     IdemIpMs left = 0;
     if (timed && !dhcp4_due(now, deadline)) // GCOVR_EXCL_BR_LINE
     {
@@ -363,6 +379,11 @@ static void dhcp4_halt(uint8_t *work)
     ctx->t2_s = 0u;
 #if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
     ctx->rapid = EMBED_FALSE;
+#endif
+#if IDEMIP_ENABLE_DHCP4_FORCERENEW
+    ctx->nonce_due = EMBED_FALSE;
+    ctx->nonce_held = EMBED_FALSE;
+    mmgr_buf_zero(ctx->nonce, sizeof ctx->nonce);
 #endif
     dhcp4_publish(work);
 }
@@ -500,6 +521,12 @@ static uint32_t dhcp4_bit(uint8_t code)
     case IDEMIP_DHCP4_OPT_FQDN:
         return DHCP4_HAS_FQDN;
 #endif
+#if IDEMIP_ENABLE_DHCP4_FORCERENEW
+    case IDEMIP_DHCP4_OPT_AUTH:
+        return DHCP4_HAS_AUTH;
+    case IDEMIP_DHCP4_OPT_NONCE_CAPABLE:
+        return DHCP4_HAS_NONCE_CAPABLE;
+#endif
     default:
         return 0u;
     }
@@ -620,6 +647,16 @@ static void dhcp4_octet(Dhcp4Opts *o, uint8_t code, uint8_t octet)
         dhcp4_fold_fqdn(o, octet);
         break;
 #endif
+#if IDEMIP_ENABLE_DHCP4_FORCERENEW
+    case IDEMIP_DHCP4_OPT_AUTH: // dhcp4_walk keeps the place of the option and not its octets
+        break;
+    case IDEMIP_DHCP4_OPT_NONCE_CAPABLE: // RFC 6704 sec 3.1.1: "a sequence of algorithms"
+        if (octet == IDEMIP_DHCP4_AUTH_HMAC_MD5)
+        {
+            o->nonce_capable = EMBED_TRUE;
+        }
+        break;
+#endif
     default: // IDEMIP_DHCP4_OPT_ROUTES, the one code left that dhcp4_bit names
         dhcp4_fold_route(o, octet);
         break;
@@ -658,8 +695,16 @@ static embed_bool dhcp4_walk(const uint8_t *base, size_t bytes, Dhcp4Opts *o, em
         const uint32_t bit = dhcp4_bit(code);
         if ((bit != 0u) && (options_field || (code != IDEMIP_DHCP4_OPT_OVERLOAD)))
         {
-            o->has |= bit;
             const uint8_t *const v = base + i + 2u;
+#if IDEMIP_ENABLE_DHCP4_FORCERENEW
+            // The digest in option 90 is over the message, so the option must lie in one place in it.
+            if (code == IDEMIP_DHCP4_OPT_AUTH)
+            {
+                const embed_bool first = (o->has & DHCP4_HAS_AUTH) == 0u;
+                o->auth = (first && (olen == IDEMIP_DHCP4_AUTH_LEN)) ? v : NULL;
+            }
+#endif
+            o->has |= bit;
             for (size_t k = 0; k < olen; k++)
             {
                 dhcp4_octet(o, code, v[k]);
@@ -835,6 +880,60 @@ static void dhcp4_adopt(uint8_t *work, const Dhcp4Opts *o)
 #endif
 }
 
+#if IDEMIP_ENABLE_DHCP4_FORCERENEW
+// Whether the message has an option 90 of the RFC 6704 sec 3.1.2 protocol with a value of type @p type.
+static embed_bool dhcp4_auth_is(const Dhcp4Opts *o, uint8_t type)
+{
+    const uint8_t *const auth = o->auth;
+    return ((auth != NULL) && (auth[IDEMIP_DHCP4_AUTH_OFF_PROTOCOL] == IDEMIP_DHCP4_AUTH_PROTOCOL_KEY) &&
+            (auth[IDEMIP_DHCP4_AUTH_OFF_ALGORITHM] == IDEMIP_DHCP4_AUTH_HMAC_MD5) &&
+            (auth[IDEMIP_DHCP4_AUTH_OFF_RDM] == IDEMIP_DHCP4_AUTH_RDM_COUNTER) &&
+            (auth[IDEMIP_DHCP4_AUTH_OFF_TYPE] == type))
+               ? EMBED_TRUE
+               : EMBED_FALSE;
+}
+
+// The 64-bit replay detection value of option 90.
+static uint64_t dhcp4_replay(const Dhcp4Opts *o)
+{
+    return EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = o->auth + IDEMIP_DHCP4_AUTH_OFF_REPLAY,
+                      .width = MMGR_ENDIAN_64);
+}
+
+// Whether the replay detection value of option 90 is past the last one. RFC 3118 sec 2: "If the RDM field
+// contains 0x00, the replay detection field MUST be set to the value of a monotonically increasing
+// counter."
+static embed_bool dhcp4_replay_ok(const Dhcp4Ctx *ctx, const Dhcp4Opts *o)
+{
+    const uint64_t last = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->replay);
+    return (dhcp4_replay(o) > last) ? EMBED_TRUE : EMBED_FALSE;
+}
+
+// RFC 6704 sec 3.1.4: "The client MUST record the Forcerenew Nonce from any valid ACK it receives, if the ACK
+// contains one." Sec 3.1.3 has a server leave the nonce out of the answer to a renewal, so a DHCPACK
+// without one keeps the nonce that the client holds. The nonce is for "authenticating subsequent
+// Forcerenew messages from that server", so the DHCPACK of another server drops it. A counter that did
+// not move past the last one of the same server makes the option a replay.
+static void dhcp4_nonce(Dhcp4Ctx *ctx, const Dhcp4Opts *o)
+{
+    ctx->nonce_due = EMBED_FALSE;
+    if (ctx->nonce_server != ctx->server_id)
+    {
+        ctx->nonce_held = EMBED_FALSE;
+    }
+    if (!ctx->cfg->forcerenew || !dhcp4_auth_is(o, IDEMIP_DHCP4_AUTH_TYPE_NONCE) ||
+        (ctx->nonce_held && !dhcp4_replay_ok(ctx, o)))
+    {
+        return;
+    }
+    ctx->nonce_held = EMBED_TRUE;
+    ctx->nonce_server = ctx->server_id;
+    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->replay, .count = dhcp4_replay(o));
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = ctx->nonce, .at = o->auth + IDEMIP_DHCP4_AUTH_OFF_VALUE,
+               .size = sizeof ctx->nonce);
+}
+#endif
+
 // The lease a DHCPACK carried, and the sec 4.4.5 times over it. T1 and T2 default to "(0.5 *
 // duration_of_lease)" and "(0.875 * duration_of_lease)", both exact as shifts, and sec 4.4.5 requires
 // "T1 MUST be earlier than T2, which, in turn, MUST be earlier than the time at which the client's
@@ -891,6 +990,9 @@ static void dhcp4_lease(uint8_t *work, const Dhcp4Opts *o, const uint8_t *msg)
     ctx->retries = 0u;
 #if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
     ctx->rapid = EMBED_FALSE;
+#endif
+#if IDEMIP_ENABLE_DHCP4_FORCERENEW
+    dhcp4_nonce(ctx, o);
 #endif
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->retry_ms,
                .count = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms));
@@ -960,6 +1062,9 @@ static embed_bool dhcp4_offer(uint8_t *work, const Dhcp4Opts *o, const uint8_t *
         ctx->lease_s = o->lease_s; // sec 9.2: the lease "it is willing to offer"
     }
     ctx->offered_ip = idemip_rd32(msg + IDEMIP_DHCP4_MSG_OFF_YIADDR);
+#if IDEMIP_ENABLE_DHCP4_FORCERENEW
+    ctx->nonce_due = ctx->cfg->forcerenew && o->nonce_capable;
+#endif
     // Figure 5: "Select offer/send DHCPREQUEST" moves SELECTING to REQUESTING.
     ctx->state = IDEMIP_DHCP4_REQUESTING;
     ctx->retries = 0u;
@@ -999,6 +1104,82 @@ static embed_bool dhcp4_rapid_ack(uint8_t *work, const Dhcp4Opts *o, const uint8
 }
 #endif
 
+#if IDEMIP_ENABLE_DHCP4_FORCERENEW
+// Whether RFC 6704 sec 3.1.4 refuses a DHCPACK: "If the server has indicated capability for Forcerenew Nonce
+// Authentication protocol in the DHCP OFFER and the subsequent ACK received by the client while in the
+// selecting state omits a valid DHCP authentication option for the Forcerenew Nonce Authentication
+// protocol, the client MUST discard the message and return to the INIT state." A rapid DHCPACK can come
+// from a server that is not the one that offered, and that server has indicated nothing.
+static embed_bool dhcp4_nonce_missing(const Dhcp4Ctx *ctx, const Dhcp4Opts *o)
+{
+    if (!ctx->nonce_due || dhcp4_auth_is(o, IDEMIP_DHCP4_AUTH_TYPE_NONCE))
+    {
+        return EMBED_FALSE;
+    }
+#if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
+    if (dhcp4_is_rapid(ctx, o) && (o->server_id != ctx->server_id))
+    {
+        return EMBED_FALSE;
+    }
+#endif
+    return EMBED_TRUE;
+}
+
+// Whether the digest in option 90 is that of the message. RFC 6704 sec 3.1.4: the client computes the HMAC-MD5
+// "over the DHCP Forcerenew message (after setting the HMAC-MD5 field in the Authentication option to
+// zero), using the Forcerenew Nonce received from the server." RFC 3118 sec 3: "a DHCP relay agent may
+// alter the values of the 'giaddr' and 'hops' fields in the DHCP message, the contents of those two fields
+// MUST be set to zero for the computation". The message is the caller's, so the zeros come from here. The
+// compare reads each octet, so its time does not show where the first difference is.
+static embed_bool dhcp4_digest_ok(Dhcp4Ctx *ctx, const Dhcp4Opts *o, const uint8_t *msg, size_t len)
+{
+    static const uint8_t zeros[IDEMIP_DHCP4_AUTH_VALUE_LEN] = {0u};
+    uint8_t *const hash = (uint8_t *)(void *)ctx->hash;
+    const uint8_t *const digest = o->auth + IDEMIP_DHCP4_AUTH_OFF_VALUE;
+    const uint8_t *const behind = digest + IDEMIP_DHCP4_AUTH_VALUE_LEN;
+    md5.hmac_begin(hash, ctx->nonce, sizeof ctx->nonce);
+    md5.take(hash, msg, IDEMIP_DHCP4_MSG_OFF_HOPS);
+    md5.take(hash, zeros, IDEMIP_DHCP4_MSG_OFF_XID - IDEMIP_DHCP4_MSG_OFF_HOPS);
+    md5.take(hash, msg + IDEMIP_DHCP4_MSG_OFF_XID, IDEMIP_DHCP4_MSG_OFF_GIADDR - IDEMIP_DHCP4_MSG_OFF_XID);
+    md5.take(hash, zeros, IDEMIP_DHCP4_MSG_OFF_CHADDR - IDEMIP_DHCP4_MSG_OFF_GIADDR);
+    // Explicit casts widen each distance: option 90 is behind 'giaddr' and in the message, so none is negative.
+    md5.take(hash, msg + IDEMIP_DHCP4_MSG_OFF_CHADDR, (size_t)(digest - msg) - IDEMIP_DHCP4_MSG_OFF_CHADDR);
+    md5.take(hash, zeros, IDEMIP_DHCP4_AUTH_VALUE_LEN);
+    md5.take(hash, behind, len - (size_t)(behind - msg));
+    const uint8_t *const want = md5.hmac_finish(hash);
+    uint32_t differ = 0u;
+    for (size_t at = 0u; at < IDEMIP_DHCP4_AUTH_VALUE_LEN; at++)
+    {
+        differ |= (uint32_t)want[at] ^ (uint32_t)digest[at];
+    }
+    md5.wipe(hash);
+    return (differ == 0u) ? EMBED_TRUE : EMBED_FALSE;
+}
+
+// RFC 3203 sec 2.2: "Upon receipt of the unicast FORCERENEW message, the client will change its state to the
+// RENEW state, and will then try to renew its lease according to normal DHCP procedures." RFC 3118 sec 5.3
+// has the receiver check the replay detection value first and then the digest, and RFC 6704 sec 5: "FORCERENEW
+// messages failing the authentication should be silently discarded by the client." A machine holds a nonce
+// only with a lease. One with a DHCPRELEASE or a DHCPDECLINE to send gives the lease up and does not renew it.
+static embed_bool dhcp4_forcerenew(uint8_t *work, const Dhcp4Opts *o, const uint8_t *msg, size_t len)
+{
+    Dhcp4Ctx *ctx = DHCP4_CTX(work);
+    if (!DHCP4_IO(work)->input_args.unicast || !ctx->nonce_held ||
+        ((ctx->owed != 0u) && (ctx->owed != (uint8_t)IDEMIP_DHCP4_REQUEST)) ||
+        !dhcp4_auth_is(o, IDEMIP_DHCP4_AUTH_TYPE_DIGEST) || !dhcp4_replay_ok(ctx, o) ||
+        !dhcp4_digest_ok(ctx, o, msg, len))
+    {
+        return EMBED_FALSE;
+    }
+    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->replay, .count = dhcp4_replay(o));
+    ctx->state = IDEMIP_DHCP4_RENEWING;
+    ctx->sent = (uint8_t)IDEMIP_DHCP4_REQUEST;
+    ctx->retries = 0u;
+    ctx->owed = (uint8_t)IDEMIP_DHCP4_REQUEST;
+    return EMBED_TRUE;
+}
+#endif
+
 // Figure 5: a DHCPACK records the lease and sets T1 and T2 out of REQUESTING, REBOOTING, RENEWING and
 // REBINDING. sec 4.4.3's DHCPACK answering a DHCPINFORM carries no lease, so it sets the parameters
 // alone: "Once a DHCPACK message with an 'xid' field matching that in the client's DHCPINFORM message
@@ -1014,6 +1195,13 @@ static embed_bool dhcp4_ack(uint8_t *work, const Dhcp4Opts *o, const uint8_t *ms
         ctx->retries = 0u;
         return EMBED_TRUE;
     }
+#if IDEMIP_ENABLE_DHCP4_FORCERENEW
+    if (dhcp4_nonce_missing(ctx, o))
+    {
+        dhcp4_halt(work);
+        return EMBED_TRUE;
+    }
+#endif
 #if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
     if (dhcp4_is_rapid(ctx, o))
     {
@@ -1093,7 +1281,15 @@ static embed_bool dhcp4_take(uint8_t *work)
     {
         return EMBED_FALSE;
     }
-    if (idemip_rd32(msg + IDEMIP_DHCP4_MSG_OFF_XID) != ctx->xid)
+    const embed_bool ours = idemip_rd32(msg + IDEMIP_DHCP4_MSG_OFF_XID) == ctx->xid;
+#if IDEMIP_ENABLE_DHCP4_FORCERENEW
+    // A DHCPFORCERENEW answers no request, so RFC 3203 gives it no 'xid' to match. The digest proves its sender,
+    // and only a machine that holds a nonce can check one.
+    const embed_bool readable = ours || ctx->nonce_held;
+#else
+    const embed_bool readable = ours;
+#endif
+    if (!readable)
     {
         return EMBED_FALSE;
     }
@@ -1114,6 +1310,17 @@ static embed_bool dhcp4_take(uint8_t *work)
     {
         return EMBED_FALSE; // sec 4.1: the type is an option, and a message without one says nothing
     }
+#if IDEMIP_ENABLE_DHCP4_FORCERENEW
+    if (o.msg_type == (uint8_t)IDEMIP_DHCP4_FORCERENEW)
+    {
+        io->msg_type = o.msg_type;
+        return dhcp4_forcerenew(work, &o, msg, io->input_args.len);
+    }
+    if (!ours)
+    {
+        return EMBED_FALSE;
+    }
+#endif
     io->msg_type = o.msg_type;
     switch (o.msg_type)
     {
@@ -1213,6 +1420,9 @@ static size_t dhcp4_need(const IdemIpDhcp4Cfg *cfg)
 #endif
 #if IDEMIP_ENABLE_DHCP4_FQDN
     widest += dhcp4_fqdn_span(cfg);
+#endif
+#if IDEMIP_ENABLE_DHCP4_FORCERENEW
+    widest += cfg->forcerenew ? DHCP4_NONCE_CAPABLE_SPAN : 0u;
 #endif
     (void)cfg;
     return (widest > IDEMIP_DHCP4_MSG_BOOTP_MIN) ? widest : IDEMIP_DHCP4_MSG_BOOTP_MIN;
@@ -1356,6 +1566,13 @@ static void dhcp4_write(uint8_t *work)
         out[at] = IDEMIP_DHCP4_OPT_RAPID_COMMIT;
         out[at + 1u] = 0u;
         at += 2u;
+    }
+#endif
+#if IDEMIP_ENABLE_DHCP4_FORCERENEW
+    // RFC 6704 sec 3.1.4: the client includes option 145 "in all DHCP Discover and Request messages".
+    if (cfg->forcerenew && ((type == (uint8_t)IDEMIP_DHCP4_DISCOVER) || (type == (uint8_t)IDEMIP_DHCP4_REQUEST)))
+    {
+        at = dhcp4_opt_u8(out, at, IDEMIP_DHCP4_OPT_NONCE_CAPABLE, IDEMIP_DHCP4_AUTH_HMAC_MD5);
     }
 #endif
     if (want_hints)
@@ -1628,6 +1845,13 @@ void idemip_dhcp4_bind(uint8_t *work)
 #if !IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
     // A build without RFC 4039 cannot send option 80, so a configuration that asks for it is refused.
     if (cfg->rapid_commit)
+    {
+        return;
+    }
+#endif
+#if !IDEMIP_ENABLE_DHCP4_FORCERENEW
+    // A build without RFC 6704 cannot check a DHCPFORCERENEW, so a configuration that asks for one is refused.
+    if (cfg->forcerenew)
     {
         return;
     }

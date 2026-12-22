@@ -155,6 +155,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_TCP_CUBIC`          | ON      | CUBIC for Fast and Long-Distance Networks (RFC 9438)                                                                                                                  |
 | `IDEMIP_ENABLE_TCP_HYSTART`        | ON      | HyStart++: Modified Slow Start for TCP (RFC 9406)                                                                                                                     |
 | `IDEMIP_ENABLE_ND6_RA_FLAGS`       | ON      | IPv6 Router Advertisement Flags Option (RFC 5175)                                                                                                                     |
+| `IDEMIP_ENABLE_DHCP4_FORCERENEW`   | ON      | DHCP reconfigure extension (RFC 3203) with Forcerenew Nonce Authentication (RFC 6704)                                                                                 |
 | `IDEMIP_ENABLE_DHCP4_FQDN`         | ON      | The Dynamic Host Configuration Protocol (DHCP) Client Fully Qualified Domain Name (FQDN) Option (RFC 4702)                                                            |
 | `IDEMIP_ENABLE_DHCP4_RAPID_COMMIT` | ON      | Rapid Commit Option for the Dynamic Host Configuration Protocol version 4 (DHCPv4) (RFC 4039)                                                                         |
 | `IDEMIP_ENABLE_TCP_FASTOPEN`       | ON      | TCP Fast Open (RFC 7413)                                                                                                                                              |
@@ -197,7 +198,8 @@ lightweight model) over IGMPv2 (RFC 2236), and DHCP (RFC 2131) with Node-specifi
 Identifiers for Dynamic Host Configuration Protocol Version Four (DHCPv4) (RFC 4361), the Client
 Identifier Option in DHCP Server Replies (RFC 6842), the Rapid Commit Option for the Dynamic Host
 Configuration Protocol version 4 (DHCPv4) (RFC 4039), The Dynamic Host Configuration Protocol (DHCP)
-Client Fully Qualified Domain Name (FQDN) Option (RFC 4702) and the IPv6-Only Preferred Option for DHCPv4
+Client Fully Qualified Domain Name (FQDN) Option (RFC 4702), the DHCP reconfigure extension (RFC 3203) with Forcerenew Nonce Authentication
+(RFC 6704) and the IPv6-Only Preferred Option for DHCPv4
 (RFC 8925).
 
 **IPv6.** The header and its extension chain (RFC 8200 sec 3), addresses (RFC 4291 sec 2) with the

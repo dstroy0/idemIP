@@ -20,6 +20,7 @@
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
 #include "src/dhcp/dhcp4.h"
+#include "src/md5.h"
 
 #include "support/borrows.h"
 #include <unity.h>
@@ -3259,5 +3260,386 @@ void test_a_name_past_its_bound_reports_its_length_alone(void)
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP4_FQDN_E, IDEMIP_DHCP4_IO(work_a)->fqdn_flags);
     TEST_ASSERT_EQUAL_UINT16(300u, IDEMIP_DHCP4_IO(work_a)->fqdn_total);
     TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_DHCP4_IO(work_a)->fqdn_len);
+}
+#endif
+
+// --- RFC 3203 and RFC 6704, the DHCPFORCERENEW ----------------------------------
+
+static const IdemIpDhcp4Cfg g_cfg_renew = {.chaddr = g_mac_a,
+                                           .duid = g_duid,
+                                           .iaid = IAID_A,
+                                           .duid_len = (uint16_t)sizeof g_duid,
+                                           .netif = 0u,
+                                           .htype = 1u,
+                                           .hlen = 6u,
+                                           .forcerenew = EMBED_TRUE};
+
+// A build without RFC 6704 cannot check a DHCPFORCERENEW, so it refuses a configuration that asks for one.
+void test_bind_takes_forcerenew_with_rfc_6704_alone(void)
+{
+    IDEMIP_DHCP4_IO(work_a)->bind_args.cfg = &g_cfg_renew;
+    Dhcp4.bind(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_DHCP4_FORCERENEW ? IDEMIP_OK : IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status);
+}
+
+#if IDEMIP_ENABLE_DHCP4_FORCERENEW
+#define IP_SERVER2 0xC0A801FDu
+#define XID_SERVER 0x0BADF00Du // a DHCPFORCERENEW carries an 'xid' of the server
+
+static const uint8_t g_nonce[16] = {0x10, 0x21, 0x32, 0x43, 0x54, 0x65, 0x76, 0x87,
+                                    0x98, 0xA9, 0xBA, 0xCB, 0xDC, 0xED, 0xFE, 0x0F};
+static const uint8_t g_nonce2[16] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+                                     0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10};
+static const uint8_t g_capable[1] = {IDEMIP_DHCP4_AUTH_HMAC_MD5};
+
+// The data of option 90, RFC 6704 sec 3.1.2, for a counter below 256.
+static uint8_t g_auth[IDEMIP_DHCP4_AUTH_LEN];
+
+static void auth_fill(uint8_t type, uint8_t replay, const uint8_t *value)
+{
+    mmgr_buf_zero(g_auth, sizeof g_auth);
+    g_auth[IDEMIP_DHCP4_AUTH_OFF_PROTOCOL] = IDEMIP_DHCP4_AUTH_PROTOCOL_KEY;
+    g_auth[IDEMIP_DHCP4_AUTH_OFF_ALGORITHM] = IDEMIP_DHCP4_AUTH_HMAC_MD5;
+    g_auth[IDEMIP_DHCP4_AUTH_OFF_REPLAY + 7u] = replay;
+    g_auth[IDEMIP_DHCP4_AUTH_OFF_TYPE] = type;
+    if (value != NULL)
+    {
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = g_auth + IDEMIP_DHCP4_AUTH_OFF_VALUE, .at = value, .size = 16u);
+    }
+}
+
+static void renew_to_selecting(const IdemIpDhcp4Cfg *cfg)
+{
+    bind_ok(work_a, cfg);
+    start_at(work_a, 0u, 0u);
+    tick_at(work_a, 1000u, 0u);
+    build_ok(work_a);
+}
+
+// A DHCPOFFER, with the @p len octets at @p capable as option 145 when there are some.
+static void renew_offer_in(const uint8_t *capable, uint8_t len)
+{
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_LEASE_TIME, 3600u);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    if (len != 0u)
+    {
+        msg_opt(IDEMIP_DHCP4_OPT_NONCE_CAPABLE, len, capable);
+    }
+    msg_end();
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_REQUESTING, IDEMIP_DHCP4_IO(work_a)->state);
+    build_ok(work_a);
+}
+
+// A DHCPACK of @p server, with g_auth as option 90 when @p auth_len is not zero.
+static void renew_ack_in(uint32_t server, uint32_t lease_s, uint8_t auth_len)
+{
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_ACK, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_LEASE_TIME, lease_s);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, server);
+    if (auth_len != 0u)
+    {
+        msg_opt(IDEMIP_DHCP4_OPT_AUTH, auth_len, g_auth);
+    }
+    msg_end();
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+}
+
+// BOUND, with g_nonce from IP_SERVER at counter 5 and a lease of @p lease_s seconds from 1000 ms.
+static void renew_to_bound(uint32_t lease_s)
+{
+    renew_to_selecting(&g_cfg_renew);
+    renew_offer_in(g_capable, sizeof g_capable);
+    auth_fill(IDEMIP_DHCP4_AUTH_TYPE_NONCE, 5u, g_nonce);
+    renew_ack_in(IP_SERVER, lease_s, sizeof g_auth);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_BOUND, IDEMIP_DHCP4_IO(work_a)->state);
+}
+
+// A DHCPFORCERENEW in g_msg, signed under @p nonce as RFC 6704 sec 3.1.3 has the server do it.
+static uint8_t *force_begin(uint8_t replay, const uint8_t *nonce)
+{
+    static uint32_t hash_words[IDEMIP_MD5_WORK_BYTES / 4u];
+    uint8_t *const hash = (uint8_t *)(void *)hash_words;
+    msg_begin(XID_SERVER, 0u, (uint8_t)IDEMIP_DHCP4_FORCERENEW, g_mac_a);
+    auth_fill(IDEMIP_DHCP4_AUTH_TYPE_DIGEST, replay, NULL);
+    uint8_t *const digest = g_msg + g_msg_at + 2u + IDEMIP_DHCP4_AUTH_OFF_VALUE;
+    msg_opt(IDEMIP_DHCP4_OPT_AUTH, sizeof g_auth, g_auth);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_end();
+    md5.hmac_begin(hash, nonce, 16u);
+    md5.take(hash, g_msg, g_msg_len);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = digest, .at = md5.hmac_finish(hash), .size = 16u);
+    return digest;
+}
+
+static void force_feed(IdemIpStatus status, IdemIpDhcp4State state, const char *why)
+{
+    IDEMIP_DHCP4_IO(work_a)->input_args.unicast = EMBED_TRUE;
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(status, IDEMIP_DHCP4_IO(work_a)->status, why);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(state, IDEMIP_DHCP4_IO(work_a)->state, why);
+}
+
+static embed_bool sends_capable(void)
+{
+    uint8_t len = 0u;
+    const uint8_t *const option = opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_NONCE_CAPABLE, &len);
+    return (option != NULL && len == 1u && option[0] == IDEMIP_DHCP4_AUTH_HMAC_MD5) ? EMBED_TRUE : EMBED_FALSE;
+}
+
+// RFC 6704 sec 3.1.4: the client includes option 145 "in all DHCP Discover and Request messages". No other message, and
+// no message of a client that is not configured for it, carries the option.
+void test_the_discover_and_the_request_carry_option_145(void)
+{
+    renew_to_selecting(&g_cfg_renew);
+    TEST_ASSERT_TRUE(sends_capable());
+    renew_offer_in(g_capable, sizeof g_capable);
+    TEST_ASSERT_TRUE(sends_capable());
+    auth_fill(IDEMIP_DHCP4_AUTH_TYPE_NONCE, 5u, g_nonce);
+    renew_ack_in(IP_SERVER, 3600u, sizeof g_auth);
+    Dhcp4.release(work_a);
+    build_ok(work_a);
+    TEST_ASSERT_NULL(opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_NONCE_CAPABLE, NULL));
+
+    Dhcp4.clear(work_a);
+    to_selecting(work_a);
+    TEST_ASSERT_NULL(opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_NONCE_CAPABLE, NULL));
+}
+
+// RFC 3203 sec 2.2: the client "will change its state to the RENEW state, and will then try to renew its lease". The
+// DHCPREQUEST is the unicast one of T1. A relay can change 'hops' and 'giaddr', and RFC 3118 sec 3 hashes them as zero.
+// The answer to the renewal has no nonce, so the first one stays good, and its counter must rise.
+void test_a_signed_forcerenew_starts_a_renewal(void)
+{
+    renew_to_bound(3600u);
+    (void)force_begin(6u, g_nonce);
+    g_msg[IDEMIP_DHCP4_MSG_OFF_HOPS] = 1u;
+    put32(g_msg + IDEMIP_DHCP4_MSG_OFF_GIADDR, IP_ROUTER);
+    force_feed(IDEMIP_OK, IDEMIP_DHCP4_RENEWING, "a signed DHCPFORCERENEW was refused");
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_FORCERENEW, IDEMIP_DHCP4_IO(work_a)->msg_type);
+    build_ok(work_a);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_REQUEST, IDEMIP_DHCP4_IO(work_a)->msg_type);
+    TEST_ASSERT_EQUAL_HEX32(IP_SERVER, IDEMIP_DHCP4_IO(work_a)->dst);
+    TEST_ASSERT_EQUAL_HEX32(IP_OFFER, get32(g_out + IDEMIP_DHCP4_MSG_OFF_CIADDR));
+    TEST_ASSERT_TRUE(sends_capable());
+
+    renew_ack_in(IP_SERVER, 3600u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_BOUND, IDEMIP_DHCP4_IO(work_a)->state);
+    (void)force_begin(6u, g_nonce);
+    force_feed(IDEMIP_ERR, IDEMIP_DHCP4_BOUND, "a replayed DHCPFORCERENEW was taken");
+    (void)force_begin(7u, g_nonce);
+    force_feed(IDEMIP_OK, IDEMIP_DHCP4_RENEWING, "the nonce did not outlast a renewal");
+}
+
+// RFC 6704 sec 5: "FORCERENEW messages failing the authentication should be silently discarded by the client." RFC 3203
+// sec 2.2 discards one that is not unicast. Each of these leaves the lease as it was.
+void test_a_forcerenew_that_fails_a_check_is_discarded(void)
+{
+    renew_to_bound(3600u);
+    (void)force_begin(6u, g_nonce);
+    IDEMIP_DHCP4_IO(work_a)->input_args.unicast = EMBED_FALSE;
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status, "one that was not unicast was taken");
+
+    for (size_t at = 0u; at < 16u; at++)
+    {
+        force_begin(6u, g_nonce)[at] ^= 0x01u;
+        force_feed(IDEMIP_ERR, IDEMIP_DHCP4_BOUND, "a wrong digest was taken");
+    }
+    (void)force_begin(6u, g_nonce2);
+    force_feed(IDEMIP_ERR, IDEMIP_DHCP4_BOUND, "another key was taken");
+    (void)force_begin(6u, g_nonce);
+    g_msg[g_msg_len - 1u] ^= 0x01u;
+    force_feed(IDEMIP_ERR, IDEMIP_DHCP4_BOUND, "a message changed behind its digest was taken");
+    (void)force_begin(5u, g_nonce);
+    force_feed(IDEMIP_ERR, IDEMIP_DHCP4_BOUND, "the counter of the DHCPACK was taken again");
+
+    msg_begin(XID_A, 0u, (uint8_t)IDEMIP_DHCP4_FORCERENEW, g_mac_a);
+    msg_end();
+    force_feed(IDEMIP_ERR, IDEMIP_DHCP4_BOUND, "one with no option 90 was taken");
+
+    // The same octets in two instances give no one place for the digest.
+    auth_fill(IDEMIP_DHCP4_AUTH_TYPE_DIGEST, 6u, g_nonce);
+    msg_begin(XID_A, 0u, (uint8_t)IDEMIP_DHCP4_FORCERENEW, g_mac_a);
+    msg_opt(IDEMIP_DHCP4_OPT_AUTH, sizeof g_auth, g_auth);
+    msg_opt(IDEMIP_DHCP4_OPT_AUTH, sizeof g_auth, g_auth);
+    msg_end();
+    g_msg_len = g_msg_at;
+    force_feed(IDEMIP_ERR, IDEMIP_DHCP4_BOUND, "one with two options 90 was taken");
+
+    // A held nonce lets a foreign 'xid' as far as the type, and no other type goes further.
+    msg_begin(XID_SERVER, IP_OFFER, (uint8_t)IDEMIP_DHCP4_NAK, g_mac_a);
+    msg_end();
+    force_feed(IDEMIP_ERR, IDEMIP_DHCP4_BOUND, "a DHCPNAK with a foreign 'xid' was read");
+
+    (void)force_begin(6u, g_nonce);
+    force_feed(IDEMIP_OK, IDEMIP_DHCP4_RENEWING, "the refused messages changed the machine");
+}
+
+// A client that did not ask for it takes no nonce, and a client with no lease holds none. Both discard the message.
+void test_a_forcerenew_with_no_nonce_held_is_discarded(void)
+{
+    to_selecting(work_a);
+    renew_offer_in(g_capable, sizeof g_capable);
+    auth_fill(IDEMIP_DHCP4_AUTH_TYPE_NONCE, 5u, g_nonce);
+    renew_ack_in(IP_SERVER, 3600u, sizeof g_auth);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_BOUND, IDEMIP_DHCP4_IO(work_a)->state);
+    (void)force_begin(6u, g_nonce);
+    put32(g_msg + IDEMIP_DHCP4_MSG_OFF_XID, XID_A);
+    force_feed(IDEMIP_ERR, IDEMIP_DHCP4_BOUND, "a client that did not ask was renewed");
+
+    Dhcp4.clear(work_a);
+    renew_to_bound(3600u);
+    Dhcp4.stop(work_a);
+    (void)force_begin(6u, g_nonce);
+    force_feed(IDEMIP_ERR, IDEMIP_DHCP4_INIT, "a machine with no lease was renewed");
+}
+
+// A machine that has a DHCPRELEASE to send gives the lease up, so it does not renew it.
+void test_a_forcerenew_does_not_replace_an_owed_release(void)
+{
+    renew_to_bound(3600u);
+    Dhcp4.release(work_a);
+    (void)force_begin(6u, g_nonce);
+    force_feed(IDEMIP_ERR, IDEMIP_DHCP4_BOUND, "a DHCPFORCERENEW replaced the DHCPRELEASE");
+    build_ok(work_a);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_RELEASE, IDEMIP_DHCP4_IO(work_a)->msg_type);
+}
+
+// In RENEWING the request goes out at once and not at the end of the wait. It also does with the request still to send.
+// In REBINDING it goes to the server once, and the next tick, past T2, broadcasts again.
+void test_a_forcerenew_in_renewing_and_in_rebinding_asks_at_once(void)
+{
+    renew_to_bound(3600u);
+    tick_at(work_a, 1801000u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_RENEWING, IDEMIP_DHCP4_IO(work_a)->state);
+    (void)force_begin(6u, g_nonce);
+    force_feed(IDEMIP_OK, IDEMIP_DHCP4_RENEWING, "one with a request to send was refused");
+    build_ok(work_a);
+    Dhcp4.build(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_DHCP4_IO(work_a)->status);
+    (void)force_begin(7u, g_nonce);
+    force_feed(IDEMIP_OK, IDEMIP_DHCP4_RENEWING, "one in RENEWING was refused");
+    build_ok(work_a);
+
+    tick_at(work_a, 3151000u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_REBINDING, IDEMIP_DHCP4_IO(work_a)->state);
+    build_ok(work_a);
+    (void)force_begin(8u, g_nonce);
+    force_feed(IDEMIP_OK, IDEMIP_DHCP4_RENEWING, "one in REBINDING was refused");
+    build_ok(work_a);
+    TEST_ASSERT_EQUAL_HEX32(IP_SERVER, IDEMIP_DHCP4_IO(work_a)->dst);
+    tick_at(work_a, 3151001u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_REBINDING, IDEMIP_DHCP4_IO(work_a)->state);
+}
+
+// An infinite lease has no T1, so a DHCPFORCERENEW is the only thing that renews it. RFC 2131 sec 4.4.5 gives the wait
+// its minimum of 60 seconds.
+void test_a_forcerenew_renews_an_infinite_lease(void)
+{
+    renew_to_bound(IDEMIP_DHCP4_TIME_INFINITE);
+    (void)force_begin(6u, g_nonce);
+    force_feed(IDEMIP_OK, IDEMIP_DHCP4_RENEWING, "an infinite lease was not renewed");
+    build_ok(work_a);
+    tick_at(work_a, 60999u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_DHCP4_IO(work_a)->status);
+    tick_at(work_a, 63000u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_RENEWING, IDEMIP_DHCP4_IO(work_a)->state);
+}
+
+// RFC 6704 sec 3.1.4: a DHCPACK that "omits a valid DHCP authentication option", from a server whose offer had option
+// 145, returns the client to INIT. Each row breaks one field of a good option, and the last leaves it out.
+void test_an_ack_without_the_nonce_its_offer_promised_returns_to_init(void)
+{
+    static const uint8_t field[4] = {IDEMIP_DHCP4_AUTH_OFF_PROTOCOL, IDEMIP_DHCP4_AUTH_OFF_ALGORITHM,
+                                     IDEMIP_DHCP4_AUTH_OFF_RDM, IDEMIP_DHCP4_AUTH_OFF_TYPE};
+    for (size_t i = 0u; i < 6u; i++)
+    {
+        Dhcp4.clear(work_a);
+        renew_to_selecting(&g_cfg_renew);
+        renew_offer_in(g_capable, sizeof g_capable);
+        auth_fill(IDEMIP_DHCP4_AUTH_TYPE_NONCE, 5u, g_nonce);
+        if (i < 4u)
+        {
+            g_auth[field[i]] = 9u;
+        }
+        renew_ack_in(IP_SERVER, 3600u, (i < 4u) ? (uint8_t)sizeof g_auth : ((i == 4u) ? 27u : 0u));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_INIT, IDEMIP_DHCP4_IO(work_a)->state);
+        TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_DHCP4_IO(work_a)->offered_ip);
+    }
+}
+
+// A server that offered no option 145, or one that does not name HMAC-MD5, promised no nonce. Its DHCPACK binds.
+void test_a_server_that_promised_no_nonce_binds_without_one(void)
+{
+    static const uint8_t other[2] = {2u, 3u};
+    for (uint8_t len = 0u; len <= 2u; len = (uint8_t)(len + 2u))
+    {
+        Dhcp4.clear(work_a);
+        renew_to_selecting(&g_cfg_renew);
+        renew_offer_in(other, len);
+        renew_ack_in(IP_SERVER, 3600u, 0u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_BOUND, IDEMIP_DHCP4_IO(work_a)->state);
+    }
+}
+
+// The nonce is for the messages of the server that gave it. A new nonce from that server replaces it when its counter
+// rose, and the DHCPACK of another server drops it.
+void test_the_nonce_follows_the_server_that_gave_it(void)
+{
+    renew_to_bound(3600u);
+    (void)force_begin(6u, g_nonce);
+    force_feed(IDEMIP_OK, IDEMIP_DHCP4_RENEWING, "the first nonce was refused");
+    build_ok(work_a);
+    auth_fill(IDEMIP_DHCP4_AUTH_TYPE_NONCE, 6u, g_nonce2);
+    renew_ack_in(IP_SERVER, 3600u, sizeof g_auth);
+    (void)force_begin(7u, g_nonce2);
+    force_feed(IDEMIP_ERR, IDEMIP_DHCP4_BOUND, "the nonce of a replayed option was recorded");
+
+    (void)force_begin(7u, g_nonce);
+    force_feed(IDEMIP_OK, IDEMIP_DHCP4_RENEWING, "a replayed option dropped the nonce");
+    build_ok(work_a);
+    auth_fill(IDEMIP_DHCP4_AUTH_TYPE_NONCE, 8u, g_nonce2);
+    renew_ack_in(IP_SERVER, 3600u, sizeof g_auth);
+    (void)force_begin(9u, g_nonce);
+    force_feed(IDEMIP_ERR, IDEMIP_DHCP4_BOUND, "the replaced nonce was used");
+    (void)force_begin(9u, g_nonce2);
+    force_feed(IDEMIP_OK, IDEMIP_DHCP4_RENEWING, "the new nonce was not recorded");
+    build_ok(work_a);
+
+    renew_ack_in(IP_SERVER2, 3600u, 0u);
+    (void)force_begin(10u, g_nonce2);
+    force_feed(IDEMIP_ERR, IDEMIP_DHCP4_BOUND, "the nonce of one server outlasted the lease of another");
+}
+#endif
+
+#if IDEMIP_ENABLE_DHCP4_FORCERENEW && IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
+// The offer of one server promised a nonce, and a rapid DHCPACK without one comes. From another server it binds,
+// because that server indicated nothing. From the server of the offer it returns the client to INIT.
+void test_a_rapid_ack_owes_a_nonce_only_to_the_server_that_offered(void)
+{
+    static const uint32_t server[2] = {IP_SERVER2, IP_SERVER};
+    static const IdemIpDhcp4State want[2] = {IDEMIP_DHCP4_BOUND, IDEMIP_DHCP4_INIT};
+    static IdemIpDhcp4Cfg cfg;
+    cfg = g_cfg_renew;
+    cfg.rapid_commit = EMBED_TRUE;
+    for (size_t i = 0u; i < 2u; i++)
+    {
+        Dhcp4.clear(work_a);
+        renew_to_selecting(&cfg);
+        renew_offer_in(g_capable, sizeof g_capable);
+        msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_ACK, g_mac_a);
+        g_msg[g_msg_at++] = IDEMIP_DHCP4_OPT_RAPID_COMMIT;
+        g_msg[g_msg_at++] = 0u;
+        msg_opt32(IDEMIP_DHCP4_OPT_LEASE_TIME, 3600u);
+        msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, server[i]);
+        msg_end();
+        feed(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+        TEST_ASSERT_EQUAL_INT(want[i], IDEMIP_DHCP4_IO(work_a)->state);
+    }
 }
 #endif
