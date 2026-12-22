@@ -254,6 +254,21 @@ typedef struct
 #define IDEMIP_TCP_CTL_CUBIC_EPOCH (1u << 14)
 
 /**
+ * @brief The values of @ref TcpPcbCtl::hystart_phase, where RFC 9406 HyStart++ stands.
+ *
+ * @var IDEMIP_TCP_HYSTART_OFF  HyStart++ does not run: cc_init has not started it, or a congestion
+ *                              event or the end of CSS ended it, so slow start is the one of RFC 5681
+ * @var IDEMIP_TCP_HYSTART_SLOW the standard slow start of RFC 9406 sec 4.2
+ * @var IDEMIP_TCP_HYSTART_CSS  sec 4.2 Conservative Slow Start
+ */
+#define IDEMIP_TCP_HYSTART_OFF 0u
+#define IDEMIP_TCP_HYSTART_SLOW 1u
+#define IDEMIP_TCP_HYSTART_CSS 2u
+
+/** @brief The infinity of an RFC 9406 minimum RTT that no sample has set. */
+#define IDEMIP_TCP_HYSTART_INFINITY 0xFFFFFFFFu
+
+/**
  * @brief The bits of @ref TcpPcbCtl::rack_seg_flags, RFC 8985 sec 5.2's per-segment variables.
  *
  * @var IDEMIP_TCP_RACK_SEG_USED    the slot holds a segment of the list
@@ -449,6 +464,19 @@ typedef struct
  * @var TcpPcbCtl::cubic_est_rem what the last increase of W_est left, in 1/(17 * cwnd) of an octet,
  *                               divided by 17
  * @var TcpPcbCtl::cubic_cwnd_rem what the last increase of cwnd left, in 1/cwnd of an octet
+ * @var TcpPcbCtl::hystart_window_end RFC 9406 sec 4.2 windowEnd: "When windowEnd is ACKed, the
+ *                               current round ends and windowEnd is set to SND.NXT."
+ * @var TcpPcbCtl::hystart_last_min_ms lastRoundMinRTT in milliseconds, or
+ *                               @ref IDEMIP_TCP_HYSTART_INFINITY
+ * @var TcpPcbCtl::hystart_cur_min_ms currentRoundMinRTT in milliseconds, or
+ *                               @ref IDEMIP_TCP_HYSTART_INFINITY
+ * @var TcpPcbCtl::hystart_css_base_ms cssBaselineMinRtt in milliseconds, the currentRoundMinRTT that
+ *                               started CSS
+ * @var TcpPcbCtl::hystart_phase an IDEMIP_TCP_HYSTART_ value
+ * @var TcpPcbCtl::hystart_samples rttSampleCount, the RTT samples of the round, which stops at
+ *                               IDEMIP_TCP_HYSTART_N_RTT_SAMPLE
+ * @var TcpPcbCtl::hystart_css_rounds the rounds of CSS that ended, the round that CSS started in
+ *                               included
  * @var TcpPcbCtl::flags         the connection's option bits
  * @var TcpPcbCtl::snd_scale     RFC 7323 sec 2.2 Snd.Wind.Shift, applied to an incoming Window field
  * @var TcpPcbCtl::rcv_scale     RFC 7323 sec 2.2 Rcv.Wind.Shift, applied to an outgoing one
@@ -545,6 +573,12 @@ typedef struct
     uint32_t cubic_est_rem;
     uint32_t cubic_cwnd_rem;
 #endif
+#if IDEMIP_ENABLE_TCP_HYSTART
+    uint32_t hystart_window_end;
+    uint32_t hystart_last_min_ms;
+    uint32_t hystart_cur_min_ms;
+    uint32_t hystart_css_base_ms;
+#endif
     uint16_t mss;
     uint16_t flags;
     uint16_t delack_ms;
@@ -566,6 +600,11 @@ typedef struct
     uint8_t keep_cnt_sent;
     uint8_t ack_segs;
     uint8_t sacked_count;
+#if IDEMIP_ENABLE_TCP_HYSTART
+    uint8_t hystart_phase;
+    uint8_t hystart_samples;
+    uint8_t hystart_css_rounds;
+#endif
 } TcpPcbCtl;
 
 /**

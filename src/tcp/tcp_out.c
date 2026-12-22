@@ -1097,6 +1097,12 @@ static uint32_t tcp_out_cc_cut(TcpOutIo *io)
 #else
     const uint32_t cut = flight >> 1;
 #endif
+#if IDEMIP_ENABLE_TCP_HYSTART
+    // RFC 9406 sec 4.2: "If loss or Explicit Congestion Notification (ECN) marking is observed at any
+    // time during standard slow start or CSS, enter congestion avoidance by setting the ssthresh to the
+    // current cwnd." The response of the event then sets ssthresh in place of that cwnd.
+    io->ctl.hystart_phase = (uint8_t)IDEMIP_TCP_HYSTART_OFF;
+#endif
     const uint32_t two_segments = io->timer_args.smss << 1;
     io->ctl.ssthresh = (cut > two_segments) ? cut : two_segments;
     return cut;
@@ -1332,10 +1338,105 @@ void idemip_tcp_out_rtx_expire(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+#if IDEMIP_ENABLE_TCP_HYSTART
+// RFC 9406 sec 4.2: "HyStart++ measures rounds using sequence numbers", and "At the start of each round
+// during standard slow start [RFC5681] and CSS, initialize the variables used to compute the last
+// round's and current round's minimum RTT".
+static void tcp_out_hystart_round(TcpOutIo *io)
+{
+    io->ctl.hystart_window_end = io->vars.snd_nxt;
+    io->ctl.hystart_last_min_ms = io->ctl.hystart_cur_min_ms;
+    io->ctl.hystart_cur_min_ms = IDEMIP_TCP_HYSTART_INFINITY;
+    io->ctl.hystart_samples = 0u;
+}
+
+// RFC 9406 sec 4.2 on an ACK of @p acked new octets in the first slow start. The ACK that acknowledges
+// windowEnd starts the next round, and after CSS_ROUNDS rounds of CSS "enter congestion avoidance by
+// setting the ssthresh to the current cwnd". Else "cwnd = cwnd + min(N, L * SMSS)" in standard slow
+// start, and that increase divided by CSS_GROWTH_DIVISOR in CSS.
+//
+// currRTT is the RTT of @ref TcpOutTimerArgs::sample_ms, and an ACK with no sample counts none. Once
+// the round has N_RTT_SAMPLE samples, a currentRoundMinRTT of lastRoundMinRTT + RttThresh or more
+// starts CSS, and in CSS "if (currentRoundMinRTT < cssBaselineMinRtt)" slow start resumes. A sample
+// sets currentRoundMinRTT below infinity, so only lastRoundMinRTT needs the infinity check.
+static void tcp_out_hystart_ack(TcpOutIo *io, uint32_t acked)
+{
+    if ((int32_t)(io->vars.snd_una - io->ctl.hystart_window_end) >= 0)
+    {
+        if (io->ctl.hystart_phase == (uint8_t)IDEMIP_TCP_HYSTART_CSS)
+        {
+            io->ctl.hystart_css_rounds++;
+            if (io->ctl.hystart_css_rounds >= (uint8_t)IDEMIP_TCP_HYSTART_CSS_ROUNDS)
+            {
+                io->ctl.ssthresh = io->ctl.cwnd;
+                io->ctl.hystart_phase = (uint8_t)IDEMIP_TCP_HYSTART_OFF;
+                return;
+            }
+        }
+        tcp_out_hystart_round(io);
+    }
+    const uint64_t limit = (IDEMIP_TCP_HYSTART_L == 0u)
+                               ? (uint64_t)acked
+                               : ((uint64_t)IDEMIP_TCP_HYSTART_L * (uint64_t)io->timer_args.smss);
+    // Explicit cast narrows the smaller of N and L * SMSS, which N bounds to 32 bits.
+    uint32_t step = ((uint64_t)acked < limit) ? acked : (uint32_t)limit;
+    if (io->ctl.hystart_phase == (uint8_t)IDEMIP_TCP_HYSTART_CSS)
+    {
+        step /= (uint32_t)IDEMIP_TCP_HYSTART_CSS_GROWTH_DIVISOR;
+    }
+    io->ctl.cwnd += step;
+    const uint32_t rtt = io->timer_args.sample_ms;
+    if (rtt == 0u)
+    {
+        return;
+    }
+    io->ctl.hystart_cur_min_ms = (rtt < io->ctl.hystart_cur_min_ms) ? rtt : io->ctl.hystart_cur_min_ms;
+    if (io->ctl.hystart_samples < (uint8_t)IDEMIP_TCP_HYSTART_N_RTT_SAMPLE)
+    {
+        io->ctl.hystart_samples++;
+    }
+    if (io->ctl.hystart_samples < (uint8_t)IDEMIP_TCP_HYSTART_N_RTT_SAMPLE)
+    {
+        return;
+    }
+    const uint32_t current = io->ctl.hystart_cur_min_ms;
+    if (io->ctl.hystart_phase == (uint8_t)IDEMIP_TCP_HYSTART_CSS)
+    {
+        if (current < io->ctl.hystart_css_base_ms)
+        {
+            io->ctl.hystart_css_base_ms = IDEMIP_TCP_HYSTART_INFINITY;
+            io->ctl.hystart_phase = (uint8_t)IDEMIP_TCP_HYSTART_SLOW;
+        }
+        return;
+    }
+    const uint32_t last = io->ctl.hystart_last_min_ms;
+    if (last == IDEMIP_TCP_HYSTART_INFINITY)
+    {
+        return;
+    }
+    // "RttThresh = max(MIN_RTT_THRESH, min(lastRoundMinRTT / MIN_RTT_DIVISOR, MAX_RTT_THRESH))"
+    uint32_t thresh = last / (uint32_t)IDEMIP_TCP_HYSTART_MIN_RTT_DIVISOR;
+    thresh = (thresh > (uint32_t)IDEMIP_TCP_HYSTART_MAX_RTT_THRESH_MS) ? (uint32_t)IDEMIP_TCP_HYSTART_MAX_RTT_THRESH_MS
+                                                                       : thresh;
+    thresh = (thresh < (uint32_t)IDEMIP_TCP_HYSTART_MIN_RTT_THRESH_MS) ? (uint32_t)IDEMIP_TCP_HYSTART_MIN_RTT_THRESH_MS
+                                                                       : thresh;
+    if ((uint64_t)current >= ((uint64_t)last + (uint64_t)thresh))
+    {
+        io->ctl.hystart_css_base_ms = current;
+        io->ctl.hystart_css_rounds = 0u;
+        io->ctl.hystart_phase = (uint8_t)IDEMIP_TCP_HYSTART_CSS;
+    }
+}
+#endif
+
 // RFC 5681 sec 3.1, the congestion state a transfer starts in. "IW, the initial value of cwnd, MUST
 // be set using the following guidelines as an upper bound", which tcp_out_iw applies, and "The
 // initial value of ssthresh SHOULD be set arbitrarily high (e.g., to the size of the largest possible
 // advertised window)", which puts the connection in slow start until the first loss.
+//
+// With IDEMIP_ENABLE_TCP_HYSTART, RFC 9406 sec 4.2 starts here: "lastRoundMinRTT and
+// currentRoundMinRTT are initialized to infinity at the initialization time", and windowEnd is "a
+// sequence number initialized to SND.NXT".
 void idemip_tcp_out_cc_init(uint8_t *work)
 {
     if (!work)
@@ -1354,6 +1455,12 @@ void idemip_tcp_out_cc_init(uint8_t *work)
     io->ctl.dupacks = 0u;
     io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_RECOVERY;
     io->ctl.last_send_ms = 0u;
+#if IDEMIP_ENABLE_TCP_HYSTART
+    io->ctl.hystart_phase = (uint8_t)IDEMIP_TCP_HYSTART_SLOW;
+    io->ctl.hystart_cur_min_ms = IDEMIP_TCP_HYSTART_INFINITY;
+    io->ctl.hystart_css_base_ms = IDEMIP_TCP_HYSTART_INFINITY;
+    tcp_out_hystart_round(io);
+#endif
     io->status = IDEMIP_OK;
 }
 
@@ -1372,6 +1479,7 @@ void idemip_tcp_out_cc_init(uint8_t *work)
 //
 // With IDEMIP_ENABLE_TCP_CUBIC, RFC 9438 sec 4.10 takes the equal case: "When _cwnd_ is no more than
 // _ssthresh_, CUBIC MUST employ a slow start algorithm." Congestion avoidance is tcp_out_cubic_ack.
+// With IDEMIP_ENABLE_TCP_HYSTART, slow start is tcp_out_hystart_ack until HyStart++ ends.
 void idemip_tcp_out_cc_ack(uint8_t *work)
 {
     if (!work)
@@ -1409,6 +1517,13 @@ void idemip_tcp_out_cc_ack(uint8_t *work)
 #endif
     if (slow)
     {
+#if IDEMIP_ENABLE_TCP_HYSTART
+        if (io->ctl.hystart_phase != (uint8_t)IDEMIP_TCP_HYSTART_OFF)
+        {
+            tcp_out_hystart_ack(io, n);
+            return;
+        }
+#endif
         uint32_t step = (n < io->timer_args.smss) ? n : io->timer_args.smss;
         io->ctl.cwnd += step;
         return;

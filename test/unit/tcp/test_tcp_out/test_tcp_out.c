@@ -4700,3 +4700,205 @@ void test_cubic_starts_again_from_the_cwnd_of_the_stage_after_a_timeout(void)
     TEST_ASSERT_FALSE(CUBIC_EPOCH_ON(work_a));
 }
 #endif
+
+#if IDEMIP_ENABLE_TCP_HYSTART
+// --- RFC 9406 HyStart++ ----------------------------------------------------------
+
+// A connection that cc_init started with SMSS 500, SND.UNA and SND.NXT at 1000.
+static void hystart_conn(uint8_t *w)
+{
+    conn(w, 1000u, 1000u, 65535u);
+    IO(w)->timer_args.smss = 500u;
+    TcpOut.cc_init(w);
+}
+
+// An ACK that moves SND.UNA by @p acked octets, with an RTT sample of @p rtt milliseconds.
+static void hystart_ack(uint8_t *w, uint32_t acked, uint32_t rtt)
+{
+    IO(w)->vars.snd_una += acked;
+    IO(w)->timer_args.acked = acked;
+    IO(w)->timer_args.sample_ms = rtt;
+    TcpOut.cc_ack(w);
+}
+
+// A round of @p acks ACKs of 100 octets, each with an RTT sample of @p rtt. The first ACK covers
+// windowEnd, and SND.NXT is where the first ACK of the next round leaves SND.UNA.
+static void hystart_round(uint8_t *w, uint8_t acks, uint32_t rtt)
+{
+    IO(w)->vars.snd_nxt = IO(w)->vars.snd_una + 100u + (100u * acks);
+    for (uint8_t at = 0u; at < acks; at++)
+    {
+        hystart_ack(w, 100u, rtt);
+    }
+}
+
+// RFC 9406 sec 4.2: "lastRoundMinRTT and currentRoundMinRTT are initialized to infinity at the
+// initialization time", and windowEnd is "a sequence number initialized to SND.NXT".
+void test_hystart_starts_at_cc_init(void)
+{
+    hystart_conn(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_SLOW, IO(work_a)->ctl.hystart_phase);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.hystart_window_end);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_HYSTART_INFINITY, IO(work_a)->ctl.hystart_last_min_ms);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_HYSTART_INFINITY, IO(work_a)->ctl.hystart_cur_min_ms);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_HYSTART_INFINITY, IO(work_a)->ctl.hystart_css_base_ms);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.hystart_samples);
+}
+
+// sec 4.2: "cwnd = cwnd + min(N, L * SMSS)", with L at 8 for a sender that does not pace. An ACK with
+// no RTT sample grows cwnd and counts no sample.
+void test_hystart_grows_cwnd_by_up_to_l_segments_for_each_ack(void)
+{
+    hystart_conn(work_a);
+    const uint32_t start = IO(work_a)->ctl.cwnd;
+    IO(work_a)->vars.snd_nxt = 20000u;
+    hystart_ack(work_a, 5000u, 0u);
+    TEST_ASSERT_EQUAL_UINT32(start + ((IDEMIP_TCP_HYSTART_L == 0u) ? 5000u : (IDEMIP_TCP_HYSTART_L * 500u)),
+                             IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.hystart_samples);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_HYSTART_INFINITY, IO(work_a)->ctl.hystart_cur_min_ms);
+    hystart_ack(work_a, 100u, 0u);
+    TEST_ASSERT_EQUAL_UINT32(start + ((IDEMIP_TCP_HYSTART_L == 0u) ? 5100u : (IDEMIP_TCP_HYSTART_L * 500u) + 100u),
+                             IO(work_a)->ctl.cwnd);
+}
+
+// sec 4.2 exits slow start to CSS on "if (currentRoundMinRTT >= (lastRoundMinRTT + RttThresh))" with
+// N_RTT_SAMPLE samples. The first round has no lastRoundMinRTT. RttThresh from a minimum of 100 is 100 / 8, 12, so 111
+// stays in slow start. From 111 it is 13, so 124 starts CSS. A ninth sample in a round counts no more.
+void test_hystart_enters_css_on_a_rise_of_the_minimum_rtt(void)
+{
+    hystart_conn(work_a);
+    const uint32_t start = IO(work_a)->ctl.cwnd;
+    hystart_round(work_a, 9u, 100u);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_N_RTT_SAMPLE, IO(work_a)->ctl.hystart_samples);
+    TEST_ASSERT_EQUAL_UINT32(100u, IO(work_a)->ctl.hystart_cur_min_ms);
+    hystart_round(work_a, 8u, 111u);
+    TEST_ASSERT_EQUAL_UINT32(100u, IO(work_a)->ctl.hystart_last_min_ms);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_SLOW, IO(work_a)->ctl.hystart_phase);
+    IO(work_a)->vars.snd_nxt = IO(work_a)->vars.snd_una + 100u + 800u;
+    for (uint8_t at = 0u; at < 7u; at++)
+    {
+        hystart_ack(work_a, 100u, 124u);
+    }
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE((uint8_t)IDEMIP_TCP_HYSTART_SLOW, IO(work_a)->ctl.hystart_phase,
+                                    "CSS started before N_RTT_SAMPLE samples");
+    hystart_ack(work_a, 100u, 124u);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_CSS, IO(work_a)->ctl.hystart_phase);
+    TEST_ASSERT_EQUAL_UINT32(124u, IO(work_a)->ctl.hystart_css_base_ms);
+    TEST_ASSERT_EQUAL_UINT32(start + (25u * 100u), IO(work_a)->ctl.cwnd);
+}
+
+// RttThresh holds between MIN_RTT_THRESH and MAX_RTT_THRESH: 200 / 8 is 25, held at 16, and 20 / 8 is 2,
+// held at 4.
+void test_hystart_holds_rttthresh_between_its_bounds(void)
+{
+    hystart_conn(work_a);
+    hystart_round(work_a, 8u, 200u);
+    hystart_round(work_a, 8u, 215u);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_SLOW, IO(work_a)->ctl.hystart_phase);
+    hystart_round(work_a, 8u, 231u);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_CSS, IO(work_a)->ctl.hystart_phase);
+
+    hystart_conn(work_a);
+    hystart_round(work_a, 8u, 20u);
+    hystart_round(work_a, 8u, 23u);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_SLOW, IO(work_a)->ctl.hystart_phase);
+    hystart_round(work_a, 8u, 27u);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_CSS, IO(work_a)->ctl.hystart_phase);
+}
+
+// A connection in CSS after three rounds: minimums of 100, 111 and 124, with the CSS baseline at 124.
+static void hystart_css(uint8_t *w)
+{
+    hystart_conn(w);
+    hystart_round(w, 8u, 100u);
+    hystart_round(w, 8u, 111u);
+    hystart_round(w, 8u, 124u);
+}
+
+// sec 4.2: "cwnd = cwnd + (min(N, L * SMSS) / CSS_GROWTH_DIVISOR)" in CSS, and "CSS lasts at most
+// CSS_ROUNDS rounds. If the transition into CSS happens in the middle of a round, that partial round
+// counts towards the limit." The ACK that ends the last round sets ssthresh to cwnd and ends HyStart++.
+// RFC 5681 slow start then governs any later slow start.
+void test_hystart_ends_css_after_css_rounds_with_ssthresh_at_cwnd(void)
+{
+    hystart_css(work_a);
+    const uint32_t entered = IO(work_a)->ctl.cwnd;
+    for (uint8_t round = 1u; round < (uint8_t)IDEMIP_TCP_HYSTART_CSS_ROUNDS; round++)
+    {
+        hystart_round(work_a, 8u, 124u);
+        TEST_ASSERT_EQUAL_UINT8(round, IO(work_a)->ctl.hystart_css_rounds);
+        TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_CSS, IO(work_a)->ctl.hystart_phase);
+    }
+    const uint32_t grown = entered + ((IDEMIP_TCP_HYSTART_CSS_ROUNDS - 1u) * 8u * (100u / 4u));
+    TEST_ASSERT_EQUAL_UINT32(grown, IO(work_a)->ctl.cwnd);
+    hystart_ack(work_a, 100u, 124u);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_OFF, IO(work_a)->ctl.hystart_phase);
+    TEST_ASSERT_EQUAL_UINT32(grown, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(grown, IO(work_a)->ctl.ssthresh);
+}
+
+// "if (currentRoundMinRTT < cssBaselineMinRtt)" after N_RTT_SAMPLE samples of a CSS round, the exit was
+// spurious: "cssBaselineMinRtt = infinity" and "resume slow start including HyStart++".
+void test_hystart_resumes_slow_start_when_the_rtt_falls_in_css(void)
+{
+    hystart_css(work_a);
+    const uint32_t entered = IO(work_a)->ctl.cwnd;
+    hystart_round(work_a, 8u, 130u);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_CSS, IO(work_a)->ctl.hystart_phase);
+    hystart_round(work_a, 8u, 120u);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_SLOW, IO(work_a)->ctl.hystart_phase);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_HYSTART_INFINITY, IO(work_a)->ctl.hystart_css_base_ms);
+    TEST_ASSERT_EQUAL_UINT32(entered + (16u * 25u), IO(work_a)->ctl.cwnd);
+    hystart_ack(work_a, 100u, 120u);
+    TEST_ASSERT_EQUAL_UINT32(entered + (16u * 25u) + 100u, IO(work_a)->ctl.cwnd);
+}
+
+// sec 4.2: "If loss or Explicit Congestion Notification (ECN) marking is observed at any time during
+// standard slow start or CSS, enter congestion avoidance". The third duplicate ACK ends HyStart++, and
+// the next slow start is the one of RFC 5681: one SMSS for an ACK of 2000 octets.
+void test_hystart_ends_at_a_congestion_event(void)
+{
+    hystart_conn(work_a);
+    IO(work_a)->vars.snd_nxt = 9000u;
+    IO(work_a)->timer_args.flight = 8000u;
+    for (uint8_t dup = 0u; dup < 3u; dup++)
+    {
+        TcpOut.cc_dupack(work_a);
+    }
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_TCP_HYSTART_OFF, IO(work_a)->ctl.hystart_phase);
+    IO(work_a)->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_RECOVERY;
+    IO(work_a)->ctl.cwnd = 1000u;
+    hystart_ack(work_a, 2000u, 100u);
+    TEST_ASSERT_EQUAL_UINT32(1500u, IO(work_a)->ctl.cwnd);
+}
+#endif
+
+#if IDEMIP_ENABLE_TCP_HYSTART && IDEMIP_ENABLE_TCP_CUBIC
+// RFC 9438 sec 4.10: "When CUBIC uses HyStart++ [RFC9406], it may exit the first slow start without
+// incurring any packet loss and thus _W_max_ is undefined. In this special case, CUBIC sets
+// _cwnd_prior = cwnd_ and switches to congestion avoidance." cwnd at ssthresh takes one more ACK of slow
+// start, and the next ACK starts the stage with W_max at cwnd and K at 0.
+void test_cubic_takes_w_max_from_the_cwnd_that_hystart_left(void)
+{
+    hystart_css(work_a);
+    for (uint8_t round = 1u; round < (uint8_t)IDEMIP_TCP_HYSTART_CSS_ROUNDS; round++)
+    {
+        hystart_round(work_a, 8u, 124u);
+    }
+    hystart_ack(work_a, 100u, 124u);
+    const uint32_t left = IO(work_a)->ctl.cwnd;
+    IO(work_a)->vars.snd_nxt = IO(work_a)->vars.snd_una + 20000u;
+    IO(work_a)->timer_args.flight = left;
+    hystart_ack(work_a, 100u, 124u);
+    TEST_ASSERT_EQUAL_UINT32(left + 100u, IO(work_a)->ctl.cwnd);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.cubic_w_max);
+    IO(work_a)->timer_args.flight = left + 100u;
+    hystart_ack(work_a, 100u, 124u);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CUBIC_EPOCH) != 0u);
+    TEST_ASSERT_EQUAL_UINT32(left + 100u, IO(work_a)->ctl.cubic_w_max);
+    TEST_ASSERT_EQUAL_UINT32(left + 100u, IO(work_a)->ctl.cubic_cwnd_prior);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.cubic_k_ms);
+}
+#endif

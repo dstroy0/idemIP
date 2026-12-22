@@ -118,7 +118,9 @@ typedef struct
  * @brief What the RFC 6298 sec 5 timer entries and the RFC 5681 congestion entries take.
  *
  * @var TcpOutTimerArgs::now_ms    the caller's monotonic millisecond count
- * @var TcpOutTimerArgs::sample_ms R, one round-trip time measurement, in milliseconds
+ * @var TcpOutTimerArgs::sample_ms R, one round-trip time measurement, in milliseconds, or 0 for none.
+ *                                 With IDEMIP_ENABLE_TCP_HYSTART, cc_ack reads it as the RFC 9406 sec
+ *                                 4.2 currRTT of the ACK, so the caller sets it before cc_ack.
  * @var TcpOutTimerArgs::flight    FlightSize, "the amount of outstanding data in the network"
  * @var TcpOutTimerArgs::acked     N, "the number of previously unacknowledged bytes acknowledged in
  *                                 the incoming ACK"
@@ -409,9 +411,12 @@ typedef struct
  * @var TcpOutNs::rtx_expire  RFC 6298 (5.5) "the host MUST set RTO <- RTO * 2" and (5.6), with RFC
  *                            5681 sec 3.1's ssthresh and loss window
  * @var TcpOutNs::cc_init     RFC 5681 sec 3.1's initial window IW from SMSS, and the ssthresh a
- *                            transfer starts at
+ *                            transfer starts at. With IDEMIP_ENABLE_TCP_HYSTART, the start of RFC 9406
+ *                            HyStart++ at SND.NXT.
  * @var TcpOutNs::cc_ack      RFC 5681 sec 3.1 slow start and congestion avoidance, by RFC 3465 sec
- *                            2.1 and sec 2.2 byte counting. With IDEMIP_ENABLE_TCP_CUBIC, congestion
+ *                            2.1 and sec 2.2 byte counting. With IDEMIP_ENABLE_TCP_HYSTART, the first
+ *                            slow start is RFC 9406 sec 4.2, which reads SND.UNA, SND.NXT and the RTT
+ *                            sample of the ACK. With IDEMIP_ENABLE_TCP_CUBIC, congestion
  *                            avoidance is RFC 9438 sec 4.2 to sec 4.5, which reads the clock and
  *                            the FlightSize before the ACK from @ref TcpOutIo::timer_args, and each
  *                            congestion event takes the ssthresh of sec 4.6.

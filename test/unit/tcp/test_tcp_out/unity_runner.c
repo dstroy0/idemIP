@@ -209,6 +209,18 @@ extern void test_cubic_ends_its_stage_at_the_restart_window(void);
 extern void test_cubic_fast_convergence_lowers_w_max(void);
 extern void test_cubic_starts_again_from_the_cwnd_of_the_stage_after_a_timeout(void);
 #endif
+#if (IDEMIP_ENABLE_TCP_HYSTART)
+extern void test_hystart_starts_at_cc_init(void);
+extern void test_hystart_grows_cwnd_by_up_to_l_segments_for_each_ack(void);
+extern void test_hystart_enters_css_on_a_rise_of_the_minimum_rtt(void);
+extern void test_hystart_holds_rttthresh_between_its_bounds(void);
+extern void test_hystart_ends_css_after_css_rounds_with_ssthresh_at_cwnd(void);
+extern void test_hystart_resumes_slow_start_when_the_rtt_falls_in_css(void);
+extern void test_hystart_ends_at_a_congestion_event(void);
+#endif
+#if (IDEMIP_ENABLE_TCP_HYSTART && IDEMIP_ENABLE_TCP_CUBIC)
+extern void test_cubic_takes_w_max_from_the_cwnd_that_hystart_left(void);
+#endif
 
 
 /*=======Mock Management=====*/
@@ -464,6 +476,18 @@ int main(void)
   run_test(test_cubic_ends_its_stage_at_the_restart_window, "test_cubic_ends_its_stage_at_the_restart_window", 4649);
   run_test(test_cubic_fast_convergence_lowers_w_max, "test_cubic_fast_convergence_lowers_w_max", 4664);
   run_test(test_cubic_starts_again_from_the_cwnd_of_the_stage_after_a_timeout, "test_cubic_starts_again_from_the_cwnd_of_the_stage_after_a_timeout", 4678);
+#endif
+#if (IDEMIP_ENABLE_TCP_HYSTART)
+  run_test(test_hystart_starts_at_cc_init, "test_hystart_starts_at_cc_init", 4737);
+  run_test(test_hystart_grows_cwnd_by_up_to_l_segments_for_each_ack, "test_hystart_grows_cwnd_by_up_to_l_segments_for_each_ack", 4751);
+  run_test(test_hystart_enters_css_on_a_rise_of_the_minimum_rtt, "test_hystart_enters_css_on_a_rise_of_the_minimum_rtt", 4769);
+  run_test(test_hystart_holds_rttthresh_between_its_bounds, "test_hystart_holds_rttthresh_between_its_bounds", 4794);
+  run_test(test_hystart_ends_css_after_css_rounds_with_ssthresh_at_cwnd, "test_hystart_ends_css_after_css_rounds_with_ssthresh_at_cwnd", 4824);
+  run_test(test_hystart_resumes_slow_start_when_the_rtt_falls_in_css, "test_hystart_resumes_slow_start_when_the_rtt_falls_in_css", 4844);
+  run_test(test_hystart_ends_at_a_congestion_event, "test_hystart_ends_at_a_congestion_event", 4861);
+#endif
+#if (IDEMIP_ENABLE_TCP_HYSTART && IDEMIP_ENABLE_TCP_CUBIC)
+  run_test(test_cubic_takes_w_max_from_the_cwnd_that_hystart_left, "test_cubic_takes_w_max_from_the_cwnd_that_hystart_left", 4883);
 #endif
 
   return UNITY_END();

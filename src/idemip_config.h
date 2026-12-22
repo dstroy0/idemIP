@@ -1605,8 +1605,9 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_RACK_SEGS >= 2u && IDEMIP_TCP_RACK_SEGS <= 255u,
  *
  * With 1, congestion avoidance takes the cubic window increase function of RFC 9438 sec 4.2 with its
  * Reno-friendly region, and each congestion event sets ssthresh to 0.7 of FlightSize by sec 4.6.
- * Slow start stays the one of RFC 5681, which sec 4.10 permits. With 0, congestion avoidance and each
- * reduction stay the ones of RFC 5681.
+ * Slow start is the one of IDEMIP_ENABLE_TCP_HYSTART, which sec 4.10 names: "CUBIC SHOULD use the
+ * HyStart++ slow start algorithm [RFC9406]". With 0, congestion avoidance and each reduction stay the
+ * ones of RFC 5681.
  */
 #ifndef IDEMIP_ENABLE_TCP_CUBIC
 #define IDEMIP_ENABLE_TCP_CUBIC 1
@@ -1622,6 +1623,65 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_RACK_SEGS >= 2u && IDEMIP_TCP_RACK_SEGS <= 255u,
 #ifndef IDEMIP_TCP_CUBIC_FAST_CONVERGENCE
 #define IDEMIP_TCP_CUBIC_FAST_CONVERGENCE 1u
 #endif
+
+/**
+ * @brief RFC 9406 HyStart++ in the first slow start of a connection: 1 on, 0 off.
+ *
+ * With 1, cc_init starts RFC 9406 sec 4.2. Each ACK adds min(N, L*SMSS) to cwnd. A rise of the minimum
+ * RTT of a round by RttThresh starts Conservative Slow Start (CSS), and CSS_ROUNDS rounds of CSS end
+ * slow start with ssthresh at cwnd. A congestion event ends HyStart++ too. sec 4.3: "An implementation
+ * SHOULD use HyStart++ only for the initial slow start", so each later slow start is the one of RFC
+ * 5681. With 0, every slow start is the one of RFC 5681.
+ */
+#ifndef IDEMIP_ENABLE_TCP_HYSTART
+#define IDEMIP_ENABLE_TCP_HYSTART 1
+#endif
+
+/**
+ * @brief RFC 9406 sec 4.3 L, the segments of one ACK that grow cwnd: "L = infinity if paced, L = 8 if
+ * non-paced". 0 is infinity.
+ *
+ * The stack does not pace, so the default is 8. A caller that paces its segments sets 0.
+ */
+#ifndef IDEMIP_TCP_HYSTART_L
+#define IDEMIP_TCP_HYSTART_L 8u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_TCP_HYSTART_L <= 255u, "IDEMIP_TCP_HYSTART_L must be 0..255, with 0 for infinity");
+
+/**
+ * @brief The RFC 9406 sec 4.3 constants. "It is RECOMMENDED that a HyStart++ implementation use the
+ * following constants", and "An implementation MAY tune them for different network characteristics."
+ *
+ * MIN_RTT_THRESH and MAX_RTT_THRESH are in milliseconds. "The minimum value of CSS_GROWTH_DIVISOR MUST
+ * be at least 2."
+ */
+#ifndef IDEMIP_TCP_HYSTART_MIN_RTT_THRESH_MS
+#define IDEMIP_TCP_HYSTART_MIN_RTT_THRESH_MS 4u
+#endif
+#ifndef IDEMIP_TCP_HYSTART_MAX_RTT_THRESH_MS
+#define IDEMIP_TCP_HYSTART_MAX_RTT_THRESH_MS 16u
+#endif
+#ifndef IDEMIP_TCP_HYSTART_MIN_RTT_DIVISOR
+#define IDEMIP_TCP_HYSTART_MIN_RTT_DIVISOR 8u
+#endif
+#ifndef IDEMIP_TCP_HYSTART_N_RTT_SAMPLE
+#define IDEMIP_TCP_HYSTART_N_RTT_SAMPLE 8u
+#endif
+#ifndef IDEMIP_TCP_HYSTART_CSS_GROWTH_DIVISOR
+#define IDEMIP_TCP_HYSTART_CSS_GROWTH_DIVISOR 4u
+#endif
+#ifndef IDEMIP_TCP_HYSTART_CSS_ROUNDS
+#define IDEMIP_TCP_HYSTART_CSS_ROUNDS 5u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_TCP_HYSTART_MIN_RTT_THRESH_MS <= IDEMIP_TCP_HYSTART_MAX_RTT_THRESH_MS,
+                    "IDEMIP_TCP_HYSTART_MIN_RTT_THRESH_MS must not pass IDEMIP_TCP_HYSTART_MAX_RTT_THRESH_MS");
+EMBED_STATIC_ASSERT(IDEMIP_TCP_HYSTART_MIN_RTT_DIVISOR >= 1u, "IDEMIP_TCP_HYSTART_MIN_RTT_DIVISOR must be at least 1");
+EMBED_STATIC_ASSERT(IDEMIP_TCP_HYSTART_N_RTT_SAMPLE >= 1u && IDEMIP_TCP_HYSTART_N_RTT_SAMPLE <= 255u,
+                    "IDEMIP_TCP_HYSTART_N_RTT_SAMPLE must be 1..255");
+EMBED_STATIC_ASSERT(IDEMIP_TCP_HYSTART_CSS_GROWTH_DIVISOR >= 2u,
+                    "RFC 9406 sec 4.3: IDEMIP_TCP_HYSTART_CSS_GROWTH_DIVISOR must be at least 2");
+EMBED_STATIC_ASSERT(IDEMIP_TCP_HYSTART_CSS_ROUNDS >= 1u && IDEMIP_TCP_HYSTART_CSS_ROUNDS <= 255u,
+                    "IDEMIP_TCP_HYSTART_CSS_ROUNDS must be 1..255");
 
 /**
  * @brief The addresses and routes one DHCPv4 message reports.
@@ -2229,12 +2289,16 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // variables, the sec 3.3.2 state and the estimator and congestion state through it. The RFC 9937
 // state of IDEMIP_ENABLE_TCP_PRR adds 32 octets to each TCP operand block. The RFC 8985 state of
 // IDEMIP_ENABLE_TCP_RACK adds ten octets for each slot of its table and 47 for the connection, which
-// the expression rounds up to eight. The RFC 9438 state of IDEMIP_ENABLE_TCP_CUBIC adds 32.
+// the expression rounds up to eight. The RFC 9438 state of IDEMIP_ENABLE_TCP_CUBIC adds 32, and the
+// RFC 9406 state of IDEMIP_ENABLE_TCP_HYSTART adds 19, which the expression rounds up to eight.
 #define IDEMIP_TCP_PRR_BYTES (32u * IDEMIP_ENABLE_TCP_PRR)
 #define IDEMIP_TCP_RACK_BYTES ((((10u * IDEMIP_TCP_RACK_SEGS) + 55u) & ~7u) * IDEMIP_ENABLE_TCP_RACK)
 #define IDEMIP_TCP_CUBIC_BYTES (32u * IDEMIP_ENABLE_TCP_CUBIC)
+#define IDEMIP_TCP_HYSTART_BYTES (24u * IDEMIP_ENABLE_TCP_HYSTART)
+#define IDEMIP_TCP_CC_BYTES                                                                                            \
+    (IDEMIP_TCP_PRR_BYTES + IDEMIP_TCP_RACK_BYTES + IDEMIP_TCP_CUBIC_BYTES + IDEMIP_TCP_HYSTART_BYTES)
 #ifndef IDEMIP_TCP_PCB_CTX_BYTES
-#define IDEMIP_TCP_PCB_CTX_BYTES (520u + IDEMIP_TCP_PRR_BYTES + IDEMIP_TCP_RACK_BYTES + IDEMIP_TCP_CUBIC_BYTES)
+#define IDEMIP_TCP_PCB_CTX_BYTES (520u + IDEMIP_TCP_CC_BYTES)
 #endif
 #define IDEMIP_TCP_PCB_BORROW                                                                                          \
     (IDEMIP_TCP_PCB_CTX_BYTES + (IDEMIP_TCP_PCBS << IDEMIP_TCP_PCB_ENTRY_SHIFT) +                                      \
@@ -2249,7 +2313,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // 8-octet pointers. The context behind it is the mark clear leaves and RFC 5961 sec 7's challenge-ACK
 // counter with the millisecond its window opened at, 12 more.
 #ifndef IDEMIP_TCP_IN_CTX_BYTES
-#define IDEMIP_TCP_IN_CTX_BYTES (416u + IDEMIP_TCP_PRR_BYTES + IDEMIP_TCP_RACK_BYTES + IDEMIP_TCP_CUBIC_BYTES)
+#define IDEMIP_TCP_IN_CTX_BYTES (416u + IDEMIP_TCP_CC_BYTES)
 #endif
 #define IDEMIP_TCP_IN_BORROW (IDEMIP_TCP_IN_CTX_BYTES)
 
@@ -2260,7 +2324,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // control state, and what the call reports: 480 octets on a target with 8-octet pointers. The context
 // behind it is the mark clear leaves.
 #ifndef IDEMIP_TCP_OUT_CTX_BYTES
-#define IDEMIP_TCP_OUT_CTX_BYTES (488u + IDEMIP_TCP_PRR_BYTES + IDEMIP_TCP_RACK_BYTES + IDEMIP_TCP_CUBIC_BYTES)
+#define IDEMIP_TCP_OUT_CTX_BYTES (488u + IDEMIP_TCP_CC_BYTES)
 #endif
 #define IDEMIP_TCP_OUT_BORROW (IDEMIP_TCP_OUT_CTX_BYTES)
 
