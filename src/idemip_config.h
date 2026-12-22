@@ -1473,6 +1473,17 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 
 /**
+ * @brief RFC 4039 Rapid Commit option for DHCPv4: 1 on, 0 off.
+ *
+ * RFC 4039 sec 3: "A client and server only use this option when configured to do so." The interface
+ * asks for the two-message exchange in IdemIpDhcp4Cfg::rapid_commit. With 0, the client sends no
+ * option 80 and ignores one, and bind refuses a configuration that sets rapid_commit.
+ */
+#ifndef IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
+#define IDEMIP_ENABLE_DHCP4_RAPID_COMMIT 1
+#endif
+
+/**
  * @brief RFC 9937 Proportional Rate Reduction: 1 on, 0 off.
  *
  * RFC 9937 sec 5 states PRR as a modification to the RFC 6675 recovery, and "It is most accurate with
@@ -2440,9 +2451,10 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // dhcp4 holds no table, so this region is the whole borrow and carries the operand block of dhcp4.h
 // as well as the context: 256 and 104 octets on a target with 8-octet pointers. The operand block
 // holds the decoded server lists and routes, so a raise of IDEMIP_DHCP4_DNS_MAX, IDEMIP_DHCP4_NTP_MAX
-// or IDEMIP_DHCP4_ROUTE_MAX also raises this macro.
+// or IDEMIP_DHCP4_ROUTE_MAX also raises this macro. RFC 4039 adds 8 octets to the context: the time of
+// the DHCPDISCOVER, from which the lease of a rapid DHCPACK runs.
 #ifndef IDEMIP_DHCP4_CTX_BYTES
-#define IDEMIP_DHCP4_CTX_BYTES 360u
+#define IDEMIP_DHCP4_CTX_BYTES (360u + (8u * IDEMIP_ENABLE_DHCP4_RAPID_COMMIT))
 #endif
 #define IDEMIP_DHCP4_BORROW (IDEMIP_DHCP4_CTX_BYTES)
 

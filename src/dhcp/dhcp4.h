@@ -117,6 +117,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DHCP4_OPT_T1 58u           ///< sec 9.11, length 4, seconds
 #define IDEMIP_DHCP4_OPT_T2 59u           ///< sec 9.12, length 4, seconds
 #define IDEMIP_DHCP4_OPT_CLIENT_ID 61u    ///< sec 9.14, a type octet then the identifier
+#define IDEMIP_DHCP4_OPT_RAPID_COMMIT 80u ///< RFC 4039 sec 4, length 0
 #define IDEMIP_DHCP4_OPT_V6ONLY 108u      ///< RFC 8925 sec 3.1, IPv6-Only Preferred, length 4, seconds
 #define IDEMIP_DHCP4_OPT_ROUTES 121u      ///< RFC 3442, classless static routes, at least 5
 #define IDEMIP_DHCP4_OPT_END 255u         ///< sec 3.2, length 1
@@ -277,6 +278,11 @@ EMBED_ENUM_BYTE(IdemIpDhcp4State,
  *                                client MUST NOT consider the host an IPv6-only-capable host for the
  *                                purpose of sending/receiving DHCPv4 packets over any other
  *                                interfaces." With IDEMIP_ENABLE_DHCP4_V6ONLY clear, bind refuses it.
+ * @var IdemIpDhcp4Cfg::rapid_commit the client asks for the RFC 4039 two-message exchange. sec 4: "A
+ *                                client MUST include this option in a DHCPDISCOVER message if the
+ *                                client is prepared to perform the DHCPDISCOVER-DHCPACK message
+ *                                exchange described earlier." A zeroed member is off. With
+ *                                IDEMIP_ENABLE_DHCP4_RAPID_COMMIT clear, bind refuses it.
  */
 typedef struct
 {
@@ -290,6 +296,7 @@ typedef struct
     uint8_t hlen;
     embed_bool broadcast;
     embed_bool v6only;
+    embed_bool rapid_commit;
 } IdemIpDhcp4Cfg;
 
 /** @brief What bind takes. */
@@ -504,7 +511,9 @@ typedef struct
  * @var Dhcp4Ns::stop    halt the machine and return to INIT (sec 4.4.5). The caller calls it on an
  *                       RFC 8925 network attachment event, which ends the V6ONLY_WAIT.
  * @var Dhcp4Ns::input   take one received message, matched on 'xid' (sec 4.1). ERR for a message
- *                       this state discards, since the same bytes are discarded again.
+ *                       this state discards, since the same bytes are discarded again. A DHCPACK
+ *                       with the RFC 4039 Rapid Commit option moves SELECTING or REQUESTING to BOUND
+ *                       when the DHCPDISCOVER carried that option, and no DHCPREQUEST goes out.
  * @var Dhcp4Ns::build   write the message the state owes into the caller's buffer. BUSY when
  *                       nothing is owed.
  * @var Dhcp4Ns::tick    run the retransmission, T1, T2 and lease deadlines (sec 4.1, sec 4.4.5).

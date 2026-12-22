@@ -87,9 +87,10 @@ option(IDEMIP_ENABLE_TCP_RACK "RFC 8985 RACK-TLP loss detection" ON)
 option(IDEMIP_ENABLE_TCP_CUBIC "RFC 9438 CUBIC congestion control" ON)
 option(IDEMIP_ENABLE_TCP_HYSTART "RFC 9406 HyStart++ in the first slow start" ON)
 option(IDEMIP_ENABLE_TCP_FASTOPEN "RFC 7413 TCP Fast Open, which the application turns on" ON)
+option(IDEMIP_ENABLE_DHCP4_RAPID_COMMIT "RFC 4039 Rapid Commit option for DHCPv4" ON)
 set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA ND6_UNREACHABLE ND6_ENHANCED_DAD
                     ND6_SOURCE_ROUTER DHCP4_V6ONLY TCP_PRR IP4_IDENT ICMP_MULTIPART UDP_ZERO_CKSUM
-                    TCP_EFF_MSS ND6_OPTIMISTIC_DAD TCP_RACK TCP_CUBIC TCP_HYSTART TCP_FASTOPEN)
+                    TCP_EFF_MSS ND6_OPTIMISTIC_DAD TCP_RACK TCP_CUBIC TCP_HYSTART TCP_FASTOPEN DHCP4_RAPID_COMMIT)
 
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the
 # input does not set when. It is not a capability, because it parses no wire field. So it is not in

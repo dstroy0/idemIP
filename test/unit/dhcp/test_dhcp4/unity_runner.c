@@ -121,6 +121,17 @@ extern void test_stop_ends_the_v6only_wait(void);
 extern void test_a_rebooting_ack_with_option_108_stops_the_configuration_process(void);
 extern void test_an_ack_with_option_108_outside_init_reboot_keeps_the_lease(void);
 #endif
+extern void test_bind_takes_a_rapid_commit_configuration_with_rfc_4039_alone(void);
+extern void test_a_client_that_asks_for_no_rapid_commit_sends_none_and_ignores_one(void);
+#if (IDEMIP_ENABLE_DHCP4_RAPID_COMMIT)
+extern void test_only_the_discover_carries_the_rapid_commit_option(void);
+extern void test_a_rapid_ack_binds_the_lease_with_no_request(void);
+extern void test_a_rapid_ack_in_requesting_replaces_the_offer_and_runs_from_the_discover(void);
+extern void test_an_ack_without_option_80_follows_rfc_2131(void);
+extern void test_a_malformed_rapid_ack_is_discarded(void);
+extern void test_a_rapid_ack_before_the_discover_is_discarded(void);
+extern void test_a_decline_after_a_rapid_ack_names_its_server(void);
+#endif
 
 
 /*=======Mock Management=====*/
@@ -294,6 +305,17 @@ int main(void)
   run_test(test_stop_ends_the_v6only_wait, "test_stop_ends_the_v6only_wait", 2732);
   run_test(test_a_rebooting_ack_with_option_108_stops_the_configuration_process, "test_a_rebooting_ack_with_option_108_stops_the_configuration_process", 2748);
   run_test(test_an_ack_with_option_108_outside_init_reboot_keeps_the_lease, "test_an_ack_with_option_108_outside_init_reboot_keeps_the_lease", 2771);
+#endif
+  run_test(test_bind_takes_a_rapid_commit_configuration_with_rfc_4039_alone, "test_bind_takes_a_rapid_commit_configuration_with_rfc_4039_alone", 2811);
+  run_test(test_a_client_that_asks_for_no_rapid_commit_sends_none_and_ignores_one, "test_a_client_that_asks_for_no_rapid_commit_sends_none_and_ignores_one", 2820);
+#if (IDEMIP_ENABLE_DHCP4_RAPID_COMMIT)
+  run_test(test_only_the_discover_carries_the_rapid_commit_option, "test_only_the_discover_carries_the_rapid_commit_option", 2869);
+  run_test(test_a_rapid_ack_binds_the_lease_with_no_request, "test_a_rapid_ack_binds_the_lease_with_no_request", 2891);
+  run_test(test_a_rapid_ack_in_requesting_replaces_the_offer_and_runs_from_the_discover, "test_a_rapid_ack_in_requesting_replaces_the_offer_and_runs_from_the_discover", 2910);
+  run_test(test_an_ack_without_option_80_follows_rfc_2131, "test_an_ack_without_option_80_follows_rfc_2131", 2933);
+  run_test(test_a_malformed_rapid_ack_is_discarded, "test_a_malformed_rapid_ack_is_discarded", 2958);
+  run_test(test_a_rapid_ack_before_the_discover_is_discarded, "test_a_rapid_ack_before_the_discover_is_discarded", 2975);
+  run_test(test_a_decline_after_a_rapid_ack_names_its_server, "test_a_decline_after_a_rapid_ack_names_its_server", 2988);
 #endif
 
   return UNITY_END();

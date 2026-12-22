@@ -37,6 +37,9 @@ typedef struct
     embed_stored_u64 t1_ms;     ///< the deadline RENEWING starts at
     embed_stored_u64 t2_ms;     ///< the deadline REBINDING starts at
     embed_stored_u64 expire_ms; ///< the deadline the lease ends at
+#if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
+    embed_stored_u64 discover_ms; ///< when the last DHCPDISCOVER with option 80 went out
+#endif
     uint32_t server_id; ///< option 54, the server a unicast request goes to
     uint32_t offered_ip;
     uint32_t subnet_mask;
@@ -45,6 +48,9 @@ typedef struct
     uint32_t t1_s;
     uint32_t t2_s;
     uint16_t secs; ///< the sec 2 'secs' field, seconds since acquisition began
+#if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
+    embed_bool rapid; ///< a DHCPDISCOVER with option 80 went out, and no lease has followed it
+#endif
 } Dhcp4Ctx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
@@ -91,6 +97,7 @@ EMBED_STATIC_ASSERT((IDEMIP_DHCP4_OFF_CTX & (IDEMIP_ALIGN - 1u)) == 0u,
 #define DHCP4_HAS_ROUTES 0x0400u
 #define DHCP4_HAS_CLIENT_ID 0x0800u
 #define DHCP4_HAS_V6ONLY 0x1000u
+#define DHCP4_HAS_RAPID_COMMIT 0x2000u
 
 // RFC 3442: a route has "one octet describing the width of the subnet mask", at most 4 octets of the
 // subnet number, and the router's 4 octets.
@@ -124,6 +131,7 @@ typedef struct
     uint32_t default_gw; ///< the router of the first option 121 route of width 0
     uint32_t v6only_s;   ///< option 108, folded
     uint16_t v6only_len;
+    uint16_t rapid_len; ///< option 80 octets, 0 in a valid one
     uint16_t mask_len;
     uint16_t server_len;
     uint16_t lease_len;
@@ -156,9 +164,10 @@ typedef struct
 #define DHCP4_PARAM_COUNT (DHCP4_PARAM_BASE + (uint32_t)IDEMIP_ENABLE_DHCP4_V6ONLY)
 
 // The widest option set any message carries: sec 9.6 the type, sec 9.10 the maximum message size,
-// sec 9.1 the requested address, sec 9.7 the server, sec 9.2 the lease, sec 9.8 the request list, and
-// sec 3.2 the end.
-#define DHCP4_OPTS_MAX (3u + 4u + 6u + 6u + 6u + (2u + DHCP4_PARAM_COUNT) + 1u)
+// sec 9.1 the requested address, sec 9.7 the server, sec 9.2 the lease, RFC 4039 sec 4 the rapid
+// commit, sec 9.8 the request list, and sec 3.2 the end.
+#define DHCP4_OPTS_MAX                                                                                                 \
+    (3u + 4u + 6u + 6u + 6u + (2u * IDEMIP_ENABLE_DHCP4_RAPID_COMMIT) + (2u + DHCP4_PARAM_COUNT) + 1u)
 EMBED_STATIC_ASSERT(IDEMIP_DHCP4_FIXED_LEN + DHCP4_OPTS_MAX <= IDEMIP_DHCP4_MSG_BOOTP_MIN,
                     "every option a client message carries fits the 300-octet minimal BOOTP header (RFC 1542 sec 2.1)");
 
@@ -311,6 +320,9 @@ static void dhcp4_halt(uint8_t *work)
     ctx->lease_s = 0u;
     ctx->t1_s = 0u;
     ctx->t2_s = 0u;
+#if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
+    ctx->rapid = EMBED_FALSE;
+#endif
     dhcp4_publish(work);
 }
 
@@ -439,6 +451,10 @@ static uint32_t dhcp4_bit(uint8_t code)
     case IDEMIP_DHCP4_OPT_V6ONLY:
         return DHCP4_HAS_V6ONLY;
 #endif
+#if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
+    case IDEMIP_DHCP4_OPT_RAPID_COMMIT:
+        return DHCP4_HAS_RAPID_COMMIT;
+#endif
     default:
         return 0u;
     }
@@ -523,6 +539,12 @@ static void dhcp4_octet(Dhcp4Opts *o, uint8_t code, uint8_t octet)
 #if IDEMIP_ENABLE_DHCP4_V6ONLY
     case IDEMIP_DHCP4_OPT_V6ONLY:
         dhcp4_fold(&o->v6only_s, &o->v6only_len, octet);
+        break;
+#endif
+#if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
+    case IDEMIP_DHCP4_OPT_RAPID_COMMIT: // RFC 4039 sec 4: the length is 0, so the count alone tells
+        // Explicit cast narrows the count: input refuses a message past IDEMIP_DHCP4_MSG_MAX octets.
+        o->rapid_len = (uint16_t)(o->rapid_len + 1u);
         break;
 #endif
     default: // IDEMIP_DHCP4_OPT_ROUTES, the one code left that dhcp4_bit names
@@ -766,6 +788,9 @@ static void dhcp4_lease(uint8_t *work, const Dhcp4Opts *o, const uint8_t *msg)
     ctx->owed = 0u;
     ctx->sent = 0u;
     ctx->retries = 0u;
+#if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
+    ctx->rapid = EMBED_FALSE;
+#endif
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->retry_ms,
                .count = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms));
 }
@@ -842,6 +867,37 @@ static embed_bool dhcp4_offer(uint8_t *work, const Dhcp4Opts *o, const uint8_t *
     return EMBED_TRUE;
 }
 
+#if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
+// Whether the message is the RFC 4039 answer to a DHCPDISCOVER of this client. The DHCPDISCOVER carried
+// option 80, no lease has followed it, and the message has a valid option 80. sec 4 gives that option a
+// length of 0, so one with data is not a Rapid Commit option.
+static embed_bool dhcp4_is_rapid(const Dhcp4Ctx *ctx, const Dhcp4Opts *o)
+{
+    return (ctx->rapid && ((o->has & DHCP4_HAS_RAPID_COMMIT) != 0u) && (o->rapid_len == 0u)) ? EMBED_TRUE : EMBED_FALSE;
+}
+
+// RFC 4039 sec 3: "if the client receives a DHCPACK message with a Rapid Commit option, it SHOULD process
+// the DHCPACK immediately (without waiting for additional DHCPOFFER or DHCPACK messages) and use the
+// address and configuration information contained therein." The machine can be in REQUESTING with the
+// offer of another server, so nothing of that offer stays. RFC 2131 Table 3 makes the server identifier
+// and the lease time a MUST in a DHCPACK, so the client discards a message without one. The lease runs from the
+// DHCPDISCOVER, which is the request that this DHCPACK answers.
+static embed_bool dhcp4_rapid_ack(uint8_t *work, const Dhcp4Opts *o, const uint8_t *msg)
+{
+    Dhcp4Ctx *ctx = DHCP4_CTX(work);
+    if (((o->has & DHCP4_HAS_SERVER_ID) == 0u) || ((o->has & DHCP4_HAS_LEASE) == 0u))
+    {
+        return EMBED_FALSE;
+    }
+    ctx->subnet_mask = 0u;
+    ctx->router = 0u;
+    ctx->sent_ms = ctx->discover_ms;
+    dhcp4_adopt(work, o);
+    dhcp4_lease(work, o, msg);
+    return EMBED_TRUE;
+}
+#endif
+
 // Figure 5: a DHCPACK records the lease and sets T1 and T2 out of REQUESTING, REBOOTING, RENEWING and
 // REBINDING. sec 4.4.3's DHCPACK answering a DHCPINFORM carries no lease, so it sets the parameters
 // alone: "Once a DHCPACK message with an 'xid' field matching that in the client's DHCPINFORM message
@@ -857,6 +913,12 @@ static embed_bool dhcp4_ack(uint8_t *work, const Dhcp4Opts *o, const uint8_t *ms
         ctx->retries = 0u;
         return EMBED_TRUE;
     }
+#if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
+    if (dhcp4_is_rapid(ctx, o))
+    {
+        return dhcp4_rapid_ack(work, o, msg);
+    }
+#endif
     // The four states are written out because Figure 5 draws an arrow into each of them, and one of
     // the arms is not measured: the state is read left to right and a machine that is not REQUESTING
     // is answered by the first three tests together, so the fourth is only ever asked of a machine
@@ -1128,6 +1190,17 @@ static void dhcp4_write(uint8_t *work)
                .size = cfg->duid_len);
     at += DHCP4_CLIENT_ID_HEAD + cfg->duid_len;
 #endif
+#if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
+    // RFC 4039 sec 3: a client that intends to use the rapid commit "includes a Rapid Commit option in
+    // DHCPDISCOVER messages that it sends. The client MUST NOT include it in any other messages."
+    const embed_bool rapid = cfg->rapid_commit && (type == (uint8_t)IDEMIP_DHCP4_DISCOVER);
+    if (rapid)
+    {
+        out[at] = IDEMIP_DHCP4_OPT_RAPID_COMMIT;
+        out[at + 1u] = 0u;
+        at += 2u;
+    }
+#endif
     if (want_hints)
     {
         // sec 3.5: "The client SHOULD include the 'maximum DHCP message size' option to let the
@@ -1196,6 +1269,13 @@ static void dhcp4_write(uint8_t *work)
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->sent_ms, .count = now_ms);
     ctx->sent = type;
     ctx->owed = 0u;
+#if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
+    if (rapid)
+    {
+        ctx->rapid = EMBED_TRUE;
+        ctx->discover_ms = ctx->sent_ms;
+    }
+#endif
     // The counter is what sec 4.1's backoff shifts by and what the give-up counts, and it is held
     // below its own ceiling so a client that never gets an answer does not wrap back to its first
     // interval. Not measured: every exchange that counts gives up long before 255 tries, and the ones
@@ -1389,6 +1469,13 @@ void idemip_dhcp4_bind(uint8_t *work)
         return;
     }
 #endif
+#if !IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
+    // A build without RFC 4039 cannot send option 80, so a configuration that asks for it is refused.
+    if (cfg->rapid_commit)
+    {
+        return;
+    }
+#endif
     Dhcp4Ctx *ctx = DHCP4_CTX(work);
     ctx->cfg = cfg;
     ctx->state = IDEMIP_DHCP4_INIT;
@@ -1431,6 +1518,9 @@ void idemip_dhcp4_start(uint8_t *work)
     ctx->owed = 0u;
     ctx->sent = 0u;
     ctx->secs = 0u; // Table 5: 'secs' is "0 or seconds since DHCP process started"
+#if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
+    ctx->rapid = EMBED_FALSE; // no DHCPDISCOVER of this 'xid' has gone out
+#endif
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->sent_ms, .count = now_ms);
     if (io->offered_ip != 0u)
     {

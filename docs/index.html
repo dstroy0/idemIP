@@ -343,12 +343,12 @@ dl.io dd { margin:2px 0 0; color:var(--muted); font-size:.9rem; }
 
   <div class="stats">
 <!-- docsgen:stats -->
-<div class="stat"><b>40,528</b><span>bytes of .bss</span><em>IDEMIP_TOTAL_BORROW, at the counts in idemip_config.h</em></div>
+<div class="stat"><b>41,152</b><span>bytes of .bss</span><em>IDEMIP_TOTAL_BORROW, at the counts in idemip_config.h</em></div>
 <div class="stat"><b>0</b><span>heap allocations</span><em>there is no <code>&lt;stdlib.h&gt;</code> anywhere in <code>src/</code></em></div>
-<div class="stat"><b>67</b><span>translation units</span><em>79 headers, 67,212 lines</em></div>
-<div class="stat"><b>84,783</b><span>lines of test</span><em>against 67,212 lines of library</em></div>
-<div class="stat"><b>61</b><span>CTest suites</span><em>3,569 cases</em></div>
-<div class="stat"><b>155</b><span>RFCs vendored</span><em>the text every rule is written against</em></div>
+<div class="stat"><b>67</b><span>translation units</span><em>79 headers, 67,324 lines</em></div>
+<div class="stat"><b>85,021</b><span>lines of test</span><em>against 67,324 lines of library</em></div>
+<div class="stat"><b>61</b><span>CTest suites</span><em>3,579 cases</em></div>
+<div class="stat"><b>156</b><span>RFCs vendored</span><em>the text every rule is written against</em></div>
 <!-- /docsgen:stats -->
   </div>
 </section>
@@ -607,113 +607,113 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
   <code>tools/dev_env/docsgen.py</code> puts that output here. It is run, never remembered.</p>
 
 <!-- docsgen:footprint -->
-<div class="map" role="img" aria-label="every borrow, to scale, summing to 40528 bytes">
-<div class="bar shared" style="--w:2.0529%" title="IDEMIP_NETIF_BORROW - 832 bytes"><span class="bar-l">IDEMIP_NETIF_BORROW</span><span class="bar-v">832</span></div>
-<div class="bar shared" style="--w:10.4816%" title="IDEMIP_LOOPIF_BORROW - 4248 bytes"><span class="bar-l">IDEMIP_LOOPIF_BORROW</span><span class="bar-v">4248</span></div>
-<div class="bar shared" style="--w:1.2633%" title="IDEMIP_ARP_BORROW - 512 bytes"><span class="bar-l">IDEMIP_ARP_BORROW</span><span class="bar-v">512</span></div>
-<div class="bar shared" style="--w:0.5527%" title="IDEMIP_IP4_ROUTE_BORROW - 224 bytes"><span class="bar-l">IDEMIP_IP4_ROUTE_BORROW</span><span class="bar-v">224</span></div>
-<div class="bar shared" style="--w:0.3158%" title="IDEMIP_IP4_FORWARD_BORROW - 128 bytes"><span class="bar-l">IDEMIP_IP4_FORWARD_BORROW</span><span class="bar-v">128</span></div>
-<div class="bar shared" style="--w:0.3158%" title="IDEMIP_IP6_FORWARD_BORROW - 128 bytes"><span class="bar-l">IDEMIP_IP6_FORWARD_BORROW</span><span class="bar-v">128</span></div>
-<div class="bar shared" style="--w:1.3818%" title="IDEMIP_IP4_REASS_BORROW - 560 bytes"><span class="bar-l">IDEMIP_IP4_REASS_BORROW</span><span class="bar-v">560</span></div>
-<div class="bar shared" style="--w:0.3158%" title="IDEMIP_IP4_FRAG_BORROW - 128 bytes"><span class="bar-l">IDEMIP_IP4_FRAG_BORROW</span><span class="bar-v">128</span></div>
-<div class="bar shared" style="--w:0.2369%" title="IDEMIP_IP4_IDENT_BORROW - 96 bytes"><span class="bar-l">IDEMIP_IP4_IDENT_BORROW</span><span class="bar-v">96</span></div>
-<div class="bar shared" style="--w:1.2633%" title="IDEMIP_IGMP_BORROW - 512 bytes"><span class="bar-l">IDEMIP_IGMP_BORROW</span><span class="bar-v">512</span></div>
-<div class="bar shared" style="--w:1.5989%" title="IDEMIP_IP6_REASS_BORROW - 648 bytes"><span class="bar-l">IDEMIP_IP6_REASS_BORROW</span><span class="bar-v">648</span></div>
-<div class="bar shared" style="--w:0.3158%" title="IDEMIP_IP6_FRAG_BORROW - 128 bytes"><span class="bar-l">IDEMIP_IP6_FRAG_BORROW</span><span class="bar-v">128</span></div>
-<div class="bar shared" style="--w:3.0794%" title="IDEMIP_MLD6_BORROW - 1248 bytes"><span class="bar-l">IDEMIP_MLD6_BORROW</span><span class="bar-v">1248</span></div>
-<div class="bar shared" style="--w:0.4343%" title="IDEMIP_ICMP_IN_BORROW - 176 bytes"><span class="bar-l">IDEMIP_ICMP_IN_BORROW</span><span class="bar-v">176</span></div>
-<div class="bar shared" style="--w:0.4935%" title="IDEMIP_ICMP6_IN_BORROW - 200 bytes"><span class="bar-l">IDEMIP_ICMP6_IN_BORROW</span><span class="bar-v">200</span></div>
-<div class="bar shared" style="--w:0.7106%" title="IDEMIP_RAW_PCB_BORROW - 288 bytes"><span class="bar-l">IDEMIP_RAW_PCB_BORROW</span><span class="bar-v">288</span></div>
-<div class="bar shared" style="--w:1.7371%" title="IDEMIP_UDP_PCB_BORROW - 704 bytes"><span class="bar-l">IDEMIP_UDP_PCB_BORROW</span><span class="bar-v">704</span></div>
-<div class="bar shared" style="--w:0.3158%" title="IDEMIP_UDPLITE_BORROW - 128 bytes"><span class="bar-l">IDEMIP_UDPLITE_BORROW</span><span class="bar-v">128</span></div>
-<div class="bar shared" style="--w:17.9629%" title="IDEMIP_TCP_PCB_BORROW - 7280 bytes"><span class="bar-l">IDEMIP_TCP_PCB_BORROW</span><span class="bar-v">7280</span></div>
-<div class="bar shared" style="--w:1.7568%" title="IDEMIP_TCP_IN_BORROW - 712 bytes"><span class="bar-l">IDEMIP_TCP_IN_BORROW</span><span class="bar-v">712</span></div>
-<div class="bar shared" style="--w:1.9345%" title="IDEMIP_TCP_OUT_BORROW - 784 bytes"><span class="bar-l">IDEMIP_TCP_OUT_BORROW</span><span class="bar-v">784</span></div>
-<div class="bar shared" style="--w:1.1054%" title="IDEMIP_TCP_ISN_BORROW - 448 bytes"><span class="bar-l">IDEMIP_TCP_ISN_BORROW</span><span class="bar-v">448</span></div>
-<div class="bar shared" style="--w:0.2369%" title="IDEMIP_IP4_ADDR_BORROW - 96 bytes"><span class="bar-l">IDEMIP_IP4_ADDR_BORROW</span><span class="bar-v">96</span></div>
-<div class="bar shared" style="--w:0.3158%" title="IDEMIP_IP6_ADDR_BORROW - 128 bytes"><span class="bar-l">IDEMIP_IP6_ADDR_BORROW</span><span class="bar-v">128</span></div>
-<div class="bar shared" style="--w:3.0201%" title="IDEMIP_IP6_SELECT_BORROW - 1224 bytes"><span class="bar-l">IDEMIP_IP6_SELECT_BORROW</span><span class="bar-v">1224</span></div>
-<div class="bar shared" style="--w:0.1777%" title="IDEMIP_PMTU4_BORROW - 72 bytes"><span class="bar-l">IDEMIP_PMTU4_BORROW</span><span class="bar-v">72</span></div>
-<div class="bar shared" style="--w:9.5736%" title="IDEMIP_DNS_BORROW - 3880 bytes"><span class="bar-l">IDEMIP_DNS_BORROW</span><span class="bar-v">3880</span></div>
-<div class="bar shared" style="--w:0.4935%" title="IDEMIP_TIMEOUTS_BORROW - 200 bytes"><span class="bar-l">IDEMIP_TIMEOUTS_BORROW</span><span class="bar-v">200</span></div>
-<div class="bar shared" style="--w:0.7896%" title="IDEMIP_TICK_BORROW - 320 bytes"><span class="bar-l">IDEMIP_TICK_BORROW</span><span class="bar-v">320</span></div>
-<div class="bar shared" style="--w:1.4410%" title="IDEMIP_DISPATCH_BORROW - 584 bytes"><span class="bar-l">IDEMIP_DISPATCH_BORROW</span><span class="bar-v">584</span></div>
-<div class="bar shared" style="--w:1.5792%" title="IDEMIP_STATS_BORROW - 640 bytes"><span class="bar-l">IDEMIP_STATS_BORROW</span><span class="bar-v">640</span></div>
-<div class="bar shared" style="--w:0.2369%" title="IDEMIP_VLAN_BORROW - 96 bytes"><span class="bar-l">IDEMIP_VLAN_BORROW</span><span class="bar-v">96</span></div>
-<div class="bar shared" style="--w:0.1579%" title="IDEMIP_ETHIP6_BORROW - 64 bytes"><span class="bar-l">IDEMIP_ETHIP6_BORROW</span><span class="bar-v">64</span></div>
-<div class="bar netif" style="--w:0.3158%" title="IDEMIP_PHY_BORROW - 128 bytes"><span class="bar-l">IDEMIP_PHY_BORROW</span><span class="bar-v">128</span></div>
-<div class="bar netif" style="--w:3.0794%" title="IDEMIP_DMA_BORROW - 1248 bytes"><span class="bar-l">IDEMIP_DMA_BORROW</span><span class="bar-v">1248</span></div>
-<div class="bar netif" style="--w:5.6060%" title="IDEMIP_ND6_BORROW - 2272 bytes"><span class="bar-l">IDEMIP_ND6_BORROW</span><span class="bar-v">2272</span></div>
-<div class="bar netif" style="--w:0.3158%" title="IDEMIP_ACD_BORROW - 128 bytes"><span class="bar-l">IDEMIP_ACD_BORROW</span><span class="bar-v">128</span></div>
-<div class="bar netif" style="--w:0.2369%" title="IDEMIP_AUTOIP_BORROW - 96 bytes"><span class="bar-l">IDEMIP_AUTOIP_BORROW</span><span class="bar-v">96</span></div>
-<div class="bar netif" style="--w:1.0265%" title="IDEMIP_PMTU6_BORROW - 416 bytes"><span class="bar-l">IDEMIP_PMTU6_BORROW</span><span class="bar-v">416</span></div>
-<div class="bar netif" style="--w:0.8883%" title="IDEMIP_DHCP4_BORROW - 360 bytes"><span class="bar-l">IDEMIP_DHCP4_BORROW</span><span class="bar-v">360</span></div>
-<div class="bar netif" style="--w:1.2732%" title="IDEMIP_DHCP6_BORROW - 516 bytes"><span class="bar-l">IDEMIP_DHCP6_BORROW</span><span class="bar-v">516</span></div>
-<div class="bar netif" style="--w:1.0659%" title="IDEMIP_DAD_BORROW - 432 bytes"><span class="bar-l">IDEMIP_DAD_BORROW</span><span class="bar-v">432</span></div>
-<div class="bar netif" style="--w:0.9870%" title="IDEMIP_SLAAC_BORROW - 400 bytes"><span class="bar-l">IDEMIP_SLAAC_BORROW</span><span class="bar-v">400</span></div>
-<div class="bar netif" style="--w:0.5132%" title="IDEMIP_RDNSS_BORROW - 208 bytes"><span class="bar-l">IDEMIP_RDNSS_BORROW</span><span class="bar-v">208</span></div>
-<div class="bar netif" style="--w:0.3158%" title="IDEMIP_PHY_BORROW - 128 bytes"><span class="bar-l">IDEMIP_PHY_BORROW</span><span class="bar-v">128</span></div>
-<div class="bar netif" style="--w:3.0794%" title="IDEMIP_DMA_BORROW - 1248 bytes"><span class="bar-l">IDEMIP_DMA_BORROW</span><span class="bar-v">1248</span></div>
-<div class="bar netif" style="--w:5.6060%" title="IDEMIP_ND6_BORROW - 2272 bytes"><span class="bar-l">IDEMIP_ND6_BORROW</span><span class="bar-v">2272</span></div>
-<div class="bar netif" style="--w:0.3158%" title="IDEMIP_ACD_BORROW - 128 bytes"><span class="bar-l">IDEMIP_ACD_BORROW</span><span class="bar-v">128</span></div>
-<div class="bar netif" style="--w:0.2369%" title="IDEMIP_AUTOIP_BORROW - 96 bytes"><span class="bar-l">IDEMIP_AUTOIP_BORROW</span><span class="bar-v">96</span></div>
-<div class="bar netif" style="--w:1.0265%" title="IDEMIP_PMTU6_BORROW - 416 bytes"><span class="bar-l">IDEMIP_PMTU6_BORROW</span><span class="bar-v">416</span></div>
-<div class="bar netif" style="--w:0.8883%" title="IDEMIP_DHCP4_BORROW - 360 bytes"><span class="bar-l">IDEMIP_DHCP4_BORROW</span><span class="bar-v">360</span></div>
-<div class="bar netif" style="--w:1.2732%" title="IDEMIP_DHCP6_BORROW - 516 bytes"><span class="bar-l">IDEMIP_DHCP6_BORROW</span><span class="bar-v">516</span></div>
-<div class="bar netif" style="--w:1.0659%" title="IDEMIP_DAD_BORROW - 432 bytes"><span class="bar-l">IDEMIP_DAD_BORROW</span><span class="bar-v">432</span></div>
-<div class="bar netif" style="--w:0.9870%" title="IDEMIP_SLAAC_BORROW - 400 bytes"><span class="bar-l">IDEMIP_SLAAC_BORROW</span><span class="bar-v">400</span></div>
-<div class="bar netif" style="--w:0.5132%" title="IDEMIP_RDNSS_BORROW - 208 bytes"><span class="bar-l">IDEMIP_RDNSS_BORROW</span><span class="bar-v">208</span></div>
+<div class="map" role="img" aria-label="every borrow, to scale, summing to 41152 bytes">
+<div class="bar shared" style="--w:2.0218%" title="IDEMIP_NETIF_BORROW - 832 bytes"><span class="bar-l">IDEMIP_NETIF_BORROW</span><span class="bar-v">832</span></div>
+<div class="bar shared" style="--w:10.3227%" title="IDEMIP_LOOPIF_BORROW - 4248 bytes"><span class="bar-l">IDEMIP_LOOPIF_BORROW</span><span class="bar-v">4248</span></div>
+<div class="bar shared" style="--w:1.2442%" title="IDEMIP_ARP_BORROW - 512 bytes"><span class="bar-l">IDEMIP_ARP_BORROW</span><span class="bar-v">512</span></div>
+<div class="bar shared" style="--w:0.5443%" title="IDEMIP_IP4_ROUTE_BORROW - 224 bytes"><span class="bar-l">IDEMIP_IP4_ROUTE_BORROW</span><span class="bar-v">224</span></div>
+<div class="bar shared" style="--w:0.3110%" title="IDEMIP_IP4_FORWARD_BORROW - 128 bytes"><span class="bar-l">IDEMIP_IP4_FORWARD_BORROW</span><span class="bar-v">128</span></div>
+<div class="bar shared" style="--w:0.3110%" title="IDEMIP_IP6_FORWARD_BORROW - 128 bytes"><span class="bar-l">IDEMIP_IP6_FORWARD_BORROW</span><span class="bar-v">128</span></div>
+<div class="bar shared" style="--w:1.3608%" title="IDEMIP_IP4_REASS_BORROW - 560 bytes"><span class="bar-l">IDEMIP_IP4_REASS_BORROW</span><span class="bar-v">560</span></div>
+<div class="bar shared" style="--w:0.3110%" title="IDEMIP_IP4_FRAG_BORROW - 128 bytes"><span class="bar-l">IDEMIP_IP4_FRAG_BORROW</span><span class="bar-v">128</span></div>
+<div class="bar shared" style="--w:0.2333%" title="IDEMIP_IP4_IDENT_BORROW - 96 bytes"><span class="bar-l">IDEMIP_IP4_IDENT_BORROW</span><span class="bar-v">96</span></div>
+<div class="bar shared" style="--w:1.2442%" title="IDEMIP_IGMP_BORROW - 512 bytes"><span class="bar-l">IDEMIP_IGMP_BORROW</span><span class="bar-v">512</span></div>
+<div class="bar shared" style="--w:1.5747%" title="IDEMIP_IP6_REASS_BORROW - 648 bytes"><span class="bar-l">IDEMIP_IP6_REASS_BORROW</span><span class="bar-v">648</span></div>
+<div class="bar shared" style="--w:0.3110%" title="IDEMIP_IP6_FRAG_BORROW - 128 bytes"><span class="bar-l">IDEMIP_IP6_FRAG_BORROW</span><span class="bar-v">128</span></div>
+<div class="bar shared" style="--w:3.0327%" title="IDEMIP_MLD6_BORROW - 1248 bytes"><span class="bar-l">IDEMIP_MLD6_BORROW</span><span class="bar-v">1248</span></div>
+<div class="bar shared" style="--w:0.4277%" title="IDEMIP_ICMP_IN_BORROW - 176 bytes"><span class="bar-l">IDEMIP_ICMP_IN_BORROW</span><span class="bar-v">176</span></div>
+<div class="bar shared" style="--w:0.4860%" title="IDEMIP_ICMP6_IN_BORROW - 200 bytes"><span class="bar-l">IDEMIP_ICMP6_IN_BORROW</span><span class="bar-v">200</span></div>
+<div class="bar shared" style="--w:0.6998%" title="IDEMIP_RAW_PCB_BORROW - 288 bytes"><span class="bar-l">IDEMIP_RAW_PCB_BORROW</span><span class="bar-v">288</span></div>
+<div class="bar shared" style="--w:1.7107%" title="IDEMIP_UDP_PCB_BORROW - 704 bytes"><span class="bar-l">IDEMIP_UDP_PCB_BORROW</span><span class="bar-v">704</span></div>
+<div class="bar shared" style="--w:0.3110%" title="IDEMIP_UDPLITE_BORROW - 128 bytes"><span class="bar-l">IDEMIP_UDPLITE_BORROW</span><span class="bar-v">128</span></div>
+<div class="bar shared" style="--w:19.1096%" title="IDEMIP_TCP_PCB_BORROW - 7864 bytes"><span class="bar-l">IDEMIP_TCP_PCB_BORROW</span><span class="bar-v">7864</span></div>
+<div class="bar shared" style="--w:1.7691%" title="IDEMIP_TCP_IN_BORROW - 728 bytes"><span class="bar-l">IDEMIP_TCP_IN_BORROW</span><span class="bar-v">728</span></div>
+<div class="bar shared" style="--w:1.9246%" title="IDEMIP_TCP_OUT_BORROW - 792 bytes"><span class="bar-l">IDEMIP_TCP_OUT_BORROW</span><span class="bar-v">792</span></div>
+<div class="bar shared" style="--w:1.0886%" title="IDEMIP_TCP_ISN_BORROW - 448 bytes"><span class="bar-l">IDEMIP_TCP_ISN_BORROW</span><span class="bar-v">448</span></div>
+<div class="bar shared" style="--w:0.2333%" title="IDEMIP_IP4_ADDR_BORROW - 96 bytes"><span class="bar-l">IDEMIP_IP4_ADDR_BORROW</span><span class="bar-v">96</span></div>
+<div class="bar shared" style="--w:0.3110%" title="IDEMIP_IP6_ADDR_BORROW - 128 bytes"><span class="bar-l">IDEMIP_IP6_ADDR_BORROW</span><span class="bar-v">128</span></div>
+<div class="bar shared" style="--w:2.9743%" title="IDEMIP_IP6_SELECT_BORROW - 1224 bytes"><span class="bar-l">IDEMIP_IP6_SELECT_BORROW</span><span class="bar-v">1224</span></div>
+<div class="bar shared" style="--w:0.1750%" title="IDEMIP_PMTU4_BORROW - 72 bytes"><span class="bar-l">IDEMIP_PMTU4_BORROW</span><span class="bar-v">72</span></div>
+<div class="bar shared" style="--w:9.4285%" title="IDEMIP_DNS_BORROW - 3880 bytes"><span class="bar-l">IDEMIP_DNS_BORROW</span><span class="bar-v">3880</span></div>
+<div class="bar shared" style="--w:0.4860%" title="IDEMIP_TIMEOUTS_BORROW - 200 bytes"><span class="bar-l">IDEMIP_TIMEOUTS_BORROW</span><span class="bar-v">200</span></div>
+<div class="bar shared" style="--w:0.7776%" title="IDEMIP_TICK_BORROW - 320 bytes"><span class="bar-l">IDEMIP_TICK_BORROW</span><span class="bar-v">320</span></div>
+<div class="bar shared" style="--w:1.4191%" title="IDEMIP_DISPATCH_BORROW - 584 bytes"><span class="bar-l">IDEMIP_DISPATCH_BORROW</span><span class="bar-v">584</span></div>
+<div class="bar shared" style="--w:1.5552%" title="IDEMIP_STATS_BORROW - 640 bytes"><span class="bar-l">IDEMIP_STATS_BORROW</span><span class="bar-v">640</span></div>
+<div class="bar shared" style="--w:0.2333%" title="IDEMIP_VLAN_BORROW - 96 bytes"><span class="bar-l">IDEMIP_VLAN_BORROW</span><span class="bar-v">96</span></div>
+<div class="bar shared" style="--w:0.1555%" title="IDEMIP_ETHIP6_BORROW - 64 bytes"><span class="bar-l">IDEMIP_ETHIP6_BORROW</span><span class="bar-v">64</span></div>
+<div class="bar netif" style="--w:0.3110%" title="IDEMIP_PHY_BORROW - 128 bytes"><span class="bar-l">IDEMIP_PHY_BORROW</span><span class="bar-v">128</span></div>
+<div class="bar netif" style="--w:3.0327%" title="IDEMIP_DMA_BORROW - 1248 bytes"><span class="bar-l">IDEMIP_DMA_BORROW</span><span class="bar-v">1248</span></div>
+<div class="bar netif" style="--w:5.5210%" title="IDEMIP_ND6_BORROW - 2272 bytes"><span class="bar-l">IDEMIP_ND6_BORROW</span><span class="bar-v">2272</span></div>
+<div class="bar netif" style="--w:0.3110%" title="IDEMIP_ACD_BORROW - 128 bytes"><span class="bar-l">IDEMIP_ACD_BORROW</span><span class="bar-v">128</span></div>
+<div class="bar netif" style="--w:0.2333%" title="IDEMIP_AUTOIP_BORROW - 96 bytes"><span class="bar-l">IDEMIP_AUTOIP_BORROW</span><span class="bar-v">96</span></div>
+<div class="bar netif" style="--w:1.0109%" title="IDEMIP_PMTU6_BORROW - 416 bytes"><span class="bar-l">IDEMIP_PMTU6_BORROW</span><span class="bar-v">416</span></div>
+<div class="bar netif" style="--w:0.8942%" title="IDEMIP_DHCP4_BORROW - 368 bytes"><span class="bar-l">IDEMIP_DHCP4_BORROW</span><span class="bar-v">368</span></div>
+<div class="bar netif" style="--w:1.2539%" title="IDEMIP_DHCP6_BORROW - 516 bytes"><span class="bar-l">IDEMIP_DHCP6_BORROW</span><span class="bar-v">516</span></div>
+<div class="bar netif" style="--w:1.0498%" title="IDEMIP_DAD_BORROW - 432 bytes"><span class="bar-l">IDEMIP_DAD_BORROW</span><span class="bar-v">432</span></div>
+<div class="bar netif" style="--w:0.9720%" title="IDEMIP_SLAAC_BORROW - 400 bytes"><span class="bar-l">IDEMIP_SLAAC_BORROW</span><span class="bar-v">400</span></div>
+<div class="bar netif" style="--w:0.5054%" title="IDEMIP_RDNSS_BORROW - 208 bytes"><span class="bar-l">IDEMIP_RDNSS_BORROW</span><span class="bar-v">208</span></div>
+<div class="bar netif" style="--w:0.3110%" title="IDEMIP_PHY_BORROW - 128 bytes"><span class="bar-l">IDEMIP_PHY_BORROW</span><span class="bar-v">128</span></div>
+<div class="bar netif" style="--w:3.0327%" title="IDEMIP_DMA_BORROW - 1248 bytes"><span class="bar-l">IDEMIP_DMA_BORROW</span><span class="bar-v">1248</span></div>
+<div class="bar netif" style="--w:5.5210%" title="IDEMIP_ND6_BORROW - 2272 bytes"><span class="bar-l">IDEMIP_ND6_BORROW</span><span class="bar-v">2272</span></div>
+<div class="bar netif" style="--w:0.3110%" title="IDEMIP_ACD_BORROW - 128 bytes"><span class="bar-l">IDEMIP_ACD_BORROW</span><span class="bar-v">128</span></div>
+<div class="bar netif" style="--w:0.2333%" title="IDEMIP_AUTOIP_BORROW - 96 bytes"><span class="bar-l">IDEMIP_AUTOIP_BORROW</span><span class="bar-v">96</span></div>
+<div class="bar netif" style="--w:1.0109%" title="IDEMIP_PMTU6_BORROW - 416 bytes"><span class="bar-l">IDEMIP_PMTU6_BORROW</span><span class="bar-v">416</span></div>
+<div class="bar netif" style="--w:0.8942%" title="IDEMIP_DHCP4_BORROW - 368 bytes"><span class="bar-l">IDEMIP_DHCP4_BORROW</span><span class="bar-v">368</span></div>
+<div class="bar netif" style="--w:1.2539%" title="IDEMIP_DHCP6_BORROW - 516 bytes"><span class="bar-l">IDEMIP_DHCP6_BORROW</span><span class="bar-v">516</span></div>
+<div class="bar netif" style="--w:1.0498%" title="IDEMIP_DAD_BORROW - 432 bytes"><span class="bar-l">IDEMIP_DAD_BORROW</span><span class="bar-v">432</span></div>
+<div class="bar netif" style="--w:0.9720%" title="IDEMIP_SLAAC_BORROW - 400 bytes"><span class="bar-l">IDEMIP_SLAAC_BORROW</span><span class="bar-v">400</span></div>
+<div class="bar netif" style="--w:0.5054%" title="IDEMIP_RDNSS_BORROW - 208 bytes"><span class="bar-l">IDEMIP_RDNSS_BORROW</span><span class="bar-v">208</span></div>
 </div>
 <table class="terms"><thead><tr><th>borrow</th><th class="n">bytes</th><th class="n">share</th></tr></thead><tbody>
 <tr class="grp"><th colspan="3">shared, one table across every interface</th></tr>
-<tr><td><code>IDEMIP_NETIF_BORROW</code></td><td class="n">832</td><td class="n">2.1%</td></tr>
-<tr><td><code>IDEMIP_LOOPIF_BORROW</code></td><td class="n">4,248</td><td class="n">10.5%</td></tr>
-<tr><td><code>IDEMIP_ARP_BORROW</code></td><td class="n">512</td><td class="n">1.3%</td></tr>
-<tr><td><code>IDEMIP_IP4_ROUTE_BORROW</code></td><td class="n">224</td><td class="n">0.6%</td></tr>
+<tr><td><code>IDEMIP_NETIF_BORROW</code></td><td class="n">832</td><td class="n">2.0%</td></tr>
+<tr><td><code>IDEMIP_LOOPIF_BORROW</code></td><td class="n">4,248</td><td class="n">10.3%</td></tr>
+<tr><td><code>IDEMIP_ARP_BORROW</code></td><td class="n">512</td><td class="n">1.2%</td></tr>
+<tr><td><code>IDEMIP_IP4_ROUTE_BORROW</code></td><td class="n">224</td><td class="n">0.5%</td></tr>
 <tr><td><code>IDEMIP_IP4_FORWARD_BORROW</code></td><td class="n">128</td><td class="n">0.3%</td></tr>
 <tr><td><code>IDEMIP_IP6_FORWARD_BORROW</code></td><td class="n">128</td><td class="n">0.3%</td></tr>
 <tr><td><code>IDEMIP_IP4_REASS_BORROW</code></td><td class="n">560</td><td class="n">1.4%</td></tr>
 <tr><td><code>IDEMIP_IP4_FRAG_BORROW</code></td><td class="n">128</td><td class="n">0.3%</td></tr>
 <tr><td><code>IDEMIP_IP4_IDENT_BORROW</code></td><td class="n">96</td><td class="n">0.2%</td></tr>
-<tr><td><code>IDEMIP_IGMP_BORROW</code></td><td class="n">512</td><td class="n">1.3%</td></tr>
+<tr><td><code>IDEMIP_IGMP_BORROW</code></td><td class="n">512</td><td class="n">1.2%</td></tr>
 <tr><td><code>IDEMIP_IP6_REASS_BORROW</code></td><td class="n">648</td><td class="n">1.6%</td></tr>
 <tr><td><code>IDEMIP_IP6_FRAG_BORROW</code></td><td class="n">128</td><td class="n">0.3%</td></tr>
-<tr><td><code>IDEMIP_MLD6_BORROW</code></td><td class="n">1,248</td><td class="n">3.1%</td></tr>
+<tr><td><code>IDEMIP_MLD6_BORROW</code></td><td class="n">1,248</td><td class="n">3.0%</td></tr>
 <tr><td><code>IDEMIP_ICMP_IN_BORROW</code></td><td class="n">176</td><td class="n">0.4%</td></tr>
 <tr><td><code>IDEMIP_ICMP6_IN_BORROW</code></td><td class="n">200</td><td class="n">0.5%</td></tr>
 <tr><td><code>IDEMIP_RAW_PCB_BORROW</code></td><td class="n">288</td><td class="n">0.7%</td></tr>
 <tr><td><code>IDEMIP_UDP_PCB_BORROW</code></td><td class="n">704</td><td class="n">1.7%</td></tr>
 <tr><td><code>IDEMIP_UDPLITE_BORROW</code></td><td class="n">128</td><td class="n">0.3%</td></tr>
-<tr><td><code>IDEMIP_TCP_PCB_BORROW</code></td><td class="n">7,280</td><td class="n">18.0%</td></tr>
-<tr><td><code>IDEMIP_TCP_IN_BORROW</code></td><td class="n">712</td><td class="n">1.8%</td></tr>
-<tr><td><code>IDEMIP_TCP_OUT_BORROW</code></td><td class="n">784</td><td class="n">1.9%</td></tr>
+<tr><td><code>IDEMIP_TCP_PCB_BORROW</code></td><td class="n">7,864</td><td class="n">19.1%</td></tr>
+<tr><td><code>IDEMIP_TCP_IN_BORROW</code></td><td class="n">728</td><td class="n">1.8%</td></tr>
+<tr><td><code>IDEMIP_TCP_OUT_BORROW</code></td><td class="n">792</td><td class="n">1.9%</td></tr>
 <tr><td><code>IDEMIP_TCP_ISN_BORROW</code></td><td class="n">448</td><td class="n">1.1%</td></tr>
 <tr><td><code>IDEMIP_IP4_ADDR_BORROW</code></td><td class="n">96</td><td class="n">0.2%</td></tr>
 <tr><td><code>IDEMIP_IP6_ADDR_BORROW</code></td><td class="n">128</td><td class="n">0.3%</td></tr>
 <tr><td><code>IDEMIP_IP6_SELECT_BORROW</code></td><td class="n">1,224</td><td class="n">3.0%</td></tr>
 <tr><td><code>IDEMIP_PMTU4_BORROW</code></td><td class="n">72</td><td class="n">0.2%</td></tr>
-<tr><td><code>IDEMIP_DNS_BORROW</code></td><td class="n">3,880</td><td class="n">9.6%</td></tr>
+<tr><td><code>IDEMIP_DNS_BORROW</code></td><td class="n">3,880</td><td class="n">9.4%</td></tr>
 <tr><td><code>IDEMIP_TIMEOUTS_BORROW</code></td><td class="n">200</td><td class="n">0.5%</td></tr>
 <tr><td><code>IDEMIP_TICK_BORROW</code></td><td class="n">320</td><td class="n">0.8%</td></tr>
 <tr><td><code>IDEMIP_DISPATCH_BORROW</code></td><td class="n">584</td><td class="n">1.4%</td></tr>
 <tr><td><code>IDEMIP_STATS_BORROW</code></td><td class="n">640</td><td class="n">1.6%</td></tr>
 <tr><td><code>IDEMIP_VLAN_BORROW</code></td><td class="n">96</td><td class="n">0.2%</td></tr>
 <tr><td><code>IDEMIP_ETHIP6_BORROW</code></td><td class="n">64</td><td class="n">0.2%</td></tr>
-<tr class="sum"><td><code>IDEMIP_SHARED_BORROW</code></td><td class="n">28,120</td><td class="n">69.4%</td></tr>
+<tr class="sum"><td><code>IDEMIP_SHARED_BORROW</code></td><td class="n">28,728</td><td class="n">69.8%</td></tr>
 <tr class="grp"><th colspan="3">per interface, taken IDEMIP_NETIF_COUNT (2) times</th></tr>
 <tr><td><code>IDEMIP_PHY_BORROW</code></td><td class="n">128</td><td class="n">0.6%</td></tr>
-<tr><td><code>IDEMIP_DMA_BORROW</code></td><td class="n">1,248</td><td class="n">6.2%</td></tr>
-<tr><td><code>IDEMIP_ND6_BORROW</code></td><td class="n">2,272</td><td class="n">11.2%</td></tr>
+<tr><td><code>IDEMIP_DMA_BORROW</code></td><td class="n">1,248</td><td class="n">6.1%</td></tr>
+<tr><td><code>IDEMIP_ND6_BORROW</code></td><td class="n">2,272</td><td class="n">11.0%</td></tr>
 <tr><td><code>IDEMIP_ACD_BORROW</code></td><td class="n">128</td><td class="n">0.6%</td></tr>
 <tr><td><code>IDEMIP_AUTOIP_BORROW</code></td><td class="n">96</td><td class="n">0.5%</td></tr>
-<tr><td><code>IDEMIP_PMTU6_BORROW</code></td><td class="n">416</td><td class="n">2.1%</td></tr>
-<tr><td><code>IDEMIP_DHCP4_BORROW</code></td><td class="n">360</td><td class="n">1.8%</td></tr>
+<tr><td><code>IDEMIP_PMTU6_BORROW</code></td><td class="n">416</td><td class="n">2.0%</td></tr>
+<tr><td><code>IDEMIP_DHCP4_BORROW</code></td><td class="n">368</td><td class="n">1.8%</td></tr>
 <tr><td><code>IDEMIP_DHCP6_BORROW</code></td><td class="n">516</td><td class="n">2.5%</td></tr>
 <tr><td><code>IDEMIP_DAD_BORROW</code></td><td class="n">432</td><td class="n">2.1%</td></tr>
-<tr><td><code>IDEMIP_SLAAC_BORROW</code></td><td class="n">400</td><td class="n">2.0%</td></tr>
+<tr><td><code>IDEMIP_SLAAC_BORROW</code></td><td class="n">400</td><td class="n">1.9%</td></tr>
 <tr><td><code>IDEMIP_RDNSS_BORROW</code></td><td class="n">208</td><td class="n">1.0%</td></tr>
-<tr class="sum"><td><code>IDEMIP_PER_NETIF_BORROW</code> &times; 2</td><td class="n">12,408</td><td class="n">30.6%</td></tr>
-<tr class="total"><td><code>IDEMIP_TOTAL_BORROW</code></td><td class="n">40,528</td><td class="n">100%</td></tr>
+<tr class="sum"><td><code>IDEMIP_PER_NETIF_BORROW</code> &times; 2</td><td class="n">12,424</td><td class="n">30.2%</td></tr>
+<tr class="total"><td><code>IDEMIP_TOTAL_BORROW</code></td><td class="n">41,152</td><td class="n">100%</td></tr>
 </tbody></table>
 <!-- /docsgen:footprint -->
 
@@ -783,7 +783,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <article class="card plain"><header><b>arp.h</b><span class="hdr">src/arp/arp.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc826.txt">RFC 826</a></footer></article>
 <article class="card"><header><b>ArpTable</b><span class="hdr">src/arp/arp_table.h</span></header><div class="entries"><code>clear</code><code>add</code><code>find</code><code>remove</code><code>input</code><code>queue</code><code>dequeue</code><code>tick</code></div><div class="borrow"><code>IDEMIP_ARP_BORROW</code><span>512 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc826.txt">RFC 826</a></footer></article>
 <article class="card"><header><b>AutoIp</b><span class="hdr">src/autoip/autoip.h</span></header><div class="entries"><code>clear</code><code>start</code><code>conflict</code><code>bound</code><code>stop</code><code>tick</code></div><div class="borrow"><code>IDEMIP_AUTOIP_BORROW</code><span>96 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc3927.txt">RFC 3927</a></footer></article>
-<article class="card"><header><b>Dhcp4</b><span class="hdr">src/dhcp/dhcp4.h</span></header><div class="entries"><code>clear</code><code>bind</code><code>start</code><code>stop</code><code>input</code><code>build</code><code>tick</code><code>release</code><code>decline</code><code>inform</code></div><div class="borrow"><code>IDEMIP_DHCP4_BORROW</code><span>360 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc2131.txt">RFC 2131</a></footer></article>
+<article class="card"><header><b>Dhcp4</b><span class="hdr">src/dhcp/dhcp4.h</span></header><div class="entries"><code>clear</code><code>bind</code><code>start</code><code>stop</code><code>input</code><code>build</code><code>tick</code><code>release</code><code>decline</code><code>inform</code></div><div class="borrow"><code>IDEMIP_DHCP4_BORROW</code><span>368 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc2131.txt">RFC 2131</a></footer></article>
 <article class="card plain"><header><b>icmp.h</b><span class="hdr">src/icmp/icmp.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc792.txt">RFC 792</a></footer></article>
 <article class="card plain"><header><b>icmp_ext.h</b><span class="hdr">src/icmp/icmp_ext.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc4884.txt">RFC 4884</a></footer></article>
 <article class="card"><header><b>IcmpIn</b><span class="hdr">src/icmp/icmp_in.h</span></header><div class="entries"><code>clear</code><code>recv</code><code>error</code></div><div class="borrow"><code>IDEMIP_ICMP_IN_BORROW</code><span>176 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc792.txt">RFC 792</a><a class="rfc" href="learn/RFC/rfc1122.txt">RFC 1122</a></footer></article>
@@ -821,10 +821,10 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <article class="card plain"><header><b>pseudo.h</b><span class="hdr">src/ip/pseudo.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc768.txt">RFC 768</a><a class="rfc" href="learn/RFC/rfc9293.txt">RFC 9293</a><a class="rfc" href="learn/RFC/rfc8200.txt">RFC 8200</a></footer></article>
 <article class="card"><header><b>RawPcb</b><span class="hdr">src/raw/raw_pcb.h</span></header><div class="entries"><code>clear</code><code>open</code><code>close</code><code>bind</code><code>connect</code><code>disconnect</code><code>set_opts</code><code>load</code><code>find</code></div><div class="borrow"><code>IDEMIP_RAW_PCB_BORROW</code><span>288 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc1122.txt">RFC 1122</a></footer></article>
 <article class="card plain"><header><b>tcp.h</b><span class="hdr">src/tcp/tcp.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc9293.txt">RFC 9293</a></footer></article>
-<article class="card"><header><b>TcpIn</b><span class="hdr">src/tcp/tcp_in.h</span></header><div class="entries"><code>clear</code><code>parse</code><code>acceptable</code><code>closed</code><code>listen</code><code>syn_sent</code><code>segment</code></div><div class="borrow"><code>IDEMIP_TCP_IN_BORROW</code><span>712 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc9293.txt">RFC 9293</a></footer></article>
+<article class="card"><header><b>TcpIn</b><span class="hdr">src/tcp/tcp_in.h</span></header><div class="entries"><code>clear</code><code>parse</code><code>acceptable</code><code>closed</code><code>listen</code><code>syn_sent</code><code>segment</code></div><div class="borrow"><code>IDEMIP_TCP_IN_BORROW</code><span>728 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc9293.txt">RFC 9293</a></footer></article>
 <article class="card"><header><b>TcpIsn</b><span class="hdr">src/tcp/tcp_isn.h</span></header><div class="entries"><code>reset</code><code>seed</code><code>generate</code><code>cookie</code><code>cookie_check</code><code>fastopen_cookie</code><code>fastopen_check</code></div><div class="borrow"><code>IDEMIP_TCP_ISN_BORROW</code><span>448 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc6528.txt">RFC 6528</a></footer></article>
-<article class="card"><header><b>TcpOut</b><span class="hdr">src/tcp/tcp_out.h</span></header><div class="entries"><code>clear</code><code>build</code><code>send</code><code>ack</code><code>rst</code><code>rtt</code><code>rtx_arm</code><code>rtx_stop</code><code>rtx_restart</code><code>rtx_expire</code><code>cc_init</code><code>cc_ack</code><code>cc_dupack</code><code>cc_recover</code><code>sack_next</code><code>pmtu_init</code><code>pmtu_probe</code><code>pmtu_acked</code><code>pmtu_ptb</code><code>pmtu_expire</code><code>keep_arm</code><code>keep_expire</code><code>delack_expire</code><code>ecn</code><code>cc_ecn</code><code>mss</code><code>rack_sent</code><code>rack_ack</code><code>rack_expire</code></div><div class="borrow"><code>IDEMIP_TCP_OUT_BORROW</code><span>784 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc9293.txt">RFC 9293</a></footer></article>
-<article class="card"><header><b>TcpPcb</b><span class="hdr">src/tcp/tcp_pcb.h</span></header><div class="entries"><code>clear</code><code>open</code><code>opt</code><code>close</code><code>bind</code><code>connect</code><code>load</code><code>store</code><code>accept</code><code>listen</code><code>unlisten</code><code>find</code><code>find_listener</code><code>seg_alloc</code><code>seg_load</code><code>seg_sent</code><code>seg_free</code><code>oos_alloc</code><code>oos_load</code><code>oos_free</code><code>fastopen_put</code><code>fastopen_off</code><code>fastopen_get</code></div><div class="borrow"><code>IDEMIP_TCP_PCB_BORROW</code><span>7,280 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc9293.txt">RFC 9293</a></footer></article>
+<article class="card"><header><b>TcpOut</b><span class="hdr">src/tcp/tcp_out.h</span></header><div class="entries"><code>clear</code><code>build</code><code>send</code><code>ack</code><code>rst</code><code>rtt</code><code>rtx_arm</code><code>rtx_stop</code><code>rtx_restart</code><code>rtx_expire</code><code>cc_init</code><code>cc_ack</code><code>cc_dupack</code><code>cc_recover</code><code>sack_next</code><code>pmtu_init</code><code>pmtu_probe</code><code>pmtu_acked</code><code>pmtu_ptb</code><code>pmtu_expire</code><code>keep_arm</code><code>keep_expire</code><code>delack_expire</code><code>ecn</code><code>cc_ecn</code><code>mss</code><code>rack_sent</code><code>rack_ack</code><code>rack_expire</code></div><div class="borrow"><code>IDEMIP_TCP_OUT_BORROW</code><span>792 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc9293.txt">RFC 9293</a></footer></article>
+<article class="card"><header><b>TcpPcb</b><span class="hdr">src/tcp/tcp_pcb.h</span></header><div class="entries"><code>clear</code><code>open</code><code>opt</code><code>close</code><code>bind</code><code>connect</code><code>load</code><code>store</code><code>accept</code><code>listen</code><code>unlisten</code><code>find</code><code>find_listener</code><code>seg_alloc</code><code>seg_load</code><code>seg_sent</code><code>seg_free</code><code>oos_alloc</code><code>oos_load</code><code>oos_free</code><code>fastopen_put</code><code>fastopen_off</code><code>fastopen_get</code></div><div class="borrow"><code>IDEMIP_TCP_PCB_BORROW</code><span>7,864 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc9293.txt">RFC 9293</a></footer></article>
 <article class="card plain"><header><b>udp.h</b><span class="hdr">src/udp/udp.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc768.txt">RFC 768</a></footer></article>
 <article class="card"><header><b>UdpPcb</b><span class="hdr">src/udp/udp_pcb.h</span></header><div class="entries"><code>clear</code><code>open</code><code>close</code><code>bind</code><code>connect</code><code>disconnect</code><code>set_opts</code><code>load</code><code>find</code></div><div class="borrow"><code>IDEMIP_UDP_PCB_BORROW</code><span>704 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc768.txt">RFC 768</a></footer></article>
 <article class="card"><header><b>UdpLite</b><span class="hdr">src/udp/udplite.h</span></header><div class="entries"><code>clear</code><code>cover</code><code>check</code><code>build</code></div><div class="borrow"><code>IDEMIP_UDPLITE_BORROW</code><span>128 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc3828.txt">RFC 3828</a></footer></article>
@@ -925,6 +925,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <a class="lex" href="learn/RFC/rfc3956.txt" title="Embedding the Rendezvous Point (RP) Address in an IPv6 Multicast Address"><b>3956</b><span>Embedding the Rendezvous Point (RP) Address in an IPv6 Multicast Address</span></a>
 <a class="lex" href="learn/RFC/rfc3971.txt" title="SEcure Neighbor Discovery (SEND)"><b>3971</b><span>SEcure Neighbor Discovery (SEND)</span></a>
 <a class="lex hot" href="learn/RFC/rfc4007.txt" title="IPv6 Scoped Address Architecture"><b>4007</b><span>IPv6 Scoped Address Architecture</span></a>
+<a class="lex hot" href="learn/RFC/rfc4039.txt" title="Rapid Commit Option for the Dynamic Host Configuration Protocol version 4 (DHCPv4)"><b>4039</b><span>Rapid Commit Option for the Dynamic Host Configuration Protocol version 4 (DHCPv4)</span></a>
 <a class="lex" href="learn/RFC/rfc4086.txt" title="Randomness Requirements for Security"><b>4086</b><span>Randomness Requirements for Security</span></a>
 <a class="lex hot" href="learn/RFC/rfc4191.txt" title="Default Router Preferences and More-Specific Routes"><b>4191</b><span>Default Router Preferences and More-Specific Routes</span></a>
 <a class="lex" href="learn/RFC/rfc4193.txt" title="Unique Local IPv6 Unicast Addresses"><b>4193</b><span>Unique Local IPv6 Unicast Addresses</span></a>
@@ -1069,11 +1070,11 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/base/test_clock</code></td><td class="n">25</td><td><span class="cc any">any build</span></td></tr>
 <tr><td><code>test/unit/base/test_sha256</code></td><td class="n">7</td><td><span class="cc any">any build</span></td></tr>
 <tr><td><code>test/unit/base/test_span</code></td><td class="n">5</td><td><span class="cc any">any build</span></td></tr>
-<tr><td><code>test/unit/core/test_dispatch</code></td><td class="n">220</td><td><span class="cc">IPV4</span><span class="cc">IPV6</span><span class="cc">TCP</span><span class="cc">UDP</span></td></tr>
+<tr><td><code>test/unit/core/test_dispatch</code></td><td class="n">221</td><td><span class="cc">IPV4</span><span class="cc">IPV6</span><span class="cc">TCP</span><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/core/test_stats</code></td><td class="n">52</td><td><span class="cc">ETHERNET</span></td></tr>
 <tr><td><code>test/unit/core/test_tick</code></td><td class="n">42</td><td><span class="cc">IPV4</span><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/core/test_timeouts</code></td><td class="n">52</td><td><span class="cc">ETHERNET</span></td></tr>
-<tr><td><code>test/unit/dhcp/test_dhcp4</code></td><td class="n">107</td><td><span class="cc">IPV4</span></td></tr>
+<tr><td><code>test/unit/dhcp/test_dhcp4</code></td><td class="n">116</td><td><span class="cc">IPV4</span></td></tr>
 <tr><td><code>test/unit/dhcp/test_dhcp6</code></td><td class="n">112</td><td><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/dns/test_dns</code></td><td class="n">123</td><td><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/ethernet/test_ethernet</code></td><td class="n">16</td><td><span class="cc">ETHERNET</span></td></tr>
@@ -1121,7 +1122,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/udp/test_udp</code></td><td class="n">43</td><td><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/udp/test_udp_pcb</code></td><td class="n">66</td><td><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/udp/test_udplite</code></td><td class="n">36</td><td><span class="cc">UDP</span><span class="cc">IPV4</span><span class="cc">IPV6</span></td></tr>
-<tr class="total"><td>61 suites</td><td class="n">3,569</td><td></td></tr>
+<tr class="total"><td>61 suites</td><td class="n">3,579</td><td></td></tr>
 </tbody></table>
 <!-- /docsgen:suites -->
 </section>

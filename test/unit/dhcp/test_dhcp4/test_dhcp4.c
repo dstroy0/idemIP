@@ -2790,3 +2790,212 @@ void test_an_ack_with_option_108_outside_init_reboot_keeps_the_lease(void)
     TEST_ASSERT_EQUAL_HEX32(IP_OFFER, IDEMIP_DHCP4_IO(work_a)->offered_ip);
 }
 #endif
+
+// =============================================================================
+// RFC 4039, the Rapid Commit option
+// =============================================================================
+
+// g_cfg_a on an interface that asks for the two-message exchange.
+static const IdemIpDhcp4Cfg g_cfg_rapid = {.chaddr = g_mac_a,
+                                           .duid = g_duid,
+                                           .lease_s = 7200u,
+                                           .iaid = IAID_A,
+                                           .duid_len = sizeof g_duid,
+                                           .netif = 0u,
+                                           .htype = 1u,
+                                           .hlen = 6u,
+                                           .broadcast = EMBED_TRUE,
+                                           .rapid_commit = EMBED_TRUE};
+
+// A build without RFC 4039 cannot send option 80, so it refuses a configuration that asks for it.
+void test_bind_takes_a_rapid_commit_configuration_with_rfc_4039_alone(void)
+{
+    IDEMIP_DHCP4_IO(work_a)->bind_args.cfg = &g_cfg_rapid;
+    Dhcp4.bind(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_DHCP4_RAPID_COMMIT ? IDEMIP_OK : IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status);
+}
+
+// RFC 4039 sec 3: "A client and server only use this option when configured to do so." g_cfg_a does not ask for it,
+// so its DHCPDISCOVER has no option 80, and a DHCPACK with one in SELECTING is discarded.
+void test_a_client_that_asks_for_no_rapid_commit_sends_none_and_ignores_one(void)
+{
+    to_selecting(work_a);
+    uint8_t n = 0u;
+    TEST_ASSERT_NULL(opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_RAPID_COMMIT, &n));
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_ACK, g_mac_a);
+    msg_opt(IDEMIP_DHCP4_OPT_RAPID_COMMIT, 0u, g_msg);
+    msg_opt32(IDEMIP_DHCP4_OPT_LEASE_TIME, 7200u);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_end();
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_SELECTING, IDEMIP_DHCP4_IO(work_a)->state);
+}
+
+#if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
+#define IP_RAPID 0xC0A80165u        // 192.168.1.101, which the rapid server commits
+#define IP_RAPID_SERVER 0xC0A801FDu // that server, another one than IP_SERVER
+
+// g_cfg_rapid bound and started at 0 ms, and its DHCPDISCOVER sent at 1000 ms.
+static void rapid_to_selecting(uint8_t *w)
+{
+    bind_ok(w, &g_cfg_rapid);
+    start_at(w, 0u, 0u);
+    tick_at(w, 1000u, 0u);
+    build_ok(w);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_DISCOVER, IDEMIP_DHCP4_IO(w)->msg_type);
+}
+
+// A DHCPACK from IP_RAPID_SERVER with option 80 of @p rapid_len octets, and with the options that the flags ask for.
+static void rapid_ack_in(uint8_t *w, uint8_t rapid_len, embed_bool with_server, embed_bool with_lease)
+{
+    static const uint8_t data[4] = {0u};
+    msg_begin(XID_A, IP_RAPID, (uint8_t)IDEMIP_DHCP4_ACK, g_mac_a);
+    msg_opt(IDEMIP_DHCP4_OPT_RAPID_COMMIT, rapid_len, data);
+    if (with_lease)
+    {
+        msg_opt32(IDEMIP_DHCP4_OPT_LEASE_TIME, 600u);
+    }
+    if (with_server)
+    {
+        msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_RAPID_SERVER);
+    }
+    msg_end();
+    feed(w);
+}
+
+// sec 3: the client "includes a Rapid Commit option in DHCPDISCOVER messages that it sends. The client MUST NOT
+// include it in any other messages." Sec 4 gives it a length of 0, and sec 3 keeps it out of the request list.
+void test_only_the_discover_carries_the_rapid_commit_option(void)
+{
+    rapid_to_selecting(work_a);
+    uint8_t n = 0xFFu;
+    TEST_ASSERT_NOT_NULL(opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_RAPID_COMMIT, &n));
+    TEST_ASSERT_EQUAL_UINT8(0u, n);
+    const uint8_t *const list = opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_PARAM_LIST, &n);
+    TEST_ASSERT_NOT_NULL(list);
+    for (uint8_t i = 0u; i < n; i++)
+    {
+        TEST_ASSERT_NOT_EQUAL_UINT8(IDEMIP_DHCP4_OPT_RAPID_COMMIT, list[i]);
+    }
+
+    offer_in(work_a, 7200u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_REQUESTING, IDEMIP_DHCP4_IO(work_a)->state);
+    build_ok(work_a);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_REQUEST, IDEMIP_DHCP4_IO(work_a)->msg_type);
+    TEST_ASSERT_NULL(opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_RAPID_COMMIT, &n));
+}
+
+// sec 3: "if the client receives a DHCPACK message with a Rapid Commit option, it SHOULD process the DHCPACK
+// immediately". The machine goes from SELECTING to BOUND, owes no message, and keeps the lease of the DHCPACK.
+void test_a_rapid_ack_binds_the_lease_with_no_request(void)
+{
+    rapid_to_selecting(work_a);
+    rapid_ack_in(work_a, 0u, EMBED_TRUE, EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_BOUND, IDEMIP_DHCP4_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_HEX32(IP_RAPID, IDEMIP_DHCP4_IO(work_a)->offered_ip);
+    TEST_ASSERT_EQUAL_HEX32(IP_RAPID_SERVER, IDEMIP_DHCP4_IO(work_a)->server_id);
+    TEST_ASSERT_EQUAL_UINT32(600u, IDEMIP_DHCP4_IO(work_a)->lease_s);
+    TEST_ASSERT_EQUAL_UINT32(300u, IDEMIP_DHCP4_IO(work_a)->t1_s);
+    Dhcp4.build(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DHCP4_IO(work_a)->status, "a bound client owed a message");
+    rapid_ack_in(work_a, 0u, EMBED_TRUE, EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status, "BOUND took a second DHCPACK");
+}
+
+// A DHCPACK of another server can arrive after the client selected an offer. That server committed the binding, so the
+// client takes it, with nothing of the offer. The lease runs from the DHCPDISCOVER at 1000 ms, not from the DHCPREQUEST
+// at 9000 ms, so T1 of 300 seconds passes at 301000 ms.
+void test_a_rapid_ack_in_requesting_replaces_the_offer_and_runs_from_the_discover(void)
+{
+    rapid_to_selecting(work_a);
+    offer_in(work_a, 7200u);
+    tick_at(work_a, 9000u, 0u);
+    build_ok(work_a);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_REQUEST, IDEMIP_DHCP4_IO(work_a)->msg_type);
+    rapid_ack_in(work_a, 0u, EMBED_TRUE, EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_BOUND, IDEMIP_DHCP4_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_HEX32(IP_RAPID, IDEMIP_DHCP4_IO(work_a)->offered_ip);
+    TEST_ASSERT_EQUAL_HEX32(IP_RAPID_SERVER, IDEMIP_DHCP4_IO(work_a)->server_id);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(0u, IDEMIP_DHCP4_IO(work_a)->subnet_mask, "the mask of the offer stayed");
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(0u, IDEMIP_DHCP4_IO(work_a)->router, "the router of the offer stayed");
+    tick_at(work_a, 300999u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_BOUND, IDEMIP_DHCP4_IO(work_a)->state);
+    tick_at(work_a, 301000u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_RENEWING, IDEMIP_DHCP4_IO(work_a)->state);
+}
+
+// The four-message exchange still completes when the server does not use rapid commit. RFC 4039 sec 3: "All other DHCP
+// operations are as documented in [RFC2131]." A DHCPACK with no option 80 is discarded in SELECTING and taken in
+// REQUESTING.
+void test_an_ack_without_option_80_follows_rfc_2131(void)
+{
+    rapid_to_selecting(work_a);
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_ACK, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_LEASE_TIME, 7200u);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_end();
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_SELECTING, IDEMIP_DHCP4_IO(work_a)->state);
+
+    offer_in(work_a, 7200u);
+    build_ok(work_a);
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_ACK, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_LEASE_TIME, 7200u);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_end();
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_BOUND, IDEMIP_DHCP4_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_HEX32(IP_MASK, IDEMIP_DHCP4_IO(work_a)->subnet_mask);
+}
+
+// Sec 4 prints a length of 0, so an option 80 with data is no Rapid Commit option. RFC 2131 Table 3 makes the server
+// identifier and the lease time a MUST in a DHCPACK, and no offer supplied either one.
+void test_a_malformed_rapid_ack_is_discarded(void)
+{
+    rapid_to_selecting(work_a);
+    rapid_ack_in(work_a, 2u, EMBED_TRUE, EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status, "an option 80 with data was taken");
+    rapid_ack_in(work_a, 0u, EMBED_FALSE, EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status, "a DHCPACK named no server");
+    rapid_ack_in(work_a, 0u, EMBED_TRUE, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status, "a DHCPACK had no lease time");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_SELECTING, IDEMIP_DHCP4_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_DHCP4_IO(work_a)->offered_ip);
+    rapid_ack_in(work_a, 0u, EMBED_TRUE, EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_BOUND, IDEMIP_DHCP4_IO(work_a)->state);
+}
+
+// A DHCPACK answers a DHCPDISCOVER that went out. Before the first one of a start, there is nothing to answer, and a
+// DHCPDISCOVER of the exchange before the stop does not count.
+void test_a_rapid_ack_before_the_discover_is_discarded(void)
+{
+    rapid_to_selecting(work_a);
+    Dhcp4.stop(work_a);
+    start_at(work_a, 2000u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_SELECTING, IDEMIP_DHCP4_IO(work_a)->state);
+    rapid_ack_in(work_a, 0u, EMBED_TRUE, EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_SELECTING, IDEMIP_DHCP4_IO(work_a)->state);
+}
+
+// Sec 3.1 step 5: "If the client detects that the address is already in use (e.g., through the use of ARP), the client
+// MUST send a DHCPDECLINE message to the server". The server is the one that the rapid DHCPACK named.
+void test_a_decline_after_a_rapid_ack_names_its_server(void)
+{
+    rapid_to_selecting(work_a);
+    rapid_ack_in(work_a, 0u, EMBED_TRUE, EMBED_TRUE);
+    Dhcp4.decline(work_a);
+    build_ok(work_a);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_DECLINE, IDEMIP_DHCP4_IO(work_a)->msg_type);
+    uint8_t n = 0u;
+    const uint8_t *v = opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_SERVER_ID, &n);
+    TEST_ASSERT_NOT_NULL(v);
+    TEST_ASSERT_EQUAL_HEX32(IP_RAPID_SERVER, get32(v));
+    TEST_ASSERT_NULL(opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_RAPID_COMMIT, &n));
+}
+#endif
