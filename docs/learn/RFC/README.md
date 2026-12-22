@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-166 documents.
+170 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -120,12 +120,14 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [5453](rfc5453.txt) | Reserved IPv6 Interface Identifiers |
 | [5681](rfc5681.txt) | TCP Congestion Control |
 | [5722](rfc5722.txt) | Handling of Overlapping IPv6 Fragments |
+| [5735](rfc5735.txt) | Special Use IPv4 Addresses |
 | [5737](rfc5737.txt) | IPv4 Address Blocks Reserved for Documentation |
 | [5790](rfc5790.txt) | Lightweight Internet Group Management Protocol Version 3 (IGMPv3) and Multicast Listener Discovery Version 2 (MLDv2) Protocols |
 | [5908](rfc5908.txt) | Network Time Protocol (NTP) Server Option for DHCPv6 |
 | [5942](rfc5942.txt) | IPv6 Subnet Model: The Relationship between Links and Subnet Prefixes |
 | [5952](rfc5952.txt) | A Recommendation for IPv6 Address Text Representation |
 | [5961](rfc5961.txt) | Improving TCP's Robustness to Blind In-Window Attacks |
+| [6052](rfc6052.txt) | IPv6 Addressing of IPv4/IPv6 Translators |
 | [6056](rfc6056.txt) | Recommendations for Transport-Protocol Port Randomization |
 | [6106](rfc6106.txt) | IPv6 Router Advertisement Options for DNS Configuration |
 | [6274](rfc6274.txt) | Security Assessment of the Internet Protocol Version 4 |
@@ -153,6 +155,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [6980](rfc6980.txt) | Security Implications of IPv6 Fragmentation with IPv6 Neighbor Discovery |
 | [7042](rfc7042.txt) | IANA Considerations and IETF Protocol and Documentation Usage for IEEE 802 Parameters |
 | [7048](rfc7048.txt) | Neighbor Unreachability Detection Is Too Impatient |
+| [7050](rfc7050.txt) | Discovery of the IPv6 Prefix Used for IPv6 Address Synthesis |
 | [7112](rfc7112.txt) | Implications of Oversized IPv6 Header Chains |
 | [7217](rfc7217.txt) | A Method for Generating Semantically Opaque Interface Identifiers with IPv6 Stateless Address Autoconfiguration (SLAAC) |
 | [7323](rfc7323.txt) | TCP Extensions for High Performance |
@@ -170,6 +173,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [8201](rfc8201.txt) | Path MTU Discovery for IP version 6 |
 | [8415](rfc8415.txt) | Dynamic Host Configuration Protocol for IPv6 (DHCPv6) |
 | [8504](rfc8504.txt) | IPv6 Node Requirements |
+| [8781](rfc8781.txt) | Discovering PREF64 in Router Advertisements |
 | [8899](rfc8899.txt) | Packetization Layer Path MTU Discovery for Datagram Transports |
 | [8900](rfc8900.txt) | IP Fragmentation Considered Fragile |
 | [8925](rfc8925.txt) | IPv6-Only Preferred Option for DHCPv4 |

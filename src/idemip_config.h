@@ -910,6 +910,16 @@ EMBED_STATIC_ASSERT(IDEMIP_SLAAC_MAX_DESYNC_S < IDEMIP_SLAAC_TEMP_PREFERRED_S - 
 #define IDEMIP_RDNSS_SERVERS 3u
 #endif
 
+/**
+ * @brief NAT64 prefixes that the list of one interface holds.
+ *
+ * RFC 8781 sec 5: the option "may appear more than once in an RA", as when a network moves from one prefix to
+ * another.
+ */
+#ifndef IDEMIP_NAT64_PREFIXES
+#define IDEMIP_NAT64_PREFIXES 4u
+#endif
+
 // RFC 4861 sec 6.3.2: ReachableTime is drawn between MIN_RANDOM_FACTOR and MAX_RANDOM_FACTOR times
 // BaseReachableTime. Both factors are exact in shifts, .5 being x >> 1 and 1.5 being x + (x >> 1),
 // so neither needs a float or a divide.
@@ -1538,6 +1548,17 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
  */
 #ifndef IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
 #define IDEMIP_ENABLE_DHCP6_PD_EXCLUDE 1
+#endif
+
+/**
+ * @brief The NAT64 prefixes of an interface: 1 on, 0 off.
+ *
+ * RFC 8781 puts a prefix in a Router Advertisement, and RFC 7050 finds one with a DNS query. A host with no
+ * IPv4 address then reaches an IPv4 address through the IPv6 address that src/nd/nat64.h makes of it. With 0,
+ * or with IDEMIP_ENABLE_IPV6 at 0, the build has no nat64.
+ */
+#ifndef IDEMIP_ENABLE_NAT64
+#define IDEMIP_ENABLE_NAT64 1
 #endif
 
 /**
@@ -2338,7 +2359,21 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 #endif
 #define IDEMIP_RDNSS_BORROW (IDEMIP_RDNSS_CTX_BYTES + (IDEMIP_RDNSS_SERVERS << IDEMIP_RDNSS_ENTRY_SHIFT))
 
-// Each of the three tables above starts at the end of its context, so a context that is not a
+// --- nat64: RFC 8781, RFC 7050, PER INTERFACE ----------------------------------------------------
+// An entry is a prefix of 16 octets, its deadline, its length and two flags, at a power of two.
+#ifndef IDEMIP_NAT64_ENTRY_SHIFT
+#define IDEMIP_NAT64_ENTRY_SHIFT 5u
+#endif
+// Spans the operand block and the context together: 120 and 12 octets on a target with 8-octet pointers.
+#ifndef IDEMIP_NAT64_CTX_BYTES
+#define IDEMIP_NAT64_CTX_BYTES 136u
+#endif
+#define IDEMIP_NAT64_BORROW                                                                                            \
+    (IDEMIP_ENABLE_NAT64 * (IDEMIP_NAT64_CTX_BYTES + (IDEMIP_NAT64_PREFIXES << IDEMIP_NAT64_ENTRY_SHIFT)))
+EMBED_STATIC_ASSERT((IDEMIP_NAT64_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
+                    "IDEMIP_NAT64_CTX_BYTES must be a multiple of IDEMIP_ALIGN: the list starts at its end");
+
+// Each of the dad, slaac and rdnss tables starts at the end of its context, so a context that is not a
 // multiple of IDEMIP_ALIGN would misalign one.
 EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDNSS_CTX_BYTES) & (IDEMIP_ALIGN - 1u)) ==
                         0u,
@@ -2810,12 +2845,13 @@ EMBED_STATIC_ASSERT((1u << IDEMIP_PMTU6_ENTRY_SHIFT) >= IDEMIP_ALIGN,
  * caller takes IDEMIP_NETIF_COUNT of each.
  *
  * dad, slaac and rdnss are the same: RFC 4862 sec 5 performs autoconfiguration "on a per-interface
- * basis", and RFC 8106 sec 6.1 refreshes a DNS Server List entry per interface.
+ * basis", and RFC 8106 sec 6.1 refreshes a DNS Server List entry per interface. RFC 8781 sec 5.1 has the
+ * prefixes of nat64 also per interface.
  */
 #define IDEMIP_PER_NETIF_BORROW                                                                                        \
     (IDEMIP_PHY_BORROW + IDEMIP_DMA_BORROW + IDEMIP_ND6_BORROW + IDEMIP_ACD_BORROW + IDEMIP_AUTOIP_BORROW +            \
      IDEMIP_PMTU6_BORROW + IDEMIP_DHCP4_BORROW + IDEMIP_DHCP6_BORROW + IDEMIP_DAD_BORROW + IDEMIP_SLAAC_BORROW +       \
-     IDEMIP_RDNSS_BORROW)
+     IDEMIP_RDNSS_BORROW + IDEMIP_NAT64_BORROW)
 
 /** @brief Every borrow a unit holding one table across all interfaces takes. */
 #define IDEMIP_SHARED_BORROW                                                                                           \

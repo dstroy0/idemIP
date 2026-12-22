@@ -1,0 +1,501 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+
+/**
+ * @file nat64.c
+ * @brief The PREF64 option of RFC 8781, the discovery of RFC 7050 and the address format of RFC 6052.
+ *
+ * The list holds one entry for each prefix, packed from slot zero in the order in which they came. Each
+ * entry point is a function of its borrow alone.
+ */
+
+#include "src/idemip_config.h"
+
+#include "src/endian.h"
+#include "src/ip/ip6_addr.h"
+#include "src/ip/ipv6_defines.h"
+#include "src/nd/nat64.h"
+
+EMBED_BEGIN_DECLS
+
+// The mark that clear leaves in the context.
+#define NAT64_READY 0x4E363431u
+
+// One prefix.
+typedef struct
+{
+    embed_stored_u64 expire_at;
+    uint8_t prefix[IDEMIP_IP6_ADDR_LEN]; ///< with zeros past its length
+    uint8_t len;                         ///< 0 in a slot that holds no prefix
+    embed_bool from_dns;
+    embed_bool ask; ///< a tick still has to report the query that comes before the deadline
+    uint8_t pad[(1u << IDEMIP_NAT64_ENTRY_SHIFT) -
+                (sizeof(IdemIpMs) + IDEMIP_IP6_ADDR_LEN + 1u + (2u * sizeof(embed_bool)))];
+} Nat64Entry;
+
+// The mark, and the two readings that carry the caller's 32-bit clock across its wrap.
+typedef struct
+{
+    uint32_t ready;
+    uint32_t tick_ms;
+    uint32_t tick_hi;
+} Nat64Ctx;
+
+IDEMIP_ASSERT_REGION(IDEMIP_NAT64_OFF_CTX, sizeof(Nat64Ctx), IDEMIP_NAT64_OFF_ENTRIES, "nat64's context");
+EMBED_STATIC_ASSERT(sizeof(Nat64Entry) == (1u << IDEMIP_NAT64_ENTRY_SHIFT),
+                    "a NAT64 entry must be 1 << IDEMIP_NAT64_ENTRY_SHIFT wide");
+EMBED_STATIC_ASSERT(IDEMIP_NAT64_OFF_END <= IDEMIP_NAT64_BORROW,
+                    "IDEMIP_NAT64_BORROW is short of the map - raise IDEMIP_NAT64_CTX_BYTES in idemip_config.h");
+
+// The regions, at their offsets in the caller's borrow.
+#define NAT64_IO(w) IDEMIP_NAT64_IO(w)
+#define NAT64_CTX(w) ((Nat64Ctx *)(void *)((w) + IDEMIP_NAT64_OFF_CTX))
+#define NAT64_AT(w, i)                                                                                                 \
+    ((Nat64Entry *)(void *)((w) + IDEMIP_NAT64_OFF_ENTRIES + ((size_t)(i) << IDEMIP_NAT64_ENTRY_SHIFT)))
+#define NAT64_STATE_BYTES ((size_t)IDEMIP_NAT64_OFF_END - (size_t)IDEMIP_NAT64_OFF_CTX)
+#define NAT64_ENTRIES ((uint8_t)IDEMIP_NAT64_PREFIXES)
+
+// RFC 6052 sec 2.2: a prefix has "one of the following lengths: 32, 40, 48, 56, 64, or 96", here in the order of the
+// RFC 8781 sec 4 Prefix Length Code.
+#define NAT64_LENGTHS 6u
+#define NAT64_LEN_LONGEST 96u
+static const uint8_t nat64_len[NAT64_LENGTHS] = {96u, 64u, 56u, 48u, 40u, 32u};
+
+// RFC 6052 sec 2.1, the Well-Known Prefix 64:ff9b::/96.
+static const uint8_t nat64_well_known[IDEMIP_NAT64_PREFIX_BYTES] = {0x00u, 0x64u, 0xFFu, 0x9Bu};
+
+// The blocks of the RFC 5735 sec 4 summary table, which has the private addresses of RFC 1918, and the shared address
+// space of RFC 6890 Table 3. The block 240.0.0.0/4 has the limited broadcast address in it.
+typedef struct
+{
+    uint32_t net;
+    uint32_t mask;
+} Nat64Block;
+
+#define NAT64_BLOCKS 15u
+static const Nat64Block nat64_not_global[NAT64_BLOCKS] = {
+    {0x00000000u, 0xFF000000u}, // 0.0.0.0/8
+    {0x0A000000u, 0xFF000000u}, // 10.0.0.0/8
+    {0x64400000u, 0xFFC00000u}, // 100.64.0.0/10
+    {0x7F000000u, 0xFF000000u}, // 127.0.0.0/8
+    {0xA9FE0000u, 0xFFFF0000u}, // 169.254.0.0/16
+    {0xAC100000u, 0xFFF00000u}, // 172.16.0.0/12
+    {0xC0000000u, 0xFFFFFF00u}, // 192.0.0.0/24
+    {0xC0000200u, 0xFFFFFF00u}, // 192.0.2.0/24
+    {0xC0586300u, 0xFFFFFF00u}, // 192.88.99.0/24
+    {0xC0A80000u, 0xFFFF0000u}, // 192.168.0.0/16
+    {0xC6120000u, 0xFFFE0000u}, // 198.18.0.0/15
+    {0xC6336400u, 0xFFFFFF00u}, // 198.51.100.0/24
+    {0xCB007100u, 0xFFFFFF00u}, // 203.0.113.0/24
+    {0xE0000000u, 0xF0000000u}, // 224.0.0.0/4
+    {0xF0000000u, 0xF0000000u}  // 240.0.0.0/4
+};
+
+static embed_bool nat64_ready(uint8_t *work)
+{
+    return (embed_bool)(NAT64_CTX(work)->ready == NAT64_READY);
+}
+
+static IdemIpMs nat64_now(uint8_t *work, uint32_t now_ms)
+{
+    return idemip_ms_extend(&NAT64_CTX(work)->tick_ms, &NAT64_CTX(work)->tick_hi, now_ms);
+}
+
+// --- the address format ----------------------------------------------------
+
+// Where octet @p at of the IPv4 address goes behind a prefix of @p len bits. RFC 6052 sec 2.2: "the 4 octets of the
+// address may be separated by the reserved octet "u"", which the count steps over.
+static uint32_t nat64_octet(uint8_t len, uint32_t at)
+{
+    const uint32_t straight = ((uint32_t)len >> 3u) + at;
+    return straight + ((len != NAT64_LEN_LONGEST && straight >= IDEMIP_NAT64_OFF_U) ? 1u : 0u);
+}
+
+static uint32_t nat64_ip4_of(const uint8_t *addr, uint8_t len)
+{
+    uint32_t ip4 = 0u;
+    for (uint32_t at = 0u; at < 4u; at++)
+    {
+        ip4 = (ip4 << 8u) | addr[nat64_octet(len, at)];
+    }
+    return ip4;
+}
+
+// RFC 6052 sec 3.1: "The Well-Known Prefix MUST NOT be used to represent non-global IPv4 addresses, such as those
+// defined in [RFC1918] or listed in Section 3 of [RFC5735]."
+static embed_bool nat64_pair_ok(const uint8_t *prefix, uint8_t len, uint32_t ip4)
+{
+    if (len != NAT64_LEN_LONGEST || !idemip_bytes_eq(prefix, nat64_well_known, IDEMIP_NAT64_PREFIX_BYTES))
+    {
+        return EMBED_TRUE;
+    }
+    for (uint32_t at = 0u; at < NAT64_BLOCKS; at++)
+    {
+        if ((ip4 & nat64_not_global[at].mask) == nat64_not_global[at].net)
+        {
+            return EMBED_FALSE;
+        }
+    }
+    return EMBED_TRUE;
+}
+
+// The prefix of @p len bits that an address starts with, with zeros behind it. False for one that cannot make a unicast
+// address: all zeros, or the FF00::/8 of RFC 4291 sec 2.7. RFC 6052 sec 2.2 has the octet "u" zero for a /96 also.
+static embed_bool nat64_prefix_take(uint8_t *prefix, const uint8_t *from, uint8_t len)
+{
+    const size_t whole = (size_t)len >> 3u;
+    mmgr_buf_zero(prefix, IDEMIP_IP6_ADDR_LEN);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = prefix, .at = from, .size = whole);
+    return (embed_bool)(prefix[0] != 0xFFu && prefix[IDEMIP_NAT64_OFF_U] == 0u &&
+                        !idemip_bytes_zero(prefix, IDEMIP_IP6_ADDR_LEN));
+}
+
+// The length of the prefix in front of a well-known IPv4 address, or 0. RFC 7050 sec 3: "The node MUST check on octet
+// boundaries to ensure a 32-bit well-known IPv4 address value is present only once in an IPv6 address." The first loop
+// counts it at the places of RFC 6052 sec 2.2, and the second counts it at each other octet.
+static uint8_t nat64_wka_len(const uint8_t *addr, uint32_t wka)
+{
+    uint8_t found = 0u;
+    uint32_t seen = 0u;
+    for (uint32_t at = 0u; at < NAT64_LENGTHS; at++)
+    {
+        if (nat64_ip4_of(addr, nat64_len[at]) == wka)
+        {
+            found = nat64_len[at];
+            seen++;
+        }
+    }
+    for (uint32_t at = 0u; at + 4u <= IDEMIP_IP6_ADDR_LEN; at++)
+    {
+        const embed_bool counted = (embed_bool)(at == 4u || at == 9u || at == 12u);
+        seen += (!counted && idemip_rd32(addr + at) == wka) ? 1u : 0u;
+    }
+    return (seen == 1u && addr[IDEMIP_NAT64_OFF_U] == 0u) ? found : 0u;
+}
+
+// --- the list --------------------------------------------------------------
+
+static uint8_t nat64_count(uint8_t *work)
+{
+    uint8_t count = 0u;
+    while (count < NAT64_ENTRIES && NAT64_AT(work, count)->len != 0u)
+    {
+        count++;
+    }
+    return count;
+}
+
+static IdemIpMs nat64_expire_at(const Nat64Entry *entry)
+{
+    return EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &entry->expire_at);
+}
+
+static uint8_t nat64_find(uint8_t *work, const uint8_t *prefix, uint8_t len)
+{
+    const uint8_t count = nat64_count(work);
+    for (uint8_t at = 0u; at < count; at++)
+    {
+        const Nat64Entry *const entry = NAT64_AT(work, at);
+        if (entry->len == len && idemip_bytes_eq(entry->prefix, prefix, IDEMIP_IP6_ADDR_LEN))
+        {
+            return at;
+        }
+    }
+    return (uint8_t)IDEMIP_NAT64_NONE;
+}
+
+// One entry out of the list. The ones behind it move up, so the order stays.
+static void nat64_delete_at(uint8_t *work, uint8_t index)
+{
+    const uint8_t count = nat64_count(work);
+    for (uint8_t at = index; (uint8_t)(at + 1u) < count; at++)
+    {
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = NAT64_AT(work, at), .src = NAT64_AT(work, at + 1u),
+                   .bytes = sizeof(Nat64Entry));
+    }
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = NAT64_AT(work, count - 1u), .val = 0, .bytes = sizeof(Nat64Entry));
+}
+
+static uint8_t nat64_soonest(uint8_t *work)
+{
+    uint8_t best = 0u;
+    for (uint8_t at = 1u; at < NAT64_ENTRIES; at++)
+    {
+        if (nat64_expire_at(NAT64_AT(work, at)) < nat64_expire_at(NAT64_AT(work, best)))
+        {
+            best = at;
+        }
+    }
+    return best;
+}
+
+static void nat64_clear_results(Nat64Io *io)
+{
+    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &io->expire_at, .count = 0u);
+    io->ip4 = 0u;
+    mmgr_buf_zero(io->addr, sizeof io->addr);
+    mmgr_buf_zero(io->prefix, sizeof io->prefix);
+    io->len = 0u;
+    io->entry = (uint8_t)IDEMIP_NAT64_NONE;
+    io->prefixes = 0u;
+    io->ignored = EMBED_FALSE;
+    io->expired = EMBED_FALSE;
+    io->refresh = EMBED_FALSE;
+    io->from_dns = EMBED_FALSE;
+}
+
+static void nat64_publish(uint8_t *work, uint8_t index)
+{
+    Nat64Io *const io = NAT64_IO(work);
+    const Nat64Entry *const entry = NAT64_AT(work, index);
+    io->entry = index;
+    io->len = entry->len;
+    io->from_dns = entry->from_dns;
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = io->prefix, .at = entry->prefix, .size = IDEMIP_IP6_ADDR_LEN);
+    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &io->expire_at,
+               .count = nat64_expire_at(entry));
+}
+
+// The start of each call: the results cleared and the status at ERR. False when the borrow had no clear.
+static embed_bool nat64_begin(uint8_t *work)
+{
+    Nat64Io *const io = NAT64_IO(work);
+    io->status = IDEMIP_ERR;
+    nat64_clear_results(io);
+    if (!nat64_ready(work))
+    {
+        return EMBED_FALSE;
+    }
+    io->prefixes = nat64_count(work);
+    return EMBED_TRUE;
+}
+
+// One prefix with its lifetime into the list. RFC 8781 sec 4.1: "A lifetime of 0 indicates that the prefix SHOULD NOT
+// be used anymore." A record with a TTL of 0 is for its own query alone (RFC 1035 sec 3.2.1), so the list drops that
+// also.
+static void nat64_apply(uint8_t *work, const uint8_t *prefix, uint8_t len, uint32_t lifetime_s, embed_bool from_dns,
+                        IdemIpMs now)
+{
+    Nat64Io *const io = NAT64_IO(work);
+    uint8_t index = nat64_find(work, prefix, len);
+    if (lifetime_s == 0u)
+    {
+        if (index != (uint8_t)IDEMIP_NAT64_NONE && NAT64_AT(work, index)->from_dns == from_dns)
+        {
+            nat64_delete_at(work, index);
+        }
+        io->prefixes = nat64_count(work);
+        return;
+    }
+    // A router gives a prefix, so the list lets go of those that came from records.
+    if (!from_dns && NAT64_AT(work, 0u)->from_dns)
+    {
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = NAT64_AT(work, 0u), .val = 0,
+                   .bytes = (size_t)NAT64_ENTRIES << IDEMIP_NAT64_ENTRY_SHIFT);
+        index = (uint8_t)IDEMIP_NAT64_NONE;
+    }
+    if (index == (uint8_t)IDEMIP_NAT64_NONE)
+    {
+        if (nat64_count(work) == NAT64_ENTRIES)
+        {
+            nat64_delete_at(work, nat64_soonest(work));
+        }
+        index = nat64_count(work);
+    }
+    Nat64Entry *const entry = NAT64_AT(work, index);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = entry->prefix, .at = prefix, .size = IDEMIP_IP6_ADDR_LEN);
+    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &entry->expire_at,
+               .count = now + idemip_ms_from_s(lifetime_s));
+    entry->len = len;
+    entry->from_dns = from_dns;
+    // A TTL that is not past the ten seconds has its query when it ends, which bounds the rate of the queries.
+    entry->ask = (embed_bool)(from_dns && lifetime_s > IDEMIP_NAT64_REFRESH_S);
+    nat64_publish(work, index);
+    io->prefixes = nat64_count(work);
+}
+
+// --- the entry points --------------------------------------------------------
+
+void idemip_nat64_clear(uint8_t *work)
+{
+    if (!work)
+    {
+        return; // no borrow, so nowhere to report
+    }
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_NAT64_OFF_CTX, .val = 0, .bytes = NAT64_STATE_BYTES);
+    NAT64_CTX(work)->ready = NAT64_READY;
+    NAT64_IO(work)->status = IDEMIP_OK;
+}
+
+// RFC 8781 sec 4: "The receiver MUST ignore the PREF64 option if the Length field value is not 2", and also "if the
+// Prefix Length Code field is not set to one of those values", which are 0 to 5.
+void idemip_nat64_option_in(uint8_t *work)
+{
+    if (!work || !nat64_begin(work))
+    {
+        return;
+    }
+    Nat64Io *const io = NAT64_IO(work);
+    const uint8_t *const opt = io->option_args.option;
+    if (opt == NULL || io->option_args.len < IDEMIP_NAT64_OPT_OFF_LIFETIME)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    io->ignored = EMBED_TRUE;
+    if (opt[IDEMIP_NAT64_OPT_OFF_TYPE] != IDEMIP_NAT64_OPT_TYPE ||
+        opt[IDEMIP_NAT64_OPT_OFF_LEN] != IDEMIP_NAT64_OPT_LEN || io->option_args.len < IDEMIP_NAT64_OPT_BYTES)
+    {
+        return;
+    }
+    const uint32_t scaled = idemip_rd16(opt + IDEMIP_NAT64_OPT_OFF_LIFETIME);
+    const uint32_t code = scaled & IDEMIP_NAT64_OPT_PLC_MASK;
+    uint8_t prefix[IDEMIP_IP6_ADDR_LEN];
+    if (code >= NAT64_LENGTHS || !nat64_prefix_take(prefix, opt + IDEMIP_NAT64_OPT_OFF_PREFIX, nat64_len[code]))
+    {
+        return;
+    }
+    io->ignored = EMBED_FALSE;
+    // sec 4.1: "The receiver MUST multiply the Scaled Lifetime value by 8". The field is 3 bits up, so the octets with
+    // the code cleared are that product.
+    nat64_apply(work, prefix, nat64_len[code], scaled - code, EMBED_FALSE, nat64_now(work, io->option_args.now_ms));
+}
+
+// RFC 7050 sec 3: "A node MUST look through all of the received AAAA resource records", so the caller has one call for
+// each. When the first well-known IPv4 address is not there exactly once, "the node SHALL repeat the search with the
+// other well-known IPv4 address."
+void idemip_nat64_aaaa_in(uint8_t *work)
+{
+    if (!work || !nat64_begin(work))
+    {
+        return;
+    }
+    Nat64Io *const io = NAT64_IO(work);
+    const uint8_t *const addr = io->aaaa_args.addr;
+    if (addr == NULL)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    io->ignored = EMBED_TRUE;
+    uint8_t len = nat64_wka_len(addr, IDEMIP_NAT64_WKA_FIRST);
+    len = (len != 0u) ? len : nat64_wka_len(addr, IDEMIP_NAT64_WKA_SECOND);
+    const embed_bool router = (embed_bool)(io->prefixes != 0u && !NAT64_AT(work, 0u)->from_dns);
+    uint8_t prefix[IDEMIP_IP6_ADDR_LEN];
+    if (len == 0u || router || !nat64_prefix_take(prefix, addr, len))
+    {
+        return;
+    }
+    io->ignored = EMBED_FALSE;
+    nat64_apply(work, prefix, len, io->aaaa_args.ttl_s, EMBED_TRUE, nat64_now(work, io->aaaa_args.now_ms));
+}
+
+void idemip_nat64_get(uint8_t *work)
+{
+    if (!work || !nat64_begin(work))
+    {
+        return;
+    }
+    Nat64Io *const io = NAT64_IO(work);
+    if (io->map_args.index < io->prefixes)
+    {
+        nat64_publish(work, io->map_args.index);
+        io->status = IDEMIP_OK;
+    }
+}
+
+// RFC 6052 sec 2.3: "Concatenate the prefix, the 32 bits of the IPv4 address, and the suffix", with the octet "u" at
+// zero.
+void idemip_nat64_synth(uint8_t *work)
+{
+    if (!work || !nat64_begin(work))
+    {
+        return;
+    }
+    Nat64Io *const io = NAT64_IO(work);
+    const uint32_t ip4 = io->map_args.ip4;
+    if (io->map_args.index >= io->prefixes)
+    {
+        return;
+    }
+    nat64_publish(work, io->map_args.index);
+    if (!nat64_pair_ok(io->prefix, io->len, ip4))
+    {
+        return;
+    }
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = io->addr, .at = io->prefix, .size = IDEMIP_IP6_ADDR_LEN);
+    for (uint32_t at = 0u; at < 4u; at++)
+    {
+        // Explicit cast narrows to one octet, the most significant first.
+        io->addr[nat64_octet(io->len, at)] = (uint8_t)(ip4 >> (24u - (at << 3u)));
+    }
+    io->status = IDEMIP_OK;
+}
+
+// RFC 7050 sec 3 has a node use each prefix "when determining whether other received IPv6 addresses are synthetic". The
+// longest prefix that the address has is the one, as in a route. RFC 6052 sec 2.2 has the receiver ignore the suffix.
+void idemip_nat64_extract(uint8_t *work)
+{
+    if (!work || !nat64_begin(work))
+    {
+        return;
+    }
+    Nat64Io *const io = NAT64_IO(work);
+    const uint8_t *const addr = io->map_args.addr;
+    if (addr == NULL || addr[IDEMIP_NAT64_OFF_U] != 0u)
+    {
+        return;
+    }
+    uint8_t best = (uint8_t)IDEMIP_NAT64_NONE;
+    uint8_t best_len = 0u;
+    for (uint8_t at = 0u; at < io->prefixes; at++)
+    {
+        const Nat64Entry *const entry = NAT64_AT(work, at);
+        if (entry->len > best_len && idemip_ip6_addr_prefix_eq(addr, entry->prefix, entry->len))
+        {
+            best = at;
+            best_len = entry->len;
+        }
+    }
+    if (best == (uint8_t)IDEMIP_NAT64_NONE)
+    {
+        return;
+    }
+    nat64_publish(work, best);
+    io->ip4 = nat64_ip4_of(addr, best_len);
+    io->status = nat64_pair_ok(io->prefix, best_len, io->ip4) ? IDEMIP_OK : IDEMIP_ERR;
+}
+
+void idemip_nat64_tick(uint8_t *work)
+{
+    if (!work || !nat64_begin(work))
+    {
+        return;
+    }
+    Nat64Io *const io = NAT64_IO(work);
+    const IdemIpMs now = nat64_now(work, io->tick_args.now_ms);
+    for (uint8_t at = 0u; at < io->prefixes; at++)
+    {
+        Nat64Entry *const entry = NAT64_AT(work, at);
+        const IdemIpMs expire_at = nat64_expire_at(entry);
+        const embed_bool expired = (embed_bool)(now >= expire_at);
+        if (expired || (entry->ask && now + idemip_ms_from_s(IDEMIP_NAT64_REFRESH_S) >= expire_at))
+        {
+            nat64_publish(work, at);
+            entry->ask = EMBED_FALSE;
+            io->refresh = io->from_dns;
+            io->expired = expired;
+            if (expired)
+            {
+                nat64_delete_at(work, at);
+                io->entry = (uint8_t)IDEMIP_NAT64_NONE;
+                io->prefixes = nat64_count(work);
+            }
+            io->status = IDEMIP_OK;
+            return;
+        }
+    }
+    io->status = IDEMIP_BUSY;
+}
+
+EMBED_END_DECLS
