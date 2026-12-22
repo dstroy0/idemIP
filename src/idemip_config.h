@@ -788,6 +788,17 @@ EMBED_STATIC_ASSERT(IDEMIP_ND6_BACKOFF_MULTIPLE >= 1u, "BACKOFF_MULTIPLE of 0 wo
 #endif
 
 /**
+ * @brief RFC 5175 Router Advertisement flags option: 1 on, 0 off.
+ *
+ * RFC 5175 sec 1 defines an option "that expands the available number of flag bits by adding an
+ * additional 48 flag bits to NDP messages." With 0, icmp6_nd.ra_flag reads the 8 flags of the message
+ * header alone, and each flag past them reads clear.
+ */
+#ifndef IDEMIP_ENABLE_ND6_RA_FLAGS
+#define IDEMIP_ENABLE_ND6_RA_FLAGS 1
+#endif
+
+/**
  * @brief RFC 7559 sec 2 MRT (Maximum Retransmission Time), 3600 seconds.
  *
  * IRT is RTR_SOLICITATION_INTERVAL, which sec 2 prints as 4 seconds. MRC and MRD are 0, so the

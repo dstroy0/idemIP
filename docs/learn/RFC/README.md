@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-157 documents.
+158 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -108,6 +108,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [4884](rfc4884.txt) | Extended ICMP to Support Multi-Part Messages |
 | [4941](rfc4941.txt) | Privacy Extensions for Stateless Address Autoconfiguration in IPv6 |
 | [4987](rfc4987.txt) | TCP SYN Flooding Attacks and Common Mitigations |
+| [5175](rfc5175.txt) | IPv6 Router Advertisement Flags Option |
 | [5227](rfc5227.txt) | IPv4 Address Conflict Detection |
 | [5342](rfc5342.txt) | IANA Considerations and IETF Protocol Usage for IEEE 802 Parameters |
 | [5452](rfc5452.txt) | Measures for Making DNS More Resilient against Forged Answers |

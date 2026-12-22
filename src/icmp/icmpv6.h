@@ -95,7 +95,15 @@ typedef struct
 } Icmp6MldNs;
 EMBED_TABLE_LAYOUT(Icmp6MldNs, max_resp, group, max_resp_ms, qrv, qqi_s, nsrc, sources);
 
-/** @brief The Neighbor Discovery bodies, RFC 4861 sec 4.1 through sec 4.5. */
+/**
+ * @brief The Neighbor Discovery bodies, RFC 4861 sec 4.1 through sec 4.5.
+ *
+ * @c ra_flag reads one flag of a Router Advertisement of @c len octets, options included. @c bit is the
+ * RFC 5175 sec 4 number of the flag, IDEMIP_ICMP6_RA_BIT_M to IDEMIP_ICMP6_RA_BIT_MAX. The flags from
+ * IDEMIP_ICMP6_RA_BIT_EXT up come from the Expanded Flags Option. A caller asks for the flags it knows, and
+ * so it does "ignore any unknown flag bits". Each flag reads clear in another message type, in a message
+ * whose options do not close, and past IDEMIP_ICMP6_RA_BIT_MAX.
+ */
 typedef struct
 {
     const uint8_t *(*target)(const uint8_t *m);
@@ -106,8 +114,10 @@ typedef struct
     uint16_t (*ra_lifetime)(const uint8_t *m);
     uint32_t (*ra_reachable)(const uint8_t *m);
     uint32_t (*ra_retrans)(const uint8_t *m);
+    embed_bool (*ra_flag)(const uint8_t *m, size_t len, uint8_t bit);
 } Icmp6NdNs;
-EMBED_TABLE_LAYOUT(Icmp6NdNs, target, rd_dest, na_flags, ra_cur_hop, ra_flags, ra_lifetime, ra_reachable, ra_retrans);
+EMBED_TABLE_LAYOUT(Icmp6NdNs, target, rd_dest, na_flags, ra_cur_hop, ra_flags, ra_lifetime, ra_reachable, ra_retrans,
+                   ra_flag);
 
 /** @brief The Neighbor Discovery option format, RFC 4861 sec 4.6. */
 typedef struct
@@ -172,6 +182,7 @@ uint8_t idemip_icmp6_ra_flags(const uint8_t *m);
 uint16_t idemip_icmp6_ra_lifetime(const uint8_t *m);
 uint32_t idemip_icmp6_ra_reachable(const uint8_t *m);
 uint32_t idemip_icmp6_ra_retrans(const uint8_t *m);
+embed_bool idemip_icmp6_ra_flag(const uint8_t *m, size_t len, uint8_t bit);
 
 uint8_t idemip_icmp6_nd_opt_type(const uint8_t *o);
 size_t idemip_icmp6_nd_opt_len(const uint8_t *o);
@@ -233,6 +244,7 @@ EMBED_TABLE_STORAGE Icmp6NdNs icmp6_nd EMBED_UNUSED = {
     .ra_lifetime = idemip_icmp6_ra_lifetime,
     .ra_reachable = idemip_icmp6_ra_reachable,
     .ra_retrans = idemip_icmp6_ra_retrans,
+    .ra_flag = idemip_icmp6_ra_flag,
 };
 
 EMBED_TABLE_STORAGE Icmp6NdOptNs icmp6_nd_opt EMBED_UNUSED = {

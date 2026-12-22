@@ -91,6 +91,7 @@ typedef struct
     uint16_t seq;            /**< Sequence Number a build writes. */
     uint8_t type;            /**< Type a build writes, or the one a class test asks about. */
     uint8_t code;            /**< Code a build writes. */
+    uint8_t bit;             /**< The RFC 5175 sec 4 number of a Router Advertisement flag. */
 } Icmp6Ctx;
 
 // --- reading a message -----------------------------------------------------
@@ -361,6 +362,58 @@ EMBED_INLINE embed_bool icmp6_nd_opts_ok(const Icmp6Ctx *c)
     return EMBED_TRUE;
 }
 
+#if IDEMIP_ENABLE_ND6_RA_FLAGS
+/**
+ * @brief The octet that holds flag @c bit of the RFC 5175 option, or 0 where the message has no such option.
+ *
+ * RFC 5175 sec 4: a receiver "MUST ignore all instances of the option except the first one encountered in the
+ * Router Advertisement message." The caller has proved that each option closes in the message, and that no
+ * Length is zero.
+ */
+EMBED_INLINE uint8_t icmp6_ra_flags_ext(const Icmp6Ctx *c)
+{
+    size_t at = (size_t)IDEMIP_ICMP6_RA_HDR_LEN;
+    while (at != c->len)
+    {
+        const uint8_t *const option = c->m + at;
+        if (option[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] == (uint8_t)IDEMIP_ICMP6_ND_OPT_RA_FLAGS)
+        {
+            return option[IDEMIP_ICMP6_ND_OPT_OFF_VALUE + ((c->bit - IDEMIP_ICMP6_RA_BIT_EXT) >> 3)];
+        }
+        at += idemip_icmp6_nd_opt_len(option);
+    }
+    return 0u;
+}
+#endif
+
+/**
+ * @brief One flag of a Router Advertisement by its RFC 5175 sec 4 number, the leftmost bit of an octet first.
+ *
+ * RFC 5175 sec 4: a receiver "MUST ignore the option if it occurs in a message other than a Router
+ * Advertisement." RFC 4861 sec 6.1.2 discards a message whose options do not close.
+ */
+EMBED_INLINE embed_bool icmp6_ra_flag(const Icmp6Ctx *c)
+{
+    if (c->len < (size_t)IDEMIP_ICMP6_RA_HDR_LEN || c->bit > IDEMIP_ICMP6_RA_BIT_MAX ||
+        c->m[IDEMIP_ICMP6_OFF_TYPE] != (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT ||
+        !idemip_icmp6_nd_opts_ok(c->m + IDEMIP_ICMP6_RA_HDR_LEN, c->len - (size_t)IDEMIP_ICMP6_RA_HDR_LEN))
+    {
+        return EMBED_FALSE;
+    }
+    uint8_t flags = 0u;
+    if (c->bit < IDEMIP_ICMP6_RA_BIT_EXT)
+    {
+        flags = c->m[IDEMIP_ICMP6_OFF_RA_FLAGS];
+    }
+#if IDEMIP_ENABLE_ND6_RA_FLAGS
+    else
+    {
+        flags = icmp6_ra_flags_ext(c);
+    }
+#endif
+    return ((flags & (0x80u >> (c->bit & 7u))) != 0u) ? EMBED_TRUE : EMBED_FALSE;
+}
+
 // --- building a message (RFC 4443 sec 3 and sec 4) -------------------------
 
 /** @brief Type, Code, and a zero Checksum: the three fields sec 2.1 puts at the head of every message. */
@@ -609,6 +662,11 @@ uint32_t idemip_icmp6_ra_reachable(const uint8_t *m)
 uint32_t idemip_icmp6_ra_retrans(const uint8_t *m)
 {
     return EMBED_CALL(icmp6_ra_retrans, Icmp6Ctx, .m = m);
+}
+
+embed_bool idemip_icmp6_ra_flag(const uint8_t *m, size_t len, uint8_t bit)
+{
+    return EMBED_CALL(icmp6_ra_flag, Icmp6Ctx, .m = m, .len = len, .bit = bit);
 }
 
 uint8_t idemip_icmp6_nd_opt_type(const uint8_t *o)

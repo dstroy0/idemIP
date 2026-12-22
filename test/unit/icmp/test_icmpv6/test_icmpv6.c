@@ -669,3 +669,85 @@ void test_an_error_about_a_packet_of_no_octets_carries_no_quote(void)
     TEST_ASSERT_EQUAL_size_t_MESSAGE((size_t)IDEMIP_ICMP6_ERR_HDR_LEN, len,
                                      "an error about no octets carried a quote of some");
 }
+
+// --- RFC 5175, the Router Advertisement flags ---------------------------------
+
+// A Router Advertisement with no flag set and no option in msg.
+static void ra_begin(void)
+{
+    mmgr_buf_zero(msg, IDEMIP_ICMP6_RA_HDR_LEN + 24u);
+    msg[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT;
+}
+
+// RFC 5175 sec 4: "Flag bits 0 to 7 are found in the Router Advertisement message header", M at 0, O at 1, H at 2 and P
+// at 5, with bit 0 on the left. A build with no RFC 5175 reads these too.
+void test_rfc5175_the_first_eight_flags_come_from_the_header(void)
+{
+    ra_begin();
+    msg[IDEMIP_ICMP6_OFF_RA_FLAGS] = 0xA4u;
+    static const uint8_t set[3] = {IDEMIP_ICMP6_RA_BIT_M, IDEMIP_ICMP6_RA_BIT_H, IDEMIP_ICMP6_RA_BIT_P};
+    for (size_t i = 0u; i < sizeof set; i++)
+    {
+        TEST_ASSERT_TRUE(idemip_icmp6_ra_flag(msg, IDEMIP_ICMP6_RA_HDR_LEN, set[i]));
+    }
+    TEST_ASSERT_FALSE(idemip_icmp6_ra_flag(msg, IDEMIP_ICMP6_RA_HDR_LEN, IDEMIP_ICMP6_RA_BIT_O));
+    TEST_ASSERT_FALSE(idemip_icmp6_ra_flag(msg, IDEMIP_ICMP6_RA_HDR_LEN, 7u));
+    TEST_ASSERT_FALSE_MESSAGE(idemip_icmp6_ra_flag(msg, IDEMIP_ICMP6_RA_HDR_LEN, IDEMIP_ICMP6_RA_BIT_EXT),
+                              "a message with no option had an extended flag");
+}
+
+// The flags read clear in a message cut short, in another type, in one whose options do not close, and past bit 55. RFC
+// 5175 sec 4: a receiver "MUST ignore the option if the Length is less than 1."
+void test_rfc5175_a_flag_of_no_router_advertisement_reads_clear(void)
+{
+    ra_begin();
+    msg[IDEMIP_ICMP6_OFF_RA_FLAGS] = 0xFFu;
+    TEST_ASSERT_FALSE(idemip_icmp6_ra_flag(msg, IDEMIP_ICMP6_RA_HDR_LEN - 1u, IDEMIP_ICMP6_RA_BIT_M));
+    msg[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT;
+    TEST_ASSERT_FALSE(idemip_icmp6_ra_flag(msg, IDEMIP_ICMP6_RA_HDR_LEN, IDEMIP_ICMP6_RA_BIT_M));
+    msg[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT;
+    uint8_t *const option = msg + IDEMIP_ICMP6_RA_HDR_LEN;
+    fill_bytes(option, 0xFFu, 16u);
+    option[0] = (uint8_t)IDEMIP_ICMP6_ND_OPT_RA_FLAGS;
+    option[1] = 0u;
+    TEST_ASSERT_FALSE(idemip_icmp6_ra_flag(msg, IDEMIP_ICMP6_RA_HDR_LEN + 8u, IDEMIP_ICMP6_RA_BIT_EXT));
+    option[1] = 2u;
+    TEST_ASSERT_FALSE_MESSAGE(idemip_icmp6_ra_flag(msg, IDEMIP_ICMP6_RA_HDR_LEN + 16u, IDEMIP_ICMP6_RA_BIT_MAX + 1u),
+                              "a bit past 55 was read from data that this RFC does not define");
+}
+
+// RFC 5175 sec 4: "The bit fields within the option are numbered from left to right, from 8 to 55 (starting as bit
+// offset 16 in the option)". The table carries the same entry. With the feature off, the option is ignored.
+void test_rfc5175_the_option_carries_flags_8_to_55(void)
+{
+    const embed_bool on = IDEMIP_ENABLE_ND6_RA_FLAGS ? EMBED_TRUE : EMBED_FALSE;
+    ra_begin();
+    uint8_t *const option = msg + IDEMIP_ICMP6_RA_HDR_LEN;
+    option[0] = (uint8_t)IDEMIP_ICMP6_ND_OPT_MTU;
+    option[1] = 1u;
+    option[8] = (uint8_t)IDEMIP_ICMP6_ND_OPT_RA_FLAGS;
+    option[9] = 1u;
+    option[10] = 0x80u;
+    option[13] = 0x10u;
+    option[15] = 0x01u;
+    const size_t len = IDEMIP_ICMP6_RA_HDR_LEN + 16u;
+    for (uint8_t bit = 0u; bit <= IDEMIP_ICMP6_RA_BIT_MAX; bit++)
+    {
+        const embed_bool want = (on && (bit == 8u || bit == 35u || bit == 55u)) ? EMBED_TRUE : EMBED_FALSE;
+        TEST_ASSERT_EQUAL_INT(want, icmp6_nd.ra_flag(msg, len, bit));
+    }
+}
+
+// RFC 5175 sec 4: a receiver "MUST ignore all instances of the option except the first one encountered in the Router
+// Advertisement message."
+void test_rfc5175_a_second_flags_option_is_ignored(void)
+{
+    ra_begin();
+    uint8_t *const option = msg + IDEMIP_ICMP6_RA_HDR_LEN;
+    option[0] = (uint8_t)IDEMIP_ICMP6_ND_OPT_RA_FLAGS;
+    option[1] = 1u;
+    option[8] = (uint8_t)IDEMIP_ICMP6_ND_OPT_RA_FLAGS;
+    option[9] = 1u;
+    option[10] = 0xFFu;
+    TEST_ASSERT_FALSE(idemip_icmp6_ra_flag(msg, IDEMIP_ICMP6_RA_HDR_LEN + 16u, IDEMIP_ICMP6_RA_BIT_EXT));
+}

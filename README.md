@@ -154,6 +154,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_TCP_RACK`           | ON      | The RACK-TLP Loss Detection Algorithm for TCP (RFC 8985), An Extension to the Selective Acknowledgement (SACK) Option for TCP (RFC 2883)                              |
 | `IDEMIP_ENABLE_TCP_CUBIC`          | ON      | CUBIC for Fast and Long-Distance Networks (RFC 9438)                                                                                                                  |
 | `IDEMIP_ENABLE_TCP_HYSTART`        | ON      | HyStart++: Modified Slow Start for TCP (RFC 9406)                                                                                                                     |
+| `IDEMIP_ENABLE_ND6_RA_FLAGS`       | ON      | IPv6 Router Advertisement Flags Option (RFC 5175)                                                                                                                     |
 | `IDEMIP_ENABLE_DHCP4_FQDN`         | ON      | The Dynamic Host Configuration Protocol (DHCP) Client Fully Qualified Domain Name (FQDN) Option (RFC 4702)                                                            |
 | `IDEMIP_ENABLE_DHCP4_RAPID_COMMIT` | ON      | Rapid Commit Option for the Dynamic Host Configuration Protocol version 4 (DHCPv4) (RFC 4039)                                                                         |
 | `IDEMIP_ENABLE_TCP_FASTOPEN`       | ON      | TCP Fast Open (RFC 7413)                                                                                                                                              |
@@ -204,7 +205,7 @@ zones of RFC 4007, default address selection (RFC 6724), forwarding, fragmentati
 (RFC 8200 sec 4.5) with Processing of IPv6 "Atomic" Fragments (RFC 6946), Implications of Oversized
 IPv6 Header Chains (RFC 7112) and Generation of IPv6 Atomic Fragments Considered Harmful (RFC 8021),
 Path MTU Discovery (RFC 8201), IPv6 over Ethernet (RFC 2464), ICMPv6 (RFC 4443)
-with Extended ICMP to Support Multi-Part Messages (RFC 4884), Neighbor Discovery (RFC 4861) with Default Router Preferences and More-Specific Routes (RFC 4191),
+with Extended ICMP to Support Multi-Part Messages (RFC 4884), Neighbor Discovery (RFC 4861) with Default Router Preferences and More-Specific Routes (RFC 4191), the IPv6 Router Advertisement Flags Option (RFC 5175),
 Packet-Loss Resiliency for Router Solicitations (RFC 7559), Neighbor Unreachability Detection Is Too Impatient (RFC 7048) and First-Hop Router Selection by Hosts in a Multi-Prefix Network (RFC 8028), Duplicate Address Detection (RFC 4862 sec 5.4) with Gratuitous Neighbor Discovery: Creating Neighbor Cache Entries on First-Hop Routers (RFC 9131), Enhanced Duplicate Address Detection (RFC 7527) and Optimistic Duplicate Address Detection (DAD) for IPv6 (RFC 4429), SLAAC (RFC 4862 sec 5.3) with A Method for Generating Semantically Opaque Interface Identifiers with IPv6 Stateless Address Autoconfiguration (SLAAC) (RFC 7217), Recommendation on Stable IPv6 Interface Identifiers (RFC 8064) and Temporary Address Extensions for Stateless Address Autoconfiguration in IPv6 (RFC 8981), the RDNSS option (RFC 8106), MLD (RFC 2710), and DHCPv6 (RFC 8415).
 
 **Transport.** TCP (RFC 9293) — SEGMENT ARRIVES of sec 3.10.7, the send path with its timers and
