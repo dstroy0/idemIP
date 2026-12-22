@@ -40,6 +40,10 @@ typedef struct
     uint8_t addr[IDEMIP_IP6_ADDR_LEN];
     uint8_t len;      ///< the prefix-length, 128 for an address
     embed_bool named; ///< the last message that carried the association carried this lease
+#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
+    uint8_t excluded_len; ///< the length of the RFC 6603 excluded prefix, 0 with none
+    uint8_t excluded[IDEMIP_IP6_ADDR_LEN];
+#endif
 } Dhcp6Lease;
 
 // The T1 and the T2 of one association.
@@ -571,22 +575,88 @@ static uint16_t dhcp6_lease_fixed(uint8_t ia)
     return (ia == DHCP6_IA_NA) ? (uint16_t)IDEMIP_DHCP6_IAADDR_FIXED_LEN : (uint16_t)IDEMIP_DHCP6_IAPREFIX_FIXED_LEN;
 }
 
+#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
+// The octets of the RFC 6603 sec 4.2 IPv6 subnet ID: the bits of the excluded prefix past the delegated one,
+// to a full octet.
+static uint8_t dhcp6_subnet_octets(uint8_t len, uint8_t excluded_len)
+{
+    // Explicit cast narrows the count, which is 1 to 16.
+    return (uint8_t)(((uint32_t)excluded_len - len + 7u) >> 3u);
+}
+
+// The octets of the RFC 6603 option in the IA Prefix option of a lease, with its header. sec 6.1 has a Release
+// carry the prefixes "along with the excluded prefix included in the OPTION_PD_EXCLUDE option", and no other
+// message carries it.
+static uint16_t dhcp6_exclude_octets(uint8_t type, const Dhcp6Lease *lease)
+{
+    if (type != (uint8_t)IDEMIP_DHCP6_RELEASE || lease->excluded_len == 0u)
+    {
+        return 0u;
+    }
+    // Explicit cast narrows the sum, which is 21 at most.
+    return (uint16_t)(IDEMIP_DHCP6_OPT_HDR_LEN + 1u + dhcp6_subnet_octets(lease->len, lease->excluded_len));
+}
+
+// That option. sec 4.2: the subnet ID "MUST be left-shifted to start from a full octet boundary", and it is
+// zero-padded because the excluded prefix has no bit past its length.
+static void dhcp6_put_exclude(uint8_t *to, const Dhcp6Lease *lease)
+{
+    const uint8_t octets = dhcp6_subnet_octets(lease->len, lease->excluded_len);
+    const uint8_t first = (uint8_t)(lease->len >> 3u);
+    const uint8_t shift = (uint8_t)(lease->len & 7u);
+    idemip_wr16(to, IDEMIP_DHCP6_OPT_PD_EXCLUDE);
+    // Explicit cast widens the count.
+    idemip_wr16(to + IDEMIP_DHCP6_OPT_OFF_LEN, (uint16_t)(octets + 1u));
+    to[IDEMIP_DHCP6_OPT_OFF_DATA] = lease->excluded_len;
+    for (uint8_t at = 0u; at < octets; at++)
+    {
+        const uint32_t past = (uint32_t)first + at + 1u;
+        const uint32_t next = (past < IDEMIP_IP6_ADDR_LEN) ? lease->excluded[past] : 0u;
+        const uint32_t both = ((uint32_t)lease->excluded[past - 1u] << 8u) | next;
+        // Explicit cast narrows to the octet that starts at the bit of the delegated length.
+        to[IDEMIP_DHCP6_OPT_OFF_DATA + 1u + at] = (uint8_t)(both >> (8u - shift));
+    }
+}
+#endif
+
+// The octets of an IA Address option or of an IA Prefix option, with its header and its own options.
+static uint16_t dhcp6_lease_octets(uint8_t type, uint8_t ia, const Dhcp6Lease *lease)
+{
+    // Explicit cast narrows the sum, which is 50 at most.
+    const uint16_t octets = (uint16_t)(IDEMIP_DHCP6_OPT_HDR_LEN + dhcp6_lease_fixed(ia));
+#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
+    // Explicit cast narrows the sum, as above.
+    return (uint16_t)(octets + dhcp6_exclude_octets(type, lease));
+#else
+    (void)type;
+    (void)lease;
+    return octets;
+#endif
+}
+
 // The sec 21.6 IA Address option or the sec 21.22 IA Prefix option of one lease. Both sections have a
 // client send its lifetimes as 0. The caller has the room for it.
-static size_t dhcp6_put_lease(uint8_t *out, size_t cap, size_t at, uint8_t ia, const uint8_t *addr, uint8_t len)
+static size_t dhcp6_put_lease(uint8_t *out, size_t cap, size_t at, uint8_t type, uint8_t ia, const Dhcp6Lease *lease)
 {
     const uint16_t code = (ia == DHCP6_IA_NA) ? (uint16_t)IDEMIP_DHCP6_OPT_IAADDR : (uint16_t)IDEMIP_DHCP6_OPT_IAPREFIX;
-    const uint16_t fixed = dhcp6_lease_fixed(ia);
+    // Explicit cast narrows the difference, which is 46 at most.
+    const uint16_t body = (uint16_t)(dhcp6_lease_octets(type, ia, lease) - IDEMIP_DHCP6_OPT_HDR_LEN);
     uint8_t *const data = out + at + IDEMIP_DHCP6_OPT_OFF_DATA;
-    const size_t past = dhcp6_put(out, cap, at, code, NULL, fixed);
-    mmgr_buf_zero(data, fixed);
+    const size_t past = dhcp6_put(out, cap, at, code, NULL, body);
+    mmgr_buf_zero(data, body);
     uint8_t *to = data;
     if (ia != DHCP6_IA_NA)
     {
-        data[IDEMIP_DHCP6_IAPREFIX_OFF_LEN] = len;
+        data[IDEMIP_DHCP6_IAPREFIX_OFF_LEN] = lease->len;
         to = data + IDEMIP_DHCP6_IAPREFIX_OFF_PREFIX;
     }
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = to, .at = addr, .size = IDEMIP_IP6_ADDR_LEN);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = to, .at = lease->addr, .size = IDEMIP_IP6_ADDR_LEN);
+#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
+    if (dhcp6_exclude_octets(type, lease) != 0u)
+    {
+        dhcp6_put_exclude(data + IDEMIP_DHCP6_IAPREFIX_FIXED_LEN, lease);
+    }
+#endif
     return past;
 }
 
@@ -597,18 +667,18 @@ static size_t dhcp6_put_lease(uint8_t *out, size_t cap, size_t at, uint8_t ia, c
 // which goes in an IA_PD with no prefix.
 static size_t dhcp6_put_ia(const Dhcp6Ctx *ctx, uint8_t type, uint8_t *out, size_t cap, size_t at, uint8_t ia)
 {
-    static const uint8_t any[IDEMIP_IP6_ADDR_LEN] = {0u};
-    const uint16_t each = (uint16_t)(IDEMIP_DHCP6_OPT_HDR_LEN + dhcp6_lease_fixed(ia));
+    const Dhcp6Lease any = {.len = ctx->cfg->pd_hint_len};
     const embed_bool leased = type != (uint8_t)IDEMIP_DHCP6_SOLICIT && dhcp6_holds(ctx, ia);
     const embed_bool hint = !leased && ia != DHCP6_IA_NA && ctx->cfg->pd_hint_len != 0u;
     uint16_t body = IDEMIP_DHCP6_IA_NA_FIXED_LEN;
     for (uint8_t slot = dhcp6_slot_first(ia); leased && slot < dhcp6_slot_end(ia); slot++)
     {
-        // Explicit cast narrows the sum: IDEMIP_DHCP6_PD_MAX prefixes are under 2000 octets.
-        body = (uint16_t)(body + ((ctx->lease[slot].valid_s != 0u) ? each : 0u));
+        const Dhcp6Lease *const lease = &ctx->lease[slot];
+        // Explicit cast narrows the sum: IDEMIP_DHCP6_PD_MAX prefixes are 3200 octets at most.
+        body = (uint16_t)(body + ((lease->valid_s != 0u) ? dhcp6_lease_octets(type, ia, lease) : 0u));
     }
     // Explicit cast narrows the sum, as above.
-    body = (uint16_t)(body + (hint ? each : 0u));
+    body = (uint16_t)(body + (hint ? dhcp6_lease_octets(type, ia, &any) : 0u));
 
     const uint16_t code = (ia == DHCP6_IA_NA) ? (uint16_t)IDEMIP_DHCP6_OPT_IA_NA : (uint16_t)IDEMIP_DHCP6_OPT_IA_PD;
     const size_t past = dhcp6_put(out, cap, at, code, NULL, body);
@@ -625,12 +695,12 @@ static size_t dhcp6_put_ia(const Dhcp6Ctx *ctx, uint8_t type, uint8_t *out, size
         const Dhcp6Lease *const lease = &ctx->lease[slot];
         if (lease->valid_s != 0u)
         {
-            sub = dhcp6_put_lease(out, cap, sub, ia, lease->addr, lease->len);
+            sub = dhcp6_put_lease(out, cap, sub, type, ia, lease);
         }
     }
     if (hint)
     {
-        (void)dhcp6_put_lease(out, cap, sub, ia, any, ctx->cfg->pd_hint_len);
+        (void)dhcp6_put_lease(out, cap, sub, type, ia, &any);
     }
     return past;
 }
@@ -722,7 +792,10 @@ static size_t dhcp6_write(uint8_t *work, uint8_t type, uint8_t *out, size_t cap)
     if (wants_oro)
     {
         embed_bool info = (type == (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST);
-        uint16_t codes = info ? 5u : 4u;
+        // RFC 6603 sec 4.1 has the client name the option in a Solicit, a Request, a Renew and a Rebind.
+        const embed_bool exclude = IDEMIP_ENABLE_DHCP6_PD_EXCLUDE && dhcp6_wants(ctx, DHCP6_IA_PD);
+        // Explicit cast narrows the count, which is 5 at most: a client that wants a prefix is not stateless.
+        uint16_t codes = (uint16_t)((info || exclude) ? 5u : 4u);
         uint16_t olen = (uint16_t)(codes << 1u);
         at = dhcp6_put(out, cap, at, IDEMIP_DHCP6_OPT_ORO, NULL, olen);
         if (at == 0u)
@@ -744,6 +817,10 @@ static size_t dhcp6_write(uint8_t *work, uint8_t type, uint8_t *out, size_t cap)
         idemip_wr16(o, IDEMIP_DHCP6_OPT_DNS_SERVERS);
         idemip_wr16(o + 2u, IDEMIP_DHCP6_OPT_DOMAIN_LIST);
         idemip_wr16(o + 4u, IDEMIP_DHCP6_OPT_NTP_SERVER);
+        if (exclude)
+        {
+            idemip_wr16(o + 6u, IDEMIP_DHCP6_OPT_PD_EXCLUDE);
+        }
     }
 
     // sec 21.14, option-len 0. sec 18.2.1 puts it in a Solicit when the client wants the two-message
@@ -784,6 +861,11 @@ static void dhcp6_publish(uint8_t *work)
             to->preferred_s = lease->preferred_s;
             to->valid_s = lease->valid_s;
             to->len = lease->len;
+#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
+            to->excluded_len = lease->excluded_len;
+            EMBED_CALL(proxim.read, ProximusCfg, .dst = to->excluded, .at = lease->excluded,
+                       .size = IDEMIP_IP6_ADDR_LEN);
+#endif
             count++;
         }
     }
@@ -1074,6 +1156,60 @@ static uint8_t dhcp6_ia_find(Dhcp6Ctx *ctx, uint8_t ia, const uint8_t *opts, siz
     return DHCP6_SAYS_YES;
 }
 
+#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
+// The bits of an address past a length, cleared.
+static void dhcp6_mask(uint8_t *addr, uint8_t len)
+{
+    const uint32_t whole = (uint32_t)len >> 3u;
+    if (whole < IDEMIP_IP6_ADDR_LEN)
+    {
+        // Explicit cast narrows to the octet that the length ends in.
+        addr[whole] = (uint8_t)(addr[whole] & (0xFF00u >> (len & 7u)));
+        mmgr_buf_zero(addr + whole + 1u, IDEMIP_IP6_ADDR_LEN - whole - 1u);
+    }
+}
+
+// The RFC 6603 sec 4.2 option of a delegated prefix, from the options of its IA Prefix option. sec 4.1 has "at
+// most one" there, and sec 4.2 bounds the prefix-len and gives the length of the subnet ID. False for an option
+// that breaks these rules: the client then does not know which prefix the server keeps, so it cannot use the
+// delegated one.
+static embed_bool dhcp6_exclude_read(const uint8_t *subs, size_t len, Dhcp6Lease *out)
+{
+    uint16_t dlen = 0u;
+    uint16_t extra = 0u;
+    const uint8_t *const data = dhcp6_find(subs, len, IDEMIP_DHCP6_OPT_PD_EXCLUDE, &dlen);
+    if (data == NULL)
+    {
+        return EMBED_TRUE;
+    }
+    // Explicit cast widens the distance: the option is in the region, so it is not negative.
+    const size_t past = (size_t)(data - subs) + dlen;
+    if (dhcp6_find(subs + past, len - past, IDEMIP_DHCP6_OPT_PD_EXCLUDE, &extra) != NULL || dlen < 2u ||
+        data[0] <= out->len || data[0] > IDEMIP_DHCP6_PREFIX_BITS_MAX ||
+        dlen != dhcp6_subnet_octets(out->len, data[0]) + 1u)
+    {
+        return EMBED_FALSE;
+    }
+    const uint32_t first = (uint32_t)out->len >> 3u;
+    const uint32_t shift = (uint32_t)out->len & 7u;
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = out->excluded, .at = out->addr, .size = IDEMIP_IP6_ADDR_LEN);
+    dhcp6_mask(out->excluded, out->len);
+    for (uint32_t at = 0u; at + 1u < dlen; at++)
+    {
+        const uint32_t both = ((uint32_t)data[1u + at] << 8u) >> shift;
+        // Explicit casts narrow to the two octets that the shifted one falls in.
+        out->excluded[first + at] = (uint8_t)(out->excluded[first + at] | (both >> 8u));
+        if (first + at + 1u < IDEMIP_IP6_ADDR_LEN)
+        {
+            out->excluded[first + at + 1u] = (uint8_t)(both & 0xFFu);
+        }
+    }
+    out->excluded_len = data[0];
+    dhcp6_mask(out->excluded, out->excluded_len);
+    return EMBED_TRUE;
+}
+#endif
+
 // One lease out of the option that carries it. sec 21.6 and sec 21.22 discard one "for which the preferred
 // lifetime is greater than the valid lifetime", and give its status in its own options. A prefix-length
 // is 1 to 128, and :: is neither an address to assign nor a prefix to delegate.
@@ -1098,6 +1234,13 @@ static embed_bool dhcp6_lease_read(uint8_t ia, const uint8_t *data, uint16_t dle
     out->valid_s = idemip_rd32(lifetimes + 4u);
     out->len = len;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out->addr, .at = addr, .size = IDEMIP_IP6_ADDR_LEN);
+#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
+    // A valid lifetime of 0 withdraws the prefix, whatever the option says.
+    if (ia != DHCP6_IA_NA && out->valid_s != 0u && !dhcp6_exclude_read(data + fixed, (size_t)dlen - fixed, out))
+    {
+        return EMBED_FALSE;
+    }
+#endif
     return (out->preferred_s <= out->valid_s && len != 0u && len <= IDEMIP_DHCP6_PREFIX_BITS_MAX &&
             !idemip_bytes_zero(out->addr, IDEMIP_IP6_ADDR_LEN) &&
             dhcp6_status_of(data + fixed, (size_t)dlen - fixed) == (uint16_t)IDEMIP_DHCP6_STATUS_SUCCESS)
@@ -1342,10 +1485,12 @@ void idemip_dhcp6_bind(uint8_t *work)
     Dhcp6Ctx *ctx = DHCP6_CTX(work);
     ctx->cfg = cfg;
     ctx->state = IDEMIP_DHCP6_IDLE;
+    ctx->status_code = 0u;
+    // The borrow can hold the server and the leases of another configuration.
+    dhcp6_forget_lease(work);
     // sec 7.6 Table 1 until sec 21.24 or sec 21.25 overrides it.
     ctx->max_rt_ms = cfg->stateless ? IDEMIP_DHCP6_INF_MAX_RT_MS : IDEMIP_DHCP6_SOL_MAX_RT_MS;
-    io->state = IDEMIP_DHCP6_IDLE;
-    io->iaid = cfg->iaid;
+    dhcp6_publish(work);
     io->status = IDEMIP_OK;
 }
 

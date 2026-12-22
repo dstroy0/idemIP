@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-165 documents.
+166 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -136,6 +136,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [6437](rfc6437.txt) | IPv6 Flow Label Specification |
 | [6528](rfc6528.txt) | Defending against Sequence Number Attacks |
 | [6582](rfc6582.txt) | The NewReno Modification to TCP's Fast Recovery Algorithm |
+| [6603](rfc6603.txt) | Prefix Exclude Option for DHCPv6-based Prefix Delegation |
 | [6633](rfc6633.txt) | Deprecation of ICMP Source Quench Messages |
 | [6675](rfc6675.txt) | A Conservative Loss Recovery Algorithm Based on Selective Acknowledgment (SACK) for TCP |
 | [6691](rfc6691.txt) | TCP Options and Maximum Segment Size (MSS) |

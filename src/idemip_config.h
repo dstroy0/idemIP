@@ -1530,6 +1530,17 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 
 /**
+ * @brief RFC 6603 Prefix Exclude option: 1 on, 0 off.
+ *
+ * RFC 6603 sec 4.1: the option "is used to exclude exactly one prefix from a delegated prefix." A client
+ * that asks for a prefix then also asks for this option, and Dhcp6Prefix::excluded gives the result. With 0,
+ * or with IDEMIP_ENABLE_DHCP6_PD at 0, the client does not ask for the option and ignores one.
+ */
+#ifndef IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
+#define IDEMIP_ENABLE_DHCP6_PD_EXCLUDE 1
+#endif
+
+/**
  * @brief RFC 9937 Proportional Rate Reduction: 1 on, 0 off.
  *
  * RFC 9937 sec 5 states PRR as a modification to the RFC 6675 recovery, and "It is most accurate with
@@ -2527,14 +2538,17 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 //
 // This region carries the operand block of dhcp6.h as well as the context, the DUID region following
 // both. Each delegated prefix adds 72 octets: 28 for the operand block, 40 for its lease, and 4 to keep the
-// alignment. The IA_PD adds 32 for its T1, its T2 and the count.
+// alignment. The IA_PD adds 32 for its T1, its T2 and the count. RFC 6603 adds 32 octets to each prefix for the
+// excluded one, and 16 for the slot of the address, which has the same type.
 #ifndef IDEMIP_DHCP6_PD_MAX
 #define IDEMIP_DHCP6_PD_MAX 2u ///< the prefixes that one client holds
 #endif
 EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
                     "IDEMIP_DHCP6_PD_MAX must be 1 to 64: a message carries each prefix, and a count is one octet");
 #ifndef IDEMIP_DHCP6_CTX_BYTES
-#define IDEMIP_DHCP6_CTX_BYTES (384u + (IDEMIP_ENABLE_DHCP6_PD * (32u + (72u * IDEMIP_DHCP6_PD_MAX))))
+#define IDEMIP_DHCP6_CTX_BYTES                                                                                         \
+    (384u + (IDEMIP_ENABLE_DHCP6_PD * (32u + (72u * IDEMIP_DHCP6_PD_MAX) +                                             \
+                                       (IDEMIP_ENABLE_DHCP6_PD_EXCLUDE * (16u + (32u * IDEMIP_DHCP6_PD_MAX))))))
 #endif
 #define IDEMIP_DHCP6_BORROW (IDEMIP_DHCP6_CTX_BYTES + IDEMIP_ROUND_UP(IDEMIP_DHCP6_DUID_MAX, IDEMIP_ALIGN))
 

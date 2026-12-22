@@ -125,6 +125,7 @@ extern void test_an_infinite_t2_never_terminates_the_renew(void);
 extern void test_an_option_that_carries_nothing_usable_is_passed_over(void);
 extern void test_a_time_the_client_picks_keeps_t1_before_t2(void);
 extern void test_a_renewal_that_withdraws_the_address_restarts_discovery(void);
+extern void test_a_bind_drops_the_lease_of_the_one_before(void);
 extern void test_bind_takes_prefix_delegation_with_its_feature_alone(void);
 #if (IDEMIP_ENABLE_DHCP6_PD)
 extern void test_the_solicit_asks_for_a_prefix(void);
@@ -140,6 +141,13 @@ extern void test_a_decline_leaves_the_prefix(void);
 extern void test_a_release_gives_up_the_prefix_with_the_address(void);
 extern void test_an_unusable_prefix_is_passed_over(void);
 extern void test_the_prefixes_stop_at_their_bound(void);
+#endif
+#if (IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_DHCP6_PD_EXCLUDE)
+extern void test_a_client_of_prefixes_asks_for_the_exclude_option(void);
+extern void test_the_excluded_prefix_is_that_of_the_rfc_example(void);
+extern void test_the_longest_excluded_prefix_goes_there_and_back(void);
+extern void test_a_prefix_whose_exclusion_is_unusable_is_passed_over(void);
+extern void test_a_withdrawal_does_not_need_a_usable_exclusion(void);
 #endif
 
 
@@ -317,21 +325,29 @@ int main(void)
   run_test(test_an_option_that_carries_nothing_usable_is_passed_over, "test_an_option_that_carries_nothing_usable_is_passed_over", 2915);
   run_test(test_a_time_the_client_picks_keeps_t1_before_t2, "test_a_time_the_client_picks_keeps_t1_before_t2", 2973);
   run_test(test_a_renewal_that_withdraws_the_address_restarts_discovery, "test_a_renewal_that_withdraws_the_address_restarts_discovery", 2985);
-  run_test(test_bind_takes_prefix_delegation_with_its_feature_alone, "test_bind_takes_prefix_delegation_with_its_feature_alone", 3009);
+  run_test(test_a_bind_drops_the_lease_of_the_one_before, "test_a_bind_drops_the_lease_of_the_one_before", 3002);
+  run_test(test_bind_takes_prefix_delegation_with_its_feature_alone, "test_bind_takes_prefix_delegation_with_its_feature_alone", 3020);
 #if (IDEMIP_ENABLE_DHCP6_PD)
-  run_test(test_the_solicit_asks_for_a_prefix, "test_the_solicit_asks_for_a_prefix", 3129);
-  run_test(test_a_reply_delegates_a_prefix_beside_the_address, "test_a_reply_delegates_a_prefix_beside_the_address", 3159);
-  run_test(test_the_advertise_that_offers_more_wins_at_the_same_preference, "test_the_advertise_that_offers_more_wins_at_the_same_preference", 3183);
-  run_test(test_a_renew_asks_again_for_the_prefix_the_server_did_not_have, "test_a_renew_asks_again_for_the_prefix_the_server_did_not_have", 3218);
-  run_test(test_a_renew_goes_on_for_the_association_the_reply_left_out, "test_a_renew_goes_on_for_the_association_the_reply_left_out", 3247);
-  run_test(test_a_prefix_with_a_valid_lifetime_of_zero_is_withdrawn, "test_a_prefix_with_a_valid_lifetime_of_zero_is_withdrawn", 3270);
-  run_test(test_a_prefix_expires_by_itself, "test_a_prefix_expires_by_itself", 3293);
-  run_test(test_a_prefix_with_no_binding_is_requested_again, "test_a_prefix_with_no_binding_is_requested_again", 3307);
-  run_test(test_a_client_with_a_prefix_checks_a_new_link_with_a_rebind, "test_a_client_with_a_prefix_checks_a_new_link_with_a_rebind", 3333);
-  run_test(test_a_decline_leaves_the_prefix, "test_a_decline_leaves_the_prefix", 3352);
-  run_test(test_a_release_gives_up_the_prefix_with_the_address, "test_a_release_gives_up_the_prefix_with_the_address", 3380);
-  run_test(test_an_unusable_prefix_is_passed_over, "test_an_unusable_prefix_is_passed_over", 3418);
-  run_test(test_the_prefixes_stop_at_their_bound, "test_the_prefixes_stop_at_their_bound", 3446);
+  run_test(test_the_solicit_asks_for_a_prefix, "test_the_solicit_asks_for_a_prefix", 3140);
+  run_test(test_a_reply_delegates_a_prefix_beside_the_address, "test_a_reply_delegates_a_prefix_beside_the_address", 3170);
+  run_test(test_the_advertise_that_offers_more_wins_at_the_same_preference, "test_the_advertise_that_offers_more_wins_at_the_same_preference", 3194);
+  run_test(test_a_renew_asks_again_for_the_prefix_the_server_did_not_have, "test_a_renew_asks_again_for_the_prefix_the_server_did_not_have", 3229);
+  run_test(test_a_renew_goes_on_for_the_association_the_reply_left_out, "test_a_renew_goes_on_for_the_association_the_reply_left_out", 3258);
+  run_test(test_a_prefix_with_a_valid_lifetime_of_zero_is_withdrawn, "test_a_prefix_with_a_valid_lifetime_of_zero_is_withdrawn", 3281);
+  run_test(test_a_prefix_expires_by_itself, "test_a_prefix_expires_by_itself", 3304);
+  run_test(test_a_prefix_with_no_binding_is_requested_again, "test_a_prefix_with_no_binding_is_requested_again", 3318);
+  run_test(test_a_client_with_a_prefix_checks_a_new_link_with_a_rebind, "test_a_client_with_a_prefix_checks_a_new_link_with_a_rebind", 3344);
+  run_test(test_a_decline_leaves_the_prefix, "test_a_decline_leaves_the_prefix", 3363);
+  run_test(test_a_release_gives_up_the_prefix_with_the_address, "test_a_release_gives_up_the_prefix_with_the_address", 3391);
+  run_test(test_an_unusable_prefix_is_passed_over, "test_an_unusable_prefix_is_passed_over", 3429);
+  run_test(test_the_prefixes_stop_at_their_bound, "test_the_prefixes_stop_at_their_bound", 3457);
+#endif
+#if (IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_DHCP6_PD_EXCLUDE)
+  run_test(test_a_client_of_prefixes_asks_for_the_exclude_option, "test_a_client_of_prefixes_asks_for_the_exclude_option", 3509);
+  run_test(test_the_excluded_prefix_is_that_of_the_rfc_example, "test_the_excluded_prefix_is_that_of_the_rfc_example", 3527);
+  run_test(test_the_longest_excluded_prefix_goes_there_and_back, "test_the_longest_excluded_prefix_goes_there_and_back", 3559);
+  run_test(test_a_prefix_whose_exclusion_is_unusable_is_passed_over, "test_a_prefix_whose_exclusion_is_unusable_is_passed_over", 3582);
+  run_test(test_a_withdrawal_does_not_need_a_usable_exclusion, "test_a_withdrawal_does_not_need_a_usable_exclusion", 3603);
 #endif
 
   return UNITY_END();

@@ -93,6 +93,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DHCP6_OPT_IAPREFIX 26u     ///< sec 21.22, a prefix with its two lifetimes
 #define IDEMIP_DHCP6_OPT_INFO_REFRESH 32u ///< sec 21.23, seconds, Information-request only
 #define IDEMIP_DHCP6_OPT_NTP_SERVER 56u   ///< RFC 5908 sec 4, one time source per instance
+#define IDEMIP_DHCP6_OPT_PD_EXCLUDE 67u   ///< RFC 6603 sec 4.2, the prefix not to assign downstream
 #define IDEMIP_DHCP6_OPT_SOL_MAX_RT 82u   ///< sec 21.24, seconds
 #define IDEMIP_DHCP6_OPT_INF_MAX_RT 83u   ///< sec 21.25, seconds
 
@@ -355,6 +356,10 @@ typedef struct
  * @var Dhcp6Prefix::preferred_s the preferred-lifetime, seconds
  * @var Dhcp6Prefix::valid_s     the valid-lifetime, seconds
  * @var Dhcp6Prefix::len         the prefix-length, 1 to 128
+ * @var Dhcp6Prefix::excluded_len the length of the excluded prefix, or 0 with none
+ * @var Dhcp6Prefix::excluded    the excluded prefix, which is part of @ref Dhcp6Prefix::prefix. RFC 6603 sec 4.1:
+ *                               the client "MUST NOT assign the excluded prefix to any of its downstream
+ *                               interfaces."
  */
 typedef struct
 {
@@ -362,6 +367,10 @@ typedef struct
     uint32_t preferred_s;
     uint32_t valid_s;
     uint8_t len;
+#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
+    uint8_t excluded_len;
+    uint8_t excluded[IDEMIP_IP6_ADDR_LEN];
+#endif
 } Dhcp6Prefix;
 
 /**

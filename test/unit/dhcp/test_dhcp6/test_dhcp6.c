@@ -2998,6 +2998,17 @@ void test_a_renewal_that_withdraws_the_address_restarts_discovery(void)
     TEST_ASSERT_EQUAL_HEX8(0u, IDEMIP_DHCP6_IO(work_a)->addr[0]);
 }
 
+// A bind drops the server and the lease that the borrow held, so the same server can offer a lease again.
+void test_a_bind_drops_the_lease_of_the_one_before(void)
+{
+    to_bound(work_a, &g_cfg_a, 10u, 20u, 300u, 400u);
+    bind_ok(work_a, &g_cfg_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_IDLE, IDEMIP_DHCP6_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_DHCP6_IO(work_a)->valid_s);
+    TEST_ASSERT_TRUE(idemip_bytes_zero(IDEMIP_DHCP6_IO(work_a)->addr, 16u));
+    to_bound(work_a, &g_cfg_a, 10u, 20u, 300u, 400u);
+}
+
 static const IdemIpDhcp6Cfg g_cfg_pd = {.duid = g_duid_a,
                                         .iaid = 0x0A0A0A0Au,
                                         .pd_iaid = 0x0A0A0A0Au,
@@ -3469,5 +3480,135 @@ void test_the_prefixes_stop_at_their_bound(void)
     expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 2u);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx[2], io->prefixes[0].prefix, 16u);
     TEST_ASSERT_EQUAL_UINT8(56u, io->prefixes[1].len);
+}
+#endif
+
+#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
+// --- RFC 6603, the Prefix Exclude option --------------------------------------------
+
+// An IA Prefix option of @p len bits with a Prefix Exclude option of @p octets octets of data in it.
+static void ex_prefix(const uint8_t *prefix, uint8_t len, uint32_t valid, const uint8_t *option, uint16_t octets)
+{
+    uint8_t *const data = pd_prefix(prefix, len, 0u, valid);
+    uint8_t *const to = msg_opt(IDEMIP_DHCP6_OPT_PD_EXCLUDE, octets);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = to, .at = option, .size = octets);
+    put16(data - 2, (uint16_t)(IDEMIP_DHCP6_IAPREFIX_FIXED_LEN + IDEMIP_DHCP6_OPT_HDR_LEN + octets));
+    pd_grow();
+}
+
+static void ex_reply(uint8_t *w, const uint8_t *prefix, uint8_t len, const uint8_t *option, uint16_t octets)
+{
+    pd_to_requesting(w, &g_cfg_pd);
+    reply_begin(w, (uint8_t)IDEMIP_DHCP6_REPLY);
+    pd_begin(PD_IAID, 0u, 0u);
+    ex_prefix(prefix, len, 200u, option, octets);
+}
+
+// RFC 6603 sec 4.1: the client names the option "in a Solicit, Request, Renew, or Rebind message". One that wants no
+// prefix does not.
+void test_a_client_of_prefixes_asks_for_the_exclude_option(void)
+{
+    uint16_t len = 0u;
+    arm_start(work_a, &g_cfg_pd, PD_XID);
+    (void)build(work_a);
+    const uint8_t *oro = out_opt(IDEMIP_DHCP6_OPT_ORO, &len);
+    TEST_ASSERT_NOT_NULL(oro);
+    TEST_ASSERT_EQUAL_UINT16(10u, len);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_OPT_PD_EXCLUDE, rd16(oro + 8));
+    arm_start(work_b, &g_cfg_a, PD_XID);
+    (void)build(work_b);
+    oro = out_opt(IDEMIP_DHCP6_OPT_ORO, &len);
+    TEST_ASSERT_NOT_NULL(oro);
+    TEST_ASSERT_EQUAL_UINT16(8u, len);
+}
+
+// The example of RFC 6603 sec 4.2: 2001:db8:dead:beef::/64 out of 2001:db8:dead:bee0::/59 is one octet, 0x78. sec 6.1
+// has the Release carry it back, and a Renew does not have it.
+void test_the_excluded_prefix_is_that_of_the_rfc_example(void)
+{
+    static const uint8_t delegated[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0xde, 0xad, 0xbe, 0xe0};
+    static const uint8_t excluded[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0xde, 0xad, 0xbe, 0xef};
+    static const uint8_t option[] = {64u, 0x78u};
+    uint16_t len = 0u;
+    ex_reply(work_a, delegated, 59u, option, (uint16_t)sizeof option);
+    feed(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
+    TEST_ASSERT_EQUAL_UINT8(64u, IDEMIP_DHCP6_IO(work_a)->prefixes[0].excluded_len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(excluded, IDEMIP_DHCP6_IO(work_a)->prefixes[0].excluded, 16u);
+
+    Dhcp6.confirm(work_a);
+    tick(work_a, 1000u, 0u);
+    (void)build(work_a);
+    TEST_ASSERT_NOT_NULL(out_pd(&len));
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_IA_NA_FIXED_LEN + 4u + IDEMIP_DHCP6_IAPREFIX_FIXED_LEN, len);
+
+    Dhcp6.release(work_a);
+    tick(work_a, 1000u, 0u);
+    (void)build(work_a);
+    const uint8_t *const ia = out_pd(&len);
+    TEST_ASSERT_NOT_NULL(ia);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_IA_NA_FIXED_LEN + 4u + IDEMIP_DHCP6_IAPREFIX_FIXED_LEN + 6u, len);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_IAPREFIX_FIXED_LEN + 6u, rd16(ia + 14));
+    const uint8_t *const back = ia + 16u + IDEMIP_DHCP6_IAPREFIX_FIXED_LEN;
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_OPT_PD_EXCLUDE, rd16(back));
+    TEST_ASSERT_EQUAL_UINT16(2u, rd16(back + 2));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(option, back + 4, sizeof option);
+}
+
+// The longest subnet ID is 16 octets: 127 bits, from bit 1 to the end of the address. It comes back as it was sent.
+void test_the_longest_excluded_prefix_goes_there_and_back(void)
+{
+    static const uint8_t delegated[IDEMIP_IP6_ADDR_LEN] = {0x80};
+    static const uint8_t excluded[IDEMIP_IP6_ADDR_LEN] = {0xA0, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+                                                          0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x81};
+    static const uint8_t option[] = {128u, 0x40, 0x02, 0x04, 0x06, 0x08, 0x0A, 0x0C, 0x0E,
+                                     0x10, 0x12, 0x14, 0x16, 0x18, 0x1A, 0x1D, 0x02};
+    uint16_t len = 0u;
+    ex_reply(work_a, delegated, 1u, option, (uint16_t)sizeof option);
+    feed(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(excluded, IDEMIP_DHCP6_IO(work_a)->prefixes[0].excluded, 16u);
+    Dhcp6.release(work_a);
+    tick(work_a, 1000u, 0u);
+    (void)build(work_a);
+    const uint8_t *const ia = out_pd(&len);
+    TEST_ASSERT_NOT_NULL(ia);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(option, ia + 16u + IDEMIP_DHCP6_IAPREFIX_FIXED_LEN + 4u, sizeof option);
+}
+
+// RFC 6603 sec 4.2 has the prefix-len "between 'OPTION_IAPREFIX prefix-length'+1 and 128", and an option-len that goes
+// with it. With an option that breaks a rule the client does not know what to leave out, so it does not take the
+// prefix.
+void test_a_prefix_whose_exclusion_is_unusable_is_passed_over(void)
+{
+    static const uint8_t option[5][4] = {{56u}, {48u, 0u}, {129u, 0u}, {56u, 1u, 0u}, {64u, 1u}};
+    static const uint16_t octets[5] = {1u, 2u, 2u, 3u, 2u};
+    for (size_t i = 0u; i < 5u; i++)
+    {
+        ex_reply(work_a, g_pfx[0], 48u, option[i], octets[i]);
+        feed(work_a);
+        expect_state(work_a, IDEMIP_ERR, IDEMIP_DHCP6_REQUESTING, 1u);
+    }
+    // sec 4.1: "There can be at most one OPTION_PD_EXCLUDE option in one OPTION_IAPREFIX option."
+    static const uint8_t good[] = {56u, 1u};
+    ex_reply(work_a, g_pfx[0], 48u, good, 2u);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = msg_opt(IDEMIP_DHCP6_OPT_PD_EXCLUDE, 2u), .at = good, .size = 2u);
+    put16(g_ia + 4u + IDEMIP_DHCP6_IA_NA_FIXED_LEN + 2u, IDEMIP_DHCP6_IAPREFIX_FIXED_LEN + 12u);
+    pd_grow();
+    feed(work_a);
+    expect_state(work_a, IDEMIP_ERR, IDEMIP_DHCP6_REQUESTING, 1u);
+}
+
+// A valid lifetime of 0 withdraws a prefix with an unusable option too.
+void test_a_withdrawal_does_not_need_a_usable_exclusion(void)
+{
+    static const uint8_t bad[] = {48u, 0u};
+    pd_to_renewing(work_a, 1000u);
+    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    msg_ia_na(g_cfg_pd.iaid, 500u, 600u, g_lease, 700u, 800u, 0, 0u);
+    pd_begin(PD_IAID, 0u, 0u);
+    ex_prefix(g_pfx[0], 48u, 0u, bad, 2u);
+    feed(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 0u);
 }
 #endif
