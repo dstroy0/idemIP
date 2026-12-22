@@ -1,0 +1,883 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+
+/**
+ * @file ra.c
+ * @brief The timers of RFC 4861 sec 6.2, the messages they send, and the items that the messages carry.
+ *
+ * Each entry point is a function of its borrow alone: the operand block, the context and the list.
+ */
+
+#include "src/idemip_config.h"
+
+#include "src/endian.h"
+#include "src/ethernet/ethernet_defines.h"
+#include "src/ip/ip6_addr.h"
+#include "src/ip/ipv6_defines.h"
+#include "src/nd/nat64.h"
+#include "src/nd/ra.h"
+#include "src/nd/rdnss.h"
+
+EMBED_BEGIN_DECLS
+
+// The state of a slot.
+#define RA_FREE 0u
+#define RA_LIVE 1u
+#define RA_STALE 2u ///< it goes out with a lifetime of 0
+
+// One item.
+typedef struct
+{
+    embed_stored_u64 valid_at;     ///< when its lifetime ends, for an item that counts
+    embed_stored_u64 preferred_at; ///< when its preferred lifetime ends, for an item that counts
+    embed_stored_u64 held_until;   ///< the latest time at which a host can still hold it
+    uint32_t valid_s;
+    uint32_t preferred_s;
+    uint8_t prefix[IDEMIP_IP6_ADDR_LEN]; ///< with zeros past its length
+    uint8_t kind;
+    uint8_t len;
+    uint8_t flags; ///< the flags octet of the option
+    uint8_t state;
+    embed_bool counts;
+    uint8_t pad[(1u << IDEMIP_RA_ITEM_SHIFT) -
+                ((3u * sizeof(IdemIpMs)) + (2u * sizeof(uint32_t)) + IDEMIP_IP6_ADDR_LEN + 4u + sizeof(embed_bool))];
+} RaItem;
+
+typedef struct
+{
+    const IdemIpRaCfg *cfg; ///< NULL in a borrow with no bind
+    embed_stored_u64 now_ms;
+    embed_stored_u64 next_ms; ///< when the next message is due
+    embed_stored_u64 last_ms; ///< when the last one was due
+    uint32_t tick_ms;
+    uint32_t tick_hi;
+    IdemIpRaState state;
+    uint8_t left;   ///< the initial or the final messages still to send
+    uint8_t cursor; ///< where the build is: 0 is the header options, and each other value is a slot and 1
+    embed_bool sent;
+    embed_bool owed;
+} RaCtx;
+
+IDEMIP_ASSERT_REGION(IDEMIP_RA_OFF_CTX, sizeof(RaCtx), IDEMIP_RA_OFF_ITEMS, "ra's context");
+EMBED_STATIC_ASSERT(sizeof(RaItem) == (1u << IDEMIP_RA_ITEM_SHIFT), "an item must be 1 << IDEMIP_RA_ITEM_SHIFT wide");
+EMBED_STATIC_ASSERT(IDEMIP_RA_OFF_END <= IDEMIP_RA_BORROW,
+                    "IDEMIP_RA_BORROW is short of the map - raise IDEMIP_RA_CTX_BYTES in idemip_config.h");
+
+#define RA_IO(w) IDEMIP_RA_IO(w)
+#define RA_CTX(w) ((RaCtx *)(void *)((w) + IDEMIP_RA_OFF_CTX))
+#define RA_AT(w, i) ((RaItem *)(void *)((w) + IDEMIP_RA_OFF_ITEMS + ((size_t)(i) << IDEMIP_RA_ITEM_SHIFT)))
+#define RA_SLOTS ((uint8_t)IDEMIP_RA_ITEMS)
+
+// The octets of each option.
+#define RA_SLLA_BYTES 8u
+#define RA_MTU_BYTES 8u
+#define RA_PREFIX_BYTES 32u
+#define RA_DNS_BYTES 24u
+
+// The skew that sec 6.2.7 allows between two lifetimes that run down in real time.
+#define RA_SKEW_S 60u
+
+// A Scaled Lifetime of RFC 8781 sec 4 is 13 bits of 8 seconds.
+#define RA_SCALED_MAX_S 65528u
+
+static const uint8_t ra_all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, 0u, 0u, 0u, 0u, 0u, 0u,
+                                                          0u,    0u,    0u, 0u, 0u, 0u, 0u, 1u};
+
+// The prefix lengths of RFC 6052 sec 2.2, in the order of the RFC 8781 sec 4 Prefix Length Code.
+#define RA_CODES 6u
+static const uint8_t ra_code_len[RA_CODES] = {96u, 64u, 56u, 48u, 40u, 32u};
+
+// --- the clock ---------------------------------------------------------------
+
+static IdemIpMs ra_get(const embed_stored_u64 *stored)
+{
+    return EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = stored);
+}
+
+static void ra_set(embed_stored_u64 *stored, IdemIpMs count)
+{
+    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = stored, .count = count);
+}
+
+static IdemIpMs ra_now(uint8_t *work)
+{
+    RaCtx *const ctx = RA_CTX(work);
+    ra_set(&ctx->now_ms, idemip_ms_extend(&ctx->tick_ms, &ctx->tick_hi, RA_IO(work)->time_args.now_ms));
+    return ra_get(&ctx->now_ms);
+}
+
+// The whole seconds of a span, with no divide. 134217 / 2^24 is a little less than 1 / 125, so no step goes past the
+// result, and each step takes off all but a few parts in a million of the rest.
+static uint32_t ra_seconds(IdemIpMs elapsed)
+{
+    IdemIpMs rest = elapsed;
+    IdemIpMs seconds = 0u;
+    while (rest >= 1000u)
+    {
+        const IdemIpMs part = ((rest >> 3u) * 134217u) >> 24u;
+        const IdemIpMs step = (part != 0u) ? part : 1u;
+        seconds += step;
+        rest -= step * 1000u;
+    }
+    // Explicit cast narrows the count: a lifetime is a 32-bit number of seconds.
+    return (uint32_t)seconds;
+}
+
+// A value from 0 to @p range. The product of two 32-bit numbers fits 64 bits.
+static uint32_t ra_draw(uint32_t rand, uint32_t range)
+{
+    // Explicit casts widen for the product, and narrow its high half.
+    return (uint32_t)(((uint64_t)rand * ((uint64_t)range + 1u)) >> 32u);
+}
+
+// --- the configuration ---------------------------------------------------------
+
+static uint32_t ra_max_interval_s(const IdemIpRaCfg *cfg)
+{
+    return (cfg->max_interval_s != 0u) ? cfg->max_interval_s : IDEMIP_RA_MAX_INTERVAL_DEFAULT_S;
+}
+
+// RFC 4861 sec 6.2.1: the default MinRtrAdvInterval is "0.33 * MaxRtrAdvInterval If MaxRtrAdvInterval >= 9 seconds;
+// otherwise, the Default is MaxRtrAdvInterval." 338 / 1024 is that factor, and the result is 3 at least.
+static uint32_t ra_min_interval_s(const IdemIpRaCfg *cfg)
+{
+    const uint32_t max_s = ra_max_interval_s(cfg);
+    if (cfg->min_interval_s != 0u)
+    {
+        return cfg->min_interval_s;
+    }
+    const uint32_t third = (max_s * 338u) >> 10u;
+    if (max_s < 9u)
+    {
+        return max_s;
+    }
+    return (third < IDEMIP_RA_MIN_INTERVAL_LEAST_S) ? IDEMIP_RA_MIN_INTERVAL_LEAST_S : third;
+}
+
+static embed_bool ra_link_local(const uint8_t *addr)
+{
+    return (embed_bool)(addr[0] == 0xFEu && (addr[1] & 0xC0u) == 0x80u);
+}
+
+// The bounds of RFC 4861 sec 6.2.1, with those that RFC 8319 sec 4 raises to 65535. RFC 8200 sec 5 has no link with an
+// MTU under 1280, and RFC 4191 sec 2.2 has the reserved preference "MUST NOT be sent".
+static embed_bool ra_cfg_ok(const IdemIpRaCfg *cfg)
+{
+    if (cfg == NULL || cfg->src == NULL || !ra_link_local(cfg->src))
+    {
+        return EMBED_FALSE;
+    }
+    const uint32_t max_s = ra_max_interval_s(cfg);
+    const uint32_t min_s = cfg->min_interval_s;
+    const embed_bool interval =
+        (embed_bool)(max_s >= IDEMIP_RA_MAX_INTERVAL_LEAST_S &&
+                     (min_s == 0u || (min_s >= IDEMIP_RA_MIN_INTERVAL_LEAST_S && (min_s << 2u) <= max_s * 3u)));
+    const embed_bool lifetime = (embed_bool)(cfg->lifetime_s == 0u || cfg->lifetime_s >= max_s);
+    const embed_bool fields =
+        (embed_bool)(cfg->reachable_ms <= IDEMIP_RA_REACHABLE_MAX_MS &&
+                     (cfg->mtu == 0u || cfg->mtu >= IDEMIP_IPV6_MIN_MTU) && cfg->preference <= IDEMIP_ICMP6_PRF_LOW &&
+                     cfg->preference != IDEMIP_ICMP6_PRF_RESERVED);
+    const embed_bool options = (embed_bool)(cfg->options_len == 0u ||
+                                            (cfg->options != NULL && icmp6_nd_opt.ok(cfg->options, cfg->options_len)));
+    return (embed_bool)(interval && lifetime && fields && options);
+}
+
+// --- the schedule --------------------------------------------------------------
+
+// RFC 4861 sec 6.2.4: the interval is "a uniformly distributed random value between the interface's configured
+// MinRtrAdvInterval and MaxRtrAdvInterval". For the initial messages, "if the randomly chosen interval is greater than
+// MAX_INITIAL_RTR_ADVERT_INTERVAL, the timer SHOULD be set to MAX_INITIAL_RTR_ADVERT_INTERVAL instead."
+static uint32_t ra_interval_ms(const RaCtx *ctx, uint32_t rand)
+{
+    const uint32_t min_ms = ra_min_interval_s(ctx->cfg) * 1000u;
+    const uint32_t max_ms = ra_max_interval_s(ctx->cfg) * 1000u;
+    const uint32_t interval = min_ms + ra_draw(rand, max_ms - min_ms);
+    return (ctx->left != 0u && interval > IDEMIP_RA_INITIAL_INTERVAL_MS) ? IDEMIP_RA_INITIAL_INTERVAL_MS : interval;
+}
+
+// sec 6.2.4, after a change of what the messages say: "the router MAY transmit up to MAX_INITIAL_RTR_ADVERTISEMENTS
+// unsolicited advertisements, using the same rules as when an interface becomes an advertising interface."
+static void ra_hurry(RaCtx *ctx, uint32_t rand)
+{
+    if (ctx->state != IDEMIP_RA_ADVERTISING)
+    {
+        return;
+    }
+    ctx->left = IDEMIP_RA_INITIAL_COUNT;
+    const IdemIpMs at = ra_get(&ctx->now_ms) + ra_interval_ms(ctx, rand);
+    if (at < ra_get(&ctx->next_ms))
+    {
+        ra_set(&ctx->next_ms, at);
+    }
+}
+
+// --- the items -----------------------------------------------------------------
+
+static void ra_mask(uint8_t *addr, uint8_t len)
+{
+    const uint32_t whole = (uint32_t)len >> 3u;
+    if (whole < IDEMIP_IP6_ADDR_LEN)
+    {
+        // Explicit cast narrows to the octet that the length ends in.
+        addr[whole] = (uint8_t)(addr[whole] & (0xFF00u >> (len & 7u)));
+        mmgr_buf_zero(addr + whole + 1u, IDEMIP_IP6_ADDR_LEN - whole - 1u);
+    }
+}
+
+static uint8_t ra_code(uint8_t len)
+{
+    uint8_t code = 0u;
+    while (code < RA_CODES && ra_code_len[code] != len)
+    {
+        code++;
+    }
+    return code;
+}
+
+static RaItem *ra_find(uint8_t *work, uint8_t kind, const uint8_t *prefix, uint8_t len)
+{
+    for (uint8_t at = 0u; at < RA_SLOTS; at++)
+    {
+        RaItem *const item = RA_AT(work, at);
+        if (item->state != RA_FREE && item->kind == kind && item->len == len &&
+            idemip_bytes_eq(item->prefix, prefix, IDEMIP_IP6_ADDR_LEN))
+        {
+            return item;
+        }
+    }
+    return NULL;
+}
+
+// The slot of a new item, or the count of the slots for a full list.
+static uint8_t ra_free_slot(uint8_t *work)
+{
+    uint8_t at = 0u;
+    while (at < RA_SLOTS && RA_AT(work, at)->state != RA_FREE)
+    {
+        at++;
+    }
+    return at;
+}
+
+// What a message says of a lifetime now. RFC 9096 sec 3.3: the lifetimes "MUST NOT span past the remaining preferred
+// and valid lifetimes of the corresponding DHCPv6-PD prefixes", so the seconds round down. sec 3.4 gives the limit.
+static uint32_t ra_left_s(const RaItem *item, uint32_t seconds, const embed_stored_u64 *ends, uint32_t limit_s,
+                          IdemIpMs now)
+{
+    uint32_t value = seconds;
+    if (item->state == RA_STALE)
+    {
+        return 0u;
+    }
+    if (item->counts && seconds != IDEMIP_RA_INFINITY)
+    {
+        const IdemIpMs end = ra_get(ends);
+        value = (end > now) ? ra_seconds(end - now) : 0u;
+    }
+    return (limit_s != 0u && value > limit_s) ? limit_s : value;
+}
+
+static uint32_t ra_valid_s(const RaCtx *ctx, const RaItem *item)
+{
+    return ra_left_s(item, item->valid_s, &item->valid_at, ctx->cfg->valid_max_s, ra_get(&ctx->now_ms));
+}
+
+// RFC 4862 sec 5.5.3 (c) has a host ignore a prefix whose preferred lifetime is greater than its valid one.
+static uint32_t ra_preferred_s(const RaCtx *ctx, const RaItem *item)
+{
+    const uint32_t valid = ra_valid_s(ctx, item);
+    const uint32_t preferred =
+        ra_left_s(item, item->preferred_s, &item->preferred_at, ctx->cfg->preferred_max_s, ra_get(&ctx->now_ms));
+    return (preferred > valid) ? valid : preferred;
+}
+
+// Takes out each stale item that no host holds, and each item that counts whose lifetime is over.
+static void ra_expire(uint8_t *work, IdemIpMs now)
+{
+    for (uint8_t at = 0u; at < RA_SLOTS; at++)
+    {
+        RaItem *const item = RA_AT(work, at);
+        const embed_bool released = (embed_bool)(item->state == RA_STALE && now >= ra_get(&item->held_until));
+        const embed_bool over = (embed_bool)(item->state == RA_LIVE && item->counts &&
+                                             item->valid_s != IDEMIP_RA_INFINITY && now >= ra_get(&item->valid_at));
+        if (released || over)
+        {
+            *item = (RaItem){0};
+        }
+    }
+}
+
+// --- the message -----------------------------------------------------------------
+
+static size_t ra_item_bytes(const RaItem *item)
+{
+    switch (item->kind)
+    {
+    case IDEMIP_RA_PREFIX:
+        return RA_PREFIX_BYTES;
+    case IDEMIP_RA_ROUTE:
+        // RFC 4191 sec 2.3: "The Length field is 1, 2, or 3 depending on the Prefix Length."
+        return 8u + ((item->len > 0u) ? 8u : 0u) + ((item->len > IDEMIP_ICMP6_ND_OPT_ROUTE_HALF_BITS) ? 8u : 0u);
+    case IDEMIP_RA_DNS:
+        return RA_DNS_BYTES;
+    default: // IDEMIP_RA_NAT64
+        return IDEMIP_NAT64_OPT_BYTES;
+    }
+}
+
+// One item as its option. The caller has cleared the octets, so each reserved field is zero.
+static void ra_item_write(const RaCtx *ctx, RaItem *item, uint8_t *opt)
+{
+    const size_t bytes = ra_item_bytes(item);
+    const uint32_t valid = ra_valid_s(ctx, item);
+    const IdemIpMs until =
+        (valid == IDEMIP_RA_INFINITY) ? ~(IdemIpMs)0u : (ra_get(&ctx->now_ms) + idemip_ms_from_s(valid));
+    if (until > ra_get(&item->held_until))
+    {
+        ra_set(&item->held_until, until);
+    }
+    // Explicit cast narrows the count of 8-octet units, 1 to 4.
+    opt[IDEMIP_ICMP6_ND_OPT_OFF_LEN] = (uint8_t)(bytes >> IDEMIP_ICMP6_ND_OPT_UNIT_SHIFT);
+    switch (item->kind)
+    {
+    case IDEMIP_RA_PREFIX:
+        opt[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = IDEMIP_ICMP6_ND_OPT_PREFIX;
+        opt[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_LEN] = item->len;
+        opt[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_FLAGS] = item->flags;
+        idemip_wr32(opt + IDEMIP_ICMP6_ND_OPT_OFF_VALID, valid);
+        idemip_wr32(opt + IDEMIP_ICMP6_ND_OPT_OFF_PREFERRED, ra_preferred_s(ctx, item));
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = opt + IDEMIP_ICMP6_ND_OPT_OFF_PREFIX, .at = item->prefix,
+                   .size = IDEMIP_IP6_ADDR_LEN);
+        return;
+    case IDEMIP_RA_ROUTE:
+        opt[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = IDEMIP_ICMP6_ND_OPT_ROUTE_INFO;
+        opt[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX_LEN] = item->len;
+        opt[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_FLAGS] = item->flags;
+        idemip_wr32(opt + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME, valid);
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = opt + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX, .at = item->prefix,
+                   .size = bytes - IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX);
+        return;
+    case IDEMIP_RA_DNS:
+        opt[IDEMIP_RDNSS_OPT_OFF_TYPE] = IDEMIP_RDNSS_OPT_TYPE;
+        idemip_wr32(opt + IDEMIP_RDNSS_OPT_OFF_LIFETIME, valid);
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = opt + IDEMIP_RDNSS_OPT_OFF_ADDRS, .at = item->prefix,
+                   .size = IDEMIP_IP6_ADDR_LEN);
+        return;
+    default: // IDEMIP_RA_NAT64
+        break;
+    }
+    // RFC 8781 sec 4.1: "the router SHOULD round the provided value up to the nearest integer that is divisible by 8
+    // and smaller than 65536". The code goes in the three bits that this leaves.
+    const uint32_t capped = (valid > RA_SCALED_MAX_S) ? RA_SCALED_MAX_S : valid;
+    opt[IDEMIP_NAT64_OPT_OFF_TYPE] = IDEMIP_NAT64_OPT_TYPE;
+    // Explicit cast narrows the field, 65535 at most.
+    idemip_wr16(opt + IDEMIP_NAT64_OPT_OFF_LIFETIME, (uint16_t)(((capped + 7u) & ~7u) | ra_code(item->len)));
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = opt + IDEMIP_NAT64_OPT_OFF_PREFIX, .at = item->prefix,
+               .size = IDEMIP_NAT64_PREFIX_BYTES);
+}
+
+// The octets of the options that come once, in the first message: the link-layer address, the MTU and those of the
+// caller.
+static size_t ra_head_bytes(const RaCtx *ctx)
+{
+    const IdemIpRaCfg *const cfg = ctx->cfg;
+    const embed_bool full = (embed_bool)(ctx->state == IDEMIP_RA_ADVERTISING);
+    return ((cfg->mac != NULL) ? RA_SLLA_BYTES : 0u) + ((full && cfg->mtu != 0u) ? RA_MTU_BYTES : 0u) +
+           (full ? cfg->options_len : 0u);
+}
+
+static void ra_head_write(const RaCtx *ctx, uint8_t *to)
+{
+    const IdemIpRaCfg *const cfg = ctx->cfg;
+    uint8_t *opt = to;
+    if (cfg->mac != NULL)
+    {
+        opt[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = IDEMIP_ICMP6_ND_OPT_SLLA;
+        opt[IDEMIP_ICMP6_ND_OPT_OFF_LEN] = 1u;
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = opt + IDEMIP_ICMP6_ND_OPT_OFF_LLADDR, .at = cfg->mac,
+                   .size = IDEMIP_MAC_LEN);
+        opt += RA_SLLA_BYTES;
+    }
+    if (ctx->state != IDEMIP_RA_ADVERTISING)
+    {
+        return;
+    }
+    if (cfg->mtu != 0u)
+    {
+        opt[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = IDEMIP_ICMP6_ND_OPT_MTU;
+        opt[IDEMIP_ICMP6_ND_OPT_OFF_LEN] = IDEMIP_ICMP6_ND_OPT_MTU_LEN;
+        idemip_wr32(opt + IDEMIP_ICMP6_ND_OPT_OFF_MTU, cfg->mtu);
+        opt += RA_MTU_BYTES;
+    }
+    if (cfg->options_len != 0u)
+    {
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = opt, .at = cfg->options, .size = cfg->options_len);
+    }
+}
+
+static uint8_t ra_flags(const IdemIpRaCfg *cfg)
+{
+    // Explicit cast narrows the octet of the flags and the preference.
+    return (uint8_t)((cfg->managed ? IDEMIP_ICMP6_RA_FLAG_M : 0u) | (cfg->other ? IDEMIP_ICMP6_RA_FLAG_O : 0u) |
+                     ((uint32_t)cfg->preference << IDEMIP_ICMP6_RA_PRF_SHIFT));
+}
+
+// The next slot from @p from that has an item for a message, and the count of the slots when none does. A final message
+// carries no item.
+static uint8_t ra_next_item(uint8_t *work, uint8_t from)
+{
+    uint8_t at = (RA_CTX(work)->state == IDEMIP_RA_ADVERTISING) ? from : RA_SLOTS;
+    while (at < RA_SLOTS && RA_AT(work, at)->state == RA_FREE)
+    {
+        at++;
+    }
+    return at;
+}
+
+// --- the entry points --------------------------------------------------------------
+
+static void ra_publish(uint8_t *work, IdemIpStatus status)
+{
+    RaIo *const io = RA_IO(work);
+    const RaCtx *const ctx = RA_CTX(work);
+    uint8_t items = 0u;
+    for (uint8_t at = 0u; at < RA_SLOTS; at++)
+    {
+        items = (uint8_t)(items + ((RA_AT(work, at)->state != RA_FREE) ? 1u : 0u));
+    }
+    io->items = items;
+    io->state = ctx->state;
+    io->owed = ctx->owed;
+    io->status = status;
+    ra_set(&io->next_at, ra_get(&ctx->next_ms));
+}
+
+// The start of each call but a bind. False when there is no borrow or no configuration.
+static embed_bool ra_begin(uint8_t *work)
+{
+    if (!work)
+    {
+        return EMBED_FALSE;
+    }
+    RaIo *const io = RA_IO(work);
+    io->status = IDEMIP_ERR;
+    io->entry = (uint8_t)IDEMIP_RA_NONE;
+    io->conflict = 0u;
+    io->len = 0u;
+    return (embed_bool)(RA_CTX(work)->cfg != NULL);
+}
+
+void idemip_ra_bind(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    RaIo *const io = RA_IO(work);
+    const IdemIpRaCfg *const cfg = io->bind_args.cfg;
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_RA_OFF_CTX, .val = 0,
+               .bytes = (size_t)IDEMIP_RA_OFF_END - (size_t)IDEMIP_RA_OFF_CTX);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = io->dst, .at = ra_all_nodes, .size = IDEMIP_IP6_ADDR_LEN);
+    (void)ra_begin(work);
+    const embed_bool good = ra_cfg_ok(cfg);
+    RA_CTX(work)->cfg = good ? cfg : NULL;
+    ra_publish(work, good ? IDEMIP_OK : IDEMIP_ERR);
+}
+
+// The operands of an item. RFC 4861 sec 6.2.1: "This value MUST NOT be larger than AdvValidLifetime", of the preferred
+// one, and "The link-local prefix SHOULD NOT be included in the list of advertised prefixes."
+static embed_bool ra_item_ok(const RaItemArgs *args)
+{
+    if (args->prefix == NULL)
+    {
+        return EMBED_FALSE;
+    }
+    switch (args->kind)
+    {
+    case IDEMIP_RA_PREFIX:
+        return (embed_bool)(args->len <= IDEMIP_IP6_ADDR_LEN * 8u && args->preferred_s <= args->valid_s &&
+                            !ra_link_local(args->prefix));
+    case IDEMIP_RA_ROUTE:
+        return (embed_bool)(args->len <= IDEMIP_IP6_ADDR_LEN * 8u && args->preference <= IDEMIP_ICMP6_PRF_LOW &&
+                            args->preference != IDEMIP_ICMP6_PRF_RESERVED);
+    case IDEMIP_RA_DNS:
+        return EMBED_TRUE;
+    case IDEMIP_RA_NAT64:
+        return (embed_bool)(ra_code(args->len) < RA_CODES);
+    default:
+        return EMBED_FALSE;
+    }
+}
+
+static uint8_t ra_item_flags(const RaItemArgs *args)
+{
+    if (args->kind == IDEMIP_RA_PREFIX)
+    {
+        // Explicit cast narrows the two flags.
+        return (uint8_t)((args->on_link ? IDEMIP_ICMP6_ND_PREFIX_FLAG_L : 0u) |
+                         (args->autonomous ? IDEMIP_ICMP6_ND_PREFIX_FLAG_A : 0u));
+    }
+    // Explicit cast narrows the preference of a route. Each other kind has no flags octet.
+    return (uint8_t)((args->kind == IDEMIP_RA_ROUTE) ? ((uint32_t)args->preference << IDEMIP_ICMP6_ND_ROUTE_PRF_SHIFT)
+                                                     : 0u);
+}
+
+// An item goes stale. RFC 9096 sec 3.5: a stale prefix "MUST be advertised with PIOs that have the "Valid Lifetime" and
+// the "Preferred Lifetime" set to 0 and the "A" and "L" bits unchanged", "for at least the "Valid Lifetime" previously
+// employed for such prefixes."
+static void ra_go_stale(uint8_t *work, RaItem *item, const RaItemArgs *args)
+{
+    const RaCtx *const ctx = RA_CTX(work);
+    const uint32_t limit = (ctx->cfg->valid_max_s != 0u) ? ctx->cfg->valid_max_s : IDEMIP_RA_VALID_DEFAULT_S;
+    uint32_t hold = args->hold_s;
+    if (item->state == RA_FREE)
+    {
+        hold = (hold != 0u) ? hold : limit;
+        item->flags = ra_item_flags(args);
+    }
+    const IdemIpMs until = ra_get(&ctx->now_ms) + idemip_ms_from_s(hold);
+    if (until > ra_get(&item->held_until))
+    {
+        ra_set(&item->held_until, until);
+    }
+    item->state = RA_STALE;
+}
+
+void idemip_ra_item_set(uint8_t *work)
+{
+    if (!ra_begin(work))
+    {
+        return;
+    }
+    RaIo *const io = RA_IO(work);
+    RaCtx *const ctx = RA_CTX(work);
+    const RaItemArgs *const args = &io->item_args;
+    if (!ra_item_ok(args))
+    {
+        return;
+    }
+    const IdemIpMs now = ra_now(work);
+    ra_expire(work, now);
+    const uint8_t len = (args->kind == IDEMIP_RA_DNS) ? (uint8_t)(IDEMIP_IP6_ADDR_LEN * 8u) : args->len;
+    uint8_t prefix[IDEMIP_IP6_ADDR_LEN];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = prefix, .at = args->prefix, .size = IDEMIP_IP6_ADDR_LEN);
+    ra_mask(prefix, len);
+    RaItem *item = ra_find(work, args->kind, prefix, len);
+    if (item == NULL)
+    {
+        const uint8_t slot = ra_free_slot(work);
+        if (slot == RA_SLOTS)
+        {
+            ra_publish(work, IDEMIP_BUSY);
+            return;
+        }
+        item = RA_AT(work, slot);
+        item->kind = args->kind;
+        item->len = len;
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = item->prefix, .at = prefix, .size = IDEMIP_IP6_ADDR_LEN);
+    }
+    const uint8_t before = item->state;
+    const uint8_t flags = item->flags;
+    if (args->valid_s == 0u)
+    {
+        ra_go_stale(work, item, args);
+    }
+    else
+    {
+        item->state = RA_LIVE;
+        item->flags = ra_item_flags(args);
+        item->counts = args->counts;
+        item->valid_s = args->valid_s;
+        item->preferred_s = args->preferred_s;
+        ra_set(&item->valid_at, now + idemip_ms_from_s(args->valid_s));
+        ra_set(&item->preferred_at, now + idemip_ms_from_s(args->preferred_s));
+    }
+    // A new lifetime of the same item is no news to a host, so it waits for the next message.
+    if (item->state != before || item->flags != flags)
+    {
+        ra_hurry(ctx, io->time_args.rand);
+    }
+    // Explicit casts widen the distance of two slots, and narrow the slot.
+    io->entry = (uint8_t)((size_t)((const uint8_t *)item - (work + IDEMIP_RA_OFF_ITEMS)) >> IDEMIP_RA_ITEM_SHIFT);
+    ra_publish(work, IDEMIP_OK);
+}
+
+void idemip_ra_start(uint8_t *work)
+{
+    if (!ra_begin(work) || RA_CTX(work)->state != IDEMIP_RA_IDLE)
+    {
+        return;
+    }
+    RaCtx *const ctx = RA_CTX(work);
+    const IdemIpMs now = ra_now(work);
+    ctx->state = IDEMIP_RA_ADVERTISING;
+    ctx->sent = EMBED_FALSE;
+    ctx->left = IDEMIP_RA_INITIAL_COUNT;
+    ra_set(&ctx->next_ms, now + ra_interval_ms(ctx, RA_IO(work)->time_args.rand));
+    ra_publish(work, IDEMIP_OK);
+}
+
+void idemip_ra_announce(uint8_t *work)
+{
+    if (!ra_begin(work) || RA_CTX(work)->state != IDEMIP_RA_ADVERTISING || !ra_cfg_ok(RA_CTX(work)->cfg))
+    {
+        return;
+    }
+    (void)ra_now(work);
+    ra_hurry(RA_CTX(work), RA_IO(work)->time_args.rand);
+    ra_publish(work, IDEMIP_OK);
+}
+
+// sec 6.2.5: "the router SHOULD transmit one or more (but not more than MAX_FINAL_RTR_ADVERTISEMENTS) final multicast
+// Router Advertisements on the interface with a Router Lifetime field of zero." A router that sent none has nothing to
+// take back.
+void idemip_ra_stop(uint8_t *work)
+{
+    if (!ra_begin(work) || RA_CTX(work)->state != IDEMIP_RA_ADVERTISING)
+    {
+        return;
+    }
+    RaCtx *const ctx = RA_CTX(work);
+    const IdemIpMs now = ra_now(work);
+    const IdemIpMs after = ra_get(&ctx->last_ms) + IDEMIP_RA_MIN_DELAY_MS;
+    ctx->state = ctx->sent ? IDEMIP_RA_CEASING : IDEMIP_RA_IDLE;
+    ctx->owed = EMBED_FALSE;
+    ctx->left = IDEMIP_RA_FINAL_COUNT;
+    ra_set(&ctx->next_ms, (after > now) ? after : now);
+    ra_publish(work, IDEMIP_OK);
+}
+
+// The checks that sec 6.1.1 and sec 6.1.2 share. The Checksum is the caller's.
+static embed_bool ra_msg_ok(const RaMsgArgs *args, uint8_t type, size_t hdr)
+{
+    return (embed_bool)(args->msg != NULL && args->src != NULL && args->hop_limit == IDEMIP_ICMP6_ND_HOP_LIMIT &&
+                        args->len >= hdr && args->msg[IDEMIP_ICMP6_OFF_TYPE] == type &&
+                        args->msg[IDEMIP_ICMP6_OFF_CODE] == 0u && icmp6_nd_opt.ok(args->msg + hdr, args->len - hdr));
+}
+
+// sec 6.1.1: "If the IP source address is the unspecified address, there is no source link-layer address option in the
+// message."
+static embed_bool ra_has_slla(const RaMsgArgs *args)
+{
+    size_t at = IDEMIP_ICMP6_RS_HDR_LEN;
+    while (at < args->len && args->msg[at] != IDEMIP_ICMP6_ND_OPT_SLLA)
+    {
+        at += icmp6_nd_opt.len(args->msg + at);
+    }
+    return (embed_bool)(at < args->len);
+}
+
+// sec 6.2.6: the answer goes to the all-nodes group after "a random delay within the range 0 through
+// MAX_RA_DELAY_TIME". Within MIN_DELAY_BETWEEN_RAS of the last message, the delay runs from the end of that time. A
+// message that is due before then is the answer.
+void idemip_ra_solicit(uint8_t *work)
+{
+    if (!ra_begin(work) || RA_CTX(work)->state != IDEMIP_RA_ADVERTISING)
+    {
+        return;
+    }
+    RaIo *const io = RA_IO(work);
+    RaCtx *const ctx = RA_CTX(work);
+    const RaMsgArgs *const args = &io->msg_args;
+    if (!ra_msg_ok(args, (uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT, IDEMIP_ICMP6_RS_HDR_LEN) ||
+        (idemip_bytes_zero(args->src, IDEMIP_IP6_ADDR_LEN) && ra_has_slla(args)))
+    {
+        return;
+    }
+    const IdemIpMs now = ra_now(work);
+    const IdemIpMs after = ra_get(&ctx->last_ms) + IDEMIP_RA_MIN_DELAY_MS;
+    const IdemIpMs from = (ctx->sent && after > now) ? after : now;
+    const IdemIpMs at = from + ra_draw(io->time_args.rand, IDEMIP_RA_MAX_DELAY_MS);
+    if (at < ra_get(&ctx->next_ms))
+    {
+        ra_set(&ctx->next_ms, at);
+    }
+    ra_publish(work, IDEMIP_OK);
+}
+
+// Two values that conflict: sec 6.2.7 excepts "the unspecified value of zero".
+static embed_bool ra_differ(uint32_t ours, uint32_t theirs)
+{
+    return (embed_bool)(ours != 0u && theirs != 0u && ours != theirs);
+}
+
+static embed_bool ra_apart(const RaItem *item, uint32_t ours, uint32_t theirs)
+{
+    const uint32_t gap = (ours > theirs) ? (ours - theirs) : (theirs - ours);
+    return (embed_bool)(gap > (item->counts ? RA_SKEW_S : 0u));
+}
+
+// One option of the other router against our own values. RFC 8781 sec 5.2 compares the "set of PREF64s with a nonzero
+// lifetime", which is for a router that has one.
+static uint32_t ra_check_option(uint8_t *work, const uint8_t *opt, size_t bytes)
+{
+    const RaCtx *const ctx = RA_CTX(work);
+    const uint8_t type = opt[IDEMIP_ICMP6_ND_OPT_OFF_TYPE];
+    uint8_t prefix[IDEMIP_IP6_ADDR_LEN] = {0u};
+    if (type == IDEMIP_ICMP6_ND_OPT_MTU && bytes == RA_MTU_BYTES)
+    {
+        return ra_differ(ctx->cfg->mtu, idemip_rd32(opt + IDEMIP_ICMP6_ND_OPT_OFF_MTU)) ? IDEMIP_RA_CONFLICT_MTU : 0u;
+    }
+    if (type == IDEMIP_ICMP6_ND_OPT_PREFIX && bytes == RA_PREFIX_BYTES)
+    {
+        const uint8_t len = opt[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_LEN];
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = prefix, .at = opt + IDEMIP_ICMP6_ND_OPT_OFF_PREFIX,
+                   .size = IDEMIP_IP6_ADDR_LEN);
+        ra_mask(prefix, len);
+        const RaItem *const item = ra_find(work, IDEMIP_RA_PREFIX, prefix, len);
+        return (item != NULL &&
+                (ra_apart(item, ra_valid_s(ctx, item), idemip_rd32(opt + IDEMIP_ICMP6_ND_OPT_OFF_VALID)) ||
+                 ra_apart(item, ra_preferred_s(ctx, item), idemip_rd32(opt + IDEMIP_ICMP6_ND_OPT_OFF_PREFERRED))))
+                   ? IDEMIP_RA_CONFLICT_PREFIX
+                   : 0u;
+    }
+    if (type == IDEMIP_NAT64_OPT_TYPE && bytes == IDEMIP_NAT64_OPT_BYTES)
+    {
+        const uint32_t field = idemip_rd16(opt + IDEMIP_NAT64_OPT_OFF_LIFETIME);
+        const uint32_t code = field & IDEMIP_NAT64_OPT_PLC_MASK;
+        embed_bool ours = EMBED_FALSE;
+        for (uint8_t at = 0u; at < RA_SLOTS; at++)
+        {
+            ours =
+                (embed_bool)(ours || (RA_AT(work, at)->state == RA_LIVE && RA_AT(work, at)->kind == IDEMIP_RA_NAT64));
+        }
+        if (!ours || code >= RA_CODES)
+        {
+            return 0u;
+        }
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = prefix, .at = opt + IDEMIP_NAT64_OPT_OFF_PREFIX,
+                   .size = IDEMIP_NAT64_PREFIX_BYTES);
+        ra_mask(prefix, ra_code_len[code]);
+        const RaItem *const item = ra_find(work, IDEMIP_RA_NAT64, prefix, ra_code_len[code]);
+        const embed_bool live = (embed_bool)(item != NULL && item->state == RA_LIVE);
+        return (live != (embed_bool)(field != code)) ? IDEMIP_RA_CONFLICT_NAT64 : 0u;
+    }
+    return 0u;
+}
+
+void idemip_ra_check(uint8_t *work)
+{
+    if (!ra_begin(work))
+    {
+        return;
+    }
+    RaIo *const io = RA_IO(work);
+    const IdemIpRaCfg *const cfg = RA_CTX(work)->cfg;
+    const RaMsgArgs *const args = &io->msg_args;
+    const uint8_t *const msg = args->msg;
+    // sec 6.1.2: "IP Source Address is a link-local address."
+    if (!ra_msg_ok(args, (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN) || !ra_link_local(args->src))
+    {
+        return;
+    }
+    (void)ra_now(work);
+    const uint8_t both = IDEMIP_ICMP6_RA_FLAG_M | IDEMIP_ICMP6_RA_FLAG_O;
+    uint32_t conflict = 0u;
+    conflict |= ra_differ(cfg->cur_hop, icmp6_nd.ra_cur_hop(msg)) ? IDEMIP_RA_CONFLICT_HOP : 0u;
+    conflict |= (((ra_flags(cfg) ^ icmp6_nd.ra_flags(msg)) & both) != 0u) ? IDEMIP_RA_CONFLICT_FLAGS : 0u;
+    conflict |= ra_differ(cfg->reachable_ms, icmp6_nd.ra_reachable(msg)) ? IDEMIP_RA_CONFLICT_REACHABLE : 0u;
+    conflict |= ra_differ(cfg->retrans_ms, icmp6_nd.ra_retrans(msg)) ? IDEMIP_RA_CONFLICT_RETRANS : 0u;
+    size_t at = IDEMIP_ICMP6_RA_HDR_LEN;
+    while (at < args->len)
+    {
+        const size_t bytes = icmp6_nd_opt.len(msg + at);
+        conflict |= ra_check_option(work, msg + at, bytes);
+        at += bytes;
+    }
+    // Explicit cast narrows the bits, which are one octet.
+    io->conflict = (uint8_t)conflict;
+    ra_publish(work, IDEMIP_OK);
+}
+
+void idemip_ra_tick(uint8_t *work)
+{
+    if (!ra_begin(work))
+    {
+        return;
+    }
+    RaCtx *const ctx = RA_CTX(work);
+    const IdemIpMs now = ra_now(work);
+    ra_expire(work, now);
+    if (ctx->state == IDEMIP_RA_IDLE || now < ra_get(&ctx->next_ms))
+    {
+        ra_publish(work, IDEMIP_BUSY);
+        return;
+    }
+    if (ctx->state == IDEMIP_RA_CEASING && ctx->left == 0u)
+    {
+        ctx->state = IDEMIP_RA_IDLE;
+        ctx->owed = EMBED_FALSE;
+        ra_publish(work, IDEMIP_BUSY);
+        return;
+    }
+    ra_set(&ctx->last_ms, now);
+    ctx->sent = EMBED_TRUE;
+    ctx->owed = EMBED_TRUE;
+    ctx->cursor = 0u;
+    ctx->left = (uint8_t)(ctx->left - ((ctx->left != 0u) ? 1u : 0u));
+    const uint32_t interval =
+        (ctx->state == IDEMIP_RA_CEASING) ? IDEMIP_RA_MIN_DELAY_MS : ra_interval_ms(ctx, RA_IO(work)->time_args.rand);
+    ra_set(&ctx->next_ms, now + interval);
+    ra_publish(work, IDEMIP_OK);
+}
+
+// sec 6.2.3: "If including all options causes the size of an advertisement to exceed the link MTU, multiple
+// advertisements can be sent, each containing a subset of the options."
+void idemip_ra_build(uint8_t *work)
+{
+    if (!ra_begin(work))
+    {
+        return;
+    }
+    RaIo *const io = RA_IO(work);
+    RaCtx *const ctx = RA_CTX(work);
+    const IdemIpRaCfg *const cfg = ctx->cfg;
+    uint8_t *const out = io->build_args.out;
+    const size_t cap = io->build_args.cap;
+    const size_t head = (ctx->cursor == 0u) ? ra_head_bytes(ctx) : 0u;
+    if (!ctx->owed || out == NULL || cap < IDEMIP_ICMP6_RA_HDR_LEN + RA_PREFIX_BYTES ||
+        cap - IDEMIP_ICMP6_RA_HDR_LEN < head)
+    {
+        return;
+    }
+    mmgr_buf_zero(out, IDEMIP_ICMP6_RA_HDR_LEN + head);
+    icmp6_build.hdr(out, (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, 0u);
+    out[IDEMIP_ICMP6_OFF_RA_CUR_HOP] = cfg->cur_hop;
+    // RFC 4191 sec 2.2: "If the Router Lifetime is zero, the preference value MUST be set to (00) by the sender".
+    const uint16_t lifetime = (ctx->state == IDEMIP_RA_ADVERTISING) ? cfg->lifetime_s : 0u;
+    // Explicit cast narrows the flags with the preference cleared.
+    out[IDEMIP_ICMP6_OFF_RA_FLAGS] =
+        (lifetime != 0u) ? ra_flags(cfg) : (uint8_t)(ra_flags(cfg) & ~IDEMIP_ICMP6_RA_PRF_MASK);
+    idemip_wr16(out + IDEMIP_ICMP6_OFF_RA_LIFETIME, lifetime);
+    idemip_wr32(out + IDEMIP_ICMP6_OFF_RA_REACHABLE, cfg->reachable_ms);
+    idemip_wr32(out + IDEMIP_ICMP6_OFF_RA_RETRANS, cfg->retrans_ms);
+    size_t len = IDEMIP_ICMP6_RA_HDR_LEN + head;
+    uint8_t slot = ctx->cursor;
+    if (slot == 0u)
+    {
+        ra_head_write(ctx, out + IDEMIP_ICMP6_RA_HDR_LEN);
+    }
+    else
+    {
+        slot--;
+    }
+    slot = ra_next_item(work, slot);
+    while (slot < RA_SLOTS && ra_item_bytes(RA_AT(work, slot)) <= cap - len)
+    {
+        RaItem *const item = RA_AT(work, slot);
+        const size_t bytes = ra_item_bytes(item);
+        mmgr_buf_zero(out + len, bytes);
+        ra_item_write(ctx, item, out + len);
+        len += bytes;
+        // Explicit cast narrows the slot.
+        slot = ra_next_item(work, (uint8_t)(slot + 1u));
+    }
+    // Explicit cast narrows the cursor: a slot is 254 at most.
+    ctx->cursor = (uint8_t)(slot + 1u);
+    ctx->owed = (embed_bool)(slot < RA_SLOTS);
+    idemip_wr16(out + IDEMIP_ICMP6_OFF_CKSUM, icmp6_build.cksum(out, len, cfg->src, ra_all_nodes));
+    io->len = len;
+    ra_publish(work, IDEMIP_OK);
+}
+
+EMBED_END_DECLS

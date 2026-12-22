@@ -21,10 +21,6 @@
 #include "src/ip/ipv6.h"
 #include "src/ip/ipv6_defines.h"
 
-#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_NAT64
-
-EMBED_BEGIN_DECLS
-
 /** @brief No entry. Each index below is a slot of the list, so this names none of them. */
 #define IDEMIP_NAT64_NONE 0xFFu
 
@@ -59,6 +55,10 @@ EMBED_BEGIN_DECLS
 
 /** @brief RFC 7050 sec 3: a node repeats the discovery "ten seconds before the TTL" of the record expires. */
 #define IDEMIP_NAT64_REFRESH_S 10u
+
+#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_NAT64
+
+EMBED_BEGIN_DECLS
 
 /**
  * @brief What option_in takes: one PREF64 option, where it lies.

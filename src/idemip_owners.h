@@ -75,6 +75,7 @@
     macro_(idemip_owner_slaac, "idemip.slaac") \
     macro_(idemip_owner_rdnss, "idemip.rdnss") \
     macro_(idemip_owner_nat64, "idemip.nat64") \
+    macro_(idemip_owner_ra, "idemip.ra") \
     macro_(idemip_owner_iid, "idemip.iid") \
     macro_(idemip_owner_flow6, "idemip.flow6")
 // clang-format on

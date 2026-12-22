@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-170 documents.
+173 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -156,6 +156,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [7042](rfc7042.txt) | IANA Considerations and IETF Protocol and Documentation Usage for IEEE 802 Parameters |
 | [7048](rfc7048.txt) | Neighbor Unreachability Detection Is Too Impatient |
 | [7050](rfc7050.txt) | Discovery of the IPv6 Prefix Used for IPv6 Address Synthesis |
+| [7084](rfc7084.txt) | Basic Requirements for IPv6 Customer Edge Routers |
 | [7112](rfc7112.txt) | Implications of Oversized IPv6 Header Chains |
 | [7217](rfc7217.txt) | A Method for Generating Semantically Opaque Interface Identifiers with IPv6 Stateless Address Autoconfiguration (SLAAC) |
 | [7323](rfc7323.txt) | TCP Extensions for High Performance |
@@ -171,6 +172,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [8174](rfc8174.txt) | Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words |
 | [8200](rfc8200.txt) | Internet Protocol, Version 6 (IPv6) Specification |
 | [8201](rfc8201.txt) | Path MTU Discovery for IP version 6 |
+| [8319](rfc8319.txt) | Support for Adjustable Maximum Router Lifetimes per Link |
 | [8415](rfc8415.txt) | Dynamic Host Configuration Protocol for IPv6 (DHCPv6) |
 | [8504](rfc8504.txt) | IPv6 Node Requirements |
 | [8781](rfc8781.txt) | Discovering PREF64 in Router Advertisements |
@@ -179,6 +181,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [8925](rfc8925.txt) | IPv6-Only Preferred Option for DHCPv4 |
 | [8981](rfc8981.txt) | Temporary Address Extensions for Stateless Address Autoconfiguration in IPv6 |
 | [8985](rfc8985.txt) | The RACK-TLP Loss Detection Algorithm for TCP |
+| [9096](rfc9096.txt) | Improving the Reaction of Customer Edge Routers to IPv6 Renumbering Events |
 | [9131](rfc9131.txt) | Gratuitous Neighbor Discovery: Creating Neighbor Cache Entries on First-Hop Routers |
 | [9260](rfc9260.txt) | Stream Control Transmission Protocol |
 | [9293](rfc9293.txt) | Transmission Control Protocol (TCP) |

@@ -79,6 +79,7 @@ int main(void)
     ROW(IDEMIP_SLAAC_BORROW);
     ROW(IDEMIP_RDNSS_BORROW);
     ROW(IDEMIP_NAT64_BORROW);
+    ROW(IDEMIP_RA_BORROW);
     printf("  %-28s %7lu  x %u\n\n", "= IDEMIP_PER_NETIF_BORROW",
            (unsigned long)IDEMIP_PER_NETIF_BORROW, (unsigned)IDEMIP_NETIF_COUNT);
 
