@@ -2999,3 +2999,265 @@ void test_a_decline_after_a_rapid_ack_names_its_server(void)
     TEST_ASSERT_NULL(opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_RAPID_COMMIT, &n));
 }
 #endif
+
+// =============================================================================
+// RFC 4702, the Client FQDN option
+// =============================================================================
+
+// "host.example.com" in the RFC 1035 sec 3.1 wire format, and the partial name "host".
+static const uint8_t g_fqdn[18] = {4u,  'h', 'o', 's', 't', 7u,  'e', 'x', 'a',
+                                   'm', 'p', 'l', 'e', 3u,  'c', 'o', 'm', 0u};
+#define FQDN_PARTIAL_LEN 5u
+
+// g_cfg_a with the name of @p len octets, and @p update for the DNS updates.
+static IdemIpDhcp4Cfg fqdn_cfg(const uint8_t *name, uint16_t len, IdemIpDhcp4FqdnUpdate update)
+{
+    IdemIpDhcp4Cfg cfg = g_cfg_a;
+    cfg.fqdn = name;
+    cfg.fqdn_len = len;
+    cfg.fqdn_update = update;
+    return cfg;
+}
+
+// A build without RFC 4702 cannot send option 81, so it refuses a configuration that asks for it.
+void test_bind_takes_a_client_fqdn_with_rfc_4702_alone(void)
+{
+    const IdemIpDhcp4Cfg cfg = fqdn_cfg(g_fqdn, sizeof g_fqdn, IDEMIP_DHCP4_FQDN_UPDATE_SERVER);
+    IDEMIP_DHCP4_IO(work_a)->bind_args.cfg = &cfg;
+    Dhcp4.bind(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_DHCP4_FQDN ? IDEMIP_OK : IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status);
+}
+
+#if IDEMIP_ENABLE_DHCP4_FQDN
+static IdemIpDhcp4Cfg g_cfg_fqdn; // the machine holds its address, so it is static
+
+// A name of @p len octets in labels of 63 at most, with no zero-length label. @p len is not 1 past a multiple of 64.
+static void long_name(uint8_t *name, uint16_t len)
+{
+    uint16_t at = 0u;
+    while (at < len)
+    {
+        const uint16_t left = (uint16_t)(len - at - 1u);
+        const uint8_t label = (uint8_t)((left > 63u) ? 63u : left);
+        name[at] = label;
+        for (uint16_t i = 1u; i <= label; i++)
+        {
+            name[at + i] = (uint8_t)('a' + ((at + i) % 26u));
+        }
+        at = (uint16_t)(at + 1u + label);
+    }
+}
+
+// The machine bound to @p cfg, and its DHCPDISCOVER sent at 1000 ms.
+static void fqdn_to_selecting(IdemIpDhcp4Cfg cfg)
+{
+    g_cfg_fqdn = cfg;
+    bind_ok(work_a, &g_cfg_fqdn);
+    start_at(work_a, 0u, 0u);
+    tick_at(work_a, 1000u, 0u);
+    build_ok(work_a);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_DISCOVER, IDEMIP_DHCP4_IO(work_a)->msg_type);
+}
+
+// The option 81 of the built message has @p flags, two RCODE octets of 0 and the name.
+static void check_fqdn(uint8_t flags, const uint8_t *name, uint8_t len)
+{
+    uint8_t n = 0u;
+    const uint8_t *const v = opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_FQDN, &n);
+    TEST_ASSERT_NOT_NULL(v);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_FQDN_HEAD + len, n);
+    TEST_ASSERT_EQUAL_HEX8(flags, v[0]);
+    TEST_ASSERT_EQUAL_HEX8(0u, v[1]);
+    TEST_ASSERT_EQUAL_HEX8(0u, v[2]);
+    if (len != 0u)
+    {
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(name, v + IDEMIP_DHCP4_FQDN_HEAD, len);
+    }
+}
+
+// A DHCPOFFER or a DHCPACK with an option 81 of @p len octets.
+static void fqdn_reply_in(uint8_t type, const uint8_t *option, uint8_t len)
+{
+    msg_begin(XID_A, IP_OFFER, type, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_LEASE_TIME, 7200u);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_opt(IDEMIP_DHCP4_OPT_FQDN, len, option);
+    msg_end();
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status, "an option 81 cost the client its lease");
+}
+
+// The message reported no option 81.
+static void check_no_fqdn(const char *why)
+{
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, IDEMIP_DHCP4_IO(work_a)->fqdn_flags, why);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, IDEMIP_DHCP4_IO(work_a)->fqdn_len, why);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, IDEMIP_DHCP4_IO(work_a)->fqdn_total, why);
+}
+
+// RFC 4702 sec 2: "If a client sends the Client FQDN option in its DHCPDISCOVER message, it MUST send the option in
+// subsequent DHCPREQUEST messages". Sec 3.3: "The "S" bit in the Flags field in the option MUST be 1", and a
+// DHCPRELEASE has no part in it.
+void test_the_discover_and_the_request_carry_the_client_fqdn(void)
+{
+    fqdn_to_selecting(fqdn_cfg(g_fqdn, sizeof g_fqdn, IDEMIP_DHCP4_FQDN_UPDATE_SERVER));
+    check_fqdn(IDEMIP_DHCP4_FQDN_E | IDEMIP_DHCP4_FQDN_S, g_fqdn, sizeof g_fqdn);
+    offer_in(work_a, 7200u);
+    build_ok(work_a);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_REQUEST, IDEMIP_DHCP4_IO(work_a)->msg_type);
+    check_fqdn(IDEMIP_DHCP4_FQDN_E | IDEMIP_DHCP4_FQDN_S, g_fqdn, sizeof g_fqdn);
+    static const uint8_t reply[3] = {IDEMIP_DHCP4_FQDN_E, 255u, 255u};
+    fqdn_reply_in((uint8_t)IDEMIP_DHCP4_ACK, reply, sizeof reply);
+    Dhcp4.release(work_a);
+    build_ok(work_a);
+    uint8_t n = 0u;
+    TEST_ASSERT_NULL(opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_FQDN, &n));
+}
+
+// Sec 3.2: for a client that updates its own A RR, "The "S", "O", and "N" bits in the Flags field in the option MUST be
+// 0." Sec 3.4: for no server updates, "The "N" bit in the Flags field in the option MUST be 1". Sec 2.3 lets the name
+// be partial, or empty.
+void test_the_flags_follow_who_updates_the_dns(void)
+{
+    fqdn_to_selecting(fqdn_cfg(g_fqdn, FQDN_PARTIAL_LEN, IDEMIP_DHCP4_FQDN_UPDATE_CLIENT));
+    check_fqdn(IDEMIP_DHCP4_FQDN_E, g_fqdn, FQDN_PARTIAL_LEN);
+    Dhcp4.clear(work_a);
+    fqdn_to_selecting(fqdn_cfg(NULL, 0u, IDEMIP_DHCP4_FQDN_UPDATE_OFF));
+    check_fqdn(IDEMIP_DHCP4_FQDN_E | IDEMIP_DHCP4_FQDN_N, NULL, 0u);
+    Dhcp4.clear(work_a);
+    to_selecting(work_a);
+    uint8_t n = 0u;
+    TEST_ASSERT_NULL(opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_FQDN, &n));
+}
+
+// RFC 3396 sec 4: an option longer than 255 octets goes in more than one instance, in order. The 3 octets ahead of a
+// name of 254 octets take it past that. A 3-octet DUID leaves room for the message under 548 octets.
+void test_a_long_name_goes_in_two_instances(void)
+{
+    static uint8_t name[254];
+    long_name(name, sizeof name);
+    IdemIpDhcp4Cfg cfg = fqdn_cfg(name, sizeof name, IDEMIP_DHCP4_FQDN_UPDATE_SERVER);
+    cfg.duid_len = IDEMIP_DHCP4_DUID_MIN;
+    fqdn_to_selecting(cfg);
+    TEST_ASSERT_TRUE(IDEMIP_DHCP4_IO(work_a)->len <= IDEMIP_DHCP4_MSG_SEND_MAX);
+    check_fqdn(IDEMIP_DHCP4_FQDN_E | IDEMIP_DHCP4_FQDN_S, name, 252u);
+    uint8_t n = 0u;
+    const uint8_t *const v = opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_FQDN, &n);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_OPT_FQDN, v[255]);
+    TEST_ASSERT_EQUAL_UINT8(2u, v[256]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(name + 252, v + 257, 2u);
+}
+
+// Bind refuses a name that is not whole labels, a name with no octets to read, a name past 255 octets, a value that is
+// no choice of sec 3, and a message past 548 octets.
+void test_bind_refuses_an_unusable_client_fqdn(void)
+{
+    static const uint8_t pointer[2] = {0xC0u, 0x0Cu};
+    static const uint8_t early_root[3] = {0u, 1u, 'a'};
+    static uint8_t name[256];
+    long_name(name, 254u);
+    IdemIpDhcp4Cfg bad[7];
+    bad[0] = fqdn_cfg(g_fqdn, 4u, IDEMIP_DHCP4_FQDN_UPDATE_SERVER);
+    bad[1] = fqdn_cfg(pointer, sizeof pointer, IDEMIP_DHCP4_FQDN_UPDATE_SERVER);
+    bad[2] = fqdn_cfg(early_root, sizeof early_root, IDEMIP_DHCP4_FQDN_UPDATE_SERVER);
+    bad[3] = fqdn_cfg(NULL, 5u, IDEMIP_DHCP4_FQDN_UPDATE_SERVER);
+    bad[4] = fqdn_cfg(name, 256u, IDEMIP_DHCP4_FQDN_UPDATE_SERVER);
+    bad[5] = fqdn_cfg(g_fqdn, sizeof g_fqdn, (IdemIpDhcp4FqdnUpdate)(IDEMIP_DHCP4_FQDN_UPDATE_OFF + 1));
+    bad[6] = fqdn_cfg(name, 254u, IDEMIP_DHCP4_FQDN_UPDATE_SERVER);
+    static uint8_t duid[IDEMIP_DHCP4_DUID_MAX];
+    bad[6].duid = duid;
+    bad[6].duid_len = sizeof duid;
+    // With no client identifier the message holds the longest name, so the last case needs that option.
+    const size_t cases = IDEMIP_ENABLE_DHCP4_CLIENT_ID ? 7u : 6u;
+    for (size_t i = 0u; i < cases; i++)
+    {
+        IDEMIP_DHCP4_IO(work_a)->bind_args.cfg = &bad[i];
+        Dhcp4.bind(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status);
+    }
+}
+
+// Sec 4: "The server SHOULD send its notion of the complete FQDN for the client in the Domain Name field." The client
+// reports that name with the assigned flags of the server, and sec 2.1 has it ignore the MBZ bits. The next message
+// with no option 81 reports none.
+void test_a_reply_reports_the_flags_and_the_name_of_the_server(void)
+{
+    uint8_t option[IDEMIP_DHCP4_FQDN_HEAD + sizeof g_fqdn] = {
+        0xF0u | IDEMIP_DHCP4_FQDN_E | IDEMIP_DHCP4_FQDN_O | IDEMIP_DHCP4_FQDN_S, 255u, 255u};
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = option + IDEMIP_DHCP4_FQDN_HEAD, .at = g_fqdn, .size = sizeof g_fqdn);
+    fqdn_to_selecting(fqdn_cfg(g_fqdn, FQDN_PARTIAL_LEN, IDEMIP_DHCP4_FQDN_UPDATE_CLIENT));
+    fqdn_reply_in((uint8_t)IDEMIP_DHCP4_OFFER, option, sizeof option);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP4_FQDN_E | IDEMIP_DHCP4_FQDN_O | IDEMIP_DHCP4_FQDN_S,
+                           IDEMIP_DHCP4_IO(work_a)->fqdn_flags);
+    TEST_ASSERT_EQUAL_UINT16(sizeof g_fqdn, IDEMIP_DHCP4_IO(work_a)->fqdn_len);
+    TEST_ASSERT_EQUAL_UINT16(sizeof g_fqdn, IDEMIP_DHCP4_IO(work_a)->fqdn_total);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_fqdn, IDEMIP_DHCP4_IO(work_a)->fqdn, sizeof g_fqdn);
+
+    build_ok(work_a);
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_ACK, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_LEASE_TIME, 7200u);
+    msg_end();
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_BOUND, IDEMIP_DHCP4_IO(work_a)->state);
+    check_no_fqdn("the name of the offer stayed");
+}
+
+// Sec 2: "DHCP clients and servers supporting this option MUST implement DHCP option concatenation". The name is whole
+// only when both instances are joined.
+void test_an_option_81_in_two_instances_is_joined(void)
+{
+    static const uint8_t head[5] = {IDEMIP_DHCP4_FQDN_E, 255u, 255u, 4u, 'h'};
+    fqdn_to_selecting(fqdn_cfg(g_fqdn, FQDN_PARTIAL_LEN, IDEMIP_DHCP4_FQDN_UPDATE_SERVER));
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
+    msg_opt(IDEMIP_DHCP4_OPT_FQDN, sizeof head, head);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_opt(IDEMIP_DHCP4_OPT_FQDN, (uint8_t)(sizeof g_fqdn - 2u), g_fqdn + 2);
+    msg_end();
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT16(sizeof g_fqdn, IDEMIP_DHCP4_IO(work_a)->fqdn_len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_fqdn, IDEMIP_DHCP4_IO(work_a)->fqdn, sizeof g_fqdn);
+}
+
+// An option 81 under 3 octets, one in the deprecated ASCII encoding and one whose name is not whole labels are each
+// ignored, and the lease stands. A client that sent no option 81 ignores a good one.
+void test_an_unusable_option_81_is_ignored_and_the_lease_stands(void)
+{
+    static const uint8_t brief[2] = {IDEMIP_DHCP4_FQDN_E, 255u};
+    static const uint8_t ascii[7] = {IDEMIP_DHCP4_FQDN_S, 255u, 255u, 'h', 'o', 's', 't'};
+    static const uint8_t cut[5] = {IDEMIP_DHCP4_FQDN_E, 255u, 255u, 4u, 'h'};
+    static const uint8_t good[5] = {IDEMIP_DHCP4_FQDN_E, 255u, 255u, 1u, 'h'};
+    const uint8_t *const option[3] = {brief, ascii, cut};
+    static const uint8_t len[3] = {sizeof brief, sizeof ascii, sizeof cut};
+    for (size_t i = 0u; i < 3u; i++)
+    {
+        Dhcp4.clear(work_a);
+        fqdn_to_selecting(fqdn_cfg(g_fqdn, FQDN_PARTIAL_LEN, IDEMIP_DHCP4_FQDN_UPDATE_SERVER));
+        fqdn_reply_in((uint8_t)IDEMIP_DHCP4_OFFER, option[i], len[i]);
+        check_no_fqdn("an unusable option 81 was reported");
+    }
+    Dhcp4.clear(work_a);
+    to_selecting(work_a);
+    fqdn_reply_in((uint8_t)IDEMIP_DHCP4_OFFER, good, sizeof good);
+    check_no_fqdn("a client with no option 81 of its own reported one");
+}
+
+// A name past IDEMIP_DHCP4_FQDN_MAX octets is reported by its length alone, because a cut name is another name.
+void test_a_name_past_its_bound_reports_its_length_alone(void)
+{
+    static uint8_t option[IDEMIP_DHCP4_FQDN_HEAD + 200u];
+    option[0] = IDEMIP_DHCP4_FQDN_E;
+    fqdn_to_selecting(fqdn_cfg(g_fqdn, FQDN_PARTIAL_LEN, IDEMIP_DHCP4_FQDN_UPDATE_SERVER));
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_opt(IDEMIP_DHCP4_OPT_FQDN, sizeof option, option);
+    msg_opt(IDEMIP_DHCP4_OPT_FQDN, 100u, option + 1);
+    msg_end();
+    g_msg_len = g_msg_at;
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP4_FQDN_E, IDEMIP_DHCP4_IO(work_a)->fqdn_flags);
+    TEST_ASSERT_EQUAL_UINT16(300u, IDEMIP_DHCP4_IO(work_a)->fqdn_total);
+    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_DHCP4_IO(work_a)->fqdn_len);
+}
+#endif

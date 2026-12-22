@@ -132,6 +132,17 @@ extern void test_a_malformed_rapid_ack_is_discarded(void);
 extern void test_a_rapid_ack_before_the_discover_is_discarded(void);
 extern void test_a_decline_after_a_rapid_ack_names_its_server(void);
 #endif
+extern void test_bind_takes_a_client_fqdn_with_rfc_4702_alone(void);
+#if (IDEMIP_ENABLE_DHCP4_FQDN)
+extern void test_the_discover_and_the_request_carry_the_client_fqdn(void);
+extern void test_the_flags_follow_who_updates_the_dns(void);
+extern void test_a_long_name_goes_in_two_instances(void);
+extern void test_bind_refuses_an_unusable_client_fqdn(void);
+extern void test_a_reply_reports_the_flags_and_the_name_of_the_server(void);
+extern void test_an_option_81_in_two_instances_is_joined(void);
+extern void test_an_unusable_option_81_is_ignored_and_the_lease_stands(void);
+extern void test_a_name_past_its_bound_reports_its_length_alone(void);
+#endif
 
 
 /*=======Mock Management=====*/
@@ -316,6 +327,17 @@ int main(void)
   run_test(test_a_malformed_rapid_ack_is_discarded, "test_a_malformed_rapid_ack_is_discarded", 2958);
   run_test(test_a_rapid_ack_before_the_discover_is_discarded, "test_a_rapid_ack_before_the_discover_is_discarded", 2975);
   run_test(test_a_decline_after_a_rapid_ack_names_its_server, "test_a_decline_after_a_rapid_ack_names_its_server", 2988);
+#endif
+  run_test(test_bind_takes_a_client_fqdn_with_rfc_4702_alone, "test_bind_takes_a_client_fqdn_with_rfc_4702_alone", 3023);
+#if (IDEMIP_ENABLE_DHCP4_FQDN)
+  run_test(test_the_discover_and_the_request_carry_the_client_fqdn, "test_the_discover_and_the_request_carry_the_client_fqdn", 3101);
+  run_test(test_the_flags_follow_who_updates_the_dns, "test_the_flags_follow_who_updates_the_dns", 3120);
+  run_test(test_a_long_name_goes_in_two_instances, "test_a_long_name_goes_in_two_instances", 3135);
+  run_test(test_bind_refuses_an_unusable_client_fqdn, "test_bind_refuses_an_unusable_client_fqdn", 3153);
+  run_test(test_a_reply_reports_the_flags_and_the_name_of_the_server, "test_a_reply_reports_the_flags_and_the_name_of_the_server", 3183);
+  run_test(test_an_option_81_in_two_instances_is_joined, "test_an_option_81_in_two_instances_is_joined", 3207);
+  run_test(test_an_unusable_option_81_is_ignored_and_the_lease_stands, "test_an_unusable_option_81_is_ignored_and_the_lease_stands", 3224);
+  run_test(test_a_name_past_its_bound_reports_its_length_alone, "test_a_name_past_its_bound_reports_its_length_alone", 3246);
 #endif
 
   return UNITY_END();

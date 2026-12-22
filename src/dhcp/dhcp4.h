@@ -94,6 +94,15 @@ EMBED_BEGIN_DECLS
  */
 #define IDEMIP_DHCP4_MSG_BOOTP_MIN 300u
 
+/**
+ * @brief The longest message this client sends.
+ *
+ * RFC 791 sec 3.1: "It is recommended that hosts only send datagrams larger than 576 octets if they have
+ * assurance that the destination is prepared to accept the larger datagrams." A client with no lease has
+ * none. Less the 20-octet IPv4 header and the 8-octet UDP header, 548 octets are left.
+ */
+#define IDEMIP_DHCP4_MSG_SEND_MAX 548u
+
 /** @brief RFC 2131 sec 3.3: "The time value of 0xffffffff is reserved to represent 'infinity'." */
 #define IDEMIP_DHCP4_TIME_INFINITE 0xFFFFFFFFu
 
@@ -118,6 +127,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DHCP4_OPT_T2 59u           ///< sec 9.12, length 4, seconds
 #define IDEMIP_DHCP4_OPT_CLIENT_ID 61u    ///< sec 9.14, a type octet then the identifier
 #define IDEMIP_DHCP4_OPT_RAPID_COMMIT 80u ///< RFC 4039 sec 4, length 0
+#define IDEMIP_DHCP4_OPT_FQDN 81u         ///< RFC 4702 sec 2, at least 3
 #define IDEMIP_DHCP4_OPT_V6ONLY 108u      ///< RFC 8925 sec 3.1, IPv6-Only Preferred, length 4, seconds
 #define IDEMIP_DHCP4_OPT_ROUTES 121u      ///< RFC 3442, classless static routes, at least 5
 #define IDEMIP_DHCP4_OPT_END 255u         ///< sec 3.2, length 1
@@ -140,6 +150,21 @@ EMBED_BEGIN_DECLS
 
 /** @brief The shortest DUID: the 2-octet type code and one octet (RFC 8415 sec 11.1). */
 #define IDEMIP_DHCP4_DUID_MIN 3u
+
+/**
+ * @brief The RFC 4702 sec 2.1 Flags field. "The remaining bits in the Flags field are reserved for future
+ * assignment", and a receiver ignores them.
+ */
+#define IDEMIP_DHCP4_FQDN_S 0x01u    ///< the server does the A RR updates
+#define IDEMIP_DHCP4_FQDN_O 0x02u    ///< the server has overridden the S bit of the client
+#define IDEMIP_DHCP4_FQDN_E 0x04u    ///< the name is in the canonical wire format
+#define IDEMIP_DHCP4_FQDN_N 0x08u    ///< the server does no DNS updates
+#define IDEMIP_DHCP4_FQDN_MASK 0x0Fu ///< the four assigned bits
+#define IDEMIP_DHCP4_FQDN_HEAD 3u    ///< the Flags, RCODE1 and RCODE2 octets ahead of the name
+
+/** @brief RFC 1035 sec 2.3.4: the octets of a whole name, and of one label. */
+#define IDEMIP_DHCP4_FQDN_WIRE_MAX 255u
+#define IDEMIP_DHCP4_FQDN_LABEL_MAX 63u
 
 // RFC 2132 sec 2: an option's length is one octet.
 EMBED_STATIC_ASSERT(IDEMIP_DHCP4_CLIENT_ID_OFF_DUID + IDEMIP_DHCP4_DUID_MAX <= 0xFFu,
@@ -253,6 +278,14 @@ EMBED_ENUM_BYTE(IdemIpDhcp4State,
                 IDEMIP_DHCP4_REBOOTING,   ///< DHCPREQUEST sent from INIT-REBOOT
 );
 
+/** @brief Who updates the DNS, as the RFC 4702 sec 3 client asks. NONE sends no option 81. */
+EMBED_ENUM_BYTE(IdemIpDhcp4FqdnUpdate,
+                IDEMIP_DHCP4_FQDN_UPDATE_NONE = 0, ///< no Client FQDN option
+                IDEMIP_DHCP4_FQDN_UPDATE_CLIENT,   ///< sec 3.2, the client updates the A RR
+                IDEMIP_DHCP4_FQDN_UPDATE_SERVER,   ///< sec 3.3, the server does the DNS updates
+                IDEMIP_DHCP4_FQDN_UPDATE_OFF,      ///< sec 3.4, no server DNS updates
+);
+
 /**
  * @brief What one lease machine is configured with, in the caller's rodata.
  *
@@ -283,20 +316,35 @@ EMBED_ENUM_BYTE(IdemIpDhcp4State,
  *                                client is prepared to perform the DHCPDISCOVER-DHCPACK message
  *                                exchange described earlier." A zeroed member is off. With
  *                                IDEMIP_ENABLE_DHCP4_RAPID_COMMIT clear, bind refuses it.
+ * @var IdemIpDhcp4Cfg::fqdn      the name of the client in the RFC 1035 sec 3.1 wire format. RFC 4702 sec
+ *                                2.3: "To send a fully qualified domain name, the Domain Name field is
+ *                                set to the DNS-encoded domain name including the terminating
+ *                                zero-length label. To send a partial name, the Domain Name field is
+ *                                set to the DNS encoded domain name without the terminating
+ *                                zero-length label."
+ * @var IdemIpDhcp4Cfg::fqdn_len  octets of the name, 0 to IDEMIP_DHCP4_FQDN_WIRE_MAX. Sec 2.3: "A client
+ *                                MAY also leave the Domain Name field empty if it desires the server to
+ *                                provide a name."
+ * @var IdemIpDhcp4Cfg::fqdn_update who updates the DNS. With IDEMIP_ENABLE_DHCP4_FQDN clear, bind takes
+ *                                IDEMIP_DHCP4_FQDN_UPDATE_NONE alone. Bind refuses a name and a DUID that
+ *                                together need more than IDEMIP_DHCP4_MSG_SEND_MAX octets
  */
 typedef struct
 {
     const uint8_t *chaddr;
     const uint8_t *duid;
+    const uint8_t *fqdn;
     uint32_t lease_s;
     uint32_t iaid;
     uint16_t duid_len;
+    uint16_t fqdn_len;
     uint8_t netif;
     uint8_t htype;
     uint8_t hlen;
     embed_bool broadcast;
     embed_bool v6only;
     embed_bool rapid_commit;
+    IdemIpDhcp4FqdnUpdate fqdn_update;
 } IdemIpDhcp4Cfg;
 
 /** @brief What bind takes. */
@@ -425,6 +473,14 @@ typedef struct
  * @var Dhcp4Io::dst         where build's message goes: 0xFFFFFFFF, or the server
  * @var Dhcp4Io::dst_port    IDEMIP_DHCP4_PORT_SERVER
  * @var Dhcp4Io::src_port    IDEMIP_DHCP4_PORT_CLIENT
+ * @var Dhcp4Io::fqdn_len    octets in @ref Dhcp4Io::fqdn. A cut name is another name, so a name longer
+ *                           than IDEMIP_DHCP4_FQDN_MAX gives 0
+ * @var Dhcp4Io::fqdn_total  octets of the name that option 81 carried
+ * @var Dhcp4Io::fqdn_flags  the RFC 4702 sec 2.1 flags of the server. IDEMIP_DHCP4_FQDN_E is set in each
+ *                           valid option, so 0 means that the message carried none. Sec 3.2: the client
+ *                           can update its A RR after the DHCPACK "unless the server has set the "S" bit
+ *                           to 1"
+ * @var Dhcp4Io::fqdn        the name of the server for this client, in the wire format
  */
 typedef struct
 {
@@ -459,6 +515,12 @@ typedef struct
     uint32_t dst;
     uint16_t dst_port;
     uint16_t src_port;
+#if IDEMIP_ENABLE_DHCP4_FQDN
+    uint16_t fqdn_len;
+    uint16_t fqdn_total;
+    uint8_t fqdn_flags;
+    uint8_t fqdn[IDEMIP_DHCP4_FQDN_MAX];
+#endif
 } Dhcp4Io;
 
 // ---------------------------------------------------------------------------

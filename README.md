@@ -154,6 +154,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_TCP_RACK`           | ON      | The RACK-TLP Loss Detection Algorithm for TCP (RFC 8985), An Extension to the Selective Acknowledgement (SACK) Option for TCP (RFC 2883)                              |
 | `IDEMIP_ENABLE_TCP_CUBIC`          | ON      | CUBIC for Fast and Long-Distance Networks (RFC 9438)                                                                                                                  |
 | `IDEMIP_ENABLE_TCP_HYSTART`        | ON      | HyStart++: Modified Slow Start for TCP (RFC 9406)                                                                                                                     |
+| `IDEMIP_ENABLE_DHCP4_FQDN`         | ON      | The Dynamic Host Configuration Protocol (DHCP) Client Fully Qualified Domain Name (FQDN) Option (RFC 4702)                                                            |
 | `IDEMIP_ENABLE_DHCP4_RAPID_COMMIT` | ON      | Rapid Commit Option for the Dynamic Host Configuration Protocol version 4 (DHCPv4) (RFC 4039)                                                                         |
 | `IDEMIP_ENABLE_TCP_FASTOPEN`       | ON      | TCP Fast Open (RFC 7413)                                                                                                                                              |
 
@@ -194,7 +195,8 @@ Messages (RFC 6633), Formally Deprecating Some ICMPv4 Message Types (RFC 6918) a
 lightweight model) over IGMPv2 (RFC 2236), and DHCP (RFC 2131) with Node-specific Client
 Identifiers for Dynamic Host Configuration Protocol Version Four (DHCPv4) (RFC 4361), the Client
 Identifier Option in DHCP Server Replies (RFC 6842), the Rapid Commit Option for the Dynamic Host
-Configuration Protocol version 4 (DHCPv4) (RFC 4039) and the IPv6-Only Preferred Option for DHCPv4
+Configuration Protocol version 4 (DHCPv4) (RFC 4039), The Dynamic Host Configuration Protocol (DHCP)
+Client Fully Qualified Domain Name (FQDN) Option (RFC 4702) and the IPv6-Only Preferred Option for DHCPv4
 (RFC 8925).
 
 **IPv6.** The header and its extension chain (RFC 8200 sec 3), addresses (RFC 4291 sec 2) with the

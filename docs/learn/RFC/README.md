@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-156 documents.
+157 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -101,6 +101,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [4429](rfc4429.txt) | Optimistic Duplicate Address Detection (DAD) for IPv6 |
 | [4443](rfc4443.txt) | Internet Control Message Protocol (ICMPv6) for the Internet Protocol Version 6 (IPv6) Specification |
 | [4632](rfc4632.txt) | Classless Inter-domain Routing (CIDR): The Internet Address Assignment and Aggregation Plan |
+| [4702](rfc4702.txt) | The Dynamic Host Configuration Protocol (DHCP) Client Fully Qualified Domain Name (FQDN) Option |
 | [4821](rfc4821.txt) | Packetization Layer Path MTU Discovery |
 | [4861](rfc4861.txt) | Neighbor Discovery for IP version 6 (IPv6) |
 | [4862](rfc4862.txt) | IPv6 Stateless Address Autoconfiguration |

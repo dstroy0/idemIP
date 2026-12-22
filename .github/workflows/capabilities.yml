@@ -130,6 +130,7 @@ jobs:
           -DIDEMIP_ENABLE_TCP_HYSTART=OFF
           -DIDEMIP_ENABLE_TCP_FASTOPEN=OFF
           -DIDEMIP_ENABLE_DHCP4_RAPID_COMMIT=OFF
+          -DIDEMIP_ENABLE_DHCP4_FQDN=OFF
 
       - name: Build
         run: cmake --build build

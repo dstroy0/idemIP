@@ -98,6 +98,7 @@ EMBED_STATIC_ASSERT((IDEMIP_DHCP4_OFF_CTX & (IDEMIP_ALIGN - 1u)) == 0u,
 #define DHCP4_HAS_CLIENT_ID 0x0800u
 #define DHCP4_HAS_V6ONLY 0x1000u
 #define DHCP4_HAS_RAPID_COMMIT 0x2000u
+#define DHCP4_HAS_FQDN 0x4000u
 
 // RFC 3442: a route has "one octet describing the width of the subnet mask", at most 4 octets of the
 // subnet number, and the router's 4 octets.
@@ -132,6 +133,7 @@ typedef struct
     uint32_t v6only_s;   ///< option 108, folded
     uint16_t v6only_len;
     uint16_t rapid_len; ///< option 80 octets, 0 in a valid one
+    uint16_t fqdn_len;  ///< option 81 octets
     uint16_t mask_len;
     uint16_t server_len;
     uint16_t lease_len;
@@ -153,6 +155,7 @@ typedef struct
     embed_bool have_default;
     uint8_t msg_type;
     uint8_t overload;
+    uint8_t fqdn_flags; ///< the first octet of option 81
 } Dhcp4Opts;
 
 // The option 55 codes this client asks for, which are the options input reads: RFC 2132 sec 3.3 the
@@ -174,6 +177,44 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP4_FIXED_LEN + DHCP4_OPTS_MAX <= IDEMIP_DHCP4_MSG_
 // The RFC 4361 sec 6.1 client identifier ahead of its DUID: the tag, the length, the type and the
 // IAID.
 #define DHCP4_CLIENT_ID_HEAD (2u + IDEMIP_DHCP4_CLIENT_ID_OFF_DUID)
+
+#if IDEMIP_ENABLE_DHCP4_FQDN
+// RFC 3396 sec 4 splits an option longer than this into instances.
+#define DHCP4_OPT_DATA_MAX 255u
+
+// Whether @p len octets are a name in the RFC 1035 sec 3.1 wire format: whole labels, with the
+// zero-length label at the end or, for a partial name, no such label. RFC 4702 sec 2.1 has the name
+// "without compression", so a length octet past 63 is not one.
+static embed_bool dhcp4_name_ok(const uint8_t *name, uint32_t len)
+{
+    uint32_t at = 0u;
+    while (at < len)
+    {
+        const uint8_t label = name[at];
+        if (label == 0u)
+        {
+            return (at + 1u == len) ? EMBED_TRUE : EMBED_FALSE;
+        }
+        if (label > IDEMIP_DHCP4_FQDN_LABEL_MAX)
+        {
+            return EMBED_FALSE;
+        }
+        at += 1u + (uint32_t)label;
+    }
+    return (at == len) ? EMBED_TRUE : EMBED_FALSE;
+}
+
+// The octets that option 81 of @p cfg spans, with the tag and the length of each instance.
+static size_t dhcp4_fqdn_span(const IdemIpDhcp4Cfg *cfg)
+{
+    if (cfg->fqdn_update == IDEMIP_DHCP4_FQDN_UPDATE_NONE)
+    {
+        return 0u;
+    }
+    const size_t data = (size_t)IDEMIP_DHCP4_FQDN_HEAD + (size_t)cfg->fqdn_len;
+    return data + ((data > DHCP4_OPT_DATA_MAX) ? 4u : 2u);
+}
+#endif
 
 // --- the clock -------------------------------------------------------------
 
@@ -455,6 +496,10 @@ static uint32_t dhcp4_bit(uint8_t code)
     case IDEMIP_DHCP4_OPT_RAPID_COMMIT:
         return DHCP4_HAS_RAPID_COMMIT;
 #endif
+#if IDEMIP_ENABLE_DHCP4_FQDN
+    case IDEMIP_DHCP4_OPT_FQDN:
+        return DHCP4_HAS_FQDN;
+#endif
     default:
         return 0u;
     }
@@ -497,6 +542,29 @@ static void dhcp4_fold_client_id(Dhcp4Opts *o, uint8_t octet)
     (void)octet;
 #endif
 }
+
+#if IDEMIP_ENABLE_DHCP4_FQDN
+// One octet of option 81. RFC 4702 sec 2.2: a client ignores the two RCODE octets behind the flags. The
+// name goes into the operand block while it fits.
+static void dhcp4_fold_fqdn(Dhcp4Opts *o, uint8_t octet)
+{
+    const uint16_t at = o->fqdn_len;
+    // Explicit cast narrows the count: input refuses a message past IDEMIP_DHCP4_MSG_MAX octets.
+    o->fqdn_len = (uint16_t)(at + 1u);
+    if (at == 0u)
+    {
+        o->fqdn_flags = octet;
+    }
+    else if ((at >= IDEMIP_DHCP4_FQDN_HEAD) && (at < IDEMIP_DHCP4_FQDN_HEAD + IDEMIP_DHCP4_FQDN_MAX))
+    {
+        o->io->fqdn[at - IDEMIP_DHCP4_FQDN_HEAD] = octet;
+    }
+    else
+    {
+        // An RCODE octet, or one past the name that the operand block holds. The count shows the second.
+    }
+}
+#endif
 
 // One octet of an option this client reads, folded into what that option gathered so far.
 static void dhcp4_octet(Dhcp4Opts *o, uint8_t code, uint8_t octet)
@@ -545,6 +613,11 @@ static void dhcp4_octet(Dhcp4Opts *o, uint8_t code, uint8_t octet)
     case IDEMIP_DHCP4_OPT_RAPID_COMMIT: // RFC 4039 sec 4: the length is 0, so the count alone tells
         // Explicit cast narrows the count: input refuses a message past IDEMIP_DHCP4_MSG_MAX octets.
         o->rapid_len = (uint16_t)(o->rapid_len + 1u);
+        break;
+#endif
+#if IDEMIP_ENABLE_DHCP4_FQDN
+    case IDEMIP_DHCP4_OPT_FQDN:
+        dhcp4_fold_fqdn(o, octet);
         break;
 #endif
     default: // IDEMIP_DHCP4_OPT_ROUTES, the one code left that dhcp4_bit names
@@ -696,6 +769,31 @@ static uint16_t dhcp4_least(uint16_t count, uint16_t bound)
     return (uint16_t)((count < bound) ? count : bound);
 }
 
+#if IDEMIP_ENABLE_DHCP4_FQDN
+// Report the option 81 of the message. RFC 4702 sec 2 gives it 3 octets at least, and sec 2.1 has the
+// server "use the same encoding as that used by the client", which is the wire format. An option that
+// breaks one of these, or whose name is not whole labels, is ignored, and the lease stands without it. A
+// client that sent no option 81 ignores one.
+static void dhcp4_report_fqdn(Dhcp4Io *io, const Dhcp4Opts *o)
+{
+    if ((o->cfg->fqdn_update == IDEMIP_DHCP4_FQDN_UPDATE_NONE) || (o->fqdn_len < IDEMIP_DHCP4_FQDN_HEAD) ||
+        ((o->fqdn_flags & IDEMIP_DHCP4_FQDN_E) == 0u))
+    {
+        return;
+    }
+    const uint16_t total = (uint16_t)(o->fqdn_len - IDEMIP_DHCP4_FQDN_HEAD);
+    const embed_bool fits = (total <= IDEMIP_DHCP4_FQDN_MAX) ? EMBED_TRUE : EMBED_FALSE;
+    if (fits && !dhcp4_name_ok(io->fqdn, total))
+    {
+        return;
+    }
+    io->fqdn_flags = o->fqdn_flags & IDEMIP_DHCP4_FQDN_MASK;
+    io->fqdn_total = total;
+    // Explicit cast narrows the promoted result back to the width of the count.
+    io->fqdn_len = (uint16_t)(fits ? total : 0u);
+}
+#endif
+
 // The parameters a DHCPOFFER or DHCPACK carried. An option the message left out leaves what the
 // machine already holds: RFC 2132 sec 9.7 makes the server identifier optional in a DHCPACK, and
 // sec 3.1 says an ACK's parameters "SHOULD NOT conflict with those in the earlier DHCPOFFER".
@@ -732,6 +830,9 @@ static void dhcp4_adopt(uint8_t *work, const Dhcp4Opts *o)
     io->dns_count = dhcp4_least(io->dns_total, IDEMIP_DHCP4_DNS_MAX);
     io->ntp_total = (uint16_t)(o->ntp_len >> 2);
     io->ntp_count = dhcp4_least(io->ntp_total, IDEMIP_DHCP4_NTP_MAX);
+#if IDEMIP_ENABLE_DHCP4_FQDN
+    dhcp4_report_fqdn(io, o);
+#endif
 }
 
 // The lease a DHCPACK carried, and the sec 4.4.5 times over it. T1 and T2 default to "(0.5 *
@@ -1056,18 +1157,65 @@ static size_t dhcp4_opt_u32(uint8_t *out, size_t at, uint8_t code, uint32_t v)
     return at + 6u;
 }
 
-// The octets the widest message spans: every option, the RFC 4361 client identifier included, and at
-// least RFC 1542 sec 2.1's 300.
+#if IDEMIP_ENABLE_DHCP4_FQDN
+// Option 81 in the one or two instances that its length needs. RFC 3396 sec 4 splits a long option and
+// keeps the order of its octets. RFC 4702 sec 2.1 has the client set the O bit and the MBZ bits to 0, and
+// the E bit to 1 for the wire format. The two RCODE octets are 0 by sec 2.2.
+static size_t dhcp4_opt_fqdn(uint8_t *out, size_t at, const IdemIpDhcp4Cfg *cfg)
+{
+    const size_t name_max = DHCP4_OPT_DATA_MAX - IDEMIP_DHCP4_FQDN_HEAD;
+    const size_t first = (cfg->fqdn_len > name_max) ? name_max : (size_t)cfg->fqdn_len;
+    const size_t rest = (size_t)cfg->fqdn_len - first;
+    uint8_t flags = IDEMIP_DHCP4_FQDN_E;
+    if (cfg->fqdn_update == IDEMIP_DHCP4_FQDN_UPDATE_SERVER)
+    {
+        flags |= IDEMIP_DHCP4_FQDN_S;
+    }
+    else if (cfg->fqdn_update == IDEMIP_DHCP4_FQDN_UPDATE_OFF)
+    {
+        flags |= IDEMIP_DHCP4_FQDN_N;
+    }
+    else
+    {
+        // sec 3.2: a client that updates its own A RR leaves S and N at 0.
+    }
+    out[at] = IDEMIP_DHCP4_OPT_FQDN;
+    // Explicit cast narrows the length: the first instance holds 255 octets at most.
+    out[at + 1u] = (uint8_t)(IDEMIP_DHCP4_FQDN_HEAD + first);
+    out[at + 2u] = flags;
+    out[at + 3u] = 0u;
+    out[at + 4u] = 0u;
+    at += 5u;
+    if (first != 0u)
+    {
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = out + at, .at = cfg->fqdn, .size = first);
+        at += first;
+    }
+    if (rest != 0u)
+    {
+        out[at] = IDEMIP_DHCP4_OPT_FQDN;
+        // Explicit cast narrows the length: bind holds the name at 255 octets, so 3 are left at most.
+        out[at + 1u] = (uint8_t)rest;
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = out + at + 2u, .at = cfg->fqdn + first, .size = rest);
+        at += 2u + rest;
+    }
+    return at;
+}
+#endif
+
+// The octets the widest message spans: every option, the RFC 4361 client identifier and the RFC 4702
+// name included, and at least RFC 1542 sec 2.1's 300.
 static size_t dhcp4_need(const IdemIpDhcp4Cfg *cfg)
 {
+    size_t widest = (size_t)IDEMIP_DHCP4_FIXED_LEN + (size_t)DHCP4_OPTS_MAX;
 #if IDEMIP_ENABLE_DHCP4_CLIENT_ID
-    const size_t widest =
-        (size_t)IDEMIP_DHCP4_FIXED_LEN + (size_t)DHCP4_OPTS_MAX + (size_t)DHCP4_CLIENT_ID_HEAD + (size_t)cfg->duid_len;
-    return (widest > IDEMIP_DHCP4_MSG_BOOTP_MIN) ? widest : IDEMIP_DHCP4_MSG_BOOTP_MIN;
-#else
-    (void)cfg;
-    return IDEMIP_DHCP4_MSG_BOOTP_MIN;
+    widest += (size_t)DHCP4_CLIENT_ID_HEAD + (size_t)cfg->duid_len;
 #endif
+#if IDEMIP_ENABLE_DHCP4_FQDN
+    widest += dhcp4_fqdn_span(cfg);
+#endif
+    (void)cfg;
+    return (widest > IDEMIP_DHCP4_MSG_BOOTP_MIN) ? widest : IDEMIP_DHCP4_MSG_BOOTP_MIN;
 }
 
 // The message the state owes, as RFC 2131 Table 4 and Table 5 give its fields and options. Every
@@ -1190,6 +1338,15 @@ static void dhcp4_write(uint8_t *work)
                .size = cfg->duid_len);
     at += DHCP4_CLIENT_ID_HEAD + cfg->duid_len;
 #endif
+#if IDEMIP_ENABLE_DHCP4_FQDN
+    // RFC 4702 sec 2: "If a client sends the Client FQDN option in its DHCPDISCOVER message, it MUST send
+    // the option in subsequent DHCPREQUEST messages". This client sends it in both.
+    if ((cfg->fqdn_update != IDEMIP_DHCP4_FQDN_UPDATE_NONE) &&
+        ((type == (uint8_t)IDEMIP_DHCP4_DISCOVER) || (type == (uint8_t)IDEMIP_DHCP4_REQUEST)))
+    {
+        at = dhcp4_opt_fqdn(out, at, cfg);
+    }
+#endif
 #if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
     // RFC 4039 sec 3: a client that intends to use the rapid commit "includes a Rapid Commit option in
     // DHCPDISCOVER messages that it sends. The client MUST NOT include it in any other messages."
@@ -1216,8 +1373,8 @@ static void dhcp4_write(uint8_t *work)
     {
         at = dhcp4_opt_u32(out, at, IDEMIP_DHCP4_OPT_SERVER_ID, ctx->server_id); // sec 9.7
     }
-    // Not measured on the configured duration: sec 9.2's option is "used in a client request
-    // (DHCPDISCOVER or DHCPREQUEST) to allow the client to request a lease time for the IP address",
+    // Not measured on the configured duration: the option of RFC 2132 sec 9.2 is "used in a client
+    // request (DHCPDISCOVER or DHCPREQUEST) to allow the client to request a lease time for the IP address",
     // and a caller that wants none leaves it zero, which the suites bind. A caller that
     // configured one and a message that does not ask for a lease are the two the cases beside this
     // drive; the pair where a message asks and the configuration names nothing is the same message
@@ -1228,8 +1385,8 @@ static void dhcp4_write(uint8_t *work)
     }
     if (want_hints)
     {
-        // sec 9.8: "The list of requested parameters is specified as n octets, where each octet is a
-        // valid DHCP option code." RFC 3442: "The Classless Static Routes option code MUST appear in
+        // RFC 2132 sec 9.8: "The list of requested parameters is specified as n octets, where each octet is
+        // a valid DHCP option code." RFC 3442: "The Classless Static Routes option code MUST appear in
         // the parameter request list prior to both the Router option code and the Static Routes
         // option code, if present."
         // Explicit cast narrows the count: DHCP4_PARAM_COUNT codes fit one length octet.
@@ -1254,8 +1411,7 @@ static void dhcp4_write(uint8_t *work)
         at += 2u + (size_t)params;
     }
     out[at] = IDEMIP_DHCP4_OPT_END; // sec 3.2, "The last option must always be the 'end' option"
-    // A client identifier with a long DUID ends past the 300 octets, and the message ends at its end
-    // option.
+    // A long DUID or a long name ends past the 300 octets, and the message ends at its end option.
     io->len = (at + 1u > IDEMIP_DHCP4_MSG_BOOTP_MIN) ? (at + 1u) : IDEMIP_DHCP4_MSG_BOOTP_MIN;
     io->dst = dst;
     io->dst_port = (uint16_t)IDEMIP_DHCP4_PORT_SERVER;
@@ -1476,6 +1632,22 @@ void idemip_dhcp4_bind(uint8_t *work)
         return;
     }
 #endif
+#if IDEMIP_ENABLE_DHCP4_FQDN
+    // RFC 1035 sec 2.3.4 limits a name to 255 octets. RFC 791 sec 3.1 limits the message, because no
+    // server has shown that it takes a datagram past 576 octets.
+    if ((cfg->fqdn_update > IDEMIP_DHCP4_FQDN_UPDATE_OFF) || (cfg->fqdn_len > IDEMIP_DHCP4_FQDN_WIRE_MAX) ||
+        ((cfg->fqdn_len != 0u) && ((cfg->fqdn == NULL) || !dhcp4_name_ok(cfg->fqdn, cfg->fqdn_len))) ||
+        (dhcp4_need(cfg) > IDEMIP_DHCP4_MSG_SEND_MAX))
+    {
+        return;
+    }
+#else
+    // A build without RFC 4702 cannot send option 81, so a configuration that asks for it is refused.
+    if (cfg->fqdn_update != IDEMIP_DHCP4_FQDN_UPDATE_NONE)
+    {
+        return;
+    }
+#endif
     Dhcp4Ctx *ctx = DHCP4_CTX(work);
     ctx->cfg = cfg;
     ctx->state = IDEMIP_DHCP4_INIT;
@@ -1583,6 +1755,11 @@ void idemip_dhcp4_input(uint8_t *work)
     io->route_count = 0u;
     io->route_total = 0u;
     io->v6only_wait_s = 0u;
+#if IDEMIP_ENABLE_DHCP4_FQDN
+    io->fqdn_len = 0u;
+    io->fqdn_total = 0u;
+    io->fqdn_flags = 0u;
+#endif
     if (ctx->cfg == NULL)
     {
         io->status = IDEMIP_ERR;

@@ -1484,6 +1484,18 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 
 /**
+ * @brief RFC 4702 Client FQDN option for DHCPv4: 1 on, 0 off.
+ *
+ * RFC 4702 sec 2: "Clients MAY send the Client FQDN option, setting appropriate Flags values, in both
+ * their DHCPDISCOVER and DHCPREQUEST messages." The interface asks for it in
+ * IdemIpDhcp4Cfg::fqdn_update. With 0, the client sends no option 81 and ignores one, and bind refuses
+ * a configuration that sets fqdn_update.
+ */
+#ifndef IDEMIP_ENABLE_DHCP4_FQDN
+#define IDEMIP_ENABLE_DHCP4_FQDN 1
+#endif
+
+/**
  * @brief RFC 9937 Proportional Rate Reduction: 1 on, 0 off.
  *
  * RFC 9937 sec 5 states PRR as a modification to the RFC 6675 recovery, and "It is most accurate with
@@ -1787,6 +1799,16 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 #endif
 #ifndef IDEMIP_DHCP4_ROUTE_MAX
 #define IDEMIP_DHCP4_ROUTE_MAX 8u
+#endif
+
+/**
+ * @brief Octets of the domain name of an RFC 4702 option 81 that one DHCPv4 message reports.
+ *
+ * RFC 1035 sec 2.3.4 limits a name to "255 octets or less", so the default holds each name. A longer
+ * name than this count is reported by its length alone.
+ */
+#ifndef IDEMIP_DHCP4_FQDN_MAX
+#define IDEMIP_DHCP4_FQDN_MAX 255u
 #endif
 
 /**
@@ -2452,9 +2474,12 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // as well as the context: 256 and 104 octets on a target with 8-octet pointers. The operand block
 // holds the decoded server lists and routes, so a raise of IDEMIP_DHCP4_DNS_MAX, IDEMIP_DHCP4_NTP_MAX
 // or IDEMIP_DHCP4_ROUTE_MAX also raises this macro. RFC 4039 adds 8 octets to the context: the time of
-// the DHCPDISCOVER, from which the lease of a rapid DHCPACK runs.
+// the DHCPDISCOVER, from which the lease of a rapid DHCPACK runs. RFC 4702 adds the name of option 81
+// and 5 octets to the operand block: the two lengths of the name and the flags. The block holds pointers, so
+// its size is a multiple of 8 on a target with 8-octet pointers.
+#define IDEMIP_DHCP4_FQDN_BYTES (IDEMIP_ENABLE_DHCP4_FQDN * IDEMIP_ROUND_UP(IDEMIP_DHCP4_FQDN_MAX + 5u, 8u))
 #ifndef IDEMIP_DHCP4_CTX_BYTES
-#define IDEMIP_DHCP4_CTX_BYTES (360u + (8u * IDEMIP_ENABLE_DHCP4_RAPID_COMMIT))
+#define IDEMIP_DHCP4_CTX_BYTES (360u + (8u * IDEMIP_ENABLE_DHCP4_RAPID_COMMIT) + IDEMIP_DHCP4_FQDN_BYTES)
 #endif
 #define IDEMIP_DHCP4_BORROW (IDEMIP_DHCP4_CTX_BYTES)
 
@@ -2841,6 +2866,8 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_DUID_MAX >= 130u, "IDEMIP_DHCP6_DUID_MAX is sho
 // dhcp4 keeps one address of each list and one route at least.
 EMBED_STATIC_ASSERT((IDEMIP_DHCP4_DNS_MAX >= 1u) && (IDEMIP_DHCP4_NTP_MAX >= 1u) && (IDEMIP_DHCP4_ROUTE_MAX >= 1u),
                     "IDEMIP_DHCP4_DNS_MAX, IDEMIP_DHCP4_NTP_MAX and IDEMIP_DHCP4_ROUTE_MAX must each be 1 or more");
+EMBED_STATIC_ASSERT((IDEMIP_DHCP4_FQDN_MAX >= 1u) && (IDEMIP_DHCP4_FQDN_MAX <= 255u),
+                    "RFC 1035 sec 2.3.4: IDEMIP_DHCP4_FQDN_MAX must be 1..255");
 
 // dhcp6 counts its RFC 5908 time sources in one octet.
 EMBED_STATIC_ASSERT((IDEMIP_DHCP6_NTP_MAX >= 1u) && (IDEMIP_DHCP6_NTP_MAX <= 255u),
