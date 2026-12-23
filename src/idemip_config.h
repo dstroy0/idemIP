@@ -1338,6 +1338,19 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #endif
 
 /**
+ * @brief The known-local unique local addresses of RFC 10076 sec 3.3 in the address selection: 1 on, 0 off.
+ *
+ * A node "MUST" give the unique local prefixes that it knows are local a precedence above the global addresses. The
+ * section has the support "default to on", and "a mechanism SHOULD be supported to administratively toggle the
+ * behavior": that is @c Ip6SelectIo::known_local_off.
+ *
+ * With 0, each unique local address has the fc00::/7 row, and @c Ip6Select.known_local_add reports ERR.
+ */
+#ifndef IDEMIP_ENABLE_IP6_KNOWN_LOCAL
+#define IDEMIP_ENABLE_IP6_KNOWN_LOCAL 1
+#endif
+
+/**
  * @brief The TCP Authentication Option of RFC 5925, TcpAo: 1 on, 0 off.
  *
  * No connection has the option until the application adds a key for it. With 0, no segment has the option, and a check

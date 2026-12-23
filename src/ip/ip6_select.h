@@ -30,15 +30,15 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_IP6_SELECT_NONE 0xFFu
 
 /**
- * @brief Rows the default policy table of RFC 6724 sec 2.1 prints.
+ * @brief Rows the default policy table of RFC 6724 sec 2.1 has, with the values of RFC 10076 sec 3.1.
  *
  *      Prefix        Precedence Label
  *      ::1/128               50     0
  *      ::/0                  40     1
- *      ::ffff:0:0/96         35     4
- *      2002::/16             30     2
+ *      fc00::/7              30    13
+ *      ::ffff:0:0/96         20     4
+ *      2002::/16              5     2
  *      2001::/32              5     5
- *      fc00::/7               3    13
  *      ::/96                  1     3
  *      fec0::/10              1    11
  *      3ffe::/16              1    12
@@ -64,6 +64,17 @@ EMBED_BEGIN_DECLS
  */
 #define IDEMIP_IP6_SELECT_RULE_NONE 0u
 #define IDEMIP_IP6_SELECT_RULE_5_5 55u
+
+/**
+ * @brief The known-local rows of RFC 10076 sec 3.3.
+ *
+ * Rule 6: "they MUST have a label of 14 (rather than the default ULA label of 13) and a precedence of 45". Rules 4 and
+ * 5 take "an assumed prefix length of /48", and rule 3 takes a route of "length /40 or longer".
+ */
+#define IDEMIP_IP6_SELECT_LOCAL_PRECEDENCE 45u
+#define IDEMIP_IP6_SELECT_LOCAL_LABEL 14u
+#define IDEMIP_IP6_SELECT_LOCAL_LEN 48u
+#define IDEMIP_IP6_SELECT_LOCAL_ROUTE_MIN 40u
 
 // ---------------------------------------------------------------------------
 // Operands
@@ -92,7 +103,12 @@ EMBED_BEGIN_DECLS
  * @var Ip6SelectSourceArgs::care_of    a care-of address; both flags set is the "simultaneously"
  *                                      case Rule 4 puts first
  * @var Ip6SelectSourceArgs::next_hop   this address or its prefix was assigned by the next-hop
- *                                      selected for the destination (Rule 5.5)
+ *                                      selected for the destination (Rule 5.5). RFC 10076 sec 3.2 makes
+ *                                      this rule "a requirement for all nodes". Nd6.router_prefix_find
+ *                                      answers it for each candidate
+ * @var Ip6SelectSourceArgs::snac       the prefix of this address came only from Router Advertisements
+ *                                      with the SNAC Router flag, IDEMIP_ICMP6_RA_BIT_S. RFC 10076 sec
+ *                                      3.3 rule 5: it then makes no prefix known-local
  */
 typedef struct
 {
@@ -104,6 +120,7 @@ typedef struct
     embed_bool home;
     embed_bool care_of;
     embed_bool next_hop;
+    embed_bool snac;
 } Ip6SelectSourceArgs;
 
 /**
@@ -150,6 +167,27 @@ typedef struct
 } Ip6SelectPolicyArgs;
 
 /**
+ * @brief What a known-local prefix takes (RFC 10076 sec 3.3).
+ *
+ * Give each valid Route Information Option and Prefix Information Option after a clear, "regardless of how the PIO
+ * flags are set", and each address that is not a candidate source. The candidates count by themselves. Rule 7 removes
+ * an entry "when the announced RIOs or PIOs become invalid": give only the valid ones after the next clear.
+ *
+ * @var Ip6SelectLocalArgs::prefix     IDEMIP_IP6_ADDR_LEN octets, a prefix or an address of this node
+ * @var Ip6SelectLocalArgs::prefix_len the length that a Route Information Option has, unread without @p route
+ * @var Ip6SelectLocalArgs::route      the prefix is of a Route Information Option (rules 2 and 3)
+ * @var Ip6SelectLocalArgs::snac       the Router Advertisement had the SNAC Router flag, IDEMIP_ICMP6_RA_BIT_S. Rule 1
+ *                                     ignores such a prefix
+ */
+typedef struct
+{
+    const uint8_t *prefix;
+    uint8_t prefix_len;
+    embed_bool route;
+    embed_bool snac;
+} Ip6SelectLocalArgs;
+
+/**
  * @brief What a query takes.
  *
  * @var Ip6SelectQueryArgs::addr  the destination a source selection is for, the address a lookup or
@@ -178,6 +216,9 @@ typedef struct
  * @var Ip6SelectIo::dest_args   the destination being added
  * @var Ip6SelectIo::policy_args the sec 2.1 row being set
  * @var Ip6SelectIo::query_args  what a selection, a sort read, a lookup or a length is asked about
+ * @var Ip6SelectIo::local_args  the known-local prefix being added
+ * @var Ip6SelectIo::known_local_off the administrator turned the known-local prefixes off (RFC 10076 sec 3.3). Raise it
+ *                               before the prefixes are added. Clear is the default, and a clear call keeps it
  * @var Ip6SelectIo::status      what the call reports: OK or ERR
  * @var Ip6SelectIo::source      the selected source address, where it lies in the borrow, or null
  * @var Ip6SelectIo::dest        the destination a sorted read named, where it lies in the borrow
@@ -207,6 +248,8 @@ typedef struct
     Ip6SelectDestArgs dest_args;
     Ip6SelectPolicyArgs policy_args;
     Ip6SelectQueryArgs query_args;
+    Ip6SelectLocalArgs local_args;
+    embed_bool known_local_off;
 
     IdemIpStatus status;
     const uint8_t *source;
@@ -282,7 +325,10 @@ typedef struct
  *
  * @var Ip6SelectNs::clear         zero the four regions and load the sec 2.1 default policy table
  * @var Ip6SelectNs::policy_set    add or override one sec 2.1 row
- * @var Ip6SelectNs::policy_lookup Precedence(A) and Label(A), longest matching prefix (sec 2.1)
+ * @var Ip6SelectNs::known_local_add add one known-local unique local prefix (RFC 10076 sec 3.3). OK with no row at
+ *                                 @ref Ip6SelectIo::index is a prefix that the rules ignore or that the table has
+ * @var Ip6SelectNs::policy_lookup Precedence(A) and Label(A), longest matching prefix (sec 2.1). With no row at
+ *                                 @ref Ip6SelectIo::index the answer is from a candidate source of the same /48
  * @var Ip6SelectNs::scope_of      the sec 3 scope of one address, IPv4 mappings included
  * @var Ip6SelectNs::common_prefix CommonPrefixLen(S, D) (sec 2.2)
  * @var Ip6SelectNs::source_add    add one candidate source address (sec 4)
@@ -295,6 +341,7 @@ typedef struct
 {
     void (*const clear)(uint8_t *work);
     void (*const policy_set)(uint8_t *work);
+    void (*const known_local_add)(uint8_t *work);
     void (*const policy_lookup)(uint8_t *work);
     void (*const scope_of)(uint8_t *work);
     void (*const common_prefix)(uint8_t *work);
@@ -310,6 +357,7 @@ typedef struct
 // at a fixed offset.
 void idemip_ip6_select_clear(uint8_t *work);
 void idemip_ip6_select_policy_set(uint8_t *work);
+void idemip_ip6_select_known_local_add(uint8_t *work);
 void idemip_ip6_select_policy_lookup(uint8_t *work);
 void idemip_ip6_select_scope_of(uint8_t *work);
 void idemip_ip6_select_common_prefix_entry(uint8_t *work);
@@ -331,6 +379,7 @@ void idemip_ip6_select_dest_at(uint8_t *work);
  */
 EMBED_TABLE_STORAGE Ip6SelectNs Ip6Select EMBED_UNUSED = {.clear = idemip_ip6_select_clear,
                                                           .policy_set = idemip_ip6_select_policy_set,
+                                                          .known_local_add = idemip_ip6_select_known_local_add,
                                                           .policy_lookup = idemip_ip6_select_policy_lookup,
                                                           .scope_of = idemip_ip6_select_scope_of,
                                                           .common_prefix = idemip_ip6_select_common_prefix_entry,

@@ -211,6 +211,7 @@ void test_every_entry_survives_a_null_borrow(void)
 {
     Ip6Select.clear(NULL);
     Ip6Select.policy_set(NULL);
+    Ip6Select.known_local_add(NULL);
     Ip6Select.policy_lookup(NULL);
     Ip6Select.scope_of(NULL);
     Ip6Select.common_prefix(NULL);
@@ -317,7 +318,8 @@ void test_sec2_1_clear_loads_the_nine_default_rows(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_SELECT_DEFAULT_POLICIES, IDEMIP_IP6_SELECT_IO(work_a)->policies);
 }
 
-// Row by row, as sec 2.1 prints them.
+// Row by row, as RFC 10076 sec 3.1 prints them. Its rows for ::ffff:0:0/96, 2002::/16 and fc00::/7 change those of
+// RFC 6724 sec 2.1.
 void test_sec2_1_default_precedences_and_labels(void)
 {
     Ip6Select.clear(work_a);
@@ -331,20 +333,20 @@ void test_sec2_1_default_precedences_and_labels(void)
     TEST_ASSERT_EQUAL_UINT8(40u, IDEMIP_IP6_SELECT_IO(work_a)->precedence);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IP6_SELECT_IO(work_a)->label);
 
-    lookup(work_a, V4(198u, 51u, 100u, 121u)); // ::ffff:0:0/96 -> 35, 4
-    TEST_ASSERT_EQUAL_UINT8(35u, IDEMIP_IP6_SELECT_IO(work_a)->precedence);
+    lookup(work_a, V4(198u, 51u, 100u, 121u)); // ::ffff:0:0/96 -> 20, 4
+    TEST_ASSERT_EQUAL_UINT8(20u, IDEMIP_IP6_SELECT_IO(work_a)->precedence);
     TEST_ASSERT_EQUAL_UINT8(4u, IDEMIP_IP6_SELECT_IO(work_a)->label);
 
-    lookup(work_a, A(0x2002u, 0xC633u, 0x6401u, 0, 0, 0, 0, 1u)); // 2002::/16 -> 30, 2
-    TEST_ASSERT_EQUAL_UINT8(30u, IDEMIP_IP6_SELECT_IO(work_a)->precedence);
+    lookup(work_a, A(0x2002u, 0xC633u, 0x6401u, 0, 0, 0, 0, 1u)); // 2002::/16 -> 5, 2
+    TEST_ASSERT_EQUAL_UINT8(5u, IDEMIP_IP6_SELECT_IO(work_a)->precedence);
     TEST_ASSERT_EQUAL_UINT8(2u, IDEMIP_IP6_SELECT_IO(work_a)->label);
 
     lookup(work_a, A(0x2001u, 0, 0, 0, 0, 0, 0, 1u)); // 2001::/32 -> 5, 5
     TEST_ASSERT_EQUAL_UINT8(5u, IDEMIP_IP6_SELECT_IO(work_a)->precedence);
     TEST_ASSERT_EQUAL_UINT8(5u, IDEMIP_IP6_SELECT_IO(work_a)->label);
 
-    lookup(work_a, A(0xFD00u, 0, 0, 0, 0, 0, 0, 1u)); // fc00::/7 -> 3, 13
-    TEST_ASSERT_EQUAL_UINT8(3u, IDEMIP_IP6_SELECT_IO(work_a)->precedence);
+    lookup(work_a, A(0xFD00u, 0, 0, 0, 0, 0, 0, 1u)); // fc00::/7 -> 30, 13
+    TEST_ASSERT_EQUAL_UINT8(30u, IDEMIP_IP6_SELECT_IO(work_a)->precedence);
     TEST_ASSERT_EQUAL_UINT8(13u, IDEMIP_IP6_SELECT_IO(work_a)->label);
 
     lookup(work_a, A(0xFEC0u, 0, 0, 0, 0, 0, 0, 1u)); // fec0::/10 -> 1, 11
@@ -1987,6 +1989,206 @@ void test_adding_after_a_sort_invalidates_it(void)
     IDEMIP_IP6_SELECT_IO(work_a)->query_args.index = 0u;
     Ip6Select.dest_at(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP6_SELECT_IO(work_a)->status);
+}
+
+// --- RFC 10076 sec 3.3, the known-local unique local addresses ----------------
+
+// Gives one prefix to the entry, and asserts that it is OK or, in a build without the feature, ERR.
+static void local_add(uint8_t *w, const uint8_t *prefix, uint8_t len, int route, int snac)
+{
+    IDEMIP_IP6_SELECT_IO(w)->local_args =
+        (Ip6SelectLocalArgs){.prefix = prefix, .prefix_len = len, .route = route != 0, .snac = snac != 0};
+    Ip6Select.known_local_add(w);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_IP6_KNOWN_LOCAL ? IDEMIP_OK : IDEMIP_ERR, IDEMIP_IP6_SELECT_IO(w)->status);
+}
+
+// Asserts that a lookup of the address gives the known-local row, or the fc00::/7 row.
+static void local_is(uint8_t *w, const uint8_t *addr, int known, const char *why)
+{
+    const int want = IDEMIP_ENABLE_IP6_KNOWN_LOCAL && known;
+    lookup(w, addr);
+    TEST_ASSERT_TRUE(IDEMIP_IP6_SELECT_IO(w)->found);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(want ? 45u : 30u, IDEMIP_IP6_SELECT_IO(w)->precedence, why);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(want ? 14u : 13u, IDEMIP_IP6_SELECT_IO(w)->label, why);
+}
+
+// Rule 5: "ULA interface addresses from within fd00::/8 ... MUST be added to the list with an assumed prefix length of
+// /48." A candidate source is an address of this node, so its /48 is known-local with no call. A row that the caller
+// set for a longer prefix still wins, since the table is a longest match.
+void test_rfc10076_a_ula_source_makes_its_48_known_local(void)
+{
+    Ip6Select.clear(work_a);
+    local_is(work_a, A(0xFD12u, 0x3456u, 0x789Au, 1u, 0, 0, 0, 1u), 0, "no address of this node is in the /48 yet");
+    src(work_a, A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u));
+    src(work_a, A(0xFD12u, 0x3456u, 0x789Au, 1u, 0, 0, 0, 2u));
+    local_is(work_a, A(0xFD12u, 0x3456u, 0x789Au, 2u, 0, 0, 0, 1u), 1, "another subnet of the same /48 is local");
+    local_is(work_a, A(0xFD12u, 0x3456u, 0x789Bu, 1u, 0, 0, 0, 1u), 0, "another /48 is not local");
+
+    Ip6SelectPolicyArgs *p = &IDEMIP_IP6_SELECT_IO(work_a)->policy_args;
+    *p = (Ip6SelectPolicyArgs){
+        .prefix = A(0xFD12u, 0x3456u, 0x789Au, 2u, 0, 0, 0, 0), .prefix_len = 64u, .precedence = 9u, .label = 9u};
+    Ip6Select.policy_set(work_a);
+    lookup(work_a, A(0xFD12u, 0x3456u, 0x789Au, 2u, 0, 0, 0, 1u));
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(9u, IDEMIP_IP6_SELECT_IO(work_a)->precedence, "a /64 row lost to a /48");
+}
+
+// Rule 5 has no entry for an address that only a SNAC router gave. "The identification and insertion of known-local
+// prefixes under fc00::/8 is currently not defined", so an address there makes none.
+void test_rfc10076_a_snac_or_fc00_source_makes_no_known_local(void)
+{
+    Ip6Select.clear(work_a);
+    IDEMIP_IP6_SELECT_IO(work_a)->source_args.snac = EMBED_TRUE;
+    src(work_a, A(0xFD12u, 0x3456u, 0x789Au, 1u, 0, 0, 0, 2u));
+    IDEMIP_IP6_SELECT_IO(work_a)->source_args.snac = EMBED_FALSE;
+    src(work_a, A(0xFC12u, 0x3456u, 0x789Au, 1u, 0, 0, 0, 2u));
+    local_is(work_a, A(0xFD12u, 0x3456u, 0x789Au, 1u, 0, 0, 0, 1u), 0, "a SNAC router gave the only address");
+    local_is(work_a, A(0xFC12u, 0x3456u, 0x789Au, 1u, 0, 0, 0, 1u), 0, "fc00::/8 has no known-local prefix");
+}
+
+// Rule 3: "RIOs within fd00::/8 that are of length /40 or longer MUST be added to the known-local ULA list. RIOs for
+// shorter prefixes MUST NOT be used". Rule 4 gives a PIO the length /48. Rule 1 ignores a SNAC router.
+void test_rfc10076_routes_and_prefixes_of_an_advertisement(void)
+{
+    Ip6Select.clear(work_a);
+    const uint8_t rows = IDEMIP_IP6_SELECT_IO(work_a)->policies;
+    local_add(work_a, A(0xFD01u, 0x0101u, 0x0100u, 0, 0, 0, 0, 0), 39u, 1, 0);
+    local_add(work_a, A(0xFD01u, 0x0101u, 0x0100u, 0, 0, 0, 0, 0), 48u, 1, 1);
+    local_add(work_a, A(0xFD01u, 0x0101u, 0x0100u, 0, 0, 0, 0, 0), 64u, 0, 1);
+    local_add(work_a, A(0xFC01u, 0x0101u, 0x0100u, 0, 0, 0, 0, 0), 48u, 1, 0);
+    local_add(work_a, A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 0), 64u, 0, 0);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(rows, IDEMIP_IP6_SELECT_IO(work_a)->policies, "a prefix to ignore took a row");
+    local_is(work_a, A(0xFD01u, 0x0101u, 0x0100u, 0, 0, 0, 0, 1u), 0, "a route of /39 is too short");
+
+    local_add(work_a, A(0xFD01u, 0x0101u, 0x0100u, 0, 0, 0, 0, 0), 40u, 1, 0);
+    local_is(work_a, A(0xFD01u, 0x0101u, 0x01FFu, 0, 0, 0, 0, 1u), 1, "a route of /40 covers 256 of /48");
+    local_is(work_a, A(0xFD01u, 0x0101u, 0x0200u, 0, 0, 0, 0, 1u), 0, "the next /40 is not local");
+
+    // The octets past the prefix are not read, and a PIO is a /48 whatever length it has.
+    local_add(work_a, A(0xFD02u, 0x0202u, 0x0202u, 5u, 6u, 7u, 8u, 9u), 64u, 0, 0);
+    local_is(work_a, A(0xFD02u, 0x0202u, 0x0202u, 0xFFFFu, 0, 0, 0, 1u), 1, "a PIO is a /48");
+    local_add(work_a, A(0xFD03u, 0x0303u, 0x0303u, 0x0100u, 0, 0, 0, 0), 56u, 1, 0);
+    local_is(work_a, A(0xFD03u, 0x0303u, 0x0303u, 0x01FFu, 0, 0, 0, 1u), 1, "a route of /56 keeps its length");
+    local_is(work_a, A(0xFD03u, 0x0303u, 0x0303u, 0x0200u, 0, 0, 0, 1u), 0, "a route of /56 is not a /48");
+}
+
+// Rule 4 adds a PIO only when it is "not already in the node's known-local ULA list", and a repeat takes no row.
+void test_rfc10076_a_prefix_that_the_list_covers_takes_no_row(void)
+{
+    Ip6Select.clear(work_a);
+    const uint8_t rows = IDEMIP_IP6_SELECT_IO(work_a)->policies;
+    local_add(work_a, A(0xFD01u, 0x0101u, 0x0100u, 0, 0, 0, 0, 0), 40u, 1, 0);
+#if IDEMIP_ENABLE_IP6_KNOWN_LOCAL
+    TEST_ASSERT_NOT_EQUAL_UINT8(IDEMIP_IP6_SELECT_NONE, IDEMIP_IP6_SELECT_IO(work_a)->index);
+    TEST_ASSERT_EQUAL_UINT8(rows + 1u, IDEMIP_IP6_SELECT_IO(work_a)->policies);
+#endif
+    const uint8_t held = IDEMIP_IP6_SELECT_IO(work_a)->policies;
+    local_add(work_a, A(0xFD01u, 0x0101u, 0x0100u, 0, 0, 0, 0, 0), 40u, 1, 0);
+    local_add(work_a, A(0xFD01u, 0x0101u, 0x0177u, 0, 0, 0, 0, 0), 64u, 0, 0);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_SELECT_NONE, IDEMIP_IP6_SELECT_IO(work_a)->index);
+    TEST_ASSERT_EQUAL_UINT8(held, IDEMIP_IP6_SELECT_IO(work_a)->policies);
+    TEST_ASSERT_TRUE(held >= rows);
+}
+
+// A route of /56 does not cover its /48, so a PIO that comes after it adds the /48. The order of the options in an
+// advertisement must not change the answer.
+void test_rfc10076_a_prefix_after_a_longer_route_still_makes_a_48(void)
+{
+    Ip6Select.clear(work_a);
+    local_add(work_a, A(0xFD03u, 0x0303u, 0x0303u, 0x0100u, 0, 0, 0, 0), 56u, 1, 0);
+    local_add(work_a, A(0xFD03u, 0x0303u, 0x0303u, 0x0101u, 0, 0, 0, 0), 64u, 0, 0);
+    local_is(work_a, A(0xFD03u, 0x0303u, 0x0303u, 0xFFFFu, 0, 0, 0, 1u), 1, "the /56 route hid the /48");
+}
+
+// "a mechanism SHOULD be supported to administratively toggle the behavior off and on", and it "MUST default to on".
+void test_rfc10076_the_administrator_can_turn_the_known_locals_off(void)
+{
+    IDEMIP_IP6_SELECT_IO(work_a)->known_local_off = EMBED_TRUE;
+    Ip6Select.clear(work_a);
+    const uint8_t rows = IDEMIP_IP6_SELECT_IO(work_a)->policies;
+    src(work_a, A(0xFD12u, 0x3456u, 0x789Au, 1u, 0, 0, 0, 2u));
+    local_add(work_a, A(0xFD02u, 0x0202u, 0x0202u, 0, 0, 0, 0, 0), 64u, 0, 0);
+    TEST_ASSERT_EQUAL_UINT8(rows, IDEMIP_IP6_SELECT_IO(work_a)->policies);
+    local_is(work_a, A(0xFD12u, 0x3456u, 0x789Au, 2u, 0, 0, 0, 1u), 0, "the switch is off");
+    IDEMIP_IP6_SELECT_IO(work_a)->known_local_off = EMBED_FALSE;
+    local_is(work_a, A(0xFD12u, 0x3456u, 0x789Au, 2u, 0, 0, 0, 1u), 1, "the switch is on again");
+}
+
+// What no retry mends is ERR: no prefix, a length past an address, a table before clear, and a table with no row left.
+void test_rfc10076_the_entry_refuses_what_no_retry_mends(void)
+{
+    Ip6SelectIo *const io = IDEMIP_IP6_SELECT_IO(work_a);
+    io->local_args = (Ip6SelectLocalArgs){.prefix = A(0xFD01u, 1u, 1u, 0, 0, 0, 0, 0), .prefix_len = 48u, .route = 1};
+    Ip6Select.known_local_add(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no clear came first");
+    Ip6Select.clear(work_a);
+    io->local_args.prefix = NULL;
+    Ip6Select.known_local_add(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+    io->local_args.prefix = A(0xFD01u, 1u, 1u, 0, 0, 0, 0, 0);
+    io->local_args.prefix_len = 129u;
+    Ip6Select.known_local_add(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+
+    io->local_args.prefix_len = 48u;
+    for (uint16_t i = 0u; i <= IDEMIP_IP6_SELECT_POLICIES; i++)
+    {
+        pool_n = 0;
+        io->local_args.prefix = A(0xFD01u, 1u, i, 0, 0, 0, 0, 0);
+        Ip6Select.known_local_add(work_a);
+    }
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a full table took a row");
+}
+
+// RFC 10076 sec 5.3, its example: host A has ULA1::1 and GUA1:1::1, and routes make ULA1::/48 and ULA2::/48
+// known-local. Host B has ULA2::1 and GUA1:2::1, and "ULA1::1 - ULA2::1 wins because of matching labels (both 14) and
+// higher precedence than GUA (45 vs. 40)". Host C has ULA3::1, which is not known-local, and GUA2:1::1, and "host A
+// would use the GUA address pair".
+void test_rfc10076_sec5_3_known_local_ula_over_gua(void)
+{
+#if IDEMIP_ENABLE_IP6_KNOWN_LOCAL
+    const uint8_t *const ula1 = A(0xFD01u, 0x1111u, 0x1111u, 0, 0, 0, 0, 1u);
+    const uint8_t *const gua1 = A(0x2001u, 0x0DB8u, 1u, 1u, 0, 0, 0, 1u);
+    const uint8_t *const ula2 = A(0xFD02u, 0x2222u, 0x2222u, 0, 0, 0, 0, 1u);
+    const uint8_t *const gua1_b = A(0x2001u, 0x0DB8u, 1u, 2u, 0, 0, 0, 1u);
+    const uint8_t *const ula3 = A(0xFD03u, 0x3333u, 0x3333u, 0, 0, 0, 0, 1u);
+    const uint8_t *const gua2 = A(0x2001u, 0x0DB8u, 2u, 1u, 0, 0, 0, 1u);
+    for (int host = 0; host < 2; host++)
+    {
+        Ip6Select.clear(work_a);
+        src(work_a, gua1);
+        src(work_a, ula1);
+        local_add(work_a, ula1, 48u, 1, 0);
+        local_add(work_a, ula2, 48u, 1, 0);
+        dst(work_a, host == 0 ? gua1_b : ula3);
+        dst(work_a, host == 0 ? ula2 : gua2);
+        Ip6Select.dest_sort(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_SELECT_IO(work_a)->status);
+        sorted_is(work_a, 0u, host == 0 ? ula2 : gua2, host == 0 ? ula1 : gua1);
+        sorted_is(work_a, 1u, host == 0 ? gua1_b : ula3, NULL);
+    }
+#endif
+}
+
+// RFC 10076 sec 5.4: "known-local ULA-ULA address pairs will be chosen over IPv4-IPv4 pairs". sec 5.5: "an IPv4 source
+// and destination will be preferred over an IPv6 ULA source and an IPv6 GUA destination address".
+void test_rfc10076_sec5_4_and_5_5_ula_against_ipv4(void)
+{
+    const uint8_t *const ula = A(0xFD01u, 0x1111u, 0x1111u, 0, 0, 0, 0, 1u);
+    const uint8_t *const ula_peer = A(0xFD01u, 0x1111u, 0x1111u, 7u, 0, 0, 0, 1u);
+    const uint8_t *const gua_peer = A(0x2001u, 0x0DB8u, 1u, 2u, 0, 0, 0, 1u);
+    const uint8_t *const v4 = V4(192u, 0u, 2u, 1u);
+    const uint8_t *const v4_peer = V4(198u, 51u, 100u, 121u);
+    for (int gua = 0; gua < 2; gua++)
+    {
+        Ip6Select.clear(work_a);
+        src(work_a, ula);
+        src(work_a, v4);
+        dst(work_a, gua ? gua_peer : v4_peer);
+        dst(work_a, gua ? v4_peer : ula_peer);
+        Ip6Select.dest_sort(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_SELECT_IO(work_a)->status);
+        sorted_is(work_a, 0u, gua ? v4_peer : ula_peer, gua ? v4 : ula);
+    }
 }
 
 // Nothing here defers, so no entry ever reports BUSY on a well-formed call.

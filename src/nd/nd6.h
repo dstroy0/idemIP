@@ -538,7 +538,7 @@ typedef struct
  * @var Nd6Ns::router_prefix_find whether the router at prefix_args.router advertised a prefix which
  *                              holds the address at prefix_args.prefix, in @ref Nd6Io::advertised.
  *                              RFC 6724 sec 5 Rule 5.5 asks this of each candidate source, and RFC
- *                              8028 sec 3.3 says the rule "SHOULD be implemented". A build without
+ *                              10076 sec 3.2 makes the rule "a requirement for all nodes". A build without
  *                              IDEMIP_ENABLE_ND6_SOURCE_ROUTER keeps no record, so it answers FALSE.
  * @var Nd6Ns::pending_push    hold a frame awaiting resolution (sec 7.2.2). A full table with a
  *                              frame already queued on that neighbor replaces the oldest and hands

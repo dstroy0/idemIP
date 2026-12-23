@@ -175,6 +175,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_TCP_RCV_SWS`         | ON      | Silly window syndrome avoidance in the receiver (RFC 9293 sec 3.8.6.2.2)                                                                                                                                  |
 | `IDEMIP_ENABLE_IP4_SOURCE_ROUTE`    | ON      | The source route options of the Internet Protocol (RFC 791 sec 3.1), with the return routes of RFC 1122 sec 3.2.1.8 and RFC 9293 sec 3.9.2.1                                                              |
 | `IDEMIP_ENABLE_IP4_FORWARD_OPTIONS` | ON      | The source routes, Record Route and Internet Timestamp of a forwarded datagram, by Requirements for IP Version 4 Routers (RFC 1812 sec 5.3.13)                                                            |
+| `IDEMIP_ENABLE_IP6_KNOWN_LOCAL`     | ON      | Prioritizing Known-Local IPv6 ULAs Through Address Selection Policy (RFC 10076 sec 3.3)                                                                                                                   |
 
 A build with no compile definitions gives the values in a header, `idemip_capabilities.h`, on its
 include path. The Arduino IDE builds a library that way. `idemip_config.h` reads the header before
@@ -221,7 +222,7 @@ Client Fully Qualified Domain Name (FQDN) Option (RFC 4702), the DHCP reconfigur
 (RFC 8925).
 
 **IPv6.** The header and its extension chain (RFC 8200 sec 3), addresses (RFC 4291 sec 2) with the
-zones of RFC 4007, default address selection (RFC 6724), forwarding, fragmentation and reassembly
+zones of RFC 4007, default address selection (RFC 6724, with the policy table and the known-local ULAs of RFC 10076), forwarding, fragmentation and reassembly
 (RFC 8200 sec 4.5) with Processing of IPv6 "Atomic" Fragments (RFC 6946), Implications of Oversized
 IPv6 Header Chains (RFC 7112) and Generation of IPv6 Atomic Fragments Considered Harmful (RFC 8021),
 Path MTU Discovery (RFC 8201), IPv6 over Ethernet (RFC 2464), ICMPv6 (RFC 4443)

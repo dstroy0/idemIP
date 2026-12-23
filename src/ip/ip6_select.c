@@ -34,8 +34,9 @@ typedef struct
     embed_bool home;
     embed_bool care_of;
     embed_bool next_hop;
+    embed_bool snac;
     embed_bool used;
-    uint8_t pad[5];
+    uint8_t pad[4];
 } Ip6SelectSource;
 
 // One destination of the list sec 6 sorts, with the candidate index sec 6 writes Source(D) as.
@@ -136,8 +137,11 @@ EMBED_STATIC_ASSERT((1u << IDEMIP_IP6_SELECT_SOURCE_ENTRY_SHIFT) >= IDEMIP_ALIGN
 #define IP6_SELECT_V4_LINK_LOCAL_1 254u
 #define IP6_SELECT_V4_LOOPBACK_0 127u
 
-// The default policy table, exactly the nine rows RFC 6724 sec 2.1 prints. Immutable, so it lives in
-// rodata and no borrow holds a second copy of it.
+// The first octet of fd00::/8, the locally assigned unique local addresses of RFC 4193 sec 3.1.
+#define IP6_SELECT_ULA_PREFIX 0xFDu
+
+// The default policy table: the nine rows of RFC 6724 sec 2.1, with the values that RFC 10076 sec 3.1 gives
+// them. The table is immutable, so it lives in rodata and no borrow holds a second copy of it.
 typedef struct
 {
     uint8_t prefix[IDEMIP_IP6_ADDR_LEN];
@@ -149,10 +153,10 @@ typedef struct
 static const Ip6SelectDefaultRow ip6_select_default_policy[IDEMIP_IP6_SELECT_DEFAULT_POLICIES] = {
     {{0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u}, 128u, 50u, 0u}, // ::1/128
     {{0u}, 0u, 40u, 1u},                                                               // ::/0
-    {{0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0xFFu, 0xFFu}, 96u, 35u, 4u},            // ::ffff:0:0/96
-    {{0x20u, 0x02u}, 16u, 30u, 2u},                                                    // 2002::/16
+    {{0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0xFFu, 0xFFu}, 96u, 20u, 4u},            // ::ffff:0:0/96
+    {{0x20u, 0x02u}, 16u, 5u, 2u},                                                     // 2002::/16
     {{0x20u, 0x01u}, 32u, 5u, 5u},                                                     // 2001::/32
-    {{0xFCu}, 7u, 3u, 13u},                                                            // fc00::/7
+    {{0xFCu}, 7u, 30u, 13u},                                                           // fc00::/7
     {{0u}, 96u, 1u, 3u},                                                               // ::/96
     {{0xFEu, 0xC0u}, 10u, 1u, 11u},                                                    // fec0::/10
     {{0x3Fu, 0xFEu}, 16u, 1u, 12u},                                                    // 3ffe::/16
@@ -259,27 +263,85 @@ static uint8_t ip6_select_policy_find(uint8_t *work, const uint8_t *addr, uint32
     return best;
 }
 
-// Precedence(A) of sec 2.1, and zero where no row matches.
-//
-// The no-row half is not measured, here and at Label(A) below and at the policy_lookup entry: clear
-// installs the sec 2.1 table, whose last row is ::/0 with "a longest-matching-prefix lookup" that
-// matches every address, and no entry removes a row. It is written because the table is the
-// caller's - sec 2.1 says an implementation "SHOULD support" configuring it, and a table configured
-// down to nothing would leave every lookup here.
-static uint8_t ip6_select_precedence(uint8_t *work, const uint8_t *addr, uint32_t zone)
+#if IDEMIP_ENABLE_IP6_KNOWN_LOCAL
+// RFC 4193 sec 3.1 sets the L bit of a prefix that is locally assigned, which is fd00::/8. RFC 10076 sec 3.3 takes a
+// known-local prefix from there alone.
+static embed_bool ip6_select_is_ula(const uint8_t *addr)
 {
-    uint8_t row = ip6_select_policy_find(work, addr, zone);
-    return (row == IDEMIP_IP6_SELECT_NONE) ? 0u : IP6_SELECT_POLICY_AT(work, row)->precedence; // GCOVR_EXCL_BR_LINE
+    return (addr[0] == IP6_SELECT_ULA_PREFIX) ? EMBED_TRUE : EMBED_FALSE;
 }
 
-// Label(A) of sec 2.1. A row that matches nothing carries a label no row's label equals, so the two
-// Rule 6 and Rule 5 comparisons that match labels never call an unlabeled pair equal.
+// RFC 10076 sec 3.3 rule 5: whether a candidate source makes the /48 of the address known-local.
+static embed_bool ip6_select_local_source(uint8_t *work, const uint8_t *addr)
+{
+    if (IP6_SELECT_IO(work)->known_local_off || !ip6_select_is_ula(addr))
+    {
+        return EMBED_FALSE;
+    }
+    const uint8_t count = IP6_SELECT_CTX(work)->sources;
+    for (uint8_t i = 0u; i < count; i++)
+    {
+        const Ip6SelectSource *src = IP6_SELECT_SOURCE_AT(work, i);
+        if (!src->snac && idemip_ip6_addr_prefix_eq(addr, src->addr, IDEMIP_IP6_SELECT_LOCAL_LEN))
+        {
+            return EMBED_TRUE;
+        }
+    }
+    return EMBED_FALSE;
+}
+#endif
+
+// What the sec 2.1 table gives an address: Precedence(A), Label(A), and the row and the length that they are from.
+typedef struct
+{
+    uint8_t row;
+    uint8_t prefix_len;
+    uint8_t precedence;
+    uint8_t label;
+    embed_bool found;
+} Ip6SelectRank;
+
+// The longest match of the table and of the known-local prefixes that the candidate sources make. With no match the
+// precedence is zero, and the label is one that no row has, so that no comparison finds two such labels equal.
+//
+// The no-row half is not measured: clear installs a ::/0 row, which matches every address, and no entry removes a row.
+// It is written because sec 2.1 lets the caller configure the table.
+static Ip6SelectRank ip6_select_rank(uint8_t *work, const uint8_t *addr, uint32_t zone)
+{
+    Ip6SelectRank rank = {.row = IDEMIP_IP6_SELECT_NONE, .label = IDEMIP_IP6_SELECT_NONE};
+    const uint8_t row = ip6_select_policy_find(work, addr, zone);
+    if (row != IDEMIP_IP6_SELECT_NONE) // GCOVR_EXCL_BR_LINE
+    {
+        const Ip6SelectPolicy *p = IP6_SELECT_POLICY_AT(work, row);
+        rank = (Ip6SelectRank){.row = row,
+                               .prefix_len = p->prefix_len,
+                               .precedence = p->precedence,
+                               .label = p->label,
+                               .found = EMBED_TRUE};
+    }
+#if IDEMIP_ENABLE_IP6_KNOWN_LOCAL
+    if (rank.prefix_len < IDEMIP_IP6_SELECT_LOCAL_LEN && ip6_select_local_source(work, addr))
+    {
+        rank = (Ip6SelectRank){.row = IDEMIP_IP6_SELECT_NONE,
+                               .prefix_len = IDEMIP_IP6_SELECT_LOCAL_LEN,
+                               .precedence = IDEMIP_IP6_SELECT_LOCAL_PRECEDENCE,
+                               .label = IDEMIP_IP6_SELECT_LOCAL_LABEL,
+                               .found = EMBED_TRUE};
+    }
+#endif
+    return rank;
+}
+
+// Precedence(A) of sec 2.1.
+static uint8_t ip6_select_precedence(uint8_t *work, const uint8_t *addr, uint32_t zone)
+{
+    return ip6_select_rank(work, addr, zone).precedence;
+}
+
+// Label(A) of sec 2.1.
 static uint8_t ip6_select_label(uint8_t *work, const uint8_t *addr, uint32_t zone)
 {
-    uint8_t row = ip6_select_policy_find(work, addr, zone);
-    // Not measured, for the reason written at Precedence(A) above.
-    return (row == IDEMIP_IP6_SELECT_NONE) ? IDEMIP_IP6_SELECT_NONE                  // GCOVR_EXCL_BR_LINE
-                                           : IP6_SELECT_POLICY_AT(work, row)->label; // GCOVR_EXCL_BR_LINE
+    return ip6_select_rank(work, addr, zone).label;
 }
 
 // RFC 4007 sec 5 re-uses a non-global address in different zones, so two equal addresses name the
@@ -424,9 +486,9 @@ static int ip6_select_cmp_source(uint8_t *work, uint8_t ia, uint8_t ib, const ui
     }
 
     // Rule 5.5: "If SA or SA's prefix is assigned by the selected next-hop that will be used to send
-    // to D and SB or SB's prefix is assigned by a different next-hop, then prefer SA." The RFC notes
-    // it "is only applicable to implementations that track this information", which is why the flag
-    // arrives with the candidate rather than being derived.
+    // to D and SB or SB's prefix is assigned by a different next-hop, then prefer SA." RFC 10076 sec 3.2
+    // makes this rule "a requirement for all nodes". The flag comes with the candidate, since the table of the
+    // routers and their prefixes is in nd6 (RFC 8028 sec 3.1).
     *rule = IDEMIP_IP6_SELECT_RULE_5_5;
     if (sa->next_hop != sb->next_hop)
     {
@@ -686,30 +748,17 @@ void idemip_ip6_select_clear(uint8_t *work)
     io->sorted = EMBED_FALSE;
 }
 
-// A row whose prefix and length already sit in the table is overwritten, so a caller reconfigures
-// one of sec 2.1's defaults rather than adding a second row that shadows it. A table with no free
-// row is ERR: nothing frees one on a later tick, so the same call would fail the same way.
-void idemip_ip6_select_policy_set(uint8_t *work)
+// Puts one row in the table, over the row with the same prefix, length and zone if there is one. It returns the row, or
+// IDEMIP_IP6_SELECT_NONE with no row left.
+static uint8_t ip6_select_row_put(uint8_t *work, const Ip6SelectPolicyArgs *a)
 {
-    if (!work)
-    {
-        return;
-    }
-    Ip6SelectIo *io = IP6_SELECT_IO(work);
     Ip6SelectCtx *ctx = IP6_SELECT_CTX(work);
-    io->status = IDEMIP_ERR;
-    io->index = IDEMIP_IP6_SELECT_NONE;
-    const uint8_t *prefix = io->policy_args.prefix;
-    if (!ctx->ready || prefix == NULL || io->policy_args.prefix_len > IDEMIP_IP6_ADDR_BITS)
-    {
-        return;
-    }
     uint8_t slot = IDEMIP_IP6_SELECT_NONE;
     for (uint8_t i = 0u; i < IP6_SELECT_POLICIES; i++)
     {
         const Ip6SelectPolicy *row = IP6_SELECT_POLICY_AT(work, i);
-        if (row->used && row->prefix_len == io->policy_args.prefix_len && row->zone == io->policy_args.zone &&
-            idemip_bytes_eq(row->prefix, prefix, IDEMIP_IP6_ADDR_LEN))
+        if (row->used && row->prefix_len == a->prefix_len && row->zone == a->zone &&
+            idemip_bytes_eq(row->prefix, a->prefix, IDEMIP_IP6_ADDR_LEN))
         {
             slot = i;
             break;
@@ -721,22 +770,94 @@ void idemip_ip6_select_policy_set(uint8_t *work)
     }
     if (slot == IDEMIP_IP6_SELECT_NONE)
     {
-        return;
+        return slot;
     }
     Ip6SelectPolicy *row = IP6_SELECT_POLICY_AT(work, slot);
     if (!row->used)
     {
         ctx->policies = (uint8_t)(ctx->policies + 1u);
     }
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = row->prefix, .at = prefix, .size = IDEMIP_IP6_ADDR_LEN);
-    row->zone = io->policy_args.zone;
-    row->prefix_len = io->policy_args.prefix_len;
-    row->precedence = io->policy_args.precedence;
-    row->label = io->policy_args.label;
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = row->prefix, .at = a->prefix, .size = IDEMIP_IP6_ADDR_LEN);
+    row->zone = a->zone;
+    row->prefix_len = a->prefix_len;
+    row->precedence = a->precedence;
+    row->label = a->label;
     row->used = EMBED_TRUE;
-    io->index = slot;
-    io->policies = ctx->policies;
-    io->status = IDEMIP_OK;
+    IP6_SELECT_IO(work)->policies = ctx->policies;
+    return slot;
+}
+
+// A row whose prefix and length already sit in the table is overwritten, so a caller reconfigures
+// one of sec 2.1's defaults rather than adding a second row that shadows it. A table with no free
+// row is ERR: nothing frees one on a later tick, so the same call would fail the same way.
+void idemip_ip6_select_policy_set(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip6SelectIo *io = IP6_SELECT_IO(work);
+    io->status = IDEMIP_ERR;
+    io->index = IDEMIP_IP6_SELECT_NONE;
+    if (!IP6_SELECT_CTX(work)->ready || io->policy_args.prefix == NULL ||
+        io->policy_args.prefix_len > IDEMIP_IP6_ADDR_BITS)
+    {
+        return;
+    }
+    io->index = ip6_select_row_put(work, &io->policy_args);
+    if (io->index != IDEMIP_IP6_SELECT_NONE)
+    {
+        io->status = IDEMIP_OK;
+    }
+}
+
+// RFC 10076 sec 3.3. Rule 1 ignores what a SNAC router advertised. Rule 3 takes a route of /40 or longer, and "RIOs for
+// shorter prefixes MUST NOT be used". Rules 4 and 5 take the /48 of another prefix or of an address, when it is "not
+// already in the node's known-local ULA list". The order of the calls has no effect on a lookup: two rows that cover
+// one address have the same precedence and the same label. A full table is ERR, as for policy_set.
+void idemip_ip6_select_known_local_add(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip6SelectIo *io = IP6_SELECT_IO(work);
+    io->status = IDEMIP_ERR;
+    io->index = IDEMIP_IP6_SELECT_NONE;
+#if IDEMIP_ENABLE_IP6_KNOWN_LOCAL
+    const Ip6SelectLocalArgs *a = &io->local_args;
+    if (!IP6_SELECT_CTX(work)->ready || a->prefix == NULL || a->prefix_len > IDEMIP_IP6_ADDR_BITS)
+    {
+        return;
+    }
+    const uint8_t len = a->route ? a->prefix_len : (uint8_t)IDEMIP_IP6_SELECT_LOCAL_LEN;
+    if (io->known_local_off || a->snac || !ip6_select_is_ula(a->prefix) || len < IDEMIP_IP6_SELECT_LOCAL_ROUTE_MIN)
+    {
+        io->status = IDEMIP_OK;
+        return;
+    }
+    const uint8_t held = ip6_select_policy_find(work, a->prefix, IDEMIP_IP6_ZONE_DEFAULT);
+    // Not measured where no row matches, for the reason written at ip6_select_rank.
+    if (held != IDEMIP_IP6_SELECT_NONE) // GCOVR_EXCL_BR_LINE
+    {
+        const Ip6SelectPolicy *row = IP6_SELECT_POLICY_AT(work, held);
+        if (row->label == IDEMIP_IP6_SELECT_LOCAL_LABEL && row->prefix_len <= len)
+        {
+            io->status = IDEMIP_OK;
+            return;
+        }
+    }
+    const Ip6SelectPolicyArgs row = {.prefix = a->prefix,
+                                     .zone = IDEMIP_IP6_ZONE_DEFAULT,
+                                     .prefix_len = len,
+                                     .precedence = IDEMIP_IP6_SELECT_LOCAL_PRECEDENCE,
+                                     .label = IDEMIP_IP6_SELECT_LOCAL_LABEL};
+    io->index = ip6_select_row_put(work, &row);
+    if (io->index != IDEMIP_IP6_SELECT_NONE)
+    {
+        io->status = IDEMIP_OK;
+    }
+#endif
 }
 
 void idemip_ip6_select_policy_lookup(uint8_t *work)
@@ -757,18 +878,12 @@ void idemip_ip6_select_policy_lookup(uint8_t *work)
     {
         return;
     }
-    uint8_t row = ip6_select_policy_find(work, addr, io->query_args.zone);
-    // Not measured, for the reason written at Precedence(A): the sec 2.1 table clear installs ends in
-    // a ::/0 row, and there is no entry that takes a row out of it.
-    if (row != IDEMIP_IP6_SELECT_NONE) // GCOVR_EXCL_BR_LINE
-    {
-        const Ip6SelectPolicy *p = IP6_SELECT_POLICY_AT(work, row);
-        io->found = EMBED_TRUE;
-        io->index = row;
-        io->precedence = p->precedence;
-        io->label = p->label;
-        io->prefix_len = p->prefix_len;
-    }
+    const Ip6SelectRank rank = ip6_select_rank(work, addr, io->query_args.zone);
+    io->found = rank.found;
+    io->index = rank.row;
+    io->precedence = rank.precedence;
+    io->label = rank.label;
+    io->prefix_len = rank.prefix_len;
     io->status = IDEMIP_OK;
 }
 
@@ -839,6 +954,7 @@ void idemip_ip6_select_source_add(uint8_t *work)
     src->home = io->source_args.home;
     src->care_of = io->source_args.care_of;
     src->next_hop = io->source_args.next_hop;
+    src->snac = io->source_args.snac;
     src->used = EMBED_TRUE;
     io->index = ctx->sources;
     ctx->sources = (uint8_t)(ctx->sources + 1u);

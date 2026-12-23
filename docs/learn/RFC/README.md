@@ -49,7 +49,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 
 ## The documents
 
-190 documents.
+192 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -243,3 +243,5 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [9777](rfc9777.txt) | Multicast Listener Discovery Version 2 (MLDv2) for IPv6 |
 | [9915](rfc9915.txt) | Dynamic Host Configuration Protocol for IPv6 (DHCPv6) |
 | [9937](rfc9937.txt) | Proportional Rate Reduction (PRR) |
+| [10075](rfc10075.txt) | The SNAC Router Flag in ICMPv6 Router Advertisement Messages |
+| [10076](rfc10076.txt) | Prioritizing Known-Local IPv6 ULAs Through Address Selection Policy |
