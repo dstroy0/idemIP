@@ -383,7 +383,7 @@ static uint32_t nd6_draw_solicit_delay(uint32_t rand_word)
 
 #if IDEMIP_ENABLE_ND6_RS_RETRANSMIT
 // RFC 7559 sec 2 retransmits by "the exponential backoff algorithm for retransmits that is described
-// in Section 14 of [RFC3315]", which RFC 8415 sec 15 carries on. RAND is "a random number chosen with
+// in Section 14 of [RFC3315]", which RFC 9915 sec 15 carries on. RAND is "a random number chosen with
 // a uniform distribution between -0.1 and +0.1". One RAND term is @p base plus or minus a fraction of
 // a tenth of @p span. The top 31 bits of rand give the fraction, and the low bit gives the side. Each
 // call has span at most base, so the minus side stays above zero.
@@ -394,7 +394,7 @@ static uint32_t nd6_rand_term(uint32_t base_ms, uint32_t span_ms, uint32_t rand_
     return ((rand_word & 1u) != 0u) ? (base_ms + mag) : (base_ms - mag);
 }
 
-// RFC 8415 sec 15: "RT for the first message transmission is based on IRT: RT = IRT + RAND*IRT", and
+// RFC 9915 sec 15: "RT for the first message transmission is based on IRT: RT = IRT + RAND*IRT", and
 // each later RT is "2*RTprev + RAND*RTprev", then "if (RT > MRT) RT = MRT + RAND*MRT". RFC 7559 sec 2
 // gives IRT as 4 seconds, in line with RTR_SOLICITATION_INTERVAL, and MRT as 3600 seconds.
 static uint32_t nd6_solicit_rt(uint32_t prev_ms, uint32_t rand_word)
@@ -414,7 +414,7 @@ static uint32_t nd6_solicit_rt(uint32_t prev_ms, uint32_t rand_word)
 
 // RTprev is at most MRT plus a tenth, so 2*RTprev plus a tenth of RTprev must fit a deadline.
 EMBED_STATIC_ASSERT((uint64_t)IDEMIP_ND6_RS_MAX_RT_MS * 11u * 21u <= (uint64_t)ND6_DEADLINE_MAX_MS * 100u,
-                    "IDEMIP_ND6_RS_MAX_RT_MS is too large for the RFC 8415 sec 15 RT to fit a deadline");
+                    "IDEMIP_ND6_RS_MAX_RT_MS is too large for the RFC 9915 sec 15 RT to fit a deadline");
 EMBED_STATIC_ASSERT(IDEMIP_ND6_RS_MAX_RT_MS >= IDEMIP_ND6_RTR_SOLICITATION_INTERVAL_MS,
                     "IDEMIP_ND6_RS_MAX_RT_MS is below IRT, RTR_SOLICITATION_INTERVAL");
 #endif

@@ -3593,7 +3593,7 @@ void test_router_solicitations_back_off_to_the_mrt_and_go_on(void)
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_ND6_RS_MAX_RT_MS, rt);
 }
 
-// RFC 8415 sec 15: RAND is "a random number chosen with a uniform distribution between -0.1 and +0.1".
+// RFC 9915 sec 15: RAND is "a random number chosen with a uniform distribution between -0.1 and +0.1".
 // The tick's random word, turned by half its width, gives the side in its low bit and the fraction
 // in the rest.
 void test_the_router_solicitation_rt_takes_a_rand_term_either_side(void)

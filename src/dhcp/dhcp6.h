@@ -3,14 +3,14 @@
 
 /**
  * @file dhcp6.h
- * @brief The RFC 8415 client: the sec 18.2 exchanges, the sec 21.4 IA_NA, and the server's DUID.
+ * @brief The RFC 9915 client: the sec 18.2 exchanges, the sec 21.4 IA_NA, and the server's DUID.
  *
  * The message octets are never in this borrow. An arriving message is read where the engine left
  * it, and an outgoing one is built into the buffer the caller claimed, so what lives here is the
  * exchange state, the sec 8 transaction-id, the sec 21.4 T1 and T2, the sec 21.6 address with its
  * lifetimes, and the sec 11.1 DUID of the server the lease came from.
  *
- * The randomness RFC 8415 sec 16.1 requires of the transaction-id and sec 15 requires of RAND
+ * The randomness RFC 9915 sec 16.1 requires of the transaction-id and sec 15 requires of RAND
  * arrives as an operand, so an entry stays a function of the borrow alone.
  */
 
@@ -25,7 +25,7 @@
 EMBED_BEGIN_DECLS
 
 // ---------------------------------------------------------------------------
-// The message on the wire (RFC 8415 sec 8, Figure 2, and sec 21.1, Figure 12)
+// The message on the wire (RFC 9915 sec 8, Figure 2, and sec 21.1, Figure 12)
 // ---------------------------------------------------------------------------
 
 #define IDEMIP_DHCP6_MSG_OFF_TYPE 0u    ///< msg-type, a 1-octet field
@@ -44,14 +44,14 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DHCP6_OPT_HDR_LEN 4u  ///< option-code and option-len together
 
 /**
- * @brief The ports. RFC 8415 sec 7.2: "Clients listen for DHCP messages on UDP port 546.  Servers
- * and relay agents listen for DHCP messages on UDP port 547."
+ * @brief The ports. RFC 9915 sec 7.2: "Clients MUST listen for DHCP messages on UDP port 546. Servers
+ * and relay agents MUST listen for DHCP messages on UDP port 547."
  */
 #define IDEMIP_DHCP6_PORT_CLIENT 546u
 #define IDEMIP_DHCP6_PORT_SERVER 547u
 
 /**
- * @brief RFC 8415 sec 7.1: "All_DHCP_Relay_Agents_and_Servers (ff02::1:2)".
+ * @brief RFC 9915 sec 7.1: "All_DHCP_Relay_Agents_and_Servers (ff02::1:2)".
  *
  * The octets, as an initializer for a caller-placed or file-scope const array of
  * IDEMIP_IP6_ADDR_LEN.
@@ -59,17 +59,17 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DHCP6_ALL_RELAY_AGENTS_AND_SERVERS                                                                      \
     {0xffu, 0x02u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0x01u, 0u, 0x02u}
 
-/** @brief RFC 8415 sec 7.1: "All_DHCP_Servers (ff05::1:3)". */
+/** @brief RFC 9915 sec 7.1: "All_DHCP_Servers (ff05::1:3)". */
 #define IDEMIP_DHCP6_ALL_SERVERS {0xffu, 0x05u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0x01u, 0u, 0x03u}
 
 /**
- * @brief RFC 8415 sec 7.7: "The value 0xffffffff is taken to mean 'infinity' when used as a lifetime
+ * @brief RFC 9915 sec 7.7: "The value 0xffffffff is taken to mean 'infinity' when used as a lifetime
  * ... or a value for T1 or T2."
  */
 #define IDEMIP_DHCP6_INFINITY 0xFFFFFFFFu
 
 // ---------------------------------------------------------------------------
-// Options (RFC 8415 sec 21, RFC 3646)
+// Options (RFC 9915 sec 21, RFC 3646)
 // ---------------------------------------------------------------------------
 
 #define IDEMIP_DHCP6_OPT_CLIENTID 1u      ///< sec 21.2, the client's DUID
@@ -95,7 +95,7 @@ EMBED_BEGIN_DECLS
 /** @brief RFC 5908 sec 4.1, sec 4.2 and sec 4.3: the time source suboption codes. */
 #define IDEMIP_DHCP6_NTP_SRV_ADDR 1u   ///< sec 4.1, an IPv6 unicast address, 16 octets
 #define IDEMIP_DHCP6_NTP_MC_ADDR 2u    ///< sec 4.2, an IPv6 multicast group address, 16 octets
-#define IDEMIP_DHCP6_NTP_SRV_FQDN 3u   ///< sec 4.3, a name in the encoding of RFC 8415 sec 10
+#define IDEMIP_DHCP6_NTP_SRV_FQDN 3u   ///< sec 4.3, a name in the encoding of RFC 9915 sec 10
 #define IDEMIP_DHCP6_NTP_FQDN_MAX 255u ///< RFC 1035 sec 3.1, the octets of a whole name
 
 /** @brief Octets of the sec 21.9 elapsed-time, sec 21.13 status-code and sec 21.8 preference fields. */
@@ -112,7 +112,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DHCP6_PREF_IMMEDIATE 255u
 
 // ---------------------------------------------------------------------------
-// Transmission and retransmission parameters (RFC 8415 sec 7.6, Table 1)
+// Transmission and retransmission parameters (RFC 9915 sec 7.6, Table 1)
 // ---------------------------------------------------------------------------
 // Table 1 prints every timeout in seconds. Each is held here in milliseconds, so a deadline is the
 // millisecond clock plus one of these and no conversion divide exists (PLAN sec 5.2).
@@ -196,22 +196,21 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DHCP6_IAPREFIX_OFF_PREFIX 9u ///< IPv6-prefix
 #define IDEMIP_DHCP6_PREFIX_BITS_MAX 128u   ///< the longest prefix-length
 
-/** @brief The message types of RFC 8415 sec 7.3, "The numeric encoding for each message type". */
+/** @brief The message types of RFC 9915 sec 7.3, "The numeric encoding for each message type". */
 EMBED_ENUM_BYTE(IdemIpDhcp6MsgType, IDEMIP_DHCP6_SOLICIT = 1, IDEMIP_DHCP6_ADVERTISE = 2, IDEMIP_DHCP6_REQUEST = 3,
                 IDEMIP_DHCP6_CONFIRM = 4, IDEMIP_DHCP6_RENEW = 5, IDEMIP_DHCP6_REBIND = 6, IDEMIP_DHCP6_REPLY = 7,
                 IDEMIP_DHCP6_RELEASE = 8, IDEMIP_DHCP6_DECLINE = 9, IDEMIP_DHCP6_RECONFIGURE = 10,
                 IDEMIP_DHCP6_INFORMATION_REQUEST = 11, IDEMIP_DHCP6_RELAY_FORW = 12, IDEMIP_DHCP6_RELAY_REPL = 13, );
 
-/** @brief The status codes of RFC 8415 sec 21.13, Table 3. */
+/** @brief The status codes of RFC 9915 sec 21.13, Table 3. Code 5, UseMulticast, is obsolete. */
 EMBED_ENUM_BYTE(IdemIpDhcp6Status, IDEMIP_DHCP6_STATUS_SUCCESS = 0, IDEMIP_DHCP6_STATUS_UNSPEC_FAIL = 1,
                 IDEMIP_DHCP6_STATUS_NO_ADDRS_AVAIL = 2, IDEMIP_DHCP6_STATUS_NO_BINDING = 3,
-                IDEMIP_DHCP6_STATUS_NOT_ON_LINK = 4, IDEMIP_DHCP6_STATUS_USE_MULTICAST = 5,
-                IDEMIP_DHCP6_STATUS_NO_PREFIX_AVAIL = 6, );
+                IDEMIP_DHCP6_STATUS_NOT_ON_LINK = 4, IDEMIP_DHCP6_STATUS_NO_PREFIX_AVAIL = 6, );
 
 /**
  * @brief The exchange a client is in.
  *
- * RFC 8415 prints no state-transition diagram, so each state is named for the exchange the section
+ * RFC 9915 prints no state-transition diagram, so each state is named for the exchange the section
  * that governs it names: sec 18.2.1 Solicit, sec 18.2.2 Request, sec 18.2.3 Confirm, sec 18.2.4
  * Renew, sec 18.2.5 Rebind, sec 18.2.6 Information-request, sec 18.2.7 Release, sec 18.2.8 Decline.
  * BOUND is what sec 18.2.10.1 leaves a client in once a Reply assigns leases. A zeroed borrow is
@@ -277,7 +276,7 @@ typedef struct
     embed_bool anonymous;
 } IdemIpDhcp6Cfg;
 
-/** @brief The DUID types that RFC 7844 sec 4.3 takes: RFC 8415 sec 11.2 and sec 11.4. */
+/** @brief The DUID types that RFC 7844 sec 4.3 takes: RFC 9915 sec 11.2 and sec 11.4. */
 #define IDEMIP_DHCP6_DUID_TYPE_LLT 1u
 #define IDEMIP_DHCP6_DUID_TYPE_LL 3u
 
@@ -308,12 +307,15 @@ typedef struct
  * @var Dhcp6InputArgs::msg the message octets, IDEMIP_DHCP6_FIXED_LEN or more
  * @var Dhcp6InputArgs::len how many of them there are
  * @var Dhcp6InputArgs::src the IDEMIP_IP6_ADDR_LEN octet source address the packet carried
+ * @var Dhcp6InputArgs::multicast the Destination Address of the packet was a multicast address. RFC 9915 sec 16:
+ *                          "Clients SHOULD NOT accept multicast messages." Such a message is ERR.
  */
 typedef struct
 {
     const uint8_t *msg;
     size_t len;
     const uint8_t *src;
+    embed_bool multicast;
 } Dhcp6InputArgs;
 
 /**
@@ -343,7 +345,7 @@ typedef struct
 /**
  * @brief One RFC 5908 time source, in the caller's message octets.
  *
- * @var Dhcp6NtpSource::at    the suboption data: an address, or a name in RFC 8415 sec 10 encoding
+ * @var Dhcp6NtpSource::at    the suboption data: an address, or a name in RFC 9915 sec 10 encoding
  * @var Dhcp6NtpSource::len   octets at @ref Dhcp6NtpSource::at
  * @var Dhcp6NtpSource::kind  IDEMIP_DHCP6_NTP_SRV_ADDR, IDEMIP_DHCP6_NTP_MC_ADDR or
  *                            IDEMIP_DHCP6_NTP_SRV_FQDN
@@ -356,7 +358,7 @@ typedef struct
 } Dhcp6NtpSource;
 
 /**
- * @brief One delegated prefix, RFC 8415 sec 21.22.
+ * @brief One delegated prefix, RFC 9915 sec 21.22.
  *
  * The lifetimes are those of the message that gave them. Sec 18.2.10.1: the lifetimes of an address from the
  * prefix "MUST be no longer than the remaining preferred and valid lifetimes, respectively, for the delegated
@@ -409,6 +411,12 @@ typedef struct
  * @var Dhcp6Io::dns_count    servers in that option
  * @var Dhcp6Io::ntp          the RFC 5908 time sources, one for each valid instance of option 56
  * @var Dhcp6Io::ntp_count    sources in @ref Dhcp6Io::ntp, at most IDEMIP_DHCP6_NTP_MAX
+ * @var Dhcp6Io::configured   the last input took the configuration of a Reply, so @ref Dhcp6Io::dns and
+ *                            @ref Dhcp6Io::ntp are all of it. An option that a past Reply had and this one does not
+ *                            is then revoked. RFC 9915 sec 18.2.10.5: "the client SHOULD stop using the previously
+ *                            received configuration information", and it "MUST stop using the configured NTP
+ *                            server address". With this clear, the configuration that the caller holds stands: the
+ *                            Reply to a Confirm carries none.
  * @var Dhcp6Io::len          octets build wrote
  * @var Dhcp6Io::dst          where build's message goes, IDEMIP_IP6_ADDR_LEN octets
  * @var Dhcp6Io::dst_port     IDEMIP_DHCP6_PORT_SERVER
@@ -440,6 +448,7 @@ typedef struct
     Dhcp6NtpSource ntp[IDEMIP_DHCP6_NTP_MAX];
     uint8_t dns_count;
     uint8_t ntp_count;
+    embed_bool configured;
     size_t len;
     uint8_t dst[IDEMIP_IP6_ADDR_LEN];
     uint16_t dst_port;
@@ -471,7 +480,7 @@ typedef struct
 #define IDEMIP_DHCP6_IO(w) ((Dhcp6Io *)(void *)((w) + IDEMIP_DHCP6_OFF_IO))
 
 /**
- * @brief One RFC 8415 client.
+ * @brief One RFC 9915 client.
  *
  *   Dhcp6.clear(work);
  *   IDEMIP_DHCP6_IO(work)->bind_args.cfg = &my_cfg;
@@ -555,25 +564,25 @@ EMBED_TABLE_STORAGE Dhcp6Ns Dhcp6 EMBED_UNUSED = {.clear = idemip_dhcp6_clear,
                                                   .confirm = idemip_dhcp6_confirm,
                                                   .release = idemip_dhcp6_release,
                                                   .decline = idemip_dhcp6_decline};
-// The field chain of RFC 8415 sec 8, Figure 2, and sec 21.1, Figure 12.
+// The field chain of RFC 9915 sec 8, Figure 2, and sec 21.1, Figure 12.
 EMBED_STATIC_ASSERT(IDEMIP_DHCP6_MSG_OFF_XID + 3u == IDEMIP_DHCP6_MSG_OFF_OPTIONS,
-                    "transaction-id is three octets and the options follow it (RFC 8415 sec 8)");
+                    "transaction-id is three octets and the options follow it (RFC 9915 sec 8)");
 EMBED_STATIC_ASSERT(IDEMIP_DHCP6_OPT_OFF_LEN + 2u == IDEMIP_DHCP6_OPT_OFF_DATA &&
                         IDEMIP_DHCP6_OPT_OFF_DATA == IDEMIP_DHCP6_OPT_HDR_LEN,
-                    "option-code and option-len are two octets each (RFC 8415 sec 21.1)");
+                    "option-code and option-len are two octets each (RFC 9915 sec 21.1)");
 // sec 21.4: "option-len 12 + length of IA_NA-options field", and sec 21.6: "24 + length of
 // IAaddr-options field".
 EMBED_STATIC_ASSERT(IDEMIP_DHCP6_IA_NA_FIXED_LEN == 12u && IDEMIP_DHCP6_IAADDR_FIXED_LEN == 24u,
-                    "the IA_NA and IAADDR fixed parts are 12 and 24 octets (RFC 8415 sec 21.4, sec 21.6)");
+                    "the IA_NA and IAADDR fixed parts are 12 and 24 octets (RFC 9915 sec 21.4, sec 21.6)");
 EMBED_STATIC_ASSERT(IDEMIP_DHCP6_IAADDR_FIXED_LEN == IDEMIP_IP6_ADDR_LEN + 8u,
-                    "an IAADDR is one address and two 4-octet lifetimes (RFC 8415 sec 21.6)");
+                    "an IAADDR is one address and two 4-octet lifetimes (RFC 9915 sec 21.6)");
 EMBED_STATIC_ASSERT(IDEMIP_DHCP6_IAPREFIX_OFF_PREFIX + IDEMIP_IP6_ADDR_LEN == IDEMIP_DHCP6_IAPREFIX_FIXED_LEN,
-                    "an IAPREFIX is two 4-octet lifetimes, a length octet and a prefix (RFC 8415 sec 21.22)");
+                    "an IAPREFIX is two 4-octet lifetimes, a length octet and a prefix (RFC 9915 sec 21.22)");
 
 // sec 15 bounds RAND at a tenth either way, so the quantized magnitude stays under it: k at its
 // largest times ten is short of one whole 1 << IDEMIP_DHCP6_RAND_SHIFT.
 EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RAND_K_MAX * 10u < (1u << IDEMIP_DHCP6_RAND_SHIFT),
-                    "the quantized RAND magnitude must stay inside RFC 8415 sec 15's 0.1");
+                    "the quantized RAND magnitude must stay inside RFC 9915 sec 15's 0.1");
 // The reciprocal is the rounded-up 2^30/100, and the accumulated error over the whole elapsed-time
 // range stays under one unit, so the shift lands on floor(ms/100) exactly.
 EMBED_STATIC_ASSERT(IDEMIP_DHCP6_CS_RECIP == ((1u << IDEMIP_DHCP6_CS_SHIFT) / 100u) + 1u,

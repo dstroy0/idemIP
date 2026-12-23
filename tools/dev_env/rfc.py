@@ -16,7 +16,7 @@ fetched from the RFC Editor into .rfc-cache, which is ignored - so the tool need
 RFC the library actually cites, and CI can run the audit offline.
 
     python tools/dev_env/rfc.py 768                          the whole document
-    python tools/dev_env/rfc.py 8415 --section 18.2.10.1     one section, by its number
+    python tools/dev_env/rfc.py 9915 --section 18.2.10.1     one section, by its number
     python tools/dev_env/rfc.py 1122 --grep "Timestamp"      every line that matches, with context
     python tools/dev_env/rfc.py 1122 --quote "A host MAY implement Timestamp and Timestamp Reply"
     python tools/dev_env/rfc.py --find "each octet is a valid DHCP option code"
@@ -103,7 +103,7 @@ HEADER = re.compile(r"^RFC\s?\d+\s+.*\d{4}\s*$", re.M)
 # while". It is apparatus and not words - a comment quoting the sentence around it has quoted the
 # sentence - so it comes out with the page furniture. The bound keeps it to a marker: a bracket
 # holding twenty characters is a citation, one holding a paragraph is prose.
-# The parenthesised form of the same thing, which RFC 1122 and RFC 8415 use everywhere: "Destination
+# The parenthesised form of the same thing, which RFC 1122 and RFC 9915 use everywhere: "Destination
 # Unreachable (see Section 3.2.2.1)", "the Status Code option (see Section 21.13) returned by the
 # server". A comment quoting the sentence has quoted the sentence.
 # And RFC 9293's requirement labels, which it sets inside the sentence they name: "An application MUST
@@ -117,7 +117,7 @@ INLINE_REF = re.compile(
     re.I,
 )
 
-# "RFC 8415", "RFC1122", and the sec 18.2.10.1 form this tree writes beside them.
+# "RFC 9915", "RFC1122", and the sec 18.2.10.1 form this tree writes beside them.
 RFC_REF = re.compile(r"\bRFC\s?(\d{3,5})\b")
 
 # A quoted run long enough to be a sentence and not a field name. Matched against the block after it

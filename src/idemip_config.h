@@ -1597,13 +1597,33 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #define IDEMIP_DHCP4_COARSE_TIMER_MS 60000u
 #endif
 
-/** @brief The retransmission tick (RFC 8415 sec 15). */
+/** @brief The retransmission tick (RFC 9915 sec 15). */
 #ifndef IDEMIP_DHCP6_TIMER_MS
 #define IDEMIP_DHCP6_TIMER_MS 500u
 #endif
 
 /**
- * @brief Octets one held DUID spans (RFC 8415 sec 11.1).
+ * @brief The rate limit of the messages of a DHCPv6 client (RFC 9915 sec 14.1).
+ *
+ * "A DHCPv6 client MUST limit the rate of DHCP messages it transmits or retransmits." The section
+ * recommends a token bucket: "A transmission rate limit SHOULD be configurable. A possible default could be
+ * 20 messages in 20 seconds." The first value is the messages of a full bucket, and the second one is the
+ * milliseconds that give one message back. One client serves one interface, and the section has "the limit
+ * MUST be enforced on a per-interface basis".
+ */
+#ifndef IDEMIP_DHCP6_RATE_BUCKET
+#define IDEMIP_DHCP6_RATE_BUCKET 20u
+#endif
+#ifndef IDEMIP_DHCP6_RATE_TOKEN_MS
+#define IDEMIP_DHCP6_RATE_TOKEN_MS 1000u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RATE_BUCKET >= 1u && IDEMIP_DHCP6_RATE_BUCKET <= 1000u,
+                    "IDEMIP_DHCP6_RATE_BUCKET is outside 1 to 1000");
+EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RATE_TOKEN_MS >= 1u && IDEMIP_DHCP6_RATE_TOKEN_MS <= 1000000u,
+                    "IDEMIP_DHCP6_RATE_TOKEN_MS is outside 1 to 1000000");
+
+/**
+ * @brief Octets one held DUID spans (RFC 9915 sec 11.1).
  *
  * "The length of the DUID (not including the type code) is at least 1 octet and at most 128
  * octets", so 130 with the 2-octet type code. A client holds the server's, which arrives opaque.
@@ -1684,9 +1704,9 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 
 /**
- * @brief RFC 8415 prefix delegation: 1 on, 0 off.
+ * @brief RFC 9915 prefix delegation: 1 on, 0 off.
  *
- * RFC 8415 sec 18.2.1: the client uses "IA_PD options (see Section 21.21) to request prefix delegation."
+ * RFC 9915 sec 18.2.1: the client uses "IA_PD options (see Section 21.21) to request prefix delegation."
  * The interface asks for it in IdemIpDhcp6Cfg::prefix_delegation. With 0, the client sends no IA_PD
  * option and ignores one, and bind refuses a configuration that sets prefix_delegation.
  */
@@ -2806,7 +2826,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 #endif
 #define IDEMIP_DHCP4_BORROW (IDEMIP_DHCP4_CTX_BYTES)
 
-// --- dhcp6: RFC 8415, PER INTERFACE --------------------------------------------------------------
+// --- dhcp6: RFC 9915, PER INTERFACE --------------------------------------------------------------
 // The sec 18 state machine, the transaction id, the retry count and its sec 15 deadline, and the
 // sec 21.4 IA_NA with its IAID, T1, T2 and the sec 21.6 IAADDR address with its preferred and valid
 // lifetimes. The server's DUID gets its own region, being opaque and up to IDEMIP_DHCP6_DUID_MAX
@@ -2823,7 +2843,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
                     "IDEMIP_DHCP6_PD_MAX must be 1 to 64: a message carries each prefix, and a count is one octet");
 #ifndef IDEMIP_DHCP6_CTX_BYTES
 #define IDEMIP_DHCP6_CTX_BYTES                                                                                         \
-    (384u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) +                                                                      \
+    (400u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) +                                                                      \
      (IDEMIP_ENABLE_DHCP6_PD *                                                                                         \
       (32u + (72u * IDEMIP_DHCP6_PD_MAX) + (IDEMIP_ENABLE_DHCP6_PD_EXCLUDE * (16u + (32u * IDEMIP_DHCP6_PD_MAX))))))
 #endif
@@ -3197,8 +3217,8 @@ EMBED_STATIC_ASSERT(IDEMIP_DNS_NAME_MAX >= 256u, "IDEMIP_DNS_NAME_MAX is short o
 EMBED_STATIC_ASSERT((1u << IDEMIP_DNS_NAME_SHIFT) >= IDEMIP_DNS_NAME_MAX,
                     "the name region is narrower than IDEMIP_DNS_NAME_MAX: raise IDEMIP_DNS_NAME_SHIFT");
 
-// RFC 8415 sec 11.1: at most 128 octets, behind a 2-octet type code.
-EMBED_STATIC_ASSERT(IDEMIP_DHCP6_DUID_MAX >= 130u, "IDEMIP_DHCP6_DUID_MAX is short of RFC 8415 sec 11.1's 128 octets");
+// RFC 9915 sec 11.1: at most 128 octets, behind a 2-octet type code.
+EMBED_STATIC_ASSERT(IDEMIP_DHCP6_DUID_MAX >= 130u, "IDEMIP_DHCP6_DUID_MAX is short of RFC 9915 sec 11.1's 128 octets");
 
 // dhcp4 keeps one address of each list and one route at least.
 EMBED_STATIC_ASSERT((IDEMIP_DHCP4_DNS_MAX >= 1u) && (IDEMIP_DHCP4_NTP_MAX >= 1u) && (IDEMIP_DHCP4_ROUTE_MAX >= 1u),

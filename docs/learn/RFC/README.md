@@ -49,7 +49,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 
 ## The documents
 
-189 documents.
+190 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -241,4 +241,5 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [9438](rfc9438.txt) | CUBIC for Fast and Long-Distance Networks |
 | [9776](rfc9776.txt) | Internet Group Management Protocol, Version 3 |
 | [9777](rfc9777.txt) | Multicast Listener Discovery Version 2 (MLDv2) for IPv6 |
+| [9915](rfc9915.txt) | Dynamic Host Configuration Protocol for IPv6 (DHCPv6) |
 | [9937](rfc9937.txt) | Proportional Rate Reduction (PRR) |

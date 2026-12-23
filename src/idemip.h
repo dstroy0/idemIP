@@ -244,7 +244,7 @@
 #include "src/pmtu/pmtu4.h"             // RFC 1191
 
 // --- IPv6 ----------------------------------------------------------------------------------------
-#include "src/dhcp/dhcp6.h"      // RFC 8415
+#include "src/dhcp/dhcp6.h"      // RFC 9915
 #include "src/ethernet/ethip6.h" // RFC 2464
 #include "src/icmp/icmp6_in.h"   // RFC 4443 message path
 #include "src/icmp/icmpv6.h"     // RFC 4443 message format

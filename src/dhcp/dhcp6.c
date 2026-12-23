@@ -3,7 +3,7 @@
 
 /**
  * @file dhcp6.c
- * @brief The RFC 8415 client state, the server's DUID region, and the entries over both.
+ * @brief The RFC 9915 client state, the server's DUID region, and the entries over both.
  *
  * The context is this file's. Every entry is a function of the one pointer it is handed: the operand
  * block, the context and the DUID region are all regions of that borrow, at compile-time offsets, and
@@ -79,6 +79,7 @@ typedef struct
     uint32_t rt_ms;                   ///< sec 15 RT, the current retransmission timeout
     embed_stored_u64 retry_ms;        ///< when the message goes out again
     embed_stored_u64 started_ms;      ///< when the first message went out, which sec 21.9 elapsed-time counts from
+    embed_stored_u64 full_ms;         ///< when the sec 14.1 bucket is full again
     uint32_t max_rt_ms;               ///< the sec 21.24 or sec 21.25 MRT this client runs with
     uint32_t max_rt_seen_s;           ///< the first value this exchange carried, 0 when none has
     embed_bool max_rt_split;          ///< two of them disagreed, so sec 18.2.9 holds the default
@@ -89,13 +90,9 @@ typedef struct
 #endif
 } Dhcp6Ctx;
 
-// No record of where the server answered from, which this held for three writes and no read. A
-// client identifies its server by the sec 11.1 DUID, which server_duid_len and the DUID region hold
-// and which every Request, Renew and Release puts back in a sec 21.3 Server Identifier option. It
-// does not identify it by address: sec 21.12 has the server send the Server Unicast option "to
-// indicate to the client that it is allowed to unicast messages to the server", and this client
-// neither asks for nor parses that option, so every message it sends goes to
-// All_DHCP_Relay_Agents_and_Servers whatever the last reply's Source Address was.
+// The context holds no address of the server. A client identifies its server by the sec 11.1 DUID, which
+// each Request, Renew and Release has in its Server Identifier option. RFC 9915 sec 21.12 makes the Server
+// Unicast option obsolete, so each message goes to All_DHCP_Relay_Agents_and_Servers.
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
@@ -238,7 +235,7 @@ static embed_bool dhcp6_reached(IdemIpMs now, IdemIpMs deadline)
     return (now >= deadline) ? EMBED_TRUE : EMBED_FALSE;
 }
 
-// RFC 8415 sec 7.1: "All_DHCP_Relay_Agents_and_Servers (ff02::1:2)".
+// RFC 9915 sec 7.1: "All_DHCP_Relay_Agents_and_Servers (ff02::1:2)".
 static void dhcp6_all_agents(uint8_t *dst)
 {
     mmgr_buf_zero(dst, IDEMIP_IP6_ADDR_LEN);
@@ -273,9 +270,9 @@ static uint8_t dhcp6_msg_for(uint8_t state)
         return (uint8_t)IDEMIP_DHCP6_RELEASE;
     case IDEMIP_DHCP6_DECLINING:
         return (uint8_t)IDEMIP_DHCP6_DECLINE;
-    // Every state that transmits is above, and the callers are dhcp6_arm_first, dhcp6_arm_again and
-    // the sec 18.2.10 UseMulticast resend, all three of which run inside a running exchange. IDLE and
-    // BOUND are answered before the tick arms anything, so this arm is unreachable and not measured.
+    // Every state that transmits is above, and the callers are dhcp6_arm_first and dhcp6_arm_again, which
+    // run inside a running exchange. IDLE and BOUND are answered before the tick arms anything, so this arm
+    // is unreachable and not measured.
     default:       // GCOVR_EXCL_LINE
         return 0u; // GCOVR_EXCL_LINE
     }
@@ -1146,6 +1143,7 @@ static void dhcp6_take_config(uint8_t *work, const uint8_t *opts, size_t olen)
 {
     dhcp6_take_dns(work, opts, olen);
     dhcp6_take_ntp(work, opts, olen);
+    DHCP6_IO(work)->configured = EMBED_TRUE;
 }
 
 // No reported name server or time source, so none of a past message is left in the operand block.
@@ -1154,6 +1152,7 @@ static void dhcp6_drop_config(Dhcp6Io *io)
     io->dns = NULL;
     io->dns_count = 0u;
     io->ntp_count = 0u;
+    io->configured = EMBED_FALSE;
     EMBED_CALL(memor.set, MemoriaCfg, .dst = io->ntp, .val = 0, .bytes = sizeof io->ntp);
 }
 
@@ -1524,7 +1523,7 @@ void idemip_dhcp6_clear(uint8_t *work)
     DHCP6_IO(work)->status = IDEMIP_OK;
 }
 
-// RFC 8415 sec 11.1 puts a DUID at "at least 1 octet and at most 128 octets" behind a 2-octet type
+// RFC 9915 sec 11.1 puts a DUID at "at least 1 octet and at most 128 octets" behind a 2-octet type
 // code, so a client DUID outside that, or a missing one, is refused here rather than written past at
 // the first build.
 void idemip_dhcp6_bind(uint8_t *work)
@@ -1774,6 +1773,11 @@ void idemip_dhcp6_input(uint8_t *work)
     {
         return;
     }
+    // RFC 9915 sec 16: "Clients SHOULD NOT accept multicast messages."
+    if (io->input_args.multicast)
+    {
+        return;
+    }
     const uint8_t *opts = msg + IDEMIP_DHCP6_MSG_OFF_OPTIONS;
     size_t olen = len - IDEMIP_DHCP6_FIXED_LEN;
     if (!dhcp6_opts_ok(opts, olen))
@@ -1844,18 +1848,7 @@ void idemip_dhcp6_input(uint8_t *work)
         return;
     }
 
-    // sec 18.2.10: "If the client receives a Reply message with a status code of UseMulticast, the
-    // client records the receipt of the message and sends subsequent messages to the server ... using
-    // multicast. The client resends the original message using multicast." Every message this client
-    // sends already goes to the sec 7.1 multicast address, so the resend is all that is owed.
     ctx->status_code = status;
-    if (status == (uint16_t)IDEMIP_DHCP6_STATUS_USE_MULTICAST)
-    {
-        ctx->owed = dhcp6_msg_for((uint8_t)ctx->state);
-        io->status = IDEMIP_OK;
-        dhcp6_publish(work);
-        return;
-    }
     // sec 18.2.10: UnspecFail says the server "was unable to process the client's message due to an
     // unspecified failure condition". The exchange is left running, so the sec 15 backoff is the
     // rate limit sec 14.1 asks for.
@@ -1949,9 +1942,31 @@ void idemip_dhcp6_input(uint8_t *work)
     dhcp6_publish(work);
 }
 
-// The message the state owes, into the caller's buffer. BUSY when nothing is owed, which is every call
-// until a tick arms one and every call after the message has been taken. A buffer too short for the
-// message is ERR: retrying the same buffer cannot make it fit.
+// The time that the sec 14.1 bucket is short of full when one message is left in it.
+#define DHCP6_RATE_SPAN_MS ((IdemIpMs)(IDEMIP_DHCP6_RATE_BUCKET - 1u) * (IdemIpMs)IDEMIP_DHCP6_RATE_TOKEN_MS)
+
+// RFC 9915 sec 14.1: "A DHCPv6 client MUST limit the rate of DHCP messages it transmits or retransmits", by "a
+// token bucket". The bucket is one deadline, the time at which it is full again, and each message moves that
+// time one token later. A message goes only while the time is no more than a bucket of tokens ahead.
+static embed_bool dhcp6_rate_ok(const Dhcp6Ctx *ctx)
+{
+    const IdemIpMs now_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms);
+    const IdemIpMs full_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->full_ms);
+    return (embed_bool)(full_ms <= now_ms + DHCP6_RATE_SPAN_MS);
+}
+
+// Takes one message out of the bucket.
+static void dhcp6_rate_take(Dhcp6Ctx *ctx)
+{
+    const IdemIpMs now_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms);
+    const IdemIpMs full_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->full_ms);
+    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->full_ms,
+               .count = ((full_ms > now_ms) ? full_ms : now_ms) + (IdemIpMs)IDEMIP_DHCP6_RATE_TOKEN_MS);
+}
+
+// The message the state owes, into the caller's buffer. A message past the sec 14.1 limit is BUSY and stays owed.
+// BUSY also tells that no message is owed: until a tick arms one, and after the caller took it. A buffer too
+// short for the message is ERR, since the same buffer cannot hold it later.
 void idemip_dhcp6_build(uint8_t *work)
 {
     if (!work)
@@ -1980,12 +1995,19 @@ void idemip_dhcp6_build(uint8_t *work)
         io->status = IDEMIP_ERR;
         return;
     }
+    if (!dhcp6_rate_ok(ctx))
+    {
+        io->msg_type = 0u;
+        io->status = IDEMIP_BUSY;
+        return;
+    }
     size_t n = dhcp6_write(work, type, out, cap);
     if (n == 0u)
     {
         io->status = IDEMIP_ERR;
         return;
     }
+    dhcp6_rate_take(ctx);
     ctx->owed = 0u;
     io->len = n;
     io->msg_type = type;

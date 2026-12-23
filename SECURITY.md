@@ -77,6 +77,12 @@ A datagram to the broadcast address of a network can draw an answer from each ho
 attack (CVE-1999-0513). `Ip4Forward` drops one by default, as RFC 2644 sec 3 has it, and gives no error for
 it. A caller that needs them raises `IDEMIP_IP4_FORWARD_P_DIRECTED`.
 
+## DHCPv6 answers that refuse
+
+A server on the link can refuse each Request at once, and the client then starts again. `Dhcp6` sends at most
+20 messages at once and one more each second (RFC 9915 sec 14.1). `IDEMIP_DHCP6_RATE_BUCKET` and
+`IDEMIP_DHCP6_RATE_TOKEN_MS` set the two values.
+
 ## TCP authentication
 
 `TcpAo` signs and checks TCP segments by RFC 5925, with the two algorithms of RFC 5926. A peer that

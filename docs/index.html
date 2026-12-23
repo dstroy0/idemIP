@@ -345,10 +345,10 @@ dl.io dd { margin:2px 0 0; color:var(--muted); font-size:.9rem; }
 <!-- docsgen:stats -->
 <div class="stat"><b>46,352</b><span>bytes of .bss</span><em>IDEMIP_TOTAL_BORROW, at the counts in idemip_config.h</em></div>
 <div class="stat"><b>0</b><span>heap allocations</span><em>there is no <code>&lt;stdlib.h&gt;</code> anywhere in <code>src/</code></em></div>
-<div class="stat"><b>80</b><span>translation units</span><em>92 headers, 76,472 lines</em></div>
-<div class="stat"><b>94,983</b><span>lines of test</span><em>against 76,472 lines of library</em></div>
-<div class="stat"><b>76</b><span>CTest suites</span><em>3,874 cases</em></div>
-<div class="stat"><b>189</b><span>RFCs vendored</span><em>the text every rule is written against</em></div>
+<div class="stat"><b>80</b><span>translation units</span><em>92 headers, 76,523 lines</em></div>
+<div class="stat"><b>95,094</b><span>lines of test</span><em>against 76,523 lines of library</em></div>
+<div class="stat"><b>76</b><span>CTest suites</span><em>3,878 cases</em></div>
+<div class="stat"><b>190</b><span>RFCs vendored</span><em>the text every rule is written against</em></div>
 <!-- /docsgen:stats -->
   </div>
 </section>
@@ -814,7 +814,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <article class="card"><header><b>Pmtu4</b><span class="hdr">src/pmtu/pmtu4.h</span></header><div class="entries"><code>clear</code><code>too_big</code><code>plateau_below</code><code>plateau_above</code><code>age</code></div><div class="borrow"><code>IDEMIP_PMTU4_BORROW</code><span>72 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc1191.txt">RFC 1191</a></footer></article>
 </div>
 <h3 class="layer">IPv6</h3><div class="cards">
-<article class="card"><header><b>Dhcp6</b><span class="hdr">src/dhcp/dhcp6.h</span></header><div class="entries"><code>clear</code><code>bind</code><code>start</code><code>stop</code><code>input</code><code>build</code><code>tick</code><code>confirm</code><code>release</code><code>decline</code></div><div class="borrow"><code>IDEMIP_DHCP6_BORROW</code><span>780 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc8415.txt">RFC 8415</a></footer></article>
+<article class="card"><header><b>Dhcp6</b><span class="hdr">src/dhcp/dhcp6.h</span></header><div class="entries"><code>clear</code><code>bind</code><code>start</code><code>stop</code><code>input</code><code>build</code><code>tick</code><code>confirm</code><code>release</code><code>decline</code></div><div class="borrow"><code>IDEMIP_DHCP6_BORROW</code><span>780 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc9915.txt">RFC 9915</a></footer></article>
 <article class="card"><header><b>Ethip6</b><span class="hdr">src/ethernet/ethip6.h</span></header><div class="entries"><code>clear</code><code>multicast_map</code><code>eui64</code><code>linklocal</code></div><div class="borrow"><code>IDEMIP_ETHIP6_BORROW</code><span>64 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc2464.txt">RFC 2464</a></footer></article>
 <article class="card"><header><b>Icmp6In</b><span class="hdr">src/icmp/icmp6_in.h</span></header><div class="entries"><code>clear</code><code>recv</code><code>error</code></div><div class="borrow"><code>IDEMIP_ICMP6_IN_BORROW</code><span>200 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc4443.txt">RFC 4443</a></footer></article>
 <article class="card plain"><header><b>icmpv6.h</b><span class="hdr">src/icmp/icmpv6.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc4443.txt">RFC 4443</a></footer></article>
@@ -1042,7 +1042,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <a class="lex hot" href="learn/RFC/rfc8200.txt" title="Internet Protocol, Version 6 (IPv6) Specification"><b>8200</b><span>Internet Protocol, Version 6 (IPv6) Specification</span></a>
 <a class="lex hot" href="learn/RFC/rfc8201.txt" title="Path MTU Discovery for IP version 6"><b>8201</b><span>Path MTU Discovery for IP version 6</span></a>
 <a class="lex" href="learn/RFC/rfc8319.txt" title="Support for Adjustable Maximum Router Lifetimes per Link"><b>8319</b><span>Support for Adjustable Maximum Router Lifetimes per Link</span></a>
-<a class="lex hot" href="learn/RFC/rfc8415.txt" title="Dynamic Host Configuration Protocol for IPv6 (DHCPv6)"><b>8415</b><span>Dynamic Host Configuration Protocol for IPv6 (DHCPv6)</span></a>
+<a class="lex" href="learn/RFC/rfc8415.txt" title="Dynamic Host Configuration Protocol for IPv6 (DHCPv6)"><b>8415</b><span>Dynamic Host Configuration Protocol for IPv6 (DHCPv6)</span></a>
 <a class="lex" href="learn/RFC/rfc8504.txt" title="IPv6 Node Requirements"><b>8504</b><span>IPv6 Node Requirements</span></a>
 <a class="lex hot" href="learn/RFC/rfc8781.txt" title="Discovering PREF64 in Router Advertisements"><b>8781</b><span>Discovering PREF64 in Router Advertisements</span></a>
 <a class="lex" href="learn/RFC/rfc8899.txt" title="Packetization Layer Path MTU Discovery for Datagram Transports"><b>8899</b><span>Packetization Layer Path MTU Discovery for Datagram Transports</span></a>
@@ -1061,6 +1061,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <a class="lex hot" href="learn/RFC/rfc9438.txt" title="CUBIC for Fast and Long-Distance Networks"><b>9438</b><span>CUBIC for Fast and Long-Distance Networks</span></a>
 <a class="lex hot" href="learn/RFC/rfc9776.txt" title="Internet Group Management Protocol, Version 3"><b>9776</b><span>Internet Group Management Protocol, Version 3</span></a>
 <a class="lex hot" href="learn/RFC/rfc9777.txt" title="Multicast Listener Discovery Version 2 (MLDv2) for IPv6"><b>9777</b><span>Multicast Listener Discovery Version 2 (MLDv2) for IPv6</span></a>
+<a class="lex hot" href="learn/RFC/rfc9915.txt" title="Dynamic Host Configuration Protocol for IPv6 (DHCPv6)"><b>9915</b><span>Dynamic Host Configuration Protocol for IPv6 (DHCPv6)</span></a>
 <a class="lex hot" href="learn/RFC/rfc9937.txt" title="Proportional Rate Reduction (PRR)"><b>9937</b><span>Proportional Rate Reduction (PRR)</span></a>
 </div>
 <!-- /docsgen:law -->
@@ -1135,7 +1136,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/core/test_tick</code></td><td class="n">42</td><td><span class="cc">IPV4</span><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/core/test_timeouts</code></td><td class="n">52</td><td><span class="cc">ETHERNET</span></td></tr>
 <tr><td><code>test/unit/dhcp/test_dhcp4</code></td><td class="n">143</td><td><span class="cc">IPV4</span></td></tr>
-<tr><td><code>test/unit/dhcp/test_dhcp6</code></td><td class="n">139</td><td><span class="cc">IPV6</span></td></tr>
+<tr><td><code>test/unit/dhcp/test_dhcp6</code></td><td class="n">143</td><td><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/dns/test_dns</code></td><td class="n">123</td><td><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/ethernet/test_ethernet</code></td><td class="n">16</td><td><span class="cc">ETHERNET</span></td></tr>
 <tr><td><code>test/unit/ethernet/test_ethip6</code></td><td class="n">36</td><td><span class="cc">IPV6</span></td></tr>
@@ -1192,7 +1193,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/udp/test_udp</code></td><td class="n">43</td><td><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/udp/test_udp_pcb</code></td><td class="n">66</td><td><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/udp/test_udplite</code></td><td class="n">36</td><td><span class="cc">UDP</span><span class="cc">IPV4</span><span class="cc">IPV6</span></td></tr>
-<tr class="total"><td>76 suites</td><td class="n">3,874</td><td></td></tr>
+<tr class="total"><td>76 suites</td><td class="n">3,878</td><td></td></tr>
 </tbody></table>
 <!-- /docsgen:suites -->
 </section>

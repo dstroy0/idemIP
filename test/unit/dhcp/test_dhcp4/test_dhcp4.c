@@ -36,7 +36,7 @@ static uint8_t *work_b;
 static const uint8_t g_mac_a[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x0A};
 static const uint8_t g_mac_b[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x0B};
 
-// RFC 8415 sec 11.4, a DUID-LL: type 3, hardware type 1, then the link-layer address. One DUID for
+// RFC 9915 sec 11.4, a DUID-LL: type 3, hardware type 1, then the link-layer address. One DUID for
 // both interfaces, as RFC 4361 sec 6.1 asks, and a different IAID on each.
 static const uint8_t g_duid[10] = {0x00, 0x03, 0x00, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x0A};
 #define IAID_A 0x01020304u
@@ -279,7 +279,7 @@ void test_bind_refuses_an_unusable_cfg(void)
 
 #if IDEMIP_ENABLE_DHCP4_CLIENT_ID
 // RFC 4361 sec 6.1: the client "MUST send a 'client identifier' option containing" an IAID and a DUID,
-// and RFC 8415 sec 11.1 gives the DUID its 2-octet type code, then 1 to 128 octets.
+// and RFC 9915 sec 11.1 gives the DUID its 2-octet type code, then 1 to 128 octets.
 void test_bind_refuses_a_cfg_without_a_usable_duid(void)
 {
     IdemIpDhcp4Cfg bad = g_cfg_a;

@@ -150,11 +150,11 @@ EMBED_BEGIN_DECLS
  */
 #define IDEMIP_DHCP4_DUID_MAX IDEMIP_DHCP6_DUID_MAX
 
-/** @brief A DUID-LL: the type code 3, the hardware type, then the link-layer address (RFC 8415 sec 11.4). */
+/** @brief A DUID-LL: the type code 3, the hardware type, then the link-layer address (RFC 9915 sec 11.4). */
 #define IDEMIP_DHCP4_DUID_TYPE_LL 3u
 #define IDEMIP_DHCP4_DUID_LL_HEAD 4u ///< the octets before the address
 
-/** @brief The shortest DUID: the 2-octet type code and one octet (RFC 8415 sec 11.1). */
+/** @brief The shortest DUID: the 2-octet type code and one octet (RFC 9915 sec 11.1). */
 #define IDEMIP_DHCP4_DUID_MIN 3u
 
 /**

@@ -10,7 +10,7 @@
 //   5. the published offsets are ordered, aligned, non-overlapping and inside the borrow
 //   6. clear leaves every region zeroed, and an unbound borrow is refused
 //
-// The behavior half below drives the RFC 8415 exchanges. RFC 8415 prints no byte-level example
+// The behavior half below drives the RFC 9915 exchanges. RFC 9915 prints no byte-level example
 // message anywhere, so there is no capture to replay: the vectors here are the field layouts of
 // sec 8 Figure 2 and sec 21 Figures 12 through 25, the sec 7.6 Table 1 timeouts, the sec 21.13
 // Table 3 status codes, and the properties sec 15, sec 16 and sec 18.2 state in prose.
@@ -32,7 +32,7 @@ static uint8_t *work_b;
 #define PROBE_BYTES ((size_t)(IDEMIP_DHCP6_BORROW))
 static uint8_t *probe;
 
-// A DUID-LL (RFC 8415 sec 11.4): the 2-octet type 3, a 2-octet hardware type, then a link-layer
+// A DUID-LL (RFC 9915 sec 11.4): the 2-octet type 3, a 2-octet hardware type, then a link-layer
 // address.
 static const uint8_t g_duid_a[10] = {0x00, 0x03, 0x00, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x0A};
 static const uint8_t g_duid_b[10] = {0x00, 0x03, 0x00, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x0B};
@@ -116,7 +116,7 @@ void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
     TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_DHCP6_OFF_SERVER_DUID & 7u);
 }
 
-// RFC 8415 sec 11.1 bounds a DUID at 128 octets behind its 2-octet type code, so the region carries a
+// RFC 9915 sec 11.1 bounds a DUID at 128 octets behind its 2-octet type code, so the region carries a
 // whole one.
 void test_the_duid_region_holds_the_longest_duid(void)
 {
@@ -241,7 +241,7 @@ void test_bind_refuses_null_cfg(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
 }
 
-// RFC 8415 sec 11.1: "The length of the DUID (not including the type code) is at least 1 octet and at
+// RFC 9915 sec 11.1: "The length of the DUID (not including the type code) is at least 1 octet and at
 // most 128 octets", so a DUID under three octets or past IDEMIP_DHCP6_DUID_MAX is outside it.
 void test_bind_refuses_an_unusable_cfg(void)
 {
@@ -279,7 +279,7 @@ void test_bind_accepts_a_complete_cfg(void)
 
 // --- the wire constants ------------------------------------------------------
 
-// RFC 8415 sec 7.3 prints the numeric encoding of each message type.
+// RFC 9915 sec 7.3 prints the numeric encoding of each message type.
 void test_the_message_types_are_as_the_rfc_prints_them(void)
 {
     TEST_ASSERT_EQUAL_INT(1, IDEMIP_DHCP6_SOLICIT);
@@ -297,7 +297,7 @@ void test_the_message_types_are_as_the_rfc_prints_them(void)
     TEST_ASSERT_EQUAL_INT(13, IDEMIP_DHCP6_RELAY_REPL);
 }
 
-// RFC 8415 sec 7.2 the ports, sec 7.1 the multicast address, sec 21.13 Table 3 the status codes, and
+// RFC 9915 sec 7.2 the ports, sec 7.1 the multicast address, sec 21.13 Table 3 the status codes, and
 // sec 8 the three-octet transaction-id.
 void test_the_constants_are_as_the_rfc_prints_them(void)
 {
@@ -308,7 +308,6 @@ void test_the_constants_are_as_the_rfc_prints_them(void)
     TEST_ASSERT_EQUAL_INT(0, IDEMIP_DHCP6_STATUS_SUCCESS);
     TEST_ASSERT_EQUAL_INT(2, IDEMIP_DHCP6_STATUS_NO_ADDRS_AVAIL);
     TEST_ASSERT_EQUAL_INT(4, IDEMIP_DHCP6_STATUS_NOT_ON_LINK);
-    TEST_ASSERT_EQUAL_INT(5, IDEMIP_DHCP6_STATUS_USE_MULTICAST);
 
     static const uint8_t all_agents[IDEMIP_IP6_ADDR_LEN] = IDEMIP_DHCP6_ALL_RELAY_AGENTS_AND_SERVERS;
     TEST_ASSERT_EQUAL_HEX8(0xffu, all_agents[0]);
@@ -318,7 +317,7 @@ void test_the_constants_are_as_the_rfc_prints_them(void)
 }
 
 // =============================================================================
-// The behavior half: the RFC 8415 exchanges
+// The behavior half: the RFC 9915 exchanges
 // =============================================================================
 
 static uint8_t g_msg[512];
@@ -365,7 +364,7 @@ static uint32_t rd32(const uint8_t *p)
     return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | (uint32_t)p[3];
 }
 
-// RFC 8415 sec 8, Figure 2: msg-type then the 3-octet transaction-id.
+// RFC 9915 sec 8, Figure 2: msg-type then the 3-octet transaction-id.
 static void msg_begin(uint8_t type, uint32_t xid)
 {
     mmgr_buf_zero(g_msg, sizeof g_msg);
@@ -376,7 +375,7 @@ static void msg_begin(uint8_t type, uint32_t xid)
     g_msg_len = IDEMIP_DHCP6_FIXED_LEN;
 }
 
-// RFC 8415 sec 21.1, Figure 12: option-code, option-len, then option-len octets.
+// RFC 9915 sec 21.1, Figure 12: option-code, option-len, then option-len octets.
 static uint8_t *msg_opt(uint16_t code, uint16_t len)
 {
     put16(g_msg + g_msg_len, code);
@@ -407,7 +406,7 @@ static void msg_status(uint16_t code)
     put16(msg_opt(IDEMIP_DHCP6_OPT_STATUS_CODE, IDEMIP_DHCP6_STATUS_LEN), code);
 }
 
-// RFC 8415 sec 21.4, Figure 15, with the sec 21.6 Figure 17 IA Address inside it when @p addr is
+// RFC 9915 sec 21.4, Figure 15, with the sec 21.6 Figure 17 IA Address inside it when @p addr is
 // given, and an optional IA_NA-options Status Code when @p status is not Success.
 typedef struct
 {
@@ -618,7 +617,7 @@ void test_the_quantized_rand_stays_inside_the_sec_15_tenth(void)
 {
     TEST_ASSERT_EQUAL_UINT32(1024u, 1u << IDEMIP_DHCP6_RAND_SHIFT);
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_DHCP6_RAND_K_MAX * 10u < (1u << IDEMIP_DHCP6_RAND_SHIFT),
-                             "the quantized RAND magnitude leaves RFC 8415 sec 15's 0.1 bound");
+                             "the quantized RAND magnitude leaves RFC 9915 sec 15's 0.1 bound");
     // The shift-only approximation x>>3 minus x>>7 is 0.1171875, which is outside the bound.
     TEST_ASSERT_TRUE(((1000000u >> 3u) - (1000000u >> 7u)) > ((1000000u * 10u) >> IDEMIP_DHCP6_RAND_SHIFT) * 10u);
 }
@@ -1005,8 +1004,8 @@ void test_an_option_length_past_the_end_of_the_message_is_refused(void)
                                   "an Advertise that a malformed option had already spoiled was acted on");
 }
 
-// sec 16: "Clients, relay agents, and servers MUST NOT discard messages that contain unknown options
-// ... These should be ignored as if they were not present."
+// RFC 9915 sec 16: "Clients, relay agents, and servers MUST NOT discard messages that contain unknown options
+// ... These options should be ignored as if they were not present."
 void test_an_unknown_option_does_not_discard_the_message(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
@@ -1356,7 +1355,7 @@ void test_a_no_addrs_avail_status_inside_the_ia_na_stops_the_lease(void)
 
 // sec 21.4 carries the lease in the IA_NA, so a Reply with none assigns nothing and leaves the Request
 // exchange where it was, still asking.
-// RFC 8415 sec 21.1 Figure 12 puts an option-len in front of every option's data, and sec 21 gives
+// RFC 9915 sec 21.1 Figure 12 puts an option-len in front of every option's data, and sec 21 gives
 // each option a length that data must have. An option carrying some other length is not that option:
 // it is stepped over and the message is read as though it were not there, which for each of these is
 // the same as a message that never carried it. A server that sends one gets no benefit from it.
@@ -1428,7 +1427,7 @@ void test_a_server_identifier_outside_its_bounds_is_not_one(void)
     }
 }
 
-// RFC 8415 sec 21.4: "If a client receives an IA_NA with T1 greater than T2 and both T1 and T2 are
+// RFC 9915 sec 21.4: "If a client receives an IA_NA with T1 greater than T2 and both T1 and T2 are
 // greater than 0, the client discards the IA_NA option and processes the remainder of the message as
 // though the server had not included the invalid IA_NA option." The two times name when the lease is
 // renewed and when it is rebound, and one that comes after the other names neither.
@@ -1702,9 +1701,10 @@ void test_the_request_gives_up_after_req_max_rc_transmissions(void)
 
 // --- sec 18.2.10, Reply handling --------------------------------------------
 
-// sec 18.2.10: "If the client receives a Reply message with a status code of UseMulticast ... The
-// client resends the original message using multicast."
-void test_use_multicast_resends_the_original_message(void)
+// RFC 9915 sec 16 makes the UseMulticast status code, number 5, obsolete: clients "should no longer send
+// messages to a server's unicast address nor receive the UseMulticast status code". A Reply that has it gets no
+// message at once, so it cannot drive the client. The sec 15 timer sends the Request again.
+void test_an_obsolete_use_multicast_reply_sends_nothing_at_once(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
     build(work_a);
@@ -1721,12 +1721,123 @@ void test_use_multicast_resends_the_original_message(void)
     msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
     msg_clientid(&g_cfg_a);
     msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
-    msg_status((uint16_t)IDEMIP_DHCP6_STATUS_USE_MULTICAST);
+    msg_status(5u);
     feed(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
-    TEST_ASSERT_TRUE_MESSAGE(build(work_a) > 0u, "sec 18.2.10 resends the original message");
+    TEST_ASSERT_EQUAL_size_t_MESSAGE(0u, build(work_a), "an obsolete status code sent a message");
+    tick(work_a, 2u * IDEMIP_DHCP6_REQ_TIMEOUT_MS, 0u);
+    TEST_ASSERT_TRUE(build(work_a) > 0u);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP6_REQUEST, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
+}
+
+// RFC 9915 sec 14.1: "A DHCPv6 client MUST limit the rate of DHCP messages it transmits or retransmits." It names
+// this loop: "a client rejects a server's response, repeats the request and gets the same server response". Here
+// the server answers each Solicit at once with a preference of 255, and each Request with NotOnLink. A message
+// past the limit is BUSY, and it goes when the bucket has a message again.
+void test_a_server_that_refuses_each_request_does_not_get_a_message_storm(void)
+{
+    const uint32_t span_ms = 60000u;
+    uint32_t sent = 0u;
+    uint32_t refused = 0u;
+    arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
+    for (uint32_t now = 0u; now < span_ms; now += 10u)
+    {
+        tick(work_a, now, 0u);
+        if (build(work_a) == 0u)
+        {
+            refused += (IDEMIP_DHCP6_IO(work_a)->status == IDEMIP_BUSY) ? 1u : 0u;
+            continue;
+        }
+        sent++;
+        const embed_bool solicit = (g_out[IDEMIP_DHCP6_MSG_OFF_TYPE] == (uint8_t)IDEMIP_DHCP6_SOLICIT);
+        msg_begin(solicit ? (uint8_t)IDEMIP_DHCP6_ADVERTISE : (uint8_t)IDEMIP_DHCP6_REPLY,
+                  IDEMIP_DHCP6_IO(work_a)->xid);
+        msg_clientid(&g_cfg_a);
+        msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+        if (solicit)
+        {
+            msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
+            msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
+        }
+        else
+        {
+            msg_status((uint16_t)IDEMIP_DHCP6_STATUS_NOT_ON_LINK);
+        }
+        feed(work_a);
+    }
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32_MESSAGE(IDEMIP_DHCP6_RATE_BUCKET + (span_ms / IDEMIP_DHCP6_RATE_TOKEN_MS), sent,
+                                             "the client passed the rate limit");
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT32_MESSAGE(span_ms / IDEMIP_DHCP6_RATE_TOKEN_MS, sent,
+                                                "the limit stopped the client");
+    TEST_ASSERT_GREATER_THAN_UINT32(0u, refused);
+}
+
+// The limit is on the interface and not on the exchange, so a stop and a start do not fill the bucket.
+void test_a_restart_does_not_fill_the_bucket_of_the_rate_limit(void)
+{
+    uint32_t sent = 0u;
+    bind_ok(work_a, &g_cfg_a);
+    for (uint32_t round = 0u; round < (IDEMIP_DHCP6_RATE_BUCKET + 5u); round++)
+    {
+        IDEMIP_DHCP6_IO(work_a)->start_args = (Dhcp6StartArgs){.xid = 0x00ABCDEFu};
+        Dhcp6.start(work_a);
+        tick(work_a, 0u, 0u);
+        sent += (build(work_a) > 0u) ? 1u : 0u;
+        Dhcp6.stop(work_a);
+    }
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_DHCP6_RATE_BUCKET, sent);
+}
+
+// RFC 9915 sec 16: "Clients SHOULD NOT accept multicast messages." The same octets to the unicast address are good.
+void test_a_message_to_a_multicast_address_is_discarded(void)
+{
+    arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
+    build(work_a);
+    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_clientid(&g_cfg_a);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
+    msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
+    IDEMIP_DHCP6_IO(work_a)->input_args.multicast = EMBED_TRUE;
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_a)->state);
+    IDEMIP_DHCP6_IO(work_a)->input_args.multicast = EMBED_FALSE;
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
+}
+
+// RFC 9915 sec 18.2.10.5: an option that a Reply does not have again is revoked. The Reply to a Confirm has no
+// configuration, so it revokes nothing. The caller tells the two apart by @ref Dhcp6Io::configured.
+void test_a_reply_that_revokes_an_option_is_not_a_confirm_reply(void)
+{
+    const Dhcp6Io *const io = IDEMIP_DHCP6_IO(work_a);
+    to_bound(work_a, &g_cfg_a, 100u, 200u, 300u, 400u);
+    TEST_ASSERT_TRUE(io->configured);
+
+    Dhcp6.confirm(work_a);
+    tick(work_a, 0u, 0u);
+    build(work_a);
+    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, io->xid);
+    msg_clientid(&g_cfg_a);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_status((uint16_t)IDEMIP_DHCP6_STATUS_SUCCESS);
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, io->state);
+    TEST_ASSERT_FALSE_MESSAGE(io->configured, "a Confirm Reply revoked the configuration");
+
+    tick(work_a, 100000u, 0u);
+    tick(work_a, 100000u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_RENEWING, io->state);
+    build(work_a);
+    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, io->xid);
+    msg_clientid(&g_cfg_a);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_ia_na(g_cfg_a.iaid, 100u, 200u, g_lease, 300u, 400u, 0, 0u);
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, io->state);
+    TEST_ASSERT_TRUE_MESSAGE(io->configured, "the Reply to a Renew is all of the configuration");
+    TEST_ASSERT_EQUAL_UINT8(0u, io->dns_count);
 }
 
 // sec 18.2.10.1: "If the client receives a NotOnLink status from the server in response to ... a
@@ -2908,10 +3019,10 @@ void test_an_infinite_t2_never_terminates_the_renew(void)
 }
 
 // An option is read for what it carries, so one carrying nothing usable is one the client passes
-// over. RFC 8415 sec 21.4 Figure 15 fixes the IA_NA header at IAID, T1 and T2 before any
+// over. RFC 9915 sec 21.4 Figure 15 fixes the IA_NA header at IAID, T1 and T2 before any
 // IA_NA-options, so a shorter one is not an IA_NA; RFC 3646 sec 3's option "provides a list of one
 // or more IPv6 addresses of DNS recursive name servers", so an empty list names no server; and RFC
-// 8415 sec 21.23 gives the Information Refresh Time option an "option-len 4".
+// 9915 sec 21.23 gives the Information Refresh Time option an "option-len 4".
 void test_an_option_that_carries_nothing_usable_is_passed_over(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
@@ -3689,7 +3800,7 @@ void test_the_anonymous_solicit_comes_in_every_order(void)
     TEST_ASSERT_EQUAL_UINT8(1u, asked[IDEMIP_DHCP6_OPT_DNS_SERVERS]);
 }
 
-// Sec 4.3.1: the Information-request has no Client Identifier. RFC 8415 sec 16.10 then has the Reply without one, so a
+// Sec 4.3.1: the Information-request has no Client Identifier. RFC 9915 sec 16.10 then has the Reply without one, so a
 // client discards a Reply with its DUID.
 void test_the_anonymous_information_request_names_no_client(void)
 {
