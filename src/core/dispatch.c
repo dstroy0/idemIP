@@ -66,6 +66,7 @@ typedef struct
 #endif
 #if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
     uint8_t *raw_pcb;
+    embed_bool to_group; ///< the packet in hand has a broadcast or multicast destination
 #endif
 #if IDEMIP_ENABLE_UDP
     uint8_t *udp_pcb;
@@ -1215,6 +1216,40 @@ static DispatchListener d_tcp_time_wait_reopens(uint8_t *work, uint16_t pcb)
 
 #endif // IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
 
+static embed_bool d_on_loopback(uint8_t *work);
+
+// RFC 9293 sec 3.9.2.3 MUST-63: "An incoming SYN with an invalid source address MUST be ignored". The IP layer dropped
+// a broadcast, multicast or loopback source. These are left:
+//
+//   - RFC 1122 sec 3.2.1.3 (a) and (b), and RFC 4291 sec 2.5.2: a source that a host has only until it learns its own
+//     address. No answer can reach it.
+//   - The address of this host, from a wire. The answer would come back to the listener that sent it (CVE-1999-0016).
+static embed_bool d_tcp_src_invalid(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_ip,
+                                    uint8_t ip_version)
+{
+    (void)ip_version; // a build with one IP version has no need to ask
+#if IDEMIP_ENABLE_IPV4
+    if (ip_version == (uint8_t)IDEMIP_IP4_VERSION)
+    {
+        const uint32_t remote = idemip_rd32(remote_ip);
+        const IdemIpIp4AddrType type = idemip_ip4_addr_type(remote);
+        if (type == IDEMIP_IP4_TYPE_UNSPECIFIED || type == IDEMIP_IP4_TYPE_THIS_NETWORK)
+        {
+            return EMBED_TRUE;
+        }
+        return (idemip_rd32(local_ip) == remote && !d_on_loopback(work)) ? EMBED_TRUE : EMBED_FALSE;
+    }
+#endif
+#if IDEMIP_ENABLE_IPV6
+    return (idemip_ip6_addr_type(remote_ip) == IDEMIP_IP6_TYPE_UNSPECIFIED ||
+            (idemip_bytes_eq(local_ip, remote_ip, IDEMIP_IP6_ADDR_LEN) && !d_on_loopback(work)))
+               ? EMBED_TRUE
+               : EMBED_FALSE;
+#else
+    return EMBED_TRUE;
+#endif
+}
+
 // RFC 9293 sec 3.10.7, over the connection an arriving segment's four-tuple names. @p tos is the IPv4
 // TOS octet or the IPv6 Traffic Class octet of the datagram. RFC 3168 sec 5 puts the ECN field in its
 // two low-order bits, "defined identically in both cases".
@@ -1237,6 +1272,19 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     {
         d_drop(work, IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_STAT_IF_IN_ERRORS);
         d_bump(work, IDEMIP_STAT_TCP_IN_ERRS);
+        return;
+    }
+    // RFC 9293 sec 3.9.2.3 MUST-57: "A TCP implementation MUST silently discard an incoming SYN segment that is
+    // addressed to a broadcast or multicast address". The section says that this "is applicable to all incoming
+    // segments, not just SYNs". A reset is an answer too, and each host of the group would send one.
+    if (ctx->to_group)
+    {
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_STAT_IF_IN_DISCARDS);
+        return;
+    }
+    if (d_tcp_src_invalid(work, local_ip, remote_ip, ip_version))
+    {
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_SOURCE, IDEMIP_STAT_IF_IN_DISCARDS);
         return;
     }
 
@@ -1666,7 +1714,8 @@ static void d_tcp_icmp(uint8_t *work, const DispatchQuote *quote)
 // one's guard.
 typedef enum
 {
-    D_DEST_LOCAL = 0, // RFC 1122 sec 3.1 (2), "destined to the local host"
+    D_DEST_LOCAL = 0, // RFC 1122 sec 3.1 (2), "destined to the local host", by one address of it
+    D_DEST_GROUP,     // the same, by a broadcast or multicast address, which other hosts take too
     D_DEST_FORWARD,   // somewhere else, and the caller routes it
     D_DEST_DROP,      // an address this node makes nothing of
 } DispatchDest;
@@ -1711,7 +1760,7 @@ static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
 
     if (idemip_ip4_addr_type(dst) == IDEMIP_IP4_TYPE_BROADCAST)
     {
-        return D_DEST_LOCAL;
+        return D_DEST_GROUP;
     }
     if (idemip_ip4_addr_is_mcast(dst))
     {
@@ -1722,7 +1771,7 @@ static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
         // Report, so the membership is read here.
         if (dst == IDEMIP_IGMP_ALL_SYSTEMS)
         {
-            return D_DEST_LOCAL;
+            return D_DEST_GROUP;
         }
         if (ctx->igmp == NULL)
         {
@@ -1734,7 +1783,7 @@ static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
         IDEMIP_IGMP_IO(ctx->igmp)->group_args.netif = io->netif;
         IDEMIP_IGMP_IO(ctx->igmp)->group_args.source = idemip_ip4_src(ip4);
         Igmp.find(ctx->igmp);
-        return (IDEMIP_IGMP_IO(ctx->igmp)->status == IDEMIP_OK) ? D_DEST_LOCAL : D_DEST_DROP;
+        return (IDEMIP_IGMP_IO(ctx->igmp)->status == IDEMIP_OK) ? D_DEST_GROUP : D_DEST_DROP;
     }
     // Not measured on the borrow or on the reported status, here or at the IPv6 twin below. A build
     // that carries no loopif has no interface with the loopback flag either, so d_on_loopback answers
@@ -1786,7 +1835,7 @@ static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
             Ip4Addr.match(ctx->ip4_addr);
             if (ia->status == IDEMIP_OK && ia->is_broadcast) // GCOVR_EXCL_BR_LINE
             {
-                return D_DEST_LOCAL;
+                return D_DEST_GROUP;
             }
         }
     }
@@ -2219,6 +2268,14 @@ static void d_ip4(uint8_t *work, const uint8_t *ip4, size_t avail)
         d_bump(work, IDEMIP_STAT_IP4_IN_ADDR_ERRORS);
         return;
     }
+    // sec 3.3.6: "A host SHOULD silently discard a datagram that is received via a link-layer broadcast (see
+    // Section 2.4) but does not specify an IP multicast or broadcast destination address."
+    if (dest == D_DEST_LOCAL && idemip_eth_is_broadcast(idemip_eth_dst(io->input_args.frame)))
+    {
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_STAT_IF_IN_DISCARDS);
+        return;
+    }
+    D_CTX(work)->to_group = (dest == D_DEST_GROUP) ? EMBED_TRUE : EMBED_FALSE;
 
     // (4) reassembles the datagram if necessary
     if (idemip_ip4_is_fragment(ip4))
@@ -2391,7 +2448,7 @@ static DispatchDest d_ip6_dest(uint8_t *work, const uint8_t *dst, const uint8_t 
     // without a group table entry, which is how the solicited-node addresses below are recognized.
     if (idemip_ip6_addr_is_all_nodes(dst))
     {
-        return D_DEST_LOCAL;
+        return D_DEST_GROUP;
     }
     if (ctx->mld6 != NULL)
     {
@@ -2401,7 +2458,7 @@ static DispatchDest d_ip6_dest(uint8_t *work, const uint8_t *dst, const uint8_t 
         Mld6.find(ctx->mld6);
         if (IDEMIP_MLD6_IO(ctx->mld6)->status == IDEMIP_OK)
         {
-            return D_DEST_LOCAL;
+            return D_DEST_GROUP;
         }
     }
     // RFC 4291 sec 2.7.1: "A node is required to compute and join ... the associated Solicited-Node
@@ -2432,7 +2489,7 @@ static DispatchDest d_ip6_dest(uint8_t *work, const uint8_t *dst, const uint8_t 
         if (i6->status == IDEMIP_OK && // GCOVR_EXCL_BR_LINE
             idemip_bytes_eq(i6->solicited, dst, IDEMIP_IP6_ADDR_LEN))
         {
-            return D_DEST_LOCAL;
+            return D_DEST_GROUP;
         }
     }
     return D_DEST_DROP;
@@ -2724,6 +2781,18 @@ static void d_ip6_frag(uint8_t *work, const uint8_t *ip6, size_t total_len, size
     }
 }
 
+// RFC 4291 sec 2.7: "Multicast addresses must not be used as source addresses in IPv6 packets". sec 2.5.3: "The
+// loopback address must not be used as the source address in IPv6 packets that are sent outside of a single node", so
+// ::1 comes from the loopback interface alone. The unspecified address stays valid here: a host has it until it learns
+// its own (sec 2.5.2).
+static embed_bool d_ip6_src_invalid(uint8_t *work, const uint8_t *src)
+{
+    const IdemIpIp6Type type = idemip_ip6_addr_type(src);
+    return (type == IDEMIP_IP6_TYPE_MULTICAST || (type == IDEMIP_IP6_TYPE_LOOPBACK && !d_on_loopback(work)))
+               ? EMBED_TRUE
+               : EMBED_FALSE;
+}
+
 // RFC 8200 sec 4: the chain is walked to the upper-layer header, then RFC 1122 sec 3.1 (5) hands the
 // message to the module that owns it.
 static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
@@ -2774,6 +2843,12 @@ static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
         d_bump(work, IDEMIP_STAT_IP6_IN_HDR_ERRORS);
         return;
     }
+    if (d_ip6_src_invalid(work, idemip_ip6_src(ip6)))
+    {
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_SOURCE, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_bump(work, IDEMIP_STAT_IP6_IN_HDR_ERRORS);
+        return;
+    }
     DispatchDest dest = d_ip6_dest(work, idemip_ip6_dst(ip6), idemip_ip6_src(ip6));
     if (dest == D_DEST_FORWARD)
     {
@@ -2786,6 +2861,7 @@ static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
         d_bump(work, IDEMIP_STAT_IP6_IN_ADDR_ERRORS);
         return;
     }
+    D_CTX(work)->to_group = (dest == D_DEST_GROUP) ? EMBED_TRUE : EMBED_FALSE;
     // RFC 8200 sec 4.4: "If, while processing a received packet, a node encounters a Routing header
     // with an unrecognized Routing Type value ... If Segments Left is non-zero, the node must discard
     // the packet and send an ICMP Parameter Problem, Code 0, message to the packet's Source Address,

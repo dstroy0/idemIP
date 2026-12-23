@@ -737,7 +737,8 @@ void idemip_tcp_in_syn_sent(uint8_t *work)
     // Second: "If the ACK was acceptable, then signal to the user 'error: connection reset', drop the
     // segment, enter CLOSED state, delete TCB, and return. Otherwise (no ACK), drop the segment and
     // return." RFC 5961 sec 3.2's exact-RCV.NXT check is the synchronized-state rule and does not
-    // apply here: in SYN-SENT no IRS has been taken, so RCV.NXT names nothing to match.
+    // apply here: in SYN-SENT no IRS has been taken, so RCV.NXT names nothing to match. RFC 9293 erratum 8167 removes
+    // the text of sec 3.10.7.3 that asks for the check.
     if ((io->seg.flags & IDEMIP_TCP_RST) != 0u)
     {
         if (ack_ok)
@@ -1377,26 +1378,9 @@ static void tcp_in_check_fin(TcpInIo *io)
         io->state = IDEMIP_TCP_STATE_CLOSE_WAIT; // "Enter the CLOSE-WAIT state."
         return;
     case IDEMIP_TCP_STATE_FIN_WAIT_1:
-        // "If our FIN has been ACKed (perhaps in this segment), then enter TIME-WAIT, start the
-        // time-wait timer, turn off the other timers; otherwise, enter the CLOSING state."
-        //
-        // The first half is written because the RFC writes it, and it is not measured, because the
-        // fifth check reached it first: sec 3.10.7.4 fifth reads the same SND.UNA == SND.NXT and
-        // says "if the FIN segment is now acknowledged, then enter FIN-WAIT-2 and continue
-        // processing in that state", so a connection still in FIN-WAIT-1 here is one whose FIN is
-        // not acknowledged. Nothing between the fifth check and this one writes either variable.
-        // The TIME-WAIT half of the sentence is taken through the FIN-WAIT-2 arm below.
-        if (io->vars.snd_una == io->vars.snd_nxt) // GCOVR_EXCL_BR_LINE
-        {
-            // GCOVR_EXCL_START
-            io->state = IDEMIP_TCP_STATE_TIME_WAIT;
-            tcp_in_put_2msl(io);
-            // GCOVR_EXCL_STOP
-        }
-        else
-        {
-            io->state = IDEMIP_TCP_STATE_CLOSING;
-        }
+        // RFC 9293 erratum 8805 leaves CLOSING as the one next state here. The fifth check moves a connection whose FIN
+        // is acknowledged to FIN-WAIT-2, so the FIN of this one is not.
+        io->state = IDEMIP_TCP_STATE_CLOSING;
         return;
     case IDEMIP_TCP_STATE_FIN_WAIT_2:
         // "Enter the TIME-WAIT state. Start the time-wait timer, turn off the other timers."

@@ -224,6 +224,11 @@ def seeds():
     s.append(("tcp_rst", record(eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4) + ip4(6, tcp(0x04))),
               "RFC 9293 sec 3.10.7.1: a RST at a listener, which creates no control block"))
 
+    s.append(("tcp_syn_broadcast",
+              record(eth(BROADCAST, REMOTE_MAC, ETHERTYPE_IPV4)
+                     + ip4(6, tcp(0x02, dst=b"\xff" * 4), dst=b"\xff" * 4)),
+              "RFC 9293 sec 3.9.2.3 MUST-57: a SYN to the limited broadcast address, which gets no answer"))
+
     # RFC 6191: a SYN to a connection in TIME-WAIT.
     link = eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4)
     again = link + ip4(6, tcp(0x02, seq=100, sport=OLD_PORT, options=timestamps(OLD_TS + 1)))

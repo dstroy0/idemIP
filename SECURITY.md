@@ -46,6 +46,10 @@ does not end an open connection (RFC 5961 sec 4.2).
 RFC 5961 sec 7 has a limit on the answers to such segments. idemIP counts them for each connection, so
 the count of one connection shows nothing about another one.
 
+A segment to a broadcast or multicast address gets no answer, and neither does one whose source names no
+peer: the unspecified address, a broadcast or multicast address, or the address of this host (RFC 9293 sec
+3.9.2.3, CVE-1999-0016). So one forged segment does not draw a reset from each host of a network.
+
 A host that sees the connection can forge a segment that is good. TCP-AO stops that host.
 
 ## TCP authentication

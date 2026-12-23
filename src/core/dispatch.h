@@ -159,9 +159,14 @@ EMBED_ENUM_BYTE(IdemIpDispatchDrop,
                  *  unsupported protocol." */
                 IDEMIP_DISPATCH_DROP_ETHERTYPE,
 
-                IDEMIP_DISPATCH_DROP_IP_HEADER,  ///< ipInHdrErrors: version, IHL, length or checksum
-                IDEMIP_DISPATCH_DROP_IP_ADDRESS, ///< ipInAddrErrors: the destination is not this host's
-                IDEMIP_DISPATCH_DROP_IP_SOURCE,  ///< ipInHdrErrors: the source is one RFC 1122 sec 3.2.1.3 bars
+                IDEMIP_DISPATCH_DROP_IP_HEADER, ///< ipInHdrErrors: version, IHL, length or checksum
+                /** The destination is not this host's: ipInAddrErrors. Also ifInDiscards alone for a TCP segment to a
+                 *  broadcast or multicast address (RFC 9293 sec 3.9.2.3 MUST-57), and for a link-layer broadcast of a
+                 *  datagram to one host (RFC 1122 sec 3.3.6). */
+                IDEMIP_DISPATCH_DROP_IP_ADDRESS,
+                /** The source is one that RFC 1122 sec 3.2.1.3, or RFC 4291 sec 2.5.3 and sec 2.7, bars: ipInHdrErrors.
+                 *  Also ifInDiscards alone for a TCP segment whose source names no peer (RFC 9293 MUST-63). */
+                IDEMIP_DISPATCH_DROP_IP_SOURCE,
                 /**
                  * @brief ipInUnknownProtos: no pcb kind claims the Protocol or Next Header field.
                  *
