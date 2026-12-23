@@ -167,6 +167,12 @@ EMBED_ENUM_BYTE(IdemIpDispatchDrop,
                 /** The source is one that RFC 1122 sec 3.2.1.3, or RFC 4291 sec 2.5.3 and sec 2.7, bars: ipInHdrErrors.
                  *  Also ifInDiscards alone for a TCP segment whose source names no peer (RFC 9293 MUST-63). */
                 IDEMIP_DISPATCH_DROP_IP_SOURCE,
+                /** ipInDiscards: an IPv4 source route that goes on to another host, or with
+                 *  IDEMIP_ENABLE_IP4_SOURCE_ROUTE at 0 each source route. RFC 1122 sec 3.3.5: "If a host receives a
+                 *  datagram with an incomplete source route but does not forward it for some reason, the host SHOULD
+                 *  return an ICMP Destination Unreachable (code 5, Source Route Failed) message". The caller builds
+                 *  the message with IcmpIn.error. RFC 6274 sec 3.13.2.3 has no message for the drop with 0. */
+                IDEMIP_DISPATCH_DROP_SOURCE_ROUTE,
                 /**
                  * @brief ipInUnknownProtos: no pcb kind claims the Protocol or Next Header field.
                  *
@@ -393,6 +399,10 @@ typedef struct
  * @var DispatchIo::datagram    the reassembler row a completion names
  * @var DispatchIo::desc        the descriptor a retention pinned, or a re-delivery reported
  * @var DispatchIo::netif       the interface the call worked on
+ * @var DispatchIo::return_route the route that each reply to this datagram takes (RFC 1122 sec 3.2.1.8 (c)): an Echo
+ *                              Reply, a UDP answer, and a TCP reply that no TCB holds. ip4_source_route.write puts it
+ *                              in the header. Its count is zero for none. A TCB has its own route, in
+ *                              @ref TcpPcbInfo::route
  * @var DispatchIo::tcp_act     what tcp_in decided, the IDEMIP_TCP_IN_ACT_* set unchanged
  * @var DispatchIo::text_seq    the Sequence Number of the first octet a delivery covers
  * @var DispatchIo::text_off    octets from the frame to that octet
@@ -445,6 +455,9 @@ typedef struct
     uint8_t netif;
     uint16_t desc;
     uint16_t err_ptr;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    Ip4SourceRoute return_route;
+#endif
 
 #if IDEMIP_ENABLE_TCP
     uint32_t tcp_act;

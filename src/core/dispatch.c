@@ -19,6 +19,7 @@
 
 #if IDEMIP_ENABLE_IPV4
 #include "src/arp/arp.h"
+#include "src/ip/ip4_source_route.h"
 #include "src/ip/ipv4.h"
 #endif
 #if IDEMIP_ENABLE_IPV6
@@ -396,6 +397,9 @@ static void d_reset(DispatchIo *io)
     io->netif = IDEMIP_DISPATCH_NETIF_NONE;
     io->desc = IDEMIP_DISPATCH_DESC_NONE;
     io->err_ptr = 0u;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    io->return_route = (Ip4SourceRoute){0};
+#endif
 #if IDEMIP_ENABLE_TCP
     io->tcp_act = 0u;
     io->text_seq = 0u;
@@ -704,6 +708,22 @@ static void d_tcp_store(uint8_t *work, uint16_t pcb)
     tp->pcb_args.index = pcb;
     TcpPcb.store(ctx->tcp_pcb);
 }
+
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+// RFC 9293 sec 3.9.2.1 MUST-53: the return route of a segment goes to the TCB, which holds the rules for it.
+static void d_tcp_route(uint8_t *work, uint16_t pcb)
+{
+    DispatchIo *const io = D_IO(work);
+    if (io->return_route.count == 0u)
+    {
+        return;
+    }
+    uint8_t *const pcbs = D_CTX(work)->tcp_pcb;
+    IDEMIP_TCP_PCB_IO(pcbs)->route_args =
+        (TcpPcbRouteArgs){.route = &io->return_route, .index = pcb, .user = EMBED_FALSE};
+    TcpPcb.route(pcbs);
+}
+#endif
 
 // RFC 9293 sec 3.10.7.4 SHLD-31: "Segments with higher beginning sequence numbers SHOULD be held for
 // later processing." Holding one is pinning the receive descriptor it lies in and linking the entry
@@ -1572,6 +1592,9 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         ti->res.act = act;
         ti->state = IDEMIP_TCP_STATE_SYN_RECEIVED;
         d_tcp_store(work, pcb);
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+        d_tcp_route(work, pcb);
+#endif
         io->pcb_kind = IDEMIP_DISPATCH_PCB_TCP;
         io->pcb = pcb;
         // RFC 1213 sec 6.5 tcpPassiveOpens: "The number of times TCP connections have made a direct
@@ -1594,6 +1617,9 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         return;
     }
 
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    const uint32_t expected = tp->vars.rcv_nxt;
+#endif
     d_tcp_load_in(work, tp->info.listener, a->now_ms);
     if (ti->state == IDEMIP_TCP_STATE_SYN_SENT)
     {
@@ -1637,6 +1663,16 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     }
     d_tcp_store(work, pcb);
     d_tcp_reply(work, pcb);
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    // SHLD-24: a different route in a later segment takes the place of the earlier one. A forged segment could turn the
+    // connection to its sender this way. So the segment must have the exact sequence number, as RFC 5961 sec 3.2 has
+    // for a reset, and an ACK that passed the test of its sec 5.2. TcpIn sets one of the two bits after that test
+    // alone.
+    if (ti->seg.seq == expected && (ti->res.act & (IDEMIP_TCP_IN_ACT_ACKED | IDEMIP_TCP_IN_ACT_DUPACK)) != 0u)
+    {
+        d_tcp_route(work, pcb);
+    }
+#endif
 }
 
 #if IDEMIP_ENABLE_TCP_ICMP
@@ -1874,6 +1910,11 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
     ic->recv_args.len = total_len;
     ic->recv_args.out = a->out;
     ic->recv_args.out_cap = a->out_cap;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    // RFC 1122 sec 3.2.2.6: "the return route MUST be reversed and used as a Source Route option for the Echo Reply
+    // message." The option takes its octets from the largest message that fits.
+    ic->recv_args.out_cap -= ip4_source_route.len(&io->return_route);
+#endif
     ic->recv_args.if_addr = if_addr;
     ic->recv_args.if_mask = if_mask;
     ic->recv_args.link_bcast = idemip_eth_is_broadcast(idemip_eth_dst(a->frame));
@@ -1950,9 +1991,11 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
     if ((ic->act & IDEMIP_ICMP_IN_ACT_TRANSPORT) != 0u && ic->proto == (uint8_t)IDEMIP_IP4_PROTO_TCP &&
         idemip_ip4_frag_units(quoted) == 0u)
     {
+        // The Destination Address of a segment with a source route is a gateway. The connection has the last
+        // destination.
         const size_t hdr_len = idemip_ip4_hdr_len(quoted);
         const DispatchQuote quote = {.local_ip = quoted + IDEMIP_IP4_OFF_SRC,
-                                     .remote_ip = quoted + IDEMIP_IP4_OFF_DST,
+                                     .remote_ip = ip4_source_route.destination(quoted),
                                      .seg = quoted + hdr_len,
                                      .len = ic->quote_len - hdr_len,
                                      .ip_version = 4u,
@@ -2222,6 +2265,36 @@ static embed_bool d_ip4_src_invalid(uint8_t *work, uint32_t src)
     return (ia->status == IDEMIP_OK && ia->is_broadcast) ? EMBED_TRUE : EMBED_FALSE; // GCOVR_EXCL_BR_LINE
 }
 
+// RFC 1122 sec 3.2.1.8 (c), over a datagram that came to an address of this host. A route that ended here gives the
+// return route of each reply. One that did not is for another host, and this one does not forward it. It returns
+// whether the datagram goes on.
+static embed_bool d_ip4_source_route(uint8_t *work, const uint8_t *ip4)
+{
+    Ip4SourceRoute return_route;
+    const Ip4RouteReadArgs args = {.hdr = ip4, .return_route = &return_route};
+    const IdemIpIp4RouteKind kind = ip4_source_route.read(&args);
+    if (kind == IDEMIP_IP4_ROUTE_NONE)
+    {
+        return EMBED_TRUE;
+    }
+#if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    if (kind == IDEMIP_IP4_ROUTE_COMPLETE)
+    {
+        D_IO(work)->return_route = return_route;
+        return EMBED_TRUE;
+    }
+    if (kind == IDEMIP_IP4_ROUTE_BAD)
+    {
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_STAT_IF_IN_ERRORS);
+        d_bump(work, IDEMIP_STAT_IP4_IN_HDR_ERRORS);
+        return EMBED_FALSE;
+    }
+#endif
+    d_drop(work, IDEMIP_DISPATCH_DROP_SOURCE_ROUTE, IDEMIP_STAT_IF_IN_DISCARDS);
+    d_bump(work, IDEMIP_STAT_IP4_IN_DISCARDS);
+    return EMBED_FALSE;
+}
+
 // RFC 1122 sec 3.1, steps (1), (2), (4) and (5) over one IPv4 datagram.
 static void d_ip4(uint8_t *work, const uint8_t *ip4, size_t avail)
 {
@@ -2276,6 +2349,13 @@ static void d_ip4(uint8_t *work, const uint8_t *ip4, size_t avail)
         return;
     }
     D_CTX(work)->to_group = (dest == D_DEST_GROUP) ? EMBED_TRUE : EMBED_FALSE;
+
+    // sec 3.2.1.8 (c): "the processing of IP options (including a source route) must precede reassembly", so each
+    // fragment comes through here.
+    if (!d_ip4_source_route(work, ip4))
+    {
+        return;
+    }
 
     // (4) reassembles the datagram if necessary
     if (idemip_ip4_is_fragment(ip4))

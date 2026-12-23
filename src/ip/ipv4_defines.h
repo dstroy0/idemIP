@@ -125,6 +125,8 @@
 #define IDEMIP_IP4_OPT_EOL 0u     ///< End of Option List, a Case 1 option
 #define IDEMIP_IP4_OPT_NOP 1u     ///< No Operation, a Case 1 option
 #define IDEMIP_IP4_OPT_TLV_MIN 2u ///< the type octet and the length octet of a Case 2 option
+#define IDEMIP_IP4_OPT_LSRR 131u  ///< Loose Source and Record Route
+#define IDEMIP_IP4_OPT_SSRR 137u  ///< Strict Source and Record Route
 
 /**
  * @brief The Router Alert option of RFC 2113 sec 2.1, its type octet and its length.

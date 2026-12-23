@@ -15,6 +15,7 @@
 
 #include "src/ip/ip4_addr.h"
 #include "src/ip/ip6_addr.h"
+#include "src/ip/ipv4_defines.h"
 #include "src/tcp/tcp_defines.h"
 #include "src/tcp/tcp_pcb.h"
 
@@ -43,6 +44,11 @@ typedef struct
     uint8_t ip_version;
     IdemIpTcpState state;
     embed_bool in_use;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    embed_bool passive;    // a listener accepted the connection
+    embed_bool route_user; // the application gave the route
+    Ip4SourceRoute route;
+#endif
 } TcpPcbTcbFields;
 
 // One listener: the RFC 9293 sec 3.3.2 passive OPEN's address and port, and the connections it holds
@@ -970,7 +976,43 @@ void idemip_tcp_pcb_load(uint8_t *work)
     io->info.tos = t->tos;
     io->info.ttl = t->ttl;
     io->info.ip_version = t->ip_version;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    io->info.route = &t->route;
+#endif
     io->status = IDEMIP_OK;
+}
+
+// RFC 9293 sec 3.9.2.1: "An application MUST be able to specify a source route when it actively opens a TCP connection
+// (MUST-51), and this MUST take precedence over a source route received in a datagram (MUST-52)." For a passive OPEN,
+// "TCP implementations MUST save the return route and use it for all segments sent on this connection (MUST-53)", and a
+// different route in a later segment "SHOULD override the earlier one (SHLD-24)".
+void idemip_tcp_pcb_route(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpPcbIo *const io = TCP_PCB_IO(work);
+    io->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    const TcpPcbRouteArgs *const given = &io->route_args;
+    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || given->index >= IDEMIP_TCP_PCBS || given->route == NULL)
+    {
+        return;
+    }
+    TcpPcbTcbFields *const tcb = &TCP_PCB_TCB_AT(work, given->index)->f;
+    if (!tcb->in_use || tcb->ip_version != (uint8_t)IDEMIP_IP4_VERSION || !ip4_source_route.valid(given->route))
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    if (!given->user && (!tcb->passive || tcb->route_user))
+    {
+        return;
+    }
+    tcb->route = *given->route;
+    tcb->route_user = (embed_bool)(given->user && given->route->count != 0u);
+#endif
 }
 
 // RFC 9293 sec 3.3.1, writing one TCB's Table 2 and Table 3 variables and sec 3.3.2 state back. The
@@ -1067,6 +1109,10 @@ void idemip_tcp_pcb_accept(uint8_t *work)
             io->status = IDEMIP_BUSY;
             return;
         }
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+        // A later accept can take the listener away, so the passive OPEN has a mark of its own.
+        t->passive = EMBED_TRUE;
+#endif
     }
     t->listener = io->accept_args.listener;
     io->status = IDEMIP_OK;

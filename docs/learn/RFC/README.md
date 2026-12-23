@@ -24,9 +24,21 @@ A SYN reaches a connection in TIME-WAIT and is not new enough to open another on
 idemIP obeys RFC 9293 and sends the challenge ACK, within the limit of RFC 5961 sec 7. It is the later document, it is
 the Internet Standard, and its rule is a MUST. No erratum of RFC 6191 settles the contradiction.
 
+A datagram comes to a host along a completed IPv4 source route:
+
+| Document | Rule |
+| --- | --- |
+| RFC 1122 sec 3.2.1.8 (c) (STD 3, October 1989) | "A host MUST support originating a source route and MUST be able to act as the final destination of a source route" |
+| RFC 9293 sec 3.9.2.1 (STD 7, August 2022) | "TCP implementations MUST save the return route and use it for all segments sent on this connection (MUST-53)" |
+| RFC 6274 sec 3.13.2.3 (Informational, July 2011) | "All systems should, by default, drop IP packets that contain an LSRR option" |
+| RFC 7126 sec 4.3.5 (BCP 186, February 2014) | the same default for routers, security gateways and firewalls, and not for hosts |
+
+idemIP obeys the two standards, whose rules are MUSTs, and has the tests of RFC 6274 for the option. A build with
+`IDEMIP_ENABLE_IP4_SOURCE_ROUTE` off has the default of RFC 6274.
+
 ## The documents
 
-185 documents.
+186 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -179,6 +191,7 @@ the Internet Standard, and its rule is a MUST. No erratum of RFC 6191 settles th
 | [7050](rfc7050.txt) | Discovery of the IPv6 Prefix Used for IPv6 Address Synthesis |
 | [7084](rfc7084.txt) | Basic Requirements for IPv6 Customer Edge Routers |
 | [7112](rfc7112.txt) | Implications of Oversized IPv6 Header Chains |
+| [7126](rfc7126.txt) | Recommendations on Filtering of IPv4 Packets Containing IPv4 Options |
 | [7217](rfc7217.txt) | A Method for Generating Semantically Opaque Interface Identifiers with IPv6 Stateless Address Autoconfiguration (SLAAC) |
 | [7323](rfc7323.txt) | TCP Extensions for High Performance |
 | [7371](rfc7371.txt) | Updates to the IPv6 Multicast Addressing Architecture |

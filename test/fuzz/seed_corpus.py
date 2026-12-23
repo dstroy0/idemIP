@@ -229,6 +229,15 @@ def seeds():
                      + ip4(6, tcp(0x02, dst=b"\xff" * 4), dst=b"\xff" * 4)),
               "RFC 9293 sec 3.9.2.3 MUST-57: a SYN to the limited broadcast address, which gets no answer"))
 
+    # RFC 791 sec 3.1: a SYN along a source route that ended here, and one along a route that goes on.
+    hop = bytes([198, 51, 100, 1])
+    s.append(("tcp_syn_return_route",
+              record(eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4) + ip4(6, tcp(0x02), options=b"\x01\x83\x07\x08" + hop)),
+              "RFC 9293 sec 3.9.2.1 MUST-53: a SYN with a completed source route, which gives the return route"))
+    s.append(("ip4_route_incomplete",
+              record(eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4) + ip4(6, tcp(0x02), options=b"\x01\x89\x07\x04" + hop)),
+              "RFC 1122 sec 3.3.5: a SYN with a source route that goes on, which this host does not forward"))
+
     # RFC 6191: a SYN to a connection in TIME-WAIT.
     link = eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4)
     again = link + ip4(6, tcp(0x02, seq=100, sport=OLD_PORT, options=timestamps(OLD_TS + 1)))

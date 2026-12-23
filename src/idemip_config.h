@@ -1318,6 +1318,19 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #endif
 
 /**
+ * @brief The IPv4 source route options of RFC 791 sec 3.1: 1 on, 0 off.
+ *
+ * RFC 1122 sec 3.2.1.8 (c) has a host send and receive source routes as a MUST, and RFC 9293 sec 3.9.2.1 has the same
+ * for a TCP connection (MUST-51 to MUST-53). A connection that a routed SYN opens answers along the reverse route.
+ *
+ * With 0, dispatch drops each datagram that has a source route, and TcpPcb.route reports ERR. RFC 6274 sec 3.13.2.3
+ * asks for this drop as the default, because a route takes a datagram past the rules of a firewall.
+ */
+#ifndef IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+#define IDEMIP_ENABLE_IP4_SOURCE_ROUTE 1
+#endif
+
+/**
  * @brief The TCP Authentication Option of RFC 5925, TcpAo: 1 on, 0 off.
  *
  * No connection has the option until the application adds a key for it. With 0, no segment has the option, and a check
@@ -2703,9 +2716,12 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 #define IDEMIP_TCP_AO_CTL_BYTES (24u * IDEMIP_ENABLE_TCP_AO)
 // The TIME-WAIT state that a new connection can go back to (RFC 9293 sec 3.6.1), in each of the three blocks too.
 #define IDEMIP_TCP_TW_CTL_BYTES (24u * IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE)
+// The operands of TcpPcb.route and the route that a load reports, on a target with 8-octet pointers.
+#define IDEMIP_TCP_ROUTE_PCB_BYTES (24u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE)
 #ifndef IDEMIP_TCP_PCB_CTX_BYTES
 #define IDEMIP_TCP_PCB_CTX_BYTES                                                                                       \
-    (528u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_PCB_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES)
+    (528u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_PCB_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +  \
+     IDEMIP_TCP_ROUTE_PCB_BYTES)
 #endif
 #define IDEMIP_TCP_PCB_BORROW                                                                                          \
     (IDEMIP_TCP_PCB_CTX_BYTES + (IDEMIP_TCP_PCBS << IDEMIP_TCP_PCB_ENTRY_SHIFT) +                                      \
@@ -2880,8 +2896,10 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 // the sixteen borrows a bind takes, one interface's row, one frame's operands and one connection's,
 // with what the call reports, and the context behind it holds the same sixteen addresses copied out
 // of the block. IDEMIP_ENABLE_TCP_AO adds its borrow to both, and the parameters of a reply with no TCB.
+// IDEMIP_ENABLE_IP4_SOURCE_ROUTE adds the return route of a datagram.
 #ifndef IDEMIP_DISPATCH_CTX_BYTES
-#define IDEMIP_DISPATCH_CTX_BYTES (512u + (48u * IDEMIP_ENABLE_TCP_AO))
+#define IDEMIP_DISPATCH_CTX_BYTES                                                                                      \
+    (512u + (48u * IDEMIP_ENABLE_TCP_AO) + (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE))
 #endif
 #define IDEMIP_DISPATCH_BORROW                                                                                         \
     (IDEMIP_DISPATCH_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_DISPATCH_IF_ENTRY_SHIFT) +                              \

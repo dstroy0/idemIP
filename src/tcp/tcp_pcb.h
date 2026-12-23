@@ -22,6 +22,7 @@
 #ifndef IDEMIP_TCP_PCB_H
 #define IDEMIP_TCP_PCB_H
 
+#include "src/ip/ip4_source_route.h"
 #include "src/tcp/tcp.h"
 #include "src/tcp/tcp_defines.h"
 
@@ -799,6 +800,25 @@ typedef struct
     embed_bool ecn;
 } TcpPcbOptArgs;
 
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+/**
+ * @brief What a route takes: the IPv4 source route of a connection, RFC 9293 sec 3.9.2.1.
+ *
+ * @var TcpPcbRouteArgs::route the route, which the call copies. A count of zero takes the route of the application
+ * away.
+ * @var TcpPcbRouteArgs::index the entry an open reported
+ * @var TcpPcbRouteArgs::user  the application gives the route (MUST-51). Without it, the route is the return route of a
+ *                             segment. Such a route counts only on a connection that a listener accepted (MUST-53) and
+ *                             that has none from the application (MUST-52). Else the call changes nothing, and is OK.
+ */
+typedef struct
+{
+    const Ip4SourceRoute *route;
+    uint16_t index;
+    embed_bool user;
+} TcpPcbRouteArgs;
+#endif
+
 /**
  * @brief What a bind and a connect take: one end of the RFC 9293 sec 3.3.1 address and port pair.
  *
@@ -1000,11 +1020,16 @@ typedef struct
  * @var TcpPcbInfo::unsent      the first segment queued but not yet sent, or IDEMIP_TCP_PCB_NONE
  * @var TcpPcbInfo::unacked     the first segment sent but not acknowledged, or IDEMIP_TCP_PCB_NONE
  * @var TcpPcbInfo::ooseq       the first held out-of-order segment, or IDEMIP_TCP_PCB_NONE
+ * @var TcpPcbInfo::route       the source route of each segment that goes out, which ip4_source_route.write puts in its
+ *                              header. Its count is zero for none. It points into the entry as the addresses do.
  */
 typedef struct
 {
     const uint8_t *local_ip;
     const uint8_t *remote_ip;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    const Ip4SourceRoute *route;
+#endif
     uint16_t local_port;
     uint16_t remote_port;
     uint16_t listener;
@@ -1131,6 +1156,7 @@ typedef struct
  * @var TcpPcbIo::listen_args   the passive OPEN a listen takes
  * @var TcpPcbIo::find_args     the arriving segment a find and a find_listener match
  * @var TcpPcbIo::opt_args      the per-connection parameters an opt writes
+ * @var TcpPcbIo::route_args    the source route a route writes
  * @var TcpPcbIo::seg_args      the send-queue segment a seg_alloc writes, and the one a seg_load or
  *                              a seg_free names
  * @var TcpPcbIo::oos_args      the held segment an oos_alloc writes, and the one an oos_load or an
@@ -1160,6 +1186,9 @@ typedef struct
 {
     TcpPcbOpenArgs open_args;
     TcpPcbOptArgs opt_args;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    TcpPcbRouteArgs route_args;
+#endif
     TcpPcbAddrArgs bind_args;
     TcpPcbAddrArgs connect_args;
     TcpPcbPcbArgs pcb_args;
@@ -1248,6 +1277,9 @@ typedef struct
  * @var TcpPcbNs::opt           set the per-connection parameters RFC 9293 sec 3.10.1's OPEN names:
  *                              the sec 3.9.1.9 Diffserv field, the Time to Live, and the sec 3.8.3 R2
  *                              thresholds. ERR when the index names no open TCB.
+ * @var TcpPcbNs::route         set the IPv4 source route of a connection. ERR when the index names no open TCB of
+ *                              IPv4, for a route with an address that names no host, and with
+ *                              IDEMIP_ENABLE_IP4_SOURCE_ROUTE at 0.
  * @var TcpPcbNs::close         release the TCB @ref TcpPcbPcbArgs::index names, with every segment on
  *                              its two send queues. BUSY while its out-of-order queue still holds a
  *                              segment, since each names a pinned receive descriptor that only an
@@ -1317,6 +1349,7 @@ typedef struct
     void (*const clear)(uint8_t *work);
     void (*const open)(uint8_t *work);
     void (*const opt)(uint8_t *work);
+    void (*const route)(uint8_t *work);
     void (*const close)(uint8_t *work);
     void (*const bind)(uint8_t *work);
     void (*const connect)(uint8_t *work);
@@ -1345,6 +1378,7 @@ typedef struct
 void idemip_tcp_pcb_clear(uint8_t *work);
 void idemip_tcp_pcb_open(uint8_t *work);
 void idemip_tcp_pcb_opt(uint8_t *work);
+void idemip_tcp_pcb_route(uint8_t *work);
 void idemip_tcp_pcb_close(uint8_t *work);
 void idemip_tcp_pcb_bind(uint8_t *work);
 void idemip_tcp_pcb_connect(uint8_t *work);
@@ -1379,6 +1413,7 @@ void idemip_tcp_pcb_fastopen_get(uint8_t *work);
 EMBED_TABLE_STORAGE TcpPcbNs TcpPcb EMBED_UNUSED = {.clear = idemip_tcp_pcb_clear,
                                                     .open = idemip_tcp_pcb_open,
                                                     .opt = idemip_tcp_pcb_opt,
+                                                    .route = idemip_tcp_pcb_route,
                                                     .close = idemip_tcp_pcb_close,
                                                     .bind = idemip_tcp_pcb_bind,
                                                     .connect = idemip_tcp_pcb_connect,

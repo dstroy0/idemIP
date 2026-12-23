@@ -1,0 +1,200 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+
+/**
+ * @file ip4_source_route.c
+ * @brief The source route options of RFC 791 sec 3.1, by the rules of RFC 1122 sec 3.2.1.8 (c) and the tests of RFC
+ * 6274 sec 3.13.2.3.
+ */
+
+#include "src/idemip_config.h" // the entry point: the enable gate below
+
+#include "src/ip/ip4_addr.h"
+#include "src/ip/ip4_source_route.h"
+#include "src/ip/ipv4.h"
+#include "src/ip/ipv4_defines.h"
+
+#if IDEMIP_ENABLE_IPV4
+
+EMBED_BEGIN_DECLS
+
+// The octets of the option: the type, the length, the pointer, and then the route data.
+#define IP4_SOURCE_ROUTE_OFF_LEN 1u
+#define IP4_SOURCE_ROUTE_OFF_PTR 2u
+#define IP4_SOURCE_ROUTE_OFF_DATA 3u
+
+// RFC 791 sec 3.1: "The pointer is relative to this option, and the smallest legal value for the pointer is 4."
+#define IP4_SOURCE_ROUTE_PTR_MIN 4u
+
+EMBED_STATIC_ASSERT(IDEMIP_IP4_ROUTE_BYTES(IDEMIP_IP4_ROUTE_HOPS) == IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN,
+                    "the longest route must fill the option area of RFC 791 sec 3.1");
+
+// The source route options of a header.
+typedef struct
+{
+    const uint8_t *option; // the first one, NULL for none
+    uint8_t count;         // how many there are, of the two types together
+} Ip4SourceRouteFound;
+
+// Each option is one step. An option whose length is not possible ends the walk, because the next one cannot be found.
+static Ip4SourceRouteFound ip4_source_route_find(const uint8_t *hdr)
+{
+    const uint8_t *const options = idemip_ip4_options(hdr);
+    const size_t len = idemip_ip4_options_len(hdr);
+    Ip4SourceRouteFound found = {0};
+    size_t at = 0u;
+    while (at < len && options[at] != (uint8_t)IDEMIP_IP4_OPT_EOL)
+    {
+        if (options[at] == (uint8_t)IDEMIP_IP4_OPT_NOP)
+        {
+            at++;
+            continue;
+        }
+        if (len - at < IDEMIP_IP4_OPT_TLV_MIN)
+        {
+            break;
+        }
+        const size_t option_len = options[at + IP4_SOURCE_ROUTE_OFF_LEN];
+        if (option_len < IDEMIP_IP4_OPT_TLV_MIN || option_len > len - at)
+        {
+            break;
+        }
+        if (options[at] == (uint8_t)IDEMIP_IP4_OPT_LSRR || options[at] == (uint8_t)IDEMIP_IP4_OPT_SSRR)
+        {
+            found.option = (found.option == NULL) ? &options[at] : found.option;
+            found.count++;
+        }
+        at += option_len;
+    }
+    return found;
+}
+
+// RFC 6274 sec 3.13.2.3 has three tests: "LSRR.Length % 4 == 3", "LSRR.Pointer >= 4" and "LSRR.Pointer % 4 == 0". The
+// first one goes first, because an option of two octets has no pointer.
+static embed_bool ip4_source_route_formed(const uint8_t *option)
+{
+    return (embed_bool)((option[IP4_SOURCE_ROUTE_OFF_LEN] & 3u) == 3u &&
+                        option[IP4_SOURCE_ROUTE_OFF_PTR] >= IP4_SOURCE_ROUTE_PTR_MIN &&
+                        (option[IP4_SOURCE_ROUTE_OFF_PTR] & 3u) == 0u);
+}
+
+// RFC 791 sec 3.1: "If the pointer is greater than the length, the source route is empty". The datagram is then at its
+// last destination.
+static embed_bool ip4_source_route_ended(const uint8_t *option)
+{
+    return (embed_bool)(option[IP4_SOURCE_ROUTE_OFF_PTR] > option[IP4_SOURCE_ROUTE_OFF_LEN]);
+}
+
+IdemIpIp4RouteKind idemip_ip4_source_route_read(const Ip4RouteReadArgs *args)
+{
+    *args->return_route = (Ip4SourceRoute){0};
+    const Ip4SourceRouteFound found = ip4_source_route_find(args->hdr);
+    if (found.count == 0u)
+    {
+        return IDEMIP_IP4_ROUTE_NONE;
+    }
+    // RFC 6274 sec 3.13.2.3: "if a packet contains more than one LSRR option, it should be dropped", and the same for
+    // "a combination of LSRR and SSRR options".
+    if (found.count > 1u || !ip4_source_route_formed(found.option))
+    {
+        return IDEMIP_IP4_ROUTE_BAD;
+    }
+    if (!ip4_source_route_ended(found.option))
+    {
+        return IDEMIP_IP4_ROUTE_INCOMPLETE;
+    }
+    // RFC 1122 sec 3.2.1.8 (c): "This recorded route will be reversed and used to form a return source route for reply
+    // datagrams". It "MUST be correctly formed even if the recorded route included the source host", which is then the
+    // first address of the record. The reply has that host as its destination, so the route leaves it out.
+    const uint8_t *const record = found.option + IP4_SOURCE_ROUTE_OFF_DATA;
+    // Explicit cast narrows the count, which the 40 octets of the option area hold at nine
+    uint8_t left = (uint8_t)((found.option[IP4_SOURCE_ROUTE_OFF_LEN] - IP4_SOURCE_ROUTE_OFF_DATA) >> 2);
+    const uint8_t first = (left != 0u && idemip_rd32(record) == idemip_ip4_src(args->hdr)) ? 1u : 0u;
+    Ip4SourceRoute route = {.strict = (embed_bool)(found.option[0] == (uint8_t)IDEMIP_IP4_OPT_SSRR)};
+    while (left > first)
+    {
+        left--;
+        route.hop[route.count] = idemip_rd32(record + ((size_t)left << 2));
+        route.count++;
+    }
+    if (!idemip_ip4_source_route_valid(&route))
+    {
+        return IDEMIP_IP4_ROUTE_BAD;
+    }
+    *args->return_route = route;
+    return IDEMIP_IP4_ROUTE_COMPLETE;
+}
+
+size_t idemip_ip4_source_route_write(const Ip4RouteWriteArgs *args)
+{
+    uint8_t *const hdr = args->hdr;
+    const Ip4SourceRoute *const route = args->route;
+    const size_t grown = idemip_ip4_source_route_len(route);
+    const size_t total = (size_t)idemip_ip4_total_len(hdr) + grown;
+    if (grown == 0u || !idemip_ip4_source_route_valid(route) || idemip_ip4_ihl(hdr) != (uint8_t)IDEMIP_IP4_IHL_MIN ||
+        total > IDEMIP_IP4_TOTAL_LEN_MAX)
+    {
+        return 0u;
+    }
+    // One No Operation puts the addresses on a boundary of 32 bits and fills the header to one.
+    uint8_t *const options = hdr + IDEMIP_IP4_OFF_OPTIONS;
+    options[0] = (uint8_t)IDEMIP_IP4_OPT_NOP;
+    uint8_t *const option = options + 1u;
+    option[0] = route->strict ? (uint8_t)IDEMIP_IP4_OPT_SSRR : (uint8_t)IDEMIP_IP4_OPT_LSRR;
+    // Explicit cast narrows the length, which the option area holds at 39
+    option[IP4_SOURCE_ROUTE_OFF_LEN] = (uint8_t)(grown - 1u);
+    option[IP4_SOURCE_ROUTE_OFF_PTR] = (uint8_t)IP4_SOURCE_ROUTE_PTR_MIN;
+    // RFC 1122 sec 3.2.1.8 (c), form (A): the first gateway is the Destination Address. The option has the others in
+    // order, and the destination as its last address.
+    uint8_t *slot = option + IP4_SOURCE_ROUTE_OFF_DATA;
+    for (uint8_t next = 1u; next < route->count; next++)
+    {
+        idemip_wr32(slot, route->hop[next]);
+        slot += IDEMIP_IP4_ROUTE_HOP_BYTES;
+    }
+    idemip_wr32(slot, idemip_ip4_dst(hdr));
+    idemip_ip4_set_dst(hdr, route->hop[0]);
+    // Explicit casts narrow the two lengths, which the tests above hold at 15 words and at 65535 octets
+    idemip_ip4_set_ver_ihl(hdr, (uint8_t)(IDEMIP_IP4_IHL_MIN + (grown >> IDEMIP_IP4_IHL_SHIFT)));
+    idemip_ip4_set_total_len(hdr, (uint16_t)total);
+    idemip_ip4_recksum(hdr);
+    return grown;
+}
+
+const uint8_t *idemip_ip4_source_route_destination(const uint8_t *hdr)
+{
+    const Ip4SourceRouteFound found = ip4_source_route_find(hdr);
+    if (found.count == 0u || !ip4_source_route_formed(found.option) || ip4_source_route_ended(found.option))
+    {
+        return hdr + IDEMIP_IP4_OFF_DST;
+    }
+    return found.option + found.option[IP4_SOURCE_ROUTE_OFF_LEN] - IDEMIP_IP4_ROUTE_HOP_BYTES;
+}
+
+embed_bool idemip_ip4_source_route_valid(const Ip4SourceRoute *route)
+{
+    if (route->count > IDEMIP_IP4_ROUTE_HOPS)
+    {
+        return EMBED_FALSE;
+    }
+    // A datagram goes to each address in turn. RFC 1122 sec 3.2.1.3 has the forms that name no host, and one datagram
+    // to a broadcast address would reach each host of a network.
+    for (uint8_t hop = 0u; hop < route->count; hop++)
+    {
+        const IdemIpIp4AddrType type = idemip_ip4_addr_type(route->hop[hop]);
+        if (type != IDEMIP_IP4_TYPE_UNICAST && type != IDEMIP_IP4_TYPE_LINK_LOCAL)
+        {
+            return EMBED_FALSE;
+        }
+    }
+    return EMBED_TRUE;
+}
+
+size_t idemip_ip4_source_route_len(const Ip4SourceRoute *route)
+{
+    return (route->count == 0u) ? 0u : IDEMIP_IP4_ROUTE_BYTES(route->count);
+}
+
+EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV4

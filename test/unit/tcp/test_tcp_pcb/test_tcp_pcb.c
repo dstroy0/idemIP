@@ -101,6 +101,7 @@ static void call_every_entry(uint8_t *w)
 {
     TcpPcb.open(w);
     TcpPcb.opt(w);
+    TcpPcb.route(w);
     TcpPcb.close(w);
     TcpPcb.bind(w);
     TcpPcb.connect(w);
@@ -194,6 +195,8 @@ void test_an_uncleared_borrow_is_refused(void)
     TcpPcb.oos_free(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
     TcpPcb.opt(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
+    TcpPcb.route(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);
     TcpPcb.accept(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_PCB_IO(work_a)->status);

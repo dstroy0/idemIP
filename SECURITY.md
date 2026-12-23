@@ -52,6 +52,23 @@ peer: the unspecified address, a broadcast or multicast address, or the address 
 
 A host that sees the connection can forge a segment that is good. TCP-AO stops that host.
 
+## IPv4 source routes
+
+RFC 1122 sec 3.2.1.8 and RFC 9293 sec 3.9.2.1 have a host answer along the source route of a datagram. So a
+host that gives the address of another one as its source, with itself in the route, gets the answers. An
+address is no proof of a peer with the feature on. TCP-AO is one.
+
+The feature has these limits:
+
+- idemIP does not forward a datagram along a source route.
+- A route with a broadcast, multicast, loopback or reserved address in it is dropped, and so is a datagram
+  with two routes or a bad pointer (RFC 6274 sec 3.13.2.3).
+- A segment moves the route of an open connection only with the exact sequence number and a good ACK, which
+  is what RFC 5961 has for a reset.
+
+`IDEMIP_ENABLE_IP4_SOURCE_ROUTE=OFF` drops each datagram that has a source route, which RFC 6274 sec
+3.13.2.3 asks for as the default.
+
 ## TCP authentication
 
 `TcpAo` signs and checks TCP segments by RFC 5925, with the two algorithms of RFC 5926. A peer that

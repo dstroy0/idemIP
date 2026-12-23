@@ -12,9 +12,9 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
+#include "src/icmp/icmp_defines.h"
 #include "src/ip/ip4_forward.h"
 #include "src/ip/ipv4_defines.h"
-#include "src/icmp/icmp_defines.h"
 
 EMBED_BEGIN_DECLS
 
@@ -49,8 +49,8 @@ EMBED_BEGIN_DECLS
 // number, so Loose Source Routing is 128 + 3 and Strict Source Routing is 128 + 9.
 #define IP4_FORWARD_OPT_EOOL 0u
 #define IP4_FORWARD_OPT_NOP 1u
-#define IP4_FORWARD_OPT_LSRR 131u
-#define IP4_FORWARD_OPT_SSRR 137u
+#define IP4_FORWARD_OPT_LSRR IDEMIP_IP4_OPT_LSRR
+#define IP4_FORWARD_OPT_SSRR IDEMIP_IP4_OPT_SSRR
 #define IP4_FORWARD_OPT_MIN_LEN 2u
 
 // What the option walk found.
