@@ -1252,6 +1252,16 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #define IDEMIP_TCP_CHALLENGE_ACKS 10u
 #endif
 
+/**
+ * @brief The per-connection offset of the RFC 7323 timestamp clock, TcpIsn.ts_offset: 1 on, 0 off.
+ *
+ * RFC 7323 sec 7: a clock that comes directly from the uptime "may unintentionally leak this information to an
+ * attacker", and it is "RECOMMENDED to generate a random, per-connection offset". With 0 the entry is ERR.
+ */
+#ifndef IDEMIP_ENABLE_TCP_TS_OFFSET
+#define IDEMIP_ENABLE_TCP_TS_OFFSET 1
+#endif
+
 /** @brief The window RFC 5961 sec 7 counts those challenge ACKs in, in milliseconds. */
 #ifndef IDEMIP_TCP_CHALLENGE_WINDOW_MS
 #define IDEMIP_TCP_CHALLENGE_WINDOW_MS 5000u
@@ -1613,6 +1623,18 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
  */
 #ifndef IDEMIP_ENABLE_IP4_IDENT
 #define IDEMIP_ENABLE_IP4_IDENT 1
+#endif
+
+/**
+ * @brief The IPv4 Identification under the keyed permutation of src/permute.h: 1 on, 0 off.
+ *
+ * RFC 9416 sec 4 names as a flaw "employing trivial algorithms (e.g., global counters) that result in predictable
+ * identifiers", and RFC 6274 sec 3.5.2.2 lets the field "be set according to a pseudo-random number generator". A
+ * node that sees the value of a counter can count the datagrams that the host sends to others, and can forge a
+ * fragment of one. With 1, ip4_ident needs a key. With 0, it gives the plain counter, and each take costs no hash.
+ */
+#ifndef IDEMIP_ENABLE_IP4_IDENT_PERMUTE
+#define IDEMIP_ENABLE_IP4_IDENT_PERMUTE 1
 #endif
 
 /**
@@ -2129,14 +2151,20 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 
 // --- ip4_ident: RFC 6864 -------------------------------------------------------------------------
 // The Identification source holds no table, so the region is the operand block of ip4_ident.h and
-// the context behind it. sizeof(Ip4IdentIo) is 12, which the alignment rounds to 16. The context is
+// the context behind it. The block is 12 octets, which the alignment rounds to 16. The context is
 // the mark, the block bits, four octets a block and the counter: 76 with its pad at the default
-// shift of 4, so the two take 92 of 96.
+// shift of 4, so the two take 92 of 96. IDEMIP_ENABLE_IP4_IDENT_PERMUTE adds the pointer to the key, the
+// key and the pass, 28 octets, and the work region of permute.h.
 // With the feature off, the module is absent and takes no octet.
 #ifndef IDEMIP_IP4_IDENT_CTX_BYTES
-#define IDEMIP_IP4_IDENT_CTX_BYTES (32u + (4u << IDEMIP_IP4_IDENT_BLOCK_SHIFT))
+#define IDEMIP_IP4_IDENT_CTX_BYTES                                                                                     \
+    (32u + (4u << IDEMIP_IP4_IDENT_BLOCK_SHIFT) + (32u * IDEMIP_ENABLE_IP4_IDENT_PERMUTE))
 #endif
-#define IDEMIP_IP4_IDENT_BORROW (IDEMIP_IP4_IDENT_CTX_BYTES * IDEMIP_ENABLE_IP4_IDENT)
+#ifndef IDEMIP_IP4_IDENT_PERMUTE_BYTES
+#define IDEMIP_IP4_IDENT_PERMUTE_BYTES (184u * IDEMIP_ENABLE_IP4_IDENT_PERMUTE)
+#endif
+#define IDEMIP_IP4_IDENT_BORROW                                                                                        \
+    ((IDEMIP_IP4_IDENT_CTX_BYTES + IDEMIP_IP4_IDENT_PERMUTE_BYTES) * IDEMIP_ENABLE_IP4_IDENT)
 
 // --- acd: RFC 5227, PER INTERFACE ----------------------------------------------------------------
 // RFC 5227 sec 2.1 through sec 2.4 run one machine over one address: the address being probed, the
@@ -2225,25 +2253,16 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 #endif
 #define IDEMIP_IP6_FRAG_BORROW (IDEMIP_IP6_FRAG_CTX_BYTES)
 // --- ip6_ident: RFC 7739, ONE PER HOST ----------------------------------------------------------
-// Octets of the key, 128 bits as the AES key of NIST SP 800-38G FF1 has at the least.
-#ifndef IDEMIP_IP6_IDENT_SECRET_BYTES
-#define IDEMIP_IP6_IDENT_SECRET_BYTES 16u
-#endif
 // Spans the operand block and the context together: 16 and 28 octets on a target with 8-octet pointers.
 #ifndef IDEMIP_IP6_IDENT_CTX_BYTES
 #define IDEMIP_IP6_IDENT_CTX_BYTES 48u
 #endif
-// The input of one round: its number, a half of the value and the key, 1, 2 and 16 octets.
-#ifndef IDEMIP_IP6_IDENT_BLOCK_BYTES
-#define IDEMIP_IP6_IDENT_BLOCK_BYTES 32u
-#endif
-// The work region that sha256.h digests in, which ip6_ident.c asserts this holds.
-#ifndef IDEMIP_IP6_IDENT_HASH_BYTES
-#define IDEMIP_IP6_IDENT_HASH_BYTES 160u
+// The work region of permute.h, which ip6_ident.c asserts this holds.
+#ifndef IDEMIP_IP6_IDENT_PERMUTE_BYTES
+#define IDEMIP_IP6_IDENT_PERMUTE_BYTES 184u
 #endif
 #define IDEMIP_IP6_IDENT_BORROW                                                                                        \
-    (IDEMIP_ENABLE_IP6_IDENT *                                                                                         \
-     (IDEMIP_IP6_IDENT_CTX_BYTES + IDEMIP_IP6_IDENT_BLOCK_BYTES + IDEMIP_IP6_IDENT_HASH_BYTES))
+    (IDEMIP_ENABLE_IP6_IDENT * (IDEMIP_IP6_IDENT_CTX_BYTES + IDEMIP_IP6_IDENT_PERMUTE_BYTES))
 // --- ip6_forward: RFC 8200 sec 3, RFC 4861 sec 8 -------------------------------------------------
 // No table: an RFC 8200 sec 3 Hop Limit decision is a function of one packet and the route the caller
 // already looked up, so the borrow is the ip6_forward.h operand block and the mark clear leaves.
@@ -3002,8 +3021,7 @@ EMBED_STATIC_ASSERT(
       IDEMIP_TCP_IN_CTX_BYTES | IDEMIP_TCP_OUT_CTX_BYTES | IDEMIP_TCP_ISN_CTX_BYTES | IDEMIP_DHCP4_CTX_BYTES |
       IDEMIP_DHCP6_CTX_BYTES | IDEMIP_DNS_CTX_BYTES | IDEMIP_TIMEOUTS_CTX_BYTES | IDEMIP_TICK_CTX_BYTES |
       IDEMIP_DISPATCH_CTX_BYTES | IDEMIP_STATS_CTX_BYTES | IDEMIP_IID_CTX_BYTES | IDEMIP_IID_BLOCK_BYTES |
-      IDEMIP_FLOW6_CTX_BYTES | IDEMIP_FLOW6_BLOCK_BYTES | IDEMIP_IP4_IDENT_CTX_BYTES | IDEMIP_IP6_IDENT_CTX_BYTES |
-      IDEMIP_IP6_IDENT_BLOCK_BYTES) &
+      IDEMIP_FLOW6_CTX_BYTES | IDEMIP_FLOW6_BLOCK_BYTES | IDEMIP_IP4_IDENT_CTX_BYTES | IDEMIP_IP6_IDENT_CTX_BYTES) &
      (IDEMIP_ALIGN - 1u)) == 0u,
     "every IDEMIP_*_CTX_BYTES must be a multiple of IDEMIP_ALIGN: a table starts at the end of its context");
 

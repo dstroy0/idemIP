@@ -337,6 +337,38 @@ void idemip_tcp_isn_cookie_check(uint8_t *work)
 // The Fast Open cookie, RFC 7413 sec 4.1.2
 // ---------------------------------------------------------------------------
 
+// RFC 7323 sec 5.4 lets a connection have its own random offset, and names RFC 6528 sec 3 for it. RFC 7323: "The same
+// function with a different secret key can be used to generate the per-connection timestamp offset." The kind and the
+// length of the option go behind the connection-id and the key, in place of another key. The message has 30 octets or
+// 54, and no other message of this generator has either length.
+void idemip_tcp_isn_ts_offset(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpIsnIo *io = TCP_ISN_IO(work);
+    io->status = IDEMIP_ERR;
+    io->ts_offset = 0u;
+#if IDEMIP_ENABLE_TCP_TS_OFFSET
+    const size_t addr_len = tcp_isn_cookie_ready(work);
+    if (addr_len == 0u)
+    {
+        return;
+    }
+    size_t len = tcp_isn_lay(work, addr_len);
+    uint8_t *blk = TCP_ISN_BLOCK(work);
+    blk[len] = (uint8_t)IDEMIP_TCP_OPT_TS;
+    blk[len + 1u] = (uint8_t)IDEMIP_TCP_OPT_TS_LEN;
+    len += 2u;
+    tcp_isn_prf(work, len);
+    io->ts_offset = sha256.word(TCP_ISN_HASH(work), 0u);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_TCP_ISN_OFF_BLOCK, .val = 0,
+               .bytes = (size_t)IDEMIP_TCP_ISN_BORROW - IDEMIP_TCP_ISN_OFF_BLOCK);
+    io->status = IDEMIP_OK;
+#endif
+}
+
 #if IDEMIP_ENABLE_TCP_FASTOPEN
 
 // The tag, the two addresses, the key and the counter go into the block, 53 octets at the widest. The tag is the

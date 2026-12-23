@@ -3,6 +3,7 @@
 /*=======Automagically Detected Files To Include=====*/
 #include "unity.h"
 #include "src/ip/ip6_ident.h"
+#include "src/permute.h"
 #include "support/borrows.h"
 
 /*=======External Functions This Runner Calls=====*/
@@ -10,7 +11,7 @@ extern void setUp(void);
 extern void tearDown(void);
 extern void test_every_entry_survives_a_null_borrow(void);
 extern void test_a_take_needs_a_cleared_seeded_borrow(void);
-extern void test_the_value_is_the_count_through_ten_rounds(void);
+extern void test_the_value_is_the_place_of_the_count(void);
 extern void test_no_value_comes_twice(void);
 extern void test_the_next_value_does_not_follow_from_the_last(void);
 extern void test_the_key_selects_the_order(void);
@@ -78,7 +79,7 @@ int main(void)
   UnityBegin("test/unit/ip/test_ip6_ident/test_ip6_ident.c");
   run_test(test_every_entry_survives_a_null_borrow, "test_every_entry_survives_a_null_borrow", 63);
   run_test(test_a_take_needs_a_cleared_seeded_borrow, "test_a_take_needs_a_cleared_seeded_borrow", 70);
-  run_test(test_the_value_is_the_count_through_ten_rounds, "test_the_value_is_the_count_through_ten_rounds", 85);
+  run_test(test_the_value_is_the_place_of_the_count, "test_the_value_is_the_place_of_the_count", 85);
   run_test(test_no_value_comes_twice, "test_no_value_comes_twice", 96);
   run_test(test_the_next_value_does_not_follow_from_the_last, "test_the_next_value_does_not_follow_from_the_last", 112);
   run_test(test_the_key_selects_the_order, "test_the_key_selects_the_order", 125);

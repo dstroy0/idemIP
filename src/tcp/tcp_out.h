@@ -50,7 +50,7 @@ EMBED_BEGIN_DECLS
  * @var TcpOutBuildArgs::ack         its Acknowledgment Number
  * @var TcpOutBuildArgs::wnd         RCV.WND, which RFC 7323 sec 2.3 right-shifts by Rcv.Wind.Shift
  *                                   onto the Window field of every segment but a SYN
- * @var TcpOutBuildArgs::tsval       RFC 7323 sec 3.2 TSval
+ * @var TcpOutBuildArgs::tsval       RFC 7323 sec 3.2 TSval: the millisecond clock and @ref TcpIsnIo::ts_offset
  * @var TcpOutBuildArgs::tsecr       RFC 7323 sec 3.2 TSecr
  * @var TcpOutBuildArgs::cap         octets @ref TcpOutBuildArgs::buf holds
  * @var TcpOutBuildArgs::len         data octets
@@ -202,7 +202,7 @@ typedef struct
  *
  * @var TcpOutRackArgs::seq         rack_sent: the first octet of the data segment that goes out
  * @var TcpOutRackArgs::len         rack_sent: its octets, a FIN included
- * @var TcpOutRackArgs::tsecr       rack_ack: the TSecr of the ACK, read with ts set
+ * @var TcpOutRackArgs::tsecr       rack_ack: the TSecr of the ACK less @ref TcpIsnIo::ts_offset, read with ts set
  * @var TcpOutRackArgs::dsack_left  rack_ack: @ref TcpInResult::dsack_left, read with dsack set
  * @var TcpOutRackArgs::dsack_right rack_ack: @ref TcpInResult::dsack_right
  * @var TcpOutRackArgs::ts          rack_ack: the ACK carried an RFC 7323 timestamp option, and this end

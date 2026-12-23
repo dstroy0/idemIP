@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-176 documents.
+177 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -189,5 +189,6 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [9260](rfc9260.txt) | Stream Control Transmission Protocol |
 | [9293](rfc9293.txt) | Transmission Control Protocol (TCP) |
 | [9406](rfc9406.txt) | HyStart++: Modified Slow Start for TCP |
+| [9416](rfc9416.txt) | Security Considerations for Transient Numeric Identifiers Employed in Network Protocols |
 | [9438](rfc9438.txt) | CUBIC for Fast and Long-Distance Networks |
 | [9937](rfc9937.txt) | Proportional Rate Reduction (PRR) |

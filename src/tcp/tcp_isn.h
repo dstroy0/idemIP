@@ -166,6 +166,7 @@ typedef struct
  * @var TcpIsnIo::status    what the call reports: OK, BUSY, or ERR
  * @var TcpIsnIo::isn       what a generate produced: M + F(localip, localport, remoteip, remoteport,
  *                          secretkey)
+ * @var TcpIsnIo::ts_offset what a ts_offset gives: the offset of the RFC 7323 timestamp clock of the connection
  */
 typedef struct
 {
@@ -178,6 +179,7 @@ typedef struct
 
     IdemIpStatus status;
     uint32_t isn;
+    uint32_t ts_offset;
 } TcpIsnIo;
 
 // ---------------------------------------------------------------------------
@@ -243,6 +245,12 @@ typedef struct
  * @var TcpIsnNs::cookie_check OK where @ref TcpIsnCookieArgs::value is a cookie of this key for the connection-id and
  *                        the IRS, made in this period of the counter or the one before it. The MSS that it names is
  *                        in @ref TcpIsnCookieArgs::mss.
+ * @var TcpIsnNs::ts_offset the offset of RFC 7323 sec 5.4 for the connection-id, in @ref TcpIsnIo::ts_offset. sec 7
+ *                        has it as RECOMMENDED: a bare uptime clock tells an attacker the uptime. Add it to the
+ *                        millisecond clock for each TSval of the connection, and take it from each TSecr before
+ *                        TcpOutRackArgs::tsecr. It is the same for each connection of one four-tuple, so PAWS and
+ *                        RFC 6191 still see the clock rise. A new key can move it back, so seed once per boot. ERR
+ *                        with IDEMIP_ENABLE_TCP_TS_OFFSET at 0.
  * @var TcpIsnNs::fastopen_cookie RFC 7413 sec 4.1.2 GetCookie(IP_Address): the Fast Open cookie of the address pair
  *                        of @ref TcpIsnIo::gen_args, in @ref TcpIsnIo::fastopen_args. ERR with
  * IDEMIP_ENABLE_TCP_FASTOPEN at 0.
@@ -259,6 +267,7 @@ typedef struct
     void (*const cookie_check)(uint8_t *work);
     void (*const fastopen_cookie)(uint8_t *work);
     void (*const fastopen_check)(uint8_t *work);
+    void (*const ts_offset)(uint8_t *work);
 } TcpIsnNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -271,6 +280,7 @@ void idemip_tcp_isn_cookie(uint8_t *work);
 void idemip_tcp_isn_cookie_check(uint8_t *work);
 void idemip_tcp_isn_fastopen_cookie(uint8_t *work);
 void idemip_tcp_isn_fastopen_check(uint8_t *work);
+void idemip_tcp_isn_ts_offset(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -288,7 +298,8 @@ EMBED_TABLE_STORAGE TcpIsnNs TcpIsn EMBED_UNUSED = {.reset = idemip_tcp_isn_rese
                                                     .cookie = idemip_tcp_isn_cookie,
                                                     .cookie_check = idemip_tcp_isn_cookie_check,
                                                     .fastopen_cookie = idemip_tcp_isn_fastopen_cookie,
-                                                    .fastopen_check = idemip_tcp_isn_fastopen_check};
+                                                    .fastopen_check = idemip_tcp_isn_fastopen_check,
+                                                    .ts_offset = idemip_tcp_isn_ts_offset};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_TCP

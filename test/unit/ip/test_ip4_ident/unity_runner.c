@@ -3,6 +3,7 @@
 /*=======Automagically Detected Files To Include=====*/
 #include "unity.h"
 #include "src/ip/ip4_ident.h"
+#include "src/permute.h"
 #include "support/borrows.h"
 
 /*=======External Functions This Runner Calls=====*/
@@ -17,6 +18,11 @@ extern void test_each_block_waits_on_its_own_last_value(void);
 extern void test_a_block_that_the_first_pass_began_inside_waits_as_a_whole(void);
 extern void test_the_age_of_a_block_holds_across_a_clock_wrap(void);
 extern void test_clear_starts_again_and_forgets_every_block(void);
+#if (IDEMIP_ENABLE_IP4_IDENT_PERMUTE)
+extern void test_clear_needs_a_key(void);
+extern void test_the_values_match_the_independent_model(void);
+extern void test_the_next_value_does_not_follow_from_the_last(void);
+#endif
 
 
 /*=======Mock Management=====*/
@@ -78,15 +84,20 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/ip/test_ip4_ident/test_ip4_ident.c");
-  run_test(test_every_entry_survives_a_null_borrow, "test_every_entry_survives_a_null_borrow", 91);
-  run_test(test_take_refuses_a_borrow_that_clear_never_marked, "test_take_refuses_a_borrow_that_clear_never_marked", 99);
-  run_test(test_two_borrows_share_no_counter, "test_two_borrows_share_no_counter", 107);
-  run_test(test_the_first_pass_gives_every_value_once_in_order, "test_the_first_pass_gives_every_value_once_in_order", 121);
-  run_test(test_a_value_comes_back_only_one_mdl_after_it_went, "test_a_value_comes_back_only_one_mdl_after_it_went", 130);
-  run_test(test_each_block_waits_on_its_own_last_value, "test_each_block_waits_on_its_own_last_value", 147);
-  run_test(test_a_block_that_the_first_pass_began_inside_waits_as_a_whole, "test_a_block_that_the_first_pass_began_inside_waits_as_a_whole", 164);
-  run_test(test_the_age_of_a_block_holds_across_a_clock_wrap, "test_the_age_of_a_block_holds_across_a_clock_wrap", 176);
-  run_test(test_clear_starts_again_and_forgets_every_block, "test_clear_starts_again_and_forgets_every_block", 188);
+  run_test(test_every_entry_survives_a_null_borrow, "test_every_entry_survives_a_null_borrow", 113);
+  run_test(test_take_refuses_a_borrow_that_clear_never_marked, "test_take_refuses_a_borrow_that_clear_never_marked", 121);
+  run_test(test_two_borrows_share_no_counter, "test_two_borrows_share_no_counter", 129);
+  run_test(test_the_first_pass_gives_every_value_once_in_order, "test_the_first_pass_gives_every_value_once_in_order", 143);
+  run_test(test_a_value_comes_back_only_one_mdl_after_it_went, "test_a_value_comes_back_only_one_mdl_after_it_went", 152);
+  run_test(test_each_block_waits_on_its_own_last_value, "test_each_block_waits_on_its_own_last_value", 169);
+  run_test(test_a_block_that_the_first_pass_began_inside_waits_as_a_whole, "test_a_block_that_the_first_pass_began_inside_waits_as_a_whole", 186);
+  run_test(test_the_age_of_a_block_holds_across_a_clock_wrap, "test_the_age_of_a_block_holds_across_a_clock_wrap", 198);
+  run_test(test_clear_starts_again_and_forgets_every_block, "test_clear_starts_again_and_forgets_every_block", 210);
+#if (IDEMIP_ENABLE_IP4_IDENT_PERMUTE)
+  run_test(test_clear_needs_a_key, "test_clear_needs_a_key", 220);
+  run_test(test_the_values_match_the_independent_model, "test_the_values_match_the_independent_model", 233);
+  run_test(test_the_next_value_does_not_follow_from_the_last, "test_the_next_value_does_not_follow_from_the_last", 256);
+#endif
 
   return UNITY_END();
 }

@@ -97,12 +97,14 @@ option(IDEMIP_ENABLE_NAT64 "RFC 8781 and RFC 7050 NAT64 prefixes, with the RFC 6
 option(IDEMIP_ENABLE_ND6_ROUTER "RFC 4861 sec 6.2 Router Advertisements of a router" ON)
 option(IDEMIP_ENABLE_ND6_LOAD_SHARING "RFC 4311 load sharing among equivalent routers" ON)
 option(IDEMIP_ENABLE_IP6_IDENT "RFC 7739 Identification source for IPv6 fragments" ON)
+option(IDEMIP_ENABLE_IP4_IDENT_PERMUTE "RFC 9416 unpredictable IPv4 Identifications" ON)
+option(IDEMIP_ENABLE_TCP_TS_OFFSET "RFC 7323 per-connection timestamp offset" ON)
 set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA ND6_UNREACHABLE ND6_ENHANCED_DAD
                     ND6_SOURCE_ROUTER DHCP4_V6ONLY TCP_PRR IP4_IDENT ICMP_MULTIPART UDP_ZERO_CKSUM
                     TCP_EFF_MSS ND6_OPTIMISTIC_DAD TCP_RACK TCP_CUBIC TCP_HYSTART TCP_FASTOPEN DHCP4_RAPID_COMMIT
                     DHCP4_FQDN ND6_RA_FLAGS DHCP4_FORCERENEW DHCP6_PD
                     DHCP6_PD_EXCLUDE NAT64 ND6_ROUTER
-                    ND6_LOAD_SHARING IP6_IDENT)
+                    ND6_LOAD_SHARING IP6_IDENT IP4_IDENT_PERMUTE TCP_TS_OFFSET)
 
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the
 # input does not set when. It is not a capability, because it parses no wire field. So it is not in
@@ -193,6 +195,7 @@ list(APPEND IDEMIP_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/checksum.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/sha256.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/md5.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/permute.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/ms.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/clock.c")
 

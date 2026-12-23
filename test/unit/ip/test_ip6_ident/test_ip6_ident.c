@@ -1,11 +1,11 @@
 // idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
-// The Identification of IPv6 fragments. RFC 7739 and NIST SP 800-38G print no vector for this round function, so the
-// values here come from an independent model (Python hashlib) of the ten rounds that ip6_ident.c documents. test_sha256
-// holds the hash to the FIPS 180-2 vectors.
+// The Identification of IPv6 fragments. RFC 7739 prints no vector, so the values here come from the independent model
+// of permute.c that test_permute uses.
 
 #include "src/ip/ip6_ident.h"
+#include "src/permute.h"
 
 #include "support/borrows.h"
 #include <unity.h>
@@ -14,9 +14,9 @@
 #define WORK_BYTES ((size_t)(IDEMIP_IP6_IDENT_BORROW + 16))
 static uint8_t *work;
 
-static const uint8_t g_key[IDEMIP_IP6_IDENT_SECRET_BYTES] = {0x40u, 0x41u, 0x42u, 0x43u, 0x44u, 0x45u, 0x46u, 0x47u,
-                                                             0x48u, 0x49u, 0x4Au, 0x4Bu, 0x4Cu, 0x4Du, 0x4Eu, 0x4Fu};
-static const uint8_t g_other_key[IDEMIP_IP6_IDENT_SECRET_BYTES] = {0x50u};
+static const uint8_t g_key[IDEMIP_PERMUTE_KEY_BYTES] = {0x40u, 0x41u, 0x42u, 0x43u, 0x44u, 0x45u, 0x46u, 0x47u,
+                                                        0x48u, 0x49u, 0x4Au, 0x4Bu, 0x4Cu, 0x4Du, 0x4Eu, 0x4Fu};
+static const uint8_t g_other_key[IDEMIP_PERMUTE_KEY_BYTES] = {0x50u};
 
 void setUp(void)
 {
@@ -81,14 +81,14 @@ void test_a_take_needs_a_cleared_seeded_borrow(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, seed_with(NULL));
 }
 
-// Ten rounds over the counts 0 to 3, against the independent model.
-void test_the_value_is_the_count_through_ten_rounds(void)
+// The counts 0 to 3, against the independent model.
+void test_the_value_is_the_place_of_the_count(void)
 {
     start(g_key);
-    TEST_ASSERT_EQUAL_HEX32(0xF6B266B0u, next_ident());
-    TEST_ASSERT_EQUAL_HEX32(0x81AE1BF0u, next_ident());
-    TEST_ASSERT_EQUAL_HEX32(0x33CDD28Bu, next_ident());
-    TEST_ASSERT_EQUAL_HEX32(0x56BF19E6u, next_ident());
+    TEST_ASSERT_EQUAL_HEX32(0x7B06D361u, next_ident());
+    TEST_ASSERT_EQUAL_HEX32(0x13C8F81Cu, next_ident());
+    TEST_ASSERT_EQUAL_HEX32(0x17794676u, next_ident());
+    TEST_ASSERT_EQUAL_HEX32(0xA9CDC1ADu, next_ident());
 }
 
 // RFC 8200 sec 4.5: the value must differ from that of each packet sent recently. A permutation gives each count its
@@ -125,19 +125,19 @@ void test_the_next_value_does_not_follow_from_the_last(void)
 void test_the_key_selects_the_order(void)
 {
     start(g_other_key);
-    TEST_ASSERT_NOT_EQUAL(0xF6B266B0u, next_ident());
+    TEST_ASSERT_NOT_EQUAL(0x7B06D361u, next_ident());
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, seed_with(g_key));
-    TEST_ASSERT_EQUAL_HEX32(0x81AE1BF0u, next_ident());
+    TEST_ASSERT_EQUAL_HEX32(0x13C8F81Cu, next_ident());
 }
 
-// No octet of the key stays in the work regions, and clear drops the key.
+// No octet of the key stays in the work region, and clear drops the key.
 void test_no_key_stays_behind(void)
 {
     start(g_key);
     (void)next_ident();
-    for (size_t i = IDEMIP_IP6_IDENT_OFF_BLOCK; i < IDEMIP_IP6_IDENT_BORROW; i++)
+    for (size_t i = IDEMIP_IP6_IDENT_OFF_PERMUTE; i < IDEMIP_IP6_IDENT_BORROW; i++)
     {
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, work[i], "an octet stayed in the work regions");
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, work[i], "an octet stayed in the work region");
     }
     Ip6Ident.clear(work);
     Ip6Ident.take(work);

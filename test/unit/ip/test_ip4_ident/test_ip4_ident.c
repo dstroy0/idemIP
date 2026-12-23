@@ -14,6 +14,7 @@
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
 #include "src/ip/ip4_ident.h"
+#include "src/permute.h"
 
 #include "support/borrows.h"
 #include <unity.h>
@@ -28,6 +29,12 @@ static uint8_t *work_b;
 
 #define MDL ((uint32_t)IDEMIP_IP4_IDENT_MDL_MS)
 #define BLOCK ((uint32_t)IDEMIP_IP4_IDENT_BLOCK_VALUES)
+#define BLOCK_OF(value_) ((uint16_t)((uint32_t)(value_) / BLOCK))
+
+#if IDEMIP_ENABLE_IP4_IDENT_PERMUTE
+static const uint8_t g_key[IDEMIP_PERMUTE_KEY_BYTES] = {0x40u, 0x41u, 0x42u, 0x43u, 0x44u, 0x45u, 0x46u, 0x47u,
+                                                        0x48u, 0x49u, 0x4Au, 0x4Bu, 0x4Cu, 0x4Du, 0x4Eu, 0x4Fu};
+#endif
 
 static void arm(uint8_t *w, size_t cap)
 {
@@ -61,6 +68,9 @@ void tearDown(void)
 // A counter that starts at @p start.
 static void start_at(uint8_t *w, uint16_t start)
 {
+#if IDEMIP_ENABLE_IP4_IDENT_PERMUTE
+    IDEMIP_IP4_IDENT_IO(w)->key = g_key;
+#endif
     IDEMIP_IP4_IDENT_IO(w)->start = start;
     Ip4Ident.clear(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_IDENT_IO(w)->status);
@@ -75,14 +85,26 @@ static IdemIpStatus take(uint8_t *w, uint32_t now, uint16_t *id)
     return IDEMIP_IP4_IDENT_IO(w)->status;
 }
 
-// @p count takes at @p now, each OK, each the value after the one before.
+// The passes in which each value went last, so one pass that gives a value twice shows it.
+static uint8_t g_seen[65536u / 8u];
+
+// @p count takes at @p now, each OK, for the counter from @p first on. Each value is in the block of its count, and no
+// value goes twice in the run. Without the permutation the value is the count.
 static void take_run(uint8_t *w, uint32_t now, uint32_t count, uint16_t first)
 {
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_seen, .val = 0, .bytes = sizeof(g_seen));
     for (uint32_t i = 0u; i < count; i++)
     {
         uint16_t id = 0u;
+        const uint16_t counter = (uint16_t)(first + i);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take(w, now, &id));
-        TEST_ASSERT_EQUAL_UINT16((uint16_t)(first + i), id);
+        TEST_ASSERT_EQUAL_UINT16(BLOCK_OF(counter), BLOCK_OF(id));
+        const uint8_t bit = (uint8_t)(1u << (id & 7u));
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, g_seen[id >> 3] & bit, "a value went twice");
+        g_seen[id >> 3] = (uint8_t)(g_seen[id >> 3] | bit);
+#if !IDEMIP_ENABLE_IP4_IDENT_PERMUTE
+        TEST_ASSERT_EQUAL_UINT16(counter, id);
+#endif
     }
 }
 
@@ -115,7 +137,7 @@ void test_two_borrows_share_no_counter(void)
 
 // --- RFC 6864 sec 4.3 --------------------------------------------------------
 
-// The counter gives each value in order from its start, and wraps from 65535 to 0. A first pass that
+// The counter goes in order from its start, and wraps from 65535 to 0. A first pass that
 // starts on a block boundary waits on no block, so every one of the 65536 values goes at one
 // millisecond.
 void test_the_first_pass_gives_every_value_once_in_order(void)
@@ -138,7 +160,7 @@ void test_a_value_comes_back_only_one_mdl_after_it_went(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, take(work_a, 1000u + MDL - 1u, &id), "value 0 came back inside one MDL");
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take(work_a, 1000u + MDL, &id));
-    TEST_ASSERT_EQUAL_UINT16(0u, id);
+    TEST_ASSERT_EQUAL_UINT16(0u, BLOCK_OF(id));
     take_run(work_a, 1000u + MDL, BLOCK - 1u, 1u);
 }
 
@@ -156,7 +178,7 @@ void test_each_block_waits_on_its_own_last_value(void)
                                   "the second block came back one MDL after the first block went");
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, take(work_a, 6000u + MDL - 1u, &id));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take(work_a, 6000u + MDL, &id));
-    TEST_ASSERT_EQUAL_UINT16((uint16_t)BLOCK, id);
+    TEST_ASSERT_EQUAL_UINT16(1u, BLOCK_OF(id));
 }
 
 // A start inside a block leaves the values below it unused in the first pass. The block waits as a
@@ -168,7 +190,7 @@ void test_a_block_that_the_first_pass_began_inside_waits_as_a_whole(void)
     uint16_t id = 0u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, take(work_a, 1001u, &id));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take(work_a, 1000u + MDL, &id));
-    TEST_ASSERT_EQUAL_UINT16(0u, id);
+    TEST_ASSERT_EQUAL_UINT16(0u, BLOCK_OF(id));
 }
 
 // The age of a block is the 32-bit difference of two readings, so a clock that wraps past zero still
@@ -181,7 +203,7 @@ void test_the_age_of_a_block_holds_across_a_clock_wrap(void)
     uint16_t id = 0u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, take(work_a, went + MDL - 1u, &id));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take(work_a, went + MDL, &id));
-    TEST_ASSERT_EQUAL_UINT16(0u, id);
+    TEST_ASSERT_EQUAL_UINT16(0u, BLOCK_OF(id));
 }
 
 // A clear starts the counter again at its start, and no block waits.
@@ -192,3 +214,58 @@ void test_clear_starts_again_and_forgets_every_block(void)
     start_at(work_a, 0u);
     take_run(work_a, 1001u, 1u, 0u);
 }
+
+#if IDEMIP_ENABLE_IP4_IDENT_PERMUTE
+// Without a key the values are predictable, so clear refuses, and no take runs.
+void test_clear_needs_a_key(void)
+{
+    uint16_t id = 1u;
+    start_at(work_a, 0u);
+    IDEMIP_IP4_IDENT_IO(work_a)->key = NULL;
+    Ip4Ident.clear(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_IDENT_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, take(work_a, 0u, &id));
+    TEST_ASSERT_EQUAL_UINT16(0u, id);
+}
+
+// The values against the independent model of permute.c that test_permute uses: two of the first block, the first of
+// the second block, and the first of the second pass.
+void test_the_values_match_the_independent_model(void)
+{
+#if IDEMIP_IP4_IDENT_BLOCK_SHIFT != 4u
+    TEST_IGNORE_MESSAGE("the values are those of IDEMIP_IP4_IDENT_BLOCK_SHIFT at 4");
+#else
+    uint16_t id = 0u;
+    start_at(work_a, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take(work_a, 0u, &id));
+    TEST_ASSERT_EQUAL_HEX16(0x0A17u, id);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take(work_a, 0u, &id));
+    TEST_ASSERT_EQUAL_HEX16(0x0E7Au, id);
+    start_at(work_a, 0x1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take(work_a, 0u, &id));
+    TEST_ASSERT_EQUAL_HEX16(0x1D5Fu, id);
+    start_at(work_a, 0xFFFFu);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take(work_a, 0u, &id));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take(work_a, 0u, &id));
+    TEST_ASSERT_EQUAL_HEX16(0x0DF7u, id);
+#endif
+}
+
+// RFC 9416 sec 4: a node that samples a value must not have the next one from it. The step from one value to the next
+// is one at most by chance.
+void test_the_next_value_does_not_follow_from_the_last(void)
+{
+    uint16_t last = 0u;
+    uint16_t id = 0u;
+    uint32_t steps = 0u;
+    start_at(work_a, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take(work_a, 0u, &last));
+    for (uint32_t i = 0u; i < 1000u; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take(work_a, 0u, &id));
+        steps += ((uint16_t)(id - last) == 1u) ? 1u : 0u;
+        last = id;
+    }
+    TEST_ASSERT_LESS_THAN_UINT32(8u, steps);
+}
+#endif

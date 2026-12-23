@@ -18,9 +18,8 @@
  *   one of them can see that packets go to another (arXiv 2406.06483 sec 3, the per-bucket counters).
  * - sec 5.2 draws each value at random, so two packets can have the same one by chance.
  *
- * The permutation is a Feistel structure of ten rounds, as NIST SP 800-38G sec 5.1 specifies for FF1, with SHA-256
- * (FIPS 180-4) as the round function in place of its AES. SP 800-38G Appendix A asks for a domain of one million
- * values or more, and this one has 2^32.
+ * permute.h has the permutation, the Feistel structure of NIST SP 800-38G FF1. SP 800-38G Appendix A asks for one
+ * million values or more, and this one has 2^32.
  */
 
 #ifndef IDEMIP_IP6_IDENT_H
@@ -35,7 +34,7 @@ EMBED_BEGIN_DECLS
 /**
  * @brief The operands and results of a call, in the caller's borrow.
  *
- * @var Ip6IdentIo::key    what a seed reads: IDEMIP_IP6_IDENT_SECRET_BYTES unpredictable octets (RFC 4086), which
+ * @var Ip6IdentIo::key    what a seed reads: IDEMIP_PERMUTE_KEY_BYTES unpredictable octets (RFC 4086), which
  *                         the seed copies. Draw them once per boot. A new key can repeat a recent value by chance.
  * @var Ip6IdentIo::ident  what a take gives: the Identification for Ip6FragBeginArgs::ident, zero on ERR
  * @var Ip6IdentIo::status what the call reports: OK or ERR
@@ -54,8 +53,7 @@ typedef struct
 
 #define IDEMIP_IP6_IDENT_OFF_IO 0u ///< the operand block
 #define IDEMIP_IP6_IDENT_OFF_CTX (IDEMIP_IP6_IDENT_OFF_IO + IDEMIP_ROUND_UP(sizeof(Ip6IdentIo), IDEMIP_ALIGN))
-#define IDEMIP_IP6_IDENT_OFF_BLOCK IDEMIP_IP6_IDENT_CTX_BYTES ///< what the hash reads
-#define IDEMIP_IP6_IDENT_OFF_HASH (IDEMIP_IP6_IDENT_OFF_BLOCK + IDEMIP_IP6_IDENT_BLOCK_BYTES)
+#define IDEMIP_IP6_IDENT_OFF_PERMUTE IDEMIP_IP6_IDENT_CTX_BYTES ///< the work region of permute.h
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_IP6_IDENT_IO(w) ((Ip6IdentIo *)(void *)((w) + IDEMIP_IP6_IDENT_OFF_IO))
@@ -73,7 +71,7 @@ typedef struct
  *
  * Nothing here blocks. ERR reports a borrow without a clear, a seed with no key, and a take before a seed.
  *
- * @var Ip6IdentNs::clear zero the context and both work regions, so no key stays
+ * @var Ip6IdentNs::clear zero the context and the work region, so no key stays
  * @var Ip6IdentNs::seed  copy the key. The count goes on from where it is.
  * @var Ip6IdentNs::take  give the next Identification. Take one for each packet, and put it in each fragment of
  *                        that packet.

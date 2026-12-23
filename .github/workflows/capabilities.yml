@@ -139,6 +139,8 @@ jobs:
           -DIDEMIP_ENABLE_ND6_ROUTER=OFF
           -DIDEMIP_ENABLE_ND6_LOAD_SHARING=OFF
           -DIDEMIP_ENABLE_IP6_IDENT=OFF
+          -DIDEMIP_ENABLE_IP4_IDENT_PERMUTE=OFF
+          -DIDEMIP_ENABLE_TCP_TS_OFFSET=OFF
 
       - name: Build
         run: cmake --build build

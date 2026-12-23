@@ -24,6 +24,11 @@
  *
  * sec 1 states the MDL "is typically interpreted as two minutes", which is the default of
  * IDEMIP_IP4_IDENT_MDL_MS.
+ *
+ * With IDEMIP_ENABLE_IP4_IDENT_PERMUTE, the value is not the counter. The blocks go in order, and in a block the
+ * keyed permutation of permute.h places the values. Each value of the block still goes once, so the rule above
+ * holds. The block and the count of passes are the tweak (NIST SP 800-38G Appendix C), so no pass has the order of
+ * an earlier one. A node that sees a value learns the block, and not the count or the next value (RFC 9416 sec 4).
  */
 
 #ifndef IDEMIP_IP4_IDENT_H
@@ -34,6 +39,9 @@
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_IDENT
 
 EMBED_BEGIN_DECLS
+
+/** @brief The bits of a value inside its block. */
+#define IDEMIP_IP4_IDENT_BLOCK_BITS (16u - IDEMIP_IP4_IDENT_BLOCK_SHIFT)
 
 /** @brief The values one block of the 16-bit Identification space holds. */
 #define IDEMIP_IP4_IDENT_BLOCK_VALUES (65536u >> IDEMIP_IP4_IDENT_BLOCK_SHIFT)
@@ -50,6 +58,8 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_IDENT_MDL_MS > 0u && IDEMIP_IP4_IDENT_MDL_MS < 0x
  * Not on the namespace. An entry is a function of @c work alone, so everything a call reads and
  * everything it reports lives in the bytes the caller owns.
  *
+ * @var Ip4IdentIo::key    what a clear reads: IDEMIP_PERMUTE_KEY_BYTES unpredictable octets (RFC 4086), which it
+ *                         copies. Draw them once per boot.
  * @var Ip4IdentIo::now_ms what a take reads: the caller's monotonic millisecond count
  * @var Ip4IdentIo::start  what a clear reads: the first value the counter gives
  * @var Ip4IdentIo::status what the call reports: OK, BUSY, or ERR
@@ -57,6 +67,9 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_IDENT_MDL_MS > 0u && IDEMIP_IP4_IDENT_MDL_MS < 0x
  */
 typedef struct
 {
+#if IDEMIP_ENABLE_IP4_IDENT_PERMUTE
+    const uint8_t *key;
+#endif
     uint32_t now_ms;
     uint16_t start;
 
@@ -74,12 +87,15 @@ typedef struct
 #define IDEMIP_IP4_IDENT_OFF_IO 0u ///< the operand and result block
 #define IDEMIP_IP4_IDENT_OFF_CTX (IDEMIP_IP4_IDENT_OFF_IO + IDEMIP_ROUND_UP(sizeof(Ip4IdentIo), IDEMIP_ALIGN))
 
+#define IDEMIP_IP4_IDENT_OFF_PERMUTE IDEMIP_IP4_IDENT_CTX_BYTES ///< the work region of permute.h
+
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_IP4_IDENT_IO(w) ((Ip4IdentIo *)(void *)((w) + IDEMIP_IP4_IDENT_OFF_IO))
 
 /**
  * @brief The Identification source of RFC 6864.
  *
+ *   IDEMIP_IP4_IDENT_IO(work)->key = boot_key;
  *   IDEMIP_IP4_IDENT_IO(work)->start = random_start;
  *   Ip4Ident.clear(work);
  *   IDEMIP_IP4_IDENT_IO(work)->now_ms = now;
@@ -98,7 +114,8 @@ typedef struct
  * atomic datagram that takes no value here. A borrow that was never cleared is ERR.
  *
  * @var Ip4IdentNs::clear zero the context, mark the borrow usable, and start the counter at
- *                        @ref Ip4IdentIo::start
+ *                        @ref Ip4IdentIo::start. With IDEMIP_ENABLE_IP4_IDENT_PERMUTE, no key is ERR, and the
+ *                        borrow stays without its mark
  * @var Ip4IdentNs::take  give the next value in @ref Ip4IdentIo::id, or BUSY while that value went
  *                        out less than one MDL before @ref Ip4IdentIo::now_ms
  */

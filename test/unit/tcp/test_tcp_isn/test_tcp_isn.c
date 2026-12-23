@@ -850,6 +850,45 @@ void test_a_cookie_of_one_key_does_not_check_under_another(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, check_of(work_b, c, 42u, 1000u));
 }
 
+// --- RFC 7323 sec 5.4, the timestamp offset -------------------------------------------
+
+#if IDEMIP_ENABLE_TCP_TS_OFFSET
+static uint32_t ts_offset_of(uint8_t *w)
+{
+    TcpIsn.ts_offset(w);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TCP_ISN_IO(w)->status);
+    return IDEMIP_TCP_ISN_IO(w)->ts_offset;
+}
+
+// The first word of SHA-256 over the connection-id, g_key and the octets 8 and 10, from an independent SHA-256 (Python
+// hashlib). The clock has no part in it, so PAWS sees the clock of a four-tuple rise from one connection to the next.
+void test_the_timestamp_offset_is_one_value_for_a_connection(void)
+{
+    keyed(work_a);
+    aim(work_a);
+    TEST_ASSERT_EQUAL_HEX32(0x572A6A43u, ts_offset_of(work_a));
+    IDEMIP_TCP_ISN_IO(work_a)->gen_args.now_ms = 900000u;
+    TEST_ASSERT_EQUAL_HEX32(0x572A6A43u, ts_offset_of(work_a));
+    check_zero(work_a, IDEMIP_TCP_ISN_OFF_BLOCK, IDEMIP_TCP_ISN_BLOCK_BYTES, "an octet of the key stayed");
+    IDEMIP_TCP_ISN_IO(work_a)->gen_args.remote_port = 81u;
+    TEST_ASSERT_NOT_EQUAL(0x572A6A43u, ts_offset_of(work_a));
+}
+#endif
+
+void test_the_timestamp_offset_is_refused_without_a_key_or_an_address(void)
+{
+    TcpIsn.ts_offset(NULL);
+    aim(work_a);
+    TcpIsn.ts_offset(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_ISN_IO(work_a)->status);
+    keyed(work_a);
+    aim(work_a);
+    IDEMIP_TCP_ISN_IO(work_a)->gen_args.ip_version = 5u;
+    TcpIsn.ts_offset(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TCP_ISN_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_TCP_ISN_IO(work_a)->ts_offset);
+}
+
 // --- RFC 7413 sec 4.1.2 Fast Open cookies -------------------------------------------
 
 void test_the_fastopen_entries_survive_a_null_borrow(void)

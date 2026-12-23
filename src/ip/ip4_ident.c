@@ -12,6 +12,7 @@
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
 #include "src/ip/ip4_ident.h"
+#include "src/permute.h" // the permutation inside a block
 
 // A build that compiles every source compiles this one with the feature off too, so the body
 // compiles only under the feature.
@@ -21,12 +22,17 @@ EMBED_BEGIN_DECLS
 
 // The one definition, private to this TU. A borrow that was never cleared carries no mark, so every
 // entry refuses it. next is the value the counter gives on the next take. used holds one bit for
-// each block that gave a value, and last_ms holds the millisecond of the last value of each block.
+// each block that gave a value, and last_ms holds the millisecond of the last value of each block. pass counts
+// the times that the counter went through the space.
 typedef struct
 {
     uint32_t ready;
     uint32_t used;
     uint32_t last_ms[1u << IDEMIP_IP4_IDENT_BLOCK_SHIFT];
+#if IDEMIP_ENABLE_IP4_IDENT_PERMUTE
+    uint32_t pass;
+    uint8_t key[IDEMIP_PERMUTE_KEY_BYTES];
+#endif
     uint16_t next;
 } Ip4IdentCtx;
 
@@ -38,12 +44,37 @@ EMBED_STATIC_ASSERT(
     IDEMIP_IP4_IDENT_OFF_CTX + sizeof(Ip4IdentCtx) <= IDEMIP_IP4_IDENT_BORROW,
     "IDEMIP_IP4_IDENT_BORROW is short of the operand block and the context - raise it in idemip_config.h");
 
+#if IDEMIP_ENABLE_IP4_IDENT_PERMUTE
+EMBED_STATIC_ASSERT(IDEMIP_PERMUTE_WORK_BYTES <= IDEMIP_IP4_IDENT_PERMUTE_BYTES,
+                    "IDEMIP_IP4_IDENT_PERMUTE_BYTES is short of the work region of permute.h - raise it");
+#endif
+
 // The mark clear leaves.
 #define IP4_IDENT_READY 0x49504944u
 
 // The regions, at their offsets in the caller's borrow.
 #define IP4_IDENT_CTX(w) ((Ip4IdentCtx *)(void *)((w) + IDEMIP_IP4_IDENT_OFF_CTX))
 #define IP4_IDENT_IO(w) IDEMIP_IP4_IDENT_IO(w)
+
+// The value for the counter. The block bits stay, and the permutation places the rest. The tweak is the pass and the
+// block, which has five bits at the most.
+static uint16_t ip4_ident_value(uint8_t *work, uint16_t count)
+{
+#if IDEMIP_ENABLE_IP4_IDENT_PERMUTE
+    const Ip4IdentCtx *const ctx = IP4_IDENT_CTX(work);
+    const uint32_t block = (uint32_t)count >> IDEMIP_IP4_IDENT_BLOCK_BITS;
+    const IdemIpPermuteArgs args = {.work = work + IDEMIP_IP4_IDENT_OFF_PERMUTE,
+                                    .key = ctx->key,
+                                    .tweak = (ctx->pass << 5) | block,
+                                    .value = (uint32_t)count & (IDEMIP_IP4_IDENT_BLOCK_VALUES - 1u),
+                                    .width = (uint8_t)IDEMIP_IP4_IDENT_BLOCK_BITS};
+    // Explicit cast narrows 16 bits: the block bits above the bits of a place inside the block.
+    return (uint16_t)((block << IDEMIP_IP4_IDENT_BLOCK_BITS) | permute.forward(&args));
+#else
+    (void)work;
+    return count;
+#endif
+}
 
 // --- the entries -----------------------------------------------------------
 
@@ -59,6 +90,15 @@ void idemip_ip4_ident_clear(uint8_t *work)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_IP4_IDENT_OFF_CTX, .val = 0,
                .bytes = (size_t)IDEMIP_IP4_IDENT_BORROW - IDEMIP_IP4_IDENT_OFF_CTX);
     Ip4IdentCtx *ctx = IP4_IDENT_CTX(work);
+#if IDEMIP_ENABLE_IP4_IDENT_PERMUTE
+    if (io->key == NULL)
+    {
+        io->id = 0u;
+        io->status = IDEMIP_ERR; // without a key the values are predictable
+        return;
+    }
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = ctx->key, .at = io->key, .size = (size_t)IDEMIP_PERMUTE_KEY_BYTES);
+#endif
     ctx->next = io->start;
     ctx->ready = IP4_IDENT_READY;
     io->id = 0u;
@@ -98,7 +138,13 @@ void idemip_ip4_ident_take(uint8_t *work)
     ctx->last_ms[block] = io->now_ms;
     // Explicit cast narrows the sum to 16 bits: the counter wraps from 65535 to 0.
     ctx->next = (uint16_t)((uint32_t)value + 1u);
-    io->id = value;
+    io->id = ip4_ident_value(work, value);
+#if IDEMIP_ENABLE_IP4_IDENT_PERMUTE
+    if (ctx->next == 0u)
+    {
+        ctx->pass += 1u;
+    }
+#endif
     io->status = IDEMIP_OK;
 }
 
