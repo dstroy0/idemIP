@@ -3468,6 +3468,51 @@ void idemip_tcp_out_ecn(uint8_t *work)
     a->flags = flags;
 }
 
+// RFC 9293 sec 3.8.5. "The method employs an urgent field that is carried in all segments transmitted", and "The
+// absence of this flag indicates that there is no urgent data outstanding." So each segment before SND.UP has the URG
+// bit, with the octets from its first one to "the octet following the urgent data" (MUST-62).
+//
+// Urgent data can have any length (MUST-31), and the field has 16 bits. A distance past the field goes out as the
+// largest one: each octet up to there is urgent, and the next segments move the pointer on. The low 16 bits of the
+// distance are the pointer of other data.
+//
+// With no urgent data left, SND.UP follows SND.UNA. One that stays behind comes ahead again after half of the sequence
+// space. A SYN has no urgent bit, because sec 3.10.2 sends it "with the data segments", and a RST has none.
+void idemip_tcp_out_urgent(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_TCP_URGENT
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    TcpOutBuildArgs *a = &io->build_args;
+    // Explicit cast narrows the mask result, which keeps the eight bits of the flags.
+    a->flags = (uint8_t)(a->flags & ~IDEMIP_TCP_URG);
+    a->up = 0u;
+    // Explicit casts read a distance in the sequence space as signed: at or below zero is behind.
+    if ((int32_t)(io->vars.snd_up - io->vars.snd_una) <= 0)
+    {
+        io->vars.snd_up = io->vars.snd_una;
+        return;
+    }
+    const uint32_t ahead = io->vars.snd_up - a->seq;
+    if ((int32_t)ahead <= 0 || (a->flags & (IDEMIP_TCP_SYN | IDEMIP_TCP_RST)) != 0u)
+    {
+        return;
+    }
+    a->flags |= (uint8_t)IDEMIP_TCP_URG;
+    // Explicit cast narrows a distance that the test holds at 16 bits.
+    a->up = (ahead > 0xFFFFu) ? (uint16_t)0xFFFFu : (uint16_t)ahead;
+#endif
+}
+
 // RFC 3168 sec 6.1.2: "TCP should not react to congestion indications more than once every window of
 // data". True when a reduction already covers the window that SND.UNA is in: fast recovery, a fast
 // retransmit or a timeout under RFC 6582 recover, or an earlier echo under ecn_recover. The test is the

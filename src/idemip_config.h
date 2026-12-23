@@ -1305,6 +1305,16 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #endif
 
 /**
+ * @brief The urgent mechanism of the sender, TcpOut.urgent: 1 on, 0 off.
+ *
+ * RFC 9293 sec 3.8.5 MUST-30. A new application does not use it (SHLD-13). With 0, the entry reports ERR, and the
+ * caller sets the URG bit and the Urgent Pointer by its own rule. The receiver takes urgent data with 0 also.
+ */
+#ifndef IDEMIP_ENABLE_TCP_URGENT
+#define IDEMIP_ENABLE_TCP_URGENT 1
+#endif
+
+/**
  * @brief A new connection from TIME-WAIT, by RFC 6191 and RFC 9293 sec 3.6.1: 1 on, 0 off.
  *
  * A SYN that is newer than the old connection opens a new one at the listener before the two segment lifetimes end.

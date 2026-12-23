@@ -4351,6 +4351,7 @@ void test_a_cookie_ack_opens_a_free_control_block_with_the_mss_of_its_syn(void)
     TcpPcb.load(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(1460u, tp->ctl.mss, "the TCB did not get the MSS of the cookie");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(tp->vars.rcv_nxt, tp->vars.rcv_up, "RCV.UP did not start at RCV.NXT");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(tp->vars.iss, tp->vars.snd_up, "SND.UP did not start at ISS");
 }
 
 // Write the retransmission count and the timer deadline of the TCB at @p pcb.

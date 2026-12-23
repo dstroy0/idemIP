@@ -102,6 +102,7 @@ static void call_every_entry(uint8_t *w)
     TcpOut.persist_expire(w);
     TcpOut.wnd_open(w);
     TcpOut.ecn(w);
+    TcpOut.urgent(w);
     TcpOut.cc_ecn(w);
     TcpOut.mss(w);
     TcpOut.rack_sent(w);
@@ -146,6 +147,7 @@ static void every_entry_is_refused(uint8_t *w)
     REFUSED(TcpOut.persist_expire(w), "persist_expire");
     REFUSED(TcpOut.wnd_open(w), "wnd_open");
     REFUSED(TcpOut.ecn(w), "ecn");
+    REFUSED(TcpOut.urgent(w), "urgent");
     REFUSED(TcpOut.cc_ecn(w), "cc_ecn");
     REFUSED(TcpOut.mss(w), "mss");
     REFUSED(TcpOut.rack_sent(w), "rack_sent");
@@ -5225,3 +5227,105 @@ void test_the_authentication_option_leaves_room_for_one_sack_block(void)
 }
 
 #endif // IDEMIP_ENABLE_TCP_AO
+
+// --- the urgent mechanism of the sender --------------------------------------------
+
+#if IDEMIP_ENABLE_TCP_URGENT
+// One segment at @p seq with SND.UNA and SND.UP as given. True when it has the URG bit.
+static int urgent_at(uint32_t una, uint32_t up, uint32_t seq, uint8_t flags)
+{
+    aim_build(work_a, seq, 1u, flags, 0u, NULL);
+    IO(work_a)->build_args.up = 0x5A5Au;
+    IO(work_a)->vars = (IdemIpTcpVars){.snd_una = una, .snd_nxt = seq, .snd_up = up};
+    TcpOut.urgent(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    return (IO(work_a)->build_args.flags & IDEMIP_TCP_URG) != 0u;
+}
+#endif
+
+// RFC 9293 sec 3.8.5: the urgent field "must be added to the segment sequence number to yield the urgent pointer", and
+// the pointer "MUST point to the sequence number of the octet following the urgent data" (MUST-62). The field goes in
+// "all segments transmitted", so a segment with no data has it, and one past the urgent data does not. The sequence
+// space wraps.
+void test_each_segment_before_the_urgent_pointer_has_the_urg_bit(void)
+{
+#if IDEMIP_ENABLE_TCP_URGENT
+    static const uint32_t start[] = {1000u, 0xFFFFFFF0u};
+    for (size_t i = 0u; i < 2u; i++)
+    {
+        const uint32_t una = start[i];
+        TEST_ASSERT_TRUE(urgent_at(una, una + 40u, una, (uint8_t)IDEMIP_TCP_ACK));
+        TEST_ASSERT_EQUAL_UINT16(40u, IO(work_a)->build_args.up);
+        TEST_ASSERT_EQUAL_HEX8(IDEMIP_TCP_ACK | IDEMIP_TCP_URG, IO(work_a)->build_args.flags);
+        TEST_ASSERT_TRUE(urgent_at(una, una + 40u, una + 39u, (uint8_t)IDEMIP_TCP_ACK));
+        TEST_ASSERT_EQUAL_UINT16(1u, IO(work_a)->build_args.up);
+
+        TEST_ASSERT_FALSE(urgent_at(una, una + 40u, una + 40u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_URG)));
+        TEST_ASSERT_EQUAL_UINT16(0u, IO(work_a)->build_args.up);
+        TEST_ASSERT_FALSE(urgent_at(una, una + 40u, una + 60u, (uint8_t)IDEMIP_TCP_ACK));
+        TEST_ASSERT_EQUAL_UINT32(una + 40u, IO(work_a)->vars.snd_up);
+    }
+
+    TcpOut.urgent(work_a);
+    TcpOut.build(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_TRUE(urgent_at(1000u, 1040u, 1010u, (uint8_t)IDEMIP_TCP_ACK));
+    TcpOut.build(work_a);
+    TEST_ASSERT_EQUAL_UINT16(30u, idemip_tcp_urgent(g_buf));
+#else
+    aim_build(work_a, 1000u, 1u, (uint8_t)IDEMIP_TCP_ACK, 0u, NULL);
+    IO(work_a)->vars = (IdemIpTcpVars){.snd_una = 1000u, .snd_nxt = 1000u, .snd_up = 1040u};
+    TcpOut.urgent(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_TCP_ACK, IO(work_a)->build_args.flags);
+#endif
+}
+
+// RFC 9293 sec 3.8.5: "A TCP implementation MUST support a sequence of urgent data of any length (MUST-31)", and the
+// field has 16 bits. A pointer past it goes out as the largest one, since each octet up to there is urgent. The pointer
+// of the next segments then advances.
+void test_urgent_data_longer_than_the_field_goes_out_as_the_largest_pointer(void)
+{
+#if IDEMIP_ENABLE_TCP_URGENT
+    static const uint32_t ahead[] = {0xFFFFu, 0x10000u, 0x10001u, 200000u};
+    for (size_t i = 0u; i < 4u; i++)
+    {
+        TEST_ASSERT_TRUE(urgent_at(1000u, 1000u + ahead[i], 1000u, (uint8_t)IDEMIP_TCP_ACK));
+        TEST_ASSERT_EQUAL_UINT16_MESSAGE(0xFFFFu, IO(work_a)->build_args.up, "the pointer lost its high bits");
+    }
+    TEST_ASSERT_TRUE(urgent_at(1000u, 201000u, 200000u, (uint8_t)IDEMIP_TCP_ACK));
+    TEST_ASSERT_EQUAL_UINT16(1000u, IO(work_a)->build_args.up);
+#endif
+}
+
+// With no urgent data left, SND.UP follows SND.UNA. One that stays behind comes ahead again after half of the sequence
+// space, and normal data then goes out as urgent.
+void test_an_old_send_urgent_pointer_does_not_come_ahead_again(void)
+{
+#if IDEMIP_ENABLE_TCP_URGENT
+    uint32_t up = 5000u;
+    uint32_t una = 5000u;
+    for (int step = 0; step < 6; step++)
+    {
+        TEST_ASSERT_FALSE_MESSAGE(urgent_at(una, up, una, (uint8_t)IDEMIP_TCP_ACK), "old urgent data came back");
+        up = IO(work_a)->vars.snd_up;
+        TEST_ASSERT_EQUAL_UINT32(una, up);
+        una += 0x40000000u;
+    }
+#endif
+}
+
+// RFC 9293 sec 3.10.2: the urgent bit of a SEND before the connection is open "must be sent with the data segments", so
+// a SYN has none. A reset carries no data that a user takes.
+void test_a_syn_and_a_reset_have_no_urgent_pointer(void)
+{
+#if IDEMIP_ENABLE_TCP_URGENT
+    static const uint8_t flags[] = {IDEMIP_TCP_SYN, IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, IDEMIP_TCP_RST};
+    for (size_t i = 0u; i < sizeof flags; i++)
+    {
+        TEST_ASSERT_FALSE(urgent_at(1000u, 1040u, 1000u, flags[i]));
+        TEST_ASSERT_EQUAL_UINT16(0u, IO(work_a)->build_args.up);
+        TEST_ASSERT_EQUAL_UINT32(1040u, IO(work_a)->vars.snd_up);
+    }
+#endif
+}

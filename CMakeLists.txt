@@ -104,6 +104,7 @@ option(IDEMIP_ENABLE_TCP_AO "RFC 5925 TCP Authentication Option, with the algori
 option(IDEMIP_ENABLE_TCP_ICMP "RFC 9293 sec 3.9.2.2 ICMP errors of a TCP connection, with the tests of RFC 5927" ON)
 option(IDEMIP_ENABLE_TCP_PERSIST "RFC 9293 sec 3.8.6.1 zero-window probes and the sec 3.8.6.2.1 override timeout" ON)
 option(IDEMIP_ENABLE_TCP_RCV_SWS "RFC 9293 sec 3.8.6.2.2 silly window syndrome avoidance in the receiver" ON)
+option(IDEMIP_ENABLE_TCP_URGENT "RFC 9293 sec 3.8.5 urgent mechanism of the sender" ON)
 option(IDEMIP_ENABLE_IP4_SOURCE_ROUTE "RFC 791 source route options, with the return routes of RFC 1122 and RFC 9293" ON)
 option(IDEMIP_ENABLE_IP4_FORWARD_OPTIONS "RFC 1812 sec 5.3.13 options of a forwarded IPv4 datagram" ON)
 option(IDEMIP_ENABLE_IP6_KNOWN_LOCAL "RFC 10076 sec 3.3 known-local unique local addresses" ON)
@@ -116,7 +117,7 @@ set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA
                     DHCP4_FQDN ND6_RA_FLAGS DHCP4_FORCERENEW DHCP6_PD
                     DHCP6_PD_EXCLUDE NAT64 ND6_ROUTER
                     ND6_LOAD_SHARING IP6_IDENT IP4_IDENT_PERMUTE TCP_TS_OFFSET TCP_AO TCP_ICMP
-                    TCP_TIME_WAIT_REUSE TCP_PERSIST TCP_RCV_SWS IP4_SOURCE_ROUTE
+                    TCP_TIME_WAIT_REUSE TCP_PERSIST TCP_RCV_SWS TCP_URGENT IP4_SOURCE_ROUTE
                     IP4_FORWARD_OPTIONS IP6_KNOWN_LOCAL SSM PD_PREFERRED
                     DHCP_ANONYMITY)
 

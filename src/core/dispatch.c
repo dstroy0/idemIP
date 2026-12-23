@@ -1069,6 +1069,7 @@ static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *local_ip, const u
     ti->vars.rcv_wnd = listen_wnd;
     ti->vars.snd_una = iss;
     ti->vars.snd_nxt = iss + 1u;
+    ti->vars.snd_up = iss;
     ti->vars.snd_wnd = ti->seg.wnd;
     ti->vars.snd_wl1 = ti->vars.irs;
     ti->vars.snd_wl2 = iss;

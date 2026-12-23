@@ -519,7 +519,9 @@ typedef struct
  *                       end, and then it is IDLE. With no prefix it is IDLE at once. A confirm or a release
  *                       ends the hold. BUSY while a Release runs. ERR for another client, and with
  *                       IDEMIP_ENABLE_PD_PREFERRED or IDEMIP_ENABLE_DHCP6_PD at 0
- * @var Dhcp6Ns::release give the leases up (sec 18.2.7)
+ * @var Dhcp6Ns::release give the leases up (sec 18.2.7). The caller first takes back what it gave out of a delegated
+ *                       prefix: it "MUST NOT issue a DHCP Release on the relevant delegated prefix while any of
+ *                       the address space is outstanding" (sec 6.3)
  * @var Dhcp6Ns::decline report an assigned address already in use (sec 18.2.8). Delegated prefixes stay
  */
 typedef struct

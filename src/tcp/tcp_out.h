@@ -519,6 +519,10 @@ typedef struct
  *                            before its build: ECE and CWR in its flags, and the IP codepoint in
  *                            @ref TcpOutResult::ecn. It reads SND.NXT and SND.WND to tell new data
  *                            from a retransmission and a window probe.
+ * @var TcpOutNs::urgent      RFC 9293 sec 3.8.5 MUST-30: the URG bit and the Urgent Pointer of the segment in
+ *                            @ref TcpOutIo::build_args, before its build, from SND.UP. Call it for each
+ *                            segment, one with no data also, and store the variables again after it. ERR
+ *                            when IDEMIP_ENABLE_TCP_URGENT is 0.
  * @var TcpOutNs::cc_ecn      RFC 3168 sec 6.1.2, the response to an ECN-Echo ACK, on
  *                            @ref IDEMIP_TCP_IN_ACT_ECE and in place of cc_ack: the congestion window
  *                            goes down once in each window of data
@@ -566,6 +570,7 @@ typedef struct
     void (*const persist_expire)(uint8_t *work);
     void (*const wnd_open)(uint8_t *work);
     void (*const ecn)(uint8_t *work);
+    void (*const urgent)(uint8_t *work);
     void (*const cc_ecn)(uint8_t *work);
     void (*const mss)(uint8_t *work);
     void (*const rack_sent)(uint8_t *work);
@@ -603,6 +608,7 @@ void idemip_tcp_out_persist_arm(uint8_t *work);
 void idemip_tcp_out_persist_expire(uint8_t *work);
 void idemip_tcp_out_wnd_open(uint8_t *work);
 void idemip_tcp_out_ecn(uint8_t *work);
+void idemip_tcp_out_urgent(uint8_t *work);
 void idemip_tcp_out_cc_ecn(uint8_t *work);
 void idemip_tcp_out_mss(uint8_t *work);
 void idemip_tcp_out_rack_sent(uint8_t *work);
@@ -646,6 +652,7 @@ EMBED_TABLE_STORAGE TcpOutNs TcpOut EMBED_UNUSED = {.clear = idemip_tcp_out_clea
                                                     .persist_expire = idemip_tcp_out_persist_expire,
                                                     .wnd_open = idemip_tcp_out_wnd_open,
                                                     .ecn = idemip_tcp_out_ecn,
+                                                    .urgent = idemip_tcp_out_urgent,
                                                     .cc_ecn = idemip_tcp_out_cc_ecn,
                                                     .mss = idemip_tcp_out_mss,
                                                     .rack_sent = idemip_tcp_out_rack_sent,

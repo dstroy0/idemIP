@@ -631,6 +631,7 @@ void idemip_tcp_in_listen(uint8_t *work)
     tcp_in_take_irs(io);
     io->vars.snd_nxt = io->vars.iss + 1u;
     io->vars.snd_una = io->vars.iss;
+    io->vars.snd_up = io->vars.iss;
     io->vars.snd_wnd = io->seg.wnd;
     io->vars.snd_wl1 = io->seg.seq;
     io->vars.snd_wl2 = io->vars.iss;

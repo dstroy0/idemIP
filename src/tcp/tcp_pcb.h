@@ -120,7 +120,9 @@ EMBED_ENUM_BYTE(
  * @var IdemIpTcpVars::snd_nxt SND.NXT, "send next"
  * @var IdemIpTcpVars::snd_wnd SND.WND, "send window". RFC 9293 sec 3.1: "The window size MUST be treated as an unsigned
  *                             number" (MUST-1), in 32 bits here and in RCV.WND (REC-1)
- * @var IdemIpTcpVars::snd_up  SND.UP, "send urgent pointer"
+ * @var IdemIpTcpVars::snd_up  SND.UP, "send urgent pointer". A connection starts with it at ISS. When the application
+ *                             sends urgent data, the caller sets it to the sequence number of the octet after the last
+ *                             one of that data, sent or still queued. @c TcpOut.urgent reads it
  * @var IdemIpTcpVars::snd_wl1 SND.WL1, "segment sequence number used for last window update"
  * @var IdemIpTcpVars::snd_wl2 SND.WL2, "segment acknowledgment number used for last window update"
  * @var IdemIpTcpVars::iss     ISS, "initial send sequence number"

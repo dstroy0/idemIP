@@ -1702,6 +1702,7 @@ void test_listen_answers_the_syn_of_figure_6(void)
     TEST_ASSERT_EQUAL_UINT32(100u, IO(work_a)->vars.irs);
     TEST_ASSERT_EQUAL_UINT32(301u, IO(work_a)->vars.snd_nxt);
     TEST_ASSERT_EQUAL_UINT32(300u, IO(work_a)->vars.snd_una);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(300u, IO(work_a)->vars.snd_up, "SND.UP did not start at ISS");
     TEST_ASSERT_EQUAL_UINT32(300u, IO(work_a)->reply.seq);
     TEST_ASSERT_EQUAL_UINT32(101u, IO(work_a)->reply.ack);
     TEST_ASSERT_EQUAL_UINT16((uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), IO(work_a)->reply.flags);
