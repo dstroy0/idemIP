@@ -368,6 +368,9 @@ typedef struct
  *                               an interval", and that interval "MUST default to no less than two
  *                               hours"
  * @var TcpPcbCtl::keep_intvl_ms milliseconds between two keep-alive probes
+ * @var TcpPcbCtl::challenge_ms  the millisecond at which the RFC 5961 sec 7 window of this connection opened
+ * @var TcpPcbCtl::challenges    the challenge ACKs in that window. RFC 5961 erratum 4772 has the count be one
+ *                               connection's
  * @var TcpPcbCtl::keep_deadline the millisecond the next RFC 9293 sec 3.8.4 keep-alive probe is due
  *                               at, IDEMIP_TCP_TIMER_OFF while keep-alives are off
  * @var TcpPcbCtl::keep_cnt      probes sent before the connection is dropped
@@ -528,6 +531,8 @@ typedef struct
     uint32_t keep_idle_ms;
     uint32_t keep_intvl_ms;
     uint32_t keep_deadline;
+    uint32_t challenge_ms;
+    uint32_t challenges;
     uint32_t ack_deadline;
     uint32_t time_wait_deadline;
     uint32_t sacked_left[IDEMIP_TCP_SACK_RANGES];

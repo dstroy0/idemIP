@@ -953,6 +953,31 @@ void test_the_challenge_ack_throttle_bounds_them_per_window(void)
     TEST_ASSERT_FALSE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_THROTTLED);
 }
 
+// RFC 5961 erratum 4772: the count is one connection's. A connection that has none left takes nothing from another one,
+// and so shows nothing of it (CVE-2016-5696). The two share the borrow of tcp_in, as they do under dispatch.
+void test_one_connection_does_not_use_up_the_challenges_of_another(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 140u, 500u, 100u);
+    IO(work_a)->now_ms = 1u;
+    for (unsigned i = 0; i < IDEMIP_TCP_CHALLENGE_ACKS + 1u; i++)
+    {
+        seg(work_a, 550u, 0u, 0u, 0u, (uint8_t)IDEMIP_TCP_RST);
+        TcpIn.segment(work_a);
+    }
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_THROTTLED);
+    const TcpPcbCtl spent = IO(work_a)->ctl;
+
+    IO(work_a)->ctl = (TcpPcbCtl){0};
+    IO(work_a)->ctl.max_snd_wnd = 4096u;
+    IO(work_a)->vars.rcv_nxt = 7500u;
+    seg(work_a, 7550u, 0u, 0u, 0u, (uint8_t)IDEMIP_TCP_RST);
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACK,
+                             "the challenges of one connection came out of the count of another");
+    TEST_ASSERT_EQUAL_UINT32(1u, IO(work_a)->ctl.challenges);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_CHALLENGE_ACKS, spent.challenges);
+}
+
 // --- RFC 5961 sec 5, the blind data injection attack --------------------------
 
 // RFC 5961 sec 5.2: "The ACK value is considered acceptable only if it is in the range of

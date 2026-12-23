@@ -21,13 +21,10 @@
 EMBED_BEGIN_DECLS
 
 // The one definition, private to this TU. A borrow that was never cleared carries no mark, so every
-// entry refuses it. The two counters are RFC 5961 sec 7's throttle, which that section says needs "no
-// timer ... instead a timestamp and a counter can be used".
+// entry refuses it.
 typedef struct
 {
     uint32_t ready;
-    uint32_t challenge_at;
-    uint32_t challenges;
 } TcpInCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
@@ -193,21 +190,24 @@ static void tcp_in_put_rst(TcpInIo *io)
 // RFC 5961 sec 7: "in any 5 second window, no more than 10 challenge ACKs should be sent", counted
 // with "a timestamp and a counter". A challenge past the limit is reported and not sent, so the
 // segment is still dropped and the exchange sec 10 warns about is bounded.
-static void tcp_in_put_challenge(uint8_t *work, TcpInIo *io)
+//
+// The count is one connection's, as RFC 5961 erratum 4772 asks. A count of the whole host is a side channel: a node
+// that uses it up on its own connection sees from what remains whether a forged segment drew a challenge on another
+// connection (CVE-2016-5696).
+static void tcp_in_put_challenge(TcpInIo *io)
 {
-    TcpInCtx *ctx = TCP_IN_CTX(work);
     io->res.act |= IDEMIP_TCP_IN_ACT_CHALLENGE;
-    if (tcp_in_from(io->now_ms, ctx->challenge_at) >= (uint32_t)IDEMIP_TCP_CHALLENGE_WINDOW_MS)
+    if (tcp_in_from(io->now_ms, io->ctl.challenge_ms) >= (uint32_t)IDEMIP_TCP_CHALLENGE_WINDOW_MS)
     {
-        ctx->challenge_at = io->now_ms;
-        ctx->challenges = 0u;
+        io->ctl.challenge_ms = io->now_ms;
+        io->ctl.challenges = 0u;
     }
-    if (ctx->challenges >= (uint32_t)IDEMIP_TCP_CHALLENGE_ACKS)
+    if (io->ctl.challenges >= (uint32_t)IDEMIP_TCP_CHALLENGE_ACKS)
     {
         io->res.act |= IDEMIP_TCP_IN_ACT_THROTTLED;
         return;
     }
-    ctx->challenges++;
+    io->ctl.challenges++;
     tcp_in_put_ack(io);
 }
 
@@ -779,7 +779,7 @@ void idemip_tcp_in_syn_sent(uint8_t *work)
 
 // RFC 9293 sec 3.10.7.4 second, in the three steps that section takes from RFC 5961 sec 3.2.
 // Reports true when processing stops here.
-static embed_bool tcp_in_check_rst(uint8_t *work, TcpInIo *io)
+static embed_bool tcp_in_check_rst(TcpInIo *io)
 {
     if ((io->seg.flags & IDEMIP_TCP_RST) == 0u)
     {
@@ -797,7 +797,7 @@ static embed_bool tcp_in_check_rst(uint8_t *work, TcpInIo *io)
     // unacceptable segment and stop processing the incoming packet further."
     if (io->seg.seq != io->vars.rcv_nxt)
     {
-        tcp_in_put_challenge(work, io);
+        tcp_in_put_challenge(io);
         return EMBED_TRUE;
     }
     // 2) "If the RST bit is set and the sequence number exactly matches the next expected sequence
@@ -857,7 +857,7 @@ static embed_bool tcp_in_check_rst(uint8_t *work, TcpInIo *io)
 // irrespective of the sequence number, TCP MUST send an ACK (also referred to as challenge ACK) to
 // the remote peer ... After sending the acknowledgment, TCP MUST drop the unacceptable segment and
 // stop processing further." Reports true when processing stops here.
-static embed_bool tcp_in_check_syn(uint8_t *work, TcpInIo *io)
+static embed_bool tcp_in_check_syn(TcpInIo *io)
 {
     if ((io->seg.flags & IDEMIP_TCP_SYN) == 0u)
     {
@@ -878,7 +878,7 @@ static embed_bool tcp_in_check_syn(uint8_t *work, TcpInIo *io)
         io->res.act |= IDEMIP_TCP_IN_ACT_LISTEN;
         return EMBED_TRUE;
     }
-    tcp_in_put_challenge(work, io);
+    tcp_in_put_challenge(io);
     return EMBED_TRUE;
 }
 
@@ -1392,14 +1392,14 @@ void idemip_tcp_in_segment(uint8_t *work)
     {
         if ((io->seg.flags & IDEMIP_TCP_RST) != 0u)
         {
-            (void)tcp_in_check_rst(work, io);
+            (void)tcp_in_check_rst(io);
             return;
         }
         // sec 3.10.7.4 fourth takes RFC 5961 sec 4.2's rule "irrespective of the sequence number", so
         // a SYN outside the window is the challenge ACK rather than the plain one.
         if ((io->seg.flags & IDEMIP_TCP_SYN) != 0u)
         {
-            (void)tcp_in_check_syn(work, io);
+            (void)tcp_in_check_syn(io);
             return;
         }
         // sec 3.4 MUST-66: "A TCP receiver MUST process the RST and URG fields of all incoming
@@ -1424,12 +1424,12 @@ void idemip_tcp_in_segment(uint8_t *work)
     tcp_in_keep_rearm(io);
 
     // Second: the RST bit.
-    if (tcp_in_check_rst(work, io))
+    if (tcp_in_check_rst(io))
     {
         return;
     }
     // Fourth: the SYN bit.
-    if (tcp_in_check_syn(work, io))
+    if (tcp_in_check_syn(io))
     {
         return;
     }

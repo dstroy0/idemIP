@@ -1246,6 +1246,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
  * @brief RFC 5961 sec 7: "in any 5 second window, no more than 10 challenge ACKs should be sent",
  * and "The values for both the time and number of ACKs SHOULD be tunable by the system
  * administrator".
+ * Each connection has its own count (RFC 5961 erratum 4772).
  */
 #ifndef IDEMIP_TCP_CHALLENGE_ACKS
 #define IDEMIP_TCP_CHALLENGE_ACKS 10u
@@ -2556,7 +2557,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 #define IDEMIP_TCP_FASTOPEN_ENTRY_SHIFT 6u
 #endif
 #define IDEMIP_TCP_FASTOPEN_ENTRIES (IDEMIP_TCP_FASTOPEN_CACHE * IDEMIP_ENABLE_TCP_FASTOPEN)
-// The region also carries tcp_pcb.h's operand block, which is 512 octets, the context 8 behind it.
+// The region also carries tcp_pcb.h's operand block, which is 520 octets, the context 8 behind it.
 // The block holds one whole TCB's worth of fields, load and store copying the RFC 9293 sec 3.3.1
 // variables, the sec 3.3.2 state and the estimator and congestion state through it. The RFC 9937
 // state of IDEMIP_ENABLE_TCP_PRR adds 32 octets to each TCP operand block. The RFC 8985 state of
@@ -2576,7 +2577,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 #define IDEMIP_TCP_FASTOPEN_IN_BYTES (16u * IDEMIP_ENABLE_TCP_FASTOPEN)
 #define IDEMIP_TCP_FASTOPEN_OUT_BYTES (8u * IDEMIP_ENABLE_TCP_FASTOPEN)
 #ifndef IDEMIP_TCP_PCB_CTX_BYTES
-#define IDEMIP_TCP_PCB_CTX_BYTES (520u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_PCB_BYTES)
+#define IDEMIP_TCP_PCB_CTX_BYTES (528u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_PCB_BYTES)
 #endif
 #define IDEMIP_TCP_PCB_BORROW                                                                                          \
     (IDEMIP_TCP_PCB_CTX_BYTES + (IDEMIP_TCP_PCBS << IDEMIP_TCP_PCB_ENTRY_SHIFT) +                                      \
@@ -2588,9 +2589,8 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // tcp_in holds no table, so this region is the whole borrow and carries the operand block of tcp_in.h
 // as well as the context. The block is one arriving segment's RFC 9293 sec 3.3.1 Table 4 variables
 // with the sec 3.1 control bits, one whole TCB's worth of sec 3.3.1 variables and control state that
-// a load fills and a store takes back, and what the call reports: 400 octets on a target with
-// 8-octet pointers. The context behind it is the mark clear leaves and RFC 5961 sec 7's challenge-ACK
-// counter with the millisecond its window opened at, 12 more.
+// a load fills and a store takes back, and what the call reports: 408 octets on a target with
+// 8-octet pointers. The context behind it is the mark clear leaves, 4 more.
 #ifndef IDEMIP_TCP_IN_CTX_BYTES
 #define IDEMIP_TCP_IN_CTX_BYTES (416u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_IN_BYTES)
 #endif
@@ -2600,10 +2600,10 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // tcp_out holds no table either. The operand block is what a build takes (the caller's buffer, the
 // four-tuple, the sec 3.1 header fields and the sec 3.2 options), what the sec 3.8.6.2.1 send rule
 // takes, the sec 3.7.1 quantities an mss takes, one whole TCB's worth of sec 3.3.1 variables and
-// control state, and what the call reports: 480 octets on a target with 8-octet pointers. The context
+// control state, and what the call reports: 488 octets on a target with 8-octet pointers. The context
 // behind it is the mark clear leaves.
 #ifndef IDEMIP_TCP_OUT_CTX_BYTES
-#define IDEMIP_TCP_OUT_CTX_BYTES (488u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_OUT_BYTES)
+#define IDEMIP_TCP_OUT_CTX_BYTES (496u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_OUT_BYTES)
 #endif
 #define IDEMIP_TCP_OUT_BORROW (IDEMIP_TCP_OUT_CTX_BYTES)
 
