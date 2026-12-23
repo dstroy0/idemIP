@@ -1396,6 +1396,19 @@ void test_opt_sets_the_diffserv_field_and_the_r2_thresholds(void)
     TcpPcb.load(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0xB8u, IO(work_a)->info.tos, "MUST-48's Diffserv field is settable");
+    // SHLD-21: the application can change it while the connection is open.
+    static const IdemIpTcpState steps[] = {IDEMIP_TCP_STATE_SYN_SENT, IDEMIP_TCP_STATE_ESTABLISHED};
+    for (size_t i = 0u; i < sizeof steps / sizeof steps[0]; i++)
+    {
+        IO(work_a)->state = steps[i];
+        TcpPcb.store(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    }
+    IO(work_a)->opt_args.tos = 0x28u;
+    TcpPcb.opt(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TcpPcb.load(work_a);
+    TEST_ASSERT_EQUAL_UINT8(0x28u, IO(work_a)->info.tos);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(32u, IO(work_a)->info.ttl, "MUST-49's Time to Live is settable");
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(20u, IO(work_a)->ctl.r2, "MUST-21's R2 is settable per connection");
     TEST_ASSERT_EQUAL_UINT8(10u, IO(work_a)->ctl.r2_syn);

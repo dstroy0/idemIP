@@ -799,6 +799,30 @@ void test_a_reset_at_rcv_nxt_resets_the_connection(void)
     TEST_ASSERT_FALSE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACK);
 }
 
+// RFC 9293 sec 3.5.3 SHLD-2: "TCP implementations SHOULD allow a received RST segment to include data". The data goes
+// to nobody, draws no acknowledgment and moves no window, and a shut window does not stop the reset.
+void test_a_reset_that_carries_data_resets_the_connection(void)
+{
+    static const uint32_t windows[] = {100u, 4u, 0u};
+    for (size_t i = 0u; i < sizeof windows / sizeof windows[0]; i++)
+    {
+        conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 140u, 500u, windows[i]);
+        seg(work_a, 500u, 100u, 12u, 12u, (uint8_t)(IDEMIP_TCP_RST | IDEMIP_TCP_ACK));
+        TcpIn.segment(work_a);
+        TEST_ASSERT_EQUAL_INT((int)IDEMIP_TCP_STATE_CLOSED, (int)IO(work_a)->state);
+        TEST_ASSERT_EQUAL_HEX32(IDEMIP_TCP_IN_ACT_RESET | IDEMIP_TCP_IN_ACT_DELETE | IDEMIP_TCP_IN_ACT_FLUSH,
+                                IO(work_a)->res.act);
+        TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->vars.rcv_nxt);
+    }
+    // The answer to a SYN can carry data too.
+    conn(work_a, IDEMIP_TCP_STATE_SYN_SENT, 100u, 101u, 0u, 4096u);
+    IO(work_a)->vars.iss = 100u;
+    seg(work_a, 0u, 101u, 12u, 12u, (uint8_t)(IDEMIP_TCP_RST | IDEMIP_TCP_ACK));
+    TcpIn.syn_sent(work_a);
+    TEST_ASSERT_EQUAL_INT((int)IDEMIP_TCP_STATE_CLOSED, (int)IO(work_a)->state);
+    TEST_ASSERT_FALSE(IO(work_a)->res.act & (IDEMIP_TCP_IN_ACT_TEXT | IDEMIP_TCP_IN_ACT_ACK));
+}
+
 // RFC 9293 sec 3.10.7.4 second groups FIN-WAIT-1, FIN-WAIT-2 and CLOSE-WAIT with ESTABLISHED: "any
 // outstanding RECEIVEs and SEND should receive 'reset' responses ... Enter the CLOSED state, delete
 // the TCB, and return."

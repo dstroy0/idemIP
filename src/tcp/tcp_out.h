@@ -60,8 +60,10 @@ EMBED_BEGIN_DECLS
  * @var TcpOutBuildArgs::len         data octets
  * @var TcpOutBuildArgs::up          the Urgent Pointer field, significant only with URG. RFC 9293 sec 3.8.5 MUST-62:
  *                                   it "MUST point to the sequence number of the octet following the urgent data",
- *                                   so it is the octets from SEG.SEQ to that one
- * @var TcpOutBuildArgs::mss         the kind 2 option's value
+ *                                   so it is the octets from SEG.SEQ to that one. A new application does not set
+ *                                   URG (SHLD-13).
+ * @var TcpOutBuildArgs::mss         the kind 2 option's value. A SYN carries it where it is not the default of
+ *                                   RFC 9293 sec 3.7.1 (SHLD-5), and can carry it always (MAY-3)
  * @var TcpOutBuildArgs::local_port  the Source Port
  * @var TcpOutBuildArgs::remote_port the Destination Port
  * @var TcpOutBuildArgs::opts        which options to carry
@@ -118,7 +120,7 @@ typedef struct
  *                                  data, so that none waits for more (RFC 9293 sec 3.9.1.2 MUST-60), and sets PSH in
  *                                  the last segment of the queue (MUST-61)
  * @var TcpOutSendArgs::nodelay     the Nagle algorithm is off on this connection, which sec 3.7.4
- *                                  (MUST-17) requires be possible
+ *                                  (MUST-17) requires be possible. Zero has it on (SHLD-7).
  * @var TcpOutSendArgs::force       "or if the override timeout occurs", rule (4). The caller sets it after a
  *                                  persist_expire that reports @ref TcpOutResult::sws_override.
  * @var TcpOutSendArgs::now_ms      the caller's monotonic millisecond count, which RFC 5681 sec 4.1
@@ -317,7 +319,8 @@ typedef struct
  * @var TcpOutResult::r1       RFC 9293 sec 3.8.3 (b): "When the number of transmissions of the same
  *                             segment reaches or exceeds threshold R1, pass negative advice ... to the
  *                             IP layer". Set by rtx_expire, so the caller does that, and tells the
- *                             application by (e).
+ *                             application by (e) (SHLD-9), unless the application turned the reports off (sec
+ *                             3.9.1.8 SHLD-20).
  * @var TcpOutResult::ecn      the RFC 3168 sec 5 codepoint that an ecn chose for the segment. The
  *                             caller puts it in the low two bits of the TOS or Traffic Class octet,
  *                             with the Differentiated Services bits of @ref TcpPcbInfo::tos above it.
@@ -450,7 +453,8 @@ typedef struct
  * @var TcpOutNs::ack         form "<SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>", which is both the sec
  *                            3.10.7.4 acknowledgment and RFC 5961's challenge ACK
  * @var TcpOutNs::rst         form the reset sec 3.5.2 sends for the segment in
- *                            @ref TcpOutIo::seg_args
+ *                            @ref TcpOutIo::seg_args. RFC 9293 sec 3.6.1 SHLD-3: a caller whose application closed
+ *                            the connection sends one for data that nobody reads.
  * @var TcpOutNs::rtt         RFC 6298 (2.2) and (2.3), the SRTT, RTTVAR and RTO update from one
  *                            measurement, with (2.4)'s floor and (2.5)'s ceiling, and sec 3's Karn
  *                            algorithm refusing a sample taken across a retransmission
@@ -510,7 +514,8 @@ typedef struct
  * @var TcpOutNs::wnd_open    RFC 9293 sec 3.8.6.2.2 MUST-39, open RCV.WND after the application took data, where the
  *                            space it gains is worth a segment. The caller does not raise RCV.WND itself. ERR when
  *                            IDEMIP_ENABLE_TCP_RCV_SWS is 0.
- * @var TcpOutNs::ecn         the RFC 3168 sec 6.1 marks of the segment in @ref TcpOutIo::build_args,
+ * @var TcpOutNs::ecn         RFC 9293 Appendix B SHLD-8: the RFC 3168 sec 6.1 marks of the segment in
+ *                            @ref TcpOutIo::build_args,
  *                            before its build: ECE and CWR in its flags, and the IP codepoint in
  *                            @ref TcpOutResult::ecn. It reads SND.NXT and SND.WND to tell new data
  *                            from a retransmission and a window probe.

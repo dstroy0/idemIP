@@ -761,7 +761,9 @@ typedef struct
  * @var TcpPcbOptArgs::tos    RFC 9293 sec 3.9.1.9 MUST-48: "The application layer MUST be able to
  *                            specify the Differentiated Services field for segments that are sent on
  *                            a connection". The RFC 791 sec 3.1 Type of Service octet, the RFC 8200
- *                            sec 3 Traffic Class over IPv6.
+ *                            sec 3 Traffic Class over IPv6. An opt changes it in each state (SHLD-21), and the
+ *                            caller gives it to IP without a change (SHLD-22). An application does not change it
+ *                            in the middle of a connection as a rule (SHLD-23).
  * @var TcpPcbOptArgs::ttl    RFC 791 sec 3.1 Time to Live, the RFC 8200 sec 3 Hop Limit over IPv6. RFC
  *                            9293 sec 3.9.2: it "MUST be configurable (MUST-49)"
  * @var TcpPcbOptArgs::r2     RFC 9293 sec 3.8.3 MUST-21: "An application MUST be able to set the

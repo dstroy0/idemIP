@@ -887,7 +887,8 @@ void idemip_tcp_out_send(uint8_t *work)
     // algorithm". sec 3.7.4 (MUST-17) requires a way to turn that algorithm off.
     embed_bool nagle_ok = (io->send_args.nodelay || flight == 0u) ? EMBED_TRUE : EMBED_FALSE;
 
-    // (1) "if a maximum-sized segment can be sent, i.e., if: min(D,U) >= Eff.snd.MSS"
+    // (1) "if a maximum-sized segment can be sent, i.e., if: min(D,U) >= Eff.snd.MSS". RFC 9293 sec 3.9.1.2 has the
+    // same as SHLD-28. D counts the octets of each SEND, so the pushes between them make no short segment (SHLD-27).
     if (m >= io->send_args.eff_snd_mss)
     {
         io->res.send_now = EMBED_TRUE;
@@ -1388,6 +1389,9 @@ void idemip_tcp_out_rtx_expire(uint8_t *work)
         io->ctl.backoff++;
     }
     tcp_out_pmtu_lost(io, EMBED_TRUE);
+    // SND.WND has no part in this entry: a sender "SHOULD retransmit normally the old unacknowledged data" of a window
+    // that shrinks (RFC 9293 sec 3.8.6 SHLD-16).
+    //
     // RFC 9293 sec 3.8.3 (b), with R1 as a count of retransmissions. The procedure "MUST be used to handle excessive
     // retransmissions of data segments (MUST-20)", and a SYN comes through here too (MUST-22). RFC 4821 sec 7.7 takes
     // the same threshold: "For TCP, this occurs when the R1 timeout threshold described by [RFC1122] expires."

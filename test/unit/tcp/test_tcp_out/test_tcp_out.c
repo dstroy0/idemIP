@@ -580,6 +580,31 @@ void test_a_window_that_shrinks_into_the_flight_lets_no_new_data_out(void)
     TEST_ASSERT_EQUAL_UINT32(1u, IO(work_a)->res.send_len);
 }
 
+// RFC 9293 sec 3.8.6 SHLD-16: the sender "SHOULD retransmit normally the old unacknowledged data" that the smaller
+// window still covers. The timer thus does the same with a window that ends inside the flight and with one that covers
+// it.
+void test_a_window_that_shrinks_into_the_flight_does_not_stop_the_retransmission(void)
+{
+    static const uint32_t windows[] = {4000u, 536u, 1u};
+    for (size_t i = 0u; i < sizeof windows / sizeof windows[0]; i++)
+    {
+        conn(work_a, 1000u, 3000u, windows[i]);
+        IO(work_a)->ctl.rto = 1000u;
+        IO(work_a)->ctl.rtx_deadline = 5000u;
+        IO(work_a)->ctl.nrtx = 0u;
+        IO(work_a)->timer_args.smss = 536u;
+        IO(work_a)->timer_args.flight = 2000u;
+        IO(work_a)->timer_args.now_ms = 5000u;
+        TcpOut.rtx_expire(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+        TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->ctl.nrtx);
+        TEST_ASSERT_EQUAL_UINT32(536u, IO(work_a)->ctl.cwnd);
+        TEST_ASSERT_EQUAL_UINT32(7000u, IO(work_a)->ctl.rtx_deadline);
+        TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->vars.snd_una);
+        TEST_ASSERT_EQUAL_UINT32(3000u, IO(work_a)->vars.snd_nxt);
+    }
+}
+
 // RFC 9293 sec 3.1 MUST-1: "The window size MUST be treated as an unsigned number". 65535 is negative in 16 bits, and
 // the shift of 14 from RFC 7323 sec 2.3 gives the largest window of all.
 void test_the_largest_windows_are_not_negative(void)

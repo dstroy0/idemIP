@@ -880,6 +880,7 @@ static embed_bool tcp_in_check_rst(TcpInIo *io)
     {
         return EMBED_FALSE;
     }
+    // Each step reads SEG.SEQ alone, because a peer can put data in a reset (RFC 9293 sec 3.5.3 SHLD-2).
     // 1) "If the RST bit is set and the sequence number is outside the current receive window,
     // silently drop the segment."
     if (io->seg.seq != io->vars.rcv_nxt && !tcp_in_rst_in_window(io->seg.seq, io->vars.rcv_nxt, io->vars.rcv_wnd))
