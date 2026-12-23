@@ -49,7 +49,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 
 ## The documents
 
-192 documents.
+194 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -173,6 +173,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [5961](rfc5961.txt) | Improving TCP's Robustness to Blind In-Window Attacks |
 | [6052](rfc6052.txt) | IPv6 Addressing of IPv4/IPv6 Translators |
 | [6056](rfc6056.txt) | Recommendations for Transport-Protocol Port Randomization |
+| [6085](rfc6085.txt) | Address Mapping of IPv6 Multicast Packets on Ethernet |
 | [6106](rfc6106.txt) | IPv6 Router Advertisement Options for DNS Configuration |
 | [6191](rfc6191.txt) | Reducing the TIME-WAIT State Using TCP Timestamps |
 | [6274](rfc6274.txt) | Security Assessment of the Internet Protocol Version 4 |
@@ -239,6 +240,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [9406](rfc9406.txt) | HyStart++: Modified Slow Start for TCP |
 | [9416](rfc9416.txt) | Security Considerations for Transient Numeric Identifiers Employed in Network Protocols |
 | [9438](rfc9438.txt) | CUBIC for Fast and Long-Distance Networks |
+| [9673](rfc9673.txt) | IPv6 Hop-by-Hop Options Processing Procedures |
 | [9776](rfc9776.txt) | Internet Group Management Protocol, Version 3 |
 | [9777](rfc9777.txt) | Multicast Listener Discovery Version 2 (MLDv2) for IPv6 |
 | [9915](rfc9915.txt) | Dynamic Host Configuration Protocol for IPv6 (DHCPv6) |

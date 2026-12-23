@@ -2954,13 +2954,6 @@ static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
         d_bump(work, IDEMIP_STAT_IP6_IN_TRUNCATED_PKTS);
         return;
     }
-    IdemIpIp6Chain chain = idemip_ip6_walk(ip6, total_len);
-    if (!chain.ok)
-    {
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_STAT_IF_IN_ERRORS);
-        d_bump(work, IDEMIP_STAT_IP6_IN_HDR_ERRORS);
-        return;
-    }
     if (d_ip6_src_invalid(work, idemip_ip6_src(ip6)))
     {
         d_drop(work, IDEMIP_DISPATCH_DROP_IP_SOURCE, IDEMIP_STAT_IF_IN_DISCARDS);
@@ -2977,6 +2970,16 @@ static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
     {
         d_drop(work, IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_STAT_IF_IN_DISCARDS);
         d_bump(work, IDEMIP_STAT_IP6_IN_ADDR_ERRORS);
+        return;
+    }
+    // RFC 8200 sec 4: the extension headers "are not processed, inserted, or deleted by any node along a packet's
+    // delivery path". So the walk comes after the decision to forward, and a malformed header drops a packet only at
+    // its destination. RFC 9673 sec 5.1 has the same for the Hop-by-Hop Options header.
+    const IdemIpIp6Chain chain = idemip_ip6_walk(ip6, total_len);
+    if (!chain.ok)
+    {
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_STAT_IF_IN_ERRORS);
+        d_bump(work, IDEMIP_STAT_IP6_IN_HDR_ERRORS);
         return;
     }
     D_CTX(work)->to_group = (dest == D_DEST_GROUP) ? EMBED_TRUE : EMBED_FALSE;

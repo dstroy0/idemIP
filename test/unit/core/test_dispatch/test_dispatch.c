@@ -3003,6 +3003,50 @@ void test_an_ipv6_packet_for_somewhere_else_is_reported_for_forwarding(void)
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u);
 }
 
+// RFC 8200 sec 4: "Extension headers (except for the Hop-by-Hop Options header) are not processed, inserted, or deleted
+// by any node along a packet's delivery path". RFC 9673 sec 5.1: "A router MUST NOT drop a packet solely because it
+// contains an Extension Header carrying Hop-by-Hop options", and sec 5.2: "Skipped options do not need to be verified."
+// So a node on the path does not drop a packet for a header that only the destination reads. The same header in a
+// packet for this node is a header error.
+void test_a_malformed_extension_header_of_a_packet_to_forward_does_not_drop_it(void)
+{
+    static const uint8_t headers[] = {IDEMIP_IP6_NH_HOPOPT, IDEMIP_IP6_NH_DSTOPTS};
+    for (size_t i = 0u; i < sizeof headers; i++)
+    {
+        for (int local = 0; local < 2; local++)
+        {
+            const size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+            const size_t at = build_ip6(g_frame, off, headers[i], g_remote_ip6, local ? g_local_ip6 : g_other_ip6,
+                                        IDEMIP_IP6_EXT_UNIT);
+            mmgr_buf_zero(g_frame + at, IDEMIP_IP6_EXT_UNIT);
+            g_frame[at + IDEMIP_IP6_EXT_OFF_NEXT_HDR] = IDEMIP_IP6_NH_UDP;
+            g_frame[at + 2u] = IDEMIP_IP6_OPT_PADN;
+            g_frame[at + 3u] = 200u; // an option that runs past its header
+            input(work_a, at + IDEMIP_IP6_EXT_UNIT, 0u, IDEMIP_DISPATCH_DESC_NONE);
+            const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+            TEST_ASSERT_EQUAL_INT(local ? IDEMIP_DISPATCH_DROP_IP_HEADER : IDEMIP_DISPATCH_DROP_NONE, io->drop);
+            TEST_ASSERT_EQUAL_INT(local ? 0 : 1, (io->act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u);
+        }
+    }
+    TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_IP6_IN_HDR_ERRORS));
+}
+
+// RFC 6085 sec 3: "An IPv6 node receiving an IPv6 packet with a multicast destination address and an Ethernet
+// link-layer unicast address MUST NOT drop the packet as a result of the use of this form of address mapping." The
+// group here is all-nodes, and the frame has the address of this interface.
+void test_a_multicast_packet_in_a_unicast_frame_is_not_dropped(void)
+{
+    static const uint8_t all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, 0u, 0u, 0u, 0u, 0u, 0u,
+                                                           0u,    0u,    0u, 0u, 0u, 0u, 0u, 0x01u};
+    const size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    const size_t at = build_ip6(g_frame, off, 253u, g_remote_ip6, all_nodes, 8u);
+    mmgr_buf_zero(g_frame + at, 8u);
+    input(work_a, at + 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_NOT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_DISPATCH_IO(work_a)->drop);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_MCAST_PKTS));
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP6_IN_ADDR_ERRORS));
+}
+
 // RFC 8200 sec 3's Payload Length reaching past the octets that arrived is RFC 2465's
 // ipv6IfStatsInTruncatedPkts, "discarded because datagram frame didn't carry enough data", and not
 // ipv6IfStatsInHdrErrors, whose list is "version number mismatch, other format errors, hop count
