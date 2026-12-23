@@ -15,6 +15,7 @@
 
 #include "src/common_defines.h"
 #include "src/ip/pseudo.h"
+#include "src/tcp/tcp_accecn.h"
 #include "src/tcp/tcp_defines.h"
 #include "src/tcp/tcp_in.h"
 
@@ -128,10 +129,17 @@ static embed_bool tcp_in_rst_in_window(uint32_t seq, uint32_t rcv_nxt, uint32_t 
 // and an acknowledgment indicating the next sequence number expected to be received", RFC 5961 sec
 // 3.2's challenge ACK and RFC 5961 sec 4.2's.
 // RFC 3168 sec 6.1.3: the receiver "continues to set the ECN-Echo flag in all the ACK packets it sends
-// ... until it receives a CWR packet". The ECE bit that an ACK of this connection carries, or zero.
+// ... until it receives a CWR packet". The ECE bit that an ACK of this connection carries, or zero. In the AccECN mode,
+// the ACK has the ACE field of RFC 9768 sec 3.2.2.
 static uint16_t tcp_in_echo(const TcpInIo *io)
 {
     const uint16_t both = (uint16_t)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_ECE_OWED);
+#if IDEMIP_ENABLE_TCP_ACCECN
+    if (io->ctl.accecn.mode == (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON)
+    {
+        return IDEMIP_TCP_ACE_FLAGS(tcp_accecn.ace(&io->ctl.accecn));
+    }
+#endif
     return ((io->ctl.flags & both) == both) ? (uint16_t)IDEMIP_TCP_ECE : 0u;
 }
 
@@ -308,6 +316,39 @@ static embed_bool tcp_in_fastopen_len_ok(uint8_t len)
 }
 #endif
 
+#if IDEMIP_ENABLE_TCP_ACCECN
+static uint32_t tcp_in_rd24(const uint8_t *at)
+{
+    return ((uint32_t)at[0] << 16) | idemip_rd16(at + 1);
+}
+
+// RFC 9768 sec 3.2.3 has a reader take "those whole 3-octet fields that fit within the length and ignore the remainder
+// of the option", for each Length. The option on a SYN "MUST be ignored" (sec 3.2.3.2.1), and the caller has that test.
+static void tcp_in_accecn_option(TcpInOpts *opts, const uint8_t *opt, uint8_t kind, uint8_t len)
+{
+    const embed_bool order1 = (embed_bool)(kind == (uint8_t)IDEMIP_TCP_OPT_ACCECN1);
+    const uint8_t *const field = opt + IDEMIP_TCP_OPT_OFF_DATA;
+    const uint8_t count = (uint8_t)((len - IDEMIP_TCP_OPT_LEN_MIN) / IDEMIP_TCP_OPT_ACCECN_FIELD);
+    opts->present |= (uint8_t)IDEMIP_TCP_IN_OPT_ACCECN;
+    opts->accecn_fields = 0u;
+    if (count > 0u)
+    {
+        *(order1 ? &opts->accecn_e1b : &opts->accecn_e0b) = tcp_in_rd24(field);
+        opts->accecn_fields |= order1 ? (uint8_t)IDEMIP_TCP_ACCECN_E1B : (uint8_t)IDEMIP_TCP_ACCECN_E0B;
+    }
+    if (count > 1u)
+    {
+        opts->accecn_ceb = tcp_in_rd24(field + IDEMIP_TCP_OPT_ACCECN_FIELD);
+        opts->accecn_fields |= (uint8_t)IDEMIP_TCP_ACCECN_CEB;
+    }
+    if (count > 2u)
+    {
+        *(order1 ? &opts->accecn_e0b : &opts->accecn_e1b) = tcp_in_rd24(field + (2u * IDEMIP_TCP_OPT_ACCECN_FIELD));
+        opts->accecn_fields |= order1 ? (uint8_t)IDEMIP_TCP_ACCECN_E0B : (uint8_t)IDEMIP_TCP_ACCECN_E1B;
+    }
+}
+#endif
+
 // RFC 9293 sec 3.1's header and sec 3.2's options, read where they lie. The checksum covers the
 // pseudo-header of sec 3.1 over IPv4 and of RFC 8200 sec 8.1 over IPv6, and RFC 1071 sec 1 makes a
 // span that already carries its checksum sum to all ones, so the verify is that sum against zero. RFC 9293 sec 3.1:
@@ -351,7 +392,10 @@ void idemip_tcp_in_parse(uint8_t *work)
         return;
     }
 
-    uint8_t flags = idemip_tcp_flags(h);
+    uint16_t flags = idemip_tcp_flags(h);
+#if IDEMIP_ENABLE_TCP_ACCECN
+    flags |= (uint16_t)(idemip_rd16(h + IDEMIP_TCP_OFF_OFFS_FLAGS) & IDEMIP_TCP_AE);
+#endif
     uint16_t data = (uint16_t)((size_t)io->parse_args.len - hdr);
     uint32_t len = (uint32_t)data;
     if ((flags & IDEMIP_TCP_SYN) != 0u)
@@ -438,6 +482,13 @@ void idemip_tcp_in_parse(uint8_t *work)
             io->opts.present |= (uint8_t)IDEMIP_TCP_IN_OPT_FASTOPEN;
         }
 #endif
+#if IDEMIP_ENABLE_TCP_ACCECN
+        else if ((w.kind == (uint8_t)IDEMIP_TCP_OPT_ACCECN0 || w.kind == (uint8_t)IDEMIP_TCP_OPT_ACCECN1) &&
+                 (flags & (IDEMIP_TCP_SYN | IDEMIP_TCP_ACK)) != IDEMIP_TCP_SYN)
+        {
+            tcp_in_accecn_option(&io->opts, w.opt, w.kind, w.len);
+        }
+#endif
     }
     // RFC 9293 sec 3.1 MUST-7: "TCP implementations MUST be prepared to handle an illegal option
     // length (e.g., zero)". The walk stops on one and says so, and the options read before it stand.
@@ -501,6 +552,54 @@ static void tcp_in_take_mss(TcpInIo *io)
         (io->parse_args.ip_version == 6u) ? (uint16_t)IDEMIP_TCP_MSS_DEFAULT_IP6 : (uint16_t)IDEMIP_TCP_MSS_DEFAULT_IP4;
 }
 
+#if IDEMIP_ENABLE_TCP_ACCECN
+
+// RFC 9768 sec 3.2.3.2.4: "in either direction the initial value of the EE0B field or EE1B field in an AccECN Option
+// (if one exists) ought to be non-zero." A client has this test for the SYN,ACK, and a server for the segment that
+// acknowledges its SYN. A field of a later segment can wrap to zero.
+static embed_bool tcp_in_ecn_zeroed(const TcpInOpts *opts)
+{
+    return (embed_bool)(((opts->accecn_fields & IDEMIP_TCP_ACCECN_E0B) != 0u && opts->accecn_e0b == 0u) ||
+                        ((opts->accecn_fields & IDEMIP_TCP_ACCECN_E1B) != 0u && opts->accecn_e1b == 0u));
+}
+
+// RFC 9768 sec 3.1, on the first SYN or SYN,ACK of a connection that takes part in ECN. It enters the mode of Table 2
+// of sec 3.1.2. The Classic mode is RFC 3168, which IDEMIP_TCP_CTL_ECN_OK holds.
+static void tcp_in_ecn_setup(TcpInIo *io)
+{
+    TcpPcbAccecn *const accecn = &io->ctl.accecn;
+    const uint8_t ace = IDEMIP_TCP_ACE_OF(io->seg.flags);
+    io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_ECN_OK;
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_ECN_SETUP) == 0u)
+    {
+        return;
+    }
+    if ((io->seg.flags & IDEMIP_TCP_ACK) == 0u)
+    {
+        (void)tcp_accecn.syn(accecn, ace, io->seg.ecn);
+    }
+    else
+    {
+        if (tcp_accecn.syn_ack(accecn, ace, io->seg.ecn, io->seg.data_len) == IDEMIP_TCP_ACCECN_CE)
+        {
+            // Sec 3.2.2.2: "the TCP Client still triggers the congestion control actions necessary to respond to the
+            // CE feedback."
+            io->res.act |= IDEMIP_TCP_IN_ACT_ECE;
+        }
+        if (tcp_in_ecn_zeroed(&io->opts))
+        {
+            accecn->bits |= (uint16_t)IDEMIP_TCP_ACCECN_OPT_DEAF;
+        }
+    }
+    accecn->s_tsval = io->opts.tsval;
+    if (accecn->mode == (uint8_t)IDEMIP_TCP_ACCECN_MODE_CLASSIC)
+    {
+        io->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+    }
+}
+
+#else
+
 // RFC 3168 sec 6.1.1, on a SYN or a SYN-ACK. An "ECN-setup SYN packet" has "the ECE and CWR flags
 // set", and an "ECN-setup SYN-ACK packet" has "only the ECE flag set but the CWR flag not set". The
 // connection uses ECN when this end takes part and the segment is the ECN-setup form. Any other form
@@ -521,12 +620,22 @@ static void tcp_in_ecn_setup(TcpInIo *io)
     }
 }
 
+#endif // IDEMIP_ENABLE_TCP_ACCECN
+
 // The SYN,ACK that answers a SYN. RFC 3168 sec 6.1.1: "If a host has received an ECN-setup SYN packet,
 // then it MAY send an ECN-setup SYN-ACK packet. Otherwise, it MUST NOT send an ECN-setup SYN-ACK
-// packet." "When Host B sends an ECN-setup SYN-ACK packet, it sets the ECE flag but not the CWR flag."
+// packet." "When Host B sends an ECN-setup SYN-ACK packet, it sets the ECE flag but not the CWR flag." In the AccECN
+// mode, the three flags reflect the ECN field of the SYN (RFC 9768 sec 3.1.2 Table 2).
 static uint16_t tcp_in_syn_ack(const TcpInIo *io)
 {
     const uint16_t ece = ((io->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) != 0u) ? (uint16_t)IDEMIP_TCP_ECE : 0u;
+#if IDEMIP_ENABLE_TCP_ACCECN
+    if (io->ctl.accecn.mode == (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON)
+    {
+        return (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK |
+                          IDEMIP_TCP_ACE_FLAGS(tcp_accecn.reflect(io->ctl.accecn.ecn)));
+    }
+#endif
     return (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | ece);
 }
 
@@ -537,6 +646,12 @@ static uint16_t tcp_in_syn_ack(const TcpInIo *io)
 // window, since sec 6.1.5 has the receiver "ignore the CE codepoint on out-of-window packets".
 static void tcp_in_ecn_take(TcpInIo *io)
 {
+#if IDEMIP_ENABLE_TCP_ACCECN
+    // RFC 9768 sec 3.2 counts each acceptable packet. The data of this segment, or an acknowledgment that waits, is the
+    // "unacknowledged data" of sec 3.2.2.5.1.
+    tcp_accecn.received(&io->ctl.accecn, io->seg.ecn, io->seg.data_len,
+                        (embed_bool)(io->seg.data_len != 0u || io->ctl.ack_segs != 0u));
+#endif
     if ((io->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) == 0u)
     {
         return;
@@ -830,6 +945,10 @@ static void tcp_in_to_listen(TcpInIo *io)
         io->ctl.ts_recent_ms = io->ctl.tw.ts_recent_ms;
         io->ctl.flags = io->ctl.tw.ts_ok ? (uint16_t)IDEMIP_TCP_CTL_TS_OK : 0u;
         io->ctl.tw.on = EMBED_FALSE;
+#if IDEMIP_ENABLE_TCP_ACCECN
+        // RFC 9768 sec 3.1.2 has a host in TIME-WAIT "ignore any previous state about the negotiation of AccECN".
+        io->ctl.accecn = (TcpPcbAccecn){0};
+#endif
         // The SYN,ACK has no more retransmissions.
         io->ctl.rtx_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
         io->ctl.nrtx = 0u;
@@ -904,6 +1023,67 @@ static embed_bool tcp_in_check_rst(TcpInIo *io)
     return EMBED_TRUE;
 }
 
+#if IDEMIP_ENABLE_TCP_ACCECN
+
+// RFC 9768 sec 3.1.5: a handshake with both kinds of ECN "MUST reset the connection with a RST packet". SEG.SEQ is the
+// RCV.NXT of a peer in a synchronized state, and SEG.ACK acknowledges its SYN, which a peer in SYN-SENT needs.
+static void tcp_in_ecn_reset(TcpInIo *io)
+{
+    io->reply.seq = io->vars.iss + 1u;
+    io->reply.ack = io->vars.rcv_nxt;
+    io->reply.flags = (uint16_t)(IDEMIP_TCP_RST | IDEMIP_TCP_ACK);
+    io->res.act |= IDEMIP_TCP_IN_ACT_RST;
+    tcp_in_end(io);
+}
+
+// RFC 9768 sec 3.1.5, a SYN or a SYN,ACK of the peer that comes again. It is valid with the ISN of the first one, and a
+// segment with ACK must acknowledge what this end sent. Thus a node that does not know both numbers cannot change the
+// marks of this end. Reports true when the reply is formed.
+static embed_bool tcp_in_ecn_again(TcpInIo *io)
+{
+    TcpPcbAccecn *const accecn = &io->ctl.accecn;
+    const uint8_t ace = IDEMIP_TCP_ACE_OF(io->seg.flags);
+    const embed_bool half_open = (embed_bool)(io->state == IDEMIP_TCP_STATE_SYN_RECEIVED);
+    if (accecn->mode == (uint8_t)IDEMIP_TCP_ACCECN_MODE_NONE || io->seg.seq != io->vars.irs)
+    {
+        return EMBED_FALSE;
+    }
+    if ((io->seg.flags & IDEMIP_TCP_ACK) != 0u)
+    {
+        if (io->listener != IDEMIP_TCP_PCB_NONE ||
+            !tcp_in_ack_in_range(io->seg.ack, io->vars.snd_una, io->vars.snd_nxt, io->ctl.max_snd_wnd))
+        {
+            return EMBED_FALSE;
+        }
+        // The challenge ACK of the caller answers it, with the handshake encoding of sec 3.2.2.1. Its flags have no
+        // other effect in a synchronized state.
+        if (tcp_accecn.syn_ack(accecn, ace, io->seg.ecn, 0u) == IDEMIP_TCP_ACCECN_RESET && half_open)
+        {
+            tcp_in_ecn_reset(io);
+            return EMBED_TRUE;
+        }
+        return EMBED_FALSE;
+    }
+    if (!half_open)
+    {
+        return EMBED_FALSE;
+    }
+    if (tcp_accecn.syn(accecn, ace, io->seg.ecn) == IDEMIP_TCP_ACCECN_RESET)
+    {
+        tcp_in_ecn_reset(io);
+        return EMBED_TRUE;
+    }
+    // "SHOULD acknowledge a valid SYN arriving with (AE,CWR,ECE) = (0,0,0) by emitting an AccECN SYN/ACK". The Not ECN
+    // and Classic modes send their own SYN,ACK again.
+    io->reply.seq = io->vars.iss;
+    io->reply.ack = io->vars.rcv_nxt;
+    io->reply.flags = tcp_in_syn_ack(io);
+    io->res.act |= IDEMIP_TCP_IN_ACT_ACK;
+    return EMBED_TRUE;
+}
+
+#endif // IDEMIP_ENABLE_TCP_ACCECN
+
 // RFC 9293 sec 3.10.7.4 fourth, which takes RFC 5961 sec 4.2's rule: "If the SYN bit is set,
 // irrespective of the sequence number, TCP MUST send an ACK (also referred to as challenge ACK) to
 // the remote peer ... After sending the acknowledgment, TCP MUST drop the unacceptable segment and
@@ -914,6 +1094,12 @@ static embed_bool tcp_in_check_syn(TcpInIo *io)
     {
         return EMBED_FALSE;
     }
+#if IDEMIP_ENABLE_TCP_ACCECN
+    if (tcp_in_ecn_again(io))
+    {
+        return EMBED_TRUE;
+    }
+#endif
     // RFC 9293 sec 3.10.7.4: "SYN-RECEIVED STATE: If the connection was initiated with a passive
     // OPEN, then return this connection to the LISTEN state and return. Otherwise, handle per the
     // directions for synchronized states below."
@@ -1097,6 +1283,49 @@ static void tcp_in_sack_update(TcpInIo *io)
     }
 }
 
+#if IDEMIP_ENABLE_TCP_ACCECN
+
+// The octets that the scoreboard has.
+static uint32_t tcp_in_sacked_octets(const TcpInIo *io)
+{
+    uint32_t octets = 0u;
+    for (uint8_t i = 0u; i < io->ctl.sacked_count; i++)
+    {
+        octets += io->ctl.sacked_right[i] - io->ctl.sacked_left[i];
+    }
+    return octets;
+}
+
+// RFC 9768 sec 3.2.2.2, the feedback of an ACK. @p sacked is what the scoreboard had before it. Appendix A.1 has the
+// cumulative and the selective acknowledgment make up newlyAckedB. A full scoreboard can drop a range, and then the ACK
+// counts as no new octets.
+static void tcp_in_ecn_feedback(TcpInIo *io, uint32_t sacked)
+{
+    const uint32_t fresh = io->res.acked + tcp_in_sacked_octets(io) - sacked;
+    const TcpInOpts *const opts = &io->opts;
+    // Only the segment that ends SYN-RECEIVED sets this bit in the fifth check.
+    const embed_bool first = (embed_bool)((io->res.act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u);
+    const TcpAccecnAckArgs args = {
+        // Explicit cast reads the difference as signed.
+        .acked = ((int32_t)fresh > 0) ? fresh : 0u,
+        .tsval = opts->tsval,
+        .ceb = opts->accecn_ceb,
+        .mss = io->ctl.mss,
+        .ace = IDEMIP_TCP_ACE_OF(io->seg.flags),
+        .fields = opts->accecn_fields,
+        .later = (embed_bool)(io->res.acked != 0u),
+        .zeroed = (embed_bool)(first && tcp_in_ecn_zeroed(opts)),
+        .option = (embed_bool)((opts->present & IDEMIP_TCP_IN_OPT_ACCECN) != 0u),
+        .ts = (embed_bool)((io->ctl.flags & IDEMIP_TCP_CTL_TS_OK) != 0u),
+        .handshake = (embed_bool)(first && io->seg.data_len == 0u && (opts->present & IDEMIP_TCP_IN_OPT_SACK) == 0u)};
+    if (tcp_accecn.feedback(&io->ctl.accecn, &args))
+    {
+        io->res.act |= IDEMIP_TCP_IN_ACT_ECE;
+    }
+}
+
+#endif // IDEMIP_ENABLE_TCP_ACCECN
+
 static embed_bool tcp_in_check_ack(TcpInIo *io)
 {
     // "if the ACK bit is off, drop the segment and return"
@@ -1158,7 +1387,13 @@ static embed_bool tcp_in_check_ack(TcpInIo *io)
     {
         io->res.act |= IDEMIP_TCP_IN_ACT_DUPACK;
     }
+#if IDEMIP_ENABLE_TCP_ACCECN
+    const uint32_t sacked = tcp_in_sacked_octets(io);
+#endif
     tcp_in_sack_update(io);
+#if IDEMIP_ENABLE_TCP_ACCECN
+    tcp_in_ecn_feedback(io, sacked);
+#endif
     // RFC 3168 sec 6.1.2: "If the sender receives an ECN-Echo (ECE) ACK packet (that is, an ACK packet
     // with the ECN-Echo flag set in the TCP header), then the sender knows that congestion was
     // encountered in the network on the path from the sender to the receiver."
@@ -1471,25 +1706,8 @@ static embed_bool tcp_in_allowance(TcpInIo *io)
 // RFC 9293 sec 3.10.7.4 Other States, its eight checks in the order that section lists them. The
 // third, the security and compartment of Appendix A.1, has nothing in a TCB here to compare and is
 // not made; every other check is.
-void idemip_tcp_in_segment(uint8_t *work)
+static void tcp_in_other_states(TcpInIo *io)
 {
-    if (!work)
-    {
-        return;
-    }
-    TcpInIo *io = TCP_IN_IO(work);
-    io->status = IDEMIP_ERR;
-    tcp_in_result_clear(io);
-    if (TCP_IN_CTX(work)->ready != TCP_IN_READY)
-    {
-        return;
-    }
-    if (io->state < IDEMIP_TCP_STATE_SYN_RECEIVED || io->state > IDEMIP_TCP_STATE_TIME_WAIT)
-    {
-        return; // sec 3.10.7.1, sec 3.10.7.2 and sec 3.10.7.3 hold the other three states
-    }
-    io->status = IDEMIP_OK;
-
     // RFC 7323 sec 3.2: "If a non-<RST> segment is received without a TSopt, a TCP SHOULD silently drop
     // the segment." A SYN is the exception, because RFC 5961 sec 4.2 has each SYN draw an acknowledgment: "TCP MUST
     // send an ACK". A peer that restarted needs that one to find the old connection.
@@ -1557,6 +1775,40 @@ void idemip_tcp_in_segment(uint8_t *work)
     {
         tcp_in_check_fin(io);
     }
+}
+
+void idemip_tcp_in_segment(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpInIo *io = TCP_IN_IO(work);
+    io->status = IDEMIP_ERR;
+    tcp_in_result_clear(io);
+    if (TCP_IN_CTX(work)->ready != TCP_IN_READY)
+    {
+        return;
+    }
+    if (io->state < IDEMIP_TCP_STATE_SYN_RECEIVED || io->state > IDEMIP_TCP_STATE_TIME_WAIT)
+    {
+        return; // sec 3.10.7.1, sec 3.10.7.2 and sec 3.10.7.3 hold the other three states
+    }
+    io->status = IDEMIP_OK;
+#if IDEMIP_ENABLE_TCP_ACCECN
+    // An ACK that an earlier segment asked for is in the reply of that segment.
+    io->ctl.accecn.ack_now = EMBED_FALSE;
+    tcp_in_other_states(io);
+    // RFC 9768 sec 3.2.2.5.1: the CE marks ask for an ACK at once, also for a segment with no data or one whose ACK
+    // waits. A connection that this segment deleted has none.
+    if (io->ctl.accecn.ack_now && (io->res.act & (IDEMIP_TCP_IN_ACT_ACK | IDEMIP_TCP_IN_ACT_DELETE)) == 0u)
+    {
+        tcp_in_put_ack(io);
+        io->res.act &= ~(uint32_t)IDEMIP_TCP_IN_ACT_DELACK;
+    }
+#else
+    tcp_in_other_states(io);
+#endif
 }
 
 EMBED_END_DECLS

@@ -75,6 +75,10 @@
 // Assignment is IANA's; these are the eight currently assigned, in the order the figure lays them
 // out above the window.
 
+// RFC 9768 sec 7 takes one bit of the Reserved field for AE. A build without IDEMIP_ENABLE_TCP_ACCECN ignores it.
+
+#define IDEMIP_TCP_AE (1u << 8) ///< Accurate ECN
+
 #define IDEMIP_TCP_CWR (1u << 7) ///< Congestion Window Reduced
 #define IDEMIP_TCP_ECE (1u << 6) ///< ECN-Echo
 #define IDEMIP_TCP_URG (1u << 5) ///< Urgent pointer field is significant
@@ -193,8 +197,16 @@
 // Kind 29, the Length, the KeyID, the RNextKeyID, then the MAC. Each MAC of RFC 5926 has 96 bits, so the option has 16
 // octets. Kind 19 is the MD5 option of RFC 2385, which must not be in a segment with this one.
 
-#define IDEMIP_TCP_OPT_MD5 19u           ///< the MD5 Signature Option, which RFC 5925 obsoletes
-#define IDEMIP_TCP_OPT_AO 29u            ///< the TCP Authentication Option
+#define IDEMIP_TCP_OPT_MD5 19u ///< the MD5 Signature Option, which RFC 5925 obsoletes
+#define IDEMIP_TCP_OPT_AO 29u  ///< the TCP Authentication Option
+
+// RFC 9768 sec 3.2.3: the two orders of the AccECN Option, with up to three fields of three octets.
+#define IDEMIP_TCP_OPT_ACCECN0 172u     ///< EE0B, ECEB, EE1B
+#define IDEMIP_TCP_OPT_ACCECN1 174u     ///< EE1B, ECEB, EE0B
+#define IDEMIP_TCP_OPT_ACCECN_FIELD 3u  ///< the octets of one field
+#define IDEMIP_TCP_OPT_ACCECN_FIELDS 3u ///< the most fields
+#define IDEMIP_TCP_OPT_ACCECN_LEN 11u   ///< the Length with all of them
+
 #define IDEMIP_TCP_OPT_AO_LEN 16u        ///< the four octets below the MAC, and the MAC
 #define IDEMIP_TCP_OPT_AO_OFF_KEY_ID 2u  ///< KeyID, the SendID of the sender's key
 #define IDEMIP_TCP_OPT_AO_OFF_NEXT_ID 3u ///< RNextKeyID, the key that the sender is ready to receive with

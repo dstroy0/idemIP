@@ -113,6 +113,7 @@ option(IDEMIP_ENABLE_IP4_FORWARD_OPTIONS "RFC 1812 sec 5.3.13 options of a forwa
 option(IDEMIP_ENABLE_IP6_KNOWN_LOCAL "RFC 10076 sec 3.3 known-local unique local addresses" ON)
 option(IDEMIP_ENABLE_SSM "RFC 4604 host rules for source-specific multicast in IGMP and MLD" ON)
 option(IDEMIP_ENABLE_PD_PREFERRED "RFC 9762 P flag of a prefix, for DHCPv6 prefix delegation" ON)
+option(IDEMIP_ENABLE_TCP_ACCECN "RFC 9768 Accurate ECN feedback in TCP" ON)
 option(IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE "RFC 6191 new connection from TIME-WAIT, by its timestamp and sequence number" ON)
 set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA ND6_UNREACHABLE ND6_ENHANCED_DAD
                     ND6_SOURCE_ROUTER DHCP4_V6ONLY TCP_PRR IP4_IDENT ICMP_MULTIPART UDP_ZERO_CKSUM
@@ -120,7 +121,7 @@ set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA
                     DHCP4_FQDN ND6_RA_FLAGS DHCP4_FORCERENEW DHCP6_PD
                     DHCP6_PD_EXCLUDE NAT64 ND6_ROUTER
                     ND6_LOAD_SHARING IP6_IDENT IP4_IDENT_PERMUTE TCP_TS_OFFSET TCP_AO TCP_ICMP
-                    TCP_TIME_WAIT_REUSE TCP_PERSIST TCP_RCV_SWS TCP_URGENT STATS_HC ICMP_MSG_STATS UDP_OPTIONS IP4_SOURCE_ROUTE
+                    TCP_TIME_WAIT_REUSE TCP_ACCECN TCP_PERSIST TCP_RCV_SWS TCP_URGENT STATS_HC ICMP_MSG_STATS UDP_OPTIONS IP4_SOURCE_ROUTE
                     IP4_FORWARD_OPTIONS IP6_KNOWN_LOCAL SSM PD_PREFERRED
                     DHCP_ANONYMITY)
 
@@ -281,7 +282,8 @@ feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_TCP
     src/tcp/tcp_isn.c
     src/tcp/tcp_out.c
     src/tcp/tcp_pcb.c
-    src/tcp/tcp_time_wait.c)
+    src/tcp/tcp_time_wait.c
+    src/tcp/tcp_accecn.c)
 
 feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_UDP
     src/dns/dns.c

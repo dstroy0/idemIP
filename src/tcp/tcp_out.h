@@ -40,6 +40,11 @@ EMBED_BEGIN_DECLS
 /** Kind 29, RFC 5925 sec 2.2, with zeros for the IDs and the MAC. TcpAo.sign fills it, then the checksum. It has 16 of
  * the 40 octets of options, so a segment with the timestamps has room for one SACK block (sec 7.6). */
 #define IDEMIP_TCP_OUT_OPT_AO (1u << 6)
+/**
+ * @brief Kind 172 or 174, RFC 9768 sec 3.2.3. The caller sets it on a segment with room for 12 octets more, and
+ * TcpOut.ecn then finds whether the segment needs the option. An mss with the bit keeps the 12 octets free.
+ */
+#define IDEMIP_TCP_OUT_OPT_ACCECN (1u << 7)
 
 /**
  * @brief What a build takes: one segment, and the buffer to write it into.
@@ -67,7 +72,7 @@ EMBED_BEGIN_DECLS
  * @var TcpOutBuildArgs::local_port  the Source Port
  * @var TcpOutBuildArgs::remote_port the Destination Port
  * @var TcpOutBuildArgs::opts        which options to carry
- * @var TcpOutBuildArgs::flags       the eight sec 3.1 control bits
+ * @var TcpOutBuildArgs::flags       the eight sec 3.1 control bits, and AE, which an ecn sets
  * @var TcpOutBuildArgs::ws          the kind 3 option's shift.cnt, clamped to fourteen
  * @var TcpOutBuildArgs::rcv_scale   RFC 7323 sec 2.2 Rcv.Wind.Shift
  * @var TcpOutBuildArgs::sack_blocks blocks of @ref TcpPcbCtl::sack_left and
@@ -78,6 +83,8 @@ EMBED_BEGIN_DECLS
  *                                   with IDEMIP_ENABLE_TCP_FASTOPEN
  * @var TcpOutBuildArgs::fastopen_len its octets: 0 for sec 4.2.1's cookie request, or an even count
  *                                   from 4 to 16. Any other count is ERR.
+ * @var TcpOutBuildArgs::accecn_kind the Kind of the AccECN Option, which an ecn sets
+ * @var TcpOutBuildArgs::accecn_len  its Length, which an ecn sets, with 0 for no option
  */
 typedef struct
 {
@@ -100,13 +107,17 @@ typedef struct
     uint16_t local_port;
     uint16_t remote_port;
     uint16_t opts;
-    uint8_t flags;
+    uint16_t flags;
     uint8_t ws;
     uint8_t rcv_scale;
     uint8_t sack_blocks;
     uint8_t ip_version;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     uint8_t fastopen_len;
+#endif
+#if IDEMIP_ENABLE_TCP_ACCECN
+    uint8_t accecn_kind;
+    uint8_t accecn_len;
 #endif
 } TcpOutBuildArgs;
 
@@ -519,6 +530,10 @@ typedef struct
  *                            before its build: ECE and CWR in its flags, and the IP codepoint in
  *                            @ref TcpOutResult::ecn. It reads SND.NXT and SND.WND to tell new data
  *                            from a retransmission and a window probe.
+ *                            With IDEMIP_ENABLE_TCP_ACCECN it has the marks of RFC 9768 too, and it chooses the
+ *                            AccECN Option where @ref IDEMIP_TCP_OUT_OPT_ACCECN is set. A third SACK block can
+ *                            give way to that option, and @ref TcpOutBuildArgs::sack_blocks then goes down. Call it
+ *                            for each segment, one with no data also, and store the control block again after it.
  * @var TcpOutNs::urgent      RFC 9293 sec 3.8.5 MUST-30: the URG bit and the Urgent Pointer of the segment in
  *                            @ref TcpOutIo::build_args, before its build, from SND.UP. Call it for each
  *                            segment, one with no data also, and store the variables again after it. ERR

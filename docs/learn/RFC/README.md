@@ -49,7 +49,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 
 ## The documents
 
-204 documents.
+205 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -250,6 +250,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [9438](rfc9438.txt) | CUBIC for Fast and Long-Distance Networks |
 | [9673](rfc9673.txt) | IPv6 Hop-by-Hop Options Processing Procedures |
 | [9762](rfc9762.txt) | Using Router Advertisements to Signal the Availability of DHCPv6 Prefix Delegation to Clients |
+| [9768](rfc9768.txt) | More Accurate Explicit Congestion Notification (AccECN) Feedback in TCP |
 | [9776](rfc9776.txt) | Internet Group Management Protocol, Version 3 |
 | [9777](rfc9777.txt) | Multicast Listener Discovery Version 2 (MLDv2) for IPv6 |
 | [9868](rfc9868.txt) | Transport Options for UDP |

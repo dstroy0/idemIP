@@ -109,6 +109,8 @@ EMBED_BEGIN_DECLS
  * Set only while @ref IDEMIP_TCP_CTL_ECN_OK is set, on an ACK that the fifth check takes. The caller
  * calls TcpOut.cc_ecn on this bit and not TcpOut.cc_ack, since "The sending TCP SHOULD NOT increase the
  * congestion window in response to the receipt of an ECN-Echo ACK packet."
+ *
+ * In the AccECN mode it says that the counters of the peer show new CE marks (RFC 9768 sec 4).
  */
 #define IDEMIP_TCP_IN_ACT_ECE (1u << 22)
 
@@ -144,6 +146,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_TCP_IN_OPT_SACK_PERM (1u << 3) ///< kind 4 was present
 #define IDEMIP_TCP_IN_OPT_SACK (1u << 4)      ///< kind 5 was present, with one to four blocks
 #define IDEMIP_TCP_IN_OPT_FASTOPEN (1u << 5)  ///< kind 34 was present on a SYN, with a valid Length
+#define IDEMIP_TCP_IN_OPT_ACCECN (1u << 6)    ///< kind 172 or 174 was present, and not on a SYN without ACK
 
 /**
  * @brief What a parse takes: one segment as it lies, and the addresses its checksum covers.
@@ -182,7 +185,7 @@ typedef struct
  * @var TcpInSegArgs::data_len the data octets alone, SEG.LEN less the SYN and FIN
  * @var TcpInSegArgs::up    SEG.UP, "segment urgent pointer", the sec 3.1 Urgent Pointer field, "a
  *                          positive offset from the sequence number in this segment"
- * @var TcpInSegArgs::flags the eight sec 3.1 control bits as carried
+ * @var TcpInSegArgs::flags the eight sec 3.1 control bits as carried, and AE with IDEMIP_ENABLE_TCP_ACCECN
  * @var TcpInSegArgs::ecn   the RFC 3168 sec 5 ECN codepoint of the datagram, which a parse takes from
  *                          @ref TcpInParseArgs::ecn
  */
@@ -194,7 +197,7 @@ typedef struct
     uint32_t len;
     uint16_t data_len;
     uint16_t up;
-    uint8_t flags;
+    uint16_t flags;
     uint8_t ecn;
 } TcpInSegArgs;
 
@@ -216,6 +219,10 @@ typedef struct
  * @var TcpInOpts::fastopen_len    the octets of the RFC 7413 sec 4.1.1 Cookie, valid with
  *                                 IDEMIP_TCP_IN_OPT_FASTOPEN. 0 is a cookie request.
  * @var TcpInOpts::fastopen_cookie the Cookie
+ * @var TcpInOpts::accecn_e0b    the EE0B field of RFC 9768 sec 3.2.3, valid with IDEMIP_TCP_ACCECN_E0B in accecn_fields
+ * @var TcpInOpts::accecn_ceb    its ECEB field, with IDEMIP_TCP_ACCECN_CEB
+ * @var TcpInOpts::accecn_e1b    its EE1B field, with IDEMIP_TCP_ACCECN_E1B
+ * @var TcpInOpts::accecn_fields the fields that its Length has room for
  */
 typedef struct
 {
@@ -231,6 +238,12 @@ typedef struct
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     uint8_t fastopen_len;
     uint8_t fastopen_cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
+#endif
+#if IDEMIP_ENABLE_TCP_ACCECN
+    uint32_t accecn_e0b;
+    uint32_t accecn_ceb;
+    uint32_t accecn_e1b;
+    uint8_t accecn_fields;
 #endif
 } TcpInOpts;
 

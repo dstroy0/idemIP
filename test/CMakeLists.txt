@@ -97,6 +97,8 @@ set(IDEMIP_SUITE_CAP_test_tcp_icmp TCP IPV4 IPV6 TCP_ICMP)
 set(IDEMIP_SUITE_CAP_test_tcp_window TCP)
 set(IDEMIP_SUITE_CAP_test_tcp_address TCP IPV4 IPV6)
 set(IDEMIP_SUITE_CAP_test_ip4_source_route TCP IPV4)
+# tcp_accecn takes a SYN cookie through dispatch.
+set(IDEMIP_SUITE_CAP_test_tcp_accecn TCP IPV4 TCP_ACCECN)
 # tcp_time_wait opens its connections through dispatch.
 set(IDEMIP_SUITE_CAP_test_tcp_time_wait TCP IPV4 TCP_TIME_WAIT_REUSE)
 set(IDEMIP_SUITE_CAP_test_tcp_in   TCP IPV4)

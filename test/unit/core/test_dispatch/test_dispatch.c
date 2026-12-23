@@ -4965,6 +4965,21 @@ static void to_syn_sent(uint16_t pcb)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, tp->status, "sec 3.3.2 allows CLOSED to SYN-SENT");
 }
 
+// RFC 9293 sec 3.10.7.3 fourth, a simultaneous open: "form a SYN,ACK segment <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK> and
+// send it." The acknowledgment of a batch is no SYN,ACK, and a peer that is still in SYN-SENT drops it.
+void test_a_syn_in_syn_sent_draws_a_syn_ack_at_once(void)
+{
+    const uint16_t pcb = active_open(5001u, 5000u);
+    to_syn_sent(pcb);
+    const size_t end = build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    TEST_ASSERT_TRUE((io->tcp_act & IDEMIP_TCP_IN_ACT_ACK) != 0u);
+    TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_ACK_OWED) == 0u);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, io->reply.flags);
+    TEST_ASSERT_EQUAL_UINT32(101u, io->reply.ack);
+}
+
 // sec 3.10.7.3 SYN-SENT: the segment that finishes an active open. The TCB is the one establish()
 // built, put back into SYN-SENT so the arriving SYN-ACK meets the entry sec 3.10.7.3 names.
 void test_a_segment_for_a_pcb_in_syn_sent_takes_the_syn_sent_entry(void)

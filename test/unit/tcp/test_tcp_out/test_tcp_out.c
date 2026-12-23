@@ -3156,7 +3156,10 @@ void test_a_syn_carries_the_ecn_setup_marks_and_no_ect(void)
     ecn_build(work_a, 999u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE), 0u, (uint16_t)IDEMIP_TCP_CTL_ECN_SETUP);
     TcpOut.ecn(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR), IO(work_a)->build_args.flags);
+    // RFC 9768 sec 3.1.1 has the SYN set AE too.
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE | IDEMIP_TCP_CWR |
+                                (IDEMIP_ENABLE_TCP_ACCECN ? IDEMIP_TCP_AE : 0u),
+                            IO(work_a)->build_args.flags);
     TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
 
     ecn_build(work_a, 999u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE), 0u, 0u);

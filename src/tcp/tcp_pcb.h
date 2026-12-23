@@ -243,7 +243,8 @@ static inline void idemip_tcp_rcv_advance(IdemIpTcpVars *vars, uint32_t count)
  * packet", and a passive OPEN answers an ECN-setup SYN with an "ECN-setup SYN-ACK packet".
  *
  * TcpPcb.opt sets it on a TCB, and dispatch copies it from the listener onto a connection that the
- * listener accepts. It does not commit the connection to ECN: @ref IDEMIP_TCP_CTL_ECN_OK does that.
+ * listener accepts. It does not commit the connection to ECN: @ref IDEMIP_TCP_CTL_ECN_OK does that, or
+ * @ref TcpPcbAccecn::mode for the feedback of RFC 9768.
  */
 #define IDEMIP_TCP_CTL_ECN_SETUP (1u << 8)
 
@@ -436,6 +437,92 @@ typedef struct
 
 #endif // IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
 
+#if IDEMIP_ENABLE_TCP_ACCECN
+
+/** @brief The ECN feedback mode of a connection, which its first SYN or SYN,ACK sets (RFC 9768 sec 3.1.2 Table 2). */
+typedef enum
+{
+    IDEMIP_TCP_ACCECN_MODE_NONE = 0, ///< no SYN came yet, or the connection does not take part in ECN
+    IDEMIP_TCP_ACCECN_MODE_NOT_ECN,  ///< "Not ECN"
+    IDEMIP_TCP_ACCECN_MODE_CLASSIC,  ///< "Classic ECN", RFC 3168
+    IDEMIP_TCP_ACCECN_MODE_ON,       ///< "AccECN"
+} IdemIpTcpAccecnMode;
+
+/**
+ * @name The byte counters, as bits
+ * @{
+ */
+#define IDEMIP_TCP_ACCECN_E0B (1u << 0) ///< payload octets with ECT(0)
+#define IDEMIP_TCP_ACCECN_CEB (1u << 1) ///< payload octets with CE
+#define IDEMIP_TCP_ACCECN_E1B (1u << 2) ///< payload octets with ECT(1)
+/** @} */
+
+/**
+ * @name TcpPcbAccecn::bits
+ * @{
+ */
+#define IDEMIP_TCP_ACCECN_SAW_CLASSIC (1u << 0) ///< the handshake had a Classic ECN-setup SYN or SYN,ACK
+#define IDEMIP_TCP_ACCECN_SAW_ACCECN (1u << 1)  ///< the handshake had one for AccECN
+#define IDEMIP_TCP_ACCECN_NO_ECT (1u << 2)      ///< no packet of this end has ECT any more
+#define IDEMIP_TCP_ACCECN_DEAF (1u << 3)        ///< sec 3.2.2.1 Note 1: this end "MUST NOT respond to AccECN feedback"
+#define IDEMIP_TCP_ACCECN_ACK_SYN_ACK (1u << 4) ///< the next pure ACK has the handshake encoding of sec 3.2.2.1
+#define IDEMIP_TCP_ACCECN_SYN_ACK_CE (1u << 5)  ///< r_cep has the CE mark of a SYN,ACK, which counts one time
+#define IDEMIP_TCP_ACCECN_LAST_CE (1u << 6)     ///< the packet before had CE
+#define IDEMIP_TCP_ACCECN_OPT_DEAF (1u << 7) ///< a zeroed field came on the first segments, so this end reads no option
+#define IDEMIP_TCP_ACCECN_OPT_MUTE (1u << 8) ///< data with the option was lost, so this end sends none
+#define IDEMIP_TCP_ACCECN_OPT_DATA (1u << 9) ///< the first data with the option went out, up to opt_end
+/** @} */
+
+/**
+ * @brief The Accurate ECN state of a connection (RFC 9768 sec 3.2). tcp_accecn.h has the rules.
+ *
+ * The r_ counters are those of the data receiver, and the s_ ones track them at the data sender. A sender needs no
+ * count of ECT(0) and ECT(1) octets to answer congestion, so it keeps none.
+ *
+ * The two packet counters wrap at 256. The ACE field has the low three bits of them, and 256 is a multiple of 8, so the
+ * wrap does not show in the field.
+ *
+ * @var TcpPcbAccecn::r_cep    acceptable packets that came with CE, from 5
+ * @var TcpPcbAccecn::r_ceb    their payload octets
+ * @var TcpPcbAccecn::r_e0b    payload octets that came with ECT(0), from 1
+ * @var TcpPcbAccecn::r_e1b    payload octets that came with ECT(1), from 1
+ * @var TcpPcbAccecn::s_cep    packets of this end that the peer got with CE, from 5
+ * @var TcpPcbAccecn::s_ceb    their payload octets, while the peer sends the option
+ * @var TcpPcbAccecn::s_tsval  the TSval of the last ACK whose feedback counted
+ * @var TcpPcbAccecn::opt_end  the sequence number after the first data that carried the option
+ * @var TcpPcbAccecn::bits     the IDEMIP_TCP_ACCECN_ bits above
+ * @var TcpPcbAccecn::mode     an @ref IdemIpTcpAccecnMode
+ * @var TcpPcbAccecn::ecn      the ECN field of the last SYN or SYN,ACK
+ * @var TcpPcbAccecn::kind     the Kind of the option that the last plan chose
+ * @var TcpPcbAccecn::marks    CE marks since the last ACK went out
+ * @var TcpPcbAccecn::syn_acks SYN,ACKs that went out
+ * @var TcpPcbAccecn::changed  the byte counters that changed in this connection
+ * @var TcpPcbAccecn::owed     the ones that changed after the last option with them
+ * @var TcpPcbAccecn::ack_now  the last packet must have an ACK at once
+ */
+typedef struct
+{
+    uint32_t r_ceb;
+    uint32_t r_e0b;
+    uint32_t r_e1b;
+    uint32_t s_ceb;
+    uint32_t s_tsval;
+    uint32_t opt_end;
+    uint16_t bits;
+    uint8_t r_cep;
+    uint8_t s_cep;
+    uint8_t mode;
+    uint8_t ecn;
+    uint8_t kind;
+    uint8_t marks;
+    uint8_t syn_acks;
+    uint8_t changed;
+    uint8_t owed;
+    embed_bool ack_now;
+} TcpPcbAccecn;
+
+#endif // IDEMIP_ENABLE_TCP_ACCECN
+
 /**
  * @brief The estimator, congestion, option and keepalive state of one TCB.
  *
@@ -605,6 +692,7 @@ typedef struct
  * @var TcpPcbCtl::time_wait_deadline the millisecond RFC 9293 sec 3.6 MUST-13's linger expires at,
  *                               "a time 2xMSL (Maximum Segment Lifetime)"
  *                               and in SYN-RECEIVED the one of @ref TcpPcbCtl::tw
+ * @var TcpPcbCtl::accecn        the RFC 9768 state, with IDEMIP_ENABLE_TCP_ACCECN
  * @var TcpPcbCtl::tw            the TIME-WAIT state that this connection took the place of, with
  *                               IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
  * @var TcpPcbCtl::nrtx          retransmissions of the oldest unacknowledged segment, compared
@@ -664,6 +752,9 @@ typedef struct
 #endif
 #if IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
     TcpPcbTimeWait tw;
+#endif
+#if IDEMIP_ENABLE_TCP_ACCECN
+    TcpPcbAccecn accecn;
 #endif
 #if IDEMIP_ENABLE_TCP_PRR
     uint32_t prr_recover_fs;
@@ -789,7 +880,8 @@ typedef struct
  * @var TcpPcbOptArgs::ecn           the connection takes part in RFC 3168 ECN, which sets
  *                                   @ref IDEMIP_TCP_CTL_ECN_SETUP. Its SYN asks for ECN. A zeroed
  *                                   member is off, since sec 6.1.1.1 names middleboxes that drop an
- *                                   ECN-setup SYN.
+ *                                   ECN-setup SYN. With IDEMIP_ENABLE_TCP_ACCECN the SYN asks for the
+ *                                   feedback of RFC 9768, and a peer without it gives that of RFC 3168.
  */
 typedef struct
 {
@@ -903,7 +995,8 @@ typedef struct
  * @var TcpPcbListenArgs::ecn        each connection that the listener accepts takes part in RFC 3168
  *                                   ECN. Sec 6.1.1: "If a host has received an ECN-setup SYN packet,
  *                                   then it MAY send an ECN-setup SYN-ACK packet." A zeroed member is
- *                                   off.
+ *                                   off. With IDEMIP_ENABLE_TCP_ACCECN a SYN for AccECN gets AccECN
+ *                                   (RFC 9768 sec 3.1.1).
  * @var TcpPcbListenArgs::timestamps each connection that the listener accepts uses the RFC 7323 Timestamps
  *                                   option where its SYN has one. Dispatch then sets
  *                                   @ref IDEMIP_TCP_CTL_TS_OK and TS.Recent at the SYN, and the

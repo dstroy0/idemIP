@@ -37,6 +37,7 @@
 #include "src/ip/ipv4_defines.h"
 #include "src/ip/ipv6_defines.h"
 #include "src/tcp/tcp.h"
+#include "src/tcp/tcp_accecn.h"
 #include "src/tcp/tcp_defines.h"
 #include "src/udp/udp_defines.h"
 #endif
@@ -763,7 +764,8 @@ static void d_tcp_hold(uint8_t *work, uint16_t pcb)
 // aggregate ACK segments whenever possible", and (MUST-59) "if the TCP endpoint is processing a
 // series of queued segments, it MUST process them all before sending any ACK segments." So an
 // ordinary acknowledgment is recorded against the connection and taken once by tcp_ack; the RFC 5961
-// challenge and every reset are not aggregated, each being an answer to one specific segment.
+// challenge and every reset are not aggregated, each being an answer to one specific segment. A SYN,ACK is not one of
+// them either: sec 3.10.7.3 has "<SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>" answer the SYN of a simultaneous open.
 static void d_tcp_reply(uint8_t *work, uint16_t pcb)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -776,7 +778,8 @@ static void d_tcp_reply(uint8_t *work, uint16_t pcb)
     {
         return;
     }
-    if ((ti->res.act & (IDEMIP_TCP_IN_ACT_CHALLENGE | IDEMIP_TCP_IN_ACT_RST)) != 0u)
+    if ((ti->res.act & (IDEMIP_TCP_IN_ACT_CHALLENGE | IDEMIP_TCP_IN_ACT_RST)) != 0u ||
+        (ti->reply.flags & IDEMIP_TCP_SYN) != 0u)
     {
         return;
     }
@@ -825,6 +828,18 @@ static embed_bool d_tcp_ao_check(uint8_t *work, const uint8_t *local_ip, const u
 }
 
 #endif // IDEMIP_ENABLE_TCP_AO
+
+/** @brief The listener that a segment found, and what its passive OPEN said. */
+typedef struct
+{
+    uint16_t index; ///< IDEMIP_TCP_PCB_NONE for none
+    uint32_t wnd;
+    embed_bool ecn;
+    embed_bool ts;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    embed_bool fastopen;
+#endif
+} DispatchListener;
 
 // --- RFC 4987 sec 3.6 SYN cookies ---------------------------------------------------------------------------------
 
@@ -886,9 +901,14 @@ static void d_tcp_cookie_id(uint8_t *work, const uint8_t *seg, const uint8_t *lo
 // RFC 4987 sec 3.6: a SYN that finds no free TCB, or a listener with its backlog full, gets a SYN,ACK whose ISS is a
 // cookie. The SYN leaves no state. The ACK of the client brings the cookie back, and the TCB opens then. The SYN,ACK
 // carries an MSS option alone. Thus the connection loses no option that the cookie does not hold.
+//
+// @p ecn has the listener take part in ECN. RFC 9768 sec 5.1 has the ACK tell the server that it agreed to AccECN, so a
+// SYN that asks for it gets the reflection of its ECN field. A SYN for Classic ECN gets no ECN, because its ACK would
+// not tell that.
 static void d_tcp_cookie_reply(uint8_t *work, const uint8_t *seg, const uint8_t *local_ip, const uint8_t *remote_ip,
-                               uint8_t ip_version)
+                               uint8_t ip_version, embed_bool ecn)
 {
+    (void)ecn; // read with IDEMIP_ENABLE_TCP_ACCECN alone
     DispatchCtx *ctx = D_CTX(work);
     DispatchIo *io = D_IO(work);
     const TcpInIo *ti = IDEMIP_TCP_IN_IO(ctx->tcp_in);
@@ -912,6 +932,14 @@ static void d_tcp_cookie_reply(uint8_t *work, const uint8_t *seg, const uint8_t 
     io->reply.seq = isn->cookie_args.value;
     io->reply.ack = ti->seg.seq + 1u;
     io->reply.flags = (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK);
+#if IDEMIP_ENABLE_TCP_ACCECN
+    TcpPcbAccecn asked = {0};
+    (void)tcp_accecn.syn(&asked, IDEMIP_TCP_ACE_OF(ti->seg.flags), ti->seg.ecn);
+    if (ecn && asked.mode == (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON)
+    {
+        io->reply.flags |= IDEMIP_TCP_ACE_FLAGS(tcp_accecn.reflect(ti->seg.ecn));
+    }
+#endif
     io->tcp_act = IDEMIP_TCP_IN_ACT_ACK;
     io->act |= IDEMIP_DISPATCH_ACT_TCP;
 #if IDEMIP_ENABLE_TCP_AO
@@ -937,7 +965,7 @@ typedef enum
 // enters ESTABLISHED. With no free TCB, the TCB of the oldest half-open connection goes (RFC 4987 sec 3.4). The ACK of
 // a complete handshake is proof of a peer, and a half-open TCB is not.
 static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_ip, uint8_t ip_version,
-                                 uint16_t listener, uint32_t listen_wnd, const TcpPcbAo *ao, uint16_t *opened)
+                                 const DispatchListener *listener, const TcpPcbAo *ao, uint16_t *opened)
 {
     DispatchCtx *ctx = D_CTX(work);
     const uint8_t *const seg = D_IO(work)->input_args.frame + D_IO(work)->payload_off;
@@ -991,14 +1019,14 @@ static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *local_ip, const u
     tp->connect_args.netif = D_IO(work)->netif;
     TcpPcb.connect(ctx->tcp_pcb);
     tp->accept_args.index = pcb;
-    tp->accept_args.listener = listener;
+    tp->accept_args.listener = listener->index;
     TcpPcb.accept(ctx->tcp_pcb);
     if (tp->status != IDEMIP_OK)
     {
         // A busy accept counts a half-open TCB of this listener, so the recycle always finds one to close.
-        (void)d_tcp_recycle(work, listener);
+        (void)d_tcp_recycle(work, listener->index);
         tp->accept_args.index = pcb;
-        tp->accept_args.listener = listener;
+        tp->accept_args.listener = listener->index;
         TcpPcb.accept(ctx->tcp_pcb);
     }
     if (tp->status != IDEMIP_OK)
@@ -1027,7 +1055,7 @@ static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *local_ip, const u
     ti->vars.irs = ti->seg.seq - 1u;
     ti->vars.rcv_nxt = ti->seg.seq;
     ti->vars.rcv_up = ti->seg.seq;
-    ti->vars.rcv_wnd = listen_wnd;
+    ti->vars.rcv_wnd = listener->wnd;
     ti->vars.snd_una = iss;
     ti->vars.snd_nxt = iss + 1u;
     ti->vars.snd_up = iss;
@@ -1037,6 +1065,14 @@ static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *local_ip, const u
     ti->ctl.max_snd_wnd = ti->seg.wnd;
     ti->ctl.mss = mss;
     ti->ctl.last_ack_sent = ti->vars.rcv_nxt;
+#if IDEMIP_ENABLE_TCP_ACCECN
+    // RFC 9768 sec 5.1: with an ACE field of 2 to 7, "the TCP Client has to have requested AccECN support on the SYN".
+    if (listener->ecn && IDEMIP_TCP_ACE_OF(ti->seg.flags) > 1u)
+    {
+        ti->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_ECN_SETUP;
+        tcp_accecn.cookie(&ti->ctl.accecn);
+    }
+#endif
     ti->state = IDEMIP_TCP_STATE_SYN_RECEIVED;
     d_tcp_store(work, pcb);
     tp->pcb_args.index = pcb;
@@ -1139,18 +1175,6 @@ static void d_tcp_fastopen_synack(uint8_t *work, const uint8_t *seg, const uint8
 }
 
 #endif // IDEMIP_ENABLE_TCP_FASTOPEN
-
-/** @brief The listener that a segment found, and what its passive OPEN said. */
-typedef struct
-{
-    uint16_t index; ///< IDEMIP_TCP_PCB_NONE for none
-    uint32_t wnd;
-    embed_bool ecn;
-    embed_bool ts;
-#if IDEMIP_ENABLE_TCP_FASTOPEN
-    embed_bool fastopen;
-#endif
-} DispatchListener;
 
 // The listener for the four-tuple in find_args.
 static DispatchListener d_tcp_listener(uint8_t *work)
@@ -1415,8 +1439,8 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         return;
     }
 
-    if (pcb == IDEMIP_TCP_PCB_NONE && d_tcp_cookie_open(work, local_ip, remote_ip, ip_version, listener.index,
-                                                        listener.wnd, &ao, &pcb) == D_COOKIE_DROP)
+    if (pcb == IDEMIP_TCP_PCB_NONE &&
+        d_tcp_cookie_open(work, local_ip, remote_ip, ip_version, &listener, &ao, &pcb) == D_COOKIE_DROP)
     {
         // The handshake is complete, and no TCB can hold it now. No reset goes: the peer sends again, and a TCB can be
         // free then.
@@ -1533,7 +1557,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
             // RFC 4022 sec 3 tcpAttemptFails counts only "a direct transition to the CLOSED state
             // from either the SYN-SENT state or the SYN-RCVD state, plus ... to the LISTEN state from
             // the SYN-RCVD state". No TCB exists here, so no connection transitioned anywhere.
-            d_tcp_cookie_reply(work, seg, local_ip, remote_ip, ip_version);
+            d_tcp_cookie_reply(work, seg, local_ip, remote_ip, ip_version, listener.ecn);
             return;
         }
         pcb = tp->index;
@@ -1563,7 +1587,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
             // transitioned.
             tp->pcb_args.index = pcb;
             TcpPcb.close(ctx->tcp_pcb);
-            d_tcp_cookie_reply(work, seg, local_ip, remote_ip, ip_version);
+            d_tcp_cookie_reply(work, seg, local_ip, remote_ip, ip_version, listener.ecn);
             return;
         }
         // TcpPcb.open gave the TCB its RFC 9293 sec 3.8.3 R2 thresholds and its sec 3.8.6.3 delay of the
@@ -3434,6 +3458,10 @@ void idemip_dispatch_tcp_ack(uint8_t *work)
         const uint16_t echo = (uint16_t)(IDEMIP_TCP_CTL_ECN_OK | IDEMIP_TCP_CTL_ECE_OWED);
         io->reply.flags =
             ((tp->ctl.flags & echo) == echo) ? (uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ECE) : (uint16_t)IDEMIP_TCP_ACK;
+#if IDEMIP_ENABLE_TCP_ACCECN
+        // RFC 9768 sec 3.2.2. The field is zero in each other mode.
+        io->reply.flags |= IDEMIP_TCP_ACE_FLAGS(tcp_accecn.ace(&tp->ctl.accecn));
+#endif
         io->tcp_act = IDEMIP_TCP_IN_ACT_ACK;
         // The acknowledgment carries RCV.NXT past each segment of the batch. RFC 7323 sec 4.3: "Last.ACK.sent
         // holds the ACK field from the last segment sent." No RFC 9293 sec 3.8.6.3 delayed acknowledgment

@@ -170,6 +170,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_TCP_FASTOPEN`        | ON      | TCP Fast Open (RFC 7413)                                                                                                                                                                                  |
 | `IDEMIP_ENABLE_TCP_AO`              | ON      | The TCP Authentication Option (RFC 5925), Cryptographic Algorithms for the TCP Authentication Option (TCP-AO) (RFC 5926)                                                                                  |
 | `IDEMIP_ENABLE_TCP_ICMP`            | ON      | The ICMP errors of a TCP connection (RFC 9293 sec 3.9.2.2), ICMP Attacks against TCP (RFC 5927)                                                                                                           |
+| `IDEMIP_ENABLE_TCP_ACCECN`          | ON      | More Accurate Explicit Congestion Notification (AccECN) Feedback in TCP (RFC 9768)                                                                                                                        |
 | `IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE` | ON      | Reducing the TIME-WAIT State Using TCP Timestamps (RFC 6191), with the rules of RFC 9293 sec 3.6.1                                                                                                        |
 | `IDEMIP_ENABLE_TCP_PERSIST`         | ON      | Zero-window probes (RFC 9293 sec 3.8.6.1) and the override timeout of the sender (sec 3.8.6.2.1)                                                                                                          |
 | `IDEMIP_ENABLE_TCP_RCV_SWS`         | ON      | Silly window syndrome avoidance in the receiver (RFC 9293 sec 3.8.6.2.2)                                                                                                                                  |
@@ -237,7 +238,7 @@ Packet-Loss Resiliency for Router Solicitations (RFC 7559), Neighbor Unreachabil
 
 **Transport.** TCP (RFC 9293) — SEGMENT ARRIVES of sec 3.10.7, the send path with its timers and
 windows with Proportional Rate Reduction (PRR) (RFC 9937), The RACK-TLP Loss Detection Algorithm for TCP (RFC 8985) with An Extension to the Selective Acknowledgement (SACK) Option for TCP (RFC 2883), CUBIC for Fast and Long-Distance Networks (RFC 9438), HyStart++: Modified Slow Start for TCP (RFC 9406), TCP Fast Open (RFC 7413), and TCP Options and Maximum Segment Size (MSS) (RFC 6691), the transmission control blocks and
-queues, RFC 6528 initial sequence numbers, the timestamp offsets of RFC 7323 sec 5.4, and The TCP Authentication Option (RFC 5925) with Cryptographic Algorithms for the TCP Authentication Option (TCP-AO) (RFC 5926) and Sequence Number Extension for Windowed Protocols (RFC 9187), and the ICMP errors of RFC 9293 sec 3.9.2.2 with the tests of ICMP Attacks against TCP (RFC 5927), and Reducing the TIME-WAIT State Using TCP Timestamps (RFC 6191). A window at zero gets the probes of RFC 9293 sec 3.8.6.1, and the receive window opens by its sec 3.8.6.2.2. An IPv4 connection takes a source route from its application, or answers along the return route of its peer (sec 3.9.2.1). UDP
+queues, RFC 6528 initial sequence numbers, the timestamp offsets of RFC 7323 sec 5.4, The Addition of Explicit Congestion Notification (ECN) to IP (RFC 3168) with More Accurate Explicit Congestion Notification (AccECN) Feedback in TCP (RFC 9768), and The TCP Authentication Option (RFC 5925) with Cryptographic Algorithms for the TCP Authentication Option (TCP-AO) (RFC 5926) and Sequence Number Extension for Windowed Protocols (RFC 9187), and the ICMP errors of RFC 9293 sec 3.9.2.2 with the tests of ICMP Attacks against TCP (RFC 5927), and Reducing the TIME-WAIT State Using TCP Timestamps (RFC 6191). A window at zero gets the probes of RFC 9293 sec 3.8.6.1, and the receive window opens by its sec 3.8.6.2.2. An IPv4 connection takes a source route from its application, or answers along the return route of its peer (sec 3.9.2.1). UDP
 (RFC 768) with IPv6 and UDP Checksums for Tunneled Packets (RFC 6935), Transport Options for UDP (RFC 9868) with the UDP fragments of its sec 11.4, UDP-Lite (RFC 3828), raw bindings on an IP protocol number, and a stub resolver
 (RFC 1035) with DNS over TCP (RFC 7766) and EDNS(0) (RFC 6891).
 
@@ -255,9 +256,9 @@ computed them over `idemip_config.h`. It is run, never remembered. At the defaul
 (`IDEMIP_NETIF_COUNT 2`, `IDEMIP_TCP_PCBS 5`, `IDEMIP_UDP_PCBS 8`, `IDEMIP_IP6_ADDRESSES 4`):
 
 ```
-= IDEMIP_SHARED_BORROW         34992
+= IDEMIP_SHARED_BORROW         35136
 = IDEMIP_PER_NETIF_BORROW       8092  x 2
-  IDEMIP_TOTAL_BORROW          51176
+  IDEMIP_TOTAL_BORROW          51320
 ```
 
 The driver's frame buffers are the driver's and are in no borrow, so that total does not count
@@ -271,7 +272,7 @@ it. These are preprocessor definitions rather than CMake options:
 cmake -S . -B ../build -G Ninja -DCMAKE_C_FLAGS=-DIDEMIP_TCP_PCBS=2
 ```
 
-which takes the total above to 47888. Each borrow is a formula over the counts, never a number, and
+which takes the total above to 48032. Each borrow is a formula over the counts, never a number, and
 each unit's `.c` carries `EMBED_STATIC_ASSERT(sizeof(<Unit>Ctx) <= IDEMIP_<UNIT>_CTX_BYTES)`, so a
 context that outgrows its budget fails the build naming the macro to raise.
 

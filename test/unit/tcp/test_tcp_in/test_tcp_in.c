@@ -2857,6 +2857,9 @@ void test_a_listener_that_takes_part_answers_an_ecn_setup_syn_with_an_ecn_setup_
 
 // "Otherwise, it MUST NOT send an ECN-setup SYN-ACK packet." A SYN with ECE alone is not the setup
 // form, and a listener that does not take part never sets ECE.
+//
+// RFC 9768 sec 3.1.3 has a server with AccECN take each combination that it does not know as a SYN for AccECN. That
+// SYN,ACK has CWR for a SYN that came as Not-ECT, and it is no ECN-setup SYN-ACK either.
 void test_a_listener_sends_a_plain_syn_ack_unless_both_ends_take_part(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_LISTEN, 0u, 0u, 0u, 4096u);
@@ -2864,7 +2867,8 @@ void test_a_listener_sends_a_plain_syn_ack_unless_both_ends_take_part(void)
     seg(work_a, 100u, 0u, 1u, 0u, (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ECE));
     TcpIn.listen(work_a);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) == 0u);
-    TEST_ASSERT_EQUAL_HEX16((uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), IO(work_a)->reply.flags);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | (IDEMIP_ENABLE_TCP_ACCECN ? IDEMIP_TCP_CWR : 0u),
+                            IO(work_a)->reply.flags);
 
     conn(work_a, IDEMIP_TCP_STATE_LISTEN, 0u, 0u, 0u, 4096u);
     seg(work_a, 100u, 0u, 1u, 0u, ECN_SETUP_SYN);
