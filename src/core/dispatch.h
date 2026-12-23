@@ -310,6 +310,9 @@ typedef struct
  * @var DispatchIfArgs::vid    the VLAN ID this interface is a member of, 1 through 0xFFE
  * @var DispatchIfArgs::tagged the interface is a member of one VLAN, so a frame outside it is
  *                             discarded by policy
+ * @var DispatchIfArgs::source_routing a datagram with a source route that goes on, to an address of this host, is the
+ *                             caller's to forward. RFC 1122 sec 3.3.5 has it off by default, and so does a zero here.
+ *                             RFC 1812 sec 5.3.13.4 has a router raise it.
  * @var DispatchIfArgs::index  which interface
  */
 typedef struct
@@ -317,6 +320,9 @@ typedef struct
     uint8_t *dma;
     uint16_t vid;
     embed_bool tagged;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    embed_bool source_routing;
+#endif
     uint8_t index;
 } DispatchIfArgs;
 
@@ -404,6 +410,9 @@ typedef struct
  *                              Reply, a UDP answer, and a TCP reply that no TCB holds. ip4_source_route.write puts it
  *                              in the header. Its count is zero for none. A TCB has its own route, in
  *                              @ref TcpPcbInfo::route
+ * @var DispatchIo::source_routed the datagram of an IDEMIP_DISPATCH_ACT_FORWARD came to this host, and its source route
+ *                              goes on. The caller gives it to ip4_forward_options.next and update. Where the next
+ *                              address is one of this host again, the caller calls input again with the same frame.
  * @var DispatchIo::tcp_act     what tcp_in decided, the IDEMIP_TCP_IN_ACT_* set unchanged
  * @var DispatchIo::text_seq    the Sequence Number of the first octet a delivery covers
  * @var DispatchIo::text_off    octets from the frame to that octet
@@ -458,6 +467,9 @@ typedef struct
     uint16_t err_ptr;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     Ip4SourceRoute return_route;
+#endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    embed_bool source_routed;
 #endif
 
 #if IDEMIP_ENABLE_TCP

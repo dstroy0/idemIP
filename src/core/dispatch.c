@@ -102,7 +102,8 @@ typedef struct
     uint16_t vid;
     uint16_t last_vid;
     uint8_t tagged;
-    uint8_t pad[(1u << IDEMIP_DISPATCH_IF_ENTRY_SHIFT) - (sizeof(uint8_t *) + (2u * 2u) + 1u)];
+    uint8_t source_routing; // RFC 1122 sec 3.3.5, the switch to forward a source route that goes on
+    uint8_t pad[(1u << IDEMIP_DISPATCH_IF_ENTRY_SHIFT) - (sizeof(uint8_t *) + (2u * 2u) + 2u)];
 } DispatchIfRow;
 
 EMBED_STATIC_ASSERT(sizeof(DispatchIfRow) == (1u << IDEMIP_DISPATCH_IF_ENTRY_SHIFT),
@@ -399,6 +400,9 @@ static void d_reset(DispatchIo *io)
     io->err_ptr = 0u;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     io->return_route = (Ip4SourceRoute){0};
+#endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    io->source_routed = EMBED_FALSE;
 #endif
 #if IDEMIP_ENABLE_TCP
     io->tcp_act = 0u;
@@ -2291,8 +2295,9 @@ static embed_bool d_ip4_src_invalid(uint8_t *work, uint32_t src)
 }
 
 // RFC 1122 sec 3.2.1.8 (c), over a datagram that came to an address of this host. A route that ended here gives the
-// return route of each reply. One that did not is for another host, and this one does not forward it. It returns
-// whether the datagram goes on.
+// return route of each reply. One that did not is for another host. The caller forwards it where the interface has the
+// switch of RFC 1122 sec 3.3.5, and it is dropped where the switch is off. It returns whether the datagram goes on
+// here.
 static embed_bool d_ip4_source_route(uint8_t *work, const uint8_t *ip4)
 {
     Ip4SourceRoute return_route;
@@ -2302,6 +2307,16 @@ static embed_bool d_ip4_source_route(uint8_t *work, const uint8_t *ip4)
     {
         return EMBED_TRUE;
     }
+#if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    // RFC 1812 sec 5.3.4 forwards no datagram that came by broadcast, so one to a group takes no step.
+    if (kind == IDEMIP_IP4_ROUTE_INCOMPLETE && D_IF_AT(work, D_IO(work)->netif)->source_routing != 0u &&
+        !D_CTX(work)->to_group)
+    {
+        D_IO(work)->act |= IDEMIP_DISPATCH_ACT_FORWARD;
+        D_IO(work)->source_routed = EMBED_TRUE;
+        return EMBED_FALSE;
+    }
+#endif
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     if (kind == IDEMIP_IP4_ROUTE_COMPLETE)
     {
@@ -3223,6 +3238,9 @@ void idemip_dispatch_if_bind(uint8_t *work)
     row->dma = io->if_args.dma;
     row->vid = io->if_args.vid;
     row->tagged = (uint8_t)(io->if_args.tagged ? 1u : 0u);
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    row->source_routing = (uint8_t)(io->if_args.source_routing ? 1u : 0u);
+#endif
     io->status = IDEMIP_OK;
 }
 

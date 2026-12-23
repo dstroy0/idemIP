@@ -1,0 +1,129 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+
+/**
+ * @file ip4_forward_options.h
+ * @brief The options of an IPv4 datagram that a router forwards, RFC 1812 sec 5.3.13.
+ *
+ * Three options have slots that a router fills: the source routes (sec 5.3.13.4), Record Route (sec 5.3.13.5) and the
+ * Internet Timestamp (sec 5.3.13.6). Each other option goes through unchanged (sec 5.3.13.1).
+ *
+ * A caller reads @ref Ip4ForwardOptionsNs::next first, because the next address of a source route is what the routing
+ * table takes. It calls @ref Ip4ForwardOptionsNs::update when the route gives the interface, since each option records
+ * the address of that interface.
+ *
+ * Reads and writes the header that the operands name. Holds nothing.
+ */
+
+#ifndef IDEMIP_IP4_FORWARD_OPTIONS_H
+#define IDEMIP_IP4_FORWARD_OPTIONS_H
+
+#include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
+
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+
+EMBED_BEGIN_DECLS
+
+/** @brief What a router does with one option, the three settings of RFC 7126 sec 4.3.5. Zero obeys RFC 1812. */
+EMBED_ENUM_BYTE(IdemIpIp4OptionRule,
+                IDEMIP_IP4_OPTION_PROCESS = 0, ///< RFC 791 sec 3.1 as written
+                IDEMIP_IP4_OPTION_PASS,        ///< the datagram goes on as if the option were not there
+                IDEMIP_IP4_OPTION_DROP,        ///< the datagram goes no further
+);
+
+/** @brief What an update made of the datagram. */
+EMBED_ENUM_BYTE(IdemIpIp4OptionResult,
+                IDEMIP_IP4_OPTIONS_OK = 0,  ///< the datagram goes on
+                IDEMIP_IP4_OPTIONS_DROP,    ///< a rule of the caller drops it, and no error goes back
+                IDEMIP_IP4_OPTIONS_PROBLEM, ///< it is in error, and an ICMP Parameter Problem can go back
+);
+
+/**
+ * @brief The next step of a source route.
+ *
+ * @var Ip4RouteStep::address the address that takes the place of the Destination Address, host order
+ * @var Ip4RouteStep::found   the route goes on. The other members mean nothing without it.
+ * @var Ip4RouteStep::strict  the next host must be on a network that this one is on (RFC 791 sec 3.1). RFC 1122 sec
+ *                            3.3.5 (B) answers one that is not with Destination Unreachable code 5.
+ */
+typedef struct
+{
+    uint32_t address;
+    embed_bool found;
+    embed_bool strict;
+} Ip4RouteStep;
+
+/**
+ * @brief What an update takes.
+ *
+ * @var Ip4OptionUpdateArgs::hdr          a header that @ref idemip_ip4_verify passed. The update writes it.
+ * @var Ip4OptionUpdateArgs::netif        the interface table, for the addresses of this router. NULL has none.
+ * @var Ip4OptionUpdateArgs::out_addr     the address of the interface that the datagram leaves by, host order. RFC 791
+ *                                        sec 3.1: "as known in the environment into which this datagram is being
+ *                                        forwarded".
+ * @var Ip4OptionUpdateArgs::timestamp    milliseconds since midnight UT. The high order bit is set where the clock is
+ *                                        another one.
+ * @var Ip4OptionUpdateArgs::here         the Destination Address is an address of this router, so a source route takes
+ *                                        its next step here
+ * @var Ip4OptionUpdateArgs::source_route the rule for the two source routes
+ * @var Ip4OptionUpdateArgs::record_route the rule for Record Route
+ * @var Ip4OptionUpdateArgs::timestamps   the rule for the Internet Timestamp
+ */
+typedef struct
+{
+    uint8_t *hdr;
+    uint8_t *netif;
+    uint32_t out_addr;
+    uint32_t timestamp;
+    embed_bool here;
+    IdemIpIp4OptionRule source_route;
+    IdemIpIp4OptionRule record_route;
+    IdemIpIp4OptionRule timestamps;
+} Ip4OptionUpdateArgs;
+
+/**
+ * @brief What an update gives.
+ *
+ * @var Ip4OptionUpdate::result  what became of the datagram
+ * @var Ip4OptionUpdate::pointer the Pointer of the Parameter Problem, octets into the header
+ */
+typedef struct
+{
+    IdemIpIp4OptionResult result;
+    uint8_t pointer;
+} Ip4OptionUpdate;
+
+/** @brief Dispatch table. A caller finds an entry by its offset, and the line below asserts the layout. */
+typedef struct
+{
+    Ip4RouteStep (*next)(const uint8_t *hdr);
+    Ip4OptionUpdate (*update)(const Ip4OptionUpdateArgs *args);
+} Ip4ForwardOptionsNs;
+EMBED_TABLE_LAYOUT(Ip4ForwardOptionsNs, next, update);
+
+/**
+ * @brief Read the next step of a source route, for a datagram that came to an address of this router.
+ *
+ * @param hdr a header that @ref idemip_ip4_verify passed
+ * @return The step. RFC 1812 sec 5.2.4.1 has it as "the next IP Destination Address".
+ */
+Ip4RouteStep idemip_ip4_forward_options_next(const uint8_t *hdr);
+
+/**
+ * @brief Take the step of a source route, record this router in each option, and compute the checksum again.
+ *
+ * @param args the header, the interface and the rules
+ * @return What became of the datagram. A header that is dropped or in error stays as it was.
+ */
+Ip4OptionUpdate idemip_ip4_forward_options_update(const Ip4OptionUpdateArgs *args);
+
+EMBED_TABLE_STORAGE Ip4ForwardOptionsNs ip4_forward_options EMBED_UNUSED = {
+    .next = idemip_ip4_forward_options_next,
+    .update = idemip_ip4_forward_options_update,
+};
+
+EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+
+#endif // IDEMIP_IP4_FORWARD_OPTIONS_H

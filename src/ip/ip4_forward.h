@@ -71,6 +71,8 @@ EMBED_ENUM_BYTE(IdemIpIp4ForwardAction, IDEMIP_IP4_FORWARD_DISCARD = 0, IDEMIP_I
  *                                       @ref IDEMIP_IP4_FORWARD_P_DIRECTED is not raised
  * @var IDEMIP_IP4_FORWARD_R_STRICT      sec 5.2.2: a destination that "is not one of the addresses of
  *                                       the router" carrying "a strict source route option"
+ * @var IDEMIP_IP4_FORWARD_R_ROUTE_FAILED sec 5.2.4.3: the next host of a source route has no route, or the route is
+ *                                       strict and the next host is not adjacent
  * @var IDEMIP_IP4_FORWARD_R_NO_ROUTE    sec 4.3.3.1: "it has no routes at all (including no default
  *                                       route) to the destination specified in the packet"
  * @var IDEMIP_IP4_FORWARD_R_TTL         sec 5.3.1: "If the TTL is reduced to zero (or less), the
@@ -92,10 +94,11 @@ EMBED_ENUM_BYTE(IdemIpIp4ForwardReason, IDEMIP_IP4_FORWARD_R_OK = 0, IDEMIP_IP4_
                 IDEMIP_IP4_FORWARD_R_LINK_BCAST, IDEMIP_IP4_FORWARD_R_SRC, IDEMIP_IP4_FORWARD_R_DST,
                 IDEMIP_IP4_FORWARD_R_LIMITED, IDEMIP_IP4_FORWARD_R_DIRECTED, IDEMIP_IP4_FORWARD_R_STRICT,
                 IDEMIP_IP4_FORWARD_R_NO_ROUTE, IDEMIP_IP4_FORWARD_R_TTL, IDEMIP_IP4_FORWARD_R_DF,
-                IDEMIP_IP4_FORWARD_R_NO_ROUTE_TOS, IDEMIP_IP4_FORWARD_R_LINK_LOCAL, IDEMIP_IP4_FORWARD_R_SRC_BCAST, );
+                IDEMIP_IP4_FORWARD_R_NO_ROUTE_TOS, IDEMIP_IP4_FORWARD_R_LINK_LOCAL, IDEMIP_IP4_FORWARD_R_SRC_BCAST,
+                IDEMIP_IP4_FORWARD_R_ROUTE_FAILED, );
 
 /**
- * @brief The switches RFC 1812 requires, one bit each. clear raises both.
+ * @brief The switches RFC 1812 requires, one bit each. A clear raises the first alone.
  *
  * sec 5.3.7 of the address checks: "A router MAY have a switch that allows the network manager to
  * disable these checks. If such a switch is provided, it MUST default to performing the checks."
@@ -143,6 +146,8 @@ EMBED_ENUM_BYTE(IdemIpIp4ForwardReason, IDEMIP_IP4_FORWARD_R_OK = 0, IDEMIP_IP4_
  *                                   route.tos is the packet's or the default, which RFC 1812 sec
  *                                   4.3.3.1 answers with Destination Unreachable Code 11 or 12
  *                                   rather than Code 0. @ref Ip4RouteIo::tos_blocked reports it.
+ * @var Ip4ForwardArgs::source_routed ip4_forward_options.update took a step of the source route here, so the
+ *                                   Destination Address is the next host of it
  * @var Ip4ForwardArgs::ll_broadcast the frame arrived addressed to the link-layer broadcast address
  * @var Ip4ForwardArgs::ll_multicast the frame arrived addressed to a link-layer multicast address
  */
@@ -161,6 +166,7 @@ typedef struct
     embed_bool routed;
     embed_bool direct;
     embed_bool tos_blocked;
+    embed_bool source_routed;
     embed_bool ll_broadcast;
     embed_bool ll_multicast;
 } Ip4ForwardArgs;

@@ -147,6 +147,7 @@ jobs:
           -DIDEMIP_ENABLE_TCP_PERSIST=OFF
           -DIDEMIP_ENABLE_TCP_RCV_SWS=OFF
           -DIDEMIP_ENABLE_IP4_SOURCE_ROUTE=OFF
+          -DIDEMIP_ENABLE_IP4_FORWARD_OPTIONS=OFF
 
       - name: Build
         run: cmake --build build

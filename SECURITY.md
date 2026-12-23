@@ -60,7 +60,9 @@ address is no proof of a peer with the feature on. TCP-AO is one.
 
 The feature has these limits:
 
-- idemIP does not forward a datagram along a source route.
+- A datagram whose route goes on to another host is dropped. A router raises `DispatchIfArgs::source_routing` on
+  an interface to forward one, and RFC 1122 sec 3.3.5 has that switch off by default. A route takes a datagram
+  past the rules of a firewall, and can send it between two routers many times (RFC 7126 sec 4.3.3).
 - A route with a broadcast, multicast, loopback or reserved address in it is dropped, and so is a datagram
   with two routes or a bad pointer (RFC 6274 sec 3.13.2.3).
 - A segment moves the route of an open connection only with the exact sequence number and a good ACK, which

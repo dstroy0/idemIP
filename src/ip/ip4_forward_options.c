@@ -1,0 +1,309 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+
+/**
+ * @file ip4_forward_options.c
+ * @brief The options of RFC 1812 sec 5.3.13, in the formats of RFC 791 sec 3.1 and with the tests of RFC 6274
+ * sec 3.13.2.
+ */
+
+#include "src/idemip_config.h" // the entry point: the enable gate below
+
+#include "src/ip/ip4_addr.h"
+#include "src/ip/ip4_forward_options.h"
+#include "src/ip/ipv4.h"
+#include "src/ip/ipv4_defines.h"
+#include "src/netif/netif.h"
+
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+
+EMBED_BEGIN_DECLS
+
+// The octets of each option: the type, the length and the pointer. The Internet Timestamp has the overflow count and
+// the flag after them.
+#define IP4_FORWARD_OPTIONS_OFF_LEN 1u
+#define IP4_FORWARD_OPTIONS_OFF_PTR 2u
+#define IP4_FORWARD_OPTIONS_OFF_FLAG 3u
+
+// RFC 791 sec 3.1: "the smallest legal value for the pointer is 4", and 5 for the Internet Timestamp.
+#define IP4_FORWARD_OPTIONS_ROUTE_PTR_MIN 4u
+#define IP4_FORWARD_OPTIONS_STAMP_PTR_MIN 5u
+
+// The shortest option with a pointer in it, and the shortest Internet Timestamp (RFC 6274 sec 3.13.2.7).
+#define IP4_FORWARD_OPTIONS_ROUTE_LEN_MIN 3u
+#define IP4_FORWARD_OPTIONS_STAMP_LEN_MIN 4u
+
+#define IP4_FORWARD_OPTIONS_ADDRESS 4u // the octets of an address, and of a timestamp
+
+// The flags of the Internet Timestamp, and the step of its overflow count in the high four bits.
+#define IP4_FORWARD_OPTIONS_FLAG_MASK 0x0Fu
+#define IP4_FORWARD_OPTIONS_FLAG_ALONE 0u
+#define IP4_FORWARD_OPTIONS_FLAG_ADDRESS 1u
+#define IP4_FORWARD_OPTIONS_FLAG_CHOSEN 3u
+#define IP4_FORWARD_OPTIONS_OVERFLOW_ONE 0x10u
+#define IP4_FORWARD_OPTIONS_OVERFLOW_MAX 0xF0u
+
+// The octets that an option area can have.
+#define IP4_FORWARD_OPTIONS_AREA (IDEMIP_IP4_HDR_MAX - IDEMIP_IPV4_HDR_LEN)
+
+// One option of an area.
+typedef struct
+{
+    size_t at;      // its first octet
+    size_t len;     // the octets that it has. Zero is the end of the list.
+    embed_bool bad; // no option can have the length at @c at
+} Ip4ForwardOption;
+
+// The option at @p at or after it. No Operation is a gap between two options.
+static Ip4ForwardOption ip4_forward_options_at(const uint8_t *area, size_t len, size_t at)
+{
+    Ip4ForwardOption option = {.at = at};
+    while (option.at < len && area[option.at] == (uint8_t)IDEMIP_IP4_OPT_NOP)
+    {
+        option.at++;
+    }
+    if (option.at >= len || area[option.at] == (uint8_t)IDEMIP_IP4_OPT_EOL)
+    {
+        return option;
+    }
+    const size_t left = len - option.at;
+    option.len = (left < IDEMIP_IP4_OPT_TLV_MIN) ? 0u : area[option.at + IP4_FORWARD_OPTIONS_OFF_LEN];
+    option.bad = (embed_bool)(option.len < IDEMIP_IP4_OPT_TLV_MIN || option.len > left);
+    return option;
+}
+
+static embed_bool ip4_forward_options_is_route(uint8_t type)
+{
+    return (embed_bool)(type == (uint8_t)IDEMIP_IP4_OPT_LSRR || type == (uint8_t)IDEMIP_IP4_OPT_SSRR);
+}
+
+// The three tests of RFC 6274 sec 3.13.2.3, which its sec 3.13.2.5 has for Record Route too. Returns the octet of the
+// option that is in error, and zero for none.
+static uint8_t ip4_forward_options_route_error(const uint8_t *option)
+{
+    if (option[IP4_FORWARD_OPTIONS_OFF_LEN] < IP4_FORWARD_OPTIONS_ROUTE_LEN_MIN ||
+        (option[IP4_FORWARD_OPTIONS_OFF_LEN] & 3u) != 3u)
+    {
+        return IP4_FORWARD_OPTIONS_OFF_LEN;
+    }
+    if (option[IP4_FORWARD_OPTIONS_OFF_PTR] < IP4_FORWARD_OPTIONS_ROUTE_PTR_MIN ||
+        (option[IP4_FORWARD_OPTIONS_OFF_PTR] & 3u) != 0u)
+    {
+        return IP4_FORWARD_OPTIONS_OFF_PTR;
+    }
+    return 0u;
+}
+
+// RFC 791 sec 3.1: an option is full, and a source route is empty, "If the pointer is greater than the length".
+static embed_bool ip4_forward_options_full(const uint8_t *option)
+{
+    return (embed_bool)(option[IP4_FORWARD_OPTIONS_OFF_PTR] > option[IP4_FORWARD_OPTIONS_OFF_LEN]);
+}
+
+// The octets at the pointer. The pointer counts from one.
+static uint8_t *ip4_forward_options_slot(uint8_t *option)
+{
+    return option + option[IP4_FORWARD_OPTIONS_OFF_PTR] - 1u;
+}
+
+static void ip4_forward_options_advance(uint8_t *option, uint8_t octets)
+{
+    // Explicit cast narrows the pointer, which the 40 octets of the area hold at 41
+    option[IP4_FORWARD_OPTIONS_OFF_PTR] = (uint8_t)(option[IP4_FORWARD_OPTIONS_OFF_PTR] + octets);
+}
+
+// RFC 791 sec 3.1: "the next address in the source route replaces the address in the destination address field, and the
+// recorded route address replaces the source address just used, and pointer is increased by four." Returns the octet in
+// error, and zero for none.
+static uint8_t ip4_forward_options_route(const Ip4OptionUpdateArgs *args, uint8_t *option, uint32_t *dst)
+{
+    const uint8_t error = ip4_forward_options_route_error(option);
+    if (error != 0u || !args->here || ip4_forward_options_full(option))
+    {
+        return error;
+    }
+    uint8_t *const slot = ip4_forward_options_slot(option);
+    const uint32_t next = idemip_rd32(slot);
+    // One datagram to a broadcast or multicast address would go to each host of a network. RFC 1122 sec 3.2.1.3 has the
+    // other forms that name no host.
+    const IdemIpIp4AddrType type = idemip_ip4_addr_type(next);
+    if (type != IDEMIP_IP4_TYPE_UNICAST && type != IDEMIP_IP4_TYPE_LINK_LOCAL)
+    {
+        // Explicit cast narrows the offset, which the pointer holds below 40
+        return (uint8_t)(option[IP4_FORWARD_OPTIONS_OFF_PTR] - 1u);
+    }
+    *dst = next;
+    idemip_wr32(slot, args->out_addr);
+    ip4_forward_options_advance(option, IP4_FORWARD_OPTIONS_ADDRESS);
+    return 0u;
+}
+
+// RFC 791 sec 3.1: the module "inserts its own internet address as known in the environment into which this datagram is
+// being forwarded into the recorded route". A full one goes on without the address.
+static uint8_t ip4_forward_options_record(const Ip4OptionUpdateArgs *args, uint8_t *option)
+{
+    const uint8_t error = ip4_forward_options_route_error(option);
+    if (error == 0u && !ip4_forward_options_full(option))
+    {
+        idemip_wr32(ip4_forward_options_slot(option), args->out_addr);
+        ip4_forward_options_advance(option, IP4_FORWARD_OPTIONS_ADDRESS);
+    }
+    return error;
+}
+
+// Whether an address is one of this router's.
+static embed_bool ip4_forward_options_own(uint8_t *netif, uint32_t address)
+{
+    if (netif == NULL)
+    {
+        return EMBED_FALSE;
+    }
+    IDEMIP_NETIF_IO(netif)->route_args.dst = address;
+    Netif.find4(netif);
+    return (embed_bool)(IDEMIP_NETIF_IO(netif)->status == IDEMIP_OK);
+}
+
+// RFC 791 sec 3.1, the Internet Timestamp, with the tests of RFC 6274 sec 3.13.2.7. Returns the octet in error, and
+// zero for none.
+static uint8_t ip4_forward_options_stamp(const Ip4OptionUpdateArgs *args, uint8_t *option)
+{
+    if (option[IP4_FORWARD_OPTIONS_OFF_LEN] < IP4_FORWARD_OPTIONS_STAMP_LEN_MIN)
+    {
+        return IP4_FORWARD_OPTIONS_OFF_LEN;
+    }
+    const uint8_t flag = option[IP4_FORWARD_OPTIONS_OFF_FLAG] & IP4_FORWARD_OPTIONS_FLAG_MASK;
+    if (flag != IP4_FORWARD_OPTIONS_FLAG_ALONE && flag != IP4_FORWARD_OPTIONS_FLAG_ADDRESS &&
+        flag != IP4_FORWARD_OPTIONS_FLAG_CHOSEN)
+    {
+        return IP4_FORWARD_OPTIONS_OFF_FLAG;
+    }
+    // A timestamp has four octets, and a pair of address and timestamp has eight.
+    const uint8_t entry = (flag == IP4_FORWARD_OPTIONS_FLAG_ALONE) ? IP4_FORWARD_OPTIONS_ADDRESS
+                                                                   : (uint8_t)(IP4_FORWARD_OPTIONS_ADDRESS << 1);
+    const uint8_t pointer = option[IP4_FORWARD_OPTIONS_OFF_PTR];
+    if (pointer < IP4_FORWARD_OPTIONS_STAMP_PTR_MIN ||
+        ((pointer - IP4_FORWARD_OPTIONS_STAMP_PTR_MIN) & (entry - 1u)) != 0u)
+    {
+        return IP4_FORWARD_OPTIONS_OFF_PTR;
+    }
+    if (ip4_forward_options_full(option))
+    {
+        // "the datagram is forwarded without inserting the timestamp, but the overflow count is incremented by one."
+        if (option[IP4_FORWARD_OPTIONS_OFF_FLAG] >= IP4_FORWARD_OPTIONS_OVERFLOW_MAX)
+        {
+            return IP4_FORWARD_OPTIONS_OFF_FLAG;
+        }
+        // Explicit cast narrows the sum, which the test before it holds at 0xFF
+        option[IP4_FORWARD_OPTIONS_OFF_FLAG] =
+            (uint8_t)(option[IP4_FORWARD_OPTIONS_OFF_FLAG] + IP4_FORWARD_OPTIONS_OVERFLOW_ONE);
+        return 0u;
+    }
+    // "If there is some room but not enough room for a full timestamp to be inserted", the datagram is in error.
+    if ((uint32_t)pointer + entry > (uint32_t)option[IP4_FORWARD_OPTIONS_OFF_LEN] + 1u)
+    {
+        return IP4_FORWARD_OPTIONS_OFF_LEN;
+    }
+    uint8_t *const slot = ip4_forward_options_slot(option);
+    if (flag == IP4_FORWARD_OPTIONS_FLAG_CHOSEN && !ip4_forward_options_own(args->netif, idemip_rd32(slot)))
+    {
+        return 0u;
+    }
+    if (flag == IP4_FORWARD_OPTIONS_FLAG_ADDRESS)
+    {
+        idemip_wr32(slot, args->out_addr);
+    }
+    idemip_wr32(slot + entry - IP4_FORWARD_OPTIONS_ADDRESS, args->timestamp);
+    ip4_forward_options_advance(option, entry);
+    return 0u;
+}
+
+Ip4RouteStep idemip_ip4_forward_options_next(const uint8_t *hdr)
+{
+    const uint8_t *const area = idemip_ip4_options(hdr);
+    const size_t len = idemip_ip4_options_len(hdr);
+    Ip4ForwardOption option = ip4_forward_options_at(area, len, 0u);
+    while (option.len != 0u && !option.bad)
+    {
+        const uint8_t *const route = area + option.at;
+        if (ip4_forward_options_is_route(route[0]))
+        {
+            if (ip4_forward_options_route_error(route) != 0u || ip4_forward_options_full(route))
+            {
+                break;
+            }
+            return (Ip4RouteStep){.address = idemip_rd32(route + route[IP4_FORWARD_OPTIONS_OFF_PTR] - 1u),
+                                  .found = EMBED_TRUE,
+                                  .strict = (embed_bool)(route[0] == (uint8_t)IDEMIP_IP4_OPT_SSRR)};
+        }
+        option = ip4_forward_options_at(area, len, option.at + option.len);
+    }
+    return (Ip4RouteStep){0};
+}
+
+// The Parameter Problem of the octet @p at of the option area.
+static Ip4OptionUpdate ip4_forward_options_problem(size_t at)
+{
+    // Explicit cast narrows the offset, which the longest header holds below 60
+    return (Ip4OptionUpdate){.result = IDEMIP_IP4_OPTIONS_PROBLEM, .pointer = (uint8_t)(IDEMIP_IPV4_HDR_LEN + at)};
+}
+
+Ip4OptionUpdate idemip_ip4_forward_options_update(const Ip4OptionUpdateArgs *args)
+{
+    // The work is on a copy, so a datagram in error keeps the header that its Parameter Problem quotes.
+    uint8_t area[IP4_FORWARD_OPTIONS_AREA];
+    const size_t len = idemip_ip4_options_len(args->hdr);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = area, .at = idemip_ip4_options(args->hdr), .size = len);
+    uint32_t dst = idemip_ip4_dst(args->hdr);
+    embed_bool routed = EMBED_FALSE;
+    embed_bool recorded = EMBED_FALSE;
+    embed_bool stamped = EMBED_FALSE;
+    Ip4ForwardOption at = ip4_forward_options_at(area, len, 0u);
+    while (at.len != 0u && !at.bad)
+    {
+        uint8_t *const option = area + at.at;
+        const embed_bool is_route = ip4_forward_options_is_route(option[0]);
+        const embed_bool is_record = (embed_bool)(option[0] == (uint8_t)IDEMIP_IP4_OPT_RR);
+        const embed_bool is_stamp = (embed_bool)(option[0] == (uint8_t)IDEMIP_IP4_OPT_TS);
+        const IdemIpIp4OptionRule rule = is_route    ? args->source_route
+                                         : is_record ? args->record_route
+                                         : is_stamp  ? args->timestamps
+                                                     : IDEMIP_IP4_OPTION_PASS;
+        if (rule == IDEMIP_IP4_OPTION_DROP)
+        {
+            return (Ip4OptionUpdate){.result = IDEMIP_IP4_OPTIONS_DROP};
+        }
+        if (rule == IDEMIP_IP4_OPTION_PROCESS)
+        {
+            // RFC 791 sec 3.1 has each of the three "at most once in a datagram", and RFC 1812 sec 5.2.4.1 has the
+            // pointer for a second source route.
+            if ((is_route && routed) || (is_record && recorded) || (is_stamp && stamped))
+            {
+                return ip4_forward_options_problem(at.at);
+            }
+            const uint8_t error = is_route    ? ip4_forward_options_route(args, option, &dst)
+                                  : is_record ? ip4_forward_options_record(args, option)
+                                              : ip4_forward_options_stamp(args, option);
+            if (error != 0u)
+            {
+                return ip4_forward_options_problem(at.at + error);
+            }
+            routed = (embed_bool)(routed || is_route);
+            recorded = (embed_bool)(recorded || is_record);
+            stamped = (embed_bool)(stamped || is_stamp);
+        }
+        at = ip4_forward_options_at(area, len, at.at + at.len);
+    }
+    if (at.bad)
+    {
+        // The length is the octet in error. A type in the last octet has no length, so the type is.
+        return ip4_forward_options_problem((at.at + 1u < len) ? at.at + 1u : at.at);
+    }
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = args->hdr + IDEMIP_IP4_OFF_OPTIONS, .at = area, .size = len);
+    idemip_ip4_set_dst(args->hdr, dst);
+    idemip_ip4_recksum(args->hdr);
+    return (Ip4OptionUpdate){.result = IDEMIP_IP4_OPTIONS_OK};
+}
+
+EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS

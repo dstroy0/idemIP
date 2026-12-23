@@ -224,23 +224,24 @@
 #include "src/core/timeouts.h" // the deadline list
 
 // --- IPv4 ----------------------------------------------------------------------------------------
-#include "src/acd/acd.h"        // RFC 5227
-#include "src/arp/arp.h"        // RFC 826 packet format
-#include "src/arp/arp_table.h"  // RFC 826 translation table and pending holds
-#include "src/autoip/autoip.h"  // RFC 3927
-#include "src/dhcp/dhcp4.h"     // RFC 2131
-#include "src/icmp/icmp.h"      // RFC 792 message format
-#include "src/icmp/icmp_ext.h"  // RFC 4884 multi-part messages, both versions
-#include "src/icmp/icmp_in.h"   // RFC 792 message path, RFC 1122 sec 3.2.2
-#include "src/igmp/igmp.h"      // RFC 2236
-#include "src/ip/ip4_addr.h"    // RFC 1122 sec 3.2.1.3 address classification
-#include "src/ip/ip4_forward.h" // RFC 1812 sec 5.2.1.2
-#include "src/ip/ip4_frag.h"    // RFC 791 sec 3.2 fragmentation
-#include "src/ip/ip4_ident.h"   // RFC 6864 Identification
-#include "src/ip/ip4_reass.h"   // RFC 791 sec 3.2, RFC 815 reassembly
-#include "src/ip/ip4_route.h"   // RFC 1122 sec 3.3.1
-#include "src/ip/ipv4.h"        // RFC 791 sec 3.1 internet header
-#include "src/pmtu/pmtu4.h"     // RFC 1191
+#include "src/acd/acd.h"                // RFC 5227
+#include "src/arp/arp.h"                // RFC 826 packet format
+#include "src/arp/arp_table.h"          // RFC 826 translation table and pending holds
+#include "src/autoip/autoip.h"          // RFC 3927
+#include "src/dhcp/dhcp4.h"             // RFC 2131
+#include "src/icmp/icmp.h"              // RFC 792 message format
+#include "src/icmp/icmp_ext.h"          // RFC 4884 multi-part messages, both versions
+#include "src/icmp/icmp_in.h"           // RFC 792 message path, RFC 1122 sec 3.2.2
+#include "src/igmp/igmp.h"              // RFC 2236
+#include "src/ip/ip4_addr.h"            // RFC 1122 sec 3.2.1.3 address classification
+#include "src/ip/ip4_forward.h"         // RFC 1812 sec 5.2.1.2
+#include "src/ip/ip4_forward_options.h" // RFC 1812 sec 5.3.13
+#include "src/ip/ip4_frag.h"            // RFC 791 sec 3.2 fragmentation
+#include "src/ip/ip4_ident.h"           // RFC 6864 Identification
+#include "src/ip/ip4_reass.h"           // RFC 791 sec 3.2, RFC 815 reassembly
+#include "src/ip/ip4_route.h"           // RFC 1122 sec 3.3.1
+#include "src/ip/ipv4.h"                // RFC 791 sec 3.1 internet header
+#include "src/pmtu/pmtu4.h"             // RFC 1191
 
 // --- IPv6 ----------------------------------------------------------------------------------------
 #include "src/dhcp/dhcp6.h"      // RFC 8415

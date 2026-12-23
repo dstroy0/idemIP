@@ -927,6 +927,43 @@ void test_a_strict_source_route_answers_parameter_problem(void)
     TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_IP4_OFF_DST, io->icmp_ptr);
 }
 
+// RFC 1812 sec 5.2.4.3, for a route that took its step at this router: "If the packet contains an SSRR, the router MUST
+// discard the packet and reply with an ICMP Bad Source Route error", unless the next host is adjacent. RFC 1122
+// sec 3.3.5 (B) has the same code for a route that goes on and cannot, "e.g., because of a routing problem".
+void test_a_source_route_goes_on_or_fails_with_code_5(void)
+{
+    static const struct
+    {
+        uint8_t type;
+        embed_bool routed;
+        embed_bool direct;
+        embed_bool sent;
+    } cases[] = {{137u, EMBED_TRUE, EMBED_TRUE, EMBED_TRUE},    {137u, EMBED_TRUE, EMBED_FALSE, EMBED_FALSE},
+                 {137u, EMBED_FALSE, EMBED_FALSE, EMBED_FALSE}, {131u, EMBED_TRUE, EMBED_TRUE, EMBED_TRUE},
+                 {131u, EMBED_TRUE, EMBED_FALSE, EMBED_TRUE},   {131u, EMBED_FALSE, EMBED_FALSE, EMBED_FALSE}};
+    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    {
+        clear_ok(work_a);
+        const uint8_t opt[7] = {cases[i].type, 7u, 8u, 203u, 0u, 113u, 9u};
+        const size_t len = build_with_option(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON, opt, sizeof opt);
+        args_default(work_a, len);
+        Ip4ForwardIo *const io = IDEMIP_IP4_FORWARD_IO(work_a);
+        io->fwd_args.source_routed = EMBED_TRUE;
+        io->fwd_args.routed = cases[i].routed;
+        io->fwd_args.direct = cases[i].direct;
+        Ip4Forward.decide(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        TEST_ASSERT_EQUAL_INT(cases[i].sent ? IDEMIP_IP4_FORWARD_SEND : IDEMIP_IP4_FORWARD_DISCARD, io->action);
+        TEST_ASSERT_EQUAL_INT(cases[i].sent ? IDEMIP_IP4_FORWARD_R_OK : IDEMIP_IP4_FORWARD_R_ROUTE_FAILED, io->reason);
+        TEST_ASSERT_EQUAL_INT(!cases[i].sent, io->icmp);
+        if (!cases[i].sent)
+        {
+            TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, io->icmp_type);
+            TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_ICMP_DU_SRC_ROUTE_FAILED, io->icmp_code);
+        }
+    }
+}
+
 // RFC 791 sec 3.1 numbers Loose Source Routing 131. sec 5.2.2 names only the strict form, so a loose
 // source route is forwarded; sec 5.2.7.2's third condition still stops the Redirect.
 void test_a_loose_source_route_is_forwarded_and_suppresses_the_redirect(void)

@@ -1331,6 +1331,18 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #endif
 
 /**
+ * @brief The options of a forwarded IPv4 datagram, RFC 1812 sec 5.3.13: 1 on, 0 off.
+ *
+ * A router MUST take the next step of a source route, and MUST record itself in the Record Route and Internet Timestamp
+ * options. The caller has a rule for each of the three, because RFC 7126 has reasons to drop them.
+ *
+ * With 0, @c ip4_forward_options is not there, and a router sends each option on unchanged.
+ */
+#ifndef IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+#define IDEMIP_ENABLE_IP4_FORWARD_OPTIONS 1
+#endif
+
+/**
  * @brief The TCP Authentication Option of RFC 5925, TcpAo: 1 on, 0 off.
  *
  * No connection has the option until the application adds a key for it. With 0, no segment has the option, and a check

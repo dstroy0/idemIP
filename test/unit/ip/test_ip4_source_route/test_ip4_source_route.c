@@ -10,6 +10,7 @@
 #include "src/checksum.h"
 #include "src/core/dispatch.h"
 #include "src/ethernet/ethernet_defines.h"
+#include "src/ip/ip4_forward_options.h"
 #include "src/ip/ip4_source_route.h"
 #include "src/ip/ipv4.h"
 #include "src/tcp/tcp.h"
@@ -762,6 +763,62 @@ void test_a_route_that_goes_on_gets_source_route_failed(void)
     const size_t at = put_header(start_frame(), IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 16u, IDEMIP_IP4_FLAG_MF);
     input(at + 16u);
     expect_drop(IDEMIP_DISPATCH_DROP_SOURCE_ROUTE, IDEMIP_STAT_IP4_IN_DISCARDS, 2u);
+}
+
+#if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+static void take_routes(embed_bool on)
+{
+    io()->if_args = (DispatchIfArgs){.source_routing = on};
+    Dispatch.if_bind(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+}
+#endif
+
+// RFC 1122 sec 3.3.5: the switch to forward a source route "MUST default to disabled", as the case above has it. An
+// interface that raises it gives the datagram to the caller, and no part of this host reads it.
+void test_an_interface_with_the_switch_gives_the_route_to_the_caller(void)
+{
+#if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    static const uint32_t record[] = {LOCAL_IP4, HOP(1)};
+    take_routes(EMBED_TRUE);
+    put_option(IDEMIP_IP4_OPT_SSRR, 11u, 4u, record, 2u);
+    segment(LISTEN_PORT, PEER_ISS, 0u, IDEMIP_TCP_SYN);
+    const size_t len = IDEMIP_ETH_OFF_PAYLOAD + 20u + g_options_len + IDEMIP_TCP_HDR_LEN;
+    const uint32_t next[] = {LOCAL_IP4, HOP(1)};
+    for (size_t step = 0u; step < 2u; step++)
+    {
+        TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_FORWARD, io()->act);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, io()->drop);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_NONE, io()->pcb_kind);
+        TEST_ASSERT_TRUE(io()->source_routed);
+        uint8_t *const datagram = g_frame + io()->ip_off;
+        const Ip4RouteStep found = ip4_forward_options.next(datagram);
+        TEST_ASSERT_TRUE(found.found);
+        TEST_ASSERT_TRUE(found.strict);
+        TEST_ASSERT_EQUAL_HEX32(next[step], found.address);
+        const Ip4OptionUpdateArgs args = {
+            .hdr = datagram, .netif = netif_mem, .out_addr = LOCAL_IP4, .here = io()->source_routed};
+        TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_OPTIONS_OK, ip4_forward_options.update(&args).result);
+        TEST_ASSERT_EQUAL_HEX32(next[step], idemip_ip4_dst(datagram));
+        // The first step names this host again, so the same frame comes in again.
+        input(len);
+    }
+    // The next host is not this one, so the datagram is an ordinary one to forward.
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_FORWARD, io()->act);
+    TEST_ASSERT_FALSE(io()->source_routed);
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP4_IN_DISCARDS));
+
+    // One datagram to each host of a network is not for a route, and the switch can go down again.
+    const size_t at = put_header(start_frame(), IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, 0xFFFFFFFFu, 16u, 0u);
+    input(at + 16u);
+    expect_drop(IDEMIP_DISPATCH_DROP_SOURCE_ROUTE, IDEMIP_STAT_IP4_IN_DISCARDS, 1u);
+    TEST_ASSERT_FALSE(io()->source_routed);
+    take_routes(EMBED_FALSE);
+    segment(LISTEN_PORT, PEER_ISS, 0u, IDEMIP_TCP_SYN);
+    expect_drop(IDEMIP_DISPATCH_DROP_SOURCE_ROUTE, IDEMIP_STAT_IP4_IN_DISCARDS, 2u);
+#else
+    TEST_IGNORE_MESSAGE("this build forwards no source route");
+#endif
 }
 
 // RFC 6274 sec 3.13.2.3 has the datagram dropped with a counter. With the feature off, each route is dropped the same.

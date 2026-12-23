@@ -507,11 +507,21 @@ void idemip_ip4_forward_decide(uint8_t *work)
     // Parameter Problem error with the pointer pointing at the offending packet's IP destination
     // address".
     uint8_t source_route = ip4_forward_source_route(h);
-    if ((source_route & IP4_FORWARD_SR_STRICT) != 0u)
+    if ((source_route & IP4_FORWARD_SR_STRICT) != 0u && !a->source_routed)
     {
         ip4_forward_drop_icmp(io, IDEMIP_IP4_FORWARD_R_STRICT, (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM,
                               (uint8_t)IDEMIP_ICMP_PP_POINTER, icmp_ok);
         io->icmp_ptr = (uint8_t)IDEMIP_IP4_OFF_DST;
+        return;
+    }
+
+    // sec 5.2.4.3: "if the router is not adjacent to the next step of the source route, the source route can not be
+    // fulfilled", and the answer is Bad Source Route, which is code 5. A loose route can go through any number of
+    // gateways, so it fails only where there is no route.
+    if (a->source_routed && (!a->routed || ((source_route & IP4_FORWARD_SR_STRICT) != 0u && !a->direct)))
+    {
+        ip4_forward_drop_icmp(io, IDEMIP_IP4_FORWARD_R_ROUTE_FAILED, (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE,
+                              (uint8_t)IDEMIP_ICMP_DU_SRC_ROUTE_FAILED, icmp_ok);
         return;
     }
 

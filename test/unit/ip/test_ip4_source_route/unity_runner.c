@@ -5,6 +5,7 @@
 #include "src/checksum.h"
 #include "src/core/dispatch.h"
 #include "src/ethernet/ethernet_defines.h"
+#include "src/ip/ip4_forward_options.h"
 #include "src/ip/ip4_source_route.h"
 #include "src/ip/ipv4.h"
 #include "src/tcp/tcp.h"
@@ -36,6 +37,7 @@ extern void test_a_route_that_no_connection_can_have_is_refused(void);
 extern void test_a_reply_with_no_connection_has_the_return_route(void);
 extern void test_a_connection_opens_past_the_options_that_tcp_does_not_know(void);
 extern void test_a_route_that_goes_on_gets_source_route_failed(void);
+extern void test_an_interface_with_the_switch_gives_the_route_to_the_caller(void);
 extern void test_a_bad_route_is_dropped(void);
 extern void test_an_echo_reply_has_the_return_route(void);
 extern void test_an_error_about_a_routed_segment_finds_its_connection(void);
@@ -100,31 +102,32 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/ip/test_ip4_source_route/test_ip4_source_route.c");
-  run_test(test_a_route_that_ended_here_is_reversed, "test_a_route_that_ended_here_is_reversed", 203);
-  run_test(test_the_source_host_is_not_a_hop_of_the_return_route, "test_the_source_host_is_not_a_hop_of_the_return_route", 218);
-  run_test(test_a_route_with_no_address_ended_here, "test_a_route_with_no_address_ended_here", 232);
-  run_test(test_the_longest_route_fits, "test_the_longest_route_fits", 241);
-  run_test(test_a_route_that_goes_on_is_not_complete, "test_a_route_that_goes_on_is_not_complete", 258);
-  run_test(test_an_option_that_is_not_well_formed_is_bad, "test_an_option_that_is_not_well_formed_is_bad", 269);
-  run_test(test_two_source_routes_are_bad, "test_two_source_routes_are_bad", 283);
-  run_test(test_a_route_through_an_address_that_names_no_host_is_bad, "test_a_route_through_an_address_that_names_no_host_is_bad", 306);
-  run_test(test_the_walk_over_the_other_options, "test_the_walk_over_the_other_options", 324);
-  run_test(test_a_route_goes_out_in_the_correct_form, "test_a_route_goes_out_in_the_correct_form", 370);
-  run_test(test_a_write_that_cannot_be_right_changes_nothing, "test_a_write_that_cannot_be_right_changes_nothing", 396);
-  run_test(test_the_answer_takes_the_route_back, "test_the_answer_takes_the_route_back", 430);
-  run_test(test_the_destination_of_a_header_without_a_good_route, "test_the_destination_of_a_header_without_a_good_route", 465);
-  run_test(test_a_passive_connection_answers_along_the_return_route, "test_a_passive_connection_answers_along_the_return_route", 553);
-  run_test(test_the_first_route_can_come_after_the_syn, "test_the_first_route_can_come_after_the_syn", 583);
-  run_test(test_a_forged_segment_does_not_move_the_route, "test_a_forged_segment_does_not_move_the_route", 598);
-  run_test(test_the_route_of_the_application_goes_first, "test_the_route_of_the_application_goes_first", 623);
-  run_test(test_an_active_connection_takes_no_route_of_the_peer, "test_an_active_connection_takes_no_route_of_the_peer", 655);
-  run_test(test_a_route_that_no_connection_can_have_is_refused, "test_a_route_that_no_connection_can_have_is_refused", 668);
-  run_test(test_a_reply_with_no_connection_has_the_return_route, "test_a_reply_with_no_connection_has_the_return_route", 690);
-  run_test(test_a_connection_opens_past_the_options_that_tcp_does_not_know, "test_a_connection_opens_past_the_options_that_tcp_does_not_know", 709);
-  run_test(test_a_route_that_goes_on_gets_source_route_failed, "test_a_route_that_goes_on_gets_source_route_failed", 738);
-  run_test(test_a_bad_route_is_dropped, "test_a_bad_route_is_dropped", 768);
-  run_test(test_an_echo_reply_has_the_return_route, "test_an_echo_reply_has_the_return_route", 786);
-  run_test(test_an_error_about_a_routed_segment_finds_its_connection, "test_an_error_about_a_routed_segment_finds_its_connection", 818);
+  run_test(test_a_route_that_ended_here_is_reversed, "test_a_route_that_ended_here_is_reversed", 204);
+  run_test(test_the_source_host_is_not_a_hop_of_the_return_route, "test_the_source_host_is_not_a_hop_of_the_return_route", 219);
+  run_test(test_a_route_with_no_address_ended_here, "test_a_route_with_no_address_ended_here", 233);
+  run_test(test_the_longest_route_fits, "test_the_longest_route_fits", 242);
+  run_test(test_a_route_that_goes_on_is_not_complete, "test_a_route_that_goes_on_is_not_complete", 259);
+  run_test(test_an_option_that_is_not_well_formed_is_bad, "test_an_option_that_is_not_well_formed_is_bad", 270);
+  run_test(test_two_source_routes_are_bad, "test_two_source_routes_are_bad", 284);
+  run_test(test_a_route_through_an_address_that_names_no_host_is_bad, "test_a_route_through_an_address_that_names_no_host_is_bad", 307);
+  run_test(test_the_walk_over_the_other_options, "test_the_walk_over_the_other_options", 325);
+  run_test(test_a_route_goes_out_in_the_correct_form, "test_a_route_goes_out_in_the_correct_form", 371);
+  run_test(test_a_write_that_cannot_be_right_changes_nothing, "test_a_write_that_cannot_be_right_changes_nothing", 397);
+  run_test(test_the_answer_takes_the_route_back, "test_the_answer_takes_the_route_back", 431);
+  run_test(test_the_destination_of_a_header_without_a_good_route, "test_the_destination_of_a_header_without_a_good_route", 466);
+  run_test(test_a_passive_connection_answers_along_the_return_route, "test_a_passive_connection_answers_along_the_return_route", 554);
+  run_test(test_the_first_route_can_come_after_the_syn, "test_the_first_route_can_come_after_the_syn", 584);
+  run_test(test_a_forged_segment_does_not_move_the_route, "test_a_forged_segment_does_not_move_the_route", 599);
+  run_test(test_the_route_of_the_application_goes_first, "test_the_route_of_the_application_goes_first", 624);
+  run_test(test_an_active_connection_takes_no_route_of_the_peer, "test_an_active_connection_takes_no_route_of_the_peer", 656);
+  run_test(test_a_route_that_no_connection_can_have_is_refused, "test_a_route_that_no_connection_can_have_is_refused", 669);
+  run_test(test_a_reply_with_no_connection_has_the_return_route, "test_a_reply_with_no_connection_has_the_return_route", 691);
+  run_test(test_a_connection_opens_past_the_options_that_tcp_does_not_know, "test_a_connection_opens_past_the_options_that_tcp_does_not_know", 710);
+  run_test(test_a_route_that_goes_on_gets_source_route_failed, "test_a_route_that_goes_on_gets_source_route_failed", 739);
+  run_test(test_an_interface_with_the_switch_gives_the_route_to_the_caller, "test_an_interface_with_the_switch_gives_the_route_to_the_caller", 779);
+  run_test(test_a_bad_route_is_dropped, "test_a_bad_route_is_dropped", 825);
+  run_test(test_an_echo_reply_has_the_return_route, "test_an_echo_reply_has_the_return_route", 843);
+  run_test(test_an_error_about_a_routed_segment_finds_its_connection, "test_an_error_about_a_routed_segment_finds_its_connection", 875);
 
   return UNITY_END();
 }

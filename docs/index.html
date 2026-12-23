@@ -345,9 +345,9 @@ dl.io dd { margin:2px 0 0; color:var(--muted); font-size:.9rem; }
 <!-- docsgen:stats -->
 <div class="stat"><b>46,352</b><span>bytes of .bss</span><em>IDEMIP_TOTAL_BORROW, at the counts in idemip_config.h</em></div>
 <div class="stat"><b>0</b><span>heap allocations</span><em>there is no <code>&lt;stdlib.h&gt;</code> anywhere in <code>src/</code></em></div>
-<div class="stat"><b>79</b><span>translation units</span><em>91 headers, 75,984 lines</em></div>
-<div class="stat"><b>94,524</b><span>lines of test</span><em>against 75,984 lines of library</em></div>
-<div class="stat"><b>75</b><span>CTest suites</span><em>3,858 cases</em></div>
+<div class="stat"><b>80</b><span>translation units</span><em>92 headers, 76,483 lines</em></div>
+<div class="stat"><b>94,932</b><span>lines of test</span><em>against 76,483 lines of library</em></div>
+<div class="stat"><b>76</b><span>CTest suites</span><em>3,872 cases</em></div>
 <div class="stat"><b>187</b><span>RFCs vendored</span><em>the text every rule is written against</em></div>
 <!-- /docsgen:stats -->
   </div>
@@ -805,6 +805,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <article class="card"><header><b>Igmp</b><span class="hdr">src/igmp/igmp.h</span></header><div class="entries"><code>clear</code><code>join</code><code>leave</code><code>listen</code><code>find</code><code>query_in</code><code>report_in</code><code>tick</code><code>write</code></div><div class="borrow"><code>IDEMIP_IGMP_BORROW</code><span>512 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc2236.txt">RFC 2236</a></footer></article>
 <article class="card"><header><b>Ip4Addr</b><span class="hdr">src/ip/ip4_addr.h</span></header><div class="entries"><code>clear</code><code>classify</code><code>match</code><code>mcast_mac</code></div><div class="borrow"><code>IDEMIP_IP4_ADDR_BORROW</code><span>96 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc1122.txt">RFC 1122</a></footer></article>
 <article class="card"><header><b>Ip4Forward</b><span class="hdr">src/ip/ip4_forward.h</span></header><div class="entries"><code>clear</code><code>set_policy</code><code>decide</code></div><div class="borrow"><code>IDEMIP_IP4_FORWARD_BORROW</code><span>128 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc1812.txt">RFC 1812</a></footer></article>
+<article class="card plain"><header><b>ip4_forward_options.h</b><span class="hdr">src/ip/ip4_forward_options.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc1812.txt">RFC 1812</a></footer></article>
 <article class="card"><header><b>Ip4Frag</b><span class="hdr">src/ip/ip4_frag.h</span></header><div class="entries"><code>clear</code><code>begin</code><code>next</code></div><div class="borrow"><code>IDEMIP_IP4_FRAG_BORROW</code><span>128 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc791.txt">RFC 791</a></footer></article>
 <article class="card"><header><b>Ip4Ident</b><span class="hdr">src/ip/ip4_ident.h</span></header><div class="entries"><code>clear</code><code>take</code></div><div class="borrow"><code>IDEMIP_IP4_IDENT_BORROW</code><span>312 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc6864.txt">RFC 6864</a></footer></article>
 <article class="card"><header><b>Ip4Reass</b><span class="hdr">src/ip/ip4_reass.h</span></header><div class="entries"><code>clear</code><code>hold</code><code>next</code><code>release</code><code>reclaim</code><code>tick</code></div><div class="borrow"><code>IDEMIP_IP4_REASS_BORROW</code><span>560 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc791.txt">RFC 791</a><a class="rfc" href="learn/RFC/rfc815.txt">RFC 815</a></footer></article>
@@ -994,7 +995,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <a class="lex hot" href="learn/RFC/rfc6056.txt" title="Recommendations for Transport-Protocol Port Randomization"><b>6056</b><span>Recommendations for Transport-Protocol Port Randomization</span></a>
 <a class="lex" href="learn/RFC/rfc6106.txt" title="IPv6 Router Advertisement Options for DNS Configuration"><b>6106</b><span>IPv6 Router Advertisement Options for DNS Configuration</span></a>
 <a class="lex hot" href="learn/RFC/rfc6191.txt" title="Reducing the TIME-WAIT State Using TCP Timestamps"><b>6191</b><span>Reducing the TIME-WAIT State Using TCP Timestamps</span></a>
-<a class="lex" href="learn/RFC/rfc6274.txt" title="Security Assessment of the Internet Protocol Version 4"><b>6274</b><span>Security Assessment of the Internet Protocol Version 4</span></a>
+<a class="lex hot" href="learn/RFC/rfc6274.txt" title="Security Assessment of the Internet Protocol Version 4"><b>6274</b><span>Security Assessment of the Internet Protocol Version 4</span></a>
 <a class="lex" href="learn/RFC/rfc6275.txt" title="Mobility Support in IPv6"><b>6275</b><span>Mobility Support in IPv6</span></a>
 <a class="lex hot" href="learn/RFC/rfc6298.txt" title="Computing TCP&#x27;s Retransmission Timer"><b>6298</b><span>Computing TCP&#x27;s Retransmission Timer</span></a>
 <a class="lex hot" href="learn/RFC/rfc6325.txt" title="Routing Bridges (RBridges): Base Protocol Specification"><b>6325</b><span>Routing Bridges (RBridges): Base Protocol Specification</span></a>
@@ -1147,12 +1148,13 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/igmp/test_igmp</code></td><td class="n">110</td><td><span class="cc">IPV4</span></td></tr>
 <tr><td><code>test/unit/ip/test_flow6</code></td><td class="n">6</td><td><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/ip/test_ip4_addr</code></td><td class="n">28</td><td><span class="cc">IPV4</span></td></tr>
-<tr><td><code>test/unit/ip/test_ip4_forward</code></td><td class="n">63</td><td><span class="cc">IPV4</span></td></tr>
+<tr><td><code>test/unit/ip/test_ip4_forward</code></td><td class="n">64</td><td><span class="cc">IPV4</span></td></tr>
+<tr><td><code>test/unit/ip/test_ip4_forward_options</code></td><td class="n">12</td><td><span class="cc">IPV4</span><span class="cc">IP4_FORWARD_OPTIONS</span></td></tr>
 <tr><td><code>test/unit/ip/test_ip4_frag</code></td><td class="n">37</td><td><span class="cc">IPV4</span></td></tr>
 <tr><td><code>test/unit/ip/test_ip4_ident</code></td><td class="n">12</td><td><span class="cc">IPV4</span><span class="cc">IP4_IDENT</span></td></tr>
 <tr><td><code>test/unit/ip/test_ip4_reass</code></td><td class="n">60</td><td><span class="cc">IPV4</span></td></tr>
 <tr><td><code>test/unit/ip/test_ip4_route</code></td><td class="n">67</td><td><span class="cc">IPV4</span></td></tr>
-<tr><td><code>test/unit/ip/test_ip4_source_route</code></td><td class="n">25</td><td><span class="cc">TCP</span><span class="cc">IPV4</span></td></tr>
+<tr><td><code>test/unit/ip/test_ip4_source_route</code></td><td class="n">26</td><td><span class="cc">TCP</span><span class="cc">IPV4</span></td></tr>
 <tr><td><code>test/unit/ip/test_ip6_addr</code></td><td class="n">38</td><td><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/ip/test_ip6_forward</code></td><td class="n">52</td><td><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/ip/test_ip6_frag</code></td><td class="n">37</td><td><span class="cc">IPV6</span></td></tr>
@@ -1188,7 +1190,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/udp/test_udp</code></td><td class="n">43</td><td><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/udp/test_udp_pcb</code></td><td class="n">66</td><td><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/udp/test_udplite</code></td><td class="n">36</td><td><span class="cc">UDP</span><span class="cc">IPV4</span><span class="cc">IPV6</span></td></tr>
-<tr class="total"><td>75 suites</td><td class="n">3,858</td><td></td></tr>
+<tr class="total"><td>76 suites</td><td class="n">3,872</td><td></td></tr>
 </tbody></table>
 <!-- /docsgen:suites -->
 </section>

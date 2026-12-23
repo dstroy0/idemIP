@@ -105,6 +105,7 @@ option(IDEMIP_ENABLE_TCP_ICMP "RFC 9293 sec 3.9.2.2 ICMP errors of a TCP connect
 option(IDEMIP_ENABLE_TCP_PERSIST "RFC 9293 sec 3.8.6.1 zero-window probes and the sec 3.8.6.2.1 override timeout" ON)
 option(IDEMIP_ENABLE_TCP_RCV_SWS "RFC 9293 sec 3.8.6.2.2 silly window syndrome avoidance in the receiver" ON)
 option(IDEMIP_ENABLE_IP4_SOURCE_ROUTE "RFC 791 source route options, with the return routes of RFC 1122 and RFC 9293" ON)
+option(IDEMIP_ENABLE_IP4_FORWARD_OPTIONS "RFC 1812 sec 5.3.13 options of a forwarded IPv4 datagram" ON)
 option(IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE "RFC 6191 new connection from TIME-WAIT, by its timestamp and sequence number" ON)
 set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA ND6_UNREACHABLE ND6_ENHANCED_DAD
                     ND6_SOURCE_ROUTER DHCP4_V6ONLY TCP_PRR IP4_IDENT ICMP_MULTIPART UDP_ZERO_CKSUM
@@ -113,6 +114,7 @@ set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA
                     DHCP6_PD_EXCLUDE NAT64 ND6_ROUTER
                     ND6_LOAD_SHARING IP6_IDENT IP4_IDENT_PERMUTE TCP_TS_OFFSET TCP_AO TCP_ICMP
                     TCP_TIME_WAIT_REUSE TCP_PERSIST TCP_RCV_SWS IP4_SOURCE_ROUTE
+                    IP4_FORWARD_OPTIONS
                     DHCP_ANONYMITY)
 
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the
@@ -241,6 +243,7 @@ feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_IPV4
     src/ip/ip4_reass.c
     src/ip/ip4_route.c
     src/ip/ip4_source_route.c
+    src/ip/ip4_forward_options.c
     src/pmtu/pmtu4.c)
 
 feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_IPV6

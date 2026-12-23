@@ -36,6 +36,17 @@ A datagram comes to a host along a completed IPv4 source route:
 idemIP obeys the two standards, whose rules are MUSTs, and has the tests of RFC 6274 for the option. A build with
 `IDEMIP_ENABLE_IP4_SOURCE_ROUTE` off has the default of RFC 6274.
 
+A datagram comes to a router along an IPv4 source route that goes on:
+
+| Document | Rule |
+| --- | --- |
+| RFC 1122 sec 3.3.5 (STD 3, October 1989) | a host has a switch to forward it, and "this switch MUST default to disabled" |
+| RFC 1812 sec 5.3.13.4 (June 1995) | a router can have an option to discard it, and "such an option MUST NOT be enabled by default" |
+| RFC 7126 sec 4.3.5 (BCP 186, February 2014) | a router has a knob for it, with "drop" as its default, under a SHOULD |
+
+idemIP is a host until its caller makes it a router, so the switch is off, which obeys RFC 1122 and RFC 7126. A router
+raises it to obey RFC 1812, and then `ip4_forward_options` has the three settings of RFC 7126 for each option.
+
 ## The documents
 
 187 documents.
