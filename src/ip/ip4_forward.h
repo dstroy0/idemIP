@@ -67,8 +67,8 @@ EMBED_ENUM_BYTE(IdemIpIp4ForwardAction, IDEMIP_IP4_FORWARD_DISCARD = 0, IDEMIP_I
  *                                       an invalid IP destination address or a destination address on
  *                                       network 0"
  * @var IDEMIP_IP4_FORWARD_R_LIMITED     sec 5.3.5.1: "Limited broadcasts MUST NOT be forwarded"
- * @var IDEMIP_IP4_FORWARD_R_DIRECTED    sec 5.3.5.2's disable option, which
- *                                       @ref IDEMIP_IP4_FORWARD_P_DIRECTED lowered
+ * @var IDEMIP_IP4_FORWARD_R_DIRECTED    RFC 2644 sec 3: a network-prefix-directed broadcast while
+ *                                       @ref IDEMIP_IP4_FORWARD_P_DIRECTED is not raised
  * @var IDEMIP_IP4_FORWARD_R_STRICT      sec 5.2.2: a destination that "is not one of the addresses of
  *                                       the router" carrying "a strict source route option"
  * @var IDEMIP_IP4_FORWARD_R_NO_ROUTE    sec 4.3.3.1: "it has no routes at all (including no default
@@ -99,12 +99,13 @@ EMBED_ENUM_BYTE(IdemIpIp4ForwardReason, IDEMIP_IP4_FORWARD_R_OK = 0, IDEMIP_IP4_
  *
  * sec 5.3.7 of the address checks: "A router MAY have a switch that allows the network manager to
  * disable these checks. If such a switch is provided, it MUST default to performing the checks."
- * sec 5.3.5.2 of the directed broadcast: "A router ... MUST have an option to disable forwarding
- * network-prefix-directed broadcasts. These options MUST default to permit receiving and forwarding
- * network-prefix-directed broadcasts."
+ * RFC 2644 sec 3 of the directed broadcast, in place of the second paragraph of RFC 1812 sec 5.3.5.2: "These options
+ * MUST default to blocking receipt and blocking forwarding of network-prefix-directed broadcasts." A clear thus raises
+ * IDEMIP_IP4_FORWARD_P_MARTIAN alone.
  *
  * @var IDEMIP_IP4_FORWARD_P_MARTIAN  the sec 5.3.7 source and destination checks run
- * @var IDEMIP_IP4_FORWARD_P_DIRECTED a network-prefix-directed broadcast is forwarded
+ * @var IDEMIP_IP4_FORWARD_P_DIRECTED a network-prefix-directed broadcast is forwarded. Each host of the network can
+ *                                    answer one, so a network that lets them in amplifies a smurf attack.
  */
 #define IDEMIP_IP4_FORWARD_P_MARTIAN (1u << 0)
 #define IDEMIP_IP4_FORWARD_P_DIRECTED (1u << 1)
@@ -267,7 +268,7 @@ typedef struct
  * IDEMIP_IP4_FORWARD_DISCARD. ERR is the borrow itself: never cleared, no datagram, a reserved switch
  * bit, or an outgoing MTU below the RFC 791 sec 3.2 minimum a router must be able to forward.
  *
- * @var Ip4ForwardNs::clear      zero the switches, raise the two the RFC defaults on, and mark the
+ * @var Ip4ForwardNs::clear      zero the switches, raise the address checks, and mark the
  *                               borrow usable. The operand block is the caller's and is left alone.
  * @var Ip4ForwardNs::set_policy raise @ref Ip4ForwardPolicyArgs::set, then lower
  *                               @ref Ip4ForwardPolicyArgs::clear. A bit outside

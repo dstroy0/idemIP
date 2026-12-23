@@ -165,14 +165,14 @@ void test_two_borrows_share_no_byte(void)
     clear_ok(work_a);
     clear_ok(work_b);
 
-    IDEMIP_IP4_FORWARD_IO(work_b)->policy_args.set = 0u;
-    IDEMIP_IP4_FORWARD_IO(work_b)->policy_args.clear = IDEMIP_IP4_FORWARD_P_DIRECTED;
+    IDEMIP_IP4_FORWARD_IO(work_b)->policy_args.set = IDEMIP_IP4_FORWARD_P_DIRECTED;
+    IDEMIP_IP4_FORWARD_IO(work_b)->policy_args.clear = 0u;
     Ip4Forward.set_policy(work_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_FORWARD_IO(work_b)->status);
 
-    // b lowered a switch; a still holds both.
-    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_FORWARD_P_MASK, IDEMIP_IP4_FORWARD_IO(work_a)->policy);
-    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_FORWARD_P_MARTIAN, IDEMIP_IP4_FORWARD_IO(work_b)->policy);
+    // b raised a switch, and a does not have it.
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_FORWARD_P_MARTIAN, IDEMIP_IP4_FORWARD_IO(work_a)->policy);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_FORWARD_P_MASK, IDEMIP_IP4_FORWARD_IO(work_b)->policy);
 }
 
 // A decision is a function of its borrow alone, so a call interleaved on another borrow cannot
@@ -211,15 +211,13 @@ void test_an_uncleared_borrow_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_FORWARD_IO(work_a)->status);
 }
 
-// RFC 1812 sec 5.3.7 of the address checks and sec 5.3.5.2 of the directed broadcast both require
-// their switch to default to on, so clear raises both.
-void test_clear_raises_both_switches_the_rfc_defaults_on(void)
+// RFC 1812 sec 5.3.7 has the address checks on by default. RFC 2644 sec 3 has the directed broadcast off by default,
+// and it replaces the paragraph of RFC 1812 sec 5.3.5.2 that had it on.
+void test_clear_raises_the_address_checks_alone(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = DIRT, .bytes = IDEMIP_IP4_FORWARD_BORROW);
     clear_ok(work_a);
-    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_FORWARD_P_MASK, IDEMIP_IP4_FORWARD_IO(work_a)->policy);
-    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_FORWARD_P_MARTIAN | IDEMIP_IP4_FORWARD_P_DIRECTED,
-                           IDEMIP_IP4_FORWARD_IO(work_a)->policy);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_FORWARD_P_MARTIAN, IDEMIP_IP4_FORWARD_IO(work_a)->policy);
 }
 
 // The operand block is the caller's, so clear touches nothing in it but the status.
@@ -599,12 +597,15 @@ void test_the_limited_broadcast_is_not_forwarded(void)
     TEST_ASSERT_FALSE(io->icmp);
 }
 
-// sec 5.3.5.2: "Given a route and no overriding policy, then, a router MUST forward network-
-// prefix-directed broadcasts." sec 5.3.5 forms one as "{ <Network-prefix>, -1 }", which for the
-// Class C sized TEST-NET-1 is 192.0.2.255.
-void test_a_directed_broadcast_is_forwarded_by_default(void)
+// RFC 2644 sec 3: a router "MAY have an option to enable forwarding network-prefix-directed broadcasts". The switch is
+// that option. RFC 1812 sec 5.3.5 forms one as "{ <Network-prefix>, -1 }", which for the Class C sized TEST-NET-1 is
+// 192.0.2.255.
+void test_the_directed_broadcast_switch_permits_it(void)
 {
     clear_ok(work_a);
+    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.set = (uint8_t)IDEMIP_IP4_FORWARD_P_DIRECTED;
+    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.clear = 0u;
+    Ip4Forward.set_policy(work_a);
     size_t len = build_plain(TEST_NET_2_HOST, TEST_NET_1_BCAST, TTL_COMMON);
     args_default(work_a, len);
     Ip4ForwardArgs *a = &IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args;
@@ -616,15 +617,12 @@ void test_a_directed_broadcast_is_forwarded_by_default(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_SEND, IDEMIP_IP4_FORWARD_IO(work_a)->action);
 }
 
-// The same section: "a router ... MUST have an option to disable forwarding network-prefix-directed
-// broadcasts."
-void test_the_directed_broadcast_switch_stops_it(void)
+// RFC 2644 sec 3: "These options MUST default to blocking receipt and blocking forwarding". One echo request to a
+// network draws an answer from each host of it, which is the smurf attack (CVE-1999-0513), so no error goes back
+// either.
+void test_a_directed_broadcast_is_blocked_by_default(void)
 {
     clear_ok(work_a);
-    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.set = 0u;
-    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.clear = IDEMIP_IP4_FORWARD_P_DIRECTED;
-    Ip4Forward.set_policy(work_a);
-
     size_t len = build_plain(TEST_NET_2_HOST, TEST_NET_1_BCAST, TTL_COMMON);
     args_default(work_a, len);
     Ip4ForwardArgs *a = &IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args;
@@ -695,6 +693,9 @@ void test_a_broadcast_form_through_a_gateway_is_forwarded_but_draws_no_icmp_erro
 void test_a_directed_broadcast_gets_no_icmp_error(void)
 {
     clear_ok(work_a);
+    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.set = (uint8_t)IDEMIP_IP4_FORWARD_P_DIRECTED;
+    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.clear = 0u;
+    Ip4Forward.set_policy(work_a);
     size_t len = build_plain(TEST_NET_2_HOST, TEST_NET_1_BCAST, 1u);
     args_default(work_a, len);
     Ip4ForwardArgs *a = &IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args;
@@ -819,6 +820,9 @@ void test_the_obsolete_broadcast_destination_is_treated_as_a_broadcast(void)
 
     // sec 4.3.2.7 suppresses the error for it the same way.
     clear_ok(work_a);
+    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.set = (uint8_t)IDEMIP_IP4_FORWARD_P_DIRECTED;
+    IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.clear = 0u;
+    Ip4Forward.set_policy(work_a);
     len = build_plain(TEST_NET_3_HOST, IP4(192, 0, 2, 0), 1u);
     args_default(work_a, len);
     a = &IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args;
@@ -1130,7 +1134,7 @@ void test_set_policy_refuses_a_reserved_bit(void)
     IDEMIP_IP4_FORWARD_IO(work_a)->policy_args.clear = 0u;
     Ip4Forward.set_policy(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_FORWARD_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_FORWARD_P_MASK, IDEMIP_IP4_FORWARD_IO(work_a)->policy);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_FORWARD_P_MARTIAN, IDEMIP_IP4_FORWARD_IO(work_a)->policy);
 }
 
 // set_policy raises first and lowers second, so a bit in both ends lowered.

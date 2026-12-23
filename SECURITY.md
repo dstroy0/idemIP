@@ -69,6 +69,12 @@ The feature has these limits:
 `IDEMIP_ENABLE_IP4_SOURCE_ROUTE=OFF` drops each datagram that has a source route, which RFC 6274 sec
 3.13.2.3 asks for as the default.
 
+## Directed broadcasts
+
+A datagram to the broadcast address of a network can draw an answer from each host of it, which is the smurf
+attack (CVE-1999-0513). `Ip4Forward` drops one by default, as RFC 2644 sec 3 has it, and gives no error for
+it. A caller that needs them raises `IDEMIP_IP4_FORWARD_P_DIRECTED`.
+
 ## TCP authentication
 
 `TcpAo` signs and checks TCP segments by RFC 5925, with the two algorithms of RFC 5926. A peer that

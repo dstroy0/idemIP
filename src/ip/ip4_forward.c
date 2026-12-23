@@ -352,9 +352,8 @@ static void ip4_forward_drop_icmp(Ip4ForwardIo *io, IdemIpIp4ForwardReason reaso
 
 // --- the entries -----------------------------------------------------------
 
-// The context, zeroed, then the mark and the two switches RFC 1812 defaults on: sec 5.3.7's address
-// checks and sec 5.3.5.2's directed broadcast forwarding. The operand block is the caller's and is
-// left as it stands.
+// The context, zeroed, then the mark and the switch that RFC 1812 sec 5.3.7 has on by default, the address checks. RFC
+// 2644 sec 3 has the directed broadcast off by default. The operand block is the caller's and stays as it is.
 void idemip_ip4_forward_clear(uint8_t *work)
 {
     if (!work)
@@ -365,7 +364,7 @@ void idemip_ip4_forward_clear(uint8_t *work)
                .bytes = (size_t)IDEMIP_IP4_FORWARD_BORROW - IDEMIP_IP4_FORWARD_OFF_CTX);
     Ip4ForwardCtx *ctx = IP4_FORWARD_CTX(work);
     ctx->ready = IP4_FORWARD_READY;
-    ctx->policy = IDEMIP_IP4_FORWARD_P_MASK;
+    ctx->policy = (uint8_t)IDEMIP_IP4_FORWARD_P_MARTIAN;
     IP4_FORWARD_IO(work)->policy = ctx->policy;
     IP4_FORWARD_IO(work)->status = IDEMIP_OK;
 }
@@ -495,8 +494,8 @@ void idemip_ip4_forward_decide(uint8_t *work)
         return;
     }
 
-    // sec 5.3.5.2: a network-prefix-directed broadcast is forwarded "given a route and no overriding
-    // policy", the policy being the switch that section requires.
+    // RFC 2644 sec 3: the option to forward a network-prefix-directed broadcast is the switch, and it is off until the
+    // caller raises it.
     if (directed && (policy & (uint8_t)IDEMIP_IP4_FORWARD_P_DIRECTED) == 0u)
     {
         ip4_forward_drop(io, IDEMIP_IP4_FORWARD_R_DIRECTED);
