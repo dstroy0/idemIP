@@ -2235,6 +2235,88 @@ void test_select_round_robins_among_routers_of_unknown_reachability(void)
     TEST_ASSERT_NOT_EQUAL_UINT8_MESSAGE(first, second, "a second request must not return the same router");
 }
 
+#if IDEMIP_ENABLE_ND6_LOAD_SHARING
+// The router that a destination takes. The last octets of the destination are the number.
+static uint8_t share_of(uint16_t number, uint32_t share_key)
+{
+    uint8_t dst[IDEMIP_IP6_ADDR_LEN];
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = dst, .src = g_off, .bytes = sizeof(dst));
+    idemip_wr16(dst + 14u, number);
+    IDEMIP_ND6_IO(work_a)->router_args.dst = dst;
+    IDEMIP_ND6_IO(work_a)->router_args.src = NULL;
+    IDEMIP_ND6_IO(work_a)->router_args.share_key = share_key;
+    Nd6.router_select(work_a);
+    IDEMIP_ND6_IO(work_a)->router_args.dst = NULL;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
+    return IDEMIP_ND6_IO(work_a)->router;
+}
+
+static void two_routers(IdemIpNd6State state_a, IdemIpNd6State state_b)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    nb_set(work_a, g_addr_a, g_lladdr, state_a, T, F, T);
+    rtr_set(work_a, g_addr_a, 1800u);
+    nb_set(work_a, g_addr_b, g_lladdr2, state_b, T, F, T);
+    rtr_set(work_a, g_addr_b, 1800u);
+}
+
+// RFC 4311 sec 2: a host "SHOULD support choosing using some method that distributes load for different
+// destinations among the equivalent routers", and "traffic for a given destination address will use the same
+// router over time". A REACHABLE router and a STALE one are equivalent, as RFC 4861 sec 6.3.6 rule 1 has them.
+void test_the_load_goes_to_each_of_two_equivalent_routers(void)
+{
+    static const IdemIpNd6State states[2] = {IDEMIP_ND6_REACHABLE, IDEMIP_ND6_STALE};
+    for (size_t s = 0u; s < 2u; s++)
+    {
+        two_routers(IDEMIP_ND6_REACHABLE, states[s]);
+        uint16_t took[2] = {0u, 0u};
+        for (uint16_t n = 0u; n < 256u; n++)
+        {
+            const uint8_t router = share_of(n, 0x5EED1234u);
+            TEST_ASSERT_LESS_THAN_UINT8(2u, router);
+            took[router]++;
+            TEST_ASSERT_EQUAL_UINT8_MESSAGE(router, share_of(n, 0x5EED1234u), "a destination changed its router");
+        }
+        TEST_ASSERT_GREATER_THAN_UINT16(96u, took[0]);
+        TEST_ASSERT_GREATER_THAN_UINT16(96u, took[1]);
+    }
+}
+
+// sec 3: "the more unpredictable the hash is, the harder it becomes" to load one router. Another key divides the
+// destinations another way.
+void test_the_share_key_moves_the_destinations(void)
+{
+    two_routers(IDEMIP_ND6_REACHABLE, IDEMIP_ND6_REACHABLE);
+    uint16_t moved = 0u;
+    for (uint16_t n = 0u; n < 256u; n++)
+    {
+        moved = (uint16_t)(moved + ((share_of(n, 1u) != share_of(n, 2u)) ? 1u : 0u));
+    }
+    TEST_ASSERT_GREATER_THAN_UINT16(64u, moved);
+    TEST_ASSERT_LESS_THAN_UINT16(192u, moved);
+}
+
+// Only routers that tie share the load: a router of a higher preference, or the one that is not suspect, takes
+// each destination.
+void test_routers_that_do_not_tie_share_nothing(void)
+{
+    two_routers(IDEMIP_ND6_REACHABLE, IDEMIP_ND6_STALE);
+    IDEMIP_ND6_IO(work_a)->router_args.prf = 1u;
+    rtr_set(work_a, g_addr_b, 1800u);
+    IDEMIP_ND6_IO(work_a)->router_args.prf = 0u;
+    for (uint16_t n = 0u; n < 64u; n++)
+    {
+        TEST_ASSERT_EQUAL_UINT8(1u, share_of(n, 0u));
+    }
+    two_routers(IDEMIP_ND6_STALE, IDEMIP_ND6_INCOMPLETE);
+    for (uint16_t n = 0u; n < 64u; n++)
+    {
+        TEST_ASSERT_EQUAL_UINT8(0u, share_of(n, 0u));
+    }
+}
+#endif
+
 // RFC 5942 sec 4 rule 4c: with an empty Default Router List and no other on-link information "the
 // host should send an ICMPv6 Destination Unreachable indication", which is an answer rather than a
 // condition to retry.

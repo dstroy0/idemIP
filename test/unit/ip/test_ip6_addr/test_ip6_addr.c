@@ -309,6 +309,26 @@ void test_sec2_7_transient_flag(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_SCOPE_SITE_LOCAL, IDEMIP_IP6_ADDR_IO(work_a)->scope);
 }
 
+// RFC 7371 sec 3: "Implementations MUST treat flag bits as separate bits." Each flag reads the same whatever the
+// others hold, X of ff1 and the four of ff2 also, and none of them moves the type or the scope.
+void test_rfc7371_each_flag_is_a_separate_bit(void)
+{
+    static const uint8_t each[4] = {IDEMIP_IP6_MCAST_FLAG_T, IDEMIP_IP6_MCAST_FLAG_P, IDEMIP_IP6_MCAST_FLAG_R,
+                                    IDEMIP_IP6_MCAST_FLAG_X};
+    Ip6Addr.clear(work_a);
+    for (uint16_t flags = 0u; flags < 16u; flags++)
+    {
+        a6(addr_a, (uint16_t)(0xFF05u | (flags << 4)), 0xF000u, 0, 0, 0, 0, 0, 0x0101u);
+        classify(work_a, addr_a);
+        for (size_t i = 0u; i < 4u; i++)
+        {
+            TEST_ASSERT_EQUAL_UINT8(flags & each[i], IDEMIP_IP6_ADDR_IO(work_a)->flags & each[i]);
+        }
+        TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_TYPE_MULTICAST, IDEMIP_IP6_ADDR_IO(work_a)->type);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_SCOPE_SITE_LOCAL, IDEMIP_IP6_ADDR_IO(work_a)->scope);
+    }
+}
+
 // A unicast address has no flgs nibble at all.
 void test_a_unicast_address_reports_no_multicast_flags(void)
 {

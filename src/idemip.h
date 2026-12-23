@@ -247,6 +247,7 @@
 #include "src/ip/ip6_addr.h"     // RFC 4291 sec 2, RFC 4007
 #include "src/ip/ip6_forward.h"  // RFC 8200 sec 3, RFC 4861 sec 8
 #include "src/ip/ip6_frag.h"     // RFC 8200 sec 4.5 fragmentation
+#include "src/ip/ip6_ident.h"    // RFC 7739 Identification
 #include "src/ip/ip6_reass.h"    // RFC 8200 sec 4.5 reassembly
 #include "src/ip/ip6_select.h"   // RFC 6724
 #include "src/ip/ipv6.h"         // RFC 8200 sec 3 header

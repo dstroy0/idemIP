@@ -23,7 +23,8 @@
  * Offset containing the offset of the fragment, in 8-octet units... The Identification value
  * generated for the original packet." The Identification arrives from the caller: sec 4.5 requires
  * it "be different than that of any other fragmented packet sent recently with the same Source
- * Address and Destination Address", which is a property of the sender and not of one split.
+ * Address and Destination Address", which is a property of the sender and not of one split. ip6_ident.h gives
+ * such a value.
  *
  * "Each complete fragment, except possibly the last ('rightmost') one, is an integer multiple of 8
  * octets long", and "Fragments must not be created that overlap with any other fragments created
@@ -35,8 +36,8 @@
 #ifndef IDEMIP_IP6_FRAG_H
 #define IDEMIP_IP6_FRAG_H
 
-#include "src/ip/ipv6.h"
 #include "src/common_defines.h"
+#include "src/ip/ipv6.h"
 #include "src/ip/ipv6_defines.h"
 
 #if IDEMIP_ENABLE_IPV6

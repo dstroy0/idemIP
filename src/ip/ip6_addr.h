@@ -94,11 +94,18 @@ EMBED_ENUM_BYTE(IdemIpIp6Type,
 #define IDEMIP_IP6_MCAST_FLAGS_MASK 0x0Fu
 #define IDEMIP_IP6_MCAST_SCOP_MASK 0x0Fu
 
-/** @brief sec 2.7: "flgs is a set of 4 flags: |0|R|P|T|". */
+/**
+ * @brief sec 2.7: "flgs is a set of 4 flags: |0|R|P|T|". RFC 7371 sec 4.2.1 names the field ff1, and its flags
+ *        |X|R|P|T|.
+ *
+ * RFC 7371 sec 3: "Implementations MUST treat flag bits as separate bits." So test one flag at a time, and
+ * never the value of the field. Its ff2 flags are the high nibble of the third octet. They have no meaning
+ * yet, and "MUST be ignored on receipt".
+ */
 #define IDEMIP_IP6_MCAST_FLAG_T 0x1u ///< 1 is "transient", 0 is "permanently-assigned"
 #define IDEMIP_IP6_MCAST_FLAG_P 0x2u ///< "The P flag's definition and usage can be found in [RFC3306]"
 #define IDEMIP_IP6_MCAST_FLAG_R 0x4u ///< "The R flag's definition and usage can be found in [RFC3956]"
-#define IDEMIP_IP6_MCAST_FLAG_RESERVED 0x8u ///< "The high-order flag is reserved, and must be initialized to 0"
+#define IDEMIP_IP6_MCAST_FLAG_X 0x8u ///< RFC 7371 sec 4.2.1: "X may be set to 0 or 1."
 
 /**
  * @brief The scope values RFC 4291 sec 2.7 lists for the scop field.
@@ -212,8 +219,7 @@ EMBED_INLINE IdemIpIp6Scope idemip_ip6_addr_scope_of(const uint8_t *addr, IdemIp
 {
     switch (type)
     {
-    case IDEMIP_IP6_TYPE_MULTICAST:
-    {
+    case IDEMIP_IP6_TYPE_MULTICAST: {
         // RFC 4291 sec 2.7: "Nodes should not originate a packet to a multicast address whose scop
         // field contains the reserved value F; if such a packet is sent or received, it must be
         // treated the same as packets destined to a global (scop E) multicast address."
@@ -238,7 +244,7 @@ EMBED_INLINE IdemIpIp6Scope idemip_ip6_addr_scope(const uint8_t *addr)
     return idemip_ip6_addr_scope_of(addr, idemip_ip6_addr_type(addr));
 }
 
-/** @brief The sec 2.7 flgs nibble of a multicast address, and zero for anything else. */
+/** @brief The sec 2.7 flgs nibble of a multicast address, RFC 7371's ff1, and zero for anything else. */
 EMBED_INLINE uint8_t idemip_ip6_addr_mcast_flags(const uint8_t *addr)
 {
     return (addr[0] == IDEMIP_IP6_MULTICAST_TAG)
@@ -486,7 +492,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_IP6_MCAST_FLAGS_MASK << IDEMIP_IP6_MCAST_FLAGS_SHIF
                         0xFFu,
                     "flgs and scop must fill the octet below the FF tag (RFC 4291 sec 2.7)");
 EMBED_STATIC_ASSERT((IDEMIP_IP6_MCAST_FLAG_T | IDEMIP_IP6_MCAST_FLAG_P | IDEMIP_IP6_MCAST_FLAG_R |
-                     IDEMIP_IP6_MCAST_FLAG_RESERVED) == IDEMIP_IP6_MCAST_FLAGS_MASK,
+                     IDEMIP_IP6_MCAST_FLAG_X) == IDEMIP_IP6_MCAST_FLAGS_MASK,
                     "the four sec 2.7 flags must fill flgs");
 
 // sec 2.5.6 and sec 2.5.7 share ten bits, differing in the tenth.

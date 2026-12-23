@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-173 documents.
+176 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -101,6 +101,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [4291](rfc4291.txt) | IP Version 6 Addressing Architecture |
 | [4302](rfc4302.txt) | IP Authentication Header |
 | [4303](rfc4303.txt) | IP Encapsulating Security Payload (ESP) |
+| [4311](rfc4311.txt) | IPv6 Host-to-Router Load Sharing |
 | [4343](rfc4343.txt) | Domain Name System (DNS) Case Insensitivity Clarification |
 | [4361](rfc4361.txt) | Node-specific Client Identifiers for Dynamic Host Configuration Protocol Version Four (DHCPv4) |
 | [4429](rfc4429.txt) | Optimistic Duplicate Address Detection (DAD) for IPv6 |
@@ -160,10 +161,12 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [7112](rfc7112.txt) | Implications of Oversized IPv6 Header Chains |
 | [7217](rfc7217.txt) | A Method for Generating Semantically Opaque Interface Identifiers with IPv6 Stateless Address Autoconfiguration (SLAAC) |
 | [7323](rfc7323.txt) | TCP Extensions for High Performance |
+| [7371](rfc7371.txt) | Updates to the IPv6 Multicast Addressing Architecture |
 | [7413](rfc7413.txt) | TCP Fast Open |
 | [7527](rfc7527.txt) | Enhanced Duplicate Address Detection |
 | [7550](rfc7550.txt) | Issues and Recommendations with Multiple Stateful DHCPv6 Options |
 | [7559](rfc7559.txt) | Packet-Loss Resiliency for Router Solicitations |
+| [7739](rfc7739.txt) | Security Implications of Predictable Fragment Identification Values |
 | [7766](rfc7766.txt) | DNS Transport over TCP - Implementation Requirements |
 | [8021](rfc8021.txt) | Generation of IPv6 Atomic Fragments Considered Harmful |
 | [8028](rfc8028.txt) | First-Hop Router Selection by Hosts in a Multi-Prefix Network |

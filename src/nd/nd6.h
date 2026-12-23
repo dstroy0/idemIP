@@ -187,6 +187,10 @@ typedef struct
  *                                hop for, IDEMIP_IP6_ADDR_LEN octets, or NULL when it has none yet. With
  *                                IDEMIP_ENABLE_ND6_SOURCE_ROUTER, a router that advertised a prefix
  *                                which holds it goes first. router_set does not read it.
+ * @var Nd6RouterArgs::share_key  a word that the caller draws at random once per boot, and gives router_select
+ *                                each time. With IDEMIP_ENABLE_ND6_LOAD_SHARING it is part of the hash that
+ *                                divides the destinations among equivalent routers. Zero also divides them, by
+ *                                a hash that a remote node can predict.
  */
 typedef struct
 {
@@ -196,6 +200,7 @@ typedef struct
     const uint8_t *src;
     uint16_t lifetime_s;
     uint8_t prf;
+    uint32_t share_key;
 } Nd6RouterArgs;
 
 /**
@@ -492,7 +497,9 @@ typedef struct
  *                              routers, and with no route at all it is ERR. With
  *                              IDEMIP_ENABLE_ND6_SOURCE_ROUTER and a source address, a route through a
  *                              router that advertised a prefix which holds the source goes before every
- *                              other route, by RFC 8028 sec 3.2.
+ *                              other route, by RFC 8028 sec 3.2. With IDEMIP_ENABLE_ND6_LOAD_SHARING and a
+ *                              destination, a hash of the destination divides the load among the routers that
+ *                              tie, by RFC 4311 sec 2.
  * @var Nd6Ns::router_prefix_set  record that a router advertised a prefix, from a Prefix Information
  *                              option of any L and A flags, at its Valid Lifetime (RFC 8028 sec 3.1).
  *                              A full table is BUSY, and a build without

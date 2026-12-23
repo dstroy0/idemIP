@@ -95,11 +95,14 @@ option(IDEMIP_ENABLE_DHCP6_PD "RFC 8415 prefix delegation" ON)
 option(IDEMIP_ENABLE_DHCP6_PD_EXCLUDE "RFC 6603 Prefix Exclude option" ON)
 option(IDEMIP_ENABLE_NAT64 "RFC 8781 and RFC 7050 NAT64 prefixes, with the RFC 6052 addresses" ON)
 option(IDEMIP_ENABLE_ND6_ROUTER "RFC 4861 sec 6.2 Router Advertisements of a router" ON)
+option(IDEMIP_ENABLE_ND6_LOAD_SHARING "RFC 4311 load sharing among equivalent routers" ON)
+option(IDEMIP_ENABLE_IP6_IDENT "RFC 7739 Identification source for IPv6 fragments" ON)
 set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA ND6_UNREACHABLE ND6_ENHANCED_DAD
                     ND6_SOURCE_ROUTER DHCP4_V6ONLY TCP_PRR IP4_IDENT ICMP_MULTIPART UDP_ZERO_CKSUM
                     TCP_EFF_MSS ND6_OPTIMISTIC_DAD TCP_RACK TCP_CUBIC TCP_HYSTART TCP_FASTOPEN DHCP4_RAPID_COMMIT
                     DHCP4_FQDN ND6_RA_FLAGS DHCP4_FORCERENEW DHCP6_PD
-                    DHCP6_PD_EXCLUDE NAT64 ND6_ROUTER)
+                    DHCP6_PD_EXCLUDE NAT64 ND6_ROUTER
+                    ND6_LOAD_SHARING IP6_IDENT)
 
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the
 # input does not set when. It is not a capability, because it parses no wire field. So it is not in
@@ -270,6 +273,11 @@ endif()
 # The NAT64 prefixes are those of an IPv6 interface.
 if(IDEMIP_ENABLE_NAT64 AND IDEMIP_ENABLE_IPV6)
     list(APPEND IDEMIP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/nd/nat64.c")
+endif()
+
+# The Identification of an IPv6 packet that the source fragments.
+if(IDEMIP_ENABLE_IP6_IDENT AND IDEMIP_ENABLE_IPV6)
+    list(APPEND IDEMIP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/ip/ip6_ident.c")
 endif()
 
 # The Router Advertisements that a router sends.

@@ -743,6 +743,17 @@ EMBED_STATIC_ASSERT(IDEMIP_ND6_BACKOFF_MULTIPLE >= 1u, "BACKOFF_MULTIPLE of 0 wo
 #define IDEMIP_ENABLE_ND6_SOURCE_ROUTER 1
 #endif
 /**
+ * @brief RFC 4311, load sharing among equivalent routers: 1 on, 0 off.
+ *
+ * sec 2: "When a host chooses from multiple equivalent routers, it SHOULD support choosing using some method that
+ * distributes load for different destinations among the equivalent routers rather than always choosing the same
+ * router". RFC 8504 sec 5.4 has it as a SHOULD also. With 0, the first equivalent router in the list takes each
+ * destination, and a REACHABLE router goes before one that is probably reachable.
+ */
+#ifndef IDEMIP_ENABLE_ND6_LOAD_SHARING
+#define IDEMIP_ENABLE_ND6_LOAD_SHARING 1
+#endif
+/**
  * @brief RFC 4861 sec 6.3.2: milliseconds between two draws of ReachableTime.
  *
  * "A new random value should be calculated when BaseReachableTime changes (due to Router
@@ -1624,6 +1635,17 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 
 /**
+ * @brief The RFC 7739 Identification source of src/ip/ip6_ident.h: 1 on, 0 off.
+ *
+ * RFC 8504 sec 5.1: "nodes SHOULD avoid using predictable Fragment Identification values in Fragment headers, as
+ * discussed in [RFC7739]." With 0, or with IDEMIP_ENABLE_IPV6 at 0, the module is absent, and the caller gives
+ * each packet that it fragments an Identification by that rule.
+ */
+#ifndef IDEMIP_ENABLE_IP6_IDENT
+#define IDEMIP_ENABLE_IP6_IDENT 1
+#endif
+
+/**
  * @brief The RFC 4884 length attribute on a received ICMP error message: 1 on, 0 off.
  *
  * With 1, src/icmp/icmp_ext.h splits each ICMPv4 Destination Unreachable, Time Exceeded and Parameter
@@ -2201,6 +2223,26 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 #define IDEMIP_IP6_FRAG_CTX_BYTES 128u
 #endif
 #define IDEMIP_IP6_FRAG_BORROW (IDEMIP_IP6_FRAG_CTX_BYTES)
+// --- ip6_ident: RFC 7739, ONE PER HOST ----------------------------------------------------------
+// Octets of the key, 128 bits as the AES key of NIST SP 800-38G FF1 has at the least.
+#ifndef IDEMIP_IP6_IDENT_SECRET_BYTES
+#define IDEMIP_IP6_IDENT_SECRET_BYTES 16u
+#endif
+// Spans the operand block and the context together: 16 and 28 octets on a target with 8-octet pointers.
+#ifndef IDEMIP_IP6_IDENT_CTX_BYTES
+#define IDEMIP_IP6_IDENT_CTX_BYTES 48u
+#endif
+// The input of one round: its number, a half of the value and the key, 1, 2 and 16 octets.
+#ifndef IDEMIP_IP6_IDENT_BLOCK_BYTES
+#define IDEMIP_IP6_IDENT_BLOCK_BYTES 32u
+#endif
+// The work region that sha256.h digests in, which ip6_ident.c asserts this holds.
+#ifndef IDEMIP_IP6_IDENT_HASH_BYTES
+#define IDEMIP_IP6_IDENT_HASH_BYTES 160u
+#endif
+#define IDEMIP_IP6_IDENT_BORROW                                                                                        \
+    (IDEMIP_ENABLE_IP6_IDENT *                                                                                         \
+     (IDEMIP_IP6_IDENT_CTX_BYTES + IDEMIP_IP6_IDENT_BLOCK_BYTES + IDEMIP_IP6_IDENT_HASH_BYTES))
 // --- ip6_forward: RFC 8200 sec 3, RFC 4861 sec 8 -------------------------------------------------
 // No table: an RFC 8200 sec 3 Hop Limit decision is a function of one packet and the route the caller
 // already looked up, so the borrow is the ip6_forward.h operand block and the mark clear leaves.
@@ -2895,7 +2937,7 @@ EMBED_STATIC_ASSERT((1u << IDEMIP_PMTU6_ENTRY_SHIFT) >= IDEMIP_ALIGN,
      IDEMIP_IP4_IDENT_BORROW + IDEMIP_IP6_FRAG_BORROW + IDEMIP_IP4_ADDR_BORROW + IDEMIP_IP6_ADDR_BORROW +              \
      IDEMIP_IP6_SELECT_BORROW + IDEMIP_PMTU4_BORROW + IDEMIP_VLAN_BORROW + IDEMIP_ETHIP6_BORROW + IDEMIP_DNS_BORROW +  \
      IDEMIP_TIMEOUTS_BORROW + IDEMIP_TICK_BORROW + IDEMIP_DISPATCH_BORROW + IDEMIP_STATS_BORROW + IDEMIP_IID_BORROW +  \
-     IDEMIP_FLOW6_BORROW)
+     IDEMIP_FLOW6_BORROW + IDEMIP_IP6_IDENT_BORROW)
 
 /**
  * @brief Every octet of .bss a full build takes, so the footprint is one number a reader can see.
@@ -2960,7 +3002,8 @@ EMBED_STATIC_ASSERT(
       IDEMIP_TCP_IN_CTX_BYTES | IDEMIP_TCP_OUT_CTX_BYTES | IDEMIP_TCP_ISN_CTX_BYTES | IDEMIP_DHCP4_CTX_BYTES |
       IDEMIP_DHCP6_CTX_BYTES | IDEMIP_DNS_CTX_BYTES | IDEMIP_TIMEOUTS_CTX_BYTES | IDEMIP_TICK_CTX_BYTES |
       IDEMIP_DISPATCH_CTX_BYTES | IDEMIP_STATS_CTX_BYTES | IDEMIP_IID_CTX_BYTES | IDEMIP_IID_BLOCK_BYTES |
-      IDEMIP_FLOW6_CTX_BYTES | IDEMIP_FLOW6_BLOCK_BYTES | IDEMIP_IP4_IDENT_CTX_BYTES) &
+      IDEMIP_FLOW6_CTX_BYTES | IDEMIP_FLOW6_BLOCK_BYTES | IDEMIP_IP4_IDENT_CTX_BYTES | IDEMIP_IP6_IDENT_CTX_BYTES |
+      IDEMIP_IP6_IDENT_BLOCK_BYTES) &
      (IDEMIP_ALIGN - 1u)) == 0u,
     "every IDEMIP_*_CTX_BYTES must be a multiple of IDEMIP_ALIGN: a table starts at the end of its context");
 

@@ -1944,20 +1944,73 @@ void idemip_nd6_route_set(uint8_t *work)
 typedef struct
 {
     uint32_t key;
+    uint32_t weight;
     uint8_t index;
     embed_bool route;
     embed_bool found;
 } Nd6Pick;
 
-// Takes a candidate when its key is above the one held. The first of two equal keys stays, so the
-// search keeps table order.
-static void nd6_pick(Nd6Pick *pick, uint32_t key, uint8_t index, embed_bool route)
+#if IDEMIP_ENABLE_ND6_LOAD_SHARING
+// RFC 4311 sec 2: a host that shares the load "SHOULD use a hash-based scheme that takes (at least) the
+// destination IP address into account". Each router has a weight for a destination, and the highest weight
+// takes it. So a router that goes moves only its own destinations, and the order of the lists has no effect.
+// sec 3 prefers a hash that is hard to predict, and share_key is what makes it so.
+#define ND6_SHARE_STEP 0x9E3779B1u  // odd, near 2^32 over the golden ratio
+#define ND6_SHARE_FINAL 0x85EBCA6Bu // odd, for the last mix
+static uint32_t nd6_share_mix(uint32_t hash, const uint8_t *addr)
 {
-    if (pick->found && key <= pick->key)
+    uint32_t mixed = hash;
+    for (size_t at = 0u; at < IDEMIP_IP6_ADDR_LEN; at += 4u)
+    {
+        mixed = (mixed ^ idemip_rd32(addr + at)) * ND6_SHARE_STEP;
+        mixed ^= mixed >> 15;
+    }
+    return mixed;
+}
+#endif
+
+static uint32_t nd6_share_weight(uint32_t share_key, const uint8_t *dst, const uint8_t *router)
+{
+#if IDEMIP_ENABLE_ND6_LOAD_SHARING
+    if (dst != NULL)
+    {
+        const uint32_t mixed = nd6_share_mix(nd6_share_mix(share_key, dst), router) * ND6_SHARE_FINAL;
+        return mixed ^ (mixed >> 13);
+    }
+#else
+    (void)share_key;
+    (void)dst;
+    (void)router;
+#endif
+    return 0u;
+}
+
+// The level that orders two routers for a destination. RFC 4861 sec 6.3.6 rule 1 has one class for "Routers that
+// are reachable or probably reachable". Without that, the first router in use stays REACHABLE and takes each
+// new destination, and the load never spreads.
+static uint8_t nd6_share_level(uint8_t level, const uint8_t *dst)
+{
+#if IDEMIP_ENABLE_ND6_LOAD_SHARING
+    if (dst != NULL && level == ND6_LEVEL_REACHABLE)
+    {
+        return ND6_LEVEL_PROBABLE;
+    }
+#else
+    (void)dst;
+#endif
+    return level;
+}
+
+// Takes a candidate when its key is above the one held, or the same with a higher weight. The first of two that
+// are equal in both stays, so the search keeps table order.
+static void nd6_pick(Nd6Pick *pick, uint32_t key, uint32_t weight, uint8_t index, embed_bool route)
+{
+    if (pick->found && (key < pick->key || (key == pick->key && weight <= pick->weight)))
     {
         return;
     }
     pick->key = key;
+    pick->weight = weight;
     pick->index = index;
     pick->route = route;
     pick->found = EMBED_TRUE;
@@ -1967,8 +2020,11 @@ static void nd6_pick(Nd6Pick *pick, uint32_t key, uint8_t index, embed_bool rout
 // two picks: the routes to a reachable router, and the routes to one that is not. The best reachable
 // one wins. The best unreachable one is the router that sec 3.5 probes, when it ranks above the
 // winner. RFC 8028 sec 3.2 ranks a router that advertised the prefix of the source above the rest.
-static void nd6_route_search(uint8_t *work, const uint8_t *dst, const uint8_t *src, Nd6Pick *live, Nd6Pick *dead)
+static void nd6_route_search(uint8_t *work, Nd6Pick *live, Nd6Pick *dead)
 {
+    const uint8_t *const dst = ND6_IO(work)->router_args.dst;
+    const uint8_t *const src = ND6_IO(work)->router_args.src;
+    const uint32_t share_key = ND6_IO(work)->router_args.share_key;
     for (uint8_t i = 0u; i < ND6_ROUTERS; i++)
     {
         const Nd6Router *r = ND6_ROUTER_AT(work, i);
@@ -1976,10 +2032,10 @@ static void nd6_route_search(uint8_t *work, const uint8_t *dst, const uint8_t *s
         {
             continue;
         }
-        const uint8_t level = nd6_router_level(work, r->addr);
+        const uint8_t level = nd6_share_level(nd6_router_level(work, r->addr), dst);
         const embed_bool advertised = nd6_router_advertised(work, r->addr, src);
-        nd6_pick((level != ND6_LEVEL_SUSPECT) ? live : dead, nd6_route_key(advertised, 0u, r->rank, level), i,
-                 EMBED_FALSE);
+        nd6_pick((level != ND6_LEVEL_SUSPECT) ? live : dead, nd6_route_key(advertised, 0u, r->rank, level),
+                 nd6_share_weight(share_key, dst, r->addr), i, EMBED_FALSE);
     }
     if (dst == NULL)
     {
@@ -1992,10 +2048,10 @@ static void nd6_route_search(uint8_t *work, const uint8_t *dst, const uint8_t *s
         {
             continue;
         }
-        const uint8_t level = nd6_router_level(work, rt->router);
+        const uint8_t level = nd6_share_level(nd6_router_level(work, rt->router), dst);
         const embed_bool advertised = nd6_router_advertised(work, rt->router, src);
         nd6_pick((level != ND6_LEVEL_SUSPECT) ? live : dead, nd6_route_key(advertised, rt->prefix_len, rt->rank, level),
-                 i, EMBED_TRUE);
+                 nd6_share_weight(share_key, dst, rt->router), i, EMBED_TRUE);
     }
 }
 
@@ -2062,7 +2118,7 @@ void idemip_nd6_router_select(uint8_t *work)
     Nd6Pick live = {0};
     Nd6Pick dead = {0};
     const uint8_t *src = io->router_args.src;
-    nd6_route_search(work, io->router_args.dst, src, &live, &dead);
+    nd6_route_search(work, &live, &dead);
     Nd6Pick pick = live;
     if (!pick.found && dead.found && dead.route)
     {
