@@ -310,10 +310,11 @@ static embed_bool tcp_in_fastopen_len_ok(uint8_t len)
 
 // RFC 9293 sec 3.1's header and sec 3.2's options, read where they lie. The checksum covers the
 // pseudo-header of sec 3.1 over IPv4 and of RFC 8200 sec 8.1 over IPv6, and RFC 1071 sec 1 makes a
-// span that already carries its checksum sum to all ones, so the verify is that sum against zero.
-// SEG.LEN is the data octets "counting SYN and FIN" (sec 3.4). RFC 7323 sec 2.3: "The window field
-// (SEG.WND) in the header of every incoming segment, with the exception of <SYN> segments, MUST be
-// left-shifted by Snd.Wind.Shift bits."
+// span that already carries its checksum sum to all ones, so the verify is that sum against zero. RFC 9293 sec 3.1:
+// "the receiver MUST check it (MUST-3)". The walk takes the options of each segment (MUST-5), and End of Option List,
+// No Operation and Maximum Segment Size are the three that MUST-4 names. SEG.LEN is the data octets "counting SYN and
+// FIN" (sec 3.4). RFC 7323 sec 2.3: "The window field (SEG.WND) in the header of every incoming segment, with the
+// exception of <SYN> segments, MUST be left-shifted by Snd.Wind.Shift bits."
 void idemip_tcp_in_parse(uint8_t *work)
 {
     if (!work)
@@ -1244,7 +1245,8 @@ static embed_bool tcp_in_check_ack(TcpInIo *io)
 
 // RFC 9293 sec 3.10.7.4 sixth, the URG bit. sec 3.1 makes the Urgent Pointer "a positive offset from
 // the sequence number in this segment", so the sequence number it names is SEG.SEQ+SEG.UP and
-// "RCV.UP <- max(RCV.UP,SEG.UP)" is a comparison in that space.
+// "RCV.UP <- max(RCV.UP,SEG.UP)" is a comparison in that space. The pointer names "the octet following the urgent data"
+// (sec 3.8.5 MUST-30, MUST-62), so RCV.UP - RCV.NXT is the urgent data that is left, of any length (MUST-31).
 static void tcp_in_check_urg(TcpInIo *io)
 {
     if ((io->seg.flags & IDEMIP_TCP_URG) == 0u)

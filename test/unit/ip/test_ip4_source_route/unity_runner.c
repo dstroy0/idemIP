@@ -34,6 +34,7 @@ extern void test_the_route_of_the_application_goes_first(void);
 extern void test_an_active_connection_takes_no_route_of_the_peer(void);
 extern void test_a_route_that_no_connection_can_have_is_refused(void);
 extern void test_a_reply_with_no_connection_has_the_return_route(void);
+extern void test_a_connection_opens_past_the_options_that_tcp_does_not_know(void);
 extern void test_a_route_that_goes_on_gets_source_route_failed(void);
 extern void test_a_bad_route_is_dropped(void);
 extern void test_an_echo_reply_has_the_return_route(void);
@@ -119,10 +120,11 @@ int main(void)
   run_test(test_an_active_connection_takes_no_route_of_the_peer, "test_an_active_connection_takes_no_route_of_the_peer", 655);
   run_test(test_a_route_that_no_connection_can_have_is_refused, "test_a_route_that_no_connection_can_have_is_refused", 668);
   run_test(test_a_reply_with_no_connection_has_the_return_route, "test_a_reply_with_no_connection_has_the_return_route", 690);
-  run_test(test_a_route_that_goes_on_gets_source_route_failed, "test_a_route_that_goes_on_gets_source_route_failed", 718);
-  run_test(test_a_bad_route_is_dropped, "test_a_bad_route_is_dropped", 748);
-  run_test(test_an_echo_reply_has_the_return_route, "test_an_echo_reply_has_the_return_route", 766);
-  run_test(test_an_error_about_a_routed_segment_finds_its_connection, "test_an_error_about_a_routed_segment_finds_its_connection", 798);
+  run_test(test_a_connection_opens_past_the_options_that_tcp_does_not_know, "test_a_connection_opens_past_the_options_that_tcp_does_not_know", 709);
+  run_test(test_a_route_that_goes_on_gets_source_route_failed, "test_a_route_that_goes_on_gets_source_route_failed", 738);
+  run_test(test_a_bad_route_is_dropped, "test_a_bad_route_is_dropped", 768);
+  run_test(test_an_echo_reply_has_the_return_route, "test_an_echo_reply_has_the_return_route", 786);
+  run_test(test_an_error_about_a_routed_segment_finds_its_connection, "test_an_error_about_a_routed_segment_finds_its_connection", 818);
 
   return UNITY_END();
 }

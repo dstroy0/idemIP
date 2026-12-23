@@ -468,7 +468,8 @@ void test_the_window_field_is_shifted_on_every_segment_but_a_syn(void)
 
 // RFC 9293 sec 3.1 defines the Acknowledgment Number as what the field holds "If the ACK control bit
 // is set", and the Urgent Pointer as "only to be interpreted in segments with the URG control bit
-// set", so a segment carrying neither sends zeros.
+// set", so a segment carrying neither sends zeros. With URG, the pointer goes out as the caller gave it, which is the
+// octet after the urgent data (sec 3.8.5 MUST-62).
 void test_the_acknowledgment_and_urgent_fields_go_out_zero_without_their_bits(void)
 {
     aim_build(work_a, 100u, 999u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
@@ -551,6 +552,50 @@ void test_the_usable_window_is_the_offered_window_less_what_is_in_flight(void)
     TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.usable);
 }
 
+// RFC 9293 sec 3.8.6 MUST-34: "a sending TCP peer MUST be robust against window shrinking", which can make the usable
+// window negative. SHLD-15: "the sender SHOULD NOT send new data". The window here ends inside the flight, at
+// its first octet and at its last one, and no rule of sec 3.8.6.2.1 sends, the override of rule (4) included.
+void test_a_window_that_shrinks_into_the_flight_lets_no_new_data_out(void)
+{
+    static const uint32_t windows[] = {1u, 536u, 1999u, 2000u};
+    for (size_t i = 0u; i < sizeof windows / sizeof windows[0]; i++)
+    {
+        conn(work_a, 0xFFFFFC00u, 0xFFFFFC00u + 2000u, windows[i]);
+        IO(work_a)->ctl.max_snd_wnd = 4000u;
+        IO(work_a)->send_args.eff_snd_mss = 536u;
+        IO(work_a)->send_args.queued = 4000u;
+        IO(work_a)->send_args.push = EMBED_TRUE;
+        IO(work_a)->send_args.nodelay = EMBED_TRUE;
+        IO(work_a)->send_args.force = EMBED_TRUE;
+        TcpOut.send(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+        TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.usable);
+        TEST_ASSERT_FALSE(IO(work_a)->res.send_now);
+        TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->res.send_len);
+    }
+    // One octet past the flight is usable again.
+    IO(work_a)->vars.snd_wnd = 2001u;
+    TcpOut.send(work_a);
+    TEST_ASSERT_EQUAL_UINT32(1u, IO(work_a)->res.usable);
+    TEST_ASSERT_EQUAL_UINT32(1u, IO(work_a)->res.send_len);
+}
+
+// RFC 9293 sec 3.1 MUST-1: "The window size MUST be treated as an unsigned number". 65535 is negative in 16 bits, and
+// the shift of 14 from RFC 7323 sec 2.3 gives the largest window of all.
+void test_the_largest_windows_are_not_negative(void)
+{
+    static const uint32_t windows[] = {0x8000u, 0xFFFFu, (uint32_t)0xFFFFu << 14};
+    for (size_t i = 0u; i < sizeof windows / sizeof windows[0]; i++)
+    {
+        conn(work_a, 0xFFFFFF00u, 0xFFFFFF00u, windows[i]);
+        IO(work_a)->send_args.eff_snd_mss = 536u;
+        IO(work_a)->send_args.queued = 0x7FFFFFFFu;
+        TcpOut.send(work_a);
+        TEST_ASSERT_EQUAL_UINT32(windows[i], IO(work_a)->res.usable);
+        TEST_ASSERT_TRUE(IO(work_a)->res.send_now);
+    }
+}
+
 // Rule (1): "if a maximum-sized segment can be sent, i.e., if: min(D,U) >= Eff.snd.MSS". Nagle does
 // not gate this one, so it fires with data still unacknowledged.
 void test_rule_1_sends_a_maximum_sized_segment_even_with_data_unacknowledged(void)
@@ -577,7 +622,8 @@ void test_nagle_holds_a_short_pushed_segment_while_data_is_unacknowledged(void)
     TcpOut.send(work_a);
     TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.send_now, "Nagle buffers short data while SND.NXT > SND.UNA");
 
-    // With nothing outstanding, rule (2) fires: "PUSHed and D <= U".
+    // With nothing outstanding, rule (2) fires: "PUSHed and D <= U". So pushed data does not wait without end (RFC 9293
+    // sec 3.9.1.2 MUST-60).
     conn(work_a, 1400u, 1400u, 4000u);
     IO(work_a)->send_args.eff_snd_mss = 536u;
     IO(work_a)->send_args.queued = 20u;
@@ -827,7 +873,7 @@ void test_the_timeout_doubles_the_rto_and_restarts_from_the_doubled_value(void)
 // RFC 9293 sec 3.8.3 (c): "When the number of transmissions of the same segment reaches a threshold
 // R2 greater than R1, close the connection." Clause (a) lets R2 be "a count of retransmissions". (b):
 // "When the number of transmissions of the same segment reaches or exceeds threshold R1, pass negative
-// advice ... to the IP layer".
+// advice ... to the IP layer". The procedure is MUST-20, and MUST-22 has it for a SYN.
 void test_the_retransmission_count_reaching_r1_and_then_r2_asks_for_advice_and_then_to_close(void)
 {
     conn(work_a, 0u, 0u, 0u);

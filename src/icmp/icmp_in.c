@@ -223,7 +223,8 @@ static void icmp_in_error_arrived(IcmpInIo *io, const uint8_t *msg, size_t msg_l
 {
     // RFC 6633 sec 3: "If a Source Quench message is received, the IP layer MAY silently discard it",
     // and sec 8: "Hosts, security gateways, and firewalls MUST silently discard received ICMP Source
-    // Quench packets". Every transport discards it too, so the IP layer does it once.
+    // Quench packets". Every transport discards it too, TCP by RFC 9293 sec 3.9.2.2 MUST-55, so the IP layer does it
+    // once.
     if (io->type == (uint8_t)IDEMIP_ICMP_SOURCE_QUENCH)
     {
         io->act |= IDEMIP_ICMP_IN_ACT_DISCARD;

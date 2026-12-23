@@ -118,7 +118,8 @@ EMBED_ENUM_BYTE(
  *
  * @var IdemIpTcpVars::snd_una SND.UNA, "send unacknowledged"
  * @var IdemIpTcpVars::snd_nxt SND.NXT, "send next"
- * @var IdemIpTcpVars::snd_wnd SND.WND, "send window"
+ * @var IdemIpTcpVars::snd_wnd SND.WND, "send window". RFC 9293 sec 3.1: "The window size MUST be treated as an unsigned
+ *                             number" (MUST-1), in 32 bits here and in RCV.WND (REC-1)
  * @var IdemIpTcpVars::snd_up  SND.UP, "send urgent pointer"
  * @var IdemIpTcpVars::snd_wl1 SND.WL1, "segment sequence number used for last window update"
  * @var IdemIpTcpVars::snd_wl2 SND.WL2, "segment acknowledgment number used for last window update"
@@ -761,7 +762,8 @@ typedef struct
  *                            specify the Differentiated Services field for segments that are sent on
  *                            a connection". The RFC 791 sec 3.1 Type of Service octet, the RFC 8200
  *                            sec 3 Traffic Class over IPv6.
- * @var TcpPcbOptArgs::ttl    RFC 791 sec 3.1 Time to Live, the RFC 8200 sec 3 Hop Limit over IPv6
+ * @var TcpPcbOptArgs::ttl    RFC 791 sec 3.1 Time to Live, the RFC 8200 sec 3 Hop Limit over IPv6. RFC
+ *                            9293 sec 3.9.2: it "MUST be configurable (MUST-49)"
  * @var TcpPcbOptArgs::r2     RFC 9293 sec 3.8.3 MUST-21: "An application MUST be able to set the
  *                            value for R2 for a particular connection." Zero is clause (d)'s
  *                            "infinity". Clause (c) puts R2 above R1, so 1 to IDEMIP_TCP_R1 is ERR.
@@ -1288,7 +1290,11 @@ typedef struct
  * @var TcpPcbNs::bind          set that TCB's local address and port, reporting the port it settled
  *                              on in @ref TcpPcbIo::port. IDEMIP_TCP_PCB_PORT_ANY draws from RFC
  *                              6335 sec 6's Dynamic Ports. sec 3.9.1.1 (MUST-45) fixes the local
- *                              socket once a segment has passed, so a TCB past CLOSED is ERR.
+ *                              socket once a segment has passed, so a TCB past CLOSED is ERR. The
+ *                              address can come from the application (sec 3.9.1.1 MUST-43). Without
+ *                              one, an active OPEN asks the IP layer for it before the SYN (MUST-44):
+ *                              Ip6Select.source_select for IPv6, and for IPv4 the address of the
+ *                              interface that Ip4Route.lookup reports.
  * @var TcpPcbNs::connect       set that TCB's remote address and port, completing the four-tuple.
  *                              A remote port of IDEMIP_TCP_PCB_PORT_ANY is sec 3.10.1's "error:
  *                              remote socket unspecified" and is ERR; a pair another open TCB

@@ -777,7 +777,8 @@ void test_a_call_on_a_tcb_that_is_not_open_is_refused(void)
 // --- bind and connect --------------------------------------------------------
 
 // The local half of what RFC 9293 sec 3.3.1 lists in the TCB, "the local and remote IP addresses and
-// port numbers", which sec 3.10.1's OPEN fills in.
+// port numbers", which sec 3.10.1's OPEN fills in. Sec 3.9.1.1 MUST-43 has the application
+// give the local address.
 void test_bind_sets_the_local_half_of_the_four_tuple(void)
 {
     TcpPcb.clear(work_a);
@@ -1395,7 +1396,7 @@ void test_opt_sets_the_diffserv_field_and_the_r2_thresholds(void)
     TcpPcb.load(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0xB8u, IO(work_a)->info.tos, "MUST-48's Diffserv field is settable");
-    TEST_ASSERT_EQUAL_UINT8(32u, IO(work_a)->info.ttl);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(32u, IO(work_a)->info.ttl, "MUST-49's Time to Live is settable");
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(20u, IO(work_a)->ctl.r2, "MUST-21's R2 is settable per connection");
     TEST_ASSERT_EQUAL_UINT8(10u, IO(work_a)->ctl.r2_syn);
 

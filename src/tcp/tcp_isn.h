@@ -39,7 +39,7 @@ EMBED_BEGIN_DECLS
  * @brief Ticks of RFC 6528 sec 3's M in one millisecond.
  *
  * "M is the 4 microsecond timer", and the caller's clock counts milliseconds, so M advances 250 per
- * millisecond.
+ * millisecond. RFC 9293 sec 3.4.1 has this clock as MUST-8 and the expression as SHLD-1.
  */
 #define IDEMIP_TCP_ISN_TICKS_PER_MS 250u
 

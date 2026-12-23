@@ -11,7 +11,8 @@
  * arithmetic on one connection's RFC 9293 sec 3.3.1 variables and control state, which arrive in the
  * operand block and go back out of it: the sec 3.8.6.2.1 sender's algorithm with the sec 3.7.4 Nagle
  * condition, the RFC 6298 retransmission timer, and the RFC 5681 congestion window with RFC 3465
- * byte counting.
+ * byte counting. RFC 9293 sec 3.1 has the checksum as MUST-2, and its sec 3.8.2 has slow start, congestion
+ * avoidance and the backoff of the RTO as MUST-19.
  *
  * Nothing here claims a transmit buffer, sends a segment, or reaches a TCB table. A caller loads the
  * TCB through @ref TcpPcbNs::load, calls one entry, and stores what came back.
@@ -57,7 +58,9 @@ EMBED_BEGIN_DECLS
  * @var TcpOutBuildArgs::tsecr       RFC 7323 sec 3.2 TSecr
  * @var TcpOutBuildArgs::cap         octets @ref TcpOutBuildArgs::buf holds
  * @var TcpOutBuildArgs::len         data octets
- * @var TcpOutBuildArgs::up          the Urgent Pointer field, significant only with URG
+ * @var TcpOutBuildArgs::up          the Urgent Pointer field, significant only with URG. RFC 9293 sec 3.8.5 MUST-62:
+ *                                   it "MUST point to the sequence number of the octet following the urgent data",
+ *                                   so it is the octets from SEG.SEQ to that one
  * @var TcpOutBuildArgs::mss         the kind 2 option's value
  * @var TcpOutBuildArgs::local_port  the Source Port
  * @var TcpOutBuildArgs::remote_port the Destination Port
@@ -111,7 +114,9 @@ typedef struct
  * @var TcpOutSendArgs::queued      D, "the amount of data queued in the sending TCP endpoint but not
  *                                  yet sent"
  * @var TcpOutSendArgs::eff_snd_mss Eff.snd.MSS, the largest segment this connection may send
- * @var TcpOutSendArgs::push        "the data is pushed"
+ * @var TcpOutSendArgs::push        "the data is pushed". A caller that gives its users no PUSH flag sets this for all
+ *                                  data, so that none waits for more (RFC 9293 sec 3.9.1.2 MUST-60), and sets PSH in
+ *                                  the last segment of the queue (MUST-61)
  * @var TcpOutSendArgs::nodelay     the Nagle algorithm is off on this connection, which sec 3.7.4
  *                                  (MUST-17) requires be possible
  * @var TcpOutSendArgs::force       "or if the override timeout occurs", rule (4). The caller sets it after a

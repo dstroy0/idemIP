@@ -37,6 +37,9 @@ EMBED_BEGIN_DECLS
 // ---------------------------------------------------------------------------
 // One bit per action RFC 9293 sec 3.10.7 names. A caller acts on the set and nothing else: the
 // entries here send no segment, signal no user, and free no queue.
+//
+// CLOSING is a FIN and RESET is a reset, so the application can hear "whether it closed normally or was aborted" (RFC
+// 9293 sec 3.6 MUST-12).
 
 #define IDEMIP_TCP_IN_ACT_ACK (1u << 0)         ///< send @ref TcpInReply, an acknowledgment
 #define IDEMIP_TCP_IN_ACT_RST (1u << 1)         ///< send @ref TcpInReply, a reset (sec 3.5.2)

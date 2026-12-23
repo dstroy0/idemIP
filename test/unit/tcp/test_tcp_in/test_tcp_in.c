@@ -255,6 +255,36 @@ void test_parse_reads_the_section_3_1_header_fields(void)
     TEST_ASSERT_EQUAL_UINT16((uint16_t)IDEMIP_TCP_HDR_LEN, IO(work_a)->opts.hdr_len);
 }
 
+// RFC 9293 sec 3.2 MUST-64: "receivers MUST be prepared to process options even if they do not begin on a word
+// boundary". The three options start at each of the four places in a word, and a parse reads the same values.
+void test_parse_reads_options_that_begin_at_each_octet_of_a_word(void)
+{
+    static const uint8_t options[] = {2u,    4u, 0x05u, 0xB4u, 8u, 10u, 0x11u, 0x22u, 0x33u,
+                                      0x44u, 0u, 0u,    0u,    0u, 3u,  3u,    7u};
+    for (uint16_t shift = 0u; shift < 4u; shift++)
+    {
+        uint8_t area[24];
+        for (uint16_t i = 0u; i < sizeof area; i++)
+        {
+            area[i] = (i < shift) ? (uint8_t)IDEMIP_TCP_OPT_NOP : (uint8_t)IDEMIP_TCP_OPT_END;
+        }
+        for (uint16_t i = 0u; i < sizeof options; i++)
+        {
+            area[shift + i] = options[i];
+        }
+        TcpIn.clear(work_a);
+        const uint16_t total = wire(100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 4096u, area, (uint16_t)sizeof area, NULL, 0u);
+        aim_parse(work_a, total, 0u);
+        TcpIn.parse(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+        TEST_ASSERT_EQUAL_UINT16(1460u, IO(work_a)->opts.mss);
+        TEST_ASSERT_EQUAL_HEX32(0x11223344u, IO(work_a)->opts.tsval);
+        TEST_ASSERT_EQUAL_UINT8(7u, IO(work_a)->opts.ws);
+        TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_IN_OPT_MSS | IDEMIP_TCP_IN_OPT_TS | IDEMIP_TCP_IN_OPT_WS,
+                                IO(work_a)->opts.present);
+    }
+}
+
 // RFC 9293 sec 3.4: "SEG.LEN = the number of octets occupied by the data in the segment (counting SYN
 // and FIN)".
 void test_parse_counts_the_syn_and_fin_in_seg_len(void)
@@ -281,7 +311,7 @@ void test_parse_counts_the_syn_and_fin_in_seg_len(void)
 }
 
 // RFC 9293 sec 3.1: "The checksum field is the 16-bit ones' complement of the ones' complement sum of
-// all 16-bit words in the header and text." One flipped bit and the segment is not read.
+// all 16-bit words in the header and text." One flipped bit and the segment is not read (MUST-3).
 void test_parse_refuses_a_segment_whose_checksum_does_not_check_out(void)
 {
     TcpIn.clear(work_a);

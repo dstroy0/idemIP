@@ -703,6 +703,26 @@ void test_a_reply_with_no_connection_has_the_return_route(void)
 #endif
 }
 
+// RFC 9293 sec 3.9.2 MUST-50: "a TCP implementation MUST ignore options that it does not understand". The options are
+// the Router Alert of RFC 2113, the Stream Identifier that RFC 1122 sec 3.2.1.8 (b) has a host ignore, and a type that
+// no document has.
+void test_a_connection_opens_past_the_options_that_tcp_does_not_know(void)
+{
+    static const uint8_t types[] = {IDEMIP_IP4_OPT_RA, 136u, 0x5Eu};
+    for (uint16_t i = 0u; i < sizeof types; i++)
+    {
+        mmgr_buf_zero(g_options, sizeof g_options);
+        g_options[0] = types[i];
+        g_options[1] = 4u;
+        g_options_len = 4u;
+        segment(SHUT_PORT, PEER_ISS, 0u, IDEMIP_TCP_SYN);
+        TEST_ASSERT_TRUE((io()->reply.flags & IDEMIP_TCP_RST) != 0u);
+    }
+    segment(LISTEN_PORT, PEER_ISS, 0u, IDEMIP_TCP_SYN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, io()->pcb_kind);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, io()->reply.flags);
+}
+
 static void expect_drop(IdemIpDispatchDrop why, IdemIpStatsCounter id, uint32_t count)
 {
     TEST_ASSERT_EQUAL_INT(why, io()->drop);

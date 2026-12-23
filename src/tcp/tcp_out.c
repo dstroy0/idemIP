@@ -798,6 +798,9 @@ void idemip_tcp_out_build(uint8_t *work)
 // of data sent but not acknowledged." sec 3.7.4: "In all cases, sending data is also subject to the
 // limitation imposed by the slow start algorithm", and RFC 5681 sec 3.1: "The minimum of cwnd and
 // rwnd governs data transmission", so U is held down to what cwnd leaves outstanding.
+//
+// The four rules are the "SWS avoidance algorithm in the sender" of RFC 9293 sec 3.8.6.2.1 MUST-38. A peer that shrinks
+// its window can make U negative (sec 3.8.6 MUST-34). U is then zero, and no new data goes (SHLD-15).
 void idemip_tcp_out_send(uint8_t *work)
 {
     if (!work)
@@ -1002,7 +1005,8 @@ void idemip_tcp_out_rtt(uint8_t *work)
     }
     // sec 3: "TCP MUST use Karn's algorithm [KP87] for taking RTT samples. That is, RTT samples MUST
     // NOT be made using segments that were retransmitted." A nonzero backoff is the retransmission
-    // that made this ACK ambiguous; rtx_stop and rtx_restart clear it, so the next sample is taken.
+    // that made this ACK ambiguous; rtx_stop and rtx_restart clear it, so the next sample is taken. RFC 9293 sec 3.8.1
+    // has the algorithm as MUST-18.
     if (io->ctl.backoff != 0u)
     {
         io->status = IDEMIP_OK;
@@ -1384,8 +1388,9 @@ void idemip_tcp_out_rtx_expire(uint8_t *work)
         io->ctl.backoff++;
     }
     tcp_out_pmtu_lost(io, EMBED_TRUE);
-    // RFC 9293 sec 3.8.3 (b), with R1 as a count of retransmissions. RFC 4821 sec 7.7 takes the same
-    // threshold: "For TCP, this occurs when the R1 timeout threshold described by [RFC1122] expires."
+    // RFC 9293 sec 3.8.3 (b), with R1 as a count of retransmissions. The procedure "MUST be used to handle excessive
+    // retransmissions of data segments (MUST-20)", and a SYN comes through here too (MUST-22). RFC 4821 sec 7.7 takes
+    // the same threshold: "For TCP, this occurs when the R1 timeout threshold described by [RFC1122] expires."
     if (io->ctl.nrtx >= (uint8_t)IDEMIP_TCP_R1)
     {
         io->res.r1 = EMBED_TRUE;
