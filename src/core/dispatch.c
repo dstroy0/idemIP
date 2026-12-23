@@ -709,6 +709,26 @@ static void d_tcp_store(uint8_t *work, uint16_t pcb)
     TcpPcb.store(ctx->tcp_pcb);
 }
 
+// RFC 1213 sec 6.8, the connections that end early. @p from is the state ahead of the segment or the ICMP error, and
+// tcp_in has the state after it. tcpAttemptFails counts SYN-SENT and SYN-RECEIVED to CLOSED, and SYN-RECEIVED to
+// LISTEN. tcpEstabResets counts ESTABLISHED and CLOSE-WAIT to CLOSED.
+static void d_tcp_ended(uint8_t *work, IdemIpTcpState from)
+{
+    const IdemIpTcpState to = IDEMIP_TCP_IN_IO(D_CTX(work)->tcp_in)->state;
+    if (to != IDEMIP_TCP_STATE_CLOSED && to != IDEMIP_TCP_STATE_LISTEN)
+    {
+        return;
+    }
+    if (from == IDEMIP_TCP_STATE_SYN_SENT || from == IDEMIP_TCP_STATE_SYN_RECEIVED)
+    {
+        d_bump(work, IDEMIP_STAT_TCP_ATTEMPT_FAILS);
+    }
+    else if (from == IDEMIP_TCP_STATE_ESTABLISHED || from == IDEMIP_TCP_STATE_CLOSE_WAIT)
+    {
+        d_bump(work, IDEMIP_STAT_TCP_ESTAB_RESETS);
+    }
+}
+
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
 // RFC 9293 sec 3.9.2.1 MUST-53: the return route of a segment goes to the TCB, which holds the rules for it.
 static void d_tcp_route(uint8_t *work, uint16_t pcb)
@@ -878,6 +898,8 @@ static embed_bool d_tcp_recycle(uint8_t *work, uint16_t listener)
     }
     tp->pcb_args.index = oldest;
     TcpPcb.close(ctx->tcp_pcb);
+    // RFC 1213 sec 6.8 tcpAttemptFails: SYN-RECEIVED to CLOSED. The caller cannot count a TCB that it does not see go.
+    d_bump(work, IDEMIP_STAT_TCP_ATTEMPT_FAILS);
     return tp->status == IDEMIP_OK;
 }
 
@@ -1053,7 +1075,7 @@ static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *local_ip, const u
     d_tcp_store(work, pcb);
     tp->pcb_args.index = pcb;
     TcpPcb.load(ctx->tcp_pcb);
-    // RFC 1213 sec 6.5 tcpPassiveOpens: "The number of times TCP connections have made a direct transition to the
+    // RFC 1213 sec 6.8 tcpPassiveOpens: "The number of times TCP connections have made a direct transition to the
     // SYN-RCVD state from the LISTEN state". The cookie makes that transition at this segment.
     d_bump(work, IDEMIP_STAT_TCP_PASSIVE_OPENS);
     *opened = pcb;
@@ -1285,7 +1307,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         d_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND, IDEMIP_STAT_IF_COUNT);
         return;
     }
-    // RFC 1213 sec 6.5 tcpInSegs: "The total number of segments received, including those received in
+    // RFC 1213 sec 6.8 tcpInSegs: "The total number of segments received, including those received in
     // error", so it is counted before any of the error paths.
     d_bump(work, IDEMIP_STAT_TCP_IN_SEGS);
     if (io->payload_len < IDEMIP_TCP_HDR_LEN)
@@ -1419,7 +1441,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         io->tcp_act = ti->res.act;
         io->reply = ti->reply;
         io->act |= IDEMIP_DISPATCH_ACT_TCP;
-        // RFC 1213 sec 6.5 tcpOutRsts: "The number of TCP segments sent containing the RST flag."
+        // RFC 1213 sec 6.8 tcpOutRsts: "The number of TCP segments sent containing the RST flag."
         if ((ti->res.act & IDEMIP_TCP_IN_ACT_RST) != 0u)
         {
             d_bump(work, IDEMIP_STAT_TCP_OUT_RSTS);
@@ -1511,7 +1533,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         io->tcp_act = ti->res.act;
         io->reply = ti->reply;
         io->act |= IDEMIP_DISPATCH_ACT_TCP;
-        // RFC 1213 sec 6.5 tcpOutRsts: "The number of TCP segments sent containing the RST flag."
+        // RFC 1213 sec 6.8 tcpOutRsts: "The number of TCP segments sent containing the RST flag."
         if ((ti->res.act & IDEMIP_TCP_IN_ACT_RST) != 0u)
         {
             d_bump(work, IDEMIP_STAT_TCP_OUT_RSTS);
@@ -1543,7 +1565,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         if (tp->status != IDEMIP_OK)
         {
             // No TCB is free. The SYN gets a SYN,ACK with a cookie (RFC 4987 sec 3.6), and leaves no state.
-            // RFC 1213 sec 6.5 tcpAttemptFails counts only "a direct transition to the CLOSED state
+            // RFC 1213 sec 6.8 tcpAttemptFails counts only "a direct transition to the CLOSED state
             // from either the SYN-SENT state or the SYN-RCVD state, plus ... to the LISTEN state from
             // the SYN-RCVD state". No TCB exists here, so no connection transitioned anywhere.
             d_tcp_cookie_reply(work, seg, local_ip, remote_ip, ip_version);
@@ -1597,7 +1619,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
 #endif
         io->pcb_kind = IDEMIP_DISPATCH_PCB_TCP;
         io->pcb = pcb;
-        // RFC 1213 sec 6.5 tcpPassiveOpens: "The number of times TCP connections have made a direct
+        // RFC 1213 sec 6.8 tcpPassiveOpens: "The number of times TCP connections have made a direct
         // transition to the SYN-RCVD state from the LISTEN state", which is this segment alone.
         d_bump(work, IDEMIP_STAT_TCP_PASSIVE_OPENS);
         d_delivered(work, a->frame);
@@ -1620,6 +1642,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     const uint32_t expected = tp->vars.rcv_nxt;
 #endif
+    const IdemIpTcpState from = tp->state;
     d_tcp_load_in(work, tp->info.listener, a->now_ms);
     if (ti->state == IDEMIP_TCP_STATE_SYN_SENT)
     {
@@ -1662,6 +1685,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         d_bump(work, IDEMIP_STAT_TCP_OUT_RSTS);
     }
     d_tcp_store(work, pcb);
+    d_tcp_ended(work, from);
     d_tcp_reply(work, pcb);
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     // SHLD-24: a different route in a later segment takes the place of the earlier one. A forged segment could turn the
@@ -1735,6 +1759,7 @@ static void d_tcp_icmp(uint8_t *work, const DispatchQuote *quote)
         io->tcp_act = IDEMIP_TCP_IN_IO(ctx->tcp_in)->res.act;
         io->act |= IDEMIP_DISPATCH_ACT_TCP;
         d_tcp_store(work, pcb);
+        d_tcp_ended(work, args.state);
     }
 }
 

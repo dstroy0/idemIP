@@ -56,6 +56,14 @@ static DispatchIo *io(void)
     return IDEMIP_DISPATCH_IO(work);
 }
 
+static uint32_t ctr(IdemIpStatsCounter id)
+{
+    IDEMIP_STATS_IO(stats_mem)->ctr_args.id = id;
+    Stats.read(stats_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_STATS_IO(stats_mem)->status);
+    return IDEMIP_STATS_IO(stats_mem)->value;
+}
+
 static TcpPcbIo *tcb(void)
 {
     return IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
@@ -376,6 +384,24 @@ void test_a_hard_error_ends_an_opening_connection(void)
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_TCP_IN_ACT_RESET | IDEMIP_TCP_IN_ACT_FLUSH | IDEMIP_TCP_IN_ACT_DELETE,
                             io()->tcp_act);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, state_of(pcb));
+    // RFC 1213 sec 6.8: SYN-SENT to CLOSED is a tcpAttemptFails.
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS));
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_TCP_ESTAB_RESETS));
+}
+
+// RFC 9293 SHLD-26 as written, in a build that sets IDEMIP_TCP_ICMP_HARD_ABORTS: the error ends an open connection, and
+// RFC 1213 sec 6.8 has ESTABLISHED to CLOSED as a tcpEstabResets.
+void test_a_hard_error_that_ends_an_open_connection_is_counted(void)
+{
+    if (IDEMIP_TCP_ICMP_HARD_ABORTS == 0)
+    {
+        TEST_IGNORE_MESSAGE("this build has a hard error as a soft one in a synchronized state");
+    }
+    const uint16_t pcb = connection(4u, IDEMIP_TCP_STATE_ESTABLISHED);
+    error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, UNA, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, state_of(pcb));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_ESTAB_RESETS));
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS));
 }
 
 // The same error about an open connection is a soft one, and one with a number that is not in flight does nothing.

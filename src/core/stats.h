@@ -52,6 +52,10 @@
  * was that way throughout, IPv4 and the interface included. Run tools/dev_env/counters.py, which
  * computes the set from the source, holds the reason for each, and fails when the set moves.
  *
+ * tcpAttemptFails and tcpEstabResets have two writers. Dispatch counts the connections that a segment or an ICMP error
+ * ends, and the half-open ones that it recycles. The caller counts the ones that it ends itself, as an ABORT or the R2
+ * of RFC 9293 sec 3.8.3 does.
+ *
  * Five out counters are not on it, because this library builds those messages itself and no caller
  * could count them without re-parsing what dispatch just handed back: tcpOutRsts for the resets
  * dispatch sends, and icmpOutMsgs and icmpOutEchoReps with their two RFC 2466 twins for the echo
@@ -213,7 +217,8 @@ typedef struct
 // count is even. Rounded, because what follows it is a context an entry addresses as a struct.
 #define IDEMIP_STATS_OFF_CTX                                                                                           \
     IDEMIP_ROUND_UP(IDEMIP_STATS_OFF_CTR + ((size_t)IDEMIP_STAT_COUNT << IDEMIP_STATS_CTR_SHIFT), IDEMIP_ALIGN)
-#define IDEMIP_STATS_OFF_IF IDEMIP_STATS_CTX_BYTES ///< IDEMIP_NETIF_COUNT entries, 1 << IDEMIP_STATS_IF_ENTRY_SHIFT each
+#define IDEMIP_STATS_OFF_IF                                                                                            \
+    IDEMIP_STATS_CTX_BYTES ///< IDEMIP_NETIF_COUNT entries, 1 << IDEMIP_STATS_IF_ENTRY_SHIFT each
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_STATS_IO(w) ((StatsIo *)(void *)((w) + IDEMIP_STATS_OFF_IO))

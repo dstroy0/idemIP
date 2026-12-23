@@ -447,6 +447,10 @@ void test_a_reset_of_the_new_connection_returns_it_to_time_wait(void)
     TEST_ASSERT_TRUE(io()->tcp_act & IDEMIP_TCP_IN_ACT_FLUSH);
     TEST_ASSERT_FALSE(io()->tcp_act & (IDEMIP_TCP_IN_ACT_LISTEN | IDEMIP_TCP_IN_ACT_DELETE));
     TEST_ASSERT_EQUAL_UINT16(old, pcb);
+    // RFC 1213 sec 6.8 tcpAttemptFails has CLOSED and LISTEN only, so SYN-RECEIVED to TIME-WAIT is not one.
+    IDEMIP_STATS_IO(stats_mem)->ctr_args.id = IDEMIP_STAT_TCP_ATTEMPT_FAILS;
+    Stats.read(stats_mem);
+    TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_STATS_IO(stats_mem)->value);
     expect_old(pcb);
     TEST_ASSERT_EQUAL_HEX32(OLD_SND, tcb()->vars.snd_una);
     TEST_ASSERT_EQUAL_UINT32(OLD_RCV, tcb()->vars.rcv_up);

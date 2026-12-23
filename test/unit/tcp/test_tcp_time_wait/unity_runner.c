@@ -102,14 +102,14 @@ int main(void)
   run_test(test_a_connection_without_timestamps_goes_by_its_sequence_number, "test_a_connection_without_timestamps_goes_by_its_sequence_number", 409);
   run_test(test_a_syn_without_the_option_at_a_listener_with_timestamps, "test_a_syn_without_the_option_at_a_listener_with_timestamps", 420);
   run_test(test_a_reset_of_the_new_connection_returns_it_to_time_wait, "test_a_reset_of_the_new_connection_returns_it_to_time_wait", 433);
-  run_test(test_a_syn_in_the_window_of_the_new_connection_returns_it_to_time_wait, "test_a_syn_in_the_window_of_the_new_connection_returns_it_to_time_wait", 469);
-  run_test(test_other_segments_and_states_open_nothing, "test_other_segments_and_states_open_nothing", 482);
-  run_test(test_a_full_backlog_leaves_the_old_connection, "test_a_full_backlog_leaves_the_old_connection", 507);
-  run_test(test_a_held_segment_keeps_the_old_connection, "test_a_held_segment_keeps_the_old_connection", 525);
-  run_test(test_a_syn_that_dispatch_drops_leaves_the_old_connection, "test_a_syn_that_dispatch_drops_leaves_the_old_connection", 537);
-  run_test(test_a_first_connection_took_the_place_of_none, "test_a_first_connection_took_the_place_of_none", 548);
+  run_test(test_a_syn_in_the_window_of_the_new_connection_returns_it_to_time_wait, "test_a_syn_in_the_window_of_the_new_connection_returns_it_to_time_wait", 473);
+  run_test(test_other_segments_and_states_open_nothing, "test_other_segments_and_states_open_nothing", 486);
+  run_test(test_a_full_backlog_leaves_the_old_connection, "test_a_full_backlog_leaves_the_old_connection", 511);
+  run_test(test_a_held_segment_keeps_the_old_connection, "test_a_held_segment_keeps_the_old_connection", 529);
+  run_test(test_a_syn_that_dispatch_drops_leaves_the_old_connection, "test_a_syn_that_dispatch_drops_leaves_the_old_connection", 541);
+  run_test(test_a_first_connection_took_the_place_of_none, "test_a_first_connection_took_the_place_of_none", 552);
 #if (IDEMIP_ENABLE_TCP_AO)
-  run_test(test_a_connection_with_tcp_ao_stays_in_time_wait, "test_a_connection_with_tcp_ao_stays_in_time_wait", 564);
+  run_test(test_a_connection_with_tcp_ao_stays_in_time_wait, "test_a_connection_with_tcp_ao_stays_in_time_wait", 568);
 #endif
 
   return UNITY_END();

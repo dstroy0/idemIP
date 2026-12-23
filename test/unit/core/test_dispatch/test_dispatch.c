@@ -4176,7 +4176,7 @@ static uint32_t expect_a_cookie(uint32_t opens, uint32_t rsts)
 // and half-open connection at once. With none left the SYN takes nothing. It gets a SYN,ACK whose ISS
 // is a cookie (RFC 4987 sec 3.6), and the ACK of the peer brings the cookie back.
 //
-// tcpAttemptFails stays where it was. RFC 1213 sec 6.5 counts there "the number of times TCP
+// tcpAttemptFails stays where it was. RFC 1213 sec 6.8 counts there "the number of times TCP
 // connections have made a direct transition to the CLOSED state from either the SYN-SENT state or the
 // SYN-RCVD state, plus the number of times TCP connections have made a direct transition to the
 // LISTEN state from the SYN-RCVD state" - and no TCB existed here to transition anywhere.
@@ -4380,6 +4380,8 @@ void test_a_cookie_ack_with_no_free_control_block_recycles_the_oldest_of_any_lis
     tp->pcb_args.index = earliest;
     TcpPcb.load(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, tp->status, "the oldest TCB of the full backlog stayed");
+    // RFC 1213 sec 6.8 tcpAttemptFails: the two TCBs went from SYN-RECEIVED to CLOSED, and only dispatch sees it.
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(2u, ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS), "a recycled TCB is a failed attempt");
 }
 
 // A listen again on 5001 with a backlog of 1 finds two half-open TCBs of the first listen. The ACK of a cookie
@@ -4411,7 +4413,7 @@ void test_a_cookie_ack_past_a_backlog_smaller_than_its_half_open_connections_dro
 }
 
 // The second check: an ACK-bearing segment at a listener draws "<SEQ=SEG.ACK><CTL=RST>" and returns,
-// creating nothing. RFC 1213 sec 6.5 tcpPassiveOpens counts "the number of times TCP connections have
+// creating nothing. RFC 1213 sec 6.8 tcpPassiveOpens counts "the number of times TCP connections have
 // made a direct transition to the SYN-RCVD state from the LISTEN state", which this is not, and
 // tcpOutRsts counts "The number of TCP segments sent containing the RST flag", which this is.
 void test_a_bare_ack_at_a_listener_resets_without_a_passive_open(void)
@@ -4440,7 +4442,7 @@ void test_a_syn_at_a_listener_is_the_one_passive_open(void)
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS));
 }
 
-// RFC 1213 sec 6.5 tcpOutRsts: "The number of TCP segments sent containing the RST flag." RFC 9293
+// RFC 1213 sec 6.8 tcpOutRsts: "The number of TCP segments sent containing the RST flag." RFC 9293
 // sec 3.10.7.1: "An incoming segment not containing a RST causes a RST to be sent in response."
 void test_a_reset_sent_for_a_segment_with_no_tcb_is_counted(void)
 {
@@ -4450,7 +4452,7 @@ void test_a_reset_sent_for_a_segment_with_no_tcb_is_counted(void)
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_OUT_RSTS));
 }
 
-// RFC 1213 sec 6.5 tcpInSegs: "The total number of segments received, including those received in
+// RFC 1213 sec 6.8 tcpInSegs: "The total number of segments received, including those received in
 // error." A payload shorter than the fixed header is one of those.
 void test_tcp_in_segs_counts_a_segment_shorter_than_the_header(void)
 {
@@ -4724,6 +4726,117 @@ void test_a_segment_for_a_pcb_in_closed_answers_with_a_reset(void)
 
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(rsts + 1u, ctr(IDEMIP_STAT_TCP_OUT_RSTS),
                                      "a segment to a CLOSED TCB is answered with a reset, and it is counted");
+}
+
+// --- RFC 1213 sec 6.8, the connections that end early ------------------------------------------------------------
+
+// An active connection in @p state, one step of RFC 9293 sec 3.3.2 at a time, with one octet in flight. @return its
+// index.
+static uint16_t connection_in(IdemIpTcpState state, uint16_t remote_port)
+{
+    static const IdemIpTcpState before[] = {
+        [IDEMIP_TCP_STATE_SYN_RECEIVED] = IDEMIP_TCP_STATE_SYN_SENT,
+        [IDEMIP_TCP_STATE_ESTABLISHED] = IDEMIP_TCP_STATE_SYN_RECEIVED,
+        [IDEMIP_TCP_STATE_FIN_WAIT_1] = IDEMIP_TCP_STATE_ESTABLISHED,
+        [IDEMIP_TCP_STATE_FIN_WAIT_2] = IDEMIP_TCP_STATE_FIN_WAIT_1,
+        [IDEMIP_TCP_STATE_CLOSE_WAIT] = IDEMIP_TCP_STATE_ESTABLISHED,
+        [IDEMIP_TCP_STATE_CLOSING] = IDEMIP_TCP_STATE_FIN_WAIT_1,
+        [IDEMIP_TCP_STATE_LAST_ACK] = IDEMIP_TCP_STATE_CLOSE_WAIT,
+        [IDEMIP_TCP_STATE_TIME_WAIT] = IDEMIP_TCP_STATE_CLOSING,
+    };
+    IdemIpTcpState steps[IDEMIP_TCP_STATE_TIME_WAIT];
+    size_t count = 0u;
+    for (IdemIpTcpState at = state; at != IDEMIP_TCP_STATE_SYN_SENT; at = before[at])
+    {
+        steps[count++] = at;
+    }
+    const uint16_t pcb = active_open(5001u, remote_port);
+    to_syn_sent(pcb);
+    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    tp->pcb_args.index = pcb;
+    TcpPcb.load(tcp_pcb_mem);
+    tp->vars.iss = 1000u;
+    tp->vars.snd_una = 1000u;
+    tp->vars.snd_nxt = 1001u;
+    tp->vars.rcv_nxt = 300u;
+    tp->vars.rcv_wnd = 4096u;
+    TcpPcb.store(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    while (count != 0u)
+    {
+        tp->state = steps[--count];
+        TcpPcb.store(tcp_pcb_mem);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, tp->status, "sec 3.3.2 has no such step");
+    }
+    return pcb;
+}
+
+// RFC 1213 sec 6.8 tcpAttemptFails counts "a direct transition to the CLOSED state from either the SYN-SENT state or
+// the SYN-RCVD state", and tcpEstabResets "a direct transition to the CLOSED state from either the ESTABLISHED state or
+// the CLOSE-WAIT state". The reset of the peer makes the transition in each state, and the other states count nowhere.
+void test_a_reset_counts_by_the_state_that_it_ends(void)
+{
+    static const struct
+    {
+        IdemIpTcpState state;
+        uint32_t fails;
+        uint32_t resets;
+    } cases[] = {
+        {IDEMIP_TCP_STATE_SYN_SENT, 1u, 0u},    {IDEMIP_TCP_STATE_SYN_RECEIVED, 1u, 0u},
+        {IDEMIP_TCP_STATE_ESTABLISHED, 0u, 1u}, {IDEMIP_TCP_STATE_FIN_WAIT_1, 0u, 0u},
+        {IDEMIP_TCP_STATE_FIN_WAIT_2, 0u, 0u},  {IDEMIP_TCP_STATE_CLOSE_WAIT, 0u, 1u},
+        {IDEMIP_TCP_STATE_CLOSING, 0u, 0u},     {IDEMIP_TCP_STATE_LAST_ACK, 0u, 0u},
+        {IDEMIP_TCP_STATE_TIME_WAIT, 0u, 0u},
+    };
+    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    {
+        const uint16_t port = (uint16_t)(6000u + i);
+        const uint16_t pcb = connection_in(cases[i].state, port);
+        const uint32_t fails = ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS);
+        const uint32_t resets = ctr(IDEMIP_STAT_TCP_ESTAB_RESETS);
+        const size_t end = build_tcp4(g_frame, port, 5001u, 300u, 1001u, IDEMIP_TCP_RST | IDEMIP_TCP_ACK, 0u);
+        input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        tp->pcb_args.index = pcb;
+        TcpPcb.load(tcp_pcb_mem);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_TCP_STATE_CLOSED, tp->state, "the reset did not end the connection");
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(fails + cases[i].fails, ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS), "tcpAttemptFails");
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(resets + cases[i].resets, ctr(IDEMIP_STAT_TCP_ESTAB_RESETS), "tcpEstabResets");
+        tp->pcb_args.index = pcb;
+        TcpPcb.close(tcp_pcb_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    }
+}
+
+// The second half of tcpAttemptFails: "a direct transition to the LISTEN state from the SYN-RCVD state". A reset at
+// RCV.NXT makes it, and so does a SYN in the window. A reset that draws the challenge of RFC 5961 sec 3.2 ends nothing.
+void test_a_passive_connection_that_goes_back_to_listen_is_a_failed_attempt(void)
+{
+    listen_on(5001u);
+    (void)half_open(5000u, 5001u);
+    input(work_a, build_tcp4(g_frame, 5000u, 5001u, 102u, 0u, (uint8_t)IDEMIP_TCP_RST, 0u), 0u,
+          IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS), "a challenge ended the connection");
+    input(work_a, build_tcp4(g_frame, 5000u, 5001u, 101u, 0u, (uint8_t)IDEMIP_TCP_RST, 0u), 0u,
+          IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_LISTEN) != 0u);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS));
+    (void)half_open(5002u, 5001u);
+    input(work_a, build_tcp4(g_frame, 5002u, 5001u, 101u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u), 0u,
+          IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_LISTEN) != 0u);
+    TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS));
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_TCP_ESTAB_RESETS));
+}
+
+// A connection that closes in order is no reset: the ACK of the FIN takes LAST-ACK to CLOSED.
+void test_an_orderly_close_counts_no_reset(void)
+{
+    (void)connection_in(IDEMIP_TCP_STATE_LAST_ACK, 5000u);
+    input(work_a, build_tcp4(g_frame, 5000u, 5001u, 300u, 1001u, IDEMIP_TCP_ACK, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_DELETE) != 0u);
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_TCP_ESTAB_RESETS));
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS));
 }
 
 // --- RFC 5925, the TCP Authentication Option ---------------------------------
@@ -6008,7 +6121,7 @@ void test_a_ce_mark_in_the_ipv6_traffic_class_starts_the_echo(void)
 // The report is DROP_SHORT rather than DROP_CKSUM: sec 3.1's checksum and the Data Offset are both
 // read by TcpIn.parse, which refuses on either without saying which, so this path has one answer for
 // a header it could not take. tcpInErrs is what separates it from a frame that reached no binding -
-// RFC 1213 sec 6.5: "the total number of segments received in error (e.g., bad TCP checksums)".
+// RFC 1213 sec 6.8: "the total number of segments received in error (e.g., bad TCP checksums)".
 void test_a_tcp_segment_over_ipv6_with_a_bad_checksum_reaches_no_connection(void)
 {
     listen_on6(5001u);

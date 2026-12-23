@@ -21,6 +21,7 @@ extern void tearDown(void);
 extern void test_each_error_has_the_verdict_of_its_class(void);
 extern void test_an_error_about_no_octet_in_flight_does_nothing(void);
 extern void test_a_hard_error_ends_an_opening_connection(void);
+extern void test_a_hard_error_that_ends_an_open_connection_is_counted(void);
 extern void test_a_hard_error_does_not_end_an_open_connection(void);
 extern void test_a_quote_with_no_connection_has_no_verdict(void);
 extern void test_without_the_tcp_borrows_there_is_no_verdict(void);
@@ -89,15 +90,16 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/tcp/test_tcp_icmp/test_tcp_icmp.c");
-  run_test(test_each_error_has_the_verdict_of_its_class, "test_each_error_has_the_verdict_of_its_class", 151);
-  run_test(test_an_error_about_no_octet_in_flight_does_nothing, "test_an_error_about_no_octet_in_flight_does_nothing", 206);
-  run_test(test_a_hard_error_ends_an_opening_connection, "test_a_hard_error_ends_an_opening_connection", 368);
-  run_test(test_a_hard_error_does_not_end_an_open_connection, "test_a_hard_error_does_not_end_an_open_connection", 382);
-  run_test(test_a_quote_with_no_connection_has_no_verdict, "test_a_quote_with_no_connection_has_no_verdict", 401);
-  run_test(test_without_the_tcp_borrows_there_is_no_verdict, "test_without_the_tcp_borrows_there_is_no_verdict", 431);
-  run_test(test_an_icmpv6_error_finds_its_connection, "test_an_icmpv6_error_finds_its_connection", 444);
+  run_test(test_each_error_has_the_verdict_of_its_class, "test_each_error_has_the_verdict_of_its_class", 159);
+  run_test(test_an_error_about_no_octet_in_flight_does_nothing, "test_an_error_about_no_octet_in_flight_does_nothing", 214);
+  run_test(test_a_hard_error_ends_an_opening_connection, "test_a_hard_error_ends_an_opening_connection", 376);
+  run_test(test_a_hard_error_that_ends_an_open_connection_is_counted, "test_a_hard_error_that_ends_an_open_connection_is_counted", 394);
+  run_test(test_a_hard_error_does_not_end_an_open_connection, "test_a_hard_error_does_not_end_an_open_connection", 408);
+  run_test(test_a_quote_with_no_connection_has_no_verdict, "test_a_quote_with_no_connection_has_no_verdict", 427);
+  run_test(test_without_the_tcp_borrows_there_is_no_verdict, "test_without_the_tcp_borrows_there_is_no_verdict", 457);
+  run_test(test_an_icmpv6_error_finds_its_connection, "test_an_icmpv6_error_finds_its_connection", 470);
 #if (IDEMIP_ENABLE_TCP_AO)
-  run_test(test_a_connection_with_tcp_ao_ignores_a_hard_error, "test_a_connection_with_tcp_ao_ignores_a_hard_error", 464);
+  run_test(test_a_connection_with_tcp_ao_ignores_a_hard_error, "test_a_connection_with_tcp_ao_ignores_a_hard_error", 490);
 #endif
 
   return UNITY_END();
