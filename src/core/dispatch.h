@@ -27,6 +27,7 @@
 #include "src/core/stats.h"
 #include "src/ethernet/vlan.h"
 #include "src/ethernet/vlan_defines.h"
+#include "src/icmp/icmp_probe.h"
 #include "src/netif/dma.h"
 #include "src/netif/loopif.h"
 #include "src/netif/netif.h"
@@ -137,6 +138,14 @@ EMBED_BEGIN_DECLS
  * left where they are: each answers one specific segment and aggregating it would lose it.
  */
 #define IDEMIP_DISPATCH_ACT_ACK_OWED (1u << 8)
+
+/**
+ * @brief The reply of an IDEMIP_DISPATCH_ACT_SEND is an ICMP Extended Echo Reply.
+ *
+ * RFC 8335 sec 4 has its IP header: a TTL or Hop Limit of 255, the DiffServ codepoint CS0, and in IPv4 "Don't Fragment
+ * (DF) flag is 1". Its addresses are the ones of the request, the other way round.
+ */
+#define IDEMIP_DISPATCH_ACT_PROBE (1u << 9)
 
 /**
  * @brief Why a frame went no further, and which counter took it.
@@ -252,6 +261,8 @@ EMBED_ENUM_BYTE(IdemIpDispatchPcb,
  * @var DispatchBindArgs::icmp6_in the RFC 4443 receiver
  * @var DispatchBindArgs::mld6     the RFC 2710 group table
  * @var DispatchBindArgs::raw_pcb  the RFC 1122 sec 3.2 raw bindings
+ * @var DispatchBindArgs::icmp_probe the RFC 8335 proxy node, with IDEMIP_ENABLE_ICMP_PROBE. Without it, an Extended
+ *                                 Echo message is one of an unknown type.
  * @var DispatchBindArgs::udp_pcb  the RFC 768 bindings
  * @var DispatchBindArgs::udplite  the RFC 3828 partial-coverage checksum, which reads the Checksum
  *                                 Coverage a protocol 136 datagram carries where RFC 768 carries a
@@ -285,6 +296,9 @@ typedef struct
 #endif
 #if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
     uint8_t *raw_pcb;
+#if IDEMIP_ENABLE_ICMP_PROBE
+    uint8_t *icmp_probe;
+#endif
 #endif
 #if IDEMIP_ENABLE_UDP
     uint8_t *udp_pcb;

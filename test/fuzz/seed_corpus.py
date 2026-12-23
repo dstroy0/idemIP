@@ -124,6 +124,14 @@ def tcp(flags, payload=b"", seq=0x10000000, ack=0, sport=EPHEMERAL, dport=TCP_PO
     return head[:16] + struct.pack("!H", ck) + head[18:] + options + payload
 
 
+def accurate(segment, ace, src=REMOTE_IP4, dst=LOCAL_IP4):
+    """The segment with the three flags of RFC 9768 sec 3.1, AE as their high bit, and its checksum made again."""
+    flags = (segment[13] & 0x3F) | ((ace & 3) << 6)
+    head = segment[:12] + bytes([(segment[12] & 0xF0) | (ace >> 2), flags]) + segment[14:16] + b"\0\0" + segment[18:]
+    ck = ones_complement(pseudo4(src, dst, 6, len(head)) + head)
+    return head[:16] + struct.pack("!H", ck) + head[18:]
+
+
 def timestamps(tsval, tsecr=0):
     """RFC 7323 sec 3.2's option behind two NOPs, which align it."""
     return bytes([1, 1, 8, 10]) + struct.pack("!II", tsval, tsecr)
@@ -153,6 +161,12 @@ def icmp6(type_, code, body, src=REMOTE_IP6, dst=LOCAL_IP6):
     head = struct.pack("!BBH", type_, code, 0)
     ck = ones_complement(pseudo6(src, dst, len(head) + len(body), 58) + head + body)
     return head[:2] + struct.pack("!H", ck) + body
+
+
+def probe_object(c_type, payload):
+    """RFC 8335 sec 2.1: the Interface Identification Object behind the RFC 4884 sec 7 extension header."""
+    ext = b"\x20\x00\x00\x00" + struct.pack("!HBB", 4 + len(payload), 3, c_type) + payload
+    return ext[:2] + struct.pack("!H", ones_complement(ext)) + ext[4:]
 
 
 def solicited_node(addr):
@@ -235,6 +249,14 @@ def seeds():
                      eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4) + ip4(6, tcp(0x10, b"hello", seq=0x10000001)),
                      eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4) + ip4(6, tcp(0x11, seq=0x10000006))),
               "RFC 9293 sec 3.10.7.4: the segments after the SYN, which reach the arrival machine"))
+    option = b"\xac\x0b\x00\x00\x01\x00\x00\x00\x00\x00\x01\x00"
+    s.append(("tcp_accecn",
+              record(eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4) + ip4(6, accurate(syn, 7)),
+                     eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4) + ip4(6, accurate(syn, 3)),
+                     eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4) + ip4(6, accurate(syn, 7)),
+                     eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4)
+                     + ip4(6, accurate(tcp(0x10, b"hello", seq=0x10000001, options=option), 5))),
+              "RFC 9768 sec 3.1.5: a SYN for AccECN, one for Classic ECN that resets it, and data with the option"))
     s.append(("tcp_rst", record(eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4) + ip4(6, tcp(0x04))),
               "RFC 9293 sec 3.10.7.1: a RST at a listener, which creates no control block"))
 
@@ -332,6 +354,22 @@ def seeds():
               "RFC 9868 sec 11.4: two fragments of one datagram, which has an option of its own"))
     s.append(("udp_unsafe", record(link + ip4(17, udp_surplus(bytes([192, 4, 0, 0]), b"x"))),
               "RFC 9868 sec 12: an UNSAFE option outside a fragment, whose datagram gives no user data"))
+
+    # --- RFC 8335, the state of an interface ----------------------------------
+    link = eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4)
+    link6 = eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV6)
+    arp = eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_ARP) + arp_rep
+    s.append(("ip4_probe_name", record(link + ip4(1, icmp4(42, 0, 0x00010101, probe_object(1, b"eth0")))),
+              "RFC 8335 sec 2: an Extended Echo Request by name, with the L-bit"))
+    s.append(("ip4_probe_index", record(link + ip4(1, icmp4(42, 0, 0x00010101, probe_object(2, b"\0\0\0\1")))),
+              "RFC 8335 sec 2.1: the same by index"))
+    s.append(("ip4_probe_neighbor",
+              record(arp, link + ip4(1, icmp4(42, 0, 0x00010100, probe_object(3, b"\0\1\4\0" + REMOTE_IP4)))),
+              "RFC 8335 sec 4.1: a query for a neighbor in the ARP table, without the L-bit"))
+    s.append(("ip6_probe_address",
+              record(link6 + ip6(58, icmp6(160, 0, struct.pack("!I", 0x00010101)
+                                           + probe_object(3, b"\0\2\x10\0" + LOCAL_IP6)))),
+              "RFC 8335 sec 2: the ICMPv6 request by address"))
 
     # --- the short ones the first checks turn away ---------------------------
     s.append(("runt", record(b"\x01\x02\x03"),

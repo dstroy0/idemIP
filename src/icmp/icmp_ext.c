@@ -10,7 +10,7 @@
 
 #include "src/icmp/icmp_ext.h"
 
-#if IDEMIP_ENABLE_ICMP_MULTIPART && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
+#if (IDEMIP_ENABLE_ICMP_MULTIPART || IDEMIP_ENABLE_ICMP_PROBE) && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
 
 EMBED_BEGIN_DECLS
 
@@ -18,7 +18,7 @@ EMBED_BEGIN_DECLS
 // more objects." The header carries Version 2, and its Checksum holds unless it is zero: "An all-zero
 // value means that no checksum was transmitted." Each object Length counts "the object header and
 // object payload", and the objects end where the structure ends.
-static embed_bool icmp_ext_structure_ok(const uint8_t *ext, size_t ext_len)
+embed_bool idemip_icmp_ext_valid(const uint8_t *ext, size_t ext_len)
 {
     if (ext_len < (size_t)IDEMIP_ICMP_EXT_HDR_LEN + IDEMIP_ICMP_EXT_OBJ_HDR_LEN)
     {
@@ -73,7 +73,7 @@ IdemIpIcmpExtSplit idemip_icmp_ext_split(const uint8_t *body, size_t body_len, s
     }
     const size_t ext_len = body_len - field_len;
     if (ext_len != 0u &&
-        (field_len < (size_t)IDEMIP_ICMP_EXT_QUOTE_MIN || !icmp_ext_structure_ok(body + field_len, ext_len)))
+        (field_len < (size_t)IDEMIP_ICMP_EXT_QUOTE_MIN || !idemip_icmp_ext_valid(body + field_len, ext_len)))
     {
         return split;
     }
@@ -85,4 +85,4 @@ IdemIpIcmpExtSplit idemip_icmp_ext_split(const uint8_t *body, size_t body_len, s
 
 EMBED_END_DECLS
 
-#endif // IDEMIP_ENABLE_ICMP_MULTIPART && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
+#endif // (IDEMIP_ENABLE_ICMP_MULTIPART || IDEMIP_ENABLE_ICMP_PROBE) && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)

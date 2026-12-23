@@ -23,7 +23,7 @@
 
 #include "src/checksum.h"
 
-#if IDEMIP_ENABLE_ICMP_MULTIPART && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
+#if (IDEMIP_ENABLE_ICMP_MULTIPART || IDEMIP_ENABLE_ICMP_PROBE) && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
 
 EMBED_BEGIN_DECLS
 
@@ -43,7 +43,9 @@ EMBED_BEGIN_DECLS
 
 /** @brief RFC 4884 sec 8, Figure 7: Length, Class-Num and C-Type. */
 #define IDEMIP_ICMP_EXT_OBJ_HDR_LEN 4u
-#define IDEMIP_ICMP_EXT_OBJ_UNIT 4u ///< "Each extension object contains one or more 32-bit words"
+#define IDEMIP_ICMP_EXT_OBJ_OFF_CLASS 2u ///< the 8-bit Class-Num
+#define IDEMIP_ICMP_EXT_OBJ_OFF_CTYPE 3u ///< the 8-bit C-Type
+#define IDEMIP_ICMP_EXT_OBJ_UNIT 4u      ///< "Each extension object contains one or more 32-bit words"
 
 /**
  * @brief Where an extendable error message ends its "original datagram" field.
@@ -66,8 +68,9 @@ typedef struct
 typedef struct
 {
     IdemIpIcmpExtSplit (*split)(const uint8_t *body, size_t body_len, size_t field_len);
+    embed_bool (*valid)(const uint8_t *ext, size_t ext_len);
 } IcmpExtNs;
-EMBED_TABLE_LAYOUT(IcmpExtNs, split);
+EMBED_TABLE_LAYOUT(IcmpExtNs, split, valid);
 
 /** @name The entries the table points at.
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is
@@ -84,14 +87,24 @@ EMBED_TABLE_LAYOUT(IcmpExtNs, split);
  * @return The two lengths, or a refusal with @c ok clear.
  */
 IdemIpIcmpExtSplit idemip_icmp_ext_split(const uint8_t *body, size_t body_len, size_t field_len);
+
+/**
+ * @brief The checks of RFC 4884 sec 7 and sec 8 on one ICMP Extension Structure.
+ *
+ * @param ext     its extension header
+ * @param ext_len the octets of the structure
+ * @return True for version 2, a good checksum or none, and one or more objects that end where the structure ends.
+ */
+embed_bool idemip_icmp_ext_valid(const uint8_t *ext, size_t ext_len);
 /** @} */
 
 EMBED_TABLE_STORAGE IcmpExtNs icmp_ext EMBED_UNUSED = {
     .split = idemip_icmp_ext_split,
+    .valid = idemip_icmp_ext_valid,
 };
 
 EMBED_END_DECLS
 
-#endif // IDEMIP_ENABLE_ICMP_MULTIPART && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
+#endif // (IDEMIP_ENABLE_ICMP_MULTIPART || IDEMIP_ENABLE_ICMP_PROBE) && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
 
 #endif // IDEMIP_ICMP_EXT_H

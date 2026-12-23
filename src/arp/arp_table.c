@@ -12,9 +12,9 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
+#include "src/arp/arp_defines.h"
 #include "src/arp/arp_table.h"
 #include "src/ethernet/ethernet_defines.h"
-#include "src/arp/arp_defines.h"
 
 EMBED_BEGIN_DECLS
 
@@ -557,6 +557,33 @@ void idemip_arp_find(uint8_t *work)
         return;
     }
     io->mac = e->sha;
+    io->status = IDEMIP_OK;
+}
+
+// One row by its place. The report does not touch the two stamps, so a reader does not keep a row that no traffic uses.
+void idemip_arp_get(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    ArpTableIo *const io = ARP_IO(work);
+    io->status = IDEMIP_ERR;
+    io->mac = NULL;
+    if (!arp_ready(work) || io->get_args.index >= (uint8_t)IDEMIP_ARP_ENTRIES)
+    {
+        return;
+    }
+    const ArpEntry *const row = ARP_AT(work, io->get_args.index);
+    if (row->state == (uint8_t)IDEMIP_ARP_STATE_FREE)
+    {
+        return;
+    }
+    io->ip = row->spa;
+    io->index = io->get_args.index;
+    io->state = (IdemIpArpState)row->state;
+    io->netif = row->netif;
+    io->mac = (row->state == (uint8_t)IDEMIP_ARP_STATE_STABLE) ? row->sha : NULL;
     io->status = IDEMIP_OK;
 }
 

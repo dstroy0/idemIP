@@ -1335,6 +1335,41 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #endif
 
 /**
+ * @brief ICMP Extended Echo, RFC 8335: 1 on, 0 off.
+ *
+ * With 1, src/icmp/icmp_probe.h can answer a query for the state of an interface. It answers none until the caller sets
+ * it on and permits a prefix, as RFC 8335 sec 8 has it. With 0, a request is an ICMP message of an unknown type.
+ */
+#ifndef IDEMIP_ENABLE_ICMP_PROBE
+#define IDEMIP_ENABLE_ICMP_PROBE 1
+#endif
+
+/** @brief The prefixes that can send an ICMP Extended Echo Request (RFC 8335 sec 8). */
+#ifndef IDEMIP_ICMP_PROBE_PERMITS
+#define IDEMIP_ICMP_PROBE_PERMITS 4u
+#endif
+
+/**
+ * @brief The most octets of an interface name, a multiple of 4.
+ *
+ * RFC 8335 sec 2.1 pads the name in a request to 32 bits, and a row has the name with its padding.
+ */
+#ifndef IDEMIP_ICMP_PROBE_NAME_BYTES
+#define IDEMIP_ICMP_PROBE_NAME_BYTES 16u
+#endif
+
+/**
+ * @brief The rate limit of RFC 8335 sec 8: the requests that get an answer in one burst, and the milliseconds that
+ * bring back one of them.
+ */
+#ifndef IDEMIP_ICMP_PROBE_BUCKET
+#define IDEMIP_ICMP_PROBE_BUCKET 10u
+#endif
+#ifndef IDEMIP_ICMP_PROBE_TOKEN_MS
+#define IDEMIP_ICMP_PROBE_TOKEN_MS 100u
+#endif
+
+/**
  * @brief The transport options of UDP, RFC 9868: 1 on, 0 off.
  *
  * With 0, a receiver ignores the octets after the UDP Length, as RFC 9868 sec 14 has it for one without the options.
@@ -2513,6 +2548,19 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 #endif
 #define IDEMIP_ICMP_IN_BORROW (IDEMIP_ICMP_IN_CTX_BYTES)
 
+// --- icmp_probe: RFC 8335 --------------------------------------------------------------------------
+// The operand block and the context, a row for each interface with its name and its Neighbor Cache, and a row for each
+// permitted prefix. The values hold on a target with 8-octet pointers.
+#ifndef IDEMIP_ICMP_PROBE_CTX_BYTES
+#define IDEMIP_ICMP_PROBE_CTX_BYTES 288u
+#endif
+#define IDEMIP_ICMP_PROBE_IF_BYTES IDEMIP_ROUND_UP(IDEMIP_ICMP_PROBE_NAME_BYTES + 9u, 8u)
+#define IDEMIP_ICMP_PROBE_PERMIT_BYTES 20u
+#define IDEMIP_ICMP_PROBE_BORROW                                                                                       \
+    (IDEMIP_ENABLE_ICMP_PROBE * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) *                                            \
+     (IDEMIP_ICMP_PROBE_CTX_BYTES + (IDEMIP_NETIF_COUNT * IDEMIP_ICMP_PROBE_IF_BYTES) +                                \
+      IDEMIP_ROUND_UP(IDEMIP_ICMP_PROBE_PERMITS * IDEMIP_ICMP_PROBE_PERMIT_BYTES, IDEMIP_ALIGN)))
+
 // --- ip6_reass: RFC 8200 sec 4.5 -----------------------------------------------------------------
 // The same three tables as IPv4, at IPv6 widths. RFC 8200 sec 4.5 matches the fragments of one
 // packet by "the same IPv6 Source Address, IPv6 Destination Address, and Fragment Identification",
@@ -3113,10 +3161,11 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 // the sixteen borrows a bind takes, one interface's row, one frame's operands and one connection's,
 // with what the call reports, and the context behind it holds the same sixteen addresses copied out
 // of the block. IDEMIP_ENABLE_TCP_AO adds its borrow to both, and the parameters of a reply with no TCB.
-// IDEMIP_ENABLE_IP4_SOURCE_ROUTE adds the return route of a datagram.
+// IDEMIP_ENABLE_IP4_SOURCE_ROUTE adds the return route of a datagram. IDEMIP_ENABLE_ICMP_PROBE adds its borrow to both.
 #ifndef IDEMIP_DISPATCH_CTX_BYTES
 #define IDEMIP_DISPATCH_CTX_BYTES                                                                                      \
-    (520u + (48u * IDEMIP_ENABLE_TCP_AO) + (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE))
+    (520u + (48u * IDEMIP_ENABLE_TCP_AO) + (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE) +               \
+     (16u * IDEMIP_ENABLE_ICMP_PROBE))
 #endif
 #define IDEMIP_DISPATCH_BORROW                                                                                         \
     (IDEMIP_DISPATCH_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_DISPATCH_IF_ENTRY_SHIFT) +                              \
@@ -3311,12 +3360,12 @@ EMBED_STATIC_ASSERT((1u << IDEMIP_PMTU6_ENTRY_SHIFT) >= IDEMIP_ALIGN,
     (IDEMIP_NETIF_BORROW + IDEMIP_LOOPIF_BORROW + IDEMIP_ARP_BORROW + IDEMIP_IP4_ROUTE_BORROW +                        \
      IDEMIP_IP4_FORWARD_BORROW + IDEMIP_IP6_FORWARD_BORROW + IDEMIP_IP4_REASS_BORROW + IDEMIP_IGMP_BORROW +            \
      IDEMIP_IP6_REASS_BORROW + IDEMIP_MLD6_BORROW + IDEMIP_ICMP_IN_BORROW + IDEMIP_ICMP6_IN_BORROW +                   \
-     IDEMIP_RAW_PCB_BORROW + IDEMIP_UDP_PCB_BORROW + IDEMIP_TCP_PCB_BORROW + IDEMIP_TCP_IN_BORROW +                    \
-     IDEMIP_UDPLITE_BORROW + IDEMIP_TCP_OUT_BORROW + IDEMIP_TCP_ISN_BORROW + IDEMIP_TCP_AO_BORROW +                    \
-     IDEMIP_IP4_FRAG_BORROW + IDEMIP_IP4_IDENT_BORROW + IDEMIP_IP6_FRAG_BORROW + IDEMIP_IP4_ADDR_BORROW +              \
-     IDEMIP_IP6_ADDR_BORROW + IDEMIP_IP6_SELECT_BORROW + IDEMIP_PMTU4_BORROW + IDEMIP_VLAN_BORROW +                    \
-     IDEMIP_ETHIP6_BORROW + IDEMIP_DNS_BORROW + IDEMIP_TIMEOUTS_BORROW + IDEMIP_TICK_BORROW + IDEMIP_DISPATCH_BORROW + \
-     IDEMIP_STATS_BORROW + IDEMIP_IID_BORROW + IDEMIP_FLOW6_BORROW + IDEMIP_IP6_IDENT_BORROW)
+     IDEMIP_ICMP_PROBE_BORROW + IDEMIP_RAW_PCB_BORROW + IDEMIP_UDP_PCB_BORROW + IDEMIP_TCP_PCB_BORROW +                \
+     IDEMIP_TCP_IN_BORROW + IDEMIP_UDPLITE_BORROW + IDEMIP_TCP_OUT_BORROW + IDEMIP_TCP_ISN_BORROW +                    \
+     IDEMIP_TCP_AO_BORROW + IDEMIP_IP4_FRAG_BORROW + IDEMIP_IP4_IDENT_BORROW + IDEMIP_IP6_FRAG_BORROW +                \
+     IDEMIP_IP4_ADDR_BORROW + IDEMIP_IP6_ADDR_BORROW + IDEMIP_IP6_SELECT_BORROW + IDEMIP_PMTU4_BORROW +                \
+     IDEMIP_VLAN_BORROW + IDEMIP_ETHIP6_BORROW + IDEMIP_DNS_BORROW + IDEMIP_TIMEOUTS_BORROW + IDEMIP_TICK_BORROW +     \
+     IDEMIP_DISPATCH_BORROW + IDEMIP_STATS_BORROW + IDEMIP_IID_BORROW + IDEMIP_FLOW6_BORROW + IDEMIP_IP6_IDENT_BORROW)
 
 /**
  * @brief Every octet of .bss a full build takes, so the footprint is one number a reader can see.

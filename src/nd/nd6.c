@@ -1168,6 +1168,26 @@ void idemip_nd6_neighbor_find(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// One Neighbor Cache entry by its place. It changes neither the state nor a timer of the entry.
+void idemip_nd6_neighbor_get(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Nd6Io *const io = ND6_IO(work);
+    const uint8_t index = io->neighbor_args.index;
+    io->status = IDEMIP_ERR;
+    io->neighbor = IDEMIP_ND6_NONE;
+    io->lladdr = NULL;
+    if (!ND6_CTX(work)->ready || index >= ND6_NEIGHBORS || !ND6_NEIGHBOR_AT(work, index)->used)
+    {
+        return;
+    }
+    nd6_report_neighbor(work, index);
+    io->status = IDEMIP_OK;
+}
+
 // RFC 4861 sec 7.2.3, sec 7.2.5, sec 6.3.4 and sec 8.3 all reach the Neighbor Cache the same way: a
 // missing entry is created in the state the caller names, and an entry that is there is revised by
 // sec 7.2.5's two rules. A full cache is BUSY, since sec 7.3.3 deletes an entry whose solicitations

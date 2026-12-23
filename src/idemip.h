@@ -232,6 +232,7 @@
 #include "src/icmp/icmp.h"              // RFC 792 message format
 #include "src/icmp/icmp_ext.h"          // RFC 4884 multi-part messages, both versions
 #include "src/icmp/icmp_in.h"           // RFC 792 message path, RFC 1122 sec 3.2.2
+#include "src/icmp/icmp_probe.h"        // RFC 8335 ICMP Extended Echo, both versions
 #include "src/igmp/igmp.h"              // RFC 2236
 #include "src/ip/ip4_addr.h"            // RFC 1122 sec 3.2.1.3 address classification
 #include "src/ip/ip4_forward.h"         // RFC 1812 sec 5.2.1.2

@@ -118,6 +118,10 @@ static uint8_t *mld6_mem;
 #if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
 #define RAW_MEM_BYTES ((size_t)(IDEMIP_RAW_PCB_BORROW))
 static uint8_t *raw_mem;
+#if IDEMIP_ENABLE_ICMP_PROBE
+#define PROBE_MEM_BYTES ((size_t)(IDEMIP_ICMP_PROBE_BORROW) + 16u)
+static uint8_t *probe_mem;
+#endif
 #endif
 #if IDEMIP_ENABLE_UDP
 #define UDP_MEM_BYTES ((size_t)(IDEMIP_UDP_PCB_BORROW))
@@ -229,6 +233,32 @@ static void fuzz_time_wait(const uint8_t *local, const uint8_t *remote)
 #endif
 #endif
 
+#if IDEMIP_ENABLE_ICMP_PROBE && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
+// The proxy node of RFC 8335, with each query of each source permitted, so a mutation of a request reaches each lookup.
+static void fuzz_probe_open(void)
+{
+    static const uint8_t any[IDEMIP_ICMP_PROBE_ADDR_BYTES];
+    static const uint8_t name[] = {'e', 't', 'h', '0'};
+    IcmpProbe.clear(probe_mem);
+    IcmpProbeIo *const io = IDEMIP_ICMP_PROBE_IO(probe_mem);
+    io->bind_args.netif = netif_mem;
+#if IDEMIP_ENABLE_IPV4
+    io->bind_args.arp = arp_mem;
+#endif
+    IcmpProbe.bind(probe_mem);
+    io->if_args = (IcmpProbeIfArgs){.name = name, .name_len = sizeof name};
+    IcmpProbe.if_set(probe_mem);
+    FUZZ_CHECK(io->status == IDEMIP_OK, "the proxy node took no name");
+    io->set_args = (IcmpProbeSetArgs){.on = EMBED_TRUE, .local = EMBED_TRUE, .remote = EMBED_TRUE};
+    IcmpProbe.set(probe_mem);
+    for (uint8_t version = 4u; version <= 6u; version += 2u)
+    {
+        io->permit_args = (IcmpProbePermitArgs){.prefix = any, .ip_version = version, .allow = 0x1Fu};
+        IcmpProbe.permit(probe_mem);
+    }
+}
+#endif
+
 static void fuzz_wire(void)
 {
     idemip_test_borrow(&work, WORK_BYTES, idemip_owner_dispatch);
@@ -252,6 +282,10 @@ static void fuzz_wire(void)
 #endif
 #if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
     idemip_test_borrow(&raw_mem, RAW_MEM_BYTES, idemip_owner_raw_pcb);
+#if IDEMIP_ENABLE_ICMP_PROBE
+    idemip_test_borrow(&probe_mem, PROBE_MEM_BYTES, idemip_owner_icmp_probe);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = probe_mem, .val = FUZZ_CANARY, .bytes = PROBE_MEM_BYTES);
+#endif
 #endif
 #if IDEMIP_ENABLE_UDP
     idemip_test_borrow(&udp_mem, UDP_MEM_BYTES, idemip_owner_udp_pcb);
@@ -412,6 +446,7 @@ static void fuzz_wire(void)
     tp->listen_args.rcv_wnd = IDEMIP_TCP_WND;
     tp->listen_args.ip_version = 4u;
     tp->listen_args.timestamps = EMBED_TRUE;
+    tp->listen_args.ecn = EMBED_TRUE; // RFC 9768, and RFC 3168 for a peer without it
     TcpPcb.listen(tcp_pcb_mem);
     FUZZ_CHECK(tp->status == IDEMIP_OK, "the IPv4 listener would not open");
     static uint8_t tcp_remote[IDEMIP_TCP_PCB_ADDR_BYTES];
@@ -432,6 +467,10 @@ static void fuzz_wire(void)
     FUZZ_CHECK(tp->status == IDEMIP_OK, "the IPv6 listener would not open");
     fuzz_active_open(6u, fuzz_local_ip6, fuzz_remote_ip6);
 #endif
+#endif
+
+#if IDEMIP_ENABLE_ICMP_PROBE && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
+    fuzz_probe_open();
 #endif
 
     // clear first: it zeroes the context and both tables, and every other entry refuses a borrow it
@@ -457,6 +496,9 @@ static void fuzz_wire(void)
 #endif
 #if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
     io->bind_args.raw_pcb = raw_mem;
+#if IDEMIP_ENABLE_ICMP_PROBE
+    io->bind_args.icmp_probe = probe_mem;
+#endif
 #endif
 #if IDEMIP_ENABLE_UDP
     io->bind_args.udp_pcb = udp_mem;
@@ -509,6 +551,23 @@ static void fuzz_check(size_t len)
                    "a connection in TIME-WAIT is gone, and no new one took its place");
         FUZZ_CHECK((io->reply.flags & (IDEMIP_TCP_SYN | IDEMIP_TCP_ACK)) == (IDEMIP_TCP_SYN | IDEMIP_TCP_ACK),
                    "the SYN that opened a connection again got no SYN,ACK");
+    }
+#endif
+#if IDEMIP_ENABLE_ICMP_PROBE && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
+    for (size_t i = IDEMIP_ICMP_PROBE_BORROW; i < PROBE_MEM_BYTES; i++)
+    {
+        FUZZ_CHECK(probe_mem[i] == FUZZ_CANARY, "a write landed past IDEMIP_ICMP_PROBE_BORROW");
+    }
+    if ((io->act & IDEMIP_DISPATCH_ACT_PROBE) != 0u)
+    {
+        const uint8_t bits = out[IDEMIP_ICMP_PROBE_OFF_FLAGS];
+        FUZZ_CHECK((io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u && io->out_len == IDEMIP_ICMP_PROBE_HDR_LEN,
+                   "an Extended Echo Reply is not eight octets");
+        FUZZ_CHECK(out[1] <= IDEMIP_ICMP_PROBE_MULTIPLE && (out[1] == IDEMIP_ICMP_PROBE_OK || bits == 0u),
+                   "a reply with an error Code has a State or one of the three bits");
+        FUZZ_CHECK((bits & IDEMIP_ICMP_PROBE_ACTIVE) != 0u ||
+                       (bits & (IDEMIP_ICMP_PROBE_RUNS_IP4 | IDEMIP_ICMP_PROBE_RUNS_IP6)) == 0u,
+                   "a reply has the 4-bit or the 6-bit without the A-bit");
     }
 #endif
     if ((io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u)

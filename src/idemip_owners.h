@@ -45,6 +45,7 @@
     macro_(idemip_owner_mld6, "idemip.mld6") \
     macro_(idemip_owner_icmp_in, "idemip.icmp_in") \
     macro_(idemip_owner_icmp6_in, "idemip.icmp6_in") \
+    macro_(idemip_owner_icmp_probe, "idemip.icmp_probe") \
     macro_(idemip_owner_raw_pcb, "idemip.raw_pcb") \
     macro_(idemip_owner_udp_pcb, "idemip.udp_pcb") \
     macro_(idemip_owner_udplite, "idemip.udplite") \

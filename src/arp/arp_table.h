@@ -84,6 +84,12 @@ typedef struct
     uint16_t pro;
 } ArpRemoveArgs;
 
+/** @brief What get takes: the place of a row, below IDEMIP_ARP_ENTRIES. */
+typedef struct
+{
+    uint8_t index;
+} ArpGetArgs;
+
 /**
  * @brief What input takes: a received ARP payload, and this end's protocol address.
  *
@@ -118,6 +124,7 @@ typedef struct
  *
  * @var ArpTableIo::add_args     the triplet add merges
  * @var ArpTableIo::find_args    the pair find looks up
+ * @var ArpTableIo::get_args     the row get reports
  * @var ArpTableIo::remove_args  the pair remove drops
  * @var ArpTableIo::input_args   the received packet and this end's protocol address
  * @var ArpTableIo::queue_args   the descriptor queue holds
@@ -149,6 +156,7 @@ typedef struct
 {
     ArpAddArgs add_args;
     ArpFindArgs find_args;
+    ArpGetArgs get_args;
     ArpRemoveArgs remove_args;
     ArpInputArgs input_args;
     ArpQueueArgs queue_args;
@@ -227,6 +235,9 @@ EMBED_STATIC_ASSERT(IDEMIP_ARP_PENDING < IDEMIP_ARP_INDEX_NONE,
  *                           than treating an unresolved address as absent. ERR when no row holds the
  *                           pair: calling find again cannot put one there, so the caller queues the
  *                           frame, which opens the row and starts the REQUESTs.
+ * @var ArpTableNs::get      one row by its place: its address, its state, its interface, and its hardware address into
+ *                           @ref ArpTableIo::mac, which is NULL while the row waits for one. It does not change the age
+ *                           of the row. ERR for a free row.
  * @var ArpTableNs::remove   drop the row holding a pair. Whatever it held becomes reclaimable, so
  *                           tick hands each pinned descriptor back.
  * @var ArpTableNs::input    the RFC 826 "Packet Reception" algorithm over one received payload: the
@@ -249,6 +260,7 @@ typedef struct
     void (*const clear)(uint8_t *work);
     void (*const add)(uint8_t *work);
     void (*const find)(uint8_t *work);
+    void (*const get)(uint8_t *work);
     void (*const remove)(uint8_t *work);
     void (*const input)(uint8_t *work);
     void (*const queue)(uint8_t *work);
@@ -262,6 +274,7 @@ typedef struct
 void idemip_arp_clear(uint8_t *work);
 void idemip_arp_add(uint8_t *work);
 void idemip_arp_find(uint8_t *work);
+void idemip_arp_get(uint8_t *work);
 void idemip_arp_remove(uint8_t *work);
 void idemip_arp_input(uint8_t *work);
 void idemip_arp_queue(uint8_t *work);
@@ -281,6 +294,7 @@ void idemip_arp_tick(uint8_t *work);
 EMBED_TABLE_STORAGE ArpTableNs ArpTable EMBED_UNUSED = {.clear = idemip_arp_clear,
                                                         .add = idemip_arp_add,
                                                         .find = idemip_arp_find,
+                                                        .get = idemip_arp_get,
                                                         .remove = idemip_arp_remove,
                                                         .input = idemip_arp_input,
                                                         .queue = idemip_arp_queue,

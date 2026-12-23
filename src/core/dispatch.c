@@ -68,6 +68,9 @@ typedef struct
 #endif
 #if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
     uint8_t *raw_pcb;
+#if IDEMIP_ENABLE_ICMP_PROBE
+    uint8_t *icmp_probe;
+#endif
     embed_bool to_group; ///< the packet in hand has a broadcast or multicast destination
 #endif
 #if IDEMIP_ENABLE_UDP
@@ -1752,6 +1755,68 @@ static void d_tcp_icmp(uint8_t *work, const DispatchQuote *quote)
 
 #endif // IDEMIP_ENABLE_TCP
 
+#if IDEMIP_ENABLE_ICMP_PROBE && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
+
+/** @brief An ICMP message with a good checksum, of a type that icmp_in and icmp6_in do not know. */
+typedef struct
+{
+    const uint8_t *msg;
+    const uint8_t *src;
+    const uint8_t *dst;
+    size_t len;
+    uint8_t ip_version;
+} DispatchProbe;
+
+// RFC 8335 sec 4. A request goes to the proxy node, and the answer to a request of this host goes to the user. Reports
+// false for a message that the caller drops as one of an unknown type, which a request that gets no reply is too.
+static embed_bool d_icmp_probe(uint8_t *work, const DispatchProbe *probe)
+{
+    DispatchCtx *const ctx = D_CTX(work);
+    DispatchIo *const io = D_IO(work);
+    const embed_bool ip4 = (embed_bool)(probe->ip_version == 4u);
+    const uint8_t ask = ip4 ? (uint8_t)IDEMIP_ICMP_EXT_ECHO : (uint8_t)IDEMIP_ICMP6_EXT_ECHO;
+    const uint8_t answer = ip4 ? (uint8_t)IDEMIP_ICMP_EXT_ECHO_REPLY : (uint8_t)IDEMIP_ICMP6_EXT_ECHO_REPLY;
+    const uint8_t type = probe->msg[0];
+    if (ctx->icmp_probe == NULL || (type != ask && type != answer))
+    {
+        return EMBED_FALSE;
+    }
+    if (probe->len < IDEMIP_ICMP_PROBE_HDR_LEN)
+    {
+        d_bump(work, ip4 ? IDEMIP_STAT_ICMP4_IN_ERRORS : IDEMIP_STAT_ICMP6_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_SHORT);
+        return EMBED_TRUE;
+    }
+    if (type == answer)
+    {
+        io->act |= IDEMIP_DISPATCH_ACT_USER | IDEMIP_DISPATCH_ACT_DELIVER;
+        return EMBED_TRUE;
+    }
+    IcmpProbeIo *const node = IDEMIP_ICMP_PROBE_IO(ctx->icmp_probe);
+    node->recv_args = (IcmpProbeRecvArgs){.msg = probe->msg,
+                                          .src = probe->src,
+                                          .dst = probe->dst,
+                                          .out = io->input_args.out,
+                                          .len = probe->len,
+                                          .out_cap = io->input_args.out_cap,
+                                          .now_ms = io->input_args.now_ms,
+                                          .ip_version = probe->ip_version,
+                                          .netif = io->netif,
+                                          .group = ctx->to_group};
+    IcmpProbe.recv(ctx->icmp_probe);
+    if (node->out_len == 0u)
+    {
+        return EMBED_FALSE;
+    }
+    io->out_len = node->out_len;
+    io->act |= IDEMIP_DISPATCH_ACT_SEND | IDEMIP_DISPATCH_ACT_PROBE | IDEMIP_DISPATCH_ACT_DELIVER;
+    d_bump(work, ip4 ? IDEMIP_STAT_ICMP4_OUT_MSGS : IDEMIP_STAT_ICMP6_OUT_MSGS);
+    d_icmp_type(work, probe->ip_version, answer, EMBED_TRUE);
+    return EMBED_TRUE;
+}
+
+#endif // IDEMIP_ENABLE_ICMP_PROBE && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
+
 // ===========================================================================
 // IPv4
 // ===========================================================================
@@ -1940,6 +2005,16 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
             d_bump(work, IDEMIP_STAT_ICMP4_IN_ERRORS);
             d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM);
         }
+#if IDEMIP_ENABLE_ICMP_PROBE
+        else if (d_icmp_probe(work, &(DispatchProbe){.msg = ip4 + idemip_ip4_hdr_len(ip4),
+                                                     .src = ip4 + IDEMIP_IP4_OFF_SRC,
+                                                     .dst = ip4 + IDEMIP_IP4_OFF_DST,
+                                                     .len = io->payload_len,
+                                                     .ip_version = IDEMIP_IP4_VERSION}))
+        {
+            return;
+        }
+#endif
         else
         {
             // RFC 6633 sec 8: hosts "SHOULD log such drops as a security fault", and the row of the Source Quench type
@@ -2790,6 +2865,16 @@ static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
             d_bump(work, IDEMIP_STAT_ICMP6_IN_ERRORS);
             d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM);
         }
+#if IDEMIP_ENABLE_ICMP_PROBE
+        else if (d_icmp_probe(work, &(DispatchProbe){.msg = msg,
+                                                     .src = ip6 + IDEMIP_IP6_OFF_SRC,
+                                                     .dst = ip6 + IDEMIP_IP6_OFF_DST,
+                                                     .len = io->payload_len,
+                                                     .ip_version = IDEMIP_IP6_VERSION}))
+        {
+            return;
+        }
+#endif
         else
         {
             d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB);
@@ -3181,6 +3266,9 @@ void idemip_dispatch_bind(uint8_t *work)
 #endif
 #if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
     ctx->raw_pcb = b->raw_pcb;
+#if IDEMIP_ENABLE_ICMP_PROBE
+    ctx->icmp_probe = b->icmp_probe;
+#endif
 #endif
 #if IDEMIP_ENABLE_UDP
     ctx->udp_pcb = b->udp_pcb;

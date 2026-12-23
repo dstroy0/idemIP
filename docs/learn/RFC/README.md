@@ -49,7 +49,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 
 ## The documents
 
-205 documents.
+206 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -231,6 +231,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [8200](rfc8200.txt) | Internet Protocol, Version 6 (IPv6) Specification |
 | [8201](rfc8201.txt) | Path MTU Discovery for IP version 6 |
 | [8319](rfc8319.txt) | Support for Adjustable Maximum Router Lifetimes per Link |
+| [8335](rfc8335.txt) | PROBE: A Utility for Probing Interfaces |
 | [8415](rfc8415.txt) | Dynamic Host Configuration Protocol for IPv6 (DHCPv6) |
 | [8504](rfc8504.txt) | IPv6 Node Requirements |
 | [8781](rfc8781.txt) | Discovering PREF64 in Router Advertisements |

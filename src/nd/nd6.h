@@ -486,6 +486,7 @@ typedef struct
  *
  * @var Nd6Ns::clear            zero the context and the tables, and mark the borrow cleared
  * @var Nd6Ns::neighbor_find    the Neighbor Cache entry keyed on an on-link unicast address
+ * @var Nd6Ns::neighbor_get     the entry at neighbor_args.index, which it does not change. ERR for a free one.
  * @var Nd6Ns::neighbor_set     create or update one, per sec 7.2.3, sec 7.2.5, sec 6.3.4 and sec 8.3
  * @var Nd6Ns::neighbor_confirm upper-layer advice that the forward path works, which sec 7.3.3 makes
  *                              REACHABLE, and which sec 7.3.3 makes a no-op on an INCOMPLETE entry
@@ -562,6 +563,7 @@ typedef struct
 {
     void (*const clear)(uint8_t *work);
     void (*const neighbor_find)(uint8_t *work);
+    void (*const neighbor_get)(uint8_t *work);
     void (*const neighbor_set)(uint8_t *work);
     void (*const neighbor_confirm)(uint8_t *work);
     void (*const neighbor_used)(uint8_t *work);
@@ -588,6 +590,7 @@ typedef struct
 // at a fixed offset.
 void idemip_nd6_clear(uint8_t *work);
 void idemip_nd6_neighbor_find(uint8_t *work);
+void idemip_nd6_neighbor_get(uint8_t *work);
 void idemip_nd6_neighbor_set(uint8_t *work);
 void idemip_nd6_neighbor_confirm(uint8_t *work);
 void idemip_nd6_neighbor_used(uint8_t *work);
@@ -620,6 +623,7 @@ void idemip_nd6_tick(uint8_t *work);
  */
 EMBED_TABLE_STORAGE Nd6Ns Nd6 EMBED_UNUSED = {.clear = idemip_nd6_clear,
                                               .neighbor_find = idemip_nd6_neighbor_find,
+                                              .neighbor_get = idemip_nd6_neighbor_get,
                                               .neighbor_set = idemip_nd6_neighbor_set,
                                               .neighbor_confirm = idemip_nd6_neighbor_confirm,
                                               .neighbor_used = idemip_nd6_neighbor_used,
