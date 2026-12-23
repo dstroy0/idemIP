@@ -11,6 +11,21 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
+## Where two documents contradict each other
+
+A SYN reaches a connection in TIME-WAIT and is not new enough to open another one:
+
+| Document | Rule |
+| --- | --- |
+| RFC 6191 sec 2 (BCP 159, April 2011) | "silently drop the incoming SYN segment", under a SHOULD |
+| RFC 5961 sec 4.2 (August 2010) | "TCP MUST send an ACK (also referred to as challenge ACK) to the remote peer" |
+| RFC 9293 sec 3.10.7.4 fourth (STD 7, August 2022) | cites RFC 6191 for the new connection, and has the MUST of RFC 5961 for all other cases |
+
+idemIP obeys RFC 9293 and sends the challenge ACK, within the limit of RFC 5961 sec 7. It is the later document, it is
+the Internet Standard, and its rule is a MUST. No erratum of RFC 6191 settles the contradiction.
+
+## The documents
+
 185 documents.
 
 | RFC | Title |

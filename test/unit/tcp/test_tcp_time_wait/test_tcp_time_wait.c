@@ -375,6 +375,9 @@ void test_the_iss_of_the_syn_ack_is_past_the_old_connection(void)
 
 // The SYN of an old duplicate is not past the FIN, so the old connection takes it. RFC 9293 sec 3.10.7.4 fourth: "For
 // all other cases, RFC 5961 provides a mitigation", the challenge ACK.
+//
+// RFC 6191 sec 2 contradicts that with "silently drop the incoming SYN segment". This case holds the choice of RFC
+// 9293.
 void test_an_old_syn_draws_the_challenge(void)
 {
     (void)listen_with(2u, EMBED_FALSE);

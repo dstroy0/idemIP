@@ -12,6 +12,14 @@
  * Dispatch calls this table for a SYN to a connection in TIME-WAIT that a listener also matches. A caller with its own
  * demux can call it too.
  *
+ * The RFCs contradict each other about a SYN that opens nothing. RFC 6191 sec 2 says "silently drop the incoming SYN
+ * segment", under a SHOULD. RFC 9293 sec 3.10.7.4 fourth cites RFC 6191 for the new connection alone. For all other
+ * cases it takes the rule of RFC 5961 sec 4.2: "irrespective of the sequence number, TCP endpoints MUST send" a
+ * challenge ACK. No erratum of RFC 6191 settles this.
+ *
+ * idemIP obeys RFC 9293: it is the later document, it is STD 7, and its rule is a MUST. Thus a false result here means
+ * a challenge ACK and not silence. The two RFCs agree that the old connection stays in TIME-WAIT.
+ *
  * Reads the operands and returns a result. Holds nothing.
  */
 

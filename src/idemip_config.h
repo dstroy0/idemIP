@@ -1289,6 +1289,9 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
  *
  * A SYN that is newer than the old connection opens a new one at the listener before the two segment lifetimes end.
  * With 0, each SYN to a connection in TIME-WAIT gets the challenge ACK of RFC 5961 sec 4.2.
+ *
+ * With 1, a SYN that opens nothing gets it too. RFC 6191 sec 2 has "silently drop" there, but RFC 9293 sec 3.10.7.4
+ * has the ACK as a MUST.
  */
 #ifndef IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
 #define IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE 1
