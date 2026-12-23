@@ -148,6 +148,8 @@ typedef struct
  * @var Nd6PrefixArgs::lifetime_s the sec 4.6.2 Valid Lifetime in seconds, which sec 5.1 makes the
  *                                entry's invalidation timer. IDEMIP_ND6_LIFETIME_INFINITE is
  *                                infinity.
+ * @var Nd6PrefixArgs::preferred_s the sec 4.6.2 Preferred Lifetime in seconds. @ref Nd6Ns::router_prefix_set reads
+ *                                it, and prefix_set does not.
  * @var Nd6PrefixArgs::prefix_len leading valid bits, "from 0 to 128" (sec 4.6.2)
  * @var Nd6PrefixArgs::on_link    the sec 4.6.2 L flag
  * @var Nd6PrefixArgs::autonomous the sec 4.6.2 A flag
@@ -160,10 +162,33 @@ typedef struct
     const uint8_t *router;
     const uint8_t *prefix;
     uint32_t lifetime_s;
+    uint32_t preferred_s;
     uint8_t prefix_len;
     embed_bool on_link;
     embed_bool autonomous;
 } Nd6PrefixArgs;
+
+/**
+ * @brief What all the routers together say of a prefix, which router_prefix_set gives.
+ *
+ * RFC 8028 erratum 6035: a Prefix Information option is the view of the router that sent it. As long as one router has
+ * a prefix as valid, on-link or usable for addresses, it is so. Each lifetime here is the longest one of a router
+ * whose option has the flag. A router that Neighbor Unreachability Detection found unreachable has no say.
+ *
+ * @var Nd6PrefixView::on_link_s   the Valid Lifetime for @ref Nd6Ns::prefix_set, in seconds
+ * @var Nd6PrefixView::valid_s     the Valid Lifetime for the addresses of the prefix, in seconds
+ * @var Nd6PrefixView::preferred_s their Preferred Lifetime, in seconds
+ * @var Nd6PrefixView::on_link     a router set the L flag
+ * @var Nd6PrefixView::autonomous  a router set the A flag, with a Preferred Lifetime not above the valid one
+ */
+typedef struct
+{
+    uint32_t on_link_s;
+    uint32_t valid_s;
+    uint32_t preferred_s;
+    embed_bool on_link;
+    embed_bool autonomous;
+} Nd6PrefixView;
 
 /**
  * @brief What a Default Router List call takes (RFC 4861 sec 4.2, sec 6.3.4).
@@ -354,6 +379,7 @@ typedef struct
  *                            unspecified address."
  * @var Nd6Io::managed        the M flag last advertised
  * @var Nd6Io::other          the O flag last advertised
+ * @var Nd6Io::view           what router_prefix_set found all the routers to say of the prefix
  * @var Nd6Io::advertised     router_prefix_find found that the router advertised a prefix which holds
  *                            the address
  */
@@ -400,6 +426,7 @@ typedef struct
     embed_bool managed;
     embed_bool other;
     embed_bool advertised;
+    Nd6PrefixView view;
 } Nd6Io;
 
 // ---------------------------------------------------------------------------
@@ -502,8 +529,12 @@ typedef struct
  *                              tie, by RFC 4311 sec 2.
  * @var Nd6Ns::router_prefix_set  record that a router advertised a prefix, from a Prefix Information
  *                              option of any L and A flags, at its Valid Lifetime (RFC 8028 sec 3.1).
+ *                              Call it first for each option, with its flags and its two lifetimes. Then give
+ *                              prefix_set and slaac the lifetimes and the flags of @ref Nd6Io::view in place
+ *                              of those of the option (RFC 8028 erratum 6035). The view is there with OK and
+ *                              with BUSY.
  *                              A full table is BUSY, and a build without
- *                              IDEMIP_ENABLE_ND6_SOURCE_ROUTER is ERR.
+ *                              IDEMIP_ENABLE_ND6_SOURCE_ROUTER is ERR. The option then speaks for itself.
  * @var Nd6Ns::router_prefix_find whether the router at prefix_args.router advertised a prefix which
  *                              holds the address at prefix_args.prefix, in @ref Nd6Io::advertised.
  *                              RFC 6724 sec 5 Rule 5.5 asks this of each candidate source, and RFC

@@ -144,12 +144,16 @@ typedef struct
 typedef struct
 {
     uint32_t invalidate_ms;
+    uint32_t deprecate_ms; // when the Preferred Lifetime of the option ends
     uint8_t router[IDEMIP_IP6_ADDR_LEN];
     uint8_t prefix[IDEMIP_IP6_ADDR_LEN];
     uint8_t prefix_len;
     embed_bool infinite;
+    embed_bool preferred_infinite;
+    embed_bool on_link;
+    embed_bool autonomous;
     embed_bool used;
-    uint8_t pad[25];
+    uint8_t pad[18];
 } Nd6RouterPrefix;
 
 // The running context: the host variables RFC 4861 sec 6.3.4 sets from a Router Advertisement, the
@@ -2188,6 +2192,69 @@ void idemip_nd6_router_select(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+#if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
+// The seconds that a lifetime of the record still runs. RFC 4861 sec 4.6.2 has all one bits as infinity.
+static uint32_t nd6_seconds_left(uint32_t now_ms, uint32_t deadline_ms, embed_bool infinite)
+{
+    return infinite ? (uint32_t)IDEMIP_ND6_LIFETIME_INFINITE : (nd6_remaining(now_ms, deadline_ms) / 1000u);
+}
+
+static uint32_t nd6_longer(uint32_t one_s, uint32_t other_s)
+{
+    return (one_s > other_s) ? one_s : other_s;
+}
+
+// RFC 4862 sec 5.5.3 (c) has a host ignore an option whose Preferred Lifetime is above its Valid Lifetime, so such an
+// option says nothing of addresses.
+static embed_bool nd6_option_autonomous(const Nd6PrefixArgs *a)
+{
+    return (embed_bool)(a->autonomous && a->preferred_s <= a->lifetime_s);
+}
+
+// RFC 8028 erratum 6035: two routers advertise one prefix, and one of them has its lifetimes at zero. The prefix keeps
+// the lifetimes of the other. The option at hand speaks for its own router, and the record for the rest. A router that
+// is known to be unreachable has no say, so one that is gone keeps no prefix alive.
+static void nd6_view_prefix(uint8_t *work)
+{
+    Nd6Io *const io = ND6_IO(work);
+    const uint32_t now_ms = ND6_CTX(work)->now_ms;
+    const Nd6PrefixArgs *const a = &io->prefix_args;
+    Nd6PrefixView view = {0};
+    view.on_link = a->on_link;
+    view.on_link_s = a->on_link ? a->lifetime_s : 0u;
+    view.autonomous = nd6_option_autonomous(a);
+    view.valid_s = view.autonomous ? a->lifetime_s : 0u;
+    view.preferred_s = view.autonomous ? a->preferred_s : 0u;
+    for (uint8_t k = 0u; k < ND6_ROUTER_PREFIXES; k++)
+    {
+        const Nd6RouterPrefix *const e = ND6_ROUTER_PREFIX_AT(work, k);
+        if (!e->used || e->prefix_len != a->prefix_len || !nd6_prefix_eq(e->prefix, a->prefix, a->prefix_len) ||
+            nd6_addr_eq(e->router, a->router))
+        {
+            continue;
+        }
+        const uint32_t left_s = nd6_seconds_left(now_ms, e->invalidate_ms, e->infinite);
+        if (left_s == 0u || nd6_router_level(work, e->router) == ND6_LEVEL_SUSPECT)
+        {
+            continue;
+        }
+        if (e->on_link)
+        {
+            view.on_link = EMBED_TRUE;
+            view.on_link_s = nd6_longer(view.on_link_s, left_s);
+        }
+        if (e->autonomous)
+        {
+            view.autonomous = EMBED_TRUE;
+            view.valid_s = nd6_longer(view.valid_s, left_s);
+            view.preferred_s =
+                nd6_longer(view.preferred_s, nd6_seconds_left(now_ms, e->deprecate_ms, e->preferred_infinite));
+        }
+    }
+    io->view = view;
+}
+#endif
+
 void idemip_nd6_router_prefix_set(uint8_t *work)
 {
     if (!work)
@@ -2208,6 +2275,7 @@ void idemip_nd6_router_prefix_set(uint8_t *work)
     // of Default Router Preference". RFC 4861 sec 6.3.4: "If the prefix is the link-local prefix,
     // silently ignore the Prefix Information option", and a link-local source needs no router.
     ctx->now_ms = io->tick_args.now_ms;
+    nd6_view_prefix(work);
     if (nd6_is_link_local(a->prefix))
     {
         io->status = IDEMIP_OK;
@@ -2257,6 +2325,10 @@ void idemip_nd6_router_prefix_set(uint8_t *work)
     Nd6RouterPrefix *e = ND6_ROUTER_PREFIX_AT(work, i);
     e->infinite = (embed_bool)(a->lifetime_s == IDEMIP_ND6_LIFETIME_INFINITE);
     e->invalidate_ms = ctx->now_ms + nd6_lifetime_ms(a->lifetime_s);
+    e->preferred_infinite = (embed_bool)(a->preferred_s == IDEMIP_ND6_LIFETIME_INFINITE);
+    e->deprecate_ms = ctx->now_ms + nd6_lifetime_ms(a->preferred_s);
+    e->on_link = a->on_link;
+    e->autonomous = nd6_option_autonomous(a);
     io->status = IDEMIP_OK;
 #endif
 }

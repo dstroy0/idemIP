@@ -2307,7 +2307,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 // borrow. nd6.h puts Nd6Io at offset zero and the context behind it, and the assert in nd6.c fires
 // naming this macro if the pair outgrows it.
 #ifndef IDEMIP_ND6_CTX_BYTES
-#define IDEMIP_ND6_CTX_BYTES 352u
+#define IDEMIP_ND6_CTX_BYTES 376u
 #endif
 #define IDEMIP_ND6_BORROW                                                                                              \
     (IDEMIP_ND6_CTX_BYTES + (IDEMIP_ND6_NUM_NEIGHBORS << IDEMIP_ND6_NEIGHBOR_ENTRY_SHIFT) +                            \

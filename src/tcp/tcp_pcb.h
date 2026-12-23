@@ -975,7 +975,9 @@ typedef struct
  * @brief What a fastopen_get reports of one path.
  *
  * @var TcpPcbFastOpenInfo::cookie     the cookie of the address pair
- * @var TcpPcbFastOpenInfo::mss        the MSS that the server sent with it, 0 for none
+ * @var TcpPcbFastOpenInfo::mss        the MSS that the server sent with it, 0 for none. With 0 the data of the SYN is
+ *                                     IDEMIP_TCP_MSS_DEFAULT_IP4 octets at the most, or
+ *                                     IDEMIP_TCP_MSS_DEFAULT_IP6 (RFC 7413 erratum 8015)
  * @var TcpPcbFastOpenInfo::cookie_len the octets of @c cookie, 0 where the cache holds no cookie. A SYN
  *                                     then carries the option with no cookie, which is sec 4.2.1's
  *                                     cookie request, and no data.

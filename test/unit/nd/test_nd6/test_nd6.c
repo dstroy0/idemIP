@@ -3994,6 +3994,84 @@ void test_an_on_link_redirect_moves_every_pair_of_the_destination_through_its_ro
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
 }
 
+// One option of @p router for g_pfx64, with its flags and both lifetimes. The result is the view of all the routers.
+static const Nd6PrefixView *view_of(const uint8_t *router, embed_bool on_link, embed_bool autonomous, uint32_t valid_s,
+                                    uint32_t preferred_s)
+{
+    Nd6Io *io = IDEMIP_ND6_IO(work_a);
+    io->prefix_args.on_link = on_link;
+    io->prefix_args.autonomous = autonomous;
+    io->prefix_args.preferred_s = preferred_s;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, router, g_pfx64, 64u, valid_s));
+    return &io->view;
+}
+
+static void check_view(const Nd6PrefixView *view, embed_bool on_link, uint32_t on_link_s, embed_bool autonomous,
+                       uint32_t valid_s, uint32_t preferred_s)
+{
+    TEST_ASSERT_EQUAL_INT(on_link, view->on_link);
+    TEST_ASSERT_EQUAL_UINT32(on_link_s, view->on_link_s);
+    TEST_ASSERT_EQUAL_INT(autonomous, view->autonomous);
+    TEST_ASSERT_EQUAL_UINT32(valid_s, view->valid_s);
+    TEST_ASSERT_EQUAL_UINT32(preferred_s, view->preferred_s);
+}
+
+// The example of RFC 8028 erratum 6035: router A withdraws the prefix, and router B has it with lifetimes of X and Z.
+// The prefix has X and Z, in either order of the options. When B withdraws it too, nothing remains.
+void test_a_prefix_keeps_the_lifetimes_of_the_router_that_still_has_it(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    check_view(view_of(g_addr_a, T, T, 1800u, 900u), T, 1800u, T, 1800u, 900u);
+    check_view(view_of(g_addr_b, T, T, 600u, 300u), T, 1800u, T, 1800u, 900u);
+    at(work_a, 100000u);
+    check_view(view_of(g_addr_a, T, T, 0u, 0u), T, 500u, T, 500u, 200u);
+    check_view(view_of(g_addr_b, T, T, 600u, 300u), T, 600u, T, 600u, 300u);
+    check_view(view_of(g_addr_b, T, T, 0u, 0u), T, 0u, T, 0u, 0u);
+}
+
+// The L flag and the A flag each have their own routers, and a lifetime of all one bits is the longest.
+void test_each_flag_takes_the_lifetimes_of_the_routers_that_set_it(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    check_view(view_of(g_addr_a, T, F, 1800u, 900u), T, 1800u, F, 0u, 0u);
+    check_view(view_of(g_addr_b, F, T, 600u, 300u), T, 1800u, T, 600u, 300u);
+    check_view(view_of(g_addr_a, F, F, 1800u, 900u), F, 0u, T, 600u, 300u);
+    check_view(view_of(g_addr_b, T, T, IDEMIP_ND6_LIFETIME_INFINITE, IDEMIP_ND6_LIFETIME_INFINITE), T,
+               IDEMIP_ND6_LIFETIME_INFINITE, T, IDEMIP_ND6_LIFETIME_INFINITE, IDEMIP_ND6_LIFETIME_INFINITE);
+    check_view(view_of(g_addr_a, T, T, 1800u, 900u), T, IDEMIP_ND6_LIFETIME_INFINITE, T, IDEMIP_ND6_LIFETIME_INFINITE,
+               IDEMIP_ND6_LIFETIME_INFINITE);
+}
+
+// RFC 4862 sec 5.5.3 (c) ignores an option whose Preferred Lifetime is above its Valid Lifetime, so it gives no
+// lifetime to an address, now or from the record.
+void test_an_option_with_its_lifetimes_the_wrong_way_round_says_nothing_of_addresses(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    check_view(view_of(g_addr_a, T, T, 600u, 601u), T, 600u, F, 0u, 0u);
+    check_view(view_of(g_addr_b, F, F, 600u, 300u), T, 600u, F, 0u, 0u);
+}
+
+// A router that is known to be unreachable, a lapsed record, and another prefix each have no say.
+void test_only_a_live_record_of_the_same_prefix_has_a_say(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    nb_set(work_a, g_addr_a, NULL, IDEMIP_ND6_INCOMPLETE, F, F, F);
+    (void)view_of(g_addr_a, T, T, 1800u, 900u);
+    check_view(view_of(g_addr_b, T, T, 0u, 0u), T, 0u, T, 0u, 0u);
+
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    (void)view_of(g_addr_a, T, T, 10u, 5u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_a, g_pfx_b, 64u, 1800u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp_set(work_a, g_addr_a, g_pfx64, 48u, 1800u));
+    at(work_a, 10000u);
+    check_view(view_of(g_addr_b, T, T, 0u, 0u), T, 0u, T, 0u, 0u);
+}
+
 // A new record, a removed one and an expired one each change which router goes first for the sources
 // under the prefix, so those pairs redo next-hop determination. An on-link pair and a pair from a
 // source outside the prefix stay.
