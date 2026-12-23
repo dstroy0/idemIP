@@ -98,6 +98,9 @@ static void call_every_entry(uint8_t *w)
     TcpOut.keep_arm(w);
     TcpOut.keep_expire(w);
     TcpOut.delack_expire(w);
+    TcpOut.persist_arm(w);
+    TcpOut.persist_expire(w);
+    TcpOut.wnd_open(w);
     TcpOut.ecn(w);
     TcpOut.cc_ecn(w);
     TcpOut.mss(w);
@@ -139,6 +142,9 @@ static void every_entry_is_refused(uint8_t *w)
     REFUSED(TcpOut.keep_arm(w), "keep_arm");
     REFUSED(TcpOut.keep_expire(w), "keep_expire");
     REFUSED(TcpOut.delack_expire(w), "delack_expire");
+    REFUSED(TcpOut.persist_arm(w), "persist_arm");
+    REFUSED(TcpOut.persist_expire(w), "persist_expire");
+    REFUSED(TcpOut.wnd_open(w), "wnd_open");
     REFUSED(TcpOut.ecn(w), "ecn");
     REFUSED(TcpOut.cc_ecn(w), "cc_ecn");
     REFUSED(TcpOut.mss(w), "mss");

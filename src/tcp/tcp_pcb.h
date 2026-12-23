@@ -362,6 +362,19 @@ static inline void idemip_tcp_rcv_advance(IdemIpTcpVars *vars, uint32_t count)
 #define IDEMIP_TCP_RACK_TIMER_PTO 2u
 
 /**
+ * @brief What @ref TcpPcbCtl::persist_deadline times. RFC 9293 sec 3.8.6.2.1 has one timer for the two: "It may be
+ * convenient to combine this timer with the timer used to probe zero windows".
+ *
+ * @var IDEMIP_TCP_PERSIST_NONE     neither timeout runs
+ * @var IDEMIP_TCP_PERSIST_PROBE    the next zero-window probe of sec 3.8.6.1. The retransmission timer and the RACK
+ *                                  timer are off, because each probe is new data or a retransmission.
+ * @var IDEMIP_TCP_PERSIST_OVERRIDE the override timeout of sec 3.8.6.2.1 rule (4)
+ */
+#define IDEMIP_TCP_PERSIST_NONE 0u
+#define IDEMIP_TCP_PERSIST_PROBE 1u
+#define IDEMIP_TCP_PERSIST_OVERRIDE 2u
+
+/**
  * @brief The RFC 5925 parameters of one connection (sec 4). TcpAo makes them, and moves them.
  *
  * Each of the two Sequence Number Extensions of sec 6.2 goes with the highest sequence number of its direction.
@@ -431,7 +444,11 @@ typedef struct
  *                               milliseconds
  * @var TcpPcbCtl::rtseq         the sequence number the round-trip sample is being timed on
  * @var TcpPcbCtl::rtx_deadline  the millisecond the RFC 6298 sec 5 retransmission timer expires at
- * @var TcpPcbCtl::persist_deadline the millisecond the RFC 9293 sec 3.8.6.1 zero-window probe is due
+ * @var TcpPcbCtl::persist_deadline the millisecond that @ref TcpPcbCtl::persist_kind times, or
+ *                               IDEMIP_TCP_TIMER_OFF
+ * @var TcpPcbCtl::persist_ms    the interval before the next zero-window probe, which doubles with each
+ *                               probe (RFC 9293 sec 3.8.6.1 SHLD-30)
+ * @var TcpPcbCtl::persist_kind  an IDEMIP_TCP_PERSIST_ value
  * @var TcpPcbCtl::cwnd          RFC 5681 sec 2 cwnd, the congestion window
  * @var TcpPcbCtl::ssthresh      RFC 5681 sec 2 ssthresh, the slow start threshold
  * @var TcpPcbCtl::bytes_acked   RFC 3465 sec 2.1 bytes_acked, the byte counter Appropriate Byte
@@ -500,7 +517,6 @@ typedef struct
  * @var TcpPcbCtl::sack_left   RFC 2018 sec 3 "Left Edge of Block", one per block
  * @var TcpPcbCtl::sack_right    RFC 2018 sec 3 "Right Edge of Block", one per block
  * @var TcpPcbCtl::mss           the RFC 9293 sec 3.7.1 send MSS this connection settled on
- * @var TcpPcbCtl::rcv_ann_wnd   the receive window last announced in a Window field
  * @var TcpPcbCtl::prr_recover_fs RFC 9937 sec 3 RecoverFS, "The number of bytes the sender estimates
  *                               might possibly be delivered over the course of the current PRR
  *                               episode"
@@ -588,7 +604,9 @@ typedef struct
  * @var TcpPcbCtl::tw            the TIME-WAIT state that this connection took the place of, with
  *                               IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
  * @var TcpPcbCtl::nrtx          retransmissions of the oldest unacknowledged segment, compared
- *                               against r2 and r2_syn
+ *                               against r2 and r2_syn. With SND.WND at zero, the zero-window probes that got no
+ *                               answer: each acknowledgment of the peer sets it to zero (RFC 9293 sec 3.8.6.1
+ *                               MUST-37).
  * @var TcpPcbCtl::r2            RFC 1122 sec 4.2.3.5 and RFC 9293 sec 3.8.3 R2, counted as
  *                               retransmissions, which clause (a) allows: "R1 and R2 might be
  *                               measured in time units or as a count of retransmissions". Reaching
@@ -611,6 +629,7 @@ typedef struct
     uint32_t rtseq;
     uint32_t rtx_deadline;
     uint32_t persist_deadline;
+    uint32_t persist_ms;
     uint32_t cwnd;
     uint32_t ssthresh;
     uint32_t bytes_acked;
@@ -636,7 +655,6 @@ typedef struct
     uint32_t ecn_recover;
     uint32_t sack_left[IDEMIP_TCP_SACK_BLOCKS_MAX];
     uint32_t sack_right[IDEMIP_TCP_SACK_BLOCKS_MAX];
-    uint32_t rcv_ann_wnd;
 #if IDEMIP_ENABLE_TCP_AO
     TcpPcbAo ao;
 #endif
@@ -713,6 +731,7 @@ typedef struct
     uint8_t keep_cnt_sent;
     uint8_t ack_segs;
     uint8_t sacked_count;
+    uint8_t persist_kind;
 #if IDEMIP_ENABLE_TCP_HYSTART
     uint8_t hystart_phase;
     uint8_t hystart_samples;

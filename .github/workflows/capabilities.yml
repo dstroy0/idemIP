@@ -144,6 +144,8 @@ jobs:
           -DIDEMIP_ENABLE_TCP_TS_OFFSET=OFF
           -DIDEMIP_ENABLE_TCP_ICMP=OFF -DIDEMIP_ENABLE_TCP_AO=OFF
           -DIDEMIP_ENABLE_TCP_TIME_WAIT_REUSE=OFF
+          -DIDEMIP_ENABLE_TCP_PERSIST=OFF
+          -DIDEMIP_ENABLE_TCP_RCV_SWS=OFF
 
       - name: Build
         run: cmake --build build

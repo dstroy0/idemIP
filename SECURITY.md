@@ -76,6 +76,13 @@ idemIP does not make the key. The caller gives it to `TcpIsn.seed`, and a key sh
 sec 3 says that it "can either be a true random number [RFC4086] or some per-host secret". A key
 that an attacker can guess lets the attacker guess sequence numbers.
 
+### A peer that keeps its window at zero
+
+RFC 9293 sec 3.8.6.1 says that a connection MUST stay open while the peer answers each zero-window probe. So a peer can
+hold a TCB, and the data that waits on it, for as long as it answers (CVE-2008-4609). The same section leaves this to
+"the implementation's resource management concerns". idemIP does not set a limit. The application knows what a
+connection is worth, and it can close one at any time.
+
 ### A borrow that two callers share
 
 A borrow belongs to the unit that the caller bound it to. Nothing stops a caller that gives the same

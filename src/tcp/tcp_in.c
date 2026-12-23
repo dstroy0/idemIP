@@ -1186,6 +1186,13 @@ static embed_bool tcp_in_check_ack(TcpInIo *io)
             io->res.act |= IDEMIP_TCP_IN_ACT_WND;
         }
     }
+    // RFC 9293 sec 3.8.6.1 MUST-37: "As long as the receiving TCP peer continues to send acknowledgments in response to
+    // the probe segments, the sending TCP peer MUST allow the connection to stay open". This segment is one, so the
+    // count that sec 3.8.3 holds against R2 starts again. SHLD-17 says the same of a window that shrinks to zero.
+    if (io->vars.snd_wnd == 0u)
+    {
+        io->ctl.nrtx = 0u;
+    }
 
     // Our FIN occupies the last sequence number this side sent, so it is acknowledged exactly when
     // SND.UNA has reached SND.NXT.

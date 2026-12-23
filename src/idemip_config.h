@@ -1285,6 +1285,26 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #endif
 
 /**
+ * @brief The persist timer of TcpOut: 1 on, 0 off.
+ *
+ * It sends the zero-window probes of RFC 9293 sec 3.8.6.1 (MUST-36), and it is the override timeout of sec 3.8.6.2.1
+ * rule (4). With 0, persist_arm and persist_expire report ERR, and the caller owns the two timeouts. A connection that
+ * does not probe hangs when the ACK that opens the window is lost.
+ */
+#ifndef IDEMIP_ENABLE_TCP_PERSIST
+#define IDEMIP_ENABLE_TCP_PERSIST 1
+#endif
+
+/**
+ * @brief The silly window syndrome avoidance of the receiver, TcpOut.wnd_open: 1 on, 0 off.
+ *
+ * RFC 9293 sec 3.8.6.2.2 MUST-39. With 0, the entry reports ERR, and the caller opens RCV.WND by its own rule.
+ */
+#ifndef IDEMIP_ENABLE_TCP_RCV_SWS
+#define IDEMIP_ENABLE_TCP_RCV_SWS 1
+#endif
+
+/**
  * @brief A new connection from TIME-WAIT, by RFC 6191 and RFC 9293 sec 3.6.1: 1 on, 0 off.
  *
  * A SYN that is newer than the old connection opens a new one at the listener before the two segment lifetimes end.
@@ -1329,6 +1349,24 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
  * window shifted right by one.
  */
 #define IDEMIP_TCP_SWS_FS_SHIFT 1u
+
+/**
+ * @brief RFC 9293 sec 3.8.6.2.2 Fr, "a fraction whose recommended value is 1/2", as a shift.
+ *
+ * The right edge of the receive window moves when the space it gains is at least "min( Fr * RCV.BUFF, Eff.snd.MSS )".
+ */
+#define IDEMIP_TCP_SWS_FR_SHIFT 1u
+
+/**
+ * @brief The override timeout of RFC 9293 sec 3.8.6.2.1 rule (4), in milliseconds.
+ *
+ * "The override timeout should be in the range 0.1 - 1.0 seconds."
+ */
+#ifndef IDEMIP_TCP_SWS_OVERRIDE_MS
+#define IDEMIP_TCP_SWS_OVERRIDE_MS 200u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_TCP_SWS_OVERRIDE_MS >= 100u && IDEMIP_TCP_SWS_OVERRIDE_MS <= 1000u,
+                    "RFC 9293 sec 3.8.6.2.1: IDEMIP_TCP_SWS_OVERRIDE_MS must be from 100 to 1000");
 
 /** @brief RFC 5681 sec 3.2: "the arrival of 3 duplicate ACKs" is the fast retransmit threshold. */
 #define IDEMIP_TCP_DUPACK_THRESH 3u
@@ -2690,12 +2728,12 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // --- tcp_out: RFC 9293 sec 3.7, sec 3.8 ----------------------------------------------------------
 // tcp_out holds no table either. The operand block is what a build takes (the caller's buffer, the
 // four-tuple, the sec 3.1 header fields and the sec 3.2 options), what the sec 3.8.6.2.1 send rule
-// takes, the sec 3.7.1 quantities an mss takes, one whole TCB's worth of sec 3.3.1 variables and
-// control state, and what the call reports: 488 octets on a target with 8-octet pointers. The context
-// behind it is the mark clear leaves.
+// takes, the sec 3.7.1 quantities an mss takes, the receive buffer a wnd_open takes, one whole TCB's
+// worth of sec 3.3.1 variables and control state, and what the call reports: 504 octets on a target
+// with 8-octet pointers. The context behind it is the mark clear leaves.
 #ifndef IDEMIP_TCP_OUT_CTX_BYTES
 #define IDEMIP_TCP_OUT_CTX_BYTES                                                                                       \
-    (496u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_OUT_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES)
+    (512u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_OUT_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES)
 #endif
 #define IDEMIP_TCP_OUT_BORROW (IDEMIP_TCP_OUT_CTX_BYTES)
 

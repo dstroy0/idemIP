@@ -111,6 +111,13 @@ static void tcp_out_cwr_owed(TcpOutIo *io)
     }
 }
 
+// Whether the persist timer probes a zero window. It then sends each octet again, so neither the retransmission timer
+// nor the timer of RFC 8985 runs beside it.
+static embed_bool tcp_out_probing(const TcpOutIo *io)
+{
+    return (io->ctl.persist_kind == (uint8_t)IDEMIP_TCP_PERSIST_PROBE) ? EMBED_TRUE : EMBED_FALSE;
+}
+
 #if IDEMIP_ENABLE_TCP_RACK
 // --- RFC 8985, the per-segment table ----------------------------------------
 
@@ -332,10 +339,12 @@ static uint32_t tcp_out_rto_at(const TcpOutIo *io, uint32_t now)
 // data (that was not itself a loss probe) or upon receiving an ACK that cumulatively acknowledges new
 // data unless it is already in fast recovery, RTO recovery, or segments have been SACKed". The interval
 // is TLP_calc_PTO (). sec 8: "When arming a RACK reordering timer or TLP PTO timer, the sender SHOULD
-// cancel any other pending timers." The return tells whether the PTO runs.
+// cancel any other pending timers." The return tells whether the PTO runs. The octet of a zero-window probe starts
+// none.
 static embed_bool tcp_out_tlp_arm(TcpOutIo *io)
 {
-    if (io->vars.snd_nxt == io->vars.snd_una || tcp_out_rack_recovering(io) || tcp_out_rack_segs_sacked(io) != 0u)
+    if (io->vars.snd_nxt == io->vars.snd_una || tcp_out_rack_recovering(io) || tcp_out_rack_segs_sacked(io) != 0u ||
+        tcp_out_probing(io))
     {
         return EMBED_FALSE;
     }
@@ -1055,7 +1064,8 @@ void idemip_tcp_out_rtx_arm(uint8_t *work)
         }
         io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_SYN_RTX;
     }
-    embed_bool idle = (io->ctl.rtx_deadline == TCP_OUT_RTX_OFF) ? EMBED_TRUE : EMBED_FALSE;
+    // The persist timer sends the octet of a zero-window probe again, so that octet does not start this timer.
+    embed_bool idle = (io->ctl.rtx_deadline == TCP_OUT_RTX_OFF && !tcp_out_probing(io)) ? EMBED_TRUE : EMBED_FALSE;
 #if IDEMIP_ENABLE_TCP_RACK
     // RFC 8985 sec 8: the RACK reordering timer, the TLP PTO and the RTO "are mutually exclusive". A
     // pending RACK timer stands in for the RTO, and each path that stops it sets the RTO.
@@ -3163,6 +3173,221 @@ void idemip_tcp_out_delack_expire(uint8_t *work)
     io->reply.flags = (uint16_t)(IDEMIP_TCP_ACK | tcp_out_echo(io));
     io->res.delack = EMBED_TRUE;
     tcp_out_ack_sent(io);
+}
+
+// --- RFC 9293 sec 3.8.6.1, zero-window probes, and the override timeout ------
+
+#if IDEMIP_ENABLE_TCP_PERSIST
+
+// What the persist timer times now. A zero window with an octet to send or in flight asks for probes. "To avoid a
+// resulting deadlock, it is necessary to have a timeout to force transmission of data, overriding the SWS avoidance
+// algorithm" (sec 3.8.6.2.1). That deadlock needs data that waits with nothing in flight, because each octet in flight
+// draws an acknowledgment. A connection that is not synchronized has no window yet.
+static uint8_t tcp_out_persist_want(const TcpOutIo *io)
+{
+    const embed_bool flight = (io->vars.snd_nxt != io->vars.snd_una) ? EMBED_TRUE : EMBED_FALSE;
+    if (io->state < IDEMIP_TCP_STATE_ESTABLISHED || (!flight && io->send_args.queued == 0u))
+    {
+        return (uint8_t)IDEMIP_TCP_PERSIST_NONE;
+    }
+    if (io->vars.snd_wnd == 0u)
+    {
+        return (uint8_t)IDEMIP_TCP_PERSIST_PROBE;
+    }
+    return flight ? (uint8_t)IDEMIP_TCP_PERSIST_NONE : (uint8_t)IDEMIP_TCP_PERSIST_OVERRIDE;
+}
+
+// Bring the persist timer in line with the window. SHLD-29: "The transmitting host SHOULD send the first zero-window
+// probe when a zero window has existed for the retransmission timeout period". The return tells whether the timer keeps
+// what it timed before.
+static embed_bool tcp_out_persist_set(TcpOutIo *io)
+{
+    const uint32_t now = io->timer_args.now_ms;
+    const uint8_t want = tcp_out_persist_want(io);
+    const uint32_t rto = (io->ctl.rto != 0u) ? io->ctl.rto : (uint32_t)IDEMIP_TCP_RTO_INIT_MS;
+    if (want == (uint8_t)IDEMIP_TCP_PERSIST_PROBE)
+    {
+        io->ctl.rtx_deadline = TCP_OUT_RTX_OFF;
+#if IDEMIP_ENABLE_TCP_RACK
+        io->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_NONE;
+        io->ctl.rack_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+#endif
+    }
+    if (want == io->ctl.persist_kind)
+    {
+        return EMBED_TRUE;
+    }
+    // The window has opened with octets in flight, so they go back to the retransmission timer of RFC 6298 (5.1). An
+    // entry that ran before this one can have a timer on them already.
+    embed_bool bare = (io->vars.snd_nxt != io->vars.snd_una && want == (uint8_t)IDEMIP_TCP_PERSIST_NONE &&
+                       io->ctl.rtx_deadline == TCP_OUT_RTX_OFF)
+                          ? EMBED_TRUE
+                          : EMBED_FALSE;
+#if IDEMIP_ENABLE_TCP_RACK
+    bare = (bare && io->ctl.rack_timer == (uint8_t)IDEMIP_TCP_RACK_TIMER_NONE) ? EMBED_TRUE : EMBED_FALSE;
+#endif
+    if (bare)
+    {
+        io->ctl.rtx_deadline = tcp_out_deadline(now, rto);
+    }
+    io->ctl.persist_kind = want;
+    io->ctl.persist_ms = rto;
+    io->ctl.nrtx = 0u;
+    io->ctl.persist_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+    if (want != (uint8_t)IDEMIP_TCP_PERSIST_NONE)
+    {
+        io->ctl.persist_deadline =
+            tcp_out_deadline(now, (want == (uint8_t)IDEMIP_TCP_PERSIST_PROBE) ? rto : IDEMIP_TCP_SWS_OVERRIDE_MS);
+    }
+    return EMBED_FALSE;
+}
+
+#endif
+
+// RFC 9293 sec 3.8.6.1 MUST-36 and sec 3.8.6.2.1 rule (4): start, keep or stop the persist timer. The window, the
+// octets in flight and @ref TcpOutSendArgs::queued decide. A window that stays at zero keeps the deadline that it has.
+void idemip_tcp_out_persist_arm(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_TCP_PERSIST
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY)
+    {
+        return;
+    }
+    (void)tcp_out_persist_set(io);
+    io->status = IDEMIP_OK;
+#endif
+}
+
+// The persist deadline has passed. RFC 9293 sec 3.8.6.1: "The sending TCP peer must regularly transmit at least one
+// octet of new data (if available), or retransmit to the receiving TCP peer even if the send window is zero". The first
+// probe is thus the octet at SND.NXT, and the ones after it send SND.UNA again. SHLD-30: it "SHOULD increase
+// exponentially the interval between successive probes".
+//
+// A probe is no sign of congestion, so cwnd and ssthresh stay as they are.
+//
+// MUST-37 keeps the connection open while the peer answers, and tcp_in sets nrtx to zero on each answer. A peer that
+// answers none of R2 probes is gone by sec 3.8.3 (c).
+void idemip_tcp_out_persist_expire(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+    io->res.window_probe = EMBED_FALSE;
+    io->res.sws_override = EMBED_FALSE;
+    io->res.r1 = EMBED_FALSE;
+    io->res.r2 = EMBED_FALSE;
+    io->res.seg_seq = 0u;
+    io->res.seg_len = 0u;
+    io->res.seg_new = EMBED_FALSE;
+#if IDEMIP_ENABLE_TCP_PERSIST
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    if (!tcp_out_persist_set(io) || io->ctl.persist_kind == (uint8_t)IDEMIP_TCP_PERSIST_NONE)
+    {
+        return;
+    }
+    if (io->ctl.persist_kind == (uint8_t)IDEMIP_TCP_PERSIST_OVERRIDE)
+    {
+        io->ctl.persist_kind = (uint8_t)IDEMIP_TCP_PERSIST_NONE;
+        io->ctl.persist_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+        io->res.sws_override = EMBED_TRUE;
+        return;
+    }
+    if (io->ctl.r2 != 0u && io->ctl.nrtx >= io->ctl.r2)
+    {
+        io->ctl.persist_kind = (uint8_t)IDEMIP_TCP_PERSIST_NONE;
+        io->ctl.persist_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+        io->res.r2 = EMBED_TRUE;
+        return;
+    }
+    if (io->ctl.nrtx < 0xFFu)
+    {
+        io->ctl.nrtx++;
+    }
+    io->res.r1 = (io->ctl.nrtx >= (uint8_t)IDEMIP_TCP_R1) ? EMBED_TRUE : EMBED_FALSE;
+    io->res.window_probe = EMBED_TRUE;
+    io->res.seg_len = 1u;
+    if (io->vars.snd_nxt == io->vars.snd_una)
+    {
+        io->res.seg_seq = io->vars.snd_nxt;
+        io->res.seg_new = EMBED_TRUE;
+    }
+    else
+    {
+        io->res.seg_seq = io->vars.snd_una;
+        // RFC 6298 sec 3: "RTT samples MUST NOT be made using segments that were retransmitted", which rtt reads here.
+        io->ctl.backoff = 1u;
+    }
+    io->ctl.persist_ms = tcp_out_rto_bound(io->ctl.persist_ms << 1);
+    io->ctl.persist_deadline = tcp_out_deadline(io->timer_args.now_ms, io->ctl.persist_ms);
+    tcp_out_ack_sent(io);
+#endif
+}
+
+// RFC 9293 sec 3.8.6.2.2 MUST-39: "The solution to receiver SWS is to avoid advancing the right window edge
+// RCV.NXT+RCV.WND in small increments". The edge stays until "RCV.BUFF - RCV.USER - RCV.WND >= min( Fr * RCV.BUFF,
+// Eff.snd.MSS )", and then "RCV.WND is set to RCV.BUFF-RCV.USER". It never moves to the left (SHLD-14), so a buffer
+// that got smaller leaves it where it is.
+//
+// The section "combines with the delayed ACK algorithm": an acknowledgment that waits carries the new window. But the
+// peer can have stopped at a window below the threshold, and then the update goes at once.
+void idemip_tcp_out_wnd_open(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+    io->reply = (TcpOutReply){0};
+    io->res.wnd_update = EMBED_FALSE;
+#if IDEMIP_ENABLE_TCP_RCV_SWS
+    const TcpOutWndArgs *const args = &io->wnd_args;
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || args->eff_snd_mss == 0u || args->rcv_user > args->rcv_buff)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    // RFC 7323 sec 2.3: the Window field has 16 bits before the shift, so this is the most that a segment offers.
+    const uint8_t shift = (io->ctl.rcv_scale < (uint8_t)IDEMIP_TCP_WS_MAX) ? io->ctl.rcv_scale : IDEMIP_TCP_WS_MAX;
+    const uint32_t most = 0xFFFFu << shift;
+    const uint32_t free_space = args->rcv_buff - args->rcv_user;
+    const uint32_t space = (free_space < most) ? free_space : most;
+    const uint32_t half = args->rcv_buff >> IDEMIP_TCP_SWS_FR_SHIFT;
+    const uint32_t least = (half < args->eff_snd_mss) ? half : args->eff_snd_mss;
+    if (space <= io->vars.rcv_wnd || (space - io->vars.rcv_wnd) < least)
+    {
+        return;
+    }
+    const embed_bool stopped = (io->vars.rcv_wnd < least) ? EMBED_TRUE : EMBED_FALSE;
+    io->vars.rcv_wnd = space;
+    // The peer sends data in these three states alone. In each later one, its FIN has come.
+    const embed_bool open = (io->state == IDEMIP_TCP_STATE_ESTABLISHED || io->state == IDEMIP_TCP_STATE_FIN_WAIT_1 ||
+                             io->state == IDEMIP_TCP_STATE_FIN_WAIT_2)
+                                ? EMBED_TRUE
+                                : EMBED_FALSE;
+    if (!open || (io->ctl.ack_segs != 0u && !stopped))
+    {
+        return;
+    }
+    io->reply.seq = io->vars.snd_nxt;
+    io->reply.ack = io->vars.rcv_nxt;
+    io->reply.flags = (uint16_t)(IDEMIP_TCP_ACK | tcp_out_echo(io));
+    io->res.wnd_update = EMBED_TRUE;
+    tcp_out_ack_sent(io);
+#endif
 }
 
 // --- RFC 3168, Explicit Congestion Notification ----------------------------

@@ -114,7 +114,8 @@ typedef struct
  * @var TcpOutSendArgs::push        "the data is pushed"
  * @var TcpOutSendArgs::nodelay     the Nagle algorithm is off on this connection, which sec 3.7.4
  *                                  (MUST-17) requires be possible
- * @var TcpOutSendArgs::force       "or if the override timeout occurs", rule (4)
+ * @var TcpOutSendArgs::force       "or if the override timeout occurs", rule (4). The caller sets it after a
+ *                                  persist_expire that reports @ref TcpOutResult::sws_override.
  * @var TcpOutSendArgs::now_ms      the caller's monotonic millisecond count, which RFC 5681 sec 4.1
  *                                  measures the idle interval against
  */
@@ -199,6 +200,22 @@ typedef struct
     uint8_t sack_blocks;
     uint8_t ip_version;
 } TcpOutMssArgs;
+
+/**
+ * @brief What a wnd_open takes: the receive buffer of RFC 9293 sec 3.8.6.2.2.
+ *
+ * @var TcpOutWndArgs::rcv_buff    RCV.BUFF, "the total receive buffer space"
+ * @var TcpOutWndArgs::rcv_user    RCV.USER, the octets of it "that has been received and acknowledged but that the user
+ *                                 process has not yet consumed"
+ * @var TcpOutWndArgs::eff_snd_mss Eff.snd.MSS: "the receiver must use its own Eff.snd.MSS, making the assumption that
+ * it is the same as the sender's"
+ */
+typedef struct
+{
+    uint32_t rcv_buff;
+    uint32_t rcv_user;
+    uint32_t eff_snd_mss;
+} TcpOutWndArgs;
 
 /**
  * @brief What the RFC 8985 entries take. Each reads its clock from @ref TcpOutTimerArgs::now_ms.
@@ -306,6 +323,14 @@ typedef struct
  * @var TcpOutResult::tlp      a rack_expire chose the RFC 8985 sec 7.3 loss probe in seg_seq and
  *                             seg_len, new data when seg_new is set. The caller sends it at once, and
  *                             does not call rack_sent for it: the entry recorded the transmission.
+ * @var TcpOutResult::window_probe a persist_expire asks for the zero-window probe of RFC 9293 sec 3.8.6.1. The caller
+ *                             sends seg_len octets at seg_seq. With seg_new they are new data, so the caller queues
+ *                             them and moves SND.NXT. Else it sends the segment at SND.UNA again, whole or its first
+ *                             octet.
+ * @var TcpOutResult::sws_override a persist_expire found the override timeout of RFC 9293 sec 3.8.6.2.1 rule (4). The
+ *                             caller calls send with @ref TcpOutSendArgs::force.
+ * @var TcpOutResult::wnd_update a wnd_open formed the ACK that opens the window in @ref TcpOutIo::reply, and the caller
+ *                             sends it
  */
 typedef struct
 {
@@ -330,6 +355,9 @@ typedef struct
     embed_bool partial;
     embed_bool rack_lost;
     embed_bool tlp;
+    embed_bool window_probe;
+    embed_bool sws_override;
+    embed_bool wnd_update;
     uint8_t ecn;
 } TcpOutResult;
 
@@ -346,6 +374,7 @@ typedef struct
  * @var TcpOutIo::pmtu_args  what the RFC 4821 entries take
  * @var TcpOutIo::mss_args   what an mss takes
  * @var TcpOutIo::rack_args  what the RFC 8985 entries take
+ * @var TcpOutIo::wnd_args   what a wnd_open takes
  * @var TcpOutIo::vars      the connection's RFC 9293 sec 3.3.1 variables, in and out
  * @var TcpOutIo::ctl        its estimator, congestion and option state, in and out
  * @var TcpOutIo::state      its RFC 9293 sec 3.3.2 state
@@ -362,6 +391,7 @@ typedef struct
     TcpOutPmtuArgs pmtu_args;
     TcpOutMssArgs mss_args;
     TcpOutRackArgs rack_args;
+    TcpOutWndArgs wnd_args;
 
     IdemIpTcpVars vars;
     TcpPcbCtl ctl;
@@ -464,6 +494,17 @@ typedef struct
  * @var TcpOutNs::delack_expire the deadline of the RFC 9293 sec 3.8.6.3 delayed acknowledgment has
  *                            passed. Form the acknowledgment that waits, and stop the timer. A send
  *                            and an ack carry the acknowledgment too, and stop the timer.
+ * @var TcpOutNs::persist_arm RFC 9293 sec 3.8.6.1 MUST-36 and sec 3.8.6.2.1 rule (4), start, keep or stop the persist
+ *                            timer. The caller calls it last, after each ACK, after it queues data, and after a send
+ * that lets nothing out. It reads @ref TcpOutSendArgs::queued. With a zero window it turns the retransmission timer and
+ * the RACK timer off, and it starts one of them when the window opens. ERR when IDEMIP_ENABLE_TCP_PERSIST is 0.
+ * @var TcpOutNs::persist_expire @ref TcpPcbCtl::persist_deadline has passed. Ask for a zero-window probe in
+ *                            @ref TcpOutResult::window_probe, or for a forced send in @ref TcpOutResult::sws_override.
+ *                            @ref TcpOutResult::r2 tells that the peer answered none of @ref TcpPcbCtl::r2 probes. ERR
+ *                            when IDEMIP_ENABLE_TCP_PERSIST is 0.
+ * @var TcpOutNs::wnd_open    RFC 9293 sec 3.8.6.2.2 MUST-39, open RCV.WND after the application took data, where the
+ *                            space it gains is worth a segment. The caller does not raise RCV.WND itself. ERR when
+ *                            IDEMIP_ENABLE_TCP_RCV_SWS is 0.
  * @var TcpOutNs::ecn         the RFC 3168 sec 6.1 marks of the segment in @ref TcpOutIo::build_args,
  *                            before its build: ECE and CWR in its flags, and the IP codepoint in
  *                            @ref TcpOutResult::ecn. It reads SND.NXT and SND.WND to tell new data
@@ -511,6 +552,9 @@ typedef struct
     void (*const keep_arm)(uint8_t *work);
     void (*const keep_expire)(uint8_t *work);
     void (*const delack_expire)(uint8_t *work);
+    void (*const persist_arm)(uint8_t *work);
+    void (*const persist_expire)(uint8_t *work);
+    void (*const wnd_open)(uint8_t *work);
     void (*const ecn)(uint8_t *work);
     void (*const cc_ecn)(uint8_t *work);
     void (*const mss)(uint8_t *work);
@@ -545,6 +589,9 @@ void idemip_tcp_out_pmtu_expire(uint8_t *work);
 void idemip_tcp_out_keep_arm(uint8_t *work);
 void idemip_tcp_out_keep_expire(uint8_t *work);
 void idemip_tcp_out_delack_expire(uint8_t *work);
+void idemip_tcp_out_persist_arm(uint8_t *work);
+void idemip_tcp_out_persist_expire(uint8_t *work);
+void idemip_tcp_out_wnd_open(uint8_t *work);
 void idemip_tcp_out_ecn(uint8_t *work);
 void idemip_tcp_out_cc_ecn(uint8_t *work);
 void idemip_tcp_out_mss(uint8_t *work);
@@ -585,6 +632,9 @@ EMBED_TABLE_STORAGE TcpOutNs TcpOut EMBED_UNUSED = {.clear = idemip_tcp_out_clea
                                                     .keep_arm = idemip_tcp_out_keep_arm,
                                                     .keep_expire = idemip_tcp_out_keep_expire,
                                                     .delack_expire = idemip_tcp_out_delack_expire,
+                                                    .persist_arm = idemip_tcp_out_persist_arm,
+                                                    .persist_expire = idemip_tcp_out_persist_expire,
+                                                    .wnd_open = idemip_tcp_out_wnd_open,
                                                     .ecn = idemip_tcp_out_ecn,
                                                     .cc_ecn = idemip_tcp_out_cc_ecn,
                                                     .mss = idemip_tcp_out_mss,
