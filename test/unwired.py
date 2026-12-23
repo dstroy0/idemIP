@@ -16,6 +16,7 @@ cannot be distinguishing: whatever the code does there, the suite is green. It i
 proof, the same way harness.py deps is, because a test can reach the branch through a value it never
 spells. What it proves is that no case says which outcome it expects.
 """
+import collections
 import os
 import re
 import sys
@@ -60,20 +61,21 @@ for h in sources(LIB, ".h"):
         for name in pat.findall(text):
             defs.setdefault(name, h)
 
-lib_text = "\n".join(read(c) for c in sources(LIB, ".c"))
-hdr_text = "\n".join(read(h) for h in sources(LIB, ".h"))
-test_text = "\n".join(read(c) for c in sources(TEST, ".c"))
+def words(text):
+    """How often each whole word is in the text, from one pass over it."""
+    return collections.Counter(re.findall(r"\w+", text))
 
 
-def count(text, name):
-    return len(re.findall(r"\b" + re.escape(name) + r"\b", text))
+lib_words = words("\n".join(read(c) for c in sources(LIB, ".c")))
+hdr_words = words("\n".join(read(h) for h in sources(LIB, ".h")))
+test_words = words("\n".join(read(c) for c in sources(TEST, ".c")))
 
 
 rows = []
 for name, where in defs.items():
-    in_lib = count(lib_text, name)
-    in_hdr = count(hdr_text, name) - 1  # its own definition
-    in_test = count(test_text, name)
+    in_lib = lib_words[name]
+    in_hdr = hdr_words[name] - 1  # its own definition
+    in_test = test_words[name]
     rel = os.path.relpath(where, ROOT).replace("\\", "/")
     if UNTESTED:
         if in_lib > 0 and in_test == 0 and any(k in name for k in OUTCOME):
