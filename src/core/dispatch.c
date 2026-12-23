@@ -1015,6 +1015,7 @@ static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *local_ip, const u
     ti->vars.iss = iss;
     ti->vars.irs = ti->seg.seq - 1u;
     ti->vars.rcv_nxt = ti->seg.seq;
+    ti->vars.rcv_up = ti->seg.seq;
     ti->vars.rcv_wnd = listen_wnd;
     ti->vars.snd_una = iss;
     ti->vars.snd_nxt = iss + 1u;
@@ -3077,7 +3078,7 @@ void idemip_dispatch_tcp_deliver(uint8_t *work)
         io->text_len = (uint16_t)take;
         // RFC 9293 sec 3.10.7.4: RCV.NXT moves over the data that the delivery accepts, and RCV.WND
         // gets smaller by the same count. The sum of the two thus stays the same.
-        tp->vars.rcv_nxt = rcv_nxt + take;
+        idemip_tcp_rcv_advance(&tp->vars, take);
         tp->vars.rcv_wnd -= take;
         tp->pcb_args.index = pcb;
         TcpPcb.store(ctx->tcp_pcb);

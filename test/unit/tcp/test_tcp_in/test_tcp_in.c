@@ -1205,9 +1205,8 @@ void test_ts_recent_is_invalidated_after_24_days_idle(void)
     TEST_ASSERT_EQUAL_UINT32(8999u, IO(work_a)->ctl.ts_recent);
 }
 
-// sec 5.3: "If the PAWS algorithm is used". Snd.TS.OK clear, or no Timestamps option in the arriving
-// segment, and the check does not run at all.
-void test_paws_does_not_run_without_snd_ts_ok_or_a_timestamps_option(void)
+// sec 5.3: "If the PAWS algorithm is used". With Snd.TS.OK clear, the check does not run at all.
+void test_paws_does_not_run_without_snd_ts_ok(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
     seg(work_a, 500u, 100u, 40u, 40u, (uint8_t)IDEMIP_TCP_ACK);
@@ -1216,14 +1215,105 @@ void test_paws_does_not_run_without_snd_ts_ok_or_a_timestamps_option(void)
     TcpIn.segment(work_a);
     TEST_ASSERT_FALSE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_PAWS);
     TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_TEXT);
+    TEST_ASSERT_EQUAL_UINT32(9000u, IO(work_a)->ctl.ts_recent);
+}
 
+// RFC 7323 sec 3.2, once the two ends agreed on the option: "If a non-<RST> segment is received without a TSopt, a TCP
+// SHOULD silently drop the segment. A TCP MUST NOT abort a TCP connection because any segment lacks an expected TSopt."
+void test_a_segment_without_the_timestamps_option_is_silently_dropped(void)
+{
     conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
-    seg(work_a, 500u, 100u, 40u, 40u, (uint8_t)IDEMIP_TCP_ACK);
-    paws(work_a, 9000u, 1000u, 8999u, 2000u);
+    seg(work_a, 500u, 200u, 40u, 40u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_FIN));
+    paws(work_a, 9000u, 1000u, 9001u, 2000u);
     IO(work_a)->opts.present = 0u;
     TcpIn.segment(work_a);
-    TEST_ASSERT_FALSE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_PAWS);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, IO(work_a)->res.act, "the drop is silent");
+    TEST_ASSERT_EQUAL_INT((int)IDEMIP_TCP_STATE_ESTABLISHED, (int)IO(work_a)->state);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->vars.rcv_nxt);
+    TEST_ASSERT_EQUAL_UINT32(100u, IO(work_a)->vars.snd_una);
+
+    // "non-<RST>": a reset needs no option.
+    seg(work_a, 500u, 0u, 0u, 0u, (uint8_t)IDEMIP_TCP_RST);
+    TcpIn.segment(work_a);
+    TEST_ASSERT_EQUAL_INT((int)IDEMIP_TCP_STATE_CLOSED, (int)IO(work_a)->state);
+}
+
+// RFC 5961 sec 4.2: "If the SYN bit is set, irrespective of the sequence number, TCP MUST send an ACK". A peer that
+// restarted sends a SYN that can lack the option, and this ACK shows it the old connection.
+void test_a_syn_without_the_timestamps_option_still_draws_the_challenge(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
+    seg(work_a, 70000u, 0u, 1u, 0u, (uint8_t)IDEMIP_TCP_SYN);
+    paws(work_a, 9000u, 1000u, 9001u, 2000u);
+    IO(work_a)->opts.present = 0u;
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_CHALLENGE);
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACK);
+}
+
+// RFC 7323 sec 5.3 has R2, "If the segment is outside the window, reject it", ahead of R3, which saves the timestamp.
+// With R3 first, one forged segment behind the window puts TS.Recent ahead of the peer, and R1 then drops each segment
+// of the peer (CVE-2005-0356).
+void test_a_segment_outside_the_window_does_not_move_ts_recent(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
+    seg(work_a, 500u - 0x10000000u, 100u, 0u, 0u, (uint8_t)IDEMIP_TCP_ACK);
+    paws(work_a, 9000u, 1000u, 9000u + 0x7FFFFFFFu, 2000u);
+    TcpIn.segment(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.acceptable);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(9000u, IO(work_a)->ctl.ts_recent, "a forged segment moved TS.Recent");
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->ctl.ts_recent_ms);
+
+    // The peer's own next segment is still good.
+    seg(work_a, 500u, 100u, 40u, 40u, (uint8_t)IDEMIP_TCP_ACK);
+    IO(work_a)->opts.tsval = 9001u;
+    TcpIn.segment(work_a);
     TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_TEXT);
+    TEST_ASSERT_EQUAL_UINT32(9001u, IO(work_a)->ctl.ts_recent);
+}
+
+// The same with a TS.Recent that sec 5.5 has as invalid: "rule R3 updates TS.Recent with the TSval from the new
+// segment", and R3 comes after R2 there too.
+void test_a_segment_outside_the_window_does_not_replace_an_invalid_ts_recent(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
+    seg(work_a, 400u, 100u, 0u, 0u, (uint8_t)IDEMIP_TCP_ACK);
+    paws(work_a, 9000u, 0u, 8999u, (uint32_t)IDEMIP_TCP_TS_RECENT_MAX_MS + 1u);
+    TcpIn.segment(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_PAWS);
+    TEST_ASSERT_EQUAL_UINT32(9000u, IO(work_a)->ctl.ts_recent);
+}
+
+// RFC 5961 sec 5.2: "All incoming segments whose ACK value doesn't satisfy the above condition MUST be discarded and an
+// ACK sent back." A discarded segment moves no timestamp, starts no keep-alive interval, and gives no CE mark.
+void test_a_segment_with_a_bad_ack_changes_no_state(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
+    seg(work_a, 500u, 201u, 40u, 40u, (uint8_t)IDEMIP_TCP_ACK);
+    paws(work_a, 9000u, 1000u, 9500u, 2000u);
+    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_ECN_OK;
+    IO(work_a)->seg.ecn = (uint8_t)IDEMIP_ECN_CE;
+    IO(work_a)->ctl.keep_idle_ms = 7200000u;
+    IO(work_a)->ctl.keep_deadline = 5000u;
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.acceptable);
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACK);
+    TEST_ASSERT_EQUAL_UINT32(9000u, IO(work_a)->ctl.ts_recent);
+    TEST_ASSERT_EQUAL_UINT32(5000u, IO(work_a)->ctl.keep_deadline);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECE_OWED) == 0u);
+}
+
+// RFC 7323 sec 5.2, on a reset: "information from the Timestamps option MUST NOT be used to update connection state
+// information." This one is behind the window with a newer TSval, so the connection stays.
+void test_a_reset_that_is_dropped_does_not_move_ts_recent(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
+    seg(work_a, 490u, 100u, 0u, 0u, (uint8_t)IDEMIP_TCP_RST);
+    paws(work_a, 9000u, 1000u, 9500u, 2000u);
+    TcpIn.segment(work_a);
+    TEST_ASSERT_EQUAL_INT((int)IDEMIP_TCP_STATE_ESTABLISHED, (int)IO(work_a)->state);
+    TEST_ASSERT_EQUAL_UINT32(9000u, IO(work_a)->ctl.ts_recent);
 }
 
 // RFC 7323 sec 4.3: "Last.ACK.sent holds the ACK field from the last segment sent", which is what
@@ -1291,6 +1381,84 @@ void test_the_ack_riding_a_zero_window_probe_advances_snd_una(void)
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(6000u, IO(work_a)->vars.snd_una,
                                      "the ACK a zero-window probe carries still drains the retransmission queue");
     TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->res.acked);
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACK);
+}
+
+// The allowance is for "valid ACKs". A segment at a sequence number that the peer cannot send from has no valid one,
+// although its SEG.ACK is good. Its SEG.SEQ in SND.WL1 would make each later window update of the peer look old.
+void test_a_shut_window_takes_no_ack_from_another_sequence_number(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 5000u, 6000u, 1000u, 0u);
+    IO(work_a)->vars.snd_wl1 = 1000u;
+    IO(work_a)->vars.rcv_up = 1000u;
+    seg(work_a, 0x40000000u, 6000u, 0u, 0u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_URG));
+    IO(work_a)->seg.wnd = 0u;
+    IO(work_a)->seg.up = 9u;
+    TcpIn.segment(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.act & (IDEMIP_TCP_IN_ACT_ACKED | IDEMIP_TCP_IN_ACT_WND));
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_URGENT, "a pointer past the window signalled");
+    TEST_ASSERT_EQUAL_UINT32(5000u, IO(work_a)->vars.snd_una);
+    TEST_ASSERT_EQUAL_UINT32(4096u, IO(work_a)->vars.snd_wnd);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->vars.snd_wl1);
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACK);
+
+    // After a probe of one octet, the SND.NXT of the peer is one past RCV.NXT, and its acknowledgments come from there.
+    seg(work_a, 1001u, 6000u, 0u, 0u, (uint8_t)IDEMIP_TCP_ACK);
+    TcpIn.segment(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.acceptable);
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACKED);
+    TEST_ASSERT_EQUAL_UINT32(6000u, IO(work_a)->vars.snd_una);
+}
+
+// MUST-66 has the URG field of a refused segment processed, and RFC 5961 sec 5.2 has a segment with a bad ACK
+// discarded. An old segment with a good ACK can still move RCV.UP, and one with a bad ACK or none cannot.
+void test_the_urg_field_of_a_refused_segment_needs_a_good_ack(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 1000u, 500u);
+    IO(work_a)->vars.rcv_up = 1000u;
+    seg(work_a, 900u, 201u, 10u, 10u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_URG));
+    IO(work_a)->seg.up = 200u;
+    TcpIn.segment(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_URGENT);
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACK);
+
+    IO(work_a)->seg.flags = (uint8_t)IDEMIP_TCP_URG;
+    TcpIn.segment(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_URGENT);
+    TEST_ASSERT_EQUAL_UINT32(1000u, IO(work_a)->vars.rcv_up);
+
+    IO(work_a)->seg.flags = (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_URG);
+    IO(work_a)->seg.ack = 100u;
+    TcpIn.segment(work_a);
+    TEST_ASSERT_FALSE(IO(work_a)->res.acceptable);
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_URGENT);
+    TEST_ASSERT_EQUAL_UINT32(1100u, IO(work_a)->vars.rcv_up);
+}
+
+// RFC 5961 sec 7: "An implementation SHOULD include an ACK throttling mechanism to be conservative." Two ends that
+// refuse the acknowledgments of each other answer each one with another. The count stops that, and a segment with data
+// or a FIN still gets its answer each time.
+void test_the_answers_to_refused_acknowledgments_are_counted(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 140u, 500u, 100u);
+    IO(work_a)->now_ms = 1u;
+    unsigned sent = 0u;
+    for (unsigned i = 0u; i < IDEMIP_TCP_CHALLENGE_ACKS + 4u; i++)
+    {
+        seg(work_a, 9000u, 100u, 0u, 0u, (uint8_t)IDEMIP_TCP_ACK);
+        TcpIn.segment(work_a);
+        TEST_ASSERT_FALSE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_CHALLENGE);
+        const uint32_t both = IO(work_a)->res.act & (IDEMIP_TCP_IN_ACT_ACK | IDEMIP_TCP_IN_ACT_THROTTLED);
+        TEST_ASSERT_TRUE(both == IDEMIP_TCP_IN_ACT_ACK || both == IDEMIP_TCP_IN_ACT_THROTTLED);
+        sent += (both == IDEMIP_TCP_IN_ACT_ACK) ? 1u : 0u;
+    }
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_TCP_CHALLENGE_ACKS, sent);
+
+    seg(work_a, 9000u, 100u, 5u, 5u, (uint8_t)IDEMIP_TCP_ACK);
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACK);
+    seg(work_a, 9000u, 100u, 1u, 0u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_FIN));
+    TcpIn.segment(work_a);
     TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACK);
 }
 
@@ -1935,6 +2103,57 @@ void test_the_urgent_pointer_advances_rcv_up_and_never_retreats(void)
                              "the pointer advanced, so the user is signalled");
 }
 
+// MUST-32 has the first urgent pointer of a connection signalled, for each IRS. An RCV.UP that starts at another value
+// than RCV.NXT looks ahead of it for one half of the sequence space.
+void test_the_first_urgent_pointer_signals_for_each_initial_sequence_number(void)
+{
+    static const uint32_t irs[] = {0u, 0x7FFFFFFFu, 0x80000000u, 0xC0000000u, 0xFFFFFFFFu};
+    for (size_t i = 0u; i < sizeof irs / sizeof irs[0]; i++)
+    {
+        for (int active = 0; active < 2; active++)
+        {
+            conn(work_a, active ? IDEMIP_TCP_STATE_SYN_SENT : IDEMIP_TCP_STATE_LISTEN, 100u, 101u, 0u, 4096u);
+            IO(work_a)->vars.iss = 100u;
+            seg(work_a, irs[i], active ? 101u : 0u, 1u, 0u,
+                (uint8_t)(active ? IDEMIP_TCP_SYN | IDEMIP_TCP_ACK : IDEMIP_TCP_SYN));
+            if (active)
+            {
+                TcpIn.syn_sent(work_a);
+            }
+            else
+            {
+                TcpIn.listen(work_a);
+            }
+            TEST_ASSERT_EQUAL_UINT32(irs[i] + 1u, IO(work_a)->vars.rcv_nxt);
+            TEST_ASSERT_EQUAL_UINT32(irs[i] + 1u, IO(work_a)->vars.rcv_up);
+
+            seg(work_a, irs[i] + 1u, 101u, 8u, 8u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_URG));
+            IO(work_a)->seg.up = 20u;
+            TcpIn.segment(work_a);
+            TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_URGENT, "urgent data gave no signal");
+            TEST_ASSERT_EQUAL_UINT32(irs[i] + 21u, IO(work_a)->vars.rcv_up);
+        }
+    }
+}
+
+// An RCV.UP that nothing moves follows RCV.NXT at IDEMIP_TCP_UP_BEHIND_MAX. It never looks ahead again, although more
+// than 2^31 octets arrive with no urgent data.
+void test_an_old_urgent_pointer_does_not_come_ahead_again(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
+    IO(work_a)->vars.rcv_up = 500u;
+    for (unsigned i = 0u; i < 5u; i++)
+    {
+        IO(work_a)->vars.rcv_wnd = 0x3FFFFFFFu;
+        idemip_tcp_rcv_advance(&IO(work_a)->vars, 0x3FFFFFFFu);
+        TEST_ASSERT_TRUE(IO(work_a)->vars.rcv_nxt - IO(work_a)->vars.rcv_up <= IDEMIP_TCP_UP_BEHIND_MAX);
+    }
+    seg(work_a, IO(work_a)->vars.rcv_nxt, 100u, 8u, 8u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_URG));
+    IO(work_a)->seg.up = 8u;
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_URGENT);
+}
+
 // RFC 9293 sec 3.8.5: "the urgent pointer cannot 'recede' in the sequence space, but a TCP receiver
 // should be robust to invalid urgent pointer values." A segment straddling the left window edge puts
 // SEG.SEQ+SEG.UP behind RCV.NXT, which names data already consumed.
@@ -2175,7 +2394,7 @@ void test_last_ack_deletes_the_tcb_when_its_fin_is_acknowledged(void)
 void test_an_acceptable_segment_in_time_wait_restarts_the_2msl(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_TIME_WAIT, 101u, 101u, 301u, 4096u);
-    seg(work_a, 301u, 101u, 0u, 0u, (uint8_t)IDEMIP_TCP_ACK);
+    seg(work_a, 301u, 101u, 1u, 0u, (uint8_t)(IDEMIP_TCP_FIN | IDEMIP_TCP_ACK));
     TcpIn.segment(work_a);
     TEST_ASSERT_TRUE(IO(work_a)->res.acceptable);
     TEST_ASSERT_EQUAL_INT((int)IDEMIP_TCP_STATE_TIME_WAIT, (int)IO(work_a)->state);
@@ -2183,6 +2402,22 @@ void test_an_acceptable_segment_in_time_wait_restarts_the_2msl(void)
     TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACK);
     TEST_ASSERT_EQUAL_UINT32(101u, IO(work_a)->reply.seq);
     TEST_ASSERT_EQUAL_UINT32(301u, IO(work_a)->reply.ack);
+}
+
+// A bare acknowledgment is no retransmission of the FIN. Two ends that closed at the same time are both in TIME-WAIT
+// (RFC 9293 sec 3.6 Figure 13). An answer to a bare acknowledgment there would draw the next one from the other end,
+// with no end, and each would start the 2 MSL timeout again.
+void test_a_bare_acknowledgment_in_time_wait_draws_no_answer(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_TIME_WAIT, 101u, 101u, 301u, 4096u);
+    IO(work_a)->ctl.time_wait_deadline = 777u;
+    IO(work_a)->now_ms = 90000u;
+    seg(work_a, 301u, 101u, 0u, 0u, (uint8_t)IDEMIP_TCP_ACK);
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.acceptable);
+    TEST_ASSERT_FALSE(IO(work_a)->res.act & (IDEMIP_TCP_IN_ACT_ACK | IDEMIP_TCP_IN_ACT_2MSL));
+    TEST_ASSERT_EQUAL_INT((int)IDEMIP_TCP_STATE_TIME_WAIT, (int)IO(work_a)->state);
+    TEST_ASSERT_EQUAL_UINT32(777u, IO(work_a)->ctl.time_wait_deadline);
 }
 
 // RFC 9293 sec 3.6 MUST-13: "When a connection is closed actively, it MUST linger in the TIME-WAIT
@@ -2200,9 +2435,9 @@ void test_entering_time_wait_stamps_the_2msl_deadline(void)
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(50000u + (2u * (uint32_t)IDEMIP_TCP_MSL_MS), IO(work_a)->ctl.time_wait_deadline,
                                      "the linger runs 2xMSL from the instant TIME-WAIT was entered");
 
-    // A later acceptable segment restarts it from that instant instead.
+    // The FIN again, because the acknowledgment of it was lost, restarts it from that instant instead.
     IO(work_a)->now_ms = 90000u;
-    seg(work_a, 301u, 101u, 0u, 0u, (uint8_t)IDEMIP_TCP_ACK);
+    seg(work_a, 300u, 101u, 1u, 0u, (uint8_t)(IDEMIP_TCP_FIN | IDEMIP_TCP_ACK));
     TcpIn.segment(work_a);
     TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_2MSL);
     TEST_ASSERT_EQUAL_UINT32(90000u + (2u * (uint32_t)IDEMIP_TCP_MSL_MS), IO(work_a)->ctl.time_wait_deadline);
@@ -2216,7 +2451,8 @@ void test_the_maximum_segment_lifetime_is_two_minutes(void)
 
 // The peer's own retransmission of its FIN carries the FIN's sequence number, which RCV.NXT has
 // already passed, so the sec 3.4 Table 6 test makes it unacceptable and the first check answers it:
-// "<SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>". That acknowledgment is what brings the peer out of LAST-ACK.
+// "<SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>". That acknowledgment is what brings the peer out of LAST-ACK. The
+// fifth check adds "and restart the 2 MSL timeout", and it is this FIN that it names.
 void test_a_retransmitted_fin_in_time_wait_is_out_of_window_and_drawn_an_acknowledgment(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_TIME_WAIT, 101u, 101u, 301u, 4096u);
@@ -2225,8 +2461,37 @@ void test_a_retransmitted_fin_in_time_wait_is_out_of_window_and_drawn_an_acknowl
     TEST_ASSERT_FALSE(IO(work_a)->res.acceptable);
     TEST_ASSERT_EQUAL_INT((int)IDEMIP_TCP_STATE_TIME_WAIT, (int)IO(work_a)->state);
     TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACK);
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_2MSL);
     TEST_ASSERT_EQUAL_UINT32(101u, IO(work_a)->reply.seq);
     TEST_ASSERT_EQUAL_UINT32(301u, IO(work_a)->reply.ack);
+
+    // The last data of the peer with the same FIN ends at RCV.NXT too.
+    seg(work_a, 290u, 101u, 11u, 10u, (uint8_t)(IDEMIP_TCP_FIN | IDEMIP_TCP_ACK));
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_2MSL);
+
+    // Old data, and a FIN that ends at another number, get the acknowledgment alone.
+    seg(work_a, 290u, 101u, 10u, 10u, (uint8_t)IDEMIP_TCP_ACK);
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACK);
+    TEST_ASSERT_FALSE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_2MSL);
+    seg(work_a, 280u, 101u, 1u, 0u, (uint8_t)(IDEMIP_TCP_FIN | IDEMIP_TCP_ACK));
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACK);
+    TEST_ASSERT_FALSE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_2MSL);
+}
+
+// RFC 5681 sec 4.2: "Out-of-order data segments SHOULD be acknowledged immediately, in order to accelerate loss
+// recovery." A FIN alone past a gap shows the loss of the octets before it in the same way.
+void test_a_bare_fin_past_a_gap_draws_an_immediate_acknowledgment(void)
+{
+    conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
+    seg(work_a, 520u, 100u, 1u, 0u, (uint8_t)(IDEMIP_TCP_FIN | IDEMIP_TCP_ACK));
+    TcpIn.segment(work_a);
+    TEST_ASSERT_TRUE(IO(work_a)->res.acceptable);
+    TEST_ASSERT_EQUAL_INT((int)IDEMIP_TCP_STATE_ESTABLISHED, (int)IO(work_a)->state);
+    TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_ACK);
+    TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->reply.ack);
 }
 
 // "Do not process the FIN if the state is CLOSED, LISTEN, or SYN-SENT since the SEG.SEQ cannot be

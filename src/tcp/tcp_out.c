@@ -2688,8 +2688,28 @@ void idemip_tcp_out_cc_dupack(uint8_t *work)
     tcp_out_pmtu_lost(io, EMBED_FALSE);
 }
 
+// The check of RFC 6582 sec 3.2 step 2 and the once-a-window rule of RFC 3168 sec 6.1.2 compare SND.UNA with a sequence
+// number that an earlier loss or echo left. RFC 7323 sec 2.3 makes that comparison valid within 2^31 octets only. An
+// ACK that covers more than recover thus moves recover up, to a value that this ACK and each later one covers. A
+// covered ecn_recover has no more use.
+static void tcp_out_recover_follow(TcpOutIo *io)
+{
+    const uint32_t recover = ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVER_SET) != 0u) ? io->ctl.recover : io->vars.iss;
+    // Explicit casts read a modular distance with its sign
+    if ((int32_t)(io->vars.snd_una - 1u - recover) > 0)
+    {
+        io->ctl.recover = io->vars.snd_una - 2u;
+        io->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVER_SET;
+    }
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_ECN_RECOVER_SET) != 0u &&
+        (int32_t)(io->vars.snd_una - 1u - io->ctl.ecn_recover) > 0)
+    {
+        io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_ECN_RECOVER_SET;
+    }
+}
+
 // RFC 6582 sec 3.2 step 3, the response to an ACK of new data in fast recovery. Out of fast recovery,
-// the count of duplicate ACKs goes back to zero and nothing else changes.
+// the count of duplicate ACKs goes back to zero, and recover follows SND.UNA.
 //
 // "Full acknowledgments: If this ACK acknowledges all of the data up to and including recover ... Set
 // cwnd to either (1) min (ssthresh, max(FlightSize, SMSS) + SMSS) or (2) ssthresh". This end takes
@@ -2722,6 +2742,7 @@ void idemip_tcp_out_cc_recover(uint8_t *work)
     if ((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u)
     {
         io->ctl.dupacks = 0u;
+        tcp_out_recover_follow(io);
         return;
     }
     const embed_bool full = ((int32_t)(io->vars.snd_una - 1u - io->ctl.recover) >= 0) ? EMBED_TRUE : EMBED_FALSE;

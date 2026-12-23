@@ -191,12 +191,14 @@ static void tcp_in_put_rst(TcpInIo *io)
 // with "a timestamp and a counter". A challenge past the limit is reported and not sent, so the
 // segment is still dropped and the exchange sec 10 warns about is bounded.
 //
+// Two ends that each refuse the segments of the other answer each acknowledgment with one more. The
+// same count bounds that exchange.
+//
 // The count is one connection's, as RFC 5961 erratum 4772 asks. A count of the whole host is a side channel: a node
 // that uses it up on its own connection sees from what remains whether a forged segment drew a challenge on another
 // connection (CVE-2016-5696).
-static void tcp_in_put_challenge(TcpInIo *io)
+static void tcp_in_put_counted(TcpInIo *io)
 {
-    io->res.act |= IDEMIP_TCP_IN_ACT_CHALLENGE;
     if (tcp_in_from(io->now_ms, io->ctl.challenge_ms) >= (uint32_t)IDEMIP_TCP_CHALLENGE_WINDOW_MS)
     {
         io->ctl.challenge_ms = io->now_ms;
@@ -209,6 +211,26 @@ static void tcp_in_put_challenge(TcpInIo *io)
     }
     io->ctl.challenges++;
     tcp_in_put_ack(io);
+}
+
+// The challenge ACK of RFC 5961 sec 3.2 and sec 4.2.
+static void tcp_in_put_challenge(TcpInIo *io)
+{
+    io->res.act |= IDEMIP_TCP_IN_ACT_CHALLENGE;
+    tcp_in_put_counted(io);
+}
+
+// The acknowledgment that answers a refused segment: RFC 9293 sec 3.10.7.4 first, RFC 7323 sec 5.3 R1 and RFC 5961 sec
+// 5.2. A segment with data or a FIN gets it each time, because its sender waits for it. An acknowledgment has neither,
+// so two ends cannot start an exchange on that path.
+static void tcp_in_put_refusal(TcpInIo *io)
+{
+    if (io->seg.data_len != 0u || (io->seg.flags & IDEMIP_TCP_FIN) != 0u)
+    {
+        tcp_in_put_ack(io);
+        return;
+    }
+    tcp_in_put_counted(io);
 }
 
 // RFC 9293 sec 3.6 MUST-13: "When a connection is closed actively, it MUST linger in the TIME-WAIT
@@ -548,7 +570,7 @@ static void tcp_in_fastopen_text(TcpInIo *io)
     io->res.text_off = 0u;
     // Explicit cast narrows the count, which the data length of the segment holds below 65536
     io->res.text_len = (uint16_t)avail;
-    io->vars.rcv_nxt += avail;
+    idemip_tcp_rcv_advance(&io->vars, avail);
     io->vars.rcv_wnd -= avail;
     io->res.act |= IDEMIP_TCP_IN_ACT_TEXT;
     if ((io->seg.flags & IDEMIP_TCP_PSH) != 0u)
@@ -557,6 +579,15 @@ static void tcp_in_fastopen_text(TcpInIo *io)
     }
 }
 #endif
+
+// The start of the receive half on a SYN, in RFC 9293 sec 3.10.7.2 third and sec 3.10.7.3 fourth: "RCV.NXT is set to
+// SEG.SEQ+1, IRS is set to SEG.SEQ". No urgent data waits, so RCV.UP starts at RCV.NXT.
+static void tcp_in_take_irs(TcpInIo *io)
+{
+    io->vars.irs = io->seg.seq;
+    io->vars.rcv_nxt = io->seg.seq + 1u;
+    io->vars.rcv_up = io->vars.rcv_nxt;
+}
 
 // RFC 9293 sec 3.10.7.2 LISTEN STATE, its four checks in order. The ISS the third needs is
 // @ref IdemIpTcpVars::iss, which the caller draws through tcp_isn.h before the call.
@@ -596,8 +627,7 @@ void idemip_tcp_in_listen(uint8_t *work)
     }
     // Third: "Set RCV.NXT to SEG.SEQ+1, IRS is set to SEG.SEQ ... SND.NXT is set to ISS+1 and SND.UNA
     // to ISS. The connection state should be changed to SYN-RECEIVED."
-    io->vars.rcv_nxt = io->seg.seq + 1u;
-    io->vars.irs = io->seg.seq;
+    tcp_in_take_irs(io);
     io->vars.snd_nxt = io->vars.iss + 1u;
     io->vars.snd_una = io->vars.iss;
     io->vars.snd_wnd = io->seg.wnd;
@@ -624,39 +654,42 @@ void idemip_tcp_in_listen(uint8_t *work)
     io->ctl.last_ack_sent = io->reply.ack;
 }
 
-// RFC 7323 sec 5.3's rules R1 and R3, in the order Appendix A puts them at the head of SEGMENT
-// ARRIVES: "Check whether the segment contains a Timestamps option and if bit Snd.TS.OK is on. If so:
-// If SEG.TSval < TS.Recent and the RST bit is off: If the connection has been idle more than 24 days,
-// save SEG.TSval in variable TS.Recent, else the segment is not acceptable ... If SEG.TSval >=
-// TS.Recent and SEG.SEQ <= Last.ACK.sent, then save SEG.TSval in variable TS.Recent." Reports true
-// when R1 rejects the segment, which sec 5.3 says "MUST take precedence over the regular TCP
-// acceptability check".
-static embed_bool tcp_in_paws(TcpInIo *io)
+// RFC 7323 sec 5.3 rule R1: "If there is a Timestamps option in the arriving segment, SEG.TSval <
+// TS.Recent, TS.Recent is valid (see later discussion), and if the RST bit is not set, then treat the
+// arriving segment as not acceptable". Reports true when R1 rejects the segment, and changes nothing.
+static embed_bool tcp_in_paws(const TcpInIo *io)
 {
-    if ((io->ctl.flags & IDEMIP_TCP_CTL_TS_OK) == 0u || (io->opts.present & IDEMIP_TCP_IN_OPT_TS) == 0u)
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_TS_OK) == 0u || (io->opts.present & IDEMIP_TCP_IN_OPT_TS) == 0u ||
+        (io->seg.flags & IDEMIP_TCP_RST) != 0u)
     {
         return EMBED_FALSE;
     }
-    if (tcp_in_ts_lt(io->opts.tsval, io->ctl.ts_recent) && (io->seg.flags & IDEMIP_TCP_RST) == 0u)
+    // sec 5.5: "The validity of TS.Recent needs to be checked only if the basic PAWS timestamp
+    // check fails ... If TS.Recent is found to be invalid, then the segment is accepted".
+    return (tcp_in_ts_lt(io->opts.tsval, io->ctl.ts_recent) &&
+            tcp_in_from(io->now_ms, io->ctl.ts_recent_ms) <= (uint32_t)IDEMIP_TCP_TS_RECENT_MAX_MS)
+               ? EMBED_TRUE
+               : EMBED_FALSE;
+}
+
+// RFC 7323 sec 5.3 rule R3: "If an arriving segment satisfies SEG.TSval >= TS.Recent and SEG.SEQ <=
+// Last.ACK.sent (see Section 4.3), then record its timestamp in TS.Recent." R1 left only a TSval that is
+// at TS.Recent or after it, and one that meets an invalid TS.Recent, which sec 5.5 has R3 record too.
+//
+// Rule R2, "If the segment is outside the window, reject it", comes first. The figure in RFC 7323 Appendix A saves the
+// timestamp ahead of the window test. A forged segment then needs no sequence number in the window to put TS.Recent
+// ahead of the peer, and R1 drops each segment of the peer after that (CVE-2005-0356). The caller thus takes R3 only
+// for a segment that passed R2 and the ACK test of RFC 5961 sec 5.2. RFC 7323 sec 5.2 has a reset change nothing here,
+// and no reset comes this far.
+static void tcp_in_take_ts(TcpInIo *io)
+{
+    // While Snd.TS.OK is on, a segment with no option does not come this far either. "SEG.SEQ <= Last.ACK.sent" is a
+    // distance forward from SEG.SEQ.
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_TS_OK) != 0u && tcp_in_from(io->ctl.last_ack_sent, io->seg.seq) < 0x80000000u)
     {
-        // sec 5.5: "The validity of TS.Recent needs to be checked only if the basic PAWS timestamp
-        // check fails ... If TS.Recent is found to be invalid, then the segment is accepted."
-        if (tcp_in_from(io->now_ms, io->ctl.ts_recent_ms) <= (uint32_t)IDEMIP_TCP_TS_RECENT_MAX_MS)
-        {
-            return EMBED_TRUE;
-        }
         io->ctl.ts_recent = io->opts.tsval;
         io->ctl.ts_recent_ms = io->now_ms;
-        return EMBED_FALSE;
     }
-    // R3, over the sec 5.2 comparison. "SEG.SEQ <= Last.ACK.sent" is a distance forward from SEG.SEQ.
-    if (!tcp_in_ts_lt(io->opts.tsval, io->ctl.ts_recent) &&
-        tcp_in_from(io->ctl.last_ack_sent, io->seg.seq) < 0x80000000u)
-    {
-        io->ctl.ts_recent = io->opts.tsval;
-        io->ctl.ts_recent_ms = io->now_ms;
-    }
-    return EMBED_FALSE;
 }
 
 // sec 3.10.7.4's sixth, seventh and eighth checks, which sec 3.10.7.3's fourth continues into.
@@ -722,8 +755,7 @@ void idemip_tcp_in_syn_sent(uint8_t *work)
     // Fourth: "RCV.NXT is set to SEG.SEQ+1, IRS is set to SEG.SEQ. SND.UNA should be advanced to
     // equal SEG.ACK (if there is an ACK), and any segments on the retransmission queue that are
     // thereby acknowledged should be removed."
-    io->vars.rcv_nxt = io->seg.seq + 1u;
-    io->vars.irs = io->seg.seq;
+    tcp_in_take_irs(io);
     tcp_in_take_mss(io);
     tcp_in_ecn_setup(io);
     if (ack_ok)
@@ -1041,7 +1073,7 @@ static embed_bool tcp_in_check_ack(TcpInIo *io)
     // satisfy the above condition MUST be discarded and an ACK sent back."
     if (!tcp_in_ack_in_range(io->seg.ack, io->vars.snd_una, io->vars.snd_nxt, io->ctl.max_snd_wnd))
     {
-        tcp_in_put_ack(io);
+        tcp_in_put_refusal(io);
         return EMBED_TRUE;
     }
     if (io->state == IDEMIP_TCP_STATE_SYN_RECEIVED)
@@ -1068,6 +1100,11 @@ static embed_bool tcp_in_check_ack(TcpInIo *io)
         }
         io->res.act |= IDEMIP_TCP_IN_ACT_ESTABLISHED | IDEMIP_TCP_IN_ACT_WND;
     }
+    // RFC 5961 sec 5.2 discards a segment with a bad ACK, so only one that passed the test starts the keep-alive
+    // interval again, moves TS.Recent, or gives its CWR and CE marks. The marks go ahead of each acknowledgment below.
+    tcp_in_keep_rearm(io);
+    tcp_in_take_ts(io);
+    tcp_in_ecn_take(io);
 
     // "ESTABLISHED STATE: If SND.UNA < SEG.ACK =< SND.NXT, then set SND.UNA <- SEG.ACK. Any segments
     // on the retransmission queue that are thereby entirely acknowledged are removed ... If the ACK
@@ -1151,9 +1188,14 @@ static embed_bool tcp_in_check_ack(TcpInIo *io)
         return EMBED_TRUE;
     case IDEMIP_TCP_STATE_TIME_WAIT:
         // "The only thing that can arrive in this state is a retransmission of the remote FIN.
-        // Acknowledge it, and restart the 2 MSL timeout."
-        tcp_in_put_ack(io);
-        tcp_in_put_2msl(io);
+        // Acknowledge it, and restart the 2 MSL timeout." A segment that takes no sequence space is no
+        // retransmission of a FIN. An answer to it would put two ends in TIME-WAIT into an exchange of
+        // acknowledgments with no end, and each one would hold the other in this state.
+        if (io->seg.len != 0u)
+        {
+            tcp_in_put_ack(io);
+            tcp_in_put_2msl(io);
+        }
         return EMBED_TRUE;
     default:
         return EMBED_FALSE;
@@ -1256,7 +1298,7 @@ static void tcp_in_check_text(TcpInIo *io)
     // "Once the TCP endpoint takes responsibility for the data, it advances RCV.NXT over the data
     // accepted, and adjusts RCV.WND as appropriate to the current buffer availability. The total of
     // RCV.NXT and RCV.WND should not be reduced."
-    io->vars.rcv_nxt += avail;
+    idemip_tcp_rcv_advance(&io->vars, avail);
     io->vars.rcv_wnd -= avail;
     io->res.act |= IDEMIP_TCP_IN_ACT_TEXT;
     if ((io->seg.flags & IDEMIP_TCP_PSH) != 0u)
@@ -1277,12 +1319,14 @@ static void tcp_in_check_fin(TcpInIo *io)
         return;
     }
     // The FIN occupies the sequence number after the segment's last data octet, so it is processed
-    // only once every octet before it has been taken.
+    // only once every octet before it has been taken. RFC 5681 sec 4.2: "Out-of-order data segments SHOULD
+    // be acknowledged immediately, in order to accelerate loss recovery." The FIN shows the same gap.
     if (io->vars.rcv_nxt != tcp_in_text_seq(io) + (uint32_t)io->seg.data_len)
     {
+        tcp_in_put_ack(io);
         return;
     }
-    io->vars.rcv_nxt++;
+    idemip_tcp_rcv_advance(&io->vars, 1u);
     io->res.act |= IDEMIP_TCP_IN_ACT_CLOSING;
     tcp_in_put_ack(io);
     // Not measured on this line, for the reason written beside the TIME-WAIT arm below: gcov counts
@@ -1355,6 +1399,48 @@ void idemip_tcp_in_abort(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// RFC 9293 sec 3.10.7.4 first, what a segment that Table 6 refuses can still change. The caller took the
+// RST and SYN bits before. Reports true when the reply is formed, or when none goes.
+static embed_bool tcp_in_allowance(TcpInIo *io)
+{
+    // RFC 5961 sec 5.2 is an "additional input check to any incoming segment", so it comes ahead of each
+    // allowance. The caller answers a segment that fails it.
+    if ((io->seg.flags & IDEMIP_TCP_ACK) == 0u ||
+        !tcp_in_ack_in_range(io->seg.ack, io->vars.snd_una, io->vars.snd_nxt, io->ctl.max_snd_wnd))
+    {
+        return EMBED_FALSE;
+    }
+    // "If the RCV.WND is zero, no segments will be acceptable, but special allowance should be made to
+    // accept valid ACKs, URGs, and RSTs." RFC 9293 sec 3.8.6.1 has the peer probe a shut window with an octet of new
+    // data, so its probe is at RCV.NXT, and its acknowledgments after that are one octet higher. A segment at another
+    // sequence number is not valid. Its SEG.SEQ would go into SND.WL1, and the window updates of the peer would then
+    // look old.
+    const uint32_t at = tcp_in_from(io->seg.seq, io->vars.rcv_nxt);
+    const embed_bool shut = (io->vars.rcv_wnd == 0u && at <= 1u) ? EMBED_TRUE : EMBED_FALSE;
+    // sec 3.4 MUST-66: "A TCP receiver MUST process the RST and URG fields of all incoming segments, even
+    // when the receive window is zero". An old segment can hold an urgent pointer that is still ahead of
+    // RCV.NXT. One past the window holds a pointer into data that the peer cannot send yet.
+    if (shut || at >= 0x80000000u)
+    {
+        tcp_in_check_urg(io);
+    }
+    if (shut)
+    {
+        return tcp_in_check_ack(io);
+    }
+    // sec 3.10.7.4 fifth, TIME-WAIT: "a retransmission of the remote FIN. Acknowledge it, and restart the
+    // 2 MSL timeout." RCV.NXT is past that FIN, so Table 6 refuses each retransmission of it, and the
+    // restart must be here.
+    if (io->state == IDEMIP_TCP_STATE_TIME_WAIT && (io->seg.flags & IDEMIP_TCP_FIN) != 0u &&
+        io->seg.seq + io->seg.len == io->vars.rcv_nxt)
+    {
+        tcp_in_put_ack(io);
+        tcp_in_put_2msl(io);
+        return EMBED_TRUE;
+    }
+    return EMBED_FALSE;
+}
+
 // RFC 9293 sec 3.10.7.4 Other States, its eight checks in the order that section lists them. The
 // third, the security and compartment of Appendix A.1, has nothing in a TCB here to compare and is
 // not made; every other check is.
@@ -1377,12 +1463,20 @@ void idemip_tcp_in_segment(uint8_t *work)
     }
     io->status = IDEMIP_OK;
 
+    // RFC 7323 sec 3.2: "If a non-<RST> segment is received without a TSopt, a TCP SHOULD silently drop
+    // the segment." A SYN is the exception, because RFC 5961 sec 4.2 has each SYN draw an acknowledgment: "TCP MUST
+    // send an ACK". A peer that restarted needs that one to find the old connection.
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_TS_OK) != 0u && (io->opts.present & IDEMIP_TCP_IN_OPT_TS) == 0u &&
+        (io->seg.flags & (IDEMIP_TCP_RST | IDEMIP_TCP_SYN)) == 0u)
+    {
+        return;
+    }
     // RFC 7323 sec 5.3: "PAWS processing MUST take precedence over the regular TCP acceptability
     // check", and R1's reject "Send an acknowledgment in reply ... and drop the segment."
     if (tcp_in_paws(io))
     {
         io->res.act |= IDEMIP_TCP_IN_ACT_PAWS;
-        tcp_in_put_ack(io);
+        tcp_in_put_refusal(io);
         return;
     }
 
@@ -1404,26 +1498,15 @@ void idemip_tcp_in_segment(uint8_t *work)
             (void)tcp_in_check_syn(io);
             return;
         }
-        // sec 3.4 MUST-66: "A TCP receiver MUST process the RST and URG fields of all incoming
-        // segments, even when the receive window is zero."
-        tcp_in_check_urg(io);
-        // RFC 3168 sec 6.1.6: "if a window probe arrives with the CE codepoint set, then the receiver
-        // SHOULD respond to the ECN indications." A probe of a shut window sits at RCV.NXT exactly.
-        if (io->vars.rcv_wnd == 0u && io->seg.seq == io->vars.rcv_nxt)
+        // A probe of a shut window goes through the fifth check, so its ACK advances SND.UNA, and its
+        // marks count. RFC 3168 sec 6.1.6: "if a window probe arrives with the CE codepoint set, then the
+        // receiver SHOULD respond to the ECN indications."
+        if (!tcp_in_allowance(io))
         {
-            tcp_in_ecn_take(io);
+            tcp_in_put_refusal(io);
         }
-        // "If the RCV.WND is zero, no segments will be acceptable, but special allowance should be
-        // made to accept valid ACKs, URGs, and RSTs." The fifth check runs on the ACK a zero-window
-        // probe carries, so SND.UNA advances while the receive window stays shut.
-        if (io->vars.rcv_wnd == 0u && tcp_in_check_ack(io))
-        {
-            return; // the fifth check stopped, on the reply it formed
-        }
-        tcp_in_put_ack(io);
         return;
     }
-    tcp_in_keep_rearm(io);
 
     // Second: the RST bit.
     if (tcp_in_check_rst(io))
@@ -1435,9 +1518,6 @@ void idemip_tcp_in_segment(uint8_t *work)
     {
         return;
     }
-    // The CWR and CE marks of a segment that the window took, ahead of the acknowledgments that the
-    // checks below form.
-    tcp_in_ecn_take(io);
     // Fifth: the ACK field.
     if (tcp_in_check_ack(io))
     {

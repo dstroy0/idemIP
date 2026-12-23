@@ -124,7 +124,9 @@ EMBED_ENUM_BYTE(
  * @var IdemIpTcpVars::iss     ISS, "initial send sequence number"
  * @var IdemIpTcpVars::rcv_nxt RCV.NXT, "receive next"
  * @var IdemIpTcpVars::rcv_wnd RCV.WND, "receive window"
- * @var IdemIpTcpVars::rcv_up  RCV.UP, "receive urgent pointer"
+ * @var IdemIpTcpVars::rcv_up  RCV.UP, "receive urgent pointer". A connection starts with it at RCV.NXT. While it is
+ *                             ahead of RCV.NXT, the distance is the urgent octets that still have to come, for RFC
+ *                             9293 sec 3.8.5 MUST-33. At RCV.NXT or behind it, each urgent octet is here.
  * @var IdemIpTcpVars::irs     IRS, "initial receive sequence number"
  */
 typedef struct
@@ -141,6 +143,32 @@ typedef struct
     uint32_t rcv_up;
     uint32_t irs;
 } IdemIpTcpVars;
+
+/**
+ * @brief The most that RCV.UP stays behind RCV.NXT.
+ *
+ * A window is below 2^30 octets (RFC 7323 sec 2.3), so one advance from here keeps the two within 2^31.
+ */
+#define IDEMIP_TCP_UP_BEHIND_MAX 0x40000000u
+
+/**
+ * @brief Move RCV.NXT over octets that the connection takes.
+ *
+ * Two sequence numbers compare only within 2^31 of each other. An RCV.UP that stays where it is would look ahead again
+ * after that many octets, and new urgent data would then give no signal. RCV.UP thus follows at a fixed distance.
+ *
+ * @param vars  the sequence variables of the connection
+ * @param count the octets taken, with a FIN counted as one
+ */
+static inline void idemip_tcp_rcv_advance(IdemIpTcpVars *vars, uint32_t count)
+{
+    vars->rcv_nxt += count;
+    const uint32_t behind = vars->rcv_nxt - vars->rcv_up;
+    if (behind > IDEMIP_TCP_UP_BEHIND_MAX && behind < 0x80000000u)
+    {
+        vars->rcv_up = vars->rcv_nxt - IDEMIP_TCP_UP_BEHIND_MAX;
+    }
+}
 
 /**
  * @brief The deadline of a timer that does not run.
@@ -161,7 +189,8 @@ typedef struct
  * @brief RFC 7323 sec 3.2 Snd.TS.OK, set "Once TSopt has been successfully negotiated, that is both
  * <SYN> and <SYN,ACK> contain TSopt".
  *
- * sec 5.3's PAWS check runs on a synchronized connection only while this is set.
+ * sec 5.3's PAWS check runs on a synchronized connection only while this is set. sec 3.2 has the peer send the option
+ * in each segment from then on, so a segment with no option is dropped.
  */
 #define IDEMIP_TCP_CTL_TS_OK (1u << 1)
 
@@ -177,7 +206,8 @@ typedef struct
  * @brief @ref TcpPcbCtl::recover holds a sequence number.
  *
  * RFC 6582 sec 3.2 step 1: "When the TCP protocol control block is initialized, recover is set to the
- * initial send sequence number." While this bit is clear, recover is ISS.
+ * initial send sequence number." While this bit is clear, recover is ISS. TcpOut.cc_recover sets it on the first ACK
+ * that covers more than recover, and moves recover up with SND.UNA from then on.
  */
 #define IDEMIP_TCP_CTL_RECOVER_SET (1u << 3)
 
@@ -439,7 +469,7 @@ typedef struct
  *                               the window, while IDEMIP_TCP_CTL_ECN_RECOVER_SET is set. RFC 3168
  *                               sec 6.1.2: "TCP should not react to congestion indications more than
  *                               once every window of data", so the next reduction waits until SND.UNA
- *                               passes it.
+ *                               passes it. TcpOut.cc_recover then clears the bit.
  * @var TcpPcbCtl::sack_left   RFC 2018 sec 3 "Left Edge of Block", one per block
  * @var TcpPcbCtl::sack_right    RFC 2018 sec 3 "Right Edge of Block", one per block
  * @var TcpPcbCtl::mss           the RFC 9293 sec 3.7.1 send MSS this connection settled on

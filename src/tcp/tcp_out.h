@@ -442,7 +442,9 @@ typedef struct
  * @var TcpOutNs::cc_recover  RFC 6582 sec 3.2 step 3 on an ACK of new data in fast recovery: a full
  *                            acknowledgment deflates cwnd and ends fast recovery, and a partial one
  *                            deflates it in part and asks for a retransmission. With
- *                            @ref IDEMIP_TCP_CTL_SACK_OK, RFC 6675 sec 5 (A) in its place.
+ *                            @ref IDEMIP_TCP_CTL_SACK_OK, RFC 6675 sec 5 (A) in its place. The caller
+ *                            calls it on each ACK of new data. Out of fast recovery it moves recover up
+ *                            with SND.UNA, so that the check of step 2 holds past 2^31 octets.
  * @var TcpOutNs::sack_next   RFC 6675 SetPipe () and NextSeg (), steps (C) and (3.3) of sec 5: the
  *                            next segment that cwnd - pipe lets out, in @ref TcpOutResult::seg_seq
  * @var TcpOutNs::pmtu_init   RFC 4821 sec 7.2, start packetization layer path MTU discovery on the

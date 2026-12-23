@@ -1092,6 +1092,51 @@ void test_each_duplicate_ack_after_the_third_inflates_cwnd_by_one_segment(void)
     TEST_ASSERT_EQUAL_UINT32(at + 1000u, IO(work_a)->ctl.cwnd);
 }
 
+// RFC 6582 sec 3.2 step 2 starts fast retransmit where "the Cumulative Acknowledgment field covers more than recover".
+// Sequence numbers compare within 2^31 of each other only (RFC 7323 sec 2.3), so recover moves up with SND.UNA. The
+// third duplicate ACK then still starts it, past that many octets from ISS or from the last loss.
+void test_fast_retransmit_still_starts_past_half_of_the_sequence_space(void)
+{
+    for (int lost = 0; lost < 2; lost++)
+    {
+        loss_conn(work_a);
+        if (lost != 0)
+        {
+            IO(work_a)->ctl.recover = 1500u;
+            IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVER_SET;
+        }
+        for (uint32_t step = 0u; step < 5u; step++)
+        {
+            IO(work_a)->vars.snd_una += 0x20000000u;
+            IO(work_a)->vars.snd_nxt += 0x20000000u;
+            TcpOut.cc_recover(work_a);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+            TEST_ASSERT_EQUAL_UINT32(IO(work_a)->vars.snd_una - 2u, IO(work_a)->ctl.recover);
+        }
+        for (int i = 0; i < 3; i++)
+        {
+            TcpOut.cc_dupack(work_a);
+        }
+        TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.fast_rtx, "an old recover held fast retransmit back");
+    }
+}
+
+// An ACK that does not cover more than recover leaves it alone, so step 2 still refuses a second fast retransmit there.
+void test_recover_stays_until_an_ack_covers_more_than_it(void)
+{
+    loss_conn(work_a);
+    IO(work_a)->ctl.recover = 5000u;
+    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVER_SET;
+    IO(work_a)->vars.snd_una = 5001u;
+    TcpOut.cc_recover(work_a);
+    TEST_ASSERT_EQUAL_UINT32(5000u, IO(work_a)->ctl.recover);
+    for (int i = 0; i < 3; i++)
+    {
+        TcpOut.cc_dupack(work_a);
+    }
+    TEST_ASSERT_FALSE(IO(work_a)->res.fast_rtx);
+}
+
 // RFC 6582 sec 3.2 step 3, "Full acknowledgments": "Set cwnd to either (1) min (ssthresh,
 // max(FlightSize, SMSS) + SMSS) or (2) ssthresh". This end takes (1), and "Exit the fast recovery
 // procedure."
@@ -3164,6 +3209,28 @@ void test_an_ecn_echo_cuts_cwnd_once_per_window_of_data(void)
     TcpOut.cc_ecn(work_a);
     TEST_ASSERT_EQUAL_UINT32(CC_CUT(4000u), IO(work_a)->ctl.cwnd);
     TEST_ASSERT_EQUAL_UINT32(13999u, IO(work_a)->ctl.ecn_recover);
+}
+
+// RFC 3168 sec 6.1.2, "once every window of data", and not for ever: the mark of the last cut goes once SND.UNA is past
+// it. An echo more than 2^31 octets later thus still cuts.
+void test_an_ecn_echo_still_cuts_past_half_of_the_sequence_space(void)
+{
+    ecn_conn(work_a);
+    TcpOut.cc_ecn(work_a);
+    IO(work_a)->vars.snd_una = 10000u;
+    TcpOut.cc_recover(work_a);
+    TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECN_RECOVER_SET) != 0u);
+    for (uint32_t step = 0u; step < 5u; step++)
+    {
+        IO(work_a)->vars.snd_una += 0x20000000u;
+        IO(work_a)->vars.snd_nxt = IO(work_a)->vars.snd_una + 8000u;
+        TcpOut.cc_recover(work_a);
+        TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_ECN_RECOVER_SET) == 0u);
+    }
+    IO(work_a)->ctl.cwnd = 10000u;
+    IO(work_a)->timer_args.flight = 8000u;
+    TcpOut.cc_ecn(work_a);
+    TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->ctl.cwnd < 10000u, "an old mark held the cut back");
 }
 
 // Equation (4) keeps ssthresh at two segments or more, and "The sending TCP SHOULD NOT increase the

@@ -15,9 +15,12 @@
  * The security and compartment of RFC 9293 Appendix A.1 are not carried by a TCB here, so the third
  * check of sec 3.10.7.4 and the third of sec 3.10.7.3 have nothing to compare and are not made.
  *
- * RFC 7323 sec 5.3's PAWS rules R1 and R3 run ahead of the sec 3.10.7.4 first check, over
+ * RFC 7323 sec 5.3's PAWS rule R1 runs ahead of the sec 3.10.7.4 first check, over
  * @ref TcpPcbCtl::ts_recent and @ref TcpPcbCtl::last_ack_sent, while @ref IDEMIP_TCP_CTL_TS_OK is
- * set. The caller sets that flag when the SYN exchange carried a Timestamps option both ways.
+ * set. Rule R3 saves the timestamp only of a segment that passes the window test of rule R2 and the
+ * ACK test of RFC 5961 sec 5.2. The caller sets that flag when the SYN exchange carried a Timestamps
+ * option both ways. A segment with no option is then dropped, by RFC 7323 sec 3.2, unless it has the RST
+ * or the SYN bit.
  */
 
 #ifndef IDEMIP_TCP_IN_H
@@ -59,11 +62,12 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_TCP_IN_ACT_CHALLENGE (1u << 17)
 
 /**
- * @brief RFC 5961 sec 7's throttle suppressed the challenge ACK, so no segment goes out.
+ * @brief RFC 5961 sec 7's throttle suppressed the acknowledgment, so no segment goes out.
  *
  * "The system administrator can configure the number of challenge ACKs that can be sent out in a
- * given interval." Set with @ref IDEMIP_TCP_IN_ACT_CHALLENGE and without
- * @ref IDEMIP_TCP_IN_ACT_ACK.
+ * given interval." The same count limits the acknowledgment of a refused segment that has no data and no
+ * FIN. Set with @ref IDEMIP_TCP_IN_ACT_CHALLENGE for a challenge, and without
+ * @ref IDEMIP_TCP_IN_ACT_ACK in each case.
  */
 #define IDEMIP_TCP_IN_ACT_THROTTLED (1u << 18)
 
