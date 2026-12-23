@@ -406,7 +406,8 @@ typedef struct
  * @var DispatchIo::proto       the RFC 791 sec 3.1 Protocol, or the RFC 8200 sec 4 upper-layer Next
  *                              Header
  * @var DispatchIo::payload_off octets from the frame to the upper-layer header a delivery names
- * @var DispatchIo::payload_len octets of it
+ * @var DispatchIo::payload_len octets of it. For UDP, the ones past the UDP Length are the surplus area of RFC 9868,
+ *                              which @c udp_options.read takes. They are no user data
  * @var DispatchIo::out_len     octets a unit built at the caller's @c out
  * @var DispatchIo::datagram    the reassembler row a completion names
  * @var DispatchIo::desc        the descriptor a retention pinned, or a re-delivery reported

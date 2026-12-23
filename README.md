@@ -175,6 +175,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_TCP_RCV_SWS`         | ON      | Silly window syndrome avoidance in the receiver (RFC 9293 sec 3.8.6.2.2)                                                                                                                                  |
 | `IDEMIP_ENABLE_TCP_URGENT`          | ON      | The urgent mechanism of the sender (RFC 9293 sec 3.8.5)                                                                                                                                                   |
 | `IDEMIP_ENABLE_STATS_HC`            | ON      | Counters of 64 bits, the high capacity groups (RFC 4293 sec 5)                                                                                                                                            |
+| `IDEMIP_ENABLE_UDP_OPTIONS`         | ON      | Transport Options for UDP (RFC 9868)                                                                                                                                                                      |
 | `IDEMIP_ENABLE_IP4_SOURCE_ROUTE`    | ON      | The source route options of the Internet Protocol (RFC 791 sec 3.1), with the return routes of RFC 1122 sec 3.2.1.8 and RFC 9293 sec 3.9.2.1                                                              |
 | `IDEMIP_ENABLE_IP4_FORWARD_OPTIONS` | ON      | The source routes, Record Route and Internet Timestamp of a forwarded datagram, by Requirements for IP Version 4 Routers (RFC 1812 sec 5.3.13)                                                            |
 | `IDEMIP_ENABLE_IP6_KNOWN_LOCAL`     | ON      | Prioritizing Known-Local IPv6 ULAs Through Address Selection Policy (RFC 10076 sec 3.3)                                                                                                                   |
@@ -236,7 +237,7 @@ Packet-Loss Resiliency for Router Solicitations (RFC 7559), Neighbor Unreachabil
 **Transport.** TCP (RFC 9293) — SEGMENT ARRIVES of sec 3.10.7, the send path with its timers and
 windows with Proportional Rate Reduction (PRR) (RFC 9937), The RACK-TLP Loss Detection Algorithm for TCP (RFC 8985) with An Extension to the Selective Acknowledgement (SACK) Option for TCP (RFC 2883), CUBIC for Fast and Long-Distance Networks (RFC 9438), HyStart++: Modified Slow Start for TCP (RFC 9406), TCP Fast Open (RFC 7413), and TCP Options and Maximum Segment Size (MSS) (RFC 6691), the transmission control blocks and
 queues, RFC 6528 initial sequence numbers, the timestamp offsets of RFC 7323 sec 5.4, and The TCP Authentication Option (RFC 5925) with Cryptographic Algorithms for the TCP Authentication Option (TCP-AO) (RFC 5926) and Sequence Number Extension for Windowed Protocols (RFC 9187), and the ICMP errors of RFC 9293 sec 3.9.2.2 with the tests of ICMP Attacks against TCP (RFC 5927), and Reducing the TIME-WAIT State Using TCP Timestamps (RFC 6191). A window at zero gets the probes of RFC 9293 sec 3.8.6.1, and the receive window opens by its sec 3.8.6.2.2. An IPv4 connection takes a source route from its application, or answers along the return route of its peer (sec 3.9.2.1). UDP
-(RFC 768) with IPv6 and UDP Checksums for Tunneled Packets (RFC 6935), UDP-Lite (RFC 3828), raw bindings on an IP protocol number, and a stub resolver
+(RFC 768) with IPv6 and UDP Checksums for Tunneled Packets (RFC 6935), Transport Options for UDP (RFC 9868) with the UDP fragments of its sec 11.4, UDP-Lite (RFC 3828), raw bindings on an IP protocol number, and a stub resolver
 (RFC 1035) with DNS over TCP (RFC 7766) and EDNS(0) (RFC 6891).
 
 **Core.** The receive path from one frame to the pcb that owns it, the scheduler, the deadline
@@ -252,12 +253,13 @@ computed them over `idemip_config.h`. It is run, never remembered. At the defaul
 
 ```
 = IDEMIP_SHARED_BORROW         31344
-= IDEMIP_PER_NETIF_BORROW       8096  x 2
-  IDEMIP_TOTAL_BORROW          47536
+= IDEMIP_PER_NETIF_BORROW       8092  x 2
+  IDEMIP_TOTAL_BORROW          47528
 ```
 
 The driver's frame buffers are the driver's and are in no borrow, so that total does not count
-them.
+them. It does not count `IDEMIP_UDP_REASS_BORROW` either, which an application takes for each socket
+that receives UDP fragments.
 
 Every count is an `#ifndef` in `idemip_config.h`, so a definition reaching the compiler overrides
 it. These are preprocessor definitions rather than CMake options:
@@ -266,7 +268,7 @@ it. These are preprocessor definitions rather than CMake options:
 cmake -S . -B ../build -G Ninja -DCMAKE_C_FLAGS=-DIDEMIP_TCP_PCBS=2
 ```
 
-which takes the total above to 44248. Each borrow is a formula over the counts, never a number, and
+which takes the total above to 44240. Each borrow is a formula over the counts, never a number, and
 each unit's `.c` carries `EMBED_STATIC_ASSERT(sizeof(<Unit>Ctx) <= IDEMIP_<UNIT>_CTX_BYTES)`, so a
 context that outgrows its budget fails the build naming the macro to raise.
 

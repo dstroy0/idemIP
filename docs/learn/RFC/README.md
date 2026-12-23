@@ -49,7 +49,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 
 ## The documents
 
-200 documents.
+202 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -210,6 +210,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [7084](rfc7084.txt) | Basic Requirements for IPv6 Customer Edge Routers |
 | [7112](rfc7112.txt) | Implications of Oversized IPv6 Header Chains |
 | [7126](rfc7126.txt) | Recommendations on Filtering of IPv4 Packets Containing IPv4 Options |
+| [7143](rfc7143.txt) | Internet Small Computer System Interface (iSCSI) Protocol (Consolidated) |
 | [7217](rfc7217.txt) | A Method for Generating Semantically Opaque Interface Identifiers with IPv6 Stateless Address Autoconfiguration (SLAAC) |
 | [7323](rfc7323.txt) | TCP Extensions for High Performance |
 | [7371](rfc7371.txt) | Updates to the IPv6 Multicast Addressing Architecture |
@@ -249,6 +250,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [9762](rfc9762.txt) | Using Router Advertisements to Signal the Availability of DHCPv6 Prefix Delegation to Clients |
 | [9776](rfc9776.txt) | Internet Group Management Protocol, Version 3 |
 | [9777](rfc9777.txt) | Multicast Listener Discovery Version 2 (MLDv2) for IPv6 |
+| [9868](rfc9868.txt) | Transport Options for UDP |
 | [9915](rfc9915.txt) | Dynamic Host Configuration Protocol for IPv6 (DHCPv6) |
 | [9937](rfc9937.txt) | Proportional Rate Reduction (PRR) |
 | [10075](rfc10075.txt) | The SNAC Router Flag in ICMPv6 Router Advertisement Messages |

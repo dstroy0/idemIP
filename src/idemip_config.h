@@ -1325,6 +1325,15 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #endif
 
 /**
+ * @brief The transport options of UDP, RFC 9868: 1 on, 0 off.
+ *
+ * With 0, a receiver ignores the octets after the UDP Length, as RFC 9868 sec 14 has it for one without the options.
+ */
+#ifndef IDEMIP_ENABLE_UDP_OPTIONS
+#define IDEMIP_ENABLE_UDP_OPTIONS 1
+#endif
+
+/**
  * @brief A new connection from TIME-WAIT, by RFC 6191 and RFC 9293 sec 3.6.1: 1 on, 0 off.
  *
  * A SYN that is newer than the old connection opens a new one at the listener before the two segment lifetimes end.
@@ -1571,6 +1580,35 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 /** @brief UDP bindings. */
 #ifndef IDEMIP_UDP_PCBS
 #define IDEMIP_UDP_PCBS 8u
+#endif
+
+/**
+ * @brief UDP datagrams that one socket puts together from fragments at one time (RFC 9868 sec 11.4).
+ *
+ * This and the three sizes below are those of one borrow of src/udp/udp_reass.h, and each socket that takes fragments
+ * has its own.
+ */
+#ifndef IDEMIP_UDP_REASS_DATAGRAMS
+#define IDEMIP_UDP_REASS_DATAGRAMS 2u
+#endif
+
+/** @brief Fragments of one datagram, the MRDS segs of RFC 9868 sec 11.6. Its least value is 2. */
+#ifndef IDEMIP_UDP_REASS_FRAGS
+#define IDEMIP_UDP_REASS_FRAGS 8u
+#endif
+
+/**
+ * @brief Octets of one datagram with its UDP header and its options, the MRDS size of RFC 9868 sec 11.6.
+ *
+ * Its least value is 2926 for IPv4 and 2886 for IPv6.
+ */
+#ifndef IDEMIP_UDP_REASS_BYTES
+#define IDEMIP_UDP_REASS_BYTES 2926u
+#endif
+
+/** @brief Milliseconds that the fragments wait for the rest, no more than 2 minutes (RFC 9868 sec 11.4). */
+#ifndef IDEMIP_UDP_REASS_MAXAGE_MS
+#define IDEMIP_UDP_REASS_MAXAGE_MS 60000u
 #endif
 
 /** @brief Raw IP protocol bindings (RFC 1122 sec 3.2). */
@@ -2794,6 +2832,24 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 #endif
 #define IDEMIP_UDPLITE_BORROW (IDEMIP_UDPLITE_CTX_BYTES)
 
+// --- udp_reass: RFC 9868 sec 11.4, PER SOCKET THAT TAKES FRAGMENTS --------------------------------
+// Spans the operand block and the context together: 120 and 4 octets on a target with 8-octet pointers.
+#ifndef IDEMIP_UDP_REASS_CTX_BYTES
+#define IDEMIP_UDP_REASS_CTX_BYTES 128u
+#endif
+// The state of a row: two addresses, two ports, the options of its fragments, and its counts.
+#ifndef IDEMIP_UDP_REASS_ROW_BYTES
+#define IDEMIP_UDP_REASS_ROW_BYTES 112u
+#endif
+// A range is an offset and a length, two octets each. The octets of the datagram come after the ranges.
+#define IDEMIP_UDP_REASS_RANGE_BYTES IDEMIP_ROUND_UP(IDEMIP_UDP_REASS_FRAGS * 4u, IDEMIP_ALIGN)
+#define IDEMIP_UDP_REASS_STRIDE                                                                                        \
+    (IDEMIP_UDP_REASS_ROW_BYTES + IDEMIP_UDP_REASS_RANGE_BYTES + IDEMIP_ROUND_UP(IDEMIP_UDP_REASS_BYTES, IDEMIP_ALIGN))
+#define IDEMIP_UDP_REASS_BORROW                                                                                        \
+    (IDEMIP_ENABLE_UDP_OPTIONS * (IDEMIP_UDP_REASS_CTX_BYTES + (IDEMIP_UDP_REASS_DATAGRAMS * IDEMIP_UDP_REASS_STRIDE)))
+EMBED_STATIC_ASSERT(((IDEMIP_UDP_REASS_CTX_BYTES | IDEMIP_UDP_REASS_ROW_BYTES) & (IDEMIP_ALIGN - 1u)) == 0u,
+                    "IDEMIP_UDP_REASS_CTX_BYTES and IDEMIP_UDP_REASS_ROW_BYTES must be multiples of IDEMIP_ALIGN");
+
 // --- tcp_pcb: RFC 9293 sec 3.3.1 -----------------------------------------------------------------
 // Four tables. A TCB carries what RFC 9293 sec 3.3.1 lists: "the local and remote IP addresses and
 // port numbers", then the send variables SND.UNA, SND.NXT, SND.WND, SND.UP, SND.WL1, SND.WL2 and
@@ -3241,7 +3297,8 @@ EMBED_STATIC_ASSERT((1u << IDEMIP_PMTU6_ENTRY_SHIFT) >= IDEMIP_ALIGN,
  * tools/idemip_sizes.c, which prints every term and the sum the compiler computed.
  *
  * The frame buffers are not in it, being the driver's storage rather than any borrow's, and
- * neither is the caller's own stack.
+ * neither is the caller's own stack. IDEMIP_UDP_REASS_BORROW is not in it either: a caller takes one
+ * for each socket that takes UDP fragments, so the count is the caller's.
  */
 #define IDEMIP_TOTAL_BORROW (IDEMIP_SHARED_BORROW + (IDEMIP_NETIF_COUNT * IDEMIP_PER_NETIF_BORROW))
 

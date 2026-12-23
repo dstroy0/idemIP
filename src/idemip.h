@@ -279,7 +279,9 @@
 #include "src/tcp/tcp_pcb.h"       // RFC 9293 sec 3.3.1 Transmission Control Blocks
 #include "src/tcp/tcp_time_wait.h" // RFC 6191 and RFC 9293 sec 3.6.1
 #include "src/udp/udp.h"           // RFC 768 header
+#include "src/udp/udp_options.h"   // RFC 9868
 #include "src/udp/udp_pcb.h"       // RFC 768 bindings
+#include "src/udp/udp_reass.h"     // RFC 9868 sec 11.4
 #include "src/udp/udplite.h"       // RFC 3828
 
 // --- services ------------------------------------------------------------------------------------

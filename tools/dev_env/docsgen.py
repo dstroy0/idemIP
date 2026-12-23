@@ -161,13 +161,16 @@ def sizes():
         )
     out = subprocess.run([exe], capture_output=True, text=True, check=True).stdout
 
-    shared, per_netif, sums, section = [], [], {}, None
+    shared, per_netif, per_socket, sums, section = [], [], [], {}, None
     for line in out.splitlines():
         if line.startswith("shared,"):
             section = shared
             continue
         if line.startswith("per interface"):
             section = per_netif
+            continue
+        if line.startswith("for each socket"):
+            section = per_socket
             continue
         total = SIZE_TOTAL.match(line)
         if total:
@@ -182,8 +185,8 @@ def sizes():
             sums[summ.group(1)] = int(summ.group(2))
             if summ.group(3):
                 sums["IDEMIP_NETIF_COUNT"] = int(summ.group(3))
-    return {"shared": shared, "per_netif": per_netif, "sums": sums,
-            "bytes": dict(shared + per_netif)}
+    return {"shared": shared, "per_netif": per_netif, "per_socket": per_socket, "sums": sums,
+            "bytes": dict(shared + per_netif + per_socket)}
 
 
 def capabilities():
@@ -348,6 +351,12 @@ def region_footprint(data):
                    count, per_sum * count, 100.0 * per_sum * count / total))
     out.append('<tr class="total"><td><code>IDEMIP_TOTAL_BORROW</code></td>'
                '<td class="n">{:,}</td><td class="n">100%</td></tr>'.format(total))
+    # The application sets the count of these, so they have no bar and no share of the total.
+    out.append('<tr class="grp"><th colspan="3">for each socket that takes UDP fragments, and not in the '
+               'total</th></tr>')
+    for name, value in f["per_socket"]:
+        out.append('<tr><td><code>{}</code></td><td class="n">{:,}</td>'
+                   '<td class="n"></td></tr>'.format(name, value))
     out.append("</tbody></table>")
     return "\n".join(out)
 

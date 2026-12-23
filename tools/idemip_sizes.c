@@ -88,6 +88,9 @@ int main(void)
 
     printf("  %-28s %7lu\n", "IDEMIP_TOTAL_BORROW", (unsigned long)IDEMIP_TOTAL_BORROW);
 
+    printf("\nfor each socket that takes UDP fragments, and not in the total:\n");
+    ROW(IDEMIP_UDP_REASS_BORROW);
+
     printf("\nnot counted: the driver's frame buffers (%u octets each, stride %lu),\n",
            (unsigned)IDEMIP_DMA_FRAME_MAX, (unsigned long)IDEMIP_DMA_BUF_STRIDE);
     printf("             and the caller's stack.\n");

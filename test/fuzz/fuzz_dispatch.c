@@ -124,6 +124,10 @@ static uint8_t *raw_mem;
 static uint8_t *udp_mem;
 #define UDPLITE_MEM_BYTES ((size_t)(IDEMIP_UDPLITE_BORROW))
 static uint8_t *udplite_mem;
+#if IDEMIP_ENABLE_UDP_OPTIONS
+#define UDP_REASS_MEM_BYTES ((size_t)(IDEMIP_UDP_REASS_BORROW) + 16u)
+static uint8_t *udp_reass_mem;
+#endif
 #endif
 #if IDEMIP_ENABLE_TCP
 #define TCP_PCB_MEM_BYTES ((size_t)(IDEMIP_TCP_PCB_BORROW))
@@ -252,6 +256,11 @@ static void fuzz_wire(void)
 #if IDEMIP_ENABLE_UDP
     idemip_test_borrow(&udp_mem, UDP_MEM_BYTES, idemip_owner_udp_pcb);
     idemip_test_borrow(&udplite_mem, UDPLITE_MEM_BYTES, idemip_owner_udplite);
+#if IDEMIP_ENABLE_UDP_OPTIONS
+    idemip_test_borrow(&udp_reass_mem, UDP_REASS_MEM_BYTES, idemip_owner_udp_reass);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = udp_reass_mem, .val = FUZZ_CANARY, .bytes = UDP_REASS_MEM_BYTES);
+    UdpReass.clear(udp_reass_mem);
+#endif
 #endif
 #if IDEMIP_ENABLE_TCP
     idemip_test_borrow(&tcp_pcb_mem, TCP_PCB_MEM_BYTES, idemip_owner_tcp_pcb);
@@ -517,6 +526,65 @@ static void fuzz_check(size_t len)
     }
 }
 
+#if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS
+// The options of one datagram are in the octets that they came from.
+static void fuzz_options_check(const UdpOptions *options, size_t len)
+{
+    FUZZ_CHECK((size_t)options->exp_off + options->exp_len <= len, "an experiment ran past its datagram");
+    FUZZ_CHECK((size_t)options->frag_start + options->frag_len <= len, "a fragment ran past its datagram");
+}
+
+// What the user of a UDP binding does with a datagram: RFC 9868 sec 14, then sec 11.4 for a fragment. The octets of a
+// datagram that an IP reassembler put together are not in the frame, so this does not read one.
+static void fuzz_udp_options(uint32_t now_ms)
+{
+    static const uint8_t addr[IDEMIP_UDP_REASS_ADDR_BYTES];
+    const DispatchIo *io = IDEMIP_DISPATCH_IO(work);
+    if ((io->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u || (io->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) != 0u ||
+        io->pcb_kind != IDEMIP_DISPATCH_PCB_UDP)
+    {
+        return;
+    }
+    UdpOptions options;
+    const uint8_t *udp = frame + io->payload_off;
+    const IdemIpUdpOptionsVerdict verdict =
+        udp_options.read(&(UdpOptionsReadArgs){.udp = udp, .len = io->payload_len}, &options);
+    fuzz_options_check(&options, io->payload_len);
+    if (verdict != IDEMIP_UDP_OPTIONS_FRAGMENT && verdict != IDEMIP_UDP_OPTIONS_UNSAFE_FRAGMENT)
+    {
+        return;
+    }
+    UdpReassIo *reass = IDEMIP_UDP_REASS_IO(udp_reass_mem);
+    reass->tick_args.now_ms = now_ms;
+    UdpReass.tick(udp_reass_mem);
+    reass->hold_args = (UdpReassHoldArgs){.udp = udp,
+                                          .options = &options,
+                                          .src = addr,
+                                          .dst = addr,
+                                          .now_ms = now_ms,
+                                          .ip_version = 6u,
+                                          .unsafe = (embed_bool)(verdict == IDEMIP_UDP_OPTIONS_UNSAFE_FRAGMENT)};
+    UdpReass.hold(udp_reass_mem);
+    for (size_t i = IDEMIP_UDP_REASS_BORROW; i < UDP_REASS_MEM_BYTES; i++)
+    {
+        FUZZ_CHECK(udp_reass_mem[i] == FUZZ_CANARY, "a write landed past IDEMIP_UDP_REASS_BORROW");
+    }
+    if (reass->udp != NULL)
+    {
+        FUZZ_CHECK(reass->len <= IDEMIP_UDP_REASS_BYTES, "a whole datagram is larger than its row");
+        FUZZ_CHECK(idemip_udp_len_valid(reass->udp) && idemip_udp_len(reass->udp) <= reass->len,
+                   "a whole datagram has a UDP Length past its end");
+        const IdemIpUdpOptionsVerdict whole = udp_options.read(
+            &(UdpOptionsReadArgs){.udp = reass->udp, .len = reass->len, .reassembled = EMBED_TRUE}, &options);
+        FUZZ_CHECK(whole != IDEMIP_UDP_OPTIONS_FRAGMENT && whole != IDEMIP_UDP_OPTIONS_UNSAFE_FRAGMENT,
+                   "a whole datagram was read as a fragment");
+        fuzz_options_check(&options, reass->len);
+        reass->release_args.index = reass->index;
+        UdpReass.release(udp_reass_mem);
+    }
+}
+#endif
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
@@ -573,6 +641,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         Dispatch.input(work);
 
         fuzz_check(len);
+#if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS
+        fuzz_udp_options(1000u + (step * 250u));
+#endif
         if (fuzz_verbose)
         {
             (void)fprintf(stdout, "   frame %u  len=%u  status=%d  act=0x%03X  drop=%d\n", (unsigned)step,

@@ -101,6 +101,20 @@ def udp(payload, sport=EPHEMERAL, dport=UDP_PORT, src=REMOTE_IP4, dst=LOCAL_IP4,
     return head[:6] + struct.pack("!H", ck or 0xFFFF) + payload
 
 
+def udp_surplus(options, payload=b""):
+    """RFC 9868 sec 9: a datagram with options behind it. Both checksums are zero, which IPv4 permits, so a mutation of
+    an option is not turned away before the walk reads it."""
+    head = struct.pack("!HHHH", EPHEMERAL, UDP_PORT, 8 + len(payload), 0)
+    return head + payload + bytes(len(payload) % 2) + b"\x00\x00" + options
+
+
+def udp_fragment(ident, offset, data, rdos=None):
+    """RFC 9868 sec 11.4 Figures 10 and 11: the option at octet 10, then the data. An RDOS makes it the terminal one."""
+    size = 10 if rdos is None else 12
+    option = struct.pack("!BBHIH", 3, size, 10 + size, ident, offset)
+    return udp_surplus(option + (b"" if rdos is None else struct.pack("!H", rdos)) + data)
+
+
 def tcp(flags, payload=b"", seq=0x10000000, ack=0, sport=EPHEMERAL, dport=TCP_PORT,
         src=REMOTE_IP4, dst=LOCAL_IP4, window=8192, options=b"", urgent=0):
     words = 5 + len(options) // 4
@@ -303,6 +317,21 @@ def seeds():
               record(eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV6)
                      + ip6(0, hop + udp(b"opt", src=REMOTE_IP6, dst=LOCAL_IP6, v6=True))),
               "RFC 8200 sec 4.2: a PadN option the node skips, ahead of the transport header"))
+
+    # --- RFC 9868 -----------------------------------------------------------
+    link = eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4)
+    every = (bytes([4, 4, 5, 0xDC, 5, 5, 0x0B, 0x6E, 2, 6, 6, 1, 2, 3, 4, 7, 6, 5, 6, 7, 8, 1, 2, 6, 0, 0, 0, 0])
+             + struct.pack("!BBII", 8, 10, 1, 2) + bytes([127, 4, 0x12, 0x34, 9, 255, 0, 5, 0, 0, 0]))
+    s.append(("udp_options", record(link + ip4(17, udp_surplus(every, b"idemip!"))),
+              "RFC 9868 sec 11: each option a receiver reads, behind user data of an odd length"))
+    # The original datagram is ten octets of data, then a zero OCS and an MDS option that the RDOS of 18 points to.
+    whole = b"0123456789" + b"\x00\x00" + bytes([4, 4, 5, 0xDC])
+    s.append(("udp_fragments",
+              record(link + ip4(17, udp_fragment(7, 0, whole[:7])),
+                     link + ip4(17, udp_fragment(7, 7, whole[7:], rdos=18))),
+              "RFC 9868 sec 11.4: two fragments of one datagram, which has an option of its own"))
+    s.append(("udp_unsafe", record(link + ip4(17, udp_surplus(bytes([192, 4, 0, 0]), b"x"))),
+              "RFC 9868 sec 12: an UNSAFE option outside a fragment, whose datagram gives no user data"))
 
     # --- the short ones the first checks turn away ---------------------------
     s.append(("runt", record(b"\x01\x02\x03"),

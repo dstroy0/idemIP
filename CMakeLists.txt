@@ -106,6 +106,7 @@ option(IDEMIP_ENABLE_TCP_PERSIST "RFC 9293 sec 3.8.6.1 zero-window probes and th
 option(IDEMIP_ENABLE_TCP_RCV_SWS "RFC 9293 sec 3.8.6.2.2 silly window syndrome avoidance in the receiver" ON)
 option(IDEMIP_ENABLE_TCP_URGENT "RFC 9293 sec 3.8.5 urgent mechanism of the sender" ON)
 option(IDEMIP_ENABLE_STATS_HC "RFC 4293 sec 5 counters of 64 bits" ON)
+option(IDEMIP_ENABLE_UDP_OPTIONS "RFC 9868 transport options of UDP" ON)
 option(IDEMIP_ENABLE_IP4_SOURCE_ROUTE "RFC 791 source route options, with the return routes of RFC 1122 and RFC 9293" ON)
 option(IDEMIP_ENABLE_IP4_FORWARD_OPTIONS "RFC 1812 sec 5.3.13 options of a forwarded IPv4 datagram" ON)
 option(IDEMIP_ENABLE_IP6_KNOWN_LOCAL "RFC 10076 sec 3.3 known-local unique local addresses" ON)
@@ -118,7 +119,7 @@ set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA
                     DHCP4_FQDN ND6_RA_FLAGS DHCP4_FORCERENEW DHCP6_PD
                     DHCP6_PD_EXCLUDE NAT64 ND6_ROUTER
                     ND6_LOAD_SHARING IP6_IDENT IP4_IDENT_PERMUTE TCP_TS_OFFSET TCP_AO TCP_ICMP
-                    TCP_TIME_WAIT_REUSE TCP_PERSIST TCP_RCV_SWS TCP_URGENT STATS_HC IP4_SOURCE_ROUTE
+                    TCP_TIME_WAIT_REUSE TCP_PERSIST TCP_RCV_SWS TCP_URGENT STATS_HC UDP_OPTIONS IP4_SOURCE_ROUTE
                     IP4_FORWARD_OPTIONS IP6_KNOWN_LOCAL SSM PD_PREFERRED
                     DHCP_ANONYMITY)
 
@@ -284,8 +285,14 @@ feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_TCP
 feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_UDP
     src/dns/dns.c
     src/udp/udp.c
+    src/udp/udp_options.c
     src/udp/udp_pcb.c
     src/udp/udplite.c)
+
+# UDP fragments are an option of RFC 9868.
+if(IDEMIP_ENABLE_UDP AND IDEMIP_ENABLE_UDP_OPTIONS)
+    list(APPEND IDEMIP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/udp/udp_reass.c")
+endif()
 
 # raw_pcb binds a protocol number on an IP layer, so either version carries it.
 if(IDEMIP_ENABLE_IPV4 OR IDEMIP_ENABLE_IPV6)

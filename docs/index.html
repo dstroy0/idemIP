@@ -345,10 +345,10 @@ dl.io dd { margin:2px 0 0; color:var(--muted); font-size:.9rem; }
 <!-- docsgen:stats -->
 <div class="stat"><b>47,528</b><span>bytes of .bss</span><em>IDEMIP_TOTAL_BORROW, at the counts in idemip_config.h</em></div>
 <div class="stat"><b>0</b><span>heap allocations</span><em>there is no <code>&lt;stdlib.h&gt;</code> anywhere in <code>src/</code></em></div>
-<div class="stat"><b>81</b><span>translation units</span><em>93 headers, 77,501 lines</em></div>
-<div class="stat"><b>96,446</b><span>lines of test</span><em>against 77,501 lines of library</em></div>
-<div class="stat"><b>77</b><span>CTest suites</span><em>3,921 cases</em></div>
-<div class="stat"><b>200</b><span>RFCs vendored</span><em>the text every rule is written against</em></div>
+<div class="stat"><b>83</b><span>translation units</span><em>95 headers, 78,868 lines</em></div>
+<div class="stat"><b>97,493</b><span>lines of test</span><em>against 78,868 lines of library</em></div>
+<div class="stat"><b>79</b><span>CTest suites</span><em>3,950 cases</em></div>
+<div class="stat"><b>202</b><span>RFCs vendored</span><em>the text every rule is written against</em></div>
 <!-- /docsgen:stats -->
   </div>
 </section>
@@ -727,6 +727,8 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>IDEMIP_RA_BORROW</code></td><td class="n">704</td><td class="n">3.0%</td></tr>
 <tr class="sum"><td><code>IDEMIP_PER_NETIF_BORROW</code> &times; 2</td><td class="n">16,184</td><td class="n">34.1%</td></tr>
 <tr class="total"><td><code>IDEMIP_TOTAL_BORROW</code></td><td class="n">47,528</td><td class="n">100%</td></tr>
+<tr class="grp"><th colspan="3">for each socket that takes UDP fragments, and not in the total</th></tr>
+<tr><td><code>IDEMIP_UDP_REASS_BORROW</code></td><td class="n">6,272</td><td class="n"></td></tr>
 </tbody></table>
 <!-- /docsgen:footprint -->
 
@@ -852,7 +854,9 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <article class="card"><header><b>TcpPcb</b><span class="hdr">src/tcp/tcp_pcb.h</span></header><div class="entries"><code>clear</code><code>open</code><code>opt</code><code>route</code><code>close</code><code>bind</code><code>connect</code><code>load</code><code>store</code><code>accept</code><code>listen</code><code>unlisten</code><code>find</code><code>find_listener</code><code>seg_alloc</code><code>seg_load</code><code>seg_sent</code><code>seg_free</code><code>oos_alloc</code><code>oos_load</code><code>oos_free</code><code>fastopen_put</code><code>fastopen_off</code><code>fastopen_get</code></div><div class="borrow"><code>IDEMIP_TCP_PCB_BORROW</code><span>7,944 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc9293.txt">RFC 9293</a></footer></article>
 <article class="card plain"><header><b>tcp_time_wait.h</b><span class="hdr">src/tcp/tcp_time_wait.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc6191.txt">RFC 6191</a><a class="rfc" href="learn/RFC/rfc9293.txt">RFC 9293</a></footer></article>
 <article class="card plain"><header><b>udp.h</b><span class="hdr">src/udp/udp.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc768.txt">RFC 768</a></footer></article>
+<article class="card plain"><header><b>udp_options.h</b><span class="hdr">src/udp/udp_options.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc9868.txt">RFC 9868</a></footer></article>
 <article class="card"><header><b>UdpPcb</b><span class="hdr">src/udp/udp_pcb.h</span></header><div class="entries"><code>clear</code><code>open</code><code>close</code><code>bind</code><code>connect</code><code>disconnect</code><code>set_opts</code><code>load</code><code>find</code></div><div class="borrow"><code>IDEMIP_UDP_PCB_BORROW</code><span>704 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc768.txt">RFC 768</a></footer></article>
+<article class="card"><header><b>UdpReass</b><span class="hdr">src/udp/udp_reass.h</span></header><div class="entries"><code>clear</code><code>hold</code><code>release</code><code>tick</code></div><div class="borrow"><code>IDEMIP_UDP_REASS_BORROW</code><span>6,272 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc9868.txt">RFC 9868</a></footer></article>
 <article class="card"><header><b>UdpLite</b><span class="hdr">src/udp/udplite.h</span></header><div class="entries"><code>clear</code><code>cover</code><code>check</code><code>build</code></div><div class="borrow"><code>IDEMIP_UDPLITE_BORROW</code><span>128 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc3828.txt">RFC 3828</a></footer></article>
 </div>
 <h3 class="layer">services</h3><div class="cards">
@@ -1034,6 +1038,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <a class="lex" href="learn/RFC/rfc7084.txt" title="Basic Requirements for IPv6 Customer Edge Routers"><b>7084</b><span>Basic Requirements for IPv6 Customer Edge Routers</span></a>
 <a class="lex" href="learn/RFC/rfc7112.txt" title="Implications of Oversized IPv6 Header Chains"><b>7112</b><span>Implications of Oversized IPv6 Header Chains</span></a>
 <a class="lex" href="learn/RFC/rfc7126.txt" title="Recommendations on Filtering of IPv4 Packets Containing IPv4 Options"><b>7126</b><span>Recommendations on Filtering of IPv4 Packets Containing IPv4 Options</span></a>
+<a class="lex" href="learn/RFC/rfc7143.txt" title="Internet Small Computer System Interface (iSCSI) Protocol (Consolidated)"><b>7143</b><span>Internet Small Computer System Interface (iSCSI) Protocol (Consolidated)</span></a>
 <a class="lex hot" href="learn/RFC/rfc7217.txt" title="A Method for Generating Semantically Opaque Interface Identifiers with IPv6 Stateless Address Autoconfiguration (SLAAC)"><b>7217</b><span>A Method for Generating Semantically Opaque Interface Identifiers with IPv6 Stateless…</span></a>
 <a class="lex hot" href="learn/RFC/rfc7323.txt" title="TCP Extensions for High Performance"><b>7323</b><span>TCP Extensions for High Performance</span></a>
 <a class="lex" href="learn/RFC/rfc7371.txt" title="Updates to the IPv6 Multicast Addressing Architecture"><b>7371</b><span>Updates to the IPv6 Multicast Addressing Architecture</span></a>
@@ -1073,6 +1078,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <a class="lex hot" href="learn/RFC/rfc9762.txt" title="Using Router Advertisements to Signal the Availability of DHCPv6 Prefix Delegation to Clients"><b>9762</b><span>Using Router Advertisements to Signal the Availability of DHCPv6 Prefix Delegation to…</span></a>
 <a class="lex hot" href="learn/RFC/rfc9776.txt" title="Internet Group Management Protocol, Version 3"><b>9776</b><span>Internet Group Management Protocol, Version 3</span></a>
 <a class="lex hot" href="learn/RFC/rfc9777.txt" title="Multicast Listener Discovery Version 2 (MLDv2) for IPv6"><b>9777</b><span>Multicast Listener Discovery Version 2 (MLDv2) for IPv6</span></a>
+<a class="lex hot" href="learn/RFC/rfc9868.txt" title="Transport Options for UDP"><b>9868</b><span>Transport Options for UDP</span></a>
 <a class="lex hot" href="learn/RFC/rfc9915.txt" title="Dynamic Host Configuration Protocol for IPv6 (DHCPv6)"><b>9915</b><span>Dynamic Host Configuration Protocol for IPv6 (DHCPv6)</span></a>
 <a class="lex hot" href="learn/RFC/rfc9937.txt" title="Proportional Rate Reduction (PRR)"><b>9937</b><span>Proportional Rate Reduction (PRR)</span></a>
 <a class="lex" href="learn/RFC/rfc10075.txt" title="The SNAC Router Flag in ICMPv6 Router Advertisement Messages"><b>10075</b><span>The SNAC Router Flag in ICMPv6 Router Advertisement Messages</span></a>
@@ -1206,9 +1212,11 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/tcp/test_tcp_time_wait</code></td><td class="n">16</td><td><span class="cc">TCP</span><span class="cc">IPV4</span><span class="cc">TCP_TIME_WAIT_REUSE</span></td></tr>
 <tr><td><code>test/unit/tcp/test_tcp_window</code></td><td class="n">23</td><td><span class="cc">TCP</span></td></tr>
 <tr><td><code>test/unit/udp/test_udp</code></td><td class="n">43</td><td><span class="cc">UDP</span></td></tr>
+<tr><td><code>test/unit/udp/test_udp_options</code></td><td class="n">16</td><td><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/udp/test_udp_pcb</code></td><td class="n">66</td><td><span class="cc">UDP</span></td></tr>
+<tr><td><code>test/unit/udp/test_udp_reass</code></td><td class="n">13</td><td><span class="cc">UDP</span><span class="cc">UDP_OPTIONS</span></td></tr>
 <tr><td><code>test/unit/udp/test_udplite</code></td><td class="n">36</td><td><span class="cc">UDP</span><span class="cc">IPV4</span><span class="cc">IPV6</span></td></tr>
-<tr class="total"><td>77 suites</td><td class="n">3,921</td><td></td></tr>
+<tr class="total"><td>79 suites</td><td class="n">3,950</td><td></td></tr>
 </tbody></table>
 <!-- /docsgen:suites -->
 </section>
