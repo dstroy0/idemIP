@@ -77,7 +77,8 @@ typedef struct
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
-IDEMIP_ASSERT_REGION(IDEMIP_IP6_SELECT_OFF_CTX, sizeof(Ip6SelectCtx), IDEMIP_IP6_SELECT_OFF_END, "ip6_select's context");
+IDEMIP_ASSERT_REGION(IDEMIP_IP6_SELECT_OFF_CTX, sizeof(Ip6SelectCtx), IDEMIP_IP6_SELECT_OFF_END,
+                     "ip6_select's context");
 
 // An index is (i << SHIFT), so each entry is exactly its width.
 EMBED_STATIC_ASSERT(sizeof(Ip6SelectSource) == (1u << IDEMIP_IP6_SELECT_SOURCE_ENTRY_SHIFT),
@@ -114,8 +115,7 @@ EMBED_STATIC_ASSERT((1u << IDEMIP_IP6_SELECT_SOURCE_ENTRY_SHIFT) >= IDEMIP_ALIGN
     ((Ip6SelectSource *)(void *)((w) + IDEMIP_IP6_SELECT_OFF_SOURCES +                                                 \
                                  ((size_t)(i) << IDEMIP_IP6_SELECT_SOURCE_ENTRY_SHIFT)))
 #define IP6_SELECT_DEST_AT(w, i)                                                                                       \
-    ((Ip6SelectDest *)(void *)((w) + IDEMIP_IP6_SELECT_OFF_DESTS +                                                     \
-                               ((size_t)(i) << IDEMIP_IP6_SELECT_DEST_ENTRY_SHIFT)))
+    ((Ip6SelectDest *)(void *)((w) + IDEMIP_IP6_SELECT_OFF_DESTS + ((size_t)(i) << IDEMIP_IP6_SELECT_DEST_ENTRY_SHIFT)))
 #define IP6_SELECT_POLICY_AT(w, i)                                                                                     \
     ((Ip6SelectPolicy *)(void *)((w) + IDEMIP_IP6_SELECT_OFF_POLICIES +                                                \
                                  ((size_t)(i) << IDEMIP_IP6_SELECT_POLICY_ENTRY_SHIFT)))
@@ -147,15 +147,15 @@ typedef struct
 } Ip6SelectDefaultRow;
 
 static const Ip6SelectDefaultRow ip6_select_default_policy[IDEMIP_IP6_SELECT_DEFAULT_POLICIES] = {
-    {{0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u}, 128u, 50u, 0u},    // ::1/128
-    {{0u}, 0u, 40u, 1u},                                                                  // ::/0
-    {{0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0xFFu, 0xFFu}, 96u, 35u, 4u},               // ::ffff:0:0/96
-    {{0x20u, 0x02u}, 16u, 30u, 2u},                                                       // 2002::/16
-    {{0x20u, 0x01u}, 32u, 5u, 5u},                                                        // 2001::/32
-    {{0xFCu}, 7u, 3u, 13u},                                                               // fc00::/7
-    {{0u}, 96u, 1u, 3u},                                                                  // ::/96
-    {{0xFEu, 0xC0u}, 10u, 1u, 11u},                                                       // fec0::/10
-    {{0x3Fu, 0xFEu}, 16u, 1u, 12u},                                                       // 3ffe::/16
+    {{0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u}, 128u, 50u, 0u}, // ::1/128
+    {{0u}, 0u, 40u, 1u},                                                               // ::/0
+    {{0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0xFFu, 0xFFu}, 96u, 35u, 4u},            // ::ffff:0:0/96
+    {{0x20u, 0x02u}, 16u, 30u, 2u},                                                    // 2002::/16
+    {{0x20u, 0x01u}, 32u, 5u, 5u},                                                     // 2001::/32
+    {{0xFCu}, 7u, 3u, 13u},                                                            // fc00::/7
+    {{0u}, 96u, 1u, 3u},                                                               // ::/96
+    {{0xFEu, 0xC0u}, 10u, 1u, 11u},                                                    // fec0::/10
+    {{0x3Fu, 0xFEu}, 16u, 1u, 12u},                                                    // 3ffe::/16
 };
 
 // --- the properties an ordering reads --------------------------------------
@@ -197,6 +197,9 @@ static embed_bool ip6_select_is_v4(const uint8_t *addr)
  * bits) that the two addresses have in common, up to the length of S's prefix (i.e., the portion of
  * the address not including the interface ID). For example, CommonPrefixLen(fe80::1, fe80::2) is
  * 64." The cap is the 64-bit interface ID RFC 4291 sec 2.5.1 fixes.
+ *
+ * RFC 6724 erratum 6971: for two IPv4-mapped addresses the length can go to 128. They have no interface ID, so
+ * the cap does not apply.
  */
 static uint8_t ip6_select_common_prefix(const uint8_t *s, const uint8_t *d)
 {
@@ -215,6 +218,10 @@ static uint8_t ip6_select_common_prefix(const uint8_t *s, const uint8_t *d)
             x = (uint8_t)(x << 1);
         }
         break;
+    }
+    if (ip6_select_is_v4(s) && ip6_select_is_v4(d))
+    {
+        return n;
     }
     return (n > IDEMIP_IP6_SELECT_COMMON_PREFIX_MAX) ? (uint8_t)IDEMIP_IP6_SELECT_COMMON_PREFIX_MAX : n;
 }
@@ -463,8 +470,7 @@ static int ip6_select_cmp_source(uint8_t *work, uint8_t ia, uint8_t ib, const ui
 // sort the set; it need only identify the 'maximum' value". IDEMIP_IP6_SELECT_NONE when the
 // candidate set has nothing sec 4 admits for this destination, which sec 6 calls Source(D)
 // undefined.
-static uint8_t ip6_select_best_source(uint8_t *work, const uint8_t *d, uint32_t d_zone, uint8_t d_netif,
-                                      uint8_t *rule)
+static uint8_t ip6_select_best_source(uint8_t *work, const uint8_t *d, uint32_t d_zone, uint8_t d_netif, uint8_t *rule)
 {
     uint8_t best = IDEMIP_IP6_SELECT_NONE;
     *rule = IDEMIP_IP6_SELECT_RULE_NONE;

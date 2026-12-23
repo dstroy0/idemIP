@@ -12,8 +12,8 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
-#include "src/ip/ip4_reass.h"
 #include "src/common_defines.h"
+#include "src/ip/ip4_reass.h"
 #include "src/ip/ipv4_defines.h"
 
 EMBED_BEGIN_DECLS
@@ -166,8 +166,7 @@ static uint8_t ip4_reass_find(uint8_t *work, uint32_t src, uint32_t dst, uint8_t
         const Ip4ReassDatagram *row = IP4_REASS_DGRAM_AT(work, i);
         // An abandoned row is matched as well as a gathering one: it holds its buffer identifier so
         // a later fragment of the datagram it gave up on cannot start the reassembly over.
-        if ((row->state == (uint8_t)IDEMIP_IP4_REASS_HOLDING ||
-             row->state == (uint8_t)IDEMIP_IP4_REASS_ABANDONED) &&
+        if ((row->state == (uint8_t)IDEMIP_IP4_REASS_HOLDING || row->state == (uint8_t)IDEMIP_IP4_REASS_ABANDONED) &&
             row->src == src && row->dst == dst && row->proto == proto && row->id == id)
         {
             return (uint8_t)i;
@@ -279,6 +278,24 @@ static void ip4_reass_abandon(uint8_t *work, uint8_t index)
     Ip4ReassDatagram *row = IP4_REASS_DGRAM_AT(work, index);
     ip4_reass_free_holes(work, row);
     row->state = (uint8_t)IDEMIP_IP4_REASS_ABANDONED;
+}
+
+// RFC 791 sec 3.2 step (14), as RFC 791 erratum 6356 corrects it: the Total Length of the datagram is TDL and the
+// header of the first fragment, whose options the other fragments need not carry. True when both are known, with the
+// fragment at hand, and their sum is past 16 bits. A step (10) TDL of zero is not known yet.
+static embed_bool ip4_reass_too_long(uint8_t *work, const Ip4ReassDatagram *row, const uint8_t *hdr, uint32_t end)
+{
+    const uint32_t total = idemip_ip4_mf(hdr) ? (uint32_t)row->total_len : end;
+    uint32_t first_hdr = 0u;
+    if (idemip_ip4_frag_offset_bytes(hdr) == 0u)
+    {
+        first_hdr = (uint32_t)idemip_ip4_hdr_len(hdr);
+    }
+    else if (row->first_frag != IP4_REASS_NONE)
+    {
+        first_hdr = (uint32_t)IP4_REASS_FRAG_AT(work, row->first_frag)->hdr_len;
+    }
+    return (embed_bool)(total + first_hdr > (uint32_t)IDEMIP_IP4_TOTAL_LEN_MAX);
 }
 
 // Octets of [first, last] that lie in a hole, which is what this fragment would contribute. RFC 815
@@ -616,7 +633,7 @@ static void ip4_reass_take(uint8_t *work)
         io->state = (IdemIpIp4ReassState)row->state;
         return;
     }
-    if (fills != data_len)
+    if (fills != data_len || ip4_reass_too_long(work, row, hdr, frag_end))
     {
         ip4_reass_abandon(work, index);
         io->index = index;

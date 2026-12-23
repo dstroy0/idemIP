@@ -138,7 +138,8 @@ static uint32_t ra_max_interval_s(const IdemIpRaCfg *cfg)
 }
 
 // RFC 4861 sec 6.2.1: the default MinRtrAdvInterval is "0.33 * MaxRtrAdvInterval If MaxRtrAdvInterval >= 9 seconds;
-// otherwise, the Default is MaxRtrAdvInterval." 338 / 1024 is that factor, and the result is 3 at least.
+// otherwise, the Default is MaxRtrAdvInterval." RFC 4861 erratum 3154 makes the last 0.75 * MaxRtrAdvInterval, the most
+// that the variable can be. 338 / 1024 is the first factor, and the result is 3 at least.
 static uint32_t ra_min_interval_s(const IdemIpRaCfg *cfg)
 {
     const uint32_t max_s = ra_max_interval_s(cfg);
@@ -149,7 +150,7 @@ static uint32_t ra_min_interval_s(const IdemIpRaCfg *cfg)
     const uint32_t third = (max_s * 338u) >> 10u;
     if (max_s < 9u)
     {
-        return max_s;
+        return (max_s * 3u) >> 2u;
     }
     return (third < IDEMIP_RA_MIN_INTERVAL_LEAST_S) ? IDEMIP_RA_MIN_INTERVAL_LEAST_S : third;
 }

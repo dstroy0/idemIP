@@ -194,7 +194,8 @@ typedef struct
  * @var Ip6SelectIo::label       Label(A) from the same lookup
  * @var Ip6SelectIo::prefix_len  the matched row's prefix length, or 0 when none matched
  * @var Ip6SelectIo::common      CommonPrefixLen (sec 2.2), capped at
- *                               IDEMIP_IP6_SELECT_COMMON_PREFIX_MAX
+ *                               IDEMIP_IP6_SELECT_COMMON_PREFIX_MAX, or to 128 for two IPv4-mapped
+ *                               addresses (RFC 6724 erratum 6971)
  * @var Ip6SelectIo::netif       the interface the selected source address is assigned to
  * @var Ip6SelectIo::scope       the sec 3 scope of the address a query named
  * @var Ip6SelectIo::found       a selection or a lookup produced an answer
@@ -246,8 +247,7 @@ typedef struct
     (IDEMIP_IP6_SELECT_OFF_DESTS + (IDEMIP_IP6_SELECT_DESTS << IDEMIP_IP6_SELECT_DEST_ENTRY_SHIFT))
 #define IDEMIP_IP6_SELECT_OFF_ORDER                                                                                    \
     (IDEMIP_IP6_SELECT_OFF_POLICIES + (IDEMIP_IP6_SELECT_POLICIES << IDEMIP_IP6_SELECT_POLICY_ENTRY_SHIFT))
-#define IDEMIP_IP6_SELECT_OFF_END                                                                                      \
-    (IDEMIP_IP6_SELECT_OFF_ORDER + IDEMIP_ROUND_UP(IDEMIP_IP6_SELECT_DESTS, IDEMIP_ALIGN))
+#define IDEMIP_IP6_SELECT_OFF_END (IDEMIP_IP6_SELECT_OFF_ORDER + IDEMIP_ROUND_UP(IDEMIP_IP6_SELECT_DESTS, IDEMIP_ALIGN))
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_IP6_SELECT_IO(w) ((Ip6SelectIo *)(void *)((w) + IDEMIP_IP6_SELECT_OFF_IO))

@@ -81,9 +81,12 @@ EMBED_STATIC_ASSERT(IDEMIP_IID_IDGEN_RETRIES < 255u && IDEMIP_SLAAC_TEMP_IDGEN_R
 // RFC 5453 sec 3, Table 1: "0000:0000:0000:0000 | Subnet-Router Anycast".
 static const uint8_t iid_subnet_router[IDEMIP_IID_LEN] = {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
 
-// RFC 5453 sec 3, Table 1: "FDFF:FFFF:FFFF:FF80-FDFF:FFFF:FFFF:FFFF | Reserved Subnet Anycast". The
-// first seven octets are fixed, and the last is 0x80 or above.
-static const uint8_t iid_subnet_anycast[7] = {0xFDu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
+// RFC 5453 sec 3, Table 1: "FDFF:FFFF:FFFF:FF80-FDFF:FFFF:FFFF:FFFF | Reserved Subnet Anycast". RFC 5453 erratum
+// 5589 adds FFFF:FFFF:FFFF:FF80 to FFFF:FFFF:FFFF:FFFF, which RFC 2526 sec 2 reserves for an identifier that is no
+// EUI-64. Octets one to six are fixed, the first is one of two values, and the last is 0x80 or above.
+static const uint8_t iid_subnet_anycast[6] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
+#define IID_SUBNET_ANYCAST_EUI64 0xFDu
+#define IID_SUBNET_ANYCAST_OTHER 0xFFu
 #define IID_SUBNET_ANYCAST_LOW 0x80u
 
 // RFC 7042 sec 2.2.2: "02-00-5E-FF-FE-00-00-00 to 02-00-5E-FF-FE-FF-FF-FF assigned for holders of
@@ -98,7 +101,8 @@ static embed_bool iid_is_reserved(const uint8_t *iid)
     {
         return EMBED_TRUE;
     }
-    return (embed_bool)(idemip_bytes_eq(iid, iid_subnet_anycast, sizeof iid_subnet_anycast) &&
+    return (embed_bool)((iid[0] == IID_SUBNET_ANYCAST_EUI64 || iid[0] == IID_SUBNET_ANYCAST_OTHER) &&
+                        idemip_bytes_eq(iid + 1u, iid_subnet_anycast, sizeof iid_subnet_anycast) &&
                         iid[IDEMIP_IID_LEN - 1u] >= IID_SUBNET_ANYCAST_LOW);
 }
 

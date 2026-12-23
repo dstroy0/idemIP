@@ -3729,10 +3729,17 @@ void test_the_all_nodes_address_identifies_this_host(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_ND, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
 }
 
-// The interface-local one sec 2.7.1 defines beside it, which sec 2.8 names in the same line.
-void test_the_interface_local_all_nodes_address_identifies_this_host(void)
+// The interface-local one sec 2.7.1 defines beside it, which sec 2.8 names in the same line. RFC 4291 erratum 3480
+// discards it from another node, so it names this host on the loopback interface alone.
+void test_the_interface_local_all_nodes_address_identifies_this_host_on_loopback(void)
 {
     static const uint8_t all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+    NetifIo *ni = IDEMIP_NETIF_IO(netif_mem);
+    ni->if_args.index = 0u;
+    ni->if_args.set = (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK;
+    ni->if_args.clear = 0u;
+    Netif.set_flags(netif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
 
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
     size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_remote_ll6, all_nodes,
@@ -3742,6 +3749,23 @@ void test_the_interface_local_all_nodes_address_identifies_this_host(void)
 
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_FORWARD) == 0u);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
+}
+
+// RFC 4291 sec 2.7: a packet to a scop of 0 "must be silently dropped", and erratum 3480 discards one with a scop of
+// 1 that another node sent. Each is the all-nodes group but for its scope.
+void test_a_multicast_scope_that_no_wire_carries_is_dropped(void)
+{
+    for (uint8_t scop = 0u; scop < 2u; scop++)
+    {
+        const uint8_t group[IDEMIP_IP6_ADDR_LEN] = {0xFF, scop, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+        size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+        size_t msg = build_icmp6_msg(g_frame, off, (uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_remote_ll6, group,
+                                     IDEMIP_ICMP6_MLD_MSG_LEN);
+        seal_icmp6(g_frame, msg, IDEMIP_ICMP6_MLD_MSG_LEN, g_remote_ll6, group);
+        input(work_a, msg + IDEMIP_ICMP6_MLD_MSG_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_DISPATCH_IO(work_a)->drop);
+        TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u);
+    }
 }
 
 // A multicast address the node did not join and sec 2.8 does not require is still not this host's.

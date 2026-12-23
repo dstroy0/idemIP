@@ -235,12 +235,13 @@ void test_the_first_messages_come_sooner_than_the_others(void)
     TEST_ASSERT_EQUAL_UINT64(now + 600000u, next_at());
 }
 
-// Sec 6.2.1: MinRtrAdvInterval is .33 of the other from 9 seconds up, and equal to it below. It is 3 seconds at least.
+// Sec 6.2.1: MinRtrAdvInterval is .33 of the other from 9 seconds up, and .75 of it below (RFC 4861 erratum 3154). It
+// is 3 seconds at least.
 void test_the_default_least_interval_goes_with_the_greatest(void)
 {
-    static const uint16_t max_s[] = {8u, 9u, 12u, 30u};
-    static const uint32_t min_ms[] = {8000u, 3000u, 3000u, 9000u};
-    for (size_t i = 0u; i < 4u; i++)
+    static const uint16_t max_s[] = {4u, 8u, 9u, 12u, 30u};
+    static const uint32_t min_ms[] = {3000u, 6000u, 3000u, 3000u, 9000u};
+    for (size_t i = 0u; i < 5u; i++)
     {
         const IdemIpRaCfg cfg = {.src = g_src, .max_interval_s = max_s[i]};
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&cfg));

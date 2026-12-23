@@ -2101,6 +2101,15 @@ static DispatchDest d_ip6_dest(uint8_t *work, const uint8_t *dst, const uint8_t 
     {
         return D_DEST_FORWARD;
     }
+    // RFC 4291 sec 2.7 of a scop of 0: "if such a packet is received, it must be silently dropped." RFC 4291
+    // erratum 3480: packets with interface-local scope from another node must be discarded. So interface-local
+    // scope names this host on the loopback interface alone.
+    const uint8_t scop = (uint8_t)(dst[1] & IDEMIP_IP6_MCAST_SCOP_MASK);
+    if (scop == (uint8_t)IDEMIP_IP6_SCOPE_RESERVED ||
+        (scop == (uint8_t)IDEMIP_IP6_SCOPE_INTERFACE_LOCAL && !d_on_loopback(work)))
+    {
+        return D_DEST_DROP;
+    }
     // RFC 4291 sec 2.8: "A host is required to recognize the following addresses as identifying
     // itself: ... The All-Nodes multicast addresses defined in Section 2.7.1." Both of them, and
     // without a group table entry, which is how the solicited-node addresses below are recognized.

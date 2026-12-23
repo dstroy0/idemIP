@@ -1038,9 +1038,9 @@ void test_dest_rule1_ties_and_rule2_breaks_it(void)
     const uint8_t *site_src = A(0xFEC0u, 0, 0, 0, 0, 0, 0, 2u);
     src(work_a, site_src);
 
-    const uint8_t *site_dst = A(0xFEC0u, 0, 0, 0, 0, 0, 0, 9u);              // Scope(DA) = site-local
-    const uint8_t *global_dst = A(0x2001u, 0x0DB8u, 9u, 0, 0, 0, 0, 1u);     // Scope(DB) = global
-    dst_add(work_a, site_dst, 0u, 1, 0);                               // both unreachable, so Rule 1 ties
+    const uint8_t *site_dst = A(0xFEC0u, 0, 0, 0, 0, 0, 0, 9u);          // Scope(DA) = site-local
+    const uint8_t *global_dst = A(0x2001u, 0x0DB8u, 9u, 0, 0, 0, 0, 1u); // Scope(DB) = global
+    dst_add(work_a, site_dst, 0u, 1, 0);                                 // both unreachable, so Rule 1 ties
     dst_add(work_a, global_dst, 0u, 1, 0);
 
     Ip6Select.dest_sort(work_a);
@@ -1062,7 +1062,7 @@ void test_dest_rule3_avoids_a_deprecated_source(void)
     src_add(work_a, old, 1u, 1, 0, 0, 0, 0); // deprecated, on interface 1
     src_add(work_a, fresh, 0u, 0, 0, 0, 0, 0);
 
-    const uint8_t *da = A(0xFE80u, 0, 0, 0, 0, 0, 0, 9u);  // on interface 1, so Source(DA) is deprecated
+    const uint8_t *da = A(0xFE80u, 0, 0, 0, 0, 0, 0, 9u);   // on interface 1, so Source(DA) is deprecated
     const uint8_t *db = A(0xFE80u, 0, 0, 0, 0, 0, 0, 0xAu); // on interface 0
     dst_add(work_a, da, 1u, 0, 0);
     dst_add(work_a, db, 0u, 0, 0);
@@ -1565,6 +1565,28 @@ void test_the_common_prefix_of_an_address_with_itself_is_the_whole_prefix(void)
                                     "an address matching itself reported fewer bits than the prefix has");
 }
 
+// RFC 6724 erratum 6971: the common prefix of two addresses in ::ffff:0:0/96 can go to 128 bits. One
+// mapped address of the two is not enough, on either side.
+void test_the_common_prefix_of_two_mapped_addresses_goes_past_the_cap(void)
+{
+    Ip6Select.clear(work_a);
+    Ip6SelectIo *io = IDEMIP_IP6_SELECT_IO(work_a);
+    io->query_args.addr = V4(192u, 0u, 2u, 1u);
+    io->query_args.peer = V4(192u, 0u, 2u, 1u);
+    Ip6Select.common_prefix(work_a);
+    TEST_ASSERT_EQUAL_UINT8(128u, io->common);
+    io->query_args.peer = V4(192u, 0u, 3u, 1u);
+    Ip6Select.common_prefix(work_a);
+    TEST_ASSERT_EQUAL_UINT8(119u, io->common);
+    io->query_args.peer = A(0, 0, 0, 0, 0, 0xFFFEu, 0xC000u, 0x0201u);
+    Ip6Select.common_prefix(work_a);
+    TEST_ASSERT_EQUAL_UINT8(64u, io->common);
+    io->query_args.addr = A(0, 0, 0, 0, 0, 0xFFFEu, 0xC000u, 0x0201u);
+    io->query_args.peer = V4(192u, 0u, 2u, 1u);
+    Ip6Select.common_prefix(work_a);
+    TEST_ASSERT_EQUAL_UINT8(64u, io->common);
+}
+
 // sec 5 rule 1: "Prefer same address. If SA = D, then prefer SA." RFC 4007 sec 6 makes a non-global
 // address the same address only in the same zone, and reserves index zero to "use the default zone",
 // which matches whatever zone the other names. A link-local candidate equal to the destination is the
@@ -1899,8 +1921,8 @@ void test_dest_rule10_leaves_the_order_unchanged(void)
     dst(work_a, second);
 
     Ip6Select.dest_sort(work_a);
-    TEST_ASSERT_EQUAL_UINT8(0u, (IDEMIP_IP6_SELECT_IO(work_a)->query_args.index = 0u,
-                                Ip6Select.dest_at(work_a), IDEMIP_IP6_SELECT_IO(work_a)->index));
+    TEST_ASSERT_EQUAL_UINT8(0u, (IDEMIP_IP6_SELECT_IO(work_a)->query_args.index = 0u, Ip6Select.dest_at(work_a),
+                                 IDEMIP_IP6_SELECT_IO(work_a)->index));
     IDEMIP_IP6_SELECT_IO(work_a)->query_args.index = 1u;
     Ip6Select.dest_at(work_a);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IP6_SELECT_IO(work_a)->index);

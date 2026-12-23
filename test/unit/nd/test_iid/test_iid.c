@@ -354,6 +354,15 @@ void test_the_reserved_ranges(void)
     TEST_ASSERT_TRUE(reserved(anycast_high));
     TEST_ASSERT_FALSE(reserved(below_anycast));
     TEST_ASSERT_FALSE(reserved(near_anycast));
+    // RFC 5453 erratum 5589: the range of RFC 2526 sec 2 for an identifier that is no EUI-64.
+    static const uint8_t other_low[8] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0x80u};
+    static const uint8_t other_high[8] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
+    static const uint8_t below_other[8] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0x7Fu};
+    static const uint8_t between[8] = {0xFEu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0x80u};
+    TEST_ASSERT_TRUE(reserved(other_low));
+    TEST_ASSERT_TRUE(reserved(other_high));
+    TEST_ASSERT_FALSE(reserved(below_other));
+    TEST_ASSERT_FALSE(reserved(between));
     TEST_ASSERT_TRUE(reserved(pmipv6));
     TEST_ASSERT_TRUE(reserved(eui48_top));
     TEST_ASSERT_FALSE(reserved(near_eui48));

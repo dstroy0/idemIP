@@ -262,7 +262,7 @@ typedef struct
     uint8_t ihl;
 } FragFullArgs;
 
-static uint8_t * frag_full_ctx(const FragFullArgs *args)
+static uint8_t *frag_full_ctx(const FragFullArgs *args)
 {
     uint8_t *h = g_frags[args->slot];
     IdemIpIp4Fields f;
@@ -316,6 +316,27 @@ static IdemIpStatus hold_at(uint8_t *w, const uint8_t *h, uint16_t desc, uint32_
 }
 
 #define T0 1000u
+
+// RFC 791 sec 3.2 step (14) as RFC 791 erratum 6356 corrects it: the first fragment has a header of 60 octets and the
+// last one of 20, and it is the first that counts. A TDL of 65475 fits, and one of 65476 does not, in either order.
+void test_the_total_length_counts_the_header_of_the_first_fragment(void)
+{
+    for (int order = 0; order < 2; order++)
+    {
+        for (uint16_t over = 0u; over < 2u; over++)
+        {
+            Ip4Reass.clear(work_a);
+            const uint8_t *first = frag_full(0, SRC, DST, PROTO, ID, 0u, 32768u, 1, TTL_LOW, 15u);
+            const uint8_t *last = frag_full(1, SRC, DST, PROTO, ID, 4096u, (uint16_t)(32707u + over), 0, TTL_LOW,
+                                            (uint8_t)IDEMIP_IP4_IHL_MIN);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_at(work_a, (order == 0) ? first : last, 0u, 1000u));
+            const IdemIpStatus status = hold_at(work_a, (order == 0) ? last : first, 1u, 1000u);
+            TEST_ASSERT_EQUAL_INT((over == 0u) ? IDEMIP_OK : IDEMIP_ERR, status);
+            TEST_ASSERT_EQUAL_INT((over == 0u) ? IDEMIP_IP4_REASS_COMPLETE : IDEMIP_IP4_REASS_ABANDONED,
+                                  IDEMIP_IP4_REASS_IO(work_a)->state);
+        }
+    }
+}
 
 static IdemIpStatus hold_frag(uint8_t *w, const uint8_t *h, uint16_t desc)
 {
@@ -373,10 +394,9 @@ void test_a_576_octet_datagram_reassembles_from_its_smallest_fragments(void)
         const uint16_t left = (uint16_t)(556u - off);
         const uint16_t len = (left > chunk) ? chunk : left;
         const int mf = ((uint16_t)(off + len) < 556u) ? 1 : 0;
-        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK,
-                                      hold_frag(work_a, fr((int)slot, (uint16_t)(off >> 3), len, mf),
-                                                (uint16_t)(300u + slot)),
-                                      "a legal 576-octet datagram was refused");
+        TEST_ASSERT_EQUAL_INT_MESSAGE(
+            IDEMIP_OK, hold_frag(work_a, fr((int)slot, (uint16_t)(off >> 3), len, mf), (uint16_t)(300u + slot)),
+            "a legal 576-octet datagram was refused");
         off = (uint16_t)(off + len);
         slot++;
     }
@@ -598,21 +618,23 @@ void test_each_field_of_the_buffer_identifier_selects_the_row(void)
 
     // Same offsets, one field of the identifier changed each time. None may complete row zero, and
     // each must land on a row of its own.
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, frag_full(1, SRC + 1u, DST, PROTO, ID, 1u, 8u, 0, TTL_LOW,
-                                                                 (uint8_t)IDEMIP_IP4_IHL_MIN),
-                                               82u));
+    TEST_ASSERT_EQUAL_INT(
+        IDEMIP_OK,
+        hold_frag(work_a, frag_full(1, SRC + 1u, DST, PROTO, ID, 1u, 8u, 0, TTL_LOW, (uint8_t)IDEMIP_IP4_IHL_MIN),
+                  82u));
     TEST_ASSERT_FALSE(IDEMIP_IP4_REASS_IO(work_a)->complete);
     TEST_ASSERT_NOT_EQUAL_UINT8(row, IDEMIP_IP4_REASS_IO(work_a)->index);
 
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, frag_full(2, SRC, DST + 1u, PROTO, ID, 1u, 8u, 0, TTL_LOW,
-                                                                 (uint8_t)IDEMIP_IP4_IHL_MIN),
-                                               83u));
+    TEST_ASSERT_EQUAL_INT(
+        IDEMIP_OK,
+        hold_frag(work_a, frag_full(2, SRC, DST + 1u, PROTO, ID, 1u, 8u, 0, TTL_LOW, (uint8_t)IDEMIP_IP4_IHL_MIN),
+                  83u));
     TEST_ASSERT_FALSE(IDEMIP_IP4_REASS_IO(work_a)->complete);
 
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK,
-                          hold_frag(work_a, frag_full(3, SRC, DST, IDEMIP_IP4_PROTO_TCP, ID, 1u, 8u, 0, TTL_LOW,
-                                                      (uint8_t)IDEMIP_IP4_IHL_MIN),
-                                    84u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a,
+                                               frag_full(3, SRC, DST, IDEMIP_IP4_PROTO_TCP, ID, 1u, 8u, 0, TTL_LOW,
+                                                         (uint8_t)IDEMIP_IP4_IHL_MIN),
+                                               84u));
     TEST_ASSERT_FALSE(IDEMIP_IP4_REASS_IO(work_a)->complete);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr_id(4, ID + 1u, 1u, 8u, 0), 85u));
@@ -810,7 +832,8 @@ void test_next_reports_the_header_length_of_each_fragment(void)
 {
     Ip4Reass.clear(work_a);
     // IHL 6: twenty fixed octets and one 32-bit word of options.
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, TTL_LOW, 6u), 131u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK,
+                          hold_frag(work_a, frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, TTL_LOW, 6u), 131u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(1, 1u, 8u, 0), 132u));
     TEST_ASSERT_TRUE(IDEMIP_IP4_REASS_IO(work_a)->complete);
     const uint8_t row = IDEMIP_IP4_REASS_IO(work_a)->index;
@@ -933,15 +956,13 @@ void test_a_partial_datagram_times_out_at_the_lower_bound(void)
 void test_the_deadline_does_not_come_from_the_time_to_live(void)
 {
     Ip4Reass.clear(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK,
-                          hold_frag(work_a, frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, 60u,
-                                                      (uint8_t)IDEMIP_IP4_IHL_MIN),
-                                    191u));
+    TEST_ASSERT_EQUAL_INT(
+        IDEMIP_OK,
+        hold_frag(work_a, frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, 60u, (uint8_t)IDEMIP_IP4_IHL_MIN), 191u));
     Ip4Reass.clear(work_b);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK,
-                          hold_frag(work_b, frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, 255u,
-                                                      (uint8_t)IDEMIP_IP4_IHL_MIN),
-                                    192u));
+    TEST_ASSERT_EQUAL_INT(
+        IDEMIP_OK,
+        hold_frag(work_b, frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, 255u, (uint8_t)IDEMIP_IP4_IHL_MIN), 192u));
     // One millisecond short of the fixed timeout neither has gone, and at it both have.
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(work_a, MAXAGE_MS - 1u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(work_b, MAXAGE_MS - 1u));
@@ -954,14 +975,12 @@ void test_the_deadline_does_not_come_from_the_time_to_live(void)
 void test_a_later_fragment_does_not_move_the_deadline(void)
 {
     Ip4Reass.clear(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK,
-                          hold_frag(work_a, frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, 60u,
-                                                      (uint8_t)IDEMIP_IP4_IHL_MIN),
-                                    201u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK,
-                          hold_frag(work_a, frag_full(1, SRC, DST, PROTO, ID, 1u, 8u, 1, 1u,
-                                                      (uint8_t)IDEMIP_IP4_IHL_MIN),
-                                    202u));
+    TEST_ASSERT_EQUAL_INT(
+        IDEMIP_OK,
+        hold_frag(work_a, frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, 60u, (uint8_t)IDEMIP_IP4_IHL_MIN), 201u));
+    TEST_ASSERT_EQUAL_INT(
+        IDEMIP_OK,
+        hold_frag(work_a, frag_full(1, SRC, DST, PROTO, ID, 1u, 8u, 1, 1u, (uint8_t)IDEMIP_IP4_IHL_MIN), 202u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(work_a, MAXAGE_MS - 1u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(work_a, MAXAGE_MS));
 }
@@ -972,20 +991,18 @@ void test_a_later_fragment_does_not_move_the_deadline(void)
 void test_a_timeout_reports_the_source_and_whether_fragment_zero_arrived(void)
 {
     Ip4Reass.clear(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK,
-                          hold_frag(work_a, frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, 60u,
-                                                      (uint8_t)IDEMIP_IP4_IHL_MIN),
-                                    251u));
+    TEST_ASSERT_EQUAL_INT(
+        IDEMIP_OK,
+        hold_frag(work_a, frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, 60u, (uint8_t)IDEMIP_IP4_IHL_MIN), 251u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(work_a, MAXAGE_MS));
     TEST_ASSERT_EQUAL_UINT32(SRC, IDEMIP_IP4_REASS_IO(work_a)->src);
     TEST_ASSERT_TRUE(IDEMIP_IP4_REASS_IO(work_a)->frag_zero);
 
     // A datagram whose fragment zero never arrived is discarded with no ICMP owed.
     Ip4Reass.clear(work_b);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK,
-                          hold_frag(work_b, frag_full(0, SRC, DST, PROTO, ID, 1u, 8u, 1, 60u,
-                                                      (uint8_t)IDEMIP_IP4_IHL_MIN),
-                                    252u));
+    TEST_ASSERT_EQUAL_INT(
+        IDEMIP_OK,
+        hold_frag(work_b, frag_full(0, SRC, DST, PROTO, ID, 1u, 8u, 1, 60u, (uint8_t)IDEMIP_IP4_IHL_MIN), 252u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(work_b, MAXAGE_MS));
     TEST_ASSERT_EQUAL_UINT32(SRC, IDEMIP_IP4_REASS_IO(work_b)->src);
     TEST_ASSERT_FALSE(IDEMIP_IP4_REASS_IO(work_b)->frag_zero);
@@ -1014,8 +1031,8 @@ void test_the_sweep_names_every_reached_row_one_at_a_time(void)
     Ip4Reass.clear(work_a);
     for (unsigned int i = 0u; i < IDEMIP_IP4_REASS_DATAGRAMS; i++)
     {
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr_id((int)i, (uint16_t)(0x300u + i), 0u, 8u, 1),
-                                                   (uint16_t)(220u + i)));
+        TEST_ASSERT_EQUAL_INT(
+            IDEMIP_OK, hold_frag(work_a, fr_id((int)i, (uint16_t)(0x300u + i), 0u, 8u, 1), (uint16_t)(220u + i)));
     }
     int seen[IDEMIP_IP4_REASS_DATAGRAMS] = {0};
     for (unsigned int i = 0u; i < IDEMIP_IP4_REASS_DATAGRAMS; i++)
@@ -1056,8 +1073,8 @@ void test_a_full_datagram_table_is_busy_and_the_retry_succeeds(void)
     Ip4Reass.clear(work_a);
     for (unsigned int i = 0u; i < IDEMIP_IP4_REASS_DATAGRAMS; i++)
     {
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr_id((int)i, (uint16_t)(0x400u + i), 0u, 8u, 1),
-                                                   (uint16_t)(240u + i)));
+        TEST_ASSERT_EQUAL_INT(
+            IDEMIP_OK, hold_frag(work_a, fr_id((int)i, (uint16_t)(0x400u + i), 0u, 8u, 1), (uint16_t)(240u + i)));
     }
     const uint8_t *extra = fr_id(FRAG_SLOTS - 1, 0x4FFu, 0u, 8u, 1);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, hold_frag(work_a, extra, 249u));
