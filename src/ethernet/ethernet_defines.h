@@ -18,8 +18,8 @@
 #ifndef IDEMIP_ETHERNET_DEFINES_H
 #define IDEMIP_ETHERNET_DEFINES_H
 
-#include "src/idemip_config.h"
 #include "src/common_defines.h" // IDEMIP_IPV4_MIN_MTU, which the frame length is asserted against
+#include "src/idemip_config.h"
 
 /** @brief An Ethernet address: 48 bits (RFC 894 "48-bit addresses"). */
 #define IDEMIP_MAC_LEN 6u
@@ -70,6 +70,9 @@
  * less than or equal to 1500, while all valid Ether-Type values are greater than 1500."
  */
 #define IDEMIP_ETH_MAX_PAYLOAD 1500u
+
+/** @brief The octets of the FCS, which RFC 3635 sec 3.2.5 has in the octet counters. No length here has them. */
+#define IDEMIP_ETH_FCS_LEN 4u
 
 /** @brief Whole frame on the wire, header included. The FCS is added and checked by the MAC. */
 #define IDEMIP_ETH_FRAME_MAX (IDEMIP_ETH_HDR_LEN + IDEMIP_ETH_MAX_PAYLOAD)

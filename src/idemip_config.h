@@ -3018,7 +3018,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 // The receive path, frame to pcb. Two tables. One entry per interface holds the dma borrow that
 // interface's ring pair runs in, the IEEE 802.1Q VLAN ID the interface is a member of, whether it is
 // tagged at all, and the last VLAN ID a policy drop discarded: a Gauge in an idemIP-private
-// per-interface group, never a fourteenth object in the RFC 1213 sec 6.4 ifEntry. One entry per TCB
+// per-interface group, never one more object in the RFC 2863 sec 6 ifEntry. One entry per TCB
 // holds the RFC 9293 sec 3.10.7.4 MUST-58 aggregation bit and the interface the connection's held
 // segments were pinned on.
 #ifndef IDEMIP_DISPATCH_IF_ENTRY_SHIFT
@@ -3034,7 +3034,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 // IDEMIP_ENABLE_IP4_SOURCE_ROUTE adds the return route of a datagram.
 #ifndef IDEMIP_DISPATCH_CTX_BYTES
 #define IDEMIP_DISPATCH_CTX_BYTES                                                                                      \
-    (512u + (48u * IDEMIP_ENABLE_TCP_AO) + (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE))
+    (520u + (48u * IDEMIP_ENABLE_TCP_AO) + (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE))
 #endif
 #define IDEMIP_DISPATCH_BORROW                                                                                         \
     (IDEMIP_DISPATCH_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_DISPATCH_IF_ENTRY_SHIFT) +                              \
@@ -3042,9 +3042,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 
 // --- stats: RFC 4293, RFC 1213, RFC 2466 ---------------------------------------------------------
 // The context holds the 131 counters of stats.h, at 4 octets each, or at 8 with IDEMIP_ENABLE_STATS_HC.
-// The per-interface entry is the 13 counters and gauges of the sec 6.4 ifEntry: ifSpeed,
-// ifInOctets, ifInUcastPkts, ifInNUcastPkts, ifInDiscards, ifInErrors, ifInUnknownProtos,
-// ifOutOctets, ifOutUcastPkts, ifOutNUcastPkts, ifOutDiscards, ifOutErrors and ifOutQLen.
+// The per-interface entry is the 15 counters and gauges of RFC 2863 sec 6 in stats.h.
 #ifndef IDEMIP_STATS_IF_ENTRY_SHIFT
 #define IDEMIP_STATS_IF_ENTRY_SHIFT (6u + IDEMIP_ENABLE_STATS_HC)
 #endif

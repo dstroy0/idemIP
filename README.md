@@ -241,8 +241,8 @@ queues, RFC 6528 initial sequence numbers, the timestamp offsets of RFC 7323 sec
 
 **Core.** The receive path from one frame to the pcb that owns it, the scheduler, the deadline
 list, and the management counters — Management Information Base for the Internet Protocol (IP) (RFC 4293)
-for IPv4 and IPv6, with its counters of 64 bits, RFC 1213 for ICMPv4, TCP, UDP and the interface, and
-RFC 2466 for ICMPv6.
+for IPv4 and IPv6 and The Interfaces Group MIB (RFC 2863) as Ethernet has it (RFC 3635), with their
+counters of 64 bits, RFC 1213 for ICMPv4, TCP and UDP, and RFC 2466 for ICMPv6.
 
 ## Footprint
 
@@ -251,9 +251,9 @@ computed them over `idemip_config.h`. It is run, never remembered. At the defaul
 (`IDEMIP_NETIF_COUNT 2`, `IDEMIP_TCP_PCBS 5`, `IDEMIP_UDP_PCBS 8`, `IDEMIP_IP6_ADDRESSES 4`):
 
 ```
-= IDEMIP_SHARED_BORROW         31336
+= IDEMIP_SHARED_BORROW         31344
 = IDEMIP_PER_NETIF_BORROW       8096  x 2
-  IDEMIP_TOTAL_BORROW          47528
+  IDEMIP_TOTAL_BORROW          47536
 ```
 
 The driver's frame buffers are the driver's and are in no borrow, so that total does not count
@@ -266,7 +266,7 @@ it. These are preprocessor definitions rather than CMake options:
 cmake -S . -B ../build -G Ninja -DCMAKE_C_FLAGS=-DIDEMIP_TCP_PCBS=2
 ```
 
-which takes the total above to 44240. Each borrow is a formula over the counts, never a number, and
+which takes the total above to 44248. Each borrow is a formula over the counts, never a number, and
 each unit's `.c` carries `EMBED_STATIC_ASSERT(sizeof(<Unit>Ctx) <= IDEMIP_<UNIT>_CTX_BYTES)`, so a
 context that outgrows its budget fails the build naming the macro to raise.
 

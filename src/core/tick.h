@@ -86,7 +86,7 @@ EMBED_ENUM_BYTE(IdemIpTickUnit, IDEMIP_TICK_UNIT_NONE = 0,
  * @var TickBindArgs::timeouts  the deadline list, which the caller arms and this drives: open advances
  *                              it and the service phase reports each expiry. Nothing under src/ arms
  *                              one - timeouts.h says so.
- * @var TickBindArgs::stats     the RFC 1213 counters, for the drops the drain phase accounts
+ * @var TickBindArgs::stats     the counters of stats.h, for the drops the drain phase accounts
  * @var TickBindArgs::arp       the RFC 826 table, whose tick ages rows and whose dequeue releases
  *                              the frames held for resolution
  * @var TickBindArgs::ip4_reass the RFC 791 sec 3.2 reassembler

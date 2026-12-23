@@ -85,6 +85,7 @@ typedef struct
     uint8_t ack_cursor;
 #endif
     uint32_t ready;
+    embed_bool counted; ///< the last call for this frame counted it up to here, and reported BUSY
 } DispatchCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
@@ -145,13 +146,13 @@ static embed_bool d_ready(uint8_t *work)
 }
 
 // --- the counters ----------------------------------------------------------
-// RFC 1213 sec 6.4 and RFC 4293 sec 5. A build with no counter set bound still dispatches; the count is
+// RFC 2863 sec 6 and RFC 4293 sec 5. A build with no counter set bound still dispatches; the count is
 // simply not kept.
 
 static void d_add(uint8_t *work, IdemIpStatsCounter id, uint32_t value)
 {
     DispatchCtx *ctx = D_CTX(work);
-    if (ctx->stats == NULL)
+    if (ctx->stats == NULL || ctx->counted)
     {
         return;
     }
@@ -171,7 +172,7 @@ static void d_bump(uint8_t *work, IdemIpStatsCounter id)
 static void d_if_bump(uint8_t *work, uint8_t netif, IdemIpStatsIfCounter id, uint32_t value)
 {
     DispatchCtx *ctx = D_CTX(work);
-    if (ctx->stats == NULL || netif >= IDEMIP_NETIF_COUNT) // GCOVR_EXCL_BR_LINE
+    if (ctx->stats == NULL || ctx->counted || netif >= IDEMIP_NETIF_COUNT) // GCOVR_EXCL_BR_LINE
     {
         return;
     }
@@ -181,17 +182,19 @@ static void d_if_bump(uint8_t *work, uint8_t netif, IdemIpStatsIfCounter id, uin
     Stats.if_bump(ctx->stats);
 }
 
-// The frame goes no further. IDEMIP_STAT_IF_COUNT names no counter, so a reason that is the caller's
-// own configuration fault bumps none.
-static void d_drop(uint8_t *work, IdemIpDispatchDrop why, IdemIpStatsIfCounter if_ctr)
+// The frame goes no further. The layer that drops it counts it in its own MIB.
+static void d_drop(uint8_t *work, IdemIpDispatchDrop why)
 {
     DispatchIo *io = D_IO(work);
     io->drop = why;
     io->act |= IDEMIP_DISPATCH_ACT_DROP;
-    if (if_ctr != IDEMIP_STAT_IF_COUNT)
-    {
-        d_if_bump(work, io->netif, if_ctr, 1u);
-    }
+}
+
+// The interface drops the frame, so no higher layer gets it.
+static void d_if_drop(uint8_t *work, IdemIpDispatchDrop why, IdemIpStatsIfCounter if_ctr)
+{
+    d_drop(work, why);
+    d_if_bump(work, D_IO(work)->netif, if_ctr, 1u);
 }
 
 // RFC 2011 gives one counter per ICMP Type it names, so a well-formed message counts by its Type and
@@ -311,18 +314,6 @@ static void d_icmp6_type_bump(uint8_t *work, const uint8_t *msg)
 }
 #endif
 
-// RFC 1213 sec 6.4 counts a delivery and not an arrival: ifInUcastPkts is "the number of
-// subnetwork-unicast packets delivered to a higher-layer protocol", ifInNUcastPkts the non-unicast
-// ones. The subnetwork address decides which, so the Ethernet Destination Address is read: the low
-// bit of its first octet is the group bit every multicast and the RFC 894 broadcast carry.
-static void d_delivered(uint8_t *work, const uint8_t *frame)
-{
-    const DispatchIo *io = D_IO(work);
-    const uint8_t *dst = idemip_eth_dst(frame);
-    embed_bool group = (embed_bool)((dst[0] & 1u) != 0u);
-    d_if_bump(work, io->netif, group ? IDEMIP_STAT_IF_IN_NUCAST_PKTS : IDEMIP_STAT_IF_IN_UCAST_PKTS, 1u);
-}
-
 // --- the pin protocol ------------------------------------------------------
 // A unit that holds a frame past dispatch keeps the receive buffer out of the engine's hands, so the
 // descriptor is pinned before the unit is handed it and unpinned when the unit gives it back.
@@ -378,6 +369,56 @@ static embed_bool d_netif_get(uint8_t *work, uint8_t index)
     IDEMIP_NETIF_IO(ctx->netif)->if_args.index = index;
     Netif.get(ctx->netif);
     return (embed_bool)(IDEMIP_NETIF_IO(ctx->netif)->status == IDEMIP_OK);
+}
+
+// RFC 1122 sec 3.2.1.3 case (g), "{ 127, <any> } Internal host loopback address. Addresses of this
+// form MUST NOT appear outside a host", and RFC 4291 sec 2.5.3 of ::1: "The loopback address must not
+// be used as the source address in IPv6 packets that are sent outside of a single node ... An IPv6
+// packet with a
+// destination address of loopback must never be sent outside of a single node and must never be
+// forwarded by an IPv6 router." RFC 6890 Table 4 records 127.0.0.0/8 with Destination False. So a
+// loopback address names this host only on the interface no wire reaches.
+static embed_bool d_on_loopback(uint8_t *work)
+{
+    DispatchCtx *ctx = D_CTX(work);
+    const DispatchIo *io = D_IO(work);
+    if (!d_netif_get(work, io->netif))
+    {
+        return EMBED_FALSE;
+    }
+    return (embed_bool)((IDEMIP_NETIF_IO(ctx->netif)->flags & (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK) != 0u);
+}
+
+// RFC 2863 sec 6 has the three packet counters by the address "at this sub-layer", so the Destination Address of the
+// frame picks one. RFC 3635 sec 3.2.6 counts "only the number of packets passed to a higher layer".
+static void d_if_deliver(uint8_t *work)
+{
+    const DispatchIo *io = D_IO(work);
+    const uint8_t *dst = idemip_eth_dst(io->input_args.frame);
+    IdemIpStatsIfCounter id = IDEMIP_STAT_IF_IN_UCAST_PKTS;
+    if (idemip_eth_is_broadcast(dst))
+    {
+        id = IDEMIP_STAT_IF_IN_BROADCAST_PKTS;
+    }
+    else if ((dst[0] & 1u) != 0u)
+    {
+        id = IDEMIP_STAT_IF_IN_MULTICAST_PKTS;
+    }
+    d_if_bump(work, io->netif, id, 1u);
+}
+
+// RFC 3635 sec 3.2.5: the octets include "the MAC header and FCS", and "do not include octets in received invalid
+// frames". The loopback interface is no Ethernet, so its frame has no FCS.
+static void d_if_octets(uint8_t *work)
+{
+    const DispatchIo *io = D_IO(work);
+    if (io->drop == IDEMIP_DISPATCH_DROP_SHORT || io->drop == IDEMIP_DISPATCH_DROP_VLAN_RESERVED)
+    {
+        return;
+    }
+    const uint32_t fcs = d_on_loopback(work) ? 0u : IDEMIP_ETH_FCS_LEN;
+    // Explicit cast narrows the length, which a receive buffer holds below 2^32.
+    d_if_bump(work, io->netif, IDEMIP_STAT_IF_IN_OCTETS, (uint32_t)io->input_args.len + fcs);
 }
 
 // --- the result ------------------------------------------------------------
@@ -454,7 +495,7 @@ static void d_ip_deliver(uint8_t *work, uint8_t ip_version)
 // ipSystemStatsInUnknownProtos.
 static void d_ip_unbound(uint8_t *work, uint8_t ip_version)
 {
-    d_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND, IDEMIP_STAT_IF_COUNT);
+    d_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND);
     d_bump(work, d_ip_ctr(ip_version, IDEMIP_STAT_IP4_IN_UNKNOWN_PROTOS, IDEMIP_STAT_IP6_IN_UNKNOWN_PROTOS));
 }
 
@@ -505,7 +546,7 @@ static void d_raw(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
                                          (uint32_t)io->payload_len) ||
                     idemip_cksum_final(idemip_cksum_accum(sum, body, io->payload_len)) != 0u)
                 {
-                    d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_STAT_IF_IN_ERRORS);
+                    d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM);
                     d_bump(work, d_ip_ctr(ip_version, IDEMIP_STAT_IP4_IN_DISCARDS, IDEMIP_STAT_IP6_IN_DISCARDS));
                     return;
                 }
@@ -515,11 +556,10 @@ static void d_raw(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
             io->pcb = bound;
             io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
             d_ip_deliver(work, ip_version);
-            d_delivered(work, io->input_args.frame);
             return;
         }
     }
-    d_drop(work, IDEMIP_DISPATCH_DROP_IP_PROTO, IDEMIP_STAT_IF_IN_UNKNOWN_PROTOS);
+    d_drop(work, IDEMIP_DISPATCH_DROP_IP_PROTO);
     d_bump(work, d_ip_ctr(ip_version, IDEMIP_STAT_IP4_IN_UNKNOWN_PROTOS, IDEMIP_STAT_IP6_IN_UNKNOWN_PROTOS));
 }
 
@@ -596,7 +636,7 @@ static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     d_ip_deliver(work, ip_version);
     if (io->payload_len < IDEMIP_UDP_HDR_LEN)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_SHORT);
         d_bump(work, IDEMIP_STAT_UDP_IN_ERRORS);
         return;
     }
@@ -612,14 +652,14 @@ static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         // sum over bytes that are not the datagram's.
         if (!idemip_udp_len_valid(udp) || (size_t)idemip_udp_len(udp) > io->payload_len)
         {
-            d_drop(work, IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_STAT_IF_IN_ERRORS);
+            d_drop(work, IDEMIP_DISPATCH_DROP_SHORT);
             d_bump(work, IDEMIP_STAT_UDP_IN_ERRORS);
             return;
         }
         sum_kind = d_udp_cksum_kind(udp, local_ip, remote_ip, ip_version);
         if (sum_kind == (uint8_t)D_UDP_SUM_BAD)
         {
-            d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_STAT_IF_IN_ERRORS);
+            d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM);
             d_bump(work, IDEMIP_STAT_UDP_IN_ERRORS);
             return;
         }
@@ -646,7 +686,7 @@ static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
                                         ul->reason == IDEMIP_UDPLITE_REASON_CKSUM_ZERO) // GCOVR_EXCL_BR_LINE
                                            ? EMBED_TRUE
                                            : EMBED_FALSE; // GCOVR_EXCL_BR_LINE
-            d_drop(work, bad_sum ? IDEMIP_DISPATCH_DROP_CKSUM : IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_STAT_IF_IN_ERRORS);
+            d_drop(work, bad_sum ? IDEMIP_DISPATCH_DROP_CKSUM : IDEMIP_DISPATCH_DROP_SHORT);
             d_bump(work, IDEMIP_STAT_UDP_IN_ERRORS);
             return;
         }
@@ -672,14 +712,14 @@ static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     // no Port Unreachable goes back for one that matched no binding.
     if (sum_kind == (uint8_t)D_UDP_SUM_ZERO6 && (up->status != IDEMIP_OK || !d_udp_zero_rx(work, up->index)))
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM);
         d_bump(work, IDEMIP_STAT_UDP_IN_ERRORS);
         return;
     }
 #endif
     if (up->status != IDEMIP_OK)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB);
         d_bump(work, IDEMIP_STAT_UDP_NO_PORTS);
         return;
     }
@@ -687,7 +727,6 @@ static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     io->pcb = up->index;
     io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
     d_bump(work, IDEMIP_STAT_UDP_IN_DATAGRAMS);
-    d_delivered(work, io->input_args.frame);
 }
 
 #endif // IDEMIP_ENABLE_UDP
@@ -959,7 +998,7 @@ static void d_tcp_cookie_reply(uint8_t *work, const uint8_t *seg, const uint8_t 
         // GCOVR_EXCL_START
         io->tcp_act = 0u;
         io->act &= ~(uint32_t)IDEMIP_DISPATCH_ACT_TCP;
-        d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB);
         return;
         // GCOVR_EXCL_STOP
     }
@@ -1278,8 +1317,6 @@ static DispatchListener d_tcp_time_wait_reopens(uint8_t *work, uint16_t pcb)
 
 #endif // IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
 
-static embed_bool d_on_loopback(uint8_t *work);
-
 // RFC 9293 sec 3.9.2.3 MUST-63: "An incoming SYN with an invalid source address MUST be ignored". The IP layer dropped
 // a broadcast, multicast or loopback source. These are left:
 //
@@ -1333,7 +1370,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     d_bump(work, IDEMIP_STAT_TCP_IN_SEGS);
     if (io->payload_len < IDEMIP_TCP_HDR_LEN)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_SHORT);
         d_bump(work, IDEMIP_STAT_TCP_IN_ERRS);
         return;
     }
@@ -1342,12 +1379,12 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     // segments, not just SYNs". A reset is an answer too, and each host of the group would send one.
     if (ctx->to_group)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_ADDRESS);
         return;
     }
     if (d_tcp_src_invalid(work, local_ip, remote_ip, ip_version))
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP_SOURCE, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_SOURCE);
         return;
     }
 
@@ -1394,7 +1431,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         if (tp->status != IDEMIP_OK) // GCOVR_EXCL_BR_LINE
         {
             // GCOVR_EXCL_START
-            d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_STAT_IF_IN_DISCARDS);
+            d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB);
             return;
             // GCOVR_EXCL_STOP
         }
@@ -1403,7 +1440,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     TcpIn.parse(ctx->tcp_in);
     if (ti->status != IDEMIP_OK)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_SHORT);
         d_bump(work, IDEMIP_STAT_TCP_IN_ERRS);
         return;
     }
@@ -1440,7 +1477,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     if (!d_tcp_ao_check(work, local_ip, remote_ip, ip_version, (embed_bool)(pcb != IDEMIP_TCP_PCB_NONE)))
     {
         io->reply_ao = ao;
-        d_drop(work, IDEMIP_DISPATCH_DROP_TCP_AO, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_TCP_AO);
         d_bump(work, IDEMIP_STAT_TCP_IN_ERRS);
         return;
     }
@@ -1467,7 +1504,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         {
             d_bump(work, IDEMIP_STAT_TCP_OUT_RSTS);
         }
-        d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB);
         return;
     }
 
@@ -1477,7 +1514,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         // The handshake is complete, and no TCB can hold it now. No reset goes: the peer sends again, and a TCB can be
         // free then.
         io->pcb_kind = IDEMIP_DISPATCH_PCB_NONE;
-        d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB);
         return;
     }
     if (pcb == IDEMIP_TCP_PCB_NONE)
@@ -1496,7 +1533,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         // with one that has no seed, the SYN gets no SYN,ACK.
         if (ctx->tcp_isn == NULL)
         {
-            d_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND, IDEMIP_STAT_IF_COUNT);
+            d_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND);
             return;
         }
         TcpIsnIo *isn = IDEMIP_TCP_ISN_IO(ctx->tcp_isn);
@@ -1509,7 +1546,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         TcpIsn.generate(ctx->tcp_isn);
         if (isn->status != IDEMIP_OK)
         {
-            d_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND, IDEMIP_STAT_IF_COUNT);
+            d_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND);
             return;
         }
         ti->vars = (IdemIpTcpVars){0};
@@ -1562,7 +1599,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         if (ti->state != IDEMIP_TCP_STATE_SYN_RECEIVED)
         {
             io->pcb_kind = IDEMIP_DISPATCH_PCB_NONE;
-            d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_STAT_IF_IN_DISCARDS);
+            d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB);
             return;
         }
 
@@ -1643,7 +1680,6 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         // RFC 1213 sec 6.8 tcpPassiveOpens: "The number of times TCP connections have made a direct
         // transition to the SYN-RCVD state from the LISTEN state", which is this segment alone.
         d_bump(work, IDEMIP_STAT_TCP_PASSIVE_OPENS);
-        d_delivered(work, a->frame);
 #if IDEMIP_ENABLE_TCP_FASTOPEN
         // RFC 7413 sec 4.2.2 step 4: "Buffer the data and notify the application." TcpIn.listen took the
         // data of a SYN with a valid cookie, and the TCB now holds the connection.
@@ -1697,7 +1733,6 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     if ((ti->res.act & IDEMIP_TCP_IN_ACT_TEXT) != 0u)
     {
         io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
-        d_delivered(work, a->frame);
     }
     if ((ti->res.act & IDEMIP_TCP_IN_ACT_RST) != 0u)
     {
@@ -1799,32 +1834,6 @@ typedef enum
     D_DEST_FORWARD,   // somewhere else, and the caller routes it
     D_DEST_DROP,      // an address this node makes nothing of
 } DispatchDest;
-
-#if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
-
-// RFC 1122 sec 3.2.1.3 case (g), "{ 127, <any> } Internal host loopback address. Addresses of this
-// form MUST NOT appear outside a host", and RFC 4291 sec 2.5.3 of ::1: "The loopback address must not
-// be used as the source address in IPv6 packets that are sent outside of a single node ... An IPv6
-// packet with a
-// destination address of loopback must never be sent outside of a single node and must never be
-// forwarded by an IPv6 router." RFC 6890 Table 4 records 127.0.0.0/8 with Destination False. So a
-// loopback address names this host only on the interface no wire reaches.
-//
-// The two citations are the reason it stands outside either family's guard, as the enum above does:
-// each family asks this of the same interface record, and behind IPV4 the IPv6 half of the question
-// was asked of a function an IPv6-only build does not contain.
-static embed_bool d_on_loopback(uint8_t *work)
-{
-    DispatchCtx *ctx = D_CTX(work);
-    const DispatchIo *io = D_IO(work);
-    if (!d_netif_get(work, io->netif))
-    {
-        return EMBED_FALSE;
-    }
-    return (embed_bool)((IDEMIP_NETIF_IO(ctx->netif)->flags & (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK) != 0u);
-}
-
-#endif // IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
 
 #if IDEMIP_ENABLE_IPV4
 
@@ -1946,6 +1955,7 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
         io->status = IDEMIP_BUSY;
         return;
     }
+    ctx->counted = EMBED_FALSE;
     d_ip_deliver(work, IDEMIP_IP4_VERSION);
     uint32_t if_addr = d_netif_get(work, io->netif) ? IDEMIP_NETIF_IO(ctx->netif)->addr : 0u;
     uint32_t if_mask = (ctx->netif != NULL) ? IDEMIP_NETIF_IO(ctx->netif)->mask : 0u;
@@ -1976,7 +1986,7 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
     {
         // GCOVR_EXCL_START
         d_bump(work, IDEMIP_STAT_ICMP4_IN_ERRORS);
-        d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB);
         return;
         // GCOVR_EXCL_STOP
     }
@@ -1992,12 +2002,12 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
         if (ic->bad_len)
         {
             d_bump(work, IDEMIP_STAT_ICMP4_IN_ERRORS);
-            d_drop(work, IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_STAT_IF_IN_ERRORS);
+            d_drop(work, IDEMIP_DISPATCH_DROP_SHORT);
         }
         else if (!ic->cksum_ok)
         {
             d_bump(work, IDEMIP_STAT_ICMP4_IN_ERRORS);
-            d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_STAT_IF_IN_ERRORS);
+            d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM);
         }
         else
         {
@@ -2007,7 +2017,7 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
             {
                 d_bump(work, IDEMIP_STAT_ICMP4_IN_SRC_QUENCHS);
             }
-            d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_STAT_IF_IN_DISCARDS);
+            d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB);
         }
         return;
     }
@@ -2048,7 +2058,6 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
     }
 #endif
     io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
-    d_delivered(work, a->frame);
 }
 
 // The Query fields, by RFC 9776 sec 7.1: "IGMPv1 Query: length = 8 octets AND Max Resp Code field is
@@ -2083,7 +2092,7 @@ static embed_bool d_igmp_query(uint8_t *work, const uint8_t *ip4, const uint8_t 
         const uint16_t nsrc = IgmpMsg.nsrc(msg);
         if ((size_t)IDEMIP_IGMP_V3_QUERY_LEN + ((size_t)nsrc * IDEMIP_IGMP_ADDR_LEN) > io->payload_len)
         {
-            d_drop(work, IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_STAT_IF_IN_ERRORS);
+            d_drop(work, IDEMIP_DISPATCH_DROP_SHORT);
             return EMBED_FALSE;
         }
         q->max_resp_ms = IgmpMsg.max_resp_ms(msg);
@@ -2113,7 +2122,7 @@ static void d_igmp(uint8_t *work, const uint8_t *ip4, const uint8_t *msg)
     d_ip_deliver(work, IDEMIP_IP4_VERSION);
     if (io->payload_len < IDEMIP_IGMP_MSG_LEN)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_SHORT);
         return;
     }
     // RFC 2236 sec 2.3: "When receiving packets, the checksum MUST be verified before processing a
@@ -2125,7 +2134,7 @@ static void d_igmp(uint8_t *work, const uint8_t *ip4, const uint8_t *msg)
     // one's complement sum of the whole IGMP message (the entire IP payload)."
     if (!idemip_cksum_valid(msg, io->payload_len))
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM);
         return;
     }
     IgmpIo *ig = IDEMIP_IGMP_IO(ctx->igmp);
@@ -2166,7 +2175,6 @@ static void d_igmp(uint8_t *work, const uint8_t *ip4, const uint8_t *msg)
         return;
     }
     io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
-    d_delivered(work, a->frame);
 }
 
 // RFC 1122 sec 3.1 (5), "passes the encapsulated message to the appropriate transport-layer protocol
@@ -2219,14 +2227,14 @@ static void d_ip4_frag(uint8_t *work, const uint8_t *ip4, size_t total_len)
     d_bump(work, IDEMIP_STAT_IP4_REASM_REQDS);
     if (ctx->ip4_reass == NULL)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND, IDEMIP_STAT_IF_COUNT);
+        d_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND);
         d_bump(work, IDEMIP_STAT_IP4_REASM_FAILS);
         return;
     }
     if (!d_pin(work, io->netif, a->desc))
     {
         // Retention is a pin on a descriptor, and a frame in none cannot be held past this call.
-        d_drop(work, IDEMIP_DISPATCH_DROP_NO_DESC, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_NO_DESC);
         d_bump(work, IDEMIP_STAT_IP4_REASM_FAILS);
         return;
     }
@@ -2242,7 +2250,7 @@ static void d_ip4_frag(uint8_t *work, const uint8_t *ip4, size_t total_len)
         // (for whatever reason: timed out, errors, etc.)", which a refusal is. Not ipSystemStatsInDiscards:
         // "this counter does not include any datagrams discarded while awaiting re-assembly".
         d_unpin(work, io->netif, a->desc);
-        d_drop(work, IDEMIP_DISPATCH_DROP_REASS, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_REASS);
         d_bump(work, IDEMIP_STAT_IP4_REASM_FAILS);
         return;
     }
@@ -2336,12 +2344,12 @@ static embed_bool d_ip4_source_route(uint8_t *work, const uint8_t *ip4)
     }
     if (kind == IDEMIP_IP4_ROUTE_BAD)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER);
         d_bump(work, IDEMIP_STAT_IP4_IN_HDR_ERRORS);
         return EMBED_FALSE;
     }
 #endif
-    d_drop(work, IDEMIP_DISPATCH_DROP_SOURCE_ROUTE, IDEMIP_STAT_IF_IN_DISCARDS);
+    d_drop(work, IDEMIP_DISPATCH_DROP_SOURCE_ROUTE);
     d_bump(work, IDEMIP_STAT_IP4_IN_DISCARDS);
     return EMBED_FALSE;
 }
@@ -2381,13 +2389,13 @@ static void d_ip4(uint8_t *work, const uint8_t *ip4, size_t avail)
     // (1) verifies that the datagram is correctly formatted
     if (d_ip4_truncated(ip4, avail))
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER);
         d_bump(work, IDEMIP_STAT_IP4_IN_TRUNCATED_PKTS);
         return;
     }
     if (!good)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER);
         d_bump(work, IDEMIP_STAT_IP4_IN_HDR_ERRORS);
         return;
     }
@@ -2409,7 +2417,7 @@ static void d_ip4(uint8_t *work, const uint8_t *ip4, size_t avail)
     {
         // RFC 4293 sec 5 ipSystemStatsInAddrErrors is about the destination field, which is good in the usual case. So
         // the discard is one of the "other format errors" of ipSystemStatsInHdrErrors.
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP_SOURCE, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_SOURCE);
         d_bump(work, IDEMIP_STAT_IP4_IN_HDR_ERRORS);
         return;
     }
@@ -2428,7 +2436,7 @@ static void d_ip4(uint8_t *work, const uint8_t *ip4, size_t avail)
     }
     if (dest == D_DEST_DROP)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_ADDRESS);
         d_bump(work, IDEMIP_STAT_IP4_IN_ADDR_ERRORS);
         return;
     }
@@ -2436,7 +2444,7 @@ static void d_ip4(uint8_t *work, const uint8_t *ip4, size_t avail)
     // Section 2.4) but does not specify an IP multicast or broadcast destination address."
     if (dest == D_DEST_LOCAL && idemip_eth_is_broadcast(idemip_eth_dst(io->input_args.frame)))
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_ADDRESS);
         d_bump(work, IDEMIP_STAT_IP4_IN_DISCARDS);
         return;
     }
@@ -2471,17 +2479,17 @@ static void d_arp(uint8_t *work, const uint8_t *packet, size_t avail)
     io->pcb_kind = IDEMIP_DISPATCH_PCB_ARP;
     if (ctx->arp == NULL)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND, IDEMIP_STAT_IF_COUNT);
+        d_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND);
         return;
     }
     if (avail < IDEMIP_ARP_LEN)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_SHORT);
         return;
     }
     if (!d_netif_get(work, io->netif))
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND, IDEMIP_STAT_IF_COUNT);
+        d_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND);
         return;
     }
     uint32_t local_pa = IDEMIP_NETIF_IO(ctx->netif)->addr;
@@ -2495,11 +2503,10 @@ static void d_arp(uint8_t *work, const uint8_t *packet, size_t avail)
     ArpTable.input(ctx->arp);
     if (ar->status != IDEMIP_OK)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB);
         return;
     }
     io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
-    d_delivered(work, a->frame);
     // The hardware address is not measured: it is the interface's own, read out of the same row this
     // path already loaded, and netif holds one for every interface it will load. It is written
     // because RFC 826 builds the reply out of it and a reply with no sender hardware address is not
@@ -2683,7 +2690,6 @@ static DispatchDest d_ip6_dest(uint8_t *work, const uint8_t *dst, const uint8_t 
 static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, size_t msg_len, uint8_t type)
 {
     DispatchIo *io = D_IO(work);
-    const DispatchInputArgs *a = &io->input_args;
 
     io->pcb_kind = idemip_icmp6_is_mld(type) ? IDEMIP_DISPATCH_PCB_GROUP : IDEMIP_DISPATCH_PCB_ND;
 
@@ -2697,7 +2703,7 @@ static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, si
     {
         if (idemip_ip6_hop_limit(ip6) != IDEMIP_ICMP6_ND_HOP_LIMIT || idemip_icmp6_code(msg) != 0u)
         {
-            d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_STAT_IF_IN_ERRORS);
+            d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER);
             d_bump(work, IDEMIP_STAT_ICMP6_IN_ERRORS);
             return;
         }
@@ -2710,7 +2716,7 @@ static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, si
     if ((type == (uint8_t)IDEMIP_ICMP6_MLD_QUERY || type == (uint8_t)IDEMIP_ICMP6_MLD_REPORT) &&
         idemip_ip6_addr_type(idemip_ip6_src(ip6)) != IDEMIP_IP6_TYPE_LINK_LOCAL)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP_SOURCE, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_SOURCE);
         d_bump(work, IDEMIP_STAT_ICMP6_IN_ERRORS);
         return;
     }
@@ -2721,7 +2727,7 @@ static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, si
     if (type == (uint8_t)IDEMIP_ICMP6_MLD_QUERY &&
         (idemip_ip6_hop_limit(ip6) != (uint8_t)IDEMIP_MLD6_HL || !D_CTX(work)->ip6_alert))
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER);
         d_bump(work, IDEMIP_STAT_ICMP6_IN_ERRORS);
         return;
     }
@@ -2733,7 +2739,7 @@ static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, si
     if (idemip_icmp6_cksum_compute(msg, msg_len, idemip_ip6_src(ip6), idemip_ip6_dst(ip6)) != 0u)
     {
         d_bump(work, IDEMIP_STAT_ICMP6_IN_ERRORS);
-        d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM);
         return;
     }
     // RFC 2710 sec 3 ends an MLD message at its Multicast Address and gives it no options. RFC 4861
@@ -2745,13 +2751,13 @@ static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, si
     if (msg_len < hdr_len)
     {
         d_bump(work, IDEMIP_STAT_ICMP6_IN_ERRORS);
-        d_drop(work, IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_SHORT);
         return;
     }
     if (!idemip_icmp6_is_mld(type) && !idemip_icmp6_nd_opts_ok(msg + hdr_len, msg_len - hdr_len))
     {
         d_bump(work, IDEMIP_STAT_ICMP6_IN_ERRORS);
-        d_drop(work, IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_SHORT);
         return;
     }
     // RFC 9777 sec 8.1: "MLDv1 Query: length = 24 octets", "MLDv2 Query: length >= 28 octets", and
@@ -2763,14 +2769,13 @@ static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, si
          msg_len < (size_t)IDEMIP_ICMP6_MLD2_QUERY_LEN + ((size_t)idemip_icmp6_mld2_nsrc(msg) * IDEMIP_IP6_ADDR_LEN)))
     {
         d_bump(work, IDEMIP_STAT_ICMP6_IN_ERRORS);
-        d_drop(work, IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_SHORT);
         return;
     }
     // These eight types leave by this door and not d_icmp6's, so their RFC 2466 counters are taken
     // here. The v4 twin counts a message that passed its checks, and so does this.
     d_icmp6_type_bump(work, msg);
     io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
-    d_delivered(work, a->frame);
 }
 
 static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
@@ -2802,6 +2807,7 @@ static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
         io->status = IDEMIP_BUSY;
         return;
     }
+    ctx->counted = EMBED_FALSE;
     d_ip_deliver(work, IDEMIP_IP6_VERSION);
     const uint8_t *if_addr = NULL;
     if (ctx->netif != NULL)
@@ -2834,7 +2840,7 @@ static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
     {
         // GCOVR_EXCL_START
         d_bump(work, IDEMIP_STAT_ICMP6_IN_ERRORS);
-        d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB);
         return;
         // GCOVR_EXCL_STOP
     }
@@ -2848,16 +2854,16 @@ static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
         if (ic->bad_len)
         {
             d_bump(work, IDEMIP_STAT_ICMP6_IN_ERRORS);
-            d_drop(work, IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_STAT_IF_IN_ERRORS);
+            d_drop(work, IDEMIP_DISPATCH_DROP_SHORT);
         }
         else if (!ic->cksum_ok)
         {
             d_bump(work, IDEMIP_STAT_ICMP6_IN_ERRORS);
-            d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_STAT_IF_IN_ERRORS);
+            d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM);
         }
         else
         {
-            d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_STAT_IF_IN_DISCARDS);
+            d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB);
         }
         return;
     }
@@ -2894,7 +2900,6 @@ static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
     }
 #endif
     io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
-    d_delivered(work, a->frame);
 }
 
 // RFC 8200 sec 4.5, over the reassembler. A held fragment pins its receive descriptor.
@@ -2907,13 +2912,13 @@ static void d_ip6_frag(uint8_t *work, const uint8_t *ip6, size_t total_len, size
     d_bump(work, IDEMIP_STAT_IP6_REASM_REQDS);
     if (ctx->ip6_reass == NULL)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND, IDEMIP_STAT_IF_COUNT);
+        d_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND);
         d_bump(work, IDEMIP_STAT_IP6_REASM_FAILS);
         return;
     }
     if (!d_pin(work, io->netif, a->desc))
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_NO_DESC, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_NO_DESC);
         d_bump(work, IDEMIP_STAT_IP6_REASM_FAILS);
         return;
     }
@@ -2928,7 +2933,7 @@ static void d_ip6_frag(uint8_t *work, const uint8_t *ip6, size_t total_len, size
     {
         // RFC 4293 sec 5, ipSystemStatsReasmFails and not ipSystemStatsInDiscards, as on the IPv4 side.
         d_unpin(work, io->netif, a->desc);
-        d_drop(work, IDEMIP_DISPATCH_DROP_REASS, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_REASS);
         d_bump(work, IDEMIP_STAT_IP6_REASM_FAILS);
         return;
     }
@@ -2976,13 +2981,13 @@ static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
     // of the header is truncated, and a header that has another version is malformed.
     if (avail < IDEMIP_IPV6_HDR_LEN)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER);
         d_bump(work, IDEMIP_STAT_IP6_IN_TRUNCATED_PKTS);
         return;
     }
     if (idemip_ip6_version(ip6) != IDEMIP_IP6_VERSION)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER);
         d_bump(work, IDEMIP_STAT_IP6_IN_HDR_ERRORS);
         return;
     }
@@ -2998,13 +3003,13 @@ static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
     // frame "didn't carry enough data" for the datagram its own header describes.
     if (total_len > avail)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER);
         d_bump(work, IDEMIP_STAT_IP6_IN_TRUNCATED_PKTS);
         return;
     }
     if (d_ip6_src_invalid(work, idemip_ip6_src(ip6)))
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP_SOURCE, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_SOURCE);
         d_bump(work, IDEMIP_STAT_IP6_IN_HDR_ERRORS);
         return;
     }
@@ -3016,7 +3021,7 @@ static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
     }
     if (dest == D_DEST_DROP)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_ADDRESS);
         d_bump(work, IDEMIP_STAT_IP6_IN_ADDR_ERRORS);
         return;
     }
@@ -3026,7 +3031,7 @@ static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
     const IdemIpIp6Chain chain = idemip_ip6_walk(ip6, total_len);
     if (!chain.ok)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER);
         d_bump(work, IDEMIP_STAT_IP6_IN_HDR_ERRORS);
         return;
     }
@@ -3040,7 +3045,7 @@ static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
     if (chain.routed)
     {
         io->err_ptr = (uint16_t)(chain.routing_hdr + IDEMIP_IP6_RT_OFF_TYPE);
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP6_ROUTING, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP6_ROUTING);
         d_bump(work, IDEMIP_STAT_IP6_IN_HDR_ERRORS);
         return;
     }
@@ -3052,7 +3057,7 @@ static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
     if (chain.refused)
     {
         io->err_ptr = (uint16_t)chain.opt_hdr;
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP6_OPTION, IDEMIP_STAT_IF_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP6_OPTION);
         d_bump(work, IDEMIP_STAT_IP6_IN_HDR_ERRORS);
         return;
     }
@@ -3072,7 +3077,7 @@ static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
             idemip_ip6_frag_offset_bytes(ip6 + chain.frag_hdr) == 0u && chain.offset < total_len &&
             idemip_icmp6_is_nd(ip6[chain.offset]))
         {
-            d_drop(work, IDEMIP_DISPATCH_DROP_IP6_FRAG_ND, IDEMIP_STAT_IF_IN_DISCARDS);
+            d_drop(work, IDEMIP_DISPATCH_DROP_IP6_FRAG_ND);
             d_bump(work, IDEMIP_STAT_IP6_IN_DISCARDS);
             return;
         }
@@ -3131,12 +3136,12 @@ static embed_bool d_link(uint8_t *work, size_t *payload_off)
 
     if (a->len < IDEMIP_ETH_HDR_LEN)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_STAT_IF_IN_ERRORS);
+        d_if_drop(work, IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_STAT_IF_IN_ERRORS);
         return EMBED_FALSE;
     }
     if (ctx->vlan == NULL)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND, IDEMIP_STAT_IF_COUNT);
+        d_if_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND, IDEMIP_STAT_IF_IN_DISCARDS);
         return EMBED_FALSE;
     }
     VlanIo *v = IDEMIP_VLAN_IO(ctx->vlan);
@@ -3155,8 +3160,8 @@ static embed_bool d_link(uint8_t *work, size_t *payload_off)
         const embed_bool len_field =
             (embed_bool)(a->len >= IDEMIP_ETH_HDR_LEN && // GCOVR_EXCL_BR_LINE
                          idemip_rd16(a->frame + IDEMIP_ETH_OFF_TYPE) <= (uint16_t)IDEMIP_ETH_MAX_PAYLOAD);
-        d_drop(work, len_field ? IDEMIP_DISPATCH_DROP_ETHERTYPE : IDEMIP_DISPATCH_DROP_SHORT, // GCOVR_EXCL_BR_LINE
-               len_field ? IDEMIP_STAT_IF_IN_UNKNOWN_PROTOS : IDEMIP_STAT_IF_IN_ERRORS);
+        d_if_drop(work, len_field ? IDEMIP_DISPATCH_DROP_ETHERTYPE : IDEMIP_DISPATCH_DROP_SHORT, // GCOVR_EXCL_BR_LINE
+                  len_field ? IDEMIP_STAT_IF_IN_UNKNOWN_PROTOS : IDEMIP_STAT_IF_IN_ERRORS);
         return EMBED_FALSE;
     }
     io->type = v->type;
@@ -3173,7 +3178,7 @@ static embed_bool d_link(uint8_t *work, size_t *payload_off)
     // membership this interface declined.
     if (v->vid_reserved)
     {
-        d_drop(work, IDEMIP_DISPATCH_DROP_VLAN_RESERVED, IDEMIP_STAT_IF_IN_ERRORS);
+        d_if_drop(work, IDEMIP_DISPATCH_DROP_VLAN_RESERVED, IDEMIP_STAT_IF_IN_ERRORS);
         return EMBED_FALSE;
     }
     // An untagged interface accepts every frame and reads the payload behind whatever tag it has.
@@ -3185,12 +3190,12 @@ static embed_bool d_link(uint8_t *work, size_t *payload_off)
     {
         return EMBED_TRUE;
     }
-    // A tagged interface discards a frame outside its own VLAN. RFC 1213 ifInDiscards: "chosen to be
+    // A tagged interface discards a frame outside its own VLAN. RFC 2863 ifInDiscards: "chosen to be
     // discarded even though no errors had been detected". The VLAN ID rises and falls rather than
     // accumulating, so it is assigned (RFC 1155 sec 3.2.3.4) and never bumped.
     row->last_vid = v->vid;
     io->last_vid = v->vid;
-    d_drop(work, IDEMIP_DISPATCH_DROP_VLAN_POLICY, IDEMIP_STAT_IF_IN_DISCARDS);
+    d_if_drop(work, IDEMIP_DISPATCH_DROP_VLAN_POLICY, IDEMIP_STAT_IF_IN_DISCARDS);
     return EMBED_FALSE;
 }
 
@@ -3314,6 +3319,47 @@ void idemip_dispatch_if_get(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// Walk one frame through the interface step, then give it to IP or ARP.
+static void d_frame(uint8_t *work)
+{
+    DispatchIo *io = D_IO(work);
+    const DispatchInputArgs *a = &io->input_args;
+    size_t payload_off = IDEMIP_ETH_OFF_PAYLOAD;
+    const embed_bool taken = d_link(work, &payload_off);
+    d_if_octets(work);
+    if (!taken)
+    {
+        return;
+    }
+    io->ip_off = payload_off;
+    const size_t avail = a->len - payload_off;
+
+    switch (io->type)
+    {
+#if IDEMIP_ENABLE_IPV4
+    case IDEMIP_ETHERTYPE_IPV4:
+        d_if_deliver(work);
+        d_ip4(work, a->frame + payload_off, avail);
+        return;
+    case IDEMIP_ETHERTYPE_ARP:
+        d_if_deliver(work);
+        d_arp(work, a->frame + payload_off, avail);
+        return;
+#endif
+#if IDEMIP_ENABLE_IPV6
+    case IDEMIP_ETHERTYPE_IPV6:
+        d_if_deliver(work);
+        d_ip6(work, a->frame + payload_off, avail);
+        return;
+#endif
+    default:
+        break;
+    }
+    // RFC 2863 sec 6 ifInUnknownProtos: "discarded because of an unknown or unsupported protocol". The frame has no
+    // fault, and no unit here takes its protocol.
+    d_if_drop(work, IDEMIP_DISPATCH_DROP_ETHERTYPE, IDEMIP_STAT_IF_IN_UNKNOWN_PROTOS);
+}
+
 void idemip_dispatch_input(uint8_t *work)
 {
     if (!work)
@@ -3335,40 +3381,10 @@ void idemip_dispatch_input(uint8_t *work)
     io->netif = a->netif;
     io->desc = a->desc;
     io->status = IDEMIP_OK;
-
-    // RFC 1213 sec 6.4 ifInOctets: "The total number of octets received on the interface", whatever
-    // becomes of the frame after this.
-    d_if_bump(work, a->netif, IDEMIP_STAT_IF_IN_OCTETS, (uint32_t)a->len);
-
-    size_t payload_off = IDEMIP_ETH_OFF_PAYLOAD;
-    if (!d_link(work, &payload_off))
-    {
-        return;
-    }
-    io->ip_off = payload_off;
-    size_t avail = a->len - payload_off;
-
-    switch (io->type)
-    {
-#if IDEMIP_ENABLE_IPV4
-    case IDEMIP_ETHERTYPE_IPV4:
-        d_ip4(work, a->frame + payload_off, avail);
-        return;
-    case IDEMIP_ETHERTYPE_ARP:
-        d_arp(work, a->frame + payload_off, avail);
-        return;
-#endif
-#if IDEMIP_ENABLE_IPV6
-    case IDEMIP_ETHERTYPE_IPV6:
-        d_ip6(work, a->frame + payload_off, avail);
-        return;
-#endif
-    default:
-        break;
-    }
-    // RFC 1213 ifInUnknownProtos: "discarded because of an unknown or unsupported protocol". The
-    // frame is intact and the protocol is not ours.
-    d_drop(work, IDEMIP_DISPATCH_DROP_ETHERTYPE, IDEMIP_STAT_IF_IN_UNKNOWN_PROTOS);
+    D_CTX(work)->counted = a->again;
+    io->input_args.again = EMBED_FALSE;
+    d_frame(work);
+    D_CTX(work)->counted = EMBED_FALSE;
 }
 
 #if IDEMIP_ENABLE_TCP

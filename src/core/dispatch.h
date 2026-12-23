@@ -139,10 +139,10 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DISPATCH_ACT_ACK_OWED (1u << 8)
 
 /**
- * @brief Why a frame went no further, and which RFC 1213 sec 6.4 counter that bumped.
+ * @brief Why a frame went no further, and which counter took it.
  *
- * The three link-layer reasons are the ones the phase order fixes. Each names a counter whose own
- * RFC 1213 wording is the reason it is the right one.
+ * The four link-layer reasons count at the interface, by RFC 2863 sec 6. A frame past them is a delivery there. The
+ * other reasons count in the MIB of the layer that drops the datagram, as stats.h has it.
  */
 EMBED_ENUM_BYTE(
     IdemIpDispatchDrop,
@@ -332,7 +332,7 @@ typedef struct
  * @brief What dispatching one frame takes.
  *
  * @var DispatchInputArgs::frame  the frame from its Destination address on, where the engine left it
- * @var DispatchInputArgs::len    octets readable at @c frame
+ * @var DispatchInputArgs::len    octets readable at @c frame, without the FCS
  * @var DispatchInputArgs::out    where a unit builds a reply, @c out_cap octets, not overlapping
  *                                @c frame. Null when the caller has no transmit buffer this tick,
  *                                which makes a reply BUSY rather than lost.
@@ -351,6 +351,8 @@ typedef struct
  * @var DispatchInputArgs::desc   the receive descriptor the frame lies in, or
  *                                IDEMIP_DISPATCH_DESC_NONE
  * @var DispatchInputArgs::netif  the interface it arrived on
+ * @var DispatchInputArgs::again  true for a frame that the last call for it reported BUSY, so it counts one time. The
+ *                                call sets it to false
  */
 typedef struct
 {
@@ -362,6 +364,7 @@ typedef struct
     uint32_t rand;
     uint16_t desc;
     uint8_t netif;
+    embed_bool again;
 } DispatchInputArgs;
 
 /**

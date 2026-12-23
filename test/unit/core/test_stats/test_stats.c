@@ -176,8 +176,8 @@ void test_the_counter_ids_are_the_mib_group_field_sets(void)
     TEST_ASSERT_EQUAL_INT(30 + 26 + 27 + 34, IDEMIP_STAT_TCP_ACTIVE_OPENS);
     TEST_ASSERT_EQUAL_INT(30 + 26 + 27 + 34 + 10, IDEMIP_STAT_UDP_IN_DATAGRAMS);
     TEST_ASSERT_EQUAL_INT(30 + 26 + 27 + 34 + 10 + 4, IDEMIP_STAT_COUNT);
-    // RFC 1213 sec 6.4's ifEntry: 13 counters and gauges, the rest of the row not being counted.
-    TEST_ASSERT_EQUAL_INT(13, IDEMIP_STAT_IF_COUNT);
+    // RFC 2863 sec 6, ifEntry and ifXEntry: 15 counters and gauges.
+    TEST_ASSERT_EQUAL_INT(15, IDEMIP_STAT_IF_COUNT);
     TEST_ASSERT_EQUAL_size_t(131u * (IDEMIP_ENABLE_STATS_HC ? 8u : 4u), CTR_BYTES);
     TEST_ASSERT_TRUE_MESSAGE(((size_t)IDEMIP_STAT_IF_COUNT << IDEMIP_STATS_CTR_SHIFT) <=
                                  (size_t)(1u << IDEMIP_STATS_IF_ENTRY_SHIFT),
@@ -468,7 +468,7 @@ void test_every_entry_stays_inside_the_borrow(void)
 #define RFC1155_MAX 4294967295u
 
 // The three Gauges. RFC 1213 sec 6.8 gives tcpCurrEstab SYNTAX Gauge; sec 6.4 gives ifSpeed and
-// ifOutQLen SYNTAX Gauge. Every other object carried here is SYNTAX Counter.
+// ifHighSpeed SYNTAX Gauge. Every other object carried here is SYNTAX Counter.
 #define GROUP_GAUGE IDEMIP_STAT_TCP_CURR_ESTAB
 
 static void bump_by(uint8_t *w, IdemIpStatsCounter id, uint32_t by)
@@ -525,7 +525,7 @@ static int group_is_gauge(int id)
 
 static int if_is_gauge(int id)
 {
-    return id == IDEMIP_STAT_IF_SPEED || id == IDEMIP_STAT_IF_OUT_QLEN;
+    return id == IDEMIP_STAT_IF_SPEED || id == IDEMIP_STAT_IF_HIGH_SPEED;
 }
 
 // --- the group Counters ------------------------------------------------------
@@ -719,7 +719,7 @@ void test_a_gauge_at_the_ceiling_is_not_stuck_there(void)
 }
 
 // RFC 1213 sec 6.4: ifSpeed is "An estimate of the interface's current bandwidth in bits per second",
-// ifOutQLen "The length of the output packet queue". Both are SYNTAX Gauge, so both rise and fall.
+// ifHighSpeed "The length of the output packet queue". Both are SYNTAX Gauge, so both rise and fall.
 void test_the_interface_gauges_rise_and_fall(void)
 {
     Stats.clear(work_a);
@@ -729,10 +729,10 @@ void test_the_interface_gauges_rise_and_fall(void)
     if_set_to(work_a, 0u, IDEMIP_STAT_IF_SPEED, 10000000u);
     TEST_ASSERT_EQUAL_UINT32(10000000u, if_read_ctr(work_a, 0u, IDEMIP_STAT_IF_SPEED));
 
-    if_set_to(work_a, 0u, IDEMIP_STAT_IF_OUT_QLEN, 4u);
-    TEST_ASSERT_EQUAL_UINT32(4u, if_read_ctr(work_a, 0u, IDEMIP_STAT_IF_OUT_QLEN));
-    if_set_to(work_a, 0u, IDEMIP_STAT_IF_OUT_QLEN, 0u);
-    TEST_ASSERT_EQUAL_UINT32(0u, if_read_ctr(work_a, 0u, IDEMIP_STAT_IF_OUT_QLEN));
+    if_set_to(work_a, 0u, IDEMIP_STAT_IF_HIGH_SPEED, 4u);
+    TEST_ASSERT_EQUAL_UINT32(4u, if_read_ctr(work_a, 0u, IDEMIP_STAT_IF_HIGH_SPEED));
+    if_set_to(work_a, 0u, IDEMIP_STAT_IF_HIGH_SPEED, 0u);
+    TEST_ASSERT_EQUAL_UINT32(0u, if_read_ctr(work_a, 0u, IDEMIP_STAT_IF_HIGH_SPEED));
 }
 
 // The same of a per-interface Gauge, RFC 1213 sec 6.4's ifSpeed.
@@ -799,7 +799,7 @@ void test_bump_and_set_split_the_group_ids_by_syntax(void)
     }
 }
 
-// The same split over RFC 1213 sec 6.4's ifEntry: ifSpeed and ifOutQLen are the Gauges, the other
+// The same split over RFC 1213 sec 6.4's ifEntry: ifSpeed and ifHighSpeed are the Gauges, the other
 // eleven carried here are Counters.
 void test_if_bump_and_if_set_split_the_interface_ids_by_syntax(void)
 {
@@ -1021,7 +1021,7 @@ void test_counting_never_reaches_the_context(void)
 
     // The last group object and the last object of the last interface row, both at the ceiling.
     bump_by(work_a, (IdemIpStatsCounter)(IDEMIP_STAT_COUNT - 1), RFC1155_MAX);
-    if_set_to(work_a, (uint8_t)((int)IDEMIP_NETIF_COUNT - 1), IDEMIP_STAT_IF_OUT_QLEN, RFC1155_MAX);
+    if_set_to(work_a, (uint8_t)((int)IDEMIP_NETIF_COUNT - 1), IDEMIP_STAT_IF_HIGH_SPEED, RFC1155_MAX);
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(magic, raw_ctr(work_a, IDEMIP_STATS_OFF_CTX), "a count reached the context");
 
     // Still bound afterwards.

@@ -979,13 +979,18 @@ static void node_frame_in(Node *n, const uint8_t *frame, size_t len, uint8_t des
         Stats.if_bump(n->b->stats);
         return;
     }
-    st->if_args.id = IDEMIP_STAT_IF_IN_UCAST_PKTS;
+    // RFC 2863 sec 6: the interface delivers a frame whose type this node knows. Its other two ends are above.
+    const uint16_t type = idemip_eth_type(frame);
+    const embed_bool known =
+        (embed_bool)(type == (uint16_t)IDEMIP_ETHERTYPE_ARP || type == (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    st->if_args.id = known ? IDEMIP_STAT_IF_IN_UCAST_PKTS : IDEMIP_STAT_IF_IN_UNKNOWN_PROTOS;
     Stats.if_bump(n->b->stats);
+    st->ctr_args.value = 1u;
 
     const uint8_t *payload = idemip_eth_payload(frame);
     size_t avail = len - IDEMIP_ETH_HDR_LEN;
 
-    switch (idemip_eth_type(frame))
+    switch (type)
     {
     case IDEMIP_ETHERTYPE_ARP:
         if (avail >= IDEMIP_ARP_LEN)
@@ -996,14 +1001,14 @@ static void node_frame_in(Node *n, const uint8_t *frame, size_t len, uint8_t des
     case IDEMIP_ETHERTYPE_IPV4:
         if (idemip_ip4_verify(payload, avail) != IDEMIP_OK)
         {
-            st->if_args.id = IDEMIP_STAT_IF_IN_ERRORS;
-            Stats.if_bump(n->b->stats);
+            st->ctr_args.id = IDEMIP_STAT_IP4_IN_HDR_ERRORS;
+            Stats.bump(n->b->stats);
             return;
         }
         if (idemip_ip4_dst(payload) != n->ip)
         {
-            st->if_args.id = IDEMIP_STAT_IF_IN_DISCARDS;
-            Stats.if_bump(n->b->stats);
+            st->ctr_args.id = IDEMIP_STAT_IP4_IN_ADDR_ERRORS;
+            Stats.bump(n->b->stats);
             return;
         }
         if (idemip_ip4_is_fragment(payload))
@@ -1014,8 +1019,6 @@ static void node_frame_in(Node *n, const uint8_t *frame, size_t len, uint8_t des
         node_deliver_ip4(n, payload, idemip_ip4_total_len(payload), desc);
         return;
     default:
-        st->if_args.id = IDEMIP_STAT_IF_IN_UNKNOWN_PROTOS;
-        Stats.if_bump(n->b->stats);
         return;
     }
 }
@@ -1842,10 +1845,10 @@ void test_the_two_translation_tables_are_two_borrows(void)
 }
 
 // =============================================================================
-// what a drop is counted as (RFC 1213)
+// what a drop is counted as (RFC 2863, RFC 4293)
 // =============================================================================
 
-// RFC 1213 sec 6.4 ifInUnknownProtos: "packets received via the interface which were discarded
+// RFC 2863 sec 6 ifInUnknownProtos: "packets received via the interface which were discarded
 // because of an unknown or unsupported protocol", which is the EtherType case.
 void test_an_unhandled_ethertype_is_an_interface_unknown_proto(void)
 {
@@ -1895,9 +1898,9 @@ void test_an_unhandled_ip_protocol_is_an_ip_unknown_proto(void)
                                      "an unknown IP protocol was counted against the interface object");
 }
 
-// RFC 1213 sec 6.4 ifInDiscards: "chosen to be discarded even though no errors had been detected".
-// A datagram for another address is intact and deliberately dropped, so it is not ifInErrors.
-void test_a_datagram_for_another_address_is_an_interface_discard(void)
+// RFC 4293 sec 5 ipSystemStatsInAddrErrors counts a datagram for another address on a host. The interface delivered the
+// frame, so it has no discard and no error there.
+void test_a_datagram_for_another_address_is_an_ip_address_error(void)
 {
     uint8_t frame[IDEMIP_ETH_FRAME_MIN];
     IdemIpIp4Fields f;
@@ -1917,6 +1920,9 @@ void test_a_datagram_for_another_address_is_an_interface_discard(void)
     IDEMIP_STATS_IO(g_b.b->stats)->if_args.netif = 0u;
     IDEMIP_STATS_IO(g_b.b->stats)->if_args.id = IDEMIP_STAT_IF_IN_DISCARDS;
     Stats.if_read(g_b.b->stats);
+    TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_STATS_IO(g_b.b->stats)->value);
+    IDEMIP_STATS_IO(g_b.b->stats)->ctr_args.id = IDEMIP_STAT_IP4_IN_ADDR_ERRORS;
+    Stats.read(g_b.b->stats);
     TEST_ASSERT_EQUAL_UINT32(1u, IDEMIP_STATS_IO(g_b.b->stats)->value);
 
     IDEMIP_STATS_IO(g_b.b->stats)->if_args.id = IDEMIP_STAT_IF_IN_ERRORS;
@@ -1925,9 +1931,8 @@ void test_a_datagram_for_another_address_is_an_interface_discard(void)
                                      "an intact datagram for another address was counted as an error");
 }
 
-// RFC 1213 sec 6.4 ifInErrors: "inbound packets that contained errors preventing them from being
-// deliverable". A header idemip_ip4_verify refuses is one.
-void test_a_bad_header_is_an_interface_error(void)
+// RFC 4293 sec 5 ipSystemStatsInHdrErrors counts a header that idemip_ip4_verify refuses. The interface delivered it.
+void test_a_bad_header_is_an_ip_header_error(void)
 {
     uint8_t frame[IDEMIP_ETH_FRAME_MIN];
     IdemIpIp4Fields f;
@@ -1949,6 +1954,9 @@ void test_a_bad_header_is_an_interface_error(void)
     IDEMIP_STATS_IO(g_b.b->stats)->if_args.netif = 0u;
     IDEMIP_STATS_IO(g_b.b->stats)->if_args.id = IDEMIP_STAT_IF_IN_ERRORS;
     Stats.if_read(g_b.b->stats);
+    TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_STATS_IO(g_b.b->stats)->value);
+    IDEMIP_STATS_IO(g_b.b->stats)->ctr_args.id = IDEMIP_STAT_IP4_IN_HDR_ERRORS;
+    Stats.read(g_b.b->stats);
     TEST_ASSERT_EQUAL_UINT32(1u, IDEMIP_STATS_IO(g_b.b->stats)->value);
 }
 

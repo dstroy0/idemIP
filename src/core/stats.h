@@ -14,7 +14,7 @@
  *   RFC 1213 sec 6.8   the TCP group, 10 counters, both versions
  *   RFC 1213 sec 6.9   the UDP group, 4 counters, both versions
  *
- * and the 13 counters and gauges of RFC 1213 sec 6.4's ifEntry, one set per interface.
+ * and the 15 counters and gauges of RFC 2863 sec 6's ifEntry and ifXEntry, one set per interface.
  *
  * RFC 4293 gives the two IP versions one set of objects. Only IPv4 has the two broadcast objects.
  *
@@ -39,14 +39,14 @@
  *
  * RFC 1213 imports Counter and Gauge from RFC 1155. RFC 4293 and RFC 2466 use the Counter32 of RFC 2578 sec 7.1.6,
  * which is the same object. A Counter is what @ref StatsNs::bump does. A Gauge "may increase or decrease, but ...
- * latches at a maximum value" (RFC 1155 sec 3.2.3.4), which is what @ref StatsNs::set does. ifSpeed, ifOutQLen and
+ * latches at a maximum value" (RFC 1155 sec 3.2.3.4), which is what @ref StatsNs::set does. ifSpeed, ifHighSpeed and
  * tcpCurrEstab are the three gauges.
  *
  * A counter with no event to reach it is still carried, so the id block is the MIB's shape and not
  * this library's. There are three reasons one is carried and never written, and no fourth:
  *
  *   the RFC 1155 sec 3.2.3.4 gauges, which @ref StatsNs::set writes off the thing they measure -
- *   the PHY's link speed, the driver's transmit queue, the count of TCB rows in a state - rather
+ *   the PHY's link speed, the count of TCB rows in a state - rather
  *   than accumulating, so no event bumps them and tracking one by deltas would only drift;
  *
  *   the Address Mask ids, both directions, RFC 1122 sec 3.2.2.9 leaving the pair optional and this
@@ -162,18 +162,23 @@ EMBED_ENUM_BYTE(IdemIpStatsCounter,
 /**
  * @brief Which per-interface counter a call names. The id IS the index into an interface's entry.
  *
- * RFC 1213 sec 6.4's ifEntry, its counters and gauges only. ifSpeed and ifOutQLen are the two
- * gauges; ifIndex, ifDescr, ifType, ifMtu, ifPhysAddress, ifAdminStatus, ifOperStatus, ifLastChange
- * and ifSpecific are not counted, the interface itself holding what they report.
+ * The counters and gauges of RFC 2863 sec 6, ifEntry and ifXEntry. The deprecated ifInNUcastPkts is the sum of the
+ * multicast and the broadcast one. The deprecated ifOutQLen is not here. The interface itself holds what the other
+ * objects report.
+ *
+ * RFC 3635 sec 3.2.6 has the Case diagram for Ethernet. Each frame that comes in counts one time, in one of the three
+ * packet counters, in ifInDiscards, in ifInUnknownProtos or in ifInErrors. A frame that reaches IP or ARP is delivered,
+ * whatever IP or ARP then finds in it.
  */
 EMBED_ENUM_BYTE(IdemIpStatsIfCounter,
-                IDEMIP_STAT_IF_SPEED = 0, ///< ifSpeed, a Gauge
-                IDEMIP_STAT_IF_IN_OCTETS, IDEMIP_STAT_IF_IN_UCAST_PKTS, IDEMIP_STAT_IF_IN_NUCAST_PKTS,
+                IDEMIP_STAT_IF_SPEED = 0, ///< ifSpeed, a Gauge in bits per second. RFC 2863 erratum 4820: up to 2^32-1
+                IDEMIP_STAT_IF_IN_OCTETS, ///< with the MAC header and the FCS, for each frame that is no error
+                IDEMIP_STAT_IF_IN_UCAST_PKTS, IDEMIP_STAT_IF_IN_MULTICAST_PKTS, IDEMIP_STAT_IF_IN_BROADCAST_PKTS,
                 IDEMIP_STAT_IF_IN_DISCARDS, IDEMIP_STAT_IF_IN_ERRORS, IDEMIP_STAT_IF_IN_UNKNOWN_PROTOS,
-                IDEMIP_STAT_IF_OUT_OCTETS, IDEMIP_STAT_IF_OUT_UCAST_PKTS, IDEMIP_STAT_IF_OUT_NUCAST_PKTS,
-                IDEMIP_STAT_IF_OUT_DISCARDS, IDEMIP_STAT_IF_OUT_ERRORS,
-                IDEMIP_STAT_IF_OUT_QLEN, ///< ifOutQLen, a Gauge
-                IDEMIP_STAT_IF_COUNT,    ///< one past the last, so a bad id is one compare
+                IDEMIP_STAT_IF_OUT_OCTETS, IDEMIP_STAT_IF_OUT_UCAST_PKTS, IDEMIP_STAT_IF_OUT_MULTICAST_PKTS,
+                IDEMIP_STAT_IF_OUT_BROADCAST_PKTS, IDEMIP_STAT_IF_OUT_DISCARDS, IDEMIP_STAT_IF_OUT_ERRORS,
+                IDEMIP_STAT_IF_HIGH_SPEED, ///< ifHighSpeed, a Gauge in units of 1,000,000 bits per second
+                IDEMIP_STAT_IF_COUNT,      ///< one past the last, so a bad id is one compare
 );
 
 /** @brief What a group counter access takes. */

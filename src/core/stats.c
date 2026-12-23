@@ -21,7 +21,7 @@ EMBED_BEGIN_DECLS
 // The pad below is the width left over, so the width has to cover the counters first.
 EMBED_STATIC_ASSERT((size_t)(1u << IDEMIP_STATS_IF_ENTRY_SHIFT) >=
                         ((size_t)IDEMIP_STAT_IF_COUNT << IDEMIP_STATS_CTR_SHIFT),
-                    "an interface entry is narrower than the RFC 1213 sec 6.4 ifEntry counters - raise "
+                    "an interface entry is narrower than the RFC 2863 counters - raise "
                     "IDEMIP_STATS_IF_ENTRY_SHIFT in idemip_config.h");
 
 // One counter. Two words of 32 bits and not one of 64, because a borrow starts on IDEMIP_ALIGN, which is four octets
@@ -35,7 +35,7 @@ typedef struct
 } StatsCounter;
 
 // One interface's counters, padded to the published width so interface i sits at (i << SHIFT) and no
-// index multiplies. RFC 1213 sec 6.4: the 13 counters and gauges of ifEntry, at the id's index.
+// index multiplies. RFC 2863 sec 6: the 15 counters and gauges, at the id's index.
 typedef struct
 {
     StatsCounter ctr[IDEMIP_STAT_IF_COUNT];
@@ -72,8 +72,7 @@ EMBED_STATIC_ASSERT(sizeof(StatsIfEntry) == (1u << IDEMIP_STATS_IF_ENTRY_SHIFT),
 // (sec 6.9).
 EMBED_STATIC_ASSERT((size_t)IDEMIP_STAT_COUNT == 30u + 26u + 27u + 34u + 10u + 4u,
                     "the counter ids are not the RFC 4293, RFC 1213 and RFC 2466 group field sets");
-EMBED_STATIC_ASSERT((size_t)IDEMIP_STAT_IF_COUNT == 13u,
-                    "the interface ids are not the RFC 1213 sec 6.4 ifEntry counters");
+EMBED_STATIC_ASSERT((size_t)IDEMIP_STAT_IF_COUNT == 15u, "the interface ids are not the RFC 2863 sec 6 counters");
 
 // The caller's borrow, split: the operand block, the counters, the context, then the interface
 // table. stats.h publishes the offsets; the asserts below prove the span covers them before anything
@@ -101,11 +100,10 @@ static embed_bool stats_group_is_gauge(IdemIpStatsCounter id)
     return (id == IDEMIP_STAT_TCP_CURR_ESTAB) ? EMBED_TRUE : EMBED_FALSE;
 }
 
-// RFC 1213 sec 6.4 gives ifSpeed and ifOutQLen SYNTAX Gauge. The other eleven ifEntry objects here
-// are SYNTAX Counter.
+// RFC 2863 sec 6 gives ifSpeed and ifHighSpeed SYNTAX Gauge32. The other objects here are counters.
 static embed_bool stats_if_is_gauge(IdemIpStatsIfCounter id)
 {
-    return (id == IDEMIP_STAT_IF_SPEED || id == IDEMIP_STAT_IF_OUT_QLEN) ? EMBED_TRUE : EMBED_FALSE;
+    return (id == IDEMIP_STAT_IF_SPEED || id == IDEMIP_STAT_IF_HIGH_SPEED) ? EMBED_TRUE : EMBED_FALSE;
 }
 
 // --- the counter a call names ----------------------------------------------
@@ -227,8 +225,8 @@ void idemip_stats_read(uint8_t *work)
     stats_report(io, stats_group_at(work, io->ctr_args.id));
 }
 
-// Adds if_args.value to one interface's ifEntry Counter, RFC 1213 sec 6.4. RFC 1155 sec 3.2.3.3
-// wraps it at 2^32-1. ifSpeed and ifOutQLen are refused, being Gauges.
+// Adds if_args.value to one interface's Counter, RFC 2863 sec 6. RFC 1155 sec 3.2.3.3
+// wraps it at 2^32-1. ifSpeed and ifHighSpeed are refused, being Gauges.
 void idemip_stats_if_bump(uint8_t *work)
 {
     if (!work)
@@ -247,7 +245,7 @@ void idemip_stats_if_bump(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-// Assigns if_args.value to one interface's ifSpeed or ifOutQLen, the RFC 1213 sec 6.4 Gauges. RFC 1155
+// Assigns if_args.value to one interface's ifSpeed or ifHighSpeed, the RFC 2863 sec 6 Gauges. RFC 1155
 // sec 3.2.3.4 latches a Gauge at 2^32-1, which a store of 32 bits cannot pass. A Counter id is refused.
 void idemip_stats_if_set(uint8_t *work)
 {
@@ -267,7 +265,7 @@ void idemip_stats_if_set(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-// Reports one interface's ifEntry counter in io->value, RFC 1213 sec 6.4, Counter and Gauge alike.
+// Reports one interface's counter in io->value, RFC 2863 sec 6, Counter and Gauge alike.
 void idemip_stats_if_read(uint8_t *work)
 {
     if (!work)

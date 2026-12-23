@@ -39,12 +39,12 @@ SKIP = {"IDEMIP_STAT_COUNT", "IDEMIP_STAT_IF_COUNT"}
 # library cannot raise an event for; every id NOT below has to be written somewhere in src/.
 
 # RFC 1155 sec 3.2.3.4 gauges, which StatsNs::set writes and no event bumps. Each is read off the
-# thing it measures rather than accumulated: ifSpeed off the PHY's link state, ifOutQLen off the
-# driver's transmit queue, tcpCurrEstab off the TCB table, which is a count of rows in a state and
+# thing it measures rather than accumulated: ifSpeed and ifHighSpeed off the PHY's
+# link state, tcpCurrEstab off the TCB table, which is a count of rows in a state and
 # not a running total. Tracking a gauge by deltas drifts - tcpCurrEstab would need every departure
 # from ESTABLISHED, and a close the caller starts is not a segment dispatch sees.
 GAUGES = """
-IF_SPEED IF_OUT_QLEN TCP_CURR_ESTAB
+IF_SPEED IF_HIGH_SPEED TCP_CURR_ESTAB
 """
 
 # Two pairs RFC 1122 leaves optional and this library does not carry: the Address Mask pair at
@@ -89,7 +89,8 @@ TCP_ACTIVE_OPENS TCP_OUT_SEGS TCP_RETRANS_SEGS
 
 UDP_OUT_DATAGRAMS
 
-IF_OUT_OCTETS IF_OUT_UCAST_PKTS IF_OUT_NUCAST_PKTS IF_OUT_DISCARDS IF_OUT_ERRORS
+IF_OUT_OCTETS IF_OUT_UCAST_PKTS IF_OUT_MULTICAST_PKTS IF_OUT_BROADCAST_PKTS IF_OUT_DISCARDS
+IF_OUT_ERRORS
 """
 
 # The out counters dispatch DOES reach, held here as a positive claim: these five name messages this

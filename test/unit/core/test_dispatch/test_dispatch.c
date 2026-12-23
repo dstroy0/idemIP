@@ -453,6 +453,10 @@ static size_t build_ip4_echo(uint8_t *f, size_t off, uint32_t src, uint32_t dst)
     return end;
 }
 
+#if IDEMIP_ENABLE_IPV6
+static size_t build_echo6_frame(void);
+#endif
+
 static size_t build_arp(uint8_t *f, size_t off, uint16_t op, uint32_t tpa)
 {
     if (op == IDEMIP_ARP_OP_REQUEST)
@@ -508,13 +512,32 @@ static uint32_t ended(uint8_t ip_version)
     return sum;
 }
 
+// The frames of one interface that counted, by RFC 3635 sec 3.2.6.
+static uint32_t if_ended(uint8_t netif)
+{
+    static const IdemIpStatsIfCounter ends[] = {IDEMIP_STAT_IF_IN_UCAST_PKTS,     IDEMIP_STAT_IF_IN_MULTICAST_PKTS,
+                                                IDEMIP_STAT_IF_IN_BROADCAST_PKTS, IDEMIP_STAT_IF_IN_DISCARDS,
+                                                IDEMIP_STAT_IF_IN_ERRORS,         IDEMIP_STAT_IF_IN_UNKNOWN_PROTOS};
+    uint32_t sum = 0u;
+    for (size_t i = 0u; i < sizeof ends / sizeof ends[0]; i++)
+    {
+        sum += if_ctr(netif, ends[i]);
+    }
+    return sum;
+}
+
+// A case with no counter set bound sets it, so input reads no counts.
+static embed_bool g_no_counters = EMBED_FALSE;
+
 // Give one frame to dispatch. RFC 4293 sec 3.2.3 has a Case diagram, where each datagram leaves at one place. So each
-// frame of this suite reaches one end, or goes to the caller to forward. A BUSY frame comes again.
+// frame of this suite reaches one end, or goes to the caller to forward. A BUSY frame comes again. The interface counts
+// each frame one time also.
 static void input(uint8_t *w, size_t len, uint8_t netif, uint16_t desc)
 {
     DispatchIo *io = IDEMIP_DISPATCH_IO(w);
     const uint32_t open4 = ctr(IDEMIP_STAT_IP4_IN_RECEIVES) - ended(4u);
     const uint32_t open6 = ctr(IDEMIP_STAT_IP6_IN_RECEIVES) - ended(6u);
+    const uint32_t frames = if_ended(netif);
     io->input_args.frame = g_frame;
     io->input_args.len = len;
     io->input_args.out = g_out;
@@ -523,8 +546,13 @@ static void input(uint8_t *w, size_t len, uint8_t netif, uint16_t desc)
     io->input_args.rand = g_rand;
     io->input_args.desc = desc;
     io->input_args.netif = netif;
+    io->input_args.again = EMBED_FALSE;
     Dispatch.input(w);
-    if (io->status != IDEMIP_BUSY && ctr(IDEMIP_STAT_IP4_IN_RECEIVES) != 0xFFFFFFFFu)
+    if (io->status != IDEMIP_ERR && !g_no_counters)
+    {
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(frames + 1u, if_ended(netif), "the interface did not count the frame once");
+    }
+    if (io->status != IDEMIP_BUSY && !g_no_counters)
     {
         const uint32_t forward = ((io->act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u) ? 1u : 0u;
         const uint32_t still4 = ctr(IDEMIP_STAT_IP4_IN_RECEIVES) - ended(4u) - open4;
@@ -538,6 +566,7 @@ static void input(uint8_t *w, size_t len, uint8_t netif, uint16_t desc)
 
 void setUp(void)
 {
+    g_no_counters = EMBED_FALSE;
     idemip_test_borrow(&work_a, WORK_A_BYTES, idemip_owner_dispatch);
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_dispatch);
     idemip_test_borrow(&stats_mem, STATS_MEM_BYTES, idemip_owner_stats);
@@ -699,13 +728,103 @@ void test_input_refuses_a_null_frame_and_a_bad_interface(void)
 
 // --- the link layer, and what each drop counts -------------------------------
 
-// RFC 1213 sec 6.4 ifInOctets is "the total number of octets received on the interface", whatever
-// becomes of the frame after that.
-void test_every_arriving_frame_counts_its_octets(void)
+// RFC 3635 sec 3.2.5: the octet counters "MUST include all octets in valid frames sent or received on the interface,
+// including the MAC header and FCS", and a discard and an unknown protocol are valid frames. "They also do not include
+// octets in received invalid frames". The loopback interface has no FCS.
+void test_a_valid_frame_counts_its_octets_with_the_fcs(void)
 {
-    size_t off = build_eth(g_frame, g_local_mac, 0x9999u);
+    const size_t off = build_eth(g_frame, g_local_mac, 0x9999u);
     input(work_a, off + 46u, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    TEST_ASSERT_EQUAL_UINT32((uint32_t)(off + 46u), if_ctr(0u, IDEMIP_STAT_IF_IN_OCTETS));
+    TEST_ASSERT_EQUAL_UINT32(64u, if_ctr(0u, IDEMIP_STAT_IF_IN_OCTETS));
+    input(work_a, IDEMIP_ETH_HDR_LEN - 1u, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(64u, if_ctr(0u, IDEMIP_STAT_IF_IN_OCTETS), "an invalid frame counted its octets");
+
+    if_untagged(work_a, 1u);
+    input(work_a, off + 46u, 1u, IDEMIP_DISPATCH_DESC_NONE);
+    const uint32_t wire = if_ctr(1u, IDEMIP_STAT_IF_IN_OCTETS);
+    IDEMIP_NETIF_IO(netif_mem)->if_args.index = 1u;
+    Netif.get(netif_mem);
+    const embed_bool loopback =
+        (embed_bool)(IDEMIP_NETIF_IO(netif_mem)->status == IDEMIP_OK &&
+                     (IDEMIP_NETIF_IO(netif_mem)->flags & (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK) != 0u);
+    TEST_ASSERT_EQUAL_UINT32(loopback ? 60u : 64u, wire);
+}
+
+// RFC 2863 sec 6: ifInMulticastPkts and ifInBroadcastPkts count by the address "at this sub-layer", which is the MAC
+// address. A frame with a fault in its IP header came through the interface, so it is a delivery there.
+void test_the_mac_address_picks_the_packet_counter(void)
+{
+    static const uint8_t group[IDEMIP_MAC_LEN] = {0x01, 0x00, 0x5E, 0x00, 0x00, 0x01};
+    const uint8_t *const to[] = {g_local_mac, group, g_bcast_mac};
+    static const IdemIpStatsIfCounter id[] = {IDEMIP_STAT_IF_IN_UCAST_PKTS, IDEMIP_STAT_IF_IN_MULTICAST_PKTS,
+                                              IDEMIP_STAT_IF_IN_BROADCAST_PKTS};
+    for (size_t i = 0u; i < 3u; i++)
+    {
+        const size_t off = build_eth(g_frame, to[i], (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        const size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
+        g_frame[off + 8u] ^= 0xFFu;
+        input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, id[i]));
+        TEST_ASSERT_EQUAL_UINT32((uint32_t)i + 1u, ctr(IDEMIP_STAT_IP4_IN_HDR_ERRORS));
+    }
+    TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
+}
+
+// A frame whose reply has no transmit buffer reports BUSY, and the caller gives it again. RFC 4293 sec 5 and RFC 2863
+// sec 6 count datagrams and frames, and it is one of each.
+void test_a_frame_that_comes_again_after_busy_counts_once(void)
+{
+    DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
+    for (int kind = 0; kind < 3; kind++)
+    {
+        size_t end = 0u;
+        const uint8_t version = (kind == 2) ? 6u : 4u;
+        if (kind == 0)
+        {
+            end = build_arp(g_frame, build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP),
+                            IDEMIP_ARP_OP_REQUEST, LOCAL_IP4);
+        }
+        else if (kind == 1)
+        {
+            end = build_ip4_echo(g_frame, build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4), REMOTE_IP4,
+                                 LOCAL_IP4);
+        }
+        else
+        {
+#if IDEMIP_ENABLE_IPV6
+            end = build_echo6_frame();
+#else
+            break;
+#endif
+        }
+        const uint32_t frames = if_ended(0u);
+        const uint32_t octets = if_ctr(0u, IDEMIP_STAT_IF_IN_OCTETS);
+        const uint32_t ip = ctr(IDEMIP_STAT_IP4_IN_RECEIVES) + ctr(IDEMIP_STAT_IP6_IN_RECEIVES);
+        const uint32_t done = ended(version);
+        const uint32_t icmp = ctr(IDEMIP_STAT_ICMP4_IN_MSGS) + ctr(IDEMIP_STAT_ICMP6_IN_MSGS);
+        io->input_args.frame = g_frame;
+        io->input_args.len = end;
+        io->input_args.netif = 0u;
+        io->input_args.desc = IDEMIP_DISPATCH_DESC_NONE;
+        // The first call and one retry find no buffer.
+        for (int turn = 0; turn < 3; turn++)
+        {
+            io->input_args.out = (turn < 2) ? NULL : g_out;
+            io->input_args.out_cap = (turn < 2) ? 0u : sizeof g_out;
+            io->input_args.again = (turn > 0) ? EMBED_TRUE : EMBED_FALSE;
+            Dispatch.input(work_a);
+            TEST_ASSERT_EQUAL_INT((turn < 2) ? IDEMIP_BUSY : IDEMIP_OK, io->status);
+            TEST_ASSERT_FALSE(io->input_args.again);
+        }
+        TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u);
+        TEST_ASSERT_EQUAL_UINT32(frames + 1u, if_ended(0u));
+        TEST_ASSERT_EQUAL_UINT32(octets + (uint32_t)end + 4u, if_ctr(0u, IDEMIP_STAT_IF_IN_OCTETS));
+        const uint32_t one = (kind == 0) ? 0u : 1u;
+        TEST_ASSERT_EQUAL_UINT32(ip + one, ctr(IDEMIP_STAT_IP4_IN_RECEIVES) + ctr(IDEMIP_STAT_IP6_IN_RECEIVES));
+        TEST_ASSERT_EQUAL_UINT32(done + one, ended(version));
+        TEST_ASSERT_EQUAL_UINT32(icmp + one, ctr(IDEMIP_STAT_ICMP4_IN_MSGS) + ctr(IDEMIP_STAT_ICMP6_IN_MSGS));
+    }
 }
 
 // Shorter than the Ethernet II header it claims: ifInErrors, "contained errors preventing them from
@@ -915,7 +1034,7 @@ void test_a_bad_ipv4_checksum_is_a_header_error(void)
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_IN_HDR_ERRORS));
-    TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
+    TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
 }
 
 // (2) verifies that it is destined to the local host. One that is not leaves the input path: RFC 1122
@@ -1067,9 +1186,8 @@ void test_a_bound_udp_port_takes_the_datagram(void)
     TEST_ASSERT_EQUAL_UINT16(pcb, IDEMIP_DISPATCH_IO(work_a)->pcb);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_UDP_IN_DATAGRAMS));
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_IN_DELIVERS));
-    // RFC 1213 counts a delivery, not an arrival, and this one went to a unicast link address.
     TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_UCAST_PKTS));
-    TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_NUCAST_PKTS));
+    TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_MULTICAST_PKTS));
 }
 
 // RFC 1122 sec 3.2.1.3 case (g): "{ 127, <any> } Internal host loopback address. Addresses of this
@@ -1634,7 +1752,7 @@ void test_an_igmp_message_shorter_than_its_header_is_refused(void)
 
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_DISPATCH_IO(work_a)->drop,
                                   "four octets were read as a Membership message");
-    TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
+    TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
     TEST_ASSERT_FALSE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
 }
 
@@ -1827,7 +1945,7 @@ void test_a_udp_datagram_shorter_than_its_header_is_an_error(void)
                                   "four octets were read as a UDP header");
     TEST_ASSERT_FALSE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_UDP_IN_ERRORS));
-    TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
+    TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
 }
 
 // RFC 768's Length "including this header and the data", minimum eight. A Length past the octets
@@ -1853,7 +1971,7 @@ void test_a_udp_length_past_the_ip_payload_is_an_error(void)
 // Echo Reply carries it rather than an Echo Request: RFC 1122 sec 3.2.2.6 lets a request "destined to
 // an IP broadcast or IP multicast address" be silently discarded, and IDEMIP_ICMP_ECHO_BROADCAST
 // takes that option, so a request would be dropped before any delivery is counted.
-void test_a_broadcast_delivery_counts_non_unicast(void)
+void test_a_broadcast_delivery_counts_as_broadcast(void)
 {
     size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
     size_t ip = off;
@@ -1865,7 +1983,7 @@ void test_a_broadcast_delivery_counts_non_unicast(void)
     idemip_ip4_set_total_len(g_frame + ip, (uint16_t)(end - ip));
     idemip_ip4_recksum(g_frame + ip);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_NUCAST_PKTS));
+    TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_BROADCAST_PKTS));
     TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_UCAST_PKTS));
 }
 
@@ -2107,7 +2225,7 @@ void test_an_unclaimed_ip_protocol_counts_unknown_protos(void)
     input(work_a, off + 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_PROTO, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_IN_UNKNOWN_PROTOS));
-    TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_UNKNOWN_PROTOS));
+    TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_UNKNOWN_PROTOS));
 }
 
 #if IDEMIP_ENABLE_IPV6
@@ -2124,7 +2242,7 @@ void test_an_unclaimed_ipv6_next_header_counts_unknown_protos(void)
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_UNKNOWN_PROTOS));
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_IP4_IN_UNKNOWN_PROTOS),
                                      "an IPv6 packet was counted against the IPv4 counter");
-    TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_UNKNOWN_PROTOS));
+    TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_UNKNOWN_PROTOS));
 }
 #endif
 
@@ -2368,7 +2486,7 @@ void test_an_arp_packet_of_another_hardware_type_is_read_by_nothing(void)
                               "a packet the table cannot read was answered");
     TEST_ASSERT_FALSE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u,
                               "a packet the table cannot read was delivered");
-    TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_DISCARDS));
+    TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_DISCARDS));
 }
 
 // An ARP payload shorter than RFC 826's twenty-eight octets is a malformed frame.
@@ -2377,7 +2495,7 @@ void test_a_short_arp_packet_is_an_error(void)
     size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP);
     input(work_a, off + 10u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_DISPATCH_IO(work_a)->drop);
-    TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
+    TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
 }
 
 // --- reassembly, which pins the buffer the engine wrote ----------------------
@@ -2598,7 +2716,7 @@ void test_a_second_hop_by_hop_header_is_a_header_error(void)
                                   "a second Hop-by-Hop Options header was stepped over");
     TEST_ASSERT_FALSE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_HDR_ERRORS));
-    TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
+    TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
 }
 
 // A Routing header carrying @p segs_left, ahead of an eight-octet UDP header. The Routing Type is 43,
@@ -2857,6 +2975,12 @@ static size_t build_ip6_echo6(uint8_t *f, size_t off, uint8_t type)
     return off + IDEMIP_ICMP6_ECHO_HDR_LEN;
 }
 
+static size_t build_echo6_frame(void)
+{
+    return build_ip6_echo6(g_frame, build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6),
+                           IDEMIP_ICMP6_ECHO_REQUEST);
+}
+
 // The RFC 2466 sec 4 twins of the v4 case above, and not the same objects under IPv6 names:
 // ipv6IfIcmpOutMsgs is "the total number of ICMP messages which this interface attempted to send",
 // ipv6IfIcmpOutEchoReplies "the number of ICMP Echo Reply messages sent by the interface". Both are
@@ -2906,7 +3030,7 @@ void test_an_icmpv6_message_whose_checksum_does_not_hold_is_an_error(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_ICMP6_IN_ERRORS));
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_DELIVERS));
-    TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
+    TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_ICMP6_OUT_ECHO_REPLIES), "a message not read drew a reply");
 }
 
@@ -6300,7 +6424,7 @@ void test_a_tcp_segment_over_ipv6_with_a_bad_checksum_reaches_no_connection(void
                                   "a segment that failed its checksum took a connection");
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_IN_ERRS));
-    TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
+    TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
 }
 
 #endif // IDEMIP_ENABLE_IPV6
@@ -6564,6 +6688,7 @@ void test_a_udp_lite_datagram_over_ipv6_reaches_a_lite_binding(void)
 // datagram still reaches the same binding with nothing counted anywhere.
 void test_a_frame_with_no_stats_borrow_is_still_delivered(void)
 {
+    g_no_counters = EMBED_TRUE;
     uint16_t pcb = bind_udp4(4001u);
     BIND_WITHOUT(work_a, stats);
     if_untagged(work_a, 0u);
