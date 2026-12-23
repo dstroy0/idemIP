@@ -37,6 +37,7 @@
 #include "src/igmp/igmp.h"
 #include "src/ip/ip4_addr.h"
 #include "src/ip/ip4_reass.h"
+#include "src/ip/ip4_source_route.h"
 #endif
 
 #if IDEMIP_ENABLE_IPV6
