@@ -552,7 +552,13 @@ void idemip_slaac_prefix_in(uint8_t *work)
     // (b) "If the prefix is the link-local prefix, silently ignore the Prefix Information option."
     // (c) "If the preferred lifetime is greater than the valid lifetime, silently ignore the Prefix
     //     Information option."
-    if (!a->autonomous || slaac_is_link_local(a->prefix) || a->preferred_s > a->valid_s)
+    // RFC 9762 sec 9.2 adds the P flag: the node "SHOULD treat the Autonomous flag as if it was unset".
+#if IDEMIP_ENABLE_PD_PREFERRED
+    const embed_bool autonomous = (embed_bool)(a->autonomous && !a->pd_preferred);
+#else
+    const embed_bool autonomous = a->autonomous;
+#endif
+    if (!autonomous || slaac_is_link_local(a->prefix) || a->preferred_s > a->valid_s)
     {
         io->ignored = EMBED_TRUE;
         io->addresses = slaac_count(work);

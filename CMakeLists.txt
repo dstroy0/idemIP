@@ -108,6 +108,7 @@ option(IDEMIP_ENABLE_IP4_SOURCE_ROUTE "RFC 791 source route options, with the re
 option(IDEMIP_ENABLE_IP4_FORWARD_OPTIONS "RFC 1812 sec 5.3.13 options of a forwarded IPv4 datagram" ON)
 option(IDEMIP_ENABLE_IP6_KNOWN_LOCAL "RFC 10076 sec 3.3 known-local unique local addresses" ON)
 option(IDEMIP_ENABLE_SSM "RFC 4604 host rules for source-specific multicast in IGMP and MLD" ON)
+option(IDEMIP_ENABLE_PD_PREFERRED "RFC 9762 P flag of a prefix, for DHCPv6 prefix delegation" ON)
 option(IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE "RFC 6191 new connection from TIME-WAIT, by its timestamp and sequence number" ON)
 set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA ND6_UNREACHABLE ND6_ENHANCED_DAD
                     ND6_SOURCE_ROUTER DHCP4_V6ONLY TCP_PRR IP4_IDENT ICMP_MULTIPART UDP_ZERO_CKSUM
@@ -116,7 +117,7 @@ set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA
                     DHCP6_PD_EXCLUDE NAT64 ND6_ROUTER
                     ND6_LOAD_SHARING IP6_IDENT IP4_IDENT_PERMUTE TCP_TS_OFFSET TCP_AO TCP_ICMP
                     TCP_TIME_WAIT_REUSE TCP_PERSIST TCP_RCV_SWS IP4_SOURCE_ROUTE
-                    IP4_FORWARD_OPTIONS IP6_KNOWN_LOCAL SSM
+                    IP4_FORWARD_OPTIONS IP6_KNOWN_LOCAL SSM PD_PREFERRED
                     DHCP_ANONYMITY)
 
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the
@@ -297,6 +298,11 @@ endif()
 # The NAT64 prefixes are those of an IPv6 interface.
 if(IDEMIP_ENABLE_NAT64 AND IDEMIP_ENABLE_IPV6)
     list(APPEND IDEMIP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/nd/nat64.c")
+endif()
+
+# The prefixes with the P flag are those of an IPv6 interface.
+if(IDEMIP_ENABLE_PD_PREFERRED AND IDEMIP_ENABLE_IPV6)
+    list(APPEND IDEMIP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/nd/pd_preferred.c")
 endif()
 
 # The Identification of an IPv6 packet that the source fragments.

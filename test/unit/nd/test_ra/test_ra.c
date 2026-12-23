@@ -765,3 +765,32 @@ void test_a_check_compares_the_nat64_prefixes(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, item(&args, 0u));
     expect_conflict(IDEMIP_RA_CONFLICT_NAT64);
 }
+
+// RFC 9762 sec 6: "Routers SHOULD set the P flag to zero by default", and "Routers MUST allow the P flag to be
+// configured separately from the A flag". sec 5 puts it at 0x10, after the L, A and R flags.
+void test_rfc9762_the_p_flag_is_separate_from_the_a_flag(void)
+{
+    const uint8_t p_flag = IDEMIP_ENABLE_PD_PREFERRED ? IDEMIP_ICMP6_ND_PREFIX_FLAG_P : 0u;
+    for (int mask = 0; mask < 4; mask++)
+    {
+        const embed_bool autonomous = (embed_bool)((mask & 1) != 0);
+        const embed_bool preferred = (embed_bool)((mask & 2) != 0);
+        const RaItemArgs args = {.prefix = g_pfx[0],
+                                 .valid_s = 7200u,
+                                 .preferred_s = 3600u,
+                                 .kind = IDEMIP_RA_PREFIX,
+                                 .len = 64u,
+                                 .on_link = EMBED_TRUE,
+                                 .autonomous = autonomous,
+                                 .pd_preferred = preferred};
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, item(&args, 0u));
+        to_due(0u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
+        const uint8_t *const opt = out_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, 0u);
+        TEST_ASSERT_NOT_NULL(opt);
+        TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP6_ND_PREFIX_FLAG_L | (autonomous ? IDEMIP_ICMP6_ND_PREFIX_FLAG_A : 0u) |
+                                   (preferred ? p_flag : 0u),
+                               opt[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_FLAGS]);
+    }
+}

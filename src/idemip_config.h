@@ -926,6 +926,11 @@ EMBED_STATIC_ASSERT(IDEMIP_SLAAC_MAX_DESYNC_S < IDEMIP_SLAAC_TEMP_PREFERRED_S - 
 #define IDEMIP_NAT64_PREFIXES 4u
 #endif
 
+/** @brief Prefixes with the P flag that the list of one interface holds (RFC 9762 sec 7.1). */
+#ifndef IDEMIP_PD_PREFERRED_PREFIXES
+#define IDEMIP_PD_PREFERRED_PREFIXES 4u
+#endif
+
 /**
  * @brief Prefixes, routes, DNS servers and NAT64 prefixes that the Router Advertisements of one interface carry.
  *
@@ -1792,6 +1797,19 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RATE_TOKEN_MS >= 1u && IDEMIP_DHCP6_RATE_TOKEN_
 #endif
 
 /**
+ * @brief The P flag of a Prefix Information Option, "DHCPv6-PD Preferred" (RFC 9762): 1 on, 0 off.
+ *
+ * src/nd/pd_preferred.h keeps the prefixes that have it, @c SlaacPrefixArgs::pd_preferred has SLAAC pass over one, a
+ * router sets it with @c RaItemArgs::pd_preferred, and @c Dhcp6.hold ends the requests when the last one goes.
+ *
+ * With 0, or with IDEMIP_ENABLE_IPV6 at 0, the build has no pd_preferred. SLAAC then ignores the flag, no router sets
+ * it, and @c Dhcp6.hold reports ERR.
+ */
+#ifndef IDEMIP_ENABLE_PD_PREFERRED
+#define IDEMIP_ENABLE_PD_PREFERRED 1
+#endif
+
+/**
  * @brief The Router Advertisements of a router: 1 on, 0 off.
  *
  * RFC 4861 sec 6.2 has a router send them, and src/nd/ra.h does. An interface sends none until the caller
@@ -2653,6 +2671,21 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 EMBED_STATIC_ASSERT((IDEMIP_NAT64_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
                     "IDEMIP_NAT64_CTX_BYTES must be a multiple of IDEMIP_ALIGN: the list starts at its end");
 
+// --- pd_preferred: RFC 9762 sec 7.1, PER INTERFACE -----------------------------------------------
+// An entry is a prefix of 16 octets, its deadline, its length and two flags, at a power of two.
+#ifndef IDEMIP_PD_PREFERRED_ENTRY_SHIFT
+#define IDEMIP_PD_PREFERRED_ENTRY_SHIFT 5u
+#endif
+// Spans the operand block and the context together: 40 and 12 octets on a target with 8-octet pointers.
+#ifndef IDEMIP_PD_PREFERRED_CTX_BYTES
+#define IDEMIP_PD_PREFERRED_CTX_BYTES 56u
+#endif
+#define IDEMIP_PD_PREFERRED_BORROW                                                                                     \
+    (IDEMIP_ENABLE_PD_PREFERRED *                                                                                      \
+     (IDEMIP_PD_PREFERRED_CTX_BYTES + (IDEMIP_PD_PREFERRED_PREFIXES << IDEMIP_PD_PREFERRED_ENTRY_SHIFT)))
+EMBED_STATIC_ASSERT((IDEMIP_PD_PREFERRED_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
+                    "IDEMIP_PD_PREFERRED_CTX_BYTES must be a multiple of IDEMIP_ALIGN: the list starts at its end");
+
 // --- ra: RFC 4861 sec 6.2, PER INTERFACE ---------------------------------------------------------
 // An item is an address of 16 octets, its two lifetimes, three deadlines and its fields, at a power of two.
 #ifndef IDEMIP_RA_ITEM_SHIFT
@@ -3170,7 +3203,7 @@ EMBED_STATIC_ASSERT((1u << IDEMIP_PMTU6_ENTRY_SHIFT) >= IDEMIP_ALIGN,
 #define IDEMIP_PER_NETIF_BORROW                                                                                        \
     (IDEMIP_PHY_BORROW + IDEMIP_DMA_BORROW + IDEMIP_ND6_BORROW + IDEMIP_ACD_BORROW + IDEMIP_AUTOIP_BORROW +            \
      IDEMIP_PMTU6_BORROW + IDEMIP_DHCP4_BORROW + IDEMIP_DHCP6_BORROW + IDEMIP_DAD_BORROW + IDEMIP_SLAAC_BORROW +       \
-     IDEMIP_RDNSS_BORROW + IDEMIP_NAT64_BORROW + IDEMIP_RA_BORROW)
+     IDEMIP_RDNSS_BORROW + IDEMIP_NAT64_BORROW + IDEMIP_RA_BORROW + IDEMIP_PD_PREFERRED_BORROW)
 
 /** @brief Every borrow a unit holding one table across all interfaces takes. */
 #define IDEMIP_SHARED_BORROW                                                                                           \

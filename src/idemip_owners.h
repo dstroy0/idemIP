@@ -76,6 +76,7 @@
     macro_(idemip_owner_slaac, "idemip.slaac") \
     macro_(idemip_owner_rdnss, "idemip.rdnss") \
     macro_(idemip_owner_nat64, "idemip.nat64") \
+    macro_(idemip_owner_pd_preferred, "idemip.pd_preferred") \
     macro_(idemip_owner_ra, "idemip.ra") \
     macro_(idemip_owner_iid, "idemip.iid") \
     macro_(idemip_owner_ip6_ident, "idemip.ip6_ident") \

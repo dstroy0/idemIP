@@ -33,6 +33,7 @@ extern void test_a_new_lifetime_alone_does_not_hurry_a_message(void);
 extern void test_a_check_finds_each_field_that_conflicts(void);
 extern void test_a_check_compares_the_lifetimes_of_a_prefix(void);
 extern void test_a_check_compares_the_nat64_prefixes(void);
+extern void test_rfc9762_the_p_flag_is_separate_from_the_a_flag(void);
 
 
 /*=======Mock Management=====*/
@@ -115,6 +116,7 @@ int main(void)
   run_test(test_a_check_finds_each_field_that_conflicts, "test_a_check_finds_each_field_that_conflicts", 676);
   run_test(test_a_check_compares_the_lifetimes_of_a_prefix, "test_a_check_compares_the_lifetimes_of_a_prefix", 710);
   run_test(test_a_check_compares_the_nat64_prefixes, "test_a_check_compares_the_nat64_prefixes", 738);
+  run_test(test_rfc9762_the_p_flag_is_separate_from_the_a_flag, "test_rfc9762_the_p_flag_is_separate_from_the_a_flag", 771);
 
   return UNITY_END();
 }

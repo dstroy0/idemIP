@@ -260,7 +260,7 @@
 #define IDEMIP_ICMP6_ND_OPT_OFF_LLADDR 2u ///< the Link-Layer Address (sec 4.6.1)
 
 #define IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_LEN 2u   ///< 8-bit Prefix Length (sec 4.6.2)
-#define IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_FLAGS 3u ///< L, A, and a 6-bit Reserved1 (sec 4.6.2)
+#define IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_FLAGS 3u ///< L, A, R, P, and a 4-bit Reserved1 (RFC 9762 sec 5)
 #define IDEMIP_ICMP6_ND_OPT_OFF_VALID 4u        ///< 32-bit Valid Lifetime, seconds (sec 4.6.2)
 #define IDEMIP_ICMP6_ND_OPT_OFF_PREFERRED 8u    ///< 32-bit Preferred Lifetime, seconds (sec 4.6.2)
 #define IDEMIP_ICMP6_ND_OPT_OFF_RESERVED2 12u   ///< 32-bit Reserved2 (sec 4.6.2)
@@ -272,6 +272,9 @@
 #define IDEMIP_ICMP6_ND_PREFIX_FLAG_L 0x80u
 /** @brief sec 4.6.2: the "autonomous address-configuration" flag. */
 #define IDEMIP_ICMP6_ND_PREFIX_FLAG_A 0x40u
+/** @brief RFC 9762 sec 5: the "DHCPv6-PD Preferred" flag, the P flag. Bit 2, between A and P, is the R flag of RFC
+ *  6275. */
+#define IDEMIP_ICMP6_ND_PREFIX_FLAG_P 0x10u
 
 #define IDEMIP_ICMP6_ND_OPT_OFF_MTU 4u ///< 32-bit MTU (sec 4.6.4)
 #define IDEMIP_ICMP6_ND_OPT_MTU_LEN 1u ///< its Length field, so 8 octets

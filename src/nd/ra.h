@@ -153,6 +153,9 @@ typedef struct
  * @var RaItemArgs::preference  the RFC 4191 sec 2.1 preference of a route
  * @var RaItemArgs::on_link     AdvOnLinkFlag of a prefix
  * @var RaItemArgs::autonomous  AdvAutonomousFlag of a prefix
+ * @var RaItemArgs::pd_preferred the P flag of a prefix, "DHCPv6-PD Preferred" (RFC 9762 sec 6). A router sets it only
+ *                              where its administrator did, and it changes no other flag. With
+ *                              IDEMIP_ENABLE_PD_PREFERRED at 0 the flag stays zero
  * @var RaItemArgs::counts      the two lifetimes run down in real time, as those of a delegated prefix do. Clear, each
  *                              message gives the same ones
  */
@@ -167,6 +170,7 @@ typedef struct
     uint8_t preference;
     embed_bool on_link;
     embed_bool autonomous;
+    embed_bool pd_preferred;
     embed_bool counts;
 } RaItemArgs;
 

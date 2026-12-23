@@ -513,6 +513,12 @@ typedef struct
  *                       OK when something moved, a lease that expired included
  * @var Dhcp6Ns::confirm ask whether the leases still suit this link: a Confirm (sec 18.2.3), or with a
  *                       delegated prefix held a Rebind at the pace of a Confirm (sec 18.2.12)
+ * @var Dhcp6Ns::hold    stop the requests and the renewals of a client with
+ *                       @ref IdemIpDhcp6Cfg::prefix_only. RFC 9762 sec 7.1: "The lifetimes of any prefixes
+ *                       already obtained via DHCPv6 are unaffected", so the client stays BOUND until they
+ *                       end, and then it is IDLE. With no prefix it is IDLE at once. A confirm or a release
+ *                       ends the hold. BUSY while a Release runs. ERR for another client, and with
+ *                       IDEMIP_ENABLE_PD_PREFERRED or IDEMIP_ENABLE_DHCP6_PD at 0
  * @var Dhcp6Ns::release give the leases up (sec 18.2.7)
  * @var Dhcp6Ns::decline report an assigned address already in use (sec 18.2.8). Delegated prefixes stay
  */
@@ -526,6 +532,7 @@ typedef struct
     void (*const build)(uint8_t *work);
     void (*const tick)(uint8_t *work);
     void (*const confirm)(uint8_t *work);
+    void (*const hold)(uint8_t *work);
     void (*const release)(uint8_t *work);
     void (*const decline)(uint8_t *work);
 } Dhcp6Ns;
@@ -541,6 +548,7 @@ void idemip_dhcp6_input(uint8_t *work);
 void idemip_dhcp6_build(uint8_t *work);
 void idemip_dhcp6_tick(uint8_t *work);
 void idemip_dhcp6_confirm(uint8_t *work);
+void idemip_dhcp6_hold(uint8_t *work);
 void idemip_dhcp6_release(uint8_t *work);
 void idemip_dhcp6_decline(uint8_t *work);
 
@@ -562,6 +570,7 @@ EMBED_TABLE_STORAGE Dhcp6Ns Dhcp6 EMBED_UNUSED = {.clear = idemip_dhcp6_clear,
                                                   .build = idemip_dhcp6_build,
                                                   .tick = idemip_dhcp6_tick,
                                                   .confirm = idemip_dhcp6_confirm,
+                                                  .hold = idemip_dhcp6_hold,
                                                   .release = idemip_dhcp6_release,
                                                   .decline = idemip_dhcp6_decline};
 // The field chain of RFC 9915 sec 8, Figure 2, and sec 21.1, Figure 12.

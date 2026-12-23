@@ -3836,3 +3836,176 @@ void test_the_profile_sends_no_confirm(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_a)->state);
 }
 #endif
+
+// --- the hold of RFC 9762 ---------------------------------------------------------
+
+#if IDEMIP_ENABLE_DHCP6_PD
+static const IdemIpDhcp6Cfg g_cfg_only = {.duid = g_duid_a,
+                                          .pd_iaid = PD_IAID,
+                                          .duid_len = (uint16_t)sizeof g_duid_a,
+                                          .pd_hint_len = 64u,
+                                          .prefix_delegation = EMBED_TRUE,
+                                          .prefix_only = EMBED_TRUE};
+
+// A client for prefixes alone, with its Request sent.
+static void only_to_requesting(uint8_t *w)
+{
+    arm_start(w, &g_cfg_only, PD_XID);
+    (void)build(w);
+    reply_begin(w, (uint8_t)IDEMIP_DHCP6_ADVERTISE);
+    msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
+    pd_begin(PD_IAID, 0u, 0u);
+    (void)pd_prefix(g_pfx[0], 64u, 100u, 200u);
+    feed(w);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_REQUESTING, IDEMIP_DHCP6_IO(w)->state);
+    tick(w, 0u, 0u);
+    (void)build(w);
+}
+
+// The Reply to its Request or its Rebind: g_pfx[0]/64 with T1 50, T2 150 and a valid lifetime of 400.
+static void only_reply(uint8_t *w)
+{
+    reply_begin(w, (uint8_t)IDEMIP_DHCP6_REPLY);
+    pd_begin(PD_IAID, 50u, 150u);
+    (void)pd_prefix(g_pfx[0], 64u, 200u, 400u);
+    feed(w);
+    expect_state(w, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
+}
+#endif
+
+// RFC 9762 sec 7.1: with an empty list "the client SHOULD stop requesting or renewing prefixes via DHCPv6 prefix
+// delegation", and "The lifetimes of any prefixes already obtained via DHCPv6 are unaffected." So T1 and T2 pass with
+// no message, and the prefix goes at the end of its own valid lifetime.
+void test_rfc9762_a_hold_sends_nothing_and_keeps_the_prefix(void)
+{
+#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED
+    only_to_requesting(work_a);
+    only_reply(work_a);
+    Dhcp6.hold(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
+    for (uint32_t now_ms = 50000u; now_ms < 400000u; now_ms += 50000u)
+    {
+        tick(work_a, now_ms, 0u);
+        expect_state(work_a, IDEMIP_BUSY, IDEMIP_DHCP6_BOUND, 1u);
+        TEST_ASSERT_EQUAL_size_t(0u, build(work_a));
+    }
+    tick(work_a, 400000u, 0u);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_IDLE, 0u);
+    tick(work_a, 500000u, 0u);
+    expect_state(work_a, IDEMIP_BUSY, IDEMIP_DHCP6_IDLE, 0u);
+
+    // A new start asks for a prefix again, and its renewals run.
+    only_to_requesting(work_a);
+    only_reply(work_a);
+    tick(work_a, 50000u, 0u); // the bind starts the clock of the client again
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_RENEWING, IDEMIP_DHCP6_IO(work_a)->state);
+#else
+    Dhcp6.hold(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
+#endif
+}
+
+// A hold ends the exchange that runs. A client with no prefix goes to IDLE, and one in a Renew keeps its prefix. A
+// Release is the end of the leases, so a hold waits for it.
+void test_rfc9762_a_hold_ends_the_exchange_that_runs(void)
+{
+#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED
+    arm_start(work_a, &g_cfg_only, PD_XID);
+    Dhcp6.hold(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_IDLE, 0u);
+    TEST_ASSERT_EQUAL_size_t(0u, build(work_a));
+    Dhcp6.hold(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_IDLE, 0u);
+
+    only_to_requesting(work_a);
+    Dhcp6.hold(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_IDLE, 0u);
+
+    only_to_requesting(work_a);
+    only_reply(work_a);
+    tick(work_a, 50000u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_RENEWING, IDEMIP_DHCP6_IO(work_a)->state);
+    tick(work_a, 50000u, 0u);
+    Dhcp6.hold(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
+    TEST_ASSERT_EQUAL_size_t_MESSAGE(0u, build(work_a), "the Renew was still owed");
+
+    Dhcp6.release(work_a);
+    Dhcp6.hold(work_a);
+    expect_state(work_a, IDEMIP_BUSY, IDEMIP_DHCP6_RELEASING, 1u);
+#endif
+}
+
+// RFC 9762 sec 7.1: when the list gets a prefix again, a client with a delegated prefix "MUST perform a REBIND". That
+// ends the hold, and the renewals run again.
+void test_rfc9762_a_rebind_ends_the_hold(void)
+{
+#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED
+    only_to_requesting(work_a);
+    only_reply(work_a);
+    Dhcp6.hold(work_a);
+    Dhcp6.confirm(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_REBINDING, 1u);
+    tick(work_a, 11000u, 0u);
+    (void)build(work_a);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_REBIND, IDEMIP_DHCP6_IO(work_a)->msg_type);
+
+    // The list can empty again while the Rebind runs. The prefix stays, and the next Rebind gets a Reply.
+    Dhcp6.hold(work_a);
+    expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
+    Dhcp6.confirm(work_a);
+    tick(work_a, 11000u, 0u);
+    (void)build(work_a);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_REBIND, IDEMIP_DHCP6_IO(work_a)->msg_type);
+    only_reply(work_a);
+    tick(work_a, 61000u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_RENEWING, IDEMIP_DHCP6_IO(work_a)->state);
+#endif
+}
+
+// A client that also has an address has another reason to renew, so a hold refuses it, and one with no configuration.
+void test_rfc9762_a_hold_is_for_a_client_of_prefixes_alone(void)
+{
+    Dhcp6.hold(NULL);
+    Dhcp6.clear(work_a);
+    Dhcp6.hold(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
+    bind_ok(work_a, &g_cfg_a);
+    Dhcp6.hold(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
+}
+
+// --- the duration of an exchange --------------------------------------------------
+
+// RFC 9915 sec 18.2.12 has a client check its leases when "The client returns from sleep mode", and the clock then
+// jumps past CNF_MAX_RD. RFC 9915 sec 15: "the message exchange fails once MRD seconds have elapsed since the client
+// first transmitted the message", so a Confirm that has not gone out has not failed. The ten seconds run from the first
+// one.
+void test_a_confirm_after_a_sleep_goes_out(void)
+{
+    to_bound(work_a, &g_cfg_a, 10000u, 20000u, 30000u, 40000u);
+    Dhcp6.confirm(work_a);
+    tick(work_a, 3600000u, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP6_CONFIRMING, IDEMIP_DHCP6_IO(work_a)->state,
+                                  "the exchange failed unsent");
+    TEST_ASSERT_TRUE(build(work_a) > 0u);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP6_CONFIRM, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
+    tick(work_a, 3600000u + IDEMIP_DHCP6_CNF_MAX_RD_MS - 1u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_CONFIRMING, IDEMIP_DHCP6_IO(work_a)->state);
+    tick(work_a, 3600000u + IDEMIP_DHCP6_CNF_MAX_RD_MS, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_a)->state);
+}
+
+// The first Confirm waits a random time of up to one second (RFC 9915 sec 18.2.3), and a sleep in that time is the
+// same.
+void test_a_confirm_that_waits_through_a_sleep_goes_out(void)
+{
+    to_bound(work_a, &g_cfg_a, 10000u, 20000u, 30000u, 40000u);
+    Dhcp6.confirm(work_a);
+    tick(work_a, 1000u, 0xFFFFFFFFu);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_DHCP6_IO(work_a)->status);
+    tick(work_a, 3600000u, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP6_CONFIRMING, IDEMIP_DHCP6_IO(work_a)->state,
+                                  "the exchange failed unsent");
+    TEST_ASSERT_TRUE(build(work_a) > 0u);
+}

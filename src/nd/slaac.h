@@ -104,6 +104,11 @@ typedef struct
  *                                     exactly 128
  * @var SlaacPrefixArgs::autonomous    the option's A flag, sec 5.5.3 (a) ignoring the option without
  *                                     it
+ * @var SlaacPrefixArgs::pd_preferred  the option has the P flag, and this node uses DHCPv6 prefix
+ *                                     delegation. RFC 9762 sec 9.2 rule b): the node then "SHOULD treat
+ *                                     the Autonomous flag as if it was unset". A node that does not use
+ *                                     it leaves this clear: it "MUST ignore the P flag" (sec 7.1). With
+ *                                     IDEMIP_ENABLE_PD_PREFERRED at 0 the call does not read it
  * @var SlaacPrefixArgs::authenticated the Router Advertisement this option came from "has been
  *                                     authenticated (e.g., via Secure Neighbor Discovery)", which
  *                                     sec 5.5.3 (e) 2 is the one exception to the two-hour rule
@@ -126,6 +131,7 @@ typedef struct
     uint8_t iid_bits;
     embed_bool autonomous;
     embed_bool authenticated;
+    embed_bool pd_preferred;
 } SlaacPrefixArgs;
 
 /**

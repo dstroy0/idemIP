@@ -514,9 +514,14 @@ static uint8_t ra_item_flags(const RaItemArgs *args)
 {
     if (args->kind == IDEMIP_RA_PREFIX)
     {
-        // Explicit cast narrows the two flags.
+#if IDEMIP_ENABLE_PD_PREFERRED
+        const uint32_t delegated = args->pd_preferred ? IDEMIP_ICMP6_ND_PREFIX_FLAG_P : 0u;
+#else
+        const uint32_t delegated = 0u;
+#endif
+        // Explicit cast narrows the three flags.
         return (uint8_t)((args->on_link ? IDEMIP_ICMP6_ND_PREFIX_FLAG_L : 0u) |
-                         (args->autonomous ? IDEMIP_ICMP6_ND_PREFIX_FLAG_A : 0u));
+                         (args->autonomous ? IDEMIP_ICMP6_ND_PREFIX_FLAG_A : 0u) | delegated);
     }
     // Explicit cast narrows the preference of a route. Each other kind has no flags octet.
     return (uint8_t)((args->kind == IDEMIP_RA_ROUTE) ? ((uint32_t)args->preference << IDEMIP_ICMP6_ND_ROUTE_PRF_SHIFT)

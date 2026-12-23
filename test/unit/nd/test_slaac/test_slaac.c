@@ -379,6 +379,28 @@ void test_a_prefix_without_the_autonomous_flag_is_ignored(void)
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->addresses);
 }
 
+// RFC 9762 sec 9.2 rule b): "If the P flag is set and the node implements RFC 9762, it SHOULD treat the Autonomous flag
+// as if it was unset and use prefix delegation to obtain addresses". An address that the prefix has keeps its
+// lifetimes: "The client MAY continue to use addresses that are already configured" (sec 7.1).
+void test_rfc9762_a_prefix_with_the_p_flag_forms_no_address(void)
+{
+    const int on = IDEMIP_ENABLE_PD_PREFERRED;
+    Slaac.clear(work_a);
+    IO(work_a)->prefix_args.pd_preferred = EMBED_TRUE;
+    feed_prefix(work_a, g_prefix, 64u, HOUR_S, HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(on, IO(work_a)->ignored, "the P flag did not stand for a clear A flag");
+    TEST_ASSERT_EQUAL_UINT8(on ? 0u : 1u, IO(work_a)->addresses);
+
+    IO(work_a)->prefix_args.pd_preferred = EMBED_FALSE;
+    feed_prefix(work_a, g_prefix, 64u, HOUR_S, HOUR_S, 0u, EMBED_TRUE, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->addresses);
+    IO(work_a)->prefix_args.pd_preferred = EMBED_TRUE;
+    feed_prefix(work_a, g_prefix, 64u, HOUR_S, 0u, 0u, EMBED_TRUE, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_INT(!on, IO(work_a)->updated);
+    TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->addresses);
+}
+
 // (b) "If the prefix is the link-local prefix, silently ignore the Prefix Information option."
 void test_the_link_local_prefix_is_ignored(void)
 {

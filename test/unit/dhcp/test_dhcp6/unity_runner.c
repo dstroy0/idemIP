@@ -159,6 +159,12 @@ extern void test_the_anonymous_solicit_comes_in_every_order(void);
 extern void test_the_anonymous_information_request_names_no_client(void);
 extern void test_the_profile_sends_no_confirm(void);
 #endif
+extern void test_rfc9762_a_hold_sends_nothing_and_keeps_the_prefix(void);
+extern void test_rfc9762_a_hold_ends_the_exchange_that_runs(void);
+extern void test_rfc9762_a_rebind_ends_the_hold(void);
+extern void test_rfc9762_a_hold_is_for_a_client_of_prefixes_alone(void);
+extern void test_a_confirm_after_a_sleep_goes_out(void);
+extern void test_a_confirm_that_waits_through_a_sleep_goes_out(void);
 
 
 /*=======Mock Management=====*/
@@ -369,6 +375,12 @@ int main(void)
   run_test(test_the_anonymous_information_request_names_no_client, "test_the_anonymous_information_request_names_no_client", 3805);
   run_test(test_the_profile_sends_no_confirm, "test_the_profile_sends_no_confirm", 3830);
 #endif
+  run_test(test_rfc9762_a_hold_sends_nothing_and_keeps_the_prefix, "test_rfc9762_a_hold_sends_nothing_and_keeps_the_prefix", 3879);
+  run_test(test_rfc9762_a_hold_ends_the_exchange_that_runs, "test_rfc9762_a_hold_ends_the_exchange_that_runs", 3910);
+  run_test(test_rfc9762_a_rebind_ends_the_hold, "test_rfc9762_a_rebind_ends_the_hold", 3941);
+  run_test(test_rfc9762_a_hold_is_for_a_client_of_prefixes_alone, "test_rfc9762_a_hold_is_for_a_client_of_prefixes_alone", 3967);
+  run_test(test_a_confirm_after_a_sleep_goes_out, "test_a_confirm_after_a_sleep_goes_out", 3984);
+  run_test(test_a_confirm_that_waits_through_a_sleep_goes_out, "test_a_confirm_that_waits_through_a_sleep_goes_out", 4001);
 
   return UNITY_END();
 }

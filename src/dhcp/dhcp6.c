@@ -70,6 +70,7 @@ typedef struct
     uint8_t offers;           ///< the associations that server offers leases for
     embed_bool have_adv;      ///< a sec 18.2.9 usable Advertise is recorded
     embed_bool moved;         ///< REBINDING asks about a new link, at the pace of a Confirm (sec 18.2.12)
+    embed_bool hold;          ///< BOUND with no renewal, until the leases end (RFC 9762 sec 7.1)
     uint16_t server_duid_len; ///< octets of the region at IDEMIP_DHCP6_OFF_SERVER_DUID
     uint16_t status_code;     ///< sec 21.13, what the last Reply carried
     uint32_t xid;             ///< sec 8, the low 24 bits
@@ -961,6 +962,7 @@ static void dhcp6_begin(Dhcp6Ctx *ctx, uint8_t state)
     ctx->retries = 0u;
     ctx->rt_ms = 0u;
     ctx->moved = EMBED_FALSE;
+    ctx->hold = EMBED_FALSE;
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->retry_ms,
                .count = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms));
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->started_ms,
@@ -2058,11 +2060,16 @@ static void dhcp6_arm_again(Dhcp6Ctx *ctx, uint32_t rand)
 // sec 15's MRD, which sec 18.2.3 states as a span and sec 18.2.4 as the time until the earliest T2. TRUE once
 // the exchange has run out of time. That of sec 18.2.5, the "Remaining time until valid lifetimes of all leases in
 // all IAs have expired", ends in dhcp6_expire with the last lease.
+//
+// sec 15 counts a span "since the client first transmitted the message". So a Confirm that has not gone out has spent
+// none of it, however far the clock is past the last tick: a client that "returns from sleep mode" sends one
+// (sec 18.2.12).
 static embed_bool dhcp6_mrd_spent(const Dhcp6Ctx *ctx)
 {
     if (dhcp6_pace(ctx) == (uint8_t)IDEMIP_DHCP6_CONFIRMING)
     {
-        return dhcp6_reached(EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms),
+        return ctx->phase == DHCP6_PHASE_RUN &&
+               dhcp6_reached(EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms),
                              EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->started_ms) +
                                  IDEMIP_DHCP6_CNF_MAX_RD_MS);
     }
@@ -2134,8 +2141,16 @@ void idemip_dhcp6_tick(uint8_t *work)
     {
         if (!dhcp6_holds_any(ctx))
         {
-            dhcp6_forget_lease(work);
-            dhcp6_begin(ctx, (uint8_t)IDEMIP_DHCP6_SOLICITING);
+            // RFC 9762 sec 7.1: a client on hold has stopped its requests, so it locates no new server.
+            if (ctx->hold)
+            {
+                dhcp6_enter_idle(work);
+            }
+            else
+            {
+                dhcp6_forget_lease(work);
+                dhcp6_begin(ctx, (uint8_t)IDEMIP_DHCP6_SOLICITING);
+            }
         }
         io->status = IDEMIP_OK;
         dhcp6_publish(work);
@@ -2147,7 +2162,7 @@ void idemip_dhcp6_tick(uint8_t *work)
         // sec 18.2.4: "At time T1, the client initiates a Renew/Reply message exchange". sec 7.7 has a
         // client with T1 at infinity never extend the lifetimes. For a stateless client the deadline is
         // the sec 21.23 refresh, so the exchange is another Information-request.
-        if (dhcp6_time_due(ctx, EMBED_FALSE))
+        if (!ctx->hold && dhcp6_time_due(ctx, EMBED_FALSE))
         {
             uint8_t next = ctx->cfg->stateless ? (uint8_t)IDEMIP_DHCP6_INFO_REQUESTING : (uint8_t)IDEMIP_DHCP6_RENEWING;
             dhcp6_begin(ctx, next);
@@ -2159,8 +2174,7 @@ void idemip_dhcp6_tick(uint8_t *work)
         return;
     }
 
-    // sec 15's MRD ends the exchange on its own deadline, whether or not an RT is due and whether or
-    // not the first message has gone out yet.
+    // sec 15's MRD ends the exchange on its own deadline, whether or not an RT is due.
     if (dhcp6_mrd_spent(ctx))
     {
         dhcp6_exchange_failed(work);
@@ -2259,6 +2273,42 @@ void idemip_dhcp6_confirm(uint8_t *work)
     ctx->moved = prefixes;
     io->status = IDEMIP_OK;
     dhcp6_publish(work);
+}
+
+// RFC 9762 sec 7.1: a client that has no other reason to ask for prefixes "SHOULD stop requesting or renewing
+// prefixes", and the lifetimes of those it has "are unaffected". A client with an address has another reason. While
+// SOLICITING or REQUESTING the leases are only offered, so they go.
+void idemip_dhcp6_hold(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Dhcp6Io *io = DHCP6_IO(work);
+    io->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_PD_PREFERRED && IDEMIP_ENABLE_DHCP6_PD
+    Dhcp6Ctx *ctx = DHCP6_CTX(work);
+    if (ctx->cfg == NULL || !ctx->cfg->prefix_only)
+    {
+        return;
+    }
+    if (ctx->state == IDEMIP_DHCP6_RELEASING)
+    {
+        io->status = IDEMIP_BUSY;
+        return;
+    }
+    if (ctx->state == IDEMIP_DHCP6_BOUND || ctx->state == IDEMIP_DHCP6_RENEWING || ctx->state == IDEMIP_DHCP6_REBINDING)
+    {
+        dhcp6_enter_bound(work);
+        ctx->hold = EMBED_TRUE;
+    }
+    else
+    {
+        dhcp6_enter_idle(work);
+    }
+    io->status = IDEMIP_OK;
+    dhcp6_publish(work);
+#endif
 }
 
 // sec 18.2.7, the Release to the server that assigned the leases. The Server Identifier of sec 21.3 is
