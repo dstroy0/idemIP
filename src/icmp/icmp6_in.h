@@ -24,10 +24,10 @@
 #ifndef IDEMIP_ICMP6_IN_H
 #define IDEMIP_ICMP6_IN_H
 
-#include "src/icmp/icmpv6.h"
 #include "src/ethernet/ethernet_defines.h"
-#include "src/ip/ipv6_defines.h"
+#include "src/icmp/icmpv6.h"
 #include "src/icmp/icmpv6_defines.h"
+#include "src/ip/ipv6_defines.h"
 
 #if IDEMIP_ENABLE_IPV6
 
@@ -210,8 +210,8 @@ typedef struct
  * @var Icmp6InIo::tokens    sec 2.4 (f) error messages the bucket still allows in a burst
  * @var Icmp6InIo::cksum_ok  the sec 2.3 checksum over the message and the RFC 8200 sec 8.1
  *                           pseudo-header held
- * @var Icmp6InIo::bad_len   the message stopped before the field its own type reaches. RFC 2466
- *                           ipv6IfIcmpInErrors counts messages "determined as having ICMP-specific
+ * @var Icmp6InIo::bad_len   the message stopped before the field its own type reaches. RFC 4293
+ *                           icmpStatsInErrors counts messages "determined as having ICMP-specific
  *                           errors (bad ICMP checksums, bad length, etc.)", so this and @ref
  *                           Icmp6InIo::cksum_ok are the two that name one. A discard with neither
  *                           set is sec 2.4 (b)'s unknown informational type and is no error.
@@ -261,7 +261,8 @@ typedef struct
 // the map is public.
 
 #define IDEMIP_ICMP6_IN_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_ICMP6_IN_OFF_CTX (IDEMIP_ICMP6_IN_OFF_IO + IDEMIP_ROUND_UP(sizeof(Icmp6InIo), IDEMIP_ALIGN)) ///< the running context
+#define IDEMIP_ICMP6_IN_OFF_CTX                                                                                        \
+    (IDEMIP_ICMP6_IN_OFF_IO + IDEMIP_ROUND_UP(sizeof(Icmp6InIo), IDEMIP_ALIGN)) ///< the running context
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_ICMP6_IN_IO(w) ((Icmp6InIo *)(void *)((w) + IDEMIP_ICMP6_IN_OFF_IO))

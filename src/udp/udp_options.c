@@ -48,7 +48,8 @@ EMBED_ENUM_BYTE(UdpOptStep,
                 UDP_OPT_UNSAFE);   ///< stop, and drop the user data
 
 // The Length of an option, in one of the two formats of RFC 9868 sec 10 Figures 5 and 6. False for one that underruns
-// the option or overruns the area.
+// the option or overruns the area. Sec 14 has an option that overruns ignored alone, and erratum 8834 corrects it to
+// the rule of sec 10, which discards all options.
 static embed_bool udp_opt_length(UdpOptWalk *walk)
 {
     const uint8_t *opt = walk->udp + walk->at;

@@ -449,8 +449,8 @@ void test_destination_unreachable_reaches_the_upper_layer_protocol(void)
 
 // sec 2.4 (d): "In cases where it is not possible to retrieve the upper-layer protocol type from the
 // ICMPv6 message, the ICMPv6 message is silently dropped after any IPv6-layer processing." A body too
-// short to hold an IPv6 header at all is a length error of the message itself, which RFC 2466 counts:
-// ipv6IfIcmpInErrors is "The number of ICMP messages which the interface received but determined as
+// short to hold an IPv6 header at all is a length error of the message itself, which RFC 4293 counts:
+// icmpStatsInErrors is "The number of ICMP messages that the entity received but determined as
 // having ICMP-specific errors (bad ICMP checksums, bad length, etc.)".
 void test_an_error_whose_body_is_shorter_than_an_ipv6_header_is_a_length_error(void)
 {

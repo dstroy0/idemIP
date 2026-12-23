@@ -220,7 +220,7 @@
 #include "src/netif/netif.h"       // the interface table
 
 // --- core ----------------------------------------------------------------------------------------
-#include "src/core/stats.h"    // RFC 4293, RFC 1213 and RFC 2466 counters
+#include "src/core/stats.h"    // RFC 4293, RFC 4022 and RFC 4113 counters
 #include "src/core/timeouts.h" // the deadline list
 
 // --- IPv4 ----------------------------------------------------------------------------------------

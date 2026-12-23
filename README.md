@@ -175,6 +175,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_TCP_RCV_SWS`         | ON      | Silly window syndrome avoidance in the receiver (RFC 9293 sec 3.8.6.2.2)                                                                                                                                  |
 | `IDEMIP_ENABLE_TCP_URGENT`          | ON      | The urgent mechanism of the sender (RFC 9293 sec 3.8.5)                                                                                                                                                   |
 | `IDEMIP_ENABLE_STATS_HC`            | ON      | Counters of 64 bits, the high capacity groups (RFC 4293 sec 5)                                                                                                                                            |
+| `IDEMIP_ENABLE_ICMP_MSG_STATS`      | ON      | ICMP messages by their type, icmpMsgStatsTable (RFC 4293 sec 5)                                                                                                                                           |
 | `IDEMIP_ENABLE_UDP_OPTIONS`         | ON      | Transport Options for UDP (RFC 9868)                                                                                                                                                                      |
 | `IDEMIP_ENABLE_IP4_SOURCE_ROUTE`    | ON      | The source route options of the Internet Protocol (RFC 791 sec 3.1), with the return routes of RFC 1122 sec 3.2.1.8 and RFC 9293 sec 3.9.2.1                                                              |
 | `IDEMIP_ENABLE_IP4_FORWARD_OPTIONS` | ON      | The source routes, Record Route and Internet Timestamp of a forwarded datagram, by Requirements for IP Version 4 Routers (RFC 1812 sec 5.3.13)                                                            |
@@ -243,7 +244,9 @@ queues, RFC 6528 initial sequence numbers, the timestamp offsets of RFC 7323 sec
 **Core.** The receive path from one frame to the pcb that owns it, the scheduler, the deadline
 list, and the management counters — Management Information Base for the Internet Protocol (IP) (RFC 4293)
 for IPv4 and IPv6 and The Interfaces Group MIB (RFC 2863) as Ethernet has it (RFC 3635), with their
-counters of 64 bits, RFC 1213 for ICMPv4, TCP and UDP, and RFC 2466 for ICMPv6.
+counters of 64 bits, the ICMP messages of each type (RFC 4293), and Management Information Base for the Transmission
+Control Protocol (TCP) (RFC 4022) and Management Information Base for the User Datagram Protocol (UDP)
+(RFC 4113).
 
 ## Footprint
 
@@ -252,9 +255,9 @@ computed them over `idemip_config.h`. It is run, never remembered. At the defaul
 (`IDEMIP_NETIF_COUNT 2`, `IDEMIP_TCP_PCBS 5`, `IDEMIP_UDP_PCBS 8`, `IDEMIP_IP6_ADDRESSES 4`):
 
 ```
-= IDEMIP_SHARED_BORROW         31344
+= IDEMIP_SHARED_BORROW         34992
 = IDEMIP_PER_NETIF_BORROW       8092  x 2
-  IDEMIP_TOTAL_BORROW          47528
+  IDEMIP_TOTAL_BORROW          51176
 ```
 
 The driver's frame buffers are the driver's and are in no borrow, so that total does not count
@@ -268,7 +271,7 @@ it. These are preprocessor definitions rather than CMake options:
 cmake -S . -B ../build -G Ninja -DCMAKE_C_FLAGS=-DIDEMIP_TCP_PCBS=2
 ```
 
-which takes the total above to 44240. Each borrow is a formula over the counts, never a number, and
+which takes the total above to 47888. Each borrow is a formula over the counts, never a number, and
 each unit's `.c` carries `EMBED_STATIC_ASSERT(sizeof(<Unit>Ctx) <= IDEMIP_<UNIT>_CTX_BYTES)`, so a
 context that outgrows its budget fails the build naming the macro to raise.
 

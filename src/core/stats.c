@@ -67,11 +67,10 @@ EMBED_STATIC_ASSERT(sizeof(StatsIfEntry) == (1u << IDEMIP_STATS_IF_ENTRY_SHIFT),
                     "idemip_config.h");
 
 // The six field sets, each from the MIB that defines it: 29 in RFC 4293's ipSystemStatsEntry for IPv4, with the
-// ipRoutingDiscards of RFC 1213 sec 6.6, and 27 for IPv6. RFC 1213 has 26 in its ICMP group (sec 6.7), and RFC 2466 has
-// 34 in ipv6IfIcmpEntry. Both versions share the 10 of RFC 1213's TCP group (sec 6.8) and the 4 of its UDP group
-// (sec 6.9).
-EMBED_STATIC_ASSERT((size_t)IDEMIP_STAT_COUNT == 30u + 26u + 27u + 34u + 10u + 4u,
-                    "the counter ids are not the RFC 4293, RFC 1213 and RFC 2466 group field sets");
+// ipRoutingDiscards of RFC 1213 sec 6.6, and 27 for IPv6. Its icmpStatsEntry has 4 for each version. Both versions
+// share the 10 of RFC 4022 sec 3 for TCP and the 4 of RFC 4113 sec 3 for UDP.
+EMBED_STATIC_ASSERT((size_t)IDEMIP_STAT_COUNT == 30u + 4u + 27u + 4u + 10u + 4u,
+                    "the counter ids are not the RFC 4293, RFC 4022 and RFC 4113 group field sets");
 EMBED_STATIC_ASSERT((size_t)IDEMIP_STAT_IF_COUNT == 15u, "the interface ids are not the RFC 2863 sec 6 counters");
 
 // The caller's borrow, split: the operand block, the counters, the context, then the interface
@@ -80,9 +79,9 @@ EMBED_STATIC_ASSERT((size_t)IDEMIP_STAT_IF_COUNT == 15u, "the interface ids are 
 EMBED_STATIC_ASSERT(IDEMIP_STATS_OFF_CTX + sizeof(StatsCtx) <= IDEMIP_STATS_OFF_IF,
                     "the operand block, the counters and the context overrun the interface table's offset - raise "
                     "IDEMIP_STATS_CTX_BYTES in idemip_config.h");
-EMBED_STATIC_ASSERT(
-    IDEMIP_STATS_OFF_IF + STATS_IF_BYTES <= IDEMIP_STATS_BORROW,
-    "IDEMIP_STATS_BORROW is short of the context and the interface table - raise it in idemip_config.h");
+EMBED_STATIC_ASSERT(IDEMIP_STATS_OFF_ICMP + IDEMIP_STATS_ICMP_BYTES <= IDEMIP_STATS_BORROW,
+                    "IDEMIP_STATS_BORROW is short of the context, the interface table and the ICMP table - raise it in "
+                    "idemip_config.h");
 
 // The regions, at their offsets in the caller's borrow.
 #define STATS_IO(w) IDEMIP_STATS_IO(w)
@@ -91,10 +90,13 @@ EMBED_STATIC_ASSERT(
 #define STATS_IF_AT(w, i)                                                                                              \
     ((StatsIfEntry *)(void *)((w) + IDEMIP_STATS_OFF_IF + ((size_t)(i) << IDEMIP_STATS_IF_ENTRY_SHIFT)))
 
+// The ICMP table, and the values of the type field, which is one octet.
+#define STATS_ICMP(w) ((uint32_t *)(void *)((w) + IDEMIP_STATS_OFF_ICMP))
+#define STATS_ICMP_TYPES 256u
+
 // --- which objects are Gauges ----------------------------------------------
 
-// RFC 1213 sec 6.8 gives tcpCurrEstab SYNTAX Gauge. Every other object of sec 6.6 through sec 6.9 is
-// SYNTAX Counter.
+// RFC 4022 sec 3 gives tcpCurrEstab SYNTAX Gauge32. Every other object of the groups is a counter.
 static embed_bool stats_group_is_gauge(IdemIpStatsCounter id)
 {
     return (id == IDEMIP_STAT_TCP_CURR_ESTAB) ? EMBED_TRUE : EMBED_FALSE;
@@ -144,7 +146,7 @@ static void stats_report(StatsIo *io, const StatsCounter *ctr)
 
 // --- the entries -----------------------------------------------------------
 
-// Zeroes the counter block, the interface table and the context, then marks the borrow bound.
+// Zeroes the counter block, the interface table, the ICMP table behind it and the context, then marks the borrow bound.
 void idemip_stats_clear(uint8_t *work)
 {
     if (!work)
@@ -153,7 +155,8 @@ void idemip_stats_clear(uint8_t *work)
     }
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_STATS_OFF_CTR, .val = 0, .bytes = STATS_CTR_BYTES);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_STATS_OFF_CTX, .val = 0, .bytes = sizeof(StatsCtx));
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_STATS_OFF_IF, .val = 0, .bytes = STATS_IF_BYTES);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_STATS_OFF_IF, .val = 0,
+               .bytes = STATS_IF_BYTES + IDEMIP_STATS_ICMP_BYTES);
     StatsCtx *ctx = STATS_CTX(work);
     ctx->magic = STATS_MAGIC;
     StatsIo *io = STATS_IO(work);
@@ -205,8 +208,7 @@ void idemip_stats_set(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-// Reports a group counter in io->value. RFC 1213 sec 6.6 through sec 6.9 give every object of those
-// groups ACCESS read-only, Counter and Gauge alike, so both kinds read here.
+// Reports a group counter in io->value. The MIBs give each object of the groups MAX-ACCESS read-only, a Gauge also.
 void idemip_stats_read(uint8_t *work)
 {
     if (!work)
@@ -282,6 +284,73 @@ void idemip_stats_if_read(uint8_t *work)
         return;
     }
     stats_report(io, stats_if_at(work, io->if_args.netif, io->if_args.id));
+}
+
+#if IDEMIP_ENABLE_ICMP_MSG_STATS
+// The counter that icmp_args names, or NULL for an IP version that this build does not have. RFC 4293 sec 5 has a row
+// for each value of the type field, so no type is refused. IPv4 has the first half of the table, where the build has
+// it.
+static uint32_t *stats_icmp_at(uint8_t *work)
+{
+    const StatsIcmpArgs *const args = &STATS_IO(work)->icmp_args;
+    size_t at = (args->out ? STATS_ICMP_TYPES : 0u) + (size_t)args->type;
+#if IDEMIP_ENABLE_IPV4
+    if (args->ip_version == 4u)
+    {
+        return &STATS_ICMP(work)[at];
+    }
+    at += 2u * STATS_ICMP_TYPES;
+#endif
+#if IDEMIP_ENABLE_IPV6
+    if (args->ip_version == 6u)
+    {
+        return &STATS_ICMP(work)[at];
+    }
+#endif
+    return NULL;
+}
+#endif
+
+// Adds icmp_args.value to the counter of one ICMP type. It is a Counter32, which wraps (RFC 2578 sec 7.1.6).
+void idemip_stats_icmp_bump(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    StatsIo *io = STATS_IO(work);
+    io->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_ICMP_MSG_STATS
+    uint32_t *const ctr = (STATS_CTX(work)->magic == STATS_MAGIC) ? stats_icmp_at(work) : NULL;
+    if (ctr == NULL)
+    {
+        return;
+    }
+    *ctr += io->icmp_args.value;
+    io->status = IDEMIP_OK;
+#endif
+}
+
+// Reports the counter of one ICMP type in io->value.
+void idemip_stats_icmp_read(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    StatsIo *io = STATS_IO(work);
+    io->status = IDEMIP_ERR;
+    io->value = 0;
+    io->value_high = 0;
+#if IDEMIP_ENABLE_ICMP_MSG_STATS
+    const uint32_t *const ctr = (STATS_CTX(work)->magic == STATS_MAGIC) ? stats_icmp_at(work) : NULL;
+    if (ctr == NULL)
+    {
+        return;
+    }
+    io->value = *ctr;
+    io->status = IDEMIP_OK;
+#endif
 }
 
 EMBED_END_DECLS

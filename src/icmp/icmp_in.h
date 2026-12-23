@@ -83,7 +83,7 @@ EMBED_BEGIN_DECLS
 // broadcast, or a non-initial fragment, or a datagram whose source address does not define a single
 // host". Reported in @ref IcmpInIo::suppress for diagnostics; no control flow branches on it.
 
-#define IDEMIP_ICMP_IN_SUPPRESS_NONE 0u      ///< no rule refused it
+#define IDEMIP_ICMP_IN_SUPPRESS_NONE 0u       ///< no rule refused it
 #define IDEMIP_ICMP_IN_SUPPRESS_ICMP_ERROR 1u ///< "an ICMP error message"
 #define IDEMIP_ICMP_IN_SUPPRESS_DST_BCAST 2u  ///< "a datagram destined to an IP broadcast ... address"
 #define IDEMIP_ICMP_IN_SUPPRESS_DST_MCAST 3u  ///< "or IP multicast address"
@@ -202,8 +202,8 @@ typedef struct
  * @var IcmpInIo::seq       the arriving Sequence Number
  * @var IcmpInIo::suppress  which RFC 1122 sec 3.2.2 rule refused an error message
  * @var IcmpInIo::cksum_ok  the RFC 792 checksum over the arriving message held
- * @var IcmpInIo::bad_len   the message stopped before the field its own type reaches. RFC 2011
- *                          icmpInErrors counts messages "determined as having ICMP-specific errors
+ * @var IcmpInIo::bad_len   the message stopped before the field its own type reaches. RFC 4293
+ *                          icmpStatsInErrors counts messages "determined as having ICMP-specific errors
  *                          (bad ICMP checksums, bad length, etc.)", so this and @ref
  *                          IcmpInIo::cksum_ok are the two that name one. A discard with neither set
  *                          is one RFC 1122 sec 3.2.2 takes silently and is no error.
@@ -258,7 +258,8 @@ typedef struct
 // the map is public.
 
 #define IDEMIP_ICMP_IN_OFF_IO 0u ///< the operand and result block
-#define IDEMIP_ICMP_IN_OFF_CTX (IDEMIP_ICMP_IN_OFF_IO + IDEMIP_ROUND_UP(sizeof(IcmpInIo), IDEMIP_ALIGN)) ///< the running context
+#define IDEMIP_ICMP_IN_OFF_CTX                                                                                         \
+    (IDEMIP_ICMP_IN_OFF_IO + IDEMIP_ROUND_UP(sizeof(IcmpInIo), IDEMIP_ALIGN)) ///< the running context
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_ICMP_IN_IO(w) ((IcmpInIo *)(void *)((w) + IDEMIP_ICMP_IN_OFF_IO))

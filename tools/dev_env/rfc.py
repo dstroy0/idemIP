@@ -556,7 +556,7 @@ def cmd_audit(paths):
                 # usually the one, and the quote is a finding only when NONE of them holds it. A
                 # block here routinely cites three or four documents and quotes each in turn, and a
                 # sentence about one MIB is regularly quoted beside the RFC that defines the message
-                # it counts - RFC 2466's ipv6IfIcmpInMsgs described next to RFC 4443's Code 1. Which
+                # it counts - RFC 4293's icmpStatsInMsgs described next to an RFC 4443 message. Which
                 # of the two a quote belongs to is not on the line, and guessing it wrong reports a
                 # misquote that is not one. What this can still catch is the thing worth catching: a
                 # sentence that is in none of the documents the comment appeals to.

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 """Which MIB counters this library reaches, and which it carries without reaching.
 
-src/core/stats.h carries the field sets of six MIB groups because the id block is the MIB's shape
+src/core/stats.h carries the field sets of its MIB groups because the id block is the MIB's shape
 and not this library's, so a counter with no event to reach it is still carried. That is a real
 decision and it has a real failure mode: a counter nothing writes reads zero forever, and a manager
 cannot tell "no traffic" from "not counted". The only defence is knowing exactly which ones those
@@ -35,7 +35,7 @@ SKIP = {"IDEMIP_STAT_COUNT", "IDEMIP_STAT_IF_COUNT"}
 # ---------------------------------------------------------------------------
 # The register
 # ---------------------------------------------------------------------------
-# Three reasons a counter is carried and never written, and no fourth. Every id below is one this
+# Two reasons a counter is carried and never written, and no third. Every id below is one this
 # library cannot raise an event for; every id NOT below has to be written somewhere in src/.
 
 # RFC 1155 sec 3.2.3.4 gauges, which StatsNs::set writes and no event bumps. Each is read off the
@@ -45,20 +45,6 @@ SKIP = {"IDEMIP_STAT_COUNT", "IDEMIP_STAT_IF_COUNT"}
 # from ESTABLISHED, and a close the caller starts is not a segment dispatch sees.
 GAUGES = """
 IF_SPEED IF_HIGH_SPEED TCP_CURR_ESTAB
-"""
-
-# Two pairs RFC 1122 leaves optional and this library does not carry: the Address Mask pair at
-# sec 3.2.2.9, and the Timestamp pair at sec 3.2.2.8, whose "A host MAY implement Timestamp and
-# Timestamp Reply" this build declines. Neither direction has a message, let alone a count, so an
-# arriving one is discarded on its Type by icmp_in and no entry exists to build a departing one. The
-# only ids here that are not a send path.
-#
-# The Timestamp OUT pair sat under SEND_PATH until the IN pair joined this list, which read as though
-# a caller could bump icmpOutTimestamps for a message the library gives it no way to build. It cannot,
-# any more than it can for an Address Mask, and the two pairs belong under the same sentence.
-NO_MESSAGE = """
-ICMP4_IN_ADDR_MASKS ICMP4_IN_ADDR_MASK_REPS ICMP4_OUT_ADDR_MASKS ICMP4_OUT_ADDR_MASK_REPS
-ICMP4_IN_TIMESTAMPS ICMP4_IN_TIMESTAMP_REPS ICMP4_OUT_TIMESTAMPS ICMP4_OUT_TIMESTAMP_REPS
 """
 
 # The send path, which dispatch does not own. Dispatch holds the stats borrow and walks one frame
@@ -72,18 +58,13 @@ IP4_OUT_DISCARDS IP4_OUT_FRAG_REQDS IP4_OUT_FRAG_OKS IP4_OUT_FRAG_FAILS IP4_OUT_
 IP4_OUT_TRANSMITS IP4_OUT_OCTETS IP4_OUT_MCAST_PKTS IP4_OUT_MCAST_OCTETS IP4_OUT_BCAST_PKTS
 IP4_ROUTING_DISCARDS
 
-ICMP4_OUT_ERRORS ICMP4_OUT_DEST_UNREACHS ICMP4_OUT_TIME_EXCDS ICMP4_OUT_PARM_PROBS
-ICMP4_OUT_SRC_QUENCHS ICMP4_OUT_REDIRECTS ICMP4_OUT_ECHOS
+ICMP4_OUT_ERRORS
 
 IP6_IN_NO_ROUTES IP6_IN_FORW_DATAGRAMS IP6_OUT_REQUESTS IP6_OUT_NO_ROUTES IP6_OUT_FORW_DATAGRAMS
 IP6_OUT_DISCARDS IP6_OUT_FRAG_REQDS IP6_OUT_FRAG_OKS IP6_OUT_FRAG_FAILS IP6_OUT_FRAG_CREATES
 IP6_OUT_TRANSMITS IP6_OUT_OCTETS IP6_OUT_MCAST_PKTS IP6_OUT_MCAST_OCTETS
 
-ICMP6_OUT_ERRORS ICMP6_OUT_DEST_UNREACHS ICMP6_OUT_ADMIN_PROHIBS ICMP6_OUT_TIME_EXCDS
-ICMP6_OUT_PARM_PROBLEMS ICMP6_OUT_PKT_TOO_BIGS ICMP6_OUT_ECHOS
-ICMP6_OUT_ROUTER_SOLICITS ICMP6_OUT_ROUTER_ADVERTISEMENTS
-ICMP6_OUT_NEIGHBOR_SOLICITS ICMP6_OUT_NEIGHBOR_ADVERTISEMENTS ICMP6_OUT_REDIRECTS
-ICMP6_OUT_GROUP_MEMB_QUERIES ICMP6_OUT_GROUP_MEMB_RESPONSES ICMP6_OUT_GROUP_MEMB_REDUCTIONS
+ICMP6_OUT_ERRORS
 
 TCP_ACTIVE_OPENS TCP_OUT_SEGS TCP_RETRANS_SEGS
 
@@ -93,13 +74,13 @@ IF_OUT_OCTETS IF_OUT_UCAST_PKTS IF_OUT_MULTICAST_PKTS IF_OUT_BROADCAST_PKTS IF_O
 IF_OUT_ERRORS
 """
 
-# The out counters dispatch DOES reach, held here as a positive claim: these five name messages this
+# The out counters dispatch DOES reach, held here as a positive claim: these three name messages this
 # library builds itself, so a caller could not count them without re-parsing what dispatch just
 # built. One going quiet is as much a finding as a new dead counter.
 BUILT = """
 TCP_OUT_RSTS
-ICMP4_OUT_MSGS ICMP4_OUT_ECHO_REPS
-ICMP6_OUT_MSGS ICMP6_OUT_ECHO_REPLIES
+ICMP4_OUT_MSGS
+ICMP6_OUT_MSGS
 """
 
 
@@ -142,7 +123,7 @@ def main():
     live = written() & have
     dead = have - live
 
-    register = ids(GAUGES) | ids(NO_MESSAGE) | ids(SEND_PATH)
+    register = ids(GAUGES) | ids(SEND_PATH)
     built = ids(BUILT)
 
     unknown = (register | built) - have
@@ -175,8 +156,7 @@ def main():
         return 1
 
     print(f"{len(have)} counters: {len(live)} written, {len(dead)} carried for the MIB's shape")
-    print(f"  {len(ids(GAUGES))} gauges the caller sets, {len(ids(NO_MESSAGE))} with no message in "
-          f"this library, {len(ids(SEND_PATH))} on the caller's send path")
+    print(f"  {len(ids(GAUGES))} gauges the caller sets, {len(ids(SEND_PATH))} on the caller's send path")
     print(f"  and {len(built)} out counters dispatch builds the message for, so writes itself")
     return 0
 

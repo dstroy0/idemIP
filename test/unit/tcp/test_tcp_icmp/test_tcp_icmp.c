@@ -384,13 +384,13 @@ void test_a_hard_error_ends_an_opening_connection(void)
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_TCP_IN_ACT_RESET | IDEMIP_TCP_IN_ACT_FLUSH | IDEMIP_TCP_IN_ACT_DELETE,
                             io()->tcp_act);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, state_of(pcb));
-    // RFC 1213 sec 6.8: SYN-SENT to CLOSED is a tcpAttemptFails.
+    // RFC 4022 sec 3: SYN-SENT to CLOSED is a tcpAttemptFails.
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS));
     TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_TCP_ESTAB_RESETS));
 }
 
 // RFC 9293 SHLD-26 as written, in a build that sets IDEMIP_TCP_ICMP_HARD_ABORTS: the error ends an open connection, and
-// RFC 1213 sec 6.8 has ESTABLISHED to CLOSED as a tcpEstabResets.
+// RFC 4022 sec 3 has ESTABLISHED to CLOSED as a tcpEstabResets.
 void test_a_hard_error_that_ends_an_open_connection_is_counted(void)
 {
     if (IDEMIP_TCP_ICMP_HARD_ABORTS == 0)

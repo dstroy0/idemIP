@@ -149,10 +149,17 @@ static embed_bool d_ready(uint8_t *work)
 // RFC 2863 sec 6 and RFC 4293 sec 5. A build with no counter set bound still dispatches; the count is
 // simply not kept.
 
+// Whether a count is kept: a counter set is bound, and the frame did not count before.
+static embed_bool d_counts(uint8_t *work)
+{
+    const DispatchCtx *ctx = D_CTX(work);
+    return (embed_bool)(ctx->stats != NULL && !ctx->counted);
+}
+
 static void d_add(uint8_t *work, IdemIpStatsCounter id, uint32_t value)
 {
     DispatchCtx *ctx = D_CTX(work);
-    if (ctx->stats == NULL || ctx->counted)
+    if (!d_counts(work))
     {
         return;
     }
@@ -197,120 +204,20 @@ static void d_if_drop(uint8_t *work, IdemIpDispatchDrop why, IdemIpStatsIfCounte
     d_if_bump(work, D_IO(work)->netif, if_ctr, 1u);
 }
 
-// RFC 2011 gives one counter per ICMP Type it names, so a well-formed message counts by its Type and
-// in icmpInMsgs. A Type with no counter of its own - RFC 792's Information Request pair, and every
-// unassigned value - counts only in icmpInMsgs. RFC 950's Address Mask pair is not a type this
-// library carries, because RFC 1122 sec 3.2.2.9 leaves it optional and RFC 6918 sec 2.4 and sec 2.5
-// deprecate it. So those two counters have no Type to reach them.
-//
-// RFC 792's Timestamp pair is in the same position. RFC 1122 sec 3.2.2.8 leaves it a MAY that this
-// build declines. icmp_in discards both on their Type, and the call below runs only where that discard
-// did not happen. So icmpInTimestamps and icmpInTimestampReps read zero, as the Address Mask pair does.
-// The table keeps RFC 2011's shape, and the switch keeps only the Types that can arrive. A build that
-// implements Timestamp adds its arms with the implementation.
-//
-// So no frame reaches the default arm. The switch covers the whole octet because a Type comes off the
-// wire. But icmp_in delivers exactly two query types, Echo and Echo Reply, and discards every other
-// one on its Type. It also delivers four of the five types that idemip_icmp_is_error names, and those
-// six are the six cases above. The fifth, Source Quench, icmp_in discards by RFC 6633 sec 3, and the
-// discard arm counts it. The default arm is the shape of a switch over a wire field, not a path. So
-// it is out of the measurement, because no test can reach it.
-#if IDEMIP_ENABLE_IPV4
-static void d_icmp4_type_bump(uint8_t *work, uint8_t type)
+#if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
+// RFC 4293 sec 5, icmpMsgStatsTable: "The system should track each ICMP type value, even if that ICMP type is not
+// supported by the system." A message that came counts here when its checksum is good, as only then is its type known.
+// A later fault, such as a bad length, does not change that.
+static void d_icmp_type(uint8_t *work, uint8_t ip_version, uint8_t type, embed_bool out)
 {
-    // gcov counts the arms on this line rather than at their labels, so the whole line is out of the
-    // measurement for the reason written above. Every arm keeps its own line count.
-    switch (type) // GCOVR_EXCL_BR_LINE
+    if (!d_counts(work))
     {
-    case IDEMIP_ICMP_ECHO_REPLY:
-        d_bump(work, IDEMIP_STAT_ICMP4_IN_ECHO_REPS);
-        return;
-    case IDEMIP_ICMP_DEST_UNREACHABLE:
-        d_bump(work, IDEMIP_STAT_ICMP4_IN_DEST_UNREACHS);
-        return;
-    case IDEMIP_ICMP_REDIRECT:
-        d_bump(work, IDEMIP_STAT_ICMP4_IN_REDIRECTS);
-        return;
-    case IDEMIP_ICMP_ECHO:
-        d_bump(work, IDEMIP_STAT_ICMP4_IN_ECHOS);
-        return;
-    case IDEMIP_ICMP_TIME_EXCEEDED:
-        d_bump(work, IDEMIP_STAT_ICMP4_IN_TIME_EXCDS);
-        return;
-    case IDEMIP_ICMP_PARAMETER_PROBLEM:
-        d_bump(work, IDEMIP_STAT_ICMP4_IN_PARM_PROBS);
-        return;
-    default:    // GCOVR_EXCL_LINE
-        return; // GCOVR_EXCL_LINE
-    }
-}
-#endif
-
-#if IDEMIP_ENABLE_IPV6
-// The same table, over RFC 2466's counters and RFC 4443's Types. Its field set is not RFC 2011's:
-// every Type this library carries has a counter of its own, Packet Too Big and the RFC 4861 Neighbor
-// Discovery four and the RFC 2710 Multicast Listener three included, and there is no counter for a
-// message ICMPv6 does not define. So the default arm is reached only by a Type this library does not
-// carry, which is counted in ipv6IfIcmpInMsgs alone.
-//
-// The Code is read as well as the Type, because RFC 2466 gives one Code a counter of its own:
-// ipv6IfIcmpInAdminProhibs is "the number of ICMP destination unreachable/communication
-// administratively prohibited messages received", RFC 4443 sec 3.1's Code 1. Such a message is a
-// Destination Unreachable, so it is counted in both, the way ipv6IfIcmpInMsgs "includes all those
-// counted by ipv6IfIcmpInErrors".
-static void d_icmp6_type_bump(uint8_t *work, const uint8_t *msg)
-{
-    switch (idemip_icmp6_type(msg))
-    {
-    case IDEMIP_ICMP6_DEST_UNREACHABLE:
-        d_bump(work, IDEMIP_STAT_ICMP6_IN_DEST_UNREACHS);
-        if (idemip_icmp6_code(msg) == IDEMIP_ICMP6_DU_PROHIBITED)
-        {
-            d_bump(work, IDEMIP_STAT_ICMP6_IN_ADMIN_PROHIBS);
-        }
-        return;
-    case IDEMIP_ICMP6_PACKET_TOO_BIG:
-        d_bump(work, IDEMIP_STAT_ICMP6_IN_PKT_TOO_BIGS);
-        return;
-    case IDEMIP_ICMP6_TIME_EXCEEDED:
-        d_bump(work, IDEMIP_STAT_ICMP6_IN_TIME_EXCDS);
-        return;
-    case IDEMIP_ICMP6_PARAMETER_PROBLEM:
-        d_bump(work, IDEMIP_STAT_ICMP6_IN_PARM_PROBLEMS);
-        return;
-    case IDEMIP_ICMP6_ECHO_REQUEST:
-        d_bump(work, IDEMIP_STAT_ICMP6_IN_ECHOS);
-        return;
-    case IDEMIP_ICMP6_ECHO_REPLY:
-        d_bump(work, IDEMIP_STAT_ICMP6_IN_ECHO_REPLIES);
-        return;
-    case IDEMIP_ICMP6_MLD_QUERY:
-        d_bump(work, IDEMIP_STAT_ICMP6_IN_GROUP_MEMB_QUERIES);
-        return;
-    case IDEMIP_ICMP6_MLD_REPORT:
-        d_bump(work, IDEMIP_STAT_ICMP6_IN_GROUP_MEMB_RESPONSES);
-        return;
-    case IDEMIP_ICMP6_MLD_DONE:
-        d_bump(work, IDEMIP_STAT_ICMP6_IN_GROUP_MEMB_REDUCTIONS);
-        return;
-    case IDEMIP_ICMP6_ROUTER_SOLICIT:
-        d_bump(work, IDEMIP_STAT_ICMP6_IN_ROUTER_SOLICITS);
-        return;
-    case IDEMIP_ICMP6_ROUTER_ADVERT:
-        d_bump(work, IDEMIP_STAT_ICMP6_IN_ROUTER_ADVERTISEMENTS);
-        return;
-    case IDEMIP_ICMP6_NEIGHBOR_SOLICIT:
-        d_bump(work, IDEMIP_STAT_ICMP6_IN_NEIGHBOR_SOLICITS);
-        return;
-    case IDEMIP_ICMP6_NEIGHBOR_ADVERT:
-        d_bump(work, IDEMIP_STAT_ICMP6_IN_NEIGHBOR_ADVERTISEMENTS);
-        return;
-    case IDEMIP_ICMP6_REDIRECT:
-        d_bump(work, IDEMIP_STAT_ICMP6_IN_REDIRECTS);
-        return;
-    default:
         return;
     }
+    uint8_t *const stats = D_CTX(work)->stats;
+    IDEMIP_STATS_IO(stats)->icmp_args =
+        (StatsIcmpArgs){.value = 1u, .ip_version = ip_version, .type = type, .out = out};
+    Stats.icmp_bump(stats);
 }
 #endif
 
@@ -767,7 +674,7 @@ static void d_tcp_store(uint8_t *work, uint16_t pcb)
     TcpPcb.store(ctx->tcp_pcb);
 }
 
-// RFC 1213 sec 6.8, the connections that end early. @p from is the state ahead of the segment or the ICMP error, and
+// RFC 4022 sec 3, the connections that end early. @p from is the state ahead of the segment or the ICMP error, and
 // tcp_in has the state after it. tcpAttemptFails counts SYN-SENT and SYN-RECEIVED to CLOSED, and SYN-RECEIVED to
 // LISTEN. tcpEstabResets counts ESTABLISHED and CLOSE-WAIT to CLOSED.
 static void d_tcp_ended(uint8_t *work, IdemIpTcpState from)
@@ -956,7 +863,7 @@ static embed_bool d_tcp_recycle(uint8_t *work, uint16_t listener)
     }
     tp->pcb_args.index = oldest;
     TcpPcb.close(ctx->tcp_pcb);
-    // RFC 1213 sec 6.8 tcpAttemptFails: SYN-RECEIVED to CLOSED. The caller cannot count a TCB that it does not see go.
+    // RFC 4022 sec 3 tcpAttemptFails: SYN-RECEIVED to CLOSED. The caller cannot count a TCB that it does not see go.
     d_bump(work, IDEMIP_STAT_TCP_ATTEMPT_FAILS);
     return tp->status == IDEMIP_OK;
 }
@@ -1134,7 +1041,7 @@ static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *local_ip, const u
     d_tcp_store(work, pcb);
     tp->pcb_args.index = pcb;
     TcpPcb.load(ctx->tcp_pcb);
-    // RFC 1213 sec 6.8 tcpPassiveOpens: "The number of times TCP connections have made a direct transition to the
+    // RFC 4022 sec 3 tcpPassiveOpens: "The number of times TCP connections have made a direct transition to the
     // SYN-RCVD state from the LISTEN state". The cookie makes that transition at this segment.
     d_bump(work, IDEMIP_STAT_TCP_PASSIVE_OPENS);
     *opened = pcb;
@@ -1365,7 +1272,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         return;
     }
     d_ip_deliver(work, ip_version);
-    // RFC 1213 sec 6.8 tcpInSegs: "The total number of segments received, including those received in
+    // RFC 4022 sec 3 tcpInSegs: "The total number of segments received, including those received in
     // error", so it is counted before any of the error paths.
     d_bump(work, IDEMIP_STAT_TCP_IN_SEGS);
     if (io->payload_len < IDEMIP_TCP_HDR_LEN)
@@ -1499,7 +1406,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         io->tcp_act = ti->res.act;
         io->reply = ti->reply;
         io->act |= IDEMIP_DISPATCH_ACT_TCP;
-        // RFC 1213 sec 6.8 tcpOutRsts: "The number of TCP segments sent containing the RST flag."
+        // RFC 4022 sec 3 tcpOutRsts: "The number of TCP segments sent containing the RST flag."
         if ((ti->res.act & IDEMIP_TCP_IN_ACT_RST) != 0u)
         {
             d_bump(work, IDEMIP_STAT_TCP_OUT_RSTS);
@@ -1591,7 +1498,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         io->tcp_act = ti->res.act;
         io->reply = ti->reply;
         io->act |= IDEMIP_DISPATCH_ACT_TCP;
-        // RFC 1213 sec 6.8 tcpOutRsts: "The number of TCP segments sent containing the RST flag."
+        // RFC 4022 sec 3 tcpOutRsts: "The number of TCP segments sent containing the RST flag."
         if ((ti->res.act & IDEMIP_TCP_IN_ACT_RST) != 0u)
         {
             d_bump(work, IDEMIP_STAT_TCP_OUT_RSTS);
@@ -1623,7 +1530,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         if (tp->status != IDEMIP_OK)
         {
             // No TCB is free. The SYN gets a SYN,ACK with a cookie (RFC 4987 sec 3.6), and leaves no state.
-            // RFC 1213 sec 6.8 tcpAttemptFails counts only "a direct transition to the CLOSED state
+            // RFC 4022 sec 3 tcpAttemptFails counts only "a direct transition to the CLOSED state
             // from either the SYN-SENT state or the SYN-RCVD state, plus ... to the LISTEN state from
             // the SYN-RCVD state". No TCB exists here, so no connection transitioned anywhere.
             d_tcp_cookie_reply(work, seg, local_ip, remote_ip, ip_version);
@@ -1677,7 +1584,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
 #endif
         io->pcb_kind = IDEMIP_DISPATCH_PCB_TCP;
         io->pcb = pcb;
-        // RFC 1213 sec 6.8 tcpPassiveOpens: "The number of times TCP connections have made a direct
+        // RFC 4022 sec 3 tcpPassiveOpens: "The number of times TCP connections have made a direct
         // transition to the SYN-RCVD state from the LISTEN state", which is this segment alone.
         d_bump(work, IDEMIP_STAT_TCP_PASSIVE_OPENS);
 #if IDEMIP_ENABLE_TCP_FASTOPEN
@@ -1939,9 +1846,8 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
     const DispatchInputArgs *a = &io->input_args;
 
     io->pcb_kind = IDEMIP_DISPATCH_PCB_ICMP;
-    // RFC 2011 icmpInMsgs: "The total number of ICMP messages which the entity received. Note that
-    // this counter includes all those counted by icmpInErrors." Counted before the message is read,
-    // so one that turns out malformed is still counted here as well as in icmpInErrors.
+    // RFC 4293 icmpStatsInMsgs: "The total number of ICMP messages that the entity received. Note that this counter
+    // includes all those counted by icmpStatsInErrors." So it counts before the message is read.
     d_bump(work, IDEMIP_STAT_ICMP4_IN_MSGS);
     if (ctx->icmp_in == NULL)
     {
@@ -1974,9 +1880,6 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
     ic->recv_args.if_mask = if_mask;
     ic->recv_args.link_bcast = idemip_eth_is_broadcast(idemip_eth_dst(a->frame));
     IcmpIn.recv(ctx->icmp_in);
-    // icmpInErrors: "The number of ICMP messages which the entity received but determined as having
-    // ICMP-specific errors (bad ICMP checksums, bad length, etc.)."
-    //
     // Not measured. icmp_in refuses a call outright for four things: no datagram, no output buffer,
     // an output buffer shorter than an Echo header, and a datagram sec 3.2.1 does not verify. This
     // path passes a datagram it has verified itself, and the buffer test above is the wider one - a
@@ -1990,11 +1893,15 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
         return;
         // GCOVR_EXCL_STOP
     }
-    // The unit's own decision, which was set at eight sites in icmp_in.c and read at none. RFC 1122
+    if (ic->cksum_ok)
+    {
+        d_icmp_type(work, IDEMIP_IP4_VERSION, ic->type, EMBED_FALSE);
+    }
+    // The unit's own decision. RFC 1122
     // sec 3.2.2: "If an ICMP message of unknown type is received, it MUST be silently discarded",
     // which icmp_in.h also raises for a message whose checksum does not hold, one shorter than its
     // type requires, and the types sec 3.2.2.7 and sec 3.2.2.8 leave unimplemented.
-    // RFC 2011 icmpInErrors: "The number of ICMP messages which the entity received but determined as
+    // RFC 4293 icmpStatsInErrors: "The number of ICMP messages that the entity received but determined as
     // having ICMP-specific errors (bad ICMP checksums, bad length, etc.)." Those are the unit's two
     // flags. A discard with neither is the silent one, and is no error.
     if ((ic->act & IDEMIP_ICMP_IN_ACT_DISCARD) != 0u)
@@ -2011,28 +1918,23 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
         }
         else
         {
-            // RFC 6633 sec 8: hosts "SHOULD log such drops as a security fault", and RFC 2011
-            // icmpInSrcQuenchs is "The number of ICMP Source Quench messages received".
-            if (ic->type == (uint8_t)IDEMIP_ICMP_SOURCE_QUENCH)
-            {
-                d_bump(work, IDEMIP_STAT_ICMP4_IN_SRC_QUENCHS);
-            }
+            // RFC 6633 sec 8: hosts "SHOULD log such drops as a security fault", and the row of the Source Quench type
+            // has the count of them.
             d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB);
         }
         return;
     }
-    d_icmp4_type_bump(work, idemip_icmp_type(ip4 + idemip_ip4_hdr_len(ip4)));
     if ((ic->act & IDEMIP_ICMP_IN_ACT_REPLY) != 0u)
     {
         io->out_len = ic->out_len;
         io->act |= IDEMIP_DISPATCH_ACT_SEND;
         // The one ICMPv4 message this path builds itself, and so the one whose out counters are its
-        // own rather than the caller's. RFC 1213 sec 6.7 icmpOutMsgs is "the total number of ICMP
-        // messages which this entity attempted to send", and the attempt is the message existing:
+        // own rather than the caller's. RFC 4293 sec 5 icmpStatsOutMsgs is "The total number of ICMP
+        // messages that the entity attempted to send", and the attempt is the message existing:
         // IcmpIn.recv is ERR with no transmit buffer to build in, which returned above, so a reply
         // counted here is a reply built.
         d_bump(work, IDEMIP_STAT_ICMP4_OUT_MSGS);
-        d_bump(work, IDEMIP_STAT_ICMP4_OUT_ECHO_REPS);
+        d_icmp_type(work, IDEMIP_IP4_VERSION, (uint8_t)IDEMIP_ICMP_ECHO_REPLY, EMBED_TRUE);
     }
     if ((ic->act & IDEMIP_ICMP_IN_ACT_USER) != 0u)
     {
@@ -2693,7 +2595,19 @@ static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, si
 
     io->pcb_kind = idemip_icmp6_is_mld(type) ? IDEMIP_DISPATCH_PCB_GROUP : IDEMIP_DISPATCH_PCB_ND;
 
-    // sec 11.2: "The protocol reduces the exposure to the above threats in the absence of
+    // RFC 4443 sec 2.3 takes the checksum over "the entire ICMPv6 message, starting with the ICMPv6
+    // message type field, and prepended with a 'pseudo-header' of IPv6 header fields", so recomputing
+    // it over the same span is what says the message arrived intact. icmp6_in keeps this for the types
+    // it answers; these do not go through it. The type counts after this, and before the checks below.
+    if (idemip_icmp6_cksum_compute(msg, msg_len, idemip_ip6_src(ip6), idemip_ip6_dst(ip6)) != 0u)
+    {
+        d_bump(work, IDEMIP_STAT_ICMP6_IN_ERRORS);
+        d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM);
+        return;
+    }
+    d_icmp_type(work, IDEMIP_IP6_VERSION, type, EMBED_FALSE);
+
+    // RFC 4861 sec 11.2: "The protocol reduces the exposure to the above threats in the absence of
     // authentication by ignoring ND packets received from off-link senders. The Hop Limit field of
     // all received packets is verified to contain 255, the maximum legal value. Because routers
     // decrement the Hop Limit on all packets they forward, received packets containing a Hop Limit
@@ -2732,21 +2646,11 @@ static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, si
         return;
     }
 
-    // RFC 4443 sec 2.3 takes the checksum over "the entire ICMPv6 message, starting with the ICMPv6
-    // message type field, and prepended with a 'pseudo-header' of IPv6 header fields", so recomputing
-    // it over the same span is what says the message arrived intact. icmp6_in keeps this for the types
-    // it answers; these do not go through it.
-    if (idemip_icmp6_cksum_compute(msg, msg_len, idemip_ip6_src(ip6), idemip_ip6_dst(ip6)) != 0u)
-    {
-        d_bump(work, IDEMIP_STAT_ICMP6_IN_ERRORS);
-        d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM);
-        return;
-    }
     // RFC 2710 sec 3 ends an MLD message at its Multicast Address and gives it no options. RFC 4861
     // sec 4.1 through sec 4.5 fix one length per type, and sec 4.6 puts the options after it:
     // "Nodes MUST silently discard an ND packet that contains an option with length zero."
-    // Both refusals below are RFC 2466 ipv6IfIcmpInErrors' "bad length", and the message was already
-    // counted in ipv6IfIcmpInMsgs, which "includes all those counted by ipv6IfIcmpInErrors".
+    // Both refusals below are the "bad length" of RFC 4293 icmpStatsInErrors, and the message was already
+    // counted in icmpStatsInMsgs, which "includes all those counted by icmpStatsInErrors".
     size_t hdr_len = idemip_icmp6_is_mld(type) ? (size_t)IDEMIP_ICMP6_MLD_MSG_LEN : idemip_icmp6_nd_hdr_len(type);
     if (msg_len < hdr_len)
     {
@@ -2772,9 +2676,6 @@ static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, si
         d_drop(work, IDEMIP_DISPATCH_DROP_SHORT);
         return;
     }
-    // These eight types leave by this door and not d_icmp6's, so their RFC 2466 counters are taken
-    // here. The v4 twin counts a message that passed its checks, and so does this.
-    d_icmp6_type_bump(work, msg);
     io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
 }
 
@@ -2844,11 +2745,15 @@ static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
         return;
         // GCOVR_EXCL_STOP
     }
+    if (ic->cksum_ok)
+    {
+        d_icmp_type(work, IDEMIP_IP6_VERSION, ic->type, EMBED_FALSE);
+    }
     // The same decision on the RFC 4443 side. sec 2.4 (b): "If an ICMPv6 informational message of
     // unknown type is received, it MUST be silently discarded", which icmp6_in also raises for a
     // message shorter than its own type requires and for one whose sec 2.3 checksum does not hold.
-    // RFC 2466 ipv6IfIcmpInErrors, in the same words RFC 2011 uses for the twin: "determined as
-    // having ICMP-specific errors (bad ICMP checksums, bad length, etc.)".
+    // RFC 4293 icmpStatsInErrors has the ones "determined as having ICMP-specific errors (bad ICMP checksums, bad
+    // length, etc.)".
     if ((ic->act & IDEMIP_ICMP6_IN_ACT_DISCARD) != 0u)
     {
         if (ic->bad_len)
@@ -2867,16 +2772,13 @@ static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
         }
         return;
     }
-    d_icmp6_type_bump(work, ip6 + io->payload_off - io->ip_off);
     if ((ic->act & IDEMIP_ICMP6_IN_ACT_REPLY) != 0u)
     {
         io->out_len = ic->out_len;
         io->act |= IDEMIP_DISPATCH_ACT_SEND;
-        // The twin of the v4 site, under RFC 2466 sec 4's own names: ipv6IfIcmpOutMsgs is "the total
-        // number of ICMP messages which this interface attempted to send" and
-        // ipv6IfIcmpOutEchoReplies is "the number of ICMP Echo Reply messages sent by the interface".
+        // The twin of the v4 site.
         d_bump(work, IDEMIP_STAT_ICMP6_OUT_MSGS);
-        d_bump(work, IDEMIP_STAT_ICMP6_OUT_ECHO_REPLIES);
+        d_icmp_type(work, IDEMIP_IP6_VERSION, (uint8_t)IDEMIP_ICMP6_ECHO_REPLY, EMBED_TRUE);
     }
     if ((ic->act & IDEMIP_ICMP6_IN_ACT_USER) != 0u)
     {

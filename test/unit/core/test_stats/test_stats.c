@@ -149,8 +149,10 @@ void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_STATS_OFF_CTX >= IDEMIP_STATS_OFF_CTR + CTR_BYTES,
                              "the context overlaps the counter block");
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_STATS_OFF_IF > IDEMIP_STATS_OFF_CTX, "the interface table is not past the context");
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_STATS_OFF_IF + IF_BYTES <= IDEMIP_STATS_BORROW,
-                             "the interface table runs past IDEMIP_STATS_BORROW");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_STATS_OFF_IF + IF_BYTES <= IDEMIP_STATS_OFF_ICMP,
+                             "the ICMP table overlaps the interface table");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_STATS_OFF_ICMP + IDEMIP_STATS_ICMP_BYTES <= IDEMIP_STATS_BORROW,
+                             "the ICMP table runs past IDEMIP_STATS_BORROW");
     // Every region starts on the alignment the tree takes its borrows at.
     TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_STATS_OFF_CTR & (IDEMIP_ALIGN - 1u));
     TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_STATS_OFF_IF & (IDEMIP_ALIGN - 1u));
@@ -163,22 +165,29 @@ void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 // --- the MIB field sets ------------------------------------------------------
 
 // Six field sets, each from the MIB that defines it. RFC 4293 sec 5 has 29 counters in ipSystemStatsEntry for IPv4 and
-// 27 for IPv6, and RFC 1213 sec 6.6 adds ipRoutingDiscards. RFC 1213 has 26 in the ICMP group (sec 6.7), 10 in the TCP
-// group (sec 6.8) and 4 in the UDP group (sec 6.9), and RFC 2466 sec 4 has 34 in ipv6IfIcmpEntry. The id is the index
-// into the counter block, so each group starts at the sum of the counts before it.
+// 27 for IPv6, and RFC 1213 sec 6.6 adds ipRoutingDiscards. RFC 4293 sec 5 also has 4 in icmpStatsEntry for each
+// version. RFC 4022 sec 3 has 10 for TCP, and RFC 4113 sec 3 has 4 for UDP. The id is the index into the counter block,
+// so each group starts at the sum of the counts before it.
 void test_the_counter_ids_are_the_mib_group_field_sets(void)
 {
     TEST_ASSERT_EQUAL_INT(0, IDEMIP_STAT_IP4_IN_RECEIVES);
     TEST_ASSERT_EQUAL_INT(29, IDEMIP_STAT_IP4_ROUTING_DISCARDS);
     TEST_ASSERT_EQUAL_INT(30, IDEMIP_STAT_ICMP4_IN_MSGS);
-    TEST_ASSERT_EQUAL_INT(30 + 26, IDEMIP_STAT_IP6_IN_RECEIVES);
-    TEST_ASSERT_EQUAL_INT(30 + 26 + 27, IDEMIP_STAT_ICMP6_IN_MSGS);
-    TEST_ASSERT_EQUAL_INT(30 + 26 + 27 + 34, IDEMIP_STAT_TCP_ACTIVE_OPENS);
-    TEST_ASSERT_EQUAL_INT(30 + 26 + 27 + 34 + 10, IDEMIP_STAT_UDP_IN_DATAGRAMS);
-    TEST_ASSERT_EQUAL_INT(30 + 26 + 27 + 34 + 10 + 4, IDEMIP_STAT_COUNT);
+    TEST_ASSERT_EQUAL_INT(30 + 4, IDEMIP_STAT_IP6_IN_RECEIVES);
+    TEST_ASSERT_EQUAL_INT(30 + 4 + 27, IDEMIP_STAT_ICMP6_IN_MSGS);
+    TEST_ASSERT_EQUAL_INT(30 + 4 + 27 + 4, IDEMIP_STAT_TCP_ACTIVE_OPENS);
+    TEST_ASSERT_EQUAL_INT(30 + 4 + 27 + 4 + 10, IDEMIP_STAT_UDP_IN_DATAGRAMS);
+    TEST_ASSERT_EQUAL_INT(30 + 4 + 27 + 4 + 10 + 4, IDEMIP_STAT_COUNT);
+    // icmpStatsEntry 2 to 5, in that order for both versions.
+    TEST_ASSERT_EQUAL_INT(1, IDEMIP_STAT_ICMP4_IN_ERRORS - IDEMIP_STAT_ICMP4_IN_MSGS);
+    TEST_ASSERT_EQUAL_INT(2, IDEMIP_STAT_ICMP4_OUT_MSGS - IDEMIP_STAT_ICMP4_IN_MSGS);
+    TEST_ASSERT_EQUAL_INT(3, IDEMIP_STAT_ICMP4_OUT_ERRORS - IDEMIP_STAT_ICMP4_IN_MSGS);
+    TEST_ASSERT_EQUAL_INT(1, IDEMIP_STAT_ICMP6_IN_ERRORS - IDEMIP_STAT_ICMP6_IN_MSGS);
+    TEST_ASSERT_EQUAL_INT(2, IDEMIP_STAT_ICMP6_OUT_MSGS - IDEMIP_STAT_ICMP6_IN_MSGS);
+    TEST_ASSERT_EQUAL_INT(3, IDEMIP_STAT_ICMP6_OUT_ERRORS - IDEMIP_STAT_ICMP6_IN_MSGS);
     // RFC 2863 sec 6, ifEntry and ifXEntry: 15 counters and gauges.
     TEST_ASSERT_EQUAL_INT(15, IDEMIP_STAT_IF_COUNT);
-    TEST_ASSERT_EQUAL_size_t(131u * (IDEMIP_ENABLE_STATS_HC ? 8u : 4u), CTR_BYTES);
+    TEST_ASSERT_EQUAL_size_t(79u * (IDEMIP_ENABLE_STATS_HC ? 8u : 4u), CTR_BYTES);
     TEST_ASSERT_TRUE_MESSAGE(((size_t)IDEMIP_STAT_IF_COUNT << IDEMIP_STATS_CTR_SHIFT) <=
                                  (size_t)(1u << IDEMIP_STATS_IF_ENTRY_SHIFT),
                              "an interface entry is narrower than the ifEntry counters");
@@ -307,40 +316,6 @@ void test_a_wrap_of_the_low_half_carries_into_the_high_half(void)
     TEST_ASSERT_EQUAL_UINT32(0u, io->value_high);
 }
 
-// RFC 2466 sec 4 numbers ipv6IfIcmpEntry 1 through 34, the same way. The eight types RFC 4443 and
-// RFC 4861 and RFC 2710 define that ICMPv4 has no equivalent for each have a counter here, and the
-// Source Quench, Timestamp and Address Mask counters of RFC 1213 sec 6.7 are absent, ICMPv6 defining
-// no such message.
-void test_the_icmpv6_ids_are_the_rfc_2466_entry_numbers(void)
-{
-#define ICMP6_ENTRY(ID) ((int)(ID) - (int)IDEMIP_STAT_ICMP6_IN_MSGS + 1)
-    TEST_ASSERT_EQUAL_INT(1, ICMP6_ENTRY(IDEMIP_STAT_ICMP6_IN_MSGS));
-    TEST_ASSERT_EQUAL_INT(2, ICMP6_ENTRY(IDEMIP_STAT_ICMP6_IN_ERRORS));
-    TEST_ASSERT_EQUAL_INT(3, ICMP6_ENTRY(IDEMIP_STAT_ICMP6_IN_DEST_UNREACHS));
-    TEST_ASSERT_EQUAL_INT(4, ICMP6_ENTRY(IDEMIP_STAT_ICMP6_IN_ADMIN_PROHIBS));
-    TEST_ASSERT_EQUAL_INT(5, ICMP6_ENTRY(IDEMIP_STAT_ICMP6_IN_TIME_EXCDS));
-    TEST_ASSERT_EQUAL_INT(6, ICMP6_ENTRY(IDEMIP_STAT_ICMP6_IN_PARM_PROBLEMS));
-    TEST_ASSERT_EQUAL_INT(7, ICMP6_ENTRY(IDEMIP_STAT_ICMP6_IN_PKT_TOO_BIGS));
-    TEST_ASSERT_EQUAL_INT(8, ICMP6_ENTRY(IDEMIP_STAT_ICMP6_IN_ECHOS));
-    TEST_ASSERT_EQUAL_INT(9, ICMP6_ENTRY(IDEMIP_STAT_ICMP6_IN_ECHO_REPLIES));
-    TEST_ASSERT_EQUAL_INT(10, ICMP6_ENTRY(IDEMIP_STAT_ICMP6_IN_ROUTER_SOLICITS));
-    TEST_ASSERT_EQUAL_INT(11, ICMP6_ENTRY(IDEMIP_STAT_ICMP6_IN_ROUTER_ADVERTISEMENTS));
-    TEST_ASSERT_EQUAL_INT(12, ICMP6_ENTRY(IDEMIP_STAT_ICMP6_IN_NEIGHBOR_SOLICITS));
-    TEST_ASSERT_EQUAL_INT(13, ICMP6_ENTRY(IDEMIP_STAT_ICMP6_IN_NEIGHBOR_ADVERTISEMENTS));
-    TEST_ASSERT_EQUAL_INT(14, ICMP6_ENTRY(IDEMIP_STAT_ICMP6_IN_REDIRECTS));
-    TEST_ASSERT_EQUAL_INT(15, ICMP6_ENTRY(IDEMIP_STAT_ICMP6_IN_GROUP_MEMB_QUERIES));
-    TEST_ASSERT_EQUAL_INT(16, ICMP6_ENTRY(IDEMIP_STAT_ICMP6_IN_GROUP_MEMB_RESPONSES));
-    TEST_ASSERT_EQUAL_INT(17, ICMP6_ENTRY(IDEMIP_STAT_ICMP6_IN_GROUP_MEMB_REDUCTIONS));
-    // The out half repeats the in half in the same order, so entry 18 + n mirrors entry 1 + n.
-    TEST_ASSERT_EQUAL_INT(18, ICMP6_ENTRY(IDEMIP_STAT_ICMP6_OUT_MSGS));
-    TEST_ASSERT_EQUAL_INT(24, ICMP6_ENTRY(IDEMIP_STAT_ICMP6_OUT_PKT_TOO_BIGS));
-    TEST_ASSERT_EQUAL_INT(34, ICMP6_ENTRY(IDEMIP_STAT_ICMP6_OUT_GROUP_MEMB_REDUCTIONS));
-    TEST_ASSERT_EQUAL_INT(17, (int)IDEMIP_STAT_ICMP6_OUT_MSGS - (int)IDEMIP_STAT_ICMP6_IN_MSGS);
-    TEST_ASSERT_EQUAL_INT(17, (int)IDEMIP_STAT_ICMP6_OUT_ADMIN_PROHIBS - (int)IDEMIP_STAT_ICMP6_IN_ADMIN_PROHIBS);
-    TEST_ASSERT_EQUAL_INT(17, (int)IDEMIP_STAT_ICMP6_OUT_REDIRECTS - (int)IDEMIP_STAT_ICMP6_IN_REDIRECTS);
-#undef ICMP6_ENTRY
-}
-
 // --- clear -------------------------------------------------------------------
 
 void test_clear_zeroes_the_counter_and_interface_regions(void)
@@ -467,8 +442,8 @@ void test_every_entry_stays_inside_the_borrow(void)
 // RFC 1155 sec 3.2.3.3 and sec 3.2.3.4, the maximum both a Counter and a Gauge is specified to.
 #define RFC1155_MAX 4294967295u
 
-// The three Gauges. RFC 1213 sec 6.8 gives tcpCurrEstab SYNTAX Gauge; sec 6.4 gives ifSpeed and
-// ifHighSpeed SYNTAX Gauge. Every other object carried here is SYNTAX Counter.
+// The three Gauges. RFC 4022 sec 3 gives tcpCurrEstab SYNTAX Gauge32, and RFC 2863 sec 6 gives ifSpeed and
+// ifHighSpeed the same. Every other object here is a counter.
 #define GROUP_GAUGE IDEMIP_STAT_TCP_CURR_ESTAB
 
 static void bump_by(uint8_t *w, IdemIpStatsCounter id, uint32_t by)
@@ -670,8 +645,8 @@ void test_an_interface_counter_wraps_at_the_ceiling(void)
 
 // --- the Gauges -------------------------------------------------------------
 
-// RFC 1155 sec 3.2.3.4: a Gauge "may increase or decrease". RFC 1213 sec 6.8 defines tcpCurrEstab as
-// "The number of TCP connections for which the current state is either ESTABLISHED or CLOSE- WAIT",
+// RFC 1155 sec 3.2.3.4: a Gauge "may increase or decrease". RFC 4022 sec 3 defines tcpCurrEstab as
+// "The number of TCP connections for which the current state is either ESTABLISHED or CLOSE-WAIT.",
 // which falls when a connection closes.
 void test_a_group_gauge_rises_and_falls(void)
 {
@@ -753,7 +728,7 @@ void test_an_interface_gauge_at_the_ceiling_is_not_stuck_there(void)
 // --- Counter and Gauge are not the same object -------------------------------
 
 // RFC 1155 sec 3.2.3.4 lets a Gauge fall, so it is assigned rather than added to. bump refuses the
-// one group Gauge, RFC 1213 sec 6.8's tcpCurrEstab, and leaves it alone. ERR and not BUSY: the id
+// one group Gauge, RFC 4022 sec 3's tcpCurrEstab, and leaves it alone. ERR and not BUSY: the id
 // reads the same on the next call, so no retry can succeed.
 void test_bump_refuses_the_group_gauge(void)
 {
@@ -920,9 +895,104 @@ void test_the_ipv4_and_ipv6_groups_are_separate_sets(void)
     TEST_ASSERT_EQUAL_UINT32(3u, read_ctr(work_a, IDEMIP_STAT_IP4_IN_RECEIVES));
     TEST_ASSERT_EQUAL_UINT32(8u, read_ctr(work_a, IDEMIP_STAT_IP6_IN_RECEIVES));
 
-    bump_by(work_a, IDEMIP_STAT_ICMP4_IN_ECHOS, 1u);
-    TEST_ASSERT_EQUAL_UINT32(1u, read_ctr(work_a, IDEMIP_STAT_ICMP4_IN_ECHOS));
-    TEST_ASSERT_EQUAL_UINT32(0u, read_ctr(work_a, IDEMIP_STAT_ICMP6_IN_ECHOS));
+    bump_by(work_a, IDEMIP_STAT_ICMP4_IN_MSGS, 1u);
+    TEST_ASSERT_EQUAL_UINT32(1u, read_ctr(work_a, IDEMIP_STAT_ICMP4_IN_MSGS));
+    TEST_ASSERT_EQUAL_UINT32(0u, read_ctr(work_a, IDEMIP_STAT_ICMP6_IN_MSGS));
+}
+
+// --- the ICMP messages by type, RFC 4293 sec 5 --------------------------------
+
+static IdemIpStatus icmp_bump(uint8_t *w, uint8_t ip_version, uint8_t type, embed_bool out, uint32_t value)
+{
+    IDEMIP_STATS_IO(w)->icmp_args = (StatsIcmpArgs){.value = value, .ip_version = ip_version, .type = type, .out = out};
+    Stats.icmp_bump(w);
+    return IDEMIP_STATS_IO(w)->status;
+}
+
+static uint32_t icmp_read(uint8_t *w, uint8_t ip_version, uint8_t type, embed_bool out)
+{
+    IDEMIP_STATS_IO(w)->icmp_args = (StatsIcmpArgs){.ip_version = ip_version, .type = type, .out = out};
+    Stats.icmp_read(w);
+    return IDEMIP_STATS_IO(w)->value;
+}
+
+// RFC 4293 sec 5: "The system should track each ICMP type value, even if that ICMP type is not supported by the
+// system." Each of the 256 types has a counter for each way and each version, and no two of them are one counter.
+void test_each_icmp_type_has_its_own_counters(void)
+{
+    static const uint8_t versions[] = {
+#if IDEMIP_ENABLE_IPV4
+        4u,
+#endif
+#if IDEMIP_ENABLE_IPV6
+        6u,
+#endif
+    };
+    Stats.clear(work_a);
+    for (int pass = 0; pass < 2; pass++)
+    {
+        for (size_t v = 0u; v < sizeof versions; v++)
+        {
+            for (uint32_t type = 0u; type < 256u; type++)
+            {
+                for (uint32_t out = 0u; out < 2u; out++)
+                {
+                    const uint32_t want = 1u + (uint32_t)(v * 512u) + (out * 256u) + type;
+                    if (pass == 0)
+                    {
+                        TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_ICMP_MSG_STATS ? IDEMIP_OK : IDEMIP_ERR,
+                                              icmp_bump(work_a, versions[v], (uint8_t)type, (embed_bool)out, want));
+                        continue;
+                    }
+                    TEST_ASSERT_EQUAL_UINT32(want * IDEMIP_ENABLE_ICMP_MSG_STATS,
+                                             icmp_read(work_a, versions[v], (uint8_t)type, (embed_bool)out));
+                    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_ICMP_MSG_STATS ? IDEMIP_OK : IDEMIP_ERR,
+                                          IDEMIP_STATS_IO(work_a)->status);
+                }
+            }
+        }
+    }
+    // The table is not one of the other counters, and clear reaches it.
+    TEST_ASSERT_EQUAL_UINT32(0u, read_ctr(work_a, IDEMIP_STAT_IP4_IN_RECEIVES));
+    TEST_ASSERT_EQUAL_UINT32(0u, read_ctr(work_a, (IdemIpStatsCounter)(IDEMIP_STAT_COUNT - 1)));
+    TEST_ASSERT_EQUAL_UINT32(0u, if_read_ctr(work_a, IDEMIP_NETIF_COUNT - 1u, IDEMIP_STAT_IF_IN_OCTETS));
+    Stats.clear(work_a);
+    TEST_ASSERT_EQUAL_UINT32(0u, icmp_read(work_a, versions[sizeof versions - 1u], 255u, EMBED_TRUE));
+}
+
+// icmpMsgStatsInPkts is a Counter32, which wraps (RFC 2578 sec 7.1.6). It has no 64-bit object, so the high half is
+// zero.
+void test_an_icmp_type_counter_wraps_at_32_bits(void)
+{
+    const uint8_t version = IDEMIP_ENABLE_IPV4 ? 4u : 6u;
+    Stats.clear(work_a);
+    (void)icmp_bump(work_a, version, 8u, EMBED_FALSE, 0xFFFFFFFFu);
+    (void)icmp_bump(work_a, version, 8u, EMBED_FALSE, 3u);
+    TEST_ASSERT_EQUAL_UINT32(2u * IDEMIP_ENABLE_ICMP_MSG_STATS, icmp_read(work_a, version, 8u, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_STATS_IO(work_a)->value_high);
+}
+
+// A version that this build does not have, and a borrow that clear did not see. A refused read leaves no old value.
+void test_an_icmp_counter_that_is_not_there_is_refused(void)
+{
+    Stats.clear(work_a);
+    static const uint8_t none[] = {0u, 5u, 255u, IDEMIP_ENABLE_IPV4 ? 5u : 4u, IDEMIP_ENABLE_IPV6 ? 5u : 6u};
+    for (size_t i = 0u; i < sizeof none; i++)
+    {
+        IDEMIP_STATS_IO(work_a)->value = 7u;
+        IDEMIP_STATS_IO(work_a)->value_high = 7u;
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, icmp_bump(work_a, none[i], 8u, EMBED_FALSE, 1u));
+        TEST_ASSERT_EQUAL_UINT32(0u, icmp_read(work_a, none[i], 8u, EMBED_FALSE));
+        TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_STATS_IO(work_a)->value_high);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_STATS_IO(work_a)->status);
+    }
+    dirty(work_a, 0xAAu);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, icmp_bump(work_a, 4u, 8u, EMBED_FALSE, 1u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, icmp_bump(work_a, 6u, 8u, EMBED_FALSE, 1u));
+    TEST_ASSERT_EQUAL_UINT32(0u, icmp_read(work_a, 4u, 8u, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_STATS_IO(work_a)->status);
+    Stats.icmp_bump(NULL);
+    Stats.icmp_read(NULL);
 }
 
 // --- the published offset, not just a consistent one -------------------------
@@ -1029,12 +1099,12 @@ void test_counting_never_reaches_the_context(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_STATS_IO(work_a)->status);
 }
 
-// --- the RFC 1213 OID order -------------------------------------------------
+// --- the RFC 4022 OID order -------------------------------------------------
 
-// RFC 1213 sec 6.8 assigns the TCP group tcpActiveOpens ::= { tcp 5 } through tcpRetransSegs
+// RFC 4022 sec 3 assigns the TCP group tcpActiveOpens ::= { tcp 5 } through tcpRetransSegs
 // ::= { tcp 12 }, with tcpCurrEstab ::= { tcp 9 } the Gauge in the middle of the run, then
 // tcpInErrs ::= { tcp 14 } and tcpOutRsts ::= { tcp 15 } after the tcpConnTable.
-void test_the_tcp_group_ids_follow_the_rfc_1213_oid_order(void)
+void test_the_tcp_group_ids_follow_the_rfc_4022_oid_order(void)
 {
     const int base = IDEMIP_STAT_TCP_ACTIVE_OPENS;
     TEST_ASSERT_EQUAL_INT(base + (5 - 5), IDEMIP_STAT_TCP_ACTIVE_OPENS);  // { tcp 5 }

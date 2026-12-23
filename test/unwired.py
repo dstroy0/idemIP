@@ -11,7 +11,7 @@ Reports per identifier: where it is defined, and how many times library code and
 A definition used only by tests, or by nothing at all, is the interesting case.
 
 --untested is the inverse axis, and the one the weak-test count needs. A drop code, an action flag, a
-state or an RFC 1213 counter that library code RAISES and no test ever names is a branch the suite
+state or a MIB counter that library code RAISES and no test ever names is a branch the suite
 cannot be distinguishing: whatever the code does there, the suite is green. It is a smell and not a
 proof, the same way harness.py deps is, because a test can reach the branch through a value it never
 spells. What it proves is that no case says which outcome it expects.

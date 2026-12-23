@@ -49,7 +49,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 
 ## The documents
 
-202 documents.
+204 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -135,8 +135,10 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [3956](rfc3956.txt) | Embedding the Rendezvous Point (RP) Address in an IPv6 Multicast Address |
 | [3971](rfc3971.txt) | SEcure Neighbor Discovery (SEND) |
 | [4007](rfc4007.txt) | IPv6 Scoped Address Architecture |
+| [4022](rfc4022.txt) | Management Information Base for the Transmission Control Protocol (TCP) |
 | [4039](rfc4039.txt) | Rapid Commit Option for the Dynamic Host Configuration Protocol version 4 (DHCPv4) |
 | [4086](rfc4086.txt) | Randomness Requirements for Security |
+| [4113](rfc4113.txt) | Management Information Base for the User Datagram Protocol (UDP) |
 | [4191](rfc4191.txt) | Default Router Preferences and More-Specific Routes |
 | [4193](rfc4193.txt) | Unique Local IPv6 Unicast Addresses |
 | [4291](rfc4291.txt) | IP Version 6 Addressing Architecture |

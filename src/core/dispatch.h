@@ -555,7 +555,7 @@ typedef struct
  * @var DispatchNs::bind        take the borrows the receive path calls into
  * @var DispatchNs::if_bind     take one interface's ring pair and its IEEE 802.1Q membership
  * @var DispatchNs::if_get      report one interface's row, its last discarded VLAN ID included
- * @var DispatchNs::input       walk one frame the five RFC 1122 sec 3.1 steps, bumping the RFC 1213
+ * @var DispatchNs::input       walk one frame the five RFC 1122 sec 3.1 steps, bumping the MIB
  *                              counter that names each outcome
  * @var DispatchNs::tcp_deliver take the next held out-of-order segment RCV.NXT has reached, deliver
  *                              it, advance RCV.NXT over it and unpin its descriptor. BUSY when the

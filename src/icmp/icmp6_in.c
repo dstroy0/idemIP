@@ -285,7 +285,7 @@ static void icmp6_in_error_arrived(Icmp6InIo *io, const uint8_t *msg, size_t msg
     // is an ICMPv6 message with an unusually large amount of extension headers that does not have the
     // upper-layer protocol type due to truncation of the original packet to meet the minimum IPv6 MTU
     // limit." sec 2.4 (c) makes the quote "as much of invoking packet as possible", so a truncated one
-    // is expected, and the RFC 2466 ipv6IfIcmpInErrors counter is over "ICMP-specific errors" of the
+    // is expected, and the RFC 4293 icmpStatsInErrors counter is over "ICMP-specific errors" of the
     // received message.
     if (body_len < (size_t)IDEMIP_IP6_OFF_PAYLOAD)
     {

@@ -1325,6 +1325,16 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #endif
 
 /**
+ * @brief The icmpMsgStatsTable of RFC 4293 sec 5, ICMP messages by their type: 1 on, 0 off.
+ *
+ * RFC 4293 sec 3.2.10 requires the table for all entities. It is 2048 octets for each IP version, a Counter32 for each
+ * of the 256 types each way. A table with fewer rows cannot count each type that a peer can send.
+ */
+#ifndef IDEMIP_ENABLE_ICMP_MSG_STATS
+#define IDEMIP_ENABLE_ICMP_MSG_STATS 1
+#endif
+
+/**
  * @brief The transport options of UDP, RFC 9868: 1 on, 0 off.
  *
  * With 0, a receiver ignores the octets after the UDP Length, as RFC 9868 sec 14 has it for one without the options.
@@ -3096,16 +3106,19 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
     (IDEMIP_DISPATCH_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_DISPATCH_IF_ENTRY_SHIFT) +                              \
      (IDEMIP_TCP_PCBS << IDEMIP_DISPATCH_PCB_ENTRY_SHIFT))
 
-// --- stats: RFC 4293, RFC 1213, RFC 2466 ---------------------------------------------------------
-// The context holds the 131 counters of stats.h, at 4 octets each, or at 8 with IDEMIP_ENABLE_STATS_HC.
+// --- stats: RFC 4293, RFC 4022, RFC 4113 ---------------------------------------------------------
+// The context holds the 79 counters of stats.h, at 4 octets each, or at 8 with IDEMIP_ENABLE_STATS_HC.
 // The per-interface entry is the 15 counters and gauges of RFC 2863 sec 6 in stats.h.
 #ifndef IDEMIP_STATS_IF_ENTRY_SHIFT
 #define IDEMIP_STATS_IF_ENTRY_SHIFT (6u + IDEMIP_ENABLE_STATS_HC)
 #endif
 #ifndef IDEMIP_STATS_CTX_BYTES
-#define IDEMIP_STATS_CTX_BYTES (640u + (512u * IDEMIP_ENABLE_STATS_HC))
+#define IDEMIP_STATS_CTX_BYTES (384u + (320u * IDEMIP_ENABLE_STATS_HC))
 #endif
-#define IDEMIP_STATS_BORROW (IDEMIP_STATS_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_STATS_IF_ENTRY_SHIFT))
+// 256 types each way, at 4 octets, for each IP version of the build.
+#define IDEMIP_STATS_ICMP_BYTES (IDEMIP_ENABLE_ICMP_MSG_STATS * ((IDEMIP_ENABLE_IPV4 + IDEMIP_ENABLE_IPV6) * 2048u))
+#define IDEMIP_STATS_BORROW                                                                                            \
+    (IDEMIP_STATS_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_STATS_IF_ENTRY_SHIFT) + IDEMIP_STATS_ICMP_BYTES)
 
 // --- ip4_addr: RFC 791 sec 3.2, RFC 1122 sec 3.2.1.3, RFC 1112 sec 6.4 ---------------------------
 // ip4_addr holds no table, so this region is the whole borrow and carries the operand block of
