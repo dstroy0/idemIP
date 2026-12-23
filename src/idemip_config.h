@@ -1315,6 +1315,16 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #endif
 
 /**
+ * @brief Counters of 64 bits, the high capacity groups of RFC 4293 sec 5: 1 on, 0 off.
+ *
+ * They are mandatory for a system above 20 Mbps, where an octet counter of 32 bits can wrap in an hour. With 0, each
+ * counter has 32 bits, and the counter set takes half of the memory.
+ */
+#ifndef IDEMIP_ENABLE_STATS_HC
+#define IDEMIP_ENABLE_STATS_HC 1
+#endif
+
+/**
  * @brief A new connection from TIME-WAIT, by RFC 6191 and RFC 9293 sec 3.6.1: 1 on, 0 off.
  *
  * A SYN that is newer than the old connection opens a new one at the listener before the two segment lifetimes end.
@@ -3030,18 +3040,16 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
     (IDEMIP_DISPATCH_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_DISPATCH_IF_ENTRY_SHIFT) +                              \
      (IDEMIP_TCP_PCBS << IDEMIP_DISPATCH_PCB_ENTRY_SHIFT))
 
-// --- stats: RFC 1213 -----------------------------------------------------------------------------
-// The context holds the counters RFC 1213 defines outside its per-interface table: 17 in the IP
-// group of sec 6.6, 26 in the ICMP group of sec 6.7, 10 in the TCP group of sec 6.8 and 4 in the UDP
-// group of sec 6.9, at 4 octets each, with the IP and ICMP groups counted once for IPv4 and once for
-// IPv6. The per-interface entry is the 13 counters and gauges of the sec 6.4 ifEntry: ifSpeed,
+// --- stats: RFC 4293, RFC 1213, RFC 2466 ---------------------------------------------------------
+// The context holds the 131 counters of stats.h, at 4 octets each, or at 8 with IDEMIP_ENABLE_STATS_HC.
+// The per-interface entry is the 13 counters and gauges of the sec 6.4 ifEntry: ifSpeed,
 // ifInOctets, ifInUcastPkts, ifInNUcastPkts, ifInDiscards, ifInErrors, ifInUnknownProtos,
 // ifOutOctets, ifOutUcastPkts, ifOutNUcastPkts, ifOutDiscards, ifOutErrors and ifOutQLen.
 #ifndef IDEMIP_STATS_IF_ENTRY_SHIFT
-#define IDEMIP_STATS_IF_ENTRY_SHIFT 6u
+#define IDEMIP_STATS_IF_ENTRY_SHIFT (6u + IDEMIP_ENABLE_STATS_HC)
 #endif
 #ifndef IDEMIP_STATS_CTX_BYTES
-#define IDEMIP_STATS_CTX_BYTES 512u
+#define IDEMIP_STATS_CTX_BYTES (640u + (512u * IDEMIP_ENABLE_STATS_HC))
 #endif
 #define IDEMIP_STATS_BORROW (IDEMIP_STATS_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_STATS_IF_ENTRY_SHIFT))
 

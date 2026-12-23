@@ -5,32 +5,42 @@
  * @file stats.h
  * @brief The per-protocol counters, one MIB object each.
  *
- * One counter per object, at the object's own name. Four documents name them, one per protocol
- * version, because IPv6 was given its own MIBs rather than a second index on IPv4's:
+ * One counter per object, at the name of the object:
  *
- *   RFC 1213 sec 6.6   the IP group, 17 counters, IPv4
+ *   RFC 4293 sec 5     ipSystemStatsEntry, 29 counters for IPv4 and 27 for IPv6
+ *   RFC 1213 sec 6.6   ipRoutingDiscards, which RFC 4293 has no object for, IPv4
  *   RFC 1213 sec 6.7   the ICMP group, 26 counters, ICMPv4
- *   RFC 2465 sec 4     ipv6IfStatsEntry, 20 counters, IPv6
  *   RFC 2466 sec 4     ipv6IfIcmpEntry, 34 counters, ICMPv6
  *   RFC 1213 sec 6.8   the TCP group, 10 counters, both versions
  *   RFC 1213 sec 6.9   the UDP group, 4 counters, both versions
  *
  * and the 13 counters and gauges of RFC 1213 sec 6.4's ifEntry, one set per interface.
  *
- * The two IPv6 sets are not the IPv4 sets renamed. RFC 2465 drops ipRoutingDiscards and adds
- * ipv6IfStatsInTooBigErrors, InTruncatedPkts, InMcastPkts and OutMcastPkts; it counts a route
- * failure on the way in (ipv6IfStatsInNoRoutes) where RFC 1213 counts it on the way out
- * (ipOutNoRoutes). RFC 2466 drops the four Source Quench, Timestamp and Address Mask pairs RFC 4443
- * defines no message for, and adds a pair each for Packet Too Big, the four RFC 4861 Neighbor
- * Discovery types, the three RFC 2710 Multicast Listener types, and Destination Unreachable Code 1.
+ * RFC 4293 gives the two IP versions one set of objects. Only IPv4 has the two broadcast objects.
  *
- * RFC 1213 imports Counter and Gauge from RFC 1155; RFC 2465 and RFC 2466 use RFC 2578's Counter32,
- * which "monotonically increases until it reaches a maximum value of 2^32-1 (4294967295 decimal),
- * when it wraps around and starts increasing again from zero" (sec 7.1.6) - the same object under a
- * later name. A
- * Counter is what @ref StatsNs::bump does. A Gauge "may increase or decrease, but ... latches at a
- * maximum value" (RFC 1155 sec 3.2.3.4), which is what @ref StatsNs::set does. ifSpeed, ifOutQLen
- * and tcpCurrEstab are the three gauges.
+ * Each datagram that comes in reaches one of these ends, and its counter goes up one time:
+ *
+ *   InHdrErrors, InTruncatedPkts, InAddrErrors, InDiscards    dispatch drops it in the IP layer
+ *   InUnknownProtos                                           no unit of this host takes its protocol
+ *   InDelivers                                                its protocol takes it, and can drop it later
+ *   ReasmReqds                                                it is a fragment
+ *   IDEMIP_DISPATCH_ACT_FORWARD                               the caller counts it, see below
+ *
+ * A TCP segment with no data, and an ICMP message with a bad checksum, thus count in InDelivers. RFC 4293 sec 5 has it
+ * as "The total number of datagrams successfully delivered to IP user-protocols (including ICMP)."
+ *
+ * For IDEMIP_DISPATCH_ACT_FORWARD, a router counts InForwDatagrams, and then InNoRoutes or OutForwDatagrams. A host
+ * that is not a router counts InAddrErrors. The caller also counts InDelivers for a datagram that the reassembler
+ * completed.
+ *
+ * With IDEMIP_ENABLE_STATS_HC each counter has 64 bits. RFC 4293 sec 5 has the 64-bit octet counters as mandatory for a
+ * system above 20 Mbps, and the 64-bit packet counters above 650 Mbps (erratum 140 corrects the unit). The low half is
+ * the Counter32 of the same object, so one id gives both: @ref StatsIo::value and @ref StatsIo::value_high.
+ *
+ * RFC 1213 imports Counter and Gauge from RFC 1155. RFC 4293 and RFC 2466 use the Counter32 of RFC 2578 sec 7.1.6,
+ * which is the same object. A Counter is what @ref StatsNs::bump does. A Gauge "may increase or decrease, but ...
+ * latches at a maximum value" (RFC 1155 sec 3.2.3.4), which is what @ref StatsNs::set does. ifSpeed, ifOutQLen and
+ * tcpCurrEstab are the three gauges.
  *
  * A counter with no event to reach it is still carried, so the id block is the MIB's shape and not
  * this library's. There are three reasons one is carried and never written, and no fourth:
@@ -75,23 +85,27 @@ EMBED_BEGIN_DECLS
  * @brief Which counter a call names. The id IS the index into the counter block.
  *
  * Grouped in layout order: the IPv4 IP group, the ICMPv4 group, the IPv6 IP group, the ICMPv6
- * group, the TCP group, the UDP group. Each name is its own MIB's object, with the prefix the MIB
- * itself uses dropped: IDEMIP_STAT_IP4_IN_RECEIVES is RFC 1213's ipInReceives,
- * IDEMIP_STAT_IP6_IN_RECEIVES is RFC 2465's ipv6IfStatsInReceives, and
- * IDEMIP_STAT_ICMP6_IN_PKT_TOO_BIGS is RFC 2466's ipv6IfIcmpInPktTooBigs.
+ * group, the TCP group, the UDP group. Each name is the object of its MIB without the prefix of that MIB:
+ * IDEMIP_STAT_IP4_IN_RECEIVES and IDEMIP_STAT_IP6_IN_RECEIVES are the two rows of RFC 4293's
+ * ipSystemStatsInReceives, and IDEMIP_STAT_ICMP6_IN_PKT_TOO_BIGS is RFC 2466's ipv6IfIcmpInPktTooBigs.
  *
- * So a name is not a v4 name with the version swapped, and the two sides differ where the MIBs do:
+ * The ICMP names differ between the versions where their MIBs do:
  * ICMP4_IN_PARM_PROBS is icmpInParmProbs and ICMP6_IN_PARM_PROBLEMS is ipv6IfIcmpInParmProblems;
  * ICMP4_IN_ECHO_REPS is icmpInEchoReps and ICMP6_IN_ECHO_REPLIES is ipv6IfIcmpInEchoReplies.
  */
 EMBED_ENUM_BYTE(IdemIpStatsCounter,
-                // RFC 1213 sec 6.6, the IP group, for IPv4.
-                IDEMIP_STAT_IP4_IN_RECEIVES = 0, IDEMIP_STAT_IP4_IN_HDR_ERRORS, IDEMIP_STAT_IP4_IN_ADDR_ERRORS,
-                IDEMIP_STAT_IP4_FORW_DATAGRAMS, IDEMIP_STAT_IP4_IN_UNKNOWN_PROTOS, IDEMIP_STAT_IP4_IN_DISCARDS,
-                IDEMIP_STAT_IP4_IN_DELIVERS, IDEMIP_STAT_IP4_OUT_REQUESTS, IDEMIP_STAT_IP4_OUT_DISCARDS,
-                IDEMIP_STAT_IP4_OUT_NO_ROUTES, IDEMIP_STAT_IP4_REASM_REQDS, IDEMIP_STAT_IP4_REASM_OKS,
-                IDEMIP_STAT_IP4_REASM_FAILS, IDEMIP_STAT_IP4_FRAG_OKS, IDEMIP_STAT_IP4_FRAG_FAILS,
-                IDEMIP_STAT_IP4_FRAG_CREATES, IDEMIP_STAT_IP4_ROUTING_DISCARDS,
+                // RFC 4293 sec 5, ipSystemStatsEntry, for IPv4, in the order of its objects. The two broadcast objects
+                // are its ipv4SystemStatsGroup, and the last id is ipRoutingDiscards of RFC 1213 sec 6.6.
+                IDEMIP_STAT_IP4_IN_RECEIVES = 0, IDEMIP_STAT_IP4_IN_OCTETS, IDEMIP_STAT_IP4_IN_HDR_ERRORS,
+                IDEMIP_STAT_IP4_IN_NO_ROUTES, IDEMIP_STAT_IP4_IN_ADDR_ERRORS, IDEMIP_STAT_IP4_IN_UNKNOWN_PROTOS,
+                IDEMIP_STAT_IP4_IN_TRUNCATED_PKTS, IDEMIP_STAT_IP4_IN_FORW_DATAGRAMS, IDEMIP_STAT_IP4_REASM_REQDS,
+                IDEMIP_STAT_IP4_REASM_OKS, IDEMIP_STAT_IP4_REASM_FAILS, IDEMIP_STAT_IP4_IN_DISCARDS,
+                IDEMIP_STAT_IP4_IN_DELIVERS, IDEMIP_STAT_IP4_OUT_REQUESTS, IDEMIP_STAT_IP4_OUT_NO_ROUTES,
+                IDEMIP_STAT_IP4_OUT_FORW_DATAGRAMS, IDEMIP_STAT_IP4_OUT_DISCARDS, IDEMIP_STAT_IP4_OUT_FRAG_REQDS,
+                IDEMIP_STAT_IP4_OUT_FRAG_OKS, IDEMIP_STAT_IP4_OUT_FRAG_FAILS, IDEMIP_STAT_IP4_OUT_FRAG_CREATES,
+                IDEMIP_STAT_IP4_OUT_TRANSMITS, IDEMIP_STAT_IP4_OUT_OCTETS, IDEMIP_STAT_IP4_IN_MCAST_PKTS,
+                IDEMIP_STAT_IP4_IN_MCAST_OCTETS, IDEMIP_STAT_IP4_OUT_MCAST_PKTS, IDEMIP_STAT_IP4_OUT_MCAST_OCTETS,
+                IDEMIP_STAT_IP4_IN_BCAST_PKTS, IDEMIP_STAT_IP4_OUT_BCAST_PKTS, IDEMIP_STAT_IP4_ROUTING_DISCARDS,
 
                 // RFC 1213 sec 6.7, the ICMP group, for ICMPv4.
                 IDEMIP_STAT_ICMP4_IN_MSGS, IDEMIP_STAT_ICMP4_IN_ERRORS, IDEMIP_STAT_ICMP4_IN_DEST_UNREACHS,
@@ -104,14 +118,16 @@ EMBED_ENUM_BYTE(IdemIpStatsCounter,
                 IDEMIP_STAT_ICMP4_OUT_ECHO_REPS, IDEMIP_STAT_ICMP4_OUT_TIMESTAMPS, IDEMIP_STAT_ICMP4_OUT_TIMESTAMP_REPS,
                 IDEMIP_STAT_ICMP4_OUT_ADDR_MASKS, IDEMIP_STAT_ICMP4_OUT_ADDR_MASK_REPS,
 
-                // RFC 2465 sec 4, ipv6IfStatsEntry, in its own order: entry 1 through entry 20.
-                IDEMIP_STAT_IP6_IN_RECEIVES, IDEMIP_STAT_IP6_IN_HDR_ERRORS, IDEMIP_STAT_IP6_IN_TOO_BIG_ERRORS,
+                // RFC 4293 sec 5, ipSystemStatsEntry, for IPv6, in the same order.
+                IDEMIP_STAT_IP6_IN_RECEIVES, IDEMIP_STAT_IP6_IN_OCTETS, IDEMIP_STAT_IP6_IN_HDR_ERRORS,
                 IDEMIP_STAT_IP6_IN_NO_ROUTES, IDEMIP_STAT_IP6_IN_ADDR_ERRORS, IDEMIP_STAT_IP6_IN_UNKNOWN_PROTOS,
-                IDEMIP_STAT_IP6_IN_TRUNCATED_PKTS, IDEMIP_STAT_IP6_IN_DISCARDS, IDEMIP_STAT_IP6_IN_DELIVERS,
-                IDEMIP_STAT_IP6_OUT_FORW_DATAGRAMS, IDEMIP_STAT_IP6_OUT_REQUESTS, IDEMIP_STAT_IP6_OUT_DISCARDS,
+                IDEMIP_STAT_IP6_IN_TRUNCATED_PKTS, IDEMIP_STAT_IP6_IN_FORW_DATAGRAMS, IDEMIP_STAT_IP6_REASM_REQDS,
+                IDEMIP_STAT_IP6_REASM_OKS, IDEMIP_STAT_IP6_REASM_FAILS, IDEMIP_STAT_IP6_IN_DISCARDS,
+                IDEMIP_STAT_IP6_IN_DELIVERS, IDEMIP_STAT_IP6_OUT_REQUESTS, IDEMIP_STAT_IP6_OUT_NO_ROUTES,
+                IDEMIP_STAT_IP6_OUT_FORW_DATAGRAMS, IDEMIP_STAT_IP6_OUT_DISCARDS, IDEMIP_STAT_IP6_OUT_FRAG_REQDS,
                 IDEMIP_STAT_IP6_OUT_FRAG_OKS, IDEMIP_STAT_IP6_OUT_FRAG_FAILS, IDEMIP_STAT_IP6_OUT_FRAG_CREATES,
-                IDEMIP_STAT_IP6_REASM_REQDS, IDEMIP_STAT_IP6_REASM_OKS, IDEMIP_STAT_IP6_REASM_FAILS,
-                IDEMIP_STAT_IP6_IN_MCAST_PKTS, IDEMIP_STAT_IP6_OUT_MCAST_PKTS,
+                IDEMIP_STAT_IP6_OUT_TRANSMITS, IDEMIP_STAT_IP6_OUT_OCTETS, IDEMIP_STAT_IP6_IN_MCAST_PKTS,
+                IDEMIP_STAT_IP6_IN_MCAST_OCTETS, IDEMIP_STAT_IP6_OUT_MCAST_PKTS, IDEMIP_STAT_IP6_OUT_MCAST_OCTETS,
 
                 // RFC 2466 sec 4, ipv6IfIcmpEntry, in its own order: entry 1 through entry 34.
                 IDEMIP_STAT_ICMP6_IN_MSGS, IDEMIP_STAT_ICMP6_IN_ERRORS, IDEMIP_STAT_ICMP6_IN_DEST_UNREACHS,
@@ -184,7 +200,9 @@ typedef struct
  * @var StatsIo::ctr_args  the group counter a call names, and the value it carries
  * @var StatsIo::if_args   the interface and per-interface counter a call names, and its value
  * @var StatsIo::status    what the call reports: OK, BUSY, or ERR
- * @var StatsIo::value     what read and if_read report
+ * @var StatsIo::value     what read and if_read report: the Counter32 or the Gauge
+ * @var StatsIo::value_high the high 32 bits of the same Counter64. Zero for a gauge, and with
+ *                         IDEMIP_ENABLE_STATS_HC at 0
  */
 typedef struct
 {
@@ -193,6 +211,7 @@ typedef struct
 
     IdemIpStatus status;
     uint32_t value;
+    uint32_t value_high;
 } StatsIo;
 
 // ---------------------------------------------------------------------------
@@ -200,20 +219,20 @@ typedef struct
 // ---------------------------------------------------------------------------
 // Every offset is a constant. An entry computes each region as the one pointer it was handed plus a
 // compile-time offset, so nothing is derived at runtime. The counter block is IDEMIP_STAT_COUNT
-// counters of four octets; the interface table sits at the end of the context region, whose width
+// counters of IDEMIP_STATS_CTR_SHIFT; the interface table sits at the end of the context region, whose width
 // IDEMIP_STATS_CTX_BYTES fixes.
 
 /**
  * @brief Octets one counter spans, as a shift.
  *
  * RFC 1155 sec 3.2.3.3 fixes a Counter's maximum at 2^32-1, and RFC 2578 sec 7.1.6 fixes Counter32's
- * at the same value.
+ * at the same value. A Counter64 (RFC 2578 sec 7.1.10) is two such words, the low one first.
  */
-#define IDEMIP_STATS_CTR_SHIFT 2u
+#define IDEMIP_STATS_CTR_SHIFT (2u + IDEMIP_ENABLE_STATS_HC)
 
 #define IDEMIP_STATS_OFF_IO 0u ///< the operand and result block
 #define IDEMIP_STATS_OFF_CTR IDEMIP_ROUND_UP(IDEMIP_STATS_OFF_IO + sizeof(StatsIo), IDEMIP_ALIGN)
-// The counter block is a count of four-octet counters, so it lands on IDEMIP_ALIGN only when that
+// With counters of four octets, the block lands on IDEMIP_ALIGN only when that
 // count is even. Rounded, because what follows it is a context an entry addresses as a struct.
 #define IDEMIP_STATS_OFF_CTX                                                                                           \
     IDEMIP_ROUND_UP(IDEMIP_STATS_OFF_CTR + ((size_t)IDEMIP_STAT_COUNT << IDEMIP_STATS_CTR_SHIFT), IDEMIP_ALIGN)
@@ -224,7 +243,7 @@ typedef struct
 #define IDEMIP_STATS_IO(w) ((StatsIo *)(void *)((w) + IDEMIP_STATS_OFF_IO))
 
 /**
- * @brief The RFC 1213 counters.
+ * @brief The counters of the MIBs above.
  *
  *   Stats.clear(work);
  *   IDEMIP_STATS_IO(work)->ctr_args.id = IDEMIP_STAT_IP4_IN_RECEIVES;
@@ -248,7 +267,7 @@ typedef struct
  * @var StatsNs::clear    zero every counter and mark the borrow bound. Every other entry refuses a
  *                        borrow this has not run on.
  * @var StatsNs::bump     add @ref StatsCtrArgs::value to a group Counter, wrapping at 2^32-1
- *                        (RFC 1155 sec 3.2.3.3)
+ *                        (RFC 1155 sec 3.2.3.3), with the carry in the high half of a Counter64
  * @var StatsNs::set      assign @ref StatsCtrArgs::value to a group Gauge (RFC 1155 sec 3.2.3.4)
  * @var StatsNs::read     report a group counter in @ref StatsIo::value
  * @var StatsNs::if_bump  add @ref StatsIfArgs::value to one interface's Counter

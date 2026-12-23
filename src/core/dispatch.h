@@ -144,75 +144,77 @@ EMBED_BEGIN_DECLS
  * The three link-layer reasons are the ones the phase order fixes. Each names a counter whose own
  * RFC 1213 wording is the reason it is the right one.
  */
-EMBED_ENUM_BYTE(IdemIpDispatchDrop,
-                IDEMIP_DISPATCH_DROP_NONE = 0, ///< nothing was dropped
+EMBED_ENUM_BYTE(
+    IdemIpDispatchDrop,
+    IDEMIP_DISPATCH_DROP_NONE = 0, ///< nothing was dropped
 
-                /** Shorter than the header it claims. ifInErrors: "contained errors preventing them from being
-                 *  deliverable to a higher-layer protocol." */
-                IDEMIP_DISPATCH_DROP_SHORT,
-                /** A tag this interface is not a member of. ifInDiscards: "chosen to be discarded even though no
-                 *  errors had been detected". */
-                IDEMIP_DISPATCH_DROP_VLAN_POLICY,
-                /** A tag carrying the reserved VLAN ID 0xFFF, which RFC 6325 sec 4.1.1 says "MUST NOT be used"
-                 *  and MUST be discarded, so the frame is malformed: ifInErrors. */
-                IDEMIP_DISPATCH_DROP_VLAN_RESERVED,
-                /** A type code nothing here handles. ifInUnknownProtos: "discarded because of an unknown or
-                 *  unsupported protocol." */
-                IDEMIP_DISPATCH_DROP_ETHERTYPE,
+    /** Shorter than the header it claims. ifInErrors: "contained errors preventing them from being
+     *  deliverable to a higher-layer protocol." */
+    IDEMIP_DISPATCH_DROP_SHORT,
+    /** A tag this interface is not a member of. ifInDiscards: "chosen to be discarded even though no
+     *  errors had been detected". */
+    IDEMIP_DISPATCH_DROP_VLAN_POLICY,
+    /** A tag carrying the reserved VLAN ID 0xFFF, which RFC 6325 sec 4.1.1 says "MUST NOT be used"
+     *  and MUST be discarded, so the frame is malformed: ifInErrors. */
+    IDEMIP_DISPATCH_DROP_VLAN_RESERVED,
+    /** A type code nothing here handles. ifInUnknownProtos: "discarded because of an unknown or
+     *  unsupported protocol." */
+    IDEMIP_DISPATCH_DROP_ETHERTYPE,
 
-                IDEMIP_DISPATCH_DROP_IP_HEADER, ///< ipInHdrErrors: version, IHL, length or checksum
-                /** The destination is not this host's: ipInAddrErrors. Also ifInDiscards alone for a TCP segment to a
-                 *  broadcast or multicast address (RFC 9293 sec 3.9.2.3 MUST-57), and for a link-layer broadcast of a
-                 *  datagram to one host (RFC 1122 sec 3.3.6). */
-                IDEMIP_DISPATCH_DROP_IP_ADDRESS,
-                /** The source is one that RFC 1122 sec 3.2.1.3, or RFC 4291 sec 2.5.3 and sec 2.7, bars: ipInHdrErrors.
-                 *  Also ifInDiscards alone for a TCP segment whose source names no peer (RFC 9293 MUST-63). */
-                IDEMIP_DISPATCH_DROP_IP_SOURCE,
-                /** ipInDiscards: an IPv4 source route that goes on to another host, or with
-                 *  IDEMIP_ENABLE_IP4_SOURCE_ROUTE at 0 each source route. RFC 1122 sec 3.3.5: "If a host receives a
-                 *  datagram with an incomplete source route but does not forward it for some reason, the host SHOULD
-                 *  return an ICMP Destination Unreachable (code 5, Source Route Failed) message". The caller builds
-                 *  the message with IcmpIn.error. RFC 6274 sec 3.13.2.3 has no message for the drop with 0. */
-                IDEMIP_DISPATCH_DROP_SOURCE_ROUTE,
-                /**
-                 * @brief ipInUnknownProtos: no pcb kind claims the Protocol or Next Header field.
-                 *
-                 * Over IPv6 this is RFC 8200 sec 4's unrecognized Next Header, which "should discard the packet
-                 * and send an ICMP Parameter Problem message to the source of the packet, with an ICMP Code value
-                 * of 1 ('unrecognized Next Header type encountered') and the ICMP Pointer field containing the
-                 * offset of the unrecognized value within the original packet". @ref DispatchIo::err_ptr carries
-                 * that offset.
-                 */
-                IDEMIP_DISPATCH_DROP_IP_PROTO,
-                /** ipInHdrErrors: a RFC 8200 sec 4.4 Routing header carrying a non-zero Segments Left, whose
-                 *  Routing Type this library executes none of. sec 4.4: "the node must discard the packet and send
-                 *  an ICMP Parameter Problem, Code 0, message to the packet's Source Address, pointing to the
-                 *  unrecognized Routing Type." The discard is here; the message is the caller's to build through
-                 *  icmp6_in.h, the same division DROP_NO_PCB uses for Port Unreachable. */
-                IDEMIP_DISPATCH_DROP_IP6_ROUTING,
-                /** ipInHdrErrors: an RFC 8200 sec 4.2 option this node does not recognize whose two high-order
-                 *  bits are 01, 10 or 11. All three discard; 10 and 11 also owe a Parameter Problem, Code 2,
-                 *  pointing to the Option Type, which @ref DispatchIo::err_ptr names and whose own octet says
-                 *  which. 11 owes it "only if the packet's Destination Address was not a multicast address". */
-                IDEMIP_DISPATCH_DROP_IP6_OPTION,
-                /** RFC 6980 sec 5: "Nodes MUST silently ignore the following Neighbor Discovery and SEcure
-                 *  Neighbor Discovery messages if the packets carrying them include an IPv6 Fragmentation
-                 *  Header". The rule is on the presence of the header, so an atomic fragment is covered too. */
-                IDEMIP_DISPATCH_DROP_IP6_FRAG_ND,
-                IDEMIP_DISPATCH_DROP_NO_PCB,  ///< ipInDiscards: nothing is bound to the port or protocol
-                IDEMIP_DISPATCH_DROP_REASS,   ///< ipInDiscards: the reassembler had no room, or refused it
-                IDEMIP_DISPATCH_DROP_NO_DESC, ///< ipInDiscards: retention needs a descriptor and there is none
-                IDEMIP_DISPATCH_DROP_UNBOUND, ///< the borrow the path needs was never bound
+    IDEMIP_DISPATCH_DROP_IP_HEADER, ///< ipSystemStatsInHdrErrors, or InTruncatedPkts for a short frame
+    /** The destination is not this host's: ipSystemStatsInAddrErrors. Also a TCP segment to a broadcast or
+     *  multicast address (RFC 9293 sec 3.9.2.3 MUST-57), which IP delivered, and a link-layer broadcast of
+     *  a datagram to one host (RFC 1122 sec 3.3.6): ipSystemStatsInDiscards. */
+    IDEMIP_DISPATCH_DROP_IP_ADDRESS,
+    /** The source is one that RFC 1122 sec 3.2.1.3, or RFC 4291 sec 2.5.3 and sec 2.7, bars:
+     *  ipSystemStatsInHdrErrors. Also a TCP segment whose source names no peer (RFC 9293 MUST-63), which IP
+     *  delivered. */
+    IDEMIP_DISPATCH_DROP_IP_SOURCE,
+    /** ipSystemStatsInDiscards: an IPv4 source route that goes on to another host, or with
+     *  IDEMIP_ENABLE_IP4_SOURCE_ROUTE at 0 each source route. RFC 1122 sec 3.3.5: "If a host receives a
+     *  datagram with an incomplete source route but does not forward it for some reason, the host SHOULD
+     *  return an ICMP Destination Unreachable (code 5, Source Route Failed) message". The caller builds
+     *  the message with IcmpIn.error. RFC 6274 sec 3.13.2.3 has no message for the drop with 0. */
+    IDEMIP_DISPATCH_DROP_SOURCE_ROUTE,
+    /**
+     * @brief ipSystemStatsInUnknownProtos: no pcb kind claims the Protocol or Next Header field.
+     *
+     * Over IPv6 this is RFC 8200 sec 4's unrecognized Next Header, which "should discard the packet
+     * and send an ICMP Parameter Problem message to the source of the packet, with an ICMP Code value
+     * of 1 ('unrecognized Next Header type encountered') and the ICMP Pointer field containing the
+     * offset of the unrecognized value within the original packet". @ref DispatchIo::err_ptr carries
+     * that offset.
+     */
+    IDEMIP_DISPATCH_DROP_IP_PROTO,
+    /** ipSystemStatsInHdrErrors: a RFC 8200 sec 4.4 Routing header carrying a non-zero Segments Left, whose
+     *  Routing Type this library executes none of. sec 4.4: "the node must discard the packet and send
+     *  an ICMP Parameter Problem, Code 0, message to the packet's Source Address, pointing to the
+     *  unrecognized Routing Type." The discard is here; the message is the caller's to build through
+     *  icmp6_in.h, the same division DROP_NO_PCB uses for Port Unreachable. */
+    IDEMIP_DISPATCH_DROP_IP6_ROUTING,
+    /** ipSystemStatsInHdrErrors: an RFC 8200 sec 4.2 option this node does not recognize whose two high-order
+     *  bits are 01, 10 or 11. All three discard; 10 and 11 also owe a Parameter Problem, Code 2,
+     *  pointing to the Option Type, which @ref DispatchIo::err_ptr names and whose own octet says
+     *  which. 11 owes it "only if the packet's Destination Address was not a multicast address". */
+    IDEMIP_DISPATCH_DROP_IP6_OPTION,
+    /** ipSystemStatsInDiscards. RFC 6980 sec 5: "Nodes MUST silently ignore the following Neighbor Discovery and SEcure
+     *  Neighbor Discovery messages if the packets carrying them include an IPv6 Fragmentation
+     *  Header". The rule is on the presence of the header, so an atomic fragment is covered too. */
+    IDEMIP_DISPATCH_DROP_IP6_FRAG_ND,
+    IDEMIP_DISPATCH_DROP_NO_PCB,  ///< nothing is bound to the port, and IP delivered the datagram
+    IDEMIP_DISPATCH_DROP_REASS,   ///< ipSystemStatsReasmFails: the reassembler had no room, or refused it
+    IDEMIP_DISPATCH_DROP_NO_DESC, ///< ipSystemStatsReasmFails: retention needs a descriptor and there is none
+    IDEMIP_DISPATCH_DROP_UNBOUND, ///< the borrow of the path is not bound: ipSystemStatsInUnknownProtos
 
-                /** The transport or control checksum over the datagram did not check out. Kept apart from
-                 *  DROP_SHORT so a bad sum reads as a bad sum: RFC 1122 sec 4.1.3.4 requires a UDP datagram
-                 *  with a non-zero invalid checksum to be discarded silently, and RFC 2236 sec 2.3 requires an
-                 *  IGMP checksum to be "verified before processing a packet". */
-                IDEMIP_DISPATCH_DROP_CKSUM,
+    /** The transport or control checksum over the datagram did not check out. Kept apart from
+     *  DROP_SHORT so a bad sum reads as a bad sum: RFC 1122 sec 4.1.3.4 requires a UDP datagram
+     *  with a non-zero invalid checksum to be discarded silently, and RFC 2236 sec 2.3 requires an
+     *  IGMP checksum to be "verified before processing a packet". */
+    IDEMIP_DISPATCH_DROP_CKSUM,
 
-                /** TcpAo.check refused the segment, which RFC 5925 sec 7.5 has discarded silently. TcpAo keeps
-                 *  the reason and the counts. */
-                IDEMIP_DISPATCH_DROP_TCP_AO, );
+    /** TcpAo.check refused the segment, which RFC 5925 sec 7.5 has discarded silently. TcpAo keeps
+     *  the reason and the counts. */
+    IDEMIP_DISPATCH_DROP_TCP_AO, );
 
 /** @brief Which table the pcb index a delivery names belongs to. */
 EMBED_ENUM_BYTE(IdemIpDispatchPcb,
@@ -234,7 +236,7 @@ EMBED_ENUM_BYTE(IdemIpDispatchPcb,
  * a resolver, a group table or a transport still dispatches everything else, and the path that would
  * have needed it reports IDEMIP_DISPATCH_DROP_UNBOUND rather than calling through a null pointer.
  *
- * @var DispatchBindArgs::stats    the RFC 1213 counters every drop and delivery bumps
+ * @var DispatchBindArgs::stats    the counters of stats.h every drop and delivery bumps
  * @var DispatchBindArgs::netif    the interface table, for the addresses a destination test reads
  * @var DispatchBindArgs::loopif   the RFC 1122 sec 3.2.1.3 case (g) interface
  * @var DispatchBindArgs::vlan     the IEEE 802.1Q tag parser

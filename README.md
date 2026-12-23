@@ -174,6 +174,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_TCP_PERSIST`         | ON      | Zero-window probes (RFC 9293 sec 3.8.6.1) and the override timeout of the sender (sec 3.8.6.2.1)                                                                                                          |
 | `IDEMIP_ENABLE_TCP_RCV_SWS`         | ON      | Silly window syndrome avoidance in the receiver (RFC 9293 sec 3.8.6.2.2)                                                                                                                                  |
 | `IDEMIP_ENABLE_TCP_URGENT`          | ON      | The urgent mechanism of the sender (RFC 9293 sec 3.8.5)                                                                                                                                                   |
+| `IDEMIP_ENABLE_STATS_HC`            | ON      | Counters of 64 bits, the high capacity groups (RFC 4293 sec 5)                                                                                                                                            |
 | `IDEMIP_ENABLE_IP4_SOURCE_ROUTE`    | ON      | The source route options of the Internet Protocol (RFC 791 sec 3.1), with the return routes of RFC 1122 sec 3.2.1.8 and RFC 9293 sec 3.9.2.1                                                              |
 | `IDEMIP_ENABLE_IP4_FORWARD_OPTIONS` | ON      | The source routes, Record Route and Internet Timestamp of a forwarded datagram, by Requirements for IP Version 4 Routers (RFC 1812 sec 5.3.13)                                                            |
 | `IDEMIP_ENABLE_IP6_KNOWN_LOCAL`     | ON      | Prioritizing Known-Local IPv6 ULAs Through Address Selection Policy (RFC 10076 sec 3.3)                                                                                                                   |
@@ -239,8 +240,9 @@ queues, RFC 6528 initial sequence numbers, the timestamp offsets of RFC 7323 sec
 (RFC 1035) with DNS over TCP (RFC 7766) and EDNS(0) (RFC 6891).
 
 **Core.** The receive path from one frame to the pcb that owns it, the scheduler, the deadline
-list, and the management counters — RFC 1213 for IPv4, ICMPv4, TCP, UDP and the interface, RFC 2465
-and RFC 2466 for IPv6 and ICMPv6.
+list, and the management counters — Management Information Base for the Internet Protocol (IP) (RFC 4293)
+for IPv4 and IPv6, with its counters of 64 bits, RFC 1213 for ICMPv4, TCP, UDP and the interface, and
+RFC 2466 for ICMPv6.
 
 ## Footprint
 
@@ -249,9 +251,9 @@ computed them over `idemip_config.h`. It is run, never remembered. At the defaul
 (`IDEMIP_NETIF_COUNT 2`, `IDEMIP_TCP_PCBS 5`, `IDEMIP_UDP_PCBS 8`, `IDEMIP_IP6_ADDRESSES 4`):
 
 ```
-= IDEMIP_SHARED_BORROW         20328
-= IDEMIP_PER_NETIF_BORROW       4976  x 2
-  IDEMIP_TOTAL_BORROW          30280
+= IDEMIP_SHARED_BORROW         31336
+= IDEMIP_PER_NETIF_BORROW       8096  x 2
+  IDEMIP_TOTAL_BORROW          47528
 ```
 
 The driver's frame buffers are the driver's and are in no borrow, so that total does not count
@@ -264,7 +266,7 @@ it. These are preprocessor definitions rather than CMake options:
 cmake -S . -B ../build -G Ninja -DCMAKE_C_FLAGS=-DIDEMIP_TCP_PCBS=2
 ```
 
-which takes the total above to 29296. Each borrow is a formula over the counts, never a number, and
+which takes the total above to 44240. Each borrow is a formula over the counts, never a number, and
 each unit's `.c` carries `EMBED_STATIC_ASSERT(sizeof(<Unit>Ctx) <= IDEMIP_<UNIT>_CTX_BYTES)`, so a
 context that outgrows its budget fails the build naming the macro to raise.
 

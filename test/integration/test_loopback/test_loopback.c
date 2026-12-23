@@ -175,9 +175,9 @@ static const uint8_t MAC_A[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x0A
 static const uint8_t MAC_B[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x0B};
 static const uint8_t MAC_BCAST[IDEMIP_MAC_LEN] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
-#define IP_A 0xC0A80102u  // 192.168.1.2
-#define IP_B 0xC0A80103u  // 192.168.1.3
-#define IP_C 0xC0A80109u  // 192.168.1.9, a third party neither end holds
+#define IP_A 0xC0A80102u // 192.168.1.2
+#define IP_B 0xC0A80103u // 192.168.1.3
+#define IP_C 0xC0A80109u // 192.168.1.9, a third party neither end holds
 #define IP_MASK 0xFFFFFF00u
 
 #define UDP_PORT_A 4000u
@@ -291,7 +291,8 @@ static embed_bool node_send_ip4_ctx(const NodeSendIp4Args *args)
     f.src = args->n->ip;
     f.dst = args->dst_ip;
     idemip_ip4_build(args->frame + IDEMIP_ETH_HDR_LEN, &f);
-    return node_send_frame(args->n, args->frame, args->desc, args->dst_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4, IDEMIP_IPV4_HDR_LEN + args->plen);
+    return node_send_frame(args->n, args->frame, args->desc, args->dst_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4,
+                           IDEMIP_IPV4_HDR_LEN + args->plen);
 }
 
 #define node_send_ip4(...) EMBED_CALL(node_send_ip4_ctx, NodeSendIp4Args, __VA_ARGS__)
@@ -417,8 +418,7 @@ static void node_udp_in(Node *n, const uint8_t *ip, size_t len)
     {
         return;
     }
-    if (idemip_udp_cksum_present(udp) &&
-        !idemip_udp_cksum_valid(udp, udp_len, idemip_ip4_src(ip), idemip_ip4_dst(ip)))
+    if (idemip_udp_cksum_present(udp) && !idemip_udp_cksum_valid(udp, udp_len, idemip_ip4_src(ip), idemip_ip4_dst(ip)))
     {
         return;
     }
@@ -516,7 +516,8 @@ static embed_bool node_tcp_send_ctx(const NodeTcpSendArgs *args)
     }
     EMBED_CALL(proxim.read, ProximusCfg, .dst = frame + IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN,
                .at = args->n->scratch, .size = built);
-    return node_send_ip4(args->n, frame, desc, dst_mac, args->n->tcp.remote_ip, (uint8_t)IDEMIP_IP4_PROTO_TCP, 0x2000u, built);
+    return node_send_ip4(args->n, frame, desc, dst_mac, args->n->tcp.remote_ip, (uint8_t)IDEMIP_IP4_PROTO_TCP, 0x2000u,
+                         built);
 }
 
 #define node_tcp_send(...) EMBED_CALL(node_tcp_send_ctx, NodeTcpSendArgs, __VA_ARGS__)
@@ -552,7 +553,8 @@ static const uint8_t *node_rx_buf(const Node *n, uint16_t desc)
 
 // RFC 9293 sec 3.10.7.4 seventh, the segment that "begins past RCV.NXT": its octets stay in the
 // receive buffer the engine wrote them to, so the descriptor is pinned and the queue entry names it.
-static void node_tcp_hold(Node *n, uint16_t index, const uint8_t *ip, const uint8_t *seg, uint16_t desc, const TcpInIo *ti)
+static void node_tcp_hold(Node *n, uint16_t index, const uint8_t *ip, const uint8_t *seg, uint16_t desc,
+                          const TcpInIo *ti)
 {
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(n->b->tpcb);
 
@@ -867,7 +869,7 @@ static void node_deliver_ip4(Node *n, const uint8_t *ip, size_t len, uint16_t de
         node_tcp_in(n, ip, len, desc);
         return;
     default:
-        // RFC 1213 sec 6.6 ipInUnknownProtos, "locally-addressed datagrams received successfully but
+        // RFC 4293 sec 5 ipSystemStatsInUnknownProtos, "locally-addressed datagrams received successfully but
         // discarded because of an unknown or unsupported protocol". The interface counter of sec 6.4
         // is the EtherType case and is not this one.
         IDEMIP_STATS_IO(n->b->stats)->ctr_args.id = IDEMIP_STAT_IP4_IN_UNKNOWN_PROTOS;
@@ -1861,7 +1863,7 @@ void test_an_unhandled_ethertype_is_an_interface_unknown_proto(void)
     TEST_ASSERT_EQUAL_UINT32(1u, IDEMIP_STATS_IO(g_b.b->stats)->value);
 }
 
-// RFC 1213 sec 6.6 ipInUnknownProtos: "locally-addressed datagrams received successfully but
+// RFC 4293 sec 5 ipSystemStatsInUnknownProtos: "locally-addressed datagrams received successfully but
 // discarded because of an unknown or unsupported protocol", which is the IP Protocol field case and
 // is a different object from the interface one above.
 void test_an_unhandled_ip_protocol_is_an_ip_unknown_proto(void)

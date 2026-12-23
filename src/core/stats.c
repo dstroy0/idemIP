@@ -24,11 +24,21 @@ EMBED_STATIC_ASSERT((size_t)(1u << IDEMIP_STATS_IF_ENTRY_SHIFT) >=
                     "an interface entry is narrower than the RFC 1213 sec 6.4 ifEntry counters - raise "
                     "IDEMIP_STATS_IF_ENTRY_SHIFT in idemip_config.h");
 
+// One counter. Two words of 32 bits and not one of 64, because a borrow starts on IDEMIP_ALIGN, which is four octets
+// on a word of 32 bits.
+typedef struct
+{
+    uint32_t low; ///< the Counter32, or the Gauge
+#if IDEMIP_ENABLE_STATS_HC
+    uint32_t high;
+#endif
+} StatsCounter;
+
 // One interface's counters, padded to the published width so interface i sits at (i << SHIFT) and no
 // index multiplies. RFC 1213 sec 6.4: the 13 counters and gauges of ifEntry, at the id's index.
 typedef struct
 {
-    uint32_t ctr[IDEMIP_STAT_IF_COUNT];
+    StatsCounter ctr[IDEMIP_STAT_IF_COUNT];
     uint8_t pad[(1u << IDEMIP_STATS_IF_ENTRY_SHIFT) - ((size_t)IDEMIP_STAT_IF_COUNT << IDEMIP_STATS_CTR_SHIFT)];
 } StatsIfEntry;
 
@@ -47,8 +57,8 @@ IDEMIP_ASSERT_REGION(IDEMIP_STATS_OFF_CTX, sizeof(StatsCtx), IDEMIP_STATS_BORROW
 #define STATS_CTR_BYTES ((size_t)IDEMIP_STAT_COUNT << IDEMIP_STATS_CTR_SHIFT)
 #define STATS_IF_BYTES ((size_t)(IDEMIP_NETIF_COUNT) << IDEMIP_STATS_IF_ENTRY_SHIFT)
 
-// A counter is read and written as a uint32_t at (id << IDEMIP_STATS_CTR_SHIFT).
-EMBED_STATIC_ASSERT(sizeof(uint32_t) == (1u << IDEMIP_STATS_CTR_SHIFT),
+// A counter is read and written at (id << IDEMIP_STATS_CTR_SHIFT).
+EMBED_STATIC_ASSERT(sizeof(StatsCounter) == (1u << IDEMIP_STATS_CTR_SHIFT),
                     "IDEMIP_STATS_CTR_SHIFT is not the width of a counter");
 
 // Interface i sits at (i << IDEMIP_STATS_IF_ENTRY_SHIFT), so the width is a power of two.
@@ -56,13 +66,12 @@ EMBED_STATIC_ASSERT(sizeof(StatsIfEntry) == (1u << IDEMIP_STATS_IF_ENTRY_SHIFT),
                     "StatsIfEntry is not 1 << IDEMIP_STATS_IF_ENTRY_SHIFT wide - pad it, or raise the shift in "
                     "idemip_config.h");
 
-// The six field sets, each from the MIB that defines it: 17 in RFC 1213's IP group (sec 6.6) and 26
-// in its ICMP group (sec 6.7), both IPv4; 20 in RFC 2465's ipv6IfStatsEntry and 34 in RFC 2466's
-// ipv6IfIcmpEntry; then 10 in RFC 1213's TCP group (sec 6.8) and 4 in its UDP group (sec 6.9), which
-// both versions share. The two IPv6 sets are not the IPv4 sets over again, so this is a sum and not
-// a product.
-EMBED_STATIC_ASSERT((size_t)IDEMIP_STAT_COUNT == 17u + 26u + 20u + 34u + 10u + 4u,
-                    "the counter ids are not the RFC 1213, RFC 2465 and RFC 2466 group field sets");
+// The six field sets, each from the MIB that defines it: 29 in RFC 4293's ipSystemStatsEntry for IPv4, with the
+// ipRoutingDiscards of RFC 1213 sec 6.6, and 27 for IPv6. RFC 1213 has 26 in its ICMP group (sec 6.7), and RFC 2466 has
+// 34 in ipv6IfIcmpEntry. Both versions share the 10 of RFC 1213's TCP group (sec 6.8) and the 4 of its UDP group
+// (sec 6.9).
+EMBED_STATIC_ASSERT((size_t)IDEMIP_STAT_COUNT == 30u + 26u + 27u + 34u + 10u + 4u,
+                    "the counter ids are not the RFC 4293, RFC 1213 and RFC 2466 group field sets");
 EMBED_STATIC_ASSERT((size_t)IDEMIP_STAT_IF_COUNT == 13u,
                     "the interface ids are not the RFC 1213 sec 6.4 ifEntry counters");
 
@@ -79,7 +88,7 @@ EMBED_STATIC_ASSERT(
 // The regions, at their offsets in the caller's borrow.
 #define STATS_IO(w) IDEMIP_STATS_IO(w)
 #define STATS_CTX(w) ((StatsCtx *)(void *)((w) + IDEMIP_STATS_OFF_CTX))
-#define STATS_CTR(w) ((uint32_t *)(void *)((w) + IDEMIP_STATS_OFF_CTR))
+#define STATS_CTR(w) ((StatsCounter *)(void *)((w) + IDEMIP_STATS_OFF_CTR))
 #define STATS_IF_AT(w, i)                                                                                              \
     ((StatsIfEntry *)(void *)((w) + IDEMIP_STATS_OFF_IF + ((size_t)(i) << IDEMIP_STATS_IF_ENTRY_SHIFT)))
 
@@ -102,15 +111,37 @@ static embed_bool stats_if_is_gauge(IdemIpStatsIfCounter id)
 // --- the counter a call names ----------------------------------------------
 
 // The group counter at (id << IDEMIP_STATS_CTR_SHIFT) in the counter block.
-static uint32_t *stats_group_at(uint8_t *work, IdemIpStatsCounter id)
+static StatsCounter *stats_group_at(uint8_t *work, IdemIpStatsCounter id)
 {
     return &STATS_CTR(work)[id];
 }
 
 // The ifEntry counter the id names, in the row at (netif << IDEMIP_STATS_IF_ENTRY_SHIFT).
-static uint32_t *stats_if_at(uint8_t *work, uint8_t netif, IdemIpStatsIfCounter id)
+static StatsCounter *stats_if_at(uint8_t *work, uint8_t netif, IdemIpStatsIfCounter id)
 {
     return &STATS_IF_AT(work, netif)->ctr[id];
+}
+
+// Add to a Counter. The low half wraps at 2^32-1 by RFC 2578 sec 7.1.6, and a Counter64 takes the carry.
+static void stats_add(StatsCounter *ctr, uint32_t value)
+{
+    ctr->low += value;
+#if IDEMIP_ENABLE_STATS_HC
+    if (ctr->low < value)
+    {
+        ctr->high++;
+    }
+#endif
+}
+
+// Report a counter in the operand block.
+static void stats_report(StatsIo *io, const StatsCounter *ctr)
+{
+    io->value = ctr->low;
+#if IDEMIP_ENABLE_STATS_HC
+    io->value_high = ctr->high;
+#endif
+    io->status = IDEMIP_OK;
 }
 
 // --- the entries -----------------------------------------------------------
@@ -129,11 +160,12 @@ void idemip_stats_clear(uint8_t *work)
     ctx->magic = STATS_MAGIC;
     StatsIo *io = STATS_IO(work);
     io->value = 0;
+    io->value_high = 0;
     io->status = IDEMIP_OK;
 }
 
 // Adds ctr_args.value to a group Counter. RFC 1155 sec 3.2.3.3: a Counter increases monotonically to
-// 2^32-1, then wraps and increases again from zero, which is the uint32_t sum. A Gauge id is refused,
+// 2^32-1, then wraps and increases again from zero. A Gauge id is refused,
 // sec 3.2.3.4 letting a Gauge fall, so it is written by set instead.
 //
 // Every refusal is ERR and none is BUSY: an uncleared borrow, an id past the block, and a Gauge id
@@ -151,13 +183,12 @@ void idemip_stats_bump(uint8_t *work)
     {
         return;
     }
-    uint32_t *ctr = stats_group_at(work, io->ctr_args.id);
-    *ctr = (*ctr + io->ctr_args.value);
+    stats_add(stats_group_at(work, io->ctr_args.id), io->ctr_args.value);
     io->status = IDEMIP_OK;
 }
 
 // Assigns ctr_args.value to a group Gauge. RFC 1155 sec 3.2.3.4: a Gauge rises and falls and latches
-// at 2^32-1, which a uint32_t store cannot pass. A Counter id is refused, sec 3.2.3.3 having it
+// at 2^32-1, which a store of 32 bits cannot pass. A Counter id is refused, sec 3.2.3.3 having it
 // increase monotonically, so it is reached by bump instead.
 void idemip_stats_set(uint8_t *work)
 {
@@ -172,7 +203,7 @@ void idemip_stats_set(uint8_t *work)
     {
         return;
     }
-    *stats_group_at(work, io->ctr_args.id) = io->ctr_args.value;
+    stats_group_at(work, io->ctr_args.id)->low = io->ctr_args.value;
     io->status = IDEMIP_OK;
 }
 
@@ -187,17 +218,17 @@ void idemip_stats_read(uint8_t *work)
     StatsIo *io = STATS_IO(work);
     io->status = IDEMIP_ERR;
     io->value = 0;
+    io->value_high = 0;
     const StatsCtx *ctx = STATS_CTX(work);
     if (ctx->magic != STATS_MAGIC || io->ctr_args.id >= IDEMIP_STAT_COUNT)
     {
         return;
     }
-    io->value = *stats_group_at(work, io->ctr_args.id);
-    io->status = IDEMIP_OK;
+    stats_report(io, stats_group_at(work, io->ctr_args.id));
 }
 
 // Adds if_args.value to one interface's ifEntry Counter, RFC 1213 sec 6.4. RFC 1155 sec 3.2.3.3
-// wraps it at 2^32-1, which is the uint32_t sum. ifSpeed and ifOutQLen are refused, being Gauges.
+// wraps it at 2^32-1. ifSpeed and ifOutQLen are refused, being Gauges.
 void idemip_stats_if_bump(uint8_t *work)
 {
     if (!work)
@@ -212,13 +243,12 @@ void idemip_stats_if_bump(uint8_t *work)
     {
         return;
     }
-    uint32_t *ctr = stats_if_at(work, io->if_args.netif, io->if_args.id);
-    *ctr = (*ctr + io->if_args.value);
+    stats_add(stats_if_at(work, io->if_args.netif, io->if_args.id), io->if_args.value);
     io->status = IDEMIP_OK;
 }
 
 // Assigns if_args.value to one interface's ifSpeed or ifOutQLen, the RFC 1213 sec 6.4 Gauges. RFC 1155
-// sec 3.2.3.4 latches a Gauge at 2^32-1, which a uint32_t store cannot pass. A Counter id is refused.
+// sec 3.2.3.4 latches a Gauge at 2^32-1, which a store of 32 bits cannot pass. A Counter id is refused.
 void idemip_stats_if_set(uint8_t *work)
 {
     if (!work)
@@ -233,7 +263,7 @@ void idemip_stats_if_set(uint8_t *work)
     {
         return;
     }
-    *stats_if_at(work, io->if_args.netif, io->if_args.id) = io->if_args.value;
+    stats_if_at(work, io->if_args.netif, io->if_args.id)->low = io->if_args.value;
     io->status = IDEMIP_OK;
 }
 
@@ -247,13 +277,13 @@ void idemip_stats_if_read(uint8_t *work)
     StatsIo *io = STATS_IO(work);
     io->status = IDEMIP_ERR;
     io->value = 0;
+    io->value_high = 0;
     const StatsCtx *ctx = STATS_CTX(work);
     if (ctx->magic != STATS_MAGIC || io->if_args.netif >= IDEMIP_NETIF_COUNT || io->if_args.id >= IDEMIP_STAT_IF_COUNT)
     {
         return;
     }
-    io->value = *stats_if_at(work, io->if_args.netif, io->if_args.id);
-    io->status = IDEMIP_OK;
+    stats_report(io, stats_if_at(work, io->if_args.netif, io->if_args.id));
 }
 
 EMBED_END_DECLS

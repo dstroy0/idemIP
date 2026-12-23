@@ -345,7 +345,7 @@ static void open_tick(uint8_t *w, uint32_t now_ms)
 // One IPv4 datagram into receive buffer @p slot, and its length. RFC 3692: "For the purposes of
 // experimentation and testing, IANA has assigned the two values 253 and 254 for this purpose", so
 // nothing here claims protocol 253 and the receive path is visible
-// through RFC 1213 ipInUnknownProtos without any transport binding.
+// through RFC 4293 ipSystemStatsInUnknownProtos without any transport binding.
 #define TICK_TEST_PROTO 253u
 #define TICK_TEST_DATA 8u
 // RFC 1122 sec 3.3.2: "The reassembly timeout value SHOULD be a fixed value, not set from the
@@ -758,7 +758,7 @@ void test_a_frame_is_dispatched_and_its_descriptor_returned(void)
     TEST_ASSERT_EQUAL_UINT16(1u, IDEMIP_TICK_IO(work_a)->frames);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_TICK_IO(work_a)->netif);
 
-    // The receive path saw it: nothing claims the protocol, so ipInUnknownProtos counts it.
+    // The receive path saw it: nothing claims the protocol, so ipSystemStatsInUnknownProtos counts it.
     IDEMIP_STATS_IO(stats_mem)->ctr_args.id = IDEMIP_STAT_IP4_IN_UNKNOWN_PROTOS;
     Stats.read(stats_mem);
     TEST_ASSERT_EQUAL_UINT32(1u, IDEMIP_STATS_IO(stats_mem)->value);
@@ -851,7 +851,7 @@ void test_an_expired_datagram_returns_every_descriptor_it_pinned(void)
                                   "the timed-out row was never freed");
 }
 
-// The table holds IDEMIP_IP4_REASS_DATAGRAMS datagrams at once, and RFC 1213 ipReasmFails is "the
+// The table holds IDEMIP_IP4_REASS_DATAGRAMS datagrams at once, and RFC 4293 ipSystemStatsReasmFails is "the
 // number of failures detected by the IP re-assembly algorithm (for whatever reason: timed out, errors,
 // etc)", which a refusal for want of a row is. The fragment that meets a full table has to give its
 // descriptor back: a pin held for a row that does not exist is a buffer the ring never sees again, and

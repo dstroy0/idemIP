@@ -49,7 +49,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 
 ## The documents
 
-197 documents.
+198 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -138,6 +138,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [4191](rfc4191.txt) | Default Router Preferences and More-Specific Routes |
 | [4193](rfc4193.txt) | Unique Local IPv6 Unicast Addresses |
 | [4291](rfc4291.txt) | IP Version 6 Addressing Architecture |
+| [4293](rfc4293.txt) | Management Information Base for the Internet Protocol (IP) |
 | [4302](rfc4302.txt) | IP Authentication Header |
 | [4303](rfc4303.txt) | IP Encapsulating Security Payload (ESP) |
 | [4311](rfc4311.txt) | IPv6 Host-to-Router Load Sharing |

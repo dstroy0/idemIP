@@ -488,9 +488,33 @@ static size_t build_ip6(uint8_t *f, size_t off, uint8_t next_hdr, const uint8_t 
 #define DISPATCH_TEST_RAND 0x5A5A0000u
 static uint32_t g_rand = DISPATCH_TEST_RAND;
 
+// The datagrams of one IP version that reached an end in dispatch, by the ends of stats.h.
+static uint32_t ended(uint8_t ip_version)
+{
+    static const IdemIpStatsCounter ends[][2] = {
+        {IDEMIP_STAT_IP4_IN_HDR_ERRORS, IDEMIP_STAT_IP6_IN_HDR_ERRORS},
+        {IDEMIP_STAT_IP4_IN_TRUNCATED_PKTS, IDEMIP_STAT_IP6_IN_TRUNCATED_PKTS},
+        {IDEMIP_STAT_IP4_IN_ADDR_ERRORS, IDEMIP_STAT_IP6_IN_ADDR_ERRORS},
+        {IDEMIP_STAT_IP4_IN_DISCARDS, IDEMIP_STAT_IP6_IN_DISCARDS},
+        {IDEMIP_STAT_IP4_IN_UNKNOWN_PROTOS, IDEMIP_STAT_IP6_IN_UNKNOWN_PROTOS},
+        {IDEMIP_STAT_IP4_IN_DELIVERS, IDEMIP_STAT_IP6_IN_DELIVERS},
+        {IDEMIP_STAT_IP4_REASM_REQDS, IDEMIP_STAT_IP6_REASM_REQDS},
+    };
+    uint32_t sum = 0u;
+    for (size_t i = 0u; i < sizeof ends / sizeof ends[0]; i++)
+    {
+        sum += ctr(ends[i][(ip_version == 6u) ? 1u : 0u]);
+    }
+    return sum;
+}
+
+// Give one frame to dispatch. RFC 4293 sec 3.2.3 has a Case diagram, where each datagram leaves at one place. So each
+// frame of this suite reaches one end, or goes to the caller to forward. A BUSY frame comes again.
 static void input(uint8_t *w, size_t len, uint8_t netif, uint16_t desc)
 {
     DispatchIo *io = IDEMIP_DISPATCH_IO(w);
+    const uint32_t open4 = ctr(IDEMIP_STAT_IP4_IN_RECEIVES) - ended(4u);
+    const uint32_t open6 = ctr(IDEMIP_STAT_IP6_IN_RECEIVES) - ended(6u);
     io->input_args.frame = g_frame;
     io->input_args.len = len;
     io->input_args.out = g_out;
@@ -500,6 +524,16 @@ static void input(uint8_t *w, size_t len, uint8_t netif, uint16_t desc)
     io->input_args.desc = desc;
     io->input_args.netif = netif;
     Dispatch.input(w);
+    if (io->status != IDEMIP_BUSY && ctr(IDEMIP_STAT_IP4_IN_RECEIVES) != 0xFFFFFFFFu)
+    {
+        const uint32_t forward = ((io->act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u) ? 1u : 0u;
+        const uint32_t still4 = ctr(IDEMIP_STAT_IP4_IN_RECEIVES) - ended(4u) - open4;
+        const uint32_t still6 = ctr(IDEMIP_STAT_IP6_IN_RECEIVES) - ended(6u) - open6;
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE((io->ip_version == 4u) ? forward : 0u, still4,
+                                         "an IPv4 datagram did not reach one end");
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE((io->ip_version == 6u) ? forward : 0u, still6,
+                                         "an IPv6 datagram did not reach one end");
+    }
 }
 
 void setUp(void)
@@ -933,7 +967,79 @@ void test_the_directed_broadcast_of_our_subnet_is_local(void)
     TEST_ASSERT_FALSE_MESSAGE(ia->is_broadcast, "a host address on the subnet is not its broadcast");
 }
 
-// A class D group this node never joined is not this host's, and RFC 1213 ipInAddrErrors counts it.
+// RFC 4293 sec 5: the count of IPv4 octets. The Total Length of a good header gives them, because RFC 894 pads a short
+// frame and has no padding in that length. A multicast and a broadcast datagram count apart, for a group that this host
+// never joined also. An IPv4 frame with too few octets for its datagram is truncated, and one with a bad header is not.
+void test_ipv4_octets_groups_and_truncation_count_as_rfc_4293_has_them(void)
+{
+    static const struct
+    {
+        uint32_t dst;
+        uint32_t mcast;
+        uint32_t bcast;
+    } rows[] = {{LOCAL_IP4, 0u, 0u}, {0xE0000105u, 1u, 0u}, {0xFFFFFFFFu, 0u, 1u}, {0xC00002FFu, 0u, 1u}};
+    const size_t ip = IDEMIP_ETH_HDR_LEN;
+    uint32_t octets = 0u;
+    uint32_t mcast = 0u;
+    uint32_t bcast = 0u;
+    size_t end = 0u;
+    for (size_t row = 0u; row < sizeof rows / sizeof rows[0]; row++)
+    {
+        const size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        end = build_ip4_echo(g_frame, off, REMOTE_IP4, rows[row].dst);
+        const uint32_t total = idemip_ip4_total_len(g_frame + ip);
+        input(work_a, end + 6u, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        octets += total;
+        mcast += rows[row].mcast;
+        bcast += rows[row].bcast;
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(octets, ctr(IDEMIP_STAT_IP4_IN_OCTETS), "the padding of the frame counted");
+        TEST_ASSERT_EQUAL_UINT32(mcast, ctr(IDEMIP_STAT_IP4_IN_MCAST_PKTS));
+        TEST_ASSERT_EQUAL_UINT32(mcast * total, ctr(IDEMIP_STAT_IP4_IN_MCAST_OCTETS));
+        TEST_ASSERT_EQUAL_UINT32(bcast, ctr(IDEMIP_STAT_IP4_IN_BCAST_PKTS));
+    }
+
+    // The frame stops one octet before the end of the datagram, then inside the header.
+    const size_t cut[] = {end - 1u, ip + IDEMIP_IPV4_HDR_LEN - 1u};
+    for (size_t i = 0u; i < 2u; i++)
+    {
+        input(work_a, cut[i], 0u, IDEMIP_DISPATCH_DESC_NONE);
+        octets += (uint32_t)(cut[i] - ip);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_DISPATCH_IO(work_a)->drop);
+        TEST_ASSERT_EQUAL_UINT32((uint32_t)i + 1u, ctr(IDEMIP_STAT_IP4_IN_TRUNCATED_PKTS));
+        TEST_ASSERT_EQUAL_UINT32(octets, ctr(IDEMIP_STAT_IP4_IN_OCTETS));
+    }
+    // A header of 60 octets in a frame with 20 of them.
+    g_frame[ip] = 0x4Fu;
+    input(work_a, ip + IDEMIP_IPV4_HDR_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_UINT32(3u, ctr(IDEMIP_STAT_IP4_IN_TRUNCATED_PKTS));
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP4_IN_HDR_ERRORS));
+
+    // A Version of 5, an IHL of 4, a Total Length below the header, and a bad checksum on a cut datagram.
+    static const uint8_t first[] = {0x55u, 0x44u, 0x45u, 0x45u};
+    for (size_t i = 0u; i < sizeof first; i++)
+    {
+        const size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
+        g_frame[ip] = first[i];
+        if (i == 2u)
+        {
+            idemip_ip4_set_total_len(g_frame + ip, 10u);
+        }
+        if (i != 3u)
+        {
+            idemip_ip4_recksum(g_frame + ip);
+        }
+        else
+        {
+            g_frame[ip + 8u] ^= 0xFFu;
+        }
+        input(work_a, (i == 3u) ? (end - 1u) : end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        TEST_ASSERT_EQUAL_UINT32((uint32_t)i + 1u, ctr(IDEMIP_STAT_IP4_IN_HDR_ERRORS));
+        TEST_ASSERT_EQUAL_UINT32(3u, ctr(IDEMIP_STAT_IP4_IN_TRUNCATED_PKTS));
+    }
+}
+
+// A class D group this node never joined is not this host's, and RFC 4293 ipSystemStatsInAddrErrors counts it.
 void test_a_group_we_never_joined_is_an_address_error(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
@@ -1452,7 +1558,7 @@ void test_an_igmp_message_longer_than_eight_octets_sums_over_the_whole_payload(v
 }
 
 // RFC 2236 sec 2.1: "Unrecognized message types should be silently ignored." The IP Protocol field
-// was 2, which this build supports, so RFC 1213 ipInUnknownProtos, "discarded because of an unknown
+// was 2, which this build supports, so RFC 4293 ipSystemStatsInUnknownProtos, "discarded because of an unknown
 // or unsupported protocol", names a different event and must not move.
 void test_an_unrecognized_igmp_type_is_silently_ignored(void)
 {
@@ -1473,7 +1579,7 @@ void test_an_unrecognized_igmp_type_is_silently_ignored(void)
                                  "an unrecognized Type reaches no module");
     }
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(unknown, ctr(IDEMIP_STAT_IP4_IN_UNKNOWN_PROTOS),
-                                     "IP protocol 2 is supported, so ipInUnknownProtos must not move");
+                                     "IP protocol 2 is supported, so ipSystemStatsInUnknownProtos must not move");
 }
 
 // RFC 2236 sec 3: "If the host receives another host's Report (version 1 or 2) while it has a timer
@@ -1826,8 +1932,7 @@ void test_each_icmp_error_type_counts_itself_by_type(void)
 
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_ICMP4_IN_MSGS), rows[r].name);
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(rows[r].id), rows[r].name);
-        TEST_ASSERT_EQUAL_UINT32_MESSAGE(rows[r].type == (uint8_t)IDEMIP_ICMP_SOURCE_QUENCH ? 1u : 0u,
-                                         ctr(IDEMIP_STAT_IP4_IN_DISCARDS), rows[r].name);
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_IP4_IN_DELIVERS), rows[r].name);
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_ICMP4_IN_ERRORS), rows[r].name);
     }
 }
@@ -1879,7 +1984,7 @@ void test_a_timestamp_is_discarded_without_counting_as_an_error(void)
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(rows[r].id), rows[r].name);
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_ICMP4_IN_ERRORS),
                                          "a Type this build declines to implement is not an ICMP error");
-        TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_IP4_IN_DISCARDS), rows[r].name);
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_IP4_IN_DELIVERS), rows[r].name);
     }
 }
 
@@ -1994,7 +2099,7 @@ void test_an_icmp_message_too_short_for_its_type_is_an_error(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_SHORT, IDEMIP_DISPATCH_IO(work_a)->drop);
 }
 
-// A protocol nothing here claims and no raw binding takes: ipInUnknownProtos.
+// A protocol nothing here claims and no raw binding takes: ipSystemStatsInUnknownProtos.
 void test_an_unclaimed_ip_protocol_counts_unknown_protos(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
@@ -2006,7 +2111,7 @@ void test_an_unclaimed_ip_protocol_counts_unknown_protos(void)
 }
 
 #if IDEMIP_ENABLE_IPV6
-// The IPv6 twin, on RFC 2465 ipv6IfStatsInUnknownProtos: "The number of locally-addressed datagrams
+// The IPv6 twin, on RFC 4293 ipSystemStatsInUnknownProtos: "The number of locally-addressed datagrams
 // received successfully but discarded because of an unknown or unsupported protocol." One site
 // answers for both families, and only the IPv4 half was ever named, so nothing said which it reached.
 void test_an_unclaimed_ipv6_next_header_counts_unknown_protos(void)
@@ -2316,10 +2421,10 @@ void test_a_fragment_the_reassembler_kept_pins_its_descriptor(void)
 }
 
 // RFC 791 sec 3.2 step (10) fixes TDL from the last fragment, so a later fragment claiming to end
-// past it contradicts one already held and the reassembler refuses it. RFC 1213 ipInDiscards: "Note
+// past it contradicts one already held and the reassembler refuses it. RFC 4293 ipSystemStatsInDiscards: "Note
 // that this counter does not include any datagrams discarded while awaiting re-assembly", and
-// ipReasmFails is "The number of failures detected by the IP re-assembly algorithm (for whatever
-// reason: timed out, errors, etc)". A refusal is that failure, and is not an ipInDiscards.
+// ipSystemStatsReasmFails is "The number of failures detected by the IP re-assembly algorithm (for whatever
+// reason: timed out, errors, etc)". A refusal is that failure, and is not an ipSystemStatsInDiscards.
 void test_a_fragment_the_reassembler_refuses_counts_a_reassembly_failure(void)
 {
     // The last fragment first, one unit in, which fixes the datagram's end at 16.
@@ -2340,7 +2445,7 @@ void test_a_fragment_the_reassembler_refuses_counts_a_reassembly_failure(void)
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_IP4_REASM_FAILS),
                                      "a refusal is a failure the re-assembly algorithm detected");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_IP4_IN_DISCARDS),
-                                     "ipInDiscards excludes datagrams discarded while awaiting re-assembly");
+                                     "ipSystemStatsInDiscards excludes datagrams discarded while awaiting re-assembly");
 }
 
 // RFC 815 sec 3 step 8: the fragment carrying MF clear fixes where the datagram ends, and with the
@@ -2467,9 +2572,9 @@ void test_a_fragmented_echo_request_is_not_ignored(void)
 // header." The same section says of the whole chain, "IPv6 nodes must accept and attempt to process
 // extension headers in any order and occurring any number of times in the same packet, except for the
 // Hop-by-Hop Options header, which is restricted to appear immediately after an IPv6 header only",
-// and a second one is a chain no walk can step. That is a fault in the header, which RFC 2465
-// ipv6IfStatsInHdrErrors counts: "The number of input datagrams discarded due to errors in their IPv6
-// headers."
+// and a second one is a chain no walk can step. That is a fault in the header, which RFC 4293
+// ipSystemStatsInHdrErrors counts: "The number of input IP datagrams discarded due to errors in their IP
+// headers".
 void test_a_second_hop_by_hop_header_is_a_header_error(void)
 {
     const size_t hop1 = IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN;
@@ -2687,9 +2792,9 @@ void test_an_icmpv6_message_of_unknown_type_is_discarded(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(work_a)->drop,
                                   "a message whose checksum holds is not a checksum error");
     TEST_ASSERT_FALSE_MESSAGE(ic->bad_len, "an unknown type is not a bad length");
-    // RFC 2465 ipv6IfStatsInDiscards, the IPv6 half of a pair where only the IPv4 one was named.
-    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_DISCARDS));
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_IP4_IN_DISCARDS),
+    // IP gave the message to ICMPv6, which RFC 4293 sec 5 counts as a delivery. The drop is the one of ICMPv6.
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_DELIVERS));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_IP4_IN_DELIVERS),
                                      "an IPv6 packet was counted against the IPv4 counter");
 }
 
@@ -2800,7 +2905,7 @@ void test_an_icmpv6_message_whose_checksum_does_not_hold_is_an_error(void)
                               "a message that failed its checksum was answered");
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_CKSUM, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_ICMP6_IN_ERRORS));
-    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_DISCARDS));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_DELIVERS));
     TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_ICMP6_OUT_ECHO_REPLIES), "a message not read drew a reply");
 }
@@ -3047,12 +3152,10 @@ void test_a_multicast_packet_in_a_unicast_frame_is_not_dropped(void)
     TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP6_IN_ADDR_ERRORS));
 }
 
-// RFC 8200 sec 3's Payload Length reaching past the octets that arrived is RFC 2465's
-// ipv6IfStatsInTruncatedPkts, "discarded because datagram frame didn't carry enough data", and not
-// ipv6IfStatsInHdrErrors, whose list is "version number mismatch, other format errors, hop count
-// exceeded, errors discovered in processing their IPv6 options". The header here is well formed and
-// says so; what is missing is the payload it names. RFC 1213 has no such counter, which is why the
-// IPv4 twin of this case reads ipInHdrErrors and this one does not.
+// RFC 8200 sec 3's Payload Length reaching past the octets that arrived is RFC 4293's
+// ipSystemStatsInTruncatedPkts, "discarded because the datagram frame didn't carry enough data", and not
+// ipSystemStatsInHdrErrors, whose list is "version number mismatch, other format errors, hop count
+// exceeded". The header here has no fault, and the payload that it names is missing.
 void test_an_ipv6_payload_length_past_the_frame_is_a_truncated_packet(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
@@ -3064,13 +3167,34 @@ void test_an_ipv6_payload_length_past_the_frame_is_a_truncated_packet(void)
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_IP6_IN_TRUNCATED_PKTS),
-                                     "ipv6IfStatsInTruncatedPkts counted nothing");
+                                     "ipSystemStatsInTruncatedPkts counted nothing");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_IP6_IN_HDR_ERRORS),
                                      "a truncated frame was counted as a header error");
 }
 
+// RFC 4293 sec 5, the same octets for IPv6. A frame with too few of them counts what came.
+void test_ipv6_octets_count_as_rfc_4293_has_them(void)
+{
+    const size_t ip = IDEMIP_ETH_HDR_LEN;
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    size_t end = build_ip6_echo6(g_frame, off, IDEMIP_ICMP6_ECHO_REQUEST);
+    const uint32_t total = (uint32_t)(end - ip);
+    input(work_a, end + 6u, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_UINT32(total, ctr(IDEMIP_STAT_IP6_IN_OCTETS));
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP6_IN_MCAST_OCTETS));
+
+    input(work_a, end - 1u, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_UINT32((2u * total) - 1u, ctr(IDEMIP_STAT_IP6_IN_OCTETS));
+    input(work_a, ip + 5u, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_UINT32((2u * total) + 4u, ctr(IDEMIP_STAT_IP6_IN_OCTETS));
+
+    g_frame[ip + IDEMIP_IP6_OFF_DST] = 0xFFu;
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_UINT32(total, ctr(IDEMIP_STAT_IP6_IN_MCAST_OCTETS));
+}
+
 // The other half of the same split. A Version that is not 6 is the first entry on
-// ipv6IfStatsInHdrErrors' own list, and the frame carrying it is long enough to hold the header it
+// ipSystemStatsInHdrErrors' own list, and the frame carrying it is long enough to hold the header it
 // misstates, so nothing here was truncated.
 void test_an_ipv6_version_that_is_not_six_is_a_header_error(void)
 {
@@ -3082,7 +3206,8 @@ void test_an_ipv6_version_that_is_not_six_is_a_header_error(void)
     g_frame[ip] = (uint8_t)((g_frame[ip] & 0x0Fu) | 0x40u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_DISPATCH_IO(work_a)->drop);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_IP6_IN_HDR_ERRORS), "ipv6IfStatsInHdrErrors counted nothing");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_IP6_IN_HDR_ERRORS),
+                                     "ipSystemStatsInHdrErrors counted nothing");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_IP6_IN_TRUNCATED_PKTS),
                                      "a malformed header was counted as a truncated frame");
 }
@@ -3096,14 +3221,13 @@ void test_a_frame_too_short_for_the_ipv6_header_is_a_truncated_packet(void)
     input(work_a, off + (size_t)IDEMIP_IPV6_HDR_LEN - 1u, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_IP6_IN_TRUNCATED_PKTS),
-                                     "ipv6IfStatsInTruncatedPkts counted nothing");
+                                     "ipSystemStatsInTruncatedPkts counted nothing");
     TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP6_IN_HDR_ERRORS));
 }
 
-// RFC 2465's ipv6IfStatsInMcastPkts, "the number of multicast packets received by the interface",
-// which RFC 1213 has no counter for on either side. What it counts is arrival and not acceptance: a
-// packet to a group this node never joined is still one the interface received, and it is counted
-// before the destination decides anything. A unicast packet is not counted by it at all.
+// RFC 4293 sec 5 has ipSystemStatsInMcastPkts as "The number of IP multicast datagrams received." What it counts is
+// arrival and not acceptance: a packet to a group this node never joined is still one the interface received, and it is
+// counted before the destination decides anything. A unicast packet is not counted by it at all.
 void test_a_multicast_destination_counts_an_ipv6_multicast_arrival(void)
 {
     static const uint8_t unjoined[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x42};
@@ -3114,7 +3238,7 @@ void test_a_multicast_destination_counts_an_ipv6_multicast_arrival(void)
     seal_udp6(g_frame, off, g_remote_ip6, unjoined);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_IP6_IN_MCAST_PKTS),
-                                     "ipv6IfStatsInMcastPkts counted nothing for a group not joined");
+                                     "ipSystemStatsInMcastPkts counted nothing for a group not joined");
 
     off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, IDEMIP_UDP_HDR_LEN);
@@ -3123,7 +3247,7 @@ void test_a_multicast_destination_counts_an_ipv6_multicast_arrival(void)
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_IP6_IN_MCAST_PKTS),
                                      "a unicast destination was counted as a multicast arrival");
-    // Both arrived, so ipv6IfStatsInReceives took both either way.
+    // Both arrived, so ipSystemStatsInReceives took both either way.
     TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_IP6_IN_RECEIVES));
 }
 
@@ -3359,7 +3483,7 @@ void test_an_mld_query_without_hop_limit_1_or_a_router_alert_is_dropped(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_DISPATCH_IO(work_a)->drop,
                                   "a Query with a Hop Limit of 2 was taken");
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_ICMP6_IN_ERRORS));
-    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_DISCARDS));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_DELIVERS));
 
     // The Router Alert becomes a PadN of the same four octets, so the header holds no option at all.
     end = build_mld_query(IDEMIP_ICMP6_MLD_MSG_LEN, 0u);
@@ -3655,7 +3779,7 @@ void test_a_neighbor_solicitation_without_its_target_address_is_discarded(void)
     // length either way.
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_ICMP6_IN_MSGS));
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_ICMP6_IN_ERRORS));
-    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_DISCARDS));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_DELIVERS));
 }
 
 // The same rule on the path that does reach icmp6_in: an Echo Request stopping before its Sequence
@@ -3839,11 +3963,9 @@ void test_a_multicast_group_this_node_never_joined_is_not_local(void)
     seal_icmp6(g_frame, msg, IDEMIP_ICMP6_MLD_MSG_LEN, g_remote_ip6, other);
     input(work_a, msg + IDEMIP_ICMP6_MLD_MSG_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
-    // RFC 2465 ipv6IfStatsInAddrErrors: "The number of input datagrams discarded because the IPv6
-    // address in their IPv6 header's destination field was not a valid address to be received at
-    // this entity ... For entities which are not IPv6 routers and therefore do not forward
-    // datagrams, this counter includes datagrams discarded because the destination address was not
-    // a local address." A group the node never joined is that, and the IPv4 twin,
+    // RFC 4293 ipSystemStatsInAddrErrors: "The number of input IP datagrams discarded because the IP
+    // address in their IP header's destination field was not a valid address to be received at
+    // this entity." A group the node never joined is that, and the IPv4 twin,
     // test_a_group_we_never_joined_is_an_address_error, already reads this way.
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_ADDR_ERRORS));
@@ -3852,7 +3974,7 @@ void test_a_multicast_group_this_node_never_joined_is_not_local(void)
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u);
 }
 
-// A non-local UNICAST destination is the other outcome and stays what it was: RFC 2465's sentence is
+// A non-local UNICAST destination is the other outcome and stays what it was: RFC 4293's sentence is
 // about an address "not a valid address to be received at this entity", and a unicast address of
 // some other node is a valid address, elsewhere. The IPv4 twin forwards it the same way.
 void test_a_unicast_address_that_is_not_ours_is_still_forwarded(void)
@@ -4034,15 +4156,15 @@ void test_an_ipv6_fragment_with_no_descriptor_is_discarded(void)
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_PINNED) == 0u);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_REASM_REQDS));
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_REASM_FAILS));
-    // RFC 2465 ipv6IfStatsInDiscards: "Note that this counter does not include any datagrams
-    // discarded while awaiting re-assembly." This one was, so ipv6IfStatsReasmFails holds it alone.
+    // RFC 4293 ipSystemStatsInDiscards: "Note that this counter does not include any datagrams
+    // discarded while awaiting re-assembly." This one was, so ipSystemStatsReasmFails holds it alone.
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_IP6_IN_DISCARDS),
-                                     "ipv6IfStatsInDiscards excludes datagrams discarded awaiting re-assembly");
+                                     "ipSystemStatsInDiscards excludes datagrams discarded awaiting re-assembly");
 }
 
 // The IPv6 twin of test_a_fragment_the_reassembler_refuses_counts_a_reassembly_failure. RFC 8200
 // sec 4.5 ends a datagram at the fragment carrying M clear, so one reaching past that end is the
-// same contradiction, and RFC 2465 puts the refusal in ipv6IfStatsReasmFails, not InDiscards.
+// same contradiction, and RFC 4293 puts the refusal in ipSystemStatsReasmFails, not InDiscards.
 void test_an_ipv6_fragment_the_reassembler_refuses_counts_a_reassembly_failure(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
@@ -4062,7 +4184,7 @@ void test_an_ipv6_fragment_the_reassembler_refuses_counts_a_reassembly_failure(v
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, ctr(IDEMIP_STAT_IP6_REASM_FAILS),
                                      "a refusal is a failure the re-assembly algorithm detected");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_IP6_IN_DISCARDS),
-                                     "ipv6IfStatsInDiscards excludes datagrams discarded awaiting re-assembly");
+                                     "ipSystemStatsInDiscards excludes datagrams discarded awaiting re-assembly");
 }
 
 #endif // IDEMIP_ENABLE_IPV6
@@ -6460,7 +6582,7 @@ void test_a_frame_with_no_stats_borrow_is_still_delivered(void)
 
 // netif is not read for a broadcast, a multicast or a loopback destination, which are answered before
 // it, so the unicast case is the one that needs it: with no interface table there is no address to
-// match and no route to find, and RFC 1213 ipInAddrErrors - "discarded because the IP address in
+// match and no route to find, and RFC 4293 ipSystemStatsInAddrErrors - "discarded because the IP address in
 // their IP header's destination field was not a valid address to be received at this entity" - is
 // what that is.
 void test_a_unicast_destination_with_no_netif_borrow_is_an_address_error(void)

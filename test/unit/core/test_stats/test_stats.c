@@ -9,7 +9,7 @@
 //   3. the borrow IS the instance, so two borrows share not one byte
 //   4. an entry is a function of its borrow alone, so the same call on the same bytes repeats
 //   5. the published offsets are ordered, non-overlapping, and inside IDEMIP_STATS_BORROW
-//   6. the counter ids are the RFC 1213 group field sets, counted
+//   6. the counter ids are the field sets of their MIBs, counted
 //   7. a canary past IDEMIP_STATS_BORROW is intact after every case
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
@@ -154,65 +154,157 @@ void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
     // Every region starts on the alignment the tree takes its borrows at.
     TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_STATS_OFF_CTR & (IDEMIP_ALIGN - 1u));
     TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_STATS_OFF_IF & (IDEMIP_ALIGN - 1u));
-    // A counter is four octets and an interface entry a power of two wide, so both index by a shift.
-    TEST_ASSERT_EQUAL_size_t(sizeof(uint32_t), (size_t)1u << IDEMIP_STATS_CTR_SHIFT);
+    // A counter is one word or two, and an interface entry a power of two wide, so both index by a shift.
+    TEST_ASSERT_EQUAL_size_t(sizeof(uint32_t) * (IDEMIP_ENABLE_STATS_HC ? 2u : 1u),
+                             (size_t)1u << IDEMIP_STATS_CTR_SHIFT);
     TEST_ASSERT_EQUAL_size_t(0u, (1u << IDEMIP_STATS_IF_ENTRY_SHIFT) & ((1u << IDEMIP_STATS_IF_ENTRY_SHIFT) - 1u));
 }
 
 // --- the MIB field sets ------------------------------------------------------
 
-// Six field sets, each from the MIB that defines it. RFC 1213 sec 6.6 has 17 counters in the IP
-// group and sec 6.7 has 26 in the ICMP group, both IPv4; RFC 2465 sec 4 has 20 in ipv6IfStatsEntry
-// and RFC 2466 sec 4 has 34 in ipv6IfIcmpEntry; RFC 1213 sec 6.8 has 10 in the TCP group and sec 6.9
-// has 4 in the UDP group, which both versions share. The id is the index into the counter block, so
-// the group boundaries are those counts summed - and the sum is what proves the IPv6 sets are their
-// own and not the IPv4 sets carried twice, which would make this 100 rather than 111.
+// Six field sets, each from the MIB that defines it. RFC 4293 sec 5 has 29 counters in ipSystemStatsEntry for IPv4 and
+// 27 for IPv6, and RFC 1213 sec 6.6 adds ipRoutingDiscards. RFC 1213 has 26 in the ICMP group (sec 6.7), 10 in the TCP
+// group (sec 6.8) and 4 in the UDP group (sec 6.9), and RFC 2466 sec 4 has 34 in ipv6IfIcmpEntry. The id is the index
+// into the counter block, so each group starts at the sum of the counts before it.
 void test_the_counter_ids_are_the_mib_group_field_sets(void)
 {
     TEST_ASSERT_EQUAL_INT(0, IDEMIP_STAT_IP4_IN_RECEIVES);
-    TEST_ASSERT_EQUAL_INT(17, IDEMIP_STAT_ICMP4_IN_MSGS);
-    TEST_ASSERT_EQUAL_INT(17 + 26, IDEMIP_STAT_IP6_IN_RECEIVES);
-    TEST_ASSERT_EQUAL_INT(17 + 26 + 20, IDEMIP_STAT_ICMP6_IN_MSGS);
-    TEST_ASSERT_EQUAL_INT(17 + 26 + 20 + 34, IDEMIP_STAT_TCP_ACTIVE_OPENS);
-    TEST_ASSERT_EQUAL_INT(17 + 26 + 20 + 34 + 10, IDEMIP_STAT_UDP_IN_DATAGRAMS);
-    TEST_ASSERT_EQUAL_INT(17 + 26 + 20 + 34 + 10 + 4, IDEMIP_STAT_COUNT);
+    TEST_ASSERT_EQUAL_INT(29, IDEMIP_STAT_IP4_ROUTING_DISCARDS);
+    TEST_ASSERT_EQUAL_INT(30, IDEMIP_STAT_ICMP4_IN_MSGS);
+    TEST_ASSERT_EQUAL_INT(30 + 26, IDEMIP_STAT_IP6_IN_RECEIVES);
+    TEST_ASSERT_EQUAL_INT(30 + 26 + 27, IDEMIP_STAT_ICMP6_IN_MSGS);
+    TEST_ASSERT_EQUAL_INT(30 + 26 + 27 + 34, IDEMIP_STAT_TCP_ACTIVE_OPENS);
+    TEST_ASSERT_EQUAL_INT(30 + 26 + 27 + 34 + 10, IDEMIP_STAT_UDP_IN_DATAGRAMS);
+    TEST_ASSERT_EQUAL_INT(30 + 26 + 27 + 34 + 10 + 4, IDEMIP_STAT_COUNT);
     // RFC 1213 sec 6.4's ifEntry: 13 counters and gauges, the rest of the row not being counted.
     TEST_ASSERT_EQUAL_INT(13, IDEMIP_STAT_IF_COUNT);
-    // The counter block is what those counts cost: 111 counters of four octets.
-    TEST_ASSERT_EQUAL_size_t(444u, CTR_BYTES);
+    TEST_ASSERT_EQUAL_size_t(131u * (IDEMIP_ENABLE_STATS_HC ? 8u : 4u), CTR_BYTES);
     TEST_ASSERT_TRUE_MESSAGE(((size_t)IDEMIP_STAT_IF_COUNT << IDEMIP_STATS_CTR_SHIFT) <=
                                  (size_t)(1u << IDEMIP_STATS_IF_ENTRY_SHIFT),
                              "an interface entry is narrower than the ifEntry counters");
 }
 
-// RFC 2465 sec 4 numbers ipv6IfStatsEntry 1 through 20, and the ids are laid out in that order, so
-// each one's distance from ipv6IfStatsInReceives is its entry number less one. Four of these have no
-// RFC 1213 counterpart at all - InTooBigErrors, InTruncatedPkts, InMcastPkts and OutMcastPkts - and
-// InNoRoutes counts on the way in where RFC 1213's ipOutNoRoutes counts on the way out.
-void test_the_ipv6_ip_ids_are_the_rfc_2465_entry_numbers(void)
+// RFC 4293 sec 5 numbers the objects of ipSystemStatsEntry, and the ids have that order. The numbers have a gap for
+// each Counter64, which has the id of its Counter32. Both versions have the same objects, and the last two are for IPv4
+// alone.
+void test_the_ip_ids_follow_the_rfc_4293_entry_order(void)
 {
-#define IP6_ENTRY(ID) ((int)(ID) - (int)IDEMIP_STAT_IP6_IN_RECEIVES + 1)
-    TEST_ASSERT_EQUAL_INT(1, IP6_ENTRY(IDEMIP_STAT_IP6_IN_RECEIVES));
-    TEST_ASSERT_EQUAL_INT(2, IP6_ENTRY(IDEMIP_STAT_IP6_IN_HDR_ERRORS));
-    TEST_ASSERT_EQUAL_INT(3, IP6_ENTRY(IDEMIP_STAT_IP6_IN_TOO_BIG_ERRORS));
-    TEST_ASSERT_EQUAL_INT(4, IP6_ENTRY(IDEMIP_STAT_IP6_IN_NO_ROUTES));
-    TEST_ASSERT_EQUAL_INT(5, IP6_ENTRY(IDEMIP_STAT_IP6_IN_ADDR_ERRORS));
-    TEST_ASSERT_EQUAL_INT(6, IP6_ENTRY(IDEMIP_STAT_IP6_IN_UNKNOWN_PROTOS));
-    TEST_ASSERT_EQUAL_INT(7, IP6_ENTRY(IDEMIP_STAT_IP6_IN_TRUNCATED_PKTS));
-    TEST_ASSERT_EQUAL_INT(8, IP6_ENTRY(IDEMIP_STAT_IP6_IN_DISCARDS));
-    TEST_ASSERT_EQUAL_INT(9, IP6_ENTRY(IDEMIP_STAT_IP6_IN_DELIVERS));
-    TEST_ASSERT_EQUAL_INT(10, IP6_ENTRY(IDEMIP_STAT_IP6_OUT_FORW_DATAGRAMS));
-    TEST_ASSERT_EQUAL_INT(11, IP6_ENTRY(IDEMIP_STAT_IP6_OUT_REQUESTS));
-    TEST_ASSERT_EQUAL_INT(12, IP6_ENTRY(IDEMIP_STAT_IP6_OUT_DISCARDS));
-    TEST_ASSERT_EQUAL_INT(13, IP6_ENTRY(IDEMIP_STAT_IP6_OUT_FRAG_OKS));
-    TEST_ASSERT_EQUAL_INT(14, IP6_ENTRY(IDEMIP_STAT_IP6_OUT_FRAG_FAILS));
-    TEST_ASSERT_EQUAL_INT(15, IP6_ENTRY(IDEMIP_STAT_IP6_OUT_FRAG_CREATES));
-    TEST_ASSERT_EQUAL_INT(16, IP6_ENTRY(IDEMIP_STAT_IP6_REASM_REQDS));
-    TEST_ASSERT_EQUAL_INT(17, IP6_ENTRY(IDEMIP_STAT_IP6_REASM_OKS));
-    TEST_ASSERT_EQUAL_INT(18, IP6_ENTRY(IDEMIP_STAT_IP6_REASM_FAILS));
-    TEST_ASSERT_EQUAL_INT(19, IP6_ENTRY(IDEMIP_STAT_IP6_IN_MCAST_PKTS));
-    TEST_ASSERT_EQUAL_INT(20, IP6_ENTRY(IDEMIP_STAT_IP6_OUT_MCAST_PKTS));
-#undef IP6_ENTRY
+    static const struct
+    {
+        IdemIpStatsCounter id;
+        IdemIpStatsCounter first;
+        uint8_t number;
+    } rows[] = {
+        {IDEMIP_STAT_IP4_IN_RECEIVES, IDEMIP_STAT_IP4_IN_RECEIVES, 3u},
+        {IDEMIP_STAT_IP4_IN_OCTETS, IDEMIP_STAT_IP4_IN_RECEIVES, 5u},
+        {IDEMIP_STAT_IP4_IN_HDR_ERRORS, IDEMIP_STAT_IP4_IN_RECEIVES, 7u},
+        {IDEMIP_STAT_IP4_IN_NO_ROUTES, IDEMIP_STAT_IP4_IN_RECEIVES, 8u},
+        {IDEMIP_STAT_IP4_IN_ADDR_ERRORS, IDEMIP_STAT_IP4_IN_RECEIVES, 9u},
+        {IDEMIP_STAT_IP4_IN_UNKNOWN_PROTOS, IDEMIP_STAT_IP4_IN_RECEIVES, 10u},
+        {IDEMIP_STAT_IP4_IN_TRUNCATED_PKTS, IDEMIP_STAT_IP4_IN_RECEIVES, 11u},
+        {IDEMIP_STAT_IP4_IN_FORW_DATAGRAMS, IDEMIP_STAT_IP4_IN_RECEIVES, 12u},
+        {IDEMIP_STAT_IP4_REASM_REQDS, IDEMIP_STAT_IP4_IN_RECEIVES, 14u},
+        {IDEMIP_STAT_IP4_REASM_OKS, IDEMIP_STAT_IP4_IN_RECEIVES, 15u},
+        {IDEMIP_STAT_IP4_REASM_FAILS, IDEMIP_STAT_IP4_IN_RECEIVES, 16u},
+        {IDEMIP_STAT_IP4_IN_DISCARDS, IDEMIP_STAT_IP4_IN_RECEIVES, 17u},
+        {IDEMIP_STAT_IP4_IN_DELIVERS, IDEMIP_STAT_IP4_IN_RECEIVES, 18u},
+        {IDEMIP_STAT_IP4_OUT_REQUESTS, IDEMIP_STAT_IP4_IN_RECEIVES, 20u},
+        {IDEMIP_STAT_IP4_OUT_NO_ROUTES, IDEMIP_STAT_IP4_IN_RECEIVES, 22u},
+        {IDEMIP_STAT_IP4_OUT_FORW_DATAGRAMS, IDEMIP_STAT_IP4_IN_RECEIVES, 23u},
+        {IDEMIP_STAT_IP4_OUT_DISCARDS, IDEMIP_STAT_IP4_IN_RECEIVES, 25u},
+        {IDEMIP_STAT_IP4_OUT_FRAG_REQDS, IDEMIP_STAT_IP4_IN_RECEIVES, 26u},
+        {IDEMIP_STAT_IP4_OUT_FRAG_OKS, IDEMIP_STAT_IP4_IN_RECEIVES, 27u},
+        {IDEMIP_STAT_IP4_OUT_FRAG_FAILS, IDEMIP_STAT_IP4_IN_RECEIVES, 28u},
+        {IDEMIP_STAT_IP4_OUT_FRAG_CREATES, IDEMIP_STAT_IP4_IN_RECEIVES, 29u},
+        {IDEMIP_STAT_IP4_OUT_TRANSMITS, IDEMIP_STAT_IP4_IN_RECEIVES, 30u},
+        {IDEMIP_STAT_IP4_OUT_OCTETS, IDEMIP_STAT_IP4_IN_RECEIVES, 32u},
+        {IDEMIP_STAT_IP4_IN_MCAST_PKTS, IDEMIP_STAT_IP4_IN_RECEIVES, 34u},
+        {IDEMIP_STAT_IP4_IN_MCAST_OCTETS, IDEMIP_STAT_IP4_IN_RECEIVES, 36u},
+        {IDEMIP_STAT_IP4_OUT_MCAST_PKTS, IDEMIP_STAT_IP4_IN_RECEIVES, 38u},
+        {IDEMIP_STAT_IP4_OUT_MCAST_OCTETS, IDEMIP_STAT_IP4_IN_RECEIVES, 40u},
+        {IDEMIP_STAT_IP4_IN_BCAST_PKTS, IDEMIP_STAT_IP4_IN_RECEIVES, 42u},
+        {IDEMIP_STAT_IP4_OUT_BCAST_PKTS, IDEMIP_STAT_IP4_IN_RECEIVES, 44u},
+        {IDEMIP_STAT_IP6_IN_RECEIVES, IDEMIP_STAT_IP6_IN_RECEIVES, 3u},
+        {IDEMIP_STAT_IP6_IN_OCTETS, IDEMIP_STAT_IP6_IN_RECEIVES, 5u},
+        {IDEMIP_STAT_IP6_IN_HDR_ERRORS, IDEMIP_STAT_IP6_IN_RECEIVES, 7u},
+        {IDEMIP_STAT_IP6_IN_NO_ROUTES, IDEMIP_STAT_IP6_IN_RECEIVES, 8u},
+        {IDEMIP_STAT_IP6_IN_ADDR_ERRORS, IDEMIP_STAT_IP6_IN_RECEIVES, 9u},
+        {IDEMIP_STAT_IP6_IN_UNKNOWN_PROTOS, IDEMIP_STAT_IP6_IN_RECEIVES, 10u},
+        {IDEMIP_STAT_IP6_IN_TRUNCATED_PKTS, IDEMIP_STAT_IP6_IN_RECEIVES, 11u},
+        {IDEMIP_STAT_IP6_IN_FORW_DATAGRAMS, IDEMIP_STAT_IP6_IN_RECEIVES, 12u},
+        {IDEMIP_STAT_IP6_REASM_REQDS, IDEMIP_STAT_IP6_IN_RECEIVES, 14u},
+        {IDEMIP_STAT_IP6_REASM_OKS, IDEMIP_STAT_IP6_IN_RECEIVES, 15u},
+        {IDEMIP_STAT_IP6_REASM_FAILS, IDEMIP_STAT_IP6_IN_RECEIVES, 16u},
+        {IDEMIP_STAT_IP6_IN_DISCARDS, IDEMIP_STAT_IP6_IN_RECEIVES, 17u},
+        {IDEMIP_STAT_IP6_IN_DELIVERS, IDEMIP_STAT_IP6_IN_RECEIVES, 18u},
+        {IDEMIP_STAT_IP6_OUT_REQUESTS, IDEMIP_STAT_IP6_IN_RECEIVES, 20u},
+        {IDEMIP_STAT_IP6_OUT_NO_ROUTES, IDEMIP_STAT_IP6_IN_RECEIVES, 22u},
+        {IDEMIP_STAT_IP6_OUT_FORW_DATAGRAMS, IDEMIP_STAT_IP6_IN_RECEIVES, 23u},
+        {IDEMIP_STAT_IP6_OUT_DISCARDS, IDEMIP_STAT_IP6_IN_RECEIVES, 25u},
+        {IDEMIP_STAT_IP6_OUT_FRAG_REQDS, IDEMIP_STAT_IP6_IN_RECEIVES, 26u},
+        {IDEMIP_STAT_IP6_OUT_FRAG_OKS, IDEMIP_STAT_IP6_IN_RECEIVES, 27u},
+        {IDEMIP_STAT_IP6_OUT_FRAG_FAILS, IDEMIP_STAT_IP6_IN_RECEIVES, 28u},
+        {IDEMIP_STAT_IP6_OUT_FRAG_CREATES, IDEMIP_STAT_IP6_IN_RECEIVES, 29u},
+        {IDEMIP_STAT_IP6_OUT_TRANSMITS, IDEMIP_STAT_IP6_IN_RECEIVES, 30u},
+        {IDEMIP_STAT_IP6_OUT_OCTETS, IDEMIP_STAT_IP6_IN_RECEIVES, 32u},
+        {IDEMIP_STAT_IP6_IN_MCAST_PKTS, IDEMIP_STAT_IP6_IN_RECEIVES, 34u},
+        {IDEMIP_STAT_IP6_IN_MCAST_OCTETS, IDEMIP_STAT_IP6_IN_RECEIVES, 36u},
+        {IDEMIP_STAT_IP6_OUT_MCAST_PKTS, IDEMIP_STAT_IP6_IN_RECEIVES, 38u},
+        {IDEMIP_STAT_IP6_OUT_MCAST_OCTETS, IDEMIP_STAT_IP6_IN_RECEIVES, 40u},
+    };
+    static const uint8_t wide[] = {4u, 6u, 13u, 19u, 21u, 24u, 31u, 33u, 35u, 37u, 39u, 41u, 43u};
+    for (size_t row = 0u; row < sizeof rows / sizeof rows[0]; row++)
+    {
+        int before = 0;
+        for (size_t i = 0u; i < sizeof wide; i++)
+        {
+            before += (wide[i] < rows[row].number) ? 1 : 0;
+        }
+        // Object 3 is ipSystemStatsInReceives, the first counter.
+        TEST_ASSERT_EQUAL_INT((int)rows[row].number - 3 - before, (int)rows[row].id - (int)rows[row].first);
+    }
+}
+
+// RFC 2578 sec 7.1.10: a Counter64 "monotonically increases until it reaches a maximum value of 2^64-1". Its low half
+// is the Counter32 of the same object (sec 7.1.6), which wraps alone. The interface counters and the gauges come next.
+void test_a_wrap_of_the_low_half_carries_into_the_high_half(void)
+{
+    static const uint32_t high = IDEMIP_ENABLE_STATS_HC ? 1u : 0u;
+    StatsIo *io = IDEMIP_STATS_IO(work_a);
+    Stats.clear(work_a);
+    io->ctr_args.id = IDEMIP_STAT_IP4_IN_OCTETS;
+    io->ctr_args.value = 0xFFFFFFFFu;
+    Stats.bump(work_a);
+    Stats.read(work_a);
+    TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFFu, io->value);
+    TEST_ASSERT_EQUAL_UINT32(0u, io->value_high);
+    io->ctr_args.value = 1500u;
+    Stats.bump(work_a);
+    Stats.read(work_a);
+    TEST_ASSERT_EQUAL_UINT32(1499u, io->value);
+    TEST_ASSERT_EQUAL_UINT32(high, io->value_high);
+
+    io->if_args.netif = 0u;
+    io->if_args.id = IDEMIP_STAT_IF_IN_OCTETS;
+    io->if_args.value = 0x80000000u;
+    Stats.if_bump(work_a);
+    Stats.if_bump(work_a);
+    Stats.if_read(work_a);
+    TEST_ASSERT_EQUAL_UINT32(0u, io->value);
+    TEST_ASSERT_EQUAL_UINT32(high, io->value_high);
+
+    io->ctr_args.id = IDEMIP_STAT_TCP_CURR_ESTAB;
+    io->ctr_args.value = 0xFFFFFFFFu;
+    Stats.set(work_a);
+    Stats.read(work_a);
+    TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFFu, io->value);
+    TEST_ASSERT_EQUAL_UINT32(0u, io->value_high);
+
+    // A refused read leaves no half of an earlier counter.
+    io->value_high = 7u;
+    io->ctr_args.id = IDEMIP_STAT_COUNT;
+    Stats.read(work_a);
+    TEST_ASSERT_EQUAL_UINT32(0u, io->value_high);
 }
 
 // RFC 2466 sec 4 numbers ipv6IfIcmpEntry 1 through 34, the same way. The eight types RFC 4443 and
@@ -871,19 +963,20 @@ void test_a_group_object_lands_at_its_published_offset(void)
     }
 }
 
-// RFC 1213 sec 6.6: ipInReceives ::= { ip 3 } is the first counted object, so it is the first four
-// octets of the block, and a count on it moves those octets and no others.
-void test_ip_in_receives_is_the_first_four_octets_of_the_block(void)
+// RFC 4293 sec 5: ipSystemStatsInReceives is the first counted object, so it is the first counter of the block, and a
+// count on it moves no other.
+void test_ip_in_receives_is_the_first_counter_of_the_block(void)
 {
     Stats.clear(work_a);
     bump_by(work_a, IDEMIP_STAT_IP4_IN_RECEIVES, 0x0000002Au);
     TEST_ASSERT_EQUAL_HEX32(0x0000002Au, raw_ctr(work_a, IDEMIP_STATS_OFF_CTR));
-    TEST_ASSERT_EQUAL_HEX32(0u, raw_ctr(work_a, IDEMIP_STATS_OFF_CTR + sizeof(uint32_t)));
+    TEST_ASSERT_EQUAL_HEX32(0u, raw_ctr(work_a, IDEMIP_STATS_OFF_CTR + ((size_t)1u << IDEMIP_STATS_CTR_SHIFT)));
 
-    // ipInHdrErrors ::= { ip 4 } is the next four, and counting it does not move ipInReceives.
-    bump_by(work_a, IDEMIP_STAT_IP4_IN_HDR_ERRORS, 0x0000000Bu);
+    // ipSystemStatsInOctets is the next one, and its count does not move ipSystemStatsInReceives.
+    bump_by(work_a, IDEMIP_STAT_IP4_IN_OCTETS, 0x0000000Bu);
     TEST_ASSERT_EQUAL_HEX32(0x0000002Au, raw_ctr(work_a, IDEMIP_STATS_OFF_CTR));
-    TEST_ASSERT_EQUAL_HEX32(0x0000000Bu, raw_ctr(work_a, (size_t)IDEMIP_STATS_OFF_CTR + sizeof(uint32_t)));
+    TEST_ASSERT_EQUAL_HEX32(0x0000000Bu,
+                            raw_ctr(work_a, (size_t)IDEMIP_STATS_OFF_CTR + ((size_t)1u << IDEMIP_STATS_CTR_SHIFT)));
 }
 
 // The same for the interface table: interface i's row is at IDEMIP_STATS_OFF_IF plus
@@ -912,8 +1005,7 @@ void test_an_interface_object_lands_at_its_published_offset(void)
         {
             size_t off = (size_t)IDEMIP_STATS_OFF_IF + ((size_t)netif << IDEMIP_STATS_IF_ENTRY_SHIFT) +
                          ((size_t)id << IDEMIP_STATS_CTR_SHIFT);
-            TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x22000000u + ((uint32_t)netif << 8) + (uint32_t)id,
-                                            raw_ctr(work_a, off),
+            TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x22000000u + ((uint32_t)netif << 8) + (uint32_t)id, raw_ctr(work_a, off),
                                             "an interface object is not at its published offset");
         }
     }
@@ -938,35 +1030,6 @@ void test_counting_never_reaches_the_context(void)
 }
 
 // --- the RFC 1213 OID order -------------------------------------------------
-
-// The id is the index, and the ids are laid out in the order RFC 1213 sec 6.6 assigns the OIDs.
-// ipInReceives ::= { ip 3 } through ipOutNoRoutes ::= { ip 12 } are consecutive, so the id is the
-// OID's last arc less three. ipReasmTimeout ::= { ip 13 } is SYNTAX INTEGER and is not counted here,
-// so ipReasmReqds ::= { ip 14 } picks up after the gap.
-void test_the_ip_group_ids_follow_the_rfc_1213_oid_order(void)
-{
-    TEST_ASSERT_EQUAL_INT(3 - 3, IDEMIP_STAT_IP4_IN_RECEIVES);       // { ip 3 }
-    TEST_ASSERT_EQUAL_INT(4 - 3, IDEMIP_STAT_IP4_IN_HDR_ERRORS);     // { ip 4 }
-    TEST_ASSERT_EQUAL_INT(5 - 3, IDEMIP_STAT_IP4_IN_ADDR_ERRORS);    // { ip 5 }
-    TEST_ASSERT_EQUAL_INT(6 - 3, IDEMIP_STAT_IP4_FORW_DATAGRAMS);    // { ip 6 }
-    TEST_ASSERT_EQUAL_INT(7 - 3, IDEMIP_STAT_IP4_IN_UNKNOWN_PROTOS); // { ip 7 }
-    TEST_ASSERT_EQUAL_INT(8 - 3, IDEMIP_STAT_IP4_IN_DISCARDS);       // { ip 8 }
-    TEST_ASSERT_EQUAL_INT(9 - 3, IDEMIP_STAT_IP4_IN_DELIVERS);       // { ip 9 }
-    TEST_ASSERT_EQUAL_INT(10 - 3, IDEMIP_STAT_IP4_OUT_REQUESTS);     // { ip 10 }
-    TEST_ASSERT_EQUAL_INT(11 - 3, IDEMIP_STAT_IP4_OUT_DISCARDS);     // { ip 11 }
-    TEST_ASSERT_EQUAL_INT(12 - 3, IDEMIP_STAT_IP4_OUT_NO_ROUTES);    // { ip 12 }
-
-    // { ip 13 } is ipReasmTimeout, SYNTAX INTEGER, so the counted ids close the gap by one.
-    TEST_ASSERT_EQUAL_INT(14 - 4, IDEMIP_STAT_IP4_REASM_REQDS);  // { ip 14 }
-    TEST_ASSERT_EQUAL_INT(15 - 4, IDEMIP_STAT_IP4_REASM_OKS);    // { ip 15 }
-    TEST_ASSERT_EQUAL_INT(16 - 4, IDEMIP_STAT_IP4_REASM_FAILS);  // { ip 16 }
-    TEST_ASSERT_EQUAL_INT(17 - 4, IDEMIP_STAT_IP4_FRAG_OKS);     // { ip 17 }
-    TEST_ASSERT_EQUAL_INT(18 - 4, IDEMIP_STAT_IP4_FRAG_FAILS);   // { ip 18 }
-    TEST_ASSERT_EQUAL_INT(19 - 4, IDEMIP_STAT_IP4_FRAG_CREATES); // { ip 19 }
-
-    // ipRoutingDiscards ::= { ip 23 } is the last Counter of the group and the last id in it.
-    TEST_ASSERT_EQUAL_INT(17 - 1, IDEMIP_STAT_IP4_ROUTING_DISCARDS);
-}
 
 // RFC 1213 sec 6.8 assigns the TCP group tcpActiveOpens ::= { tcp 5 } through tcpRetransSegs
 // ::= { tcp 12 }, with tcpCurrEstab ::= { tcp 9 } the Gauge in the middle of the run, then
@@ -1060,12 +1123,14 @@ void test_an_id_far_past_the_count_is_refused(void)
     for (int bad = IDEMIP_STAT_COUNT; bad <= 255; bad++)
     {
         bump_by(work_a, (IdemIpStatsCounter)bad, 1u);
-        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_STATS_IO(work_a)->status, "a bump past the count was accepted");
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_STATS_IO(work_a)->status,
+                                      "a bump past the count was accepted");
         set_to(work_a, (IdemIpStatsCounter)bad, 1u);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_STATS_IO(work_a)->status, "a set past the count was accepted");
         IDEMIP_STATS_IO(work_a)->ctr_args.id = (IdemIpStatsCounter)bad;
         Stats.read(work_a);
-        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_STATS_IO(work_a)->status, "a read past the count was accepted");
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_STATS_IO(work_a)->status,
+                                      "a read past the count was accepted");
     }
     // The counter that was live is untouched by any of it.
     TEST_ASSERT_EQUAL_UINT32(5u, read_ctr(work_a, IDEMIP_STAT_IP4_IN_RECEIVES));
