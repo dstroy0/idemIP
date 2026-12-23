@@ -105,6 +105,10 @@ extern void test_two_older_querier_timers_due_at_once_switch_one_per_sweep(void)
 extern void test_an_mldv2_query_in_mldv1_mode_runs_the_rfc_2710_rules(void);
 extern void test_an_mldv1_specific_query_does_not_change_the_mode(void);
 extern void test_resend_restates_every_group_of_the_interface(void);
+extern void test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range(void);
+extern void test_rfc9777_an_older_query_is_reported_for_the_log(void);
+extern void test_rfc9777_the_host_compatibility_mode_can_be_disabled(void);
+extern void test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel(void);
 
 
 /*=======Mock Management=====*/
@@ -261,6 +265,10 @@ int main(void)
   run_test(test_an_mldv2_query_in_mldv1_mode_runs_the_rfc_2710_rules, "test_an_mldv2_query_in_mldv1_mode_runs_the_rfc_2710_rules", 2127);
   run_test(test_an_mldv1_specific_query_does_not_change_the_mode, "test_an_mldv1_specific_query_does_not_change_the_mode", 2149);
   run_test(test_resend_restates_every_group_of_the_interface, "test_resend_restates_every_group_of_the_interface", 2177);
+  run_test(test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range, "test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range", 2222);
+  run_test(test_rfc9777_an_older_query_is_reported_for_the_log, "test_rfc9777_an_older_query_is_reported_for_the_log", 2260);
+  run_test(test_rfc9777_the_host_compatibility_mode_can_be_disabled, "test_rfc9777_the_host_compatibility_mode_can_be_disabled", 2280);
+  run_test(test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel, "test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel", 2301);
 
   return UNITY_END();
 }

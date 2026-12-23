@@ -190,6 +190,13 @@ typedef struct
  *                            call into this table
  * @var Mld6Io::more          the Report a write built holds part of a General Query response, and the
  *                            next write holds more of it
+ * @var Mld6Io::ssm_older     the last query_in took an MLDv1 General Query, or an MLDv1 one for a group
+ *                            in the source-specific range. RFC 9777 sec 8.2.1: the host "SHOULD log an
+ *                            error". The caller holds the log and its rate.
+ * @var Mld6Io::compat_off    an operand that each query_in reads and no call changes: it disables the
+ *                            Host Compatibility Mode, "to allow networks to operate only in SSM mode"
+ *                            (RFC 9777 sec 8.2.1). Its default, zero, leaves the mode on. A mode that
+ *                            an earlier Query set stays until its timer expires.
  */
 typedef struct
 {
@@ -215,6 +222,8 @@ typedef struct
     embed_bool send_done;
     embed_bool send_v2;
     embed_bool more;
+    embed_bool ssm_older;
+    embed_bool compat_off;
 } Mld6Io;
 
 // ---------------------------------------------------------------------------

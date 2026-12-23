@@ -49,7 +49,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 
 ## The documents
 
-194 documents.
+196 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -146,6 +146,8 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [4429](rfc4429.txt) | Optimistic Duplicate Address Detection (DAD) for IPv6 |
 | [4443](rfc4443.txt) | Internet Control Message Protocol (ICMPv6) for the Internet Protocol Version 6 (IPv6) Specification |
 | [4493](rfc4493.txt) | The AES-CMAC Algorithm |
+| [4604](rfc4604.txt) | Using Internet Group Management Protocol Version 3 (IGMPv3) and Multicast Listener Discovery Protocol Version 2 (MLDv2) for Source-Specific Multicast |
+| [4607](rfc4607.txt) | Source-Specific Multicast for IP |
 | [4632](rfc4632.txt) | Classless Inter-domain Routing (CIDR): The Internet Address Assignment and Aggregation Plan |
 | [4702](rfc4702.txt) | The Dynamic Host Configuration Protocol (DHCP) Client Fully Qualified Domain Name (FQDN) Option |
 | [4821](rfc4821.txt) | Packetization Layer Path MTU Discovery |

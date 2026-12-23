@@ -2210,3 +2210,103 @@ void test_resend_restates_every_group_of_the_interface(void)
     Mld6.resend(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(2, drain(work_a, 50000u), "MLDv1 mode must report each group again");
 }
+
+// --- source-specific multicast ---------------------------------------------------
+
+// FF3E::8000:1, in the FF3x::/32 of RFC 4607 sec 1.
+static const uint8_t g_ssm[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x3E, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0, 0, 0x01};
+
+// RFC 4604 sec 2.1: a host that gets "a non-source-specific request to receive multicast traffic sent to an SSM
+// destination address" gives the application an error. RFC 4607 sec 1: "a system should treat all of FF3x::/32 as SSM
+// addresses", with each scope. A group with a network prefix length (RFC 3306), or without the P flag, is not in it.
+void test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range(void)
+{
+    static const uint8_t in_range[][IDEMIP_IP6_ADDR_LEN] = {
+        {0xFF, 0x32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x40, 0, 0, 0x01},
+        {0xFF, 0x3E, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0, 0, 0x01},
+        {0xFF, 0x35, 0, 0, 0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0x80, 0, 0, 0x01},
+    };
+    static const uint8_t outside[][IDEMIP_IP6_ADDR_LEN] = {
+        {0xFF, 0x3E, 0, 0x40, 0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0x80, 0, 0, 0x01},
+        {0xFF, 0x1E, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0, 0, 0x01},
+        {0xFF, 0x7E, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0, 0, 0x01},
+    };
+    const IdemIpStatus want = IDEMIP_ENABLE_SSM ? IDEMIP_ERR : IDEMIP_OK;
+    for (size_t i = 0u; i < sizeof in_range / sizeof in_range[0]; i++)
+    {
+        Mld6.clear(work_a);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(want, do_join(work_a, in_range[i], 0u), "a join with no source");
+        Mld6.clear(work_a);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(want, do_listen(work_a, in_range[i], 0u, IDEMIP_MLD6_EXCLUDE, NULL, 0u, 0u),
+                                      "a listen in EXCLUDE mode");
+        TEST_ASSERT_EQUAL_INT(!IDEMIP_ENABLE_SSM, IDEMIP_MLD6_IO(work_a)->index != IDEMIP_MLD6_NONE);
+    }
+    for (size_t i = 0u; i < sizeof outside / sizeof outside[0]; i++)
+    {
+        Mld6.clear(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, outside[i], 0u));
+    }
+
+    // A refused request leaves the record of the channel as it was.
+    Mld6.clear(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_listen(work_a, g_ssm, 0u, IDEMIP_MLD6_INCLUDE, g_s1, 1u, 0u));
+    TEST_ASSERT_EQUAL_INT(want, do_join(work_a, g_ssm, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, g_ssm, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_SSM ? IDEMIP_MLD6_INCLUDE : IDEMIP_MLD6_EXCLUDE, IDEMIP_MLD6_IO(work_a)->mode);
+}
+
+// RFC 9777 sec 8.2.1: "An SSM-aware host that receives an MLDv1 General Query or MLDv1 Group Specific Query for a
+// multicast address in the SSM address range SHOULD log an error."
+void test_rfc9777_an_older_query_is_reported_for_the_log(void)
+{
+    const int on = IDEMIP_ENABLE_SSM;
+    Mld6.clear(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_listen(work_a, g_ssm, 0u, IDEMIP_MLD6_INCLUDE, g_s1, 1u, 0u));
+    (void)do_query1(work_a, g_ssm, 1000u, 20000u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(on, IDEMIP_MLD6_IO(work_a)->ssm_older, "an MLDv1 Query for the group");
+    (void)do_query2(work_a, g_ssm, NULL, 0u, 1000u, 20000u, 2u, 125u);
+    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->ssm_older);
+    (void)do_query1(work_a, g_group, 1000u, 20000u);
+    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->ssm_older);
+    (void)do_query1(work_a, NULL, 1000u, 20000u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(on, IDEMIP_MLD6_IO(work_a)->ssm_older, "an MLDv1 General Query");
+    (void)do_query2(work_a, NULL, NULL, 0u, 1000u, 20000u, 2u, 125u);
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->ssm_older, "the next Query kept it");
+}
+
+// RFC 9777 sec 8.2.1: "It is RECOMMENDED that implementations provide a configuration option to disable the use of Host
+// Compatibility Mode". The MLDv1 General Query then takes the MLDv2 rules, and the response keeps the source. A clear
+// keeps the option.
+void test_rfc9777_the_host_compatibility_mode_can_be_disabled(void)
+{
+    IDEMIP_MLD6_IO(work_a)->compat_off = EMBED_TRUE;
+    Mld6.clear(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_listen(work_a, g_ssm, 0u, IDEMIP_MLD6_INCLUDE, g_s1, 1u, 0u));
+    (void)drain2(work_a, 5000u);
+    (void)drain2(work_a, 10000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query1(work_a, NULL, 10000u, 20000u));
+#if IDEMIP_ENABLE_SSM
+    TEST_ASSERT_TRUE(IDEMIP_MLD6_IO(work_a)->ssm_older);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, sweep2(work_a, 30000u), "no MLDv2 response");
+    TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, sizeof g_out));
+    expect_rec(0, IS_IN, g_ssm, 1u);
+    TEST_ASSERT_TRUE(rec_has(0, g_s1));
+#else
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, sweep2(work_a, 30000u), "the MLDv1 rules hold");
+#endif
+}
+
+// RFC 4604 sec 2.2.1: an SSM-aware host "MUST NOT allow its report to be suppressed in this situation", since an
+// attacker could deny the channel to the other hosts of the link.
+void test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel(void)
+{
+    Mld6.clear(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_listen(work_a, g_ssm, 0u, IDEMIP_MLD6_INCLUDE, g_s1, 1u, 0u));
+    (void)drain2(work_a, 5000u);
+    (void)drain2(work_a, 10000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query1(work_a, g_ssm, 1000u, 20000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_report_in(work_a, g_ssm, 0u));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, sweep2(work_a, 21000u), "the MLDv1 Report suppressed the record");
+    TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, sizeof g_out));
+    expect_rec(0, IS_IN, g_ssm, 1u);
+}

@@ -360,6 +360,13 @@ typedef struct
  *                            next call into this table
  * @var IgmpIo::more          the Report a write built holds part of a General Query response, and the
  *                            next write holds more of it
+ * @var IgmpIo::ssm_older     the Query was an IGMPv1 one, an IGMPv2 General Query, or an IGMPv2 one for
+ *                            a group in the source-specific range. RFC 9776 sec 7.2.1: the host
+ *                            "SHOULD log an error". The caller holds the log and its rate.
+ * @var IgmpIo::compat_off    an operand that each query_in reads and no call changes: it disables the
+ *                            Host Compatibility Mode, "to allow networks to operate only in SSM mode"
+ *                            (RFC 9776 sec 7.2.1). Its default, zero, leaves the mode on. A mode that
+ *                            an earlier Query set stays until its timer expires.
  */
 typedef struct
 {
@@ -387,6 +394,8 @@ typedef struct
     embed_bool report_v1;
     embed_bool send_v3;
     embed_bool more;
+    embed_bool ssm_older;
+    embed_bool compat_off;
 } IgmpIo;
 
 // ---------------------------------------------------------------------------

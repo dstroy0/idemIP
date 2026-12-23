@@ -2442,6 +2442,128 @@ void test_a_write_without_room_is_refused_and_the_retry_writes_it(void)
     check_record(out + 8, IDEMIP_IGMP_IS_IN, 2u, GROUP_A);
 }
 
+// --- source-specific multicast ---------------------------------------------------
+
+#define SSM_GROUP 0xE8010203u // 232.1.2.3, in the 232/8 of RFC 4607 sec 1
+
+// RFC 4604 sec 2.1: a host that gets "a non-source-specific request to receive multicast traffic sent to an SSM
+// destination address" gives the application an error. RFC 9776 sec 4.2.13 has no MODE_IS_EXCLUDE and no
+// CHANGE_TO_EXCLUDE_MODE for such a group, and a refused EXCLUDE sends none. The groups on each side of 232/8 are not
+// in the range.
+void test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range(void)
+{
+    static const uint32_t in_range[] = {0xE8000001u, SSM_GROUP, 0xE8FFFFFFu};
+    static const uint32_t outside[] = {0xE7FFFFFFu, 0xE9000000u};
+    static const uint32_t sources[] = {SRC_1};
+    const IdemIpStatus want = IDEMIP_ENABLE_SSM ? IDEMIP_ERR : IDEMIP_OK;
+    for (size_t i = 0u; i < sizeof in_range / sizeof in_range[0]; i++)
+    {
+        Igmp.clear(work_a);
+        join_at(work_a, in_range[i], 0u, 0u, 1u);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(want, IDEMIP_IGMP_IO(work_a)->status, "a join with no source");
+        TEST_ASSERT_EQUAL_INT(!IDEMIP_ENABLE_SSM, IDEMIP_IGMP_IO(work_a)->send_v3);
+        Igmp.clear(work_a);
+        listen_at(work_a, in_range[i], 0u, IDEMIP_IGMP_EXCLUDE, NULL, 0u);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(want, IDEMIP_IGMP_IO(work_a)->status, "a listen in EXCLUDE mode");
+    }
+    for (size_t i = 0u; i < sizeof outside / sizeof outside[0]; i++)
+    {
+        Igmp.clear(work_a);
+        join_ok(work_a, outside[i], 0u, 0u, 1u);
+    }
+
+    // A refused request leaves the record of the channel as it was.
+    Igmp.clear(work_a);
+    listen_at(work_a, SSM_GROUP, 0u, IDEMIP_IGMP_INCLUDE, sources, 1u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
+    join_at(work_a, SSM_GROUP, 0u, 0u, 1u);
+    TEST_ASSERT_EQUAL_INT(want, IDEMIP_IGMP_IO(work_a)->status);
+    find_from(work_a, SSM_GROUP, 0u, SRC_1);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
+    find_from(work_a, SSM_GROUP, 0u, SRC_2);
+    TEST_ASSERT_EQUAL_INT(want, IDEMIP_IGMP_IO(work_a)->status);
+}
+
+// RFC 9776 sec 7.2.1: "An SSM-aware host that receives an IGMPv1 Query, an IGMPv2 General Query, or an IGMPv2 Group
+// Specific Query for a multicast address in the SSM address range SHOULD log an error."
+void test_rfc9776_an_older_query_is_reported_for_the_log(void)
+{
+    const embed_bool on = (embed_bool)IDEMIP_ENABLE_SSM;
+    Igmp.clear(work_a);
+    query_at(.w = work_a, .general = EMBED_TRUE, .max_resp_ms = MAXRESP_10S, .v3 = EMBED_TRUE);
+    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->ssm_older);
+    query_at(.w = work_a, .group = SSM_GROUP, .max_resp_ms = MAXRESP_1S, .v3 = EMBED_TRUE);
+    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->ssm_older);
+    query_at(.w = work_a, .group = GROUP_A, .max_resp_ms = MAXRESP_1S);
+    TEST_ASSERT_FALSE(IDEMIP_IGMP_IO(work_a)->ssm_older);
+
+    query_at(.w = work_a, .group = SSM_GROUP, .max_resp_ms = MAXRESP_1S);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(on, IDEMIP_IGMP_IO(work_a)->ssm_older, "an IGMPv2 Query for the group");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->version);
+    query_at(.w = work_a, .general = EMBED_TRUE, .max_resp_ms = MAXRESP_10S);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(on, IDEMIP_IGMP_IO(work_a)->ssm_older, "an IGMPv2 General Query");
+    query_at(.w = work_a, .general = EMBED_TRUE, .v1 = EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(on, IDEMIP_IGMP_IO(work_a)->ssm_older, "an IGMPv1 Query");
+    tick_at(work_a, 0u);
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->ssm_older, "the next call kept it");
+}
+
+// RFC 9776 sec 7.2.1: "It is RECOMMENDED that implementations provide a configuration option to disable use of the Host
+// Compatibility Mode". The older General Query then takes the IGMPv3 rules, and the response keeps the source. A clear
+// keeps the option.
+void test_rfc9776_the_host_compatibility_mode_can_be_disabled(void)
+{
+    static const uint32_t sources[] = {SRC_1};
+    uint8_t out[64];
+    IDEMIP_IGMP_IO(work_a)->compat_off = EMBED_TRUE;
+    Igmp.clear(work_a);
+    listen_at(work_a, SSM_GROUP, 0u, IDEMIP_IGMP_INCLUDE, sources, 1u);
+    for (uint32_t now_ms = 0u; now_ms < 50000u; now_ms += 10000u)
+    {
+        tick_at(work_a, now_ms);
+    }
+    for (int v1 = 0; v1 < 2; v1++)
+    {
+        const uint32_t now_ms = 60000u + ((uint32_t)v1 * 60000u);
+        query_at(.w = work_a, .general = EMBED_TRUE, .max_resp_ms = v1 ? 0u : MAXRESP_10S, .now_ms = now_ms,
+                 .rand = 0x1234567u, .v1 = (embed_bool)v1);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
+#if IDEMIP_ENABLE_SSM
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->version, "the mode changed");
+        TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->ssm_older);
+        tick_at(work_a, now_ms + MAXRESP_10S);
+        TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "no IGMPv3 response");
+        write_into(work_a, out, sizeof out);
+        check_report(out, IDEMIP_IGMP_IO(work_a)->out_len, 1u);
+        check_record(out + 8, IDEMIP_IGMP_IS_IN, 1u, SSM_GROUP);
+#else
+        (void)out;
+        TEST_ASSERT_EQUAL_INT(v1 ? IDEMIP_IGMP_V1 : IDEMIP_IGMP_V2, IDEMIP_IGMP_IO(work_a)->version);
+#endif
+    }
+}
+
+// RFC 9776 sec 7.2.2: "SSM-aware hosts MUST NOT allow its IGMPv3 Membership Record to be suppressed." RFC 4604
+// sec 2.2.1 gives the reason: an attacker could deny the channel to the other hosts of the link. RFC 4604 sec 2.2.5 has
+// the host answer the older Query for the group.
+void test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel(void)
+{
+    static const uint32_t sources[] = {SRC_1};
+    uint8_t out[64];
+    Igmp.clear(work_a);
+    listen_at(work_a, SSM_GROUP, 0u, IDEMIP_IGMP_INCLUDE, sources, 1u);
+    for (uint32_t now_ms = 0u; now_ms < 50000u; now_ms += 10000u)
+    {
+        tick_at(work_a, now_ms);
+    }
+    query_at(.w = work_a, .group = SSM_GROUP, .max_resp_ms = MAXRESP_1S, .now_ms = 60000u, .rand = 5u);
+    report_at(work_a, SSM_GROUP, 0u);
+    tick_at(work_a, 60000u + MAXRESP_1S);
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "the older Report suppressed the record");
+    write_into(work_a, out, sizeof out);
+    check_record(out + 8, IDEMIP_IGMP_IS_IN, 1u, SSM_GROUP);
+}
+
 // --- the IGMPv3 Query fields ---------------------------------------------------
 
 // RFC 9776 sec 4.1.1: "If Max Resp Code < 128, Max Response Time = Max Resp Code", and above it "(mant | 0x10) <<

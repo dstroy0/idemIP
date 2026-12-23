@@ -1351,6 +1351,48 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #endif
 
 /**
+ * @brief The host rules of RFC 4604 for source-specific multicast (RFC 4607) in IGMP and MLD: 1 on, 0 off.
+ *
+ * A listen with no source for a group in the source-specific range is ERR (RFC 4604 sec 2.1), so no record of EXCLUDE
+ * mode goes out for one (sec 2.2.2). @c IgmpIo::ssm_older and @c Mld6Io::ssm_older report an older Query that the
+ * caller logs. @c IgmpIo::compat_off and @c Mld6Io::compat_off disable the Host Compatibility Mode (RFC 9776 sec 7.2.1,
+ * RFC 9777 sec 8.2.1).
+ *
+ * With 0, a source-specific group is a group as any other.
+ */
+#ifndef IDEMIP_ENABLE_SSM
+#define IDEMIP_ENABLE_SSM 1
+#endif
+
+/**
+ * @brief The source-specific range of IPv4: a group is in it when its bits under the mask are these.
+ *
+ * RFC 4604 sec 2: "If this configuration option exists, it MUST default to the IANA-allocated SSM range." That is
+ * 232/8 (RFC 4607 sec 1).
+ */
+#ifndef IDEMIP_IGMP_SSM_GROUP
+#define IDEMIP_IGMP_SSM_GROUP 0xE8000000u
+#endif
+#ifndef IDEMIP_IGMP_SSM_MASK
+#define IDEMIP_IGMP_SSM_MASK 0xFF000000u
+#endif
+EMBED_STATIC_ASSERT((IDEMIP_IGMP_SSM_GROUP & ~IDEMIP_IGMP_SSM_MASK) == 0u,
+                    "IDEMIP_IGMP_SSM_GROUP has a bit that IDEMIP_IGMP_SSM_MASK does not test");
+
+/**
+ * @brief The source-specific range of IPv6, over the first 32 bits of the group. The default is FF3x::/32 (RFC 4607
+ *        sec 1), where the mask skips the four bits of the scope.
+ */
+#ifndef IDEMIP_MLD6_SSM_GROUP
+#define IDEMIP_MLD6_SSM_GROUP 0xFF300000u
+#endif
+#ifndef IDEMIP_MLD6_SSM_MASK
+#define IDEMIP_MLD6_SSM_MASK 0xFFF0FFFFu
+#endif
+EMBED_STATIC_ASSERT((IDEMIP_MLD6_SSM_GROUP & ~IDEMIP_MLD6_SSM_MASK) == 0u,
+                    "IDEMIP_MLD6_SSM_GROUP has a bit that IDEMIP_MLD6_SSM_MASK does not test");
+
+/**
  * @brief The TCP Authentication Option of RFC 5925, TcpAo: 1 on, 0 off.
  *
  * No connection has the option until the application adds a key for it. With 0, no segment has the option, and a check

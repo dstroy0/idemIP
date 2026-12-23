@@ -192,6 +192,18 @@ static embed_bool mld6_is_multicast(const uint8_t *addr)
     return (addr[0] == MLD6_MULTICAST_PREFIX) ? EMBED_TRUE : EMBED_FALSE;
 }
 
+// RFC 4607 sec 1: "the address prefix FF3x::/32 is reserved for source-specific multicast use, where 'x' is
+// any valid scope identifier". The knobs set the range.
+static embed_bool mld6_ssm(const uint8_t *addr)
+{
+#if IDEMIP_ENABLE_SSM
+    return (embed_bool)((idemip_rd32(addr) & IDEMIP_MLD6_SSM_MASK) == IDEMIP_MLD6_SSM_GROUP);
+#else
+    (void)addr;
+    return EMBED_FALSE;
+#endif
+}
+
 // --- source lists ----------------------------------------------------------
 
 // The row of a list that holds addr, or n when no row does.
@@ -699,6 +711,12 @@ static void mld6_listen_to(uint8_t *work, IdemIpMld6Mode mode, const uint8_t *so
     {
         return;
     }
+    // RFC 4604 sec 2.1: a request with no source for a source-specific group is an error to the application.
+    // So no MODE_IS_EXCLUDE or CHANGE_TO_EXCLUDE_MODE record names one (sec 2.2.2).
+    if (mode == IDEMIP_MLD6_EXCLUDE && mld6_ssm(io->group_args.group))
+    {
+        return;
+    }
     Mld6Row fresh[IDEMIP_MLD6_SOURCES];
     uint8_t fresh_n = 0u;
     for (uint8_t k = 0u; k < nsrc; k++)
@@ -1202,6 +1220,7 @@ void idemip_mld6_query_in(uint8_t *work)
     io->index = IDEMIP_MLD6_NONE;
     io->send_report = EMBED_FALSE;
     io->send_v2 = EMBED_FALSE;
+    io->ssm_older = EMBED_FALSE;
     if (!ctx->ready || (!q->general && q->group == NULL) || q->netif >= IDEMIP_NETIF_COUNT)
     {
         return;
@@ -1212,7 +1231,14 @@ void idemip_mld6_query_in(uint8_t *work)
     }
     Mld6Link *l = &ctx->link[q->netif];
     uint32_t mixer = q->rand;
-    if (!q->v2 && q->general)
+#if IDEMIP_ENABLE_SSM
+    // RFC 9777 sec 8.2.1. The caller logs the Query, and compat_off is the option that disables the mode.
+    const embed_bool compat = (embed_bool)!io->compat_off;
+    io->ssm_older = (embed_bool)(!q->v2 && (q->general || mld6_ssm(q->group)));
+#else
+    const embed_bool compat = EMBED_TRUE;
+#endif
+    if (!q->v2 && q->general && compat)
     {
         if (!l->v1)
         {

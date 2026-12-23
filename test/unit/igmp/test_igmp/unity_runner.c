@@ -118,6 +118,10 @@ extern void test_a_query_response_with_no_record_left_sends_nothing(void);
 extern void test_an_igmpv1_timer_that_expires_first_leaves_the_igmpv2_mode(void);
 extern void test_a_passed_igmpv2_timer_is_kept_by_a_later_query(void);
 extern void test_a_write_without_room_is_refused_and_the_retry_writes_it(void);
+extern void test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range(void);
+extern void test_rfc9776_an_older_query_is_reported_for_the_log(void);
+extern void test_rfc9776_the_host_compatibility_mode_can_be_disabled(void);
+extern void test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel(void);
 extern void test_the_query_fields_decode_as_sec_4_1_prints(void);
 
 
@@ -290,7 +294,11 @@ int main(void)
   run_test(test_an_igmpv1_timer_that_expires_first_leaves_the_igmpv2_mode, "test_an_igmpv1_timer_that_expires_first_leaves_the_igmpv2_mode", 2380);
   run_test(test_a_passed_igmpv2_timer_is_kept_by_a_later_query, "test_a_passed_igmpv2_timer_is_kept_by_a_later_query", 2401);
   run_test(test_a_write_without_room_is_refused_and_the_retry_writes_it, "test_a_write_without_room_is_refused_and_the_retry_writes_it", 2415);
-  run_test(test_the_query_fields_decode_as_sec_4_1_prints, "test_the_query_fields_decode_as_sec_4_1_prints", 2450);
+  run_test(test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range, "test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range", 2453);
+  run_test(test_rfc9776_an_older_query_is_reported_for_the_log, "test_rfc9776_an_older_query_is_reported_for_the_log", 2489);
+  run_test(test_rfc9776_the_host_compatibility_mode_can_be_disabled, "test_rfc9776_the_host_compatibility_mode_can_be_disabled", 2514);
+  run_test(test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel, "test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel", 2549);
+  run_test(test_the_query_fields_decode_as_sec_4_1_prints, "test_the_query_fields_decode_as_sec_4_1_prints", 2572);
 
   return UNITY_END();
 }

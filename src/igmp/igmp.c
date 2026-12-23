@@ -413,6 +413,7 @@ static void igmp_result_clear(IgmpIo *io)
     io->send_leave = EMBED_FALSE;
     io->report_v1 = EMBED_FALSE;
     io->send_v3 = EMBED_FALSE;
+    io->ssm_older = EMBED_FALSE;
 }
 
 // --- the compatibility mode ------------------------------------------------
@@ -670,8 +671,22 @@ static embed_bool igmp_same(const uint32_t *rows, uint8_t n, const uint32_t *oth
     return EMBED_TRUE;
 }
 
+// RFC 4607 sec 1: "IPv4 addresses in the 232/8 (232.0.0.0 to 232.255.255.255) range are currently
+// designated as source-specific multicast (SSM) destination addresses". The knobs set the range.
+static embed_bool igmp_ssm(uint32_t group)
+{
+#if IDEMIP_ENABLE_SSM
+    return (embed_bool)((group & IDEMIP_IGMP_SSM_MASK) == IDEMIP_IGMP_SSM_GROUP);
+#else
+    (void)group;
+    return EMBED_FALSE;
+#endif
+}
+
 // RFC 9776 sec 3.2 sets the record (multicast address, filter mode, source list) of one interface.
 //
+// RFC 4604 sec 2.1: a request with no source for a source-specific group is an error to the application,
+// so EXCLUDE is ERR for one, and no MODE_IS_EXCLUDE or CHANGE_TO_EXCLUDE_MODE record names it (sec 2.2.2).
 // RFC 5790 sec 3.1 keeps EXCLUDE "for excluding null source-lists", so EXCLUDE with a source is ERR.
 // RFC 9776 sec 3.2: "If system resource limits are reached when an interface state source list is
 // calculated, an error MUST be returned to the application", so a list past IDEMIP_IGMP_SOURCES is
@@ -683,6 +698,10 @@ static void igmp_listen_to(uint8_t *work, IdemIpIgmpMode mode, const uint32_t *s
     const IgmpCtx *ctx = IGMP_CTX(work);
     if (mode > IDEMIP_IGMP_EXCLUDE || (mode == IDEMIP_IGMP_EXCLUDE && nsrc != 0u) || nsrc > IDEMIP_IGMP_SOURCES ||
         (nsrc != 0u && sources == NULL))
+    {
+        return;
+    }
+    if (mode == IDEMIP_IGMP_EXCLUDE && igmp_ssm(io->group_args.group))
     {
         return;
     }
@@ -1211,6 +1230,9 @@ void idemip_igmp_find(uint8_t *work)
 // Message)". "It is RECOMMENDED to use the default values for calculating the interval value as hosts do
 // not know the values configured on the querying routers." The values of an IGMPv3 Query do not count.
 //
+// The caller logs an older Query that ssm_older reports. With compat_off no older Query starts a timer, so
+// the IGMPv3 rules answer it.
+//
 // A Query that changes the mode cancels first, and the mode then picks the rules: "using only the IGMPv2
 // protocol" in IGMPv2 mode, and the IGMPv1 one in IGMPv1 mode. An IGMPv3 Query gives the interface its
 // QRV when nonzero.
@@ -1250,12 +1272,18 @@ void idemip_igmp_query_in(uint8_t *work)
     const uint32_t max_resp_ms = v1 ? IGMP_V1_MAX_RESP_MS : q->max_resp_ms;
     const uint32_t older = q->now_ms + ((uint32_t)IDEMIP_IGMP_ROBUSTNESS * (uint32_t)IDEMIP_IGMP_QUERY_INTERVAL_MS) +
                            (IGMP_OLDER_RESPONSES * max_resp_ms);
-    if (v1 && q->general)
+#if IDEMIP_ENABLE_SSM
+    const embed_bool compat = (embed_bool)!io->compat_off;
+    io->ssm_older = (embed_bool)(!q->v3 && (q->general || igmp_ssm(q->group)));
+#else
+    const embed_bool compat = EMBED_TRUE;
+#endif
+    if (v1 && q->general && compat)
     {
         l->v1_on = EMBED_TRUE;
         l->v1_deadline_ms = older;
     }
-    else if (!q->v3 && q->general)
+    else if (!q->v3 && q->general && compat)
     {
         l->v2_on = EMBED_TRUE;
         l->v2_deadline_ms = older;
