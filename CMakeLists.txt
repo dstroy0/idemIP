@@ -93,6 +93,7 @@ option(IDEMIP_ENABLE_ND6_RA_FLAGS "RFC 5175 Router Advertisement flags option" O
 option(IDEMIP_ENABLE_DHCP4_FORCERENEW "RFC 3203 DHCPFORCERENEW with the RFC 6704 authentication" ON)
 option(IDEMIP_ENABLE_DHCP6_PD "RFC 8415 prefix delegation" ON)
 option(IDEMIP_ENABLE_DHCP6_PD_EXCLUDE "RFC 6603 Prefix Exclude option" ON)
+option(IDEMIP_ENABLE_DHCP_ANONYMITY "RFC 7844 anonymity profiles of the DHCP clients" ON)
 option(IDEMIP_ENABLE_NAT64 "RFC 8781 and RFC 7050 NAT64 prefixes, with the RFC 6052 addresses" ON)
 option(IDEMIP_ENABLE_ND6_ROUTER "RFC 4861 sec 6.2 Router Advertisements of a router" ON)
 option(IDEMIP_ENABLE_ND6_LOAD_SHARING "RFC 4311 load sharing among equivalent routers" ON)
@@ -104,7 +105,8 @@ set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA
                     TCP_EFF_MSS ND6_OPTIMISTIC_DAD TCP_RACK TCP_CUBIC TCP_HYSTART TCP_FASTOPEN DHCP4_RAPID_COMMIT
                     DHCP4_FQDN ND6_RA_FLAGS DHCP4_FORCERENEW DHCP6_PD
                     DHCP6_PD_EXCLUDE NAT64 ND6_ROUTER
-                    ND6_LOAD_SHARING IP6_IDENT IP4_IDENT_PERMUTE TCP_TS_OFFSET)
+                    ND6_LOAD_SHARING IP6_IDENT IP4_IDENT_PERMUTE TCP_TS_OFFSET
+                    DHCP_ANONYMITY)
 
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the
 # input does not set when. It is not a capability, because it parses no wire field. So it is not in
@@ -196,6 +198,7 @@ list(APPEND IDEMIP_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/sha256.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/md5.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/permute.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/shuffle.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/ms.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/clock.c")
 

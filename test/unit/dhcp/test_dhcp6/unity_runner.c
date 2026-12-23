@@ -149,6 +149,12 @@ extern void test_the_longest_excluded_prefix_goes_there_and_back(void);
 extern void test_a_prefix_whose_exclusion_is_unusable_is_passed_over(void);
 extern void test_a_withdrawal_does_not_need_a_usable_exclusion(void);
 #endif
+extern void test_the_profile_takes_the_duid_types_of_sec_4_3_alone(void);
+#if (IDEMIP_ENABLE_DHCP_ANONYMITY)
+extern void test_the_anonymous_solicit_comes_in_every_order(void);
+extern void test_the_anonymous_information_request_names_no_client(void);
+extern void test_the_profile_sends_no_confirm(void);
+#endif
 
 
 /*=======Mock Management=====*/
@@ -348,6 +354,12 @@ int main(void)
   run_test(test_the_longest_excluded_prefix_goes_there_and_back, "test_the_longest_excluded_prefix_goes_there_and_back", 3559);
   run_test(test_a_prefix_whose_exclusion_is_unusable_is_passed_over, "test_a_prefix_whose_exclusion_is_unusable_is_passed_over", 3582);
   run_test(test_a_withdrawal_does_not_need_a_usable_exclusion, "test_a_withdrawal_does_not_need_a_usable_exclusion", 3603);
+#endif
+  run_test(test_the_profile_takes_the_duid_types_of_sec_4_3_alone, "test_the_profile_takes_the_duid_types_of_sec_4_3_alone", 3633);
+#if (IDEMIP_ENABLE_DHCP_ANONYMITY)
+  run_test(test_the_anonymous_solicit_comes_in_every_order, "test_the_anonymous_solicit_comes_in_every_order", 3654);
+  run_test(test_the_anonymous_information_request_names_no_client, "test_the_anonymous_information_request_names_no_client", 3694);
+  run_test(test_the_profile_sends_no_confirm, "test_the_profile_sends_no_confirm", 3719);
 #endif
 
   return UNITY_END();

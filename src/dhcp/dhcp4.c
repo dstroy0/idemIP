@@ -16,6 +16,7 @@
 #include "src/dhcp/dhcp4.h"
 #include "src/endian.h"
 #include "src/md5.h"
+#include "src/shuffle.h" // the order of the options, RFC 7844 sec 3.1
 
 EMBED_BEGIN_DECLS
 
@@ -48,6 +49,9 @@ typedef struct
     uint32_t lease_s;
     uint32_t t1_s;
     uint32_t t2_s;
+#if IDEMIP_ENABLE_DHCP_ANONYMITY
+    uint32_t order; ///< the word that gives the options their order (RFC 7844 sec 3.1)
+#endif
     uint16_t secs; ///< the sec 2 'secs' field, seconds since acquisition began
 #if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
     embed_bool rapid; ///< a DHCPDISCOVER with option 80 went out, and no lease has followed it
@@ -177,6 +181,7 @@ typedef struct
 // interface: "The client includes the Code in the Parameter Request List in DHCPDISCOVER and
 // DHCPREQUEST messages".
 #define DHCP4_PARAM_BASE 5u
+#define DHCP4_SENT_OPTIONS 10u ///< the codes that dhcp4_write can list
 #define DHCP4_PARAM_COUNT (DHCP4_PARAM_BASE + (uint32_t)IDEMIP_ENABLE_DHCP4_V6ONLY)
 
 // The widest option set a message carries, which is that of the DHCPREQUEST out of SELECTING: sec 9.6 the
@@ -1428,6 +1433,130 @@ static size_t dhcp4_need(const IdemIpDhcp4Cfg *cfg)
     return (widest > IDEMIP_DHCP4_MSG_BOOTP_MIN) ? widest : IDEMIP_DHCP4_MSG_BOOTP_MIN;
 }
 
+// Whether the client is under the RFC 7844 profile.
+static embed_bool dhcp4_anonymous(const IdemIpDhcp4Cfg *cfg)
+{
+    return (embed_bool)(IDEMIP_ENABLE_DHCP_ANONYMITY && cfg->anonymous);
+}
+
+// One more code for the message, where @p wanted has it in.
+static void dhcp4_add(uint8_t *codes, uint8_t *count, uint8_t code, embed_bool wanted)
+{
+    if (wanted)
+    {
+        codes[*count] = code;
+        *count += 1u;
+    }
+}
+
+#if IDEMIP_ENABLE_DHCP4_CLIENT_ID
+static size_t dhcp4_opt_client_id(uint8_t *out, size_t at, const IdemIpDhcp4Cfg *cfg)
+{
+    out[at] = IDEMIP_DHCP4_OPT_CLIENT_ID;
+    // Explicit cast narrows the length: dhcp4.h asserts the widest identifier fits one octet.
+    out[at + 1u] = (uint8_t)(IDEMIP_DHCP4_CLIENT_ID_OFF_DUID + cfg->duid_len);
+    out[at + 2u] = IDEMIP_DHCP4_CLIENT_ID_TYPE_DUID;
+    idemip_wr32(out + at + 2u + IDEMIP_DHCP4_CLIENT_ID_OFF_IAID, cfg->iaid);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = out + at + DHCP4_CLIENT_ID_HEAD, .at = cfg->duid,
+               .size = cfg->duid_len);
+    return at + DHCP4_CLIENT_ID_HEAD + cfg->duid_len;
+}
+#endif
+
+#if IDEMIP_ENABLE_DHCP_ANONYMITY
+// RFC 7844 sec 3.6: the client "SHOULD also randomly shuffle the ordering of option codes in the PRL". RFC 3442 still
+// has the Classless Static Routes code before the Router code, so the two change places where the order has them wrong.
+static void dhcp4_shuffle_params(Dhcp4Ctx *ctx, uint8_t *list, uint8_t count)
+{
+    EMBED_CALL(shuffle.run, IdemIpShuffleArgs, .list = list, .word = &ctx->order, .count = count);
+    const uint8_t *const router =
+        (const uint8_t *)EMBED_CALL(memor.chr, MemoriaCfg, .src = list, .bytes = count, .val = IDEMIP_DHCP4_OPT_ROUTER);
+    const uint8_t *const routes =
+        (const uint8_t *)EMBED_CALL(memor.chr, MemoriaCfg, .src = list, .bytes = count, .val = IDEMIP_DHCP4_OPT_ROUTES);
+    if (router < routes)
+    {
+        list[router - list] = IDEMIP_DHCP4_OPT_ROUTES;
+        list[routes - list] = IDEMIP_DHCP4_OPT_ROUTER;
+    }
+}
+#endif
+
+// RFC 2132 sec 9.8: "The list of requested parameters is specified as n octets, where each octet is
+// a valid DHCP option code." RFC 3442: "The Classless Static Routes option code MUST appear in
+// the parameter request list prior to both the Router option code and the Static Routes
+// option code, if present."
+static size_t dhcp4_opt_params(Dhcp4Ctx *ctx, uint8_t *out, size_t at, uint8_t type)
+{
+    const IdemIpDhcp4Cfg *const cfg = ctx->cfg;
+    const embed_bool anonymous = dhcp4_anonymous(cfg);
+    uint8_t *const list = out + at + 2u;
+    uint8_t count = 0u;
+    dhcp4_add(list, &count, IDEMIP_DHCP4_OPT_SUBNET_MASK, EMBED_TRUE);
+    dhcp4_add(list, &count, IDEMIP_DHCP4_OPT_ROUTES, EMBED_TRUE);
+    dhcp4_add(list, &count, IDEMIP_DHCP4_OPT_ROUTER, EMBED_TRUE);
+    dhcp4_add(list, &count, IDEMIP_DHCP4_OPT_DNS_SERVER, EMBED_TRUE);
+    // RFC 7844 sec 3.6: the client "SHOULD only request a minimal number of options in the PRL".
+    dhcp4_add(list, &count, IDEMIP_DHCP4_OPT_NTP_SERVER, (embed_bool)!anonymous);
+#if IDEMIP_ENABLE_DHCP4_V6ONLY
+    // RFC 8925 sec 3.2: an IPv6-only-capable interface asks for option 108 "in DHCPDISCOVER and
+    // DHCPREQUEST messages", and "The DHCPv4 client on an IPv4-requiring host MUST NOT include the
+    // IPv6-Only Preferred option code in the Parameter Request List of any DHCPv4 packets".
+    dhcp4_add(list, &count, IDEMIP_DHCP4_OPT_V6ONLY,
+              (embed_bool)(cfg->v6only &&
+                           ((type == (uint8_t)IDEMIP_DHCP4_DISCOVER) || (type == (uint8_t)IDEMIP_DHCP4_REQUEST))));
+#else
+    (void)type;
+#endif
+#if IDEMIP_ENABLE_DHCP_ANONYMITY
+    if (anonymous)
+    {
+        dhcp4_shuffle_params(ctx, list, count);
+    }
+#endif
+    out[at] = IDEMIP_DHCP4_OPT_PARAM_LIST;
+    out[at + 1u] = count;
+    return at + 2u + (size_t)count;
+}
+
+// One option of a message of type @p type, by its code. Returns the place of the next one.
+static size_t dhcp4_opt(uint8_t *work, uint8_t *out, size_t at, uint8_t code, uint8_t type)
+{
+    Dhcp4Ctx *const ctx = DHCP4_CTX(work);
+    switch (code)
+    {
+    case IDEMIP_DHCP4_OPT_MSG_TYPE:
+        return dhcp4_opt_u8(out, at, code, type);
+#if IDEMIP_ENABLE_DHCP4_CLIENT_ID
+    case IDEMIP_DHCP4_OPT_CLIENT_ID:
+        return dhcp4_opt_client_id(out, at, ctx->cfg);
+#endif
+#if IDEMIP_ENABLE_DHCP4_FQDN
+    case IDEMIP_DHCP4_OPT_FQDN:
+        return dhcp4_opt_fqdn(out, at, ctx->cfg);
+#endif
+#if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
+    case IDEMIP_DHCP4_OPT_RAPID_COMMIT:
+        out[at] = code;
+        out[at + 1u] = 0u;
+        return at + 2u;
+#endif
+#if IDEMIP_ENABLE_DHCP4_FORCERENEW
+    case IDEMIP_DHCP4_OPT_NONCE_CAPABLE:
+        return dhcp4_opt_u8(out, at, code, IDEMIP_DHCP4_AUTH_HMAC_MD5);
+#endif
+    case IDEMIP_DHCP4_OPT_MAX_MSG_SIZE: // sec 9.10's minimum legal value is 576
+        return dhcp4_opt_u16(out, at, code, (uint16_t)IDEMIP_DHCP4_MSG_MIN);
+    case IDEMIP_DHCP4_OPT_REQUESTED_IP:
+        return dhcp4_opt_u32(out, at, code, ctx->offered_ip);
+    case IDEMIP_DHCP4_OPT_SERVER_ID:
+        return dhcp4_opt_u32(out, at, code, ctx->server_id);
+    case IDEMIP_DHCP4_OPT_LEASE_TIME:
+        return dhcp4_opt_u32(out, at, code, ctx->cfg->lease_s);
+    default: // IDEMIP_DHCP4_OPT_PARAM_LIST, the one code left that dhcp4_write lists
+        return dhcp4_opt_params(ctx, out, at, type);
+    }
+}
+
 // The message the state owes, as RFC 2131 Table 4 and Table 5 give its fields and options. Every
 // octet past the last option is a sec 3.1 pad, left zero by mmgr_buf_zero, and the message spans at
 // least the 300 octets RFC 1542 sec 2.1 checks for.
@@ -1451,7 +1580,6 @@ static void dhcp4_write(uint8_t *work)
     embed_bool ciaddr = EMBED_FALSE;
     embed_bool want_server = EMBED_FALSE; // option 54
     embed_bool want_req_ip = EMBED_FALSE; // option 50
-    embed_bool want_lease = EMBED_FALSE;  // option 51
     embed_bool want_hints = EMBED_FALSE;  // options 55 and 57
     embed_bool want_flag = EMBED_FALSE;   // the Figure 2 BROADCAST bit
     uint16_t secs = ctx->secs;
@@ -1463,7 +1591,6 @@ static void dhcp4_write(uint8_t *work)
         // Table 5: server identifier MUST NOT, requested address MAY, lease time MAY. The BROADCAST
         // bit goes with it for the sec 4.1 reason the Request case below quotes: a client that has no
         // address yet cannot receive a unicast reply.
-        want_lease = EMBED_TRUE;
         want_hints = EMBED_TRUE;
         want_flag = EMBED_TRUE;
         break;
@@ -1473,7 +1600,6 @@ static void dhcp4_write(uint8_t *work)
         // REBINDING.
         want_server = (ctx->state == IDEMIP_DHCP4_REQUESTING) ? EMBED_TRUE : EMBED_FALSE;
         want_req_ip = renewing ? EMBED_FALSE : EMBED_TRUE;
-        want_lease = EMBED_TRUE;
         want_hints = EMBED_TRUE;
         ciaddr = renewing;
         // sec 4.1: the BROADCAST bit is for "A client that cannot receive unicast IP datagrams until
@@ -1533,99 +1659,54 @@ static void dhcp4_write(uint8_t *work)
                .size = cfg->hlen); // sec 2, 'chaddr'
     idemip_wr32(out + IDEMIP_DHCP4_MSG_OFF_COOKIE, IDEMIP_DHCP4_MAGIC_COOKIE);
 
-    size_t at = IDEMIP_DHCP4_MSG_OFF_OPTIONS;
-    at = dhcp4_opt_u8(out, at, IDEMIP_DHCP4_OPT_MSG_TYPE, type); // sec 9.6
-#if IDEMIP_ENABLE_DHCP4_CLIENT_ID
+    // The options of the message, in the order of the list.
+    const embed_bool anonymous = dhcp4_anonymous(cfg);
+    const embed_bool asks =
+        (embed_bool)((type == (uint8_t)IDEMIP_DHCP4_DISCOVER) || (type == (uint8_t)IDEMIP_DHCP4_REQUEST));
+    uint8_t codes[DHCP4_SENT_OPTIONS];
+    uint8_t count = 0u;
+    dhcp4_add(codes, &count, IDEMIP_DHCP4_OPT_MSG_TYPE, EMBED_TRUE); // sec 9.6
     // RFC 4361 sec 6.3 has the client "explicitly provide a client identifier through the 'client
     // identifier' option", and "The client MUST use the same 'client identifier' option for all
     // messages."
-    out[at] = IDEMIP_DHCP4_OPT_CLIENT_ID;
-    // Explicit cast narrows the length: dhcp4.h asserts the widest identifier fits one octet.
-    out[at + 1u] = (uint8_t)(IDEMIP_DHCP4_CLIENT_ID_OFF_DUID + cfg->duid_len);
-    out[at + 2u] = IDEMIP_DHCP4_CLIENT_ID_TYPE_DUID;
-    idemip_wr32(out + at + 2u + IDEMIP_DHCP4_CLIENT_ID_OFF_IAID, cfg->iaid);
-    EMBED_CALL(proxim.read, ProximusCfg, .dst = out + at + DHCP4_CLIENT_ID_HEAD, .at = cfg->duid,
-               .size = cfg->duid_len);
-    at += DHCP4_CLIENT_ID_HEAD + cfg->duid_len;
-#endif
+    dhcp4_add(codes, &count, IDEMIP_DHCP4_OPT_CLIENT_ID, IDEMIP_ENABLE_DHCP4_CLIENT_ID);
 #if IDEMIP_ENABLE_DHCP4_FQDN
     // RFC 4702 sec 2: "If a client sends the Client FQDN option in its DHCPDISCOVER message, it MUST send
     // the option in subsequent DHCPREQUEST messages". This client sends it in both.
-    if ((cfg->fqdn_update != IDEMIP_DHCP4_FQDN_UPDATE_NONE) &&
-        ((type == (uint8_t)IDEMIP_DHCP4_DISCOVER) || (type == (uint8_t)IDEMIP_DHCP4_REQUEST)))
-    {
-        at = dhcp4_opt_fqdn(out, at, cfg);
-    }
+    dhcp4_add(codes, &count, IDEMIP_DHCP4_OPT_FQDN,
+              (embed_bool)(asks && (cfg->fqdn_update != IDEMIP_DHCP4_FQDN_UPDATE_NONE)));
 #endif
 #if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
     // RFC 4039 sec 3: a client that intends to use the rapid commit "includes a Rapid Commit option in
     // DHCPDISCOVER messages that it sends. The client MUST NOT include it in any other messages."
     const embed_bool rapid = cfg->rapid_commit && (type == (uint8_t)IDEMIP_DHCP4_DISCOVER);
-    if (rapid)
-    {
-        out[at] = IDEMIP_DHCP4_OPT_RAPID_COMMIT;
-        out[at + 1u] = 0u;
-        at += 2u;
-    }
+    dhcp4_add(codes, &count, IDEMIP_DHCP4_OPT_RAPID_COMMIT, rapid);
 #endif
 #if IDEMIP_ENABLE_DHCP4_FORCERENEW
     // RFC 6704 sec 3.1.4: the client includes option 145 "in all DHCP Discover and Request messages".
-    if (cfg->forcerenew && ((type == (uint8_t)IDEMIP_DHCP4_DISCOVER) || (type == (uint8_t)IDEMIP_DHCP4_REQUEST)))
+    dhcp4_add(codes, &count, IDEMIP_DHCP4_OPT_NONCE_CAPABLE, (embed_bool)(asks && cfg->forcerenew));
+#endif
+    // sec 3.5: "The client SHOULD include the 'maximum DHCP message size' option to let the
+    // server know how large the server may make its DHCP messages". RFC 7844 sec 3 leaves it out.
+    dhcp4_add(codes, &count, IDEMIP_DHCP4_OPT_MAX_MSG_SIZE, (embed_bool)(want_hints && !anonymous));
+    dhcp4_add(codes, &count, IDEMIP_DHCP4_OPT_REQUESTED_IP, want_req_ip); // sec 9.1
+    dhcp4_add(codes, &count, IDEMIP_DHCP4_OPT_SERVER_ID, want_server);    // sec 9.7
+    // RFC 2132 sec 9.2: the option is "used in a client request (DHCPDISCOVER or DHCPREQUEST) to allow the client to
+    // request a lease time for the IP address". A caller that wants none leaves it zero.
+    dhcp4_add(codes, &count, IDEMIP_DHCP4_OPT_LEASE_TIME, (embed_bool)(asks && (cfg->lease_s != 0u)));
+    dhcp4_add(codes, &count, IDEMIP_DHCP4_OPT_PARAM_LIST, want_hints);
+#if IDEMIP_ENABLE_DHCP_ANONYMITY
+    if (anonymous)
     {
-        at = dhcp4_opt_u8(out, at, IDEMIP_DHCP4_OPT_NONCE_CAPABLE, IDEMIP_DHCP4_AUTH_HMAC_MD5);
+        // RFC 7844 sec 3.1: "The client intending to protect its privacy SHOULD randomize the ordering of
+        // options before sending any DHCPv4 message."
+        EMBED_CALL(shuffle.run, IdemIpShuffleArgs, .list = codes, .word = &ctx->order, .count = count);
     }
 #endif
-    if (want_hints)
+    size_t at = IDEMIP_DHCP4_MSG_OFF_OPTIONS;
+    for (uint8_t i = 0u; i < count; i++)
     {
-        // sec 3.5: "The client SHOULD include the 'maximum DHCP message size' option to let the
-        // server know how large the server may make its DHCP messages", and sec 9.10's minimum legal
-        // value is 576.
-        at = dhcp4_opt_u16(out, at, IDEMIP_DHCP4_OPT_MAX_MSG_SIZE, (uint16_t)IDEMIP_DHCP4_MSG_MIN);
-    }
-    if (want_req_ip)
-    {
-        at = dhcp4_opt_u32(out, at, IDEMIP_DHCP4_OPT_REQUESTED_IP, ctx->offered_ip); // sec 9.1
-    }
-    if (want_server)
-    {
-        at = dhcp4_opt_u32(out, at, IDEMIP_DHCP4_OPT_SERVER_ID, ctx->server_id); // sec 9.7
-    }
-    // Not measured on the configured duration: the option of RFC 2132 sec 9.2 is "used in a client
-    // request (DHCPDISCOVER or DHCPREQUEST) to allow the client to request a lease time for the IP address",
-    // and a caller that wants none leaves it zero, which the suites bind. A caller that
-    // configured one and a message that does not ask for a lease are the two the cases beside this
-    // drive; the pair where a message asks and the configuration names nothing is the same message
-    // with the same option left off.
-    if (want_lease && (cfg->lease_s != 0u)) // GCOVR_EXCL_BR_LINE
-    {
-        at = dhcp4_opt_u32(out, at, IDEMIP_DHCP4_OPT_LEASE_TIME, cfg->lease_s); // sec 9.2
-    }
-    if (want_hints)
-    {
-        // RFC 2132 sec 9.8: "The list of requested parameters is specified as n octets, where each octet is
-        // a valid DHCP option code." RFC 3442: "The Classless Static Routes option code MUST appear in
-        // the parameter request list prior to both the Router option code and the Static Routes
-        // option code, if present."
-        // Explicit cast narrows the count: DHCP4_PARAM_COUNT codes fit one length octet.
-        uint8_t params = (uint8_t)DHCP4_PARAM_BASE;
-        out[at] = IDEMIP_DHCP4_OPT_PARAM_LIST;
-        out[at + 2u] = IDEMIP_DHCP4_OPT_SUBNET_MASK;
-        out[at + 3u] = IDEMIP_DHCP4_OPT_ROUTES;
-        out[at + 4u] = IDEMIP_DHCP4_OPT_ROUTER;
-        out[at + 5u] = IDEMIP_DHCP4_OPT_DNS_SERVER;
-        out[at + 6u] = IDEMIP_DHCP4_OPT_NTP_SERVER;
-#if IDEMIP_ENABLE_DHCP4_V6ONLY
-        // RFC 8925 sec 3.2: an IPv6-only-capable interface asks for option 108 "in DHCPDISCOVER and
-        // DHCPREQUEST messages", and "The DHCPv4 client on an IPv4-requiring host MUST NOT include the
-        // IPv6-Only Preferred option code in the Parameter Request List of any DHCPv4 packets".
-        if (cfg->v6only && ((type == (uint8_t)IDEMIP_DHCP4_DISCOVER) || (type == (uint8_t)IDEMIP_DHCP4_REQUEST)))
-        {
-            out[at + 2u + params] = IDEMIP_DHCP4_OPT_V6ONLY;
-            params++;
-        }
-#endif
-        out[at + 1u] = params;
-        at += 2u + (size_t)params;
+        at = dhcp4_opt(work, out, at, codes[i], type);
     }
     out[at] = IDEMIP_DHCP4_OPT_END; // sec 3.2, "The last option must always be the 'end' option"
     // A long DUID or a long name ends past the 300 octets, and the message ends at its end option.
@@ -1810,6 +1891,31 @@ void idemip_dhcp4_clear(uint8_t *work)
     DHCP4_IO(work)->status = IDEMIP_OK;
 }
 
+// Whether the RFC 7844 profile can hold for a configuration. sec 3 has each message "SHOULD NOT contain any other
+// option", so this refuses a configuration that asks for one. sec 3.5: "DHCP clients MUST use client identifiers based
+// solely on the link-layer address that will be used in the underlying connection." A DUID-LL of chaddr is one.
+static embed_bool dhcp4_anonymous_ok(const IdemIpDhcp4Cfg *cfg)
+{
+#if IDEMIP_ENABLE_DHCP_ANONYMITY
+    if ((cfg->lease_s != 0u) || cfg->rapid_commit || cfg->forcerenew ||
+        (cfg->fqdn_update != IDEMIP_DHCP4_FQDN_UPDATE_NONE))
+    {
+        return EMBED_FALSE;
+    }
+#if IDEMIP_ENABLE_DHCP4_CLIENT_ID
+    return (embed_bool)((cfg->duid_len == IDEMIP_DHCP4_DUID_LL_HEAD + (uint32_t)cfg->hlen) &&
+                        (idemip_rd16(cfg->duid) == IDEMIP_DHCP4_DUID_TYPE_LL) &&
+                        (idemip_rd16(cfg->duid + 2u) == cfg->htype) &&
+                        idemip_bytes_eq(cfg->duid + IDEMIP_DHCP4_DUID_LL_HEAD, cfg->chaddr, cfg->hlen));
+#else
+    return EMBED_TRUE;
+#endif
+#else
+    (void)cfg;
+    return EMBED_FALSE; // a build without RFC 7844 cannot keep the profile
+#endif
+}
+
 // 'chaddr' is 16 octets and 'hlen' counts how many of them carry the address (RFC 2131 sec 2), so a
 // length past that, or no address, is refused here and not read past at the first build.
 void idemip_dhcp4_bind(uint8_t *work)
@@ -1850,7 +1956,7 @@ void idemip_dhcp4_bind(uint8_t *work)
     }
 #endif
 #if !IDEMIP_ENABLE_DHCP4_FORCERENEW
-    // A build without RFC 6704 cannot check a DHCPFORCERENEW, so a configuration that asks for one is refused.
+    // A build without RFC 6704 cannot check a DHCPFORCERENEW, so this refuses a configuration that asks for one.
     if (cfg->forcerenew)
     {
         return;
@@ -1872,6 +1978,10 @@ void idemip_dhcp4_bind(uint8_t *work)
         return;
     }
 #endif
+    if (cfg->anonymous && !dhcp4_anonymous_ok(cfg))
+    {
+        return;
+    }
     Dhcp4Ctx *ctx = DHCP4_CTX(work);
     ctx->cfg = cfg;
     ctx->state = IDEMIP_DHCP4_INIT;
@@ -1899,6 +2009,13 @@ void idemip_dhcp4_start(uint8_t *work)
         io->status = IDEMIP_ERR;
         return;
     }
+    // RFC 7844 sec 3.3: a client that "is concerned with privacy SHOULD perform a complete four-way
+    // handshake, starting with a DHCPDISCOVER, to obtain a new address lease". An old address shows the last place.
+    if (dhcp4_anonymous(ctx->cfg) && (io->offered_ip != 0u))
+    {
+        io->status = IDEMIP_ERR;
+        return;
+    }
     const IdemIpMs now_ms = idemip_ms_extend(&ctx->tick_ms, &ctx->tick_hi, io->start_args.now_ms);
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->now_ms, .count = now_ms);
     // sec 3.1: the ten seconds a DHCPDECLINE asks for before the configuration process restarts. A
@@ -1914,6 +2031,9 @@ void idemip_dhcp4_start(uint8_t *work)
     ctx->owed = 0u;
     ctx->sent = 0u;
     ctx->secs = 0u; // Table 5: 'secs' is "0 or seconds since DHCP process started"
+#if IDEMIP_ENABLE_DHCP_ANONYMITY
+    ctx->order = io->start_args.rand;
+#endif
 #if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
     ctx->rapid = EMBED_FALSE; // no DHCPDISCOVER of this 'xid' has gone out
 #endif
@@ -2062,6 +2182,9 @@ void idemip_dhcp4_tick(uint8_t *work)
     }
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->now_ms,
                .count = idemip_ms_extend(&ctx->tick_ms, &ctx->tick_hi, io->tick_args.now_ms));
+#if IDEMIP_ENABLE_DHCP_ANONYMITY
+    ctx->order ^= io->tick_args.rand;
+#endif
     // No deadline has passed, so nothing moved and a later tick may: BUSY.
     embed_bool moved = dhcp4_run(work);
     dhcp4_publish(work);
@@ -2160,6 +2283,9 @@ void idemip_dhcp4_inform(uint8_t *work)
     ctx->offered_ip = io->offered_ip;
     ctx->secs = 0u;
     ctx->retries = 0u;
+#if IDEMIP_ENABLE_DHCP_ANONYMITY
+    ctx->order = io->start_args.rand;
+#endif
     ctx->owed = (uint8_t)IDEMIP_DHCP4_INFORM;
     ctx->sent = 0u;
     dhcp4_publish(work);

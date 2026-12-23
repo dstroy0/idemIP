@@ -53,7 +53,7 @@ typedef struct
 } IdemIpPermuteArgs;
 
 /**
- * @brief Dispatch table. Addressed by offset, so the layout is asserted below.
+ * @brief Dispatch table. The assert below holds its layout.
  *
  * @var IdemIpPermuteNs::forward the place of the value in the permutation, below 2^width
  */

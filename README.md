@@ -163,6 +163,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_IP4_IDENT_PERMUTE`  | ON      | Unpredictable IPv4 Identifications: Security Considerations for Transient Numeric Identifiers Employed in Network Protocols (RFC 9416), Security Assessment of the Internet Protocol Version 4 (RFC 6274) |
 | `IDEMIP_ENABLE_TCP_TS_OFFSET`      | ON      | The per-connection timestamp offset of TCP Extensions for High Performance (RFC 7323 sec 5.4)                                                                                                             |
 | `IDEMIP_ENABLE_ND6_ROUTER`         | ON      | The Router Advertisements of a router (RFC 4861 sec 6.2), Improving the Reaction of Customer Edge Routers to IPv6 Renumbering Events (RFC 9096)                                                           |
+| `IDEMIP_ENABLE_DHCP_ANONYMITY`     | ON      | Anonymity Profiles for DHCP Clients (RFC 7844), which each interface asks for                                                                                                                             |
 | `IDEMIP_ENABLE_DHCP4_FORCERENEW`   | ON      | DHCP reconfigure extension (RFC 3203) with Forcerenew Nonce Authentication (RFC 6704)                                                                                                                     |
 | `IDEMIP_ENABLE_DHCP4_FQDN`         | ON      | The Dynamic Host Configuration Protocol (DHCP) Client Fully Qualified Domain Name (FQDN) Option (RFC 4702)                                                                                                |
 | `IDEMIP_ENABLE_DHCP4_RAPID_COMMIT` | ON      | Rapid Commit Option for the Dynamic Host Configuration Protocol version 4 (DHCPv4) (RFC 4039)                                                                                                             |
@@ -198,7 +199,8 @@ the interface table, and a loopback interface (RFC 1122 sec 3.2.1.3, RFC 4291 se
 **IPv4.** The header (RFC 791 sec 3.1), addresses (RFC 1122 sec 3.2.1.3), the routing table
 (RFC 1122 sec 3.3.1), forwarding (RFC 1812 sec 5.2.1.2), fragmentation (RFC 791 sec 3.2) and
 reassembly by the RFC 815 hole list, the Identification of the Updated Specification of the IPv4 ID
-Field (RFC 6864), Path MTU Discovery (RFC 1191), ARP (RFC 826) with its
+Field (RFC 6864) under Security Considerations for Transient Numeric Identifiers Employed in Network
+Protocols (RFC 9416), Path MTU Discovery (RFC 1191), ARP (RFC 826) with its
 translation table, Address Conflict Detection (RFC 5227), Link-Local addressing (RFC 3927), ICMP
 (RFC 792) under the RFC 1122 sec 3.2.2 origination rules, Deprecation of ICMP Source Quench
 Messages (RFC 6633), Formally Deprecating Some ICMPv4 Message Types (RFC 6918) and Extended ICMP to Support Multi-Part Messages (RFC 4884), IGMPv3 (RFC 3376, with the RFC 5790
@@ -207,7 +209,7 @@ Identifiers for Dynamic Host Configuration Protocol Version Four (DHCPv4) (RFC 4
 Identifier Option in DHCP Server Replies (RFC 6842), the Rapid Commit Option for the Dynamic Host
 Configuration Protocol version 4 (DHCPv4) (RFC 4039), The Dynamic Host Configuration Protocol (DHCP)
 Client Fully Qualified Domain Name (FQDN) Option (RFC 4702), the DHCP reconfigure extension (RFC 3203) with Forcerenew Nonce Authentication
-(RFC 6704) and the IPv6-Only Preferred Option for DHCPv4
+(RFC 6704), Anonymity Profiles for DHCP Clients (RFC 7844) and the IPv6-Only Preferred Option for DHCPv4
 (RFC 8925).
 
 **IPv6.** The header and its extension chain (RFC 8200 sec 3), addresses (RFC 4291 sec 2) with the
@@ -220,7 +222,7 @@ Packet-Loss Resiliency for Router Solicitations (RFC 7559), Neighbor Unreachabil
 
 **Transport.** TCP (RFC 9293) — SEGMENT ARRIVES of sec 3.10.7, the send path with its timers and
 windows with Proportional Rate Reduction (PRR) (RFC 9937), The RACK-TLP Loss Detection Algorithm for TCP (RFC 8985) with An Extension to the Selective Acknowledgement (SACK) Option for TCP (RFC 2883), CUBIC for Fast and Long-Distance Networks (RFC 9438), HyStart++: Modified Slow Start for TCP (RFC 9406), TCP Fast Open (RFC 7413), and TCP Options and Maximum Segment Size (MSS) (RFC 6691), the transmission control blocks and
-queues, and RFC 6528 initial sequence numbers. UDP
+queues, RFC 6528 initial sequence numbers and the timestamp offsets of RFC 7323 sec 5.4. UDP
 (RFC 768) with IPv6 and UDP Checksums for Tunneled Packets (RFC 6935), UDP-Lite (RFC 3828), raw bindings on an IP protocol number, and a stub resolver
 (RFC 1035) with DNS over TCP (RFC 7766) and EDNS(0) (RFC 6891).
 

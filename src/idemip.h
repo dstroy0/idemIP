@@ -205,6 +205,7 @@
 #include "src/md5.h"              // RFC 1321 and the RFC 2104 HMAC, where an RFC names them
 #include "src/permute.h"          // NIST SP 800-38G FF1 structure over SHA-256
 #include "src/sha256.h"           // FIPS 180-4, the PRF of the keyed generators
+#include "src/shuffle.h"          // the random order of RFC 7844 sec 3.1
 #include "src/time_determinism.h" // the padded call, which a build chooses
 
 // --- link ----------------------------------------------------------------------------------------

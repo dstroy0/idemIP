@@ -1560,6 +1560,17 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 
 /**
+ * @brief RFC 7844 anonymity profiles for the DHCPv4 and DHCPv6 clients: 1 on, 0 off.
+ *
+ * RFC 7844 sec 5: "Implementers SHOULD provide a way for clients to control when the anonymity profiles are used and
+ * when standard behavior is preferred." The interface asks for the profile in IdemIpDhcp4Cfg::anonymous and in
+ * IdemIpDhcp6Cfg::anonymous. With 0, bind refuses a configuration that sets one.
+ */
+#ifndef IDEMIP_ENABLE_DHCP_ANONYMITY
+#define IDEMIP_ENABLE_DHCP_ANONYMITY 1
+#endif
+
+/**
  * @brief RFC 8415 prefix delegation: 1 on, 0 off.
  *
  * RFC 8415 sec 18.2.1: the client uses "IA_PD options (see Section 21.21) to request prefix delegation."
@@ -2650,11 +2661,13 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // the DHCPDISCOVER, from which the lease of a rapid DHCPACK runs. RFC 4702 adds the name of option 81
 // and 5 octets to the operand block: the two lengths of the name and the flags. The block holds pointers, so
 // its size is a multiple of 8 on a target with 8-octet pointers. RFC 6704 adds 152 octets to the context:
-// the 16-octet nonce, the server that gave it, the last replay detection value, and the working set of md5.h.
+// the 16-octet nonce, the server that gave it, the last replay detection value, and the working set of md5.h. The
+// word of RFC 7844 for the order of the options adds 8 octets with its pad, here and in dhcp6.
 #define IDEMIP_DHCP4_FQDN_BYTES (IDEMIP_ENABLE_DHCP4_FQDN * IDEMIP_ROUND_UP(IDEMIP_DHCP4_FQDN_MAX + 5u, 8u))
 #ifndef IDEMIP_DHCP4_CTX_BYTES
 #define IDEMIP_DHCP4_CTX_BYTES                                                                                         \
-    (360u + (8u * IDEMIP_ENABLE_DHCP4_RAPID_COMMIT) + (152u * IDEMIP_ENABLE_DHCP4_FORCERENEW) + IDEMIP_DHCP4_FQDN_BYTES)
+    (360u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) + (8u * IDEMIP_ENABLE_DHCP4_RAPID_COMMIT) +                            \
+     (152u * IDEMIP_ENABLE_DHCP4_FORCERENEW) + IDEMIP_DHCP4_FQDN_BYTES)
 #endif
 #define IDEMIP_DHCP4_BORROW (IDEMIP_DHCP4_CTX_BYTES)
 
@@ -2675,8 +2688,9 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
                     "IDEMIP_DHCP6_PD_MAX must be 1 to 64: a message carries each prefix, and a count is one octet");
 #ifndef IDEMIP_DHCP6_CTX_BYTES
 #define IDEMIP_DHCP6_CTX_BYTES                                                                                         \
-    (384u + (IDEMIP_ENABLE_DHCP6_PD * (32u + (72u * IDEMIP_DHCP6_PD_MAX) +                                             \
-                                       (IDEMIP_ENABLE_DHCP6_PD_EXCLUDE * (16u + (32u * IDEMIP_DHCP6_PD_MAX))))))
+    (384u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) +                                                                      \
+     (IDEMIP_ENABLE_DHCP6_PD *                                                                                         \
+      (32u + (72u * IDEMIP_DHCP6_PD_MAX) + (IDEMIP_ENABLE_DHCP6_PD_EXCLUDE * (16u + (32u * IDEMIP_DHCP6_PD_MAX))))))
 #endif
 #define IDEMIP_DHCP6_BORROW (IDEMIP_DHCP6_CTX_BYTES + IDEMIP_ROUND_UP(IDEMIP_DHCP6_DUID_MAX, IDEMIP_ALIGN))
 

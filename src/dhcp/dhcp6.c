@@ -20,6 +20,7 @@
 #include "src/dhcp/dhcp6.h"
 #include "src/endian.h"
 #include "src/ip/ipv6_defines.h"
+#include "src/shuffle.h" // the order of the options, RFC 7844 sec 4.1
 
 EMBED_BEGIN_DECLS
 
@@ -83,6 +84,9 @@ typedef struct
     embed_bool max_rt_split;          ///< two of them disagreed, so sec 18.2.9 holds the default
     Dhcp6Times times[DHCP6_IA_COUNT]; ///< a stateless client holds its refresh time in the first
     Dhcp6Lease lease[DHCP6_LEASE_COUNT];
+#if IDEMIP_ENABLE_DHCP_ANONYMITY
+    uint32_t order; ///< the word that gives the options their order (RFC 7844 sec 4.1)
+#endif
 } Dhcp6Ctx;
 
 // No record of where the server answered from, which this held for three writes and no read. A
@@ -727,19 +731,133 @@ static embed_bool dhcp6_carries(const Dhcp6Ctx *ctx, uint8_t type, uint8_t ia)
 
 // --- building ------------------------------------------------------------
 
+#define DHCP6_SENT_OPTIONS 7u ///< the codes that dhcp6_write can list
+#define DHCP6_ORO_CODES 5u    ///< the codes that dhcp6_put_oro can list
+
+// Whether the client is under the RFC 7844 profile.
+static embed_bool dhcp6_anonymous(const Dhcp6Ctx *ctx)
+{
+    return (embed_bool)(IDEMIP_ENABLE_DHCP_ANONYMITY && ctx->cfg->anonymous);
+}
+
+// Whether the messages have the Client Identifier. RFC 7844 sec 4.3.1: with stateless DHCPv6, a client that protects
+// its privacy "SHOULD NOT include client identifiers in their Information-request messages". A stateless client sends
+// no other message.
+static embed_bool dhcp6_names_client(const Dhcp6Ctx *ctx)
+{
+    return (embed_bool)(!dhcp6_anonymous(ctx) || !ctx->cfg->stateless);
+}
+
+// One more code for a list, where @p wanted has it in. Every code of this client fits one octet.
+static void dhcp6_add(uint8_t *codes, uint8_t *count, uint8_t code, embed_bool wanted)
+{
+    if (wanted)
+    {
+        codes[*count] = code;
+        *count += 1u;
+    }
+}
+
+// RFC 7844 sec 4.1 has the client "randomize the ordering of options before sending any DHCPv6 message", and sec 4.6
+// has it "randomly shuffle the ordering of option codes in the ORO".
+static void dhcp6_shuffle(Dhcp6Ctx *ctx, uint8_t *codes, uint8_t count)
+{
+#if IDEMIP_ENABLE_DHCP_ANONYMITY
+    if (ctx->cfg->anonymous)
+    {
+        EMBED_CALL(shuffle.run, IdemIpShuffleArgs, .list = codes, .word = &ctx->order, .count = count);
+    }
+#else
+    (void)ctx;
+    (void)codes;
+    (void)count;
+#endif
+}
+
+// sec 21.9, hundredths of a second since the first message of this exchange went out.
+static size_t dhcp6_put_elapsed(const Dhcp6Ctx *ctx, uint8_t *out, size_t cap, size_t at)
+{
+    const size_t past = dhcp6_put(out, cap, at, IDEMIP_DHCP6_OPT_ELAPSED_TIME, NULL, IDEMIP_DHCP6_ELAPSED_LEN);
+    if (past == 0u)
+    {
+        return 0u;
+    }
+    idemip_wr16(
+        out + past - IDEMIP_DHCP6_ELAPSED_LEN,
+        dhcp6_elapsed_cs(EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms),
+                         EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->started_ms)));
+    return past;
+}
+
+// sec 21.7. sec 21.24 makes the SOL_MAX_RT code a MUST in a Solicit's ORO and sec 18.2.2 and
+// sec 18.2.4 ask for it too; sec 21.25 makes INF_MAX_RT and sec 21.23 the Information Refresh Time
+// a MUST in an Information-request's, and sec 21.23 forbids that code anywhere else. RFC 3646
+// sec 3 and sec 4 and RFC 5908 sec 4 are the ones this client reads back out of a Reply. RFC 5908
+// sec 5 lets the NTP code go in the Option Request option of each of these five messages. RFC 7844
+// sec 4.6 has an anonymous client "only request a minimal subset of options".
+static size_t dhcp6_put_oro(Dhcp6Ctx *ctx, uint8_t type, uint8_t *out, size_t cap, size_t at)
+{
+    const embed_bool info = (embed_bool)(type == (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST);
+    const embed_bool full = (embed_bool)!dhcp6_anonymous(ctx);
+    uint8_t codes[DHCP6_ORO_CODES];
+    uint8_t count = 0u;
+    dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_INF_MAX_RT, info);
+    dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_INFO_REFRESH, info);
+    dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_SOL_MAX_RT, (embed_bool)!info);
+    dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_DNS_SERVERS, EMBED_TRUE);
+    dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_DOMAIN_LIST, full);
+    dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_NTP_SERVER, full);
+    // RFC 6603 sec 4.1 has the client name the option in a Solicit, a Request, a Renew and a Rebind. A client that
+    // wants a prefix is not stateless, so the list has five codes at most.
+    dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_PD_EXCLUDE,
+              (embed_bool)(IDEMIP_ENABLE_DHCP6_PD_EXCLUDE && dhcp6_wants(ctx, DHCP6_IA_PD)));
+    dhcp6_shuffle(ctx, codes, count);
+    // Explicit cast narrows the length, which is ten octets at most.
+    const size_t past = dhcp6_put(out, cap, at, IDEMIP_DHCP6_OPT_ORO, NULL, (uint16_t)(count << 1u));
+    for (uint8_t i = 0u; past != 0u && i < count; i++)
+    {
+        idemip_wr16(out + at + IDEMIP_DHCP6_OPT_OFF_DATA + ((size_t)i << 1u), codes[i]);
+    }
+    return past;
+}
+
+// One option of a message of type @p type, by its code. Returns the place of the next one, or 0 where the buffer ends.
+static size_t dhcp6_put_code(uint8_t *work, uint8_t type, uint8_t *out, size_t cap, size_t at, uint8_t code)
+{
+    Dhcp6Ctx *const ctx = DHCP6_CTX(work);
+    switch (code)
+    {
+    case IDEMIP_DHCP6_OPT_SERVERID:
+        return dhcp6_put(out, cap, at, code, DHCP6_SERVER_DUID(work), ctx->server_duid_len);
+    case IDEMIP_DHCP6_OPT_CLIENTID:
+        return dhcp6_put(out, cap, at, code, ctx->cfg->duid, ctx->cfg->duid_len);
+    case IDEMIP_DHCP6_OPT_ELAPSED_TIME:
+        return dhcp6_put_elapsed(ctx, out, cap, at);
+    case IDEMIP_DHCP6_OPT_IA_NA:
+        return dhcp6_put_ia(ctx, type, out, cap, at, DHCP6_IA_NA);
+    case IDEMIP_DHCP6_OPT_IA_PD:
+        return dhcp6_put_ia(ctx, type, out, cap, at, DHCP6_IA_PD);
+    case IDEMIP_DHCP6_OPT_ORO:
+        return dhcp6_put_oro(ctx, type, out, cap, at);
+    default: // IDEMIP_DHCP6_OPT_RAPID_COMMIT, the one code left that dhcp6_write lists. sec 21.14: option-len 0
+        return dhcp6_put(out, cap, at, code, NULL, 0u);
+    }
+}
+
 // sec 8, Figure 2, then the sec 21 options each sec 18.2 exchange names. Returns the octets written,
 // or 0 when the caller's buffer cannot carry them.
 static size_t dhcp6_write(uint8_t *work, uint8_t type, uint8_t *out, size_t cap)
 {
-    const Dhcp6Ctx *ctx = DHCP6_CTX(work);
+    Dhcp6Ctx *const ctx = DHCP6_CTX(work);
 
     // sec 8: msg-type is one octet and transaction-id is the three that follow it.
     out[IDEMIP_DHCP6_MSG_OFF_TYPE] = type;
     out[IDEMIP_DHCP6_MSG_OFF_XID] = (uint8_t)(ctx->xid >> 16);
     out[IDEMIP_DHCP6_MSG_OFF_XID + 1u] = (uint8_t)(ctx->xid >> 8);
     out[IDEMIP_DHCP6_MSG_OFF_XID + 2u] = (uint8_t)ctx->xid;
-    size_t at = IDEMIP_DHCP6_MSG_OFF_OPTIONS;
 
+    uint8_t codes[DHCP6_SENT_OPTIONS];
+    uint8_t count = 0u;
     // sec 21.3. sec 18.2.2, sec 18.2.4, sec 18.2.7 and sec 18.2.8 each make the Server Identifier a
     // MUST; sec 16.2, sec 16.5, sec 16.7 and sec 16.12 have a server discard the message when the
     // other exchanges carry one.
@@ -754,80 +872,31 @@ static size_t dhcp6_write(uint8_t *work, uint8_t type, uint8_t *out, size_t cap)
         {
             return 0u; // GCOVR_EXCL_LINE
         }
-        at = dhcp6_put(out, cap, at, IDEMIP_DHCP6_OPT_SERVERID, DHCP6_SERVER_DUID(work), ctx->server_duid_len);
     }
-
+    dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_SERVERID, wants_server);
     // sec 21.2, the client's own DUID. A MUST in every exchange sec 18.2 names but the
     // Information-request of sec 18.2.6, where it is a SHOULD, and it goes out there too.
-    at = dhcp6_put(out, cap, at, IDEMIP_DHCP6_OPT_CLIENTID, ctx->cfg->duid, ctx->cfg->duid_len);
-
-    // sec 21.9, hundredths of a second since the first message of this exchange went out.
-    at = dhcp6_put(out, cap, at, IDEMIP_DHCP6_OPT_ELAPSED_TIME, NULL, IDEMIP_DHCP6_ELAPSED_LEN);
-    if (at == 0u)
-    {
-        return 0u;
-    }
-    idemip_wr16(
-        out + at - IDEMIP_DHCP6_ELAPSED_LEN,
-        dhcp6_elapsed_cs(EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms),
-                         EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->started_ms)));
-
+    dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_CLIENTID, dhcp6_names_client(ctx));
+    dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_ELAPSED_TIME, EMBED_TRUE);
     // sec 21.4 and sec 21.21, each association that this message carries.
-    for (uint8_t ia = 0u; ia < DHCP6_IA_COUNT; ia++)
-    {
-        if (dhcp6_carries(ctx, type, ia))
-        {
-            at = dhcp6_put_ia(ctx, type, out, cap, at, ia);
-        }
-    }
-
-    // sec 21.7. sec 21.24 makes the SOL_MAX_RT code a MUST in a Solicit's ORO and sec 18.2.2 and
-    // sec 18.2.4 ask for it too; sec 21.25 makes INF_MAX_RT and sec 21.23 the Information Refresh Time
-    // a MUST in an Information-request's, and sec 21.23 forbids that code anywhere else. RFC 3646
-    // sec 3 and sec 4 and RFC 5908 sec 4 are the ones this client reads back out of a Reply. RFC 5908
-    // sec 5 lets the NTP code go in the Option Request option of each of these five messages.
-    embed_bool wants_oro = (type == (uint8_t)IDEMIP_DHCP6_SOLICIT) || (type == (uint8_t)IDEMIP_DHCP6_REQUEST) ||
+    dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_IA_NA, dhcp6_carries(ctx, type, DHCP6_IA_NA));
+#if IDEMIP_ENABLE_DHCP6_PD
+    dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_IA_PD, dhcp6_carries(ctx, type, DHCP6_IA_PD));
+#endif
+    dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_ORO,
+              (embed_bool)((type == (uint8_t)IDEMIP_DHCP6_SOLICIT) || (type == (uint8_t)IDEMIP_DHCP6_REQUEST) ||
                            (type == (uint8_t)IDEMIP_DHCP6_RENEW) || (type == (uint8_t)IDEMIP_DHCP6_REBIND) ||
-                           (type == (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST);
-    if (wants_oro)
-    {
-        embed_bool info = (type == (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST);
-        // RFC 6603 sec 4.1 has the client name the option in a Solicit, a Request, a Renew and a Rebind.
-        const embed_bool exclude = IDEMIP_ENABLE_DHCP6_PD_EXCLUDE && dhcp6_wants(ctx, DHCP6_IA_PD);
-        // Explicit cast narrows the count, which is 5 at most: a client that wants a prefix is not stateless.
-        uint16_t codes = (uint16_t)((info || exclude) ? 5u : 4u);
-        uint16_t olen = (uint16_t)(codes << 1u);
-        at = dhcp6_put(out, cap, at, IDEMIP_DHCP6_OPT_ORO, NULL, olen);
-        if (at == 0u)
-        {
-            return 0u;
-        }
-        uint8_t *o = out + at - olen;
-        if (info)
-        {
-            idemip_wr16(o, IDEMIP_DHCP6_OPT_INF_MAX_RT);
-            idemip_wr16(o + 2u, IDEMIP_DHCP6_OPT_INFO_REFRESH);
-            o += 4u;
-        }
-        else
-        {
-            idemip_wr16(o, IDEMIP_DHCP6_OPT_SOL_MAX_RT);
-            o += 2u;
-        }
-        idemip_wr16(o, IDEMIP_DHCP6_OPT_DNS_SERVERS);
-        idemip_wr16(o + 2u, IDEMIP_DHCP6_OPT_DOMAIN_LIST);
-        idemip_wr16(o + 4u, IDEMIP_DHCP6_OPT_NTP_SERVER);
-        if (exclude)
-        {
-            idemip_wr16(o + 6u, IDEMIP_DHCP6_OPT_PD_EXCLUDE);
-        }
-    }
+                           (type == (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST)));
+    // sec 21.14. sec 18.2.1 puts it in a Solicit when the client wants the two-message exchange.
+    dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_RAPID_COMMIT,
+              (embed_bool)(type == (uint8_t)IDEMIP_DHCP6_SOLICIT && ctx->cfg->rapid_commit));
+    dhcp6_shuffle(ctx, codes, count);
 
-    // sec 21.14, option-len 0. sec 18.2.1 puts it in a Solicit when the client wants the two-message
-    // exchange.
-    if (type == (uint8_t)IDEMIP_DHCP6_SOLICIT && ctx->cfg->rapid_commit)
+    // A put past the end of the buffer gives 0, and each put after it gives 0 as well.
+    size_t at = IDEMIP_DHCP6_MSG_OFF_OPTIONS;
+    for (uint8_t i = 0u; i < count; i++)
     {
-        at = dhcp6_put(out, cap, at, IDEMIP_DHCP6_OPT_RAPID_COMMIT, NULL, 0u);
+        at = dhcp6_put_code(work, type, out, cap, at, codes[i]);
     }
     return at;
 }
@@ -958,11 +1027,16 @@ static embed_bool dhcp6_take_server_duid(uint8_t *work, const uint8_t *opts, siz
 }
 
 // sec 16.3 and sec 16.10: a client discards a message whose Client Identifier does not carry its own
-// DUID. sec 11.1 has DUIDs compared for equality and nothing else.
+// DUID. sec 11.1 has DUIDs compared for equality and nothing else. sec 16.10: "If the client did not include a
+// Client Identifier option in the original message, the Reply message MUST NOT include a Client Identifier option."
 static embed_bool dhcp6_client_id_matches(const Dhcp6Ctx *ctx, const uint8_t *opts, size_t olen)
 {
     uint16_t dlen = 0u;
     const uint8_t *d = dhcp6_find(opts, olen, IDEMIP_DHCP6_OPT_CLIENTID, &dlen);
+    if (!dhcp6_names_client(ctx))
+    {
+        return (embed_bool)(d == NULL);
+    }
     if (d == NULL || dlen != ctx->cfg->duid_len)
     {
         return EMBED_FALSE;
@@ -1482,6 +1556,22 @@ void idemip_dhcp6_bind(uint8_t *work)
         return;
     }
 #endif
+#if IDEMIP_ENABLE_DHCP_ANONYMITY
+    // RFC 7844 sec 4.3 has the DUID-LL of a random address or a DUID-LLT of random octets. The other types name the
+    // device. sec 4.5.2: a client that asks for one prefix "SHOULD set the IAID value to zero".
+    const uint16_t duid_type = idemip_rd16(cfg->duid);
+    if (cfg->anonymous &&
+        ((duid_type != IDEMIP_DHCP6_DUID_TYPE_LL && duid_type != IDEMIP_DHCP6_DUID_TYPE_LLT) || cfg->pd_iaid != 0u))
+    {
+        return;
+    }
+#else
+    // A build without RFC 7844 cannot keep the profile, so bind refuses a configuration that asks for it.
+    if (cfg->anonymous)
+    {
+        return;
+    }
+#endif
     Dhcp6Ctx *ctx = DHCP6_CTX(work);
     ctx->cfg = cfg;
     ctx->state = IDEMIP_DHCP6_IDLE;
@@ -1520,6 +1610,9 @@ void idemip_dhcp6_start(uint8_t *work)
                .count = idemip_ms_extend(&ctx->tick_ms, &ctx->tick_hi, io->start_args.now_ms));
     uint8_t state = ctx->cfg->stateless ? (uint8_t)IDEMIP_DHCP6_INFO_REQUESTING : (uint8_t)IDEMIP_DHCP6_SOLICITING;
     dhcp6_begin(ctx, state);
+#if IDEMIP_ENABLE_DHCP_ANONYMITY
+    ctx->order = io->start_args.rand;
+#endif
     // sec 16.1: "A client SHOULD generate a random number that cannot easily be guessed or predicted
     // to use as the transaction ID", and sec 8 holds it in three octets.
     ctx->xid = io->start_args.xid & IDEMIP_DHCP6_XID_MASK;
@@ -1706,7 +1799,7 @@ void idemip_dhcp6_input(uint8_t *work)
         return;
     }
     // sec 16.3 and sec 16.10: both need a Server Identifier, and both need a Client Identifier that
-    // carries this client's DUID, since every message this client sends includes one.
+    // carries this client's DUID where the message of the client had one.
     uint16_t dlen = 0u;
     if (dhcp6_find(opts, olen, IDEMIP_DHCP6_OPT_SERVERID, &dlen) == NULL)
     {
@@ -1999,6 +2092,9 @@ void idemip_dhcp6_tick(uint8_t *work)
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->now_ms,
                .count = idemip_ms_extend(&ctx->tick_ms, &ctx->tick_hi, io->tick_args.now_ms));
     uint32_t rand = io->tick_args.rand;
+#if IDEMIP_ENABLE_DHCP_ANONYMITY
+    ctx->order ^= rand;
+#endif
 
     if (ctx->state == IDEMIP_DHCP6_IDLE)
     {
@@ -2129,7 +2225,9 @@ void idemip_dhcp6_confirm(uint8_t *work)
         io->status = IDEMIP_ERR;
         return;
     }
-    if (!dhcp6_holds_any(ctx))
+    // RFC 7844 sec 4.2: such clients "SHOULD NOT send Confirm messages and instead SHOULD directly try to acquire
+    // addresses on the new link", because the addresses in a Confirm show the last link.
+    if (!dhcp6_holds_any(ctx) || dhcp6_anonymous(ctx))
     {
         io->status = IDEMIP_ERR;
         return;

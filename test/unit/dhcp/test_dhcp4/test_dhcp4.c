@@ -273,7 +273,8 @@ void test_bind_refuses_an_unusable_cfg(void)
     bad = g_cfg_a;
     bad.netif = (uint8_t)IDEMIP_NETIF_COUNT;
     Dhcp4.bind(work_a);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status, "an interface index past the count was accepted");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status,
+                                  "an interface index past the count was accepted");
 }
 
 #if IDEMIP_ENABLE_DHCP4_CLIENT_ID
@@ -3641,5 +3642,199 @@ void test_a_rapid_ack_owes_a_nonce_only_to_the_server_that_offered(void)
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
         TEST_ASSERT_EQUAL_INT(want[i], IDEMIP_DHCP4_IO(work_a)->state);
     }
+}
+#endif
+
+// --- RFC 7844, the anonymity profile ------------------------------------------
+
+// The profile takes a DUID-LL of the hardware address, and sec 4.5's IAID: the interface, then the first three octets
+// of the address.
+static const IdemIpDhcp4Cfg g_cfg_anon = {.chaddr = g_mac_a,
+                                          .duid = g_duid,
+                                          .iaid = 0x00020000u,
+                                          .duid_len = sizeof g_duid,
+                                          .netif = 0u,
+                                          .htype = 1u,
+                                          .hlen = 6u,
+                                          .anonymous = EMBED_TRUE};
+
+static IdemIpStatus anon_bind(const IdemIpDhcp4Cfg *cfg)
+{
+    IDEMIP_DHCP4_IO(work_a)->bind_args.cfg = cfg;
+    Dhcp4.bind(work_a);
+    return IDEMIP_DHCP4_IO(work_a)->status;
+}
+
+// A build without the feature cannot keep the profile, so bind refuses it.
+void test_bind_takes_the_anonymity_profile_with_rfc_7844_alone(void)
+{
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_DHCP_ANONYMITY ? IDEMIP_OK : IDEMIP_ERR, anon_bind(&g_cfg_anon));
+}
+
+#if IDEMIP_ENABLE_DHCP_ANONYMITY
+// Sec 3 leaves out the lease time, the rapid commit, the nonce and the name, so bind refuses each of them.
+void test_the_profile_refuses_each_option_that_it_leaves_out(void)
+{
+    IdemIpDhcp4Cfg cfg = g_cfg_anon;
+    cfg.lease_s = 1u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, anon_bind(&cfg));
+    cfg = g_cfg_anon;
+    cfg.rapid_commit = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, anon_bind(&cfg));
+    cfg = g_cfg_anon;
+    cfg.forcerenew = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, anon_bind(&cfg));
+    cfg = g_cfg_anon;
+    cfg.fqdn_update = IDEMIP_DHCP4_FQDN_UPDATE_SERVER;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, anon_bind(&cfg));
+}
+
+#if IDEMIP_ENABLE_DHCP4_CLIENT_ID
+// Sec 3.5: the identifier comes from the link-layer address and from nothing else. A DUID of another type, of another
+// hardware type, of another address or of another length does not bind.
+void test_the_profile_takes_no_duid_but_that_of_the_hardware_address(void)
+{
+    static const uint8_t place[3] = {1u, 3u, 9u};
+    for (size_t i = 0u; i < 3u; i++)
+    {
+        uint8_t duid[sizeof g_duid];
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = duid, .at = g_duid, .size = sizeof g_duid);
+        duid[place[i]] ^= 0x40u;
+        IdemIpDhcp4Cfg cfg = g_cfg_anon;
+        cfg.duid = duid;
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, anon_bind(&cfg));
+    }
+    IdemIpDhcp4Cfg cfg = g_cfg_anon;
+    cfg.duid_len = (uint16_t)(sizeof g_duid - 1u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, anon_bind(&cfg));
+}
+#endif
+
+// The codes of the options in the message, in their order. Returns the count.
+static size_t anon_codes(uint8_t *codes)
+{
+    size_t count = 0u;
+    size_t at = IDEMIP_DHCP4_MSG_OFF_OPTIONS;
+    while (g_out[at] != IDEMIP_DHCP4_OPT_END)
+    {
+        TEST_ASSERT_LESS_THAN_size_t(16u, count);
+        codes[count++] = g_out[at];
+        at += 2u + (size_t)g_out[at + 1u];
+    }
+    return count;
+}
+
+// The message has the options of @p want and, with option 61, one more.
+static void anon_expect(const uint8_t *want, size_t count, uint8_t type)
+{
+    uint8_t codes[16];
+    build_ok(work_a);
+    TEST_ASSERT_EQUAL_UINT8(type, IDEMIP_DHCP4_IO(work_a)->msg_type);
+    TEST_ASSERT_EQUAL_size_t(count + IDEMIP_ENABLE_DHCP4_CLIENT_ID, anon_codes(codes));
+    for (size_t i = 0u; i < count; i++)
+    {
+        TEST_ASSERT_NOT_NULL(opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, want[i], NULL));
+    }
+#if IDEMIP_ENABLE_DHCP4_CLIENT_ID
+    TEST_ASSERT_NOT_NULL(opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_CLIENT_ID, NULL));
+#endif
+}
+
+static void anon_ack(uint8_t type)
+{
+    msg_begin(XID_A, IP_OFFER, type, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_LEASE_TIME, 3600u);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_end();
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+}
+
+static void anon_to_bound(void)
+{
+    static const uint8_t discover[] = {IDEMIP_DHCP4_OPT_MSG_TYPE, IDEMIP_DHCP4_OPT_PARAM_LIST};
+    static const uint8_t request[] = {IDEMIP_DHCP4_OPT_MSG_TYPE, IDEMIP_DHCP4_OPT_PARAM_LIST,
+                                      IDEMIP_DHCP4_OPT_SERVER_ID, IDEMIP_DHCP4_OPT_REQUESTED_IP};
+    Dhcp4.clear(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, anon_bind(&g_cfg_anon));
+    start_at(work_a, 0u, 0u);
+    tick_at(work_a, 1000u, 0u);
+    anon_expect(discover, sizeof discover, (uint8_t)IDEMIP_DHCP4_DISCOVER);
+    anon_ack((uint8_t)IDEMIP_DHCP4_OFFER);
+    anon_expect(request, sizeof request, (uint8_t)IDEMIP_DHCP4_REQUEST);
+    anon_ack((uint8_t)IDEMIP_DHCP4_ACK);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_BOUND, IDEMIP_DHCP4_IO(work_a)->state);
+}
+
+// Sec 3 lists the options of each message, and none has another.
+void test_each_anonymous_message_has_the_options_of_sec_3_alone(void)
+{
+    static const uint8_t decline[] = {IDEMIP_DHCP4_OPT_MSG_TYPE, IDEMIP_DHCP4_OPT_SERVER_ID,
+                                      IDEMIP_DHCP4_OPT_REQUESTED_IP};
+    static const uint8_t release[] = {IDEMIP_DHCP4_OPT_MSG_TYPE, IDEMIP_DHCP4_OPT_SERVER_ID};
+    static const uint8_t inform[] = {IDEMIP_DHCP4_OPT_MSG_TYPE, IDEMIP_DHCP4_OPT_PARAM_LIST};
+    anon_to_bound();
+    Dhcp4.decline(work_a);
+    anon_expect(decline, sizeof decline, (uint8_t)IDEMIP_DHCP4_DECLINE);
+    anon_to_bound();
+    Dhcp4.release(work_a);
+    anon_expect(release, sizeof release, (uint8_t)IDEMIP_DHCP4_RELEASE);
+
+    Dhcp4.clear(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, anon_bind(&g_cfg_anon));
+    IDEMIP_DHCP4_IO(work_a)->start_args.xid = XID_A;
+    IDEMIP_DHCP4_IO(work_a)->offered_ip = IP_OFFER;
+    Dhcp4.inform(work_a);
+    anon_expect(inform, sizeof inform, (uint8_t)IDEMIP_DHCP4_INFORM);
+}
+
+// Sec 3.1 and sec 3.6: the options and the requested codes each come in every order. RFC 3442 still has code 121 before
+// code 3, and the list is the shortest one that gives a usable interface.
+void test_the_anonymous_options_come_in_every_order(void)
+{
+    uint8_t first[256] = {0u};
+    uint8_t asked[256] = {0u};
+    for (uint32_t i = 0u; i < 400u; i++)
+    {
+        uint8_t codes[16];
+        uint8_t count = 0u;
+        Dhcp4.clear(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, anon_bind(&g_cfg_anon));
+        start_at(work_a, 0u, i * 0x9E3779B9u);
+        tick_at(work_a, 10000u, 0u);
+        build_ok(work_a);
+        (void)anon_codes(codes);
+        first[codes[0]] = 1u;
+        const uint8_t *const list = opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_PARAM_LIST, &count);
+        TEST_ASSERT_EQUAL_UINT8(4u, count);
+        asked[list[0]] = 1u;
+        uint8_t place[256] = {0u};
+        for (uint8_t k = 0u; k < count; k++)
+        {
+            place[list[k]] = (uint8_t)(k + 1u);
+        }
+        TEST_ASSERT_TRUE(place[IDEMIP_DHCP4_OPT_SUBNET_MASK] != 0u && place[IDEMIP_DHCP4_OPT_DNS_SERVER] != 0u);
+        TEST_ASSERT_TRUE(place[IDEMIP_DHCP4_OPT_ROUTES] != 0u);
+        TEST_ASSERT_LESS_THAN_UINT8(place[IDEMIP_DHCP4_OPT_ROUTER], place[IDEMIP_DHCP4_OPT_ROUTES]);
+    }
+    TEST_ASSERT_EQUAL_UINT8(1u, first[IDEMIP_DHCP4_OPT_MSG_TYPE]);
+    TEST_ASSERT_EQUAL_UINT8(1u, first[IDEMIP_DHCP4_OPT_PARAM_LIST]);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ENABLE_DHCP4_CLIENT_ID, first[IDEMIP_DHCP4_OPT_CLIENT_ID]);
+    TEST_ASSERT_EQUAL_UINT8(1u, asked[IDEMIP_DHCP4_OPT_SUBNET_MASK]);
+    TEST_ASSERT_EQUAL_UINT8(1u, asked[IDEMIP_DHCP4_OPT_ROUTES]);
+    TEST_ASSERT_EQUAL_UINT8(1u, asked[IDEMIP_DHCP4_OPT_DNS_SERVER]);
+    TEST_ASSERT_EQUAL_UINT8(0u, asked[IDEMIP_DHCP4_OPT_ROUTER]);
+}
+
+// Sec 3.3: an address of an earlier network shows where the client was, so start refuses to ask for one.
+void test_the_profile_asks_for_no_earlier_address(void)
+{
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, anon_bind(&g_cfg_anon));
+    IDEMIP_DHCP4_IO(work_a)->offered_ip = IP_OFFER;
+    start_at(work_a, 0u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status);
+    IDEMIP_DHCP4_IO(work_a)->offered_ip = 0u;
+    start_at(work_a, 0u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
 }
 #endif

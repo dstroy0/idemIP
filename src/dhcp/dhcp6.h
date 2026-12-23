@@ -57,15 +57,10 @@ EMBED_BEGIN_DECLS
  * IDEMIP_IP6_ADDR_LEN.
  */
 #define IDEMIP_DHCP6_ALL_RELAY_AGENTS_AND_SERVERS                                                                      \
-    {                                                                                                                  \
-        0xffu, 0x02u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0x01u, 0u, 0x02u                                      \
-    }
+    {0xffu, 0x02u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0x01u, 0u, 0x02u}
 
 /** @brief RFC 8415 sec 7.1: "All_DHCP_Servers (ff05::1:3)". */
-#define IDEMIP_DHCP6_ALL_SERVERS                                                                                       \
-    {                                                                                                                  \
-        0xffu, 0x05u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0x01u, 0u, 0x03u                                      \
-    }
+#define IDEMIP_DHCP6_ALL_SERVERS {0xffu, 0x05u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0x01u, 0u, 0x03u}
 
 /**
  * @brief RFC 8415 sec 7.7: "The value 0xffffffff is taken to mean 'infinity' when used as a lifetime
@@ -256,6 +251,16 @@ EMBED_ENUM_BYTE(IdemIpDhcp6State,
  *                                   refuses it
  * @var IdemIpDhcp6Cfg::prefix_only  the client asks for prefixes and for no address, so no message has an IA_NA.
  *                                   Bind refuses it without @ref IdemIpDhcp6Cfg::prefix_delegation
+ * @var IdemIpDhcp6Cfg::anonymous    the RFC 7844 sec 4 anonymity profile. sec 4.3: with a random link-layer address
+ *                                   the client "MUST use DUID format number 3", the DUID-LL of the address that the
+ *                                   interface has now. With a fixed one, give a new DUID-LLT of random octets for
+ *                                   each link. Bind refuses a DUID of another type, and a pd_iaid other than zero
+ *                                   (sec 4.5.2). An Information-request has no Client Identifier (sec 4.3.1). The
+ *                                   options and the requested codes go in a random order (sec 4.1, sec 4.6), and
+ *                                   the client asks for no NTP server and no search list. @ref Dhcp6Ns::confirm is
+ *                                   ERR (sec 4.2), so stop and start at a new link. sec 4.5 has the iaid as one
+ *                                   octet of the interface and the first three octets of the address. A zeroed
+ *                                   member is off. With IDEMIP_ENABLE_DHCP_ANONYMITY clear, bind refuses it.
  */
 typedef struct
 {
@@ -269,7 +274,12 @@ typedef struct
     embed_bool rapid_commit;
     embed_bool prefix_delegation;
     embed_bool prefix_only;
+    embed_bool anonymous;
 } IdemIpDhcp6Cfg;
+
+/** @brief The DUID types that RFC 7844 sec 4.3 takes: RFC 8415 sec 11.2 and sec 11.4. */
+#define IDEMIP_DHCP6_DUID_TYPE_LLT 1u
+#define IDEMIP_DHCP6_DUID_TYPE_LL 3u
 
 /** @brief What bind takes. */
 typedef struct

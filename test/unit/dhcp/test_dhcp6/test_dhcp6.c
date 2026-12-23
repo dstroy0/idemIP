@@ -3612,3 +3612,116 @@ void test_a_withdrawal_does_not_need_a_usable_exclusion(void)
     expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 0u);
 }
 #endif
+
+// --- RFC 7844, the anonymity profile ------------------------------------------
+
+static const IdemIpDhcp6Cfg g_cfg_anon = {.duid = g_duid_a,
+                                          .iaid = 0x00020000u,
+                                          .duid_len = (uint16_t)sizeof g_duid_a,
+                                          .rapid_commit = EMBED_TRUE,
+                                          .anonymous = EMBED_TRUE};
+
+static IdemIpStatus anon_bind(const IdemIpDhcp6Cfg *cfg)
+{
+    IDEMIP_DHCP6_IO(work_a)->bind_args.cfg = cfg;
+    Dhcp6.bind(work_a);
+    return IDEMIP_DHCP6_IO(work_a)->status;
+}
+
+// Sec 4.3 takes a DUID-LL and a DUID-LLT and no other type, and sec 4.5.2 has an IAID of zero for the one prefix. A
+// build without the feature refuses the profile.
+void test_the_profile_takes_the_duid_types_of_sec_4_3_alone(void)
+{
+    const IdemIpStatus kept = IDEMIP_ENABLE_DHCP_ANONYMITY ? IDEMIP_OK : IDEMIP_ERR;
+    uint8_t duid[sizeof g_duid_a];
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = duid, .at = g_duid_a, .size = sizeof duid);
+    IdemIpDhcp6Cfg cfg = g_cfg_anon;
+    cfg.duid = duid;
+    for (uint8_t type = 0u; type < 6u; type++)
+    {
+        duid[1] = type;
+        const embed_bool taken = (embed_bool)(type == IDEMIP_DHCP6_DUID_TYPE_LLT || type == IDEMIP_DHCP6_DUID_TYPE_LL);
+        TEST_ASSERT_EQUAL_INT(taken ? kept : IDEMIP_ERR, anon_bind(&cfg));
+    }
+    cfg = g_cfg_anon;
+    cfg.pd_iaid = 1u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, anon_bind(&cfg));
+}
+
+#if IDEMIP_ENABLE_DHCP_ANONYMITY
+// Sec 4.1 and sec 4.6: the options and the requested codes come in every order. The Solicit has no other option, and
+// its list has SOL_MAX_RT and the name servers alone.
+void test_the_anonymous_solicit_comes_in_every_order(void)
+{
+    uint8_t first[256] = {0u};
+    uint8_t asked[256] = {0u};
+    for (uint32_t i = 0u; i < 400u; i++)
+    {
+        uint16_t len = 0u;
+        Dhcp6.clear(work_a);
+        bind_ok(work_a, &g_cfg_anon);
+        IDEMIP_DHCP6_IO(work_a)->start_args.xid = 0x00112233u;
+        IDEMIP_DHCP6_IO(work_a)->start_args.now_ms = 0u;
+        IDEMIP_DHCP6_IO(work_a)->start_args.rand = i * 0x9E3779B9u;
+        Dhcp6.start(work_a);
+        tick(work_a, 2000u, 0u);
+        TEST_ASSERT_TRUE(build(work_a) != 0u);
+        first[rd16(g_out + IDEMIP_DHCP6_MSG_OFF_OPTIONS)] = 1u;
+        size_t count = 0u;
+        for (size_t at = IDEMIP_DHCP6_MSG_OFF_OPTIONS; at < g_out_len; count++)
+        {
+            at += (size_t)IDEMIP_DHCP6_OPT_HDR_LEN + rd16(g_out + at + 2u);
+        }
+        TEST_ASSERT_EQUAL_size_t(5u, count);
+        const uint8_t *const oro = out_opt(IDEMIP_DHCP6_OPT_ORO, &len);
+        TEST_ASSERT_NOT_NULL(oro);
+        TEST_ASSERT_EQUAL_UINT16(4u, len);
+        asked[rd16(oro)] = 1u;
+        TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_OPT_SOL_MAX_RT + IDEMIP_DHCP6_OPT_DNS_SERVERS, rd16(oro) + rd16(oro + 2));
+    }
+    static const uint8_t codes[5] = {IDEMIP_DHCP6_OPT_CLIENTID, IDEMIP_DHCP6_OPT_ELAPSED_TIME, IDEMIP_DHCP6_OPT_IA_NA,
+                                     IDEMIP_DHCP6_OPT_ORO, IDEMIP_DHCP6_OPT_RAPID_COMMIT};
+    for (size_t i = 0u; i < 5u; i++)
+    {
+        TEST_ASSERT_EQUAL_UINT8(1u, first[codes[i]]);
+    }
+    TEST_ASSERT_EQUAL_UINT8(1u, asked[IDEMIP_DHCP6_OPT_SOL_MAX_RT]);
+    TEST_ASSERT_EQUAL_UINT8(1u, asked[IDEMIP_DHCP6_OPT_DNS_SERVERS]);
+}
+
+// Sec 4.3.1: the Information-request has no Client Identifier. RFC 8415 sec 16.10 then has the Reply without one, so a
+// client discards a Reply with its DUID.
+void test_the_anonymous_information_request_names_no_client(void)
+{
+    static IdemIpDhcp6Cfg cfg;
+    uint16_t len = 0u;
+    cfg = g_cfg_anon;
+    cfg.stateless = EMBED_TRUE;
+    arm_start(work_a, &cfg, 0x00112233u);
+    TEST_ASSERT_TRUE(build(work_a) != 0u);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_INFORMATION_REQUEST, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
+    TEST_ASSERT_NULL(out_opt(IDEMIP_DHCP6_OPT_CLIENTID, &len));
+
+    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_clientid(&cfg);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_INFO_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
+
+    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status);
+    TEST_ASSERT_NOT_EQUAL(IDEMIP_DHCP6_INFO_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
+}
+
+// Sec 4.2: a Confirm shows the addresses of the last link, so the profile sends none, and the lease stays.
+void test_the_profile_sends_no_confirm(void)
+{
+    to_bound(work_a, &g_cfg_anon, 100u, 200u, 300u, 400u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_a)->state);
+    Dhcp6.confirm(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_a)->state);
+}
+#endif

@@ -26,20 +26,20 @@ EMBED_BEGIN_DECLS
 // The message on the wire (RFC 2131 sec 2, Figure 1 and Table 1)
 // ---------------------------------------------------------------------------
 
-#define IDEMIP_DHCP4_MSG_OFF_OP 0u      ///< op (1): 1 = BOOTREQUEST, 2 = BOOTREPLY
-#define IDEMIP_DHCP4_MSG_OFF_HTYPE 1u   ///< htype (1): hardware address type
-#define IDEMIP_DHCP4_MSG_OFF_HLEN 2u    ///< hlen (1): hardware address length
-#define IDEMIP_DHCP4_MSG_OFF_HOPS 3u    ///< hops (1): zero from a client
-#define IDEMIP_DHCP4_MSG_OFF_XID 4u     ///< xid (4): transaction ID
-#define IDEMIP_DHCP4_MSG_OFF_SECS 8u    ///< secs (2): seconds since acquisition began
-#define IDEMIP_DHCP4_MSG_OFF_FLAGS 10u  ///< flags (2): the Figure 2 BROADCAST bit and MBZ
-#define IDEMIP_DHCP4_MSG_OFF_CIADDR 12u ///< ciaddr (4): client IP address
-#define IDEMIP_DHCP4_MSG_OFF_YIADDR 16u ///< yiaddr (4): 'your' (client) IP address
-#define IDEMIP_DHCP4_MSG_OFF_SIADDR 20u ///< siaddr (4): next server in bootstrap
-#define IDEMIP_DHCP4_MSG_OFF_GIADDR 24u ///< giaddr (4): relay agent IP address
-#define IDEMIP_DHCP4_MSG_OFF_CHADDR 28u ///< chaddr (16): client hardware address
-#define IDEMIP_DHCP4_MSG_OFF_SNAME 44u  ///< sname (64): optional server host name
-#define IDEMIP_DHCP4_MSG_OFF_FILE 108u  ///< file (128): boot file name
+#define IDEMIP_DHCP4_MSG_OFF_OP 0u        ///< op (1): 1 = BOOTREQUEST, 2 = BOOTREPLY
+#define IDEMIP_DHCP4_MSG_OFF_HTYPE 1u     ///< htype (1): hardware address type
+#define IDEMIP_DHCP4_MSG_OFF_HLEN 2u      ///< hlen (1): hardware address length
+#define IDEMIP_DHCP4_MSG_OFF_HOPS 3u      ///< hops (1): zero from a client
+#define IDEMIP_DHCP4_MSG_OFF_XID 4u       ///< xid (4): transaction ID
+#define IDEMIP_DHCP4_MSG_OFF_SECS 8u      ///< secs (2): seconds since acquisition began
+#define IDEMIP_DHCP4_MSG_OFF_FLAGS 10u    ///< flags (2): the Figure 2 BROADCAST bit and MBZ
+#define IDEMIP_DHCP4_MSG_OFF_CIADDR 12u   ///< ciaddr (4): client IP address
+#define IDEMIP_DHCP4_MSG_OFF_YIADDR 16u   ///< yiaddr (4): 'your' (client) IP address
+#define IDEMIP_DHCP4_MSG_OFF_SIADDR 20u   ///< siaddr (4): next server in bootstrap
+#define IDEMIP_DHCP4_MSG_OFF_GIADDR 24u   ///< giaddr (4): relay agent IP address
+#define IDEMIP_DHCP4_MSG_OFF_CHADDR 28u   ///< chaddr (16): client hardware address
+#define IDEMIP_DHCP4_MSG_OFF_SNAME 44u    ///< sname (64): optional server host name
+#define IDEMIP_DHCP4_MSG_OFF_FILE 108u    ///< file (128): boot file name
 #define IDEMIP_DHCP4_MSG_OFF_COOKIE 236u  ///< the four-octet magic cookie opening 'options'
 #define IDEMIP_DHCP4_MSG_OFF_OPTIONS 240u ///< the first option, after the cookie
 
@@ -149,6 +149,10 @@ EMBED_BEGIN_DECLS
  * RFC 4361 sec 6.1 puts the DUID of RFC 3315 sec 9 in the option, so this is the DHCPv6 bound.
  */
 #define IDEMIP_DHCP4_DUID_MAX IDEMIP_DHCP6_DUID_MAX
+
+/** @brief A DUID-LL: the type code 3, the hardware type, then the link-layer address (RFC 8415 sec 11.4). */
+#define IDEMIP_DHCP4_DUID_TYPE_LL 3u
+#define IDEMIP_DHCP4_DUID_LL_HEAD 4u ///< the octets before the address
 
 /** @brief The shortest DUID: the 2-octet type code and one octet (RFC 8415 sec 11.1). */
 #define IDEMIP_DHCP4_DUID_MIN 3u
@@ -351,6 +355,16 @@ EMBED_ENUM_BYTE(IdemIpDhcp4FqdnUpdate,
  * @var IdemIpDhcp4Cfg::fqdn_update who updates the DNS. With IDEMIP_ENABLE_DHCP4_FQDN clear, bind takes
  *                                IDEMIP_DHCP4_FQDN_UPDATE_NONE alone. Bind refuses a name and a DUID that
  *                                together need more than IDEMIP_DHCP4_MSG_SEND_MAX octets
+ * @var IdemIpDhcp4Cfg::anonymous the RFC 7844 sec 3 anonymity profile, for a random link-layer address. Bind then
+ *                                takes no DUID but the DUID-LL of chaddr: "DHCP clients MUST use client
+ *                                identifiers based solely on the link-layer address" (sec 3.5). It refuses each
+ *                                option that sec 3 leaves out: a lease time, a rapid commit, a forcerenew nonce
+ *                                and a name. Start refuses an address to ask for again (sec 3.3). The options
+ *                                and the requested codes go in a random order (sec 3.1, sec 3.6), and the client
+ *                                asks for no NTP server. Give an iaid that shows only the interface and the
+ *                                address: sec 4.5 has one octet of the interface and the first three octets of
+ *                                the address. Bind again after each change of the address. A zeroed member is
+ *                                off. With IDEMIP_ENABLE_DHCP_ANONYMITY clear, bind refuses it.
  */
 typedef struct
 {
@@ -368,6 +382,7 @@ typedef struct
     embed_bool v6only;
     embed_bool rapid_commit;
     embed_bool forcerenew;
+    embed_bool anonymous;
     IdemIpDhcp4FqdnUpdate fqdn_update;
 } IdemIpDhcp4Cfg;
 
@@ -382,7 +397,8 @@ typedef struct
  *
  * @var Dhcp4StartArgs::xid    the sec 4.1 'xid', "a random number chosen by the client"
  * @var Dhcp4StartArgs::now_ms the millisecond clock deadlines are measured against
- * @var Dhcp4StartArgs::rand   the word the sec 4.4.1 one-to-ten-second first delay is drawn from
+ * @var Dhcp4StartArgs::rand   the word the sec 4.4.1 one-to-ten-second first delay is drawn from, and with
+ *                             IdemIpDhcp4Cfg::anonymous the order of the options. inform reads it for the order
  */
 typedef struct
 {
