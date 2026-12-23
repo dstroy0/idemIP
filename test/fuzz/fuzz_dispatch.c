@@ -57,6 +57,10 @@
 #define FUZZ_ACTIVE_PORT 5003u      // the local port of the connections in SYN-SENT
 #define FUZZ_PEER_PORT 40000u       // their remote port
 #define FUZZ_ACTIVE_ISS 0x20000000u // their one sequence number in flight
+#define FUZZ_OLD_PORT 40001u        // the remote port of the connection in TIME-WAIT
+#define FUZZ_OLD_SND 0x30000000u    // its SND.NXT
+#define FUZZ_OLD_RCV 0x10000000u    // its RCV.NXT
+#define FUZZ_OLD_TS 0x00100000u     // its TS.Recent
 
 #define FUZZ_FRAME_MAX 2048u
 #define FUZZ_CANARY 0xA5u
@@ -186,6 +190,39 @@ static void fuzz_active_open(uint8_t ip_version, const uint8_t *local, const uin
     TcpPcb.store(tcp_pcb_mem);
     FUZZ_CHECK(tp->status == IDEMIP_OK, "the active OPEN would not enter SYN-SENT");
 }
+
+#if IDEMIP_ENABLE_IPV4
+// A connection in TIME-WAIT at the port of the IPv4 listener, with timestamps. A newer SYN takes its place (RFC 6191).
+static void fuzz_time_wait(const uint8_t *local, const uint8_t *remote)
+{
+    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    tp->open_args.ip_version = 4u;
+    TcpPcb.open(tcp_pcb_mem);
+    FUZZ_CHECK(tp->status == IDEMIP_OK, "no TCB was free for the connection in TIME-WAIT");
+    const uint16_t pcb = tp->index;
+    tp->bind_args = (TcpPcbAddrArgs){.index = pcb, .ip = local, .port = (uint16_t)FUZZ_TCP_PORT};
+    TcpPcb.bind(tcp_pcb_mem);
+    tp->connect_args = (TcpPcbAddrArgs){.index = pcb, .ip = remote, .port = (uint16_t)FUZZ_OLD_PORT};
+    TcpPcb.connect(tcp_pcb_mem);
+    // sec 3.3.2 draws CLOSED to SYN-SENT, and that to TIME-WAIT.
+    static const IdemIpTcpState path[] = {IDEMIP_TCP_STATE_SYN_SENT, IDEMIP_TCP_STATE_TIME_WAIT};
+    for (size_t i = 0u; i < sizeof path / sizeof path[0]; i++)
+    {
+        tp->pcb_args.index = pcb;
+        TcpPcb.load(tcp_pcb_mem);
+        tp->vars.snd_una = FUZZ_OLD_SND;
+        tp->vars.snd_nxt = FUZZ_OLD_SND;
+        tp->vars.rcv_nxt = FUZZ_OLD_RCV;
+        tp->vars.rcv_up = FUZZ_OLD_RCV;
+        tp->vars.rcv_wnd = IDEMIP_TCP_WND;
+        tp->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_TS_OK;
+        tp->ctl.ts_recent = FUZZ_OLD_TS;
+        tp->state = path[i];
+        TcpPcb.store(tcp_pcb_mem);
+        FUZZ_CHECK(tp->status == IDEMIP_OK, "the connection would not enter TIME-WAIT");
+    }
+}
+#endif
 #endif
 
 static void fuzz_wire(void)
@@ -365,12 +402,14 @@ static void fuzz_wire(void)
     tp->listen_args.backlog = 2u;
     tp->listen_args.rcv_wnd = IDEMIP_TCP_WND;
     tp->listen_args.ip_version = 4u;
+    tp->listen_args.timestamps = EMBED_TRUE;
     TcpPcb.listen(tcp_pcb_mem);
     FUZZ_CHECK(tp->status == IDEMIP_OK, "the IPv4 listener would not open");
     static uint8_t tcp_remote[IDEMIP_TCP_PCB_ADDR_BYTES];
     mmgr_buf_zero(tcp_remote, sizeof tcp_remote);
     idemip_wr32(tcp_remote, FUZZ_REMOTE_IP4);
     fuzz_active_open(4u, tcp_local, tcp_remote);
+    fuzz_time_wait(tcp_local, tcp_remote);
 #endif
 #if IDEMIP_ENABLE_IPV6
     tp->listen_args.ip = fuzz_local_ip6;
@@ -451,6 +490,16 @@ static void fuzz_check(size_t len)
     {
         FUZZ_CHECK(io->pcb < IDEMIP_TCP_PCBS, "an ICMP error named a connection past the table");
         FUZZ_CHECK(io->pcb_kind == IDEMIP_DISPATCH_PCB_ICMP, "a frame that is not ICMP had an ICMP verdict");
+    }
+#endif
+#if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
+    if (io->reopened != IDEMIP_TCP_PCB_NONE)
+    {
+        FUZZ_CHECK(io->reopened < IDEMIP_TCP_PCBS, "a SYN took the place of a connection past the table");
+        FUZZ_CHECK(io->pcb_kind == IDEMIP_DISPATCH_PCB_TCP && io->pcb < IDEMIP_TCP_PCBS,
+                   "a connection in TIME-WAIT is gone, and no new one took its place");
+        FUZZ_CHECK((io->reply.flags & (IDEMIP_TCP_SYN | IDEMIP_TCP_ACK)) == (IDEMIP_TCP_SYN | IDEMIP_TCP_ACK),
+                   "the SYN that opened a connection again got no SYN,ACK");
     }
 #endif
     if ((io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u)

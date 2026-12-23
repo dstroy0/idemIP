@@ -102,12 +102,14 @@ option(IDEMIP_ENABLE_IP4_IDENT_PERMUTE "RFC 9416 unpredictable IPv4 Identificati
 option(IDEMIP_ENABLE_TCP_TS_OFFSET "RFC 7323 per-connection timestamp offset" ON)
 option(IDEMIP_ENABLE_TCP_AO "RFC 5925 TCP Authentication Option, with the algorithms of RFC 5926" ON)
 option(IDEMIP_ENABLE_TCP_ICMP "RFC 9293 sec 3.9.2.2 ICMP errors of a TCP connection, with the tests of RFC 5927" ON)
+option(IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE "RFC 6191 new connection from TIME-WAIT, by its timestamp and sequence number" ON)
 set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA ND6_UNREACHABLE ND6_ENHANCED_DAD
                     ND6_SOURCE_ROUTER DHCP4_V6ONLY TCP_PRR IP4_IDENT ICMP_MULTIPART UDP_ZERO_CKSUM
                     TCP_EFF_MSS ND6_OPTIMISTIC_DAD TCP_RACK TCP_CUBIC TCP_HYSTART TCP_FASTOPEN DHCP4_RAPID_COMMIT
                     DHCP4_FQDN ND6_RA_FLAGS DHCP4_FORCERENEW DHCP6_PD
                     DHCP6_PD_EXCLUDE NAT64 ND6_ROUTER
                     ND6_LOAD_SHARING IP6_IDENT IP4_IDENT_PERMUTE TCP_TS_OFFSET TCP_AO TCP_ICMP
+                    TCP_TIME_WAIT_REUSE
                     DHCP_ANONYMITY)
 
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the
@@ -264,7 +266,8 @@ feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_TCP
     src/tcp/tcp_in.c
     src/tcp/tcp_isn.c
     src/tcp/tcp_out.c
-    src/tcp/tcp_pcb.c)
+    src/tcp/tcp_pcb.c
+    src/tcp/tcp_time_wait.c)
 
 feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_UDP
     src/dns/dns.c

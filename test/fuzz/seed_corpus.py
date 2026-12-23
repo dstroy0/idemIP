@@ -36,6 +36,10 @@ UDP_PORT = 5001
 TCP_PORT = 5002
 ACTIVE_PORT = 5003          # the connections that the harness has in SYN-SENT
 ACTIVE_ISS = 0x20000000
+OLD_PORT = 40001            # the remote port of the connection that the harness has in TIME-WAIT
+OLD_RCV = 0x10000000        # its RCV.NXT
+OLD_SND = 0x30000000        # its SND.NXT
+OLD_TS = 0x00100000         # its TS.Recent
 EPHEMERAL = 40000
 
 ETHERTYPE_IPV4 = 0x0800
@@ -98,11 +102,17 @@ def udp(payload, sport=EPHEMERAL, dport=UDP_PORT, src=REMOTE_IP4, dst=LOCAL_IP4,
 
 
 def tcp(flags, payload=b"", seq=0x10000000, ack=0, sport=EPHEMERAL, dport=TCP_PORT,
-        src=REMOTE_IP4, dst=LOCAL_IP4, window=8192):
-    head = struct.pack("!HHIIBBHHH", sport, dport, seq, ack, 5 << 4, flags, window, 0, 0)
-    ph = pseudo4(src, dst, 6, len(head) + len(payload))
-    ck = ones_complement(ph + head + payload)
-    return head[:16] + struct.pack("!H", ck) + head[18:] + payload
+        src=REMOTE_IP4, dst=LOCAL_IP4, window=8192, options=b"", urgent=0):
+    words = 5 + len(options) // 4
+    head = struct.pack("!HHIIBBHHH", sport, dport, seq, ack, words << 4, flags, window, 0, urgent)
+    ph = pseudo4(src, dst, 6, len(head) + len(options) + len(payload))
+    ck = ones_complement(ph + head + options + payload)
+    return head[:16] + struct.pack("!H", ck) + head[18:] + options + payload
+
+
+def timestamps(tsval, tsecr=0):
+    """RFC 7323 sec 3.2's option behind two NOPs, which align it."""
+    return bytes([1, 1, 8, 10]) + struct.pack("!II", tsval, tsecr)
 
 
 def tcp_ao(flags, seq, s_isn, d_isn, ack=0, payload=b""):
@@ -213,6 +223,19 @@ def seeds():
               "RFC 9293 sec 3.10.7.4: the segments after the SYN, which reach the arrival machine"))
     s.append(("tcp_rst", record(eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4) + ip4(6, tcp(0x04))),
               "RFC 9293 sec 3.10.7.1: a RST at a listener, which creates no control block"))
+
+    # RFC 6191: a SYN to a connection in TIME-WAIT.
+    link = eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4)
+    again = link + ip4(6, tcp(0x02, seq=100, sport=OLD_PORT, options=timestamps(OLD_TS + 1)))
+    s.append(("tcp_time_wait_syn", record(again),
+              "RFC 6191 sec 2: a SYN with a newer timestamp, which opens a new connection from TIME-WAIT"))
+    s.append(("tcp_time_wait_old_duplicate",
+              record(again, link + ip4(6, tcp(0x04, seq=101, sport=OLD_PORT))),
+              "RFC 9293 sec 3.6.1 (2): the same with the reset that returns the connection to TIME-WAIT"))
+    s.append(("tcp_time_wait_fin",
+              record(link + ip4(6, tcp(0x11, seq=OLD_RCV - 1, ack=OLD_SND, sport=OLD_PORT,
+                                       options=timestamps(OLD_TS)))),
+              "RFC 9293 sec 3.10.7.4 fifth: the FIN of the peer again, which starts the 2 MSL timeout again"))
 
     # RFC 9293 sec 3.9.2.2: an ICMP error about the SYN of a connection in SYN-SENT, in each version.
     syn = struct.pack("!HHI", ACTIVE_PORT, EPHEMERAL, ACTIVE_ISS)

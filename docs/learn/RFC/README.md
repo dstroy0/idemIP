@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-184 documents.
+185 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -135,6 +135,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [6052](rfc6052.txt) | IPv6 Addressing of IPv4/IPv6 Translators |
 | [6056](rfc6056.txt) | Recommendations for Transport-Protocol Port Randomization |
 | [6106](rfc6106.txt) | IPv6 Router Advertisement Options for DNS Configuration |
+| [6191](rfc6191.txt) | Reducing the TIME-WAIT State Using TCP Timestamps |
 | [6274](rfc6274.txt) | Security Assessment of the Internet Protocol Version 4 |
 | [6275](rfc6275.txt) | Mobility Support in IPv6 |
 | [6298](rfc6298.txt) | Computing TCP's Retransmission Timer |

@@ -58,6 +58,7 @@ typedef struct
     IdemIpTcpState state;
     embed_bool in_use;
     embed_bool ecn;
+    embed_bool timestamps;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     embed_bool fastopen;
 #endif
@@ -1126,6 +1127,7 @@ void idemip_tcp_pcb_listen(uint8_t *work)
         l->ip_version = io->listen_args.ip_version;
         l->rcv_wnd = io->listen_args.rcv_wnd;
         l->ecn = io->listen_args.ecn;
+        l->timestamps = io->listen_args.timestamps;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
         l->fastopen = io->listen_args.fastopen;
 #endif
@@ -1225,6 +1227,7 @@ void idemip_tcp_pcb_find_listener(uint8_t *work)
     io->index = IDEMIP_TCP_PCB_NONE;
     io->listen_wnd = 0u;
     io->listen_ecn = EMBED_FALSE;
+    io->listen_ts = EMBED_FALSE;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     io->listen_fastopen = EMBED_FALSE;
 #endif
@@ -1248,6 +1251,7 @@ void idemip_tcp_pcb_find_listener(uint8_t *work)
                 io->index = i;
                 io->listen_wnd = l->rcv_wnd;
                 io->listen_ecn = l->ecn;
+                io->listen_ts = l->timestamps;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
                 io->listen_fastopen = tcp_pcb_fastopen_open_on(work, i, l);
 #endif

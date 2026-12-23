@@ -266,18 +266,19 @@
 #include "src/pmtu/pmtu6.h"      // RFC 8201
 
 // --- transport -----------------------------------------------------------------------------------
-#include "src/ip/pseudo.h"    // RFC 768, RFC 9293 sec 3.1 and RFC 8200 sec 8.1 pseudo-headers
-#include "src/raw/raw_pcb.h"  // RFC 1122 sec 3.4 raw bindings
-#include "src/tcp/tcp.h"      // RFC 9293 sec 3.1 header and sec 3.2 options
-#include "src/tcp/tcp_ao.h"   // RFC 5925 and RFC 5926
-#include "src/tcp/tcp_icmp.h" // RFC 9293 sec 3.9.2.2 and RFC 5927
-#include "src/tcp/tcp_in.h"   // RFC 9293 sec 3.10.7 SEGMENT ARRIVES
-#include "src/tcp/tcp_isn.h"  // RFC 6528
-#include "src/tcp/tcp_out.h"  // RFC 9293 sec 3.7, sec 3.8
-#include "src/tcp/tcp_pcb.h"  // RFC 9293 sec 3.3.1 Transmission Control Blocks
-#include "src/udp/udp.h"      // RFC 768 header
-#include "src/udp/udp_pcb.h"  // RFC 768 bindings
-#include "src/udp/udplite.h"  // RFC 3828
+#include "src/ip/pseudo.h"         // RFC 768, RFC 9293 sec 3.1 and RFC 8200 sec 8.1 pseudo-headers
+#include "src/raw/raw_pcb.h"       // RFC 1122 sec 3.4 raw bindings
+#include "src/tcp/tcp.h"           // RFC 9293 sec 3.1 header and sec 3.2 options
+#include "src/tcp/tcp_ao.h"        // RFC 5925 and RFC 5926
+#include "src/tcp/tcp_icmp.h"      // RFC 9293 sec 3.9.2.2 and RFC 5927
+#include "src/tcp/tcp_in.h"        // RFC 9293 sec 3.10.7 SEGMENT ARRIVES
+#include "src/tcp/tcp_isn.h"       // RFC 6528
+#include "src/tcp/tcp_out.h"       // RFC 9293 sec 3.7, sec 3.8
+#include "src/tcp/tcp_pcb.h"       // RFC 9293 sec 3.3.1 Transmission Control Blocks
+#include "src/tcp/tcp_time_wait.h" // RFC 6191 and RFC 9293 sec 3.6.1
+#include "src/udp/udp.h"           // RFC 768 header
+#include "src/udp/udp_pcb.h"       // RFC 768 bindings
+#include "src/udp/udplite.h"       // RFC 3828
 
 // --- services ------------------------------------------------------------------------------------
 #include "src/dns/dns.h" // RFC 1035, RFC 5452

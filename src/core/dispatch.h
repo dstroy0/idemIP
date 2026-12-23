@@ -57,6 +57,7 @@
 #include "src/tcp/tcp_in.h"
 #include "src/tcp/tcp_isn.h"
 #include "src/tcp/tcp_pcb.h"
+#include "src/tcp/tcp_time_wait.h"
 #endif
 
 #if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
@@ -400,6 +401,9 @@ typedef struct
  *                              @ref DispatchIo::pcb as that connection. The Type and the Code stay in the operand
  *                              block of the ICMP unit. For IDEMIP_TCP_ICMP_ABORT, the TCB is in the state that a
  *                              reset gives, and @ref DispatchIo::tcp_act has what the caller does next
+ * @var DispatchIo::reopened    the TCB in TIME-WAIT that a SYN took the place of (RFC 6191), IDEMIP_TCP_PCB_NONE for
+ *                              none. That connection is gone, and @ref DispatchIo::pcb is the new one. The two can have
+ *                              the same index
  * @var DispatchIo::err_ptr     octets from the start of the IP header to the field a drop points at,
  *                              which is what an RFC 4443 sec 3.4 Parameter Problem carries in its
  *                              Pointer. Read only for a drop whose reason names it.
@@ -449,6 +453,9 @@ typedef struct
 #endif
 #if IDEMIP_ENABLE_TCP_ICMP
     IdemIpTcpIcmpVerdict tcp_icmp;
+#endif
+#if IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
+    uint16_t reopened;
 #endif
 #endif
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_FASTOPEN

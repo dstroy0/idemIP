@@ -407,6 +407,9 @@ static void d_reset(DispatchIo *io)
 #if IDEMIP_ENABLE_TCP_ICMP
     io->tcp_icmp = IDEMIP_TCP_ICMP_NONE;
 #endif
+#if IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
+    io->reopened = IDEMIP_TCP_PCB_NONE;
+#endif
 #endif
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_FASTOPEN
     io->fastopen_len = 0u;
@@ -1128,6 +1131,87 @@ static void d_tcp_fastopen_synack(uint8_t *work, const uint8_t *seg, const uint8
 
 #endif // IDEMIP_ENABLE_TCP_FASTOPEN
 
+/** @brief The listener that a segment found, and what its passive OPEN said. */
+typedef struct
+{
+    uint16_t index; ///< IDEMIP_TCP_PCB_NONE for none
+    uint32_t wnd;
+    embed_bool ecn;
+    embed_bool ts;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    embed_bool fastopen;
+#endif
+} DispatchListener;
+
+// The listener for the four-tuple in find_args.
+static DispatchListener d_tcp_listener(uint8_t *work)
+{
+    const DispatchCtx *const ctx = D_CTX(work);
+    TcpPcb.find_listener(ctx->tcp_pcb);
+    const TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(ctx->tcp_pcb);
+    return (DispatchListener){
+        .index = tp->index,
+        .wnd = tp->listen_wnd,
+        .ecn = tp->listen_ecn,
+        .ts = tp->listen_ts,
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+        .fastopen = tp->listen_fastopen,
+#endif
+    };
+}
+
+#if IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
+
+// RFC 9293 sec 3.6.1 MAY-2 and SHLD-4: a new SYN can open a connection again from TIME-WAIT. tcp_pcb has the TCB of
+// @p pcb loaded, and tcp_in has the segment. The rules of RFC 6191 sec 2 judge the SYN. The listener must have room for
+// one more, because a SYN cookie cannot give the ISS that sec 3.6.1 (1) asks for. A SYN that opens nothing goes on to
+// the old connection, where RFC 5961 sec 4.2 gives it a challenge ACK. This changes no state but the listener that the
+// old TCB names, which TIME-WAIT does not read.
+//
+// A connection with TCP-AO stays, because the reset that sec 3.6.1 (2) waits for would need its old traffic keys. A
+// held segment pins a receive descriptor, so a TCB with one stays too.
+//
+// @return the listener that takes the SYN. Its index is IDEMIP_TCP_PCB_NONE where the old connection stays.
+static DispatchListener d_tcp_time_wait_reopens(uint8_t *work, uint16_t pcb)
+{
+    const DispatchCtx *const ctx = D_CTX(work);
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(ctx->tcp_pcb);
+    const TcpInIo *const ti = IDEMIP_TCP_IN_IO(ctx->tcp_in);
+    const DispatchListener none = {.index = IDEMIP_TCP_PCB_NONE};
+    if (tp->state != IDEMIP_TCP_STATE_TIME_WAIT || tp->info.ooseq != IDEMIP_TCP_PCB_NONE ||
+        (ti->seg.flags & (IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_RST | IDEMIP_TCP_FIN)) != IDEMIP_TCP_SYN)
+    {
+        return none;
+    }
+#if IDEMIP_ENABLE_TCP_AO
+    if (tp->ctl.ao.on)
+    {
+        return none;
+    }
+#endif
+    const DispatchListener found = d_tcp_listener(work);
+    if (found.index == IDEMIP_TCP_PCB_NONE)
+    {
+        return none;
+    }
+    const TcpTimeWaitArgs args = {.seq = ti->seg.seq,
+                                  .tsval = ti->opts.tsval,
+                                  .rcv_nxt = tp->vars.rcv_nxt,
+                                  .ts_recent = tp->ctl.ts_recent,
+                                  .ts_old = (embed_bool)((tp->ctl.flags & IDEMIP_TCP_CTL_TS_OK) != 0u),
+                                  .ts_new = (embed_bool)(found.ts && (ti->opts.present & IDEMIP_TCP_IN_OPT_TS) != 0u)};
+    if (!tcp_time_wait.reopens(&args))
+    {
+        return none;
+    }
+    tp->accept_args.index = pcb;
+    tp->accept_args.listener = found.index;
+    TcpPcb.accept(ctx->tcp_pcb);
+    return (tp->status == IDEMIP_OK) ? found : none;
+}
+
+#endif // IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
+
 // RFC 9293 sec 3.10.7, over the connection an arriving segment's four-tuple names. @p tos is the IPv4
 // TOS octet or the IPv6 Traffic Class octet of the datagram. RFC 3168 sec 5 puts the ECN field in its
 // two low-order bits, "defined identically in both cases".
@@ -1166,28 +1250,14 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     TcpPcb.find(ctx->tcp_pcb);
 
     uint16_t pcb = IDEMIP_TCP_PCB_NONE;
-    uint16_t listener = IDEMIP_TCP_PCB_NONE;
-    uint32_t listen_wnd = 0u;
-    embed_bool listen_ecn = EMBED_FALSE;
-#if IDEMIP_ENABLE_TCP_FASTOPEN
-    embed_bool listen_fastopen = EMBED_FALSE;
-#endif
+    DispatchListener listener = {.index = IDEMIP_TCP_PCB_NONE};
     if (tp->status == IDEMIP_OK)
     {
         pcb = tp->index;
     }
     else
     {
-        TcpPcb.find_listener(ctx->tcp_pcb);
-        if (tp->status == IDEMIP_OK)
-        {
-            listener = tp->index;
-            listen_wnd = tp->listen_wnd;
-            listen_ecn = tp->listen_ecn;
-#if IDEMIP_ENABLE_TCP_FASTOPEN
-            listen_fastopen = tp->listen_fastopen;
-#endif
-        }
+        listener = d_tcp_listener(work);
     }
 
     // The header and the sec 3.1 pseudo-header checksum, before any state is read.
@@ -1224,6 +1294,31 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         return;
     }
 
+#if IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
+    // A SYN that opens the connection again is a SYN to the listener from here on. The old TCB stays until the new one
+    // can take its place, so a SYN that a later test refuses leaves it as it is.
+    TcpPcbTimeWait old = {0};
+    uint32_t old_deadline = 0u;
+    uint16_t reopened = IDEMIP_TCP_PCB_NONE;
+    if (pcb != IDEMIP_TCP_PCB_NONE)
+    {
+        const DispatchListener taker = d_tcp_time_wait_reopens(work, pcb);
+        if (taker.index != IDEMIP_TCP_PCB_NONE)
+        {
+            old = (TcpPcbTimeWait){.snd_nxt = tp->vars.snd_nxt,
+                                   .rcv_nxt = tp->vars.rcv_nxt,
+                                   .ts_recent = tp->ctl.ts_recent,
+                                   .ts_recent_ms = tp->ctl.ts_recent_ms,
+                                   .ts_ok = (embed_bool)((tp->ctl.flags & IDEMIP_TCP_CTL_TS_OK) != 0u),
+                                   .on = EMBED_TRUE};
+            old_deadline = tp->ctl.time_wait_deadline;
+            reopened = pcb;
+            pcb = IDEMIP_TCP_PCB_NONE;
+            listener = taker;
+        }
+    }
+#endif
+
     // The RFC 5925 parameters of a connection that this segment starts.
     TcpPcbAo ao = {0};
 #if IDEMIP_ENABLE_TCP_AO
@@ -1240,7 +1335,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     io->reply_ao = (TcpPcbAo){0};
 #endif
 
-    if (pcb == IDEMIP_TCP_PCB_NONE && listener == IDEMIP_TCP_PCB_NONE)
+    if (pcb == IDEMIP_TCP_PCB_NONE && listener.index == IDEMIP_TCP_PCB_NONE)
     {
         // RFC 9293 sec 3.10.7.1 CLOSED STATE: "If the state is CLOSED (i.e., TCB does not exist)".
         ti->vars.snd_nxt = 0u;
@@ -1262,8 +1357,8 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         return;
     }
 
-    if (pcb == IDEMIP_TCP_PCB_NONE &&
-        d_tcp_cookie_open(work, local_ip, remote_ip, ip_version, listener, listen_wnd, &ao, &pcb) == D_COOKIE_DROP)
+    if (pcb == IDEMIP_TCP_PCB_NONE && d_tcp_cookie_open(work, local_ip, remote_ip, ip_version, listener.index,
+                                                        listener.wnd, &ao, &pcb) == D_COOKIE_DROP)
     {
         // The handshake is complete, and no TCB can hold it now. No reset goes: the peer sends again, and a TCB can be
         // free then.
@@ -1308,18 +1403,37 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
 #if IDEMIP_ENABLE_TCP_AO
         ti->ctl.ao = ao;
 #endif
+#if IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
+        ti->ctl.tw = old;
+        ti->ctl.time_wait_deadline = old_deadline;
+#endif
         // RFC 3168 sec 6.1.1: the passive OPEN says whether this connection answers an ECN-setup SYN
         // with an ECN-setup SYN-ACK.
-        if (listen_ecn)
+        if (listener.ecn)
         {
             ti->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_ECN_SETUP;
         }
+        // RFC 7323 Appendix A has a SYN with the option in the LISTEN state save SEG.TSval in "the variable TS.Recent
+        // and turn on the Snd.TS.OK bit."
+        if (listener.ts && (ti->opts.present & IDEMIP_TCP_IN_OPT_TS) != 0u)
+        {
+            ti->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_TS_OK;
+            ti->ctl.ts_recent = ti->opts.tsval;
+            ti->ctl.ts_recent_ms = a->now_ms;
+        }
 #if IDEMIP_ENABLE_TCP_FASTOPEN
-        d_tcp_fastopen_syn(work, listen_fastopen);
+        d_tcp_fastopen_syn(work, listener.fastopen);
 #endif
         ti->vars.iss = isn->isn;
-        ti->vars.rcv_wnd = listen_wnd;
-        ti->listener = listener;
+#if IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
+        if (reopened != IDEMIP_TCP_PCB_NONE)
+        {
+            const TcpTimeWaitArgs iss_args = {.snd_nxt = old.snd_nxt, .isn = isn->isn};
+            ti->vars.iss = tcp_time_wait.iss(&iss_args);
+        }
+#endif
+        ti->vars.rcv_wnd = listener.wnd;
+        ti->listener = listener.index;
         ti->now_ms = a->now_ms;
         ti->state = IDEMIP_TCP_STATE_LISTEN;
         TcpIn.listen(ctx->tcp_in);
@@ -1343,6 +1457,16 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         IdemIpTcpVars vars = ti->vars;
         TcpInReply reply = ti->reply;
         uint32_t act = ti->res.act;
+#if IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
+        if (reopened != IDEMIP_TCP_PCB_NONE)
+        {
+            // The TCB of the old connection goes back, so the open below has one, and the listener has room for it.
+            tp->pcb_args.index = reopened;
+            TcpPcb.close(ctx->tcp_pcb);
+            D_PCB_AT(work, reopened)->ack_owed = 0u;
+            io->reopened = reopened;
+        }
+#endif
         tp->open_args.ip_version = ip_version;
         TcpPcb.open(ctx->tcp_pcb);
         if (tp->status != IDEMIP_OK)
@@ -1368,7 +1492,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         tp->connect_args.netif = io->netif;
         TcpPcb.connect(ctx->tcp_pcb);
         tp->accept_args.index = pcb;
-        tp->accept_args.listener = listener;
+        tp->accept_args.listener = listener.index;
         TcpPcb.accept(ctx->tcp_pcb);
         if (tp->status != IDEMIP_OK)
         {

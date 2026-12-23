@@ -1285,6 +1285,16 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #endif
 
 /**
+ * @brief A new connection from TIME-WAIT, by RFC 6191 and RFC 9293 sec 3.6.1: 1 on, 0 off.
+ *
+ * A SYN that is newer than the old connection opens a new one at the listener before the two segment lifetimes end.
+ * With 0, each SYN to a connection in TIME-WAIT gets the challenge ACK of RFC 5961 sec 4.2.
+ */
+#ifndef IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
+#define IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE 1
+#endif
+
+/**
  * @brief The TCP Authentication Option of RFC 5925, TcpAo: 1 on, 0 off.
  *
  * No connection has the option until the application adds a key for it. With 0, no segment has the option, and a check
@@ -2650,8 +2660,11 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 #define IDEMIP_TCP_FASTOPEN_OUT_BYTES (8u * IDEMIP_ENABLE_TCP_FASTOPEN)
 // The RFC 5925 parameters of a connection, which each of the three blocks has with the rest of a TCB.
 #define IDEMIP_TCP_AO_CTL_BYTES (24u * IDEMIP_ENABLE_TCP_AO)
+// The TIME-WAIT state that a new connection can go back to (RFC 9293 sec 3.6.1), in each of the three blocks too.
+#define IDEMIP_TCP_TW_CTL_BYTES (24u * IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE)
 #ifndef IDEMIP_TCP_PCB_CTX_BYTES
-#define IDEMIP_TCP_PCB_CTX_BYTES (528u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_PCB_BYTES + IDEMIP_TCP_AO_CTL_BYTES)
+#define IDEMIP_TCP_PCB_CTX_BYTES                                                                                       \
+    (528u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_PCB_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES)
 #endif
 #define IDEMIP_TCP_PCB_BORROW                                                                                          \
     (IDEMIP_TCP_PCB_CTX_BYTES + (IDEMIP_TCP_PCBS << IDEMIP_TCP_PCB_ENTRY_SHIFT) +                                      \
@@ -2666,7 +2679,8 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // a load fills and a store takes back, and what the call reports: 408 octets on a target with
 // 8-octet pointers. The context behind it is the mark clear leaves, 4 more.
 #ifndef IDEMIP_TCP_IN_CTX_BYTES
-#define IDEMIP_TCP_IN_CTX_BYTES (416u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_IN_BYTES + IDEMIP_TCP_AO_CTL_BYTES)
+#define IDEMIP_TCP_IN_CTX_BYTES                                                                                        \
+    (416u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_IN_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES)
 #endif
 #define IDEMIP_TCP_IN_BORROW (IDEMIP_TCP_IN_CTX_BYTES)
 
@@ -2677,7 +2691,8 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // control state, and what the call reports: 488 octets on a target with 8-octet pointers. The context
 // behind it is the mark clear leaves.
 #ifndef IDEMIP_TCP_OUT_CTX_BYTES
-#define IDEMIP_TCP_OUT_CTX_BYTES (496u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_OUT_BYTES + IDEMIP_TCP_AO_CTL_BYTES)
+#define IDEMIP_TCP_OUT_CTX_BYTES                                                                                       \
+    (496u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_OUT_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES)
 #endif
 #define IDEMIP_TCP_OUT_BORROW (IDEMIP_TCP_OUT_CTX_BYTES)
 

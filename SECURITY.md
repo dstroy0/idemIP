@@ -35,6 +35,19 @@ each read.
 A SYN that finds no free TCB, or no room in the backlog of its listener, gets a SYN cookie of RFC
 4987 and holds no TCB. The ACK of a valid cookie opens the connection.
 
+## Forged TCP segments
+
+A segment can come from a host that sees none of the connection. The data, the FIN, the window and the
+timestamp of a segment count only where its sequence number is in the receive window and its
+acknowledgment number is in the range of RFC 5961 sec 5.2. Its timestamp goes into TS.Recent after the
+two tests (RFC 7323 sec 5.3). A reset must have the exact sequence number (RFC 5961 sec 3.2), and a SYN
+does not end an open connection (RFC 5961 sec 4.2).
+
+RFC 5961 sec 7 has a limit on the answers to such segments. idemIP counts them for each connection, so
+the count of one connection shows nothing about another one.
+
+A host that sees the connection can forge a segment that is good. TCP-AO stops that host.
+
 ## TCP authentication
 
 `TcpAo` signs and checks TCP segments by RFC 5925, with the two algorithms of RFC 5926. A peer that

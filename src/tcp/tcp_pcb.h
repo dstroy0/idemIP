@@ -392,6 +392,33 @@ typedef struct
     embed_bool take_icmp;
 } TcpPcbAo;
 
+#if IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
+
+/**
+ * @brief The connection in TIME-WAIT that a SYN took the place of.
+ *
+ * RFC 9293 sec 3.6.1 (2) has the new connection return to TIME-WAIT if the SYN turns out to be an old duplicate, so
+ * SYN-RECEIVED keeps what that state needs. Its linger still ends at @ref TcpPcbCtl::time_wait_deadline.
+ *
+ * @var TcpPcbTimeWait::snd_nxt      SND.NXT of the old connection
+ * @var TcpPcbTimeWait::rcv_nxt      its RCV.NXT
+ * @var TcpPcbTimeWait::ts_recent    its TS.Recent
+ * @var TcpPcbTimeWait::ts_recent_ms the millisecond of that TS.Recent
+ * @var TcpPcbTimeWait::ts_ok        it used timestamps
+ * @var TcpPcbTimeWait::on           the connection took the place of another one
+ */
+typedef struct
+{
+    uint32_t snd_nxt;
+    uint32_t rcv_nxt;
+    uint32_t ts_recent;
+    uint32_t ts_recent_ms;
+    embed_bool ts_ok;
+    embed_bool on;
+} TcpPcbTimeWait;
+
+#endif // IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
+
 /**
  * @brief The estimator, congestion, option and keepalive state of one TCB.
  *
@@ -557,6 +584,9 @@ typedef struct
  * @var TcpPcbCtl::rcv_scale     RFC 7323 sec 2.2 Rcv.Wind.Shift, applied to an outgoing one
  * @var TcpPcbCtl::time_wait_deadline the millisecond RFC 9293 sec 3.6 MUST-13's linger expires at,
  *                               "a time 2xMSL (Maximum Segment Lifetime)"
+ *                               and in SYN-RECEIVED the one of @ref TcpPcbCtl::tw
+ * @var TcpPcbCtl::tw            the TIME-WAIT state that this connection took the place of, with
+ *                               IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
  * @var TcpPcbCtl::nrtx          retransmissions of the oldest unacknowledged segment, compared
  *                               against r2 and r2_syn
  * @var TcpPcbCtl::r2            RFC 1122 sec 4.2.3.5 and RFC 9293 sec 3.8.3 R2, counted as
@@ -609,6 +639,9 @@ typedef struct
     uint32_t rcv_ann_wnd;
 #if IDEMIP_ENABLE_TCP_AO
     TcpPcbAo ao;
+#endif
+#if IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
+    TcpPcbTimeWait tw;
 #endif
 #if IDEMIP_ENABLE_TCP_PRR
     uint32_t prr_recover_fs;
@@ -826,6 +859,10 @@ typedef struct
  *                                   ECN. Sec 6.1.1: "If a host has received an ECN-setup SYN packet,
  *                                   then it MAY send an ECN-setup SYN-ACK packet." A zeroed member is
  *                                   off.
+ * @var TcpPcbListenArgs::timestamps each connection that the listener accepts uses the RFC 7323 Timestamps
+ *                                   option where its SYN has one. Dispatch then sets
+ *                                   @ref IDEMIP_TCP_CTL_TS_OK and TS.Recent at the SYN, and the
+ *                                   application puts the option in the SYN,ACK. A zeroed member is off.
  * @var TcpPcbListenArgs::fastopen   RFC 7413 sec 4.2 FastOpenEnabled, with IDEMIP_ENABLE_TCP_FASTOPEN:
  *                                   "default is off. It MUST be turned on explicitly by the
  *                                   application." A zeroed member is off.
@@ -840,6 +877,7 @@ typedef struct
     uint8_t ip_version;
     uint32_t rcv_wnd;
     embed_bool ecn;
+    embed_bool timestamps;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     embed_bool fastopen;
 #endif
@@ -1089,6 +1127,7 @@ typedef struct
  *                              that was IDEMIP_TCP_PCB_PORT_ANY
  * @var TcpPcbIo::listen_wnd    the receive window of the listener that a find_listener matched
  * @var TcpPcbIo::listen_ecn    that listener's @ref TcpPcbListenArgs::ecn
+ * @var TcpPcbIo::listen_ts     that listener's @ref TcpPcbListenArgs::timestamps
  * @var TcpPcbIo::listen_fastopen that listener takes an RFC 7413 Fast Open request now: its
  *                              @ref TcpPcbListenArgs::fastopen is on, and it holds fewer than
  *                              IDEMIP_TCP_FASTOPEN_PENDING_MAX Fast Open connections in SYN-RECEIVED
@@ -1120,6 +1159,7 @@ typedef struct
     uint16_t port;
     uint32_t listen_wnd;
     embed_bool listen_ecn;
+    embed_bool listen_ts;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     embed_bool listen_fastopen;
 #endif

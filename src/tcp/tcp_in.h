@@ -121,6 +121,16 @@ EMBED_BEGIN_DECLS
  */
 #define IDEMIP_TCP_IN_ACT_DSACK (1u << 23)
 
+/**
+ * @brief The SYN that opened this connection from TIME-WAIT was an old duplicate, and the connection is in TIME-WAIT
+ * again, as RFC 9293 sec 3.6.1 (2) asks.
+ *
+ * It takes the place of @ref IDEMIP_TCP_IN_ACT_LISTEN, with @ref IDEMIP_TCP_IN_ACT_FLUSH. The caller forgets the new
+ * connection and keeps the TCB until @ref TcpPcbCtl::time_wait_deadline. Set only with
+ * IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE.
+ */
+#define IDEMIP_TCP_IN_ACT_TIME_WAIT (1u << 24)
+
 // ---------------------------------------------------------------------------
 // Options a parse found (RFC 9293 sec 3.2, RFC 7323, RFC 2018)
 // ---------------------------------------------------------------------------

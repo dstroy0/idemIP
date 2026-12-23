@@ -809,6 +809,40 @@ void idemip_tcp_in_syn_sent(uint8_t *work)
     io->ctl.last_ack_sent = io->reply.ack;
 }
 
+// RFC 9293 sec 3.10.7.4 second and fourth: a connection in SYN-RECEIVED from a passive OPEN goes back to LISTEN. One
+// that a SYN opened from TIME-WAIT goes back there. RFC 9293 sec 3.6.1 (2) has that connection return to TIME-WAIT "if
+// the SYN turns out to be an old duplicate", and the reset of a peer that sent no such SYN shows it. The linger ends
+// when it would have ended without the SYN.
+static void tcp_in_to_listen(TcpInIo *io)
+{
+#if IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
+    if (io->ctl.tw.on)
+    {
+        io->vars.snd_una = io->ctl.tw.snd_nxt;
+        io->vars.snd_nxt = io->ctl.tw.snd_nxt;
+        io->vars.rcv_nxt = io->ctl.tw.rcv_nxt;
+        io->vars.rcv_up = io->ctl.tw.rcv_nxt;
+        io->ctl.last_ack_sent = io->ctl.tw.rcv_nxt;
+        io->ctl.ts_recent = io->ctl.tw.ts_recent;
+        io->ctl.ts_recent_ms = io->ctl.tw.ts_recent_ms;
+        io->ctl.flags = io->ctl.tw.ts_ok ? (uint16_t)IDEMIP_TCP_CTL_TS_OK : 0u;
+        io->ctl.tw.on = EMBED_FALSE;
+        // The SYN,ACK has no more retransmissions.
+        io->ctl.rtx_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+        io->ctl.nrtx = 0u;
+#if IDEMIP_ENABLE_TCP_AO
+        // Only a connection without the option opens again.
+        io->ctl.ao = (TcpPcbAo){0};
+#endif
+        io->state = IDEMIP_TCP_STATE_TIME_WAIT;
+        io->res.act |= IDEMIP_TCP_IN_ACT_TIME_WAIT | IDEMIP_TCP_IN_ACT_FLUSH;
+        return;
+    }
+#endif
+    io->state = IDEMIP_TCP_STATE_LISTEN;
+    io->res.act |= IDEMIP_TCP_IN_ACT_LISTEN;
+}
+
 // How a connection ends in each state, on a reset that is valid and on a hard ICMP error. The two callers
 // refuse CLOSED and LISTEN, which have no connection to end.
 static void tcp_in_end(TcpInIo *io)
@@ -818,8 +852,7 @@ static void tcp_in_end(TcpInIo *io)
     {
         // RFC 9293 sec 3.10.7.4 second: "If this connection was initiated with a passive OPEN (i.e., came from the
         // LISTEN state), then return this connection to LISTEN state and return".
-        io->state = IDEMIP_TCP_STATE_LISTEN;
-        io->res.act |= IDEMIP_TCP_IN_ACT_LISTEN;
+        tcp_in_to_listen(io);
         return;
     }
     if (io->state == IDEMIP_TCP_STATE_SYN_RECEIVED)
@@ -888,8 +921,7 @@ static embed_bool tcp_in_check_syn(TcpInIo *io)
     // below and leaves the connection where it is.
     if (io->state == IDEMIP_TCP_STATE_SYN_RECEIVED && io->listener != IDEMIP_TCP_PCB_NONE && io->res.acceptable)
     {
-        io->state = IDEMIP_TCP_STATE_LISTEN;
-        io->res.act |= IDEMIP_TCP_IN_ACT_LISTEN;
+        tcp_in_to_listen(io);
         return EMBED_TRUE;
     }
     tcp_in_put_challenge(io);
