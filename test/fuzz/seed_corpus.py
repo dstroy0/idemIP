@@ -191,7 +191,7 @@ def seeds():
                      + ip4(2, icmp4(0x11, 0, 0), dst=all_systems, ttl=1)),
               "RFC 2236 sec 2.1: a Membership Query, whose checksum sec 2.3 says MUST be verified"))
 
-    # RFC 3376 sec 4.1: a Group-and-Source-Specific Query with one source, behind the RFC 2113 Router
+    # RFC 9776 sec 4.1: a Group-and-Source-Specific Query with one source, behind the RFC 2113 Router
     # Alert that sec 9.1 has a host ask for.
     group = bytes.fromhex("e0000102")
     v3_rest = struct.unpack("!I", group)[0]
@@ -200,7 +200,7 @@ def seeds():
               record(eth(bytes.fromhex("01005e000102"), REMOTE_MAC, ETHERTYPE_IPV4)
                      + ip4(2, icmp4(0x11, 10, v3_rest, v3_body), dst=group, ttl=1,
                            options=b"\x94\x04\x00\x00")),
-              "RFC 3376 sec 4.1: an IGMPv3 Query with a source list, which sec 7.1 tells apart by length"))
+              "RFC 9776 sec 4.1: an IGMPv3 Query with a source list, which sec 7.1 tells apart by length"))
 
     # RFC 1042: the same datagram behind an 802.3 length and a SNAP header.
     payload = ip4(17, udp(b"snap"))

@@ -1083,7 +1083,7 @@ void test_a_completed_ipv6_datagram_still_holds_its_descriptors(void)
     TEST_ASSERT_EQUAL_UINT16(2u, IDEMIP_DMA_IO(dma_mem)->pinned);
 }
 
-// RFC 3810 sec 6.1: a join sends a State Change Report at once, and "[Robustness Variable] - 1
+// RFC 9777 sec 6.1: a join sends a State Change Report at once, and "[Robustness Variable] - 1
 // retransmissions are scheduled, through a Retransmission Timer". The service phase runs that timer
 // down. With no group joined, t_service_mld6 meets only an empty table, where every path reports
 // nothing, so this case joins one.

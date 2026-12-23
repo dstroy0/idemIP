@@ -211,7 +211,7 @@ Field (RFC 6864) under Security Considerations for Transient Numeric Identifiers
 Protocols (RFC 9416), Path MTU Discovery (RFC 1191), ARP (RFC 826) with its
 translation table, Address Conflict Detection (RFC 5227), Link-Local addressing (RFC 3927), ICMP
 (RFC 792) under the RFC 1122 sec 3.2.2 origination rules, Deprecation of ICMP Source Quench
-Messages (RFC 6633), Formally Deprecating Some ICMPv4 Message Types (RFC 6918) and Extended ICMP to Support Multi-Part Messages (RFC 4884), IGMPv3 (RFC 3376, with the RFC 5790
+Messages (RFC 6633), Formally Deprecating Some ICMPv4 Message Types (RFC 6918) and Extended ICMP to Support Multi-Part Messages (RFC 4884), IGMPv3 (RFC 9776, with the RFC 5790
 lightweight model) over IGMPv2 (RFC 2236), and DHCP (RFC 2131) with Node-specific Client
 Identifiers for Dynamic Host Configuration Protocol Version Four (DHCPv4) (RFC 4361), the Client
 Identifier Option in DHCP Server Replies (RFC 6842), the Rapid Commit Option for the Dynamic Host

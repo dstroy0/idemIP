@@ -416,12 +416,12 @@ void test_rfc4443_sec23_checksum_covers_the_quote(void)
 // an RFC 826 packet's body is, so every accessor below is one no library .c file names and only a
 // case can hold to its offset.
 
-// RFC 3810 sec 5.1: the Version 2 Query keeps the RFC 2710 fields and adds "Resv", "S", "QRV" at octet
+// RFC 9777 sec 5.1: the Version 2 Query keeps the RFC 2710 fields and adds "Resv", "S", "QRV" at octet
 // 24, "QQIC" at 25, "Number of Sources (N)" at 26, and the Source Addresses from 28. sec 5.1.3: "If
 // Maximum Response Code >= 32768, Maximum Response Code represents a floating-point value as follows",
 // with "Maximum Response Delay = (mant | 0x1000) << (exp+3)". sec 5.1.9 is the same for QQIC from 128,
 // with "QQI = (mant | 0x10) << (exp + 3)".
-void test_rfc3810_sec51_query_fields_and_their_codes(void)
+void test_rfc9777_sec51_query_fields_and_their_codes(void)
 {
     TEST_ASSERT_EQUAL_UINT(24u, IDEMIP_ICMP6_OFF_MLD2_FLAGS);
     TEST_ASSERT_EQUAL_UINT(25u, IDEMIP_ICMP6_OFF_MLD2_QQIC);

@@ -104,13 +104,13 @@
 #define IDEMIP_ICMP6_MLD_MSG_LEN 24u     ///< through the Multicast Address, which ends the message
 
 // ---------------------------------------------------------------------------
-// MLDv2 Query and Report bodies (RFC 3810 sec 5.1 and sec 5.2)
+// MLDv2 Query and Report bodies (RFC 9777 sec 5.1 and sec 5.2)
 // ---------------------------------------------------------------------------
 // The Query keeps the RFC 2710 fields through the Multicast Address and adds four more. sec 8.1 tells
 // the two versions apart by length alone: "MLDv1 Query: length = 24 octets", "MLDv2 Query: length >=
 // 28 octets".
 
-#define IDEMIP_ICMP6_OFF_MLD2_FLAGS 24u    ///< Resv, the S Flag and QRV (sec 5.1.6 through sec 5.1.8)
+#define IDEMIP_ICMP6_OFF_MLD2_FLAGS 24u    ///< Flags, the S Flag and QRV (sec 5.1.6 through sec 5.1.8)
 #define IDEMIP_ICMP6_OFF_MLD2_QQIC 25u     ///< 8-bit Querier's Query Interval Code (sec 5.1.9)
 #define IDEMIP_ICMP6_OFF_MLD2_NSRC 26u     ///< 16-bit Number of Sources (sec 5.1.10)
 #define IDEMIP_ICMP6_OFF_MLD2_SOURCES 28u  ///< the first Source Address (sec 5.1.11)
@@ -122,16 +122,16 @@
 /** @brief sec 5.2: "Type = 143", the Version 2 Multicast Listener Report. */
 #define IDEMIP_ICMP6_MLD2_REPORT 143u
 
-#define IDEMIP_ICMP6_OFF_MLD2_RESERVED 4u ///< 16-bit Reserved, "set to zero on transmission" (sec 5.2.1)
-#define IDEMIP_ICMP6_OFF_MLD2_NREC 6u     ///< 16-bit Nr of Mcast Address Records (sec 5.2.3)
+#define IDEMIP_ICMP6_OFF_MLD2_RESERVED 4u ///< 16-bit Flags, no bit of it allocated (sec 5.2.3)
+#define IDEMIP_ICMP6_OFF_MLD2_NREC 6u     ///< 16-bit Nr of Mcast Address Records (sec 5.2.4)
 #define IDEMIP_ICMP6_MLD2_REPORT_HDR 8u   ///< through Nr of Mcast Address Records
-#define IDEMIP_ICMP6_OFF_MLD2_REC_TYPE 0u ///< 8-bit Record Type (sec 5.2.5)
-#define IDEMIP_ICMP6_OFF_MLD2_REC_AUX 1u  ///< 8-bit Aux Data Len (sec 5.2.6)
-#define IDEMIP_ICMP6_OFF_MLD2_REC_NSRC 2u ///< 16-bit Number of Sources (sec 5.2.7)
-#define IDEMIP_ICMP6_OFF_MLD2_REC_ADDR 4u ///< 128-bit Multicast Address (sec 5.2.8)
+#define IDEMIP_ICMP6_OFF_MLD2_REC_TYPE 0u ///< 8-bit Record Type (sec 5.2.6)
+#define IDEMIP_ICMP6_OFF_MLD2_REC_AUX 1u  ///< 8-bit Aux Data Len (sec 5.2.7)
+#define IDEMIP_ICMP6_OFF_MLD2_REC_NSRC 2u ///< 16-bit Number of Sources (sec 5.2.8)
+#define IDEMIP_ICMP6_OFF_MLD2_REC_ADDR 4u ///< 128-bit Multicast Address (sec 5.2.9)
 #define IDEMIP_ICMP6_MLD2_REC_HDR 20u     ///< through the Multicast Address; the sources follow
 
-// sec 5.2.12, the Record Types.
+// sec 5.2.13, the Record Types.
 #define IDEMIP_ICMP6_MLD2_IS_IN 1u ///< MODE_IS_INCLUDE, a Current State Record
 #define IDEMIP_ICMP6_MLD2_IS_EX 2u ///< MODE_IS_EXCLUDE, a Current State Record
 #define IDEMIP_ICMP6_MLD2_TO_IN 3u ///< CHANGE_TO_INCLUDE_MODE, a Filter Mode Change Record

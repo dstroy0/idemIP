@@ -11,7 +11,7 @@
 //   6. clear zeroes the regions, and a borrow no one cleared is refused
 //
 // The second section holds the RFC 2710 machine of the MLDv1 Host Compatibility Mode, and the third
-// the RFC 3810 listener in its RFC 5790 lightweight form.
+// the RFC 9777 listener in its RFC 5790 lightweight form.
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
@@ -324,8 +324,8 @@ static const uint8_t g_global[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x0E, 0, 0, 0, 0, 0,
 // A non-multicast address, which RFC 4291 sec 2.7 marks by the absence of 11111111 in octet 0.
 static const uint8_t g_unicast[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
 
-// RFC 3810 sec 8.2.1: "The Host Compatibility Mode of an interface is set to MLDv1 whenever an MLDv1
-// Multicast Address Listener Query is received on that interface." A cleared table is in MLDv2 mode,
+// RFC 9777 sec 8.2.1: "The Host Compatibility Mode of an interface is set to MLDv1 whenever an MLDv1
+// Multicast Address Listener General Query is received on that interface." A cleared table is in MLDv2 mode,
 // so each RFC 2710 case below starts with an MLDv1 General Query on every interface. Nothing is
 // listened to yet, so the Query arms nothing, and its Older Version Querier Present timer of
 // 260 seconds outlasts every clock these cases sweep at.
@@ -1273,10 +1273,10 @@ void test_a_query_asking_for_longer_than_the_running_timer_leaves_it(void)
 }
 
 // =============================================================================
-// The RFC 3810 listener, in its RFC 5790 lightweight form
+// The RFC 9777 listener, in its RFC 5790 lightweight form
 // =============================================================================
 //
-// RFC 3810 prints the message formats in sec 5, the record types in sec 5.2.12, and the change table
+// RFC 9777 prints the message formats in sec 5, the record types in sec 5.2.13, and the change table
 // in sec 6.1; RFC 5790 sec 4.2 and sec 4.4 narrow them. The vectors below are those record types and
 // the RFC 3849 documentation prefix 2001:DB8::/32 for the sources. Each case cites the sentence it
 // holds the module to.
@@ -1295,10 +1295,10 @@ static void group_at(uint8_t *grp, uint8_t i)
     grp[IDEMIP_IP6_ADDR_LEN - 1u] = (uint8_t)(0x40u + i);
 }
 
-// RFC 3810 sec 5.2.14: "FF02:0:0:0:0:0:0:16".
+// RFC 9777 sec 5.2.15: "FF02:0:0:0:0:0:0:16".
 static const uint8_t g_v2_routers[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x16};
 
-// sec 5.2.12, the Record Types.
+// sec 5.2.13, the Record Types.
 #define IS_IN 1u
 #define IS_EX 2u
 #define TO_IN 3u
@@ -1404,7 +1404,7 @@ static void expect_rec(size_t k, uint8_t type, const uint8_t *grp, uint16_t n)
 {
     const uint8_t *r = rec(k);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(type, r[0], "Record Type");
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, r[1], "sec 5.2.10: Aux Data Len MUST be zero");
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, r[1], "sec 5.2.11: Aux Data Len MUST be zero");
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(n, idemip_rd16(r + 2), "Number of Sources");
     TEST_ASSERT_EQUAL_UINT8_ARRAY(grp, r + 4, IDEMIP_IP6_ADDR_LEN);
 }
@@ -1446,7 +1446,7 @@ static int drain2(uint8_t *w, uint32_t now)
 
 // --- the Report a write builds -----------------------------------------------
 
-// RFC 3810 sec 8.2.1 runs an interface in MLDv2 mode until an MLDv1 Query arrives, and sec 6.1: "A
+// RFC 9777 sec 8.2.1 runs an interface in MLDv2 mode until an MLDv1 Query arrives, and sec 6.1: "A
 // change of per-interface state causes the node to immediately transmit a State Change Report". A
 // (*,G) join is RFC 5790 sec 4.4's "TO_EX({})".
 void test_a_join_on_a_cleared_table_owes_a_to_ex_report(void)
@@ -1466,7 +1466,7 @@ void test_a_join_on_a_cleared_table_owes_a_to_ex_report(void)
     TEST_ASSERT_EQUAL_UINT16(1u, nrec());
     expect_rec(0, TO_EX, g_group, 0u);
     TEST_ASSERT_EQUAL_UINT8_ARRAY_MESSAGE(g_v2_routers, IDEMIP_MLD6_IO(work_a)->dest, IDEMIP_IP6_ADDR_LEN,
-                                          "sec 5.2.14 sends a Version 2 Report to FF02::16");
+                                          "sec 5.2.15 sends a Version 2 Report to FF02::16");
 }
 
 // sec 6.1: "[Robustness Variable] - 1 retransmissions are scheduled, through a Retransmission Timer, at
@@ -1485,7 +1485,7 @@ void test_a_state_change_report_goes_robustness_times(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, drain2(work_a, 100000u), "a third State Change Report went out");
 }
 
-// RFC 3810 sec 6.1 deletes the record, and the "non-existent" state "is considered to have an INCLUDE
+// RFC 9777 sec 6.1 deletes the record, and the "non-existent" state "is considered to have an INCLUDE
 // filter mode and an empty source list", so a (*,G) leave is RFC 5790 sec 4.4's "TO_IN({})". The group
 // is no longer listened to while the change retransmits, and the entry frees after the last one.
 void test_a_leave_owes_to_in_with_no_source_and_frees_after_the_retransmissions(void)
@@ -1626,7 +1626,7 @@ void test_a_source_change_under_a_filter_mode_change_follows_it(void)
     TEST_ASSERT_EQUAL_INT(0, drain2(work_a, 20000u));
 }
 
-// RFC 3810 sec 4.2: "a change of the per-socket state does not necessarily result in a change of the
+// RFC 9777 sec 4.2: "a change of the per-socket state does not necessarily result in a change of the
 // per-interface state". The same record again changes nothing and owes nothing, and a source named
 // twice counts once.
 void test_a_listen_that_changes_nothing_owes_nothing(void)
@@ -1646,10 +1646,10 @@ void test_a_listen_that_changes_nothing_owes_nothing(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_MLD6_NONE, IDEMIP_MLD6_IO(work_a)->index);
 }
 
-// RFC 5790 sec 3.1 keeps EXCLUDE "only for excluding null source-lists". RFC 3810 sec 4.2: "If system
+// RFC 5790 sec 3.1 keeps EXCLUDE "only for excluding null source-lists". RFC 9777 sec 4.2: "If system
 // resource limits are reached when a per-interface state source list is calculated, an error MUST be
 // returned". sec 5.1.11 makes each source unicast.
-void test_listen_refuses_what_rfc_5790_and_rfc_3810_bar(void)
+void test_listen_refuses_what_rfc_5790_and_rfc_9777_bar(void)
 {
     Mld6.clear(work_a);
     TEST_ASSERT_EQUAL_INT(
@@ -1704,7 +1704,7 @@ void test_a_full_retransmission_list_is_busy_until_it_drains(void)
         IDEMIP_OK, do_listen(work_a, g_global, 0u, IDEMIP_MLD6_INCLUDE, list_of(g_s4, g_s3, NULL, NULL), 2u, 6000u));
 }
 
-// RFC 3810 sec 6: "No MLD messages are ever sent regarding neither the link-scope all-nodes multicast
+// RFC 9777 sec 6: "No MLD messages are ever sent regarding neither the link-scope all-nodes multicast
 // address, nor any multicast address of scope 0 (reserved) or 1 (node-local)." The record still holds,
 // and a leave frees it at once, with nothing to retransmit.
 void test_an_unreported_group_changes_its_record_and_sends_nothing(void)
@@ -1721,7 +1721,7 @@ void test_an_unreported_group_changes_its_record_and_sends_nothing(void)
     TEST_ASSERT_EQUAL_INT(0, drain2(work_a, 60000u));
 }
 
-// RFC 3810 sec 4.2: a packet goes to a socket by its source when the record is INCLUDE. find hears the
+// RFC 9777 sec 4.2: a packet goes to a socket by its source when the record is INCLUDE. find hears the
 // source, and an EXCLUDE record with RFC 5790's empty list takes any.
 void test_find_takes_only_a_source_the_include_list_holds(void)
 {
@@ -2048,11 +2048,10 @@ void test_the_qrv_of_a_query_sets_the_robustness_variable(void)
 
 // --- the MLDv1 compatibility mode --------------------------------------------
 
-// RFC 3810 sec 8.2.1: an MLDv1 Query sets MLDv1 mode and the Older Version Querier Present timer to
-// "([Robustness Variable] times (the [Query Interval] in the last Query received)) plus ([Query Response
-// Interval])", and "Whenever a host changes its compatibility mode, it cancels all its pending responses
-// and retransmission timers". "If the Older Version Querier Present timer expires, the host switches
-// back to Host Compatibility Mode of MLDv2."
+// RFC 9777 sec 8.2.1: an MLDv1 General Query sets MLDv1 mode. sec 9.12 sets its timer to "([Robustness
+// Variable] times [Query Interval] in the last Query received) plus ([Query Response Interval])".
+// "Whenever a host changes its compatibility mode, it cancels all its pending responses and
+// retransmission timers." The host goes back to MLDv2 mode when the timer expires.
 void test_an_mldv1_query_runs_mldv1_until_the_older_querier_timer_expires(void)
 {
     Mld6.clear(work_a);
@@ -2134,7 +2133,7 @@ void test_an_mldv2_query_in_mldv1_mode_runs_the_rfc_2710_rules(void)
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->last_reporter, "an MLDv1 Report suppressed an MLDv2 one");
     TEST_ASSERT_EQUAL_INT(1, drain2(work_a, 5000u));
 
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query1(work_a, g_group, 1000u, 10000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query1(work_a, NULL, 1000u, 10000u));
     TEST_ASSERT_EQUAL_INT(1, drain(work_a, 11000u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_group, NULL, 0u, 1000u, 20000u, 0u, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, IDEMIP_MLD6_IO(work_a)->state);
@@ -2143,9 +2142,36 @@ void test_an_mldv2_query_in_mldv1_mode_runs_the_rfc_2710_rules(void)
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, IDEMIP_MLD6_IO(work_a)->expired, "the MLDv2 Query restarted the timer");
 }
 
+// RFC 9777 sec 8.2.1 gives MLDv1 mode to a General Query alone: "whenever an MLDv1 Multicast Address
+// Listener General Query is received on that interface". An MLDv1 Query for one address does not change
+// the mode, so the source filters stay on the link and the answer is an MLDv2 Report. Its QRV and its
+// Query Interval are no fields of MLDv1, so the interface does not take them.
+void test_an_mldv1_specific_query_does_not_change_the_mode(void)
+{
+    Mld6.clear(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_group, 0u));
+    TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(1, drain2(work_a, 5000u));
+    IDEMIP_MLD6_IO(work_a)->query_args =
+        (Mld6QueryArgs){.group = g_group, .max_resp_ms = 1000u, .rand = 0x5u, .now_ms = 10000u, .qrv = 5u, .qqi_s = 1u};
+    Mld6.query_in(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_MLD6_IO(work_a)->status);
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_MLD6_IO(work_a)->v1, "a Query for one address changed the mode");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, drain2(work_a, 11000u), "the answer is one MLDv2 Report");
+
+    // A later MLDv1 General Query runs its timer for the defaults, 2 x 125 s + 10 s.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query1(work_a, NULL, 1000u, 20000u));
+    TEST_ASSERT_TRUE(IDEMIP_MLD6_IO(work_a)->v1);
+    (void)drain(work_a, 21000u);
+    TEST_ASSERT_EQUAL_INT(0, sweep(work_a, 20000u + 260000u - 1u));
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_MLD6_IO(work_a)->expired);
+    TEST_ASSERT_EQUAL_INT(0, sweep(work_a, 20000u + 260000u));
+    TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_MLD6_IO(work_a)->expired);
+}
+
 // --- resend ------------------------------------------------------------------
 
-// RFC 3810 sec 5.2.13: "Once a valid link-local address is available, a node SHOULD generate new MLDv2
+// RFC 9777 sec 5.2.14: "Once a valid link-local address is available, a node SHOULD generate new MLDv2
 // Report messages for all multicast addresses joined on the interface." Each record restates itself
 // [Robustness Variable] times, from this clock. In MLDv1 mode each group's RFC 2710 timer falls due.
 void test_resend_restates_every_group_of_the_interface(void)

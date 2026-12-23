@@ -243,7 +243,7 @@ EMBED_ENUM_BYTE(IdemIpDispatchPcb,
  *                                 places a Destination Address against
  * @var DispatchBindArgs::ip4_reass the RFC 791 sec 3.2 reassembler
  * @var DispatchBindArgs::icmp_in  the RFC 792 receiver
- * @var DispatchBindArgs::igmp     the RFC 3376 and RFC 2236 group table
+ * @var DispatchBindArgs::igmp     the RFC 9776 and RFC 2236 group table
  * @var DispatchBindArgs::ip6_addr the RFC 4291 sec 2.7.1 solicited-node form, which the destination
  *                                 test builds from each of the interface's own addresses
  * @var DispatchBindArgs::ip6_reass the RFC 8200 sec 4.5 reassembler

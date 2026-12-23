@@ -649,7 +649,7 @@ static IdemIpIp6Chain walk_options(uint8_t nh, const uint8_t opts[6])
 
 // RFC 2711 sec 2.1: the Router Alert has "the value 5 in the remaining five bits" and "length = 2", and
 // it sits in a Hop-by-Hop Options header. "The first three bits of the first byte are zero", so a node
-// that does not read it skips it. RFC 3810 sec 6.2 asks whether a Query carried one, so the walk reports
+// that does not read it skips it. RFC 9777 sec 6.2 asks whether a Query carried one, so the walk reports
 // it. An option of type 5 with another length is not this option, and one in a Destination Options
 // header is not where sec 2.1 puts it.
 void test_walk_reports_a_router_alert_in_hop_by_hop_options(void)

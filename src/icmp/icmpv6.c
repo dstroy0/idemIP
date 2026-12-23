@@ -49,10 +49,10 @@ EMBED_STATIC_ASSERT(IDEMIP_ICMP6_OFF_MLD_GROUP + IDEMIP_IP6_ADDR_LEN == IDEMIP_I
 EMBED_STATIC_ASSERT(IDEMIP_ICMP6_OFF_MLD2_FLAGS == IDEMIP_ICMP6_MLD_MSG_LEN &&
                         IDEMIP_ICMP6_OFF_MLD2_NSRC + 2u == IDEMIP_ICMP6_MLD2_QUERY_LEN &&
                         IDEMIP_ICMP6_OFF_MLD2_SOURCES == IDEMIP_ICMP6_MLD2_QUERY_LEN,
-                    "RFC 3810 sec 5.1 puts its four fields after the Multicast Address, and the sources after them");
+                    "RFC 9777 sec 5.1 puts its four fields after the Multicast Address, and the sources after them");
 EMBED_STATIC_ASSERT(IDEMIP_ICMP6_OFF_MLD2_NREC + 2u == IDEMIP_ICMP6_MLD2_REPORT_HDR &&
                         IDEMIP_ICMP6_OFF_MLD2_REC_ADDR + IDEMIP_IP6_ADDR_LEN == IDEMIP_ICMP6_MLD2_REC_HDR,
-                    "the RFC 3810 sec 5.2 Report header and record header must sum to their lengths");
+                    "the RFC 9777 sec 5.2 Report header and record header must sum to their lengths");
 EMBED_STATIC_ASSERT(IDEMIP_ICMP6_OFF_RS_RESERVED + 4u == IDEMIP_ICMP6_RS_HDR_LEN,
                     "RFC 4861 sec 4.1 puts the options where the 32-bit Reserved ends");
 EMBED_STATIC_ASSERT(IDEMIP_ICMP6_OFF_RA_RETRANS + 4u == IDEMIP_ICMP6_RA_HDR_LEN,
@@ -201,12 +201,12 @@ EMBED_INLINE const uint8_t *icmp6_mld_group(const Icmp6Ctx *c)
     return c->m + IDEMIP_ICMP6_OFF_MLD_GROUP;
 }
 
-// --- the MLDv2 Query body (RFC 3810 sec 5.1) -------------------------------
+// --- the MLDv2 Query body (RFC 9777 sec 5.1) -------------------------------
 
 /**
  * @brief The Maximum Response Delay in milliseconds, out of the Maximum Response Code.
  *
- * RFC 3810 sec 5.1.3: "If Maximum Response Code < 32768, Maximum Response Delay = Maximum Response
+ * RFC 9777 sec 5.1.3: "If Maximum Response Code < 32768, Maximum Response Delay = Maximum Response
  * Code". At or above it the code is "|1| exp | mant |", three bits of exp and twelve of mant, and
  * "Maximum Response Delay = (mant | 0x1000) << (exp+3)". The largest result is 0x1FFF << 10, which a
  * 32-bit word holds.
@@ -223,7 +223,7 @@ EMBED_INLINE uint32_t icmp6_mld2_max_resp_ms(const Icmp6Ctx *c)
     return (mant | 0x1000u) << (exp + 3u);
 }
 
-/** @brief The Querier's Robustness Variable, zero when the Querier's exceeds 7 (RFC 3810 sec 5.1.8). */
+/** @brief The Querier's Robustness Variable, zero when the Querier's exceeds 7 (RFC 9777 sec 5.1.8). */
 EMBED_INLINE uint8_t icmp6_mld2_qrv(const Icmp6Ctx *c)
 {
     // Explicit cast narrows the masked octet, which holds three bits.
@@ -233,7 +233,7 @@ EMBED_INLINE uint8_t icmp6_mld2_qrv(const Icmp6Ctx *c)
 /**
  * @brief The Querier's Query Interval in seconds, out of the QQIC.
  *
- * RFC 3810 sec 5.1.9: "If QQIC < 128, QQI = QQIC". At or above it the code is "|1| exp | mant |",
+ * RFC 9777 sec 5.1.9: "If QQIC < 128, QQI = QQIC". At or above it the code is "|1| exp | mant |",
  * three bits of exp and four of mant, and "QQI = (mant | 0x10) << (exp + 3)".
  */
 EMBED_INLINE uint32_t icmp6_mld2_qqi_s(const Icmp6Ctx *c)

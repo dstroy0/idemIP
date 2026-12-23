@@ -11,7 +11,7 @@
 //   6. clear zeroes the context and the table, and a borrow no one cleared is refused
 //
 // Behind the contract come the RFC 2236 cases, run in the IGMPv2 Host Compatibility Mode, and then the
-// RFC 3376 cases.
+// RFC 9776 cases.
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
@@ -124,7 +124,6 @@ typedef struct
     embed_bool v1;
     embed_bool v3;
     uint8_t qrv;
-    uint32_t qqi_s;
     uint16_t nsrc;
     const uint8_t *sources;
 } QueryAtArgs;
@@ -140,7 +139,6 @@ static void query_at_ctx(const QueryAtArgs *args)
     IDEMIP_IGMP_IO(args->w)->query_args.v1 = args->v1;
     IDEMIP_IGMP_IO(args->w)->query_args.v3 = args->v3;
     IDEMIP_IGMP_IO(args->w)->query_args.qrv = args->qrv;
-    IDEMIP_IGMP_IO(args->w)->query_args.qqi_s = args->qqi_s;
     IDEMIP_IGMP_IO(args->w)->query_args.nsrc = args->nsrc;
     IDEMIP_IGMP_IO(args->w)->query_args.sources = args->sources;
     Igmp.query_in(args->w);
@@ -148,10 +146,9 @@ static void query_at_ctx(const QueryAtArgs *args)
 
 #define query_at(...) EMBED_CALL(query_at_ctx, QueryAtArgs, __VA_ARGS__)
 
-// Clear, then put both interfaces in the RFC 3376 sec 7.2.1 IGMPv2 Host Compatibility Mode: "IGMPv2
-// Querier Present is set to Older Version Querier Present Timeout seconds whenever an IGMPv2 General
-// Query is received". The table holds no group yet, so the Query arms nothing. The timer runs to
-// IDEMIP_IGMP_ROBUSTNESS times the Query Interval plus the Query Response Interval, 260 seconds at the
+// Clear, then put both interfaces in the RFC 9776 sec 7.2.1 IGMPv2 Host Compatibility Mode, which an
+// IGMPv2 General Query sets. The table holds no group yet, so the Query arms nothing. The timer runs to
+// IDEMIP_IGMP_ROBUSTNESS times the Query Interval plus ten times the Max Response Time, 350 seconds at the
 // defaults, which outlasts every clock the RFC 2236 cases tick to.
 static void clear_v2(uint8_t *w)
 {
@@ -514,8 +511,8 @@ void test_a_membership_needs_an_interface_this_build_carries(void)
 // --- the contract's own constants --------------------------------------------
 
 // RFC 2236 sec 2.1 names the three types "of concern to the host-router interaction" plus the one "for
-// backwards-compatibility with IGMPv1", RFC 1112 Appendix I's type 2 Host Membership Report. RFC 3376
-// sec 4 adds the "Version 3 Membership Report" at "Type = 0x22".
+// backwards-compatibility with IGMPv1", RFC 1112 Appendix I's type 2 Host Membership Report. RFC 9776
+// sec 4.2 adds the IGMPv3 Membership Report at "Type = 0x22".
 void test_the_message_types_are_the_ones_rfc_2236_prints(void)
 {
     TEST_ASSERT_EQUAL_HEX8(0x11u, IDEMIP_IGMP_TYPE_QUERY);
@@ -525,8 +522,8 @@ void test_the_message_types_are_the_ones_rfc_2236_prints(void)
     TEST_ASSERT_EQUAL_HEX8(0x22u, IDEMIP_IGMP_TYPE_REPORT_V3);
 }
 
-// RFC 3376 sec 4.2.12 numbers the six Group Record types one through six.
-void test_the_group_record_types_are_the_ones_rfc_3376_prints(void)
+// RFC 9776 sec 4.2.13 numbers the six Group Record types one through six.
+void test_the_group_record_types_are_the_ones_rfc_9776_prints(void)
 {
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IGMP_IS_IN);
     TEST_ASSERT_EQUAL_UINT8(2u, IDEMIP_IGMP_IS_EX);
@@ -536,9 +533,9 @@ void test_the_group_record_types_are_the_ones_rfc_3376_prints(void)
     TEST_ASSERT_EQUAL_UINT8(6u, IDEMIP_IGMP_BLOCK);
 }
 
-// RFC 3376 sec 4.1 draws "Resv |S| QRV", QQIC and "Number of Sources (N)" behind the Group Address, and
+// RFC 9776 sec 4.1 draws "Resv |S| QRV", QQIC and "Number of Sources (N)" behind the Group Address, and
 // sec 4.2 draws a Report's Reserved, "Number of Group Records (M)" and each record's fields.
-void test_the_rfc_3376_fields_sit_where_sec_4_draws_them(void)
+void test_the_rfc_9776_fields_sit_where_sec_4_draws_them(void)
 {
     TEST_ASSERT_EQUAL_UINT32(8u, IDEMIP_IGMP_OFF_QRV);
     TEST_ASSERT_EQUAL_UINT32(9u, IDEMIP_IGMP_OFF_QQIC);
@@ -572,7 +569,7 @@ void test_the_datagram_carries_protocol_two_at_ttl_one(void)
 }
 
 // sec 9: a General Query to ALL-SYSTEMS (224.0.0.1), a Leave Message to ALL-ROUTERS (224.0.0.2). RFC
-// 3376 sec 4.2.14: "Version 3 Reports are sent with an IP destination address of 224.0.0.22".
+// 9776 sec 4.2.15: "Version 3 Reports are sent with an IP destination address of 224.0.0.22".
 void test_the_well_known_groups_are_the_ones_rfc_2236_prints(void)
 {
     TEST_ASSERT_EQUAL_HEX32(0xE0000001u, IDEMIP_IGMP_ALL_SYSTEMS);
@@ -620,15 +617,14 @@ void test_none_is_outside_the_table(void)
     TEST_ASSERT_TRUE(IDEMIP_IGMP_GROUPS < IDEMIP_IGMP_NONE);
 }
 
-// The host-side defaults as printed: RFC 3376 sec 8.1 Robustness Variable "Default: 2", sec 8.2 Query
-// Interval "Default: 125 seconds", sec 8.3 Query Response Interval "Default: 100 (10 seconds)", sec
+// The host-side defaults as printed: RFC 9776 sec 8.1 Robustness Variable "Default: 2", sec 8.2 Query
+// Interval "Default: 125 seconds", sec
 // 8.11 Unsolicited Report Interval "Default: 1 second", and RFC 2236 sec 8.10 Unsolicited Report
 // Interval "Default: 10 seconds". Every one is held in milliseconds, so the tick period scales nothing.
 void test_the_host_timers_are_the_ones_the_rfcs_print(void)
 {
     TEST_ASSERT_EQUAL_UINT32(2u, IDEMIP_IGMP_ROBUSTNESS);
     TEST_ASSERT_EQUAL_UINT32(125u * 1000u, IDEMIP_IGMP_QUERY_INTERVAL_MS);
-    TEST_ASSERT_EQUAL_UINT32(10u * 1000u, IDEMIP_IGMP_QUERY_RESPONSE_MS);
     TEST_ASSERT_EQUAL_UINT32(1u * 1000u, IDEMIP_IGMP_V3_UNSOLICITED_MS);
     TEST_ASSERT_EQUAL_UINT32(10u * 1000u, IDEMIP_IGMP_UNSOLICITED_REPORT_MS);
     TEST_ASSERT_EQUAL_UINT32(100u, IDEMIP_IGMP_TMR_INTERVAL_MS);
@@ -1028,11 +1024,12 @@ void test_a_v1_query_makes_the_reports_version_one_reports(void)
     TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->report_v1);
 }
 
-// The RFC 3376 sec 8.12 Older Version Querier Present Timeout at the defaults: "((the Robustness
-// Variable) times (the Query Interval in the last Query received)) plus (one Query Response Interval)".
-#define OLDER_MS ((IDEMIP_IGMP_ROBUSTNESS * IDEMIP_IGMP_QUERY_INTERVAL_MS) + IDEMIP_IGMP_QUERY_RESPONSE_MS)
+// The Older Version Querier Present Interval of RFC 9776 sec 8.12 after a Query of ten seconds: "This
+// value SHOULD be [Robustness Variable] times [Query Interval] plus (10 times the Max Response Time in
+// the last received Query Message)."
+#define OLDER_MS ((IDEMIP_IGMP_ROBUSTNESS * IDEMIP_IGMP_QUERY_INTERVAL_MS) + (10u * MAXRESP_10S))
 
-// RFC 3376 sec 7.2.1: "When the IGMPv1 Querier Present timer expires, a host switches to Host
+// RFC 9776 sec 7.2.1: "When the IGMPv1 Querier Present timer expires, a host switches to Host
 // Compatibility mode of IGMPv2 if it has a running IGMPv2 Querier Present timer", and "When the IGMPv2
 // Querier Present timer expires, a host switches to Host Compatibility mode of IGMPv3". Each timer runs
 // for the sec 8.12 timeout from the Query that set it.
@@ -1461,11 +1458,11 @@ void test_a_report_about_an_address_that_is_no_group_is_refused(void)
 }
 
 // =============================================================================
-// The RFC 3376 behavior cases, on a cleared borrow, whose interfaces are in the sec 7.2.1 "IGMPv3
+// The RFC 9776 behavior cases, on a cleared borrow, whose interfaces are in the sec 7.2.1 "IGMPv3
 // (default)" Host Compatibility Mode.
 // =============================================================================
 
-// Five unicast sources (RFC 3376 sec 4.2.9: "a vector of n IP unicast addresses").
+// Five unicast sources (RFC 9776 sec 4.2.10: "a vector of n IP unicast addresses").
 #define SRC_1 0x0A000001u
 #define SRC_2 0x0A000002u
 #define SRC_3 0x0A000003u
@@ -1504,11 +1501,11 @@ static void find_from(uint8_t *w, uint32_t group, uint8_t netif, uint32_t source
     Igmp.find(w);
 }
 
-// One sec 4.2.4 Group Record at p: its type, its Number of Sources, and its Multicast Address.
+// One sec 4.2.5 Group Record at p: its type, its Number of Sources, and its Multicast Address.
 static void check_record(const uint8_t *p, IdemIpIgmpRecord type, uint16_t nsrc, uint32_t group)
 {
     TEST_ASSERT_EQUAL_UINT8((uint8_t)type, p[IDEMIP_IGMP_OFF_REC_TYPE]);
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, p[IDEMIP_IGMP_OFF_REC_AUX], "sec 4.2.6 sets Aux Data Len to zero");
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, p[IDEMIP_IGMP_OFF_REC_AUX], "sec 4.2.7 sets Aux Data Len to zero");
     TEST_ASSERT_EQUAL_UINT16(nsrc, idemip_rd16(p + IDEMIP_IGMP_OFF_REC_NSRC));
     TEST_ASSERT_EQUAL_HEX32(group, idemip_rd32(p + IDEMIP_IGMP_OFF_REC_ADDR));
 }
@@ -1689,9 +1686,9 @@ void test_a_change_with_no_retransmission_room_is_busy_until_the_state_is_spent(
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
 }
 
-// RFC 5790 sec 3.1 keeps EXCLUDE "for excluding null source-lists". RFC 3376 sec 3.2: "If system
+// RFC 5790 sec 3.1 keeps EXCLUDE "for excluding null source-lists". RFC 9776 sec 3.2: "If system
 // resource limits are reached when an interface state source list is calculated, an error MUST be
-// returned to the application". sec 4.2.9 makes each source a unicast address.
+// returned to the application". sec 4.2.10 makes each source a unicast address.
 void test_a_listen_the_rfcs_do_not_allow_is_refused(void)
 {
     const uint32_t one[1] = {SRC_1};
@@ -2074,11 +2071,13 @@ void test_a_source_response_that_comes_out_empty_sends_nothing(void)
 }
 
 // sec 4.1.6: "If non-zero, the QRV field contains the [Robustness Variable] value used by the querier",
-// which a host adopts. sec 4.1.7's QQI is the Query Interval that sec 8.12's timeout multiplies.
-void test_a_v3_query_gives_the_interface_its_robustness_and_query_interval(void)
+// which a host adopts for its reports. The timer of sec 8.12 does not take it. RFC 9776 sec 8.12: "It is
+// RECOMMENDED to use the default values for calculating the interval value as hosts do not know the
+// values configured on the querying routers."
+void test_a_v3_query_gives_the_interface_its_robustness_for_reports_alone(void)
 {
     Igmp.clear(work_a);
-    query_at(.w = work_a, .general = EMBED_TRUE, .max_resp_ms = MAXRESP_1S, .v3 = EMBED_TRUE, .qrv = 3u, .qqi_s = 60u);
+    query_at(.w = work_a, .general = EMBED_TRUE, .max_resp_ms = MAXRESP_1S, .v3 = EMBED_TRUE, .qrv = 3u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
 
     // Three State-Change Reports at a QRV of 3.
@@ -2090,15 +2089,41 @@ void test_a_v3_query_gives_the_interface_its_robustness_and_query_interval(void)
     tick_at(work_a, 6000u);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_IGMP_IO(work_a)->expired);
 
-    // An IGMPv2 General Query now runs its timer for 3 x 60 s + 10 s.
-    query_at(.w = work_a, .netif = 0u, .general = EMBED_TRUE, .group = 0u, .max_resp_ms = MAXRESP_10S, .now_ms = 10000u,
+    // An IGMPv2 General Query of one second runs its timer for 2 x 125 s + 10 x 1 s.
+    query_at(.w = work_a, .netif = 0u, .general = EMBED_TRUE, .group = 0u, .max_resp_ms = MAXRESP_1S, .now_ms = 10000u,
              .rand = 1u, .v1 = EMBED_FALSE);
-    tick_at(work_a, 10000u + 190000u - 1u);
+    tick_at(work_a, 10000u + 260000u - 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
     join_ok(work_a, GROUP_B, 0u, 0u, 0u);
     TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_report);
-    tick_at(work_a, 10000u + 190000u);
+    tick_at(work_a, 10000u + 260000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->version);
+}
+
+// RFC 9776 sec 7.2.1: "The Host Compatibility Mode variable value MUST NOT be changed by an older version
+// Group Specific Query." A zero Max Resp Code with a group is such a Query, and one that no host asked
+// for must not take the source filters from the link. The host answers in IGMPv3, in the ten seconds
+// that the zero code stands for.
+void test_an_older_group_specific_query_does_not_change_the_mode(void)
+{
+    Igmp.clear(work_a);
+    join_ok(work_a, GROUP_A, 0u, 0u, 0u);
+    tick_at(work_a, 50000u);
+    query_at(.w = work_a, .group = GROUP_A, .now_ms = 60000u, .rand = 0xFFFFFFFFu, .v1 = EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->version, "a zero code changed the mode");
+    tick_at(work_a, 60000u);
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "the zero code was read as no delay");
+    tick_at(work_a, 60000u + MAXRESP_10S);
+    TEST_ASSERT_TRUE(IDEMIP_IGMP_IO(work_a)->send_v3);
+
+    query_at(.w = work_a, .group = GROUP_A, .max_resp_ms = MAXRESP_1S, .now_ms = 80000u, .rand = 1u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V3, IDEMIP_IGMP_IO(work_a)->version);
+
+    // In IGMPv2 mode the same Query leaves the mode at IGMPv2.
+    clear_v2(work_b);
+    query_at(.w = work_b, .group = GROUP_A, .now_ms = 1000u, .v1 = EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IGMP_V2, IDEMIP_IGMP_IO(work_b)->version);
 }
 
 // A Query no wire carries is refused: one that is both IGMPv1 and IGMPv3, a QRV past three bits, a Max
@@ -2209,8 +2234,8 @@ void test_the_igmpv2_mode_runs_igmpv2_over_every_query_and_listen(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status);
 }
 
-// RFC 3376 sec 7.2.2: a host "MAY allow its IGMPv3 Membership Record to be suppressed by either a
-// Version 1 Membership Report, or a Version 2 Membership Report". This one does not, since an older
+// RFC 9776 sec 7.2.2: a host "MAY allow its IGMPv3 Membership Record to be suppressed by either an
+// IGMPv1 Membership Report or an IGMPv2 Membership Report". This one does not, since an older
 // Report carries no source.
 void test_an_older_report_does_not_suppress_an_igmpv3_response(void)
 {
@@ -2419,7 +2444,7 @@ void test_a_write_without_room_is_refused_and_the_retry_writes_it(void)
 
 // --- the IGMPv3 Query fields ---------------------------------------------------
 
-// sec 4.1.1: "If Max Resp Code < 128, Max Resp Time = Max Resp Code", and above it "(mant | 0x10) <<
+// RFC 9776 sec 4.1.1: "If Max Resp Code < 128, Max Response Time = Max Resp Code", and above it "(mant | 0x10) <<
 // (exp + 3)", in tenths. sec 4.1.7 reads QQIC the same way in seconds. sec 4.1.6 keeps the QRV in the
 // low three bits.
 void test_the_query_fields_decode_as_sec_4_1_prints(void)

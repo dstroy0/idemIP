@@ -113,7 +113,7 @@
  *        and its "length = 2".
  *
  * "The first three bits of the first byte are zero", so a node that skips it obeys RFC 8200 sec 4.2
- * too. RFC 3810 sec 6.2 drops a Query without it, so the chain walk records whether a Hop-by-Hop
+ * too. RFC 9777 sec 6.2 drops a Query without it, so the chain walk records whether a Hop-by-Hop
  * Options header carried one.
  */
 #define IDEMIP_IP6_OPT_ROUTER_ALERT 0x05u

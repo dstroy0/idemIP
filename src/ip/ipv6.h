@@ -75,7 +75,7 @@ typedef struct
  * @var IdemIpIp6Chain::routed     such a Routing header appeared
  * @var IdemIpIp6Chain::refused    such an option appeared, so the packet is discarded
  * @var IdemIpIp6Chain::alert      the Hop-by-Hop Options header carried an RFC 2711 Router Alert,
- *                                 which RFC 3810 sec 6.2 asks of every MLD Query
+ *                                 which RFC 9777 sec 6.2 asks of every MLD Query
  * @var IdemIpIp6Chain::ok         every stepped header lay wholly inside the span, and no Next
  *                                 Header of zero appeared below the IPv6 header
  */

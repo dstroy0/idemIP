@@ -3,10 +3,10 @@
 
 /**
  * @file igmp.c
- * @brief The RFC 3376 and RFC 2236 group membership table, in the caller's borrow.
+ * @brief The RFC 9776 and RFC 2236 group membership table, in the caller's borrow.
  *
  * One entry per group an interface is a member of. It holds the group address, the interface, the RFC
- * 2236 sec 6 state and flag, the RFC 1112 reference count, the RFC 3376 sec 3.2 filter mode and source
+ * 2236 sec 6 state and flag, the RFC 1112 reference count, the RFC 9776 sec 3.2 filter mode and source
  * list, the sources a sec 5.2 Query recorded, the sec 5.1 retransmission state, and the deadlines in
  * milliseconds. The context holds one row per interface: the two sec 7.2.1 Querier Present timers that
  * decide the Host Compatibility Mode, the sec 5.2 interface timer, and the Robustness Variable and
@@ -35,7 +35,7 @@ EMBED_BEGIN_DECLS
 // One group on one interface.
 //
 // deadline_ms is the RFC 2236 sec 3 report delay timer in the IGMPv1 and IGMPv2 modes, and the RFC
-// 3376 sec 5.2 group timer in IGMPv3 mode. rtx_deadline_ms times the next sec 5.1 retransmission. qsrc
+// 9776 sec 5.2 group timer in IGMPv3 mode. rtx_deadline_ms times the next sec 5.1 retransmission. qsrc
 // holds the sources sec 5.2 records for a Group-and-Source-Specific Query, and qsrc_on says the
 // response that pending names is one of those. rtx_src and rtx_cnt are the sources with sec 5.1
 // retransmission state and their counters, and fm_rtx counts the Filter-Mode-Change records still
@@ -70,16 +70,14 @@ typedef union {
     uint8_t raw[1u << IDEMIP_IGMP_ENTRY_SHIFT];
 } IgmpGroup;
 
-// One interface. v1_on and v2_on are the RFC 3376 sec 7.2.1 IGMPv1 and IGMPv2 Querier Present timers,
+// One interface. v1_on and v2_on are the RFC 9776 sec 7.2.1 IGMPv1 and IGMPv2 Querier Present timers,
 // and the deadlines beside them say when each expires. gq_on and gq_deadline_ms are the sec 5.2
-// interface timer. robustness and qi_ms are the QRV and the Query Interval the last IGMPv3 Query gave,
-// zero for none.
+// interface timer. robustness is the QRV the last IGMPv3 Query gave, zero for none.
 typedef struct
 {
     uint32_t gq_deadline_ms;
     uint32_t v1_deadline_ms;
     uint32_t v2_deadline_ms;
-    uint32_t qi_ms;
     uint8_t robustness;
     embed_bool v1_on;
     embed_bool v2_on;
@@ -116,7 +114,7 @@ IDEMIP_ASSERT_REGION(IDEMIP_IGMP_OFF_CTX, sizeof(IgmpCtx), IDEMIP_IGMP_OFF_END, 
 EMBED_STATIC_ASSERT(sizeof(IgmpGroup) == (1u << IDEMIP_IGMP_ENTRY_SHIFT),
                     "a group entry must be 1 << IDEMIP_IGMP_ENTRY_SHIFT wide");
 EMBED_STATIC_ASSERT(sizeof(IgmpGroupFields) <= sizeof(IgmpGroup),
-                    "the RFC 3376 group fields outgrew one entry - raise IDEMIP_IGMP_ENTRY_SHIFT");
+                    "the RFC 9776 group fields outgrew one entry - raise IDEMIP_IGMP_ENTRY_SHIFT");
 
 // The caller's borrow, split: the operand block, the context, then the table. igmp.h publishes the
 // offsets; these two asserts prove the span covers them before anything runs. The first keeps the
@@ -128,7 +126,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_OFF_END <= IDEMIP_IGMP_BORROW,
                     "IDEMIP_IGMP_BORROW is short of the map - raise IDEMIP_IGMP_CTX_BYTES in idemip_config.h");
 
 // clear zeroes the table, so the sec 6 Non-Member state, which "requires no storage in the host", is
-// the zero state, and the "non-existent" record of RFC 3376 sec 5.1 is INCLUDE with no source.
+// the zero state, and the "non-existent" record of RFC 9776 sec 5.1 is INCLUDE with no source.
 EMBED_STATIC_ASSERT(IDEMIP_IGMP_NON_MEMBER == 0 && IDEMIP_IGMP_INCLUDE == 0,
                     "IDEMIP_IGMP_NON_MEMBER and IDEMIP_IGMP_INCLUDE must be zero: clear zeroes the table");
 
@@ -149,11 +147,8 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_V3_REPORT_HDR + (2u * IDEMIP_IGMP_REC_HDR) +
 // mant of 15 and an exp of 7, in units of 1/10 second.
 #define IGMP_V3_MAX_RESP_MS_MAX (((0x0Fu | 0x10u) << (7u + 3u)) * IDEMIP_IGMP_MAX_RESP_UNIT_MS)
 
-// RFC 3376 sec 7.2.1 reads an IGMPv1 Query's zero Max Resp Code as "a value of 100 (10 seconds)".
+// RFC 9776 sec 7.2.1 reads an IGMPv1 Query's zero Max Resp Code as "a value of 100 (10 seconds)".
 #define IGMP_V1_MAX_RESP_MS (IDEMIP_IGMP_V1_MAX_RESP * IDEMIP_IGMP_MAX_RESP_UNIT_MS)
-
-// Milliseconds in the second that RFC 3376 sec 4.1.7 states the Querier's Query Interval in.
-#define IGMP_MS_PER_S 1000u
 
 // Redraws a masked value that landed above the bound before it falls back to a narrower mask.
 #define IGMP_DRAW_TRIES 8u
@@ -182,14 +177,14 @@ static embed_bool igmp_ready(uint8_t *work)
 }
 
 // RFC 1112 sec 4: "Host groups are identified by class D IP addresses, i.e., those with '1110' as
-// their high-order four bits." RFC 3376 sec 5: "No IGMP messages are ever sent regarding the
+// their high-order four bits." RFC 9776 sec 5: "No IGMP messages are ever sent regarding the
 // all-systems multicast address", so no record holds it.
 static embed_bool igmp_group_ok(uint32_t group)
 {
     return (embed_bool)((group & 0xF0000000u) == 0xE0000000u && group != IDEMIP_IGMP_ALL_SYSTEMS);
 }
 
-// RFC 3376 sec 4.2.9: "The Source Address [i] fields are a vector of n IP unicast addresses". Zero
+// RFC 9776 sec 4.2.10: "The Source Address [i] fields are a vector of n IP unicast addresses". Zero
 // names no host, and every address from 224.0.0.0 up is class D or class E.
 static embed_bool igmp_source_ok(uint32_t source)
 {
@@ -261,7 +256,7 @@ static uint32_t igmp_draw_mask(uint32_t *state, uint32_t max)
     return *state & (mask >> 1);
 }
 
-// RFC 3376 sec 5.1 and sec 5.2 draw "from the range (0, ...)". Over whole milliseconds that is 1
+// RFC 9776 sec 5.1 and sec 5.2 draw "from the range (0, ...)". Over whole milliseconds that is 1
 // through max - 1. A bound under 2 holds no such value, so the bound itself stands.
 static uint32_t igmp_draw_open(uint32_t *state, uint32_t max)
 {
@@ -319,14 +314,14 @@ static uint8_t igmp_pick_count(const IgmpGroupFields *g, const uint32_t *rows, u
 
 // --- the table -------------------------------------------------------------
 
-// RFC 3376 sec 3.2: a record other than the "non-existent" INCLUDE with an empty list. An entry that
+// RFC 9776 sec 3.2: a record other than the "non-existent" INCLUDE with an empty list. An entry that
 // left keeps its bytes while sec 5.1 retransmits the change, and this tells it apart.
 static embed_bool igmp_listened(const IgmpGroupFields *g)
 {
     return (g->used && (g->mode == IDEMIP_IGMP_EXCLUDE || g->src_count != 0u)) ? EMBED_TRUE : EMBED_FALSE;
 }
 
-// The entry a group holds on an interface, or IDEMIP_IGMP_NONE. RFC 3376 sec 3.2 keeps one record per
+// The entry a group holds on an interface, or IDEMIP_IGMP_NONE. RFC 9776 sec 3.2 keeps one record per
 // multicast address per interface.
 static uint8_t igmp_index_of(uint8_t *work, uint32_t group, uint8_t netif)
 {
@@ -354,7 +349,7 @@ static uint8_t igmp_free_index(uint8_t *work)
     return IDEMIP_IGMP_NONE;
 }
 
-// The RFC 3376 sec 7.2.1 Host Compatibility Mode: "IGMPv1" while the IGMPv1 Querier Present timer
+// The RFC 9776 sec 7.2.1 Host Compatibility Mode: "IGMPv1" while the IGMPv1 Querier Present timer
 // runs, "IGMPv2" while only the IGMPv2 one runs, and "IGMPv3 (default)" while neither does.
 static IdemIpIgmpVersion igmp_version(const IgmpLink *l)
 {
@@ -422,7 +417,7 @@ static void igmp_result_clear(IgmpIo *io)
 
 // --- the compatibility mode ------------------------------------------------
 
-// RFC 3376 sec 7.2.1: "Whenever a host changes its compatibility mode, it cancels all its pending
+// RFC 9776 sec 7.2.1: "Whenever a host changes its compatibility mode, it cancels all its pending
 // response and retransmission timers." Each group the interface holds a record for comes out in Idle
 // Member with its flag set, since the host reported it. An entry that only retransmitted a leave holds
 // nothing more, so it frees.
@@ -564,7 +559,7 @@ static void igmp_store(IgmpGroupFields *g, IdemIpIgmpMode mode, const uint32_t *
 // Interval] ]". "leave group" runs "send leave if flag set" into Non-Member, which "requires no
 // storage in the host", so the entry frees. sec 6's send leave "SHOULD be skipped" where "the
 // interface state says the Querier is running IGMPv1". A change of the source list alone sends
-// nothing, since neither older version carries a source. RFC 3376 sec 7.2.1 picks the Report version:
+// nothing, since neither older version carries a source. RFC 9776 sec 7.2.1 picks the Report version:
 // "using only the IGMPv1 protocol" in IGMPv1 mode.
 static void igmp_listen_old(uint8_t *work, uint8_t index, embed_bool was, embed_bool want)
 {
@@ -595,7 +590,7 @@ static void igmp_listen_old(uint8_t *work, uint8_t index, embed_bool was, embed_
     io->status = IDEMIP_OK;
 }
 
-// RFC 3376 sec 5.1 in IGMPv3 mode, over the RFC 5790 sec 4.2 table:
+// RFC 9776 sec 5.1 in IGMPv3 mode, over the RFC 5790 sec 4.2 table:
 //
 //   INCLUDE (A)   INCLUDE (B)    ALLOW(B-A), BLOCK(A-B)
 //   INCLUDE (A)   EXCLUDE ({})   TO_EX({})
@@ -675,10 +670,10 @@ static embed_bool igmp_same(const uint32_t *rows, uint8_t n, const uint32_t *oth
     return EMBED_TRUE;
 }
 
-// RFC 3376 sec 3.2 sets the record (multicast address, filter mode, source list) of one interface.
+// RFC 9776 sec 3.2 sets the record (multicast address, filter mode, source list) of one interface.
 //
 // RFC 5790 sec 3.1 keeps EXCLUDE "for excluding null source-lists", so EXCLUDE with a source is ERR.
-// RFC 3376 sec 3.2: "If system resource limits are reached when an interface state source list is
+// RFC 9776 sec 3.2: "If system resource limits are reached when an interface state source list is
 // calculated, an error MUST be returned to the application", so a list past IDEMIP_IGMP_SOURCES is
 // ERR. A source that is not a unicast address is ERR. A source the list names twice counts once. A
 // record that does not change sends nothing. A new record on a full table is BUSY.
@@ -838,7 +833,7 @@ static void igmp_query_old(uint8_t *work, uint32_t max_resp_ms)
     io->status = IDEMIP_OK;
 }
 
-// RFC 3376 sec 5.2 in IGMPv3 mode. A delay is drawn "in the range (0, [Max Resp Time])", and "only
+// RFC 9776 sec 5.2 in IGMPv3 mode. A delay is drawn "in the range (0, [Max Resp Time])", and "only
 // the first matching rule is applied":
 //
 //   1. a General Query response sooner than the delay covers this Query;
@@ -853,12 +848,12 @@ static void igmp_query_old(uint8_t *work, uint32_t max_resp_ms)
 // The delay applies "provided the system has state to report". A General Query with no record is OK
 // with nothing scheduled. A Group-Specific Query for a group with no record is OK with no entry, as in
 // the older modes, and one whose sources the INCLUDE list holds none of is OK with nothing scheduled.
-static void igmp_query_v3(uint8_t *work, uint32_t *mixer)
+static void igmp_query_v3(uint8_t *work, uint32_t *mixer, uint32_t max_resp_ms)
 {
     IgmpIo *io = IGMP_IO(work);
     IgmpLink *l = &IGMP_CTX(work)->link[io->query_args.netif];
     const IgmpQueryArgs *q = &io->query_args;
-    const uint32_t at = q->now_ms + igmp_draw_open(mixer, q->max_resp_ms);
+    const uint32_t at = q->now_ms + igmp_draw_open(mixer, max_resp_ms);
     const embed_bool covered = (l->gq_on && !igmp_passed(l->gq_deadline_ms, at)) ? EMBED_TRUE : EMBED_FALSE;
     io->status = IDEMIP_OK;
     if (q->general)
@@ -911,8 +906,8 @@ static void igmp_query_v3(uint8_t *work, uint32_t *mixer)
 
 // --- write -----------------------------------------------------------------
 
-// Writes one sec 4.2.4 Group Record at p, with the rows of the list that pass the pick, and returns its
-// octets. sec 4.2.10: implementations "MUST set the Aux Data Len field to zero".
+// Writes one sec 4.2.5 Group Record at p, with the rows of the list that pass the pick, and returns its
+// octets. sec 4.2.11: implementations "MUST set the Aux Data Len field to zero".
 static size_t igmp_rec_put(uint8_t *p, uint8_t type, const IgmpGroupFields *g, const uint32_t *rows, uint8_t n,
                            uint8_t pick)
 {
@@ -1061,7 +1056,7 @@ static size_t igmp_change_len(const IgmpGroupFields *g, embed_bool fm)
 
 // The context and the table, zeroed, then the mark. A zeroed entry is in the sec 6 Non-Member state,
 // which "requires no storage in the host", and a zeroed interface runs no Querier Present timer, so it
-// is in the RFC 3376 sec 7.2.1 "IGMPv3 (default)" mode. The operand block is the caller's and is left
+// is in the RFC 9776 sec 7.2.1 "IGMPv3 (default)" mode. The operand block is the caller's and is left
 // as it stands.
 void idemip_igmp_clear(uint8_t *work)
 {
@@ -1114,7 +1109,7 @@ void idemip_igmp_join(uint8_t *work)
 
 // The leave. RFC 1112 sec 7.1: "LeaveHostGroup may succeed, but the membership persist, if more than
 // one upper-layer protocol has requested membership in the same group", so a leave that drops one of
-// several references keeps the record. The last one deletes the record, and RFC 3376 sec
+// several references keeps the record. The last one deletes the record, and RFC 9776 sec
 // 5.1 treats the "non-existent" state as INCLUDE with an empty list. RFC 2236 sec 6 puts "leave group"
 // only in Delaying Member and Idle Member, so a group with no record is ERR.
 void idemip_igmp_leave(uint8_t *work)
@@ -1169,7 +1164,7 @@ void idemip_igmp_listen(uint8_t *work)
     }
 }
 
-// RFC 3376 sec 3.2 holds one record per multicast address per interface. A group with no record, or
+// RFC 9776 sec 3.2 holds one record per multicast address per interface. A group with no record, or
 // whose record is the INCLUDE with no source that a leave left, is not a membership, so it is ERR. A
 // source the INCLUDE list does not hold is not one the interface takes, so it is ERR too.
 void idemip_igmp_find(uint8_t *work)
@@ -1204,14 +1199,21 @@ void idemip_igmp_find(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-// RFC 3376 sec 7.2.1: "IGMPv1 Querier Present is set to Older Version Querier Present Timeout seconds
-// whenever an IGMPv1 Membership Query is received. IGMPv2 Querier Present is set to Older Version
-// Querier Present Timeout seconds whenever an IGMPv2 General Query is received." sec 8.12 makes that
-// timeout "((the Robustness Variable) times (the Query Interval in the last Query received)) plus (one
-// Query Response Interval)". An older Query carries no Query Interval, so the one the last IGMPv3 Query
-// gave stands, or the sec 8.2 default. A Query that changes the mode cancels first, and the mode then
-// picks the rules: "using only the IGMPv2 protocol" in IGMPv2 mode, and the IGMPv1 one in IGMPv1 mode.
-// An IGMPv3 Query gives the interface its QRV and its Query Interval when nonzero.
+// The factor that RFC 9776 sec 8.12 puts on the Max Response Time of an older Query.
+#define IGMP_OLDER_RESPONSES 10u
+
+// RFC 9776 sec 7.2.1 starts the IGMPv1 Querier Present timer at an IGMPv1 Query, and the IGMPv2 one at
+// an IGMPv2 General Query. "The Host Compatibility Mode variable value MUST NOT be changed by an older
+// version Group Specific Query." A zero Max Resp Code with a group is one, so it starts no timer.
+//
+// RFC 9776 sec 8.12, which rests on erratum 4375 of RFC 3376: the timer "SHOULD be [Robustness
+// Variable] times [Query Interval] plus (10 times the Max Response Time in the last received Query
+// Message)". "It is RECOMMENDED to use the default values for calculating the interval value as hosts do
+// not know the values configured on the querying routers." The values of an IGMPv3 Query do not count.
+//
+// A Query that changes the mode cancels first, and the mode then picks the rules: "using only the IGMPv2
+// protocol" in IGMPv2 mode, and the IGMPv1 one in IGMPv1 mode. An IGMPv3 Query gives the interface its
+// QRV when nonzero.
 //
 // A Query that claims to be both IGMPv1 and IGMPv3 is ERR. So is a Max Resp Time wider than the field
 // of its version can carry, or a QRV wider than its three bits, since no arriving Query produces one.
@@ -1243,15 +1245,12 @@ void idemip_igmp_query_in(uint8_t *work)
     {
         l->robustness = q->qrv;
     }
-    if (q->v3 && q->qqi_s != 0u)
-    {
-        l->qi_ms = q->qqi_s * IGMP_MS_PER_S;
-    }
     const IdemIpIgmpVersion before = igmp_version(l);
     const embed_bool v1 = (embed_bool)(q->v1 || (!q->v3 && q->max_resp_ms == 0u));
-    const uint32_t qi = (l->qi_ms != 0u) ? l->qi_ms : (uint32_t)IDEMIP_IGMP_QUERY_INTERVAL_MS;
-    const uint32_t older = q->now_ms + ((uint32_t)igmp_robustness(l) * qi) + (uint32_t)IDEMIP_IGMP_QUERY_RESPONSE_MS;
-    if (v1)
+    const uint32_t max_resp_ms = v1 ? IGMP_V1_MAX_RESP_MS : q->max_resp_ms;
+    const uint32_t older = q->now_ms + ((uint32_t)IDEMIP_IGMP_ROBUSTNESS * (uint32_t)IDEMIP_IGMP_QUERY_INTERVAL_MS) +
+                           (IGMP_OLDER_RESPONSES * max_resp_ms);
+    if (v1 && q->general)
     {
         l->v1_on = EMBED_TRUE;
         l->v1_deadline_ms = older;
@@ -1268,12 +1267,12 @@ void idemip_igmp_query_in(uint8_t *work)
     }
     if (after != IDEMIP_IGMP_V3)
     {
-        igmp_query_old(work, v1 ? IGMP_V1_MAX_RESP_MS : q->max_resp_ms);
+        igmp_query_old(work, max_resp_ms);
     }
     else
     {
         uint32_t mixer = q->rand;
-        igmp_query_v3(work, &mixer);
+        igmp_query_v3(work, &mixer, max_resp_ms);
     }
     io->version = after;
 }
@@ -1283,7 +1282,7 @@ void idemip_igmp_query_in(uint8_t *work)
 // received arc runs "stop timer, clear flag" into Idle Member and "is ignored for memberships in the
 // Non-Member or Idle Member state", so both of those are a completed call that changed nothing. sec 5
 // requires the suppression for "either a Version 1 Membership Report or a Version 2 Membership
-// Report", so no version is read here. RFC 3376 sec 7.2.2: a host "MAY allow its IGMPv3 Membership
+// Report", so no version is read here. RFC 9776 sec 7.2.2: a host "MAY allow its IGMPv3 Membership
 // Record to be suppressed by either a Version 1 Membership Report, or a Version 2 Membership Report".
 // This one does not, since the Report carries no source.
 void idemip_igmp_report_in(uint8_t *work)
@@ -1327,7 +1326,7 @@ void idemip_igmp_report_in(uint8_t *work)
 // Fires the first due timer, and counts every timer due at this clock into expired. IgmpIo names one
 // group and carries one send flag, so the caller sweeps again while expired is not zero.
 //
-// RFC 3376 sec 7.2.1: "When the IGMPv1 Querier Present timer expires, a host switches to Host
+// RFC 9776 sec 7.2.1: "When the IGMPv1 Querier Present timer expires, a host switches to Host
 // Compatibility mode of IGMPv2 if it has a running IGMPv2 Querier Present timer", and to IGMPv3
 // otherwise. "When the IGMPv2 Querier Present timer expires, a host switches to Host Compatibility
 // mode of IGMPv3." A timer that expires under a running IGMPv1 one changes no mode. A switch cancels
@@ -1337,7 +1336,7 @@ void idemip_igmp_report_in(uint8_t *work)
 // Membership Report to the group", and sec 6's timer expired arc runs "send report, set flag" into Idle
 // Member. In IGMPv1 mode the Report is a Version 1 one.
 //
-// RFC 3376 sec 5.2 in IGMPv3 mode. The interface timer owes item 1, the General Query response. A group
+// RFC 9776 sec 5.2 in IGMPv3 mode. The interface timer owes item 1, the General Query response. A group
 // timer owes items 2 and 3, unless the record holds none of the recorded sources: "If the resulting
 // Current-State Record has an empty set of source addresses, then no response is sent." A
 // retransmission timer owes the next sec 5.1 State-Change Report. Each of the three sets send_v3.
@@ -1482,9 +1481,9 @@ void idemip_igmp_tick(uint8_t *work)
     igmp_report_entry(work, which);
 }
 
-// Builds the RFC 3376 sec 4.2 Version 3 Membership Report that the last call owes, from its Type octet:
+// Builds the RFC 9776 sec 4.2 Version 3 Membership Report that the last call owes, from its Type octet:
 // "Type = 0x22", both Reserved fields zero, "Number of Group Records (M)", and the sec 4.1.2 Checksum
-// over "the whole IGMP message (the entire IP payload)". sec 4.2.11: an implementation "MUST NOT
+// over "the whole IGMP message (the entire IP payload)". sec 4.2.12: an implementation "MUST NOT
 // include additional octets beyond the last Group Record". dest reports 224.0.0.22.
 //
 // A call that owes no Report, or a buffer short of what it owes, is ERR, and nothing changes, so a
@@ -1558,7 +1557,7 @@ void idemip_igmp_write(uint8_t *work)
 
 // --- the IGMPv3 Query fields -----------------------------------------------
 
-// RFC 3376 sec 4.1.1: "If Max Resp Code < 128, Max Resp Time = Max Resp Code". At or above it the code
+// RFC 9776 sec 4.1.1: "If Max Resp Code < 128, Max Resp Time = Max Resp Code". At or above it the code
 // is "|1| exp | mant |", and "Max Resp Time = (mant | 0x10) << (exp + 3)", in units of 1/10 second.
 uint32_t idemip_igmp_msg_max_resp_ms(const uint8_t *m)
 {
@@ -1572,7 +1571,7 @@ uint32_t idemip_igmp_msg_max_resp_ms(const uint8_t *m)
     return ((mant | 0x10u) << (exp + 3u)) * IDEMIP_IGMP_MAX_RESP_UNIT_MS;
 }
 
-// RFC 3376 sec 4.1.6: "If non-zero, the QRV field contains the [Robustness Variable] value used by the
+// RFC 9776 sec 4.1.6: "If non-zero, the QRV field contains the [Robustness Variable] value used by the
 // querier".
 uint8_t idemip_igmp_msg_qrv(const uint8_t *m)
 {
@@ -1580,7 +1579,7 @@ uint8_t idemip_igmp_msg_qrv(const uint8_t *m)
     return (uint8_t)(m[IDEMIP_IGMP_OFF_QRV] & IDEMIP_IGMP_QRV_MASK);
 }
 
-// RFC 3376 sec 4.1.7: "If QQIC < 128, QQI = QQIC". At or above it the code is "|1| exp | mant |", and
+// RFC 9776 sec 4.1.7: "If QQIC < 128, QQI = QQIC". At or above it the code is "|1| exp | mant |", and
 // "QQI = (mant | 0x10) << (exp + 3)", in seconds.
 uint32_t idemip_igmp_msg_qqi_s(const uint8_t *m)
 {
@@ -1594,14 +1593,14 @@ uint32_t idemip_igmp_msg_qqi_s(const uint8_t *m)
     return (mant | 0x10u) << (exp + 3u);
 }
 
-// RFC 3376 sec 4.1.8: "The Number of Sources (N) field specifies how many source addresses are present
+// RFC 9776 sec 4.1.8: "The Number of Sources (N) field specifies how many source addresses are present
 // in the Query."
 uint16_t idemip_igmp_msg_nsrc(const uint8_t *m)
 {
     return idemip_rd16(m + IDEMIP_IGMP_OFF_NSRC);
 }
 
-// RFC 3376 sec 4.1.9: the first Source Address, with the others behind it.
+// RFC 9776 sec 4.1.9: the first Source Address, with the others behind it.
 const uint8_t *idemip_igmp_msg_sources(const uint8_t *m)
 {
     return m + IDEMIP_IGMP_OFF_SOURCES;

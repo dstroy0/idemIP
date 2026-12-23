@@ -398,7 +398,7 @@ EMBED_INLINE IdemIpIp6Chain ip6_walk(const Ip6Ctx *ctx)
                 c.refused = EMBED_TRUE;
                 c.opt_hdr = bad;
             }
-            // RFC 2711 sec 2.1 places the Router Alert in the Hop-by-Hop Options header, which RFC 3810
+            // RFC 2711 sec 2.1 places the Router Alert in the Hop-by-Hop Options header, which RFC 9777
             // sec 6.2 reads on each Query.
             else if (c.next_hdr == IDEMIP_IP6_NH_HOPOPT &&
                      EMBED_CALL(ip6_opt_alert, Ip6Ctx, .h = p, .first = c.offset + 2u, .len = c.offset + step))

@@ -1138,7 +1138,7 @@ void test_the_unspecified_source_an_address_request_carries_still_arrives(void)
     TEST_ASSERT_EQUAL_UINT16(pcb, IDEMIP_DISPATCH_IO(work_a)->pcb);
 }
 
-// --- IGMP, RFC 3376 and RFC 2236 -------------------------------------------
+// --- IGMP, RFC 9776 and RFC 2236 -------------------------------------------
 // These cases feed the bound IGMP borrow real messages, so each MUST on the path runs at least once.
 
 #if IDEMIP_ENABLE_IPV4
@@ -1156,7 +1156,7 @@ static size_t build_igmp(uint8_t *f, size_t off, uint8_t type, uint8_t max_resp,
     return off + IDEMIP_IGMP_MSG_LEN;
 }
 
-// An IPv4 header at off with the RFC 2113 Router Alert in its one option word, which RFC 3376 sec 9.1
+// An IPv4 header at off with the RFC 2113 Router Alert in its one option word, which RFC 9776 sec 9.1
 // has a host ask of every IGMPv2 and IGMPv3 Query.
 static size_t build_ip4_ra(uint8_t *f, size_t off, uint32_t dst, size_t payload_len)
 {
@@ -1171,7 +1171,7 @@ static size_t build_ip4_ra(uint8_t *f, size_t off, uint32_t dst, size_t payload_
     return end + 4u;
 }
 
-// An IGMPv2 General Query to 224.0.0.1, with the Router Alert, which puts interface 0 in the RFC 3376
+// An IGMPv2 General Query to 224.0.0.1, with the Router Alert, which puts interface 0 in the RFC 9776
 // sec 7.2.1 IGMPv2 mode.
 static void igmp_v2_general_query(void)
 {
@@ -1206,10 +1206,10 @@ void test_an_igmp_query_with_a_good_checksum_is_processed(void)
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
 }
 
-// RFC 3376 sec 9.1: "Hosts SHOULD ignore v2 or v3 Queries without the Router-Alert option", and "Hosts
+// RFC 9776 sec 9.1: "Hosts SHOULD ignore v2 or v3 Queries without the Router-Alert option", and "Hosts
 // SHOULD ignore v1, v2 or v3 General Queries sent to a multicast address other than 224.0.0.1". An
 // IGMPv1 Query carries no Router Alert, so the first rule does not reach it.
-void test_an_igmp_query_the_rfc_3376_security_rules_ignore_reaches_no_table(void)
+void test_an_igmp_query_the_rfc_9776_security_rules_ignore_reaches_no_table(void)
 {
     join_group(0xE0000102u);
 
@@ -1236,7 +1236,7 @@ void test_an_igmp_query_the_rfc_3376_security_rules_ignore_reaches_no_table(void
                               "a General Query to a group other than 224.0.0.1 reached the table");
 }
 
-// RFC 3376 sec 7.1: "Query messages that do not match any of the above conditions (e.g., a Query of
+// RFC 9776 sec 7.1: "Query messages that do not match any of the above conditions (e.g., a Query of
 // length 10 octets) MUST be silently ignored."
 void test_an_igmp_query_of_ten_octets_is_silently_ignored(void)
 {
@@ -1334,7 +1334,7 @@ void test_the_igmp_report_delay_is_drawn_from_the_random_word_and_not_the_clock(
                              "not being spread, and every member answers at once");
 }
 
-// One RFC 3376 sec 4.1 Query at off: the Max Resp Code, the Group Address, a QRV of 2, a QQIC of 125,
+// One RFC 9776 sec 4.1 Query at off: the Max Resp Code, the Group Address, a QRV of 2, a QQIC of 125,
 // the Number of Sources, and the sources that follow it, with the checksum over the whole message.
 static size_t build_igmp_v3(uint8_t *f, size_t off, uint32_t group, uint16_t nsrc, const uint32_t *sources,
                             uint8_t carried)
@@ -1356,7 +1356,7 @@ static size_t build_igmp_v3(uint8_t *f, size_t off, uint32_t group, uint16_t nsr
     return off + len;
 }
 
-// RFC 3376 sec 7.1: "IGMPv3 Query: length >= 12 octets". Its sources reach the table, and sec 5.2 arms
+// RFC 9776 sec 7.1: "IGMPv3 Query: length >= 12 octets". Its sources reach the table, and sec 5.2 arms
 // the group timer inside the Max Resp Time, here 1 s. A Number of Sources past the message is a short
 // message, and it drops.
 void test_an_igmpv3_query_reaches_the_table_with_its_sources(void)
@@ -1384,7 +1384,7 @@ void test_an_igmpv3_query_reaches_the_table_with_its_sources(void)
 }
 
 #if IDEMIP_ENABLE_UDP
-// RFC 3376 sec 3.2: a socket's INCLUDE list names the sources it takes from the group. The datagram's
+// RFC 9776 sec 3.2: a socket's INCLUDE list names the sources it takes from the group. The datagram's
 // Source Address is what the group table tests.
 void test_a_group_datagram_from_a_source_the_include_list_lacks_is_not_ours(void)
 {
@@ -1428,7 +1428,7 @@ void test_an_igmp_message_longer_than_eight_octets_sums_over_the_whole_payload(v
 
     // A Version 2 Report of twelve octets, the extra four sec 2.5 has a recognized Type ignore, with
     // the sum over all of them the way sec 2.3 requires. A Query of twelve octets is an IGMPv3 Query
-    // by RFC 3376 sec 7.1, so a Report carries the case.
+    // by RFC 9776 sec 7.1, so a Report carries the case.
     const size_t msg_len = IDEMIP_IGMP_MSG_LEN + 4u;
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, 0xE0000102u, msg_len, 0u);
@@ -3139,7 +3139,7 @@ static size_t build_icmp6_msg(uint8_t *f, size_t off, uint8_t type, const uint8_
     size_t ip = off;
     // RFC 2710 sec 3: "All MLD messages described in this document are sent with a link-local IPv6
     // Source Address, an IPv6 Hop Limit of 1, and an IPv6 Router Alert option [RTR-ALERT] in a
-    // Hop-by-Hop Options header." RFC 3810 sec 5 says the same of MLDv2. The header here is eight
+    // Hop-by-Hop Options header." RFC 9777 sec 5 says the same of MLDv2. The header here is eight
     // octets: the Router Alert option, then a PadN of two.
     if (idemip_icmp6_is_mld(type))
     {
@@ -3300,10 +3300,10 @@ static size_t build_mld_query(size_t msg_len, uint16_t nsrc)
     return msg + msg_len;
 }
 
-// RFC 3810 sec 6.2: "Upon reception of an MLD message that contains a Query, the node checks if the
+// RFC 9777 sec 6.2: "Upon reception of an MLD message that contains a Query, the node checks if the
 // source address of the message is a valid link-local address, if the Hop Limit is set to 1, and if
-// the Router Alert option is present in the Hop-By-Hop Options header of the IPv6 packet. If any of
-// these checks fails, the packet is dropped."
+// the Router Alert option is present in the Hop-by-Hop Options header of the IPv6 packet. If any of
+// these checks fail, the packet is dropped."
 void test_an_mld_query_without_hop_limit_1_or_a_router_alert_is_dropped(void)
 {
     const size_t ip = IDEMIP_ETH_HDR_LEN;
@@ -3335,11 +3335,11 @@ void test_an_mld_query_without_hop_limit_1_or_a_router_alert_is_dropped(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
 }
 
-// RFC 3810 sec 8.1: "MLDv1 Query: length = 24 octets", "MLDv2 Query: length >= 28 octets", and "Query
+// RFC 9777 sec 8.1: "MLDv1 Query: length = 24 octets", "MLDv2 Query: length >= 28 octets", and "Query
 // messages that do not match any of the above conditions (e.g., a Query of length 26 octets) MUST be
 // silently ignored." sec 5.1.10's Number of Sources (N) says how many addresses follow, so a Query
 // shorter than they need is short too.
-void test_an_mld_query_of_a_length_rfc_3810_does_not_define_is_ignored(void)
+void test_an_mld_query_of_a_length_rfc_9777_does_not_define_is_ignored(void)
 {
     size_t end = build_mld_query(26u, 0u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -3839,7 +3839,7 @@ void test_a_multicast_group_this_node_joined_is_local(void)
     ml->group_args.netif = 0u;
     Mld6.join(mld6_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
-    TEST_ASSERT_TRUE_MESSAGE(ml->send_v2, "RFC 3810 sec 6.1: a join sends a State Change Report");
+    TEST_ASSERT_TRUE_MESSAGE(ml->send_v2, "RFC 9777 sec 6.1: a join sends a State Change Report");
 
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
     size_t msg =

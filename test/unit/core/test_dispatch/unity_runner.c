@@ -73,7 +73,7 @@ extern void test_the_unspecified_source_an_address_request_carries_still_arrives
 #endif
 #if (IDEMIP_ENABLE_UDP) && (IDEMIP_ENABLE_IPV4)
 extern void test_an_igmp_query_with_a_good_checksum_is_processed(void);
-extern void test_an_igmp_query_the_rfc_3376_security_rules_ignore_reaches_no_table(void);
+extern void test_an_igmp_query_the_rfc_9776_security_rules_ignore_reaches_no_table(void);
 extern void test_an_igmp_query_of_ten_octets_is_silently_ignored(void);
 extern void test_the_igmp_report_delay_is_drawn_from_the_random_word_and_not_the_clock(void);
 extern void test_an_igmpv3_query_reaches_the_table_with_its_sources(void);
@@ -159,7 +159,7 @@ extern void test_a_neighbor_advertisement_reaches_the_neighbor_discovery_module(
 extern void test_a_router_advertisement_carrying_a_prefix_option_reaches_the_module(void);
 extern void test_an_mld_query_reaches_the_group_module(void);
 extern void test_an_mld_query_without_hop_limit_1_or_a_router_alert_is_dropped(void);
-extern void test_an_mld_query_of_a_length_rfc_3810_does_not_define_is_ignored(void);
+extern void test_an_mld_query_of_a_length_rfc_9777_does_not_define_is_ignored(void);
 extern void test_an_mld_query_or_report_from_a_source_that_is_not_link_local_is_dropped(void);
 extern void test_every_neighbor_discovery_and_listener_type_takes_its_own_rfc_2466_counter(void);
 extern void test_a_packet_too_big_takes_the_rfc_2466_counter_of_its_own(void);
@@ -421,7 +421,7 @@ int main(void)
 #endif
 #if (IDEMIP_ENABLE_UDP) && (IDEMIP_ENABLE_IPV4)
   run_test(test_an_igmp_query_with_a_good_checksum_is_processed, "test_an_igmp_query_with_a_good_checksum_is_processed", 1196);
-  run_test(test_an_igmp_query_the_rfc_3376_security_rules_ignore_reaches_no_table, "test_an_igmp_query_the_rfc_3376_security_rules_ignore_reaches_no_table", 1212);
+  run_test(test_an_igmp_query_the_rfc_9776_security_rules_ignore_reaches_no_table, "test_an_igmp_query_the_rfc_9776_security_rules_ignore_reaches_no_table", 1212);
   run_test(test_an_igmp_query_of_ten_octets_is_silently_ignored, "test_an_igmp_query_of_ten_octets_is_silently_ignored", 1241);
   run_test(test_the_igmp_report_delay_is_drawn_from_the_random_word_and_not_the_clock, "test_the_igmp_report_delay_is_drawn_from_the_random_word_and_not_the_clock", 1300);
   run_test(test_an_igmpv3_query_reaches_the_table_with_its_sources, "test_an_igmpv3_query_reaches_the_table_with_its_sources", 1362);
@@ -507,7 +507,7 @@ int main(void)
   run_test(test_a_router_advertisement_carrying_a_prefix_option_reaches_the_module, "test_a_router_advertisement_carrying_a_prefix_option_reaches_the_module", 3246);
   run_test(test_an_mld_query_reaches_the_group_module, "test_an_mld_query_reaches_the_group_module", 3274);
   run_test(test_an_mld_query_without_hop_limit_1_or_a_router_alert_is_dropped, "test_an_mld_query_without_hop_limit_1_or_a_router_alert_is_dropped", 3307);
-  run_test(test_an_mld_query_of_a_length_rfc_3810_does_not_define_is_ignored, "test_an_mld_query_of_a_length_rfc_3810_does_not_define_is_ignored", 3342);
+  run_test(test_an_mld_query_of_a_length_rfc_9777_does_not_define_is_ignored, "test_an_mld_query_of_a_length_rfc_9777_does_not_define_is_ignored", 3342);
   run_test(test_an_mld_query_or_report_from_a_source_that_is_not_link_local_is_dropped, "test_an_mld_query_or_report_from_a_source_that_is_not_link_local_is_dropped", 3370);
   run_test(test_every_neighbor_discovery_and_listener_type_takes_its_own_rfc_2466_counter, "test_every_neighbor_discovery_and_listener_type_takes_its_own_rfc_2466_counter", 3405);
   run_test(test_a_packet_too_big_takes_the_rfc_2466_counter_of_its_own, "test_a_packet_too_big_takes_the_rfc_2466_counter_of_its_own", 3456);

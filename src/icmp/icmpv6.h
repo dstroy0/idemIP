@@ -77,7 +77,7 @@ typedef struct
 EMBED_TABLE_LAYOUT(Icmp6ClassNs, is_nd, is_mld, nd_hdr_len);
 
 /**
- * @brief The Multicast Listener Discovery body, RFC 2710 sec 3, and the fields RFC 3810 sec 5.1 adds
+ * @brief The Multicast Listener Discovery body, RFC 2710 sec 3, and the fields RFC 9777 sec 5.1 adds
  *        to the Query.
  *
  * The five MLDv2 reads are valid only over a Query of at least IDEMIP_ICMP6_MLD2_QUERY_LEN octets,

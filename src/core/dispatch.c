@@ -1842,7 +1842,7 @@ static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
         {
             return D_DEST_DROP;
         }
-        // RFC 3376 sec 3.2: an INCLUDE record takes only the sources in its list, so find tests the
+        // RFC 9776 sec 3.2: an INCLUDE record takes only the sources in its list, so find tests the
         // Source Address against that list.
         IDEMIP_IGMP_IO(ctx->igmp)->group_args.group = dst;
         IDEMIP_IGMP_IO(ctx->igmp)->group_args.netif = io->netif;
@@ -2038,7 +2038,7 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
     d_delivered(work, a->frame);
 }
 
-// The Query fields, by RFC 3376 sec 7.1: "IGMPv1 Query: length = 8 octets AND Max Resp Code field is
+// The Query fields, by RFC 9776 sec 7.1: "IGMPv1 Query: length = 8 octets AND Max Resp Code field is
 // zero", "IGMPv2 Query: length = 8 octets AND Max Resp Code field is non-zero", and "IGMPv3 Query:
 // length >= 12 octets". "Query messages that do not match any of the above conditions (e.g., a Query
 // of length 10 octets) MUST be silently ignored", and so are the two sec 9.1 SHOULDs: "Hosts SHOULD
@@ -2063,7 +2063,6 @@ static embed_bool d_igmp_query(uint8_t *work, const uint8_t *ip4, const uint8_t 
     }
     q->max_resp_ms = (uint32_t)max_resp * IDEMIP_IGMP_MAX_RESP_UNIT_MS;
     q->qrv = 0u;
-    q->qqi_s = 0u;
     q->nsrc = 0u;
     q->sources = NULL;
     if (q->v3)
@@ -2076,7 +2075,6 @@ static embed_bool d_igmp_query(uint8_t *work, const uint8_t *ip4, const uint8_t 
         }
         q->max_resp_ms = IgmpMsg.max_resp_ms(msg);
         q->qrv = IgmpMsg.qrv(msg);
-        q->qqi_s = IgmpMsg.qqi_s(msg);
         q->nsrc = nsrc;
         q->sources = IgmpMsg.sources(msg);
     }
@@ -2084,7 +2082,7 @@ static embed_bool d_igmp_query(uint8_t *work, const uint8_t *ip4, const uint8_t 
     return EMBED_TRUE;
 }
 
-// RFC 3376 and RFC 2236, over the group table. RFC 3376 sec 5: "Received IGMP messages of types other
+// RFC 9776 and RFC 2236, over the group table. RFC 9776 sec 5: "Received IGMP messages of types other
 // than Query are silently ignored, except as required for interoperation with earlier versions of
 // IGMP", which is the RFC 2236 sec 3 suppression by a Version 1 or Version 2 Report.
 static void d_igmp(uint8_t *work, const uint8_t *ip4, const uint8_t *msg)
@@ -2511,7 +2509,7 @@ static void d_arp(uint8_t *work, const uint8_t *packet, size_t avail)
 // routers and therefore do not forward datagrams, this counter includes datagrams discarded because
 // the destination address was not a local address." A multicast group this node does not hold is
 // that address; a unicast address of some other node is a valid address elsewhere and forwards. RFC
-// 3810 sec 4.2 lets a group's record take only the sources of its INCLUDE list, so mld6 hears the
+// 9777 sec 4.2 lets a group's record take only the sources of its INCLUDE list, so mld6 hears the
 // Source Address too.
 static DispatchDest d_ip6_dest(uint8_t *work, const uint8_t *dst, const uint8_t *src)
 {
@@ -2666,10 +2664,10 @@ static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, si
         d_bump(work, IDEMIP_STAT_IP6_IN_DISCARDS);
         return;
     }
-    // RFC 3810 sec 6.2: "Upon reception of an MLD message that contains a Query, the node checks if
+    // RFC 9777 sec 6.2: "Upon reception of an MLD message that contains a Query, the node checks if
     // the source address of the message is a valid link-local address, if the Hop Limit is set to 1,
-    // and if the Router Alert option is present in the Hop-By-Hop Options header of the IPv6 packet.
-    // If any of these checks fails, the packet is dropped." The source is the test above.
+    // and if the Router Alert option is present in the Hop-by-Hop Options header of the IPv6 packet.
+    // If any of these checks fail, the packet is dropped." The source is the test above.
     if (type == (uint8_t)IDEMIP_ICMP6_MLD_QUERY &&
         (idemip_ip6_hop_limit(ip6) != (uint8_t)IDEMIP_MLD6_HL || !D_CTX(work)->ip6_alert))
     {
@@ -2710,7 +2708,7 @@ static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, si
         d_bump(work, IDEMIP_STAT_IP6_IN_DISCARDS);
         return;
     }
-    // RFC 3810 sec 8.1: "MLDv1 Query: length = 24 octets", "MLDv2 Query: length >= 28 octets", and
+    // RFC 9777 sec 8.1: "MLDv1 Query: length = 24 octets", "MLDv2 Query: length >= 28 octets", and
     // "Query messages that do not match any of the above conditions (e.g., a Query of length 26
     // octets) MUST be silently ignored." An MLDv2 Query must also hold the Number of Sources it
     // names, sec 5.1.10.

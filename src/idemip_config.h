@@ -457,17 +457,17 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 #define IDEMIP_AUTOIP_FIRST 0xA9FE0100u
 #define IDEMIP_AUTOIP_LAST 0xA9FEFEFFu
 
-/** @brief IPv4 multicast groups joined (RFC 3376, RFC 2236). */
+/** @brief IPv4 multicast groups joined (RFC 9776, RFC 2236). */
 #ifndef IDEMIP_IGMP_GROUPS
 #define IDEMIP_IGMP_GROUPS 4u
 #endif
 
 /**
- * @brief Sources one INCLUDE record holds (RFC 3376 sec 3.2, RFC 5790 sec 3.1).
+ * @brief Sources one INCLUDE record holds (RFC 9776 sec 3.2, RFC 5790 sec 3.1).
  *
- * RFC 5790 sec 3.1 keeps the EXCLUDE list empty, so this bounds the one list a host keeps. RFC 3376
+ * RFC 5790 sec 3.1 keeps the EXCLUDE list empty, so this bounds the one list a host keeps. RFC 9776
  * sec 3.2: "If system resource limits are reached when an interface state source-list is calculated,
- * an error MUST be returned to the application which requested the operation." A list past this
+ * an error MUST be returned to the application that requested the operation." A list past this
  * bound is that error. The same bound holds the sources a Group-and-Source-Specific Query names, and
  * twice it holds the sec 5.1 retransmission state.
  */
@@ -478,7 +478,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_SOURCES >= 1u && IDEMIP_IGMP_SOURCES <= 16u,
                     "IDEMIP_IGMP_SOURCES must be 1..16, so one Report of any record fits 576 octets");
 
 /**
- * @brief RFC 3376 sec 8.1 Robustness Variable, "Default: 2".
+ * @brief RFC 9776 sec 8.1 Robustness Variable, "Default: 2".
  *
  * "The Robustness Variable MUST NOT be zero, and SHOULD NOT be one." An interface takes the QRV of the
  * last Query in its place, as sec 4.1.6 asks. The QRV field is three bits, so 7 is the top.
@@ -487,16 +487,11 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_SOURCES >= 1u && IDEMIP_IGMP_SOURCES <= 16u,
 #define IDEMIP_IGMP_ROBUSTNESS 2u
 #endif
 EMBED_STATIC_ASSERT(IDEMIP_IGMP_ROBUSTNESS >= 1u && IDEMIP_IGMP_ROBUSTNESS <= 7u,
-                    "RFC 3376 sec 8.1 bars a Robustness Variable of zero, and the QRV field holds 7 at most");
+                    "RFC 9776 sec 8.1 bars a Robustness Variable of zero, and the QRV field holds 7 at most");
 
-/** @brief RFC 3376 sec 8.2 Query Interval, "Default: 125 seconds", in milliseconds. */
+/** @brief RFC 9776 sec 8.2 Query Interval, "Default: 125 seconds", in milliseconds. */
 #ifndef IDEMIP_IGMP_QUERY_INTERVAL_MS
 #define IDEMIP_IGMP_QUERY_INTERVAL_MS 125000u
-#endif
-
-/** @brief RFC 3376 sec 8.3 Query Response Interval, "Default: 100 (10 seconds)", in milliseconds. */
-#ifndef IDEMIP_IGMP_QUERY_RESPONSE_MS
-#define IDEMIP_IGMP_QUERY_RESPONSE_MS 10000u
 #endif
 
 /**
@@ -509,7 +504,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_ROBUSTNESS >= 1u && IDEMIP_IGMP_ROBUSTNESS <= 7u
 #endif
 
 /**
- * @brief RFC 3376 sec 8.11 Unsolicited Report Interval, "Default: 1 second", in milliseconds.
+ * @brief RFC 9776 sec 8.11 Unsolicited Report Interval, "Default: 1 second", in milliseconds.
  *
  * sec 5.1 sends each State-Change Report retransmission "at intervals chosen at random from the range
  * (0, [Unsolicited Report Interval])".
@@ -615,10 +610,10 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_ROBUSTNESS >= 1u && IDEMIP_IGMP_ROBUSTNESS <= 7u
 #endif
 
 /**
- * @brief Sources one multicast address's INCLUDE list holds, RFC 3810 sec 4.2.
+ * @brief Sources one multicast address's INCLUDE list holds, RFC 9777 sec 4.2.
  *
  * RFC 5790 sec 3.1 keeps INCLUDE for the (S,G) join and EXCLUDE only "for excluding null source-
- * lists", so this bounds the one list a host keeps. RFC 3810 sec 4.2: "If system resource limits are
+ * lists", so this bounds the one list a host keeps. RFC 9777 sec 4.2: "If system resource limits are
  * reached when a per-interface state source list is calculated, an error MUST be returned to the
  * application which requested the operation." A list past this bound is that error. The same bound
  * holds the sources a Multicast Address and Source Specific Query names, and twice it holds the sec
@@ -985,7 +980,7 @@ EMBED_STATIC_ASSERT(IDEMIP_SLAAC_MAX_DESYNC_S < IDEMIP_SLAAC_TEMP_PREFERRED_S - 
 #endif
 
 /**
- * @brief RFC 3810 sec 9.1 [Robustness Variable], "Default value: 2".
+ * @brief RFC 9777 sec 9.1 [Robustness Variable], "Default value: 2".
  *
  * "The value of the Robustness Variable MUST NOT be zero, and SHOULD NOT be one." An interface takes
  * the QRV of the last Query in its place, as sec 5.1.8 lets a router do, so that every node on a link
@@ -995,20 +990,20 @@ EMBED_STATIC_ASSERT(IDEMIP_SLAAC_MAX_DESYNC_S < IDEMIP_SLAAC_TEMP_PREFERRED_S - 
 #define IDEMIP_MLD6_ROBUSTNESS 2u
 #endif
 EMBED_STATIC_ASSERT(IDEMIP_MLD6_ROBUSTNESS >= 1u && IDEMIP_MLD6_ROBUSTNESS <= 7u,
-                    "RFC 3810 sec 9.1 bars a Robustness Variable of zero, and the QRV field holds 7 at most");
+                    "RFC 9777 sec 9.1 bars a Robustness Variable of zero, and the QRV field holds 7 at most");
 
-/** @brief RFC 3810 sec 9.2 [Query Interval], "Default value: 125 seconds", in milliseconds. */
+/** @brief RFC 9777 sec 9.2 [Query Interval], "Default value: 125 seconds", in milliseconds. */
 #ifndef IDEMIP_MLD6_QUERY_INTERVAL_MS
 #define IDEMIP_MLD6_QUERY_INTERVAL_MS 125000u
 #endif
 
-/** @brief RFC 3810 sec 9.3 [Query Response Interval], "Default value: 10000 (10 seconds)". */
+/** @brief RFC 9777 sec 9.3 [Query Response Interval], "Default value: 10000 (10 seconds)". */
 #ifndef IDEMIP_MLD6_QUERY_RESPONSE_MS
 #define IDEMIP_MLD6_QUERY_RESPONSE_MS 10000u
 #endif
 
 /**
- * @brief RFC 3810 sec 9.11 [Unsolicited Report Interval], "Default value: 1 second", in milliseconds.
+ * @brief RFC 9777 sec 9.11 [Unsolicited Report Interval], "Default value: 1 second", in milliseconds.
  *
  * sec 6.1 schedules each State Change Report retransmission "at intervals chosen at random from the
  * range (0, [Unsolicited Report Interval])".
@@ -2319,17 +2314,17 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 #endif
 #define IDEMIP_AUTOIP_BORROW (IDEMIP_AUTOIP_CTX_BYTES)
 
-// --- igmp: RFC 3376 and RFC 2236 -----------------------------------------------------------------
+// --- igmp: RFC 9776 and RFC 2236 -----------------------------------------------------------------
 // One table across interfaces: the count is the multicast groups that the interfaces can be members
 // of at the same time. An entry holds the group address, the interface index, the RFC 2236 sec 6
-// state and flag, the RFC 1112 reference count, the RFC 3376 filter mode and source list, the sources
+// state and flag, the RFC 1112 reference count, the RFC 9776 filter mode and source list, the sources
 // a Query recorded, the sec 5.1 retransmission state, and two deadlines in milliseconds. The assert
 // in igmp.c names the entry width that IDEMIP_IGMP_SOURCES needs.
 #ifndef IDEMIP_IGMP_ENTRY_SHIFT
 #define IDEMIP_IGMP_ENTRY_SHIFT 6u
 #endif
 // Spans the operand block and the context together, as IDEMIP_PHY_BORROW does: igmp.h puts IgmpIo at
-// offset zero and the context behind it, which holds the RFC 3376 sec 7.2.1 timers and the sec 5.2
+// offset zero and the context behind it, which holds the RFC 9776 sec 7.2.1 timers and the sec 5.2
 // interface timer of each interface. The assert in igmp.c holds at this value on a target with
 // 8-octet pointers.
 #ifndef IDEMIP_IGMP_CTX_BYTES
@@ -2603,9 +2598,9 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
                     "IDEMIP_DAD_CTX_BYTES, IDEMIP_SLAAC_CTX_BYTES and IDEMIP_RDNSS_CTX_BYTES must be multiples of "
                     "IDEMIP_ALIGN: a table starts at the end of its context");
 
-// --- mld6: RFC 2710 and RFC 3810 -----------------------------------------------------------------
+// --- mld6: RFC 2710 and RFC 9777 -----------------------------------------------------------------
 // One table across interfaces, as the IGMP table is. An entry holds the 16-octet group address, the
-// interface index, the RFC 2710 state and flag, the RFC 3810 filter mode and source list, the
+// interface index, the RFC 2710 state and flag, the RFC 9777 filter mode and source list, the
 // sources a Query recorded, the sec 6.1 Retransmission List, and three deadlines in milliseconds.
 // IDEMIP_MLD6_SOURCES of 2 makes that 167 octets, so the entry is 256. The assert in mld6.c names
 // this shift when a larger source bound outgrows it.

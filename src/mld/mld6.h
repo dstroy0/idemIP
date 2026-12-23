@@ -3,7 +3,7 @@
 
 /**
  * @file mld6.h
- * @brief Multicast Listener Discovery, RFC 3810 with the RFC 2710 compatibility mode: which groups
+ * @brief Multicast Listener Discovery, RFC 9777 with the RFC 2710 compatibility mode: which groups
  *        this node listens to, from which sources, and when it reports them.
  *
  * RFC 8504 sec 5.11: "Nodes that need to join multicast groups MUST support MLDv2 [RFC3810]." The
@@ -12,11 +12,11 @@
  * (*,G) join as used by IGMPv2/IGMPv1/MLDv1".
  *
  * One table across interfaces, an entry per group an interface listens to. Each interface has an
- * RFC 3810 sec 8.2.1 Host Compatibility Mode. In MLDv1 mode an entry runs the three RFC 2710 sec 5
+ * RFC 9777 sec 8.2.1 Host Compatibility Mode. In MLDv1 mode an entry runs the three RFC 2710 sec 5
  * states and the sec 4 report delay timer. In MLDv2 mode an entry runs the sec 6.1 Retransmission
  * Timer and the sec 6.2 Multicast Address Timer, and the interface runs the sec 6.2 Interface Timer.
  *
- * Every deadline here is a millisecond, because RFC 2710 sec 3.4 and RFC 3810 sec 5.1.3 both state
+ * Every deadline here is a millisecond, because RFC 2710 sec 3.4 and RFC 9777 sec 5.1.3 both state
  * the Maximum Response Delay in milliseconds and the clock this compares against is a millisecond
  * clock.
  *
@@ -57,7 +57,7 @@ EMBED_ENUM_BYTE(IdemIpMld6State,
 );
 
 /**
- * @brief The filter mode of an interface record, RFC 3810 sec 4.2.
+ * @brief The filter mode of an interface record, RFC 9777 sec 4.2.
  *
  * sec 6.1: the "non-existent" state "is considered to have an INCLUDE filter mode and an empty source
  * list", so INCLUDE is zero and a cleared entry holds it.
@@ -101,9 +101,9 @@ typedef struct
 } Mld6GroupArgs;
 
 /**
- * @brief What an arriving Query takes (RFC 2710 sec 4, RFC 3810 sec 6.2).
+ * @brief What an arriving Query takes (RFC 2710 sec 4, RFC 9777 sec 6.2).
  *
- * The Multicast Address field "is set to zero when sending a General Query". RFC 3810 sec 8.1 tells
+ * The Multicast Address field "is set to zero when sending a General Query". RFC 9777 sec 8.1 tells
  * the versions apart by length: "MLDv1 Query: length = 24 octets", "MLDv2 Query: length >= 28 octets".
  *
  * @var Mld6QueryArgs::group       the queried group, unread when @p general
@@ -150,7 +150,7 @@ typedef struct
  * @brief Where @ref Mld6Ns::write puts the Report.
  *
  * @var Mld6WriteArgs::out the ICMPv6 message, from its Type octet
- * @var Mld6WriteArgs::cap octets at @c out. RFC 3810 sec 5.2.15 sizes a Report by "the MTU of the
+ * @var Mld6WriteArgs::cap octets at @c out. RFC 9777 sec 5.2.16 sizes a Report by "the MTU of the
  *                         link on which it will be sent", less the IPv6 header and the Hop-by-Hop
  *                         Options header that carries the Router Alert.
  */
@@ -172,13 +172,13 @@ typedef struct
  * @var Mld6Io::write_args    where a write puts the Report
  * @var Mld6Io::status        what the call reports: OK, BUSY, or ERR
  * @var Mld6Io::group         the group address, IDEMIP_IP6_ADDR_LEN octets where it lies
- * @var Mld6Io::dest          the Destination Address of the Report a write built, FF02::16 by RFC 3810
- *                            sec 5.2.14
+ * @var Mld6Io::dest          the Destination Address of the Report a write built, FF02::16 by RFC 9777
+ *                            sec 5.2.15
  * @var Mld6Io::out_len       octets a write put at @ref Mld6WriteArgs::out
  * @var Mld6Io::deadline_ms   when that group's report delay timer fires
  * @var Mld6Io::index         the entry the call touched, or IDEMIP_MLD6_NONE
  * @var Mld6Io::state         that group's RFC 2710 sec 5 state
- * @var Mld6Io::mode          that group's RFC 3810 sec 4.2 filter mode
+ * @var Mld6Io::mode          that group's RFC 9777 sec 4.2 filter mode
  * @var Mld6Io::nsrc          sources in that group's INCLUDE list
  * @var Mld6Io::netif         the interface that entry belongs to
  * @var Mld6Io::expired       timers a sweep found due
@@ -236,7 +236,7 @@ typedef struct
 #define IDEMIP_MLD6_IO(w) ((Mld6Io *)(void *)((w) + IDEMIP_MLD6_OFF_IO))
 
 /**
- * @brief The group membership table, RFC 3810 and RFC 2710.
+ * @brief The group membership table, RFC 9777 and RFC 2710.
  *
  *   Mld6.clear(work);
  *   IDEMIP_MLD6_IO(work)->group_args.group = solicited_node;
@@ -251,27 +251,27 @@ typedef struct
  *
  * A borrow is refused until @ref Mld6Ns::clear has run on it: clear zeroes every region above and
  * leaves one nonzero octet in the context region, the mark that says these bytes are this module's.
- * It does not touch the operand block. A cleared interface is in MLDv2 mode, as RFC 3810 sec 8.2.1
+ * It does not touch the operand block. A cleared interface is in MLDv2 mode, as RFC 9777 sec 8.2.1
  * leaves it until an MLDv1 Query arrives.
  *
  * Nothing here blocks. A table with no free entry, or a source change that the sec 6.1 Retransmission
  * List has no room for, reports IDEMIP_BUSY, since both free with time. A bad argument or a group that
  * is not listened to reports IDEMIP_ERR.
  *
- * The interface record is the caller's to derive from its sockets, by the RFC 3810 sec 4.2 rules: the
+ * The interface record is the caller's to derive from its sockets, by the RFC 9777 sec 4.2 rules: the
  * union of every INCLUDE list, or EXCLUDE when any socket holds EXCLUDE. RFC 5790 sec 3.1 keeps that
  * EXCLUDE list empty.
  *
  * @var Mld6Ns::clear     zero the context and the group table, and mark the borrow cleared
  * @var Mld6Ns::join      listen with EXCLUDE and no sources, the (*,G) join
  * @var Mld6Ns::leave     delete the record of a group that the interface listens to
- * @var Mld6Ns::listen    set the RFC 3810 sec 4.2 interface record a group holds
+ * @var Mld6Ns::listen    set the RFC 9777 sec 4.2 interface record a group holds
  * @var Mld6Ns::find      the entry for a group on an interface, and whether it takes a source
  * @var Mld6Ns::query_in  a Query arrived: set the timers it applies to
  * @var Mld6Ns::report_in another node's MLDv1 Report arrived, which RFC 2710 sec 4 suppresses ours with
  * @var Mld6Ns::tick      fire one due timer, and count every timer due
  * @var Mld6Ns::write     build the MLDv2 Report the last call owes
- * @var Mld6Ns::resend    report every group of an interface again, as RFC 3810 sec 5.2.13 asks once a
+ * @var Mld6Ns::resend    report every group of an interface again, as RFC 9777 sec 5.2.14 asks once a
  *                        valid link-local address is available
  */
 typedef struct

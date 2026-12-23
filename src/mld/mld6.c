@@ -3,10 +3,10 @@
 
 /**
  * @file mld6.c
- * @brief The RFC 3810 and RFC 2710 group membership table, in the caller's borrow.
+ * @brief The RFC 9777 and RFC 2710 group membership table, in the caller's borrow.
  *
  * One entry per group an interface listens to. It holds the group address, the interface, the RFC
- * 2710 sec 5 state and flag, the RFC 3810 sec 4.2 filter mode and source list, the sources a sec 6.2
+ * 2710 sec 5 state and flag, the RFC 9777 sec 4.2 filter mode and source list, the sources a sec 6.2
  * Query recorded, the sec 6.1 Retransmission List, and the deadlines in milliseconds. The context
  * holds one row per interface: the sec 8.2.1 Host Compatibility Mode and its timer, the sec 6.2
  * Interface Timer, and the Robustness Variable and Query Interval the last Query gave.
@@ -38,7 +38,7 @@ typedef struct
 
 // One group on one interface.
 //
-// deadline_ms is the RFC 2710 sec 4 report delay timer in MLDv1 mode, and the RFC 3810 sec 6.2
+// deadline_ms is the RFC 2710 sec 4 report delay timer in MLDv1 mode, and the RFC 9777 sec 6.2
 // Multicast Address Timer in MLDv2 mode. rtx_deadline_ms is the sec 6.1 Retransmission Timer. qsrc
 // holds the sources sec 6.2 records for a Multicast Address and Source Specific Query, and qsrc_on
 // says the response that pending names is one of those. rtx_src and rtx_cnt are the sec 6.1
@@ -117,7 +117,7 @@ IDEMIP_ASSERT_REGION(IDEMIP_MLD6_OFF_CTX, sizeof(Mld6Ctx), IDEMIP_MLD6_OFF_END, 
 EMBED_STATIC_ASSERT(sizeof(Mld6Group) == (1u << IDEMIP_MLD6_ENTRY_SHIFT),
                     "a group entry must be 1 << IDEMIP_MLD6_ENTRY_SHIFT wide");
 EMBED_STATIC_ASSERT(sizeof(Mld6GroupFields) <= sizeof(Mld6Group),
-                    "the RFC 3810 group fields outgrew one entry - raise IDEMIP_MLD6_ENTRY_SHIFT");
+                    "the RFC 9777 group fields outgrew one entry - raise IDEMIP_MLD6_ENTRY_SHIFT");
 // The caller's borrow, split: the operand block, the context, then the table. mld6.h publishes the
 // offsets; these two asserts prove the span covers them before anything runs. The first keeps the
 // context inside the region ahead of the group table, the second the whole map inside the borrow.
@@ -159,11 +159,10 @@ EMBED_STATIC_ASSERT(IDEMIP_ICMP6_MLD2_REPORT_HDR + (2u * IDEMIP_ICMP6_MLD2_REC_H
 // The constant a zero word enters the mixer as, 2^32 divided by the golden ratio.
 #define MLD6_MIX_SEED 0x9E3779B9u
 
-// Milliseconds in the second that RFC 3810 sec 5.1.9 states the Querier's Query Interval in.
+// Milliseconds in the second that RFC 9777 sec 5.1.9 states the Querier's Query Interval in.
 #define MLD6_MS_PER_S 1000u
 
-// RFC 3810 sec 5.2.14: "Version 2 Multicast Listener Reports are sent with an IP destination address
-// of FF02:0:0:0:0:0:0:16, to which all MLDv2-capable multicast routers listen".
+// RFC 9777 sec 5.2.15 sends a Report to "ff02::16, to which all MLDv2-capable multicast routers listen".
 static const uint8_t s_mld6_v2_routers[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, 0u, 0u, 0u, 0u, 0u, 0u,
                                                                0u,    0u,    0u, 0u, 0u, 0u, 0u, 0x16u};
 
@@ -174,7 +173,7 @@ static const uint8_t s_mld6_v2_routers[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, 0u,
 
 // --- addresses -------------------------------------------------------------
 
-// RFC 3810 sec 6: "No MLD messages are ever sent regarding neither the link-scope all-nodes multicast
+// RFC 9777 sec 6: "No MLD messages are ever sent regarding neither the link-scope all-nodes multicast
 // address, nor any multicast address of scope 0 (reserved) or 1 (node-local)." RFC 2710 sec 5 says
 // the same. Everything else is reported. The scope test runs first, so the RFC 4291 sec 2.7.1 form
 // ip6_addr.h names reaches this only at link scope.
@@ -245,14 +244,14 @@ static uint8_t mld6_pick_count(const Mld6GroupFields *g, const Mld6Row *rows, ui
 
 // --- the table -------------------------------------------------------------
 
-// RFC 3810 sec 4.2: a record other than the "non-existent" INCLUDE with an empty list. An entry that
+// RFC 9777 sec 4.2: a record other than the "non-existent" INCLUDE with an empty list. An entry that
 // left keeps its bytes while sec 6.1 retransmits the change, and this tells it apart.
 static embed_bool mld6_listened(const Mld6GroupFields *g)
 {
     return (g->used && (g->mode == IDEMIP_MLD6_EXCLUDE || g->src_count != 0u)) ? EMBED_TRUE : EMBED_FALSE;
 }
 
-// The entry a group holds on an interface, or IDEMIP_MLD6_NONE. RFC 3810 sec 4.2: "At most one record
+// The entry a group holds on an interface, or IDEMIP_MLD6_NONE. RFC 9777 sec 4.2: "At most one record
 // per multicast address exists for a given interface."
 static uint8_t mld6_index_of(uint8_t *work, const uint8_t *group, uint8_t netif)
 {
@@ -364,7 +363,7 @@ static uint32_t mld6_draw(uint32_t *state, uint32_t max)
     return *state & (mask >> 1);
 }
 
-// RFC 3810 sec 6.1 and sec 6.2 draw "from the range (0, ...)". Over whole milliseconds that is 1
+// RFC 9777 sec 6.1 and sec 6.2 draw "from the range (0, ...)". Over whole milliseconds that is 1
 // through max - 1. A bound under 2 holds no such value, so the bound itself stands.
 static uint32_t mld6_draw_open(uint32_t *state, uint32_t max)
 {
@@ -391,7 +390,7 @@ static void mld6_arm(Mld6GroupFields *g, uint32_t now_ms, uint32_t max_resp_ms, 
 
 // --- the compatibility mode ------------------------------------------------
 
-// RFC 3810 sec 8.2.1: "Whenever a host changes its compatibility mode, it cancels all its pending
+// RFC 9777 sec 8.2.1: "Whenever a host changes its compatibility mode, it cancels all its pending
 // responses and retransmission timers." Each group the interface listens to comes out in Idle
 // Listener with its flag set, since the node reported it. An entry that only retransmitted a leave
 // holds nothing more, so it frees.
@@ -580,7 +579,7 @@ static void mld6_listen_v1(uint8_t *work, uint8_t index, embed_bool was, embed_b
     io->status = IDEMIP_OK;
 }
 
-// RFC 3810 sec 6.1 in MLDv2 mode, over the RFC 5790 sec 4.2 table:
+// RFC 9777 sec 6.1 in MLDv2 mode, over the RFC 5790 sec 4.2 table:
 //
 //   INCLUDE (A)   INCLUDE (B)    ALLOW(B-A), BLOCK(A-B)
 //   INCLUDE (A)   EXCLUDE ({})   TO_EX({})
@@ -591,7 +590,7 @@ static void mld6_listen_v1(uint8_t *work, uint8_t index, embed_bool was, embed_b
 // TO_IN or TO_EX record states the whole new record, so the Retransmission List starts empty. A source
 // list change gives each source of the difference a counter of [Robustness Variable]. A list with no
 // room for them is BUSY, and the record does not change: the room comes back as counters reach zero.
-// A group RFC 3810 sec 6 sends nothing for changes its record alone.
+// A group RFC 9777 sec 6 sends nothing for changes its record alone.
 static void mld6_listen_v2(uint8_t *work, uint8_t index, IdemIpMld6Mode mode, const Mld6Row *fresh, uint8_t fresh_n)
 {
     Mld6Io *io = MLD6_IO(work);
@@ -670,10 +669,10 @@ static embed_bool mld6_same(const Mld6Row *rows, uint8_t n, const Mld6Row *other
     return EMBED_TRUE;
 }
 
-// RFC 3810 sec 4.2 sets the record (multicast address, filter mode, source list) of one interface.
+// RFC 9777 sec 4.2 sets the record (multicast address, filter mode, source list) of one interface.
 //
 // RFC 5790 sec 3.1 keeps EXCLUDE "only for excluding null source-lists", so EXCLUDE with a source is
-// ERR. RFC 3810 sec 4.2: "If system resource limits are reached when a per-interface state source
+// ERR. RFC 9777 sec 4.2: "If system resource limits are reached when a per-interface state source
 // list is calculated, an error MUST be returned to the application", so a list past
 // IDEMIP_MLD6_SOURCES is ERR. sec 5.1.11 makes each source "unicast", so a multicast one is ERR. A
 // source the list names twice counts once. A record that does not change sends nothing, since sec
@@ -853,7 +852,7 @@ static void mld6_query_v1(uint8_t *work, uint32_t *mixer)
     io->status = IDEMIP_OK;
 }
 
-// RFC 3810 sec 6.2 in MLDv2 mode. A delay is drawn "in the range (0, [Maximum Response Delay])", and
+// RFC 9777 sec 6.2 in MLDv2 mode. A delay is drawn "in the range (0, [Maximum Response Delay])", and
 // "only the first matching rule is applied":
 //
 //   1. a General Query response sooner than the delay covers this Query;
@@ -928,8 +927,8 @@ static void mld6_query_v2(uint8_t *work, uint32_t *mixer)
 
 // --- write -----------------------------------------------------------------
 
-// Writes one sec 5.2.4 Multicast Address Record at p, with the rows of the list that pass the pick, and
-// returns its octets. sec 5.2.10: implementations "MUST set the Aux Data Len field to zero".
+// Writes one sec 5.2.5 Multicast Address Record at p, with the rows of the list that pass the pick, and
+// returns its octets. sec 5.2.11: implementations "MUST set the Aux Data Len field to zero".
 static size_t mld6_rec_put(uint8_t *p, uint8_t type, const Mld6GroupFields *g, const Mld6Row *rows, uint8_t n,
                            uint8_t pick)
 {
@@ -1080,7 +1079,7 @@ static size_t mld6_change_len(const Mld6GroupFields *g, embed_bool fm)
 
 // Zeroes the context and the table, then marks the borrow this module's. A zeroed entry is in the RFC
 // 2710 sec 5 Non-Listener state, which "requires no storage in the node", and a zeroed interface is in
-// the RFC 3810 sec 8.2.1 MLDv2 Host Compatibility Mode. The operand block is the caller's and is left
+// the RFC 9777 sec 8.2.1 MLDv2 Host Compatibility Mode. The operand block is the caller's and is left
 // alone.
 void idemip_mld6_clear(uint8_t *work)
 {
@@ -1105,7 +1104,7 @@ void idemip_mld6_join(uint8_t *work)
     mld6_listen_to(work, IDEMIP_MLD6_EXCLUDE, NULL, 0u);
 }
 
-// The leave: RFC 3810 sec 6.1 deletes the record, and the "non-existent" state "is considered to have
+// The leave: RFC 9777 sec 6.1 deletes the record, and the "non-existent" state "is considered to have
 // an INCLUDE filter mode and an empty source list". RFC 2710 sec 5 puts "stop listening" only in
 // Delaying Listener and Idle Listener, so a group not listened to is ERR.
 void idemip_mld6_leave(uint8_t *work)
@@ -1143,7 +1142,7 @@ void idemip_mld6_listen(uint8_t *work)
     mld6_listen_to(work, a->mode, a->sources, a->nsrc);
 }
 
-// RFC 3810 sec 4.2 holds one record per multicast address per interface. A group with no record, or
+// RFC 9777 sec 4.2 holds one record per multicast address per interface. A group with no record, or
 // whose record is the INCLUDE with no source that a leave left, is not listened to, so it is ERR. A
 // source the INCLUDE list does not hold is not one the interface takes, so it is ERR too.
 void idemip_mld6_find(uint8_t *work)
@@ -1182,11 +1181,11 @@ void idemip_mld6_find(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-// RFC 3810 sec 8.2.1: "The Host Compatibility Mode of an interface is set to MLDv1 whenever an MLDv1
-// Multicast Address Listener Query is received on that interface. At the same time, the Older Version
-// Querier Present timer for the interface is set to Older Version Querier Present Timeout seconds."
-// sec 9.12 makes that timeout "([Robustness Variable] times (the [Query Interval] in the last Query
-// received)) plus ([Query Response Interval])". An MLDv1 Query carries no Query Interval, so the one
+// RFC 9777 sec 8.2.1: "The Host Compatibility Mode of an interface is set to MLDv1 whenever an MLDv1
+// Multicast Address Listener General Query is received on that interface." An MLDv1 Query for one
+// address changes no mode, and in MLDv2 mode it runs the MLDv2 rules of a Query with no source.
+// sec 9.12 makes the timer "([Robustness Variable] times [Query Interval] in the last Query received)
+// plus ([Query Response Interval])". An MLDv1 Query carries no Query Interval, so the one
 // the last MLDv2 Query gave stands, or the sec 9.2 default. In MLDv1 mode "a host acts in MLDv1
 // compatibility mode, using only the MLDv1 protocol", so an MLDv2 Query there runs the RFC 2710 rules
 // too. An MLDv2 Query in MLDv2 mode gives the interface its QRV and its Query Interval when nonzero.
@@ -1213,7 +1212,7 @@ void idemip_mld6_query_in(uint8_t *work)
     }
     Mld6Link *l = &ctx->link[q->netif];
     uint32_t mixer = q->rand;
-    if (!q->v2)
+    if (!q->v2 && q->general)
     {
         if (!l->v1)
         {
@@ -1229,11 +1228,11 @@ void idemip_mld6_query_in(uint8_t *work)
         mld6_query_v1(work, &mixer);
         return;
     }
-    if (q->qrv != 0u)
+    if (q->v2 && q->qrv != 0u)
     {
         l->robustness = q->qrv;
     }
-    if (q->qqi_s != 0u)
+    if (q->v2 && q->qqi_s != 0u)
     {
         l->qi_ms = q->qqi_s * MLD6_MS_PER_S;
     }
@@ -1243,9 +1242,9 @@ void idemip_mld6_query_in(uint8_t *work)
 // RFC 2710 sec 4: on another node's Report "for a multicast address while it has a timer running for
 // that same address on that interface, it stops its timer and does not send a Report for that address,
 // thus suppressing duplicate reports on the link". sec 5 draws that as "(stop timer, clear flag)" into
-// Idle Listener, and "It is ignored in the Non-Listener or Idle Listener state". RFC 3810 sec 8.2.2
-// says a host in MLDv2 mode "MAY allow its MLDv2 Multicast Listener Report to be suppressed by a
-// Version 1 Multicast Listener Report". This one does not, since the Report carries no source. A
+// Idle Listener, and "It is ignored in the Non-Listener or Idle Listener state". RFC 9777 sec 8.2.2
+// says a host in MLDv2 mode "MAY allow its MLD Version 2 Multicast Listener Report to be
+// suppressed by an MLDv1 Multicast Listener Report". This one does not, since the Report carries no source. A
 // Report for a group this node does not listen to on that interface is ERR.
 void idemip_mld6_report_in(uint8_t *work)
 {
@@ -1288,7 +1287,7 @@ void idemip_mld6_report_in(uint8_t *work)
 // Fires the first due timer, and counts every timer due at this clock into expired. Mld6Io names one
 // group and carries one send flag, so the caller sweeps again while expired is not zero.
 //
-// RFC 3810 sec 8.2.1: "If the Older Version Querier Present timer expires, the host switches back to
+// RFC 9777 sec 8.2.1: "If the Older Version Querier Present timer expires, the host switches back to
 // Host Compatibility Mode of MLDv2", and the switch "cancels all its pending responses and
 // retransmission timers". It sends nothing.
 //
@@ -1296,7 +1295,7 @@ void idemip_mld6_report_in(uint8_t *work)
 // interface expires, the node transmits a Report to that address via that interface", which sec 5
 // draws as "timer expired (send report, set flag)" into Idle Listener.
 //
-// RFC 3810 sec 6.3 in MLDv2 mode. The Interface Timer owes item 1, the General Query response. A
+// RFC 9777 sec 6.3 in MLDv2 mode. The Interface Timer owes item 1, the General Query response. A
 // Multicast Address Timer owes items 2 and 3, unless the record holds none of the recorded sources:
 // "If the resulting Current State Record has an empty set of source addresses, then no response is
 // sent." A Retransmission Timer owes item 4. Each of the three sets send_v2.
@@ -1430,9 +1429,9 @@ void idemip_mld6_tick(uint8_t *work)
     mld6_report_entry(work, which);
 }
 
-// Builds the RFC 3810 sec 5.2 Version 2 Multicast Listener Report that the last call owes, from its
+// Builds the RFC 9777 sec 5.2 Version 2 Multicast Listener Report that the last call owes, from its
 // Type octet: "Type = 143", the Reserved fields zero, the Checksum zero for the caller to fill over the
-// sec 5.2.2 pseudo-header, and "Nr of Mcast Address Records (M)". sec 5.2.11: an implementation "MUST
+// sec 5.2.2 pseudo-header, and "Nr of Mcast Address Records (M)". sec 5.2.12: an implementation "MUST
 // NOT include additional octets beyond the last Multicast Address Record". dest reports FF02::16.
 //
 // A call that owes no Report, or a buffer short of what it owes, is ERR, and nothing changes, so a
@@ -1503,7 +1502,7 @@ void idemip_mld6_write(uint8_t *work)
     io->dest = s_mld6_v2_routers;
 }
 
-// RFC 3810 sec 5.2.13: a node that reported from the unspecified address because "the sending
+// RFC 9777 sec 5.2.14: a node that reported from the unspecified address because "the sending
 // interface has not acquired a valid link-local address yet" holds state no router took. "Once a valid
 // link-local address is available, a node SHOULD generate new MLDv2 Report messages for all multicast
 // addresses joined on the interface." In MLDv2 mode each record gets [Robustness Variable] Filter Mode

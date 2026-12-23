@@ -85,7 +85,7 @@ extern void test_a_source_behind_a_spent_one_still_retransmits(void);
 extern void test_a_filter_mode_change_sends_to_ex_and_to_in(void);
 extern void test_a_source_change_under_a_filter_mode_change_follows_it(void);
 extern void test_a_listen_that_changes_nothing_owes_nothing(void);
-extern void test_listen_refuses_what_rfc_5790_and_rfc_3810_bar(void);
+extern void test_listen_refuses_what_rfc_5790_and_rfc_9777_bar(void);
 extern void test_a_full_retransmission_list_is_busy_until_it_drains(void);
 extern void test_an_unreported_group_changes_its_record_and_sends_nothing(void);
 extern void test_find_takes_only_a_source_the_include_list_holds(void);
@@ -103,6 +103,7 @@ extern void test_an_mldv1_query_runs_mldv1_until_the_older_querier_timer_expires
 extern void test_the_older_querier_timeout_takes_the_last_qrv_and_qqi(void);
 extern void test_two_older_querier_timers_due_at_once_switch_one_per_sweep(void);
 extern void test_an_mldv2_query_in_mldv1_mode_runs_the_rfc_2710_rules(void);
+extern void test_an_mldv1_specific_query_does_not_change_the_mode(void);
 extern void test_resend_restates_every_group_of_the_interface(void);
 
 
@@ -240,7 +241,7 @@ int main(void)
   run_test(test_a_filter_mode_change_sends_to_ex_and_to_in, "test_a_filter_mode_change_sends_to_ex_and_to_in", 1579);
   run_test(test_a_source_change_under_a_filter_mode_change_follows_it, "test_a_source_change_under_a_filter_mode_change_follows_it", 1605);
   run_test(test_a_listen_that_changes_nothing_owes_nothing, "test_a_listen_that_changes_nothing_owes_nothing", 1632);
-  run_test(test_listen_refuses_what_rfc_5790_and_rfc_3810_bar, "test_listen_refuses_what_rfc_5790_and_rfc_3810_bar", 1652);
+  run_test(test_listen_refuses_what_rfc_5790_and_rfc_9777_bar, "test_listen_refuses_what_rfc_5790_and_rfc_9777_bar", 1652);
   run_test(test_a_full_retransmission_list_is_busy_until_it_drains, "test_a_full_retransmission_list_is_busy_until_it_drains", 1673);
   run_test(test_an_unreported_group_changes_its_record_and_sends_nothing, "test_an_unreported_group_changes_its_record_and_sends_nothing", 1710);
   run_test(test_find_takes_only_a_source_the_include_list_holds, "test_find_takes_only_a_source_the_include_list_holds", 1726);
@@ -254,11 +255,12 @@ int main(void)
   run_test(test_a_source_response_left_empty_sends_nothing, "test_a_source_response_left_empty_sends_nothing", 1981);
   run_test(test_a_v2_query_for_a_group_not_listened_to_is_refused, "test_a_v2_query_for_a_group_not_listened_to_is_refused", 2009);
   run_test(test_the_qrv_of_a_query_sets_the_robustness_variable, "test_the_qrv_of_a_query_sets_the_robustness_variable", 2038);
-  run_test(test_an_mldv1_query_runs_mldv1_until_the_older_querier_timer_expires, "test_an_mldv1_query_runs_mldv1_until_the_older_querier_timer_expires", 2056);
-  run_test(test_the_older_querier_timeout_takes_the_last_qrv_and_qqi, "test_the_older_querier_timeout_takes_the_last_qrv_and_qqi", 2091);
-  run_test(test_two_older_querier_timers_due_at_once_switch_one_per_sweep, "test_two_older_querier_timers_due_at_once_switch_one_per_sweep", 2106);
-  run_test(test_an_mldv2_query_in_mldv1_mode_runs_the_rfc_2710_rules, "test_an_mldv2_query_in_mldv1_mode_runs_the_rfc_2710_rules", 2128);
-  run_test(test_resend_restates_every_group_of_the_interface, "test_resend_restates_every_group_of_the_interface", 2151);
+  run_test(test_an_mldv1_query_runs_mldv1_until_the_older_querier_timer_expires, "test_an_mldv1_query_runs_mldv1_until_the_older_querier_timer_expires", 2055);
+  run_test(test_the_older_querier_timeout_takes_the_last_qrv_and_qqi, "test_the_older_querier_timeout_takes_the_last_qrv_and_qqi", 2090);
+  run_test(test_two_older_querier_timers_due_at_once_switch_one_per_sweep, "test_two_older_querier_timers_due_at_once_switch_one_per_sweep", 2105);
+  run_test(test_an_mldv2_query_in_mldv1_mode_runs_the_rfc_2710_rules, "test_an_mldv2_query_in_mldv1_mode_runs_the_rfc_2710_rules", 2127);
+  run_test(test_an_mldv1_specific_query_does_not_change_the_mode, "test_an_mldv1_specific_query_does_not_change_the_mode", 2149);
+  run_test(test_resend_restates_every_group_of_the_interface, "test_resend_restates_every_group_of_the_interface", 2177);
 
   return UNITY_END();
 }
