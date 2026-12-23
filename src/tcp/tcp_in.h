@@ -352,6 +352,8 @@ typedef struct
  * @var TcpInNs::segment    sec 3.10.7.4 Other States, all eight checks in the order it lists them,
  *                          with RFC 5961 sec 3.2's RST rule, sec 4.2's SYN rule, sec 5.2's ACK range
  *                          and RFC 1337's fix F1
+ * @var TcpInNs::abort      end the connection of @ref TcpInIo::state as a reset does, on the hard ICMP error of
+ *                          RFC 9293 sec 3.9.2.2. It sends nothing. CLOSED and LISTEN are ERR
  */
 typedef struct
 {
@@ -362,6 +364,7 @@ typedef struct
     void (*const listen)(uint8_t *work);
     void (*const syn_sent)(uint8_t *work);
     void (*const segment)(uint8_t *work);
+    void (*const abort)(uint8_t *work);
 } TcpInNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -374,6 +377,7 @@ void idemip_tcp_in_closed(uint8_t *work);
 void idemip_tcp_in_listen(uint8_t *work);
 void idemip_tcp_in_syn_sent(uint8_t *work);
 void idemip_tcp_in_segment(uint8_t *work);
+void idemip_tcp_in_abort(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -391,7 +395,8 @@ EMBED_TABLE_STORAGE TcpInNs TcpIn EMBED_UNUSED = {.clear = idemip_tcp_in_clear,
                                                   .closed = idemip_tcp_in_closed,
                                                   .listen = idemip_tcp_in_listen,
                                                   .syn_sent = idemip_tcp_in_syn_sent,
-                                                  .segment = idemip_tcp_in_segment};
+                                                  .segment = idemip_tcp_in_segment,
+                                                  .abort = idemip_tcp_in_abort};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_TCP

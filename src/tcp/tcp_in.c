@@ -777,6 +777,34 @@ void idemip_tcp_in_syn_sent(uint8_t *work)
     io->ctl.last_ack_sent = io->reply.ack;
 }
 
+// How a connection ends in each state, on a reset that is valid and on a hard ICMP error. The two callers
+// refuse CLOSED and LISTEN, which have no connection to end.
+static void tcp_in_end(TcpInIo *io)
+{
+    io->res.act |= IDEMIP_TCP_IN_ACT_FLUSH;
+    if (io->state == IDEMIP_TCP_STATE_SYN_RECEIVED && io->listener != IDEMIP_TCP_PCB_NONE)
+    {
+        // RFC 9293 sec 3.10.7.4 second: "If this connection was initiated with a passive OPEN (i.e., came from the
+        // LISTEN state), then return this connection to LISTEN state and return".
+        io->state = IDEMIP_TCP_STATE_LISTEN;
+        io->res.act |= IDEMIP_TCP_IN_ACT_LISTEN;
+        return;
+    }
+    if (io->state == IDEMIP_TCP_STATE_SYN_RECEIVED)
+    {
+        // The same check, for an active OPEN: "the connection was refused".
+        io->res.act |= IDEMIP_TCP_IN_ACT_REFUSED;
+    }
+    else if (io->state <= IDEMIP_TCP_STATE_CLOSE_WAIT)
+    {
+        // SYN-SENT, ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2 and CLOSE-WAIT give the user a reset signal. CLOSING, LAST-ACK
+        // and TIME-WAIT give none.
+        io->res.act |= IDEMIP_TCP_IN_ACT_RESET;
+    }
+    io->state = IDEMIP_TCP_STATE_CLOSED;
+    io->res.act |= IDEMIP_TCP_IN_ACT_DELETE;
+}
+
 // RFC 9293 sec 3.10.7.4 second, in the three steps that section takes from RFC 5961 sec 3.2.
 // Reports true when processing stops here.
 static embed_bool tcp_in_check_rst(TcpInIo *io)
@@ -803,54 +831,8 @@ static embed_bool tcp_in_check_rst(TcpInIo *io)
     // 2) "If the RST bit is set and the sequence number exactly matches the next expected sequence
     // number (RCV.NXT), then TCP endpoints MUST reset the connection in the manner prescribed below
     // according to the connection state."
-    //
-    // The arms are not measured on this line: gcov counts them here rather than at their labels, and
-    // the default below is unreachable for the reason written beside it. Every arm keeps its own
-    // line count.
-    switch (io->state) // GCOVR_EXCL_BR_LINE
-    {
-    case IDEMIP_TCP_STATE_SYN_RECEIVED:
-        // "If this connection was initiated with a passive OPEN (i.e., came from the LISTEN state),
-        // then return this connection to LISTEN state and return ... If this connection was initiated
-        // with an active OPEN ... signal the user 'connection refused'. In either case, the
-        // retransmission queue should be flushed. And in the active OPEN case, enter the CLOSED state
-        // and delete the TCB, and return."
-        io->res.act |= IDEMIP_TCP_IN_ACT_FLUSH;
-        if (io->listener != IDEMIP_TCP_PCB_NONE)
-        {
-            io->state = IDEMIP_TCP_STATE_LISTEN;
-            io->res.act |= IDEMIP_TCP_IN_ACT_LISTEN;
-        }
-        else
-        {
-            io->state = IDEMIP_TCP_STATE_CLOSED;
-            io->res.act |= IDEMIP_TCP_IN_ACT_REFUSED | IDEMIP_TCP_IN_ACT_DELETE;
-        }
-        return EMBED_TRUE;
-    case IDEMIP_TCP_STATE_ESTABLISHED:
-    case IDEMIP_TCP_STATE_FIN_WAIT_1:
-    case IDEMIP_TCP_STATE_FIN_WAIT_2:
-    case IDEMIP_TCP_STATE_CLOSE_WAIT:
-        // "any outstanding RECEIVEs and SEND should receive 'reset' responses. All segment queues
-        // should be flushed. Users should also receive an unsolicited general 'connection reset'
-        // signal. Enter the CLOSED state, delete the TCB, and return."
-        io->state = IDEMIP_TCP_STATE_CLOSED;
-        io->res.act |= IDEMIP_TCP_IN_ACT_RESET | IDEMIP_TCP_IN_ACT_FLUSH | IDEMIP_TCP_IN_ACT_DELETE;
-        return EMBED_TRUE;
-    case IDEMIP_TCP_STATE_CLOSING:
-    case IDEMIP_TCP_STATE_LAST_ACK:
-    case IDEMIP_TCP_STATE_TIME_WAIT:
-        // "If the RST bit is set, then enter the CLOSED state, delete the TCB, and return."
-        io->state = IDEMIP_TCP_STATE_CLOSED;
-        io->res.act |= IDEMIP_TCP_IN_ACT_FLUSH | IDEMIP_TCP_IN_ACT_DELETE;
-        return EMBED_TRUE;
-    // The eight arms above are the eight states this entry accepts; sec 3.10.7.1, sec 3.10.7.2 and
-    // sec 3.10.7.3 hold CLOSED, LISTEN and SYN-SENT and are refused at the door. The arm stays so
-    // that a state added later stops here rather than falling out of the switch, and it is not
-    // measured, because no call can arrive in a state the guard did not already pass.
-    default:               // GCOVR_EXCL_LINE
-        return EMBED_TRUE; // GCOVR_EXCL_LINE
-    }
+    tcp_in_end(io);
+    return EMBED_TRUE;
 }
 
 // RFC 9293 sec 3.10.7.4 fourth, which takes RFC 5961 sec 4.2's rule: "If the SYN bit is set,
@@ -1351,6 +1333,26 @@ static void tcp_in_check_fin(TcpInIo *io)
     default:
         return; // CLOSE-WAIT, CLOSING and LAST-ACK each "Remain in the" state they are in.
     }
+}
+
+// RFC 9293 sec 3.9.2.2 SHLD-26, on a hard ICMP error that tcp_icmp has as an abort. RFC 1122 sec 3.2.2.1 has a
+// transport accept an ICMP Port Unreachable for the purpose of a reset, so each state ends as it does on one.
+void idemip_tcp_in_abort(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpInIo *const io = TCP_IN_IO(work);
+    io->status = IDEMIP_ERR;
+    tcp_in_result_clear(io);
+    if (TCP_IN_CTX(work)->ready != TCP_IN_READY || io->state < IDEMIP_TCP_STATE_SYN_SENT ||
+        io->state > IDEMIP_TCP_STATE_TIME_WAIT)
+    {
+        return;
+    }
+    tcp_in_end(io);
+    io->status = IDEMIP_OK;
 }
 
 // RFC 9293 sec 3.10.7.4 Other States, its eight checks in the order that section lists them. The

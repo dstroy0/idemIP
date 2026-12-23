@@ -404,6 +404,9 @@ static void d_reset(DispatchIo *io)
     io->reply.seq = 0u;
     io->reply.ack = 0u;
     io->reply.flags = 0u;
+#if IDEMIP_ENABLE_TCP_ICMP
+    io->tcp_icmp = IDEMIP_TCP_ICMP_NONE;
+#endif
 #endif
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_FASTOPEN
     io->fastopen_len = 0u;
@@ -1460,6 +1463,71 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     d_tcp_reply(work, pcb);
 }
 
+#if IDEMIP_ENABLE_TCP_ICMP
+
+/** @brief The part of an ICMP error that names a segment of this host. */
+typedef struct
+{
+    const uint8_t *local_ip;  ///< the Source Address of the quoted packet, which this host sent
+    const uint8_t *remote_ip; ///< its Destination Address
+    const uint8_t *seg;       ///< its TCP header
+    size_t len;               ///< the octets of the quote from there
+    uint8_t ip_version;
+    uint8_t type;
+    uint8_t code;
+} DispatchQuote;
+
+// RFC 9293 sec 3.9.2.2 MUST-54: an ICMP error goes to the connection that caused it. The verdict and the TCB go to the
+// caller. Only an abort changes the TCB.
+static void d_tcp_icmp(uint8_t *work, const DispatchQuote *quote)
+{
+    DispatchCtx *const ctx = D_CTX(work);
+    DispatchIo *const io = D_IO(work);
+    if (ctx->tcp_pcb == NULL || ctx->tcp_in == NULL || quote->len < IDEMIP_TCP_ICMP_QUOTE_MIN)
+    {
+        return;
+    }
+    // This host sent the quoted segment, so its source is the local half.
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(ctx->tcp_pcb);
+    tp->find_args = (TcpPcbFindArgs){.local_ip = quote->local_ip,
+                                     .remote_ip = quote->remote_ip,
+                                     .local_port = idemip_tcp_src_port(quote->seg),
+                                     .remote_port = idemip_tcp_dst_port(quote->seg),
+                                     .ip_version = quote->ip_version,
+                                     .netif = io->netif};
+    TcpPcb.find(ctx->tcp_pcb);
+    if (tp->status != IDEMIP_OK)
+    {
+        return;
+    }
+    const uint16_t pcb = tp->index;
+    tp->pcb_args.index = pcb;
+    TcpPcb.load(ctx->tcp_pcb);
+    const TcpIcmpArgs args = {.seq = idemip_tcp_seq(quote->seg),
+                              .snd_una = tp->vars.snd_una,
+                              .snd_nxt = tp->vars.snd_nxt,
+                              .state = tp->state,
+                              .ip_version = quote->ip_version,
+                              .type = quote->type,
+                              .code = quote->code,
+#if IDEMIP_ENABLE_TCP_AO
+                              .ao = (embed_bool)(tp->ctl.ao.on && !tp->ctl.ao.take_icmp),
+#endif
+                              .hard_aborts = (embed_bool)(IDEMIP_TCP_ICMP_HARD_ABORTS != 0)};
+    io->tcp_icmp = tcp_icmp.judge(&args);
+    io->pcb = pcb;
+    if (io->tcp_icmp == IDEMIP_TCP_ICMP_ABORT)
+    {
+        d_tcp_load_in(work, tp->info.listener, io->input_args.now_ms);
+        TcpIn.abort(ctx->tcp_in);
+        io->tcp_act = IDEMIP_TCP_IN_IO(ctx->tcp_in)->res.act;
+        io->act |= IDEMIP_DISPATCH_ACT_TCP;
+        d_tcp_store(work, pcb);
+    }
+}
+
+#endif // IDEMIP_ENABLE_TCP_ICMP
+
 #endif // IDEMIP_ENABLE_TCP
 
 // ===========================================================================
@@ -1699,6 +1767,23 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
     {
         io->act |= IDEMIP_DISPATCH_ACT_USER;
     }
+#if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_ICMP
+    // Only the first fragment of a datagram has the TCP header. icmp_in has the quoted IP header inside the quote.
+    const uint8_t *const quoted = ip4 + idemip_ip4_hdr_len(ip4) + IDEMIP_ICMP_OFF_QUOTE;
+    if ((ic->act & IDEMIP_ICMP_IN_ACT_TRANSPORT) != 0u && ic->proto == (uint8_t)IDEMIP_IP4_PROTO_TCP &&
+        idemip_ip4_frag_units(quoted) == 0u)
+    {
+        const size_t hdr_len = idemip_ip4_hdr_len(quoted);
+        const DispatchQuote quote = {.local_ip = quoted + IDEMIP_IP4_OFF_SRC,
+                                     .remote_ip = quoted + IDEMIP_IP4_OFF_DST,
+                                     .seg = quoted + hdr_len,
+                                     .len = ic->quote_len - hdr_len,
+                                     .ip_version = 4u,
+                                     .type = ic->type,
+                                     .code = ic->code};
+        d_tcp_icmp(work, &quote);
+    }
+#endif
     io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
     d_bump(work, IDEMIP_STAT_IP4_IN_DELIVERS);
     d_delivered(work, a->frame);
@@ -2444,6 +2529,23 @@ static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
     {
         io->act |= IDEMIP_DISPATCH_ACT_USER;
     }
+#if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_ICMP
+    if ((ic->act & IDEMIP_ICMP6_IN_ACT_TRANSPORT) != 0u && ic->proto == (uint8_t)IDEMIP_IP6_NH_TCP)
+    {
+        const uint8_t *const quoted = msg + IDEMIP_ICMP6_ERR_HDR_LEN;
+        // icmp6_in made the same walk to get the protocol. The walk stops at the Fragment header of a later fragment,
+        // so such a quote does not name TCP.
+        const IdemIpIp6Chain chain = idemip_ip6_walk(quoted, ic->quote_len);
+        const DispatchQuote quote = {.local_ip = quoted + IDEMIP_IP6_OFF_SRC,
+                                     .remote_ip = quoted + IDEMIP_IP6_OFF_DST,
+                                     .seg = quoted + chain.offset,
+                                     .len = ic->quote_len - chain.offset,
+                                     .ip_version = 6u,
+                                     .type = ic->type,
+                                     .code = ic->code};
+        d_tcp_icmp(work, &quote);
+    }
+#endif
     io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
     d_bump(work, IDEMIP_STAT_IP6_IN_DELIVERS);
     d_delivered(work, a->frame);

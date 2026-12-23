@@ -53,6 +53,10 @@
 #define FUZZ_GATEWAY4 0xC00002FEu  // 192.0.2.254
 #define FUZZ_UDP_PORT 5001u
 #define FUZZ_TCP_PORT 5002u
+#define FUZZ_REMOTE_IP4 0xC0000209u // 192.0.2.9
+#define FUZZ_ACTIVE_PORT 5003u      // the local port of the connections in SYN-SENT
+#define FUZZ_PEER_PORT 40000u       // their remote port
+#define FUZZ_ACTIVE_ISS 0x20000000u // their one sequence number in flight
 
 #define FUZZ_FRAME_MAX 2048u
 #define FUZZ_CANARY 0xA5u
@@ -63,6 +67,10 @@ static const uint8_t fuzz_local_mac[6] = {0x02u, 0x00u, 0x5Eu, 0x10u, 0x00u, 0x0
 // and no ::1 for the loopback, and a constant nothing names is a warning the two-build run refuses.
 static const uint8_t fuzz_local_ip6[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
                                            0u,    0u,    0u,    0u,    0u, 0u, 0u, 0x01u};
+#if IDEMIP_ENABLE_TCP
+static const uint8_t fuzz_remote_ip6[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0u,
+                                            0u,    0u,    0u,    0u,    0u, 0u, 0u, 0x09u};
+#endif
 static const uint8_t fuzz_lo6[16] = {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0x01u};
 #endif
 
@@ -155,6 +163,30 @@ static int fuzz_verbose;
             abort();                                                                                                   \
         }                                                                                                              \
     } while (0)
+
+#if IDEMIP_ENABLE_TCP
+// An active OPEN whose SYN is in flight. An ICMP error can quote it (RFC 9293 sec 3.9.2.2).
+static void fuzz_active_open(uint8_t ip_version, const uint8_t *local, const uint8_t *remote)
+{
+    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    tp->open_args.ip_version = ip_version;
+    TcpPcb.open(tcp_pcb_mem);
+    FUZZ_CHECK(tp->status == IDEMIP_OK, "no TCB was free for the active OPEN");
+    const uint16_t pcb = tp->index;
+    tp->bind_args = (TcpPcbAddrArgs){.index = pcb, .ip = local, .port = (uint16_t)FUZZ_ACTIVE_PORT};
+    TcpPcb.bind(tcp_pcb_mem);
+    tp->connect_args = (TcpPcbAddrArgs){.index = pcb, .ip = remote, .port = (uint16_t)FUZZ_PEER_PORT};
+    TcpPcb.connect(tcp_pcb_mem);
+    tp->pcb_args.index = pcb;
+    TcpPcb.load(tcp_pcb_mem);
+    tp->vars.iss = FUZZ_ACTIVE_ISS;
+    tp->vars.snd_una = FUZZ_ACTIVE_ISS;
+    tp->vars.snd_nxt = FUZZ_ACTIVE_ISS + 1u;
+    tp->state = IDEMIP_TCP_STATE_SYN_SENT;
+    TcpPcb.store(tcp_pcb_mem);
+    FUZZ_CHECK(tp->status == IDEMIP_OK, "the active OPEN would not enter SYN-SENT");
+}
+#endif
 
 static void fuzz_wire(void)
 {
@@ -335,6 +367,10 @@ static void fuzz_wire(void)
     tp->listen_args.ip_version = 4u;
     TcpPcb.listen(tcp_pcb_mem);
     FUZZ_CHECK(tp->status == IDEMIP_OK, "the IPv4 listener would not open");
+    static uint8_t tcp_remote[IDEMIP_TCP_PCB_ADDR_BYTES];
+    mmgr_buf_zero(tcp_remote, sizeof tcp_remote);
+    idemip_wr32(tcp_remote, FUZZ_REMOTE_IP4);
+    fuzz_active_open(4u, tcp_local, tcp_remote);
 #endif
 #if IDEMIP_ENABLE_IPV6
     tp->listen_args.ip = fuzz_local_ip6;
@@ -346,6 +382,7 @@ static void fuzz_wire(void)
     tp->listen_args.ip_version = 6u;
     TcpPcb.listen(tcp_pcb_mem);
     FUZZ_CHECK(tp->status == IDEMIP_OK, "the IPv6 listener would not open");
+    fuzz_active_open(6u, fuzz_local_ip6, fuzz_remote_ip6);
 #endif
 #endif
 
@@ -409,6 +446,13 @@ static void fuzz_check(size_t len)
     }
     FUZZ_CHECK(io->status == IDEMIP_OK || io->status == IDEMIP_BUSY || io->status == IDEMIP_ERR,
                "the call reported something that is not OK, BUSY or ERR");
+#if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_ICMP
+    if (io->tcp_icmp != IDEMIP_TCP_ICMP_NONE)
+    {
+        FUZZ_CHECK(io->pcb < IDEMIP_TCP_PCBS, "an ICMP error named a connection past the table");
+        FUZZ_CHECK(io->pcb_kind == IDEMIP_DISPATCH_PCB_ICMP, "a frame that is not ICMP had an ICMP verdict");
+    }
+#endif
     if ((io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u)
     {
         FUZZ_CHECK(io->out_len <= (size_t)FUZZ_FRAME_MAX, "a reply was built past the out buffer's capacity");
@@ -500,9 +544,11 @@ int main(int argc, char **argv)
 {
     static uint8_t buf[64u * 1024u];
     int first = 1;
-    // The cap is the size of "-v" with its terminator. The compare reads no more of argv[1] than that.
-    if (argc > 1 &&
-        EMBED_CALL(cellul.eq, CatenaFinitaCfg, .src = argv[1], .other = "-v", .cap = sizeof("-v"), .ci = EMBED_FALSE))
+    // The cap is the size of "-v" with its terminator. cellul.eq loads the last word whole, so the flag has room for
+    // it.
+    static const char verbose_flag[sizeof("-v") + MMGR_SWAR_BYTES - 1u] = "-v";
+    if (argc > 1 && EMBED_CALL(cellul.eq, CatenaFinitaCfg, .src = argv[1], .other = verbose_flag, .cap = sizeof("-v"),
+                               .ci = EMBED_FALSE))
     {
         fuzz_verbose = 1;
         first = 2;

@@ -124,15 +124,15 @@ int main(void)
   run_test(test_select_changes_the_keys_of_a_connection, "test_select_changes_the_keys_of_a_connection", 570);
   run_test(test_the_next_key_of_the_peer_moves_the_current_key, "test_the_next_key_of_the_peer_moves_the_current_key", 611);
   run_test(test_a_bad_option_drops_the_segment, "test_a_bad_option_drops_the_segment", 661);
-  run_test(test_the_policy_says_what_an_unmatched_option_is, "test_the_policy_says_what_an_unmatched_option_is", 707);
-  run_test(test_a_key_does_not_change_a_connection_without_the_option, "test_a_key_does_not_change_a_connection_without_the_option", 731);
-  run_test(test_a_key_matches_by_each_part_of_its_connection_identifier, "test_a_key_matches_by_each_part_of_its_connection_identifier", 743);
-  run_test(test_add_refuses_an_id_that_overlaps, "test_add_refuses_an_id_that_overlaps", 787);
-  run_test(test_add_refuses_a_bad_operand, "test_add_refuses_a_bad_operand", 834);
-  run_test(test_a_full_table_is_busy_and_a_remove_frees_a_place, "test_a_full_table_is_busy_and_a_remove_frees_a_place", 853);
-  run_test(test_a_borrow_that_was_not_cleared_is_refused, "test_a_borrow_that_was_not_cleared_is_refused", 888);
-  run_test(test_a_bad_segment_operand_is_refused, "test_a_bad_segment_operand_is_refused", 905);
-  run_test(test_sign_refuses_a_segment_that_it_cannot_sign, "test_sign_refuses_a_segment_that_it_cannot_sign", 936);
+  run_test(test_the_policy_says_what_an_unmatched_option_is, "test_the_policy_says_what_an_unmatched_option_is", 716);
+  run_test(test_a_key_does_not_change_a_connection_without_the_option, "test_a_key_does_not_change_a_connection_without_the_option", 740);
+  run_test(test_a_key_matches_by_each_part_of_its_connection_identifier, "test_a_key_matches_by_each_part_of_its_connection_identifier", 752);
+  run_test(test_add_refuses_an_id_that_overlaps, "test_add_refuses_an_id_that_overlaps", 796);
+  run_test(test_add_refuses_a_bad_operand, "test_add_refuses_a_bad_operand", 843);
+  run_test(test_a_full_table_is_busy_and_a_remove_frees_a_place, "test_a_full_table_is_busy_and_a_remove_frees_a_place", 862);
+  run_test(test_a_borrow_that_was_not_cleared_is_refused, "test_a_borrow_that_was_not_cleared_is_refused", 897);
+  run_test(test_a_bad_segment_operand_is_refused, "test_a_bad_segment_operand_is_refused", 914);
+  run_test(test_sign_refuses_a_segment_that_it_cannot_sign, "test_sign_refuses_a_segment_that_it_cannot_sign", 945);
 #endif
 
   return UNITY_END();

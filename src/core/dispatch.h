@@ -53,6 +53,7 @@
 
 #if IDEMIP_ENABLE_TCP
 #include "src/tcp/tcp_ao.h"
+#include "src/tcp/tcp_icmp.h"
 #include "src/tcp/tcp_in.h"
 #include "src/tcp/tcp_isn.h"
 #include "src/tcp/tcp_pcb.h"
@@ -395,6 +396,10 @@ typedef struct
  * @var DispatchIo::reply_ao    the RFC 5925 parameters to sign @ref DispatchIo::reply with, where no TCB holds the
  *                              connection. It is on for a SYN,ACK with a SYN cookie alone, and its IRS is the
  *                              acknowledgment number less one. The TCB has the parameters of each other reply
+ * @var DispatchIo::tcp_icmp    what an ICMP error does to the TCP connection that it quotes, with
+ *                              @ref DispatchIo::pcb as that connection. The Type and the Code stay in the operand
+ *                              block of the ICMP unit. For IDEMIP_TCP_ICMP_ABORT, the TCB is in the state that a
+ *                              reset gives, and @ref DispatchIo::tcp_act has what the caller does next
  * @var DispatchIo::err_ptr     octets from the start of the IP header to the field a drop points at,
  *                              which is what an RFC 4443 sec 3.4 Parameter Problem carries in its
  *                              Pointer. Read only for a drop whose reason names it.
@@ -441,6 +446,9 @@ typedef struct
     TcpInReply reply;
 #if IDEMIP_ENABLE_TCP_AO
     TcpPcbAo reply_ao;
+#endif
+#if IDEMIP_ENABLE_TCP_ICMP
+    IdemIpTcpIcmpVerdict tcp_icmp;
 #endif
 #endif
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_FASTOPEN

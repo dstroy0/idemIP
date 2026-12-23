@@ -1263,6 +1263,28 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #endif
 
 /**
+ * @brief The ICMP errors of a TCP connection, by RFC 9293 sec 3.9.2.2 and RFC 5927: 1 on, 0 off.
+ *
+ * Dispatch finds the connection that an ICMP error quotes, and gives the verdict in DispatchIo::tcp_icmp. With 0, the
+ * application does so from the message.
+ */
+#ifndef IDEMIP_ENABLE_TCP_ICMP
+#define IDEMIP_ENABLE_TCP_ICMP 1
+#endif
+
+/**
+ * @brief Whether a hard ICMP error ends a connection in a synchronized state: 1 it does, 0 the application hears of it.
+ *
+ * The RFCs differ. RFC 1122 sec 3.2.2.1 has a transport accept a Port Unreachable for the same purpose as a reset, and
+ * RFC 9293 SHLD-26 has a hard error abort the connection. RFC 5927 sec 5.2 has it as a soft error, because an attacker
+ * that sees no segment can send one. RFC 5961 makes a reset match RCV.NXT, and no ICMP message can do that. A
+ * connection that is not in a synchronized state always ends.
+ */
+#ifndef IDEMIP_TCP_ICMP_HARD_ABORTS
+#define IDEMIP_TCP_ICMP_HARD_ABORTS 0
+#endif
+
+/**
  * @brief The TCP Authentication Option of RFC 5925, TcpAo: 1 on, 0 off.
  *
  * No connection has the option until the application adds a key for it. With 0, no segment has the option, and a check

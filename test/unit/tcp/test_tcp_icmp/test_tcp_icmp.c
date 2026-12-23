@@ -1,0 +1,479 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+//
+// The suite for the ICMP errors of a TCP connection. The first cases give the judge each class of RFC 9293 sec 3.9.2.2
+// in each state. The others send whole frames through dispatch, which finds the connection from the quote (MUST-54).
+//
+// test/ is exempt from the src/ style rules, so this reads as plain host C.
+
+#include "src/tcp/tcp_icmp.h"
+
+#include "src/checksum.h"
+#include "src/core/dispatch.h"
+#include "src/ethernet/ethernet_defines.h"
+#include "src/icmp/icmp.h"
+#include "src/icmp/icmp_defines.h"
+#include "src/icmp/icmpv6.h"
+#include "src/icmp/icmpv6_defines.h"
+#include "src/ip/ipv4.h"
+#include "src/ip/ipv6.h"
+#include "src/tcp/tcp_defines.h"
+#include "support/borrows.h"
+#include <unity.h>
+
+// RFC 5737 sec 3 and RFC 3849 have these addresses for documentation.
+#define LOCAL_IP4 0xC0000201u
+#define REMOTE_IP4 0xC0000209u
+#define ROUTER_IP4 0xC00002FEu
+static const uint8_t g_local_ip6[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+static const uint8_t g_remote_ip6[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0,
+                                                          0,    0,    0,    0,    0, 0, 0, 0x09};
+static const uint8_t g_local_mac[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+static const uint8_t g_remote_mac[IDEMIP_MAC_LEN] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x09};
+
+#define LOCAL_PORT 5001u
+#define REMOTE_PORT 5000u
+
+// The connection of each case has the octets 1000 to 1099 in flight, or its SYN alone at 1000.
+#define UNA 1000u
+#define NXT 1100u
+
+static uint8_t *work;
+static uint8_t *stats_mem;
+static uint8_t *netif_mem;
+static uint8_t *vlan_mem;
+static uint8_t *ip4_addr_mem;
+static uint8_t *icmp_in_mem;
+static uint8_t *icmp6_in_mem;
+static uint8_t *tcp_pcb_mem;
+static uint8_t *tcp_in_mem;
+static uint8_t *phy_mem;
+static uint8_t g_frame[256];
+static uint8_t g_out[256];
+
+static DispatchIo *io(void)
+{
+    return IDEMIP_DISPATCH_IO(work);
+}
+
+static TcpPcbIo *tcb(void)
+{
+    return IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+}
+
+static void bind(uint8_t *pcbs, uint8_t *input)
+{
+    io()->bind_args = (DispatchBindArgs){.stats = stats_mem,
+                                         .netif = netif_mem,
+                                         .vlan = vlan_mem,
+                                         .ip4_addr = ip4_addr_mem,
+                                         .icmp_in = icmp_in_mem,
+                                         .icmp6_in = icmp6_in_mem,
+                                         .tcp_pcb = pcbs,
+                                         .tcp_in = input};
+    Dispatch.bind(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    io()->if_args = (DispatchIfArgs){0};
+    Dispatch.if_bind(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+}
+
+void setUp(void)
+{
+    idemip_test_borrow(&work, IDEMIP_DISPATCH_BORROW, idemip_owner_dispatch);
+    idemip_test_borrow(&stats_mem, IDEMIP_STATS_BORROW, idemip_owner_stats);
+    idemip_test_borrow(&netif_mem, IDEMIP_NETIF_BORROW, idemip_owner_netif);
+    idemip_test_borrow(&vlan_mem, IDEMIP_VLAN_BORROW, idemip_owner_vlan);
+    idemip_test_borrow(&ip4_addr_mem, IDEMIP_IP4_ADDR_BORROW, idemip_owner_ip4_addr);
+    idemip_test_borrow(&icmp_in_mem, IDEMIP_ICMP_IN_BORROW, idemip_owner_icmp_in);
+    idemip_test_borrow(&icmp6_in_mem, IDEMIP_ICMP6_IN_BORROW, idemip_owner_icmp6_in);
+    idemip_test_borrow(&tcp_pcb_mem, IDEMIP_TCP_PCB_BORROW, idemip_owner_tcp_pcb);
+    idemip_test_borrow(&tcp_in_mem, IDEMIP_TCP_IN_BORROW, idemip_owner_tcp_in);
+    idemip_test_borrow(&phy_mem, IDEMIP_PHY_BORROW, idemip_owner_phy);
+    Stats.clear(stats_mem);
+    Vlan.clear(vlan_mem);
+    Ip4Addr.clear(ip4_addr_mem);
+    IcmpIn.clear(icmp_in_mem);
+    Icmp6In.clear(icmp6_in_mem);
+    TcpPcb.clear(tcp_pcb_mem);
+    TcpIn.clear(tcp_in_mem);
+    Netif.clear(netif_mem);
+    NetifIo *const ni = IDEMIP_NETIF_IO(netif_mem);
+    ni->bind_args.index = 0u;
+    ni->bind_args.phy = phy_mem;
+    ni->bind_args.hwaddr = g_local_mac;
+    ni->bind_args.mtu = 1500u;
+    Netif.bind(netif_mem);
+    ni->addr4_args.index = 0u;
+    ni->addr4_args.addr = LOCAL_IP4;
+    ni->addr4_args.mask = 0xFFFFFF00u;
+    ni->addr4_args.gw = ROUTER_IP4;
+    Netif.set_addr4(netif_mem);
+    ni->if_args.index = 0u;
+    ni->if_args.set = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_BROADCAST |
+                                 IDEMIP_NETIF_FLAG_ETHARP);
+    ni->if_args.clear = 0u;
+    Netif.set_flags(netif_mem);
+    ni->addr6_args.index = 0u;
+    ni->addr6_args.addr = g_local_ip6;
+    ni->addr6_args.state = IDEMIP_NETIF_ADDR6_PREFERRED;
+    ni->addr6_args.preferred_s = IDEMIP_NETIF_LIFETIME_INFINITE;
+    ni->addr6_args.valid_s = IDEMIP_NETIF_LIFETIME_INFINITE;
+    Netif.add_addr6(netif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
+    Dispatch.clear(work);
+    bind(tcp_pcb_mem, tcp_in_mem);
+}
+
+void tearDown(void)
+{
+}
+
+// --- the judge -----------------------------------------------------------------
+
+static IdemIpTcpIcmpVerdict judge(uint8_t ip_version, uint8_t type, uint8_t code, IdemIpTcpState state, embed_bool ao,
+                                  embed_bool hard_aborts)
+{
+    const TcpIcmpArgs args = {.seq = UNA,
+                              .snd_una = UNA,
+                              .snd_nxt = NXT,
+                              .state = state,
+                              .ip_version = ip_version,
+                              .type = type,
+                              .code = code,
+                              .ao = ao,
+                              .hard_aborts = hard_aborts};
+    return tcp_icmp.judge(&args);
+}
+
+// RFC 9293 sec 3.9.2.2 has the soft errors and the hard ones. RFC 5927 sec 5.2 has the hard ones of ICMPv6, and has a
+// hard error as soft in a synchronized state. The last column is the verdict with TCP-AO (RFC 5925 sec 7.8).
+void test_each_error_has_the_verdict_of_its_class(void)
+{
+    static const struct
+    {
+        uint8_t ip_version;
+        uint8_t type;
+        uint8_t code;
+        IdemIpTcpIcmpVerdict opening;
+        IdemIpTcpIcmpVerdict open;
+        IdemIpTcpIcmpVerdict with_ao;
+    } cases[] = {
+        {4u, 3u, 0u, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT},
+        {4u, 3u, 1u, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT},
+        {4u, 3u, 2u, IDEMIP_TCP_ICMP_ABORT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_IGNORED},
+        {4u, 3u, 3u, IDEMIP_TCP_ICMP_ABORT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_IGNORED},
+        {4u, 3u, 4u, IDEMIP_TCP_ICMP_TOO_BIG, IDEMIP_TCP_ICMP_TOO_BIG, IDEMIP_TCP_ICMP_IGNORED},
+        {4u, 3u, 5u, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT},
+        {4u, 3u, 13u, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT},
+        {4u, 11u, 0u, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT},
+        {4u, 11u, 1u, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT},
+        {4u, 12u, 0u, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT},
+        {6u, 1u, 0u, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT},
+        {6u, 1u, 1u, IDEMIP_TCP_ICMP_ABORT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_IGNORED},
+        {6u, 1u, 2u, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT},
+        {6u, 1u, 3u, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT},
+        {6u, 1u, 4u, IDEMIP_TCP_ICMP_ABORT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_IGNORED},
+        {6u, 1u, 5u, IDEMIP_TCP_ICMP_ABORT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_IGNORED},
+        {6u, 1u, 6u, IDEMIP_TCP_ICMP_ABORT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_IGNORED},
+        {6u, 2u, 0u, IDEMIP_TCP_ICMP_TOO_BIG, IDEMIP_TCP_ICMP_TOO_BIG, IDEMIP_TCP_ICMP_TOO_BIG},
+        {6u, 3u, 0u, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT},
+        {6u, 4u, 1u, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT},
+        {6u, 100u, 0u, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT},
+    };
+    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    {
+        const uint8_t version = cases[i].ip_version;
+        const uint8_t type = cases[i].type;
+        const uint8_t code = cases[i].code;
+        for (int state = IDEMIP_TCP_STATE_SYN_SENT; state <= IDEMIP_TCP_STATE_TIME_WAIT; state++)
+        {
+            const IdemIpTcpState at = (IdemIpTcpState)state;
+            const embed_bool opening = (embed_bool)(at <= IDEMIP_TCP_STATE_SYN_RECEIVED);
+            TEST_ASSERT_EQUAL_INT(opening ? cases[i].opening : cases[i].open,
+                                  judge(version, type, code, at, EMBED_FALSE, EMBED_FALSE));
+            // RFC 5925 sec 7.8 is for a synchronized state alone.
+            TEST_ASSERT_EQUAL_INT(opening ? cases[i].opening : cases[i].with_ao,
+                                  judge(version, type, code, at, EMBED_TRUE, EMBED_FALSE));
+            // With SHLD-26 in every state, an open connection has the verdict of one in SYN-SENT.
+            TEST_ASSERT_EQUAL_INT(cases[i].opening, judge(version, type, code, at, EMBED_FALSE, EMBED_TRUE));
+        }
+    }
+}
+
+// RFC 5927 sec 4.1: SND.UNA =< SEG.SEQ < SND.NXT, also where the numbers wrap. A hard error on an opening connection
+// shows the test, because it is an abort where the test passes.
+void test_an_error_about_no_octet_in_flight_does_nothing(void)
+{
+    static const struct
+    {
+        uint32_t seq;
+        uint32_t una;
+        uint32_t nxt;
+        IdemIpTcpIcmpVerdict verdict;
+    } cases[] = {{999u, 1000u, 1100u, IDEMIP_TCP_ICMP_STALE},
+                 {1000u, 1000u, 1100u, IDEMIP_TCP_ICMP_ABORT},
+                 {1099u, 1000u, 1100u, IDEMIP_TCP_ICMP_ABORT},
+                 {1100u, 1000u, 1100u, IDEMIP_TCP_ICMP_STALE},
+                 {1000u, 1000u, 1000u, IDEMIP_TCP_ICMP_STALE},
+                 {0xFFFFFFEFu, 0xFFFFFFF0u, 0x10u, IDEMIP_TCP_ICMP_STALE},
+                 {0xFFFFFFF0u, 0xFFFFFFF0u, 0x10u, IDEMIP_TCP_ICMP_ABORT},
+                 {0x0Fu, 0xFFFFFFF0u, 0x10u, IDEMIP_TCP_ICMP_ABORT},
+                 {0x10u, 0xFFFFFFF0u, 0x10u, IDEMIP_TCP_ICMP_STALE}};
+    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    {
+        const TcpIcmpArgs args = {.seq = cases[i].seq,
+                                  .snd_una = cases[i].una,
+                                  .snd_nxt = cases[i].nxt,
+                                  .state = IDEMIP_TCP_STATE_SYN_SENT,
+                                  .ip_version = 4u,
+                                  .type = IDEMIP_ICMP_DEST_UNREACHABLE,
+                                  .code = IDEMIP_ICMP_DU_PORT};
+        TEST_ASSERT_EQUAL_INT(cases[i].verdict, tcp_icmp.judge(&args));
+    }
+    // No version but 4 and 6 has an ICMP, so nothing about one ends a connection.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_SOFT, judge(5u, 3u, 3u, IDEMIP_TCP_STATE_SYN_SENT, EMBED_FALSE, EMBED_TRUE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_STALE, judge(4u, 3u, 3u, IDEMIP_TCP_STATE_CLOSED, EMBED_FALSE, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_STALE, judge(4u, 3u, 3u, IDEMIP_TCP_STATE_LISTEN, EMBED_FALSE, EMBED_FALSE));
+}
+
+// --- through dispatch ------------------------------------------------------------
+
+// A TCB between the two hosts, with the octets UNA to NXT in flight.
+static uint16_t connection(uint8_t ip_version, IdemIpTcpState state)
+{
+    static uint8_t local4[IDEMIP_TCP_PCB_ADDR_BYTES];
+    static uint8_t remote4[IDEMIP_TCP_PCB_ADDR_BYTES];
+    idemip_wr32(local4, LOCAL_IP4);
+    idemip_wr32(remote4, REMOTE_IP4);
+    tcb()->open_args.ip_version = ip_version;
+    TcpPcb.open(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
+    const uint16_t pcb = tcb()->index;
+    tcb()->bind_args =
+        (TcpPcbAddrArgs){.index = pcb, .ip = (ip_version == 6u) ? g_local_ip6 : local4, .port = LOCAL_PORT};
+    TcpPcb.bind(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
+    tcb()->connect_args =
+        (TcpPcbAddrArgs){.index = pcb, .ip = (ip_version == 6u) ? g_remote_ip6 : remote4, .port = REMOTE_PORT};
+    TcpPcb.connect(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
+    // sec 3.3.2 draws CLOSED to SYN-SENT, and SYN-SENT to ESTABLISHED.
+    for (int next = IDEMIP_TCP_STATE_SYN_SENT; next <= (int)state; next += 2)
+    {
+        tcb()->pcb_args.index = pcb;
+        TcpPcb.load(tcp_pcb_mem);
+        tcb()->vars.snd_una = UNA;
+        tcb()->vars.snd_nxt = NXT;
+        tcb()->state = (IdemIpTcpState)next;
+        TcpPcb.store(tcp_pcb_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
+    }
+    return pcb;
+}
+
+static IdemIpTcpState state_of(uint16_t pcb)
+{
+    tcb()->pcb_args.index = pcb;
+    TcpPcb.load(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
+    return tcb()->state;
+}
+
+static void put_segment(uint8_t *seg, uint16_t remote_port, uint32_t seq)
+{
+    idemip_wr16(seg + IDEMIP_TCP_OFF_SRC_PORT, LOCAL_PORT);
+    idemip_wr16(seg + IDEMIP_TCP_OFF_DST_PORT, remote_port);
+    idemip_wr32(seg + IDEMIP_TCP_OFF_SEQ, seq);
+}
+
+static void input(size_t len)
+{
+    io()->input_args = (DispatchInputArgs){.frame = g_frame,
+                                           .len = len,
+                                           .out = g_out,
+                                           .out_cap = sizeof g_out,
+                                           .now_ms = 1000u,
+                                           .desc = IDEMIP_DISPATCH_DESC_NONE};
+    Dispatch.input(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, io()->drop);
+    TEST_ASSERT_TRUE(io()->act & IDEMIP_DISPATCH_ACT_DELIVER);
+}
+
+static size_t put_ip4(size_t off, uint8_t proto, uint32_t src, uint32_t dst, size_t len, uint16_t frag)
+{
+    const IdemIpIp4Fields fields = {.total_len = (uint16_t)(20u + len),
+                                    .id = 1u,
+                                    .flags_frag = frag,
+                                    .ttl = 64u,
+                                    .proto = proto,
+                                    .src = src,
+                                    .dst = dst};
+    idemip_ip4_build(g_frame + off, &fields);
+    return off + 20u;
+}
+
+// An ICMPv4 error from the router, with the internet header of a segment of this host and @p octets of the segment.
+static void error4(uint8_t type, uint8_t code, uint8_t proto, uint16_t frag, uint16_t remote_port, uint32_t seq,
+                   size_t octets)
+{
+    mmgr_buf_zero(g_frame, sizeof g_frame);
+    idemip_eth_build(g_frame, g_local_mac, g_remote_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    const size_t len = (size_t)IDEMIP_ICMP_ERR_HDR_LEN + 20u + octets;
+    const size_t msg = put_ip4(IDEMIP_ETH_OFF_PAYLOAD, IDEMIP_IP4_PROTO_ICMP, ROUTER_IP4, LOCAL_IP4, len, 0u);
+    g_frame[msg] = type;
+    g_frame[msg + 1u] = code;
+    const size_t seg = put_ip4(msg + IDEMIP_ICMP_OFF_QUOTE, proto, LOCAL_IP4, REMOTE_IP4, 20u, frag);
+    put_segment(g_frame + seg, remote_port, seq);
+    idemip_wr16(g_frame + msg + 2u, idemip_cksum(g_frame + msg, len));
+    input(msg + len);
+}
+
+// The same for ICMPv6. With @p frag_units, a Fragment header with that offset stands ahead of the segment.
+static void error6(uint8_t type, uint8_t code, uint8_t proto, int frag_units, size_t octets)
+{
+    mmgr_buf_zero(g_frame, sizeof g_frame);
+    idemip_eth_build(g_frame, g_local_mac, g_remote_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    const size_t frag_len = (frag_units >= 0) ? 8u : 0u;
+    const size_t len = (size_t)IDEMIP_ICMP6_ERR_HDR_LEN + 40u + frag_len + octets;
+    const size_t msg = IDEMIP_ETH_OFF_PAYLOAD + 40u;
+    uint8_t *const outer = g_frame + IDEMIP_ETH_OFF_PAYLOAD;
+    outer[0] = 0x60u;
+    idemip_wr16(outer + 4u, (uint16_t)len);
+    outer[6] = IDEMIP_IP6_NH_ICMPV6;
+    outer[7] = 64u;
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = outer + IDEMIP_IP6_OFF_SRC, .at = g_remote_ip6, .size = 16u);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = outer + IDEMIP_IP6_OFF_DST, .at = g_local_ip6, .size = 16u);
+    g_frame[msg] = type;
+    g_frame[msg + 1u] = code;
+    uint8_t *const quoted = g_frame + msg + IDEMIP_ICMP6_ERR_HDR_LEN;
+    quoted[0] = 0x60u;
+    idemip_wr16(quoted + 4u, (uint16_t)(frag_len + 20u));
+    quoted[6] = (frag_units >= 0) ? (uint8_t)IDEMIP_IP6_NH_FRAGMENT : proto;
+    quoted[7] = 64u;
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = quoted + IDEMIP_IP6_OFF_SRC, .at = g_local_ip6, .size = 16u);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = quoted + IDEMIP_IP6_OFF_DST, .at = g_remote_ip6, .size = 16u);
+    if (frag_units >= 0)
+    {
+        quoted[40] = proto;
+        idemip_wr16(quoted + 42u, (uint16_t)(((uint32_t)frag_units << 3) | 1u));
+    }
+    put_segment(quoted + 40u + frag_len, REMOTE_PORT, UNA);
+    idemip_wr16(g_frame + msg + 2u, idemip_icmp6_cksum_compute(g_frame + msg, len, g_remote_ip6, g_local_ip6));
+    input(msg + len);
+}
+
+// MUST-54 and SHLD-26: a Port Unreachable about the SYN ends the active OPEN, and the caller hears of it as of a reset.
+void test_a_hard_error_ends_an_opening_connection(void)
+{
+    const uint16_t pcb = connection(4u, IDEMIP_TCP_STATE_SYN_SENT);
+    error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, UNA, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_ABORT, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_UINT16(pcb, io()->pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_ICMP, io()->pcb_kind);
+    TEST_ASSERT_TRUE(io()->act & IDEMIP_DISPATCH_ACT_TCP);
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_TCP_IN_ACT_RESET | IDEMIP_TCP_IN_ACT_FLUSH | IDEMIP_TCP_IN_ACT_DELETE,
+                            io()->tcp_act);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, state_of(pcb));
+}
+
+// The same error about an open connection is a soft one, and one with a number that is not in flight does nothing.
+void test_a_hard_error_does_not_end_an_open_connection(void)
+{
+    if (IDEMIP_TCP_ICMP_HARD_ABORTS != 0)
+    {
+        TEST_IGNORE_MESSAGE("this build has a hard error end every connection");
+    }
+    const uint16_t pcb = connection(4u, IDEMIP_TCP_STATE_ESTABLISHED);
+    error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, UNA, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_SOFT, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_UINT16(pcb, io()->pcb);
+    TEST_ASSERT_FALSE(io()->act & IDEMIP_DISPATCH_ACT_TCP);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, state_of(pcb));
+    error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, NXT, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_STALE, io()->tcp_icmp);
+    error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_FRAG_NEEDED, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, UNA, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_TOO_BIG, io()->tcp_icmp);
+}
+
+// A quote that names no segment of a connection: another protocol, a later fragment, a short quote and another port.
+void test_a_quote_with_no_connection_has_no_verdict(void)
+{
+    const uint16_t pcb = connection(4u, IDEMIP_TCP_STATE_SYN_SENT);
+    static const struct
+    {
+        uint8_t proto;
+        uint16_t frag;
+        uint16_t port;
+        size_t octets;
+    } cases[] = {{IDEMIP_IP4_PROTO_UDP, 0u, REMOTE_PORT, 8u},
+                 {IDEMIP_IP4_PROTO_TCP, 1u, REMOTE_PORT, 8u},
+                 {IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, 7u},
+                 {IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT + 1u, 8u}};
+    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    {
+        error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT, cases[i].proto, cases[i].frag, cases[i].port, UNA,
+               cases[i].octets);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_SENT, state_of(pcb));
+    }
+    // An Echo Reply quotes nothing.
+    mmgr_buf_zero(g_frame, sizeof g_frame);
+    idemip_eth_build(g_frame, g_local_mac, g_remote_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    const size_t msg = put_ip4(IDEMIP_ETH_OFF_PAYLOAD, IDEMIP_IP4_PROTO_ICMP, ROUTER_IP4, LOCAL_IP4, 40u, 0u);
+    idemip_wr16(g_frame + msg + 2u, idemip_cksum(g_frame + msg, 40u));
+    input(msg + 40u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp);
+}
+
+// A path with no TCP has no connection to find.
+void test_without_the_tcp_borrows_there_is_no_verdict(void)
+{
+    const uint16_t pcb = connection(4u, IDEMIP_TCP_STATE_SYN_SENT);
+    bind(NULL, tcp_in_mem);
+    error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, UNA, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp);
+    bind(tcp_pcb_mem, NULL);
+    error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, UNA, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_SENT, state_of(pcb));
+}
+
+// sec 3.9.2.2: "This applies to ICMPv6 in addition to IPv4 ICMP." The quote can have extension headers.
+void test_an_icmpv6_error_finds_its_connection(void)
+{
+    const uint16_t pcb = connection(6u, IDEMIP_TCP_STATE_SYN_SENT);
+    error6(IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH, IDEMIP_IP6_NH_UDP, -1, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp);
+    error6(IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH, IDEMIP_IP6_NH_TCP, 1, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp);
+    error6(IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_ADDR_UNREACH, IDEMIP_IP6_NH_TCP, -1, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_SOFT, io()->tcp_icmp);
+    error6(IDEMIP_ICMP6_PACKET_TOO_BIG, 0u, IDEMIP_IP6_NH_TCP, -1, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_TOO_BIG, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_SENT, state_of(pcb));
+    error6(IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH, IDEMIP_IP6_NH_TCP, 0, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_ABORT, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_UINT16(pcb, io()->pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, state_of(pcb));
+}
+
+#if IDEMIP_ENABLE_TCP_AO
+// RFC 5925 sec 7.8: a connection with TCP-AO ignores the hard errors, and one connection can ask for them.
+void test_a_connection_with_tcp_ao_ignores_a_hard_error(void)
+{
+    const uint16_t pcb = connection(4u, IDEMIP_TCP_STATE_ESTABLISHED);
+    (void)state_of(pcb);
+    tcb()->ctl.ao.on = EMBED_TRUE;
+    TcpPcb.store(tcp_pcb_mem);
+    error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_FRAG_NEEDED, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, UNA, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_IGNORED, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_UINT16(pcb, io()->pcb);
+    (void)state_of(pcb);
+    tcb()->ctl.ao.take_icmp = EMBED_TRUE;
+    TcpPcb.store(tcp_pcb_mem);
+    error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_FRAG_NEEDED, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, UNA, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_TOO_BIG, io()->tcp_icmp);
+}
+#endif

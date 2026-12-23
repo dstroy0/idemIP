@@ -68,9 +68,10 @@ static void call_every_entry(uint8_t *w)
     TcpIn.listen(w);
     TcpIn.syn_sent(w);
     TcpIn.segment(w);
+    TcpIn.abort(w);
 }
 
-// Every entry writes io->status, so reading it once after the six would show only the last. Each is
+// Every entry writes io->status, so one read after the seven would show only the last. Each is
 // read before the next call overwrites it.
 static void every_entry_refuses(uint8_t *w)
 {
@@ -86,6 +87,9 @@ static void every_entry_refuses(uint8_t *w)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(w)->status, "syn_sent ran on a context that was never marked");
     TcpIn.segment(w);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(w)->status, "segment ran on a context that was never marked");
+    IO(w)->state = IDEMIP_TCP_STATE_ESTABLISHED;
+    TcpIn.abort(w);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(w)->status, "abort ran on a context that was never marked");
 }
 
 // A connection at rest, with the four variables every check below reads.
@@ -836,6 +840,50 @@ void test_a_reset_in_syn_received_from_an_active_open_refuses_the_connection(voi
     TEST_ASSERT_EQUAL_INT((int)IDEMIP_TCP_STATE_CLOSED, (int)IO(work_a)->state);
     TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_REFUSED);
     TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_DELETE);
+}
+
+// RFC 9293 sec 3.9.2.2 SHLD-26: a hard ICMP error aborts the connection. Each state ends as it does on a reset, and
+// nothing goes out. CLOSED and LISTEN have no connection.
+void test_an_abort_ends_each_state_as_a_reset_does(void)
+{
+    static const uint32_t gone = IDEMIP_TCP_IN_ACT_FLUSH | IDEMIP_TCP_IN_ACT_DELETE;
+    static const struct
+    {
+        IdemIpTcpState from;
+        uint16_t listener;
+        IdemIpTcpState to;
+        uint32_t act;
+    } cases[] = {
+        {IDEMIP_TCP_STATE_SYN_SENT, IDEMIP_TCP_PCB_NONE, IDEMIP_TCP_STATE_CLOSED, gone | IDEMIP_TCP_IN_ACT_RESET},
+        {IDEMIP_TCP_STATE_SYN_RECEIVED, IDEMIP_TCP_PCB_NONE, IDEMIP_TCP_STATE_CLOSED, gone | IDEMIP_TCP_IN_ACT_REFUSED},
+        {IDEMIP_TCP_STATE_SYN_RECEIVED, 1u, IDEMIP_TCP_STATE_LISTEN,
+         IDEMIP_TCP_IN_ACT_FLUSH | IDEMIP_TCP_IN_ACT_LISTEN},
+        {IDEMIP_TCP_STATE_ESTABLISHED, 1u, IDEMIP_TCP_STATE_CLOSED, gone | IDEMIP_TCP_IN_ACT_RESET},
+        {IDEMIP_TCP_STATE_FIN_WAIT_1, 1u, IDEMIP_TCP_STATE_CLOSED, gone | IDEMIP_TCP_IN_ACT_RESET},
+        {IDEMIP_TCP_STATE_FIN_WAIT_2, 1u, IDEMIP_TCP_STATE_CLOSED, gone | IDEMIP_TCP_IN_ACT_RESET},
+        {IDEMIP_TCP_STATE_CLOSE_WAIT, 1u, IDEMIP_TCP_STATE_CLOSED, gone | IDEMIP_TCP_IN_ACT_RESET},
+        {IDEMIP_TCP_STATE_CLOSING, 1u, IDEMIP_TCP_STATE_CLOSED, gone},
+        {IDEMIP_TCP_STATE_LAST_ACK, 1u, IDEMIP_TCP_STATE_CLOSED, gone},
+        {IDEMIP_TCP_STATE_TIME_WAIT, 1u, IDEMIP_TCP_STATE_CLOSED, gone},
+    };
+    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    {
+        conn(work_a, cases[i].from, 300u, 301u, 101u, 4096u);
+        IO(work_a)->listener = cases[i].listener;
+        TcpIn.abort(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+        TEST_ASSERT_EQUAL_INT((int)cases[i].to, (int)IO(work_a)->state);
+        TEST_ASSERT_EQUAL_HEX32(cases[i].act, IO(work_a)->res.act);
+    }
+    static const IdemIpTcpState none[] = {IDEMIP_TCP_STATE_CLOSED, IDEMIP_TCP_STATE_LISTEN,
+                                          (IdemIpTcpState)(IDEMIP_TCP_STATE_TIME_WAIT + 1)};
+    for (size_t i = 0u; i < sizeof none / sizeof none[0]; i++)
+    {
+        conn(work_a, none[i], 300u, 301u, 101u, 4096u);
+        TcpIn.abort(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+        TEST_ASSERT_EQUAL_HEX32(0u, IO(work_a)->res.act);
+    }
 }
 
 // --- RFC 5961 sec 4, the blind reset attack using the SYN bit ------------------

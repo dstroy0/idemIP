@@ -345,6 +345,8 @@ typedef struct
  * @var TcpPcbAo::peer_key_id  the KeyID of the last valid segment
  * @var TcpPcbAo::peer_next_id its RNextKeyID
  * @var TcpPcbAo::on           each segment of the connection has the option
+ * @var TcpPcbAo::take_icmp    the connection takes the ICMP errors that sec 7.8 has it ignore by default. The
+ *                             application sets it, once the connection is there
  */
 typedef struct
 {
@@ -357,6 +359,7 @@ typedef struct
     uint8_t peer_key_id;
     uint8_t peer_next_id;
     embed_bool on;
+    embed_bool take_icmp;
 } TcpPcbAo;
 
 /**

@@ -44,6 +44,16 @@ that a key selects from. Each call zeroes its traffic keys.
 
 The master keys stay in the borrow until `TcpAo.remove` or `TcpAo.clear`. idemIP does not make them.
 
+## ICMP errors about a TCP connection
+
+An ICMP message has no proof of its sender. Dispatch gives an error to a connection only where the
+quoted sequence number is in flight, as RFC 5927 sec 4.1 has it. A hard error ends a connection that
+is not open yet. An open connection goes on, and the application hears of the error. A connection with
+TCP-AO ignores the hard errors, as RFC 5925 sec 7.8 has it.
+
+A build with `IDEMIP_TCP_ICMP_HARD_ABORTS` at 1 lets a hard error end an open connection too. An
+attacker that guesses a sequence number in flight can then end it.
+
 ## What has no check
 
 ### The secret key

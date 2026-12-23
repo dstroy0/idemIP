@@ -34,6 +34,8 @@ REMOTE_IP6 = bytes.fromhex("20010db8000000000000000000000009")
 
 UDP_PORT = 5001
 TCP_PORT = 5002
+ACTIVE_PORT = 5003          # the connections that the harness has in SYN-SENT
+ACTIVE_ISS = 0x20000000
 EPHEMERAL = 40000
 
 ETHERTYPE_IPV4 = 0x0800
@@ -211,6 +213,17 @@ def seeds():
               "RFC 9293 sec 3.10.7.4: the segments after the SYN, which reach the arrival machine"))
     s.append(("tcp_rst", record(eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4) + ip4(6, tcp(0x04))),
               "RFC 9293 sec 3.10.7.1: a RST at a listener, which creates no control block"))
+
+    # RFC 9293 sec 3.9.2.2: an ICMP error about the SYN of a connection in SYN-SENT, in each version.
+    syn = struct.pack("!HHI", ACTIVE_PORT, EPHEMERAL, ACTIVE_ISS)
+    s.append(("ip4_icmp_error_tcp",
+              record(eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4)
+                     + ip4(1, icmp4(3, 3, 0, ip4(6, syn, src=LOCAL_IP4, dst=REMOTE_IP4)))),
+              "RFC 9293 sec 3.9.2.2: a Port Unreachable that quotes a SYN in flight"))
+    s.append(("ip6_icmp6_error_tcp",
+              record(eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV6)
+                     + ip6(58, icmp6(1, 4, bytes(4) + ip6(6, syn, src=LOCAL_IP6, dst=REMOTE_IP6)))),
+              "RFC 5927 sec 5.2: the same error of ICMPv6, Type 1 Code 4"))
 
     s.append(("tcp_ao_syn",
               record(eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4)

@@ -16,9 +16,10 @@
  * A connection starts with the option or never has it, because RFC 5925 has no way to add it later.
  *
  * sec 7.8: with the option on a connection in a synchronized state, an implementation "MUST default to ignore incoming
- * ICMPv4 messages of Type 3 (destination unreachable), Codes 2-4" and ICMPv6 Type 1, Codes 1 and 4. The caller acts on
- * these messages, so the caller reads @ref TcpPcbAo::on and ignores them. sec 7.7 recommends keepalives, because a peer
- * that restarts cannot sign a reset.
+ * ICMPv4 messages of Type 3 (destination unreachable), Codes 2-4" and ICMPv6 Type 1, Codes 1 and 4. Dispatch does so,
+ * with IDEMIP_ENABLE_TCP_ICMP, and @ref TcpPcbAo::take_icmp turns it off for one connection. Without code 4, IPv4 path
+ * MTU discovery has no message to work from, so such a connection needs the probes of RFC 4821. sec 7.7 recommends
+ * keepalives, because a peer that restarts cannot sign a reset.
  *
  * The TCP MD5 option of RFC 2385 is not here. RFC 5925 obsoletes it.
  */

@@ -142,7 +142,7 @@ jobs:
           -DIDEMIP_ENABLE_IP6_IDENT=OFF
           -DIDEMIP_ENABLE_IP4_IDENT_PERMUTE=OFF
           -DIDEMIP_ENABLE_TCP_TS_OFFSET=OFF
-          -DIDEMIP_ENABLE_TCP_AO=OFF
+          -DIDEMIP_ENABLE_TCP_ICMP=OFF -DIDEMIP_ENABLE_TCP_AO=OFF
 
       - name: Build
         run: cmake --build build

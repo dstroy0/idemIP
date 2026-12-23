@@ -671,6 +671,9 @@ void test_a_bad_option_drops_the_segment(void)
     static const uint8_t after_the_end[] = {0u, 29u, 4u, CLIENT_ID, SERVER_ID};
     static const uint8_t after_a_short_one[] = {8u, 1u, 29u, 4u, CLIENT_ID, SERVER_ID};
     static const uint8_t past_the_header[] = {29u, 60u, CLIENT_ID, SERVER_ID};
+    static const uint8_t no_length[] = {29u, 0u, CLIENT_ID, SERVER_ID};
+    static const uint8_t length_of_one[] = {29u, 1u, CLIENT_ID, SERVER_ID};
+    static const uint8_t second_is_bad[] = {29u, 4u, CLIENT_ID, SERVER_ID, 29u, 0u};
     static const struct
     {
         const uint8_t *octets;
@@ -685,7 +688,10 @@ void test_a_bad_option_drops_the_segment(void)
                  {no_option, sizeof no_option, IDEMIP_TCP_AO_DROP_MISSING},
                  {after_the_end, sizeof after_the_end, IDEMIP_TCP_AO_DROP_MISSING},
                  {after_a_short_one, sizeof after_a_short_one, IDEMIP_TCP_AO_DROP_MISSING},
-                 {past_the_header, sizeof past_the_header, IDEMIP_TCP_AO_DROP_MISSING}};
+                 {past_the_header, sizeof past_the_header, IDEMIP_TCP_AO_DROP_OPTION},
+                 {no_length, sizeof no_length, IDEMIP_TCP_AO_DROP_OPTION},
+                 {length_of_one, sizeof length_of_one, IDEMIP_TCP_AO_DROP_OPTION},
+                 {second_is_bad, sizeof second_is_bad, IDEMIP_TCP_AO_DROP_OPTION}};
     for (size_t held = 0u; held < 2u; held++)
     {
         for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
@@ -700,7 +706,10 @@ void test_a_bad_option_drops_the_segment(void)
     (void)at_the_receiver("4.1.3");
     set_options(NULL, 0u);
     g_seg[((size_t)(g_seg[12] >> 4) << 2) - 1u] = IDEMIP_TCP_OPT_AO;
-    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_AO_DROP_MISSING, check());
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_AO_DROP_OPTION, check());
+    // sec 2.2 discards such a segment with no key for its pair too.
+    TcpAo.clear(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_AO_DROP_OPTION, check());
 }
 
 // sec 7.3: a segment with the option and no key for its pair is good by default, and the policy can discard it.

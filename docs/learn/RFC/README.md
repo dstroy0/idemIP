@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-183 documents.
+184 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -128,6 +128,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [5908](rfc5908.txt) | Network Time Protocol (NTP) Server Option for DHCPv6 |
 | [5925](rfc5925.txt) | The TCP Authentication Option |
 | [5926](rfc5926.txt) | Cryptographic Algorithms for the TCP Authentication Option (TCP-AO) |
+| [5927](rfc5927.txt) | ICMP Attacks against TCP |
 | [5942](rfc5942.txt) | IPv6 Subnet Model: The Relationship between Links and Subnet Prefixes |
 | [5952](rfc5952.txt) | A Recommendation for IPv6 Address Text Representation |
 | [5961](rfc5961.txt) | Improving TCP's Robustness to Blind In-Window Attacks |

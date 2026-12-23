@@ -370,8 +370,9 @@ typedef struct
     embed_bool bad;
 } TcpAoFound;
 
-// RFC 5925 sec 2.2: a second option, a length below 4, and an MD5 option beside this one each discard the segment. An
-// option that another one hides behind a bad length is not found, and the segment then has none.
+// RFC 5925 sec 2.2: a second option, a length below 4, a length past the header, and an MD5 option beside this one each
+// discard the segment. An option that another one hides behind a bad length is not found, and the segment then has
+// none.
 static TcpAoFound tcp_ao_scan(const uint8_t *seg)
 {
     TcpAoFound found = {0};
@@ -387,6 +388,8 @@ static TcpAoFound tcp_ao_scan(const uint8_t *seg)
         }
         if (at + 1u >= hdr_len || seg[at + 1u] < IDEMIP_TCP_OPT_LEN_MIN || at + seg[at + 1u] > hdr_len)
         {
+            // sec 2.2: "When the Length value is invalid, TCP MUST discard the segment."
+            found.bad = (embed_bool)(seg[at] == IDEMIP_TCP_OPT_AO);
             break;
         }
         if (seg[at] == IDEMIP_TCP_OPT_AO)
@@ -402,7 +405,7 @@ static TcpAoFound tcp_ao_scan(const uint8_t *seg)
         md5 = (embed_bool)(md5 || seg[at] == IDEMIP_TCP_OPT_MD5);
         at += seg[at + 1u];
     }
-    found.bad = (embed_bool)(found.at != 0u && md5);
+    found.bad = (embed_bool)(found.bad || (found.at != 0u && md5));
     return found;
 }
 
