@@ -95,6 +95,11 @@ static uint8_t *tcp_pcb_mem;
 static uint8_t *tcp_in_mem;
 #define TCP_ISN_MEM_BYTES ((size_t)(IDEMIP_TCP_ISN_BORROW))
 static uint8_t *tcp_isn_mem;
+#if IDEMIP_ENABLE_TCP_AO
+#define TCP_AO_MEM_BYTES ((size_t)(IDEMIP_TCP_AO_BORROW))
+static uint8_t *tcp_ao_mem;
+static uint8_t *tcp_ao_peer_mem;
+#endif
 // The suite seeds the generator of the ISS with this RFC 6528 sec 3 secret. Any value serves.
 static const uint8_t g_isn_key[IDEMIP_TCP_ISN_SECRET_BYTES] = {0x5Au, 0xA5u, 0x3Cu, 0xC3u};
 #endif
@@ -173,6 +178,9 @@ static void bind_all(uint8_t *w)
     io->bind_args.tcp_pcb = tcp_pcb_mem;
     io->bind_args.tcp_in = tcp_in_mem;
     io->bind_args.tcp_isn = tcp_isn_mem;
+#if IDEMIP_ENABLE_TCP_AO
+    io->bind_args.tcp_ao = tcp_ao_mem;
+#endif
 #endif
     Dispatch.bind(w);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
@@ -285,6 +293,10 @@ static void wire_units(void)
     IDEMIP_TCP_ISN_IO(tcp_isn_mem)->seed_args.key_len = sizeof g_isn_key;
     IDEMIP_TCP_ISN_IO(tcp_isn_mem)->seed_args.base = 0u;
     TcpIsn.seed(tcp_isn_mem);
+#if IDEMIP_ENABLE_TCP_AO
+    TcpAo.clear(tcp_ao_mem);
+    TcpAo.clear(tcp_ao_peer_mem);
+#endif
 #endif
 
     Loopif.clear(loopif_mem);
@@ -518,6 +530,10 @@ void setUp(void)
     idemip_test_borrow(&tcp_pcb_mem, TCP_PCB_MEM_BYTES, idemip_owner_tcp_pcb);
     idemip_test_borrow(&tcp_in_mem, TCP_IN_MEM_BYTES, idemip_owner_tcp_in);
     idemip_test_borrow(&tcp_isn_mem, TCP_ISN_MEM_BYTES, idemip_owner_tcp_isn);
+#if IDEMIP_ENABLE_TCP_AO
+    idemip_test_borrow(&tcp_ao_mem, TCP_AO_MEM_BYTES, idemip_owner_tcp_ao);
+    idemip_test_borrow(&tcp_ao_peer_mem, TCP_AO_MEM_BYTES, idemip_owner_tcp_ao);
+#endif
 #endif
     idemip_test_borrow(&phy_mem, PHY_MEM_BYTES, idemip_owner_phy);
     g_rand = DISPATCH_TEST_RAND;
@@ -4708,6 +4724,246 @@ void test_a_segment_for_a_pcb_in_closed_answers_with_a_reset(void)
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(rsts + 1u, ctr(IDEMIP_STAT_TCP_OUT_RSTS),
                                      "a segment to a CLOSED TCB is answered with a reset, and it is counted");
 }
+
+// --- RFC 5925, the TCP Authentication Option ---------------------------------
+
+#if IDEMIP_ENABLE_TCP_AO
+
+#define AO_LOCAL_ID 0x21u
+#define AO_REMOTE_ID 0x42u
+
+// The parameters of the peer, for each segment that it signs.
+static TcpPcbAo g_peer;
+static uint32_t g_peer_irs;
+
+// One key at each end of the pair. The peer's is in a borrow of its own.
+static void ao_keys(void)
+{
+    static const uint8_t secret[] = {'k', 'e', 'y'};
+    static uint8_t local[4];
+    static uint8_t remote[4];
+    idemip_wr32(local, LOCAL_IP4);
+    idemip_wr32(remote, REMOTE_IP4);
+    TcpAoIo *ao = IDEMIP_TCP_AO_IO(tcp_ao_mem);
+    ao->key_args = (TcpAoKeyArgs){.key = secret,
+                                  .key_len = sizeof secret,
+                                  .remote_ip = remote,
+                                  .remote_bits = 32u,
+                                  .ip_version = 4u,
+                                  .send_id = AO_LOCAL_ID,
+                                  .recv_id = AO_REMOTE_ID};
+    TcpAo.add(tcp_ao_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ao->status);
+    ao = IDEMIP_TCP_AO_IO(tcp_ao_peer_mem);
+    ao->key_args = (TcpAoKeyArgs){.key = secret,
+                                  .key_len = sizeof secret,
+                                  .remote_ip = local,
+                                  .remote_bits = 32u,
+                                  .ip_version = 4u,
+                                  .send_id = AO_REMOTE_ID,
+                                  .recv_id = AO_LOCAL_ID};
+    TcpAo.add(tcp_ao_peer_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ao->status);
+    g_peer = (TcpPcbAo){.on = EMBED_TRUE, .send_id = AO_REMOTE_ID, .recv_id = AO_LOCAL_ID};
+    g_peer_irs = 0u;
+}
+
+// A segment of the peer with the option, signed with the ISN 100 that its SYN has.
+static size_t build_ao4(uint32_t seq, uint32_t ack, uint8_t flags, size_t data_len)
+{
+    static uint8_t local[4];
+    static uint8_t remote[4];
+    idemip_wr32(local, LOCAL_IP4);
+    idemip_wr32(remote, REMOTE_IP4);
+    const size_t end = build_tcp4(g_frame, 5000u, 5001u, seq, ack, flags, IDEMIP_TCP_OPT_AO_LEN + data_len);
+    uint8_t *seg = g_frame + end - (IDEMIP_TCP_HDR_LEN + IDEMIP_TCP_OPT_AO_LEN + data_len);
+    idemip_wr16(seg + IDEMIP_TCP_OFF_OFFS_FLAGS,
+                (uint16_t)(((uint16_t)(IDEMIP_TCP_DOFF_MIN + 4u) << IDEMIP_TCP_DOFF_SHIFT) | flags));
+    seg[IDEMIP_TCP_HDR_LEN + IDEMIP_TCP_OPT_OFF_KIND] = (uint8_t)IDEMIP_TCP_OPT_AO;
+    seg[IDEMIP_TCP_HDR_LEN + IDEMIP_TCP_OPT_OFF_LEN] = (uint8_t)IDEMIP_TCP_OPT_AO_LEN;
+    TcpAoIo *ao = IDEMIP_TCP_AO_IO(tcp_ao_peer_mem);
+    ao->seg_args = (TcpAoSegArgs){.seg = seg,
+                                  .state = &g_peer,
+                                  .local_ip = remote,
+                                  .remote_ip = local,
+                                  .len = IDEMIP_TCP_HDR_LEN + IDEMIP_TCP_OPT_AO_LEN + data_len,
+                                  .iss = 100u,
+                                  .irs = g_peer_irs,
+                                  .ip_version = 4u};
+    TcpAo.sign(tcp_ao_peer_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ao->status);
+    return end;
+}
+
+// The segment in g_frame is dropped with nothing sent, and the TCB stays as it was.
+static void expect_an_ao_drop(size_t end)
+{
+    const uint32_t errs = ctr(IDEMIP_STAT_TCP_IN_ERRS);
+    const uint32_t rsts = ctr(IDEMIP_STAT_TCP_OUT_RSTS);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_TCP_AO, IDEMIP_DISPATCH_IO(work_a)->drop);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_TCP,
+                                     "sec 7.5 has the segment discarded silently");
+    TEST_ASSERT_EQUAL_UINT32(errs + 1u, ctr(IDEMIP_STAT_TCP_IN_ERRS));
+    TEST_ASSERT_EQUAL_UINT32(rsts, ctr(IDEMIP_STAT_TCP_OUT_RSTS));
+}
+
+static void ao_load(uint16_t pcb)
+{
+    IDEMIP_TCP_PCB_IO(tcp_pcb_mem)->pcb_args.index = pcb;
+    TcpPcb.load(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TCP_PCB_IO(tcp_pcb_mem)->status);
+}
+
+// A passive OPEN with a key: the SYN, the ACK and the data each have a MAC, and the TCB holds the parameters. A reset
+// or data without a MAC does nothing, which is what the option is for.
+void test_a_connection_with_the_option_takes_signed_segments_alone(void)
+{
+    const TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
+    ao_keys();
+    listen_on(5001u);
+    input(work_a, build_ao4(100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, io->pcb_kind);
+    TEST_ASSERT_FALSE_MESSAGE(io->reply_ao.on, "the TCB has the parameters of its SYN,ACK");
+    const uint16_t pcb = io->pcb;
+    ao_load(pcb);
+    TEST_ASSERT_TRUE(tp->ctl.ao.on);
+    TEST_ASSERT_EQUAL_UINT8(AO_LOCAL_ID, tp->ctl.ao.send_id);
+    TEST_ASSERT_EQUAL_UINT8(AO_REMOTE_ID, tp->ctl.ao.recv_id);
+    TEST_ASSERT_EQUAL_UINT32(100u, tp->ctl.ao.rcv_seq);
+    g_peer_irs = tp->vars.iss;
+
+    expect_an_ao_drop(build_tcp4(g_frame, 5000u, 5001u, 101u, g_peer_irs + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u));
+    ao_load(pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_RECEIVED, tp->state);
+    input(work_a, build_ao4(101u, g_peer_irs + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
+    ao_load(pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, tp->state);
+
+    expect_an_ao_drop(build_tcp4(g_frame, 5000u, 5001u, 101u, 0u, (uint8_t)IDEMIP_TCP_RST, 0u));
+    expect_an_ao_drop(build_tcp4(g_frame, 5000u, 5001u, 101u, g_peer_irs + 1u, (uint8_t)IDEMIP_TCP_ACK, 4u));
+    ao_load(pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, tp->state);
+    TEST_ASSERT_EQUAL_UINT32(101u, tp->vars.rcv_nxt);
+
+    input(work_a, build_ao4(101u, g_peer_irs + 1u, (uint8_t)IDEMIP_TCP_ACK, 4u), 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
+    TEST_ASSERT_EQUAL_UINT16(4u, io->text_len);
+    TEST_ASSERT_EQUAL_HEX8(0x5Au, g_frame[io->text_off]);
+    input(work_a, build_ao4(105u, 0u, (uint8_t)IDEMIP_TCP_RST, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, io->drop);
+    TEST_ASSERT_TRUE_MESSAGE((io->tcp_act & IDEMIP_TCP_IN_ACT_RESET) != 0u, "a signed reset did not reset");
+}
+
+// sec 7.5: "TCP-AO checks MUST be performed for all incoming SYNs to avoid accepting SYNs lacking TCP-AO where
+// required."
+void test_a_syn_without_the_option_a_key_asks_for_is_dropped(void)
+{
+    ao_keys();
+    listen_on(5001u);
+    const uint32_t opens = ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS);
+    expect_an_ao_drop(build_tcp4(g_frame, 5000u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u));
+    TEST_ASSERT_EQUAL_UINT32(opens, ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS));
+}
+
+// A SYN,ACK with a SYN cookie has no TCB for its parameters, so the dispatch gives them. The ACK opens the TCB with
+// them.
+void test_a_cookie_keeps_the_option_of_its_connection(void)
+{
+    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
+    ao_keys();
+    listen_on(5001u);
+    fill_the_table();
+    input(work_a, build_ao4(100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
+    g_peer_irs = expect_a_cookie(ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS), ctr(IDEMIP_STAT_TCP_OUT_RSTS));
+    TEST_ASSERT_TRUE(io->reply_ao.on);
+    TEST_ASSERT_EQUAL_UINT8(AO_LOCAL_ID, io->reply_ao.send_id);
+    TEST_ASSERT_EQUAL_UINT8(AO_REMOTE_ID, io->reply_ao.recv_id);
+
+    tp->pcb_args.index = 0u;
+    TcpPcb.close(tcp_pcb_mem);
+    input(work_a, build_ao4(101u, g_peer_irs + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, io->pcb_kind);
+    TEST_ASSERT_FALSE(io->reply_ao.on);
+    ao_load(io->pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, tp->state);
+    TEST_ASSERT_TRUE(tp->ctl.ao.on);
+    TEST_ASSERT_EQUAL_UINT32(g_peer_irs, tp->ctl.ao.snd_seq);
+    TEST_ASSERT_EQUAL_UINT32(101u, tp->ctl.ao.rcv_seq);
+}
+
+// sec 5.2: "If the ISN pair is not known, e.g., when sending a reset (RST) after a reboot, the segment should be sent
+// without authentication". No socket is on the port, so the host has no ISN for the pair.
+void test_a_reset_with_no_connection_goes_without_the_option(void)
+{
+    const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
+    ao_keys();
+    input(work_a, build_ao4(100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_TRUE((io->tcp_act & IDEMIP_TCP_IN_ACT_RST) != 0u);
+    TEST_ASSERT_FALSE(io->reply_ao.on);
+}
+
+// An active OPEN: the SYN,ACK brings the ISN of the peer, and its MAC has both.
+void test_an_active_open_with_the_option_takes_a_signed_syn_ack(void)
+{
+    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    ao_keys();
+    const uint16_t pcb = active_open(5001u, 5000u);
+    to_syn_sent(pcb);
+    ao_load(pcb);
+    TcpAoIo *ao = IDEMIP_TCP_AO_IO(tcp_ao_mem);
+    ao->conn_args = (TcpAoConnArgs){.state = &tp->ctl.ao,
+                                    .local_ip = tp->info.local_ip,
+                                    .remote_ip = tp->info.remote_ip,
+                                    .local_port = 5001u,
+                                    .remote_port = 5000u,
+                                    .ip_version = 4u};
+    TcpAo.open(tcp_ao_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ao->status);
+    TEST_ASSERT_TRUE(tp->ctl.ao.on);
+    tp->vars.iss = 700u;
+    tp->vars.snd_una = 700u;
+    tp->vars.snd_nxt = 701u;
+    tp->pcb_args.index = pcb;
+    TcpPcb.store(tcp_pcb_mem);
+    g_peer_irs = 700u;
+
+    const uint8_t flags = (uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK);
+    expect_an_ao_drop(build_tcp4(g_frame, 5000u, 5001u, 100u, 701u, flags, 0u));
+    input(work_a, build_ao4(100u, 701u, flags, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
+    ao_load(pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, tp->state);
+    TEST_ASSERT_EQUAL_UINT32(100u, tp->ctl.ao.rcv_seq);
+}
+
+// Without the keys no segment is checked. A connection that has the option then gets nothing, signed or not.
+void test_without_the_keys_a_connection_with_the_option_takes_nothing(void)
+{
+    ao_keys();
+    listen_on(5001u);
+    input(work_a, build_ao4(100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u), 0u, IDEMIP_DISPATCH_DESC_NONE);
+    const uint16_t pcb = IDEMIP_DISPATCH_IO(work_a)->pcb;
+    ao_load(pcb);
+    g_peer_irs = IDEMIP_TCP_PCB_IO(tcp_pcb_mem)->vars.iss;
+    IDEMIP_DISPATCH_IO(work_a)->bind_args.tcp_ao = NULL;
+    Dispatch.bind(work_a);
+    expect_an_ao_drop(build_ao4(101u, g_peer_irs + 1u, (uint8_t)IDEMIP_TCP_ACK, 0u));
+
+    // A SYN from another port starts a connection without the option, and the rest of it comes without a check.
+    size_t end = build_tcp4(g_frame, 5002u, 5001u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
+    ao_load(IDEMIP_DISPATCH_IO(work_a)->pcb);
+    TEST_ASSERT_FALSE(IDEMIP_TCP_PCB_IO(tcp_pcb_mem)->ctl.ao.on);
+    end = build_tcp4(g_frame, 5002u, 5001u, 101u, IDEMIP_TCP_PCB_IO(tcp_pcb_mem)->vars.iss + 1u,
+                     (uint8_t)IDEMIP_TCP_ACK, 0u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->tcp_act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u);
+}
+
+#endif // IDEMIP_ENABLE_TCP_AO
 
 // JOIN 3, RFC 9293 sec 3.10.7.4 (MUST-58): the acknowledgment a segment earns is recorded rather than
 // reported, so a batch of segments does not put one acknowledgment each on the wire. The first segment

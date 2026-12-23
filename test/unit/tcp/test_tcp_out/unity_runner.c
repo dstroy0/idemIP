@@ -228,6 +228,10 @@ extern void test_a_segment_without_a_syn_carries_no_fast_open_option(void);
 extern void test_a_build_refuses_a_fast_open_cookie_that_sec_4_1_1_does_not_allow(void);
 extern void test_a_fast_open_cookie_past_the_option_space_is_refused(void);
 #endif
+#if (IDEMIP_ENABLE_TCP_AO)
+extern void test_a_build_leaves_room_for_the_authentication_option(void);
+extern void test_the_authentication_option_leaves_room_for_one_sack_block(void);
+#endif
 
 
 /*=======Mock Management=====*/
@@ -502,6 +506,10 @@ int main(void)
   run_test(test_a_segment_without_a_syn_carries_no_fast_open_option, "test_a_segment_without_a_syn_carries_no_fast_open_option", 4976);
   run_test(test_a_build_refuses_a_fast_open_cookie_that_sec_4_1_1_does_not_allow, "test_a_build_refuses_a_fast_open_cookie_that_sec_4_1_1_does_not_allow", 4991);
   run_test(test_a_fast_open_cookie_past_the_option_space_is_refused, "test_a_fast_open_cookie_past_the_option_space_is_refused", 5020);
+#endif
+#if (IDEMIP_ENABLE_TCP_AO)
+  run_test(test_a_build_leaves_room_for_the_authentication_option, "test_a_build_leaves_room_for_the_authentication_option", 5043);
+  run_test(test_the_authentication_option_leaves_room_for_one_sack_block, "test_the_authentication_option_leaves_room_for_one_sack_block", 5070);
 #endif
 
   return UNITY_END();

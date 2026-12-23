@@ -5033,3 +5033,51 @@ void test_a_fast_open_cookie_past_the_option_space_is_refused(void)
 }
 
 #endif // IDEMIP_ENABLE_TCP_FASTOPEN
+
+// --- RFC 5925 ----------------------------------------------------------------
+
+#if IDEMIP_ENABLE_TCP_AO
+
+// sec 2.2: kind 29, the Length, the two IDs and the MAC. A build leaves the last three at zero for TcpAo.sign, and it
+// puts the option last. sec 7.6 has the option with the four of a SYN, which take all of the 40 octets.
+void test_a_build_leaves_room_for_the_authentication_option(void)
+{
+    static const uint8_t zeros[IDEMIP_TCP_OPT_AO_LEN - 2u] = {0u};
+    aim_build(work_a, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
+    IO(work_a)->build_args.opts = (uint16_t)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_SACK_PERM |
+                                             IDEMIP_TCP_OUT_OPT_WS | IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_AO);
+    IO(work_a)->build_args.mss = 1460u;
+    for (size_t i = 0u; i < 60u; i++)
+    {
+        g_buf[i] = 0xEEu;
+    }
+    TcpOut.build(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_HDR_LEN + 40u, IO(work_a)->res.hdr_len);
+    const size_t at = IDEMIP_TCP_HDR_LEN + 22u;
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_OPT_AO, g_buf[at]);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_OPT_AO_LEN, g_buf[at + 1u]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(zeros, g_buf + at + 2u, sizeof zeros);
+
+    aim_build(work_a, 100u, 300u, (uint8_t)IDEMIP_TCP_ACK, 0u, NULL);
+    IO(work_a)->build_args.opts = (uint16_t)IDEMIP_TCP_OUT_OPT_AO;
+    TcpOut.build(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_HDR_LEN + 16u, IO(work_a)->res.hdr_len);
+}
+
+// sec 7.6: with the timestamps and this option, 14 octets are left, which hold one SACK block and not two.
+void test_the_authentication_option_leaves_room_for_one_sack_block(void)
+{
+    for (uint8_t blocks = 1u; blocks < 3u; blocks++)
+    {
+        aim_build(work_a, 100u, 300u, (uint8_t)IDEMIP_TCP_ACK, 0u, NULL);
+        IO(work_a)->build_args.opts =
+            (uint16_t)(IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_SACK | IDEMIP_TCP_OUT_OPT_AO);
+        IO(work_a)->build_args.sack_blocks = blocks;
+        TcpOut.build(work_a);
+        TEST_ASSERT_EQUAL_INT((blocks == 1u) ? IDEMIP_OK : IDEMIP_ERR, IO(work_a)->status);
+    }
+}
+
+#endif // IDEMIP_ENABLE_TCP_AO

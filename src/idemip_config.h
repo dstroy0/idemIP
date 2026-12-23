@@ -1262,6 +1262,26 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #define IDEMIP_ENABLE_TCP_TS_OFFSET 1
 #endif
 
+/**
+ * @brief The TCP Authentication Option of RFC 5925, TcpAo: 1 on, 0 off.
+ *
+ * No connection has the option until the application adds a key for it. With 0, no segment has the option, and a check
+ * has each segment as one without it.
+ */
+#ifndef IDEMIP_ENABLE_TCP_AO
+#define IDEMIP_ENABLE_TCP_AO 1
+#endif
+
+/** @brief The Master Key Tuples of RFC 5925 sec 3.1 that TcpAo holds. A rollover of a key has two of them at once. */
+#ifndef IDEMIP_TCP_AO_KEYS
+#define IDEMIP_TCP_AO_KEYS 4u
+#endif
+
+/** @brief The octets of the longest master key. RFC 5926 sec 3.1 has a key of any length. */
+#ifndef IDEMIP_TCP_AO_KEY_MAX
+#define IDEMIP_TCP_AO_KEY_MAX 80u
+#endif
+
 /** @brief The window RFC 5961 sec 7 counts those challenge ACKs in, in milliseconds. */
 #ifndef IDEMIP_TCP_CHALLENGE_WINDOW_MS
 #define IDEMIP_TCP_CHALLENGE_WINDOW_MS 5000u
@@ -2606,8 +2626,10 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 #define IDEMIP_TCP_FASTOPEN_PCB_BYTES (72u * IDEMIP_ENABLE_TCP_FASTOPEN)
 #define IDEMIP_TCP_FASTOPEN_IN_BYTES (16u * IDEMIP_ENABLE_TCP_FASTOPEN)
 #define IDEMIP_TCP_FASTOPEN_OUT_BYTES (8u * IDEMIP_ENABLE_TCP_FASTOPEN)
+// The RFC 5925 parameters of a connection, which each of the three blocks has with the rest of a TCB.
+#define IDEMIP_TCP_AO_CTL_BYTES (24u * IDEMIP_ENABLE_TCP_AO)
 #ifndef IDEMIP_TCP_PCB_CTX_BYTES
-#define IDEMIP_TCP_PCB_CTX_BYTES (528u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_PCB_BYTES)
+#define IDEMIP_TCP_PCB_CTX_BYTES (528u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_PCB_BYTES + IDEMIP_TCP_AO_CTL_BYTES)
 #endif
 #define IDEMIP_TCP_PCB_BORROW                                                                                          \
     (IDEMIP_TCP_PCB_CTX_BYTES + (IDEMIP_TCP_PCBS << IDEMIP_TCP_PCB_ENTRY_SHIFT) +                                      \
@@ -2622,7 +2644,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // a load fills and a store takes back, and what the call reports: 408 octets on a target with
 // 8-octet pointers. The context behind it is the mark clear leaves, 4 more.
 #ifndef IDEMIP_TCP_IN_CTX_BYTES
-#define IDEMIP_TCP_IN_CTX_BYTES (416u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_IN_BYTES)
+#define IDEMIP_TCP_IN_CTX_BYTES (416u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_IN_BYTES + IDEMIP_TCP_AO_CTL_BYTES)
 #endif
 #define IDEMIP_TCP_IN_BORROW (IDEMIP_TCP_IN_CTX_BYTES)
 
@@ -2633,7 +2655,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // control state, and what the call reports: 488 octets on a target with 8-octet pointers. The context
 // behind it is the mark clear leaves.
 #ifndef IDEMIP_TCP_OUT_CTX_BYTES
-#define IDEMIP_TCP_OUT_CTX_BYTES (496u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_OUT_BYTES)
+#define IDEMIP_TCP_OUT_CTX_BYTES (496u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_OUT_BYTES + IDEMIP_TCP_AO_CTL_BYTES)
 #endif
 #define IDEMIP_TCP_OUT_BORROW (IDEMIP_TCP_OUT_CTX_BYTES)
 
@@ -2647,6 +2669,18 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 #define IDEMIP_TCP_ISN_CTX_BYTES 128u
 #endif
 #define IDEMIP_TCP_ISN_BORROW (IDEMIP_TCP_ISN_CTX_BYTES + IDEMIP_TCP_ISN_BLOCK_BYTES + IDEMIP_TCP_ISN_HASH_BYTES)
+
+// --- tcp_ao: RFC 5925 ----------------------------------------------------------------------------
+// The first region has the operand block of tcp_ao.h, the counts and the keys, each with its addresses, ports and IDs
+// in 48 octets past the key. The hash region is the working set of SHA-1 or of AES-128, and the block is the KDF input
+// of RFC 5926 sec 3.1.1 with the traffic key behind it.
+#ifndef IDEMIP_TCP_AO_CTX_BYTES
+#define IDEMIP_TCP_AO_CTX_BYTES                                                                                        \
+    IDEMIP_ROUND_UP(256u + (IDEMIP_ENABLE_TCP_AO * IDEMIP_TCP_AO_KEYS * (IDEMIP_TCP_AO_KEY_MAX + 48u)), IDEMIP_ALIGN)
+#endif
+#define IDEMIP_TCP_AO_HASH_BYTES (256u * IDEMIP_ENABLE_TCP_AO)
+#define IDEMIP_TCP_AO_BLOCK_BYTES (80u * IDEMIP_ENABLE_TCP_AO)
+#define IDEMIP_TCP_AO_BORROW (IDEMIP_TCP_AO_CTX_BYTES + IDEMIP_TCP_AO_HASH_BYTES + IDEMIP_TCP_AO_BLOCK_BYTES)
 
 // --- dhcp4: RFC 2131, PER INTERFACE --------------------------------------------------------------
 // One lease machine per interface: the sec 4.4 state, the 'xid' sec 4.1 matches replies on, the
@@ -2767,9 +2801,9 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 // The region ahead of the two tables carries the operand block as well as the context: the block is
 // the sixteen borrows a bind takes, one interface's row, one frame's operands and one connection's,
 // with what the call reports, and the context behind it holds the same sixteen addresses copied out
-// of the block.
+// of the block. IDEMIP_ENABLE_TCP_AO adds its borrow to both, and the parameters of a reply with no TCB.
 #ifndef IDEMIP_DISPATCH_CTX_BYTES
-#define IDEMIP_DISPATCH_CTX_BYTES 512u
+#define IDEMIP_DISPATCH_CTX_BYTES (512u + (48u * IDEMIP_ENABLE_TCP_AO))
 #endif
 #define IDEMIP_DISPATCH_BORROW                                                                                         \
     (IDEMIP_DISPATCH_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_DISPATCH_IF_ENTRY_SHIFT) +                              \
@@ -2966,11 +3000,11 @@ EMBED_STATIC_ASSERT((1u << IDEMIP_PMTU6_ENTRY_SHIFT) >= IDEMIP_ALIGN,
      IDEMIP_IP4_FORWARD_BORROW + IDEMIP_IP6_FORWARD_BORROW + IDEMIP_IP4_REASS_BORROW + IDEMIP_IGMP_BORROW +            \
      IDEMIP_IP6_REASS_BORROW + IDEMIP_MLD6_BORROW + IDEMIP_ICMP_IN_BORROW + IDEMIP_ICMP6_IN_BORROW +                   \
      IDEMIP_RAW_PCB_BORROW + IDEMIP_UDP_PCB_BORROW + IDEMIP_TCP_PCB_BORROW + IDEMIP_TCP_IN_BORROW +                    \
-     IDEMIP_UDPLITE_BORROW + IDEMIP_TCP_OUT_BORROW + IDEMIP_TCP_ISN_BORROW + IDEMIP_IP4_FRAG_BORROW +                  \
-     IDEMIP_IP4_IDENT_BORROW + IDEMIP_IP6_FRAG_BORROW + IDEMIP_IP4_ADDR_BORROW + IDEMIP_IP6_ADDR_BORROW +              \
-     IDEMIP_IP6_SELECT_BORROW + IDEMIP_PMTU4_BORROW + IDEMIP_VLAN_BORROW + IDEMIP_ETHIP6_BORROW + IDEMIP_DNS_BORROW +  \
-     IDEMIP_TIMEOUTS_BORROW + IDEMIP_TICK_BORROW + IDEMIP_DISPATCH_BORROW + IDEMIP_STATS_BORROW + IDEMIP_IID_BORROW +  \
-     IDEMIP_FLOW6_BORROW + IDEMIP_IP6_IDENT_BORROW)
+     IDEMIP_UDPLITE_BORROW + IDEMIP_TCP_OUT_BORROW + IDEMIP_TCP_ISN_BORROW + IDEMIP_TCP_AO_BORROW +                    \
+     IDEMIP_IP4_FRAG_BORROW + IDEMIP_IP4_IDENT_BORROW + IDEMIP_IP6_FRAG_BORROW + IDEMIP_IP4_ADDR_BORROW +              \
+     IDEMIP_IP6_ADDR_BORROW + IDEMIP_IP6_SELECT_BORROW + IDEMIP_PMTU4_BORROW + IDEMIP_VLAN_BORROW +                    \
+     IDEMIP_ETHIP6_BORROW + IDEMIP_DNS_BORROW + IDEMIP_TIMEOUTS_BORROW + IDEMIP_TICK_BORROW + IDEMIP_DISPATCH_BORROW + \
+     IDEMIP_STATS_BORROW + IDEMIP_IID_BORROW + IDEMIP_FLOW6_BORROW + IDEMIP_IP6_IDENT_BORROW)
 
 /**
  * @brief Every octet of .bss a full build takes, so the footprint is one number a reader can see.
@@ -3032,10 +3066,11 @@ EMBED_STATIC_ASSERT(
       IDEMIP_IP4_ROUTE_CTX_BYTES | IDEMIP_IP4_REASS_CTX_BYTES | IDEMIP_ACD_CTX_BYTES | IDEMIP_AUTOIP_CTX_BYTES |
       IDEMIP_IGMP_CTX_BYTES | IDEMIP_IP6_REASS_CTX_BYTES | IDEMIP_ND6_CTX_BYTES | IDEMIP_MLD6_CTX_BYTES |
       IDEMIP_RAW_PCB_CTX_BYTES | IDEMIP_UDP_PCB_CTX_BYTES | IDEMIP_UDPLITE_CTX_BYTES | IDEMIP_TCP_PCB_CTX_BYTES |
-      IDEMIP_TCP_IN_CTX_BYTES | IDEMIP_TCP_OUT_CTX_BYTES | IDEMIP_TCP_ISN_CTX_BYTES | IDEMIP_DHCP4_CTX_BYTES |
-      IDEMIP_DHCP6_CTX_BYTES | IDEMIP_DNS_CTX_BYTES | IDEMIP_TIMEOUTS_CTX_BYTES | IDEMIP_TICK_CTX_BYTES |
-      IDEMIP_DISPATCH_CTX_BYTES | IDEMIP_STATS_CTX_BYTES | IDEMIP_IID_CTX_BYTES | IDEMIP_IID_BLOCK_BYTES |
-      IDEMIP_FLOW6_CTX_BYTES | IDEMIP_FLOW6_BLOCK_BYTES | IDEMIP_IP4_IDENT_CTX_BYTES | IDEMIP_IP6_IDENT_CTX_BYTES) &
+      IDEMIP_TCP_IN_CTX_BYTES | IDEMIP_TCP_OUT_CTX_BYTES | IDEMIP_TCP_ISN_CTX_BYTES | IDEMIP_TCP_AO_CTX_BYTES |
+      IDEMIP_DHCP4_CTX_BYTES | IDEMIP_DHCP6_CTX_BYTES | IDEMIP_DNS_CTX_BYTES | IDEMIP_TIMEOUTS_CTX_BYTES |
+      IDEMIP_TICK_CTX_BYTES | IDEMIP_DISPATCH_CTX_BYTES | IDEMIP_STATS_CTX_BYTES | IDEMIP_IID_CTX_BYTES |
+      IDEMIP_IID_BLOCK_BYTES | IDEMIP_FLOW6_CTX_BYTES | IDEMIP_FLOW6_BLOCK_BYTES | IDEMIP_IP4_IDENT_CTX_BYTES |
+      IDEMIP_IP6_IDENT_CTX_BYTES) &
      (IDEMIP_ALIGN - 1u)) == 0u,
     "every IDEMIP_*_CTX_BYTES must be a multiple of IDEMIP_ALIGN: a table starts at the end of its context");
 

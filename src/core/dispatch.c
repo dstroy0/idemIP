@@ -75,6 +75,9 @@ typedef struct
     uint8_t *tcp_pcb;
     uint8_t *tcp_in;
     uint8_t *tcp_isn;
+#if IDEMIP_ENABLE_TCP_AO
+    uint8_t *tcp_ao;
+#endif
     uint16_t hold_desc; ///< the descriptor a re-delivery reported, unpinned on the call after
     uint8_t hold_netif;
     uint8_t ack_cursor;
@@ -777,6 +780,40 @@ static void d_tcp_reply(uint8_t *work, uint16_t pcb)
     }
 }
 
+#if IDEMIP_ENABLE_TCP_AO
+
+// RFC 5925 sec 7.5: "TCP-AO MUST be the first TCP option processed on incoming segments", so this runs behind the
+// checksum and ahead of each state. A held segment has its parameters in the TCB that tcp_pcb loaded, and one with no
+// TCB gets new ones. @return false for a segment to discard.
+static embed_bool d_tcp_ao_check(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_ip, uint8_t ip_version,
+                                 embed_bool held)
+{
+    DispatchCtx *ctx = D_CTX(work);
+    DispatchIo *io = D_IO(work);
+    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(ctx->tcp_pcb);
+    if (ctx->tcp_ao == NULL)
+    {
+        // A connection with the option cannot go on without its keys.
+        return (embed_bool)(!held || !tp->ctl.ao.on);
+    }
+    TcpAoIo *const ao = IDEMIP_TCP_AO_IO(ctx->tcp_ao);
+    // Explicit cast drops the const. A check reads the segment and does not write in it.
+    ao->seg_args.seg = (uint8_t *)(uintptr_t)(io->input_args.frame + io->payload_off);
+    ao->seg_args.len = io->payload_len;
+    ao->seg_args.local_ip = local_ip;
+    ao->seg_args.remote_ip = remote_ip;
+    ao->seg_args.ip_version = ip_version;
+    ao->seg_args.held = held;
+    ao->seg_args.irs_known = (embed_bool)(held && tp->state != IDEMIP_TCP_STATE_SYN_SENT);
+    ao->seg_args.iss = held ? tp->vars.iss : 0u;
+    ao->seg_args.irs = held ? tp->vars.irs : 0u;
+    ao->seg_args.state = held ? &tp->ctl.ao : &io->reply_ao;
+    TcpAo.check(ctx->tcp_ao);
+    return (embed_bool)(ao->status == IDEMIP_OK);
+}
+
+#endif // IDEMIP_ENABLE_TCP_AO
+
 // --- RFC 4987 sec 3.6 SYN cookies ---------------------------------------------------------------------------------
 
 // RFC 4987 sec 3.4, "Recycling the Oldest Half-Open TCB". A passive TCB in SYN-RECEIVED goes: one of @p listener, or
@@ -863,6 +900,9 @@ static void d_tcp_cookie_reply(uint8_t *work, const uint8_t *seg, const uint8_t 
     io->reply.flags = (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK);
     io->tcp_act = IDEMIP_TCP_IN_ACT_ACK;
     io->act |= IDEMIP_DISPATCH_ACT_TCP;
+#if IDEMIP_ENABLE_TCP_AO
+    io->reply_ao = ti->ctl.ao;
+#endif
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     // The SYN leaves no state, so it takes no data, and the SYN,ACK carries no Fast Open option.
     io->fastopen_len = 0u;
@@ -883,12 +923,13 @@ typedef enum
 // enters ESTABLISHED. With no free TCB, the TCB of the oldest half-open connection goes (RFC 4987 sec 3.4). The ACK of
 // a complete handshake is proof of a peer, and a half-open TCB is not.
 static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_ip, uint8_t ip_version,
-                                 uint16_t listener, uint32_t listen_wnd, uint16_t *opened)
+                                 uint16_t listener, uint32_t listen_wnd, const TcpPcbAo *ao, uint16_t *opened)
 {
     DispatchCtx *ctx = D_CTX(work);
     const uint8_t *const seg = D_IO(work)->input_args.frame + D_IO(work)->payload_off;
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(ctx->tcp_pcb);
     TcpInIo *ti = IDEMIP_TCP_IN_IO(ctx->tcp_in);
+    (void)ao; // read with IDEMIP_ENABLE_TCP_AO alone
     if (ctx->tcp_isn == NULL ||
         (ti->seg.flags & (IDEMIP_TCP_ACK | IDEMIP_TCP_SYN | IDEMIP_TCP_RST)) != (uint16_t)IDEMIP_TCP_ACK)
     {
@@ -962,6 +1003,9 @@ static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *local_ip, const u
     // SND.UNA to ISS." The SYN had the sequence number IRS, and so this segment has IRS + 1.
     ti->vars = (IdemIpTcpVars){0};
     ti->ctl = (TcpPcbCtl){0};
+#if IDEMIP_ENABLE_TCP_AO
+    ti->ctl.ao = *ao;
+#endif
     ti->ctl.r2 = r2;
     ti->ctl.r2_syn = r2_syn;
     ti->ctl.delack_ms = delack_ms;
@@ -1176,6 +1220,22 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         return;
     }
 
+    // The RFC 5925 parameters of a connection that this segment starts.
+    TcpPcbAo ao = {0};
+#if IDEMIP_ENABLE_TCP_AO
+    io->reply_ao = ao;
+    if (!d_tcp_ao_check(work, local_ip, remote_ip, ip_version, (embed_bool)(pcb != IDEMIP_TCP_PCB_NONE)))
+    {
+        io->reply_ao = ao;
+        d_drop(work, IDEMIP_DISPATCH_DROP_TCP_AO, IDEMIP_STAT_IF_IN_DISCARDS);
+        d_bump(work, IDEMIP_STAT_TCP_IN_ERRS);
+        return;
+    }
+    // A reset with no TCB goes without the option, because sec 5.2 needs an ISN pair and there is none.
+    ao = io->reply_ao;
+    io->reply_ao = (TcpPcbAo){0};
+#endif
+
     if (pcb == IDEMIP_TCP_PCB_NONE && listener == IDEMIP_TCP_PCB_NONE)
     {
         // RFC 9293 sec 3.10.7.1 CLOSED STATE: "If the state is CLOSED (i.e., TCB does not exist)".
@@ -1199,7 +1259,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     }
 
     if (pcb == IDEMIP_TCP_PCB_NONE &&
-        d_tcp_cookie_open(work, local_ip, remote_ip, ip_version, listener, listen_wnd, &pcb) == D_COOKIE_DROP)
+        d_tcp_cookie_open(work, local_ip, remote_ip, ip_version, listener, listen_wnd, &ao, &pcb) == D_COOKIE_DROP)
     {
         // The handshake is complete, and no TCB can hold it now. No reset goes: the peer sends again, and a TCB can be
         // free then.
@@ -1241,6 +1301,9 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         }
         ti->vars = (IdemIpTcpVars){0};
         ti->ctl = (TcpPcbCtl){0};
+#if IDEMIP_ENABLE_TCP_AO
+        ti->ctl.ao = ao;
+#endif
         // RFC 3168 sec 6.1.1: the passive OPEN says whether this connection answers an ECN-setup SYN
         // with an ECN-setup SYN-ACK.
         if (listen_ecn)
@@ -2720,6 +2783,9 @@ void idemip_dispatch_bind(uint8_t *work)
     ctx->tcp_pcb = b->tcp_pcb;
     ctx->tcp_in = b->tcp_in;
     ctx->tcp_isn = b->tcp_isn;
+#if IDEMIP_ENABLE_TCP_AO
+    ctx->tcp_ao = b->tcp_ao;
+#endif
 #endif
     io->status = IDEMIP_OK;
 }

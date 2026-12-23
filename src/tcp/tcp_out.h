@@ -36,6 +36,9 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_TCP_OUT_OPT_SACK_PERM (1u << 3) ///< kind 4, RFC 2018 sec 2, SYN segments only
 #define IDEMIP_TCP_OUT_OPT_SACK (1u << 4)      ///< kind 5, RFC 2018 sec 3
 #define IDEMIP_TCP_OUT_OPT_FASTOPEN (1u << 5)  ///< kind 34, RFC 7413 sec 4.1.1, SYN segments only
+/** Kind 29, RFC 5925 sec 2.2, with zeros for the IDs and the MAC. TcpAo.sign fills it, then the checksum. It has 16 of
+ * the 40 octets of options, so a segment with the timestamps has room for one SACK block (sec 7.6). */
+#define IDEMIP_TCP_OUT_OPT_AO (1u << 6)
 
 /**
  * @brief What a build takes: one segment, and the buffer to write it into.

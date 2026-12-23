@@ -187,6 +187,20 @@
 #define IDEMIP_TCP_FASTOPEN_COOKIE_MIN 4u  ///< "The minimum cookie size is 4 bytes."
 #define IDEMIP_TCP_FASTOPEN_COOKIE_MAX 16u ///< the 16 bytes of a Length of 18
 
+// ---------------------------------------------------------------------------
+// The TCP Authentication Option (RFC 5925 sec 2.2)
+// ---------------------------------------------------------------------------
+// Kind 29, the Length, the KeyID, the RNextKeyID, then the MAC. Each MAC of RFC 5926 has 96 bits, so the option has 16
+// octets. Kind 19 is the MD5 option of RFC 2385, which must not be in a segment with this one.
+
+#define IDEMIP_TCP_OPT_MD5 19u           ///< the MD5 Signature Option, which RFC 5925 obsoletes
+#define IDEMIP_TCP_OPT_AO 29u            ///< the TCP Authentication Option
+#define IDEMIP_TCP_OPT_AO_LEN 16u        ///< the four octets below the MAC, and the MAC
+#define IDEMIP_TCP_OPT_AO_OFF_KEY_ID 2u  ///< KeyID, the SendID of the sender's key
+#define IDEMIP_TCP_OPT_AO_OFF_NEXT_ID 3u ///< RNextKeyID, the key that the sender is ready to receive with
+#define IDEMIP_TCP_OPT_AO_OFF_MAC 4u     ///< the MAC, and the shortest Length that is valid
+#define IDEMIP_TCP_OPT_AO_MAC_LEN 12u    ///< the 96 bits of RFC 5926 sec 3.2
+
 /**
  * @brief IANA Assigned Internet Protocol Numbers: TCP is 6.
  *

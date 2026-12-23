@@ -52,6 +52,7 @@
     macro_(idemip_owner_tcp_in, "idemip.tcp_in") \
     macro_(idemip_owner_tcp_out, "idemip.tcp_out") \
     macro_(idemip_owner_tcp_isn, "idemip.tcp_isn") \
+    macro_(idemip_owner_tcp_ao, "idemip.tcp_ao") \
     macro_(idemip_owner_ip4_addr, "idemip.ip4_addr") \
     macro_(idemip_owner_ip6_addr, "idemip.ip6_addr") \
     macro_(idemip_owner_ip6_select, "idemip.ip6_select") \

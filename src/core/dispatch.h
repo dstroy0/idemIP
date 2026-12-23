@@ -52,6 +52,7 @@
 #endif
 
 #if IDEMIP_ENABLE_TCP
+#include "src/tcp/tcp_ao.h"
 #include "src/tcp/tcp_in.h"
 #include "src/tcp/tcp_isn.h"
 #include "src/tcp/tcp_pcb.h"
@@ -193,7 +194,11 @@ EMBED_ENUM_BYTE(IdemIpDispatchDrop,
                  *  DROP_SHORT so a bad sum reads as a bad sum: RFC 1122 sec 4.1.3.4 requires a UDP datagram
                  *  with a non-zero invalid checksum to be discarded silently, and RFC 2236 sec 2.3 requires an
                  *  IGMP checksum to be "verified before processing a packet". */
-                IDEMIP_DISPATCH_DROP_CKSUM, );
+                IDEMIP_DISPATCH_DROP_CKSUM,
+
+                /** TcpAo.check refused the segment, which RFC 5925 sec 7.5 has discarded silently. TcpAo keeps
+                 *  the reason and the counts. */
+                IDEMIP_DISPATCH_DROP_TCP_AO, );
 
 /** @brief Which table the pcb index a delivery names belongs to. */
 EMBED_ENUM_BYTE(IdemIpDispatchPcb,
@@ -240,6 +245,8 @@ EMBED_ENUM_BYTE(IdemIpDispatchPcb,
  * @var DispatchBindArgs::tcp_isn  the RFC 6528 sec 3 generator of the ISS. A passive OPEN draws the
  *                                 ISS of each new connection from it. Without it, a SYN to a listener
  *                                 gets no SYN,ACK.
+ * @var DispatchBindArgs::tcp_ao   the RFC 5925 keys. Without it, a segment of a connection with the option is dropped,
+ *                                 and no other segment is checked
  */
 typedef struct
 {
@@ -271,6 +278,9 @@ typedef struct
     uint8_t *tcp_pcb;
     uint8_t *tcp_in;
     uint8_t *tcp_isn;
+#if IDEMIP_ENABLE_TCP_AO
+    uint8_t *tcp_ao;
+#endif
 #endif
 } DispatchBindArgs;
 
@@ -382,6 +392,9 @@ typedef struct
  * @var DispatchIo::text_len    octets of segment text the delivery covers
  * @var DispatchIo::acked       octets SND.UNA advanced by
  * @var DispatchIo::reply       the segment tcp_in asked to be sent, or the aggregate an ack flush owes
+ * @var DispatchIo::reply_ao    the RFC 5925 parameters to sign @ref DispatchIo::reply with, where no TCB holds the
+ *                              connection. It is on for a SYN,ACK with a SYN cookie alone, and its IRS is the
+ *                              acknowledgment number less one. The TCB has the parameters of each other reply
  * @var DispatchIo::err_ptr     octets from the start of the IP header to the field a drop points at,
  *                              which is what an RFC 4443 sec 3.4 Parameter Problem carries in its
  *                              Pointer. Read only for a drop whose reason names it.
@@ -426,6 +439,9 @@ typedef struct
     uint16_t text_off;
     uint16_t text_len;
     TcpInReply reply;
+#if IDEMIP_ENABLE_TCP_AO
+    TcpPcbAo reply_ao;
+#endif
 #endif
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_FASTOPEN
     uint8_t fastopen_len;

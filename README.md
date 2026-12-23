@@ -168,6 +168,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_DHCP4_FQDN`         | ON      | The Dynamic Host Configuration Protocol (DHCP) Client Fully Qualified Domain Name (FQDN) Option (RFC 4702)                                                                                                |
 | `IDEMIP_ENABLE_DHCP4_RAPID_COMMIT` | ON      | Rapid Commit Option for the Dynamic Host Configuration Protocol version 4 (DHCPv4) (RFC 4039)                                                                                                             |
 | `IDEMIP_ENABLE_TCP_FASTOPEN`       | ON      | TCP Fast Open (RFC 7413)                                                                                                                                                                                  |
+| `IDEMIP_ENABLE_TCP_AO`             | ON      | The TCP Authentication Option (RFC 5925), Cryptographic Algorithms for the TCP Authentication Option (TCP-AO) (RFC 5926)                                                                                  |
 
 A build with no compile definitions gives the values in a header, `idemip_capabilities.h`, on its
 include path. The Arduino IDE builds a library that way. `idemip_config.h` reads the header before
@@ -222,7 +223,7 @@ Packet-Loss Resiliency for Router Solicitations (RFC 7559), Neighbor Unreachabil
 
 **Transport.** TCP (RFC 9293) — SEGMENT ARRIVES of sec 3.10.7, the send path with its timers and
 windows with Proportional Rate Reduction (PRR) (RFC 9937), The RACK-TLP Loss Detection Algorithm for TCP (RFC 8985) with An Extension to the Selective Acknowledgement (SACK) Option for TCP (RFC 2883), CUBIC for Fast and Long-Distance Networks (RFC 9438), HyStart++: Modified Slow Start for TCP (RFC 9406), TCP Fast Open (RFC 7413), and TCP Options and Maximum Segment Size (MSS) (RFC 6691), the transmission control blocks and
-queues, RFC 6528 initial sequence numbers and the timestamp offsets of RFC 7323 sec 5.4. UDP
+queues, RFC 6528 initial sequence numbers, the timestamp offsets of RFC 7323 sec 5.4, and The TCP Authentication Option (RFC 5925) with Cryptographic Algorithms for the TCP Authentication Option (TCP-AO) (RFC 5926) and Sequence Number Extension for Windowed Protocols (RFC 9187). UDP
 (RFC 768) with IPv6 and UDP Checksums for Tunneled Packets (RFC 6935), UDP-Lite (RFC 3828), raw bindings on an IP protocol number, and a stub resolver
 (RFC 1035) with DNS over TCP (RFC 7766) and EDNS(0) (RFC 6891).
 

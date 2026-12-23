@@ -199,11 +199,13 @@
 #include "src/idemip_owners.h" // the MMgr owner of each unit's borrow
 
 // --- base ----------------------------------------------------------------------------------------
+#include "src/aes_cmac.h"         // FIPS 197 AES-128 as the CMAC of SP 800-38B
 #include "src/checksum.h"         // RFC 1071
 #include "src/common.h"           // the sizes and widths each standard fixes
 #include "src/endian.h"           // the wire-integer accessors
 #include "src/md5.h"              // RFC 1321 and the RFC 2104 HMAC, where an RFC names them
 #include "src/permute.h"          // NIST SP 800-38G FF1 structure over SHA-256
+#include "src/sha1.h"             // FIPS 180-4 SHA-1 and RFC 2104 HMAC-SHA-1
 #include "src/sha256.h"           // FIPS 180-4, the PRF of the keyed generators
 #include "src/shuffle.h"          // the random order of RFC 7844 sec 3.1
 #include "src/time_determinism.h" // the padded call, which a build chooses
@@ -267,6 +269,7 @@
 #include "src/ip/pseudo.h"   // RFC 768, RFC 9293 sec 3.1 and RFC 8200 sec 8.1 pseudo-headers
 #include "src/raw/raw_pcb.h" // RFC 1122 sec 3.4 raw bindings
 #include "src/tcp/tcp.h"     // RFC 9293 sec 3.1 header and sec 3.2 options
+#include "src/tcp/tcp_ao.h"  // RFC 5925 and RFC 5926
 #include "src/tcp/tcp_in.h"  // RFC 9293 sec 3.10.7 SEGMENT ARRIVES
 #include "src/tcp/tcp_isn.h" // RFC 6528
 #include "src/tcp/tcp_out.h" // RFC 9293 sec 3.7, sec 3.8

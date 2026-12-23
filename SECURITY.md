@@ -35,6 +35,15 @@ each read.
 A SYN that finds no free TCB, or no room in the backlog of its listener, gets a SYN cookie of RFC
 4987 and holds no TCB. The ACK of a valid cookie opens the connection.
 
+## TCP authentication
+
+`TcpAo` signs and checks TCP segments by RFC 5925, with the two algorithms of RFC 5926. A peer that
+has a key gets no connection without a good MAC, and a reset without one does nothing. The check
+compares each octet of the MAC, so its time does not show where the two differ. AES-128 has no table
+that a key selects from. Each call zeroes its traffic keys.
+
+The master keys stay in the borrow until `TcpAo.remove` or `TcpAo.clear`. idemIP does not make them.
+
 ## What has no check
 
 ### The secret key

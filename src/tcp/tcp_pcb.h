@@ -332,6 +332,34 @@ typedef struct
 #define IDEMIP_TCP_RACK_TIMER_PTO 2u
 
 /**
+ * @brief The RFC 5925 parameters of one connection (sec 4). TcpAo makes them, and moves them.
+ *
+ * Each of the two Sequence Number Extensions of sec 6.2 goes with the highest sequence number of its direction.
+ *
+ * @var TcpPcbAo::snd_sne      SND.SNE at @ref TcpPcbAo::snd_seq
+ * @var TcpPcbAo::snd_seq      the highest sequence number signed
+ * @var TcpPcbAo::rcv_sne      RCV.SNE at @ref TcpPcbAo::rcv_seq
+ * @var TcpPcbAo::rcv_seq      the highest sequence number of a valid segment
+ * @var TcpPcbAo::send_id      the SendID of the current_key, which signs. The peer moves it, and a select does
+ * @var TcpPcbAo::recv_id      the RecvID of the rnext_key, which goes out as the RNextKeyID. Only a select moves it
+ * @var TcpPcbAo::peer_key_id  the KeyID of the last valid segment
+ * @var TcpPcbAo::peer_next_id its RNextKeyID
+ * @var TcpPcbAo::on           each segment of the connection has the option
+ */
+typedef struct
+{
+    uint32_t snd_sne;
+    uint32_t snd_seq;
+    uint32_t rcv_sne;
+    uint32_t rcv_seq;
+    uint8_t send_id;
+    uint8_t recv_id;
+    uint8_t peer_key_id;
+    uint8_t peer_next_id;
+    embed_bool on;
+} TcpPcbAo;
+
+/**
  * @brief The estimator, congestion, option and keepalive state of one TCB.
  *
  * Everything a connection carries that RFC 9293 sec 3.3.1 does not name, each field from the RFC that
@@ -490,6 +518,7 @@ typedef struct
  *                               IDEMIP_TCP_HYSTART_N_RTT_SAMPLE
  * @var TcpPcbCtl::hystart_css_rounds the rounds of CSS that ended, the round that CSS started in
  *                               included
+ * @var TcpPcbCtl::ao            the RFC 5925 parameters, for TcpAo.sign, TcpAo.check and TcpAo.select
  * @var TcpPcbCtl::flags         the connection's option bits
  * @var TcpPcbCtl::snd_scale     RFC 7323 sec 2.2 Snd.Wind.Shift, applied to an incoming Window field
  * @var TcpPcbCtl::rcv_scale     RFC 7323 sec 2.2 Rcv.Wind.Shift, applied to an outgoing one
@@ -545,6 +574,9 @@ typedef struct
     uint32_t sack_left[IDEMIP_TCP_SACK_BLOCKS_MAX];
     uint32_t sack_right[IDEMIP_TCP_SACK_BLOCKS_MAX];
     uint32_t rcv_ann_wnd;
+#if IDEMIP_ENABLE_TCP_AO
+    TcpPcbAo ao;
+#endif
 #if IDEMIP_ENABLE_TCP_PRR
     uint32_t prr_recover_fs;
     uint32_t prr_delivered;

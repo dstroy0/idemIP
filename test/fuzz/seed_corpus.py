@@ -15,6 +15,8 @@ The file format is fuzz_dispatch.c's: a two-octet big-endian length, that many o
 seed of several records is a sequence the walk carries state across.
 """
 
+import hashlib
+import hmac
 import os
 import struct
 import sys
@@ -26,6 +28,7 @@ BROADCAST = b"\xff" * 6
 # RFC 5737 sec 3's TEST-NET-1 and RFC 3849's documentation prefix: no seed names a host that exists.
 LOCAL_IP4 = bytes([192, 0, 2, 1])
 REMOTE_IP4 = bytes([192, 0, 2, 9])
+KEYED_IP4 = bytes([192, 0, 2, 200])  # in the prefix of the RFC 5925 key
 LOCAL_IP6 = bytes.fromhex("20010db8000000000000000000000001")
 REMOTE_IP6 = bytes.fromhex("20010db8000000000000000000000009")
 
@@ -98,6 +101,20 @@ def tcp(flags, payload=b"", seq=0x10000000, ack=0, sport=EPHEMERAL, dport=TCP_PO
     ph = pseudo4(src, dst, 6, len(head) + len(payload))
     ck = ones_complement(ph + head + payload)
     return head[:16] + struct.pack("!H", ck) + head[18:] + payload
+
+
+def tcp_ao(flags, seq, s_isn, d_isn, ack=0, payload=b""):
+    """RFC 5925 sec 5 with the SHA-1 algorithms of RFC 5926, from the peer that fuzz_dispatch.c has a key for."""
+    ports = struct.pack("!HH", EPHEMERAL, TCP_PORT)
+    context = KEYED_IP4 + LOCAL_IP4 + ports + struct.pack("!II", s_isn, d_isn)
+    traffic = hmac.new(b"testvector", b"\x01TCP-AO" + context + struct.pack("!H", 160), hashlib.sha1).digest()
+    head = ports + struct.pack("!IIBBHHH", seq, ack, 9 << 4, flags, 8192, 0, 0)
+    option = bytes([29, 16, 0x3D, 0x54])
+    ph = pseudo4(KEYED_IP4, LOCAL_IP4, 6, len(head) + 16 + len(payload))
+    message = struct.pack("!I", 0) + ph + head + option + bytes(12) + payload
+    mac = hmac.new(traffic, message, hashlib.sha1).digest()[:12]
+    ck = ones_complement(ph + head + option + mac + payload)
+    return head[:16] + struct.pack("!H", ck) + head[18:] + option + mac + payload
 
 
 def icmp4(type_, code, rest, payload=b""):
@@ -194,6 +211,14 @@ def seeds():
               "RFC 9293 sec 3.10.7.4: the segments after the SYN, which reach the arrival machine"))
     s.append(("tcp_rst", record(eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4) + ip4(6, tcp(0x04))),
               "RFC 9293 sec 3.10.7.1: a RST at a listener, which creates no control block"))
+
+    s.append(("tcp_ao_syn",
+              record(eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4)
+                     + ip4(6, tcp_ao(0x02, 0x10000000, 0x10000000, 0), src=KEYED_IP4)),
+              "RFC 5925 sec 7.5: a SYN whose MAC is good, from a peer that must sign"))
+    s.append(("tcp_ao_missing",
+              record(eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4) + ip4(6, tcp(0x02, src=KEYED_IP4), src=KEYED_IP4)),
+              "RFC 5925 sec 7.5: a SYN with no option, from a peer that must sign"))
 
     # --- RFC 8200 and RFC 4443 ----------------------------------------------
     s.append(("ip6_udp",

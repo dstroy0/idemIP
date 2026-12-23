@@ -460,6 +460,12 @@ static uint16_t tcp_out_opts_len(const TcpOutBuildArgs *a)
         n = (uint16_t)(n + IDEMIP_TCP_OPT_LEN_MIN + a->fastopen_len);
     }
 #endif
+#if IDEMIP_ENABLE_TCP_AO
+    if ((a->opts & IDEMIP_TCP_OUT_OPT_AO) != 0u)
+    {
+        n = (uint16_t)(n + IDEMIP_TCP_OPT_AO_LEN);
+    }
+#endif
     // RFC 9293 sec 3.1: "The TCP header (even one including options) is an integer multiple of 32
     // bits long", and MUST-69 makes the rest of the header padding of zeros.
     return (uint16_t)((n + 3u) & ~3u);
@@ -536,6 +542,15 @@ static uint16_t tcp_out_put_opts(uint8_t *o, const TcpOutBuildArgs *a, const Tcp
                        .size = (size_t)a->fastopen_len);
         }
         n = (uint16_t)(n + IDEMIP_TCP_OPT_LEN_MIN + a->fastopen_len);
+    }
+#endif
+#if IDEMIP_ENABLE_TCP_AO
+    if ((a->opts & IDEMIP_TCP_OUT_OPT_AO) != 0u)
+    {
+        mmgr_buf_zero(o + n, (size_t)IDEMIP_TCP_OPT_AO_LEN);
+        o[n + IDEMIP_TCP_OPT_OFF_KIND] = (uint8_t)IDEMIP_TCP_OPT_AO;
+        o[n + IDEMIP_TCP_OPT_OFF_LEN] = (uint8_t)IDEMIP_TCP_OPT_AO_LEN;
+        n = (uint16_t)(n + IDEMIP_TCP_OPT_AO_LEN);
     }
 #endif
     // RFC 9293 sec 3.1 MUST-69: "The content of the header beyond the End of Option List Option MUST

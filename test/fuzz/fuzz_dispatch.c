@@ -120,6 +120,13 @@ static uint8_t *tcp_pcb_mem;
 static uint8_t *tcp_in_mem;
 #define TCP_ISN_MEM_BYTES ((size_t)(IDEMIP_TCP_ISN_BORROW))
 static uint8_t *tcp_isn_mem;
+#if IDEMIP_ENABLE_TCP_AO
+#define TCP_AO_MEM_BYTES ((size_t)(IDEMIP_TCP_AO_BORROW))
+static uint8_t *tcp_ao_mem;
+// The key of the peers in 192.0.2.128/25. seed_corpus.py signs with the same octets. Each other peer has no key.
+static const uint8_t g_ao_key[] = {'t', 'e', 's', 't', 'v', 'e', 'c', 't', 'o', 'r'};
+#define FUZZ_AO_PREFIX 0xC0000280u
+#endif
 // The harness seeds the generator of the ISS with this RFC 6528 sec 3 secret. Any value serves.
 static const uint8_t g_isn_key[IDEMIP_TCP_ISN_SECRET_BYTES] = {0x5Au, 0xA5u, 0x3Cu, 0xC3u};
 #endif
@@ -181,6 +188,9 @@ static void fuzz_wire(void)
     idemip_test_borrow(&tcp_pcb_mem, TCP_PCB_MEM_BYTES, idemip_owner_tcp_pcb);
     idemip_test_borrow(&tcp_in_mem, TCP_IN_MEM_BYTES, idemip_owner_tcp_in);
     idemip_test_borrow(&tcp_isn_mem, TCP_ISN_MEM_BYTES, idemip_owner_tcp_isn);
+#if IDEMIP_ENABLE_TCP_AO
+    idemip_test_borrow(&tcp_ao_mem, TCP_AO_MEM_BYTES, idemip_owner_tcp_ao);
+#endif
 #endif
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = IDEMIP_DISPATCH_BORROW);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_DISPATCH_BORROW, .val = FUZZ_CANARY,
@@ -218,6 +228,21 @@ static void fuzz_wire(void)
     IDEMIP_TCP_ISN_IO(tcp_isn_mem)->seed_args.key_len = sizeof g_isn_key;
     IDEMIP_TCP_ISN_IO(tcp_isn_mem)->seed_args.base = 0u;
     TcpIsn.seed(tcp_isn_mem);
+#if IDEMIP_ENABLE_TCP_AO
+    TcpAo.clear(tcp_ao_mem);
+    static uint8_t ao_peers[4];
+    idemip_wr32(ao_peers, FUZZ_AO_PREFIX);
+    TcpAoIo *const ao = IDEMIP_TCP_AO_IO(tcp_ao_mem);
+    ao->key_args = (TcpAoKeyArgs){.key = g_ao_key,
+                                  .key_len = sizeof g_ao_key,
+                                  .remote_ip = ao_peers,
+                                  .remote_bits = 25u,
+                                  .ip_version = 4u,
+                                  .send_id = 0x54u,
+                                  .recv_id = 0x3Du};
+    TcpAo.add(tcp_ao_mem);
+    FUZZ_CHECK(ao->status == IDEMIP_OK, "the RFC 5925 key would not go in");
+#endif
 #endif
 
     Loopif.clear(loopif_mem);
@@ -356,6 +381,9 @@ static void fuzz_wire(void)
     io->bind_args.tcp_pcb = tcp_pcb_mem;
     io->bind_args.tcp_in = tcp_in_mem;
     io->bind_args.tcp_isn = tcp_isn_mem;
+#if IDEMIP_ENABLE_TCP_AO
+    io->bind_args.tcp_ao = tcp_ao_mem;
+#endif
 #endif
     Dispatch.bind(work);
     FUZZ_CHECK(io->status == IDEMIP_OK, "the dispatch borrow would not bind");

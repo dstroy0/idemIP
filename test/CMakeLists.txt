@@ -88,6 +88,8 @@ set(IDEMIP_SUITE_CAP_test_tcp      TCP)
 set(IDEMIP_SUITE_CAP_test_udp      UDP)
 set(IDEMIP_SUITE_CAP_test_tcp_pcb  TCP)
 set(IDEMIP_SUITE_CAP_test_tcp_isn  TCP)
+# tcp_ao signs over both pseudo-headers, and the packets of RFC 9235 come in both versions.
+set(IDEMIP_SUITE_CAP_test_tcp_ao   TCP IPV4 IPV6)
 set(IDEMIP_SUITE_CAP_test_tcp_in   TCP IPV4)
 # tcp_out builds both pseudo-headers, RFC 9293 sec 3.1 over IPv4 and RFC 8200 sec 8.1 over IPv6.
 set(IDEMIP_SUITE_CAP_test_tcp_out  TCP IPV4 IPV6)

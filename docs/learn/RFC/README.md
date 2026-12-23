@@ -11,7 +11,7 @@ grep -n "MUST-66" docs/learn/RFC/rfc9293.txt
 sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 ```
 
-178 documents.
+183 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -106,6 +106,7 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [4361](rfc4361.txt) | Node-specific Client Identifiers for Dynamic Host Configuration Protocol Version Four (DHCPv4) |
 | [4429](rfc4429.txt) | Optimistic Duplicate Address Detection (DAD) for IPv6 |
 | [4443](rfc4443.txt) | Internet Control Message Protocol (ICMPv6) for the Internet Protocol Version 6 (IPv6) Specification |
+| [4493](rfc4493.txt) | The AES-CMAC Algorithm |
 | [4632](rfc4632.txt) | Classless Inter-domain Routing (CIDR): The Internet Address Assignment and Aggregation Plan |
 | [4702](rfc4702.txt) | The Dynamic Host Configuration Protocol (DHCP) Client Fully Qualified Domain Name (FQDN) Option |
 | [4821](rfc4821.txt) | Packetization Layer Path MTU Discovery |
@@ -125,6 +126,8 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [5737](rfc5737.txt) | IPv4 Address Blocks Reserved for Documentation |
 | [5790](rfc5790.txt) | Lightweight Internet Group Management Protocol Version 3 (IGMPv3) and Multicast Listener Discovery Version 2 (MLDv2) Protocols |
 | [5908](rfc5908.txt) | Network Time Protocol (NTP) Server Option for DHCPv6 |
+| [5925](rfc5925.txt) | The TCP Authentication Option |
+| [5926](rfc5926.txt) | Cryptographic Algorithms for the TCP Authentication Option (TCP-AO) |
 | [5942](rfc5942.txt) | IPv6 Subnet Model: The Relationship between Links and Subnet Prefixes |
 | [5952](rfc5952.txt) | A Recommendation for IPv6 Address Text Representation |
 | [5961](rfc5961.txt) | Improving TCP's Robustness to Blind In-Window Attacks |
@@ -187,6 +190,8 @@ sed -n '3500,3530p' docs/learn/RFC/rfc9293.txt
 | [8985](rfc8985.txt) | The RACK-TLP Loss Detection Algorithm for TCP |
 | [9096](rfc9096.txt) | Improving the Reaction of Customer Edge Routers to IPv6 Renumbering Events |
 | [9131](rfc9131.txt) | Gratuitous Neighbor Discovery: Creating Neighbor Cache Entries on First-Hop Routers |
+| [9187](rfc9187.txt) | Sequence Number Extension for Windowed Protocols |
+| [9235](rfc9235.txt) | TCP Authentication Option (TCP-AO) Test Vectors |
 | [9260](rfc9260.txt) | Stream Control Transmission Protocol |
 | [9293](rfc9293.txt) | Transmission Control Protocol (TCP) |
 | [9406](rfc9406.txt) | HyStart++: Modified Slow Start for TCP |
