@@ -161,22 +161,22 @@ int main(void)
   run_test(test_the_interface_rows_do_not_alias, "test_the_interface_rows_do_not_alias", 862);
   run_test(test_the_group_block_and_the_interface_table_do_not_alias, "test_the_group_block_and_the_interface_table_do_not_alias", 876);
   run_test(test_the_ipv4_and_ipv6_groups_are_separate_sets, "test_the_ipv4_and_ipv6_groups_are_separate_sets", 890);
-  run_test(test_each_icmp_type_has_its_own_counters, "test_each_icmp_type_has_its_own_counters", 921);
-  run_test(test_an_icmp_type_counter_wraps_at_32_bits, "test_an_icmp_type_counter_wraps_at_32_bits", 965);
-  run_test(test_an_icmp_counter_that_is_not_there_is_refused, "test_an_icmp_counter_that_is_not_there_is_refused", 976);
-  run_test(test_a_group_object_lands_at_its_published_offset, "test_a_group_object_lands_at_its_published_offset", 1013);
-  run_test(test_ip_in_receives_is_the_first_counter_of_the_block, "test_ip_in_receives_is_the_first_counter_of_the_block", 1038);
-  run_test(test_an_interface_object_lands_at_its_published_offset, "test_an_interface_object_lands_at_its_published_offset", 1054);
-  run_test(test_counting_never_reaches_the_context, "test_counting_never_reaches_the_context", 1086);
-  run_test(test_the_tcp_group_ids_follow_the_rfc_4022_oid_order, "test_the_tcp_group_ids_follow_the_rfc_4022_oid_order", 1107);
-  run_test(test_clear_zeroes_counters_that_were_bumped, "test_clear_zeroes_counters_that_were_bumped", 1125);
-  run_test(test_counts_on_two_borrows_are_independent, "test_counts_on_two_borrows_are_independent", 1147);
-  run_test(test_a_count_is_a_function_of_its_borrow_alone_at_the_ceiling, "test_a_count_is_a_function_of_its_borrow_alone_at_the_ceiling", 1169);
-  run_test(test_an_id_far_past_the_count_is_refused, "test_an_id_far_past_the_count_is_refused", 1188);
-  run_test(test_an_interface_id_far_past_the_count_is_refused, "test_an_interface_id_far_past_the_count_is_refused", 1209);
-  run_test(test_an_interface_far_past_the_count_is_refused, "test_an_interface_far_past_the_count_is_refused", 1227);
-  run_test(test_no_entry_ever_reports_busy, "test_no_entry_ever_reports_busy", 1246);
-  run_test(test_a_refused_read_reports_zero, "test_a_refused_read_reports_zero", 1278);
+  run_test(test_each_icmp_type_has_its_own_counters, "test_each_icmp_type_has_its_own_counters", 922);
+  run_test(test_an_icmp_type_counter_wraps_at_32_bits, "test_an_icmp_type_counter_wraps_at_32_bits", 962);
+  run_test(test_an_icmp_counter_that_is_not_there_is_refused, "test_an_icmp_counter_that_is_not_there_is_refused", 974);
+  run_test(test_a_group_object_lands_at_its_published_offset, "test_a_group_object_lands_at_its_published_offset", 1011);
+  run_test(test_ip_in_receives_is_the_first_counter_of_the_block, "test_ip_in_receives_is_the_first_counter_of_the_block", 1036);
+  run_test(test_an_interface_object_lands_at_its_published_offset, "test_an_interface_object_lands_at_its_published_offset", 1052);
+  run_test(test_counting_never_reaches_the_context, "test_counting_never_reaches_the_context", 1084);
+  run_test(test_the_tcp_group_ids_follow_the_rfc_4022_oid_order, "test_the_tcp_group_ids_follow_the_rfc_4022_oid_order", 1105);
+  run_test(test_clear_zeroes_counters_that_were_bumped, "test_clear_zeroes_counters_that_were_bumped", 1123);
+  run_test(test_counts_on_two_borrows_are_independent, "test_counts_on_two_borrows_are_independent", 1145);
+  run_test(test_a_count_is_a_function_of_its_borrow_alone_at_the_ceiling, "test_a_count_is_a_function_of_its_borrow_alone_at_the_ceiling", 1167);
+  run_test(test_an_id_far_past_the_count_is_refused, "test_an_id_far_past_the_count_is_refused", 1186);
+  run_test(test_an_interface_id_far_past_the_count_is_refused, "test_an_interface_id_far_past_the_count_is_refused", 1207);
+  run_test(test_an_interface_far_past_the_count_is_refused, "test_an_interface_far_past_the_count_is_refused", 1225);
+  run_test(test_no_entry_ever_reports_busy, "test_no_entry_ever_reports_busy", 1244);
+  run_test(test_a_refused_read_reports_zero, "test_a_refused_read_reports_zero", 1276);
 
   return UNITY_END();
 }

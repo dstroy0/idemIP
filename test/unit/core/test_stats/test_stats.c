@@ -917,22 +917,19 @@ static uint32_t icmp_read(uint8_t *w, uint8_t ip_version, uint8_t type, embed_bo
 }
 
 // RFC 4293 sec 5: "The system should track each ICMP type value, even if that ICMP type is not supported by the
-// system." Each of the 256 types has a counter for each way and each version, and no two of them are one counter.
+// system." Each of the 256 types has a counter for each way and each version, and no two of them are one counter. An IP
+// version that the build does not have is refused for each type.
 void test_each_icmp_type_has_its_own_counters(void)
 {
-    static const uint8_t versions[] = {
-#if IDEMIP_ENABLE_IPV4
-        4u,
-#endif
-#if IDEMIP_ENABLE_IPV6
-        6u,
-#endif
-    };
+    static const uint8_t versions[2] = {4u, 6u};
+    static const uint32_t counted[2] = {IDEMIP_ENABLE_ICMP_MSG_STATS * IDEMIP_ENABLE_IPV4,
+                                        IDEMIP_ENABLE_ICMP_MSG_STATS * IDEMIP_ENABLE_IPV6};
     Stats.clear(work_a);
     for (int pass = 0; pass < 2; pass++)
     {
-        for (size_t v = 0u; v < sizeof versions; v++)
+        for (size_t v = 0u; v < 2u; v++)
         {
+            const IdemIpStatus status = (counted[v] != 0u) ? IDEMIP_OK : IDEMIP_ERR;
             for (uint32_t type = 0u; type < 256u; type++)
             {
                 for (uint32_t out = 0u; out < 2u; out++)
@@ -940,14 +937,13 @@ void test_each_icmp_type_has_its_own_counters(void)
                     const uint32_t want = 1u + (uint32_t)(v * 512u) + (out * 256u) + type;
                     if (pass == 0)
                     {
-                        TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_ICMP_MSG_STATS ? IDEMIP_OK : IDEMIP_ERR,
+                        TEST_ASSERT_EQUAL_INT(status,
                                               icmp_bump(work_a, versions[v], (uint8_t)type, (embed_bool)out, want));
                         continue;
                     }
-                    TEST_ASSERT_EQUAL_UINT32(want * IDEMIP_ENABLE_ICMP_MSG_STATS,
+                    TEST_ASSERT_EQUAL_UINT32(want * counted[v],
                                              icmp_read(work_a, versions[v], (uint8_t)type, (embed_bool)out));
-                    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_ICMP_MSG_STATS ? IDEMIP_OK : IDEMIP_ERR,
-                                          IDEMIP_STATS_IO(work_a)->status);
+                    TEST_ASSERT_EQUAL_INT(status, IDEMIP_STATS_IO(work_a)->status);
                 }
             }
         }
@@ -957,7 +953,8 @@ void test_each_icmp_type_has_its_own_counters(void)
     TEST_ASSERT_EQUAL_UINT32(0u, read_ctr(work_a, (IdemIpStatsCounter)(IDEMIP_STAT_COUNT - 1)));
     TEST_ASSERT_EQUAL_UINT32(0u, if_read_ctr(work_a, IDEMIP_NETIF_COUNT - 1u, IDEMIP_STAT_IF_IN_OCTETS));
     Stats.clear(work_a);
-    TEST_ASSERT_EQUAL_UINT32(0u, icmp_read(work_a, versions[sizeof versions - 1u], 255u, EMBED_TRUE));
+    TEST_ASSERT_EQUAL_UINT32(0u, icmp_read(work_a, 4u, 255u, EMBED_TRUE));
+    TEST_ASSERT_EQUAL_UINT32(0u, icmp_read(work_a, 6u, 255u, EMBED_TRUE));
 }
 
 // icmpMsgStatsInPkts is a Counter32, which wraps (RFC 2578 sec 7.1.6). It has no 64-bit object, so the high half is
@@ -968,7 +965,8 @@ void test_an_icmp_type_counter_wraps_at_32_bits(void)
     Stats.clear(work_a);
     (void)icmp_bump(work_a, version, 8u, EMBED_FALSE, 0xFFFFFFFFu);
     (void)icmp_bump(work_a, version, 8u, EMBED_FALSE, 3u);
-    TEST_ASSERT_EQUAL_UINT32(2u * IDEMIP_ENABLE_ICMP_MSG_STATS, icmp_read(work_a, version, 8u, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_UINT32((IDEMIP_ENABLE_ICMP_MSG_STATS && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)) ? 2u : 0u,
+                             icmp_read(work_a, version, 8u, EMBED_FALSE));
     TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_STATS_IO(work_a)->value_high);
 }
 
