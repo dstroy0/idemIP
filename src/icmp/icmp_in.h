@@ -146,7 +146,8 @@ typedef struct
  * @var IcmpInErrArgs::len      readable octets at @p datagram
  * @var IcmpInErrArgs::out      where the message is built, @p out_cap octets, not overlapping
  *                              @p datagram
- * @var IcmpInErrArgs::out_cap  octets available at @p out
+ * @var IcmpInErrArgs::out_cap  octets available at @p out. The message quotes as much of the datagram as fits in it,
+ *                              up to IDEMIP_ICMP4_ERR_DATAGRAM_MAX. ERR where it does not hold the header and 8 octets.
  * @var IcmpInErrArgs::if_mask  the receiving interface's address mask, host order, which decides the
  *                              RFC 1122 sec 3.2.1.3 (e) directed broadcast form
  * @var IcmpInErrArgs::word     the 32 bits at IDEMIP_ICMP_OFF_UNUSED: zero where RFC 792 labels the
@@ -200,6 +201,10 @@ typedef struct
  *                          demux of RFC 1122 sec 3.2.2 selects on
  * @var IcmpInIo::id        the arriving Identifier, an echo or a query type
  * @var IcmpInIo::seq       the arriving Sequence Number
+ * @var IcmpInIo::tos       the TOS octet that the header of the built message carries. RFC 1812 sec 4.3.2.5: a reply
+ *                          "MUST have its IP Precedence field set to the same value as the IP Precedence field in
+ *                          the ICMP request that provoked the reply", and SHOULD have the same TOS bits. An error
+ *                          message has IDEMIP_ICMP4_ERR_TOS. The ECN field is Not-ECT in both.
  * @var IcmpInIo::suppress  which RFC 1122 sec 3.2.2 rule refused an error message
  * @var IcmpInIo::cksum_ok  the RFC 792 checksum over the arriving message held
  * @var IcmpInIo::bad_len   the message stopped before the field its own type reaches. RFC 4293
@@ -243,6 +248,7 @@ typedef struct
     uint8_t proto;
     uint16_t id;
     uint16_t seq;
+    uint8_t tos;
     uint8_t suppress;
     uint8_t tokens;
     embed_bool cksum_ok;

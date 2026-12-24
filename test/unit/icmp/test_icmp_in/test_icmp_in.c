@@ -643,16 +643,15 @@ void test_a_port_unreachable_is_built(void)
 // RFC 792: "The internet header plus the first 64 bits of the original datagram's data", which
 // RFC 1122 sec 3.2.2 restates as "the Internet header and at least the first 8 data octets ... this
 // header and data MUST be unchanged from the received datagram."
-void test_an_error_quotes_the_header_and_eight_data_octets(void)
+void test_an_error_quotes_a_short_datagram_whole(void)
 {
     put_victim();
     load_error(work_a, (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT);
     IcmpIn.error(work_a);
 
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP_ERR_HDR_LEN + IDEMIP_IPV4_HDR_LEN + IDEMIP_ICMP_ERR_QUOTE_DATA,
-                             IDEMIP_ICMP_IN_IO(work_a)->out_len);
-    TEST_ASSERT_EQUAL_size_t(idemip_icmp_err_len(dgram), IDEMIP_ICMP_IN_IO(work_a)->out_len);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(dgram, out + IDEMIP_ICMP_OFF_QUOTE, IDEMIP_IPV4_HDR_LEN + IDEMIP_ICMP_ERR_QUOTE_DATA);
+    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP_ERR_HDR_LEN + dgram_len, IDEMIP_ICMP_IN_IO(work_a)->out_len);
+    TEST_ASSERT_TRUE(IDEMIP_ICMP_IN_IO(work_a)->out_len >= idemip_icmp_err_len(dgram));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(dgram, out + IDEMIP_ICMP_OFF_QUOTE, dgram_len);
 }
 
 // RFC 792 recomputes the checksum over the whole message, quote included.
@@ -996,11 +995,16 @@ void test_an_error_quotes_a_header_with_options_whole(void)
     fill_bytes(dgram + IDEMIP_IPV4_HDR_LEN + sizeof opts, 0x33, 16u);
     dgram_len = IDEMIP_IPV4_HDR_LEN + sizeof opts + 16u;
 
+    // The least that a buffer must hold counts the options too.
+    const size_t hdr = IDEMIP_IPV4_HDR_LEN + sizeof opts;
     load_error(work_a, (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT);
+    IDEMIP_ICMP_IN_IO(work_a)->err_args.out_cap = IDEMIP_ICMP_ERR_HDR_LEN + hdr + 7u;
+    IcmpIn.error(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP_IN_IO(work_a)->status);
+    IDEMIP_ICMP_IN_IO(work_a)->err_args.out_cap = IDEMIP_ICMP_ERR_HDR_LEN + hdr + 8u;
     IcmpIn.error(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP_IN_IO(work_a)->status);
 
-    const size_t hdr = IDEMIP_IPV4_HDR_LEN + sizeof opts;
     TEST_ASSERT_EQUAL_size_t_MESSAGE(IDEMIP_ICMP_ERR_HDR_LEN + hdr + 8u, IDEMIP_ICMP_IN_IO(work_a)->out_len,
                                      "the quote is the whole header, options included, plus 8 data octets");
     TEST_ASSERT_EQUAL_UINT8_ARRAY_MESSAGE(dgram, out + IDEMIP_ICMP_OFF_QUOTE, hdr + 8u,
@@ -1326,4 +1330,94 @@ void test_an_error_refuses_a_bit_in_a_field_its_type_leaves_unused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK,
                           build_with_word((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_FRAG_NEEDED, 1500u));
     TEST_ASSERT_EQUAL_HEX32(1500u, idemip_rd32(out + IDEMIP_ICMP_OFF_UNUSED));
+}
+
+// RFC 1812 sec 4.3.2.5: "An ICMP reply message MUST have its IP Precedence field set to the same value as the IP
+// Precedence field in the ICMP request that provoked the reply", and its TOS bits SHOULD be the same. The low two bits
+// are the ECN field of RFC 3168 sec 5, and no ICMP message takes part in ECN.
+void test_a_reply_has_the_precedence_of_its_request(void)
+{
+    static const uint8_t cases[][2] = {{0x00u, 0x00u}, {0xE0u, 0xE0u}, {0xB8u, 0xB8u}, {0x5Fu, 0x5Cu}, {0x03u, 0x00u}};
+    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    {
+        const size_t len = put_echo((uint8_t)IDEMIP_ICMP_ECHO, 1u, 1u, 8u);
+        put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, len);
+        dgram[1] = cases[i][0];
+        idemip_ip4_recksum(dgram);
+        load_recv(work_a);
+        IDEMIP_ICMP_IN_IO(work_a)->tos = 0xFFu;
+        IcmpIn.recv(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP_IN_IO(work_a)->status);
+        TEST_ASSERT_TRUE(IDEMIP_ICMP_IN_IO(work_a)->act & IDEMIP_ICMP_IN_ACT_REPLY);
+        TEST_ASSERT_EQUAL_HEX8(cases[i][1], IDEMIP_ICMP_IN_IO(work_a)->tos);
+    }
+}
+
+// RFC 1812 sec 4.3.2.5: Destination Unreachable, Time Exceeded and Parameter Problem "SHOULD have their precedence
+// value set to 6 (INTERNETWORK CONTROL) or 7 (NETWORK CONTROL)". The octet of the datagram in error gives nothing to
+// it.
+void test_an_error_has_the_precedence_of_network_control(void)
+{
+    put_victim();
+    dgram[1] = 0x5Fu;
+    idemip_ip4_recksum(dgram);
+    load_error(work_a, (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT);
+    IcmpIn.error(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP_IN_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP4_ERR_TOS, IDEMIP_ICMP_IN_IO(work_a)->tos);
+    TEST_ASSERT_TRUE(IDEMIP_ICMP_IN_IO(work_a)->tos >= 0xC0u);
+
+    // A message that is refused leaves no octet of an earlier one.
+    idemip_ip4_set_src(dgram, 0u);
+    idemip_ip4_recksum(dgram);
+    load_error(work_a, (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT);
+    IcmpIn.error(work_a);
+    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_ICMP_IN_IO(work_a)->out_len);
+    TEST_ASSERT_EQUAL_HEX8(0u, IDEMIP_ICMP_IN_IO(work_a)->tos);
+}
+
+#define QUOTE_MAX (IDEMIP_ICMP4_ERR_DATAGRAM_MAX - IDEMIP_IPV4_HDR_LEN - IDEMIP_ICMP_ERR_HDR_LEN)
+
+// RFC 1812 sec 4.3.2.3: "the ICMP datagram SHOULD contain as much of the original datagram as possible without the
+// length of the ICMP datagram exceeding 576 bytes." RFC 1122 sec 3.2.2 has the header and 8 octets as the least of it.
+void test_an_error_quotes_as_much_as_576_octets_hold(void)
+{
+    static uint8_t victim[1500];
+    static uint8_t message[1500];
+    static const size_t totals[] = {IDEMIP_IPV4_HDR_LEN, 28u, 300u, QUOTE_MAX, QUOTE_MAX + 1u, sizeof victim};
+    IcmpInIo *const io = IDEMIP_ICMP_IN_IO(work_a);
+    for (size_t i = 0u; i < sizeof totals / sizeof totals[0]; i++)
+    {
+        const size_t want = (totals[i] > QUOTE_MAX) ? QUOTE_MAX : totals[i];
+        const IdemIpIp4Fields fields = {.total_len = (uint16_t)totals[i],
+                                        .ttl = 64u,
+                                        .proto = IDEMIP_IP4_PROTO_UDP,
+                                        .src = PEER_IP,
+                                        .dst = HOST_IP};
+        fill_bytes(victim, 0x33, sizeof victim);
+        fill_bytes(message, 0xEE, sizeof message);
+        idemip_ip4_build(victim, &fields);
+        load_error(work_a, (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT);
+        io->err_args.datagram = victim;
+        io->err_args.len = sizeof victim;
+        io->err_args.out = message;
+        io->err_args.out_cap = sizeof message;
+        IcmpIn.error(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP_ERR_HDR_LEN + want, io->out_len);
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(victim, message + IDEMIP_ICMP_OFF_QUOTE, want);
+        TEST_ASSERT_TRUE(idemip_cksum_valid(message, io->out_len));
+        TEST_ASSERT_EQUAL_HEX8(0xEEu, message[io->out_len]);
+    }
+
+    // A buffer with less room gets what fits, down to the header and 8 octets.
+    io->err_args.out_cap = IDEMIP_ICMP_ERR_HDR_LEN + 101u;
+    IcmpIn.error(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP_ERR_HDR_LEN + 101u, io->out_len);
+    TEST_ASSERT_TRUE(idemip_cksum_valid(message, io->out_len));
+    io->err_args.out_cap = IDEMIP_ICMP_ERR_HDR_LEN + 27u;
+    IcmpIn.error(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+    TEST_ASSERT_EQUAL_size_t(0u, io->out_len);
 }

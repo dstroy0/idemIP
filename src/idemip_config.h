@@ -1032,6 +1032,28 @@ EMBED_STATIC_ASSERT(IDEMIP_MLD6_ROBUSTNESS >= 1u && IDEMIP_MLD6_ROBUSTNESS <= 7u
 // the IPv4 bucket takes the shape and the defaults RFC 4443 sec 2.4 (f) prints for IPv6, "B=10,
 // N=10/s".
 
+/**
+ * @brief The TOS octet of an ICMPv4 error message, which @c IcmpInIo::tos reports.
+ *
+ * RFC 1812 sec 4.3.2.5: the error messages "SHOULD have their precedence value set to 6 (INTERNETWORK CONTROL) or 7
+ * (NETWORK CONTROL)", and it "MAY be settable". RFC 1122 sec 3.2.2 has the TOS bits below it at zero. The value is the
+ * codepoint CS6 of RFC 2474 sec 4.2.2.1, and the ECN field in the low two bits is zero.
+ */
+#ifndef IDEMIP_ICMP4_ERR_TOS
+#define IDEMIP_ICMP4_ERR_TOS 0xC0u
+#endif
+
+/**
+ * @brief The octets that the internet datagram of an ICMPv4 error message has at most.
+ *
+ * RFC 1812 sec 4.3.2.3: the datagram "SHOULD contain as much of the original datagram as possible without the length of
+ * the ICMP datagram exceeding 576 bytes." The count has 20 octets for the internet header of the message itself. A
+ * lower value makes the quote shorter. 96 octets hold the longest header of a quote and the 8 octets behind it.
+ */
+#ifndef IDEMIP_ICMP4_ERR_DATAGRAM_MAX
+#define IDEMIP_ICMP4_ERR_DATAGRAM_MAX 576u
+#endif
+
 /** @brief Error messages the IPv4 bucket holds for a burst. */
 #ifndef IDEMIP_ICMP4_ERR_BUCKET
 #define IDEMIP_ICMP4_ERR_BUCKET 10u

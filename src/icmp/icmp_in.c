@@ -40,6 +40,15 @@ IDEMIP_ASSERT_REGION(IDEMIP_ICMP_IN_OFF_CTX, sizeof(IcmpInCtx), IDEMIP_ICMP_IN_B
 
 // The caller's borrow, split: the operand block, then the context. icmp_in.h publishes the offsets;
 // the assert below proves the span covers them before anything runs.
+// The quote of an error message at its longest, behind an internet header with no options and the head of the message.
+#define ICMP_IN_QUOTE_MAX ((size_t)IDEMIP_ICMP4_ERR_DATAGRAM_MAX - IDEMIP_IPV4_HDR_LEN - IDEMIP_ICMP_ERR_HDR_LEN)
+
+EMBED_STATIC_ASSERT(IDEMIP_ICMP4_ERR_DATAGRAM_MAX >= IDEMIP_IPV4_HDR_LEN + IDEMIP_ICMP_ERR_HDR_LEN +
+                                                         IDEMIP_IP4_HDR_MAX + IDEMIP_ICMP_ERR_QUOTE_DATA &&
+                        IDEMIP_ICMP4_ERR_DATAGRAM_MAX <= 576u,
+                    "IDEMIP_ICMP4_ERR_DATAGRAM_MAX must be from 96 to 576 octets");
+EMBED_STATIC_ASSERT(IDEMIP_ICMP4_ERR_TOS <= 0xFFu && (IDEMIP_ICMP4_ERR_TOS & IDEMIP_ECN_MASK) == 0u,
+                    "IDEMIP_ICMP4_ERR_TOS must be one octet with an ECN field of zero");
 EMBED_STATIC_ASSERT(
     IDEMIP_ICMP_IN_OFF_CTX + sizeof(IcmpInCtx) <= IDEMIP_ICMP_IN_BORROW,
     "IDEMIP_ICMP_IN_BORROW is short of the operand block and the context - raise it in idemip_config.h");
@@ -172,6 +181,9 @@ static void icmp_in_build_echo_reply(IcmpInIo *io, const uint8_t *msg, size_t ms
     EMBED_CALL(proxim.read, ProximusCfg, .dst = io->recv_args.out, .at = msg, .size = len);
     idemip_icmp_echo_reply(io->recv_args.out, len);
     io->out_len = len;
+    // RFC 1812 sec 4.3.2.5 has the precedence and the TOS of the request in the reply. The low two bits are the ECN
+    // field, which RFC 3168 sec 5 has at zero for a packet that does not use ECN.
+    io->tos = (uint8_t)(idemip_ip4_tos(io->recv_args.datagram) & (uint8_t)~IDEMIP_ECN_MASK);
     io->act |= IDEMIP_ICMP_IN_ACT_REPLY;
 }
 
@@ -337,6 +349,7 @@ static void icmp_in_result_clear(IcmpInIo *io)
     io->proto = 0u;
     io->id = 0u;
     io->seq = 0u;
+    io->tos = 0u;
     io->suppress = IDEMIP_ICMP_IN_SUPPRESS_NONE;
     io->tokens = 0u;
     io->quoted_dst = 0u;
@@ -509,7 +522,8 @@ static uint32_t icmp_in_word_mask(uint8_t type, uint8_t code)
 // RFC 792 carries "The internet header plus the first 64 bits of the original datagram's data", and
 // RFC 1122 sec 3.2.2 requires "the Internet header and at least the first 8 data octets of the
 // datagram that triggered the error; ... this header and data MUST be unchanged from the received
-// datagram."
+// datagram." RFC 1812 sec 4.3.2.3 has more of it, because the eight octets do not reach past the outer header of a
+// tunnel.
 void idemip_icmp_in_error(uint8_t *work)
 {
     if (!work)
@@ -563,16 +577,17 @@ void idemip_icmp_in_error(uint8_t *work)
     }
     const size_t hdr_len = idemip_ip4_hdr_len(a->datagram);
     const size_t total = (size_t)idemip_ip4_total_len(a->datagram);
-    size_t quote = hdr_len + IDEMIP_ICMP_ERR_QUOTE_DATA;
-    if (quote > total)
-    {
-        quote = total;
-    }
-    const size_t out_len = (size_t)IDEMIP_ICMP_ERR_HDR_LEN + quote;
-    if (a->out_cap < out_len)
+    const size_t with_data = hdr_len + IDEMIP_ICMP_ERR_QUOTE_DATA;
+    const size_t least = (with_data < total) ? with_data : total;
+    if (a->out_cap < (size_t)IDEMIP_ICMP_ERR_HDR_LEN + least)
     {
         return; // the buffer cannot hold the head and the quote RFC 1122 sec 3.2.2 requires
     }
+    // RFC 1812 sec 4.3.2.3: "as much of the original datagram as possible", within the limit and the buffer.
+    const size_t room = a->out_cap - IDEMIP_ICMP_ERR_HDR_LEN;
+    const size_t most = (room < ICMP_IN_QUOTE_MAX) ? room : ICMP_IN_QUOTE_MAX;
+    const size_t quote = (total < most) ? total : most;
+    const size_t out_len = (size_t)IDEMIP_ICMP_ERR_HDR_LEN + quote;
     // RFC 1812 sec 4.3.2.8 is answered last, so a token is spent only on a message actually built.
     IcmpInCtx *ctx = ICMP_IN_CTX(work);
     icmp_in_refill(ctx, a->now_ms);
@@ -588,6 +603,7 @@ void idemip_icmp_in_error(uint8_t *work)
     EMBED_CALL(proxim.read, ProximusCfg, .dst = a->out + IDEMIP_ICMP_OFF_QUOTE, .at = a->datagram, .size = quote);
     idemip_icmp_build_error(a->out, a->type, a->code, a->word, out_len);
     io->out_len = out_len;
+    io->tos = (uint8_t)IDEMIP_ICMP4_ERR_TOS;
     io->src = idemip_ip4_dst(a->datagram);
     io->dst = idemip_ip4_src(a->datagram);
     io->status = IDEMIP_OK;
