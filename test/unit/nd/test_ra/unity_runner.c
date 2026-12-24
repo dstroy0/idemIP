@@ -34,6 +34,14 @@ extern void test_a_check_finds_each_field_that_conflicts(void);
 extern void test_a_check_compares_the_lifetimes_of_a_prefix(void);
 extern void test_a_check_compares_the_nat64_prefixes(void);
 extern void test_rfc9762_the_p_flag_is_separate_from_the_a_flag(void);
+extern void test_rfc7772_a_host_has_its_own_answer(void);
+extern void test_rfc7772_the_other_solicitations_have_the_usual_answer(void);
+extern void test_rfc7772_a_unicast_answer_is_not_a_multicast_for_the_limit(void);
+extern void test_rfc7772_a_multicast_answers_each_host_that_waits(void);
+extern void test_rfc7772_each_host_has_its_own_time(void);
+extern void test_rfc7772_an_answer_that_went_out_leaves_its_slot(void);
+extern void test_rfc7772_each_part_of_an_answer_goes_to_the_host(void);
+extern void test_rfc7772_a_router_that_stops_tells_a_host_with_a_unicast_answer(void);
 
 
 /*=======Mock Management=====*/
@@ -117,6 +125,14 @@ int main(void)
   run_test(test_a_check_compares_the_lifetimes_of_a_prefix, "test_a_check_compares_the_lifetimes_of_a_prefix", 710);
   run_test(test_a_check_compares_the_nat64_prefixes, "test_a_check_compares_the_nat64_prefixes", 738);
   run_test(test_rfc9762_the_p_flag_is_separate_from_the_a_flag, "test_rfc9762_the_p_flag_is_separate_from_the_a_flag", 771);
+  run_test(test_rfc7772_a_host_has_its_own_answer, "test_rfc7772_a_host_has_its_own_answer", 840);
+  run_test(test_rfc7772_the_other_solicitations_have_the_usual_answer, "test_rfc7772_the_other_solicitations_have_the_usual_answer", 863);
+  run_test(test_rfc7772_a_unicast_answer_is_not_a_multicast_for_the_limit, "test_rfc7772_a_unicast_answer_is_not_a_multicast_for_the_limit", 884);
+  run_test(test_rfc7772_a_multicast_answers_each_host_that_waits, "test_rfc7772_a_multicast_answers_each_host_that_waits", 908);
+  run_test(test_rfc7772_each_host_has_its_own_time, "test_rfc7772_each_host_has_its_own_time", 934);
+  run_test(test_rfc7772_an_answer_that_went_out_leaves_its_slot, "test_rfc7772_an_answer_that_went_out_leaves_its_slot", 954);
+  run_test(test_rfc7772_each_part_of_an_answer_goes_to_the_host, "test_rfc7772_each_part_of_an_answer_goes_to_the_host", 974);
+  run_test(test_rfc7772_a_router_that_stops_tells_a_host_with_a_unicast_answer, "test_rfc7772_a_router_that_stops_tells_a_host_with_a_unicast_answer", 998);
 
   return UNITY_END();
 }

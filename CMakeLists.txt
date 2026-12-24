@@ -115,6 +115,7 @@ option(IDEMIP_ENABLE_IP4_SOURCE_ROUTE "RFC 791 source route options, with the re
 option(IDEMIP_ENABLE_IP4_FORWARD_OPTIONS "RFC 1812 sec 5.3.13 options of a forwarded IPv4 datagram" ON)
 option(IDEMIP_ENABLE_IP4_REVERSE_PATH "RFC 1812 sec 5.3.8 source address validation of a forwarded IPv4 datagram" ON)
 option(IDEMIP_ENABLE_IP4_DEAD_GATEWAY "RFC 1122 sec 3.3.1.4 dead gateway detection" ON)
+option(IDEMIP_ENABLE_RA_UNICAST "RFC 7772 sec 5.1 unicast answers of a router to a Router Solicitation" ON)
 option(IDEMIP_ENABLE_IP6_OPTION_LIMITS "RFC 8504 sec 5.3 limits on the options of an IPv6 packet" ON)
 option(IDEMIP_ENABLE_IP6_KNOWN_LOCAL "RFC 10076 sec 3.3 known-local unique local addresses" ON)
 option(IDEMIP_ENABLE_SSM "RFC 4604 host rules for source-specific multicast in IGMP and MLD" ON)
@@ -128,7 +129,7 @@ set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA
                     DHCP6_PD_EXCLUDE NAT64 ND6_ROUTER
                     ND6_LOAD_SHARING IP6_IDENT IP4_IDENT_PERMUTE TCP_TS_OFFSET TCP_AO TCP_ICMP
                     TCP_TIME_WAIT_REUSE TCP_ACCECN TCP_PERSIST TCP_RCV_SWS TCP_URGENT STATS_HC ICMP_MSG_STATS ICMP_PROBE IRDP_ROUTER IRDP_HOST UDP_OPTIONS IP4_SOURCE_ROUTE
-                    IP4_FORWARD_OPTIONS IP4_REVERSE_PATH IP4_DEAD_GATEWAY IP6_OPTION_LIMITS IP6_KNOWN_LOCAL SSM PD_PREFERRED
+                    IP4_FORWARD_OPTIONS IP4_REVERSE_PATH IP4_DEAD_GATEWAY RA_UNICAST IP6_OPTION_LIMITS IP6_KNOWN_LOCAL SSM PD_PREFERRED
                     DHCP_ANONYMITY)
 
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the

@@ -185,6 +185,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_IP4_FORWARD_OPTIONS` | ON      | The source routes, Record Route and Internet Timestamp of a forwarded datagram, by Requirements for IP Version 4 Routers (RFC 1812 sec 5.3.13), and the last two in an Echo Reply (RFC 1122 sec 3.2.2.6)                |
 | `IDEMIP_ENABLE_IP4_REVERSE_PATH`    | ON      | The source address validation of a forwarded datagram, by Requirements for IP Version 4 Routers (RFC 1812 sec 5.3.8) and Ingress Filtering for Multihomed Networks (RFC 3704). A caller turns it on for each interface. |
 | `IDEMIP_ENABLE_IP4_DEAD_GATEWAY`    | ON      | The dead gateway detection of the routing table, with the choice of a new gateway (RFC 1122 sec 3.3.1.4 and sec 3.3.1.5). A caller gives the advice and sends the probes.                                               |
+| `IDEMIP_ENABLE_RA_UNICAST`          | ON      | The unicast answers of a router, Reducing Energy Consumption of Router Advertisements (RFC 7772 sec 5.1)                                                                                                                |
 | `IDEMIP_ENABLE_IP6_OPTION_LIMITS`   | ON      | The limits of a host on the extension header options of a packet, IPv6 Node Requirements (RFC 8504 sec 5.3)                                                                                                             |
 | `IDEMIP_ENABLE_IP6_KNOWN_LOCAL`     | ON      | Prioritizing Known-Local IPv6 ULAs Through Address Selection Policy (RFC 10076 sec 3.3)                                                                                                                                 |
 | `IDEMIP_ENABLE_SSM`                 | ON      | The host rules for Source-Specific Multicast in IGMPv3 and MLDv2 (RFC 4604 sec 2, RFC 4607 sec 4.1)                                                                                                                     |
@@ -239,7 +240,7 @@ zones of RFC 4007, default address selection (RFC 6724, with the policy table an
 (RFC 8200 sec 4.5) with Processing of IPv6 "Atomic" Fragments (RFC 6946), Implications of Oversized
 IPv6 Header Chains (RFC 7112) and Generation of IPv6 Atomic Fragments Considered Harmful (RFC 8021), the option limits of IPv6 Node Requirements (RFC 8504 sec 5.3),
 Path MTU Discovery (RFC 8201), IPv6 over Ethernet (RFC 2464), ICMPv6 (RFC 4443)
-with Extended ICMP to Support Multi-Part Messages (RFC 4884), Neighbor Discovery (RFC 4861) with Default Router Preferences and More-Specific Routes (RFC 4191), the IPv6 Router Advertisement Flags Option (RFC 5175), the Router Advertisements of a router (RFC 4861 sec 6.2) with Support for Adjustable Maximum Router Lifetimes per Link (RFC 8319) and Improving the Reaction of Customer Edge Routers to IPv6 Renumbering Events (RFC 9096),
+with Extended ICMP to Support Multi-Part Messages (RFC 4884), Neighbor Discovery (RFC 4861) with Default Router Preferences and More-Specific Routes (RFC 4191), the IPv6 Router Advertisement Flags Option (RFC 5175), the Router Advertisements of a router (RFC 4861 sec 6.2) with Support for Adjustable Maximum Router Lifetimes per Link (RFC 8319) and Improving the Reaction of Customer Edge Routers to IPv6 Renumbering Events (RFC 9096), Reducing Energy Consumption of Router Advertisements (RFC 7772 sec 5.1),
 Packet-Loss Resiliency for Router Solicitations (RFC 7559), Neighbor Unreachability Detection Is Too Impatient (RFC 7048), First-Hop Router Selection by Hosts in a Multi-Prefix Network (RFC 8028) and IPv6 Host-to-Router Load Sharing (RFC 4311), Security Implications of Predictable Fragment Identification Values (RFC 7739), Updates to the IPv6 Multicast Addressing Architecture (RFC 7371), Duplicate Address Detection (RFC 4862 sec 5.4) with Gratuitous Neighbor Discovery: Creating Neighbor Cache Entries on First-Hop Routers (RFC 9131), Enhanced Duplicate Address Detection (RFC 7527) and Optimistic Duplicate Address Detection (DAD) for IPv6 (RFC 4429), SLAAC (RFC 4862 sec 5.3) with A Method for Generating Semantically Opaque Interface Identifiers with IPv6 Stateless Address Autoconfiguration (SLAAC) (RFC 7217), Recommendation on Stable IPv6 Interface Identifiers (RFC 8064) and Temporary Address Extensions for Stateless Address Autoconfiguration in IPv6 (RFC 8981), the RDNSS option (RFC 8106), Discovering PREF64 in Router Advertisements (RFC 8781) and Discovery of the IPv6 Prefix Used for IPv6 Address Synthesis (RFC 7050) with IPv6 Addressing of IPv4/IPv6 Translators (RFC 6052), MLDv2 (RFC 9777, with the RFC 5790 lightweight model and the RFC 4604 host rules for source-specific multicast) over MLD (RFC 2710), and DHCPv6 (RFC 9915) with prefix delegation, Using Router Advertisements to Signal the Availability of DHCPv6 Prefix Delegation to Clients (RFC 9762), Prefix Exclude Option for DHCPv6-based Prefix Delegation (RFC 6603) and Issues and Recommendations with Multiple Stateful DHCPv6 Options (RFC 7550).
 
 **Transport.** TCP (RFC 9293) — SEGMENT ARRIVES of sec 3.10.7, the send path with its timers and
@@ -263,8 +264,8 @@ computed them over `idemip_config.h`. It is run, never remembered. At the defaul
 
 ```
 = IDEMIP_SHARED_BORROW         35616
-= IDEMIP_PER_NETIF_BORROW       8540  x 2
-  IDEMIP_TOTAL_BORROW          52696
+= IDEMIP_PER_NETIF_BORROW       8668  x 2
+  IDEMIP_TOTAL_BORROW          52952
 ```
 
 The driver's frame buffers are the driver's and are in no borrow, so that total does not count
@@ -278,7 +279,7 @@ it. These are preprocessor definitions rather than CMake options:
 cmake -S . -B ../build -G Ninja -DCMAKE_C_FLAGS=-DIDEMIP_TCP_PCBS=2
 ```
 
-which takes the total above to 49408. Each borrow is a formula over the counts, never a number, and
+which takes the total above to 49664. Each borrow is a formula over the counts, never a number, and
 each unit's `.c` carries `EMBED_STATIC_ASSERT(sizeof(<Unit>Ctx) <= IDEMIP_<UNIT>_CTX_BYTES)`, so a
 context that outgrows its budget fails the build naming the macro to raise.
 

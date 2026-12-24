@@ -106,6 +106,10 @@ typedef enum
  * @var IdemIpRaCfg::preference      the RFC 4191 sec 2.1 preference, IDEMIP_ICMP6_PRF_MEDIUM and the others
  * @var IdemIpRaCfg::managed         AdvManagedFlag, the M flag
  * @var IdemIpRaCfg::other           AdvOtherConfigFlag, the O flag
+ * @var IdemIpRaCfg::answer_unicast  a host that gives its address and its link-layer address in a solicitation has a
+ *                                   unicast answer (RFC 7772 sec 5.1). RFC 4861 sec 6.2.6 has the answer to the
+ *                                   all-nodes group as "the usual case", so this is clear by default. Set it for a
+ *                                   network with many hosts on batteries: a multicast wakes each of them
  */
 typedef struct
 {
@@ -125,6 +129,7 @@ typedef struct
     uint8_t preference;
     embed_bool managed;
     embed_bool other;
+    embed_bool answer_unicast;
 } IdemIpRaCfg;
 
 /** @brief What a bind takes. */
@@ -212,7 +217,8 @@ typedef struct
  * @var RaIo::build_args the buffer
  * @var RaIo::next_at    when the next message is due, on the 64-bit millisecond clock
  * @var RaIo::len        the octets that a build wrote
- * @var RaIo::dst        the destination of the message, the all-nodes group FF02::1. Its Hop Limit is 255
+ * @var RaIo::dst        the destination of the message: the all-nodes group FF02::1, or the host of a unicast answer.
+ *                       Its Hop Limit is 255
  * @var RaIo::status     what the call reports: OK, BUSY, or ERR
  * @var RaIo::state      where the interface is
  * @var RaIo::entry      the slot of an item_set, or IDEMIP_RA_NONE
@@ -246,7 +252,9 @@ typedef struct
 #define IDEMIP_RA_OFF_IO 0u ///< the operand and result block
 #define IDEMIP_RA_OFF_CTX (IDEMIP_RA_OFF_IO + IDEMIP_ROUND_UP(sizeof(RaIo), IDEMIP_ALIGN))
 #define IDEMIP_RA_OFF_ITEMS (IDEMIP_RA_OFF_IO + IDEMIP_RA_CTX_BYTES)
-#define IDEMIP_RA_OFF_END (IDEMIP_RA_OFF_ITEMS + (IDEMIP_RA_ITEMS << IDEMIP_RA_ITEM_SHIFT))
+#define IDEMIP_RA_OFF_ANSWERS (IDEMIP_RA_OFF_ITEMS + (IDEMIP_RA_ITEMS << IDEMIP_RA_ITEM_SHIFT))
+#define IDEMIP_RA_OFF_END                                                                                              \
+    (IDEMIP_RA_OFF_ANSWERS + (IDEMIP_ENABLE_RA_UNICAST * (IDEMIP_RA_ANSWERS << IDEMIP_RA_ANSWER_SHIFT)))
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_RA_IO(w) ((RaIo *)(void *)((w) + IDEMIP_RA_OFF_IO))
@@ -271,7 +279,9 @@ typedef struct
  * @var RaNs::announce send the new values of the configuration soon. ERR when the interface does not advertise, or
  *                     for a value that a bind refuses
  * @var RaNs::stop     stop, with final messages whose Router Lifetime is 0. A tick then goes on to IDLE
- * @var RaNs::solicit  answer a Router Solicitation. ERR for one that RFC 4861 sec 6.1.1 discards
+ * @var RaNs::solicit  answer a Router Solicitation. ERR for one that RFC 4861 sec 6.1.1 discards. The caller gives the
+ *                     link-layer address of the host to @c Nd6.neighbor_set, with @c is_router false (sec 6.2.6), and
+ *                     a unicast answer goes out through that entry
  * @var RaNs::check    compare the Router Advertisement of another router, RFC 4861 sec 6.2.7. ERR for one that
  *                     sec 6.1.2 discards
  * @var RaNs::tick     OK when a message is due, and BUSY when none is. It takes out each item that no host holds
@@ -312,6 +322,7 @@ EMBED_TABLE_STORAGE RaNs Ra EMBED_UNUSED = {.bind = idemip_ra_bind,
                                             .tick = idemip_ra_tick,
                                             .build = idemip_ra_build};
 
+EMBED_STATIC_ASSERT(IDEMIP_RA_ANSWERS >= 1u && IDEMIP_RA_ANSWERS <= 254u, "IDEMIP_RA_ANSWERS must be 1 to 254");
 EMBED_STATIC_ASSERT(IDEMIP_RA_ITEMS >= 1u && IDEMIP_RA_ITEMS < IDEMIP_RA_NONE,
                     "IDEMIP_RA_ITEMS must be 1 to 254: a slot is one octet, and 255 names none");
 

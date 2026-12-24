@@ -54,9 +54,31 @@ typedef struct
     IdemIpRaState state;
     uint8_t left;   ///< the initial or the final messages still to send
     uint8_t cursor; ///< where the build is: 0 is the header options, and each other value is a slot and 1
-    embed_bool sent;
+    uint8_t told;   ///< who has a message of this router, of the RA_TOLD bits
     embed_bool owed;
 } RaCtx;
+
+#define RA_TOLD_GROUP 1u
+#define RA_TOLD_HOST 2u
+
+#if IDEMIP_ENABLE_RA_UNICAST
+// The state of a unicast answer.
+#define RA_ANSWER_FREE 0u
+#define RA_ANSWER_WAITS 1u
+#define RA_ANSWER_GOES 2u ///< the message that a build writes is this answer
+
+// One host that has a unicast answer.
+typedef struct
+{
+    embed_stored_u64 at; ///< when the answer is due
+    uint8_t host[IDEMIP_IP6_ADDR_LEN];
+    uint8_t state;
+    uint8_t pad[(1u << IDEMIP_RA_ANSWER_SHIFT) - (sizeof(IdemIpMs) + IDEMIP_IP6_ADDR_LEN + 1u)];
+} RaAnswer;
+
+EMBED_STATIC_ASSERT(sizeof(RaAnswer) == (1u << IDEMIP_RA_ANSWER_SHIFT),
+                    "an answer must be 1 << IDEMIP_RA_ANSWER_SHIFT wide");
+#endif
 
 IDEMIP_ASSERT_REGION(IDEMIP_RA_OFF_CTX, sizeof(RaCtx), IDEMIP_RA_OFF_ITEMS, "ra's context");
 EMBED_STATIC_ASSERT(sizeof(RaItem) == (1u << IDEMIP_RA_ITEM_SHIFT), "an item must be 1 << IDEMIP_RA_ITEM_SHIFT wide");
@@ -67,6 +89,8 @@ EMBED_STATIC_ASSERT(IDEMIP_RA_OFF_END <= IDEMIP_RA_BORROW,
 #define RA_CTX(w) ((RaCtx *)(void *)((w) + IDEMIP_RA_OFF_CTX))
 #define RA_AT(w, i) ((RaItem *)(void *)((w) + IDEMIP_RA_OFF_ITEMS + ((size_t)(i) << IDEMIP_RA_ITEM_SHIFT)))
 #define RA_SLOTS ((uint8_t)IDEMIP_RA_ITEMS)
+#define RA_ANSWER_AT(w, i) ((RaAnswer *)(void *)((w) + IDEMIP_RA_OFF_ANSWERS + ((size_t)(i) << IDEMIP_RA_ANSWER_SHIFT)))
+#define RA_ANSWERS ((uint8_t)IDEMIP_RA_ANSWERS)
 
 // The octets of each option.
 #define RA_SLLA_BYTES 8u
@@ -210,6 +234,95 @@ static void ra_hurry(RaCtx *ctx, uint32_t rand)
     {
         ra_set(&ctx->next_ms, at);
     }
+}
+
+// The earliest time of the next message to the group, for one that is not on the interval timer. RFC 4861 sec 6.2.6 has
+// them "MUST be rate limited to no more than one advertisement every MIN_DELAY_BETWEEN_RAS seconds."
+static IdemIpMs ra_group_from(const RaCtx *ctx, IdemIpMs now)
+{
+    const IdemIpMs after = ra_get(&ctx->last_ms) + IDEMIP_RA_MIN_DELAY_MS;
+    return ((ctx->told & RA_TOLD_GROUP) != 0u && after > now) ? after : now;
+}
+
+// --- the unicast answers -------------------------------------------------------
+
+#if IDEMIP_ENABLE_RA_UNICAST
+
+static void ra_answers_clear(uint8_t *work)
+{
+    mmgr_buf_zero(work + IDEMIP_RA_OFF_ANSWERS, (size_t)RA_ANSWERS << IDEMIP_RA_ANSWER_SHIFT);
+}
+
+// The first answer in a state, for one host or for each. NULL when there is none.
+static RaAnswer *ra_answer_find(uint8_t *work, uint8_t state, const uint8_t *host)
+{
+    for (uint8_t slot = 0u; slot < RA_ANSWERS; slot++)
+    {
+        RaAnswer *const answer = RA_ANSWER_AT(work, slot);
+        if (answer->state == state && (host == NULL || idemip_bytes_eq(answer->host, host, IDEMIP_IP6_ADDR_LEN)))
+        {
+            return answer;
+        }
+    }
+    return NULL;
+}
+
+// The message of the answer that goes is whole, or another message takes its place.
+static void ra_answer_end(uint8_t *work)
+{
+    RaAnswer *const answer = ra_answer_find(work, RA_ANSWER_GOES, NULL);
+    if (answer != NULL)
+    {
+        answer->state = RA_ANSWER_FREE;
+    }
+}
+
+// The answer that is due first, or NULL.
+static RaAnswer *ra_answer_first(uint8_t *work)
+{
+    RaAnswer *first = NULL;
+    for (uint8_t slot = 0u; slot < RA_ANSWERS; slot++)
+    {
+        RaAnswer *const answer = RA_ANSWER_AT(work, slot);
+        if (answer->state == RA_ANSWER_WAITS && (first == NULL || ra_get(&answer->at) < ra_get(&first->at)))
+        {
+            first = answer;
+        }
+    }
+    return first;
+}
+
+// Whether the host has or gets a unicast answer at @p due. With each slot in use it has the answer to the group, which
+// bounds what many sources can ask of the router. RFC 4861 sec 6.2.6 counts the delay from the first solicitation.
+static embed_bool ra_answer_take(uint8_t *work, const uint8_t *host, IdemIpMs due)
+{
+    if (ra_answer_find(work, RA_ANSWER_WAITS, host) != NULL)
+    {
+        return EMBED_TRUE;
+    }
+    RaAnswer *const answer = ra_answer_find(work, RA_ANSWER_FREE, NULL);
+    if (answer == NULL)
+    {
+        return EMBED_FALSE;
+    }
+    answer->state = RA_ANSWER_WAITS;
+    ra_set(&answer->at, due);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = answer->host, .at = host, .size = IDEMIP_IP6_ADDR_LEN);
+    return EMBED_TRUE;
+}
+
+#endif // IDEMIP_ENABLE_RA_UNICAST
+
+// The destination of the message that is due.
+static const uint8_t *ra_dst(uint8_t *work)
+{
+#if IDEMIP_ENABLE_RA_UNICAST
+    const RaAnswer *const answer = ra_answer_find(work, RA_ANSWER_GOES, NULL);
+    return (answer != NULL) ? answer->host : ra_all_nodes;
+#else
+    (void)work;
+    return ra_all_nodes;
+#endif
 }
 
 // --- the items -----------------------------------------------------------------
@@ -450,7 +563,12 @@ static void ra_publish(uint8_t *work, IdemIpStatus status)
     io->state = ctx->state;
     io->owed = ctx->owed;
     io->status = status;
-    ra_set(&io->next_at, ra_get(&ctx->next_ms));
+    IdemIpMs next = ra_get(&ctx->next_ms);
+#if IDEMIP_ENABLE_RA_UNICAST
+    const RaAnswer *const answer = ra_answer_first(work);
+    next = (answer != NULL && ra_get(&answer->at) < next) ? ra_get(&answer->at) : next;
+#endif
+    ra_set(&io->next_at, next);
 }
 
 // The start of each call but a bind. False when there is no borrow or no configuration.
@@ -617,7 +735,7 @@ void idemip_ra_start(uint8_t *work)
     RaCtx *const ctx = RA_CTX(work);
     const IdemIpMs now = ra_now(work);
     ctx->state = IDEMIP_RA_ADVERTISING;
-    ctx->sent = EMBED_FALSE;
+    ctx->told = 0u;
     ctx->left = IDEMIP_RA_INITIAL_COUNT;
     ra_set(&ctx->next_ms, now + ra_interval_ms(ctx, RA_IO(work)->time_args.rand));
     ra_publish(work, IDEMIP_OK);
@@ -645,11 +763,13 @@ void idemip_ra_stop(uint8_t *work)
     }
     RaCtx *const ctx = RA_CTX(work);
     const IdemIpMs now = ra_now(work);
-    const IdemIpMs after = ra_get(&ctx->last_ms) + IDEMIP_RA_MIN_DELAY_MS;
-    ctx->state = ctx->sent ? IDEMIP_RA_CEASING : IDEMIP_RA_IDLE;
+    ctx->state = (ctx->told != 0u) ? IDEMIP_RA_CEASING : IDEMIP_RA_IDLE;
     ctx->owed = EMBED_FALSE;
     ctx->left = IDEMIP_RA_FINAL_COUNT;
-    ra_set(&ctx->next_ms, (after > now) ? after : now);
+    ra_set(&ctx->next_ms, ra_group_from(ctx, now));
+#if IDEMIP_ENABLE_RA_UNICAST
+    ra_answers_clear(work);
+#endif
     ra_publish(work, IDEMIP_OK);
 }
 
@@ -661,21 +781,24 @@ static embed_bool ra_msg_ok(const RaMsgArgs *args, uint8_t type, size_t hdr)
                         args->msg[IDEMIP_ICMP6_OFF_CODE] == 0u && icmp6_nd_opt.ok(args->msg + hdr, args->len - hdr));
 }
 
-// sec 6.1.1: "If the IP source address is the unspecified address, there is no source link-layer address option in the
-// message."
-static embed_bool ra_has_slla(const RaMsgArgs *args)
+// The Length of the Source Link-Layer Address option of a solicitation, or 0 when it has none.
+static uint8_t ra_slla_units(const RaMsgArgs *args)
 {
     size_t at = IDEMIP_ICMP6_RS_HDR_LEN;
     while (at < args->len && args->msg[at] != IDEMIP_ICMP6_ND_OPT_SLLA)
     {
         at += icmp6_nd_opt.len(args->msg + at);
     }
-    return (embed_bool)(at < args->len);
+    return (at < args->len) ? args->msg[at + IDEMIP_ICMP6_ND_OPT_OFF_LEN] : 0u;
 }
 
 // sec 6.2.6: the answer goes to the all-nodes group after "a random delay within the range 0 through
 // MAX_RA_DELAY_TIME". Within MIN_DELAY_BETWEEN_RAS of the last message, the delay runs from the end of that time. A
 // message that is due before then is the answer.
+//
+// A unicast answer has the same delay and not that limit, which is for the group alone. RFC 7772 sec 5.1 has two
+// conditions for it: the source address is not the unspecified address, and the link-layer address option is valid. The
+// option of Ethernet has a Length of 1 (RFC 2464 sec 6).
 void idemip_ra_solicit(uint8_t *work)
 {
     if (!ra_begin(work) || RA_CTX(work)->state != IDEMIP_RA_ADVERTISING)
@@ -685,16 +808,26 @@ void idemip_ra_solicit(uint8_t *work)
     RaIo *const io = RA_IO(work);
     RaCtx *const ctx = RA_CTX(work);
     const RaMsgArgs *const args = &io->msg_args;
+    // sec 6.1.1: "If the IP source address is the unspecified address, there is no source link-layer address option in
+    // the message."
     if (!ra_msg_ok(args, (uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT, IDEMIP_ICMP6_RS_HDR_LEN) ||
-        (idemip_bytes_zero(args->src, IDEMIP_IP6_ADDR_LEN) && ra_has_slla(args)))
+        (idemip_bytes_zero(args->src, IDEMIP_IP6_ADDR_LEN) && ra_slla_units(args) != 0u))
     {
         return;
     }
     const IdemIpMs now = ra_now(work);
-    const IdemIpMs after = ra_get(&ctx->last_ms) + IDEMIP_RA_MIN_DELAY_MS;
-    const IdemIpMs from = (ctx->sent && after > now) ? after : now;
-    const IdemIpMs at = from + ra_draw(io->time_args.rand, IDEMIP_RA_MAX_DELAY_MS);
-    if (at < ra_get(&ctx->next_ms))
+    const uint32_t delay = ra_draw(io->time_args.rand, IDEMIP_RA_MAX_DELAY_MS);
+    const IdemIpMs at = ra_group_from(ctx, now) + delay;
+    embed_bool to_group = EMBED_TRUE;
+#if IDEMIP_ENABLE_RA_UNICAST
+    // The unspecified address has no such option here, so the Length says both conditions.
+    if (ctx->cfg->answer_unicast && ra_slla_units(args) == 1u)
+    {
+        const IdemIpMs due = now + delay;
+        to_group = (embed_bool)(due < ra_get(&ctx->next_ms) && !ra_answer_take(work, args->src, due));
+    }
+#endif
+    if (to_group && at < ra_get(&ctx->next_ms))
     {
         ra_set(&ctx->next_ms, at);
     }
@@ -795,6 +928,32 @@ void idemip_ra_check(uint8_t *work)
     ra_publish(work, IDEMIP_OK);
 }
 
+#if IDEMIP_ENABLE_RA_UNICAST
+// Starts the unicast answer that is due, and false when none is. It leaves the interval timer and the count of the
+// initial messages, which are for the group.
+static embed_bool ra_answer_begin(uint8_t *work, IdemIpMs now)
+{
+    RaCtx *const ctx = RA_CTX(work);
+    RaAnswer *const answer = ra_answer_first(work);
+    if (answer == NULL || now < ra_get(&answer->at))
+    {
+        return EMBED_FALSE;
+    }
+    ra_answer_end(work);
+    answer->state = RA_ANSWER_GOES;
+    ctx->told = (uint8_t)(ctx->told | RA_TOLD_HOST);
+    ctx->owed = EMBED_TRUE;
+    ctx->cursor = 0u;
+    return EMBED_TRUE;
+}
+#endif
+
+static void ra_publish_due(uint8_t *work)
+{
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = RA_IO(work)->dst, .at = ra_dst(work), .size = IDEMIP_IP6_ADDR_LEN);
+    ra_publish(work, IDEMIP_OK);
+}
+
 void idemip_ra_tick(uint8_t *work)
 {
     if (!ra_begin(work))
@@ -806,6 +965,13 @@ void idemip_ra_tick(uint8_t *work)
     ra_expire(work, now);
     if (ctx->state == IDEMIP_RA_IDLE || now < ra_get(&ctx->next_ms))
     {
+#if IDEMIP_ENABLE_RA_UNICAST
+        if (ra_answer_begin(work, now))
+        {
+            ra_publish_due(work);
+            return;
+        }
+#endif
         ra_publish(work, IDEMIP_BUSY);
         return;
     }
@@ -816,15 +982,19 @@ void idemip_ra_tick(uint8_t *work)
         ra_publish(work, IDEMIP_BUSY);
         return;
     }
+#if IDEMIP_ENABLE_RA_UNICAST
+    // Each host that waits has this message as its answer.
+    ra_answers_clear(work);
+#endif
     ra_set(&ctx->last_ms, now);
-    ctx->sent = EMBED_TRUE;
+    ctx->told = (uint8_t)(ctx->told | RA_TOLD_GROUP);
     ctx->owed = EMBED_TRUE;
     ctx->cursor = 0u;
     ctx->left = (uint8_t)(ctx->left - ((ctx->left != 0u) ? 1u : 0u));
     const uint32_t interval =
         (ctx->state == IDEMIP_RA_CEASING) ? IDEMIP_RA_MIN_DELAY_MS : ra_interval_ms(ctx, RA_IO(work)->time_args.rand);
     ra_set(&ctx->next_ms, now + interval);
-    ra_publish(work, IDEMIP_OK);
+    ra_publish_due(work);
 }
 
 // sec 6.2.3: "If including all options causes the size of an advertisement to exceed the link MTU, multiple
@@ -881,7 +1051,13 @@ void idemip_ra_build(uint8_t *work)
     // Explicit cast narrows the cursor: a slot is 254 at most.
     ctx->cursor = (uint8_t)(slot + 1u);
     ctx->owed = (embed_bool)(slot < RA_SLOTS);
-    idemip_wr16(out + IDEMIP_ICMP6_OFF_CKSUM, icmp6_build.cksum(out, len, cfg->src, ra_all_nodes));
+    idemip_wr16(out + IDEMIP_ICMP6_OFF_CKSUM, icmp6_build.cksum(out, len, cfg->src, ra_dst(work)));
+#if IDEMIP_ENABLE_RA_UNICAST
+    if (!ctx->owed)
+    {
+        ra_answer_end(work);
+    }
+#endif
     io->len = len;
     ra_publish(work, IDEMIP_OK);
 }

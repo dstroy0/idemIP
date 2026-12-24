@@ -794,3 +794,221 @@ void test_rfc9762_the_p_flag_is_separate_from_the_a_flag(void)
                                opt[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_FLAGS]);
     }
 }
+
+// --- the unicast answers of RFC 7772 sec 5.1 -----------------------------------------
+
+#if IDEMIP_ENABLE_RA_UNICAST
+// A solicitation of host number @p host, with its link-layer address.
+static IdemIpStatus solicit_of(uint8_t host, uint32_t now_ms, uint32_t rand)
+{
+    uint8_t addr[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0x80u};
+    addr[15] = host;
+    msg_begin((uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT, IDEMIP_ICMP6_RS_HDR_LEN);
+    (void)msg_opt(IDEMIP_ICMP6_ND_OPT_NONCE, 1u);
+    (void)msg_opt(IDEMIP_ICMP6_ND_OPT_SLLA, 1u);
+    return give(Ra.solicit, addr, now_ms, rand);
+}
+
+// The message of a tick at @p now_ms goes to host number @p host, or to the all-nodes group for 0.
+static void expect_answer(uint8_t host, uint32_t now_ms)
+{
+    uint8_t dst[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0x80u};
+    dst[15] = host;
+    if (host == 0u)
+    {
+        dst[0] = 0xFFu;
+        dst[1] = 0x02u;
+        dst[15] = 1u;
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, now_ms, RAND_MAX32));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(dst, IO(work_a)->dst, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
+    TEST_ASSERT_EQUAL_HEX16_MESSAGE(0u, icmp6_build.cksum(g_out, IO(work_a)->len, g_src, dst),
+                                    "the Checksum does not hold");
+}
+
+static void unicast_from(uint32_t now_ms)
+{
+    g_cfg.answer_unicast = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.start, now_ms, RAND_MAX32));
+}
+#endif
+
+// RFC 7772 sec 5.1: the router responds "with unicast Router Advertisements". RFC 4861 sec 6.2.6 has the random delay
+// "in all cases", and resets the interval timer for the answer to the group alone.
+void test_rfc7772_a_host_has_its_own_answer(void)
+{
+#if IDEMIP_ENABLE_RA_UNICAST
+    unicast_from(0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of(7u, 1000u, RAND_MAX32));
+    TEST_ASSERT_EQUAL_UINT64(1500u, next_at());
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of(7u, 1100u, 0u));
+    TEST_ASSERT_EQUAL_UINT64_MESSAGE(1500u, next_at(), "a second solicitation moved the answer");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(Ra.tick, 1499u, 0u));
+    expect_answer(7u, 1500u);
+    TEST_ASSERT_EQUAL_UINT16(1800u, icmp6_nd.ra_lifetime(g_out));
+    TEST_ASSERT_FALSE(IO(work_a)->owed);
+    TEST_ASSERT_EQUAL_UINT64_MESSAGE(16000u, next_at(), "a unicast answer moved the interval timer");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(Ra.tick, 15999u, 0u));
+    expect_answer(0u, 16000u);
+#else
+    TEST_IGNORE_MESSAGE("this build has no unicast answers");
+#endif
+}
+
+// The conditions of RFC 7772 sec 5.1: "The Router Solicitation's source address is not the unspecified address", and
+// "The solicitation contains a valid Source Link-Layer Address option." An option of 16 octets is not the one of
+// Ethernet.
+void test_rfc7772_the_other_solicitations_have_the_usual_answer(void)
+{
+#if IDEMIP_ENABLE_RA_UNICAST
+    for (uint32_t i = 0u; i < 4u; i++)
+    {
+        unicast_from(0u);
+        msg_begin((uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT, IDEMIP_ICMP6_RS_HDR_LEN);
+        if (i >= 2u)
+        {
+            (void)msg_opt(IDEMIP_ICMP6_ND_OPT_SLLA, (i == 2u) ? 2u : 1u);
+        }
+        g_cfg.answer_unicast = (embed_bool)(i != 3u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, give(Ra.solicit, (i == 0u) ? g_none : g_peer, 1000u, 0u));
+        expect_answer(0u, 1000u);
+    }
+#else
+    TEST_IGNORE_MESSAGE("this build has no unicast answers");
+#endif
+}
+
+// RFC 4861 sec 6.2.6 has the limit of one message each 3 seconds for the all-nodes group alone.
+void test_rfc7772_a_unicast_answer_is_not_a_multicast_for_the_limit(void)
+{
+#if IDEMIP_ENABLE_RA_UNICAST
+    unicast_from(0u);
+    expect_answer(0u, 16000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of(7u, 16100u, 0u));
+    expect_answer(7u, 16100u);
+    msg_begin((uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT, IDEMIP_ICMP6_RS_HDR_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, give(Ra.solicit, g_none, 16200u, 0u));
+    TEST_ASSERT_EQUAL_UINT64_MESSAGE(19000u, next_at(), "the limit runs from the last multicast");
+    // With no multicast before it, a unicast answer puts no limit on the first one.
+    unicast_from(100u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of(7u, 200u, 0u));
+    expect_answer(7u, 200u);
+    msg_begin((uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT, IDEMIP_ICMP6_RS_HDR_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, give(Ra.solicit, g_none, 300u, 0u));
+    TEST_ASSERT_EQUAL_UINT64(300u, next_at());
+#else
+    TEST_IGNORE_MESSAGE("this build has no unicast answers");
+#endif
+}
+
+// RFC 4861 sec 6.2.6: a delay that ends later than the next multicast is ignored, and that message is the answer. It is
+// also the answer of each host that waits.
+void test_rfc7772_a_multicast_answers_each_host_that_waits(void)
+{
+#if IDEMIP_ENABLE_RA_UNICAST
+    unicast_from(0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of(7u, 15600u, RAND_MAX32));
+    TEST_ASSERT_EQUAL_UINT64(16000u, next_at());
+    expect_answer(0u, 16000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(Ra.tick, 17000u, 0u));
+
+    // One host more than the slots has the usual answer, which leaves none of the others to answer.
+    unicast_from(0u);
+    for (uint32_t host = 1u; host <= IDEMIP_RA_ANSWERS; host++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of((uint8_t)host, 1000u, RAND_MAX32));
+    }
+    TEST_ASSERT_EQUAL_UINT64(1500u, next_at());
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of((uint8_t)(IDEMIP_RA_ANSWERS + 1u), 1000u, 0u));
+    TEST_ASSERT_EQUAL_UINT64(1000u, next_at());
+    expect_answer(0u, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(Ra.tick, 1500u, 0u));
+#else
+    TEST_IGNORE_MESSAGE("this build has no unicast answers");
+#endif
+}
+
+// Each host has its own deadline. One tick gives one message, and the next one gives the other.
+void test_rfc7772_each_host_has_its_own_time(void)
+{
+#if IDEMIP_ENABLE_RA_UNICAST && IDEMIP_RA_ANSWERS > 1u
+    unicast_from(0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of(7u, 1000u, RAND_MAX32));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of(8u, 1100u, 0u));
+    TEST_ASSERT_EQUAL_UINT64(1100u, next_at());
+    expect_answer(8u, 1100u);
+    TEST_ASSERT_EQUAL_UINT64(1500u, next_at());
+    // The slot of a host that has its answer is free again.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of(8u, 1200u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, 1500u, RAND_MAX32));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, 1500u, RAND_MAX32));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(Ra.tick, 1500u, RAND_MAX32));
+#else
+    TEST_IGNORE_MESSAGE("this build has one unicast answer at most");
+#endif
+}
+
+// The slot of a host is free when its message is whole, so as many hosts as there are slots can wait again.
+void test_rfc7772_an_answer_that_went_out_leaves_its_slot(void)
+{
+#if IDEMIP_ENABLE_RA_UNICAST
+    unicast_from(0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of(100u, 1000u, 0u));
+    expect_answer(100u, 1000u);
+    for (uint32_t host = 1u; host <= IDEMIP_RA_ANSWERS; host++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of((uint8_t)host, 1000u + host, RAND_MAX32));
+    }
+    for (uint32_t host = 1u; host <= IDEMIP_RA_ANSWERS; host++)
+    {
+        expect_answer((uint8_t)host, 1500u + host);
+    }
+#else
+    TEST_IGNORE_MESSAGE("this build has no unicast answers");
+#endif
+}
+
+// RFC 4861 sec 6.2.3 lets one advertisement go out in parts, and each part goes to the host.
+void test_rfc7772_each_part_of_an_answer_goes_to_the_host(void)
+{
+#if IDEMIP_ENABLE_RA_UNICAST
+    unicast_from(0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, prefix_item(g_pfx[0], 7200u, 3600u, EMBED_FALSE, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, prefix_item(g_pfx[1], 7200u, 3600u, EMBED_FALSE, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of(2u, 1000u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, 1000u, RAND_MAX32));
+    uint32_t parts = 0u;
+    do
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(64u));
+        TEST_ASSERT_EQUAL_HEX16(0u, icmp6_build.cksum(g_out, IO(work_a)->len, g_src, g_peer));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_peer, IO(work_a)->dst, IDEMIP_IP6_ADDR_LEN);
+        parts++;
+    } while (IO(work_a)->owed);
+    TEST_ASSERT_EQUAL_UINT32(2u, parts);
+#else
+    TEST_IGNORE_MESSAGE("this build has no unicast answers");
+#endif
+}
+
+// RFC 4861 sec 6.2.5: the final messages are multicast. A host with a unicast answer alone knows the router, so they go
+// out, and no host that waits has an answer from a router that stops.
+void test_rfc7772_a_router_that_stops_tells_a_host_with_a_unicast_answer(void)
+{
+#if IDEMIP_ENABLE_RA_UNICAST
+    unicast_from(0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of(7u, 1000u, 0u));
+    expect_answer(7u, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of(8u, 1100u, RAND_MAX32));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.stop, 1200u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_RA_CEASING, IO(work_a)->state);
+    TEST_ASSERT_EQUAL_UINT64(1200u, next_at());
+    expect_answer(0u, 1200u);
+    TEST_ASSERT_EQUAL_UINT16(0u, icmp6_nd.ra_lifetime(g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(Ra.tick, 1700u, 0u));
+#else
+    TEST_IGNORE_MESSAGE("this build has no unicast answers");
+#endif
+}

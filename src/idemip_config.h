@@ -974,6 +974,15 @@ EMBED_STATIC_ASSERT(IDEMIP_SLAAC_MAX_DESYNC_S < IDEMIP_SLAAC_TEMP_PREFERRED_S - 
 #define IDEMIP_RA_ITEMS 8u
 #endif
 
+/**
+ * @brief The hosts that can wait for a unicast answer of one interface at the same time, 1 to 254.
+ *
+ * With each slot in use, the next host has the usual answer to the all-nodes group.
+ */
+#ifndef IDEMIP_RA_ANSWERS
+#define IDEMIP_RA_ANSWERS 4u
+#endif
+
 // RFC 4861 sec 6.3.2: ReachableTime is drawn between MIN_RANDOM_FACTOR and MAX_RANDOM_FACTOR times
 // BaseReachableTime. Both factors are exact in shifts, .5 being x >> 1 and 1.5 being x + (x >> 1),
 // so neither needs a float or a divide.
@@ -1540,6 +1549,16 @@ EMBED_STATIC_ASSERT(IDEMIP_IRDP_HOST_ROUTERS >= 1u && IDEMIP_IRDP_HOST_ROUTERS <
  */
 #ifndef IDEMIP_ENABLE_IP4_DEAD_GATEWAY
 #define IDEMIP_ENABLE_IP4_DEAD_GATEWAY 1
+#endif
+
+/**
+ * @brief The unicast answers of a router to a Router Solicitation, RFC 7772 sec 5.1: 1 on, 0 off.
+ *
+ * "Router manufacturers SHOULD allow network administrators to configure the routers" for them, which is
+ * @c IdemIpRaCfg::answer_unicast. With 0 that member has no effect, and each answer goes to the all-nodes group.
+ */
+#ifndef IDEMIP_ENABLE_RA_UNICAST
+#define IDEMIP_ENABLE_RA_UNICAST 1
 #endif
 
 /**
@@ -2991,7 +3010,13 @@ EMBED_STATIC_ASSERT((IDEMIP_PD_PREFERRED_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 #ifndef IDEMIP_RA_CTX_BYTES
 #define IDEMIP_RA_CTX_BYTES 192u
 #endif
-#define IDEMIP_RA_BORROW (IDEMIP_ENABLE_ND6_ROUTER * (IDEMIP_RA_CTX_BYTES + (IDEMIP_RA_ITEMS << IDEMIP_RA_ITEM_SHIFT)))
+// A waiting answer is an address of 16 octets, its deadline and its state.
+#ifndef IDEMIP_RA_ANSWER_SHIFT
+#define IDEMIP_RA_ANSWER_SHIFT 5u
+#endif
+#define IDEMIP_RA_BORROW                                                                                               \
+    (IDEMIP_ENABLE_ND6_ROUTER * (IDEMIP_RA_CTX_BYTES + (IDEMIP_RA_ITEMS << IDEMIP_RA_ITEM_SHIFT) +                     \
+                                 IDEMIP_ENABLE_RA_UNICAST * (IDEMIP_RA_ANSWERS << IDEMIP_RA_ANSWER_SHIFT)))
 EMBED_STATIC_ASSERT((IDEMIP_RA_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
                     "IDEMIP_RA_CTX_BYTES must be a multiple of IDEMIP_ALIGN: the list starts at its end");
 

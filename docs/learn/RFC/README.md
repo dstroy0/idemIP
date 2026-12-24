@@ -49,7 +49,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 
 ## The documents
 
-209 documents.
+210 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -225,6 +225,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [7559](rfc7559.txt) | Packet-Loss Resiliency for Router Solicitations |
 | [7739](rfc7739.txt) | Security Implications of Predictable Fragment Identification Values |
 | [7766](rfc7766.txt) | DNS Transport over TCP - Implementation Requirements |
+| [7772](rfc7772.txt) | Reducing Energy Consumption of Router Advertisements |
 | [7844](rfc7844.txt) | Anonymity Profiles for DHCP Clients |
 | [8021](rfc8021.txt) | Generation of IPv6 Atomic Fragments Considered Harmful |
 | [8028](rfc8028.txt) | First-Hop Router Selection by Hosts in a Multi-Prefix Network |
