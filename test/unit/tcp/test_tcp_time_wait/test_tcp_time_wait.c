@@ -6,7 +6,7 @@
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
-#include "src/tcp/tcp_time_wait.h"
+#include "src/tcp/tcp_in.h"
 
 #include "src/checksum.h"
 #include "src/core/dispatch.h"

@@ -55,11 +55,9 @@
 
 #if IDEMIP_ENABLE_TCP
 #include "src/tcp/tcp_ao.h"
-#include "src/tcp/tcp_icmp.h"
 #include "src/tcp/tcp_in.h"
 #include "src/tcp/tcp_isn.h"
 #include "src/tcp/tcp_pcb.h"
-#include "src/tcp/tcp_time_wait.h"
 #endif
 
 #if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6

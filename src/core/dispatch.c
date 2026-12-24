@@ -40,8 +40,8 @@
 #include "src/ip/ipv4_defines.h"
 #include "src/ip/ipv6_defines.h"
 #include "src/tcp/tcp.h"
-#include "src/tcp/tcp_accecn.h"
 #include "src/tcp/tcp_defines.h"
+#include "src/tcp/tcp_in.h"
 #include "src/udp/udp_defines.h"
 #endif
 
@@ -1214,7 +1214,7 @@ static DispatchListener d_tcp_listener(uint8_t *work)
 // old TCB names, which TIME-WAIT does not read.
 //
 // RFC 6191 sec 2 has "silently drop" for that SYN, which contradicts RFC 9293 sec 3.10.7.4 fourth. RFC 9293 governs.
-// tcp_time_wait.h gives the reason.
+// tcp_in.h gives the reason.
 //
 // A connection with TCP-AO stays, because the reset that sec 3.6.1 (2) waits for would need its old traffic keys. A
 // held segment pins a receive descriptor, so a TCB with one stays too.

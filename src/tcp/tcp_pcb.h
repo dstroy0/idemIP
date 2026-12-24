@@ -474,7 +474,7 @@ typedef enum
 /** @} */
 
 /**
- * @brief The Accurate ECN state of a connection (RFC 9768 sec 3.2). tcp_accecn.h has the rules.
+ * @brief The Accurate ECN state of a connection (RFC 9768 sec 3.2). tcp_in.h has the rules.
  *
  * The r_ counters are those of the data receiver, and the s_ ones track them at the data sender. A sender needs no
  * count of ECT(0) and ECT(1) octets to answer congestion, so it keeps none.

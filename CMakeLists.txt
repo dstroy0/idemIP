@@ -284,13 +284,10 @@ feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_IPV6
 feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_TCP
     src/tcp/tcp.c
     src/tcp/tcp_ao.c
-    src/tcp/tcp_icmp.c
     src/tcp/tcp_in.c
     src/tcp/tcp_isn.c
     src/tcp/tcp_out.c
-    src/tcp/tcp_pcb.c
-    src/tcp/tcp_time_wait.c
-    src/tcp/tcp_accecn.c)
+    src/tcp/tcp_pcb.c)
 
 feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_UDP
     src/dns/dns.c

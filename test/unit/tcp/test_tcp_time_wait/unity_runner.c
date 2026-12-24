@@ -2,7 +2,7 @@
 
 /*=======Automagically Detected Files To Include=====*/
 #include "unity.h"
-#include "src/tcp/tcp_time_wait.h"
+#include "src/tcp/tcp_in.h"
 #include "src/checksum.h"
 #include "src/core/dispatch.h"
 #include "src/ethernet/ethernet_defines.h"
