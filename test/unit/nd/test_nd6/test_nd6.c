@@ -469,31 +469,39 @@ static const uint8_t *nth(unsigned n)
     return a;
 }
 
-void test_a_full_destination_cache_is_busy(void)
+// sec 5.3 has a node "garbage-collect old entries" by a "Least Recently Used (LRU)-based policy". No timer ends a
+// destination, so a full cache gives the place of the oldest one to the new one. A lookup is a use.
+void test_a_full_destination_cache_gives_up_the_one_that_is_oldest(void)
 {
     Nd6.clear(work_a);
-    at(work_a, 0u);
-    uint8_t nb = nb_set(work_a, g_addr_a, g_lladdr, IDEMIP_ND6_REACHABLE, T, T, T);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
-
+    Nd6Io *const io = IDEMIP_ND6_IO(work_a);
+    // The clock wraps between the entries, and their order does not.
+    const uint32_t start = 0xFFFFFFFFu - 3u;
+    at(work_a, start);
+    const uint8_t nb = nb_set(work_a, g_addr_a, g_lladdr, IDEMIP_ND6_REACHABLE, T, T, T);
+    io->dest_args = (Nd6DestArgs){.next_hop = g_addr_a, .neighbor = nb};
     for (unsigned i = 0; i < (unsigned)IDEMIP_ND6_NUM_DESTINATIONS; i++)
     {
-        Nd6Io *io = IDEMIP_ND6_IO(work_a);
+        at(work_a, start + i);
         io->dest_args.dst = nth(i);
-        io->dest_args.next_hop = g_addr_a;
-        io->dest_args.pmtu = 0u;
-        io->dest_args.neighbor = nb;
         Nd6.dest_set(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     }
+    at(work_a, start + 100u);
+    io->dest_args.dst = nth(0u);
+    Nd6.dest_find(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 
-    Nd6Io *io = IDEMIP_ND6_IO(work_a);
     io->dest_args.dst = nth((unsigned)IDEMIP_ND6_NUM_DESTINATIONS);
-    io->dest_args.next_hop = g_addr_a;
-    io->dest_args.pmtu = 0u;
-    io->dest_args.neighbor = nb;
     Nd6.dest_set(work_a);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, io->status, "a full Destination Cache is BUSY, not ERR");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, io->pmtu, "the new entry has nothing of the old one");
+    for (unsigned i = 0; i <= (unsigned)IDEMIP_ND6_NUM_DESTINATIONS; i++)
+    {
+        io->dest_args.dst = nth(i);
+        Nd6.dest_find(work_a);
+        TEST_ASSERT_EQUAL_INT((i == 1u) ? IDEMIP_ERR : IDEMIP_OK, io->status);
+    }
 }
 
 // sec 5.1's Destination Cache "maps a destination IP address to the IP address of the next-hop
@@ -657,6 +665,43 @@ static IdemIpStatus pop(uint8_t *w, uint8_t neighbor)
     IDEMIP_ND6_IO(w)->pending_args.neighbor = neighbor;
     Nd6.pending_pop(w);
     return IDEMIP_ND6_IO(w)->status;
+}
+
+// The Neighbor Cache has the same rule. A STALE entry has no timer (sec 7.3.2), so the one that no packet used for the
+// longest time gives up its place. One that a packet uses, or that a frame waits on, does not.
+void test_a_full_neighbor_cache_gives_up_the_stale_one_that_is_oldest(void)
+{
+    Nd6.clear(work_a);
+    Nd6Io *const io = IDEMIP_ND6_IO(work_a);
+    // When each STALE entry became so. The place of an entry says nothing about its age.
+    static const uint32_t since[5] = {995u, 990u, 980u, 970u, 999u};
+    for (unsigned i = 0; i < (unsigned)IDEMIP_ND6_NUM_NEIGHBORS; i++)
+    {
+        at(work_a, (i < 5u) ? since[i] : 1000u);
+        (void)nb_set(work_a, nth(i), g_lladdr, (i < 5u) ? IDEMIP_ND6_STALE : IDEMIP_ND6_REACHABLE, F, F, T);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    }
+    at(work_a, 1001u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nb_find(work_a, nth(3u)));
+    nb_index(work_a, io->neighbor);
+    Nd6.neighbor_used(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_DELAY, io->state);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nb_find(work_a, nth(2u)));
+    const uint8_t holder = io->neighbor;
+    push(work_a, holder, 7u, 100u);
+
+    static const unsigned gone[3] = {1u, 0u, 4u};
+    for (unsigned turn = 0; turn < 3u; turn++)
+    {
+        (void)nb_set(work_a, nth(20u + turn), NULL, IDEMIP_ND6_INCOMPLETE, F, F, F);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, nb_find(work_a, nth(gone[turn])));
+    }
+    (void)nb_set(work_a, nth(23u), NULL, IDEMIP_ND6_INCOMPLETE, F, F, F);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, io->status, "an entry in use gave up its place");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pop(work_a, holder));
+    (void)nb_set(work_a, nth(23u), NULL, IDEMIP_ND6_INCOMPLETE, F, F, F);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 }
 
 // --- sec 4.6.2, a Prefix Length that is not a whole number of octets --------
@@ -1307,7 +1352,7 @@ void test_the_router_flag_going_false_removes_the_router_from_the_default_router
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ND6_NONE, IDEMIP_ND6_IO(work_a)->router);
 }
 
-// A cache with no free entry reports BUSY, since RFC 4861 sec 7.3.3 deletes an entry whose
+// A cache with no STALE entry reports BUSY, since RFC 4861 sec 7.3.3 deletes an entry whose
 // solicitations go unanswered and frees a slot.
 void test_a_full_neighbor_cache_is_busy(void)
 {
@@ -1317,7 +1362,7 @@ void test_a_full_neighbor_cache_is_busy(void)
     for (unsigned k = 0; k < IDEMIP_ND6_NUM_NEIGHBORS; k++)
     {
         g_scratch_addr[15] = (uint8_t)(0x10u + k);
-        nb_set(work_a, g_scratch_addr, g_lladdr, IDEMIP_ND6_STALE, F, F, T);
+        nb_set(work_a, g_scratch_addr, NULL, IDEMIP_ND6_INCOMPLETE, F, F, F);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
     }
     g_scratch_addr[15] = 0x7Fu;
@@ -1740,9 +1785,13 @@ void test_a_full_cache_reclaims_an_unreachable_entry_that_holds_no_frame(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
     for (unsigned k = 0; k + 1u < IDEMIP_ND6_NUM_NEIGHBORS; k++)
     {
-        nb_set(work_a, nth(k), g_lladdr2, IDEMIP_ND6_STALE, F, F, T);
+        nb_set(work_a, nth(k), g_lladdr2, (k == 0u) ? IDEMIP_ND6_STALE : IDEMIP_ND6_REACHABLE, F, F, T);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
     }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nb_find(work_a, nth(0u)));
+    const uint8_t stale = IDEMIP_ND6_IO(work_a)->neighbor;
+    nb_index(work_a, stale);
+    Nd6.neighbor_used(work_a);
     nb_set(work_a, nth(20u), g_lladdr2, IDEMIP_ND6_STALE, F, F, T);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_ND6_IO(work_a)->status,
                                   "an entry with a queued frame was reclaimed");

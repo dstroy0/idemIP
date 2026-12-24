@@ -57,10 +57,11 @@ typedef struct
     uint16_t pmtu;
     uint8_t neighbor;
     embed_bool used;
+    uint32_t used_ms; // when a packet last asked for it, the age that sec 5.3 reclaims by
 #if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
-    uint8_t pad[8];
+    uint8_t pad[4];
 #else
-    uint8_t pad[24];
+    uint8_t pad[20];
 #endif
 } Nd6Destination;
 
@@ -528,9 +529,28 @@ static uint32_t nd6_backoff_ms(const Nd6Ctx *ctx, uint8_t probes)
 
 static void nd6_free_neighbor(uint8_t *work, uint8_t ni);
 
+// The STALE entry with no queued frame that no packet used for the longest time, or IDEMIP_ND6_NONE. next_event_ms is
+// when the entry became STALE.
+static uint8_t nd6_oldest_stale(uint8_t *work)
+{
+    const uint32_t now = ND6_CTX(work)->now_ms;
+    uint8_t oldest = IDEMIP_ND6_NONE;
+    for (uint8_t i = 0u; i < ND6_NEIGHBORS; i++)
+    {
+        const Nd6Neighbor *const n = ND6_NEIGHBOR_AT(work, i);
+        if (n->state == IDEMIP_ND6_STALE && n->pending_head >= ND6_PENDINGS &&
+            (oldest == IDEMIP_ND6_NONE || now - n->next_event_ms > now - ND6_NEIGHBOR_AT(work, oldest)->next_event_ms))
+        {
+            oldest = i;
+        }
+    }
+    return oldest;
+}
+
 // A free slot of the cache, or IDEMIP_ND6_NONE. RFC 7048 sec 3: "An implementation MAY prefer garbage
 // collecting UNREACHABLE NCEs over other NCEs", so a full cache gives up the first UNREACHABLE entry
-// that holds no queued frame.
+// that holds no queued frame. RFC 4861 sec 5.3 has the oldest STALE entry go after it. An entry of another state is
+// in use, or its own timer ends it.
 static uint8_t nd6_neighbor_slot(uint8_t *work)
 {
     for (uint8_t i = 0u; i < ND6_NEIGHBORS; i++)
@@ -551,7 +571,12 @@ static uint8_t nd6_neighbor_slot(uint8_t *work)
         }
     }
 #endif
-    return IDEMIP_ND6_NONE;
+    const uint8_t oldest = nd6_oldest_stale(work);
+    if (oldest != IDEMIP_ND6_NONE)
+    {
+        nd6_free_neighbor(work, oldest);
+    }
+    return oldest;
 }
 
 // RFC 4861 sec 5.2: with no entry for the next hop "the sender creates one, sets its state to
@@ -1424,9 +1449,10 @@ void idemip_nd6_dest_find(uint8_t *work)
     ctx->now_ms = io->tick_args.now_ms;
     for (uint8_t i = 0u; i < ND6_DESTINATIONS; i++)
     {
-        const Nd6Destination *d = ND6_DESTINATION_AT(work, i);
+        Nd6Destination *const d = ND6_DESTINATION_AT(work, i);
         if (nd6_dest_is(d, io->dest_args.dst, io->dest_args.src))
         {
+            d->used_ms = ctx->now_ms;
             io->destination = i;
             io->next_hop = d->next_hop;
             io->pmtu = d->pmtu;
@@ -1435,6 +1461,29 @@ void idemip_nd6_dest_find(uint8_t *work)
             return;
         }
     }
+}
+
+// The place for a new destination. No timer ends an entry of this cache, so with none free the one that no packet asked
+// for in the longest time goes. RFC 4861 sec 5.3 has "any Least Recently Used (LRU)-based policy" for it, and next-hop
+// determination makes the entry again.
+static uint8_t nd6_destination_slot(uint8_t *work)
+{
+    Nd6Ctx *const ctx = ND6_CTX(work);
+    uint8_t oldest = 0u;
+    for (uint8_t i = 0u; i < ND6_DESTINATIONS; i++)
+    {
+        const Nd6Destination *const d = ND6_DESTINATION_AT(work, i);
+        if (!d->used)
+        {
+            return i;
+        }
+        if (ctx->now_ms - d->used_ms > ctx->now_ms - ND6_DESTINATION_AT(work, oldest)->used_ms)
+        {
+            oldest = i;
+        }
+    }
+    ctx->destinations--;
+    return oldest;
 }
 
 void idemip_nd6_dest_set(uint8_t *work)
@@ -1453,7 +1502,7 @@ void idemip_nd6_dest_set(uint8_t *work)
     }
     // RFC 4861 sec 5.1 keeps the Destination Cache "updated with information learned from Redirect
     // messages" (sec 8.3), and stores with it "the Path MTU (PMTU)" that RFC 8201 sec 5.2 records.
-    // A full cache is BUSY: sec 6.3.5 frees the entries through a router as it is removed.
+    // A full cache gives up its oldest entry (sec 5.3).
     ctx->now_ms = io->tick_args.now_ms;
     const Nd6DestArgs *a = &io->dest_args;
     uint8_t i = IDEMIP_ND6_NONE;
@@ -1471,19 +1520,7 @@ void idemip_nd6_dest_set(uint8_t *work)
         {
             return; // sec 5.1 maps a destination onto a next hop, so a new entry needs one
         }
-        for (uint8_t k = 0u; k < ND6_DESTINATIONS; k++)
-        {
-            if (!ND6_DESTINATION_AT(work, k)->used)
-            {
-                i = k;
-                break;
-            }
-        }
-        if (i == IDEMIP_ND6_NONE)
-        {
-            io->status = IDEMIP_BUSY;
-            return;
-        }
+        i = nd6_destination_slot(work);
         Nd6Destination *d = ND6_DESTINATION_AT(work, i);
         *d = (Nd6Destination){0};
         EMBED_CALL(proxim.read, ProximusCfg, .dst = d->dst, .at = a->dst, .size = IDEMIP_IP6_ADDR_LEN);
@@ -1510,6 +1547,7 @@ void idemip_nd6_dest_set(uint8_t *work)
     {
         d->neighbor = a->neighbor;
     }
+    d->used_ms = ctx->now_ms;
     io->destination = i;
     io->next_hop = d->next_hop;
     io->pmtu = d->pmtu;

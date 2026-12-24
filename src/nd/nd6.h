@@ -476,9 +476,10 @@ typedef struct
  * leaves one nonzero octet in the context region, the mark that says these bytes are this module's.
  * It does not touch the operand block.
  *
- * Nothing here blocks. A table with no free slot reports IDEMIP_BUSY, since a slot frees when an
- * entry's invalidation timer fires or resolution completes. A bad argument or an entry that is not
- * there reports IDEMIP_ERR.
+ * Nothing here blocks. A full Destination Cache gives up the entry that no packet used for the longest time, and a
+ * full Neighbor Cache the oldest STALE entry that no frame waits on (RFC 4861 sec 5.3). Any other table with no free
+ * slot reports IDEMIP_BUSY, since a slot frees when an entry's invalidation timer fires or resolution completes. A bad
+ * argument or an entry that is not there reports IDEMIP_ERR.
  *
  * A frame this module holds stays in the buffer the engine wrote it to, so what it keeps is the
  * descriptor index. Every entry that hands one back reports it in @ref Nd6Io::desc with
