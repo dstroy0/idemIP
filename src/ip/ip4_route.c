@@ -161,29 +161,32 @@ typedef struct
     embed_bool direct;
 } Ip4RouteBest;
 
+// Rules 1 and 2 of RFC 1812 sec 5.2.4.3: the largest route.length among the rows that basic-match, in @p best_len.
+// Reports false where no row matches.
+static embed_bool ip4_route_longest(uint8_t *work, uint32_t dst, uint8_t *best_len)
+{
+    embed_bool matched = EMBED_FALSE;
+    *best_len = 0u;
+    for (uint8_t i = 0; i < (uint8_t)IDEMIP_IP4_ROUTES; i++)
+    {
+        const Ip4RouteEntry *const e = IP4_ROUTE_AT(work, i);
+        if (ip4_route_basic_match(e, dst) && (!matched || e->plen > *best_len))
+        {
+            *best_len = e->plen;
+            matched = EMBED_TRUE;
+        }
+    }
+    return matched;
+}
+
 // The four pruning rules of RFC 1812 sec 5.2.4.3, in the order the section prints them, over the
 // whole table: rule 1 Basic Match and rule 2 Longest Match fix the prefix length, rule 3 Weak TOS
 // picks the type of service inside that length, rule 4 Best Metric picks among what is left. Rule 5
 // Vendor Policy is the lowest surviving row.
 static uint8_t ip4_route_best(uint8_t *work, uint32_t dst, uint8_t tos, Ip4RouteBest *out)
 {
-    // Rules 1 and 2: the largest route.length among the rows that basic-match.
     uint8_t best_len = 0;
-    embed_bool matched = EMBED_FALSE;
-    for (uint8_t i = 0; i < (uint8_t)IDEMIP_IP4_ROUTES; i++)
-    {
-        const Ip4RouteEntry *e = IP4_ROUTE_AT(work, i);
-        if (!ip4_route_basic_match(e, dst))
-        {
-            continue;
-        }
-        uint8_t len = e->plen;
-        if (!matched || len > best_len)
-        {
-            best_len = len;
-            matched = EMBED_TRUE;
-        }
-    }
+    const embed_bool matched = ip4_route_longest(work, dst, &best_len);
     if (out)
     {
         out->matched = matched;
@@ -600,6 +603,64 @@ void idemip_ip4_route_tick(uint8_t *work)
         }
     }
     io->status = IDEMIP_OK;
+}
+
+#if IDEMIP_ENABLE_IP4_REVERSE_PATH
+// RFC 3704 sec 2.3: whether one of the "alternative paths" to @p dst leaves by @p netif. Each row of the longest prefix
+// is one, with any metric and any Type of Service.
+static embed_bool ip4_route_feasible(uint8_t *work, uint32_t dst, uint8_t best_len, uint8_t netif)
+{
+    for (uint8_t i = 0; i < (uint8_t)IDEMIP_IP4_ROUTES; i++)
+    {
+        const Ip4RouteEntry *const e = IP4_ROUTE_AT(work, i);
+        if (ip4_route_basic_match(e, dst) && e->plen == best_len && e->netif == netif)
+        {
+            return EMBED_TRUE;
+        }
+    }
+    return EMBED_FALSE;
+}
+#endif
+
+// RFC 1812 sec 5.3.8, the "comparison of the source address of a packet and the forwarding table", by one method of RFC
+// 3704 sec 2.2 to sec 2.5. The strict method takes the row that lookup takes.
+void idemip_ip4_route_reverse_path(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip4RouteIo *const io = IP4_ROUTE_IO(work);
+    io->status = IDEMIP_ERR;
+    io->source_ok = EMBED_FALSE;
+#if IDEMIP_ENABLE_IP4_REVERSE_PATH
+    const Ip4RouteReversePathArgs *const args = &io->reverse_path_args;
+    if (!ip4_route_ready(work) || args->method > IDEMIP_IP4_REVERSE_PATH_EXPLICIT)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    uint8_t best_len = 0;
+    if (!ip4_route_longest(work, args->src, &best_len))
+    {
+        return;
+    }
+    if (args->method == IDEMIP_IP4_REVERSE_PATH_STRICT)
+    {
+        const uint8_t row = ip4_route_best(work, args->src, args->tos, NULL);
+        io->source_ok =
+            (embed_bool)(row != (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE && IP4_ROUTE_AT(work, row)->netif == args->netif);
+    }
+    else if (args->method == IDEMIP_IP4_REVERSE_PATH_FEASIBLE)
+    {
+        io->source_ok = ip4_route_feasible(work, args->src, best_len, args->netif);
+    }
+    else
+    {
+        // A default route is the only one with a length of zero.
+        io->source_ok = (embed_bool)(args->method == IDEMIP_IP4_REVERSE_PATH_LOOSE || best_len != 0u);
+    }
+#endif
 }
 
 EMBED_END_DECLS

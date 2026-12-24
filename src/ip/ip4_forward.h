@@ -66,6 +66,9 @@ EMBED_ENUM_BYTE(IdemIpIp4ForwardAction, IDEMIP_IP4_FORWARD_DISCARD = 0, IDEMIP_I
  * @var IDEMIP_IP4_FORWARD_R_DST         sec 5.3.7: "A router SHOULD NOT forward any packet that has
  *                                       an invalid IP destination address or a destination address on
  *                                       network 0"
+ * @var IDEMIP_IP4_FORWARD_R_SRC_PATH    sec 5.3.8: "the router MUST silently discard a packet if the interface on
+ *                                       which the packet was received is not the interface on which a packet would
+ *                                       be forwarded to reach the address contained in the source address"
  * @var IDEMIP_IP4_FORWARD_R_LIMITED     sec 5.3.5.1: "Limited broadcasts MUST NOT be forwarded"
  * @var IDEMIP_IP4_FORWARD_R_DIRECTED    RFC 2644 sec 3: a network-prefix-directed broadcast while
  *                                       @ref IDEMIP_IP4_FORWARD_P_DIRECTED is not raised
@@ -95,7 +98,7 @@ EMBED_ENUM_BYTE(IdemIpIp4ForwardReason, IDEMIP_IP4_FORWARD_R_OK = 0, IDEMIP_IP4_
                 IDEMIP_IP4_FORWARD_R_LIMITED, IDEMIP_IP4_FORWARD_R_DIRECTED, IDEMIP_IP4_FORWARD_R_STRICT,
                 IDEMIP_IP4_FORWARD_R_NO_ROUTE, IDEMIP_IP4_FORWARD_R_TTL, IDEMIP_IP4_FORWARD_R_DF,
                 IDEMIP_IP4_FORWARD_R_NO_ROUTE_TOS, IDEMIP_IP4_FORWARD_R_LINK_LOCAL, IDEMIP_IP4_FORWARD_R_SRC_BCAST,
-                IDEMIP_IP4_FORWARD_R_ROUTE_FAILED, );
+                IDEMIP_IP4_FORWARD_R_ROUTE_FAILED, IDEMIP_IP4_FORWARD_R_SRC_PATH, );
 
 /**
  * @brief The switches RFC 1812 requires, one bit each. A clear raises the first alone.
@@ -148,6 +151,8 @@ EMBED_ENUM_BYTE(IdemIpIp4ForwardReason, IDEMIP_IP4_FORWARD_R_OK = 0, IDEMIP_IP4_
  *                                   rather than Code 0. @ref Ip4RouteIo::tos_blocked reports it.
  * @var Ip4ForwardArgs::source_routed ip4_forward_options.update took a step of the source route here, so the
  *                                   Destination Address is the next host of it
+ * @var Ip4ForwardArgs::source_failed the source address did not pass Ip4Route.reverse_path. RFC 1812 sec 5.3.8 has the
+ *                                   filter off by default, so a caller that does not use it leaves this false.
  * @var Ip4ForwardArgs::ll_broadcast the frame arrived addressed to the link-layer broadcast address
  * @var Ip4ForwardArgs::ll_multicast the frame arrived addressed to a link-layer multicast address
  */
@@ -167,6 +172,7 @@ typedef struct
     embed_bool direct;
     embed_bool tos_blocked;
     embed_bool source_routed;
+    embed_bool source_failed;
     embed_bool ll_broadcast;
     embed_bool ll_multicast;
 } Ip4ForwardArgs;

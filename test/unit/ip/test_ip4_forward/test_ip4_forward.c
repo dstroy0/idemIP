@@ -1453,3 +1453,27 @@ void test_a_redirect_needs_every_one_of_its_conditions(void)
     TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IP4_FORWARD_IO(work_a)->redirect,
                               "a Redirect was sent about a datagram carrying an ICMP error");
 }
+
+// RFC 1812 sec 5.3.8: "the router MUST silently discard a packet if the interface on which the packet was received is
+// not the interface on which a packet would be forwarded to reach the address contained in the source address."
+void test_a_source_that_failed_the_validation_is_discarded_in_silence(void)
+{
+    clear_ok(work_a);
+    // A Time to Live of 1 and a table with no route each owe a message, and a silent discard sends neither.
+    const size_t len = build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, 1u);
+    for (uint32_t routed = 0u; routed <= 1u; routed++)
+    {
+        args_default(work_a, len);
+        IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.routed = (embed_bool)routed;
+        IDEMIP_IP4_FORWARD_IO(work_a)->fwd_args.source_failed = EMBED_TRUE;
+        Ip4Forward.decide(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_FORWARD_IO(work_a)->status);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_DISCARD, IDEMIP_IP4_FORWARD_IO(work_a)->action);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_R_SRC_PATH, IDEMIP_IP4_FORWARD_IO(work_a)->reason);
+        TEST_ASSERT_FALSE(IDEMIP_IP4_FORWARD_IO(work_a)->icmp);
+    }
+    // "it MUST be disabled by default": a caller that does not use the filter gets the decision without it.
+    args_default(work_a, build_plain(TEST_NET_1_HOST, TEST_NET_2_HOST, TTL_COMMON));
+    Ip4Forward.decide(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_FORWARD_SEND, IDEMIP_IP4_FORWARD_IO(work_a)->action);
+}

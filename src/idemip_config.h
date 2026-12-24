@@ -1427,6 +1427,20 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #endif
 
 /**
+ * @brief The source address validation of RFC 1812 sec 5.3.8, by the four methods of RFC 3704 sec 2.2 to sec 2.5: 1 on,
+ * 0 off.
+ *
+ * A router SHOULD have the filter, and it MUST be off by default. The caller asks for it on each interface that needs
+ * it: @c Ip4Route.reverse_path compares a source address with the routing table, and @c Ip4ForwardArgs::source_failed
+ * takes the answer.
+ *
+ * With 0, @c Ip4Route.reverse_path reports ERR.
+ */
+#ifndef IDEMIP_ENABLE_IP4_REVERSE_PATH
+#define IDEMIP_ENABLE_IP4_REVERSE_PATH 1
+#endif
+
+/**
  * @brief The known-local unique local addresses of RFC 10076 sec 3.3 in the address selection: 1 on, 0 off.
  *
  * A node "MUST" give the unique local prefixes that it knows are local a precedence above the global addresses. The

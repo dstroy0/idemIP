@@ -49,7 +49,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 
 ## The documents
 
-206 documents.
+207 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -127,6 +127,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [3635](rfc3635.txt) | Definitions of Managed Objects for the Ethernet-like Interface Types |
 | [3646](rfc3646.txt) | DNS Configuration options for Dynamic Host Configuration Protocol for IPv6 (DHCPv6) |
 | [3692](rfc3692.txt) | Assigning Experimental and Testing Numbers Considered Useful |
+| [3704](rfc3704.txt) | Ingress Filtering for Multihomed Networks |
 | [3810](rfc3810.txt) | Multicast Listener Discovery Version 2 (MLDv2) for IPv6 |
 | [3828](rfc3828.txt) | The Lightweight User Datagram Protocol (UDP-Lite) |
 | [3849](rfc3849.txt) | IPv6 Address Prefix Reserved for Documentation |

@@ -118,6 +118,30 @@ typedef struct
     uint32_t gw;
 } Ip4RouteRedirectArgs;
 
+/** @brief How reverse_path compares a source address with the table, one method for each section of RFC 3704. */
+EMBED_ENUM_BYTE(IdemIpIp4ReversePath,
+                IDEMIP_IP4_REVERSE_PATH_STRICT = 0, ///< sec 2.2: the route back leaves by the interface it came on
+                IDEMIP_IP4_REVERSE_PATH_FEASIBLE,   ///< sec 2.3: a route of the same prefix leaves by that interface
+                IDEMIP_IP4_REVERSE_PATH_LOOSE,      ///< sec 2.4: there is a route, and a default route is one
+                IDEMIP_IP4_REVERSE_PATH_EXPLICIT,   ///< sec 2.5: there is a route that is not a default route
+);
+
+/**
+ * @brief What reverse_path takes.
+ *
+ * @var Ip4RouteReversePathArgs::src    the Source Address of the datagram, host order
+ * @var Ip4RouteReversePathArgs::netif  the interface that it came on
+ * @var Ip4RouteReversePathArgs::tos    its Type of Service. The strict method looks up the route back with it.
+ * @var Ip4RouteReversePathArgs::method one of the four methods
+ */
+typedef struct
+{
+    uint32_t src;
+    uint8_t netif;
+    uint8_t tos;
+    IdemIpIp4ReversePath method;
+} Ip4RouteReversePathArgs;
+
 /**
  * @brief What set_pmtu takes.
  *
@@ -141,6 +165,7 @@ typedef struct
  * @var Ip4RouteIo::lookup_args   the destination and type of service lookup routes
  * @var Ip4RouteIo::redirect_args what an ICMP Redirect said
  * @var Ip4RouteIo::pmtu_args     the path MTU set_pmtu records
+ * @var Ip4RouteIo::reverse_path_args the source address and the interface reverse_path compares
  * @var Ip4RouteIo::now_ms        the millisecond clock the caller read before the call. Every stamp
  *                                this unit writes and every age it compares comes from it.
  * @var Ip4RouteIo::status        what the call reports: OK, BUSY, or ERR
@@ -155,6 +180,7 @@ typedef struct
  * @var Ip4RouteIo::tos_blocked  a lookup found rows for the destination but none whose route.tos is
  *                               the packet's or the default, which RFC 1812 sec 4.3.3.1 answers with
  *                               Destination Unreachable Code 11 or 12 rather than Code 0
+ * @var Ip4RouteIo::source_ok   the source address passed the method. It is false after an ERR.
  */
 typedef struct
 {
@@ -163,6 +189,7 @@ typedef struct
     Ip4RouteLookupArgs lookup_args;
     Ip4RouteRedirectArgs redirect_args;
     Ip4RoutePmtuArgs pmtu_args;
+    Ip4RouteReversePathArgs reverse_path_args;
 
     uint32_t now_ms;
 
@@ -173,6 +200,7 @@ typedef struct
     uint8_t netif;
     embed_bool direct;
     embed_bool tos_blocked;
+    embed_bool source_ok;
 } Ip4RouteIo;
 
 // ---------------------------------------------------------------------------
@@ -233,6 +261,9 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_ROUTES < IDEMIP_IP4_ROUTE_INDEX_NONE,
  * @var Ip4RouteNs::set_pmtu  record a path MTU on the host row a destination matches, creating it
  *                            from the row that routes the destination today, RFC 1191 sec 6.2
  * @var Ip4RouteNs::tick      age the path MTU estimates, RFC 1191 sec 6.3
+ * @var Ip4RouteNs::reverse_path compare the source address of a datagram with the table, RFC 1812 sec 5.3.8, into
+ *                            @ref Ip4RouteIo::source_ok. ERR for a method that is not one of the four, and in a build
+ *                            with IDEMIP_ENABLE_IP4_REVERSE_PATH at 0.
  */
 typedef struct
 {
@@ -243,6 +274,7 @@ typedef struct
     void (*const redirect)(uint8_t *work);
     void (*const set_pmtu)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const reverse_path)(uint8_t *work);
 } Ip4RouteNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -255,6 +287,7 @@ void idemip_ip4_route_lookup(uint8_t *work);
 void idemip_ip4_route_redirect(uint8_t *work);
 void idemip_ip4_route_set_pmtu(uint8_t *work);
 void idemip_ip4_route_tick(uint8_t *work);
+void idemip_ip4_route_reverse_path(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -272,7 +305,8 @@ EMBED_TABLE_STORAGE Ip4RouteNs Ip4Route EMBED_UNUSED = {.clear = idemip_ip4_rout
                                                         .lookup = idemip_ip4_route_lookup,
                                                         .redirect = idemip_ip4_route_redirect,
                                                         .set_pmtu = idemip_ip4_route_set_pmtu,
-                                                        .tick = idemip_ip4_route_tick};
+                                                        .tick = idemip_ip4_route_tick,
+                                                        .reverse_path = idemip_ip4_route_reverse_path};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_IPV4

@@ -89,6 +89,7 @@ void test_every_entry_survives_a_null_borrow(void)
     Ip4Route.redirect(NULL);
     Ip4Route.set_pmtu(NULL);
     Ip4Route.tick(NULL);
+    Ip4Route.reverse_path(NULL);
     TEST_PASS();
 }
 
@@ -1232,4 +1233,125 @@ void test_the_sweep_takes_every_estimate_that_has_aged_out(void)
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu, "the first estimate outlived the sweep");
     look(work_a, 0x0A000109u, 0u);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu, "the sweep stopped at the first estimate");
+}
+
+// --- the source address validation of RFC 1812 sec 5.3.8 ----------------------
+
+// A row for the prefix @p dst through @p netif. The addresses are the ones of RFC 5737.
+static void path_add(uint32_t dst, uint32_t mask, uint32_t gw, uint8_t netif, uint8_t tos, uint16_t metric)
+{
+    Ip4RouteIo *const io = IDEMIP_IP4_ROUTE_IO(work_a);
+    io->add_args = (Ip4RouteAddArgs){.dst = dst,
+                                     .mask = mask,
+                                     .gw = gw,
+                                     .metric = metric,
+                                     .netif = netif,
+                                     .tos = tos,
+                                     .flags = (gw != 0u) ? (uint8_t)IDEMIP_IP4_ROUTE_F_GATEWAY : 0u};
+    Ip4Route.add(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+}
+
+// Whether a datagram from @p src on @p netif passes. A build without the unit reports ERR and passes nothing.
+static embed_bool path_ok(uint32_t src, uint8_t netif, uint8_t tos, IdemIpIp4ReversePath method)
+{
+    Ip4RouteIo *const io = IDEMIP_IP4_ROUTE_IO(work_a);
+    io->reverse_path_args = (Ip4RouteReversePathArgs){.src = src, .netif = netif, .tos = tos, .method = method};
+    io->status = IDEMIP_BUSY;
+    io->source_ok = EMBED_TRUE;
+    Ip4Route.reverse_path(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_IP4_REVERSE_PATH ? IDEMIP_OK : IDEMIP_ERR, io->status);
+    return io->source_ok;
+}
+
+#define PATH_ON IDEMIP_ENABLE_IP4_REVERSE_PATH
+
+// The table of each case: a connected network on interface 0, a prefix with its best route on interface 1 and a worse
+// one on interface 0, and a default route on interface 1.
+static void path_table(void)
+{
+    Ip4Route.clear(work_a);
+    path_add(0xC0000200u, 0xFFFFFF00u, 0u, 0u, 0u, 1u);
+    path_add(0xC6336400u, 0xFFFFFF00u, 0xCB007101u, 1u, 0u, 1u);
+    path_add(0xC6336400u, 0xFFFFFF00u, 0xC0000201u, 0u, 0u, 9u);
+    path_add(0u, 0u, 0xCB007101u, 1u, 0u, 1u);
+}
+
+// RFC 3704 sec 2.2: "if the packet is received on the interface which would be used to forward the traffic to the
+// source of the packet, it passes the check".
+void test_a_strict_reverse_path_is_the_route_back(void)
+{
+    path_table();
+    TEST_ASSERT_EQUAL(PATH_ON, path_ok(0xC0000209u, 0u, 0u, IDEMIP_IP4_REVERSE_PATH_STRICT));
+    TEST_ASSERT_FALSE_MESSAGE(path_ok(0xC0000209u, 1u, 0u, IDEMIP_IP4_REVERSE_PATH_STRICT), "the other interface");
+    // The route with the worse metric does not forward the traffic back.
+    TEST_ASSERT_EQUAL(PATH_ON, path_ok(0xC6336409u, 1u, 0u, IDEMIP_IP4_REVERSE_PATH_STRICT));
+    TEST_ASSERT_FALSE(path_ok(0xC6336409u, 0u, 0u, IDEMIP_IP4_REVERSE_PATH_STRICT));
+    // A default route is a route back.
+    TEST_ASSERT_EQUAL(PATH_ON, path_ok(0x08080808u, 1u, 0u, IDEMIP_IP4_REVERSE_PATH_STRICT));
+    TEST_ASSERT_FALSE(path_ok(0x08080808u, 0u, 0u, IDEMIP_IP4_REVERSE_PATH_STRICT));
+}
+
+// RFC 1812 sec 5.2.4.3 rule 3 picks the route of the Type of Service, so the way back can depend on it.
+void test_a_strict_reverse_path_obeys_the_type_of_service(void)
+{
+    Ip4Route.clear(work_a);
+    path_add(0xC6336400u, 0xFFFFFF00u, 0xCB007101u, 1u, 0u, 1u);
+    path_add(0xC6336400u, 0xFFFFFF00u, 0xC0000201u, 0u, 0x10u, 1u);
+    TEST_ASSERT_EQUAL(PATH_ON, path_ok(0xC6336409u, 0u, 0x10u, IDEMIP_IP4_REVERSE_PATH_STRICT));
+    TEST_ASSERT_FALSE(path_ok(0xC6336409u, 1u, 0x10u, IDEMIP_IP4_REVERSE_PATH_STRICT));
+    TEST_ASSERT_EQUAL(PATH_ON, path_ok(0xC6336409u, 1u, 0x08u, IDEMIP_IP4_REVERSE_PATH_STRICT));
+
+    // No route of the packet's Type of Service and none of the default one: nothing goes back.
+    Ip4Route.clear(work_a);
+    path_add(0xC6336400u, 0xFFFFFF00u, 0xC0000201u, 0u, 0x10u, 1u);
+    TEST_ASSERT_FALSE(path_ok(0xC6336409u, 0u, 0u, IDEMIP_IP4_REVERSE_PATH_STRICT));
+}
+
+// RFC 3704 sec 2.3: "the alternative paths (if any) have been added as well, and are valid for consideration."
+void test_a_feasible_reverse_path_takes_an_alternative(void)
+{
+    path_table();
+    TEST_ASSERT_EQUAL(PATH_ON, path_ok(0xC6336409u, 0u, 0u, IDEMIP_IP4_REVERSE_PATH_FEASIBLE));
+    TEST_ASSERT_EQUAL(PATH_ON, path_ok(0xC6336409u, 1u, 0u, IDEMIP_IP4_REVERSE_PATH_FEASIBLE));
+    // The default route is not an alternative path of the connected network.
+    TEST_ASSERT_EQUAL(PATH_ON, path_ok(0xC0000209u, 0u, 0u, IDEMIP_IP4_REVERSE_PATH_FEASIBLE));
+    TEST_ASSERT_FALSE(path_ok(0xC0000209u, 1u, 0u, IDEMIP_IP4_REVERSE_PATH_FEASIBLE));
+    TEST_ASSERT_FALSE(path_ok(0x08080808u, 0u, 0u, IDEMIP_IP4_REVERSE_PATH_FEASIBLE));
+}
+
+// RFC 3704 sec 2.4 "checks only for the existence of a route (even a default route, if applicable), not where the route
+// points to". Sec 2.5 is the same, and "default routes are excluded".
+void test_a_loose_reverse_path_is_any_route(void)
+{
+    path_table();
+    TEST_ASSERT_EQUAL(PATH_ON, path_ok(0xC0000209u, 1u, 0u, IDEMIP_IP4_REVERSE_PATH_LOOSE));
+    TEST_ASSERT_EQUAL(PATH_ON, path_ok(0x08080808u, 0u, 0u, IDEMIP_IP4_REVERSE_PATH_LOOSE));
+    TEST_ASSERT_EQUAL(PATH_ON, path_ok(0xC0000209u, 1u, 0u, IDEMIP_IP4_REVERSE_PATH_EXPLICIT));
+    TEST_ASSERT_FALSE(path_ok(0x08080808u, 1u, 0u, IDEMIP_IP4_REVERSE_PATH_EXPLICIT));
+
+    // With no default route, an address that no row has fails each method.
+    Ip4Route.clear(work_a);
+    path_add(0xC0000200u, 0xFFFFFF00u, 0u, 0u, 0u, 1u);
+    TEST_ASSERT_FALSE(path_ok(0x08080808u, 0u, 0u, IDEMIP_IP4_REVERSE_PATH_STRICT));
+    TEST_ASSERT_FALSE(path_ok(0x08080808u, 0u, 0u, IDEMIP_IP4_REVERSE_PATH_FEASIBLE));
+    TEST_ASSERT_FALSE(path_ok(0x08080808u, 0u, 0u, IDEMIP_IP4_REVERSE_PATH_LOOSE));
+    TEST_ASSERT_FALSE(path_ok(0x08080808u, 0u, 0u, IDEMIP_IP4_REVERSE_PATH_EXPLICIT));
+}
+
+// A caller that reads only source_ok lets nothing through on an ERR.
+void test_a_reverse_path_that_cannot_run_passes_nothing(void)
+{
+    Ip4RouteIo *const io = IDEMIP_IP4_ROUTE_IO(work_a);
+    io->source_ok = EMBED_TRUE;
+    Ip4Route.reverse_path(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a borrow with no clear");
+    TEST_ASSERT_FALSE(io->source_ok);
+
+    path_table();
+    io->reverse_path_args = (Ip4RouteReversePathArgs){.src = 0xC0000209u, .method = (IdemIpIp4ReversePath)4u};
+    io->source_ok = EMBED_TRUE;
+    Ip4Route.reverse_path(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a method that is not one of the four");
+    TEST_ASSERT_FALSE(io->source_ok);
 }

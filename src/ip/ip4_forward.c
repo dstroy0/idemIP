@@ -485,6 +485,14 @@ void idemip_ip4_forward_decide(uint8_t *work)
         }
     }
 
+    // sec 5.3.8, for a caller that has the filter on. The discard is silent, so it is ahead of each rule with a
+    // message.
+    if (a->source_failed)
+    {
+        ip4_forward_drop(io, IDEMIP_IP4_FORWARD_R_SRC_PATH);
+        return;
+    }
+
     // sec 5.3.5.1: "Limited broadcasts MUST NOT be forwarded. Limited broadcasts MUST NOT be
     // discarded", the second half being the caller's local delivery, which this decision does not
     // touch.

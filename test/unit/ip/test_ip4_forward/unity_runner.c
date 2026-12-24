@@ -75,6 +75,7 @@ extern void test_a_source_broadcast_needs_a_prefix_on_the_receiving_side_too(voi
 extern void test_the_option_walk_takes_each_form_the_area_can_carry(void);
 extern void test_the_icmp_error_test_reads_the_type_the_datagram_carries(void);
 extern void test_a_redirect_needs_every_one_of_its_conditions(void);
+extern void test_a_source_that_failed_the_validation_is_discarded_in_silence(void);
 
 
 /*=======Mock Management=====*/
@@ -200,6 +201,7 @@ int main(void)
   run_test(test_the_option_walk_takes_each_form_the_area_can_carry, "test_the_option_walk_takes_each_form_the_area_can_carry", 1311);
   run_test(test_the_icmp_error_test_reads_the_type_the_datagram_carries, "test_the_icmp_error_test_reads_the_type_the_datagram_carries", 1376);
   run_test(test_a_redirect_needs_every_one_of_its_conditions, "test_a_redirect_needs_every_one_of_its_conditions", 1425);
+  run_test(test_a_source_that_failed_the_validation_is_discarded_in_silence, "test_a_source_that_failed_the_validation_is_discarded_in_silence", 1459);
 
   return UNITY_END();
 }

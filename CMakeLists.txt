@@ -111,6 +111,7 @@ option(IDEMIP_ENABLE_ICMP_PROBE "RFC 8335 ICMP Extended Echo" ON)
 option(IDEMIP_ENABLE_UDP_OPTIONS "RFC 9868 transport options of UDP" ON)
 option(IDEMIP_ENABLE_IP4_SOURCE_ROUTE "RFC 791 source route options, with the return routes of RFC 1122 and RFC 9293" ON)
 option(IDEMIP_ENABLE_IP4_FORWARD_OPTIONS "RFC 1812 sec 5.3.13 options of a forwarded IPv4 datagram" ON)
+option(IDEMIP_ENABLE_IP4_REVERSE_PATH "RFC 1812 sec 5.3.8 source address validation of a forwarded IPv4 datagram" ON)
 option(IDEMIP_ENABLE_IP6_KNOWN_LOCAL "RFC 10076 sec 3.3 known-local unique local addresses" ON)
 option(IDEMIP_ENABLE_SSM "RFC 4604 host rules for source-specific multicast in IGMP and MLD" ON)
 option(IDEMIP_ENABLE_PD_PREFERRED "RFC 9762 P flag of a prefix, for DHCPv6 prefix delegation" ON)
@@ -123,7 +124,7 @@ set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA
                     DHCP6_PD_EXCLUDE NAT64 ND6_ROUTER
                     ND6_LOAD_SHARING IP6_IDENT IP4_IDENT_PERMUTE TCP_TS_OFFSET TCP_AO TCP_ICMP
                     TCP_TIME_WAIT_REUSE TCP_ACCECN TCP_PERSIST TCP_RCV_SWS TCP_URGENT STATS_HC ICMP_MSG_STATS ICMP_PROBE UDP_OPTIONS IP4_SOURCE_ROUTE
-                    IP4_FORWARD_OPTIONS IP6_KNOWN_LOCAL SSM PD_PREFERRED
+                    IP4_FORWARD_OPTIONS IP4_REVERSE_PATH IP6_KNOWN_LOCAL SSM PD_PREFERRED
                     DHCP_ANONYMITY)
 
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the
