@@ -641,6 +641,17 @@ void test_walk_refuses_an_option_whose_action_bits_are_not_skip(void)
     pkt[at + 3u] = 200u;
     c = idemip_ip6_walk(pkt, at + 16u);
     TEST_ASSERT_FALSE_MESSAGE(c.ok, "an option running past its header is malformed, not refused");
+    TEST_ASSERT_EQUAL_size_t_MESSAGE(at + 3u, c.fault, "RFC 4443 sec 3.4 points at the field, the Opt Data Len");
+
+    // An option with no octet left for its length has only its type to point at.
+    at = lay_hdr(IDEMIP_IP6_NH_DSTOPTS, 16u);
+    lay_ext(at, IDEMIP_IP6_NH_TCP, 0u);
+    pkt[at + 2u] = IDEMIP_IP6_OPT_PADN;
+    pkt[at + 3u] = 3u;
+    pkt[at + 7u] = IDEMIP_IP6_OPT_PADN;
+    c = idemip_ip6_walk(pkt, at + 16u);
+    TEST_ASSERT_FALSE(c.ok);
+    TEST_ASSERT_EQUAL_size_t(at + 7u, c.fault);
 }
 
 // sec 4.3: Hop-by-Hop Options is "identified by a Next Header value of 0 in the IPv6 header", and
@@ -710,6 +721,7 @@ void test_walk_refuses_hop_by_hop_options_below_the_ipv6_header(void)
     lay_ext(at + 8u, IDEMIP_IP6_NH_TCP, 0u);
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, at + 36u);
     TEST_ASSERT_FALSE(c.ok);
+    TEST_ASSERT_EQUAL_size_t_MESSAGE(at, c.fault, "the Next Header of zero is the fault");
     TEST_ASSERT_EQUAL_size_t(48u, c.offset);
     TEST_ASSERT_EQUAL_UINT16(1u, c.hops);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_HOPOPT, c.next_hdr);
@@ -752,6 +764,7 @@ void test_walk_refuses_a_chain_truncated_inside_a_header(void)
     lay_ext(at, IDEMIP_IP6_NH_TCP, 0u);
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, at + 4u);
     TEST_ASSERT_FALSE(c.ok);
+    TEST_ASSERT_EQUAL_size_t_MESSAGE(IDEMIP_IP6_OFF_PAYLOAD_LEN, c.fault, "the packet has no room for the header");
     TEST_ASSERT_EQUAL_size_t(IDEMIP_IP6_OFF_PAYLOAD, c.offset);
     TEST_ASSERT_EQUAL_UINT16(0u, c.hops);
 }
@@ -763,6 +776,7 @@ void test_walk_refuses_a_header_longer_than_the_span(void)
     lay_ext(at, IDEMIP_IP6_NH_TCP, 5u); // claims 48 octets
     IdemIpIp6Chain c = idemip_ip6_walk(pkt, at + 8u);
     TEST_ASSERT_FALSE(c.ok);
+    TEST_ASSERT_EQUAL_size_t_MESSAGE(at + 1u, c.fault, "the Hdr Ext Len is the fault");
     TEST_ASSERT_EQUAL_size_t(IDEMIP_IP6_OFF_PAYLOAD, c.offset);
 }
 

@@ -1411,6 +1411,16 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #endif
 
 /**
+ * @brief The ICMP errors for the datagrams that the receive path drops: 1 on, 0 off.
+ *
+ * With 1, Dispatch.input builds the message that RFC 1122 sec 3.2.2, RFC 4443 sec 3 or RFC 8200 sec 4 has for the drop.
+ * With 0, each of these drops is silent.
+ */
+#ifndef IDEMIP_ENABLE_ICMP_ERRORS
+#define IDEMIP_ENABLE_ICMP_ERRORS 1
+#endif
+
+/**
  * @brief The Router Advertisements of an IPv4 router, RFC 1256: 1 on, 0 off.
  *
  * RFC 1812 sec 4.3.3.10 has a router send them, and src/icmp/irdp_router.h does. An interface sends none until the
@@ -3360,7 +3370,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 // IDEMIP_ENABLE_IP4_SOURCE_ROUTE adds the return route of a datagram. IDEMIP_ENABLE_ICMP_PROBE adds its borrow to both.
 #ifndef IDEMIP_DISPATCH_CTX_BYTES
 #define IDEMIP_DISPATCH_CTX_BYTES                                                                                      \
-    (528u + (48u * IDEMIP_ENABLE_TCP_AO) + (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE) +               \
+    (560u + (48u * IDEMIP_ENABLE_TCP_AO) + (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE) +               \
      (16u * IDEMIP_ENABLE_ICMP_PROBE))
 #endif
 /**

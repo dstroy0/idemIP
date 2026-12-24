@@ -58,6 +58,12 @@ static uint8_t *arp_mem;
 static uint8_t *ip4_addr_mem;
 #define IP4_REASS_MEM_BYTES ((size_t)(IDEMIP_IP4_REASS_BORROW))
 static uint8_t *ip4_reass_mem;
+#define ICMP_IN_MEM_BYTES ((size_t)(IDEMIP_ICMP_IN_BORROW))
+static uint8_t *icmp_in_mem;
+#if IDEMIP_ENABLE_IPV6
+#define ICMP6_IN_MEM_BYTES ((size_t)(IDEMIP_ICMP6_IN_BORROW))
+static uint8_t *icmp6_in_mem;
+#endif
 #define IGMP_MEM_BYTES ((size_t)(IDEMIP_IGMP_BORROW))
 static uint8_t *igmp_mem;
 #if IDEMIP_ENABLE_IPV6
@@ -218,6 +224,10 @@ static void wire_units(void)
     ArpTable.clear(arp_mem);
     Ip4Addr.clear(ip4_addr_mem);
     Ip4Reass.clear(ip4_reass_mem);
+    IcmpIn.clear(icmp_in_mem);
+#if IDEMIP_ENABLE_IPV6
+    Icmp6In.clear(icmp6_in_mem);
+#endif
     Igmp.clear(igmp_mem);
 #if IDEMIP_ENABLE_IPV6
     Ip6Reass.clear(ip6_reass_mem);
@@ -267,6 +277,7 @@ static void wire_units(void)
     di->bind_args.arp = arp_mem;
     di->bind_args.ip4_addr = ip4_addr_mem;
     di->bind_args.ip4_reass = ip4_reass_mem;
+    di->bind_args.icmp_in = icmp_in_mem;
     di->bind_args.igmp = igmp_mem;
 #if IDEMIP_ENABLE_TCP
     di->bind_args.tcp_pcb = tcp_pcb_mem;
@@ -275,6 +286,7 @@ static void wire_units(void)
 #endif
 #if IDEMIP_ENABLE_IPV6
     di->bind_args.ip6_reass = ip6_reass_mem;
+    di->bind_args.icmp6_in = icmp6_in_mem;
 #endif
     Dispatch.bind(dispatch_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
@@ -431,6 +443,10 @@ void setUp(void)
     idemip_test_borrow(&arp_mem, ARP_MEM_BYTES, idemip_owner_arp);
     idemip_test_borrow(&ip4_addr_mem, IP4_ADDR_MEM_BYTES, idemip_owner_ip4_addr);
     idemip_test_borrow(&ip4_reass_mem, IP4_REASS_MEM_BYTES, idemip_owner_ip4_reass);
+    idemip_test_borrow(&icmp_in_mem, ICMP_IN_MEM_BYTES, idemip_owner_icmp_in);
+#if IDEMIP_ENABLE_IPV6
+    idemip_test_borrow(&icmp6_in_mem, ICMP6_IN_MEM_BYTES, idemip_owner_icmp6_in);
+#endif
     idemip_test_borrow(&igmp_mem, IGMP_MEM_BYTES, idemip_owner_igmp);
 #if IDEMIP_ENABLE_IPV6
     idemip_test_borrow(&ip6_reass_mem, IP6_REASS_MEM_BYTES, idemip_owner_ip6_reass);
@@ -965,6 +981,7 @@ static const uint8_t g_tick_ip6_far[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0x
 static void give_the_interface_an_ipv6_address(void)
 {
     NetifIo *ni = IDEMIP_NETIF_IO(netif_mem);
+    ni->now_ms = 1000u; // the lifetimes start here
     ni->addr6_args.index = 0u;
     ni->addr6_args.slot = 0u;
     ni->addr6_args.addr = g_tick_ip6;
@@ -1606,17 +1623,12 @@ void test_an_expired_ipv4_datagram_is_reported_for_a_time_exceeded(void)
         // The condition is the body: drain takes one frame per call and reports OK while it took one, so the loop runs
         // it dry.
     }
-    // The sweep reports the source the message goes to and the fragment-zero mark it is gated on.
     int saw_sweep = 0;
     while (Tick.service(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
     {
         if (IDEMIP_TICK_IO(work_a)->unit == IDEMIP_TICK_UNIT_IP4_REASS)
         {
             TEST_ASSERT_TRUE_MESSAGE(IDEMIP_TICK_IO(work_a)->reasm_timeout, "the sweep reached a timed-out row");
-            TEST_ASSERT_TRUE_MESSAGE(IDEMIP_TICK_IO(work_a)->reasm_frag_zero,
-                                     "the offset-zero fragment was the one held");
-            TEST_ASSERT_EQUAL_HEX32_MESSAGE(REMOTE_IP4, IDEMIP_TICK_IO(work_a)->reasm_src,
-                                            "the message goes to the source host");
             saw_sweep++;
         }
     }
@@ -1679,8 +1691,6 @@ void test_an_abandoned_ipv6_datagram_is_reported_for_a_time_exceeded(void)
         if (saw == 0)
         {
             TEST_ASSERT_TRUE_MESSAGE(IDEMIP_TICK_IO(work_a)->reasm_timeout, "the abandon was a timeout");
-            TEST_ASSERT_TRUE_MESSAGE(IDEMIP_TICK_IO(work_a)->reasm_frag_zero,
-                                     "the offset-zero fragment was among the ones held");
             TEST_ASSERT_NOT_EQUAL_MESSAGE(IDEMIP_DISPATCH_DESC_NONE, IDEMIP_TICK_IO(work_a)->desc,
                                           "the source address cannot be read from a dropped descriptor");
         }
@@ -1693,6 +1703,102 @@ void test_an_abandoned_ipv6_datagram_is_reported_for_a_time_exceeded(void)
     Dma.pinned(dma_mem);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, IDEMIP_DMA_IO(dma_mem)->pinned,
                                      "an abandoned datagram kept the descriptors its fragments pinned");
+}
+
+// One tick at @p now_ms, and the octets of the last message that its flush steps built. @p sent takes how many there
+// were.
+static size_t whole_tick(uint32_t now_ms, uint32_t *sent)
+{
+    const TickIo *const io = IDEMIP_TICK_IO(work_a);
+    size_t out_len = 0u;
+    *sent = 0u;
+    open_tick(work_a, now_ms);
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.drain));
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.service));
+    for (uint32_t step = 0u; step < TICK_PHASE_STEP_MAX; step++)
+    {
+        Tick.flush(work_a);
+        if (io->status != IDEMIP_OK)
+        {
+            break;
+        }
+        *sent += (io->out_len != 0u) ? 1u : 0u;
+        out_len = (io->out_len != 0u) ? io->out_len : out_len;
+    }
+    return out_len;
+}
+
+// RFC 1122 sec 3.3.2 and RFC 8200 sec 4.5 have the message where fragment zero came, first or last. The caller sends
+// what is in its own transmit buffer, and each descriptor goes back.
+void test_a_reassembly_timeout_sends_one_time_exceeded(void)
+{
+    static const uint8_t orders[][2] = {{0u, 1u}, {1u, 0u}, {1u, 1u}};
+    uint32_t now = 1000u;
+    uint32_t sent = 0u;
+    unsigned slot = 0u;
+#if IDEMIP_ENABLE_IPV6
+    give_the_interface_an_ipv6_address();
+#endif
+    for (size_t i = 0u; i < 2u * (sizeof orders / sizeof orders[0]); i++)
+    {
+        const embed_bool v6 = (embed_bool)((i & 1u) != 0u);
+        const uint8_t *const order = orders[i >> 1];
+        uint32_t age = TICK_REASS_MS;
+        size_t zero_len = 0u;
+        uint8_t quoted[256];
+        if (v6 && !IDEMIP_ENABLE_IPV6)
+        {
+            continue;
+        }
+        for (size_t part = 0u; part < 2u; part++)
+        {
+            const embed_bool twice = (embed_bool)(part == 1u && order[0] == order[1]);
+            const uint16_t units = (uint16_t)((order[part] + (twice ? 1u : 0u)) * (TICK_TEST_DATA >> 3));
+            uint16_t len = 0u;
+#if IDEMIP_ENABLE_IPV6
+            if (v6)
+            {
+                age = (uint32_t)IDEMIP_IP6_REASS_MAXAGE_MS;
+                len = fill_ip6_fragment(slot, (uint16_t)(units << 3), EMBED_TRUE);
+            }
+#endif
+            if (!v6)
+            {
+                len = fill_ip4(slot, LOCAL_IP4, (uint16_t)(IDEMIP_IP4_FLAG_MF | units));
+            }
+            if (units == 0u)
+            {
+                zero_len = (size_t)len - IDEMIP_ETH_OFF_PAYLOAD;
+                TEST_ASSERT_TRUE(zero_len <= sizeof quoted);
+                EMBED_CALL(memor.cpy, MemoriaCfg, .dst = quoted, .src = rx_buf_at(slot) + IDEMIP_ETH_OFF_PAYLOAD,
+                           .bytes = zero_len);
+            }
+            engine_queue(slot, len);
+            slot = (slot + 1u) & (IDEMIP_RX_DESCRIPTORS - 1u);
+        }
+        (void)whole_tick(now, &sent);
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, sent, "the timer is not done");
+        now += age;
+        const size_t out_len = whole_tick(now, &sent);
+        if (zero_len == 0u || !IDEMIP_ENABLE_ICMP_ERRORS)
+        {
+            TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, sent, "no fragment zero, no message");
+        }
+        else
+        {
+            TEST_ASSERT_EQUAL_UINT32_MESSAGE(
+                1u, sent,
+                v6 ? ((i > 1u) ? "RFC 8200 sec 4.5, fragment zero last" : "RFC 8200 sec 4.5, fragment zero first")
+                   : ((i > 1u) ? "RFC 1122 sec 3.3.2, fragment zero last" : "RFC 1122 sec 3.3.2, fragment zero first"));
+            TEST_ASSERT_EQUAL_size_t(8u + zero_len, out_len);
+            TEST_ASSERT_EQUAL_UINT8(v6 ? 3u : 11u, out_buf[0]);
+            TEST_ASSERT_EQUAL_UINT8(1u, out_buf[1]);
+            TEST_ASSERT_EQUAL_MEMORY(quoted, out_buf + 8u, zero_len);
+        }
+        Dma.pinned(dma_mem);
+        TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_DMA_IO(dma_mem)->pinned);
+        now += 1000u;
+    }
 }
 
 // An interface with no ring bound is stepped over rather than faulting the drain.

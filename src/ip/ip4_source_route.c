@@ -33,6 +33,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_ROUTE_BYTES(IDEMIP_IP4_ROUTE_HOPS) == IDEMIP_IP4_
 typedef struct
 {
     const uint8_t *option; // the first one, NULL for none
+    const uint8_t *last;   // the last one, NULL for none
     uint8_t count;         // how many there are, of the two types together
 } Ip4SourceRouteFound;
 
@@ -62,6 +63,7 @@ static Ip4SourceRouteFound ip4_source_route_find(const uint8_t *hdr)
         if (options[at] == (uint8_t)IDEMIP_IP4_OPT_LSRR || options[at] == (uint8_t)IDEMIP_IP4_OPT_SSRR)
         {
             found.option = (found.option == NULL) ? &options[at] : found.option;
+            found.last = &options[at];
             found.count++;
         }
         at += option_len;
@@ -85,6 +87,24 @@ static embed_bool ip4_source_route_ended(const uint8_t *option)
     return (embed_bool)(option[IP4_SOURCE_ROUTE_OFF_PTR] > option[IP4_SOURCE_ROUTE_OFF_LEN]);
 }
 
+// The first address of the route that names no one host, or the count where each one does. A datagram goes to each
+// address in turn. RFC 1122 sec 3.2.1.3 has the forms that name no host, and one datagram to a broadcast address would
+// reach each host of a network.
+static uint8_t ip4_source_route_bad_hop(const Ip4SourceRoute *route)
+{
+    uint8_t hop = 0u;
+    while (hop < route->count)
+    {
+        const IdemIpIp4AddrType type = idemip_ip4_addr_type(route->hop[hop]);
+        if (type != IDEMIP_IP4_TYPE_UNICAST && type != IDEMIP_IP4_TYPE_LINK_LOCAL)
+        {
+            break;
+        }
+        hop++;
+    }
+    return hop;
+}
+
 IdemIpIp4RouteKind idemip_ip4_source_route_read(const Ip4RouteReadArgs *args)
 {
     *args->return_route = (Ip4SourceRoute){0};
@@ -95,8 +115,18 @@ IdemIpIp4RouteKind idemip_ip4_source_route_read(const Ip4RouteReadArgs *args)
     }
     // RFC 6274 sec 3.13.2.3: "if a packet contains more than one LSRR option, it should be dropped", and the same for
     // "a combination of LSRR and SSRR options".
-    if (found.count > 1u || !ip4_source_route_formed(found.option))
+    // RFC 792 has the pointer of a Parameter Problem name the octet with the fault. The explicit casts below narrow an
+    // offset that the 60 octets of a header hold.
+    if (found.count > 1u)
     {
+        *args->problem = (uint8_t)(found.last - args->hdr);
+        return IDEMIP_IP4_ROUTE_BAD;
+    }
+    if (!ip4_source_route_formed(found.option))
+    {
+        const embed_bool good_len = (embed_bool)((found.option[IP4_SOURCE_ROUTE_OFF_LEN] & 3u) == 3u);
+        *args->problem = (uint8_t)((size_t)(found.option - args->hdr) +
+                                   (good_len ? IP4_SOURCE_ROUTE_OFF_PTR : IP4_SOURCE_ROUTE_OFF_LEN));
         return IDEMIP_IP4_ROUTE_BAD;
     }
     if (!ip4_source_route_ended(found.option))
@@ -117,8 +147,12 @@ IdemIpIp4RouteKind idemip_ip4_source_route_read(const Ip4RouteReadArgs *args)
         route.hop[route.count] = idemip_rd32(record + ((size_t)left << 2));
         route.count++;
     }
-    if (!idemip_ip4_source_route_valid(&route))
+    const uint8_t bad = ip4_source_route_bad_hop(&route);
+    if (bad < route.count)
     {
+        // The route has the record in reverse, so hop zero is the last address of it.
+        const size_t slot = (size_t)(first + route.count) - 1u - bad;
+        *args->problem = (uint8_t)((size_t)(record - args->hdr) + (slot << 2));
         return IDEMIP_IP4_ROUTE_BAD;
     }
     *args->return_route = route;
@@ -173,21 +207,7 @@ const uint8_t *idemip_ip4_source_route_destination(const uint8_t *hdr)
 
 embed_bool idemip_ip4_source_route_valid(const Ip4SourceRoute *route)
 {
-    if (route->count > IDEMIP_IP4_ROUTE_HOPS)
-    {
-        return EMBED_FALSE;
-    }
-    // A datagram goes to each address in turn. RFC 1122 sec 3.2.1.3 has the forms that name no host, and one datagram
-    // to a broadcast address would reach each host of a network.
-    for (uint8_t hop = 0u; hop < route->count; hop++)
-    {
-        const IdemIpIp4AddrType type = idemip_ip4_addr_type(route->hop[hop]);
-        if (type != IDEMIP_IP4_TYPE_UNICAST && type != IDEMIP_IP4_TYPE_LINK_LOCAL)
-        {
-            return EMBED_FALSE;
-        }
-    }
-    return EMBED_TRUE;
+    return (embed_bool)(route->count <= IDEMIP_IP4_ROUTE_HOPS && ip4_source_route_bad_hop(route) == route->count);
 }
 
 size_t idemip_ip4_source_route_len(const Ip4SourceRoute *route)

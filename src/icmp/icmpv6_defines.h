@@ -58,6 +58,7 @@
 #define IDEMIP_ICMP6_PP_ERRONEOUS_HDR 0u
 #define IDEMIP_ICMP6_PP_UNREC_NEXT_HDR 1u
 #define IDEMIP_ICMP6_PP_UNREC_OPTION 2u
+#define IDEMIP_ICMP6_PP_HEADER_CHAIN 3u ///< a first fragment with an incomplete header chain (RFC 7112 sec 5)
 
 /** @brief Echo Request and Echo Reply, sec 4.1 and sec 4.2: "Code 0". */
 #define IDEMIP_ICMP6_CODE_ECHO 0u

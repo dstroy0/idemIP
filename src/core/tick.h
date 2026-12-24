@@ -167,6 +167,8 @@ typedef struct
  *                         posted back inside the step, and is the engine's again unless a unit
  *                         retained the frame and pinned it.
  * @var TickIo::len        octets of frame in it
+ * @var TickIo::out_len    octets of the message that the step built at @ref TickIfArgs::out of @ref TickIo::netif, 0
+ *                         for none. The caller sends it before the next step. Its addresses are in the ICMP unit
  * @var TickIo::ip         the protocol address a released hold was waiting on
  * @var TickIo::until_ms   milliseconds from the millisecond this tick opened at to the earliest
  *                         deadline, 0 when one is due and IDEMIP_TIMEOUT_FOREVER when none is armed
@@ -181,13 +183,8 @@ typedef struct
  *                         RFC 8200 sec 4.5: "If the first fragment (i.e., the one with a Fragment
  *                         Offset of zero) has been received, an ICMP Time Exceeded -- Fragment
  *                         Reassembly Time Exceeded message should be sent to the source of that
- *                         fragment." @ref TickIo::desc is that fragment and stays pinned for this one
- *                         step, so the header it carries is readable while the message is built.
- * @var TickIo::reasm_frag_zero the offset-zero fragment was among the ones the row held, which is the
- *                         condition both sections put the message behind
- * @var TickIo::reasm_src  the RFC 791 sec 3.1 Source Address of the timed-out IPv4 row, host order,
- *                         which is the destination of the ICMP Time Exceeded. Zero on the IPv6 path,
- *                         where the address is the sixteen octets @ref TickIo::desc carries.
+ *                         fragment." The flush step that gives the first fragment back builds the
+ *                         message, and @ref TickIo::out_len has its octets.
  */
 typedef struct
 {
@@ -203,13 +200,12 @@ typedef struct
     uint8_t netif;
     uint16_t desc;
     uint16_t len;
+    size_t out_len;
     uint32_t ip;
     uint32_t until_ms;
     uint16_t frames;
     uint16_t steps;
-    uint32_t reasm_src;
     embed_bool reasm_timeout;
-    embed_bool reasm_frag_zero;
 } TickIo;
 
 // ---------------------------------------------------------------------------

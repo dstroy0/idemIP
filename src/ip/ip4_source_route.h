@@ -59,11 +59,14 @@ EMBED_ENUM_BYTE(IdemIpIp4RouteKind,
  *
  * @var Ip4RouteReadArgs::hdr          a header that @ref idemip_ip4_verify passed
  * @var Ip4RouteReadArgs::return_route where the return route goes. Its count is zero unless the route is complete.
+ * @var Ip4RouteReadArgs::problem      where the octet that a Parameter Problem points at goes, from the start of the
+ *                                     header. It is written for IDEMIP_IP4_ROUTE_BAD alone
  */
 typedef struct
 {
     const uint8_t *hdr;
     Ip4SourceRoute *return_route;
+    uint8_t *problem;
 } Ip4RouteReadArgs;
 
 /**

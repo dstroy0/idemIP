@@ -326,6 +326,13 @@ extern void test_a_tcp_segment_with_an_unbound_unit_is_refused(void);
 #endif
 extern void test_the_router_discovery_messages_go_to_the_caller(void);
 extern void test_an_interface_can_ignore_each_echo_request(void);
+extern void test_a_drop_sends_the_icmp_error_that_it_owes(void);
+extern void test_an_interface_can_send_no_destination_unreachable(void);
+extern void test_an_icmp_error_with_no_transmit_buffer_counts_as_not_sent(void);
+extern void test_the_icmp_errors_have_a_rate_limit(void);
+extern void test_a_reassembly_timeout_has_a_time_exceeded(void);
+extern void test_an_icmp_error_needs_its_unit_and_an_address(void);
+extern void test_a_reassembly_timeout_with_no_whole_datagram_is_refused(void);
 extern void test_a_packet_with_too_many_options_is_silently_discarded(void);
 
 
@@ -688,7 +695,14 @@ int main(void)
 #endif
   run_test(test_the_router_discovery_messages_go_to_the_caller, "test_the_router_discovery_messages_go_to_the_caller", 7498);
   run_test(test_an_interface_can_ignore_each_echo_request, "test_an_interface_can_ignore_each_echo_request", 7548);
-  run_test(test_a_packet_with_too_many_options_is_silently_discarded, "test_a_packet_with_too_many_options_is_silently_discarded", 7572);
+  run_test(test_a_drop_sends_the_icmp_error_that_it_owes, "test_a_drop_sends_the_icmp_error_that_it_owes", 7885);
+  run_test(test_an_interface_can_send_no_destination_unreachable, "test_an_interface_can_send_no_destination_unreachable", 7920);
+  run_test(test_an_icmp_error_with_no_transmit_buffer_counts_as_not_sent, "test_an_icmp_error_with_no_transmit_buffer_counts_as_not_sent", 7942);
+  run_test(test_the_icmp_errors_have_a_rate_limit, "test_the_icmp_errors_have_a_rate_limit", 7972);
+  run_test(test_a_reassembly_timeout_has_a_time_exceeded, "test_a_reassembly_timeout_has_a_time_exceeded", 8013);
+  run_test(test_an_icmp_error_needs_its_unit_and_an_address, "test_an_icmp_error_needs_its_unit_and_an_address", 8055);
+  run_test(test_a_reassembly_timeout_with_no_whole_datagram_is_refused, "test_a_reassembly_timeout_with_no_whole_datagram_is_refused", 8097);
+  run_test(test_a_packet_with_too_many_options_is_silently_discarded, "test_a_packet_with_too_many_options_is_silently_discarded", 8142);
 
   return UNITY_END();
 }

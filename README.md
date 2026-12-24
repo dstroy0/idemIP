@@ -177,6 +177,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_TCP_URGENT`          | ON      | The urgent mechanism of the sender (RFC 9293 sec 3.8.5)                                                                                                                                                                 |
 | `IDEMIP_ENABLE_STATS_HC`            | ON      | Counters of 64 bits, the high capacity groups (RFC 4293 sec 5)                                                                                                                                                          |
 | `IDEMIP_ENABLE_ICMP_PROBE`          | ON      | PROBE: A Utility for Probing Interfaces (RFC 8335)                                                                                                                                                                      |
+| `IDEMIP_ENABLE_ICMP_ERRORS`         | ON      | The ICMP errors for the datagrams that the receive path drops (RFC 1122 sec 3.2.2, RFC 4443 sec 3), and for a reassembly that times out (RFC 1122 sec 3.3.2, RFC 8200 sec 4.5)                                          |
 | `IDEMIP_ENABLE_IRDP_ROUTER`         | ON      | The Router Advertisements of an IPv4 router, ICMP Router Discovery Messages (RFC 1256 sec 4). An interface sends none until the caller starts it.                                                                       |
 | `IDEMIP_ENABLE_IRDP_HOST`           | ON      | The default router list of an IPv4 host, ICMP Router Discovery Messages (RFC 1256 sec 5). An interface ignores each advertisement until the caller starts it.                                                           |
 | `IDEMIP_ENABLE_ICMP_MSG_STATS`      | ON      | ICMP messages by their type, icmpMsgStatsTable (RFC 4293 sec 5)                                                                                                                                                         |
@@ -225,7 +226,7 @@ reassembly by the RFC 815 hole list, the Identification of the Updated Specifica
 Field (RFC 6864) under Security Considerations for Transient Numeric Identifiers Employed in Network
 Protocols (RFC 9416), Path MTU Discovery (RFC 1191), ARP (RFC 826) with its
 translation table, Address Conflict Detection (RFC 5227), Link-Local addressing (RFC 3927), ICMP
-(RFC 792) under the RFC 1122 sec 3.2.2 origination rules, Deprecation of ICMP Source Quench
+(RFC 792) under the RFC 1122 sec 3.2.2 origination rules, with each error that the receive path owes built there, Deprecation of ICMP Source Quench
 Messages (RFC 6633), Formally Deprecating Some ICMPv4 Message Types (RFC 6918) and Extended ICMP to Support Multi-Part Messages (RFC 4884), PROBE: A Utility for Probing Interfaces (RFC 8335) in ICMP and ICMPv6, ICMP Router Discovery Messages (RFC 1256) for a router and for a host, IGMPv3 (RFC 9776, with the RFC 5790
 lightweight model and the RFC 4604 host rules for Source-Specific Multicast for IP, RFC 4607) over IGMPv2 (RFC 2236), and DHCP (RFC 2131) with Node-specific Client
 Identifiers for Dynamic Host Configuration Protocol Version Four (DHCPv4) (RFC 4361), the Client
@@ -264,9 +265,9 @@ computed them over `idemip_config.h`. It is run, never remembered. At the defaul
 (`IDEMIP_NETIF_COUNT 2`, `IDEMIP_TCP_PCBS 5`, `IDEMIP_UDP_PCBS 8`, `IDEMIP_IP6_ADDRESSES 4`):
 
 ```
-= IDEMIP_SHARED_BORROW         37140
+= IDEMIP_SHARED_BORROW         37172
 = IDEMIP_PER_NETIF_BORROW       8668  x 2
-  IDEMIP_TOTAL_BORROW          54476
+  IDEMIP_TOTAL_BORROW          54508
 ```
 
 The driver's frame buffers are the driver's and are in no borrow, so that total does not count
@@ -280,7 +281,7 @@ it. These are preprocessor definitions rather than CMake options:
 cmake -S . -B ../build -G Ninja -DCMAKE_C_FLAGS=-DIDEMIP_TCP_PCBS=2
 ```
 
-which takes the total above to 51188. The total has one buffer of `IDEMIP_REASS_BYTES`, 1500 octets, for
+which takes the total above to 51220. The total has one buffer of `IDEMIP_REASS_BYTES`, 1500 octets, for
 a datagram that came in fragments. RFC 8200 sec 5 allows no less for IPv6, and RFC 1122 sec 3.3.2 no less
 than 576 for IPv4. Each borrow is a formula over the counts, never a number, and
 each unit's `.c` carries `EMBED_STATIC_ASSERT(sizeof(<Unit>Ctx) <= IDEMIP_<UNIT>_CTX_BYTES)`, so a

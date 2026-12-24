@@ -175,13 +175,18 @@ static size_t put_header(size_t at, uint8_t proto, uint32_t src, uint32_t dst, s
     return at + 20u + g_options_len;
 }
 
+// The octet that a Parameter Problem about the last header points at.
+static uint8_t g_problem;
+
 static IdemIpIp4RouteKind read_route(Ip4SourceRoute *route)
 {
     (void)put_header(0u, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 8u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(g_frame, sizeof g_frame));
     route->count = 0xFFu;
-    const Ip4RouteReadArgs args = {.hdr = g_frame, .return_route = route};
+    g_problem = 0u;
+    const Ip4RouteReadArgs args = {.hdr = g_frame, .return_route = route, .problem = &g_problem};
     const IdemIpIp4RouteKind kind = ip4_source_route.read(&args);
+    TEST_ASSERT_EQUAL_MESSAGE(kind == IDEMIP_IP4_ROUTE_BAD, g_problem != 0u, "a bad route alone has a pointer");
     if (kind != IDEMIP_IP4_ROUTE_COMPLETE)
     {
         TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, route->count, "a route that did not end here gives no return route");
@@ -266,7 +271,8 @@ void test_a_route_that_goes_on_is_not_complete(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_ROUTE_INCOMPLETE, read_route(&route));
 }
 
-// RFC 6274 sec 3.13.2.3 has the length at 3 + n * 4, the pointer at 4 or more, and the pointer a multiple of 4.
+// RFC 6274 sec 3.13.2.3 has the length at 3 + n * 4, the pointer at 4 or more, and the pointer a multiple of 4. The
+// Pointer of RFC 792 names the octet with the fault, which is the length where the length is bad.
 void test_an_option_that_is_not_well_formed_is_bad(void)
 {
     static const uint32_t record[] = {HOP(1), HOP(2)};
@@ -276,6 +282,7 @@ void test_an_option_that_is_not_well_formed_is_bad(void)
     {
         put_option(IDEMIP_IP4_OPT_LSRR, shapes[i][0], shapes[i][1], record, 2u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_ROUTE_BAD, read_route(&route));
+        TEST_ASSERT_EQUAL_UINT8((shapes[i][0] == 11u) ? 22u : 21u, g_problem);
     }
 }
 
@@ -298,6 +305,7 @@ void test_two_source_routes_are_bad(void)
             idemip_wr32(g_options + 11u, HOP(2));
             g_options_len = 16u;
             TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_ROUTE_BAD, read_route(&route));
+            TEST_ASSERT_EQUAL_UINT8_MESSAGE(28u, g_problem, "the second option is the fault");
         }
     }
 }
@@ -313,6 +321,7 @@ void test_a_route_through_an_address_that_names_no_host_is_bad(void)
         const uint32_t record[] = {HOP(1), bad[i], HOP(3)};
         put_record(IDEMIP_IP4_OPT_LSRR, record, 3u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_ROUTE_BAD, read_route(&route));
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(27u, g_problem, "the second address is the fault");
     }
     // RFC 3927 sec 2.1: a link-local address names one host.
     static const uint32_t link_local[] = {0xA9FE0101u};
@@ -446,7 +455,7 @@ void test_the_answer_takes_the_route_back(void)
         TEST_ASSERT_EQUAL_HEX32(LOCAL_IP4, idemip_ip4_dst(g_frame));
         TEST_ASSERT_EQUAL_HEX32(LOCAL_IP4, idemip_rd32(ip4_source_route.destination(g_frame)));
         Ip4SourceRoute back;
-        const Ip4RouteReadArgs here = {.hdr = g_frame, .return_route = &back};
+        const Ip4RouteReadArgs here = {.hdr = g_frame, .return_route = &back, .problem = &g_problem};
         TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_ROUTE_COMPLETE, ip4_source_route.read(&here));
 
         TEST_ASSERT_NOT_EQUAL(0u, write_route(&back, LOCAL_IP4, REMOTE_IP4, 28u));
@@ -456,7 +465,7 @@ void test_the_answer_takes_the_route_back(void)
         }
         TEST_ASSERT_EQUAL_HEX32(REMOTE_IP4, idemip_ip4_dst(g_frame));
         Ip4SourceRoute again;
-        const Ip4RouteReadArgs home = {.hdr = g_frame, .return_route = &again};
+        const Ip4RouteReadArgs home = {.hdr = g_frame, .return_route = &again, .problem = &g_problem};
         TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_ROUTE_COMPLETE, ip4_source_route.read(&home));
         expect_route(&again, there.hop, count, there.strict);
     }
@@ -724,11 +733,18 @@ void test_a_connection_opens_past_the_options_that_tcp_does_not_know(void)
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, io()->reply.flags);
 }
 
-static void expect_drop(IdemIpDispatchDrop why, IdemIpStatsCounter id, uint32_t count)
+// @p error is the type of the ICMP error that the drop owes. A build that drops each source route in silence owes none.
+static void expect_drop(IdemIpDispatchDrop why, IdemIpStatsCounter id, uint32_t count, uint8_t error)
 {
+    const embed_bool sent = (embed_bool)(error != 0u && IDEMIP_ENABLE_ICMP_ERRORS && IDEMIP_ENABLE_IP4_SOURCE_ROUTE);
     TEST_ASSERT_EQUAL_INT(why, io()->drop);
     TEST_ASSERT_TRUE(io()->act & IDEMIP_DISPATCH_ACT_DROP);
-    TEST_ASSERT_FALSE(io()->act & (IDEMIP_DISPATCH_ACT_TCP | IDEMIP_DISPATCH_ACT_SEND));
+    TEST_ASSERT_FALSE(io()->act & IDEMIP_DISPATCH_ACT_TCP);
+    TEST_ASSERT_EQUAL(sent, (io()->act & IDEMIP_DISPATCH_ACT_SEND) != 0u);
+    if (sent)
+    {
+        TEST_ASSERT_EQUAL_HEX8(error, g_out[0]);
+    }
     TEST_ASSERT_EQUAL_UINT16(0u, io()->reply.flags);
     TEST_ASSERT_EQUAL_UINT32(count, ctr(id));
     TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_TCP_PASSIVE_OPENS));
@@ -741,28 +757,17 @@ void test_a_route_that_goes_on_gets_source_route_failed(void)
     static const uint32_t record[] = {HOP(1)};
     put_option(IDEMIP_IP4_OPT_LSRR, 7u, 4u, record, 1u);
     segment(LISTEN_PORT, PEER_ISS, 0u, IDEMIP_TCP_SYN);
-    expect_drop(IDEMIP_DISPATCH_DROP_SOURCE_ROUTE, IDEMIP_STAT_IP4_IN_DISCARDS, 1u);
-
-    const uint8_t *const datagram = g_frame + io()->ip_off;
-    IcmpInIo *const ic = IDEMIP_ICMP_IN_IO(icmp_in_mem);
-    ic->err_args = (IcmpInErrArgs){.datagram = datagram,
-                                   .len = idemip_ip4_total_len(datagram),
-                                   .out = g_out,
-                                   .out_cap = sizeof g_out,
-                                   .if_mask = 0xFFFFFF00u,
-                                   .now_ms = 1000u,
-                                   .type = IDEMIP_ICMP_DEST_UNREACHABLE,
-                                   .code = IDEMIP_ICMP_DU_SRC_ROUTE_FAILED};
-    IcmpIn.error(icmp_in_mem);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ic->status);
-    TEST_ASSERT_EQUAL_HEX8(3u, g_out[0]);
-    TEST_ASSERT_EQUAL_HEX8(5u, g_out[1]);
-    TEST_ASSERT_EQUAL_HEX32(REMOTE_IP4, ic->dst);
+    expect_drop(IDEMIP_DISPATCH_DROP_SOURCE_ROUTE, IDEMIP_STAT_IP4_IN_DISCARDS, 1u, IDEMIP_ICMP_DEST_UNREACHABLE);
+#if IDEMIP_ENABLE_ICMP_ERRORS && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP_DU_SRC_ROUTE_FAILED, g_out[1]);
+    TEST_ASSERT_EQUAL_HEX32(REMOTE_IP4, IDEMIP_ICMP_IN_IO(icmp_in_mem)->dst);
+    TEST_ASSERT_EQUAL_HEX32(LOCAL_IP4, IDEMIP_ICMP_IN_IO(icmp_in_mem)->src);
+#endif
 
     // RFC 1122 sec 3.2.1.8 (c): "the processing of IP options (including a source route) must precede reassembly".
     const size_t at = put_header(start_frame(), IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 16u, IDEMIP_IP4_FLAG_MF);
     input(at + 16u);
-    expect_drop(IDEMIP_DISPATCH_DROP_SOURCE_ROUTE, IDEMIP_STAT_IP4_IN_DISCARDS, 2u);
+    expect_drop(IDEMIP_DISPATCH_DROP_SOURCE_ROUTE, IDEMIP_STAT_IP4_IN_DISCARDS, 2u, IDEMIP_ICMP_DEST_UNREACHABLE);
 }
 
 #if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
@@ -811,11 +816,12 @@ void test_an_interface_with_the_switch_gives_the_route_to_the_caller(void)
     // One datagram to each host of a network is not for a route, and the switch can go down again.
     const size_t at = put_header(start_frame(), IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, 0xFFFFFFFFu, 16u, 0u);
     input(at + 16u);
-    expect_drop(IDEMIP_DISPATCH_DROP_SOURCE_ROUTE, IDEMIP_STAT_IP4_IN_DISCARDS, 1u);
+    // RFC 1122 sec 3.2.2 has no error about a datagram to a broadcast address.
+    expect_drop(IDEMIP_DISPATCH_DROP_SOURCE_ROUTE, IDEMIP_STAT_IP4_IN_DISCARDS, 1u, 0u);
     TEST_ASSERT_FALSE(io()->source_routed);
     take_routes(EMBED_FALSE);
     segment(LISTEN_PORT, PEER_ISS, 0u, IDEMIP_TCP_SYN);
-    expect_drop(IDEMIP_DISPATCH_DROP_SOURCE_ROUTE, IDEMIP_STAT_IP4_IN_DISCARDS, 2u);
+    expect_drop(IDEMIP_DISPATCH_DROP_SOURCE_ROUTE, IDEMIP_STAT_IP4_IN_DISCARDS, 2u, IDEMIP_ICMP_DEST_UNREACHABLE);
 #else
     TEST_IGNORE_MESSAGE("this build forwards no source route");
 #endif
@@ -828,13 +834,13 @@ void test_a_bad_route_is_dropped(void)
     put_record(IDEMIP_IP4_OPT_LSRR, record, 1u);
     segment(LISTEN_PORT, PEER_ISS, 0u, IDEMIP_TCP_SYN);
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
-    expect_drop(IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_STAT_IP4_IN_HDR_ERRORS, 1u);
+    expect_drop(IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_STAT_IP4_IN_HDR_ERRORS, 1u, IDEMIP_ICMP_PARAMETER_PROBLEM);
 #else
-    expect_drop(IDEMIP_DISPATCH_DROP_SOURCE_ROUTE, IDEMIP_STAT_IP4_IN_DISCARDS, 1u);
+    expect_drop(IDEMIP_DISPATCH_DROP_SOURCE_ROUTE, IDEMIP_STAT_IP4_IN_DISCARDS, 1u, 0u);
     static const uint32_t good[] = {HOP(1)};
     put_record(IDEMIP_IP4_OPT_LSRR, good, 1u);
     segment(LISTEN_PORT, PEER_ISS, 0u, IDEMIP_TCP_SYN);
-    expect_drop(IDEMIP_DISPATCH_DROP_SOURCE_ROUTE, IDEMIP_STAT_IP4_IN_DISCARDS, 2u);
+    expect_drop(IDEMIP_DISPATCH_DROP_SOURCE_ROUTE, IDEMIP_STAT_IP4_IN_DISCARDS, 2u, 0u);
 #endif
 }
 

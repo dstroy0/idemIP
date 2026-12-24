@@ -13,8 +13,8 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
-#include "src/netif/dma.h"
 #include "src/ethernet/ethernet_defines.h"
+#include "src/netif/dma.h"
 
 EMBED_BEGIN_DECLS
 
@@ -505,6 +505,36 @@ void idemip_dma_tx_reap(uint8_t *work)
     }
     ctx->tx_tail += taken;
     io->status = (taken > 0u) ? IDEMIP_OK : IDEMIP_BUSY;
+}
+
+// A descriptor that this side has, taken or pinned, keeps its frame. One of the engine can change at any time, so it
+// reports none.
+void idemip_dma_frame(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    DmaIo *const io = DMA_IO(work);
+    io->status = IDEMIP_ERR;
+    io->buf = NULL;
+    io->len = 0u;
+    io->pins = 0u;
+    if (DMA_CTX(work)->ready != DMA_READY || DMA_CTX(work)->drv == NULL || io->desc_args.index >= IDEMIP_RX_DESCRIPTORS)
+    {
+        return;
+    }
+    const DmaDesc *const desc = DMA_RX_AT(work, io->desc_args.index);
+    if ((desc->flags & (uint16_t)IDEMIP_DMA_FLAG_HELD) == 0u && desc->pins == 0u)
+    {
+        return;
+    }
+    io->buf = desc->buf;
+    io->len = desc->len;
+    io->index = io->desc_args.index;
+    io->flags = desc->flags;
+    io->pins = desc->pins;
+    io->status = IDEMIP_OK;
 }
 
 // The pins over the whole receive ring, which is the count IDEMIP_MAX_PINNED_FRAMES bounds.

@@ -103,9 +103,8 @@ static void t_reset(TickIo *io)
     io->desc = IDEMIP_DISPATCH_DESC_NONE;
     io->len = 0u;
     io->ip = 0u;
-    io->reasm_src = 0u;
+    io->out_len = 0u;
     io->reasm_timeout = EMBED_FALSE;
-    io->reasm_frag_zero = EMBED_FALSE;
 }
 
 // The interface a descriptor a shared unit handed back belongs to, read out of the descriptor.
@@ -164,6 +163,45 @@ static void t_hold(uint8_t *work, uint8_t netif, uint16_t desc, uint16_t len)
     io->netif = netif;
 }
 
+#if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
+// RFC 1122 sec 3.3.2 and RFC 8200 sec 4.5: the step gave back the first fragment of a datagram that the timer ended, so
+// the receive path builds the Time Exceeded about it, in the transmit buffer of the interface that it came by.
+static void t_time_exceeded(uint8_t *work)
+{
+#if IDEMIP_ENABLE_ICMP_ERRORS
+    const TickCtx *const ctx = T_CTX(work);
+    TickIo *const io = T_IO(work);
+    // Not measured on the interface, for the reason written at t_unpin.
+    if (!io->reasm_timeout || io->netif >= IDEMIP_NETIF_COUNT) // GCOVR_EXCL_BR_LINE
+    {
+        return;
+    }
+    const TickIfRow *const row = T_IF_AT(work, io->netif);
+    if (row->f.dma == NULL) // GCOVR_EXCL_BR_LINE
+    {
+        return; // GCOVR_EXCL_LINE
+    }
+    IDEMIP_DMA_IO(row->f.dma)->desc_args.index = IDEMIP_DISPATCH_DESC_INDEX(io->desc);
+    Dma.frame(row->f.dma);
+    const DmaIo *const held = IDEMIP_DMA_IO(row->f.dma);
+    DispatchIo *const di = IDEMIP_DISPATCH_IO(ctx->dispatch);
+    // A descriptor that the ring does not report has no buffer, and the entry refuses that.
+    di->input_args = (DispatchInputArgs){.frame = held->buf,
+                                         .len = held->len,
+                                         .out = row->f.out,
+                                         .out_cap = row->f.out_cap,
+                                         .now_ms = ctx->now_ms,
+                                         .rand = ctx->rand,
+                                         .desc = io->desc,
+                                         .netif = io->netif};
+    Dispatch.time_exceeded(ctx->dispatch);
+    io->out_len = di->out_len;
+#else
+    (void)work;
+#endif
+}
+#endif
+
 // --- phase 1, drain --------------------------------------------------------
 
 // One frame off one ring, dispatched. A frame a retaining unit pinned stays out of the ring; every
@@ -199,19 +237,14 @@ static embed_bool t_drain_one(uint8_t *work, uint8_t netif)
     di->input_args.desc = desc;
     di->input_args.netif = netif;
     Dispatch.input(ctx->dispatch);
+    io->out_len = di->out_len;
 
     io->netif = netif;
     io->desc = desc;
     io->len = dm->len;
 
-    // Every descriptor a take took is posted back, retained or not, because posting is what ENDS
-    // this pass's claim on it and not what returns it. dma.h: rx_post gives a taken descriptor back
-    // to the engine, and unpin lowers a pin "and post the descriptor back when the last pin goes" -
-    // which it can only do once the take is over, so unpin's give-back is gated on the HELD flag
-    // rx_post clears. Skipping the post for a retained frame left HELD set, and the unpin that came
-    // when the reassembler or the out-of-order queue let go found it set and handed nothing back.
-    // The descriptor was unpinned and still out of the ring, and stayed out: every fragment and
-    // every held segment cost the interface one of its IDEMIP_RX_DESCRIPTORS for good.
+    // Each descriptor that a take took is posted, retained or not. The post ends the claim of this step, and a pin
+    // keeps the descriptor out of the ring. The last unpin gives it back only where the post was before it.
     IDEMIP_DMA_IO(row->f.dma)->desc_args.index = desc;
     Dma.rx_post(row->f.dma);
 
@@ -252,8 +285,7 @@ static embed_bool t_service_arp(uint8_t *work)
 // RFC 791 sec 3.2 step (19), "timer expires: flush all reassembly with this BUFID". RFC 1122
 // sec 3.3.2 attaches a message to it: "If this timeout expires, the partially-reassembled datagram
 // MUST be discarded and an ICMP Time Exceeded message sent to the source host (if fragment zero has
-// been received)." The sweep reports the source and that mark, and both are carried out so the caller
-// can build the message.
+// been received)." The flush phase builds it, from the fragment that it gives back.
 static embed_bool t_service_ip4_reass(uint8_t *work)
 {
     TickCtx *ctx = T_CTX(work);
@@ -270,8 +302,6 @@ static embed_bool t_service_ip4_reass(uint8_t *work)
         return EMBED_FALSE;
     }
     io->reasm_timeout = EMBED_TRUE;
-    io->reasm_frag_zero = re->frag_zero;
-    io->reasm_src = re->src;
     return EMBED_TRUE;
 }
 
@@ -443,11 +473,10 @@ static embed_bool t_flush_ip4_reass(uint8_t *work)
     {
         return EMBED_FALSE;
     }
-    // sec 3.3.2 saves the first fragment's header "for inclusion in a possible ICMP Time Exceeded
-    // (Reassembly Timeout) message", so the descriptor is reported with the octets it holds and stays
-    // pinned for this one step. A row that completed has no timeout to report.
+    // The descriptor stays pinned for this one step. A row that completed has no timeout to report.
     io->reasm_timeout = re->timed_out;
     t_hold(work, t_desc_netif(re->desc), re->desc, re->len);
+    t_time_exceeded(work);
     return EMBED_TRUE;
 }
 
@@ -473,8 +502,8 @@ static embed_bool t_flush_ip6_reass(uint8_t *work)
         return EMBED_FALSE;
     }
     io->reasm_timeout = re->timed_out;
-    io->reasm_frag_zero = re->timed_out;
     t_hold(work, t_desc_netif(re->desc), re->desc, re->len);
+    t_time_exceeded(work);
     return EMBED_TRUE;
 }
 

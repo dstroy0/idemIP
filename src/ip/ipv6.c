@@ -32,6 +32,7 @@ typedef struct
     const uint8_t *src;          /**< Source address, summing the sec 8.1 pseudo-header. */
     const uint8_t *dst;          /**< Destination address, the same. */
     size_t *bad;                 /**< Where an option walk reports the offset it refused. */
+    size_t *fault;               /**< Where it reports the field of an option that runs past its header. */
     size_t len;                  /**< Readable octets, or the bound of an option walk. */
     size_t first;                /**< Octets to the first Option Type. */
     uint32_t sum;                /**< A running checksum. */
@@ -201,7 +202,8 @@ EMBED_INLINE embed_bool ip6_opts_refused(const Ip6Ctx *c)
         const uint8_t type = p[at + IDEMIP_IP6_OPT_OFF_TYPE];
         if (type != IDEMIP_IP6_OPT_PAD1 && at + 2u > last)
         {
-            return EMBED_TRUE; // the length octet is not inside the header
+            *c->fault = at; // the length octet is not inside the header
+            return EMBED_TRUE;
         }
         const size_t step = idemip_ip6_opt_len(p + at);
         // Not measured on the first: idemip_ip6_opt_len reports one octet for a Pad1 and two more
@@ -209,6 +211,7 @@ EMBED_INLINE embed_bool ip6_opts_refused(const Ip6Ctx *c)
         // because the walk advances by it, and a walk that advanced by nothing would not end.
         if (step == 0u || at + step > last) // GCOVR_EXCL_BR_LINE
         {
+            *c->fault = at + IDEMIP_IP6_OPT_OFF_LEN;
             return EMBED_TRUE;
         }
         if (type != IDEMIP_IP6_OPT_PAD1 && type != IDEMIP_IP6_OPT_PADN &&
@@ -328,6 +331,7 @@ EMBED_INLINE IdemIpIp6Chain ip6_walk(const Ip6Ctx *ctx)
     c.routing_hdr = 0u;
     c.next_hdr_off = 0u;
     c.opt_hdr = 0u;
+    c.fault = 0u;
     c.next_hdr = IDEMIP_IP6_NH_NONE;
     c.hops = 0u;
     c.fragmented = EMBED_FALSE;
@@ -348,16 +352,19 @@ EMBED_INLINE IdemIpIp6Chain ip6_walk(const Ip6Ctx *ctx)
     {
         if (c.next_hdr == IDEMIP_IP6_NH_HOPOPT && c.hops != 0u)
         {
+            c.fault = c.next_hdr_off;
             return c;
         }
         if (c.offset + IDEMIP_IP6_EXT_UNIT > len)
         {
+            c.fault = IDEMIP_IP6_OFF_PAYLOAD_LEN;
             return c;
         }
         size_t step =
             (c.next_hdr == IDEMIP_IP6_NH_FRAGMENT) ? (size_t)IDEMIP_IP6_FRAG_HDR_LEN : idemip_ip6_ext_len(p + c.offset);
         if (c.offset + step > len)
         {
+            c.fault = c.offset + IDEMIP_IP6_EXT_OFF_LEN;
             return c;
         }
         if (c.next_hdr == IDEMIP_IP6_NH_FRAGMENT)
@@ -391,7 +398,8 @@ EMBED_INLINE IdemIpIp6Chain ip6_walk(const Ip6Ctx *ctx)
         if ((c.next_hdr == IDEMIP_IP6_NH_HOPOPT || c.next_hdr == IDEMIP_IP6_NH_DSTOPTS) && !c.refused)
         {
             size_t bad = 0u;
-            if (idemip_ip6_opts_refused(p, c.offset + 2u, c.offset + step, &bad))
+            if (EMBED_CALL(ip6_opts_refused, Ip6Ctx, .h = p, .first = c.offset + 2u, .len = c.offset + step,
+                           .bad = &bad, .fault = &c.fault))
             {
                 if (bad == 0u)
                 {
@@ -547,7 +555,8 @@ size_t idemip_ip6_opt_len(const uint8_t *o)
 
 embed_bool idemip_ip6_opts_refused(const uint8_t *p, size_t first, size_t last, size_t *bad)
 {
-    return EMBED_CALL(ip6_opts_refused, Ip6Ctx, .h = p, .first = first, .len = last, .bad = bad);
+    size_t fault = 0u;
+    return EMBED_CALL(ip6_opts_refused, Ip6Ctx, .h = p, .first = first, .len = last, .bad = bad, .fault = &fault);
 }
 
 uint16_t idemip_ip6_frag_offset_bytes(const uint8_t *f)

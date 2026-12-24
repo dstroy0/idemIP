@@ -71,6 +71,8 @@ typedef struct
  *                                 recognize and whose two high-order bits are not 00, set only when
  *                                 @c refused. The octet carries its own action, so the caller reads
  *                                 back whether a Parameter Problem, Code 2 is owed.
+ * @var IdemIpIp6Chain::fault      octets to the field that stopped the walk, set only when @c ok is false. It is
+ *                                 the Pointer of the RFC 4443 sec 3.4 Parameter Problem
  * @var IdemIpIp6Chain::fragmented a sec 4.5 Fragment header appeared in the chain
  * @var IdemIpIp6Chain::routed     such a Routing header appeared
  * @var IdemIpIp6Chain::refused    such an option appeared, so the packet is discarded
@@ -86,6 +88,7 @@ typedef struct
     size_t routing_hdr;
     size_t opt_hdr;
     size_t next_hdr_off;
+    size_t fault;
     uint8_t next_hdr;
     uint16_t hops;
     embed_bool fragmented;

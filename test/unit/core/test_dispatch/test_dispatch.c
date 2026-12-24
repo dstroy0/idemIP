@@ -7567,6 +7567,576 @@ void test_an_interface_can_ignore_each_echo_request(void)
 #endif
 }
 
+#if IDEMIP_ENABLE_ICMP_ERRORS
+// One frame that this host drops, and the ICMP error that it owes for it. A type of zero is no message.
+typedef struct
+{
+    size_t (*build)(void);
+    uint32_t word;
+    uint8_t ip_version;
+    uint8_t type;
+    uint8_t code;
+    const char *what;
+} OwedCase;
+
+#if IDEMIP_ENABLE_IPV4
+static size_t owed4(uint8_t proto, uint32_t dst, uint16_t frag)
+{
+    const size_t off = build_ip4(g_frame, build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4), proto,
+                                 REMOTE_IP4, dst, 16u, frag);
+    mmgr_buf_zero(g_frame + off, 16u);
+    return off + 16u;
+}
+
+static size_t owed4_protocol(void)
+{
+    return owed4(253u, LOCAL_IP4, 0u);
+}
+
+static size_t owed4_group(void)
+{
+    return owed4(253u, 0xE0000001u, 0u);
+}
+
+// A source route, the pointer of which is @p pointer. RFC 791 sec 3.1 has 4 as the smallest one.
+static size_t owed4_route(uint8_t pointer)
+{
+    const size_t eth = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    (void)build_ip4(g_frame, eth, 253u, REMOTE_IP4, LOCAL_IP4, 16u, 0u);
+    uint8_t *const ip4 = g_frame + eth;
+    mmgr_buf_zero(ip4 + IDEMIP_IPV4_HDR_LEN, 24u);
+    ip4[20] = (uint8_t)IDEMIP_IP4_OPT_NOP;
+    ip4[21] = (uint8_t)IDEMIP_IP4_OPT_LSRR;
+    ip4[22] = 7u;
+    ip4[23] = pointer;
+    idemip_wr32(ip4 + 24u, REMOTE_IP4 + 1u);
+    idemip_ip4_set_ver_ihl(ip4, 7u);
+    idemip_ip4_set_total_len(ip4, 44u);
+    idemip_ip4_recksum(ip4);
+    return eth + 44u;
+}
+
+static size_t owed4_route_goes_on(void)
+{
+    return owed4_route(4u);
+}
+
+#if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+static size_t owed4_route_bad(void)
+{
+    return owed4_route(5u);
+}
+#endif
+#endif
+
+#if IDEMIP_ENABLE_IPV6
+static size_t owed6(uint8_t next_hdr, const uint8_t *dst)
+{
+    const size_t off = build_ip6(g_frame, build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6), next_hdr,
+                                 g_remote_ip6, dst, 24u);
+    mmgr_buf_zero(g_frame + off, 24u);
+    return off + 24u;
+}
+
+static size_t owed6_protocol(void)
+{
+    return owed6(253u, g_local_ip6);
+}
+
+static size_t owed6_group(void)
+{
+    static const uint8_t all_nodes[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1u};
+    return owed6(253u, all_nodes);
+}
+
+// Destination Options of eight octets with six of padding, then a header of the type @p next_hdr.
+static size_t owed6_after_options(uint8_t next_hdr)
+{
+    const size_t end = owed6(IDEMIP_IP6_NH_DSTOPTS, g_local_ip6);
+    uint8_t *const options = g_frame + IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN;
+    options[0] = next_hdr;
+    options[2] = IDEMIP_IP6_OPT_PADN;
+    options[3] = 4u;
+    return end;
+}
+
+static size_t owed6_protocol_after_options(void)
+{
+    return owed6_after_options(253u);
+}
+
+static size_t owed6_zero_after_options(void)
+{
+    return owed6_after_options(IDEMIP_IP6_NH_HOPOPT);
+}
+
+static size_t owed6_routing(void)
+{
+    (void)build_ip6_routing(g_frame, build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6), 1u);
+    return IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + (size_t)idemip_ip6_payload_len(g_frame + IDEMIP_ETH_HDR_LEN);
+}
+
+static size_t owed6_option(uint8_t action)
+{
+    (void)build_ip6_dstopts(g_frame, build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6),
+                            (uint8_t)(action | 0x1Fu));
+    return IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + (size_t)idemip_ip6_payload_len(g_frame + IDEMIP_ETH_HDR_LEN);
+}
+
+static size_t owed6_option_discard(void)
+{
+    return owed6_option(IDEMIP_IP6_OPT_ACT_DISCARD);
+}
+
+static size_t owed6_option_icmp(void)
+{
+    return owed6_option(IDEMIP_IP6_OPT_ACT_DISCARD_ICMP);
+}
+
+static size_t owed6_option_unicast(void)
+{
+    return owed6_option(IDEMIP_IP6_OPT_ACT_DISCARD_UNI);
+}
+
+// The same packet to a group, which RFC 8200 sec 4.2 has a message for with the action bits 10 alone.
+static size_t owed6_group_option(uint8_t action)
+{
+    const size_t end = owed6_option(action);
+    uint8_t *const dst = g_frame + IDEMIP_ETH_HDR_LEN + IDEMIP_IP6_OFF_DST;
+    mmgr_buf_zero(dst, IDEMIP_IP6_ADDR_LEN);
+    dst[0] = 0xFFu;
+    dst[1] = 0x02u;
+    dst[15] = 1u;
+    return end;
+}
+
+static size_t owed6_group_option_icmp(void)
+{
+    return owed6_group_option(IDEMIP_IP6_OPT_ACT_DISCARD_ICMP);
+}
+
+static size_t owed6_group_option_unicast(void)
+{
+    return owed6_group_option(IDEMIP_IP6_OPT_ACT_DISCARD_UNI);
+}
+
+// The Opt Data Len of the one option names more octets than the header has.
+static size_t owed6_option_malformed(void)
+{
+    const size_t end = owed6_option(IDEMIP_IP6_OPT_ACT_SKIP);
+    g_frame[IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + 3u] = 200u;
+    return end;
+}
+
+// The Hdr Ext Len names more octets than the packet has.
+static size_t owed6_header_length(void)
+{
+    const size_t end = owed6_option(IDEMIP_IP6_OPT_ACT_SKIP);
+    g_frame[IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + 1u] = 9u;
+    return end;
+}
+
+// The packet ends inside the header that its Next Header names.
+static size_t owed6_header_cut(void)
+{
+    const size_t end = owed6_option(IDEMIP_IP6_OPT_ACT_SKIP);
+    const uint16_t left = 4u;
+    idemip_ip6_set_payload_len(g_frame + IDEMIP_ETH_HDR_LEN, left);
+    return end - (IDEMIP_IP6_EXT_UNIT + IDEMIP_UDP_HDR_LEN) + left;
+}
+
+// A fragment with a header of the type @p next_hdr behind the Fragment header.
+static size_t owed6_fragment(uint8_t next_hdr, uint16_t offset, size_t data)
+{
+    static uint32_t ident = 0x700u;
+    ident++;
+    const size_t end = build_ip6_fragment(g_frame, build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6),
+                                          g_remote_ip6, g_local_ip6, next_hdr, offset, EMBED_TRUE, ident, data);
+    mmgr_buf_zero(g_frame + end - data, data);
+    return end;
+}
+
+static size_t owed6_fragment_length(void)
+{
+    return owed6_fragment(IDEMIP_IP6_NH_UDP, 0u, 12u);
+}
+
+static size_t owed6_fragment_offset(void)
+{
+    return owed6_fragment(IDEMIP_IP6_NH_UDP, 65528u, 8u);
+}
+
+static size_t owed6_fragment_no_upper_layer(void)
+{
+    return owed6_fragment(IDEMIP_IP6_NH_UDP, 0u, 0u);
+}
+
+// A first fragment with all of its headers, and an option that runs past its own header.
+static size_t owed6_fragment_option(void)
+{
+    const size_t end = owed6_fragment(IDEMIP_IP6_NH_DSTOPTS, 0u, 16u);
+    g_frame[end - 16u] = IDEMIP_IP6_NH_UDP;
+    g_frame[end - 14u] = IDEMIP_IP6_OPT_PADN;
+    g_frame[end - 13u] = 200u;
+    return end;
+}
+
+// The Destination Options of this fragment have 32 octets, and the fragment has eight of them.
+static size_t owed6_fragment_chain(void)
+{
+    const size_t end = owed6_fragment(IDEMIP_IP6_NH_DSTOPTS, 0u, 8u);
+    g_frame[end - 7u] = 3u;
+    return end;
+}
+#endif
+
+#if IDEMIP_ENABLE_UDP
+static size_t owed_port4(void)
+{
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, IDEMIP_UDP_HDR_LEN, 0u);
+    const size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    seal_udp4(g_frame, off, REMOTE_IP4, LOCAL_IP4);
+    return end;
+}
+
+#if IDEMIP_ENABLE_IPV6
+static size_t owed_port6(void)
+{
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, IDEMIP_UDP_HDR_LEN);
+    const size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    seal_udp6(g_frame, off, g_remote_ip6, g_local_ip6);
+    return end;
+}
+#endif
+#endif
+
+static const OwedCase g_owed[] = {
+#if IDEMIP_ENABLE_IPV4
+    {owed4_protocol, 0u, 4u, IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PROTOCOL, "RFC 1122 sec 3.2.2.1 code 2"},
+    {owed4_group, 0u, 4u, 0u, 0u, "RFC 1122 sec 3.2.2 has no error for a group"},
+#if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    {owed4_route_goes_on, 0u, 4u, IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_SRC_ROUTE_FAILED,
+     "RFC 1122 sec 3.3.5 code 5"},
+    {owed4_route_bad, 23u << IDEMIP_ICMP_POINTER_SHIFT, 4u, IDEMIP_ICMP_PARAMETER_PROBLEM, IDEMIP_ICMP_PP_POINTER,
+     "RFC 1122 sec 3.2.2.5"},
+#else
+    {owed4_route_goes_on, 0u, 4u, 0u, 0u, "RFC 6274 sec 3.13.2.3 drops each source route in silence"},
+#endif
+#if IDEMIP_ENABLE_UDP
+    {owed_port4, 0u, 4u, IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT, "RFC 1122 sec 4.1.3.1"},
+#endif
+#endif
+#if IDEMIP_ENABLE_IPV6
+    {owed6_protocol, IDEMIP_IP6_OFF_NEXT_HDR, 6u, IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_UNREC_NEXT_HDR,
+     "RFC 8200 sec 4"},
+    {owed6_protocol_after_options, 40u, 6u, IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_UNREC_NEXT_HDR,
+     "RFC 8200 sec 4, behind an extension header"},
+    {owed6_zero_after_options, 40u, 6u, IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_UNREC_NEXT_HDR,
+     "RFC 8200 sec 4, a Next Header of zero"},
+    {owed6_group, 0u, 6u, 0u, 0u, "RFC 4443 sec 2.4 (e.3)"},
+    {owed6_routing, 42u, 6u, IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_ERRONEOUS_HDR, "RFC 8200 sec 4.4"},
+    {owed6_option_discard, 0u, 6u, 0u, 0u, "RFC 8200 sec 4.2, 01"},
+    {owed6_option_icmp, 42u, 6u, IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_UNREC_OPTION, "RFC 8200 sec 4.2, 10"},
+    {owed6_option_unicast, 42u, 6u, IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_UNREC_OPTION,
+     "RFC 8200 sec 4.2, 11"},
+    {owed6_group_option_icmp, 42u, 6u, IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_UNREC_OPTION,
+     "RFC 8200 sec 4.2, 10 to a group"},
+    {owed6_group_option_unicast, 0u, 6u, 0u, 0u, "RFC 8200 sec 4.2, 11 to a group"},
+    {owed6_option_malformed, 43u, 6u, IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_ERRONEOUS_HDR,
+     "RFC 4443 sec 3.4, an option past its header"},
+    {owed6_header_length, 41u, 6u, IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_ERRONEOUS_HDR,
+     "RFC 4443 sec 3.4, a header past the packet"},
+    {owed6_header_cut, IDEMIP_IP6_OFF_PAYLOAD_LEN, 6u, IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_ERRONEOUS_HDR,
+     "RFC 4443 sec 3.4, a packet that ends in a header"},
+    {owed6_fragment_option, 51u, 6u, IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_ERRONEOUS_HDR,
+     "RFC 4443 sec 3.4, an option of a first fragment"},
+    {owed6_fragment_length, IDEMIP_IP6_OFF_PAYLOAD_LEN, 6u, IDEMIP_ICMP6_PARAMETER_PROBLEM,
+     IDEMIP_ICMP6_PP_ERRONEOUS_HDR, "RFC 8200 sec 4.5, the length of a fragment"},
+    {owed6_fragment_offset, 42u, 6u, IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_ERRONEOUS_HDR,
+     "RFC 8200 sec 4.5, the offset of a fragment"},
+    {owed6_fragment_no_upper_layer, 0u, 6u, IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_HEADER_CHAIN,
+     "RFC 8200 sec 4.5, no upper-layer header"},
+    {owed6_fragment_chain, 0u, 6u, IDEMIP_ICMP6_PARAMETER_PROBLEM, IDEMIP_ICMP6_PP_HEADER_CHAIN,
+     "RFC 8200 sec 4.5, a chain that goes on in the next fragment"},
+#if IDEMIP_ENABLE_UDP
+    {owed_port6, 0u, 6u, IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH, "RFC 4443 sec 3.1 code 4"},
+#endif
+#endif
+};
+#define OWED_CASES (sizeof g_owed / sizeof g_owed[0])
+
+// The buckets of RFC 1812 sec 4.3.2.8 and RFC 4443 sec 2.4 (f) are full again.
+static void owed_refill(void)
+{
+#if IDEMIP_ENABLE_IPV4
+    IcmpIn.clear(icmp_in_mem);
+#endif
+#if IDEMIP_ENABLE_IPV6
+    Icmp6In.clear(icmp6_in_mem);
+#endif
+}
+
+#endif // IDEMIP_ENABLE_ICMP_ERRORS
+
+// RFC 1122 sec 3.2.2, RFC 4443 sec 3 and RFC 8200 sec 4 have a message for each of these drops, and this host sends it
+// with no step of the caller. The message quotes the datagram, and counts as one that ICMP sent.
+void test_a_drop_sends_the_icmp_error_that_it_owes(void)
+{
+#if IDEMIP_ENABLE_ICMP_ERRORS
+    const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    for (size_t i = 0u; i < OWED_CASES; i++)
+    {
+        const OwedCase *const owed = &g_owed[i];
+        const embed_bool v6 = (embed_bool)(owed->ip_version == 6u);
+        const IdemIpStatsCounter sent = v6 ? IDEMIP_STAT_ICMP6_OUT_MSGS : IDEMIP_STAT_ICMP4_OUT_MSGS;
+        const uint32_t before = ctr(sent);
+        const uint32_t typed = icmp_out(owed->ip_version, owed->type);
+        owed_refill();
+        mmgr_buf_zero(g_out, sizeof g_out);
+        const size_t end = owed->build();
+        input(work_a, end, 0u, 5u);
+        TEST_ASSERT_TRUE_MESSAGE((io->act & IDEMIP_DISPATCH_ACT_DROP) != 0u, owed->what);
+        TEST_ASSERT_EQUAL_MESSAGE(owed->type != 0u, (io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u, owed->what);
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(before + ((owed->type != 0u) ? 1u : 0u), ctr(sent), owed->what);
+        if (owed->type == 0u)
+        {
+            TEST_ASSERT_EQUAL_size_t(0u, io->out_len);
+            continue;
+        }
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(typed + TYPED(1u), icmp_out(owed->ip_version, owed->type), owed->what);
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(owed->type, g_out[0], owed->what);
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(owed->code, g_out[1], owed->what);
+        TEST_ASSERT_EQUAL_HEX32_MESSAGE(owed->word, idemip_rd32(g_out + 4u), owed->what);
+        TEST_ASSERT_EQUAL_size_t_MESSAGE(8u + end - IDEMIP_ETH_HDR_LEN, io->out_len, owed->what);
+        TEST_ASSERT_EQUAL_MEMORY_MESSAGE(g_frame + IDEMIP_ETH_HDR_LEN, g_out + 8u, end - IDEMIP_ETH_HDR_LEN,
+                                         owed->what);
+    }
+#endif
+}
+
+// RFC 4443 sec 3.1 lets an interface send no Destination Unreachable. A Parameter Problem still goes.
+void test_an_interface_can_send_no_destination_unreachable(void)
+{
+#if IDEMIP_ENABLE_ICMP_ERRORS
+    DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    io->if_args = (DispatchIfArgs){.no_unreachable = EMBED_TRUE};
+    Dispatch.if_bind(work_a);
+    for (size_t i = 0u; i < OWED_CASES; i++)
+    {
+        const OwedCase *const owed = &g_owed[i];
+        const uint8_t unreachable =
+            (owed->ip_version == 6u) ? IDEMIP_ICMP6_DEST_UNREACHABLE : (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE;
+        const embed_bool goes = (embed_bool)(owed->type != 0u && owed->type != unreachable);
+        owed_refill();
+        input(work_a, owed->build(), 0u, 5u);
+        TEST_ASSERT_EQUAL_MESSAGE(goes, (io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u, owed->what);
+        TEST_ASSERT_TRUE_MESSAGE((io->act & IDEMIP_DISPATCH_ACT_DROP) != 0u, owed->what);
+    }
+#endif
+}
+
+// RFC 4293 sec 5 icmpStatsOutErrors has the messages that ICMP did not send for want of a buffer. The frame is dropped,
+// and does not come again. A message that no rule allows is not one of them.
+void test_an_icmp_error_with_no_transmit_buffer_counts_as_not_sent(void)
+{
+#if IDEMIP_ENABLE_ICMP_ERRORS
+    DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    for (size_t i = 0u; i < OWED_CASES * 2u; i++)
+    {
+        const OwedCase *const owed = &g_owed[i / 2u];
+        const embed_bool small = (embed_bool)((i & 1u) != 0u);
+        const IdemIpStatsCounter lost =
+            (owed->ip_version == 6u) ? IDEMIP_STAT_ICMP6_OUT_ERRORS : IDEMIP_STAT_ICMP4_OUT_ERRORS;
+        const uint32_t before = ctr(lost);
+        owed_refill();
+        const size_t end = owed->build();
+        io->input_args = (DispatchInputArgs){.frame = g_frame,
+                                             .len = end,
+                                             .out = small ? g_out : NULL,
+                                             .out_cap = small ? 8u : 0u,
+                                             .now_ms = 1000u,
+                                             .rand = g_rand,
+                                             .desc = 5u};
+        Dispatch.input(work_a);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, io->status, owed->what);
+        TEST_ASSERT_TRUE_MESSAGE((io->act & IDEMIP_DISPATCH_ACT_SEND) == 0u, owed->what);
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(before + ((owed->type != 0u) ? 1u : 0u), ctr(lost), owed->what);
+    }
+#endif
+}
+
+// RFC 1812 sec 4.3.2.8 and RFC 4443 sec 2.4 (f) limit the rate of the errors. One over the limit does not go, and it is
+// not a fault of ICMP.
+void test_the_icmp_errors_have_a_rate_limit(void)
+{
+#if IDEMIP_ENABLE_ICMP_ERRORS
+    const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    for (size_t i = 0u; i < OWED_CASES; i++)
+    {
+        const OwedCase *const owed = &g_owed[i];
+        if (owed->type == 0u)
+        {
+            continue;
+        }
+        owed_refill();
+        uint32_t sent = 0u;
+        for (uint32_t turn = 0u; turn < 300u; turn++)
+        {
+            input(work_a, owed->build(), 0u, 5u);
+            sent += ((io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u) ? 1u : 0u;
+        }
+        TEST_ASSERT_GREATER_THAN_UINT32_MESSAGE(0u, sent, owed->what);
+        TEST_ASSERT_LESS_THAN_UINT32_MESSAGE(300u, sent, owed->what);
+        TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_ICMP4_OUT_ERRORS));
+        TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_ICMP6_OUT_ERRORS));
+    }
+#endif
+}
+
+#if IDEMIP_ENABLE_ICMP_ERRORS
+// One reassembly timeout about the @p len octets of g_frame.
+static void expire(size_t len)
+{
+    DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    owed_refill();
+    mmgr_buf_zero(g_out, sizeof g_out);
+    io->input_args =
+        (DispatchInputArgs){.frame = g_frame, .len = len, .out = g_out, .out_cap = sizeof g_out, .now_ms = 1000u};
+    Dispatch.time_exceeded(work_a);
+}
+#endif
+
+// RFC 1122 sec 3.3.2 and RFC 8200 sec 4.5: "an ICMP Time Exceeded" of code 1 goes to the source of the first fragment,
+// and quotes it. RFC 792 has none without fragment zero. No frame came in, so no counter of a receive moves.
+void test_a_reassembly_timeout_has_a_time_exceeded(void)
+{
+#if IDEMIP_ENABLE_ICMP_ERRORS
+    const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+#if IDEMIP_ENABLE_IPV4
+    size_t end = owed4(253u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF);
+    expire(end);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_SEND, io->act);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, io->drop);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_TIME_EXCEEDED, g_out[0]);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_TE_REASSEMBLY, g_out[1]);
+    TEST_ASSERT_EQUAL_size_t(8u + end - IDEMIP_ETH_HDR_LEN, io->out_len);
+    TEST_ASSERT_EQUAL_HEX32(REMOTE_IP4, IDEMIP_ICMP_IN_IO(icmp_in_mem)->dst);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_ICMP4_OUT_MSGS));
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP4_IN_RECEIVES));
+    end = owed4(253u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF | 2u);
+    expire(end);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(0u, io->act, "RFC 1122 sec 3.2.2 has none about a later fragment");
+    TEST_ASSERT_EQUAL_size_t(0u, io->out_len);
+#endif
+#if IDEMIP_ENABLE_IPV6
+    const size_t end6 = owed6_fragment(253u, 0u, 16u);
+    expire(end6);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_SEND, io->act);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_TIME_EXCEEDED, g_out[0]);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_TE_REASSEMBLY, g_out[1]);
+    TEST_ASSERT_EQUAL_size_t(8u + end6 - IDEMIP_ETH_HDR_LEN, io->out_len);
+    TEST_ASSERT_EQUAL_MEMORY(g_remote_ip6, IDEMIP_ICMP6_IN_IO(icmp6_in_mem)->dst, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_MEMORY(g_local_ip6, IDEMIP_ICMP6_IN_IO(icmp6_in_mem)->src, IDEMIP_IP6_ADDR_LEN);
+    g_frame[IDEMIP_ETH_HDR_LEN + IDEMIP_IP6_OFF_DST] = 0xFFu;
+    expire(end6);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(0u, io->act, "RFC 4443 sec 2.4 (e.3) has none about a group");
+#endif
+#endif
+}
+
+// A host without the unit of ICMP has no message, and no fault of ICMP to count. An interface with no address of its
+// own has one still, because RFC 4443 sec 2.2 (a) has the address that the packet came to. For a group it has none.
+void test_an_icmp_error_needs_its_unit_and_an_address(void)
+{
+#if IDEMIP_ENABLE_ICMP_ERRORS
+    const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+#if IDEMIP_ENABLE_IPV4
+    const size_t end = owed4_protocol();
+    BIND_WITHOUT(work_a, icmp_in);
+    input(work_a, end, 0u, 5u);
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, io->act);
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_ICMP4_OUT_ERRORS));
+    BIND_WITHOUT(work_a, netif);
+    expire(end);
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_SEND, io->act);
+    BIND_WITHOUT(work_a, vlan);
+    expire(end);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+#endif
+#if IDEMIP_ENABLE_IPV6
+    const size_t end6 = owed6_group_option_icmp();
+    BIND_WITHOUT(work_a, icmp6_in);
+    input(work_a, end6, 0u, 5u);
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, io->act);
+    BIND_WITHOUT(work_a, netif);
+    input(work_a, end6, 0u, 5u);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(IDEMIP_DISPATCH_ACT_DROP, io->act, "a group, and no address to send from");
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_ICMP6_OUT_ERRORS));
+    const size_t whole = owed6_fragment(253u, 0u, 16u);
+    expire(whole);
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_SEND, io->act);
+    TEST_ASSERT_EQUAL_MEMORY(g_local_ip6, IDEMIP_ICMP6_IN_IO(icmp6_in_mem)->src, IDEMIP_IP6_ADDR_LEN);
+    // RFC 4443 sec 2.4 (e.4) and (e.5): a link-layer group address, the broadcast address among them, gets none.
+    g_frame[0] = 0x33u;
+    expire(whole);
+    TEST_ASSERT_EQUAL_HEX32(0u, io->act);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_frame, .src = g_bcast_mac, .bytes = IDEMIP_MAC_LEN);
+    expire(whole);
+    TEST_ASSERT_EQUAL_HEX32(0u, io->act);
+#endif
+#endif
+}
+
+// The quote is a whole datagram, so a frame with less than one gets no message.
+void test_a_reassembly_timeout_with_no_whole_datagram_is_refused(void)
+{
+#if IDEMIP_ENABLE_ICMP_ERRORS
+    DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    Dispatch.time_exceeded(NULL);
+#if IDEMIP_ENABLE_IPV4
+    const size_t end = owed4(253u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF);
+    for (size_t len = 0u; len < end; len++)
+    {
+        expire(len);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+        TEST_ASSERT_EQUAL_HEX32(0u, io->act);
+    }
+    io->input_args.len = end;
+    io->input_args.frame = NULL;
+    Dispatch.time_exceeded(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+    io->input_args.frame = g_frame;
+    io->input_args.netif = IDEMIP_NETIF_COUNT;
+    Dispatch.time_exceeded(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+#endif
+#if IDEMIP_ENABLE_IPV6
+    const size_t end6 = owed6_fragment(253u, 0u, 16u);
+    for (size_t len = 0u; len < end6; len++)
+    {
+        expire(len);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+    }
+    idemip_wr16(g_frame + IDEMIP_ETH_OFF_TYPE, IDEMIP_ETHERTYPE_ARP);
+    expire(end6);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+#endif
+    Dispatch.clear(work_a);
+    expire(60u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+    mmgr_buf_zero(work_a + IDEMIP_DISPATCH_OFF_CTX, IDEMIP_DISPATCH_CTX_BYTES - IDEMIP_DISPATCH_OFF_CTX);
+    io->status = IDEMIP_OK;
+    expire(60u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a borrow that no clear marked");
+#endif
+}
+
 // RFC 8504 sec 5.3: a packet over a limit "SHOULD be silently discarded", also where its last option would have an
 // answer by RFC 8200 sec 4.2. The limits are those of the destination, so a router takes the packet to the next node.
 void test_a_packet_with_too_many_options_is_silently_discarded(void)

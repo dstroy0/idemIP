@@ -152,6 +152,11 @@ EMBED_BEGIN_DECLS
  *
  * The four link-layer reasons count at the interface, by RFC 2863 sec 6. A frame past them is a delivery there. The
  * other reasons count in the MIB of the layer that drops the datagram, as stats.h has it.
+ *
+ * With IDEMIP_ENABLE_ICMP_ERRORS, a drop that has an ICMP error builds it at @ref DispatchInputArgs::out and reports
+ * IDEMIP_DISPATCH_ACT_SEND with IDEMIP_DISPATCH_ACT_DROP. The rules of RFC 1122 sec 3.2.2 and RFC 4443 sec 2.4, the
+ * rate limits among them, can refuse it. With no room at @c out, icmpStatsOutErrors counts it and the frame does not
+ * come again.
  */
 EMBED_ENUM_BYTE(
     IdemIpDispatchDrop,
@@ -170,7 +175,9 @@ EMBED_ENUM_BYTE(
      *  unsupported protocol." */
     IDEMIP_DISPATCH_DROP_ETHERTYPE,
 
-    IDEMIP_DISPATCH_DROP_IP_HEADER, ///< ipSystemStatsInHdrErrors, or InTruncatedPkts for a short frame
+    /** ipSystemStatsInHdrErrors, or InTruncatedPkts for a short frame. A bad source route owes a Parameter Problem (RFC
+     *  1122 sec 3.2.2.5), and so does an IPv6 extension header that this node cannot process (RFC 4443 sec 3.4). */
+    IDEMIP_DISPATCH_DROP_IP_HEADER,
     /** The destination is not this host's: ipSystemStatsInAddrErrors. Also a TCP segment to a broadcast or
      *  multicast address (RFC 9293 sec 3.9.2.3 MUST-57), which IP delivered, and a link-layer broadcast of
      *  a datagram to one host (RFC 1122 sec 3.3.6): ipSystemStatsInDiscards. */
@@ -182,11 +189,13 @@ EMBED_ENUM_BYTE(
     /** ipSystemStatsInDiscards: an IPv4 source route that goes on to another host, or with
      *  IDEMIP_ENABLE_IP4_SOURCE_ROUTE at 0 each source route. RFC 1122 sec 3.3.5: "If a host receives a
      *  datagram with an incomplete source route but does not forward it for some reason, the host SHOULD
-     *  return an ICMP Destination Unreachable (code 5, Source Route Failed) message". The caller builds
-     *  the message with IcmpIn.error. RFC 6274 sec 3.13.2.3 has no message for the drop with 0. */
+     *  return an ICMP Destination Unreachable (code 5, Source Route Failed) message". RFC 6274 sec
+     *  3.13.2.3 has no message for the drop with 0. */
     IDEMIP_DISPATCH_DROP_SOURCE_ROUTE,
     /**
      * @brief ipSystemStatsInUnknownProtos: no pcb kind claims the Protocol or Next Header field.
+     *
+     * Over IPv4 it owes a Destination Unreachable of code 2 (RFC 1122 sec 3.2.2.1).
      *
      * Over IPv6 this is RFC 8200 sec 4's unrecognized Next Header, which "should discard the packet
      * and send an ICMP Parameter Problem message to the source of the packet, with an ICMP Code value
@@ -198,8 +207,7 @@ EMBED_ENUM_BYTE(
     /** ipSystemStatsInHdrErrors: a RFC 8200 sec 4.4 Routing header carrying a non-zero Segments Left, whose
      *  Routing Type this library executes none of. sec 4.4: "the node must discard the packet and send
      *  an ICMP Parameter Problem, Code 0, message to the packet's Source Address, pointing to the
-     *  unrecognized Routing Type." The discard is here; the message is the caller's to build through
-     *  icmp6_in.h, the same division DROP_NO_PCB uses for Port Unreachable. */
+     *  unrecognized Routing Type." @ref DispatchIo::err_ptr has that offset. */
     IDEMIP_DISPATCH_DROP_IP6_ROUTING,
     /** ipSystemStatsInHdrErrors: an RFC 8200 sec 4.2 option this node does not recognize whose two high-order
      *  bits are 01, 10 or 11. All three discard; 10 and 11 also owe a Parameter Problem, Code 2,
@@ -210,8 +218,12 @@ EMBED_ENUM_BYTE(
      *  Neighbor Discovery messages if the packets carrying them include an IPv6 Fragmentation
      *  Header". The rule is on the presence of the header, so an atomic fragment is covered too. */
     IDEMIP_DISPATCH_DROP_IP6_FRAG_ND,
-    IDEMIP_DISPATCH_DROP_NO_PCB,  ///< nothing is bound to the port, and IP delivered the datagram
-    IDEMIP_DISPATCH_DROP_REASS,   ///< ipSystemStatsReasmFails: the reassembler had no room, or refused it
+    /** Nothing is bound to the port, and IP delivered the datagram. UDP owes a Port Unreachable (RFC 1122 sec 4.1.3.1,
+     *  RFC 4443 sec 3.1). */
+    IDEMIP_DISPATCH_DROP_NO_PCB,
+    /** ipSystemStatsReasmFails: the reassembler had no room, or refused it. RFC 8200 sec 4.5 has a Parameter Problem
+     * for a fragment with a bad length, a bad offset, or a first fragment without all of its headers. */
+    IDEMIP_DISPATCH_DROP_REASS,
     IDEMIP_DISPATCH_DROP_NO_DESC, ///< ipSystemStatsReasmFails: retention needs a descriptor and there is none
     IDEMIP_DISPATCH_DROP_UNBOUND, ///< the borrow of the path is not bound: ipSystemStatsInUnknownProtos
 
@@ -342,6 +354,9 @@ typedef struct
  * @var DispatchIfArgs::router_discovery each Router Advertisement and Router Solicitation of RFC 1256 with a good
  *                             checksum is the caller's, with IDEMIP_DISPATCH_ACT_USER. With a zero here, they are
  *                             messages of an unknown type.
+ * @var DispatchIfArgs::no_unreachable no Destination Unreachable goes out on this interface. RFC 4443 sec 3.1: "it is
+ *                             recommended that implementations SHOULD allow sending of ICMP destination unreachable
+ *                             messages to be disabled, preferably on a per-interface basis." It holds for ICMPv4 too
  * @var DispatchIfArgs::index  which interface
  */
 typedef struct
@@ -349,6 +364,7 @@ typedef struct
     uint8_t *dma;
     uint16_t vid;
     embed_bool tagged;
+    embed_bool no_unreachable;
 #if IDEMIP_ENABLE_IPV4
     embed_bool ignore_echo;
 #endif
@@ -444,7 +460,8 @@ typedef struct
  * @var DispatchIo::payload_off octets from the frame to the upper-layer header a delivery names
  * @var DispatchIo::payload_len octets of it. For UDP, the ones past the UDP Length are the surplus area of RFC 9868,
  *                              which @c udp_options.read takes. They are no user data
- * @var DispatchIo::out_len     octets a unit built at the caller's @c out
+ * @var DispatchIo::out_len     octets a unit built at the caller's @c out. With IDEMIP_DISPATCH_ACT_DROP they are the
+ * ICMP error that the drop owes, and its addresses are in IcmpInIo or Icmp6InIo
  * @var DispatchIo::datagram    the reassembler row a completion names
  * @var DispatchIo::desc        the descriptor a retention pinned, or a re-delivery reported
  * @var DispatchIo::netif       the interface the call worked on
@@ -597,6 +614,10 @@ typedef struct
  * @var DispatchNs::if_get      report one interface's row, its last discarded VLAN ID included
  * @var DispatchNs::input       walk one frame the five RFC 1122 sec 3.1 steps, bumping the MIB
  *                              counter that names each outcome
+ * @var DispatchNs::time_exceeded build the ICMP Time Exceeded of a reassembly timeout, about the first fragment at
+ *                              @ref DispatchInputArgs::frame (RFC 1122 sec 3.3.2, RFC 8200 sec 4.5). It reports
+ *                              IDEMIP_DISPATCH_ACT_SEND where a message goes. ERR where the frame has no whole
+ *                              datagram
  * @var DispatchNs::tcp_deliver take the next held out-of-order segment RCV.NXT has reached, deliver
  *                              it, advance RCV.NXT over it and unpin its descriptor. BUSY when the
  *                              queue holds nothing RCV.NXT has reached, which a later segment
@@ -612,6 +633,9 @@ typedef struct
     void (*const if_bind)(uint8_t *work);
     void (*const if_get)(uint8_t *work);
     void (*const input)(uint8_t *work);
+#if IDEMIP_ENABLE_ICMP_ERRORS && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
+    void (*const time_exceeded)(uint8_t *work);
+#endif
 #if IDEMIP_ENABLE_TCP
     void (*const tcp_deliver)(uint8_t *work);
     void (*const tcp_ack)(uint8_t *work);
@@ -626,6 +650,9 @@ void idemip_dispatch_bind(uint8_t *work);
 void idemip_dispatch_if_bind(uint8_t *work);
 void idemip_dispatch_if_get(uint8_t *work);
 void idemip_dispatch_input(uint8_t *work);
+#if IDEMIP_ENABLE_ICMP_ERRORS && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
+void idemip_dispatch_time_exceeded(uint8_t *work);
+#endif
 #if IDEMIP_ENABLE_TCP
 void idemip_dispatch_tcp_deliver(uint8_t *work);
 void idemip_dispatch_tcp_ack(uint8_t *work);
@@ -647,6 +674,9 @@ EMBED_TABLE_STORAGE DispatchNs Dispatch EMBED_UNUSED = {
     .if_bind = idemip_dispatch_if_bind,
     .if_get = idemip_dispatch_if_get,
     .input = idemip_dispatch_input,
+#if IDEMIP_ENABLE_ICMP_ERRORS && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
+    .time_exceeded = idemip_dispatch_time_exceeded,
+#endif
 #if IDEMIP_ENABLE_TCP
     .tcp_deliver = idemip_dispatch_tcp_deliver,
     .tcp_ack = idemip_dispatch_tcp_ack,

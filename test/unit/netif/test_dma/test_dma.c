@@ -1010,6 +1010,53 @@ void test_a_pin_reports_the_frame_of_the_descriptor(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(work_a)->status);
 }
 
+// The frame of a descriptor that this side has needs no pin, so a full budget of pins does not hide it. A descriptor of
+// the engine has a frame that can change at any time, so it reports none.
+void test_a_held_descriptor_reports_its_frame_at_the_pin_limit(void)
+{
+    Dma.frame(NULL);
+    DmaIo *const io = IDEMIP_DMA_IO(work_a);
+    Dma.frame(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a borrow that no clear marked");
+    Dma.clear(work_a);
+    io->desc_args.index = 0u;
+    Dma.frame(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a ring with no driver has no frame");
+    bind_ok(work_a);
+    const uint8_t *taken[IDEMIP_MAX_PINNED_FRAMES];
+    for (unsigned i = 0u; i < IDEMIP_MAX_PINNED_FRAMES; i++)
+    {
+        engine_fill(i, (uint16_t)(64u + i), (uint8_t)i);
+        Dma.rx_take(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        taken[i] = io->buf;
+        pin_rx(work_a, (uint8_t)i);
+        post_rx(work_a, (uint8_t)i);
+    }
+    for (unsigned i = 0u; i < IDEMIP_MAX_PINNED_FRAMES; i++)
+    {
+        io->desc_args.index = (uint8_t)i;
+        Dma.frame(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        TEST_ASSERT_TRUE(io->buf == taken[i]);
+        TEST_ASSERT_EQUAL_UINT16(64u + i, io->len);
+        TEST_ASSERT_EQUAL_UINT8(i, io->index);
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, io->pins, "a read is no pin");
+    }
+    io->desc_args.index = (uint8_t)IDEMIP_MAX_PINNED_FRAMES;
+    Dma.frame(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "the engine owns this one");
+    TEST_ASSERT_NULL(io->buf);
+    engine_fill(IDEMIP_MAX_PINNED_FRAMES, 60u, 1u);
+    Dma.rx_take(work_a);
+    io->desc_args.index = (uint8_t)IDEMIP_MAX_PINNED_FRAMES;
+    Dma.frame(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, io->status, "a taken one has no pin, and it is of this side");
+    io->desc_args.index = IDEMIP_RX_DESCRIPTORS;
+    Dma.frame(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+}
+
 // The pin count is the ring's, and the ring is the borrow, so pinning on one interface leaves the
 // other's count where it was.
 void test_pins_on_two_borrows_are_independent(void)

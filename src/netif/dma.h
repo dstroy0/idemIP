@@ -160,6 +160,9 @@ typedef struct
  * @var DmaNs::tx_take  a free transmit descriptor to build into. BUSY when the ring is full.
  * @var DmaNs::tx_post  clean the buffer's cache lines and hand the descriptor to the engine
  * @var DmaNs::tx_reap  take back every transmit descriptor the engine has finished with
+ * @var DmaNs::frame    report the buffer and the octets of a receive descriptor that this side has, taken or
+ *                      pinned. A unit that keeps a descriptor names it by index alone. ERR where the engine
+ *                      owns it
  * @var DmaNs::pinned   report the receive descriptors pinned right now
  */
 typedef struct
@@ -173,6 +176,7 @@ typedef struct
     void (*const tx_take)(uint8_t *work);
     void (*const tx_post)(uint8_t *work);
     void (*const tx_reap)(uint8_t *work);
+    void (*const frame)(uint8_t *work);
     void (*const pinned)(uint8_t *work);
 } DmaNs;
 
@@ -188,6 +192,7 @@ void idemip_dma_unpin(uint8_t *work);
 void idemip_dma_tx_take(uint8_t *work);
 void idemip_dma_tx_post(uint8_t *work);
 void idemip_dma_tx_reap(uint8_t *work);
+void idemip_dma_frame(uint8_t *work);
 void idemip_dma_pinned(uint8_t *work);
 
 /**
@@ -209,6 +214,7 @@ EMBED_TABLE_STORAGE DmaNs Dma EMBED_UNUSED = {.clear = idemip_dma_clear,
                                               .tx_take = idemip_dma_tx_take,
                                               .tx_post = idemip_dma_tx_post,
                                               .tx_reap = idemip_dma_tx_reap,
+                                              .frame = idemip_dma_frame,
                                               .pinned = idemip_dma_pinned};
 EMBED_END_DECLS
 
