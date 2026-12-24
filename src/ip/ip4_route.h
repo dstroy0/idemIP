@@ -151,6 +151,18 @@ typedef struct
     IdemIpIp4Advice advice;
 } Ip4RouteAdviseArgs;
 
+/**
+ * @brief What set_link takes.
+ *
+ * @var Ip4RouteLinkArgs::netif the interface, below IDEMIP_NETIF_COUNT
+ * @var Ip4RouteLinkArgs::up    it can send packets
+ */
+typedef struct
+{
+    uint8_t netif;
+    embed_bool up;
+} Ip4RouteLinkArgs;
+
 /** @brief How reverse_path compares a source address with the table, one method for each section of RFC 3704. */
 EMBED_ENUM_BYTE(IdemIpIp4ReversePath,
                 IDEMIP_IP4_REVERSE_PATH_STRICT = 0, ///< sec 2.2: the route back leaves by the interface it came on
@@ -200,6 +212,7 @@ typedef struct
  * @var Ip4RouteIo::pmtu_args     the path MTU set_pmtu records
  * @var Ip4RouteIo::reverse_path_args the source address and the interface reverse_path compares
  * @var Ip4RouteIo::advise_args   the advice on a gateway
+ * @var Ip4RouteIo::link_args     the interface that failed or came back
  * @var Ip4RouteIo::now_ms        the millisecond clock the caller read before the call. Every stamp
  *                                this unit writes and every age it compares comes from it.
  * @var Ip4RouteIo::status        what the call reports: OK, BUSY, or ERR
@@ -229,6 +242,7 @@ typedef struct
     Ip4RoutePmtuArgs pmtu_args;
     Ip4RouteReversePathArgs reverse_path_args;
     Ip4RouteAdviseArgs advise_args;
+    Ip4RouteLinkArgs link_args;
 
     uint32_t now_ms;
 
@@ -306,6 +320,10 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_ROUTES < IDEMIP_IP4_ROUTE_INDEX_NONE,
  * @var Ip4RouteNs::reverse_path compare the source address of a datagram with the table, RFC 1812 sec 5.3.8, into
  *                            @ref Ip4RouteIo::source_ok. ERR for a method that is not one of the four, and in a build
  *                            with IDEMIP_ENABLE_IP4_REVERSE_PATH at 0.
+ * @var Ip4RouteNs::set_link  say that an interface failed or came back, RFC 1812 sec 5.3.12.3 and sec 5.3.12.4. With
+ * the interface down, a lookup takes none of its rows. A row from add waits for the interface, and one that the table
+ * made for a Redirect or a path MTU goes. Each interface is up at first. ERR for an interface at IDEMIP_NETIF_COUNT or
+ * above.
  * @var Ip4RouteNs::advise    take the advice on one gateway, RFC 1122 sec 3.3.1.4. A lookup takes no row through a dead
  *                            gateway while another row has the destination (sec 3.3.1.5). BUSY when no row goes through
  *                            that gateway. ERR for a value that is not an advice, and in a build with
@@ -322,6 +340,7 @@ typedef struct
     void (*const tick)(uint8_t *work);
     void (*const reverse_path)(uint8_t *work);
     void (*const advise)(uint8_t *work);
+    void (*const set_link)(uint8_t *work);
 } Ip4RouteNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -336,6 +355,7 @@ void idemip_ip4_route_set_pmtu(uint8_t *work);
 void idemip_ip4_route_tick(uint8_t *work);
 void idemip_ip4_route_reverse_path(uint8_t *work);
 void idemip_ip4_route_advise(uint8_t *work);
+void idemip_ip4_route_set_link(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -355,7 +375,8 @@ EMBED_TABLE_STORAGE Ip4RouteNs Ip4Route EMBED_UNUSED = {.clear = idemip_ip4_rout
                                                         .set_pmtu = idemip_ip4_route_set_pmtu,
                                                         .tick = idemip_ip4_route_tick,
                                                         .reverse_path = idemip_ip4_route_reverse_path,
-                                                        .advise = idemip_ip4_route_advise};
+                                                        .advise = idemip_ip4_route_advise,
+                                                        .set_link = idemip_ip4_route_set_link};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_IPV4

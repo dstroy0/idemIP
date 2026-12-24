@@ -35,6 +35,10 @@ EMBED_BEGIN_DECLS
 #define IP4_ROUTE_GW_PROBING 1u ///< a probe went out at gw_ms, and no answer came yet
 #define IP4_ROUTE_GW_DEAD 2u ///< it left each probe with no answer, and gw_ms is the last time that it was of interest
 
+// The marks of a row.
+#define IP4_ROUTE_MARK_DOWN (1u << 0) ///< its interface is down, RFC 1812 sec 5.3.12.3
+#define IP4_ROUTE_MARK_MADE (1u << 1) ///< the table made it for a Redirect or a path MTU
+
 // One row: the four fields RFC 1122 sec 3.3.1.3 names, the mask sec 3.3.1.1 compares against, the
 // flags and metric, and the RFC 1191 sec 6.3 path MTU with the millisecond it was stamped. Padded to
 // 1 << IDEMIP_IP4_ROUTE_ENTRY_SHIFT so row i sits at (i << IDEMIP_IP4_ROUTE_ENTRY_SHIFT).
@@ -53,16 +57,19 @@ typedef struct
     uint8_t plen;      ///< RFC 1812 sec 5.2.4.3's route.length, taken from the mask when the row is written
     uint8_t gw_state;  ///< one of IP4_ROUTE_GW_
     uint8_t gw_probes; ///< the probes with no answer
-    uint8_t reserved;
+    uint8_t marks;     ///< IP4_ROUTE_MARK_
     uint32_t gw_ms;
 } Ip4RouteEntry;
 
-// The context: the mark, and the millisecond of the last aging sweep.
+// The context: the mark, the millisecond of the last aging sweep, and one bit for each interface that is down.
 typedef struct
 {
     uint32_t ready;
     uint32_t tick_ms;
+    uint32_t down;
 } Ip4RouteCtx;
+
+EMBED_STATIC_ASSERT(IDEMIP_NETIF_COUNT <= 32u, "ip4_route has one bit of 32 for the link of each interface");
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
@@ -102,6 +109,12 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_MIN_FORWARD_MTU > 0u,
 static embed_bool ip4_route_ready(uint8_t *work)
 {
     return (embed_bool)(IP4_ROUTE_CTX(work)->ready == IP4_ROUTE_READY);
+}
+
+// Whether the caller said that an interface is down. One past the count has no bit, and its link stays up.
+static embed_bool ip4_route_is_down(uint8_t *work, uint8_t netif)
+{
+    return (embed_bool)(netif < IDEMIP_NETIF_COUNT && ((IP4_ROUTE_CTX(work)->down >> netif) & 1u) != 0u);
 }
 
 // --- the row helpers -------------------------------------------------------
@@ -155,10 +168,12 @@ static uint8_t ip4_route_find_free(uint8_t *work)
 }
 
 // RFC 1812 sec 5.2.4.3 rule 1, Basic Match: the row keeps the destination when "the most significant
-// route.length bits of route.dest and ip.dest are equal", which the stored mask extracts.
+// route.length bits of route.dest and ip.dest are equal", which the stored mask extracts. A row whose interface is down
+// is not in the forwarding database of RFC 1812 sec 5.3.12.3.
 static embed_bool ip4_route_basic_match(const Ip4RouteEntry *e, uint32_t dst)
 {
-    return (embed_bool)(e->state == IDEMIP_IP4_ROUTE_USED && (dst & e->mask) == e->dst);
+    return (embed_bool)(e->state == IDEMIP_IP4_ROUTE_USED && (dst & e->mask) == e->dst &&
+                        (e->marks & IP4_ROUTE_MARK_DOWN) == 0u);
 }
 
 // Rule 1 over the rows that a lookup can take. With @p live, a row through a dead gateway is not one of them (RFC 1122
@@ -386,6 +401,7 @@ static void ip4_route_derive_host(Ip4RouteEntry *e, const Ip4RouteEntry *from, u
     e->gw_ms = from->gw_ms;
     e->gw_state = from->gw_state;
     e->gw_probes = from->gw_probes;
+    e->marks = (uint8_t)IP4_ROUTE_MARK_MADE;
 }
 
 // --- the entries -----------------------------------------------------------
@@ -448,6 +464,7 @@ void idemip_ip4_route_add(uint8_t *work)
     const Ip4RouteGateway gateway = ip4_route_gateway_get(work, io->add_args.gw, io->add_args.netif);
     Ip4RouteEntry *e = IP4_ROUTE_AT(work, i);
     ip4_route_gateway_put(e, &gateway);
+    e->marks = ip4_route_is_down(work, io->add_args.netif) ? (uint8_t)IP4_ROUTE_MARK_DOWN : 0u;
     e->dst = dst;
     e->mask = mask;
     e->plen = ip4_route_prefix_len(mask);
@@ -847,6 +864,57 @@ void idemip_ip4_route_advise(uint8_t *work)
     }
     io->status = ip4_route_gateway_set(work, args->gw, args->netif, &gateway) ? IDEMIP_OK : IDEMIP_BUSY;
 #endif
+}
+
+// RFC 1812 sec 5.3.12.3: a router "MUST remove and stop advertising all routes in its forwarding database that make use
+// of that interface. It MUST disable all static routes that make use of that interface." The rows of the caller are the
+// ones that it remembers. sec 5.3.12.4 has them enabled again with the interface, and what the table knew of their
+// gateways is from the time before the failure, so each reroute timer starts again. A caller can say the same state
+// again, and that changes nothing.
+void idemip_ip4_route_set_link(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip4RouteIo *const io = IP4_ROUTE_IO(work);
+    const Ip4RouteLinkArgs *const args = &io->link_args;
+    io->status = IDEMIP_ERR;
+    if (!ip4_route_ready(work) || args->netif >= IDEMIP_NETIF_COUNT)
+    {
+        return;
+    }
+    Ip4RouteCtx *const ctx = IP4_ROUTE_CTX(work);
+    const uint32_t bit = 1u << args->netif;
+    const Ip4RouteGateway fresh = {.ms = io->now_ms, .state = IP4_ROUTE_GW_ALIVE};
+    io->status = IDEMIP_OK;
+    if (((ctx->down & bit) == 0u) == (args->up != EMBED_FALSE))
+    {
+        return;
+    }
+    ctx->down ^= bit;
+    for (uint8_t i = 0; i < (uint8_t)IDEMIP_IP4_ROUTES; i++)
+    {
+        Ip4RouteEntry *const e = IP4_ROUTE_AT(work, i);
+        if (e->state != IDEMIP_IP4_ROUTE_USED || e->netif != args->netif)
+        {
+            continue;
+        }
+        if (args->up)
+        {
+            // Explicit cast narrows the marks to their octet
+            e->marks = (uint8_t)(e->marks & ~IP4_ROUTE_MARK_DOWN);
+            ip4_route_gateway_put(e, &fresh);
+        }
+        else if ((e->marks & IP4_ROUTE_MARK_MADE) != 0u)
+        {
+            *e = (Ip4RouteEntry){0};
+        }
+        else
+        {
+            e->marks = (uint8_t)(e->marks | IP4_ROUTE_MARK_DOWN);
+        }
+    }
 }
 
 EMBED_END_DECLS

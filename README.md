@@ -217,7 +217,7 @@ tools/           build.py, the entry point for every build; idemip_sizes.c, the 
 the interface table, and a loopback interface (RFC 1122 sec 3.2.1.3, RFC 4291 sec 2.5.3).
 
 **IPv4.** The header (RFC 791 sec 3.1), addresses (RFC 1122 sec 3.2.1.3), the routing table
-(RFC 1122 sec 3.3.1) with its dead gateway detection, forwarding (RFC 1812 sec 5.2.1.2) with the source address validation of Ingress Filtering for Multihomed Networks (RFC 3704), under Changing the Default for Directed
+(RFC 1122 sec 3.3.1) with its dead gateway detection and the state changes of an interface (RFC 1812 sec 5.3.12), forwarding (RFC 1812 sec 5.2.1.2) with the source address validation of Ingress Filtering for Multihomed Networks (RFC 3704), under Changing the Default for Directed
 Broadcasts in Routers (RFC 2644), fragmentation (RFC 791 sec 3.2) and
 reassembly by the RFC 815 hole list, the Identification of the Updated Specification of the IPv4 ID
 Field (RFC 6864) under Security Considerations for Transient Numeric Identifiers Employed in Network
