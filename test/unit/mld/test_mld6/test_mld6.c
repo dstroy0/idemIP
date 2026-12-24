@@ -136,7 +136,9 @@ void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
     TEST_ASSERT_TRUE_MESSAGE((size_t)IDEMIP_MLD6_OFF_CTX >= sizeof(Mld6Io),
                              "the context starts inside the operand block");
     TEST_ASSERT_TRUE_MESSAGE(TABLE_OFF >= (size_t)IDEMIP_MLD6_OFF_CTX, "the group table starts before the context");
-    TEST_ASSERT_EQUAL_size_t(TABLE_OFF + ((size_t)IDEMIP_MLD6_GROUPS << IDEMIP_MLD6_ENTRY_SHIFT), STATE_END);
+    TEST_ASSERT_EQUAL_size_t(TABLE_OFF + ((size_t)IDEMIP_MLD6_GROUPS << IDEMIP_MLD6_ENTRY_SHIFT),
+                             (size_t)IDEMIP_MLD6_OFF_REPORT);
+    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_MLD6_OFF_REPORT + IDEMIP_MLD6_REPORT_ROOM, STATE_END);
     TEST_ASSERT_TRUE_MESSAGE(STATE_END <= (size_t)IDEMIP_MLD6_BORROW, "the map runs past IDEMIP_MLD6_BORROW");
 }
 

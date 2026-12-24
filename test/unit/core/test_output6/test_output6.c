@@ -1472,6 +1472,15 @@ void test_a_reply_with_no_row_is_a_discard(void)
     TEST_ASSERT_EQUAL_UINT(0u, g_logged);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_OUT_DISCARDS));
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_OUTPUT_DATAGRAMS + 1u, ctr(IDEMIP_STAT_IP6_OUT_REQUESTS));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_ICMP6_OUT_MSGS));
+#if IDEMIP_ENABLE_ICMP_MSG_STATS
+    // RFC 4293 sec 5 has a row of icmpMsgStatsTable for its type.
+    IDEMIP_STATS_IO(stats_mem)->icmp_args =
+        (StatsIcmpArgs){.ip_version = IDEMIP_IP6_VERSION, .type = IDEMIP_ICMP6_ECHO_REPLY, .out = EMBED_TRUE};
+    Stats.icmp_read(stats_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_STATS_IO(stats_mem)->status);
+    TEST_ASSERT_EQUAL_UINT32(1u, IDEMIP_STATS_IO(stats_mem)->value);
+#endif
 }
 
 // RFC 8335 sec 4: the Extended Echo Reply has a Hop Limit of 255, and its source is the destination of the request.
@@ -1512,6 +1521,335 @@ void test_a_probe_has_its_reply_on_the_link(void)
     TEST_ASSERT_EQUAL_UINT8(255u, idemip_ip6_hop_limit(ip));
     TEST_ASSERT_EQUAL_HEX8(0u, idemip_ip6_traffic_class(ip));
 #endif
+}
+
+// --- the group messages -------------------------------------------------------
+
+static const Addr6 g_mld_routers = MC6(2u, 0x16u);
+static const Addr6 g_unspecified = {0u};
+
+static Mld6Io *listener_up(void)
+{
+    Mld6Io *const ml = IDEMIP_MLD6_IO(mld_mem);
+    ml->bind_args.output = work;
+    Mld6.bind(mld_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
+    ml->group_args = (Mld6GroupArgs){.group = g_group, .now_ms = NOW, .rand = 77u, .netif = 0u};
+    return ml;
+}
+
+// A frame with an MLD message as RFC 9777 sec 5 has it on the wire: "a link-local IPv6 Source Address, an IPv6 Hop
+// Limit of 1, and an IPv6 Router Alert option [RFC2711] in a Hop-by-Hop Options header". Returns the message.
+static const uint8_t *expect_mld(unsigned index, uint8_t netif, const uint8_t *src, const uint8_t *dst, uint8_t type,
+                                 uint16_t len)
+{
+    static const uint8_t alert[8] = {IDEMIP_IP6_NH_ICMPV6, 0u, 5u, 2u, 0u, 0u, 1u, 0u};
+    const uint8_t mac[IDEMIP_MAC_LEN] = {0x33u, 0x33u, dst[12], dst[13], dst[14], dst[15]};
+    const uint8_t *const ip = sent(index, netif, mac);
+    const uint8_t *const msg = ip + IDEMIP_IPV6_HDR_LEN + sizeof alert;
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(src, idemip_ip6_src(ip), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(dst, idemip_ip6_dst(ip), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT8(1u, idemip_ip6_hop_limit(ip));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_HOPOPT, idemip_ip6_next_hdr(ip));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(alert, ip + IDEMIP_IPV6_HDR_LEN, sizeof alert);
+    TEST_ASSERT_EQUAL_UINT16(sizeof alert + len, idemip_ip6_payload_len(ip));
+    TEST_ASSERT_EQUAL_UINT8(type, msg[0]);
+    TEST_ASSERT_EQUAL_HEX16(0u, idemip_icmp6_cksum_compute(msg, len, src, dst));
+    return msg;
+}
+
+static void expect_nothing_owed(void)
+{
+    const Mld6Io *const ml = IDEMIP_MLD6_IO(mld_mem);
+    TEST_ASSERT_FALSE(ml->send_report || ml->send_done || ml->send_v2);
+}
+
+static void mld_tick(uint32_t now_ms)
+{
+    IDEMIP_MLD6_IO(mld_mem)->tick_args = (Mld6TickArgs){.now_ms = now_ms, .rand = 3u};
+    Mld6.tick(mld_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_MLD6_IO(mld_mem)->status);
+}
+
+// RFC 9777 sec 6.1: a change goes out at once, and again as many times as the Robustness Variable has. The tick sends
+// those.
+void test_a_listener_sends_its_reports(void)
+{
+    (void)receiver_up();
+    Mld6Io *const ml = listener_up();
+    Mld6.join(mld_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_group, ml->group, IDEMIP_IP6_ADDR_LEN);
+    expect_nothing_owed();
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    const uint8_t *report = expect_mld(0u, 0u, g_ll[0], g_mld_routers, IDEMIP_ICMP6_MLD2_REPORT, 28u);
+    TEST_ASSERT_EQUAL_UINT16(1u, idemip_rd16(report + IDEMIP_ICMP6_OFF_MLD2_NREC));
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP6_MLD2_TO_EX, report[8]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_group, report + 12, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_ICMP6_OUT_MSGS));
+
+    TickIo *const ti = IDEMIP_TICK_IO(tick_mem);
+    ti->bind_args.mld6 = mld_mem;
+    Tick.bind(tick_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
+    ti->open_args = (TickOpenArgs){.now_ms = NOW + IDEMIP_MLD6_UNSOLICITED_MS, .rand = 7u};
+    Tick.open(tick_mem);
+    for (Tick.drain(tick_mem); ti->status == IDEMIP_OK; Tick.drain(tick_mem))
+    {
+    }
+    for (Tick.service(tick_mem); ti->status == IDEMIP_OK; Tick.service(tick_mem))
+    {
+    }
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_MLD6_ROBUSTNESS, g_logged);
+    (void)expect_mld(IDEMIP_MLD6_ROBUSTNESS - 1u, 0u, g_ll[0], g_mld_routers, IDEMIP_ICMP6_MLD2_REPORT, 28u);
+
+    Mld6.leave(mld_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
+    report = expect_mld(IDEMIP_MLD6_ROBUSTNESS, 0u, g_ll[0], g_mld_routers, IDEMIP_ICMP6_MLD2_REPORT, 28u);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP6_MLD2_TO_IN, report[8]);
+    ml->group_args.sources = g_far;
+    ml->group_args.nsrc = 1u;
+    ml->group_args.mode = IDEMIP_MLD6_INCLUDE;
+    ml->group_args.netif = 1u;
+    Mld6.listen(mld_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
+    report = expect_mld(IDEMIP_MLD6_ROBUSTNESS + 1u, 1u, g_ll[1], g_mld_routers, IDEMIP_ICMP6_MLD2_REPORT, 44u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_far, report + 28, IDEMIP_IP6_ADDR_LEN);
+}
+
+// RFC 9777 sec 8.2.1: beside a querier of MLDv1, a host sends the messages of MLDv1. RFC 2710 sec 3.7 has a Report go
+// to its group, and a Done to each router. The group has a wider scope here, and the source is link-local still.
+void test_an_older_querier_has_its_own_messages(void)
+{
+    static const Addr6 wide = MC6(5u, 0x99u);
+    static const Addr6 routers = MC6(2u, 2u);
+    Mld6Io *const ml = listener_up();
+    ml->group_args.group = wide;
+    ml->query_args = (Mld6QueryArgs){.max_resp_ms = 1000u, .now_ms = NOW, .netif = 0u, .general = EMBED_TRUE};
+    Mld6.query_in(mld_mem);
+    Mld6.join(mld_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
+    expect_nothing_owed();
+    const uint8_t *msg = expect_mld(0u, 0u, g_ll[0], wide, IDEMIP_ICMP6_MLD_REPORT, 24u);
+    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(msg + 4));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(wide, msg + 8, IDEMIP_IP6_ADDR_LEN);
+    mld_tick(NOW + IDEMIP_MLD6_JOIN_DELAY_MS);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    (void)expect_mld(1u, 0u, g_ll[0], wide, IDEMIP_ICMP6_MLD_REPORT, 24u);
+    Mld6.leave(mld_mem);
+    expect_nothing_owed();
+    TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+    msg = expect_mld(2u, 0u, g_ll[0], routers, IDEMIP_ICMP6_MLD_DONE, 24u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(wide, msg + 8, IDEMIP_IP6_ADDR_LEN);
+}
+
+// A full ring holds a Report up and does not lose it. The timers wait behind it.
+void test_a_report_waits_for_its_place(void)
+{
+    Mld6Io *const ml = listener_up();
+    learn(0u, g_peer, g_peer_mac);
+    g_room[0] = 0u;
+    for (unsigned i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(g_peer, 40u));
+    }
+    Mld6.join(mld_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
+    expect_nothing_owed();
+    mld_tick(NOW + IDEMIP_MLD6_UNSOLICITED_MS);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, ml->expired, "the timers wait");
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    // A change waits too, and a call that no wait can help says so.
+    Mld6.leave(mld_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, ml->status);
+    ml->group_args.group = g_mld_routers;
+    Mld6.join(mld_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, ml->status);
+    Mld6.listen(mld_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, ml->status);
+    Mld6.leave(mld_mem);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, ml->status, "a group with no record is no wait");
+    ml->group_args.group = g_peer;
+    Mld6.join(mld_mem);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, ml->status, "no wait makes a group of that address");
+    ml->group_args.group = NULL;
+    Mld6.join(mld_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, ml->status);
+    ml->group_args = (Mld6GroupArgs){.group = g_group, .now_ms = NOW, .netif = IDEMIP_NETIF_COUNT};
+    Mld6.listen(mld_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, ml->status);
+
+    g_room[0] = 100u;
+    (void)run_ticks(NOW);
+    mld_tick(NOW + IDEMIP_MLD6_UNSOLICITED_MS);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_OUTPUT_DATAGRAMS + IDEMIP_MLD6_ROBUSTNESS, g_logged);
+    for (unsigned i = 0u; i < IDEMIP_MLD6_ROBUSTNESS; i++)
+    {
+        (void)expect_mld(IDEMIP_OUTPUT_DATAGRAMS + i, 0u, g_ll[0], g_mld_routers, IDEMIP_ICMP6_MLD2_REPORT, 28u);
+    }
+}
+
+// RFC 9777 sec 5.2.14: a Report has the unspecified address "if the sending interface has not acquired a valid
+// link-local address yet", and "Once a valid link-local address is available, a node SHOULD generate new MLDv2 Report
+// messages for all multicast addresses joined on the interface." No caller has to say so.
+void test_a_report_from_no_address_goes_again(void)
+{
+    for (unsigned older = 0u; older < 2u; older++)
+    {
+        setUp();
+        Mld6Io *const ml = listener_up();
+        IDEMIP_NETIF_IO(netif_mem)->addr6_args = (NetifAddr6Args){.addr = g_ll[0], .index = 0u};
+        Netif.remove_addr6(netif_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
+        ml->query_args = (Mld6QueryArgs){.max_resp_ms = 1000u, .now_ms = NOW, .netif = 0u, .general = EMBED_TRUE};
+        const uint8_t type = (older != 0u) ? IDEMIP_ICMP6_MLD_REPORT : IDEMIP_ICMP6_MLD2_REPORT;
+        const uint8_t *const to = (older != 0u) ? g_group : g_mld_routers;
+        const uint16_t len = (older != 0u) ? 24u : 28u;
+        if (older != 0u)
+        {
+            Mld6.query_in(mld_mem);
+        }
+        // The other address of the interface is a global one, which no MLD message can have.
+        Mld6.join(mld_mem);
+        (void)expect_mld(0u, 0u, g_unspecified, to, type, len);
+        const unsigned rounds = (older != 0u) ? 2u : IDEMIP_MLD6_ROBUSTNESS;
+        for (unsigned i = 1u; i < rounds + 2u; i++)
+        {
+            mld_tick(NOW + (i * IDEMIP_MLD6_UNSOLICITED_MS));
+        }
+        TEST_ASSERT_EQUAL_UINT(rounds, g_logged);
+        add_addr(0u, g_ll[0], IDEMIP_NETIF_ADDR6_PREFERRED);
+        for (unsigned i = 0u; i < IDEMIP_MLD6_ROBUSTNESS + 2u; i++)
+        {
+            mld_tick(NOW + 60000u + (i * IDEMIP_MLD6_UNSOLICITED_MS));
+        }
+        TEST_ASSERT_EQUAL_UINT(rounds + ((older != 0u) ? 1u : IDEMIP_MLD6_ROBUSTNESS), g_logged);
+        (void)expect_mld(rounds, 0u, g_ll[0], to, type, len);
+    }
+}
+
+// An interface that is down has no router to tell. When it comes up, its groups go out as from a new address. A table
+// with no send path leaves each message to the caller.
+void test_a_report_with_no_path_ends(void)
+{
+    Mld6Io *const ml = listener_up();
+    set_flags(0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LINK_UP);
+    Mld6.join(mld_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
+    mld_tick(NOW + IDEMIP_MLD6_UNSOLICITED_MS);
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    set_flags(0u, (uint16_t)IDEMIP_NETIF_FLAG_LINK_UP, 0u);
+    mld_tick(NOW + 60000u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    (void)expect_mld(0u, 0u, g_ll[0], g_mld_routers, IDEMIP_ICMP6_MLD2_REPORT, 28u);
+    ml->bind_args.output = NULL;
+    Mld6.bind(mld_mem);
+    Mld6.leave(mld_mem);
+    TEST_ASSERT_TRUE(ml->send_v2);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    Mld6.bind(NULL);
+    mmgr_buf_zero(mld_mem, IDEMIP_MLD6_BORROW);
+    Mld6.bind(mld_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, ml->status);
+}
+
+// Each try has a checksum of its own, for the source of that try (RFC 4443 sec 2.3).
+void test_a_report_has_its_checksum_after_each_wait(void)
+{
+    for (unsigned waits = 1u; waits <= 2u; waits++)
+    {
+        setUp();
+        (void)listener_up();
+        learn(0u, g_peer, g_peer_mac);
+        g_room[0] = 0u;
+        for (unsigned i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+        {
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(g_peer, 40u));
+        }
+        Mld6.join(mld_mem);
+        for (unsigned i = 1u; i < waits; i++)
+        {
+            mld_tick(NOW);
+        }
+        g_room[0] = 100u;
+        (void)run_ticks(NOW);
+        mld_tick(NOW);
+        TEST_ASSERT_EQUAL_UINT(IDEMIP_OUTPUT_DATAGRAMS + 1u, g_logged);
+        (void)expect_mld(IDEMIP_OUTPUT_DATAGRAMS, 0u, g_ll[0], g_mld_routers, IDEMIP_ICMP6_MLD2_REPORT, 28u);
+    }
+}
+
+// A bind with no send path ends the message that waits, so neither a change nor a timer waits for it.
+void test_a_bind_ends_the_message_that_waits(void)
+{
+    Mld6Io *const ml = listener_up();
+    learn(0u, g_peer, g_peer_mac);
+    g_room[0] = 0u;
+    for (unsigned i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(g_peer, 40u));
+    }
+    Mld6.join(mld_mem);
+    Mld6.leave(mld_mem);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, ml->status, "the Report of the join waits");
+    ml->bind_args.output = NULL;
+    Mld6.bind(mld_mem);
+    Mld6.leave(mld_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
+    TEST_ASSERT_TRUE(ml->send_v2);
+    // The caller did not write that Report, and the send path of the next bind does not have it.
+    (void)listener_up();
+    g_room[0] = 100u;
+    (void)run_ticks(NOW);
+    mld_tick(NOW);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_OUTPUT_DATAGRAMS, g_logged);
+}
+
+// What a call reported before the bind is the caller's, and no tick sends it.
+void test_a_bind_takes_no_message_from_before_it(void)
+{
+    Mld6Io *const ml = IDEMIP_MLD6_IO(mld_mem);
+    ml->group_args = (Mld6GroupArgs){.group = g_group, .now_ms = NOW, .netif = 0u};
+    ml->query_args = (Mld6QueryArgs){.max_resp_ms = 1000u, .now_ms = NOW, .netif = 0u, .general = EMBED_TRUE};
+    Mld6.query_in(mld_mem);
+    Mld6.join(mld_mem);
+    Mld6.leave(mld_mem);
+    TEST_ASSERT_TRUE(ml->send_done);
+    (void)listener_up();
+    mld_tick(NOW);
+    expect_nothing_owed();
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+}
+
+// RFC 4293 sec 5 has icmpStatsOutMsgs count the messages "that the entity attempted to send", those of the caller too.
+void test_a_message_of_the_caller_counts(void)
+{
+    OutputSend6Args args = packet(g_peer, 20u);
+    args.proto = IDEMIP_IP6_NH_ICMPV6;
+    learn(0u, g_peer, g_peer_mac);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_ICMP6_OUT_MSGS));
+    args.dst = g_far;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, send(&args), "no router is there");
+    TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_ICMP6_OUT_MSGS));
+    args.payload_len = 0u;
+    (void)send(&args);
+    args = packet(g_peer, 20u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
+    args.proto = IDEMIP_IP6_NH_ICMPV6;
+    args.payload = NULL;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send(&args));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(2u, ctr(IDEMIP_STAT_ICMP6_OUT_MSGS), "none of the three is a message of ICMPv6");
+    // One that comes again after a BUSY is one message.
+    g_room[0] = 0u;
+    args.payload = g_payload;
+    for (unsigned i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
+    }
+    args.dst = g_peer;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, send(&args));
+    TEST_ASSERT_EQUAL_UINT32(2u + IDEMIP_OUTPUT_DATAGRAMS, ctr(IDEMIP_STAT_ICMP6_OUT_MSGS));
 }
 
 // The caller does the send and the ticks, and nothing else.

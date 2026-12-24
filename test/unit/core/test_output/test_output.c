@@ -1713,6 +1713,22 @@ void test_a_datagram_too_big_for_no_connection_changes_nothing(void)
     TEST_ASSERT_EQUAL_UINT16((IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_ICMP) ? 1500u : 1006u, mtu_of(FAR));
 }
 
+// RFC 4293 sec 5 has icmpStatsOutMsgs count the messages "that the entity attempted to send", those of the caller too.
+void test_a_message_of_the_caller_counts(void)
+{
+    OutputSend4Args args = {.payload = g_payload,
+                            .payload_len = 20u,
+                            .dst = PEER0,
+                            .proto = IDEMIP_IP4_PROTO_ICMP,
+                            .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    learn(PEER0, g_peer_mac, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_ICMP4_OUT_MSGS));
+    args.proto = 200u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_ICMP4_OUT_MSGS));
+}
+
 // The answer of a gateway to the probe in frame @p index.
 static void answer(unsigned index, uint32_t gw)
 {
@@ -2054,7 +2070,8 @@ void test_a_tick_takes_the_frames_of_the_loopback_interface(void)
 
     // A tick that opens in the middle of one gives that frame back and takes the others.
     (void)whole_tick(NOW + 1u);
-    TEST_ASSERT_EQUAL_UINT32(IDEMIP_LOOPIF_FRAMES, ctr(IDEMIP_STAT_ICMP4_OUT_MSGS));
+    // The requests of this case and their replies.
+    TEST_ASSERT_EQUAL_UINT32(2u * IDEMIP_LOOPIF_FRAMES, ctr(IDEMIP_STAT_ICMP4_OUT_MSGS));
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_LOOPIF_FRAMES + 1u, ctr(IDEMIP_STAT_ICMP4_IN_MSGS),
                                      "one tick has a bound of its own");
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_LOOPIF_FRAMES, ti->frames);
@@ -2244,6 +2261,36 @@ void test_a_report_waits_for_its_place(void)
     {
         (void)expect_igmp(IDEMIP_OUTPUT_DATAGRAMS + i, 0u, 0xE0000016u, IDEMIP_IGMP_TYPE_REPORT_V3, 16u);
     }
+}
+
+// A bind with no send path ends the message that waits, so neither a change nor a timer waits for it.
+void test_a_bind_ends_the_message_that_waits(void)
+{
+    IgmpIo *const ig = group_up();
+    learn(PEER0, g_peer_mac, 0u);
+    g_room[0] = 0u;
+    for (unsigned i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 40u));
+    }
+    Igmp.join(igmp_mem);
+    Igmp.leave(igmp_mem);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, ig->status, "the Report of the join waits");
+    ig->bind_args.output = NULL;
+    Igmp.bind(igmp_mem);
+    Igmp.leave(igmp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
+    TEST_ASSERT_TRUE(ig->send_v3);
+    // The caller did not write that Report, and the send path of the next bind does not have it.
+    ig->bind_args.output = work;
+    Igmp.bind(igmp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
+    g_room[0] = 100u;
+    (void)run_ticks(NOW);
+    ig->tick_args = (IgmpTickArgs){.now_ms = NOW, .rand = 3u};
+    Igmp.tick(igmp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_OUTPUT_DATAGRAMS, g_logged);
 }
 
 // An interface that is down has no router to tell, so its Report ends. A table with no send path leaves each message to

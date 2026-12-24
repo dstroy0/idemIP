@@ -1292,6 +1292,8 @@ void idemip_igmp_bind(uint8_t *work)
     if (igmp_ready(work))
     {
         IGMP_CTX(work)->output = IGMP_IO(work)->bind_args.output;
+        IGMP_CTX(work)->held_len = 0u;
+        IGMP_CTX(work)->fired = IGMP_FIRED_NONE;
         IGMP_IO(work)->status = IDEMIP_OK;
     }
 #endif

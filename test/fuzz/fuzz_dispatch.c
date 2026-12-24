@@ -502,6 +502,10 @@ static void fuzz_output_open(void)
     FUZZ_CHECK(send->status == IDEMIP_OK, "the ring would not go to the send path");
     IDEMIP_IGMP_IO(igmp_mem)->bind_args.output = output_mem;
     Igmp.bind(igmp_mem);
+#if IDEMIP_ENABLE_IPV6
+    IDEMIP_MLD6_IO(mld6_mem)->bind_args.output = output_mem;
+    Mld6.bind(mld6_mem);
+#endif
 }
 
 #if IDEMIP_ENABLE_IPV6
@@ -570,6 +574,14 @@ static void fuzz_output(uint32_t now_ms)
     IgmpIo *const groups = IDEMIP_IGMP_IO(igmp_mem);
     groups->tick_args = (IgmpTickArgs){.now_ms = now_ms + (IDEMIP_IGMP_V3_UNSOLICITED_MS * 60u), .rand = now_ms};
     Igmp.tick(igmp_mem);
+#if IDEMIP_ENABLE_IPV6
+    Mld6Io *const listeners = IDEMIP_MLD6_IO(mld6_mem);
+    listeners->tick_args = (Mld6TickArgs){.now_ms = now_ms, .rand = now_ms};
+    Mld6.tick(mld6_mem);
+    FUZZ_CHECK(listeners->status == IDEMIP_OK && !listeners->send_report && !listeners->send_done &&
+                   !listeners->send_v2,
+               "an MLD message stayed with the caller");
+#endif
     FUZZ_CHECK(!groups->send_report && !groups->send_leave && !groups->send_v3,
                "an IGMP message stayed with the caller");
 #if IDEMIP_ENABLE_IPV6

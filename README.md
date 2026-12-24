@@ -256,8 +256,8 @@ fragments put together on the way (RFC 1122 sec 3.1, RFC 8200 sec 4.5), the IPv4
 the frames in the ring (RFC 1122 sec 3.4 SEND), with the datagram that waits for ARP (sec 2.3.2.2), the Redirect (sec 3.2.2.2),
 Path MTU Discovery (RFC 1191) and the probes of a gateway (sec 3.3.1.4), the IGMP messages of the group table and the host's own copy
 of a group datagram (RFC 1112 sec 6.2), the same send path for IPv6, with the packet that waits for its neighbor, the
-Destination Unreachable for one that gives no answer (RFC 4861 sec 7.2.2), Path MTU Discovery (RFC 8201), and the ICMP
-replies and errors of both versions, the scheduler, the deadline list, and the management counters — Management Information Base for the Internet Protocol (IP) (RFC 4293)
+Destination Unreachable for one that gives no answer (RFC 4861 sec 7.2.2), Path MTU Discovery (RFC 8201), the MLD
+messages of the group table, and the ICMP replies and errors of both versions, the scheduler, the deadline list, and the management counters — Management Information Base for the Internet Protocol (IP) (RFC 4293)
 for IPv4 and IPv6 and The Interfaces Group MIB (RFC 2863) as Ethernet has it (RFC 3635), with their
 counters of 64 bits, the ICMP messages of each type (RFC 4293), and Management Information Base for the Transmission
 Control Protocol (TCP) (RFC 4022) and Management Information Base for the User Datagram Protocol (UDP)
@@ -270,9 +270,9 @@ computed them over `idemip_config.h`. It is run, never remembered. At the defaul
 (`IDEMIP_NETIF_COUNT 2`, `IDEMIP_TCP_PCBS 5`, `IDEMIP_UDP_PCBS 8`, `IDEMIP_IP6_ADDRESSES 4`):
 
 ```
-= IDEMIP_SHARED_BORROW         41508
+= IDEMIP_SHARED_BORROW         41824
 = IDEMIP_PER_NETIF_BORROW       8252  x 2
-  IDEMIP_TOTAL_BORROW          58012
+  IDEMIP_TOTAL_BORROW          58328
 ```
 
 The driver's frame buffers are the driver's and are in no borrow, so that total does not count
@@ -286,7 +286,7 @@ it. These are preprocessor definitions rather than CMake options:
 cmake -S . -B ../build -G Ninja -DCMAKE_C_FLAGS=-DIDEMIP_TCP_PCBS=2
 ```
 
-which takes the total above to 54724. The total has `IDEMIP_OUTPUT_DATAGRAMS` buffers of `IDEMIP_OUTPUT_BYTES`, 2 of
+which takes the total above to 55040. The total has `IDEMIP_OUTPUT_DATAGRAMS` buffers of `IDEMIP_OUTPUT_BYTES`, 2 of
 1500 octets, for the datagrams on their way out, and one buffer of `IDEMIP_REASS_BYTES`, 1500 octets, for
 a datagram that came in fragments. RFC 8200 sec 5 allows no less for IPv6, and RFC 1122 sec 3.3.2 no less
 than 576 for IPv4. Each borrow is a formula over the counts, never a number, and

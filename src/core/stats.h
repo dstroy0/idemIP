@@ -20,7 +20,8 @@
  * With IDEMIP_ENABLE_ICMP_MSG_STATS, the icmpMsgStatsTable of RFC 4293 sec 5 is here also: "The system should track
  * each ICMP type value, even if that ICMP type is not supported by the system." It has a Counter32 for each of the 256
  * types, each way and each version. Dispatch counts a message that came by its type when its checksum is good. The
- * caller counts the ones that it sends with @ref StatsNs::icmp_bump, and in icmpStatsOutMsgs with @ref StatsNs::bump.
+ * send path counts each message that it takes, by its type and in icmpStatsOutMsgs. A caller counts only a message
+ * that it sends with no send path, with @ref StatsNs::icmp_bump and @ref StatsNs::bump.
  *
  * Each datagram that comes in reaches one of these ends, and its counter goes up one time:
  *
@@ -67,8 +68,9 @@
  * ends, and the half-open ones that it recycles. The caller counts the ones that it ends itself, as an ABORT or the R2
  * of RFC 9293 sec 3.8.3 does.
  *
- * Three out counters are not on it, because dispatch builds those messages itself: tcpOutRsts for the resets, and
- * icmpStatsOutMsgs of both versions for the Echo Replies. Dispatch counts each of these Echo Replies by its type also.
+ * Three out counters are not on it: tcpOutRsts, because dispatch builds the resets itself, and icmpStatsOutMsgs of
+ * both versions, because the send path counts each message. Dispatch counts the messages that it builds where it has
+ * no send path.
  */
 
 #ifndef IDEMIP_STATS_H

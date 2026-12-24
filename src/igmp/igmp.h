@@ -468,7 +468,8 @@ typedef struct
  * EXCLUDE list empty.
  *
  * @var IgmpNs::clear     zero the context and the group table, and mark the borrow cleared
- * @var IgmpNs::bind      take the send path. join, leave, listen and tick then send what they owe. ERR for a borrow
+ * @var IgmpNs::bind      take the send path. join, leave, listen and tick then send what they owe. A bind ends the
+ *                        message that waits, and a Report that write did not take. ERR for a borrow
  * that clear has not run on, and in a build with IDEMIP_ENABLE_IP_OUTPUT at 0
  * @var IgmpNs::join      one more holder of the (*,G) join, EXCLUDE with no source
  * @var IgmpNs::leave     one less holder of it, and with none left, delete the record

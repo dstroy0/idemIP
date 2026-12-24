@@ -451,6 +451,19 @@ static IdemIpStatsCounter d_ip_ctr(uint8_t ip_version, IdemIpStatsCounter v4, Id
     return (ip_version == 6u) ? v6 : v4;
 }
 
+// One ICMP message that goes out (RFC 4293 sec 5). The send path counts each one that it takes.
+static void d_icmp_out(uint8_t *work, uint8_t ip_version, uint8_t type)
+{
+#if IDEMIP_ENABLE_IP_OUTPUT
+    if (D_CTX(work)->output != NULL)
+    {
+        return;
+    }
+#endif
+    d_bump(work, d_ip_ctr(ip_version, IDEMIP_STAT_ICMP4_OUT_MSGS, IDEMIP_STAT_ICMP6_OUT_MSGS));
+    d_icmp_type(work, ip_version, type, EMBED_TRUE);
+}
+
 // IP gives the datagram to its protocol. RFC 4293 sec 5 ipSystemStatsInDelivers: "The total number of datagrams
 // successfully delivered to IP user-protocols (including ICMP)." What the protocol then finds in it counts in the MIB
 // of that protocol.
@@ -1937,8 +1950,7 @@ static embed_bool d_icmp_probe(uint8_t *work, const DispatchProbe *probe)
     }
     io->out_len = node->out_len;
     io->act |= IDEMIP_DISPATCH_ACT_SEND | IDEMIP_DISPATCH_ACT_PROBE | IDEMIP_DISPATCH_ACT_DELIVER;
-    d_bump(work, ip4 ? IDEMIP_STAT_ICMP4_OUT_MSGS : IDEMIP_STAT_ICMP6_OUT_MSGS);
-    d_icmp_type(work, probe->ip_version, answer, EMBED_TRUE);
+    d_icmp_out(work, probe->ip_version, answer);
     return EMBED_TRUE;
 }
 
@@ -2213,8 +2225,7 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
         // messages that the entity attempted to send", and the attempt is the message existing:
         // IcmpIn.recv is ERR with no transmit buffer to build in, which returned above, so a reply
         // counted here is a reply built.
-        d_bump(work, IDEMIP_STAT_ICMP4_OUT_MSGS);
-        d_icmp_type(work, IDEMIP_IP4_VERSION, (uint8_t)IDEMIP_ICMP_ECHO_REPLY, EMBED_TRUE);
+        d_icmp_out(work, IDEMIP_IP4_VERSION, (uint8_t)IDEMIP_ICMP_ECHO_REPLY);
     }
     if ((ic->act & IDEMIP_ICMP_IN_ACT_USER) != 0u)
     {
@@ -3165,8 +3176,7 @@ static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
         io->out_len = ic->out_len;
         io->act |= IDEMIP_DISPATCH_ACT_SEND;
         // The twin of the v4 site.
-        d_bump(work, IDEMIP_STAT_ICMP6_OUT_MSGS);
-        d_icmp_type(work, IDEMIP_IP6_VERSION, (uint8_t)IDEMIP_ICMP6_ECHO_REPLY, EMBED_TRUE);
+        d_icmp_out(work, IDEMIP_IP6_VERSION, (uint8_t)IDEMIP_ICMP6_ECHO_REPLY);
     }
     if ((ic->act & IDEMIP_ICMP6_IN_ACT_USER) != 0u)
     {
@@ -3866,6 +3876,8 @@ static void d_send(uint8_t *work)
     {
         d_bump(work, d_ip_ctr(io->ip_version, IDEMIP_STAT_IP4_OUT_REQUESTS, IDEMIP_STAT_IP6_OUT_REQUESTS));
         d_bump(work, d_ip_ctr(io->ip_version, IDEMIP_STAT_IP4_OUT_DISCARDS, IDEMIP_STAT_IP6_OUT_DISCARDS));
+        d_bump(work, d_ip_ctr(io->ip_version, IDEMIP_STAT_ICMP4_OUT_MSGS, IDEMIP_STAT_ICMP6_OUT_MSGS));
+        d_icmp_type(work, io->ip_version, io->input_args.out[0], EMBED_TRUE);
     }
     io->act &= ~(uint32_t)(IDEMIP_DISPATCH_ACT_SEND | IDEMIP_DISPATCH_ACT_PROBE);
     io->out_len = 0u;
@@ -3883,8 +3895,7 @@ static void d_owed_done(uint8_t *work, uint8_t ip_version, size_t out_len, embed
     {
         D_IO(work)->out_len = out_len;
         D_IO(work)->act |= IDEMIP_DISPATCH_ACT_SEND;
-        d_bump(work, d_ip_ctr(ip_version, IDEMIP_STAT_ICMP4_OUT_MSGS, IDEMIP_STAT_ICMP6_OUT_MSGS));
-        d_icmp_type(work, ip_version, D_CTX(work)->owed_type, EMBED_TRUE);
+        d_icmp_out(work, ip_version, D_CTX(work)->owed_type);
     }
     else if (no_room)
     {

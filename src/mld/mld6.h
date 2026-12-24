@@ -20,8 +20,9 @@
  * the Maximum Response Delay in milliseconds and the clock this compares against is a millisecond
  * clock.
  *
- * The caller builds the MLDv1 messages, whose 24 octets need nothing this table holds but the group.
- * An MLDv2 Report carries the source lists this table holds, so @ref Mld6Ns::write builds its body.
+ * With the send path that @ref Mld6Ns::bind takes, this unit builds and sends each message itself: the MLDv1 Report and
+ * Done, and the MLDv2 Report. Without one, the caller builds the MLDv1 messages, whose 24 octets need nothing this
+ * table holds but the group, and @ref Mld6Ns::write builds the body of an MLDv2 Report.
  */
 
 #ifndef IDEMIP_MLD6_H
@@ -161,6 +162,17 @@ typedef struct
 } Mld6WriteArgs;
 
 /**
+ * @brief What bind takes.
+ *
+ * @var Mld6BindArgs::output the send path, an IDEMIP_OUTPUT_BORROW that @c Output.bind took the units of IPv6 into, or
+ *                           null for a caller that sends each message itself
+ */
+typedef struct
+{
+    uint8_t *output;
+} Mld6BindArgs;
+
+/**
  * @brief The operands and results of a call, in the caller's borrow.
  *
  * Not on the namespace. An entry is a function of @c work alone, so everything a call reads and
@@ -170,6 +182,7 @@ typedef struct
  * @var Mld6Io::query_args    the arriving Query
  * @var Mld6Io::tick_args     the clock a sweep ages against
  * @var Mld6Io::write_args    where a write puts the Report
+ * @var Mld6Io::bind_args     the send path
  * @var Mld6Io::status        what the call reports: OK, BUSY, or ERR
  * @var Mld6Io::group         the group address, IDEMIP_IP6_ADDR_LEN octets where it lies
  * @var Mld6Io::dest          the Destination Address of the Report a write built, FF02::16 by RFC 9777
@@ -204,6 +217,7 @@ typedef struct
     Mld6QueryArgs query_args;
     Mld6TickArgs tick_args;
     Mld6WriteArgs write_args;
+    Mld6BindArgs bind_args;
 
     IdemIpStatus status;
     const uint8_t *group;
@@ -239,7 +253,8 @@ typedef struct
 #define IDEMIP_MLD6_OFF_IO 0u ///< the operand and result block
 #define IDEMIP_MLD6_OFF_CTX (IDEMIP_MLD6_OFF_IO + IDEMIP_ROUND_UP(sizeof(Mld6Io), IDEMIP_ALIGN))
 #define IDEMIP_MLD6_OFF_GROUPS (IDEMIP_MLD6_OFF_IO + IDEMIP_MLD6_CTX_BYTES)
-#define IDEMIP_MLD6_OFF_END (IDEMIP_MLD6_OFF_GROUPS + (IDEMIP_MLD6_GROUPS << IDEMIP_MLD6_ENTRY_SHIFT))
+#define IDEMIP_MLD6_OFF_REPORT (IDEMIP_MLD6_OFF_GROUPS + (IDEMIP_MLD6_GROUPS << IDEMIP_MLD6_ENTRY_SHIFT))
+#define IDEMIP_MLD6_OFF_END (IDEMIP_MLD6_OFF_REPORT + IDEMIP_MLD6_REPORT_ROOM)
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_MLD6_IO(w) ((Mld6Io *)(void *)((w) + IDEMIP_MLD6_OFF_IO))
@@ -272,6 +287,11 @@ typedef struct
  * EXCLUDE list empty.
  *
  * @var Mld6Ns::clear     zero the context and the group table, and mark the borrow cleared
+ * @var Mld6Ns::bind      take the send path. join, leave, listen and tick then send what they owe, and the three send
+ *                        flags stay clear. A change is BUSY while a message waits for the send path. A
+ *                        bind ends the message that waits, and a Report that write did not take. A Report from the
+ *                        unspecified address goes again as soon as the interface has a valid link-local one. ERR for a
+ *                        borrow that clear has not run on, and in a build with IDEMIP_ENABLE_IP_OUTPUT at 0
  * @var Mld6Ns::join      listen with EXCLUDE and no sources, the (*,G) join
  * @var Mld6Ns::leave     delete the record of a group that the interface listens to
  * @var Mld6Ns::listen    set the RFC 9777 sec 4.2 interface record a group holds
@@ -286,6 +306,7 @@ typedef struct
 typedef struct
 {
     void (*const clear)(uint8_t *work);
+    void (*const bind)(uint8_t *work);
     void (*const join)(uint8_t *work);
     void (*const leave)(uint8_t *work);
     void (*const listen)(uint8_t *work);
@@ -301,6 +322,7 @@ typedef struct
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
 void idemip_mld6_clear(uint8_t *work);
+void idemip_mld6_bind(uint8_t *work);
 void idemip_mld6_join(uint8_t *work);
 void idemip_mld6_leave(uint8_t *work);
 void idemip_mld6_listen(uint8_t *work);
@@ -322,6 +344,7 @@ void idemip_mld6_resend(uint8_t *work);
  * holds.
  */
 EMBED_TABLE_STORAGE Mld6Ns Mld6 EMBED_UNUSED = {.clear = idemip_mld6_clear,
+                                                .bind = idemip_mld6_bind,
                                                 .join = idemip_mld6_join,
                                                 .leave = idemip_mld6_leave,
                                                 .listen = idemip_mld6_listen,

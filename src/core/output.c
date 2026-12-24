@@ -250,16 +250,33 @@ static void out_if_count(uint8_t *work, uint8_t netif, IdemIpStatsIfCounter id, 
 }
 
 // One ICMP message of this unit itself, which is a request to IP too.
-static void out_count_icmp(uint8_t *work, uint8_t version, uint8_t type)
+static void out_count_message(uint8_t *work, uint8_t version, uint8_t type)
 {
     uint8_t *const stats = OUT_CTX(work)->units.stats;
-    out_count(work, OUT_COUNTERS(version)->requests, 1u);
     out_count(work, OUT_COUNTERS(version)->icmp_msgs, 1u);
     if (stats != NULL)
     {
         IDEMIP_STATS_IO(stats)->icmp_args =
             (StatsIcmpArgs){.value = 1u, .ip_version = version, .type = type, .out = EMBED_TRUE};
         Stats.icmp_bump(stats);
+    }
+}
+
+// The same, for a message that this unit makes.
+static void out_count_icmp(uint8_t *work, uint8_t version, uint8_t type)
+{
+    out_count(work, OUT_COUNTERS(version)->requests, 1u);
+    out_count_message(work, version, type);
+}
+
+// RFC 4293 sec 5: icmpStatsOutMsgs is "The total number of ICMP messages that the entity attempted to send". One that
+// is BUSY comes again, and one with operands that are wrong is no message.
+static void out_count_payload(uint8_t *work, uint8_t version, const uint8_t *payload, uint16_t len)
+{
+    const OutputIo *const io = OUT_IO(work);
+    if (len != 0u && io->status != IDEMIP_BUSY && io->error != IDEMIP_OUTPUT_ERR_ARGS)
+    {
+        out_count_message(work, version, payload[0]);
     }
 }
 
@@ -1431,12 +1448,8 @@ void idemip_output_path4(uint8_t *work)
     }
 }
 
-void idemip_output_send4(uint8_t *work)
+static void out_send4(uint8_t *work)
 {
-    if (!work)
-    {
-        return;
-    }
     OutputIo *const io = OUT_IO(work);
     const OutputSend4Args *const args = &io->send4_args;
     out_reset(io);
@@ -1526,6 +1539,20 @@ void idemip_output_send4(uint8_t *work)
     out_place(work, index, &path, args, ident);
     out_run(work);
     io->status = IDEMIP_OK;
+}
+
+void idemip_output_send4(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    out_send4(work);
+    const OutputSend4Args *const args = &OUT_IO(work)->send4_args;
+    if (args->proto == IDEMIP_IP4_PROTO_ICMP)
+    {
+        out_count_payload(work, IDEMIP_IP4_VERSION, args->payload, args->payload_len);
+    }
 }
 
 void idemip_output_arp(uint8_t *work)
@@ -1684,12 +1711,8 @@ void idemip_output_path6(uint8_t *work)
     }
 }
 
-void idemip_output_send6(uint8_t *work)
+static void out_send6(uint8_t *work)
 {
-    if (!work)
-    {
-        return;
-    }
     OutputIo *const io = OUT_IO(work);
     const OutputSend6Args *const args = &io->send6_args;
     const Ip6PacketArgs packet = {.payload = args->payload,
@@ -1754,6 +1777,20 @@ void idemip_output_send6(uint8_t *work)
     out_place6(work, index, &way, &path, ident);
     out_run(work);
     io->status = IDEMIP_OK;
+}
+
+void idemip_output_send6(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    out_send6(work);
+    const OutputSend6Args *const args = &OUT_IO(work)->send6_args;
+    if (args->proto == IDEMIP_IP6_NH_ICMPV6)
+    {
+        out_count_payload(work, IDEMIP_IP6_VERSION, args->payload, args->payload_len);
+    }
 }
 
 void idemip_output_icmp6(uint8_t *work)

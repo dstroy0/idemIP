@@ -3075,9 +3075,23 @@ EMBED_STATIC_ASSERT(((IDEMIP_DAD_CTX_BYTES | IDEMIP_SLAAC_CTX_BYTES | IDEMIP_RDN
 // offset zero and the context behind it, and the assert in mld6.c fires naming this macro if either
 // outgrows the pair. The context holds one 16-octet row per interface.
 #ifndef IDEMIP_MLD6_CTX_BYTES
-#define IDEMIP_MLD6_CTX_BYTES (192u + (IDEMIP_NETIF_COUNT << 4))
+#define IDEMIP_MLD6_CTX_BYTES (192u + (IDEMIP_NETIF_COUNT << 4) + (48u * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
-#define IDEMIP_MLD6_BORROW (IDEMIP_MLD6_CTX_BYTES + (IDEMIP_MLD6_GROUPS << IDEMIP_MLD6_ENTRY_SHIFT))
+// The message that mld6.c builds for the send path. One Report has the 8 octets of its header, and for each group a
+// record of 20 octets and the sources. A State Change Report has two records of one group. 1232 octets are the most,
+// and a longer response goes in more than one Report (RFC 9777 sec 5.2.16).
+#ifndef IDEMIP_MLD6_REPORT_BYTES
+#define IDEMIP_MLD6_REPORT_BYTES                                                                                       \
+    (((8u + ((IDEMIP_MLD6_GROUPS + 1u) * (20u + (16u * IDEMIP_MLD6_SOURCES)))) < 1232u)                                \
+         ? (8u + ((IDEMIP_MLD6_GROUPS + 1u) * (20u + (16u * IDEMIP_MLD6_SOURCES))))                                    \
+         : 1232u)
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_MLD6_REPORT_BYTES >= 48u + (32u * IDEMIP_MLD6_SOURCES) && IDEMIP_MLD6_REPORT_BYTES <= 1232u,
+                    "IDEMIP_MLD6_REPORT_BYTES must have room for one State Change Report, and fit 1280 octets with the "
+                    "IPv6 header and the Router Alert option");
+#define IDEMIP_MLD6_REPORT_ROOM (IDEMIP_ENABLE_IP_OUTPUT ? IDEMIP_ROUND_UP(IDEMIP_MLD6_REPORT_BYTES, IDEMIP_ALIGN) : 0u)
+#define IDEMIP_MLD6_BORROW                                                                                             \
+    (IDEMIP_MLD6_CTX_BYTES + (IDEMIP_MLD6_GROUPS << IDEMIP_MLD6_ENTRY_SHIFT) + IDEMIP_MLD6_REPORT_ROOM)
 
 // --- icmp6_in: RFC 4443 sec 2.4, sec 3, sec 4 ----------------------------------------------------
 // icmp6_in holds no table, so this region is the whole borrow and carries the operand block of

@@ -18,6 +18,8 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
+#include "src/core/output.h"
+#include "src/icmp/icmpv6.h"
 #include "src/icmp/icmpv6_defines.h"
 #include "src/ip/ip6_addr.h"
 #include "src/ip/ipv6_defines.h"
@@ -75,7 +77,8 @@ typedef union {
 
 // One interface. robustness and qi_ms are the QRV and the Query Interval the last MLDv2 Query gave,
 // zero for none. v1 is the sec 8.2.1 Host Compatibility Mode, and older_deadline_ms is its Older
-// Version Querier Present timer. gq_on and gq_deadline_ms are the sec 6.2 Interface Timer.
+// Version Querier Present timer. gq_on and gq_deadline_ms are the sec 6.2 Interface Timer. nameless is a message that
+// went from the unspecified address, which no router takes (sec 5.2.14).
 typedef struct
 {
     uint32_t gq_deadline_ms;
@@ -84,7 +87,7 @@ typedef struct
     uint8_t robustness;
     embed_bool v1;
     embed_bool gq_on;
-    uint8_t pad;
+    embed_bool nameless;
 } Mld6Link;
 
 // The running context. ready is the mark clear leaves, so a borrow no one cleared is refused. fired
@@ -101,6 +104,12 @@ typedef struct
     embed_bool fired_fm;
     embed_bool ready;
     uint8_t pad[2];
+#if IDEMIP_ENABLE_IP_OUTPUT
+    uint8_t *output;                       // the send path, or null
+    uint8_t held_dst[IDEMIP_IP6_ADDR_LEN]; // where the message in the report region goes
+    uint16_t held_len;                     // its octets, or 0 where none waits
+    uint8_t held_netif;                    // the interface that it goes out on
+#endif
 } Mld6Ctx;
 
 // The MLDv2 Report that fired names.
@@ -1095,6 +1104,208 @@ static size_t mld6_change_len(const Mld6GroupFields *g, embed_bool fm)
 
 // --- the entries -----------------------------------------------------------
 
+// Each group of an interface is new to its routers, and the timers have its message due at this clock.
+static void mld6_restate(uint8_t *work, uint8_t netif, uint32_t now_ms)
+{
+    const Mld6Link *const l = &MLD6_CTX(work)->link[netif];
+    for (uint8_t i = 0u; i < IDEMIP_MLD6_GROUPS; i++)
+    {
+        Mld6GroupFields *const g = MLD6_GROUP_AT(work, i);
+        if (g->netif != netif || !mld6_listened(g) || !mld6_reportable(g->group))
+        {
+            continue;
+        }
+        if (l->v1)
+        {
+            g->state = IDEMIP_MLD6_DELAYING_LISTENER;
+            g->deadline_ms = now_ms;
+            continue;
+        }
+        g->rtx_count = 0u;
+        g->fm_rtx = mld6_robustness(l);
+        g->rtx_on = EMBED_TRUE;
+        g->rtx_deadline_ms = now_ms;
+    }
+}
+
+#if IDEMIP_ENABLE_IP_OUTPUT
+
+// The next message that is owed, into the report region: the MLDv1 one that the last call decided, or the next part of
+// an MLDv2 one. False where none is.
+static embed_bool mld6_hold(uint8_t *work)
+{
+    // RFC 2710 sec 4: a Done goes to "the link-scope all-routers multicast address (FF02::2)".
+    static const uint8_t routers[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, [IDEMIP_IP6_ADDR_LEN - 1u] = 2u};
+    Mld6Io *const io = MLD6_IO(work);
+    Mld6Ctx *const ctx = MLD6_CTX(work);
+    uint8_t *const out = work + IDEMIP_MLD6_OFF_REPORT;
+    if (io->send_report || io->send_done)
+    {
+        idemip_icmp6_hdr_write(out, (uint8_t)(io->send_done ? IDEMIP_ICMP6_MLD_DONE : IDEMIP_ICMP6_MLD_REPORT), 0u);
+        idemip_wr16(out + IDEMIP_ICMP6_OFF_MLD_MAX_RESP, 0u);
+        idemip_wr16(out + IDEMIP_ICMP6_OFF_MLD_RESERVED, 0u);
+        mld6_copy(out + IDEMIP_ICMP6_OFF_MLD_GROUP, io->group);
+        mld6_copy(ctx->held_dst, io->send_done ? routers : io->group);
+        ctx->held_len = (uint16_t)IDEMIP_ICMP6_MLD_MSG_LEN;
+        ctx->held_netif = io->netif;
+        io->send_report = EMBED_FALSE;
+        io->send_done = EMBED_FALSE;
+        return EMBED_TRUE;
+    }
+    if (ctx->fired == MLD6_FIRED_NONE)
+    {
+        return EMBED_FALSE;
+    }
+    io->write_args = (Mld6WriteArgs){.out = out, .cap = IDEMIP_MLD6_REPORT_BYTES};
+    idemip_mld6_write(work);
+    // Explicit cast narrows the length, which IDEMIP_MLD6_REPORT_BYTES bounds at 1232
+    ctx->held_len = (uint16_t)io->out_len;
+    ctx->held_netif = io->netif;
+    mld6_copy(ctx->held_dst, io->dest);
+    return EMBED_TRUE;
+}
+
+// The source of a message. RFC 9777 sec 5.2.14: a Report "MUST be sent with a valid IPv6 link-local source address, or
+// the unspecified address (::), if the sending interface has not acquired a valid link-local address yet". RFC 3590 sec
+// 4 has the same for the MLDv1 messages. False for the unspecified address.
+static embed_bool mld6_source(uint8_t *work, uint8_t netif, uint32_t now_ms, uint8_t *src)
+{
+    uint8_t *const output = MLD6_CTX(work)->output;
+    OutputIo *const send = IDEMIP_OUTPUT_IO(output);
+    send->now_ms = now_ms;
+    send->path6_args = (OutputPath6Args){.dst = s_mld6_v2_routers, .netif = netif};
+    Output.path6(output);
+    const embed_bool named =
+        (embed_bool)(send->status == IDEMIP_OK && idemip_ip6_addr_type(send->src6) == IDEMIP_IP6_TYPE_LINK_LOCAL);
+    mmgr_buf_zero(src, IDEMIP_IP6_ADDR_LEN);
+    if (named)
+    {
+        mld6_copy(src, send->src6);
+    }
+    return named;
+}
+
+// Each message that is owed, with the Hop Limit and the Router Alert option of RFC 9777 sec 5. The send path has no
+// place for one at times, and it then waits for the next tick. One that has no path ends, as one that the link loses
+// does: RFC 9777 sec 6.1 sends a change again, and a router asks again. The results of the call stay, less the
+// messages, which the caller has no part in.
+static void mld6_send(uint8_t *work, uint32_t now_ms)
+{
+    static const uint8_t alert[IDEMIP_IP6_EXT_UNIT] = {
+        IDEMIP_IP6_NH_ICMPV6, 0u, IDEMIP_IP6_OPT_ROUTER_ALERT, IDEMIP_IP6_OPT_ROUTER_ALERT_LEN, 0u, 0u,
+        IDEMIP_IP6_OPT_PADN,  0u};
+    Mld6Io *const io = MLD6_IO(work);
+    Mld6Ctx *const ctx = MLD6_CTX(work);
+    if (ctx->output == NULL)
+    {
+        return;
+    }
+    OutputIo *const send = IDEMIP_OUTPUT_IO(ctx->output);
+    Mld6Io result = *io;
+    result.send_report = EMBED_FALSE;
+    result.send_done = EMBED_FALSE;
+    result.send_v2 = EMBED_FALSE;
+    embed_bool held = (embed_bool)(ctx->held_len != 0u);
+    while (held || mld6_hold(work))
+    {
+        uint8_t *const msg = work + IDEMIP_MLD6_OFF_REPORT;
+        uint8_t src[IDEMIP_IP6_ADDR_LEN];
+        const embed_bool named = mld6_source(work, ctx->held_netif, now_ms, src);
+        idemip_wr16(msg + IDEMIP_ICMP6_OFF_CKSUM, 0u);
+        idemip_wr16(msg + IDEMIP_ICMP6_OFF_CKSUM, idemip_icmp6_cksum_compute(msg, ctx->held_len, src, ctx->held_dst));
+        send->send6_args = (OutputSend6Args){.payload = msg,
+                                             .ext = alert,
+                                             .dst = ctx->held_dst,
+                                             .src = src,
+                                             .payload_len = ctx->held_len,
+                                             .ext_len = sizeof alert,
+                                             .ext_type = IDEMIP_IP6_NH_HOPOPT,
+                                             .proto = IDEMIP_IP6_NH_ICMPV6,
+                                             .netif = ctx->held_netif,
+                                             .hop_limit = IDEMIP_MLD6_HL,
+                                             // RFC 2710 sec 4 has a node take the Report of another node, not its own.
+                                             .no_copy = EMBED_TRUE};
+        Output.send6(ctx->output);
+        if (send->status == IDEMIP_BUSY)
+        {
+            break;
+        }
+        if (!named)
+        {
+            ctx->link[ctx->held_netif].nameless = EMBED_TRUE;
+        }
+        ctx->held_len = 0u;
+        held = EMBED_FALSE;
+    }
+    *io = result;
+}
+
+// The timers and each change of a group wait for a message that waits, so none is lost and they keep their order. True
+// where one waits still.
+static embed_bool mld6_waits(uint8_t *work, uint32_t now_ms)
+{
+    const Mld6Ctx *const ctx = MLD6_CTX(work);
+    if (ctx->held_len == 0u)
+    {
+        return EMBED_FALSE;
+    }
+    mld6_send(work, now_ms);
+    return (embed_bool)(ctx->held_len != 0u);
+}
+
+// RFC 9777 sec 5.2.14: "Once a valid link-local address is available, a node SHOULD generate new MLDv2 Report messages
+// for all multicast addresses joined on the interface."
+static void mld6_rename(uint8_t *work, uint32_t now_ms)
+{
+    Mld6Ctx *const ctx = MLD6_CTX(work);
+    for (uint8_t netif = 0u; ctx->output != NULL && netif < IDEMIP_NETIF_COUNT; netif++)
+    {
+        uint8_t src[IDEMIP_IP6_ADDR_LEN];
+        if (ctx->link[netif].nameless && mld6_source(work, netif, now_ms, src))
+        {
+            ctx->link[netif].nameless = EMBED_FALSE;
+            mld6_restate(work, netif, now_ms);
+        }
+    }
+}
+
+#else
+
+static void mld6_send(uint8_t *work, uint32_t now_ms)
+{
+    (void)work;
+    (void)now_ms;
+}
+
+static embed_bool mld6_waits(uint8_t *work, uint32_t now_ms)
+{
+    (void)work;
+    (void)now_ms;
+    return EMBED_FALSE;
+}
+
+static void mld6_rename(uint8_t *work, uint32_t now_ms)
+{
+    (void)work;
+    (void)now_ms;
+}
+
+#endif // IDEMIP_ENABLE_IP_OUTPUT
+
+// A change of one group, and the message that it owes. One that can be, and has a message before it, is BUSY.
+static void mld6_change(uint8_t *work, IdemIpMld6Mode mode, const uint8_t *sources, uint8_t nsrc)
+{
+    Mld6Io *const io = MLD6_IO(work);
+    const Mld6GroupArgs *const a = &io->group_args;
+    if (a->group != NULL && mld6_is_multicast(a->group) && a->netif < IDEMIP_NETIF_COUNT && mld6_waits(work, a->now_ms))
+    {
+        io->status = IDEMIP_BUSY;
+        return;
+    }
+    mld6_listen_to(work, mode, sources, nsrc);
+    mld6_send(work, a->now_ms);
+}
+
 // Zeroes the context and the table, then marks the borrow this module's. A zeroed entry is in the RFC
 // 2710 sec 5 Non-Listener state, which "requires no storage in the node", and a zeroed interface is in
 // the RFC 9777 sec 8.2.1 MLDv2 Host Compatibility Mode. The operand block is the caller's and is left
@@ -1111,6 +1322,24 @@ void idemip_mld6_clear(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+void idemip_mld6_bind(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    MLD6_IO(work)->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    if (MLD6_CTX(work)->ready)
+    {
+        MLD6_CTX(work)->output = MLD6_IO(work)->bind_args.output;
+        MLD6_CTX(work)->held_len = 0u;
+        MLD6_CTX(work)->fired = MLD6_FIRED_NONE;
+        MLD6_IO(work)->status = IDEMIP_OK;
+    }
+#endif
+}
+
 // The (*,G) join: RFC 5790 sec 3.1's EXCLUDE with a null source list, "as used by IGMPv2/IGMPv1/MLDv1".
 // A group already listened to with that record changes nothing and reports the entry it has.
 void idemip_mld6_join(uint8_t *work)
@@ -1119,7 +1348,7 @@ void idemip_mld6_join(uint8_t *work)
     {
         return;
     }
-    mld6_listen_to(work, IDEMIP_MLD6_EXCLUDE, NULL, 0u);
+    mld6_change(work, IDEMIP_MLD6_EXCLUDE, NULL, 0u);
 }
 
 // The leave: RFC 9777 sec 6.1 deletes the record, and the "non-existent" state "is considered to have
@@ -1146,7 +1375,7 @@ void idemip_mld6_leave(uint8_t *work)
     {
         return;
     }
-    mld6_listen_to(work, IDEMIP_MLD6_INCLUDE, NULL, 0u);
+    mld6_change(work, IDEMIP_MLD6_INCLUDE, NULL, 0u);
 }
 
 // The record @ref Mld6GroupArgs::mode and @ref Mld6GroupArgs::sources name, by mld6_listen_to.
@@ -1157,7 +1386,7 @@ void idemip_mld6_listen(uint8_t *work)
         return;
     }
     const Mld6GroupArgs *a = &MLD6_IO(work)->group_args;
-    mld6_listen_to(work, a->mode, a->sources, a->nsrc);
+    mld6_change(work, a->mode, a->sources, a->nsrc);
 }
 
 // RFC 9777 sec 4.2 holds one record per multicast address per interface. A group with no record, or
@@ -1327,23 +1556,10 @@ void idemip_mld6_report_in(uint8_t *work)
 // sent." A Retransmission Timer owes item 4. Each of the three sets send_v2.
 //
 // Nothing here blocks, so a sweep with no timer due is OK with expired zero, not BUSY.
-void idemip_mld6_tick(uint8_t *work)
+static void mld6_fire(uint8_t *work)
 {
-    if (!work)
-    {
-        return;
-    }
-    Mld6Io *io = MLD6_IO(work);
-    Mld6Ctx *ctx = MLD6_CTX(work);
-    io->status = IDEMIP_ERR;
-    io->expired = 0u;
-    io->send_report = EMBED_FALSE;
-    io->send_v2 = EMBED_FALSE;
-    io->index = IDEMIP_MLD6_NONE;
-    if (!ctx->ready)
-    {
-        return;
-    }
+    Mld6Io *const io = MLD6_IO(work);
+    Mld6Ctx *const ctx = MLD6_CTX(work);
     const uint32_t now = io->tick_args.now_ms;
 
     uint8_t kind = MLD6_DUE_NONE;
@@ -1395,8 +1611,6 @@ void idemip_mld6_tick(uint8_t *work)
         }
     }
 
-    io->group = NULL;
-    io->status = IDEMIP_OK;
     if (kind == MLD6_DUE_OLDER)
     {
         ctx->link[which].v1 = EMBED_FALSE;
@@ -1453,6 +1667,35 @@ void idemip_mld6_tick(uint8_t *work)
         mld6_release(g);
     }
     mld6_report_entry(work, which);
+}
+
+void idemip_mld6_tick(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Mld6Io *io = MLD6_IO(work);
+    const Mld6Ctx *ctx = MLD6_CTX(work);
+    io->status = IDEMIP_ERR;
+    io->expired = 0u;
+    io->send_report = EMBED_FALSE;
+    io->send_done = EMBED_FALSE;
+    io->send_v2 = EMBED_FALSE;
+    io->index = IDEMIP_MLD6_NONE;
+    if (!ctx->ready)
+    {
+        return;
+    }
+    io->group = NULL;
+    io->status = IDEMIP_OK;
+    const uint32_t now_ms = io->tick_args.now_ms;
+    if (!mld6_waits(work, now_ms))
+    {
+        mld6_rename(work, now_ms);
+        mld6_fire(work);
+        mld6_send(work, now_ms);
+    }
 }
 
 // Builds the RFC 9777 sec 5.2 Version 2 Multicast Listener Report that the last call owes, from its
@@ -1547,25 +1790,7 @@ void idemip_mld6_resend(uint8_t *work)
     {
         return;
     }
-    const Mld6Link *l = &ctx->link[io->group_args.netif];
-    for (uint8_t i = 0u; i < IDEMIP_MLD6_GROUPS; i++)
-    {
-        Mld6GroupFields *g = MLD6_GROUP_AT(work, i);
-        if (g->netif != io->group_args.netif || !mld6_listened(g) || !mld6_reportable(g->group))
-        {
-            continue;
-        }
-        if (l->v1)
-        {
-            g->state = IDEMIP_MLD6_DELAYING_LISTENER;
-            g->deadline_ms = io->group_args.now_ms;
-            continue;
-        }
-        g->rtx_count = 0u;
-        g->fm_rtx = mld6_robustness(l);
-        g->rtx_on = EMBED_TRUE;
-        g->rtx_deadline_ms = io->group_args.now_ms;
-    }
+    mld6_restate(work, io->group_args.netif, io->group_args.now_ms);
     io->status = IDEMIP_OK;
 }
 

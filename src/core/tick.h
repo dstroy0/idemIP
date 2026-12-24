@@ -98,7 +98,8 @@ EMBED_ENUM_BYTE(IdemIpTickUnit, IDEMIP_TICK_UNIT_NONE = 0,
  *                              that it reports and the ND6 step the Neighbor Solicitation, and the flush phase goes
  *                              on with each datagram that waits
  * @var TickBindArgs::ip6_reass the RFC 8200 sec 4.5 reassembler
- * @var TickBindArgs::mld6      the RFC 2710 group table
+ * @var TickBindArgs::mld6      the RFC 9777 and RFC 2710 group table. With a send path from Mld6.bind it sends its
+ *                              own messages
  * @var TickBindArgs::netif     the interface table, whose tick ages the RFC 4862 sec 5.5.4 lifetimes
  * @var TickBindArgs::loopif    the RFC 1122 sec 3.2.1.3 (g) interface, whose frames the drain phase takes after the
  *                              rings, IDEMIP_LOOPIF_FRAMES of them at most in one tick
