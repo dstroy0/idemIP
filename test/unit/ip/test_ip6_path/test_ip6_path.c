@@ -17,7 +17,7 @@
 #include <unity.h>
 
 #define NOW 5000u
-#define ANY IDEMIP_IP6_PATH_NETIF_ANY
+#define ANY IDEMIP_PATH_NETIF_ANY
 // RFC 3849 has 2001:db8::/32 for documentation. net is the subnet, and host the end of the address.
 #define G6(net_, host_) {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, (net_), 0u, 0u, 0u, 0u, 0u, 0u, 0u, (host_)}
 #define LL6(host_) {0xFEu, 0x80u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, (host_)}
@@ -119,7 +119,7 @@ static embed_bool cached(uint8_t netif, const uint8_t *src, const uint8_t *dst)
     return (embed_bool)(nd(netif)->status == IDEMIP_OK);
 }
 
-static IdemIpIp6PathError ask(const uint8_t *dst, const uint8_t *src, uint8_t on)
+static IdemIpPathError ask(const uint8_t *dst, const uint8_t *src, uint8_t on)
 {
     g_args.dst = dst;
     g_args.src = src;
@@ -128,7 +128,7 @@ static IdemIpIp6PathError ask(const uint8_t *dst, const uint8_t *src, uint8_t on
     return ip6_path.choose(&g_args, &g_path);
 }
 
-static void expect(IdemIpIp6PathCast cast, uint8_t netif, const uint8_t *src, const uint8_t *hop)
+static void expect(IdemIpPathCast cast, uint8_t netif, const uint8_t *src, const uint8_t *hop)
 {
     TEST_ASSERT_EQUAL_INT(cast, g_path.cast);
     TEST_ASSERT_EQUAL_UINT8(netif, g_path.netif);
@@ -172,26 +172,26 @@ void test_an_address_that_is_no_destination_has_no_path(void)
 {
     static const Addr6 mapped = {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0xFFu, 0xFFu, 192u, 0u, 2u, 1u};
     static const Addr6 reserved = MC6(0u, 1u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_DESTINATION, ask(g_none, NULL, ANY));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_DESTINATION, ask(mapped, NULL, ANY));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_DESTINATION, ask(reserved, NULL, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_DESTINATION, ask(g_none, NULL, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_DESTINATION, ask(mapped, NULL, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_DESTINATION, ask(reserved, NULL, ANY));
     TEST_ASSERT_EQUAL_UINT8(ANY, g_path.netif);
 }
 
 void test_operands_that_no_path_can_have(void)
 {
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_ARGS, ip6_path.choose(NULL, &g_path));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_ARGS, ip6_path.choose(&g_args, NULL));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_ARGS, ask(NULL, NULL, ANY));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_ARGS, ask(g_far, NULL, IDEMIP_NETIF_COUNT));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ip6_path.choose(NULL, &g_path));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ip6_path.choose(&g_args, NULL));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ask(NULL, NULL, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ask(g_far, NULL, IDEMIP_NETIF_COUNT));
     g_args.netif = NULL;
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_ARGS, ask(g_far, NULL, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ask(g_far, NULL, ANY));
     g_args.netif = netif_mem;
     g_args.select = NULL;
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_ARGS, ask(g_far, NULL, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ask(g_far, NULL, ANY));
     g_args.select = select_mem;
     g_args.nd6 = NULL;
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_ARGS, ask(g_far, NULL, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ask(g_far, NULL, ANY));
 }
 
 // RFC 4291 sec 2.5.3 and sec 2.7: a packet to ::1, to an address of this host or to a group of interface-local scope
@@ -199,28 +199,28 @@ void test_operands_that_no_path_can_have(void)
 void test_a_packet_to_this_host_stays_in_it(void)
 {
     static const Addr6 inside = MC6(1u, 1u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_lo, NULL, ANY));
-    expect(IDEMIP_IP6_PATH_HOST, ANY, g_lo, g_lo);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_lo, NULL, ANY));
+    expect(IDEMIP_PATH_HOST, ANY, g_lo, g_lo);
     TEST_ASSERT_EQUAL_UINT16(1500u, g_path.mtu);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP_DEFAULT_TTL, g_path.hop_limit);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_own[1], NULL, ANY));
-    expect(IDEMIP_IP6_PATH_HOST, ANY, g_own[1], g_own[1]);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_own[1], g_own[0], ANY));
-    expect(IDEMIP_IP6_PATH_HOST, ANY, g_own[0], g_own[1]);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_own[1], g_lo, ANY));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(inside, NULL, ANY));
-    expect(IDEMIP_IP6_PATH_HOST, ANY, g_lo, inside);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_SOURCE, ask(g_own[1], g_far, ANY));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_SOURCE, ask(g_lo, g_none, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_own[1], NULL, ANY));
+    expect(IDEMIP_PATH_HOST, ANY, g_own[1], g_own[1]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_own[1], g_own[0], ANY));
+    expect(IDEMIP_PATH_HOST, ANY, g_own[0], g_own[1]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_own[1], g_lo, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(inside, NULL, ANY));
+    expect(IDEMIP_PATH_HOST, ANY, g_lo, inside);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_SOURCE, ask(g_own[1], g_far, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_SOURCE, ask(g_lo, g_none, ANY));
     // RFC 4007 sec 6: a link-local address is one of a zone, so on another link it is another host.
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_ll[0], NULL, ANY));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_HOST, g_path.cast);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_ll[0], NULL, 1u));
-    expect(IDEMIP_IP6_PATH_UNICAST, 1u, g_ll[1], g_ll[0]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_ll[0], NULL, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_HOST, g_path.cast);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_ll[0], NULL, 1u));
+    expect(IDEMIP_PATH_UNICAST, 1u, g_ll[1], g_ll[0]);
     Loopif.clear(loopif_mem);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NO_ROUTE, ask(g_lo, NULL, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NO_ROUTE, ask(g_lo, NULL, ANY));
     g_args.loopif = NULL;
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NO_ROUTE, ask(g_lo, NULL, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NO_ROUTE, ask(g_lo, NULL, ANY));
 }
 
 // --- the next hop --------------------------------------------------------------
@@ -232,17 +232,17 @@ void test_a_destination_on_a_link_is_its_own_next_hop(void)
     static const Addr6 peer[2] = {G6(0u, 9u), G6(1u, 9u)};
     for (uint8_t i = 0u; i < 2u; i++)
     {
-        TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(peer[i], NULL, ANY));
-        expect(IDEMIP_IP6_PATH_UNICAST, i, g_own[i], peer[i]);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(peer[i], NULL, ANY));
+        expect(IDEMIP_PATH_UNICAST, i, g_own[i], peer[i]);
         TEST_ASSERT_EQUAL_UINT16(1500u, g_path.mtu);
         TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP_DEFAULT_TTL, g_path.hop_limit);
         TEST_ASSERT_FALSE(g_path.probed);
     }
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NO_ROUTE, ask(g_far, NULL, ANY));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NO_ROUTE, ask(peer[0], NULL, 1u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NO_ROUTE, ask(g_far, NULL, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NO_ROUTE, ask(peer[0], NULL, 1u));
     // A packet can have the source of one interface and go out on another one.
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(peer[1], g_own[0], ANY));
-    expect(IDEMIP_IP6_PATH_UNICAST, 1u, g_own[0], peer[1]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(peer[1], g_own[0], ANY));
+    expect(IDEMIP_PATH_UNICAST, 1u, g_own[0], peer[1]);
 }
 
 // sec 5.2 has the Default Router List behind it, and sec 6.3.6 the choice there. RFC 4191 sec 3.2 has a more specific
@@ -250,21 +250,21 @@ void test_a_destination_on_a_link_is_its_own_next_hop(void)
 void test_a_far_destination_goes_through_a_router(void)
 {
     add_router(0u, g_router[0], IDEMIP_ICMP6_PRF_MEDIUM);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_far, NULL, ANY));
-    expect(IDEMIP_IP6_PATH_UNICAST, 0u, g_own[0], g_router[0]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, NULL, ANY));
+    expect(IDEMIP_PATH_UNICAST, 0u, g_own[0], g_router[0]);
     TEST_ASSERT_TRUE(cached(0u, g_own[0], g_far));
 
     add_router(1u, g_router[1], IDEMIP_ICMP6_PRF_MEDIUM);
     static const Addr6 other = G6(0x78u, 9u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(other, g_own[1], ANY));
-    expect(IDEMIP_IP6_PATH_UNICAST, 1u, g_own[1], g_router[1]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(other, g_own[1], ANY));
+    expect(IDEMIP_PATH_UNICAST, 1u, g_own[1], g_router[1]);
     static const uint8_t option[24] = {24u, 3u, 64u, 0u, 0u, 0u, 7u, 8u, 0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0u, 0u, 0x79u};
     nd(1u)->route_args = (Nd6RouteArgs){.router = g_router[1], .option = option, .len = sizeof option};
     Nd6.route_set(nd_mem[1]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd(1u)->status);
     static const Addr6 routed = G6(0x79u, 9u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(routed, NULL, ANY));
-    expect(IDEMIP_IP6_PATH_UNICAST, 1u, g_own[1], g_router[1]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(routed, NULL, ANY));
+    expect(IDEMIP_PATH_UNICAST, 1u, g_own[1], g_router[1]);
 }
 
 // RFC 4861 sec 8.3: a Redirect whose target is the destination makes it a neighbor, which no prefix says. A link-local
@@ -273,8 +273,8 @@ void test_a_redirect_can_make_a_destination_a_neighbor(void)
 {
     nd(0u)->dest_args = (Nd6DestArgs){.src = g_ll[0], .dst = g_far, .next_hop = g_far, .neighbor = IDEMIP_ND6_NONE};
     Nd6.dest_set(nd_mem[0]);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_far, g_ll[0], ANY));
-    expect(IDEMIP_IP6_PATH_UNICAST, 0u, g_ll[0], g_far);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, g_ll[0], ANY));
+    expect(IDEMIP_PATH_UNICAST, 0u, g_ll[0], g_far);
 }
 
 // Two links with a default router each are equal. The one of the source address takes the packet, and else the first.
@@ -282,11 +282,11 @@ void test_the_source_decides_between_two_equal_links(void)
 {
     add_router(0u, g_router[0], IDEMIP_ICMP6_PRF_MEDIUM);
     add_router(1u, g_router[1], IDEMIP_ICMP6_PRF_MEDIUM);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_far, NULL, ANY));
-    expect(IDEMIP_IP6_PATH_UNICAST, 0u, g_own[0], g_router[0]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, NULL, ANY));
+    expect(IDEMIP_PATH_UNICAST, 0u, g_own[0], g_router[0]);
     static const Addr6 other = G6(0x78u, 9u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(other, g_own[1], ANY));
-    expect(IDEMIP_IP6_PATH_UNICAST, 1u, g_own[1], g_router[1]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(other, g_own[1], ANY));
+    expect(IDEMIP_PATH_UNICAST, 1u, g_own[1], g_router[1]);
 }
 
 // sec 6.3.6 has the routers in turn while no one of them is known to be reachable. sec 5.2 looks in the Destination
@@ -295,11 +295,11 @@ void test_a_destination_keeps_its_router(void)
 {
     add_router(0u, g_router[0], IDEMIP_ICMP6_PRF_MEDIUM);
     add_router(0u, g_router[1], IDEMIP_ICMP6_PRF_MEDIUM);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_far, NULL, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, NULL, ANY));
     const Ip6Path first = g_path;
     for (unsigned turn = 0u; turn < 4u; turn++)
     {
-        TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_far, NULL, ANY));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, NULL, ANY));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(first.next_hop, g_path.next_hop, IDEMIP_IP6_ADDR_LEN);
         TEST_ASSERT_EQUAL_HEX8_ARRAY(first.src, g_path.src, IDEMIP_IP6_ADDR_LEN);
     }
@@ -312,17 +312,17 @@ void test_a_dead_router_gives_its_destinations_up(void)
     static const Addr6 router = LL6(0xB0u);
     nd(0u)->router_args = (Nd6RouterArgs){.addr = router, .lifetime_s = 1800u, .prf = IDEMIP_ICMP6_PRF_MEDIUM};
     Nd6.router_set(nd_mem[0]);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
-    expect(IDEMIP_IP6_PATH_UNICAST, 0u, g_own[0], router);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
+    expect(IDEMIP_PATH_UNICAST, 0u, g_own[0], router);
     TEST_ASSERT_TRUE(cached(0u, g_own[0], g_far));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ND6_NONE, nd(0u)->neighbor);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
 
     const uint8_t index = neighbor(0u, router, IDEMIP_ND6_REACHABLE, EMBED_TRUE);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
     TEST_ASSERT_TRUE(cached(0u, g_own[0], g_far));
     TEST_ASSERT_EQUAL_UINT8(index, nd(0u)->neighbor);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
     nd(0u)->neighbor_args.index = index;
     Nd6.neighbor_remove(nd_mem[0]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd(0u)->status);
@@ -339,11 +339,11 @@ void test_a_better_router_that_is_dead_gets_a_probe(void)
     nd(0u)->neighbor_args =
         (Nd6NeighborArgs){.addr = g_router[1], .state = IDEMIP_ND6_INCOMPLETE, .is_router = EMBED_TRUE};
     Nd6.neighbor_set(nd_mem[0]);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
-    expect(IDEMIP_IP6_PATH_UNICAST, 0u, g_own[0], g_router[0]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
+    expect(IDEMIP_PATH_UNICAST, 0u, g_own[0], g_router[0]);
     TEST_ASSERT_TRUE(g_path.probed);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router[1], g_path.probe, IDEMIP_IP6_ADDR_LEN);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
     TEST_ASSERT_FALSE_MESSAGE(g_path.probed, "one probe, and the cache has the path after it");
 }
 
@@ -356,25 +356,24 @@ void test_a_link_local_destination_is_on_one_link(void)
     static const Addr6 peer = LL6(9u);
     static const Addr6 group = MC6(2u, 5u);
     static const Addr6 wide = MC6(0x0Eu, 5u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(peer, NULL, ANY));
-    expect(IDEMIP_IP6_PATH_UNICAST, 0u, g_ll[0], peer);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(peer, NULL, 1u));
-    expect(IDEMIP_IP6_PATH_UNICAST, 1u, g_ll[1], peer);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(group, g_ll[1], ANY));
-    expect(IDEMIP_IP6_PATH_GROUP, 1u, g_ll[1], group);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(peer, NULL, ANY));
+    expect(IDEMIP_PATH_UNICAST, 0u, g_ll[0], peer);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(peer, NULL, 1u));
+    expect(IDEMIP_PATH_UNICAST, 1u, g_ll[1], peer);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(group, g_ll[1], ANY));
+    expect(IDEMIP_PATH_GROUP, 1u, g_ll[1], group);
     TEST_ASSERT_EQUAL_UINT8(1u, g_path.hop_limit);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(wide, NULL, 1u));
-    expect(IDEMIP_IP6_PATH_GROUP, 1u, g_own[1], wide);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(wide, g_own[1], ANY));
-    expect(IDEMIP_IP6_PATH_GROUP, 1u, g_own[1], wide);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IP6_PATH_ERR_SOURCE, ask(peer, g_ll[1], 0u), "the source is of another link");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(wide, NULL, 1u));
+    expect(IDEMIP_PATH_GROUP, 1u, g_own[1], wide);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(wide, g_own[1], ANY));
+    expect(IDEMIP_PATH_GROUP, 1u, g_own[1], wide);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_PATH_ERR_SOURCE, ask(peer, g_ll[1], 0u), "the source is of another link");
     set_flags(0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LINK_UP);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(peer, NULL, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(peer, NULL, ANY));
     TEST_ASSERT_EQUAL_UINT8(1u, g_path.netif);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IP6_PATH_ERR_NO_ROUTE, ask(peer, g_ll[0], ANY),
-                                  "the link of the source is down");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_PATH_ERR_NO_ROUTE, ask(peer, g_ll[0], ANY), "the link of the source is down");
     set_flags(1u, (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK, 0u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NO_ROUTE, ask(group, NULL, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NO_ROUTE, ask(group, NULL, ANY));
 }
 
 // RFC 8200 sec 5: "IPv6 requires that every link in the Internet have an MTU of 1280 octets or greater." The MTU is the
@@ -384,16 +383,16 @@ void test_the_mtu_is_the_lowest_one(void)
     static const Addr6 peer = G6(0u, 9u);
     nd(0u)->params_args = (Nd6ParamsArgs){.link_mtu = 1400u, .cur_hop_limit = 33u};
     Nd6.params_set(nd_mem[0]);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(peer, NULL, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(peer, NULL, ANY));
     TEST_ASSERT_EQUAL_UINT16(1400u, g_path.mtu);
     TEST_ASSERT_EQUAL_UINT8(33u, g_path.hop_limit);
     IDEMIP_NETIF_IO(netif_mem)->if_args = (NetifIfArgs){.mtu = 1360u, .index = 0u};
     Netif.set_mtu(netif_mem);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(peer, NULL, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(peer, NULL, ANY));
     TEST_ASSERT_EQUAL_UINT16(1360u, g_path.mtu);
 
     add_router(0u, g_router[0], IDEMIP_ICMP6_PRF_MEDIUM);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
     TEST_ASSERT_EQUAL_UINT16(1360u, g_path.mtu);
     static const uint16_t reported[2] = {1300u, 1480u};
     for (unsigned i = 0u; i < 2u; i++)
@@ -401,14 +400,14 @@ void test_the_mtu_is_the_lowest_one(void)
         nd(0u)->dest_args =
             (Nd6DestArgs){.src = g_own[0], .dst = g_far, .pmtu = reported[i], .neighbor = IDEMIP_ND6_NONE};
         Nd6.dest_set(nd_mem[0]);
-        TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
         TEST_ASSERT_EQUAL_UINT16((i == 0u) ? 1300u : 1360u, g_path.mtu);
     }
     IDEMIP_NETIF_IO(netif_mem)->if_args.index = 0u;
     Netif.unbind(netif_mem);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NO_ROUTE, ask(peer, NULL, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NO_ROUTE, ask(peer, NULL, ANY));
     bind_if(0u, 1279u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NO_ROUTE, ask(peer, NULL, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NO_ROUTE, ask(peer, NULL, ANY));
 }
 
 // An interface with no Neighbor Discovery has no neighbor and no router. A group needs neither.
@@ -418,13 +417,13 @@ void test_an_interface_without_neighbor_discovery_has_groups_alone(void)
     static const Addr6 group = MC6(2u, 5u);
     uint8_t *const held = nd_mem[0];
     nd_mem[0] = NULL;
-    const IdemIpIp6PathError unicast = ask(peer, NULL, ANY);
-    const IdemIpIp6PathError link_local = ask(g_router[0], NULL, 0u);
-    const IdemIpIp6PathError to_group = ask(group, NULL, 0u);
+    const IdemIpPathError unicast = ask(peer, NULL, ANY);
+    const IdemIpPathError link_local = ask(g_router[0], NULL, 0u);
+    const IdemIpPathError to_group = ask(group, NULL, 0u);
     nd_mem[0] = held;
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NO_ROUTE, unicast);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NO_ROUTE, link_local);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, to_group);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NO_ROUTE, unicast);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NO_ROUTE, link_local);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, to_group);
     TEST_ASSERT_EQUAL_UINT16(1500u, g_path.mtu);
 }
 
@@ -438,27 +437,27 @@ void test_the_source_is_an_assigned_address_of_the_interface(void)
     static const Addr6 fresh = G6(0u, 8u);
     drop_addr(0u, g_own[0]);
     add_addr(0u, fresh, IDEMIP_NETIF_ADDR6_TENTATIVE);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_SOURCE, ask(peer, fresh, ANY));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(peer, NULL, ANY));
-    expect(IDEMIP_IP6_PATH_UNICAST, 0u, g_ll[0], peer);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_SOURCE, ask(peer, fresh, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(peer, NULL, ANY));
+    expect(IDEMIP_PATH_UNICAST, 0u, g_ll[0], peer);
     drop_addr(0u, fresh);
     add_addr(0u, fresh, IDEMIP_NETIF_ADDR6_DUPLICATE);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_SOURCE, ask(peer, fresh, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_SOURCE, ask(peer, fresh, ANY));
     drop_addr(0u, fresh);
     add_addr(0u, g_own[0], IDEMIP_NETIF_ADDR6_DEPRECATED);
     add_addr(0u, fresh, IDEMIP_NETIF_ADDR6_PREFERRED);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(peer, NULL, ANY));
-    expect(IDEMIP_IP6_PATH_UNICAST, 0u, fresh, peer);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(peer, g_own[0], ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(peer, NULL, ANY));
+    expect(IDEMIP_PATH_UNICAST, 0u, fresh, peer);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(peer, g_own[0], ANY));
 #if IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD
     drop_addr(0u, fresh);
     drop_addr(0u, g_own[0]);
     add_addr(0u, fresh, IDEMIP_NETIF_ADDR6_OPTIMISTIC);
     add_addr(0u, g_own[0], IDEMIP_NETIF_ADDR6_PREFERRED);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(peer, NULL, ANY));
-    expect(IDEMIP_IP6_PATH_UNICAST, 0u, g_own[0], peer);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(peer, NULL, ANY));
+    expect(IDEMIP_PATH_UNICAST, 0u, g_own[0], peer);
 #endif
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_SOURCE, ask(peer, g_far, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_SOURCE, ask(peer, g_far, ANY));
 }
 
 // RFC 4291 sec 2.5.2 has the unspecified address as the source of a host that learns its own. RFC 3590 sec 3 sends an
@@ -466,23 +465,23 @@ void test_the_source_is_an_assigned_address_of_the_interface(void)
 void test_the_unspecified_source_goes_to_a_group_alone(void)
 {
     static const Addr6 group = MC6(2u, 0x16u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(group, g_none, 1u));
-    expect(IDEMIP_IP6_PATH_GROUP, 1u, g_none, group);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_SOURCE, ask(g_router[0], g_none, 1u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(group, g_none, 1u));
+    expect(IDEMIP_PATH_GROUP, 1u, g_none, group);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_SOURCE, ask(g_router[0], g_none, 1u));
     static const Addr6 peer = G6(0u, 9u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_SOURCE, ask(peer, g_none, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_SOURCE, ask(peer, g_none, ANY));
     drop_addr(1u, g_ll[1]);
     drop_addr(1u, g_own[1]);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_SOURCE, ask(group, NULL, 1u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_SOURCE, ask(group, NULL, 1u));
 }
 
 // RFC 4007 sec 9 has no router forward a packet whose source is link-local to another link, so it does not go out.
 void test_a_link_local_source_stays_before_the_router(void)
 {
     add_router(0u, g_router[0], IDEMIP_ICMP6_PRF_MEDIUM);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_SOURCE, ask(g_far, g_ll[0], ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_SOURCE, ask(g_far, g_ll[0], ANY));
     drop_addr(0u, g_own[0]);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_SOURCE, ask(g_far, NULL, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_SOURCE, ask(g_far, NULL, 0u));
 }
 
 // RFC 8028 sec 3.2 and sec 3.3, and RFC 6724 sec 5 rule 5.5: the source and the router are of one prefix, so a packet
@@ -508,11 +507,11 @@ void test_the_source_and_the_router_are_a_pair(void)
     }
     for (unsigned i = 0u; i < 2u; i++)
     {
-        TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_far, prefix[i], ANY));
-        expect(IDEMIP_IP6_PATH_UNICAST, 0u, prefix[i], g_router[i]);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, prefix[i], ANY));
+        expect(IDEMIP_PATH_UNICAST, 0u, prefix[i], g_router[i]);
     }
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(g_far, NULL, ANY));
-    expect(IDEMIP_IP6_PATH_UNICAST, 0u, second, g_router[1]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, NULL, ANY));
+    expect(IDEMIP_PATH_UNICAST, 0u, second, g_router[1]);
 #else
     TEST_IGNORE_MESSAGE("the build keeps no prefix of a router");
 #endif
@@ -529,7 +528,7 @@ void test_a_choice_keeps_the_policy_table(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select->status);
     for (unsigned i = 0u; i < 2u * IDEMIP_IP6_SELECT_SOURCES; i++)
     {
-        TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_PATH_ERR_NONE, ask(peer, NULL, ANY));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(peer, NULL, ANY));
     }
     select->query_args = (Ip6SelectQueryArgs){.addr = peer};
     Ip6Select.policy_lookup(select_mem);

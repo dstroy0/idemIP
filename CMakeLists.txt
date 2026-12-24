@@ -257,6 +257,7 @@ feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_IPV4
     src/ip/ip4_forward.c
     src/ip/ip4_frag.c
     src/ip/ip4_ident.c
+    src/ip/ip4_path.c
     src/ip/ip4_reass.c
     src/ip/ip4_route.c
     src/ip/ip4_source_route.c

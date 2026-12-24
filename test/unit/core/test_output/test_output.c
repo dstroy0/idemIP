@@ -771,6 +771,21 @@ void test_a_broadcast_and_a_group_need_no_resolution(void)
     TEST_ASSERT_EQUAL_UINT32(2u, if_ctr(1u, IDEMIP_STAT_IF_OUT_MULTICAST_PKTS));
 }
 
+// An interface that is gone takes the datagrams that wait for it along, and it sends no ARP packet.
+void test_an_unbound_interface_ends_what_waits_for_it(void)
+{
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 40u));
+    IDEMIP_NETIF_IO(netif_mem)->if_args.index = 0u;
+    Netif.unbind(netif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
+    TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+    io()->arp_args = (OutputArpArgs){.tpa = PEER0, .netif = 0u};
+    Output.arp(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+}
+
 // RFC 1122 sec 3.2.1.3 (g) and (a): a datagram to an address of this host never gets to a link.
 void test_a_datagram_to_this_host_stays_in_it(void)
 {

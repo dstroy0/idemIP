@@ -23,9 +23,9 @@
 
 EMBED_BEGIN_DECLS
 
-EMBED_STATIC_ASSERT(IDEMIP_NETIF_COUNT < IDEMIP_IP6_PATH_NETIF_ANY, "IDEMIP_IP6_PATH_NETIF_ANY names no interface");
+EMBED_STATIC_ASSERT(IDEMIP_NETIF_COUNT < IDEMIP_PATH_NETIF_ANY, "IDEMIP_PATH_NETIF_ANY names no interface");
 
-#define PATH6_ANY ((uint8_t)IDEMIP_IP6_PATH_NETIF_ANY)
+#define PATH6_ANY ((uint8_t)IDEMIP_PATH_NETIF_ANY)
 
 // How good the next hop of an interface is, the best one last. A neighbor needs no router, and RFC 4191 sec 3.2 has the
 // longest prefix that matches before a default route.
@@ -264,35 +264,35 @@ static embed_bool path6_source(const Ip6PathArgs *args, uint8_t netif, const uin
 // --- the choice ----------------------------------------------------------------
 
 // A packet to this host itself, which the loopback interface has.
-static IdemIpIp6PathError path6_host(const Ip6PathArgs *args, IdemIpIp6Type type, Ip6Path *path)
+static IdemIpPathError path6_host(const Ip6PathArgs *args, IdemIpIp6Type type, Ip6Path *path)
 {
     const uint8_t *const usual = (type == IDEMIP_IP6_TYPE_MULTICAST) ? g_path6_loopback : args->dst;
     const uint8_t *const src = (args->src != NULL) ? args->src : usual;
     if (!idemip_bytes_eq(src, g_path6_loopback, IDEMIP_IP6_ADDR_LEN) && path6_owner(args, src, PATH6_ANY) == PATH6_ANY)
     {
-        return IDEMIP_IP6_PATH_ERR_SOURCE;
+        return IDEMIP_PATH_ERR_SOURCE;
     }
     if (args->loopif == NULL)
     {
-        return IDEMIP_IP6_PATH_ERR_NO_ROUTE;
+        return IDEMIP_PATH_ERR_NO_ROUTE;
     }
     IDEMIP_LOOPIF_IO(args->loopif)->match_args.addr6 = args->dst;
     Loopif.owns6(args->loopif);
     path->mtu = IDEMIP_LOOPIF_IO(args->loopif)->mtu;
     if (path->mtu < IDEMIP_IPV6_MIN_MTU)
     {
-        return IDEMIP_IP6_PATH_ERR_NO_ROUTE;
+        return IDEMIP_PATH_ERR_NO_ROUTE;
     }
-    path->cast = IDEMIP_IP6_PATH_HOST;
+    path->cast = IDEMIP_PATH_HOST;
     path->hop_limit = (uint8_t)IDEMIP_IP_DEFAULT_TTL;
     path6_copy(path->src, src);
     path6_copy(path->next_hop, args->dst);
-    return IDEMIP_IP6_PATH_ERR_NONE;
+    return IDEMIP_PATH_ERR_NONE;
 }
 
 // The way of the packet, and the source address where the caller has none.
-static IdemIpIp6PathError path6_choose_way(const Ip6PathArgs *args, uint8_t on, uint8_t home, embed_bool by_form,
-                                           Path6Way *way, Ip6Path *path)
+static IdemIpPathError path6_choose_way(const Ip6PathArgs *args, uint8_t on, uint8_t home, embed_bool by_form,
+                                        Path6Way *way, Ip6Path *path)
 {
     if (by_form)
     {
@@ -304,10 +304,10 @@ static IdemIpIp6PathError path6_choose_way(const Ip6PathArgs *args, uint8_t on, 
         path6_find(args, on, args->src, home, way);
     }
     const embed_bool dumb =
-        (embed_bool)(way->netif != PATH6_ANY && path->cast == IDEMIP_IP6_PATH_UNICAST && args->nd6[way->netif] == NULL);
+        (embed_bool)(way->netif != PATH6_ANY && path->cast == IDEMIP_PATH_UNICAST && args->nd6[way->netif] == NULL);
     if (way->netif == PATH6_ANY || dumb)
     {
-        return IDEMIP_IP6_PATH_ERR_NO_ROUTE;
+        return IDEMIP_PATH_ERR_NO_ROUTE;
     }
     const embed_bool routed = (embed_bool)(way->rank != PATH6_ON_LINK);
     if (args->src != NULL)
@@ -316,7 +316,7 @@ static IdemIpIp6PathError path6_choose_way(const Ip6PathArgs *args, uint8_t on, 
     }
     else if (!path6_source(args, way->netif, routed ? way->next_hop : NULL, path))
     {
-        return IDEMIP_IP6_PATH_ERR_SOURCE;
+        return IDEMIP_PATH_ERR_SOURCE;
     }
     else if (routed)
     {
@@ -326,21 +326,21 @@ static IdemIpIp6PathError path6_choose_way(const Ip6PathArgs *args, uint8_t on, 
     }
     // RFC 4007 sec 9: a router discards a packet that would "leave the zone of the source address", so this one goes to
     // none.
-    return (routed && idemip_ip6_addr_type(path->src) == IDEMIP_IP6_TYPE_LINK_LOCAL) ? IDEMIP_IP6_PATH_ERR_SOURCE
-                                                                                     : IDEMIP_IP6_PATH_ERR_NONE;
+    return (routed && idemip_ip6_addr_type(path->src) == IDEMIP_IP6_TYPE_LINK_LOCAL) ? IDEMIP_PATH_ERR_SOURCE
+                                                                                     : IDEMIP_PATH_ERR_NONE;
 }
 
-IdemIpIp6PathError idemip_ip6_path_choose(const Ip6PathArgs *args, Ip6Path *path)
+IdemIpPathError idemip_ip6_path_choose(const Ip6PathArgs *args, Ip6Path *path)
 {
     if (args == NULL || path == NULL)
     {
-        return IDEMIP_IP6_PATH_ERR_ARGS;
+        return IDEMIP_PATH_ERR_ARGS;
     }
     *path = (Ip6Path){.netif = PATH6_ANY};
     if (args->netif == NULL || args->select == NULL || args->nd6 == NULL || args->dst == NULL ||
         (args->on != PATH6_ANY && args->on >= IDEMIP_NETIF_COUNT))
     {
-        return IDEMIP_IP6_PATH_ERR_ARGS;
+        return IDEMIP_PATH_ERR_ARGS;
     }
     const IdemIpIp6Type type = idemip_ip6_addr_type(args->dst);
     const embed_bool group = (embed_bool)(type == IDEMIP_IP6_TYPE_MULTICAST);
@@ -350,7 +350,7 @@ IdemIpIp6PathError idemip_ip6_path_choose(const Ip6PathArgs *args, Ip6Path *path
     // 0 as reserved. RFC 6890 sec 2.2.3 has the IPv4-mapped block as no destination.
     if (type == IDEMIP_IP6_TYPE_UNSPECIFIED || type == IDEMIP_IP6_TYPE_V4_MAPPED || scope == IDEMIP_IP6_SCOPE_RESERVED)
     {
-        return IDEMIP_IP6_PATH_ERR_DESTINATION;
+        return IDEMIP_PATH_ERR_DESTINATION;
     }
     if (type == IDEMIP_IP6_TYPE_LOOPBACK || scope == IDEMIP_IP6_SCOPE_INTERFACE_LOCAL ||
         path6_owner(args, args->dst, link_local ? args->on : PATH6_ANY) != PATH6_ANY)
@@ -358,7 +358,7 @@ IdemIpIp6PathError idemip_ip6_path_choose(const Ip6PathArgs *args, Ip6Path *path
         return path6_host(args, type, path);
     }
 
-    path->cast = group ? IDEMIP_IP6_PATH_GROUP : IDEMIP_IP6_PATH_UNICAST;
+    path->cast = group ? IDEMIP_PATH_GROUP : IDEMIP_PATH_UNICAST;
     uint8_t on = args->on;
     uint8_t home = PATH6_ANY;
     if (args->src != NULL && !idemip_bytes_zero(args->src, IDEMIP_IP6_ADDR_LEN))
@@ -367,19 +367,19 @@ IdemIpIp6PathError idemip_ip6_path_choose(const Ip6PathArgs *args, Ip6Path *path
         home = path6_owner(args, args->src, zoned ? on : PATH6_ANY);
         if (home == PATH6_ANY)
         {
-            return IDEMIP_IP6_PATH_ERR_SOURCE;
+            return IDEMIP_PATH_ERR_SOURCE;
         }
         // RFC 4007 sec 6: the zone of a link-local source is the link that has it.
         on = zoned ? home : on;
     }
     else if (args->src != NULL && !group)
     {
-        return IDEMIP_IP6_PATH_ERR_SOURCE;
+        return IDEMIP_PATH_ERR_SOURCE;
     }
 
     Path6Way way;
-    const IdemIpIp6PathError error = path6_choose_way(args, on, home, (embed_bool)(group || link_local), &way, path);
-    if (error != IDEMIP_IP6_PATH_ERR_NONE)
+    const IdemIpPathError error = path6_choose_way(args, on, home, (embed_bool)(group || link_local), &way, path);
+    if (error != IDEMIP_PATH_ERR_NONE)
     {
         return error;
     }
@@ -395,7 +395,7 @@ IdemIpIp6PathError idemip_ip6_path_choose(const Ip6PathArgs *args, Ip6Path *path
     path->probed = way.probed;
     path6_copy(path->next_hop, way.next_hop);
     path6_copy(path->probe, way.probe);
-    return IDEMIP_IP6_PATH_ERR_NONE;
+    return IDEMIP_PATH_ERR_NONE;
 }
 
 EMBED_END_DECLS

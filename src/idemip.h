@@ -242,6 +242,7 @@
 #include "src/ip/ip4_forward_options.h" // RFC 1812 sec 5.3.13
 #include "src/ip/ip4_frag.h"            // RFC 791 sec 3.2 fragmentation
 #include "src/ip/ip4_ident.h"           // RFC 6864 Identification
+#include "src/ip/ip4_path.h"            // RFC 1122 sec 3.3.1 and sec 3.3.4.3
 #include "src/ip/ip4_reass.h"           // RFC 791 sec 3.2, RFC 815 reassembly
 #include "src/ip/ip4_route.h"           // RFC 1122 sec 3.3.1
 #include "src/ip/ipv4.h"                // RFC 791 sec 3.1 internet header

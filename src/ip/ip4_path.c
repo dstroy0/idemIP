@@ -1,0 +1,291 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+
+/**
+ * @file ip4_path.c
+ * @brief The path of one IPv4 datagram from this host, over the tables that the caller names.
+ */
+
+#include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
+
+#include "src/ip/ip4_path.h"
+
+#if IDEMIP_ENABLE_IPV4
+
+#include "src/ip/ip4_addr.h"
+#include "src/ip/ip4_route.h"
+#include "src/netif/loopif.h"
+#include "src/netif/netif.h"
+
+EMBED_BEGIN_DECLS
+
+EMBED_STATIC_ASSERT(IDEMIP_NETIF_COUNT < IDEMIP_PATH_NETIF_ANY, "IDEMIP_PATH_NETIF_ANY names no interface");
+
+// RFC 3927 sec 2.1: 169.254/16, and sec 2.6.2 has 169.254.255.255 as its broadcast address.
+#define PATH4_LINK_LOCAL 0xA9FE0000u
+#define PATH4_LINK_LOCAL_MASK 0xFFFF0000u
+#define PATH4_LINK_LOCAL_BROADCAST 0xA9FEFFFFu
+#define PATH4_LOOPBACK 0x7F000000u
+#define PATH4_LOOPBACK_MASK 0xFF000000u
+
+// The interface that has the address, or IDEMIP_PATH_NETIF_ANY.
+uint8_t idemip_ip4_path_owner(uint8_t *netif, uint32_t addr)
+{
+    IDEMIP_NETIF_IO(netif)->route_args.dst = addr;
+    Netif.find4(netif);
+    return (IDEMIP_NETIF_IO(netif)->status == IDEMIP_OK) ? IDEMIP_NETIF_IO(netif)->index
+                                                         : (uint8_t)IDEMIP_PATH_NETIF_ANY;
+}
+
+static const NetifIo *path4_netif(const Ip4PathArgs *ask, uint8_t index)
+{
+    uint8_t *const netif = ask->netif;
+    IDEMIP_NETIF_IO(netif)->if_args.index = index;
+    Netif.get(netif);
+    return IDEMIP_NETIF_IO(netif);
+}
+
+// A link that a datagram can go out on. The record of the loopback interface is none (RFC 1122 sec 3.2.1.3 (g)).
+static embed_bool path4_usable(const NetifIo *nf)
+{
+    const uint16_t up = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
+    return (embed_bool)(nf->status == IDEMIP_OK && (nf->flags & (up | (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK)) == up);
+}
+
+static embed_bool path4_link_local(uint32_t addr)
+{
+    return (embed_bool)((addr & PATH4_LINK_LOCAL_MASK) == PATH4_LINK_LOCAL);
+}
+
+// What one pass over the interfaces finds for a destination.
+typedef struct
+{
+    uint32_t mask;       // the address mask of connected
+    uint8_t connected;   // the interface on the network of the destination
+    uint8_t first;       // the one for a datagram that needs no network: a group, or the limited broadcast
+    uint8_t gated;       // the one with a gateway of its own, or with nothing but the link to send on
+    embed_bool directed; // the destination is the broadcast address of connected
+} Path4Scan;
+
+// RFC 1122 sec 3.3.1.1: the destination is on a connected network where it agrees with the address of the interface in
+// each bit of the mask. The longest mask decides between two, and the interface of the source between two that are
+// equal.
+static void path4_scan(const Ip4PathArgs *ask, uint8_t home, Path4Scan *scan)
+{
+    uint8_t *const ip4_addr = ask->ip4_addr;
+    *scan = (Path4Scan){.connected = (uint8_t)IDEMIP_PATH_NETIF_ANY,
+                        .first = (uint8_t)IDEMIP_PATH_NETIF_ANY,
+                        .gated = (uint8_t)IDEMIP_PATH_NETIF_ANY};
+    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
+    {
+        const NetifIo *const nf = path4_netif(ask, i);
+        if ((ask->on != IDEMIP_PATH_NETIF_ANY && ask->on != i) || !path4_usable(nf))
+        {
+            continue;
+        }
+        const embed_bool at_home = (embed_bool)(i == home);
+        if (scan->first == IDEMIP_PATH_NETIF_ANY || at_home)
+        {
+            scan->first = i;
+        }
+        if (nf->addr == 0u)
+        {
+            continue;
+        }
+        // RFC 3927 sec 2.6.2 has a host with a link-local address alone ask the link for each destination.
+        if ((nf->gw != 0u || path4_link_local(nf->addr)) && (scan->gated == IDEMIP_PATH_NETIF_ANY || at_home))
+        {
+            scan->gated = i;
+        }
+        Ip4AddrIo *const match = IDEMIP_IP4_ADDR_IO(ip4_addr);
+        match->match_args = (Ip4AddrMatchArgs){.addr = ask->dst, .net = nf->addr, .mask = nf->mask};
+        Ip4Addr.match(ip4_addr);
+        if (match->on_subnet &&
+            (scan->connected == IDEMIP_PATH_NETIF_ANY || nf->mask > scan->mask || (nf->mask == scan->mask && at_home)))
+        {
+            scan->connected = i;
+            scan->mask = nf->mask;
+            scan->directed = match->is_broadcast;
+        }
+    }
+}
+
+// The routing table, with the state of each interface and its default gateway in it. The gateway is a row behind each
+// other one, so a Redirect, a path MTU and the detection of a dead gateway hold for it too.
+Ip4RouteIo *idemip_ip4_path_table(const Ip4PathArgs *ask)
+{
+    uint8_t *const table = ask->ip4_route;
+    Ip4RouteIo *const route = IDEMIP_IP4_ROUTE_IO(table);
+    route->now_ms = ask->now_ms;
+    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
+    {
+        const NetifIo *const nf = path4_netif(ask, i);
+        const embed_bool up = path4_usable(nf);
+        route->link_args = (Ip4RouteLinkArgs){.netif = i, .up = up};
+        Ip4Route.set_link(table);
+        if (up)
+        {
+            route->gateway_args = (Ip4RouteGatewayArgs){.gw = (nf->addr != 0u) ? nf->gw : 0u, .netif = i};
+            Ip4Route.set_gateway(table);
+        }
+    }
+    return route;
+}
+
+// RFC 1122 sec 3.3.1.2: the gateway of a destination, with the path MTU of RFC 1191. sec 3.3.4.2 has the source address
+// in the choice, which home is the interface of.
+static void path4_gateway(const Ip4PathArgs *ask, uint8_t home, const Path4Scan *scan, Ip4Path *path)
+{
+    uint8_t *const table = ask->ip4_route;
+    if (table != NULL)
+    {
+        Ip4RouteIo *const route = idemip_ip4_path_table(ask);
+        route->lookup_args = (Ip4RouteLookupArgs){.dst = ask->dst, .tos = ask->tos, .netif = home};
+        if (home != IDEMIP_PATH_NETIF_ANY)
+        {
+            route->lookup_args.scope = IDEMIP_IP4_ROUTE_SCOPE_PREFER;
+        }
+        if (ask->on != IDEMIP_PATH_NETIF_ANY)
+        {
+            route->lookup_args.netif = ask->on;
+            route->lookup_args.scope = IDEMIP_IP4_ROUTE_SCOPE_ONLY;
+        }
+        Ip4Route.lookup(table);
+        if (route->status == IDEMIP_OK && route->netif < IDEMIP_NETIF_COUNT)
+        {
+            path->netif = route->netif;
+            path->next_hop = route->next_hop;
+            path->mtu = route->pmtu;
+            path->probe = route->probe;
+            path->probe_netif = route->probe_netif;
+            path->routed = EMBED_TRUE;
+            return;
+        }
+    }
+    path->netif = scan->gated;
+    path->next_hop = 0u;
+}
+
+// The interface and the next hop of a destination that is not this host.
+static void path4_link_path(const Ip4PathArgs *ask, uint8_t home, Ip4Path *path)
+{
+    Path4Scan scan;
+    path4_scan(ask, home, &scan);
+    path->next_hop = ask->dst;
+    if (path->cast != IDEMIP_PATH_UNICAST)
+    {
+        path->netif = scan.first;
+        return;
+    }
+    if (scan.connected != IDEMIP_PATH_NETIF_ANY)
+    {
+        path->netif = scan.connected;
+        path->cast = scan.directed ? IDEMIP_PATH_BROADCAST : IDEMIP_PATH_UNICAST;
+        return;
+    }
+    // RFC 3927 sec 2.6.2: "The host MUST NOT send a packet with an IPv4 Link-Local destination address to any router
+    // for forwarding." A link-local source is one of one link, so its datagram stays there too.
+    if (path4_link_local(ask->dst) || path4_link_local(ask->src))
+    {
+        path->netif = scan.first;
+        return;
+    }
+    path4_gateway(ask, home, &scan, path);
+}
+
+IdemIpPathError idemip_ip4_path_choose(const Ip4PathArgs *ask, Ip4Path *path)
+{
+    if (ask == NULL || path == NULL)
+    {
+        return IDEMIP_PATH_ERR_ARGS;
+    }
+    *path = (Ip4Path){.src = ask->src, .next_hop = ask->dst, .netif = (uint8_t)IDEMIP_PATH_NETIF_ANY};
+    if (ask->netif == NULL || ask->ip4_addr == NULL ||
+        (ask->on != IDEMIP_PATH_NETIF_ANY && ask->on >= IDEMIP_NETIF_COUNT))
+    {
+        return IDEMIP_PATH_ERR_ARGS;
+    }
+    Ip4AddrIo *const kind = IDEMIP_IP4_ADDR_IO(ask->ip4_addr);
+    kind->classify_args.addr = ask->dst;
+    Ip4Addr.classify(ask->ip4_addr);
+    if (kind->type == IDEMIP_IP4_TYPE_UNSPECIFIED || kind->type == IDEMIP_IP4_TYPE_THIS_NETWORK ||
+        kind->type == IDEMIP_IP4_TYPE_RESERVED)
+    {
+        return IDEMIP_PATH_ERR_DESTINATION;
+    }
+    const uint8_t home =
+        (ask->src == 0u) ? (uint8_t)IDEMIP_PATH_NETIF_ANY : idemip_ip4_path_owner(ask->netif, ask->src);
+    const embed_bool foreign = (embed_bool)(ask->src != 0u && home == IDEMIP_PATH_NETIF_ANY);
+    if (kind->type == IDEMIP_IP4_TYPE_LOOPBACK || idemip_ip4_path_owner(ask->netif, ask->dst) != IDEMIP_PATH_NETIF_ANY)
+    {
+        path->cast = IDEMIP_PATH_HOST;
+        path->src = (ask->src == 0u) ? ask->dst : ask->src;
+        if (ask->loopif == NULL)
+        {
+            return IDEMIP_PATH_ERR_NO_ROUTE;
+        }
+        Loopif.owns4(ask->loopif);
+        path->mtu = IDEMIP_LOOPIF_IO(ask->loopif)->mtu;
+        if (path->mtu == 0u)
+        {
+            return IDEMIP_PATH_ERR_NO_ROUTE;
+        }
+        // RFC 1122 sec 3.2.1.3 (g) keeps a loopback address inside a host, and this datagram stays there.
+        return (foreign && (ask->src & PATH4_LOOPBACK_MASK) != PATH4_LOOPBACK) ? IDEMIP_PATH_ERR_SOURCE
+                                                                               : IDEMIP_PATH_ERR_NONE;
+    }
+    // RFC 1122 sec 3.2.1.3: "When a host sends any datagram, the IP source address MUST be one of its own IP addresses
+    // (but not a broadcast or multicast address)."
+    if (foreign)
+    {
+        return IDEMIP_PATH_ERR_SOURCE;
+    }
+    if (kind->type == IDEMIP_IP4_TYPE_MULTICAST)
+    {
+        path->cast = IDEMIP_PATH_GROUP;
+    }
+    else if (kind->type == IDEMIP_IP4_TYPE_BROADCAST || ask->dst == PATH4_LINK_LOCAL_BROADCAST)
+    {
+        path->cast = IDEMIP_PATH_BROADCAST;
+    }
+    else
+    {
+        path->cast = IDEMIP_PATH_UNICAST;
+    }
+    path4_link_path(ask, home, path);
+    if (path->netif == IDEMIP_PATH_NETIF_ANY)
+    {
+        return IDEMIP_PATH_ERR_NO_ROUTE;
+    }
+
+    const NetifIo *const nf = path4_netif(ask, path->netif);
+    if (path->src == 0u)
+    {
+        path->src = nf->addr;
+    }
+    // RFC 1122 sec 3.2.1.3 (a) has { 0, 0 } for a host that learns its address, and RFC 9776 sec 4.2.14 for a Report.
+    if (path->src == 0u && kind->type != IDEMIP_IP4_TYPE_BROADCAST &&
+        !(ask->unnumbered && path->cast == IDEMIP_PATH_GROUP))
+    {
+        return IDEMIP_PATH_ERR_SOURCE;
+    }
+    if (path->next_hop == 0u)
+    {
+        path->next_hop = nf->gw;
+    }
+    // RFC 3927 sec 2.6.2 has the same rule for a source: the sender asks the link for the destination itself.
+    if (path4_link_local(path->src))
+    {
+        path->next_hop = ask->dst;
+        path->probe = 0u;
+    }
+    if (path->mtu == 0u || path->mtu > nf->mtu)
+    {
+        path->mtu = nf->mtu;
+    }
+    return IDEMIP_PATH_ERR_NONE;
+}
+
+EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV4

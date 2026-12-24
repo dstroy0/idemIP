@@ -345,9 +345,9 @@ dl.io dd { margin:2px 0 0; color:var(--muted); font-size:.9rem; }
 <!-- docsgen:stats -->
 <div class="stat"><b>58,508</b><span>bytes of .bss</span><em>IDEMIP_TOTAL_BORROW, at the counts in idemip_config.h</em></div>
 <div class="stat"><b>0</b><span>heap allocations</span><em>there is no <code>&lt;stdlib.h&gt;</code> anywhere in <code>src/</code></em></div>
-<div class="stat"><b>87</b><span>translation units</span><em>101 headers, 87,494 lines</em></div>
-<div class="stat"><b>108,064</b><span>lines of test</span><em>against 87,494 lines of library</em></div>
-<div class="stat"><b>88</b><span>CTest suites</span><em>4,226 cases</em></div>
+<div class="stat"><b>88</b><span>translation units</span><em>103 headers, 87,689 lines</em></div>
+<div class="stat"><b>108,198</b><span>lines of test</span><em>against 87,689 lines of library</em></div>
+<div class="stat"><b>89</b><span>CTest suites</span><em>4,230 cases</em></div>
 <div class="stat"><b>211</b><span>RFCs vendored</span><em>the text every rule is written against</em></div>
 <!-- /docsgen:stats -->
   </div>
@@ -827,6 +827,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <article class="card plain"><header><b>ip4_forward_options.h</b><span class="hdr">src/ip/ip4_forward_options.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc1812.txt">RFC 1812</a></footer></article>
 <article class="card"><header><b>Ip4Frag</b><span class="hdr">src/ip/ip4_frag.h</span></header><div class="entries"><code>clear</code><code>begin</code><code>next</code></div><div class="borrow"><code>IDEMIP_IP4_FRAG_BORROW</code><span>128 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc791.txt">RFC 791</a></footer></article>
 <article class="card"><header><b>Ip4Ident</b><span class="hdr">src/ip/ip4_ident.h</span></header><div class="entries"><code>clear</code><code>take</code></div><div class="borrow"><code>IDEMIP_IP4_IDENT_BORROW</code><span>312 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc6864.txt">RFC 6864</a></footer></article>
+<article class="card plain"><header><b>ip4_path.h</b><span class="hdr">src/ip/ip4_path.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc1122.txt">RFC 1122</a></footer></article>
 <article class="card"><header><b>Ip4Reass</b><span class="hdr">src/ip/ip4_reass.h</span></header><div class="entries"><code>clear</code><code>hold</code><code>reclaim</code><code>tick</code></div><div class="borrow"><code>IDEMIP_IP4_REASS_BORROW</code><span>560 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc791.txt">RFC 791</a><a class="rfc" href="learn/RFC/rfc815.txt">RFC 815</a></footer></article>
 <article class="card"><header><b>Ip4Route</b><span class="hdr">src/ip/ip4_route.h</span></header><div class="entries"><code>clear</code><code>add</code><code>remove</code><code>lookup</code><code>redirect</code><code>set_pmtu</code><code>tick</code><code>reverse_path</code><code>advise</code><code>set_link</code><code>set_gateway</code></div><div class="borrow"><code>IDEMIP_IP4_ROUTE_BORROW</code><span>272 bytes</span></div><footer><a class="rfc" href="learn/RFC/rfc1122.txt">RFC 1122</a></footer></article>
 <article class="card plain"><header><b>ipv4.h</b><span class="hdr">src/ip/ipv4.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc791.txt">RFC 791</a></footer></article>
@@ -1177,7 +1178,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/base/test_shuffle</code></td><td class="n">2</td><td><span class="cc any">any build</span></td></tr>
 <tr><td><code>test/unit/base/test_span</code></td><td class="n">5</td><td><span class="cc any">any build</span></td></tr>
 <tr><td><code>test/unit/core/test_dispatch</code></td><td class="n">252</td><td><span class="cc">IPV4</span><span class="cc">IPV6</span><span class="cc">TCP</span><span class="cc">UDP</span></td></tr>
-<tr><td><code>test/unit/core/test_output</code></td><td class="n">64</td><td><span class="cc">IPV4</span><span class="cc">IP_OUTPUT</span></td></tr>
+<tr><td><code>test/unit/core/test_output</code></td><td class="n">65</td><td><span class="cc">IPV4</span><span class="cc">IP_OUTPUT</span></td></tr>
 <tr><td><code>test/unit/core/test_stats</code></td><td class="n">54</td><td><span class="cc">ETHERNET</span></td></tr>
 <tr><td><code>test/unit/core/test_tick</code></td><td class="n">43</td><td><span class="cc">IPV4</span><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/core/test_timeouts</code></td><td class="n">52</td><td><span class="cc">ETHERNET</span></td></tr>
@@ -1206,6 +1207,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/ip/test_ip4_gateway</code></td><td class="n">11</td><td><span class="cc">IPV4</span><span class="cc">IP4_DEAD_GATEWAY</span></td></tr>
 <tr><td><code>test/unit/ip/test_ip4_ident</code></td><td class="n">12</td><td><span class="cc">IPV4</span><span class="cc">IP4_IDENT</span></td></tr>
 <tr><td><code>test/unit/ip/test_ip4_link</code></td><td class="n">6</td><td><span class="cc">IPV4</span></td></tr>
+<tr><td><code>test/unit/ip/test_ip4_path</code></td><td class="n">3</td><td><span class="cc">IPV4</span></td></tr>
 <tr><td><code>test/unit/ip/test_ip4_reass</code></td><td class="n">62</td><td><span class="cc">IPV4</span></td></tr>
 <tr><td><code>test/unit/ip/test_ip4_route</code></td><td class="n">77</td><td><span class="cc">IPV4</span></td></tr>
 <tr><td><code>test/unit/ip/test_ip4_source_route</code></td><td class="n">27</td><td><span class="cc">TCP</span><span class="cc">IPV4</span></td></tr>
@@ -1250,7 +1252,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/udp/test_udp_pcb</code></td><td class="n">66</td><td><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/udp/test_udp_reass</code></td><td class="n">13</td><td><span class="cc">UDP</span><span class="cc">UDP_OPTIONS</span></td></tr>
 <tr><td><code>test/unit/udp/test_udplite</code></td><td class="n">36</td><td><span class="cc">UDP</span><span class="cc">IPV4</span><span class="cc">IPV6</span></td></tr>
-<tr class="total"><td>88 suites</td><td class="n">4,226</td><td></td></tr>
+<tr class="total"><td>89 suites</td><td class="n">4,230</td><td></td></tr>
 </tbody></table>
 <!-- /docsgen:suites -->
 </section>

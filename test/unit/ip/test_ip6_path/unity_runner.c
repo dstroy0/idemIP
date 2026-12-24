@@ -103,13 +103,13 @@ int main(void)
   run_test(test_a_dead_router_gives_its_destinations_up, "test_a_dead_router_gives_its_destinations_up", 310);
   run_test(test_a_better_router_that_is_dead_gets_a_probe, "test_a_better_router_that_is_dead_gets_a_probe", 333);
   run_test(test_a_link_local_destination_is_on_one_link, "test_a_link_local_destination_is_on_one_link", 354);
-  run_test(test_the_mtu_is_the_lowest_one, "test_the_mtu_is_the_lowest_one", 382);
-  run_test(test_an_interface_without_neighbor_discovery_has_groups_alone, "test_an_interface_without_neighbor_discovery_has_groups_alone", 415);
-  run_test(test_the_source_is_an_assigned_address_of_the_interface, "test_the_source_is_an_assigned_address_of_the_interface", 435);
-  run_test(test_the_unspecified_source_goes_to_a_group_alone, "test_the_unspecified_source_goes_to_a_group_alone", 466);
-  run_test(test_a_link_local_source_stays_before_the_router, "test_a_link_local_source_stays_before_the_router", 480);
-  run_test(test_the_source_and_the_router_are_a_pair, "test_the_source_and_the_router_are_a_pair", 490);
-  run_test(test_a_choice_keeps_the_policy_table, "test_a_choice_keeps_the_policy_table", 522);
+  run_test(test_the_mtu_is_the_lowest_one, "test_the_mtu_is_the_lowest_one", 381);
+  run_test(test_an_interface_without_neighbor_discovery_has_groups_alone, "test_an_interface_without_neighbor_discovery_has_groups_alone", 414);
+  run_test(test_the_source_is_an_assigned_address_of_the_interface, "test_the_source_is_an_assigned_address_of_the_interface", 434);
+  run_test(test_the_unspecified_source_goes_to_a_group_alone, "test_the_unspecified_source_goes_to_a_group_alone", 465);
+  run_test(test_a_link_local_source_stays_before_the_router, "test_a_link_local_source_stays_before_the_router", 479);
+  run_test(test_the_source_and_the_router_are_a_pair, "test_the_source_and_the_router_are_a_pair", 489);
+  run_test(test_a_choice_keeps_the_policy_table, "test_a_choice_keeps_the_policy_table", 521);
 
   return UNITY_END();
 }

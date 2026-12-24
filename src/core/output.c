@@ -26,6 +26,7 @@
 #include "src/ip/ip4_forward_options.h"
 #include "src/ip/ip4_frag.h"
 #include "src/ip/ip4_ident.h"
+#include "src/ip/ip4_path.h"
 #include "src/ip/ip4_route.h"
 #include "src/netif/dma.h"
 #include "src/netif/loopif.h"
@@ -80,13 +81,6 @@ EMBED_ENUM_BYTE(OutState,
                 OUT_STATE_SEND,     // its frames go into the ring
 );
 
-EMBED_ENUM_BYTE(OutCast,
-                OUT_CAST_UNICAST = 0, // one host of a link
-                OUT_CAST_GROUP,       // RFC 1112 sec 4
-                OUT_CAST_BROADCAST,   // RFC 1122 sec 3.2.1.3 (c), (d) and (e)
-                OUT_CAST_HOST,        // this host itself
-);
-
 // One datagram. Its octets are in the data region and its fragments in an Ip4Frag borrow, both at the index of the row.
 typedef union {
     struct
@@ -98,7 +92,7 @@ typedef union {
         uint8_t netif;
         uint8_t copy; // the interface whose group this host is in and has a copy for, or IDEMIP_OUTPUT_NETIF_ANY
         OutState state;
-        OutCast cast;
+        IdemIpPathCast cast;
     } f;
     uint8_t pad[1u << IDEMIP_OUTPUT_ROW_ENTRY_SHIFT];
 } OutRow;
@@ -112,6 +106,13 @@ EMBED_STATIC_ASSERT(IDEMIP_OUTPUT_OFF_CTX + sizeof(OutputCtx) <= IDEMIP_OUTPUT_C
                     "idemip_config.h");
 EMBED_STATIC_ASSERT(IDEMIP_OUTPUT_OFF_END <= IDEMIP_OUTPUT_BORROW,
                     "IDEMIP_OUTPUT_BORROW is short of the borrow map - raise it in idemip_config.h");
+// Where there is no path, its reason is the reason of the send.
+EMBED_STATIC_ASSERT((int)IDEMIP_OUTPUT_ERR_ARGS == (int)IDEMIP_PATH_ERR_ARGS &&
+                        (int)IDEMIP_OUTPUT_ERR_DESTINATION == (int)IDEMIP_PATH_ERR_DESTINATION &&
+                        (int)IDEMIP_OUTPUT_ERR_NO_ROUTE == (int)IDEMIP_PATH_ERR_NO_ROUTE &&
+                        (int)IDEMIP_OUTPUT_ERR_SOURCE == (int)IDEMIP_PATH_ERR_SOURCE,
+                    "IdemIpOutputError starts with the reasons of IdemIpPathError");
+EMBED_STATIC_ASSERT(IDEMIP_OUTPUT_NETIF_ANY == IDEMIP_PATH_NETIF_ANY, "the path and the send name no interface alike");
 EMBED_STATIC_ASSERT(IDEMIP_NETIF_COUNT < IDEMIP_OUTPUT_NETIF_ANY, "IDEMIP_OUTPUT_NETIF_ANY names no interface");
 
 // The regions, at their offsets in the caller's borrow.
@@ -128,29 +129,10 @@ EMBED_STATIC_ASSERT(IDEMIP_NETIF_COUNT < IDEMIP_OUTPUT_NETIF_ANY, "IDEMIP_OUTPUT
 
 #define OUT_ROW_NONE 0xFFu
 #define OUT_OPTIONS_MAX 40u
-// RFC 3927 sec 2.1: 169.254/16, and sec 2.6.2 has 169.254.255.255 as its broadcast address.
-#define OUT_LINK_LOCAL 0xA9FE0000u
-#define OUT_LINK_LOCAL_MASK 0xFFFF0000u
-#define OUT_LINK_LOCAL_BROADCAST 0xA9FEFFFFu
-#define OUT_LOOPBACK 0x7F000000u
-#define OUT_LOOPBACK_MASK 0xFF000000u
 #define OUT_TIMESTAMP_OTHER_CLOCK 0x80000000u
 
 static const uint8_t g_out_broadcast[IDEMIP_MAC_LEN] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
 static const uint8_t g_out_no_mac[IDEMIP_MAC_LEN] = {0u};
-
-// What the first two steps of the path decide.
-typedef struct
-{
-    uint32_t src;
-    uint32_t next_hop;
-    uint32_t probe; // the gateway that RFC 1122 sec 3.3.1.4 has a probe for, or 0
-    uint16_t mtu;
-    uint8_t probe_netif;
-    uint8_t netif;
-    OutCast cast;
-    embed_bool routed; // a row of the table has it
-} OutPath;
 
 static embed_bool out_ready(uint8_t *work)
 {
@@ -206,253 +188,47 @@ static embed_bool out_usable(const NetifIo *nf)
     return (embed_bool)(nf->status == IDEMIP_OK && (nf->flags & both) == both);
 }
 
-// The interface that has the address, or IDEMIP_OUTPUT_NETIF_ANY.
-static uint8_t out_owner(uint8_t *work, uint32_t addr)
-{
-    uint8_t *const netif = OUT_CTX(work)->units.netif;
-    IDEMIP_NETIF_IO(netif)->route_args.dst = addr;
-    Netif.find4(netif);
-    return (IDEMIP_NETIF_IO(netif)->status == IDEMIP_OK) ? IDEMIP_NETIF_IO(netif)->index
-                                                         : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY;
-}
-
-static embed_bool out_link_local(uint32_t addr)
-{
-    return (embed_bool)((addr & OUT_LINK_LOCAL_MASK) == OUT_LINK_LOCAL);
-}
-
 static size_t out_link_header(uint8_t *work, uint8_t netif)
 {
     return OUT_IF_AT(work, netif)->f.tagged ? (size_t)IDEMIP_VLAN_OFF_PAYLOAD : (size_t)IDEMIP_ETH_HDR_LEN;
 }
 
-// --- step 1 and step 2, the next hop and the source --------------------------
+// --- step 1 and step 2, the path ----------------------------------------------
 
-// What one pass over the interfaces finds for a destination.
-typedef struct
-{
-    uint32_t mask;       // the address mask of connected
-    uint8_t connected;   // the interface on the network of the destination
-    uint8_t first;       // the one for a datagram that needs no network: a group, or the limited broadcast
-    uint8_t gated;       // the one with a gateway of its own, or with nothing but the link to send on
-    embed_bool directed; // the destination is the broadcast address of connected
-} OutScan;
-
-// RFC 1122 sec 3.3.1.1: the destination is on a connected network where it agrees with the address of the interface in
-// each bit of the mask. The longest mask decides between two, and the interface of the source between two that are
-// equal.
-static void out_scan(uint8_t *work, const OutputPath4Args *ask, uint8_t home, OutScan *scan)
-{
-    uint8_t *const ip4_addr = OUT_CTX(work)->units.ip4_addr;
-    *scan = (OutScan){.connected = (uint8_t)IDEMIP_OUTPUT_NETIF_ANY,
-                      .first = (uint8_t)IDEMIP_OUTPUT_NETIF_ANY,
-                      .gated = (uint8_t)IDEMIP_OUTPUT_NETIF_ANY};
-    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
-    {
-        const NetifIo *const nf = out_netif(work, i);
-        if ((ask->netif != IDEMIP_OUTPUT_NETIF_ANY && ask->netif != i) || !out_usable(nf))
-        {
-            continue;
-        }
-        const embed_bool at_home = (embed_bool)(i == home);
-        if (scan->first == IDEMIP_OUTPUT_NETIF_ANY || at_home)
-        {
-            scan->first = i;
-        }
-        if (nf->addr == 0u)
-        {
-            continue;
-        }
-        // RFC 3927 sec 2.6.2 has a host with a link-local address alone ask the link for each destination.
-        if ((nf->gw != 0u || out_link_local(nf->addr)) && (scan->gated == IDEMIP_OUTPUT_NETIF_ANY || at_home))
-        {
-            scan->gated = i;
-        }
-        Ip4AddrIo *const match = IDEMIP_IP4_ADDR_IO(ip4_addr);
-        match->match_args = (Ip4AddrMatchArgs){.addr = ask->dst, .net = nf->addr, .mask = nf->mask};
-        Ip4Addr.match(ip4_addr);
-        if (match->on_subnet && (scan->connected == IDEMIP_OUTPUT_NETIF_ANY || nf->mask > scan->mask ||
-                                 (nf->mask == scan->mask && at_home)))
-        {
-            scan->connected = i;
-            scan->mask = nf->mask;
-            scan->directed = match->is_broadcast;
-        }
-    }
-}
-
-// The routing table, with the state of each interface and its default gateway in it. The gateway is a row behind each
-// other one, so a Redirect, a path MTU and the detection of a dead gateway hold for it too.
-static Ip4RouteIo *out_table(uint8_t *work)
-{
-    uint8_t *const table = OUT_CTX(work)->units.ip4_route;
-    Ip4RouteIo *const route = IDEMIP_IP4_ROUTE_IO(table);
-    route->now_ms = OUT_IO(work)->now_ms;
-    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
-    {
-        const NetifIo *const nf = out_netif(work, i);
-        const embed_bool up = out_usable(nf);
-        route->link_args = (Ip4RouteLinkArgs){.netif = i, .up = up};
-        Ip4Route.set_link(table);
-        if (up)
-        {
-            route->gateway_args = (Ip4RouteGatewayArgs){.gw = (nf->addr != 0u) ? nf->gw : 0u, .netif = i};
-            Ip4Route.set_gateway(table);
-        }
-    }
-    return route;
-}
-
-// RFC 1122 sec 3.3.1.2: the gateway of a destination, with the path MTU of RFC 1191. sec 3.3.4.2 has the source address
-// in the choice, which home is the interface of.
-static void out_gateway(uint8_t *work, const OutputPath4Args *ask, uint8_t home, const OutScan *scan, OutPath *path)
-{
-    uint8_t *const table = OUT_CTX(work)->units.ip4_route;
-    if (table != NULL)
-    {
-        Ip4RouteIo *const route = out_table(work);
-        route->lookup_args = (Ip4RouteLookupArgs){.dst = ask->dst, .tos = ask->tos, .netif = home};
-        if (home != IDEMIP_OUTPUT_NETIF_ANY)
-        {
-            route->lookup_args.scope = IDEMIP_IP4_ROUTE_SCOPE_PREFER;
-        }
-        if (ask->netif != IDEMIP_OUTPUT_NETIF_ANY)
-        {
-            route->lookup_args.netif = ask->netif;
-            route->lookup_args.scope = IDEMIP_IP4_ROUTE_SCOPE_ONLY;
-        }
-        Ip4Route.lookup(table);
-        if (route->status == IDEMIP_OK && route->netif < IDEMIP_NETIF_COUNT)
-        {
-            path->netif = route->netif;
-            path->next_hop = route->next_hop;
-            path->mtu = route->pmtu;
-            path->probe = route->probe;
-            path->probe_netif = route->probe_netif;
-            path->routed = EMBED_TRUE;
-            return;
-        }
-    }
-    path->netif = scan->gated;
-    path->next_hop = 0u;
-}
-
-// The interface and the next hop of a destination that is not this host.
-static void out_link_path(uint8_t *work, const OutputPath4Args *ask, uint8_t home, OutPath *path)
-{
-    OutScan scan;
-    out_scan(work, ask, home, &scan);
-    path->next_hop = ask->dst;
-    if (path->cast != OUT_CAST_UNICAST)
-    {
-        path->netif = scan.first;
-        return;
-    }
-    if (scan.connected != IDEMIP_OUTPUT_NETIF_ANY)
-    {
-        path->netif = scan.connected;
-        path->cast = scan.directed ? OUT_CAST_BROADCAST : OUT_CAST_UNICAST;
-        return;
-    }
-    // RFC 3927 sec 2.6.2: "The host MUST NOT send a packet with an IPv4 Link-Local destination address to any router
-    // for forwarding." A link-local source is one of one link, so its datagram stays there too.
-    if (out_link_local(ask->dst) || out_link_local(ask->src))
-    {
-        path->netif = scan.first;
-        return;
-    }
-    out_gateway(work, ask, home, &scan, path);
-}
-
-// The path of one destination. unnumbered is a datagram that can go to a group before the interface has an address.
-static IdemIpOutputError out_path(uint8_t *work, const OutputPath4Args *ask, embed_bool unnumbered, OutPath *path)
+static Ip4PathArgs out_path_args(uint8_t *work)
 {
     const OutputBindArgs *const units = &OUT_CTX(work)->units;
-    Ip4AddrIo *const kind = IDEMIP_IP4_ADDR_IO(units->ip4_addr);
-    *path = (OutPath){.src = ask->src, .next_hop = ask->dst, .netif = (uint8_t)IDEMIP_OUTPUT_NETIF_ANY};
-    kind->classify_args.addr = ask->dst;
-    Ip4Addr.classify(units->ip4_addr);
-    if (kind->type == IDEMIP_IP4_TYPE_UNSPECIFIED || kind->type == IDEMIP_IP4_TYPE_THIS_NETWORK ||
-        kind->type == IDEMIP_IP4_TYPE_RESERVED)
-    {
-        return IDEMIP_OUTPUT_ERR_DESTINATION;
-    }
-    const uint8_t home = (ask->src == 0u) ? (uint8_t)IDEMIP_OUTPUT_NETIF_ANY : out_owner(work, ask->src);
-    const embed_bool foreign = (embed_bool)(ask->src != 0u && home == IDEMIP_OUTPUT_NETIF_ANY);
-    if (kind->type == IDEMIP_IP4_TYPE_LOOPBACK || out_owner(work, ask->dst) != IDEMIP_OUTPUT_NETIF_ANY)
-    {
-        path->cast = OUT_CAST_HOST;
-        path->src = (ask->src == 0u) ? ask->dst : ask->src;
-        if (units->loopif == NULL)
-        {
-            return IDEMIP_OUTPUT_ERR_NO_ROUTE;
-        }
-        Loopif.owns4(units->loopif);
-        path->mtu = IDEMIP_LOOPIF_IO(units->loopif)->mtu;
-        if (path->mtu == 0u)
-        {
-            return IDEMIP_OUTPUT_ERR_NO_ROUTE;
-        }
-        // RFC 1122 sec 3.2.1.3 (g) keeps a loopback address inside a host, and this datagram stays there.
-        return (foreign && (ask->src & OUT_LOOPBACK_MASK) != OUT_LOOPBACK) ? IDEMIP_OUTPUT_ERR_SOURCE
-                                                                           : IDEMIP_OUTPUT_ERR_NONE;
-    }
-    // RFC 1122 sec 3.2.1.3: "When a host sends any datagram, the IP source address MUST be one of its own IP addresses
-    // (but not a broadcast or multicast address)."
-    if (foreign)
-    {
-        return IDEMIP_OUTPUT_ERR_SOURCE;
-    }
-    if (kind->type == IDEMIP_IP4_TYPE_MULTICAST)
-    {
-        path->cast = OUT_CAST_GROUP;
-    }
-    else if (kind->type == IDEMIP_IP4_TYPE_BROADCAST || ask->dst == OUT_LINK_LOCAL_BROADCAST)
-    {
-        path->cast = OUT_CAST_BROADCAST;
-    }
-    else
-    {
-        path->cast = OUT_CAST_UNICAST;
-    }
-    out_link_path(work, ask, home, path);
-    if (path->netif == IDEMIP_OUTPUT_NETIF_ANY)
-    {
-        return IDEMIP_OUTPUT_ERR_NO_ROUTE;
-    }
-
-    const NetifIo *const nf = out_netif(work, path->netif);
-    if (path->src == 0u)
-    {
-        path->src = nf->addr;
-    }
-    // RFC 1122 sec 3.2.1.3 (a) has { 0, 0 } for a host that learns its address, and RFC 9776 sec 4.2.14 for a Report.
-    if (path->src == 0u && kind->type != IDEMIP_IP4_TYPE_BROADCAST && !(unnumbered && path->cast == OUT_CAST_GROUP))
-    {
-        return IDEMIP_OUTPUT_ERR_SOURCE;
-    }
-    if (path->next_hop == 0u)
-    {
-        path->next_hop = nf->gw;
-    }
-    // RFC 3927 sec 2.6.2 has the same rule for a source: the sender asks the link for the destination itself.
-    if (out_link_local(path->src))
-    {
-        path->next_hop = ask->dst;
-        path->probe = 0u;
-    }
-    // A buffer of the ring has the header of the link too, and the tag of IEEE 802.1Q takes four octets of it.
-    // Explicit cast narrows the room of a buffer, which IDEMIP_DMA_FRAME_MAX bounds under 65536
-    const uint16_t room = (uint16_t)(IDEMIP_DMA_FRAME_MAX - out_link_header(work, path->netif));
-    const uint16_t link_mtu = (nf->mtu < room) ? nf->mtu : room;
-    if (path->mtu == 0u || path->mtu > link_mtu)
-    {
-        path->mtu = link_mtu;
-    }
-    return IDEMIP_OUTPUT_ERR_NONE;
+    return (Ip4PathArgs){.netif = units->netif,
+                         .loopif = units->loopif,
+                         .ip4_addr = units->ip4_addr,
+                         .ip4_route = units->ip4_route,
+                         .now_ms = OUT_IO(work)->now_ms,
+                         .on = (uint8_t)IDEMIP_PATH_NETIF_ANY};
 }
 
-static void out_report_path(OutputIo *io, const OutPath *path)
+// The path of one destination, in datagrams that a buffer of the ring has room for. unnumbered is a datagram that can
+// go to a group before the interface has an address.
+static IdemIpOutputError out_path(uint8_t *work, const OutputPath4Args *ask, embed_bool unnumbered, Ip4Path *path)
+{
+    Ip4PathArgs args = out_path_args(work);
+    args.dst = ask->dst;
+    args.src = ask->src;
+    args.tos = ask->tos;
+    args.on = ask->netif;
+    args.unnumbered = unnumbered;
+    const IdemIpPathError error = ip4_path.choose(&args, path);
+    if (error == IDEMIP_PATH_ERR_NONE && path->cast != IDEMIP_PATH_HOST)
+    {
+        // A buffer has the header of the link too, and the tag of IEEE 802.1Q takes four octets of it.
+        // Explicit cast narrows the room of a buffer, which IDEMIP_DMA_FRAME_MAX bounds under 65536
+        const uint16_t room = (uint16_t)(IDEMIP_DMA_FRAME_MAX - out_link_header(work, path->netif));
+        path->mtu = (path->mtu < room) ? path->mtu : room;
+    }
+    // The two lists have one order, which the asserts above hold.
+    return (IdemIpOutputError)error;
+}
+
+static void out_report_path(OutputIo *io, const Ip4Path *path)
 {
     io->src = path->src;
     io->next_hop = path->next_hop;
@@ -520,7 +296,7 @@ static IdemIpStatus out_claim(uint8_t *work, uint8_t netif)
 }
 
 // The header of the link before the len octets that are in the claimed buffer, the pad behind them, and the post.
-static void out_emit(uint8_t *work, uint8_t netif, const uint8_t *mac, uint16_t type, size_t len, OutCast cast)
+static void out_emit(uint8_t *work, uint8_t netif, const uint8_t *mac, uint16_t type, size_t len, IdemIpPathCast cast)
 {
     OutIfRow *const row = OUT_IF_AT(work, netif);
     const DmaIo *const dma = IDEMIP_DMA_IO(row->f.dma);
@@ -538,9 +314,9 @@ static void out_emit(uint8_t *work, uint8_t netif, const uint8_t *mac, uint16_t 
     // Explicit cast narrows the frame, which IDEMIP_DMA_FRAME_MAX bounds under 65536
     row->f.held_len = (uint16_t)(IDEMIP_ETH_HDR_LEN + idemip_eth_pad(frame, behind));
     row->f.held_index = dma->index;
-    static const IdemIpStatsIfCounter by_cast[] = {[OUT_CAST_UNICAST] = IDEMIP_STAT_IF_OUT_UCAST_PKTS,
-                                                   [OUT_CAST_GROUP] = IDEMIP_STAT_IF_OUT_MULTICAST_PKTS,
-                                                   [OUT_CAST_BROADCAST] = IDEMIP_STAT_IF_OUT_BROADCAST_PKTS};
+    static const IdemIpStatsIfCounter by_cast[] = {[IDEMIP_PATH_UNICAST] = IDEMIP_STAT_IF_OUT_UCAST_PKTS,
+                                                   [IDEMIP_PATH_GROUP] = IDEMIP_STAT_IF_OUT_MULTICAST_PKTS,
+                                                   [IDEMIP_PATH_BROADCAST] = IDEMIP_STAT_IF_OUT_BROADCAST_PKTS};
     out_if_count(work, netif, by_cast[cast], 1u);
     (void)out_flush(work, netif);
 }
@@ -560,16 +336,16 @@ static void out_discard(uint8_t *work, uint8_t index)
 }
 
 // RFC 4293 sec 5 counts each datagram, and each fragment, that goes to a lower layer.
-static void out_count_datagram(uint8_t *work, uint32_t len, OutCast cast)
+static void out_count_datagram(uint8_t *work, uint32_t len, IdemIpPathCast cast)
 {
     out_count(work, IDEMIP_STAT_IP4_OUT_TRANSMITS, 1u);
     out_count(work, IDEMIP_STAT_IP4_OUT_OCTETS, len);
-    if (cast == OUT_CAST_GROUP)
+    if (cast == IDEMIP_PATH_GROUP)
     {
         out_count(work, IDEMIP_STAT_IP4_OUT_MCAST_PKTS, 1u);
         out_count(work, IDEMIP_STAT_IP4_OUT_MCAST_OCTETS, len);
     }
-    if (cast == OUT_CAST_BROADCAST)
+    if (cast == IDEMIP_PATH_BROADCAST)
     {
         out_count(work, IDEMIP_STAT_IP4_OUT_BCAST_PKTS, 1u);
     }
@@ -637,7 +413,7 @@ static embed_bool out_go_host(uint8_t *work, uint8_t index)
         return EMBED_TRUE;
     }
     const uint8_t netif = IDEMIP_LOOPIF_IO(loopif)->index;
-    out_count_datagram(work, len, OUT_CAST_HOST);
+    out_count_datagram(work, len, IDEMIP_PATH_HOST);
     out_if_count(work, netif, IDEMIP_STAT_IF_OUT_UCAST_PKTS, 1u);
     out_if_count(work, netif, IDEMIP_STAT_IF_OUT_OCTETS, (uint32_t)IDEMIP_ETH_HDR_LEN + len + IDEMIP_ETH_FCS_LEN);
     return EMBED_TRUE;
@@ -698,7 +474,7 @@ static void out_fragment(uint8_t *work, uint8_t index)
         return;
     }
     // The link has it all, and the row goes on as a datagram to this host. No other one on the link waits behind it.
-    row->f.cast = OUT_CAST_HOST;
+    row->f.cast = IDEMIP_PATH_HOST;
     row->f.netif = IDEMIP_OUTPUT_NETIF_ANY;
 }
 
@@ -706,7 +482,7 @@ static void out_fragment(uint8_t *work, uint8_t index)
 static embed_bool out_go(uint8_t *work, uint8_t index)
 {
     OutRow *const row = OUT_ROW_AT(work, index);
-    if (row->f.cast == OUT_CAST_HOST)
+    if (row->f.cast == IDEMIP_PATH_HOST)
     {
         return out_go_host(work, index);
     }
@@ -724,7 +500,7 @@ static embed_bool out_go(uint8_t *work, uint8_t index)
     {
         return moved;
     }
-    while (row->f.state == OUT_STATE_SEND && row->f.cast != OUT_CAST_HOST)
+    while (row->f.state == OUT_STATE_SEND && row->f.cast != IDEMIP_PATH_HOST)
     {
         const IdemIpStatus room = out_claim(work, row->f.netif);
         if (room == IDEMIP_BUSY)
@@ -794,7 +570,7 @@ static void out_run(uint8_t *work)
 }
 
 // The row for a new datagram: the one that waits for the same hardware address, a free one, or the oldest that waits.
-static uint8_t out_row(uint8_t *work, const OutPath *path)
+static uint8_t out_row(uint8_t *work, const Ip4Path *path)
 {
     uint8_t unused = OUT_ROW_NONE;
     uint8_t oldest = OUT_ROW_NONE;
@@ -843,12 +619,12 @@ static IdemIpStatus out_identify(uint8_t *work, embed_bool atomic, uint16_t *ide
 #endif
 }
 
-static void out_build(uint8_t *work, uint8_t *dgram, const OutPath *path, const OutputSend4Args *args, uint16_t ident)
+static void out_build(uint8_t *work, uint8_t *dgram, const Ip4Path *path, const OutputSend4Args *args, uint16_t ident)
 {
     const size_t hdr_len = (size_t)IDEMIP_IPV4_HDR_LEN + args->options_len;
     // RFC 1112 sec 6.1 has the default for a group at 1, "so that an explicit choice is required to multicast beyond a
     // single network".
-    const uint8_t usual = (path->cast == OUT_CAST_GROUP) ? 1u : (uint8_t)IDEMIP_IP_DEFAULT_TTL;
+    const uint8_t usual = (path->cast == IDEMIP_PATH_GROUP) ? 1u : (uint8_t)IDEMIP_IP_DEFAULT_TTL;
     // Explicit cast narrows the length, which IDEMIP_OUTPUT_BYTES bounds at 65535
     const IdemIpIp4Fields fields = {.tos = args->tos,
                                     .total_len = (uint16_t)(hdr_len + args->payload_len),
@@ -919,10 +695,10 @@ static void out_refuse(uint8_t *work, IdemIpOutputError error, IdemIpStatsCounte
 // RFC 1112 sec 6.2: the interface that this host has a copy of the datagram for, or IDEMIP_OUTPUT_NETIF_ANY. sec 7.2
 // has each host in the all-hosts group, which the group table has no row for. RFC 9776 sec 3.2 has the source in a
 // membership.
-static uint8_t out_copy(uint8_t *work, const OutPath *path, embed_bool inhibited)
+static uint8_t out_copy(uint8_t *work, const Ip4Path *path, embed_bool inhibited)
 {
     const OutputBindArgs *const units = &OUT_CTX(work)->units;
-    if (path->cast != OUT_CAST_GROUP || inhibited || units->loopif == NULL)
+    if (path->cast != IDEMIP_PATH_GROUP || inhibited || units->loopif == NULL)
     {
         return IDEMIP_OUTPUT_NETIF_ANY;
     }
@@ -941,7 +717,7 @@ static uint8_t out_copy(uint8_t *work, const OutPath *path, embed_bool inhibited
 }
 
 // The datagram into its row, and the hardware address where no resolution is due.
-static void out_place(uint8_t *work, uint8_t index, const OutPath *path, const OutputSend4Args *args, uint16_t ident)
+static void out_place(uint8_t *work, uint8_t index, const Ip4Path *path, const OutputSend4Args *args, uint16_t ident)
 {
     OutputCtx *const ctx = OUT_CTX(work);
     OutRow *const row = OUT_ROW_AT(work, index);
@@ -957,9 +733,9 @@ static void out_place(uint8_t *work, uint8_t index, const OutPath *path, const O
     row->f.netif = path->netif;
     row->f.copy = out_copy(work, path, args->no_copy);
     row->f.cast = path->cast;
-    row->f.state = (path->cast == OUT_CAST_UNICAST) ? OUT_STATE_RESOLVE : OUT_STATE_SEND;
+    row->f.state = (path->cast == IDEMIP_PATH_UNICAST) ? OUT_STATE_RESOLVE : OUT_STATE_SEND;
     const uint8_t *mac = g_out_broadcast;
-    if (path->cast == OUT_CAST_GROUP)
+    if (path->cast == IDEMIP_PATH_GROUP)
     {
         IDEMIP_IP4_ADDR_IO(ctx->units.ip4_addr)->mcast_args.group = path->next_hop;
         Ip4Addr.mcast_mac(ctx->units.ip4_addr);
@@ -1011,7 +787,7 @@ static void out_probe(uint8_t *work, uint32_t gw, uint8_t netif)
     }
     uint8_t message[IDEMIP_ICMP_ECHO_HDR_LEN];
     idemip_icmp_build_echo(message, (uint8_t)IDEMIP_ICMP_ECHO, (uint16_t)OUT_PROBE_ID, ctx->probes++, sizeof message);
-    const OutPath path = {.src = nf->addr, .next_hop = gw, .mtu = nf->mtu, .netif = netif, .cast = OUT_CAST_UNICAST};
+    const Ip4Path path = {.src = nf->addr, .next_hop = gw, .mtu = nf->mtu, .netif = netif, .cast = IDEMIP_PATH_UNICAST};
     const OutputSend4Args echo = {
         .payload = message, .payload_len = sizeof message, .dst = gw, .proto = IDEMIP_IP4_PROTO_ICMP, .df = EMBED_TRUE};
     out_count(work, IDEMIP_STAT_IP4_OUT_REQUESTS, 1u);
@@ -1111,7 +887,7 @@ void idemip_output_path4(uint8_t *work)
     {
         return;
     }
-    OutPath path;
+    Ip4Path path;
     io->error = out_path(work, &io->path4_args, EMBED_FALSE, &path);
     if (io->error == IDEMIP_OUTPUT_ERR_NONE)
     {
@@ -1159,7 +935,7 @@ void idemip_output_send4(uint8_t *work)
     // The datagrams before this one go first, so the order of the caller is the order on the link.
     out_run(work);
 
-    OutPath path;
+    Ip4Path path;
     io->error = out_path(work, &ask, (embed_bool)(args->proto == IDEMIP_IGMP_IP_PROTO), &path);
     // RFC 791 sec 3.1: a strict source route goes to its next address on a directly connected network alone.
     if (io->error == IDEMIP_OUTPUT_ERR_NONE && strict && path.next_hop != ask.dst)
@@ -1184,8 +960,9 @@ void idemip_output_send4(uint8_t *work)
     }
     const embed_bool divide = (embed_bool)(total > path.mtu);
     // Each term is a flag, so the bitwise form is the same truth with no branch for each one.
-    const embed_bool whole = (embed_bool)((unsigned)(args->df != EMBED_FALSE) | (unsigned)(path.cast == OUT_CAST_HOST) |
-                                          (unsigned)(path.mtu < IDEMIP_IP4_MIN_FORWARD_MTU));
+    const embed_bool whole =
+        (embed_bool)((unsigned)(args->df != EMBED_FALSE) | (unsigned)(path.cast == IDEMIP_PATH_HOST) |
+                     (unsigned)(path.mtu < IDEMIP_IP4_MIN_FORWARD_MTU));
     if (divide && whole)
     {
         out_count(work, IDEMIP_STAT_IP4_OUT_FRAG_REQDS, 1u);
@@ -1241,12 +1018,12 @@ void idemip_output_arp(uint8_t *work)
     {
         idemip_arp_build_request(packet, nf->hwaddr, nf->addr, args->tpa);
         out_emit(work, args->netif, g_out_broadcast, (uint16_t)IDEMIP_ETHERTYPE_ARP, IDEMIP_ARP_LEN,
-                 OUT_CAST_BROADCAST);
+                 IDEMIP_PATH_BROADCAST);
     }
     else
     {
         idemip_arp_build_reply(packet, nf->hwaddr, nf->addr, args->tha, args->tpa);
-        out_emit(work, args->netif, args->tha, (uint16_t)IDEMIP_ETHERTYPE_ARP, IDEMIP_ARP_LEN, OUT_CAST_UNICAST);
+        out_emit(work, args->netif, args->tha, (uint16_t)IDEMIP_ETHERTYPE_ARP, IDEMIP_ARP_LEN, IDEMIP_PATH_UNICAST);
     }
     io->error = IDEMIP_OUTPUT_ERR_NONE;
     io->netif = args->netif;
@@ -1257,11 +1034,12 @@ static IdemIpStatus out_redirect(uint8_t *work, const uint8_t *quote)
 {
     const OutputIcmp4Args *const args = &OUT_IO(work)->icmp4_args;
     const uint32_t gw = idemip_icmp_gateway(args->msg);
-    if (out_owner(work, gw) != IDEMIP_OUTPUT_NETIF_ANY)
+    if (ip4_path.owner(OUT_CTX(work)->units.netif, gw) != IDEMIP_OUTPUT_NETIF_ANY)
     {
         return IDEMIP_ERR;
     }
-    Ip4RouteIo *const route = out_table(work);
+    const Ip4PathArgs table = out_path_args(work);
+    Ip4RouteIo *const route = ip4_path.table(&table);
     route->redirect_args = (Ip4RouteRedirectArgs){
         .dst = idemip_ip4_dst(quote), .gw = gw, .src = args->src, .netif = args->netif, .on_link = EMBED_TRUE};
     Ip4Route.redirect(OUT_CTX(work)->units.ip4_route);
@@ -1278,7 +1056,7 @@ static IdemIpStatus out_too_big(uint8_t *work, const uint8_t *quote)
                                  .src = idemip_ip4_src(quote),
                                  .tos = idemip_ip4_tos(quote),
                                  .netif = (uint8_t)IDEMIP_OUTPUT_NETIF_ANY};
-    OutPath path;
+    Ip4Path path;
     if (units->pmtu4 == NULL || out_path(work, &ask, EMBED_FALSE, &path) != IDEMIP_OUTPUT_ERR_NONE || !path.routed)
     {
         return IDEMIP_ERR;
@@ -1292,8 +1070,10 @@ static IdemIpStatus out_too_big(uint8_t *work, const uint8_t *quote)
         return pmtu->status;
     }
     Ip4RouteIo *const route = IDEMIP_IP4_ROUTE_IO(units->ip4_route);
-    route->pmtu_args = (Ip4RoutePmtuArgs){
-        .dst = ask.dst, .mtu = pmtu->mtu, .netif = out_owner(work, ask.src), .scope = IDEMIP_IP4_ROUTE_SCOPE_PREFER};
+    route->pmtu_args = (Ip4RoutePmtuArgs){.dst = ask.dst,
+                                          .mtu = pmtu->mtu,
+                                          .netif = ip4_path.owner(OUT_CTX(work)->units.netif, ask.src),
+                                          .scope = IDEMIP_IP4_ROUTE_SCOPE_PREFER};
     Ip4Route.set_pmtu(units->ip4_route);
     return route->status;
 }
@@ -1310,7 +1090,7 @@ static IdemIpStatus out_path_error(uint8_t *work)
         return IDEMIP_ERR;
     }
     const uint8_t *const quote = idemip_icmp_quote(args->msg);
-    if (out_owner(work, idemip_ip4_src(quote)) == IDEMIP_OUTPUT_NETIF_ANY)
+    if (ip4_path.owner(OUT_CTX(work)->units.netif, idemip_ip4_src(quote)) == IDEMIP_OUTPUT_NETIF_ANY)
     {
         return IDEMIP_ERR;
     }
