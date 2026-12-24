@@ -80,7 +80,7 @@ int main(void)
   run_test(test_a_row_of_the_caller_replaces_one_that_the_table_made, "test_a_row_of_the_caller_replaces_one_that_the_table_made", 114);
   run_test(test_a_new_route_of_an_interface_that_is_down_waits, "test_a_new_route_of_an_interface_that_is_down_waits", 128);
   run_test(test_a_link_that_comes_back_raises_its_dead_gateways, "test_a_link_that_comes_back_raises_its_dead_gateways", 150);
-  run_test(test_a_link_that_the_table_cannot_take, "test_a_link_that_the_table_cannot_take", 172);
+  run_test(test_a_link_that_the_table_cannot_take, "test_a_link_that_the_table_cannot_take", 176);
 
   return UNITY_END();
 }
