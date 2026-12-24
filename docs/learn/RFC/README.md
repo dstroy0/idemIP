@@ -49,7 +49,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 
 ## The documents
 
-210 documents.
+211 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -122,6 +122,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [3396](rfc3396.txt) | Encoding Long Options in the Dynamic Host Configuration Protocol (DHCPv4) |
 | [3442](rfc3442.txt) | The Classless Static Route Option for Dynamic Host Configuration Protocol (DHCP) version 4 |
 | [3465](rfc3465.txt) | TCP Congestion Control with Appropriate Byte Counting (ABC) |
+| [3493](rfc3493.txt) | Basic Socket Interface Extensions for IPv6 |
 | [3542](rfc3542.txt) | Advanced Sockets Application Program Interface (API) for IPv6 |
 | [3590](rfc3590.txt) | Source Address Selection for the Multicast Listener Discovery (MLD) Protocol |
 | [3596](rfc3596.txt) | DNS Extensions to Support IP Version 6 |

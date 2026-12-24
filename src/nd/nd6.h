@@ -547,6 +547,7 @@ typedef struct
  *                              its descriptor back.
  * @var Nd6Ns::pending_pop      take back the next frame held for a neighbor (sec 7.2.2)
  * @var Nd6Ns::params_set       copy the sec 6.3.4 host variables out of a Router Advertisement
+ * @var Nd6Ns::params_get       report the same host variables, and change none
  * @var Nd6Ns::solicit_start    begin the sec 6.3.7 Router Solicitation schedule after one of its
  *                              events: "The interface is initialized at system startup time", is
  *                              "reinitialized", "The system changes from being a router to being a
@@ -582,6 +583,7 @@ typedef struct
     void (*const pending_push)(uint8_t *work);
     void (*const pending_pop)(uint8_t *work);
     void (*const params_set)(uint8_t *work);
+    void (*const params_get)(uint8_t *work);
     void (*const solicit_start)(uint8_t *work);
     void (*const tick)(uint8_t *work);
 } Nd6Ns;
@@ -609,6 +611,7 @@ void idemip_nd6_router_prefix_find(uint8_t *work);
 void idemip_nd6_pending_push(uint8_t *work);
 void idemip_nd6_pending_pop(uint8_t *work);
 void idemip_nd6_params_set(uint8_t *work);
+void idemip_nd6_params_get(uint8_t *work);
 void idemip_nd6_solicit_start(uint8_t *work);
 void idemip_nd6_tick(uint8_t *work);
 
@@ -642,6 +645,7 @@ EMBED_TABLE_STORAGE Nd6Ns Nd6 EMBED_UNUSED = {.clear = idemip_nd6_clear,
                                               .pending_push = idemip_nd6_pending_push,
                                               .pending_pop = idemip_nd6_pending_pop,
                                               .params_set = idemip_nd6_params_set,
+                                              .params_get = idemip_nd6_params_get,
                                               .solicit_start = idemip_nd6_solicit_start,
                                               .tick = idemip_nd6_tick};
 EMBED_END_DECLS

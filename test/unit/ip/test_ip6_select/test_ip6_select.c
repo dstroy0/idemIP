@@ -2204,3 +2204,38 @@ void test_no_entry_ever_reports_busy(void)
     Ip6Select.dest_at(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_SELECT_IO(work_a)->status);
 }
+
+// RFC 6724 sec 4 has one candidate set for each destination. The next set starts empty, and the policy table of sec 2.1
+// and the destinations stay.
+void test_a_source_clear_drops_the_candidates_alone(void)
+{
+    static const uint8_t one[IDEMIP_IP6_ADDR_LEN] = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 1u};
+    static const uint8_t two[IDEMIP_IP6_ADDR_LEN] = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 2u};
+    Ip6SelectIo *const io = IDEMIP_IP6_SELECT_IO(work_a);
+    Ip6Select.source_clear(NULL);
+    Ip6Select.source_clear(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no clear ran on the borrow");
+    Ip6Select.clear(work_a);
+    io->policy_args = (Ip6SelectPolicyArgs){.prefix = one, .prefix_len = 64u, .precedence = 44u, .label = 77u};
+    Ip6Select.policy_set(work_a);
+    io->dest_args = (Ip6SelectDestArgs){.addr = two};
+    Ip6Select.dest_add(work_a);
+    for (unsigned i = 0u; i < 2u * IDEMIP_IP6_SELECT_SOURCES; i++)
+    {
+        Ip6Select.source_clear(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        TEST_ASSERT_EQUAL_UINT8(0u, io->sources);
+        io->query_args = (Ip6SelectQueryArgs){.addr = two};
+        Ip6Select.source_select(work_a);
+        TEST_ASSERT_FALSE(io->found);
+        io->source_args = (Ip6SelectSourceArgs){.addr = one};
+        Ip6Select.source_add(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    }
+    Ip6Select.policy_lookup(work_a);
+    TEST_ASSERT_EQUAL_UINT8(77u, io->label);
+    Ip6Select.dest_sort(work_a);
+    io->query_args.index = 0u;
+    Ip6Select.dest_at(work_a);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(two, io->dest, IDEMIP_IP6_ADDR_LEN);
+}

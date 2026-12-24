@@ -273,6 +273,7 @@ feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_IPV6
     src/ip/ip6_addr.c
     src/ip/ip6_forward.c
     src/ip/ip6_frag.c
+    src/ip/ip6_path.c
     src/ip/ip6_reass.c
     src/ip/ip6_select.c
     src/mld/mld6.c

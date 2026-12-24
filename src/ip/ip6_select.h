@@ -331,6 +331,8 @@ typedef struct
  *                                 @ref Ip6SelectIo::index the answer is from a candidate source of the same /48
  * @var Ip6SelectNs::scope_of      the sec 3 scope of one address, IPv4 mappings included
  * @var Ip6SelectNs::common_prefix CommonPrefixLen(S, D) (sec 2.2)
+ * @var Ip6SelectNs::source_clear  drop each candidate source address. The policies, the known-local prefixes and the
+ *                                 destinations stay
  * @var Ip6SelectNs::source_add    add one candidate source address (sec 4)
  * @var Ip6SelectNs::dest_add      add one destination to the list
  * @var Ip6SelectNs::source_select run sec 5's rules and report the winning candidate
@@ -345,6 +347,7 @@ typedef struct
     void (*const policy_lookup)(uint8_t *work);
     void (*const scope_of)(uint8_t *work);
     void (*const common_prefix)(uint8_t *work);
+    void (*const source_clear)(uint8_t *work);
     void (*const source_add)(uint8_t *work);
     void (*const dest_add)(uint8_t *work);
     void (*const source_select)(uint8_t *work);
@@ -361,6 +364,7 @@ void idemip_ip6_select_known_local_add(uint8_t *work);
 void idemip_ip6_select_policy_lookup(uint8_t *work);
 void idemip_ip6_select_scope_of(uint8_t *work);
 void idemip_ip6_select_common_prefix_entry(uint8_t *work);
+void idemip_ip6_select_source_clear(uint8_t *work);
 void idemip_ip6_select_source_add(uint8_t *work);
 void idemip_ip6_select_dest_add(uint8_t *work);
 void idemip_ip6_select_source_select(uint8_t *work);
@@ -383,6 +387,7 @@ EMBED_TABLE_STORAGE Ip6SelectNs Ip6Select EMBED_UNUSED = {.clear = idemip_ip6_se
                                                           .policy_lookup = idemip_ip6_select_policy_lookup,
                                                           .scope_of = idemip_ip6_select_scope_of,
                                                           .common_prefix = idemip_ip6_select_common_prefix_entry,
+                                                          .source_clear = idemip_ip6_select_source_clear,
                                                           .source_add = idemip_ip6_select_source_add,
                                                           .dest_add = idemip_ip6_select_dest_add,
                                                           .source_select = idemip_ip6_select_source_select,

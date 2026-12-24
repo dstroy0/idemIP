@@ -2509,6 +2509,19 @@ void idemip_nd6_pending_pop(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// The host variables of RFC 4861 sec 6.3.2, each at its default until an advertisement sets it.
+static void nd6_report_params(uint8_t *work)
+{
+    Nd6Io *const io = ND6_IO(work);
+    const Nd6Ctx *const ctx = ND6_CTX(work);
+    io->cur_hop_limit = nd6_cur_hop_limit(ctx);
+    io->reachable_ms = nd6_reachable_ms(ctx);
+    io->retrans_ms = nd6_retrans_ms(ctx);
+    io->link_mtu = nd6_link_mtu(ctx);
+    io->managed = ctx->managed;
+    io->other = ctx->other;
+}
+
 void idemip_nd6_params_set(uint8_t *work)
 {
     if (!work)
@@ -2550,13 +2563,23 @@ void idemip_nd6_params_set(uint8_t *work)
     }
     ctx->managed = a->managed;
     ctx->other = a->other;
-    io->cur_hop_limit = nd6_cur_hop_limit(ctx);
-    io->reachable_ms = nd6_reachable_ms(ctx);
-    io->retrans_ms = nd6_retrans_ms(ctx);
-    io->link_mtu = nd6_link_mtu(ctx);
-    io->managed = ctx->managed;
-    io->other = ctx->other;
+    nd6_report_params(work);
     io->status = IDEMIP_OK;
+}
+
+void idemip_nd6_params_get(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    ND6_IO(work)->status = IDEMIP_ERR;
+    if (!ND6_CTX(work)->ready)
+    {
+        return;
+    }
+    nd6_report_params(work);
+    ND6_IO(work)->status = IDEMIP_OK;
 }
 
 // One Router Solicitation goes out, and the next one is armed. RFC 4861 sec 6.3.7: "a host SHOULD send

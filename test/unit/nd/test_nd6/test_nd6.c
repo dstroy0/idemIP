@@ -93,6 +93,7 @@ static void call_every_entry(uint8_t *w)
     Nd6.pending_push(w);
     Nd6.pending_pop(w);
     Nd6.params_set(w);
+    Nd6.params_get(w);
     Nd6.solicit_start(w);
     Nd6.tick(w);
 }
@@ -4154,3 +4155,25 @@ void test_a_change_to_the_record_sends_the_sources_under_the_prefix_back_to_next
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pair_find(work_a, g_in32, g_off));
 }
 #endif
+
+// RFC 4861 sec 6.3.2 gives each host variable a default, and sec 6.3.4 has an advertisement change it. A read changes
+// none.
+void test_a_read_of_the_host_variables_changes_none(void)
+{
+    Nd6Io *const io = IDEMIP_ND6_IO(work_a);
+    Nd6.params_get(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no clear ran on the borrow");
+    Nd6.clear(work_a);
+    Nd6.params_get(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP_DEFAULT_TTL, io->cur_hop_limit);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ETH_MAX_PAYLOAD, io->link_mtu);
+    io->params_args = (Nd6ParamsArgs){.link_mtu = 1400u, .retrans_timer_ms = 2000u, .cur_hop_limit = 9u};
+    Nd6.params_set(work_a);
+    io->params_args = (Nd6ParamsArgs){0};
+    io->link_mtu = 0u;
+    Nd6.params_get(work_a);
+    TEST_ASSERT_EQUAL_UINT8(9u, io->cur_hop_limit);
+    TEST_ASSERT_EQUAL_UINT32(1400u, io->link_mtu);
+    TEST_ASSERT_EQUAL_UINT32(2000u, io->retrans_ms);
+}

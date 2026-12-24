@@ -1,0 +1,403 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+
+/**
+ * @file ip6_path.c
+ * @brief The path of one IPv6 packet from this host, over the tables that the caller names.
+ *
+ * Each interface has its own Neighbor Discovery state (RFC 4861 sec 5.1), so each one has a next hop of its own or
+ * none. The best one of them takes the packet, and the source address comes after it.
+ */
+
+#include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
+
+#include "src/ip/ip6_path.h"
+
+#if IDEMIP_ENABLE_IPV6
+
+#include "src/ip/ip6_addr.h"
+#include "src/ip/ip6_select.h"
+#include "src/nd/nd6.h"
+#include "src/netif/loopif.h"
+#include "src/netif/netif.h"
+
+EMBED_BEGIN_DECLS
+
+EMBED_STATIC_ASSERT(IDEMIP_NETIF_COUNT < IDEMIP_IP6_PATH_NETIF_ANY, "IDEMIP_IP6_PATH_NETIF_ANY names no interface");
+
+#define PATH6_ANY ((uint8_t)IDEMIP_IP6_PATH_NETIF_ANY)
+
+// How good the next hop of an interface is, the best one last. A neighbor needs no router, and RFC 4191 sec 3.2 has the
+// longest prefix that matches before a default route.
+EMBED_ENUM_BYTE(Path6Rank, PATH6_NONE = 0, PATH6_DEFAULT, PATH6_ROUTE, PATH6_ON_LINK, );
+
+// What one interface has for the destination.
+typedef struct
+{
+    uint8_t next_hop[IDEMIP_IP6_ADDR_LEN];
+    uint8_t probe[IDEMIP_IP6_ADDR_LEN];
+    uint16_t pmtu;
+    uint8_t netif;
+    uint8_t neighbor;
+    Path6Rank rank;
+    embed_bool probed;
+} Path6Way;
+
+static const uint8_t g_path6_loopback[IDEMIP_IP6_ADDR_LEN] = {[IDEMIP_IP6_ADDR_LEN - 1u] = 1u};
+
+static void path6_copy(uint8_t *dst, const uint8_t *src)
+{
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = dst, .src = src, .bytes = IDEMIP_IP6_ADDR_LEN);
+}
+
+static Nd6Io *path6_nd(const Ip6PathArgs *args, uint8_t netif)
+{
+    Nd6Io *const io = IDEMIP_ND6_IO(args->nd6[netif]);
+    io->tick_args.now_ms = args->now_ms;
+    return io;
+}
+
+// --- the interfaces ------------------------------------------------------------
+
+// The address of one place of an interface, or null. RFC 4862 sec 5.4 has a tentative address as not assigned, and sec
+// 5.4.5 a duplicate one as unusable.
+static const uint8_t *path6_address(const Ip6PathArgs *args, uint8_t netif, uint8_t slot)
+{
+    NetifIo *const nf = IDEMIP_NETIF_IO(args->netif);
+    nf->addr6_args = (NetifAddr6Args){.index = netif, .slot = slot};
+    Netif.get_addr6(args->netif);
+    const embed_bool assigned =
+        (embed_bool)(nf->status == IDEMIP_OK && nf->addr6_state != IDEMIP_NETIF_ADDR6_TENTATIVE &&
+                     nf->addr6_state != IDEMIP_NETIF_ADDR6_DUPLICATE);
+    return assigned ? nf->addr6 : NULL;
+}
+
+// The interface that has the address, among all of them or the one of on.
+static uint8_t path6_owner(const Ip6PathArgs *args, const uint8_t *addr, uint8_t on)
+{
+    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
+    {
+        for (uint8_t slot = 0u; slot < IDEMIP_IP6_ADDRESSES && (on == PATH6_ANY || on == i); slot++)
+        {
+            const uint8_t *const own = path6_address(args, i, slot);
+            if (own != NULL && idemip_bytes_eq(own, addr, IDEMIP_IP6_ADDR_LEN))
+            {
+                return i;
+            }
+        }
+    }
+    return PATH6_ANY;
+}
+
+static uint16_t path6_lower(uint16_t mtu, uint32_t other)
+{
+    // Explicit cast narrows the other one, which is below a value of 16 bits
+    return (other != 0u && other < mtu) ? (uint16_t)other : mtu;
+}
+
+// The MTU of the link, or 0 for an interface that IPv6 cannot use. RFC 8200 sec 5: "IPv6 requires that every link in
+// the Internet have an MTU of 1280 octets or greater."
+static uint16_t path6_link_mtu(const Ip6PathArgs *args, uint8_t netif)
+{
+    const uint16_t up = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
+    NetifIo *const nf = IDEMIP_NETIF_IO(args->netif);
+    nf->if_args.index = netif;
+    Netif.get(args->netif);
+    if (nf->status != IDEMIP_OK || (nf->flags & (up | (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK)) != up)
+    {
+        return 0u;
+    }
+    uint16_t mtu = path6_lower(nf->mtu, nf->mtu6);
+    if (args->nd6[netif] != NULL)
+    {
+        const Nd6Io *const nd = path6_nd(args, netif);
+        Nd6.params_get(args->nd6[netif]);
+        mtu = path6_lower(mtu, nd->link_mtu);
+    }
+    return (mtu < IDEMIP_IPV6_MIN_MTU) ? 0u : mtu;
+}
+
+// The interface of a destination that is on a link by its form. RFC 4007 sec 6 has a default zone where none is named,
+// and it is the first link here.
+static uint8_t path6_first(const Ip6PathArgs *args, uint8_t on, uint8_t home)
+{
+    uint8_t first = PATH6_ANY;
+    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
+    {
+        if ((on == PATH6_ANY || on == i) && (first == PATH6_ANY || i == home) && path6_link_mtu(args, i) != 0u)
+        {
+            first = i;
+        }
+    }
+    return first;
+}
+
+// --- the next hop --------------------------------------------------------------
+
+// RFC 4861 sec 5.2 on one interface. src is null while no source is there, and the Destination Cache has such an entry
+// too, so the routers that take turns do not change the source address of a destination.
+static void path6_way(const Ip6PathArgs *args, uint8_t netif, const uint8_t *src, Path6Way *way)
+{
+    uint8_t *const work = args->nd6[netif];
+    *way = (Path6Way){.netif = netif, .neighbor = IDEMIP_ND6_NONE, .rank = PATH6_NONE};
+    if (work == NULL)
+    {
+        return;
+    }
+    Nd6Io *const nd = path6_nd(args, netif);
+    nd->dest_args = (Nd6DestArgs){.src = src, .dst = args->dst};
+    Nd6.dest_find(work);
+    if (nd->status == IDEMIP_OK)
+    {
+        path6_copy(way->next_hop, nd->next_hop);
+        way->pmtu = nd->pmtu;
+        way->neighbor = nd->neighbor;
+        // A Redirect can have put the destination itself there (RFC 4861 sec 8.3).
+        way->rank = idemip_bytes_eq(way->next_hop, args->dst, IDEMIP_IP6_ADDR_LEN) ? PATH6_ON_LINK : PATH6_ROUTE;
+        return;
+    }
+    nd->prefix_args = (Nd6PrefixArgs){.prefix = args->dst};
+    Nd6.prefix_on_link(work);
+    if (nd->on_link)
+    {
+        path6_copy(way->next_hop, args->dst);
+        way->rank = PATH6_ON_LINK;
+        return;
+    }
+    nd->router_args = (Nd6RouterArgs){.dst = args->dst, .src = src, .share_key = args->share_key};
+    Nd6.router_select(work);
+    if (nd->status != IDEMIP_OK)
+    {
+        return;
+    }
+    path6_copy(way->next_hop, nd->next_hop);
+    way->neighbor = nd->neighbor;
+    way->rank = (nd->route != IDEMIP_ND6_NONE) ? PATH6_ROUTE : PATH6_DEFAULT;
+    way->probed = nd->probe;
+    if (nd->probe)
+    {
+        path6_copy(way->probe, nd->target);
+    }
+}
+
+// The path through a router, into the Destination Cache. The entry has the neighbor of its next hop as soon as there is
+// one, so it ends with that neighbor (RFC 4861 sec 7.3.3). A neighbor of this host has its entry from the Prefix List.
+static void path6_keep(const Ip6PathArgs *args, const uint8_t *src, const Path6Way *way)
+{
+    uint8_t *const work = args->nd6[way->netif];
+    Nd6Io *const nd = path6_nd(args, way->netif);
+    uint8_t neighbor = way->neighbor;
+    if (neighbor == IDEMIP_ND6_NONE)
+    {
+        nd->neighbor_args.addr = way->next_hop;
+        Nd6.neighbor_find(work);
+        neighbor = nd->neighbor;
+    }
+    nd->dest_args = (Nd6DestArgs){.src = src, .dst = args->dst, .next_hop = way->next_hop, .neighbor = neighbor};
+    Nd6.dest_set(work);
+}
+
+// The best way over each interface that on allows. Between two that are equal, the one of the source address goes
+// first.
+static void path6_find(const Ip6PathArgs *args, uint8_t on, const uint8_t *src, uint8_t home, Path6Way *best)
+{
+    *best = (Path6Way){.netif = PATH6_ANY, .rank = PATH6_NONE};
+    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
+    {
+        if ((on != PATH6_ANY && on != i) || path6_link_mtu(args, i) == 0u)
+        {
+            continue;
+        }
+        Path6Way way;
+        path6_way(args, i, src, &way);
+        if (way.rank > best->rank || (way.rank == best->rank && way.rank != PATH6_NONE && i == home))
+        {
+            *best = way;
+        }
+    }
+    if (best->rank == PATH6_DEFAULT || best->rank == PATH6_ROUTE)
+    {
+        path6_keep(args, src, best);
+    }
+}
+
+// --- the source ----------------------------------------------------------------
+
+// RFC 6724 sec 4 has the addresses of the interface as the candidates, and sec 5 the choice. router is null for a
+// destination on the link. RFC 10076 sec 3.2 has rule 5.5 for each node: the source is of a prefix of that router.
+static embed_bool path6_source(const Ip6PathArgs *args, uint8_t netif, const uint8_t *router, Ip6Path *path)
+{
+    Ip6SelectIo *const select = IDEMIP_IP6_SELECT_IO(args->select);
+    Ip6Select.source_clear(args->select);
+    for (uint8_t slot = 0u; slot < IDEMIP_IP6_ADDRESSES; slot++)
+    {
+        const uint8_t *const addr = path6_address(args, netif, slot);
+        if (addr == NULL)
+        {
+            continue;
+        }
+        // RFC 4429 sec 2.1 has an Optimistic Address as a deprecated one.
+        const embed_bool deprecated =
+            (embed_bool)(IDEMIP_NETIF_IO(args->netif)->addr6_state != IDEMIP_NETIF_ADDR6_PREFERRED);
+        embed_bool assigned = EMBED_FALSE;
+        if (router != NULL)
+        {
+            Nd6Io *const nd = path6_nd(args, netif);
+            nd->prefix_args = (Nd6PrefixArgs){.router = router, .prefix = addr};
+            Nd6.router_prefix_find(args->nd6[netif]);
+            assigned = nd->advertised;
+        }
+        select->source_args =
+            (Ip6SelectSourceArgs){.addr = addr, .netif = netif, .deprecated = deprecated, .next_hop = assigned};
+        Ip6Select.source_add(args->select);
+    }
+    select->query_args = (Ip6SelectQueryArgs){.addr = args->dst, .netif = netif};
+    Ip6Select.source_select(args->select);
+    if (!select->found)
+    {
+        return EMBED_FALSE;
+    }
+    path6_copy(path->src, select->source);
+    return EMBED_TRUE;
+}
+
+// --- the choice ----------------------------------------------------------------
+
+// A packet to this host itself, which the loopback interface has.
+static IdemIpIp6PathError path6_host(const Ip6PathArgs *args, IdemIpIp6Type type, Ip6Path *path)
+{
+    const uint8_t *const usual = (type == IDEMIP_IP6_TYPE_MULTICAST) ? g_path6_loopback : args->dst;
+    const uint8_t *const src = (args->src != NULL) ? args->src : usual;
+    if (!idemip_bytes_eq(src, g_path6_loopback, IDEMIP_IP6_ADDR_LEN) && path6_owner(args, src, PATH6_ANY) == PATH6_ANY)
+    {
+        return IDEMIP_IP6_PATH_ERR_SOURCE;
+    }
+    if (args->loopif == NULL)
+    {
+        return IDEMIP_IP6_PATH_ERR_NO_ROUTE;
+    }
+    IDEMIP_LOOPIF_IO(args->loopif)->match_args.addr6 = args->dst;
+    Loopif.owns6(args->loopif);
+    path->mtu = IDEMIP_LOOPIF_IO(args->loopif)->mtu;
+    if (path->mtu < IDEMIP_IPV6_MIN_MTU)
+    {
+        return IDEMIP_IP6_PATH_ERR_NO_ROUTE;
+    }
+    path->cast = IDEMIP_IP6_PATH_HOST;
+    path->hop_limit = (uint8_t)IDEMIP_IP_DEFAULT_TTL;
+    path6_copy(path->src, src);
+    path6_copy(path->next_hop, args->dst);
+    return IDEMIP_IP6_PATH_ERR_NONE;
+}
+
+// The way of the packet, and the source address where the caller has none.
+static IdemIpIp6PathError path6_choose_way(const Ip6PathArgs *args, uint8_t on, uint8_t home, embed_bool by_form,
+                                           Path6Way *way, Ip6Path *path)
+{
+    if (by_form)
+    {
+        *way = (Path6Way){.netif = path6_first(args, on, home), .rank = PATH6_ON_LINK};
+        path6_copy(way->next_hop, args->dst);
+    }
+    else
+    {
+        path6_find(args, on, args->src, home, way);
+    }
+    const embed_bool dumb =
+        (embed_bool)(way->netif != PATH6_ANY && path->cast == IDEMIP_IP6_PATH_UNICAST && args->nd6[way->netif] == NULL);
+    if (way->netif == PATH6_ANY || dumb)
+    {
+        return IDEMIP_IP6_PATH_ERR_NO_ROUTE;
+    }
+    const embed_bool routed = (embed_bool)(way->rank != PATH6_ON_LINK);
+    if (args->src != NULL)
+    {
+        path6_copy(path->src, args->src);
+    }
+    else if (!path6_source(args, way->netif, routed ? way->next_hop : NULL, path))
+    {
+        return IDEMIP_IP6_PATH_ERR_SOURCE;
+    }
+    else if (routed)
+    {
+        // RFC 8028 sec 3.2 has a router for each source. The interface has a router, so there is one for this source
+        // too.
+        path6_find(args, way->netif, path->src, home, way);
+    }
+    // RFC 4007 sec 9: a router discards a packet that would "leave the zone of the source address", so this one goes to
+    // none.
+    return (routed && idemip_ip6_addr_type(path->src) == IDEMIP_IP6_TYPE_LINK_LOCAL) ? IDEMIP_IP6_PATH_ERR_SOURCE
+                                                                                     : IDEMIP_IP6_PATH_ERR_NONE;
+}
+
+IdemIpIp6PathError idemip_ip6_path_choose(const Ip6PathArgs *args, Ip6Path *path)
+{
+    if (args == NULL || path == NULL)
+    {
+        return IDEMIP_IP6_PATH_ERR_ARGS;
+    }
+    *path = (Ip6Path){.netif = PATH6_ANY};
+    if (args->netif == NULL || args->select == NULL || args->nd6 == NULL || args->dst == NULL ||
+        (args->on != PATH6_ANY && args->on >= IDEMIP_NETIF_COUNT))
+    {
+        return IDEMIP_IP6_PATH_ERR_ARGS;
+    }
+    const IdemIpIp6Type type = idemip_ip6_addr_type(args->dst);
+    const embed_bool group = (embed_bool)(type == IDEMIP_IP6_TYPE_MULTICAST);
+    const embed_bool link_local = (embed_bool)(type == IDEMIP_IP6_TYPE_LINK_LOCAL);
+    const IdemIpIp6Scope scope = idemip_ip6_addr_scope_of(args->dst, type);
+    // RFC 4291 sec 2.5.2: the unspecified address "must not be used as the destination address". sec 2.7 has the scope
+    // 0 as reserved. RFC 6890 sec 2.2.3 has the IPv4-mapped block as no destination.
+    if (type == IDEMIP_IP6_TYPE_UNSPECIFIED || type == IDEMIP_IP6_TYPE_V4_MAPPED || scope == IDEMIP_IP6_SCOPE_RESERVED)
+    {
+        return IDEMIP_IP6_PATH_ERR_DESTINATION;
+    }
+    if (type == IDEMIP_IP6_TYPE_LOOPBACK || scope == IDEMIP_IP6_SCOPE_INTERFACE_LOCAL ||
+        path6_owner(args, args->dst, link_local ? args->on : PATH6_ANY) != PATH6_ANY)
+    {
+        return path6_host(args, type, path);
+    }
+
+    path->cast = group ? IDEMIP_IP6_PATH_GROUP : IDEMIP_IP6_PATH_UNICAST;
+    uint8_t on = args->on;
+    uint8_t home = PATH6_ANY;
+    if (args->src != NULL && !idemip_bytes_zero(args->src, IDEMIP_IP6_ADDR_LEN))
+    {
+        const embed_bool zoned = (embed_bool)(idemip_ip6_addr_type(args->src) == IDEMIP_IP6_TYPE_LINK_LOCAL);
+        home = path6_owner(args, args->src, zoned ? on : PATH6_ANY);
+        if (home == PATH6_ANY)
+        {
+            return IDEMIP_IP6_PATH_ERR_SOURCE;
+        }
+        // RFC 4007 sec 6: the zone of a link-local source is the link that has it.
+        on = zoned ? home : on;
+    }
+    else if (args->src != NULL && !group)
+    {
+        return IDEMIP_IP6_PATH_ERR_SOURCE;
+    }
+
+    Path6Way way;
+    const IdemIpIp6PathError error = path6_choose_way(args, on, home, (embed_bool)(group || link_local), &way, path);
+    if (error != IDEMIP_IP6_PATH_ERR_NONE)
+    {
+        return error;
+    }
+    path->netif = way.netif;
+    path->mtu = path6_lower(path6_link_mtu(args, way.netif), way.pmtu);
+    // RFC 3493 sec 5.2 has 1 as the default for a group, and RFC 4861 sec 6.3.2 CurHopLimit for each other destination.
+    path->hop_limit = 1u;
+    if (!group)
+    {
+        Nd6.params_get(args->nd6[way.netif]);
+        path->hop_limit = IDEMIP_ND6_IO(args->nd6[way.netif])->cur_hop_limit;
+    }
+    path->probed = way.probed;
+    path6_copy(path->next_hop, way.next_hop);
+    path6_copy(path->probe, way.probe);
+    return IDEMIP_IP6_PATH_ERR_NONE;
+}
+
+EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV6

@@ -104,6 +104,7 @@ extern void test_rfc10076_the_entry_refuses_what_no_retry_mends(void);
 extern void test_rfc10076_sec5_3_known_local_ula_over_gua(void);
 extern void test_rfc10076_sec5_4_and_5_5_ula_against_ipv4(void);
 extern void test_no_entry_ever_reports_busy(void);
+extern void test_a_source_clear_drops_the_candidates_alone(void);
 
 
 /*=======Mock Management=====*/
@@ -260,6 +261,7 @@ int main(void)
   run_test(test_rfc10076_sec5_3_known_local_ula_over_gua, "test_rfc10076_sec5_3_known_local_ula_over_gua", 2146);
   run_test(test_rfc10076_sec5_4_and_5_5_ula_against_ipv4, "test_rfc10076_sec5_4_and_5_5_ula_against_ipv4", 2174);
   run_test(test_no_entry_ever_reports_busy, "test_no_entry_ever_reports_busy", 2195);
+  run_test(test_a_source_clear_drops_the_candidates_alone, "test_a_source_clear_drops_the_candidates_alone", 2210);
 
   return UNITY_END();
 }
