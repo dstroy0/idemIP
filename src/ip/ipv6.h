@@ -49,7 +49,7 @@ typedef struct
  *
  * @var IdemIpIp6Chain::offset     octets from the start of the IPv6 header to the upper-layer header,
  *                                 or to the header the walk could not step when @c ok is false
- * @var IdemIpIp6Chain::frag_hdr   octets to the Fragment header, set only when @c fragmented
+ * @var IdemIpIp6Chain::frag_hdr   octets to the first Fragment header, set only when @c fragmented
  * @var IdemIpIp6Chain::next_hdr   the upper-layer protocol, or IDEMIP_IP6_NH_NONE per sec 4.7
  * @var IdemIpIp6Chain::next_hdr_off the offset of the Next Header field @ref IdemIpIp6Chain::next_hdr
  *                                  was read from, which is the IPv6 header's own for a chain of

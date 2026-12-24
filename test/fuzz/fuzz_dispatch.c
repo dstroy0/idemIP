@@ -629,12 +629,19 @@ static void fuzz_check(size_t len)
     {
         FUZZ_CHECK(io->out_len <= (size_t)FUZZ_FRAME_MAX, "a reply was built past the out buffer's capacity");
     }
-    if ((io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u && (io->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) == 0u)
+    if ((io->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) != 0u)
     {
-        // The payload a delivery names is measured from the frame it was read from, which is what
-        // lets the caller hand those octets on without measuring them again. A datagram that came
-        // out of a reassembler is the exception and says so with its own flag: those octets are in
-        // the reassembler's storage and not in this frame.
+        // A datagram that came in fragments is in the borrow, whole, behind an Ethernet header.
+        FUZZ_CHECK(io->frame > work &&
+                       io->frame + IDEMIP_ETH_HDR_LEN + IDEMIP_REASS_BYTES <= work + IDEMIP_DISPATCH_BORROW,
+                   "a whole datagram is not in the borrow");
+        FUZZ_CHECK(io->ip_off == IDEMIP_ETH_HDR_LEN, "a whole datagram is not behind its Ethernet header");
+        len = IDEMIP_ETH_HDR_LEN + IDEMIP_REASS_BYTES;
+    }
+    if ((io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u)
+    {
+        // The payload a delivery names is measured from the frame of the result, which is what lets the caller hand
+        // those octets on without measuring them again.
         FUZZ_CHECK(io->payload_off <= len, "a delivery named a payload beginning past the frame");
         FUZZ_CHECK(io->payload_len <= len - io->payload_off, "a delivery named a payload running past the frame");
     }
@@ -648,19 +655,17 @@ static void fuzz_options_check(const UdpOptions *options, size_t len)
     FUZZ_CHECK((size_t)options->frag_start + options->frag_len <= len, "a fragment ran past its datagram");
 }
 
-// What the user of a UDP binding does with a datagram: RFC 9868 sec 14, then sec 11.4 for a fragment. The octets of a
-// datagram that an IP reassembler put together are not in the frame, so this does not read one.
+// What the user of a UDP binding does with a datagram: RFC 9868 sec 14, then sec 11.4 for a fragment.
 static void fuzz_udp_options(uint32_t now_ms)
 {
     static const uint8_t addr[IDEMIP_UDP_REASS_ADDR_BYTES];
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work);
-    if ((io->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u || (io->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) != 0u ||
-        io->pcb_kind != IDEMIP_DISPATCH_PCB_UDP)
+    if ((io->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u || io->pcb_kind != IDEMIP_DISPATCH_PCB_UDP)
     {
         return;
     }
     UdpOptions options;
-    const uint8_t *udp = frame + io->payload_off;
+    const uint8_t *udp = io->frame + io->payload_off;
     const IdemIpUdpOptionsVerdict verdict =
         udp_options.read(&(UdpOptionsReadArgs){.udp = udp, .len = io->payload_len}, &options);
     fuzz_options_check(&options, io->payload_len);
@@ -708,7 +713,8 @@ static void fuzz_ip4_options(void)
     {
         return;
     }
-    uint8_t *const datagram = frame + io->ip_off;
+    // A router changes the frame of the call. An Echo Request that came in fragments is in the borrow and is only read.
+    uint8_t *const datagram = (io->frame == frame) ? frame + io->ip_off : work + (io->frame - work) + io->ip_off;
     if ((io->act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u)
     {
         const Ip4RouteStep step = ip4_forward_options.next(datagram);
@@ -758,13 +764,12 @@ static void fuzz_irdp(uint32_t now_ms, uint32_t rand)
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(work);
     IrdpRouterIo *const irdp = IDEMIP_IRDP_ROUTER_IO(irdp_mem);
     irdp->time_args = (IrdpRouterTimeArgs){.now_ms = now_ms, .rand = rand};
-    if (io->ip_version == 4u && io->pcb_kind == IDEMIP_DISPATCH_PCB_ICMP &&
-        (io->act & IDEMIP_DISPATCH_ACT_USER) != 0u && (io->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) == 0u)
+    if (io->ip_version == 4u && io->pcb_kind == IDEMIP_DISPATCH_PCB_ICMP && (io->act & IDEMIP_DISPATCH_ACT_USER) != 0u)
     {
-        irdp->solicit_args = (IrdpRouterSolicitArgs){.msg = frame + io->payload_off,
+        irdp->solicit_args = (IrdpRouterSolicitArgs){.msg = io->frame + io->payload_off,
                                                      .len = io->payload_len,
-                                                     .src = idemip_ip4_src(frame + io->ip_off),
-                                                     .dst = idemip_ip4_dst(frame + io->ip_off)};
+                                                     .src = idemip_ip4_src(io->frame + io->ip_off),
+                                                     .dst = idemip_ip4_dst(io->frame + io->ip_off)};
         IrdpRouter.solicit(irdp_mem);
         FUZZ_CHECK(irdp->status != IDEMIP_OK || irdp->next_ms - now_ms <= IDEMIP_IRDP_RESPONSE_DELAY_MS ||
                        now_ms - irdp->next_ms < 0x80000000u,
@@ -792,10 +797,9 @@ static void fuzz_irdp_host(uint32_t now_ms)
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(work);
     IrdpHostIo *const host = IDEMIP_IRDP_HOST_IO(irdp_host_mem);
     host->time_args = (IrdpHostTimeArgs){.now_ms = now_ms, .rand = 0u};
-    if (io->ip_version == 4u && io->pcb_kind == IDEMIP_DISPATCH_PCB_ICMP &&
-        (io->act & IDEMIP_DISPATCH_ACT_USER) != 0u && (io->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) == 0u)
+    if (io->ip_version == 4u && io->pcb_kind == IDEMIP_DISPATCH_PCB_ICMP && (io->act & IDEMIP_DISPATCH_ACT_USER) != 0u)
     {
-        host->receive_args = (IrdpHostReceiveArgs){.msg = frame + io->payload_off, .len = io->payload_len};
+        host->receive_args = (IrdpHostReceiveArgs){.msg = io->frame + io->payload_off, .len = io->payload_len};
         IrdpHost.receive(irdp_host_mem);
     }
     IrdpHost.tick(irdp_host_mem);

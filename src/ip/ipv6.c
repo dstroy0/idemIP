@@ -362,8 +362,10 @@ EMBED_INLINE IdemIpIp6Chain ip6_walk(const Ip6Ctx *ctx)
         }
         if (c.next_hdr == IDEMIP_IP6_NH_FRAGMENT)
         {
+            // sec 4 has the headers "processed strictly in the order they appear", so the first Fragment header is the
+            // one that the reassembler takes.
+            c.frag_hdr = c.fragmented ? c.frag_hdr : c.offset;
             c.fragmented = EMBED_TRUE;
-            c.frag_hdr = c.offset;
             // sec 4.5 lays a fragment packet out as "(1) The Per-Fragment headers ... (2) A Fragment
             // header ... (3) The fragment itself", and puts the Extension and Upper-Layer headers
             // "in the first fragment" alone. On-arrival processing covers "whatever headers are

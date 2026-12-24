@@ -546,6 +546,30 @@ void test_walk_stops_at_a_fragment_header_carrying_a_non_zero_offset(void)
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(2u, c.hops, "the first fragment carries the Extension headers");
 }
 
+// RFC 8200 sec 4: the headers are "processed strictly in the order they appear", so with two Fragment headers it is the
+// first one that the node processes first.
+void test_rfc8200_the_walk_reports_the_first_of_two_fragment_headers(void)
+{
+    static const uint8_t addr[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0x80u};
+    static uint8_t twice[IDEMIP_IPV6_HDR_LEN + 2u * IDEMIP_IP6_FRAG_HDR_LEN + 8u];
+    const IdemIpIp6BuildArgs args = {.src = addr,
+                                     .dst = addr,
+                                     .hop_limit = 64u,
+                                     .payload_len = (uint16_t)(sizeof twice - IDEMIP_IPV6_HDR_LEN),
+                                     .next_hdr = IDEMIP_IP6_NH_FRAGMENT};
+    idemip_ip6_build(twice, &args);
+    uint8_t *const outer = twice + IDEMIP_IPV6_HDR_LEN;
+    idemip_ip6_frag_build(outer, IDEMIP_IP6_NH_FRAGMENT, 0u, EMBED_TRUE, 0x11111111u);
+    for (uint16_t offset = 0u; offset <= 8u; offset = (uint16_t)(offset + 8u))
+    {
+        idemip_ip6_frag_build(outer + IDEMIP_IP6_FRAG_HDR_LEN, IDEMIP_IP6_NH_UDP, offset, EMBED_TRUE, 0x22222222u);
+        const IdemIpIp6Chain chain = idemip_ip6_walk(twice, sizeof twice);
+        TEST_ASSERT_TRUE(chain.ok);
+        TEST_ASSERT_TRUE(chain.fragmented);
+        TEST_ASSERT_EQUAL_HEX32(0x11111111u, idemip_ip6_frag_ident(twice + chain.frag_hdr));
+    }
+}
+
 // sec 4.4: "If Segments Left is non-zero, the node must discard the packet and send an ICMP Parameter
 // Problem, Code 0, message to the packet's Source Address, pointing to the unrecognized Routing
 // Type." Segments Left zero is the case the same section ignores, so the walk records only the first

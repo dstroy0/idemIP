@@ -879,9 +879,8 @@ static void node_deliver_ip4(Node *n, const uint8_t *ip, size_t len, uint16_t de
     }
 }
 
-// RFC 791 sec 3.2: hold the fragment, and when the hole list empties, copy every held fragment into
-// one datagram and deliver it. Every held fragment pins its receive descriptor; reclaim hands each
-// one back.
+// RFC 791 sec 3.2: hold the fragment, and deliver the datagram that the reassembler completes. Every held
+// fragment pins its receive descriptor; reclaim hands each one back.
 static void node_fragment_in(Node *n, const uint8_t *ip, size_t avail, uint8_t desc)
 {
     Ip4ReassIo *io = IDEMIP_IP4_REASS_IO(n->b->reass);
@@ -902,6 +901,9 @@ static void node_fragment_in(Node *n, const uint8_t *ip, size_t avail, uint8_t d
     io->hold_args.hdr = ip;
     io->hold_args.desc = desc;
     io->hold_args.len = (uint16_t)avail;
+    io->hold_args.whole = n->big_rx;
+    // Explicit cast narrows the size of the buffer, which is below 2^16.
+    io->hold_args.whole_cap = (uint16_t)sizeof n->big_rx;
     Ip4Reass.hold(n->b->reass);
     if (io->status != IDEMIP_OK)
     {
@@ -915,44 +917,8 @@ static void node_fragment_in(Node *n, const uint8_t *ip, size_t avail, uint8_t d
         return;
     }
 
-    uint8_t row = io->index;
-    uint16_t total = io->total_len;
-    size_t hdr_len = 0;
-
-    mmgr_buf_zero(n->big_rx, sizeof n->big_rx);
-    for (;;)
-    {
-        io->next_args.index = row;
-        Ip4Reass.next(n->b->reass);
-        if (io->status != IDEMIP_OK)
-        {
-            break;
-        }
-        const uint8_t *frag = node_rx_buf(n, io->desc) + IDEMIP_ETH_HDR_LEN;
-        if (io->off == 0u)
-        {
-            hdr_len = io->hdr_len;
-            EMBED_CALL(proxim.read, ProximusCfg, .dst = n->big_rx, .at = frag, .size = hdr_len);
-        }
-        size_t at = (size_t)io->hdr_len + (size_t)0u;
-        if (hdr_len + (size_t)io->off + (size_t)io->len <= sizeof n->big_rx)
-        {
-            EMBED_CALL(proxim.read, ProximusCfg, .dst = n->big_rx + hdr_len + io->off, .at = frag + at,
-                       .size = io->len);
-        }
-    }
-    if (hdr_len == 0u)
-    {
-        hdr_len = IDEMIP_IPV4_HDR_LEN;
-    }
-    n->big_rx_len = hdr_len + total;
-    idemip_ip4_set_total_len(n->big_rx, (uint16_t)n->big_rx_len);
-    idemip_ip4_set_flags_frag(n->big_rx, 0u);
-    idemip_ip4_recksum(n->big_rx);
+    n->big_rx_len = idemip_ip4_total_len(n->big_rx);
     n->reassembled++;
-
-    io->release_args.index = row;
-    Ip4Reass.release(n->b->reass);
     for (;;)
     {
         Ip4Reass.reclaim(n->b->reass);

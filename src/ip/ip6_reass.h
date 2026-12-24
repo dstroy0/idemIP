@@ -49,12 +49,16 @@ EMBED_ENUM_BYTE(IdemIpIp6ReassError,
  * @var Ip6ReassInputArgs::frag_hdr octets from @p pkt to the sec 4.5 Fragment header
  * @var Ip6ReassInputArgs::now_ms   the millisecond clock, which starts the sec 4.5 60-second bound
  * @var Ip6ReassInputArgs::desc     the receive descriptor pinned while this fragment is held
+ * @var Ip6ReassInputArgs::whole    where a packet goes when it is complete, its IPv6 header first
+ * @var Ip6ReassInputArgs::whole_cap octets there. A packet that is longer is abandoned
  */
 typedef struct
 {
     const uint8_t *pkt;
     size_t len;
     size_t frag_hdr;
+    uint8_t *whole;
+    size_t whole_cap;
     uint32_t now_ms;
     uint16_t desc;
 } Ip6ReassInputArgs;
@@ -66,24 +70,6 @@ typedef struct
 } Ip6ReassTickArgs;
 
 /**
- * @brief Which held fragment a walk names.
- *
- * @var Ip6ReassFragArgs::datagram the datagram, as @ref Ip6ReassIo::datagram reported it
- * @var Ip6ReassFragArgs::index    the fragment's place in that datagram, rising with Fragment Offset
- */
-typedef struct
-{
-    uint8_t datagram;
-    uint8_t index;
-} Ip6ReassFragArgs;
-
-/** @brief Which datagram is given up: its fragments are released and its slot freed. */
-typedef struct
-{
-    uint8_t datagram;
-} Ip6ReassDropArgs;
-
-/**
  * @brief The operands and results of a call, in the caller's borrow.
  *
  * Not on the namespace. An entry is a function of @c work alone, so everything a call reads and
@@ -91,45 +77,36 @@ typedef struct
  *
  * @var Ip6ReassIo::input_args  the arriving fragment
  * @var Ip6ReassIo::tick_args   the clock a sweep ages against
- * @var Ip6ReassIo::frag_args   which held fragment a walk names
- * @var Ip6ReassIo::drop_args   which datagram is given up
  * @var Ip6ReassIo::status      what the call reports: OK, BUSY, or ERR
  * @var Ip6ReassIo::err         the sec 4.5 error the caller answers the fragment with
- * @var Ip6ReassIo::complete    every fragment of the datagram has arrived
- * @var Ip6ReassIo::ecn         with @c complete, the ECN codepoint of the whole packet (RFC 3168 sec 5.3). The caller
- *                              puts it in the Traffic Class of the header that it takes from the first fragment,
- *                              because a router can set CE on any fragment
+ * @var Ip6ReassIo::complete    every fragment of the datagram has arrived, and the whole packet is at
+ *                              @ref Ip6ReassInputArgs::whole. It has the Per-Fragment headers of the first
+ *                              fragment, no Fragment header, and the ECN codepoint of RFC 3168 sec 5.3
  * @var Ip6ReassIo::datagram    the datagram the call touched, or IDEMIP_IP6_REASS_NONE
  * @var Ip6ReassIo::frag_count  fragments the datagram holds
  * @var Ip6ReassIo::next_hdr    Next Header of the Fragment header of the offset-zero fragment,
  *                              which sec 4.5 makes the reassembled packet's
- * @var Ip6ReassIo::expired     datagrams a sweep abandoned
  * @var Ip6ReassIo::total_len   Payload Length of the reassembled packet, by the sec 4.5 formula
- * @var Ip6ReassIo::frag_desc   the descriptor the named fragment pins
- * @var Ip6ReassIo::frag_offset that fragment's Fragment Offset, in octets
- * @var Ip6ReassIo::frag_len     octets of fragment data following its Fragment header
- * @var Ip6ReassIo::frag_hdr_len octets from that fragment packet's IPv6 header to its fragment data
+ * @var Ip6ReassIo::desc        the pinned descriptor that reclaim reports
+ * @var Ip6ReassIo::len         octets of fragment data in it
+ * @var Ip6ReassIo::timed_out   that descriptor holds the first fragment of a packet that the timer ended, which
+ *                              sec 4.5 answers with a Time Exceeded
  */
 typedef struct
 {
     Ip6ReassInputArgs input_args;
     Ip6ReassTickArgs tick_args;
-    Ip6ReassFragArgs frag_args;
-    Ip6ReassDropArgs drop_args;
 
     IdemIpStatus status;
     IdemIpIp6ReassError err;
     embed_bool complete;
-    uint8_t ecn;
+    embed_bool timed_out;
     uint8_t datagram;
     uint8_t frag_count;
     uint8_t next_hdr;
-    uint8_t expired;
     uint16_t total_len;
-    uint16_t frag_desc;
-    uint16_t frag_offset;
-    uint16_t frag_len;
-    uint16_t frag_hdr_len;
+    uint16_t desc;
+    uint16_t len;
 } Ip6ReassIo;
 
 // ---------------------------------------------------------------------------
@@ -164,6 +141,8 @@ typedef struct
  *   IDEMIP_IP6_REASS_IO(work)->input_args.frag_hdr = chain.frag_hdr;
  *   IDEMIP_IP6_REASS_IO(work)->input_args.desc = desc;
  *   IDEMIP_IP6_REASS_IO(work)->input_args.now_ms = now;
+ *   IDEMIP_IP6_REASS_IO(work)->input_args.whole = buffer;
+ *   IDEMIP_IP6_REASS_IO(work)->input_args.whole_cap = sizeof buffer;
  *   Ip6Reass.input(work);
  *
  * @c work is IDEMIP_IP6_REASS_BORROW bytes the CALLER took, at an address it knows. It is
@@ -179,17 +158,17 @@ typedef struct
  * @ref Ip6ReassIo::err naming the ICMP answer.
  *
  * @var Ip6ReassNs::clear   zero the context and the three tables, and mark the borrow cleared
- * @var Ip6ReassNs::input   file an arriving fragment, reporting completion or the sec 4.5 error
- * @var Ip6ReassNs::frag_at read one held fragment of a datagram, so the caller can copy it out
- * @var Ip6ReassNs::drop    give up a datagram, freeing its fragment and hole entries
- * @var Ip6ReassNs::tick    abandon every datagram past the sec 4.5 60-second bound
+ * @var Ip6ReassNs::input   file an arriving fragment, reporting the sec 4.5 error. The fragment that completes
+ *                          the packet writes the whole of it and ends the entry
+ * @var Ip6ReassNs::reclaim one pinned descriptor of a packet that is complete, abandoned or timed out, to hand
+ *                          back to the ring. BUSY when none is waiting
+ * @var Ip6ReassNs::tick    end one packet past the sec 4.5 60-second bound. BUSY when the sweep found none
  */
 typedef struct
 {
     void (*const clear)(uint8_t *work);
     void (*const input)(uint8_t *work);
-    void (*const frag_at)(uint8_t *work);
-    void (*const drop)(uint8_t *work);
+    void (*const reclaim)(uint8_t *work);
     void (*const tick)(uint8_t *work);
 } Ip6ReassNs;
 
@@ -198,8 +177,7 @@ typedef struct
 // at a fixed offset.
 void idemip_ip6_reass_clear(uint8_t *work);
 void idemip_ip6_reass_input(uint8_t *work);
-void idemip_ip6_reass_frag_at(uint8_t *work);
-void idemip_ip6_reass_drop(uint8_t *work);
+void idemip_ip6_reass_reclaim(uint8_t *work);
 void idemip_ip6_reass_tick(uint8_t *work);
 
 /**
@@ -214,8 +192,7 @@ void idemip_ip6_reass_tick(uint8_t *work);
  */
 EMBED_TABLE_STORAGE Ip6ReassNs Ip6Reass EMBED_UNUSED = {.clear = idemip_ip6_reass_clear,
                                                         .input = idemip_ip6_reass_input,
-                                                        .frag_at = idemip_ip6_reass_frag_at,
-                                                        .drop = idemip_ip6_reass_drop,
+                                                        .reclaim = idemip_ip6_reass_reclaim,
                                                         .tick = idemip_ip6_reass_tick};
 EMBED_END_DECLS
 

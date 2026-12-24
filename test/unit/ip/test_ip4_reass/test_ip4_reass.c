@@ -82,8 +82,6 @@ void test_every_entry_survives_a_null_borrow(void)
 {
     Ip4Reass.clear(NULL);
     Ip4Reass.hold(NULL);
-    Ip4Reass.next(NULL);
-    Ip4Reass.release(NULL);
     Ip4Reass.reclaim(NULL);
     Ip4Reass.tick(NULL);
     TEST_PASS();
@@ -166,10 +164,6 @@ void test_an_uncleared_borrow_is_refused(void)
 
     Ip4Reass.hold(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_REASS_IO(work_a)->status);
-    Ip4Reass.next(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_REASS_IO(work_a)->status);
-    Ip4Reass.release(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_REASS_IO(work_a)->status);
     Ip4Reass.reclaim(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_REASS_IO(work_a)->status);
     Ip4Reass.tick(work_a);
@@ -231,9 +225,16 @@ void test_the_hole_table_matches_rfc_815(void)
 // header fields, so every fragment below is built with idemip_ip4_build from the RFC 791 sec 3.1
 // field values and the assertions are the properties those two texts state.
 
-#define FRAG_BUF 96
+// The reassembler reads a held fragment again when the last one arrives, so each fragment has a buffer of its own. One
+// has room for the widest header and half of the 65,535 octets of a datagram.
+#define FRAG_BUF 33024
 #define FRAG_SLOTS 16
 static uint8_t g_frags[FRAG_SLOTS][FRAG_BUF];
+
+// Where the whole datagram goes, with a canary after the longest one.
+#define WHOLE_CANARY 16u
+#define WHOLE_MARK 0x5Au
+static uint8_t g_whole[IDEMIP_IP4_TOTAL_LEN_MAX + WHOLE_CANARY];
 
 // The RFC 791 sec 3.2 buffer identifier this suite reuses, "the concatenation of the source,
 // destination, protocol, and identification fields".
@@ -262,6 +263,13 @@ typedef struct
     uint8_t ihl;
 } FragFullArgs;
 
+// The octet at one place in the data of a datagram, so a fragment at the wrong place does not compare equal.
+static uint8_t octet_at(size_t place)
+{
+    // Explicit cast narrows the value to one octet, which is the pattern.
+    return (uint8_t)(place ^ (place >> 8));
+}
+
 static uint8_t *frag_full_ctx(const FragFullArgs *args)
 {
     uint8_t *h = g_frags[args->slot];
@@ -281,6 +289,11 @@ static uint8_t *frag_full_ctx(const FragFullArgs *args)
     {
         idemip_ip4_set_ver_ihl(h, args->ihl);
         idemip_ip4_recksum(h);
+    }
+    const size_t hdr_len = (size_t)args->ihl * 4u;
+    for (size_t i = 0u; i < args->data_len && hdr_len + i < FRAG_BUF; i++)
+    {
+        h[hdr_len + i] = octet_at((size_t)args->off_units * IDEMIP_IP4_FRAG_UNIT + i);
     }
     return h;
 }
@@ -305,14 +318,40 @@ static uint8_t *fr_key(int slot, uint32_t src, uint32_t dst, uint8_t proto, uint
     return frag_full(slot, src, dst, proto, id, 0u, 8u, 1, TTL_LOW, (uint8_t)IDEMIP_IP4_IHL_MIN);
 }
 
-static IdemIpStatus hold_at(uint8_t *w, const uint8_t *h, uint16_t desc, uint32_t now_ms)
+static IdemIpStatus hold_room(uint8_t *w, const uint8_t *h, uint16_t desc, uint16_t room)
 {
-    IDEMIP_IP4_REASS_IO(w)->now_ms = now_ms;
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_whole, .val = WHOLE_MARK, .bytes = sizeof g_whole);
+    IDEMIP_IP4_REASS_IO(w)->hold_args.whole = g_whole;
+    IDEMIP_IP4_REASS_IO(w)->hold_args.whole_cap = room;
     IDEMIP_IP4_REASS_IO(w)->hold_args.hdr = h;
     IDEMIP_IP4_REASS_IO(w)->hold_args.desc = desc;
     IDEMIP_IP4_REASS_IO(w)->hold_args.len = idemip_ip4_total_len(h);
     Ip4Reass.hold(w);
     return IDEMIP_IP4_REASS_IO(w)->status;
+}
+
+// The datagram at g_whole: a header that is correct, the length and the data of the whole, and no octet after it.
+static void check_whole(size_t hdr_len, size_t data_len)
+{
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, idemip_ip4_verify(g_whole, sizeof g_whole), "the header of the whole");
+    TEST_ASSERT_EQUAL_size_t(hdr_len, idemip_ip4_hdr_len(g_whole));
+    TEST_ASSERT_EQUAL_size_t(hdr_len + data_len, idemip_ip4_total_len(g_whole));
+    TEST_ASSERT_FALSE_MESSAGE(idemip_ip4_mf(g_whole), "a whole datagram has More Fragments");
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, idemip_ip4_frag_offset_bytes(g_whole), "a whole datagram has an offset");
+    for (size_t i = 0u; i < data_len; i++)
+    {
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(octet_at(i), g_whole[hdr_len + i], "an octet of the data is not at its place");
+    }
+    for (size_t i = hdr_len + data_len; i < hdr_len + data_len + WHOLE_CANARY; i++)
+    {
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(WHOLE_MARK, g_whole[i], "a write went past the datagram");
+    }
+}
+
+static IdemIpStatus hold_at(uint8_t *w, const uint8_t *h, uint16_t desc, uint32_t now_ms)
+{
+    IDEMIP_IP4_REASS_IO(w)->now_ms = now_ms;
+    return hold_room(w, h, desc, (uint16_t)IDEMIP_IP4_TOTAL_LEN_MAX);
 }
 
 #define T0 1000u
@@ -332,8 +371,12 @@ void test_the_total_length_counts_the_header_of_the_first_fragment(void)
             TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_at(work_a, (order == 0) ? first : last, 0u, 1000u));
             const IdemIpStatus status = hold_at(work_a, (order == 0) ? last : first, 1u, 1000u);
             TEST_ASSERT_EQUAL_INT((over == 0u) ? IDEMIP_OK : IDEMIP_ERR, status);
-            TEST_ASSERT_EQUAL_INT((over == 0u) ? IDEMIP_IP4_REASS_COMPLETE : IDEMIP_IP4_REASS_ABANDONED,
+            TEST_ASSERT_EQUAL_INT((over == 0u) ? IDEMIP_IP4_REASS_RECLAIM : IDEMIP_IP4_REASS_ABANDONED,
                                   IDEMIP_IP4_REASS_IO(work_a)->state);
+            if (over == 0u)
+            {
+                check_whole(60u, 65475u);
+            }
         }
     }
 }
@@ -353,13 +396,6 @@ static IdemIpStatus tick_at(uint8_t *w, uint32_t now_ms)
 static IdemIpStatus reclaim_one(uint8_t *w)
 {
     Ip4Reass.reclaim(w);
-    return IDEMIP_IP4_REASS_IO(w)->status;
-}
-
-static IdemIpStatus next_one(uint8_t *w, uint8_t index)
-{
-    IDEMIP_IP4_REASS_IO(w)->next_args.index = index;
-    Ip4Reass.next(w);
     return IDEMIP_IP4_REASS_IO(w)->status;
 }
 
@@ -402,13 +438,7 @@ void test_a_576_octet_datagram_reassembles_from_its_smallest_fragments(void)
     }
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IP4_REASS_IO(work_a)->complete, "the datagram never completed");
     TEST_ASSERT_EQUAL_UINT16(556u, IDEMIP_IP4_REASS_IO(work_a)->total_len);
-}
-
-static IdemIpStatus release_row(uint8_t *w, uint8_t index)
-{
-    IDEMIP_IP4_REASS_IO(w)->release_args.index = index;
-    Ip4Reass.release(w);
-    return IDEMIP_IP4_REASS_IO(w)->status;
+    check_whole(20u, 556u);
 }
 
 // The deadline RFC 791 sec 3.2 step (7) sets, "TIMER <- TLB", with the lower bound the section puts at
@@ -433,7 +463,8 @@ void test_two_fragments_in_order_complete_the_datagram(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(1, 1u, 8u, 0), 12u));
     TEST_ASSERT_TRUE(IDEMIP_IP4_REASS_IO(work_a)->complete);
     TEST_ASSERT_EQUAL_UINT8(row, IDEMIP_IP4_REASS_IO(work_a)->index);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_REASS_COMPLETE, IDEMIP_IP4_REASS_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_REASS_RECLAIM, IDEMIP_IP4_REASS_IO(work_a)->state);
+    check_whole(20u, 16u);
     TEST_ASSERT_EQUAL_UINT16(16u, IDEMIP_IP4_REASS_IO(work_a)->total_len);
 }
 
@@ -516,8 +547,6 @@ void test_a_duplicate_fragment_is_refused_and_pins_nothing(void)
     TEST_ASSERT_TRUE(IDEMIP_IP4_REASS_IO(work_a)->complete);
 
     // Exactly two descriptors were pinned: the duplicate took no fragment slot.
-    const uint8_t row = IDEMIP_IP4_REASS_IO(work_a)->index;
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, release_row(work_a, row));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, reclaim_one(work_a));
@@ -526,7 +555,7 @@ void test_a_duplicate_fragment_is_refused_and_pins_nothing(void)
 // A fragment that fills some of a hole and rewrites octets the row already holds is RFC 1858 sec 3.2's
 // overlapping fragment. A sender that fragmented one datagram produces disjoint pieces, so two pieces
 // that disagree about an octet did not come from one datagram, and there is no reading of the pair
-// that IS the datagram - the caller walks the fragments in ascending offset, so the one that arrived
+// that IS the datagram - the fragments are copied in ascending offset, so the one that arrived
 // last would decide the octets both name, up to and including the transport header at offset zero.
 // The row is abandoned instead. RFC 8200 sec 4.5 reaches the same disposition for the IPv6 twin.
 void test_a_partially_overlapping_fragment_abandons_the_datagram(void)
@@ -534,7 +563,6 @@ void test_a_partially_overlapping_fragment_abandons_the_datagram(void)
     Ip4Reass.clear(work_a);
     // The last fragment first: octets 8 through 15, so TDL is 16 and hole 0 through 7 remains.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(0, 1u, 8u, 0), 71u));
-    const uint8_t row = IDEMIP_IP4_REASS_IO(work_a)->index;
 
     // Octets 0 through 15: eight of them fill the hole and eight rewrite what is held.
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, hold_frag(work_a, fr(1, 0u, 16u, 1), 72u),
@@ -547,14 +575,18 @@ void test_a_partially_overlapping_fragment_abandons_the_datagram(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_IP4_REASS_ABANDONED, IDEMIP_IP4_REASS_IO(work_a)->state,
                                   "the abandoned row must keep its buffer identifier");
     TEST_ASSERT_FALSE(IDEMIP_IP4_REASS_IO(work_a)->complete);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, next_one(work_a, row),
-                                  "an abandoned row must hand on no datagram, and no retry changes it");
 
-    // The one descriptor it did pin comes back, and only that one: neither overlapping fragment took
-    // a slot.
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, release_row(work_a, row));
+    // The one descriptor it did pin comes back at once, and only that one: neither overlapping fragment took
+    // a slot. The key stays until the deadline, so the datagram does not start again.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
+    TEST_ASSERT_EQUAL_UINT16(71u, IDEMIP_IP4_REASS_IO(work_a)->desc);
+    TEST_ASSERT_FALSE(IDEMIP_IP4_REASS_IO(work_a)->timed_out);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, reclaim_one(work_a));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, hold_frag(work_a, fr(3, 0u, 8u, 1), 79u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_REASS_ABANDONED, IDEMIP_IP4_REASS_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(work_a, MAXAGE_MS));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_REASS_FREE, IDEMIP_IP4_REASS_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_at(work_a, fr(3, 0u, 8u, 1), 79u, MAXAGE_MS));
 }
 
 // The other order, which is the one an attacker has: the row is gathering, and the fragment that
@@ -676,11 +708,10 @@ void test_a_whole_datagram_with_no_row_names_none(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, reclaim_one(work_a));
 }
 
-// "flush ALL reassembly for this BUFID" is written for more than one row, and more than one row can
-// carry a buffer identifier here. A row goes on holding its identifier once it is complete, so that
-// the caller can walk it, and a further fragment of the same datagram - a retransmission the network
-// delivered late - does not land on it: it opens a second row. The whole datagram then clears both.
-void test_every_row_of_one_buffer_identifier_is_flushed_not_just_the_first(void)
+// A row that is complete has given its datagram, so it holds the buffer identifier no more. A further fragment of the
+// same datagram, which the network delivered late, opens a row of its own. A whole datagram flushes that one and not
+// the row whose descriptors are on their way back.
+void test_a_completed_row_holds_no_buffer_identifier(void)
 {
     Ip4Reass.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(0, 0u, 8u, 1), 121u));
@@ -688,18 +719,15 @@ void test_every_row_of_one_buffer_identifier_is_flushed_not_just_the_first(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(1, 1u, 8u, 0), 122u));
     TEST_ASSERT_TRUE(IDEMIP_IP4_REASS_IO(work_a)->complete);
 
-    // The same datagram's first fragment again, arriving after the row completed.
+    // The same datagram's first fragment again, after the row completed.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(2, 0u, 8u, 1), 123u));
     const uint8_t second = IDEMIP_IP4_REASS_IO(work_a)->index;
     TEST_ASSERT_NOT_EQUAL_UINT8_MESSAGE(first, second, "a completed row took a fragment it had finished with");
 
-    // The whole datagram flushes both, and names the first of them.
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, hold_frag(work_a, fr(3, 0u, 64u, 0), 124u));
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(first, IDEMIP_IP4_REASS_IO(work_a)->index,
-                                    "the first row flushed is the one named");
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(second, IDEMIP_IP4_REASS_IO(work_a)->index, "the row flushed is the one named");
 
-    // Both rows are waiting on reclaim now, and a row on its way back is not reassembly to flush: a
-    // second whole datagram of the same identifier finds nothing, before a descriptor has come back.
+    // Both rows wait on reclaim now, and a row on its way back is not reassembly to flush.
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, hold_frag(work_a, fr(4, 0u, 64u, 0), 125u));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_REASS_INDEX_NONE, IDEMIP_IP4_REASS_IO(work_a)->index);
 
@@ -772,7 +800,6 @@ void test_a_last_fragment_arriving_twice_is_a_duplicate_and_not_a_contradiction(
     // The row still completes, and only the first copy's descriptor was ever pinned.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(2, 0u, 8u, 1), 153u));
     TEST_ASSERT_TRUE(IDEMIP_IP4_REASS_IO(work_a)->complete);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, release_row(work_a, row));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, reclaim_one(work_a), "the duplicate pinned a descriptor of its own");
@@ -790,98 +817,106 @@ void test_total_len_is_the_rfc_791_total_data_length(void)
     TEST_ASSERT_EQUAL_UINT16(40u, IDEMIP_IP4_REASS_IO(work_a)->total_len);
 }
 
-// --- RFC 791 sec 3.2 step (15): handing the datagram on ----------------------
+// --- RFC 791 sec 3.2 step (15): the datagram goes on ------------------------
 
-// The completed datagram comes back one held fragment at a time, in ascending Fragment Offset, each
-// with the descriptor its octets are pinned in. BUSY ends the walk and the walk then starts over.
-void test_next_reports_every_fragment_in_ascending_offset(void)
+// Step (8) has the data "at octet FO*8", so the order of arrival does not change the datagram.
+void test_the_whole_datagram_is_written_in_offset_order(void)
 {
-    Ip4Reass.clear(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(0, 2u, 8u, 0), 123u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(1, 0u, 8u, 1), 121u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(2, 1u, 8u, 1), 122u));
-    TEST_ASSERT_TRUE(IDEMIP_IP4_REASS_IO(work_a)->complete);
-    const uint8_t row = IDEMIP_IP4_REASS_IO(work_a)->index;
-
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, next_one(work_a, row));
-    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_REASS_IO(work_a)->off);
-    TEST_ASSERT_EQUAL_UINT16(8u, IDEMIP_IP4_REASS_IO(work_a)->len);
-    TEST_ASSERT_EQUAL_UINT16(121u, IDEMIP_IP4_REASS_IO(work_a)->desc);
-    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IPV4_HDR_LEN, IDEMIP_IP4_REASS_IO(work_a)->hdr_len);
-
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, next_one(work_a, row));
-    TEST_ASSERT_EQUAL_UINT16(8u, IDEMIP_IP4_REASS_IO(work_a)->off);
-    TEST_ASSERT_EQUAL_UINT16(122u, IDEMIP_IP4_REASS_IO(work_a)->desc);
-
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, next_one(work_a, row));
-    TEST_ASSERT_EQUAL_UINT16(16u, IDEMIP_IP4_REASS_IO(work_a)->off);
-    TEST_ASSERT_EQUAL_UINT16(123u, IDEMIP_IP4_REASS_IO(work_a)->desc);
-
-    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, next_one(work_a, row));
-
-    // The walk restarts, so the same row reports the same first fragment again.
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, next_one(work_a, row));
-    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_REASS_IO(work_a)->off);
-    TEST_ASSERT_EQUAL_UINT16(121u, IDEMIP_IP4_REASS_IO(work_a)->desc);
+    static const uint8_t order[6][3] = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
+    for (size_t turn = 0u; turn < 6u; turn++)
+    {
+        const uint8_t *const parts[3] = {fr(0, 0u, 16u, 1), fr(1, 2u, 24u, 1), fr(2, 5u, 3u, 0)};
+        Ip4Reass.clear(work_a);
+        for (uint16_t step = 0u; step < 3u; step++)
+        {
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, parts[order[turn][step]], step));
+            TEST_ASSERT_EQUAL(step == 2u, IDEMIP_IP4_REASS_IO(work_a)->complete);
+        }
+        check_whole(20u, 43u);
+    }
 }
 
-// RFC 815 sec 6: options "are put in the first fragment only", and "until one receives the first
-// fragment of the datagram, one cannot tell how big the internet header will be", so each fragment
-// reports its own header length.
-void test_next_reports_the_header_length_of_each_fragment(void)
+// RFC 815 sec 6 has the options that need not be copied "in the first fragment only", so the header of the whole is
+// the one of that fragment. The header of another fragment can have another length, and its data goes to its own place.
+void test_the_whole_datagram_has_the_header_of_the_first_fragment(void)
 {
-    Ip4Reass.clear(work_a);
-    // IHL 6: twenty fixed octets and one 32-bit word of options.
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK,
-                          hold_frag(work_a, frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, TTL_LOW, 6u), 131u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(1, 1u, 8u, 0), 132u));
-    TEST_ASSERT_TRUE(IDEMIP_IP4_REASS_IO(work_a)->complete);
-    const uint8_t row = IDEMIP_IP4_REASS_IO(work_a)->index;
-
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, next_one(work_a, row));
-    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_REASS_IO(work_a)->off);
-    TEST_ASSERT_EQUAL_UINT8(24u, IDEMIP_IP4_REASS_IO(work_a)->hdr_len);
-
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, next_one(work_a, row));
-    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IPV4_HDR_LEN, IDEMIP_IP4_REASS_IO(work_a)->hdr_len);
+    for (int turn = 0; turn < 2; turn++)
+    {
+        const uint8_t *const first = frag_full(0, SRC, DST, PROTO, ID, 0u, 8u, 1, TTL_LOW, 7u);
+        const uint8_t *const last = frag_full(1, SRC, DST, PROTO, ID, 1u, 8u, 0, TTL_LOW + 1u, 6u);
+        Ip4Reass.clear(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, (turn == 0) ? first : last, 131u));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, (turn == 0) ? last : first, 132u));
+        TEST_ASSERT_TRUE(IDEMIP_IP4_REASS_IO(work_a)->complete);
+        check_whole(28u, 16u);
+        TEST_ASSERT_EQUAL_UINT8(TTL_LOW, idemip_ip4_ttl(g_whole));
+        TEST_ASSERT_EQUAL_UINT32(SRC, idemip_ip4_src(g_whole));
+        TEST_ASSERT_EQUAL_UINT32(DST, idemip_ip4_dst(g_whole));
+        TEST_ASSERT_EQUAL_UINT8(PROTO, idemip_ip4_proto(g_whole));
+        TEST_ASSERT_EQUAL_UINT16(ID, idemip_ip4_id(g_whole));
+    }
 }
 
-// A row with holes left has nothing to hand on yet, and a later fragment can change that, so it is
-// BUSY. A row past a row that exists at all is ERR, because no fragment ever lands there.
-void test_next_on_a_gathering_row_is_busy_and_past_the_table_is_refused(void)
+// RFC 1122 sec 3.3.2 has a limit on the datagram that a host can put together, EMTU_R. One at the limit completes. One
+// octet more is abandoned in each order of arrival, and no octet goes past the room.
+void test_a_datagram_longer_than_the_room_is_abandoned(void)
 {
-    Ip4Reass.clear(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(0, 0u, 8u, 1), 141u));
-    const uint8_t row = IDEMIP_IP4_REASS_IO(work_a)->index;
-    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, next_one(work_a, row));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_REASS_HOLDING, IDEMIP_IP4_REASS_IO(work_a)->state);
-
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, next_one(work_a, (uint8_t)IDEMIP_IP4_REASS_DATAGRAMS));
-    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_REASS_INDEX_NONE, IDEMIP_IP4_REASS_IO(work_a)->index);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, next_one(work_a, (uint8_t)IDEMIP_IP4_REASS_INDEX_NONE));
+    for (int turn = 0; turn < 2; turn++)
+    {
+        for (uint16_t over = 0u; over < 2u; over++)
+        {
+            const uint8_t *const first = frag_full(0, SRC, DST, PROTO, ID, 0u, 48u, 1, TTL_LOW, 6u);
+            const uint8_t *const last = fr(1, 6u, (uint16_t)(28u + over), 0);
+            Ip4Reass.clear(work_a);
+            IDEMIP_IP4_REASS_IO(work_a)->now_ms = T0;
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_room(work_a, (turn == 0) ? first : last, 1u, 100u));
+            const IdemIpStatus status = hold_room(work_a, (turn == 0) ? last : first, 2u, 100u);
+            if (over == 0u)
+            {
+                TEST_ASSERT_EQUAL_INT(IDEMIP_OK, status);
+                check_whole(24u, 76u);
+                continue;
+            }
+            TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, status);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_REASS_ABANDONED, IDEMIP_IP4_REASS_IO(work_a)->state);
+            TEST_ASSERT_FALSE(IDEMIP_IP4_REASS_IO(work_a)->complete);
+            TEST_ASSERT_EQUAL_HEX8_MESSAGE(WHOLE_MARK, g_whole[0], "a datagram with no room was written");
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
+            TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, reclaim_one(work_a));
+        }
+    }
 }
 
-// --- RFC 791 sec 3.2 step (16): release, then the pins come back -------------
+// A caller with no buffer has room for no datagram.
+void test_a_hold_with_no_buffer_is_refused(void)
+{
+    Ip4Reass.clear(work_a);
+    const uint8_t *const first = fr(0, 0u, 8u, 1);
+    IDEMIP_IP4_REASS_IO(work_a)->now_ms = T0;
+    IDEMIP_IP4_REASS_IO(work_a)->hold_args = (Ip4ReassHoldArgs){
+        .hdr = first, .whole = NULL, .whole_cap = 1500u, .desc = 3u, .len = idemip_ip4_total_len(first)};
+    Ip4Reass.hold(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP4_REASS_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, reclaim_one(work_a), "a refused fragment stayed pinned");
+}
 
-// "free all reassembly resources for this BUFID". The row stops carrying a datagram at once and its
-// descriptors come back one call at a time, after which the row is free again.
-void test_release_then_reclaim_hands_every_descriptor_back(void)
+// --- RFC 791 sec 3.2 step (16): the pins come back ---------------------------
+
+// "free all reassembly resources for this BUFID". The row ends with the datagram, and its descriptors come back one
+// call at a time, after which the row is free again.
+void test_a_completed_row_hands_every_descriptor_back(void)
 {
     Ip4Reass.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(0, 0u, 8u, 1), 151u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(1, 1u, 8u, 0), 152u));
     const uint8_t row = IDEMIP_IP4_REASS_IO(work_a)->index;
-
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, release_row(work_a, row));
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_REASS_RECLAIM, IDEMIP_IP4_REASS_IO(work_a)->state);
-
-    // Nothing to hand on any more.
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, next_one(work_a, row));
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
     TEST_ASSERT_EQUAL_UINT16(151u, IDEMIP_IP4_REASS_IO(work_a)->desc);
     TEST_ASSERT_EQUAL_UINT16(8u, IDEMIP_IP4_REASS_IO(work_a)->len);
     TEST_ASSERT_EQUAL_UINT8(row, IDEMIP_IP4_REASS_IO(work_a)->index);
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IP4_REASS_IO(work_a)->timed_out, "a complete datagram reported a timeout");
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
     TEST_ASSERT_EQUAL_UINT16(152u, IDEMIP_IP4_REASS_IO(work_a)->desc);
@@ -893,32 +928,23 @@ void test_release_then_reclaim_hands_every_descriptor_back(void)
     TEST_ASSERT_EQUAL_UINT8(row, IDEMIP_IP4_REASS_IO(work_a)->index);
 }
 
-// A row that carries nothing cannot be freed, and one already on its way back cannot be freed twice:
-// neither becomes possible on a retry.
-void test_release_of_a_free_or_already_released_row_is_refused(void)
+// RFC 1122 sec 3.3.2 has the Time Exceeded carry the header of the first fragment, so the first descriptor of a row
+// that timed out says so, and the ones after it do not.
+void test_the_first_descriptor_of_a_timed_out_row_is_marked(void)
 {
     Ip4Reass.clear(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, release_row(work_a, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, release_row(work_a, (uint8_t)IDEMIP_IP4_REASS_DATAGRAMS));
-
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(0, 0u, 8u, 1), 161u));
-    const uint8_t row = IDEMIP_IP4_REASS_IO(work_a)->index;
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, release_row(work_a, row));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, release_row(work_a, row));
-}
-
-// A partly gathered row can be given up on, which is the same step (16) release.
-void test_a_gathering_row_can_be_released(void)
-{
-    Ip4Reass.clear(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(0, 0u, 8u, 1), 171u));
-    const uint8_t row = IDEMIP_IP4_REASS_IO(work_a)->index;
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, release_row(work_a, row));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(0, 1u, 8u, 1), 172u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(1, 0u, 8u, 1), 171u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(work_a, MAXAGE_MS));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
     TEST_ASSERT_EQUAL_UINT16(171u, IDEMIP_IP4_REASS_IO(work_a)->desc);
+    TEST_ASSERT_TRUE(IDEMIP_IP4_REASS_IO(work_a)->timed_out);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
+    TEST_ASSERT_EQUAL_UINT16(172u, IDEMIP_IP4_REASS_IO(work_a)->desc);
+    TEST_ASSERT_FALSE(IDEMIP_IP4_REASS_IO(work_a)->timed_out);
 }
 
-// Nothing waiting to be handed back is BUSY: a released or timed-out row will produce one, so the
+// Nothing waiting to be handed back is BUSY: a completed or timed-out row will produce one, so the
 // caller comes back on a later tick.
 void test_reclaim_with_nothing_waiting_is_busy(void)
 {
@@ -1008,18 +1034,17 @@ void test_a_timeout_reports_the_source_and_whether_fragment_zero_arrived(void)
     TEST_ASSERT_FALSE(IDEMIP_IP4_REASS_IO(work_b)->frag_zero);
 }
 
-// A completed row the caller never released still pins descriptors, and PLAN sec 3.5 requires that
-// "no pin outlives its unit's own bound", so the sweep reaches it too.
-void test_a_completed_row_the_caller_left_also_times_out(void)
+// A row that is complete has no timer. Its descriptors wait on reclaim, and none of them reports a timeout.
+void test_a_completed_row_does_not_time_out(void)
 {
     Ip4Reass.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(0, 0u, 8u, 1), 211u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(1, 1u, 8u, 0), 212u));
     TEST_ASSERT_TRUE(IDEMIP_IP4_REASS_IO(work_a)->complete);
 
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(work_a, MAXAGE_MS));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_REASS_RECLAIM, IDEMIP_IP4_REASS_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(work_a, MAXAGE_MS));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
+    TEST_ASSERT_FALSE(IDEMIP_IP4_REASS_IO(work_a)->timed_out);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, reclaim_one(work_a));
 }
@@ -1103,8 +1128,7 @@ void test_a_full_fragment_table_is_busy_and_the_retry_succeeds(void)
     const uint8_t *extra = fr(FRAG_SLOTS - 1, (uint16_t)IDEMIP_IP4_REASS_FRAGS, 8u, 1);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, hold_frag(work_a, extra, 259u));
 
-    const uint8_t row = 0u;
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, release_row(work_a, row));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(work_a, MAXAGE_MS));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, extra, 259u));
 }
@@ -1230,8 +1254,8 @@ void test_two_borrows_reassemble_independently(void)
     TEST_ASSERT_FALSE(IDEMIP_IP4_REASS_IO(work_b)->complete);
 
     // b still holds one fragment and no completed datagram.
-    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, next_one(work_b, 0u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, next_one(work_a, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, reclaim_one(work_b));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
     TEST_ASSERT_EQUAL_UINT16(351u, IDEMIP_IP4_REASS_IO(work_a)->desc);
 }
 
@@ -1265,7 +1289,6 @@ void test_clear_drops_a_reassembly_in_progress(void)
     Ip4Reass.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, reclaim_one(work_a));
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(work_a, MAXAGE_MS));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, next_one(work_a, 0u));
 }
 
 // --- the ECN field, RFC 3168 sec 5.3 ------------------------------------------------
@@ -1307,7 +1330,9 @@ void test_rfc3168_the_ecn_field_of_two_fragments(void)
         }
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, status);
         TEST_ASSERT_TRUE(io->complete);
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE(ce ? IDEMIP_ECN_CE : first, io->ecn, "the ECN codepoint of the datagram");
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xB8u | (ce ? IDEMIP_ECN_CE : first), idemip_ip4_tos(g_whole),
+                                       "the DSCP and the ECN codepoint of the datagram");
+        check_whole(20u, 16u);
     }
 }
 
@@ -1321,12 +1346,11 @@ void test_rfc3168_only_a_held_fragment_counts(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_REASS_HOLDING, IDEMIP_IP4_REASS_IO(work_a)->state);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr_ecn(1, 1u, 0, IDEMIP_ECN_CE), 3u));
     TEST_ASSERT_TRUE(IDEMIP_IP4_REASS_IO(work_a)->complete);
-    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ECN_CE, IDEMIP_IP4_REASS_IO(work_a)->ecn);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, release_row(work_a, IDEMIP_IP4_REASS_IO(work_a)->index));
+    TEST_ASSERT_EQUAL_HEX8(0xB8u | IDEMIP_ECN_CE, idemip_ip4_tos(g_whole));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr_ecn(0, 0u, 1, IDEMIP_ECN_NOT_ECT), 1u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr_ecn(1, 1u, 0, IDEMIP_ECN_NOT_ECT), 2u));
     TEST_ASSERT_TRUE(IDEMIP_IP4_REASS_IO(work_a)->complete);
-    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ECN_NOT_ECT, IDEMIP_IP4_REASS_IO(work_a)->ecn);
+    TEST_ASSERT_EQUAL_HEX8(0xB8u | IDEMIP_ECN_NOT_ECT, idemip_ip4_tos(g_whole));
 }

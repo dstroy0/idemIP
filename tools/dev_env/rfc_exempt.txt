@@ -81,8 +81,6 @@ come back and it can work
 A reply with nowhere to be built is BUSY: a transmit buffer frees on a later tick, and the same frame dispatched again then answers.
 # src/core/stats.h
 the out counters of both groups
-# src/core/tick.c
-and post the descriptor back when the last pin goes
 # src/dhcp/dhcp6.c
 no transaction-id and no first message yet
 # src/ethernet/phy.c
@@ -101,8 +99,6 @@ that would have needed it reports IDEMIP_DISPATCH_DROP_UNBOUND rather than calli
 returned to the only one
 # test/unit/core/test_tick/test_tick.c
 returned to the right one
-# test/unit/ip/test_ip4_reass/test_ip4_reass.c
-no pin outlives its unit's own bound
 # test/unit/netif/test_netif/test_netif.c
 this interface holds no link
 # test/unit/tcp/test_tcp_isn/test_tcp_isn.c

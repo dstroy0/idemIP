@@ -916,9 +916,9 @@ void test_the_ring_still_receives_after_a_retained_frame_is_released(void)
     TEST_ASSERT_EQUAL_UINT16(1u, IDEMIP_TICK_IO(work_a)->frames);
 }
 
-// The same datagram, completed instead of timed out: the descriptors stay pinned, because the caller
-// has not yet read the reassembled datagram out of them.
-void test_a_completed_datagram_still_holds_its_descriptors(void)
+// The same datagram, completed instead of timed out: it is whole in the borrow of dispatch, so the flush phase of the
+// same tick gives the descriptors back.
+void test_a_completed_datagram_returns_its_descriptors(void)
 {
     uint16_t len = fill_ip4(0u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF);
     engine_queue(0u, len);
@@ -936,6 +936,16 @@ void test_a_completed_datagram_still_holds_its_descriptors(void)
                              "the last fragment did not complete the datagram");
     Dma.pinned(dma_mem);
     TEST_ASSERT_EQUAL_UINT16(2u, IDEMIP_DMA_IO(dma_mem)->pinned);
+
+    const int released = g_released;
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.service));
+    while (Tick.flush(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    {
+        TEST_ASSERT_FALSE_MESSAGE(IDEMIP_TICK_IO(work_a)->reasm_timeout, "a complete datagram reported a timeout");
+    }
+    Dma.pinned(dma_mem);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, IDEMIP_DMA_IO(dma_mem)->pinned, "a complete datagram kept a descriptor");
+    TEST_ASSERT_EQUAL_INT(released + 2, g_released);
 }
 
 #if IDEMIP_ENABLE_IPV6
@@ -1022,16 +1032,12 @@ void test_an_expired_ipv6_datagram_returns_every_descriptor_it_pinned(void)
     // the flush phase reports again on every later tick.
     IDEMIP_IP6_REASS_IO(ip6_reass_mem)->tick_args.now_ms = 1000u + IDEMIP_IP6_REASS_MAXAGE_MS;
     Ip6Reass.tick(ip6_reass_mem);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(ip6_reass_mem)->status);
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IDEMIP_IP6_REASS_IO(ip6_reass_mem)->expired,
-                                    "the abandoned datagram's row was never freed");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_IP6_REASS_IO(ip6_reass_mem)->status,
+                                  "the abandoned datagram's row was never freed");
 }
 
 // The same abandonment with the fragments in two descriptors, which is the ordinary case: a datagram
-// is only fragmented because it did not fit in one. RFC 8200 sec 4.5's ICMP Time Exceeded is owed "If
-// the first fragment (i.e., the one with a Fragment Offset of zero) has been received", so the sweep
-// keeps that descriptor to hand back with the datagram and unpins every other fragment where it finds
-// it. With one fragment the second half of that split never runs.
+// is only fragmented because it did not fit in one. The flush phase gives one of them back in each step.
 void test_an_expired_ipv6_datagram_returns_the_descriptors_of_every_fragment(void)
 {
     give_the_interface_an_ipv6_address();
@@ -1060,9 +1066,9 @@ void test_an_expired_ipv6_datagram_returns_the_descriptors_of_every_fragment(voi
     TEST_ASSERT_EQUAL_INT_MESSAGE(2, g_released, "both descriptors go back to the ring, not just the first");
 }
 
-// The same datagram, completed instead of abandoned: the descriptors stay pinned, because the
-// caller has not yet read the reassembled packet out of them.
-void test_a_completed_ipv6_datagram_still_holds_its_descriptors(void)
+// The same datagram, completed instead of abandoned: it is whole in the borrow of dispatch, so the flush phase of the
+// same tick gives the descriptors back.
+void test_a_completed_ipv6_datagram_returns_its_descriptors(void)
 {
     give_the_interface_an_ipv6_address();
 
@@ -1081,6 +1087,16 @@ void test_a_completed_ipv6_datagram_still_holds_its_descriptors(void)
                              "the last fragment did not complete the datagram");
     Dma.pinned(dma_mem);
     TEST_ASSERT_EQUAL_UINT16(2u, IDEMIP_DMA_IO(dma_mem)->pinned);
+
+    const int released = g_released;
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.service));
+    while (Tick.flush(work_a), IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK)
+    {
+        TEST_ASSERT_FALSE_MESSAGE(IDEMIP_TICK_IO(work_a)->reasm_timeout, "a complete datagram reported a timeout");
+    }
+    Dma.pinned(dma_mem);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, IDEMIP_DMA_IO(dma_mem)->pinned, "a complete datagram kept a descriptor");
+    TEST_ASSERT_EQUAL_INT(released + 2, g_released);
 }
 
 // RFC 9777 sec 6.1: a join sends a State Change Report at once, and "[Robustness Variable] - 1

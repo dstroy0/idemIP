@@ -10,9 +10,10 @@
  * (4) reassembles the datagram if necessary; and (5) passes the encapsulated message to the
  * appropriate transport-layer protocol module."
  *
- * The frame is read where the DMA engine left it. Nothing here copies one, and nothing here holds
- * one past the call: a unit that retains a frame pins its receive descriptor and the pin is reported,
- * so the caller returns the descriptor to the ring only when it was not pinned.
+ * The frame is read where the DMA engine left it, and nothing here holds one past the call: a unit
+ * that retains a frame pins its receive descriptor and the pin is reported, so the caller returns the
+ * descriptor to the ring only when it was not pinned. The one copy is that of step (4): the fragments
+ * of a datagram go to a buffer in this borrow, and step (5) reads the datagram there.
  *
  * POLICY LIVES HERE, NEVER IN A PARSER. vlan.h reads and writes the IEEE 802.1Q C-Tag and decides
  * nothing; the membership decision and the counter each drop bumps are this module's.
@@ -119,7 +120,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DISPATCH_ACT_SEND (1u << 0)    ///< @ref DispatchIo::out_len octets were built at @c out
 #define IDEMIP_DISPATCH_ACT_DELIVER (1u << 1) ///< the payload named below goes to the pcb named below
 #define IDEMIP_DISPATCH_ACT_PINNED (1u << 2)  ///< a unit retained the frame: do NOT return the descriptor
-/// a datagram completed: walk it out of the reassembler, and give its header the @c ecn that the reassembler reports
+/// a datagram that came in fragments is whole at @ref DispatchIo::frame, and the rest of the result is about it
 #define IDEMIP_DISPATCH_ACT_REASSEMBLED (1u << 3)
 #define IDEMIP_DISPATCH_ACT_FORWARD (1u << 4) ///< not for this host, and the caller routes it
 #define IDEMIP_DISPATCH_ACT_USER (1u << 5)    ///< signal the user, as the protocol unit asked
@@ -224,7 +225,10 @@ EMBED_ENUM_BYTE(
      *  the reason and the counts. */
     IDEMIP_DISPATCH_DROP_TCP_AO,
     /// An IPv6 packet has more options than RFC 8504 sec 5.3 allows. No message goes back for it.
-    IDEMIP_DISPATCH_DROP_IP6_OPTION_LIMIT, );
+    IDEMIP_DISPATCH_DROP_IP6_OPTION_LIMIT,
+    /** icmpStatsOutErrors: an ICMP message that came in fragments, with no transmit buffer for a reply. A frame in its
+     *  descriptor is BUSY in that place, and comes again. This one cannot, because its row has ended. */
+    IDEMIP_DISPATCH_DROP_NO_BUFFER, );
 
 /** @brief Which table the pcb index a delivery names belongs to. */
 EMBED_ENUM_BYTE(IdemIpDispatchPcb,
@@ -431,7 +435,9 @@ typedef struct
  * @var DispatchIo::last_vid    what an if_get reports: the last VLAN ID a policy drop discarded on
  *                              that interface, IDEMIP_DISPATCH_VID_NONE when none has. A Gauge, so it
  *                              is assigned and never accumulated (RFC 1155 sec 3.2.3.4).
- * @var DispatchIo::ip_off      octets from the frame to the IP header
+ * @var DispatchIo::frame       the octets that each offset here counts from: the frame of the call, or, for a datagram
+ *                              that came in fragments, the whole datagram in this borrow. The next input writes over it
+ * @var DispatchIo::ip_off      octets from @ref DispatchIo::frame to the IP header
  * @var DispatchIo::ip_version  4, 6, or 0 when the frame carried neither
  * @var DispatchIo::proto       the RFC 791 sec 3.1 Protocol, or the RFC 8200 sec 4 upper-layer Next
  *                              Header
@@ -491,6 +497,7 @@ typedef struct
     uint8_t pcp;
     embed_bool tagged;
 
+    const uint8_t *frame;
     size_t ip_off;
     size_t payload_off;
     size_t payload_len;
@@ -545,7 +552,10 @@ typedef struct
 /** @brief IDEMIP_TCP_PCBS aggregation rows, one per Transmission Control Block. */
 #define IDEMIP_DISPATCH_OFF_PCB (IDEMIP_DISPATCH_OFF_IF + (IDEMIP_NETIF_COUNT << IDEMIP_DISPATCH_IF_ENTRY_SHIFT))
 
-#define IDEMIP_DISPATCH_OFF_END (IDEMIP_DISPATCH_OFF_PCB + (IDEMIP_TCP_PCBS << IDEMIP_DISPATCH_PCB_ENTRY_SHIFT))
+/** @brief The buffer of a datagram that came in fragments, an Ethernet header ahead of it. */
+#define IDEMIP_DISPATCH_OFF_WHOLE (IDEMIP_DISPATCH_OFF_PCB + (IDEMIP_TCP_PCBS << IDEMIP_DISPATCH_PCB_ENTRY_SHIFT))
+
+#define IDEMIP_DISPATCH_OFF_END (IDEMIP_DISPATCH_OFF_WHOLE + IDEMIP_DISPATCH_WHOLE_BYTES)
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_DISPATCH_IO(w) ((DispatchIo *)(void *)((w) + IDEMIP_DISPATCH_OFF_IO))

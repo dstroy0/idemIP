@@ -153,6 +153,9 @@ EMBED_STATIC_ASSERT(IDEMIP_DISPATCH_OFF_END <= IDEMIP_DISPATCH_BORROW,
 #define D_PCB_AT(w, i)                                                                                                 \
     ((DispatchPcbRow *)(void *)((w) + IDEMIP_DISPATCH_OFF_PCB + ((size_t)(i) << IDEMIP_DISPATCH_PCB_ENTRY_SHIFT)))
 
+// The frame of a datagram that came in fragments. Its Ethernet header takes 14 of the 16 octets ahead of the datagram.
+#define D_WHOLE(w) ((w) + IDEMIP_DISPATCH_OFF_WHOLE + (16u - IDEMIP_ETH_HDR_LEN))
+
 static embed_bool d_ready(uint8_t *work)
 {
     return (embed_bool)(D_CTX(work)->ready == DISPATCH_READY);
@@ -246,6 +249,11 @@ static embed_bool d_pin(uint8_t *work, uint8_t netif, uint16_t desc)
 {
     // The index is not measured, for the reason written at d_if_bump.
     if (netif >= IDEMIP_NETIF_COUNT || desc == IDEMIP_DISPATCH_DESC_NONE) // GCOVR_EXCL_BR_LINE
+    {
+        return EMBED_FALSE;
+    }
+    // A datagram that came in fragments is in no descriptor, and the next one writes over it.
+    if (D_IO(work)->frame != D_IO(work)->input_args.frame)
     {
         return EMBED_FALSE;
     }
@@ -343,6 +351,22 @@ static void d_if_octets(uint8_t *work)
 
 // --- the result ------------------------------------------------------------
 
+#if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
+
+// The datagram that a reassembler wrote becomes the frame of the result. It gets an Ethernet header with the addresses
+// of the frame that completed it, and no C-Tag.
+static void d_whole(uint8_t *work)
+{
+    DispatchIo *io = D_IO(work);
+    const uint8_t *const last = io->input_args.frame;
+    idemip_eth_build(D_WHOLE(work), idemip_eth_dst(last), idemip_eth_src(last), io->type);
+    io->frame = D_WHOLE(work);
+    io->ip_off = IDEMIP_ETH_HDR_LEN;
+    io->act |= IDEMIP_DISPATCH_ACT_REASSEMBLED;
+}
+
+#endif // IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
+
 static void d_reset(DispatchIo *io)
 {
     io->act = 0u;
@@ -354,6 +378,7 @@ static void d_reset(DispatchIo *io)
     io->last_vid = IDEMIP_DISPATCH_VID_NONE;
     io->pcp = 0u;
     io->tagged = EMBED_FALSE;
+    io->frame = NULL;
     io->ip_off = 0u;
     io->payload_off = 0u;
     io->payload_len = 0u;
@@ -419,6 +444,22 @@ static void d_ip_unbound(uint8_t *work, uint8_t ip_version)
     d_bump(work, d_ip_ctr(ip_version, IDEMIP_STAT_IP4_IN_UNKNOWN_PROTOS, IDEMIP_STAT_IP6_IN_UNKNOWN_PROTOS));
 }
 
+// An ICMP message with no transmit buffer for its reply. A frame in its descriptor can come again, so it is BUSY. A
+// datagram that came in fragments cannot, because its row has ended. IP delivers it, and the reply is one that RFC 4293
+// sec 5 has in icmpStatsOutErrors.
+static void d_no_buffer(uint8_t *work, uint8_t ip_version)
+{
+    DispatchIo *const io = D_IO(work);
+    if (io->frame == io->input_args.frame)
+    {
+        io->status = IDEMIP_BUSY;
+        return;
+    }
+    d_ip_deliver(work, ip_version);
+    d_drop(work, IDEMIP_DISPATCH_DROP_NO_BUFFER);
+    d_bump(work, d_ip_ctr(ip_version, IDEMIP_STAT_ICMP4_OUT_ERRORS, IDEMIP_STAT_ICMP6_OUT_ERRORS));
+}
+
 // RFC 1122 sec 3.2's raw interface, which binds a protocol number rather than a port, so it is asked
 // for every protocol no built-in module claimed.
 static void d_raw(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_ip, uint8_t ip_version)
@@ -459,7 +500,7 @@ static void d_raw(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
             if (rp->status == IDEMIP_OK && ip_version == IDEMIP_IP6_VERSION && // GCOVR_EXCL_BR_LINE
                 rp->info.cksum_offset >= 0)
             {
-                const uint8_t *body = io->input_args.frame + io->payload_off;
+                const uint8_t *body = io->frame + io->payload_off;
                 uint32_t sum = 0u;
                 if ((size_t)rp->info.cksum_offset + 2u > io->payload_len ||                // GCOVR_EXCL_BR_LINE
                     !idemip_pseudo_accum(&sum, ip_version, io->proto, remote_ip, local_ip, // GCOVR_EXCL_BR_LINE
@@ -546,7 +587,7 @@ static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
 {
     DispatchCtx *ctx = D_CTX(work);
     DispatchIo *io = D_IO(work);
-    const uint8_t *udp = io->input_args.frame + io->payload_off;
+    const uint8_t *udp = io->frame + io->payload_off;
 
     if (ctx->udp_pcb == NULL || (lite && ctx->udplite == NULL))
     {
@@ -743,14 +784,10 @@ static void d_tcp_hold(uint8_t *work, uint16_t pcb)
         // descriptor, are dropped: the sender retransmits, which is what SHLD-31 leaves open.
         return;
     }
-    // Not measured from here. d_pin refuses a frame in no descriptor, which the test above already
-    // answered, and otherwise fails only when the interface has a ring bound and that ring has no
-    // room left to pin one - which is netif/dma.h's own bound and its suite's case. This module's
-    // part is what is written: a segment SHLD-31 would hold is dropped rather than held on a
-    // descriptor the engine may recycle underneath it, and the sender's retransmission recovers it.
-    if (!d_pin(work, io->netif, a->desc)) // GCOVR_EXCL_BR_LINE
+    // A segment that cannot be held is dropped, and the retransmission of the sender recovers it.
+    if (!d_pin(work, io->netif, a->desc))
     {
-        return; // GCOVR_EXCL_LINE
+        return;
     }
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(ctx->tcp_pcb);
     tp->oos_args.pcb = pcb;
@@ -825,7 +862,7 @@ static embed_bool d_tcp_ao_check(uint8_t *work, const uint8_t *local_ip, const u
     }
     TcpAoIo *const ao = IDEMIP_TCP_AO_IO(ctx->tcp_ao);
     // Explicit cast drops the const. A check reads the segment and does not write in it.
-    ao->seg_args.seg = (uint8_t *)(uintptr_t)(io->input_args.frame + io->payload_off);
+    ao->seg_args.seg = (uint8_t *)(uintptr_t)(io->frame + io->payload_off);
     ao->seg_args.len = io->payload_len;
     ao->seg_args.local_ip = local_ip;
     ao->seg_args.remote_ip = remote_ip;
@@ -980,7 +1017,7 @@ static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *local_ip, const u
                                  const DispatchListener *listener, const TcpPcbAo *ao, uint16_t *opened)
 {
     DispatchCtx *ctx = D_CTX(work);
-    const uint8_t *const seg = D_IO(work)->input_args.frame + D_IO(work)->payload_off;
+    const uint8_t *const seg = D_IO(work)->frame + D_IO(work)->payload_off;
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(ctx->tcp_pcb);
     TcpInIo *ti = IDEMIP_TCP_IN_IO(ctx->tcp_in);
     (void)ao; // read with IDEMIP_ENABLE_TCP_AO alone
@@ -1300,7 +1337,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     DispatchCtx *ctx = D_CTX(work);
     DispatchIo *io = D_IO(work);
     const DispatchInputArgs *a = &io->input_args;
-    const uint8_t *seg = a->frame + io->payload_off;
+    const uint8_t *seg = io->frame + io->payload_off;
 
     if (ctx->tcp_pcb == NULL || ctx->tcp_in == NULL)
     {
@@ -1956,7 +1993,7 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
     {
         // A reply with nowhere to be built is BUSY: a transmit buffer frees on a later tick, and the
         // same frame dispatched again then answers.
-        io->status = IDEMIP_BUSY;
+        d_no_buffer(work, IDEMIP_IP4_VERSION);
         return;
     }
     ctx->counted = EMBED_FALSE;
@@ -2245,8 +2282,9 @@ static void d_ip4_proto(uint8_t *work, const uint8_t *ip4, size_t hdr_len, size_
 }
 
 // RFC 1122 sec 3.1 (4), "reassembles the datagram if necessary". A held fragment stays in the buffer
-// the engine wrote it to, so its descriptor is pinned before the reassembler is handed it.
-static void d_ip4_frag(uint8_t *work, const uint8_t *ip4, size_t total_len)
+// the engine wrote it to, so its descriptor is pinned before the reassembler is handed it. True where this one
+// completed the datagram, which is then the frame of the result.
+static embed_bool d_ip4_frag(uint8_t *work, const uint8_t *ip4, size_t total_len)
 {
     DispatchCtx *ctx = D_CTX(work);
     DispatchIo *io = D_IO(work);
@@ -2257,20 +2295,22 @@ static void d_ip4_frag(uint8_t *work, const uint8_t *ip4, size_t total_len)
     {
         d_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND);
         d_bump(work, IDEMIP_STAT_IP4_REASM_FAILS);
-        return;
+        return EMBED_FALSE;
     }
     if (!d_pin(work, io->netif, a->desc))
     {
         // Retention is a pin on a descriptor, and a frame in none cannot be held past this call.
         d_drop(work, IDEMIP_DISPATCH_DROP_NO_DESC);
         d_bump(work, IDEMIP_STAT_IP4_REASM_FAILS);
-        return;
+        return EMBED_FALSE;
     }
     Ip4ReassIo *re = IDEMIP_IP4_REASS_IO(ctx->ip4_reass);
     re->now_ms = a->now_ms;
     re->hold_args.hdr = ip4;
     re->hold_args.desc = IDEMIP_DISPATCH_DESC_HANDLE(io->netif, a->desc);
     re->hold_args.len = (uint16_t)total_len;
+    re->hold_args.whole = D_WHOLE(work) + IDEMIP_ETH_HDR_LEN;
+    re->hold_args.whole_cap = (uint16_t)IDEMIP_REASS_BYTES;
     Ip4Reass.hold(ctx->ip4_reass);
     if (re->status != IDEMIP_OK)
     {
@@ -2280,15 +2320,17 @@ static void d_ip4_frag(uint8_t *work, const uint8_t *ip4, size_t total_len)
         d_unpin(work, io->netif, a->desc);
         d_drop(work, IDEMIP_DISPATCH_DROP_REASS);
         d_bump(work, IDEMIP_STAT_IP4_REASM_FAILS);
-        return;
+        return EMBED_FALSE;
     }
     io->act |= IDEMIP_DISPATCH_ACT_PINNED;
     io->datagram = re->index;
-    if (re->complete)
+    if (!re->complete)
     {
-        io->act |= IDEMIP_DISPATCH_ACT_REASSEMBLED;
-        d_bump(work, IDEMIP_STAT_IP4_REASM_OKS);
+        return EMBED_FALSE;
     }
+    d_bump(work, IDEMIP_STAT_IP4_REASM_OKS);
+    d_whole(work);
+    return EMBED_TRUE;
 }
 
 // RFC 1122 sec 3.2.1.3: "A host MUST silently discard an incoming datagram containing an IP source
@@ -2488,7 +2530,11 @@ static void d_ip4(uint8_t *work, const uint8_t *ip4, size_t avail)
     // (4) reassembles the datagram if necessary
     if (idemip_ip4_is_fragment(ip4))
     {
-        d_ip4_frag(work, ip4, total_len);
+        if (d_ip4_frag(work, ip4, total_len))
+        {
+            const uint8_t *const whole = io->frame + io->ip_off;
+            d_ip4_proto(work, whole, idemip_ip4_hdr_len(whole), idemip_ip4_total_len(whole));
+        }
         return;
     }
 
@@ -2831,7 +2877,7 @@ static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
     }
     if (a->out == NULL || a->out_cap < (size_t)IDEMIP_ETH_FRAME_MIN)
     {
-        io->status = IDEMIP_BUSY;
+        d_no_buffer(work, IDEMIP_IP6_VERSION);
         return;
     }
     ctx->counted = EMBED_FALSE;
@@ -2940,8 +2986,9 @@ static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
     io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
 }
 
-// RFC 8200 sec 4.5, over the reassembler. A held fragment pins its receive descriptor.
-static void d_ip6_frag(uint8_t *work, const uint8_t *ip6, size_t total_len, size_t frag_hdr)
+// RFC 8200 sec 4.5, over the reassembler. A held fragment pins its receive descriptor. True where this one completed
+// the packet, which is then the frame of the result.
+static embed_bool d_ip6_frag(uint8_t *work, const uint8_t *ip6, size_t total_len, size_t frag_hdr)
 {
     DispatchCtx *ctx = D_CTX(work);
     DispatchIo *io = D_IO(work);
@@ -2952,13 +2999,13 @@ static void d_ip6_frag(uint8_t *work, const uint8_t *ip6, size_t total_len, size
     {
         d_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND);
         d_bump(work, IDEMIP_STAT_IP6_REASM_FAILS);
-        return;
+        return EMBED_FALSE;
     }
     if (!d_pin(work, io->netif, a->desc))
     {
         d_drop(work, IDEMIP_DISPATCH_DROP_NO_DESC);
         d_bump(work, IDEMIP_STAT_IP6_REASM_FAILS);
-        return;
+        return EMBED_FALSE;
     }
     Ip6ReassIo *re = IDEMIP_IP6_REASS_IO(ctx->ip6_reass);
     re->input_args.pkt = ip6;
@@ -2966,6 +3013,8 @@ static void d_ip6_frag(uint8_t *work, const uint8_t *ip6, size_t total_len, size
     re->input_args.frag_hdr = frag_hdr;
     re->input_args.desc = IDEMIP_DISPATCH_DESC_HANDLE(io->netif, a->desc);
     re->input_args.now_ms = a->now_ms;
+    re->input_args.whole = D_WHOLE(work) + IDEMIP_ETH_HDR_LEN;
+    re->input_args.whole_cap = IDEMIP_REASS_BYTES;
     Ip6Reass.input(ctx->ip6_reass);
     if (re->status != IDEMIP_OK)
     {
@@ -2973,15 +3022,17 @@ static void d_ip6_frag(uint8_t *work, const uint8_t *ip6, size_t total_len, size
         d_unpin(work, io->netif, a->desc);
         d_drop(work, IDEMIP_DISPATCH_DROP_REASS);
         d_bump(work, IDEMIP_STAT_IP6_REASM_FAILS);
-        return;
+        return EMBED_FALSE;
     }
     io->act |= IDEMIP_DISPATCH_ACT_PINNED;
     io->datagram = re->datagram;
-    if (re->complete)
+    if (!re->complete)
     {
-        io->act |= IDEMIP_DISPATCH_ACT_REASSEMBLED;
-        d_bump(work, IDEMIP_STAT_IP6_REASM_OKS);
+        return EMBED_FALSE;
     }
+    d_bump(work, IDEMIP_STAT_IP6_REASM_OKS);
+    d_whole(work);
+    return EMBED_TRUE;
 }
 
 // RFC 4291 sec 2.7: "Multicast addresses must not be used as source addresses in IPv6 packets". sec 2.5.3: "The
@@ -2994,6 +3045,122 @@ static embed_bool d_ip6_src_invalid(uint8_t *work, const uint8_t *src)
     return (type == IDEMIP_IP6_TYPE_MULTICAST || (type == IDEMIP_IP6_TYPE_LOOPBACK && !d_on_loopback(work)))
                ? EMBED_TRUE
                : EMBED_FALSE;
+}
+
+// The packet at its destination, from the extension headers to the module that owns the message. True where it was the
+// last fragment of a packet that is now the frame of the result, which then takes this step itself. RFC 8200 sec 4.1
+// has a node "attempt to process" a header that comes again, so the whole packet can have a Fragment header too. That
+// packet is in no descriptor, so d_ip6_frag cannot hold it.
+static embed_bool d_ip6_local(uint8_t *work, const uint8_t *ip6, size_t total_len)
+{
+    DispatchIo *io = D_IO(work);
+    // RFC 8200 sec 4: the extension headers "are not processed, inserted, or deleted by any node along a packet's
+    // delivery path". So the walk comes after the decision to forward, and a malformed header drops a packet only at
+    // its destination. RFC 9673 sec 5.1 has the same for the Hop-by-Hop Options header.
+    const IdemIpIp6Chain chain = idemip_ip6_walk(ip6, total_len);
+    if (!chain.ok)
+    {
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER);
+        d_bump(work, IDEMIP_STAT_IP6_IN_HDR_ERRORS);
+        return EMBED_FALSE;
+    }
+#if IDEMIP_ENABLE_IP6_OPTION_LIMITS
+    // RFC 8504 sec 5.3 has a packet over a limit "silently discarded", so this comes before the two tests that can have
+    // a message in answer.
+    static const Ip6OptionLimits limits = {.header_max = IDEMIP_IP6_OPT_HEADER_MAX,
+                                           .pad1_max = IDEMIP_IP6_OPT_PAD1_MAX,
+                                           .padn_max = IDEMIP_IP6_OPT_PADN_MAX,
+                                           .count_max = IDEMIP_IP6_OPT_COUNT_MAX,
+                                           .known_only = IDEMIP_IP6_OPT_KNOWN_ONLY};
+    if (ip6_options.over(ip6, &chain, &limits))
+    {
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP6_OPTION_LIMIT);
+        d_bump(work, IDEMIP_STAT_IP6_IN_DISCARDS);
+        return EMBED_FALSE;
+    }
+#endif
+    // RFC 8200 sec 4.4: "If, while processing a received packet, a node encounters a Routing header
+    // with an unrecognized Routing Type value ... If Segments Left is non-zero, the node must discard
+    // the packet and send an ICMP Parameter Problem, Code 0, message to the packet's Source Address,
+    // pointing to the unrecognized Routing Type." A node only processes the Routing header of a packet
+    // addressed to it, so this sits behind the local test. The walk records nothing for a Segments
+    // Left of zero, which the same section ignores.
+    if (chain.routed)
+    {
+        io->err_ptr = (uint16_t)(chain.routing_hdr + IDEMIP_IP6_RT_OFF_TYPE);
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP6_ROUTING);
+        d_bump(work, IDEMIP_STAT_IP6_IN_HDR_ERRORS);
+        return EMBED_FALSE;
+    }
+    // RFC 8200 sec 4.2, over an option this node does not recognize whose two high-order bits are not
+    // 00: "01 - discard the packet", "10 - discard the packet and, regardless of whether or not the
+    // packet's Destination Address was a multicast address, send an ICMP Parameter Problem, Code 2",
+    // "11 - discard the packet and, only if the packet's Destination Address was not a multicast
+    // address, send an ICMP Parameter Problem, Code 2". The discard is the same in all three.
+    if (chain.refused)
+    {
+        io->err_ptr = (uint16_t)chain.opt_hdr;
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP6_OPTION);
+        d_bump(work, IDEMIP_STAT_IP6_IN_HDR_ERRORS);
+        return EMBED_FALSE;
+    }
+    if (chain.fragmented)
+    {
+        // RFC 6980 sec 5: "Nodes MUST silently ignore the following Neighbor Discovery and SEcure
+        // Neighbor Discovery messages if the packets carrying them include an IPv6 Fragmentation
+        // Header". The message type is readable on the fragment that carries the ICMPv6 header, which
+        // is the one at Fragment Offset zero; dropping it leaves the rest of a multi-fragment message
+        // with no first fragment to complete against, and an atomic fragment is refused outright.
+        // The Next Header test is not measured on this line: the code generated for the chain reads
+        // it once for the walk and again here, and gcov counts both against the same line, so one of
+        // the two is never seen to go either way. Each of the four tests has a case beside it - a
+        // fragment carrying UDP, one at a non-zero Fragment Offset, one with no octet after its
+        // header, and one carrying an ICMPv6 type sec 5 does not name.
+        if (chain.next_hdr == IDEMIP_IP6_NH_ICMPV6 && // GCOVR_EXCL_BR_LINE
+            idemip_ip6_frag_offset_bytes(ip6 + chain.frag_hdr) == 0u && chain.offset < total_len &&
+            idemip_icmp6_is_nd(ip6[chain.offset]))
+        {
+            d_drop(work, IDEMIP_DISPATCH_DROP_IP6_FRAG_ND);
+            d_bump(work, IDEMIP_STAT_IP6_IN_DISCARDS);
+            return EMBED_FALSE;
+        }
+        return d_ip6_frag(work, ip6, total_len, chain.frag_hdr);
+    }
+    io->proto = chain.next_hdr;
+    io->payload_off = io->ip_off + chain.offset;
+    io->payload_len = total_len - chain.offset;
+    D_CTX(work)->ip6_alert = chain.alert;
+
+    switch (chain.next_hdr)
+    {
+    case IDEMIP_IP6_NH_ICMPV6:
+        d_icmp6(work, ip6, total_len);
+        return EMBED_FALSE;
+#if IDEMIP_ENABLE_UDP
+    case IDEMIP_IP6_NH_UDP:
+        d_udp(work, ip6 + IDEMIP_IP6_OFF_DST, ip6 + IDEMIP_IP6_OFF_SRC, IDEMIP_IP6_VERSION, EMBED_FALSE);
+        return EMBED_FALSE;
+    case IDEMIP_UDPLITE_PROTO:
+        d_udp(work, ip6 + IDEMIP_IP6_OFF_DST, ip6 + IDEMIP_IP6_OFF_SRC, IDEMIP_IP6_VERSION, EMBED_TRUE);
+        return EMBED_FALSE;
+#endif
+#if IDEMIP_ENABLE_TCP
+    case IDEMIP_IP6_NH_TCP:
+        d_tcp(work, ip6 + IDEMIP_IP6_OFF_DST, ip6 + IDEMIP_IP6_OFF_SRC, IDEMIP_IP6_VERSION,
+              idemip_ip6_traffic_class(ip6));
+        return EMBED_FALSE;
+#endif
+    default:
+        break;
+    }
+    // RFC 8200 sec 4, of a Next Header no module claims: "it should discard the packet and send an
+    // ICMP Parameter Problem message to the source of the packet, with an ICMP Code value of 1
+    // ('unrecognized Next Header type encountered') and the ICMP Pointer field containing the offset
+    // of the unrecognized value within the original packet." The walk reports where it read the
+    // value, so the pointer is filled before d_raw decides whether anything claims it.
+    io->err_ptr = (uint16_t)chain.next_hdr_off;
+    d_raw(work, ip6 + IDEMIP_IP6_OFF_DST, ip6 + IDEMIP_IP6_OFF_SRC, IDEMIP_IP6_VERSION);
+    return EMBED_FALSE;
 }
 
 // RFC 8200 sec 4: the chain is walked to the upper-layer header, then RFC 1122 sec 3.1 (5) hands the
@@ -3063,114 +3230,12 @@ static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
         d_bump(work, IDEMIP_STAT_IP6_IN_ADDR_ERRORS);
         return;
     }
-    // RFC 8200 sec 4: the extension headers "are not processed, inserted, or deleted by any node along a packet's
-    // delivery path". So the walk comes after the decision to forward, and a malformed header drops a packet only at
-    // its destination. RFC 9673 sec 5.1 has the same for the Hop-by-Hop Options header.
-    const IdemIpIp6Chain chain = idemip_ip6_walk(ip6, total_len);
-    if (!chain.ok)
-    {
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER);
-        d_bump(work, IDEMIP_STAT_IP6_IN_HDR_ERRORS);
-        return;
-    }
-#if IDEMIP_ENABLE_IP6_OPTION_LIMITS
-    // RFC 8504 sec 5.3 has a packet over a limit "silently discarded", so this comes before the two tests that can have
-    // a message in answer.
-    static const Ip6OptionLimits limits = {.header_max = IDEMIP_IP6_OPT_HEADER_MAX,
-                                           .pad1_max = IDEMIP_IP6_OPT_PAD1_MAX,
-                                           .padn_max = IDEMIP_IP6_OPT_PADN_MAX,
-                                           .count_max = IDEMIP_IP6_OPT_COUNT_MAX,
-                                           .known_only = IDEMIP_IP6_OPT_KNOWN_ONLY};
-    if (ip6_options.over(ip6, &chain, &limits))
-    {
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP6_OPTION_LIMIT);
-        d_bump(work, IDEMIP_STAT_IP6_IN_DISCARDS);
-        return;
-    }
-#endif
     D_CTX(work)->to_group = (dest == D_DEST_GROUP) ? EMBED_TRUE : EMBED_FALSE;
-    // RFC 8200 sec 4.4: "If, while processing a received packet, a node encounters a Routing header
-    // with an unrecognized Routing Type value ... If Segments Left is non-zero, the node must discard
-    // the packet and send an ICMP Parameter Problem, Code 0, message to the packet's Source Address,
-    // pointing to the unrecognized Routing Type." A node only processes the Routing header of a packet
-    // addressed to it, so this sits behind the local test. The walk records nothing for a Segments
-    // Left of zero, which the same section ignores.
-    if (chain.routed)
+    if (d_ip6_local(work, ip6, total_len))
     {
-        io->err_ptr = (uint16_t)(chain.routing_hdr + IDEMIP_IP6_RT_OFF_TYPE);
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP6_ROUTING);
-        d_bump(work, IDEMIP_STAT_IP6_IN_HDR_ERRORS);
-        return;
+        const uint8_t *const whole = io->frame + io->ip_off;
+        (void)d_ip6_local(work, whole, (size_t)IDEMIP_IPV6_HDR_LEN + idemip_ip6_payload_len(whole));
     }
-    // RFC 8200 sec 4.2, over an option this node does not recognize whose two high-order bits are not
-    // 00: "01 - discard the packet", "10 - discard the packet and, regardless of whether or not the
-    // packet's Destination Address was a multicast address, send an ICMP Parameter Problem, Code 2",
-    // "11 - discard the packet and, only if the packet's Destination Address was not a multicast
-    // address, send an ICMP Parameter Problem, Code 2". The discard is the same in all three.
-    if (chain.refused)
-    {
-        io->err_ptr = (uint16_t)chain.opt_hdr;
-        d_drop(work, IDEMIP_DISPATCH_DROP_IP6_OPTION);
-        d_bump(work, IDEMIP_STAT_IP6_IN_HDR_ERRORS);
-        return;
-    }
-    if (chain.fragmented)
-    {
-        // RFC 6980 sec 5: "Nodes MUST silently ignore the following Neighbor Discovery and SEcure
-        // Neighbor Discovery messages if the packets carrying them include an IPv6 Fragmentation
-        // Header". The message type is readable on the fragment that carries the ICMPv6 header, which
-        // is the one at Fragment Offset zero; dropping it leaves the rest of a multi-fragment message
-        // with no first fragment to complete against, and an atomic fragment is refused outright.
-        // The Next Header test is not measured on this line: the code generated for the chain reads
-        // it once for the walk and again here, and gcov counts both against the same line, so one of
-        // the two is never seen to go either way. Each of the four tests has a case beside it - a
-        // fragment carrying UDP, one at a non-zero Fragment Offset, one with no octet after its
-        // header, and one carrying an ICMPv6 type sec 5 does not name.
-        if (chain.next_hdr == IDEMIP_IP6_NH_ICMPV6 && // GCOVR_EXCL_BR_LINE
-            idemip_ip6_frag_offset_bytes(ip6 + chain.frag_hdr) == 0u && chain.offset < total_len &&
-            idemip_icmp6_is_nd(ip6[chain.offset]))
-        {
-            d_drop(work, IDEMIP_DISPATCH_DROP_IP6_FRAG_ND);
-            d_bump(work, IDEMIP_STAT_IP6_IN_DISCARDS);
-            return;
-        }
-        d_ip6_frag(work, ip6, total_len, chain.frag_hdr);
-        return;
-    }
-    io->proto = chain.next_hdr;
-    io->payload_off = io->ip_off + chain.offset;
-    io->payload_len = total_len - chain.offset;
-    D_CTX(work)->ip6_alert = chain.alert;
-
-    switch (chain.next_hdr)
-    {
-    case IDEMIP_IP6_NH_ICMPV6:
-        d_icmp6(work, ip6, total_len);
-        return;
-#if IDEMIP_ENABLE_UDP
-    case IDEMIP_IP6_NH_UDP:
-        d_udp(work, ip6 + IDEMIP_IP6_OFF_DST, ip6 + IDEMIP_IP6_OFF_SRC, IDEMIP_IP6_VERSION, EMBED_FALSE);
-        return;
-    case IDEMIP_UDPLITE_PROTO:
-        d_udp(work, ip6 + IDEMIP_IP6_OFF_DST, ip6 + IDEMIP_IP6_OFF_SRC, IDEMIP_IP6_VERSION, EMBED_TRUE);
-        return;
-#endif
-#if IDEMIP_ENABLE_TCP
-    case IDEMIP_IP6_NH_TCP:
-        d_tcp(work, ip6 + IDEMIP_IP6_OFF_DST, ip6 + IDEMIP_IP6_OFF_SRC, IDEMIP_IP6_VERSION,
-              idemip_ip6_traffic_class(ip6));
-        return;
-#endif
-    default:
-        break;
-    }
-    // RFC 8200 sec 4, of a Next Header no module claims: "it should discard the packet and send an
-    // ICMP Parameter Problem message to the source of the packet, with an ICMP Code value of 1
-    // ('unrecognized Next Header type encountered') and the ICMP Pointer field containing the offset
-    // of the unrecognized value within the original packet." The walk reports where it read the
-    // value, so the pointer is filled before d_raw decides whether anything claims it.
-    io->err_ptr = (uint16_t)chain.next_hdr_off;
-    d_raw(work, ip6 + IDEMIP_IP6_OFF_DST, ip6 + IDEMIP_IP6_OFF_SRC, IDEMIP_IP6_VERSION);
 }
 
 #endif // IDEMIP_ENABLE_IPV6
@@ -3443,6 +3508,7 @@ void idemip_dispatch_input(uint8_t *work)
         return;
     }
     io->netif = a->netif;
+    io->frame = a->frame;
     io->desc = a->desc;
     io->status = IDEMIP_OK;
     D_CTX(work)->counted = a->again;

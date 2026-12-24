@@ -3360,12 +3360,27 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 // IDEMIP_ENABLE_IP4_SOURCE_ROUTE adds the return route of a datagram. IDEMIP_ENABLE_ICMP_PROBE adds its borrow to both.
 #ifndef IDEMIP_DISPATCH_CTX_BYTES
 #define IDEMIP_DISPATCH_CTX_BYTES                                                                                      \
-    (520u + (48u * IDEMIP_ENABLE_TCP_AO) + (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE) +               \
+    (528u + (48u * IDEMIP_ENABLE_TCP_AO) + (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE) +               \
      (16u * IDEMIP_ENABLE_ICMP_PROBE))
 #endif
+/**
+ * @brief The longest IP datagram that a host puts together from its fragments, its header included.
+ *
+ * RFC 1122 sec 3.3.2 has it as EMTU_R, no less than 576 for IPv4. RFC 8200 sec 5 has it no less than 1500 for IPv6.
+ * A longer datagram is dropped. The buffer is in the borrow of dispatch, and one datagram at a time is in it.
+ */
+#ifndef IDEMIP_REASS_BYTES
+#define IDEMIP_REASS_BYTES 1500u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_REASS_BYTES >= (IDEMIP_ENABLE_IPV6 ? 1500u : 576u) && IDEMIP_REASS_BYTES <= 65535u,
+                    "IDEMIP_REASS_BYTES must be 1500 to 65535 with IPv6 (RFC 8200 sec 5), and 576 to 65535 without it "
+                    "(RFC 1122 sec 3.3.2)");
+// Two octets, the Ethernet header, then the datagram, which is thus on a 4-octet boundary.
+#define IDEMIP_DISPATCH_WHOLE_BYTES                                                                                    \
+    ((IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) ? IDEMIP_ROUND_UP(16u + IDEMIP_REASS_BYTES, IDEMIP_ALIGN) : 0u)
 #define IDEMIP_DISPATCH_BORROW                                                                                         \
     (IDEMIP_DISPATCH_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_DISPATCH_IF_ENTRY_SHIFT) +                              \
-     (IDEMIP_TCP_PCBS << IDEMIP_DISPATCH_PCB_ENTRY_SHIFT))
+     (IDEMIP_TCP_PCBS << IDEMIP_DISPATCH_PCB_ENTRY_SHIFT) + IDEMIP_DISPATCH_WHOLE_BYTES)
 
 // --- stats: RFC 4293, RFC 4022, RFC 4113 ---------------------------------------------------------
 // The context holds the 79 counters of stats.h, at 4 octets each, or at 8 with IDEMIP_ENABLE_STATS_HC.

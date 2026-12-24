@@ -249,7 +249,8 @@ queues, RFC 6528 initial sequence numbers, the timestamp offsets of RFC 7323 sec
 (RFC 768) with IPv6 and UDP Checksums for Tunneled Packets (RFC 6935), Transport Options for UDP (RFC 9868) with the UDP fragments of its sec 11.4, UDP-Lite (RFC 3828), raw bindings on an IP protocol number, and a stub resolver
 (RFC 1035) with DNS over TCP (RFC 7766) and EDNS(0) (RFC 6891).
 
-**Core.** The receive path from one frame to the pcb that owns it, the scheduler, the deadline
+**Core.** The receive path from one frame to the pcb that owns it, with each datagram that came in
+fragments put together on the way (RFC 1122 sec 3.1, RFC 8200 sec 4.5), the scheduler, the deadline
 list, and the management counters — Management Information Base for the Internet Protocol (IP) (RFC 4293)
 for IPv4 and IPv6 and The Interfaces Group MIB (RFC 2863) as Ethernet has it (RFC 3635), with their
 counters of 64 bits, the ICMP messages of each type (RFC 4293), and Management Information Base for the Transmission
@@ -263,9 +264,9 @@ computed them over `idemip_config.h`. It is run, never remembered. At the defaul
 (`IDEMIP_NETIF_COUNT 2`, `IDEMIP_TCP_PCBS 5`, `IDEMIP_UDP_PCBS 8`, `IDEMIP_IP6_ADDRESSES 4`):
 
 ```
-= IDEMIP_SHARED_BORROW         35616
+= IDEMIP_SHARED_BORROW         37140
 = IDEMIP_PER_NETIF_BORROW       8668  x 2
-  IDEMIP_TOTAL_BORROW          52952
+  IDEMIP_TOTAL_BORROW          54476
 ```
 
 The driver's frame buffers are the driver's and are in no borrow, so that total does not count
@@ -279,7 +280,9 @@ it. These are preprocessor definitions rather than CMake options:
 cmake -S . -B ../build -G Ninja -DCMAKE_C_FLAGS=-DIDEMIP_TCP_PCBS=2
 ```
 
-which takes the total above to 49664. Each borrow is a formula over the counts, never a number, and
+which takes the total above to 51188. The total has one buffer of `IDEMIP_REASS_BYTES`, 1500 octets, for
+a datagram that came in fragments. RFC 8200 sec 5 allows no less for IPv6, and RFC 1122 sec 3.3.2 no less
+than 576 for IPv4. Each borrow is a formula over the counts, never a number, and
 each unit's `.c` carries `EMBED_STATIC_ASSERT(sizeof(<Unit>Ctx) <= IDEMIP_<UNIT>_CTX_BYTES)`, so a
 context that outgrows its budget fails the build naming the macro to raise.
 

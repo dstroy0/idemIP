@@ -46,9 +46,6 @@ typedef struct
     uint8_t phase;
     uint8_t cursor;
     uint8_t if_cursor;
-    // RFC 1122 sec 3.3.2: the sweep and the reclaim are two steps of one tick, so the mark the sweep
-    // set is what tells the reclaim its descriptor is a timed-out row's rather than a released one's.
-    embed_bool ip4_timed_out;
 } TickCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
@@ -272,7 +269,6 @@ static embed_bool t_service_ip4_reass(uint8_t *work)
     {
         return EMBED_FALSE;
     }
-    T_CTX(work)->ip4_timed_out = EMBED_TRUE;
     io->reasm_timeout = EMBED_TRUE;
     io->reasm_frag_zero = re->frag_zero;
     io->reasm_src = re->src;
@@ -332,10 +328,7 @@ static embed_bool t_service_nd6(uint8_t *work, uint8_t netif)
     return EMBED_TRUE;
 }
 
-// Ages the datagrams, and reports no step. Ip6Reass.tick counts the rows that ARE expired or
-// abandoned, not the ones this sweep moved, so it answers the same non-zero count until something
-// frees them. Freeing them is t_flush_ip6_reass's, which runs a phase later and calls this same
-// tick itself. A step reported here is one the cursor never advances past.
+// Ends each packet past its bound, and reports no step. The flush phase gives their descriptors back.
 static embed_bool t_service_ip6_reass(uint8_t *work)
 {
     TickCtx *ctx = T_CTX(work);
@@ -344,7 +337,10 @@ static embed_bool t_service_ip6_reass(uint8_t *work)
         return EMBED_FALSE;
     }
     IDEMIP_IP6_REASS_IO(ctx->ip6_reass)->tick_args.now_ms = ctx->now_ms;
-    Ip6Reass.tick(ctx->ip6_reass);
+    do
+    {
+        Ip6Reass.tick(ctx->ip6_reass);
+    } while (IDEMIP_IP6_REASS_IO(ctx->ip6_reass)->status == IDEMIP_OK);
     return EMBED_FALSE;
 }
 
@@ -445,14 +441,12 @@ static embed_bool t_flush_ip4_reass(uint8_t *work)
     Ip4Reass.reclaim(ctx->ip4_reass);
     if (re->status != IDEMIP_OK)
     {
-        ctx->ip4_timed_out = EMBED_FALSE;
         return EMBED_FALSE;
     }
     // sec 3.3.2 saves the first fragment's header "for inclusion in a possible ICMP Time Exceeded
     // (Reassembly Timeout) message", so the descriptor is reported with the octets it holds and stays
-    // pinned for this one step. A reclaim after a normal release carries no timeout.
-    io->reasm_timeout = ctx->ip4_timed_out;
-    ctx->ip4_timed_out = EMBED_FALSE;
+    // pinned for this one step. A row that completed has no timeout to report.
+    io->reasm_timeout = re->timed_out;
     t_hold(work, t_desc_netif(re->desc), re->desc, re->len);
     return EMBED_TRUE;
 }
@@ -461,9 +455,9 @@ static embed_bool t_flush_ip4_reass(uint8_t *work)
 
 #if IDEMIP_ENABLE_IPV6
 
-// RFC 8200 sec 4.5: "reassembly of that packet must be abandoned and all the fragments that have been
-// received for that packet must be discarded." Each fragment's descriptor is unpinned before the
-// datagram's slot is freed, nothing being left to read out of a datagram given up on.
+// The descriptors of each IPv6 packet that is done go back to the ring, one for each step. RFC 8200 sec 4.5 owes a Time
+// Exceeded to the source of the first fragment of a packet that timed out, so that descriptor is reported with the
+// octets it holds and stays pinned for this one step.
 static embed_bool t_flush_ip6_reass(uint8_t *work)
 {
     TickCtx *ctx = T_CTX(work);
@@ -472,67 +466,15 @@ static embed_bool t_flush_ip6_reass(uint8_t *work)
     {
         return EMBED_FALSE;
     }
-    Ip6ReassIo *re = IDEMIP_IP6_REASS_IO(ctx->ip6_reass);
-    re->tick_args.now_ms = ctx->now_ms;
-    Ip6Reass.tick(ctx->ip6_reass);
-    // Not measured on the status, for the reason written at the IGMP unit above.
-    if (re->status != IDEMIP_OK || re->expired == 0u) // GCOVR_EXCL_BR_LINE
+    const Ip6ReassIo *re = IDEMIP_IP6_REASS_IO(ctx->ip6_reass);
+    Ip6Reass.reclaim(ctx->ip6_reass);
+    if (re->status != IDEMIP_OK)
     {
         return EMBED_FALSE;
     }
-    uint8_t datagram = re->datagram;
-    uint8_t frags = re->frag_count;
-    const embed_bool timed_out = (embed_bool)(re->err == IDEMIP_IP6_REASS_ERR_TIMEOUT);
-    uint8_t netif = IDEMIP_DISPATCH_NETIF_NONE;
-    // sec 4.5: "If the first fragment (i.e., the one with a Fragment Offset of zero) has been
-    // received, an ICMP Time Exceeded -- Fragment Reassembly Time Exceeded message should be sent to
-    // the source of that fragment." That source is sixteen octets of the fragment's own IPv6 header,
-    // so the offset-zero fragment is reported and left pinned for this one step while the rest go
-    // back. The row is freed on the following step, once the message has been built.
-    uint16_t first_desc = IDEMIP_DISPATCH_DESC_NONE;
-    uint16_t first_len = 0u;
-    // The fragments of one datagram can have arrived on different interfaces, so each descriptor
-    // names its own ring and is returned to that one. io->netif reports the last, which is what a
-    // caller reads to know a ring moved.
-    for (uint8_t i = 0u; i < frags; i++)
-    {
-        re->frag_args.datagram = datagram;
-        re->frag_args.index = i;
-        Ip6Reass.frag_at(ctx->ip6_reass);
-        // Not measured: the count this walk runs to is the one the same unit just reported for this
-        // datagram, so every index inside it names a fragment. The test is written because the index
-        // goes from one call into another.
-        if (re->status != IDEMIP_OK) // GCOVR_EXCL_BR_LINE
-        {
-            continue; // GCOVR_EXCL_LINE
-        }
-        // Not measured on the last two: RFC 8200 sec 4.5's Time Exceeded is owed "If the first
-        // fragment (i.e., the one with a Fragment Offset of zero) has been received", and reassembly
-        // holds one fragment per offset - so the first fragment is met once and the descriptor kept
-        // for it is empty until then. The timed-out reading is what an abandoned datagram takes.
-        if (timed_out && re->frag_offset == 0u &&    // GCOVR_EXCL_BR_LINE
-            first_desc == IDEMIP_DISPATCH_DESC_NONE) // GCOVR_EXCL_BR_LINE
-        {
-            first_desc = re->frag_desc;
-            first_len = re->frag_len;
-            continue;
-        }
-        netif = t_desc_netif(re->frag_desc);
-        t_unpin(work, netif, re->frag_desc);
-    }
-    re->drop_args.datagram = datagram;
-    Ip6Reass.drop(ctx->ip6_reass);
-    io->netif = netif;
-    io->len = frags;
-    io->reasm_timeout = timed_out;
-    // Not measured on the empty arm: a datagram with no fragment zero is one the walk above kept no
-    // descriptor for, which is the reading the timed-out test already made - and a datagram that was
-    // not timed out kept none either. Both are the case beside this one.
-    if (first_desc != IDEMIP_DISPATCH_DESC_NONE) // GCOVR_EXCL_BR_LINE
-    {
-        io->reasm_frag_zero = EMBED_TRUE;
-        t_hold(work, t_desc_netif(first_desc), first_desc, first_len);
-    }
+    io->reasm_timeout = re->timed_out;
+    io->reasm_frag_zero = re->timed_out;
+    t_hold(work, t_desc_netif(re->desc), re->desc, re->len);
     return EMBED_TRUE;
 }
 

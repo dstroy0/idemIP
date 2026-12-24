@@ -2548,11 +2548,10 @@ void test_a_fragment_the_reassembler_kept_pins_its_descriptor(void)
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_REASM_REQDS));
 
     // The reassembler's own state, not dispatch's report of it.
-    Ip4ReassIo *re = IDEMIP_IP4_REASS_IO(ip4_reass_mem);
-    re->next_args.index = IDEMIP_DISPATCH_IO(work_a)->datagram;
-    Ip4Reass.next(ip4_reass_mem);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, re->status, "a row with a hole left hands on no datagram");
+    const Ip4ReassIo *re = IDEMIP_IP4_REASS_IO(ip4_reass_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_REASS_HOLDING, re->state);
+    Ip4Reass.reclaim(ip4_reass_mem);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, re->status, "a row with a hole left gave a descriptor back");
 }
 
 // RFC 791 sec 3.2 step (10) fixes TDL from the last fragment, so a later fragment claiming to end
@@ -2583,9 +2582,74 @@ void test_a_fragment_the_reassembler_refuses_counts_a_reassembly_failure(void)
                                      "ipSystemStatsInDiscards excludes datagrams discarded while awaiting re-assembly");
 }
 
-// RFC 815 sec 3 step 8: the fragment carrying MF clear fixes where the datagram ends, and with the
-// hole list empty the row is COMPLETE. Its fragments come back in ascending offset, each naming the
-// descriptor handle, interface in the high octet, that lets the right ring take the buffer back.
+// One frame at @p frame into the receive path. A held fragment stays in its own buffer until the reassembler lets it
+// go, so two fragments of one datagram never share one.
+static void input_at(const uint8_t *frame, size_t len, uint16_t desc)
+{
+    DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    io->input_args.frame = frame;
+    io->input_args.len = len;
+    io->input_args.out = g_out;
+    io->input_args.out_cap = sizeof g_out;
+    io->input_args.now_ms = 1000u;
+    io->input_args.rand = g_rand;
+    io->input_args.desc = desc;
+    io->input_args.netif = 0u;
+    io->input_args.again = EMBED_FALSE;
+    Dispatch.input(work_a);
+}
+
+// RFC 1122 sec 3.3.2: "The IP layer MUST implement reassembly of IP datagrams." sec 3.1 has the message go to "the
+// appropriate transport-layer protocol module" after it, so the datagram reaches its socket with no step of the caller.
+// RFC 3168 sec 5.3: the CE of one fragment is the CE of the whole.
+void test_a_datagram_in_fragments_reaches_its_socket(void)
+{
+#if IDEMIP_ENABLE_UDP
+    static uint8_t first[128];
+    static uint8_t last[128];
+    (void)bind_udp4(4001u);
+    // One UDP datagram of 8 + 16 octets, cut after 16.
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 24u, 0u);
+    (void)build_udp(g_frame, off, 4000u, 4001u, 16u);
+    for (uint8_t i = 0u; i < 16u; i++)
+    {
+        g_frame[off + IDEMIP_UDP_HDR_LEN + i] = (uint8_t)(0xA0u + i);
+    }
+    size_t at = build_eth(first, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    at = build_ip4(first, at, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 16u, IDEMIP_IP4_FLAG_MF);
+    idemip_ip4_set_tos(first + IDEMIP_ETH_HDR_LEN, IDEMIP_ECN_ECT0);
+    idemip_ip4_recksum(first + IDEMIP_ETH_HDR_LEN);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = first + at, .src = g_frame + off, .bytes = 16u);
+    (void)build_eth(last, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    (void)build_ip4(last, IDEMIP_ETH_HDR_LEN, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 8u, 2u);
+    idemip_ip4_set_tos(last + IDEMIP_ETH_HDR_LEN, IDEMIP_ECN_CE);
+    idemip_ip4_recksum(last + IDEMIP_ETH_HDR_LEN);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = last + at, .src = g_frame + off + 16u, .bytes = 8u);
+
+    const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    input_at(first, at + 16u, 2u);
+    TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u);
+    input_at(last, at + 8u, 3u);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, io->drop);
+    TEST_ASSERT_TRUE_MESSAGE((io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u, "the whole datagram reached no socket");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_UDP, io->pcb_kind);
+    TEST_ASSERT_EQUAL_size_t(24u, io->payload_len);
+    TEST_ASSERT_NOT_NULL(io->frame);
+    const uint8_t *const ip4 = io->frame + io->ip_off;
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_IPV4_HDR_LEN + 24u, idemip_ip4_total_len(ip4));
+    TEST_ASSERT_FALSE(idemip_ip4_is_fragment(ip4));
+    TEST_ASSERT_TRUE_MESSAGE(idemip_ip4_cksum_ok(ip4), "the header of the whole datagram has a bad checksum");
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ECN_CE, idemip_ip4_tos(ip4) & IDEMIP_ECN_MASK);
+    TEST_ASSERT_EQUAL_MEMORY(g_frame + off, io->frame + io->payload_off, 24u);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_REASM_OKS));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_IN_DELIVERS));
+#endif
+}
+
+// RFC 791 sec 3.2 step (16), "free all reassembly resources for this BUFID": the row ends with the datagram, and each
+// descriptor comes back. Its handle has the interface in the high octet, so the right ring takes the buffer back.
 void test_the_last_fragment_completes_the_datagram(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
@@ -2594,38 +2658,28 @@ void test_the_last_fragment_completes_the_datagram(void)
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) == 0u);
 
     // Offset 1 is one eight-octet unit in, which is where the first fragment's data ended.
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 8u, 1u);
-    input(work_a, off + 8u, 0u, IP4_FRAG_DESC + 1u);
+    static uint8_t last[64];
+    (void)build_eth(last, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    (void)build_ip4(last, IDEMIP_ETH_HDR_LEN, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 8u, 1u);
+    input_at(last, off + 8u, IP4_FRAG_DESC + 1u);
 
-    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) != 0u,
                              "the fragment that empties the hole list completes the datagram");
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_PINNED) != 0u);
     TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_IP4_REASM_REQDS));
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_REASM_OKS));
 
-    Ip4ReassIo *re = IDEMIP_IP4_REASS_IO(ip4_reass_mem);
-    const uint8_t row = IDEMIP_DISPATCH_IO(work_a)->datagram;
-    re->next_args.index = row;
-    Ip4Reass.next(ip4_reass_mem);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, re->status);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_REASS_COMPLETE, re->state);
-    TEST_ASSERT_EQUAL_UINT16(0u, re->off);
-    TEST_ASSERT_EQUAL_UINT16(8u, re->len);
-    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN), re->hdr_len);
-    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DISPATCH_DESC_HANDLE(0u, IP4_FRAG_DESC), re->desc);
-
-    re->next_args.index = row;
-    Ip4Reass.next(ip4_reass_mem);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, re->status);
-    TEST_ASSERT_EQUAL_UINT16(8u, re->off);
-    TEST_ASSERT_EQUAL_UINT16(8u, re->len);
-    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DISPATCH_DESC_HANDLE(0u, IP4_FRAG_DESC + 1u), re->desc);
-
-    re->next_args.index = row;
-    Ip4Reass.next(ip4_reass_mem);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, re->status, "the walk ends once every held fragment is reported");
+    const Ip4ReassIo *re = IDEMIP_IP4_REASS_IO(ip4_reass_mem);
+    for (uint16_t i = 0u; i < 2u; i++)
+    {
+        Ip4Reass.reclaim(ip4_reass_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, re->status);
+        TEST_ASSERT_EQUAL_UINT16(IDEMIP_DISPATCH_DESC_HANDLE(0u, IP4_FRAG_DESC + i), re->desc);
+        TEST_ASSERT_EQUAL_UINT16(8u, re->len);
+        TEST_ASSERT_FALSE_MESSAGE(re->timed_out, "a complete datagram reported a timeout");
+    }
+    Ip4Reass.reclaim(ip4_reass_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, re->status);
 }
 
 // --- IPv6 --------------------------------------------------------------------
@@ -4213,19 +4267,15 @@ void test_an_ipv6_fragment_the_reassembler_kept_pins_its_descriptor(void)
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_REASM_REQDS));
 
-    // The reassembler's own state, not just dispatch's report of it. The descriptor it recorded is
-    // the handle, interface in the high octet, which is what lets the right ring take it back.
-    Ip6ReassIo *re = IDEMIP_IP6_REASS_IO(ip6_reass_mem);
-    re->frag_args.datagram = IDEMIP_DISPATCH_IO(work_a)->datagram;
-    re->frag_args.index = 0u;
-    Ip6Reass.frag_at(ip6_reass_mem);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, re->status, "the datagram dispatch named holds no fragment");
-    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DISPATCH_DESC_HANDLE(0u, FRAG_DESC), re->frag_desc);
-    TEST_ASSERT_EQUAL_UINT16(0u, re->frag_offset);
-    TEST_ASSERT_EQUAL_UINT16(8u, re->frag_len);
+    // The reassembler's own state, not just dispatch's report of it.
+    const Ip6ReassIo *re = IDEMIP_IP6_REASS_IO(ip6_reass_mem);
+    TEST_ASSERT_EQUAL_UINT8(1u, re->frag_count);
+    Ip6Reass.reclaim(ip6_reass_mem);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, re->status, "an open packet gave a descriptor back");
 }
 
-// "0 = last fragment": the one that fixes where the datagram ends completes it.
+// "0 = last fragment": the one that fixes where the datagram ends completes it, and each descriptor comes back by its
+// handle, with the interface in the high octet.
 void test_the_last_ipv6_fragment_completes_the_datagram(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
@@ -4234,17 +4284,195 @@ void test_the_last_ipv6_fragment_completes_the_datagram(void)
     input(work_a, end, 0u, FRAG_DESC);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) == 0u);
 
-    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
-    end =
-        build_ip6_fragment(g_frame, off, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_UDP, 8u, EMBED_FALSE, FRAG_IDENT, 8u);
-    input(work_a, end, 0u, FRAG_DESC + 1u);
+    static uint8_t last[96];
+    (void)build_eth(last, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    end = build_ip6_fragment(last, off, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_UDP, 8u, EMBED_FALSE, FRAG_IDENT, 8u);
+    input_at(last, end, FRAG_DESC + 1u);
 
-    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) != 0u,
                              "the fragment carrying M clear at the end of the hole completes the datagram");
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_PINNED) != 0u);
     TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_IP6_REASM_REQDS));
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_REASM_OKS));
+
+    const Ip6ReassIo *re = IDEMIP_IP6_REASS_IO(ip6_reass_mem);
+    for (uint16_t i = 0u; i < 2u; i++)
+    {
+        Ip6Reass.reclaim(ip6_reass_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, re->status);
+        TEST_ASSERT_EQUAL_UINT16(IDEMIP_DISPATCH_DESC_HANDLE(0u, FRAG_DESC + i), re->desc);
+        TEST_ASSERT_EQUAL_UINT16(8u, re->len);
+        TEST_ASSERT_FALSE_MESSAGE(re->timed_out, "a complete packet reported a timeout");
+    }
+    Ip6Reass.reclaim(ip6_reass_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, re->status);
+}
+
+// RFC 8200 sec 4.1: nodes "must accept and attempt to process extension headers in any order and occurring any number
+// of times in the same packet". The whole of this packet has a Fragment header of its own. It is in no descriptor, so
+// it cannot be held, and it ends as a fragment with no descriptor does.
+void test_a_whole_packet_that_is_a_fragment_again_is_not_held(void)
+{
+    static uint8_t first[160];
+    static uint8_t last[160];
+    const size_t at = build_eth(first, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    const size_t first_end = build_ip6_fragment(first, at, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_FRAGMENT, 0u,
+                                                EMBED_TRUE, FRAG_IDENT, 16u);
+    idemip_ip6_frag_build(first + first_end - 16u, IDEMIP_IP6_NH_UDP, 0u, EMBED_TRUE, FRAG_IDENT + 1u);
+    (void)build_eth(last, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    const size_t last_end = build_ip6_fragment(last, at, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_FRAGMENT, 16u,
+                                               EMBED_FALSE, FRAG_IDENT, 8u);
+    const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    input_at(first, first_end, FRAG_DESC);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, io->drop);
+    input_at(last, last_end, FRAG_DESC + 1u);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_REASM_OKS));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_DESC, io->drop);
+    TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_REASM_FAILS));
+
+    // The two descriptors of the outer packet are the only ones that come back.
+    for (uint16_t i = 0u; i < 2u; i++)
+    {
+        Ip6Reass.reclaim(ip6_reass_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(ip6_reass_mem)->status);
+    }
+    Ip6Reass.reclaim(ip6_reass_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_IP6_REASS_IO(ip6_reass_mem)->status);
+    IDEMIP_IP6_REASS_IO(ip6_reass_mem)->tick_args.now_ms = 1000u + IDEMIP_IP6_REASS_MAXAGE_MS;
+    Ip6Reass.tick(ip6_reass_mem);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_IP6_REASS_IO(ip6_reass_mem)->status,
+                                  "the inner fragment was held");
+}
+
+// RFC 1122 sec 3.2.2.6 and RFC 4443 sec 4.2 have an Echo Reply for each request, so one that came in fragments gets it
+// too. With no transmit buffer a frame reports BUSY and comes again. The row of this one has ended, so its last
+// fragment must not come again: the message counts as one that ICMP did not send, and nothing stays pinned.
+void test_an_echo_request_in_fragments_is_answered(void)
+{
+    static uint8_t parts[2][160];
+    DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    for (uint32_t turn = 0u; turn < 4u; turn++)
+    {
+        const embed_bool v6 = (embed_bool)((turn & 1u) != 0u);
+        const embed_bool room = (embed_bool)(turn < 2u);
+        const IdemIpStatsCounter errors = v6 ? IDEMIP_STAT_ICMP6_OUT_ERRORS : IDEMIP_STAT_ICMP4_OUT_ERRORS;
+        const IdemIpStatsCounter delivers = v6 ? IDEMIP_STAT_IP6_IN_DELIVERS : IDEMIP_STAT_IP4_IN_DELIVERS;
+        const uint32_t delivered = ctr(delivers);
+        size_t end;
+        size_t message;
+        if (v6)
+        {
+            // The request of the suite has no data, so it gets eight octets of it.
+            message = IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN;
+            end = build_echo6_frame() + 8u;
+            mmgr_buf_zero(g_frame + end - 8u, 8u);
+            idemip_wr16(g_frame + message + IDEMIP_ICMP6_OFF_CKSUM, 0u);
+            const uint32_t sum =
+                idemip_ip6_pseudo_accum(0u, g_remote_ip6, g_local_ip6, (uint32_t)(end - message), IDEMIP_IP6_NH_ICMPV6);
+            idemip_wr16(g_frame + message + IDEMIP_ICMP6_OFF_CKSUM,
+                        idemip_cksum_final(idemip_cksum_accum(sum, g_frame + message, end - message)));
+        }
+        else
+        {
+            end = build_ip4_echo(g_frame, build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4), REMOTE_IP4,
+                                 LOCAL_IP4);
+            message = IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN;
+        }
+        const size_t len = end - message;
+        TEST_ASSERT_GREATER_THAN_size_t(8u, len);
+        for (uint16_t i = 0u; i < 2u; i++)
+        {
+            const size_t from = (size_t)i * 8u;
+            const size_t part = (i == 0u) ? 8u : len - 8u;
+            uint8_t *const frame = parts[i];
+            size_t at = build_eth(frame, g_local_mac, (uint16_t)(v6 ? IDEMIP_ETHERTYPE_IPV6 : IDEMIP_ETHERTYPE_IPV4));
+            if (v6)
+            {
+                at = build_ip6_fragment(frame, at, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_ICMPV6, (uint16_t)from,
+                                        (embed_bool)(i == 0u), FRAG_IDENT + turn, part) -
+                     part;
+            }
+            else
+            {
+                at = build_ip4(frame, at, IDEMIP_IP4_PROTO_ICMP, REMOTE_IP4, LOCAL_IP4, part,
+                               (i == 0u) ? IDEMIP_IP4_FLAG_MF : 1u);
+            }
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = frame + at, .src = g_frame + message + from, .bytes = part);
+            io->input_args = (DispatchInputArgs){.frame = frame,
+                                                 .len = at + part,
+                                                 .out = room ? g_out : NULL,
+                                                 .out_cap = room ? sizeof g_out : 0u,
+                                                 .now_ms = 1000u,
+                                                 .rand = g_rand,
+                                                 .desc = (uint16_t)(FRAG_DESC + i)};
+            Dispatch.input(work_a);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        }
+        TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) != 0u);
+        TEST_ASSERT_EQUAL_UINT32(delivered + 1u, ctr(delivers));
+        TEST_ASSERT_EQUAL_UINT32(room ? 0u : 1u, ctr(errors));
+        TEST_ASSERT_EQUAL_INT(room ? IDEMIP_DISPATCH_DROP_NONE : IDEMIP_DISPATCH_DROP_NO_BUFFER, io->drop);
+        TEST_ASSERT_EQUAL(room, (io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u);
+        if (room)
+        {
+            TEST_ASSERT_EQUAL_size_t(len, io->out_len);
+        }
+        for (uint32_t i = 0u; i < 2u; i++)
+        {
+            Ip4Reass.reclaim(ip4_reass_mem);
+            Ip6Reass.reclaim(ip6_reass_mem);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, v6 ? IDEMIP_IP6_REASS_IO(ip6_reass_mem)->status
+                                                : IDEMIP_IP4_REASS_IO(ip4_reass_mem)->status);
+        }
+    }
+}
+
+// RFC 8200 sec 4.5: the reassembled packet has the Per-Fragment headers of the first fragment and no Fragment header.
+// "The Next Header field of the last header of the Per-Fragment headers is obtained from the Next Header field of the
+// first fragment's Fragment header." The packet then goes to its socket, with no step of the caller.
+void test_an_ipv6_packet_in_fragments_reaches_its_socket(void)
+{
+#if IDEMIP_ENABLE_UDP
+    static uint8_t first[160];
+    static uint8_t last[160];
+    (void)bind_udp6(4001u);
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_local_ip6, 24u);
+    (void)build_udp(g_frame, off, 4000u, 4001u, 16u);
+    for (uint8_t i = 0u; i < 16u; i++)
+    {
+        g_frame[off + IDEMIP_UDP_HDR_LEN + i] = (uint8_t)(0xB0u + i);
+    }
+    seal_udp6(g_frame, off, g_remote_ip6, g_local_ip6);
+
+    const size_t at = build_eth(first, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    const size_t first_end =
+        build_ip6_fragment(first, at, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_UDP, 0u, EMBED_TRUE, FRAG_IDENT, 16u);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = first + first_end - 16u, .src = g_frame + off, .bytes = 16u);
+    (void)build_eth(last, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    const size_t last_end =
+        build_ip6_fragment(last, at, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_UDP, 16u, EMBED_FALSE, FRAG_IDENT, 8u);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = last + last_end - 8u, .src = g_frame + off + 16u, .bytes = 8u);
+
+    const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    input_at(first, first_end, FRAG_DESC);
+    TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u);
+    input_at(last, last_end, FRAG_DESC + 1u);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, io->drop);
+    TEST_ASSERT_TRUE_MESSAGE((io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u, "the whole packet reached no socket");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_UDP, io->pcb_kind);
+    TEST_ASSERT_EQUAL_size_t(24u, io->payload_len);
+    TEST_ASSERT_NOT_NULL(io->frame);
+    const uint8_t *const ip6 = io->frame + io->ip_off;
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_UDP, idemip_ip6_next_hdr(ip6));
+    TEST_ASSERT_EQUAL_UINT16(24u, idemip_ip6_payload_len(ip6));
+    TEST_ASSERT_EQUAL_size_t(io->ip_off + IDEMIP_IPV6_HDR_LEN, io->payload_off);
+    TEST_ASSERT_EQUAL_MEMORY(g_frame + off, io->frame + io->payload_off, 24u);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_REASM_OKS));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_DELIVERS));
+#endif
 }
 
 // The IPv6 twin of test_a_fragment_with_no_descriptor_is_discarded. A frame lying in no descriptor
@@ -5633,6 +5861,35 @@ void test_a_segment_ahead_of_the_window_with_no_descriptor_is_not_held(void)
     TcpPcb.load(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(IDEMIP_TCP_PCB_NONE, tp->info.ooseq,
                                      "a segment with no descriptor was queued anyway");
+}
+
+// The same, for a segment that came in fragments. The whole of it is in the borrow of dispatch, where the next datagram
+// writes over it, so the queue does not take it.
+void test_a_segment_in_fragments_ahead_of_the_window_is_not_held(void)
+{
+    static uint8_t parts[2][128];
+    const uint16_t pcb = establish();
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    tp->pcb_args.index = pcb;
+    TcpPcb.load(tcp_pcb_mem);
+    const size_t end = build_tcp4(g_frame, 5000u, 5001u, 105u, tp->vars.iss + 1u, IDEMIP_TCP_ACK, 4u);
+    const size_t at = IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN;
+    TEST_ASSERT_EQUAL_size_t(at + 24u, end);
+    const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    for (uint16_t i = 0u; i < 2u; i++)
+    {
+        const size_t len = (i == 0u) ? 16u : 8u;
+        (void)build_eth(parts[i], g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        (void)build_ip4(parts[i], IDEMIP_ETH_HDR_LEN, IDEMIP_IP4_PROTO_TCP, REMOTE_IP4, LOCAL_IP4, len,
+                        (i == 0u) ? IDEMIP_IP4_FLAG_MF : 2u);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = parts[i] + at, .src = g_frame + at + (size_t)i * 16u, .bytes = len);
+        input_at(parts[i], at + len, (uint16_t)(3u + i));
+    }
+    TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) != 0u);
+    TEST_ASSERT_TRUE_MESSAGE((io->tcp_act & IDEMIP_TCP_IN_ACT_HOLD) != 0u, "the segment did not reach its connection");
+    tp->pcb_args.index = pcb;
+    TcpPcb.load(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(IDEMIP_TCP_PCB_NONE, tp->info.ooseq, "the queue has octets that go away");
 }
 
 // The queue is IDEMIP_TCP_OOSEQ_SEGS deep and sec 3.10.7.4's hold is a SHOULD, so the segment that

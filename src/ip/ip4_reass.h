@@ -64,20 +64,19 @@ EMBED_BEGIN_DECLS
 /**
  * @brief What a datagram row is.
  *
- * RFC 791 sec 3.2 has three ends for a row: the fragments complete it and it goes on, the timer runs
- * out, or a whole datagram flushes it. This adds a fourth, ABANDONED, for a datagram whose fragments
- * disagree about what its octets are. COMPLETE, ABANDONED and RECLAIM all still pin receive
- * descriptors, so a row is not free until they are handed back.
+ * RFC 791 sec 3.2 has three ends for a row: the fragments complete it, the timer runs out, or a whole
+ * datagram flushes it. Each of them takes the row to RECLAIM. This adds a fourth, ABANDONED, for a
+ * datagram whose fragments disagree about what its octets are, or that is longer than the caller has
+ * room for. A row gives its descriptors back through reclaim, one for each call.
  */
 EMBED_ENUM_BYTE(IdemIpIp4ReassState,
                 IDEMIP_IP4_REASS_FREE = 0, ///< no datagram in this row
                 IDEMIP_IP4_REASS_HOLDING,  ///< fragments are held and the hole list is not empty
-                IDEMIP_IP4_REASS_COMPLETE, ///< the hole list emptied, RFC 815 sec 3 step 8
                 /**
                  * A fragment overlapped octets the row already held, or CE and Not-ECT met in the row (RFC 3168
                  * sec 5.3), so nothing more of this datagram is reassembled. The row keeps its buffer identifier until
-                 * its deadline, so a further fragment of the same datagram cannot open a fresh one, and its pinned
-                 * descriptors go back through release and reclaim like any other row's.
+                 * its deadline, so a further fragment of the same datagram cannot open a fresh one. Its pinned
+                 * descriptors go back through reclaim at once.
                  */
                 IDEMIP_IP4_REASS_ABANDONED,
                 IDEMIP_IP4_REASS_RECLAIM, ///< done with, and its descriptors are waiting to be handed back
@@ -89,29 +88,16 @@ EMBED_ENUM_BYTE(IdemIpIp4ReassState,
  * @c hdr points at the RFC 791 sec 3.1 header, from which the buffer identifier, the Fragment Offset,
  * the More Fragments flag and the Total Length are read. The octets are never copied out of the
  * engine's buffer, so what is held is @c desc, the descriptor keeping that buffer out of the ring.
+ * The fragment that completes the datagram has the whole of it written at @c whole in the same call.
  */
 typedef struct
 {
     const uint8_t *hdr; ///< the fragment's IPv4 header, in the pinned receive buffer
+    uint8_t *whole;     ///< where a datagram goes when it is complete, its header first
+    uint16_t whole_cap; ///< octets there. A datagram that is longer is abandoned
     uint16_t desc;      ///< the pinned receive descriptor
     uint16_t len;       ///< octets readable at @c hdr
 } Ip4ReassHoldArgs;
-
-/** @brief What next takes: the datagram row whose fragments are being walked. */
-typedef struct
-{
-    uint8_t index;
-} Ip4ReassNextArgs;
-
-/**
- * @brief What release takes: the datagram row to be done with.
- *
- * RFC 791 sec 3.2 step (16): "free all reassembly resources for this BUFID".
- */
-typedef struct
-{
-    uint8_t index;
-} Ip4ReassReleaseArgs;
 
 /**
  * @brief The operands and results of a call, in the caller's borrow.
@@ -120,23 +106,19 @@ typedef struct
  * everything it reports lives in the bytes the caller owns.
  *
  * @var Ip4ReassIo::hold_args    the fragment hold takes in
- * @var Ip4ReassIo::next_args    the datagram row next walks
- * @var Ip4ReassIo::release_args the datagram row release is done with
  * @var Ip4ReassIo::now_ms       the millisecond clock the caller read before the call. Every deadline
  *                               this unit stamps and every age it compares comes from it.
  * @var Ip4ReassIo::status       what the call reports: OK, BUSY, or ERR
  * @var Ip4ReassIo::total_len    RFC 791 sec 3.2's TDL, the datagram's data length once the last
  *                               fragment has landed, and 0 until then
- * @var Ip4ReassIo::off          the fragment offset in octets of the fragment next reported
- * @var Ip4ReassIo::len          its octet count
- * @var Ip4ReassIo::desc         its pinned receive descriptor, which reclaim also reports
- * @var Ip4ReassIo::hdr_len      octets of IPv4 header in front of its data
+ * @var Ip4ReassIo::len          octets of data in the fragment that reclaim reports
+ * @var Ip4ReassIo::desc         its pinned receive descriptor
  * @var Ip4ReassIo::index        the datagram row the call touched, or IDEMIP_IP4_REASS_INDEX_NONE
  * @var Ip4ReassIo::state        that row's state
- * @var Ip4ReassIo::complete     the hole descriptor list emptied on this call, RFC 815 sec 3 step 8
- * @var Ip4ReassIo::ecn          with @c complete, the ECN codepoint of the whole datagram (RFC 3168 sec 5.3). The
- * caller puts it in the TOS octet of the header that it takes from the first fragment, because a router can set CE on
- * any fragment
+ * @var Ip4ReassIo::complete     the hole descriptor list emptied on this call, RFC 815 sec 3 step 8, and the
+ *                               whole datagram is at @ref Ip4ReassHoldArgs::whole. Its header is the one of the
+ *                               first fragment, with the Total Length of the whole, no fragment field, and the
+ *                               ECN codepoint of RFC 3168 sec 5.3
  * @var Ip4ReassIo::src          the Source Address of the datagram a tick timed out, which RFC 1122
  *                               sec 3.3.2 answers with an ICMP Time Exceeded: "the
  *                               partially-reassembled datagram MUST be discarded and an ICMP Time
@@ -147,27 +129,25 @@ typedef struct
  * @var Ip4ReassIo::frag_zero    fragment zero of that datagram was among the fragments held, which is
  *                               the condition sec 3.3.2 puts on sending it. Clear for an abandoned
  *                               row, for the same reason.
+ * @var Ip4ReassIo::timed_out    the descriptor that reclaim reports is the first one of a row that the timer
+ *                               ended. RFC 1122 sec 3.3.2 has the Time Exceeded carry the header that it holds
  */
 typedef struct
 {
     Ip4ReassHoldArgs hold_args;
-    Ip4ReassNextArgs next_args;
-    Ip4ReassReleaseArgs release_args;
 
     uint32_t now_ms;
     uint32_t src;
 
     uint16_t total_len;
-    uint16_t off;
     uint16_t len;
     uint16_t desc;
-    uint8_t hdr_len;
     IdemIpStatus status;
     IdemIpIp4ReassState state;
     uint8_t index;
     embed_bool complete;
     embed_bool frag_zero;
-    uint8_t ecn;
+    embed_bool timed_out;
 } Ip4ReassIo;
 
 // ---------------------------------------------------------------------------
@@ -217,8 +197,10 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_REASS_INFINITY >= IDEMIP_IP4_TOTAL_LEN_MAX - 1u,
  *   IDEMIP_IP4_REASS_IO(work)->hold_args.hdr = frame + IDEMIP_ETH_HDR_LEN;
  *   IDEMIP_IP4_REASS_IO(work)->hold_args.desc = desc;
  *   IDEMIP_IP4_REASS_IO(work)->hold_args.len = len;
+ *   IDEMIP_IP4_REASS_IO(work)->hold_args.whole = buffer;
+ *   IDEMIP_IP4_REASS_IO(work)->hold_args.whole_cap = sizeof buffer;
  *   Ip4Reass.hold(work);
- *   if (IDEMIP_IP4_REASS_IO(work)->complete) { ... Ip4Reass.next(work); ... }
+ *   if (IDEMIP_IP4_REASS_IO(work)->complete) { ... the datagram is at hold_args.whole ... }
  *
  * @c work is IDEMIP_IP4_REASS_BORROW bytes the CALLER took, at an address it knows. It is
  * not held past the call, so nothing here aliases it. How those bytes are carved
@@ -237,21 +219,16 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_REASS_INFINITY >= IDEMIP_IP4_TOTAL_LEN_MAX - 1u,
  * @var Ip4ReassNs::clear   zero the context and all three tables, and mark the borrow usable
  * @var Ip4ReassNs::hold    take one fragment into its datagram's row, running the RFC 815 sec 3
  *                          eight steps over the hole list, and raising the row's deadline the way
- *                          RFC 791 sec 3.2 step (17) does, "TIMER <- MAX(TIMER,TTL)". BUSY when no
+ *                          RFC 791 sec 3.2 step (17) does, "TIMER <- MAX(TIMER,TTL)". The fragment that
+ *                          completes the datagram writes the whole of it and ends the row. BUSY when no
  *                          row or no fragment slot is free, which the timeout sweep frees. ERR when
  *                          the fragment is not taken: it is octets the row already holds, it
  *                          contradicts the last fragment's total length, or it overlaps - see
  *                          IDEMIP_IP4_REASS_ABANDONED, whose state @ref Ip4ReassIo::state reports.
  *                          The caller unpins the descriptor in every ERR case, since nothing here
  *                          took it.
- * @var Ip4ReassNs::next    the next held fragment of a row, in ascending fragment offset. Fragments
- *                          never overlap, because hold refuses one that would, so the octets the
- *                          walk reports are each named exactly once. BUSY once the row's fragments
- *                          have all been reported, ERR for a row that carries no datagram to hand on.
- * @var Ip4ReassNs::release be done with a row, RFC 791 sec 3.2 step (16), leaving its descriptors to
- *                          be reclaimed. A row that was abandoned is released the same way.
- * @var Ip4ReassNs::reclaim one pinned descriptor of a released or timed-out row, to hand back to the
- *                          ring. BUSY when none is waiting.
+ * @var Ip4ReassNs::reclaim one pinned descriptor of a row that is complete, abandoned, flushed or timed
+ *                          out, to hand back to the ring. BUSY when none is waiting.
  * @var Ip4ReassNs::tick    time out rows older than IDEMIP_IP_REASS_MAXAGE_S, RFC 791 sec 3.2 step
  *                          (19), which is also what retires an abandoned row and frees the buffer
  *                          identifier it held. BUSY when the sweep found nothing.
@@ -260,8 +237,6 @@ typedef struct
 {
     void (*const clear)(uint8_t *work);
     void (*const hold)(uint8_t *work);
-    void (*const next)(uint8_t *work);
-    void (*const release)(uint8_t *work);
     void (*const reclaim)(uint8_t *work);
     void (*const tick)(uint8_t *work);
 } Ip4ReassNs;
@@ -271,8 +246,6 @@ typedef struct
 // at a fixed offset.
 void idemip_ip4_reass_clear(uint8_t *work);
 void idemip_ip4_reass_hold(uint8_t *work);
-void idemip_ip4_reass_next(uint8_t *work);
-void idemip_ip4_reass_release(uint8_t *work);
 void idemip_ip4_reass_reclaim(uint8_t *work);
 void idemip_ip4_reass_tick(uint8_t *work);
 
@@ -288,8 +261,6 @@ void idemip_ip4_reass_tick(uint8_t *work);
  */
 EMBED_TABLE_STORAGE Ip4ReassNs Ip4Reass EMBED_UNUSED = {.clear = idemip_ip4_reass_clear,
                                                         .hold = idemip_ip4_reass_hold,
-                                                        .next = idemip_ip4_reass_next,
-                                                        .release = idemip_ip4_reass_release,
                                                         .reclaim = idemip_ip4_reass_reclaim,
                                                         .tick = idemip_ip4_reass_tick};
 EMBED_END_DECLS
