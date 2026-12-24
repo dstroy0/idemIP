@@ -113,6 +113,7 @@ set(IDEMIP_SUITE_CAP_test_tcp_time_wait TCP IPV4 TCP_TIME_WAIT_REUSE)
 set(IDEMIP_SUITE_CAP_test_tcp_in   TCP IPV4)
 # tcp_out builds both pseudo-headers, RFC 9293 sec 3.1 over IPv4 and RFC 8200 sec 8.1 over IPv6.
 set(IDEMIP_SUITE_CAP_test_tcp_out  TCP IPV4 IPV6)
+set(IDEMIP_SUITE_CAP_test_tcp_send TCP IPV4 IPV6 IP_OUTPUT)
 set(IDEMIP_SUITE_CAP_test_udp_pcb  UDP)
 set(IDEMIP_SUITE_CAP_test_udp_options UDP)
 set(IDEMIP_SUITE_CAP_test_udp_reass UDP UDP_OPTIONS)

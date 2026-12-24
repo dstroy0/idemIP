@@ -2437,4 +2437,49 @@ void idemip_tcp_accecn_sent(TcpPcbAccecn *state)
 
 #endif // IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_ACCECN
 
+// --- the SACK blocks that this end sends ----------------------------------------------
+
+// RFC 2018 sec 4: the first block has "the segment which triggered this ACK", and the option repeats "the most recently
+// reported SACK blocks ... that are not subsets of a SACK block already included". The new block is whole, so a block
+// that it touches is part of it.
+void idemip_tcp_sack_hold(TcpPcbCtl *ctl, uint32_t left, uint32_t right)
+{
+    uint32_t put_left = left;
+    uint32_t put_right = right;
+    for (uint8_t i = 0u; i < IDEMIP_TCP_SACK_BLOCKS_MAX; i++)
+    {
+        const uint32_t old_left = ctl->sack_left[i];
+        const uint32_t old_right = ctl->sack_right[i];
+        ctl->sack_left[i] = put_left;
+        ctl->sack_right[i] = put_right;
+        // Explicit casts read a distance in the sequence space as signed.
+        if (old_left == old_right || ((int32_t)(old_left - left) >= 0 && (int32_t)(right - old_right) >= 0))
+        {
+            return; // the place was empty, or its block is in the new one
+        }
+        put_left = old_left;
+        put_right = old_right;
+    }
+}
+
+uint8_t idemip_tcp_sack_blocks(TcpPcbCtl *ctl, uint32_t rcv_nxt)
+{
+    uint8_t count = 0u;
+    for (uint8_t i = 0u; i < IDEMIP_TCP_SACK_BLOCKS_MAX; i++)
+    {
+        const uint32_t left = ctl->sack_left[i];
+        const uint32_t right = ctl->sack_right[i];
+        ctl->sack_left[i] = 0u;
+        ctl->sack_right[i] = 0u;
+        // Explicit cast reads a distance in the sequence space as signed.
+        if (left != right && (int32_t)(left - rcv_nxt) > 0)
+        {
+            ctl->sack_left[count] = left;
+            ctl->sack_right[count] = right;
+            count++;
+        }
+    }
+    return count;
+}
+
 EMBED_END_DECLS

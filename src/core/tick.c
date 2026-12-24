@@ -604,6 +604,7 @@ static embed_bool t_flush_tcp_ack(uint8_t *work)
     {
         return EMBED_FALSE;
     }
+    IDEMIP_DISPATCH_IO(ctx->dispatch)->tcp_args.now_ms = ctx->now_ms;
     Dispatch.tcp_ack(ctx->dispatch);
     if (IDEMIP_DISPATCH_IO(ctx->dispatch)->status != IDEMIP_OK)
     {

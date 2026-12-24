@@ -59,6 +59,7 @@
 #include "src/tcp/tcp_ao.h"
 #include "src/tcp/tcp_in.h"
 #include "src/tcp/tcp_isn.h"
+#include "src/tcp/tcp_out.h"
 #include "src/tcp/tcp_pcb.h"
 #endif
 
@@ -295,6 +296,10 @@ EMBED_ENUM_BYTE(IdemIpDispatchPcb,
  * @var DispatchBindArgs::tcp_isn  the RFC 6528 sec 3 generator of the ISS. A passive OPEN draws the
  *                                 ISS of each new connection from it. Without it, a SYN to a listener
  *                                 gets no SYN,ACK.
+ * @var DispatchBindArgs::tcp_out  the send unit of TCP, with IDEMIP_ENABLE_IP_OUTPUT. With it, each acknowledgment,
+ *                                 each reset and each SYN,ACK of a SYN cookie goes out by itself, and @ref
+ *                                 DispatchIo::tcp_act has neither IDEMIP_TCP_IN_ACT_ACK nor IDEMIP_TCP_IN_ACT_RST for
+ *                                 them. The SYN,ACK of a TCB stays with the caller. Null leaves all of it to the caller
  * @var DispatchBindArgs::tcp_ao   the RFC 5925 keys. Without it, a segment of a connection with the option is dropped,
  *                                 and no other segment is checked
  */
@@ -334,6 +339,9 @@ typedef struct
     uint8_t *tcp_pcb;
     uint8_t *tcp_in;
     uint8_t *tcp_isn;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    uint8_t *tcp_out;
+#endif
 #if IDEMIP_ENABLE_TCP_AO
     uint8_t *tcp_ao;
 #endif

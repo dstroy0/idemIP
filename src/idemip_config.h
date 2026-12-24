@@ -3227,7 +3227,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_UDP_REASS_CTX_BYTES | IDEMIP_UDP_REASS_ROW_BYTES) &
 #define IDEMIP_TCP_ROUTE_PCB_BYTES (24u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE)
 #ifndef IDEMIP_TCP_PCB_CTX_BYTES
 #define IDEMIP_TCP_PCB_CTX_BYTES                                                                                       \
-    (528u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_PCB_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +  \
+    (536u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_PCB_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +  \
      IDEMIP_TCP_ROUTE_PCB_BYTES + IDEMIP_TCP_ACCECN_CTL_BYTES)
 #endif
 #define IDEMIP_TCP_PCB_BORROW                                                                                          \
@@ -3258,9 +3258,17 @@ EMBED_STATIC_ASSERT(((IDEMIP_UDP_REASS_CTX_BYTES | IDEMIP_UDP_REASS_ROW_BYTES) &
 #ifndef IDEMIP_TCP_OUT_CTX_BYTES
 #define IDEMIP_TCP_OUT_CTX_BYTES                                                                                       \
     (512u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_OUT_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +  \
-     IDEMIP_TCP_ACCECN_CTL_BYTES + IDEMIP_TCP_ACCECN_OUT_BYTES)
+     IDEMIP_TCP_ACCECN_CTL_BYTES + IDEMIP_TCP_ACCECN_OUT_BYTES + (176u * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
-#define IDEMIP_TCP_OUT_BORROW (IDEMIP_TCP_OUT_CTX_BYTES)
+// The segment that tcp_out builds for the send path: a header with 40 octets of options, and the data. It bounds the
+// data octets of one segment.
+#ifndef IDEMIP_TCP_OUT_SEG_BYTES
+#define IDEMIP_TCP_OUT_SEG_BYTES (60u + IDEMIP_TCP_MSS)
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_TCP_OUT_SEG_BYTES > 60u && IDEMIP_TCP_OUT_SEG_BYTES <= 65535u,
+                    "IDEMIP_TCP_OUT_SEG_BYTES must be 61 to 65535: the longest header and one octet of data");
+#define IDEMIP_TCP_OUT_SEG_ROOM (IDEMIP_ENABLE_IP_OUTPUT ? IDEMIP_ROUND_UP(IDEMIP_TCP_OUT_SEG_BYTES, IDEMIP_ALIGN) : 0u)
+#define IDEMIP_TCP_OUT_BORROW (IDEMIP_TCP_OUT_CTX_BYTES + IDEMIP_TCP_OUT_SEG_ROOM)
 
 // --- tcp_isn: RFC 6528 ---------------------------------------------------------------------------
 // The context holds the secret key and the 4-microsecond timer's base. The block is the
@@ -3410,7 +3418,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 #ifndef IDEMIP_DISPATCH_CTX_BYTES
 #define IDEMIP_DISPATCH_CTX_BYTES                                                                                      \
     (560u + (48u * IDEMIP_ENABLE_TCP_AO) + (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE) +               \
-     (16u * IDEMIP_ENABLE_ICMP_PROBE) + (16u * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
+     (16u * IDEMIP_ENABLE_ICMP_PROBE) + (32u * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
 /**
  * @brief The longest IP datagram that a host puts together from its fragments, its header included.

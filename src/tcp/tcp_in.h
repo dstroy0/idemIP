@@ -769,6 +769,25 @@ EMBED_TABLE_STORAGE TcpAccecnNs tcp_accecn EMBED_UNUSED = {
 
 #endif // IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_ACCECN
 
+/**
+ * @brief The SACK blocks that this end sends, RFC 2018 sec 4, in @ref TcpPcbCtl::sack_left and @ref
+ * TcpPcbCtl::sack_right.
+ *
+ * @var TcpSackNs::hold   put the block with the newest held segment first. The blocks that it does not cover stay
+ * behind it, the most recent one ahead
+ * @var TcpSackNs::blocks take out each block that RCV.NXT reached, and return how many stay
+ */
+typedef struct
+{
+    void (*const hold)(TcpPcbCtl *ctl, uint32_t left, uint32_t right);
+    uint8_t (*const blocks)(TcpPcbCtl *ctl, uint32_t rcv_nxt);
+} TcpSackNs;
+
+void idemip_tcp_sack_hold(TcpPcbCtl *ctl, uint32_t left, uint32_t right);
+uint8_t idemip_tcp_sack_blocks(TcpPcbCtl *ctl, uint32_t rcv_nxt);
+
+EMBED_TABLE_STORAGE TcpSackNs tcp_sack EMBED_UNUSED = {.hold = idemip_tcp_sack_hold, .blocks = idemip_tcp_sack_blocks};
+
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_TCP

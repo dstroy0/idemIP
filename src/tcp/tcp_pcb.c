@@ -1495,6 +1495,38 @@ void idemip_tcp_pcb_seg_free(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// RFC 2018 sec 4: a SACK block is "the contiguous block of data containing the segment which triggered this ACK". The
+// queue is in sequence order, so one walk finds the run that entry @p index is in.
+static void tcp_pcb_oos_block(uint8_t *work, uint16_t first, uint16_t index)
+{
+    TcpPcbIo *const io = TCP_PCB_IO(work);
+    embed_bool found = EMBED_FALSE;
+    uint16_t cur = first;
+    io->block_left = TCP_PCB_OOS_AT(work, first)->f.seq;
+    io->block_right = io->block_left;
+    while (cur != IDEMIP_TCP_PCB_NONE)
+    {
+        const TcpPcbOosFields *const o = &TCP_PCB_OOS_AT(work, cur)->f;
+        const uint32_t end = o->seq + (uint32_t)o->len;
+        // Explicit casts read a distance in the sequence space as signed.
+        if ((int32_t)(o->seq - io->block_right) > 0)
+        {
+            if (found)
+            {
+                return;
+            }
+            io->block_left = o->seq;
+            io->block_right = end;
+        }
+        else if ((int32_t)(end - io->block_right) > 0)
+        {
+            io->block_right = end;
+        }
+        found = (embed_bool)(found || cur == index);
+        cur = o->next;
+    }
+}
+
 // RFC 9293 sec 3.10.7.4, where "Segments are processed in sequence. Initial tests on arrival are used
 // to discard old duplicates, but further processing is done in SEG.SEQ order." The queue is kept in
 // that order, measured from RCV.NXT, which sec 3.3.1 Figure 4 calls "the left or lower edge of the
@@ -1577,6 +1609,7 @@ void idemip_tcp_pcb_oos_alloc(uint8_t *work)
         {
             TCP_PCB_OOS_AT(work, prev)->f.next = i;
         }
+        tcp_pcb_oos_block(work, t->ooseq, i);
         io->index = i;
         io->status = IDEMIP_OK;
         return;

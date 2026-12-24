@@ -58,18 +58,18 @@ IP4_ROUTING_DISCARDS
 
 IP6_IN_NO_ROUTES IP6_IN_FORW_DATAGRAMS IP6_OUT_FORW_DATAGRAMS
 
-TCP_ACTIVE_OPENS TCP_OUT_SEGS TCP_RETRANS_SEGS
+TCP_ACTIVE_OPENS TCP_RETRANS_SEGS
 
 UDP_OUT_DATAGRAMS
 
 IF_OUT_DISCARDS
 """
 
-# The out counters that dispatch and the send path of output.c DO reach, held here as a positive claim:
+# The out counters that dispatch, tcp_out.c and the send path of output.c DO reach, held here as a positive claim:
 # they name messages, datagrams and frames this library builds itself. One going quiet is as much a
 # finding as a new dead counter.
 BUILT = """
-TCP_OUT_RSTS
+TCP_OUT_RSTS TCP_OUT_SEGS
 ICMP4_OUT_MSGS
 ICMP6_OUT_MSGS
 IP4_OUT_REQUESTS IP4_OUT_NO_ROUTES IP4_OUT_DISCARDS IP4_OUT_FRAG_REQDS IP4_OUT_FRAG_OKS

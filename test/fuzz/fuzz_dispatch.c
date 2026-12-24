@@ -36,6 +36,7 @@
  */
 
 #include "src/idemip.h"
+#include "src/tcp/tcp_out.h"
 
 #include "cellularum_laboro/cellularum_laboro.h"
 
@@ -148,6 +149,10 @@ static uint8_t *tcp_pcb_mem;
 static uint8_t *tcp_in_mem;
 #define TCP_ISN_MEM_BYTES ((size_t)(IDEMIP_TCP_ISN_BORROW))
 static uint8_t *tcp_isn_mem;
+#if IDEMIP_ENABLE_IP_OUTPUT
+#define TCP_OUT_MEM_BYTES ((size_t)(IDEMIP_TCP_OUT_BORROW))
+static uint8_t *tcp_out_mem;
+#endif
 #if IDEMIP_ENABLE_TCP_AO
 #define TCP_AO_MEM_BYTES ((size_t)(IDEMIP_TCP_AO_BORROW))
 static uint8_t *tcp_ao_mem;
@@ -555,6 +560,23 @@ static void fuzz_output(uint32_t now_ms)
     OutputIo *const send = IDEMIP_OUTPUT_IO(output_mem);
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(work);
     FUZZ_CHECK((io->act & IDEMIP_DISPATCH_ACT_SEND) == 0u, "a message stayed with the caller");
+#if IDEMIP_ENABLE_TCP
+    // The SYN,ACK of a TCB alone stays with the caller.
+    FUZZ_CHECK((io->act & IDEMIP_DISPATCH_ACT_TCP) == 0u || (io->tcp_act & IDEMIP_TCP_IN_ACT_RST) == 0u,
+               "a reset stayed with the caller");
+    FUZZ_CHECK((io->act & IDEMIP_DISPATCH_ACT_TCP) == 0u || (io->tcp_act & IDEMIP_TCP_IN_ACT_ACK) == 0u ||
+                   ((io->reply.flags & IDEMIP_TCP_SYN) != 0u && io->pcb_kind == IDEMIP_DISPATCH_PCB_TCP),
+               "an acknowledgment stayed with the caller");
+#endif
+#if IDEMIP_ENABLE_TCP
+    // The acknowledgments of the batch. This reads the result block of the frame, so it follows each check of that.
+    IDEMIP_DISPATCH_IO(work)->tcp_args.now_ms = now_ms;
+    for (unsigned turn = 0u; turn <= IDEMIP_TCP_PCBS; turn++)
+    {
+        Dispatch.tcp_ack(work);
+        FUZZ_CHECK(io->status != IDEMIP_ERR, "a flush of the acknowledgments was refused");
+    }
+#endif
     send->now_ms = now_ms;
     // A datagram to a host behind the gateway, by whatever path the input left in the table.
     static const uint8_t payload[600] = {0u};
@@ -655,6 +677,9 @@ static void fuzz_wire(void)
     idemip_test_borrow(&tcp_pcb_mem, TCP_PCB_MEM_BYTES, idemip_owner_tcp_pcb);
     idemip_test_borrow(&tcp_in_mem, TCP_IN_MEM_BYTES, idemip_owner_tcp_in);
     idemip_test_borrow(&tcp_isn_mem, TCP_ISN_MEM_BYTES, idemip_owner_tcp_isn);
+#if IDEMIP_ENABLE_IP_OUTPUT
+    idemip_test_borrow(&tcp_out_mem, TCP_OUT_MEM_BYTES, idemip_owner_tcp_out);
+#endif
 #if IDEMIP_ENABLE_TCP_AO
     idemip_test_borrow(&tcp_ao_mem, TCP_AO_MEM_BYTES, idemip_owner_tcp_ao);
 #endif
@@ -1137,6 +1162,22 @@ static void fuzz_input(const uint8_t *data, size_t size, embed_bool with_output)
     {
         fuzz_output_open();
         IDEMIP_DISPATCH_IO(work)->bind_args.output = output_mem;
+#if IDEMIP_ENABLE_TCP
+        TcpOut.clear(tcp_out_mem);
+        IDEMIP_TCP_OUT_IO(tcp_out_mem)->bind_args = (TcpOutBindArgs){
+            .stats = stats_mem,
+            .netif = netif_mem,
+            .output = output_mem,
+            .tcp_pcb = tcp_pcb_mem,
+            .tcp_isn = tcp_isn_mem,
+#if IDEMIP_ENABLE_TCP_AO
+            .tcp_ao = tcp_ao_mem,
+#endif
+        };
+        TcpOut.bind(tcp_out_mem);
+        FUZZ_CHECK(IDEMIP_TCP_OUT_IO(tcp_out_mem)->status == IDEMIP_OK, "the send unit of TCP would not bind");
+        IDEMIP_DISPATCH_IO(work)->bind_args.tcp_out = tcp_out_mem;
+#endif
         Dispatch.bind(work);
     }
 #else

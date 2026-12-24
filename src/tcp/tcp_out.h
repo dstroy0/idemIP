@@ -14,13 +14,15 @@
  * byte counting. RFC 9293 sec 3.1 has the checksum as MUST-2, and its sec 3.8.2 has slow start, congestion
  * avoidance and the backoff of the RTO as MUST-19.
  *
- * Nothing here claims a transmit buffer, sends a segment, or reaches a TCB table. A caller loads the
- * TCB through @ref TcpPcbNs::load, calls one entry, and stores what came back.
+ * With the units that @ref TcpOutNs::bind takes, @ref TcpOutNs::reply loads the TCB, builds the segment with each
+ * option of the connection, signs it, sends it and stores the TCB. The other entries reach no TCB table: a caller loads
+ * the TCB through @ref TcpPcbNs::load, calls one entry, and stores what came back.
  */
 
 #ifndef IDEMIP_TCP_OUT_H
 #define IDEMIP_TCP_OUT_H
 
+#include "src/ip/ip4_source_route.h"
 #include "src/tcp/tcp_pcb.h"
 
 #if IDEMIP_ENABLE_TCP
@@ -279,6 +281,69 @@ typedef struct
 } TcpOutSegArgs;
 
 /**
+ * @brief What bind takes: the units that a send calls. Each one is a borrow that its own clear marked.
+ *
+ * @var TcpOutBindArgs::stats   may be null, and nothing is counted
+ * @var TcpOutBindArgs::netif   the interface table, whose MTU gives the MSS option
+ * @var TcpOutBindArgs::output  the send path of IP
+ * @var TcpOutBindArgs::tcp_pcb the TCBs
+ * @var TcpOutBindArgs::tcp_isn the generator, whose key gives the offset of the timestamps, or null for no offset
+ * @var TcpOutBindArgs::tcp_ao  the RFC 5925 keys, or null, and a connection with the option then sends nothing
+ */
+typedef struct
+{
+    uint8_t *stats;
+    uint8_t *netif;
+    uint8_t *output;
+    uint8_t *tcp_pcb;
+    uint8_t *tcp_isn;
+#if IDEMIP_ENABLE_TCP_AO
+    uint8_t *tcp_ao;
+#endif
+} TcpOutBindArgs;
+
+/**
+ * @brief What a reply takes: one segment with no data that answers one that arrived.
+ *
+ * @var TcpOutReplyArgs::local_ip    with no TCB, the local address, IDEMIP_TCP_PCB_ADDR_BYTES octets
+ * @var TcpOutReplyArgs::remote_ip   with no TCB, the remote one
+ * @var TcpOutReplyArgs::route       with no TCB, the source route of the answer, or null
+ * @var TcpOutReplyArgs::ao          with no TCB, the parameters to sign with, or null
+ * @var TcpOutReplyArgs::seq         its Sequence Number
+ * @var TcpOutReplyArgs::ack         its Acknowledgment Number
+ * @var TcpOutReplyArgs::wnd         with no TCB, its window
+ * @var TcpOutReplyArgs::now_ms      the millisecond clock
+ * @var TcpOutReplyArgs::pcb         the TCB, whose addresses, window and options the segment has, or
+ * IDEMIP_TCP_PCB_NONE
+ * @var TcpOutReplyArgs::local_port  with no TCB, the local port
+ * @var TcpOutReplyArgs::remote_port with no TCB, the remote one
+ * @var TcpOutReplyArgs::flags       its control bits
+ * @var TcpOutReplyArgs::ip_version  with no TCB, 4 or 6
+ * @var TcpOutReplyArgs::netif       the interface that the answered segment came on. A link-local peer is on that link
+ */
+typedef struct
+{
+    const uint8_t *local_ip;
+    const uint8_t *remote_ip;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    const Ip4SourceRoute *route;
+#endif
+#if IDEMIP_ENABLE_TCP_AO
+    const TcpPcbAo *ao;
+#endif
+    uint32_t seq;
+    uint32_t ack;
+    uint32_t wnd;
+    uint32_t now_ms;
+    uint16_t pcb;
+    uint16_t local_port;
+    uint16_t remote_port;
+    uint16_t flags;
+    uint8_t ip_version;
+    uint8_t netif;
+} TcpOutReplyArgs;
+
+/**
  * @brief The segment an ack or a rst asks the caller to send.
  *
  * @var TcpOutReply::seq   its Sequence Number
@@ -394,6 +459,8 @@ typedef struct
  * @var TcpOutIo::mss_args   what an mss takes
  * @var TcpOutIo::rack_args  what the RFC 8985 entries take
  * @var TcpOutIo::wnd_args   what a wnd_open takes
+ * @var TcpOutIo::bind_args  the units that a send calls
+ * @var TcpOutIo::reply_args the segment that a reply sends
  * @var TcpOutIo::vars      the connection's RFC 9293 sec 3.3.1 variables, in and out
  * @var TcpOutIo::ctl        its estimator, congestion and option state, in and out
  * @var TcpOutIo::state      its RFC 9293 sec 3.3.2 state
@@ -411,6 +478,10 @@ typedef struct
     TcpOutMssArgs mss_args;
     TcpOutRackArgs rack_args;
     TcpOutWndArgs wnd_args;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    TcpOutBindArgs bind_args;
+    TcpOutReplyArgs reply_args;
+#endif
 
     IdemIpTcpVars vars;
     TcpPcbCtl ctl;
@@ -430,6 +501,7 @@ typedef struct
 #define IDEMIP_TCP_OUT_OFF_IO 0u ///< the operand and result block
 #define IDEMIP_TCP_OUT_OFF_CTX                                                                                         \
     (IDEMIP_TCP_OUT_OFF_IO + IDEMIP_ROUND_UP(sizeof(TcpOutIo), IDEMIP_ALIGN)) ///< the running context
+#define IDEMIP_TCP_OUT_OFF_SEG IDEMIP_TCP_OUT_CTX_BYTES                       ///< the segment that a send builds
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_TCP_OUT_IO(w) ((TcpOutIo *)(void *)((w) + IDEMIP_TCP_OUT_OFF_IO))
@@ -456,6 +528,13 @@ typedef struct
  * which an ACK frees. A transmit ring with no room is phy's BUSY, on the buffer this builds into.
  *
  * @var TcpOutNs::clear       zero the context and mark the borrow usable
+ * @var TcpOutNs::bind        take the units of @ref TcpOutIo::bind_args. ERR where the interfaces, the send path or the
+ *                            TCBs are missing, for a borrow that clear has not run on, and in a build with
+ *                            IDEMIP_ENABLE_IP_OUTPUT at 0
+ * @var TcpOutNs::reply       send the segment of @ref TcpOutIo::reply_args: an ACK, a challenge ACK, a reset, or the
+ *                            SYN,ACK of a SYN cookie. One of a TCB has the timestamps, the SACK blocks, the ECN marks
+ *                            and the signature of the connection, and the TCB then holds what the ACK told. BUSY where
+ *                            the send path has no place, with nothing changed, and ERR where no path is there
  * @var TcpOutNs::build       write one sec 3.1 header, its sec 3.2 options and the data into
  *                            @ref TcpOutBuildArgs::buf, and checksum it over the sec 3.1
  *                            pseudo-header
@@ -559,6 +638,8 @@ typedef struct
 typedef struct
 {
     void (*const clear)(uint8_t *work);
+    void (*const bind)(uint8_t *work);
+    void (*const reply)(uint8_t *work);
     void (*const build)(uint8_t *work);
     void (*const send)(uint8_t *work);
     void (*const ack)(uint8_t *work);
@@ -597,6 +678,8 @@ typedef struct
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
 void idemip_tcp_out_clear(uint8_t *work);
+void idemip_tcp_out_bind(uint8_t *work);
+void idemip_tcp_out_reply(uint8_t *work);
 void idemip_tcp_out_build(uint8_t *work);
 void idemip_tcp_out_send(uint8_t *work);
 void idemip_tcp_out_ack(uint8_t *work);
@@ -641,6 +724,8 @@ void idemip_tcp_out_rack_expire(uint8_t *work);
  * holds.
  */
 EMBED_TABLE_STORAGE TcpOutNs TcpOut EMBED_UNUSED = {.clear = idemip_tcp_out_clear,
+                                                    .bind = idemip_tcp_out_bind,
+                                                    .reply = idemip_tcp_out_reply,
                                                     .build = idemip_tcp_out_build,
                                                     .send = idemip_tcp_out_send,
                                                     .ack = idemip_tcp_out_ack,

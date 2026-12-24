@@ -605,7 +605,8 @@ typedef struct
  *                               sec 6.1.2: "TCP should not react to congestion indications more than
  *                               once every window of data", so the next reduction waits until SND.UNA
  *                               passes it. TcpOut.cc_recover then clears the bit.
- * @var TcpPcbCtl::sack_left   RFC 2018 sec 3 "Left Edge of Block", one per block
+ * @var TcpPcbCtl::sack_left   RFC 2018 sec 3 "Left Edge of Block", one per block. The block of the newest held
+ *                               segment is first (sec 4). A place with two equal edges has no block
  * @var TcpPcbCtl::sack_right    RFC 2018 sec 3 "Right Edge of Block", one per block
  * @var TcpPcbCtl::mss           the RFC 9293 sec 3.7.1 send MSS this connection settled on
  * @var TcpPcbCtl::prr_recover_fs RFC 9937 sec 3 RecoverFS, "The number of bytes the sender estimates
@@ -1278,6 +1279,8 @@ typedef struct
  * @var TcpPcbIo::info          the four-tuple a load read
  * @var TcpPcbIo::seg           what a seg_load read
  * @var TcpPcbIo::oos           what an oos_load read
+ * @var TcpPcbIo::block_left the left edge of the block that an oos_alloc made or extended (RFC 2018 sec 4)
+ * @var TcpPcbIo::block_right its right edge
  * @var TcpPcbIo::fastopen_args the path a fastopen_put, a fastopen_off and a fastopen_get take
  * @var TcpPcbIo::fastopen      what a fastopen_get read
  */
@@ -1313,6 +1316,8 @@ typedef struct
     TcpPcbInfo info;
     TcpPcbSegInfo seg;
     TcpPcbOosInfo oos;
+    uint32_t block_left;
+    uint32_t block_right;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     TcpPcbFastOpenArgs fastopen_args;
     TcpPcbFastOpenInfo fastopen;
@@ -1431,7 +1436,8 @@ typedef struct
  * @var TcpPcbNs::seg_free      unlink and release that segment
  * @var TcpPcbNs::oos_alloc     take a free out-of-order entry and link it into a TCB's queue in
  *                              sequence order. BUSY when that TCB holds IDEMIP_TCP_OOSEQ_SEGS
- *                              already.
+ *                              already. @ref TcpPcbIo::block_left and @ref TcpPcbIo::block_right are then
+ *                              the edges of the contiguous data that the new segment is part of.
  * @var TcpPcbNs::oos_load      read the held segment @ref TcpPcbOosArgs::index names into
  *                              @ref TcpPcbIo::oos
  * @var TcpPcbNs::oos_free      unlink and release that held segment, so its receive descriptor is

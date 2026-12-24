@@ -14,10 +14,18 @@
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
 #include "src/common_defines.h"
+#include "src/core/output.h"
+#include "src/core/stats.h"
+#include "src/ip/ip4_addr.h"
+#include "src/ip/ip6_addr.h"
 #include "src/ip/ipv4_defines.h"
+#include "src/ip/ipv6_defines.h"
 #include "src/ip/pseudo.h"
+#include "src/netif/netif.h"
+#include "src/tcp/tcp_ao.h"
 #include "src/tcp/tcp_defines.h"
 #include "src/tcp/tcp_in.h"
+#include "src/tcp/tcp_isn.h"
 #include "src/tcp/tcp_out.h"
 
 EMBED_BEGIN_DECLS
@@ -27,6 +35,9 @@ EMBED_BEGIN_DECLS
 typedef struct
 {
     uint32_t ready;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    TcpOutBindArgs units;
+#endif
 } TcpOutCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
@@ -46,8 +57,8 @@ IDEMIP_ASSERT_REGION(IDEMIP_TCP_OUT_OFF_CTX, sizeof(TcpOutCtx), IDEMIP_TCP_OUT_B
 // The caller's borrow, split: the operand block, then the context. tcp_out.h publishes the offsets;
 // the assert below proves the span covers them before anything runs.
 EMBED_STATIC_ASSERT(
-    IDEMIP_TCP_OUT_OFF_CTX + sizeof(TcpOutCtx) <= IDEMIP_TCP_OUT_BORROW,
-    "IDEMIP_TCP_OUT_BORROW is short of the operand block and the context - raise it in idemip_config.h");
+    IDEMIP_TCP_OUT_OFF_CTX + sizeof(TcpOutCtx) <= IDEMIP_TCP_OUT_CTX_BYTES,
+    "IDEMIP_TCP_OUT_CTX_BYTES is short of the operand block and the context - raise it in idemip_config.h");
 
 // The regions, at their offsets in the caller's borrow.
 #define TCP_OUT_CTX(w) ((TcpOutCtx *)(void *)((w) + IDEMIP_TCP_OUT_OFF_CTX))
@@ -3823,6 +3834,339 @@ void idemip_tcp_out_mss(uint8_t *work)
     io->res.eff_snd_mss = (uint16_t)(top - cost);
     io->res.mss_option = (uint16_t)((uint32_t)m->emtu_r - ip_hdr - (uint32_t)IDEMIP_TCP_HDR_LEN);
     io->status = IDEMIP_OK;
+#endif
+}
+
+// --- the segments that go out ----------------------------------------------------------
+
+void idemip_tcp_out_bind(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY)
+    {
+        return;
+    }
+    const TcpOutBindArgs *const units = &io->bind_args;
+    const embed_bool whole = (embed_bool)(units->output != NULL && units->tcp_pcb != NULL && units->netif != NULL);
+    TCP_OUT_CTX(work)->units = whole ? *units : (TcpOutBindArgs){0};
+    io->status = whole ? IDEMIP_OK : IDEMIP_ERR;
+#endif
+}
+
+#if IDEMIP_ENABLE_IP_OUTPUT
+
+/** @brief How the segment in build_args goes out: the IP header that it gets, and its signature. */
+typedef struct
+{
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    const Ip4SourceRoute *route;
+#endif
+#if IDEMIP_ENABLE_TCP_AO
+    TcpPcbAo *ao; // null for no signature
+    uint32_t iss;
+    uint32_t irs;
+#endif
+    uint32_t now_ms;
+    uint8_t tos;
+    uint8_t ttl;
+    uint8_t netif;
+} TcpOutWay;
+
+#if IDEMIP_ENABLE_TCP_AO
+
+// RFC 5925 sec 7.4. False where the segment must not go: no key signs it.
+static embed_bool tcp_out_sign(uint8_t *work, const TcpOutWay *way)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    uint8_t *const keys = TCP_OUT_CTX(work)->units.tcp_ao;
+    if (way->ao == NULL || !way->ao->on)
+    {
+        return EMBED_TRUE;
+    }
+    if (keys == NULL)
+    {
+        return EMBED_FALSE;
+    }
+    IDEMIP_TCP_AO_IO(keys)->seg_args = (TcpAoSegArgs){.seg = io->build_args.buf,
+                                                      .state = way->ao,
+                                                      .local_ip = io->build_args.local_ip,
+                                                      .remote_ip = io->build_args.remote_ip,
+                                                      .len = io->res.built,
+                                                      .iss = way->iss,
+                                                      .irs = way->irs,
+                                                      .ip_version = io->build_args.ip_version};
+    TcpAo.sign(keys);
+    return (embed_bool)(IDEMIP_TCP_AO_IO(keys)->status == IDEMIP_OK);
+}
+
+#endif
+
+// Build the segment in build_args, sign it and send it. RFC 1191 sec 3 has DF in each datagram of a host that does Path
+// MTU Discovery. RFC 4007 sec 6 has a link-local peer on the link of the interface alone, and each other peer has the
+// path that the routing rules give.
+static void tcp_out_emit(uint8_t *work, const TcpOutWay *way)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    const TcpOutBindArgs *const units = &TCP_OUT_CTX(work)->units;
+    OutputIo *const send = IDEMIP_OUTPUT_IO(units->output);
+    TcpOutBuildArgs *const a = &io->build_args;
+    a->buf = work + IDEMIP_TCP_OUT_OFF_SEG;
+    a->cap = (uint16_t)IDEMIP_TCP_OUT_SEG_BYTES;
+    idemip_tcp_out_build(work);
+    if (io->status != IDEMIP_OK)
+    {
+        return;
+    }
+#if IDEMIP_ENABLE_TCP_AO
+    if (!tcp_out_sign(work, way))
+    {
+        io->status = IDEMIP_ERR;
+        return;
+    }
+#endif
+    send->now_ms = way->now_ms;
+#if IDEMIP_ENABLE_IPV4
+    if (a->ip_version == (uint8_t)IDEMIP_IP4_VERSION)
+    {
+        const uint32_t dst = idemip_rd32(a->remote_ip);
+        const embed_bool link = (embed_bool)(idemip_ip4_addr_type(dst) == IDEMIP_IP4_TYPE_LINK_LOCAL);
+        send->send4_args = (OutputSend4Args){.payload = a->buf,
+                                             .dst = dst,
+                                             .src = idemip_rd32(a->local_ip),
+                                             .payload_len = io->res.built,
+                                             .proto = IDEMIP_IP4_PROTO_TCP,
+                                             .tos = way->tos,
+                                             .ttl = way->ttl,
+                                             .netif = link ? way->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY,
+                                             .df = EMBED_TRUE};
+#if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+        send->send4_args.route = (way->route != NULL && way->route->count != 0u) ? way->route : NULL;
+#endif
+        Output.send4(units->output);
+    }
+#endif
+#if IDEMIP_ENABLE_IPV6
+    if (a->ip_version == (uint8_t)IDEMIP_IP6_VERSION)
+    {
+        const embed_bool link = (embed_bool)(idemip_ip6_addr_type(a->remote_ip) == IDEMIP_IP6_TYPE_LINK_LOCAL);
+        send->send6_args = (OutputSend6Args){.payload = a->buf,
+                                             .dst = a->remote_ip,
+                                             .src = a->local_ip,
+                                             .payload_len = io->res.built,
+                                             .proto = IDEMIP_IP6_NH_TCP,
+                                             .netif = link ? way->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY,
+                                             .traffic_class = way->tos,
+                                             .hop_limit = way->ttl,
+                                             .df = EMBED_TRUE};
+        Output.send6(units->output);
+    }
+#endif
+    io->status = send->status;
+    if (io->status == IDEMIP_OK && units->stats != NULL)
+    {
+        // RFC 4022 sec 3: tcpOutSegs has each segment, and tcpOutRsts the ones with the RST flag.
+        StatsIo *const stats = IDEMIP_STATS_IO(units->stats);
+        stats->ctr_args.id = IDEMIP_STAT_TCP_OUT_SEGS;
+        stats->ctr_args.value = 1u;
+        Stats.bump(units->stats);
+        if ((a->flags & IDEMIP_TCP_RST) != 0u)
+        {
+            stats->ctr_args.id = IDEMIP_STAT_TCP_OUT_RSTS;
+            Stats.bump(units->stats);
+        }
+    }
+}
+
+// The TCB into the operands, and its identity into the segment and the IP header. False where no such TCB is open.
+static embed_bool tcp_out_load(uint8_t *work, uint16_t pcb, TcpOutWay *way)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    uint8_t *const pcbs = TCP_OUT_CTX(work)->units.tcp_pcb;
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(pcbs);
+    tp->pcb_args.index = pcb;
+    TcpPcb.load(pcbs);
+    if (tp->status != IDEMIP_OK)
+    {
+        return EMBED_FALSE;
+    }
+    io->vars = tp->vars;
+    io->ctl = tp->ctl;
+    io->state = tp->state;
+    TcpOutBuildArgs *const a = &io->build_args;
+    a->local_ip = tp->info.local_ip;
+    a->remote_ip = tp->info.remote_ip;
+    a->local_port = tp->info.local_port;
+    a->remote_port = tp->info.remote_port;
+    a->ip_version = tp->info.ip_version;
+    a->wnd = tp->vars.rcv_wnd;
+    a->rcv_scale = tp->ctl.rcv_scale;
+    way->tos = tp->info.tos;
+    way->ttl = tp->info.ttl;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    way->route = tp->info.route;
+#endif
+#if IDEMIP_ENABLE_TCP_AO
+    way->ao = &io->ctl.ao;
+    way->iss = tp->vars.iss;
+    way->irs = tp->vars.irs;
+#endif
+    return EMBED_TRUE;
+}
+
+static void tcp_out_store(uint8_t *work, uint16_t pcb)
+{
+    const TcpOutIo *const io = TCP_OUT_IO(work);
+    uint8_t *const pcbs = TCP_OUT_CTX(work)->units.tcp_pcb;
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(pcbs);
+    tp->vars = io->vars;
+    tp->ctl = io->ctl;
+    tp->state = io->state;
+    tp->pcb_args.index = pcb;
+    TcpPcb.store(pcbs);
+}
+
+// RFC 7323 sec 5.4: the clock of the timestamps has an offset for each connection. It is zero with no generator.
+static uint32_t tcp_out_ts_offset(uint8_t *work)
+{
+    const TcpOutBuildArgs *const a = &TCP_OUT_IO(work)->build_args;
+    uint8_t *const generator = TCP_OUT_CTX(work)->units.tcp_isn;
+    if (generator == NULL)
+    {
+        return 0u;
+    }
+    IDEMIP_TCP_ISN_IO(generator)->gen_args = (TcpIsnGenArgs){.local_ip = a->local_ip,
+                                                             .remote_ip = a->remote_ip,
+                                                             .local_port = a->local_port,
+                                                             .remote_port = a->remote_port,
+                                                             .ip_version = a->ip_version};
+    TcpIsn.ts_offset(generator);
+    return IDEMIP_TCP_ISN_IO(generator)->ts_offset;
+}
+
+// The options of a segment with no SYN. RFC 7323 sec 3.2 has the timestamps in each one. RFC 5925 sec 7.6 has the
+// signature before the SACK blocks, and those take the place that stays: "SACK options SHOULD be included in all ACKs
+// which do not ACK the highest sequence number in the data receiver's queue" (RFC 2018 sec 4).
+static void tcp_out_options(uint8_t *work, uint32_t now_ms)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    TcpOutBuildArgs *const a = &io->build_args;
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_TS_OK) != 0u)
+    {
+        a->opts |= (uint16_t)IDEMIP_TCP_OUT_OPT_TS;
+        a->tsval = now_ms + tcp_out_ts_offset(work);
+        a->tsecr = io->ctl.ts_recent;
+    }
+#if IDEMIP_ENABLE_TCP_AO
+    a->opts |= io->ctl.ao.on ? (uint16_t)IDEMIP_TCP_OUT_OPT_AO : 0u;
+#endif
+    if ((a->flags & IDEMIP_TCP_RST) == 0u && (io->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) != 0u)
+    {
+        const uint8_t blocks = tcp_sack.blocks(&io->ctl, io->vars.rcv_nxt);
+        // The Kind, the Length and two NOPs go with the blocks. The options before them take 28 octets at most.
+        const uint32_t room = (uint32_t)IDEMIP_TCP_OPTS_MAX - tcp_out_opts_octets(a) - IDEMIP_TCP_OPT_LEN_MIN - 2u;
+        const uint32_t most = room >> IDEMIP_TCP_SACK_BLOCK_SHIFT;
+        // Explicit cast narrows a count that is 4 at most.
+        a->sack_blocks = (blocks < most) ? blocks : (uint8_t)most;
+        a->opts |= (a->sack_blocks != 0u) ? (uint16_t)IDEMIP_TCP_OUT_OPT_SACK : 0u;
+    }
+#if IDEMIP_ENABLE_TCP_ACCECN
+    // An ecn finds the room that the option has.
+    a->opts |= (uint16_t)IDEMIP_TCP_OUT_OPT_ACCECN;
+#endif
+}
+
+// RFC 9293 sec 3.7.1: the MSS option is "MMS_R - 20". An interface that the table does not have gives no option, and
+// the peer then has the default of MUST-15.
+static void tcp_out_mss_option(uint8_t *work, uint8_t netif)
+{
+    TcpOutBuildArgs *const a = &TCP_OUT_IO(work)->build_args;
+    uint8_t *const interfaces = TCP_OUT_CTX(work)->units.netif;
+    const uint16_t headers = (uint16_t)(IDEMIP_TCP_HDR_LEN + ((a->ip_version == (uint8_t)IDEMIP_IP4_VERSION)
+                                                                  ? (uint32_t)IDEMIP_IPV4_HDR_LEN
+                                                                  : (uint32_t)IDEMIP_IPV6_HDR_LEN));
+    NetifIo *const nf = IDEMIP_NETIF_IO(interfaces);
+    nf->if_args.index = netif;
+    Netif.get(interfaces);
+    if (nf->status == IDEMIP_OK && nf->mtu > headers)
+    {
+        a->mss = (uint16_t)(nf->mtu - headers);
+        a->opts |= (uint16_t)IDEMIP_TCP_OUT_OPT_MSS;
+    }
+}
+
+#endif // IDEMIP_ENABLE_IP_OUTPUT
+
+void idemip_tcp_out_reply(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || TCP_OUT_CTX(work)->units.output == NULL)
+    {
+        return;
+    }
+    const TcpOutReplyArgs *const args = &io->reply_args;
+    TcpOutWay way = {.now_ms = args->now_ms, .netif = args->netif};
+    io->build_args = (TcpOutBuildArgs){.seq = args->seq, .ack = args->ack, .flags = args->flags};
+    TcpOutBuildArgs *const a = &io->build_args;
+    if (args->pcb == IDEMIP_TCP_PCB_NONE)
+    {
+        // The segment has no connection, so it has no option but the two that a SYN cookie gives.
+        a->local_ip = args->local_ip;
+        a->remote_ip = args->remote_ip;
+        a->local_port = args->local_port;
+        a->remote_port = args->remote_port;
+        a->ip_version = args->ip_version;
+        a->wnd = args->wnd;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+        way.route = args->route;
+#endif
+        if ((args->flags & IDEMIP_TCP_SYN) != 0u)
+        {
+            tcp_out_mss_option(work, args->netif);
+        }
+#if IDEMIP_ENABLE_TCP_AO
+        if (args->ao != NULL)
+        {
+            io->ctl.ao = *args->ao;
+            way.ao = &io->ctl.ao;
+            way.iss = args->seq;
+            way.irs = args->ack - 1u;
+            a->opts |= args->ao->on ? (uint16_t)IDEMIP_TCP_OUT_OPT_AO : 0u;
+        }
+#endif
+        tcp_out_emit(work, &way);
+        return;
+    }
+    if (!tcp_out_load(work, args->pcb, &way))
+    {
+        return;
+    }
+    tcp_out_options(work, args->now_ms);
+    idemip_tcp_out_ecn(work);
+#if IDEMIP_ENABLE_TCP_URGENT
+    idemip_tcp_out_urgent(work);
+#endif
+    tcp_out_emit(work, &way);
+    if (io->status != IDEMIP_OK)
+    {
+        return;
+    }
+    if ((args->flags & IDEMIP_TCP_ACK) != 0u)
+    {
+        tcp_out_ack_sent(io);
+    }
+    tcp_out_store(work, args->pcb);
 #endif
 }
 

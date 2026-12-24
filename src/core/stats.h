@@ -68,9 +68,10 @@
  * ends, and the half-open ones that it recycles. The caller counts the ones that it ends itself, as an ABORT or the R2
  * of RFC 9293 sec 3.8.3 does.
  *
- * Three out counters are not on it: tcpOutRsts, because dispatch builds the resets itself, and icmpStatsOutMsgs of
- * both versions, because the send path counts each message. Dispatch counts the messages that it builds where it has
- * no send path.
+ * Four out counters are not on it. icmpStatsOutMsgs of both versions is one of the send path, which counts each
+ * message. tcpOutSegs and tcpOutRsts are ones of tcp_out, which counts each segment that it sends. The caller counts
+ * the segments that it sends itself in tcpOutSegs. Dispatch counts its ICMP messages and its resets where it has no
+ * send path.
  */
 
 #ifndef IDEMIP_STATS_H

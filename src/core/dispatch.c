@@ -97,6 +97,9 @@ typedef struct
     uint8_t *tcp_pcb;
     uint8_t *tcp_in;
     uint8_t *tcp_isn;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    uint8_t *tcp_out;
+#endif
 #if IDEMIP_ENABLE_TCP_AO
     uint8_t *tcp_ao;
 #endif
@@ -864,7 +867,7 @@ static void d_tcp_hold(uint8_t *work, uint16_t pcb)
 {
     DispatchCtx *ctx = D_CTX(work);
     DispatchIo *io = D_IO(work);
-    const TcpInIo *ti = IDEMIP_TCP_IN_IO(ctx->tcp_in);
+    TcpInIo *ti = IDEMIP_TCP_IN_IO(ctx->tcp_in);
     const DispatchInputArgs *a = &io->input_args;
 
     // The first test is not measured: this is reached only where tcp_in raised its hold flag, and
@@ -900,6 +903,65 @@ static void d_tcp_hold(uint8_t *work, uint16_t pcb)
     }
     io->act |= IDEMIP_DISPATCH_ACT_PINNED;
     D_PCB_AT(work, pcb)->netif = io->netif;
+    // RFC 2018 sec 4: the ACK of this segment tells the peer the block that it is in.
+    if ((ti->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) != 0u)
+    {
+        tcp_sack.hold(&ti->ctl, tp->block_left, tp->block_right);
+    }
+}
+
+// One segment with no data, by the send unit. False where the caller has it still: no send unit is bound. The status of
+// the send stays in the unit.
+static embed_bool d_tcp_send(uint8_t *work, const TcpOutReplyArgs *args)
+{
+#if IDEMIP_ENABLE_IP_OUTPUT
+    uint8_t *const unit = D_CTX(work)->tcp_out;
+    if (unit != NULL)
+    {
+        IDEMIP_TCP_OUT_IO(unit)->reply_args = *args;
+        TcpOut.reply(unit);
+        D_IO(work)->tcp_act &= ~(uint32_t)(IDEMIP_TCP_IN_ACT_ACK | IDEMIP_TCP_IN_ACT_RST);
+        return EMBED_TRUE;
+    }
+#endif
+    (void)args;
+    // RFC 4022 sec 3 tcpOutRsts: "The number of TCP segments sent containing the RST flag." The send unit counts its
+    // own.
+    if ((D_IO(work)->tcp_act & IDEMIP_TCP_IN_ACT_RST) != 0u)
+    {
+        d_bump(work, IDEMIP_STAT_TCP_OUT_RSTS);
+    }
+    return EMBED_FALSE;
+}
+
+// The reply in the result block to a segment of no connection. @p wnd is its window, which a SYN,ACK alone uses.
+static void d_tcp_answer(uint8_t *work, const uint8_t *seg, const uint8_t *local_ip, const uint8_t *remote_ip,
+                         uint8_t ip_version, uint32_t wnd)
+{
+    const DispatchIo *const io = D_IO(work);
+    if ((io->tcp_act & (IDEMIP_TCP_IN_ACT_ACK | IDEMIP_TCP_IN_ACT_RST)) == 0u)
+    {
+        return;
+    }
+    const TcpOutReplyArgs args = {.local_ip = local_ip,
+                                  .remote_ip = remote_ip,
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+                                  .route = &io->return_route,
+#endif
+#if IDEMIP_ENABLE_TCP_AO
+                                  .ao = &io->reply_ao,
+#endif
+                                  .seq = io->reply.seq,
+                                  .ack = io->reply.ack,
+                                  .wnd = wnd,
+                                  .now_ms = io->input_args.now_ms,
+                                  .pcb = IDEMIP_TCP_PCB_NONE,
+                                  .local_port = idemip_tcp_dst_port(seg),
+                                  .remote_port = idemip_tcp_src_port(seg),
+                                  .flags = io->reply.flags,
+                                  .ip_version = ip_version,
+                                  .netif = io->netif};
+    (void)d_tcp_send(work, &args);
 }
 
 // RFC 9293 sec 3.10.7.4 (MUST-58): "the processing of received segments MUST be implemented to
@@ -916,13 +978,20 @@ static void d_tcp_reply(uint8_t *work, uint16_t pcb)
 
     io->reply = ti->reply;
     io->tcp_act = ti->res.act;
-    if ((ti->res.act & IDEMIP_TCP_IN_ACT_ACK) == 0u)
+    if ((ti->res.act & (IDEMIP_TCP_IN_ACT_ACK | IDEMIP_TCP_IN_ACT_RST)) == 0u ||
+        (ti->reply.flags & IDEMIP_TCP_SYN) != 0u)
     {
         return;
     }
-    if ((ti->res.act & (IDEMIP_TCP_IN_ACT_CHALLENGE | IDEMIP_TCP_IN_ACT_RST)) != 0u ||
-        (ti->reply.flags & IDEMIP_TCP_SYN) != 0u)
+    if ((ti->res.act & (IDEMIP_TCP_IN_ACT_CHALLENGE | IDEMIP_TCP_IN_ACT_RST)) != 0u)
     {
+        const TcpOutReplyArgs args = {.seq = ti->reply.seq,
+                                      .ack = ti->reply.ack,
+                                      .now_ms = io->input_args.now_ms,
+                                      .pcb = pcb,
+                                      .flags = ti->reply.flags,
+                                      .netif = io->netif};
+        (void)d_tcp_send(work, &args);
         return;
     }
     io->tcp_act &= ~(uint32_t)IDEMIP_TCP_IN_ACT_ACK;
@@ -1044,13 +1113,12 @@ static void d_tcp_cookie_id(uint8_t *work, const uint8_t *seg, const uint8_t *lo
 // cookie. The SYN leaves no state. The ACK of the client brings the cookie back, and the TCB opens then. The SYN,ACK
 // carries an MSS option alone. Thus the connection loses no option that the cookie does not hold.
 //
-// @p ecn has the listener take part in ECN. RFC 9768 sec 5.1 has the ACK tell the server that it agreed to AccECN, so a
+// A listener can take part in ECN. RFC 9768 sec 5.1 has the ACK tell the server that it agreed to AccECN, so a
 // SYN that asks for it gets the reflection of its ECN field. A SYN for Classic ECN gets no ECN, because its ACK would
 // not tell that.
 static void d_tcp_cookie_reply(uint8_t *work, const uint8_t *seg, const uint8_t *local_ip, const uint8_t *remote_ip,
-                               uint8_t ip_version, embed_bool ecn)
+                               uint8_t ip_version, const DispatchListener *listener)
 {
-    (void)ecn; // read with IDEMIP_ENABLE_TCP_ACCECN alone
     DispatchCtx *ctx = D_CTX(work);
     DispatchIo *io = D_IO(work);
     const TcpInIo *ti = IDEMIP_TCP_IN_IO(ctx->tcp_in);
@@ -1077,7 +1145,7 @@ static void d_tcp_cookie_reply(uint8_t *work, const uint8_t *seg, const uint8_t 
 #if IDEMIP_ENABLE_TCP_ACCECN
     TcpPcbAccecn asked = {0};
     (void)tcp_accecn.syn(&asked, IDEMIP_TCP_ACE_OF(ti->seg.flags), ti->seg.ecn);
-    if (ecn && asked.mode == (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON)
+    if (listener->ecn && asked.mode == (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON)
     {
         io->reply.flags |= IDEMIP_TCP_ACE_FLAGS(tcp_accecn.reflect(ti->seg.ecn));
     }
@@ -1091,6 +1159,7 @@ static void d_tcp_cookie_reply(uint8_t *work, const uint8_t *seg, const uint8_t 
     // The SYN leaves no state, so it takes no data, and the SYN,ACK carries no Fast Open option.
     io->fastopen_len = 0u;
 #endif
+    d_tcp_answer(work, seg, local_ip, remote_ip, ip_version, listener->wnd);
 }
 
 /** @brief What a cookie check of a segment to a listener found. */
@@ -1573,11 +1642,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         io->tcp_act = ti->res.act;
         io->reply = ti->reply;
         io->act |= IDEMIP_DISPATCH_ACT_TCP;
-        // RFC 4022 sec 3 tcpOutRsts: "The number of TCP segments sent containing the RST flag."
-        if ((ti->res.act & IDEMIP_TCP_IN_ACT_RST) != 0u)
-        {
-            d_bump(work, IDEMIP_STAT_TCP_OUT_RSTS);
-        }
+        d_tcp_answer(work, seg, local_ip, remote_ip, ip_version, 0u);
         d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB);
         return;
     }
@@ -1665,13 +1730,9 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         io->tcp_act = ti->res.act;
         io->reply = ti->reply;
         io->act |= IDEMIP_DISPATCH_ACT_TCP;
-        // RFC 4022 sec 3 tcpOutRsts: "The number of TCP segments sent containing the RST flag."
-        if ((ti->res.act & IDEMIP_TCP_IN_ACT_RST) != 0u)
-        {
-            d_bump(work, IDEMIP_STAT_TCP_OUT_RSTS);
-        }
         if (ti->state != IDEMIP_TCP_STATE_SYN_RECEIVED)
         {
+            d_tcp_answer(work, seg, local_ip, remote_ip, ip_version, 0u);
             io->pcb_kind = IDEMIP_DISPATCH_PCB_NONE;
             d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB);
             return;
@@ -1700,7 +1761,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
             // RFC 4022 sec 3 tcpAttemptFails counts only "a direct transition to the CLOSED state
             // from either the SYN-SENT state or the SYN-RCVD state, plus ... to the LISTEN state from
             // the SYN-RCVD state". No TCB exists here, so no connection transitioned anywhere.
-            d_tcp_cookie_reply(work, seg, local_ip, remote_ip, ip_version, listener.ecn);
+            d_tcp_cookie_reply(work, seg, local_ip, remote_ip, ip_version, &listener);
             return;
         }
         pcb = tp->index;
@@ -1730,7 +1791,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
             // transitioned.
             tp->pcb_args.index = pcb;
             TcpPcb.close(ctx->tcp_pcb);
-            d_tcp_cookie_reply(work, seg, local_ip, remote_ip, ip_version, listener.ecn);
+            d_tcp_cookie_reply(work, seg, local_ip, remote_ip, ip_version, &listener);
             return;
         }
         // TcpPcb.open gave the TCB its RFC 9293 sec 3.8.3 R2 thresholds and its sec 3.8.6.3 delay of the
@@ -1807,10 +1868,6 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     if ((ti->res.act & IDEMIP_TCP_IN_ACT_TEXT) != 0u)
     {
         io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
-    }
-    if ((ti->res.act & IDEMIP_TCP_IN_ACT_RST) != 0u)
-    {
-        d_bump(work, IDEMIP_STAT_TCP_OUT_RSTS);
     }
     d_tcp_store(work, pcb);
     d_tcp_ended(work, from);
@@ -3660,6 +3717,9 @@ void idemip_dispatch_bind(uint8_t *work)
     ctx->tcp_pcb = b->tcp_pcb;
     ctx->tcp_in = b->tcp_in;
     ctx->tcp_isn = b->tcp_isn;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    ctx->tcp_out = b->tcp_out;
+#endif
 #if IDEMIP_ENABLE_TCP_AO
     ctx->tcp_ao = b->tcp_ao;
 #endif
@@ -4266,6 +4326,25 @@ void idemip_dispatch_tcp_ack(uint8_t *work)
         io->reply.flags |= IDEMIP_TCP_ACE_FLAGS(tcp_accecn.ace(&tp->ctl.accecn));
 #endif
         io->tcp_act = IDEMIP_TCP_IN_ACT_ACK;
+#if IDEMIP_ENABLE_IP_OUTPUT
+        const TcpOutReplyArgs args = {.seq = tp->vars.snd_nxt,
+                                      .ack = tp->vars.rcv_nxt,
+                                      .now_ms = io->tcp_args.now_ms,
+                                      .pcb = i,
+                                      .flags = (uint16_t)IDEMIP_TCP_ACK,
+                                      .netif = row->netif};
+        if (d_tcp_send(work, &args))
+        {
+            if (IDEMIP_TCP_OUT_IO(ctx->tcp_out)->status == IDEMIP_BUSY)
+            {
+                row->ack_owed = 1u; // the send path has no place, so the acknowledgment waits
+                continue;
+            }
+            io->act |= IDEMIP_DISPATCH_ACT_TCP;
+            io->status = IDEMIP_OK;
+            return;
+        }
+#endif
         // The acknowledgment carries RCV.NXT past each segment of the batch. RFC 7323 sec 4.3: "Last.ACK.sent
         // holds the ACK field from the last segment sent." No RFC 9293 sec 3.8.6.3 delayed acknowledgment
         // waits after it.
