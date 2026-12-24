@@ -13,8 +13,9 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
-#include "src/ip/ip6_reass.h"
 #include "src/common_defines.h"
+#include "src/ip/ecn.h"
+#include "src/ip/ip6_reass.h"
 #include "src/ip/ipv6_defines.h"
 
 EMBED_BEGIN_DECLS
@@ -57,8 +58,10 @@ typedef struct
     embed_bool first_seen; ///< the Fragment Offset zero fragment has arrived
     embed_bool last_seen;  ///< the M flag zero fragment has arrived, so frag_end stands
     embed_bool used;
-    uint8_t state; ///< IP6_REASS_HOLDING, COMPLETE, EXPIRED or ABANDONED
-    uint8_t pad[12];
+    uint8_t state;       ///< IP6_REASS_HOLDING, COMPLETE, EXPIRED or ABANDONED
+    uint8_t ecn_bits;    ///< the ECN codepoints of the held fragments, one bit each
+    uint8_t first_class; ///< the Traffic Class of the first fragment
+    uint8_t pad[10];
 } Ip6ReassDatagram;
 
 // One held fragment. The octets stay in the buffer the engine wrote them to, pinned by desc.
@@ -134,7 +137,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_REASS_HOLES >= IDEMIP_IP6_REASS_DATAGRAMS + IDEMI
 #define IP6_REASS_CTX(w) ((Ip6ReassCtx *)(void *)((w) + IDEMIP_IP6_REASS_OFF_CTX))
 #define IP6_REASS_DATAGRAM_AT(w, i)                                                                                    \
     ((Ip6ReassDatagram *)(void *)((w) + IDEMIP_IP6_REASS_OFF_DATAGRAMS +                                               \
-                                 ((size_t)(i) << IDEMIP_IP6_REASS_DATAGRAM_ENTRY_SHIFT)))
+                                  ((size_t)(i) << IDEMIP_IP6_REASS_DATAGRAM_ENTRY_SHIFT)))
 #define IP6_REASS_FRAG_AT(w, i)                                                                                        \
     ((Ip6ReassFrag *)(void *)((w) + IDEMIP_IP6_REASS_OFF_FRAGS + ((size_t)(i) << IDEMIP_IP6_REASS_FRAG_ENTRY_SHIFT)))
 #define IP6_REASS_HOLE_AT(w, i)                                                                                        \
@@ -562,6 +565,7 @@ static void ip6_reass_file(uint8_t *work)
     const embed_bool atomic = (embed_bool)(f.offset == 0u && !f.more);
     uint8_t d = atomic ? (uint8_t)IDEMIP_IP6_REASS_NONE : ip6_reass_match(work, src, dst, f.ident);
     uint8_t prev = IDEMIP_IP6_REASS_NONE;
+    uint8_t ecn_bits = idemip_ecn_bit(idemip_ip6_traffic_class(pkt));
 
     if (d != IDEMIP_IP6_REASS_NONE)
     {
@@ -616,6 +620,16 @@ static void ip6_reass_file(uint8_t *work)
         {
             dg->state = IP6_REASS_ABANDONED;
             io->err = IDEMIP_IP6_REASS_ERR_OVERLAP;
+            io->datagram = d;
+            io->frag_count = dg->frag_count;
+            return;
+        }
+        // RFC 3168 sec 5.3 drops the packet where one fragment has CE and another has Not-ECT.
+        ecn_bits = (uint8_t)(ecn_bits | dg->ecn_bits);
+        if (idemip_ecn_conflict(ecn_bits))
+        {
+            dg->state = IP6_REASS_ABANDONED;
+            io->err = IDEMIP_IP6_REASS_ERR_ECN;
             io->datagram = d;
             io->frag_count = dg->frag_count;
             return;
@@ -693,6 +707,7 @@ static void ip6_reass_file(uint8_t *work)
         IP6_REASS_FRAG_AT(work, prev)->next = fi;
     }
     dg->frag_count++;
+    dg->ecn_bits = ecn_bits;
 
     // sec 4.5: "Only those headers in the Offset zero fragment packet are retained", and "The Next
     // Header field of the last header of the Per-Fragment headers is obtained from the Next Header
@@ -700,6 +715,7 @@ static void ip6_reass_file(uint8_t *work)
     if (f.offset == 0u)
     {
         dg->next_hdr = f.next_hdr;
+        dg->first_class = idemip_ip6_traffic_class(pkt);
         dg->first_seen = EMBED_TRUE;
     }
     // "FO.last" and "FL.last" come from the fragment packet whose M flag is zero, so that is where the
@@ -742,6 +758,7 @@ static void ip6_reass_file(uint8_t *work)
         dg->state = IP6_REASS_COMPLETE;
         io->total_len = dg->total_len;
         io->complete = EMBED_TRUE;
+        io->ecn = idemip_ecn_whole(dg->ecn_bits, dg->first_class);
     }
     io->status = IDEMIP_OK;
 }
@@ -776,6 +793,7 @@ void idemip_ip6_reass_input(uint8_t *work)
     io->status = IDEMIP_ERR;
     io->err = IDEMIP_IP6_REASS_ERR_NONE;
     io->complete = EMBED_FALSE;
+    io->ecn = 0u;
     io->datagram = IDEMIP_IP6_REASS_NONE;
     io->frag_count = 0u;
     io->next_hdr = 0u;
@@ -898,7 +916,7 @@ void idemip_ip6_reass_tick(uint8_t *work)
                 io->datagram = i;
                 io->frag_count = dg->frag_count;
                 io->err = (dg->state == IP6_REASS_EXPIRED && dg->first_seen) ? IDEMIP_IP6_REASS_ERR_TIMEOUT
-                                                                            : IDEMIP_IP6_REASS_ERR_NONE;
+                                                                             : IDEMIP_IP6_REASS_ERR_NONE;
             }
             io->expired++;
         }

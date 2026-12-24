@@ -252,6 +252,7 @@
 #include "src/ethernet/ethip6.h" // RFC 2464
 #include "src/icmp/icmp6_in.h"   // RFC 4443 message path
 #include "src/icmp/icmpv6.h"     // RFC 4443 message format
+#include "src/ip/ecn.h"          // RFC 3168 sec 5.3 ECN of a reassembled packet
 #include "src/ip/flow6.h"        // RFC 6437 sec 3 flow label
 #include "src/ip/ip6_addr.h"     // RFC 4291 sec 2, RFC 4007
 #include "src/ip/ip6_forward.h"  // RFC 8200 sec 3, RFC 4861 sec 8

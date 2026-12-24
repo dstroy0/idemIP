@@ -70,6 +70,8 @@ extern void test_a_refused_fragment_consumes_nothing(void);
 extern void test_two_borrows_reassemble_independently(void);
 extern void test_a_hold_is_a_function_of_its_borrow_alone(void);
 extern void test_clear_drops_a_reassembly_in_progress(void);
+extern void test_rfc3168_the_ecn_field_of_two_fragments(void);
+extern void test_rfc3168_only_a_held_fragment_counts(void);
 
 
 /*=======Mock Management=====*/
@@ -191,6 +193,8 @@ int main(void)
   run_test(test_two_borrows_reassemble_independently, "test_two_borrows_reassemble_independently", 1220);
   run_test(test_a_hold_is_a_function_of_its_borrow_alone, "test_a_hold_is_a_function_of_its_borrow_alone", 1240);
   run_test(test_clear_drops_a_reassembly_in_progress, "test_clear_drops_a_reassembly_in_progress", 1261);
+  run_test(test_rfc3168_the_ecn_field_of_two_fragments, "test_rfc3168_the_ecn_field_of_two_fragments", 1286);
+  run_test(test_rfc3168_only_a_held_fragment_counts, "test_rfc3168_only_a_held_fragment_counts", 1316);
 
   return UNITY_END();
 }

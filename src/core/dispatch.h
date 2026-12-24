@@ -118,14 +118,15 @@ EMBED_BEGIN_DECLS
 // One bit per action. A caller acts on the set and nothing else: no entry here sends a frame,
 // signals a user, or returns a descriptor to the ring.
 
-#define IDEMIP_DISPATCH_ACT_SEND (1u << 0)        ///< @ref DispatchIo::out_len octets were built at @c out
-#define IDEMIP_DISPATCH_ACT_DELIVER (1u << 1)     ///< the payload named below goes to the pcb named below
-#define IDEMIP_DISPATCH_ACT_PINNED (1u << 2)      ///< a unit retained the frame: do NOT return the descriptor
-#define IDEMIP_DISPATCH_ACT_REASSEMBLED (1u << 3) ///< a datagram completed; walk it out of the reassembler
-#define IDEMIP_DISPATCH_ACT_FORWARD (1u << 4)     ///< not for this host, and the caller routes it
-#define IDEMIP_DISPATCH_ACT_USER (1u << 5)        ///< signal the user, as the protocol unit asked
-#define IDEMIP_DISPATCH_ACT_DROP (1u << 6)        ///< the frame goes no further; @ref DispatchIo::drop says why
-#define IDEMIP_DISPATCH_ACT_TCP (1u << 7)         ///< @ref DispatchIo::tcp_act carries what tcp_in decided
+#define IDEMIP_DISPATCH_ACT_SEND (1u << 0)    ///< @ref DispatchIo::out_len octets were built at @c out
+#define IDEMIP_DISPATCH_ACT_DELIVER (1u << 1) ///< the payload named below goes to the pcb named below
+#define IDEMIP_DISPATCH_ACT_PINNED (1u << 2)  ///< a unit retained the frame: do NOT return the descriptor
+/// a datagram completed: walk it out of the reassembler, and give its header the @c ecn that the reassembler reports
+#define IDEMIP_DISPATCH_ACT_REASSEMBLED (1u << 3)
+#define IDEMIP_DISPATCH_ACT_FORWARD (1u << 4) ///< not for this host, and the caller routes it
+#define IDEMIP_DISPATCH_ACT_USER (1u << 5)    ///< signal the user, as the protocol unit asked
+#define IDEMIP_DISPATCH_ACT_DROP (1u << 6)    ///< the frame goes no further; @ref DispatchIo::drop says why
+#define IDEMIP_DISPATCH_ACT_TCP (1u << 7)     ///< @ref DispatchIo::tcp_act carries what tcp_in decided
 
 /**
  * @brief The acknowledgment tcp_in asked for was recorded rather than sent.

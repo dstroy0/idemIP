@@ -128,8 +128,7 @@ void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
                              "the context starts inside the operand block");
     TEST_ASSERT_TRUE_MESSAGE(TABLE_OFF >= (size_t)IDEMIP_IP6_REASS_OFF_CTX,
                              "the datagram table starts before the context");
-    TEST_ASSERT_EQUAL_size_t(TABLE_OFF + ((size_t)IDEMIP_IP6_REASS_DATAGRAMS
-                                          << IDEMIP_IP6_REASS_DATAGRAM_ENTRY_SHIFT),
+    TEST_ASSERT_EQUAL_size_t(TABLE_OFF + ((size_t)IDEMIP_IP6_REASS_DATAGRAMS << IDEMIP_IP6_REASS_DATAGRAM_ENTRY_SHIFT),
                              (size_t)IDEMIP_IP6_REASS_OFF_FRAGS);
     TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_IP6_REASS_OFF_FRAGS +
                                  ((size_t)IDEMIP_IP6_REASS_FRAGS << IDEMIP_IP6_REASS_FRAG_ENTRY_SHIFT),
@@ -137,8 +136,7 @@ void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
     TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_IP6_REASS_OFF_HOLES +
                                  ((size_t)IDEMIP_IP6_REASS_HOLES << IDEMIP_IP6_REASS_HOLE_ENTRY_SHIFT),
                              STATE_END);
-    TEST_ASSERT_TRUE_MESSAGE(STATE_END <= (size_t)IDEMIP_IP6_REASS_BORROW,
-                             "the map runs past IDEMIP_IP6_REASS_BORROW");
+    TEST_ASSERT_TRUE_MESSAGE(STATE_END <= (size_t)IDEMIP_IP6_REASS_BORROW, "the map runs past IDEMIP_IP6_REASS_BORROW");
 }
 
 // Every table starts at the end of the region before it, so a misaligned offset would misalign the
@@ -831,8 +829,7 @@ void test_an_atomic_fragment_is_processed_independently_of_a_reassembly_it_match
     // The same {src, dst, ident}, offset zero, M zero: a whole datagram of its own.
     feed_plain(work_a, 44u, 0u, 0, IDEMIP_IP6_NH_UDP, 8u, 1001u, 2u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
-    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IP6_REASS_IO(work_a)->complete,
-                             "a whole datagram needs no further reassembly");
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IP6_REASS_IO(work_a)->complete, "a whole datagram needs no further reassembly");
     TEST_ASSERT_NOT_EQUAL_UINT8_MESSAGE(held, IDEMIP_IP6_REASS_IO(work_a)->datagram,
                                         "the atomic fragment was filed into the reassembly it matched");
 
@@ -1394,4 +1391,71 @@ void test_two_borrows_reassemble_independently(void)
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_IP6_REASS_IO(work_a)->expired);
     tick_at(work_b, 1000u);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_IP6_REASS_IO(work_b)->expired);
+}
+
+// --- the ECN field, RFC 3168 sec 5.3 -------------------------------------------
+
+// Eight octets at @p off, whose Traffic Class has a DSCP and this ECN codepoint.
+static void feed_ecn(uint16_t off, int more, uint8_t ecn, uint16_t desc)
+{
+    const uint8_t octet = (uint8_t)(0xB8u | ecn);
+    const size_t len = build_frag(addr_a_src, addr_a_dst, 90u, off, more, IDEMIP_IP6_NH_UDP, 0u, 8u);
+    pkt[0] = (uint8_t)(0x60u | (octet >> 4));
+    pkt[1] = (uint8_t)(octet << 4);
+    feed(work_a, len, IDEMIP_IPV6_HDR_LEN, 1000u, desc);
+}
+
+// RFC 3168 sec 5.3, over each pair of codepoints in the two orders. "The IPv4 TOS octet corresponds to the Traffic
+// Class octet in IPv6" (sec 5), so the rule is that of IPv4: CE on one fragment gives CE, and CE with Not-ECT is
+// dropped.
+void test_rfc3168_the_ecn_field_of_two_fragments(void)
+{
+    const Ip6ReassIo *const io = IDEMIP_IP6_REASS_IO(work_a);
+    for (uint8_t both = 0u; both < 32u; both++)
+    {
+        const uint8_t first = both & IDEMIP_ECN_MASK;
+        const uint8_t last = (uint8_t)(both >> 2) & IDEMIP_ECN_MASK;
+        const embed_bool swapped = (embed_bool)(both >= 16u);
+        const embed_bool ce = (embed_bool)(first == IDEMIP_ECN_CE || last == IDEMIP_ECN_CE);
+        const embed_bool plain = (embed_bool)(first == IDEMIP_ECN_NOT_ECT || last == IDEMIP_ECN_NOT_ECT);
+        ready();
+        feed_ecn(swapped ? 8u : 0u, swapped ? 0 : 1, swapped ? last : first, 1u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        feed_ecn(swapped ? 0u : 8u, swapped ? 1 : 0, swapped ? first : last, 2u);
+        if (ce && plain)
+        {
+            TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "CE and Not-ECT made one packet");
+            TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_REASS_ERR_ECN, io->err);
+            TEST_ASSERT_FALSE(io->complete);
+            TEST_ASSERT_EQUAL_UINT8(1u, io->frag_count);
+            drop(work_a, io->datagram);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+            continue;
+        }
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        TEST_ASSERT_TRUE(io->complete);
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(ce ? IDEMIP_ECN_CE : first, io->ecn, "the ECN codepoint of the packet");
+    }
+}
+
+// A duplicate is dropped, so its codepoint does not count. An entry that is free again has none of the codepoints of
+// the packet before. RFC 8200 sec 4.5 lets one fragment be a whole packet, and it keeps its own codepoint.
+void test_rfc3168_only_a_held_fragment_counts(void)
+{
+    const Ip6ReassIo *const io = IDEMIP_IP6_REASS_IO(work_a);
+    ready();
+    feed_ecn(0u, 1, IDEMIP_ECN_ECT0, 1u);
+    feed_ecn(0u, 1, IDEMIP_ECN_NOT_ECT, 2u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_REASS_ERR_NONE, io->err);
+    feed_ecn(8u, 0, IDEMIP_ECN_CE, 3u);
+    TEST_ASSERT_TRUE(io->complete);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ECN_CE, io->ecn);
+    drop(work_a, io->datagram);
+    feed_ecn(0u, 1, IDEMIP_ECN_NOT_ECT, 1u);
+    feed_ecn(8u, 0, IDEMIP_ECN_NOT_ECT, 2u);
+    TEST_ASSERT_TRUE(io->complete);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ECN_NOT_ECT, io->ecn);
+    feed_ecn(0u, 0, IDEMIP_ECN_CE, 3u);
+    TEST_ASSERT_TRUE(io->complete);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ECN_CE, io->ecn);
 }

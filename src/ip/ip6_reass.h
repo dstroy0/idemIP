@@ -38,6 +38,7 @@ EMBED_ENUM_BYTE(IdemIpIp6ReassError,
                 IDEMIP_IP6_REASS_ERR_FRAG_OFFSET,  ///< Parameter Problem, Code 0, pointing at Fragment Offset
                 IDEMIP_IP6_REASS_ERR_HEADER_CHAIN, ///< Parameter Problem, Code 3, Pointer zero
                 IDEMIP_IP6_REASS_ERR_OVERLAP,      ///< abandoned, and "no ICMP error messages should be sent"
+                IDEMIP_IP6_REASS_ERR_ECN,          ///< abandoned for RFC 3168 sec 5.3, with no ICMP message
 );
 
 /**
@@ -95,6 +96,9 @@ typedef struct
  * @var Ip6ReassIo::status      what the call reports: OK, BUSY, or ERR
  * @var Ip6ReassIo::err         the sec 4.5 error the caller answers the fragment with
  * @var Ip6ReassIo::complete    every fragment of the datagram has arrived
+ * @var Ip6ReassIo::ecn         with @c complete, the ECN codepoint of the whole packet (RFC 3168 sec 5.3). The caller
+ *                              puts it in the Traffic Class of the header that it takes from the first fragment,
+ *                              because a router can set CE on any fragment
  * @var Ip6ReassIo::datagram    the datagram the call touched, or IDEMIP_IP6_REASS_NONE
  * @var Ip6ReassIo::frag_count  fragments the datagram holds
  * @var Ip6ReassIo::next_hdr    Next Header of the Fragment header of the offset-zero fragment,
@@ -116,6 +120,7 @@ typedef struct
     IdemIpStatus status;
     IdemIpIp6ReassError err;
     embed_bool complete;
+    uint8_t ecn;
     uint8_t datagram;
     uint8_t frag_count;
     uint8_t next_hdr;

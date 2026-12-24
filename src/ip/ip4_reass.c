@@ -13,6 +13,7 @@
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
 #include "src/common_defines.h"
+#include "src/ip/ecn.h"
 #include "src/ip/ip4_reass.h"
 #include "src/ip/ipv4_defines.h"
 
@@ -47,7 +48,9 @@ typedef struct
     uint8_t first_frag;
     uint8_t cursor;
     uint8_t state;
-    uint8_t reserved[10];
+    uint8_t ecn_bits;  ///< the ECN codepoints of the held fragments, one bit each
+    uint8_t first_tos; ///< the TOS octet of the first fragment
+    uint8_t reserved[8];
 } Ip4ReassDatagram;
 
 // One held fragment: the pinned receive descriptor, where its data starts and how much of it there
@@ -189,6 +192,7 @@ static uint8_t ip4_reass_row_alloc(uint8_t *work)
             row->first_frag = IP4_REASS_NONE;
             row->cursor = IP4_REASS_NONE;
             row->total_len = 0u;
+            row->ecn_bits = 0u;
             return (uint8_t)i;
         }
     }
@@ -633,7 +637,9 @@ static void ip4_reass_take(uint8_t *work)
         io->state = (IdemIpIp4ReassState)row->state;
         return;
     }
-    if (fills != data_len || ip4_reass_too_long(work, row, hdr, frag_end))
+    // RFC 3168 sec 5.3 drops the datagram where one fragment has CE and another has Not-ECT.
+    const uint8_t ecn_bits = (uint8_t)(row->ecn_bits | idemip_ecn_bit(idemip_ip4_tos(hdr)));
+    if (fills != data_len || ip4_reass_too_long(work, row, hdr, frag_end) || idemip_ecn_conflict(ecn_bits))
     {
         ip4_reass_abandon(work, index);
         io->index = index;
@@ -680,6 +686,7 @@ static void ip4_reass_take(uint8_t *work)
     held->hdr_len = hdr_len;
     ip4_reass_frag_link(work, index, frag);
     ctx->held++;
+    row->ecn_bits = ecn_bits;
 
     if (!mf)
     {
@@ -688,6 +695,7 @@ static void ip4_reass_take(uint8_t *work)
     if (off == 0u)
     {
         row->first_frag = frag; // step (11): "IF FO = 0 THEN put header in header buffer"
+        row->first_tos = idemip_ip4_tos(hdr);
     }
     // RFC 1122 sec 3.3.2 supersedes RFC 791 sec 3.2 step (17)'s "TIMER <- MAX(TIMER,TTL)": "The
     // reassembly timeout value SHOULD be a fixed value, not set from the remaining TTL." The deadline
@@ -703,6 +711,7 @@ static void ip4_reass_take(uint8_t *work)
         row->state = (uint8_t)IDEMIP_IP4_REASS_COMPLETE;
         row->cursor = row->frag_head;
         io->complete = EMBED_TRUE;
+        io->ecn = idemip_ecn_whole(row->ecn_bits, row->first_tos);
     }
     io->index = index;
     io->state = (IdemIpIp4ReassState)row->state;
@@ -879,6 +888,7 @@ void idemip_ip4_reass_hold(uint8_t *work)
     Ip4ReassIo *io = IP4_REASS_IO(work);
     io->status = IDEMIP_ERR;
     io->complete = EMBED_FALSE;
+    io->ecn = 0u;
     io->total_len = 0;
     io->index = (uint8_t)IDEMIP_IP4_REASS_INDEX_NONE;
     io->state = IDEMIP_IP4_REASS_FREE;

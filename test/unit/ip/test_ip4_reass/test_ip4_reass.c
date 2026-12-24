@@ -1267,3 +1267,66 @@ void test_clear_drops_a_reassembly_in_progress(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(work_a, MAXAGE_MS));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, next_one(work_a, 0u));
 }
+
+// --- the ECN field, RFC 3168 sec 5.3 ------------------------------------------------
+
+// A fragment of eight octets whose TOS octet has a DSCP and this ECN codepoint.
+static uint8_t *fr_ecn(int slot, uint16_t off_units, int mf, uint8_t ecn)
+{
+    uint8_t *const h = fr(slot, off_units, 8u, mf);
+    h[1] = (uint8_t)(0xB8u | ecn);
+    idemip_ip4_recksum(h);
+    return h;
+}
+
+// RFC 3168 sec 5.3: "Reassembly of a fragmented packet MUST NOT lose indications of congestion." With CE on one
+// fragment the datagram has CE, but not "if any of the other fragments contributing to this reassembly carries the
+// Not-ECT codepoint": that one is dropped. With one codepoint on each fragment, the datagram has it. The section "does
+// not place requirements" on a mixture with no CE, so there the first fragment gives it, as it gives the header.
+void test_rfc3168_the_ecn_field_of_two_fragments(void)
+{
+    for (uint8_t both = 0u; both < 32u; both++)
+    {
+        const uint8_t first = both & IDEMIP_ECN_MASK;
+        const uint8_t last = (uint8_t)(both >> 2) & IDEMIP_ECN_MASK;
+        const embed_bool swapped = (embed_bool)(both >= 16u);
+        const embed_bool ce = (embed_bool)(first == IDEMIP_ECN_CE || last == IDEMIP_ECN_CE);
+        const embed_bool plain = (embed_bool)(first == IDEMIP_ECN_NOT_ECT || last == IDEMIP_ECN_NOT_ECT);
+        Ip4Reass.clear(work_a);
+        const uint8_t *const a = fr_ecn(0, 0u, 1, first);
+        const uint8_t *const b = fr_ecn(1, 1u, 0, last);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, swapped ? b : a, 1u));
+        const IdemIpStatus status = hold_frag(work_a, swapped ? a : b, 2u);
+        const Ip4ReassIo *const io = IDEMIP_IP4_REASS_IO(work_a);
+        if (ce && plain)
+        {
+            TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, status, "CE and Not-ECT made one datagram");
+            TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_REASS_ABANDONED, io->state);
+            TEST_ASSERT_FALSE(io->complete);
+            continue;
+        }
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, status);
+        TEST_ASSERT_TRUE(io->complete);
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(ce ? IDEMIP_ECN_CE : first, io->ecn, "the ECN codepoint of the datagram");
+    }
+}
+
+// "Contributing to this reassembly": a duplicate is dropped, so its codepoint does not count. A row that is free again
+// has none of the codepoints of the datagram before.
+void test_rfc3168_only_a_held_fragment_counts(void)
+{
+    Ip4Reass.clear(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr_ecn(0, 0u, 1, IDEMIP_ECN_ECT0), 1u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, hold_frag(work_a, fr_ecn(1, 0u, 1, IDEMIP_ECN_NOT_ECT), 2u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_REASS_HOLDING, IDEMIP_IP4_REASS_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr_ecn(1, 1u, 0, IDEMIP_ECN_CE), 3u));
+    TEST_ASSERT_TRUE(IDEMIP_IP4_REASS_IO(work_a)->complete);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ECN_CE, IDEMIP_IP4_REASS_IO(work_a)->ecn);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, release_row(work_a, IDEMIP_IP4_REASS_IO(work_a)->index));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr_ecn(0, 0u, 1, IDEMIP_ECN_NOT_ECT), 1u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr_ecn(1, 1u, 0, IDEMIP_ECN_NOT_ECT), 2u));
+    TEST_ASSERT_TRUE(IDEMIP_IP4_REASS_IO(work_a)->complete);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ECN_NOT_ECT, IDEMIP_IP4_REASS_IO(work_a)->ecn);
+}

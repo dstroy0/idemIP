@@ -41,8 +41,8 @@
 #ifndef IDEMIP_IP4_REASS_H
 #define IDEMIP_IP4_REASS_H
 
-#include "src/ip/ipv4.h"
 #include "src/ethernet/ethernet_defines.h"
+#include "src/ip/ipv4.h"
 #include "src/ip/ipv4_defines.h"
 
 #if IDEMIP_ENABLE_IPV4
@@ -74,10 +74,10 @@ EMBED_ENUM_BYTE(IdemIpIp4ReassState,
                 IDEMIP_IP4_REASS_HOLDING,  ///< fragments are held and the hole list is not empty
                 IDEMIP_IP4_REASS_COMPLETE, ///< the hole list emptied, RFC 815 sec 3 step 8
                 /**
-                 * A fragment overlapped octets the row already held, so nothing more of this datagram is
-                 * reassembled. The row keeps its buffer identifier until its deadline, so a further fragment of
-                 * the same datagram cannot open a fresh one, and its pinned descriptors go back through release
-                 * and reclaim like any other row's.
+                 * A fragment overlapped octets the row already held, or CE and Not-ECT met in the row (RFC 3168
+                 * sec 5.3), so nothing more of this datagram is reassembled. The row keeps its buffer identifier until
+                 * its deadline, so a further fragment of the same datagram cannot open a fresh one, and its pinned
+                 * descriptors go back through release and reclaim like any other row's.
                  */
                 IDEMIP_IP4_REASS_ABANDONED,
                 IDEMIP_IP4_REASS_RECLAIM, ///< done with, and its descriptors are waiting to be handed back
@@ -134,6 +134,9 @@ typedef struct
  * @var Ip4ReassIo::index        the datagram row the call touched, or IDEMIP_IP4_REASS_INDEX_NONE
  * @var Ip4ReassIo::state        that row's state
  * @var Ip4ReassIo::complete     the hole descriptor list emptied on this call, RFC 815 sec 3 step 8
+ * @var Ip4ReassIo::ecn          with @c complete, the ECN codepoint of the whole datagram (RFC 3168 sec 5.3). The
+ * caller puts it in the TOS octet of the header that it takes from the first fragment, because a router can set CE on
+ * any fragment
  * @var Ip4ReassIo::src          the Source Address of the datagram a tick timed out, which RFC 1122
  *                               sec 3.3.2 answers with an ICMP Time Exceeded: "the
  *                               partially-reassembled datagram MUST be discarded and an ICMP Time
@@ -164,6 +167,7 @@ typedef struct
     uint8_t index;
     embed_bool complete;
     embed_bool frag_zero;
+    uint8_t ecn;
 } Ip4ReassIo;
 
 // ---------------------------------------------------------------------------
