@@ -355,6 +355,19 @@ def seeds():
     s.append(("udp_unsafe", record(link + ip4(17, udp_surplus(bytes([192, 4, 0, 0]), b"x"))),
               "RFC 9868 sec 12: an UNSAFE option outside a fragment, whose datagram gives no user data"))
 
+    # --- RFC 1122 sec 3.2.2.6 and RFC 1812 sec 5.3.13, the options that a host fills ---
+    link = eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4)
+    echo = icmp4(8, 0, 0x00010001, b"abcdefgh")
+    gateway = bytes([198, 51, 100, 2])
+    recorded = b"\x07\x0b\x08" + gateway + bytes(4) + b"\x01" + b"\x44\x0c\x05\x01" + bytes(8)
+    s.append(("ip4_echo_recorded", record(link + ip4(1, echo, options=recorded)),
+              "RFC 1122 sec 3.2.2.6: an Echo Request with a Record Route and a Timestamp, which go back in the reply"))
+    s.append(("ip4_echo_routed", record(link + ip4(1, echo, options=b"\x01\x83\x07\x08" + gateway + recorded)),
+              "RFC 1122 sec 3.2.2.6: the same along a source route that ended here"))
+    s.append(("ip4_route_goes_on",
+              record(link + ip4(17, udp(b"x"), options=b"\x01\x89\x0b\x04" + gateway + REMOTE_IP4 + recorded)),
+              "RFC 1812 sec 5.2.4.1: a strict route with a next step, which a router takes"))
+
     # --- RFC 8335, the state of an interface ----------------------------------
     link = eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4)
     link6 = eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV6)

@@ -1420,7 +1420,10 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
  * A router MUST take the next step of a source route, and MUST record itself in the Record Route and Internet Timestamp
  * options. The caller has a rule for each of the three, because RFC 7126 has reasons to drop them.
  *
- * With 0, @c ip4_forward_options is not there, and a router sends each option on unchanged.
+ * RFC 1122 sec 3.2.2.6 has the last two in an Echo Reply too. The caller writes them, on an interface that has
+ * @c DispatchIfArgs::echo_options.
+ *
+ * With 0, @c ip4_forward_options is not there, a router sends each option on unchanged, and an Echo Reply has neither.
  */
 #ifndef IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
 #define IDEMIP_ENABLE_IP4_FORWARD_OPTIONS 1

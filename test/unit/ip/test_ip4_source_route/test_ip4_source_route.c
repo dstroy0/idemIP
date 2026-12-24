@@ -870,6 +870,38 @@ void test_an_echo_reply_has_the_return_route(void)
 #endif
 }
 
+// RFC 1122 sec 3.2.2.6: the options that recorded the way go back in the Echo Reply. Where the interface has the
+// switch, the reply leaves their room. The caller then writes the route, the options and the reply into one datagram.
+void test_an_echo_reply_has_room_for_the_recorded_options(void)
+{
+#if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    for (uint32_t on = 0u; on < 2u; on++)
+    {
+        io()->if_args = (DispatchIfArgs){.echo_options = (embed_bool)on};
+        Dispatch.if_bind(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+        put_option(IDEMIP_IP4_OPT_RR, 7u, 4u, NULL, 0u);
+        g_options_len = 8u;
+        const size_t at = put_header(start_frame(), IDEMIP_IP4_PROTO_ICMP, REMOTE_IP4, LOCAL_IP4, 72u, 0u);
+        g_frame[at] = IDEMIP_ICMP_ECHO;
+        idemip_wr16(g_frame + at + 2u, idemip_cksum(g_frame + at, 72u));
+        io()->input_args = (DispatchInputArgs){.frame = g_frame,
+                                               .len = at + 72u,
+                                               .out = g_out,
+                                               .out_cap = 72u,
+                                               .now_ms = 1000u,
+                                               .desc = IDEMIP_DISPATCH_DESC_NONE};
+        Dispatch.input(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+        TEST_ASSERT_TRUE(io()->act & IDEMIP_DISPATCH_ACT_SEND);
+        TEST_ASSERT_EQUAL_size_t(72u - (8u * on), io()->out_len);
+        TEST_ASSERT_EQUAL_size_t(8u, ip4_forward_options.reply_len(g_frame + io()->ip_off));
+    }
+#else
+    TEST_IGNORE_MESSAGE("this build records nothing in an option");
+#endif
+}
+
 // RFC 9293 sec 3.9.2.2 MUST-54: the error goes "to the connection that created the error". The quoted Destination
 // Address is the first gateway, and the connection is with the last address of the route.
 void test_an_error_about_a_routed_segment_finds_its_connection(void)

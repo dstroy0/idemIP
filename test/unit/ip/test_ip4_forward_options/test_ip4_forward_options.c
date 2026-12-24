@@ -7,6 +7,7 @@
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
 #include "src/ip/ip4_forward_options.h"
+#include "src/ip/ip4_source_route.h"
 #include "src/ip/ipv4.h"
 #include "src/ip/ipv4_defines.h"
 #include "src/netif/netif.h"
@@ -311,4 +312,185 @@ void test_each_option_has_its_own_rule(void)
     expect_forward(stamp, sizeof stamp, HERE);
     g_args.timestamps = IDEMIP_IP4_OPTION_DROP;
     expect_stop(IDEMIP_IP4_OPTIONS_DROP, 0u);
+}
+
+// --- the Echo Reply of RFC 1122 sec 3.2.2.6 -----------------------------------
+
+static uint8_t g_reply[IDEMIP_IP4_HDR_MAX];
+static Ip4OptionReplyArgs g_back;
+
+// The header of a reply to the request in g_hdr, with a message of 8 octets behind it.
+static void reply_header(uint16_t total_len)
+{
+    const IdemIpIp4Fields fields = {
+        .total_len = total_len, .id = 2u, .ttl = 64u, .proto = IDEMIP_IP4_PROTO_ICMP, .src = HERE, .dst = SRC};
+    mmgr_buf_zero(g_reply, sizeof g_reply);
+    idemip_ip4_build(g_reply, &fields);
+    g_back = (Ip4OptionReplyArgs){.request = g_hdr, .hdr = g_reply, .netif = netif_mem, .addr = HERE, .timestamp = NOW};
+}
+
+// A request with the @p len octets at @p options gets a reply with the @p want_len octets at @p want.
+static void expect_reply(const uint8_t *options, size_t len, const uint8_t *want, size_t want_len)
+{
+    uint8_t request[sizeof g_hdr];
+    header(options, len);
+    for (size_t i = 0u; i < sizeof request; i++)
+    {
+        request[i] = g_hdr[i];
+    }
+    reply_header(28u);
+    TEST_ASSERT_EQUAL_size_t(want_len, ip4_forward_options.reply_len(g_hdr));
+    TEST_ASSERT_EQUAL_size_t(want_len, ip4_forward_options.reply(&g_back));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(request, g_hdr, sizeof request);
+    TEST_ASSERT_EQUAL_size_t(20u + want_len, idemip_ip4_hdr_len(g_reply));
+    TEST_ASSERT_EQUAL_UINT16(28u + want_len, idemip_ip4_total_len(g_reply));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(g_reply, 28u + want_len));
+    if (want_len != 0u)
+    {
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_reply + 20u, want_len);
+    }
+}
+
+// The reply goes out with the header that it had.
+static void expect_no_options(void)
+{
+    uint8_t before[sizeof g_reply];
+    for (size_t i = 0u; i < sizeof g_reply; i++)
+    {
+        before[i] = g_reply[i];
+    }
+    TEST_ASSERT_EQUAL_size_t(0u, ip4_forward_options.reply(&g_back));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(before, g_reply, sizeof g_reply);
+}
+
+// RFC 1122 sec 3.2.2.6: "this option (these options) SHOULD be updated to include the current host and included in the
+// IP header of the Echo Reply message". Each option keeps the room that is left, for the way back.
+void test_a_reply_has_the_record_with_this_host_in_it(void)
+{
+    static const uint8_t record[] = {7u, 15u, 8u, 198u, 51u, 100u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
+    static const uint8_t recorded[] = {7u, 15u, 12u, 198u, 51u, 100u, 2u, 192u, 0u, 2u, 1u, 0u, 0u, 0u, 0u, 0u};
+    expect_reply(record, sizeof record, recorded, sizeof recorded);
+
+    static const uint8_t alone[] = {68u, 12u, 5u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
+    static const uint8_t alone_after[] = {68u, 12u, 9u, 0u, 1u, 2u, 3u, 4u, 0u, 0u, 0u, 0u};
+    expect_reply(alone, sizeof alone, alone_after, sizeof alone_after);
+
+    static const uint8_t pair[] = {68u, 12u, 5u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
+    static const uint8_t pair_after[] = {68u, 12u, 13u, 1u, 192u, 0u, 2u, 1u, 1u, 2u, 3u, 4u};
+    expect_reply(pair, sizeof pair, pair_after, sizeof pair_after);
+}
+
+// Two options keep their order, and each other option of the request stays out of the reply.
+void test_a_reply_has_both_options_and_no_other(void)
+{
+    static const uint8_t request[] = {1u, 148u, 4u, 0u, 0u, 68u, 8u, 5u, 0u, 0u,
+                                      0u, 0u,   0u, 7u, 7u, 4u,  0u, 0u, 0u, 0u};
+    static const uint8_t want[] = {68u, 8u, 9u, 0u, 1u, 2u, 3u, 4u, 7u, 7u, 8u, 192u, 0u, 2u, 1u, 0u};
+    expect_reply(request, sizeof request, want, sizeof want);
+    static const uint8_t alert[] = {148u, 4u, 0u, 0u};
+    expect_reply(alert, sizeof alert, NULL, 0u);
+    expect_reply(NULL, 0u, NULL, 0u);
+}
+
+// "without 'truncation'": a full option goes back whole. RFC 1812 sec 4.2.2.1 (e): "If space is not present, the
+// router MUST increment the Overflow Count in the option." A pre-specified address of another host takes no timestamp.
+void test_a_full_option_goes_back_whole(void)
+{
+    static const uint8_t record[] = {7u, 7u, 8u, 198u, 51u, 100u, 2u};
+    static const uint8_t recorded[] = {7u, 7u, 8u, 198u, 51u, 100u, 2u, 0u};
+    expect_reply(record, sizeof record, recorded, sizeof recorded);
+    static const uint8_t stamp[] = {68u, 8u, 9u, 0x20u, 9u, 9u, 9u, 9u};
+    static const uint8_t stamped[] = {68u, 8u, 9u, 0x30u, 9u, 9u, 9u, 9u};
+    expect_reply(stamp, sizeof stamp, stamped, sizeof stamped);
+    static const uint8_t other[] = {68u, 12u, 5u, 3u, 198u, 51u, 100u, 2u, 0u, 0u, 0u, 0u};
+    expect_reply(other, sizeof other, other, sizeof other);
+    static const uint8_t chosen[] = {68u, 12u, 5u, 3u, 192u, 0u, 2u, 1u, 0u, 0u, 0u, 0u};
+    static const uint8_t chosen_after[] = {68u, 12u, 13u, 3u, 192u, 0u, 2u, 1u, 1u, 2u, 3u, 4u};
+    expect_reply(chosen, sizeof chosen, chosen_after, sizeof chosen_after);
+}
+
+// The tests of RFC 6274 sec 3.13.2.5 and sec 3.13.2.7. The Echo is still answered, without an option.
+void test_an_area_in_error_gives_the_reply_no_option(void)
+{
+    static const struct
+    {
+        uint8_t options[16];
+        size_t len;
+    } cases[] = {
+        {{7u, 7u, 5u, 0u, 0u, 0u, 0u}, 7u},                              // the pointer of Record Route
+        {{7u, 7u, 4u, 0u, 0u, 0u, 0u, 7u, 7u, 4u, 0u, 0u, 0u, 0u}, 14u}, // two of them
+        {{68u, 8u, 5u, 2u, 0u, 0u, 0u, 0u}, 8u},                         // a flag that RFC 791 does not have
+        {{68u, 8u, 9u, 0xF0u, 0u, 0u, 0u, 0u}, 8u},                      // an Overflow Count that is full
+        {{68u, 4u, 5u, 0u, 68u, 4u, 5u, 0u}, 8u},                        // two Timestamps
+        {{7u, 7u, 4u, 0u, 0u, 0u, 0u, 148u, 9u, 0u, 0u, 0u}, 12u},       // a length past the area
+    };
+    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    {
+        expect_reply(cases[i].options, cases[i].len, NULL, 0u);
+    }
+}
+
+// The settings of RFC 7126 sec 4.7.5: a host that does not give its clock away leaves the Timestamp out.
+void test_a_rule_leaves_an_option_out_of_the_reply(void)
+{
+    static const uint8_t request[] = {7u, 7u, 4u, 0u, 0u, 0u, 0u, 68u, 8u, 5u, 0u, 0u, 0u, 0u, 0u};
+    static const uint8_t record[] = {7u, 7u, 8u, 192u, 0u, 2u, 1u, 0u};
+    static const uint8_t stamp[] = {68u, 8u, 9u, 0u, 1u, 2u, 3u, 4u};
+    header(request, sizeof request);
+    reply_header(28u);
+    g_back.timestamps = IDEMIP_IP4_OPTION_PASS;
+    TEST_ASSERT_EQUAL_size_t(8u, ip4_forward_options.reply(&g_back));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(record, g_reply + 20u, sizeof record);
+    reply_header(28u);
+    g_back.record_route = IDEMIP_IP4_OPTION_DROP;
+    TEST_ASSERT_EQUAL_size_t(8u, ip4_forward_options.reply(&g_back));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(stamp, g_reply + 20u, sizeof stamp);
+}
+
+// The return route of sec 3.2.2.6 and the two options share the 40 octets. A request that held them has a reply that
+// holds them.
+void test_the_options_go_behind_the_return_route(void)
+{
+    static const uint8_t record[] = {7u, 7u, 4u, 0u, 0u, 0u, 0u};
+    static const uint8_t recorded[] = {7u, 7u, 8u, 192u, 0u, 2u, 1u, 0u};
+    Ip4SourceRoute route = {.count = 7u};
+    for (uint8_t hop = 0u; hop < route.count; hop++)
+    {
+        route.hop[hop] = NEXT + hop;
+    }
+    header(record, sizeof record);
+    reply_header(28u);
+    TEST_ASSERT_EQUAL_size_t(32u, ip4_source_route.write(&(Ip4RouteWriteArgs){.hdr = g_reply, .route = &route}));
+    TEST_ASSERT_EQUAL_size_t(8u, ip4_forward_options.reply(&g_back));
+    TEST_ASSERT_EQUAL_size_t(60u, idemip_ip4_hdr_len(g_reply));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(recorded, g_reply + 52u, sizeof recorded);
+    TEST_ASSERT_EQUAL_HEX32(NEXT, idemip_ip4_dst(g_reply));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(g_reply, 68u));
+
+    // One more hop leaves four octets, and the option needs eight.
+    route.hop[7] = LAST;
+    route.count = 8u;
+    reply_header(28u);
+    TEST_ASSERT_EQUAL_size_t(36u, ip4_source_route.write(&(Ip4RouteWriteArgs){.hdr = g_reply, .route = &route}));
+    expect_no_options();
+}
+
+// Nothing goes behind an End of Option List, where no host reads it, and a datagram has at most 65535 octets.
+void test_a_reply_with_no_room_stays_as_it_was(void)
+{
+    static const uint8_t record[] = {7u, 7u, 4u, 0u, 0u, 0u, 0u};
+    static const uint8_t bad[] = {148u, 9u, 0u, 0u};
+    header(record, sizeof record);
+    reply_header(65532u);
+    expect_no_options();
+    reply_header(32u);
+    idemip_ip4_set_ver_ihl(g_reply, 6u);
+    idemip_ip4_recksum(g_reply);
+    expect_no_options();
+    for (size_t i = 0u; i < sizeof bad; i++)
+    {
+        g_reply[20u + i] = bad[i];
+    }
+    idemip_ip4_recksum(g_reply);
+    expect_no_options();
 }

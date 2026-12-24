@@ -19,6 +19,7 @@
 
 #if IDEMIP_ENABLE_IPV4
 #include "src/arp/arp.h"
+#include "src/ip/ip4_forward_options.h"
 #include "src/ip/ip4_source_route.h"
 #include "src/ip/ipv4.h"
 #endif
@@ -108,7 +109,8 @@ typedef struct
     uint16_t last_vid;
     uint8_t tagged;
     uint8_t source_routing; // RFC 1122 sec 3.3.5, the switch to forward a source route that goes on
-    uint8_t pad[(1u << IDEMIP_DISPATCH_IF_ENTRY_SHIFT) - (sizeof(uint8_t *) + (2u * 2u) + 2u)];
+    uint8_t echo_options;   // RFC 1122 sec 3.2.2.6, the caller puts the recorded options in an Echo Reply
+    uint8_t pad[(1u << IDEMIP_DISPATCH_IF_ENTRY_SHIFT) - (sizeof(uint8_t *) + (2u * 2u) + 3u)];
 } DispatchIfRow;
 
 EMBED_STATIC_ASSERT(sizeof(DispatchIfRow) == (1u << IDEMIP_DISPATCH_IF_ENTRY_SHIFT),
@@ -1965,6 +1967,14 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
     // message." The option takes its octets from the largest message that fits.
     ic->recv_args.out_cap -= ip4_source_route.len(&io->return_route);
 #endif
+#if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    // The same section has Record Route and the Internet Timestamp in the reply. With the route, they take the 40
+    // octets of an option area at most, and the test above has more room than that.
+    if (D_IF_AT(work, io->netif)->echo_options != 0u)
+    {
+        ic->recv_args.out_cap -= ip4_forward_options.reply_len(ip4);
+    }
+#endif
     ic->recv_args.if_addr = if_addr;
     ic->recv_args.if_mask = if_mask;
     ic->recv_args.link_bcast = idemip_eth_is_broadcast(idemip_eth_dst(a->frame));
@@ -3309,6 +3319,7 @@ void idemip_dispatch_if_bind(uint8_t *work)
     row->tagged = (uint8_t)(io->if_args.tagged ? 1u : 0u);
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
     row->source_routing = (uint8_t)(io->if_args.source_routing ? 1u : 0u);
+    row->echo_options = (uint8_t)(io->if_args.echo_options ? 1u : 0u);
 #endif
     io->status = IDEMIP_OK;
 }

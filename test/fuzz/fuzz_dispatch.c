@@ -521,6 +521,10 @@ static void fuzz_wire(void)
     io->if_args.dma = NULL;
     io->if_args.vid = 0u;
     io->if_args.tagged = EMBED_FALSE;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    io->if_args.source_routing = EMBED_TRUE;
+    io->if_args.echo_options = EMBED_TRUE;
+#endif
     Dispatch.if_bind(work);
     FUZZ_CHECK(io->status == IDEMIP_OK, "the interface row would not bind");
 }
@@ -644,6 +648,57 @@ static void fuzz_udp_options(uint32_t now_ms)
 }
 #endif
 
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+// What a caller does with the options of the last frame: the step of a router, and the options of an Echo Reply.
+static void fuzz_ip4_options(void)
+{
+    const DispatchIo *const io = IDEMIP_DISPATCH_IO(work);
+    if (io->ip_version != 4u)
+    {
+        return;
+    }
+    uint8_t *const datagram = frame + io->ip_off;
+    if ((io->act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u)
+    {
+        const Ip4RouteStep step = ip4_forward_options.next(datagram);
+        const Ip4OptionUpdateArgs args = {.hdr = datagram,
+                                          .netif = netif_mem,
+                                          .out_addr = FUZZ_LOCAL_IP4,
+                                          .timestamp = 1u,
+                                          .here = io->source_routed};
+        const Ip4OptionUpdate update = ip4_forward_options.update(&args);
+        FUZZ_CHECK(idemip_ip4_cksum_ok(datagram), "a router left a header with a bad checksum");
+        FUZZ_CHECK(update.result != IDEMIP_IP4_OPTIONS_PROBLEM || update.pointer < idemip_ip4_hdr_len(datagram),
+                   "a Parameter Problem points past the header");
+        FUZZ_CHECK(!io->source_routed || !step.found || update.result != IDEMIP_IP4_OPTIONS_OK ||
+                       idemip_ip4_dst(datagram) == step.address,
+                   "a step of a source route went to another address than the next one");
+    }
+    if (io->pcb_kind == IDEMIP_DISPATCH_PCB_ICMP && (io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u &&
+        (io->act & IDEMIP_DISPATCH_ACT_PROBE) == 0u)
+    {
+        uint8_t hdr[IDEMIP_IP4_HDR_MAX] = {0u};
+        const IdemIpIp4Fields fields = {.total_len = (uint16_t)(IDEMIP_IPV4_HDR_LEN + io->out_len),
+                                        .ttl = 64u,
+                                        .proto = (uint8_t)IDEMIP_IP4_PROTO_ICMP,
+                                        .src = FUZZ_LOCAL_IP4,
+                                        .dst = idemip_ip4_src(datagram)};
+        idemip_ip4_build(hdr, &fields);
+        const Ip4RouteWriteArgs route = {.hdr = hdr, .route = &io->return_route};
+        const Ip4OptionReplyArgs args = {
+            .request = datagram, .hdr = hdr, .netif = netif_mem, .addr = FUZZ_LOCAL_IP4, .timestamp = 1u};
+        const size_t routed = ip4_source_route.write(&route);
+        const size_t grown = ip4_forward_options.reply(&args);
+        FUZZ_CHECK(grown == ip4_forward_options.reply_len(datagram),
+                   "the options of a request had no room in its reply");
+        FUZZ_CHECK(io->out_len + routed + grown <= (size_t)FUZZ_FRAME_MAX,
+                   "an Echo Reply left no room for the options of its header");
+        FUZZ_CHECK(idemip_ip4_hdr_len(hdr) == IDEMIP_IPV4_HDR_LEN + routed + grown && idemip_ip4_cksum_ok(hdr),
+                   "the header of an Echo Reply is not whole");
+    }
+}
+#endif
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
@@ -700,6 +755,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         Dispatch.input(work);
 
         fuzz_check(len);
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+        fuzz_ip4_options();
+#endif
 #if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS
         fuzz_udp_options(1000u + (step * 250u));
 #endif

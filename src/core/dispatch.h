@@ -329,6 +329,9 @@ typedef struct
  * @var DispatchIfArgs::source_routing a datagram with a source route that goes on, to an address of this host, is the
  *                             caller's to forward. RFC 1122 sec 3.3.5 has it off by default, and so does a zero here.
  *                             RFC 1812 sec 5.3.13.4 has a router raise it.
+ * @var DispatchIfArgs::echo_options the caller puts the Record Route and the Internet Timestamp of an Echo Request in
+ * the reply with ip4_forward_options.reply (RFC 1122 sec 3.2.2.6), so the Echo Reply leaves the room that they take.
+ * RFC 6274 sec 3.13.2.7 has the Timestamp ignored by default, and so does a zero here.
  * @var DispatchIfArgs::index  which interface
  */
 typedef struct
@@ -338,6 +341,7 @@ typedef struct
     embed_bool tagged;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
     embed_bool source_routing;
+    embed_bool echo_options;
 #endif
     uint8_t index;
 } DispatchIfArgs;

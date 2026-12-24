@@ -304,6 +304,83 @@ Ip4OptionUpdate idemip_ip4_forward_options_update(const Ip4OptionUpdateArgs *arg
     return (Ip4OptionUpdate){.result = IDEMIP_IP4_OPTIONS_OK};
 }
 
+// The recorded options of a request, with this host in them, at @p out. That is IP4_FORWARD_OPTIONS_AREA octets of
+// zero, so End of Option List fills the last 32 bits. Returns the octets, and zero for none or for an area in error.
+static size_t ip4_forward_options_collect(const Ip4OptionReplyArgs *args, uint8_t *out)
+{
+    const uint8_t *const area = idemip_ip4_options(args->request);
+    const size_t len = idemip_ip4_options_len(args->request);
+    const Ip4OptionUpdateArgs here = {.netif = args->netif, .out_addr = args->addr, .timestamp = args->timestamp};
+    embed_bool recorded = EMBED_FALSE;
+    embed_bool stamped = EMBED_FALSE;
+    size_t used = 0u;
+    Ip4ForwardOption at = ip4_forward_options_at(area, len, 0u);
+    for (; at.len != 0u && !at.bad; at = ip4_forward_options_at(area, len, at.at + at.len))
+    {
+        const uint8_t type = area[at.at];
+        const embed_bool is_record =
+            (embed_bool)(type == (uint8_t)IDEMIP_IP4_OPT_RR && args->record_route == IDEMIP_IP4_OPTION_PROCESS);
+        const embed_bool is_stamp =
+            (embed_bool)(type == (uint8_t)IDEMIP_IP4_OPT_TS && args->timestamps == IDEMIP_IP4_OPTION_PROCESS);
+        if (!is_record && !is_stamp)
+        {
+            continue;
+        }
+        // RFC 791 sec 3.1 has each of the two "at most once in a datagram".
+        if ((is_record && recorded) || (is_stamp && stamped))
+        {
+            return 0u;
+        }
+        uint8_t *const option = out + used;
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = option, .src = area + at.at, .bytes = at.len);
+        const uint8_t error =
+            is_record ? ip4_forward_options_record(&here, option) : ip4_forward_options_stamp(&here, option);
+        if (error != 0u)
+        {
+            return 0u;
+        }
+        recorded = (embed_bool)(recorded || is_record);
+        stamped = (embed_bool)(stamped || is_stamp);
+        used += at.len;
+    }
+    return at.bad ? 0u : IDEMIP_ROUND_UP(used, IP4_FORWARD_OPTIONS_ADDRESS);
+}
+
+size_t idemip_ip4_forward_options_reply_len(const uint8_t *request)
+{
+    // No address and no clock changes the length of an option.
+    uint8_t options[IP4_FORWARD_OPTIONS_AREA] = {0u};
+    const Ip4OptionReplyArgs args = {.request = request};
+    return ip4_forward_options_collect(&args, options);
+}
+
+size_t idemip_ip4_forward_options_reply(const Ip4OptionReplyArgs *args)
+{
+    uint8_t options[IP4_FORWARD_OPTIONS_AREA] = {0u};
+    uint8_t *const hdr = args->hdr;
+    const size_t hdr_len = idemip_ip4_hdr_len(hdr);
+    const size_t area_len = idemip_ip4_options_len(hdr);
+    const size_t grown = ip4_forward_options_collect(args, options);
+    const size_t total = (size_t)idemip_ip4_total_len(hdr) + grown;
+    // The walk to the end of the options that the reply has. Where it stops before the end of the header, no host would
+    // read an option behind them.
+    Ip4ForwardOption at = ip4_forward_options_at(idemip_ip4_options(hdr), area_len, 0u);
+    while (at.len != 0u && !at.bad)
+    {
+        at = ip4_forward_options_at(idemip_ip4_options(hdr), area_len, at.at + at.len);
+    }
+    if (grown == 0u || at.at < area_len || hdr_len + grown > IDEMIP_IP4_HDR_MAX || total > IDEMIP_IP4_TOTAL_LEN_MAX)
+    {
+        return 0u;
+    }
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = hdr + hdr_len, .src = options, .bytes = grown);
+    // Explicit casts narrow the two lengths, which the test above holds at 15 words and at 65535 octets
+    idemip_ip4_set_ver_ihl(hdr, (uint8_t)((hdr_len + grown) >> IDEMIP_IP4_IHL_SHIFT));
+    idemip_ip4_set_total_len(hdr, (uint16_t)total);
+    idemip_ip4_recksum(hdr);
+    return grown;
+}
+
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS

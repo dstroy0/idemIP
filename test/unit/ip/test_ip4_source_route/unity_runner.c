@@ -40,6 +40,7 @@ extern void test_a_route_that_goes_on_gets_source_route_failed(void);
 extern void test_an_interface_with_the_switch_gives_the_route_to_the_caller(void);
 extern void test_a_bad_route_is_dropped(void);
 extern void test_an_echo_reply_has_the_return_route(void);
+extern void test_an_echo_reply_has_room_for_the_recorded_options(void);
 extern void test_an_error_about_a_routed_segment_finds_its_connection(void);
 
 
@@ -127,7 +128,8 @@ int main(void)
   run_test(test_an_interface_with_the_switch_gives_the_route_to_the_caller, "test_an_interface_with_the_switch_gives_the_route_to_the_caller", 779);
   run_test(test_a_bad_route_is_dropped, "test_a_bad_route_is_dropped", 825);
   run_test(test_an_echo_reply_has_the_return_route, "test_an_echo_reply_has_the_return_route", 843);
-  run_test(test_an_error_about_a_routed_segment_finds_its_connection, "test_an_error_about_a_routed_segment_finds_its_connection", 875);
+  run_test(test_an_echo_reply_has_room_for_the_recorded_options, "test_an_echo_reply_has_room_for_the_recorded_options", 875);
+  run_test(test_an_error_about_a_routed_segment_finds_its_connection, "test_an_error_about_a_routed_segment_finds_its_connection", 907);
 
   return UNITY_END();
 }

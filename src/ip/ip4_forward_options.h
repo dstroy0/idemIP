@@ -12,6 +12,9 @@
  * table takes. It calls @ref Ip4ForwardOptionsNs::update when the route gives the interface, since each option records
  * the address of that interface.
  *
+ * The end of the way fills Record Route and the Internet Timestamp too. RFC 1122 sec 3.2.2.6 has the two of an Echo
+ * Request updated and put in the Echo Reply, and @ref Ip4ForwardOptionsNs::reply does that.
+ *
  * Reads and writes the header that the operands name. Holds nothing.
  */
 
@@ -93,13 +96,41 @@ typedef struct
     uint8_t pointer;
 } Ip4OptionUpdate;
 
+/**
+ * @brief What a reply takes.
+ *
+ * @var Ip4OptionReplyArgs::request      the header of the Echo Request, which @ref idemip_ip4_verify passed. For a
+ *                                       datagram that came in fragments, it is the header of the first one.
+ * @var Ip4OptionReplyArgs::hdr          the header of the Echo Reply. It can have the option that
+ *                                       ip4_source_route.write put there. The payload starts
+ *                                       @ref Ip4ForwardOptionsNs::reply_len octets behind it, and the reply fills the
+ *                                       gap.
+ * @var Ip4OptionReplyArgs::netif        the interface table, for the addresses of this host. NULL has none.
+ * @var Ip4OptionReplyArgs::addr         the Source Address of the reply, host order. The options record it.
+ * @var Ip4OptionReplyArgs::timestamp    as @ref Ip4OptionUpdateArgs::timestamp, for the arrival of the request
+ * @var Ip4OptionReplyArgs::record_route the rule for Record Route. A rule that is not PROCESS leaves the option out.
+ * @var Ip4OptionReplyArgs::timestamps   the rule for the Internet Timestamp, which works the same
+ */
+typedef struct
+{
+    const uint8_t *request;
+    uint8_t *hdr;
+    uint8_t *netif;
+    uint32_t addr;
+    uint32_t timestamp;
+    IdemIpIp4OptionRule record_route;
+    IdemIpIp4OptionRule timestamps;
+} Ip4OptionReplyArgs;
+
 /** @brief Dispatch table. A caller finds an entry by its offset, and the line below asserts the layout. */
 typedef struct
 {
     Ip4RouteStep (*next)(const uint8_t *hdr);
     Ip4OptionUpdate (*update)(const Ip4OptionUpdateArgs *args);
+    size_t (*reply_len)(const uint8_t *request);
+    size_t (*reply)(const Ip4OptionReplyArgs *args);
 } Ip4ForwardOptionsNs;
-EMBED_TABLE_LAYOUT(Ip4ForwardOptionsNs, next, update);
+EMBED_TABLE_LAYOUT(Ip4ForwardOptionsNs, next, update, reply_len, reply);
 
 /**
  * @brief Read the next step of a source route, for a datagram that came to an address of this router.
@@ -117,9 +148,30 @@ Ip4RouteStep idemip_ip4_forward_options_next(const uint8_t *hdr);
  */
 Ip4OptionUpdate idemip_ip4_forward_options_update(const Ip4OptionUpdateArgs *args);
 
+/**
+ * @brief The octets that the recorded options of an Echo Request add to the header of its reply, with each rule
+ * PROCESS.
+ *
+ * @param request the header of the request
+ * @return A multiple of four. Zero where the request has neither option, or where its option area is in error.
+ */
+size_t idemip_ip4_forward_options_reply_len(const uint8_t *request);
+
+/**
+ * @brief Put the recorded options of an Echo Request in the header of its reply, with this host in each of them, and
+ *        compute the checksum again.
+ *
+ * @param args the two headers, the address and the rules
+ * @return The octets that the header grew by. Zero where there is nothing to put in it, where the option area of the
+ *         request is in error, or where the reply has no room. The reply then stays as it was.
+ */
+size_t idemip_ip4_forward_options_reply(const Ip4OptionReplyArgs *args);
+
 EMBED_TABLE_STORAGE Ip4ForwardOptionsNs ip4_forward_options EMBED_UNUSED = {
     .next = idemip_ip4_forward_options_next,
     .update = idemip_ip4_forward_options_update,
+    .reply_len = idemip_ip4_forward_options_reply_len,
+    .reply = idemip_ip4_forward_options_reply,
 };
 
 EMBED_END_DECLS
