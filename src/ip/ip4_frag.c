@@ -12,8 +12,8 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
-#include "src/ip/ip4_frag.h"
 #include "src/common_defines.h"
+#include "src/ip/ip4_frag.h"
 #include "src/ip/ipv4_defines.h"
 
 EMBED_BEGIN_DECLS
@@ -215,6 +215,13 @@ static void ip4_frag_take(uint8_t *work)
 
 // --- one fragment ----------------------------------------------------------
 
+// RFC 1812 sec 5.2.5 has the reserved bits of the header in each fragment. This is the one in the Flags field. The Type
+// of Service has its own octet, which goes with the header.
+static uint16_t ip4_frag_reserved(const Ip4FragCtx *ctx)
+{
+    return idemip_ip4_reserved(ctx->dgram) ? (uint16_t)IDEMIP_IP4_FLAG_RESERVED : 0u;
+}
+
 // Steps (1) and (5): "Copy the original internet header", then "MF <- 1; TL <- (IHL*4)+(NFB*8);
 // Recompute Checksum". The Fragment Offset is the datagram's own, so a fragment of a fragment keeps
 // where it already sat.
@@ -222,7 +229,7 @@ static void ip4_frag_emit_first(const Ip4FragCtx *ctx, uint8_t *out, uint16_t ch
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = ctx->dgram, .size = ctx->hdr_len);
     idemip_ip4_set_total_len(out, (uint16_t)(ctx->hdr_len + chunk));
-    idemip_ip4_set_flags_frag(out, (uint16_t)(IDEMIP_IP4_FLAG_MF | ctx->units));
+    idemip_ip4_set_flags_frag(out, (uint16_t)(ip4_frag_reserved(ctx) | IDEMIP_IP4_FLAG_MF | ctx->units));
     idemip_ip4_recksum(out);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out + ctx->hdr_len, .at = ctx->dgram + ctx->hdr_len, .size = chunk);
 }
@@ -241,7 +248,7 @@ static void ip4_frag_emit_rest(const Ip4FragCtx *ctx, uint8_t *out, uint16_t chu
     mmgr_buf_zero(out + IDEMIP_IPV4_HDR_LEN + kept, (size_t)ctx->hdr2_len - IDEMIP_IPV4_HDR_LEN - kept);
     idemip_ip4_set_ver_ihl(out, (uint8_t)(ctx->hdr2_len >> IDEMIP_IP4_IHL_SHIFT));
     idemip_ip4_set_total_len(out, (uint16_t)(ctx->hdr2_len + chunk));
-    idemip_ip4_set_flags_frag(out, (uint16_t)((more ? IDEMIP_IP4_FLAG_MF : 0u) | units));
+    idemip_ip4_set_flags_frag(out, (uint16_t)(ip4_frag_reserved(ctx) | (more ? IDEMIP_IP4_FLAG_MF : 0u) | units));
     idemip_ip4_recksum(out);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out + ctx->hdr2_len, .at = ctx->dgram + ctx->hdr_len + ctx->cursor,
                .size = chunk);

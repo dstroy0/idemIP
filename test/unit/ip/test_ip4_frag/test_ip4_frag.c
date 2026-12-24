@@ -484,6 +484,23 @@ void test_the_untouched_header_fields_are_carried(void)
     }
 }
 
+// RFC 1812 sec 5.2.5, of the reserved bits in the header: "If a router fragments a packet, it MUST copy these bits into
+// each fragment." The one in the Flags field is not for this host to clear.
+void test_each_fragment_has_the_reserved_bit_of_the_datagram(void)
+{
+    make_dgram(500u, NULL, 0u, IDEMIP_IP4_FLAG_RESERVED);
+    begin_ok(work_a, 200u);
+    drain(work_a);
+    TEST_ASSERT_GREATER_THAN_INT(2, g_frags);
+    for (int i = 0; i < g_frags; i++)
+    {
+        TEST_ASSERT_TRUE(idemip_ip4_reserved(g_frag[i]));
+        TEST_ASSERT_FALSE(idemip_ip4_df(g_frag[i]));
+        TEST_ASSERT_EQUAL(i + 1 < g_frags, idemip_ip4_mf(g_frag[i]));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(g_frag[i], g_frag_len[i]));
+    }
+}
+
 // A datagram that is itself a fragment keeps where it sat: "FO <- OFO + NFB; MF <- OMF".
 void test_a_fragment_of_a_fragment_carries_ofo_and_omf(void)
 {
