@@ -178,6 +178,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_STATS_HC`            | ON      | Counters of 64 bits, the high capacity groups (RFC 4293 sec 5)                                                                                                                                                          |
 | `IDEMIP_ENABLE_ICMP_PROBE`          | ON      | PROBE: A Utility for Probing Interfaces (RFC 8335)                                                                                                                                                                      |
 | `IDEMIP_ENABLE_ICMP_ERRORS`         | ON      | The ICMP errors for the datagrams that the receive path drops (RFC 1122 sec 3.2.2, RFC 4443 sec 3), and for a reassembly that times out (RFC 1122 sec 3.3.2, RFC 8200 sec 4.5)                                          |
+| `IDEMIP_ENABLE_IP_OUTPUT`           | ON      | The send path of IPv4: the route, the source address, ARP, the header and the fragments (RFC 1122 sec 3.3.1 and sec 3.3.4.3, RFC 791 sec 3.2)                                                                           |
 | `IDEMIP_ENABLE_IRDP_ROUTER`         | ON      | The Router Advertisements of an IPv4 router, ICMP Router Discovery Messages (RFC 1256 sec 4). An interface sends none until the caller starts it.                                                                       |
 | `IDEMIP_ENABLE_IRDP_HOST`           | ON      | The default router list of an IPv4 host, ICMP Router Discovery Messages (RFC 1256 sec 5). An interface ignores each advertisement until the caller starts it.                                                           |
 | `IDEMIP_ENABLE_ICMP_MSG_STATS`      | ON      | ICMP messages by their type, icmpMsgStatsTable (RFC 4293 sec 5)                                                                                                                                                         |
@@ -251,7 +252,8 @@ queues, RFC 6528 initial sequence numbers, the timestamp offsets of RFC 7323 sec
 (RFC 1035) with DNS over TCP (RFC 7766) and EDNS(0) (RFC 6891).
 
 **Core.** The receive path from one frame to the pcb that owns it, with each datagram that came in
-fragments put together on the way (RFC 1122 sec 3.1, RFC 8200 sec 4.5), the scheduler, the deadline
+fragments put together on the way (RFC 1122 sec 3.1, RFC 8200 sec 4.5), the IPv4 send path from one payload to
+the frames in the ring (RFC 1122 sec 3.4 SEND), with the datagram that waits for ARP (sec 2.3.2.2), the scheduler, the deadline
 list, and the management counters — Management Information Base for the Internet Protocol (IP) (RFC 4293)
 for IPv4 and IPv6 and The Interfaces Group MIB (RFC 2863) as Ethernet has it (RFC 3635), with their
 counters of 64 bits, the ICMP messages of each type (RFC 4293), and Management Information Base for the Transmission
@@ -265,9 +267,9 @@ computed them over `idemip_config.h`. It is run, never remembered. At the defaul
 (`IDEMIP_NETIF_COUNT 2`, `IDEMIP_TCP_PCBS 5`, `IDEMIP_UDP_PCBS 8`, `IDEMIP_IP6_ADDRESSES 4`):
 
 ```
-= IDEMIP_SHARED_BORROW         37172
+= IDEMIP_SHARED_BORROW         40988
 = IDEMIP_PER_NETIF_BORROW       8668  x 2
-  IDEMIP_TOTAL_BORROW          54508
+  IDEMIP_TOTAL_BORROW          58324
 ```
 
 The driver's frame buffers are the driver's and are in no borrow, so that total does not count
@@ -281,7 +283,8 @@ it. These are preprocessor definitions rather than CMake options:
 cmake -S . -B ../build -G Ninja -DCMAKE_C_FLAGS=-DIDEMIP_TCP_PCBS=2
 ```
 
-which takes the total above to 51220. The total has one buffer of `IDEMIP_REASS_BYTES`, 1500 octets, for
+which takes the total above to 55036. The total has `IDEMIP_OUTPUT_DATAGRAMS` buffers of `IDEMIP_OUTPUT_BYTES`, 2 of
+1500 octets, for the datagrams on their way out, and one buffer of `IDEMIP_REASS_BYTES`, 1500 octets, for
 a datagram that came in fragments. RFC 8200 sec 5 allows no less for IPv6, and RFC 1122 sec 3.3.2 no less
 than 576 for IPv4. Each borrow is a formula over the counts, never a number, and
 each unit's `.c` carries `EMBED_STATIC_ASSERT(sizeof(<Unit>Ctx) <= IDEMIP_<UNIT>_CTX_BYTES)`, so a

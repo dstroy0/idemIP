@@ -294,6 +294,7 @@
 // --- scheduling ----------------------------------------------------------------------------------
 // Last, because these two drive every unit above and are the only ones that decide what runs when.
 #include "src/core/dispatch.h" // one frame in, one decision out
+#include "src/core/output.h"   // a payload and a destination in, frames out
 #include "src/core/tick.h"     // drain, service and flush, in that order
 #include "src/ethernet/ethernet_defines.h"
 

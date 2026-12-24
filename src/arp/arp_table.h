@@ -7,7 +7,10 @@
  *
  * RFC 826 "Why is it done this way??" on ar$sha and ar$spa: "It is these fields that get put in a
  * translation table." The table holds that triplet, <protocol type, sender protocol address, sender
- * hardware address>, one row per <ar$pro, ar$spa> pair, and RFC 1122 sec 2.3.2.1 ages it.
+ * hardware address>, one row per <ar$pro, ar$spa> pair of one interface, and RFC 1122 sec 2.3.2.1 ages it.
+ *
+ * The interface is in the key because one address can be two hosts on two links, which RFC 3927 sec 3.2 has as the rule
+ * for a link-local one. A packet from one link thus writes no row of another link.
  *
  * A frame with no translation is not dropped here: RFC 826 "Packet Generation" has the resolver
  * "informs the caller that it is throwing the packet away (on the assumption the packet will be
@@ -65,11 +68,12 @@ typedef struct
     uint8_t netif;      ///< the interface index the packet arrived on
 } ArpAddArgs;
 
-/** @brief What find takes: the <protocol type, protocol address> pair RFC 826 keys the table on. */
+/** @brief What find takes: the <protocol type, protocol address> pair RFC 826 keys the table on, and its link. */
 typedef struct
 {
     uint32_t spa;
     uint16_t pro;
+    uint8_t netif;
 } ArpFindArgs;
 
 /**
@@ -82,6 +86,7 @@ typedef struct
 {
     uint32_t spa;
     uint16_t pro;
+    uint8_t netif;
 } ArpRemoveArgs;
 
 /** @brief What get takes: the place of a row, below IDEMIP_ARP_ENTRIES. */
@@ -114,7 +119,15 @@ typedef struct
     uint32_t ip;   ///< the protocol address being resolved
     uint16_t desc; ///< the pinned receive descriptor
     uint16_t len;  ///< octets of frame in it
+    uint8_t netif; ///< the interface that the frame goes out on, and each REQUEST with it
 } ArpQueueArgs;
+
+/** @brief What resolve takes: the address of the next hop, and the interface that it is on. */
+typedef struct
+{
+    uint32_t ip;
+    uint8_t netif;
+} ArpResolveArgs;
 
 /**
  * @brief The operands and results of a call, in the caller's borrow.
@@ -128,6 +141,7 @@ typedef struct
  * @var ArpTableIo::remove_args  the pair remove drops
  * @var ArpTableIo::input_args   the received packet and this end's protocol address
  * @var ArpTableIo::queue_args   the descriptor queue holds
+ * @var ArpTableIo::resolve_args the next hop that resolve finds or asks for
  * @var ArpTableIo::now_ms       the millisecond clock the caller read before the call. Every
  *                               deadline this unit stamps and every age it compares comes from it,
  *                               so no entry reads a clock of its own.
@@ -142,7 +156,7 @@ typedef struct
  *                               address a REQUEST is due for
  * @var ArpTableIo::index        the row add, find or input touched, or IDEMIP_ARP_INDEX_NONE
  * @var ArpTableIo::state        that row's state
- * @var ArpTableIo::netif        the interface that row's triplet was seen on
+ * @var ArpTableIo::netif        the interface that row's triplet was seen on, or the one that a REQUEST goes out on
  * @var ArpTableIo::merged       RFC 826 "Packet Reception" Merge_flag: the pair was already in the
  *                               table and its hardware address was updated
  * @var ArpTableIo::reply_owed   the packet was a REQUEST for this end's protocol address, so RFC 826
@@ -160,6 +174,7 @@ typedef struct
     ArpRemoveArgs remove_args;
     ArpInputArgs input_args;
     ArpQueueArgs queue_args;
+    ArpResolveArgs resolve_args;
 
     uint32_t now_ms;
 
@@ -245,6 +260,9 @@ EMBED_STATIC_ASSERT(IDEMIP_ARP_PENDING < IDEMIP_ARP_INDEX_NONE,
  * @var ArpTableNs::queue    hold a pinned descriptor until its address resolves. BUSY when every
  *                           hold is taken. ERR when the address is already resolved, because the
  *                           frame goes out now and a hold on it would pin a descriptor for nothing.
+ * @var ArpTableNs::resolve  the hardware address of a next hop, into @ref ArpTableIo::mac. An address that has no row
+ *                           gets one, and tick then reports the REQUEST that is due for it. BUSY until the REPLY
+ *                           comes. It holds no frame, so the caller keeps its own (RFC 1122 sec 2.3.2.2)
  * @var ArpTableNs::dequeue  the next held descriptor whose row went IDEMIP_ARP_STABLE, for
  *                           transmission, oldest hold on that row first, with @ref ArpTableIo::mac
  *                           the hardware address to send it to. BUSY when nothing is resolved.
@@ -264,6 +282,7 @@ typedef struct
     void (*const remove)(uint8_t *work);
     void (*const input)(uint8_t *work);
     void (*const queue)(uint8_t *work);
+    void (*const resolve)(uint8_t *work);
     void (*const dequeue)(uint8_t *work);
     void (*const tick)(uint8_t *work);
 } ArpTableNs;
@@ -278,6 +297,7 @@ void idemip_arp_get(uint8_t *work);
 void idemip_arp_remove(uint8_t *work);
 void idemip_arp_input(uint8_t *work);
 void idemip_arp_queue(uint8_t *work);
+void idemip_arp_resolve(uint8_t *work);
 void idemip_arp_dequeue(uint8_t *work);
 void idemip_arp_tick(uint8_t *work);
 
@@ -298,6 +318,7 @@ EMBED_TABLE_STORAGE ArpTableNs ArpTable EMBED_UNUSED = {.clear = idemip_arp_clea
                                                         .remove = idemip_arp_remove,
                                                         .input = idemip_arp_input,
                                                         .queue = idemip_arp_queue,
+                                                        .resolve = idemip_arp_resolve,
                                                         .dequeue = idemip_arp_dequeue,
                                                         .tick = idemip_arp_tick};
 EMBED_END_DECLS

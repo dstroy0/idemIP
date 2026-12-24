@@ -1421,6 +1421,16 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #endif
 
 /**
+ * @brief The send path of IPv4, src/core/output.h: 1 on, 0 off.
+ *
+ * With 1, a payload and a destination are what a caller gives, and the unit does each step to the transmit ring. With
+ * 0, the units of those steps are still there, and a caller runs them.
+ */
+#ifndef IDEMIP_ENABLE_IP_OUTPUT
+#define IDEMIP_ENABLE_IP_OUTPUT 1
+#endif
+
+/**
  * @brief The Router Advertisements of an IPv4 router, RFC 1256: 1 on, 0 off.
  *
  * RFC 1812 sec 4.3.3.10 has a router send them, and src/icmp/irdp_router.h does. An interface sends none until the
@@ -3346,7 +3356,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 // The region ahead of the table carries the operand block as well as the context: sizeof(TickIo) is
 // 176 on a target with 8-octet pointers and the context is 32, so the assert in tick.c holds at 256.
 #ifndef IDEMIP_TICK_CTX_BYTES
-#define IDEMIP_TICK_CTX_BYTES 256u
+#define IDEMIP_TICK_CTX_BYTES (272u + (16u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
 #define IDEMIP_TICK_BORROW (IDEMIP_TICK_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_TICK_IF_ENTRY_SHIFT))
 
@@ -3368,10 +3378,11 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 // with what the call reports, and the context behind it holds the same sixteen addresses copied out
 // of the block. IDEMIP_ENABLE_TCP_AO adds its borrow to both, and the parameters of a reply with no TCB.
 // IDEMIP_ENABLE_IP4_SOURCE_ROUTE adds the return route of a datagram. IDEMIP_ENABLE_ICMP_PROBE adds its borrow to both.
+// IDEMIP_ENABLE_IP_OUTPUT does too.
 #ifndef IDEMIP_DISPATCH_CTX_BYTES
 #define IDEMIP_DISPATCH_CTX_BYTES                                                                                      \
     (560u + (48u * IDEMIP_ENABLE_TCP_AO) + (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE) +               \
-     (16u * IDEMIP_ENABLE_ICMP_PROBE))
+     (16u * IDEMIP_ENABLE_ICMP_PROBE) + (16u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
 /**
  * @brief The longest IP datagram that a host puts together from its fragments, its header included.
@@ -3391,6 +3402,47 @@ EMBED_STATIC_ASSERT(IDEMIP_REASS_BYTES >= (IDEMIP_ENABLE_IPV6 ? 1500u : 576u) &&
 #define IDEMIP_DISPATCH_BORROW                                                                                         \
     (IDEMIP_DISPATCH_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_DISPATCH_IF_ENTRY_SHIFT) +                              \
      (IDEMIP_TCP_PCBS << IDEMIP_DISPATCH_PCB_ENTRY_SHIFT) + IDEMIP_DISPATCH_WHOLE_BYTES)
+
+// --- output: RFC 1122 sec 3.3.1 -------------------------------------------------------------------
+// The send path. One entry per interface holds the dma borrow of its rings and its VLAN. One entry per datagram holds
+// the next hop, its hardware address and the time it came in.
+/**
+ * @brief The datagrams that the send path holds at one time.
+ *
+ * One is there from its header to its last fragment. RFC 1122 sec 2.3.2.2 has the latest datagram saved for each
+ * address that has no hardware address yet, so a host that starts to speak with many others at once can use more.
+ */
+#ifndef IDEMIP_OUTPUT_DATAGRAMS
+#define IDEMIP_OUTPUT_DATAGRAMS 2u
+#endif
+/** @brief The longest datagram that the send path takes, its header included. A longer one than the MTU goes in
+ * fragments. */
+#ifndef IDEMIP_OUTPUT_BYTES
+#define IDEMIP_OUTPUT_BYTES 1500u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_OUTPUT_DATAGRAMS >= 1u && IDEMIP_OUTPUT_DATAGRAMS < 0xFFu,
+                    "IDEMIP_OUTPUT_DATAGRAMS must be 1 to 254: a row index is one octet");
+EMBED_STATIC_ASSERT(
+    IDEMIP_OUTPUT_BYTES >= 576u && IDEMIP_OUTPUT_BYTES <= 65535u,
+    "IDEMIP_OUTPUT_BYTES must be 576 to 65535: RFC 791 sec 3.1 has each host take 576, and Total Length is "
+    "16 bits");
+// Two octets, the Ethernet header, then the datagram, which is thus on a 4-octet boundary.
+#define IDEMIP_OUTPUT_ROOM IDEMIP_ROUND_UP(16u + IDEMIP_OUTPUT_BYTES, IDEMIP_ALIGN)
+#ifndef IDEMIP_OUTPUT_IF_ENTRY_SHIFT
+#define IDEMIP_OUTPUT_IF_ENTRY_SHIFT 4u
+#endif
+#ifndef IDEMIP_OUTPUT_ROW_ENTRY_SHIFT
+#define IDEMIP_OUTPUT_ROW_ENTRY_SHIFT 5u
+#endif
+#ifndef IDEMIP_OUTPUT_CTX_BYTES
+#define IDEMIP_OUTPUT_CTX_BYTES 384u
+#endif
+#define IDEMIP_OUTPUT_BORROW                                                                                           \
+    ((IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT)                                                                   \
+         ? (IDEMIP_OUTPUT_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_OUTPUT_IF_ENTRY_SHIFT) +                           \
+            (IDEMIP_OUTPUT_DATAGRAMS << IDEMIP_OUTPUT_ROW_ENTRY_SHIFT) +                                               \
+            (IDEMIP_OUTPUT_DATAGRAMS * (IDEMIP_IP4_FRAG_BORROW + IDEMIP_OUTPUT_ROOM)))                                 \
+         : 0u)
 
 // --- stats: RFC 4293, RFC 4022, RFC 4113 ---------------------------------------------------------
 // The context holds the 79 counters of stats.h, at 4 octets each, or at 8 with IDEMIP_ENABLE_STATS_HC.
@@ -3588,7 +3640,8 @@ EMBED_STATIC_ASSERT((1u << IDEMIP_PMTU6_ENTRY_SHIFT) >= IDEMIP_ALIGN,
      IDEMIP_TCP_AO_BORROW + IDEMIP_IP4_FRAG_BORROW + IDEMIP_IP4_IDENT_BORROW + IDEMIP_IP6_FRAG_BORROW +                \
      IDEMIP_IP4_ADDR_BORROW + IDEMIP_IP6_ADDR_BORROW + IDEMIP_IP6_SELECT_BORROW + IDEMIP_PMTU4_BORROW +                \
      IDEMIP_VLAN_BORROW + IDEMIP_ETHIP6_BORROW + IDEMIP_DNS_BORROW + IDEMIP_TIMEOUTS_BORROW + IDEMIP_TICK_BORROW +     \
-     IDEMIP_DISPATCH_BORROW + IDEMIP_STATS_BORROW + IDEMIP_IID_BORROW + IDEMIP_FLOW6_BORROW + IDEMIP_IP6_IDENT_BORROW)
+     IDEMIP_DISPATCH_BORROW + IDEMIP_OUTPUT_BORROW + IDEMIP_STATS_BORROW + IDEMIP_IID_BORROW + IDEMIP_FLOW6_BORROW +   \
+     IDEMIP_IP6_IDENT_BORROW)
 
 /**
  * @brief Every octet of .bss a full build takes, so the footprint is one number a reader can see.
@@ -3653,9 +3706,9 @@ EMBED_STATIC_ASSERT(
       IDEMIP_RAW_PCB_CTX_BYTES | IDEMIP_UDP_PCB_CTX_BYTES | IDEMIP_UDPLITE_CTX_BYTES | IDEMIP_TCP_PCB_CTX_BYTES |
       IDEMIP_TCP_IN_CTX_BYTES | IDEMIP_TCP_OUT_CTX_BYTES | IDEMIP_TCP_ISN_CTX_BYTES | IDEMIP_TCP_AO_CTX_BYTES |
       IDEMIP_DHCP4_CTX_BYTES | IDEMIP_DHCP6_CTX_BYTES | IDEMIP_DNS_CTX_BYTES | IDEMIP_TIMEOUTS_CTX_BYTES |
-      IDEMIP_TICK_CTX_BYTES | IDEMIP_DISPATCH_CTX_BYTES | IDEMIP_STATS_CTX_BYTES | IDEMIP_IID_CTX_BYTES |
-      IDEMIP_IID_BLOCK_BYTES | IDEMIP_FLOW6_CTX_BYTES | IDEMIP_FLOW6_BLOCK_BYTES | IDEMIP_IP4_IDENT_CTX_BYTES |
-      IDEMIP_IP6_IDENT_CTX_BYTES) &
+      IDEMIP_TICK_CTX_BYTES | IDEMIP_DISPATCH_CTX_BYTES | IDEMIP_OUTPUT_CTX_BYTES | IDEMIP_STATS_CTX_BYTES |
+      IDEMIP_IID_CTX_BYTES | IDEMIP_IID_BLOCK_BYTES | IDEMIP_FLOW6_CTX_BYTES | IDEMIP_FLOW6_BLOCK_BYTES |
+      IDEMIP_IP4_IDENT_CTX_BYTES | IDEMIP_IP6_IDENT_CTX_BYTES) &
      (IDEMIP_ALIGN - 1u)) == 0u,
     "every IDEMIP_*_CTX_BYTES must be a multiple of IDEMIP_ALIGN: a table starts at the end of its context");
 

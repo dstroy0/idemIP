@@ -142,7 +142,7 @@ static embed_bool arp_due(uint32_t now_ms, uint32_t deadline_ms)
 // The row holding the RFC 826 key <ar$pro, ar$spa>, or ARP_NONE. RFC 826 "Packet Reception" keys on
 // that pair alone, so a row matches whatever interface it was learned on. The walk is bounded by
 // IDEMIP_ARP_ENTRIES.
-static uint8_t arp_row_find(uint8_t *work, uint16_t pro, uint32_t spa)
+static uint8_t arp_row_find(uint8_t *work, uint16_t pro, uint32_t spa, uint8_t netif)
 {
     for (uint8_t i = 0u; i < (uint8_t)IDEMIP_ARP_ENTRIES; i++)
     {
@@ -152,7 +152,10 @@ static uint8_t arp_row_find(uint8_t *work, uint16_t pro, uint32_t spa)
         // is every lookup. It is written because RFC 826's algorithm is over the pair rather than
         // over the address alone, and a table that matched on the address would answer for the wrong
         // protocol the moment a second one was carried.
-        if (e->state != (uint8_t)IDEMIP_ARP_STATE_FREE && e->pro == pro && e->spa == spa) // GCOVR_EXCL_BR_LINE
+        const embed_bool pair = (embed_bool)(e->state != (uint8_t)IDEMIP_ARP_STATE_FREE && // GCOVR_EXCL_BR_LINE
+                                             e->pro == pro && e->spa == spa);              // GCOVR_EXCL_BR_LINE
+        // RFC 3927 sec 3.2: an address can be a different host on each link, so the row is of one interface.
+        if (pair && e->netif == netif)
         {
             return i;
         }
@@ -229,6 +232,21 @@ static void arp_row_open(uint8_t *work, uint8_t i, uint16_t pro, uint32_t spa, u
     e->pending = ARP_NONE;
 }
 
+// A row that waits for the REPLY about @p ip, with the interface that its REQUESTs go out on. ARP_NONE where the table
+// has no row to give.
+static uint8_t arp_row_wait(uint8_t *work, uint32_t ip, uint8_t netif, uint32_t now_ms)
+{
+    const uint8_t row = arp_row_take(work, now_ms);
+    // Not measured, for the reason written at arp_row_take.
+    if (row != ARP_NONE) // GCOVR_EXCL_BR_LINE
+    {
+        arp_row_open(work, row, (uint16_t)IDEMIP_ARP_PRO_IPV4, ip, now_ms);
+        ARP_AT(work, row)->state = (uint8_t)IDEMIP_ARP_STATE_PENDING;
+        ARP_AT(work, row)->netif = netif;
+    }
+    return row;
+}
+
 // RFC 826 "Packet Reception": "If the pair <protocol type, sender protocol address> is already in my
 // translation table, update the sender hardware address field of the entry with the new information
 // in the packet and set Merge_flag to true", then "If Merge_flag is false, add the triplet".
@@ -247,7 +265,7 @@ static uint8_t arp_learn(uint8_t *work, uint16_t pro, uint32_t spa, const uint8_
         *merged = EMBED_FALSE;
         return ARP_NONE;
     }
-    uint8_t i = arp_row_find(work, pro, spa);
+    uint8_t i = arp_row_find(work, pro, spa, netif);
     *merged = (embed_bool)(i != ARP_NONE);
     if (i == ARP_NONE)
     {
@@ -542,7 +560,7 @@ void idemip_arp_find(uint8_t *work)
     {
         return;
     }
-    uint8_t i = arp_row_find(work, io->find_args.pro, io->find_args.spa);
+    uint8_t i = arp_row_find(work, io->find_args.pro, io->find_args.spa, io->find_args.netif);
     if (i == ARP_NONE)
     {
         return;
@@ -607,7 +625,7 @@ void idemip_arp_remove(uint8_t *work)
     {
         return;
     }
-    uint8_t i = arp_row_find(work, io->remove_args.pro, io->remove_args.spa);
+    uint8_t i = arp_row_find(work, io->remove_args.pro, io->remove_args.spa, io->remove_args.netif);
     if (i == ARP_NONE)
     {
         return;
@@ -715,7 +733,7 @@ void idemip_arp_queue(uint8_t *work)
     {
         return;
     }
-    uint8_t i = arp_row_find(work, (uint16_t)IDEMIP_ARP_PRO_IPV4, io->queue_args.ip);
+    uint8_t i = arp_row_find(work, (uint16_t)IDEMIP_ARP_PRO_IPV4, io->queue_args.ip, io->queue_args.netif);
     if (i != ARP_NONE && ARP_AT(work, i)->state == (uint8_t)IDEMIP_ARP_STATE_STABLE)
     {
         io->index = i;
@@ -735,7 +753,7 @@ void idemip_arp_queue(uint8_t *work)
     }
     if (i == ARP_NONE)
     {
-        i = arp_row_take(work, io->now_ms);
+        i = arp_row_wait(work, io->queue_args.ip, io->queue_args.netif, io->now_ms);
         // Not measured, for the reason written at arp_row_take.
         if (i == ARP_NONE) // GCOVR_EXCL_BR_LINE
         {
@@ -744,8 +762,6 @@ void idemip_arp_queue(uint8_t *work)
             return;
             // GCOVR_EXCL_STOP
         }
-        arp_row_open(work, i, (uint16_t)IDEMIP_ARP_PRO_IPV4, io->queue_args.ip, io->now_ms);
-        ARP_AT(work, i)->state = (uint8_t)IDEMIP_ARP_STATE_PENDING;
     }
     ArpPending *p = ARP_PENDING_AT(work, h);
     p->deadline_ms = io->now_ms + ARP_MAXPENDING_MS;
@@ -759,6 +775,45 @@ void idemip_arp_queue(uint8_t *work)
     io->index = i;
     io->state = IDEMIP_ARP_STATE_PENDING;
     io->status = IDEMIP_OK;
+}
+
+// RFC 826 "Packet Generation", for a caller that keeps its own frame. The row that waits is the record of the REQUEST,
+// so a call for an address that has one opens no other.
+void idemip_arp_resolve(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    ArpTableIo *const io = ARP_IO(work);
+    io->status = IDEMIP_ERR;
+    io->mac = NULL;
+    io->index = ARP_NONE;
+    io->state = IDEMIP_ARP_STATE_FREE;
+    if (!arp_ready(work) || io->resolve_args.ip == 0u)
+    {
+        return;
+    }
+    uint8_t row = arp_row_find(work, (uint16_t)IDEMIP_ARP_PRO_IPV4, io->resolve_args.ip, io->resolve_args.netif);
+    if (row == ARP_NONE)
+    {
+        row = arp_row_wait(work, io->resolve_args.ip, io->resolve_args.netif, io->now_ms);
+    }
+    io->status = IDEMIP_BUSY;
+    // Not measured, for the reason written at arp_row_take.
+    if (row == ARP_NONE) // GCOVR_EXCL_BR_LINE
+    {
+        return; // GCOVR_EXCL_LINE
+    }
+    const ArpEntry *const entry = ARP_AT(work, row);
+    io->index = row;
+    io->state = (IdemIpArpState)entry->state;
+    io->netif = entry->netif;
+    if (entry->state == (uint8_t)IDEMIP_ARP_STATE_STABLE)
+    {
+        io->mac = entry->sha;
+        io->status = IDEMIP_OK;
+    }
 }
 
 // RFC 1122 sec 2.3.2.2, "transmit the saved packet when the address has been resolved": one hold

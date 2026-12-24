@@ -53,9 +53,7 @@ IF_SPEED IF_HIGH_SPEED TCP_CURR_ESTAB
 # reach StatsNs::bump for every one of them. RFC 4293 sec 5 counts the start of a forward and a failed
 # route on the way IN (InForwDatagrams, InNoRoutes), and both belong to the forwarder.
 SEND_PATH = """
-IP4_IN_NO_ROUTES IP4_IN_FORW_DATAGRAMS IP4_OUT_REQUESTS IP4_OUT_NO_ROUTES IP4_OUT_FORW_DATAGRAMS
-IP4_OUT_DISCARDS IP4_OUT_FRAG_REQDS IP4_OUT_FRAG_OKS IP4_OUT_FRAG_FAILS IP4_OUT_FRAG_CREATES
-IP4_OUT_TRANSMITS IP4_OUT_OCTETS IP4_OUT_MCAST_PKTS IP4_OUT_MCAST_OCTETS IP4_OUT_BCAST_PKTS
+IP4_IN_NO_ROUTES IP4_IN_FORW_DATAGRAMS IP4_OUT_FORW_DATAGRAMS
 IP4_ROUTING_DISCARDS
 
 IP6_IN_NO_ROUTES IP6_IN_FORW_DATAGRAMS IP6_OUT_REQUESTS IP6_OUT_NO_ROUTES IP6_OUT_FORW_DATAGRAMS
@@ -66,17 +64,20 @@ TCP_ACTIVE_OPENS TCP_OUT_SEGS TCP_RETRANS_SEGS
 
 UDP_OUT_DATAGRAMS
 
-IF_OUT_OCTETS IF_OUT_UCAST_PKTS IF_OUT_MULTICAST_PKTS IF_OUT_BROADCAST_PKTS IF_OUT_DISCARDS
-IF_OUT_ERRORS
+IF_OUT_DISCARDS
 """
 
-# The out counters dispatch DOES reach, held here as a positive claim: these three name messages this
-# library builds itself, so a caller could not count them without re-parsing what dispatch just
-# built. One going quiet is as much a finding as a new dead counter.
+# The out counters that dispatch and the send path of output.c DO reach, held here as a positive claim:
+# they name messages, datagrams and frames this library builds itself. One going quiet is as much a
+# finding as a new dead counter.
 BUILT = """
 TCP_OUT_RSTS
 ICMP4_OUT_MSGS
 ICMP6_OUT_MSGS
+IP4_OUT_REQUESTS IP4_OUT_NO_ROUTES IP4_OUT_DISCARDS IP4_OUT_FRAG_REQDS IP4_OUT_FRAG_OKS
+IP4_OUT_FRAG_FAILS IP4_OUT_FRAG_CREATES IP4_OUT_TRANSMITS IP4_OUT_OCTETS IP4_OUT_MCAST_PKTS
+IP4_OUT_MCAST_OCTETS IP4_OUT_BCAST_PKTS
+IF_OUT_OCTETS IF_OUT_UCAST_PKTS IF_OUT_MULTICAST_PKTS IF_OUT_BROADCAST_PKTS IF_OUT_ERRORS
 """
 
 
@@ -153,7 +154,7 @@ def main():
 
     print(f"{len(have)} counters: {len(live)} written, {len(dead)} carried for the MIB's shape")
     print(f"  {len(ids(GAUGES))} gauges the caller sets, {len(ids(SEND_PATH))} on the caller's send path")
-    print(f"  and {len(built)} out counters dispatch builds the message for, so writes itself")
+    print(f"  and {len(built)} out counters of what this library builds itself")
     return 0
 
 

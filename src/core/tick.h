@@ -9,7 +9,8 @@
  * and it is not a preference: a later phase consumes what an earlier one produced.
  *
  *   1. DRAIN   take frames off the receive rings while one reports OK, dispatching each and either
- *              releasing its descriptor or leaving it where a unit pinned it
+ *              releasing its descriptor or leaving it where a unit pinned it, then the frames that
+ *              this host sent to itself
  *   2. SERVICE run each service's own tick, in dependency order: the resolvers (ARP, ND) before the
  *              queues that wait on resolution, reassembly before the protocols that read a completed
  *              datagram
@@ -70,6 +71,7 @@ EMBED_ENUM_BYTE(IdemIpTickUnit, IDEMIP_TICK_UNIT_NONE = 0,
                 IDEMIP_TICK_UNIT_NETIF,       ///< RFC 4862 sec 5.5.4 address lifetimes
                 IDEMIP_TICK_UNIT_TIMEOUTS,    ///< the deadline list, whose expiries name the units above and below
                 IDEMIP_TICK_UNIT_ARP_HOLD,    ///< a frame ARP held until resolution finished
+                IDEMIP_TICK_UNIT_OUTPUT,      ///< a datagram that waited for a hardware address or for the ring
                 IDEMIP_TICK_UNIT_IP4_RECLAIM, ///< a descriptor IPv4 reassembly is done with
                 IDEMIP_TICK_UNIT_IP6_DROP,    ///< a datagram IPv6 reassembly gave up, and the descriptors it held
                 IDEMIP_TICK_UNIT_TCP_ACK,     ///< the aggregate acknowledgment of RFC 9293 sec 3.10.7.4 MUST-58
@@ -91,9 +93,13 @@ EMBED_ENUM_BYTE(IdemIpTickUnit, IDEMIP_TICK_UNIT_NONE = 0,
  *                              the frames held for resolution
  * @var TickBindArgs::ip4_reass the RFC 791 sec 3.2 reassembler
  * @var TickBindArgs::igmp      the RFC 9776 and RFC 2236 group table
+ * @var TickBindArgs::output    the send path of IPv4, with IDEMIP_ENABLE_IP_OUTPUT. With it, the ARP step sends the
+ *                              REQUEST that it reports, and the flush phase goes on with each datagram that waits
  * @var TickBindArgs::ip6_reass the RFC 8200 sec 4.5 reassembler
  * @var TickBindArgs::mld6      the RFC 2710 group table
  * @var TickBindArgs::netif     the interface table, whose tick ages the RFC 4862 sec 5.5.4 lifetimes
+ * @var TickBindArgs::loopif    the RFC 1122 sec 3.2.1.3 (g) interface, whose frames the drain phase takes after the
+ *                              rings, IDEMIP_LOOPIF_FRAMES of them at most in one tick
  */
 typedef struct
 {
@@ -104,12 +110,16 @@ typedef struct
     uint8_t *arp;
     uint8_t *ip4_reass;
     uint8_t *igmp;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    uint8_t *output;
+#endif
 #endif
 #if IDEMIP_ENABLE_IPV6
     uint8_t *ip6_reass;
     uint8_t *mld6;
 #endif
     uint8_t *netif;
+    uint8_t *loopif;
 } TickBindArgs;
 
 /**
@@ -169,7 +179,9 @@ typedef struct
  * @var TickIo::len        octets of frame in it
  * @var TickIo::out_len    octets of the message that the step built at @ref TickIfArgs::out of @ref TickIo::netif, 0
  *                         for none. The caller sends it before the next step. Its addresses are in the ICMP unit
- * @var TickIo::ip         the protocol address a released hold was waiting on
+ * @var TickIo::ip         the protocol address a released hold was waiting on. An ARP step of no octets has the address
+ *                         that a REQUEST is due for: @ref TickBindArgs::output sent it, or the caller does where that
+ * is null
  * @var TickIo::until_ms   milliseconds from the millisecond this tick opened at to the earliest
  *                         deadline, 0 when one is due and IDEMIP_TIMEOUT_FOREVER when none is armed
  * @var TickIo::timeout_unit the unit an expired deadline named, for the services this does not drive
@@ -254,8 +266,9 @@ typedef struct
  * @var TickNs::if_bind take one interface's rings, neighbor machine and transmit buffer
  * @var TickNs::open    open a tick at @ref TickOpenArgs::now_ms, advance the deadline list to it, and
  *                      report the millisecond the earliest deadline falls due in
- * @var TickNs::drain   take one frame off a receive ring and dispatch it. BUSY once every ring is
- *                      empty, which moves the phase on.
+ * @var TickNs::drain   take one frame off a receive ring, or off the loopback interface, and dispatch it. A frame of
+ * the loopback interface has no descriptor, and it is where the step reports it until the next step. BUSY once every
+ * ring is empty, which moves the phase on.
  * @var TickNs::service run one step of one service's tick, in the dependency order above. BUSY once
  *                      the order is through.
  * @var TickNs::flush   take one piece of deferred work: a frame a resolver released, a descriptor a

@@ -18,8 +18,9 @@
  * POLICY LIVES HERE, NEVER IN A PARSER. vlan.h reads and writes the IEEE 802.1Q C-Tag and decides
  * nothing; the membership decision and the counter each drop bumps are this module's.
  *
- * Nothing here sends. An entry reports what to send in @ref DispatchIo::act and, where a unit built
- * the octets, at the @c out the caller supplied.
+ * With a send path in @ref DispatchBindArgs::output, each ARP REPLY and each ICMPv4 message goes out from here. An
+ * entry reports each other thing to send in @ref DispatchIo::act and, where a unit built the octets, at the @c out the
+ * caller supplied.
  */
 
 #ifndef IDEMIP_DISPATCH_H
@@ -114,8 +115,8 @@ EMBED_BEGIN_DECLS
 // ---------------------------------------------------------------------------
 // What a call asks the caller to do
 // ---------------------------------------------------------------------------
-// One bit per action. A caller acts on the set and nothing else: no entry here sends a frame,
-// signals a user, or returns a descriptor to the ring.
+// One bit per action. A caller acts on the set and nothing else: no entry here signals a user or
+// returns a descriptor to the ring, and what the send path took is not in the set.
 
 #define IDEMIP_DISPATCH_ACT_SEND (1u << 0)    ///< @ref DispatchIo::out_len octets were built at @c out
 #define IDEMIP_DISPATCH_ACT_DELIVER (1u << 1) ///< the payload named below goes to the pcb named below
@@ -280,6 +281,9 @@ EMBED_ENUM_BYTE(IdemIpDispatchPcb,
  * @var DispatchBindArgs::raw_pcb  the RFC 1122 sec 3.2 raw bindings
  * @var DispatchBindArgs::icmp_probe the RFC 8335 proxy node, with IDEMIP_ENABLE_ICMP_PROBE. Without it, an Extended
  *                                 Echo message is one of an unknown type.
+ * @var DispatchBindArgs::output   the send path of IPv4, with IDEMIP_ENABLE_IP_OUTPUT. With it, each ARP REPLY and each
+ *                                 ICMPv4 message goes out by itself, and IDEMIP_DISPATCH_ACT_SEND never has one of
+ *                                 them. Null leaves both to the caller
  * @var DispatchBindArgs::udp_pcb  the RFC 768 bindings
  * @var DispatchBindArgs::udplite  the RFC 3828 partial-coverage checksum, which reads the Checksum
  *                                 Coverage a protocol 136 datagram carries where RFC 768 carries a
@@ -317,6 +321,9 @@ typedef struct
     uint8_t *icmp_probe;
 #endif
 #endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
+    uint8_t *output;
+#endif
 #if IDEMIP_ENABLE_UDP
     uint8_t *udp_pcb;
     uint8_t *udplite;
@@ -346,9 +353,10 @@ typedef struct
  * @var DispatchIfArgs::source_routing a datagram with a source route that goes on, to an address of this host, is the
  *                             caller's to forward. RFC 1122 sec 3.3.5 has it off by default, and so does a zero here.
  *                             RFC 1812 sec 5.3.13.4 has a router raise it.
- * @var DispatchIfArgs::echo_options the caller puts the Record Route and the Internet Timestamp of an Echo Request in
- * the reply with ip4_forward_options.reply (RFC 1122 sec 3.2.2.6), so the Echo Reply leaves the room that they take.
- * RFC 6274 sec 3.13.2.7 has the Timestamp ignored by default, and so does a zero here.
+ * @var DispatchIfArgs::echo_options the Echo Reply has the Record Route and the Internet Timestamp of its Echo Request
+ * (RFC 1122 sec 3.2.2.6), and the message leaves the room that they take. @ref DispatchBindArgs::output puts them
+ * there. Where that is null, the caller does with ip4_forward_options.reply. RFC 6274 sec 3.13.2.7 has the Timestamp
+ * ignored by default, and so does a zero here.
  * @var DispatchIfArgs::ignore_echo no Echo Request of ICMPv4 on this interface gets an answer (RFC 1812 sec 4.3.3.6).
  * RFC 4443 sec 4.2 has no such option, so ICMPv6 answers each one.
  * @var DispatchIfArgs::router_discovery each Router Advertisement and Router Solicitation of RFC 1256 with a good

@@ -438,7 +438,7 @@ void idemip_dma_tx_post(uint8_t *work)
     io->status = IDEMIP_ERR;
     if (DMA_CTX(work)->ready != DMA_READY || DMA_CTX(work)->drv == NULL ||
         io->desc_args.index >= IDEMIP_TX_DESCRIPTORS || io->desc_args.len == 0u ||
-        io->desc_args.len > IDEMIP_ETH_FRAME_MAX)
+        io->desc_args.len > IDEMIP_DMA_FRAME_MAX)
     {
         return;
     }

@@ -312,6 +312,7 @@ static IdemIpStatus queue_at(uint8_t *w, uint32_t now, uint32_t ip, uint16_t des
     IDEMIP_ARP_IO(w)->queue_args.ip = ip;
     IDEMIP_ARP_IO(w)->queue_args.desc = desc;
     IDEMIP_ARP_IO(w)->queue_args.len = len;
+    IDEMIP_ARP_IO(w)->queue_args.netif = 0u;
     ArpTable.queue(w);
     return IDEMIP_ARP_IO(w)->status;
 }
@@ -338,6 +339,7 @@ void test_add_then_find_gives_the_hardware_address_back(void)
 {
     ready_at(work_a, 1000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, add_at(work_a, 1000u, IPA_Y, EA_Y, 3u));
+    IDEMIP_ARP_IO(work_a)->find_args.netif = 3u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, find_ip(work_a, IPA_Y));
     TEST_ASSERT_NOT_NULL(IDEMIP_ARP_IO(work_a)->mac);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(EA_Y, IDEMIP_ARP_IO(work_a)->mac, IDEMIP_ARP_HLN_ETHERNET);
@@ -462,6 +464,7 @@ void test_a_request_for_this_end_is_added_and_owes_a_reply(void)
     TEST_ASSERT_FALSE_MESSAGE(IDEMIP_ARP_IO(work_a)->merged, "nothing was in the table to merge");
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_ARP_IO(work_a)->reply_owed, "a REQUEST for this end owes a REPLY");
 
+    IDEMIP_ARP_IO(work_a)->find_args.netif = 2u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, find_ip(work_a, IPA_X));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(EA_X, IDEMIP_ARP_IO(work_a)->mac, IDEMIP_ARP_HLN_ETHERNET);
     TEST_ASSERT_EQUAL_UINT8(2u, IDEMIP_ARP_IO(work_a)->netif);
@@ -760,6 +763,61 @@ void test_the_request_rate_is_one_per_second_per_destination(void)
     TEST_ASSERT_EQUAL_HEX32(IPA_Y, IDEMIP_ARP_IO(work_a)->ip);
 }
 
+static IdemIpStatus resolve_at(uint8_t *work, uint32_t now_ms, uint32_t ip, uint8_t netif)
+{
+    IDEMIP_ARP_IO(work)->now_ms = now_ms;
+    IDEMIP_ARP_IO(work)->resolve_args = (ArpResolveArgs){.ip = ip, .netif = netif};
+    ArpTable.resolve(work);
+    return IDEMIP_ARP_IO(work)->status;
+}
+
+// RFC 826 "Packet Generation": the resolver gives the hardware address, or it sends a REQUEST and says that there is
+// none yet. RFC 1122 sec 2.3.2.1 has one REQUEST each second for one address, so each more call sends none of its own.
+// The REQUEST goes out on the interface that the next hop is on.
+void test_a_resolve_asks_once_and_then_gives_the_address(void)
+{
+    const ArpTableIo *const io = IDEMIP_ARP_IO(work_a);
+    ready_at(work_a, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, resolve_at(work_a, 1000u, IPA_Y, 1u));
+    TEST_ASSERT_NULL(io->mac);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ARP_STATE_PENDING, io->state);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, resolve_at(work_a, 1000u, IPA_Y, 1u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(work_a, 1000u));
+    TEST_ASSERT_EQUAL_HEX32(IPA_Y, io->ip);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, io->len, "no frame is held, so none comes back");
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, io->netif, "the REQUEST goes out where the next hop is");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(work_a, 1000u));
+
+    idemip_arp_build_reply(pkt, EA_Y, IPA_Y, EA_X, IPA_X);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input_at(work_a, 1100u, pkt, IPA_X, 1u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, resolve_at(work_a, 1200u, IPA_Y, 1u));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(EA_Y, io->mac, IDEMIP_ARP_HLN_ETHERNET);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ARP_STATE_STABLE, io->state);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, tick_at(work_a, 5000u), "an answer ends the REQUESTs");
+}
+
+// A frame that queue holds has the same need: its REQUEST goes out on the interface that the frame does.
+void test_the_request_of_a_held_frame_has_its_interface(void)
+{
+    ready_at(work_a, 1000u);
+    IDEMIP_ARP_IO(work_a)->now_ms = 1000u;
+    IDEMIP_ARP_IO(work_a)->queue_args = (ArpQueueArgs){.ip = IPA_Y, .desc = 5u, .len = 64u, .netif = 1u};
+    ArpTable.queue(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ARP_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(work_a, 1000u));
+    TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_ARP_IO(work_a)->netif);
+}
+
+// RFC 1122 sec 3.2.1.3 (a) has 0.0.0.0 as no destination. A borrow that no clear marked has no table.
+void test_a_resolve_of_no_address_is_refused(void)
+{
+    ArpTable.resolve(NULL);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, resolve_at(work_a, 1000u, IPA_Y, 0u));
+    ready_at(work_a, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, resolve_at(work_a, 1000u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(work_a, 1000u));
+}
+
 // A row that has its triplet needs no REQUEST, so the sweep reports nothing.
 void test_a_stable_table_asks_for_nothing(void)
 {
@@ -799,7 +857,7 @@ void test_a_held_frame_comes_back_when_the_reply_resolves_its_address(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, dequeue_one(work_a), "an unresolved hold came back");
 
     idemip_arp_build_reply(pkt, EA_Y, IPA_Y, EA_X, IPA_X);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input_at(work_a, 2000u, pkt, IPA_X, 4u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input_at(work_a, 2000u, pkt, IPA_X, 0u));
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, dequeue_one(work_a));
     TEST_ASSERT_EQUAL_UINT16(9u, IDEMIP_ARP_IO(work_a)->desc);
@@ -1112,4 +1170,54 @@ void test_a_hold_is_taken_off_the_list_from_behind_its_head_as_well_as_from_the_
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, dequeue_one(work_a), "a hold outlived sec 2.3.2.2's wait");
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, find_ip(work_a, IPA_Y),
                                   "the row went with the holds that were waiting on it");
+}
+
+// RFC 3927 sec 3.2: one address can be a host on each of two links. The rows are apart, and a packet from one link
+// writes nothing for the other one.
+void test_one_address_on_two_links_is_two_rows(void)
+{
+    static const uint8_t first[IDEMIP_MAC_LEN] = {0x02, 0, 0, 0, 0, 0x31};
+    static const uint8_t second[IDEMIP_MAC_LEN] = {0x02, 0, 0, 0, 0, 0x32};
+    static const uint8_t third[IDEMIP_MAC_LEN] = {0x02, 0, 0, 0, 0, 0x33};
+    ArpTableIo *const io = IDEMIP_ARP_IO(work_a);
+    ready_at(work_a, 1000u);
+    io->add_args = (ArpAddArgs){.spa = IPA_Y, .sha = first, .pro = (uint16_t)IDEMIP_ARP_PRO_IPV4, .netif = 0u};
+    ArpTable.add(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    io->resolve_args = (ArpResolveArgs){.ip = IPA_Y, .netif = 1u};
+    ArpTable.resolve(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, io->status, "the answer of one link is none for the other");
+    uint8_t packet[IDEMIP_ARP_LEN];
+    idemip_arp_build_reply(packet, second, IPA_Y, first, IPA_X);
+    io->input_args = (ArpInputArgs){.packet = packet, .local_pa = IPA_X, .netif = 1u};
+    ArpTable.input(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_TRUE_MESSAGE(io->merged, "the row that waits on that link");
+    for (uint8_t netif = 0u; netif < 2u; netif++)
+    {
+        io->find_args = (ArpFindArgs){.spa = IPA_Y, .pro = (uint16_t)IDEMIP_ARP_PRO_IPV4, .netif = netif};
+        ArpTable.find(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY((netif == 0u) ? first : second, io->mac, IDEMIP_MAC_LEN);
+        TEST_ASSERT_EQUAL_UINT8(netif, io->netif);
+    }
+    // The hosts of link 1 cannot move the address of a host of link 0.
+    idemip_arp_build_request(packet, third, IPA_Y, IPA_X);
+    ArpTable.input(work_a);
+    io->resolve_args.netif = 0u;
+    ArpTable.resolve(work_a);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(first, io->mac, IDEMIP_MAC_LEN);
+    io->resolve_args.netif = 1u;
+    ArpTable.resolve(work_a);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(third, io->mac, IDEMIP_MAC_LEN);
+    // A frame that waits on link 1 does not take the row of link 0, and a remove takes the row of its own link.
+    io->remove_args = (ArpRemoveArgs){.spa = IPA_Y, .pro = (uint16_t)IDEMIP_ARP_PRO_IPV4, .netif = 1u};
+    ArpTable.remove(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    io->queue_args = (ArpQueueArgs){.ip = IPA_Y, .desc = 5u, .len = 64u, .netif = 1u};
+    ArpTable.queue(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    io->find_args.netif = 0u;
+    ArpTable.find(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 }

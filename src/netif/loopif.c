@@ -13,9 +13,9 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
-#include "src/netif/loopif.h"
 #include "src/ethernet/ethernet_defines.h"
 #include "src/ip/ipv6_defines.h"
+#include "src/netif/loopif.h"
 
 EMBED_BEGIN_DECLS
 
@@ -41,6 +41,7 @@ typedef struct
     uint8_t tail;                       // the region output writes next
     uint8_t held;                       // regions holding a frame
     uint8_t claimed;                    // whether a region is out on claim
+    uint8_t index;                      // the interface record that bind took
 } LoopifCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
@@ -144,6 +145,15 @@ static void loopif_pop(uint8_t *work)
 // Zeroes the context and every frame region, then stamps the context. A zeroed context holds no
 // address, an empty queue and no claim, which is the state every other entry reads as unbound. The
 // operand block is the caller's and is left alone.
+// Which interface the frames of this borrow are on. A borrow that no clear marked is on none, and its MTU is 0.
+static void loopif_report(uint8_t *work)
+{
+    const LoopifCtx *const ctx = LOOPIF_CTX(work);
+    const embed_bool ready = (embed_bool)(ctx->ready == LOOPIF_READY);
+    LOOPIF_IO(work)->mtu = ready ? ctx->mtu : 0u;
+    LOOPIF_IO(work)->index = ready ? ctx->index : 0u;
+}
+
 void idemip_loopif_clear(uint8_t *work)
 {
     if (!work)
@@ -187,9 +197,10 @@ void idemip_loopif_bind(uint8_t *work)
         return;
     }
 #endif
-    // The MTU is the one thing bind keeps: output measures against it. The addresses and the index
-    // were tested above, which is all this unit ever needed them for.
+    // output measures against the MTU, and each frame has the index of its interface. The addresses have the test above
+    // and no other use.
     LOOPIF_CTX(work)->mtu = io->bind_args.mtu;
+    LOOPIF_CTX(work)->index = io->bind_args.index;
     io->status = IDEMIP_OK;
 }
 
@@ -202,6 +213,7 @@ void idemip_loopif_output(uint8_t *work)
     LoopifIo *io = LOOPIF_IO(work);
     const LoopifCtx *ctx = LOOPIF_CTX(work);
     io->status = IDEMIP_ERR;
+    loopif_report(work);
     io->slot = 0u;
     io->held = 0u;
     if (ctx->ready != LOOPIF_READY || io->output_args.frame == NULL || io->output_args.len == 0u)
@@ -239,6 +251,7 @@ void idemip_loopif_claim(uint8_t *work)
     LoopifIo *io = LOOPIF_IO(work);
     const LoopifCtx *ctx = LOOPIF_CTX(work);
     io->status = IDEMIP_ERR;
+    loopif_report(work);
     io->frame = NULL;
     io->len = 0u;
     io->slot = 0u;
@@ -296,6 +309,7 @@ void idemip_loopif_owns4(uint8_t *work)
     }
     LoopifIo *io = LOOPIF_IO(work);
     io->status = IDEMIP_ERR;
+    loopif_report(work);
     io->owned = EMBED_FALSE;
     if (LOOPIF_CTX(work)->ready != LOOPIF_READY)
     {
@@ -317,6 +331,7 @@ void idemip_loopif_owns6(uint8_t *work)
     }
     LoopifIo *io = LOOPIF_IO(work);
     io->status = IDEMIP_ERR;
+    loopif_report(work);
     io->owned = EMBED_FALSE;
     if (LOOPIF_CTX(work)->ready != LOOPIF_READY || io->match_args.addr6 == NULL)
     {

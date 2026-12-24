@@ -20,8 +20,8 @@
 #define IDEMIP_LOOPIF_H
 
 #include "src/ethernet/ethernet.h" // IDEMIP_ETH_FRAME_MAX, and through it the config
-#include "src/ip/ipv6.h"           // IDEMIP_IP6_ADDR_LEN, under the IPv6 gate
 #include "src/ethernet/ethernet_defines.h"
+#include "src/ip/ipv6.h" // IDEMIP_IP6_ADDR_LEN, under the IPv6 gate
 #include "src/ip/ipv6_defines.h"
 
 #if IDEMIP_ENABLE_ETHERNET
@@ -98,6 +98,8 @@ typedef struct
  * @var LoopifIo::slot        which frame region the call reached
  * @var LoopifIo::held        frames waiting, at most IDEMIP_LOOPIF_FRAMES
  * @var LoopifIo::owned       whether the tested address is this interface's
+ * @var LoopifIo::mtu         what output, claim, owns4 and owns6 report: the MTU that bind took, 0 before a bind
+ * @var LoopifIo::index       what the same entries report: the interface record that bind took
  */
 typedef struct
 {
@@ -108,8 +110,10 @@ typedef struct
     IdemIpStatus status;
     const uint8_t *frame;
     size_t len;
+    uint16_t mtu;
     uint8_t slot;
     uint8_t held;
+    uint8_t index;
     embed_bool owned;
 } LoopifIo;
 
@@ -124,8 +128,7 @@ typedef struct
 #define IDEMIP_LOOPIF_OFF_IO 0u ///< the operand and result block
 #define IDEMIP_LOOPIF_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_LOOPIF_OFF_IO + sizeof(LoopifIo), IDEMIP_ALIGN)
 #define IDEMIP_LOOPIF_OFF_FRAMES IDEMIP_LOOPIF_CTX_BYTES ///< IDEMIP_LOOPIF_FRAMES regions, one frame each
-#define IDEMIP_LOOPIF_OFF_END                                                                                          \
-    (IDEMIP_LOOPIF_OFF_FRAMES + (IDEMIP_LOOPIF_FRAMES << IDEMIP_LOOPIF_FRAME_SHIFT))
+#define IDEMIP_LOOPIF_OFF_END (IDEMIP_LOOPIF_OFF_FRAMES + (IDEMIP_LOOPIF_FRAMES << IDEMIP_LOOPIF_FRAME_SHIFT))
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_LOOPIF_IO(w) ((LoopifIo *)(void *)((w) + IDEMIP_LOOPIF_OFF_IO))

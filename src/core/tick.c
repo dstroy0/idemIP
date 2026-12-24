@@ -13,6 +13,7 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
+#include "src/core/output.h"
 #include "src/core/tick.h"
 
 EMBED_BEGIN_DECLS
@@ -29,12 +30,16 @@ typedef struct
     uint8_t *arp;
     uint8_t *ip4_reass;
     uint8_t *igmp;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    uint8_t *output;
+#endif
 #endif
 #if IDEMIP_ENABLE_IPV6
     uint8_t *ip6_reass;
     uint8_t *mld6;
 #endif
     uint8_t *netif;
+    uint8_t *loopif;
     uint32_t now_ms;
     // Held for the same reason now_ms is: one tick is one instant, and every frame it drains is
     // dispatched against the same pair. The clock decides when a deadline falls; this decides how a
@@ -46,6 +51,8 @@ typedef struct
     uint8_t phase;
     uint8_t cursor;
     uint8_t if_cursor;
+    uint8_t loop_taken;  // frames of the loopback interface that this tick took
+    embed_bool loop_out; // the last of them is still claimed, for the caller to read
 } TickCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
@@ -204,12 +211,34 @@ static void t_time_exceeded(uint8_t *work)
 
 // --- phase 1, drain --------------------------------------------------------
 
+// One frame of an interface, to the receive path.
+static void t_dispatch(uint8_t *work, const uint8_t *frame, uint16_t len, uint8_t netif, uint16_t desc)
+{
+    const TickCtx *const ctx = T_CTX(work);
+    TickIo *const io = T_IO(work);
+    const TickIfRow *const row = T_IF_AT(work, netif);
+    DispatchIo *const di = IDEMIP_DISPATCH_IO(ctx->dispatch);
+    di->input_args.frame = frame;
+    di->input_args.len = len;
+    di->input_args.out = row->f.out;
+    di->input_args.out_cap = row->f.out_cap;
+    di->input_args.now_ms = ctx->now_ms;
+    di->input_args.rand = ctx->rand;
+    di->input_args.desc = desc;
+    di->input_args.netif = netif;
+    Dispatch.input(ctx->dispatch);
+    io->out_len = di->out_len;
+    io->netif = netif;
+    io->desc = desc;
+    io->len = len;
+    io->frames = (uint16_t)(io->frames + 1u);
+}
+
 // One frame off one ring, dispatched. A frame a retaining unit pinned stays out of the ring; every
 // other one goes straight back.
 static embed_bool t_drain_one(uint8_t *work, uint8_t netif)
 {
-    TickCtx *ctx = T_CTX(work);
-    TickIo *io = T_IO(work);
+    const TickCtx *const ctx = T_CTX(work);
     TickIfRow *row = T_IF_AT(work, netif);
     // Not measured on the dispatch half: a build with no dispatch borrow has nothing to hand a frame
     // to, and Tick.bind refuses one. The ring half is what an interface with none is stepped over by.
@@ -226,29 +255,46 @@ static embed_bool t_drain_one(uint8_t *work, uint8_t netif)
     {
         return EMBED_FALSE;
     }
-    uint8_t desc = dm->index;
-    DispatchIo *di = IDEMIP_DISPATCH_IO(ctx->dispatch);
-    di->input_args.frame = dm->buf;
-    di->input_args.len = (size_t)dm->len;
-    di->input_args.out = row->f.out;
-    di->input_args.out_cap = row->f.out_cap;
-    di->input_args.now_ms = ctx->now_ms;
-    di->input_args.rand = ctx->rand;
-    di->input_args.desc = desc;
-    di->input_args.netif = netif;
-    Dispatch.input(ctx->dispatch);
-    io->out_len = di->out_len;
-
-    io->netif = netif;
-    io->desc = desc;
-    io->len = dm->len;
+    const uint8_t desc = dm->index;
+    t_dispatch(work, dm->buf, dm->len, netif, desc);
 
     // Each descriptor that a take took is posted, retained or not. The post ends the claim of this step, and a pin
     // keeps the descriptor out of the ring. The last unpin gives it back only where the post was before it.
     IDEMIP_DMA_IO(row->f.dma)->desc_args.index = desc;
     Dma.rx_post(row->f.dma);
+    return EMBED_TRUE;
+}
 
-    io->frames = (uint16_t)(io->frames + 1u);
+// The frame that the last step took from the loopback interface goes back now, the caller having had the call between
+// the two to read it.
+static void t_drop_loop(TickCtx *ctx)
+{
+    if (ctx->loop_out)
+    {
+        Loopif.release(ctx->loopif);
+        ctx->loop_out = EMBED_FALSE;
+    }
+}
+
+// RFC 1122 sec 3.2.1.3 (g): one frame that this host sent to itself. An answer to it is a new frame of the same
+// interface, so the count of a tick has a bound.
+static embed_bool t_drain_loop(uint8_t *work)
+{
+    TickCtx *const ctx = T_CTX(work);
+    if (ctx->loopif == NULL || ctx->dispatch == NULL || ctx->loop_taken >= IDEMIP_LOOPIF_FRAMES)
+    {
+        return EMBED_FALSE;
+    }
+    Loopif.claim(ctx->loopif);
+    const LoopifIo *const loop = IDEMIP_LOOPIF_IO(ctx->loopif);
+    if (loop->status != IDEMIP_OK)
+    {
+        return EMBED_FALSE;
+    }
+    ctx->loop_out = EMBED_TRUE;
+    ctx->loop_taken++;
+    // Explicit cast narrows the length, which the MTU of the interface bounds under 65536
+    t_dispatch(work, loop->frame, (uint16_t)loop->len, loop->index, IDEMIP_DISPATCH_DESC_NONE);
     return EMBED_TRUE;
 }
 
@@ -279,6 +325,16 @@ static embed_bool t_service_arp(uint8_t *work)
     {
         t_hold(work, t_desc_netif(ar->desc), ar->desc, ar->len);
     }
+#if IDEMIP_ENABLE_IP_OUTPUT
+    // A REQUEST that finds no room in the ring is one that the link lost, and the table has the next one due in a
+    // second.
+    else if (ctx->output != NULL)
+    {
+        IDEMIP_OUTPUT_IO(ctx->output)->now_ms = ctx->now_ms;
+        IDEMIP_OUTPUT_IO(ctx->output)->arp_args = (OutputArpArgs){.tpa = ar->ip, .netif = ar->netif};
+        Output.arp(ctx->output);
+    }
+#endif
     return EMBED_TRUE;
 }
 
@@ -456,6 +512,22 @@ static embed_bool t_flush_arp(uint8_t *work)
     return EMBED_TRUE;
 }
 
+#if IDEMIP_ENABLE_IP_OUTPUT
+// A datagram that waited for a hardware address, or for room in the ring. The answers of this tick are in the table by
+// now.
+static embed_bool t_flush_output(uint8_t *work)
+{
+    const TickCtx *const ctx = T_CTX(work);
+    if (ctx->output == NULL)
+    {
+        return EMBED_FALSE;
+    }
+    IDEMIP_OUTPUT_IO(ctx->output)->now_ms = ctx->now_ms;
+    Output.tick(ctx->output);
+    return (embed_bool)(IDEMIP_OUTPUT_IO(ctx->output)->status == IDEMIP_OK);
+}
+#endif
+
 // RFC 791 sec 3.2 step (16), "free all reassembly resources for this BUFID": the descriptors a
 // released or timed-out row held go back to the ring.
 static embed_bool t_flush_ip4_reass(uint8_t *work)
@@ -577,12 +649,17 @@ void idemip_tick_bind(uint8_t *work)
     ctx->arp = b->arp;
     ctx->ip4_reass = b->ip4_reass;
     ctx->igmp = b->igmp;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    ctx->output = b->output;
+#endif
 #endif
 #if IDEMIP_ENABLE_IPV6
     ctx->ip6_reass = b->ip6_reass;
     ctx->mld6 = b->mld6;
 #endif
+    t_drop_loop(ctx);
     ctx->netif = b->netif;
+    ctx->loopif = b->loopif;
     io->status = IDEMIP_OK;
 }
 
@@ -625,6 +702,8 @@ void idemip_tick_open(uint8_t *work)
     TickCtx *ctx = T_CTX(work);
     ctx->now_ms = io->open_args.now_ms;
     ctx->rand = io->open_args.rand;
+    t_drop_loop(ctx);
+    ctx->loop_taken = 0u;
     ctx->phase = (uint8_t)IDEMIP_TICK_PHASE_DRAIN;
     ctx->cursor = (uint8_t)IDEMIP_TICK_UNIT_ARP;
     ctx->if_cursor = 0u;
@@ -665,6 +744,7 @@ void idemip_tick_drain(uint8_t *work)
         return; // out of its phase, which no retry changes
     }
     t_reset(io);
+    t_drop_loop(ctx);
     while (ctx->if_cursor < (uint8_t)IDEMIP_NETIF_COUNT)
     {
         if (t_drain_one(work, ctx->if_cursor))
@@ -673,6 +753,11 @@ void idemip_tick_drain(uint8_t *work)
             return;
         }
         ctx->if_cursor++;
+    }
+    if (t_drain_loop(work))
+    {
+        io->status = IDEMIP_OK;
+        return;
     }
     ctx->phase = (uint8_t)IDEMIP_TICK_PHASE_SERVICE;
     ctx->cursor = (uint8_t)IDEMIP_TICK_UNIT_ARP;
@@ -795,6 +880,11 @@ void idemip_tick_flush(uint8_t *work)
         case IDEMIP_TICK_UNIT_ARP_HOLD:
             ran = t_flush_arp(work);
             break;
+#if IDEMIP_ENABLE_IP_OUTPUT
+        case IDEMIP_TICK_UNIT_OUTPUT:
+            ran = t_flush_output(work);
+            break;
+#endif
         case IDEMIP_TICK_UNIT_IP4_RECLAIM:
             ran = t_flush_ip4_reass(work);
             break;

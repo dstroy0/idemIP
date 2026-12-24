@@ -297,6 +297,182 @@ static void fuzz_irdp_host_open(void)
 }
 #endif
 
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
+
+// --- the send path ------------------------------------------------------------
+// A ring whose driver has no buffer for one claim in five and refuses one commit in seven, so the send path stops and
+// goes on at each of its steps. Each frame that it takes is one that a peer can read.
+
+#define OUTPUT_MEM_BYTES ((size_t)(IDEMIP_OUTPUT_BORROW) + 16u)
+static uint8_t *output_mem;
+static uint8_t *tx_dma_mem;
+static uint8_t *route_mem;
+#if IDEMIP_ENABLE_IP4_IDENT
+static uint8_t *ident_mem;
+#endif
+ParsMemoriaeInternae(fuzz_rx, IDEMIP_RX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
+ParsMemoriaeInternae(fuzz_tx, IDEMIP_TX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
+static uint32_t fuzz_claims;
+static uint32_t fuzz_buffers;
+static uint32_t fuzz_commits;
+static uint8_t *fuzz_claimed;
+
+static uint8_t *fuzz_tx_claim(size_t len)
+{
+    fuzz_claims++;
+    if (len > IDEMIP_DMA_BUF_STRIDE || (fuzz_claims % 5u) == 0u)
+    {
+        return NULL;
+    }
+    fuzz_claimed =
+        mmgr_pars_storage_fuzz_tx + ((size_t)(fuzz_buffers & (IDEMIP_TX_DESCRIPTORS - 1u)) * IDEMIP_DMA_BUF_STRIDE);
+    fuzz_buffers++;
+    return fuzz_claimed;
+}
+
+static embed_bool fuzz_tx_commit(size_t len)
+{
+    fuzz_commits++;
+    if ((fuzz_commits % 7u) == 0u)
+    {
+        return EMBED_FALSE;
+    }
+    const uint8_t *const data = fuzz_claimed + IDEMIP_ETH_HDR_LEN;
+    FUZZ_CHECK(len >= IDEMIP_ETH_HDR_LEN + 46u && len <= IDEMIP_DMA_FRAME_MAX, "a frame of no legal length went out");
+    if (idemip_eth_type(fuzz_claimed) == IDEMIP_ETHERTYPE_IPV4)
+    {
+        FUZZ_CHECK(idemip_ip4_verify(data, len - IDEMIP_ETH_HDR_LEN) == IDEMIP_OK,
+                   "a header that no peer takes went out");
+        FUZZ_CHECK(idemip_ip4_src(data) == FUZZ_LOCAL_IP4,
+                   "a datagram went out from an address that is not this host's");
+        FUZZ_CHECK((idemip_ip4_dst(data) & 0xFF000000u) != 0x7F000000u, "a loopback address got to the link");
+        FUZZ_CHECK(idemip_ip4_ttl(data) != 0u, "a datagram went out with no time to live");
+    }
+    else
+    {
+        FUZZ_CHECK(idemip_eth_type(fuzz_claimed) == IDEMIP_ETHERTYPE_ARP && idemip_arp_is_ethernet_ipv4(data),
+                   "a frame of no known type went out");
+    }
+    return EMBED_TRUE;
+}
+
+static IdemIpPhyLink fuzz_link(void)
+{
+    const IdemIpPhyLink link = {IDEMIP_PHY_SPEED_100, 1u, 1u};
+    return link;
+}
+static const uint8_t *fuzz_mac(void)
+{
+    return fuzz_local_mac;
+}
+static size_t fuzz_rx_claim(const uint8_t **at)
+{
+    (void)at;
+    return 0u;
+}
+static void fuzz_rx_open(void)
+{
+    // This ring receives nothing: each frame of the harness goes to the entry itself.
+}
+static void fuzz_rx_release(const uint8_t *at)
+{
+    (void)at;
+}
+static void fuzz_cache(const void *at, size_t len)
+{
+    (void)at;
+    (void)len;
+}
+static embed_bool fuzz_mdio_read(uint8_t addr, uint8_t reg, uint16_t *value)
+{
+    (void)addr;
+    (void)reg;
+    *value = 0u;
+    return EMBED_TRUE;
+}
+static embed_bool fuzz_mdio_write(uint8_t addr, uint8_t reg, uint16_t value)
+{
+    (void)addr;
+    (void)reg;
+    (void)value;
+    return EMBED_TRUE;
+}
+static const IdemIpPhyDriver fuzz_driver = {.link = fuzz_link,
+                                            .mac = fuzz_mac,
+                                            .rx_claim = fuzz_rx_claim,
+                                            .rx_open = fuzz_rx_open,
+                                            .rx_release = fuzz_rx_release,
+                                            .tx_claim = fuzz_tx_claim,
+                                            .tx_commit = fuzz_tx_commit,
+                                            .cache_invalidate = fuzz_cache,
+                                            .cache_clean = fuzz_cache,
+                                            .mdio_read = fuzz_mdio_read,
+                                            .mdio_write = fuzz_mdio_write};
+
+static void fuzz_output_open(void)
+{
+    fuzz_claims = 0u;
+    fuzz_buffers = 0u;
+    fuzz_commits = 0u;
+    idemip_test_borrow(&output_mem, OUTPUT_MEM_BYTES, idemip_owner_output);
+    idemip_test_borrow(&tx_dma_mem, (size_t)(IDEMIP_DMA_BORROW), idemip_owner_dma);
+    idemip_test_borrow(&route_mem, (size_t)(IDEMIP_IP4_ROUTE_BORROW), idemip_owner_ip4_route);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = output_mem, .val = FUZZ_CANARY, .bytes = OUTPUT_MEM_BYTES);
+    Dma.clear(tx_dma_mem);
+    IDEMIP_DMA_IO(tx_dma_mem)->bind_args =
+        (DmaBindArgs){.drv = &fuzz_driver, .rx_base = mmgr_pars_storage_fuzz_rx, .tx_base = mmgr_pars_storage_fuzz_tx};
+    Dma.bind(tx_dma_mem);
+    FUZZ_CHECK(IDEMIP_DMA_IO(tx_dma_mem)->status == IDEMIP_OK, "the ring would not bind");
+    Ip4Route.clear(route_mem);
+    Output.clear(output_mem);
+    OutputIo *const send = IDEMIP_OUTPUT_IO(output_mem);
+    send->bind_args = (OutputBindArgs){.stats = stats_mem,
+                                       .netif = netif_mem,
+                                       .loopif = loopif_mem,
+                                       .vlan = vlan_mem,
+                                       .arp = arp_mem,
+                                       .ip4_addr = ip4_addr_mem,
+                                       .ip4_route = route_mem};
+#if IDEMIP_ENABLE_IP4_IDENT
+    static const uint8_t ident_key[64] = {5u, 6u, 7u};
+    idemip_test_borrow(&ident_mem, (size_t)(IDEMIP_IP4_IDENT_BORROW), idemip_owner_ip4_ident);
+    IDEMIP_IP4_IDENT_IO(ident_mem)->key = ident_key;
+    IDEMIP_IP4_IDENT_IO(ident_mem)->start = 0u;
+    Ip4Ident.clear(ident_mem);
+    send->bind_args.ip4_ident = ident_mem;
+#endif
+    Output.bind(output_mem);
+    FUZZ_CHECK(send->status == IDEMIP_OK, "the send path would not bind");
+    send->if_args = (OutputIfArgs){.dma = tx_dma_mem};
+    Output.if_bind(output_mem);
+    FUZZ_CHECK(send->status == IDEMIP_OK, "the ring would not go to the send path");
+}
+
+// The turns of a tick, and what the last frame left in the loopback interface.
+static void fuzz_output(uint32_t now_ms)
+{
+    OutputIo *const send = IDEMIP_OUTPUT_IO(output_mem);
+    const DispatchIo *const io = IDEMIP_DISPATCH_IO(work);
+    FUZZ_CHECK(io->ip_version != 4u || (io->act & IDEMIP_DISPATCH_ACT_SEND) == 0u,
+               "an ICMPv4 message stayed with the caller");
+    send->now_ms = now_ms;
+    uint32_t turns = 0u;
+    do
+    {
+        Output.tick(output_mem);
+        turns++;
+    } while (send->status == IDEMIP_OK && turns < 256u);
+    FUZZ_CHECK(turns < 256u, "the send path does not end its turns");
+    for (size_t i = IDEMIP_OUTPUT_BORROW; i < OUTPUT_MEM_BYTES; i++)
+    {
+        FUZZ_CHECK(output_mem[i] == FUZZ_CANARY, "a write landed past IDEMIP_OUTPUT_BORROW");
+    }
+    Loopif.claim(loopif_mem);
+    Loopif.release(loopif_mem);
+}
+
+#endif // IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
+
 static void fuzz_wire(void)
 {
     idemip_test_borrow(&work, WORK_BYTES, idemip_owner_dispatch);
@@ -821,9 +997,20 @@ static void fuzz_irdp_host(uint32_t now_ms)
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
-int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
+// Each frame of one input. With the send path, the receive path sends what it owes by itself.
+static void fuzz_input(const uint8_t *data, size_t size, embed_bool with_output)
 {
     fuzz_wire();
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
+    if (with_output)
+    {
+        fuzz_output_open();
+        IDEMIP_DISPATCH_IO(work)->bind_args.output = output_mem;
+        Dispatch.bind(work);
+    }
+#else
+    (void)with_output;
+#endif
 
     size_t at = 0u;
     uint32_t step = 0u;
@@ -887,6 +1074,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 #if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS
         fuzz_udp_options(1000u + (step * 250u));
 #endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
+        if (with_output)
+        {
+            fuzz_output(1000u + (step * 250u));
+        }
+#endif
         if (fuzz_verbose)
         {
             (void)fprintf(stdout, "   frame %u  len=%u  status=%d  act=0x%03X  drop=%d\n", (unsigned)step,
@@ -894,6 +1087,14 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         }
         step++;
     }
+}
+
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
+{
+    fuzz_input(data, size, EMBED_FALSE);
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
+    fuzz_input(data, size, EMBED_TRUE);
+#endif
     return 0;
 }
 

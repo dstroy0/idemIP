@@ -1,0 +1,1818 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+//
+// The send path of IPv4, from a payload to the frames of the ring. Two interfaces have a ring each, and the engine of
+// each ring keeps a copy of every frame that it gets.
+
+#include "src/arp/arp.h"
+#include "src/arp/arp_table.h"
+#include "src/core/dispatch.h"
+#include "src/core/output.h"
+#include "src/core/stats.h"
+#include "src/core/tick.h"
+#include "src/ethernet/ethernet.h"
+#include "src/ethernet/vlan.h"
+#include "src/icmp/icmp.h"
+#include "src/icmp/icmp_in.h"
+#include "src/icmp/icmp_probe.h"
+#include "src/ip/ip4_addr.h"
+#include "src/ip/ip4_ident.h"
+#include "src/ip/ip4_route.h"
+#include "src/ip/ipv4.h"
+#include "src/netif/dma.h"
+#include "src/netif/loopif.h"
+#include "src/netif/netif.h"
+#include "src/raw/raw_pcb.h"
+
+#include "src/arp/arp_defines.h"
+#include "src/ethernet/ethernet_defines.h"
+#include "src/ethernet/vlan_defines.h"
+#include "src/ip/ipv4_defines.h"
+#include "support/borrows.h"
+#include "support/fill_bytes.h"
+#include <unity.h>
+
+#define CANARY 0x5Au
+#define WORK_BYTES ((size_t)(IDEMIP_OUTPUT_BORROW + 16))
+static uint8_t *work;
+#define STATS_BYTES ((size_t)(IDEMIP_STATS_BORROW))
+static uint8_t *stats_mem;
+#define NETIF_BYTES ((size_t)(IDEMIP_NETIF_BORROW))
+static uint8_t *netif_mem;
+#define LOOPIF_BYTES ((size_t)(IDEMIP_LOOPIF_BORROW))
+static uint8_t *loopif_mem;
+#define VLAN_BYTES ((size_t)(IDEMIP_VLAN_BORROW))
+static uint8_t *vlan_mem;
+#define ARP_BYTES ((size_t)(IDEMIP_ARP_BORROW))
+static uint8_t *arp_mem;
+#define IP4_ADDR_BYTES ((size_t)(IDEMIP_IP4_ADDR_BORROW))
+static uint8_t *ip4_addr_mem;
+#define ROUTE_BYTES ((size_t)(IDEMIP_IP4_ROUTE_BORROW))
+static uint8_t *route_mem;
+#if IDEMIP_ENABLE_IP4_IDENT
+#define IDENT_BYTES ((size_t)(IDEMIP_IP4_IDENT_BORROW))
+static uint8_t *ident_mem;
+#endif
+#define DMA_BYTES ((size_t)(IDEMIP_DMA_BORROW))
+static uint8_t *dma_mem[2];
+#define DISPATCH_BYTES ((size_t)(IDEMIP_DISPATCH_BORROW))
+static uint8_t *dispatch_mem;
+#define TICK_BYTES ((size_t)(IDEMIP_TICK_BORROW))
+static uint8_t *tick_mem;
+#define ICMP_IN_BYTES ((size_t)(IDEMIP_ICMP_IN_BORROW))
+static uint8_t *icmp_in_mem;
+#define RAW_BYTES ((size_t)(IDEMIP_RAW_PCB_BORROW))
+static uint8_t *raw_mem;
+#if IDEMIP_ENABLE_ICMP_PROBE
+#define PROBE_BYTES ((size_t)(IDEMIP_ICMP_PROBE_BORROW))
+static uint8_t *probe_mem;
+#endif
+#define PHY_BYTES ((size_t)(IDEMIP_PHY_BORROW))
+static uint8_t *phy_mem;
+
+ParsMemoriaeInternae(rx_bufs, IDEMIP_RX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
+ParsMemoriaeInternae(tx0_bufs, IDEMIP_TX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
+ParsMemoriaeInternae(tx1_bufs, IDEMIP_TX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
+
+// RFC 5737 has the three networks for documentation.
+#define IP0 0xC0000201u
+#define PEER0 0xC0000209u
+#define PEER1 0xC000020Au
+#define PEER2 0xC000020Bu
+#define GW0 0xC00002FEu
+#define IP1 0xC6336401u
+#define PEER_IF1 0xC6336409u
+#define FAR 0xCB007105u
+#define MASK 0xFFFFFF00u
+#define NOW 5000u
+
+static const uint8_t g_mac[2][IDEMIP_MAC_LEN] = {{0x02, 0, 0, 0, 0, 0x01}, {0x02, 0, 0, 0, 0, 0x02}};
+static const uint8_t g_peer_mac[IDEMIP_MAC_LEN] = {0x02, 0, 0, 0, 0, 0x09};
+static const uint8_t g_gw_mac[IDEMIP_MAC_LEN] = {0x02, 0, 0, 0, 0, 0xFE};
+static const uint8_t g_bcast[IDEMIP_MAC_LEN] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+static uint8_t g_payload[IDEMIP_OUTPUT_BYTES];
+
+// --- the two engines ---------------------------------------------------------
+
+#define LOG_FRAMES 24u
+static uint8_t g_log[LOG_FRAMES][IDEMIP_ETH_FRAME_MAX];
+static size_t g_log_len[LOG_FRAMES];
+static uint8_t g_log_if[LOG_FRAMES];
+static unsigned g_logged;
+static unsigned g_room[2];
+static unsigned g_late_room; // buffers that the first engine has free right after it refused a claim
+static unsigned g_claims[2];
+static uint8_t *g_claimed[2];
+static embed_bool g_refuse_commit;
+
+static uint8_t *tx_base(unsigned port)
+{
+    return (port == 0u) ? mmgr_pars_storage_tx0_bufs : mmgr_pars_storage_tx1_bufs;
+}
+
+static uint8_t *port_claim(unsigned port, size_t len)
+{
+    if (len > IDEMIP_DMA_BUF_STRIDE || g_room[port] == 0u)
+    {
+        g_room[port] = g_late_room;
+        g_late_room = 0u;
+        return NULL;
+    }
+    g_room[port]--;
+    g_claimed[port] = tx_base(port) + ((size_t)(g_claims[port] & (IDEMIP_TX_DESCRIPTORS - 1u)) * IDEMIP_DMA_BUF_STRIDE);
+    g_claims[port]++;
+    return g_claimed[port];
+}
+
+static embed_bool port_commit(unsigned port, size_t len)
+{
+    if (g_refuse_commit)
+    {
+        return EMBED_FALSE;
+    }
+    TEST_ASSERT_LESS_THAN_UINT_MESSAGE(LOG_FRAMES, g_logged, "the log of the engine is full");
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_log[g_logged], .src = g_claimed[port], .bytes = len);
+    g_log_len[g_logged] = len;
+    g_log_if[g_logged] = (uint8_t)port;
+    g_logged++;
+    return EMBED_TRUE;
+}
+
+static uint8_t *tx_claim0(size_t len)
+{
+    return port_claim(0u, len);
+}
+static uint8_t *tx_claim1(size_t len)
+{
+    return port_claim(1u, len);
+}
+static embed_bool tx_commit0(size_t len)
+{
+    return port_commit(0u, len);
+}
+static embed_bool tx_commit1(size_t len)
+{
+    return port_commit(1u, len);
+}
+static IdemIpPhyLink fake_link(void)
+{
+    const IdemIpPhyLink link = {IDEMIP_PHY_SPEED_100, 1u, 1u};
+    return link;
+}
+static const uint8_t *fake_mac(void)
+{
+    return g_mac[0];
+}
+static size_t g_rx_len;
+static size_t no_rx_claim(const uint8_t **frame)
+{
+    (void)frame;
+    return 0u;
+}
+static size_t fake_rx_claim(const uint8_t **frame)
+{
+    const size_t len = g_rx_len;
+    *frame = mmgr_pars_storage_rx_bufs;
+    g_rx_len = 0u;
+    return len;
+}
+static void fake_rx_open(void)
+{
+    // One frame at most is here, so a pass needs no bound.
+}
+static void fake_rx_release(const uint8_t *frame)
+{
+    (void)frame;
+}
+static void fake_cache(const void *at, size_t len)
+{
+    (void)at;
+    (void)len;
+}
+static embed_bool fake_mdio_read(uint8_t addr, uint8_t reg, uint16_t *out)
+{
+    (void)addr;
+    (void)reg;
+    *out = 0u;
+    return EMBED_TRUE;
+}
+static embed_bool fake_mdio_write(uint8_t addr, uint8_t reg, uint16_t val)
+{
+    (void)addr;
+    (void)reg;
+    (void)val;
+    return EMBED_TRUE;
+}
+
+#define DRIVER(rx_, claim_, commit_)                                                                                   \
+    {                                                                                                                  \
+        .link = fake_link,                                                                                             \
+        .mac = fake_mac,                                                                                               \
+        .rx_claim = (rx_),                                                                                             \
+        .rx_open = fake_rx_open,                                                                                       \
+        .rx_release = fake_rx_release,                                                                                 \
+        .tx_claim = (claim_),                                                                                          \
+        .tx_commit = (commit_),                                                                                        \
+        .cache_invalidate = fake_cache,                                                                                \
+        .cache_clean = fake_cache,                                                                                     \
+        .mdio_read = fake_mdio_read,                                                                                   \
+        .mdio_write = fake_mdio_write,                                                                                 \
+    }
+static const IdemIpPhyDriver g_drv[2] = {DRIVER(fake_rx_claim, tx_claim0, tx_commit0),
+                                         DRIVER(no_rx_claim, tx_claim1, tx_commit1)};
+
+// --- the host ----------------------------------------------------------------
+
+static OutputIo *io(void)
+{
+    return IDEMIP_OUTPUT_IO(work);
+}
+
+static uint32_t ctr(IdemIpStatsCounter id)
+{
+    IDEMIP_STATS_IO(stats_mem)->ctr_args.id = id;
+    Stats.read(stats_mem);
+    return IDEMIP_STATS_IO(stats_mem)->value;
+}
+
+static uint32_t if_ctr(uint8_t netif, IdemIpStatsIfCounter id)
+{
+    IDEMIP_STATS_IO(stats_mem)->if_args.netif = netif;
+    IDEMIP_STATS_IO(stats_mem)->if_args.id = id;
+    Stats.if_read(stats_mem);
+    return IDEMIP_STATS_IO(stats_mem)->value;
+}
+
+static void set_flags(uint8_t index, uint16_t set, uint16_t clear)
+{
+    IDEMIP_NETIF_IO(netif_mem)->if_args.index = index;
+    IDEMIP_NETIF_IO(netif_mem)->if_args.set = set;
+    IDEMIP_NETIF_IO(netif_mem)->if_args.clear = clear;
+    Netif.set_flags(netif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
+}
+
+static void set_addr(uint8_t index, uint32_t addr, uint32_t mask, uint32_t gw)
+{
+    IDEMIP_NETIF_IO(netif_mem)->addr4_args = (NetifAddr4Args){.addr = addr, .mask = mask, .gw = gw, .index = index};
+    Netif.set_addr4(netif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
+}
+
+// The interface with its MTU, its flags and its address. The MTU of IPv4 is the one that the interface was bound with.
+static void set_mtu(uint8_t index, uint16_t mtu)
+{
+    IDEMIP_NETIF_IO(netif_mem)->bind_args =
+        (NetifBindArgs){.phy = phy_mem, .hwaddr = g_mac[index], .mtu = mtu, .index = index};
+    Netif.bind(netif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
+    set_flags(index, (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP), 0u);
+    set_addr(index, (index == 0u) ? IP0 : IP1, MASK, (index == 0u) ? GW0 : 0u);
+}
+
+static void learn(uint32_t ip, const uint8_t *mac, uint8_t netif)
+{
+    IDEMIP_ARP_IO(arp_mem)->now_ms = NOW;
+    IDEMIP_ARP_IO(arp_mem)->add_args =
+        (ArpAddArgs){.spa = ip, .sha = mac, .pro = (uint16_t)IDEMIP_ARP_PRO_IPV4, .netif = netif};
+    ArpTable.add(arp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ARP_IO(arp_mem)->status);
+}
+
+static void route_add(uint32_t dst, uint32_t mask, uint32_t gw, uint8_t netif)
+{
+    IDEMIP_IP4_ROUTE_IO(route_mem)->add_args = (Ip4RouteAddArgs){
+        .dst = dst, .mask = mask, .gw = gw, .netif = netif, .flags = (uint8_t)IDEMIP_IP4_ROUTE_F_GATEWAY};
+    Ip4Route.add(route_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(route_mem)->status);
+}
+
+static void bind_if(uint8_t index, uint8_t *dma, uint16_t vid, embed_bool tagged)
+{
+    io()->if_args = (OutputIfArgs){.dma = dma, .vid = vid, .tagged = tagged, .index = index};
+    Output.if_bind(work);
+}
+
+static void bind_units(void)
+{
+    io()->bind_args = (OutputBindArgs){.stats = stats_mem,
+                                       .netif = netif_mem,
+                                       .loopif = loopif_mem,
+                                       .vlan = vlan_mem,
+                                       .arp = arp_mem,
+                                       .ip4_addr = ip4_addr_mem,
+                                       .ip4_route = route_mem};
+#if IDEMIP_ENABLE_IP4_IDENT
+    io()->bind_args.ip4_ident = ident_mem;
+#endif
+}
+
+void setUp(void)
+{
+    idemip_test_borrow(&work, WORK_BYTES, idemip_owner_output);
+    idemip_test_borrow(&stats_mem, STATS_BYTES, idemip_owner_stats);
+    idemip_test_borrow(&netif_mem, NETIF_BYTES, idemip_owner_netif);
+    idemip_test_borrow(&loopif_mem, LOOPIF_BYTES, idemip_owner_loopif);
+    idemip_test_borrow(&vlan_mem, VLAN_BYTES, idemip_owner_vlan);
+    idemip_test_borrow(&arp_mem, ARP_BYTES, idemip_owner_arp);
+    idemip_test_borrow(&ip4_addr_mem, IP4_ADDR_BYTES, idemip_owner_ip4_addr);
+    idemip_test_borrow(&route_mem, ROUTE_BYTES, idemip_owner_ip4_route);
+    idemip_test_borrow(&dma_mem[0], DMA_BYTES, idemip_owner_dma);
+    idemip_test_borrow(&dma_mem[1], DMA_BYTES, idemip_owner_dma);
+    idemip_test_borrow(&phy_mem, PHY_BYTES, idemip_owner_phy);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = CANARY, .bytes = WORK_BYTES);
+    g_logged = 0u;
+    g_rx_len = 0u;
+    g_late_room = 0u;
+    g_refuse_commit = EMBED_FALSE;
+    for (size_t i = 0u; i < sizeof g_payload; i++)
+    {
+        g_payload[i] = (uint8_t)((i * 7u) + (i >> 8));
+    }
+    Stats.clear(stats_mem);
+    Vlan.clear(vlan_mem);
+    ArpTable.clear(arp_mem);
+    Ip4Addr.clear(ip4_addr_mem);
+    Ip4Route.clear(route_mem);
+#if IDEMIP_ENABLE_IP4_IDENT
+    static const uint8_t key[64] = {1u, 2u, 3u};
+    idemip_test_borrow(&ident_mem, IDENT_BYTES, idemip_owner_ip4_ident);
+    IDEMIP_IP4_IDENT_IO(ident_mem)->key = key;
+    IDEMIP_IP4_IDENT_IO(ident_mem)->start = 0u;
+    IDEMIP_IP4_IDENT_IO(ident_mem)->now_ms = NOW;
+    Ip4Ident.clear(ident_mem);
+#endif
+    Loopif.clear(loopif_mem);
+#if IDEMIP_ENABLE_IPV6
+    static const uint8_t loop6[IDEMIP_IP6_ADDR_LEN] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1u};
+    IDEMIP_LOOPIF_IO(loopif_mem)->bind_args.addr6 = loop6;
+#endif
+    IDEMIP_LOOPIF_IO(loopif_mem)->bind_args.addr4 = 0x7F000001u;
+    IDEMIP_LOOPIF_IO(loopif_mem)->bind_args.mtu = 1500u;
+    IDEMIP_LOOPIF_IO(loopif_mem)->bind_args.index = 0u;
+    Loopif.bind(loopif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(loopif_mem)->status);
+
+    Netif.clear(netif_mem);
+    Output.clear(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    bind_units();
+    Output.bind(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    for (uint8_t i = 0u; i < 2u; i++)
+    {
+        g_room[i] = 100u;
+        g_claims[i] = 0u;
+        Dma.clear(dma_mem[i]);
+        IDEMIP_DMA_IO(dma_mem[i])->bind_args.drv = &g_drv[i];
+        IDEMIP_DMA_IO(dma_mem[i])->bind_args.rx_base = mmgr_pars_storage_rx_bufs;
+        IDEMIP_DMA_IO(dma_mem[i])->bind_args.tx_base = tx_base(i);
+        Dma.bind(dma_mem[i]);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(dma_mem[i])->status);
+        set_mtu(i, 1500u);
+        bind_if(i, dma_mem[i], 0u, EMBED_FALSE);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    }
+    io()->now_ms = NOW;
+}
+
+void tearDown(void)
+{
+    for (size_t i = IDEMIP_OUTPUT_BORROW; i < WORK_BYTES; i++)
+    {
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(CANARY, work[i], "a write landed past IDEMIP_OUTPUT_BORROW");
+    }
+}
+
+static IdemIpStatus send_args(const OutputSend4Args *args)
+{
+    io()->send4_args = *args;
+    Output.send4(work);
+    return io()->status;
+}
+
+static IdemIpStatus send_to(uint32_t dst, uint16_t len)
+{
+    const OutputSend4Args args = {
+        .payload = g_payload, .payload_len = len, .dst = dst, .proto = 253u, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    return send_args(&args);
+}
+
+static unsigned run_ticks(uint32_t now_ms)
+{
+    io()->now_ms = now_ms;
+    for (unsigned turns = 0u; turns < 64u; turns++)
+    {
+        Output.tick(work);
+        if (io()->status != IDEMIP_OK)
+        {
+            TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
+            return turns;
+        }
+    }
+    TEST_FAIL_MESSAGE("the tick did not end");
+    return 0u;
+}
+
+static const uint8_t *sent_ip(unsigned index)
+{
+    TEST_ASSERT_LESS_THAN_UINT(g_logged, index);
+    return g_log[index] + IDEMIP_ETH_HDR_LEN;
+}
+
+// One whole datagram in frame @p index: the addresses, a header that verifies, and the payload.
+static void expect_frame(unsigned index, uint8_t netif, const uint8_t *mac, uint32_t src, uint32_t dst, uint16_t len)
+{
+    const uint8_t *const ip = sent_ip(index);
+    TEST_ASSERT_EQUAL_UINT8(netif, g_log_if[index]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(mac, g_log[index], IDEMIP_MAC_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[netif], g_log[index] + IDEMIP_MAC_LEN, IDEMIP_MAC_LEN);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_ETHERTYPE_IPV4, idemip_eth_type(g_log[index]));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(ip, g_log_len[index] - IDEMIP_ETH_HDR_LEN));
+    TEST_ASSERT_EQUAL_HEX32(src, idemip_ip4_src(ip));
+    TEST_ASSERT_EQUAL_HEX32(dst, idemip_ip4_dst(ip));
+    TEST_ASSERT_EQUAL_UINT16(idemip_ip4_hdr_len(ip) + len, idemip_ip4_total_len(ip));
+    if (len != 0u)
+    {
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_payload, ip + idemip_ip4_hdr_len(ip), len);
+    }
+}
+
+// --- the usual send ----------------------------------------------------------
+
+// RFC 1122 sec 3.3.1.1 (b) sends straight to a host of a connected network, on the interface of that network and from
+// its address. RFC 894 has the shortest frame at 46 octets of data, with zeros behind the datagram.
+void test_a_datagram_to_a_neighbor_goes_out_at_once(void)
+{
+    learn(PEER0, g_peer_mac, 0u);
+    learn(PEER_IF1, g_peer_mac, 1u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 10u));
+    TEST_ASSERT_EQUAL_UINT16(1u, io()->frames);
+    TEST_ASSERT_EQUAL_HEX32(IP0, io()->src);
+    TEST_ASSERT_EQUAL_HEX32(PEER0, io()->next_hop);
+    TEST_ASSERT_EQUAL_UINT8(0u, io()->netif);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER_IF1, 100u));
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    expect_frame(0u, 0u, g_peer_mac, IP0, PEER0, 10u);
+    expect_frame(1u, 1u, g_peer_mac, IP1, PEER_IF1, 100u);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP_DEFAULT_TTL, idemip_ip4_ttl(sent_ip(0u)));
+    TEST_ASSERT_EQUAL_UINT8(253u, idemip_ip4_proto(sent_ip(0u)));
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_ETH_HDR_LEN + 46u, g_log_len[0]);
+    for (size_t i = 30u; i < 46u; i++)
+    {
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, sent_ip(0u)[i], "RFC 894 pads with octets of zero");
+    }
+    TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_IP4_OUT_REQUESTS));
+    TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_IP4_OUT_TRANSMITS));
+    TEST_ASSERT_EQUAL_UINT32(150u, ctr(IDEMIP_STAT_IP4_OUT_OCTETS));
+    TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(1u, IDEMIP_STAT_IF_OUT_UCAST_PKTS));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ETH_HDR_LEN + 120u + IDEMIP_ETH_FCS_LEN, if_ctr(1u, IDEMIP_STAT_IF_OUT_OCTETS));
+    TEST_ASSERT_EQUAL_UINT(0u, run_ticks(NOW));
+}
+
+// The fields that the caller has a choice of are the ones in the header.
+void test_the_header_has_what_the_caller_asked_for(void)
+{
+    static const uint8_t alert[4] = {IDEMIP_IP4_OPT_RA, 4u, 0u, 0u};
+    learn(PEER0, g_peer_mac, 0u);
+    const OutputSend4Args args = {.payload = g_payload,
+                                  .options = alert,
+                                  .dst = PEER0,
+                                  .src = IP0,
+                                  .payload_len = 24u,
+                                  .options_len = 4u,
+                                  .proto = 2u,
+                                  .tos = 0xC0u,
+                                  .ttl = 7u,
+                                  .netif = 0u,
+                                  .df = EMBED_TRUE};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    expect_frame(0u, 0u, g_peer_mac, IP0, PEER0, 24u);
+    const uint8_t *const ip = sent_ip(0u);
+    TEST_ASSERT_EQUAL_UINT8(24u, idemip_ip4_hdr_len(ip));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(alert, ip + IDEMIP_IPV4_HDR_LEN, 4u);
+    TEST_ASSERT_EQUAL_HEX8(0xC0u, idemip_ip4_tos(ip));
+    TEST_ASSERT_EQUAL_UINT8(7u, idemip_ip4_ttl(ip));
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_IP4_FLAG_DF, idemip_rd16(ip + IDEMIP_IP4_OFF_FLAGS_FRAG));
+}
+
+// RFC 6864 sec 4.3: no two datagrams that can be fragmented have one Identification. sec 4.1 frees one with DF from it.
+void test_each_datagram_that_can_be_fragmented_has_its_own_identification(void)
+{
+    learn(PEER0, g_peer_mac, 0u);
+    for (unsigned i = 0u; i < 8u; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 8u));
+        for (unsigned before = 0u; before < i; before++)
+        {
+            TEST_ASSERT_NOT_EQUAL_UINT16(idemip_ip4_id(sent_ip(before)), idemip_ip4_id(sent_ip(i)));
+        }
+    }
+}
+
+// RFC 6864 sec 5.2 has the source limit its rate. The datagram is then the caller's still, and nothing counts it.
+void test_a_datagram_with_no_identification_left_is_busy(void)
+{
+#if IDEMIP_ENABLE_IP4_IDENT
+    learn(PEER0, g_peer_mac, 0u);
+    IDEMIP_IP4_IDENT_IO(ident_mem)->now_ms = NOW;
+    for (uint32_t i = 0u; i < 65536u; i++)
+    {
+        Ip4Ident.take(ident_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_IDENT_IO(ident_mem)->status);
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, send_to(PEER0, 8u));
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP4_OUT_REQUESTS));
+    const OutputSend4Args atomic = {
+        .payload = g_payload, .payload_len = 8u, .dst = PEER0, .netif = IDEMIP_OUTPUT_NETIF_ANY, .df = EMBED_TRUE};
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, send_args(&atomic), "sec 4.1 has no limit for an atomic datagram");
+    io()->now_ms = NOW + IDEMIP_IP4_IDENT_MDL_MS;
+    learn(PEER0, g_peer_mac, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 8u));
+#endif
+}
+
+// --- the hardware address ----------------------------------------------------
+
+// RFC 1122 sec 2.3.2.2: the datagram waits for the answer, and goes out with no step of its transport.
+void test_a_datagram_waits_for_the_hardware_address(void)
+{
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 60u));
+    TEST_ASSERT_EQUAL_UINT16(0u, io()->frames);
+    TEST_ASSERT_EQUAL_UINT(0u, run_ticks(NOW + 10u));
+    IDEMIP_ARP_IO(arp_mem)->now_ms = NOW;
+    ArpTable.tick(arp_mem);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_ARP_IO(arp_mem)->status, "a REQUEST is due");
+    TEST_ASSERT_EQUAL_HEX32(PEER0, IDEMIP_ARP_IO(arp_mem)->ip);
+    learn(PEER0, g_peer_mac, 0u);
+    TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW + 20u));
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    expect_frame(0u, 0u, g_peer_mac, IP0, PEER0, 60u);
+}
+
+// sec 2.3.2.2 has the latest datagram saved for each address. The one before it is a discard, by RFC 4293 sec 5.
+void test_the_latest_datagram_is_the_one_that_waits(void)
+{
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 60u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 80u));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+    learn(PEER0, g_peer_mac, 0u);
+    TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW));
+    expect_frame(0u, 0u, g_peer_mac, IP0, PEER0, 80u);
+}
+
+// The answer came in, and no tick ran before the next send. The first datagram waits for nothing now, so it is not one
+// to replace.
+void test_a_datagram_with_an_answer_is_not_replaced(void)
+{
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 60u));
+    learn(PEER0, g_peer_mac, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 80u));
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    expect_frame(0u, 0u, g_peer_mac, IP0, PEER0, 60u);
+    expect_frame(1u, 0u, g_peer_mac, IP0, PEER0, 80u);
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+}
+
+// A host that does not answer holds no row against the others: with each row in use, the oldest one that waits gives
+// way.
+void test_a_host_that_does_not_answer_blocks_no_other(void)
+{
+    for (uint32_t i = 0u; i <= IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        io()->now_ms = NOW + i;
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER1 + i, (uint16_t)(50u + i)));
+    }
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+    learn(PEER1, g_peer_mac, 0u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, run_ticks(NOW + 10u), "the first one gave way");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER1 + IDEMIP_OUTPUT_DATAGRAMS + 1u, 90u));
+    learn(PEER1 + 1u, g_peer_mac, 0u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, run_ticks(NOW + 10u), "the second one gave way after it");
+    learn(PEER1 + IDEMIP_OUTPUT_DATAGRAMS, g_peer_mac, 0u);
+    TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW + 10u));
+    expect_frame(0u, 0u, g_peer_mac, IP0, PEER1 + IDEMIP_OUTPUT_DATAGRAMS, (uint16_t)(50u + IDEMIP_OUTPUT_DATAGRAMS));
+}
+
+// RFC 3927 sec 3.2: one link-local address on two links is two hosts, so a datagram for each one waits by itself.
+void test_one_address_on_two_links_is_two_datagrams(void)
+{
+    static const uint32_t both = 0xA9FE0909u;
+    OutputSend4Args args = {.payload = g_payload, .payload_len = 40u, .dst = both, .netif = 0u};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    args.netif = 1u;
+    args.payload_len = 50u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    TEST_ASSERT_EQUAL_UINT32((IDEMIP_OUTPUT_DATAGRAMS > 1u) ? 0u : 1u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+    learn(both, g_peer_mac, 1u);
+    TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW));
+    expect_frame(0u, 1u, g_peer_mac, IP1, both, 50u);
+}
+
+// An interface that goes down ends the datagram that waits on it, and one that nobody bound has no part in a path.
+void test_an_interface_that_goes_down_ends_its_datagram(void)
+{
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 60u));
+    set_flags(0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LINK_UP);
+    TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+    set_flags(0u, (uint16_t)IDEMIP_NETIF_FLAG_LINK_UP, 0u);
+    IDEMIP_NETIF_IO(netif_mem)->if_args.index = 1u;
+    Netif.unbind(netif_mem);
+    learn(PEER0, g_peer_mac, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 60u));
+    expect_frame(0u, 0u, g_peer_mac, IP0, PEER0, 60u);
+}
+
+// A row waits no longer than ARP asks. The datagram is then a discard, and the row is free.
+void test_a_datagram_with_no_answer_is_discarded(void)
+{
+    const uint32_t longest = (uint32_t)IDEMIP_ARP_MAXPENDING_S * 1000u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 60u));
+    TEST_ASSERT_EQUAL_UINT(0u, run_ticks(NOW + longest - 1u));
+    TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW + longest));
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+    learn(PEER0, g_peer_mac, 0u);
+    TEST_ASSERT_EQUAL_UINT(0u, run_ticks(NOW + longest));
+}
+
+// --- the next hop ------------------------------------------------------------
+
+// RFC 1122 sec 3.3.1.1 (c): the frame goes to the gateway, and the datagram to its destination. A row of the table
+// comes before the gateway of an interface.
+void test_a_far_destination_goes_through_a_gateway(void)
+{
+    learn(GW0, g_gw_mac, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
+    TEST_ASSERT_EQUAL_HEX32(GW0, io()->next_hop);
+    expect_frame(0u, 0u, g_gw_mac, IP0, FAR, 40u);
+    learn(PEER_IF1, g_peer_mac, 1u);
+    route_add(FAR & MASK, MASK, PEER_IF1, 1u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
+    expect_frame(1u, 1u, g_peer_mac, IP1, FAR, 40u);
+    // An interface that the caller names has its own gateway.
+    const OutputSend4Args args = {.payload = g_payload, .payload_len = 40u, .dst = FAR, .netif = 0u};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    expect_frame(2u, 0u, g_gw_mac, IP0, FAR, 40u);
+    const OutputSend4Args same = {.payload = g_payload, .payload_len = 40u, .dst = FAR, .netif = 1u};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&same));
+    expect_frame(3u, 1u, g_peer_mac, IP1, FAR, 40u);
+    bind_units();
+    io()->bind_args.ip4_route = NULL;
+    Output.bind(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, send_to(FAR, 40u), "a host with no table has the gateway still");
+    expect_frame(4u, 0u, g_gw_mac, IP0, FAR, 40u);
+}
+
+// ipSystemStatsOutNoRoutes. An interface that is down reaches nothing.
+void test_a_destination_with_no_route_is_refused(void)
+{
+    set_addr(0u, IP0, MASK, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_to(FAR, 40u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_NO_ROUTE, io()->error);
+    set_addr(0u, IP0, MASK, GW0);
+    set_flags(0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LINK_UP);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_to(FAR, 40u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_to(PEER0, 40u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_NO_ROUTE, io()->error);
+    route_add(FAR & MASK, MASK, GW0, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, send_to(FAR, 40u), "the interface of the route is down");
+    const OutputSend4Args args = {.payload = g_payload, .payload_len = 40u, .dst = PEER_IF1, .netif = 0u};
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, send_args(&args), "the caller named the one that is down");
+    TEST_ASSERT_EQUAL_UINT32(5u, ctr(IDEMIP_STAT_IP4_OUT_NO_ROUTES));
+    TEST_ASSERT_EQUAL_UINT32(5u, ctr(IDEMIP_STAT_IP4_OUT_REQUESTS));
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+}
+
+// RFC 3927 sec 2.6.2: a link-local destination, or a link-local source, never goes to a router. The sender asks for the
+// destination itself.
+void test_a_link_local_datagram_goes_to_no_router(void)
+{
+    static const uint32_t far_ll = 0xA9FE0909u;
+    learn(far_ll, g_peer_mac, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(far_ll, 40u));
+    expect_frame(0u, 0u, g_peer_mac, IP0, far_ll, 40u);
+    set_addr(0u, 0xA9FE0101u, 0xFFFF0000u, GW0);
+    learn(FAR, g_peer_mac, 0u);
+    learn(GW0, g_gw_mac, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
+    TEST_ASSERT_EQUAL_HEX32(FAR, io()->next_hop);
+    expect_frame(1u, 0u, g_peer_mac, 0xA9FE0101u, FAR, 40u);
+    set_addr(0u, 0xA9FE0101u, 0xFFFF0000u, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, send_to(FAR, 40u), "a host with no gateway asks the link");
+    expect_frame(2u, 0u, g_peer_mac, 0xA9FE0101u, FAR, 40u);
+    set_addr(0u, IP0, MASK, GW0);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(0xA9FEFFFFu, 40u));
+    expect_frame(3u, 0u, g_bcast, IP0, 0xA9FEFFFFu, 40u);
+}
+
+// Two interfaces on one network, or one on a part of the network of the other: the longest mask is the nearest, and the
+// interface that has the source decides between two that are equal.
+void test_the_nearest_interface_has_the_datagram(void)
+{
+    learn(PEER0, g_peer_mac, 0u);
+    learn(PEER0, g_peer_mac, 1u);
+    set_addr(1u, 0xC0000205u, 0xFFFFFFF0u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 40u));
+    expect_frame(0u, 1u, g_peer_mac, 0xC0000205u, PEER0, 40u);
+    set_addr(1u, 0xC0000205u, 0xFFFF0000u, 0u);
+    io()->path4_args = (OutputPath4Args){.dst = PEER0, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    Output.path4(work);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, io()->netif, "a shorter mask is not nearer");
+    set_addr(1u, 0xC0000205u, MASK, GW0);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 40u));
+    expect_frame(1u, 0u, g_peer_mac, IP0, PEER0, 40u);
+    OutputSend4Args args = {
+        .payload = g_payload, .payload_len = 40u, .dst = PEER0, .src = 0xC0000205u, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    expect_frame(2u, 1u, g_peer_mac, 0xC0000205u, PEER0, 40u);
+    // sec 3.3.4.3: the same for two interfaces that each have a gateway.
+    learn(GW0, g_gw_mac, 0u);
+    learn(GW0, g_gw_mac, 1u);
+    args.dst = FAR;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    expect_frame(3u, 1u, g_gw_mac, 0xC0000205u, FAR, 40u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
+    expect_frame(4u, 0u, g_gw_mac, IP0, FAR, 40u);
+}
+
+// RFC 1122 sec 3.3.1.1: a limited broadcast or a group goes to the link layer of an interface. RFC 1112 sec 6.1 has the
+// default Time to Live of a group at 1, and sec 6.4 the map of its address. sec 3.2.1.3 (e) has the directed broadcast.
+void test_a_broadcast_and_a_group_need_no_resolution(void)
+{
+    static const uint8_t group_mac[IDEMIP_MAC_LEN] = {0x01, 0x00, 0x5E, 0x01, 0x02, 0x03};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(0xFFFFFFFFu, 40u));
+    expect_frame(0u, 0u, g_bcast, IP0, 0xFFFFFFFFu, 40u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(0xC00002FFu, 40u));
+    expect_frame(1u, 0u, g_bcast, IP0, 0xC00002FFu, 40u);
+    const OutputSend4Args group = {.payload = g_payload, .payload_len = 40u, .dst = 0xE0010203u, .netif = 1u};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&group));
+    expect_frame(2u, 1u, group_mac, IP1, 0xE0010203u, 40u);
+    TEST_ASSERT_EQUAL_UINT8(1u, idemip_ip4_ttl(sent_ip(2u)));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP_DEFAULT_TTL, idemip_ip4_ttl(sent_ip(0u)));
+    const OutputSend4Args by_source = {
+        .payload = g_payload, .payload_len = 40u, .dst = 0xE0010203u, .src = IP1, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&by_source));
+    expect_frame(3u, 1u, group_mac, IP1, 0xE0010203u, 40u);
+    TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_IP4_OUT_BCAST_PKTS));
+    TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_IP4_OUT_MCAST_PKTS));
+    TEST_ASSERT_EQUAL_UINT32(120u, ctr(IDEMIP_STAT_IP4_OUT_MCAST_OCTETS));
+    TEST_ASSERT_EQUAL_UINT32(2u, if_ctr(0u, IDEMIP_STAT_IF_OUT_BROADCAST_PKTS));
+    TEST_ASSERT_EQUAL_UINT32(2u, if_ctr(1u, IDEMIP_STAT_IF_OUT_MULTICAST_PKTS));
+}
+
+// RFC 1122 sec 3.2.1.3 (g) and (a): a datagram to an address of this host never gets to a link.
+void test_a_datagram_to_this_host_stays_in_it(void)
+{
+    static const uint32_t own[] = {0x7F000001u, 0x7F010203u, IP0, IP1};
+    LoopifIo *const loop = IDEMIP_LOOPIF_IO(loopif_mem);
+    for (size_t i = 0u; i < sizeof own / sizeof own[0]; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(own[i], 40u));
+        TEST_ASSERT_EQUAL_UINT8(IDEMIP_OUTPUT_NETIF_ANY, io()->netif);
+        Loopif.claim(loopif_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, loop->status);
+        const uint8_t *const ip = loop->frame + IDEMIP_ETH_HDR_LEN;
+        TEST_ASSERT_EQUAL_HEX16(IDEMIP_ETHERTYPE_IPV4, idemip_eth_type(loop->frame));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(ip, loop->len - IDEMIP_ETH_HDR_LEN));
+        TEST_ASSERT_EQUAL_HEX32(own[i], idemip_ip4_dst(ip));
+        TEST_ASSERT_EQUAL_HEX32(own[i], idemip_ip4_src(ip));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_payload, ip + IDEMIP_IPV4_HDR_LEN, 40u);
+        Loopif.release(loopif_mem);
+    }
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    // Each region is full, and the datagram waits for one.
+    for (unsigned i = 0u; i < IDEMIP_LOOPIF_FRAMES; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(IP0, 40u));
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(IP0, 41u));
+    TEST_ASSERT_EQUAL_UINT(0u, run_ticks(NOW));
+    Loopif.claim(loopif_mem);
+    Loopif.release(loopif_mem);
+    TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW));
+    // A datagram between two addresses of this host has both, and a foreign source has no part in it.
+    OutputSend4Args args = {
+        .payload = g_payload, .payload_len = 40u, .dst = IP0, .src = 0x7F000001u, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    Loopif.claim(loopif_mem);
+    Loopif.release(loopif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    args.src = PEER0;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_args(&args));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_SOURCE, io()->error);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(IP0, 40u));
+    Loopif.clear(loopif_mem);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(1u, run_ticks(NOW), "the interface is gone, and the datagram with it");
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+    for (unsigned unbound = 0u; unbound < 2u; unbound++)
+    {
+        Loopif.clear(loopif_mem);
+        IDEMIP_LOOPIF_IO(loopif_mem)->bind_args.mtu = 1500u;
+        Loopif.bind(loopif_mem);
+        for (unsigned i = 0u; i <= IDEMIP_LOOPIF_FRAMES; i++)
+        {
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(IP0, 40u));
+        }
+        bind_units();
+        io()->bind_args.loopif = NULL;
+        Output.bind(work);
+        TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW));
+        bind_units();
+        Output.bind(work);
+    }
+    TEST_ASSERT_EQUAL_UINT32(3u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+    io()->bind_args.loopif = NULL;
+    Output.bind(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_to(IP0, 40u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_NO_ROUTE, io()->error);
+}
+
+// The loopback interface has an MTU of its own. A transport that asks for the path gets that one, and a longer datagram
+// is refused before it is lost. An interface that nobody bound has no route.
+void test_the_path_to_this_host_has_the_mtu_of_its_interface(void)
+{
+    IDEMIP_LOOPIF_IO(loopif_mem)->bind_args.mtu = 600u;
+    Loopif.bind(loopif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(loopif_mem)->status);
+    io()->path4_args = (OutputPath4Args){.dst = IP0, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    Output.path4(work);
+    TEST_ASSERT_EQUAL_UINT16(600u, io()->mtu);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(IP0, 580u));
+    Loopif.claim(loopif_mem);
+    TEST_ASSERT_EQUAL_size_t(IDEMIP_ETH_HDR_LEN + 600u, IDEMIP_LOOPIF_IO(loopif_mem)->len);
+    Loopif.release(loopif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_to(IP0, 581u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_TOO_BIG, io()->error);
+    Loopif.clear(loopif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_to(IP0, 40u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_NO_ROUTE, io()->error);
+}
+
+// --- the source address ------------------------------------------------------
+
+// RFC 1122 sec 3.2.1.3: the source "MUST be one of its own IP addresses". sec 3.2.1.3 (a) has { 0, 0 } for a host that
+// learns its address, and only to the limited broadcast.
+void test_the_source_is_an_address_of_this_host(void)
+{
+    learn(PEER0, g_peer_mac, 0u);
+    OutputSend4Args args = {
+        .payload = g_payload, .payload_len = 40u, .dst = PEER0, .src = IP1, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, send_args(&args), "an address of the other interface is its own too");
+    expect_frame(0u, 0u, g_peer_mac, IP1, PEER0, 40u);
+    static const uint32_t foreign[] = {PEER1, 0xFFFFFFFFu, 0xE0000001u, 0x7F000001u};
+    for (size_t i = 0u; i < sizeof foreign / sizeof foreign[0]; i++)
+    {
+        args.src = foreign[i];
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_args(&args));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_SOURCE, io()->error);
+    }
+    set_addr(0u, 0u, 0u, 0u);
+    set_addr(1u, 0u, 0u, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, send_to(0xFFFFFFFFu, 40u), "a DHCP client has no address yet");
+    expect_frame(1u, 0u, g_bcast, 0u, 0xFFFFFFFFu, 40u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_to(0xE0000001u, 40u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_SOURCE, io()->error);
+    // RFC 9776 sec 4.2.14 has the source 0.0.0.0 for a Report of a system that has no address yet.
+    const OutputSend4Args report = {
+        .payload = g_payload, .payload_len = 40u, .dst = 0xE0000016u, .proto = 2u, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    static const uint8_t reports_mac[IDEMIP_MAC_LEN] = {0x01, 0x00, 0x5E, 0x00, 0x00, 0x16};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&report));
+    expect_frame(2u, 0u, reports_mac, 0u, 0xE0000016u, 40u);
+    OutputSend4Args other = report;
+    other.dst = 0xA9FEFFFFu;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, send_args(&other), "a Report goes to a group");
+}
+
+// sec 3.2.1.3 (a), (b) and (f) have forms that are no destination, and RFC 1112 sec 4 has class E for later use.
+void test_an_address_that_is_no_destination_is_refused(void)
+{
+    static const uint32_t none[] = {0u, 0x00000009u, 0xF0000001u};
+    for (size_t i = 0u; i < sizeof none / sizeof none[0]; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_to(none[i], 40u));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_DESTINATION, io()->error);
+    }
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+}
+
+// RFC 1122 sec 3.4 GET_SRCADDR and GET_MAXSIZES: a transport asks before it builds its checksum. The path MTU of RFC
+// 1191 is on the row of the route.
+void test_a_path_has_its_source_and_its_size(void)
+{
+    io()->path4_args = (OutputPath4Args){.dst = FAR, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    Output.path4(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_HEX32(IP0, io()->src);
+    TEST_ASSERT_EQUAL_HEX32(GW0, io()->next_hop);
+    TEST_ASSERT_EQUAL_UINT16(1500u, io()->mtu);
+    route_add(0u, 0u, GW0, 0u);
+    IDEMIP_IP4_ROUTE_IO(route_mem)->now_ms = NOW;
+    IDEMIP_IP4_ROUTE_IO(route_mem)->pmtu_args = (Ip4RoutePmtuArgs){.dst = FAR, .mtu = 1006u};
+    Ip4Route.set_pmtu(route_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(route_mem)->status);
+    Output.path4(work);
+    TEST_ASSERT_EQUAL_UINT16(1006u, io()->mtu);
+    set_mtu(0u, 900u);
+    Output.path4(work);
+    TEST_ASSERT_EQUAL_UINT16(900u, io()->mtu);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_IP4_OUT_REQUESTS), "a question sends nothing");
+}
+
+// --- the fragments -----------------------------------------------------------
+
+// The fragments of the datagram from frame @p first on, put together. Returns how many there were.
+static unsigned expect_fragments(unsigned first, uint16_t mtu, uint16_t len)
+{
+    unsigned index = first;
+    uint16_t at = 0u;
+    const uint16_t ident = idemip_ip4_id(sent_ip(first));
+    embed_bool more = EMBED_TRUE;
+    while (more)
+    {
+        const uint8_t *const ip = sent_ip(index);
+        const uint16_t part = (uint16_t)(idemip_ip4_total_len(ip) - idemip_ip4_hdr_len(ip));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(ip, g_log_len[index] - IDEMIP_ETH_HDR_LEN));
+        TEST_ASSERT_LESS_OR_EQUAL_UINT16(mtu, idemip_ip4_total_len(ip));
+        TEST_ASSERT_EQUAL_UINT16(ident, idemip_ip4_id(ip));
+        TEST_ASSERT_EQUAL_UINT16(at, idemip_ip4_frag_offset_bytes(ip));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_payload + at, ip + idemip_ip4_hdr_len(ip), part);
+        at = (uint16_t)(at + part);
+        more = (embed_bool)((idemip_rd16(ip + IDEMIP_IP4_OFF_FLAGS_FRAG) & IDEMIP_IP4_FLAG_MF) != 0u);
+        index++;
+    }
+    TEST_ASSERT_EQUAL_UINT16(len, at);
+    return index - first;
+}
+
+// RFC 791 sec 3.2 cuts a datagram that is longer than the MTU, and RFC 4293 sec 5 has a counter for each part of that.
+void test_a_long_datagram_goes_in_fragments(void)
+{
+    learn(PEER0, g_peer_mac, 0u);
+    set_mtu(0u, 576u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 1400u));
+    TEST_ASSERT_EQUAL_UINT16(3u, io()->frames);
+    TEST_ASSERT_EQUAL_UINT(3u, expect_fragments(0u, 576u, 1400u));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_REQUESTS));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_FRAG_REQDS));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_FRAG_OKS));
+    TEST_ASSERT_EQUAL_UINT32(3u, ctr(IDEMIP_STAT_IP4_OUT_FRAG_CREATES));
+    TEST_ASSERT_EQUAL_UINT32(3u, ctr(IDEMIP_STAT_IP4_OUT_TRANSMITS));
+}
+
+// The ring can fill after any fragment. The rest of the datagram goes out when there is room, before a later datagram.
+void test_a_full_ring_loses_no_fragment(void)
+{
+    learn(PEER0, g_peer_mac, 0u);
+    set_mtu(0u, 576u);
+    for (unsigned room = 0u; room < 3u; room++)
+    {
+        const unsigned first = g_logged;
+        g_room[0] = room;
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 1400u));
+        TEST_ASSERT_EQUAL_UINT(first + room, g_logged);
+        TEST_ASSERT_EQUAL_UINT(0u, run_ticks(NOW));
+        g_room[0] = 0u;
+        TEST_ASSERT_EQUAL_INT((IDEMIP_OUTPUT_DATAGRAMS > 1u) ? IDEMIP_OK : IDEMIP_BUSY, send_to(PEER0, 60u));
+        g_room[0] = 1u;
+        TEST_ASSERT_NOT_EQUAL(0u, run_ticks(NOW));
+        g_room[0] = 100u;
+        (void)run_ticks(NOW);
+        TEST_ASSERT_EQUAL_UINT(3u, expect_fragments(first, 576u, 1400u));
+        if (IDEMIP_OUTPUT_DATAGRAMS > 1u)
+        {
+            expect_frame(first + 3u, 0u, g_peer_mac, IP0, PEER0, 60u);
+        }
+    }
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+}
+
+// Each row has a datagram that is in the ring in part or that waits for the ring, so the next one is the caller's
+// still.
+void test_no_row_is_busy_and_loses_nothing(void)
+{
+    learn(PEER0, g_peer_mac, 0u);
+    g_room[0] = 0u;
+    for (unsigned i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, (uint16_t)(60u + i)));
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, send_to(PEER0, 99u));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_OUTPUT_DATAGRAMS, ctr(IDEMIP_STAT_IP4_OUT_REQUESTS));
+    g_room[0] = 100u;
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_OUTPUT_DATAGRAMS, run_ticks(NOW));
+    for (unsigned i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        expect_frame(i, 0u, g_peer_mac, IP0, PEER0, (uint16_t)(60u + i));
+    }
+}
+
+// RFC 791 sec 3.2: DF and a longer datagram than the MTU is a discard, and RFC 1191 sec 3 has the source use the MTU.
+void test_a_long_datagram_with_df_is_refused(void)
+{
+    learn(PEER0, g_peer_mac, 0u);
+    set_mtu(0u, 576u);
+    OutputSend4Args args = {
+        .payload = g_payload, .payload_len = 556u, .dst = PEER0, .netif = IDEMIP_OUTPUT_NETIF_ANY, .df = EMBED_TRUE};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    args.payload_len = 557u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_args(&args));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_TOO_BIG, io()->error);
+    TEST_ASSERT_EQUAL_UINT16(576u, io()->mtu);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_FRAG_FAILS));
+    args.df = EMBED_FALSE;
+    set_mtu(0u, 67u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, send_args(&args), "RFC 791 sec 3.2 has 68 octets as the least MTU");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_TOO_BIG, io()->error);
+    set_mtu(0u, 576u);
+    args.payload_len = (uint16_t)(IDEMIP_OUTPUT_BYTES - IDEMIP_IPV4_HDR_LEN);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, send_args(&args), "the longest one that a row takes");
+    args.payload_len++;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_args(&args));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_TOO_BIG, io()->error);
+    TEST_ASSERT_EQUAL_UINT(4u, g_logged);
+}
+
+// --- the link ----------------------------------------------------------------
+
+// A driver that cannot queue a frame keeps the buffer that it gave. The same frame goes first on the next try.
+void test_a_frame_that_the_driver_refuses_goes_again(void)
+{
+    learn(PEER0, g_peer_mac, 0u);
+    g_refuse_commit = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 60u));
+    TEST_ASSERT_EQUAL_UINT(0u, run_ticks(NOW));
+    io()->arp_args = (OutputArpArgs){.tpa = PEER1, .netif = 0u};
+    Output.arp(work);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, io()->status, "no frame goes before the built one");
+    g_refuse_commit = EMBED_FALSE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 70u));
+    TEST_ASSERT_EQUAL_UINT16(2u, io()->frames);
+    expect_frame(0u, 0u, g_peer_mac, IP0, PEER0, 60u);
+    expect_frame(1u, 0u, g_peer_mac, IP0, PEER0, 70u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(2u, g_claims[0], "no buffer was lost");
+    g_refuse_commit = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 80u));
+    g_refuse_commit = EMBED_FALSE;
+    TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW));
+    expect_frame(2u, 0u, g_peer_mac, IP0, PEER0, 80u);
+}
+
+// A ring that lost its buffers, as after a clear, has no way to send. The frame is an error of the interface, and a
+// datagram that has no buffer is a discard.
+void test_a_ring_that_was_cleared_ends_its_frames(void)
+{
+    learn(PEER0, g_peer_mac, 0u);
+    g_refuse_commit = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 60u));
+    Dma.clear(dma_mem[0]);
+    TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW));
+    TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_OUT_ERRORS));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 60u));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+    TEST_ASSERT_EQUAL_UINT(0u, run_ticks(NOW));
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+}
+
+// An engine frees a buffer at any moment, also between the try of one datagram and the try of the next. The one that
+// came first still goes first.
+void test_room_that_comes_late_changes_no_order(void)
+{
+    learn(PEER0, g_peer_mac, 0u);
+    if (IDEMIP_OUTPUT_DATAGRAMS > 1u)
+    {
+        g_room[0] = 0u;
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 60u));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 70u));
+        g_late_room = 100u;
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, run_ticks(NOW), "the first one had no room, so none is next");
+        TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+        TEST_ASSERT_EQUAL_UINT(2u, run_ticks(NOW));
+        expect_frame(0u, 0u, g_peer_mac, IP0, PEER0, 60u);
+        expect_frame(1u, 0u, g_peer_mac, IP0, PEER0, 70u);
+    }
+}
+
+// A full ring on one interface holds up no datagram of the other, fragments or not.
+void test_a_full_ring_holds_up_its_interface_alone(void)
+{
+    learn(PEER0, g_peer_mac, 0u);
+    learn(PEER_IF1, g_peer_mac, 1u);
+    set_mtu(0u, 576u);
+    set_mtu(1u, 576u);
+    g_room[0] = 1u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 1400u));
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    if (IDEMIP_OUTPUT_DATAGRAMS > 1u)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER_IF1, 1400u));
+        TEST_ASSERT_EQUAL_UINT(3u, expect_fragments(1u, 576u, 1400u));
+        TEST_ASSERT_EQUAL_UINT8(1u, g_log_if[1]);
+        g_room[0] = 2u;
+        TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW));
+        TEST_ASSERT_EQUAL_UINT(6u, g_logged);
+        TEST_ASSERT_EQUAL_UINT16(552u, idemip_ip4_frag_offset_bytes(sent_ip(4u)));
+    }
+}
+
+// IEEE 802.1Q: a member of a VLAN sends each frame with its tag.
+void test_a_tagged_interface_sends_the_tag(void)
+{
+    learn(PEER0, g_peer_mac, 0u);
+    bind_if(0u, dma_mem[0], 100u, EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 10u));
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_VLAN_TPID, idemip_rd16(g_log[0] + IDEMIP_VLAN_OFF_TPID));
+    TEST_ASSERT_EQUAL_HEX16(100u, idemip_rd16(g_log[0] + IDEMIP_VLAN_OFF_TCI));
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_ETHERTYPE_IPV4, idemip_rd16(g_log[0] + IDEMIP_VLAN_OFF_TYPE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(g_log[0] + IDEMIP_VLAN_OFF_PAYLOAD, 30u));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_payload, g_log[0] + IDEMIP_VLAN_OFF_PAYLOAD + IDEMIP_IPV4_HDR_LEN, 10u);
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT(IDEMIP_ETH_HDR_LEN + 46u, g_log_len[0]);
+    // A buffer of IDEMIP_DMA_FRAME_MAX octets has the tag too, so the MTU is four octets less where it is 1514.
+    io()->path4_args = (OutputPath4Args){.dst = PEER0, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    Output.path4(work);
+    TEST_ASSERT_EQUAL_UINT16((IDEMIP_DMA_FRAME_MAX >= 1518u) ? 1500u : (IDEMIP_DMA_FRAME_MAX - 18u), io()->mtu);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, (uint16_t)(io()->mtu - IDEMIP_IPV4_HDR_LEN)));
+    TEST_ASSERT_EQUAL_UINT16(1u, io()->frames);
+    bind_if(0u, dma_mem[0], 0xFFFu, EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "IEEE 802.1Q keeps this one");
+    bind_if(0u, dma_mem[0], 0u, EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    bind_if(IDEMIP_NETIF_COUNT, dma_mem[0], 0u, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    bind_units();
+    io()->bind_args.vlan = NULL;
+    Output.bind(work);
+    bind_if(0u, dma_mem[0], 100u, EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "no unit writes the tag");
+}
+
+// RFC 826: a REQUEST goes to each host of the link, and a REPLY to the one that asked. The sender fields are the ones
+// of the interface.
+void test_an_arp_packet_goes_out(void)
+{
+    io()->arp_args = (OutputArpArgs){.tpa = PEER_IF1, .netif = 1u};
+    Output.arp(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    io()->arp_args = (OutputArpArgs){.tha = g_peer_mac, .tpa = PEER0, .netif = 0u};
+    Output.arp(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    const uint8_t *const request = g_log[0] + IDEMIP_ETH_HDR_LEN;
+    const uint8_t *const reply = g_log[1] + IDEMIP_ETH_HDR_LEN;
+    TEST_ASSERT_EQUAL_UINT8(1u, g_log_if[0]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_bcast, g_log[0], IDEMIP_MAC_LEN);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_ETHERTYPE_ARP, idemip_eth_type(g_log[0]));
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_ARP_OP_REQUEST, idemip_arp_op(request));
+    TEST_ASSERT_EQUAL_HEX32(IP1, idemip_arp_spa(request));
+    TEST_ASSERT_EQUAL_HEX32(PEER_IF1, idemip_arp_tpa(request));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[1], idemip_arp_sha(request), IDEMIP_MAC_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_peer_mac, g_log[1], IDEMIP_MAC_LEN);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_ARP_OP_REPLY, idemip_arp_op(reply));
+    TEST_ASSERT_EQUAL_HEX32(IP0, idemip_arp_spa(reply));
+    TEST_ASSERT_EQUAL_HEX32(PEER0, idemip_arp_tpa(reply));
+    g_room[0] = 0u;
+    Output.arp(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
+    io()->arp_args.netif = IDEMIP_NETIF_COUNT;
+    Output.arp(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    set_flags(0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_UP);
+    io()->arp_args.netif = 0u;
+    Output.arp(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    bind_if(1u, NULL, 0u, EMBED_FALSE);
+    io()->arp_args.netif = 1u;
+    Output.arp(work);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "an interface with no ring sends nothing");
+}
+
+// An interface with no ring takes a datagram nowhere, so the datagram is a discard and its row is free.
+void test_an_interface_with_no_ring_discards(void)
+{
+    learn(PEER0, g_peer_mac, 0u);
+    bind_if(0u, NULL, 0u, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 40u));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+    TEST_ASSERT_EQUAL_UINT(0u, run_ticks(NOW));
+}
+
+// --- the source route --------------------------------------------------------
+
+// RFC 1122 sec 3.2.1.8 (c): the datagram goes to the first gateway of the route, and the option has the destination
+// last.
+void test_a_source_route_goes_to_its_first_gateway(void)
+{
+#if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    learn(PEER1, g_peer_mac, 0u);
+    const Ip4SourceRoute route = {.hop = {PEER1, PEER2}, .count = 2u};
+    OutputSend4Args args = {
+        .payload = g_payload, .route = &route, .dst = FAR, .payload_len = 40u, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    TEST_ASSERT_EQUAL_HEX32(PEER1, io()->next_hop);
+    expect_frame(0u, 0u, g_peer_mac, IP0, PEER1, 40u);
+    TEST_ASSERT_EQUAL_HEX32(FAR, idemip_rd32(ip4_source_route.destination(sent_ip(0u))));
+    // RFC 791 sec 3.1: each step of a strict route is on a directly connected network.
+    learn(GW0, g_gw_mac, 0u);
+    const Ip4SourceRoute far_strict = {.hop = {FAR, PEER2}, .count = 2u, .strict = EMBED_TRUE};
+    args.route = &far_strict;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_args(&args));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_NO_ROUTE, io()->error);
+    const Ip4SourceRoute near_strict = {.hop = {PEER1}, .count = 1u, .strict = EMBED_TRUE};
+    args.route = &near_strict;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    expect_frame(1u, 0u, g_peer_mac, IP0, PEER1, 40u);
+    const Ip4SourceRoute bad = {.hop = {0xFFFFFFFFu}, .count = 1u};
+    args.route = &bad;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_args(&args));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_ARGS, io()->error);
+    args.route = &route;
+    args.options = g_payload;
+    args.options_len = 4u;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, send_args(&args), "a route goes with no other option");
+    const Ip4SourceRoute empty = {0};
+    args.route = &empty;
+    args.options = NULL;
+    args.options_len = 0u;
+    args.dst = PEER1;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, send_args(&args), "a route with no address is no route");
+    expect_frame(2u, 0u, g_peer_mac, IP0, PEER1, 40u);
+#endif
+}
+
+// --- the receive path and the tick, which send what they owe ------------------
+
+static uint8_t g_scratch[IDEMIP_ETH_FRAME_MAX];
+static uint8_t g_in[IDEMIP_ETH_FRAME_MAX];
+
+static const DispatchIo *receiver_up(void)
+{
+    idemip_test_borrow(&dispatch_mem, DISPATCH_BYTES, idemip_owner_dispatch);
+    DispatchIo *const di = IDEMIP_DISPATCH_IO(dispatch_mem);
+    idemip_test_borrow(&icmp_in_mem, ICMP_IN_BYTES, idemip_owner_icmp_in);
+    idemip_test_borrow(&raw_mem, RAW_BYTES, idemip_owner_raw_pcb);
+    IcmpIn.clear(icmp_in_mem);
+    RawPcb.clear(raw_mem);
+    Dispatch.clear(dispatch_mem);
+    di->bind_args = (DispatchBindArgs){.stats = stats_mem,
+                                       .netif = netif_mem,
+                                       .loopif = loopif_mem,
+                                       .vlan = vlan_mem,
+                                       .arp = arp_mem,
+                                       .ip4_addr = ip4_addr_mem,
+                                       .icmp_in = icmp_in_mem,
+                                       .raw_pcb = raw_mem,
+                                       .output = work};
+#if IDEMIP_ENABLE_ICMP_PROBE
+    idemip_test_borrow(&probe_mem, PROBE_BYTES, idemip_owner_icmp_probe);
+    IcmpProbe.clear(probe_mem);
+    IDEMIP_ICMP_PROBE_IO(probe_mem)->bind_args = (IcmpProbeBindArgs){.netif = netif_mem, .arp = arp_mem};
+    IcmpProbe.bind(probe_mem);
+    di->bind_args.icmp_probe = probe_mem;
+#endif
+    Dispatch.bind(dispatch_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
+    for (uint8_t i = 0u; i < 2u; i++)
+    {
+        di->if_args = (DispatchIfArgs){.index = i, .dma = dma_mem[i]};
+        Dispatch.if_bind(dispatch_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
+    }
+    return di;
+}
+
+static void receive(size_t len, uint32_t now_ms)
+{
+    IDEMIP_DISPATCH_IO(dispatch_mem)->input_args = (DispatchInputArgs){.frame = g_in,
+                                                                       .len = len,
+                                                                       .out = g_scratch,
+                                                                       .out_cap = sizeof g_scratch,
+                                                                       .now_ms = now_ms,
+                                                                       .rand = 7u,
+                                                                       .desc = IDEMIP_DISPATCH_DESC_NONE,
+                                                                       .netif = 0u};
+    Dispatch.input(dispatch_mem);
+}
+
+// A datagram for this host in a frame, from the peer. Returns the octets of the frame.
+static size_t datagram_in(uint32_t src, uint8_t proto, const uint8_t *options, size_t options_len, const uint8_t *data,
+                          size_t len)
+{
+    uint8_t *const ip = g_in + IDEMIP_ETH_HDR_LEN;
+    const size_t hdr_len = IDEMIP_IPV4_HDR_LEN + options_len;
+    const IdemIpIp4Fields fields = {.total_len = (uint16_t)(hdr_len + len),
+                                    .tos = 0x28u,
+                                    .id = 1u,
+                                    .ttl = 64u,
+                                    .proto = proto,
+                                    .src = src,
+                                    .dst = IP0};
+    idemip_eth_build(g_in, g_mac[0], g_peer_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    idemip_ip4_build(ip, &fields);
+    idemip_ip4_set_ver_ihl(ip, (uint8_t)(hdr_len >> 2));
+    for (size_t i = 0u; i < options_len; i++)
+    {
+        ip[IDEMIP_IPV4_HDR_LEN + i] = options[i];
+    }
+    idemip_ip4_recksum(ip);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + hdr_len, .src = data, .bytes = len);
+    return IDEMIP_ETH_HDR_LEN + hdr_len + len;
+}
+
+static size_t echo_in(uint32_t src, const uint8_t *options, size_t options_len)
+{
+    uint8_t message[24] = {IDEMIP_ICMP_ECHO, 0u, 0u, 0u, 0x12u, 0x34u, 0u, 1u, 0xA5u};
+    idemip_wr16(message + 2, idemip_cksum(message, sizeof message));
+    return datagram_in(src, IDEMIP_IP4_PROTO_ICMP, options, options_len, message, sizeof message);
+}
+
+// RFC 1122 sec 3.2.2.6 and RFC 1812 sec 4.3.2.5: the reply goes from the address that the request came to, with the TOS
+// of the request, and the caller has nothing to send.
+void test_an_echo_request_has_its_reply_on_the_link(void)
+{
+    const DispatchIo *const di = receiver_up();
+    learn(PEER0, g_peer_mac, 0u);
+    receive(echo_in(PEER0, NULL, 0u), NOW);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    const uint8_t *const ip = sent_ip(0u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_peer_mac, g_log[0], IDEMIP_MAC_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(ip, 44u));
+    TEST_ASSERT_EQUAL_HEX32(IP0, idemip_ip4_src(ip));
+    TEST_ASSERT_EQUAL_HEX32(PEER0, idemip_ip4_dst(ip));
+    TEST_ASSERT_EQUAL_HEX8(0x28u, idemip_ip4_tos(ip));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_ECHO_REPLY, ip[IDEMIP_IPV4_HDR_LEN]);
+    TEST_ASSERT_EQUAL_HEX8(0xA5u, ip[IDEMIP_IPV4_HDR_LEN + 8u]);
+    TEST_ASSERT_EQUAL_HEX16(0u, idemip_cksum(ip + IDEMIP_IPV4_HDR_LEN, 24u));
+    TEST_ASSERT_EQUAL_HEX32(0u, di->act & IDEMIP_DISPATCH_ACT_SEND);
+    TEST_ASSERT_EQUAL_size_t(0u, di->out_len);
+    // A buffer of the caller that is smaller than a row bounds the message.
+    IDEMIP_DISPATCH_IO(dispatch_mem)->input_args.out_cap = 64u;
+    Dispatch.input(dispatch_mem);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    // With no row and no room in the ring, the reply is lost. RFC 4293 sec 5 has that as a discard of IP, and it keeps
+    // icmpStatsOutErrors for what is wrong within ICMP.
+    g_room[0] = 0u;
+    for (unsigned i = 0u; i <= IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+        receive(echo_in(PEER0, NULL, 0u), NOW);
+        TEST_ASSERT_EQUAL_HEX32(0u, di->act & IDEMIP_DISPATCH_ACT_SEND);
+    }
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+    TEST_ASSERT_EQUAL_UINT32(3u + IDEMIP_OUTPUT_DATAGRAMS, ctr(IDEMIP_STAT_IP4_OUT_REQUESTS));
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_ICMP4_OUT_ERRORS));
+}
+
+// RFC 3927 sec 3.2: a link-local address means one host on each link, so the reply goes by the link of the request.
+void test_a_reply_to_a_link_local_address_goes_by_its_own_link(void)
+{
+    static const uint32_t peer = 0xA9FE0909u;
+    (void)receiver_up();
+    learn(peer, g_peer_mac, 0u);
+    set_addr(1u, 0xA9FE0101u, 0xFFFF0000u, 0u);
+    receive(echo_in(peer, NULL, 0u), NOW);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    TEST_ASSERT_EQUAL_UINT8(0u, g_log_if[0]);
+}
+
+// RFC 1122 sec 3.2.2.6: the Record Route of the request is in the reply with this host in it, and sec 3.2.1.8 (c) has
+// the reply go back by the source route that the request came by.
+void test_an_echo_reply_has_the_options_of_its_request(void)
+{
+    static const uint8_t record[12] = {IDEMIP_IP4_OPT_RR, 11u, 4u};
+    (void)receiver_up();
+    learn(PEER0, g_peer_mac, 0u);
+    // RFC 6274 sec 3.13.2.7 has the Timestamp ignored by default, and the switch is for both options.
+    receive(echo_in(PEER0, record, sizeof record), NOW);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    TEST_ASSERT_EQUAL_UINT8(20u, idemip_ip4_hdr_len(sent_ip(0u)));
+    g_logged = 0u;
+#if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    IDEMIP_DISPATCH_IO(dispatch_mem)->if_args =
+        (DispatchIfArgs){.index = 0u, .dma = dma_mem[0], .echo_options = EMBED_TRUE};
+    Dispatch.if_bind(dispatch_mem);
+    receive(echo_in(PEER0, record, sizeof record), NOW);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    const uint8_t *const ip = sent_ip(0u);
+    TEST_ASSERT_EQUAL_UINT8(32u, idemip_ip4_hdr_len(ip));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(ip, 56u));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_OPT_RR, ip[20]);
+    TEST_ASSERT_EQUAL_UINT8(8u, ip[22]);
+    TEST_ASSERT_EQUAL_HEX32(IP0, idemip_rd32(ip + 23));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_ECHO_REPLY, ip[32]);
+    TEST_ASSERT_EQUAL_HEX8(0xA5u, ip[40]);
+    // RFC 791 sec 3.1: a timestamp that is not milliseconds since midnight UT has its high order bit set.
+    static const uint8_t stamp[8] = {IDEMIP_IP4_OPT_TS, 8u, 5u, 0u};
+    receive(echo_in(PEER0, stamp, sizeof stamp), NOW);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    TEST_ASSERT_EQUAL_HEX32(0x80000000u | NOW, idemip_rd32(sent_ip(1u) + 24));
+    // The longest request with options has all of its octets in the reply.
+    static uint8_t message[IDEMIP_OUTPUT_BYTES - 32u];
+    mmgr_buf_zero(message, sizeof message);
+    message[0] = IDEMIP_ICMP_ECHO;
+    message[sizeof message - 1u] = 0xC3u;
+    idemip_wr16(message + 2, idemip_cksum(message, sizeof message));
+    receive(datagram_in(PEER0, IDEMIP_IP4_PROTO_ICMP, record, sizeof record, message, sizeof message), NOW);
+    TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_OUTPUT_BYTES, idemip_ip4_total_len(sent_ip(2u)));
+    TEST_ASSERT_EQUAL_HEX8(0xC3u, sent_ip(2u)[IDEMIP_OUTPUT_BYTES - 1u]);
+    // Options of a caller and options of a request that are more than 40 octets together: the ones of the caller go.
+    static const uint8_t own[4] = {IDEMIP_IP4_OPT_RA, 4u, 0u, 0u};
+    static const uint8_t longest[40] = {IDEMIP_IP4_OPT_RR, 39u, 4u};
+    (void)echo_in(PEER0, longest, sizeof longest);
+    const OutputSend4Args args = {.payload = g_payload,
+                                  .options = own,
+                                  .request = g_in + IDEMIP_ETH_HDR_LEN,
+                                  .dst = PEER0,
+                                  .payload_len = IDEMIP_OUTPUT_BYTES - 24u,
+                                  .options_len = sizeof own,
+                                  .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    expect_frame(3u, 0u, g_peer_mac, IP0, PEER0, IDEMIP_OUTPUT_BYTES - 24u);
+    TEST_ASSERT_EQUAL_UINT8(24u, idemip_ip4_hdr_len(sent_ip(3u)));
+#endif
+#if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    // The request came from FAR by PEER0, which sent it here.
+    const unsigned first = g_logged;
+    uint8_t route[8] = {IDEMIP_IP4_OPT_NOP, IDEMIP_IP4_OPT_LSRR, 7u, 8u};
+    idemip_wr32(route + 4, PEER0);
+    receive(echo_in(FAR, route, sizeof route), NOW);
+    TEST_ASSERT_EQUAL_UINT(first + 1u, g_logged);
+    TEST_ASSERT_EQUAL_HEX32(PEER0, idemip_ip4_dst(sent_ip(first)));
+    TEST_ASSERT_EQUAL_HEX32(FAR, idemip_rd32(ip4_source_route.destination(sent_ip(first))));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_ECHO_REPLY, sent_ip(first)[28]);
+#endif
+#if IDEMIP_ENABLE_IP4_SOURCE_ROUTE && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    // Both at once, and then a Record Route that has no place behind the source route: the reply goes with the route
+    // alone.
+    uint8_t both[40] = {IDEMIP_IP4_OPT_NOP, IDEMIP_IP4_OPT_LSRR, 7u, 8u};
+    idemip_wr32(both + 4, PEER0);
+    both[8] = IDEMIP_IP4_OPT_RR;
+    both[9] = 7u;
+    both[10] = 4u;
+    receive(echo_in(FAR, both, 16u), NOW);
+    TEST_ASSERT_EQUAL_UINT8(36u, idemip_ip4_hdr_len(sent_ip(first + 1u)));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_OPT_RR, sent_ip(first + 1u)[28]);
+    TEST_ASSERT_EQUAL_HEX32(IP0, idemip_rd32(sent_ip(first + 1u) + 31));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_ECHO_REPLY, sent_ip(first + 1u)[36]);
+#endif
+}
+
+// RFC 1122 sec 3.2.2.1: a datagram for a protocol that nothing here has gets a Destination Unreachable, with the TOS
+// that RFC 1812 sec 4.3.2.5 gives an error. The options of the datagram are for a reply and no error has them.
+void test_a_drop_has_its_icmp_error_on_the_link(void)
+{
+#if IDEMIP_ENABLE_ICMP_ERRORS
+    static const uint8_t record[12] = {IDEMIP_IP4_OPT_RR, 11u, 4u};
+    const DispatchIo *const di = receiver_up();
+#if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    IDEMIP_DISPATCH_IO(dispatch_mem)->if_args =
+        (DispatchIfArgs){.index = 0u, .dma = dma_mem[0], .echo_options = EMBED_TRUE};
+    Dispatch.if_bind(dispatch_mem);
+#endif
+    learn(PEER0, g_peer_mac, 0u);
+    receive(datagram_in(PEER0, 200u, record, sizeof record, g_payload, 32u), NOW);
+    TEST_ASSERT_NOT_EQUAL_HEX32(0u, di->act & IDEMIP_DISPATCH_ACT_DROP);
+    TEST_ASSERT_EQUAL_HEX32(0u, di->act & IDEMIP_DISPATCH_ACT_SEND);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    const uint8_t *const ip = sent_ip(0u);
+    TEST_ASSERT_EQUAL_UINT8(20u, idemip_ip4_hdr_len(ip));
+    TEST_ASSERT_EQUAL_HEX32(IP0, idemip_ip4_src(ip));
+    TEST_ASSERT_EQUAL_HEX32(PEER0, idemip_ip4_dst(ip));
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP4_ERR_TOS, idemip_ip4_tos(ip));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_DEST_UNREACHABLE, ip[20]);
+    TEST_ASSERT_EQUAL_UINT8(2u, ip[21]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_in + IDEMIP_ETH_HDR_LEN, ip + 28, 32u);
+    // The timer of a reassembly has the same path out.
+    const size_t len = datagram_in(PEER0, 200u, NULL, 0u, g_payload, 32u);
+    IDEMIP_DISPATCH_IO(dispatch_mem)->input_args.len = len;
+    IDEMIP_DISPATCH_IO(dispatch_mem)->input_args.now_ms = NOW + 1000u;
+    Dispatch.time_exceeded(dispatch_mem);
+    TEST_ASSERT_EQUAL_HEX32(0u, di->act & IDEMIP_DISPATCH_ACT_SEND);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    TEST_ASSERT_EQUAL_UINT8(11u, sent_ip(1u)[20]);
+#endif
+}
+
+// RFC 8335 sec 4: the Extended Echo Reply has a TTL of 255, the codepoint CS0 and DF. Its source is the destination of
+// the request.
+void test_a_probe_has_its_reply_on_the_link(void)
+{
+#if IDEMIP_ENABLE_ICMP_PROBE
+    static const uint8_t anyone[4] = {0u};
+    uint8_t ask[64];
+    (void)receiver_up();
+    IcmpProbeIo *const probe = IDEMIP_ICMP_PROBE_IO(probe_mem);
+    learn(PEER0, g_peer_mac, 0u);
+    probe->if_args = (IcmpProbeIfArgs){.name = (const uint8_t *)"eth0", .name_len = 4u, .index = 0u};
+    IcmpProbe.if_set(probe_mem);
+    probe->set_args = (IcmpProbeSetArgs){.on = EMBED_TRUE, .local = EMBED_TRUE};
+    IcmpProbe.set(probe_mem);
+    probe->permit_args = (IcmpProbePermitArgs){.prefix = anyone, .ip_version = 4u, .allow = 0xFFu};
+    IcmpProbe.permit(probe_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, probe->status);
+    probe->request_args = (IcmpProbeRequestArgs){.out = ask,
+                                                 .target = (const uint8_t *)"eth0",
+                                                 .out_cap = sizeof ask,
+                                                 .id = 9u,
+                                                 .target_len = 4u,
+                                                 .kind = IDEMIP_PROBE_BY_NAME,
+                                                 .ip_version = 4u,
+                                                 .local = EMBED_TRUE};
+    IcmpProbe.request(probe_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, probe->status);
+    receive(datagram_in(PEER0, IDEMIP_IP4_PROTO_ICMP, NULL, 0u, ask, probe->out_len), NOW);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    const uint8_t *const ip = sent_ip(0u);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_EXT_ECHO_REPLY, ip[20]);
+    TEST_ASSERT_EQUAL_HEX32(IP0, idemip_ip4_src(ip));
+    TEST_ASSERT_EQUAL_HEX32(PEER0, idemip_ip4_dst(ip));
+    TEST_ASSERT_EQUAL_UINT8(255u, idemip_ip4_ttl(ip));
+    TEST_ASSERT_EQUAL_HEX8(0u, idemip_ip4_tos(ip));
+    TEST_ASSERT_TRUE(idemip_ip4_df(ip));
+    TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_DISPATCH_IO(dispatch_mem)->act &
+                                    (IDEMIP_DISPATCH_ACT_SEND | IDEMIP_DISPATCH_ACT_PROBE));
+#endif
+}
+
+// RFC 826: the answer goes to the hardware address that asked. With no room in the ring it is BUSY, as with no buffer.
+void test_an_arp_request_has_its_reply_on_the_link(void)
+{
+    const DispatchIo *const di = receiver_up();
+    idemip_eth_build(g_in, g_bcast, g_peer_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP);
+    idemip_arp_build_request(g_in + IDEMIP_ETH_HDR_LEN, g_peer_mac, PEER0, IP0);
+    receive(60u, NOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
+    TEST_ASSERT_EQUAL_HEX32(0u, di->act & IDEMIP_DISPATCH_ACT_SEND);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_peer_mac, g_log[0], IDEMIP_MAC_LEN);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_ARP_OP_REPLY, idemip_arp_op(g_log[0] + IDEMIP_ETH_HDR_LEN));
+    TEST_ASSERT_EQUAL_HEX32(IP0, idemip_arp_spa(g_log[0] + IDEMIP_ETH_HDR_LEN));
+    g_room[0] = 0u;
+    receive(60u, NOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, di->status);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+}
+
+// One tick, each phase to its end. Returns the steps of the send path.
+static unsigned whole_tick(uint32_t now_ms)
+{
+    TickIo *const ti = IDEMIP_TICK_IO(tick_mem);
+    unsigned sent = 0u;
+    ti->open_args = (TickOpenArgs){.now_ms = now_ms, .rand = 7u};
+    Tick.open(tick_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
+    static void (*const phases[])(uint8_t *) = {Tick.drain, Tick.service, Tick.flush};
+    for (size_t i = 0u; i < 3u; i++)
+    {
+        for (unsigned turns = 0u; turns < 64u; turns++)
+        {
+            phases[i](tick_mem);
+            if (ti->status != IDEMIP_OK)
+            {
+                break;
+            }
+            sent += (ti->unit == IDEMIP_TICK_UNIT_OUTPUT) ? 1u : 0u;
+        }
+        TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, ti->status);
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TICK_PHASE_DONE, ti->phase);
+    return sent;
+}
+
+static void tick_up(void)
+{
+    (void)receiver_up();
+    idemip_test_borrow(&tick_mem, TICK_BYTES, idemip_owner_tick);
+    TickIo *const ti = IDEMIP_TICK_IO(tick_mem);
+    Tick.clear(tick_mem);
+    ti->bind_args = (TickBindArgs){.dispatch = dispatch_mem,
+                                   .stats = stats_mem,
+                                   .arp = arp_mem,
+                                   .output = work,
+                                   .netif = netif_mem,
+                                   .loopif = loopif_mem};
+    Tick.bind(tick_mem);
+    for (uint8_t i = 0u; i < 2u; i++)
+    {
+        ti->if_args = (TickIfArgs){.dma = dma_mem[i], .out = g_scratch, .out_cap = sizeof g_scratch, .index = i};
+        Tick.if_bind(tick_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
+    }
+}
+
+// RFC 1122 sec 3.2.1.3 (g): a datagram to this host comes in by the loopback interface, and the drain phase takes it.
+// The caller does the send and the ticks. One tick takes IDEMIP_LOOPIF_FRAMES frames at most, so two services of this
+// host that answer each other do not hold a tick.
+void test_a_tick_takes_the_frames_of_the_loopback_interface(void)
+{
+    uint8_t message[24] = {IDEMIP_ICMP_ECHO, 0u, 0u, 0u, 0x12u, 0x34u, 0u, 1u, 0xA5u};
+    idemip_wr16(message + 2, idemip_cksum(message, sizeof message));
+    tick_up();
+    TickIo *const ti = IDEMIP_TICK_IO(tick_mem);
+    const DispatchIo *const di = IDEMIP_DISPATCH_IO(dispatch_mem);
+    set_flags(1u, (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK, 0u);
+    set_addr(1u, 0x7F000001u, 0xFF000000u, 0u);
+    IDEMIP_LOOPIF_IO(loopif_mem)->bind_args.index = 1u;
+    Loopif.bind(loopif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(loopif_mem)->status);
+    const OutputSend4Args ask = {.payload = message,
+                                 .payload_len = sizeof message,
+                                 .dst = 0x7F000001u,
+                                 .proto = IDEMIP_IP4_PROTO_ICMP,
+                                 .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    for (unsigned i = 0u; i < IDEMIP_LOOPIF_FRAMES; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&ask));
+    }
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_LOOPIF_FRAMES, if_ctr(1u, IDEMIP_STAT_IF_OUT_UCAST_PKTS));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_LOOPIF_FRAMES * 62u, if_ctr(1u, IDEMIP_STAT_IF_OUT_OCTETS));
+
+    // The first frame is where the step reports it until the next step.
+    ti->open_args = (TickOpenArgs){.now_ms = NOW, .rand = 7u};
+    Tick.open(tick_mem);
+    Tick.drain(tick_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
+    TEST_ASSERT_EQUAL_UINT8(1u, ti->netif);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DISPATCH_DESC_NONE, ti->desc);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_ETH_HDR_LEN + 44u, ti->len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(message, di->frame + IDEMIP_ETH_HDR_LEN + 20u, sizeof message);
+    Loopif.claim(loopif_mem);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_LOOPIF_IO(loopif_mem)->status, "the frame is still out");
+
+    // A tick that opens in the middle of one gives that frame back and takes the others.
+    (void)whole_tick(NOW + 1u);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_LOOPIF_FRAMES, ctr(IDEMIP_STAT_ICMP4_OUT_MSGS));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_LOOPIF_FRAMES + 1u, ctr(IDEMIP_STAT_ICMP4_IN_MSGS),
+                                     "one tick has a bound of its own");
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_LOOPIF_FRAMES, ti->frames);
+    (void)whole_tick(NOW + 2u);
+    TEST_ASSERT_EQUAL_UINT32(2u * IDEMIP_LOOPIF_FRAMES, ctr(IDEMIP_STAT_ICMP4_IN_MSGS));
+    Loopif.claim(loopif_mem);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_LOOPIF_IO(loopif_mem)->status, "each frame came in");
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+
+    // A second bind gives back the frame that is out, and with no loopback interface there is nothing to take.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&ask));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&ask));
+    ti->open_args.now_ms = NOW + 3u;
+    Tick.open(tick_mem);
+    Tick.drain(tick_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        ti->bind_args.dispatch = (i == 0u) ? NULL : dispatch_mem;
+        ti->bind_args.loopif = (i == 0u) ? loopif_mem : NULL;
+        Tick.bind(tick_mem);
+        Tick.open(tick_mem);
+        Tick.drain(tick_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, ti->status);
+    }
+    Loopif.claim(loopif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_LOOPIF_IO(loopif_mem)->status);
+}
+
+// Two services of this host that answer each other never stop. A tick takes IDEMIP_LOOPIF_FRAMES of their datagrams and
+// ends.
+void test_a_service_that_answers_itself_does_not_hold_a_tick(void)
+{
+    // An Echo Reply is a datagram that gets no answer from the receive path itself.
+    uint8_t message[24] = {IDEMIP_ICMP_ECHO_REPLY};
+    idemip_wr16(message + 2, idemip_cksum(message, sizeof message));
+    const OutputSend4Args answer = {.payload = message,
+                                    .payload_len = sizeof message,
+                                    .dst = IP0,
+                                    .proto = IDEMIP_IP4_PROTO_ICMP,
+                                    .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    tick_up();
+    TickIo *const ti = IDEMIP_TICK_IO(tick_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&answer));
+    for (uint32_t tick = 0u; tick < 3u; tick++)
+    {
+        unsigned taken = 0u;
+        ti->open_args = (TickOpenArgs){.now_ms = NOW + tick, .rand = 7u};
+        Tick.open(tick_mem);
+        for (Tick.drain(tick_mem); ti->status == IDEMIP_OK && taken < 16u; Tick.drain(tick_mem))
+        {
+            taken++;
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&answer));
+        }
+        TEST_ASSERT_EQUAL_UINT(IDEMIP_LOOPIF_FRAMES, taken);
+    }
+}
+
+// The whole of it: a datagram to a host that nobody asked for yet. The tick asks, the answer comes in, and the same
+// tick sends the datagram. The caller did one send and two ticks.
+void test_a_tick_resolves_an_address_and_sends_the_datagram(void)
+{
+    tick_up();
+    TickIo *const ti = IDEMIP_TICK_IO(tick_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER_IF1, 60u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 60u));
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    TEST_ASSERT_EQUAL_UINT(0u, whole_tick(NOW));
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(2u, g_logged, "a REQUEST for each address");
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        const uint8_t *const request = g_log[i] + IDEMIP_ETH_HDR_LEN;
+        TEST_ASSERT_EQUAL_UINT16(IDEMIP_ARP_OP_REQUEST, idemip_arp_op(request));
+        TEST_ASSERT_EQUAL_HEX32((g_log_if[i] == 0u) ? PEER0 : PEER_IF1, idemip_arp_tpa(request));
+        TEST_ASSERT_EQUAL_HEX32((g_log_if[i] == 0u) ? IP0 : IP1, idemip_arp_spa(request));
+    }
+    uint8_t *const answer = mmgr_pars_storage_rx_bufs;
+    idemip_eth_build(answer, g_mac[0], g_peer_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP);
+    idemip_arp_build_reply(answer + IDEMIP_ETH_HDR_LEN, g_peer_mac, PEER0, g_mac[0], IP0);
+    g_rx_len = 60u;
+    TEST_ASSERT_EQUAL_UINT(1u, whole_tick(NOW + 5u));
+    TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+    expect_frame(2u, 0u, g_peer_mac, IP0, PEER0, 60u);
+    // A tick with no send path has the REQUEST for the caller to send, and no step more.
+    ti->bind_args.output = NULL;
+    Tick.bind(tick_mem);
+    TEST_ASSERT_EQUAL_UINT(0u, whole_tick(NOW + 2000u));
+    TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+}
+
+// --- what is refused ---------------------------------------------------------
+
+void test_operands_that_no_datagram_has_are_refused(void)
+{
+    learn(PEER0, g_peer_mac, 0u);
+    const OutputSend4Args good = {
+        .payload = g_payload, .payload_len = 40u, .dst = PEER0, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    OutputSend4Args args = good;
+    args.payload = NULL;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_args(&args));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_ARGS, io()->error);
+    args.payload_len = 0u;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, send_args(&args), "a datagram can be a header alone");
+    expect_frame(0u, 0u, g_peer_mac, IP0, PEER0, 0u);
+    args = good;
+    args.options = g_payload;
+    args.options_len = 5u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_args(&args));
+    args.options_len = 44u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_args(&args));
+    args.options_len = 4u;
+    args.options = NULL;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_args(&args));
+    args = good;
+    args.netif = IDEMIP_NETIF_COUNT;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_args(&args));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_ARGS, io()->error);
+    io()->path4_args = (OutputPath4Args){.dst = PEER0, .netif = IDEMIP_NETIF_COUNT};
+    Output.path4(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    io()->path4_args.netif = 0u;
+    Output.path4(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    io()->path4_args.dst = 0u;
+    Output.path4(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_DESTINATION, io()->error);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+}
+
+void test_a_borrow_with_no_units_is_refused(void)
+{
+    static void (*const entries[])(uint8_t *) = {Output.clear, Output.bind, Output.if_bind, Output.path4,
+                                                 Output.send4, Output.arp,  Output.tick};
+    for (size_t i = 0u; i < sizeof entries / sizeof entries[0]; i++)
+    {
+        entries[i](NULL);
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = IDEMIP_OUTPUT_BORROW);
+        entries[i](work);
+        TEST_ASSERT_EQUAL_INT((i == 0u) ? IDEMIP_OK : IDEMIP_ERR, io()->status);
+    }
+    Output.clear(work);
+    for (size_t i = 3u; i < sizeof entries / sizeof entries[0]; i++)
+    {
+        entries[i](work);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "no unit is bound");
+    }
+    uint8_t **const needed[] = {&io()->bind_args.netif, &io()->bind_args.arp, &io()->bind_args.ip4_addr};
+    for (size_t i = 0u; i < sizeof needed / sizeof needed[0]; i++)
+    {
+        bind_units();
+        *needed[i] = NULL;
+        Output.bind(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    }
+#if IDEMIP_ENABLE_IP4_IDENT
+    bind_units();
+    io()->bind_args.ip4_ident = NULL;
+    Output.bind(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+#endif
+    bind_units();
+    io()->bind_args.stats = NULL;
+    Output.bind(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    bind_if(0u, dma_mem[0], 0u, EMBED_FALSE);
+    learn(PEER0, g_peer_mac, 0u);
+    io()->now_ms = NOW;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, send_to(PEER0, 40u), "a host can count nothing");
+    expect_frame(0u, 0u, g_peer_mac, IP0, PEER0, 40u);
+}

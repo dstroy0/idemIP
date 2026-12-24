@@ -19,6 +19,7 @@
 
 #if IDEMIP_ENABLE_IPV4
 #include "src/arp/arp.h"
+#include "src/core/output.h"
 #include "src/icmp/irdp.h"
 #include "src/ip/ip4_forward_options.h"
 #include "src/ip/ip4_source_route.h"
@@ -75,6 +76,9 @@ typedef struct
 #if IDEMIP_ENABLE_ICMP_PROBE
     uint8_t *icmp_probe;
 #endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
+    uint8_t *output;
+#endif
     embed_bool to_group; ///< the packet in hand has a broadcast or multicast destination
 #if IDEMIP_ENABLE_ICMP_ERRORS
     uint32_t owed_word; ///< the 32 bits behind the checksum of the ICMP error that the drop owes
@@ -107,6 +111,10 @@ typedef struct
 IDEMIP_ASSERT_REGION(IDEMIP_DISPATCH_OFF_CTX, sizeof(DispatchCtx), IDEMIP_DISPATCH_OFF_END, "dispatch's context");
 
 // The mark clear leaves.
+// RFC 3927 sec 2.1, 169.254/16.
+#define D_LINK_LOCAL 0xA9FE0000u
+#define D_LINK_LOCAL_MASK 0xFFFF0000u
+
 #define DISPATCH_READY 0x44535043u
 
 // One interface's row: its ring pair, its IEEE 802.1Q membership, and the Gauge holding the last
@@ -2072,6 +2080,13 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
     ic->recv_args.len = total_len;
     ic->recv_args.out = a->out;
     ic->recv_args.out_cap = a->out_cap;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    // The send path has a row of IDEMIP_OUTPUT_BYTES for the header and the message together.
+    if (ctx->output != NULL && a->out_cap > IDEMIP_OUTPUT_BYTES - IDEMIP_IPV4_HDR_LEN)
+    {
+        ic->recv_args.out_cap = IDEMIP_OUTPUT_BYTES - IDEMIP_IPV4_HDR_LEN;
+    }
+#endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     // RFC 1122 sec 3.2.2.6: "the return route MUST be reversed and used as a Source Route option for the Echo Reply
     // message." The option takes its octets from the largest message that fits.
@@ -2665,6 +2680,18 @@ static void d_arp(uint8_t *work, const uint8_t *packet, size_t avail)
     {
         return;
     }
+#if IDEMIP_ENABLE_IP_OUTPUT
+    if (ctx->output != NULL)
+    {
+        OutputIo *const send = IDEMIP_OUTPUT_IO(ctx->output);
+        send->now_ms = a->now_ms;
+        send->arp_args =
+            (OutputArpArgs){.tha = idemip_arp_sha(packet), .tpa = idemip_arp_spa(packet), .netif = io->netif};
+        Output.arp(ctx->output);
+        io->status = (send->status == IDEMIP_BUSY) ? IDEMIP_BUSY : IDEMIP_OK;
+        return;
+    }
+#endif
     size_t tag_len = io->tagged ? (size_t)IDEMIP_VLAN_TAG_LEN : 0u;
     size_t need = idemip_eth_frame_len(tag_len + IDEMIP_ARP_LEN);
     // A caller with no buffer and one whose buffer is too small are the same case, and the second
@@ -3513,6 +3540,9 @@ void idemip_dispatch_bind(uint8_t *work)
     ctx->icmp_probe = b->icmp_probe;
 #endif
 #endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
+    ctx->output = b->output;
+#endif
 #if IDEMIP_ENABLE_UDP
     ctx->udp_pcb = b->udp_pcb;
     ctx->udplite = b->udplite;
@@ -3624,6 +3654,70 @@ static void d_frame(uint8_t *work)
     // fault, and no unit here takes its protocol.
     d_if_drop(work, IDEMIP_DISPATCH_DROP_ETHERTYPE, IDEMIP_STAT_IF_IN_UNKNOWN_PROTOS);
 }
+
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
+
+// The ICMPv4 message that this datagram gets, to the send path. The unit that built it has its addresses and its TOS.
+static void d_send4(uint8_t *work)
+{
+    DispatchCtx *const ctx = D_CTX(work);
+    DispatchIo *const io = D_IO(work);
+    if (ctx->output == NULL || io->ip_version != IDEMIP_IP4_VERSION || (io->act & IDEMIP_DISPATCH_ACT_SEND) == 0u)
+    {
+        return;
+    }
+    const uint8_t *const ip4 = io->frame + io->ip_off;
+    const IcmpInIo *const ic = IDEMIP_ICMP_IN_IO(ctx->icmp_in);
+    OutputIo *const send = IDEMIP_OUTPUT_IO(ctx->output);
+    OutputSend4Args args = {.payload = io->input_args.out,
+                            .dst = ic->dst,
+                            .src = ic->src,
+                            // Explicit cast narrows the length, which the 16 bits of an IPv4 Total Length bound
+                            .payload_len = (uint16_t)io->out_len,
+                            .proto = IDEMIP_IP4_PROTO_ICMP,
+                            .tos = ic->tos,
+                            .netif = (uint8_t)IDEMIP_OUTPUT_NETIF_ANY};
+#if IDEMIP_ENABLE_ICMP_PROBE
+    if ((io->act & IDEMIP_DISPATCH_ACT_PROBE) != 0u)
+    {
+        args.dst = idemip_ip4_src(ip4);
+        args.src = idemip_ip4_dst(ip4);
+        args.tos = 0u;
+        args.ttl = 255u;
+        args.df = EMBED_TRUE;
+    }
+#endif
+#if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    args.route = &io->return_route;
+#endif
+#if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    // RFC 1122 sec 3.2.2.6 has the options of a request in its reply. An error is no reply.
+    embed_bool reply = (embed_bool)((D_IF_AT(work, io->netif)->switches & D_IF_ECHO_OPTIONS) != 0u);
+#if IDEMIP_ENABLE_ICMP_ERRORS
+    reply = (embed_bool)(reply && !ctx->owed);
+#endif
+    args.request = reply ? ip4 : NULL;
+#endif
+    // RFC 3927 sec 3.2: a link-local address is one host on each link, so its answer goes by the link of the question.
+    if ((args.dst & D_LINK_LOCAL_MASK) == D_LINK_LOCAL)
+    {
+        args.netif = io->netif;
+    }
+    send->now_ms = io->input_args.now_ms;
+    send->send4_args = args;
+    Output.send4(ctx->output);
+    // The message does not come again, so one that finds each row in use is a discard of IP. RFC 4293 sec 5 has
+    // icmpStatsOutErrors without the "errors discovered outside the ICMP layer".
+    if (send->status == IDEMIP_BUSY)
+    {
+        d_bump(work, IDEMIP_STAT_IP4_OUT_REQUESTS);
+        d_bump(work, IDEMIP_STAT_IP4_OUT_DISCARDS);
+    }
+    io->act &= ~(uint32_t)(IDEMIP_DISPATCH_ACT_SEND | IDEMIP_DISPATCH_ACT_PROBE);
+    io->out_len = 0u;
+}
+
+#endif // IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
 
 #if IDEMIP_ENABLE_ICMP_ERRORS && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
 
@@ -3809,6 +3903,9 @@ void idemip_dispatch_time_exceeded(uint8_t *work)
 #endif
     d_owe(work, type, code, 0u);
     d_send_owed(work);
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
+    d_send4(work);
+#endif
 }
 
 #endif // IDEMIP_ENABLE_ICMP_ERRORS
@@ -3846,6 +3943,9 @@ void idemip_dispatch_input(uint8_t *work)
     }
 #else
     d_frame(work);
+#endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
+    d_send4(work);
 #endif
     D_CTX(work)->counted = EMBED_FALSE;
 }
