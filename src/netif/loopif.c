@@ -42,7 +42,11 @@ typedef struct
     uint8_t held;                       // regions holding a frame
     uint8_t claimed;                    // whether a region is out on claim
     uint8_t index;                      // the interface record that bind took
+    uint8_t from[IDEMIP_LOOPIF_FRAMES]; // the interface that sent the copy in the region, or LOOPIF_FROM_HOST
 } LoopifCtx;
+
+// A region with a frame of the loopback interface itself.
+#define LOOPIF_FROM_HOST 0xFFu
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
@@ -105,6 +109,7 @@ static void loopif_push(uint8_t *work, const uint8_t *frame, size_t len)
     uint8_t slot = ctx->tail;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = LOOPIF_FRAME(work, slot), .at = frame, .size = len);
     ctx->len[slot] = (uint16_t)len;
+    ctx->from[slot] = io->output_args.copy ? io->output_args.netif : (uint8_t)LOOPIF_FROM_HOST;
     ctx->tail = (uint8_t)((slot + 1u) & LOOPIF_WRAP);
     ctx->held++;
     io->slot = slot;
@@ -120,6 +125,8 @@ static void loopif_peek(uint8_t *work)
     ctx->claimed = 1u;
     io->frame = LOOPIF_FRAME(work, ctx->head);
     io->len = (size_t)ctx->len[ctx->head];
+    io->copy = (embed_bool)(ctx->from[ctx->head] != LOOPIF_FROM_HOST);
+    io->index = io->copy ? ctx->from[ctx->head] : ctx->index;
     io->slot = ctx->head;
     io->held = ctx->held;
 }
@@ -216,7 +223,8 @@ void idemip_loopif_output(uint8_t *work)
     loopif_report(work);
     io->slot = 0u;
     io->held = 0u;
-    if (ctx->ready != LOOPIF_READY || io->output_args.frame == NULL || io->output_args.len == 0u)
+    if (ctx->ready != LOOPIF_READY || io->output_args.frame == NULL || io->output_args.len == 0u ||
+        (io->output_args.copy && io->output_args.netif >= IDEMIP_NETIF_COUNT))
     {
         return;
     }
@@ -254,6 +262,7 @@ void idemip_loopif_claim(uint8_t *work)
     loopif_report(work);
     io->frame = NULL;
     io->len = 0u;
+    io->copy = EMBED_FALSE;
     io->slot = 0u;
     io->held = 0u;
     if (ctx->ready != LOOPIF_READY)

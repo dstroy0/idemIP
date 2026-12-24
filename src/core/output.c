@@ -96,6 +96,7 @@ typedef union {
         uint32_t order;
         uint8_t mac[IDEMIP_MAC_LEN];
         uint8_t netif;
+        uint8_t copy; // the interface whose group this host is in and has a copy for, or IDEMIP_OUTPUT_NETIF_ANY
         OutState state;
         OutCast cast;
     } f;
@@ -590,19 +591,35 @@ static embed_bool out_behind(uint8_t *work, uint8_t index)
     return EMBED_FALSE;
 }
 
+// The loopback interface has no place for the row, now or later. A copy is no discard, because the link sent the
+// datagram.
+static void out_end_host(uint8_t *work, uint8_t index, embed_bool copy)
+{
+    if (copy)
+    {
+        OUT_ROW_AT(work, index)->f.state = OUT_STATE_FREE;
+        return;
+    }
+    out_discard(work, index);
+}
+
 // A datagram to this host, into a region of the loopback interface. True where the row ended.
 static embed_bool out_go_host(uint8_t *work, uint8_t index)
 {
     uint8_t *const loopif = OUT_CTX(work)->units.loopif;
     uint8_t *const frame = OUT_FRAME_AT(work, index);
     const uint16_t len = idemip_ip4_total_len(OUT_DGRAM_AT(work, index));
+    const uint8_t on = OUT_ROW_AT(work, index)->f.copy;
+    const embed_bool copy = (embed_bool)(on != IDEMIP_OUTPUT_NETIF_ANY);
     if (loopif == NULL)
     {
-        out_discard(work, index);
+        out_end_host(work, index, copy);
         return EMBED_TRUE;
     }
-    idemip_eth_build(frame, g_out_no_mac, g_out_no_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    IDEMIP_LOOPIF_IO(loopif)->output_args = (LoopifOutputArgs){.frame = frame, .len = (size_t)IDEMIP_ETH_HDR_LEN + len};
+    idemip_eth_build(frame, copy ? OUT_ROW_AT(work, index)->f.mac : g_out_no_mac,
+                     copy ? out_netif(work, on)->hwaddr : g_out_no_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    IDEMIP_LOOPIF_IO(loopif)->output_args =
+        (LoopifOutputArgs){.frame = frame, .len = (size_t)IDEMIP_ETH_HDR_LEN + len, .netif = on, .copy = copy};
     Loopif.output(loopif);
     if (IDEMIP_LOOPIF_IO(loopif)->status == IDEMIP_BUSY)
     {
@@ -610,14 +627,19 @@ static embed_bool out_go_host(uint8_t *work, uint8_t index)
     }
     if (IDEMIP_LOOPIF_IO(loopif)->status != IDEMIP_OK)
     {
-        out_discard(work, index);
+        out_end_host(work, index, copy);
+        return EMBED_TRUE;
+    }
+    OUT_ROW_AT(work, index)->f.state = OUT_STATE_FREE;
+    if (copy)
+    {
+        // The link has the datagram, and the counters have it from there.
         return EMBED_TRUE;
     }
     const uint8_t netif = IDEMIP_LOOPIF_IO(loopif)->index;
     out_count_datagram(work, len, OUT_CAST_HOST);
     out_if_count(work, netif, IDEMIP_STAT_IF_OUT_UCAST_PKTS, 1u);
     out_if_count(work, netif, IDEMIP_STAT_IF_OUT_OCTETS, (uint32_t)IDEMIP_ETH_HDR_LEN + len + IDEMIP_ETH_FCS_LEN);
-    OUT_ROW_AT(work, index)->f.state = OUT_STATE_FREE;
     return EMBED_TRUE;
 }
 
@@ -670,7 +692,14 @@ static void out_fragment(uint8_t *work, uint8_t index)
     {
         out_count(work, IDEMIP_STAT_IP4_OUT_FRAG_OKS, 1u);
     }
-    row->f.state = OUT_STATE_FREE;
+    if (row->f.copy == IDEMIP_OUTPUT_NETIF_ANY)
+    {
+        row->f.state = OUT_STATE_FREE;
+        return;
+    }
+    // The link has it all, and the row goes on as a datagram to this host. No other one on the link waits behind it.
+    row->f.cast = OUT_CAST_HOST;
+    row->f.netif = IDEMIP_OUTPUT_NETIF_ANY;
 }
 
 // One row, as far as it goes now. True where a frame went into the ring or the row ended.
@@ -695,7 +724,7 @@ static embed_bool out_go(uint8_t *work, uint8_t index)
     {
         return moved;
     }
-    while (row->f.state == OUT_STATE_SEND)
+    while (row->f.state == OUT_STATE_SEND && row->f.cast != OUT_CAST_HOST)
     {
         const IdemIpStatus room = out_claim(work, row->f.netif);
         if (room == IDEMIP_BUSY)
@@ -709,6 +738,10 @@ static embed_bool out_go(uint8_t *work, uint8_t index)
             return moved;
         }
         out_fragment(work, index);
+    }
+    if (row->f.state == OUT_STATE_SEND)
+    {
+        (void)out_go_host(work, index);
     }
     return moved;
 }
@@ -883,6 +916,30 @@ static void out_refuse(uint8_t *work, IdemIpOutputError error, IdemIpStatsCounte
     OUT_IO(work)->error = error;
 }
 
+// RFC 1112 sec 6.2: the interface that this host has a copy of the datagram for, or IDEMIP_OUTPUT_NETIF_ANY. sec 7.2
+// has each host in the all-hosts group, which the group table has no row for. RFC 9776 sec 3.2 has the source in a
+// membership.
+static uint8_t out_copy(uint8_t *work, const OutPath *path, embed_bool inhibited)
+{
+    const OutputBindArgs *const units = &OUT_CTX(work)->units;
+    if (path->cast != OUT_CAST_GROUP || inhibited || units->loopif == NULL)
+    {
+        return IDEMIP_OUTPUT_NETIF_ANY;
+    }
+    if (path->next_hop == IDEMIP_IGMP_ALL_SYSTEMS)
+    {
+        return path->netif;
+    }
+    if (units->igmp == NULL)
+    {
+        return IDEMIP_OUTPUT_NETIF_ANY;
+    }
+    IgmpIo *const groups = IDEMIP_IGMP_IO(units->igmp);
+    groups->group_args = (IgmpGroupArgs){.group = path->next_hop, .source = path->src, .netif = path->netif};
+    Igmp.find(units->igmp);
+    return (groups->status == IDEMIP_OK) ? path->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY;
+}
+
 // The datagram into its row, and the hardware address where no resolution is due.
 static void out_place(uint8_t *work, uint8_t index, const OutPath *path, const OutputSend4Args *args, uint16_t ident)
 {
@@ -898,6 +955,7 @@ static void out_place(uint8_t *work, uint8_t index, const OutPath *path, const O
     row->f.since_ms = OUT_IO(work)->now_ms;
     row->f.order = ctx->next_order++;
     row->f.netif = path->netif;
+    row->f.copy = out_copy(work, path, args->no_copy);
     row->f.cast = path->cast;
     row->f.state = (path->cast == OUT_CAST_UNICAST) ? OUT_STATE_RESOLVE : OUT_STATE_SEND;
     const uint8_t *mac = g_out_broadcast;

@@ -936,3 +936,32 @@ void test_a_match_that_names_no_address_is_refused(void)
     Loopif.owns6(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_LOOPIF_IO(work_a)->status, "owns6 read an uncleared borrow");
 }
+
+// RFC 1112 sec 6.2: the copy of a group datagram is on the interface of the membership, and a frame of the loopback
+// interface behind it is not.
+void test_a_copy_has_the_interface_that_sent_it(void)
+{
+    LoopifIo *const io = IDEMIP_LOOPIF_IO(work_a);
+    bind_ok(work_a);
+    fill(g_frame, sizeof g_frame, 3u);
+    io->output_args =
+        (LoopifOutputArgs){.frame = g_frame, .len = sizeof g_frame, .netif = IDEMIP_NETIF_COUNT, .copy = EMBED_TRUE};
+    Loopif.output(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no such interface");
+    const uint8_t other = (uint8_t)(IDEMIP_NETIF_COUNT - 1u);
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        io->output_args.netif = other;
+        io->output_args.copy = (embed_bool)(i == 0u);
+        Loopif.output(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        Loopif.claim(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        TEST_ASSERT_EQUAL_INT(i == 0u, io->copy);
+        TEST_ASSERT_EQUAL_UINT8((i == 0u) ? other : io->bind_args.index, io->index);
+        Loopif.release(work_a);
+    }
+    Loopif.claim(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io->status);
+    TEST_ASSERT_FALSE(io->copy);
+}

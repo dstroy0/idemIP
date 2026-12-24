@@ -412,6 +412,9 @@ typedef struct
  * @var DispatchInputArgs::netif  the interface it arrived on
  * @var DispatchInputArgs::again  true for a frame that the last call for it reported BUSY, so it counts one time. The
  *                                call sets it to false
+ * @var DispatchInputArgs::copy   true for the copy of a group datagram that this host sent on @c netif (RFC 1112 sec
+ *                                6.2). No link delivered it, so no counter of the interface has it. The call sets it
+ *                                to false
  */
 typedef struct
 {
@@ -424,6 +427,7 @@ typedef struct
     uint16_t desc;
     uint8_t netif;
     embed_bool again;
+    embed_bool copy;
 } DispatchInputArgs;
 
 /**

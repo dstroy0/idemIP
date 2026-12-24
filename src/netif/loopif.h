@@ -62,11 +62,16 @@ typedef struct
  *
  * @var LoopifOutputArgs::frame the octets to copy into a free region, header included
  * @var LoopifOutputArgs::len   how many, at most IDEMIP_ETH_FRAME_MAX
+ * @var LoopifOutputArgs::netif with @c copy, the interface that sent the datagram
+ * @var LoopifOutputArgs::copy  the frame is the copy of a group datagram for this host (RFC 1112 sec 6.2). A membership
+ *                              is one of an interface, so claim reports @c netif in place of the loopback interface
  */
 typedef struct
 {
     const uint8_t *frame;
     size_t len;
+    uint8_t netif;
+    embed_bool copy;
 } LoopifOutputArgs;
 
 /**
@@ -99,7 +104,9 @@ typedef struct
  * @var LoopifIo::held        frames waiting, at most IDEMIP_LOOPIF_FRAMES
  * @var LoopifIo::owned       whether the tested address is this interface's
  * @var LoopifIo::mtu         what output, claim, owns4 and owns6 report: the MTU that bind took, 0 before a bind
- * @var LoopifIo::index       what the same entries report: the interface record that bind took
+ * @var LoopifIo::index       what the same entries report: the interface record that bind took. A claim of a copy has
+ *                            the one that sent it
+ * @var LoopifIo::copy        what claim reports: @ref LoopifOutputArgs::copy of the frame
  */
 typedef struct
 {
@@ -115,6 +122,7 @@ typedef struct
     uint8_t held;
     uint8_t index;
     embed_bool owned;
+    embed_bool copy;
 } LoopifIo;
 
 // ---------------------------------------------------------------------------

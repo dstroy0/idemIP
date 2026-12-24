@@ -25,6 +25,9 @@
  * another gateway (RFC 1122 sec 3.3.1.4 and sec 3.3.1.5). @ref OutputNs::tick ends each path MTU that is too old (RFC
  * 1191 sec 6.3).
  *
+ * A datagram to a group that this host is in goes to the link, and then a copy of it to the loopback interface (RFC
+ * 1112 sec 6.2). The receive path gets the copy on the interface that sent it, where the membership is.
+ *
  * A frame that is built belongs to its interface. A driver that refuses it gets the same buffer again, before any
  * other.
  */
@@ -62,6 +65,7 @@ typedef struct
     uint8_t *arp;
     uint8_t *ip4_addr;
     uint8_t *ip4_route; ///< may be null, and the gateway of each interface is then the only one
+    uint8_t *igmp;      ///< may be null, and the all-hosts group is then the only one that this host is in
     uint8_t *pmtu4;     ///< may be null, and the path MTU of RFC 1191 then stays the one of the link
 #if IDEMIP_ENABLE_IP4_IDENT
     uint8_t *ip4_ident;
@@ -112,6 +116,8 @@ typedef struct
  *                                   at 1, and IDEMIP_IP_DEFAULT_TTL is the other one
  * @var OutputSend4Args::netif       the interface to send on, or IDEMIP_OUTPUT_NETIF_ANY
  * @var OutputSend4Args::df          Don't Fragment
+ * @var OutputSend4Args::no_copy     a datagram to a group that this host is a member of has no copy for this host. RFC
+ *                                   1112 sec 6.1 has the copy as the default
  */
 typedef struct
 {
@@ -132,6 +138,7 @@ typedef struct
     uint8_t ttl;
     uint8_t netif;
     embed_bool df;
+    embed_bool no_copy;
 } OutputSend4Args;
 
 /**

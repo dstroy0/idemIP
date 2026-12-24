@@ -215,6 +215,11 @@ static void d_if_bump(uint8_t *work, uint8_t netif, IdemIpStatsIfCounter id, uin
     {
         return;
     }
+    // No link delivered the copy of a group datagram of this host.
+    if (D_IO(work)->input_args.copy)
+    {
+        return;
+    }
     IDEMIP_STATS_IO(ctx->stats)->if_args.netif = netif;
     IDEMIP_STATS_IO(ctx->stats)->if_args.id = id;
     IDEMIP_STATS_IO(ctx->stats)->if_args.value = value;
@@ -3980,6 +3985,7 @@ void idemip_dispatch_input(uint8_t *work)
     d_send4(work);
 #endif
     D_CTX(work)->counted = EMBED_FALSE;
+    io->input_args.copy = EMBED_FALSE;
 }
 
 #if IDEMIP_ENABLE_TCP

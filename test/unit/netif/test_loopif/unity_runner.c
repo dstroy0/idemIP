@@ -68,6 +68,7 @@ extern void test_a_call_is_a_function_of_its_borrow_alone(void);
 extern void test_the_published_loopback_network_is_127(void);
 extern void test_every_entry_is_present(void);
 extern void test_a_match_that_names_no_address_is_refused(void);
+extern void test_a_copy_has_the_interface_that_sent_it(void);
 
 
 /*=======Mock Management=====*/
@@ -185,6 +186,7 @@ int main(void)
   run_test(test_the_published_loopback_network_is_127, "test_the_published_loopback_network_is_127", 902);
   run_test(test_every_entry_is_present, "test_every_entry_is_present", 911);
   run_test(test_a_match_that_names_no_address_is_refused, "test_a_match_that_names_no_address_is_refused", 926);
+  run_test(test_a_copy_has_the_interface_that_sent_it, "test_a_copy_has_the_interface_that_sent_it", 942);
 
   return UNITY_END();
 }

@@ -254,7 +254,8 @@ queues, RFC 6528 initial sequence numbers, the timestamp offsets of RFC 7323 sec
 **Core.** The receive path from one frame to the pcb that owns it, with each datagram that came in
 fragments put together on the way (RFC 1122 sec 3.1, RFC 8200 sec 4.5), the IPv4 send path from one payload to
 the frames in the ring (RFC 1122 sec 3.4 SEND), with the datagram that waits for ARP (sec 2.3.2.2), the Redirect (sec 3.2.2.2),
-Path MTU Discovery (RFC 1191) and the probes of a gateway (sec 3.3.1.4), the scheduler, the deadline
+Path MTU Discovery (RFC 1191) and the probes of a gateway (sec 3.3.1.4), the IGMP messages of the group table and the host's own copy
+of a group datagram (RFC 1112 sec 6.2), the scheduler, the deadline
 list, and the management counters — Management Information Base for the Internet Protocol (IP) (RFC 4293)
 for IPv4 and IPv6 and The Interfaces Group MIB (RFC 2863) as Ethernet has it (RFC 3635), with their
 counters of 64 bits, the ICMP messages of each type (RFC 4293), and Management Information Base for the Transmission
@@ -268,9 +269,9 @@ computed them over `idemip_config.h`. It is run, never remembered. At the defaul
 (`IDEMIP_NETIF_COUNT 2`, `IDEMIP_TCP_PCBS 5`, `IDEMIP_UDP_PCBS 8`, `IDEMIP_IP6_ADDRESSES 4`):
 
 ```
-= IDEMIP_SHARED_BORROW         41052
+= IDEMIP_SHARED_BORROW         41172
 = IDEMIP_PER_NETIF_BORROW       8668  x 2
-  IDEMIP_TOTAL_BORROW          58388
+  IDEMIP_TOTAL_BORROW          58508
 ```
 
 The driver's frame buffers are the driver's and are in no borrow, so that total does not count
@@ -284,7 +285,7 @@ it. These are preprocessor definitions rather than CMake options:
 cmake -S . -B ../build -G Ninja -DCMAKE_C_FLAGS=-DIDEMIP_TCP_PCBS=2
 ```
 
-which takes the total above to 55100. The total has `IDEMIP_OUTPUT_DATAGRAMS` buffers of `IDEMIP_OUTPUT_BYTES`, 2 of
+which takes the total above to 55220. The total has `IDEMIP_OUTPUT_DATAGRAMS` buffers of `IDEMIP_OUTPUT_BYTES`, 2 of
 1500 octets, for the datagrams on their way out, and one buffer of `IDEMIP_REASS_BYTES`, 1500 octets, for
 a datagram that came in fragments. RFC 8200 sec 5 allows no less for IPv6, and RFC 1122 sec 3.3.2 no less
 than 576 for IPv4. Each borrow is a formula over the counts, never a number, and

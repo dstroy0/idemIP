@@ -344,7 +344,9 @@ void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
     TEST_ASSERT_TRUE_MESSAGE(STATE_OFF >= sizeof(IgmpIo), "the context starts inside the operand block");
     TEST_ASSERT_TRUE_MESSAGE(TABLE_OFF >= STATE_OFF, "the group table starts before the context");
     TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_IGMP_CTX_BYTES, TABLE_OFF);
-    TEST_ASSERT_EQUAL_size_t(TABLE_OFF + ((size_t)IDEMIP_IGMP_GROUPS << IDEMIP_IGMP_ENTRY_SHIFT), STATE_END);
+    TEST_ASSERT_EQUAL_size_t(TABLE_OFF + ((size_t)IDEMIP_IGMP_GROUPS << IDEMIP_IGMP_ENTRY_SHIFT),
+                             (size_t)IDEMIP_IGMP_OFF_REPORT);
+    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_IGMP_OFF_REPORT + IDEMIP_IGMP_REPORT_ROOM, STATE_END);
     TEST_ASSERT_TRUE_MESSAGE(STATE_END <= (size_t)IDEMIP_IGMP_BORROW, "the map runs past IDEMIP_IGMP_BORROW");
 }
 

@@ -20,6 +20,7 @@
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
 #include "src/checksum.h"
+#include "src/core/output.h"
 #include "src/igmp/igmp.h"
 
 EMBED_BEGIN_DECLS
@@ -98,6 +99,12 @@ typedef struct
     uint8_t cursor;
     embed_bool fired_fm;
     uint8_t pad[3];
+#if IDEMIP_ENABLE_IP_OUTPUT
+    uint8_t *output;    // the send path, or null
+    uint32_t held_dst;  // where the message in the report region goes
+    uint16_t held_len;  // its octets, or 0 where none waits
+    uint8_t held_netif; // the interface that it goes out on
+#endif
 } IgmpCtx;
 
 // The IGMPv3 Report that fired names.
@@ -1073,6 +1080,192 @@ static size_t igmp_change_len(const IgmpGroupFields *g, embed_bool fm)
 
 // --- the entries -----------------------------------------------------------
 
+// Builds the RFC 9776 sec 4.2 Version 3 Membership Report that the last call owes, from its Type octet:
+// "Type = 0x22", both Reserved fields zero, "Number of Group Records (M)", and the sec 4.1.2 Checksum
+// over "the whole IGMP message (the entire IP payload)". sec 4.2.12: an implementation "MUST NOT
+// include additional octets beyond the last Group Record". dest reports 224.0.0.22.
+//
+// A call that owes no Report, or a buffer short of what it owes, is ERR, and nothing changes, so a
+// retry with more room writes the same Report. After a General Query response that one buffer did not
+// hold, more is set and the next write carries on from where this one stopped.
+void idemip_igmp_write(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    IgmpIo *io = IGMP_IO(work);
+    IgmpCtx *ctx = IGMP_CTX(work);
+    io->status = IDEMIP_ERR;
+    io->out_len = 0u;
+    io->more = EMBED_FALSE;
+    io->dest = 0u;
+    if (!igmp_ready(work) || ctx->fired == IGMP_FIRED_NONE || io->write_args.out == NULL ||
+        io->write_args.cap < (size_t)IDEMIP_IGMP_V3_REPORT_HDR)
+    {
+        return;
+    }
+    uint8_t *out = io->write_args.out;
+    size_t at = IDEMIP_IGMP_V3_REPORT_HDR;
+    uint16_t nrec = 0u;
+    if (ctx->fired == IGMP_FIRED_GENERAL)
+    {
+        igmp_write_general(work, &at, &nrec);
+        if (io->more && nrec == 0u)
+        {
+            io->more = EMBED_FALSE;
+            return;
+        }
+    }
+    else
+    {
+        IgmpGroupFields *g = IGMP_GROUP_AT(work, ctx->fired_index);
+        const embed_bool group = (ctx->fired == IGMP_FIRED_GROUP) ? EMBED_TRUE : EMBED_FALSE;
+        const size_t len = group ? igmp_group_len(g) : igmp_change_len(g, ctx->fired_fm);
+        if (at + len > io->write_args.cap)
+        {
+            return;
+        }
+        if (group)
+        {
+            at += igmp_group_put(out + at, g);
+            nrec = 1u;
+        }
+        else
+        {
+            size_t put = 0u;
+            nrec = igmp_change_put(out + at, g, ctx->fired_fm, &put);
+            at += put;
+        }
+    }
+    if (!io->more)
+    {
+        ctx->fired = IGMP_FIRED_NONE;
+    }
+    io->netif = ctx->fired_netif;
+    io->status = IDEMIP_OK;
+    out[IDEMIP_IGMP_OFF_TYPE] = (uint8_t)IDEMIP_IGMP_TYPE_REPORT_V3;
+    out[IDEMIP_IGMP_OFF_MAX_RESP] = 0u;
+    idemip_wr16(out + IDEMIP_IGMP_OFF_CKSUM, 0u);
+    idemip_wr16(out + IDEMIP_IGMP_OFF_V3_RESERVED, 0u);
+    idemip_wr16(out + IDEMIP_IGMP_OFF_V3_NREC, nrec);
+    idemip_wr16(out + IDEMIP_IGMP_OFF_CKSUM, idemip_cksum(out, at));
+    io->out_len = at;
+    io->dest = IDEMIP_IGMP_V3_ROUTERS;
+}
+
+#if IDEMIP_ENABLE_IP_OUTPUT
+
+// The next message that is owed, into the report region: the IGMPv1 or IGMPv2 one that the last call decided, or the
+// next part of an IGMPv3 one. False where none is.
+static embed_bool igmp_hold(uint8_t *work)
+{
+    IgmpIo *const io = IGMP_IO(work);
+    IgmpCtx *const ctx = IGMP_CTX(work);
+    uint8_t *const out = work + IDEMIP_IGMP_OFF_REPORT;
+    if (io->send_report || io->send_leave)
+    {
+        const IdemIpIgmpType report = io->report_v1 ? IDEMIP_IGMP_TYPE_REPORT_V1 : IDEMIP_IGMP_TYPE_REPORT_V2;
+        out[IDEMIP_IGMP_OFF_TYPE] = (uint8_t)(io->send_leave ? IDEMIP_IGMP_TYPE_LEAVE : report);
+        out[IDEMIP_IGMP_OFF_MAX_RESP] = 0u;
+        idemip_wr16(out + IDEMIP_IGMP_OFF_CKSUM, 0u);
+        idemip_wr32(out + IDEMIP_IGMP_OFF_GROUP, io->group);
+        idemip_wr16(out + IDEMIP_IGMP_OFF_CKSUM, idemip_cksum(out, IDEMIP_IGMP_MSG_LEN));
+        ctx->held_len = (uint16_t)IDEMIP_IGMP_MSG_LEN;
+        ctx->held_dst = io->send_leave ? IDEMIP_IGMP_ALL_ROUTERS : io->group;
+        ctx->held_netif = io->netif;
+        io->send_report = EMBED_FALSE;
+        io->send_leave = EMBED_FALSE;
+        return EMBED_TRUE;
+    }
+    if (ctx->fired == IGMP_FIRED_NONE)
+    {
+        return EMBED_FALSE;
+    }
+    io->write_args = (IgmpWriteArgs){.out = out, .cap = IDEMIP_IGMP_REPORT_BYTES};
+    idemip_igmp_write(work);
+    // Explicit cast narrows the length, which IDEMIP_IGMP_REPORT_BYTES bounds at 552
+    ctx->held_len = (uint16_t)io->out_len;
+    ctx->held_dst = io->dest;
+    ctx->held_netif = io->netif;
+    return EMBED_TRUE;
+}
+
+// Each message that is owed, behind the header of RFC 9776 sec 4. The send path has no place for one at times, and it
+// then waits for the next tick. One that has no path ends, as one that the link loses does: sec 5.1 sends a change
+// again, and a router asks again. The results of the call stay, less the messages, which the caller has no part in.
+static void igmp_send(uint8_t *work, uint32_t now_ms)
+{
+    static const uint8_t alert[IDEMIP_IGMP_RA_LEN] = {(uint8_t)IDEMIP_IGMP_RA_TYPE, (uint8_t)IDEMIP_IGMP_RA_LEN,
+                                                      (uint8_t)(IDEMIP_IGMP_RA_VALUE >> 8),
+                                                      (uint8_t)IDEMIP_IGMP_RA_VALUE};
+    IgmpIo *const io = IGMP_IO(work);
+    IgmpCtx *const ctx = IGMP_CTX(work);
+    if (ctx->output == NULL)
+    {
+        return;
+    }
+    OutputIo *const send = IDEMIP_OUTPUT_IO(ctx->output);
+    IgmpIo result = *io;
+    result.send_report = EMBED_FALSE;
+    result.send_leave = EMBED_FALSE;
+    result.send_v3 = EMBED_FALSE;
+    embed_bool held = (embed_bool)(ctx->held_len != 0u);
+    while (held || igmp_hold(work))
+    {
+        send->now_ms = now_ms;
+        send->send4_args =
+            (OutputSend4Args){.payload = work + IDEMIP_IGMP_OFF_REPORT,
+                              .options = alert,
+                              .dst = ctx->held_dst,
+                              .payload_len = ctx->held_len,
+                              .options_len = sizeof alert,
+                              .proto = IDEMIP_IGMP_IP_PROTO,
+                              .tos = IDEMIP_IGMP_TOS,
+                              .ttl = IDEMIP_IGMP_TTL,
+                              .netif = ctx->held_netif,
+                              // RFC 2236 sec 3 has a host take the Report of another host, and not its own.
+                              .no_copy = EMBED_TRUE};
+        Output.send4(ctx->output);
+        if (send->status == IDEMIP_BUSY)
+        {
+            break;
+        }
+        ctx->held_len = 0u;
+        held = EMBED_FALSE;
+    }
+    *io = result;
+}
+
+// The timers and each change of a membership wait for a message that waits, so none is lost and they keep their order.
+// True where one waits still.
+static embed_bool igmp_waits(uint8_t *work, uint32_t now_ms)
+{
+    if (IGMP_CTX(work)->held_len == 0u)
+    {
+        return EMBED_FALSE;
+    }
+    igmp_send(work, now_ms);
+    return (embed_bool)(IGMP_CTX(work)->held_len != 0u);
+}
+
+#else
+
+static void igmp_send(uint8_t *work, uint32_t now_ms)
+{
+    (void)work;
+    (void)now_ms;
+}
+
+static embed_bool igmp_waits(uint8_t *work, uint32_t now_ms)
+{
+    (void)work;
+    (void)now_ms;
+    return EMBED_FALSE;
+}
+
+#endif // IDEMIP_ENABLE_IP_OUTPUT
+
 // The context and the table, zeroed, then the mark. A zeroed entry is in the sec 6 Non-Member state,
 // which "requires no storage in the host", and a zeroed interface runs no Querier Present timer, so it
 // is in the RFC 9776 sec 7.2.1 "IGMPv3 (default)" mode. The operand block is the caller's and is left
@@ -1086,6 +1279,22 @@ void idemip_igmp_clear(uint8_t *work)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_IGMP_OFF_CTX, .val = 0, .bytes = IGMP_STATE_BYTES);
     IGMP_CTX(work)->ready = IGMP_READY;
     IGMP_IO(work)->status = IDEMIP_OK;
+}
+
+void idemip_igmp_bind(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    IGMP_IO(work)->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    if (igmp_ready(work))
+    {
+        IGMP_CTX(work)->output = IGMP_IO(work)->bind_args.output;
+        IGMP_IO(work)->status = IDEMIP_OK;
+    }
+#endif
 }
 
 // The common refusals of a membership call: an uncleared borrow, an address that is not a group a
@@ -1113,6 +1322,11 @@ void idemip_igmp_join(uint8_t *work)
     {
         return;
     }
+    if (igmp_waits(work, io->group_args.now_ms))
+    {
+        io->status = IDEMIP_BUSY;
+        return;
+    }
     const uint8_t held = igmp_index_of(work, io->group_args.group, io->group_args.netif);
     if (held != IDEMIP_IGMP_NONE && IGMP_GROUP_AT(work, held)->refs == IGMP_REFS_MAX)
     {
@@ -1124,6 +1338,7 @@ void idemip_igmp_join(uint8_t *work)
     {
         IGMP_GROUP_AT(work, io->index)->refs++;
     }
+    igmp_send(work, io->group_args.now_ms);
 }
 
 // The leave. RFC 1112 sec 7.1: "LeaveHostGroup may succeed, but the membership persist, if more than
@@ -1149,6 +1364,11 @@ void idemip_igmp_leave(uint8_t *work)
     {
         return;
     }
+    if (igmp_waits(work, io->group_args.now_ms))
+    {
+        io->status = IDEMIP_BUSY;
+        return;
+    }
     IgmpGroupFields *g = IGMP_GROUP_AT(work, index);
     if (g->refs > 1u)
     {
@@ -1159,6 +1379,7 @@ void idemip_igmp_leave(uint8_t *work)
     }
     g->refs = 0u;
     igmp_listen_to(work, IDEMIP_IGMP_INCLUDE, NULL, 0u);
+    igmp_send(work, io->group_args.now_ms);
 }
 
 // The record @ref IgmpGroupArgs::mode and @ref IgmpGroupArgs::sources name, by igmp_listen_to. A listen
@@ -1176,11 +1397,17 @@ void idemip_igmp_listen(uint8_t *work)
     {
         return;
     }
+    if (igmp_waits(work, io->group_args.now_ms))
+    {
+        io->status = IDEMIP_BUSY;
+        return;
+    }
     igmp_listen_to(work, io->group_args.mode, io->group_args.sources, io->group_args.nsrc);
     if (io->status == IDEMIP_OK && io->index != IDEMIP_IGMP_NONE)
     {
         IGMP_GROUP_AT(work, io->index)->refs = 0u;
     }
+    igmp_send(work, io->group_args.now_ms);
 }
 
 // RFC 9776 sec 3.2 holds one record per multicast address per interface. A group with no record, or
@@ -1370,20 +1597,10 @@ void idemip_igmp_report_in(uint8_t *work)
 // retransmission timer owes the next sec 5.1 State-Change Report. Each of the three sets send_v3.
 //
 // Nothing here blocks, so a sweep with no timer due is OK with expired zero, not BUSY.
-void idemip_igmp_tick(uint8_t *work)
+static void igmp_fire(uint8_t *work)
 {
-    if (!work)
-    {
-        return;
-    }
     IgmpIo *io = IGMP_IO(work);
     IgmpCtx *ctx = IGMP_CTX(work);
-    io->status = IDEMIP_ERR;
-    igmp_result_clear(io);
-    if (!igmp_ready(work))
-    {
-        return;
-    }
     const uint32_t now = io->tick_args.now_ms;
 
     uint8_t kind = IGMP_DUE_NONE;
@@ -1509,78 +1726,25 @@ void idemip_igmp_tick(uint8_t *work)
     igmp_report_entry(work, which);
 }
 
-// Builds the RFC 9776 sec 4.2 Version 3 Membership Report that the last call owes, from its Type octet:
-// "Type = 0x22", both Reserved fields zero, "Number of Group Records (M)", and the sec 4.1.2 Checksum
-// over "the whole IGMP message (the entire IP payload)". sec 4.2.12: an implementation "MUST NOT
-// include additional octets beyond the last Group Record". dest reports 224.0.0.22.
-//
-// A call that owes no Report, or a buffer short of what it owes, is ERR, and nothing changes, so a
-// retry with more room writes the same Report. After a General Query response that one buffer did not
-// hold, more is set and the next write carries on from where this one stopped.
-void idemip_igmp_write(uint8_t *work)
+void idemip_igmp_tick(uint8_t *work)
 {
     if (!work)
     {
         return;
     }
-    IgmpIo *io = IGMP_IO(work);
-    IgmpCtx *ctx = IGMP_CTX(work);
+    IgmpIo *const io = IGMP_IO(work);
     io->status = IDEMIP_ERR;
-    io->out_len = 0u;
-    io->more = EMBED_FALSE;
-    io->dest = 0u;
-    if (!igmp_ready(work) || ctx->fired == IGMP_FIRED_NONE || io->write_args.out == NULL ||
-        io->write_args.cap < (size_t)IDEMIP_IGMP_V3_REPORT_HDR)
+    igmp_result_clear(io);
+    if (!igmp_ready(work))
     {
         return;
     }
-    uint8_t *out = io->write_args.out;
-    size_t at = IDEMIP_IGMP_V3_REPORT_HDR;
-    uint16_t nrec = 0u;
-    if (ctx->fired == IGMP_FIRED_GENERAL)
-    {
-        igmp_write_general(work, &at, &nrec);
-        if (io->more && nrec == 0u)
-        {
-            io->more = EMBED_FALSE;
-            return;
-        }
-    }
-    else
-    {
-        IgmpGroupFields *g = IGMP_GROUP_AT(work, ctx->fired_index);
-        const embed_bool group = (ctx->fired == IGMP_FIRED_GROUP) ? EMBED_TRUE : EMBED_FALSE;
-        const size_t len = group ? igmp_group_len(g) : igmp_change_len(g, ctx->fired_fm);
-        if (at + len > io->write_args.cap)
-        {
-            return;
-        }
-        if (group)
-        {
-            at += igmp_group_put(out + at, g);
-            nrec = 1u;
-        }
-        else
-        {
-            size_t put = 0u;
-            nrec = igmp_change_put(out + at, g, ctx->fired_fm, &put);
-            at += put;
-        }
-    }
-    if (!io->more)
-    {
-        ctx->fired = IGMP_FIRED_NONE;
-    }
-    io->netif = ctx->fired_netif;
     io->status = IDEMIP_OK;
-    out[IDEMIP_IGMP_OFF_TYPE] = (uint8_t)IDEMIP_IGMP_TYPE_REPORT_V3;
-    out[IDEMIP_IGMP_OFF_MAX_RESP] = 0u;
-    idemip_wr16(out + IDEMIP_IGMP_OFF_CKSUM, 0u);
-    idemip_wr16(out + IDEMIP_IGMP_OFF_V3_RESERVED, 0u);
-    idemip_wr16(out + IDEMIP_IGMP_OFF_V3_NREC, nrec);
-    idemip_wr16(out + IDEMIP_IGMP_OFF_CKSUM, idemip_cksum(out, at));
-    io->out_len = at;
-    io->dest = IDEMIP_IGMP_V3_ROUTERS;
+    if (!igmp_waits(work, io->tick_args.now_ms))
+    {
+        igmp_fire(work);
+        igmp_send(work, io->tick_args.now_ms);
+    }
 }
 
 // --- the IGMPv3 Query fields -----------------------------------------------

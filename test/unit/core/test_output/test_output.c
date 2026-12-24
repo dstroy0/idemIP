@@ -15,6 +15,7 @@
 #include "src/icmp/icmp.h"
 #include "src/icmp/icmp_in.h"
 #include "src/icmp/icmp_probe.h"
+#include "src/igmp/igmp.h"
 #include "src/ip/ip4_addr.h"
 #include "src/ip/ip4_ident.h"
 #include "src/ip/ip4_route.h"
@@ -2060,6 +2061,358 @@ void test_a_service_that_answers_itself_does_not_hold_a_tick(void)
         }
         TEST_ASSERT_EQUAL_UINT(IDEMIP_LOOPIF_FRAMES, taken);
     }
+}
+
+// --- the group messages -------------------------------------------------------
+
+#define GROUP 0xEF010203u
+static uint8_t *igmp_mem;
+
+static IgmpIo *group_up(void)
+{
+    idemip_test_borrow(&igmp_mem, (size_t)(IDEMIP_IGMP_BORROW), idemip_owner_igmp);
+    Igmp.clear(igmp_mem);
+    IgmpIo *const ig = IDEMIP_IGMP_IO(igmp_mem);
+    ig->bind_args.output = work;
+    Igmp.bind(igmp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
+    ig->group_args = (IgmpGroupArgs){.group = GROUP, .now_ms = NOW, .rand = 77u, .netif = 0u};
+    return ig;
+}
+
+// A frame with an IGMP message as RFC 9776 sec 4 has it on the wire. Returns the message.
+static const uint8_t *expect_igmp(unsigned index, uint8_t netif, uint32_t dst, uint8_t type, size_t len)
+{
+    const uint8_t mac[IDEMIP_MAC_LEN] = {0x01u,       0x00u, 0x5Eu, (uint8_t)((dst >> 16) & 0x7Fu), (uint8_t)(dst >> 8),
+                                         (uint8_t)dst};
+    const uint8_t *const ip = sent_ip(index);
+    TEST_ASSERT_EQUAL_UINT8(netif, g_log_if[index]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(mac, g_log[index], IDEMIP_MAC_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(ip, g_log_len[index] - IDEMIP_ETH_HDR_LEN));
+    TEST_ASSERT_EQUAL_HEX32(dst, idemip_ip4_dst(ip));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IGMP_IP_PROTO, idemip_ip4_proto(ip));
+    TEST_ASSERT_EQUAL_UINT8(1u, idemip_ip4_ttl(ip));
+    TEST_ASSERT_EQUAL_HEX8(0xC0u, idemip_ip4_tos(ip));
+    TEST_ASSERT_EQUAL_UINT8(24u, idemip_ip4_hdr_len(ip));
+    TEST_ASSERT_EQUAL_HEX32(0x94040000u, idemip_rd32(ip + IDEMIP_IPV4_HDR_LEN));
+    TEST_ASSERT_EQUAL_UINT16(24u + len, idemip_ip4_total_len(ip));
+    TEST_ASSERT_EQUAL_HEX8(type, ip[24]);
+    TEST_ASSERT_TRUE(idemip_cksum_valid(ip + 24, len));
+    return ip + 24;
+}
+
+static void expect_nothing_owed(void)
+{
+    const IgmpIo *const ig = IDEMIP_IGMP_IO(igmp_mem);
+    TEST_ASSERT_FALSE(ig->send_report || ig->send_leave || ig->send_v3);
+}
+
+// RFC 9776 sec 5.1: "A change of interface state causes the system to immediately transmit a State-Change Report from
+// that interface", and it goes again as many times as the Robustness Variable has. The tick sends those.
+void test_a_membership_sends_its_reports(void)
+{
+    IgmpIo *const ig = group_up();
+    Igmp.join(igmp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
+    TEST_ASSERT_EQUAL_HEX32(GROUP, ig->group);
+    expect_nothing_owed();
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    const uint8_t *report = expect_igmp(0u, 0u, 0xE0000016u, IDEMIP_IGMP_TYPE_REPORT_V3, 16u);
+    TEST_ASSERT_EQUAL_UINT16(1u, idemip_rd16(report + IDEMIP_IGMP_OFF_V3_NREC));
+    TEST_ASSERT_EQUAL_HEX8(4u, report[8]);
+    TEST_ASSERT_EQUAL_HEX32(GROUP, idemip_rd32(report + 12));
+    tick_up();
+    IDEMIP_TICK_IO(tick_mem)->bind_args.igmp = igmp_mem;
+    Tick.bind(tick_mem);
+    (void)whole_tick(NOW + IDEMIP_IGMP_V3_UNSOLICITED_MS);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_IGMP_ROBUSTNESS, g_logged);
+    (void)expect_igmp(IDEMIP_IGMP_ROBUSTNESS - 1u, 0u, 0xE0000016u, IDEMIP_IGMP_TYPE_REPORT_V3, 16u);
+    Igmp.leave(igmp_mem);
+    report = expect_igmp(IDEMIP_IGMP_ROBUSTNESS, 0u, 0xE0000016u, IDEMIP_IGMP_TYPE_REPORT_V3, 16u);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IGMP_TO_IN, report[8]);
+    const uint32_t source = FAR;
+    ig->group_args.sources = &source;
+    ig->group_args.nsrc = 1u;
+    ig->group_args.mode = IDEMIP_IGMP_INCLUDE;
+    ig->group_args.netif = 1u;
+    Igmp.listen(igmp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
+    report = expect_igmp(IDEMIP_IGMP_ROBUSTNESS + 1u, 1u, 0xE0000016u, IDEMIP_IGMP_TYPE_REPORT_V3, 20u);
+    TEST_ASSERT_EQUAL_HEX32(FAR, idemip_rd32(report + 16));
+}
+
+// RFC 9776 sec 7.2.1: beside a querier of an older version, a host sends the messages of that version. RFC 2236 sec 9
+// has a Report go to its group, and a Leave Group to each router. IGMPv1 has no Leave Group.
+void test_an_older_querier_has_its_own_messages(void)
+{
+    IgmpIo *const ig = group_up();
+    ig->query_args = (IgmpQueryArgs){.max_resp_ms = 1000u, .now_ms = NOW, .netif = 0u, .general = EMBED_TRUE};
+    Igmp.query_in(igmp_mem);
+    Igmp.join(igmp_mem);
+    expect_nothing_owed();
+    const uint8_t *message = expect_igmp(0u, 0u, GROUP, IDEMIP_IGMP_TYPE_REPORT_V2, 8u);
+    TEST_ASSERT_EQUAL_HEX32(GROUP, idemip_rd32(message + 4));
+    ig->tick_args = (IgmpTickArgs){.now_ms = NOW + IDEMIP_IGMP_UNSOLICITED_REPORT_MS};
+    Igmp.tick(igmp_mem);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    (void)expect_igmp(1u, 0u, GROUP, IDEMIP_IGMP_TYPE_REPORT_V2, 8u);
+    Igmp.leave(igmp_mem);
+    expect_nothing_owed();
+    message = expect_igmp(2u, 0u, 0xE0000002u, IDEMIP_IGMP_TYPE_LEAVE, 8u);
+    TEST_ASSERT_EQUAL_HEX32(GROUP, idemip_rd32(message + 4));
+    ig->query_args.v1 = EMBED_TRUE;
+    Igmp.query_in(igmp_mem);
+    Igmp.join(igmp_mem);
+    (void)expect_igmp(3u, 0u, GROUP, IDEMIP_IGMP_TYPE_REPORT_V1, 8u);
+    Igmp.leave(igmp_mem);
+    TEST_ASSERT_EQUAL_UINT(4u, g_logged);
+}
+
+// A full ring holds a Report up and does not lose it. The timers wait behind it, and a newer message takes its place.
+void test_a_report_waits_for_its_place(void)
+{
+    IgmpIo *const ig = group_up();
+    learn(PEER0, g_peer_mac, 0u);
+    g_room[0] = 0u;
+    for (unsigned i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 40u));
+    }
+    Igmp.join(igmp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
+    expect_nothing_owed();
+    ig->tick_args = (IgmpTickArgs){.now_ms = NOW + IDEMIP_IGMP_V3_UNSOLICITED_MS, .rand = 3u};
+    Igmp.tick(igmp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, ig->expired, "the timers wait");
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    g_room[0] = 100u;
+    (void)run_ticks(NOW);
+    Igmp.tick(igmp_mem);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_OUTPUT_DATAGRAMS + IDEMIP_IGMP_ROBUSTNESS, g_logged);
+    for (unsigned i = 0u; i < IDEMIP_IGMP_ROBUSTNESS; i++)
+    {
+        (void)expect_igmp(IDEMIP_OUTPUT_DATAGRAMS + i, 0u, 0xE0000016u, IDEMIP_IGMP_TYPE_REPORT_V3, 16u);
+    }
+}
+
+// An interface that is down has no router to tell, so its Report ends. A table with no send path leaves each message to
+// the caller.
+void test_a_report_with_no_path_ends(void)
+{
+    IgmpIo *const ig = group_up();
+    set_flags(0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LINK_UP);
+    Igmp.join(igmp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
+    set_flags(0u, (uint16_t)IDEMIP_NETIF_FLAG_LINK_UP, 0u);
+    ig->tick_args = (IgmpTickArgs){.now_ms = NOW};
+    Igmp.tick(igmp_mem);
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    ig->bind_args.output = NULL;
+    Igmp.bind(igmp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
+    Igmp.leave(igmp_mem);
+    TEST_ASSERT_TRUE(ig->send_v3);
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    Igmp.bind(NULL);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = igmp_mem, .val = 0u, .bytes = IDEMIP_IGMP_BORROW);
+    Igmp.bind(igmp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, ig->status);
+}
+
+// RFC 1112 sec 6.2: "If the sending host is itself a member of the destination group on the outgoing interface, a copy
+// of the outgoing datagram must be looped-back for local delivery, unless inhibited by the sender."
+void test_a_member_gets_a_copy_of_its_own_datagram(void)
+{
+    IgmpIo *const ig = group_up();
+    ig->bind_args.output = NULL;
+    Igmp.bind(igmp_mem);
+    Igmp.join(igmp_mem);
+    bind_units();
+    io()->bind_args.igmp = igmp_mem;
+    Output.bind(work);
+    tick_up();
+    IDEMIP_DISPATCH_IO(dispatch_mem)->bind_args.igmp = igmp_mem;
+    Dispatch.bind(dispatch_mem);
+    const DispatchIo *const di = IDEMIP_DISPATCH_IO(dispatch_mem);
+    TickIo *const ti = IDEMIP_TICK_IO(tick_mem);
+    // A group with no member here, the group on another interface, and a sender that wants no copy.
+    OutputSend4Args args = {.payload = g_payload, .payload_len = 40u, .dst = GROUP, .proto = 253u, .netif = 1u};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    args.netif = 0u;
+    args.dst = GROUP + 1u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    args.dst = GROUP;
+    args.no_copy = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+    ti->open_args = (TickOpenArgs){.now_ms = NOW, .rand = 7u};
+    Tick.open(tick_mem);
+    Tick.drain(tick_mem);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, ti->status, "none of the three has a copy");
+    // The copy is whole where the datagram went in fragments, and it comes in on the interface of the membership.
+    set_mtu(0u, 576u);
+    args.no_copy = EMBED_FALSE;
+    args.payload_len = 1200u;
+    const uint32_t transmits = ctr(IDEMIP_STAT_IP4_OUT_TRANSMITS);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    TEST_ASSERT_EQUAL_UINT(3u, expect_fragments(3u, 576u, 1200u));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(transmits + 3u, ctr(IDEMIP_STAT_IP4_OUT_TRANSMITS), "no link has the copy");
+    Tick.open(tick_mem);
+    Tick.drain(tick_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
+    TEST_ASSERT_EQUAL_UINT8(0u, di->netif);
+    TEST_ASSERT_EQUAL_size_t(1200u, di->payload_len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_payload, di->frame + di->payload_off, 1200u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[0], di->frame + IDEMIP_MAC_LEN, IDEMIP_MAC_LEN);
+    TEST_ASSERT_FALSE_MESSAGE(di->input_args.copy, "the mark is of one frame");
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_IN_MCAST_PKTS));
+    TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_MULTICAST_PKTS));
+    TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_OCTETS));
+    // A frame of the link counts after it.
+    receive(echo_in(PEER0, NULL, 0u), NOW);
+    TEST_ASSERT_EQUAL_UINT32(1u, if_ctr(0u, IDEMIP_STAT_IF_IN_UCAST_PKTS));
+}
+
+// RFC 9776 sec 3.2: an INCLUDE record takes the sources in its list, and this host is one like each other one. RFC 2236
+// sec 3 has a member hear the Report of another one, so the host has no copy of its own Report.
+void test_a_copy_obeys_the_membership(void)
+{
+    IgmpIo *const ig = group_up();
+    bind_units();
+    io()->bind_args.igmp = igmp_mem;
+    Output.bind(work);
+    const LoopifIo *const loop = IDEMIP_LOOPIF_IO(loopif_mem);
+    const OutputSend4Args args = {.payload = g_payload, .payload_len = 40u, .dst = GROUP, .proto = 253u, .netif = 0u};
+    static const uint32_t sources[2] = {PEER0, IP0};
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        ig->group_args = (IgmpGroupArgs){
+            .group = GROUP, .now_ms = NOW, .rand = 7u, .sources = &sources[i], .nsrc = 1u, .mode = IDEMIP_IGMP_INCLUDE};
+        Igmp.listen(igmp_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+        Loopif.claim(loopif_mem);
+        TEST_ASSERT_EQUAL_INT((i == 0u) ? IDEMIP_BUSY : IDEMIP_OK, loop->status);
+        Loopif.release(loopif_mem);
+    }
+    Igmp.clear(igmp_mem);
+    Igmp.bind(igmp_mem);
+    ig->query_args = (IgmpQueryArgs){.max_resp_ms = 1000u, .now_ms = NOW, .netif = 0u, .general = EMBED_TRUE};
+    Igmp.query_in(igmp_mem);
+    Igmp.join(igmp_mem);
+    (void)expect_igmp(g_logged - 1u, 0u, GROUP, IDEMIP_IGMP_TYPE_REPORT_V2, 8u);
+    Loopif.claim(loopif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, loop->status);
+}
+
+// The table has a place for one message. While it waits, a change of a membership is BUSY and changes nothing, so no
+// message of any group is lost.
+void test_a_change_waits_behind_a_message(void)
+{
+    IgmpIo *const ig = group_up();
+    learn(PEER0, g_peer_mac, 0u);
+    ig->query_args = (IgmpQueryArgs){.max_resp_ms = 1000u, .now_ms = NOW, .netif = 0u, .general = EMBED_TRUE};
+    Igmp.query_in(igmp_mem);
+    g_room[0] = 0u;
+    for (unsigned i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 40u));
+    }
+    Igmp.join(igmp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
+    Igmp.leave(igmp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, ig->status);
+    ig->group_args.group = GROUP + 1u;
+    Igmp.join(igmp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, ig->status);
+    Igmp.listen(igmp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, ig->status);
+    Igmp.find(igmp_mem);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, ig->status, "the change made no record");
+    Igmp.leave(igmp_mem);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, ig->status, "a group with no record is no wait");
+    g_room[0] = 100u;
+    (void)run_ticks(NOW);
+    Igmp.join(igmp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
+    ig->group_args.group = GROUP;
+    Igmp.leave(igmp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_OUTPUT_DATAGRAMS + 3u, g_logged);
+    (void)expect_igmp(IDEMIP_OUTPUT_DATAGRAMS, 0u, GROUP, IDEMIP_IGMP_TYPE_REPORT_V2, 8u);
+    (void)expect_igmp(IDEMIP_OUTPUT_DATAGRAMS + 1u, 0u, GROUP + 1u, IDEMIP_IGMP_TYPE_REPORT_V2, 8u);
+    (void)expect_igmp(IDEMIP_OUTPUT_DATAGRAMS + 2u, 0u, 0xE0000002u, IDEMIP_IGMP_TYPE_LEAVE, 8u);
+}
+
+// RFC 4293 counts a datagram that the link has as sent, so its copy is no discard where the loopback interface goes.
+void test_a_copy_with_no_place_is_no_discard(void)
+{
+    for (unsigned unbound = 0u; unbound < 2u; unbound++)
+    {
+        for (unsigned i = 0u; i <= IDEMIP_LOOPIF_FRAMES; i++)
+        {
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(0xE0000001u, 40u));
+        }
+        if (unbound != 0u)
+        {
+            bind_units();
+            io()->bind_args.loopif = NULL;
+            Output.bind(work);
+        }
+        else
+        {
+            Loopif.clear(loopif_mem);
+        }
+        TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW));
+        TEST_ASSERT_EQUAL_UINT(0u, run_ticks(NOW));
+        TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+        IDEMIP_LOOPIF_IO(loopif_mem)->bind_args.mtu = 1500u;
+        Loopif.bind(loopif_mem);
+        bind_units();
+        Output.bind(work);
+    }
+}
+
+// RFC 1112 sec 7.2 has each host in the all-hosts group. A full loopback interface holds the copy up and not the link,
+// and a host with no loopback interface has no place for one.
+void test_a_copy_that_waits_holds_up_no_link(void)
+{
+    learn(PEER0, g_peer_mac, 0u);
+    for (unsigned i = 0u; i < IDEMIP_LOOPIF_FRAMES; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(0xE0000001u, 40u));
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(0xE0000001u, 41u));
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_LOOPIF_FRAMES + 1u, g_logged);
+    if (IDEMIP_OUTPUT_DATAGRAMS > 1u)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 42u));
+        TEST_ASSERT_EQUAL_UINT(IDEMIP_LOOPIF_FRAMES + 2u, g_logged);
+    }
+    TEST_ASSERT_EQUAL_UINT(0u, run_ticks(NOW));
+    const LoopifIo *const loop = IDEMIP_LOOPIF_IO(loopif_mem);
+    for (unsigned i = 0u; i <= IDEMIP_LOOPIF_FRAMES; i++)
+    {
+        Loopif.claim(loopif_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, loop->status);
+        TEST_ASSERT_TRUE(loop->copy);
+        TEST_ASSERT_EQUAL_UINT16((i < IDEMIP_LOOPIF_FRAMES) ? 60u : 61u,
+                                 idemip_ip4_total_len(loop->frame + IDEMIP_ETH_HDR_LEN));
+        Loopif.release(loopif_mem);
+        TEST_ASSERT_EQUAL_UINT((i == 0u) ? 1u : 0u, run_ticks(NOW));
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(IP1, 40u));
+    Loopif.claim(loopif_mem);
+    TEST_ASSERT_FALSE(loop->copy);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, loop->index, "the loopback interface is number 0 here");
+    Loopif.release(loopif_mem);
+    bind_units();
+    io()->bind_args.loopif = NULL;
+    Output.bind(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(0xE0000001u, 40u));
+    TEST_ASSERT_EQUAL_UINT(0u, run_ticks(NOW));
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
 }
 
 // The whole of it: a datagram to a host that nobody asked for yet. The tick asks, the answer comes in, and the same

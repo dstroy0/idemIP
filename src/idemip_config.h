@@ -2724,9 +2724,23 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 // interface timer of each interface. The assert in igmp.c holds at this value on a target with
 // 8-octet pointers.
 #ifndef IDEMIP_IGMP_CTX_BYTES
-#define IDEMIP_IGMP_CTX_BYTES 256u
+#define IDEMIP_IGMP_CTX_BYTES 288u
 #endif
-#define IDEMIP_IGMP_BORROW (IDEMIP_IGMP_CTX_BYTES + (IDEMIP_IGMP_GROUPS << IDEMIP_IGMP_ENTRY_SHIFT))
+// The message that igmp.c builds for the send path. One Report has the 8 octets of its header, and for each group a
+// record of 8 octets and the sources. A State-Change Report has two records of one group. 552 octets are the most, and
+// a longer response goes in more than one Report (RFC 9776 sec 4.2.17).
+#ifndef IDEMIP_IGMP_REPORT_BYTES
+#define IDEMIP_IGMP_REPORT_BYTES                                                                                       \
+    (((8u + ((IDEMIP_IGMP_GROUPS + 1u) * (8u + (4u * IDEMIP_IGMP_SOURCES)))) < 552u)                                   \
+         ? (8u + ((IDEMIP_IGMP_GROUPS + 1u) * (8u + (4u * IDEMIP_IGMP_SOURCES))))                                      \
+         : 552u)
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_IGMP_REPORT_BYTES >= 24u + (8u * IDEMIP_IGMP_SOURCES) && IDEMIP_IGMP_REPORT_BYTES <= 552u,
+                    "IDEMIP_IGMP_REPORT_BYTES must have room for one State-Change Report, and fit 576 octets with the "
+                    "IPv4 header and the Router Alert option");
+#define IDEMIP_IGMP_REPORT_ROOM (IDEMIP_ENABLE_IP_OUTPUT ? IDEMIP_ROUND_UP(IDEMIP_IGMP_REPORT_BYTES, IDEMIP_ALIGN) : 0u)
+#define IDEMIP_IGMP_BORROW                                                                                             \
+    (IDEMIP_IGMP_CTX_BYTES + (IDEMIP_IGMP_GROUPS << IDEMIP_IGMP_ENTRY_SHIFT) + IDEMIP_IGMP_REPORT_ROOM)
 
 // --- icmp_in: RFC 792, RFC 1122 sec 3.2.2 --------------------------------------------------------
 // icmp_in holds no table, so this region is the whole borrow and carries the operand block of

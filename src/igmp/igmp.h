@@ -20,10 +20,13 @@
  * Every deadline here is a millisecond. RFC 9776 sec 4.1.1 states Max Resp Time "in units of 1/10
  * second", so a field value times IDEMIP_IGMP_MAX_RESP_UNIT_MS gives milliseconds.
  *
- * The caller builds the IGMPv1 and IGMPv2 messages, whose 8 octets need nothing this table holds but
- * the group. An IGMPv3 Report carries the source lists this table holds, so @ref IgmpNs::write builds
- * it. RFC 9776 sec 4 puts every message behind an IPv4 header that carries "an IP Router Alert option
- * [RFC-2113]", whose four octets are below as well.
+ * With a send path from @ref IgmpNs::bind, this unit builds each message and sends it, behind the header of RFC 9776
+ * sec 4: a Time to Live of 1, the Type of Service 0xC0 and the Router Alert option of RFC 2113. A message that finds no
+ * place waits here, and @ref IgmpNs::tick sends it before the timers run. Until it goes, join, leave and listen are
+ * BUSY and change nothing.
+ *
+ * Without one, the caller builds the IGMPv1 and IGMPv2 messages, whose 8 octets need nothing this table holds but the
+ * group, and @ref IgmpNs::write builds an IGMPv3 Report, which has the source lists. The caller sends each one.
  */
 
 #ifndef IDEMIP_IGMP_H
@@ -325,6 +328,17 @@ typedef struct
 } IgmpWriteArgs;
 
 /**
+ * @brief What bind takes.
+ *
+ * @var IgmpBindArgs::output the send path of IPv4, an IDEMIP_OUTPUT_BORROW that @c Output.bind took units into, or null
+ *                           for a caller that sends each message itself
+ */
+typedef struct
+{
+    uint8_t *output;
+} IgmpBindArgs;
+
+/**
  * @brief The operands and results of a call, in the caller's borrow.
  *
  * Not on the namespace. An entry is a function of @c work alone, so everything a call reads and
@@ -335,6 +349,7 @@ typedef struct
  * @var IgmpIo::report_args   another host's arriving Report
  * @var IgmpIo::tick_args     the clock a sweep ages against
  * @var IgmpIo::write_args    where a write puts the Report
+ * @var IgmpIo::bind_args     the send path
  * @var IgmpIo::status        what the call reports: OK, BUSY, or ERR
  * @var IgmpIo::group         the group address the call touched
  * @var IgmpIo::dest          the Destination Address of the Report a write built, 224.0.0.22 by RFC
@@ -351,12 +366,12 @@ typedef struct
  *                            so a caller ticks again while this is non-zero.
  * @var IgmpIo::last_reporter RFC 2236 sec 6's "set flag that we were the last host to send a report
  *                            for this group"
- * @var IgmpIo::send_report   an IGMPv1 or IGMPv2 Report goes out for @ref IgmpIo::group, to the group
- *                            itself
- * @var IgmpIo::send_leave    an IGMPv2 Leave Group goes out for @ref IgmpIo::group, to ALL-ROUTERS
+ * @var IgmpIo::send_report   with no send path, an IGMPv1 or IGMPv2 Report goes out for @ref IgmpIo::group, to the
+ * group itself
+ * @var IgmpIo::send_leave    with no send path, an IGMPv2 Leave Group goes out for @ref IgmpIo::group, to ALL-ROUTERS
  * @var IgmpIo::report_v1     the Report to send is a Version 1 one, which the IGMPv1 Host
  *                            Compatibility Mode decides
- * @var IgmpIo::send_v3       an IGMPv3 Report is owed on @ref IgmpIo::netif: call write before the
+ * @var IgmpIo::send_v3       with no send path, an IGMPv3 Report is owed on @ref IgmpIo::netif: call write before the
  *                            next call into this table
  * @var IgmpIo::more          the Report a write built holds part of a General Query response, and the
  *                            next write holds more of it
@@ -375,6 +390,7 @@ typedef struct
     IgmpReportArgs report_args;
     IgmpTickArgs tick_args;
     IgmpWriteArgs write_args;
+    IgmpBindArgs bind_args;
 
     size_t out_len;
     uint32_t group;
@@ -411,7 +427,9 @@ typedef struct
 #define IDEMIP_IGMP_OFF_IO 0u ///< the operand and result block
 #define IDEMIP_IGMP_OFF_CTX (IDEMIP_IGMP_OFF_IO + IDEMIP_ROUND_UP(sizeof(IgmpIo), IDEMIP_ALIGN))
 #define IDEMIP_IGMP_OFF_GROUPS (IDEMIP_IGMP_OFF_IO + IDEMIP_IGMP_CTX_BYTES)
-#define IDEMIP_IGMP_OFF_END (IDEMIP_IGMP_OFF_GROUPS + (IDEMIP_IGMP_GROUPS << IDEMIP_IGMP_ENTRY_SHIFT))
+/** @brief The octets of the message that this unit builds to send. */
+#define IDEMIP_IGMP_OFF_REPORT (IDEMIP_IGMP_OFF_GROUPS + (IDEMIP_IGMP_GROUPS << IDEMIP_IGMP_ENTRY_SHIFT))
+#define IDEMIP_IGMP_OFF_END (IDEMIP_IGMP_OFF_REPORT + IDEMIP_IGMP_REPORT_ROOM)
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_IGMP_IO(w) ((IgmpIo *)(void *)((w) + IDEMIP_IGMP_OFF_IO))
@@ -450,6 +468,8 @@ typedef struct
  * EXCLUDE list empty.
  *
  * @var IgmpNs::clear     zero the context and the group table, and mark the borrow cleared
+ * @var IgmpNs::bind      take the send path. join, leave, listen and tick then send what they owe. ERR for a borrow
+ * that clear has not run on, and in a build with IDEMIP_ENABLE_IP_OUTPUT at 0
  * @var IgmpNs::join      one more holder of the (*,G) join, EXCLUDE with no source
  * @var IgmpNs::leave     one less holder of it, and with none left, delete the record
  * @var IgmpNs::listen    set the RFC 9776 sec 3.2 interface record a group holds
@@ -462,6 +482,7 @@ typedef struct
 typedef struct
 {
     void (*const clear)(uint8_t *work);
+    void (*const bind)(uint8_t *work);
     void (*const join)(uint8_t *work);
     void (*const leave)(uint8_t *work);
     void (*const listen)(uint8_t *work);
@@ -476,6 +497,7 @@ typedef struct
 // entry reads is an operand in the block at offset zero, or a region of the borrow
 // at a fixed offset.
 void idemip_igmp_clear(uint8_t *work);
+void idemip_igmp_bind(uint8_t *work);
 void idemip_igmp_join(uint8_t *work);
 void idemip_igmp_leave(uint8_t *work);
 void idemip_igmp_listen(uint8_t *work);
@@ -496,6 +518,7 @@ void idemip_igmp_write(uint8_t *work);
  * holds.
  */
 EMBED_TABLE_STORAGE IgmpNs Igmp EMBED_UNUSED = {.clear = idemip_igmp_clear,
+                                                .bind = idemip_igmp_bind,
                                                 .join = idemip_igmp_join,
                                                 .leave = idemip_igmp_leave,
                                                 .listen = idemip_igmp_listen,

@@ -437,6 +437,7 @@ static void fuzz_output_open(void)
                                        .arp = arp_mem,
                                        .ip4_addr = ip4_addr_mem,
                                        .ip4_route = route_mem,
+                                       .igmp = igmp_mem,
                                        .pmtu4 = pmtu4_mem};
 #if IDEMIP_ENABLE_IP4_IDENT
     static const uint8_t ident_key[64] = {5u, 6u, 7u};
@@ -451,6 +452,8 @@ static void fuzz_output_open(void)
     send->if_args = (OutputIfArgs){.dma = tx_dma_mem};
     Output.if_bind(output_mem);
     FUZZ_CHECK(send->status == IDEMIP_OK, "the ring would not go to the send path");
+    IDEMIP_IGMP_IO(igmp_mem)->bind_args.output = output_mem;
+    Igmp.bind(igmp_mem);
 }
 
 // The turns of a tick, and what the last frame left in the loopback interface.
@@ -472,6 +475,15 @@ static void fuzz_output(uint32_t now_ms)
     FUZZ_CHECK(send->status != IDEMIP_ERR, "the input took the path to a far host away");
     FUZZ_CHECK(send->mtu >= IDEMIP_IP4_MIN_FORWARD_MTU, "a path MTU below the minimum of RFC 791");
     FUZZ_CHECK(send->next_hop != FUZZ_LOCAL_IP4, "the path to a far host goes to this host");
+    // One to a group that this host is in, and the Reports that a Query asked for.
+    send->send4_args.dst = IDEMIP_IGMP_ALL_SYSTEMS;
+    Output.send4(output_mem);
+    FUZZ_CHECK(send->status != IDEMIP_ERR, "the input took the path to a group away");
+    IgmpIo *const groups = IDEMIP_IGMP_IO(igmp_mem);
+    groups->tick_args = (IgmpTickArgs){.now_ms = now_ms + (IDEMIP_IGMP_V3_UNSOLICITED_MS * 60u), .rand = now_ms};
+    Igmp.tick(igmp_mem);
+    FUZZ_CHECK(!groups->send_report && !groups->send_leave && !groups->send_v3,
+               "an IGMP message stayed with the caller");
     uint32_t turns = 0u;
     do
     {

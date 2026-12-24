@@ -92,7 +92,8 @@ EMBED_ENUM_BYTE(IdemIpTickUnit, IDEMIP_TICK_UNIT_NONE = 0,
  * @var TickBindArgs::arp       the RFC 826 table, whose tick ages rows and whose dequeue releases
  *                              the frames held for resolution
  * @var TickBindArgs::ip4_reass the RFC 791 sec 3.2 reassembler
- * @var TickBindArgs::igmp      the RFC 9776 and RFC 2236 group table
+ * @var TickBindArgs::igmp      the RFC 9776 and RFC 2236 group table. With a send path from Igmp.bind it sends its own
+ *                              messages
  * @var TickBindArgs::output    the send path of IPv4, with IDEMIP_ENABLE_IP_OUTPUT. With it, the ARP step sends the
  *                              REQUEST that it reports, and the flush phase goes on with each datagram that waits
  * @var TickBindArgs::ip6_reass the RFC 8200 sec 4.5 reassembler

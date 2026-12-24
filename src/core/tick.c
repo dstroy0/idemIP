@@ -293,6 +293,7 @@ static embed_bool t_drain_loop(uint8_t *work)
     }
     ctx->loop_out = EMBED_TRUE;
     ctx->loop_taken++;
+    IDEMIP_DISPATCH_IO(ctx->dispatch)->input_args.copy = loop->copy;
     // Explicit cast narrows the length, which the MTU of the interface bounds under 65536
     t_dispatch(work, loop->frame, (uint16_t)loop->len, loop->index, IDEMIP_DISPATCH_DESC_NONE);
     return EMBED_TRUE;
