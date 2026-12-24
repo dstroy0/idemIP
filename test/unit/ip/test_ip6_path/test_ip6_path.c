@@ -329,6 +329,24 @@ void test_a_dead_router_gives_its_destinations_up(void)
     TEST_ASSERT_FALSE(cached(0u, g_own[0], g_far));
 }
 
+// The same with no source address given: the path has the probe, whichever look at the routers found it.
+void test_a_probe_is_there_with_no_source_given(void)
+{
+    add_router(0u, g_router[0], IDEMIP_ICMP6_PRF_MEDIUM);
+    (void)neighbor(0u, g_router[0], IDEMIP_ND6_REACHABLE, EMBED_TRUE);
+    nd(0u)->router_args = (Nd6RouterArgs){.addr = g_router[1], .lifetime_s = 1800u, .prf = IDEMIP_ICMP6_PRF_HIGH};
+    Nd6.router_set(nd_mem[0]);
+    nd(0u)->neighbor_args =
+        (Nd6NeighborArgs){.addr = g_router[1], .state = IDEMIP_ND6_INCOMPLETE, .is_router = EMBED_TRUE};
+    Nd6.neighbor_set(nd_mem[0]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, NULL, ANY));
+    expect(IDEMIP_PATH_UNICAST, 0u, g_own[0], g_router[0]);
+    TEST_ASSERT_TRUE(g_path.probed);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router[1], g_path.probe, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, NULL, ANY));
+    TEST_ASSERT_FALSE(g_path.probed);
+}
+
 // RFC 4191 sec 3.5: a better router that does not answer gets one Neighbor Solicitation, and the packet goes on.
 void test_a_better_router_that_is_dead_gets_a_probe(void)
 {

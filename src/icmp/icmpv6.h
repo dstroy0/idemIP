@@ -133,6 +133,9 @@ EMBED_TABLE_LAYOUT(Icmp6NdOptNs, type, len, ok);
  *
  * Each build returns how many octets it wrote. The buffer is the caller's and is not held past the
  * call. The checksum field is left zero, so a caller finishes a message with cksum.
+ *
+ * @c neighbor_solicit is the RFC 4861 sec 4.3 message about @c target. @c lladdr is the Source Link-Layer Address
+ * option, IDEMIP_MAC_LEN octets, or null for none. sec 4.3 has none where the source is the unspecified address.
  */
 typedef struct
 {
@@ -144,10 +147,11 @@ typedef struct
     size_t (*time_exceeded)(uint8_t *m, uint8_t code, const uint8_t *invoking, size_t invoking_len);
     size_t (*param_problem)(uint8_t *m, uint8_t code, uint32_t pointer, const uint8_t *invoking, size_t invoking_len);
     size_t (*echo_reply)(uint8_t *m, uint16_t id, uint16_t seq, const uint8_t *data, size_t data_len);
+    size_t (*neighbor_solicit)(uint8_t *m, const uint8_t *target, const uint8_t *lladdr);
     uint16_t (*cksum)(const uint8_t *m, size_t len, const uint8_t *src, const uint8_t *dst);
 } Icmp6BuildNs;
 EMBED_TABLE_LAYOUT(Icmp6BuildNs, hdr, quote_len, err, dest_unreach, packet_too_big, time_exceeded, param_problem,
-                   echo_reply, cksum);
+                   echo_reply, neighbor_solicit, cksum);
 
 /** @name The entries the tables point at.
  *  @brief Nameable so a static const table can name them, and for no other reason. The tables are
@@ -198,6 +202,7 @@ size_t idemip_icmp6_time_exceeded_build(uint8_t *m, uint8_t code, const uint8_t 
 size_t idemip_icmp6_param_problem_build(uint8_t *m, uint8_t code, uint32_t pointer, const uint8_t *invoking,
                                         size_t invoking_len);
 size_t idemip_icmp6_echo_reply_build(uint8_t *m, uint16_t id, uint16_t seq, const uint8_t *data, size_t data_len);
+size_t idemip_icmp6_neighbor_solicit_build(uint8_t *m, const uint8_t *target, const uint8_t *lladdr);
 uint16_t idemip_icmp6_cksum_compute(const uint8_t *m, size_t len, const uint8_t *src, const uint8_t *dst);
 /** @} */
 
@@ -262,6 +267,7 @@ EMBED_TABLE_STORAGE Icmp6BuildNs icmp6_build EMBED_UNUSED = {
     .time_exceeded = idemip_icmp6_time_exceeded_build,
     .param_problem = idemip_icmp6_param_problem_build,
     .echo_reply = idemip_icmp6_echo_reply_build,
+    .neighbor_solicit = idemip_icmp6_neighbor_solicit_build,
     .cksum = idemip_icmp6_cksum_compute,
 };
 

@@ -108,7 +108,7 @@ option(IDEMIP_ENABLE_TCP_URGENT "RFC 9293 sec 3.8.5 urgent mechanism of the send
 option(IDEMIP_ENABLE_STATS_HC "RFC 4293 sec 5 counters of 64 bits" ON)
 option(IDEMIP_ENABLE_ICMP_MSG_STATS "RFC 4293 sec 5 ICMP messages by type" ON)
 option(IDEMIP_ENABLE_ICMP_PROBE "RFC 8335 ICMP Extended Echo" ON)
-option(IDEMIP_ENABLE_IP_OUTPUT "The IPv4 send path: route, source address, ARP, header and fragments (RFC 1122 sec 3.3.1, RFC 791 sec 3.2)" ON)
+option(IDEMIP_ENABLE_IP_OUTPUT "The IPv4 and IPv6 send path: route, source address, ARP or Neighbor Discovery, header and fragments (RFC 1122 sec 3.3.1, RFC 4861 sec 5.2)" ON)
 option(IDEMIP_ENABLE_ICMP_ERRORS "ICMP errors for the datagrams that the receive path drops (RFC 1122 sec 3.2.2, RFC 4443 sec 3)" ON)
 option(IDEMIP_ENABLE_IRDP_ROUTER "RFC 1256 ICMP Router Advertisements of an IPv4 router" ON)
 option(IDEMIP_ENABLE_IRDP_HOST "RFC 1256 default router list of an IPv4 host" ON)
@@ -274,6 +274,7 @@ feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_IPV6
     src/ip/ip6_addr.c
     src/ip/ip6_forward.c
     src/ip/ip6_frag.c
+    src/ip/ip6_packet.c
     src/ip/ip6_path.c
     src/ip/ip6_reass.c
     src/ip/ip6_select.c
@@ -329,8 +330,8 @@ if(IDEMIP_ENABLE_IRDP_HOST AND IDEMIP_ENABLE_IPV4)
     list(APPEND IDEMIP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/icmp/irdp_host.c")
 endif()
 
-# The send path of IPv4.
-if(IDEMIP_ENABLE_IP_OUTPUT AND IDEMIP_ENABLE_IPV4)
+# The send path of IPv4 and IPv6.
+if(IDEMIP_ENABLE_IP_OUTPUT AND (IDEMIP_ENABLE_IPV4 OR IDEMIP_ENABLE_IPV6))
     list(APPEND IDEMIP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/core/output.c")
 endif()
 

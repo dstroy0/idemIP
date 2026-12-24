@@ -321,8 +321,14 @@ static IdemIpPathError path6_choose_way(const Ip6PathArgs *args, uint8_t on, uin
     else if (routed)
     {
         // RFC 8028 sec 3.2 has a router for each source. The interface has a router, so there is one for this source
-        // too.
+        // too. RFC 4191 sec 3.5 has one probe in a minute, so the first look can have the probe of the packet.
+        const Path6Way before = *way;
         path6_find(args, way->netif, path->src, home, way);
+        if (before.probed)
+        {
+            way->probed = EMBED_TRUE;
+            path6_copy(way->probe, before.probe);
+        }
     }
     // RFC 4007 sec 9: a router discards a packet that would "leave the zone of the source address", so this one goes to
     // none.

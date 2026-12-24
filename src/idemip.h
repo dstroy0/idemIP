@@ -260,6 +260,7 @@
 #include "src/ip/ip6_frag.h"     // RFC 8200 sec 4.5 fragmentation
 #include "src/ip/ip6_ident.h"    // RFC 7739 Identification
 #include "src/ip/ip6_options.h"  // RFC 8504 sec 5.3 limits on options
+#include "src/ip/ip6_packet.h"   // RFC 8200 sec 3, RFC 6437 sec 3
 #include "src/ip/ip6_path.h"     // RFC 4861 sec 5.2, RFC 6724 sec 4
 #include "src/ip/ip6_reass.h"    // RFC 8200 sec 4.5 reassembly
 #include "src/ip/ip6_select.h"   // RFC 6724

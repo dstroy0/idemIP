@@ -3,10 +3,11 @@
 
 /**
  * @file output.h
- * @brief The send path of IPv4: from a payload and a destination to the frames in the transmit ring.
+ * @brief The send path of IPv4 and IPv6: from a payload and a destination to the frames in the transmit ring.
  *
  * RFC 1122 sec 3.4 names the two calls of a transport on IP. SEND is @ref OutputNs::send4, and GET_SRCADDR and
- * GET_MAXSIZES are @ref OutputNs::path4. Each step of the path is in this unit, in this order:
+ * GET_MAXSIZES are @ref OutputNs::path4. @ref OutputNs::send6 and @ref OutputNs::path6 are the same calls for IPv6.
+ * Each step of the path is in this unit, in this order:
  *
  *   1. the interface and the next hop, RFC 1122 sec 3.3.1.1 and sec 3.3.1.2, and RFC 3927 sec 2.6.2 for link-local
  *   2. the source address, RFC 1122 sec 3.3.4.3
@@ -28,6 +29,12 @@
  * A datagram to a group that this host is in goes to the link, and then a copy of it to the loopback interface (RFC
  * 1112 sec 6.2). The receive path gets the copy on the interface that sent it, where the membership is.
  *
+ * A packet of IPv6 takes the same steps over the same rows. The path is the one of ip6_path.h, the fragments are those
+ * of RFC 8200 sec 4.5, and the group map is the one of RFC 2464 sec 7. The hardware address comes from the Neighbor
+ * Cache of the interface, whose tick says when a Neighbor Solicitation is due. @ref OutputNs::solicit6 sends it. A
+ * packet whose neighbor gives no answer gives its place to the Destination Unreachable of RFC 4861 sec 7.2.2, and the
+ * loopback interface has that message.
+ *
  * A frame that is built belongs to its interface. A driver that refuses it gets the same buffer again, before any
  * other.
  */
@@ -37,8 +44,9 @@
 
 #include "src/ip/ip4_source_route.h"
 #include "src/ip/ipv4.h"
+#include "src/ip/ipv6_defines.h"
 
-#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
+#if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
 
 EMBED_BEGIN_DECLS
 
@@ -62,6 +70,7 @@ typedef struct
     uint8_t *netif;
     uint8_t *loopif; ///< may be null, and a datagram to this host then has no route
     uint8_t *vlan;   ///< may be null where no interface is tagged
+#if IDEMIP_ENABLE_IPV4
     uint8_t *arp;
     uint8_t *ip4_addr;
     uint8_t *ip4_route; ///< may be null, and the gateway of each interface is then the only one
@@ -70,16 +79,31 @@ typedef struct
 #if IDEMIP_ENABLE_IP4_IDENT
     uint8_t *ip4_ident;
 #endif
+#endif
+#if IDEMIP_ENABLE_IPV6
+    uint8_t *ip6_select; ///< may be null, and no packet of IPv6 has a path then
+    uint8_t *flow6;      ///< may be null, and the Flow Label is then the one of the caller
+    uint8_t *mld6;       ///< may be null, and the groups of RFC 4291 sec 2.8 are then the only ones of this host
+#if IDEMIP_ENABLE_IP6_IDENT
+    uint8_t *ip6_ident; ///< goes with @c ip6_select
+#endif
+    uint32_t share_key; ///< the word of RFC 4311 sec 2 load sharing, one draw per boot
+#endif
 } OutputBindArgs;
 
 /** @brief One interface: its rings, and its IEEE 802.1Q membership. */
 typedef struct
 {
     uint8_t *dma; ///< the IDEMIP_DMA_BORROW bytes of its rings, or null for an interface with none
+#if IDEMIP_ENABLE_IPV6
+    uint8_t *nd6; ///< its Neighbor Discovery state, or null for an interface with no IPv6
+#endif
     uint16_t vid; ///< the VLAN ID of each frame, unread where @c tagged is false
     embed_bool tagged;
     uint8_t index;
 } OutputIfArgs;
+
+#if IDEMIP_ENABLE_IPV4
 
 /**
  * @brief What path4 takes.
@@ -174,6 +198,81 @@ typedef struct
     uint8_t netif;
 } OutputIcmp4Args;
 
+#endif // IDEMIP_ENABLE_IPV4
+
+#if IDEMIP_ENABLE_IPV6
+
+/**
+ * @brief What path6 takes.
+ *
+ * @var OutputPath6Args::dst   the destination
+ * @var OutputPath6Args::src   the source, or null to have one chosen
+ * @var OutputPath6Args::netif the interface to send on, or IDEMIP_OUTPUT_NETIF_ANY
+ */
+typedef struct
+{
+    const uint8_t *dst;
+    const uint8_t *src;
+    uint8_t netif;
+} OutputPath6Args;
+
+/**
+ * @brief What send6 takes. A zero is the usual value of each member after @c proto.
+ *
+ * @var OutputSend6Args::payload       the octets behind the headers, copied before the call returns
+ * @var OutputSend6Args::ext           the extension headers, a multiple of eight octets, or null. The last one names
+ *                                     @c proto. A Fragment header is not one of them
+ * @var OutputSend6Args::dst           the destination
+ * @var OutputSend6Args::src           the source, or null to have one chosen. The unspecified address goes to a group
+ *                                     alone
+ * @var OutputSend6Args::flow_label    the Flow Label, or 0 for the one that RFC 6437 sec 3 has for the flow
+ * @var OutputSend6Args::payload_len   octets of @c payload
+ * @var OutputSend6Args::ext_len       octets of @c ext
+ * @var OutputSend6Args::ext_type      the type of the first extension header
+ * @var OutputSend6Args::proto         the upper-layer protocol
+ * @var OutputSend6Args::netif         the interface to send on, or IDEMIP_OUTPUT_NETIF_ANY
+ * @var OutputSend6Args::traffic_class the Traffic Class
+ * @var OutputSend6Args::hop_limit     the Hop Limit, or 0 for the default. RFC 3493 sec 5.2 has 1 for a group, and RFC
+ *                                     4861 sec 6.3.2 has CurHopLimit for each other destination
+ * @var OutputSend6Args::df            a packet that is longer than the path takes is an error, and no fragment goes out
+ * @var OutputSend6Args::no_copy       a packet to a group that this host is in has no copy for this host. RFC 3493 sec
+ *                                     5.2 has the copy as the default
+ */
+typedef struct
+{
+    const uint8_t *payload;
+    const uint8_t *ext;
+    const uint8_t *dst;
+    const uint8_t *src;
+    uint32_t flow_label;
+    uint16_t payload_len;
+    uint8_t ext_len;
+    uint8_t ext_type;
+    uint8_t proto;
+    uint8_t netif;
+    uint8_t traffic_class;
+    uint8_t hop_limit;
+    embed_bool df;
+    embed_bool no_copy;
+} OutputSend6Args;
+
+/**
+ * @brief What solicit6 takes: one Neighbor Solicitation from this host (RFC 4861 sec 4.3).
+ *
+ * @var OutputSolicit6Args::target the address that it is about
+ * @var OutputSolicit6Args::mac    the hardware address of the neighbor, for a probe that goes to it alone, or null for
+ *                                 one to the solicited-node group of @c target
+ * @var OutputSolicit6Args::netif  the interface to send on
+ */
+typedef struct
+{
+    const uint8_t *target;
+    const uint8_t *mac;
+    uint8_t netif;
+} OutputSolicit6Args;
+
+#endif // IDEMIP_ENABLE_IPV6
+
 /**
  * @brief The operands and results of a call, in the caller's borrow.
  *
@@ -183,23 +282,40 @@ typedef struct
  * @var OutputIo::src      the source address of the path, host order
  * @var OutputIo::next_hop the address that ARP resolves: the destination itself, or a gateway
  * @var OutputIo::mtu      the longest datagram that the path takes in one frame: the MTU of the interface, or the path
- *                         MTU of RFC 1191 where the route has a lower one
+ *                         MTU of RFC 1191 or RFC 8201 where the path has a lower one
  * @var OutputIo::netif    the interface, or IDEMIP_OUTPUT_NETIF_ANY for a datagram to this host
  * @var OutputIo::frames   frames that the call gave to a ring
+ * @var OutputIo::src6      the source address of an IPv6 path
+ * @var OutputIo::next_hop6 the address that Neighbor Discovery resolves: the destination itself, or a router
+ * @var OutputIo::hop_limit the default Hop Limit of an IPv6 path
  */
 typedef struct
 {
     OutputBindArgs bind_args;
     OutputIfArgs if_args;
+#if IDEMIP_ENABLE_IPV4
     OutputPath4Args path4_args;
     OutputSend4Args send4_args;
     OutputArpArgs arp_args;
     OutputIcmp4Args icmp4_args;
+#endif
+#if IDEMIP_ENABLE_IPV6
+    OutputPath6Args path6_args;
+    OutputSend6Args send6_args;
+    OutputSolicit6Args solicit6_args;
+#endif
 
     uint32_t now_ms;
 
+#if IDEMIP_ENABLE_IPV4
     uint32_t src;
     uint32_t next_hop;
+#endif
+#if IDEMIP_ENABLE_IPV6
+    uint8_t src6[IDEMIP_IP6_ADDR_LEN];
+    uint8_t next_hop6[IDEMIP_IP6_ADDR_LEN];
+    uint8_t hop_limit;
+#endif
     uint16_t mtu;
     uint16_t frames;
     IdemIpStatus status;
@@ -216,10 +332,10 @@ typedef struct
 #define IDEMIP_OUTPUT_OFF_IF IDEMIP_OUTPUT_CTX_BYTES ///< IDEMIP_NETIF_COUNT interface rows
 /** @brief IDEMIP_OUTPUT_DATAGRAMS rows, one datagram each. */
 #define IDEMIP_OUTPUT_OFF_ROW (IDEMIP_OUTPUT_OFF_IF + (IDEMIP_NETIF_COUNT << IDEMIP_OUTPUT_IF_ENTRY_SHIFT))
-/** @brief One Ip4Frag borrow for each row, so two datagrams can be in two rings in part at one time. */
+/** @brief One Ip4Frag or Ip6Frag borrow for each row, so two datagrams can be in two rings in part at one time. */
 #define IDEMIP_OUTPUT_OFF_FRAG (IDEMIP_OUTPUT_OFF_ROW + (IDEMIP_OUTPUT_DATAGRAMS << IDEMIP_OUTPUT_ROW_ENTRY_SHIFT))
 /** @brief The octets of each datagram, IDEMIP_OUTPUT_ROOM of them for each row. */
-#define IDEMIP_OUTPUT_OFF_DATA (IDEMIP_OUTPUT_OFF_FRAG + (IDEMIP_OUTPUT_DATAGRAMS * IDEMIP_IP4_FRAG_BORROW))
+#define IDEMIP_OUTPUT_OFF_DATA (IDEMIP_OUTPUT_OFF_FRAG + (IDEMIP_OUTPUT_DATAGRAMS * IDEMIP_OUTPUT_FRAG_BYTES))
 #define IDEMIP_OUTPUT_OFF_END (IDEMIP_OUTPUT_OFF_DATA + (IDEMIP_OUTPUT_DATAGRAMS * IDEMIP_OUTPUT_ROOM))
 
 /** @brief The operand block, at its offset in the caller's borrow. */
@@ -254,6 +370,12 @@ typedef struct
  *                        Datagram Too Big (RFC 1191 sec 3), or an Echo Reply, which says that a gateway works (RFC
  *                        1122 sec 3.3.1.4). BUSY where no row has the path or there is no place for one. ERR for each
  *                        other message, and for one that quotes no datagram of this host
+ * @var OutputNs::path6    the source address, the next hop, the interface and the MTU of an IPv6 destination. A better
+ *                         router that is not reachable gets the probe of RFC 4191 sec 3.5
+ * @var OutputNs::send6    build one packet of IPv6 and send it, as send4 does
+ * @var OutputNs::solicit6 send one Neighbor Solicitation. Its source is the one of a packet that waits for the target,
+ *                         and else an address of the interface (RFC 4861 sec 7.2.2). ERR where the interface has no
+ *                         address that a solicitation can have, as with an Optimistic Address (RFC 4429 sec 3.2)
  * @var OutputNs::tick    go on with one datagram that waits. OK where a frame went out or a row ended, and the caller
  *                        calls again. BUSY where no row can go on now
  */
@@ -262,33 +384,54 @@ typedef struct
     void (*const clear)(uint8_t *work);
     void (*const bind)(uint8_t *work);
     void (*const if_bind)(uint8_t *work);
+#if IDEMIP_ENABLE_IPV4
     void (*const path4)(uint8_t *work);
     void (*const send4)(uint8_t *work);
     void (*const arp)(uint8_t *work);
     void (*const icmp4)(uint8_t *work);
+#endif
+#if IDEMIP_ENABLE_IPV6
+    void (*const path6)(uint8_t *work);
+    void (*const send6)(uint8_t *work);
+    void (*const solicit6)(uint8_t *work);
+#endif
     void (*const tick)(uint8_t *work);
 } OutputNs;
 
 void idemip_output_clear(uint8_t *work);
 void idemip_output_bind(uint8_t *work);
 void idemip_output_if_bind(uint8_t *work);
+#if IDEMIP_ENABLE_IPV4
 void idemip_output_path4(uint8_t *work);
 void idemip_output_send4(uint8_t *work);
 void idemip_output_arp(uint8_t *work);
 void idemip_output_icmp4(uint8_t *work);
+#endif
+#if IDEMIP_ENABLE_IPV6
+void idemip_output_path6(uint8_t *work);
+void idemip_output_send6(uint8_t *work);
+void idemip_output_solicit6(uint8_t *work);
+#endif
 void idemip_output_tick(uint8_t *work);
 
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
 EMBED_TABLE_STORAGE OutputNs Output EMBED_UNUSED = {.clear = idemip_output_clear,
                                                     .bind = idemip_output_bind,
                                                     .if_bind = idemip_output_if_bind,
+#if IDEMIP_ENABLE_IPV4
                                                     .path4 = idemip_output_path4,
                                                     .send4 = idemip_output_send4,
                                                     .arp = idemip_output_arp,
                                                     .icmp4 = idemip_output_icmp4,
+#endif
+#if IDEMIP_ENABLE_IPV6
+                                                    .path6 = idemip_output_path6,
+                                                    .send6 = idemip_output_send6,
+                                                    .solicit6 = idemip_output_solicit6,
+#endif
                                                     .tick = idemip_output_tick};
 EMBED_END_DECLS
 
-#endif // IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
+#endif // (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
 
 #endif // IDEMIP_OUTPUT_H

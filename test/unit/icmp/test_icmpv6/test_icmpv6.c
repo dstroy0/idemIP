@@ -285,6 +285,21 @@ void test_rfc4443_sec41_echo_field_offsets(void)
     TEST_ASSERT_EQUAL_UINT(8u, IDEMIP_ICMP6_ECHO_HDR_LEN);
 }
 
+// RFC 4861 sec 4.3 and sec 4.6.1: the Target Address, then the option with the hardware address of the sender.
+void test_rfc4861_sec43_neighbor_solicit_build(void)
+{
+    static const uint8_t target[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 9u};
+    static const uint8_t mac[6] = {0x02u, 0u, 0u, 0u, 0u, 1u};
+    static const uint8_t option[8] = {1u, 1u, 0x02u, 0u, 0u, 0u, 0u, 1u};
+    TEST_ASSERT_EQUAL_size_t(32u, idemip_icmp6_neighbor_solicit_build(msg, target, mac));
+    TEST_ASSERT_EQUAL_UINT8(135u, msg[0]);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0u, msg + 1, 7u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(target, msg + 8, 16u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(option, msg + 24, 8u);
+    TEST_ASSERT_EQUAL_HEX8(0xEEu, msg[32]);
+    TEST_ASSERT_EQUAL_size_t(24u, idemip_icmp6_neighbor_solicit_build(msg, target, NULL));
+}
+
 // sec 4.2: Type 129, Code 0, the Identifier and Sequence Number "from the invoking Echo Request
 // message", and "The data received in the ICMPv6 Echo Request message MUST be returned entirely and
 // unmodified".

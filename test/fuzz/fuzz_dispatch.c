@@ -312,6 +312,14 @@ static uint8_t *pmtu4_mem;
 #if IDEMIP_ENABLE_IP4_IDENT
 static uint8_t *ident_mem;
 #endif
+#if IDEMIP_ENABLE_IPV6
+static uint8_t *select_mem;
+static uint8_t *flow6_mem;
+static uint8_t *nd6_mem;
+#if IDEMIP_ENABLE_IP6_IDENT
+static uint8_t *ident6_mem;
+#endif
+#endif
 ParsMemoriaeInternae(fuzz_rx, IDEMIP_RX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
 ParsMemoriaeInternae(fuzz_tx, IDEMIP_TX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
 static uint32_t fuzz_claims;
@@ -350,6 +358,19 @@ static embed_bool fuzz_tx_commit(size_t len)
         FUZZ_CHECK((idemip_ip4_dst(data) & 0xFF000000u) != 0x7F000000u, "a loopback address got to the link");
         FUZZ_CHECK(idemip_ip4_ttl(data) != 0u, "a datagram went out with no time to live");
     }
+#if IDEMIP_ENABLE_IPV6
+    else if (idemip_eth_type(fuzz_claimed) == IDEMIP_ETHERTYPE_IPV6)
+    {
+        const size_t packet_len = (size_t)IDEMIP_IPV6_HDR_LEN + idemip_ip6_payload_len(data);
+        FUZZ_CHECK(idemip_ip6_version(data) == 6u && packet_len <= len - IDEMIP_ETH_HDR_LEN,
+                   "a packet that is longer than its frame went out");
+        FUZZ_CHECK(idemip_ip6_hop_limit(data) != 0u, "a packet went out with no hop left");
+        FUZZ_CHECK(idemip_bytes_eq(idemip_ip6_src(data), fuzz_local_ip6, IDEMIP_IP6_ADDR_LEN),
+                   "a packet went out from an address that is not this host's");
+        FUZZ_CHECK(idemip_ip6_addr_type(idemip_ip6_dst(data)) != IDEMIP_IP6_TYPE_LOOPBACK,
+                   "a loopback address of IPv6 got to the link");
+    }
+#endif
     else
     {
         FUZZ_CHECK(idemip_eth_type(fuzz_claimed) == IDEMIP_ETHERTYPE_ARP && idemip_arp_is_ethernet_ipv4(data),
@@ -447,14 +468,82 @@ static void fuzz_output_open(void)
     Ip4Ident.clear(ident_mem);
     send->bind_args.ip4_ident = ident_mem;
 #endif
+#if IDEMIP_ENABLE_IPV6
+    static const uint8_t key6[64] = {8u, 9u, 10u};
+    idemip_test_borrow(&select_mem, (size_t)(IDEMIP_IP6_SELECT_BORROW), idemip_owner_ip6_select);
+    idemip_test_borrow(&flow6_mem, (size_t)(IDEMIP_FLOW6_BORROW), idemip_owner_flow6);
+    idemip_test_borrow(&nd6_mem, (size_t)(IDEMIP_ND6_BORROW), idemip_owner_nd6);
+    Ip6Select.clear(select_mem);
+    Flow6.clear(flow6_mem);
+    IDEMIP_FLOW6_IO(flow6_mem)->seed_args.key = key6;
+    Flow6.seed(flow6_mem);
+    Nd6.clear(nd6_mem);
+    IDEMIP_ND6_IO(nd6_mem)->prefix_args = (Nd6PrefixArgs){
+        .prefix = fuzz_local_ip6, .lifetime_s = IDEMIP_ND6_LIFETIME_INFINITE, .prefix_len = 64u, .on_link = EMBED_TRUE};
+    Nd6.prefix_set(nd6_mem);
+    send->bind_args.ip6_select = select_mem;
+    send->bind_args.flow6 = flow6_mem;
+    send->bind_args.mld6 = mld6_mem;
+#if IDEMIP_ENABLE_IP6_IDENT
+    idemip_test_borrow(&ident6_mem, (size_t)(IDEMIP_IP6_IDENT_BORROW), idemip_owner_ip6_ident);
+    Ip6Ident.clear(ident6_mem);
+    IDEMIP_IP6_IDENT_IO(ident6_mem)->key = key6;
+    Ip6Ident.seed(ident6_mem);
+    send->bind_args.ip6_ident = ident6_mem;
+#endif
+#endif
     Output.bind(output_mem);
     FUZZ_CHECK(send->status == IDEMIP_OK, "the send path would not bind");
     send->if_args = (OutputIfArgs){.dma = tx_dma_mem};
+#if IDEMIP_ENABLE_IPV6
+    send->if_args.nd6 = nd6_mem;
+#endif
     Output.if_bind(output_mem);
     FUZZ_CHECK(send->status == IDEMIP_OK, "the ring would not go to the send path");
     IDEMIP_IGMP_IO(igmp_mem)->bind_args.output = output_mem;
     Igmp.bind(igmp_mem);
 }
+
+#if IDEMIP_ENABLE_IPV6
+
+// A packet to a group and one to a neighbor, with octets of the input as the extension headers of the second. The
+// neighbor gives no answer, so the packet ends as a Destination Unreachable to this host.
+static void fuzz_output6(uint32_t now_ms)
+{
+    static const uint8_t payload[1300] = {0u};
+    static const uint8_t all_nodes[16] = {0xFFu, 0x02u, [15] = 0x01u};
+    static const uint8_t neighbor[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0x77u};
+    OutputIo *const send = IDEMIP_OUTPUT_IO(output_mem);
+    send->send6_args = (OutputSend6Args){.payload = payload,
+                                         .dst = all_nodes,
+                                         .payload_len = sizeof payload,
+                                         .proto = IDEMIP_IP6_NH_UDP,
+                                         .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    Output.send6(output_mem);
+    FUZZ_CHECK(send->status != IDEMIP_ERR, "the input took the path to a group of IPv6 away");
+    send->send6_args.dst = neighbor;
+    send->send6_args.ext = frame;
+    send->send6_args.ext_len = 24u;
+    send->send6_args.ext_type = IDEMIP_IP6_NH_DSTOPTS;
+    Output.send6(output_mem);
+    FUZZ_CHECK(send->status != IDEMIP_ERR || send->error == IDEMIP_OUTPUT_ERR_ARGS,
+               "extension headers of the input took the path to a neighbor away");
+    send->send6_args.ext_len = 0u;
+    Output.send6(output_mem);
+    FUZZ_CHECK(send->status != IDEMIP_ERR, "the input took the path to a neighbor away");
+    Nd6Io *const nd = IDEMIP_ND6_IO(nd6_mem);
+    nd->tick_args = (Nd6TickArgs){.now_ms = now_ms, .rand = now_ms};
+    Nd6.tick(nd6_mem);
+    if (nd->status == IDEMIP_OK && nd->solicit)
+    {
+        send->solicit6_args =
+            (OutputSolicit6Args){.target = nd->target, .mac = nd->multicast ? NULL : nd->lladdr, .netif = 0u};
+        Output.solicit6(output_mem);
+        FUZZ_CHECK(send->status != IDEMIP_ERR, "the host has no address for a solicitation");
+    }
+}
+
+#endif
 
 // The turns of a tick, and what the last frame left in the loopback interface.
 static void fuzz_output(uint32_t now_ms)
@@ -484,6 +573,9 @@ static void fuzz_output(uint32_t now_ms)
     Igmp.tick(igmp_mem);
     FUZZ_CHECK(!groups->send_report && !groups->send_leave && !groups->send_v3,
                "an IGMP message stayed with the caller");
+#if IDEMIP_ENABLE_IPV6
+    fuzz_output6(now_ms);
+#endif
     uint32_t turns = 0u;
     do
     {

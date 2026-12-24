@@ -385,7 +385,7 @@ void test_bind_accepts_any_host_part_on_network_127(void)
 
 // An address off network 127 is not the internal host loopback address, and the same operands
 // retried are the same address, so it is ERR and not BUSY. 126.255.255.255 and 128.0.0.1 sit either
-// side of the network number.
+// side of the network number. A build with no IPv4 has no such address, and reads none.
 void test_bind_refuses_an_address_off_network_127(void)
 {
     static const uint32_t forms[] = {0x00000000u, 0x0A000001u, 0x7EFFFFFFu, 0x80000001u, 0xC0A80001u, 0xFFFFFFFFu};
@@ -395,7 +395,7 @@ void test_bind_refuses_an_address_off_network_127(void)
         set_bind_args(work_a);
         IDEMIP_LOOPIF_IO(work_a)->bind_args.addr4 = forms[i];
         Loopif.bind(work_a);
-        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_LOOPIF_IO(work_a)->status,
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ENABLE_IPV4 ? IDEMIP_ERR : IDEMIP_OK, IDEMIP_LOOPIF_IO(work_a)->status,
                                       "an address outside network 127 was bound");
     }
 }

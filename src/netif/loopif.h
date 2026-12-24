@@ -40,7 +40,7 @@ EMBED_BEGIN_DECLS
 /**
  * @brief What bind takes: which interface this is, and the addresses it answers to.
  *
- * @var LoopifBindArgs::addr4 the RFC 1122 sec 3.2.1.3 case (g) address, host order
+ * @var LoopifBindArgs::addr4 the RFC 1122 sec 3.2.1.3 case (g) address, host order. Unread without IPv4
  * @var LoopifBindArgs::addr6 IDEMIP_IP6_ADDR_LEN octets, the RFC 4291 sec 2.5.3 loopback address
  * @var LoopifBindArgs::mtu   the octets of payload one looped frame may carry, at most
  *                            IDEMIP_ETH_MAX_PAYLOAD. output refuses a frame past it plus the

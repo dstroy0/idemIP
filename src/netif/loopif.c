@@ -194,10 +194,12 @@ void idemip_loopif_bind(uint8_t *work)
 #endif
     // RFC 1122 sec 3.2.1.3 case (g) admits "{ 127, <any> }", RFC 4291 sec 2.5.3 "0:0:0:0:0:0:0:1".
     // Any other address is ERR: the same operands retried are the same address.
+#if IDEMIP_ENABLE_IPV4
     if (!loopif_is_lo4(io->bind_args.addr4))
     {
         return;
     }
+#endif
 #if IDEMIP_ENABLE_IPV6
     if (!loopif_is_lo6(io->bind_args.addr6))
     {

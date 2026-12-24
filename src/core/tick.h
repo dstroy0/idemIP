@@ -94,8 +94,9 @@ EMBED_ENUM_BYTE(IdemIpTickUnit, IDEMIP_TICK_UNIT_NONE = 0,
  * @var TickBindArgs::ip4_reass the RFC 791 sec 3.2 reassembler
  * @var TickBindArgs::igmp      the RFC 9776 and RFC 2236 group table. With a send path from Igmp.bind it sends its own
  *                              messages
- * @var TickBindArgs::output    the send path of IPv4, with IDEMIP_ENABLE_IP_OUTPUT. With it, the ARP step sends the
- *                              REQUEST that it reports, and the flush phase goes on with each datagram that waits
+ * @var TickBindArgs::output    the send path, with IDEMIP_ENABLE_IP_OUTPUT. With it, the ARP step sends the REQUEST
+ *                              that it reports and the ND6 step the Neighbor Solicitation, and the flush phase goes
+ *                              on with each datagram that waits
  * @var TickBindArgs::ip6_reass the RFC 8200 sec 4.5 reassembler
  * @var TickBindArgs::mld6      the RFC 2710 group table
  * @var TickBindArgs::netif     the interface table, whose tick ages the RFC 4862 sec 5.5.4 lifetimes
@@ -111,13 +112,13 @@ typedef struct
     uint8_t *arp;
     uint8_t *ip4_reass;
     uint8_t *igmp;
-#if IDEMIP_ENABLE_IP_OUTPUT
-    uint8_t *output;
-#endif
 #endif
 #if IDEMIP_ENABLE_IPV6
     uint8_t *ip6_reass;
     uint8_t *mld6;
+#endif
+#if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
+    uint8_t *output;
 #endif
     uint8_t *netif;
     uint8_t *loopif;

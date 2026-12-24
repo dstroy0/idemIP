@@ -1421,7 +1421,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #endif
 
 /**
- * @brief The send path of IPv4, src/core/output.h: 1 on, 0 off.
+ * @brief The send path of IPv4 and IPv6, src/core/output.h: 1 on, 0 off.
  *
  * With 1, a payload and a destination are what a caller gives, and the unit does each step to the transmit ring. With
  * 0, the units of those steps are still there, and a caller runs them.
@@ -3370,7 +3370,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 // The region ahead of the table carries the operand block as well as the context: sizeof(TickIo) is
 // 176 on a target with 8-octet pointers and the context is 32, so the assert in tick.c holds at 256.
 #ifndef IDEMIP_TICK_CTX_BYTES
-#define IDEMIP_TICK_CTX_BYTES (272u + (16u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP_OUTPUT))
+#define IDEMIP_TICK_CTX_BYTES (272u + (16u * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
 #define IDEMIP_TICK_BORROW (IDEMIP_TICK_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_TICK_IF_ENTRY_SHIFT))
 
@@ -3440,22 +3440,30 @@ EMBED_STATIC_ASSERT(
     IDEMIP_OUTPUT_BYTES >= 576u && IDEMIP_OUTPUT_BYTES <= 65535u,
     "IDEMIP_OUTPUT_BYTES must be 576 to 65535: RFC 791 sec 3.1 has each host take 576, and Total Length is "
     "16 bits");
+EMBED_STATIC_ASSERT(!IDEMIP_ENABLE_IPV6 || (IDEMIP_OUTPUT_BYTES >= 1280u && IDEMIP_DMA_FRAME_MAX >= 1280u + 18u),
+                    "IDEMIP_OUTPUT_BYTES and a frame must have room for the 1280 octets of RFC 8200 sec 5");
 // Two octets, the Ethernet header, then the datagram, which is thus on a 4-octet boundary.
 #define IDEMIP_OUTPUT_ROOM IDEMIP_ROUND_UP(16u + IDEMIP_OUTPUT_BYTES, IDEMIP_ALIGN)
 #ifndef IDEMIP_OUTPUT_IF_ENTRY_SHIFT
 #define IDEMIP_OUTPUT_IF_ENTRY_SHIFT 4u
 #endif
 #ifndef IDEMIP_OUTPUT_ROW_ENTRY_SHIFT
-#define IDEMIP_OUTPUT_ROW_ENTRY_SHIFT 5u
+#define IDEMIP_OUTPUT_ROW_ENTRY_SHIFT (5u + IDEMIP_ENABLE_IPV6)
 #endif
 #ifndef IDEMIP_OUTPUT_CTX_BYTES
-#define IDEMIP_OUTPUT_CTX_BYTES 432u
+#define IDEMIP_OUTPUT_CTX_BYTES                                                                                        \
+    (112u + (320u * IDEMIP_ENABLE_IPV4) + ((256u + (8u * IDEMIP_NETIF_COUNT)) * IDEMIP_ENABLE_IPV6))
 #endif
+// The fragmenter of a row. A row serves one version and then the other, so it has room for the larger one.
+#define IDEMIP_OUTPUT_FRAG_BYTES                                                                                       \
+    ((IDEMIP_ENABLE_IPV4 && (!IDEMIP_ENABLE_IPV6 || IDEMIP_IP4_FRAG_BORROW > IDEMIP_IP6_FRAG_BORROW))                  \
+         ? IDEMIP_IP4_FRAG_BORROW                                                                                      \
+         : IDEMIP_IP6_FRAG_BORROW)
 #define IDEMIP_OUTPUT_BORROW                                                                                           \
-    ((IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT)                                                                   \
+    (((IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT)                                           \
          ? (IDEMIP_OUTPUT_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_OUTPUT_IF_ENTRY_SHIFT) +                           \
             (IDEMIP_OUTPUT_DATAGRAMS << IDEMIP_OUTPUT_ROW_ENTRY_SHIFT) +                                               \
-            (IDEMIP_OUTPUT_DATAGRAMS * (IDEMIP_IP4_FRAG_BORROW + IDEMIP_OUTPUT_ROOM)))                                 \
+            (IDEMIP_OUTPUT_DATAGRAMS * (IDEMIP_OUTPUT_FRAG_BYTES + IDEMIP_OUTPUT_ROOM)))                               \
          : 0u)
 
 // --- stats: RFC 4293, RFC 4022, RFC 4113 ---------------------------------------------------------

@@ -30,13 +30,13 @@ typedef struct
     uint8_t *arp;
     uint8_t *ip4_reass;
     uint8_t *igmp;
-#if IDEMIP_ENABLE_IP_OUTPUT
-    uint8_t *output;
-#endif
 #endif
 #if IDEMIP_ENABLE_IPV6
     uint8_t *ip6_reass;
     uint8_t *mld6;
+#endif
+#if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
+    uint8_t *output;
 #endif
     uint8_t *netif;
     uint8_t *loopif;
@@ -412,6 +412,16 @@ static embed_bool t_service_nd6(uint8_t *work, uint8_t netif)
     {
         t_hold(work, netif, nd->desc, nd->len);
     }
+#if IDEMIP_ENABLE_IP_OUTPUT
+    // One that finds no room in the ring is one that the link lost, and the next one is due after RetransTimer.
+    if (nd->solicit && ctx->output != NULL)
+    {
+        IDEMIP_OUTPUT_IO(ctx->output)->now_ms = ctx->now_ms;
+        IDEMIP_OUTPUT_IO(ctx->output)->solicit6_args =
+            (OutputSolicit6Args){.target = nd->target, .mac = nd->multicast ? NULL : nd->lladdr, .netif = netif};
+        Output.solicit6(ctx->output);
+    }
+#endif
     return EMBED_TRUE;
 }
 
@@ -513,22 +523,6 @@ static embed_bool t_flush_arp(uint8_t *work)
     return EMBED_TRUE;
 }
 
-#if IDEMIP_ENABLE_IP_OUTPUT
-// A datagram that waited for a hardware address, or for room in the ring. The answers of this tick are in the table by
-// now.
-static embed_bool t_flush_output(uint8_t *work)
-{
-    const TickCtx *const ctx = T_CTX(work);
-    if (ctx->output == NULL)
-    {
-        return EMBED_FALSE;
-    }
-    IDEMIP_OUTPUT_IO(ctx->output)->now_ms = ctx->now_ms;
-    Output.tick(ctx->output);
-    return (embed_bool)(IDEMIP_OUTPUT_IO(ctx->output)->status == IDEMIP_OK);
-}
-#endif
-
 // RFC 791 sec 3.2 step (16), "free all reassembly resources for this BUFID": the descriptors a
 // released or timed-out row held go back to the ring.
 static embed_bool t_flush_ip4_reass(uint8_t *work)
@@ -554,6 +548,22 @@ static embed_bool t_flush_ip4_reass(uint8_t *work)
 }
 
 #endif // IDEMIP_ENABLE_IPV4
+
+#if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
+// A datagram that waited for a hardware address, or for room in the ring. The answers of this tick are in the table by
+// now.
+static embed_bool t_flush_output(uint8_t *work)
+{
+    const TickCtx *const ctx = T_CTX(work);
+    if (ctx->output == NULL)
+    {
+        return EMBED_FALSE;
+    }
+    IDEMIP_OUTPUT_IO(ctx->output)->now_ms = ctx->now_ms;
+    Output.tick(ctx->output);
+    return (embed_bool)(IDEMIP_OUTPUT_IO(ctx->output)->status == IDEMIP_OK);
+}
+#endif
 
 #if IDEMIP_ENABLE_IPV6
 
@@ -650,13 +660,13 @@ void idemip_tick_bind(uint8_t *work)
     ctx->arp = b->arp;
     ctx->ip4_reass = b->ip4_reass;
     ctx->igmp = b->igmp;
-#if IDEMIP_ENABLE_IP_OUTPUT
-    ctx->output = b->output;
-#endif
 #endif
 #if IDEMIP_ENABLE_IPV6
     ctx->ip6_reass = b->ip6_reass;
     ctx->mld6 = b->mld6;
+#endif
+#if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
+    ctx->output = b->output;
 #endif
     t_drop_loop(ctx);
     ctx->netif = b->netif;
@@ -881,11 +891,13 @@ void idemip_tick_flush(uint8_t *work)
         case IDEMIP_TICK_UNIT_ARP_HOLD:
             ran = t_flush_arp(work);
             break;
-#if IDEMIP_ENABLE_IP_OUTPUT
+#endif
+#if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
         case IDEMIP_TICK_UNIT_OUTPUT:
             ran = t_flush_output(work);
             break;
 #endif
+#if IDEMIP_ENABLE_IPV4
         case IDEMIP_TICK_UNIT_IP4_RECLAIM:
             ran = t_flush_ip4_reass(work);
             break;

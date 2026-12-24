@@ -12,6 +12,7 @@
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
 #include "src/common_defines.h"
+#include "src/ethernet/ethernet_defines.h"
 #include "src/icmp/icmpv6.h"
 #include "src/icmp/icmpv6_defines.h" // the message layouts, which this file is the first user of
 #include "src/ip/ipv6_defines.h"
@@ -729,6 +730,24 @@ size_t idemip_icmp6_param_problem_build(uint8_t *m, uint8_t code, uint32_t point
 size_t idemip_icmp6_echo_reply_build(uint8_t *m, uint16_t id, uint16_t seq, const uint8_t *data, size_t data_len)
 {
     return EMBED_CALL(icmp6_echo_reply, Icmp6Ctx, .w = m, .id = id, .seq = seq, .data = data, .data_len = data_len);
+}
+
+size_t idemip_icmp6_neighbor_solicit_build(uint8_t *m, const uint8_t *target, const uint8_t *lladdr)
+{
+    idemip_icmp6_hdr_write(m, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, 0u);
+    idemip_wr32(m + IDEMIP_ICMP6_OFF_NS_RESERVED, 0u);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = m + IDEMIP_ICMP6_OFF_NS_TARGET, .src = target,
+               .bytes = IDEMIP_IP6_ADDR_LEN);
+    if (lladdr == NULL)
+    {
+        return IDEMIP_ICMP6_NS_HDR_LEN;
+    }
+    uint8_t *const option = m + IDEMIP_ICMP6_NS_HDR_LEN;
+    option[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_ND_OPT_SLLA;
+    option[IDEMIP_ICMP6_ND_OPT_OFF_LEN] = 1u;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = option + IDEMIP_ICMP6_ND_OPT_OFF_LLADDR, .src = lladdr,
+               .bytes = IDEMIP_MAC_LEN);
+    return IDEMIP_ICMP6_NS_HDR_LEN + (1u << IDEMIP_ICMP6_ND_OPT_UNIT_SHIFT);
 }
 
 uint16_t idemip_icmp6_cksum_compute(const uint8_t *m, size_t len, const uint8_t *src, const uint8_t *dst)
