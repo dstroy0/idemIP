@@ -108,6 +108,10 @@ static uint8_t *igmp_mem;
 #define IRDP_MEM_BYTES ((size_t)(IDEMIP_IRDP_ROUTER_BORROW) + 16u)
 static uint8_t *irdp_mem;
 #endif
+#if IDEMIP_ENABLE_IRDP_HOST
+#define IRDP_HOST_MEM_BYTES ((size_t)(IDEMIP_IRDP_HOST_BORROW) + 16u)
+static uint8_t *irdp_host_mem;
+#endif
 #endif
 #if IDEMIP_ENABLE_IPV6
 #define IP6_ADDR_MEM_BYTES ((size_t)(IDEMIP_IP6_ADDR_BORROW))
@@ -278,6 +282,21 @@ static void fuzz_irdp_open(void)
 }
 #endif
 
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IRDP_HOST
+// The same interface as one of a host, which takes each advertisement.
+static void fuzz_irdp_host_open(void)
+{
+    static const IrdpHostAddress address = {.addr = FUZZ_LOCAL_IP4, .mask = FUZZ_NETMASK4};
+    static const IrdpHostCfg cfg = {.addresses = &address, .count = 1u};
+    IrdpHostIo *const io = IDEMIP_IRDP_HOST_IO(irdp_host_mem);
+    io->bind_args.cfg = &cfg;
+    IrdpHost.bind(irdp_host_mem);
+    io->time_args = (IrdpHostTimeArgs){.now_ms = 0u, .rand = 0u};
+    IrdpHost.start(irdp_host_mem);
+    FUZZ_CHECK(io->status == IDEMIP_OK, "the host would not start router discovery");
+}
+#endif
+
 static void fuzz_wire(void)
 {
     idemip_test_borrow(&work, WORK_BYTES, idemip_owner_dispatch);
@@ -296,6 +315,11 @@ static void fuzz_wire(void)
     idemip_test_borrow(&irdp_mem, IRDP_MEM_BYTES, idemip_owner_irdp_router);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = irdp_mem, .val = FUZZ_CANARY, .bytes = IRDP_MEM_BYTES);
     fuzz_irdp_open();
+#endif
+#if IDEMIP_ENABLE_IRDP_HOST
+    idemip_test_borrow(&irdp_host_mem, IRDP_HOST_MEM_BYTES, idemip_owner_irdp_host);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = irdp_host_mem, .val = FUZZ_CANARY, .bytes = IRDP_HOST_MEM_BYTES);
+    fuzz_irdp_host_open();
 #endif
 #endif
 #if IDEMIP_ENABLE_IPV6
@@ -549,7 +573,7 @@ static void fuzz_wire(void)
     io->if_args.source_routing = EMBED_TRUE;
     io->if_args.echo_options = EMBED_TRUE;
 #endif
-#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IRDP_ROUTER
+#if IDEMIP_ENABLE_IPV4 && (IDEMIP_ENABLE_IRDP_ROUTER || IDEMIP_ENABLE_IRDP_HOST)
     io->if_args.router_discovery = EMBED_TRUE;
 #endif
     Dispatch.if_bind(work);
@@ -761,6 +785,36 @@ static void fuzz_irdp(uint32_t now_ms, uint32_t rand)
 }
 #endif
 
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IRDP_HOST
+// What a host does with a message of RFC 1256. Each router that it reports is a neighbor, and each change ends.
+static void fuzz_irdp_host(uint32_t now_ms)
+{
+    const DispatchIo *const io = IDEMIP_DISPATCH_IO(work);
+    IrdpHostIo *const host = IDEMIP_IRDP_HOST_IO(irdp_host_mem);
+    host->time_args = (IrdpHostTimeArgs){.now_ms = now_ms, .rand = 0u};
+    if (io->ip_version == 4u && io->pcb_kind == IDEMIP_DISPATCH_PCB_ICMP &&
+        (io->act & IDEMIP_DISPATCH_ACT_USER) != 0u && (io->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) == 0u)
+    {
+        host->receive_args = (IrdpHostReceiveArgs){.msg = frame + io->payload_off, .len = io->payload_len};
+        IrdpHost.receive(irdp_host_mem);
+    }
+    IrdpHost.tick(irdp_host_mem);
+    uint32_t changes = 0u;
+    for (IrdpHost.change(irdp_host_mem); host->status == IDEMIP_OK; IrdpHost.change(irdp_host_mem))
+    {
+        changes++;
+        FUZZ_CHECK(changes <= 2u * IDEMIP_IRDP_HOST_ROUTERS, "the changes of the router list do not end");
+        FUZZ_CHECK(host->router != FUZZ_LOCAL_IP4 && ((host->router ^ FUZZ_LOCAL_IP4) & FUZZ_NETMASK4) == 0u,
+                   "a default router is not a neighbor");
+        FUZZ_CHECK(host->rank < IDEMIP_IRDP_HOST_ROUTERS, "a router has a place past the list");
+    }
+    for (size_t i = IDEMIP_IRDP_HOST_BORROW; i < IRDP_HOST_MEM_BYTES; i++)
+    {
+        FUZZ_CHECK(irdp_host_mem[i] == FUZZ_CANARY, "a write landed past IDEMIP_IRDP_HOST_BORROW");
+    }
+}
+#endif
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
@@ -822,6 +876,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 #endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IRDP_ROUTER
         fuzz_irdp(io->input_args.now_ms, io->input_args.rand);
+#endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IRDP_HOST
+        fuzz_irdp_host(io->input_args.now_ms);
 #endif
 #if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS
         fuzz_udp_options(1000u + (step * 250u));

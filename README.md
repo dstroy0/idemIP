@@ -178,6 +178,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_STATS_HC`            | ON      | Counters of 64 bits, the high capacity groups (RFC 4293 sec 5)                                                                                                                                                          |
 | `IDEMIP_ENABLE_ICMP_PROBE`          | ON      | PROBE: A Utility for Probing Interfaces (RFC 8335)                                                                                                                                                                      |
 | `IDEMIP_ENABLE_IRDP_ROUTER`         | ON      | The Router Advertisements of an IPv4 router, ICMP Router Discovery Messages (RFC 1256 sec 4). An interface sends none until the caller starts it.                                                                       |
+| `IDEMIP_ENABLE_IRDP_HOST`           | ON      | The default router list of an IPv4 host, ICMP Router Discovery Messages (RFC 1256 sec 5). An interface ignores each advertisement until the caller starts it.                                                           |
 | `IDEMIP_ENABLE_ICMP_MSG_STATS`      | ON      | ICMP messages by their type, icmpMsgStatsTable (RFC 4293 sec 5)                                                                                                                                                         |
 | `IDEMIP_ENABLE_UDP_OPTIONS`         | ON      | Transport Options for UDP (RFC 9868)                                                                                                                                                                                    |
 | `IDEMIP_ENABLE_IP4_SOURCE_ROUTE`    | ON      | The source route options of the Internet Protocol (RFC 791 sec 3.1), with the return routes of RFC 1122 sec 3.2.1.8 and RFC 9293 sec 3.9.2.1                                                                            |
@@ -223,7 +224,7 @@ Field (RFC 6864) under Security Considerations for Transient Numeric Identifiers
 Protocols (RFC 9416), Path MTU Discovery (RFC 1191), ARP (RFC 826) with its
 translation table, Address Conflict Detection (RFC 5227), Link-Local addressing (RFC 3927), ICMP
 (RFC 792) under the RFC 1122 sec 3.2.2 origination rules, Deprecation of ICMP Source Quench
-Messages (RFC 6633), Formally Deprecating Some ICMPv4 Message Types (RFC 6918) and Extended ICMP to Support Multi-Part Messages (RFC 4884), PROBE: A Utility for Probing Interfaces (RFC 8335) in ICMP and ICMPv6, the router part of ICMP Router Discovery Messages (RFC 1256), IGMPv3 (RFC 9776, with the RFC 5790
+Messages (RFC 6633), Formally Deprecating Some ICMPv4 Message Types (RFC 6918) and Extended ICMP to Support Multi-Part Messages (RFC 4884), PROBE: A Utility for Probing Interfaces (RFC 8335) in ICMP and ICMPv6, ICMP Router Discovery Messages (RFC 1256) for a router and for a host, IGMPv3 (RFC 9776, with the RFC 5790
 lightweight model and the RFC 4604 host rules for Source-Specific Multicast for IP, RFC 4607) over IGMPv2 (RFC 2236), and DHCP (RFC 2131) with Node-specific Client
 Identifiers for Dynamic Host Configuration Protocol Version Four (DHCPv4) (RFC 4361), the Client
 Identifier Option in DHCP Server Replies (RFC 6842), the Rapid Commit Option for the Dynamic Host
@@ -261,8 +262,8 @@ computed them over `idemip_config.h`. It is run, never remembered. At the defaul
 
 ```
 = IDEMIP_SHARED_BORROW         35616
-= IDEMIP_PER_NETIF_BORROW       8284  x 2
-  IDEMIP_TOTAL_BORROW          52184
+= IDEMIP_PER_NETIF_BORROW       8540  x 2
+  IDEMIP_TOTAL_BORROW          52696
 ```
 
 The driver's frame buffers are the driver's and are in no borrow, so that total does not count
@@ -276,7 +277,7 @@ it. These are preprocessor definitions rather than CMake options:
 cmake -S . -B ../build -G Ninja -DCMAKE_C_FLAGS=-DIDEMIP_TCP_PCBS=2
 ```
 
-which takes the total above to 48896. Each borrow is a formula over the counts, never a number, and
+which takes the total above to 49408. Each borrow is a formula over the counts, never a number, and
 each unit's `.c` carries `EMBED_STATIC_ASSERT(sizeof(<Unit>Ctx) <= IDEMIP_<UNIT>_CTX_BYTES)`, so a
 context that outgrows its budget fails the build naming the macro to raise.
 

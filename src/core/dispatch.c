@@ -19,7 +19,7 @@
 
 #if IDEMIP_ENABLE_IPV4
 #include "src/arp/arp.h"
-#include "src/icmp/irdp_router.h"
+#include "src/icmp/irdp.h"
 #include "src/ip/ip4_forward_options.h"
 #include "src/ip/ip4_source_route.h"
 #include "src/ip/ipv4.h"
@@ -2030,7 +2030,7 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
             return;
         }
 #endif
-#if IDEMIP_ENABLE_IRDP_ROUTER
+#if IDEMIP_ENABLE_IRDP_ROUTER || IDEMIP_ENABLE_IRDP_HOST
         // RFC 1256 sec 4.2 and sec 5.2 have more tests, which the node that takes the message does.
         else if ((ic->type == IDEMIP_IRDP_ADVERTISEMENT || ic->type == IDEMIP_IRDP_SOLICITATION) &&
                  (D_IF_AT(work, io->netif)->switches & D_IF_ROUTER_DISCOVERY) != 0u)
@@ -3336,7 +3336,7 @@ void idemip_dispatch_if_bind(uint8_t *work)
     row->switches |= (uint8_t)(io->if_args.source_routing ? D_IF_SOURCE_ROUTING : 0u);
     row->switches |= (uint8_t)(io->if_args.echo_options ? D_IF_ECHO_OPTIONS : 0u);
 #endif
-#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IRDP_ROUTER
+#if IDEMIP_ENABLE_IPV4 && (IDEMIP_ENABLE_IRDP_ROUTER || IDEMIP_ENABLE_IRDP_HOST)
     row->switches |= (uint8_t)(io->if_args.router_discovery ? D_IF_ROUTER_DISCOVERY : 0u);
 #endif
     io->status = IDEMIP_OK;

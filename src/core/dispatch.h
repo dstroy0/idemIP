@@ -346,7 +346,7 @@ typedef struct
     embed_bool source_routing;
     embed_bool echo_options;
 #endif
-#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IRDP_ROUTER
+#if IDEMIP_ENABLE_IPV4 && (IDEMIP_ENABLE_IRDP_ROUTER || IDEMIP_ENABLE_IRDP_HOST)
     embed_bool router_discovery;
 #endif
     uint8_t index;

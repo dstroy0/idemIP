@@ -233,6 +233,8 @@
 #include "src/icmp/icmp_ext.h"          // RFC 4884 multi-part messages, both versions
 #include "src/icmp/icmp_in.h"           // RFC 792 message path, RFC 1122 sec 3.2.2
 #include "src/icmp/icmp_probe.h"        // RFC 8335 ICMP Extended Echo, both versions
+#include "src/icmp/irdp.h"              // RFC 1256 sec 3, the two messages of router discovery
+#include "src/icmp/irdp_host.h"         // RFC 1256 sec 5, the default router list of an IPv4 host
 #include "src/icmp/irdp_router.h"       // RFC 1256 sec 4, the Router Advertisements of an IPv4 router
 #include "src/igmp/igmp.h"              // RFC 2236
 #include "src/ip/ip4_addr.h"            // RFC 1122 sec 3.2.1.3 address classification

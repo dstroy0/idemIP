@@ -1410,6 +1410,28 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #define IDEMIP_ENABLE_IRDP_ROUTER 1
 #endif
 
+/**
+ * @brief The default router list that a host learns from Router Advertisements, RFC 1256 sec 5: 1 on, 0 off.
+ *
+ * src/icmp/irdp_host.h has it. It is without effect until the caller starts it on an interface, because the messages
+ * have no authentication (sec 7). With 0, or with IDEMIP_ENABLE_IPV4 at 0, the build has no irdp_host.
+ */
+#ifndef IDEMIP_ENABLE_IRDP_HOST
+#define IDEMIP_ENABLE_IRDP_HOST 1
+#endif
+
+/**
+ * @brief The routers in the list of one interface.
+ *
+ * RFC 1256 sec 5.3: "It is desirable to retain more than one default router address in the list". Each one takes a row
+ * of the routing table, IDEMIP_IP4_ROUTES.
+ */
+#ifndef IDEMIP_IRDP_HOST_ROUTERS
+#define IDEMIP_IRDP_HOST_ROUTERS 4u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_IRDP_HOST_ROUTERS >= 1u && IDEMIP_IRDP_HOST_ROUTERS < 255u,
+                    "IDEMIP_IRDP_HOST_ROUTERS must be 1 to 254: a place in the list is one octet");
+
 /** @brief The prefixes that can send an ICMP Extended Echo Request (RFC 8335 sec 8). */
 #ifndef IDEMIP_ICMP_PROBE_PERMITS
 #define IDEMIP_ICMP_PROBE_PERMITS 4u
@@ -2913,6 +2935,19 @@ EMBED_STATIC_ASSERT((IDEMIP_PD_PREFERRED_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 #endif
 #define IDEMIP_IRDP_ROUTER_BORROW (IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IRDP_ROUTER * IDEMIP_IRDP_ROUTER_BYTES)
 
+// --- irdp_host: RFC 1256 sec 5, PER INTERFACE ----------------------------------------------------
+// An entry is the address, the one that the caller knows, the preference level, the timer and the flags.
+#ifndef IDEMIP_IRDP_HOST_ENTRY_SHIFT
+#define IDEMIP_IRDP_HOST_ENTRY_SHIFT 5u
+#endif
+// Spans the operand block and the context together.
+#ifndef IDEMIP_IRDP_HOST_CTX_BYTES
+#define IDEMIP_IRDP_HOST_CTX_BYTES 128u
+#endif
+#define IDEMIP_IRDP_HOST_BORROW                                                                                        \
+    (IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IRDP_HOST *                                                                    \
+     (IDEMIP_IRDP_HOST_CTX_BYTES + (IDEMIP_IRDP_HOST_ROUTERS << IDEMIP_IRDP_HOST_ENTRY_SHIFT)))
+
 // --- ra: RFC 4861 sec 6.2, PER INTERFACE ---------------------------------------------------------
 // An item is an address of 16 octets, its two lifetimes, three deadlines and its fields, at a power of two.
 #ifndef IDEMIP_RA_ITEM_SHIFT
@@ -3450,13 +3485,13 @@ EMBED_STATIC_ASSERT((1u << IDEMIP_PMTU6_ENTRY_SHIFT) >= IDEMIP_ALIGN,
  * dad, slaac and rdnss are the same: RFC 4862 sec 5 performs autoconfiguration "on a per-interface
  * basis", and RFC 8106 sec 6.1 refreshes a DNS Server List entry per interface. RFC 8781 sec 5.1 has the
  * prefixes of nat64 also per interface, and RFC 4861 sec 6.2.1 the variables of ra. RFC 1256 sec 4.1 has those of
- * irdp_router "For each multicast interface".
+ * irdp_router "For each multicast interface", and so has sec 5.1 those of irdp_host.
  */
 #define IDEMIP_PER_NETIF_BORROW                                                                                        \
     (IDEMIP_PHY_BORROW + IDEMIP_DMA_BORROW + IDEMIP_ND6_BORROW + IDEMIP_ACD_BORROW + IDEMIP_AUTOIP_BORROW +            \
      IDEMIP_PMTU6_BORROW + IDEMIP_DHCP4_BORROW + IDEMIP_DHCP6_BORROW + IDEMIP_DAD_BORROW + IDEMIP_SLAAC_BORROW +       \
      IDEMIP_RDNSS_BORROW + IDEMIP_NAT64_BORROW + IDEMIP_RA_BORROW + IDEMIP_PD_PREFERRED_BORROW +                       \
-     IDEMIP_IRDP_ROUTER_BORROW)
+     IDEMIP_IRDP_ROUTER_BORROW + IDEMIP_IRDP_HOST_BORROW)
 
 /** @brief Every borrow a unit holding one table across all interfaces takes. */
 #define IDEMIP_SHARED_BORROW                                                                                           \

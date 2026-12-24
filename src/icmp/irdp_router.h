@@ -18,33 +18,11 @@
 #ifndef IDEMIP_IRDP_ROUTER_H
 #define IDEMIP_IRDP_ROUTER_H
 
-#include "src/common.h"
+#include "src/icmp/irdp.h"
 
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IRDP_ROUTER
 
 EMBED_BEGIN_DECLS
-
-// --- the messages, RFC 1256 sec 3 ------------------------------------------------------------------
-
-#define IDEMIP_IRDP_ADVERTISEMENT 9u ///< the Type of a Router Advertisement
-#define IDEMIP_IRDP_SOLICITATION 10u ///< the Type of a Router Solicitation
-
-#define IDEMIP_IRDP_OFF_COUNT 4u    ///< 8-bit Num Addrs
-#define IDEMIP_IRDP_OFF_WORDS 5u    ///< 8-bit Addr Entry Size
-#define IDEMIP_IRDP_OFF_LIFETIME 6u ///< 16-bit Lifetime, seconds
-#define IDEMIP_IRDP_HDR_LEN 8u      ///< the octets in front of the first address, and a whole solicitation
-
-#define IDEMIP_IRDP_ENTRY_WORDS 2u ///< the address and its Preference Level
-#define IDEMIP_IRDP_ENTRY_BYTES 8u ///< the same in octets
-
-/** @brief sec 4.1: the preference level of an address that hosts must not use as a default router. */
-#define IDEMIP_IRDP_NOT_DEFAULT INT32_MIN
-
-/** @name The destinations of sec 4.1, host order
- *  @{ */
-#define IDEMIP_IRDP_ALL_SYSTEMS 0xE0000001u ///< 224.0.0.1
-#define IDEMIP_IRDP_BROADCAST 0xFFFFFFFFu   ///< 255.255.255.255
-/** @} */
 
 /** @name The router constants of sec 6, and the bounds of sec 4.1
  *  @{ */

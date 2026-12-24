@@ -7240,7 +7240,7 @@ void test_a_tcp_segment_with_an_unbound_unit_is_refused(void)
 // or silently discarded (if the router does not have one)."
 void test_the_router_discovery_messages_go_to_the_caller(void)
 {
-#if IDEMIP_ENABLE_IRDP_ROUTER
+#if IDEMIP_ENABLE_IRDP_ROUTER || IDEMIP_ENABLE_IRDP_HOST
     DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
     for (uint32_t on = 0u; on < 2u; on++)
     {

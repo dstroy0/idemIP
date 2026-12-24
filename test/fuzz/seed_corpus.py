@@ -391,6 +391,11 @@ def seeds():
     s.append(("ip4_router_advertisement",
               record(link + ip4(1, icmp4(9, 0, 0x01020708, REMOTE_IP4 + bytes(4)), ttl=1)),
               "RFC 1256 sec 3: the message of another router, which a router does not answer"))
+    routers = b"".join(LOCAL_IP4[:3] + bytes([20 + k]) + struct.pack("!i", k - 3) for k in range(7))
+    s.append(("ip4_router_list",
+              record(link + ip4(1, icmp4(9, 0, 0x07020001, routers), ttl=1),
+                     *([link + ip4(1, icmp4(9, 0, 0x07020000, routers), ttl=1)] * 5)),
+              "RFC 1256 sec 5.3: more routers than the list holds, each for one second, and then with no Lifetime"))
 
     # --- the short ones the first checks turn away ---------------------------
     s.append(("runt", record(b"\x01\x02\x03"),
