@@ -3396,7 +3396,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 #ifndef IDEMIP_DISPATCH_CTX_BYTES
 #define IDEMIP_DISPATCH_CTX_BYTES                                                                                      \
     (560u + (48u * IDEMIP_ENABLE_TCP_AO) + (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE) +               \
-     (16u * IDEMIP_ENABLE_ICMP_PROBE) + (16u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP_OUTPUT))
+     (16u * IDEMIP_ENABLE_ICMP_PROBE) + (16u * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
 /**
  * @brief The longest IP datagram that a host puts together from its fragments, its header included.
@@ -3591,47 +3591,25 @@ EMBED_STATIC_ASSERT(
     IDEMIP_PMTU4_RAISE_MS >= 60000u,
     "RFC 1191 sec 3: an increase attempt MUST NOT be made less than 1 minute after a previous increase");
 
-// --- pmtu6: RFC 8201, PER INTERFACE --------------------------------------------------------------
-// The estimate is the nd6 Destination Cache's, RFC 8201 sec 5.2 storing "a PMTU value ... with the
-// corresponding entry in the destination cache". That row carries no timestamp for it, so the clock
-// sec 5.3 ages by is one stamp per path here: the 16-octet destination and the millisecond the
-// estimate was last decreased. sec 5.2: "For nodes with multiple interfaces, Path MTU information
-// should be maintained for each IPv6 link", so the borrow is per interface, and one stamp per row the
-// Destination Cache can hold covers every path that cache knows.
-#define IDEMIP_PMTU6_PATHS IDEMIP_ND6_NUM_DESTINATIONS
-#ifndef IDEMIP_PMTU6_ENTRY_SHIFT
-#define IDEMIP_PMTU6_ENTRY_SHIFT 5u
-#endif
-
+// --- pmtu6: RFC 8201 ------------------------------------------------------------------------------
 /**
  * @brief RFC 8201 sec 5.3: milliseconds before a path is probed for a larger PMTU.
  *
  * "When a PMTU value has not been decreased for a while (on the order of 10 minutes), it should
  * probe to find if a larger PMTU is supported." sec 4 floors it: an attempt "must not be done less
  * than 5 minutes after a Packet Too Big message has been received for the given path. The
- * recommended setting for this timer is twice its minimum value (10 minutes)."
+ * recommended setting for this timer is twice its minimum value (10 minutes)." The value 0xFFFFFFFF is the
+ * "infinity" of the note in sec 5.3.
  */
 #ifndef IDEMIP_PMTU6_PROBE_MS
 #define IDEMIP_PMTU6_PROBE_MS 600000u
 #endif
 
-// Spans the operand block and the context together, as IDEMIP_ND6_CTX_BYTES does: pmtu6.h puts
-// Pmtu6Io at offset zero and the context behind it, 64 and 4 octets on a target with 8-octet
-// pointers, and the assert in pmtu6.c fires naming this macro if the pair outgrows it.
-#ifndef IDEMIP_PMTU6_CTX_BYTES
-#define IDEMIP_PMTU6_CTX_BYTES 96u
-#endif
-#define IDEMIP_PMTU6_BORROW (IDEMIP_PMTU6_CTX_BYTES + (IDEMIP_PMTU6_PATHS << IDEMIP_PMTU6_ENTRY_SHIFT))
-
 EMBED_STATIC_ASSERT(IDEMIP_PMTU6_PROBE_MS >= 300000u,
                     "RFC 8201 sec 4: a probe must not be made less than 5 minutes after a Packet Too Big");
 
-// The stamp table starts at the end of the head region, so that region is a whole number of
-// alignments, and stamp i sits at (i << SHIFT), so one stamp is IDEMIP_ALIGN or wider.
-EMBED_STATIC_ASSERT(((IDEMIP_PMTU4_CTX_BYTES | IDEMIP_PMTU6_CTX_BYTES) & (IDEMIP_ALIGN - 1u)) == 0u,
-                    "IDEMIP_PMTU4_CTX_BYTES and IDEMIP_PMTU6_CTX_BYTES must be multiples of IDEMIP_ALIGN");
-EMBED_STATIC_ASSERT((1u << IDEMIP_PMTU6_ENTRY_SHIFT) >= IDEMIP_ALIGN,
-                    "a pmtu6 stamp must be IDEMIP_ALIGN or wider: stamp i sits at (i << IDEMIP_PMTU6_ENTRY_SHIFT)");
+EMBED_STATIC_ASSERT((IDEMIP_PMTU4_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
+                    "IDEMIP_PMTU4_CTX_BYTES must be a multiple of IDEMIP_ALIGN");
 
 // --- the whole footprint -------------------------------------------------------------------------
 
@@ -3648,9 +3626,9 @@ EMBED_STATIC_ASSERT((1u << IDEMIP_PMTU6_ENTRY_SHIFT) >= IDEMIP_ALIGN,
  */
 #define IDEMIP_PER_NETIF_BORROW                                                                                        \
     (IDEMIP_PHY_BORROW + IDEMIP_DMA_BORROW + IDEMIP_ND6_BORROW + IDEMIP_ACD_BORROW + IDEMIP_AUTOIP_BORROW +            \
-     IDEMIP_PMTU6_BORROW + IDEMIP_DHCP4_BORROW + IDEMIP_DHCP6_BORROW + IDEMIP_DAD_BORROW + IDEMIP_SLAAC_BORROW +       \
-     IDEMIP_RDNSS_BORROW + IDEMIP_NAT64_BORROW + IDEMIP_RA_BORROW + IDEMIP_PD_PREFERRED_BORROW +                       \
-     IDEMIP_IRDP_ROUTER_BORROW + IDEMIP_IRDP_HOST_BORROW)
+     IDEMIP_DHCP4_BORROW + IDEMIP_DHCP6_BORROW + IDEMIP_DAD_BORROW + IDEMIP_SLAAC_BORROW + IDEMIP_RDNSS_BORROW +       \
+     IDEMIP_NAT64_BORROW + IDEMIP_RA_BORROW + IDEMIP_PD_PREFERRED_BORROW + IDEMIP_IRDP_ROUTER_BORROW +                 \
+     IDEMIP_IRDP_HOST_BORROW)
 
 /** @brief Every borrow a unit holding one table across all interfaces takes. */
 #define IDEMIP_SHARED_BORROW                                                                                           \

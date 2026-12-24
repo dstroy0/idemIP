@@ -526,7 +526,7 @@ typedef enum
     IDEMIP_TCP_ICMP_STALE,    ///< the quoted sequence number is not in flight, so nothing happens (RFC 5927 sec 4.1)
     IDEMIP_TCP_ICMP_IGNORED,  ///< RFC 5925 sec 7.8 has a connection with TCP-AO ignore it. A log can have it
     IDEMIP_TCP_ICMP_SOFT,     ///< tell the application (RFC 9293 MUST-47). The connection goes on (MUST-56, SHLD-25)
-    IDEMIP_TCP_ICMP_TOO_BIG,  ///< a smaller path MTU, for Pmtu4 or Pmtu6. The connection goes on
+    IDEMIP_TCP_ICMP_TOO_BIG,  ///< a smaller path MTU, for Pmtu4 or pmtu6. The connection goes on
     IDEMIP_TCP_ICMP_ABORT     ///< a hard error that ends the connection (RFC 9293 SHLD-26)
 } IdemIpTcpIcmpVerdict;
 

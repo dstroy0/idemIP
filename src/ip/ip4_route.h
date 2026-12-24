@@ -214,6 +214,7 @@ typedef struct
  *
  * RFC 1191 sec 6.2 caches the path MTU on the route, and sec 6.3 stamps it: "Whenever the PMTU is
  * decreased in response to a Datagram Too Big message, the timestamp is set to the current time."
+ * A call with the value that the route has sets the timestamp too, because RFC 1191 sec 3 counts from the last message.
  */
 typedef struct
 {

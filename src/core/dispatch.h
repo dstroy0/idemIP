@@ -281,10 +281,11 @@ EMBED_ENUM_BYTE(IdemIpDispatchPcb,
  * @var DispatchBindArgs::raw_pcb  the RFC 1122 sec 3.2 raw bindings
  * @var DispatchBindArgs::icmp_probe the RFC 8335 proxy node, with IDEMIP_ENABLE_ICMP_PROBE. Without it, an Extended
  *                                 Echo message is one of an unknown type.
- * @var DispatchBindArgs::output   the send path of IPv4, with IDEMIP_ENABLE_IP_OUTPUT. With it, each ARP REPLY and each
- *                                 ICMPv4 message goes out by itself, and IDEMIP_DISPATCH_ACT_SEND never has one of
- *                                 them. It gets each Redirect, each Datagram Too Big and each Echo Reply too, for
- *                                 its routing table. Null leaves all of it to the caller
+ * @var DispatchBindArgs::output   the send path, with IDEMIP_ENABLE_IP_OUTPUT. With it, each ARP REPLY, each Echo Reply
+ *                                 and each ICMP error goes out by itself, and IDEMIP_DISPATCH_ACT_SEND never has one of
+ *                                 them. It gets each ICMPv4 Redirect, Datagram Too Big and Echo Reply too, for its
+ *                                 routing table, and each Packet Too Big for the Destination Cache. Null leaves all of
+ *                                 it to the caller
  * @var DispatchBindArgs::udp_pcb  the RFC 768 bindings
  * @var DispatchBindArgs::udplite  the RFC 3828 partial-coverage checksum, which reads the Checksum
  *                                 Coverage a protocol 136 datagram carries where RFC 768 carries a
@@ -322,7 +323,7 @@ typedef struct
     uint8_t *icmp_probe;
 #endif
 #endif
-#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
+#if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
     uint8_t *output;
 #endif
 #if IDEMIP_ENABLE_UDP

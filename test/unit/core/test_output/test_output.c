@@ -1585,7 +1585,8 @@ void test_an_arp_request_has_its_reply_on_the_link(void)
 #define TRY IDEMIP_IP4_GATEWAY_PROBE_MS
 
 // An ICMP message from @p from that quotes a datagram of @p src to @p dst. word is the second one of the message.
-static void about(uint32_t from, uint16_t type_code, uint32_t word, uint32_t src, uint32_t dst, uint8_t proto)
+static void about_at(uint32_t now_ms, uint32_t from, uint16_t type_code, uint32_t word, uint32_t src, uint32_t dst,
+                     uint8_t proto)
 {
     uint8_t message[IDEMIP_ICMP_OFF_QUOTE + 28u] = {0u};
     const IdemIpIp4Fields quoted = {.total_len = 1400u, .ttl = 9u, .proto = proto, .src = src, .dst = dst};
@@ -1593,7 +1594,12 @@ static void about(uint32_t from, uint16_t type_code, uint32_t word, uint32_t src
     idemip_wr32(message + 4, word);
     idemip_ip4_build(message + IDEMIP_ICMP_OFF_QUOTE, &quoted);
     idemip_wr16(message + 2, idemip_cksum(message, sizeof message));
-    receive(datagram_in(from, IDEMIP_IP4_PROTO_ICMP, NULL, 0u, message, sizeof message), NOW);
+    receive(datagram_in(from, IDEMIP_IP4_PROTO_ICMP, NULL, 0u, message, sizeof message), now_ms);
+}
+
+static void about(uint32_t from, uint16_t type_code, uint32_t word, uint32_t src, uint32_t dst, uint8_t proto)
+{
+    about_at(NOW, from, type_code, word, src, dst, proto);
 }
 
 static uint32_t hop_of(uint32_t dst)
@@ -1667,6 +1673,35 @@ void test_a_datagram_too_big_lowers_the_path(void)
     io()->now_ms = NOW;
     about(PEER2, 0x0304u, 1006u, IP0, FAR, 17u);
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(1500u, mtu_of(FAR), "a host without the unit has the MTU of the link");
+}
+
+// RFC 1191 sec 3: an attempt to detect an increase "MUST NOT be done less than 5 minutes after a Datagram Too Big
+// message has been received for the given destination". A message that does not lower the estimate is one too.
+void test_the_last_datagram_too_big_starts_the_clock_again(void)
+{
+    static const uint16_t again[] = {1006u, 1400u, 1500u};
+    const uint32_t late = NOW + IDEMIP_IP4_ROUTE_PMTU_TIMEOUT_MS - 1000u;
+    for (size_t i = 0u; i < sizeof again / sizeof again[0]; i++)
+    {
+        setUp();
+        (void)receiver_up();
+        learn(GW0, g_gw_mac, 0u);
+        about(PEER2, 0x0304u, 1006u, IP0, FAR, 17u);
+        about_at(late, PEER2, 0x0304u, again[i], IP0, FAR, 17u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+        (void)run_ticks(NOW + IDEMIP_IP4_ROUTE_PMTU_TIMEOUT_MS);
+        TEST_ASSERT_EQUAL_UINT16_MESSAGE(1006u, mtu_of(FAR), "the estimate rose after one second");
+        (void)run_ticks(late + IDEMIP_IP4_ROUTE_PMTU_TIMEOUT_MS + IDEMIP_IP4_ROUTE_PMTU_SWEEP_MS);
+        TEST_ASSERT_EQUAL_UINT16(1500u, mtu_of(FAR));
+    }
+    // A message that says nothing new of a path with no estimate gives it none, and takes no row for it.
+    about(PEER2, 0x0304u, 1500u, IP0, FAR + 1u, 17u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_UINT16(1500u, mtu_of(FAR + 1u));
+    IDEMIP_IP4_ROUTE_IO(route_mem)->lookup_args = (Ip4RouteLookupArgs){.dst = FAR + 1u};
+    Ip4Route.lookup(route_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(route_mem)->status);
+    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_ROUTE_IO(route_mem)->pmtu);
 }
 
 // RFC 5927 sec 4.1: an ICMP error that names no segment in flight is not to be believed. This host has no such

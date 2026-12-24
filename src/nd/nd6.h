@@ -101,7 +101,8 @@ typedef struct
  *
  * @var Nd6DestArgs::dst      the destination, IDEMIP_IP6_ADDR_LEN octets
  * @var Nd6DestArgs::next_hop the next-hop neighbor's address, IDEMIP_IP6_ADDR_LEN octets
- * @var Nd6DestArgs::pmtu     the path MTU, or zero to leave the held one alone
+ * @var Nd6DestArgs::pmtu     the path MTU, or zero to leave the held one alone. It ends IDEMIP_PMTU6_PROBE_MS after
+ *                            the last call that gave one (RFC 8201 sec 5.3)
  * @var Nd6DestArgs::neighbor the Neighbor Cache entry this destination shares, which sec 5.1
  *                            requires be shared by every destination using that router
  * @var Nd6DestArgs::src      the source address of the pair, IDEMIP_IP6_ADDR_LEN octets, or NULL for

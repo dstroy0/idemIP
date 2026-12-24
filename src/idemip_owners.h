@@ -72,7 +72,6 @@
     macro_(idemip_owner_nd6, "idemip.nd6") \
     macro_(idemip_owner_acd, "idemip.acd") \
     macro_(idemip_owner_autoip, "idemip.autoip") \
-    macro_(idemip_owner_pmtu6, "idemip.pmtu6") \
     macro_(idemip_owner_dhcp4, "idemip.dhcp4") \
     macro_(idemip_owner_dhcp6, "idemip.dhcp6") \
     macro_(idemip_owner_dad, "idemip.dad") \

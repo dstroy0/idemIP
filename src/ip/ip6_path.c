@@ -36,7 +36,6 @@ typedef struct
 {
     uint8_t next_hop[IDEMIP_IP6_ADDR_LEN];
     uint8_t probe[IDEMIP_IP6_ADDR_LEN];
-    uint16_t pmtu;
     uint8_t netif;
     uint8_t neighbor;
     Path6Rank rank;
@@ -117,6 +116,19 @@ static uint16_t path6_link_mtu(const Ip6PathArgs *args, uint8_t netif)
     return (mtu < IDEMIP_IPV6_MIN_MTU) ? 0u : mtu;
 }
 
+// The estimate of RFC 8201 sec 5.2 for one destination from one source, or 0 with none.
+static uint16_t path6_estimate(const Ip6PathArgs *args, uint8_t netif, const uint8_t *src)
+{
+    if (args->nd6[netif] == NULL)
+    {
+        return 0u;
+    }
+    Nd6Io *const nd = path6_nd(args, netif);
+    nd->dest_args = (Nd6DestArgs){.src = src, .dst = args->dst};
+    Nd6.dest_find(args->nd6[netif]);
+    return nd->pmtu;
+}
+
 // The interface of a destination that is on a link by its form. RFC 4007 sec 6 has a default zone where none is named,
 // and it is the first link here.
 static uint8_t path6_first(const Ip6PathArgs *args, uint8_t on, uint8_t home)
@@ -150,7 +162,6 @@ static void path6_way(const Ip6PathArgs *args, uint8_t netif, const uint8_t *src
     if (nd->status == IDEMIP_OK)
     {
         path6_copy(way->next_hop, nd->next_hop);
-        way->pmtu = nd->pmtu;
         way->neighbor = nd->neighbor;
         // A Redirect can have put the destination itself there (RFC 4861 sec 8.3).
         way->rank = idemip_bytes_eq(way->next_hop, args->dst, IDEMIP_IP6_ADDR_LEN) ? PATH6_ON_LINK : PATH6_ROUTE;
@@ -390,7 +401,7 @@ IdemIpPathError idemip_ip6_path_choose(const Ip6PathArgs *args, Ip6Path *path)
         return error;
     }
     path->netif = way.netif;
-    path->mtu = path6_lower(path6_link_mtu(args, way.netif), way.pmtu);
+    path->mtu = path6_lower(path6_link_mtu(args, way.netif), path6_estimate(args, way.netif, path->src));
     // RFC 3493 sec 5.2 has 1 as the default for a group, and RFC 4861 sec 6.3.2 CurHopLimit for each other destination.
     path->hop_limit = 1u;
     if (!group)

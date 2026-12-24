@@ -17,9 +17,11 @@
 
 #include "src/ip/pseudo.h"
 
+#if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
+#include "src/core/output.h"
+#endif
 #if IDEMIP_ENABLE_IPV4
 #include "src/arp/arp.h"
-#include "src/core/output.h"
 #include "src/icmp/irdp.h"
 #include "src/ip/ip4_forward_options.h"
 #include "src/ip/ip4_source_route.h"
@@ -76,7 +78,7 @@ typedef struct
 #if IDEMIP_ENABLE_ICMP_PROBE
     uint8_t *icmp_probe;
 #endif
-#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
+#if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
     uint8_t *output;
 #endif
     embed_bool to_group; ///< the packet in hand has a broadcast or multicast destination
@@ -2797,6 +2799,38 @@ static const uint8_t *d_ip6_own(uint8_t *work)
     return NULL;
 }
 
+#if IDEMIP_ENABLE_IP_OUTPUT
+
+// The interface that a path to an address must have. RFC 4007 sec 6 has a link-local one on the link of the packet, and
+// a packet in the loopback interface has a neighbor of no link.
+static uint8_t d_zone6(uint8_t *work, const uint8_t *addr)
+{
+    const embed_bool zoned = (embed_bool)(idemip_ip6_addr_type(addr) == IDEMIP_IP6_TYPE_LINK_LOCAL);
+    return (zoned && !d_on_loopback(work)) ? D_IO(work)->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY;
+}
+
+#endif
+
+// The address of this node in the answer to a packet that a group took, or null with none. RFC 4443 sec 2.2 (b) has the
+// one that a packet to that host has from the source address selection, which is in the send path.
+static const uint8_t *d_ip6_answer(uint8_t *work, const uint8_t *ip6)
+{
+#if IDEMIP_ENABLE_IP_OUTPUT
+    uint8_t *const output = D_CTX(work)->output;
+    if (output != NULL)
+    {
+        OutputIo *const send = IDEMIP_OUTPUT_IO(output);
+        send->now_ms = D_IO(work)->input_args.now_ms;
+        send->path6_args = (OutputPath6Args){.dst = idemip_ip6_src(ip6), .netif = d_zone6(work, idemip_ip6_src(ip6))};
+        Output.path6(output);
+        return (send->status == IDEMIP_OK) ? send->src6 : NULL;
+    }
+#else
+    (void)ip6;
+#endif
+    return d_ip6_own(work);
+}
+
 // RFC 1122 sec 3.1 (2) over the RFC 4291 forms: one of the interface's own addresses, a group MLD
 // joined, the sec 2.7.1 solicited-node address of one of the interface's own, or sec 2.5.3 ::1.
 //
@@ -3013,6 +3047,29 @@ static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, si
     io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
 }
 
+#if IDEMIP_ENABLE_IP_OUTPUT
+// RFC 8201 sec 4. A Packet Too Big that quotes a TCP segment counts where the connection found that segment in flight
+// (RFC 5927 sec 4.1).
+static void d_path6(uint8_t *work, const uint8_t *msg)
+{
+    const DispatchCtx *const ctx = D_CTX(work);
+    const DispatchIo *const io = D_IO(work);
+    const Icmp6InIo *const ic = IDEMIP_ICMP6_IN_IO(ctx->icmp6_in);
+    embed_bool about = (embed_bool)(ic->type == (uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG);
+#if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_ICMP
+    about = (embed_bool)(about && (ic->proto != (uint8_t)IDEMIP_IP6_NH_TCP || io->tcp_icmp == IDEMIP_TCP_ICMP_TOO_BIG));
+#endif
+    if (ctx->output == NULL || !about)
+    {
+        return;
+    }
+    OutputIo *const send = IDEMIP_OUTPUT_IO(ctx->output);
+    send->now_ms = io->input_args.now_ms;
+    send->icmp6_args = (OutputIcmp6Args){.msg = msg, .len = io->payload_len, .netif = io->netif};
+    Output.icmp6(ctx->output);
+}
+#endif
+
 static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -3022,6 +3079,7 @@ static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
     io->pcb_kind = IDEMIP_DISPATCH_PCB_ICMP;
     d_bump(work, IDEMIP_STAT_ICMP6_IN_MSGS);
     const uint8_t *msg = ip6 + io->payload_off - io->ip_off;
+    embed_bool asked = EMBED_FALSE;
     if (io->payload_len >= (size_t)IDEMIP_ICMP6_HDR_LEN)
     {
         uint8_t type = idemip_icmp6_type(msg);
@@ -3031,6 +3089,7 @@ static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
             d_icmp6_nd(work, ip6, msg, io->payload_len, type);
             return;
         }
+        asked = (embed_bool)(ctx->to_group && type == (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST);
     }
     if (ctx->icmp6_in == NULL)
     {
@@ -3044,7 +3103,7 @@ static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
     }
     ctx->counted = EMBED_FALSE;
     d_ip_deliver(work, IDEMIP_IP6_VERSION);
-    const uint8_t *const if_addr = d_ip6_own(work);
+    const uint8_t *const if_addr = asked ? d_ip6_answer(work, ip6) : d_ip6_own(work);
     Icmp6InIo *ic = IDEMIP_ICMP6_IN_IO(ctx->icmp6_in);
     ic->recv_args.packet = ip6;
     ic->recv_args.len = total_len;
@@ -3129,6 +3188,9 @@ static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
                                      .code = ic->code};
         d_tcp_icmp(work, &quote);
     }
+#endif
+#if IDEMIP_ENABLE_IP_OUTPUT
+    d_path6(work, msg);
 #endif
     io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
 }
@@ -3577,7 +3639,7 @@ void idemip_dispatch_bind(uint8_t *work)
     ctx->icmp_probe = b->icmp_probe;
 #endif
 #endif
-#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
+#if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
     ctx->output = b->output;
 #endif
 #if IDEMIP_ENABLE_UDP
@@ -3692,17 +3754,15 @@ static void d_frame(uint8_t *work)
     d_if_drop(work, IDEMIP_DISPATCH_DROP_ETHERTYPE, IDEMIP_STAT_IF_IN_UNKNOWN_PROTOS);
 }
 
-#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
+#if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
+
+#if IDEMIP_ENABLE_IPV4
 
 // The ICMPv4 message that this datagram gets, to the send path. The unit that built it has its addresses and its TOS.
 static void d_send4(uint8_t *work)
 {
     DispatchCtx *const ctx = D_CTX(work);
-    DispatchIo *const io = D_IO(work);
-    if (ctx->output == NULL || io->ip_version != IDEMIP_IP4_VERSION || (io->act & IDEMIP_DISPATCH_ACT_SEND) == 0u)
-    {
-        return;
-    }
+    const DispatchIo *const io = D_IO(work);
     const uint8_t *const ip4 = io->frame + io->ip_off;
     const IcmpInIo *const ic = IDEMIP_ICMP_IN_IO(ctx->icmp_in);
     OutputIo *const send = IDEMIP_OUTPUT_IO(ctx->output);
@@ -3743,18 +3803,75 @@ static void d_send4(uint8_t *work)
     send->now_ms = io->input_args.now_ms;
     send->send4_args = args;
     Output.send4(ctx->output);
+}
+
+#endif // IDEMIP_ENABLE_IPV4
+
+#if IDEMIP_ENABLE_IPV6
+
+// The ICMPv6 message that this packet gets, to the send path.
+static void d_send6(uint8_t *work)
+{
+    DispatchCtx *const ctx = D_CTX(work);
+    const DispatchIo *const io = D_IO(work);
+    const Icmp6InIo *const ic = IDEMIP_ICMP6_IN_IO(ctx->icmp6_in);
+    uint8_t hop_limit = 0u;
+#if IDEMIP_ENABLE_ICMP_PROBE
+    if ((io->act & IDEMIP_DISPATCH_ACT_PROBE) != 0u)
+    {
+        hop_limit = 255u;
+    }
+#endif
+    // The source can be a result of the send path, which the next call writes over.
+    uint8_t src[IDEMIP_IP6_ADDR_LEN];
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = src, .src = ic->src, .bytes = sizeof src);
+    OutputIo *const send = IDEMIP_OUTPUT_IO(ctx->output);
+    send->now_ms = io->input_args.now_ms;
+    send->send6_args = (OutputSend6Args){.payload = io->input_args.out,
+                                         .dst = ic->dst,
+                                         .src = src,
+                                         // Explicit cast narrows the length, which one row of the send path bounds
+                                         .payload_len = (uint16_t)io->out_len,
+                                         .proto = IDEMIP_IP6_NH_ICMPV6,
+                                         .netif = d_zone6(work, ic->dst),
+                                         .hop_limit = hop_limit};
+    Output.send6(ctx->output);
+}
+
+#endif // IDEMIP_ENABLE_IPV6
+
+static void d_send(uint8_t *work)
+{
+    const DispatchCtx *const ctx = D_CTX(work);
+    DispatchIo *const io = D_IO(work);
+    if (ctx->output == NULL || (io->act & IDEMIP_DISPATCH_ACT_SEND) == 0u)
+    {
+        return;
+    }
+#if IDEMIP_ENABLE_IPV4
+    if (io->ip_version == IDEMIP_IP4_VERSION)
+    {
+        d_send4(work);
+    }
+#endif
+#if IDEMIP_ENABLE_IPV6
+    if (io->ip_version == IDEMIP_IP6_VERSION)
+    {
+        d_send6(work);
+    }
+#endif
     // The message does not come again, so one that finds each row in use is a discard of IP. RFC 4293 sec 5 has
     // icmpStatsOutErrors without the "errors discovered outside the ICMP layer".
-    if (send->status == IDEMIP_BUSY)
+    if (IDEMIP_OUTPUT_IO(ctx->output)->status == IDEMIP_BUSY)
     {
-        d_bump(work, IDEMIP_STAT_IP4_OUT_REQUESTS);
-        d_bump(work, IDEMIP_STAT_IP4_OUT_DISCARDS);
+        d_bump(work, d_ip_ctr(io->ip_version, IDEMIP_STAT_IP4_OUT_REQUESTS, IDEMIP_STAT_IP6_OUT_REQUESTS));
+        d_bump(work, d_ip_ctr(io->ip_version, IDEMIP_STAT_IP4_OUT_DISCARDS, IDEMIP_STAT_IP6_OUT_DISCARDS));
     }
     io->act &= ~(uint32_t)(IDEMIP_DISPATCH_ACT_SEND | IDEMIP_DISPATCH_ACT_PROBE);
     io->out_len = 0u;
 }
 
-#endif // IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
+#endif // (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
 
 #if IDEMIP_ENABLE_ICMP_ERRORS && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
 
@@ -3808,9 +3925,9 @@ static void d_send_owed6(uint8_t *work, const uint8_t *ip6, uint8_t *out, size_t
     DispatchCtx *const ctx = D_CTX(work);
     const DispatchInputArgs *const a = &D_IO(work)->input_args;
     // RFC 4443 sec 2.2 (a) has the address that the packet came to as the source, and (b) one of this node for a group.
-    // An interface with no preferred address has none for (b), and no message then goes. The group bit of the link
+    // A node with no such address has none for (b), and no message then goes. The group bit of the link
     // address is in a broadcast address too, and sec 2.4 (e.4) and (e.5) have the same rule for the two.
-    const uint8_t *const own = d_ip6_own(work);
+    const uint8_t *const own = ctx->to_group ? d_ip6_answer(work, ip6) : d_ip6_own(work);
     const uint8_t *const if_addr = (own != NULL || ctx->to_group) ? own : idemip_ip6_dst(ip6);
     if (ctx->icmp6_in == NULL || if_addr == NULL)
     {
@@ -3940,8 +4057,8 @@ void idemip_dispatch_time_exceeded(uint8_t *work)
 #endif
     d_owe(work, type, code, 0u);
     d_send_owed(work);
-#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
-    d_send4(work);
+#if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
+    d_send(work);
 #endif
 }
 
@@ -3981,8 +4098,8 @@ void idemip_dispatch_input(uint8_t *work)
 #else
     d_frame(work);
 #endif
-#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
-    d_send4(work);
+#if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
+    d_send(work);
 #endif
     D_CTX(work)->counted = EMBED_FALSE;
     io->input_args.copy = EMBED_FALSE;

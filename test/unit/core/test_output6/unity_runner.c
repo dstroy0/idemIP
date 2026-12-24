@@ -10,6 +10,7 @@
 #include "src/ethernet/ethernet.h"
 #include "src/ethernet/vlan.h"
 #include "src/icmp/icmp6_in.h"
+#include "src/icmp/icmp_probe.h"
 #include "src/icmp/icmpv6.h"
 #include "src/icmp/icmpv6_defines.h"
 #include "src/ip/flow6.h"
@@ -24,6 +25,7 @@
 #include "src/netif/dma.h"
 #include "src/netif/loopif.h"
 #include "src/netif/netif.h"
+#include "src/raw/raw_pcb.h"
 #include "support/borrows.h"
 
 /*=======External Functions This Runner Calls=====*/
@@ -53,6 +55,17 @@ extern void test_a_full_ring_holds_a_packet_up(void);
 extern void test_a_packet_to_a_group_needs_no_resolution(void);
 extern void test_a_host_in_the_group_has_a_copy(void);
 extern void test_a_packet_to_this_host_stays_in_it(void);
+extern void test_a_packet_too_big_lowers_the_path(void);
+extern void test_the_last_packet_too_big_starts_the_clock_again(void);
+extern void test_a_packet_too_big_without_a_router(void);
+extern void test_a_packet_too_big_for_no_connection_changes_nothing(void);
+extern void test_an_echo_request_has_its_reply_on_the_link(void);
+extern void test_a_reply_to_a_link_local_address_goes_by_its_own_link(void);
+extern void test_one_address_on_two_links(void);
+extern void test_an_answer_to_a_group_has_the_source_of_its_path(void);
+extern void test_a_drop_has_its_icmp_error_on_the_link(void);
+extern void test_a_reply_with_no_row_is_a_discard(void);
+extern void test_a_probe_has_its_reply_on_the_link(void);
 extern void test_a_tick_resolves_and_sends(void);
 extern void test_the_two_versions_have_the_rows_in_common(void);
 
@@ -116,32 +129,43 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/core/test_output6/test_output6.c");
-  run_test(test_a_packet_to_a_known_neighbor_goes_out_at_once, "test_a_packet_to_a_known_neighbor_goes_out_at_once", 460);
-  run_test(test_a_packet_to_a_stale_neighbor_starts_its_probe, "test_a_packet_to_a_stale_neighbor_starts_its_probe", 492);
-  run_test(test_a_far_host_is_behind_a_router, "test_a_far_host_is_behind_a_router", 501);
-  run_test(test_operands_that_no_packet_can_have, "test_operands_that_no_packet_can_have", 514);
-  run_test(test_a_send_path_that_is_not_ready, "test_a_send_path_that_is_not_ready", 541);
-  run_test(test_path6_reports_and_sends_nothing, "test_path6_reports_and_sends_nothing", 569);
-  run_test(test_a_packet_waits_for_the_address_of_its_neighbor, "test_a_packet_waits_for_the_address_of_its_neighbor", 590);
-  run_test(test_a_solicitation_has_the_source_of_the_packet_that_waits, "test_a_solicitation_has_the_source_of_the_packet_that_waits", 616);
-  run_test(test_a_neighbor_of_each_link_with_one_address, "test_a_neighbor_of_each_link_with_one_address", 630);
-  run_test(test_a_solicitation_has_an_address_that_is_the_hosts_own, "test_a_solicitation_has_an_address_that_is_the_hosts_own", 650);
-  run_test(test_a_solicitation_that_cannot_go_out, "test_a_solicitation_that_cannot_go_out", 666);
-  run_test(test_a_new_packet_takes_the_place_of_the_one_before_it, "test_a_new_packet_takes_the_place_of_the_one_before_it", 692);
-  run_test(test_a_neighbor_that_gives_no_answer_is_unreachable, "test_a_neighbor_that_gives_no_answer_is_unreachable", 733);
-  run_test(test_no_message_about_a_message, "test_no_message_about_a_message", 766);
-  run_test(test_a_full_neighbor_cache_holds_a_packet_up, "test_a_full_neighbor_cache_holds_a_packet_up", 810);
-  run_test(test_an_interface_that_goes_takes_its_packets_along, "test_an_interface_that_goes_takes_its_packets_along", 834);
-  run_test(test_a_router_that_was_passed_over_gets_a_probe, "test_a_router_that_was_passed_over_gets_a_probe", 849);
-  run_test(test_a_long_packet_goes_in_fragments, "test_a_long_packet_goes_in_fragments", 889);
-  run_test(test_the_extension_headers_of_a_long_packet, "test_the_extension_headers_of_a_long_packet", 927);
-  run_test(test_a_packet_that_is_too_big, "test_a_packet_that_is_too_big", 948);
-  run_test(test_a_full_ring_holds_a_packet_up, "test_a_full_ring_holds_a_packet_up", 972);
-  run_test(test_a_packet_to_a_group_needs_no_resolution, "test_a_packet_to_a_group_needs_no_resolution", 995);
-  run_test(test_a_host_in_the_group_has_a_copy, "test_a_host_in_the_group_has_a_copy", 1012);
-  run_test(test_a_packet_to_this_host_stays_in_it, "test_a_packet_to_this_host_stays_in_it", 1079);
-  run_test(test_a_tick_resolves_and_sends, "test_a_tick_resolves_and_sends", 1104);
-  run_test(test_the_two_versions_have_the_rows_in_common, "test_the_two_versions_have_the_rows_in_common", 1211);
+  run_test(test_a_packet_to_a_known_neighbor_goes_out_at_once, "test_a_packet_to_a_known_neighbor_goes_out_at_once", 471);
+  run_test(test_a_packet_to_a_stale_neighbor_starts_its_probe, "test_a_packet_to_a_stale_neighbor_starts_its_probe", 503);
+  run_test(test_a_far_host_is_behind_a_router, "test_a_far_host_is_behind_a_router", 512);
+  run_test(test_operands_that_no_packet_can_have, "test_operands_that_no_packet_can_have", 525);
+  run_test(test_a_send_path_that_is_not_ready, "test_a_send_path_that_is_not_ready", 552);
+  run_test(test_path6_reports_and_sends_nothing, "test_path6_reports_and_sends_nothing", 585);
+  run_test(test_a_packet_waits_for_the_address_of_its_neighbor, "test_a_packet_waits_for_the_address_of_its_neighbor", 606);
+  run_test(test_a_solicitation_has_the_source_of_the_packet_that_waits, "test_a_solicitation_has_the_source_of_the_packet_that_waits", 632);
+  run_test(test_a_neighbor_of_each_link_with_one_address, "test_a_neighbor_of_each_link_with_one_address", 646);
+  run_test(test_a_solicitation_has_an_address_that_is_the_hosts_own, "test_a_solicitation_has_an_address_that_is_the_hosts_own", 666);
+  run_test(test_a_solicitation_that_cannot_go_out, "test_a_solicitation_that_cannot_go_out", 682);
+  run_test(test_a_new_packet_takes_the_place_of_the_one_before_it, "test_a_new_packet_takes_the_place_of_the_one_before_it", 708);
+  run_test(test_a_neighbor_that_gives_no_answer_is_unreachable, "test_a_neighbor_that_gives_no_answer_is_unreachable", 749);
+  run_test(test_no_message_about_a_message, "test_no_message_about_a_message", 782);
+  run_test(test_a_full_neighbor_cache_holds_a_packet_up, "test_a_full_neighbor_cache_holds_a_packet_up", 826);
+  run_test(test_an_interface_that_goes_takes_its_packets_along, "test_an_interface_that_goes_takes_its_packets_along", 850);
+  run_test(test_a_router_that_was_passed_over_gets_a_probe, "test_a_router_that_was_passed_over_gets_a_probe", 865);
+  run_test(test_a_long_packet_goes_in_fragments, "test_a_long_packet_goes_in_fragments", 905);
+  run_test(test_the_extension_headers_of_a_long_packet, "test_the_extension_headers_of_a_long_packet", 943);
+  run_test(test_a_packet_that_is_too_big, "test_a_packet_that_is_too_big", 964);
+  run_test(test_a_full_ring_holds_a_packet_up, "test_a_full_ring_holds_a_packet_up", 988);
+  run_test(test_a_packet_to_a_group_needs_no_resolution, "test_a_packet_to_a_group_needs_no_resolution", 1011);
+  run_test(test_a_host_in_the_group_has_a_copy, "test_a_host_in_the_group_has_a_copy", 1028);
+  run_test(test_a_packet_to_this_host_stays_in_it, "test_a_packet_to_this_host_stays_in_it", 1095);
+  run_test(test_a_packet_too_big_lowers_the_path, "test_a_packet_too_big_lowers_the_path", 1263);
+  run_test(test_the_last_packet_too_big_starts_the_clock_again, "test_the_last_packet_too_big_starts_the_clock_again", 1291);
+  run_test(test_a_packet_too_big_without_a_router, "test_a_packet_too_big_without_a_router", 1311);
+  run_test(test_a_packet_too_big_for_no_connection_changes_nothing, "test_a_packet_too_big_for_no_connection_changes_nothing", 1328);
+  run_test(test_an_echo_request_has_its_reply_on_the_link, "test_an_echo_request_has_its_reply_on_the_link", 1337);
+  run_test(test_a_reply_to_a_link_local_address_goes_by_its_own_link, "test_a_reply_to_a_link_local_address_goes_by_its_own_link", 1362);
+  run_test(test_one_address_on_two_links, "test_one_address_on_two_links", 1381);
+  run_test(test_an_answer_to_a_group_has_the_source_of_its_path, "test_an_answer_to_a_group_has_the_source_of_its_path", 1409);
+  run_test(test_a_drop_has_its_icmp_error_on_the_link, "test_a_drop_has_its_icmp_error_on_the_link", 1441);
+  run_test(test_a_reply_with_no_row_is_a_discard, "test_a_reply_with_no_row_is_a_discard", 1462);
+  run_test(test_a_probe_has_its_reply_on_the_link, "test_a_probe_has_its_reply_on_the_link", 1478);
+  run_test(test_a_tick_resolves_and_sends, "test_a_tick_resolves_and_sends", 1518);
+  run_test(test_the_two_versions_have_the_rows_in_common, "test_the_two_versions_have_the_rows_in_common", 1594);
 
   return UNITY_END();
 }

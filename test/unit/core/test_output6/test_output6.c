@@ -15,6 +15,7 @@
 #include "src/ethernet/ethernet.h"
 #include "src/ethernet/vlan.h"
 #include "src/icmp/icmp6_in.h"
+#include "src/icmp/icmp_probe.h"
 #include "src/icmp/icmpv6.h"
 #include "src/icmp/icmpv6_defines.h"
 #include "src/ip/flow6.h"
@@ -29,6 +30,7 @@
 #include "src/netif/dma.h"
 #include "src/netif/loopif.h"
 #include "src/netif/netif.h"
+#include "src/raw/raw_pcb.h"
 #include "support/borrows.h"
 #include <unity.h>
 
@@ -82,8 +84,15 @@ static uint8_t *dispatch_mem;
 static uint8_t *ip6_addr_mem;
 static uint8_t *icmp6_in_mem;
 static uint8_t *vlan_mem;
+static uint8_t *raw_mem;
+#if IDEMIP_ENABLE_ICMP_PROBE
+static uint8_t *probe_mem;
+#endif
 static uint8_t g_payload[IDEMIP_OUTPUT_BYTES];
 static uint8_t g_scratch[IDEMIP_ETH_FRAME_MAX];
+static uint8_t g_in[IDEMIP_ETH_FRAME_MAX];
+static uint32_t g_now;
+static size_t g_out_cap;
 
 ParsMemoriaeInternae(rx_bufs, IDEMIP_RX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
 ParsMemoriaeInternae(tx0_bufs, IDEMIP_TX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
@@ -410,6 +419,8 @@ void setUp(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, loop->status);
 
     g_logged = 0u;
+    g_now = NOW;
+    g_out_cap = sizeof g_scratch;
     for (size_t i = 0u; i < sizeof g_payload; i++)
     {
         g_payload[i] = (uint8_t)((i * 7u) + (i >> 8));
@@ -548,6 +559,11 @@ void test_a_send_path_that_is_not_ready(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
     Output.solicit6(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    uint8_t msg[IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_IPV6_HDR_LEN] = {IDEMIP_ICMP6_PACKET_TOO_BIG, [6] = 5u, [8] = 0x60u};
+    io()->icmp6_args = (OutputIcmp6Args){.msg = msg, .len = sizeof msg};
+    Output.icmp6(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    Output.icmp6(NULL);
     Output.clear(work);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, send_to(g_peer, 8u), "no unit is bound");
     Output.solicit6(work);
@@ -1100,14 +1116,16 @@ void test_a_packet_to_this_host_stays_in_it(void)
 
 // --- with the other units ----------------------------------------------------
 
-// The caller does the send and the ticks, and nothing else.
-void test_a_tick_resolves_and_sends(void)
+// Dispatch and the tick, with the send path.
+static DispatchIo *receiver_up(void)
 {
     idemip_test_borrow(&tick_mem, IDEMIP_TICK_BORROW, idemip_owner_tick);
     idemip_test_borrow(&dispatch_mem, IDEMIP_DISPATCH_BORROW, idemip_owner_dispatch);
     idemip_test_borrow(&ip6_addr_mem, IDEMIP_IP6_ADDR_BORROW, idemip_owner_ip6_addr);
     idemip_test_borrow(&icmp6_in_mem, IDEMIP_ICMP6_IN_BORROW, idemip_owner_icmp6_in);
     idemip_test_borrow(&vlan_mem, IDEMIP_VLAN_BORROW, idemip_owner_vlan);
+    idemip_test_borrow(&raw_mem, IDEMIP_RAW_PCB_BORROW, idemip_owner_raw_pcb);
+    RawPcb.clear(raw_mem);
     Vlan.clear(vlan_mem);
     Ip6Addr.clear(ip6_addr_mem);
     Icmp6In.clear(icmp6_in_mem);
@@ -1119,7 +1137,17 @@ void test_a_tick_resolves_and_sends(void)
                                        .vlan = vlan_mem,
                                        .ip6_addr = ip6_addr_mem,
                                        .icmp6_in = icmp6_in_mem,
-                                       .mld6 = mld_mem};
+                                       .mld6 = mld_mem,
+                                       .raw_pcb = raw_mem,
+                                       .output = work};
+#if IDEMIP_ENABLE_ICMP_PROBE
+    idemip_test_borrow(&probe_mem, IDEMIP_ICMP_PROBE_BORROW, idemip_owner_icmp_probe);
+    IcmpProbe.clear(probe_mem);
+    IDEMIP_ICMP_PROBE_IO(probe_mem)->bind_args = (IcmpProbeBindArgs){.netif = netif_mem};
+    IcmpProbe.bind(probe_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP_PROBE_IO(probe_mem)->status);
+    di->bind_args.icmp_probe = probe_mem;
+#endif
     Dispatch.bind(dispatch_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
     TickIo *const ti = IDEMIP_TICK_IO(tick_mem);
@@ -1136,6 +1164,361 @@ void test_a_tick_resolves_and_sends(void)
         Tick.if_bind(tick_mem);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
     }
+    return di;
+}
+
+// A packet from the link of one interface.
+static void receive(uint8_t netif, const uint8_t *src, const uint8_t *dst, uint8_t proto, const uint8_t *data,
+                    uint16_t len)
+{
+    uint8_t *const ip = g_in + IDEMIP_ETH_HDR_LEN;
+    const IdemIpIp6BuildArgs header = {.src = src, .dst = dst, .payload_len = len, .next_hdr = proto, .hop_limit = 64u};
+    uint8_t map[IDEMIP_MAC_LEN] = {0x33u, 0x33u, dst[12], dst[13], dst[14], dst[15]};
+    idemip_eth_build(g_in, (dst[0] == 0xFFu) ? map : g_mac[netif], g_peer_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    idemip_ip6_build(ip, &header);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + IDEMIP_IPV6_HDR_LEN, .src = data, .bytes = len);
+    IDEMIP_DISPATCH_IO(dispatch_mem)->input_args =
+        (DispatchInputArgs){.frame = g_in,
+                            .len = (size_t)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + len,
+                            .out = g_scratch,
+                            .out_cap = g_out_cap,
+                            .now_ms = g_now,
+                            .rand = 7u,
+                            .desc = IDEMIP_DISPATCH_DESC_NONE,
+                            .netif = netif};
+    Dispatch.input(dispatch_mem);
+}
+
+static void receive_icmp(uint8_t netif, const uint8_t *src, const uint8_t *dst, uint8_t *msg, uint16_t len)
+{
+    idemip_wr16(msg + 2, 0u);
+    idemip_wr16(msg + 2, idemip_icmp6_cksum_compute(msg, len, src, dst));
+    receive(netif, src, dst, IDEMIP_IP6_NH_ICMPV6, msg, len);
+}
+
+static void echo_request(uint8_t netif, const uint8_t *src, const uint8_t *dst, uint16_t len)
+{
+    static uint8_t msg[1400];
+    for (size_t i = 4u; i < sizeof msg; i++)
+    {
+        msg[i] = (uint8_t)(i * 5u);
+    }
+    msg[0] = IDEMIP_ICMP6_ECHO_REQUEST;
+    msg[1] = 0u;
+    receive_icmp(netif, src, dst, msg, len);
+}
+
+// An ICMPv6 message of this host in a logged frame, whole and with a checksum that holds.
+static const uint8_t *message(unsigned index, uint8_t netif, const uint8_t *src, const uint8_t *dst, uint8_t type)
+{
+    const uint8_t *const ip = sent(index, netif, g_peer_mac);
+    const uint8_t *const msg = ip + IDEMIP_IPV6_HDR_LEN;
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_ICMPV6, idemip_ip6_next_hdr(ip));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(src, idemip_ip6_src(ip), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(dst, idemip_ip6_dst(ip), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT8(type, msg[0]);
+    TEST_ASSERT_EQUAL_HEX16(0u, idemip_icmp6_cksum_compute(msg, idemip_ip6_payload_len(ip), src, dst));
+    TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_DISPATCH_IO(dispatch_mem)->act &
+                                    (IDEMIP_DISPATCH_ACT_SEND | IDEMIP_DISPATCH_ACT_PROBE));
+    return msg;
+}
+
+static uint16_t mtu_of(const uint8_t *dst, const uint8_t *src)
+{
+    io()->now_ms = g_now;
+    io()->path6_args = (OutputPath6Args){.dst = dst, .src = src, .netif = ANY};
+    Output.path6(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    return io()->mtu;
+}
+
+// RFC 4443 sec 3.2, about a packet of this host that a router could not take.
+static void too_big_on(uint8_t netif, uint32_t mtu, const uint8_t *src, const uint8_t *dst, uint8_t proto)
+{
+    static const Addr6 router = G6(0x55u, 1u);
+    uint8_t msg[IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_IPV6_HDR_LEN + 20u] = {IDEMIP_ICMP6_PACKET_TOO_BIG};
+    const IdemIpIp6BuildArgs quoted = {
+        .src = src, .dst = dst, .payload_len = 1400u, .next_hdr = proto, .hop_limit = 9u};
+    idemip_wr32(msg + 4, mtu);
+    idemip_ip6_build(msg + IDEMIP_ICMP6_ERR_HDR_LEN, &quoted);
+    receive_icmp(netif, router, g_own[netif], msg, sizeof msg);
+}
+
+static void too_big(uint32_t mtu, const uint8_t *src, const uint8_t *dst, uint8_t proto)
+{
+    too_big_on(0u, mtu, src, dst, proto);
+}
+
+static void later(uint32_t now_ms)
+{
+    g_now = now_ms;
+    for (uint8_t i = 0u; i < 2u; i++)
+    {
+        nd(i)->tick_args = (Nd6TickArgs){.now_ms = now_ms, .rand = 7u};
+        Nd6.tick(nd_mem[i]);
+    }
+}
+
+// RFC 8201 sec 4 and sec 5.2.
+void test_a_packet_too_big_lowers_the_path(void)
+{
+    static const Addr6 other = G6(0x77u, 0x10u);
+    static const Addr6 alien = G6(0x66u, 1u);
+    (void)receiver_up();
+    add_router(0u, g_router[0], IDEMIP_ICMP6_PRF_MEDIUM);
+    too_big(1300u, alien, g_far, IDEMIP_IP6_NH_UDP);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "the packet is one of another host");
+    too_big(1300u, g_own[0], g_own[1], IDEMIP_IP6_NH_UDP);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "a packet to this host goes to no router");
+    too_big(1279u, g_own[0], g_far, IDEMIP_IP6_NH_UDP);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "RFC 8201 sec 4 discards it");
+    TEST_ASSERT_EQUAL_UINT16(1500u, mtu_of(g_far, g_own[0]));
+    too_big(1500u, g_own[0], g_far, IDEMIP_IP6_NH_UDP);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_UINT16(1500u, mtu_of(g_far, g_own[0]));
+
+    too_big(1300u, g_own[0], g_far, IDEMIP_IP6_NH_UDP);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_UINT16(1300u, mtu_of(g_far, g_own[0]));
+    TEST_ASSERT_EQUAL_UINT16(1300u, mtu_of(g_far, NULL));
+    TEST_ASSERT_EQUAL_UINT16(1500u, mtu_of(other, g_own[0]));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(g_far, 1400u));
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    TEST_ASSERT_LESS_OR_EQUAL_size_t((size_t)IDEMIP_ETH_HDR_LEN + 1300u, g_log_len[0]);
+}
+
+// RFC 8201 sec 4 counts the time from the last message, and not from the last decrease.
+void test_the_last_packet_too_big_starts_the_clock_again(void)
+{
+    static const uint32_t again[] = {1300u, 1400u, 0x20000u};
+    const uint32_t late = NOW + IDEMIP_PMTU6_PROBE_MS - 1000u;
+    for (size_t i = 0u; i < sizeof again / sizeof again[0]; i++)
+    {
+        setUp();
+        (void)receiver_up();
+        add_router(0u, g_router[0], IDEMIP_ICMP6_PRF_MEDIUM);
+        too_big(1300u, g_own[0], g_far, IDEMIP_IP6_NH_UDP);
+        g_now = late;
+        too_big(again[i], g_own[0], g_far, IDEMIP_IP6_NH_UDP);
+        later(NOW + IDEMIP_PMTU6_PROBE_MS);
+        TEST_ASSERT_EQUAL_UINT16_MESSAGE(1300u, mtu_of(g_far, g_own[0]), "the estimate rose after one second");
+        later(late + IDEMIP_PMTU6_PROBE_MS);
+        TEST_ASSERT_EQUAL_UINT16(1500u, mtu_of(g_far, g_own[0]));
+    }
+}
+
+// A neighbor behind a proxy (RFC 4389 sec 4.1), and a group (RFC 8201 sec 3).
+void test_a_packet_too_big_without_a_router(void)
+{
+    static const Addr6 group = MC6(5u, 0x99u);
+    static const Addr6 link_group = MC6(2u, 0x99u);
+    (void)receiver_up();
+    too_big(1300u, g_own[0], g_peer, IDEMIP_IP6_NH_UDP);
+    TEST_ASSERT_EQUAL_UINT16(1300u, mtu_of(g_peer, g_own[0]));
+    too_big(1300u, g_own[0], group, IDEMIP_IP6_NH_UDP);
+    TEST_ASSERT_EQUAL_UINT16(1300u, mtu_of(group, g_own[0]));
+    too_big(1300u, g_ll[0], link_group, IDEMIP_IP6_NH_UDP);
+    TEST_ASSERT_EQUAL_UINT16(1300u, mtu_of(link_group, g_ll[0]));
+    bind_if(0u, NULL);
+    too_big(1300u, g_own[0], group, IDEMIP_IP6_NH_UDP);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "no Destination Cache has a place for it");
+}
+
+// RFC 5927 sec 4.1: an ICMP error that names no segment in flight is not to be believed.
+void test_a_packet_too_big_for_no_connection_changes_nothing(void)
+{
+    (void)receiver_up();
+    add_router(0u, g_router[0], IDEMIP_ICMP6_PRF_MEDIUM);
+    too_big(1300u, g_own[0], g_far, IDEMIP_IP6_NH_TCP);
+    TEST_ASSERT_EQUAL_UINT16((IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_ICMP) ? 1500u : 1300u, mtu_of(g_far, g_own[0]));
+}
+
+// RFC 4443 sec 4.2: the source of the reply is the destination of the request.
+void test_an_echo_request_has_its_reply_on_the_link(void)
+{
+    (void)receiver_up();
+    learn(0u, g_peer, g_peer_mac);
+    echo_request(0u, g_peer, g_own[0], 60u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    const uint8_t *const msg = message(0u, 0u, g_own[0], g_peer, IDEMIP_ICMP6_ECHO_REPLY);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_in + IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + 4u, msg + 4, 56u);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_ICMP6_OUT_MSGS));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_OUT_REQUESTS));
+    // A buffer that holds the reply and no more is enough.
+    g_out_cap = 60u;
+    echo_request(0u, g_peer, g_own[0], 60u);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    g_out_cap = sizeof g_scratch;
+    // The reply is as long as the request, so it can need fragments.
+    add_router(0u, g_router[0], IDEMIP_ICMP6_PRF_MEDIUM);
+    too_big(1280u, g_own[0], g_far, IDEMIP_IP6_NH_UDP);
+    g_logged = 0u;
+    echo_request(0u, g_far, g_own[0], 1400u);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_FRAGMENT, idemip_ip6_next_hdr(sent(0u, 0u, g_router_mac)));
+}
+
+// RFC 4007 sec 6: a link-local address is one host on each link, so the answer goes by the link of the question.
+void test_a_reply_to_a_link_local_address_goes_by_its_own_link(void)
+{
+    static const Addr6 peer = LL6(0x55u);
+    (void)receiver_up();
+    learn(1u, peer, g_peer_mac);
+    echo_request(1u, peer, g_ll[1], 60u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    (void)message(0u, 1u, g_ll[1], peer, IDEMIP_ICMP6_ECHO_REPLY);
+    // A packet of this host to itself comes by the loopback interface, which has neither address.
+    set_flags(1u, (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK, 0u);
+    echo_request(1u, g_ll[0], g_ll[0], 60u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    const uint8_t *const ip = looped();
+    TEST_ASSERT_NOT_NULL(ip);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_ll[0], idemip_ip6_dst(ip), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_ECHO_REPLY, ip[IDEMIP_IPV6_HDR_LEN]);
+}
+
+// RFC 4007 sec 6: one link-local address can be there on each link, and each link has a host of its own behind it.
+void test_one_address_on_two_links(void)
+{
+    static const Addr6 mine = LL6(0x44u);
+    static const Addr6 peer = LL6(0x55u);
+    (void)receiver_up();
+    for (uint8_t i = 0u; i < 2u; i++)
+    {
+        add_addr(i, mine, IDEMIP_NETIF_ADDR6_PREFERRED);
+        learn(i, peer, g_peer_mac);
+    }
+    for (uint8_t i = 0u; i < 2u; i++)
+    {
+        echo_request(i, peer, mine, 60u);
+        TEST_ASSERT_EQUAL_UINT(i + 1u, g_logged);
+        (void)message(i, i, mine, peer, IDEMIP_ICMP6_ECHO_REPLY);
+    }
+    too_big_on(1u, 1300u, mine, peer, IDEMIP_IP6_NH_UDP);
+    for (uint8_t i = 0u; i < 2u; i++)
+    {
+        io()->path6_args = (OutputPath6Args){.dst = peer, .src = mine, .netif = i};
+        Output.path6(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+        TEST_ASSERT_EQUAL_UINT16((i == 1u) ? 1300u : 1500u, io()->mtu);
+    }
+}
+
+// RFC 4443 sec 2.2 (b): the answer to a group has the source "that would be used to select the source address for any
+// other packet originated by the node, given the destination address".
+void test_an_answer_to_a_group_has_the_source_of_its_path(void)
+{
+    static const Addr6 group = MC6(5u, 0x99u);
+    static const Addr6 near = LL6(0x55u);
+    (void)receiver_up();
+    IDEMIP_MLD6_IO(mld_mem)->group_args = (Mld6GroupArgs){.group = group, .netif = 0u};
+    Mld6.join(mld_mem);
+    learn(0u, g_peer, g_peer_mac);
+    learn(0u, near, g_peer_mac);
+    echo_request(0u, g_peer, group, 60u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    (void)message(0u, 0u, g_own[0], g_peer, IDEMIP_ICMP6_ECHO_REPLY);
+    echo_request(0u, near, g_all_nodes, 60u);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    (void)message(1u, 0u, g_ll[0], near, IDEMIP_ICMP6_ECHO_REPLY);
+    // No path goes to that host, so there is no source and no answer.
+    echo_request(0u, g_far, group, 60u);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    // A reply to the group asks nothing.
+    uint8_t reply[12] = {IDEMIP_ICMP6_ECHO_REPLY};
+    receive_icmp(0u, g_peer, group, reply, sizeof reply);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+#if IDEMIP_ENABLE_ICMP_ERRORS
+    // RFC 4443 sec 2.4 (e.3) has a message about an option of a packet to a group.
+    static const uint8_t option[8] = {IDEMIP_IP6_NH_NONE, 0u, 0x80u, 4u};
+    g_now += 1000u;
+    receive(0u, g_peer, group, IDEMIP_IP6_NH_DSTOPTS, option, sizeof option);
+    TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+    (void)message(2u, 0u, g_own[0], g_peer, IDEMIP_ICMP6_PARAMETER_PROBLEM);
+#endif
+}
+
+void test_a_drop_has_its_icmp_error_on_the_link(void)
+{
+#if IDEMIP_ENABLE_ICMP_ERRORS
+    const DispatchIo *const di = receiver_up();
+    learn(0u, g_peer, g_peer_mac);
+    receive(0u, g_peer, g_own[0], NONE, g_payload, 32u);
+    TEST_ASSERT_NOT_EQUAL_HEX32(0u, di->act & IDEMIP_DISPATCH_ACT_DROP);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    const uint8_t *msg = message(0u, 0u, g_own[0], g_peer, IDEMIP_ICMP6_PARAMETER_PROBLEM);
+    TEST_ASSERT_EQUAL_UINT8(1u, msg[1]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_in + IDEMIP_ETH_HDR_LEN, msg + 8, 72u);
+    // The timer of a reassembly has the same path out.
+    IDEMIP_DISPATCH_IO(dispatch_mem)->input_args.now_ms = g_now + 1000u;
+    Dispatch.time_exceeded(dispatch_mem);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    msg = message(1u, 0u, g_own[0], g_peer, IDEMIP_ICMP6_TIME_EXCEEDED);
+    TEST_ASSERT_EQUAL_UINT8(1u, msg[1]);
+#endif
+}
+
+// The message does not come again, so one with no row is a discard of IP (RFC 4293 sec 5).
+void test_a_reply_with_no_row_is_a_discard(void)
+{
+    (void)receiver_up();
+    learn(0u, g_peer, g_peer_mac);
+    g_room[0] = 0u;
+    for (uint32_t i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(g_peer, 20u));
+    }
+    echo_request(0u, g_peer, g_own[0], 60u);
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_OUT_DISCARDS));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_OUTPUT_DATAGRAMS + 1u, ctr(IDEMIP_STAT_IP6_OUT_REQUESTS));
+}
+
+// RFC 8335 sec 4: the Extended Echo Reply has a Hop Limit of 255, and its source is the destination of the request.
+void test_a_probe_has_its_reply_on_the_link(void)
+{
+#if IDEMIP_ENABLE_ICMP_PROBE
+    static const Addr6 anyone = {0u};
+    uint8_t ask[64];
+    (void)receiver_up();
+    learn(0u, g_peer, g_peer_mac);
+    // The default of this host is another one.
+    nd(0u)->params_args = (Nd6ParamsArgs){.cur_hop_limit = 33u};
+    Nd6.params_set(nd_mem[0]);
+    IcmpProbeIo *const probe = IDEMIP_ICMP_PROBE_IO(probe_mem);
+    probe->if_args = (IcmpProbeIfArgs){.name = (const uint8_t *)"eth0", .name_len = 4u, .index = 0u};
+    IcmpProbe.if_set(probe_mem);
+    probe->set_args = (IcmpProbeSetArgs){.on = EMBED_TRUE, .local = EMBED_TRUE};
+    IcmpProbe.set(probe_mem);
+    probe->permit_args = (IcmpProbePermitArgs){.prefix = anyone, .ip_version = 6u, .allow = 0xFFu};
+    IcmpProbe.permit(probe_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, probe->status);
+    probe->request_args = (IcmpProbeRequestArgs){.out = ask,
+                                                 .target = (const uint8_t *)"eth0",
+                                                 .src = g_peer,
+                                                 .dst = g_own[0],
+                                                 .out_cap = sizeof ask,
+                                                 .id = 9u,
+                                                 .target_len = 4u,
+                                                 .kind = IDEMIP_PROBE_BY_NAME,
+                                                 .ip_version = 6u,
+                                                 .local = EMBED_TRUE};
+    IcmpProbe.request(probe_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, probe->status);
+    receive_icmp(0u, g_peer, g_own[0], ask, (uint16_t)probe->out_len);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    (void)message(0u, 0u, g_own[0], g_peer, IDEMIP_ICMP6_EXT_ECHO_REPLY);
+    const uint8_t *const ip = sent(0u, 0u, g_peer_mac);
+    TEST_ASSERT_EQUAL_UINT8(255u, idemip_ip6_hop_limit(ip));
+    TEST_ASSERT_EQUAL_HEX8(0u, idemip_ip6_traffic_class(ip));
+#endif
+}
+
+// The caller does the send and the ticks, and nothing else.
+void test_a_tick_resolves_and_sends(void)
+{
+    const DispatchIo *const di = receiver_up();
+    TickIo *const ti = IDEMIP_TICK_IO(tick_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(g_peer, 20u));
     uint8_t echo[12] = {IDEMIP_ICMP6_ECHO_REQUEST, 0u, 0u, 0u, 0x12u, 0x34u, 0u, 1u, 0xA5u};
     idemip_wr16(echo + 2, idemip_icmp6_cksum_compute(echo, sizeof echo, g_ll[0], g_all_nodes));
@@ -1162,7 +1545,7 @@ void test_a_tick_resolves_and_sends(void)
         {
             looped_frames++;
             TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, di->drop);
-            TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_SEND, di->act & IDEMIP_DISPATCH_ACT_SEND);
+            TEST_ASSERT_EQUAL_HEX32(0u, di->act & IDEMIP_DISPATCH_ACT_SEND);
         }
         for (Tick.service(tick_mem); ti->status == IDEMIP_OK; Tick.service(tick_mem))
         {
@@ -1171,7 +1554,7 @@ void test_a_tick_resolves_and_sends(void)
         {
         }
     }
-    TEST_ASSERT_EQUAL_UINT_MESSAGE(2u, looped_frames, "the copy of the group packet, and the one to this host");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(4u, looped_frames, "a group copy, a packet to this host, and their replies");
     TEST_ASSERT_EQUAL_UINT(1u + IDEMIP_ND6_MAX_MULTICAST_SOLICIT, g_logged);
     for (unsigned i = 0u; i < IDEMIP_ND6_MAX_MULTICAST_SOLICIT; i++)
     {

@@ -257,6 +257,22 @@ typedef struct
 } OutputSend6Args;
 
 /**
+ * @brief What icmp6 takes: a Packet Too Big about a path of this host.
+ *
+ * @c Icmp6In.recv has read the message, so its checksum holds.
+ *
+ * @var OutputIcmp6Args::msg   the message, from its Type octet
+ * @var OutputIcmp6Args::len   octets of it
+ * @var OutputIcmp6Args::netif the interface that it came on
+ */
+typedef struct
+{
+    const uint8_t *msg;
+    size_t len;
+    uint8_t netif;
+} OutputIcmp6Args;
+
+/**
  * @brief What solicit6 takes: one Neighbor Solicitation from this host (RFC 4861 sec 4.3).
  *
  * @var OutputSolicit6Args::target the address that it is about
@@ -303,6 +319,7 @@ typedef struct
     OutputPath6Args path6_args;
     OutputSend6Args send6_args;
     OutputSolicit6Args solicit6_args;
+    OutputIcmp6Args icmp6_args;
 #endif
 
     uint32_t now_ms;
@@ -373,6 +390,9 @@ typedef struct
  * @var OutputNs::path6    the source address, the next hop, the interface and the MTU of an IPv6 destination. A better
  *                         router that is not reachable gets the probe of RFC 4191 sec 3.5
  * @var OutputNs::send6    build one packet of IPv6 and send it, as send4 does
+ * @var OutputNs::icmp6    take a Packet Too Big into the Destination Cache of the path that it is about (RFC 8201 sec
+ * 4). The estimate of the path ends IDEMIP_PMTU6_PROBE_MS after the last one. ERR for each other message, and for one
+ * that quotes no packet of this host
  * @var OutputNs::solicit6 send one Neighbor Solicitation. Its source is the one of a packet that waits for the target,
  *                         and else an address of the interface (RFC 4861 sec 7.2.2). ERR where the interface has no
  *                         address that a solicitation can have, as with an Optimistic Address (RFC 4429 sec 3.2)
@@ -393,6 +413,7 @@ typedef struct
 #if IDEMIP_ENABLE_IPV6
     void (*const path6)(uint8_t *work);
     void (*const send6)(uint8_t *work);
+    void (*const icmp6)(uint8_t *work);
     void (*const solicit6)(uint8_t *work);
 #endif
     void (*const tick)(uint8_t *work);
@@ -410,6 +431,7 @@ void idemip_output_icmp4(uint8_t *work);
 #if IDEMIP_ENABLE_IPV6
 void idemip_output_path6(uint8_t *work);
 void idemip_output_send6(uint8_t *work);
+void idemip_output_icmp6(uint8_t *work);
 void idemip_output_solicit6(uint8_t *work);
 #endif
 void idemip_output_tick(uint8_t *work);
@@ -427,6 +449,7 @@ EMBED_TABLE_STORAGE OutputNs Output EMBED_UNUSED = {.clear = idemip_output_clear
 #if IDEMIP_ENABLE_IPV6
                                                     .path6 = idemip_output_path6,
                                                     .send6 = idemip_output_send6,
+                                                    .icmp6 = idemip_output_icmp6,
                                                     .solicit6 = idemip_output_solicit6,
 #endif
                                                     .tick = idemip_output_tick};

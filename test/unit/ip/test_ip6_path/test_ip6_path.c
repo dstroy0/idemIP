@@ -428,6 +428,30 @@ void test_the_mtu_is_the_lowest_one(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NO_ROUTE, ask(peer, NULL, ANY));
 }
 
+// RFC 8201 sec 3 has the MTU of a path to a group too, and a proxy can be on the way to a neighbor (RFC 4389 sec 4.1).
+void test_a_neighbor_and_a_group_have_an_estimate_too(void)
+{
+    static const Addr6 peer = G6(0u, 9u);
+    static const Addr6 group = MC6(5u, 5u);
+    const uint8_t *const to[] = {peer, group};
+    for (size_t i = 0u; i < sizeof to / sizeof to[0]; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(to[i], g_own[0], 0u));
+        const uint16_t link_mtu = g_path.mtu;
+        nd(0u)->dest_args =
+            (Nd6DestArgs){.src = g_own[0], .dst = to[i], .next_hop = to[i], .pmtu = 1300u, .neighbor = IDEMIP_ND6_NONE};
+        Nd6.dest_set(nd_mem[0]);
+        TEST_ASSERT_GREATER_THAN_UINT16(1300u, link_mtu);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(to[i], g_own[0], 0u));
+        TEST_ASSERT_EQUAL_UINT16(1300u, g_path.mtu);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(to[i], g_path.next_hop, IDEMIP_IP6_ADDR_LEN);
+        // The path chooses the source here, and has the estimate of that source.
+        TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(to[i], NULL, 0u));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_own[0], g_path.src, IDEMIP_IP6_ADDR_LEN);
+        TEST_ASSERT_EQUAL_UINT16(1300u, g_path.mtu);
+    }
+}
+
 // An interface with no Neighbor Discovery has no neighbor and no router. A group needs neither.
 void test_an_interface_without_neighbor_discovery_has_groups_alone(void)
 {

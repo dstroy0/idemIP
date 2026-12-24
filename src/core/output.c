@@ -41,6 +41,7 @@
 #include "src/netif/loopif.h"
 #include "src/netif/netif.h"
 #include "src/pmtu/pmtu4.h"
+#include "src/pmtu/pmtu6.h"
 
 #include "src/arp/arp_defines.h"
 #include "src/ethernet/ethernet_defines.h"
@@ -1600,7 +1601,10 @@ static IdemIpStatus out_too_big(uint8_t *work, const uint8_t *quote)
     pmtu->too_big_args =
         (Pmtu4TooBigArgs){.msg = args->msg, .len = args->len, .held = path.mtu, .first_hop_mtu = path.mtu};
     Pmtu4.too_big(units->pmtu4);
-    if (pmtu->status != IDEMIP_OK || !pmtu->decreased)
+    // RFC 1191 sec 3 counts its 5 minutes from the last message, so one that does not lower an estimate starts them
+    // again.
+    const embed_bool held = (embed_bool)(path.mtu < out_netif(work, path.netif)->mtu);
+    if (pmtu->status != IDEMIP_OK || (!pmtu->decreased && !held))
     {
         return pmtu->status;
     }
@@ -1749,6 +1753,55 @@ void idemip_output_send6(uint8_t *work)
     }
     out_place6(work, index, &way, &path, ident);
     out_run(work);
+    io->status = IDEMIP_OK;
+}
+
+void idemip_output_icmp6(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    OutputIo *const io = OUT_IO(work);
+    const OutputIcmp6Args *const args = &io->icmp6_args;
+    out_reset(io);
+    const uint8_t *const dst = pmtu6.destination(args->msg, args->len);
+    if (!out_ready(work) || dst == NULL)
+    {
+        return;
+    }
+    const uint8_t *const src = idemip_ip6_src(args->msg + IDEMIP_ICMP6_ERR_HDR_LEN);
+    const embed_bool zoned = (embed_bool)(idemip_ip6_addr_type(src) == IDEMIP_IP6_TYPE_LINK_LOCAL);
+    // The source is one of this host, or there is no path. RFC 4007 sec 6 has a link-local one on the link of the
+    // message.
+    const OutputPath6Args ask = {
+        .dst = dst, .src = src, .netif = zoned ? args->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY};
+    Ip6Path path;
+    io->error = out_path6(work, &ask, &path);
+    if (io->error != IDEMIP_OUTPUT_ERR_NONE)
+    {
+        return;
+    }
+    uint8_t *const cache = (path.cast == IDEMIP_PATH_HOST) ? NULL : OUT_CTX(work)->nd6[path.netif];
+    if (cache == NULL)
+    {
+        io->error = IDEMIP_OUTPUT_ERR_ARGS;
+        return;
+    }
+    Nd6Io *const nd = IDEMIP_ND6_IO(cache);
+    nd->tick_args.now_ms = io->now_ms;
+    nd->dest_args = (Nd6DestArgs){.src = src,
+                                  .dst = dst,
+                                  .next_hop = path.next_hop,
+                                  .pmtu = pmtu6.estimate(args->msg, path.mtu),
+                                  .neighbor = IDEMIP_ND6_NONE};
+    Nd6.dest_find(cache);
+    // RFC 8201 sec 4 counts its 5 minutes from the last message, so one that does not lower an estimate starts them
+    // again.
+    if (nd->pmtu != 0u || nd->dest_args.pmtu < path.mtu)
+    {
+        Nd6.dest_set(cache);
+    }
     io->status = IDEMIP_OK;
 }
 

@@ -58,10 +58,9 @@ typedef struct
     uint8_t neighbor;
     embed_bool used;
     uint32_t used_ms; // when a packet last asked for it, the age that sec 5.3 reclaims by
-#if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
-    uint8_t pad[4];
-#else
-    uint8_t pad[20];
+    uint32_t pmtu_ms; // when the last message about pmtu came
+#if !IDEMIP_ENABLE_ND6_SOURCE_ROUTER
+    uint8_t pad[16];
 #endif
 } Nd6Destination;
 
@@ -1542,6 +1541,7 @@ void idemip_nd6_dest_set(uint8_t *work)
     if (a->pmtu != 0u)
     {
         d->pmtu = a->pmtu;
+        d->pmtu_ms = ctx->now_ms;
     }
     if (a->neighbor < ND6_NEIGHBORS)
     {
@@ -2922,6 +2922,18 @@ void idemip_nd6_tick(uint8_t *work)
         return;
     }
     ctx->now_ms = io->tick_args.now_ms;
+    // RFC 8201 sec 5.3: "When a PMTU value has not been decreased for a while (on the order of 10 minutes), it should
+    // probe to find if a larger PMTU is supported." The next packet goes at the MTU of the link, and it is the probe.
+#if IDEMIP_PMTU6_PROBE_MS != 0xFFFFFFFFu
+    for (uint8_t i = 0u; i < ND6_DESTINATIONS; i++)
+    {
+        Nd6Destination *const d = ND6_DESTINATION_AT(work, i);
+        if (d->pmtu != 0u && ctx->now_ms - d->pmtu_ms >= IDEMIP_PMTU6_PROBE_MS)
+        {
+            d->pmtu = 0u;
+        }
+    }
+#endif
     nd6_sweep(work);
 }
 

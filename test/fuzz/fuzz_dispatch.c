@@ -550,8 +550,7 @@ static void fuzz_output(uint32_t now_ms)
 {
     OutputIo *const send = IDEMIP_OUTPUT_IO(output_mem);
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(work);
-    FUZZ_CHECK(io->ip_version != 4u || (io->act & IDEMIP_DISPATCH_ACT_SEND) == 0u,
-               "an ICMPv4 message stayed with the caller");
+    FUZZ_CHECK((io->act & IDEMIP_DISPATCH_ACT_SEND) == 0u, "a message stayed with the caller");
     send->now_ms = now_ms;
     // A datagram to a host behind the gateway, by whatever path the input left in the table.
     static const uint8_t payload[600] = {0u};

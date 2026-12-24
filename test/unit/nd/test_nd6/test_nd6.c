@@ -4177,3 +4177,34 @@ void test_a_read_of_the_host_variables_changes_none(void)
     TEST_ASSERT_EQUAL_UINT32(1400u, io->link_mtu);
     TEST_ASSERT_EQUAL_UINT32(2000u, io->retrans_ms);
 }
+
+// RFC 8201 sec 4: an attempt to detect an increase "must not be done less than 5 minutes after a Packet Too Big message
+// has been received for the given path", and sec 5.3 has the estimate end after 10 minutes. The next hop stays.
+void test_an_estimate_ends_after_its_time(void)
+{
+    static const uint8_t dst[16] = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0x31u};
+    static const uint8_t hop[16] = {0xFEu, 0x80u, [15] = 0x32u};
+    const uint32_t start = 0xFFFFFFFFu - 1000u; // the clock goes through zero
+    const uint32_t again = start + 5000u;
+    Nd6Io *const io = IDEMIP_ND6_IO(work_a);
+    Nd6.clear(work_a);
+    io->tick_args = (Nd6TickArgs){.now_ms = start};
+    io->dest_args = (Nd6DestArgs){.dst = dst, .next_hop = hop, .pmtu = 1300u, .neighbor = IDEMIP_ND6_NONE};
+    Nd6.dest_set(work_a);
+    io->tick_args.now_ms = again;
+    Nd6.dest_set(work_a);
+    // One with no estimate in it is no message.
+    io->tick_args.now_ms = again + 1000u;
+    io->dest_args.pmtu = 0u;
+    Nd6.dest_set(work_a);
+    io->tick_args.now_ms = again + IDEMIP_PMTU6_PROBE_MS - 1u;
+    Nd6.tick(work_a);
+    Nd6.dest_find(work_a);
+    TEST_ASSERT_EQUAL_UINT16(1300u, io->pmtu);
+    io->tick_args.now_ms++;
+    Nd6.tick(work_a);
+    Nd6.dest_find(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT16(0u, io->pmtu);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(hop, io->next_hop, 16u);
+}

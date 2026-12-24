@@ -801,7 +801,8 @@ void idemip_ip4_route_set_pmtu(uint8_t *work)
     }
 
     Ip4RouteEntry *e = IP4_ROUTE_AT(work, i);
-    if (e->pmtu == 0u || io->pmtu_args.mtu < e->pmtu)
+    // RFC 1191 sec 3 counts its 5 minutes from the last message, so one with the same value counts too.
+    if (e->pmtu == 0u || io->pmtu_args.mtu <= e->pmtu)
     {
         e->pmtu = io->pmtu_args.mtu;
         e->pmtu_ms = io->now_ms;

@@ -189,6 +189,7 @@ extern void test_only_a_live_record_of_the_same_prefix_has_a_say(void);
 extern void test_a_change_to_the_record_sends_the_sources_under_the_prefix_back_to_next_hop_determination(void);
 #endif
 extern void test_a_read_of_the_host_variables_changes_none(void);
+extern void test_an_estimate_ends_after_its_time(void);
 
 
 /*=======Mock Management=====*/
@@ -426,6 +427,7 @@ int main(void)
   run_test(test_a_change_to_the_record_sends_the_sources_under_the_prefix_back_to_next_hop_determination, "test_a_change_to_the_record_sends_the_sources_under_the_prefix_back_to_next_hop_determination", 4128);
 #endif
   run_test(test_a_read_of_the_host_variables_changes_none, "test_a_read_of_the_host_variables_changes_none", 4161);
+  run_test(test_an_estimate_ends_after_its_time, "test_an_estimate_ends_after_its_time", 4183);
 
   return UNITY_END();
 }
