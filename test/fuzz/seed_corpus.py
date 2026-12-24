@@ -397,6 +397,13 @@ def seeds():
                      *([link + ip4(1, icmp4(9, 0, 0x07020000, routers), ttl=1)] * 5)),
               "RFC 1256 sec 5.3: more routers than the list holds, each for one second, and then with no Lifetime"))
 
+    # --- RFC 8504 sec 5.3, the limits on options --------------------------------
+    s.append(("ip6_many_options",
+              record(link6 + ip6(60, bytes([17, 2]) + b"\x1e\0" * 9 + b"\1\2\0\0" + udp(b"x", v6=True)),
+                     link6 + ip6(0, bytes([60, 1]) + bytes(14) + bytes([17, 1]) + b"\1\x0c" + bytes(12)
+                                 + udp(b"x", v6=True))),
+              "RFC 8504 sec 5.3: nine options, and then padding past each of its two limits"))
+
     # --- the short ones the first checks turn away ---------------------------
     s.append(("runt", record(b"\x01\x02\x03"),
               "a frame with no room for an Ethernet header, which is an error and not an unknown protocol"))

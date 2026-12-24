@@ -1543,6 +1543,40 @@ EMBED_STATIC_ASSERT(IDEMIP_IRDP_HOST_ROUTERS >= 1u && IDEMIP_IRDP_HOST_ROUTERS <
 #endif
 
 /**
+ * @brief The limits of RFC 8504 sec 5.3 on the options of an IPv6 packet that arrives at its destination: 1 on, 0 off.
+ *
+ * A packet over a limit is "silently discarded". With 0, the node processes as many options as a packet holds.
+ */
+#ifndef IDEMIP_ENABLE_IP6_OPTION_LIMITS
+#define IDEMIP_ENABLE_IP6_OPTION_LIMITS 1
+#endif
+
+/**
+ * @name The limits on one Hop-by-Hop Options or Destination Options header, RFC 8504 sec 5.3. 0 is no limit.
+ * @brief The first three have the numbers of the section. It has a header of any length and an unknown option accepted
+ * by default, so the last two are 0.
+ *  @{ */
+#ifndef IDEMIP_IP6_OPT_PAD1_MAX
+#define IDEMIP_IP6_OPT_PAD1_MAX 7u ///< the Pad1 options in a row
+#endif
+#ifndef IDEMIP_IP6_OPT_PADN_MAX
+#define IDEMIP_IP6_OPT_PADN_MAX 7u ///< the octets of one PadN option
+#endif
+#ifndef IDEMIP_IP6_OPT_COUNT_MAX
+#define IDEMIP_IP6_OPT_COUNT_MAX 8u ///< the options that are not padding
+#endif
+#ifndef IDEMIP_IP6_OPT_HEADER_MAX
+#define IDEMIP_IP6_OPT_HEADER_MAX 0u ///< the octets of the header
+#endif
+#ifndef IDEMIP_IP6_OPT_KNOWN_ONLY
+#define IDEMIP_IP6_OPT_KNOWN_ONLY 0 ///< 1 takes no option that this node does not know
+#endif
+/** @} */
+EMBED_STATIC_ASSERT(IDEMIP_IP6_OPT_PAD1_MAX <= 255u && IDEMIP_IP6_OPT_PADN_MAX <= 255u &&
+                        IDEMIP_IP6_OPT_COUNT_MAX <= 255u && IDEMIP_IP6_OPT_HEADER_MAX <= 2048u,
+                    "a limit on options is one octet, and an options header has 2048 octets at most");
+
+/**
  * @brief The known-local unique local addresses of RFC 10076 sec 3.3 in the address selection: 1 on, 0 off.
  *
  * A node "MUST" give the unique local prefixes that it knows are local a precedence above the global addresses. The

@@ -25,6 +25,7 @@
 #include "src/ip/ipv4.h"
 #endif
 #if IDEMIP_ENABLE_IPV6
+#include "src/ip/ip6_options.h"
 #include "src/ip/ipv6.h"
 #endif
 #if IDEMIP_ENABLE_UDP
@@ -3072,6 +3073,21 @@ static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
         d_bump(work, IDEMIP_STAT_IP6_IN_HDR_ERRORS);
         return;
     }
+#if IDEMIP_ENABLE_IP6_OPTION_LIMITS
+    // RFC 8504 sec 5.3 has a packet over a limit "silently discarded", so this comes before the two tests that can have
+    // a message in answer.
+    static const Ip6OptionLimits limits = {.header_max = IDEMIP_IP6_OPT_HEADER_MAX,
+                                           .pad1_max = IDEMIP_IP6_OPT_PAD1_MAX,
+                                           .padn_max = IDEMIP_IP6_OPT_PADN_MAX,
+                                           .count_max = IDEMIP_IP6_OPT_COUNT_MAX,
+                                           .known_only = IDEMIP_IP6_OPT_KNOWN_ONLY};
+    if (ip6_options.over(ip6, &chain, &limits))
+    {
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP6_OPTION_LIMIT);
+        d_bump(work, IDEMIP_STAT_IP6_IN_DISCARDS);
+        return;
+    }
+#endif
     D_CTX(work)->to_group = (dest == D_DEST_GROUP) ? EMBED_TRUE : EMBED_FALSE;
     // RFC 8200 sec 4.4: "If, while processing a received packet, a node encounters a Routing header
     // with an unrecognized Routing Type value ... If Segments Left is non-zero, the node must discard

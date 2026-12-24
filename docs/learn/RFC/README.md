@@ -49,7 +49,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 
 ## The documents
 
-208 documents.
+209 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -157,6 +157,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [4607](rfc4607.txt) | Source-Specific Multicast for IP |
 | [4632](rfc4632.txt) | Classless Inter-domain Routing (CIDR): The Internet Address Assignment and Aggregation Plan |
 | [4702](rfc4702.txt) | The Dynamic Host Configuration Protocol (DHCP) Client Fully Qualified Domain Name (FQDN) Option |
+| [4727](rfc4727.txt) | Experimental Values in IPv4, IPv6, ICMPv4, ICMPv6, UDP, and TCP Headers |
 | [4821](rfc4821.txt) | Packetization Layer Path MTU Discovery |
 | [4861](rfc4861.txt) | Neighbor Discovery for IP version 6 (IPv6) |
 | [4862](rfc4862.txt) | IPv6 Stateless Address Autoconfiguration |

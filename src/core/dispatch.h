@@ -223,7 +223,9 @@ EMBED_ENUM_BYTE(
 
     /** TcpAo.check refused the segment, which RFC 5925 sec 7.5 has discarded silently. TcpAo keeps
      *  the reason and the counts. */
-    IDEMIP_DISPATCH_DROP_TCP_AO, );
+    IDEMIP_DISPATCH_DROP_TCP_AO,
+    /// An IPv6 packet has more options than RFC 8504 sec 5.3 allows. No message goes back for it.
+    IDEMIP_DISPATCH_DROP_IP6_OPTION_LIMIT, );
 
 /** @brief Which table the pcb index a delivery names belongs to. */
 EMBED_ENUM_BYTE(IdemIpDispatchPcb,

@@ -7309,3 +7309,37 @@ void test_an_interface_can_ignore_each_echo_request(void)
     TEST_IGNORE_MESSAGE("this build has no IPv4");
 #endif
 }
+
+// RFC 8504 sec 5.3: a packet over a limit "SHOULD be silently discarded", also where its last option would have an
+// answer by RFC 8200 sec 4.2. The limits are those of the destination, so a router takes the packet to the next node.
+void test_a_packet_with_too_many_options_is_silently_discarded(void)
+{
+#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_IP6_OPTION_LIMITS
+    DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    (void)bind_udp6(4001u);
+    for (uint32_t extra = 0u; extra < 2u; extra++)
+    {
+        const size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+        const size_t header = off + IDEMIP_IPV6_HDR_LEN;
+        (void)build_ip6(g_frame, off, IDEMIP_IP6_NH_DSTOPTS, g_remote_ip6, g_local_ip6, 24u + IDEMIP_UDP_HDR_LEN);
+        g_frame[header] = IDEMIP_IP6_NH_UDP;
+        g_frame[header + 1u] = 2u;
+        for (size_t i = 2u; i < 24u; i += 2u)
+        {
+            g_frame[header + i] = (i < 18u) ? 0x1Eu : IDEMIP_IP6_OPT_PADN;
+            g_frame[header + i + 1u] = 0u;
+        }
+        g_frame[header + 22u] = (extra != 0u) ? 0x9Eu : IDEMIP_IP6_OPT_PADN;
+        const size_t end = build_udp(g_frame, header + 24u, 4000u, 4001u, 0u);
+        seal_udp6(g_frame, header + 24u, g_remote_ip6, g_local_ip6);
+        const uint32_t discards = ctr(IDEMIP_STAT_IP6_IN_DISCARDS);
+        input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        TEST_ASSERT_EQUAL_INT((extra != 0u) ? IDEMIP_DISPATCH_DROP_IP6_OPTION_LIMIT : IDEMIP_DISPATCH_DROP_NONE,
+                              io->drop);
+        TEST_ASSERT_EQUAL(extra == 0u, (io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
+        TEST_ASSERT_EQUAL_UINT32(discards + extra, ctr(IDEMIP_STAT_IP6_IN_DISCARDS));
+    }
+#else
+    TEST_IGNORE_MESSAGE("this build has no limits on options");
+#endif
+}
