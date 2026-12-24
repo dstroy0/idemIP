@@ -183,6 +183,7 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_IP4_SOURCE_ROUTE`    | ON      | The source route options of the Internet Protocol (RFC 791 sec 3.1), with the return routes of RFC 1122 sec 3.2.1.8 and RFC 9293 sec 3.9.2.1                                                                            |
 | `IDEMIP_ENABLE_IP4_FORWARD_OPTIONS` | ON      | The source routes, Record Route and Internet Timestamp of a forwarded datagram, by Requirements for IP Version 4 Routers (RFC 1812 sec 5.3.13), and the last two in an Echo Reply (RFC 1122 sec 3.2.2.6)                |
 | `IDEMIP_ENABLE_IP4_REVERSE_PATH`    | ON      | The source address validation of a forwarded datagram, by Requirements for IP Version 4 Routers (RFC 1812 sec 5.3.8) and Ingress Filtering for Multihomed Networks (RFC 3704). A caller turns it on for each interface. |
+| `IDEMIP_ENABLE_IP4_DEAD_GATEWAY`    | ON      | The dead gateway detection of the routing table, with the choice of a new gateway (RFC 1122 sec 3.3.1.4 and sec 3.3.1.5). A caller gives the advice and sends the probes.                                               |
 | `IDEMIP_ENABLE_IP6_KNOWN_LOCAL`     | ON      | Prioritizing Known-Local IPv6 ULAs Through Address Selection Policy (RFC 10076 sec 3.3)                                                                                                                                 |
 | `IDEMIP_ENABLE_SSM`                 | ON      | The host rules for Source-Specific Multicast in IGMPv3 and MLDv2 (RFC 4604 sec 2, RFC 4607 sec 4.1)                                                                                                                     |
 | `IDEMIP_ENABLE_PD_PREFERRED`        | ON      | Using Router Advertisements to Signal the Availability of DHCPv6 Prefix Delegation to Clients (RFC 9762 sec 7), and the P flag of a router (sec 6)                                                                      |
@@ -215,7 +216,7 @@ tools/           build.py, the entry point for every build; idemip_sizes.c, the 
 the interface table, and a loopback interface (RFC 1122 sec 3.2.1.3, RFC 4291 sec 2.5.3).
 
 **IPv4.** The header (RFC 791 sec 3.1), addresses (RFC 1122 sec 3.2.1.3), the routing table
-(RFC 1122 sec 3.3.1), forwarding (RFC 1812 sec 5.2.1.2) with the source address validation of Ingress Filtering for Multihomed Networks (RFC 3704), under Changing the Default for Directed
+(RFC 1122 sec 3.3.1) with its dead gateway detection, forwarding (RFC 1812 sec 5.2.1.2) with the source address validation of Ingress Filtering for Multihomed Networks (RFC 3704), under Changing the Default for Directed
 Broadcasts in Routers (RFC 2644), fragmentation (RFC 791 sec 3.2) and
 reassembly by the RFC 815 hole list, the Identification of the Updated Specification of the IPv4 ID
 Field (RFC 6864) under Security Considerations for Transient Numeric Identifiers Employed in Network
@@ -259,9 +260,9 @@ computed them over `idemip_config.h`. It is run, never remembered. At the defaul
 (`IDEMIP_NETIF_COUNT 2`, `IDEMIP_TCP_PCBS 5`, `IDEMIP_UDP_PCBS 8`, `IDEMIP_IP6_ADDRESSES 4`):
 
 ```
-= IDEMIP_SHARED_BORROW         35584
+= IDEMIP_SHARED_BORROW         35616
 = IDEMIP_PER_NETIF_BORROW       8284  x 2
-  IDEMIP_TOTAL_BORROW          52152
+  IDEMIP_TOTAL_BORROW          52184
 ```
 
 The driver's frame buffers are the driver's and are in no borrow, so that total does not count
@@ -275,7 +276,7 @@ it. These are preprocessor definitions rather than CMake options:
 cmake -S . -B ../build -G Ninja -DCMAKE_C_FLAGS=-DIDEMIP_TCP_PCBS=2
 ```
 
-which takes the total above to 48864. Each borrow is a formula over the counts, never a number, and
+which takes the total above to 48896. Each borrow is a formula over the counts, never a number, and
 each unit's `.c` carries `EMBED_STATIC_ASSERT(sizeof(<Unit>Ctx) <= IDEMIP_<UNIT>_CTX_BYTES)`, so a
 context that outgrows its budget fails the build naming the macro to raise.
 

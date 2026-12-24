@@ -406,6 +406,40 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 #define IDEMIP_IP4_ROUTE_PMTU_TIMEOUT_MS 600000u
 #endif
 
+/**
+ * @brief The reroute timer of RFC 1122 sec 3.3.1.4, "Tr", in milliseconds.
+ *
+ * A gateway in use gets a probe after this time with no positive advice. The section has "pinging is infrequent (e.g.,
+ * every 3 minutes)".
+ */
+#ifndef IDEMIP_IP4_GATEWAY_REROUTE_MS
+#define IDEMIP_IP4_GATEWAY_REROUTE_MS 180000u
+#endif
+
+/** @brief The probes of RFC 1122 sec 3.3.1.4, "N", that a gateway leaves with no answer before it is dead. */
+#ifndef IDEMIP_IP4_GATEWAY_PROBES
+#define IDEMIP_IP4_GATEWAY_PROBES 3u
+#endif
+
+/** @brief The time that a probe has for its answer, in milliseconds. The RFC gives none. */
+#ifndef IDEMIP_IP4_GATEWAY_PROBE_MS
+#define IDEMIP_IP4_GATEWAY_PROBE_MS 1000u
+#endif
+
+/**
+ * @brief The time between two probes of a dead gateway that is better than the one in use, in milliseconds.
+ *
+ * RFC 1122 sec 3.3.1.5: "This pinging can be at a very low rate, e.g., 0.005 per second."
+ */
+#ifndef IDEMIP_IP4_GATEWAY_RECHECK_MS
+#define IDEMIP_IP4_GATEWAY_RECHECK_MS 200000u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_IP4_GATEWAY_PROBES >= 1u && IDEMIP_IP4_GATEWAY_PROBES <= 255u,
+                    "IDEMIP_IP4_GATEWAY_PROBES must be 1 to 255: a row counts them in one octet");
+EMBED_STATIC_ASSERT(IDEMIP_IP4_GATEWAY_PROBE_MS >= 1u && IDEMIP_IP4_GATEWAY_REROUTE_MS > IDEMIP_IP4_GATEWAY_PROBE_MS &&
+                        IDEMIP_IP4_GATEWAY_RECHECK_MS > IDEMIP_IP4_GATEWAY_PROBE_MS,
+                    "RFC 1122 sec 3.3.1.4: a probe must be less frequent than its answer time");
+
 // RFC 5227 sec 1.1, values as printed. Seconds became milliseconds, deadlines being held in
 // milliseconds throughout this tree.
 #ifndef IDEMIP_ACD_PROBE_WAIT_MS
@@ -1476,6 +1510,17 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #endif
 
 /**
+ * @brief The dead gateway detection of RFC 1122 sec 3.3.1.4 in the routing table: 1 on, 0 off.
+ *
+ * The IP layer MUST detect the failure of a gateway and take another one (sec 3.3.1.5). The caller gives its advice to
+ * @c Ip4Route.advise and sends the probe that @c Ip4RouteIo::probe asks for. With 0, @c Ip4Route.advise reports ERR and
+ * each gateway stays in use.
+ */
+#ifndef IDEMIP_ENABLE_IP4_DEAD_GATEWAY
+#define IDEMIP_ENABLE_IP4_DEAD_GATEWAY 1
+#endif
+
+/**
  * @brief The known-local unique local addresses of RFC 10076 sec 3.3 in the address selection: 1 on, 0 off.
  *
  * A node "MUST" give the unique local prefixes that it knows are local a precedence above the global addresses. The
@@ -2468,14 +2513,14 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 
 // --- ip4_route: RFC 1122 sec 3.3.1 ---------------------------------------------------------------
 // An entry holds the destination, the mask, the next hop, the interface index, the flags, the
-// metric, and the RFC 1191 path MTU with the millisecond it was learned.
+// metric, the RFC 1191 path MTU with the millisecond it was learned, and the RFC 1122 sec 3.3.1.4 state of the gateway.
 #ifndef IDEMIP_IP4_ROUTE_ENTRY_SHIFT
 #define IDEMIP_IP4_ROUTE_ENTRY_SHIFT 5u
 #endif
-// The head region: the ip4_route.h operand block, then the private context. sizeof(Ip4RouteIo) is 68
-// on a 64-bit host and the context is 8, so the assert in ip4_route.c holds at 96.
+// The head region: the ip4_route.h operand block, then the private context. An assert in ip4_route.c compares
+// their sizes with this one.
 #ifndef IDEMIP_IP4_ROUTE_CTX_BYTES
-#define IDEMIP_IP4_ROUTE_CTX_BYTES 96u
+#define IDEMIP_IP4_ROUTE_CTX_BYTES 128u
 #endif
 #define IDEMIP_IP4_ROUTE_BORROW (IDEMIP_IP4_ROUTE_CTX_BYTES + (IDEMIP_IP4_ROUTES << IDEMIP_IP4_ROUTE_ENTRY_SHIFT))
 

@@ -86,11 +86,17 @@ typedef struct
  *
  * No type of service, so every row carrying this destination and mask goes, whatever field (3) each
  * holds.
+ *
+ * @var Ip4RouteRemoveArgs::dst  the destination
+ * @var Ip4RouteRemoveArgs::mask its mask
+ * @var Ip4RouteRemoveArgs::gw   the gateway of the rows to drop, or 0 for each gateway. One default gateway of the list
+ * of RFC 1122 sec 3.3.1.6 goes with this, and the others stay
  */
 typedef struct
 {
     uint32_t dst;
     uint32_t mask;
+    uint32_t gw;
 } Ip4RouteRemoveArgs;
 
 /**
@@ -111,12 +117,39 @@ typedef struct
  * RFC 1122 sec 3.3.1.2 (c): "When it receives a Redirect, the host updates the next-hop gateway in
  * the appropriate route cache entry", and "a Network Redirect message SHOULD be treated identically
  * to a Host Redirect message", so both carry the destination host address.
+ *
+ * @var Ip4RouteRedirectArgs::dst the Destination Address of the datagram that the message quotes
+ * @var Ip4RouteRedirectArgs::gw  the Gateway Internet Address of the message
+ * @var Ip4RouteRedirectArgs::src the Source Address of the message, which must be the first hop of @c dst (sec 3.2.2.2)
  */
 typedef struct
 {
     uint32_t dst;
     uint32_t gw;
+    uint32_t src;
 } Ip4RouteRedirectArgs;
+
+/** @brief The advice on a gateway, RFC 1122 sec 3.3.1.4. A caller with a neutral one makes no call. */
+EMBED_ENUM_BYTE(
+    IdemIpIp4Advice,
+    IDEMIP_IP4_ADVICE_GOOD = 0, ///< the gateway works: an answer to a probe, or an ACK of new data through it
+    IDEMIP_IP4_ADVICE_BAD,      ///< it can be dead: R1 of a TCP connection, or no answer to an ARP request
+    IDEMIP_IP4_ADVICE_PROBED,   ///< the caller sent the Echo Request that a lookup asked for
+);
+
+/**
+ * @brief What advise takes.
+ *
+ * @var Ip4RouteAdviseArgs::gw     the gateway, host order
+ * @var Ip4RouteAdviseArgs::netif  the interface that it is on
+ * @var Ip4RouteAdviseArgs::advice the advice
+ */
+typedef struct
+{
+    uint32_t gw;
+    uint8_t netif;
+    IdemIpIp4Advice advice;
+} Ip4RouteAdviseArgs;
 
 /** @brief How reverse_path compares a source address with the table, one method for each section of RFC 3704. */
 EMBED_ENUM_BYTE(IdemIpIp4ReversePath,
@@ -166,6 +199,7 @@ typedef struct
  * @var Ip4RouteIo::redirect_args what an ICMP Redirect said
  * @var Ip4RouteIo::pmtu_args     the path MTU set_pmtu records
  * @var Ip4RouteIo::reverse_path_args the source address and the interface reverse_path compares
+ * @var Ip4RouteIo::advise_args   the advice on a gateway
  * @var Ip4RouteIo::now_ms        the millisecond clock the caller read before the call. Every stamp
  *                                this unit writes and every age it compares comes from it.
  * @var Ip4RouteIo::status        what the call reports: OK, BUSY, or ERR
@@ -181,6 +215,10 @@ typedef struct
  *                               the packet's or the default, which RFC 1812 sec 4.3.3.1 answers with
  *                               Destination Unreachable Code 11 or 12 rather than Code 0
  * @var Ip4RouteIo::source_ok   the source address passed the method. It is false after an ERR.
+ * @var Ip4RouteIo::probe       a lookup found that this gateway needs a probe, or 0 for none. The caller sends it one
+ * ICMP Echo Request, tells @ref Ip4RouteNs::advise, and then sends the datagram. It can be another gateway than @ref
+ * Ip4RouteIo::next_hop.
+ * @var Ip4RouteIo::probe_netif the interface of that gateway
  */
 typedef struct
 {
@@ -190,10 +228,12 @@ typedef struct
     Ip4RouteRedirectArgs redirect_args;
     Ip4RoutePmtuArgs pmtu_args;
     Ip4RouteReversePathArgs reverse_path_args;
+    Ip4RouteAdviseArgs advise_args;
 
     uint32_t now_ms;
 
     uint32_t next_hop;
+    uint32_t probe;
     uint16_t pmtu;
     IdemIpStatus status;
     uint8_t index;
@@ -201,6 +241,7 @@ typedef struct
     embed_bool direct;
     embed_bool tos_blocked;
     embed_bool source_ok;
+    uint8_t probe_netif;
 } Ip4RouteIo;
 
 // ---------------------------------------------------------------------------
@@ -251,19 +292,24 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_ROUTES < IDEMIP_IP4_ROUTE_INDEX_NONE,
  * @var Ip4RouteNs::add       write one row, rewriting the row holding the same destination, mask, type
  *                            of service and gateway. BUSY when every row is taken, which frees when
  *                            one is removed.
- * @var Ip4RouteNs::remove    drop every row holding a destination and mask
+ * @var Ip4RouteNs::remove    drop every row holding a destination and mask, or the ones of one gateway
  * @var Ip4RouteNs::lookup    the sec 3.3.1.1 local/remote decision, then the sec 3.3.1.2 gateway
  *                            selection, over the RFC 1812 sec 5.2.4.3 pruning rules, into @ref
  *                            Ip4RouteIo::next_hop. BUSY when the table holds no route to the
  *                            destination and no default gateway, which an added route fixes.
  * @var Ip4RouteNs::redirect  move the host row's next hop to the gateway an ICMP Redirect named, and
- *                            create that row when none holds the destination, sec 3.3.1.2 (c)
+ *                            create that row when none holds the destination, sec 3.3.1.2 (c). ERR when the source of
+ *                            the message is not the first hop of the destination, sec 3.2.2.2
  * @var Ip4RouteNs::set_pmtu  record a path MTU on the host row a destination matches, creating it
  *                            from the row that routes the destination today, RFC 1191 sec 6.2
  * @var Ip4RouteNs::tick      age the path MTU estimates, RFC 1191 sec 6.3
  * @var Ip4RouteNs::reverse_path compare the source address of a datagram with the table, RFC 1812 sec 5.3.8, into
  *                            @ref Ip4RouteIo::source_ok. ERR for a method that is not one of the four, and in a build
  *                            with IDEMIP_ENABLE_IP4_REVERSE_PATH at 0.
+ * @var Ip4RouteNs::advise    take the advice on one gateway, RFC 1122 sec 3.3.1.4. A lookup takes no row through a dead
+ *                            gateway while another row has the destination (sec 3.3.1.5). BUSY when no row goes through
+ *                            that gateway. ERR for a value that is not an advice, and in a build with
+ *                            IDEMIP_ENABLE_IP4_DEAD_GATEWAY at 0.
  */
 typedef struct
 {
@@ -275,6 +321,7 @@ typedef struct
     void (*const set_pmtu)(uint8_t *work);
     void (*const tick)(uint8_t *work);
     void (*const reverse_path)(uint8_t *work);
+    void (*const advise)(uint8_t *work);
 } Ip4RouteNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -288,6 +335,7 @@ void idemip_ip4_route_redirect(uint8_t *work);
 void idemip_ip4_route_set_pmtu(uint8_t *work);
 void idemip_ip4_route_tick(uint8_t *work);
 void idemip_ip4_route_reverse_path(uint8_t *work);
+void idemip_ip4_route_advise(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -306,7 +354,8 @@ EMBED_TABLE_STORAGE Ip4RouteNs Ip4Route EMBED_UNUSED = {.clear = idemip_ip4_rout
                                                         .redirect = idemip_ip4_route_redirect,
                                                         .set_pmtu = idemip_ip4_route_set_pmtu,
                                                         .tick = idemip_ip4_route_tick,
-                                                        .reverse_path = idemip_ip4_route_reverse_path};
+                                                        .reverse_path = idemip_ip4_route_reverse_path,
+                                                        .advise = idemip_ip4_route_advise};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_IPV4

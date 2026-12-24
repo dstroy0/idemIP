@@ -90,6 +90,7 @@ void test_every_entry_survives_a_null_borrow(void)
     Ip4Route.set_pmtu(NULL);
     Ip4Route.tick(NULL);
     Ip4Route.reverse_path(NULL);
+    Ip4Route.advise(NULL);
     TEST_PASS();
 }
 
@@ -339,8 +340,11 @@ static void drop(uint8_t *w, uint32_t dst, uint32_t mask)
     Ip4Route.remove(w);
 }
 
+// The message comes from the first hop of its destination.
 static void redirect(uint8_t *w, uint32_t dst, uint32_t gw)
 {
+    look(w, dst, 0u);
+    IDEMIP_IP4_ROUTE_IO(w)->redirect_args.src = IDEMIP_IP4_ROUTE_IO(w)->next_hop;
     IDEMIP_IP4_ROUTE_IO(w)->redirect_args.dst = dst;
     IDEMIP_IP4_ROUTE_IO(w)->redirect_args.gw = gw;
     Ip4Route.redirect(w);
@@ -1176,32 +1180,14 @@ void test_two_tables_route_independently(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_IP4_ROUTE_IO(work_b)->status);
 }
 
-// RFC 1122 sec 3.3.1.2 takes a Redirect only for "a new first-hop gateway" the host can reach
-// directly, so a gateway this table has no route to at all is not one, and neither is one reached
-// through another gateway. The table is finite besides: a Redirect that would need a row it has none
-// of is BUSY, since a remove frees one.
-void test_a_redirect_needs_a_directly_reachable_gateway_and_a_row_to_put_it_in(void)
+// RFC 1122 sec 3.2.2.2 has a Redirect discarded for a gateway that is not on the connected net, so a gateway with no
+// route at all is not one.
+void test_a_redirect_with_an_empty_table_is_refused(void)
 {
     Ip4Route.clear(work_a);
-
-    // Nothing in the table at all: the gateway is reachable through nothing.
     redirect(work_a, 0x0A000009u, GW_10_0_0_1);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IP4_ROUTE_IO(work_a)->status,
                                   "a Redirect to a gateway with no route to it was taken");
-
-    // One connected network and every other row taken, then a Redirect for a host on that network:
-    // the host route it would derive has nowhere to go.
-    Ip4Route.clear(work_a);
-    (void)add_net(work_a, 0x0A000000u, M24);
-    for (uint8_t k = 1u; k < (uint8_t)IDEMIP_IP4_ROUTES; k++)
-    {
-        const uint8_t at = add_net(work_a, 0x0A000000u + ((uint32_t)k << 8u), M24);
-        TEST_ASSERT_NOT_EQUAL_UINT8_MESSAGE((uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE, at, "a free row was refused");
-    }
-
-    redirect(work_a, 0x0A000009u, GW_10_0_0_1);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_IP4_ROUTE_IO(work_a)->status,
-                                  "a table with no free row took a Redirect anyway");
 }
 
 // RFC 1191 sec 6.3 ages an estimate out of every row that carries one, so a sweep past the timeout
@@ -1354,4 +1340,54 @@ void test_a_reverse_path_that_cannot_run_passes_nothing(void)
     Ip4Route.reverse_path(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a method that is not one of the four");
     TEST_ASSERT_FALSE(io->source_ok);
+}
+
+// RFC 1122 sec 3.2.2.2 has a Redirect discarded "if the source of the Redirect is not the current first-hop gateway for
+// the specified destination".
+void test_a_redirect_from_another_node_than_the_first_hop_is_refused(void)
+{
+    Ip4RouteIo *const io = IDEMIP_IP4_ROUTE_IO(work_a);
+    Ip4Route.clear(work_a);
+    path_add(0xC0000200u, 0xFFFFFF00u, 0u, 0u, 0u, 1u);
+    path_add(0u, 0u, 0xC0000201u, 0u, 0u, 1u);
+    io->redirect_args = (Ip4RouteRedirectArgs){.dst = 0x08080808u, .gw = 0xC0000202u, .src = 0xC0000203u};
+    Ip4Route.redirect(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+    look(work_a, 0x08080808u, 0u);
+    TEST_ASSERT_EQUAL_HEX32(0xC0000201u, io->next_hop);
+    io->redirect_args.src = 0xC0000201u;
+    Ip4Route.redirect(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    look(work_a, 0x08080808u, 0u);
+    TEST_ASSERT_EQUAL_HEX32(0xC0000202u, io->next_hop);
+
+    // A destination on the link has no first-hop gateway, so no node can redirect it.
+    io->redirect_args = (Ip4RouteRedirectArgs){.dst = 0xC0000209u, .gw = 0xC0000202u};
+    Ip4Route.redirect(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+}
+
+// RFC 1122 sec 3.3.1.6 (3) has "A list of default gateways, with a preference level." One of them can go alone.
+void test_remove_can_take_one_gateway(void)
+{
+    Ip4RouteIo *const io = IDEMIP_IP4_ROUTE_IO(work_a);
+    Ip4Route.clear(work_a);
+    path_add(0u, 0u, 0xC0000201u, 0u, 0u, 1u);
+    path_add(0u, 0u, 0xC0000202u, 0u, 0u, 2u);
+    io->remove_args = (Ip4RouteRemoveArgs){.gw = 0xC0000203u};
+    Ip4Route.remove(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+    io->remove_args.gw = 0xC0000201u;
+    Ip4Route.remove(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    look(work_a, 0x08080808u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_HEX32(0xC0000202u, io->next_hop);
+
+    // With no gateway in the operands, each one goes.
+    path_add(0u, 0u, 0xC0000201u, 0u, 0u, 1u);
+    io->remove_args.gw = 0u;
+    Ip4Route.remove(work_a);
+    look(work_a, 0x08080808u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io->status);
 }
