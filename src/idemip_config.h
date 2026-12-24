@@ -968,7 +968,8 @@ EMBED_STATIC_ASSERT(IDEMIP_SLAAC_MAX_DESYNC_S < IDEMIP_SLAAC_TEMP_PREFERRED_S - 
 /**
  * @brief Prefixes, routes, DNS servers and NAT64 prefixes that the Router Advertisements of one interface carry.
  *
- * RFC 9096 sec 3.5 keeps a stale prefix in the messages, so the count has room for the old ones also.
+ * RFC 9096 sec 3.5 keeps a stale prefix in the messages, so the count has room for the old ones also. With a count over
+ * 17, the caller holds the routes to 17 for each link (RFC 4191 sec 4).
  */
 #ifndef IDEMIP_RA_ITEMS
 #define IDEMIP_RA_ITEMS 8u

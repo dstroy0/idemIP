@@ -439,11 +439,12 @@ static size_t ra_item_bytes(const RaItem *item)
     }
 }
 
-// One item as its option. The caller has cleared the octets, so each reserved field is zero.
+// One item as its option. The caller has cleared the octets, so each reserved field is zero. In a final message the
+// lifetime is 0 (RFC 4191 sec 4).
 static void ra_item_write(const RaCtx *ctx, RaItem *item, uint8_t *opt)
 {
     const size_t bytes = ra_item_bytes(item);
-    const uint32_t valid = ra_valid_s(ctx, item);
+    const uint32_t valid = (ctx->state == IDEMIP_RA_ADVERTISING) ? ra_valid_s(ctx, item) : 0u;
     const IdemIpMs until =
         (valid == IDEMIP_RA_INFINITY) ? ~(IdemIpMs)0u : (ra_get(&ctx->now_ms) + idemip_ms_from_s(valid));
     if (until > ra_get(&item->held_until))
@@ -536,12 +537,14 @@ static uint8_t ra_flags(const IdemIpRaCfg *cfg)
                      ((uint32_t)cfg->preference << IDEMIP_ICMP6_RA_PRF_SHIFT));
 }
 
-// The next slot from @p from that has an item for a message, and the count of the slots when none does. A final message
-// carries no item.
+// The next slot from @p from that has an item for a message, and the count of the slots when none does. RFC 4191 sec 4,
+// of a router that ceases: "the Router Advertisement SHOULD also set the Route Lifetime to zero in all Route
+// Information Options." So a final message has the routes, and no other item.
 static uint8_t ra_next_item(uint8_t *work, uint8_t from)
 {
-    uint8_t at = (RA_CTX(work)->state == IDEMIP_RA_ADVERTISING) ? from : RA_SLOTS;
-    while (at < RA_SLOTS && RA_AT(work, at)->state == RA_FREE)
+    const embed_bool all = (embed_bool)(RA_CTX(work)->state == IDEMIP_RA_ADVERTISING);
+    uint8_t at = from;
+    while (at < RA_SLOTS && (RA_AT(work, at)->state == RA_FREE || (!all && RA_AT(work, at)->kind != IDEMIP_RA_ROUTE)))
     {
         at++;
     }

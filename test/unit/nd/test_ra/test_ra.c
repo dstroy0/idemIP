@@ -336,6 +336,47 @@ void test_a_router_that_stops_tells_its_hosts(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_RA_IDLE, IO(work_a)->state);
 }
 
+// RFC 4191 sec 4: a router that ceases "SHOULD also set the Route Lifetime to zero in all Route Information Options".
+// The other items stay out of the final messages, and each item is in the list for the next start.
+void test_a_router_that_stops_takes_its_routes_back(void)
+{
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, prefix_item(g_pfx[0], 7200u, 3600u, EMBED_FALSE, 0u));
+    for (uint32_t i = 0u; i < 2u; i++)
+    {
+        const RaItemArgs route = {.prefix = g_pfx[i],
+                                  .valid_s = 1800u,
+                                  .kind = IDEMIP_RA_ROUTE,
+                                  .len = 64u,
+                                  .preference = (uint8_t)IDEMIP_ICMP6_PRF_HIGH};
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, item(&route, 0u));
+    }
+    to_due(0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.stop, 20000u, 0u));
+    for (uint32_t now = 20000u; now <= 26000u; now += 3000u)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, now, 0u));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
+        TEST_ASSERT_FALSE(IO(work_a)->owed);
+        TEST_ASSERT_EQUAL_UINT16(0u, icmp6_nd.ra_lifetime(g_out));
+        TEST_ASSERT_NULL_MESSAGE(out_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, 0u), "a final message has a prefix");
+        for (uint32_t i = 0u; i < 2u; i++)
+        {
+            const uint8_t *const route = out_opt(IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, i);
+            TEST_ASSERT_NOT_NULL_MESSAGE(route, "a final message does not have a route");
+            TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx[i], route + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX, 8u);
+            TEST_ASSERT_EQUAL_UINT32(0u, idemip_rd32(route + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME));
+        }
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(Ra.tick, 29000u, 0u));
+    to_due(30000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
+    TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, 0u));
+    TEST_ASSERT_EQUAL_UINT32(
+        1800u, idemip_rd32(out_opt(IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, 1u) + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME));
+}
+
 // Sec 6.2.4: "The information contained in Router Advertisements may change through actions of system management."
 void test_a_change_goes_out_soon(void)
 {
