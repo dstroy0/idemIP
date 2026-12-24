@@ -7285,3 +7285,27 @@ void test_the_router_discovery_messages_go_to_the_caller(void)
     TEST_IGNORE_MESSAGE("this build has no router discovery");
 #endif
 }
+
+// RFC 1812 sec 4.3.3.6, the option to ignore each Echo Request, "MUST default to allowing responses." The request is a
+// good message, so it is no error in the counters.
+void test_an_interface_can_ignore_each_echo_request(void)
+{
+#if IDEMIP_ENABLE_IPV4
+    DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    for (uint32_t on = 0u; on < 2u; on++)
+    {
+        io->if_args = (DispatchIfArgs){.ignore_echo = (embed_bool)on};
+        Dispatch.if_bind(work_a);
+        size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        off = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4);
+        const uint32_t errors = ctr(IDEMIP_STAT_ICMP4_IN_ERRORS);
+        const uint32_t seen = ctr(IDEMIP_STAT_ICMP4_IN_MSGS);
+        input(work_a, off, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        TEST_ASSERT_EQUAL(on == 0u, (io->act & IDEMIP_DISPATCH_ACT_SEND) != 0u);
+        TEST_ASSERT_EQUAL_UINT32(errors, ctr(IDEMIP_STAT_ICMP4_IN_ERRORS));
+        TEST_ASSERT_EQUAL_UINT32(seen + 1u, ctr(IDEMIP_STAT_ICMP4_IN_MSGS));
+    }
+#else
+    TEST_IGNORE_MESSAGE("this build has no IPv4");
+#endif
+}

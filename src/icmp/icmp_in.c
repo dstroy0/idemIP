@@ -311,6 +311,12 @@ static void icmp_in_query_arrived(IcmpInIo *io, const uint8_t *msg, size_t msg_l
         io->act |= IDEMIP_ICMP_IN_ACT_USER;
         return;
     }
+    // RFC 1812 sec 4.3.3.6 has a router "silently ignore all ICMP echo requests" where the caller asks for it.
+    if (io->recv_args.ignore_echo)
+    {
+        io->act |= IDEMIP_ICMP_IN_ACT_DISCARD;
+        return;
+    }
     // RFC 1122 sec 3.2.2.6: "An ICMP Echo Request destined to an IP broadcast or IP multicast address
     // MAY be silently discarded." IDEMIP_ICMP_ECHO_BROADCAST picks which of the two this build does.
     if (!IDEMIP_ICMP_ECHO_BROADCAST && (icmp_in_is_multicast(dst) || icmp_in_is_broadcast(dst, io->recv_args.if_mask)))

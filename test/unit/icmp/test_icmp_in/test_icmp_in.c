@@ -321,6 +321,29 @@ void test_echo_to_a_broadcast_destination_is_discarded(void)
     TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_ICMP_IN_IO(work_a)->out_len);
 }
 
+// RFC 1812 sec 4.3.3.6: "A router SHOULD have a configuration option that, if enabled, causes the router to silently
+// ignore all ICMP echo requests". An Echo Reply still goes to its user.
+void test_the_option_to_ignore_each_echo_request(void)
+{
+    IcmpInIo *const io = IDEMIP_ICMP_IN_IO(work_a);
+    size_t len = put_echo((uint8_t)IDEMIP_ICMP_ECHO, 1u, 1u, 4u);
+    put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, len);
+    load_recv(work_a);
+    io->recv_args.ignore_echo = EMBED_TRUE;
+    IcmpIn.recv(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_HEX(IDEMIP_ICMP_IN_ACT_DISCARD, io->act);
+    TEST_ASSERT_EQUAL_size_t(0u, io->out_len);
+    TEST_ASSERT_TRUE(io->cksum_ok);
+    TEST_ASSERT_FALSE(io->bad_len);
+
+    len = put_echo((uint8_t)IDEMIP_ICMP_ECHO_REPLY, 1u, 1u, 4u);
+    put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, len);
+    load_recv(work_a);
+    IcmpIn.recv(work_a);
+    TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP_IN_ACT_USER, io->act);
+}
+
 void test_echo_to_a_multicast_destination_is_discarded(void)
 {
     const size_t len = put_echo((uint8_t)IDEMIP_ICMP_ECHO, 1u, 1u, 4u);

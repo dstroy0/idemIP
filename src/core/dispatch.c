@@ -117,6 +117,7 @@ typedef struct
 #define D_IF_SOURCE_ROUTING (1u << 0)   // RFC 1122 sec 3.3.5, forward a source route that goes on
 #define D_IF_ECHO_OPTIONS (1u << 1)     // RFC 1122 sec 3.2.2.6, the caller puts the recorded options in an Echo Reply
 #define D_IF_ROUTER_DISCOVERY (1u << 2) // RFC 1256, the caller takes the two messages
+#define D_IF_IGNORE_ECHO (1u << 3)      // RFC 1812 sec 4.3.3.6, no Echo Request gets an answer
 
 EMBED_STATIC_ASSERT(sizeof(DispatchIfRow) == (1u << IDEMIP_DISPATCH_IF_ENTRY_SHIFT),
                     "a DispatchIfRow is not 1 << IDEMIP_DISPATCH_IF_ENTRY_SHIFT octets wide - raise the shift in "
@@ -1983,6 +1984,7 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
     ic->recv_args.if_addr = if_addr;
     ic->recv_args.if_mask = if_mask;
     ic->recv_args.link_bcast = idemip_eth_is_broadcast(idemip_eth_dst(a->frame));
+    ic->recv_args.ignore_echo = (embed_bool)((D_IF_AT(work, io->netif)->switches & D_IF_IGNORE_ECHO) != 0u);
     IcmpIn.recv(ctx->icmp_in);
     // Not measured. icmp_in refuses a call outright for four things: no datagram, no output buffer,
     // an output buffer shorter than an Echo header, and a datagram sec 3.2.1 does not verify. This
@@ -3332,6 +3334,9 @@ void idemip_dispatch_if_bind(uint8_t *work)
     row->vid = io->if_args.vid;
     row->tagged = (uint8_t)(io->if_args.tagged ? 1u : 0u);
     row->switches = 0u;
+#if IDEMIP_ENABLE_IPV4
+    row->switches |= (uint8_t)(io->if_args.ignore_echo ? D_IF_IGNORE_ECHO : 0u);
+#endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
     row->switches |= (uint8_t)(io->if_args.source_routing ? D_IF_SOURCE_ROUTING : 0u);
     row->switches |= (uint8_t)(io->if_args.echo_options ? D_IF_ECHO_OPTIONS : 0u);

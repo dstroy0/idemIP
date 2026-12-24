@@ -332,6 +332,8 @@ typedef struct
  * @var DispatchIfArgs::echo_options the caller puts the Record Route and the Internet Timestamp of an Echo Request in
  * the reply with ip4_forward_options.reply (RFC 1122 sec 3.2.2.6), so the Echo Reply leaves the room that they take.
  * RFC 6274 sec 3.13.2.7 has the Timestamp ignored by default, and so does a zero here.
+ * @var DispatchIfArgs::ignore_echo no Echo Request of ICMPv4 on this interface gets an answer (RFC 1812 sec 4.3.3.6).
+ * RFC 4443 sec 4.2 has no such option, so ICMPv6 answers each one.
  * @var DispatchIfArgs::router_discovery each Router Advertisement and Router Solicitation of RFC 1256 with a good
  *                             checksum is the caller's, with IDEMIP_DISPATCH_ACT_USER. With a zero here, they are
  *                             messages of an unknown type.
@@ -342,6 +344,9 @@ typedef struct
     uint8_t *dma;
     uint16_t vid;
     embed_bool tagged;
+#if IDEMIP_ENABLE_IPV4
+    embed_bool ignore_echo;
+#endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
     embed_bool source_routing;
     embed_bool echo_options;

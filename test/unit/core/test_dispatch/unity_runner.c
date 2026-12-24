@@ -320,6 +320,7 @@ extern void test_a_udp_datagram_with_an_unbound_unit_is_refused(void);
 extern void test_a_tcp_segment_with_an_unbound_unit_is_refused(void);
 #endif
 extern void test_the_router_discovery_messages_go_to_the_caller(void);
+extern void test_an_interface_can_ignore_each_echo_request(void);
 
 
 /*=======Mock Management=====*/
@@ -675,6 +676,7 @@ int main(void)
   run_test(test_a_tcp_segment_with_an_unbound_unit_is_refused, "test_a_tcp_segment_with_an_unbound_unit_is_refused", 7221);
 #endif
   run_test(test_the_router_discovery_messages_go_to_the_caller, "test_the_router_discovery_messages_go_to_the_caller", 7241);
+  run_test(test_an_interface_can_ignore_each_echo_request, "test_an_interface_can_ignore_each_echo_request", 7291);
 
   return UNITY_END();
 }

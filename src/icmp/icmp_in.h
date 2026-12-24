@@ -126,6 +126,8 @@ EMBED_BEGIN_DECLS
  * @var IcmpInRecvArgs::if_mask  that interface's RFC 1122 sec 3.3.1.1 address mask, host order
  * @var IcmpInRecvArgs::link_bcast the frame arrived as a link-layer broadcast, which RFC 1122
  *                               sec 3.2.2 IMPLEMENTATION has the link layer report
+ * @var IcmpInRecvArgs::ignore_echo each Echo Request is discarded with no answer. RFC 1812 sec 4.3.3.6 has the option,
+ *                               and it "MUST default to allowing responses", which is a zero here
  */
 typedef struct
 {
@@ -136,6 +138,7 @@ typedef struct
     uint32_t if_addr;
     uint32_t if_mask;
     embed_bool link_bcast;
+    embed_bool ignore_echo;
 } IcmpInRecvArgs;
 
 /**
