@@ -8,15 +8,20 @@
 
 #include "src/tcp/tcp_in.h"
 
+#include "src/arp/arp_table.h"
 #include "src/checksum.h"
 #include "src/core/dispatch.h"
+#include "src/core/output.h"
 #include "src/ethernet/ethernet_defines.h"
 #include "src/icmp/icmp.h"
 #include "src/icmp/icmp_defines.h"
 #include "src/icmp/icmpv6.h"
 #include "src/icmp/icmpv6_defines.h"
+#include "src/ip/ip4_ident.h"
+#include "src/ip/ip4_route.h"
 #include "src/ip/ipv4.h"
 #include "src/ip/ipv6.h"
+#include "src/pmtu/pmtu4.h"
 #include "src/tcp/tcp_defines.h"
 #include "support/borrows.h"
 #include <unity.h>
@@ -483,6 +488,71 @@ void test_an_icmpv6_error_finds_its_connection(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_ABORT, io()->tcp_icmp);
     TEST_ASSERT_EQUAL_UINT16(pcb, io()->pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, state_of(pcb));
+}
+
+#if IDEMIP_ENABLE_IP_OUTPUT
+static uint8_t *output_mem;
+
+static uint16_t path_mtu(void)
+{
+    OutputIo *const out = IDEMIP_OUTPUT_IO(output_mem);
+    out->path4_args = (OutputPath4Args){.dst = REMOTE_IP4, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    Output.path4(output_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+    return out->mtu;
+}
+#endif
+
+// RFC 5927 sec 4.1: a Datagram Too Big lowers the path of a connection where the quoted sequence number is in flight,
+// and one with another number changes nothing. The remote host is behind the router here.
+void test_a_datagram_too_big_in_flight_lowers_the_path(void)
+{
+#if IDEMIP_ENABLE_IP_OUTPUT
+    uint8_t *arp_mem = NULL;
+    uint8_t *route_mem = NULL;
+    uint8_t *pmtu_mem = NULL;
+    idemip_test_borrow(&output_mem, IDEMIP_OUTPUT_BORROW, idemip_owner_output);
+    idemip_test_borrow(&arp_mem, IDEMIP_ARP_BORROW, idemip_owner_arp);
+    idemip_test_borrow(&route_mem, IDEMIP_IP4_ROUTE_BORROW, idemip_owner_ip4_route);
+    idemip_test_borrow(&pmtu_mem, IDEMIP_PMTU4_BORROW, idemip_owner_pmtu4);
+    ArpTable.clear(arp_mem);
+    Ip4Route.clear(route_mem);
+    Pmtu4.clear(pmtu_mem);
+    Output.clear(output_mem);
+    OutputIo *const out = IDEMIP_OUTPUT_IO(output_mem);
+    out->bind_args = (OutputBindArgs){
+        .netif = netif_mem, .arp = arp_mem, .ip4_addr = ip4_addr_mem, .ip4_route = route_mem, .pmtu4 = pmtu_mem};
+#if IDEMIP_ENABLE_IP4_IDENT
+    uint8_t *ident_mem = NULL;
+    static const uint8_t key[64] = {9u};
+    idemip_test_borrow(&ident_mem, IDEMIP_IP4_IDENT_BORROW, idemip_owner_ip4_ident);
+    IDEMIP_IP4_IDENT_IO(ident_mem)->key = key;
+    IDEMIP_IP4_IDENT_IO(ident_mem)->start = 0u;
+    Ip4Ident.clear(ident_mem);
+    out->bind_args.ip4_ident = ident_mem;
+#endif
+    Output.bind(output_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+    io()->bind_args.output = output_mem;
+    Dispatch.bind(work);
+    IDEMIP_NETIF_IO(netif_mem)->addr4_args.mask = 0xFFFFFFF8u;
+    Netif.set_addr4(netif_mem);
+    (void)connection(4u, IDEMIP_TCP_STATE_ESTABLISHED);
+    TEST_ASSERT_EQUAL_UINT16(1500u, path_mtu());
+    error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_FRAG_NEEDED, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, NXT, 8u);
+    TEST_ASSERT_EQUAL_UINT16(1500u, path_mtu());
+    // The router gives no MTU, and the quoted length is 40. RFC 1191 sec 5 has no plateau below that, so nothing
+    // changes.
+    error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_FRAG_NEEDED, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, UNA, 8u);
+    TEST_ASSERT_EQUAL_UINT16(1500u, path_mtu());
+    uint8_t *const msg = g_frame + IDEMIP_ETH_OFF_PAYLOAD + 20u;
+    idemip_wr16(msg + 6u, 1006u);
+    idemip_wr16(msg + 2u, 0u);
+    idemip_wr16(msg + 2u, idemip_cksum(msg, (size_t)IDEMIP_ICMP_ERR_HDR_LEN + 28u));
+    input((size_t)IDEMIP_ETH_OFF_PAYLOAD + 20u + IDEMIP_ICMP_ERR_HDR_LEN + 28u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_TOO_BIG, io()->tcp_icmp);
+    TEST_ASSERT_EQUAL_UINT16(1006u, path_mtu());
+#endif
 }
 
 #if IDEMIP_ENABLE_TCP_AO

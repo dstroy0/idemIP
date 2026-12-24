@@ -28,6 +28,7 @@ BROADCAST = b"\xff" * 6
 # RFC 5737 sec 3's TEST-NET-1 and RFC 3849's documentation prefix: no seed names a host that exists.
 LOCAL_IP4 = bytes([192, 0, 2, 1])
 REMOTE_IP4 = bytes([192, 0, 2, 9])
+GATEWAY_IP4 = bytes([192, 0, 2, 254])
 KEYED_IP4 = bytes([192, 0, 2, 200])  # in the prefix of the RFC 5925 key
 LOCAL_IP6 = bytes.fromhex("20010db8000000000000000000000001")
 REMOTE_IP6 = bytes.fromhex("20010db8000000000000000000000009")
@@ -293,6 +294,17 @@ def seeds():
               record(eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4)
                      + ip4(1, icmp4(3, 3, 0, ip4(6, syn, src=LOCAL_IP4, dst=REMOTE_IP4)))),
               "RFC 9293 sec 3.9.2.2: a Port Unreachable that quotes a SYN in flight"))
+    # RFC 1122 sec 3.2.2.2 and RFC 1191 sec 3: what a router says of the path to a far host.
+    far = ip4(17, bytes(8), src=LOCAL_IP4, dst=bytes([203, 0, 113, 5]))
+    for name, type_, code, rest, why in (
+            ("ip4_redirect", 5, 1, int.from_bytes(REMOTE_IP4, "big"), "RFC 1122 sec 3.2.2.2: a Host Redirect to a neighbor"),
+            ("ip4_too_big", 3, 4, 576, "RFC 1191 sec 4: a Datagram Too Big with a Next-Hop MTU"),
+            ("ip4_too_big_old", 3, 4, 0, "RFC 1191 sec 5: one from a router that gives no MTU"),
+            ("ip4_echo_reply", 0, 0, 0x47570000, "RFC 1122 sec 3.3.1.4: the answer of a gateway to a probe")):
+        s.append((name,
+                  record(eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV4)
+                         + ip4(1, icmp4(type_, code, rest, far), src=GATEWAY_IP4)),
+                  why))
     s.append(("ip6_icmp6_error_tcp",
               record(eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV6)
                      + ip6(58, icmp6(1, 4, bytes(4) + ip6(6, syn, src=LOCAL_IP6, dst=REMOTE_IP6)))),

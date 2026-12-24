@@ -20,6 +20,7 @@
 #include "src/netif/dma.h"
 #include "src/netif/loopif.h"
 #include "src/netif/netif.h"
+#include "src/pmtu/pmtu4.h"
 #include "src/raw/raw_pcb.h"
 #include "src/arp/arp_defines.h"
 #include "src/ethernet/ethernet_defines.h"
@@ -70,6 +71,17 @@ extern void test_an_echo_reply_has_the_options_of_its_request(void);
 extern void test_a_drop_has_its_icmp_error_on_the_link(void);
 extern void test_a_probe_has_its_reply_on_the_link(void);
 extern void test_an_arp_request_has_its_reply_on_the_link(void);
+extern void test_a_redirect_moves_one_destination(void);
+extern void test_a_datagram_too_big_lowers_the_path(void);
+extern void test_a_datagram_too_big_for_no_connection_changes_nothing(void);
+extern void test_a_quiet_gateway_gets_a_probe_before_the_datagram(void);
+extern void test_a_dead_gateway_gives_its_place_to_another(void);
+extern void test_a_gateway_that_arp_does_not_find_is_dead(void);
+extern void test_a_probe_displaces_no_datagram(void);
+extern void test_a_gateway_that_cannot_be_asked_holds_up_nothing(void);
+extern void test_a_link_local_source_stays_on_its_link(void);
+extern void test_a_full_table_leaves_the_gateway_of_the_interface(void);
+extern void test_a_message_about_no_path_is_refused(void);
 extern void test_a_tick_takes_the_frames_of_the_loopback_interface(void);
 extern void test_a_service_that_answers_itself_does_not_hold_a_tick(void);
 extern void test_a_tick_resolves_an_address_and_sends_the_datagram(void);
@@ -136,50 +148,61 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/core/test_output/test_output.c");
-  run_test(test_a_datagram_to_a_neighbor_goes_out_at_once, "test_a_datagram_to_a_neighbor_goes_out_at_once", 445);
-  run_test(test_the_header_has_what_the_caller_asked_for, "test_the_header_has_what_the_caller_asked_for", 474);
-  run_test(test_each_datagram_that_can_be_fragmented_has_its_own_identification, "test_each_datagram_that_can_be_fragmented_has_its_own_identification", 500);
-  run_test(test_a_datagram_with_no_identification_left_is_busy, "test_a_datagram_with_no_identification_left_is_busy", 514);
-  run_test(test_a_datagram_waits_for_the_hardware_address, "test_a_datagram_waits_for_the_hardware_address", 539);
-  run_test(test_the_latest_datagram_is_the_one_that_waits, "test_the_latest_datagram_is_the_one_that_waits", 555);
-  run_test(test_a_datagram_with_an_answer_is_not_replaced, "test_a_datagram_with_an_answer_is_not_replaced", 567);
-  run_test(test_a_host_that_does_not_answer_blocks_no_other, "test_a_host_that_does_not_answer_blocks_no_other", 580);
-  run_test(test_one_address_on_two_links_is_two_datagrams, "test_one_address_on_two_links_is_two_datagrams", 599);
-  run_test(test_an_interface_that_goes_down_ends_its_datagram, "test_an_interface_that_goes_down_ends_its_datagram", 614);
-  run_test(test_a_datagram_with_no_answer_is_discarded, "test_a_datagram_with_no_answer_is_discarded", 629);
-  run_test(test_a_far_destination_goes_through_a_gateway, "test_a_far_destination_goes_through_a_gateway", 645);
-  run_test(test_a_destination_with_no_route_is_refused, "test_a_destination_with_no_route_is_refused", 671);
-  run_test(test_a_link_local_datagram_goes_to_no_router, "test_a_link_local_datagram_goes_to_no_router", 692);
-  run_test(test_the_nearest_interface_has_the_datagram, "test_the_nearest_interface_has_the_datagram", 714);
-  run_test(test_a_broadcast_and_a_group_need_no_resolution, "test_a_broadcast_and_a_group_need_no_resolution", 744);
-  run_test(test_a_datagram_to_this_host_stays_in_it, "test_a_datagram_to_this_host_stays_in_it", 768);
-  run_test(test_the_path_to_this_host_has_the_mtu_of_its_interface, "test_the_path_to_this_host_has_the_mtu_of_its_interface", 835);
-  run_test(test_the_source_is_an_address_of_this_host, "test_the_source_is_an_address_of_this_host", 858);
-  run_test(test_an_address_that_is_no_destination_is_refused, "test_an_address_that_is_no_destination_is_refused", 890);
-  run_test(test_a_path_has_its_source_and_its_size, "test_a_path_has_its_source_and_its_size", 903);
-  run_test(test_a_long_datagram_goes_in_fragments, "test_a_long_datagram_goes_in_fragments", 951);
-  run_test(test_a_full_ring_loses_no_fragment, "test_a_full_ring_loses_no_fragment", 966);
-  run_test(test_no_row_is_busy_and_loses_nothing, "test_no_row_is_busy_and_loses_nothing", 994);
-  run_test(test_a_long_datagram_with_df_is_refused, "test_a_long_datagram_with_df_is_refused", 1013);
-  run_test(test_a_frame_that_the_driver_refuses_goes_again, "test_a_frame_that_the_driver_refuses_goes_again", 1041);
-  run_test(test_a_ring_that_was_cleared_ends_its_frames, "test_a_ring_that_was_cleared_ends_its_frames", 1065);
-  run_test(test_room_that_comes_late_changes_no_order, "test_room_that_comes_late_changes_no_order", 1081);
-  run_test(test_a_full_ring_holds_up_its_interface_alone, "test_a_full_ring_holds_up_its_interface_alone", 1099);
-  run_test(test_a_tagged_interface_sends_the_tag, "test_a_tagged_interface_sends_the_tag", 1121);
-  run_test(test_an_arp_packet_goes_out, "test_an_arp_packet_goes_out", 1154);
-  run_test(test_an_interface_with_no_ring_discards, "test_an_interface_with_no_ring_discards", 1193);
-  run_test(test_a_source_route_goes_to_its_first_gateway, "test_a_source_route_goes_to_its_first_gateway", 1206);
-  run_test(test_an_echo_request_has_its_reply_on_the_link, "test_an_echo_request_has_its_reply_on_the_link", 1333);
-  run_test(test_a_reply_to_a_link_local_address_goes_by_its_own_link, "test_a_reply_to_a_link_local_address_goes_by_its_own_link", 1369);
-  run_test(test_an_echo_reply_has_the_options_of_its_request, "test_an_echo_reply_has_the_options_of_its_request", 1382);
-  run_test(test_a_drop_has_its_icmp_error_on_the_link, "test_a_drop_has_its_icmp_error_on_the_link", 1465);
-  run_test(test_a_probe_has_its_reply_on_the_link, "test_a_probe_has_its_reply_on_the_link", 1501);
-  run_test(test_an_arp_request_has_its_reply_on_the_link, "test_an_arp_request_has_its_reply_on_the_link", 1541);
-  run_test(test_a_tick_takes_the_frames_of_the_loopback_interface, "test_a_tick_takes_the_frames_of_the_loopback_interface", 1609);
-  run_test(test_a_service_that_answers_itself_does_not_hold_a_tick, "test_a_service_that_answers_itself_does_not_hold_a_tick", 1679);
-  run_test(test_a_tick_resolves_an_address_and_sends_the_datagram, "test_a_tick_resolves_an_address_and_sends_the_datagram", 1708);
-  run_test(test_operands_that_no_datagram_has_are_refused, "test_operands_that_no_datagram_has_are_refused", 1740);
-  run_test(test_a_borrow_with_no_units_is_refused, "test_a_borrow_with_no_units_is_refused", 1778);
+  run_test(test_a_datagram_to_a_neighbor_goes_out_at_once, "test_a_datagram_to_a_neighbor_goes_out_at_once", 451);
+  run_test(test_the_header_has_what_the_caller_asked_for, "test_the_header_has_what_the_caller_asked_for", 480);
+  run_test(test_each_datagram_that_can_be_fragmented_has_its_own_identification, "test_each_datagram_that_can_be_fragmented_has_its_own_identification", 506);
+  run_test(test_a_datagram_with_no_identification_left_is_busy, "test_a_datagram_with_no_identification_left_is_busy", 520);
+  run_test(test_a_datagram_waits_for_the_hardware_address, "test_a_datagram_waits_for_the_hardware_address", 545);
+  run_test(test_the_latest_datagram_is_the_one_that_waits, "test_the_latest_datagram_is_the_one_that_waits", 561);
+  run_test(test_a_datagram_with_an_answer_is_not_replaced, "test_a_datagram_with_an_answer_is_not_replaced", 573);
+  run_test(test_a_host_that_does_not_answer_blocks_no_other, "test_a_host_that_does_not_answer_blocks_no_other", 586);
+  run_test(test_one_address_on_two_links_is_two_datagrams, "test_one_address_on_two_links_is_two_datagrams", 605);
+  run_test(test_an_interface_that_goes_down_ends_its_datagram, "test_an_interface_that_goes_down_ends_its_datagram", 620);
+  run_test(test_a_datagram_with_no_answer_is_discarded, "test_a_datagram_with_no_answer_is_discarded", 635);
+  run_test(test_a_far_destination_goes_through_a_gateway, "test_a_far_destination_goes_through_a_gateway", 651);
+  run_test(test_a_destination_with_no_route_is_refused, "test_a_destination_with_no_route_is_refused", 677);
+  run_test(test_a_link_local_datagram_goes_to_no_router, "test_a_link_local_datagram_goes_to_no_router", 698);
+  run_test(test_the_nearest_interface_has_the_datagram, "test_the_nearest_interface_has_the_datagram", 720);
+  run_test(test_a_broadcast_and_a_group_need_no_resolution, "test_a_broadcast_and_a_group_need_no_resolution", 750);
+  run_test(test_a_datagram_to_this_host_stays_in_it, "test_a_datagram_to_this_host_stays_in_it", 774);
+  run_test(test_the_path_to_this_host_has_the_mtu_of_its_interface, "test_the_path_to_this_host_has_the_mtu_of_its_interface", 841);
+  run_test(test_the_source_is_an_address_of_this_host, "test_the_source_is_an_address_of_this_host", 864);
+  run_test(test_an_address_that_is_no_destination_is_refused, "test_an_address_that_is_no_destination_is_refused", 896);
+  run_test(test_a_path_has_its_source_and_its_size, "test_a_path_has_its_source_and_its_size", 909);
+  run_test(test_a_long_datagram_goes_in_fragments, "test_a_long_datagram_goes_in_fragments", 957);
+  run_test(test_a_full_ring_loses_no_fragment, "test_a_full_ring_loses_no_fragment", 972);
+  run_test(test_no_row_is_busy_and_loses_nothing, "test_no_row_is_busy_and_loses_nothing", 1000);
+  run_test(test_a_long_datagram_with_df_is_refused, "test_a_long_datagram_with_df_is_refused", 1019);
+  run_test(test_a_frame_that_the_driver_refuses_goes_again, "test_a_frame_that_the_driver_refuses_goes_again", 1047);
+  run_test(test_a_ring_that_was_cleared_ends_its_frames, "test_a_ring_that_was_cleared_ends_its_frames", 1071);
+  run_test(test_room_that_comes_late_changes_no_order, "test_room_that_comes_late_changes_no_order", 1087);
+  run_test(test_a_full_ring_holds_up_its_interface_alone, "test_a_full_ring_holds_up_its_interface_alone", 1105);
+  run_test(test_a_tagged_interface_sends_the_tag, "test_a_tagged_interface_sends_the_tag", 1127);
+  run_test(test_an_arp_packet_goes_out, "test_an_arp_packet_goes_out", 1160);
+  run_test(test_an_interface_with_no_ring_discards, "test_an_interface_with_no_ring_discards", 1199);
+  run_test(test_a_source_route_goes_to_its_first_gateway, "test_a_source_route_goes_to_its_first_gateway", 1212);
+  run_test(test_an_echo_request_has_its_reply_on_the_link, "test_an_echo_request_has_its_reply_on_the_link", 1339);
+  run_test(test_a_reply_to_a_link_local_address_goes_by_its_own_link, "test_a_reply_to_a_link_local_address_goes_by_its_own_link", 1375);
+  run_test(test_an_echo_reply_has_the_options_of_its_request, "test_an_echo_reply_has_the_options_of_its_request", 1388);
+  run_test(test_a_drop_has_its_icmp_error_on_the_link, "test_a_drop_has_its_icmp_error_on_the_link", 1471);
+  run_test(test_a_probe_has_its_reply_on_the_link, "test_a_probe_has_its_reply_on_the_link", 1507);
+  run_test(test_an_arp_request_has_its_reply_on_the_link, "test_an_arp_request_has_its_reply_on_the_link", 1547);
+  run_test(test_a_redirect_moves_one_destination, "test_a_redirect_moves_one_destination", 1599);
+  run_test(test_a_datagram_too_big_lowers_the_path, "test_a_datagram_too_big_lowers_the_path", 1621);
+  run_test(test_a_datagram_too_big_for_no_connection_changes_nothing, "test_a_datagram_too_big_for_no_connection_changes_nothing", 1658);
+  run_test(test_a_quiet_gateway_gets_a_probe_before_the_datagram, "test_a_quiet_gateway_gets_a_probe_before_the_datagram", 1687);
+  run_test(test_a_dead_gateway_gives_its_place_to_another, "test_a_dead_gateway_gives_its_place_to_another", 1714);
+  run_test(test_a_gateway_that_arp_does_not_find_is_dead, "test_a_gateway_that_arp_does_not_find_is_dead", 1743);
+  run_test(test_a_probe_displaces_no_datagram, "test_a_probe_displaces_no_datagram", 1766);
+  run_test(test_a_gateway_that_cannot_be_asked_holds_up_nothing, "test_a_gateway_that_cannot_be_asked_holds_up_nothing", 1796);
+  run_test(test_a_link_local_source_stays_on_its_link, "test_a_link_local_source_stays_on_its_link", 1840);
+  run_test(test_a_full_table_leaves_the_gateway_of_the_interface, "test_a_full_table_leaves_the_gateway_of_the_interface", 1856);
+  run_test(test_a_message_about_no_path_is_refused, "test_a_message_about_no_path_is_refused", 1869);
+  run_test(test_a_tick_takes_the_frames_of_the_loopback_interface, "test_a_tick_takes_the_frames_of_the_loopback_interface", 1968);
+  run_test(test_a_service_that_answers_itself_does_not_hold_a_tick, "test_a_service_that_answers_itself_does_not_hold_a_tick", 2038);
+  run_test(test_a_tick_resolves_an_address_and_sends_the_datagram, "test_a_tick_resolves_an_address_and_sends_the_datagram", 2067);
+  run_test(test_operands_that_no_datagram_has_are_refused, "test_operands_that_no_datagram_has_are_refused", 2099);
+  run_test(test_a_borrow_with_no_units_is_refused, "test_a_borrow_with_no_units_is_refused", 2137);
 
   return UNITY_END();
 }

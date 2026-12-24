@@ -283,7 +283,8 @@ EMBED_ENUM_BYTE(IdemIpDispatchPcb,
  *                                 Echo message is one of an unknown type.
  * @var DispatchBindArgs::output   the send path of IPv4, with IDEMIP_ENABLE_IP_OUTPUT. With it, each ARP REPLY and each
  *                                 ICMPv4 message goes out by itself, and IDEMIP_DISPATCH_ACT_SEND never has one of
- *                                 them. Null leaves both to the caller
+ *                                 them. It gets each Redirect, each Datagram Too Big and each Echo Reply too, for
+ *                                 its routing table. Null leaves all of it to the caller
  * @var DispatchBindArgs::udp_pcb  the RFC 768 bindings
  * @var DispatchBindArgs::udplite  the RFC 3828 partial-coverage checksum, which reads the Checksum
  *                                 Coverage a protocol 136 datagram carries where RFC 768 carries a

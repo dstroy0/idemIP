@@ -1207,12 +1207,6 @@ void test_the_sweep_takes_every_estimate_that_has_aged_out(void)
     Ip4Route.tick(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
 
-    // Every row is taken now - two networks and the two host routes the estimates were kept on - so
-    // an estimate for a third destination has no row to keep it on until a remove frees one.
-    set_pmtu(work_a, 0x0A00000Au, 1006u, 1000u);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_IP4_ROUTE_IO(work_a)->status,
-                                  "an estimate was kept on a table with no row for it");
-
     // Neither row carries an estimate now, which is the state sec 3 starts a path in: "the PMTU of
     // a path is the (known) MTU of its first hop" until a message lowers it.
     look(work_a, 0x0A000009u, 0u);
@@ -1390,4 +1384,164 @@ void test_remove_can_take_one_gateway(void)
     Ip4Route.remove(work_a);
     look(work_a, 0x08080808u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io->status);
+}
+
+// RFC 1191 sec 6.2: a host "should be able to cache a per-host route for every active destination". The table made
+// those rows, so the first of them gives its place to a new one, and to a row from add. A row from add never goes.
+void test_a_row_that_the_table_made_gives_its_place(void)
+{
+    const Ip4RouteIo *const io = IDEMIP_IP4_ROUTE_IO(work_a);
+    lan_and_default(work_a);
+    const uint32_t made = IDEMIP_IP4_ROUTES - 2u;
+    for (uint32_t i = 0u; i <= made; i++)
+    {
+        set_pmtu(work_a, IP_10_144_2_5 + i, MTU_576, 1000u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    }
+    look(work_a, IP_10_144_2_5, 0u);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, io->pmtu, "the first one gave its place");
+    look(work_a, IP_10_144_2_5 + made, 0u);
+    TEST_ASSERT_EQUAL_UINT16(MTU_576, io->pmtu);
+    set_pmtu(work_a, IP_10_144_2_5 + made + 1u, MTU_576, 1000u);
+    look(work_a, IP_10_144_2_5 + made, 0u);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE((made > 1u) ? MTU_576 : 0u, io->pmtu,
+                                     "the next one is the second, not the newest");
+    redirect(work_a, IP_10_144_2_5, GW_192_168_1_9);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    look(work_a, IP_10_144_2_5, 0u);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_9, io->next_hop);
+    for (uint32_t i = 0u; i < made; i++)
+    {
+        (void)add_net(work_a, NET_10_8 | (i << 16), M16);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    }
+    (void)add_net(work_a, NET_128_12_16, M16);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io->status);
+    set_pmtu(work_a, IP_10_144_2_5, MTU_576, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io->status);
+    look(work_a, LAN_192_168_1_24 + 7u, 0u);
+    TEST_ASSERT_TRUE(io->direct);
+}
+
+static IdemIpStatus gateway(uint8_t netif, uint32_t gw)
+{
+    IDEMIP_IP4_ROUTE_IO(work_a)->gateway_args = (Ip4RouteGatewayArgs){.gw = gw, .netif = netif};
+    Ip4Route.set_gateway(work_a);
+    return IDEMIP_IP4_ROUTE_IO(work_a)->status;
+}
+
+// RFC 1122 sec 3.3.1.6 (3): the gateway of each interface is one of the "list of default gateways, with a preference
+// level". Its level is the last one, so each default route from add comes before it.
+void test_the_gateway_of_an_interface_is_a_default_route(void)
+{
+    const Ip4RouteIo *const io = IDEMIP_IP4_ROUTE_IO(work_a);
+    Ip4Route.clear(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, gateway(0u, 0u));
+    look(work_a, 0x08080808u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, gateway(0u, 0xC0000201u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, gateway(1u, 0xC6336401u));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, gateway(0u, 0xC0000201u), "the same one again");
+    look(work_a, 0x08080808u, 0u);
+    TEST_ASSERT_EQUAL_HEX32(0xC0000201u, io->next_hop);
+    TEST_ASSERT_EQUAL_UINT8(0u, io->netif);
+
+    // The same gateway from add is a row of its own, and remove leaves the one of the interface.
+    path_add(0u, 0u, 0xC0000201u, 0u, 0u, 7u);
+    path_add(0u, 0u, 0xC0000201u, 0u, 0u, 5u);
+    IDEMIP_IP4_ROUTE_IO(work_a)->remove_args = (Ip4RouteRemoveArgs){0};
+    Ip4Route.remove(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    look(work_a, 0x08080808u, 0u);
+    TEST_ASSERT_EQUAL_HEX32(0xC0000201u, io->next_hop);
+    Ip4Route.remove(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no row from add is left");
+    path_add(0u, 0u, 0xC6336402u, 1u, 0u, 5u);
+    look(work_a, 0x08080808u, 0u);
+    TEST_ASSERT_EQUAL_HEX32(0xC6336402u, io->next_hop);
+
+    // A new gateway takes the place, and the path MTU of a path through the one before it goes with it.
+    IDEMIP_IP4_ROUTE_IO(work_a)->pmtu_args =
+        (Ip4RoutePmtuArgs){.dst = 0x08080808u, .mtu = MTU_576, .netif = 0u, .scope = IDEMIP_IP4_ROUTE_SCOPE_ONLY};
+    Ip4Route.set_pmtu(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT8(0u, io->netif);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, gateway(0u, 0xC0000209u));
+    IDEMIP_IP4_ROUTE_IO(work_a)->lookup_args =
+        (Ip4RouteLookupArgs){.dst = 0x08080808u, .netif = 0u, .scope = IDEMIP_IP4_ROUTE_SCOPE_ONLY};
+    Ip4Route.lookup(work_a);
+    TEST_ASSERT_EQUAL_HEX32(0xC0000209u, io->next_hop);
+    TEST_ASSERT_EQUAL_UINT16(0u, io->pmtu);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, gateway(0u, 0u));
+    Ip4Route.lookup(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, io->status, "the interface has no gateway");
+
+    // The gateway of an interface that is down waits for it.
+    IDEMIP_IP4_ROUTE_IO(work_a)->link_args = (Ip4RouteLinkArgs){.netif = 0u};
+    Ip4Route.set_link(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, gateway(0u, 0xC0000201u));
+    Ip4Route.lookup(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io->status);
+    IDEMIP_IP4_ROUTE_IO(work_a)->link_args.up = EMBED_TRUE;
+    Ip4Route.set_link(work_a);
+    Ip4Route.lookup(work_a);
+    TEST_ASSERT_EQUAL_HEX32(0xC0000201u, io->next_hop);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, gateway(IDEMIP_NETIF_COUNT, 0xC0000201u));
+    Ip4Route.set_gateway(NULL);
+    Ip4Route.clear(work_a);
+    for (uint32_t i = 0u; i < IDEMIP_IP4_ROUTES; i++)
+    {
+        (void)add_net(work_a, NET_10_8 | (i << 16), M16);
+    }
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, gateway(0u, 0xC0000201u), "a row from add has each place");
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0u, .bytes = IDEMIP_IP4_ROUTE_BORROW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, gateway(0u, 0xC0000201u));
+}
+
+// RFC 1122 sec 3.3.4.2: ROUTE takes the source address too, so of two equal rows the one on its interface is taken. A
+// longer prefix and a better metric come first still.
+void test_an_interface_has_a_part_in_the_choice(void)
+{
+    Ip4RouteIo *const io = IDEMIP_IP4_ROUTE_IO(work_a);
+    Ip4Route.clear(work_a);
+    path_add(0u, 0u, 0xC0000201u, 0u, 0u, 3u);
+    path_add(0u, 0u, 0xC6336401u, 1u, 0u, 3u);
+    path_add(0xCB007100u, 0xFFFFFF00u, 0xC0000202u, 0u, 0u, 3u);
+    static const struct
+    {
+        uint32_t dst;
+        uint32_t next_hop;
+        IdemIpIp4RouteScope scope;
+        uint8_t netif;
+    } cases[] = {
+        {0x08080808u, 0xC0000201u, IDEMIP_IP4_ROUTE_SCOPE_ANY, 1u},
+        {0x08080808u, 0xC0000201u, IDEMIP_IP4_ROUTE_SCOPE_PREFER, 0u},
+        {0x08080808u, 0xC6336401u, IDEMIP_IP4_ROUTE_SCOPE_PREFER, 1u},
+        {0xCB007105u, 0xC0000202u, IDEMIP_IP4_ROUTE_SCOPE_PREFER, 1u},
+        {0xCB007105u, 0xC6336401u, IDEMIP_IP4_ROUTE_SCOPE_ONLY, 1u},
+    };
+    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    {
+        io->lookup_args = (Ip4RouteLookupArgs){.dst = cases[i].dst, .netif = cases[i].netif, .scope = cases[i].scope};
+        Ip4Route.lookup(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        TEST_ASSERT_EQUAL_HEX32(cases[i].next_hop, io->next_hop);
+    }
+    path_add(0u, 0u, 0xC0000201u, 0u, 0u, 2u);
+    io->lookup_args = (Ip4RouteLookupArgs){.dst = 0x08080808u, .netif = 1u, .scope = IDEMIP_IP4_ROUTE_SCOPE_PREFER};
+    Ip4Route.lookup(work_a);
+    TEST_ASSERT_EQUAL_HEX32(0xC0000201u, io->next_hop);
+
+    // sec 3.2.2.2: the Redirect came on one interface, so it is about a first hop there. This table has no connected
+    // network, and the caller found the new gateway on one.
+    io->redirect_args = (Ip4RouteRedirectArgs){.dst = 0x08080808u, .gw = 0xC6336402u, .src = 0xC6336401u, .netif = 1u};
+    Ip4Route.redirect(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+    io->redirect_args.on_link = EMBED_TRUE;
+    Ip4Route.redirect(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT8(1u, io->netif);
+    look(work_a, 0x08080808u, 0u);
+    TEST_ASSERT_EQUAL_HEX32(0xC6336402u, io->next_hop);
 }

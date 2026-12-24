@@ -2047,6 +2047,35 @@ static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
     return D_DEST_FORWARD;
 }
 
+#if IDEMIP_ENABLE_IP_OUTPUT
+// A Redirect, a Datagram Too Big and an Echo Reply say something of a path, and the send path has the paths. A Datagram
+// Too Big that quotes a TCP segment counts where the connection found that segment in flight (RFC 5927 sec 4.1).
+static void d_path4(uint8_t *work, const uint8_t *ip4)
+{
+    const DispatchCtx *const ctx = D_CTX(work);
+    const DispatchIo *const io = D_IO(work);
+    const IcmpInIo *const ic = IDEMIP_ICMP_IN_IO(ctx->icmp_in);
+    embed_bool about =
+        (embed_bool)(ic->type == (uint8_t)IDEMIP_ICMP_REDIRECT || ic->type == (uint8_t)IDEMIP_ICMP_ECHO_REPLY);
+    if (ic->type == (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE && ic->code == (uint8_t)IDEMIP_ICMP_DU_FRAG_NEEDED)
+    {
+        about = EMBED_TRUE;
+#if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_ICMP
+        about = (embed_bool)(ic->proto != (uint8_t)IDEMIP_IP4_PROTO_TCP || io->tcp_icmp == IDEMIP_TCP_ICMP_TOO_BIG);
+#endif
+    }
+    if (ctx->output == NULL || !about)
+    {
+        return;
+    }
+    OutputIo *const send = IDEMIP_OUTPUT_IO(ctx->output);
+    send->now_ms = io->input_args.now_ms;
+    send->icmp4_args = (OutputIcmp4Args){
+        .msg = ip4 + idemip_ip4_hdr_len(ip4), .len = io->payload_len, .src = idemip_ip4_src(ip4), .netif = io->netif};
+    Output.icmp4(ctx->output);
+}
+#endif
+
 // RFC 792, over the caller's transmit buffer.
 static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
 {
@@ -2202,6 +2231,9 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
                                      .code = ic->code};
         d_tcp_icmp(work, &quote);
     }
+#endif
+#if IDEMIP_ENABLE_IP_OUTPUT
+    d_path4(work, ip4);
 #endif
     io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
 }

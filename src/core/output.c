@@ -30,6 +30,7 @@
 #include "src/netif/dma.h"
 #include "src/netif/loopif.h"
 #include "src/netif/netif.h"
+#include "src/pmtu/pmtu4.h"
 
 #include "src/arp/arp_defines.h"
 #include "src/ethernet/ethernet_defines.h"
@@ -45,6 +46,9 @@ typedef struct
     uint32_t ready;
 #if !IDEMIP_ENABLE_IP4_IDENT
     uint16_t ident;
+#endif
+#if IDEMIP_ENABLE_IP4_DEAD_GATEWAY
+    uint16_t probes; // the Sequence Number of the next probe
 #endif
 } OutputCtx;
 
@@ -139,9 +143,12 @@ typedef struct
 {
     uint32_t src;
     uint32_t next_hop;
+    uint32_t probe; // the gateway that RFC 1122 sec 3.3.1.4 has a probe for, or 0
     uint16_t mtu;
+    uint8_t probe_netif;
     uint8_t netif;
     OutCast cast;
+    embed_bool routed; // a row of the table has it
 } OutPath;
 
 static embed_bool out_ready(uint8_t *work)
@@ -256,8 +263,7 @@ static void out_scan(uint8_t *work, const OutputPath4Args *ask, uint8_t home, Ou
             continue;
         }
         // RFC 3927 sec 2.6.2 has a host with a link-local address alone ask the link for each destination.
-        if ((nf->gw != 0u || out_link_local((ask->src != 0u) ? ask->src : nf->addr)) &&
-            (scan->gated == IDEMIP_OUTPUT_NETIF_ANY || at_home))
+        if ((nf->gw != 0u || out_link_local(nf->addr)) && (scan->gated == IDEMIP_OUTPUT_NETIF_ANY || at_home))
         {
             scan->gated = i;
         }
@@ -274,23 +280,55 @@ static void out_scan(uint8_t *work, const OutputPath4Args *ask, uint8_t home, Ou
     }
 }
 
-// RFC 1122 sec 3.3.1.2: a row of the table is before the default gateway of an interface. The table gives the path MTU
-// of RFC 1191 with it.
-static void out_gateway(uint8_t *work, const OutputPath4Args *ask, const OutScan *scan, OutPath *path)
+// The routing table, with the state of each interface and its default gateway in it. The gateway is a row behind each
+// other one, so a Redirect, a path MTU and the detection of a dead gateway hold for it too.
+static Ip4RouteIo *out_table(uint8_t *work)
+{
+    uint8_t *const table = OUT_CTX(work)->units.ip4_route;
+    Ip4RouteIo *const route = IDEMIP_IP4_ROUTE_IO(table);
+    route->now_ms = OUT_IO(work)->now_ms;
+    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
+    {
+        const NetifIo *const nf = out_netif(work, i);
+        const embed_bool up = out_usable(nf);
+        route->link_args = (Ip4RouteLinkArgs){.netif = i, .up = up};
+        Ip4Route.set_link(table);
+        if (up)
+        {
+            route->gateway_args = (Ip4RouteGatewayArgs){.gw = (nf->addr != 0u) ? nf->gw : 0u, .netif = i};
+            Ip4Route.set_gateway(table);
+        }
+    }
+    return route;
+}
+
+// RFC 1122 sec 3.3.1.2: the gateway of a destination, with the path MTU of RFC 1191. sec 3.3.4.2 has the source address
+// in the choice, which home is the interface of.
+static void out_gateway(uint8_t *work, const OutputPath4Args *ask, uint8_t home, const OutScan *scan, OutPath *path)
 {
     uint8_t *const table = OUT_CTX(work)->units.ip4_route;
     if (table != NULL)
     {
-        Ip4RouteIo *const route = IDEMIP_IP4_ROUTE_IO(table);
-        route->now_ms = OUT_IO(work)->now_ms;
-        route->lookup_args = (Ip4RouteLookupArgs){.dst = ask->dst, .tos = ask->tos};
+        Ip4RouteIo *const route = out_table(work);
+        route->lookup_args = (Ip4RouteLookupArgs){.dst = ask->dst, .tos = ask->tos, .netif = home};
+        if (home != IDEMIP_OUTPUT_NETIF_ANY)
+        {
+            route->lookup_args.scope = IDEMIP_IP4_ROUTE_SCOPE_PREFER;
+        }
+        if (ask->netif != IDEMIP_OUTPUT_NETIF_ANY)
+        {
+            route->lookup_args.netif = ask->netif;
+            route->lookup_args.scope = IDEMIP_IP4_ROUTE_SCOPE_ONLY;
+        }
         Ip4Route.lookup(table);
-        if (route->status == IDEMIP_OK && (ask->netif == IDEMIP_OUTPUT_NETIF_ANY || ask->netif == route->netif) &&
-            out_usable(out_netif(work, route->netif)))
+        if (route->status == IDEMIP_OK && route->netif < IDEMIP_NETIF_COUNT)
         {
             path->netif = route->netif;
             path->next_hop = route->next_hop;
             path->mtu = route->pmtu;
+            path->probe = route->probe;
+            path->probe_netif = route->probe_netif;
+            path->routed = EMBED_TRUE;
             return;
         }
     }
@@ -316,13 +354,13 @@ static void out_link_path(uint8_t *work, const OutputPath4Args *ask, uint8_t hom
         return;
     }
     // RFC 3927 sec 2.6.2: "The host MUST NOT send a packet with an IPv4 Link-Local destination address to any router
-    // for forwarding."
-    if (out_link_local(ask->dst))
+    // for forwarding." A link-local source is one of one link, so its datagram stays there too.
+    if (out_link_local(ask->dst) || out_link_local(ask->src))
     {
         path->netif = scan.first;
         return;
     }
-    out_gateway(work, ask, &scan, path);
+    out_gateway(work, ask, home, &scan, path);
 }
 
 // The path of one destination. unnumbered is a datagram that can go to a group before the interface has an address.
@@ -400,6 +438,7 @@ static IdemIpOutputError out_path(uint8_t *work, const OutputPath4Args *ask, emb
     if (out_link_local(path->src))
     {
         path->next_hop = ask->dst;
+        path->probe = 0u;
     }
     // A buffer of the ring has the header of the link too, and the tag of IEEE 802.1Q takes four octets of it.
     // Explicit cast narrows the room of a buffer, which IDEMIP_DMA_FRAME_MAX bounds under 65536
@@ -418,6 +457,21 @@ static void out_report_path(OutputIo *io, const OutPath *path)
     io->next_hop = path->next_hop;
     io->mtu = path->mtu;
     io->netif = path->netif;
+}
+
+// The advice of another layer on a gateway, RFC 1122 sec 3.3.1.4. BUSY where no row goes through that address.
+static IdemIpStatus out_advise(uint8_t *work, uint32_t gw, uint8_t netif, IdemIpIp4Advice advice)
+{
+    uint8_t *const table = OUT_CTX(work)->units.ip4_route;
+    if (table == NULL)
+    {
+        return IDEMIP_ERR;
+    }
+    Ip4RouteIo *const route = IDEMIP_IP4_ROUTE_IO(table);
+    route->now_ms = OUT_IO(work)->now_ms;
+    route->advise_args = (Ip4RouteAdviseArgs){.gw = gw, .netif = netif, .advice = advice};
+    Ip4Route.advise(table);
+    return route->status;
 }
 
 // --- the frames of one interface ---------------------------------------------
@@ -586,6 +640,8 @@ static embed_bool out_resolve(uint8_t *work, uint8_t index)
     {
         return EMBED_FALSE;
     }
+    // RFC 1122 sec 3.3.1.4: "Failure to ARP or to re-validate ARP mappings may be used as negative advice".
+    (void)out_advise(work, row->f.next_hop, row->f.netif, IDEMIP_IP4_ADVICE_BAD);
     out_discard(work, index);
     return EMBED_TRUE;
 }
@@ -754,9 +810,8 @@ static IdemIpStatus out_identify(uint8_t *work, embed_bool atomic, uint16_t *ide
 #endif
 }
 
-static void out_build(uint8_t *work, uint8_t *dgram, const OutPath *path, uint16_t ident)
+static void out_build(uint8_t *work, uint8_t *dgram, const OutPath *path, const OutputSend4Args *args, uint16_t ident)
 {
-    const OutputSend4Args *const args = &OUT_IO(work)->send4_args;
     const size_t hdr_len = (size_t)IDEMIP_IPV4_HDR_LEN + args->options_len;
     // RFC 1112 sec 6.1 has the default for a group at 1, "so that an explicit choice is required to multicast beyond a
     // single network".
@@ -829,7 +884,7 @@ static void out_refuse(uint8_t *work, IdemIpOutputError error, IdemIpStatsCounte
 }
 
 // The datagram into its row, and the hardware address where no resolution is due.
-static void out_place(uint8_t *work, uint8_t index, const OutPath *path, uint16_t ident)
+static void out_place(uint8_t *work, uint8_t index, const OutPath *path, const OutputSend4Args *args, uint16_t ident)
 {
     OutputCtx *const ctx = OUT_CTX(work);
     OutRow *const row = OUT_ROW_AT(work, index);
@@ -838,7 +893,7 @@ static void out_place(uint8_t *work, uint8_t index, const OutPath *path, uint16_
     {
         out_discard(work, index);
     }
-    out_build(work, dgram, path, ident);
+    out_build(work, dgram, path, args, ident);
     row->f.next_hop = path->next_hop;
     row->f.since_ms = OUT_IO(work)->now_ms;
     row->f.order = ctx->next_order++;
@@ -859,6 +914,61 @@ static void out_place(uint8_t *work, uint8_t index, const OutPath *path, uint16_
         (Ip4FragBeginArgs){.dgram = dgram, .len = idemip_ip4_total_len(dgram), .mtu = path->mtu};
     Ip4Frag.begin(frag);
 }
+
+#if IDEMIP_ENABLE_IP4_DEAD_GATEWAY
+
+// The Identifier of each probe. RFC 792 has a host use it to match a reply, and the source address does that here.
+#define OUT_PROBE_ID 0x4757u
+
+static uint8_t out_free_row(uint8_t *work)
+{
+    uint8_t unused = OUT_ROW_NONE;
+    for (uint8_t i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        unused = (OUT_ROW_AT(work, i)->f.state == OUT_STATE_FREE) ? i : unused;
+    }
+    return unused;
+}
+
+// RFC 1122 sec 3.3.1.4: "the IP layer would send a ping to the gateway, followed immediately by the datagram." A probe
+// takes no row from a datagram, so with none free a later datagram asks for it again. A gateway with no hardware
+// address gets an ARP REQUEST in place of the Echo Request, and no answer to that counts as well.
+static void out_probe(uint8_t *work, uint32_t gw, uint8_t netif)
+{
+    OutputCtx *const ctx = OUT_CTX(work);
+    const uint8_t index = out_free_row(work);
+    const NetifIo *const nf = out_netif(work, netif);
+    if (index == OUT_ROW_NONE || nf->status != IDEMIP_OK || nf->addr == 0u)
+    {
+        return;
+    }
+    (void)out_advise(work, gw, netif, IDEMIP_IP4_ADVICE_PROBED);
+    ArpTableIo *const arp = IDEMIP_ARP_IO(ctx->units.arp);
+    arp->now_ms = OUT_IO(work)->now_ms;
+    arp->resolve_args = (ArpResolveArgs){.ip = gw, .netif = netif};
+    ArpTable.resolve(ctx->units.arp);
+    if (arp->status != IDEMIP_OK)
+    {
+        return;
+    }
+    uint8_t message[IDEMIP_ICMP_ECHO_HDR_LEN];
+    idemip_icmp_build_echo(message, (uint8_t)IDEMIP_ICMP_ECHO, (uint16_t)OUT_PROBE_ID, ctx->probes++, sizeof message);
+    const OutPath path = {.src = nf->addr, .next_hop = gw, .mtu = nf->mtu, .netif = netif, .cast = OUT_CAST_UNICAST};
+    const OutputSend4Args echo = {
+        .payload = message, .payload_len = sizeof message, .dst = gw, .proto = IDEMIP_IP4_PROTO_ICMP, .df = EMBED_TRUE};
+    out_count(work, IDEMIP_STAT_IP4_OUT_REQUESTS, 1u);
+    if (ctx->units.stats != NULL)
+    {
+        out_count(work, IDEMIP_STAT_ICMP4_OUT_MSGS, 1u);
+        IDEMIP_STATS_IO(ctx->units.stats)->icmp_args = (StatsIcmpArgs){
+            .value = 1u, .ip_version = IDEMIP_IP4_VERSION, .type = (uint8_t)IDEMIP_ICMP_ECHO, .out = EMBED_TRUE};
+        Stats.icmp_bump(ctx->units.stats);
+    }
+    out_place(work, index, &path, &echo, 0u);
+    out_run(work);
+}
+
+#endif // IDEMIP_ENABLE_IP4_DEAD_GATEWAY
 
 // --- the entries -------------------------------------------------------------
 
@@ -1024,6 +1134,12 @@ void idemip_output_send4(uint8_t *work)
         out_refuse(work, IDEMIP_OUTPUT_ERR_TOO_BIG, IDEMIP_STAT_IP4_OUT_FRAG_FAILS);
         return;
     }
+#if IDEMIP_ENABLE_IP4_DEAD_GATEWAY
+    if (path.probe != 0u)
+    {
+        out_probe(work, path.probe, path.probe_netif);
+    }
+#endif
     const uint8_t index = out_row(work, &path);
     uint16_t ident = 0u;
     if (index == OUT_ROW_NONE || out_identify(work, args->df, &ident) != IDEMIP_OK)
@@ -1036,7 +1152,7 @@ void idemip_output_send4(uint8_t *work)
     {
         out_count(work, IDEMIP_STAT_IP4_OUT_FRAG_REQDS, 1u);
     }
-    out_place(work, index, &path, ident);
+    out_place(work, index, &path, args, ident);
     out_run(work);
     io->status = IDEMIP_OK;
 }
@@ -1078,6 +1194,94 @@ void idemip_output_arp(uint8_t *work)
     io->netif = args->netif;
 }
 
+// RFC 1122 sec 3.2.2.2 and sec 3.3.1.2 (c). The gateway is not this host, which has no other one to send it to.
+static IdemIpStatus out_redirect(uint8_t *work, const uint8_t *quote)
+{
+    const OutputIcmp4Args *const args = &OUT_IO(work)->icmp4_args;
+    const uint32_t gw = idemip_icmp_gateway(args->msg);
+    if (out_owner(work, gw) != IDEMIP_OUTPUT_NETIF_ANY)
+    {
+        return IDEMIP_ERR;
+    }
+    Ip4RouteIo *const route = out_table(work);
+    route->redirect_args = (Ip4RouteRedirectArgs){
+        .dst = idemip_ip4_dst(quote), .gw = gw, .src = args->src, .netif = args->netif, .on_link = EMBED_TRUE};
+    Ip4Route.redirect(OUT_CTX(work)->units.ip4_route);
+    return route->status;
+}
+
+// RFC 1191 sec 6.2: the new estimate goes on the row of its path, which the source address of the quoted datagram is a
+// part of. A destination on a connected network has no router before it, so no message about its path is true.
+static IdemIpStatus out_too_big(uint8_t *work, const uint8_t *quote)
+{
+    const OutputBindArgs *const units = &OUT_CTX(work)->units;
+    const OutputIcmp4Args *const args = &OUT_IO(work)->icmp4_args;
+    const OutputPath4Args ask = {.dst = idemip_ip4_dst(quote),
+                                 .src = idemip_ip4_src(quote),
+                                 .tos = idemip_ip4_tos(quote),
+                                 .netif = (uint8_t)IDEMIP_OUTPUT_NETIF_ANY};
+    OutPath path;
+    if (units->pmtu4 == NULL || out_path(work, &ask, EMBED_FALSE, &path) != IDEMIP_OUTPUT_ERR_NONE || !path.routed)
+    {
+        return IDEMIP_ERR;
+    }
+    Pmtu4Io *const pmtu = IDEMIP_PMTU4_IO(units->pmtu4);
+    pmtu->too_big_args =
+        (Pmtu4TooBigArgs){.msg = args->msg, .len = args->len, .held = path.mtu, .first_hop_mtu = path.mtu};
+    Pmtu4.too_big(units->pmtu4);
+    if (pmtu->status != IDEMIP_OK || !pmtu->decreased)
+    {
+        return pmtu->status;
+    }
+    Ip4RouteIo *const route = IDEMIP_IP4_ROUTE_IO(units->ip4_route);
+    route->pmtu_args = (Ip4RoutePmtuArgs){
+        .dst = ask.dst, .mtu = pmtu->mtu, .netif = out_owner(work, ask.src), .scope = IDEMIP_IP4_ROUTE_SCOPE_PREFER};
+    Ip4Route.set_pmtu(units->ip4_route);
+    return route->status;
+}
+
+// An error is about a path of this host where it quotes a datagram that this host sent.
+static IdemIpStatus out_path_error(uint8_t *work)
+{
+    const OutputIcmp4Args *const args = &OUT_IO(work)->icmp4_args;
+    const uint8_t type = idemip_icmp_type(args->msg);
+    const embed_bool too_big = (embed_bool)(type == (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE &&
+                                            idemip_icmp_code(args->msg) == (uint8_t)IDEMIP_ICMP_DU_FRAG_NEEDED);
+    if ((!too_big && type != (uint8_t)IDEMIP_ICMP_REDIRECT) || args->len < IDEMIP_PMTU4_MSG_MIN)
+    {
+        return IDEMIP_ERR;
+    }
+    const uint8_t *const quote = idemip_icmp_quote(args->msg);
+    if (out_owner(work, idemip_ip4_src(quote)) == IDEMIP_OUTPUT_NETIF_ANY)
+    {
+        return IDEMIP_ERR;
+    }
+    return too_big ? out_too_big(work, quote) : out_redirect(work, quote);
+}
+
+void idemip_output_icmp4(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    OutputIo *const io = OUT_IO(work);
+    const OutputIcmp4Args *const args = &io->icmp4_args;
+    out_reset(io);
+    // bind has the table and the interfaces together, so a table is enough of a test.
+    if (!out_ready(work) || OUT_CTX(work)->units.ip4_route == NULL || args->msg == NULL ||
+        args->len < IDEMIP_ICMP_ECHO_HDR_LEN)
+    {
+        return;
+    }
+    // RFC 1122 sec 3.3.1.4: "A successful ping guarantees that the addressed interface and its associated machine are
+    // up".
+    io->status = (idemip_icmp_type(args->msg) == (uint8_t)IDEMIP_ICMP_ECHO_REPLY)
+                     ? out_advise(work, args->src, args->netif, IDEMIP_IP4_ADVICE_GOOD)
+                     : out_path_error(work);
+    io->error = (io->status == IDEMIP_ERR) ? IDEMIP_OUTPUT_ERR_ARGS : IDEMIP_OUTPUT_ERR_NONE;
+}
+
 void idemip_output_tick(uint8_t *work)
 {
     if (!work)
@@ -1089,6 +1293,13 @@ void idemip_output_tick(uint8_t *work)
     if (!out_ready(work) || OUT_CTX(work)->units.netif == NULL)
     {
         return;
+    }
+    // RFC 1191 sec 6.3 has the estimates end after a time, and a "timer-driven procedure" that looks for them.
+    uint8_t *const table = OUT_CTX(work)->units.ip4_route;
+    if (table != NULL)
+    {
+        IDEMIP_IP4_ROUTE_IO(table)->now_ms = io->now_ms;
+        Ip4Route.tick(table);
     }
     io->error = IDEMIP_OUTPUT_ERR_NONE;
     io->status = out_turn(work) ? IDEMIP_OK : IDEMIP_BUSY;

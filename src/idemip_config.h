@@ -1564,9 +1564,9 @@ EMBED_STATIC_ASSERT(IDEMIP_IRDP_HOST_ROUTERS >= 1u && IDEMIP_IRDP_HOST_ROUTERS <
 /**
  * @brief The dead gateway detection of RFC 1122 sec 3.3.1.4 in the routing table: 1 on, 0 off.
  *
- * The IP layer MUST detect the failure of a gateway and take another one (sec 3.3.1.5). The caller gives its advice to
- * @c Ip4Route.advise and sends the probe that @c Ip4RouteIo::probe asks for. With 0, @c Ip4Route.advise reports ERR and
- * each gateway stays in use.
+ * The IP layer MUST detect the failure of a gateway and take another one (sec 3.3.1.5). With IDEMIP_ENABLE_IP_OUTPUT,
+ * the send path gives the advice to @c Ip4Route.advise and sends each probe. Without it, the caller does, by
+ * @c Ip4RouteIo::probe. With 0, @c Ip4Route.advise reports ERR and each gateway stays in use.
  */
 #ifndef IDEMIP_ENABLE_IP4_DEAD_GATEWAY
 #define IDEMIP_ENABLE_IP4_DEAD_GATEWAY 1
@@ -2616,7 +2616,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 // The head region: the ip4_route.h operand block, then the private context. An assert in ip4_route.c compares
 // their sizes with this one.
 #ifndef IDEMIP_IP4_ROUTE_CTX_BYTES
-#define IDEMIP_IP4_ROUTE_CTX_BYTES 128u
+#define IDEMIP_IP4_ROUTE_CTX_BYTES 144u
 #endif
 #define IDEMIP_IP4_ROUTE_BORROW (IDEMIP_IP4_ROUTE_CTX_BYTES + (IDEMIP_IP4_ROUTES << IDEMIP_IP4_ROUTE_ENTRY_SHIFT))
 
@@ -3435,7 +3435,7 @@ EMBED_STATIC_ASSERT(
 #define IDEMIP_OUTPUT_ROW_ENTRY_SHIFT 5u
 #endif
 #ifndef IDEMIP_OUTPUT_CTX_BYTES
-#define IDEMIP_OUTPUT_CTX_BYTES 384u
+#define IDEMIP_OUTPUT_CTX_BYTES 432u
 #endif
 #define IDEMIP_OUTPUT_BORROW                                                                                           \
     ((IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT)                                                                   \

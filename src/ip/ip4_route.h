@@ -19,6 +19,9 @@
  * Which row a destination selects is RFC 1812 sec 5.2.4.3's pruning rules, in the order that section
  * prints them: (1) Basic Match, (2) Longest Match, (3) Weak TOS, (4) Best Metric, the lowest row
  * breaking a remaining tie.
+ *
+ * The rows are a cache as well. Where each one is in use, a row that the table made for a Redirect or a path MTU gives
+ * its place to a new one. A row from add stays until remove.
  */
 
 #ifndef IDEMIP_IP4_ROUTE_H
@@ -100,15 +103,28 @@ typedef struct
 } Ip4RouteRemoveArgs;
 
 /**
+ * @brief The part that an interface has in the choice of a row, RFC 1122 sec 3.3.4.2.
+ *
+ * That section has ROUTE take the source address of a datagram as well, and a source address is one of an interface.
+ */
+EMBED_ENUM_BYTE(IdemIpIp4RouteScope,
+                IDEMIP_IP4_ROUTE_SCOPE_ANY = 0, ///< no part
+                IDEMIP_IP4_ROUTE_SCOPE_PREFER,  ///< a row of the interface is before another one with the same metric
+                IDEMIP_IP4_ROUTE_SCOPE_ONLY,    ///< the rows of the interface are the only ones
+);
+
+/**
  * @brief What lookup takes.
  *
  * RFC 1122 sec 3.3.1.3: "Field (3), the TOS, SHOULD be included", so the type of service is part of
- * the key rather than of the answer.
+ * the key rather than of the answer. @c scope says what @c netif does.
  */
 typedef struct
 {
     uint32_t dst;
     uint8_t tos;
+    uint8_t netif;
+    IdemIpIp4RouteScope scope;
 } Ip4RouteLookupArgs;
 
 /**
@@ -121,12 +137,18 @@ typedef struct
  * @var Ip4RouteRedirectArgs::dst the Destination Address of the datagram that the message quotes
  * @var Ip4RouteRedirectArgs::gw  the Gateway Internet Address of the message
  * @var Ip4RouteRedirectArgs::src the Source Address of the message, which must be the first hop of @c dst (sec 3.2.2.2)
+ * @var Ip4RouteRedirectArgs::netif the interface that the message came on, with @c on_link
+ * @var Ip4RouteRedirectArgs::on_link the caller found @c gw on the connected network of @c netif, as IcmpIn.recv does,
+ * and the first hop of @c dst must be on @c netif too. With false, a row of the table must have @c gw on a connected
+ * network
  */
 typedef struct
 {
     uint32_t dst;
     uint32_t gw;
     uint32_t src;
+    uint8_t netif;
+    embed_bool on_link;
 } Ip4RouteRedirectArgs;
 
 /** @brief The advice on a gateway, RFC 1122 sec 3.3.1.4. A caller with a neutral one makes no call. */
@@ -197,7 +219,21 @@ typedef struct
 {
     uint32_t dst;
     uint16_t mtu;
+    uint8_t netif;
+    IdemIpIp4RouteScope scope;
 } Ip4RoutePmtuArgs;
+
+/**
+ * @brief What set_gateway takes.
+ *
+ * @var Ip4RouteGatewayArgs::gw    the default gateway of the interface, host order, or 0 where it has none
+ * @var Ip4RouteGatewayArgs::netif the interface, below IDEMIP_NETIF_COUNT
+ */
+typedef struct
+{
+    uint32_t gw;
+    uint8_t netif;
+} Ip4RouteGatewayArgs;
 
 /**
  * @brief The operands and results of a call, in the caller's borrow.
@@ -213,6 +249,7 @@ typedef struct
  * @var Ip4RouteIo::reverse_path_args the source address and the interface reverse_path compares
  * @var Ip4RouteIo::advise_args   the advice on a gateway
  * @var Ip4RouteIo::link_args     the interface that failed or came back
+ * @var Ip4RouteIo::gateway_args  the default gateway of an interface
  * @var Ip4RouteIo::now_ms        the millisecond clock the caller read before the call. Every stamp
  *                                this unit writes and every age it compares comes from it.
  * @var Ip4RouteIo::status        what the call reports: OK, BUSY, or ERR
@@ -243,6 +280,7 @@ typedef struct
     Ip4RouteReversePathArgs reverse_path_args;
     Ip4RouteAdviseArgs advise_args;
     Ip4RouteLinkArgs link_args;
+    Ip4RouteGatewayArgs gateway_args;
 
     uint32_t now_ms;
 
@@ -324,6 +362,11 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_ROUTES < IDEMIP_IP4_ROUTE_INDEX_NONE,
  * the interface down, a lookup takes none of its rows. A row from add waits for the interface, and one that the table
  * made for a Redirect or a path MTU goes. Each interface is up at first. ERR for an interface at IDEMIP_NETIF_COUNT or
  * above.
+ * @var Ip4RouteNs::set_gateway say which default gateway an interface has. The table has a default route through it
+ * that is behind each row from add, so RFC 1122 sec 3.3.1.4 and sec 3.3.1.5 hold for it as well. A new gateway takes
+ * the place of the one before it, and the rows that the table made on that interface go. remove does not drop this row.
+ * The same gateway again changes nothing. BUSY when a row from add is in each place. ERR for an interface at
+ * IDEMIP_NETIF_COUNT or above.
  * @var Ip4RouteNs::advise    take the advice on one gateway, RFC 1122 sec 3.3.1.4. A lookup takes no row through a dead
  *                            gateway while another row has the destination (sec 3.3.1.5). BUSY when no row goes through
  *                            that gateway. ERR for a value that is not an advice, and in a build with
@@ -341,6 +384,7 @@ typedef struct
     void (*const reverse_path)(uint8_t *work);
     void (*const advise)(uint8_t *work);
     void (*const set_link)(uint8_t *work);
+    void (*const set_gateway)(uint8_t *work);
 } Ip4RouteNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -356,6 +400,7 @@ void idemip_ip4_route_tick(uint8_t *work);
 void idemip_ip4_route_reverse_path(uint8_t *work);
 void idemip_ip4_route_advise(uint8_t *work);
 void idemip_ip4_route_set_link(uint8_t *work);
+void idemip_ip4_route_set_gateway(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -376,7 +421,8 @@ EMBED_TABLE_STORAGE Ip4RouteNs Ip4Route EMBED_UNUSED = {.clear = idemip_ip4_rout
                                                         .tick = idemip_ip4_route_tick,
                                                         .reverse_path = idemip_ip4_route_reverse_path,
                                                         .advise = idemip_ip4_route_advise,
-                                                        .set_link = idemip_ip4_route_set_link};
+                                                        .set_link = idemip_ip4_route_set_link,
+                                                        .set_gateway = idemip_ip4_route_set_gateway};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_IPV4

@@ -22,6 +22,7 @@
 #include "src/netif/dma.h"
 #include "src/netif/loopif.h"
 #include "src/netif/netif.h"
+#include "src/pmtu/pmtu4.h"
 #include "src/raw/raw_pcb.h"
 
 #include "src/arp/arp_defines.h"
@@ -67,6 +68,8 @@ static uint8_t *raw_mem;
 #define PROBE_BYTES ((size_t)(IDEMIP_ICMP_PROBE_BORROW))
 static uint8_t *probe_mem;
 #endif
+#define PMTU4_BYTES ((size_t)(IDEMIP_PMTU4_BORROW))
+static uint8_t *pmtu4_mem;
 #define PHY_BYTES ((size_t)(IDEMIP_PHY_BORROW))
 static uint8_t *phy_mem;
 
@@ -301,7 +304,8 @@ static void bind_units(void)
                                        .vlan = vlan_mem,
                                        .arp = arp_mem,
                                        .ip4_addr = ip4_addr_mem,
-                                       .ip4_route = route_mem};
+                                       .ip4_route = route_mem,
+                                       .pmtu4 = pmtu4_mem};
 #if IDEMIP_ENABLE_IP4_IDENT
     io()->bind_args.ip4_ident = ident_mem;
 #endif
@@ -320,6 +324,8 @@ void setUp(void)
     idemip_test_borrow(&dma_mem[0], DMA_BYTES, idemip_owner_dma);
     idemip_test_borrow(&dma_mem[1], DMA_BYTES, idemip_owner_dma);
     idemip_test_borrow(&phy_mem, PHY_BYTES, idemip_owner_phy);
+    idemip_test_borrow(&pmtu4_mem, PMTU4_BYTES, idemip_owner_pmtu4);
+    Pmtu4.clear(pmtu4_mem);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = CANARY, .bytes = WORK_BYTES);
     g_logged = 0u;
     g_rx_len = 0u;
@@ -1554,6 +1560,359 @@ void test_an_arp_request_has_its_reply_on_the_link(void)
     receive(60u, NOW);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, di->status);
     TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+}
+
+// --- the messages about a path -----------------------------------------------
+
+#define GW1 0xC63364FEu
+#define TR IDEMIP_IP4_GATEWAY_REROUTE_MS
+#define TRY IDEMIP_IP4_GATEWAY_PROBE_MS
+
+// An ICMP message from @p from that quotes a datagram of @p src to @p dst. word is the second one of the message.
+static void about(uint32_t from, uint16_t type_code, uint32_t word, uint32_t src, uint32_t dst, uint8_t proto)
+{
+    uint8_t message[IDEMIP_ICMP_OFF_QUOTE + 28u] = {0u};
+    const IdemIpIp4Fields quoted = {.total_len = 1400u, .ttl = 9u, .proto = proto, .src = src, .dst = dst};
+    idemip_wr16(message, type_code);
+    idemip_wr32(message + 4, word);
+    idemip_ip4_build(message + IDEMIP_ICMP_OFF_QUOTE, &quoted);
+    idemip_wr16(message + 2, idemip_cksum(message, sizeof message));
+    receive(datagram_in(from, IDEMIP_IP4_PROTO_ICMP, NULL, 0u, message, sizeof message), NOW);
+}
+
+static uint32_t hop_of(uint32_t dst)
+{
+    io()->path4_args = (OutputPath4Args){.dst = dst, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    Output.path4(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    return io()->next_hop;
+}
+
+static uint16_t mtu_of(uint32_t dst)
+{
+    (void)hop_of(dst);
+    return io()->mtu;
+}
+
+// RFC 1122 sec 3.2.2.2: a Redirect changes the first hop of its destination alone. The sender must be that first hop,
+// and the gateway a node of the same network.
+void test_a_redirect_moves_one_destination(void)
+{
+    (void)receiver_up();
+    learn(GW0, g_gw_mac, 0u);
+    learn(PEER1, g_peer_mac, 0u);
+    about(PEER2, 0x0501u, PEER1, IP0, FAR, 17u);
+    about(GW0, 0x0501u, IP0, IP0, FAR, 17u);
+    about(GW0, 0x0501u, PEER1, PEER2, FAR, 17u);
+    about(GW0, 0x0501u, IP1, IP0, FAR, 17u);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(GW0, hop_of(FAR), "none of these is a Redirect that a host takes");
+    about(GW0, 0x0501u, PEER1, IP0, FAR, 17u);
+    TEST_ASSERT_EQUAL_HEX32(PEER1, hop_of(FAR));
+    TEST_ASSERT_EQUAL_HEX32(GW0, hop_of(FAR + 1u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
+    expect_frame(0u, 0u, g_peer_mac, IP0, FAR, 40u);
+    // sec 3.3.1.2 has a Network Redirect as the same thing.
+    about(PEER1, 0x0500u, PEER2, IP0, FAR, 17u);
+    TEST_ASSERT_EQUAL_HEX32(PEER2, hop_of(FAR));
+}
+
+// RFC 1191 sec 3: a Datagram Too Big lowers the estimate of its path, never raises it, and never goes below 68. sec 6.3
+// has the estimate end after a time.
+void test_a_datagram_too_big_lowers_the_path(void)
+{
+    (void)receiver_up();
+    learn(GW0, g_gw_mac, 0u);
+    about(PEER2, 0x0304u, 1006u, PEER2, FAR, 17u);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(1500u, mtu_of(FAR), "the quoted datagram is of another host");
+    about(PEER2, 0x0301u, 1006u, IP0, FAR, 17u);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(1500u, mtu_of(FAR), "a Host Unreachable has no MTU");
+    about(PEER2, 0x0304u, 60u, IP0, FAR, 17u);
+    TEST_ASSERT_EQUAL_UINT16(1500u, mtu_of(FAR));
+    about(PEER2, 0x0304u, 1006u, IP0, PEER0, 17u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "no router is on the way to a neighbor");
+    TEST_ASSERT_EQUAL_UINT16(1500u, mtu_of(PEER0));
+    about(PEER2, 0x0304u, 1006u, IP0, 0xF0000001u, 17u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "no datagram of this host went to class E");
+    about(PEER2, 0x0304u, 1006u, IP0, FAR, 17u);
+    TEST_ASSERT_EQUAL_UINT16(1006u, mtu_of(FAR));
+    TEST_ASSERT_EQUAL_UINT16(1500u, mtu_of(FAR + 1u));
+    about(PEER2, 0x0304u, 1400u, IP0, FAR, 17u);
+    TEST_ASSERT_EQUAL_UINT16(1006u, mtu_of(FAR));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 1400u));
+    TEST_ASSERT_EQUAL_UINT(2u, expect_fragments(0u, 1006u, 1400u));
+    // sec 5 has the plateau below the quoted length for a router that gives no MTU.
+    about(PEER2, 0x0304u, 0u, IP0, FAR + 1u, 17u);
+    TEST_ASSERT_EQUAL_UINT16(1006u, mtu_of(FAR + 1u));
+    (void)run_ticks(NOW + IDEMIP_IP4_ROUTE_PMTU_TIMEOUT_MS);
+    TEST_ASSERT_EQUAL_UINT16(1500u, mtu_of(FAR));
+    bind_units();
+    io()->bind_args.pmtu4 = NULL;
+    Output.bind(work);
+    io()->now_ms = NOW;
+    about(PEER2, 0x0304u, 1006u, IP0, FAR, 17u);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(1500u, mtu_of(FAR), "a host without the unit has the MTU of the link");
+}
+
+// RFC 5927 sec 4.1: an ICMP error that names no segment in flight is not to be believed. This host has no such
+// connection.
+void test_a_datagram_too_big_for_no_connection_changes_nothing(void)
+{
+    (void)receiver_up();
+    about(PEER2, 0x0304u, 1006u, IP0, FAR, IDEMIP_IP4_PROTO_TCP);
+    TEST_ASSERT_EQUAL_UINT16((IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_ICMP) ? 1500u : 1006u, mtu_of(FAR));
+}
+
+// The answer of a gateway to the probe in frame @p index.
+static void answer(unsigned index, uint32_t gw)
+{
+    uint8_t message[IDEMIP_ICMP_ECHO_HDR_LEN];
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = message, .src = sent_ip(index) + IDEMIP_IPV4_HDR_LEN,
+               .bytes = sizeof message);
+    idemip_icmp_echo_reply(message, sizeof message);
+    receive(datagram_in(gw, IDEMIP_IP4_PROTO_ICMP, NULL, 0u, message, sizeof message), io()->now_ms);
+}
+
+static void expect_probe(unsigned index, uint32_t gw)
+{
+    const uint8_t *const ip = sent_ip(index);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(ip, g_log_len[index] - IDEMIP_ETH_HDR_LEN));
+    TEST_ASSERT_EQUAL_HEX32(gw, idemip_ip4_dst(ip));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_PROTO_ICMP, idemip_ip4_proto(ip));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_ECHO, ip[IDEMIP_IPV4_HDR_LEN]);
+    TEST_ASSERT_EQUAL_HEX16(0u, idemip_cksum(ip + IDEMIP_IPV4_HDR_LEN, IDEMIP_ICMP_ECHO_HDR_LEN));
+}
+
+// RFC 1122 sec 3.3.1.4: "the IP layer would send a ping to the gateway, followed immediately by the datagram". Nothing
+// is sent with no traffic, and an answer ends the probes.
+void test_a_quiet_gateway_gets_a_probe_before_the_datagram(void)
+{
+    (void)receiver_up();
+    learn(GW0, g_gw_mac, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    IDEMIP_ARP_IO(arp_mem)->now_ms = NOW + TR;
+    ArpTable.add(arp_mem);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, run_ticks(NOW + TR), "no traffic, no probe");
+    (void)hop_of(FAR);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(1u, g_logged, "a question sends nothing");
+#if IDEMIP_ENABLE_IP4_DEAD_GATEWAY
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 41u));
+    TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+    expect_probe(1u, GW0);
+    expect_frame(2u, 0u, g_gw_mac, IP0, FAR, 41u);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_ICMP4_OUT_MSGS));
+    answer(1u, GW0);
+    io()->now_ms = NOW + TR + (5u * TRY);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 42u));
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(4u, g_logged, "it answered, so the next probe is far");
+    expect_frame(3u, 0u, g_gw_mac, IP0, FAR, 42u);
+#endif
+}
+
+// RFC 1122 sec 3.3.1.5: "the IP layer MUST select a different default gateway (assuming more than one default is
+// known)". The gateway of the other interface is one.
+void test_a_dead_gateway_gives_its_place_to_another(void)
+{
+#if IDEMIP_ENABLE_IP4_DEAD_GATEWAY
+    learn(GW0, g_gw_mac, 0u);
+    learn(GW1, g_peer_mac, 1u);
+    set_addr(1u, IP1, MASK, GW1);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
+    for (uint32_t i = 0u; i < IDEMIP_IP4_GATEWAY_PROBES; i++)
+    {
+        io()->now_ms = NOW + TR + (i * TRY);
+        IDEMIP_ARP_IO(arp_mem)->now_ms = io()->now_ms;
+        learn(GW0, g_gw_mac, 0u);
+        learn(GW1, g_peer_mac, 1u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
+        expect_probe(1u + (2u * i), GW0);
+        expect_frame(2u + (2u * i), 0u, g_gw_mac, IP0, FAR, 40u);
+    }
+    const unsigned first = g_logged;
+    io()->now_ms += TRY;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
+    TEST_ASSERT_EQUAL_HEX32(GW1, io()->next_hop);
+    // The new gateway had no good news in all that time, so it has a probe of its own.
+    expect_probe(first, GW1);
+    expect_frame(first + 1u, 1u, g_peer_mac, IP1, FAR, 40u);
+#endif
+}
+
+// RFC 1122 sec 3.3.1.4 has "Failure to ARP" as negative advice. A gateway that is not on its link gets no Echo Request,
+// and the datagrams go to the other one after the same count of tries.
+void test_a_gateway_that_arp_does_not_find_is_dead(void)
+{
+#if IDEMIP_ENABLE_IP4_DEAD_GATEWAY
+    learn(GW1, g_peer_mac, 1u);
+    set_addr(1u, IP1, MASK, GW1);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
+    uint32_t now = NOW + ((uint32_t)IDEMIP_ARP_MAXPENDING_S * 1000u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(1u, run_ticks(now), "the datagram ends");
+    for (uint32_t i = 0u; i < IDEMIP_IP4_GATEWAY_PROBES; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
+        TEST_ASSERT_EQUAL_HEX32(GW0, io()->next_hop);
+        now += TRY;
+        io()->now_ms = now;
+    }
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
+    TEST_ASSERT_EQUAL_HEX32(GW1, io()->next_hop);
+    expect_frame(0u, 1u, g_peer_mac, IP1, FAR, 40u);
+#endif
+}
+
+// A probe takes no place from a datagram: with each row in use it waits for a later one.
+void test_a_probe_displaces_no_datagram(void)
+{
+#if IDEMIP_ENABLE_IP4_DEAD_GATEWAY
+    learn(GW0, g_gw_mac, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
+    io()->now_ms = NOW + TR;
+    learn(GW0, g_gw_mac, 0u);
+    for (uint32_t i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER1 + i, 40u));
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 41u));
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    expect_frame(1u, 0u, g_gw_mac, IP0, FAR, 41u);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 42u));
+    expect_probe(2u, GW0);
+    expect_frame(3u, 0u, g_gw_mac, IP0, FAR, 42u);
+    // A gateway on an interface with no address of this host cannot be asked.
+    set_addr(0u, 0u, 0u, 0u);
+    set_addr(1u, 0u, 0u, 0u);
+    route_add(0u, 0u, PEER_IF1, 1u);
+    io()->now_ms = NOW + (3u * TR);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_to(FAR, 40u));
+    TEST_ASSERT_EQUAL_UINT(4u, g_logged);
+#endif
+}
+
+// A better gateway that is dead has its slow probe (RFC 1122 sec 3.3.1.5). One on an interface with no address, or on
+// one that this build does not have, cannot be asked, and the datagram goes by the gateway in use.
+void test_a_gateway_that_cannot_be_asked_holds_up_nothing(void)
+{
+#if IDEMIP_ENABLE_IP4_DEAD_GATEWAY
+    Ip4RouteIo *const route = IDEMIP_IP4_ROUTE_IO(route_mem);
+    set_addr(1u, 0u, 0u, 0u);
+    for (uint8_t netif = 1u; netif <= IDEMIP_NETIF_COUNT; netif++)
+    {
+        const unsigned first = g_logged;
+        Ip4Route.clear(route_mem);
+        route->now_ms = NOW;
+        route_add(0u, 0u, PEER_IF1, netif);
+        route->lookup_args = (Ip4RouteLookupArgs){.dst = FAR};
+        route->advise_args = (Ip4RouteAdviseArgs){.gw = PEER_IF1, .netif = netif, .advice = IDEMIP_IP4_ADVICE_PROBED};
+        for (uint32_t i = 0u; i < IDEMIP_IP4_GATEWAY_PROBES; i++)
+        {
+            Ip4Route.advise(route_mem);
+        }
+        route->now_ms = NOW + TRY;
+        Ip4Route.lookup(route_mem);
+        io()->now_ms = NOW + TRY + IDEMIP_IP4_GATEWAY_RECHECK_MS;
+        learn(GW0, g_gw_mac, 0u);
+        learn(PEER_IF1, g_peer_mac, netif);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(netif, ctr(IDEMIP_STAT_IP4_OUT_REQUESTS), "one datagram each time");
+        TEST_ASSERT_EQUAL_UINT(first + 1u, g_logged);
+        expect_frame(first, 0u, g_gw_mac, IP0, FAR, 40u);
+        TEST_ASSERT_EQUAL_HEX32(PEER_IF1, route->probe);
+    }
+    // A host that counts nothing sends its probes as well.
+    Ip4Route.clear(route_mem);
+    bind_units();
+    io()->bind_args.stats = NULL;
+    Output.bind(work);
+    const unsigned first = g_logged;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
+    io()->now_ms += TR;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
+    TEST_ASSERT_EQUAL_UINT(first + 3u, g_logged);
+    expect_probe(first + 1u, GW0);
+#endif
+}
+
+// RFC 3927 sec 2.6.2: a datagram with a link-local source stays on the link of that address, and the gateway of another
+// interface has no part in it.
+void test_a_link_local_source_stays_on_its_link(void)
+{
+    static const uint32_t own = 0xA9FE0101u;
+    set_addr(0u, own, 0xFFFF0000u, 0u);
+    set_addr(1u, IP1, MASK, GW1);
+    learn(FAR, g_peer_mac, 0u);
+    const OutputSend4Args args = {
+        .payload = g_payload, .payload_len = 40u, .dst = FAR, .src = own, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    expect_frame(0u, 0u, g_peer_mac, own, FAR, 40u);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(GW1, hop_of(FAR), "a source that nobody names is the one of the gateway");
+    TEST_ASSERT_EQUAL_HEX32(IP1, io()->src);
+}
+
+// A table with a row from add in each place has no room for the gateway of an interface, which then has the datagram
+// still. A row for an interface that this build does not have is no path.
+void test_a_full_table_leaves_the_gateway_of_the_interface(void)
+{
+    for (uint32_t i = 0u; i < IDEMIP_IP4_ROUTES; i++)
+    {
+        route_add(0x0A000000u + (i << 16), 0xFFFF0000u, PEER1, 0u);
+    }
+    TEST_ASSERT_EQUAL_HEX32(GW0, hop_of(FAR));
+    Ip4Route.clear(route_mem);
+    route_add(0u, 0u, PEER1, IDEMIP_NETIF_COUNT);
+    TEST_ASSERT_EQUAL_HEX32(GW0, hop_of(FAR));
+}
+
+// icmp4 takes three messages and refuses each other one, and one that is too short for what it says.
+void test_a_message_about_no_path_is_refused(void)
+{
+    uint8_t message[IDEMIP_ICMP_OFF_QUOTE + 28u] = {0x05u, 0x01u};
+    const IdemIpIp4Fields quoted = {.total_len = 60u, .ttl = 9u, .proto = 17u, .src = IP0, .dst = FAR};
+    idemip_ip4_build(message + IDEMIP_ICMP_OFF_QUOTE, &quoted);
+    idemip_wr32(message + 4, PEER1);
+    const OutputIcmp4Args good = {.msg = message, .len = sizeof message, .src = GW0, .netif = 0u};
+    OutputIcmp4Args bad[4] = {good, good, good, good};
+    bad[0].msg = NULL;
+    bad[1].len = IDEMIP_ICMP_ECHO_HDR_LEN - 1u;
+    bad[2].len = IDEMIP_ICMP_OFF_QUOTE + IDEMIP_IPV4_HDR_LEN - 1u;
+    bad[3].src = PEER2;
+    for (size_t i = 0u; i < sizeof bad / sizeof bad[0]; i++)
+    {
+        io()->icmp4_args = bad[i];
+        Output.icmp4(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_ARGS, io()->error);
+    }
+    io()->icmp4_args = good;
+    Output.icmp4(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_NONE, io()->error);
+    static const uint16_t others[] = {0x0800u, 0x0B00u, 0x0303u};
+    for (size_t i = 0u; i < sizeof others / sizeof others[0]; i++)
+    {
+        idemip_wr16(message, others[i]);
+        Output.icmp4(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    }
+    // An Echo Reply of a node that is no gateway says nothing about a path.
+    message[0] = IDEMIP_ICMP_ECHO_REPLY;
+    io()->icmp4_args.src = PEER2;
+    Output.icmp4(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_IP4_DEAD_GATEWAY ? IDEMIP_BUSY : IDEMIP_ERR, io()->status);
+    Output.icmp4(NULL);
+    bind_units();
+    io()->bind_args.ip4_route = NULL;
+    Output.bind(work);
+    Output.icmp4(work);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "a host with no table has no path to change");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 40u));
+    (void)run_ticks(NOW + ((uint32_t)IDEMIP_ARP_MAXPENDING_S * 1000u));
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0u, .bytes = IDEMIP_OUTPUT_BORROW);
+    io()->icmp4_args = good;
+    Output.icmp4(work);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "a borrow that nobody cleared");
 }
 
 // One tick, each phase to its end. Returns the steps of the send path.

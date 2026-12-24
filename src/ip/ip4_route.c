@@ -38,6 +38,9 @@ EMBED_BEGIN_DECLS
 // The marks of a row.
 #define IP4_ROUTE_MARK_DOWN (1u << 0) ///< its interface is down, RFC 1812 sec 5.3.12.3
 #define IP4_ROUTE_MARK_MADE (1u << 1) ///< the table made it for a Redirect or a path MTU
+#define IP4_ROUTE_MARK_OWN (1u << 2)  ///< the default gateway of its interface, from set_gateway
+// The level of that gateway, behind each metric that add can have but this one.
+#define IP4_ROUTE_METRIC_LAST 0xFFFFu
 
 // One row: the four fields RFC 1122 sec 3.3.1.3 names, the mask sec 3.3.1.1 compares against, the
 // flags and metric, and the RFC 1191 sec 6.3 path MTU with the millisecond it was stamped. Padded to
@@ -61,12 +64,14 @@ typedef struct
     uint32_t gw_ms;
 } Ip4RouteEntry;
 
-// The context: the mark, the millisecond of the last aging sweep, and one bit for each interface that is down.
+// The context: the mark, the millisecond of the last aging sweep, one bit for each interface that is down, and the row
+// from which the search for one to replace starts.
 typedef struct
 {
     uint32_t ready;
     uint32_t tick_ms;
     uint32_t down;
+    uint32_t replace;
 } Ip4RouteCtx;
 
 EMBED_STATIC_ASSERT(IDEMIP_NETIF_COUNT <= 32u, "ip4_route has one bit of 32 for the link of each interface");
@@ -139,14 +144,14 @@ static uint8_t ip4_route_prefix_len(uint32_t mask)
 
 // The row carrying exactly these four RFC 1122 sec 3.3.1.3 fields, or the terminator. Field (4) is
 // part of the key because sec 3.3.1.2 states "The IP layer MUST support multiple default gateways",
-// and two default gateways differ in nothing else.
+// and two default gateways differ in nothing else. The gateway of an interface is not a row of add, so it is none.
 static uint8_t ip4_route_find_key(uint8_t *work, uint32_t dst, uint32_t mask, uint8_t tos, uint32_t gw)
 {
     for (uint8_t i = 0; i < (uint8_t)IDEMIP_IP4_ROUTES; i++)
     {
         const Ip4RouteEntry *e = IP4_ROUTE_AT(work, i);
         if (e->state == IDEMIP_IP4_ROUTE_USED && e->mask == mask && e->dst == (dst & mask) && e->tos == tos &&
-            e->gw == gw)
+            e->gw == gw && (e->marks & IP4_ROUTE_MARK_OWN) == 0u)
         {
             return i;
         }
@@ -167,6 +172,29 @@ static uint8_t ip4_route_find_free(uint8_t *work)
     return (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE;
 }
 
+// The row for a new route: a free one, or one that the table made. RFC 1191 sec 6.2 has those as a cache, so each one
+// gives its place in turn. A row from add does not.
+static uint8_t ip4_route_take(uint8_t *work)
+{
+    const uint8_t unused = ip4_route_find_free(work);
+    if (unused != (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE)
+    {
+        return unused;
+    }
+    Ip4RouteCtx *const ctx = IP4_ROUTE_CTX(work);
+    for (uint32_t step = 0u; step < IDEMIP_IP4_ROUTES; step++)
+    {
+        const uint32_t i = (ctx->replace + step) % IDEMIP_IP4_ROUTES;
+        if ((IP4_ROUTE_AT(work, i)->marks & IP4_ROUTE_MARK_MADE) != 0u)
+        {
+            ctx->replace = i + 1u;
+            // Explicit cast narrows the row, which IDEMIP_IP4_ROUTES bounds below 255
+            return (uint8_t)i;
+        }
+    }
+    return (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE;
+}
+
 // RFC 1812 sec 5.2.4.3 rule 1, Basic Match: the row keeps the destination when "the most significant
 // route.length bits of route.dest and ip.dest are equal", which the stored mask extracts. A row whose interface is down
 // is not in the forwarding database of RFC 1812 sec 5.3.12.3.
@@ -176,11 +204,28 @@ static embed_bool ip4_route_basic_match(const Ip4RouteEntry *e, uint32_t dst)
                         (e->marks & IP4_ROUTE_MARK_DOWN) == 0u);
 }
 
-// Rule 1 over the rows that a lookup can take. With @p live, a row through a dead gateway is not one of them (RFC 1122
-// sec 3.3.1.5).
-static embed_bool ip4_route_candidate(const Ip4RouteEntry *e, uint32_t dst, embed_bool live)
+// What a search is for. With live, a row through a dead gateway is no answer (RFC 1122 sec 3.3.1.5).
+typedef struct
 {
-    return (embed_bool)(ip4_route_basic_match(e, dst) && !(live && e->gw_state == IP4_ROUTE_GW_DEAD));
+    uint32_t dst;
+    uint8_t tos;
+    uint8_t netif;
+    IdemIpIp4RouteScope scope;
+    embed_bool live;
+} Ip4RouteQuery;
+
+// Rule 1 over the rows that a lookup can take.
+static embed_bool ip4_route_candidate(const Ip4RouteEntry *e, const Ip4RouteQuery *query)
+{
+    return (embed_bool)(ip4_route_basic_match(e, query->dst) && !(query->live && e->gw_state == IP4_ROUTE_GW_DEAD) &&
+                        (query->scope != IDEMIP_IP4_ROUTE_SCOPE_ONLY || e->netif == query->netif));
+}
+
+// The metric of rule 4, with the interface that the caller prefers behind it. The lower rank is the better one.
+static uint32_t ip4_route_rank(const Ip4RouteEntry *e, const Ip4RouteQuery *query)
+{
+    const uint32_t away = (query->scope == IDEMIP_IP4_ROUTE_SCOPE_PREFER && e->netif != query->netif) ? 1u : 0u;
+    return ((uint32_t)e->metric << 1) | away;
 }
 
 // What rule 2 left, for RFC 1812 sec 4.3.3.1's split between Code 0 and Codes 11 and 12: whether any
@@ -193,14 +238,14 @@ typedef struct
 
 // Rules 1 and 2 of RFC 1812 sec 5.2.4.3: the largest route.length among the rows that basic-match, in @p best_len.
 // Reports false where no row matches.
-static embed_bool ip4_route_longest(uint8_t *work, uint32_t dst, embed_bool live, uint8_t *best_len)
+static embed_bool ip4_route_longest(uint8_t *work, const Ip4RouteQuery *query, uint8_t *best_len)
 {
     embed_bool matched = EMBED_FALSE;
     *best_len = 0u;
     for (uint8_t i = 0; i < (uint8_t)IDEMIP_IP4_ROUTES; i++)
     {
         const Ip4RouteEntry *const e = IP4_ROUTE_AT(work, i);
-        if (ip4_route_candidate(e, dst, live) && (!matched || e->plen > *best_len))
+        if (ip4_route_candidate(e, query) && (!matched || e->plen > *best_len))
         {
             *best_len = e->plen;
             matched = EMBED_TRUE;
@@ -213,10 +258,10 @@ static embed_bool ip4_route_longest(uint8_t *work, uint32_t dst, embed_bool live
 // whole table: rule 1 Basic Match and rule 2 Longest Match fix the prefix length, rule 3 Weak TOS
 // picks the type of service inside that length, rule 4 Best Metric picks among what is left. Rule 5
 // Vendor Policy is the lowest surviving row.
-static uint8_t ip4_route_prune(uint8_t *work, uint32_t dst, uint8_t tos, embed_bool live, Ip4RouteBest *out)
+static uint8_t ip4_route_prune(uint8_t *work, const Ip4RouteQuery *query, Ip4RouteBest *out)
 {
     uint8_t best_len = 0;
-    const embed_bool matched = ip4_route_longest(work, dst, live, &best_len);
+    const embed_bool matched = ip4_route_longest(work, query, &best_len);
     if (out)
     {
         out->matched = matched;
@@ -234,28 +279,30 @@ static uint8_t ip4_route_prune(uint8_t *work, uint32_t dst, uint8_t tos, embed_b
     for (uint8_t i = 0; i < (uint8_t)IDEMIP_IP4_ROUTES; i++)
     {
         const Ip4RouteEntry *e = IP4_ROUTE_AT(work, i);
-        if (ip4_route_candidate(e, dst, live) && e->plen == best_len && e->tos == tos)
+        if (ip4_route_candidate(e, query) && e->plen == best_len && e->tos == query->tos)
         {
             exact = EMBED_TRUE;
         }
     }
-    uint8_t want = exact ? tos : (uint8_t)IP4_ROUTE_TOS_DEFAULT;
+    uint8_t want = exact ? query->tos : (uint8_t)IP4_ROUTE_TOS_DEFAULT;
 
     // Rule 4: "if ... route.metric is strictly inferior for one when compared with the other, then
-    // the one with the inferior metric is discarded", the larger metric being the inferior one.
+    // the one with the inferior metric is discarded", the larger metric being the inferior one. Rule 5 is the interface
+    // that the caller prefers, and then the lowest row.
     uint8_t best = (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE;
-    uint16_t best_metric = 0;
+    uint32_t best_rank = 0u;
     for (uint8_t i = 0; i < (uint8_t)IDEMIP_IP4_ROUTES; i++)
     {
         const Ip4RouteEntry *e = IP4_ROUTE_AT(work, i);
-        if (!ip4_route_candidate(e, dst, live) || e->plen != best_len || e->tos != want)
+        if (!ip4_route_candidate(e, query) || e->plen != best_len || e->tos != want)
         {
             continue;
         }
-        if (best == (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE || e->metric < best_metric)
+        const uint32_t rank = ip4_route_rank(e, query);
+        if (best == (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE || rank < best_rank)
         {
             best = i;
-            best_metric = e->metric;
+            best_rank = rank;
         }
     }
     // sec 4.3.3.1 splits the two unreachable codes on whether the destination is "on a network that
@@ -265,7 +312,7 @@ static uint8_t ip4_route_prune(uint8_t *work, uint32_t dst, uint8_t tos, embed_b
         for (uint8_t i = 0; i < (uint8_t)IDEMIP_IP4_ROUTES; i++)
         {
             const Ip4RouteEntry *e = IP4_ROUTE_AT(work, i);
-            if (ip4_route_candidate(e, dst, live) && e->plen == best_len &&
+            if (ip4_route_candidate(e, query) && e->plen == best_len &&
                 (e->flags & (uint8_t)IDEMIP_IP4_ROUTE_F_GATEWAY) == 0u)
             {
                 out->direct = EMBED_TRUE;
@@ -277,16 +324,18 @@ static uint8_t ip4_route_prune(uint8_t *work, uint32_t dst, uint8_t tos, embed_b
 
 // The row that a datagram takes. RFC 1122 sec 3.3.1.5 has the IP layer "select a different default gateway (assuming
 // more than one default is known)" for a dead one, so a dead one stays in use where no other row has the destination.
-static uint8_t ip4_route_best(uint8_t *work, uint32_t dst, uint8_t tos, Ip4RouteBest *out)
+static uint8_t ip4_route_best(uint8_t *work, const Ip4RouteQuery *query, Ip4RouteBest *out)
 {
 #if IDEMIP_ENABLE_IP4_DEAD_GATEWAY
-    const uint8_t live = ip4_route_prune(work, dst, tos, EMBED_TRUE, out);
+    Ip4RouteQuery alive = *query;
+    alive.live = EMBED_TRUE;
+    const uint8_t live = ip4_route_prune(work, &alive, out);
     if (live != (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE)
     {
         return live;
     }
 #endif
-    return ip4_route_prune(work, dst, tos, EMBED_FALSE, out);
+    return ip4_route_prune(work, query, out);
 }
 
 // --- the gateways, RFC 1122 sec 3.3.1.4 ---------------------------------------
@@ -355,7 +404,7 @@ static embed_bool ip4_route_probe_due(const Ip4RouteEntry *e, uint32_t now_ms)
 // The algorithm of sec 3.3.1.4 at the time that a datagram takes row @p row: "If no ping reply was received in N tries,
 // the gateway would be assumed to have failed". Reports the row that the datagram takes after it, and the gateway that
 // needs a probe.
-static uint8_t ip4_route_watch(uint8_t *work, uint8_t row)
+static uint8_t ip4_route_watch(uint8_t *work, uint8_t row, const Ip4RouteQuery *query)
 {
     Ip4RouteIo *const io = IP4_ROUTE_IO(work);
     const Ip4RouteEntry *e = IP4_ROUTE_AT(work, row);
@@ -365,13 +414,13 @@ static uint8_t ip4_route_watch(uint8_t *work, uint8_t row)
     {
         const Ip4RouteGateway dead = {.ms = io->now_ms, .state = IP4_ROUTE_GW_DEAD};
         (void)ip4_route_gateway_set(work, e->gw, e->netif, &dead);
-        taken = ip4_route_best(work, io->lookup_args.dst, io->lookup_args.tos, NULL);
+        taken = ip4_route_best(work, query, NULL);
         e = IP4_ROUTE_AT(work, taken);
     }
     if (!ip4_route_probe_due(e, io->now_ms))
     {
         // sec 3.3.1.5 has a slow probe for a dead gateway that is better than this one.
-        e = IP4_ROUTE_AT(work, ip4_route_prune(work, io->lookup_args.dst, io->lookup_args.tos, EMBED_FALSE, NULL));
+        e = IP4_ROUTE_AT(work, ip4_route_prune(work, query, NULL));
     }
     if (ip4_route_probe_due(e, io->now_ms))
     {
@@ -402,6 +451,33 @@ static void ip4_route_derive_host(Ip4RouteEntry *e, const Ip4RouteEntry *from, u
     e->gw_state = from->gw_state;
     e->gw_probes = from->gw_probes;
     e->marks = (uint8_t)IP4_ROUTE_MARK_MADE;
+}
+
+// The row of the default gateway of an interface, or the terminator.
+static uint8_t ip4_route_find_own(uint8_t *work, uint8_t netif)
+{
+    for (uint8_t i = 0; i < (uint8_t)IDEMIP_IP4_ROUTES; i++)
+    {
+        const Ip4RouteEntry *const e = IP4_ROUTE_AT(work, i);
+        if ((e->marks & IP4_ROUTE_MARK_OWN) != 0u && e->netif == netif)
+        {
+            return i;
+        }
+    }
+    return (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE;
+}
+
+// The gateway of an interface goes, and the paths that the table learned on that interface with it.
+static void ip4_route_drop_own(uint8_t *work, uint8_t netif)
+{
+    for (uint8_t i = 0; i < (uint8_t)IDEMIP_IP4_ROUTES; i++)
+    {
+        Ip4RouteEntry *const e = IP4_ROUTE_AT(work, i);
+        if ((e->marks & (IP4_ROUTE_MARK_OWN | IP4_ROUTE_MARK_MADE)) != 0u && e->netif == netif)
+        {
+            *e = (Ip4RouteEntry){0};
+        }
+    }
 }
 
 // --- the entries -----------------------------------------------------------
@@ -452,11 +528,11 @@ void idemip_ip4_route_add(uint8_t *work)
     uint8_t i = ip4_route_find_key(work, dst, mask, io->add_args.tos, io->add_args.gw);
     if (i == (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE)
     {
-        i = ip4_route_find_free(work);
+        i = ip4_route_take(work);
     }
     if (i == (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE)
     {
-        io->status = IDEMIP_BUSY; // every row is taken, and a remove frees one
+        io->status = IDEMIP_BUSY; // a row from add has each place, and a remove frees one
         return;
     }
 
@@ -510,8 +586,8 @@ void idemip_ip4_route_remove(uint8_t *work)
     for (uint8_t i = 0; i < (uint8_t)IDEMIP_IP4_ROUTES; i++)
     {
         Ip4RouteEntry *e = IP4_ROUTE_AT(work, i);
-        if (e->state != IDEMIP_IP4_ROUTE_USED || e->mask != mask || e->dst != dst ||
-            (io->remove_args.gw != 0u && e->gw != io->remove_args.gw))
+        if (e->state != IDEMIP_IP4_ROUTE_USED || (e->marks & IP4_ROUTE_MARK_OWN) != 0u || e->mask != mask ||
+            e->dst != dst || (io->remove_args.gw != 0u && e->gw != io->remove_args.gw))
         {
             continue;
         }
@@ -550,7 +626,11 @@ void idemip_ip4_route_lookup(uint8_t *work)
         return;
     }
     Ip4RouteBest best = {EMBED_FALSE, EMBED_FALSE};
-    uint8_t i = ip4_route_best(work, io->lookup_args.dst, io->lookup_args.tos, &best);
+    const Ip4RouteQuery query = {.dst = io->lookup_args.dst,
+                                 .tos = io->lookup_args.tos,
+                                 .netif = io->lookup_args.netif,
+                                 .scope = io->lookup_args.scope};
+    uint8_t i = ip4_route_best(work, &query, &best);
     if (i == (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE)
     {
         // RFC 1812 sec 4.3.3.1 separates "no routes at all (including no default route)" from "the
@@ -562,7 +642,7 @@ void idemip_ip4_route_lookup(uint8_t *work)
         return;
     }
 #if IDEMIP_ENABLE_IP4_DEAD_GATEWAY
-    i = ip4_route_watch(work, i);
+    i = ip4_route_watch(work, i, &query);
 #endif
 
     const Ip4RouteEntry *e = IP4_ROUTE_AT(work, i);
@@ -606,15 +686,25 @@ void idemip_ip4_route_redirect(uint8_t *work)
     {
         return;
     }
-    uint8_t g = ip4_route_best(work, gw, (uint8_t)IP4_ROUTE_TOS_DEFAULT, NULL);
-    if (g == (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE ||
-        (IP4_ROUTE_AT(work, g)->flags & (uint8_t)IDEMIP_IP4_ROUTE_F_GATEWAY) != 0u)
+    const embed_bool on_link = io->redirect_args.on_link;
+    if (!on_link)
     {
-        return;
+        const Ip4RouteQuery link = {.dst = gw};
+        const uint8_t g = ip4_route_best(work, &link, NULL);
+        if (g == (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE ||
+            (IP4_ROUTE_AT(work, g)->flags & (uint8_t)IDEMIP_IP4_ROUTE_F_GATEWAY) != 0u)
+        {
+            return;
+        }
     }
 
+    // RFC 1122 sec 3.2.2.2: the new gateway is on the network "through which the Redirect arrived", so the first hop
+    // that the message changes is one of that interface.
     uint32_t dst = io->redirect_args.dst;
-    uint8_t cur = ip4_route_best(work, dst, (uint8_t)IP4_ROUTE_TOS_DEFAULT, NULL);
+    const Ip4RouteQuery query = {.dst = dst,
+                                 .netif = io->redirect_args.netif,
+                                 .scope = on_link ? IDEMIP_IP4_ROUTE_SCOPE_ONLY : IDEMIP_IP4_ROUTE_SCOPE_ANY};
+    uint8_t cur = ip4_route_best(work, &query, NULL);
     if (cur == (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE)
     {
         io->status = IDEMIP_BUSY; // nothing routes the destination yet, and an added route does
@@ -638,10 +728,10 @@ void idemip_ip4_route_redirect(uint8_t *work)
     uint8_t i = cur;
     if (c->mask != IP4_ROUTE_MASK_HOST)
     {
-        uint8_t n = ip4_route_find_free(work);
+        uint8_t n = ip4_route_take(work);
         if (n == (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE)
         {
-            io->status = IDEMIP_BUSY; // every row is taken, and a remove frees one
+            io->status = IDEMIP_BUSY; // a row from add has each place, and a remove frees one
             return;
         }
         ip4_route_derive_host(IP4_ROUTE_AT(work, n), c, dst);
@@ -690,7 +780,8 @@ void idemip_ip4_route_set_pmtu(uint8_t *work)
     }
 
     uint32_t dst = io->pmtu_args.dst;
-    uint8_t cur = ip4_route_best(work, dst, (uint8_t)IP4_ROUTE_TOS_DEFAULT, NULL);
+    const Ip4RouteQuery query = {.dst = dst, .netif = io->pmtu_args.netif, .scope = io->pmtu_args.scope};
+    uint8_t cur = ip4_route_best(work, &query, NULL);
     if (cur == (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE)
     {
         io->status = IDEMIP_BUSY; // no first hop to copy, and an added route supplies one
@@ -699,10 +790,10 @@ void idemip_ip4_route_set_pmtu(uint8_t *work)
     uint8_t i = cur;
     if (IP4_ROUTE_AT(work, cur)->mask != IP4_ROUTE_MASK_HOST)
     {
-        uint8_t n = ip4_route_find_free(work);
+        uint8_t n = ip4_route_take(work);
         if (n == (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE)
         {
-            io->status = IDEMIP_BUSY; // every row is taken, and a remove frees one
+            io->status = IDEMIP_BUSY; // a row from add has each place, and a remove frees one
             return;
         }
         ip4_route_derive_host(IP4_ROUTE_AT(work, n), IP4_ROUTE_AT(work, cur), dst);
@@ -804,13 +895,14 @@ void idemip_ip4_route_reverse_path(uint8_t *work)
     }
     io->status = IDEMIP_OK;
     uint8_t best_len = 0;
-    if (!ip4_route_longest(work, args->src, EMBED_FALSE, &best_len))
+    const Ip4RouteQuery query = {.dst = args->src, .tos = args->tos};
+    if (!ip4_route_longest(work, &query, &best_len))
     {
         return;
     }
     if (args->method == IDEMIP_IP4_REVERSE_PATH_STRICT)
     {
-        const uint8_t row = ip4_route_best(work, args->src, args->tos, NULL);
+        const uint8_t row = ip4_route_best(work, &query, NULL);
         io->source_ok =
             (embed_bool)(row != (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE && IP4_ROUTE_AT(work, row)->netif == args->netif);
     }
@@ -871,6 +963,55 @@ void idemip_ip4_route_advise(uint8_t *work)
 // ones that it remembers. sec 5.3.12.4 has them enabled again with the interface, and what the table knew of their
 // gateways is from the time before the failure, so each reroute timer starts again. A caller can say the same state
 // again, and that changes nothing.
+void idemip_ip4_route_set_gateway(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip4RouteIo *const io = IP4_ROUTE_IO(work);
+    const Ip4RouteGatewayArgs *const args = &io->gateway_args;
+    io->status = IDEMIP_ERR;
+    io->index = (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE;
+    if (!ip4_route_ready(work) || args->netif >= IDEMIP_NETIF_COUNT)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    const uint8_t own = ip4_route_find_own(work, args->netif);
+    if (own != (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE)
+    {
+        if (IP4_ROUTE_AT(work, own)->gw == args->gw)
+        {
+            io->index = own;
+            return;
+        }
+        ip4_route_drop_own(work, args->netif);
+    }
+    if (args->gw == 0u)
+    {
+        return;
+    }
+    const uint8_t i = ip4_route_take(work);
+    if (i == (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE)
+    {
+        io->status = IDEMIP_BUSY; // a row from add has each place, and a remove frees one
+        return;
+    }
+    const Ip4RouteGateway gateway = ip4_route_gateway_get(work, args->gw, args->netif);
+    Ip4RouteEntry *const e = IP4_ROUTE_AT(work, i);
+    const uint32_t down = ip4_route_is_down(work, args->netif) ? IP4_ROUTE_MARK_DOWN : 0u;
+    *e = (Ip4RouteEntry){.gw = args->gw,
+                         .metric = (uint16_t)IP4_ROUTE_METRIC_LAST,
+                         .netif = args->netif,
+                         .flags = (uint8_t)IDEMIP_IP4_ROUTE_F_GATEWAY,
+                         .state = (uint8_t)IDEMIP_IP4_ROUTE_USED,
+                         // Explicit cast narrows the marks to their octet
+                         .marks = (uint8_t)(IP4_ROUTE_MARK_OWN | down)};
+    ip4_route_gateway_put(e, &gateway);
+    io->index = i;
+}
+
 void idemip_ip4_route_set_link(uint8_t *work)
 {
     if (!work)

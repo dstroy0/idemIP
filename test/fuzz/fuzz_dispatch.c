@@ -303,10 +303,12 @@ static void fuzz_irdp_host_open(void)
 // A ring whose driver has no buffer for one claim in five and refuses one commit in seven, so the send path stops and
 // goes on at each of its steps. Each frame that it takes is one that a peer can read.
 
+#define FUZZ_FAR_IP4 0xCB007105u // 203.0.113.5, which no seed quotes but the ones about a path
 #define OUTPUT_MEM_BYTES ((size_t)(IDEMIP_OUTPUT_BORROW) + 16u)
 static uint8_t *output_mem;
 static uint8_t *tx_dma_mem;
 static uint8_t *route_mem;
+static uint8_t *pmtu4_mem;
 #if IDEMIP_ENABLE_IP4_IDENT
 static uint8_t *ident_mem;
 #endif
@@ -417,6 +419,8 @@ static void fuzz_output_open(void)
     idemip_test_borrow(&output_mem, OUTPUT_MEM_BYTES, idemip_owner_output);
     idemip_test_borrow(&tx_dma_mem, (size_t)(IDEMIP_DMA_BORROW), idemip_owner_dma);
     idemip_test_borrow(&route_mem, (size_t)(IDEMIP_IP4_ROUTE_BORROW), idemip_owner_ip4_route);
+    idemip_test_borrow(&pmtu4_mem, (size_t)(IDEMIP_PMTU4_BORROW), idemip_owner_pmtu4);
+    Pmtu4.clear(pmtu4_mem);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = output_mem, .val = FUZZ_CANARY, .bytes = OUTPUT_MEM_BYTES);
     Dma.clear(tx_dma_mem);
     IDEMIP_DMA_IO(tx_dma_mem)->bind_args =
@@ -432,7 +436,8 @@ static void fuzz_output_open(void)
                                        .vlan = vlan_mem,
                                        .arp = arp_mem,
                                        .ip4_addr = ip4_addr_mem,
-                                       .ip4_route = route_mem};
+                                       .ip4_route = route_mem,
+                                       .pmtu4 = pmtu4_mem};
 #if IDEMIP_ENABLE_IP4_IDENT
     static const uint8_t ident_key[64] = {5u, 6u, 7u};
     idemip_test_borrow(&ident_mem, (size_t)(IDEMIP_IP4_IDENT_BORROW), idemip_owner_ip4_ident);
@@ -456,6 +461,17 @@ static void fuzz_output(uint32_t now_ms)
     FUZZ_CHECK(io->ip_version != 4u || (io->act & IDEMIP_DISPATCH_ACT_SEND) == 0u,
                "an ICMPv4 message stayed with the caller");
     send->now_ms = now_ms;
+    // A datagram to a host behind the gateway, by whatever path the input left in the table.
+    static const uint8_t payload[600] = {0u};
+    send->send4_args = (OutputSend4Args){.payload = payload,
+                                         .payload_len = sizeof payload,
+                                         .dst = FUZZ_FAR_IP4,
+                                         .proto = IDEMIP_IP4_PROTO_UDP,
+                                         .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    Output.send4(output_mem);
+    FUZZ_CHECK(send->status != IDEMIP_ERR, "the input took the path to a far host away");
+    FUZZ_CHECK(send->mtu >= IDEMIP_IP4_MIN_FORWARD_MTU, "a path MTU below the minimum of RFC 791");
+    FUZZ_CHECK(send->next_hop != FUZZ_LOCAL_IP4, "the path to a far host goes to this host");
     uint32_t turns = 0u;
     do
     {

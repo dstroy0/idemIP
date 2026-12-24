@@ -82,6 +82,9 @@ extern void test_a_loose_reverse_path_is_any_route(void);
 extern void test_a_reverse_path_that_cannot_run_passes_nothing(void);
 extern void test_a_redirect_from_another_node_than_the_first_hop_is_refused(void);
 extern void test_remove_can_take_one_gateway(void);
+extern void test_a_row_that_the_table_made_gives_its_place(void);
+extern void test_the_gateway_of_an_interface_is_a_default_route(void);
+extern void test_an_interface_has_a_part_in_the_choice(void);
 
 
 /*=======Mock Management=====*/
@@ -210,13 +213,16 @@ int main(void)
   run_test(test_two_tables_route_independently, "test_two_tables_route_independently", 1163);
   run_test(test_a_redirect_with_an_empty_table_is_refused, "test_a_redirect_with_an_empty_table_is_refused", 1185);
   run_test(test_the_sweep_takes_every_estimate_that_has_aged_out, "test_the_sweep_takes_every_estimate_that_has_aged_out", 1195);
-  run_test(test_a_strict_reverse_path_is_the_route_back, "test_a_strict_reverse_path_is_the_route_back", 1268);
-  run_test(test_a_strict_reverse_path_obeys_the_type_of_service, "test_a_strict_reverse_path_obeys_the_type_of_service", 1282);
-  run_test(test_a_feasible_reverse_path_takes_an_alternative, "test_a_feasible_reverse_path_takes_an_alternative", 1298);
-  run_test(test_a_loose_reverse_path_is_any_route, "test_a_loose_reverse_path_is_any_route", 1311);
-  run_test(test_a_reverse_path_that_cannot_run_passes_nothing, "test_a_reverse_path_that_cannot_run_passes_nothing", 1329);
-  run_test(test_a_redirect_from_another_node_than_the_first_hop_is_refused, "test_a_redirect_from_another_node_than_the_first_hop_is_refused", 1347);
-  run_test(test_remove_can_take_one_gateway, "test_remove_can_take_one_gateway", 1371);
+  run_test(test_a_strict_reverse_path_is_the_route_back, "test_a_strict_reverse_path_is_the_route_back", 1262);
+  run_test(test_a_strict_reverse_path_obeys_the_type_of_service, "test_a_strict_reverse_path_obeys_the_type_of_service", 1276);
+  run_test(test_a_feasible_reverse_path_takes_an_alternative, "test_a_feasible_reverse_path_takes_an_alternative", 1292);
+  run_test(test_a_loose_reverse_path_is_any_route, "test_a_loose_reverse_path_is_any_route", 1305);
+  run_test(test_a_reverse_path_that_cannot_run_passes_nothing, "test_a_reverse_path_that_cannot_run_passes_nothing", 1323);
+  run_test(test_a_redirect_from_another_node_than_the_first_hop_is_refused, "test_a_redirect_from_another_node_than_the_first_hop_is_refused", 1341);
+  run_test(test_remove_can_take_one_gateway, "test_remove_can_take_one_gateway", 1365);
+  run_test(test_a_row_that_the_table_made_gives_its_place, "test_a_row_that_the_table_made_gives_its_place", 1391);
+  run_test(test_the_gateway_of_an_interface_is_a_default_route, "test_the_gateway_of_an_interface_is_a_default_route", 1435);
+  run_test(test_an_interface_has_a_part_in_the_choice, "test_an_interface_has_a_part_in_the_choice", 1504);
 
   return UNITY_END();
 }

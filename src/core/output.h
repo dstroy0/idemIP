@@ -19,6 +19,12 @@
  * for an address that has no answer yet saved, so a new one takes the row of the one before it. @ref OutputNs::tick
  * goes on with a row that waits.
  *
+ * The routing table is this unit's to write while it is bound. Each default gateway of the interface table is a row of
+ * it, and an interface that is down has none. @ref OutputNs::icmp4 takes the messages of a router about a path. A
+ * datagram through a gateway with no good news has a probe before it, and one that answers none gives its place to
+ * another gateway (RFC 1122 sec 3.3.1.4 and sec 3.3.1.5). @ref OutputNs::tick ends each path MTU that is too old (RFC
+ * 1191 sec 6.3).
+ *
  * A frame that is built belongs to its interface. A driver that refuses it gets the same buffer again, before any
  * other.
  */
@@ -56,6 +62,7 @@ typedef struct
     uint8_t *arp;
     uint8_t *ip4_addr;
     uint8_t *ip4_route; ///< may be null, and the gateway of each interface is then the only one
+    uint8_t *pmtu4;     ///< may be null, and the path MTU of RFC 1191 then stays the one of the link
 #if IDEMIP_ENABLE_IP4_IDENT
     uint8_t *ip4_ident;
 #endif
@@ -142,6 +149,25 @@ typedef struct
 } OutputArpArgs;
 
 /**
+ * @brief What icmp4 takes: an ICMP message about a path of this host.
+ *
+ * @c IcmpIn.recv has read the message, so its checksum holds, and the gateway of a Redirect is on the network of @c
+ * netif (RFC 1122 sec 3.2.2.2).
+ *
+ * @var OutputIcmp4Args::msg   the message, from its Type octet
+ * @var OutputIcmp4Args::len   octets of it
+ * @var OutputIcmp4Args::src   the Source Address of its datagram, host order
+ * @var OutputIcmp4Args::netif the interface that it came on
+ */
+typedef struct
+{
+    const uint8_t *msg;
+    size_t len;
+    uint32_t src;
+    uint8_t netif;
+} OutputIcmp4Args;
+
+/**
  * @brief The operands and results of a call, in the caller's borrow.
  *
  * @var OutputIo::now_ms   the millisecond clock the caller read before the call
@@ -161,6 +187,7 @@ typedef struct
     OutputPath4Args path4_args;
     OutputSend4Args send4_args;
     OutputArpArgs arp_args;
+    OutputIcmp4Args icmp4_args;
 
     uint32_t now_ms;
 
@@ -216,6 +243,10 @@ typedef struct
  * @var OutputNs::send4   build one datagram and send it. OK where this unit has it, which can be before a frame goes
  * out. ERR where @ref OutputIo::error has the reason, and no octet of it goes out
  * @var OutputNs::arp     send one ARP packet
+ * @var OutputNs::icmp4   take an ICMP message about a path into the routing table: a Redirect (RFC 1122 sec 3.2.2.2), a
+ *                        Datagram Too Big (RFC 1191 sec 3), or an Echo Reply, which says that a gateway works (RFC
+ *                        1122 sec 3.3.1.4). BUSY where no row has the path or there is no place for one. ERR for each
+ *                        other message, and for one that quotes no datagram of this host
  * @var OutputNs::tick    go on with one datagram that waits. OK where a frame went out or a row ended, and the caller
  *                        calls again. BUSY where no row can go on now
  */
@@ -227,6 +258,7 @@ typedef struct
     void (*const path4)(uint8_t *work);
     void (*const send4)(uint8_t *work);
     void (*const arp)(uint8_t *work);
+    void (*const icmp4)(uint8_t *work);
     void (*const tick)(uint8_t *work);
 } OutputNs;
 
@@ -236,6 +268,7 @@ void idemip_output_if_bind(uint8_t *work);
 void idemip_output_path4(uint8_t *work);
 void idemip_output_send4(uint8_t *work);
 void idemip_output_arp(uint8_t *work);
+void idemip_output_icmp4(uint8_t *work);
 void idemip_output_tick(uint8_t *work);
 
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
@@ -245,6 +278,7 @@ EMBED_TABLE_STORAGE OutputNs Output EMBED_UNUSED = {.clear = idemip_output_clear
                                                     .path4 = idemip_output_path4,
                                                     .send4 = idemip_output_send4,
                                                     .arp = idemip_output_arp,
+                                                    .icmp4 = idemip_output_icmp4,
                                                     .tick = idemip_output_tick};
 EMBED_END_DECLS
 
