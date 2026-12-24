@@ -319,6 +319,7 @@ extern void test_a_udp_datagram_with_an_unbound_unit_is_refused(void);
 #if (IDEMIP_ENABLE_TCP)
 extern void test_a_tcp_segment_with_an_unbound_unit_is_refused(void);
 #endif
+extern void test_the_router_discovery_messages_go_to_the_caller(void);
 
 
 /*=======Mock Management=====*/
@@ -673,6 +674,7 @@ int main(void)
 #if (IDEMIP_ENABLE_TCP)
   run_test(test_a_tcp_segment_with_an_unbound_unit_is_refused, "test_a_tcp_segment_with_an_unbound_unit_is_refused", 7221);
 #endif
+  run_test(test_the_router_discovery_messages_go_to_the_caller, "test_the_router_discovery_messages_go_to_the_caller", 7241);
 
   return UNITY_END();
 }

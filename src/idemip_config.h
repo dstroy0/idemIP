@@ -1366,6 +1366,16 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_PLPMTU_RAISE_MS >= 300000u,
 #define IDEMIP_ENABLE_ICMP_PROBE 1
 #endif
 
+/**
+ * @brief The Router Advertisements of an IPv4 router, RFC 1256: 1 on, 0 off.
+ *
+ * RFC 1812 sec 4.3.3.10 has a router send them, and src/icmp/irdp_router.h does. An interface sends none until the
+ * caller starts it. With 0, or with IDEMIP_ENABLE_IPV4 at 0, the build has no irdp_router.
+ */
+#ifndef IDEMIP_ENABLE_IRDP_ROUTER
+#define IDEMIP_ENABLE_IRDP_ROUTER 1
+#endif
+
 /** @brief The prefixes that can send an ICMP Extended Echo Request (RFC 8335 sec 8). */
 #ifndef IDEMIP_ICMP_PROBE_PERMITS
 #define IDEMIP_ICMP_PROBE_PERMITS 4u
@@ -2851,6 +2861,13 @@ EMBED_STATIC_ASSERT((IDEMIP_NAT64_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 EMBED_STATIC_ASSERT((IDEMIP_PD_PREFERRED_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
                     "IDEMIP_PD_PREFERRED_CTX_BYTES must be a multiple of IDEMIP_ALIGN: the list starts at its end");
 
+// --- irdp_router: RFC 1256 sec 4, PER INTERFACE --------------------------------------------------
+// Spans the operand block and the timers together. The addresses stay with the caller.
+#ifndef IDEMIP_IRDP_ROUTER_BYTES
+#define IDEMIP_IRDP_ROUTER_BYTES 192u
+#endif
+#define IDEMIP_IRDP_ROUTER_BORROW (IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IRDP_ROUTER * IDEMIP_IRDP_ROUTER_BYTES)
+
 // --- ra: RFC 4861 sec 6.2, PER INTERFACE ---------------------------------------------------------
 // An item is an address of 16 octets, its two lifetimes, three deadlines and its fields, at a power of two.
 #ifndef IDEMIP_RA_ITEM_SHIFT
@@ -3387,12 +3404,14 @@ EMBED_STATIC_ASSERT((1u << IDEMIP_PMTU6_ENTRY_SHIFT) >= IDEMIP_ALIGN,
  *
  * dad, slaac and rdnss are the same: RFC 4862 sec 5 performs autoconfiguration "on a per-interface
  * basis", and RFC 8106 sec 6.1 refreshes a DNS Server List entry per interface. RFC 8781 sec 5.1 has the
- * prefixes of nat64 also per interface, and RFC 4861 sec 6.2.1 the variables of ra.
+ * prefixes of nat64 also per interface, and RFC 4861 sec 6.2.1 the variables of ra. RFC 1256 sec 4.1 has those of
+ * irdp_router "For each multicast interface".
  */
 #define IDEMIP_PER_NETIF_BORROW                                                                                        \
     (IDEMIP_PHY_BORROW + IDEMIP_DMA_BORROW + IDEMIP_ND6_BORROW + IDEMIP_ACD_BORROW + IDEMIP_AUTOIP_BORROW +            \
      IDEMIP_PMTU6_BORROW + IDEMIP_DHCP4_BORROW + IDEMIP_DHCP6_BORROW + IDEMIP_DAD_BORROW + IDEMIP_SLAAC_BORROW +       \
-     IDEMIP_RDNSS_BORROW + IDEMIP_NAT64_BORROW + IDEMIP_RA_BORROW + IDEMIP_PD_PREFERRED_BORROW)
+     IDEMIP_RDNSS_BORROW + IDEMIP_NAT64_BORROW + IDEMIP_RA_BORROW + IDEMIP_PD_PREFERRED_BORROW +                       \
+     IDEMIP_IRDP_ROUTER_BORROW)
 
 /** @brief Every borrow a unit holding one table across all interfaces takes. */
 #define IDEMIP_SHARED_BORROW                                                                                           \

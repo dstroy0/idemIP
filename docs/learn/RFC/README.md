@@ -49,7 +49,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 
 ## The documents
 
-207 documents.
+208 documents.
 
 | RFC | Title |
 | --- | --- |
@@ -77,6 +77,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [1188](rfc1188.txt) | A Proposed Standard for the Transmission of IP Datagrams over FDDI Networks |
 | [1191](rfc1191.txt) | Path MTU Discovery |
 | [1213](rfc1213.txt) | Management Information Base for Network Management of TCP/IP-based internets: MIB-II |
+| [1256](rfc1256.txt) | ICMP Router Discovery Messages |
 | [1321](rfc1321.txt) | The MD5 Message-Digest Algorithm |
 | [1337](rfc1337.txt) | TIME-WAIT Assassination Hazards in TCP |
 | [1533](rfc1533.txt) | DHCP Options and BOOTP Vendor Extensions |

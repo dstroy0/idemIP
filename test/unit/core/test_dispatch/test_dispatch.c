@@ -7234,3 +7234,54 @@ void test_a_tcp_segment_with_an_unbound_unit_is_refused(void)
 }
 
 #endif // IDEMIP_ENABLE_TCP
+
+// RFC 1256 sec 4.2 and sec 5.2 put the tests of the two messages on the node that takes them, past the ICMP checksum.
+// RFC 1812 sec 4.3.2.1: a message of an unknown type "MUST be passed to the ICMP user interface (if the router has one)
+// or silently discarded (if the router does not have one)."
+void test_the_router_discovery_messages_go_to_the_caller(void)
+{
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    for (uint32_t on = 0u; on < 2u; on++)
+    {
+        io->if_args = (DispatchIfArgs){.router_discovery = (embed_bool)on};
+        Dispatch.if_bind(work_a);
+        for (uint8_t type = 8u; type <= 11u; type++)
+        {
+            size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+            off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_ICMP, REMOTE_IP4, LOCAL_IP4, 8u, 0u);
+            mmgr_buf_zero(g_frame + off, 8u);
+            g_frame[off] = type;
+            idemip_wr16(g_frame + off + 2u, idemip_cksum(g_frame + off, 8u));
+            input(work_a, off + 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
+            const embed_bool ours = (embed_bool)(type == 9u || type == 10u);
+            TEST_ASSERT_EQUAL(ours && on != 0u, (io->act & IDEMIP_DISPATCH_ACT_USER) != 0u);
+            if (ours && on == 0u)
+            {
+                TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, io->drop);
+            }
+            if (ours && on != 0u)
+            {
+                TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_USER | IDEMIP_DISPATCH_ACT_DELIVER, io->act);
+                TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_ICMP, io->pcb_kind);
+                TEST_ASSERT_EQUAL_size_t(off, io->payload_off);
+                TEST_ASSERT_EQUAL_size_t(8u, io->payload_len);
+                // The checksum comes first, and a bad one is an error of ICMP.
+                g_frame[off + 7u] ^= 1u;
+                input(work_a, off + 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
+                TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_CKSUM, io->drop);
+            }
+        }
+    }
+    // sec 4.2 has a solicitation valid with an IP Source Address of 0, from a host that has none yet.
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_ICMP, 0u, 0xFFFFFFFFu, 8u, 0u);
+    mmgr_buf_zero(g_frame + off, 8u);
+    g_frame[off] = 10u;
+    idemip_wr16(g_frame + off + 2u, idemip_cksum(g_frame + off, 8u));
+    input(work_a, off + 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_USER | IDEMIP_DISPATCH_ACT_DELIVER, io->act);
+#else
+    TEST_IGNORE_MESSAGE("this build has no router discovery");
+#endif
+}

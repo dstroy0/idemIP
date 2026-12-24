@@ -104,6 +104,10 @@ static uint8_t *ip4_reass_mem;
 static uint8_t *icmp_in_mem;
 #define IGMP_MEM_BYTES ((size_t)(IDEMIP_IGMP_BORROW))
 static uint8_t *igmp_mem;
+#if IDEMIP_ENABLE_IRDP_ROUTER
+#define IRDP_MEM_BYTES ((size_t)(IDEMIP_IRDP_ROUTER_BORROW) + 16u)
+static uint8_t *irdp_mem;
+#endif
 #endif
 #if IDEMIP_ENABLE_IPV6
 #define IP6_ADDR_MEM_BYTES ((size_t)(IDEMIP_IP6_ADDR_BORROW))
@@ -259,6 +263,21 @@ static void fuzz_probe_open(void)
 }
 #endif
 
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IRDP_ROUTER
+// The interface advertises its one address from the start of each input.
+static void fuzz_irdp_open(void)
+{
+    static const IrdpRouterAddress address = {.addr = FUZZ_LOCAL_IP4, .mask = FUZZ_NETMASK4};
+    static const IrdpRouterCfg cfg = {.addresses = &address, .count = 1u};
+    IrdpRouterIo *const io = IDEMIP_IRDP_ROUTER_IO(irdp_mem);
+    io->bind_args.cfg = &cfg;
+    IrdpRouter.bind(irdp_mem);
+    io->time_args = (IrdpRouterTimeArgs){.now_ms = 0u, .rand = 0u};
+    IrdpRouter.start(irdp_mem);
+    FUZZ_CHECK(io->status == IDEMIP_OK, "the interface would not advertise");
+}
+#endif
+
 static void fuzz_wire(void)
 {
     idemip_test_borrow(&work, WORK_BYTES, idemip_owner_dispatch);
@@ -273,6 +292,11 @@ static void fuzz_wire(void)
     idemip_test_borrow(&ip4_reass_mem, IP4_REASS_MEM_BYTES, idemip_owner_ip4_reass);
     idemip_test_borrow(&icmp_in_mem, ICMP_IN_MEM_BYTES, idemip_owner_icmp_in);
     idemip_test_borrow(&igmp_mem, IGMP_MEM_BYTES, idemip_owner_igmp);
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    idemip_test_borrow(&irdp_mem, IRDP_MEM_BYTES, idemip_owner_irdp_router);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = irdp_mem, .val = FUZZ_CANARY, .bytes = IRDP_MEM_BYTES);
+    fuzz_irdp_open();
+#endif
 #endif
 #if IDEMIP_ENABLE_IPV6
     idemip_test_borrow(&ip6_addr_mem, IP6_ADDR_MEM_BYTES, idemip_owner_ip6_addr);
@@ -525,6 +549,9 @@ static void fuzz_wire(void)
     io->if_args.source_routing = EMBED_TRUE;
     io->if_args.echo_options = EMBED_TRUE;
 #endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IRDP_ROUTER
+    io->if_args.router_discovery = EMBED_TRUE;
+#endif
     Dispatch.if_bind(work);
     FUZZ_CHECK(io->status == IDEMIP_OK, "the interface row would not bind");
 }
@@ -699,6 +726,41 @@ static void fuzz_ip4_options(void)
 }
 #endif
 
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IRDP_ROUTER
+// What a router does with a message of RFC 1256, and with the time of its advertisements.
+static void fuzz_irdp(uint32_t now_ms, uint32_t rand)
+{
+    static uint8_t msg[IDEMIP_IRDP_HDR_LEN + IDEMIP_IRDP_ENTRY_BYTES];
+    const DispatchIo *const io = IDEMIP_DISPATCH_IO(work);
+    IrdpRouterIo *const irdp = IDEMIP_IRDP_ROUTER_IO(irdp_mem);
+    irdp->time_args = (IrdpRouterTimeArgs){.now_ms = now_ms, .rand = rand};
+    if (io->ip_version == 4u && io->pcb_kind == IDEMIP_DISPATCH_PCB_ICMP &&
+        (io->act & IDEMIP_DISPATCH_ACT_USER) != 0u && (io->act & IDEMIP_DISPATCH_ACT_REASSEMBLED) == 0u)
+    {
+        irdp->solicit_args = (IrdpRouterSolicitArgs){.msg = frame + io->payload_off,
+                                                     .len = io->payload_len,
+                                                     .src = idemip_ip4_src(frame + io->ip_off),
+                                                     .dst = idemip_ip4_dst(frame + io->ip_off)};
+        IrdpRouter.solicit(irdp_mem);
+        FUZZ_CHECK(irdp->status != IDEMIP_OK || irdp->next_ms - now_ms <= IDEMIP_IRDP_RESPONSE_DELAY_MS ||
+                       now_ms - irdp->next_ms < 0x80000000u,
+                   "the answer to a solicitation comes too late");
+    }
+    IrdpRouter.tick(irdp_mem);
+    if (irdp->owed)
+    {
+        irdp->build_args = (IrdpRouterBuildArgs){.out = msg, .cap = sizeof msg};
+        IrdpRouter.build(irdp_mem);
+        FUZZ_CHECK(irdp->status == IDEMIP_OK && irdp->len == sizeof msg && idemip_cksum_valid(msg, irdp->len),
+                   "a Router Advertisement is not whole");
+    }
+    for (size_t i = IDEMIP_IRDP_ROUTER_BORROW; i < IRDP_MEM_BYTES; i++)
+    {
+        FUZZ_CHECK(irdp_mem[i] == FUZZ_CANARY, "a write landed past IDEMIP_IRDP_ROUTER_BORROW");
+    }
+}
+#endif
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
@@ -757,6 +819,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         fuzz_check(len);
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
         fuzz_ip4_options();
+#endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IRDP_ROUTER
+        fuzz_irdp(io->input_args.now_ms, io->input_args.rand);
 #endif
 #if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS
         fuzz_udp_options(1000u + (step * 250u));

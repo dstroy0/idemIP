@@ -19,6 +19,7 @@
 
 #if IDEMIP_ENABLE_IPV4
 #include "src/arp/arp.h"
+#include "src/icmp/irdp_router.h"
 #include "src/ip/ip4_forward_options.h"
 #include "src/ip/ip4_source_route.h"
 #include "src/ip/ipv4.h"
@@ -108,10 +109,14 @@ typedef struct
     uint16_t vid;
     uint16_t last_vid;
     uint8_t tagged;
-    uint8_t source_routing; // RFC 1122 sec 3.3.5, the switch to forward a source route that goes on
-    uint8_t echo_options;   // RFC 1122 sec 3.2.2.6, the caller puts the recorded options in an Echo Reply
-    uint8_t pad[(1u << IDEMIP_DISPATCH_IF_ENTRY_SHIFT) - (sizeof(uint8_t *) + (2u * 2u) + 3u)];
+    uint8_t switches; // the D_IF_ bits
+    uint8_t pad[(1u << IDEMIP_DISPATCH_IF_ENTRY_SHIFT) - (sizeof(uint8_t *) + (2u * 2u) + 2u)];
 } DispatchIfRow;
+
+// The switches of an interface, each one off until the caller raises it.
+#define D_IF_SOURCE_ROUTING (1u << 0)   // RFC 1122 sec 3.3.5, forward a source route that goes on
+#define D_IF_ECHO_OPTIONS (1u << 1)     // RFC 1122 sec 3.2.2.6, the caller puts the recorded options in an Echo Reply
+#define D_IF_ROUTER_DISCOVERY (1u << 2) // RFC 1256, the caller takes the two messages
 
 EMBED_STATIC_ASSERT(sizeof(DispatchIfRow) == (1u << IDEMIP_DISPATCH_IF_ENTRY_SHIFT),
                     "a DispatchIfRow is not 1 << IDEMIP_DISPATCH_IF_ENTRY_SHIFT octets wide - raise the shift in "
@@ -1970,7 +1975,7 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
 #if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
     // The same section has Record Route and the Internet Timestamp in the reply. With the route, they take the 40
     // octets of an option area at most, and the test above has more room than that.
-    if (D_IF_AT(work, io->netif)->echo_options != 0u)
+    if ((D_IF_AT(work, io->netif)->switches & D_IF_ECHO_OPTIONS) != 0u)
     {
         ic->recv_args.out_cap -= ip4_forward_options.reply_len(ip4);
     }
@@ -2022,6 +2027,15 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
                                                      .len = io->payload_len,
                                                      .ip_version = IDEMIP_IP4_VERSION}))
         {
+            return;
+        }
+#endif
+#if IDEMIP_ENABLE_IRDP_ROUTER
+        // RFC 1256 sec 4.2 and sec 5.2 have more tests, which the node that takes the message does.
+        else if ((ic->type == IDEMIP_IRDP_ADVERTISEMENT || ic->type == IDEMIP_IRDP_SOLICITATION) &&
+                 (D_IF_AT(work, io->netif)->switches & D_IF_ROUTER_DISCOVERY) != 0u)
+        {
+            io->act |= IDEMIP_DISPATCH_ACT_USER | IDEMIP_DISPATCH_ACT_DELIVER;
             return;
         }
 #endif
@@ -2339,8 +2353,8 @@ static embed_bool d_ip4_source_route(uint8_t *work, const uint8_t *ip4)
     }
 #if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
     // RFC 1812 sec 5.3.4 forwards no datagram that came by broadcast, so one to a group takes no step.
-    if (kind == IDEMIP_IP4_ROUTE_INCOMPLETE && D_IF_AT(work, D_IO(work)->netif)->source_routing != 0u &&
-        !D_CTX(work)->to_group)
+    if (kind == IDEMIP_IP4_ROUTE_INCOMPLETE &&
+        (D_IF_AT(work, D_IO(work)->netif)->switches & D_IF_SOURCE_ROUTING) != 0u && !D_CTX(work)->to_group)
     {
         D_IO(work)->act |= IDEMIP_DISPATCH_ACT_FORWARD;
         D_IO(work)->source_routed = EMBED_TRUE;
@@ -3317,9 +3331,13 @@ void idemip_dispatch_if_bind(uint8_t *work)
     row->dma = io->if_args.dma;
     row->vid = io->if_args.vid;
     row->tagged = (uint8_t)(io->if_args.tagged ? 1u : 0u);
+    row->switches = 0u;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
-    row->source_routing = (uint8_t)(io->if_args.source_routing ? 1u : 0u);
-    row->echo_options = (uint8_t)(io->if_args.echo_options ? 1u : 0u);
+    row->switches |= (uint8_t)(io->if_args.source_routing ? D_IF_SOURCE_ROUTING : 0u);
+    row->switches |= (uint8_t)(io->if_args.echo_options ? D_IF_ECHO_OPTIONS : 0u);
+#endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IRDP_ROUTER
+    row->switches |= (uint8_t)(io->if_args.router_discovery ? D_IF_ROUTER_DISCOVERY : 0u);
 #endif
     io->status = IDEMIP_OK;
 }

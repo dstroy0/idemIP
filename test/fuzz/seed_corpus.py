@@ -384,6 +384,14 @@ def seeds():
                                            + probe_object(3, b"\0\2\x10\0" + LOCAL_IP6)))),
               "RFC 8335 sec 2: the ICMPv6 request by address"))
 
+    # --- RFC 1256, router discovery --------------------------------------------
+    s.append(("ip4_router_solicitation",
+              record(link + ip4(1, icmp4(10, 0, 0), ttl=1), *([link + ip4(1, icmp4(10, 0, 0), src=bytes(4))] * 9)),
+              "RFC 1256 sec 4.2: a neighbor and a host with no address solicit, and the router answers"))
+    s.append(("ip4_router_advertisement",
+              record(link + ip4(1, icmp4(9, 0, 0x01020708, REMOTE_IP4 + bytes(4)), ttl=1)),
+              "RFC 1256 sec 3: the message of another router, which a router does not answer"))
+
     # --- the short ones the first checks turn away ---------------------------
     s.append(("runt", record(b"\x01\x02\x03"),
               "a frame with no room for an Ethernet header, which is an error and not an unknown protocol"))
