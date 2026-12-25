@@ -280,6 +280,9 @@
 #if IDEMIP_ENABLE_SLH_DSA
 #include "src/crypto/pqc/slh_dsa.h" // FIPS 205 SLH-DSA signatures
 #endif
+#if IDEMIP_ENABLE_LMS
+#include "src/crypto/pqc/lms.h" // RFC 8554 and RFC 9858 LMS and HSS verifier
+#endif
 #if IDEMIP_ENABLE_SNTRUP761
 #include "src/crypto/pqc/sntrup761.h" // sntrup761 of Streamlined NTRU Prime
 #endif

@@ -2070,6 +2070,11 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #define IDEMIP_ENABLE_SLH_DSA 0
 #endif
 
+/** @brief RFC 8554 and RFC 9858 LMS and HSS verifier: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_LMS
+#define IDEMIP_ENABLE_LMS 0
+#endif
+
 /** @brief sntrup761 of Streamlined NTRU Prime: 1 compiled in, 0 left out. */
 #ifndef IDEMIP_ENABLE_SNTRUP761
 #define IDEMIP_ENABLE_SNTRUP761 0

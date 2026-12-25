@@ -220,6 +220,7 @@ The cryptography that no unit of the stack uses is off. A program turns on what 
 | `IDEMIP_ENABLE_ML_DSA`            | OFF     | ML-DSA-44, ML-DSA-65 and ML-DSA-87 with random octets in each signature (FIPS 204)            |
 | `IDEMIP_ENABLE_SLH_DSA`           | OFF     | SLH-DSA, the twelve sets of FIPS 205, with random octets in each signature                    |
 | `IDEMIP_ENABLE_SNTRUP761`         | OFF     | sntrup761 (Streamlined NTRU Prime), for the key exchange of OpenSSH                           |
+| `IDEMIP_ENABLE_LMS`               | OFF     | LMS and HSS (RFC 8554, RFC 9858), the check of a signature                                    |
 
 With `-DIDEMIP_SHA_ENGINE=ON`, the block compression of SHA-1 and SHA-2 comes from an accelerator. The
 program defines the table of `src/sha_engine.h`, and the library then has no software rounds.
@@ -313,6 +314,7 @@ HMAC_DRBG has a known-answer test from the CAVP, and it runs that test itself.
 X25519 and Ed25519 have the vectors of RFC 7748 and RFC 8032.
 RSA, ECDSA, ECDH and Diffie-Hellman have the vectors of their documents, and values that OpenSSL made.
 ML-KEM, ML-DSA and SLH-DSA have vectors of NIST, and sntrup761 has values of the program in OpenSSH.
+LMS has the vectors of its two documents and of NIST.
 
 ## Footprint
 

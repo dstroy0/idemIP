@@ -156,6 +156,7 @@ set(IDEMIP_SUITE_CAP_test_ml_kem ML_KEM)
 set(IDEMIP_SUITE_CAP_test_ml_dsa ML_DSA)
 set(IDEMIP_SUITE_CAP_test_prehash ML_DSA)
 set(IDEMIP_SUITE_CAP_test_slh_dsa SLH_DSA)
+set(IDEMIP_SUITE_CAP_test_lms LMS)
 set(IDEMIP_SUITE_CAP_test_sntrup761 SNTRUP761)
 # core/ has no gate of its own, and every other capability requires ETHERNET, so that is the gate a
 # core unit is present under.

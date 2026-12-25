@@ -282,6 +282,17 @@ FIPS204-D it gives the changes of the document
 FIPS205-1 it names the scheme, and no operation
 FIPS205-2 it defines words and signs, and no operation
 FIPS205-A it gives the changes of the document
+SP800-208-1 it tells what the document is for, and it has no operation
+SP800-208-2.1 it defines words, and no operation
+SP800-208-2.2 it gives the names of short forms, and no operation
+SP800-208-3 it tells how the schemes work, and sec 4 has the parameter sets
+SP800-208-5 it has the parameter sets of XMSS, and the library has LMS and HSS
+SP800-208-6 it is for a module that makes keys and signatures, and lms verifies
+SP800-208-7 it is for a module that makes keys and signatures, and lms verifies
+SP800-208-8.1 it is for a module that makes keys and signatures, and lms verifies
+SP800-208-9 it is for the keeper of a private key, and lms verifies
+SP800-208-B it has the forms of XMSS, and the library has LMS and HSS
+SP800-208-C it compares the proofs of the schemes, and it has no operation
 
 [caller]
 RFC9293-3.8.5-SHOULD-1 e196031f the application chooses the urgent mechanism, with TcpOutRunArgs::urgent
@@ -699,6 +710,31 @@ FIPS205-3.1-ALG-1-STEP-8 719929e7 the document gives 3 for each parameter set, a
 FIPS205-3.1-ALG-1-STEP-9 1d27ea06 the document gives 3 for each parameter set, and slh_dsa.c has that number
 FIPS205-3.1-ALG-1-STEP-10 d0d7a131 the document gives 3 for each parameter set, and slh_dsa.c has that number
 FIPS205-3.1-SHOULD-1 1c5f69b7 it is a note on sec 3.2, whose clauses have their own rows
+RFC8554-1.1-MUST-1 7595fd4e.1 it is for a signer, and lms verifies
+RFC8554-1.1-MUST-2 7595fd4e.2 it is for a signer, and lms verifies
+RFC8554-2-MUST-1 319def0e it is for a signer, and lms verifies
+RFC8554-4-MUST-1 1fcbc87f it is for a signer, and lms verifies
+RFC8554-4-MUST-2 63d2d4d0 it is for LM-OTS alone, and lms verifies it in a tree
+RFC8554-4.2-MUST-1 80457d2c it is for a signer, and lms verifies
+RFC8554-4.2-MUST-2 941d6278 it is for the maker of a key, and lms verifies
+RFC8554-5.2-MUST-1 748df7d9.1 it is for the maker of a key, and lms verifies
+RFC8554-5.2-MUST-2 748df7d9.2 it is for the maker of a key, and lms verifies
+RFC8554-5.4.1-MUST-1 e256e553 it is for a signer, and lms verifies
+RFC8554-5.4.1-MUST-2 3ee5c53e it is for a signer, and lms verifies
+RFC8554-6-MUST-1 164ad159 it is for the keeper of a private key, and lms verifies
+RFC8554-6-MUST-2 856e52c6 it is for the maker of a key, and lms verifies
+RFC8554-6-MUST-4 993e0e58 it is for a signer, and one signature does not show the parameter sets of another
+RFC8554-6.1-MUST-1 bfd26e02 it is for the maker of a key, and lms verifies
+RFC8554-6.2-MUST-1 7e311df5 it is for a signer, and lms verifies
+RFC8554-6.2-MUST-2 67643407 it is for a signer, and lms verifies
+RFC8554-7.1-MUST-1 c394c90b it is for the maker of a key, and lms verifies
+RFC8554-7.1-MUST-2 b7e474d5 it is for a signer, and lms verifies
+RFC8554-8-MUST-1 382ad845 it is for IANA
+RFC8554-9-MUST-1 4fb18d68 it is a property of SHA-256 and SHAKE256, and no step
+RFC8554-9.2-SHOULD-1 50d84f08 it is for a signer, and lms verifies
+SP800-208-4-SHALL-5 cec07a47 it is for a signer, and one signature does not show the parameter sets of another
+SP800-208-8.2-SHALL-3 91681dcb it is for XMSS, and the library has LMS and HSS
+SP800-208-8.2-SHALL-4 fcaa40e1 it is for XMSS, and the library has LMS and HSS
 
 [review]
 src/acd/acd.c:acd_abandon 3b9e8da51263 f141b0cdad26
@@ -1016,6 +1052,15 @@ src/crypto/mac/ghash.c:ghash_spread e03339c9a18f a21190c374be
 src/crypto/mac/ghash.c:idemip_ghash_begin b00fe9a197eb a21190c374be
 src/crypto/mac/ghash.c:idemip_ghash_take 5581290ebfd5 a21190c374be
 src/crypto/mac/ghash.c:idemip_ghash_value c1fe62739c41 a21190c374be
+src/crypto/pqc/lms.c:LMS_HASHES 3547b13b205b 0b6d0c8f09f6
+src/crypto/pqc/lms.c:idemip_lms_verify_hss 20e4f4f9fbb6 cf2710640a45
+src/crypto/pqc/lms.c:lms_begin e484578afb32 13d6932a4ddd
+src/crypto/pqc/lms.c:lms_check 3e106a192d7c cf81dc0b717a
+src/crypto/pqc/lms.c:lms_copy 1305a8a4f1a8 13d6932a4ddd
+src/crypto/pqc/lms.c:lms_digest 0be8872b43b4 13d6932a4ddd
+src/crypto/pqc/lms.c:lms_digit e93fde3bd9d4 13d6932a4ddd
+src/crypto/pqc/lms.c:lms_key b0dd8aa809b2 646b3b764c58
+src/crypto/pqc/lms.c:lms_once 603402d0484e 13d6932a4ddd
 src/crypto/pqc/ml_dsa.c:DSA_ROOTS b3a5107fa3a3 68c00009ee6a
 src/crypto/pqc/ml_dsa.c:dsa_at_s 546b17d3fd12 5c0bb3cc97ef
 src/crypto/pqc/ml_dsa.c:dsa_at_t0 4582ec804613 5aff124a981f
@@ -1139,6 +1184,7 @@ src/crypto/pqc/slh_dsa.c:slh_top 9ebba876a192 d1f8a9465ab5
 src/crypto/pqc/slh_dsa.c:slh_tree 365266733183 f4dad59544d6
 src/crypto/pqc/slh_dsa.c:slh_two 3073fe99f4a2 ba616c39005e
 src/crypto/pqc/slh_dsa.c:slh_wipe f5dedd9f3279 d19eabeb82e9
+src/crypto/pqc/tree_hash.h:idemip_tree_hash_end 14673122cc29 0b6d0c8f09f6
 src/crypto/random/entropy_source.c:entropy_past 7bf72804e3fd be3cf6dbd546
 src/crypto/random/entropy_source.c:entropy_repeat a160df76f3d2 be3cf6dbd546
 src/crypto/random/entropy_source.c:entropy_samples 5687ea7f0e89 bfd4a200f25c
@@ -4306,6 +4352,14 @@ test_irdp_router.test_an_entry_needs_a_borrow_with_a_bind
 test_irdp_router.test_an_interface_with_no_address_to_advertise_does_not_start
 test_irdp_router.test_the_addresses_go_out_in_as_many_messages_as_they_need
 test_irdp_router.test_the_interval_is_short_at_first_and_random_after
+test_lms.test_a_changed_message_or_key
+test_lms.test_a_changed_signature
+test_lms.test_a_leaf_behind_the_tree
+test_lms.test_a_signature_that_ends_in_the_next_key
+test_lms.test_a_signed_key_with_an_unknown_type
+test_lms.test_a_wrong_length
+test_lms.test_the_signatures_of_nist
+test_lms.test_the_signatures_of_the_documents
 test_loopback.test_a_bad_header_is_an_ip_header_error
 test_loopback.test_a_committed_frame_is_readable_only_after_a_poll
 test_loopback.test_a_datagram_for_another_address_is_an_ip_address_error

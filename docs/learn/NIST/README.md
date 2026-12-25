@@ -22,6 +22,7 @@ comment with these files, and `tools/dev_env/tracematrix.py` takes its clauses f
 | [FIPS 203](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.203.pdf) | Module-Lattice-Based Key-Encapsulation Mechanism Standard, August 2024 | `fips203.txt` | `fe1f12f32a7e44ec9fdebbf400cda843a40b506dee676725234dc6f7923b6cac` |
 | [FIPS 204](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.204.pdf) | Module-Lattice-Based Digital Signature Standard, August 2024 | `fips204.txt` | `57239b9f84c03227eda3ca0991204dc7764c79af9ce2e6824eda774918d46b6b` |
 | [FIPS 205](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.205.pdf) | Stateless Hash-Based Digital Signature Standard, August 2024 | `fips205.txt` | `8ef34228276f3386d23cb0da8c14592b8cfb0db3358016bba64df7a004f8d13d` |
+| [SP 800-208](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-208.pdf) | Recommendation for Stateful Hash-Based Signature Schemes, October 2020 | `sp800-208.txt` | `9ac6bee3da878e883874847b40f80d2265d6268385d8201f866581437533465f` |
 
 NIST publishes a PDF and no text. Each file here is the PDF in its reading order, by `pdftotext -raw`, with no page number
 and no running title. That text has no superscript: 2<sup>32</sup> is `232`, and K<sub>1</sub> is `K1`. For a formula, read
