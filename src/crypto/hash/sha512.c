@@ -108,8 +108,8 @@ static uint64_t sha512_ssig1(uint64_t x)
     return sha512_rotr(x, 19u) ^ sha512_rotr(x, 61u) ^ (x >> 6u);
 }
 
-// Compress one 1024-bit block into the hash words at @p h, FIPS 180-4 sec 6.4.2. The block is whole: the caller
-// does the padding and the length.
+// Compress one 1024-bit block into the hash words at @p h, FIPS 180-4 sec 6.4.2 steps 1 to 4. The block is whole: the
+// caller does the padding and the length.
 //
 // The eight hash words and the sixteen words of the schedule are shift registers. A round moves the hash words one
 // place and takes one word of the schedule. After sixteen rounds each register is at its first place again. Thus
@@ -262,25 +262,29 @@ static void sha512_block(embed_stored_u64 *h, const uint8_t *blk)
 
 #endif // IDEMIP_SHA_ENGINE
 
-// FIPS 180-4 sec 5.3.5, H(0) of SHA-512.
+// FIPS 180-4 sec 5.3.5: "For SHA-512, the initial hash value, H(0), shall consist of the following eight 64-bit
+// words".
 static const uint64_t sha512_h0[SHA512_WORDS] = {
     0x6a09e667f3bcc908ull, 0xbb67ae8584caa73bull, 0x3c6ef372fe94f82bull, 0xa54ff53a5f1d36f1ull,
     0x510e527fade682d1ull, 0x9b05688c2b3e6c1full, 0x1f83d9abfb41bd6bull, 0x5be0cd19137e2179ull,
 };
 
-// FIPS 180-4 sec 5.3.4, H(0) of SHA-384.
+// FIPS 180-4 sec 5.3.4: "For SHA-384, the initial hash value, H(0), shall consist of the following eight 64-bit
+// words".
 static const uint64_t sha384_h0[SHA512_WORDS] = {
     0xcbbb9d5dc1059ed8ull, 0x629a292a367cd507ull, 0x9159015a3070dd17ull, 0x152fecd8f70e5939ull,
     0x67332667ffc00b31ull, 0x8eb44a8768581511ull, 0xdb0c2e0d64f98fa7ull, 0x47b5481dbefa4fa4ull,
 };
 
-// FIPS 180-4 sec 5.3.6.1, H(0) of SHA-512/224.
+// FIPS 180-4 sec 5.3.6: "For SHA-512/224, the initial hash value, H(0), shall consist of the following eight 64-bit
+// words".
 static const uint64_t sha512_224_h0[SHA512_WORDS] = {
     0x8c3d37c819544da2ull, 0x73e1996689dcd4d6ull, 0x1dfab7ae32ff9c82ull, 0x679dd514582f9fcfull,
     0x0f6d2b697bd44da8ull, 0x77e36f7304c48942ull, 0x3f9d85a86a1d36c8ull, 0x1112e6ad91d692a1ull,
 };
 
-// FIPS 180-4 sec 5.3.6.2, H(0) of SHA-512/256.
+// FIPS 180-4 sec 5.3.6: "For SHA-512/256, the initial hash value, H(0), shall consist of the following eight 64-bit
+// words".
 static const uint64_t sha512_256_h0[SHA512_WORDS] = {
     0x22312194fc2bf72cull, 0x9f555fa3c84c64c2ull, 0x2393b86b6f53b151ull, 0x963877195940eabdull,
     0x96283ee2a88effe3ull, 0xbe5e1e2553863992ull, 0x2b0199fc2c85b8aaull, 0x0eb72ddc81c52ca2ull,
@@ -297,30 +301,37 @@ static void sha512_seed(uint8_t *work, const uint64_t *seed)
     sha512_set(&set->total, 0u);
 }
 
-// FIPS 180-4 sec 6.4.1.
+// FIPS 180-4 sec 6.4.1 step 1. Sec 5.3: "Before hash computation begins for each of the secure hash algorithms, the
+// initial hash value, H(0), must be set."
 void idemip_sha512_begin(uint8_t *work)
 {
     sha512_seed(work, sha512_h0);
 }
 
-// FIPS 180-4 sec 6.5: SHA-384 is SHA-512 with the hash words of sec 5.3.4 and the first 384 bits of the digest.
+// FIPS 180-4 sec 6.5 steps 1 and 2: "The initial hash value, H(0), shall be set as specified in Sec. 5.3.4". The
+// digest is the first 384 bits.
 void idemip_sha512_begin384(uint8_t *work)
 {
     sha512_seed(work, sha384_h0);
 }
 
-// FIPS 180-4 sec 6.6: the hash words of sec 5.3.6.1 and the first 224 bits of the digest.
+// FIPS 180-4 sec 6.6 steps 1 and 2: "The initial hash value, H(0), shall be set as specified in Sec. 5.3.6.1". The
+// digest is the first 224 bits.
 void idemip_sha512_begin512_224(uint8_t *work)
 {
     sha512_seed(work, sha512_224_h0);
 }
 
-// FIPS 180-4 sec 6.7: the hash words of sec 5.3.6.2 and the first 256 bits of the digest.
+// FIPS 180-4 sec 6.7 steps 1 and 2: "The initial hash value, H(0), shall be set as specified in Sec. 5.3.6.2". The
+// digest is the first 256 bits.
 void idemip_sha512_begin512_256(uint8_t *work)
 {
     sha512_seed(work, sha512_256_h0);
 }
 
+// FIPS 180-4 sec 5.2.2, the blocks of 1024 bits. Sec 5.2: "The message and its padding must be parsed into N m-bit
+// blocks."
+//
 // The octets fill the block in progress first. Then each whole block compresses where it lies, and the tail starts
 // the next block.
 void idemip_sha512_take(uint8_t *work, const uint8_t *msg, size_t len)
@@ -354,6 +365,8 @@ void idemip_sha512_take(uint8_t *work, const uint8_t *msg, size_t len)
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = set->block, .src = at, .bytes = left);
 }
 
+// FIPS 180-4 sec 6.4.1 step 2 and sec 5.1.2: "The length of the padded message should now be a multiple of 1024 bits."
+//
 // The padded block has the tail of the message, the 0x80 mark, zeros, and the length of the message in bits as the
 // last sixteen octets (FIPS 180-4 sec 5.1.2). A tail that leaves no room for the length takes a block of its own.
 // The padded blocks compress into a copy of the hash words. Thus the running hash takes more octets after this.

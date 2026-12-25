@@ -75,13 +75,13 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_sha512/test_sha512.c");
-  run_test(test_sha512, "test_sha512", 194);
-  run_test(test_sha384, "test_sha384", 201);
-  run_test(test_sha512_224, "test_sha512_224", 211);
-  run_test(test_sha512_256, "test_sha512_256", 219);
-  run_test(test_each_cut_of_a_message_gives_one_digest, "test_each_cut_of_a_message_gives_one_digest", 228);
-  run_test(test_finish_leaves_the_hash_open, "test_finish_leaves_the_hash_open", 242);
-  run_test(test_wipe_clears_the_working_set, "test_wipe_clears_the_working_set", 252);
+  run_test(test_sha512, "test_sha512", 197);
+  run_test(test_sha384, "test_sha384", 207);
+  run_test(test_sha512_224, "test_sha512_224", 218);
+  run_test(test_sha512_256, "test_sha512_256", 227);
+  run_test(test_each_cut_of_a_message_gives_one_digest, "test_each_cut_of_a_message_gives_one_digest", 236);
+  run_test(test_finish_leaves_the_hash_open, "test_finish_leaves_the_hash_open", 250);
+  run_test(test_wipe_clears_the_working_set, "test_wipe_clears_the_working_set", 260);
 
   return UNITY_END();
 }

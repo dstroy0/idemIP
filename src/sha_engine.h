@@ -25,6 +25,8 @@ EMBED_BEGIN_DECLS
 /**
  * @brief The compression of each hash, by the accelerator.
  *
+ * @var ShaEngine::block1   compress the 64 octets at @p block into the five words at @p state, FIPS 180-4 sec 6.1.2.
+ *                          SHA-1 uses it.
  * @var ShaEngine::block256 compress the 64 octets at @p block into the eight words at @p state, FIPS 180-4
  *                          sec 6.2.2. SHA-256 and SHA-224 use it. Each word is a number in the byte order of the
  *                          processor. The block has the byte order of the message, and it starts at any address.
@@ -34,10 +36,11 @@ EMBED_BEGIN_DECLS
  */
 typedef struct
 {
+    void (*block1)(uint32_t *state, const uint8_t *block);
     void (*block256)(uint32_t *state, const uint8_t *block);
     void (*block512)(embed_stored_u64 *state, const uint8_t *block);
 } ShaEngine;
-EMBED_TABLE_LAYOUT(ShaEngine, block256, block512);
+EMBED_TABLE_LAYOUT(ShaEngine, block1, block256, block512);
 
 /** @brief The accelerator of the program. The program defines this table, and each entry of it is a function. */
 extern const ShaEngine idemip_sha_engine;

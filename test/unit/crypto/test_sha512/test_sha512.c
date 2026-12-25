@@ -190,14 +190,20 @@ static void expect_five(Begin begin, const uint8_t *const *want, size_t digest)
     expect_times(begin, (const uint8_t *)TEST4_PART, 64u, 10u, want[4], digest);
 }
 
-// FIPS 180-4 sec 6.4. RFC 6234 sec 8.5, the SHA512 rows.
+// FIPS 180-4 sec 6.4.1 steps 1 and 2, and sec 6.4.2 steps 1 to 4. RFC 6234 sec 8.5, the SHA512 rows. The rows put the
+// padding on each side of its edges. Sec 5.1.2: "The length of the padded message should now be a multiple of 1024
+// bits." Sec 5.2: "The message and its padding must be parsed into N m-bit blocks." Sec 5.3.5: "For SHA-512, the
+// initial hash value, H(0), shall consist of the following eight 64-bit words".
 void test_sha512(void)
 {
     const uint8_t *const want[5] = {SHA512_EMPTY, SHA512_TEST1, SHA512_TEST2, SHA512_TEST3, SHA512_TEST4};
     expect_five(sha512.begin, want, IDEMIP_SHA512_LEN);
 }
 
-// FIPS 180-4 sec 6.5. RFC 6234 sec 8.5, the SHA384 rows, with the rows of 1, 16 and 227 octets.
+// FIPS 180-4 sec 6.5 steps 1 and 2: "The initial hash value, H(0), shall be set as specified in Sec. 5.3.4". Sec
+// 5.3.4: "For SHA-384, the initial hash value, H(0), shall consist of the following eight 64-bit words".
+//
+// RFC 6234 sec 8.5, the SHA384 rows, with the rows of 1, 16 and 227 octets.
 void test_sha384(void)
 {
     const uint8_t *const want[5] = {NULL, SHA384_TEST1, SHA384_TEST2, SHA384_TEST3, SHA384_TEST4};
@@ -207,7 +213,8 @@ void test_sha384(void)
     expect(sha512.begin384, TEST10, sizeof TEST10, SHA384_TEST10, IDEMIP_SHA384_LEN);
 }
 
-// FIPS 180-4 sec 6.6.
+// FIPS 180-4 sec 6.6 steps 1 and 2: "The initial hash value, H(0), shall be set as specified in Sec. 5.3.6.1". Sec
+// 5.3.6: "For SHA-512/224, the initial hash value, H(0), shall consist of the following eight 64-bit words".
 void test_sha512_224(void)
 {
     const uint8_t *const want[5] = {SHA512_224_EMPTY, SHA512_224_TEST1, SHA512_224_TEST2, SHA512_224_TEST3,
@@ -215,7 +222,8 @@ void test_sha512_224(void)
     expect_five(sha512.begin512_224, want, IDEMIP_SHA512_224_LEN);
 }
 
-// FIPS 180-4 sec 6.7.
+// FIPS 180-4 sec 6.7 steps 1 and 2: "The initial hash value, H(0), shall be set as specified in Sec. 5.3.6.2". Sec
+// 5.3.6: "For SHA-512/256, the initial hash value, H(0), shall consist of the following eight 64-bit words".
 void test_sha512_256(void)
 {
     const uint8_t *const want[5] = {SHA512_256_EMPTY, SHA512_256_TEST1, SHA512_256_TEST2, SHA512_256_TEST3,

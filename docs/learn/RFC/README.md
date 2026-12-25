@@ -78,6 +78,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [1191](rfc1191.txt) | Path MTU Discovery |
 | [1213](rfc1213.txt) | Management Information Base for Network Management of TCP/IP-based internets: MIB-II |
 | [1256](rfc1256.txt) | ICMP Router Discovery Messages |
+| [1320](rfc1320.txt) | The MD4 Message-Digest Algorithm |
 | [1321](rfc1321.txt) | The MD5 Message-Digest Algorithm |
 | [1337](rfc1337.txt) | TIME-WAIT Assassination Hazards in TCP |
 | [1533](rfc1533.txt) | DHCP Options and BOOTP Vendor Extensions |
@@ -188,6 +189,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [6106](rfc6106.txt) | IPv6 Router Advertisement Options for DNS Configuration |
 | [6191](rfc6191.txt) | Reducing the TIME-WAIT State Using TCP Timestamps |
 | [6274](rfc6274.txt) | Security Assessment of the Internet Protocol Version 4 |
+| [6234](rfc6234.txt) | US Secure Hash Algorithms (SHA and SHA-based HMAC and HKDF) |
 | [6275](rfc6275.txt) | Mobility Support in IPv6 |
 | [6298](rfc6298.txt) | Computing TCP's Retransmission Timer |
 | [6325](rfc6325.txt) | Routing Bridges (RBridges): Base Protocol Specification |

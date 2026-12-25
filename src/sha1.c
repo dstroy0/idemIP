@@ -11,6 +11,7 @@
 #include "src/sha1.h"
 
 #include "src/endian.h"
+#include "src/sha_engine.h" // the block compression of an accelerator
 
 EMBED_BEGIN_DECLS
 
@@ -40,6 +41,16 @@ EMBED_STATIC_ASSERT(
 
 // FIPS 180-4 sec 5.3.1: "For SHA-1, the initial hash value, H(0), shall consist of the following five 32-bit words".
 static const uint32_t sha1_init[SHA1_WORDS] = {0x67452301u, 0xefcdab89u, 0x98badcfeu, 0x10325476u, 0xc3d2e1f0u};
+
+#if IDEMIP_SHA_ENGINE
+
+// The block in progress into the state, FIPS 180-4 sec 6.1.2, by the accelerator.
+static void sha1_block(Sha1Work *set)
+{
+    idemip_sha_engine.block1(set->state, set->block);
+}
+
+#else // the software rounds
 
 // FIPS 180-4 sec 4.2.1, the constant of each twenty rounds.
 static const uint32_t sha1_k[4] = {0x5a827999u, 0x6ed9eba1u, 0x8f1bbcdcu, 0xca62c1d6u};
@@ -110,6 +121,8 @@ static void sha1_block(Sha1Work *set)
     set->state[3] += word_d;
     set->state[4] += word_e;
 }
+
+#endif // IDEMIP_SHA_ENGINE
 
 // The octets of the message so far.
 static uint64_t sha1_total(const Sha1Work *set)

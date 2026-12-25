@@ -95,8 +95,8 @@ static uint32_t sha256_ssig1(uint32_t x)
     return sha256_rotr(x, 17U) ^ sha256_rotr(x, 19U) ^ (x >> 10U);
 }
 
-// Compress one 512-bit block into the hash words at @p h, FIPS 180-4 sec 6.2.2. The block is whole: the caller
-// does the padding and the length.
+// Compress one 512-bit block into the hash words at @p h, FIPS 180-4 sec 6.2.2 steps 1 to 4. The block is whole: the
+// caller does the padding and the length.
 //
 // The eight hash words and the sixteen words of the schedule are shift registers. A round moves the hash words one
 // place and takes one word of the schedule. After sixteen rounds each register is at its first place again. Thus
@@ -249,12 +249,14 @@ static void sha256_block(uint32_t *h, const uint8_t *blk)
 
 #endif // IDEMIP_SHA_ENGINE
 
-// FIPS 180-4 sec 5.3.3, H(0).
+// FIPS 180-4 sec 5.3.3: "For SHA-256, the initial hash value, H(0), shall consist of the following eight 32-bit
+// words".
 static const uint32_t sha256_h0[IDEMIP_SHA256_WORDS] = {
     0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au, 0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u,
 };
 
-// FIPS 180-4 sec 5.3.2, H(0) of SHA-224.
+// FIPS 180-4 sec 5.3.2: "For SHA-224, the initial hash value, H(0), shall consist of the following eight 32-bit
+// words".
 static const uint32_t sha224_h0[IDEMIP_SHA256_WORDS] = {
     0xc1059ed8u, 0x367cd507u, 0x3070dd17u, 0xf70e5939u, 0xffc00b31u, 0x68581511u, 0x64f98fa7u, 0xbefa4fa4u,
 };
@@ -272,6 +274,8 @@ static size_t sha256_whole(uint32_t *state, const uint8_t *msg, size_t len)
     return done;
 }
 
+// FIPS 180-4 sec 5.1.1: "The length of the padded message should now be a multiple of 512 bits."
+//
 // Close the hash words of the working set. The tail goes into the padded block: the @p left octets at @p tail,
 // the 0x80 mark, zeros, and the length of the message in bits as the last eight octets (FIPS 180-4 sec 5.1.1).
 // A tail that leaves no room for the length takes a block of its own.
@@ -298,7 +302,9 @@ static void sha256_close(uint8_t *work, const uint8_t *tail, size_t left, uint64
     sha256_block(SHA256_STATE(work), pad);
 }
 
-// The digest of a message in one part, FIPS 180-4 sec 6.2.
+// The digest of a message in one part: FIPS 180-4 sec 6.2.1 steps 1 and 2, with the blocks of sec 5.2.1. Sec 5.3:
+// "Before hash computation begins for each of the secure hash algorithms, the initial hash value, H(0), must be set."
+// Sec 5.2: "The message and its padding must be parsed into N m-bit blocks."
 void idemip_sha256_digest(uint8_t *work, const uint8_t *msg, size_t len)
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = SHA256_STATE(work), .at = sha256_h0, .size = sizeof sha256_h0);
@@ -340,18 +346,23 @@ static void sha256_seed(uint8_t *work, const uint32_t *seed)
     sha256_total_set(stream, 0u);
 }
 
-// FIPS 180-4 sec 6.2.1.
+// FIPS 180-4 sec 6.2.1 step 1. Sec 5.3: "Before hash computation begins for each of the secure hash algorithms, the
+// initial hash value, H(0), must be set."
 void idemip_sha256_begin(uint8_t *work)
 {
     sha256_seed(work, sha256_h0);
 }
 
-// FIPS 180-4 sec 6.3: SHA-224 is SHA-256 with the hash words of sec 5.3.2 and the first 224 bits of the digest.
+// FIPS 180-4 sec 6.3 steps 1 and 2: "The initial hash value, H(0), shall be set as specified in Sec. 5.3.2". The
+// digest is the first 224 bits.
 void idemip_sha256_begin224(uint8_t *work)
 {
     sha256_seed(work, sha224_h0);
 }
 
+// FIPS 180-4 sec 5.2.1, the blocks of 512 bits. Sec 5.2: "The message and its padding must be parsed into N m-bit
+// blocks."
+//
 // The octets fill the block in progress first. Then each whole block compresses where it lies, and the tail
 // starts the next block.
 void idemip_sha256_take(uint8_t *work, const uint8_t *msg, size_t len)

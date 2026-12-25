@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // The hashes with an accelerator, IDEMIP_SHA_ENGINE at 1. The suite compiles the hash modules itself, with that
-// value, and it defines the table of sha_engine.h. The compressions here are the text of FIPS 180-4 sec 6.2.2 and
-// sec 6.4.2, with all the words of the schedule. Thus they share nothing with the software rounds of the library.
+// value, and it defines the table of sha_engine.h. The compressions here are the text of FIPS 180-4 sec 6.1.2, sec
+// 6.2.2 and sec 6.4.2, with all the words of the schedule. Thus they share nothing with the software rounds of the
+// library.
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
 #include "src/crypto/hash/sha512.h"
+#include "src/sha1.h"
 #include "src/sha256.h"
 #include "src/sha_engine.h"
 
@@ -27,6 +29,40 @@ void tearDown(void)
 static uint32_t rotr(uint32_t x, uint32_t n)
 {
     return (x >> n) | (x << (32u - n));
+}
+
+// FIPS 180-4 sec 6.1.2, steps 1 to 4, with the functions of sec 4.1.1 and the constants of sec 4.2.1.
+static void engine_block1(uint32_t *state, const uint8_t *block)
+{
+    static const uint32_t constant[4] = {0x5a827999u, 0x6ed9eba1u, 0x8f1bbcdcu, 0xca62c1d6u};
+    uint32_t w[80];
+    uint32_t v[5];
+    g_blocks++;
+    for (size_t t = 0u; t < 16u; t++)
+    {
+        w[t] = ((uint32_t)block[4u * t] << 24) | ((uint32_t)block[4u * t + 1u] << 16) |
+               ((uint32_t)block[4u * t + 2u] << 8) | block[4u * t + 3u];
+    }
+    for (size_t t = 16u; t < 80u; t++)
+    {
+        w[t] = rotr(w[t - 3u] ^ w[t - 8u] ^ w[t - 14u] ^ w[t - 16u], 31u);
+    }
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = v, .at = state, .size = sizeof v);
+    for (size_t t = 0u; t < 80u; t++)
+    {
+        const uint32_t parity = v[1] ^ v[2] ^ v[3];
+        const uint32_t choose = (v[1] & v[2]) ^ (~v[1] & v[3]);
+        const uint32_t majority = (v[1] & v[2]) ^ (v[1] & v[3]) ^ (v[2] & v[3]);
+        const uint32_t f = t < 20u ? choose : (t >= 40u && t < 60u) ? majority : parity;
+        const uint32_t sum = rotr(v[0], 27u) + f + v[4] + constant[t / 20u] + w[t];
+        EMBED_CALL(memor.move_up, MemoriaCfg, .dst = v + 1, .src = v, .bytes = 4u * sizeof v[0]);
+        v[2] = rotr(v[2], 2u);
+        v[0] = sum;
+    }
+    for (size_t i = 0u; i < 5u; i++)
+    {
+        state[i] += v[i];
+    }
 }
 
 static const uint32_t K[64] = {
@@ -135,7 +171,7 @@ static void engine_block512(embed_stored_u64 *state, const uint8_t *block)
     }
 }
 
-const ShaEngine idemip_sha_engine = {.block256 = engine_block256, .block512 = engine_block512};
+const ShaEngine idemip_sha_engine = {.block1 = engine_block1, .block256 = engine_block256, .block512 = engine_block512};
 
 static uint64_t g_stream256[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
 #define STREAM256 ((uint8_t *)(void *)g_stream256)
@@ -151,6 +187,32 @@ static const uint8_t SHA224_TEST2[IDEMIP_SHA224_LEN] = {
     0x75, 0x38, 0x8b, 0x16, 0x51, 0x27, 0x76, 0xcc, 0x5d, 0xba, 0x5d, 0xa1, 0xfd, 0x89,
     0x01, 0x50, 0xb0, 0xc6, 0x45, 0x5c, 0xb4, 0xf5, 0x8b, 0x19, 0x52, 0x52, 0x25, 0x25,
 };
+
+// RFC 6234 sec 8.5, TEST2_1 of SHA-1, and RFC 2202 sec 3, test case 2 of HMAC-SHA-1. The HMAC has two key blocks, one
+// block of the text and one of the inner digest.
+void test_sha1_takes_its_blocks_from_the_engine(void)
+{
+    static uint64_t words[(IDEMIP_SHA1_WORK_BYTES + 7u) / 8u];
+    static const uint8_t digest[IDEMIP_SHA1_LEN] = {
+        0x84, 0x98, 0x3e, 0x44, 0x1c, 0x3b, 0xd2, 0x6e, 0xba, 0xae,
+        0x4a, 0xa1, 0xf9, 0x51, 0x29, 0xe5, 0xe5, 0x46, 0x70, 0xf1,
+    };
+    static const uint8_t mac[IDEMIP_SHA1_LEN] = {
+        0xef, 0xfc, 0xdf, 0x6a, 0xe5, 0xeb, 0x2f, 0xa2, 0xd2, 0x74,
+        0x16, 0xd5, 0xf1, 0x84, 0xdf, 0x9c, 0x25, 0x9a, 0x7c, 0x79,
+    };
+    uint8_t *const work = (uint8_t *)(void *)words;
+    sha1.begin(work);
+    sha1.take(work, (const uint8_t *)TEST2_1, 56u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(digest, sha1.finish(work), IDEMIP_SHA1_LEN);
+    TEST_ASSERT_EQUAL_UINT32(2u, g_blocks);
+
+    g_blocks = 0u;
+    sha1.hmac_begin(work, (const uint8_t *)"Jefe", 4u);
+    sha1.take(work, (const uint8_t *)"what do ya want for nothing?", 28u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(mac, sha1.hmac_finish(work), IDEMIP_SHA1_LEN);
+    TEST_ASSERT_EQUAL_UINT32(4u, g_blocks);
+}
 
 // The digest entry gives each block to the engine, and it gives no other block.
 void test_the_digest_takes_its_blocks_from_the_engine(void)

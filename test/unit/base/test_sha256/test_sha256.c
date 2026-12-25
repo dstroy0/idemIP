@@ -189,6 +189,9 @@ void test_the_stream_gives_the_digests_of_rfc_6234(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(SHA256_TEST4, sha256.finish(STREAM), IDEMIP_SHA256_LEN);
 }
 
+// FIPS 180-4 sec 6.3 steps 1 and 2: "The initial hash value, H(0), shall be set as specified in Sec. 5.3.2". Sec
+// 5.3.2: "For SHA-224, the initial hash value, H(0), shall consist of the following eight 32-bit words".
+//
 // RFC 6234 sec 8.5, the SHA224 rows, and the digest of the empty message.
 void test_the_stream_gives_the_sha224_digests_of_rfc_6234(void)
 {
