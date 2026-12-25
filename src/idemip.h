@@ -259,6 +259,33 @@
 #if IDEMIP_ENABLE_ED25519
 #include "src/crypto/asymmetric/ed25519.h" // RFC 8032 Ed25519
 #endif
+#if IDEMIP_ENABLE_DH_GROUP14
+#include "src/crypto/asymmetric/dh_group14.h" // RFC 3526 Diffie-Hellman group 14
+#endif
+#if IDEMIP_ENABLE_RSA
+#include "src/crypto/asymmetric/rsa.h" // RFC 8017 RSA signatures
+#endif
+#if IDEMIP_ENABLE_ECDSA_P256
+#include "src/crypto/asymmetric/ecdsa_p256.h" // FIPS 186-5 ECDSA on the curve P-256
+#endif
+#if IDEMIP_ENABLE_ECDH_P256
+#include "src/crypto/asymmetric/ecdh_p256.h" // RFC 5903 Diffie-Hellman on the curve P-256
+#endif
+#if IDEMIP_ENABLE_ML_KEM
+#include "src/crypto/pqc/ml_kem.h" // FIPS 203 ML-KEM-768
+#endif
+#if IDEMIP_ENABLE_ML_DSA
+#include "src/crypto/pqc/ml_dsa.h" // FIPS 204 ML-DSA signatures
+#endif
+#if IDEMIP_ENABLE_SLH_DSA
+#include "src/crypto/pqc/slh_dsa.h" // FIPS 205 SLH-DSA signatures
+#endif
+#if IDEMIP_ENABLE_LMS
+#include "src/crypto/pqc/lms.h" // RFC 8554 and RFC 9858 LMS and HSS verifier
+#endif
+#if IDEMIP_ENABLE_SNTRUP761
+#include "src/crypto/pqc/sntrup761.h" // sntrup761 of Streamlined NTRU Prime
+#endif
 
 // --- link ----------------------------------------------------------------------------------------
 #include "src/ethernet/ethernet.h" // RFC 894 framing

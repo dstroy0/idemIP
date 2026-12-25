@@ -199,25 +199,37 @@ Each value reaches the library and every consumer as a compile definition, becau
 The cryptography that no unit of the stack uses is off. A program turns on what it uses, and
 `-DIDEMIP_CRYPTO_ALL=ON` turns on each module.
 
-| module                            | default | document                                                                                |
-| --------------------------------- | ------- | --------------------------------------------------------------------------------------- |
-| `IDEMIP_ENABLE_SHA512`            | OFF     | SHA-512, SHA-384, SHA-512/224 and SHA-512/256 (FIPS 180-4), with HMAC (FIPS 198-1)      |
-| `IDEMIP_ENABLE_SHA3`              | OFF     | SHA3-224, SHA3-256, SHA3-384, SHA3-512, SHAKE128 and SHAKE256 (FIPS 202)                |
-| `IDEMIP_ENABLE_MD4`               | OFF     | The MD4 Message-Digest Algorithm (RFC 1320), for the NT hash of NTLM alone              |
-| `IDEMIP_ENABLE_AES_CTR`           | OFF     | The counter mode of AES-128 and AES-256 (SP 800-38A)                                    |
-| `IDEMIP_ENABLE_AES_GCM`           | OFF     | AES-GCM with a nonce of 96 bits and a tag of 128 bits (SP 800-38D, RFC 5116)            |
-| `IDEMIP_ENABLE_AES_CCM`           | OFF     | AES-CCM with a tag of 128 bits (SP 800-38C, RFC 5116)                                   |
-| `IDEMIP_ENABLE_CHACHA20_POLY1305` | OFF     | ChaCha20 and Poly1305 (RFC 8439), and the packet cipher of OpenSSH over the two         |
-| `IDEMIP_ENABLE_HKDF`              | OFF     | HKDF with SHA-256 and SHA-384 (RFC 5869), with HKDF-Expand-Label (RFC 8446 sec 7.1)     |
-| `IDEMIP_ENABLE_KDF_COUNTER`       | OFF     | The KDF in counter mode with HMAC-SHA-256 (SP 800-108)                                  |
-| `IDEMIP_ENABLE_ENTROPY_SOURCE`    | OFF     | The health tests of an entropy source, over the noise of the program (SP 800-90B sec 4) |
-| `IDEMIP_ENABLE_HMAC_DRBG`         | OFF     | HMAC_DRBG with SHA-512 (SP 800-90A sec 10.1.2), with the seeds of SP 800-90C sec 5      |
-| `IDEMIP_ENABLE_CHACHA20_RNG`      | OFF     | A generator over ChaCha20, with a key from the platform and a new key at each call      |
-| `IDEMIP_ENABLE_X25519`            | OFF     | The key exchange X25519 (RFC 7748)                                                      |
-| `IDEMIP_ENABLE_ED25519`           | OFF     | The signature Ed25519 (RFC 8032 sec 5.1)                                                |
+| module                            | default | document                                                                                      |
+| --------------------------------- | ------- | --------------------------------------------------------------------------------------------- |
+| `IDEMIP_ENABLE_SHA512`            | OFF     | SHA-512, SHA-384, SHA-512/224 and SHA-512/256 (FIPS 180-4), with HMAC (FIPS 198-1)            |
+| `IDEMIP_ENABLE_SHA3`              | OFF     | SHA3-224, SHA3-256, SHA3-384, SHA3-512, SHAKE128 and SHAKE256 (FIPS 202)                      |
+| `IDEMIP_ENABLE_MD4`               | OFF     | The MD4 Message-Digest Algorithm (RFC 1320), for the NT hash of NTLM alone                    |
+| `IDEMIP_ENABLE_AES_CTR`           | OFF     | The counter mode of AES-128 and AES-256 (SP 800-38A)                                          |
+| `IDEMIP_ENABLE_AES_GCM`           | OFF     | AES-GCM with a nonce of 96 bits and a tag of 128 bits (SP 800-38D, RFC 5116)                  |
+| `IDEMIP_ENABLE_AES_CCM`           | OFF     | AES-CCM with a tag of 128 bits (SP 800-38C, RFC 5116)                                         |
+| `IDEMIP_ENABLE_CHACHA20_POLY1305` | OFF     | ChaCha20 and Poly1305 (RFC 8439), and the packet cipher of OpenSSH over the two               |
+| `IDEMIP_ENABLE_HKDF`              | OFF     | HKDF with SHA-256 and SHA-384 (RFC 5869), with HKDF-Expand-Label (RFC 8446 sec 7.1)           |
+| `IDEMIP_ENABLE_KDF_COUNTER`       | OFF     | The KDF in counter mode with HMAC-SHA-256 (SP 800-108)                                        |
+| `IDEMIP_ENABLE_ENTROPY_SOURCE`    | OFF     | The health tests of an entropy source, over the noise of the program (SP 800-90B sec 4)       |
+| `IDEMIP_ENABLE_HMAC_DRBG`         | OFF     | HMAC_DRBG with SHA-512 (SP 800-90A sec 10.1.2), with the seeds of SP 800-90C sec 5            |
+| `IDEMIP_ENABLE_CHACHA20_RNG`      | OFF     | A generator over ChaCha20, with a key from the platform and a new key at each call            |
+| `IDEMIP_ENABLE_X25519`            | OFF     | The key exchange X25519 (RFC 7748)                                                            |
+| `IDEMIP_ENABLE_ED25519`           | OFF     | The signature Ed25519 (RFC 8032 sec 5.1)                                                      |
+| `IDEMIP_ENABLE_DH_GROUP14`        | OFF     | Diffie-Hellman with the group of 2048 bits (RFC 3526 sec 3), and the limits of RFC 8268 sec 4 |
+| `IDEMIP_ENABLE_RSA`               | OFF     | RSASSA-PSS and RSASSA-PKCS1-v1_5 with 2048 bits or more (RFC 8017, FIPS 186-5 sec 5)          |
+| `IDEMIP_ENABLE_ECDSA_P256`        | OFF     | Deterministic ECDSA on P-256 with SHA-256, and its key pairs (FIPS 186-5 sec 6, RFC 6979)     |
+| `IDEMIP_ENABLE_ECDH_P256`         | OFF     | The key exchange ECDH on P-256 (RFC 5903)                                                     |
+| `IDEMIP_ENABLE_ML_KEM`            | OFF     | ML-KEM-768 (FIPS 203), with the checks of its keys                                            |
+| `IDEMIP_ENABLE_ML_DSA`            | OFF     | ML-DSA-44, ML-DSA-65 and ML-DSA-87 with random octets in each signature (FIPS 204)            |
+| `IDEMIP_ENABLE_SLH_DSA`           | OFF     | SLH-DSA, the twelve sets of FIPS 205, with random octets in each signature                    |
+| `IDEMIP_ENABLE_SNTRUP761`         | OFF     | sntrup761 (Streamlined NTRU Prime), for the key exchange of OpenSSH                           |
+| `IDEMIP_ENABLE_LMS`               | OFF     | LMS and HSS (RFC 8554, RFC 9858), the check of a signature                                    |
 
 With `-DIDEMIP_SHA_ENGINE=ON`, the block compression of SHA-1 and SHA-2 comes from an accelerator. The
 program defines the table of `src/sha_engine.h`, and the library then has no software rounds.
+
+With `-DIDEMIP_MODN_ENGINE=ON`, the product of two numbers modulo a third one comes from an accelerator,
+through the table of `src/crypto/asymmetric/modn_engine.h`.
 
 With `-DIDEMIP_AES_ENGINE=ON`, the cipher of AES comes from an accelerator in the same way, through the
 table of `src/aes_engine.h`.
@@ -303,6 +315,9 @@ The counter mode, GCM and CCM are modules too, and they have the test vectors of
 ChaCha20 with Poly1305, HKDF and the counter KDF have the vectors of their documents too.
 HMAC_DRBG has a known-answer test from the CAVP, and it runs that test itself.
 X25519 and Ed25519 have the vectors of RFC 7748 and RFC 8032.
+RSA, ECDSA, ECDH and Diffie-Hellman have the vectors of their documents, and values that OpenSSL made.
+ML-KEM, ML-DSA and SLH-DSA have vectors of NIST, and sntrup761 has values of the program in OpenSSH.
+LMS has the vectors of its two documents and of NIST.
 
 ## Footprint
 

@@ -273,6 +273,9 @@ static uint32_t ed_column(const uint8_t *scalar, uint32_t column)
 
 // The point is the product of the number @p scalar and B. The step reads each entry of the table, so no address shows
 // the number.
+//
+// FIPS 186-5 sec 7.1: "Care must be taken to protect implementations against attacks, such as side-channel attacks and
+// fault attacks".
 static void ed_base(EdWork *set, const uint8_t *scalar)
 {
     ed_neutral(set);
@@ -300,7 +303,8 @@ static void ed_affine(EdWork *set)
     idemip_fe25519_mul(&set->second, &set->point.y, &set->third, set->wide);
 }
 
-// RFC 8032 sec 5.1.2: the octets of the point are y, and the low bit of x in the high bit.
+// RFC 8032 sec 5.1.2: the octets of the point are y, and the low bit of x in the high bit. FIPS 186-5 sec 7.2 has the
+// same.
 static void ed_encode(EdWork *set, uint8_t *out)
 {
     ed_affine(set);
@@ -309,6 +313,8 @@ static void ed_encode(EdWork *set, uint8_t *out)
     out[31] = (uint8_t)(out[31] | ((set->first.word[0] & 1u) << 7));
 }
 
+// FIPS 186-5 sec 7.3 steps 1 to 3.
+//
 // RFC 8032 sec 5.1.3 steps 1 to 4: the point of 32 octets, with a Z of 1. The return is EMBED_FALSE where the octets
 // are no point.
 static embed_bool ed_decode(EdWork *set, const uint8_t *in)
@@ -366,8 +372,12 @@ static void ed_addend(EdWork *set, EdAddend *out)
 
 // --- the hashes ------------------------------------------------------------
 
+// FIPS 186-5 sec 7.1: "For Ed25519, SHA-512 shall be used."
+//
 // RFC 8032 sec 5.1.5 steps 1 to 3: the number s in the first half of the digest of the private key, and the prefix in
 // the second half.
+//
+// FIPS 186-5 sec 7.1: "H shall be one of the following".
 static void ed_expand(EdWork *set, const uint8_t *seed)
 {
     uint8_t *const hash = ED_HASH(set);
@@ -394,7 +404,10 @@ static void ed_digest(EdWork *set, const uint8_t *first, const uint8_t *key, con
 
 // --- the entries -----------------------------------------------------------
 
-// RFC 8032 sec 5.1.5 steps 1 to 4.
+// RFC 8032 sec 5.1.5 steps 1 to 4. FIPS 186-5 sec A.2.3 steps 2b to 5b. The caller does step 1b.
+//
+// FIPS 186-5 sec A.2: "Generation of the public-private key pair (d, Q) for EdDSA shall be done as described by the
+// method in A.2.3." FIPS 186-5 sec A.2.3 step 1. FIPS 186-5 sec A.2.3 step 3.
 void idemip_ed25519_public_key(uint8_t *work, const uint8_t *seed, uint8_t *out)
 {
     EdWork *const set = ED_WORK(work);
@@ -403,9 +416,11 @@ void idemip_ed25519_public_key(uint8_t *work, const uint8_t *seed, uint8_t *out)
     ed_encode(set, out);
 }
 
-// RFC 8032 sec 5.1.6 steps 1 to 6.
+// RFC 8032 sec 5.1.6 steps 1 to 6. FIPS 186-5 sec 7.6 steps 1b to 6b. FIPS 186-5 sec 7.4 has the lengths.
 //
 // RFC 8032 sec 5.1: "The context (if present at all) MUST be empty." The entry takes no context.
+//
+// FIPS 186-5 sec 7.6 steps 1 to 3.
 void idemip_ed25519_sign(uint8_t *work, const uint8_t *seed, const uint8_t *msg, size_t len, uint8_t *sig)
 {
     EdWork *const set = ED_WORK(work);
@@ -430,9 +445,13 @@ void idemip_ed25519_sign(uint8_t *work, const uint8_t *seed, const uint8_t *msg,
     ed_reduce(set->digit, sig + 32);
 }
 
+// FIPS 186-5 sec 7.7 steps 1b to 3b.
+//
 // RFC 8032 sec 5.1.7 steps 1 to 3. The point S*B - k*A is R where the signature is right, so the entry compares the
 // octets of the two. The doubles of the two products are the same ones: the number k takes two bits for each two of
 // them, and S takes its columns in the last 64.
+//
+// FIPS 186-5 sec 7.7 steps 1 to 3.
 embed_bool idemip_ed25519_verify(uint8_t *work, const uint8_t *key, const uint8_t *msg, size_t len, const uint8_t *sig)
 {
     EdWork *const set = ED_WORK(work);

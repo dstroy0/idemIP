@@ -14,7 +14,11 @@
 #include "src/crypto/aead/aes_ccm.h"
 #include "src/crypto/aead/aes_gcm.h"
 #include "src/crypto/aead/chacha20_poly1305_ssh.h"
+#include "src/crypto/asymmetric/dh_group14.h"
+#include "src/crypto/asymmetric/ecdh_p256.h"
+#include "src/crypto/asymmetric/ecdsa_p256.h"
 #include "src/crypto/asymmetric/ed25519.h"
+#include "src/crypto/asymmetric/rsa.h"
 #include "src/crypto/asymmetric/x25519.h"
 #include "src/crypto/cipher/aes_ctr.h"
 #include "src/crypto/hash/md4.h"
@@ -22,6 +26,10 @@
 #include "src/crypto/hash/sha512.h"
 #include "src/crypto/kdf/hkdf.h"
 #include "src/crypto/kdf/kdf_counter.h"
+#include "src/crypto/pqc/ml_dsa.h"
+#include "src/crypto/pqc/ml_kem.h"
+#include "src/crypto/pqc/slh_dsa.h"
+#include "src/crypto/pqc/sntrup761.h"
 #include "src/crypto/random/chacha20_rng.h"
 #include "src/crypto/random/hmac_drbg.h"
 #include "src/md5.h"
@@ -297,7 +305,8 @@ void test_the_time_of_the_counter_kdf_shows_no_secret(void)
 #endif
 }
 
-#if IDEMIP_ENABLE_HMAC_DRBG || IDEMIP_ENABLE_CHACHA20_RNG
+#if IDEMIP_ENABLE_HMAC_DRBG || IDEMIP_ENABLE_CHACHA20_RNG || IDEMIP_ENABLE_RSA || IDEMIP_ENABLE_ECDH_P256 ||           \
+    IDEMIP_ENABLE_ML_KEM || IDEMIP_ENABLE_ML_DSA || IDEMIP_ENABLE_SLH_DSA || IDEMIP_ENABLE_SNTRUP761
 static uint32_t g_noise;
 static embed_bool g_noise_secret;
 
@@ -409,6 +418,247 @@ void test_the_time_of_an_ed25519_signature_shows_no_secret(void)
     ed25519.wipe(work);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_ED25519 is 0");
+#endif
+}
+
+// RFC 4253 sec 8. The secret number gives the same numbers with the mark and with no mark.
+void test_the_time_of_dh_group14_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_DH_GROUP14
+    static uint64_t words[(IDEMIP_DH_GROUP14_WORK_BYTES + 7u) / 8u];
+    static uint8_t want[2][IDEMIP_DH_GROUP14_LEN];
+    static uint8_t out[IDEMIP_DH_GROUP14_LEN];
+    uint8_t *const work = (uint8_t *)(void *)words;
+    for (size_t at = 0u; at < 32u; at++)
+    {
+        g_key[at] = (uint8_t)((at * 7u) + 1u);
+    }
+    TEST_ASSERT_TRUE(dh_group14.public_key(work, g_key, 32u, want[0]));
+    TEST_ASSERT_TRUE(dh_group14.shared(work, g_key, 32u, want[0], want[1]));
+    secret_mark(g_key, 32u);
+    TEST_ASSERT_TRUE(dh_group14.public_key(work, g_key, 32u, out));
+    expect(want[0], out, sizeof out);
+    TEST_ASSERT_TRUE(dh_group14.shared(work, g_key, 32u, want[0], out));
+    expect(want[1], out, sizeof out);
+    dh_group14.wipe(work);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_DH_GROUP14 is 0");
+#endif
+}
+
+// The key pair comes from the noise, and the common number of the key pair with its own point is the other result.
+void test_the_time_of_ecdh_p256_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_ECDH_P256
+    static uint64_t words[(IDEMIP_ECDH_P256_WORK_BYTES + 7u) / 8u];
+    uint8_t *const work = (uint8_t *)(void *)words;
+    uint8_t want[2][IDEMIP_P256_PUBLIC_LEN];
+    uint8_t out[IDEMIP_P256_PUBLIC_LEN];
+    noise_begin(EMBED_FALSE);
+    TEST_ASSERT_TRUE(ecdh_p256.generate(work, noise, g_key, want[0]));
+    TEST_ASSERT_TRUE(ecdh_p256.shared(work, g_key, want[0], want[1]));
+    noise_begin(EMBED_TRUE);
+    TEST_ASSERT_TRUE(ecdh_p256.generate(work, noise, g_key, out));
+    expect(want[0] + 1, out + 1, 64u);
+    TEST_ASSERT_TRUE(ecdh_p256.public_key(work, g_key, out));
+    expect(want[0] + 1, out + 1, 64u);
+    TEST_ASSERT_TRUE(ecdh_p256.shared(work, g_key, want[0], out));
+    expect(want[1], out, IDEMIP_ECDH_P256_LEN);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_ECDH_P256 is 0");
+#endif
+}
+
+// RFC 6979 sec A.2.5, SHA-256 and the message "sample".
+void test_the_time_of_an_ecdsa_signature_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_ECDSA_P256
+    static uint64_t words[(IDEMIP_ECDSA_P256_WORK_BYTES + 7u) / 8u];
+    uint8_t *const work = (uint8_t *)(void *)words;
+    uint8_t out[64];
+    (void)secret_hex(g_key, "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721");
+    TEST_ASSERT_TRUE(ecdsa_p256.sign(work, g_key, g_text, secret_hex(g_text, "73616d706c65"), out));
+    expect_hex("efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716"
+               "f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
+               out, sizeof out);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_ECDSA_P256 is 0");
+#endif
+}
+
+// The first key of test_rsa. The private exponent, the message and the salt are secrets, and the modulus is public.
+void test_the_time_of_an_rsa_signature_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_RSA
+    static uint64_t words[(IDEMIP_RSA_SIGN_BYTES + 7u) / 8u];
+    static uint8_t want[2][256];
+    static uint8_t out[256];
+    uint8_t *const work = (uint8_t *)(void *)words;
+    uint8_t modulus[256];
+    from_hex(modulus,
+             "e193a065280fdb665d2d24d09284c1c3755b9929d952e98c24531c1978bc4102323e6f6d14c0a74e22833002e584da4453ef"
+             "a212772abe782ae3ac97ec466825cf60303ef31ab48682e3cd625eae3dcf475319cc10f1f3e76ee474a8bfef5568643f08f9"
+             "d690308b5894db1f2c734090e0c82cd9aea7fd60a3827e7beaa8268d02a8cf79381138460f7098ae3bc65eaf4757aac4983e"
+             "dee0753238eb2d388fb6f3a264a17f550ab6d9d58372695af969345cebfa1dcc0f2235f0220a6ea6d58ae497dcd76bc24985"
+             "f8a7c4991c9a88c176f7e106d6d9fe634338e10168e71baea3af6824bd936155215a1952cfa367d8156a355a7ed2184d2000"
+             "507dd58b216f");
+    from_hex(g_key,
+             "2df904c4e8f3c65ea7d9b5f98e0ae16480ec009c9f4e7f0b9131a0f5edfdcbeff32677560f572e21c5f5df988f8752667f86"
+             "c48ca7ddbdc0c6d8ecc96f9d6fc758eabd1a6f383f97746091f09ce43cf39c112b1e444bd34e14f3197574dc8597076b335c"
+             "9ba67a4643f0de718d8115a51132aab5589ba30f8973646cc3c7ae4747cfc2a6e5e44bdcc663436c60b0ef29b3e03b736abc"
+             "e75328a2714e375162b8fd00909e745416ade1d9b8f8983bb0b23336bcf9baaa8831e8ac37cc8c9cd772fdfe2e805bb90344"
+             "74b1f528618ce72964ae027ff2b38d8b17e63f44aea277ce97b1314c377ad62ca1f267ff57d27fc2418a6786f5b677297d8f"
+             "0a5c89328961");
+    const RsaKey key = {.modulus = modulus, .modulus_len = 256u, .exponent = g_key, .exponent_len = 256u};
+    const RsaMessage message = {.text = g_text, .len = 20u, .digest = IDEMIP_SHA256_LEN};
+    noise_begin(EMBED_FALSE);
+    TEST_ASSERT_TRUE(rsa.pkcs1_sign(work, &key, &message, want[0]));
+    TEST_ASSERT_TRUE(rsa.pss_sign(work, &key, &message, noise, want[1]));
+    noise_begin(EMBED_TRUE);
+    secret_mark(g_key, 256u);
+    secret_mark(g_text, message.len);
+    TEST_ASSERT_TRUE(rsa.pkcs1_sign(work, &key, &message, out));
+    expect(want[0], out, sizeof out);
+    TEST_ASSERT_TRUE(rsa.pss_sign(work, &key, &message, noise, out));
+    expect(want[1], out, sizeof out);
+    rsa.wipe(work);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_RSA is 0");
+#endif
+}
+
+// FIPS 203: a key pair, a secret for it, and the two results of the decapsulation. The public key in the private key is
+// no secret. The time does not show which ciphertext was not good.
+void test_the_time_of_ml_kem_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_ML_KEM
+    static uint64_t words[(IDEMIP_ML_KEM_WORK_BYTES + 7u) / 8u];
+    static uint8_t key[2][IDEMIP_ML_KEM_PUBLIC_LEN];
+    static uint8_t pair[2][IDEMIP_ML_KEM_SECRET_LEN];
+    static uint8_t cipher[2][IDEMIP_ML_KEM_CIPHER_LEN];
+    static uint8_t room[IDEMIP_ML_KEM_CHECK_BYTES];
+    uint8_t *const work = (uint8_t *)(void *)words;
+    const size_t own = IDEMIP_ML_KEM_SECRET_LEN - IDEMIP_ML_KEM_PUBLIC_LEN - 64u;
+    uint8_t want[IDEMIP_ML_KEM_SHARED_LEN];
+    uint8_t out[IDEMIP_ML_KEM_SHARED_LEN];
+    noise_begin(EMBED_FALSE);
+    TEST_ASSERT_TRUE(ml_kem.generate(work, noise, key[0], pair[0]));
+    TEST_ASSERT_TRUE(ml_kem.encaps(work, noise, key[0], sizeof key[0], cipher[0], want));
+    noise_begin(EMBED_TRUE);
+    TEST_ASSERT_TRUE(ml_kem.generate(work, noise, key[1], pair[1]));
+    expect(key[0], key[1], sizeof key[0]);
+    secret_reveal(pair[1] + own, IDEMIP_ML_KEM_PUBLIC_LEN + 32u);
+    TEST_ASSERT_TRUE(ml_kem.encaps(work, noise, key[1], sizeof key[1], cipher[1], out));
+    expect(cipher[0], cipher[1], sizeof cipher[0]);
+    expect(want, out, sizeof want);
+    TEST_ASSERT_TRUE(ml_kem.decaps(work, pair[1], sizeof pair[1], cipher[1], sizeof cipher[1], out));
+    expect(want, out, sizeof want);
+    TEST_ASSERT_TRUE(ml_kem.check(work, noise, key[1], sizeof key[1], pair[1], sizeof pair[1], room));
+    cipher[1][0] ^= 1u;
+    TEST_ASSERT_TRUE(ml_kem.decaps(work, pair[0], sizeof pair[0], cipher[1], sizeof cipher[1], want));
+    TEST_ASSERT_TRUE(ml_kem.decaps(work, pair[1], sizeof pair[1], cipher[1], sizeof cipher[1], out));
+    expect(want, out, sizeof want);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_ML_KEM is 0");
+#endif
+}
+
+// A key pair, a secret for it, and the two results of the decapsulation. The public key in the private key is no
+// secret.
+void test_the_time_of_sntrup761_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_SNTRUP761
+    static uint64_t words[(IDEMIP_SNTRUP761_WORK_BYTES + 7u) / 8u];
+    static uint8_t key[2][IDEMIP_SNTRUP761_PUBLIC_LEN];
+    static uint8_t pair[2][IDEMIP_SNTRUP761_SECRET_LEN];
+    static uint8_t cipher[2][IDEMIP_SNTRUP761_CIPHER_LEN];
+    uint8_t *const work = (uint8_t *)(void *)words;
+    uint8_t want[IDEMIP_SNTRUP761_SHARED_LEN];
+    uint8_t out[IDEMIP_SNTRUP761_SHARED_LEN];
+    noise_begin(EMBED_FALSE);
+    TEST_ASSERT_TRUE(sntrup761.generate(work, noise, key[0], pair[0]));
+    TEST_ASSERT_TRUE(sntrup761.encaps(work, noise, key[0], sizeof key[0], cipher[0], want));
+    noise_begin(EMBED_TRUE);
+    TEST_ASSERT_TRUE(sntrup761.generate(work, noise, key[1], pair[1]));
+    expect(key[0], key[1], sizeof key[0]);
+    // Two small polynomials of 191 octets are in front of the public key.
+    secret_reveal(pair[1] + 382u, IDEMIP_SNTRUP761_PUBLIC_LEN);
+    TEST_ASSERT_TRUE(sntrup761.encaps(work, noise, key[1], sizeof key[1], cipher[1], out));
+    expect(cipher[0], cipher[1], sizeof cipher[0]);
+    expect(want, out, sizeof want);
+    TEST_ASSERT_TRUE(sntrup761.decaps(work, pair[1], sizeof pair[1], cipher[1], sizeof cipher[1], out));
+    expect(want, out, sizeof want);
+    cipher[1][0] ^= 1u;
+    TEST_ASSERT_TRUE(sntrup761.decaps(work, pair[0], sizeof pair[0], cipher[1], sizeof cipher[1], want));
+    TEST_ASSERT_TRUE(sntrup761.decaps(work, pair[1], sizeof pair[1], cipher[1], sizeof cipher[1], out));
+    expect(want, out, sizeof want);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_SNTRUP761 is 0");
+#endif
+}
+
+// FIPS 204: a key pair, its check and a signature, for the two sizes of a secret coefficient. The time shows the count
+// of the attempts, and the signature has the last one alone.
+void test_the_time_of_an_ml_dsa_signature_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_ML_DSA
+    static uint64_t words[(IDEMIP_ML_DSA_WORK_BYTES + 7u) / 8u];
+    static uint8_t key[2][IDEMIP_ML_DSA_65_PUBLIC_LEN];
+    static uint8_t pair[2][IDEMIP_ML_DSA_65_SECRET_LEN];
+    static uint8_t signature[2][IDEMIP_ML_DSA_65_SIGNATURE_LEN];
+    uint8_t *const work = (uint8_t *)(void *)words;
+    const MlDsaMessage message = {.octets = g_text, .len = 32u, .form = IDEMIP_ML_DSA_PURE};
+    for (uint32_t set = IDEMIP_ML_DSA_44; set <= IDEMIP_ML_DSA_65; set++)
+    {
+        const MlDsaSizes *const sizes = ml_dsa.sizes(set);
+        secret_reveal(g_text, 32u);
+        noise_begin(EMBED_FALSE);
+        TEST_ASSERT_TRUE(ml_dsa.generate(work, set, noise, key[0], pair[0], NULL));
+        TEST_ASSERT_TRUE(ml_dsa.sign(work, set, noise, pair[0], sizes->secret_len, &message, signature[0]));
+        noise_begin(EMBED_TRUE);
+        secret_mark(g_text, 32u);
+        TEST_ASSERT_TRUE(ml_dsa.generate(work, set, noise, key[1], pair[1], NULL));
+        expect(key[0], key[1], sizes->public_len);
+        TEST_ASSERT_TRUE(ml_dsa.sign(work, set, noise, pair[1], sizes->secret_len, &message, signature[1]));
+        expect(signature[0], signature[1], sizes->signature_len);
+        TEST_ASSERT_TRUE(ml_dsa.check(work, set, pair[1], sizes->secret_len, key[1]));
+        expect(key[0], key[1], sizes->public_len);
+    }
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_ML_DSA is 0");
+#endif
+}
+
+// FIPS 205: a key pair, its check and a signature, for the two families of hashes. The digest and the roots are public,
+// because a verification makes them from the signature.
+void test_the_time_of_an_slh_dsa_signature_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_SLH_DSA
+    static const uint32_t sets[2] = {IDEMIP_SLH_DSA_SHA2_128F, IDEMIP_SLH_DSA_SHAKE_128F};
+    static uint64_t words[(IDEMIP_SLH_DSA_WORK_BYTES + 7u) / 8u];
+    static uint8_t signature[2][17088];
+    uint8_t *const work = (uint8_t *)(void *)words;
+    const SlhDsaMessage message = {.octets = g_text, .len = 32u, .form = IDEMIP_SLH_DSA_PURE};
+    for (uint32_t row = 0u; row < 2u; row++)
+    {
+        const SlhDsaSizes *const sizes = slh_dsa.sizes(sets[row]);
+        uint8_t key[2][32];
+        uint8_t pair[2][64];
+        TEST_ASSERT_EQUAL_size_t(sizeof signature[0], sizes->signature_len);
+        secret_reveal(g_text, 32u);
+        noise_begin(EMBED_FALSE);
+        TEST_ASSERT_TRUE(slh_dsa.generate(work, sets[row], noise, key[0], pair[0]));
+        TEST_ASSERT_TRUE(slh_dsa.sign(work, sets[row], noise, pair[0], sizeof pair[0], &message, signature[0]));
+        noise_begin(EMBED_TRUE);
+        secret_mark(g_text, 32u);
+        TEST_ASSERT_TRUE(slh_dsa.generate(work, sets[row], noise, key[1], pair[1]));
+        expect(key[0], key[1], sizeof key[0]);
+        TEST_ASSERT_TRUE(slh_dsa.sign(work, sets[row], noise, pair[1], sizeof pair[1], &message, signature[1]));
+        expect(signature[0], signature[1], sizeof signature[0]);
+        TEST_ASSERT_TRUE(slh_dsa.check(work, sets[row], pair[1], sizeof pair[1]));
+    }
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_SLH_DSA is 0");
 #endif
 }
 

@@ -66,21 +66,21 @@ static void expect_blocks(const char *key, size_t key_len, const char *plain, co
 // FIPS 197 sec 5.1 Algorithm 1 steps 1 to 14 with the steps of sec 5.1.1, sec 5.1.2, sec 5.1.3 and sec 5.1.4.
 // FIPS 197 sec 5.2 Algorithm 2 steps 1 to 18, the key expansion, for 128 bits and for 256 bits.
 // The values come out only where each step is right, with the state of sec 3.4 and the arithmetic of sec 4.
+// FIPS 197 sec B has the first value. FIPS 197 sec C has the place of the other ones.
 //
 // FIPS 197 sec 6.1: "An implementation of the AES algorithm shall support at least one of the three key lengths".
 void test_the_examples_of_fips_197(void)
 {
-    // Appendix B.
     expect_blocks("2b7e151628aed2a6abf7158809cf4f3c", IDEMIP_AES128_KEY_LEN, "3243f6a8885a308d313198a2e0370734",
                   "3925841d02dc09fbdc118597196a0b32", 1u);
-    // Appendix C.1.
     expect_blocks("000102030405060708090a0b0c0d0e0f", IDEMIP_AES128_KEY_LEN, "00112233445566778899aabbccddeeff",
                   "69c4e0d86a7b0430d8cdb78070b4c55a", 1u);
-    // Appendix C.3.
     expect_blocks("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", IDEMIP_AES256_KEY_LEN,
                   "00112233445566778899aabbccddeeff", "8ea2b7ca516745bfeafc49904b496089", 1u);
 }
 
+// FIPS 197 sec A.3 has the key of 256 bits.
+//
 // FIPS 197 sec 6.4: "Protecting implementations of the AES algorithm against implementation attacks where applicable
 // should be considered." The cipher on planes gives the output of the standard. SP 800-38A sec F.1.1 and sec F.1.5. One
 // pass does two blocks, so each count of blocks up to four gives the first ones.

@@ -16,6 +16,7 @@ A group that the library cannot run needs a line with a reason in [skip] of mani
     python test/acvp/acvp.py --program build/test/acvp_run
     python test/acvp/acvp.py --program build/test/acvp_run --prove
     python test/acvp/acvp.py --program build/test/acvp_run --only acvp_sha1
+    python test/acvp/acvp.py --program build/test/acvp_run --only acvp_slh_dsa_sign --long
 """
 import argparse
 import hashlib
@@ -26,6 +27,8 @@ import struct
 import subprocess
 import sys
 import zipfile
+
+import acvp_pqc
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANIFEST = os.path.join(HERE, "manifest.txt")
@@ -52,6 +55,12 @@ OPERATIONS = {
     "acvp_sha3_512": (17, True),
     "acvp_shake128": (18, True),
     "acvp_shake256": (19, True),
+    "acvp_ml_dsa_generate": (32, False),
+    "acvp_ml_dsa_sign": (33, False),
+    "acvp_ml_dsa_verify": (34, False),
+    "acvp_slh_dsa_generate": (35, False),
+    "acvp_slh_dsa_sign": (36, False),
+    "acvp_slh_dsa_verify": (37, False),
 }
 # The parts of a message: all of it, single octets, and a length that never agrees with a block.
 PARTS = (0, 1, 67)
@@ -105,6 +114,8 @@ def octets(text, bits, name):
 
 def checks(whole, skipped):
     """The checks of one file. @p skipped has the group names that the manifest skips."""
+    if whole.get("algorithm") in acvp_pqc.ALGORITHMS:
+        return acvp_pqc.checks(whole, Check, skipped)
     out = []
     for group in whole["testGroups"]:
         kind = group["testType"]
@@ -305,6 +316,7 @@ def main():
     ap.add_argument("--program", required=True, help="acvp_run of the build under test")
     ap.add_argument("--cache", default=os.environ.get("IDEMIP_ACVP_CACHE", CACHE), help="where the files of NIST are")
     ap.add_argument("--only", metavar="OP", action="append", choices=sorted(OPERATIONS), help="run this operation alone")
+    ap.add_argument("--long", action="store_true", help="also run the signatures that take some minutes")
     ap.add_argument("--first", action="store_true", help="stop at the first failure")
     ap.add_argument("--prove", action="store_true", help="turn a bit of each expected value, and expect each check to fail")
     args = ap.parse_args()
@@ -318,6 +330,8 @@ def main():
             continue
         for name in names:
             skips = manifest.skips.get(name, {})
+            if args.long:
+                skips = {group: reason for group, reason in skips.items() if not group.startswith("SLH-DSA-")}
             found = checks(load(manifest, name, args.cache), set(skips))
             if args.prove:
                 count, wrong = len(found), blind(op, found, program)

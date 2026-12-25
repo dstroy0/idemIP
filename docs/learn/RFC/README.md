@@ -124,6 +124,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [3442](rfc3442.txt) | The Classless Static Route Option for Dynamic Host Configuration Protocol (DHCP) version 4 |
 | [3465](rfc3465.txt) | TCP Congestion Control with Appropriate Byte Counting (ABC) |
 | [3493](rfc3493.txt) | Basic Socket Interface Extensions for IPv6 |
+| [3526](rfc3526.txt) | More Modular Exponential (MODP) Diffie-Hellman groups for Internet Key Exchange (IKE) |
 | [3542](rfc3542.txt) | Advanced Sockets Application Program Interface (API) for IPv6 |
 | [3590](rfc3590.txt) | Source Address Selection for the Multicast Listener Discovery (MLD) Protocol |
 | [3596](rfc3596.txt) | DNS Extensions to Support IP Version 6 |
@@ -179,6 +180,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [5737](rfc5737.txt) | IPv4 Address Blocks Reserved for Documentation |
 | [5790](rfc5790.txt) | Lightweight Internet Group Management Protocol Version 3 (IGMPv3) and Multicast Listener Discovery Version 2 (MLDv2) Protocols |
 | [5869](rfc5869.txt) | HMAC-based Extract-and-Expand Key Derivation Function (HKDF) |
+| [5903](rfc5903.txt) | Elliptic Curve Groups modulo a Prime (ECP Groups) for IKE and IKEv2 |
 | [5908](rfc5908.txt) | Network Time Protocol (NTP) Server Option for DHCPv6 |
 | [5925](rfc5925.txt) | The TCP Authentication Option |
 | [5926](rfc5926.txt) | Cryptographic Algorithms for the TCP Authentication Option (TCP-AO) |
@@ -214,6 +216,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [6935](rfc6935.txt) | IPv6 and UDP Checksums for Tunneled Packets |
 | [6936](rfc6936.txt) | Applicability Statement for the Use of IPv6 UDP Datagrams with Zero Checksums |
 | [6946](rfc6946.txt) | Processing of IPv6 "Atomic" Fragments |
+| [6979](rfc6979.txt) | Deterministic Usage of the Digital Signature Algorithm (DSA) and Elliptic Curve Digital Signature Algorithm (ECDSA) |
 | [6980](rfc6980.txt) | Security Implications of IPv6 Fragmentation with IPv6 Neighbor Discovery |
 | [7042](rfc7042.txt) | IANA Considerations and IETF Protocol and Documentation Usage for IEEE 802 Parameters |
 | [7048](rfc7048.txt) | Neighbor Unreachability Detection Is Too Impatient |
@@ -234,6 +237,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [7766](rfc7766.txt) | DNS Transport over TCP - Implementation Requirements |
 | [7772](rfc7772.txt) | Reducing Energy Consumption of Router Advertisements |
 | [7844](rfc7844.txt) | Anonymity Profiles for DHCP Clients |
+| [8017](rfc8017.txt) | PKCS #1: RSA Cryptography Specifications Version 2.2 |
 | [8021](rfc8021.txt) | Generation of IPv6 Atomic Fragments Considered Harmful |
 | [8028](rfc8028.txt) | First-Hop Router Selection by Hosts in a Multi-Prefix Network |
 | [8032](rfc8032.txt) | Edwards-Curve Digital Signature Algorithm (EdDSA) |
@@ -242,6 +246,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [8174](rfc8174.txt) | Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words |
 | [8200](rfc8200.txt) | Internet Protocol, Version 6 (IPv6) Specification |
 | [8201](rfc8201.txt) | Path MTU Discovery for IP version 6 |
+| [8268](rfc8268.txt) | More Modular Exponentiation (MODP) Diffie-Hellman (DH) Key Exchange (KEX) Groups for Secure Shell (SSH) |
 | [8319](rfc8319.txt) | Support for Adjustable Maximum Router Lifetimes per Link |
 | [8335](rfc8335.txt) | PROBE: A Utility for Probing Interfaces |
 | [8415](rfc8415.txt) | Dynamic Host Configuration Protocol for IPv6 (DHCPv6) |

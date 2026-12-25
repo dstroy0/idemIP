@@ -75,11 +75,11 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_ed25519/test_ed25519.c");
-  run_test(test_the_vectors_of_rfc_8032, "test_the_vectors_of_rfc_8032", 101);
-  run_test(test_the_values_of_openssl, "test_the_values_of_openssl", 122);
-  run_test(test_a_signature_that_is_not_right, "test_a_signature_that_is_not_right", 145);
-  run_test(test_a_number_s_that_is_not_in_its_range, "test_a_number_s_that_is_not_in_its_range", 170);
-  run_test(test_a_public_key_that_is_no_point, "test_a_public_key_that_is_no_point", 195);
+  run_test(test_the_vectors_of_rfc_8032, "test_the_vectors_of_rfc_8032", 115);
+  run_test(test_the_values_of_openssl, "test_the_values_of_openssl", 136);
+  run_test(test_a_signature_that_is_not_right, "test_a_signature_that_is_not_right", 159);
+  run_test(test_a_number_s_that_is_not_in_its_range, "test_a_number_s_that_is_not_in_its_range", 184);
+  run_test(test_a_public_key_that_is_no_point, "test_a_public_key_that_is_no_point", 211);
 
   return UNITY_END();
 }

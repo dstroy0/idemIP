@@ -32,7 +32,7 @@ LABEL = re.compile(r"\b(MUST|SHLD|REC)- ?(\d+)\b")
 # The paragraph of BCP 14 that explains the keywords is no rule of the protocol.
 BOILERPLATE = re.compile(r"key ?words? .{0,3}(?:MUST|REQUIRED)|\"MUST\"|'MUST'", re.I)
 
-HEADING = re.compile(r"^( {0,14})(?:Appendix )?(\d+(?:\.\d+)*|[A-Z](?:\.\d+)*)(?:[.:]| (?= |[A-Z]))\s*(\S.*)$")
+HEADING = re.compile(r"^( {0,14})(?:Appendix )?(\d+(?:\.\d+)*|[A-Z](?:\.\d+)*)(?:[.:]| (?= |[A-Z]|- ))\s*(\S.*)$")
 # A title in lower case is a heading where the contents have it.
 LOWER = re.compile(r"^( {0,14})(\d+(?:\.\d+)+) ([a-z]\S* .*)$")
 # A formula has a sign in it, and a sentence ends with a point.
