@@ -230,11 +230,13 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [7550](rfc7550.txt) | Issues and Recommendations with Multiple Stateful DHCPv6 Options |
 | [7559](rfc7559.txt) | Packet-Loss Resiliency for Router Solicitations |
 | [7739](rfc7739.txt) | Security Implications of Predictable Fragment Identification Values |
+| [7748](rfc7748.txt) | Elliptic Curves for Security |
 | [7766](rfc7766.txt) | DNS Transport over TCP - Implementation Requirements |
 | [7772](rfc7772.txt) | Reducing Energy Consumption of Router Advertisements |
 | [7844](rfc7844.txt) | Anonymity Profiles for DHCP Clients |
 | [8021](rfc8021.txt) | Generation of IPv6 Atomic Fragments Considered Harmful |
 | [8028](rfc8028.txt) | First-Hop Router Selection by Hosts in a Multi-Prefix Network |
+| [8032](rfc8032.txt) | Edwards-Curve Digital Signature Algorithm (EdDSA) |
 | [8064](rfc8064.txt) | Recommendation on Stable IPv6 Interface Identifiers |
 | [8106](rfc8106.txt) | IPv6 Router Advertisement Options for DNS Configuration |
 | [8174](rfc8174.txt) | Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words |

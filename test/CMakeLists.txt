@@ -142,6 +142,9 @@ set(IDEMIP_SUITE_CAP_test_entropy_source ENTROPY_SOURCE)
 set(IDEMIP_SUITE_CAP_test_hmac_drbg HMAC_DRBG)
 set(IDEMIP_SUITE_CAP_test_hmac_drbg_error HMAC_DRBG)
 set(IDEMIP_SUITE_CAP_test_chacha20_rng CHACHA20_RNG)
+set(IDEMIP_SUITE_CAP_test_x25519 X25519)
+set(IDEMIP_SUITE_CAP_test_fe25519 X25519)
+set(IDEMIP_SUITE_CAP_test_ed25519 ED25519)
 # core/ has no gate of its own, and every other capability requires ETHERNET, so that is the gate a
 # core unit is present under.
 set(IDEMIP_SUITE_CAP_test_timeouts ETHERNET)

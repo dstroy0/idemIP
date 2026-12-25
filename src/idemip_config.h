@@ -2001,6 +2001,16 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #define IDEMIP_RNG_RESEED_BYTES 1048576u
 #endif
 
+/** @brief RFC 7748 X25519: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_X25519
+#define IDEMIP_ENABLE_X25519 0
+#endif
+
+/** @brief RFC 8032 Ed25519: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_ED25519
+#define IDEMIP_ENABLE_ED25519 0
+#endif
+
 // ---------------------------------------------------------------------------
 // Services
 // ---------------------------------------------------------------------------

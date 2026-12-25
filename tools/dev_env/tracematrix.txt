@@ -424,6 +424,9 @@ SP800-90C-5.3-SHALL-16 b74be8d9.2 the application gives the noise source, to ent
 SP800-90C-5.3-STEP-9 2edb0508 the application gives the noise source, to entropy_source.begin, and knows its kind
 SP800-90C-5.3-STEP-10 5f7b9ccb the application gives the noise source, to entropy_source.begin, and knows its kind
 SP800-90C-8.1.2.2-MUST-1 02e8d781 the application corrects the fault, then calls hmac_drbg.begin
+RFC8032-8.5-SHOULD-2 3d506eeb.1 the application selects the algorithm
+RFC8032-8.5-SHOULD-3 3d506eeb.2 the application selects the algorithm
+RFC8032-8.7-MUST-1 3c6393ea the application gives the whole message, to ed25519.verify
 
 [not-applicable]
 RFC9293-3.6.1-SHOULD-1 05aa3990 an application that called TcpOut.close continues to read, so the close is not the half-duplex one of MAY-1
@@ -523,6 +526,16 @@ SP800-90C-5.3-STEP-7 45207628 the library has no CTR_DRBG
 SP800-90C-8.2-SHALL-3 54475469 it is for the laboratory that validates a module
 SP800-90C-8.2-MUST-1 fae3659c the library has no RBG1 construction
 SP800-90C-8.2-SHALL-4 0fa0952e the library has no RBG3 construction
+RFC7748-A-MUST-1 e231d80d it is for the author of a new curve, and the library has the curve of section 4.1
+RFC7748-A-MUST-2 3a3bbef0 it is for the author of a new curve, and the library has the curve of section 4.1
+RFC7748-A-MUST-3 3cfbc28b it is for the author of a new curve, and the library has the curve of section 4.1
+RFC8032-5.1-SHOULD-1 7c0c2a49 the library has no Ed25519ctx
+RFC8032-8.3-SHOULD-1 1597022b.1 the library has Ed25519 alone, which has no context
+RFC8032-8.3-SHOULD-2 1597022b.2 the library has Ed25519 alone, which has no context
+RFC8032-8.3-SHOULD-3 c1b54827 the library has Ed25519 alone, which has no context
+RFC8032-8.3-SHOULD-4 839d3864 the library has Ed25519 alone, which has no context
+RFC8032-8.3-SHOULD-5 b99f23cd the library has Ed25519 alone, which has no context
+RFC8032-8.5-SHOULD-1 a8c81801 the library has no variant with a hash in front of the signature
 
 [review]
 src/acd/acd.c:acd_abandon 3b9e8da51263 f141b0cdad26

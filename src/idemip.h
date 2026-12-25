@@ -253,6 +253,12 @@
 #if IDEMIP_ENABLE_CHACHA20_RNG
 #include "src/crypto/random/chacha20_rng.h" // Random octets from the key stream of ChaCha20
 #endif
+#if IDEMIP_ENABLE_X25519
+#include "src/crypto/asymmetric/x25519.h" // RFC 7748 X25519
+#endif
+#if IDEMIP_ENABLE_ED25519
+#include "src/crypto/asymmetric/ed25519.h" // RFC 8032 Ed25519
+#endif
 
 // --- link ----------------------------------------------------------------------------------------
 #include "src/ethernet/ethernet.h" // RFC 894 framing
