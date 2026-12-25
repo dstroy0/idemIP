@@ -35,7 +35,7 @@ void setUp(void)
     idemip_test_borrow(&work_a, WORK_BYTES, idemip_owner_ra);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0, .bytes = IDEMIP_RA_BORROW);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a + IDEMIP_RA_BORROW, .val = CANARY, .bytes = 16u);
-    g_cfg = (IdemIpRaCfg){.src = g_src, .mac = g_mac, .lifetime_s = 1800u};
+    g_cfg = (IdemIpRaCfg){.mac = g_mac, .lifetime_s = 1800u};
 }
 
 void tearDown(void)
@@ -68,12 +68,22 @@ static uint64_t next_at(void)
     return EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &IO(work_a)->next_at);
 }
 
-static IdemIpStatus build_cap(size_t cap)
+static IdemIpStatus build_from(const uint8_t *src, size_t cap)
 {
-    IO(work_a)->build_args.out = g_out;
-    IO(work_a)->build_args.cap = cap;
+    IO(work_a)->build_args = (RaBuildArgs){.out = g_out, .src = src, .cap = cap};
     Ra.build(work_a);
     return IO(work_a)->status;
+}
+
+static IdemIpStatus build_cap(size_t cap)
+{
+    return build_from(g_src, cap);
+}
+
+static uint32_t wait_at(uint32_t now_ms)
+{
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.wait, now_ms, 0u));
+    return IO(work_a)->until_ms;
 }
 
 static IdemIpStatus item(const RaItemArgs *args, uint32_t now_ms)
@@ -148,8 +158,8 @@ static IdemIpStatus give(void (*entry)(uint8_t *), const uint8_t *src, uint32_t 
 
 void test_every_entry_refuses_a_null_and_an_unbound_borrow(void)
 {
-    void (*const entries[])(uint8_t *) = {Ra.item_set, Ra.start, Ra.announce, Ra.stop,
-                                          Ra.solicit,  Ra.check, Ra.tick,     Ra.build};
+    void (*const entries[])(uint8_t *) = {Ra.item_set, Ra.start, Ra.announce, Ra.stop, Ra.solicit,
+                                          Ra.check,    Ra.tick,  Ra.build,    Ra.wait};
     Ra.bind(NULL);
     for (size_t i = 0u; i < sizeof entries / sizeof entries[0]; i++)
     {
@@ -158,6 +168,7 @@ void test_every_entry_refuses_a_null_and_an_unbound_borrow(void)
         entries[i](work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
     }
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, IO(work_a)->until_ms);
 }
 
 void test_the_map_is_ordered_and_in_the_borrow(void)
@@ -173,29 +184,26 @@ void test_bind_holds_the_configuration_to_the_bounds_of_the_rfc(void)
 {
     static const uint8_t options[] = {31u, 1u, 0, 0, 0, 0, 0, 0};
     static const uint8_t broken[] = {31u, 0u, 0, 0, 0, 0, 0, 0};
-    static const uint8_t global[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01};
-    static const uint8_t site[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0xC0};
+    static const uint8_t large[IDEMIP_RA_OPTIONS_BYTES + 8u] = {31u, (IDEMIP_RA_OPTIONS_BYTES >> 3) + 1u};
     const IdemIpRaCfg good[] = {
-        {.src = g_src},
-        {.src = g_src, .max_interval_s = 4u, .min_interval_s = 3u, .lifetime_s = 4u},
-        {.src = g_src, .max_interval_s = 65535u, .lifetime_s = 65535u},
-        {.src = g_src, .reachable_ms = 3600000u, .mtu = 1280u, .preference = IDEMIP_ICMP6_PRF_LOW},
-        {.src = g_src, .options = options, .options_len = sizeof options},
+        {.lifetime_s = 0u},
+        {.max_interval_s = 4u, .min_interval_s = 3u, .lifetime_s = 4u},
+        {.max_interval_s = 65535u, .lifetime_s = 65535u},
+        {.reachable_ms = 3600000u, .mtu = 1280u, .preference = IDEMIP_ICMP6_PRF_LOW},
+        {.options = options, .options_len = sizeof options},
     };
     const IdemIpRaCfg bad[] = {
-        {.src = NULL},
-        {.src = global},
-        {.src = site},
-        {.src = g_src, .max_interval_s = 3u},
-        {.src = g_src, .max_interval_s = 100u, .min_interval_s = 2u},
-        {.src = g_src, .max_interval_s = 100u, .min_interval_s = 76u},
-        {.src = g_src, .lifetime_s = 599u},
-        {.src = g_src, .reachable_ms = 3600001u},
-        {.src = g_src, .mtu = 1279u},
-        {.src = g_src, .preference = IDEMIP_ICMP6_PRF_RESERVED},
-        {.src = g_src, .preference = 4u},
-        {.src = g_src, .options = NULL, .options_len = 8u},
-        {.src = g_src, .options = broken, .options_len = sizeof broken},
+        {.max_interval_s = 3u},
+        {.max_interval_s = 100u, .min_interval_s = 2u},
+        {.max_interval_s = 100u, .min_interval_s = 76u},
+        {.lifetime_s = 599u},
+        {.reachable_ms = 3600001u},
+        {.mtu = 1279u},
+        {.preference = IDEMIP_ICMP6_PRF_RESERVED},
+        {.preference = 4u},
+        {.options = NULL, .options_len = 8u},
+        {.options = broken, .options_len = sizeof broken},
+        {.options = large, .options_len = sizeof large},
     };
     for (size_t i = 0u; i < sizeof good / sizeof good[0]; i++)
     {
@@ -243,12 +251,12 @@ void test_the_default_least_interval_goes_with_the_greatest(void)
     static const uint32_t min_ms[] = {3000u, 6000u, 3000u, 3000u, 9000u};
     for (size_t i = 0u; i < 5u; i++)
     {
-        const IdemIpRaCfg cfg = {.src = g_src, .max_interval_s = max_s[i]};
+        const IdemIpRaCfg cfg = {.max_interval_s = max_s[i]};
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&cfg));
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.start, 0u, 0u));
         TEST_ASSERT_EQUAL_UINT64(min_ms[i], next_at());
     }
-    const IdemIpRaCfg cfg = {.src = g_src, .max_interval_s = 10u, .min_interval_s = 7u};
+    const IdemIpRaCfg cfg = {.max_interval_s = 10u, .min_interval_s = 7u};
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&cfg));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.start, 0u, 0u));
     TEST_ASSERT_EQUAL_UINT64(7000u, next_at());
@@ -406,8 +414,7 @@ void test_a_change_goes_out_soon(void)
 void test_the_message_has_each_field_of_the_configuration(void)
 {
     static const uint8_t options[] = {31u, 1u, 9u, 9u, 9u, 9u, 9u, 9u};
-    g_cfg = (IdemIpRaCfg){.src = g_src,
-                          .mac = g_mac,
+    g_cfg = (IdemIpRaCfg){.mac = g_mac,
                           .options = options,
                           .options_len = sizeof options,
                           .reachable_ms = 30000u,
@@ -422,8 +429,7 @@ void test_the_message_has_each_field_of_the_configuration(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_cap(sizeof g_out));
     to_due(0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, build_cap(47u), "a buffer with no room for an item was taken");
-    IO(work_a)->build_args.out = NULL;
-    IO(work_a)->build_args.cap = sizeof g_out;
+    IO(work_a)->build_args = (RaBuildArgs){.out = NULL, .src = g_src, .cap = sizeof g_out};
     Ra.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
@@ -467,6 +473,53 @@ void test_a_buffer_with_no_room_for_the_first_options_is_refused(void)
     to_due(0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_cap(87u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(88u));
+}
+
+// RFC 4861 sec 4.2 has the source as "the link-local address assigned to the interface from which this message is
+// sent". The address is the one of the send, because an interface can get another one after a duplicate.
+void test_the_source_of_a_message_is_a_link_local_address(void)
+{
+    static const uint8_t global[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01};
+    static const uint8_t site[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0xC0};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
+    to_due(0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_from(NULL, sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_from(global, sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_from(site, sizeof g_out));
+    TEST_ASSERT_TRUE(IO(work_a)->owed);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_from(g_peer, sizeof g_out));
+    TEST_ASSERT_EQUAL_HEX16(0u, icmp6_build.cksum(g_out, IO(work_a)->len, g_peer, IO(work_a)->dst));
+}
+
+// A configuration that a bind refuses gives no message, also where the caller changed it after the bind.
+void test_a_message_with_a_configuration_that_is_not_valid_does_not_go(void)
+{
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
+    to_due(0u);
+    g_cfg.lifetime_s = 1u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_cap(sizeof g_out));
+    TEST_ASSERT_FALSE_MESSAGE(IO(work_a)->owed, "the message waits for a build that never works");
+    g_cfg.lifetime_s = 1800u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_cap(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, 40000u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
+}
+
+// The wait ends when the next message is due, and a message that is due has none.
+void test_the_wait_ends_with_the_next_message(void)
+{
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_TIMEOUT_FOREVER, wait_at(0u), "the interface does not advertise");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.start, 1000u, RAND_MAX32));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_RA_INITIAL_INTERVAL_MS, wait_at(1000u));
+    TEST_ASSERT_EQUAL_UINT32(1u, wait_at(999u + IDEMIP_RA_INITIAL_INTERVAL_MS));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, 1000u + IDEMIP_RA_INITIAL_INTERVAL_MS, RAND_MAX32));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, wait_at(1000u + IDEMIP_RA_INITIAL_INTERVAL_MS), "a message waits for a build");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_RA_INITIAL_INTERVAL_MS, wait_at(1000u + IDEMIP_RA_INITIAL_INTERVAL_MS));
+    // The final messages have the least time between them.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.stop, 1000u + IDEMIP_RA_INITIAL_INTERVAL_MS, 0u));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_RA_MIN_DELAY_MS, wait_at(1000u + IDEMIP_RA_INITIAL_INTERVAL_MS));
 }
 
 // One item of each kind, with the fields of RFC 4861 sec 4.6.2, RFC 4191 sec 2.3, RFC 8106 sec 5.1 and RFC 8781 sec 4.
@@ -982,6 +1035,7 @@ void test_rfc7772_each_host_has_its_own_time(void)
     TEST_ASSERT_EQUAL_UINT64(1100u, next_at());
     expect_answer(8u, 1100u);
     TEST_ASSERT_EQUAL_UINT64(1500u, next_at());
+    TEST_ASSERT_EQUAL_UINT32(400u, wait_at(1100u));
     // The slot of a host that has its answer is free again.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, solicit_of(8u, 1200u, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, 1500u, RAND_MAX32));

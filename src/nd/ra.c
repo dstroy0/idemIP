@@ -14,6 +14,7 @@
 #include "src/ethernet/ethernet_defines.h"
 #include "src/ip/ip6_addr.h"
 #include "src/ip/ipv6_defines.h"
+#include "src/ms.h"
 #include "src/nd/nat64.h"
 #include "src/nd/ra.h"
 #include "src/nd/rdnss.h"
@@ -188,7 +189,7 @@ static embed_bool ra_link_local(const uint8_t *addr)
 // MTU under 1280, and RFC 4191 sec 2.2 has the reserved preference "MUST NOT be sent".
 static embed_bool ra_cfg_ok(const IdemIpRaCfg *cfg)
 {
-    if (cfg == NULL || cfg->src == NULL || !ra_link_local(cfg->src))
+    if (cfg == NULL || cfg->options_len > IDEMIP_RA_OPTIONS_BYTES)
     {
         return EMBED_FALSE;
     }
@@ -1002,6 +1003,8 @@ void idemip_ra_tick(uint8_t *work)
 
 // sec 6.2.3: "If including all options causes the size of an advertisement to exceed the link MTU, multiple
 // advertisements can be sent, each containing a subset of the options."
+//
+// sec 4.2 has the source: "MUST be the link-local address assigned to the interface from which this message is sent."
 void idemip_ra_build(uint8_t *work)
 {
     if (!ra_begin(work))
@@ -1012,10 +1015,17 @@ void idemip_ra_build(uint8_t *work)
     RaCtx *const ctx = RA_CTX(work);
     const IdemIpRaCfg *const cfg = ctx->cfg;
     uint8_t *const out = io->build_args.out;
+    const uint8_t *const src = io->build_args.src;
     const size_t cap = io->build_args.cap;
+    if (!ra_cfg_ok(cfg))
+    {
+        ctx->owed = EMBED_FALSE;
+        ra_publish(work, IDEMIP_ERR);
+        return;
+    }
     const size_t head = (ctx->cursor == 0u) ? ra_head_bytes(ctx) : 0u;
-    if (!ctx->owed || out == NULL || cap < IDEMIP_ICMP6_RA_HDR_LEN + RA_PREFIX_BYTES ||
-        cap - IDEMIP_ICMP6_RA_HDR_LEN < head)
+    if (!ctx->owed || out == NULL || src == NULL || !ra_link_local(src) ||
+        cap < IDEMIP_ICMP6_RA_HDR_LEN + RA_PREFIX_BYTES || cap - IDEMIP_ICMP6_RA_HDR_LEN < head)
     {
         return;
     }
@@ -1054,7 +1064,7 @@ void idemip_ra_build(uint8_t *work)
     // Explicit cast narrows the cursor: a slot is 254 at most.
     ctx->cursor = (uint8_t)(slot + 1u);
     ctx->owed = (embed_bool)(slot < RA_SLOTS);
-    idemip_wr16(out + IDEMIP_ICMP6_OFF_CKSUM, icmp6_build.cksum(out, len, cfg->src, ra_dst(work)));
+    idemip_wr16(out + IDEMIP_ICMP6_OFF_CKSUM, icmp6_build.cksum(out, len, src, ra_dst(work)));
 #if IDEMIP_ENABLE_RA_UNICAST
     if (!ctx->owed)
     {
@@ -1063,6 +1073,30 @@ void idemip_ra_build(uint8_t *work)
 #endif
     io->len = len;
     ra_publish(work, IDEMIP_OK);
+}
+
+void idemip_ra_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    RaIo *const io = RA_IO(work);
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (!ra_begin(work))
+    {
+        return;
+    }
+    const IdemIpMs now = ra_now(work);
+    ra_publish(work, IDEMIP_OK);
+    if (io->owed)
+    {
+        io->until_ms = 0u;
+    }
+    else if (io->state != IDEMIP_RA_IDLE)
+    {
+        io->until_ms = ms.nearer(io->until_ms, now, ra_get(&io->next_at));
+    }
 }
 
 EMBED_END_DECLS

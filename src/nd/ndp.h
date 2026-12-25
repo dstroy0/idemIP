@@ -36,6 +36,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_NDP_EV_SERVERS 0x20u   ///< the list of rdnss.h or of nat64.h changed
 #define IDEMIP_NDP_EV_DELEGATE 0x80u  ///< the list of pd_preferred.h changed, and Dhcp6 has to hear of it
 #define IDEMIP_NDP_EV_DISABLED 0x40u  ///< the hardware address is not unique, and IPv6 is off here (RFC 4862 sec 5.4.5)
+#define IDEMIP_NDP_EV_CONFLICT 0x100u ///< another router of the link does not agree, and RaIo::conflict has what
 
 /**
  * @brief What bind takes. Each borrow is one that its own clear has run on.
@@ -53,6 +54,11 @@ EMBED_BEGIN_DECLS
  * @var NdpBindArgs::nat64      the NAT64 prefixes of the routers (RFC 8781), or null
  * @var NdpBindArgs::pd_preferred the prefixes with the P flag, for a node that uses DHCPv6 prefix delegation, or null.
  * A node without it "MUST ignore the P flag" (RFC 9762 sec 7.1)
+ * @var NdpBindArgs::ra         the Router Advertisements of this interface, after their bind, or null. It needs @c
+ * router.
+ *                              @c Ra.start and @c Ra.stop are the switch AdvSendAdvertisements (RFC 4861 sec 6.2.1).
+ * Stop it before the interface goes down, and wait for the state IDEMIP_RA_IDLE, so that the hosts have the final
+ * messages
  * @var NdpBindArgs::dad_cfg    the variables of RFC 4862 sec 5.1, held and not copied, or null for the default
  * @var NdpBindArgs::network_id the Network_ID of RFC 7217 sec 5, held and not copied, or null
  * @var NdpBindArgs::network_id_len octets of it
@@ -77,6 +83,9 @@ typedef struct
 #endif
 #if IDEMIP_ENABLE_PD_PREFERRED
     uint8_t *pd_preferred;
+#endif
+#if IDEMIP_ENABLE_ND6_ROUTER
+    uint8_t *ra;
 #endif
     const IdemIpDadCfg *dad_cfg;
     const uint8_t *network_id;
@@ -148,7 +157,7 @@ typedef struct
 
     uint32_t until_ms;
     IdemIpStatus status;
-    uint8_t events;
+    uint16_t events;
 } NdpIo;
 
 // ---------------------------------------------------------------------------
@@ -160,13 +169,15 @@ typedef struct
 #define IDEMIP_NDP_OFF_ROWS IDEMIP_NDP_CTX_BYTES ///< IDEMIP_IP6_ADDRESSES rows
 /** @brief The messages that found no room in the send path, IDEMIP_NDP_OWED of them. */
 #define IDEMIP_NDP_OFF_OWED (IDEMIP_NDP_OFF_ROWS + (IDEMIP_IP6_ADDRESSES << IDEMIP_NDP_ROW_ENTRY_SHIFT))
-#define IDEMIP_NDP_OFF_END (IDEMIP_NDP_OFF_OWED + (IDEMIP_NDP_OWED * IDEMIP_NDP_OWED_BYTES))
+/** @brief The Router Advertisement that waits. */
+#define IDEMIP_NDP_OFF_ADVERT (IDEMIP_NDP_OFF_OWED + (IDEMIP_NDP_OWED * IDEMIP_NDP_OWED_BYTES))
+#define IDEMIP_NDP_OFF_END (IDEMIP_NDP_OFF_ADVERT + (IDEMIP_ENABLE_ND6_ROUTER * IDEMIP_NDP_ADVERT_BYTES))
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_NDP_IO(w) ((NdpIo *)(void *)((w) + IDEMIP_NDP_OFF_IO))
 
 /**
- * @brief One interface of a host.
+ * @brief One interface of a host or of a router.
  *
  *   Ndp.clear(work);
  *   IDEMIP_NDP_IO(work)->bind_args = ...;

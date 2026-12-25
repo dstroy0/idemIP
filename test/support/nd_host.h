@@ -34,6 +34,7 @@
 #include "src/nd/nat64.h"
 #include "src/nd/nd6.h"
 #include "src/nd/pd_preferred.h"
+#include "src/nd/ra.h"
 #include "src/nd/rdnss.h"
 #include "src/nd/slaac.h"
 #include "src/netif/dma.h"
@@ -81,6 +82,9 @@ typedef struct
 #endif
 #if IDEMIP_ENABLE_PD_PREFERRED
     uint8_t *pd;
+#endif
+#if IDEMIP_ENABLE_ND6_ROUTER
+    uint8_t *ra;
 #endif
 #if IDEMIP_ENABLE_IPV4
     uint8_t *arp;
@@ -278,6 +282,9 @@ static inline void borrow_all(Units *u)
 #if IDEMIP_ENABLE_PD_PREFERRED
     idemip_test_borrow(&u->pd, IDEMIP_PD_PREFERRED_BORROW, idemip_owner_pd_preferred);
 #endif
+#if IDEMIP_ENABLE_ND6_ROUTER
+    idemip_test_borrow(&u->ra, IDEMIP_RA_BORROW, idemip_owner_ra);
+#endif
 #if IDEMIP_ENABLE_IPV4
     idemip_test_borrow(&u->arp, IDEMIP_ARP_BORROW, idemip_owner_arp);
     idemip_test_borrow(&u->ip4_addr, IDEMIP_IP4_ADDR_BORROW, idemip_owner_ip4_addr);
@@ -336,6 +343,11 @@ static inline void send_path_up(const Units *u)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
 }
 
+#if IDEMIP_ENABLE_ND6_ROUTER
+// The configuration of the router of a case.
+static IdemIpRaCfg g_advertised;
+#endif
+
 static inline void discovery_up(const Units *u)
 {
     static const uint8_t keys[2][2][IDEMIP_IID_SECRET_BYTES] = {{{1u}, {2u}}, {{3u}, {4u}}};
@@ -365,6 +377,15 @@ static inline void discovery_up(const Units *u)
 #if IDEMIP_ENABLE_PD_PREFERRED
     PdPreferred.clear(u->pd);
     args.pd_preferred = (args.pd_preferred != NULL) ? u->pd : NULL;
+#endif
+#if IDEMIP_ENABLE_ND6_ROUTER
+    if (args.ra != NULL)
+    {
+        args.ra = u->ra;
+        IDEMIP_RA_IO(u->ra)->bind_args.cfg = &g_advertised;
+        Ra.bind(u->ra);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RA_IO(u->ra)->status);
+    }
 #endif
     IDEMIP_NDP_IO(u->ndp)->events = 0u;
     IDEMIP_NDP_IO(u->ndp)->bind_args = args;
@@ -636,22 +657,70 @@ static inline const uint8_t *global(uint8_t at)
     return address(at, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 0u);
 }
 
-static inline uint8_t events(uint8_t at)
+static inline uint16_t events(uint8_t at)
 {
     NdpIo *const io = IDEMIP_NDP_IO(g_host[at].u.ndp);
-    const uint8_t seen = io->events;
+    const uint16_t seen = io->events;
     io->events = 0u;
     return seen;
+}
+
+static inline embed_bool has_group(uint8_t at, const uint8_t *group)
+{
+    IDEMIP_MLD6_IO(g_host[at].u.mld)->group_args = (Mld6GroupArgs){.group = group, .netif = 0u};
+    Mld6.find(g_host[at].u.mld);
+    return (embed_bool)(IDEMIP_MLD6_IO(g_host[at].u.mld)->status == IDEMIP_OK);
 }
 
 static inline embed_bool in_group(uint8_t at, const uint8_t *addr)
 {
     uint8_t group[IDEMIP_IP6_ADDR_LEN];
     idemip_ip6_addr_solicited(group, addr);
-    IDEMIP_MLD6_IO(g_host[at].u.mld)->group_args = (Mld6GroupArgs){.group = group, .netif = 0u};
-    Mld6.find(g_host[at].u.mld);
-    return (embed_bool)(IDEMIP_MLD6_IO(g_host[at].u.mld)->status == IDEMIP_OK);
+    return has_group(at, group);
 }
+
+#if IDEMIP_ENABLE_ND6_ROUTER
+
+static inline RaIo *advertised(uint8_t at)
+{
+    RaIo *const io = IDEMIP_RA_IO(g_host[at].u.ra);
+    io->time_args = (RaTimeArgs){.now_ms = g_now, .rand = draw()};
+    return io;
+}
+
+// Host @p at is a router whose messages have the prefix of the case.
+static inline void router_config(uint8_t at)
+{
+    static uint8_t wanted;
+    g_advertised = (IdemIpRaCfg){.mac = g_mac[at], .lifetime_s = 1800u, .max_interval_s = 600u, .cur_hop = 64u};
+    g_config[at] = (NdpBindArgs){.ra = &wanted, .router = EMBED_TRUE};
+}
+
+static inline void router_start(uint8_t at)
+{
+    uint8_t *const ra = g_host[at].u.ra;
+    advertised(at)->item_args = (RaItemArgs){.prefix = g_net,
+                                             .valid_s = 9000u,
+                                             .preferred_s = 9000u,
+                                             .kind = IDEMIP_RA_PREFIX,
+                                             .len = 64u,
+                                             .on_link = EMBED_TRUE,
+                                             .autonomous = EMBED_TRUE};
+    Ra.item_set(ra);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RA_IO(ra)->status);
+    (void)advertised(at);
+    Ra.start(ra);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RA_IO(ra)->status);
+}
+
+static inline void router_stop(uint8_t at)
+{
+    (void)advertised(at);
+    Ra.stop(g_host[at].u.ra);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RA_IO(g_host[at].u.ra)->status);
+}
+
+#endif
 
 static inline Nd6Io *neighbor(uint8_t at, const uint8_t *addr)
 {

@@ -14,8 +14,9 @@
  * RFC 9096 sec 3.5 has a router tell its hosts of a stale prefix. An item with a lifetime of 0 goes out with that
  * lifetime until no host can hold it, and then it leaves the list.
  *
- * The caller joins the all-routers group FF02::2 on the interface, and sets the Router flag in its Neighbor
- * Advertisements.
+ * @ref NdpBindArgs::ra gives the borrow to ndp.h, which then runs it: it sends each message, gives it the messages of
+ * the other nodes, and joins the all-routers group FF02::2. The caller has the configuration, the items, and the start
+ * and the stop.
  */
 
 #ifndef IDEMIP_RA_H
@@ -87,10 +88,9 @@ typedef enum
  *
  * The caller can change a member and then call @ref RaNs::announce.
  *
- * @var IdemIpRaCfg::src             the link-local address that the messages come from
  * @var IdemIpRaCfg::mac             the link-layer address of the interface, or NULL to leave the option out
  * @var IdemIpRaCfg::options         more options, whole and ready to send, or NULL. A DNS Search List goes here
- * @var IdemIpRaCfg::options_len     the octets of them
+ * @var IdemIpRaCfg::options_len     the octets of them, at most IDEMIP_RA_OPTIONS_BYTES
  * @var IdemIpRaCfg::reachable_ms    AdvReachableTime, or 0 for unspecified
  * @var IdemIpRaCfg::retrans_ms      AdvRetransTimer, or 0 for unspecified
  * @var IdemIpRaCfg::mtu             AdvLinkMTU, or 0 for no MTU option
@@ -113,7 +113,6 @@ typedef enum
  */
 typedef struct
 {
-    const uint8_t *src;
     const uint8_t *mac;
     const uint8_t *options;
     size_t options_len;
@@ -199,11 +198,13 @@ typedef struct
  * @brief What a build takes.
  *
  * @var RaBuildArgs::out where the message goes
+ * @var RaBuildArgs::src the link-local address of the interface, which the message comes from
  * @var RaBuildArgs::cap the octets there. The link MTU less the IPv6 header is the most that one message can have
  */
 typedef struct
 {
     uint8_t *out;
+    const uint8_t *src;
     size_t cap;
 } RaBuildArgs;
 
@@ -217,6 +218,7 @@ typedef struct
  * @var RaIo::build_args the buffer
  * @var RaIo::next_at    when the next message is due, on the 64-bit millisecond clock
  * @var RaIo::len        the octets that a build wrote
+ * @var RaIo::until_ms   what a wait reports
  * @var RaIo::dst        the destination of the message: the all-nodes group FF02::1, or the host of a unicast answer.
  *                       Its Hop Limit is 255
  * @var RaIo::status     what the call reports: OK, BUSY, or ERR
@@ -236,6 +238,7 @@ typedef struct
 
     embed_stored_u64 next_at;
     size_t len;
+    uint32_t until_ms;
     uint8_t dst[IDEMIP_IP6_ADDR_LEN];
     IdemIpStatus status;
     IdemIpRaState state;
@@ -286,8 +289,11 @@ typedef struct
  * @var RaNs::check    compare the Router Advertisement of another router, RFC 4861 sec 6.2.7. ERR for one that
  *                     sec 6.1.2 discards
  * @var RaNs::tick     OK when a message is due, and BUSY when none is. It takes out each item that no host holds
- * @var RaNs::build    write the message that is due, with its checksum. ERR when none is, or for a buffer that has no
- *                     room for one item
+ * @var RaNs::build    write the message that is due, with its checksum. ERR when none is, for a source that is not
+ *                     link-local, or for a buffer that has no room for one item. A configuration that a bind refuses is
+ *                     ERR too, and the message does not wait
+ * @var RaNs::wait     the milliseconds from @ref RaTimeArgs::now_ms to the next message, into @ref RaIo::until_ms: 0
+ *                     for one that is due, and IDEMIP_TIMEOUT_FOREVER for an interface that sends none
  */
 typedef struct
 {
@@ -300,6 +306,7 @@ typedef struct
     void (*const check)(uint8_t *work);
     void (*const tick)(uint8_t *work);
     void (*const build)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
 } RaNs;
 
 void idemip_ra_bind(uint8_t *work);
@@ -311,6 +318,7 @@ void idemip_ra_solicit(uint8_t *work);
 void idemip_ra_check(uint8_t *work);
 void idemip_ra_tick(uint8_t *work);
 void idemip_ra_build(uint8_t *work);
+void idemip_ra_wait(uint8_t *work);
 
 /** @brief The one symbol this module exports. It is constant, so it costs no RAM. */
 EMBED_TABLE_STORAGE RaNs Ra EMBED_UNUSED = {.bind = idemip_ra_bind,
@@ -321,7 +329,8 @@ EMBED_TABLE_STORAGE RaNs Ra EMBED_UNUSED = {.bind = idemip_ra_bind,
                                             .solicit = idemip_ra_solicit,
                                             .check = idemip_ra_check,
                                             .tick = idemip_ra_tick,
-                                            .build = idemip_ra_build};
+                                            .build = idemip_ra_build,
+                                            .wait = idemip_ra_wait};
 
 EMBED_STATIC_ASSERT(IDEMIP_RA_ANSWERS >= 1u && IDEMIP_RA_ANSWERS <= 254u, "IDEMIP_RA_ANSWERS must be 1 to 254");
 EMBED_STATIC_ASSERT(IDEMIP_RA_ITEMS >= 1u && IDEMIP_RA_ITEMS < IDEMIP_RA_NONE,
