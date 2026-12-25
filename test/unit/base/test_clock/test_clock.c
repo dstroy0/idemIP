@@ -458,6 +458,22 @@ void test_the_sooner_of_two_waits(void)
 
 // The same for a clock of 64 bits. A deadline that is far has a wait with a bound, so a unit sees each wrap of the
 // clock of 32 bits.
+void test_a_span_gives_its_whole_seconds(void)
+{
+    static const uint32_t seconds[] = {0u,     1u,       2u,       124u,        125u,       65535u,
+                                       65536u, 4294967u, 4294968u, 0x7FFFFFFFu, 0xFFFFFFFFu};
+    for (size_t i = 0u; i < sizeof seconds / sizeof seconds[0]; i++)
+    {
+        const IdemIpMs length = ms.from_s(seconds[i]);
+        TEST_ASSERT_EQUAL_UINT32(seconds[i], ms.to_s(length));
+        TEST_ASSERT_EQUAL_UINT32(seconds[i], ms.to_s(length + 999u));
+        if (seconds[i] != 0u)
+        {
+            TEST_ASSERT_EQUAL_UINT32(seconds[i] - 1u, ms.to_s(length - 1u));
+        }
+    }
+}
+
 void test_the_nearer_of_two_waits(void)
 {
     const IdemIpMs far = (IdemIpMs)1u << 40;

@@ -128,6 +128,8 @@ IDEMIP_ASSERT_REGION(IDEMIP_DISPATCH_OFF_CTX, sizeof(DispatchCtx), IDEMIP_DISPAT
 
 // RFC 2131 sec 4.1: "DHCP messages from a server to a client are sent to the 'DHCP client' port (68)."
 #define D_DHCP_CLIENT_PORT 68u
+// RFC 9915 sec 7.2: "Clients MUST listen for DHCP messages on UDP port 546."
+#define D_DHCP6_CLIENT_PORT 546u
 
 // The mark clear leaves.
 #define DISPATCH_READY 0x44535043u
@@ -139,11 +141,12 @@ typedef struct
     uint8_t *dma;
     uint8_t *ndp;        // null where the caller has the messages of Neighbor Discovery
     uint8_t *ip4_config; // null where the caller runs the addresses of IPv4
+    uint8_t *ip6_config; // null where the caller runs the DHCPv6 client
     uint16_t vid;
     uint16_t last_vid;
     uint8_t tagged;
     uint8_t switches; // the D_IF_ bits
-    uint8_t pad[(1u << IDEMIP_DISPATCH_IF_ENTRY_SHIFT) - ((3u * sizeof(uint8_t *)) + (2u * 2u) + 2u)];
+    uint8_t pad[(1u << IDEMIP_DISPATCH_IF_ENTRY_SHIFT) - ((4u * sizeof(uint8_t *)) + (2u * 2u) + 2u)];
 } DispatchIfRow;
 
 // The switches of an interface, each one off until the caller raises it.
@@ -739,24 +742,79 @@ static embed_bool d_udp_zero_rx(uint8_t *work, uint16_t pcb)
 }
 #endif
 
+// A datagram whose UDP header is there. UDP-Lite has other ports.
+static embed_bool d_dhcp_to(uint8_t *work, uint16_t port, embed_bool lite)
+{
+    const DispatchIo *const io = D_IO(work);
+    return (embed_bool)(!lite && io->payload_len >= IDEMIP_UDP_HDR_LEN &&
+                        idemip_udp_dst_port(io->frame + io->payload_off) == port);
+}
+
+// The unit that has the DHCPv6 client of this interface, for a datagram to its port, or null.
+static uint8_t *d_dhcp6_unit(uint8_t *work, embed_bool lite)
+{
+#if IDEMIP_RUNS_IP6_CONFIG
+    return d_dhcp_to(work, D_DHCP6_CLIENT_PORT, lite) ? D_IF_AT(work, D_IO(work)->netif)->ip6_config : NULL;
+#else
+    (void)work;
+    (void)lite;
+    return NULL;
+#endif
+}
+
 // The unit that has the DHCP client of this interface, for a datagram to its port, or null.
 static uint8_t *d_dhcp_unit(uint8_t *work, uint8_t ip_version, embed_bool lite)
 {
+    if (ip_version != IDEMIP_IP4_VERSION)
+    {
+        return d_dhcp6_unit(work, lite);
+    }
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
-    const DispatchIo *const io = D_IO(work);
-    uint8_t *const unit = D_IF_AT(work, io->netif)->ip4_config;
-    if (ip_version != IDEMIP_IP4_VERSION || lite || io->payload_len < IDEMIP_UDP_HDR_LEN || unit == NULL ||
-        IDEMIP_IP4_CONFIG_IO(unit)->bind_args.dhcp4 == NULL ||
-        idemip_udp_dst_port(io->frame + io->payload_off) != D_DHCP_CLIENT_PORT)
+    uint8_t *const unit = D_IF_AT(work, D_IO(work)->netif)->ip4_config;
+    if (unit == NULL || IDEMIP_IP4_CONFIG_IO(unit)->bind_args.dhcp4 == NULL ||
+        !d_dhcp_to(work, D_DHCP_CLIENT_PORT, lite))
     {
         return NULL;
     }
     return unit;
 #else
-    (void)work;
-    (void)ip_version;
-    (void)lite;
     return NULL;
+#endif
+}
+
+// One message to the DHCPv6 client. RFC 6936 sec 4 has no use here for a datagram with a zero Checksum.
+static void d_dhcp6(uint8_t *work, uint8_t *unit, const uint8_t *local_ip, const uint8_t *remote_ip, embed_bool summed)
+{
+#if IDEMIP_RUNS_IP6_CONFIG
+    const DispatchIo *const io = D_IO(work);
+    const uint8_t *const udp = io->frame + io->payload_off;
+    if (!summed)
+    {
+        d_drop(work, IDEMIP_DISPATCH_DROP_CKSUM);
+        d_bump(work, IDEMIP_STAT_UDP_IN_ERRORS);
+        return;
+    }
+    IDEMIP_IP6_CONFIG_IO(unit)->dhcp_args =
+        (Ip6ConfigDhcpArgs){.msg = udp + IDEMIP_UDP_HDR_LEN,
+                            .len = (size_t)idemip_udp_len(udp) - IDEMIP_UDP_HDR_LEN,
+                            .src = remote_ip,
+                            .now_ms = io->input_args.now_ms,
+                            .rand = io->input_args.rand,
+                            .multicast = (embed_bool)(idemip_ip6_addr_type(local_ip) == IDEMIP_IP6_TYPE_MULTICAST)};
+    Ip6Config.dhcp_in(unit);
+    if (IDEMIP_IP6_CONFIG_IO(unit)->status != IDEMIP_OK)
+    {
+        d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB);
+        d_bump(work, IDEMIP_STAT_UDP_NO_PORTS);
+        return;
+    }
+    d_bump(work, IDEMIP_STAT_UDP_IN_DATAGRAMS);
+#else
+    (void)work;
+    (void)unit;
+    (void)local_ip;
+    (void)remote_ip;
+    (void)summed;
 #endif
 }
 
@@ -866,9 +924,14 @@ static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         // whole packet, so both reach the binding as the same value and sec 3.3's default admits them.
         cov = ul->res.covered ? (uint16_t)IDEMIP_UDPLITE_COV_ALL : ul->res.cov;
     }
-    if (dhcp != NULL)
+    if (dhcp != NULL && ip_version == IDEMIP_IP4_VERSION)
     {
         d_dhcp(work, dhcp, local_ip, remote_ip);
+        return;
+    }
+    if (dhcp != NULL)
+    {
+        d_dhcp6(work, dhcp, local_ip, remote_ip, (embed_bool)(sum_kind == (uint8_t)D_UDP_SUM_OK));
         return;
     }
     UdpPcbIo *up = IDEMIP_UDP_PCB_IO(ctx->udp_pcb);
@@ -4209,6 +4272,9 @@ void idemip_dispatch_if_bind(uint8_t *work)
 #endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
     row->ip4_config = io->if_args.ip4_config;
+#endif
+#if IDEMIP_RUNS_IP6_CONFIG
+    row->ip6_config = io->if_args.ip6_config;
 #endif
     row->vid = io->if_args.vid;
     row->tagged = (uint8_t)(io->if_args.tagged ? 1u : 0u);

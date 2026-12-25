@@ -679,6 +679,46 @@ void test_the_lifetimes_start_at_the_clock_of_the_wait(void)
     TEST_ASSERT_EQUAL_UINT32(500000u, wait_in(work_a, 700u));
 }
 
+// The interface gets the address with the time that is left, and no preferred lifetime passes the valid one.
+void test_the_wait_tells_the_lifetimes_that_are_left(void)
+{
+    static const struct
+    {
+        uint32_t at_ms;
+        uint32_t valid_s;
+        uint32_t preferred_s;
+    } rows[] = {{0u, 6000000u, 5000000u},        {1u, 6000000u, 4999999u},          {1000u, 5999999u, 4999999u},
+                {1500u, 5999999u, 4999998u},     {1000000000u, 5000000u, 4000000u}, {4294967295u, 1705033u, 705032u},
+                {4294967295u, 1705033u, 705032u}};
+    const Dhcp6Io *const io = IDEMIP_DHCP6_IO(work_a);
+    to_bound(work_a, &g_cfg_a, 4000000u, 4500000u, 5000000u, 6000000u);
+    for (size_t i = 0u; i < sizeof rows / sizeof rows[0]; i++)
+    {
+        (void)wait_in(work_a, rows[i].at_ms);
+        TEST_ASSERT_EQUAL_UINT32(rows[i].valid_s, io->left_valid_s);
+        TEST_ASSERT_EQUAL_UINT32(rows[i].preferred_s, io->left_preferred_s);
+    }
+    // The clock wraps here, 4294967296 milliseconds after its start. The preferred lifetime ends before the valid one.
+    (void)wait_in(work_a, 705032704u);
+    TEST_ASSERT_EQUAL_UINT32(1000000u, io->left_valid_s);
+    TEST_ASSERT_EQUAL_UINT32(0u, io->left_preferred_s);
+
+    Dhcp6.stop(work_a);
+    (void)wait_in(work_a, 705032704u);
+    TEST_ASSERT_EQUAL_UINT32(0u, io->left_valid_s);
+    TEST_ASSERT_EQUAL_UINT32(0u, io->left_preferred_s);
+    Dhcp6.clear(work_a);
+    to_bound(work_a, &g_cfg_a, IDEMIP_DHCP6_INFINITY, IDEMIP_DHCP6_INFINITY, 10u, IDEMIP_DHCP6_INFINITY);
+    (void)wait_in(work_a, 9000u);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_DHCP6_INFINITY, io->left_valid_s);
+    TEST_ASSERT_EQUAL_UINT32(1u, io->left_preferred_s);
+    Dhcp6.stop(work_a);
+    to_bound(work_a, &g_cfg_a, IDEMIP_DHCP6_INFINITY, IDEMIP_DHCP6_INFINITY, IDEMIP_DHCP6_INFINITY,
+             IDEMIP_DHCP6_INFINITY);
+    (void)wait_in(work_a, 9000u);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_DHCP6_INFINITY, io->left_preferred_s);
+}
+
 // RFC 9915 sec 14.1 limits the rate of the messages, so a message past the limit waits for its token.
 void test_the_wait_of_a_message_past_the_rate_limit(void)
 {

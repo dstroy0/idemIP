@@ -1,0 +1,172 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+
+/**
+ * @file ip6_config.h
+ * @brief The DHCPv6 client of one interface: when it runs, its messages, and the address that it gets.
+ *
+ * ndp.h has the addresses of the interface and hears the routers, and dhcp6.h has the exchanges of RFC 9915. This unit
+ * runs the client. A router with the M flag starts it for an address, one with the O flag for the other configuration
+ * (RFC 4861 sec 4.2), and one with the P flag for a prefix (RFC 9762 sec 7.1). It hears each DHCPv6 message from
+ * dispatch, and each tick. It sends each message that the client owes through output.
+ *
+ * An address of a lease goes to ndp.h, which tests it (RFC 9915 sec 18.2.10.1). One that another node has goes back to
+ * the server in a Decline (sec 18.2.8). When the interface comes up again, the client asks if the leases still suit the
+ * link before one is in use (sec 18.2.12).
+ *
+ * The caller writes the random word and the clock of each call, and it reads @ref Ip6ConfigIo::events. The servers of a
+ * Reply are octets of its frame, so the caller reads them before the next step of the tick.
+ */
+
+#ifndef IDEMIP_IP6_CONFIG_H
+#define IDEMIP_IP6_CONFIG_H
+
+#include "src/dhcp/dhcp6.h"
+#include "src/ip/ipv6_defines.h"
+
+#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP && IDEMIP_ENABLE_IP6_CONFIG
+
+EMBED_BEGIN_DECLS
+
+// What happened, for the application. Each call adds bits, and the caller clears those that it read.
+#define IDEMIP_IP6_CONFIG_EV_LEASE 0x01u    ///< a Reply came, and Dhcp6Io has its prefixes and its servers
+#define IDEMIP_IP6_CONFIG_EV_REMOVED 0x02u  ///< the address or a prefix of a lease is not valid any more
+#define IDEMIP_IP6_CONFIG_EV_CONFLICT 0x04u ///< another node has the address, which is in Ip6ConfigIo::conflict
+#define IDEMIP_IP6_CONFIG_EV_FAILED 0x08u   ///< the interface has no room for the address
+
+/**
+ * @brief What bind takes. Each borrow is one that its own clear has run on.
+ *
+ * @var Ip6ConfigBindArgs::ndp    the addresses of the interface, after its bind. This unit takes the interface, its
+ *                                caches and the send path from there
+ * @var Ip6ConfigBindArgs::dhcp6  the client. This unit binds it
+ * @var Ip6ConfigBindArgs::cfg    what the client is, held and not copied. The members @c stateless, @c
+ * prefix_delegation and @c prefix_only say what the node takes from a server with @c always set. Without it, the flags
+ * of the routers say that. A node with @c prefix_only asks for no address
+ * @var Ip6ConfigBindArgs::always the client runs with no word of a router. RFC 9762 sec 7.3 has a node that asks for
+ *                                prefixes by its configuration do that with no P flag too
+ */
+typedef struct
+{
+    uint8_t *ndp;
+    uint8_t *dhcp6;
+    const IdemIpDhcp6Cfg *cfg;
+    embed_bool always;
+} Ip6ConfigBindArgs;
+
+/**
+ * @brief What dhcp_in takes: the data of one UDP datagram to the port of the DHCPv6 client.
+ *
+ * @var Ip6ConfigDhcpArgs::msg       the message
+ * @var Ip6ConfigDhcpArgs::len       octets of it
+ * @var Ip6ConfigDhcpArgs::src       the source address of its packet, IDEMIP_IP6_ADDR_LEN octets
+ * @var Ip6ConfigDhcpArgs::now_ms    the millisecond clock
+ * @var Ip6ConfigDhcpArgs::rand      a random word
+ * @var Ip6ConfigDhcpArgs::multicast the destination of the packet is a group, and RFC 9915 sec 16 has the client
+ *                                   discard it
+ */
+typedef struct
+{
+    const uint8_t *msg;
+    size_t len;
+    const uint8_t *src;
+    uint32_t now_ms;
+    uint32_t rand;
+    embed_bool multicast;
+} Ip6ConfigDhcpArgs;
+
+/** @brief What a tick, a wait, a release and a request take. */
+typedef struct
+{
+    uint32_t now_ms; ///< the millisecond clock
+    uint32_t rand;   ///< a random word
+} Ip6ConfigTickArgs;
+
+/**
+ * @brief The operands and results of a call, in the caller's borrow.
+ *
+ * @var Ip6ConfigIo::until_ms what wait reports
+ * @var Ip6ConfigIo::conflict the last address of a lease that another node had
+ * @var Ip6ConfigIo::status   what the call reports: OK, BUSY, or ERR
+ * @var Ip6ConfigIo::events   the IDEMIP_IP6_CONFIG_EV_ bits
+ */
+typedef struct
+{
+    Ip6ConfigBindArgs bind_args;
+    Ip6ConfigDhcpArgs dhcp_args;
+    Ip6ConfigTickArgs tick_args;
+
+    uint32_t until_ms;
+    uint8_t conflict[IDEMIP_IP6_ADDR_LEN];
+    IdemIpStatus status;
+    uint8_t events;
+} Ip6ConfigIo;
+
+// ---------------------------------------------------------------------------
+// The borrow map
+// ---------------------------------------------------------------------------
+
+#define IDEMIP_IP6_CONFIG_OFF_IO 0u ///< the operand and result block
+#define IDEMIP_IP6_CONFIG_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_IP6_CONFIG_OFF_IO + sizeof(Ip6ConfigIo), IDEMIP_ALIGN)
+/** @brief The message that waits for room in the send path. */
+#define IDEMIP_IP6_CONFIG_OFF_MSG IDEMIP_IP6_CONFIG_CTX_BYTES
+#define IDEMIP_IP6_CONFIG_OFF_END (IDEMIP_IP6_CONFIG_OFF_MSG + IDEMIP_IP6_CONFIG_MSG_BYTES)
+
+/** @brief The operand block, at its offset in the caller's borrow. */
+#define IDEMIP_IP6_CONFIG_IO(w) ((Ip6ConfigIo *)(void *)((w) + IDEMIP_IP6_CONFIG_OFF_IO))
+
+/**
+ * @brief The DHCPv6 client of one interface.
+ *
+ *   Ip6Config.clear(work);
+ *   IDEMIP_IP6_CONFIG_IO(work)->bind_args = ...;
+ *   Ip6Config.bind(work);
+ *
+ * Give the borrow to @ref DispatchIfArgs::ip6_config and to @ref TickIfArgs::ip6_config, and nothing more is left to
+ * do.
+ *
+ * @c work is IDEMIP_IP6_CONFIG_BORROW bytes that the CALLER took. The borrow IS the client of the interface.
+ *
+ * @var Ip6ConfigNs::clear   zero the context, and mark the borrow usable
+ * @var Ip6ConfigNs::bind    take the borrows that this unit runs
+ * @var Ip6ConfigNs::release give the leases up (RFC 9915 sec 18.2.7), and keep the client off until request. The caller
+ *                           first takes back what it gave out of a delegated prefix (sec 6.3)
+ * @var Ip6ConfigNs::request start the client again after a release
+ * @var Ip6ConfigNs::dhcp_in one message to the client. ERR for one that it discards
+ * @var Ip6ConfigNs::tick    do one step of what is due. OK where one ran, and BUSY where none was due
+ * @var Ip6ConfigNs::wait    the milliseconds from @ref Ip6ConfigTickArgs::now_ms to the next step, into @ref
+ *                           Ip6ConfigIo::until_ms: 0 for one that is due, and IDEMIP_TIMEOUT_FOREVER for none
+ */
+typedef struct
+{
+    void (*const clear)(uint8_t *work);
+    void (*const bind)(uint8_t *work);
+    void (*const release)(uint8_t *work);
+    void (*const request)(uint8_t *work);
+    void (*const dhcp_in)(uint8_t *work);
+    void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
+} Ip6ConfigNs;
+
+void idemip_ip6_config_clear(uint8_t *work);
+void idemip_ip6_config_bind(uint8_t *work);
+void idemip_ip6_config_release(uint8_t *work);
+void idemip_ip6_config_request(uint8_t *work);
+void idemip_ip6_config_dhcp_in(uint8_t *work);
+void idemip_ip6_config_tick(uint8_t *work);
+void idemip_ip6_config_wait(uint8_t *work);
+
+/** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
+EMBED_TABLE_STORAGE Ip6ConfigNs Ip6Config EMBED_UNUSED = {.clear = idemip_ip6_config_clear,
+                                                          .bind = idemip_ip6_config_bind,
+                                                          .release = idemip_ip6_config_release,
+                                                          .request = idemip_ip6_config_request,
+                                                          .dhcp_in = idemip_ip6_config_dhcp_in,
+                                                          .tick = idemip_ip6_config_tick,
+                                                          .wait = idemip_ip6_config_wait};
+
+EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP && ...
+
+#endif // IDEMIP_IP6_CONFIG_H

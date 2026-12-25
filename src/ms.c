@@ -133,4 +133,15 @@ uint32_t idemip_ms_nearer(uint32_t until_ms, IdemIpMs now, IdemIpMs at)
     return (wait < until_ms) ? wait : until_ms;
 }
 
+// 1000 is 8 times 125, so an eighth of the span over 125 is the same count. The eighth has 39 bits at most, and the two
+// divisions of its halves are 32 bits wide each.
+uint32_t idemip_ms_to_s(IdemIpMs length)
+{
+    const IdemIpMs eighth = length >> 3;
+    // Explicit casts narrow the two parts: 23 bits, and 16 bits.
+    const uint32_t high = (uint32_t)(eighth >> 16);
+    const uint32_t low = (uint32_t)(eighth & 0xFFFFu);
+    return ((high / 125u) << 16) + ((((high % 125u) << 16) | low) / 125u);
+}
+
 EMBED_END_DECLS

@@ -1,0 +1,812 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+
+/**
+ * @file ip6_config.c
+ * @brief The DHCPv6 client of one interface: when it runs, its messages, and the address that it gets.
+ *
+ * conf6_choose reads the routers, the client and the interface, and it names the one step that is due. The tick does
+ * that step, and the wait is 0 for as long as there is one. dhcp6.h has the exchanges and their times.
+ */
+
+#include "src/netif/ip6_config.h"
+
+#if IDEMIP_RUNS_IP6_CONFIG
+
+#include "src/core/output.h"
+#include "src/ip/ipv6.h"
+#include "src/ms.h"
+#include "src/nd/nd6.h"
+#include "src/nd/ndp.h"
+#include "src/nd/pd_preferred.h"
+#include "src/netif/netif.h"
+#include "src/udp/udp.h"
+#include "src/udp/udp_defines.h"
+
+EMBED_BEGIN_DECLS
+
+// The mark that clear leaves in the context.
+#define CONF6_READY 0x49364346u
+
+// The states of the client with a lease that a Reply gave, one bit each.
+#define CONF6_BIT(state_) (1u << (unsigned)(state_))
+#define CONF6_USED                                                                                                     \
+    (CONF6_BIT(IDEMIP_DHCP6_BOUND) | CONF6_BIT(IDEMIP_DHCP6_RENEWING) | CONF6_BIT(IDEMIP_DHCP6_REBINDING))
+#define CONF6_LEASED (CONF6_USED | CONF6_BIT(IDEMIP_DHCP6_CONFIRMING))
+
+// The step that is due.
+EMBED_ENUM_BYTE(Conf6Step, CONF6_NOTHING = 0,
+                CONF6_DECLINE, // another node has the address
+                CONF6_START,   // the client starts, or it starts again for leases
+                CONF6_WIDEN,   // the client also asks for the other association
+                CONF6_ASK,     // the Renew that asks for it
+                CONF6_HOLD,    // no router has the P flag any more
+                CONF6_REBIND,  // the list of the prefixes with the P flag changed
+                CONF6_REFRESH, // the prefixes of the link changed
+                CONF6_NOTE,    // a change that has no exchange
+);
+
+// What the node takes from a server now.
+typedef struct
+{
+    embed_bool address;
+    embed_bool prefix;
+    embed_bool other;
+} Conf6Want;
+
+typedef struct
+{
+    Ip6ConfigBindArgs cfg;
+    IdemIpDhcp6Cfg mode; // what the client reads: the configuration, with the associations that it asks for now
+    uint32_t ready;
+    uint32_t now_ms;   // the clock of the call that runs
+    uint32_t pool[2];  // the state of the random words
+    uint32_t asked_ms; // the time of the last exchange that a change of the link started
+    uint16_t msg_len;  // the octets of the message that waits, or 0
+    embed_bool asked;
+    embed_bool up;       // the interface can send, and its link-local address is in use
+    embed_bool off;      // release ran, and no request
+    embed_bool held;     // the client renews nothing (RFC 9762 sec 7.1)
+    embed_bool lacks;    // the client has not asked for the association of a CONF6_WIDEN yet
+    embed_bool check;    // the interface came up, and no server said yet that the leases suit the link
+    embed_bool leased;   // addr is the address of the lease
+    embed_bool assigned; // the interface has it
+    embed_bool fresh;    // the address has lifetimes that the interface does not know yet
+    uint8_t prefixes;    // the delegated prefixes at the last look
+    uint8_t links;       // NdpIo::links at the last exchange
+    uint8_t delegates;   // NdpIo::delegates at the last one
+    uint8_t addr[IDEMIP_IP6_ADDR_LEN];
+} Conf6Ctx;
+
+IDEMIP_ASSERT_REGION(IDEMIP_IP6_CONFIG_OFF_CTX, sizeof(Conf6Ctx), IDEMIP_IP6_CONFIG_OFF_MSG, "ip6_config's context");
+EMBED_STATIC_ASSERT(IDEMIP_IP6_CONFIG_MSG_BYTES >= IDEMIP_UDP_HDR_LEN + IDEMIP_DHCP6_MSG_SEND_MAX,
+                    "IDEMIP_IP6_CONFIG_MSG_BYTES must hold the longest message of dhcp6 and its UDP header");
+EMBED_STATIC_ASSERT(IDEMIP_IP6_CONFIG_OFF_END <= IDEMIP_IP6_CONFIG_BORROW,
+                    "IDEMIP_IP6_CONFIG_BORROW is short of the map - raise IDEMIP_IP6_CONFIG_CTX_BYTES");
+
+#define CONF6_IO(w) IDEMIP_IP6_CONFIG_IO(w)
+#define CONF6_CTX(w) ((Conf6Ctx *)(void *)((w) + IDEMIP_IP6_CONFIG_OFF_CTX))
+#define CONF6_STATE_BYTES ((size_t)IDEMIP_IP6_CONFIG_OFF_END - (size_t)IDEMIP_IP6_CONFIG_OFF_CTX)
+
+// --- the call ------------------------------------------------------------------
+
+// The next random word. Each call gives one word, and a call can need more than one, so the pool makes them from it.
+static uint32_t conf6_random(uint8_t *work)
+{
+    uint32_t *const pool = CONF6_CTX(work)->pool;
+    pool[0] += 0x9E3779B9u;
+    uint32_t word = pool[0] ^ pool[1];
+    word = (word ^ (word >> 16)) * 0x85EBCA6Bu;
+    word = (word ^ (word >> 13)) * 0xC2B2AE35u;
+    word ^= word >> 16;
+    pool[1] = ((pool[1] << 7) | (pool[1] >> 25)) ^ word;
+    return word;
+}
+
+static embed_bool conf6_begin(uint8_t *work, uint32_t now_ms, uint32_t rand)
+{
+    Conf6Ctx *const ctx = CONF6_CTX(work);
+    CONF6_IO(work)->status = IDEMIP_ERR;
+    if (ctx->ready != CONF6_READY || ctx->cfg.ndp == NULL)
+    {
+        return EMBED_FALSE;
+    }
+    ctx->now_ms = now_ms;
+    ctx->pool[1] ^= rand;
+    return EMBED_TRUE;
+}
+
+static void conf6_tell(uint8_t *work, uint8_t event)
+{
+    CONF6_IO(work)->events |= event;
+}
+
+// --- the units -----------------------------------------------------------------
+
+static Dhcp6Io *conf6_client(uint8_t *work)
+{
+    return IDEMIP_DHCP6_IO(CONF6_CTX(work)->cfg.dhcp6);
+}
+
+static const NdpBindArgs *conf6_interface(uint8_t *work)
+{
+    return &IDEMIP_NDP_IO(CONF6_CTX(work)->cfg.ndp)->bind_args;
+}
+
+static embed_bool conf6_in(const Dhcp6Io *dhcp, unsigned states)
+{
+    return (embed_bool)((CONF6_BIT(dhcp->state) & states) != 0u);
+}
+
+// The clock of the client. It sees each wrap of the clock of the caller, since no wait is longer than half of one.
+static void conf6_sync(uint8_t *work)
+{
+    conf6_client(work)->tick_args.now_ms = CONF6_CTX(work)->now_ms;
+    Dhcp6.wait(CONF6_CTX(work)->cfg.dhcp6);
+}
+
+// The link-local address, or null for an interface that cannot send from it. RFC 9915 sec 5: "The client uses a
+// link-local source address or addresses determined through other mechanisms for transmitting and receiving DHCP
+// messages." So the client has the address of this link at each message, and it waits for the test of that address.
+static const uint8_t *conf6_local(uint8_t *work)
+{
+    const uint16_t both = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
+    const NdpBindArgs *const interface = conf6_interface(work);
+    NetifIo *const nf = IDEMIP_NETIF_IO(interface->netif);
+    nf->if_args.index = interface->index;
+    Netif.get(interface->netif);
+    if (nf->status != IDEMIP_OK || (nf->flags & both) != both)
+    {
+        return NULL;
+    }
+    uint8_t *const ndp = CONF6_CTX(work)->cfg.ndp;
+    NdpIo *const io = IDEMIP_NDP_IO(ndp);
+    io->addr_args = (NdpAddrArgs){.addr = NULL, .now_ms = CONF6_CTX(work)->now_ms};
+    Ndp.find(ndp);
+    return (io->status == IDEMIP_OK) ? io->found : NULL;
+}
+
+// The delegated prefixes that the client has. Those of a Request are offered only.
+static uint8_t conf6_prefixes(const Dhcp6Io *dhcp)
+{
+#if IDEMIP_ENABLE_DHCP6_PD
+    return conf6_in(dhcp, CONF6_LEASED | CONF6_BIT(IDEMIP_DHCP6_DECLINING)) ? dhcp->prefix_count : 0u;
+#else
+    (void)dhcp;
+    return 0u;
+#endif
+}
+
+// A router has a prefix with the P flag. RFC 9762 sec 7.1: "the client SHOULD start requesting prefixes via DHCPv6
+// prefix delegation".
+static embed_bool conf6_listed(uint8_t *work)
+{
+#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED
+    uint8_t *const list = conf6_interface(work)->pd_preferred;
+    return (embed_bool)(list != NULL && IDEMIP_PD_PREFERRED_IO(list)->prefixes != 0u);
+#else
+    (void)work;
+    return EMBED_FALSE;
+#endif
+}
+
+// RFC 4861 sec 4.2 has the M flag and the O flag. The terms are flags, so the bitwise form is the same truth with no
+// branch for each one.
+static Conf6Want conf6_want(uint8_t *work)
+{
+    const Ip6ConfigBindArgs *const cfg = &CONF6_CTX(work)->cfg;
+    uint8_t *const cache = conf6_interface(work)->nd6;
+    Nd6.params_get(cache);
+    const unsigned managed = IDEMIP_ND6_IO(cache)->managed ? 1u : 0u;
+    const unsigned always = cfg->always ? 1u : 0u;
+    const unsigned stateless = cfg->cfg->stateless ? 1u : 0u;
+    const unsigned delegation = cfg->cfg->prefix_delegation ? 1u : 0u;
+    const unsigned only = cfg->cfg->prefix_only ? 1u : 0u;
+    const unsigned listed = conf6_listed(work) ? 1u : 0u;
+    const unsigned other = IDEMIP_ND6_IO(cache)->other ? 1u : 0u;
+    return (Conf6Want){.address = (embed_bool)(((managed | (always & ~stateless)) & ~only & 1u) != 0u),
+                       .prefix = (embed_bool)((listed | (delegation & (managed | always))) != 0u),
+                       .other = (embed_bool)((other | (always & stateless)) != 0u)};
+}
+
+// --- the messages --------------------------------------------------------------
+
+// A message that finds no room in the send path waits here for the next tick.
+static embed_bool conf6_send(uint8_t *work)
+{
+    Conf6Ctx *const ctx = CONF6_CTX(work);
+    const NdpBindArgs *const interface = conf6_interface(work);
+    OutputIo *const out = IDEMIP_OUTPUT_IO(interface->output);
+    if (ctx->msg_len == 0u)
+    {
+        return EMBED_FALSE;
+    }
+    out->now_ms = ctx->now_ms;
+    out->send6_args = (OutputSend6Args){.payload = work + IDEMIP_IP6_CONFIG_OFF_MSG,
+                                        .dst = conf6_client(work)->dst,
+                                        .src = conf6_local(work),
+                                        .payload_len = ctx->msg_len,
+                                        .proto = IDEMIP_UDP_PROTO,
+                                        .netif = interface->index};
+    Output.send6(interface->output);
+    if (out->status == IDEMIP_BUSY)
+    {
+        return EMBED_FALSE;
+    }
+    ctx->msg_len = 0u;
+    return EMBED_TRUE;
+}
+
+// The message that the client owes, with its UDP header.
+static embed_bool conf6_build(uint8_t *work)
+{
+    Conf6Ctx *const ctx = CONF6_CTX(work);
+    Dhcp6Io *const dhcp = conf6_client(work);
+    uint8_t *const datagram = work + IDEMIP_IP6_CONFIG_OFF_MSG;
+    dhcp->build_args = (Dhcp6BuildArgs){.out = datagram + IDEMIP_UDP_HDR_LEN,
+                                        .cap = (size_t)IDEMIP_IP6_CONFIG_MSG_BYTES - IDEMIP_UDP_HDR_LEN};
+    Dhcp6.build(ctx->cfg.dhcp6);
+    if (dhcp->status != IDEMIP_OK)
+    {
+        return EMBED_FALSE;
+    }
+    // Explicit cast narrows the length, which IDEMIP_IP6_CONFIG_MSG_BYTES bounds.
+    ctx->msg_len = (uint16_t)(dhcp->len + IDEMIP_UDP_HDR_LEN);
+    udp_write.build(datagram, dhcp->src_port, dhcp->dst_port, ctx->msg_len);
+    // The Checksum of the header is 0 here. RFC 8200 sec 8.1 has a sum of 0 go as all ones, which is 0 less 1.
+    const uint32_t part = idemip_ip6_pseudo_accum(0u, conf6_local(work), dhcp->dst, ctx->msg_len, IDEMIP_UDP_PROTO);
+    const uint16_t sum = idemip_cksum_final(idemip_cksum_accum(part, datagram, ctx->msg_len));
+    // Explicit cast narrows the difference back to the width of the field.
+    idemip_udp_set_cksum(datagram, (uint16_t)(sum - (unsigned)(sum == 0u)));
+    (void)conf6_send(work);
+    return EMBED_TRUE;
+}
+
+// --- the address ---------------------------------------------------------------
+
+static void conf6_take(uint8_t *work)
+{
+    Conf6Ctx *const ctx = CONF6_CTX(work);
+    if (ctx->assigned)
+    {
+        IDEMIP_NDP_IO(ctx->cfg.ndp)->addr_args = (NdpAddrArgs){.addr = ctx->addr, .now_ms = ctx->now_ms};
+        Ndp.remove(ctx->cfg.ndp);
+        ctx->assigned = EMBED_FALSE;
+    }
+}
+
+// RFC 9915 sec 18.2.10.1: "The client performs the duplicate address detection before using the received addresses for
+// any traffic." ndp.h has that test, and the lifetimes start again for an address that is there.
+static void conf6_give(uint8_t *work)
+{
+    Conf6Ctx *const ctx = CONF6_CTX(work);
+    conf6_sync(work);
+    const Dhcp6Io *const dhcp = conf6_client(work);
+    IDEMIP_NDP_IO(ctx->cfg.ndp)->addr_args = (NdpAddrArgs){
+        .addr = ctx->addr, .preferred_s = dhcp->left_preferred_s, .valid_s = dhcp->left_valid_s, .now_ms = ctx->now_ms};
+    Ndp.assign(ctx->cfg.ndp);
+    ctx->assigned = (embed_bool)(IDEMIP_NDP_IO(ctx->cfg.ndp)->status == IDEMIP_OK);
+    conf6_tell(work, ctx->assigned ? 0u : IDEMIP_IP6_CONFIG_EV_FAILED);
+}
+
+// The interface has the address of the lease, and no other one of the client.
+static embed_bool conf6_follow(uint8_t *work)
+{
+    Conf6Ctx *const ctx = CONF6_CTX(work);
+    const Dhcp6Io *const dhcp = conf6_client(work);
+    const embed_bool address = (embed_bool)(conf6_in(dhcp, CONF6_LEASED) && dhcp->valid_s != 0u);
+    const embed_bool same = (embed_bool)(address && idemip_bytes_eq(ctx->addr, dhcp->addr, IDEMIP_IP6_ADDR_LEN));
+    const embed_bool lost = (embed_bool)(ctx->leased && !same);
+    const uint8_t prefixes = conf6_prefixes(dhcp);
+    const embed_bool less = (embed_bool)(lost || prefixes < ctx->prefixes);
+    // The Confirm, or the Rebind in its place, ended.
+    if (ctx->check && !conf6_in(dhcp, CONF6_BIT(IDEMIP_DHCP6_CONFIRMING) | CONF6_BIT(IDEMIP_DHCP6_REBINDING)))
+    {
+        ctx->check = EMBED_FALSE;
+        ctx->fresh = EMBED_TRUE;
+    }
+    if (lost)
+    {
+        conf6_take(work);
+        ctx->leased = EMBED_FALSE;
+    }
+    conf6_tell(work, less ? IDEMIP_IP6_CONFIG_EV_REMOVED : 0u);
+    ctx->prefixes = prefixes;
+    if (address && !ctx->leased)
+    {
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ctx->addr, .src = dhcp->addr, .bytes = IDEMIP_IP6_ADDR_LEN);
+        ctx->leased = EMBED_TRUE;
+        ctx->fresh = EMBED_TRUE;
+    }
+    if (!ctx->leased || !ctx->fresh || ctx->check)
+    {
+        return less;
+    }
+    ctx->fresh = EMBED_FALSE;
+    conf6_give(work);
+    return EMBED_TRUE;
+}
+
+// --- the exchanges -------------------------------------------------------------
+
+// The exchange that starts now asks about the prefixes of the link as they are.
+static void conf6_note(uint8_t *work)
+{
+    Conf6Ctx *const ctx = CONF6_CTX(work);
+    const NdpIo *const ndp = IDEMIP_NDP_IO(ctx->cfg.ndp);
+    ctx->links = ndp->links;
+    ctx->delegates = ndp->delegates;
+    ctx->asked_ms = ctx->now_ms;
+    ctx->asked = EMBED_TRUE;
+}
+
+// A client that is IDLE starts for what its configuration has now.
+static void conf6_start(uint8_t *work)
+{
+    Conf6Ctx *const ctx = CONF6_CTX(work);
+    conf6_client(work)->start_args =
+        (Dhcp6StartArgs){.xid = conf6_random(work), .now_ms = ctx->now_ms, .rand = conf6_random(work)};
+    Dhcp6.start(ctx->cfg.dhcp6);
+    ctx->held = EMBED_FALSE;
+    ctx->lacks = EMBED_FALSE;
+    ctx->check = EMBED_FALSE;
+    conf6_note(work);
+}
+
+// RFC 9915 sec 18.2.12 has a Confirm for a client that "may have moved to a new link", or a Rebind with a delegated
+// prefix held. RFC 7844 sec 4.2 has neither for an anonymous client.
+static embed_bool conf6_confirm(uint8_t *work)
+{
+    Conf6Ctx *const ctx = CONF6_CTX(work);
+    Dhcp6.confirm(ctx->cfg.dhcp6);
+    ctx->held = EMBED_FALSE;
+    conf6_note(work);
+    return (embed_bool)(conf6_client(work)->status == IDEMIP_OK);
+}
+
+// RFC 9915 sec 18.2.8, for the address that another node has.
+static void conf6_decline(uint8_t *work)
+{
+    Conf6Ctx *const ctx = CONF6_CTX(work);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = CONF6_IO(work)->conflict, .src = ctx->addr, .bytes = IDEMIP_IP6_ADDR_LEN);
+    conf6_tell(work, IDEMIP_IP6_CONFIG_EV_CONFLICT);
+    ctx->assigned = EMBED_FALSE;
+    ctx->leased = EMBED_FALSE;
+    ctx->held = EMBED_FALSE;
+    Dhcp6.decline(ctx->cfg.dhcp6);
+}
+
+static embed_bool conf6_recent(const Conf6Ctx *ctx)
+{
+    return (embed_bool)(ctx->asked && ctx->now_ms - ctx->asked_ms < IDEMIP_IP6_CONFIG_REFRESH_MS);
+}
+
+// The step for a change of the prefixes of the link. RFC 9915 sec 18.2.12 limits the rate of these exchanges. An
+// exchange that runs ends first, and one that has no lease yet asks about the link as it is.
+static Conf6Step conf6_choose_refresh(uint8_t *work)
+{
+    const Conf6Ctx *const ctx = CONF6_CTX(work);
+    const Dhcp6Io *const dhcp = conf6_client(work);
+    if (IDEMIP_NDP_IO(ctx->cfg.ndp)->links == ctx->links)
+    {
+        return CONF6_NOTHING;
+    }
+    if (ctx->held || !conf6_in(dhcp, CONF6_LEASED))
+    {
+        return CONF6_NOTE;
+    }
+    return (dhcp->state == IDEMIP_DHCP6_BOUND && !conf6_recent(ctx)) ? CONF6_REFRESH : CONF6_NOTHING;
+}
+
+// The step for a change of the list of the prefixes with the P flag. RFC 9762 sec 7.1: with a delegated prefix, "the
+// client MUST perform a REBIND, unless the list is now empty".
+static Conf6Step conf6_choose_list(uint8_t *work)
+{
+    const Conf6Ctx *const ctx = CONF6_CTX(work);
+    if (IDEMIP_NDP_IO(ctx->cfg.ndp)->delegates == ctx->delegates)
+    {
+        return conf6_choose_refresh(work);
+    }
+    return (conf6_listed(work) && conf6_prefixes(conf6_client(work)) != 0u) ? CONF6_REBIND : CONF6_NOTE;
+}
+
+// The step that is due, for a client that can send. A flag of a router that goes away stops nothing: RFC 9762 sec 7.1
+// has the one rule for that, and it is about a client with no other reason to ask for a prefix.
+static Conf6Step conf6_choose(uint8_t *work)
+{
+    const Conf6Ctx *const ctx = CONF6_CTX(work);
+    const Dhcp6Io *const dhcp = conf6_client(work);
+    const uint8_t *const duplicate = IDEMIP_NDP_IO(ctx->cfg.ndp)->duplicate;
+    if (ctx->assigned && idemip_bytes_eq(duplicate, ctx->addr, IDEMIP_IP6_ADDR_LEN))
+    {
+        return CONF6_DECLINE;
+    }
+    if (ctx->off || conf6_in(dhcp, CONF6_BIT(IDEMIP_DHCP6_RELEASING) | CONF6_BIT(IDEMIP_DHCP6_DECLINING)))
+    {
+        return CONF6_NOTHING;
+    }
+    const Conf6Want want = conf6_want(work);
+    const embed_bool leases = (embed_bool)(want.address || want.prefix);
+    if (dhcp->state == IDEMIP_DHCP6_IDLE)
+    {
+        return (leases || want.other) ? CONF6_START : CONF6_NOTHING;
+    }
+    if (ctx->mode.stateless)
+    {
+        return leases ? CONF6_START : conf6_choose_refresh(work);
+    }
+    if ((want.address && ctx->mode.prefix_only) || (want.prefix && !ctx->mode.prefix_delegation))
+    {
+        return CONF6_WIDEN;
+    }
+    if (ctx->lacks && dhcp->state == IDEMIP_DHCP6_BOUND)
+    {
+        return CONF6_ASK;
+    }
+    if (ctx->mode.prefix_only && !leases && !ctx->cfg.cfg->prefix_delegation && !ctx->held && !ctx->check)
+    {
+        return CONF6_HOLD;
+    }
+    return conf6_choose_list(work);
+}
+
+// The start of the client for what the routers have now. The time limit of a server is for one kind of exchange (RFC
+// 9915 sec 21.24 and sec 21.25), so a stop drops it where the kind changes.
+static void conf6_begin_client(uint8_t *work)
+{
+    Conf6Ctx *const ctx = CONF6_CTX(work);
+    const Conf6Want want = conf6_want(work);
+    const embed_bool stateless = (embed_bool)(!want.address && !want.prefix);
+    const embed_bool other_kind = (embed_bool)(stateless != ctx->mode.stateless);
+    ctx->mode.stateless = stateless;
+    ctx->mode.prefix_delegation = want.prefix;
+    ctx->mode.prefix_only = (embed_bool)(want.prefix && !want.address);
+    if (other_kind)
+    {
+        Dhcp6.stop(ctx->cfg.dhcp6);
+    }
+    conf6_start(work);
+}
+
+// The client asks for both associations. RFC 9915 sec 18.2.4 has a Renew ask for one with no lease.
+static void conf6_widen(uint8_t *work)
+{
+    Conf6Ctx *const ctx = CONF6_CTX(work);
+    const Conf6Want want = conf6_want(work);
+    ctx->mode.prefix_only = (embed_bool)(ctx->mode.prefix_only && !want.address);
+    ctx->mode.prefix_delegation = (embed_bool)(ctx->mode.prefix_delegation || want.prefix);
+    ctx->lacks = EMBED_TRUE;
+    if (ctx->held)
+    {
+        (void)conf6_confirm(work);
+    }
+}
+
+// The exchange before this step can have the lease already.
+static void conf6_ask(uint8_t *work)
+{
+    Conf6Ctx *const ctx = CONF6_CTX(work);
+    const embed_bool address = (embed_bool)(ctx->leased || ctx->mode.prefix_only);
+    const embed_bool prefix = (embed_bool)(ctx->prefixes != 0u || !ctx->mode.prefix_delegation);
+    ctx->lacks = EMBED_FALSE;
+    if (!address || !prefix)
+    {
+        Dhcp6.renew(ctx->cfg.dhcp6);
+        conf6_note(work);
+    }
+}
+
+static void conf6_do(uint8_t *work, Conf6Step step)
+{
+    Conf6Ctx *const ctx = CONF6_CTX(work);
+    if (step == CONF6_DECLINE)
+    {
+        conf6_decline(work);
+    }
+    else if (step == CONF6_START)
+    {
+        conf6_begin_client(work);
+    }
+    else if (step == CONF6_WIDEN)
+    {
+        conf6_widen(work);
+    }
+    else if (step == CONF6_ASK)
+    {
+        conf6_ask(work);
+    }
+    else if (step == CONF6_HOLD)
+    {
+        Dhcp6.hold(ctx->cfg.dhcp6);
+        ctx->held = EMBED_TRUE;
+    }
+    else if (step == CONF6_REFRESH || (step == CONF6_REBIND && !conf6_confirm(work)))
+    {
+        // An anonymous client has a Renew in place of the Rebind.
+        Dhcp6.refresh(ctx->cfg.dhcp6);
+        conf6_note(work);
+    }
+    else if (step == CONF6_NOTE)
+    {
+        ctx->links = IDEMIP_NDP_IO(ctx->cfg.ndp)->links;
+        ctx->delegates = IDEMIP_NDP_IO(ctx->cfg.ndp)->delegates;
+    }
+    else
+    {
+        // CONF6_REBIND, and its exchange runs.
+    }
+}
+
+// --- the link ------------------------------------------------------------------
+
+// An interface that went down drops its addresses. The leases stay with the client (RFC 9915 sec 18.2.12).
+static void conf6_down(uint8_t *work)
+{
+    Conf6Ctx *const ctx = CONF6_CTX(work);
+    ctx->up = EMBED_FALSE;
+    ctx->msg_len = 0u;
+    conf6_take(work);
+}
+
+// The link can be a new one. RFC 9915 sec 18.2.12 has the exchange for a client with leases. One that has none yet
+// starts again, because the server that made an offer can be on the last link.
+static void conf6_up(uint8_t *work)
+{
+    Conf6Ctx *const ctx = CONF6_CTX(work);
+    uint8_t *const client = ctx->cfg.dhcp6;
+    Dhcp6Io *const dhcp = conf6_client(work);
+    ctx->up = EMBED_TRUE;
+    if (conf6_in(dhcp, CONF6_BIT(IDEMIP_DHCP6_IDLE) | CONF6_BIT(IDEMIP_DHCP6_RELEASING) |
+                           CONF6_BIT(IDEMIP_DHCP6_DECLINING) | CONF6_BIT(IDEMIP_DHCP6_INFO_REQUESTING)))
+    {
+        return;
+    }
+    if (ctx->mode.stateless)
+    {
+        Dhcp6.refresh(client);
+        conf6_note(work);
+        return;
+    }
+    // A lease can have ended with the link down, and then the tick takes it out.
+    dhcp->tick_args = (Dhcp6TickArgs){.now_ms = ctx->now_ms, .rand = conf6_random(work)};
+    Dhcp6.tick(client);
+    if (conf6_in(dhcp, CONF6_LEASED) && conf6_confirm(work))
+    {
+        ctx->check = EMBED_TRUE;
+        return;
+    }
+    Dhcp6.stop(client);
+    conf6_start(work);
+}
+
+static embed_bool conf6_step(uint8_t *work)
+{
+    Conf6Ctx *const ctx = CONF6_CTX(work);
+    const embed_bool ready = (embed_bool)(conf6_local(work) != NULL);
+    if (ready != ctx->up)
+    {
+        if (ready)
+        {
+            conf6_up(work);
+        }
+        else
+        {
+            conf6_down(work);
+        }
+        (void)conf6_follow(work);
+        return EMBED_TRUE;
+    }
+    if (!ready)
+    {
+        return EMBED_FALSE;
+    }
+    if (conf6_send(work))
+    {
+        return EMBED_TRUE;
+    }
+    if (ctx->msg_len != 0u)
+    {
+        return EMBED_FALSE;
+    }
+    const Conf6Step step = conf6_choose(work);
+    if (step != CONF6_NOTHING)
+    {
+        conf6_do(work, step);
+        (void)conf6_follow(work);
+        return EMBED_TRUE;
+    }
+    Dhcp6Io *const dhcp = conf6_client(work);
+    dhcp->tick_args = (Dhcp6TickArgs){.now_ms = ctx->now_ms, .rand = conf6_random(work)};
+    Dhcp6.tick(ctx->cfg.dhcp6);
+    const embed_bool moved = (embed_bool)(dhcp->status == IDEMIP_OK);
+    const embed_bool followed = conf6_follow(work);
+    const embed_bool built = conf6_build(work);
+    // Each term is a flag, so the bitwise form is the same truth with no branch for each one.
+    return (embed_bool)((unsigned)moved | (unsigned)followed | (unsigned)built);
+}
+
+// --- the entries ---------------------------------------------------------------
+
+void idemip_ip6_config_clear(uint8_t *work)
+{
+    if (!work)
+    {
+        return; // no borrow, so nowhere to report
+    }
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_IP6_CONFIG_OFF_CTX, .val = 0, .bytes = CONF6_STATE_BYTES);
+    CONF6_CTX(work)->ready = CONF6_READY;
+    CONF6_IO(work)->status = IDEMIP_OK;
+}
+
+void idemip_ip6_config_bind(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip6ConfigIo *const io = CONF6_IO(work);
+    const Ip6ConfigBindArgs *const args = &io->bind_args;
+    io->status = IDEMIP_ERR;
+    if (CONF6_CTX(work)->ready != CONF6_READY || args->ndp == NULL || args->dhcp6 == NULL || args->cfg == NULL)
+    {
+        return;
+    }
+    const NdpBindArgs *const interface = &IDEMIP_NDP_IO(args->ndp)->bind_args;
+    if (interface->netif == NULL || interface->index != args->cfg->netif)
+    {
+        return;
+    }
+    idemip_ip6_config_clear(work);
+    io->status = IDEMIP_ERR;
+    Conf6Ctx *const ctx = CONF6_CTX(work);
+    ctx->mode = *args->cfg;
+    IDEMIP_DHCP6_IO(args->dhcp6)->bind_args.cfg = &ctx->mode;
+    Dhcp6.bind(args->dhcp6);
+    if (IDEMIP_DHCP6_IO(args->dhcp6)->status != IDEMIP_OK)
+    {
+        return;
+    }
+    ctx->cfg = *args;
+    io->events = 0u;
+    io->status = IDEMIP_OK;
+}
+
+// RFC 9915 sec 18.2.7: "The client MUST stop using all of the leases being released before the client begins the
+// Release message exchange process." A client with no lease, or with one that it declines, has no Release.
+void idemip_ip6_config_release(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip6ConfigIo *const io = CONF6_IO(work);
+    if (!conf6_begin(work, io->tick_args.now_ms, io->tick_args.rand))
+    {
+        return;
+    }
+    Conf6Ctx *const ctx = CONF6_CTX(work);
+    io->status = IDEMIP_OK;
+    if (ctx->off)
+    {
+        return; // the Release of the first call goes on
+    }
+    conf6_take(work);
+    ctx->off = EMBED_TRUE;
+    ctx->leased = EMBED_FALSE;
+    ctx->prefixes = 0u;
+    ctx->msg_len = 0u;
+    conf6_sync(work);
+    Dhcp6Io *const dhcp = conf6_client(work);
+    dhcp->status = IDEMIP_ERR;
+    if (ctx->up && conf6_in(dhcp, CONF6_LEASED))
+    {
+        Dhcp6.release(ctx->cfg.dhcp6);
+    }
+    if (dhcp->status != IDEMIP_OK)
+    {
+        Dhcp6.stop(ctx->cfg.dhcp6);
+    }
+}
+
+void idemip_ip6_config_request(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip6ConfigIo *const io = CONF6_IO(work);
+    if (conf6_begin(work, io->tick_args.now_ms, io->tick_args.rand))
+    {
+        CONF6_CTX(work)->off = EMBED_FALSE;
+        io->status = IDEMIP_OK;
+    }
+}
+
+void idemip_ip6_config_dhcp_in(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip6ConfigIo *const io = CONF6_IO(work);
+    const Ip6ConfigDhcpArgs *const args = &io->dhcp_args;
+    if (!conf6_begin(work, args->now_ms, args->rand) || !CONF6_CTX(work)->up)
+    {
+        return;
+    }
+    Conf6Ctx *const ctx = CONF6_CTX(work);
+    Dhcp6Io *const dhcp = conf6_client(work);
+    conf6_sync(work); // the lifetimes of a Reply start at the clock of this call
+    dhcp->input_args =
+        (Dhcp6InputArgs){.msg = args->msg, .len = args->len, .src = args->src, .multicast = args->multicast};
+    Dhcp6.input(ctx->cfg.dhcp6);
+    if (dhcp->status != IDEMIP_OK)
+    {
+        return;
+    }
+    if (dhcp->configured)
+    {
+        ctx->fresh = EMBED_TRUE;
+        conf6_tell(work, IDEMIP_IP6_CONFIG_EV_LEASE);
+    }
+    (void)conf6_follow(work);
+    io->status = IDEMIP_OK;
+}
+
+void idemip_ip6_config_tick(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip6ConfigIo *const io = CONF6_IO(work);
+    if (conf6_begin(work, io->tick_args.now_ms, io->tick_args.rand))
+    {
+        io->status = conf6_step(work) ? IDEMIP_OK : IDEMIP_BUSY;
+    }
+}
+
+void idemip_ip6_config_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip6ConfigIo *const io = CONF6_IO(work);
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (!conf6_begin(work, io->tick_args.now_ms, 0u))
+    {
+        return;
+    }
+    const Conf6Ctx *const ctx = CONF6_CTX(work);
+    const Dhcp6Io *const dhcp = conf6_client(work);
+    const embed_bool ready = (embed_bool)(conf6_local(work) != NULL);
+    io->status = IDEMIP_OK;
+    conf6_sync(work);
+    if (ready != ctx->up)
+    {
+        io->until_ms = 0u;
+        return;
+    }
+    if (!ready)
+    {
+        // The clock of the leases runs, and nothing goes out.
+        io->until_ms = (dhcp->state == IDEMIP_DHCP6_IDLE) ? IDEMIP_TIMEOUT_FOREVER : IDEMIP_MS_WAIT_MAX;
+        return;
+    }
+    if (ctx->msg_len != 0u || conf6_choose(work) != CONF6_NOTHING)
+    {
+        io->until_ms = 0u;
+        return;
+    }
+    io->until_ms = dhcp->until_ms;
+    // A change of the link that waits for the limit of its rate.
+    if (dhcp->state == IDEMIP_DHCP6_BOUND && IDEMIP_NDP_IO(ctx->cfg.ndp)->links != ctx->links && !ctx->off)
+    {
+        io->until_ms = ms.sooner(io->until_ms, ctx->now_ms, ctx->asked_ms + IDEMIP_IP6_CONFIG_REFRESH_MS);
+    }
+}
+
+EMBED_END_DECLS
+
+#endif // IDEMIP_RUNS_IP6_CONFIG

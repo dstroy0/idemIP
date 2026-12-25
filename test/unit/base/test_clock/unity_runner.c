@@ -37,6 +37,7 @@ extern void test_a_call_writes_the_slot_of_its_own_thread(void);
 extern void test_a_slot_with_no_pad_gives_its_result_at_once(void);
 extern void test_the_state_and_the_pad_share_no_bit(void);
 extern void test_the_sooner_of_two_waits(void);
+extern void test_a_span_gives_its_whole_seconds(void);
 extern void test_the_nearer_of_two_waits(void);
 
 
@@ -125,7 +126,8 @@ int main(void)
   run_test(test_a_slot_with_no_pad_gives_its_result_at_once, "test_a_slot_with_no_pad_gives_its_result_at_once", 425);
   run_test(test_the_state_and_the_pad_share_no_bit, "test_the_state_and_the_pad_share_no_bit", 439);
   run_test(test_the_sooner_of_two_waits, "test_the_sooner_of_two_waits", 449);
-  run_test(test_the_nearer_of_two_waits, "test_the_nearer_of_two_waits", 461);
+  run_test(test_a_span_gives_its_whole_seconds, "test_a_span_gives_its_whole_seconds", 461);
+  run_test(test_the_nearer_of_two_waits, "test_the_nearer_of_two_waits", 476);
 
   return UNITY_END();
 }

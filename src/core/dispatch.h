@@ -50,6 +50,7 @@
 #include "src/ip/ip6_reass.h"
 #include "src/mld/mld6.h"
 #include "src/nd/ndp.h"
+#include "src/netif/ip6_config.h"
 #endif
 
 #if IDEMIP_ENABLE_UDP
@@ -388,6 +389,8 @@ typedef struct
  * or null, and each one is then the caller's with IDEMIP_DISPATCH_ACT_DELIVER
  * @var DispatchIfArgs::ip4_config the IDEMIP_IP4_CONFIG_BORROW of this interface, which takes each ARP packet and, with
  *                             a DHCP client, each datagram to its port. With null, the caller runs acd and dhcp4
+ * @var DispatchIfArgs::ip6_config the IDEMIP_IP6_CONFIG_BORROW of this interface, which takes each IPv6 datagram to the
+ *                             port of a DHCPv6 client. With null, the caller runs dhcp6
  * @var DispatchIfArgs::no_unreachable no Destination Unreachable goes out on this interface. RFC 4443 sec 3.1: "it is
  *                             recommended that implementations SHOULD allow sending of ICMP destination unreachable
  *                             messages to be disabled, preferably on a per-interface basis." It holds for ICMPv4 too
@@ -401,6 +404,9 @@ typedef struct
 #endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
     uint8_t *ip4_config;
+#endif
+#if IDEMIP_RUNS_IP6_CONFIG
+    uint8_t *ip6_config;
 #endif
     uint16_t vid;
     embed_bool tagged;

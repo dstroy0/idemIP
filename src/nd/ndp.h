@@ -148,7 +148,9 @@ typedef struct
  * @var NdpIo::events   the IDEMIP_NDP_EV_ bits
  * @var NdpIo::until_ms what wait reports
  * @var NdpIo::found    the address of a find, in the borrow, or null
- * @var NdpIo::links    how often an on-link prefix came or was deprecated, from 0 again after 255 (RFC 9915 sec 18.2.12)
+ * @var NdpIo::duplicate the last address of assign that another node has. An assign of the same address sets it to 0
+ * @var NdpIo::links    how often an on-link prefix came or was deprecated, from 0 again after 255 (RFC 9915
+ * sec 18.2.12)
  * @var NdpIo::delegates how often the list of pd_preferred.h changed, in the same way (RFC 9762 sec 7.1)
  */
 typedef struct
@@ -160,6 +162,7 @@ typedef struct
 
     uint32_t until_ms;
     const uint8_t *found;
+    uint8_t duplicate[IDEMIP_IP6_ADDR_LEN];
     IdemIpStatus status;
     uint16_t events;
     uint8_t links;
@@ -200,8 +203,8 @@ typedef struct
  * @var NdpNs::assign test one address, and give it to the interface when it is unique. A call with an address that is
  *                    there gives it new lifetimes. BUSY where each row has an address, and where the interface is down
  * @var NdpNs::remove take one address of assign from the interface
- * @var NdpNs::find   look for @ref NdpAddrArgs::addr, or for the link-local address with a null. OK where it is in use, BUSY
- *                    during its test, and ERR where the interface does not have it
+ * @var NdpNs::find   look for @ref NdpAddrArgs::addr, or for the link-local address with a null. OK where it is in use,
+ * BUSY during its test, and ERR where the interface does not have it
  * @var NdpNs::solicit send one Router Solicitation, which the tick of nd6 found due (RFC 4861 sec 6.3.7)
  * @var NdpNs::tick   do one step of what is due. OK where one ran, and BUSY where none was due
  * @var NdpNs::wait   the milliseconds from @ref NdpTickArgs::now_ms to the next step, into @ref NdpIo::until_ms: 0 for

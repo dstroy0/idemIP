@@ -131,6 +131,7 @@ option(IDEMIP_ENABLE_IP6_KNOWN_LOCAL "RFC 10076 sec 3.3 known-local unique local
 option(IDEMIP_ENABLE_SSM "RFC 4604 host rules for source-specific multicast in IGMP and MLD" ON)
 option(IDEMIP_ENABLE_NDP "RFC 4861 and RFC 4862, run by dispatch and the tick" ON)
 option(IDEMIP_ENABLE_IP4_CONFIG "RFC 5227, RFC 2131 and RFC 3927, run by dispatch and the tick" ON)
+option(IDEMIP_ENABLE_IP6_CONFIG "RFC 9915, run by dispatch and the tick" ON)
 option(IDEMIP_ENABLE_FORWARD "RFC 1812 sec 5.2.1 and RFC 8200 sec 3 for a router, run by dispatch" ON)
 option(IDEMIP_ENABLE_PD_PREFERRED "RFC 9762 P flag of a prefix, for DHCPv6 prefix delegation" ON)
 option(IDEMIP_ENABLE_TCP_ACCECN "RFC 9768 Accurate ECN feedback in TCP" ON)
@@ -197,7 +198,7 @@ set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA
                     DHCP6_PD_EXCLUDE NAT64 ND6_ROUTER
                     ND6_LOAD_SHARING IP6_IDENT IP4_IDENT_PERMUTE TCP_TS_OFFSET TCP_AO TCP_ICMP
                     TCP_TIME_WAIT_REUSE TCP_ACCECN TCP_PERSIST TCP_RCV_SWS TCP_URGENT STATS_HC ICMP_MSG_STATS ICMP_PROBE ICMP_ERRORS IP_OUTPUT IRDP_ROUTER IRDP_HOST UDP_OPTIONS IP4_SOURCE_ROUTE
-                    IP4_FORWARD_OPTIONS IP4_REVERSE_PATH IP4_DEAD_GATEWAY IP4_SECONDARY IP4_CONFIG RA_UNICAST IP6_OPTION_LIMITS IP6_KNOWN_LOCAL SSM PD_PREFERRED NDP
+                    IP4_FORWARD_OPTIONS IP4_REVERSE_PATH IP4_DEAD_GATEWAY IP4_SECONDARY IP4_CONFIG IP6_CONFIG RA_UNICAST IP6_OPTION_LIMITS IP6_KNOWN_LOCAL SSM PD_PREFERRED NDP
                     FORWARD
                     DHCP_ANONYMITY)
 
@@ -434,6 +435,11 @@ endif()
 # The addresses of an IPv4 interface have their messages go through the send path.
 if(IDEMIP_ENABLE_IP4_CONFIG AND IDEMIP_ENABLE_IP_OUTPUT AND IDEMIP_ENABLE_IPV4)
     list(APPEND IDEMIP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/netif/ip4_config.c")
+endif()
+
+# The DHCPv6 client of an interface gives its address to ndp, and its messages to the send path.
+if(IDEMIP_ENABLE_IP6_CONFIG AND IDEMIP_ENABLE_IP_OUTPUT AND IDEMIP_ENABLE_IPV6 AND IDEMIP_ENABLE_UDP AND IDEMIP_ENABLE_NDP)
+    list(APPEND IDEMIP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/netif/ip6_config.c")
 endif()
 
 # The forwarding path of a router gives each datagram to the send path.

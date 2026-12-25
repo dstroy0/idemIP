@@ -418,6 +418,9 @@ typedef struct
  *                            server address". With this clear, the configuration that the caller holds stands: the
  *                            Reply to a Confirm carries none.
  * @var Dhcp6Io::until_ms     what wait reports
+ * @var Dhcp6Io::left_valid_s the seconds of the valid lifetime of addr that are left at a wait, a part of one as a
+ *                            whole, or IDEMIP_DHCP6_INFINITY
+ * @var Dhcp6Io::left_preferred_s those of its preferred lifetime, with no part of one
  * @var Dhcp6Io::len          octets build wrote
  * @var Dhcp6Io::dst          where build's message goes, IDEMIP_IP6_ADDR_LEN octets
  * @var Dhcp6Io::dst_port     IDEMIP_DHCP6_PORT_SERVER
@@ -451,6 +454,8 @@ typedef struct
     uint8_t ntp_count;
     embed_bool configured;
     uint32_t until_ms;
+    uint32_t left_valid_s;
+    uint32_t left_preferred_s;
     size_t len;
     uint8_t dst[IDEMIP_IP6_ADDR_LEN];
     uint16_t dst_port;

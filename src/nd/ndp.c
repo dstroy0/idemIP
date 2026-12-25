@@ -701,6 +701,7 @@ static void ndp_duplicate(uint8_t *work, uint8_t index, embed_bool disable)
     }
     if (row->kind == NDP_GIVEN)
     {
+        ndp_copy(NDP_IO(work)->duplicate, row->addr);
         ndp_end(work, index, NDP_FREE);
         ndp_tell(work, IDEMIP_NDP_EV_FAILED);
         return;
@@ -1634,6 +1635,7 @@ void idemip_ndp_bind(uint8_t *work)
     io->events = 0u;
     io->links = 0u;
     io->delegates = 0u;
+    mmgr_buf_zero(io->duplicate, IDEMIP_IP6_ADDR_LEN);
     io->status = IDEMIP_OK;
 }
 
@@ -1720,6 +1722,10 @@ void idemip_ndp_assign(uint8_t *work)
     {
         *row = (NdpRow){.kind = NDP_GIVEN, .flags = args->anycast ? NDP_ANYCAST : 0u};
         ndp_copy(row->addr, args->addr);
+        if (ndp_same(io->duplicate, args->addr))
+        {
+            mmgr_buf_zero(io->duplicate, IDEMIP_IP6_ADDR_LEN);
+        }
     }
     row->at_ms = args->now_ms;
     row->valid_s = args->valid_s;

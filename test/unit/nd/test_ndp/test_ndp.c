@@ -483,8 +483,10 @@ void test_a_duplicate_of_the_caller_ends_that_address_alone(void)
     g_config[0].iid = g_msg;
     one_host();
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(0u, g_own, 3000u, EMBED_FALSE));
+    TEST_ASSERT_TRUE(idemip_bytes_zero(unit()->duplicate, IDEMIP_IP6_ADDR_LEN));
     take_address(next_test(1u));
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_DUPLICATE | IDEMIP_NDP_EV_FAILED, events(0u));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_own, unit()->duplicate, IDEMIP_IP6_ADDR_LEN);
     advertise_prefix(9000u, 9000u);
     take_address(next_test(2u));
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_DUPLICATE | IDEMIP_NDP_EV_FAILED, events(0u));
@@ -492,6 +494,9 @@ void test_a_duplicate_of_the_caller_ends_that_address_alone(void)
     TEST_ASSERT_EQUAL_UINT(3u, count(0u, NS));
     TEST_ASSERT_NULL(global(0u));
     TEST_ASSERT_NOT_NULL(link_local(0u));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_own, unit()->duplicate, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(0u, g_own, 3000u, EMBED_FALSE));
+    TEST_ASSERT_TRUE_MESSAGE(idemip_bytes_zero(unit()->duplicate, IDEMIP_IP6_ADDR_LEN), "the address has a new test");
 }
 
 // A prefix goes on while its address waits for the next identifier: the lifetimes of the last advertisement count.

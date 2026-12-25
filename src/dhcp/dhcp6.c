@@ -2293,11 +2293,11 @@ static uint32_t dhcp6_until(const Dhcp6Ctx *ctx)
     if (ctx->owed != 0u)
     {
         const IdemIpMs full_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->full_ms);
-        until = dhcp6_rate_ok(ctx) ? 0u
-                                   : ms.nearer(until,
-                                               EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg,
-                                                          .stored = &ctx->now_ms),
-                                               full_ms - DHCP6_RATE_SPAN_MS);
+        until =
+            dhcp6_rate_ok(ctx)
+                ? 0u
+                : ms.nearer(until, EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms),
+                            full_ms - DHCP6_RATE_SPAN_MS);
     }
     if (ctx->state == IDEMIP_DHCP6_IDLE)
     {
@@ -2321,6 +2321,30 @@ static uint32_t dhcp6_until(const Dhcp6Ctx *ctx)
     return dhcp6_until_exchange(ctx, until);
 }
 
+// The lifetimes of the address that are left. RFC 9915 sec 18.2.10.1 has them count from the Reply. A part of a second
+// is a whole one of the valid lifetime, so the lease ends first here, and none of the preferred one.
+static void dhcp6_age(uint8_t *work)
+{
+    Dhcp6Io *const io = DHCP6_IO(work);
+    const Dhcp6Ctx *const ctx = DHCP6_CTX(work);
+    const Dhcp6Lease *const lease = &ctx->lease[0];
+    const IdemIpMs now_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms);
+    const IdemIpMs valid_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &lease->valid_ms);
+    const IdemIpMs spent = now_ms + idemip_ms_from_s(lease->valid_s) - valid_ms;
+    const IdemIpMs valid = idemip_ms_from_s(lease->valid_s);
+    const IdemIpMs preferred = idemip_ms_from_s(lease->preferred_s);
+    io->left_valid_s = (valid > spent) ? idemip_ms_to_s(valid - spent + 999u) : 0u;
+    io->left_preferred_s = (preferred > spent) ? idemip_ms_to_s(preferred - spent) : 0u;
+    if (lease->valid_s == IDEMIP_DHCP6_INFINITY)
+    {
+        io->left_valid_s = IDEMIP_DHCP6_INFINITY;
+    }
+    if (lease->preferred_s == IDEMIP_DHCP6_INFINITY)
+    {
+        io->left_preferred_s = IDEMIP_DHCP6_INFINITY;
+    }
+}
+
 void idemip_dhcp6_wait(uint8_t *work)
 {
     if (!work)
@@ -2338,6 +2362,7 @@ void idemip_dhcp6_wait(uint8_t *work)
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->now_ms,
                .count = idemip_ms_extend(&ctx->tick_ms, &ctx->tick_hi, io->tick_args.now_ms));
     io->until_ms = dhcp6_until(ctx);
+    dhcp6_age(work);
     io->status = IDEMIP_OK;
 }
 

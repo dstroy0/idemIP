@@ -38,6 +38,7 @@
 #include "src/nd/rdnss.h"
 #include "src/nd/slaac.h"
 #include "src/netif/dma.h"
+#include "src/netif/ip6_config.h"
 #include "src/netif/loopif.h"
 #include "src/netif/netif.h"
 #include "src/raw/raw_pcb.h"
@@ -86,6 +87,10 @@ typedef struct
 #if IDEMIP_ENABLE_ND6_ROUTER
     uint8_t *ra;
 #endif
+#if IDEMIP_RUNS_IP6_CONFIG
+    uint8_t *dhcp6;
+    uint8_t *conf;
+#endif
 #if IDEMIP_ENABLE_IPV4
     uint8_t *arp;
     uint8_t *ip4_addr;
@@ -130,6 +135,12 @@ static uint32_t g_random;
 static unsigned g_hosts;
 static embed_bool g_echo;       // the link gives each host its own group frames back
 static NdpBindArgs g_config[2]; // what the case asks for, less the borrows
+#if IDEMIP_RUNS_IP6_CONFIG
+static Ip6ConfigBindArgs g_client[2]; // the same for the DHCPv6 client. A host with no cfg has none
+#endif
+
+typedef void (*Station)(const uint8_t *frame);
+static Station g_station; // what hears each frame of a host, or null
 
 static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) uint8_t g_rx_bufs[(size_t)IDEMIP_RX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
 static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) uint8_t g_tx0_bufs[(size_t)IDEMIP_TX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
@@ -175,6 +186,10 @@ static inline void put_on_wire(uint8_t from, const uint8_t *frame, size_t len)
     TEST_ASSERT_LESS_THAN_UINT_MESSAGE(LOG, g_logged, "the log is full");
     g_log[g_logged] = *p;
     g_logged++;
+    if (g_station != NULL && from != ROUTER)
+    {
+        g_station(g_log[g_logged - 1u].bytes);
+    }
 }
 
 static inline uint8_t *tx_buffer(uint32_t claim)
@@ -285,6 +300,10 @@ static inline void borrow_all(Units *u)
 #if IDEMIP_ENABLE_ND6_ROUTER
     idemip_test_borrow(&u->ra, IDEMIP_RA_BORROW, idemip_owner_ra);
 #endif
+#if IDEMIP_RUNS_IP6_CONFIG
+    idemip_test_borrow(&u->dhcp6, IDEMIP_DHCP6_BORROW, idemip_owner_dhcp6);
+    idemip_test_borrow(&u->conf, IDEMIP_IP6_CONFIG_BORROW, idemip_owner_ip6_config);
+#endif
 #if IDEMIP_ENABLE_IPV4
     idemip_test_borrow(&u->arp, IDEMIP_ARP_BORROW, idemip_owner_arp);
     idemip_test_borrow(&u->ip4_addr, IDEMIP_IP4_ADDR_BORROW, idemip_owner_ip4_addr);
@@ -393,6 +412,26 @@ static inline void discovery_up(const Units *u)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NDP_IO(u->ndp)->status);
 }
 
+// The borrow of the DHCPv6 client of this host, or null.
+#if IDEMIP_RUNS_IP6_CONFIG
+static inline uint8_t *client_of(const Units *u)
+{
+    if (g_client[g_at].cfg == NULL)
+    {
+        return NULL;
+    }
+    Dhcp6.clear(u->dhcp6);
+    Ip6Config.clear(u->conf);
+    Ip6ConfigBindArgs args = g_client[g_at];
+    args.ndp = u->ndp;
+    args.dhcp6 = u->dhcp6;
+    IDEMIP_IP6_CONFIG_IO(u->conf)->bind_args = args;
+    Ip6Config.bind(u->conf);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_CONFIG_IO(u->conf)->status);
+    return u->conf;
+}
+#endif
+
 static inline void receive_path_up(const Units *u)
 {
     Dispatch.clear(u->dispatch);
@@ -409,6 +448,10 @@ static inline void receive_path_up(const Units *u)
     Dispatch.bind(u->dispatch);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
     di->if_args = (DispatchIfArgs){.dma = u->dma, .ndp = u->ndp, .index = 0u};
+#if IDEMIP_RUNS_IP6_CONFIG
+    uint8_t *const client = client_of(u);
+    di->if_args.ip6_config = client;
+#endif
     Dispatch.if_bind(u->dispatch);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
     Tick.clear(u->tick);
@@ -427,6 +470,9 @@ static inline void receive_path_up(const Units *u)
                                .out = g_scratch[g_at],
                                .out_cap = IDEMIP_ETH_FRAME_MAX,
                                .index = 0u};
+#if IDEMIP_RUNS_IP6_CONFIG
+    ti->if_args.ip6_config = client;
+#endif
     Tick.if_bind(u->tick);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
 }
@@ -896,8 +942,12 @@ static inline void hosts_reset(void)
     g_wired = 0u;
     g_logged = 0u;
     g_echo = EMBED_FALSE;
+    g_station = NULL;
     for (unsigned i = 0u; i < 2u; i++)
     {
+#if IDEMIP_RUNS_IP6_CONFIG
+        g_client[i] = (Ip6ConfigBindArgs){.cfg = NULL};
+#endif
         g_claims[i] = 0u;
         g_config[i] = plain;
         borrow_all(&g_host[i].u);
