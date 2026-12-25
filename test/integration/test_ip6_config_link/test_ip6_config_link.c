@@ -294,6 +294,7 @@ static void bound_host(const IdemIpDhcp6Cfg *cfg)
 // the addresses) is being requested."
 // RFC 9915 sec 18.2.10.1: "The client MUST perform duplicate address detection as per Section 5.4 of [RFC4862]"
 // RFC 8504 sec 6.5: "all hosts SHOULD implement address configuration via DHCPv6."
+// RFC 7084 sec 4.2: "the IPv6 CE router MUST do DHCPv6 address assignment (request an IA_NA option)."
 void test_a_router_with_the_m_flag_gives_an_address(void)
 {
     host_with(&g_plain, EMBED_FALSE);
@@ -787,6 +788,30 @@ void test_a_link_that_comes_back_with_no_p_flag_has_a_rebind(void)
     TEST_ASSERT_EQUAL_UINT8(1u, client()->prefix_count);
     run_for((g_server.t1_s + 1000u) * 1000u);
     TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, heard(IDEMIP_DHCP6_RENEW), "the client is on hold");
+#endif
+}
+
+// The O flag alone, and a node that has the delegation in its configuration. It asks for a prefix and for no address.
+// With neither flag it asks for nothing.
+//
+// RFC 7084 sec 4.2: "By default, the IPv6 CE router MUST initiate DHCPv6 prefix delegation when either the M or O flags
+// are set to 1 in a received Router Advertisement (RA) message."
+void test_a_router_with_the_o_flag_starts_the_delegation(void)
+{
+#if IDEMIP_ENABLE_DHCP6_PD
+    IdemIpDhcp6Cfg cfg = g_plain;
+    cfg.prefix_delegation = EMBED_TRUE;
+    host_with(&cfg, EMBED_FALSE);
+    router_says(0u);
+    run_for(6000u);
+    TEST_ASSERT_EQUAL_UINT(0u, heard(IDEMIP_DHCP6_SOLICIT));
+    router_says(IDEMIP_ICMP6_RA_FLAG_O);
+    run_for(6000u);
+    TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_SOLICIT));
+    TEST_ASSERT_EQUAL_UINT(0u, heard(IDEMIP_DHCP6_INFORMATION_REQUEST));
+    TEST_ASSERT_NULL(asked(IDEMIP_DHCP6_OPT_IA_NA));
+    TEST_ASSERT_EQUAL_UINT8(1u, client()->prefix_count);
+    TEST_ASSERT_NULL(global(0u));
 #endif
 }
 

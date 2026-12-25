@@ -23,6 +23,11 @@ void tearDown(void)
 // RFC 7084 sec 4.3 L-2: "The IPv6 CE router MUST assign a separate /64 from its delegated prefix(es) (and ULA prefix if
 // configured to provide ULA addressing) for each of its LAN interfaces." L-6: "the Prefix Information option's A and L
 // flags MUST be set to 1 by default." The host has an address then, and its packets have a way in both directions.
+//
+// RFC 7084 sec 4.2: "The IPv6 CE router MUST be prepared to accept a delegated prefix size different from what is given
+// in the hint."
+// RFC 7084 sec 4.3: "An IPv6 CE router MUST advertise itself as a router for the delegated prefix(es)"
+// RFC 7084 sec 4.3: "the Prefix Information option's A and L flags MUST be set to 1 by default."
 void test_a_delegated_prefix_gives_the_link_its_subnet(void)
 {
     delegated();
@@ -179,6 +184,12 @@ void test_the_lifetimes_run_down_with_the_prefix(void)
 // RFC 9096 sec 3.5: prefixes that "have now become stale, MUST be advertised with PIOs that have the "Valid Lifetime"
 // and the "Preferred Lifetime" set to 0 and the "A" and "L" bits unchanged." RFC 7084 sec 4.3 L-14 has the error for a
 // host that still uses an old address.
+//
+// RFC 7084 sec 4.3: "then the IPv6 CE router MUST immediately advertise the old prefix with a Preferred Lifetime of
+// zero"
+// RFC 7084 sec 4.3: "The IPv6 CE router MUST send an ICMPv6 Destination Unreachable message, code 5 (Source address
+// failed ingress/egress policy) for packets forwarded to it that use an address from a prefix that has been
+// invalidated."
 void test_a_new_prefix_takes_the_place_of_the_old_one(void)
 {
     delegated();
@@ -245,6 +256,11 @@ void test_a_release_takes_the_subnet_back(void)
 
 // RFC 7084 sec 4.1 G-4: "By default, an IPv6 CE router that has no default router(s) on its WAN interface MUST NOT
 // advertise itself as an IPv6 default router on its LAN interfaces." G-5 has the messages when the router goes.
+//
+// RFC 7084 sec 4.1: "it MUST explicitly invalidate itself as an IPv6 default router on each of its advertising
+// interfaces"
+// RFC 7084 sec 4.3: "An IPv6 CE router MUST NOT advertise itself as a default router with a Router Lifetime [RFC4861]
+// greater than zero if it has no prefixes configured or delegated to it."
 void test_the_router_lifetime_follows_the_router_of_the_provider(void)
 {
     nodes_up();
@@ -260,6 +276,9 @@ void test_the_router_lifetime_follows_the_router_of_the_provider(void)
 }
 
 // RFC 7084 sec 4.3 L-4 has no default router with no prefix.
+//
+// RFC 7084 sec 4.3: "An IPv6 CE router MUST NOT advertise itself as a default router with a Router Lifetime [RFC4861]
+// greater than zero if it has no prefixes configured or delegated to it."
 void test_a_router_with_no_prefix_is_no_default_router(void)
 {
     g_server.silent = EMBED_TRUE;
@@ -283,6 +302,8 @@ static void fixed(const uint8_t *prefix, uint32_t valid_s, embed_bool renewed)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnets()->status);
 }
 
+// RFC 7084 sec 4.3: "An IPv6 CE router MUST NOT advertise itself as a default router with a Router Lifetime greater
+// than zero whenever all of its configured and delegated prefixes are ULA prefixes."
 void test_a_private_prefix_makes_no_default_router(void)
 {
     g_lone = EMBED_TRUE;
@@ -474,6 +495,9 @@ void test_the_table_of_the_prefixes_has_a_bound(void)
 }
 
 // RFC 7084 sec 4.2 WPD-2: the hint has "one /64 for each of its interfaces, rounded up to the nearest nibble".
+//
+// RFC 7084 sec 4.2: "it MUST ask for a prefix large enough to assign one /64 for each of its interfaces, rounded up to
+// the nearest nibble"
 void test_the_hint_has_room_for_each_interface(void)
 {
     nodes_up();

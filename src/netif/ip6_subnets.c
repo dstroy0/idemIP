@@ -241,6 +241,9 @@ static uint64_t subs_last(uint8_t len)
 // prefix(es) (and ULA prefix if configured to provide ULA addressing) for each of its LAN interfaces." RFC 6603 sec
 // 4.1: "The requesting router MUST NOT assign the excluded prefix to any of its downstream interfaces." So the order
 // goes past each subnet that has a part of it. False where the prefix has no subnet left.
+//
+// RFC 7084 sec 4.2: "The IPv6 CE router MUST be prepared to accept a delegated prefix size different from what is given
+// in the hint."
 static embed_bool subs_make(const SubsPrefix *row, uint8_t number, uint8_t *subnet)
 {
     const uint64_t last = subs_last(row->is.len);
@@ -280,6 +283,9 @@ static void subs_check_size(uint8_t *work, const SubsPrefix *row)
 // The change of one prefix goes to one interface. The router of a prefix also has the whole of it in a Route
 // Information option, RFC 7084 sec 4.3 L-3: "An IPv6 CE router MUST advertise itself as a router for the delegated
 // prefix(es)". False where a table has no room.
+//
+// RFC 7084 sec 4.3: "An IPv6 CE router MUST advertise itself as a router for the delegated prefix(es)"
+// RFC 7084 sec 4.3: "the Prefix Information option's A and L flags MUST be set to 1 by default."
 static embed_bool subs_give(uint8_t *work, SubsPrefix *row, uint8_t index)
 {
     const SubsCtx *const ctx = SUBS_CTX(work);
@@ -339,6 +345,9 @@ static SubsPrefix *subs_next(uint8_t *work)
 // --- the prefixes ---------------------------------------------------------------------
 
 // The time of a prefix is over. Another one can have the same subnet, so each live one goes out again behind it.
+//
+// RFC 7084 sec 4.3: "then the IPv6 CE router MUST immediately advertise the old prefix with a Preferred Lifetime of
+// zero"
 static void subs_end(uint8_t *work, SubsPrefix *row)
 {
     SubsCtx *const ctx = SUBS_CTX(work);
@@ -526,6 +535,8 @@ void idemip_ip6_subnets_clear(uint8_t *work)
     SUBS_IO(work)->status = IDEMIP_OK;
 }
 
+// RFC 7084 sec 4.2: "it MUST ask for a prefix large enough to assign one /64 for each of its interfaces, rounded up to
+// the nearest nibble"
 void idemip_ip6_subnets_if_bind(uint8_t *work)
 {
     if (!work)

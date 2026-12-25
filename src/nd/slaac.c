@@ -529,6 +529,8 @@ void idemip_slaac_link_local(uint8_t *work)
 // sec 5.5.3, one Prefix Information option, rule by rule. Rules (a), (b), (c) and the two tests in (d)
 // each "silently ignore the Prefix Information option", which is IDEMIP_OK with ignored set: the
 // option was well formed and this node has nothing to do with it.
+//
+// RFC 7084 sec 4.2: "The IPv6 CE router MUST support Stateless Address Autoconfiguration (SLAAC) [RFC4862]."
 void idemip_slaac_prefix_in(uint8_t *work)
 {
     if (!work)

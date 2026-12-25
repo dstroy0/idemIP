@@ -265,6 +265,9 @@ void idemip_ip6_forward_clear(uint8_t *work)
 // RFC 4861 sec 8.2: "If the target is a router, that router's link-local address MUST be used."
 // RFC 4861 sec 8.2: "If the target is a host, the target address field MUST be set to the same value as the Destination
 // Address field."
+// RFC 7084 sec 4.3: "The IPv6 CE router MUST send an ICMPv6 Destination Unreachable message, code 5 (Source address
+// failed ingress/egress policy) for packets forwarded to it that use an address from a prefix that has been
+// invalidated."
 void idemip_ip6_forward_decide(uint8_t *work)
 {
     if (!work)

@@ -426,6 +426,8 @@ void test_a_preferred_lifetime_above_the_valid_lifetime_is_ignored(void)
 
 // (d) forms the address by "combining the advertised prefix with an interface identifier of the
 // link", the prefix over the left 128 - N bits and the identifier over the right N.
+//
+// RFC 7084 sec 4.2: "The IPv6 CE router MUST support Stateless Address Autoconfiguration (SLAAC) [RFC4862]."
 void test_a_new_prefix_forms_the_address_from_the_prefix_and_the_identifier(void)
 {
     Slaac.clear(work_a);

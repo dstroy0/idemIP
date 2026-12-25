@@ -953,6 +953,7 @@ static size_t dhcp6_put_code(uint8_t *work, uint8_t type, uint8_t *out, size_t c
 // Information-request message to inform the server about options the client wants the server to send to the client."
 // RFC 9915 sec 21.9: "A client MUST include an Elapsed Time option in messages to indicate how long the client has been
 // trying to complete a DHCP message exchange."
+// RFC 7084 sec 4.2: "The IPv6 CE router MUST support DHCPv6 [RFC3315] client behavior."
 static size_t dhcp6_write(uint8_t *work, uint8_t type, uint8_t *out, size_t cap)
 {
     Dhcp6Ctx *const ctx = DHCP6_CTX(work);
@@ -1103,6 +1104,7 @@ static void dhcp6_begin(Dhcp6Ctx *ctx, uint8_t state)
 // RFC 9915 sec 21.25: "the client MUST set its internal INF_MAX_RT parameter to the value contained in the INF_MAX_RT
 // option."
 // RFC 9915 sec 18.2.9: "MUST process an included SOL_MAX_RT option"
+// RFC 7084 sec 4.2: "The CE router MUST support the SOL_MAX_RT option"
 static void dhcp6_take_max_rt(Dhcp6Ctx *ctx, const uint8_t *opts, size_t olen)
 {
     uint16_t dlen = 0u;
@@ -1326,6 +1328,8 @@ static void dhcp6_drop_config(Dhcp6Io *io)
 // RFC 9915 sec 21.23: "The option value MUST NOT be smaller than IRT_MINIMUM."
 // RFC 9915 sec 21.23: "A client MUST use the refresh time IRT_MINIMUM if it receives the option with a value less than
 // IRT_MINIMUM."
+// RFC 7084 sec 4.2: "The IPv6 CE router SHOULD implement the Information Refresh Time option and associated client
+// behavior"
 static uint32_t dhcp6_take_info_refresh(const uint8_t *opts, size_t olen)
 {
     uint16_t dlen = 0u;
@@ -1413,6 +1417,8 @@ static void dhcp6_mask(uint8_t *addr, uint8_t len)
 // most one" there, and sec 4.2 bounds the prefix-len and gives the length of the subnet ID. False for an option
 // that breaks these rules: the client then does not know which prefix the server keeps, so it cannot use the
 // delegated one.
+//
+// RFC 7084 sec 4.2: "The IPv6 CE router SHOULD support the [RFC6603] Prefix Exclude option."
 static embed_bool dhcp6_exclude_read(const uint8_t *subs, size_t len, Dhcp6Lease *out)
 {
     uint16_t dlen = 0u;
@@ -1609,6 +1615,7 @@ static void dhcp6_choose_times(Dhcp6Ctx *ctx, const Dhcp6Ia *view, uint32_t pref
 //
 // RFC 9915 sec 21.6: "the client MUST use the values in the preferred-lifetime and valid-lifetime fields for the
 // preferred and valid lifetimes."
+// RFC 7084 sec 4.2: "The IPv6 CE router MUST support DHCPv6 prefix delegation requesting router behavior"
 static uint8_t dhcp6_take_ia(Dhcp6Ctx *ctx, uint8_t ia, const uint8_t *opts, size_t olen)
 {
     const IdemIpMs now_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms);

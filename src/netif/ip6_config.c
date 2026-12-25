@@ -269,6 +269,10 @@ static embed_bool conf6_listed(uint8_t *work)
 
 // RFC 4861 sec 4.2 has the M flag and the O flag. The terms are flags, so the bitwise form is the same truth with no
 // branch for each one.
+//
+// RFC 7084 sec 4.2: "the IPv6 CE router MUST do DHCPv6 address assignment (request an IA_NA option)."
+// RFC 7084 sec 4.2: "By default, the IPv6 CE router MUST initiate DHCPv6 prefix delegation when either the M or O flags
+// are set to 1 in a received Router Advertisement (RA) message."
 static Conf6Want conf6_want(uint8_t *work)
 {
     const Ip6ConfigBindArgs *const cfg = &CONF6_CTX(work)->cfg;
@@ -282,7 +286,7 @@ static Conf6Want conf6_want(uint8_t *work)
     const unsigned listed = conf6_listed(work) ? 1u : 0u;
     const unsigned other = IDEMIP_ND6_IO(cache)->other ? 1u : 0u;
     return (Conf6Want){.address = (embed_bool)(((managed | (always & ~stateless)) & ~only & 1u) != 0u),
-                       .prefix = (embed_bool)((listed | (delegation & (managed | always))) != 0u),
+                       .prefix = (embed_bool)((listed | (delegation & (managed | other | always))) != 0u),
                        .other = (embed_bool)((other | (always & stateless)) != 0u)};
 }
 

@@ -628,6 +628,15 @@ RFC9868-12-MUST-1 babc20c4.1 the application says what an empty datagram is to i
 RFC9868-15-SHOULD-1 7503e8e1.2 the application logs, and reads the counters of stats and the results of dispatch
 RFC9868-25.2-SHOULD-3 6b9c4a53 the application logs, and reads the counters of stats and the results of dispatch
 RFC9768-3.1.1-SHOULD-1 5d78eb44 IDEMIP_TCP_CTL_SACK_OK is on by default, and the application can refuse it with TcpPcbOptArgs
+RFC7084-4.2-MUST-6 e8fffcf6 the application keeps the DUID and gives it with IdemIpDhcp6Cfg::duid
+RFC7084-4.2-MUST-7 8cab8f46 the application keeps the DUID and gives it with IdemIpDhcp6Cfg::duid
+RFC7084-4.2-SHOULD-1 c1157f63 PCP is a protocol of the application over the UDP of the library
+RFC7084-4.2-SHOULD-2 f153f5d4 PCP is a protocol of the application over the UDP of the library
+RFC7084-4.2-SHOULD-4 b08fe4e3 NTP is a protocol of the application, and the library gives it the servers of option 56
+RFC7084-4.3-MUST-2 f7d71c2c the application has the packet filter of the router
+RFC7084-4.5-SHOULD-1 c6b39f47 the application has the packet filter of the router
+RFC7084-4.5-SHOULD-2 5333584a the application has the packet filter of the router
+RFC7084-4.5-SHOULD-4 59c439df the application has the packet filter of the router
 
 [not-applicable]
 RFC791-2.3-MUST-4 5cf61131 it tells why a datagram is cut, and states no rule
@@ -1106,6 +1115,23 @@ RFC9768-3.2.2.1-SHOULD-2 4a474ff1 it names the exception of the clause before it
 RFC9768-3.3.2-MUST-1 32525e9e the library is no middlebox that ends or changes TCP, and forward changes no octet of a segment
 RFC9768-4-SHOULD-1 1c7d771a it quotes the text of RFC 3168 that this document replaces
 RFC9768-7-SHOULD-1 53b8cc4f the library has the Kinds 172 and 174 alone
+RFC7084-4.2-MUST-9 dad6871b the library has no PPP interface
+RFC7084-4.2-MUST-10 40b307b3 the library has no PPP interface
+RFC7084-4.2-MUST-24 c449df51 the library has no dynamic routing protocol
+RFC7084-4.4.1-MUST-1 0c97fbb0 the library has no 6rd tunnel
+RFC7084-4.4.1-MUST-2 11fcf619 the library has no 6rd tunnel
+RFC7084-4.4.1-SHOULD-2 e756676a the library has no 6rd tunnel
+RFC7084-4.4.1-MUST-3 20a1685b.1 the library has no 6rd tunnel
+RFC7084-4.4.1-MUST-4 20a1685b.2 the library has no 6rd tunnel
+RFC7084-4.4.1-MUST-5 da6c0c34.1 the library has no 6rd tunnel
+RFC7084-4.4.1-MUST-6 da6c0c34.2 the library has no 6rd tunnel
+RFC7084-4.4.1-MUST-7 da6c0c34.3 the library has no 6rd tunnel
+RFC7084-4.4.1-MUST-8 da6c0c34.4 the library has no 6rd tunnel
+RFC7084-4.4.2-MUST-1 f78e945a the library has no DS-Lite tunnel
+RFC7084-4.4.2-MUST-2 76c1b9d3 the library has no DS-Lite tunnel
+RFC7084-4.4.2-MUST-3 6c162dce the library has no DS-Lite tunnel
+RFC7084-4.4.2-SHOULD-2 b550e158 the library has no DS-Lite tunnel
+RFC7084-4.5-MUST-1 a130496a it tells why the clause before it is a SHOULD, and it asks for nothing
 
 [deviation]
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources
@@ -1120,6 +1146,8 @@ RFC1812-5.3.13.2-SHOULD-1 4488d08f the library has no security option. It is for
 RFC1812-5.3.13.4-MUST-2 01d7a207 RFC 7126 sec 4.3.5 and sec 4.4.5 have the default at drop
 RFC4861-4.4-SHOULD-2 16fcc564 the first advertisements of an address have the Override flag at zero (RFC 9131 sec 6.1.2)
 RFC9768-3.1.4.1-SHOULD-3 6ac342ca a new connection asks for AccECN and falls back after one more SYN, so no part of the library keeps the paths that failed
+RFC7084-4.4.1-SHOULD-1 0e45bba7 the library has no 6rd tunnel
+RFC7084-4.4.2-SHOULD-1 b5a8e0e5 the library has no DS-Lite tunnel
 
 [review]
 src/acd/acd.c:acd_abandon 3b9e8da51263 92543f08a7ee

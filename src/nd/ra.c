@@ -773,6 +773,11 @@ void idemip_ra_start(uint8_t *work)
 // The Router Lifetime of the messages now. RFC 7084 sec 4.3 L-4: "An IPv6 CE router MUST NOT advertise itself as a
 // default router with a Router Lifetime [RFC4861] greater than zero if it has no prefixes configured or delegated to
 // it." ULA-5 has the same rule "whenever all of its configured and delegated prefixes are ULA prefixes".
+//
+// RFC 7084 sec 4.3: "An IPv6 CE router MUST NOT advertise itself as a default router with a Router Lifetime greater
+// than zero whenever all of its configured and delegated prefixes are ULA prefixes."
+// RFC 7084 sec 4.3: "An IPv6 CE router MUST NOT advertise itself as a default router with a Router Lifetime [RFC4861]
+// greater than zero if it has no prefixes configured or delegated to it."
 static uint16_t ra_router_s(uint8_t *work)
 {
     const RaCtx *const ctx = RA_CTX(work);
@@ -789,6 +794,9 @@ static uint16_t ra_router_s(uint8_t *work)
 // RFC 7084 sec 4.1 G-5: a router that loses its default router "MUST explicitly invalidate itself as an IPv6 default
 // router on each of its advertising interfaces by immediately transmitting one or more Router Advertisement messages
 // with the "Router Lifetime" field set to zero".
+//
+// RFC 7084 sec 4.1: "it MUST explicitly invalidate itself as an IPv6 default router on each of its advertising
+// interfaces"
 void idemip_ra_edge(uint8_t *work)
 {
     if (!ra_begin(work))

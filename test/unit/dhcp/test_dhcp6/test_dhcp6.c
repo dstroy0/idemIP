@@ -813,6 +813,7 @@ void test_the_elapsed_time_reciprocal_is_exact_over_the_whole_field(void)
 // RFC 9915 sec 18.2.1: "The client MUST NOT include any other options in the Solicit message, except as specifically
 // allowed in the definition of individual options."
 // RFC 9915 sec 21.6: "The client SHOULD NOT send the IA Address option with an unspecified address (::)."
+// RFC 7084 sec 4.2: "The IPv6 CE router MUST support DHCPv6 [RFC3315] client behavior."
 void test_the_solicit_carries_the_options_sec_18_2_1_names(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
@@ -1364,6 +1365,7 @@ void test_an_advertise_with_no_address_is_ignored(void)
 // option."
 // RFC 9915 sec 18.2.9: "MUST process an included SOL_MAX_RT option"
 // RFC 9915 sec 21.24: "MUST be in this range: 60 <= 'value' <= 86400 (1 day)."
+// RFC 7084 sec 4.2: "The CE router MUST support the SOL_MAX_RT option"
 void test_sol_max_rt_is_taken_from_a_discarded_advertise(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
@@ -3068,6 +3070,8 @@ void test_the_reply_that_binds_a_lease_gives_its_configuration(void)
 // behave as if the option with the value IRT_DEFAULT was provided."
 // RFC 9915 sec 21.23: "A client MUST use the refresh time IRT_MINIMUM if it receives the option with a value less than
 // IRT_MINIMUM."
+// RFC 7084 sec 4.2: "The IPv6 CE router SHOULD implement the Information Refresh Time option and associated client
+// behavior"
 void test_the_information_refresh_time_schedules_the_next_request(void)
 {
     arm_start(work_b, &g_cfg_b, 0x00112233u);
@@ -4003,6 +4007,7 @@ void test_the_solicit_asks_for_a_prefix(void)
 //
 // RFC 9915 sec 14.2: "it SHOULD pick renew and/or rebind transmission times so all IA options are handled in one
 // exchange, if possible."
+// RFC 7084 sec 4.2: "The IPv6 CE router MUST support DHCPv6 prefix delegation requesting router behavior"
 void test_a_reply_delegates_a_prefix_beside_the_address(void)
 {
     uint16_t len = 0u;
@@ -4398,6 +4403,8 @@ void test_a_client_of_prefixes_asks_for_the_exclude_option(void)
 
 // The example of RFC 6603 sec 4.2: 2001:db8:dead:beef::/64 out of 2001:db8:dead:bee0::/59 is one octet, 0x78. sec 6.1
 // has the Release carry it back, and a Renew does not have it.
+//
+// RFC 7084 sec 4.2: "The IPv6 CE router SHOULD support the [RFC6603] Prefix Exclude option."
 void test_the_excluded_prefix_is_that_of_the_rfc_example(void)
 {
     static const uint8_t delegated[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0d, 0xb8, 0xde, 0xad, 0xbe, 0xe0};
