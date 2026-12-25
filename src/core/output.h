@@ -103,6 +103,19 @@ typedef struct
     uint8_t index;
 } OutputIfArgs;
 
+/**
+ * @brief What an upper layer knows of a path (RFC 1122 sec 3.3.1.4, RFC 4861 sec 7.3.1).
+ *
+ * RFC 1122 sec 3.3.1.4: "These interfaces must therefore allow a neutral value for advice". It is zero, so a caller that
+ * knows nothing gives nothing.
+ */
+EMBED_ENUM_BYTE(
+    IdemIpOutputAdvice,
+    IDEMIP_OUTPUT_ADVICE_NONE = 0, ///< nothing
+    IDEMIP_OUTPUT_ADVICE_GOOD,     ///< the peer has octets that this host sent a short time ago, as an ACK of new data says
+    IDEMIP_OUTPUT_ADVICE_BAD,      ///< the peer does not answer, as at R1 of RFC 9293 sec 3.8.3
+);
+
 #if IDEMIP_ENABLE_IPV4
 
 /**
@@ -112,6 +125,7 @@ typedef struct
  * @var OutputPath4Args::src   the source, or 0 to have one chosen
  * @var OutputPath4Args::tos   the Type of Service, which RFC 1122 sec 3.3.1.3 has in the choice of a route
  * @var OutputPath4Args::netif the interface to send on, or IDEMIP_OUTPUT_NETIF_ANY
+ * @var OutputPath4Args::advice what the caller knows of the path. It goes to the gateway, where the path has one
  */
 typedef struct
 {
@@ -119,6 +133,7 @@ typedef struct
     uint32_t src;
     uint8_t tos;
     uint8_t netif;
+    IdemIpOutputAdvice advice;
 } OutputPath4Args;
 
 /**
@@ -208,12 +223,16 @@ typedef struct
  * @var OutputPath6Args::dst   the destination
  * @var OutputPath6Args::src   the source, or null to have one chosen
  * @var OutputPath6Args::netif the interface to send on, or IDEMIP_OUTPUT_NETIF_ANY
+ * @var OutputPath6Args::advice what the caller knows of the path. Good advice confirms the neighbor that is the first hop.
+ *                             RFC 4861 sec E.1 has negative advice as no replacement for Neighbor Unreachability
+ *                             Detection, so bad advice changes nothing
  */
 typedef struct
 {
     const uint8_t *dst;
     const uint8_t *src;
     uint8_t netif;
+    IdemIpOutputAdvice advice;
 } OutputPath6Args;
 
 /**

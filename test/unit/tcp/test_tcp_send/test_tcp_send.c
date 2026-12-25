@@ -14,6 +14,7 @@
 #include "src/ethernet/vlan.h"
 #include "src/ip/flow6.h"
 #include "src/ip/ip4_addr.h"
+#include "src/ip/ip4_route.h"
 #include "src/ip/ip4_ident.h"
 #include "src/ip/ip4_source_route.h"
 #include "src/ip/ip6_addr.h"
@@ -2249,6 +2250,104 @@ void test_an_abort_sends_a_reset(void)
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_OUT_RSTS));
     TcpOut.abort(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+}
+
+// --- the advice to IP -----------------------------------------------------------------------------------
+
+static void neighbor_is(IdemIpNd6State state)
+{
+    Nd6Io *const nd = IDEMIP_ND6_IO(nd_mem);
+    nd->neighbor_args = (Nd6NeighborArgs){.addr = g_peer6, .lladdr = g_peer_mac, .state = state};
+    Nd6.neighbor_find(nd_mem);
+    if (nd->status == IDEMIP_OK)
+    {
+        nd->neighbor_args.index = nd->neighbor;
+        Nd6.neighbor_remove(nd_mem);
+    }
+    Nd6.neighbor_set(nd_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd->status);
+}
+
+static IdemIpNd6State neighbor_state(void)
+{
+    Nd6Io *const nd = IDEMIP_ND6_IO(nd_mem);
+    nd->neighbor_args.addr = g_peer6;
+    Nd6.neighbor_find(nd_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd->status);
+    return nd->state;
+}
+
+// RFC 4861 sec 7.3.1: "When available, this upper-layer information SHOULD be used." The ACK of new data is that
+// information, and the end of the handshake is it too (sec E.1). Data that arrives can answer a window of long ago.
+void test_an_ack_of_new_data_confirms_the_first_hop(void)
+{
+    g_ver = 6u;
+    neighbor_is(IDEMIP_ND6_STALE);
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ND6_REACHABLE, neighbor_state(), "the handshake reached the peer");
+    neighbor_is(IDEMIP_ND6_STALE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 100u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_DELAY, neighbor_state());
+    acknowledge(0u, PEER_WINDOW);
+    receive_with((TcpOutBuildArgs){.seq = IRS + 1u,
+                                   .ack = g_first,
+                                   .flags = IDEMIP_TCP_ACK,
+                                   .wnd = PEER_WINDOW,
+                                   .data = g_data,
+                                   .len = 8u},
+                 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ND6_DELAY, neighbor_state(), "no octet of this end was acknowledged");
+    receive_with((TcpOutBuildArgs){.seq = IRS + 9u, .ack = g_first + 100u, .flags = IDEMIP_TCP_ACK, .wnd = PEER_WINDOW},
+                 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_REACHABLE, neighbor_state());
+}
+
+// RFC 9293 sec 3.8.3 (b): "When the number of transmissions of the same segment reaches or exceeds threshold R1, pass
+// negative advice" to IP. RFC 1122 sec 3.3.1.4: "TCP or any connection-oriented transport protocol should be able to
+// give negative advice". The gateway gets a probe in front of the segment that reaches R1, and in front of none before.
+void test_a_segment_that_reaches_r1_has_the_gateway_asked(void)
+{
+#if IDEMIP_ENABLE_IP4_DEAD_GATEWAY
+    static uint8_t *route_mem;
+    // With a mask of 29 bits the peer is behind the gateway, which is on the link.
+    const uint32_t gateway = 0xC0000202u;
+    NetifIo *const nf = IDEMIP_NETIF_IO(netif_mem);
+    nf->addr4_args = (NetifAddr4Args){.addr = idemip_rd32(g_local4), .mask = 0xFFFFFFF8u, .index = 0u};
+    Netif.set_addr4(netif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
+    idemip_test_borrow(&route_mem, IDEMIP_IP4_ROUTE_BORROW, idemip_owner_ip4_route);
+    Ip4Route.clear(route_mem);
+    IDEMIP_IP4_ROUTE_IO(route_mem)->add_args = (Ip4RouteAddArgs){.dst = idemip_rd32(g_peer4),
+                                                                 .mask = 0xFFFFFFFFu,
+                                                                 .gw = gateway,
+                                                                 .netif = 0u,
+                                                                 .flags = (uint8_t)IDEMIP_IP4_ROUTE_F_GATEWAY};
+    Ip4Route.add(route_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(route_mem)->status);
+    IDEMIP_OUTPUT_IO(output_mem)->bind_args.ip4_route = route_mem;
+    Output.bind(output_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_OUTPUT_IO(output_mem)->status);
+    IDEMIP_ARP_IO(arp_mem)->add_args.spa = gateway;
+    ArpTable.add(arp_mem);
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 100u));
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    for (unsigned i = 1u; i < IDEMIP_TCP_R1; i++)
+    {
+        tick_at(loaded(pcb)->rtx_deadline);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(1u + i, g_logged, "one segment each time");
+    }
+    tick_at(loaded(pcb)->rtx_deadline);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_R1, loaded(pcb)->nrtx);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_TCP_OUT_EV_R1, g_events);
+    TEST_ASSERT_EQUAL_UINT(2u + IDEMIP_TCP_R1, g_logged);
+    const uint8_t *const probe = g_log[IDEMIP_TCP_R1] + IDEMIP_ETH_HDR_LEN;
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_PROTO_ICMP, idemip_ip4_proto(probe));
+    TEST_ASSERT_EQUAL_HEX32(gateway, idemip_ip4_dst(probe));
+    expect_data(1u + IDEMIP_TCP_R1, 0u, 100u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_IP4_DEAD_GATEWAY is 0");
+#endif
 }
 
 // RFC 9293 sec 3.8.3 (c) and sec 3.10.8: R2 ends the connection, tells the application, and stops each timer.

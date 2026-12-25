@@ -3891,6 +3891,7 @@ typedef struct
     uint32_t room;    // the octets of TCP that one packet of the path has, its options included
     embed_bool again; // each octet of the segment went out before
     embed_bool noted; // RFC 8985 has the segment in its table already
+    IdemIpOutputAdvice advice; // what the connection knows of its path, for the next tcp_out_path alone
     uint8_t tos;
     uint8_t ttl;
     uint8_t netif;
@@ -4191,6 +4192,8 @@ static embed_bool tcp_out_path(uint8_t *work, TcpOutWay *way)
     uint8_t *const output = TCP_OUT_CTX(work)->units.output;
     OutputIo *const send = IDEMIP_OUTPUT_IO(output);
     const TcpOutBuildArgs *const a = &TCP_OUT_IO(work)->build_args;
+    const IdemIpOutputAdvice advice = way->advice;
+    way->advice = IDEMIP_OUTPUT_ADVICE_NONE;
     send->now_ms = way->now_ms;
     send->status = IDEMIP_ERR;
 #if IDEMIP_ENABLE_IPV4
@@ -4204,7 +4207,8 @@ static embed_bool tcp_out_path(uint8_t *work, TcpOutWay *way)
         send->path4_args = (OutputPath4Args){.dst = dst,
                                              .src = idemip_rd32(a->local_ip),
                                              .tos = way->tos,
-                                             .netif = link ? way->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY};
+                                             .netif = link ? way->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY,
+                                             .advice = advice};
         Output.path4(output);
     }
 #endif
@@ -4215,7 +4219,8 @@ static embed_bool tcp_out_path(uint8_t *work, TcpOutWay *way)
         const embed_bool any = (embed_bool)(idemip_ip6_addr_type(a->local_ip) == IDEMIP_IP6_TYPE_UNSPECIFIED);
         send->path6_args = (OutputPath6Args){.dst = a->remote_ip,
                                              .src = any ? NULL : a->local_ip,
-                                             .netif = link ? way->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY};
+                                             .netif = link ? way->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY,
+                                             .advice = advice};
         Output.path6(output);
     }
 #endif
@@ -4903,9 +4908,16 @@ static embed_bool tcp_out_due(uint32_t deadline, uint32_t now)
 // The end of a timer that found the connection dead, or its next step stored.
 // RFC 9293 sec 3.9.1.8: "the conditions that are reported asynchronously to the application MUST include" excessive
 // retransmissions. The events are the report.
-static embed_bool tcp_out_timed_out(uint8_t *work, uint16_t pcb)
+static embed_bool tcp_out_timed_out(uint8_t *work, uint16_t pcb, TcpOutWay *way)
 {
     TcpOutIo *const io = TCP_OUT_IO(work);
+    if (io->res.r1)
+    {
+        // RFC 9293 sec 3.8.3 (b): "When the number of transmissions of the same segment reaches or exceeds threshold
+        // R1, pass negative advice" to the IP layer, "to trigger dead-gateway diagnosis."
+        way->advice = IDEMIP_OUTPUT_ADVICE_BAD;
+        (void)tcp_out_path(work, way);
+    }
     // RFC 9293 sec 3.8.3: "SYN retransmissions MUST be handled in the general way just described for data
     // retransmissions, including notification of the application layer."
     io->events |= io->res.r1 ? (uint8_t)IDEMIP_TCP_OUT_EV_R1 : 0u;
@@ -4935,7 +4947,7 @@ static embed_bool tcp_out_timers(uint8_t *work, uint16_t pcb, TcpOutWay *way)
     if (tcp_out_due(io->ctl.rtx_deadline, now))
     {
         idemip_tcp_out_rtx_expire(work);
-        if (tcp_out_timed_out(work, pcb))
+        if (tcp_out_timed_out(work, pcb, way))
         {
             return EMBED_TRUE;
         }
@@ -4990,7 +5002,7 @@ static embed_bool tcp_out_timers(uint8_t *work, uint16_t pcb, TcpOutWay *way)
     if (tcp_out_due(io->ctl.persist_deadline, now))
     {
         idemip_tcp_out_persist_expire(work);
-        if (tcp_out_timed_out(work, pcb))
+        if (tcp_out_timed_out(work, pcb, way))
         {
             return EMBED_TRUE;
         }
@@ -5092,7 +5104,7 @@ static embed_bool tcp_out_run(uint8_t *work, uint16_t pcb, uint32_t now_ms)
     {
         io->timer_args = (TcpOutTimerArgs){.now_ms = now_ms, .smss = way.smss};
         idemip_tcp_out_rtx_expire(work);
-        if (tcp_out_timed_out(work, pcb))
+        if (tcp_out_timed_out(work, pcb, &way))
         {
             return EMBED_TRUE;
         }
@@ -5508,6 +5520,11 @@ void idemip_tcp_out_arrive(uint8_t *work)
     else if (io->state >= IDEMIP_TCP_STATE_ESTABLISHED)
     {
         embed_bool again = EMBED_FALSE;
+        // RFC 1122 sec 3.3.1.4: "TCP may give positive advice when (new) data is acknowledged." RFC 4861 sec E.1 has the
+        // end of the handshake as the same thing. Data that arrives can answer a window of long ago, so it says nothing.
+        const embed_bool heard =
+            (embed_bool)(args->acked != 0u || (args->act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u);
+        way.advice = heard ? IDEMIP_OUTPUT_ADVICE_GOOD : IDEMIP_OUTPUT_ADVICE_NONE;
         if ((args->act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u)
         {
             tcp_out_start(work, &way);

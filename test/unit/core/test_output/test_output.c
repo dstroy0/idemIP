@@ -1778,6 +1778,53 @@ void test_a_quiet_gateway_gets_a_probe_before_the_datagram(void)
 #endif
 }
 
+static void advise_on(uint32_t dst, uint32_t now_ms, IdemIpOutputAdvice advice)
+{
+    io()->now_ms = now_ms;
+    io()->path4_args = (OutputPath4Args){.dst = dst, .netif = IDEMIP_OUTPUT_NETIF_ANY, .advice = advice};
+    Output.path4(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+}
+
+// RFC 1122 sec 3.3.1.4: "the layers above and/or below the Internet layer SHOULD be able to give 'advice' on the status
+// of route cache entries". Bad advice about a path has its gateway asked before the next datagram, and good advice
+// keeps the question away.
+void test_the_advice_on_a_path_is_about_its_gateway(void)
+{
+    (void)receiver_up();
+    learn(GW0, g_gw_mac, 0u);
+    learn(PEER0, g_peer_mac, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 40u));
+    advise_on(PEER0, NOW, IDEMIP_OUTPUT_ADVICE_BAD);
+    TEST_ASSERT_EQUAL_HEX32(PEER0, io()->next_hop);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 41u));
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(2u, g_logged, "the path of a neighbor has no gateway");
+    advise_on(FAR, NOW, IDEMIP_OUTPUT_ADVICE_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 42u));
+    TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+#if IDEMIP_ENABLE_IP4_DEAD_GATEWAY
+    advise_on(FAR, NOW, IDEMIP_OUTPUT_ADVICE_BAD);
+    TEST_ASSERT_EQUAL_HEX32(GW0, io()->next_hop);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(3u, g_logged, "a question sends nothing");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 43u));
+    TEST_ASSERT_EQUAL_UINT(5u, g_logged);
+    expect_probe(3u, GW0);
+    expect_frame(4u, 0u, g_gw_mac, IP0, FAR, 43u);
+    // The gateway gives no answer, and an acknowledgment that came through it is one.
+    advise_on(FAR, NOW + 1u, IDEMIP_OUTPUT_ADVICE_GOOD);
+    io()->now_ms = NOW + (5u * TRY);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(FAR, 44u));
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(6u, g_logged, "the gateway works, so nothing asks it");
+    TEST_ASSERT_EQUAL_HEX32(GW0, hop_of(FAR));
+#endif
+    // A host with no table has no gateway to remember.
+    bind_units();
+    io()->bind_args.ip4_route = NULL;
+    Output.bind(work);
+    advise_on(FAR, NOW, IDEMIP_OUTPUT_ADVICE_BAD);
+    TEST_ASSERT_EQUAL_HEX32(GW0, io()->next_hop);
+}
+
 // RFC 1122 sec 3.3.1.5: "the IP layer MUST select a different default gateway (assuming more than one default is
 // known)". The gateway of the other interface is one.
 void test_a_dead_gateway_gives_its_place_to_another(void)

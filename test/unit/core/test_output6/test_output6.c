@@ -509,6 +509,47 @@ void test_a_packet_to_a_stale_neighbor_starts_its_probe(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_DELAY, state_of(0u, g_peer));
 }
 
+static void advise_on(const uint8_t *dst, IdemIpOutputAdvice advice)
+{
+    io()->path6_args = (OutputPath6Args){.dst = dst, .netif = ANY, .advice = advice};
+    Output.path6(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+}
+
+// RFC 4861 sec 7.3.1: "When available, this upper-layer information SHOULD be used." It is about the first hop, so a far
+// host confirms its router.
+void test_good_advice_on_a_path_confirms_its_neighbor(void)
+{
+    const uint8_t *const first_hop[2] = {g_peer, g_router[0]};
+    const uint8_t *const dst[2] = {g_peer, g_far};
+    add_router(0u, g_router[0], IDEMIP_ICMP6_PRF_MEDIUM);
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        nd(0u)->neighbor_args =
+            (Nd6NeighborArgs){.addr = first_hop[i], .lladdr = g_peer_mac, .state = IDEMIP_ND6_STALE};
+        Nd6.neighbor_set(nd_mem[0]);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(dst[i], 8u));
+        advise_on(dst[i], IDEMIP_OUTPUT_ADVICE_NONE);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_DELAY, state_of(0u, first_hop[i]));
+        // RFC 4861 sec E.1 has negative advice as no replacement for the detection, which runs already.
+        advise_on(dst[i], IDEMIP_OUTPUT_ADVICE_BAD);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_DELAY, state_of(0u, first_hop[i]));
+        advise_on(dst[i], IDEMIP_OUTPUT_ADVICE_GOOD);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_REACHABLE, state_of(0u, first_hop[i]));
+    }
+}
+
+// Advice makes no entry of the cache, and the path to this host has none.
+void test_advice_on_a_path_with_no_neighbor_changes_nothing(void)
+{
+    advise_on(g_peer, IDEMIP_OUTPUT_ADVICE_GOOD);
+    nd(0u)->neighbor_args.addr = g_peer;
+    Nd6.neighbor_find(nd_mem[0]);
+    TEST_ASSERT_NOT_EQUAL_INT(IDEMIP_OK, nd(0u)->status);
+    advise_on(g_own[0], IDEMIP_OUTPUT_ADVICE_GOOD);
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+}
+
 void test_a_far_host_is_behind_a_router(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send_to(g_far, 8u));

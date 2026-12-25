@@ -1447,6 +1447,16 @@ void idemip_output_path4(uint8_t *work)
     {
         out_report_path(io, &path);
         io->status = IDEMIP_OK;
+        // RFC 1122 sec 3.3.1.4: "the layers above and/or below the Internet layer SHOULD be able to give 'advice' on
+        // the status of route cache entries". The table has no gateway for a next hop that is the destination, and the
+        // advice then changes nothing.
+        if (io->path4_args.advice != IDEMIP_OUTPUT_ADVICE_NONE)
+        {
+            const IdemIpIp4Advice advice = (io->path4_args.advice == IDEMIP_OUTPUT_ADVICE_GOOD)
+                                               ? IDEMIP_IP4_ADVICE_GOOD
+                                               : IDEMIP_IP4_ADVICE_BAD;
+            (void)out_advise(work, path.next_hop, path.netif, advice);
+        }
     }
 }
 
@@ -1692,6 +1702,26 @@ void idemip_output_icmp4(uint8_t *work)
 
 #if IDEMIP_ENABLE_IPV6
 
+// RFC 4861 sec 7.3.1: "'forward progress' is a confirmation that the next-hop neighbor is reachable." sec 7.3.1: "When
+// available, this upper-layer information SHOULD be used."
+static void out_confirm6(uint8_t *work, const Ip6Path *path)
+{
+    uint8_t *const cache = (path->cast == IDEMIP_PATH_UNICAST) ? OUT_CTX(work)->nd6[path->netif] : NULL;
+    if (cache == NULL)
+    {
+        return;
+    }
+    Nd6Io *const nd = IDEMIP_ND6_IO(cache);
+    nd->tick_args.now_ms = OUT_IO(work)->now_ms;
+    nd->neighbor_args = (Nd6NeighborArgs){.addr = path->next_hop, .state = IDEMIP_ND6_INCOMPLETE};
+    Nd6.neighbor_find(cache);
+    if (nd->status == IDEMIP_OK)
+    {
+        nd->neighbor_args.index = nd->neighbor;
+        Nd6.neighbor_confirm(cache);
+    }
+}
+
 void idemip_output_path6(uint8_t *work)
 {
     if (!work)
@@ -1710,6 +1740,10 @@ void idemip_output_path6(uint8_t *work)
     {
         out_report_path6(io, &path);
         io->status = IDEMIP_OK;
+        if (io->path6_args.advice == IDEMIP_OUTPUT_ADVICE_GOOD)
+        {
+            out_confirm6(work, &path);
+        }
     }
 }
 
