@@ -1343,17 +1343,26 @@ src/crypto/aead/aes_ccm.c:idemip_aes_ccm_seal 7fca0745b876 d29ac4567c35
 src/crypto/aead/aes_ccm.c:idemip_aes_ccm_wipe 65d2065ef25a c57434bd6507
 src/crypto/aead/aes_ccm.h:idemip_aes_ccm_aad_head 8b21825bb4dd 60d146c3ba01
 src/crypto/aead/aes_gcm.c:GCM_COUNTER 100f4e15027a 071b16a14ee1
-src/crypto/aead/aes_gcm.c:gcm_counter f12a59540070 c47897a80214
-src/crypto/aead/aes_gcm.c:gcm_has 2a435f46d36d d80c374cd3f6
-src/crypto/aead/aes_gcm.c:gcm_tag 03cbf5bc11d5 c47897a80214
-src/crypto/aead/aes_gcm.c:idemip_aes_gcm_key 1df4378ccf4c cac14c6fd771
-src/crypto/aead/aes_gcm.c:idemip_aes_gcm_open 64cc025d0cb4 029cd0b7640b
-src/crypto/aead/aes_gcm.c:idemip_aes_gcm_seal b5d36a6589f7 9ddfdcd23f50
+src/crypto/aead/aes_gcm.c:gcm_counter f12a59540070 6af89ce7a63e
+src/crypto/aead/aes_gcm.c:gcm_has 2a435f46d36d c12728fb5082
+src/crypto/aead/aes_gcm.c:gcm_over 7a2a562c05bd 8371efa34bbf
+src/crypto/aead/aes_gcm.c:gcm_tag ef0a198355a6 6af89ce7a63e
+src/crypto/aead/aes_gcm.c:gcm_tag_end 632a7bf0d529 6af89ce7a63e
+src/crypto/aead/aes_gcm.c:idemip_aes_gcm_begin 48c4c0944eb9 34a726cfb0b3
+src/crypto/aead/aes_gcm.c:idemip_aes_gcm_check da1b2da7ebb4 d57c249ee456
+src/crypto/aead/aes_gcm.c:idemip_aes_gcm_key 4fbad4f11753 5305b68fb7a3
+src/crypto/aead/aes_gcm.c:idemip_aes_gcm_open 8fe38b5c1197 d6062642bb66
+src/crypto/aead/aes_gcm.c:idemip_aes_gcm_part cfb6ee3c72bb da8a39db6350
+src/crypto/aead/aes_gcm.c:idemip_aes_gcm_seal f921b1d18b87 9ddfdcd23f50
+src/crypto/aead/aes_gcm.c:idemip_aes_gcm_take 874f3a0b9a18 da8a39db6350
 src/crypto/aead/aes_gcm.c:idemip_aes_gcm_wipe 1cced90dc90e a49cda8d7e71
-src/crypto/aead/chacha20_poly1305_ssh.c:idemip_chacha20_poly1305_ssh_open cf9c5364d652 081d69fc31bb
-src/crypto/aead/chacha20_poly1305_ssh.c:ssh_crypt 1633dcf27b88 081d69fc31bb
-src/crypto/aead/chacha20_poly1305_ssh.c:ssh_key 7925b12e62dd 193f53991d18
-src/crypto/aead/chacha20_poly1305_ssh.c:ssh_tag e1932143fec0 193f53991d18
+src/crypto/aead/chacha20_poly1305_ssh.c:idemip_chacha20_poly1305_ssh_check c6881b3b3618 d4f1c34d6f3d
+src/crypto/aead/chacha20_poly1305_ssh.c:idemip_chacha20_poly1305_ssh_open cf9c5364d652 d4f1c34d6f3d
+src/crypto/aead/chacha20_poly1305_ssh.c:ssh_crypt 1633dcf27b88 d4f1c34d6f3d
+src/crypto/aead/chacha20_poly1305_ssh.c:ssh_key 9bbfb8bb03aa 0ff55a825df4
+src/crypto/aead/chacha20_poly1305_ssh.c:ssh_over f7e69788c04f 0ff55a825df4
+src/crypto/aead/chacha20_poly1305_ssh.c:ssh_tag 894334575f9c d4f1c34d6f3d
+src/crypto/aead/chacha20_poly1305_ssh.c:ssh_tag_begin 6643b3369f00 0ff55a825df4
 src/crypto/asymmetric/dh_group14.c:dh_permitted 840ed34ffcda 36e5f892210e
 src/crypto/asymmetric/dh_group14.c:dh_power 60a0877ac80e 36e5f892210e
 src/crypto/asymmetric/dh_group14.c:dh_secret 1e1795cb273b 523b89343bb0
@@ -3261,6 +3270,9 @@ test_chacha20.test_each_length_gives_the_values_of_openssl
 test_chacha20.test_the_end_of_each_counter
 test_chacha20.test_the_nonce_and_the_wipe
 test_chacha20.test_the_vectors_of_rfc_8439
+test_chacha20_poly1305_ssh.test_a_packet_in_parts_opens
+test_chacha20_poly1305_ssh.test_a_part_that_has_no_place
+test_chacha20_poly1305_ssh.test_the_order_of_a_packet_in_parts
 test_chacha20_rng.test_a_platform_with_no_octets
 test_chacha20_rng.test_each_length_gives_the_values_of_openssl
 test_chacha20_rng.test_the_octets_from_one_key

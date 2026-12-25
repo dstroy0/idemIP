@@ -100,3 +100,139 @@ void test_a_packet_that_is_not_right_does_not_open(void)
     chacha20_poly1305_ssh.wipe(WORK);
     TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_CHACHA20_POLY1305_SSH_WORK_BYTES);
 }
+
+// Open the @p len octets at @p packet in parts of @p step octets, in place. The tag is behind them. The return is what
+// check gave.
+static embed_bool open_in_parts(const uint8_t *key, uint32_t sequence, uint8_t *packet, size_t len, size_t step)
+{
+    chacha20_poly1305_ssh.begin(WORK, key, sequence, packet);
+    for (size_t at = 4u; at < len; at += step)
+    {
+        TEST_ASSERT_TRUE(chacha20_poly1305_ssh.take(WORK, packet + at, len - at < step ? len - at : step));
+    }
+    const embed_bool right = chacha20_poly1305_ssh.check(WORK, packet + len);
+    for (size_t at = 4u; at < len; at += step)
+    {
+        const size_t part = len - at < step ? len - at : step;
+        TEST_ASSERT_EQUAL(right, chacha20_poly1305_ssh.part(WORK, packet + at, packet + at, part));
+    }
+    return right;
+}
+
+// Each length of a packet and each size of a part gives the text of the packet that is sealed in one call.
+void test_a_packet_in_parts_opens(void)
+{
+    static const size_t steps[] = {64u, 128u, 192u};
+    uint8_t key[64];
+    fill(key, sizeof key, 7u, 1u);
+    for (uint32_t len = 0u; len <= 260u; len++)
+    {
+        for (size_t row = 0u; row < sizeof steps / sizeof steps[0]; row++)
+        {
+            uint8_t plain[264] = {0u, 0u, (uint8_t)(len >> 8), (uint8_t)len};
+            uint8_t packet[280];
+            fill(plain + 4, len, 31u, len);
+            chacha20_poly1305_ssh.seal(WORK, key, len, plain, packet, len + 4u);
+            TEST_ASSERT_EQUAL_UINT32(len, chacha20_poly1305_ssh.length(WORK, key, len, packet));
+            TEST_ASSERT_TRUE(open_in_parts(key, len, packet, len + 4u, steps[row]));
+            if (len != 0u)
+            {
+                TEST_ASSERT_EQUAL_HEX8_ARRAY(plain + 4, packet + 4, len);
+            }
+        }
+    }
+}
+
+// Each bit of a packet gives a refusal, its length field and its tag among them, and no octet of the text comes out.
+// RFC 8439 sec 4: "any protocol using this algorithm MUST include the complete tag".
+void test_a_packet_in_parts_that_is_not_right(void)
+{
+    uint8_t key[64];
+    uint8_t sealed[100] = {0u, 0u, 0u, 80u};
+    uint8_t packet[100];
+    fill(key, sizeof key, 7u, 1u);
+    chacha20_poly1305_ssh.seal(WORK, key, 5u, sealed, sealed, 84u);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = packet, .src = sealed, .bytes = sizeof packet);
+    for (size_t bit = 0u; bit < 8u * sizeof packet; bit++)
+    {
+        packet[bit / 8u] ^= (uint8_t)(1u << (bit % 8u));
+        TEST_ASSERT_FALSE(open_in_parts(key, 5u, packet, 84u, 64u));
+        packet[bit / 8u] ^= (uint8_t)(1u << (bit % 8u));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(sealed, packet, sizeof packet);
+    }
+    TEST_ASSERT_FALSE(open_in_parts(key, 6u, packet, 84u, 64u));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(sealed, packet, sizeof packet);
+    TEST_ASSERT_TRUE(open_in_parts(key, 5u, packet, 84u, 64u));
+}
+
+// The text comes behind a right tag only. Thus each call out of its order is a refusal, and the packet is over behind
+// it.
+void test_the_order_of_a_packet_in_parts(void)
+{
+    uint8_t key[64];
+    uint8_t packet[100] = {0u, 0u, 0u, 80u};
+    uint8_t out[128];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0x5A, .bytes = sizeof out);
+    fill(key, sizeof key, 7u, 1u);
+    chacha20_poly1305_ssh.seal(WORK, key, 5u, packet, packet, 84u);
+
+    // no packet
+    TEST_ASSERT_FALSE(chacha20_poly1305_ssh.take(WORK, packet + 4, 80u));
+    TEST_ASSERT_FALSE(chacha20_poly1305_ssh.check(WORK, packet + 84));
+    TEST_ASSERT_FALSE(chacha20_poly1305_ssh.part(WORK, packet + 4, out, 64u));
+
+    // part before check
+    chacha20_poly1305_ssh.begin(WORK, key, 5u, packet);
+    TEST_ASSERT_TRUE(chacha20_poly1305_ssh.take(WORK, packet + 4, 80u));
+    TEST_ASSERT_FALSE(chacha20_poly1305_ssh.part(WORK, packet + 4, out, 64u));
+    TEST_ASSERT_FALSE(chacha20_poly1305_ssh.check(WORK, packet + 84));
+
+    // more octets in part than in take
+    chacha20_poly1305_ssh.begin(WORK, key, 5u, packet);
+    TEST_ASSERT_TRUE(chacha20_poly1305_ssh.take(WORK, packet + 4, 80u));
+    TEST_ASSERT_TRUE(chacha20_poly1305_ssh.check(WORK, packet + 84));
+    TEST_ASSERT_FALSE(chacha20_poly1305_ssh.part(WORK, packet + 4, out, 81u));
+    TEST_ASSERT_FALSE(chacha20_poly1305_ssh.part(WORK, packet + 4, out, 80u));
+
+    // take after check
+    chacha20_poly1305_ssh.begin(WORK, key, 5u, packet);
+    TEST_ASSERT_TRUE(chacha20_poly1305_ssh.take(WORK, packet + 4, 80u));
+    TEST_ASSERT_TRUE(chacha20_poly1305_ssh.check(WORK, packet + 84));
+    TEST_ASSERT_FALSE(chacha20_poly1305_ssh.take(WORK, packet + 4, 0u));
+    TEST_ASSERT_FALSE(chacha20_poly1305_ssh.part(WORK, packet + 4, out, 80u));
+
+    // check after check
+    chacha20_poly1305_ssh.begin(WORK, key, 5u, packet);
+    TEST_ASSERT_TRUE(chacha20_poly1305_ssh.take(WORK, packet + 4, 80u));
+    TEST_ASSERT_TRUE(chacha20_poly1305_ssh.check(WORK, packet + 84));
+    TEST_ASSERT_FALSE(chacha20_poly1305_ssh.check(WORK, packet + 84));
+    TEST_ASSERT_FALSE(chacha20_poly1305_ssh.part(WORK, packet + 4, out, 80u));
+
+    // a length field between check and part
+    chacha20_poly1305_ssh.begin(WORK, key, 5u, packet);
+    TEST_ASSERT_TRUE(chacha20_poly1305_ssh.take(WORK, packet + 4, 80u));
+    TEST_ASSERT_TRUE(chacha20_poly1305_ssh.check(WORK, packet + 84));
+    TEST_ASSERT_EQUAL_UINT32(80u, chacha20_poly1305_ssh.length(WORK, key, 5u, packet));
+    TEST_ASSERT_FALSE(chacha20_poly1305_ssh.part(WORK, packet + 4, out, 80u));
+    TEST_ASSERT_EACH_EQUAL_HEX8(0x5Au, out, sizeof out);
+}
+
+// A part behind a shorter one has no place in the packet, and neither has a text that a length field of 32 bits does
+// not count. No tag is right behind a refusal.
+void test_a_part_that_has_no_place(void)
+{
+    uint8_t key[64];
+    uint8_t packet[90] = {0u, 0u, 0u, 63u};
+    uint8_t out[64];
+    fill(key, sizeof key, 7u, 1u);
+    chacha20_poly1305_ssh.seal(WORK, key, 5u, packet, packet, 67u);
+    chacha20_poly1305_ssh.begin(WORK, key, 5u, packet);
+    TEST_ASSERT_TRUE(chacha20_poly1305_ssh.take(WORK, packet + 4, 20u));
+    TEST_ASSERT_TRUE(chacha20_poly1305_ssh.take(WORK, packet + 24, 43u));
+    TEST_ASSERT_TRUE(chacha20_poly1305_ssh.check(WORK, packet + 67));
+    TEST_ASSERT_TRUE(chacha20_poly1305_ssh.part(WORK, packet + 4, out, 62u));
+    TEST_ASSERT_FALSE(chacha20_poly1305_ssh.part(WORK, packet + 66, out, 1u));
+    chacha20_poly1305_ssh.begin(WORK, key, 5u, packet);
+    TEST_ASSERT_FALSE(chacha20_poly1305_ssh.take(WORK, packet + 4, SIZE_MAX));
+    TEST_ASSERT_FALSE(chacha20_poly1305_ssh.check(WORK, packet + 67));
+}

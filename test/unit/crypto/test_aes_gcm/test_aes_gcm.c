@@ -282,3 +282,185 @@ void test_the_key_and_the_wipe(void)
     aes_gcm.wipe(WORK);
     TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_AES_GCM_WORK_BYTES);
 }
+
+// Open the @p len octets at @p text in parts of @p step octets, in place. The return is what check gave.
+static embed_bool open_in_parts(const AeadRecord *record, uint8_t *text, size_t len, size_t step, const uint8_t *tag)
+{
+    TEST_ASSERT_TRUE(aes_gcm_parts.begin(WORK, record));
+    for (size_t at = 0u; at < len; at += step)
+    {
+        TEST_ASSERT_TRUE(aes_gcm_parts.take(WORK, text + at, len - at < step ? len - at : step));
+    }
+    const embed_bool right = aes_gcm_parts.check(WORK, tag);
+    for (size_t at = 0u; at < len; at += step)
+    {
+        TEST_ASSERT_EQUAL(right, aes_gcm_parts.part(WORK, text + at, text + at, len - at < step ? len - at : step));
+    }
+    return right;
+}
+
+// SP 800-38D sec 7.2 steps 1 to 8 for a record in parts. Each length of a text and each size of a part gives the text
+// of the record that is sealed in one call.
+void test_a_record_in_parts_opens(void)
+{
+    static const uint8_t key[32] = {3u, 1u, 4u};
+    static const uint8_t nonce[12] = {1u, 5u};
+    static const uint8_t aad[20] = {9u, 2u};
+    static const size_t steps[] = {16u, 32u, 48u, 112u};
+    TEST_ASSERT_TRUE(aes_gcm.key(WORK, key, sizeof key));
+    for (size_t len = 0u; len <= SWEEP_MAX; len++)
+    {
+        for (size_t row = 0u; row < sizeof steps / sizeof steps[0]; row++)
+        {
+            uint8_t text[SWEEP_MAX + 1u];
+            uint8_t tag[16];
+            const AeadRecord record = {.nonce = nonce,
+                                       .nonce_len = 12u,
+                                       .aad = aad,
+                                       .aad_len = len % 21u,
+                                       .in = text,
+                                       .len = len,
+                                       .out = text};
+            for (size_t at = 0u; at < len; at++)
+            {
+                text[at] = (uint8_t)((at * 31u) + len);
+            }
+            TEST_ASSERT_TRUE(aes_gcm.seal(WORK, &record, tag));
+            TEST_ASSERT_TRUE(open_in_parts(&record, text, len, steps[row], tag));
+            for (size_t at = 0u; at < len; at++)
+            {
+                TEST_ASSERT_EQUAL_HEX8((uint8_t)((at * 31u) + len), text[at]);
+            }
+        }
+    }
+}
+
+// SP 800-38D sec 7.2 step 8: each bit of the tag, and a bit of the associated data and of each octet, gives a refusal.
+// No octet of the text comes out behind it.
+void test_a_record_in_parts_that_is_not_right(void)
+{
+    static const uint8_t key[16] = {1u, 2u, 3u};
+    static const uint8_t nonce[12] = {4u, 5u};
+    uint8_t aad[20] = {6u};
+    uint8_t cipher[40] = {7u};
+    uint8_t text[40];
+    uint8_t tag[16];
+    const AeadRecord record = {.nonce = nonce,
+                               .nonce_len = 12u,
+                               .aad = aad,
+                               .aad_len = sizeof aad,
+                               .in = cipher,
+                               .len = sizeof cipher,
+                               .out = cipher};
+    TEST_ASSERT_TRUE(aes_gcm.key(WORK, key, sizeof key));
+    TEST_ASSERT_TRUE(aes_gcm.seal(WORK, &record, tag));
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = text, .src = cipher, .bytes = sizeof text);
+    for (size_t bit = 0u; bit < 128u; bit++)
+    {
+        tag[bit / 8u] ^= (uint8_t)(1u << (bit % 8u));
+        TEST_ASSERT_FALSE(open_in_parts(&record, text, sizeof text, 16u, tag));
+        tag[bit / 8u] ^= (uint8_t)(1u << (bit % 8u));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(cipher, text, sizeof text);
+    }
+    for (size_t at = 0u; at < sizeof cipher; at++)
+    {
+        text[at] ^= 1u;
+        TEST_ASSERT_FALSE(open_in_parts(&record, text, sizeof text, 16u, tag));
+        text[at] ^= 1u;
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(cipher, text, sizeof text);
+    }
+    aad[19] ^= 1u;
+    TEST_ASSERT_FALSE(open_in_parts(&record, text, sizeof text, 16u, tag));
+    aad[19] ^= 1u;
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(cipher, text, sizeof text);
+    TEST_ASSERT_TRUE(open_in_parts(&record, text, sizeof text, 16u, tag));
+}
+
+// SP 800-38D sec 7.2 step 8 gives the text behind a right tag only. Thus each call out of its order is a refusal, and
+// the record is over behind it. A record of 40 octets has its right tag here.
+void test_the_order_of_a_record_in_parts(void)
+{
+    static const uint8_t key[16] = {1u, 2u, 3u};
+    static const uint8_t nonce[12] = {4u, 5u};
+    uint8_t cipher[40] = {7u};
+    uint8_t out[48];
+    uint8_t tag[16];
+    const AeadRecord record = {
+        .nonce = nonce, .nonce_len = 12u, .aad = nonce, .in = cipher, .len = sizeof cipher, .out = cipher};
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0x5A, .bytes = sizeof out);
+    TEST_ASSERT_TRUE(aes_gcm.key(WORK, key, sizeof key));
+    TEST_ASSERT_TRUE(aes_gcm.seal(WORK, &record, tag));
+
+    // no record
+    TEST_ASSERT_FALSE(aes_gcm_parts.take(WORK, cipher, 40u));
+    TEST_ASSERT_FALSE(aes_gcm_parts.check(WORK, tag));
+    TEST_ASSERT_FALSE(aes_gcm_parts.part(WORK, cipher, out, 40u));
+
+    // part before check
+    TEST_ASSERT_TRUE(aes_gcm_parts.begin(WORK, &record));
+    TEST_ASSERT_TRUE(aes_gcm_parts.take(WORK, cipher, 40u));
+    TEST_ASSERT_FALSE(aes_gcm_parts.part(WORK, cipher, out, 40u));
+    TEST_ASSERT_FALSE(aes_gcm_parts.check(WORK, tag));
+
+    // more octets in part than in take
+    TEST_ASSERT_TRUE(aes_gcm_parts.begin(WORK, &record));
+    TEST_ASSERT_TRUE(aes_gcm_parts.take(WORK, cipher, 40u));
+    TEST_ASSERT_TRUE(aes_gcm_parts.check(WORK, tag));
+    TEST_ASSERT_FALSE(aes_gcm_parts.part(WORK, cipher, out, 48u));
+    TEST_ASSERT_FALSE(aes_gcm_parts.part(WORK, cipher, out, 40u));
+
+    // take after check
+    TEST_ASSERT_TRUE(aes_gcm_parts.begin(WORK, &record));
+    TEST_ASSERT_TRUE(aes_gcm_parts.take(WORK, cipher, 40u));
+    TEST_ASSERT_TRUE(aes_gcm_parts.check(WORK, tag));
+    TEST_ASSERT_FALSE(aes_gcm_parts.take(WORK, cipher, 0u));
+    TEST_ASSERT_FALSE(aes_gcm_parts.part(WORK, cipher, out, 40u));
+
+    // check after check
+    TEST_ASSERT_TRUE(aes_gcm_parts.begin(WORK, &record));
+    TEST_ASSERT_TRUE(aes_gcm_parts.take(WORK, cipher, 40u));
+    TEST_ASSERT_TRUE(aes_gcm_parts.check(WORK, tag));
+    TEST_ASSERT_FALSE(aes_gcm_parts.check(WORK, tag));
+    TEST_ASSERT_FALSE(aes_gcm_parts.part(WORK, cipher, out, 40u));
+
+    // a record in one call between check and part
+    TEST_ASSERT_TRUE(aes_gcm_parts.begin(WORK, &record));
+    TEST_ASSERT_TRUE(aes_gcm_parts.take(WORK, cipher, 40u));
+    TEST_ASSERT_TRUE(aes_gcm_parts.check(WORK, tag));
+    TEST_ASSERT_FALSE(aes_gcm.open(WORK, &record, cipher));
+    TEST_ASSERT_FALSE(aes_gcm_parts.part(WORK, cipher, out, 40u));
+    TEST_ASSERT_EACH_EQUAL_HEX8(0x5Au, out, sizeof out);
+}
+
+// Octets behind a block that is not whole have no place in the record, and neither has a text past the longest one.
+// SP 800-38D sec 7.2 step 1 is the refusal of a nonce that GCM does not have. No tag is right behind a refusal.
+void test_a_part_that_has_no_place(void)
+{
+    static const uint8_t key[16] = {0u};
+    static const uint8_t nonce[13] = {0u};
+    uint8_t text[32] = {1u};
+    uint8_t out[32];
+    uint8_t tag[16];
+    AeadRecord record = {.nonce = nonce, .nonce_len = 12u, .aad = text, .in = text, .len = 15u, .out = text};
+    TEST_ASSERT_TRUE(aes_gcm.key(WORK, key, sizeof key));
+    TEST_ASSERT_TRUE(aes_gcm.seal(WORK, &record, tag));
+    TEST_ASSERT_TRUE(aes_gcm_parts.begin(WORK, &record));
+    TEST_ASSERT_TRUE(aes_gcm_parts.take(WORK, text, 15u));
+    TEST_ASSERT_FALSE(aes_gcm_parts.take(WORK, text, 16u));
+    TEST_ASSERT_FALSE(aes_gcm_parts.check(WORK, tag));
+    TEST_ASSERT_TRUE(aes_gcm_parts.begin(WORK, &record));
+    TEST_ASSERT_TRUE(aes_gcm_parts.take(WORK, text, 15u));
+    TEST_ASSERT_TRUE(aes_gcm_parts.check(WORK, tag));
+    TEST_ASSERT_FALSE(aes_gcm_parts.part(WORK, text, out, 14u));
+    TEST_ASSERT_FALSE(aes_gcm_parts.part(WORK, text, out, 15u));
+#if SIZE_MAX > 0xFFFFFFFFu
+    TEST_ASSERT_TRUE(aes_gcm_parts.begin(WORK, &record));
+    TEST_ASSERT_TRUE(aes_gcm_parts.take(WORK, text, 16u));
+    TEST_ASSERT_FALSE(aes_gcm_parts.take(WORK, text, 0xFFFFFFFD1u));
+    TEST_ASSERT_FALSE(aes_gcm_parts.check(WORK, tag));
+#endif
+    record.nonce_len = 13u;
+    TEST_ASSERT_FALSE(aes_gcm_parts.begin(WORK, &record));
+    TEST_ASSERT_FALSE(aes_gcm_parts.take(WORK, text, 16u));
+    TEST_ASSERT_FALSE(aes_gcm_parts.check(WORK, tag));
+}
