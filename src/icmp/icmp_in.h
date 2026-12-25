@@ -163,6 +163,9 @@ typedef struct
  * @var IcmpInErrArgs::type     one of the five types RFC 1122 sec 3.2.2 groups as errors
  * @var IcmpInErrArgs::code     that type's code
  * @var IcmpInErrArgs::link_bcast the datagram arrived as a link-layer broadcast
+ * @var IcmpInErrArgs::forwarded the datagram was for another host, so this node is a gateway. Its message has the
+ * source address of the interface it goes out on (RFC 1812 sec 4.3.2.4), which the send path has. A Redirect is then a
+ * message too, with the gateway in @c word, and with Code 1 or 3 (RFC 1812 sec 5.2.7.2)
  */
 typedef struct
 {
@@ -176,6 +179,7 @@ typedef struct
     uint8_t type;
     uint8_t code;
     embed_bool link_bcast;
+    embed_bool forwarded;
 } IcmpInErrArgs;
 
 /**
@@ -192,7 +196,8 @@ typedef struct
  * @var IcmpInIo::src       the Source Address the reply's internet header carries, host order. RFC
  *                          1122 sec 3.2.2.6: "The IP source address in an ICMP Echo Reply MUST be
  *                          the same as the specific-destination address ... of the corresponding
- *                          ICMP Echo Request message." An error message carries the same address.
+ *                          ICMP Echo Request message." An error message carries the same address, and one about a
+ *                          datagram for another host has 0, which leaves the address to the send path.
  * @var IcmpInIo::dst       where it goes: the Source Address of the datagram that caused it, host
  *                          order, which RFC 792 states for every message as "The source network and
  *                          address from the original datagram's data"

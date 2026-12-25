@@ -3277,11 +3277,15 @@ EMBED_STATIC_ASSERT(IDEMIP_MLD6_REPORT_BYTES >= 48u + (32u * IDEMIP_MLD6_SOURCES
 // --- icmp6_in: RFC 4443 sec 2.4, sec 3, sec 4 ----------------------------------------------------
 // icmp6_in holds no table, so this region is the whole borrow and carries the operand block of
 // icmp6_in.h as well as the context. The block is what an arriving message takes, what originating an
-// error takes, and what a call reports: 184 octets on a target with 8-octet pointers. The context
-// behind it is the mark clear leaves and the sec 2.4 (f) token bucket, which is the tokens left and
-// the millisecond the next one refills at, 12 more.
+// error takes, and what a call reports: 184 octets on a target with 8-octet pointers, and 64 more for the
+// Redirect of a router. The context behind it is the mark clear leaves and the sec 2.4 (f) token bucket,
+// which is the tokens left and the millisecond the next one refills at, 12 more.
 #ifndef IDEMIP_ICMP6_IN_CTX_BYTES
+#if IDEMIP_ENABLE_FORWARD
+#define IDEMIP_ICMP6_IN_CTX_BYTES 264u
+#else
 #define IDEMIP_ICMP6_IN_CTX_BYTES 200u
+#endif
 #endif
 #define IDEMIP_ICMP6_IN_BORROW (IDEMIP_ICMP6_IN_CTX_BYTES)
 

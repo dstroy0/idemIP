@@ -1360,3 +1360,160 @@ void test_an_error_refuses_a_nonzero_unused_field(void)
         TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_NONE, IDEMIP_ICMP6_IN_IO(work_a)->suppress);
     }
 }
+
+// --- the Redirect of a router ------------------------------------------------
+
+#if IDEMIP_ENABLE_FORWARD
+static const uint8_t ROUTER_LL[16] = {0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02};
+static const uint8_t BETTER_LL[16] = {0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x03};
+static const uint8_t BETTER_MAC[IDEMIP_MAC_LEN] = {0x02, 0, 0, 0, 0, 3};
+
+static Icmp6InIo *load_redirect(const uint8_t *target, const uint8_t *target_ll)
+{
+    Icmp6InIo *const io = IDEMIP_ICMP6_IN_IO(work_a);
+    io->redirect_args = (Icmp6InRedirectArgs){.packet = pkt,
+                                              .len = pkt_len,
+                                              .out = out,
+                                              .out_cap = sizeof out,
+                                              .src = ROUTER_LL,
+                                              .target = target,
+                                              .target_ll = target_ll};
+    return io;
+}
+
+static IdemIpStatus redirect(void)
+{
+    fill_bytes(out, 0xEE, sizeof out);
+    Icmp6In.redirect(work_a);
+    return IDEMIP_ICMP6_IN_IO(work_a)->status;
+}
+#endif
+
+// RFC 4861 sec 4.5 and sec 8.2: the target, the destination of the packet, the hardware address of the target "if
+// known", and as much of the packet as the minimum MTU has room for.
+void test_the_redirect_of_a_router(void)
+{
+#if IDEMIP_ENABLE_FORWARD
+    // The packet has 56 octets, which end on an option boundary.
+    put_victim6(PEER6, HOST6);
+    const Icmp6InIo *const io = load_redirect(BETTER_LL, BETTER_MAC);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, redirect());
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_REDIRECT, out[0]);
+    TEST_ASSERT_EQUAL_UINT8(0u, out[1]);
+    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(out + IDEMIP_ICMP6_OFF_RD_RESERVED));
+    TEST_ASSERT_EQUAL_MEMORY(BETTER_LL, out + IDEMIP_ICMP6_OFF_RD_TARGET, 16u);
+    TEST_ASSERT_EQUAL_MEMORY(HOST6, out + IDEMIP_ICMP6_OFF_RD_DEST, 16u);
+    const uint8_t *const lladdr = out + IDEMIP_ICMP6_RD_HDR_LEN;
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_ND_OPT_TLLA, lladdr[0]);
+    TEST_ASSERT_EQUAL_UINT8(1u, lladdr[1]);
+    TEST_ASSERT_EQUAL_MEMORY(BETTER_MAC, lladdr + 2u, IDEMIP_MAC_LEN);
+    const uint8_t *const header = lladdr + 8u;
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_ND_OPT_RD_HDR, header[0]);
+    TEST_ASSERT_EQUAL_UINT8(8u, header[1]);
+    TEST_ASSERT_EQUAL_HEX16(0u, idemip_rd16(header + 2u));
+    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(header + 4u));
+    TEST_ASSERT_EQUAL_MEMORY(pkt, header + 8u, 56u);
+    TEST_ASSERT_EQUAL_size_t(40u + 8u + 8u + 56u, io->out_len);
+    TEST_ASSERT_EQUAL_PTR(ROUTER_LL, io->src);
+    TEST_ASSERT_EQUAL_MEMORY(PEER6, io->dst, 16u);
+    TEST_ASSERT_TRUE(idemip_icmp6_nd_opts_ok(lladdr, io->out_len - 40u));
+    const uint16_t sum = idemip_icmp6_cksum(out);
+    idemip_wr16(out + IDEMIP_ICMP6_OFF_CKSUM, 0u);
+    TEST_ASSERT_EQUAL_HEX16(sum, idemip_icmp6_cksum_compute(out, io->out_len, ROUTER_LL, PEER6));
+
+    // A destination that is a neighbor is its own target. RFC 4861 sec 4.6 pads an option to 8 octets.
+    fill_bytes(pkt + IDEMIP_IPV6_HDR_LEN, 0x44, 9u);
+    put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_UDP, 9u);
+    (void)load_redirect(HOST6, NULL);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, redirect());
+    TEST_ASSERT_EQUAL_MEMORY(HOST6, out + IDEMIP_ICMP6_OFF_RD_TARGET, 16u);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_ND_OPT_RD_HDR, out[IDEMIP_ICMP6_RD_HDR_LEN]);
+    TEST_ASSERT_EQUAL_UINT8(8u, out[IDEMIP_ICMP6_RD_HDR_LEN + 1u]);
+    TEST_ASSERT_EQUAL_size_t(40u + 8u + 56u, io->out_len);
+    TEST_ASSERT_EQUAL_UINT8(0x44u, out[IDEMIP_ICMP6_RD_HDR_LEN + 8u + 48u]);
+    TEST_ASSERT_EACH_EQUAL_UINT8(0u, out + IDEMIP_ICMP6_RD_HDR_LEN + 8u + 49u, 7u);
+
+    // A long packet is cut, so that the Redirect is a packet of 1280 octets at most.
+    put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_UDP, 1400u);
+    (void)load_redirect(BETTER_LL, BETTER_MAC);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, redirect());
+    TEST_ASSERT_EQUAL_size_t(IDEMIP_IPV6_MIN_MTU - IDEMIP_IPV6_HDR_LEN, io->out_len);
+#else
+    TEST_IGNORE_MESSAGE("the build forwards nothing");
+#endif
+}
+
+// RFC 4861 sec 8.2: the target of a Redirect is the destination, or the link-local address of a router. A packet to a
+// group gets none, and neither does one whose source is no single node.
+void test_a_redirect_that_a_router_does_not_send(void)
+{
+#if IDEMIP_ENABLE_FORWARD
+    put_victim6(PEER6, HOST6);
+    Icmp6InIo *io = load_redirect(IFADDR6, NULL);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, redirect(), "the target is a global address of a router");
+    io = load_redirect(BETTER_LL, NULL);
+    io->redirect_args.src = IFADDR6;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, redirect(), "sec 4.5 has a link-local source address");
+    io = load_redirect(BETTER_LL, NULL);
+    io->redirect_args.out_cap = 40u + 8u + 39u;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, redirect(), "no room for the header of the packet");
+    io->redirect_args.out_cap = 40u + 8u + 47u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, redirect());
+    TEST_ASSERT_EQUAL_size_t(40u + 8u + 40u, io->out_len);
+
+    put_victim6(PEER6, MCAST6);
+    (void)load_redirect(BETTER_LL, NULL);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, redirect());
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_DST_MCAST, io->suppress);
+    put_victim6(UNSPEC6, HOST6);
+    (void)load_redirect(BETTER_LL, NULL);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, redirect());
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_SRC, io->suppress);
+    put_victim6(MCAST6, HOST6);
+    (void)load_redirect(BETTER_LL, NULL);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, redirect());
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_SRC, io->suppress);
+
+    put_victim6(PEER6, HOST6);
+    static const Icmp6InRedirectArgs none;
+    for (unsigned i = 0u; i < 6u; i++)
+    {
+        io = load_redirect(BETTER_LL, NULL);
+        io->redirect_args.packet = (i == 0u) ? NULL : pkt;
+        io->redirect_args.out = (i == 1u) ? NULL : out;
+        io->redirect_args.src = (i == 2u) ? NULL : ROUTER_LL;
+        io->redirect_args.target = (i == 3u) ? NULL : BETTER_LL;
+        io->redirect_args.len = (i == 4u) ? 39u : pkt_len;
+        pkt[0] = (i == 5u) ? 0x40u : 0x60u;
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, redirect());
+    }
+    io->redirect_args = none;
+    pkt[0] = 0x60u;
+    Icmp6In.redirect(NULL);
+    fill_bytes(work_a, 0u, IDEMIP_ICMP6_IN_BORROW);
+    (void)load_redirect(BETTER_LL, NULL);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, redirect(), "no clear has run");
+#else
+    TEST_IGNORE_MESSAGE("the build forwards nothing");
+#endif
+}
+
+// RFC 4861 sec 8.2: "A router MUST limit the rate at which Redirect messages are sent".
+void test_the_redirects_of_a_router_have_a_rate(void)
+{
+#if IDEMIP_ENABLE_FORWARD
+    put_victim6(PEER6, HOST6);
+    Icmp6InIo *const io = load_redirect(BETTER_LL, NULL);
+    for (unsigned i = 0u; i < IDEMIP_ICMP6_ERR_BUCKET; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, redirect());
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, redirect());
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_IN_SUPPRESS_RATE, io->suppress);
+    TEST_ASSERT_EQUAL_size_t(0u, io->out_len);
+    io->redirect_args.now_ms = IDEMIP_ICMP6_ERR_TOKEN_MS;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, redirect());
+#else
+    TEST_IGNORE_MESSAGE("the build forwards nothing");
+#endif
+}
