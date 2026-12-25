@@ -420,6 +420,9 @@ void test_a_refused_hold_reports_no_row(void)
 // smallest link an internet module must forward at 68 octets, so those 556 data octets can arrive as
 // twelve fragments of 48, and every one of them must be held. RFC 791 sec 3.1: "All hosts must be prepared to accept
 // datagrams of up to 576 octets (whether they arrive whole or in fragments)."
+//
+// RFC 791 sec 3.2: "Every internet destination must be able to receive a datagram of 576 octets either in one piece
+// or in fragments to be reassembled."
 void test_a_576_octet_datagram_reassembles_from_its_smallest_fragments(void)
 {
     Ip4Reass.clear(work_a);

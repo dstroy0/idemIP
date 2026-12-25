@@ -981,6 +981,10 @@ static IdemIpStatus out_identify(uint8_t *work, embed_bool atomic, uint16_t *ide
 
 // The Total Length is the header and the payload of the caller, and nothing more. RFC 3828 sec 3.4: "The sender IP
 // module MUST NOT pad the IP payload with extra octets".
+//
+// RFC 791 sec 3.1: "Bit 0: reserved, must be zero"
+//
+// RFC 791 sec 3.2: "it must be careful to send well-formed datagrams"
 static void out_build(uint8_t *work, uint8_t *dgram, const Ip4Path *path, const OutputSend4Args *args, uint16_t ident)
 {
     const size_t hdr_len = (size_t)IDEMIP_IPV4_HDR_LEN + args->options_len;
@@ -1495,6 +1499,11 @@ void idemip_output_path4(uint8_t *work)
     }
 }
 
+// RFC 791 sec 3.1: "the gateway or host IP must send the datagram directly to the next address in the source route
+// through only the directly connected network indicated in the next address to reach the next gateway or host
+// specified in the route"
+//
+// RFC 791 sec 3.3: "On unsuccessful returns, a reasonable report must be made as to the cause of the problem"
 static void out_send4(uint8_t *work)
 {
     OutputIo *const io = OUT_IO(work);

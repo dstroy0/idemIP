@@ -55,6 +55,8 @@ typedef struct
 } Ip4ForwardOption;
 
 // The option at @p at or after it. No Operation is a gap between two options.
+//
+// RFC 791 sec 3.2: "each internet module must be able to parse every option"
 static Ip4ForwardOption ip4_forward_options_at(const uint8_t *area, size_t len, size_t at)
 {
     Ip4ForwardOption option = {.at = at};
@@ -247,6 +249,7 @@ static Ip4OptionUpdate ip4_forward_options_problem(size_t at)
     return (Ip4OptionUpdate){.result = IDEMIP_IP4_OPTIONS_PROBLEM, .pointer = (uint8_t)(IDEMIP_IPV4_HDR_LEN + at)};
 }
 
+// RFC 791 sec 3.1: "They must be implemented by all IP modules (host and gateways)."
 Ip4OptionUpdate idemip_ip4_forward_options_update(const Ip4OptionUpdateArgs *args)
 {
     // The work is on a copy, so a datagram in error keeps the header that its Parameter Problem quotes.
@@ -306,6 +309,8 @@ Ip4OptionUpdate idemip_ip4_forward_options_update(const Ip4OptionUpdateArgs *arg
 
 // The recorded options of a request, with this host in them, at @p out. That is IP4_FORWARD_OPTIONS_AREA octets of
 // zero, so End of Option List fills the last 32 bits. Returns the octets, and zero for none or for an area in error.
+//
+// RFC 791 sec 3.1: "They must be implemented by all IP modules (host and gateways)."
 static size_t ip4_forward_options_collect(const Ip4OptionReplyArgs *args, uint8_t *out)
 {
     const uint8_t *const area = idemip_ip4_options(args->request);

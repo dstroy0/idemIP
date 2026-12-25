@@ -149,6 +149,13 @@ void test_the_first_pass_gives_every_value_once_in_order(void)
 
 // sec 4.3 and sec 5.2: a value comes back no earlier than one MDL after it went. Until then the take
 // is BUSY and the counter stays, so the take that the rate limit held back gives that value later.
+//
+// RFC 791 sec 2.3: "The originating protocol module of an internet datagram sets the identification field to a value
+// that must be unique for that source-destination pair and protocol for the time the datagram will be active in the
+// internet system."
+//
+// RFC 791 sec 3.2: "the sender must choose the Identifier to be unique for this source, destination pair and
+// protocol for the time the datagram (or any fragment of it) could be alive in the internet"
 void test_a_value_comes_back_only_one_mdl_after_it_went(void)
 {
     start_at(work_a, 0u);

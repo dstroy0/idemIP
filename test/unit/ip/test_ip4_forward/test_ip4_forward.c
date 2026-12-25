@@ -264,6 +264,16 @@ void test_a_routed_datagram_is_forwarded(void)
 
 // RFC 1812 sec 5.3.1: "Each router (or other module) that handles a packet MUST decrement the TTL by
 // at least one." One hop, one decrement.
+//
+// RFC 791 sec 3.1: "every module that processes a datagram must decrease the TTL by at least one even if it process
+// the datagram in less than a second"
+//
+// RFC 791 sec 3.2: "This field must be decreased at each point that the internet header is processed to reflect the
+// time spent processing the datagram. Even if no local information is available on the time actually spent, the
+// field must be decremented by 1."
+//
+// RFC 791 sec 3.2: "every module that processes a datagram must decrease the TTL by at least one even if it process
+// the datagram in less than a second"
 void test_the_ttl_is_decremented_by_one(void)
 {
     clear_ok(work_a);
@@ -297,6 +307,11 @@ void test_a_ttl_of_one_expires_with_time_exceeded(void)
 
 // RFC 1812 sec 4.2.2.9: "A router MUST NOT originate or forward a datagram with a Time-to-Live (TTL)
 // value of zero", which sec 5.3.1's "reduced to zero (or less)" covers.
+//
+// RFC 791 sec 3.1: "If this field contains the value zero, then the datagram must be destroyed."
+//
+// RFC 791 sec 3.2: "If the datagram is in the internet system longer than the time to live, then the datagram must
+// be destroyed."
 void test_a_ttl_of_zero_is_never_forwarded(void)
 {
     clear_ok(work_a);

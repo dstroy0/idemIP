@@ -600,6 +600,11 @@ embed_bool idemip_ip4_cksum_ok(const uint8_t *h)
     return EMBED_CALL(ip4_cksum_ok, Ip4Ctx, .h = h);
 }
 
+// RFC 791 sec 3.2: "In general, an implementation must be conservative in its sending behavior, and liberal in its
+// receiving behavior."
+//
+// RFC 791 sec 3.2: "must accept any datagram that it can interpret (e.g., not object to technical errors where the
+// meaning is still clear)"
 IdemIpStatus idemip_ip4_verify(const uint8_t *h, size_t avail)
 {
     return EMBED_CALL(ip4_verify_all, Ip4Ctx, .h = h, .avail = avail);

@@ -197,6 +197,8 @@ static void path4_link_path(const Ip4PathArgs *ask, uint8_t home, Ip4Path *path)
     path4_gateway(ask, home, &scan, path);
 }
 
+// RFC 791 sec 3.3: "The internet module must check to see that the source address is one of the legal address for
+// this host."
 IdemIpPathError idemip_ip4_path_choose(const Ip4PathArgs *ask, Ip4Path *path)
 {
     if (ask == NULL || path == NULL)

@@ -801,6 +801,9 @@ void test_verify_accepts_a_buffer_longer_than_total_length(void)
 // makes a receiver discard a datagram carrying it set, and RFC 791 sec 3.2 says an implementation
 // "must be conservative in its sending behavior, and liberal in its receiving behavior", so verify
 // reads it and passes.
+//
+// RFC 791 sec 3.2: "must accept any datagram that it can interpret (e.g., not object to technical errors where the
+// meaning is still clear)"
 void test_reserved_flag_is_readable_and_does_not_fail_verify(void)
 {
     uint8_t buf[32];

@@ -234,6 +234,8 @@ void test_a_timestamp_for_an_address_that_the_sender_chose(void)
 
 // RFC 1812 sec 5.3.13.1: "Unrecognized IP options in forwarded packets MUST be passed through unchanged." Sec 5.3.13.3
 // has the same for the Stream Identifier. The Record Route behind them still takes its address.
+//
+// RFC 791 sec 3.2: "each internet module must be able to parse every option"
 void test_an_option_that_the_router_does_not_know_does_not_change(void)
 {
     static const uint8_t before[] = {1u, 0x88u, 4u, 0x12u, 0x34u, 0xDEu, 3u, 0x55u, 7u, 7u, 4u, 0u, 0u, 0u, 0u};
@@ -246,6 +248,8 @@ void test_an_option_that_the_router_does_not_know_does_not_change(void)
 }
 
 // One datagram with each of the three options, in two orders. Each one gets its own entry.
+//
+// RFC 791 sec 3.1: "They must be implemented by all IP modules (host and gateways)."
 void test_three_options_in_one_datagram(void)
 {
     static const uint8_t route_first[] = {131u, 7u, 4u, 198u, 51u, 100u, 2u, 7u, 7u, 4u, 0u,

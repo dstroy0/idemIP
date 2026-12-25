@@ -380,6 +380,8 @@ void test_the_first_fragment_is_nfb_times_eight_octets_with_mf_set(void)
 // "If an internet datagram is fragmented, its data portion must be broken on 8 octet boundaries."
 // The MTU is one that "NFB <- (MTU-IHL*4)/8" then "NFB*8" has to round down, so a fragmenter that
 // filled the MTU instead would be caught here: 301 - 20 is 281, and NFB*8 is 280.
+//
+// RFC 791 sec 2.3: "(the second portion might not be an integral multiple of 8 octets, but the first must be)"
 void test_every_fragment_but_the_last_carries_a_multiple_of_eight(void)
 {
     make_dgram(1000u, NULL, 0u, 0u);
@@ -597,6 +599,8 @@ void test_the_first_fragment_keeps_the_whole_option_area(void)
 
 // "The copied flag indicates that this option is copied into all fragments on fragmentation", and
 // "(9) IHL <- (((OIHL*4)-(length of options not copied))+3)/4".
+//
+// RFC 791 sec 3.2: "The internet header must be filled out with octets of zeros."
 void test_only_copied_options_reach_the_later_fragments(void)
 {
     make_dgram(400u, g_opts, sizeof g_opts, 0u);

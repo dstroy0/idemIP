@@ -125,6 +125,8 @@ static uint16_t ip4_frag_copy_options(const uint8_t *dgram, size_t hdr_len, uint
 // THEN discard the datagram ELSE" cut it. Everything the cut needs is computed once here: the
 // reduced header of step (9), and the "NFB*8" data octets of steps (3) and (4) for the first
 // fragment and for every one after it.
+//
+// RFC 791 sec 2.3: "(the second portion might not be an integral multiple of 8 octets, but the first must be)"
 static void ip4_frag_take(uint8_t *work)
 {
     Ip4FragIo *io = IP4_FRAG_IO(work);
@@ -239,6 +241,8 @@ static void ip4_frag_emit_first(const Ip4FragCtx *ctx, uint8_t *out, uint16_t ch
 // checksum. The octets between the last copied option and the end of the reduced header are End of
 // Option List, which sec 3.1 uses "if the end of the options would not otherwise coincide with the
 // end of the internet header".
+//
+// RFC 791 sec 3.2: "The internet header must be filled out with octets of zeros."
 static void ip4_frag_emit_rest(const Ip4FragCtx *ctx, uint8_t *out, uint16_t chunk, uint16_t units, embed_bool more)
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = ctx->dgram, .size = IDEMIP_IPV4_HDR_LEN);

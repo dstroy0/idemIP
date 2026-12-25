@@ -206,6 +206,8 @@ static void expect_route(const Ip4SourceRoute *route, const uint32_t *hops, size
 
 // RFC 1122 sec 3.2.1.8 (c): "the datagram received at D will contain the option: {G1, G2, ... Gn >>}", and the
 // "recorded route will be reversed".
+//
+// RFC 791 sec 3.1: "(though it is in the reverse of the order it must be in to be used as a source route)"
 void test_a_route_that_ended_here_is_reversed(void)
 {
     static const uint32_t record[] = {HOP(1), HOP(2), HOP(3)};

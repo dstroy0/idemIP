@@ -402,6 +402,21 @@ void idemip_ip4_forward_set_policy(uint8_t *work)
 // IDEMIP_NETIF_COUNT, or an outgoing MTU under the 68 octets RFC 791 sec 3.2 requires every internet
 // module to forward. Nothing here is BUSY: the same operands decide the same way forever, so a retry
 // can never change the answer.
+//
+// RFC 791 sec 3.1: "If this field contains the value zero, then the datagram must be destroyed."
+//
+// RFC 791 sec 3.1: "every module that processes a datagram must decrease the TTL by at least one even if it process
+// the datagram in less than a second"
+//
+// RFC 791 sec 3.2: "If the datagram is in the internet system longer than the time to live, then the datagram must
+// be destroyed."
+//
+// RFC 791 sec 3.2: "This field must be decreased at each point that the internet header is processed to reflect the
+// time spent processing the datagram. Even if no local information is available on the time actually spent, the
+// field must be decremented by 1."
+//
+// RFC 791 sec 3.2: "every module that processes a datagram must decrease the TTL by at least one even if it process
+// the datagram in less than a second"
 void idemip_ip4_forward_decide(uint8_t *work)
 {
     if (!work)

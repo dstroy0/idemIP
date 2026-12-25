@@ -110,6 +110,13 @@ void idemip_ip4_ident_clear(uint8_t *work)
 // went out no later than the last value of that block. The first value of a block thus waits until
 // the last value of the pass before is one MDL old, and each later value of the block is safe once it
 // goes. A block that the first pass began in its middle counts as whole.
+//
+// RFC 791 sec 2.3: "The originating protocol module of an internet datagram sets the identification field to a value
+// that must be unique for that source-destination pair and protocol for the time the datagram will be active in the
+// internet system."
+//
+// RFC 791 sec 3.2: "the sender must choose the Identifier to be unique for this source, destination pair and
+// protocol for the time the datagram (or any fragment of it) could be alive in the internet"
 void idemip_ip4_ident_take(uint8_t *work)
 {
     if (!work)

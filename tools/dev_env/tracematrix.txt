@@ -295,6 +295,10 @@ SP800-208-B it has the forms of XMSS, and the library has LMS and HSS
 SP800-208-C it compares the proofs of the schemes, and it has no operation
 
 [caller]
+RFC791-3.1-MUST-10 1fab9434 the application gives the option area to Output.send4, with OutputSend4Args::options
+RFC791-3.1-MUST-11 b88aae75 the application gives the option area to Output.send4, with OutputSend4Args::options
+RFC791-3.1-MUST-12 5296105a the application gives the option area to Output.send4, with OutputSend4Args::options
+RFC791-3.1-MUST-13 08850a87 the application gives the option area to Output.send4, with OutputSend4Args::options
 RFC9293-3.8.5-SHOULD-1 e196031f the application chooses the urgent mechanism, with TcpOutRunArgs::urgent
 RFC9293-3.9.1.2-SHOULD-3 b4f1ec22 the application chooses the urgent mechanism, with TcpOutRunArgs::urgent
 RFC9293-3.9.2-SHOULD-1 e7433b69 the application changes the field, with TcpPcb.opt
@@ -541,6 +545,14 @@ FIPS205-10.3-SHOULD-3 16f4c8a5 the application reads the identifier of a signatu
 FIPS205-11-SHOULD-1 3ddd71a3 the application that needs message-bound signatures selects a parameter set of slh_dsa for it, or adds its own step
 
 [not-applicable]
+RFC791-2.3-MUST-4 5cf61131 it tells why a datagram is cut, and states no rule
+RFC791-3.1-MUST-5 9eaab2c3.2 it tells how to read the field, and states no rule
+RFC791-3.2-MUST-17 f6a78609.2 it tells how to read the field, and states no rule
+RFC791-3.2-MUST-1 9382c825 it is a goal of the document, and the clauses behind it state the rules
+RFC791-3.2-MUST-2 ba39fd90 it is a goal of the document, and the clauses behind it state the rules
+RFC791-3.2-MUST-20 caae208b RFC 1122 sec 3.2.1.8 has each layer ignore the options that it does not know
+RFC791-3.3-MUST-1 24dd8755 it is a warning of the authors to the reader
+RFC791-3.3-MUST-2 470d8054 the clauses of the section state the services
 RFC9293-3.6.1-SHOULD-1 05aa3990 an application that called TcpOut.close continues to read, so the close is not the half-duplex one of MAY-1
 RFC9293-3.10.7.3-SHOULD-1 1915f44a erratum 8167 removes the text, because no IRS is known in SYN-SENT
 SP800-38B-B-MUST-1 e0156f0c it states a fact about collisions, and no rule

@@ -106,6 +106,7 @@ static uint8_t ip4_source_route_bad_hop(const Ip4SourceRoute *route)
     return hop;
 }
 
+// RFC 791 sec 3.1: "(though it is in the reverse of the order it must be in to be used as a source route)"
 IdemIpIp4RouteKind idemip_ip4_source_route_read(const Ip4RouteReadArgs *args)
 {
     *args->return_route = (Ip4SourceRoute){0};

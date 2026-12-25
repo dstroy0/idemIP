@@ -491,6 +491,10 @@ void test_a_datagram_to_a_neighbor_goes_out_at_once(void)
 }
 
 // The fields that the caller has a choice of are the ones in the header.
+//
+// RFC 791 sec 3.1: "Bit 0: reserved, must be zero"
+//
+// RFC 791 sec 3.2: "it must be careful to send well-formed datagrams"
 void test_the_header_has_what_the_caller_asked_for(void)
 {
     static const uint8_t alert[4] = {IDEMIP_IP4_OPT_RA, 4u, 0u, 0u};
@@ -690,6 +694,8 @@ void test_a_far_destination_goes_through_a_gateway(void)
 }
 
 // ipSystemStatsOutNoRoutes. An interface that is down reaches nothing.
+//
+// RFC 791 sec 3.3: "On unsuccessful returns, a reasonable report must be made as to the cause of the problem"
 void test_a_destination_with_no_route_is_refused(void)
 {
     set_addr(0u, IP0, MASK, 0u);
@@ -893,6 +899,9 @@ void test_the_path_to_this_host_has_the_mtu_of_its_interface(void)
 
 // RFC 1122 sec 3.2.1.3: the source "MUST be one of its own IP addresses". sec 3.2.1.3 (a) has { 0, 0 } for a host that
 // learns its address, and only to the limited broadcast.
+//
+// RFC 791 sec 3.3: "The internet module must check to see that the source address is one of the legal address for
+// this host."
 void test_the_source_is_an_address_of_this_host(void)
 {
     learn(PEER0, g_peer_mac, 0u);
@@ -1249,6 +1258,10 @@ void test_an_interface_with_no_ring_discards(void)
 
 // RFC 1122 sec 3.2.1.8 (c): the datagram goes to the first gateway of the route, and the option has the destination
 // last.
+//
+// RFC 791 sec 3.1: "the gateway or host IP must send the datagram directly to the next address in the source route
+// through only the directly connected network indicated in the next address to reach the next gateway or host
+// specified in the route"
 void test_a_source_route_goes_to_its_first_gateway(void)
 {
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE

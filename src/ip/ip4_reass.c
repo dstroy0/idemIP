@@ -485,6 +485,9 @@ static void ip4_reass_write(uint8_t *work, const Ip4ReassDatagram *row)
 //
 // RFC 791 sec 3.1: "All hosts must be prepared to accept datagrams of up to 576 octets (whether they arrive whole or in
 // fragments)."
+//
+// RFC 791 sec 3.2: "Every internet destination must be able to receive a datagram of 576 octets either in one piece
+// or in fragments to be reassembled."
 static void ip4_reass_take(uint8_t *work)
 {
     Ip4ReassIo *io = IP4_REASS_IO(work);
