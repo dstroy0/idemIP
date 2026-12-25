@@ -4031,7 +4031,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREF
 // Spans the operand block and the context together. The assert in resolver.c refuses a size that does not hold them.
 #ifndef IDEMIP_RESOLVER_CTX_BYTES
 #define IDEMIP_RESOLVER_CTX_BYTES                                                                                      \
-    IDEMIP_ROUND_UP(264u + (20u * (IDEMIP_RESOLVER_SERVERS + IDEMIP_DNS_QUERIES)) +                                    \
+    IDEMIP_ROUND_UP(264u + (24u * IDEMIP_ENABLE_DNS_PTR) + (20u * (IDEMIP_RESOLVER_SERVERS + IDEMIP_DNS_QUERIES)) +    \
                         (IDEMIP_ENABLE_TCP * (88u + (8u * IDEMIP_TCP_PCBS))),                                          \
                     IDEMIP_ALIGN)
 #endif

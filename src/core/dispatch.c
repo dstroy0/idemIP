@@ -36,6 +36,9 @@
 #endif
 #if IDEMIP_ENABLE_UDP
 #include "src/udp/udp.h"
+#include "src/udp/udp_defines.h"
+#include "src/udp/udp_options.h"
+#include "src/udp/udp_reass.h"
 #endif
 #if IDEMIP_ENABLE_TCP
 #include "src/arp/arp_defines.h"
@@ -48,9 +51,6 @@
 #include "src/tcp/tcp.h"
 #include "src/tcp/tcp_defines.h"
 #include "src/tcp/tcp_in.h"
-#include "src/udp/udp_defines.h"
-#include "src/udp/udp_options.h"
-#include "src/udp/udp_reass.h"
 #endif
 
 EMBED_BEGIN_DECLS
