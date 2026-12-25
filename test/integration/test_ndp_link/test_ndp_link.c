@@ -474,6 +474,97 @@ void test_an_optimistic_address_is_in_use_at_once(void)
 #endif
 }
 
+#if IDEMIP_RUNS_RESOLVER
+static unsigned g_questions;
+static embed_bool g_no_sum; // the answer has no checksum
+
+// The router is a name server too. It answers each question with 2001:db8::77:0:0:0:9.
+static void name_server(const uint8_t *frame)
+{
+    static uint8_t reply[FRAME];
+    const uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    const uint8_t *const udp = ip + IDEMIP_IPV6_HDR_LEN;
+    if (idemip_eth_type(frame) != IDEMIP_ETHERTYPE_IPV6 || idemip_ip6_next_hdr(ip) != IDEMIP_UDP_PROTO ||
+        idemip_udp_dst_port(udp) != 53u)
+    {
+        return;
+    }
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[ROUTER], frame, IDEMIP_MAC_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router, idemip_ip6_dst(ip), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(link_local(0u), idemip_ip6_src(ip), IDEMIP_IP6_ADDR_LEN);
+    const uint32_t part =
+        idemip_ip6_pseudo_accum(0u, idemip_ip6_src(ip), g_router, idemip_udp_len(udp), IDEMIP_UDP_PROTO);
+    TEST_ASSERT_EQUAL_HEX16(0u, idemip_cksum_final(idemip_cksum_accum(part, udp, idemip_udp_len(udp))));
+    g_questions++;
+    uint8_t *const ip2 = reply + IDEMIP_ETH_HDR_LEN;
+    uint8_t *const udp2 = ip2 + IDEMIP_IPV6_HDR_LEN;
+    uint8_t *const msg = udp2 + IDEMIP_UDP_HDR_LEN;
+    // The question has the header, "\4host\7example\0" of 14 octets, and 4 for its type and class.
+    size_t len = (size_t)IDEMIP_DNS_HDR_LEN + 14u + 4u;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg, .src = udp + IDEMIP_UDP_HDR_LEN, .bytes = len);
+    idemip_wr16(msg + 2u, 0x8180u);
+    idemip_wr16(msg + 6u, 1u);
+    idemip_wr16(msg + 10u, 0u);
+    idemip_wr16(msg + len, 0xC00Cu);
+    idemip_wr16(msg + len + 2u, IDEMIP_DNS_TYPE_AAAA);
+    idemip_wr16(msg + len + 4u, 1u);
+    idemip_wr32(msg + len + 6u, 60u);
+    idemip_wr16(msg + len + 10u, IDEMIP_IP6_ADDR_LEN);
+    keep(msg + len + 12u, g_far);
+    len += 12u + (size_t)IDEMIP_IP6_ADDR_LEN + IDEMIP_UDP_HDR_LEN;
+    idemip_eth_build(reply, g_mac[0], g_mac[ROUTER], (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    const IdemIpIp6BuildArgs header = {.src = g_router,
+                                       .dst = idemip_ip6_src(ip),
+                                       .payload_len = (uint16_t)len,
+                                       .next_hdr = IDEMIP_UDP_PROTO,
+                                       .hop_limit = 64u};
+    idemip_ip6_build(ip2, &header);
+    udp_write.build(udp2, 53u, idemip_udp_src_port(udp), (uint16_t)len);
+    if (!g_no_sum)
+    {
+        const uint32_t back =
+            idemip_ip6_pseudo_accum(0u, g_router, idemip_ip6_src(ip), (uint32_t)len, IDEMIP_UDP_PROTO);
+        idemip_udp_set_cksum(udp2, idemip_cksum_final(idemip_cksum_accum(back, udp2, len)));
+    }
+    put_on_wire(ROUTER, reply, (size_t)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + len);
+}
+#endif
+
+// RFC 8106 sec 5.1 has an RDNSS address in a Router Advertisement, and a link-local one has the zone of the interface.
+void test_a_question_goes_to_the_name_server_of_a_router(void)
+{
+#if IDEMIP_RUNS_RESOLVER
+    g_questions = 0u;
+    g_station = name_server;
+    hosts_up(1u);
+    run_for(4000u);
+    advertisement(1800u, 0u);
+    option_mac(IDEMIP_ICMP6_ND_OPT_SLLA, g_mac[ROUTER]);
+    uint8_t *const o = &g_msg[g_msg_len];
+    o[0] = IDEMIP_RDNSS_OPT_TYPE;
+    o[1] = 3u;
+    idemip_wr32(o + IDEMIP_RDNSS_OPT_OFF_LIFETIME, 1000u);
+    keep(o + IDEMIP_RDNSS_OPT_OFF_ADDRS, g_router);
+    g_msg_len += 24u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, asks("host.example")->status);
+    tell(g_router, g_all_nodes);
+    // RFC 8200 sec 8.1: "IPv6 receivers must discard UDP packets containing a zero checksum".
+    g_no_sum = EMBED_TRUE;
+    run_for(100u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_questions);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, asks("host.example")->status);
+    g_no_sum = EMBED_FALSE;
+    run_for(IDEMIP_DNS_RETRY_MS);
+    TEST_ASSERT_EQUAL_UINT(2u, g_questions);
+    const ResolverIo *const io = asks("host.example");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_TRUE(io->ipv6);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_far, io->addr, IDEMIP_IP6_ADDR_LEN);
+#else
+    TEST_IGNORE_MESSAGE("the build has no resolver");
+#endif
+}
+
 // RFC 4861 sec 4.2 has the M flag and the O flag for DHCPv6, and RFC 8106 and RFC 8781 have an option each.
 void test_the_application_hears_of_the_servers_and_the_flags(void)
 {
@@ -496,6 +587,9 @@ void test_the_application_hears_of_the_servers_and_the_flags(void)
     dns->addr_args.addr = server;
     Rdnss.find(g_host[0].u.rdnss);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, dns->status);
+#if IDEMIP_RUNS_RESOLVER
+    TEST_ASSERT_EQUAL_UINT8(1u, servers_known());
+#endif
     // The same advertisement again has no news.
     tell(g_router, g_all_nodes);
     run_for(1u);
@@ -503,6 +597,9 @@ void test_the_application_hears_of_the_servers_and_the_flags(void)
     // The server goes at the end of its lifetime.
     run_for(101000u);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_SERVERS, events(0u));
+#if IDEMIP_RUNS_RESOLVER
+    TEST_ASSERT_EQUAL_UINT8(0u, servers_known());
+#endif
 #if IDEMIP_ENABLE_NAT64
     // RFC 8781 sec 4: 64:ff9b::/96 for 80 seconds. The lifetime is in units of eight seconds.
     advertisement(1800u, IDEMIP_ICMP6_RA_FLAG_O);

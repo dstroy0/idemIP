@@ -36,6 +36,7 @@
 
 #if IDEMIP_ENABLE_IPV4
 #include "src/arp/arp_table.h"
+#include "src/dns/resolver.h"
 #include "src/icmp/icmp_in.h"
 #include "src/igmp/igmp.h"
 #include "src/ip/ip4_addr.h"
@@ -294,6 +295,7 @@ EMBED_ENUM_BYTE(IdemIpDispatchPcb,
  *                                 them. It gets each ICMPv4 Redirect, Datagram Too Big and Echo Reply too, for its
  *                                 routing table, and each Packet Too Big for the Destination Cache. Null leaves all of
  *                                 it to the caller
+ * @var DispatchBindArgs::resolver the stub resolver, or null. It gets each datagram to a port of its questions
  * @var DispatchBindArgs::forward  the forwarding path of a router, with IDEMIP_ENABLE_FORWARD. It gets each datagram
  * for another host. Null for a host, which drops such a datagram (RFC 1122 sec 3.2.1.3)
  * @var DispatchBindArgs::udp_pcb  the RFC 768 bindings
@@ -342,6 +344,9 @@ typedef struct
     uint8_t *output;
 #if IDEMIP_ENABLE_FORWARD
     uint8_t *forward;
+#endif
+#if IDEMIP_RUNS_RESOLVER
+    uint8_t *resolver;
 #endif
 #endif
 #if IDEMIP_ENABLE_UDP

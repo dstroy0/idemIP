@@ -100,6 +100,10 @@ typedef struct
     uint32_t msg_dst;    // its destination
     uint32_t msg_src;    // its source, or 0
     uint32_t remembered; // the lease before the interface went down (RFC 2131 sec 4.4.2)
+#if IDEMIP_RUNS_RESOLVER
+    uint32_t dns[IDEMIP_DHCP4_DNS_MAX]; // the name servers of the lease
+    uint8_t dns_count;
+#endif
 #endif
 } ConfCtx;
 
@@ -225,6 +229,30 @@ static void conf_take(uint8_t *work, uint8_t index)
 static Dhcp4Route *conf_routes(uint8_t *work)
 {
     return (Dhcp4Route *)(void *)(work + IDEMIP_IP4_CONFIG_OFF_ROUTES);
+}
+
+// The servers of a lease (RFC 2132 sec 3.8) go to the resolver when its address comes into use. They leave with it.
+static void conf_servers(uint8_t *work, embed_bool in)
+{
+#if IDEMIP_RUNS_RESOLVER
+    const ConfCtx *const ctx = CONF_CTX(work);
+    uint8_t addrs[IDEMIP_DHCP4_DNS_MAX * IDEMIP_DNS_A_RDLEN];
+    if (ctx->cfg.resolver == NULL)
+    {
+        return;
+    }
+    const uint8_t count = in ? ctx->dns_count : 0u;
+    for (uint8_t i = 0u; i < count; i++)
+    {
+        idemip_wr32(addrs + ((size_t)i * IDEMIP_DNS_A_RDLEN), ctx->dns[i]);
+    }
+    IDEMIP_RESOLVER_IO(ctx->cfg.resolver)->learn_args =
+        (ResolverLearnArgs){.addrs = addrs, .count = count, .netif = ctx->cfg.index, .source = IDEMIP_RESOLVER_DHCP};
+    Resolver.learn(ctx->cfg.resolver);
+#else
+    (void)work;
+    (void)in;
+#endif
 }
 
 // RFC 3442: the routes of option 121 go into the routing table with the address of the lease, and leave it with that
@@ -627,6 +655,7 @@ static void conf_end(uint8_t *work, uint8_t index, ConfState state)
     if (index == CONF_FIRST)
     {
         conf_route(work, EMBED_FALSE);
+        conf_servers(work, EMBED_FALSE);
     }
 #endif
     Acd.stop(CONF_ACD_AT(work, index));
@@ -968,6 +997,7 @@ static void conf_use(uint8_t *work, uint8_t index)
     if (index == CONF_FIRST)
     {
         conf_route(work, EMBED_TRUE);
+        conf_servers(work, EMBED_TRUE);
     }
 #endif
 }
@@ -1362,6 +1392,9 @@ void idemip_ip4_config_assign(uint8_t *work)
         }
         ctx->msg_len = 0u;
         ctx->route_count = 0u;
+#if IDEMIP_RUNS_RESOLVER
+        ctx->dns_count = 0u;
+#endif
 #endif
         ctx->fixed = EMBED_TRUE;
     }
@@ -1470,12 +1503,18 @@ void idemip_ip4_config_dhcp_in(uint8_t *work)
         ctx->route_count = (uint8_t)dhcp->route_count;
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = conf_routes(work), .src = dhcp->routes,
                    .bytes = (size_t)dhcp->route_count * sizeof(Dhcp4Route));
+#if IDEMIP_RUNS_RESOLVER
+        // Explicit cast narrows the count, which IDEMIP_DHCP4_DNS_MAX bounds.
+        ctx->dns_count = (uint8_t)dhcp->dns_count;
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ctx->dns, .src = dhcp->dns, .bytes = sizeof ctx->dns);
+#endif
         conf_tell(work, IDEMIP_IP4_CONFIG_EV_LEASE);
     }
     (void)conf_follow(work);
     if (CONF_ROW_AT(work, CONF_FIRST)->state == CONF_USED)
     {
         conf_route(work, EMBED_TRUE);
+        conf_servers(work, EMBED_TRUE);
     }
     io->status = IDEMIP_OK;
 }

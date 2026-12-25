@@ -2142,7 +2142,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 
 /** @brief DNS servers held, from DHCP or RFC 8106 RDNSS. */
 #ifndef IDEMIP_DNS_SERVERS
-#define IDEMIP_DNS_SERVERS 2u
+#define IDEMIP_DNS_SERVERS 4u
 #endif
 
 /**
@@ -2368,6 +2368,38 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RATE_TOKEN_MS >= 1u && IDEMIP_DHCP6_RATE_TOKEN_
 #define IDEMIP_RUNS_IP6_CONFIG                                                                                         \
     (IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP &&                        \
      IDEMIP_ENABLE_IP6_CONFIG)
+
+/**
+ * @brief The stub resolver that runs by itself (RFC 1035, RFC 5452, RFC 8106): 1 on, 0 off.
+ *
+ * src/dns/resolver.h runs the questions of dns.h with the servers of DHCP and of the routers. Dispatch gives it each
+ * answer, and the tick gives it the clock. With 0, or with IDEMIP_ENABLE_UDP or IDEMIP_ENABLE_IP_OUTPUT at 0, the build
+ * has no resolver, and the caller runs dns.
+ */
+#ifndef IDEMIP_ENABLE_RESOLVER
+#define IDEMIP_ENABLE_RESOLVER 1
+#endif
+/** @brief The build has the resolver. */
+#define IDEMIP_RUNS_RESOLVER                                                                                           \
+    (IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_IP_OUTPUT && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) &&                     \
+     IDEMIP_ENABLE_RESOLVER)
+
+/**
+ * @brief The servers that the resolver knows, from each source and each interface.
+ *
+ * RFC 8106 sec 5.3.1: "the ability to store a total of at least three RDNSS addresses (or DNSSL domain names) from the
+ * multiple sources is RECOMMENDED." The first IDEMIP_DNS_SERVERS of them have the questions.
+ */
+#ifndef IDEMIP_RESOLVER_SERVERS
+#define IDEMIP_RESOLVER_SERVERS 8u
+#endif
+/** @brief The servers that one source on one interface can have there. More of them have no place. */
+#ifndef IDEMIP_RESOLVER_SERVERS_EACH
+#define IDEMIP_RESOLVER_SERVERS_EACH 3u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_RESOLVER_SERVERS_EACH >= 1u && IDEMIP_RESOLVER_SERVERS_EACH <= IDEMIP_RESOLVER_SERVERS &&
+                        IDEMIP_RESOLVER_SERVERS <= 64u,
+                    "IDEMIP_RESOLVER_SERVERS must be 1 to 64, and it must hold the servers of one source");
 
 /**
  * @brief The least time between two exchanges that a change of the prefixes of the link starts, in milliseconds.
@@ -3350,7 +3382,7 @@ EMBED_STATIC_ASSERT((IDEMIP_PD_PREFERRED_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 #endif
 // Spans the operand block and the context together. The assert in ndp.c refuses a size that does not hold the two.
 #ifndef IDEMIP_NDP_CTX_BYTES
-#define IDEMIP_NDP_CTX_BYTES 416u
+#define IDEMIP_NDP_CTX_BYTES 432u
 #endif
 /**
  * @brief The Router Advertisement of an interface, which waits here for its place in the ring.
@@ -3713,7 +3745,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_OUT_SEG_BYTES > 60u && IDEMIP_TCP_OUT_SEG_BYTES <
 // Spans the operand block and the context together. The assert in ip4_config.c refuses a size that does not hold them.
 #ifndef IDEMIP_IP4_CONFIG_CTX_BYTES
 #define IDEMIP_IP4_CONFIG_CTX_BYTES                                                                                    \
-    (256u + (32u * IDEMIP_ENABLE_TCP) + ((88u + (8u * IDEMIP_IP4_ADDRESSES)) * IDEMIP_ENABLE_IRDP_HOST) +              \
+    (288u + (32u * IDEMIP_ENABLE_TCP) + ((88u + (8u * IDEMIP_IP4_ADDRESSES)) * IDEMIP_ENABLE_IRDP_HOST) +              \
      ((112u + (40u * IDEMIP_IP4_ADDRESSES)) * IDEMIP_ENABLE_IRDP_ROUTER))
 #endif
 #define IDEMIP_IP4_CONFIG_BORROW                                                                                       \
@@ -3761,7 +3793,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 #define IDEMIP_IP6_CONFIG_MSG_BYTES IDEMIP_ROUND_UP(8u + IDEMIP_DHCP6_MSG_SEND_MAX, IDEMIP_ALIGN)
 // Spans the operand block and the context together. The assert in ip6_config.c refuses a size that does not hold them.
 #ifndef IDEMIP_IP6_CONFIG_CTX_BYTES
-#define IDEMIP_IP6_CONFIG_CTX_BYTES 288u
+#define IDEMIP_IP6_CONFIG_CTX_BYTES 304u
 #endif
 #define IDEMIP_IP6_CONFIG_BORROW (IDEMIP_RUNS_IP6_CONFIG * (IDEMIP_IP6_CONFIG_CTX_BYTES + IDEMIP_IP6_CONFIG_MSG_BYTES))
 EMBED_STATIC_ASSERT((IDEMIP_IP6_CONFIG_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
@@ -3792,6 +3824,17 @@ EMBED_STATIC_ASSERT((IDEMIP_IP6_CONFIG_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 #ifndef IDEMIP_DNS_CTX_BYTES
 #define IDEMIP_DNS_CTX_BYTES 240u
 #endif
+// --- resolver: RFC 1035, RFC 5452 and RFC 8106, PER NODE -------------------------------------------
+// The UDP header, and the longest question: the header of 12 octets, a name of 255, its type and class, and an OPT
+// record.
+#define IDEMIP_RESOLVER_MSG_BYTES 296u
+// Spans the operand block and the context together. The assert in resolver.c refuses a size that does not hold them.
+#ifndef IDEMIP_RESOLVER_CTX_BYTES
+#define IDEMIP_RESOLVER_CTX_BYTES                                                                                      \
+    IDEMIP_ROUND_UP(264u + (20u * (IDEMIP_RESOLVER_SERVERS + IDEMIP_DNS_QUERIES)), IDEMIP_ALIGN)
+#endif
+#define IDEMIP_RESOLVER_BORROW (IDEMIP_RUNS_RESOLVER * (IDEMIP_RESOLVER_CTX_BYTES + IDEMIP_RESOLVER_MSG_BYTES))
+
 #define IDEMIP_DNS_BORROW                                                                                              \
     (IDEMIP_DNS_CTX_BYTES + (IDEMIP_DNS_QUERIES << IDEMIP_DNS_QUERY_ENTRY_SHIFT) +                                     \
      (IDEMIP_DNS_ENTRIES << IDEMIP_DNS_ENTRY_SHIFT) + (IDEMIP_DNS_NAMES << IDEMIP_DNS_NAME_SHIFT) +                    \
@@ -3821,7 +3864,8 @@ EMBED_STATIC_ASSERT((IDEMIP_IP6_CONFIG_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 // 176 on a target with 8-octet pointers and the context is 32, so the assert in tick.c holds at 256.
 #ifndef IDEMIP_TICK_CTX_BYTES
 #define IDEMIP_TICK_CTX_BYTES                                                                                          \
-    (288u + ((32u + (16u * IDEMIP_ENABLE_TCP)) * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
+    (288u + (16u * IDEMIP_RUNS_RESOLVER) +                                                                             \
+     ((32u + (16u * IDEMIP_ENABLE_TCP)) * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
 #define IDEMIP_TICK_BORROW (IDEMIP_TICK_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_TICK_IF_ENTRY_SHIFT))
 
@@ -3846,8 +3890,8 @@ EMBED_STATIC_ASSERT((IDEMIP_IP6_CONFIG_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 // IDEMIP_ENABLE_IP_OUTPUT does too, and so does IDEMIP_ENABLE_FORWARD.
 #ifndef IDEMIP_DISPATCH_CTX_BYTES
 #define IDEMIP_DISPATCH_CTX_BYTES                                                                                      \
-    (576u + (48u * IDEMIP_ENABLE_TCP_AO) + (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE) +               \
-     (16u * IDEMIP_ENABLE_ICMP_PROBE) +                                                                                \
+    (576u + (16u * IDEMIP_RUNS_RESOLVER) + (48u * IDEMIP_ENABLE_TCP_AO) +                                              \
+     (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE) + (16u * IDEMIP_ENABLE_ICMP_PROBE) +                  \
      ((32u + (32u * IDEMIP_ENABLE_FORWARD)) * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
 /**
@@ -4091,9 +4135,9 @@ EMBED_STATIC_ASSERT((IDEMIP_PMTU4_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
      IDEMIP_TCP_IN_BORROW + IDEMIP_UDPLITE_BORROW + IDEMIP_TCP_OUT_BORROW + IDEMIP_TCP_ISN_BORROW +                    \
      IDEMIP_TCP_AO_BORROW + IDEMIP_IP4_FRAG_BORROW + IDEMIP_IP4_IDENT_BORROW + IDEMIP_IP6_FRAG_BORROW +                \
      IDEMIP_IP4_ADDR_BORROW + IDEMIP_IP6_ADDR_BORROW + IDEMIP_IP6_SELECT_BORROW + IDEMIP_PMTU4_BORROW +                \
-     IDEMIP_VLAN_BORROW + IDEMIP_ETHIP6_BORROW + IDEMIP_DNS_BORROW + IDEMIP_TIMEOUTS_BORROW + IDEMIP_TICK_BORROW +     \
-     IDEMIP_DISPATCH_BORROW + IDEMIP_OUTPUT_BORROW + IDEMIP_STATS_BORROW + IDEMIP_IID_BORROW + IDEMIP_FLOW6_BORROW +   \
-     IDEMIP_IP6_IDENT_BORROW + IDEMIP_FORWARD_BORROW)
+     IDEMIP_VLAN_BORROW + IDEMIP_ETHIP6_BORROW + IDEMIP_DNS_BORROW + IDEMIP_RESOLVER_BORROW + IDEMIP_TIMEOUTS_BORROW + \
+     IDEMIP_TICK_BORROW + IDEMIP_DISPATCH_BORROW + IDEMIP_OUTPUT_BORROW + IDEMIP_STATS_BORROW + IDEMIP_IID_BORROW +    \
+     IDEMIP_FLOW6_BORROW + IDEMIP_IP6_IDENT_BORROW + IDEMIP_FORWARD_BORROW)
 
 /**
  * @brief Every octet of .bss a full build takes, so the footprint is one number a reader can see.

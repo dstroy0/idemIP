@@ -319,11 +319,20 @@ void test_a_router_with_the_o_flag_gives_the_other_configuration(void)
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP6_CONFIG_EV_LEASE, news());
     TEST_ASSERT_EQUAL_UINT8(1u, client()->dns_count);
     TEST_ASSERT_NULL(global(0u));
+#if IDEMIP_RUNS_RESOLVER
+    TEST_ASSERT_EQUAL_UINT8(1u, servers_known());
+#endif
     // RFC 9915 sec 18.2.12: on a new link the client "MUST initiate an Information-request/Reply message exchange".
     link_goes(EMBED_FALSE);
     run_for(1000u);
+#if IDEMIP_RUNS_RESOLVER
+    TEST_ASSERT_EQUAL_UINT8(0u, servers_known());
+#endif
     link_goes(EMBED_TRUE);
     run_for(8000u);
+#if IDEMIP_RUNS_RESOLVER
+    TEST_ASSERT_EQUAL_UINT8(1u, servers_known());
+#endif
     TEST_ASSERT_EQUAL_UINT(2u, heard(IDEMIP_DHCP6_INFORMATION_REQUEST));
     router_says(IDEMIP_ICMP6_RA_FLAG_M | IDEMIP_ICMP6_RA_FLAG_O);
     run_for(6000u);

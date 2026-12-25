@@ -21,6 +21,7 @@
 #define IDEMIP_IP4_CONFIG_H
 
 #include "src/acd/acd.h"
+#include "src/dns/resolver.h"
 #include "src/icmp/irdp_host.h"
 #include "src/icmp/irdp_router.h"
 
@@ -58,6 +59,7 @@ EMBED_BEGIN_DECLS
  * @var Ip4ConfigBindArgs::tcp_out   the send unit of TCP, or null. With it, a conflict resets the connections of the
  *                                   address (RFC 5227 sec 2.4)
  * @var Ip4ConfigBindArgs::tcp_pcb   the TCBs of that unit. The two go together
+ * @var Ip4ConfigBindArgs::resolver  the stub resolver, or null. It gets the servers of each lease
  * @var Ip4ConfigBindArgs::index     the interface
  * @var Ip4ConfigBindArgs::irdp_broadcast each Router Solicitation is a broadcast, for a link with no IP multicast
  */
@@ -81,6 +83,9 @@ typedef struct
 #if IDEMIP_ENABLE_TCP
     uint8_t *tcp_out;
     uint8_t *tcp_pcb;
+#endif
+#if IDEMIP_RUNS_RESOLVER
+    uint8_t *resolver;
 #endif
     uint8_t index;
 #if IDEMIP_ENABLE_IRDP_HOST
