@@ -79,7 +79,7 @@ typedef struct
  * @var UdpPcbAddrArgs::port  the RFC 768 Source Port on a bind, Destination Port on a connect,
  *                            IDEMIP_UDP_PCB_PORT_ANY to be assigned one
  * @var UdpPcbAddrArgs::zone  the RFC 4007 sec 6 zone index qualifying a non-global IPv6 address
- * @var UdpPcbAddrArgs::netif the interface this endpoint is pinned to, 0 for none
+ * @var UdpPcbAddrArgs::pin   the pin to an interface, which idemip_pin gives, or 0 for none
  * @var UdpPcbAddrArgs::rand  a random word, read only on a bind of IDEMIP_UDP_PCB_PORT_ANY. RFC 6056
  *                            sec 3.3: "Ephemeral port selection algorithms SHOULD obfuscate the
  *                            selection of their ephemeral ports, since this helps to mitigate a
@@ -96,7 +96,7 @@ typedef struct
     uint16_t index;
     uint16_t port;
     uint8_t zone;
-    uint8_t netif;
+    uint8_t pin;
 } UdpPcbAddrArgs;
 
 /**
@@ -126,8 +126,8 @@ typedef struct
  *                                  IPv6
  * @var UdpPcbOptArgs::mcast_ttl    RFC 1112 sec 6.1: the "time-to-live of an outgoing multicast
  *                                  datagram", which "should default to 1"
- * @var UdpPcbOptArgs::mcast_netif  RFC 1112 sec 6.1: "which network interface is be used for the
- *                                  multicast transmission", 0 for the default
+ * @var UdpPcbOptArgs::mcast_pin    RFC 1112 sec 6.1: "which network interface is be used for the
+ *                                  multicast transmission", as a pin. 0 for the default
  * @var UdpPcbOptArgs::flags        the binding's option bits, one of them the RFC 1112 sec 6.1
  *                                  inhibit on looping a multicast datagram back
  * @var UdpPcbOptArgs::zero_cksum_tx RFC 6936 sec 4 item 3: the binding may send "datagrams with a
@@ -150,7 +150,7 @@ typedef struct
     uint8_t tos;
     uint8_t ttl;
     uint8_t mcast_ttl;
-    uint8_t mcast_netif;
+    uint8_t mcast_pin;
     uint8_t flags;
     embed_bool zero_cksum_tx;
     embed_bool zero_cksum_rx;
@@ -228,11 +228,11 @@ typedef struct
  * @var UdpPcbInfo::cksum_len_rx the least coverage accepted
  * @var UdpPcbInfo::local_zone   the RFC 4007 sec 6 zone index of the local address
  * @var UdpPcbInfo::remote_zone  the zone index of the remote address
- * @var UdpPcbInfo::netif        the interface the binding is pinned to, 0 for none
+ * @var UdpPcbInfo::pin          the pin to an interface, which idemip_pin gives, or 0 for none
  * @var UdpPcbInfo::tos          RFC 791 sec 3.1 Type of Service
  * @var UdpPcbInfo::ttl          RFC 791 sec 3.1 Time to Live
  * @var UdpPcbInfo::mcast_ttl    RFC 1112 sec 6.1 multicast time-to-live
- * @var UdpPcbInfo::mcast_netif  RFC 1112 sec 6.1 outgoing multicast interface
+ * @var UdpPcbInfo::mcast_pin    RFC 1112 sec 6.1 outgoing multicast interface, as a pin
  * @var UdpPcbInfo::flags        the binding's option bits
  * @var UdpPcbInfo::ip_version   4 or 6
  * @var UdpPcbInfo::lite         RFC 3828 UDP-Lite rather than RFC 768 UDP
@@ -254,11 +254,11 @@ typedef struct
     uint16_t cksum_len_rx;
     uint8_t local_zone;
     uint8_t remote_zone;
-    uint8_t netif;
+    uint8_t pin;
     uint8_t tos;
     uint8_t ttl;
     uint8_t mcast_ttl;
-    uint8_t mcast_netif;
+    uint8_t mcast_pin;
     uint8_t flags;
     uint8_t ip_version;
     embed_bool lite;

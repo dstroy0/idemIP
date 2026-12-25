@@ -11,6 +11,7 @@
  * the same thing.
  */
 
+#include "src/common.h"
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
 #include "src/common_defines.h"
@@ -4040,7 +4041,7 @@ static embed_bool tcp_out_load(uint8_t *work, uint16_t pcb, TcpOutWay *way)
     a->ack = tp->vars.rcv_nxt;
     a->wnd = tp->vars.rcv_wnd;
     a->rcv_scale = tp->ctl.rcv_scale;
-    way->netif = tp->info.netif;
+    way->netif = idemip_pin_netif(tp->info.pin);
     way->tos = tp->info.tos;
     way->ttl = tp->info.ttl;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
@@ -5387,7 +5388,7 @@ static IdemIpStatus tcp_out_local(uint8_t *work, TcpOutWay *way)
         return IDEMIP_ERR;
     }
     tp->bind_args = (TcpPcbAddrArgs){
-        .ip = chosen, .port = named, .index = pcb, .zone = info->local_zone, .netif = info->netif, .rand = isn->isn};
+        .ip = chosen, .port = named, .index = pcb, .zone = info->local_zone, .pin = info->pin, .rand = isn->isn};
     TcpPcb.bind(units->tcp_pcb);
     // The operand cannot be the storage of the TCB, which the call writes.
     uint8_t peer[IDEMIP_TCP_PCB_ADDR_BYTES];

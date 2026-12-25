@@ -996,7 +996,7 @@ typedef struct
  * @var TcpPcbAddrArgs::port  the local port on a bind, IDEMIP_TCP_PCB_PORT_ANY to be assigned one;
  *                            the remote port on a connect
  * @var TcpPcbAddrArgs::zone  the RFC 4007 sec 6 zone index qualifying a non-global IPv6 address
- * @var TcpPcbAddrArgs::netif the interface this end is pinned to, 0 for none
+ * @var TcpPcbAddrArgs::pin   the pin to an interface, which idemip_pin gives, or 0 for none. A bind reads it
  * @var TcpPcbAddrArgs::rand  an unpredictable 32-bit word, read only by a bind of
  *                            IDEMIP_TCP_PCB_PORT_ANY. RFC 6056 sec 3.3: "Ephemeral port selection
  *                            algorithms SHOULD obfuscate the selection of their ephemeral ports,
@@ -1011,7 +1011,7 @@ typedef struct
     uint16_t index;
     uint16_t port;
     uint8_t zone;
-    uint8_t netif;
+    uint8_t pin;
 } TcpPcbAddrArgs;
 
 /**
@@ -1052,7 +1052,8 @@ typedef struct
  *                                   in the caller's storage
  * @var TcpPcbListenArgs::port       the local port to accept on
  * @var TcpPcbListenArgs::zone       the RFC 4007 sec 6 zone index of that address
- * @var TcpPcbListenArgs::netif      the interface to accept on, 0 for any
+ * @var TcpPcbListenArgs::pin        the pin to an interface, which idemip_pin gives, or 0 for none. Each connection of
+ * it has the same pin
  * @var TcpPcbListenArgs::backlog    connections held in SYN-RECEIVED before a further request is
  *                                   refused, which @ref TcpPcbNs::accept applies. Zero holds none
  *                                   and is refused here, since a listener that can accept nothing
@@ -1077,7 +1078,7 @@ typedef struct
     const uint8_t *ip;
     uint16_t port;
     uint8_t zone;
-    uint8_t netif;
+    uint8_t pin;
     uint8_t backlog;
     uint8_t ip_version;
     uint32_t rcv_wnd;
@@ -1177,7 +1178,7 @@ typedef struct
  * @var TcpPcbInfo::remote_port the remote port number
  * @var TcpPcbInfo::local_zone  the RFC 4007 sec 6 zone index of the local address
  * @var TcpPcbInfo::remote_zone the zone index of the remote address
- * @var TcpPcbInfo::netif       the interface the connection is pinned to, 0 for none
+ * @var TcpPcbInfo::pin         the pin to an interface, which idemip_pin gives, or 0 for none
  * @var TcpPcbInfo::tos         RFC 791 sec 3.1 Type of Service
  * @var TcpPcbInfo::ttl         RFC 791 sec 3.1 Time to Live, the RFC 8200 sec 3 Hop Limit over IPv6
  * @var TcpPcbInfo::ip_version  4 or 6
@@ -1204,7 +1205,7 @@ typedef struct
     uint16_t ooseq;
     uint8_t local_zone;
     uint8_t remote_zone;
-    uint8_t netif;
+    uint8_t pin;
     uint8_t tos;
     uint8_t ttl;
     uint8_t ip_version;

@@ -11,6 +11,7 @@
  * and are not held past the call that uses them.
  */
 
+#include "src/common.h"
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
 #include "src/core/dispatch.h"
@@ -1727,6 +1728,27 @@ typedef enum
     D_COOKIE_DROP,     ///< the cookie is valid, and no TCB or no place in the backlog is free
 } DCookie;
 
+// The pin of a connection that a peer opens. RFC 1122 sec 3.3.4.2 lets a datagram come on any interface, so a
+// connection has no pin. A link-local peer is on one link alone (RFC 3927 sec 2.6.2, RFC 4007 sec 6), and its
+// connection has the pin to the interface that the segment came on.
+static uint8_t d_tcp_pin(uint8_t *work, const uint8_t *remote_ip, uint8_t ip_version)
+{
+    embed_bool link = EMBED_FALSE;
+#if IDEMIP_ENABLE_IPV4
+    if (ip_version == IDEMIP_IP4_VERSION)
+    {
+        link = (embed_bool)(idemip_ip4_addr_type(idemip_rd32(remote_ip)) == IDEMIP_IP4_TYPE_LINK_LOCAL);
+    }
+#endif
+#if IDEMIP_ENABLE_IPV6
+    if (ip_version == IDEMIP_IP6_VERSION)
+    {
+        link = (embed_bool)(idemip_ip6_addr_type(remote_ip) == IDEMIP_IP6_TYPE_LINK_LOCAL);
+    }
+#endif
+    return link ? idemip_pin(D_IO(work)->netif) : 0u;
+}
+
 // A segment to a listener with ACK, and with no SYN and no RST, can carry a cookie in SEG.ACK - 1, and the IRS is
 // SEG.SEQ - 1. A valid cookie opens a TCB in SYN-RECEIVED, as the third check of RFC 9293 sec 3.10.7.2 would have left
 // it with the cookie as the ISS. The caller then gives the segment to the SYN-RECEIVED state, which takes the ACK and
@@ -1778,13 +1800,12 @@ static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *local_ip, const u
     tp->bind_args.ip = local_ip;
     tp->bind_args.port = idemip_tcp_dst_port(seg);
     tp->bind_args.zone = 0u;
-    tp->bind_args.netif = D_IO(work)->netif;
+    tp->bind_args.pin = d_tcp_pin(work, remote_ip, ip_version);
     TcpPcb.bind(ctx->tcp_pcb);
     tp->connect_args.index = pcb;
     tp->connect_args.ip = remote_ip;
     tp->connect_args.port = idemip_tcp_src_port(seg);
     tp->connect_args.zone = 0u;
-    tp->connect_args.netif = D_IO(work)->netif;
     TcpPcb.connect(ctx->tcp_pcb);
     tp->accept_args.index = pcb;
     tp->accept_args.listener = listener->index;
@@ -2323,13 +2344,12 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         tp->bind_args.ip = local_ip;
         tp->bind_args.port = idemip_tcp_dst_port(seg);
         tp->bind_args.zone = 0u;
-        tp->bind_args.netif = io->netif;
+        tp->bind_args.pin = d_tcp_pin(work, remote_ip, ip_version);
         TcpPcb.bind(ctx->tcp_pcb);
         tp->connect_args.index = pcb;
         tp->connect_args.ip = remote_ip;
         tp->connect_args.port = idemip_tcp_src_port(seg);
         tp->connect_args.zone = 0u;
-        tp->connect_args.netif = io->netif;
         TcpPcb.connect(ctx->tcp_pcb);
         tp->accept_args.index = pcb;
         tp->accept_args.listener = listener.index;

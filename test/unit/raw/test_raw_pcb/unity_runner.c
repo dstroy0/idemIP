@@ -2,6 +2,7 @@
 
 /*=======Automagically Detected Files To Include=====*/
 #include "unity.h"
+#include "src/common.h"
 #include "src/raw/raw_pcb.h"
 #include "support/borrows.h"
 #include "support/fill_bytes.h"
@@ -120,56 +121,56 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/raw/test_raw_pcb/test_raw_pcb.c");
-  run_test(test_every_entry_survives_a_null_borrow, "test_every_entry_survives_a_null_borrow", 83);
-  run_test(test_the_published_offsets_are_ordered_and_do_not_overlap, "test_the_published_offsets_are_ordered_and_do_not_overlap", 92);
-  run_test(test_an_uncleared_borrow_is_refused, "test_an_uncleared_borrow_is_refused", 106);
-  run_test(test_clear_zeroes_the_table, "test_clear_zeroes_the_table", 133);
-  run_test(test_clear_repeats, "test_clear_repeats", 147);
-  run_test(test_clear_leaves_the_operands_alone, "test_clear_leaves_the_operands_alone", 157);
-  run_test(test_two_borrows_share_no_byte, "test_two_borrows_share_no_byte", 172);
-  run_test(test_a_clear_on_one_borrow_leaves_the_other_table_untouched, "test_a_clear_on_one_borrow_leaves_the_other_table_untouched", 194);
-  run_test(test_an_index_past_the_table_is_refused, "test_an_index_past_the_table_is_refused", 213);
-  run_test(test_a_missing_address_operand_is_refused, "test_a_missing_address_operand_is_refused", 236);
-  run_test(test_a_refused_load_reports_no_binding, "test_a_refused_load_reports_no_binding", 257);
-  run_test(test_open_takes_an_entry_and_reports_it, "test_open_takes_an_entry_and_reports_it", 407);
-  run_test(test_two_opens_take_two_entries, "test_two_opens_take_two_entries", 418);
-  run_test(test_a_new_binding_carries_the_rfc_defaults, "test_a_new_binding_carries_the_rfc_defaults", 430);
-  run_test(test_open_refuses_a_version_that_is_not_4_or_6, "test_open_refuses_a_version_that_is_not_4_or_6", 446);
-  run_test(test_a_full_table_is_busy_and_a_close_frees_an_entry, "test_a_full_table_is_busy_and_a_close_frees_an_entry", 458);
-  run_test(test_close_refuses_an_entry_no_open_holds, "test_close_refuses_an_entry_no_open_holds", 478);
-  run_test(test_a_closed_binding_matches_nothing, "test_a_closed_binding_matches_nothing", 488);
-  run_test(test_bind_sets_the_send_src_and_load_reports_it, "test_bind_sets_the_send_src_and_load_reports_it", 504);
-  run_test(test_bind_accepts_the_all_zero_wildcard, "test_bind_accepts_the_all_zero_wildcard", 521);
-  run_test(test_bind_refuses_a_broadcast_or_multicast_source, "test_bind_refuses_a_broadcast_or_multicast_source", 533);
-  run_test(test_bind_refuses_an_ipv6_multicast_source, "test_bind_refuses_an_ipv6_multicast_source", 553);
-  run_test(test_bind_and_connect_refuse_an_entry_no_open_holds, "test_bind_and_connect_refuse_an_entry_no_open_holds", 570);
-  run_test(test_connect_sets_the_send_dst_and_disconnect_clears_it, "test_connect_sets_the_send_dst_and_disconnect_clears_it", 582);
-  run_test(test_disconnect_repeats, "test_disconnect_repeats", 599);
-  run_test(test_connect_refuses_the_unspecified_destination, "test_connect_refuses_the_unspecified_destination", 610);
-  run_test(test_set_opts_writes_the_tos_ttl_and_flags, "test_set_opts_writes_the_tos_ttl_and_flags", 632);
-  run_test(test_set_opts_refuses_a_zero_ttl, "test_set_opts_refuses_a_zero_ttl", 645);
-  run_test(test_set_opts_takes_the_rfc_3542_offset_of_two, "test_set_opts_takes_the_rfc_3542_offset_of_two", 658);
-  run_test(test_set_opts_refuses_an_odd_checksum_offset, "test_set_opts_refuses_an_odd_checksum_offset", 677);
-  run_test(test_minus_one_disables_the_checksum_and_no_other_negative_is_an_offset, "test_minus_one_disables_the_checksum_and_no_other_negative_is_an_offset", 694);
-  run_test(test_set_opts_refuses_a_checksum_offset_on_an_ipv4_binding, "test_set_opts_refuses_a_checksum_offset_on_an_ipv4_binding", 713);
-  run_test(test_set_opts_refuses_a_checksum_offset_on_an_icmpv6_binding, "test_set_opts_refuses_a_checksum_offset_on_an_icmpv6_binding", 724);
-  run_test(test_find_matches_on_the_protocol_number, "test_find_matches_on_the_protocol_number", 744);
-  run_test(test_a_wildcard_binding_matches_any_local_address, "test_a_wildcard_binding_matches_any_local_address", 756);
-  run_test(test_a_specific_binding_matches_only_its_own_local_address, "test_a_specific_binding_matches_only_its_own_local_address", 769);
-  run_test(test_a_v4_binding_compares_four_octets, "test_a_v4_binding_compares_four_octets", 782);
-  run_test(test_a_connected_binding_matches_only_its_own_remote_address, "test_a_connected_binding_matches_only_its_own_remote_address", 800);
-  run_test(test_a_specific_binding_outranks_a_wildcard, "test_a_specific_binding_outranks_a_wildcard", 814);
-  run_test(test_a_connected_binding_outranks_an_unconnected_one, "test_a_connected_binding_outranks_an_unconnected_one", 830);
-  run_test(test_find_is_the_same_call_on_the_same_table, "test_find_is_the_same_call_on_the_same_table", 845);
-  run_test(test_find_matches_only_the_version_the_binding_was_opened_on, "test_find_matches_only_the_version_the_binding_was_opened_on", 858);
-  run_test(test_find_refuses_a_version_that_is_not_4_or_6, "test_find_refuses_a_version_that_is_not_4_or_6", 878);
-  run_test(test_a_netif_pinned_binding_answers_only_that_interface, "test_a_netif_pinned_binding_answers_only_that_interface", 889);
-  run_test(test_the_rfc_4007_zone_index_qualifies_a_link_local_address, "test_the_rfc_4007_zone_index_qualifies_a_link_local_address", 906);
-  run_test(test_the_rfc_4007_zone_index_qualifies_a_connected_remote, "test_the_rfc_4007_zone_index_qualifies_a_connected_remote", 928);
-  run_test(test_no_binding_is_err_and_not_busy, "test_no_binding_is_err_and_not_busy", 943);
-  run_test(test_a_binding_on_one_borrow_matches_nothing_on_the_other, "test_a_binding_on_one_borrow_matches_nothing_on_the_other", 954);
-  run_test(test_a_binding_takes_no_broadcast_source_and_no_index_past_the_table, "test_a_binding_takes_no_broadcast_source_and_no_index_past_the_table", 974);
-  run_test(test_a_lookup_with_no_destination_address_is_refused, "test_a_lookup_with_no_destination_address_is_refused", 1012);
+  run_test(test_every_entry_survives_a_null_borrow, "test_every_entry_survives_a_null_borrow", 84);
+  run_test(test_the_published_offsets_are_ordered_and_do_not_overlap, "test_the_published_offsets_are_ordered_and_do_not_overlap", 93);
+  run_test(test_an_uncleared_borrow_is_refused, "test_an_uncleared_borrow_is_refused", 107);
+  run_test(test_clear_zeroes_the_table, "test_clear_zeroes_the_table", 134);
+  run_test(test_clear_repeats, "test_clear_repeats", 148);
+  run_test(test_clear_leaves_the_operands_alone, "test_clear_leaves_the_operands_alone", 158);
+  run_test(test_two_borrows_share_no_byte, "test_two_borrows_share_no_byte", 173);
+  run_test(test_a_clear_on_one_borrow_leaves_the_other_table_untouched, "test_a_clear_on_one_borrow_leaves_the_other_table_untouched", 195);
+  run_test(test_an_index_past_the_table_is_refused, "test_an_index_past_the_table_is_refused", 214);
+  run_test(test_a_missing_address_operand_is_refused, "test_a_missing_address_operand_is_refused", 237);
+  run_test(test_a_refused_load_reports_no_binding, "test_a_refused_load_reports_no_binding", 258);
+  run_test(test_open_takes_an_entry_and_reports_it, "test_open_takes_an_entry_and_reports_it", 408);
+  run_test(test_two_opens_take_two_entries, "test_two_opens_take_two_entries", 419);
+  run_test(test_a_new_binding_carries_the_rfc_defaults, "test_a_new_binding_carries_the_rfc_defaults", 431);
+  run_test(test_open_refuses_a_version_that_is_not_4_or_6, "test_open_refuses_a_version_that_is_not_4_or_6", 447);
+  run_test(test_a_full_table_is_busy_and_a_close_frees_an_entry, "test_a_full_table_is_busy_and_a_close_frees_an_entry", 459);
+  run_test(test_close_refuses_an_entry_no_open_holds, "test_close_refuses_an_entry_no_open_holds", 479);
+  run_test(test_a_closed_binding_matches_nothing, "test_a_closed_binding_matches_nothing", 489);
+  run_test(test_bind_sets_the_send_src_and_load_reports_it, "test_bind_sets_the_send_src_and_load_reports_it", 505);
+  run_test(test_bind_accepts_the_all_zero_wildcard, "test_bind_accepts_the_all_zero_wildcard", 522);
+  run_test(test_bind_refuses_a_broadcast_or_multicast_source, "test_bind_refuses_a_broadcast_or_multicast_source", 534);
+  run_test(test_bind_refuses_an_ipv6_multicast_source, "test_bind_refuses_an_ipv6_multicast_source", 554);
+  run_test(test_bind_and_connect_refuse_an_entry_no_open_holds, "test_bind_and_connect_refuse_an_entry_no_open_holds", 571);
+  run_test(test_connect_sets_the_send_dst_and_disconnect_clears_it, "test_connect_sets_the_send_dst_and_disconnect_clears_it", 583);
+  run_test(test_disconnect_repeats, "test_disconnect_repeats", 600);
+  run_test(test_connect_refuses_the_unspecified_destination, "test_connect_refuses_the_unspecified_destination", 611);
+  run_test(test_set_opts_writes_the_tos_ttl_and_flags, "test_set_opts_writes_the_tos_ttl_and_flags", 633);
+  run_test(test_set_opts_refuses_a_zero_ttl, "test_set_opts_refuses_a_zero_ttl", 646);
+  run_test(test_set_opts_takes_the_rfc_3542_offset_of_two, "test_set_opts_takes_the_rfc_3542_offset_of_two", 659);
+  run_test(test_set_opts_refuses_an_odd_checksum_offset, "test_set_opts_refuses_an_odd_checksum_offset", 678);
+  run_test(test_minus_one_disables_the_checksum_and_no_other_negative_is_an_offset, "test_minus_one_disables_the_checksum_and_no_other_negative_is_an_offset", 695);
+  run_test(test_set_opts_refuses_a_checksum_offset_on_an_ipv4_binding, "test_set_opts_refuses_a_checksum_offset_on_an_ipv4_binding", 714);
+  run_test(test_set_opts_refuses_a_checksum_offset_on_an_icmpv6_binding, "test_set_opts_refuses_a_checksum_offset_on_an_icmpv6_binding", 725);
+  run_test(test_find_matches_on_the_protocol_number, "test_find_matches_on_the_protocol_number", 745);
+  run_test(test_a_wildcard_binding_matches_any_local_address, "test_a_wildcard_binding_matches_any_local_address", 757);
+  run_test(test_a_specific_binding_matches_only_its_own_local_address, "test_a_specific_binding_matches_only_its_own_local_address", 770);
+  run_test(test_a_v4_binding_compares_four_octets, "test_a_v4_binding_compares_four_octets", 783);
+  run_test(test_a_connected_binding_matches_only_its_own_remote_address, "test_a_connected_binding_matches_only_its_own_remote_address", 801);
+  run_test(test_a_specific_binding_outranks_a_wildcard, "test_a_specific_binding_outranks_a_wildcard", 815);
+  run_test(test_a_connected_binding_outranks_an_unconnected_one, "test_a_connected_binding_outranks_an_unconnected_one", 831);
+  run_test(test_find_is_the_same_call_on_the_same_table, "test_find_is_the_same_call_on_the_same_table", 846);
+  run_test(test_find_matches_only_the_version_the_binding_was_opened_on, "test_find_matches_only_the_version_the_binding_was_opened_on", 859);
+  run_test(test_find_refuses_a_version_that_is_not_4_or_6, "test_find_refuses_a_version_that_is_not_4_or_6", 879);
+  run_test(test_a_netif_pinned_binding_answers_only_that_interface, "test_a_netif_pinned_binding_answers_only_that_interface", 890);
+  run_test(test_the_rfc_4007_zone_index_qualifies_a_link_local_address, "test_the_rfc_4007_zone_index_qualifies_a_link_local_address", 911);
+  run_test(test_the_rfc_4007_zone_index_qualifies_a_connected_remote, "test_the_rfc_4007_zone_index_qualifies_a_connected_remote", 933);
+  run_test(test_no_binding_is_err_and_not_busy, "test_no_binding_is_err_and_not_busy", 948);
+  run_test(test_a_binding_on_one_borrow_matches_nothing_on_the_other, "test_a_binding_on_one_borrow_matches_nothing_on_the_other", 959);
+  run_test(test_a_binding_takes_no_broadcast_source_and_no_index_past_the_table, "test_a_binding_takes_no_broadcast_source_and_no_index_past_the_table", 979);
+  run_test(test_a_lookup_with_no_destination_address_is_refused, "test_a_lookup_with_no_destination_address_is_refused", 1017);
 
   return UNITY_END();
 }

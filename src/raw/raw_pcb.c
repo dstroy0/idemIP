@@ -33,7 +33,7 @@ typedef struct
     int16_t cksum_offset;
     uint8_t local_zone;
     uint8_t remote_zone;
-    uint8_t netif;
+    uint8_t pin;
     uint8_t proto;
     uint8_t tos;
     uint8_t ttl;
@@ -215,7 +215,7 @@ static void raw_pcb_set_local(uint8_t *work, const RawPcbAddrArgs *args)
     mmgr_buf_zero(e->f.local_ip, sizeof e->f.local_ip);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = e->f.local_ip, .at = args->ip, .size = len);
     e->f.local_zone = args->zone;
-    e->f.netif = args->netif;
+    e->f.pin = args->pin;
     io->status = IDEMIP_OK;
 }
 
@@ -293,7 +293,7 @@ static void raw_pcb_read(uint8_t *work, uint16_t index)
     io->info.cksum_offset = e->f.cksum_offset;
     io->info.local_zone = e->f.local_zone;
     io->info.remote_zone = e->f.remote_zone;
-    io->info.netif = e->f.netif;
+    io->info.pin = e->f.pin;
     io->info.proto = e->f.proto;
     io->info.tos = e->f.tos;
     io->info.ttl = e->f.ttl;
@@ -314,7 +314,7 @@ static embed_bool raw_pcb_score(const RawPcbEntry *e, const RawPcbFindArgs *a, u
     {
         return EMBED_FALSE;
     }
-    if (e->f.netif != 0u && e->f.netif != a->netif)
+    if (!idemip_pin_takes(e->f.pin, a->netif))
     {
         return EMBED_FALSE;
     }

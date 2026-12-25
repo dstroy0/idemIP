@@ -14,6 +14,7 @@
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
+#include "src/common.h"
 #include "src/tcp/tcp_pcb.h"
 
 #include "src/tcp/tcp_defines.h"
@@ -787,7 +788,7 @@ void test_bind_sets_the_local_half_of_the_four_tuple(void)
     IO(work_a)->bind_args.ip = g_local;
     IO(work_a)->bind_args.port = 80u;
     IO(work_a)->bind_args.zone = 0u;
-    IO(work_a)->bind_args.netif = 3u;
+    IO(work_a)->bind_args.pin = 3u;
     TcpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(80u, IO(work_a)->port);
@@ -796,7 +797,7 @@ void test_bind_sets_the_local_half_of_the_four_tuple(void)
     TcpPcb.load(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT16(80u, IO(work_a)->info.local_port);
-    TEST_ASSERT_EQUAL_UINT8(3u, IO(work_a)->info.netif);
+    TEST_ASSERT_EQUAL_UINT8(3u, IO(work_a)->info.pin);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_local, IO(work_a)->info.local_ip, G_ADDR_OCTETS);
     // A bind reads its own version's address and no further: RFC 791 sec 3.1's four octets or
     // RFC 8200 sec 3's sixteen. Whatever the version does not reach stays zero.
@@ -856,7 +857,7 @@ void test_the_ephemeral_draw_steps_over_a_port_a_listener_holds(void)
     IO(work_a)->listen_args.ip = g_local;
     IO(work_a)->listen_args.port = served;
     IO(work_a)->listen_args.zone = 0u;
-    IO(work_a)->listen_args.netif = 0u;
+    IO(work_a)->listen_args.pin = 0u;
     IO(work_a)->listen_args.backlog = 1u;
     IO(work_a)->listen_args.rcv_wnd = IDEMIP_TCP_WND;
     IO(work_a)->listen_args.ip_version = G_IP_VERSION;
@@ -1963,7 +1964,7 @@ void test_find_matches_the_swapped_four_tuple_of_a_segment(void)
     IO(work_a)->bind_args.index = idx;
     IO(work_a)->bind_args.ip = g_local;
     IO(work_a)->bind_args.port = 1025u;
-    IO(work_a)->bind_args.netif = 0u;
+    IO(work_a)->bind_args.pin = 0u;
     TcpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     IO(work_a)->connect_args.index = idx;
@@ -2010,7 +2011,7 @@ void test_find_honors_the_interface_a_connection_is_pinned_to(void)
     IO(work_a)->bind_args.index = idx;
     IO(work_a)->bind_args.ip = g_local;
     IO(work_a)->bind_args.port = 1025u;
-    IO(work_a)->bind_args.netif = 2u;
+    IO(work_a)->bind_args.pin = idemip_pin(2u);
     TcpPcb.bind(work_a);
     IO(work_a)->connect_args.index = idx;
     IO(work_a)->connect_args.ip = g_remote;
@@ -2029,6 +2030,41 @@ void test_find_honors_the_interface_a_connection_is_pinned_to(void)
     IO(work_a)->find_args.netif = 3u;
     TcpPcb.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+}
+
+// The interface 0 has a pin as each other one has. A connection takes the pin of its listener.
+void test_a_connection_has_the_pin_of_its_listener(void)
+{
+    TcpPcb.clear(work_a);
+    IO(work_a)->listen_args = (TcpPcbListenArgs){.ip = g_local,
+                                                 .port = 443u,
+                                                 .pin = idemip_pin(0u),
+                                                 .backlog = 1u,
+                                                 .rcv_wnd = IDEMIP_TCP_WND,
+                                                 .ip_version = G_IP_VERSION};
+    TcpPcb.listen(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    const uint16_t listener = IO(work_a)->index;
+    IO(work_a)->find_args = (TcpPcbFindArgs){.local_ip = g_local,
+                                             .remote_ip = g_remote,
+                                             .local_port = 443u,
+                                             .remote_port = 5000u,
+                                             .ip_version = G_IP_VERSION,
+                                             .netif = 1u};
+    TcpPcb.find_listener(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IO(work_a)->status, "a listener of interface 0 took interface 1");
+    IO(work_a)->find_args.netif = 0u;
+    TcpPcb.find_listener(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+
+    const uint16_t idx = open_pcb(work_a);
+    IO(work_a)->accept_args.index = idx;
+    IO(work_a)->accept_args.listener = listener;
+    TcpPcb.accept(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    IO(work_a)->pcb_args.index = idx;
+    TcpPcb.load(work_a);
+    TEST_ASSERT_EQUAL_UINT8(idemip_pin(0u), IO(work_a)->info.pin);
 }
 
 // RFC 9293 sec 3.10.7.1: "If the state is CLOSED (i.e., TCB does not exist)". No TCB is that case,
@@ -2057,7 +2093,7 @@ void test_listen_creates_a_record_in_the_listen_state(void)
     IO(work_a)->listen_args.ip = g_local;
     IO(work_a)->listen_args.port = 80u;
     IO(work_a)->listen_args.zone = 0u;
-    IO(work_a)->listen_args.netif = 0u;
+    IO(work_a)->listen_args.pin = 0u;
     IO(work_a)->listen_args.backlog = 4u;
     IO(work_a)->listen_args.rcv_wnd = IDEMIP_TCP_WND;
     IO(work_a)->listen_args.ip_version = G_IP_VERSION;
@@ -2884,7 +2920,7 @@ void test_a_listener_is_matched_on_its_version_its_port_its_interface_and_its_zo
     IO(work_a)->listen_args.ip = l6;
     IO(work_a)->listen_args.port = 443u;
     IO(work_a)->listen_args.zone = 2u;
-    IO(work_a)->listen_args.netif = 1u;
+    IO(work_a)->listen_args.pin = idemip_pin(1u);
     IO(work_a)->listen_args.backlog = 1u;
     IO(work_a)->listen_args.rcv_wnd = IDEMIP_TCP_WND;
     IO(work_a)->listen_args.ip_version = 6u;
@@ -3282,7 +3318,7 @@ void test_a_lookup_differing_in_any_part_of_the_four_tuple_finds_nothing(void)
     IO(work_a)->bind_args.ip = g_local;
     IO(work_a)->bind_args.port = 40000u;
     IO(work_a)->bind_args.zone = 0u;
-    IO(work_a)->bind_args.netif = 0u;
+    IO(work_a)->bind_args.pin = 0u;
     TcpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     IO(work_a)->connect_args.index = idx;
@@ -3347,7 +3383,7 @@ void test_an_active_open_is_refused_only_where_all_four_parts_already_stand_toge
         IO(work_a)->bind_args.ip = locals[k];
         IO(work_a)->bind_args.port = ports[k];
         IO(work_a)->bind_args.zone = 0u;
-        IO(work_a)->bind_args.netif = 0u;
+        IO(work_a)->bind_args.pin = 0u;
         TcpPcb.bind(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
         IO(work_a)->connect_args.index = i;
@@ -3363,7 +3399,7 @@ void test_an_active_open_is_refused_only_where_all_four_parts_already_stand_toge
     IO(work_a)->bind_args.ip = g_local;
     IO(work_a)->bind_args.port = 40000u;
     IO(work_a)->bind_args.zone = 0u;
-    IO(work_a)->bind_args.netif = 0u;
+    IO(work_a)->bind_args.pin = 0u;
     TcpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     IO(work_a)->connect_args.index = idx;
@@ -3379,7 +3415,7 @@ void test_an_active_open_is_refused_only_where_all_four_parts_already_stand_toge
     IO(work_a)->bind_args.ip = g_local;
     IO(work_a)->bind_args.port = 40000u;
     IO(work_a)->bind_args.zone = 0u;
-    IO(work_a)->bind_args.netif = 0u;
+    IO(work_a)->bind_args.pin = 0u;
     TcpPcb.bind(work_a);
     IO(work_a)->connect_args.index = dup;
     IO(work_a)->connect_args.ip = other_remote;
@@ -3403,7 +3439,7 @@ void test_a_backlog_counts_only_the_connections_that_came_through_that_listener(
         IO(work_a)->listen_args.ip = g_local;
         IO(work_a)->listen_args.port = (uint16_t)(80u + k);
         IO(work_a)->listen_args.zone = 0u;
-        IO(work_a)->listen_args.netif = 0u;
+        IO(work_a)->listen_args.pin = 0u;
         IO(work_a)->listen_args.backlog = 1u;
         IO(work_a)->listen_args.rcv_wnd = IDEMIP_TCP_WND;
         IO(work_a)->listen_args.ip_version = G_IP_VERSION;
@@ -3499,7 +3535,7 @@ void test_the_ip_version_is_part_of_the_name_a_socket_is_held_under(void)
     IO(work_a)->listen_args.ip = v4_local;
     IO(work_a)->listen_args.port = 80u;
     IO(work_a)->listen_args.zone = 0u;
-    IO(work_a)->listen_args.netif = 0u;
+    IO(work_a)->listen_args.pin = 0u;
     IO(work_a)->listen_args.backlog = 2u;
     IO(work_a)->listen_args.rcv_wnd = IDEMIP_TCP_WND;
     IO(work_a)->listen_args.ip_version = 4u;
@@ -3526,7 +3562,7 @@ void test_the_ip_version_is_part_of_the_name_a_socket_is_held_under(void)
         IO(work_a)->bind_args.ip = locals[k];
         IO(work_a)->bind_args.port = 40000u;
         IO(work_a)->bind_args.zone = 0u;
-        IO(work_a)->bind_args.netif = 0u;
+        IO(work_a)->bind_args.pin = 0u;
         TcpPcb.bind(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
         IO(work_a)->connect_args.index = i;

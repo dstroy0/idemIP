@@ -247,6 +247,31 @@ static const struct
 } g_segments[] = {{LISTEN_PORT, IDEMIP_TCP_SYN}, {SHUT_PORT, IDEMIP_TCP_SYN}, {SHUT_PORT, IDEMIP_TCP_ACK}};
 #define SEGMENTS (sizeof g_segments / sizeof g_segments[0])
 
+static uint8_t pin_of_connection(void)
+{
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    expect_syn_ack();
+    tp->pcb_args.index = io()->pcb;
+    TcpPcb.load(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    return tp->info.pin;
+}
+
+// RFC 1122 sec 3.3.4.2 lets the segments of a connection come on another interface. A link-local peer is on one link
+// (RFC 3927 sec 2.6.2, RFC 4007 sec 6), and that link can be the interface 0.
+void test_a_connection_of_a_link_local_peer_has_a_pin(void)
+{
+    static const uint8_t near6[IDEMIP_IP6_ADDR_LEN] = {0xFEu, 0x80u, [15] = 0x09u};
+    send4(g_local_mac, REMOTE_IP4, LOCAL_IP4, LISTEN_PORT, IDEMIP_TCP_SYN);
+    TEST_ASSERT_EQUAL_UINT8(0u, pin_of_connection());
+    send4(g_local_mac, 0xA9FE0109u, LOCAL_IP4, LISTEN_PORT, IDEMIP_TCP_SYN);
+    TEST_ASSERT_EQUAL_UINT8(idemip_pin(0u), pin_of_connection());
+    send6(g_remote_ip6, g_local_ip6, LISTEN_PORT, IDEMIP_TCP_SYN);
+    TEST_ASSERT_EQUAL_UINT8(0u, pin_of_connection());
+    send6(near6, g_local_ip6, LISTEN_PORT, IDEMIP_TCP_SYN);
+    TEST_ASSERT_EQUAL_UINT8(idemip_pin(0u), pin_of_connection());
+}
+
 // The same segments between two hosts get their answers, so each refusal below is the address alone.
 void test_a_segment_between_two_hosts_gets_its_answer(void)
 {

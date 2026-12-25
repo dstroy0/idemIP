@@ -17,6 +17,7 @@
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
+#include "src/common.h"
 #include "src/raw/raw_pcb.h"
 
 #include "support/borrows.h"
@@ -321,12 +322,12 @@ static IdemIpStatus do_close(uint8_t *w, uint16_t idx)
     return IDEMIP_RAW_PCB_IO(w)->status;
 }
 
-static IdemIpStatus do_bind(uint8_t *w, uint16_t idx, const uint8_t *ip, uint8_t zone, uint8_t nif)
+static IdemIpStatus do_bind(uint8_t *w, uint16_t idx, const uint8_t *ip, uint8_t zone, uint8_t pin)
 {
     IDEMIP_RAW_PCB_IO(w)->bind_args.index = idx;
     IDEMIP_RAW_PCB_IO(w)->bind_args.ip = ip;
     IDEMIP_RAW_PCB_IO(w)->bind_args.zone = zone;
-    IDEMIP_RAW_PCB_IO(w)->bind_args.netif = nif;
+    IDEMIP_RAW_PCB_IO(w)->bind_args.pin = pin;
     RawPcb.bind(w);
     return IDEMIP_RAW_PCB_IO(w)->status;
 }
@@ -336,7 +337,7 @@ static IdemIpStatus do_connect(uint8_t *w, uint16_t idx, const uint8_t *ip, uint
     IDEMIP_RAW_PCB_IO(w)->connect_args.index = idx;
     IDEMIP_RAW_PCB_IO(w)->connect_args.ip = ip;
     IDEMIP_RAW_PCB_IO(w)->connect_args.zone = zone;
-    IDEMIP_RAW_PCB_IO(w)->connect_args.netif = 0u;
+    IDEMIP_RAW_PCB_IO(w)->connect_args.pin = 0u;
     RawPcb.connect(w);
     return IDEMIP_RAW_PCB_IO(w)->status;
 }
@@ -437,7 +438,7 @@ void test_a_new_binding_carries_the_rfc_defaults(void)
     TEST_ASSERT_EQUAL_INT16_MESSAGE(-1, IDEMIP_RAW_PCB_IO(work_a)->info.cksum_offset,
                                     "RFC 3542 sec 3.1 disables IPV6_CHECKSUM by default");
     TEST_ASSERT_EQUAL_UINT8(EMBED_FALSE, IDEMIP_RAW_PCB_IO(work_a)->info.connected);
-    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_RAW_PCB_IO(work_a)->info.netif);
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_RAW_PCB_IO(work_a)->info.pin);
     TEST_ASSERT_EQUAL_MEMORY(v4_any, IDEMIP_RAW_PCB_IO(work_a)->info.local_ip, 4u);
 }
 
@@ -508,7 +509,7 @@ void test_bind_sets_the_send_src_and_load_reports_it(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_a, 0u, 3u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_load(work_a, 0u));
     TEST_ASSERT_EQUAL_MEMORY(v4_a, IDEMIP_RAW_PCB_IO(work_a)->info.local_ip, 4u);
-    TEST_ASSERT_EQUAL_UINT8(3u, IDEMIP_RAW_PCB_IO(work_a)->info.netif);
+    TEST_ASSERT_EQUAL_UINT8(3u, IDEMIP_RAW_PCB_IO(work_a)->info.pin);
 
     // The address load reports is the entry's own storage inside this borrow, not the operand.
     const uint8_t *reported = IDEMIP_RAW_PCB_IO(work_a)->info.local_ip;
@@ -890,10 +891,14 @@ void test_a_netif_pinned_binding_answers_only_that_interface(void)
 {
     RawPcb.clear(work_a);
     TEST_ASSERT_EQUAL_UINT16(0u, do_open(work_a, PROTO_A, 4u));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_any, 0u, 2u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_any, 0u, idemip_pin(2u)));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_A, 4u, v4_a, v4_peer, 0u, 0u, 2u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, PROTO_A, 4u, v4_a, v4_peer, 0u, 0u, 3u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, PROTO_A, 4u, v4_a, v4_peer, 0u, 0u, 0u));
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_any, 0u, idemip_pin(0u)));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_A, 4u, v4_a, v4_peer, 0u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, do_find(work_a, PROTO_A, 4u, v4_a, v4_peer, 0u, 0u, 1u));
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_bind(work_a, 0u, v4_any, 0u, 0u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_find(work_a, PROTO_A, 4u, v4_a, v4_peer, 0u, 0u, 3u));
@@ -980,7 +985,7 @@ void test_a_binding_takes_no_broadcast_source_and_no_index_past_the_table(void)
     IDEMIP_RAW_PCB_IO(work_a)->bind_args.index = idx;
     IDEMIP_RAW_PCB_IO(work_a)->bind_args.ip = limited;
     IDEMIP_RAW_PCB_IO(work_a)->bind_args.zone = 0u;
-    IDEMIP_RAW_PCB_IO(work_a)->bind_args.netif = 0u;
+    IDEMIP_RAW_PCB_IO(work_a)->bind_args.pin = 0u;
     RawPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_RAW_PCB_IO(work_a)->status,
                                   "a binding took the limited broadcast as its own address");
@@ -1001,7 +1006,7 @@ void test_a_binding_takes_no_broadcast_source_and_no_index_past_the_table(void)
     IDEMIP_RAW_PCB_IO(work_a)->connect_args.index = (uint16_t)IDEMIP_RAW_PCBS;
     IDEMIP_RAW_PCB_IO(work_a)->connect_args.ip = g_remote;
     IDEMIP_RAW_PCB_IO(work_a)->connect_args.zone = 0u;
-    IDEMIP_RAW_PCB_IO(work_a)->connect_args.netif = 0u;
+    IDEMIP_RAW_PCB_IO(work_a)->connect_args.pin = 0u;
     RawPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_RAW_PCB_IO(work_a)->status,
                                   "a connect took an index past the table");

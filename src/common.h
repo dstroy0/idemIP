@@ -73,6 +73,29 @@ EMBED_TABLE_STORAGE SpanNs span EMBED_UNUSED = {
     .eq = idemip_bytes_eq,
 };
 
+/**
+ * @brief The pin of a binding to interface @p netif.
+ *
+ * The interfaces count from zero, and zero is the value of an operand that has no initializer. Thus the pin is one more
+ * than the interface, and a pin of zero is no pin. The interface 0xFF, which is any interface, has the pin zero.
+ */
+EMBED_INLINE uint8_t idemip_pin(uint8_t netif)
+{
+    return (uint8_t)(netif + 1u); // Explicit cast narrows the sum, and 0xFF becomes zero
+}
+
+/** @brief The interface that @p pin names, or 0xFF, which is any interface, for no pin. */
+EMBED_INLINE uint8_t idemip_pin_netif(uint8_t pin)
+{
+    return (uint8_t)(pin - 1u); // Explicit cast narrows the difference, and zero becomes 0xFF
+}
+
+/** @brief Whether a binding with @p pin takes what comes on interface @p netif. */
+EMBED_INLINE embed_bool idemip_pin_takes(uint8_t pin, uint8_t netif)
+{
+    return (embed_bool)(pin == 0u || pin == idemip_pin(netif));
+}
+
 EMBED_END_DECLS
 
 #endif // IDEMIP_COMMON_H

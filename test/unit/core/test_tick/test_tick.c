@@ -1470,7 +1470,7 @@ void test_the_flush_phase_sends_the_acknowledgment_the_batch_aggregated(void)
     tp->listen_args.ip = local;
     tp->listen_args.port = 5001u;
     tp->listen_args.zone = 0u;
-    tp->listen_args.netif = 0u;
+    tp->listen_args.pin = 0u;
     tp->listen_args.backlog = 2u;
     tp->listen_args.rcv_wnd = IDEMIP_TCP_WND;
     tp->listen_args.ip_version = 4u;

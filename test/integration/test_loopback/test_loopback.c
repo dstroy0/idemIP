@@ -726,13 +726,13 @@ static void node_tcp_in(Node *n, const uint8_t *ip, size_t len, uint16_t desc)
         tp->bind_args.ip = local16;
         tp->bind_args.port = idemip_tcp_dst_port(seg);
         tp->bind_args.zone = 0u;
-        tp->bind_args.netif = 0u;
+        tp->bind_args.pin = 0u;
         TcpPcb.bind(n->b->tpcb);
         tp->connect_args.index = index;
         tp->connect_args.ip = remote16;
         tp->connect_args.port = idemip_tcp_src_port(seg);
         tp->connect_args.zone = 0u;
-        tp->connect_args.netif = 0u;
+        tp->connect_args.pin = 0u;
         TcpPcb.connect(n->b->tpcb);
         tp->accept_args.index = index;
         tp->accept_args.listener = listener;
@@ -1247,7 +1247,7 @@ static void node_open_udp(Node *n, uint16_t port)
     io->bind_args.ip = local16;
     io->bind_args.port = port;
     io->bind_args.zone = 0u;
-    io->bind_args.netif = 0u;
+    io->bind_args.pin = 0u;
     UdpPcb.bind(n->b->udp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 }
@@ -1368,7 +1368,7 @@ static void tcp_connect(Node *n, uint32_t remote_ip, uint16_t local_port, uint16
     tp->bind_args.ip = local16;
     tp->bind_args.port = local_port;
     tp->bind_args.zone = 0u;
-    tp->bind_args.netif = 0u;
+    tp->bind_args.pin = 0u;
     TcpPcb.bind(n->b->tpcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     n->tcp.local_port = tp->port;
@@ -1377,7 +1377,7 @@ static void tcp_connect(Node *n, uint32_t remote_ip, uint16_t local_port, uint16
     tp->connect_args.ip = remote16;
     tp->connect_args.port = remote_port;
     tp->connect_args.zone = 0u;
-    tp->connect_args.netif = 0u;
+    tp->connect_args.pin = 0u;
     TcpPcb.connect(n->b->tpcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     n->tcp.remote_ip = remote_ip;
@@ -1411,7 +1411,7 @@ static void tcp_listen(Node *n, uint16_t port)
     tp->listen_args.ip = local16;
     tp->listen_args.port = port;
     tp->listen_args.zone = 0u;
-    tp->listen_args.netif = 0u;
+    tp->listen_args.pin = 0u;
     tp->listen_args.backlog = 1u;
     tp->listen_args.rcv_wnd = IDEMIP_TCP_WND;
     tp->listen_args.ip_version = 4u;

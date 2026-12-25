@@ -10,6 +10,7 @@
  * the same call on the same borrow does the same thing.
  */
 
+#include "src/common.h"
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
 #include "src/udp/udp_defines.h"
@@ -35,11 +36,11 @@ typedef struct
     uint16_t cksum_len_rx;
     uint8_t local_zone;
     uint8_t remote_zone;
-    uint8_t netif;
+    uint8_t pin;
     uint8_t tos;
     uint8_t ttl;
     uint8_t mcast_ttl;
-    uint8_t mcast_netif;
+    uint8_t mcast_pin;
     uint8_t flags;
     uint8_t ip_version;
     embed_bool lite;
@@ -212,8 +213,8 @@ static embed_bool udp_pcb_addr_same(const uint8_t *a, uint8_t az, const uint8_t 
     return (udp_pcb_addr_eq(a, b, n) && az == bz) ? EMBED_TRUE : EMBED_FALSE;
 }
 
-// True when two interface pins admit a common datagram: either takes any, or both take the one.
-static embed_bool udp_pcb_netif_overlap(uint8_t a, uint8_t b)
+// True when two pins admit a common datagram: either takes any interface, or both take the one.
+static embed_bool udp_pcb_pins_overlap(uint8_t a, uint8_t b)
 {
     return (a == 0u || b == 0u || a == b) ? EMBED_TRUE : EMBED_FALSE;
 }
@@ -235,8 +236,7 @@ static embed_bool udp_pcb_bind_taken(uint8_t *work, uint16_t skip, const UdpPcbF
         {
             continue;
         }
-        if (!udp_pcb_addr_same(o->local_ip, o->local_zone, a->ip, a->zone, n) ||
-            !udp_pcb_netif_overlap(o->netif, a->netif))
+        if (!udp_pcb_addr_same(o->local_ip, o->local_zone, a->ip, a->zone, n) || !udp_pcb_pins_overlap(o->pin, a->pin))
         {
             continue;
         }
@@ -254,7 +254,7 @@ static embed_bool udp_pcb_bind_taken(uint8_t *work, uint16_t skip, const UdpPcbF
 static embed_bool udp_pcb_connect_taken(uint8_t *work, uint16_t skip, const UdpPcbFields *e, const UdpPcbAddrArgs *a)
 {
     uint8_t n = udp_pcb_addr_len(e->ip_version);
-    uint8_t netif = (a->netif != 0u) ? a->netif : e->netif;
+    const uint8_t pin = (a->pin != 0u) ? a->pin : e->pin;
     if (e->local_port == (uint16_t)IDEMIP_UDP_PCB_PORT_ANY)
     {
         return EMBED_FALSE;
@@ -268,8 +268,7 @@ static embed_bool udp_pcb_connect_taken(uint8_t *work, uint16_t skip, const UdpP
             continue;
         }
         if (udp_pcb_addr_same(o->local_ip, o->local_zone, e->local_ip, e->local_zone, n) &&
-            udp_pcb_addr_same(o->remote_ip, o->remote_zone, a->ip, a->zone, n) &&
-            udp_pcb_netif_overlap(o->netif, netif))
+            udp_pcb_addr_same(o->remote_ip, o->remote_zone, a->ip, a->zone, n) && udp_pcb_pins_overlap(o->pin, pin))
         {
             return EMBED_TRUE;
         }
@@ -353,7 +352,7 @@ static uint16_t udp_pcb_match(uint8_t *work)
         {
             continue;
         }
-        if (f->netif != 0u && f->netif != a->netif)
+        if (!idemip_pin_takes(f->pin, a->netif))
         {
             continue;
         }
@@ -509,7 +508,7 @@ void idemip_udp_pcb_bind(uint8_t *work)
     }
     udp_pcb_addr_store(e->f.local_ip, io->bind_args.ip, udp_pcb_addr_len(e->f.ip_version));
     e->f.local_zone = io->bind_args.zone;
-    e->f.netif = io->bind_args.netif;
+    e->f.pin = io->bind_args.pin;
     e->f.local_port = port;
     io->port = port;
     io->status = IDEMIP_OK;
@@ -546,9 +545,9 @@ void idemip_udp_pcb_connect(uint8_t *work)
     }
     udp_pcb_addr_store(e->f.remote_ip, io->connect_args.ip, n);
     e->f.remote_zone = io->connect_args.zone;
-    if (io->connect_args.netif != 0u)
+    if (io->connect_args.pin != 0u)
     {
-        e->f.netif = io->connect_args.netif;
+        e->f.pin = io->connect_args.pin;
     }
     e->f.remote_port = io->connect_args.port;
     e->f.connected = EMBED_TRUE;
@@ -655,7 +654,7 @@ void idemip_udp_pcb_set_opts(uint8_t *work)
     e->f.tos = io->opt_args.tos;
     e->f.ttl = io->opt_args.ttl;
     e->f.mcast_ttl = io->opt_args.mcast_ttl;
-    e->f.mcast_netif = io->opt_args.mcast_netif;
+    e->f.mcast_pin = io->opt_args.mcast_pin;
     e->f.flags = io->opt_args.flags;
     io->status = IDEMIP_OK;
 }
@@ -719,11 +718,11 @@ void idemip_udp_pcb_load(uint8_t *work)
     io->info.cksum_len_rx = e->f.cksum_len_rx;
     io->info.local_zone = e->f.local_zone;
     io->info.remote_zone = e->f.remote_zone;
-    io->info.netif = e->f.netif;
+    io->info.pin = e->f.pin;
     io->info.tos = e->f.tos;
     io->info.ttl = e->f.ttl;
     io->info.mcast_ttl = e->f.mcast_ttl;
-    io->info.mcast_netif = e->f.mcast_netif;
+    io->info.mcast_pin = e->f.mcast_pin;
     io->info.flags = e->f.flags;
     io->info.ip_version = e->f.ip_version;
     io->info.lite = e->f.lite;

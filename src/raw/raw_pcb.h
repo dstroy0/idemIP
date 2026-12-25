@@ -57,14 +57,14 @@ typedef struct
  *                            four read when the binding's version is 4
  * @var RawPcbAddrArgs::index the entry an open reported
  * @var RawPcbAddrArgs::zone  the RFC 4007 sec 6 zone index qualifying a non-global IPv6 address
- * @var RawPcbAddrArgs::netif the interface this endpoint is pinned to, 0 for none
+ * @var RawPcbAddrArgs::pin   the pin to an interface, which idemip_pin gives, or 0 for none
  */
 typedef struct
 {
     const uint8_t *ip;
     uint16_t index;
     uint8_t zone;
-    uint8_t netif;
+    uint8_t pin;
 } RawPcbAddrArgs;
 
 /**
@@ -131,7 +131,7 @@ typedef struct
  * @var RawPcbInfo::cksum_offset the RFC 3542 sec 3.1 IPV6_CHECKSUM offset, or -1 when disabled
  * @var RawPcbInfo::local_zone   the RFC 4007 sec 6 zone index of @c src
  * @var RawPcbInfo::remote_zone  the zone index of @c dst
- * @var RawPcbInfo::netif        the interface the binding is pinned to, 0 for none
+ * @var RawPcbInfo::pin          the pin to an interface, which idemip_pin gives, or 0 for none
  * @var RawPcbInfo::proto        the SEND parameter @c prot
  * @var RawPcbInfo::tos          the SEND parameter @c TOS
  * @var RawPcbInfo::ttl          the SEND parameter @c TTL
@@ -146,7 +146,7 @@ typedef struct
     int16_t cksum_offset;
     uint8_t local_zone;
     uint8_t remote_zone;
-    uint8_t netif;
+    uint8_t pin;
     uint8_t proto;
     uint8_t tos;
     uint8_t ttl;

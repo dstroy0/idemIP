@@ -451,7 +451,6 @@ static embed_bool rslv_open(uint8_t *work, uint16_t port)
     {
         return EMBED_FALSE;
     }
-    const uint8_t netif = IDEMIP_OUTPUT_IO(ctx->cfg.output)->netif;
     tp->open_args.ip_version = ctx->to.ipv6 ? (uint8_t)IDEMIP_IP6_VERSION : (uint8_t)IDEMIP_IP4_VERSION;
     TcpPcb.open(ctx->cfg.tcp_pcb);
     if (tp->status != IDEMIP_OK)
@@ -459,9 +458,10 @@ static embed_bool rslv_open(uint8_t *work, uint16_t port)
         return EMBED_FALSE;
     }
     const uint16_t pcb = tp->index;
-    tp->bind_args = (TcpPcbAddrArgs){.ip = local, .rand = rslv_random(work), .index = pcb, .netif = netif};
+    tp->bind_args =
+        (TcpPcbAddrArgs){.ip = local, .rand = rslv_random(work), .index = pcb, .pin = idemip_pin(ctx->to.netif)};
     TcpPcb.bind(ctx->cfg.tcp_pcb);
-    tp->connect_args = (TcpPcbAddrArgs){.ip = ctx->to.addr, .index = pcb, .port = port, .netif = netif};
+    tp->connect_args = (TcpPcbAddrArgs){.ip = ctx->to.addr, .index = pcb, .port = port};
     TcpPcb.connect(ctx->cfg.tcp_pcb);
     TcpOutIo *const out = rslv_run(work, pcb);
     out->run_args.rcv_wnd = IDEMIP_RESOLVER_STREAM_BYTES;

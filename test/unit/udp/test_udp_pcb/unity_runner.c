@@ -2,6 +2,7 @@
 
 /*=======Automagically Detected Files To Include=====*/
 #include "unity.h"
+#include "src/common.h"
 #include "src/udp/udp_pcb.h"
 #include "src/udp/udp_defines.h"
 #include "src/udp/udp_options.h"
@@ -141,76 +142,76 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/udp/test_udp_pcb/test_udp_pcb.c");
-  run_test(test_every_entry_survives_a_null_borrow, "test_every_entry_survives_a_null_borrow", 89);
-  run_test(test_the_published_offsets_are_ordered_and_do_not_overlap, "test_the_published_offsets_are_ordered_and_do_not_overlap", 98);
-  run_test(test_an_uncleared_borrow_is_refused, "test_an_uncleared_borrow_is_refused", 112);
-  run_test(test_clear_zeroes_the_table, "test_clear_zeroes_the_table", 143);
-  run_test(test_clear_repeats, "test_clear_repeats", 158);
-  run_test(test_clear_leaves_the_operands_alone, "test_clear_leaves_the_operands_alone", 168);
-  run_test(test_two_borrows_share_no_byte, "test_two_borrows_share_no_byte", 183);
-  run_test(test_a_clear_on_one_borrow_leaves_the_other_table_untouched, "test_a_clear_on_one_borrow_leaves_the_other_table_untouched", 205);
-  run_test(test_an_index_past_the_table_is_refused, "test_an_index_past_the_table_is_refused", 224);
-  run_test(test_a_missing_address_operand_is_refused, "test_a_missing_address_operand_is_refused", 247);
-  run_test(test_a_refused_load_reports_no_binding, "test_a_refused_load_reports_no_binding", 268);
-  run_test(test_open_takes_a_free_entry_and_reports_it, "test_open_takes_a_free_entry_and_reports_it", 389);
-  run_test(test_open_refuses_a_version_that_is_not_4_or_6, "test_open_refuses_a_version_that_is_not_4_or_6", 401);
-  run_test(test_open_stamps_the_rfc1112_multicast_ttl_default_of_one, "test_open_stamps_the_rfc1112_multicast_ttl_default_of_one", 422);
-  run_test(test_a_full_table_is_busy_and_a_close_makes_the_retry_succeed, "test_a_full_table_is_busy_and_a_close_makes_the_retry_succeed", 439);
-  run_test(test_close_frees_the_entry_and_a_load_then_refuses_it, "test_close_frees_the_entry_and_a_load_then_refuses_it", 463);
-  run_test(test_an_entry_that_is_not_open_is_refused, "test_an_entry_that_is_not_open_is_refused", 481);
-  run_test(test_bind_reports_the_port_it_was_given, "test_bind_reports_the_port_it_was_given", 514);
-  run_test(test_bind_of_port_any_settles_in_the_rfc6335_dynamic_range, "test_bind_of_port_any_settles_in_the_rfc6335_dynamic_range", 530);
-  run_test(test_two_binds_of_port_any_settle_on_different_ports, "test_two_binds_of_port_any_settle_on_different_ports", 544);
-  run_test(test_the_ephemeral_draw_follows_the_callers_random_word, "test_the_ephemeral_draw_follows_the_callers_random_word", 562);
-  run_test(test_bind_refuses_an_endpoint_another_binding_carries, "test_bind_refuses_an_endpoint_another_binding_carries", 590);
-  run_test(test_bind_admits_the_same_port_on_two_different_addresses, "test_bind_admits_the_same_port_on_two_different_addresses", 610);
-  run_test(test_a_wildcard_and_a_named_address_are_two_bindings_of_one_port, "test_a_wildcard_and_a_named_address_are_two_bindings_of_one_port", 621);
-  run_test(test_two_wildcard_binds_of_one_port_are_refused, "test_two_wildcard_binds_of_one_port_are_refused", 631);
-  run_test(test_one_endpoint_on_two_interfaces_is_two_bindings, "test_one_endpoint_on_two_interfaces_is_two_bindings", 649);
-  run_test(test_two_connects_off_one_local_endpoint_are_two_bindings, "test_two_connects_off_one_local_endpoint_are_two_bindings", 670);
-  run_test(test_two_versions_do_not_conflict_on_one_port, "test_two_versions_do_not_conflict_on_one_port", 693);
-  run_test(test_connect_sets_the_remote_pair, "test_connect_sets_the_remote_pair", 704);
-  run_test(test_connect_refuses_a_destination_port_of_zero, "test_connect_refuses_a_destination_port_of_zero", 721);
-  run_test(test_connect_refuses_an_unspecified_destination_address, "test_connect_refuses_an_unspecified_destination_address", 738);
-  run_test(test_disconnect_clears_the_remote_pair_and_keeps_the_local_one, "test_disconnect_clears_the_remote_pair_and_keeps_the_local_one", 753);
-  run_test(test_set_opts_stores_the_rfc1122_mechanisms, "test_set_opts_stores_the_rfc1122_mechanisms", 781);
-  run_test(test_set_opts_refuses_a_time_to_live_of_zero, "test_set_opts_refuses_a_time_to_live_of_zero", 806);
-  run_test(test_set_opts_refuses_a_coverage_of_one_through_seven, "test_set_opts_refuses_a_coverage_of_one_through_seven", 848);
-  run_test(test_set_opts_admits_a_coverage_of_zero_and_eight_on_a_lite_binding, "test_set_opts_admits_a_coverage_of_zero_and_eight_on_a_lite_binding", 874);
-  run_test(test_set_opts_refuses_a_coverage_on_a_binding_that_is_not_lite, "test_set_opts_refuses_a_coverage_on_a_binding_that_is_not_lite", 897);
-  run_test(test_find_delivers_to_the_only_binding, "test_find_delivers_to_the_only_binding", 916);
-  run_test(test_find_prefers_a_specific_local_address_over_the_wildcard, "test_find_prefers_a_specific_local_address_over_the_wildcard", 931);
-  run_test(test_find_prefers_a_connected_binding_over_an_unconnected_one, "test_find_prefers_a_connected_binding_over_an_unconnected_one", 954);
-  run_test(test_find_passes_over_a_connected_binding_whose_remote_pair_differs, "test_find_passes_over_a_connected_binding_whose_remote_pair_differs", 972);
-  run_test(test_find_reports_no_binding_when_the_port_is_unbound, "test_find_reports_no_binding_when_the_port_is_unbound", 997);
-  run_test(test_find_passes_over_an_open_entry_that_was_never_bound, "test_find_passes_over_an_open_entry_that_was_never_bound", 1012);
-  run_test(test_find_honors_the_interface_a_binding_is_pinned_to, "test_find_honors_the_interface_a_binding_is_pinned_to", 1025);
-  run_test(test_find_discards_a_coverage_of_one_through_seven, "test_find_discards_a_coverage_of_one_through_seven", 1044);
-  run_test(test_find_blocks_a_coverage_under_the_bindings_minimum, "test_find_blocks_a_coverage_under_the_bindings_minimum", 1098);
-  run_test(test_find_keeps_a_partial_coverage_off_a_binding_that_is_not_lite, "test_find_keeps_a_partial_coverage_off_a_binding_that_is_not_lite", 1132);
-  run_test(test_find_compares_four_octets_for_version_4, "test_find_compares_four_octets_for_version_4", 1151);
-  run_test(test_find_compares_sixteen_octets_for_version_6, "test_find_compares_sixteen_octets_for_version_6", 1172);
-  run_test(test_find_separates_two_zones_of_one_address, "test_find_separates_two_zones_of_one_address", 1191);
-  run_test(test_find_refuses_a_version_the_binding_does_not_carry, "test_find_refuses_a_version_the_binding_does_not_carry", 1217);
-  run_test(test_find_repeats, "test_find_repeats", 1236);
-  run_test(test_a_find_is_a_function_of_its_borrow_alone, "test_a_find_is_a_function_of_its_borrow_alone", 1253);
-  run_test(test_two_tables_do_not_share_a_port, "test_two_tables_do_not_share_a_port", 1279);
-  run_test(test_a_connect_claims_the_whole_five_tuple_and_not_a_part_of_it, "test_a_connect_claims_the_whole_five_tuple_and_not_a_part_of_it", 1295);
-  run_test(test_a_connect_pins_the_interface_the_caller_names, "test_a_connect_pins_the_interface_the_caller_names", 1361);
-  run_test(test_a_zone_is_part_of_the_endpoint_a_connect_names, "test_a_zone_is_part_of_the_endpoint_a_connect_names", 1396);
-  run_test(test_the_most_specific_binding_takes_a_datagram_whatever_order_the_table_holds_them, "test_the_most_specific_binding_takes_a_datagram_whatever_order_the_table_holds_them", 1428);
-  run_test(test_a_lookup_with_no_source_address_is_refused, "test_a_lookup_with_no_source_address_is_refused", 1449);
-  run_test(test_a_binding_that_is_not_udp_lite_takes_no_partial_coverage_at_either_end, "test_a_binding_that_is_not_udp_lite_takes_no_partial_coverage_at_either_end", 1466);
-  run_test(test_a_rebind_of_a_connected_binding_is_refused_only_where_the_whole_tuple_would_repeat, "test_a_rebind_of_a_connected_binding_is_refused_only_where_the_whole_tuple_would_repeat", 1492);
-  run_test(test_the_connect_scan_passes_over_what_cannot_be_the_same_tuple, "test_the_connect_scan_passes_over_what_cannot_be_the_same_tuple", 1530);
-  run_test(test_a_binding_opens_with_both_zero_checksum_modes_off, "test_a_binding_opens_with_both_zero_checksum_modes_off", 1593);
-  run_test(test_set_opts_enables_both_zero_checksum_modes_on_an_ipv6_binding, "test_set_opts_enables_both_zero_checksum_modes_on_an_ipv6_binding", 1605);
-  run_test(test_set_opts_takes_only_the_transmission_mode_on_an_ipv4_binding, "test_set_opts_takes_only_the_transmission_mode_on_an_ipv4_binding", 1625);
-  run_test(test_set_opts_refuses_a_zero_checksum_mode_on_a_udp_lite_binding, "test_set_opts_refuses_a_zero_checksum_mode_on_a_udp_lite_binding", 1640);
+  run_test(test_every_entry_survives_a_null_borrow, "test_every_entry_survives_a_null_borrow", 90);
+  run_test(test_the_published_offsets_are_ordered_and_do_not_overlap, "test_the_published_offsets_are_ordered_and_do_not_overlap", 99);
+  run_test(test_an_uncleared_borrow_is_refused, "test_an_uncleared_borrow_is_refused", 113);
+  run_test(test_clear_zeroes_the_table, "test_clear_zeroes_the_table", 144);
+  run_test(test_clear_repeats, "test_clear_repeats", 159);
+  run_test(test_clear_leaves_the_operands_alone, "test_clear_leaves_the_operands_alone", 169);
+  run_test(test_two_borrows_share_no_byte, "test_two_borrows_share_no_byte", 184);
+  run_test(test_a_clear_on_one_borrow_leaves_the_other_table_untouched, "test_a_clear_on_one_borrow_leaves_the_other_table_untouched", 206);
+  run_test(test_an_index_past_the_table_is_refused, "test_an_index_past_the_table_is_refused", 225);
+  run_test(test_a_missing_address_operand_is_refused, "test_a_missing_address_operand_is_refused", 248);
+  run_test(test_a_refused_load_reports_no_binding, "test_a_refused_load_reports_no_binding", 269);
+  run_test(test_open_takes_a_free_entry_and_reports_it, "test_open_takes_a_free_entry_and_reports_it", 390);
+  run_test(test_open_refuses_a_version_that_is_not_4_or_6, "test_open_refuses_a_version_that_is_not_4_or_6", 402);
+  run_test(test_open_stamps_the_rfc1112_multicast_ttl_default_of_one, "test_open_stamps_the_rfc1112_multicast_ttl_default_of_one", 423);
+  run_test(test_a_full_table_is_busy_and_a_close_makes_the_retry_succeed, "test_a_full_table_is_busy_and_a_close_makes_the_retry_succeed", 440);
+  run_test(test_close_frees_the_entry_and_a_load_then_refuses_it, "test_close_frees_the_entry_and_a_load_then_refuses_it", 464);
+  run_test(test_an_entry_that_is_not_open_is_refused, "test_an_entry_that_is_not_open_is_refused", 482);
+  run_test(test_bind_reports_the_port_it_was_given, "test_bind_reports_the_port_it_was_given", 515);
+  run_test(test_bind_of_port_any_settles_in_the_rfc6335_dynamic_range, "test_bind_of_port_any_settles_in_the_rfc6335_dynamic_range", 531);
+  run_test(test_two_binds_of_port_any_settle_on_different_ports, "test_two_binds_of_port_any_settle_on_different_ports", 545);
+  run_test(test_the_ephemeral_draw_follows_the_callers_random_word, "test_the_ephemeral_draw_follows_the_callers_random_word", 563);
+  run_test(test_bind_refuses_an_endpoint_another_binding_carries, "test_bind_refuses_an_endpoint_another_binding_carries", 591);
+  run_test(test_bind_admits_the_same_port_on_two_different_addresses, "test_bind_admits_the_same_port_on_two_different_addresses", 611);
+  run_test(test_a_wildcard_and_a_named_address_are_two_bindings_of_one_port, "test_a_wildcard_and_a_named_address_are_two_bindings_of_one_port", 622);
+  run_test(test_two_wildcard_binds_of_one_port_are_refused, "test_two_wildcard_binds_of_one_port_are_refused", 632);
+  run_test(test_one_endpoint_on_two_interfaces_is_two_bindings, "test_one_endpoint_on_two_interfaces_is_two_bindings", 650);
+  run_test(test_two_connects_off_one_local_endpoint_are_two_bindings, "test_two_connects_off_one_local_endpoint_are_two_bindings", 671);
+  run_test(test_two_versions_do_not_conflict_on_one_port, "test_two_versions_do_not_conflict_on_one_port", 694);
+  run_test(test_connect_sets_the_remote_pair, "test_connect_sets_the_remote_pair", 705);
+  run_test(test_connect_refuses_a_destination_port_of_zero, "test_connect_refuses_a_destination_port_of_zero", 722);
+  run_test(test_connect_refuses_an_unspecified_destination_address, "test_connect_refuses_an_unspecified_destination_address", 739);
+  run_test(test_disconnect_clears_the_remote_pair_and_keeps_the_local_one, "test_disconnect_clears_the_remote_pair_and_keeps_the_local_one", 754);
+  run_test(test_set_opts_stores_the_rfc1122_mechanisms, "test_set_opts_stores_the_rfc1122_mechanisms", 782);
+  run_test(test_set_opts_refuses_a_time_to_live_of_zero, "test_set_opts_refuses_a_time_to_live_of_zero", 807);
+  run_test(test_set_opts_refuses_a_coverage_of_one_through_seven, "test_set_opts_refuses_a_coverage_of_one_through_seven", 849);
+  run_test(test_set_opts_admits_a_coverage_of_zero_and_eight_on_a_lite_binding, "test_set_opts_admits_a_coverage_of_zero_and_eight_on_a_lite_binding", 875);
+  run_test(test_set_opts_refuses_a_coverage_on_a_binding_that_is_not_lite, "test_set_opts_refuses_a_coverage_on_a_binding_that_is_not_lite", 898);
+  run_test(test_find_delivers_to_the_only_binding, "test_find_delivers_to_the_only_binding", 917);
+  run_test(test_find_prefers_a_specific_local_address_over_the_wildcard, "test_find_prefers_a_specific_local_address_over_the_wildcard", 932);
+  run_test(test_find_prefers_a_connected_binding_over_an_unconnected_one, "test_find_prefers_a_connected_binding_over_an_unconnected_one", 955);
+  run_test(test_find_passes_over_a_connected_binding_whose_remote_pair_differs, "test_find_passes_over_a_connected_binding_whose_remote_pair_differs", 973);
+  run_test(test_find_reports_no_binding_when_the_port_is_unbound, "test_find_reports_no_binding_when_the_port_is_unbound", 998);
+  run_test(test_find_passes_over_an_open_entry_that_was_never_bound, "test_find_passes_over_an_open_entry_that_was_never_bound", 1013);
+  run_test(test_find_honors_the_interface_a_binding_is_pinned_to, "test_find_honors_the_interface_a_binding_is_pinned_to", 1026);
+  run_test(test_find_discards_a_coverage_of_one_through_seven, "test_find_discards_a_coverage_of_one_through_seven", 1053);
+  run_test(test_find_blocks_a_coverage_under_the_bindings_minimum, "test_find_blocks_a_coverage_under_the_bindings_minimum", 1107);
+  run_test(test_find_keeps_a_partial_coverage_off_a_binding_that_is_not_lite, "test_find_keeps_a_partial_coverage_off_a_binding_that_is_not_lite", 1141);
+  run_test(test_find_compares_four_octets_for_version_4, "test_find_compares_four_octets_for_version_4", 1160);
+  run_test(test_find_compares_sixteen_octets_for_version_6, "test_find_compares_sixteen_octets_for_version_6", 1181);
+  run_test(test_find_separates_two_zones_of_one_address, "test_find_separates_two_zones_of_one_address", 1200);
+  run_test(test_find_refuses_a_version_the_binding_does_not_carry, "test_find_refuses_a_version_the_binding_does_not_carry", 1226);
+  run_test(test_find_repeats, "test_find_repeats", 1245);
+  run_test(test_a_find_is_a_function_of_its_borrow_alone, "test_a_find_is_a_function_of_its_borrow_alone", 1262);
+  run_test(test_two_tables_do_not_share_a_port, "test_two_tables_do_not_share_a_port", 1288);
+  run_test(test_a_connect_claims_the_whole_five_tuple_and_not_a_part_of_it, "test_a_connect_claims_the_whole_five_tuple_and_not_a_part_of_it", 1304);
+  run_test(test_a_connect_pins_the_interface_the_caller_names, "test_a_connect_pins_the_interface_the_caller_names", 1370);
+  run_test(test_a_zone_is_part_of_the_endpoint_a_connect_names, "test_a_zone_is_part_of_the_endpoint_a_connect_names", 1405);
+  run_test(test_the_most_specific_binding_takes_a_datagram_whatever_order_the_table_holds_them, "test_the_most_specific_binding_takes_a_datagram_whatever_order_the_table_holds_them", 1437);
+  run_test(test_a_lookup_with_no_source_address_is_refused, "test_a_lookup_with_no_source_address_is_refused", 1458);
+  run_test(test_a_binding_that_is_not_udp_lite_takes_no_partial_coverage_at_either_end, "test_a_binding_that_is_not_udp_lite_takes_no_partial_coverage_at_either_end", 1475);
+  run_test(test_a_rebind_of_a_connected_binding_is_refused_only_where_the_whole_tuple_would_repeat, "test_a_rebind_of_a_connected_binding_is_refused_only_where_the_whole_tuple_would_repeat", 1501);
+  run_test(test_the_connect_scan_passes_over_what_cannot_be_the_same_tuple, "test_the_connect_scan_passes_over_what_cannot_be_the_same_tuple", 1539);
+  run_test(test_a_binding_opens_with_both_zero_checksum_modes_off, "test_a_binding_opens_with_both_zero_checksum_modes_off", 1602);
+  run_test(test_set_opts_enables_both_zero_checksum_modes_on_an_ipv6_binding, "test_set_opts_enables_both_zero_checksum_modes_on_an_ipv6_binding", 1614);
+  run_test(test_set_opts_takes_only_the_transmission_mode_on_an_ipv4_binding, "test_set_opts_takes_only_the_transmission_mode_on_an_ipv4_binding", 1634);
+  run_test(test_set_opts_refuses_a_zero_checksum_mode_on_a_udp_lite_binding, "test_set_opts_refuses_a_zero_checksum_mode_on_a_udp_lite_binding", 1649);
 #if (IDEMIP_ENABLE_UDP_OPTIONS)
-  run_test(test_a_binding_keeps_what_it_does_with_options, "test_a_binding_keeps_what_it_does_with_options", 1685);
+  run_test(test_a_binding_keeps_what_it_does_with_options, "test_a_binding_keeps_what_it_does_with_options", 1694);
 #endif
-  run_test(test_udp_and_udp_lite_have_ports_of_their_own, "test_udp_and_udp_lite_have_ports_of_their_own", 1727);
+  run_test(test_udp_and_udp_lite_have_ports_of_their_own, "test_udp_and_udp_lite_have_ports_of_their_own", 1736);
 
   return UNITY_END();
 }

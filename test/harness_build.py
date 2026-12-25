@@ -24,7 +24,7 @@ WARNINGS = "CMAKE_C_FLAGS=-Werror -Wno-error=unused-function -Wno-error=unused-v
 CAPABILITIES = ("IPV4", "IPV6", "TCP", "UDP")
 OPTION = re.compile(r"^(?:option|add_child_option)\((IDEMIP_ENABLE_[A-Z0-9_]+)", re.M)
 MATRIX = re.compile(r'\{ tag: ([a-z0-9-]+), *ipv4: "(\w+)", *ipv6: "(\w+)", *tcp: "(\w+)", *udp: "(\w+)" *\}')
-REASON = re.compile(r"error:|warning:|undefined reference|:FAIL|\*\*\*(?:Failed|Timeout|Exception)|ERROR: |runtime error|tests passed")
+REASON = re.compile(r"error:|undefined reference|:FAIL|\*\*\*(?:Failed|Timeout|Exception)|ERROR: |runtime error|tests passed")
 # RFC 6675, RFC 5681 and the lists of a server do not run where a later method takes their place.
 OLDER = ["IDEMIP_ENABLE_TCP_RACK=OFF", "IDEMIP_ENABLE_TCP_CUBIC=OFF", "IDEMIP_ENABLE_TCP_FASTOPEN=OFF"]
 FAULTS = ["CMAKE_BUILD_TYPE=Debug", "IDEMIP_CASE_SELECT=ON", "IDEMIP_LTO=OFF"]
@@ -146,12 +146,13 @@ def build_one(name, defines, tree, jobs, suites, out="build/all"):
         pass
     configure = ["cmake", "-S", ".", "-B", out, "-G", "Ninja"] + ["-D" + one for one in defines]
     build = ["cmake", "--build", out, "-j", str(jobs)]
+    keep_on = ["--", "-k", "0"]
     test = ["ctest", "--test-dir", out, "--output-on-failure", "--timeout", "240", "-j", str(jobs)]
     if suites:
         build += ["--target"] + suites
         test += ["-R", "^(%s)$" % "|".join(suites), "--no-tests=error"]
     step = ""
-    steps = (("configure", configure), ("build", build), ("test", test))
+    steps = (("configure", configure), ("build", build + keep_on), ("test", test))
     for step, command in steps[:2] if suites is None else steps:
         if logged(command, tree, log) != 0:
             lines = reasons(text_of(log)) or text_of(log).splitlines()[-15:]

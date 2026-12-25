@@ -11,6 +11,7 @@
  * nothing, and the same call on the same borrow does the same thing.
  */
 
+#include "src/common.h"
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
 #include "src/ip/ip4_addr.h"
@@ -38,7 +39,7 @@ typedef struct
     uint16_t ooseq;
     uint8_t local_zone;
     uint8_t remote_zone;
-    uint8_t netif;
+    uint8_t pin;
     uint8_t tos;
     uint8_t ttl;
     uint8_t ip_version;
@@ -58,7 +59,7 @@ typedef struct
     uint8_t local_ip[IDEMIP_TCP_PCB_ADDR_BYTES];
     uint16_t local_port;
     uint8_t local_zone;
-    uint8_t netif;
+    uint8_t pin;
     uint8_t backlog;
     uint8_t ip_version;
     IdemIpTcpState state;
@@ -558,7 +559,7 @@ static embed_bool tcp_pcb_tcb_matches(const TcpPcbTcbFields *t, const TcpPcbFind
     {
         return EMBED_FALSE;
     }
-    if (t->netif != 0u && t->netif != a->netif)
+    if (!idemip_pin_takes(t->pin, a->netif))
     {
         return EMBED_FALSE;
     }
@@ -584,7 +585,7 @@ static embed_bool tcp_pcb_listener_matches(const TcpPcbListenFields *l, const Tc
     {
         return EMBED_FALSE;
     }
-    if (l->netif != 0u && l->netif != a->netif)
+    if (!idemip_pin_takes(l->pin, a->netif))
     {
         return EMBED_FALSE;
     }
@@ -849,7 +850,7 @@ void idemip_tcp_pcb_bind(uint8_t *work)
     tcp_pcb_addr_set(t->local_ip, io->bind_args.ip, n);
     t->local_port = port;
     t->local_zone = io->bind_args.zone;
-    t->netif = io->bind_args.netif;
+    t->pin = io->bind_args.pin;
     io->port = port;
     io->status = IDEMIP_OK;
 }
@@ -979,7 +980,7 @@ void idemip_tcp_pcb_load(uint8_t *work)
     io->info.ooseq = t->ooseq;
     io->info.local_zone = t->local_zone;
     io->info.remote_zone = t->remote_zone;
-    io->info.netif = t->netif;
+    io->info.pin = t->pin;
     io->info.tos = t->tos;
     io->info.ttl = t->ttl;
     io->info.ip_version = t->ip_version;
@@ -1117,6 +1118,7 @@ void idemip_tcp_pcb_accept(uint8_t *work)
             io->status = IDEMIP_BUSY;
             return;
         }
+        t->pin = (l->pin != 0u) ? l->pin : t->pin;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
         // A later accept can take the listener away, so the passive OPEN has a mark of its own.
         t->passive = EMBED_TRUE;
@@ -1176,7 +1178,7 @@ void idemip_tcp_pcb_listen(uint8_t *work)
         tcp_pcb_addr_set(l->local_ip, io->listen_args.ip, n);
         l->local_port = io->listen_args.port;
         l->local_zone = io->listen_args.zone;
-        l->netif = io->listen_args.netif;
+        l->pin = io->listen_args.pin;
         l->backlog = io->listen_args.backlog;
         l->ip_version = io->listen_args.ip_version;
         l->rcv_wnd = io->listen_args.rcv_wnd;

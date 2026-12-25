@@ -171,8 +171,7 @@ static embed_bool udp_out_address(uint8_t *work, const UdpOutSendArgs *args)
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = to->src, .src = info->local_ip, .bytes = width);
     }
     const embed_bool group = udp_out_is_group(to, to->dst);
-    const uint8_t netif = group ? info->mcast_netif : info->netif;
-    to->netif = (netif == 0u) ? (uint8_t)IDEMIP_OUTPUT_NETIF_ANY : netif;
+    to->netif = idemip_pin_netif(group ? info->mcast_pin : info->pin);
     to->ttl = group ? info->mcast_ttl : info->ttl;
     return EMBED_TRUE;
 }

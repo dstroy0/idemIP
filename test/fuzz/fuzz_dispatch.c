@@ -900,7 +900,7 @@ static void fuzz_wire(void)
         up->bind_args.ip = local4;
         up->bind_args.port = (uint16_t)FUZZ_UDP_PORT;
         up->bind_args.zone = 0u;
-        up->bind_args.netif = 0u;
+        up->bind_args.pin = 0u;
         UdpPcb.bind(udp_mem);
     }
 #endif
@@ -915,7 +915,7 @@ static void fuzz_wire(void)
         up6->bind_args.ip = fuzz_local_ip6;
         up6->bind_args.port = (uint16_t)FUZZ_UDP_PORT;
         up6->bind_args.zone = 0u;
-        up6->bind_args.netif = 0u;
+        up6->bind_args.pin = 0u;
         UdpPcb.bind(udp_mem);
     }
 #endif
@@ -928,7 +928,7 @@ static void fuzz_wire(void)
     tp->listen_args.ip = tcp_local;
     tp->listen_args.port = (uint16_t)FUZZ_TCP_PORT;
     tp->listen_args.zone = 0u;
-    tp->listen_args.netif = 0u;
+    tp->listen_args.pin = 0u;
     tp->listen_args.backlog = 2u;
     tp->listen_args.rcv_wnd = IDEMIP_TCP_WND;
     tp->listen_args.ip_version = 4u;
@@ -945,7 +945,7 @@ static void fuzz_wire(void)
     tp->listen_args.ip = fuzz_local_ip6;
     tp->listen_args.port = (uint16_t)FUZZ_TCP_PORT;
     tp->listen_args.zone = 0u;
-    tp->listen_args.netif = 0u;
+    tp->listen_args.pin = 0u;
     tp->listen_args.backlog = 2u;
     tp->listen_args.rcv_wnd = IDEMIP_TCP_WND;
     tp->listen_args.ip_version = 6u;

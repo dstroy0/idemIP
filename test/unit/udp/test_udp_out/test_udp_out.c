@@ -415,7 +415,8 @@ void test_a_connected_binding_has_its_destination(void)
 static void run_header(void)
 {
     UdpPcbIo *const up = IDEMIP_UDP_PCB_IO(udp_mem);
-    up->opt_args = (UdpPcbOptArgs){.index = g_from, .tos = 0xB8u, .ttl = 9u, .mcast_ttl = 3u, .mcast_netif = 1u};
+    up->opt_args =
+        (UdpPcbOptArgs){.index = g_from, .tos = 0xB8u, .ttl = 9u, .mcast_ttl = 3u, .mcast_pin = idemip_pin(1u)};
     UdpPcb.set_opts(udp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
     UdpOutSendArgs args = plain(4u);
@@ -436,7 +437,7 @@ static void run_header(void)
         args.no_copy = EMBED_TRUE;
         (void)send(&args);
         TEST_ASSERT_EQUAL_UINT8(1u, out->path4_args.netif);
-        up->opt_args.mcast_netif = 0u;
+        up->opt_args.mcast_pin = 0u;
         UdpPcb.set_opts(udp_mem);
         (void)send(&args);
         TEST_ASSERT_EQUAL_HEX32(idemip_rd32(group), out->send4_args.dst);

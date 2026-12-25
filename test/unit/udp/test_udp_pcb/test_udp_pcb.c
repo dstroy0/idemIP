@@ -19,6 +19,7 @@
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
+#include "src/common.h"
 #include "src/udp/udp_pcb.h"
 
 #include "src/udp/udp_defines.h"
@@ -313,7 +314,7 @@ static uint16_t open_binding(uint8_t *w, uint8_t version, embed_bool lite)
     return io->index;
 }
 
-static void bind_rand(uint8_t *w, uint16_t index, const uint8_t *ip, uint16_t port, uint8_t zone, uint8_t netif,
+static void bind_rand(uint8_t *w, uint16_t index, const uint8_t *ip, uint16_t port, uint8_t zone, uint8_t pin,
                       uint32_t rand)
 {
     UdpPcbIo *io = IDEMIP_UDP_PCB_IO(w);
@@ -321,14 +322,14 @@ static void bind_rand(uint8_t *w, uint16_t index, const uint8_t *ip, uint16_t po
     io->bind_args.ip = ip;
     io->bind_args.port = port;
     io->bind_args.zone = zone;
-    io->bind_args.netif = netif;
+    io->bind_args.pin = pin;
     io->bind_args.rand = rand;
     UdpPcb.bind(w);
 }
 
-static void bind_ok(uint8_t *w, uint16_t index, const uint8_t *ip, uint16_t port, uint8_t zone, uint8_t netif)
+static void bind_ok(uint8_t *w, uint16_t index, const uint8_t *ip, uint16_t port, uint8_t zone, uint8_t pin)
 {
-    bind_rand(w, index, ip, port, zone, netif, 0u);
+    bind_rand(w, index, ip, port, zone, pin, 0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_UDP_PCB_IO(w)->status, "a bind of a free port was refused");
 }
 
@@ -339,7 +340,7 @@ static void connect_ok(uint8_t *w, uint16_t index, const uint8_t *ip, uint16_t p
     io->connect_args.ip = ip;
     io->connect_args.port = port;
     io->connect_args.zone = 0u;
-    io->connect_args.netif = 0u;
+    io->connect_args.pin = 0u;
     UdpPcb.connect(w);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, io->status, "a connect to a real destination was refused");
 }
@@ -522,7 +523,7 @@ void test_bind_reports_the_port_it_was_given(void)
     load_ok(work_a, i);
     TEST_ASSERT_EQUAL_UINT16(69u, io->info.local_port);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_local, io->info.local_ip, 4);
-    TEST_ASSERT_EQUAL_UINT8(3u, io->info.netif);
+    TEST_ASSERT_EQUAL_UINT8(3u, io->info.pin);
 }
 
 // RFC 768: a Source Port of zero is "not used", so a bind of it asks for one. RFC 6335 sec 6 names
@@ -599,7 +600,7 @@ void test_bind_refuses_an_endpoint_another_binding_carries(void)
     io->bind_args.ip = g_local;
     io->bind_args.port = 161u;
     io->bind_args.zone = 0u;
-    io->bind_args.netif = 0u;
+    io->bind_args.pin = 0u;
     UdpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_UDP_PCB_PORT_ANY, io->port);
@@ -640,7 +641,7 @@ void test_two_wildcard_binds_of_one_port_are_refused(void)
     io->bind_args.ip = g_any;
     io->bind_args.port = 514u;
     io->bind_args.zone = 0u;
-    io->bind_args.netif = 0u;
+    io->bind_args.pin = 0u;
     UdpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
 }
@@ -660,7 +661,7 @@ void test_one_endpoint_on_two_interfaces_is_two_bindings(void)
     io->bind_args.ip = g_any;
     io->bind_args.port = 68u;
     io->bind_args.zone = 0u;
-    io->bind_args.netif = 0u;
+    io->bind_args.pin = 0u;
     UdpPcb.bind(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
 }
@@ -684,7 +685,7 @@ void test_two_connects_off_one_local_endpoint_are_two_bindings(void)
     io->connect_args.ip = g_remote;
     io->connect_args.port = 53u;
     io->connect_args.zone = 0u;
-    io->connect_args.netif = 0u;
+    io->connect_args.pin = 0u;
     UdpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
 }
@@ -767,7 +768,7 @@ void test_disconnect_clears_the_remote_pair_and_keeps_the_local_one(void)
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_UDP_PCB_PORT_ANY, io->info.remote_port);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_any, io->info.remote_ip, IDEMIP_UDP_PCB_ADDR_BYTES);
     TEST_ASSERT_EQUAL_UINT16(1025u, io->info.local_port);
-    TEST_ASSERT_EQUAL_UINT8(7u, io->info.netif);
+    TEST_ASSERT_EQUAL_UINT8(7u, io->info.pin);
 }
 
 // --- set_opts ----------------------------------------------------------------
@@ -787,7 +788,7 @@ void test_set_opts_stores_the_rfc1122_mechanisms(void)
     io->opt_args.tos = 0xB8u;
     io->opt_args.ttl = 64u;
     io->opt_args.mcast_ttl = 32u;
-    io->opt_args.mcast_netif = 2u;
+    io->opt_args.mcast_pin = 2u;
     io->opt_args.flags = 0x01u;
     io->opt_args.cksum_len_tx = 0u;
     io->opt_args.cksum_len_rx = 0u;
@@ -798,7 +799,7 @@ void test_set_opts_stores_the_rfc1122_mechanisms(void)
     TEST_ASSERT_EQUAL_HEX8(0xB8u, io->info.tos);
     TEST_ASSERT_EQUAL_UINT8(64u, io->info.ttl);
     TEST_ASSERT_EQUAL_UINT8(32u, io->info.mcast_ttl);
-    TEST_ASSERT_EQUAL_UINT8(2u, io->info.mcast_netif);
+    TEST_ASSERT_EQUAL_UINT8(2u, io->info.mcast_pin);
     TEST_ASSERT_EQUAL_HEX8(0x01u, io->info.flags);
 }
 
@@ -812,7 +813,7 @@ void test_set_opts_refuses_a_time_to_live_of_zero(void)
     io->opt_args.ttl = 0u;
     io->opt_args.tos = 0u;
     io->opt_args.mcast_ttl = 1u;
-    io->opt_args.mcast_netif = 0u;
+    io->opt_args.mcast_pin = 0u;
     io->opt_args.flags = 0u;
     io->opt_args.cksum_len_tx = 0u;
     io->opt_args.cksum_len_rx = 0u;
@@ -856,7 +857,7 @@ void test_set_opts_refuses_a_coverage_of_one_through_seven(void)
         io->opt_args.ttl = 64u;
         io->opt_args.mcast_ttl = 1u;
         io->opt_args.tos = 0u;
-        io->opt_args.mcast_netif = 0u;
+        io->opt_args.mcast_pin = 0u;
         io->opt_args.flags = 0u;
         io->opt_args.cksum_len_tx = cov;
         io->opt_args.cksum_len_rx = 0u;
@@ -880,7 +881,7 @@ void test_set_opts_admits_a_coverage_of_zero_and_eight_on_a_lite_binding(void)
     io->opt_args.ttl = 64u;
     io->opt_args.mcast_ttl = 1u;
     io->opt_args.tos = 0u;
-    io->opt_args.mcast_netif = 0u;
+    io->opt_args.mcast_pin = 0u;
     io->opt_args.flags = 0u;
     io->opt_args.cksum_len_tx = (uint16_t)IDEMIP_UDPLITE_COV_MIN;
     io->opt_args.cksum_len_rx = (uint16_t)IDEMIP_UDPLITE_COV_ALL;
@@ -903,7 +904,7 @@ void test_set_opts_refuses_a_coverage_on_a_binding_that_is_not_lite(void)
     io->opt_args.ttl = 64u;
     io->opt_args.mcast_ttl = 1u;
     io->opt_args.tos = 0u;
-    io->opt_args.mcast_netif = 0u;
+    io->opt_args.mcast_pin = 0u;
     io->opt_args.flags = 0u;
     io->opt_args.cksum_len_tx = 8u;
     io->opt_args.cksum_len_rx = 0u;
@@ -1027,7 +1028,15 @@ void test_find_honors_the_interface_a_binding_is_pinned_to(void)
     UdpPcb.clear(work_a);
     const UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     uint16_t i = open_binding(work_a, 4u, EMBED_FALSE);
-    bind_ok(work_a, i, g_any, 68u, 0u, 2u);
+    bind_ok(work_a, i, g_any, 68u, 0u, idemip_pin(0u));
+    set_datagram(work_a, 4u, g_local, 68u, g_remote, 67u, 0u, 0u);
+    UdpPcb.find(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_PCB_IO(work_a)->status);
+    IDEMIP_UDP_PCB_IO(work_a)->find_args.netif = 1u;
+    UdpPcb.find(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_UDP_PCB_IO(work_a)->status,
+                                  "a pin to interface 0 took interface 1");
+    bind_ok(work_a, i, g_any, 68u, 0u, idemip_pin(2u));
 
     set_datagram(work_a, 4u, g_local, 68u, g_remote, 67u, 0u, 1u);
     UdpPcb.find(work_a);
@@ -1079,7 +1088,7 @@ void test_find_discards_a_coverage_of_one_through_seven(void)
     io->opt_args.ttl = 64u;
     io->opt_args.mcast_ttl = 1u;
     io->opt_args.tos = 0u;
-    io->opt_args.mcast_netif = 0u;
+    io->opt_args.mcast_pin = 0u;
     io->opt_args.flags = 0u;
     io->opt_args.cksum_len_tx = (uint16_t)IDEMIP_UDPLITE_COV_ALL;
     io->opt_args.cksum_len_rx = 8u;
@@ -1105,7 +1114,7 @@ void test_find_blocks_a_coverage_under_the_bindings_minimum(void)
     io->opt_args.ttl = 64u;
     io->opt_args.mcast_ttl = 1u;
     io->opt_args.tos = 0u;
-    io->opt_args.mcast_netif = 0u;
+    io->opt_args.mcast_pin = 0u;
     io->opt_args.flags = 0u;
     io->opt_args.cksum_len_tx = 0u;
     io->opt_args.cksum_len_rx = 16u;
@@ -1309,7 +1318,7 @@ void test_a_connect_claims_the_whole_five_tuple_and_not_a_part_of_it(void)
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.ip = g_remote;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.port = 54u;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.zone = 0u;
-    IDEMIP_UDP_PCB_IO(work_a)->connect_args.netif = 0u;
+    IDEMIP_UDP_PCB_IO(work_a)->connect_args.pin = 0u;
     UdpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_UDP_PCB_IO(work_a)->status,
                                   "a connect to another remote port was taken for the same five-tuple");
@@ -1320,7 +1329,7 @@ void test_a_connect_claims_the_whole_five_tuple_and_not_a_part_of_it(void)
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.ip = g_remote;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.port = 53u;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.zone = 0u;
-    IDEMIP_UDP_PCB_IO(work_a)->connect_args.netif = 0u;
+    IDEMIP_UDP_PCB_IO(work_a)->connect_args.pin = 0u;
     UdpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_UDP_PCB_IO(work_a)->status,
                                   "a connect from another local address was taken for the same five-tuple");
@@ -1332,7 +1341,7 @@ void test_a_connect_claims_the_whole_five_tuple_and_not_a_part_of_it(void)
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.ip = g_remote;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.port = 53u;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.zone = 0u;
-    IDEMIP_UDP_PCB_IO(work_a)->connect_args.netif = 0u;
+    IDEMIP_UDP_PCB_IO(work_a)->connect_args.pin = 0u;
     UdpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_UDP_PCB_IO(work_a)->status,
                                   "two bindings took the same five-tuple");
@@ -1343,7 +1352,7 @@ void test_a_connect_claims_the_whole_five_tuple_and_not_a_part_of_it(void)
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.ip = g_remote;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.port = 53u;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.zone = 0u;
-    IDEMIP_UDP_PCB_IO(work_a)->connect_args.netif = 0u;
+    IDEMIP_UDP_PCB_IO(work_a)->connect_args.pin = 0u;
     UdpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_UDP_PCB_IO(work_a)->status,
                                   "a connect on an unbound binding was refused");
@@ -1367,11 +1376,11 @@ void test_a_connect_pins_the_interface_the_caller_names(void)
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.ip = g_remote;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.port = 53u;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.zone = 0u;
-    IDEMIP_UDP_PCB_IO(work_a)->connect_args.netif = 2u;
+    IDEMIP_UDP_PCB_IO(work_a)->connect_args.pin = 2u;
     UdpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_PCB_IO(work_a)->status);
     load_ok(work_a, first);
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(2u, IDEMIP_UDP_PCB_IO(work_a)->info.netif,
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(2u, IDEMIP_UDP_PCB_IO(work_a)->info.pin,
                                     "the connect did not pin the interface it was given");
 
     // The same five-tuple on a third interface: no datagram reaches both, so both bindings stand.
@@ -1381,12 +1390,12 @@ void test_a_connect_pins_the_interface_the_caller_names(void)
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.ip = g_remote;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.port = 53u;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.zone = 0u;
-    IDEMIP_UDP_PCB_IO(work_a)->connect_args.netif = 0u;
+    IDEMIP_UDP_PCB_IO(work_a)->connect_args.pin = 0u;
     UdpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_UDP_PCB_IO(work_a)->status,
                                   "two bindings on interfaces that share no datagram collided");
     load_ok(work_a, second);
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(3u, IDEMIP_UDP_PCB_IO(work_a)->info.netif,
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(3u, IDEMIP_UDP_PCB_IO(work_a)->info.pin,
                                     "a connect with no interface named dropped the one the bind set");
 }
 
@@ -1402,7 +1411,7 @@ void test_a_zone_is_part_of_the_endpoint_a_connect_names(void)
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.ip = g_v6_r;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.port = 53u;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.zone = 1u;
-    IDEMIP_UDP_PCB_IO(work_a)->connect_args.netif = 0u;
+    IDEMIP_UDP_PCB_IO(work_a)->connect_args.pin = 0u;
     UdpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_PCB_IO(work_a)->status);
 
@@ -1538,7 +1547,7 @@ void test_the_connect_scan_passes_over_what_cannot_be_the_same_tuple(void)
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.ip = g_v6_r;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.port = 53u;
     IDEMIP_UDP_PCB_IO(work_a)->connect_args.zone = 0u;
-    IDEMIP_UDP_PCB_IO(work_a)->connect_args.netif = 0u;
+    IDEMIP_UDP_PCB_IO(work_a)->connect_args.pin = 0u;
     UdpPcb.connect(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_PCB_IO(work_a)->status);
 
@@ -1564,7 +1573,7 @@ void test_the_connect_scan_passes_over_what_cannot_be_the_same_tuple(void)
     IDEMIP_UDP_PCB_IO(work_b)->connect_args.ip = g_remote;
     IDEMIP_UDP_PCB_IO(work_b)->connect_args.port = 53u;
     IDEMIP_UDP_PCB_IO(work_b)->connect_args.zone = 0u;
-    IDEMIP_UDP_PCB_IO(work_b)->connect_args.netif = 2u;
+    IDEMIP_UDP_PCB_IO(work_b)->connect_args.pin = 2u;
     UdpPcb.connect(work_b);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_UDP_PCB_IO(work_b)->status,
                                   "two bindings on one interface took the same five-tuple");
@@ -1580,7 +1589,7 @@ static IdemIpStatus set_zero_modes(uint8_t *w, uint16_t index, embed_bool zero_t
     io->opt_args.tos = 0u;
     io->opt_args.ttl = 64u;
     io->opt_args.mcast_ttl = 1u;
-    io->opt_args.mcast_netif = 0u;
+    io->opt_args.mcast_pin = 0u;
     io->opt_args.flags = 0u;
     io->opt_args.zero_cksum_tx = zero_tx;
     io->opt_args.zero_cksum_rx = zero_rx;
