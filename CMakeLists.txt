@@ -131,6 +131,10 @@ option(IDEMIP_ENABLE_SSM "RFC 4604 host rules for source-specific multicast in I
 option(IDEMIP_ENABLE_PD_PREFERRED "RFC 9762 P flag of a prefix, for DHCPv6 prefix delegation" ON)
 option(IDEMIP_ENABLE_TCP_ACCECN "RFC 9768 Accurate ECN feedback in TCP" ON)
 option(IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE "RFC 6191 new connection from TIME-WAIT, by its timestamp and sequence number" ON)
+# The cryptography that no unit of the stack uses. Each one is off, and a program that uses it turns it on.
+option(IDEMIP_CRYPTO_ALL "Turn each cryptography module on, unless the build gives its own value" OFF)
+option(IDEMIP_ENABLE_SHA512 "FIPS 180-4 SHA-512, SHA-384, SHA-512/224 and SHA-512/256" ${IDEMIP_CRYPTO_ALL})
+set(IDEMIP_CRYPTO SHA512)
 set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA ND6_UNREACHABLE ND6_ENHANCED_DAD
                     ND6_SOURCE_ROUTER DHCP4_V6ONLY TCP_PRR IP4_IDENT ICMP_MULTIPART UDP_ZERO_CKSUM
                     TCP_EFF_MSS ND6_OPTIMISTIC_DAD TCP_RACK TCP_CUBIC TCP_HYSTART TCP_FASTOPEN DHCP4_RAPID_COMMIT
@@ -378,6 +382,9 @@ list(APPEND IDEMIP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/ip/pseudo.c")
 feature_source_swap(IDEMIP_SOURCES IDEMIP_ENABLE_IPV4 src/ip/pseudo_v4.c src/ip/pseudo_v4_off.c)
 feature_source_swap(IDEMIP_SOURCES IDEMIP_ENABLE_IPV6 src/ip/pseudo_v6.c src/ip/pseudo_v6_off.c)
 
+# The cryptography.
+feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_SHA512 src/crypto/hash/sha512.c)
+
 # The padded call. A feature, so CMake decides whether the library has it. The grade is a macro of
 # the one translation unit. IDEMIP_TIME_DETERMINISM_GRADE is checked against the three names below.
 if(IDEMIP_ENABLE_TIME_DETERMINISM)
@@ -417,7 +424,7 @@ else()
 endif()
 message(STATUS "idemIP: a ${IDEMIP_WORD_BITS}-bit machine word")
 
-foreach(cap ${IDEMIP_CAPABILITIES} ${IDEMIP_FEATURES})
+foreach(cap ${IDEMIP_CAPABILITIES} ${IDEMIP_FEATURES} ${IDEMIP_CRYPTO})
     if(IDEMIP_ENABLE_${cap})
         target_compile_definitions(idemip PUBLIC IDEMIP_ENABLE_${cap}=1)
     else()

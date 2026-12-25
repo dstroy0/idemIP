@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // The hashes with an accelerator, IDEMIP_SHA_ENGINE at 1. The suite compiles the hash modules itself, with that
-// value, and it defines the table of sha_engine.h. The compression here is the text of FIPS 180-4 sec 6.2.2 with
-// all sixty-four words of the schedule. Thus it shares nothing with the software rounds of the library.
+// value, and it defines the table of sha_engine.h. The compressions here are the text of FIPS 180-4 sec 6.2.2 and
+// sec 6.4.2, with all the words of the schedule. Thus they share nothing with the software rounds of the library.
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
+#include "src/crypto/hash/sha512.h"
 #include "src/sha256.h"
 #include "src/sha_engine.h"
 
@@ -73,7 +74,68 @@ static void engine_block256(uint32_t *state, const uint8_t *block)
     }
 }
 
-const ShaEngine idemip_sha_engine = {.block256 = engine_block256};
+static uint64_t rotr64(uint64_t x, uint32_t n)
+{
+    return (x >> n) | (x << (64u - n));
+}
+
+static const uint64_t K512[80] = {
+    0x428a2f98d728ae22ull, 0x7137449123ef65cdull, 0xb5c0fbcfec4d3b2full, 0xe9b5dba58189dbbcull, 0x3956c25bf348b538ull,
+    0x59f111f1b605d019ull, 0x923f82a4af194f9bull, 0xab1c5ed5da6d8118ull, 0xd807aa98a3030242ull, 0x12835b0145706fbeull,
+    0x243185be4ee4b28cull, 0x550c7dc3d5ffb4e2ull, 0x72be5d74f27b896full, 0x80deb1fe3b1696b1ull, 0x9bdc06a725c71235ull,
+    0xc19bf174cf692694ull, 0xe49b69c19ef14ad2ull, 0xefbe4786384f25e3ull, 0x0fc19dc68b8cd5b5ull, 0x240ca1cc77ac9c65ull,
+    0x2de92c6f592b0275ull, 0x4a7484aa6ea6e483ull, 0x5cb0a9dcbd41fbd4ull, 0x76f988da831153b5ull, 0x983e5152ee66dfabull,
+    0xa831c66d2db43210ull, 0xb00327c898fb213full, 0xbf597fc7beef0ee4ull, 0xc6e00bf33da88fc2ull, 0xd5a79147930aa725ull,
+    0x06ca6351e003826full, 0x142929670a0e6e70ull, 0x27b70a8546d22ffcull, 0x2e1b21385c26c926ull, 0x4d2c6dfc5ac42aedull,
+    0x53380d139d95b3dfull, 0x650a73548baf63deull, 0x766a0abb3c77b2a8ull, 0x81c2c92e47edaee6ull, 0x92722c851482353bull,
+    0xa2bfe8a14cf10364ull, 0xa81a664bbc423001ull, 0xc24b8b70d0f89791ull, 0xc76c51a30654be30ull, 0xd192e819d6ef5218ull,
+    0xd69906245565a910ull, 0xf40e35855771202aull, 0x106aa07032bbd1b8ull, 0x19a4c116b8d2d0c8ull, 0x1e376c085141ab53ull,
+    0x2748774cdf8eeb99ull, 0x34b0bcb5e19b48a8ull, 0x391c0cb3c5c95a63ull, 0x4ed8aa4ae3418acbull, 0x5b9cca4f7763e373ull,
+    0x682e6ff3d6b2b8a3ull, 0x748f82ee5defb2fcull, 0x78a5636f43172f60ull, 0x84c87814a1f0ab72ull, 0x8cc702081a6439ecull,
+    0x90befffa23631e28ull, 0xa4506cebde82bde9ull, 0xbef9a3f7b2c67915ull, 0xc67178f2e372532bull, 0xca273eceea26619cull,
+    0xd186b8c721c0c207ull, 0xeada7dd6cde0eb1eull, 0xf57d4f7fee6ed178ull, 0x06f067aa72176fbaull, 0x0a637dc5a2c898a6ull,
+    0x113f9804bef90daeull, 0x1b710b35131c471bull, 0x28db77f523047d84ull, 0x32caab7b40c72493ull, 0x3c9ebe0a15c9bebcull,
+    0x431d67c49c100d4cull, 0x4cc5d4becb3e42b6ull, 0x597f299cfc657e2aull, 0x5fcb6fab3ad6faecull, 0x6c44198c4a475817ull,
+};
+
+// FIPS 180-4 sec 6.4.2, steps 1 to 4.
+static void engine_block512(embed_stored_u64 *state, const uint8_t *block)
+{
+    uint64_t w[80];
+    uint64_t v[8];
+    g_blocks++;
+    for (size_t t = 0u; t < 16u; t++)
+    {
+        w[t] = 0u;
+        for (size_t i = 0u; i < 8u; i++)
+        {
+            w[t] = (w[t] << 8) | block[8u * t + i];
+        }
+    }
+    for (size_t t = 16u; t < 80u; t++)
+    {
+        const uint64_t s0 = rotr64(w[t - 15u], 1u) ^ rotr64(w[t - 15u], 8u) ^ (w[t - 15u] >> 7);
+        const uint64_t s1 = rotr64(w[t - 2u], 19u) ^ rotr64(w[t - 2u], 61u) ^ (w[t - 2u] >> 6);
+        w[t] = s1 + w[t - 7u] + s0 + w[t - 16u];
+    }
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = v, .at = state, .size = sizeof v);
+    for (size_t t = 0u; t < 80u; t++)
+    {
+        const uint64_t e1 = rotr64(v[4], 14u) ^ rotr64(v[4], 18u) ^ rotr64(v[4], 41u);
+        const uint64_t t1 = v[7] + e1 + ((v[4] & v[5]) ^ (~v[4] & v[6])) + K512[t] + w[t];
+        const uint64_t e0 = rotr64(v[0], 28u) ^ rotr64(v[0], 34u) ^ rotr64(v[0], 39u);
+        const uint64_t t2 = e0 + ((v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]));
+        EMBED_CALL(memor.move_up, MemoriaCfg, .dst = v + 1, .src = v, .bytes = 7u * sizeof v[0]);
+        v[4] += t1;
+        v[0] = t1 + t2;
+    }
+    for (size_t i = 0u; i < 8u; i++)
+    {
+        state[i] += v[i];
+    }
+}
+
+const ShaEngine idemip_sha_engine = {.block256 = engine_block256, .block512 = engine_block512};
 
 static uint64_t g_stream256[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
 #define STREAM256 ((uint8_t *)(void *)g_stream256)
@@ -127,4 +189,26 @@ void test_a_block_at_an_odd_address_gives_the_same_digest(void)
     {
         TEST_ASSERT_EQUAL_HEX32(sha256.word((uint8_t *)(void *)straight, word), sha256.word(STREAM256, word));
     }
+}
+
+static uint64_t g_words512[IDEMIP_SHA512_WORK_BYTES / 8u];
+#define WORK512 ((uint8_t *)(void *)g_words512)
+
+static const uint8_t SHA512_TEST2[IDEMIP_SHA512_LEN] = {
+    0x8e, 0x95, 0x9b, 0x75, 0xda, 0xe3, 0x13, 0xda, 0x8c, 0xf4, 0xf7, 0x28, 0x14, 0xfc, 0x14, 0x3f,
+    0x8f, 0x77, 0x79, 0xc6, 0xeb, 0x9f, 0x7f, 0xa1, 0x72, 0x99, 0xae, 0xad, 0xb6, 0x88, 0x90, 0x18,
+    0x50, 0x1d, 0x28, 0x9e, 0x49, 0x00, 0xf7, 0xe4, 0x33, 0x1b, 0x99, 0xde, 0xc4, 0xb5, 0x43, 0x3a,
+    0xc7, 0xd3, 0x29, 0xee, 0xb6, 0xdd, 0x26, 0x54, 0x5e, 0x96, 0xe5, 0x5b, 0x87, 0x4b, 0xe9, 0x09,
+};
+
+// RFC 6234 sec 8.5, TEST2_2 of SHA-512: 112 octets, which take two blocks.
+void test_sha512_takes_its_blocks_from_the_engine(void)
+{
+    static const char msg[] = "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmn"
+                              "hijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu";
+    sha512.begin(WORK512);
+    sha512.take(WORK512, (const uint8_t *)msg, 112u);
+    TEST_ASSERT_EQUAL_UINT32(0u, g_blocks);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(SHA512_TEST2, sha512.finish(WORK512), IDEMIP_SHA512_LEN);
+    TEST_ASSERT_EQUAL_UINT32(2u, g_blocks);
 }

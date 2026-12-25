@@ -37,12 +37,11 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_SHA256_BLOCK 64u
 
 /**
- * @brief Octets of the working set: the eight hash words, the sixteen-word schedule window and the
- *        padded last block.
+ * @brief Octets of the working set: the eight hash words and the padded last block.
  *
- * The working set must start on IDEMIP_ALIGN, because the words and the schedule are read as words.
+ * The working set must start on IDEMIP_ALIGN, because the hash words are words.
  */
-#define IDEMIP_SHA256_WORK_BYTES ((IDEMIP_SHA256_WORDS * 4u) + (16u * 4u) + IDEMIP_SHA256_BLOCK)
+#define IDEMIP_SHA256_WORK_BYTES ((IDEMIP_SHA256_WORDS * 4u) + IDEMIP_SHA256_BLOCK)
 
 /** @brief FIPS 180-4 sec 1, Figure 1: the 256-bit message digest of SHA-256, in octets. */
 #define IDEMIP_SHA256_LEN 32u

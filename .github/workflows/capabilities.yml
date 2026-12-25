@@ -70,6 +70,7 @@ jobs:
           -DIDEMIP_ENABLE_IPV6=${{ matrix.ipv6 }}
           -DIDEMIP_ENABLE_TCP=${{ matrix.tcp }}
           -DIDEMIP_ENABLE_UDP=${{ matrix.udp }}
+          -DIDEMIP_CRYPTO_ALL=${{ matrix.tag == 'all' && 'ON' || 'OFF' }}
 
       - name: Build
         run: cmake --build build

@@ -126,6 +126,8 @@ set(IDEMIP_SUITE_CAP_test_raw_pcb  IPV4 IPV6)
 set(IDEMIP_SUITE_CAP_test_dhcp4    IPV4)
 set(IDEMIP_SUITE_CAP_test_dhcp6    IPV6)
 set(IDEMIP_SUITE_CAP_test_dns      UDP)
+set(IDEMIP_SUITE_CAP_test_sha512   SHA512)
+set(IDEMIP_SUITE_CAP_test_sha_engine SHA512)
 # core/ has no gate of its own, and every other capability requires ETHERNET, so that is the gate a
 # core unit is present under.
 set(IDEMIP_SUITE_CAP_test_timeouts ETHERNET)
@@ -212,7 +214,8 @@ foreach(suite_src ${IDEMIP_SUITE_SOURCES})
     if(suite_name STREQUAL "test_sha_engine")
         target_compile_options(${suite_name} PRIVATE
             $<$<C_COMPILER_ID:GNU,Clang>:-UIDEMIP_SHA_ENGINE;-DIDEMIP_SHA_ENGINE=1>)
-        target_sources(${suite_name} PRIVATE "${CMAKE_SOURCE_DIR}/src/sha256.c")
+        target_sources(${suite_name} PRIVATE "${CMAKE_SOURCE_DIR}/src/sha256.c"
+                                             "${CMAKE_SOURCE_DIR}/src/crypto/hash/sha512.c")
     endif()
 
     set_target_properties(${suite_name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test")

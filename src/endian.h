@@ -10,7 +10,7 @@
  * 12 inside a header that itself starts 14 bytes into the frame. Neither is aligned for its width.
  *
  * magna_extremitas reads and writes the most significant byte first, through proxim's loads and
- * stores, which take any address. These four give each width its own type, so a call site states the
+ * stores, which take any address. These six give each width its own type, so a call site states the
  * width once.
  */
 
@@ -46,6 +46,16 @@ EMBED_INLINE uint32_t idemip_rd32(const uint8_t *p)
 }
 
 /**
+ * @brief Reads a 64-bit field in network byte order.
+ * @param p The first of the eight bytes [BORROWS].
+ * @return  The field.
+ */
+EMBED_INLINE uint64_t idemip_rd64(const uint8_t *p)
+{
+    return EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = p, .width = MMGR_ENDIAN_64);
+}
+
+/**
  * @brief Writes a 16-bit field in network byte order.
  * @param p The first of the two bytes [BORROWS].
  * @param v The field.
@@ -63,6 +73,16 @@ EMBED_INLINE void idemip_wr16(uint8_t *p, uint16_t v)
 EMBED_INLINE void idemip_wr32(uint8_t *p, uint32_t v)
 {
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = p, .val = v, .width = MMGR_ENDIAN_32);
+}
+
+/**
+ * @brief Writes a 64-bit field in network byte order.
+ * @param p The first of the eight bytes [BORROWS].
+ * @param v The field.
+ */
+EMBED_INLINE void idemip_wr64(uint8_t *p, uint64_t v)
+{
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = p, .val = v, .width = MMGR_ENDIAN_64);
 }
 
 EMBED_END_DECLS

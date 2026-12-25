@@ -211,6 +211,11 @@
 #include "src/shuffle.h"          // the random order of RFC 7844 sec 3.1
 #include "src/time_determinism.h" // the padded call, which a build chooses
 
+// --- cryptography --------------------------------------------------------------------------------
+#if IDEMIP_ENABLE_SHA512
+#include "src/crypto/hash/sha512.h" // FIPS 180-4 SHA-512, SHA-384, SHA-512/224 and SHA-512/256
+#endif
+
 // --- link ----------------------------------------------------------------------------------------
 #include "src/ethernet/ethernet.h" // RFC 894 framing
 #include "src/ethernet/mii.h"      // IEEE 802.3 Clause 22 management registers

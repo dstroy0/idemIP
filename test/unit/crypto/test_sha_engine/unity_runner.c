@@ -2,6 +2,7 @@
 
 /*=======Automagically Detected Files To Include=====*/
 #include "unity.h"
+#include "src/crypto/hash/sha512.h"
 #include "src/sha256.h"
 #include "src/sha_engine.h"
 
@@ -11,6 +12,7 @@ extern void tearDown(void);
 extern void test_the_digest_takes_its_blocks_from_the_engine(void);
 extern void test_the_stream_takes_its_blocks_from_the_engine(void);
 extern void test_a_block_at_an_odd_address_gives_the_same_digest(void);
+extern void test_sha512_takes_its_blocks_from_the_engine(void);
 
 
 /*=======Mock Management=====*/
@@ -72,9 +74,10 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_sha_engine/test_sha_engine.c");
-  run_test(test_the_digest_takes_its_blocks_from_the_engine, "test_the_digest_takes_its_blocks_from_the_engine", 94);
-  run_test(test_the_stream_takes_its_blocks_from_the_engine, "test_the_stream_takes_its_blocks_from_the_engine", 104);
-  run_test(test_a_block_at_an_odd_address_gives_the_same_digest, "test_a_block_at_an_odd_address_gives_the_same_digest", 119);
+  run_test(test_the_digest_takes_its_blocks_from_the_engine, "test_the_digest_takes_its_blocks_from_the_engine", 156);
+  run_test(test_the_stream_takes_its_blocks_from_the_engine, "test_the_stream_takes_its_blocks_from_the_engine", 166);
+  run_test(test_a_block_at_an_odd_address_gives_the_same_digest, "test_a_block_at_an_odd_address_gives_the_same_digest", 181);
+  run_test(test_sha512_takes_its_blocks_from_the_engine, "test_sha512_takes_its_blocks_from_the_engine", 205);
 
   return UNITY_END();
 }

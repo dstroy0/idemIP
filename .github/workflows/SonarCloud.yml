@@ -36,7 +36,7 @@ jobs:
       # COMMANDS is already ON in CMakeLists.txt, so this writes the compilation database the C
       # analyser needs in the same step.
       - name: Configure
-        run: cmake -S . -B "$BUILD_DIR" -G Ninja -DIDEMIP_COVERAGE=ON
+        run: cmake -S . -B "$BUILD_DIR" -G Ninja -DIDEMIP_COVERAGE=ON -DIDEMIP_CRYPTO_ALL=ON
 
       - name: Build
         run: cmake --build "$BUILD_DIR"

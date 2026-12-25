@@ -5,9 +5,8 @@
  * @file sha256.c
  * @brief FIPS 180-4 SHA-256 in the caller's working set.
  *
- * The working set carves into the eight running hash words of FIPS 180-4 sec 5.3.3, the sixteen-word
- * message schedule window of sec 6.2.2, and the padded last block of sec 5.1.1. No array here has
- * automatic storage duration, so all three are regions of the caller's bytes.
+ * The working set carves into the eight running hash words of FIPS 180-4 sec 5.3.3 and the padded last block of
+ * sec 5.1.1. No array here has automatic storage duration, so both are regions of the caller's bytes.
  */
 
 #include "src/idemip_config.h" // the entry point: the widths
@@ -18,20 +17,15 @@
 
 EMBED_BEGIN_DECLS
 
-#define SHA256_WINDOW 16u                                        ///< the schedule words a round reaches back over
-#define SHA256_LEN_OFF (IDEMIP_SHA256_BLOCK - 8u)                ///< where the 64-bit length sits, sec 5.1.1
-#define SHA256_ROUNDS 64u                                        ///< the rounds of sec 6.2.2 step 3
-#define SHA256_OFF_STATE 0u                                      ///< the eight hash words
-#define SHA256_OFF_SCHED (IDEMIP_SHA256_WORDS * 4u)              ///< the schedule window
-#define SHA256_OFF_PAD (SHA256_OFF_SCHED + (SHA256_WINDOW * 4u)) ///< the padded last block
+#define SHA256_LEN_OFF (IDEMIP_SHA256_BLOCK - 8u) ///< where the 64-bit length sits, sec 5.1.1
+#define SHA256_ROUNDS 64u                         ///< the rounds of sec 6.2.2 step 3
+#define SHA256_OFF_STATE 0u                       ///< the eight hash words
+#define SHA256_OFF_PAD (IDEMIP_SHA256_WORDS * 4u) ///< the padded last block
 
 EMBED_STATIC_ASSERT(SHA256_OFF_PAD + IDEMIP_SHA256_BLOCK == IDEMIP_SHA256_WORK_BYTES,
-                    "IDEMIP_SHA256_WORK_BYTES must span the words, the schedule window and the padded block");
-EMBED_STATIC_ASSERT((SHA256_WINDOW & (SHA256_WINDOW - 1u)) == 0u,
-                    "the schedule window must be a power of two: a round reaches it with a mask");
+                    "IDEMIP_SHA256_WORK_BYTES must span the words and the padded block");
 
 #define SHA256_STATE(w) ((uint32_t *)(void *)((w) + SHA256_OFF_STATE))
-#define SHA256_SCHED(w) ((uint32_t *)(void *)((w) + SHA256_OFF_SCHED))
 #define SHA256_PAD(w) ((w) + SHA256_OFF_PAD)
 
 // What a message in parts keeps between calls, behind the working set of the digest entry.
@@ -50,11 +44,9 @@ EMBED_STATIC_ASSERT(IDEMIP_SHA256_WORK_BYTES % _Alignof(Sha256Stream) == 0u,
 
 #if IDEMIP_SHA_ENGINE
 
-// Compress one 512-bit block into the hash words at @p state, FIPS 180-4 sec 6.2.2, by the accelerator. It keeps
-// its own schedule, and thus the window at @p sched has no use here.
-static void sha256_block(uint32_t *state, uint32_t *sched, const uint8_t *blk)
+// Compress one 512-bit block into the hash words at @p state, FIPS 180-4 sec 6.2.2, by the accelerator.
+static void sha256_block(uint32_t *state, const uint8_t *blk)
 {
-    (void)sched;
     idemip_sha_engine.block256(state, blk);
 }
 
@@ -77,7 +69,7 @@ static uint32_t sha256_rotr(uint32_t x, uint32_t n)
     return (x >> n) | (x << (32u - n));
 }
 
-// The six functions of FIPS 180-4 sec 4.1.2 the rounds are built from.
+// The six FIPS 180-4 sec 4.1.2 functions that the rounds use.
 static uint32_t sha256_ch(uint32_t x, uint32_t y, uint32_t z)
 {
     return (x & y) ^ (~x & z);
@@ -88,69 +80,171 @@ static uint32_t sha256_maj(uint32_t x, uint32_t y, uint32_t z)
 }
 static uint32_t sha256_bsig0(uint32_t x)
 {
-    return sha256_rotr(x, 2u) ^ sha256_rotr(x, 13u) ^ sha256_rotr(x, 22u);
+    return sha256_rotr(x, 2U) ^ sha256_rotr(x, 13U) ^ sha256_rotr(x, 22U);
 }
 static uint32_t sha256_bsig1(uint32_t x)
 {
-    return sha256_rotr(x, 6u) ^ sha256_rotr(x, 11u) ^ sha256_rotr(x, 25u);
+    return sha256_rotr(x, 6U) ^ sha256_rotr(x, 11U) ^ sha256_rotr(x, 25U);
 }
 static uint32_t sha256_ssig0(uint32_t x)
 {
-    return sha256_rotr(x, 7u) ^ sha256_rotr(x, 18u) ^ (x >> 3u);
+    return sha256_rotr(x, 7U) ^ sha256_rotr(x, 18U) ^ (x >> 3U);
 }
 static uint32_t sha256_ssig1(uint32_t x)
 {
-    return sha256_rotr(x, 17u) ^ sha256_rotr(x, 19u) ^ (x >> 10u);
+    return sha256_rotr(x, 17U) ^ sha256_rotr(x, 19U) ^ (x >> 10U);
 }
 
-// Compress one 512-bit block into the running hash words, FIPS 180-4 sec 6.2.2 steps 1 to 4. The schedule keeps
-// sixteen words and not sixty-four: round r reads W[r], and the four places it needs are r-16, r-15,
-// r-7 and r-2, all inside a sixteen-wide window. So the slot that round r writes still holds W[r-16]
-// when it reads the other three. The window is a power of two, so a mask reaches a place.
-static void sha256_block(uint32_t *h, uint32_t *sched, const uint8_t *blk)
+// Compress one 512-bit block into the hash words at @p h, FIPS 180-4 sec 6.2.2. The block is whole: the caller
+// does the padding and the length.
+//
+// The eight hash words and the sixteen words of the schedule are shift registers. A round moves the hash words one
+// place and takes one word of the schedule. After sixteen rounds each register is at its first place again. Thus
+// the loop does sixteen rounds in one pass, and no word moves.
+static void sha256_block(uint32_t *h, const uint8_t *blk)
 {
-    for (uint32_t i = 0u; i < SHA256_WINDOW; i++)
+    uint32_t m0 = idemip_rd32(blk);
+    uint32_t m1 = idemip_rd32(blk + 4);
+    uint32_t m2 = idemip_rd32(blk + 8);
+    uint32_t m3 = idemip_rd32(blk + 12);
+    uint32_t m4 = idemip_rd32(blk + 16);
+    uint32_t m5 = idemip_rd32(blk + 20);
+    uint32_t m6 = idemip_rd32(blk + 24);
+    uint32_t m7 = idemip_rd32(blk + 28);
+    uint32_t m8 = idemip_rd32(blk + 32);
+    uint32_t m9 = idemip_rd32(blk + 36);
+    uint32_t m10 = idemip_rd32(blk + 40);
+    uint32_t m11 = idemip_rd32(blk + 44);
+    uint32_t m12 = idemip_rd32(blk + 48);
+    uint32_t m13 = idemip_rd32(blk + 52);
+    uint32_t m14 = idemip_rd32(blk + 56);
+    uint32_t m15 = idemip_rd32(blk + 60);
+
+    uint32_t v0 = h[0];
+    uint32_t v1 = h[1];
+    uint32_t v2 = h[2];
+    uint32_t v3 = h[3];
+    uint32_t v4 = h[4];
+    uint32_t v5 = h[5];
+    uint32_t v6 = h[6];
+    uint32_t v7 = h[7];
+
+    // Four passes of sixteen rounds. A round writes two hash words: h becomes the next a, and d becomes the next e.
+    // No round reads the schedule that the last pass makes.
+    const uint32_t *k = sha256_k;
+    for (uint32_t pass = 0u; pass < 4u; pass++)
     {
-        sched[i] = idemip_rd32(blk + (i << 2));
+        uint32_t t1_00 = v7 + sha256_bsig1(v4) + sha256_ch(v4, v5, v6) + k[0] + m0;
+        uint32_t t2_00 = sha256_bsig0(v0) + sha256_maj(v0, v1, v2);
+        v3 += t1_00;
+        v7 = t1_00 + t2_00;
+
+        uint32_t t1_01 = v6 + sha256_bsig1(v3) + sha256_ch(v3, v4, v5) + k[1] + m1;
+        uint32_t t2_01 = sha256_bsig0(v7) + sha256_maj(v7, v0, v1);
+        v2 += t1_01;
+        v6 = t1_01 + t2_01;
+
+        uint32_t t1_02 = v5 + sha256_bsig1(v2) + sha256_ch(v2, v3, v4) + k[2] + m2;
+        uint32_t t2_02 = sha256_bsig0(v6) + sha256_maj(v6, v7, v0);
+        v1 += t1_02;
+        v5 = t1_02 + t2_02;
+
+        uint32_t t1_03 = v4 + sha256_bsig1(v1) + sha256_ch(v1, v2, v3) + k[3] + m3;
+        uint32_t t2_03 = sha256_bsig0(v5) + sha256_maj(v5, v6, v7);
+        v0 += t1_03;
+        v4 = t1_03 + t2_03;
+
+        uint32_t t1_04 = v3 + sha256_bsig1(v0) + sha256_ch(v0, v1, v2) + k[4] + m4;
+        uint32_t t2_04 = sha256_bsig0(v4) + sha256_maj(v4, v5, v6);
+        v7 += t1_04;
+        v3 = t1_04 + t2_04;
+
+        uint32_t t1_05 = v2 + sha256_bsig1(v7) + sha256_ch(v7, v0, v1) + k[5] + m5;
+        uint32_t t2_05 = sha256_bsig0(v3) + sha256_maj(v3, v4, v5);
+        v6 += t1_05;
+        v2 = t1_05 + t2_05;
+
+        uint32_t t1_06 = v1 + sha256_bsig1(v6) + sha256_ch(v6, v7, v0) + k[6] + m6;
+        uint32_t t2_06 = sha256_bsig0(v2) + sha256_maj(v2, v3, v4);
+        v5 += t1_06;
+        v1 = t1_06 + t2_06;
+
+        uint32_t t1_07 = v0 + sha256_bsig1(v5) + sha256_ch(v5, v6, v7) + k[7] + m7;
+        uint32_t t2_07 = sha256_bsig0(v1) + sha256_maj(v1, v2, v3);
+        v4 += t1_07;
+        v0 = t1_07 + t2_07;
+
+        uint32_t t1_08 = v7 + sha256_bsig1(v4) + sha256_ch(v4, v5, v6) + k[8] + m8;
+        uint32_t t2_08 = sha256_bsig0(v0) + sha256_maj(v0, v1, v2);
+        v3 += t1_08;
+        v7 = t1_08 + t2_08;
+
+        uint32_t t1_09 = v6 + sha256_bsig1(v3) + sha256_ch(v3, v4, v5) + k[9] + m9;
+        uint32_t t2_09 = sha256_bsig0(v7) + sha256_maj(v7, v0, v1);
+        v2 += t1_09;
+        v6 = t1_09 + t2_09;
+
+        uint32_t t1_10 = v5 + sha256_bsig1(v2) + sha256_ch(v2, v3, v4) + k[10] + m10;
+        uint32_t t2_10 = sha256_bsig0(v6) + sha256_maj(v6, v7, v0);
+        v1 += t1_10;
+        v5 = t1_10 + t2_10;
+
+        uint32_t t1_11 = v4 + sha256_bsig1(v1) + sha256_ch(v1, v2, v3) + k[11] + m11;
+        uint32_t t2_11 = sha256_bsig0(v5) + sha256_maj(v5, v6, v7);
+        v0 += t1_11;
+        v4 = t1_11 + t2_11;
+
+        uint32_t t1_12 = v3 + sha256_bsig1(v0) + sha256_ch(v0, v1, v2) + k[12] + m12;
+        uint32_t t2_12 = sha256_bsig0(v4) + sha256_maj(v4, v5, v6);
+        v7 += t1_12;
+        v3 = t1_12 + t2_12;
+
+        uint32_t t1_13 = v2 + sha256_bsig1(v7) + sha256_ch(v7, v0, v1) + k[13] + m13;
+        uint32_t t2_13 = sha256_bsig0(v3) + sha256_maj(v3, v4, v5);
+        v6 += t1_13;
+        v2 = t1_13 + t2_13;
+
+        uint32_t t1_14 = v1 + sha256_bsig1(v6) + sha256_ch(v6, v7, v0) + k[14] + m14;
+        uint32_t t2_14 = sha256_bsig0(v2) + sha256_maj(v2, v3, v4);
+        v5 += t1_14;
+        v1 = t1_14 + t2_14;
+
+        uint32_t t1_15 = v0 + sha256_bsig1(v5) + sha256_ch(v5, v6, v7) + k[15] + m15;
+        uint32_t t2_15 = sha256_bsig0(v1) + sha256_maj(v1, v2, v3);
+        v4 += t1_15;
+        v0 = t1_15 + t2_15;
+
+        k += 16;
+
+        // W[i] = W[i-16] + sigma0(W[i-15]) + W[i-7] + sigma1(W[i-2]). The word that takes W[i] has W[i-16]
+        // until then, and the other three are in the same sixteen words.
+        m0 += sha256_ssig0(m1) + m9 + sha256_ssig1(m14);
+        m1 += sha256_ssig0(m2) + m10 + sha256_ssig1(m15);
+        m2 += sha256_ssig0(m3) + m11 + sha256_ssig1(m0);
+        m3 += sha256_ssig0(m4) + m12 + sha256_ssig1(m1);
+        m4 += sha256_ssig0(m5) + m13 + sha256_ssig1(m2);
+        m5 += sha256_ssig0(m6) + m14 + sha256_ssig1(m3);
+        m6 += sha256_ssig0(m7) + m15 + sha256_ssig1(m4);
+        m7 += sha256_ssig0(m8) + m0 + sha256_ssig1(m5);
+        m8 += sha256_ssig0(m9) + m1 + sha256_ssig1(m6);
+        m9 += sha256_ssig0(m10) + m2 + sha256_ssig1(m7);
+        m10 += sha256_ssig0(m11) + m3 + sha256_ssig1(m8);
+        m11 += sha256_ssig0(m12) + m4 + sha256_ssig1(m9);
+        m12 += sha256_ssig0(m13) + m5 + sha256_ssig1(m10);
+        m13 += sha256_ssig0(m14) + m6 + sha256_ssig1(m11);
+        m14 += sha256_ssig0(m15) + m7 + sha256_ssig1(m12);
+        m15 += sha256_ssig0(m0) + m8 + sha256_ssig1(m13);
     }
 
-    uint32_t a = h[0];
-    uint32_t b = h[1];
-    uint32_t c = h[2];
-    uint32_t d = h[3];
-    uint32_t e = h[4];
-    uint32_t f = h[5];
-    uint32_t g = h[6];
-    uint32_t hh = h[7];
-
-    for (uint32_t r = 0u; r < SHA256_ROUNDS; r++)
-    {
-        const uint32_t j = r & (SHA256_WINDOW - 1u);
-        if (r >= SHA256_WINDOW)
-        {
-            sched[j] += sha256_ssig0(sched[(j + 1u) & (SHA256_WINDOW - 1u)]) + sched[(j + 9u) & (SHA256_WINDOW - 1u)] +
-                        sha256_ssig1(sched[(j + 14u) & (SHA256_WINDOW - 1u)]);
-        }
-        const uint32_t t1 = hh + sha256_bsig1(e) + sha256_ch(e, f, g) + sha256_k[r] + sched[j];
-        const uint32_t t2 = sha256_bsig0(a) + sha256_maj(a, b, c);
-        hh = g;
-        g = f;
-        f = e;
-        e = d + t1;
-        d = c;
-        c = b;
-        b = a;
-        a = t1 + t2;
-    }
-
-    h[0] += a;
-    h[1] += b;
-    h[2] += c;
-    h[3] += d;
-    h[4] += e;
-    h[5] += f;
-    h[6] += g;
-    h[7] += hh;
+    // Step 4. After 64 rounds v0 to v7 are a to h again.
+    h[0] += v0;
+    h[1] += v1;
+    h[2] += v2;
+    h[3] += v3;
+    h[4] += v4;
+    h[5] += v5;
+    h[6] += v6;
+    h[7] += v7;
 }
 
 #endif // IDEMIP_SHA_ENGINE
@@ -167,12 +261,12 @@ static const uint32_t sha224_h0[IDEMIP_SHA256_WORDS] = {
 
 // Compress each whole block at @p msg into @p state, where it lies. The return is the count of octets in those
 // blocks.
-static size_t sha256_whole(uint8_t *work, uint32_t *state, const uint8_t *msg, size_t len)
+static size_t sha256_whole(uint32_t *state, const uint8_t *msg, size_t len)
 {
     size_t done = 0u;
     while (len - done >= IDEMIP_SHA256_BLOCK)
     {
-        sha256_block(state, SHA256_SCHED(work), msg + done);
+        sha256_block(state, msg + done);
         done += IDEMIP_SHA256_BLOCK;
     }
     return done;
@@ -193,7 +287,7 @@ static void sha256_close(uint8_t *work, const uint8_t *tail, size_t left, uint64
     pad[left] = 0x80u;
     if (left >= SHA256_LEN_OFF)
     {
-        sha256_block(SHA256_STATE(work), SHA256_SCHED(work), pad);
+        sha256_block(SHA256_STATE(work), pad);
         mmgr_buf_zero(pad, IDEMIP_SHA256_BLOCK);
     }
 
@@ -201,14 +295,14 @@ static void sha256_close(uint8_t *work, const uint8_t *tail, size_t left, uint64
     // Explicit cast narrows each half of the 64-bit length, which the shift and the mask hold to 32 bits.
     idemip_wr32(pad + SHA256_LEN_OFF, (uint32_t)(bits >> 32u));
     idemip_wr32(pad + SHA256_LEN_OFF + 4u, (uint32_t)(bits & 0xFFFFFFFFu));
-    sha256_block(SHA256_STATE(work), SHA256_SCHED(work), pad);
+    sha256_block(SHA256_STATE(work), pad);
 }
 
 // The digest of a message in one part, FIPS 180-4 sec 6.2.
 void idemip_sha256_digest(uint8_t *work, const uint8_t *msg, size_t len)
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = SHA256_STATE(work), .at = sha256_h0, .size = sizeof sha256_h0);
-    const size_t done = sha256_whole(work, SHA256_STATE(work), msg, len);
+    const size_t done = sha256_whole(SHA256_STATE(work), msg, len);
     sha256_close(work, msg + done, len - done, len);
 }
 
@@ -278,11 +372,11 @@ void idemip_sha256_take(uint8_t *work, const uint8_t *msg, size_t len)
             return;
         }
         EMBED_CALL(proxim.read, ProximusCfg, .dst = stream->block + used, .at = at, .size = room);
-        sha256_block(stream->state, SHA256_SCHED(work), stream->block);
+        sha256_block(stream->state, stream->block);
         at += room;
         left -= room;
     }
-    const size_t done = sha256_whole(work, stream->state, at, left);
+    const size_t done = sha256_whole(stream->state, at, left);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = stream->block, .src = at + done, .bytes = left - done);
 }
 

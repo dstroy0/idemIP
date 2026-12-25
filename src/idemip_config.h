@@ -1904,6 +1904,15 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #define IDEMIP_SHA_ENGINE 0
 #endif
 
+/**
+ * @brief FIPS 180-4 SHA-512, SHA-384, SHA-512/224 and SHA-512/256: 1 compiled in, 0 left out.
+ *
+ * No unit of the stack uses it. A program that uses the hash gives 1.
+ */
+#ifndef IDEMIP_ENABLE_SHA512
+#define IDEMIP_ENABLE_SHA512 0
+#endif
+
 // ---------------------------------------------------------------------------
 // Services
 // ---------------------------------------------------------------------------

@@ -1,0 +1,393 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+
+/**
+ * @file sha512.c
+ * @brief FIPS 180-4 SHA-512, SHA-384, SHA-512/224 and SHA-512/256 in the caller's working set.
+ */
+
+#include "src/idemip_config.h" // the entry point: the widths and the feature gate
+
+#include "src/crypto/hash/sha512.h"
+
+#if IDEMIP_ENABLE_SHA512
+
+#include "src/endian.h"
+#include "src/sha_engine.h" // the block compression of an accelerator
+
+EMBED_BEGIN_DECLS
+
+#define SHA512_WORDS 8u                            ///< the hash words of sec 5.3.5
+#define SHA512_ROUNDS 80u                          ///< the rounds of sec 6.4.2 step 3
+#define SHA512_LEN_OFF (IDEMIP_SHA512_BLOCK - 16u) ///< where the 128-bit length sits, sec 5.1.2
+
+// The working set. No array here has automatic storage duration, so all of it is the caller's.
+typedef struct
+{
+    embed_stored_u64 total;                ///< octets taken so far
+    embed_stored_u64 state[SHA512_WORDS];  ///< the running hash words
+    embed_stored_u64 closed[SHA512_WORDS]; ///< the hash words that finish closes
+    uint8_t block[IDEMIP_SHA512_BLOCK];    ///< the block in progress
+    uint8_t pad[IDEMIP_SHA512_BLOCK];      ///< the padded last block, and then the digest
+} Sha512Work;
+EMBED_STATIC_ASSERT(sizeof(Sha512Work) == IDEMIP_SHA512_WORK_BYTES,
+                    "IDEMIP_SHA512_WORK_BYTES must span the count, the two sets of hash words and the two blocks");
+
+#define SHA512_WORK(w) ((Sha512Work *)(void *)(w))
+
+// The 64-bit number in a stored form. A cell of 32-bit words starts on four octets, and the stored form takes that
+// alignment.
+static uint64_t sha512_get(const embed_stored_u64 *stored)
+{
+    return EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = stored);
+}
+
+static void sha512_set(embed_stored_u64 *stored, uint64_t number)
+{
+    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = stored, .count = number);
+}
+
+#if IDEMIP_SHA_ENGINE
+
+// Compress one 1024-bit block into the hash words at @p state, FIPS 180-4 sec 6.4.2, by the accelerator.
+static void sha512_block(embed_stored_u64 *state, const uint8_t *blk)
+{
+    idemip_sha_engine.block512(state, blk);
+}
+
+#else // the software rounds
+
+// FIPS 180-4 sec 4.2.3, the eighty K constants.
+static const uint64_t sha512_k[SHA512_ROUNDS] = {
+    0x428a2f98d728ae22ull, 0x7137449123ef65cdull, 0xb5c0fbcfec4d3b2full, 0xe9b5dba58189dbbcull, 0x3956c25bf348b538ull,
+    0x59f111f1b605d019ull, 0x923f82a4af194f9bull, 0xab1c5ed5da6d8118ull, 0xd807aa98a3030242ull, 0x12835b0145706fbeull,
+    0x243185be4ee4b28cull, 0x550c7dc3d5ffb4e2ull, 0x72be5d74f27b896full, 0x80deb1fe3b1696b1ull, 0x9bdc06a725c71235ull,
+    0xc19bf174cf692694ull, 0xe49b69c19ef14ad2ull, 0xefbe4786384f25e3ull, 0x0fc19dc68b8cd5b5ull, 0x240ca1cc77ac9c65ull,
+    0x2de92c6f592b0275ull, 0x4a7484aa6ea6e483ull, 0x5cb0a9dcbd41fbd4ull, 0x76f988da831153b5ull, 0x983e5152ee66dfabull,
+    0xa831c66d2db43210ull, 0xb00327c898fb213full, 0xbf597fc7beef0ee4ull, 0xc6e00bf33da88fc2ull, 0xd5a79147930aa725ull,
+    0x06ca6351e003826full, 0x142929670a0e6e70ull, 0x27b70a8546d22ffcull, 0x2e1b21385c26c926ull, 0x4d2c6dfc5ac42aedull,
+    0x53380d139d95b3dfull, 0x650a73548baf63deull, 0x766a0abb3c77b2a8ull, 0x81c2c92e47edaee6ull, 0x92722c851482353bull,
+    0xa2bfe8a14cf10364ull, 0xa81a664bbc423001ull, 0xc24b8b70d0f89791ull, 0xc76c51a30654be30ull, 0xd192e819d6ef5218ull,
+    0xd69906245565a910ull, 0xf40e35855771202aull, 0x106aa07032bbd1b8ull, 0x19a4c116b8d2d0c8ull, 0x1e376c085141ab53ull,
+    0x2748774cdf8eeb99ull, 0x34b0bcb5e19b48a8ull, 0x391c0cb3c5c95a63ull, 0x4ed8aa4ae3418acbull, 0x5b9cca4f7763e373ull,
+    0x682e6ff3d6b2b8a3ull, 0x748f82ee5defb2fcull, 0x78a5636f43172f60ull, 0x84c87814a1f0ab72ull, 0x8cc702081a6439ecull,
+    0x90befffa23631e28ull, 0xa4506cebde82bde9ull, 0xbef9a3f7b2c67915ull, 0xc67178f2e372532bull, 0xca273eceea26619cull,
+    0xd186b8c721c0c207ull, 0xeada7dd6cde0eb1eull, 0xf57d4f7fee6ed178ull, 0x06f067aa72176fbaull, 0x0a637dc5a2c898a6ull,
+    0x113f9804bef90daeull, 0x1b710b35131c471bull, 0x28db77f523047d84ull, 0x32caab7b40c72493ull, 0x3c9ebe0a15c9bebcull,
+    0x431d67c49c100d4cull, 0x4cc5d4becb3e42b6ull, 0x597f299cfc657e2aull, 0x5fcb6fab3ad6faecull, 0x6c44198c4a475817ull,
+};
+
+static uint64_t sha512_rotr(uint64_t x, uint32_t n)
+{
+    return (x >> n) | (x << (64u - n));
+}
+
+// The six FIPS 180-4 sec 4.1.3 functions that the rounds use.
+static uint64_t sha512_ch(uint64_t x, uint64_t y, uint64_t z)
+{
+    return (x & y) ^ (~x & z);
+}
+static uint64_t sha512_maj(uint64_t x, uint64_t y, uint64_t z)
+{
+    return (x & y) ^ (x & z) ^ (y & z);
+}
+static uint64_t sha512_bsig0(uint64_t x)
+{
+    return sha512_rotr(x, 28u) ^ sha512_rotr(x, 34u) ^ sha512_rotr(x, 39u);
+}
+static uint64_t sha512_bsig1(uint64_t x)
+{
+    return sha512_rotr(x, 14u) ^ sha512_rotr(x, 18u) ^ sha512_rotr(x, 41u);
+}
+static uint64_t sha512_ssig0(uint64_t x)
+{
+    return sha512_rotr(x, 1u) ^ sha512_rotr(x, 8u) ^ (x >> 7u);
+}
+static uint64_t sha512_ssig1(uint64_t x)
+{
+    return sha512_rotr(x, 19u) ^ sha512_rotr(x, 61u) ^ (x >> 6u);
+}
+
+// Compress one 1024-bit block into the hash words at @p h, FIPS 180-4 sec 6.4.2. The block is whole: the caller
+// does the padding and the length.
+//
+// The eight hash words and the sixteen words of the schedule are shift registers. A round moves the hash words one
+// place and takes one word of the schedule. After sixteen rounds each register is at its first place again. Thus
+// the loop does sixteen rounds in one pass, and no word moves.
+static void sha512_block(embed_stored_u64 *h, const uint8_t *blk)
+{
+    uint64_t m0 = idemip_rd64(blk);
+    uint64_t m1 = idemip_rd64(blk + 8);
+    uint64_t m2 = idemip_rd64(blk + 16);
+    uint64_t m3 = idemip_rd64(blk + 24);
+    uint64_t m4 = idemip_rd64(blk + 32);
+    uint64_t m5 = idemip_rd64(blk + 40);
+    uint64_t m6 = idemip_rd64(blk + 48);
+    uint64_t m7 = idemip_rd64(blk + 56);
+    uint64_t m8 = idemip_rd64(blk + 64);
+    uint64_t m9 = idemip_rd64(blk + 72);
+    uint64_t m10 = idemip_rd64(blk + 80);
+    uint64_t m11 = idemip_rd64(blk + 88);
+    uint64_t m12 = idemip_rd64(blk + 96);
+    uint64_t m13 = idemip_rd64(blk + 104);
+    uint64_t m14 = idemip_rd64(blk + 112);
+    uint64_t m15 = idemip_rd64(blk + 120);
+
+    uint64_t v0 = sha512_get(&h[0]);
+    uint64_t v1 = sha512_get(&h[1]);
+    uint64_t v2 = sha512_get(&h[2]);
+    uint64_t v3 = sha512_get(&h[3]);
+    uint64_t v4 = sha512_get(&h[4]);
+    uint64_t v5 = sha512_get(&h[5]);
+    uint64_t v6 = sha512_get(&h[6]);
+    uint64_t v7 = sha512_get(&h[7]);
+
+    // Five passes of sixteen rounds. A round writes two hash words: h becomes the next a, and d becomes the next e.
+    // No round reads the schedule that the last pass makes.
+    const uint64_t *k = sha512_k;
+    for (uint32_t pass = 0u; pass < 5u; pass++)
+    {
+        uint64_t t1_00 = v7 + sha512_bsig1(v4) + sha512_ch(v4, v5, v6) + k[0] + m0;
+        uint64_t t2_00 = sha512_bsig0(v0) + sha512_maj(v0, v1, v2);
+        v3 += t1_00;
+        v7 = t1_00 + t2_00;
+
+        uint64_t t1_01 = v6 + sha512_bsig1(v3) + sha512_ch(v3, v4, v5) + k[1] + m1;
+        uint64_t t2_01 = sha512_bsig0(v7) + sha512_maj(v7, v0, v1);
+        v2 += t1_01;
+        v6 = t1_01 + t2_01;
+
+        uint64_t t1_02 = v5 + sha512_bsig1(v2) + sha512_ch(v2, v3, v4) + k[2] + m2;
+        uint64_t t2_02 = sha512_bsig0(v6) + sha512_maj(v6, v7, v0);
+        v1 += t1_02;
+        v5 = t1_02 + t2_02;
+
+        uint64_t t1_03 = v4 + sha512_bsig1(v1) + sha512_ch(v1, v2, v3) + k[3] + m3;
+        uint64_t t2_03 = sha512_bsig0(v5) + sha512_maj(v5, v6, v7);
+        v0 += t1_03;
+        v4 = t1_03 + t2_03;
+
+        uint64_t t1_04 = v3 + sha512_bsig1(v0) + sha512_ch(v0, v1, v2) + k[4] + m4;
+        uint64_t t2_04 = sha512_bsig0(v4) + sha512_maj(v4, v5, v6);
+        v7 += t1_04;
+        v3 = t1_04 + t2_04;
+
+        uint64_t t1_05 = v2 + sha512_bsig1(v7) + sha512_ch(v7, v0, v1) + k[5] + m5;
+        uint64_t t2_05 = sha512_bsig0(v3) + sha512_maj(v3, v4, v5);
+        v6 += t1_05;
+        v2 = t1_05 + t2_05;
+
+        uint64_t t1_06 = v1 + sha512_bsig1(v6) + sha512_ch(v6, v7, v0) + k[6] + m6;
+        uint64_t t2_06 = sha512_bsig0(v2) + sha512_maj(v2, v3, v4);
+        v5 += t1_06;
+        v1 = t1_06 + t2_06;
+
+        uint64_t t1_07 = v0 + sha512_bsig1(v5) + sha512_ch(v5, v6, v7) + k[7] + m7;
+        uint64_t t2_07 = sha512_bsig0(v1) + sha512_maj(v1, v2, v3);
+        v4 += t1_07;
+        v0 = t1_07 + t2_07;
+
+        uint64_t t1_08 = v7 + sha512_bsig1(v4) + sha512_ch(v4, v5, v6) + k[8] + m8;
+        uint64_t t2_08 = sha512_bsig0(v0) + sha512_maj(v0, v1, v2);
+        v3 += t1_08;
+        v7 = t1_08 + t2_08;
+
+        uint64_t t1_09 = v6 + sha512_bsig1(v3) + sha512_ch(v3, v4, v5) + k[9] + m9;
+        uint64_t t2_09 = sha512_bsig0(v7) + sha512_maj(v7, v0, v1);
+        v2 += t1_09;
+        v6 = t1_09 + t2_09;
+
+        uint64_t t1_10 = v5 + sha512_bsig1(v2) + sha512_ch(v2, v3, v4) + k[10] + m10;
+        uint64_t t2_10 = sha512_bsig0(v6) + sha512_maj(v6, v7, v0);
+        v1 += t1_10;
+        v5 = t1_10 + t2_10;
+
+        uint64_t t1_11 = v4 + sha512_bsig1(v1) + sha512_ch(v1, v2, v3) + k[11] + m11;
+        uint64_t t2_11 = sha512_bsig0(v5) + sha512_maj(v5, v6, v7);
+        v0 += t1_11;
+        v4 = t1_11 + t2_11;
+
+        uint64_t t1_12 = v3 + sha512_bsig1(v0) + sha512_ch(v0, v1, v2) + k[12] + m12;
+        uint64_t t2_12 = sha512_bsig0(v4) + sha512_maj(v4, v5, v6);
+        v7 += t1_12;
+        v3 = t1_12 + t2_12;
+
+        uint64_t t1_13 = v2 + sha512_bsig1(v7) + sha512_ch(v7, v0, v1) + k[13] + m13;
+        uint64_t t2_13 = sha512_bsig0(v3) + sha512_maj(v3, v4, v5);
+        v6 += t1_13;
+        v2 = t1_13 + t2_13;
+
+        uint64_t t1_14 = v1 + sha512_bsig1(v6) + sha512_ch(v6, v7, v0) + k[14] + m14;
+        uint64_t t2_14 = sha512_bsig0(v2) + sha512_maj(v2, v3, v4);
+        v5 += t1_14;
+        v1 = t1_14 + t2_14;
+
+        uint64_t t1_15 = v0 + sha512_bsig1(v5) + sha512_ch(v5, v6, v7) + k[15] + m15;
+        uint64_t t2_15 = sha512_bsig0(v1) + sha512_maj(v1, v2, v3);
+        v4 += t1_15;
+        v0 = t1_15 + t2_15;
+
+        k += 16;
+
+        // W[i] = W[i-16] + sigma0(W[i-15]) + W[i-7] + sigma1(W[i-2]). The word that takes W[i] has W[i-16]
+        // until then, and the other three are in the same sixteen words.
+        m0 += sha512_ssig0(m1) + m9 + sha512_ssig1(m14);
+        m1 += sha512_ssig0(m2) + m10 + sha512_ssig1(m15);
+        m2 += sha512_ssig0(m3) + m11 + sha512_ssig1(m0);
+        m3 += sha512_ssig0(m4) + m12 + sha512_ssig1(m1);
+        m4 += sha512_ssig0(m5) + m13 + sha512_ssig1(m2);
+        m5 += sha512_ssig0(m6) + m14 + sha512_ssig1(m3);
+        m6 += sha512_ssig0(m7) + m15 + sha512_ssig1(m4);
+        m7 += sha512_ssig0(m8) + m0 + sha512_ssig1(m5);
+        m8 += sha512_ssig0(m9) + m1 + sha512_ssig1(m6);
+        m9 += sha512_ssig0(m10) + m2 + sha512_ssig1(m7);
+        m10 += sha512_ssig0(m11) + m3 + sha512_ssig1(m8);
+        m11 += sha512_ssig0(m12) + m4 + sha512_ssig1(m9);
+        m12 += sha512_ssig0(m13) + m5 + sha512_ssig1(m10);
+        m13 += sha512_ssig0(m14) + m6 + sha512_ssig1(m11);
+        m14 += sha512_ssig0(m15) + m7 + sha512_ssig1(m12);
+        m15 += sha512_ssig0(m0) + m8 + sha512_ssig1(m13);
+    }
+
+    // Step 4. After 80 rounds v0 to v7 are a to h again.
+    sha512_set(&h[0], sha512_get(&h[0]) + v0);
+    sha512_set(&h[1], sha512_get(&h[1]) + v1);
+    sha512_set(&h[2], sha512_get(&h[2]) + v2);
+    sha512_set(&h[3], sha512_get(&h[3]) + v3);
+    sha512_set(&h[4], sha512_get(&h[4]) + v4);
+    sha512_set(&h[5], sha512_get(&h[5]) + v5);
+    sha512_set(&h[6], sha512_get(&h[6]) + v6);
+    sha512_set(&h[7], sha512_get(&h[7]) + v7);
+}
+
+#endif // IDEMIP_SHA_ENGINE
+
+// FIPS 180-4 sec 5.3.5, H(0) of SHA-512.
+static const uint64_t sha512_h0[SHA512_WORDS] = {
+    0x6a09e667f3bcc908ull, 0xbb67ae8584caa73bull, 0x3c6ef372fe94f82bull, 0xa54ff53a5f1d36f1ull,
+    0x510e527fade682d1ull, 0x9b05688c2b3e6c1full, 0x1f83d9abfb41bd6bull, 0x5be0cd19137e2179ull,
+};
+
+// FIPS 180-4 sec 5.3.4, H(0) of SHA-384.
+static const uint64_t sha384_h0[SHA512_WORDS] = {
+    0xcbbb9d5dc1059ed8ull, 0x629a292a367cd507ull, 0x9159015a3070dd17ull, 0x152fecd8f70e5939ull,
+    0x67332667ffc00b31ull, 0x8eb44a8768581511ull, 0xdb0c2e0d64f98fa7ull, 0x47b5481dbefa4fa4ull,
+};
+
+// FIPS 180-4 sec 5.3.6.1, H(0) of SHA-512/224.
+static const uint64_t sha512_224_h0[SHA512_WORDS] = {
+    0x8c3d37c819544da2ull, 0x73e1996689dcd4d6ull, 0x1dfab7ae32ff9c82ull, 0x679dd514582f9fcfull,
+    0x0f6d2b697bd44da8ull, 0x77e36f7304c48942ull, 0x3f9d85a86a1d36c8ull, 0x1112e6ad91d692a1ull,
+};
+
+// FIPS 180-4 sec 5.3.6.2, H(0) of SHA-512/256.
+static const uint64_t sha512_256_h0[SHA512_WORDS] = {
+    0x22312194fc2bf72cull, 0x9f555fa3c84c64c2ull, 0x2393b86b6f53b151ull, 0x963877195940eabdull,
+    0x96283ee2a88effe3ull, 0xbe5e1e2553863992ull, 0x2b0199fc2c85b8aaull, 0x0eb72ddc81c52ca2ull,
+};
+
+// Start a digest from the hash words at @p seed.
+static void sha512_seed(uint8_t *work, const uint64_t *seed)
+{
+    Sha512Work *const set = SHA512_WORK(work);
+    for (size_t word = 0u; word < SHA512_WORDS; word++)
+    {
+        sha512_set(&set->state[word], seed[word]);
+    }
+    sha512_set(&set->total, 0u);
+}
+
+// FIPS 180-4 sec 6.4.1.
+void idemip_sha512_begin(uint8_t *work)
+{
+    sha512_seed(work, sha512_h0);
+}
+
+// FIPS 180-4 sec 6.5: SHA-384 is SHA-512 with the hash words of sec 5.3.4 and the first 384 bits of the digest.
+void idemip_sha512_begin384(uint8_t *work)
+{
+    sha512_seed(work, sha384_h0);
+}
+
+// FIPS 180-4 sec 6.6: the hash words of sec 5.3.6.1 and the first 224 bits of the digest.
+void idemip_sha512_begin512_224(uint8_t *work)
+{
+    sha512_seed(work, sha512_224_h0);
+}
+
+// FIPS 180-4 sec 6.7: the hash words of sec 5.3.6.2 and the first 256 bits of the digest.
+void idemip_sha512_begin512_256(uint8_t *work)
+{
+    sha512_seed(work, sha512_256_h0);
+}
+
+// The octets fill the block in progress first. Then each whole block compresses where it lies, and the tail starts
+// the next block.
+void idemip_sha512_take(uint8_t *work, const uint8_t *msg, size_t len)
+{
+    Sha512Work *const set = SHA512_WORK(work);
+    const uint64_t total = sha512_get(&set->total);
+    // Explicit cast narrows the count: the mask holds it below the 128 octets of a block.
+    const size_t used = (size_t)(total & (IDEMIP_SHA512_BLOCK - 1u));
+    const uint8_t *at = msg;
+    size_t left = len;
+    sha512_set(&set->total, total + len);
+    if (used != 0u)
+    {
+        const size_t room = IDEMIP_SHA512_BLOCK - used;
+        if (left < room)
+        {
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = set->block + used, .src = at, .bytes = left);
+            return;
+        }
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = set->block + used, .at = at, .size = room);
+        sha512_block(set->state, set->block);
+        at += room;
+        left -= room;
+    }
+    while (left >= IDEMIP_SHA512_BLOCK)
+    {
+        sha512_block(set->state, at);
+        at += IDEMIP_SHA512_BLOCK;
+        left -= IDEMIP_SHA512_BLOCK;
+    }
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = set->block, .src = at, .bytes = left);
+}
+
+// The padded block has the tail of the message, the 0x80 mark, zeros, and the length of the message in bits as the
+// last sixteen octets (FIPS 180-4 sec 5.1.2). A tail that leaves no room for the length takes a block of its own.
+// The padded blocks compress into a copy of the hash words. Thus the running hash takes more octets after this.
+const uint8_t *idemip_sha512_finish(uint8_t *work)
+{
+    Sha512Work *const set = SHA512_WORK(work);
+    const uint64_t total = sha512_get(&set->total);
+    // Explicit cast narrows the count: the mask holds it below the 128 octets of a block.
+    const size_t used = (size_t)(total & (IDEMIP_SHA512_BLOCK - 1u));
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->closed, .at = set->state, .size = sizeof set->closed);
+    mmgr_buf_zero(set->pad, IDEMIP_SHA512_BLOCK);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = set->pad, .src = set->block, .bytes = used);
+    set->pad[used] = 0x80u;
+    if (used >= SHA512_LEN_OFF)
+    {
+        sha512_block(set->closed, set->pad);
+        mmgr_buf_zero(set->pad, IDEMIP_SHA512_BLOCK);
+    }
+    // The count of octets has 64 bits. Thus the count of bits has 67, and the high half of the length has three.
+    idemip_wr64(set->pad + SHA512_LEN_OFF, total >> 61u);
+    idemip_wr64(set->pad + SHA512_LEN_OFF + 8u, total << 3u);
+    sha512_block(set->closed, set->pad);
+    for (size_t word = 0u; word < SHA512_WORDS; word++)
+    {
+        idemip_wr64(set->pad + (word << 3), sha512_get(&set->closed[word]));
+    }
+    return set->pad;
+}
+
+void idemip_sha512_wipe(uint8_t *work)
+{
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_SHA512_WORK_BYTES);
+}
+
+EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_SHA512
