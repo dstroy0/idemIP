@@ -28,6 +28,7 @@
 #include "src/ip/ipv4.h"
 #include "src/ip/ipv6.h"
 #include "src/nd/nd6.h"
+#include "src/netif/ip6_subnets.h"
 #include "src/netif/netif.h"
 
 EMBED_BEGIN_DECLS
@@ -374,6 +375,7 @@ static const IdemIpStatsCounter g_forward_drop6[] = {
     [IDEMIP_IP6_FORWARD_R_DST_LOOP] = IDEMIP_STAT_IP6_IN_ADDR_ERRORS,
     [IDEMIP_IP6_FORWARD_R_LINK_LOCAL] = IDEMIP_STAT_IP6_IN_ADDR_ERRORS,
     [IDEMIP_IP6_FORWARD_R_SCOPE] = IDEMIP_STAT_IP6_IN_ADDR_ERRORS,
+    [IDEMIP_IP6_FORWARD_R_SRC_ENDED] = IDEMIP_STAT_IP6_IN_ADDR_ERRORS,
     [IDEMIP_IP6_FORWARD_R_NO_ROUTE] = IDEMIP_STAT_IP6_IN_NO_ROUTES,
     [IDEMIP_IP6_FORWARD_R_HOP_LIMIT] = IDEMIP_STAT_IP6_IN_HDR_ERRORS,
 };
@@ -417,6 +419,23 @@ static void forward_redirect6(uint8_t *work, const uint8_t *target)
     io->owed_target_ll = forward_neighbor(work, io->input_args.netif, kept)->lladdr;
 }
 
+// The source has an address of a delegated prefix whose time is over.
+static embed_bool forward_source_ended(const Ip6PathArgs *ask)
+{
+#if IDEMIP_RUNS_IP6_SUBNETS
+    if (ask->subnets != NULL)
+    {
+        Ip6SubnetsIo *const io = IDEMIP_IP6_SUBNETS_IO(ask->subnets);
+        io->find_args.addr = ask->src;
+        Ip6Subnets.find(ask->subnets);
+        return (embed_bool)(io->status == IDEMIP_OK && !io->live);
+    }
+#else
+    (void)ask;
+#endif
+    return EMBED_FALSE;
+}
+
 static void forward_ip6(uint8_t *work)
 {
     ForwardIo *const io = FORWARD_IO(work);
@@ -434,6 +453,9 @@ static void forward_ip6(uint8_t *work)
     // RFC 4007 sec 6 has a link-local address on the link of the packet. An interface with no cache is no way out.
     const Ip6PathArgs ask = {.netif = ctx->units.netif,
                              .nd6 = ifs->nd6,
+#if IDEMIP_RUNS_IP6_SUBNETS
+                             .subnets = IDEMIP_OUTPUT_IO(ctx->units.output)->bind_args.ip6_subnets,
+#endif
                              .dst = dst,
                              .src = idemip_ip6_src(args->datagram),
                              .now_ms = args->now_ms,
@@ -450,6 +472,7 @@ static void forward_ip6(uint8_t *work)
                                           .in_netif = args->netif,
                                           .out_netif = path.netif,
                                           .routed = routed,
+                                          .src_ended = forward_source_ended(&ask),
                                           .ll_multicast = forward_link_multicast(args->link_dst),
                                           .ll_broadcast = idemip_eth_is_broadcast(args->link_dst),
                                           .src_neighbor = forward_is_neighbor(work, args->netif, ask.src)};

@@ -20,6 +20,7 @@
 #include "src/nd/nd6.h"
 #include "src/nd/ndp.h"
 #include "src/nd/pd_preferred.h"
+#include "src/netif/ip6_subnets.h"
 #include "src/netif/netif.h"
 #include "src/udp/udp.h"
 #include "src/udp/udp_defines.h"
@@ -154,6 +155,30 @@ static void conf6_servers(uint8_t *work, const uint8_t *addrs, uint8_t count)
 #endif
 }
 
+// The delegated prefixes go to the unit that has the subnets of the node. They stay there while the link is down: RFC
+// 7084 sec 4.3 L-3 has this router advertise them "independent of having or not having IPv6 connectivity on the WAN
+// interface".
+static void conf6_subnets(uint8_t *work, uint8_t count, embed_bool renewed)
+{
+#if IDEMIP_RUNS_IP6_SUBNETS
+    const Conf6Ctx *const ctx = CONF6_CTX(work);
+    if (ctx->cfg.subnets != NULL)
+    {
+        IDEMIP_IP6_SUBNETS_IO(ctx->cfg.subnets)->learn_args =
+            (Ip6SubnetsLearnArgs){.prefixes = conf6_client(work)->prefixes,
+                                  .now_ms = ctx->now_ms,
+                                  .count = count,
+                                  .netif = conf6_interface(work)->index,
+                                  .renewed = renewed};
+        Ip6Subnets.learn(ctx->cfg.subnets);
+    }
+#else
+    (void)work;
+    (void)count;
+    (void)renewed;
+#endif
+}
+
 static embed_bool conf6_in(const Dhcp6Io *dhcp, unsigned states)
 {
     return (embed_bool)((CONF6_BIT(dhcp->state) & states) != 0u);
@@ -196,6 +221,32 @@ static uint8_t conf6_prefixes(const Dhcp6Io *dhcp)
     (void)dhcp;
     return 0u;
 #endif
+}
+
+// Those, and the ones that the last message ended. RFC 9096 sec 3.5 has the router tell its hosts of each.
+static uint8_t conf6_named_prefixes(const Dhcp6Io *dhcp)
+{
+#if IDEMIP_ENABLE_DHCP6_PD
+    const embed_bool offered = (embed_bool)(dhcp->prefix_count != 0u && conf6_prefixes(dhcp) == 0u);
+    // Explicit cast narrows the count, IDEMIP_DHCP6_PD_MAX at most.
+    return offered ? 0u : (uint8_t)(dhcp->prefix_count + dhcp->ended_count);
+#else
+    (void)dhcp;
+    return 0u;
+#endif
+}
+
+// The length of the prefix that the client asks for, where a person gave none.
+static uint8_t conf6_hint(uint8_t *work)
+{
+    const Ip6ConfigBindArgs *const cfg = &CONF6_CTX(work)->cfg;
+#if IDEMIP_RUNS_IP6_SUBNETS
+    if (cfg->cfg->pd_hint_len == 0u && cfg->subnets != NULL)
+    {
+        return IDEMIP_IP6_SUBNETS_IO(cfg->subnets)->hint_len;
+    }
+#endif
+    return cfg->cfg->pd_hint_len;
 }
 
 // A router has a prefix with the P flag. RFC 9762 sec 7.1: "the client SHOULD start requesting prefixes via DHCPv6
@@ -332,6 +383,10 @@ static embed_bool conf6_follow(uint8_t *work)
         ctx->leased = EMBED_FALSE;
     }
     conf6_tell(work, less ? IDEMIP_IP6_CONFIG_EV_REMOVED : 0u);
+    if (prefixes != ctx->prefixes)
+    {
+        conf6_subnets(work, prefixes, EMBED_FALSE);
+    }
     ctx->prefixes = prefixes;
     if (address && !ctx->leased)
     {
@@ -481,6 +536,7 @@ static void conf6_begin_client(uint8_t *work)
     ctx->mode.stateless = stateless;
     ctx->mode.prefix_delegation = want.prefix;
     ctx->mode.prefix_only = (embed_bool)(want.prefix && !want.address);
+    ctx->mode.pd_hint_len = conf6_hint(work);
     if (other_kind)
     {
         Dhcp6.stop(ctx->cfg.dhcp6);
@@ -494,6 +550,7 @@ static void conf6_widen(uint8_t *work)
     Conf6Ctx *const ctx = CONF6_CTX(work);
     ctx->mode.prefix_only = EMBED_FALSE;
     ctx->mode.prefix_delegation = EMBED_TRUE;
+    ctx->mode.pd_hint_len = conf6_hint(work);
     ctx->lacks = EMBED_TRUE;
     if (ctx->held)
     {
@@ -710,6 +767,7 @@ void idemip_ip6_config_release(uint8_t *work)
     }
     conf6_take(work);
     conf6_servers(work, NULL, 0u);
+    conf6_subnets(work, 0u, EMBED_FALSE);
     ctx->off = EMBED_TRUE;
     ctx->leased = EMBED_FALSE;
     ctx->prefixes = 0u;
@@ -769,6 +827,7 @@ void idemip_ip6_config_dhcp_in(uint8_t *work)
         conf6_servers(work, dhcp->dns, dhcp->dns_count);
         conf6_tell(work, IDEMIP_IP6_CONFIG_EV_LEASE);
     }
+    conf6_subnets(work, conf6_named_prefixes(dhcp), dhcp->configured);
     (void)conf6_follow(work);
     io->status = IDEMIP_OK;
 }

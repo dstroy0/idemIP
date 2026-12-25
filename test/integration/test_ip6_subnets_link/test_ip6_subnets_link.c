@@ -1,0 +1,539 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+//
+// A router between a provider and a link with one host. The suite plays the provider: a router, and a server that
+// delegates prefixes. The router and the host are whole nodes of this library, and they run from their receive path and
+// their tick alone.
+//
+// test/ is exempt from the src/ style rules, so this reads as plain host C.
+
+#include "test/support/edge.h"
+
+void setUp(void)
+{
+    edge_reset();
+}
+
+void tearDown(void)
+{
+}
+
+// --- the subnets -----------------------------------------------------------------
+
+// RFC 7084 sec 4.3 L-2: "The IPv6 CE router MUST assign a separate /64 from its delegated prefix(es) (and ULA prefix if
+// configured to provide ULA addressing) for each of its LAN interfaces." L-6: "the Prefix Information option's A and L
+// flags MUST be set to 1 by default." The host has an address then, and its packets have a way in both directions.
+void test_a_delegated_prefix_gives_the_link_its_subnet(void)
+{
+    delegated();
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP6_SUBNETS_EV_CHANGED, news());
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(64u, g_server.asked_len, "WPD-2 has room for one interface");
+    const uint8_t *const option = offer(IDEMIP_ICMP6_ND_OPT_PREFIX, g_first);
+    TEST_ASSERT_NOT_NULL(option);
+    TEST_ASSERT_EQUAL_UINT8(64u, option[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_LEN]);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP6_ND_PREFIX_FLAG_L | IDEMIP_ICMP6_ND_PREFIX_FLAG_A,
+                           option[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_FLAGS]);
+    const uint8_t *const route = offer(IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, g_first);
+    TEST_ASSERT_NOT_NULL_MESSAGE(route, "L-3 has the whole prefix in a Route Information option");
+    TEST_ASSERT_EQUAL_UINT8(56u, route[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX_LEN]);
+    TEST_ASSERT_NOT_NULL(address(LAN, g_first, EMBED_FALSE));
+    TEST_ASSERT_NOT_NULL_MESSAGE(address(LAN, g_first, EMBED_TRUE), "RFC 4291 sec 2.6.1 has the anycast address");
+    TEST_ASSERT_NULL_MESSAGE(address(WAN, g_first, EMBED_FALSE), "the link of the provider gets none");
+    Addr6 host;
+    copy_addr(host, address(HOST, g_first, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, host_sends(g_far, NULL));
+    run_for(2000u);
+    TEST_ASSERT_EQUAL_UINT(1u, went_out());
+    provider_data(host);
+    run_for(2000u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_got);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_far, g_got_from, IDEMIP_IP6_ADDR_LEN);
+}
+
+// RFC 7084 sec 4.2 WPD-5: "the next hop for the prefix(es) delegated to the CE router should be the null destination."
+// The provider and the host each get an error, and no packet goes back to where it came from.
+void test_the_rest_of_a_delegated_prefix_has_no_route(void)
+{
+    delegated();
+    Addr6 dst;
+    copy_addr(dst, subnet(g_first, 5u));
+    dst[15] = 1u;
+    g_logged = 0u;
+    provider_data(dst);
+    run_for(1000u);
+    TEST_ASSERT_EQUAL_UINT(0u, went_out());
+    unreachable(WAN, IDEMIP_ICMP6_DU_NO_ROUTE);
+    g_logged = 0u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, host_sends(dst, NULL));
+    run_for(2000u);
+    TEST_ASSERT_EQUAL_UINT(0u, went_out());
+    unreachable(LAN, IDEMIP_ICMP6_DU_NO_ROUTE);
+    // The router itself has no path there, and it has one to the host and to the world.
+    OutputIo *const out = IDEMIP_OUTPUT_IO(g_node[0].output);
+    out->now_ms = g_now;
+    out->path6_args = (OutputPath6Args){.dst = dst, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    Output.path6(g_node[0].output);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, out->status);
+    out->path6_args = (OutputPath6Args){.dst = g_far, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    Output.path6(g_node[0].output);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+    // RFC 4191 sec 2.3: a router says that it is a way there. One of the LAN is, and one of the provider is a loop.
+    for (uint8_t port = LAN + 1u; port != WAN; port--)
+    {
+        uint8_t *const cache = g_port[port - 1u].nd;
+        Nd6Io *const nd = IDEMIP_ND6_IO(cache);
+        nd->tick_args.now_ms = g_now;
+        uint8_t option[16] = {IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, 2u};
+        option[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX_LEN] = 64u;
+        idemip_wr32(option + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME, 1800u);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = option + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX,
+                   .src = subnet(g_first, 5u), .bytes = 8u);
+        nd->route_args = (Nd6RouteArgs){.router = g_provider, .option = option, .len = sizeof option};
+        Nd6.route_set(cache);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd->status);
+        out->path6_args =
+            (OutputPath6Args){.dst = dst, .src = address(LAN, g_first, EMBED_FALSE), .netif = (uint8_t)(port - 1u)};
+        Output.path6(g_node[0].output);
+        TEST_ASSERT_EQUAL_INT((port - 1u == LAN) ? IDEMIP_OK : IDEMIP_ERR, out->status);
+    }
+}
+
+// RFC 6603 sec 4.1: "The requesting router MUST NOT assign the excluded prefix to any of its downstream interfaces."
+// The excluded prefix is on the link of the provider, so a packet for it goes there.
+void test_an_excluded_prefix_is_on_no_link_of_the_router(void)
+{
+#if IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
+    copy_addr(g_server.prefix[0].excluded, g_first);
+    g_server.prefix[0].excluded_len = 64u;
+    delegated();
+    TEST_ASSERT_NULL(offer(IDEMIP_ICMP6_ND_OPT_PREFIX, g_first));
+    TEST_ASSERT_NOT_NULL(offer(IDEMIP_ICMP6_ND_OPT_PREFIX, subnet(g_first, 1u)));
+    TEST_ASSERT_NOT_NULL(address(HOST, subnet(g_first, 1u), EMBED_FALSE));
+    Addr6 dst;
+    copy_addr(dst, g_first);
+    dst[15] = 7u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, host_sends(dst, NULL));
+    run_for(2000u);
+    TEST_ASSERT_EQUAL_UINT(1u, went_out());
+    // One behind the subnet of the interface changes nothing for it.
+    edge_reset();
+    copy_addr(g_server.prefix[0].excluded, subnet(g_first, 5u));
+    g_server.prefix[0].excluded_len = 64u;
+    g_client.pd_hint_len = 60u;
+    delegated();
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(60u, g_server.asked_len, "a person gave the hint");
+    TEST_ASSERT_NOT_NULL(offer(IDEMIP_ICMP6_ND_OPT_PREFIX, g_first));
+#else
+    TEST_IGNORE_MESSAGE("the build reads no excluded prefix");
+#endif
+}
+
+// RFC 7084 sec 4.2 WPD-3: "If the delegated prefix is too small to address all of its interfaces, the IPv6 CE router
+// SHOULD log a system management error."
+void test_a_prefix_that_is_too_small_is_news(void)
+{
+    g_server.prefix[0].len = 72u;
+    delegated();
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP6_SUBNETS_EV_CHANGED | IDEMIP_IP6_SUBNETS_EV_SMALL, news());
+    TEST_ASSERT_NULL(offer(IDEMIP_ICMP6_ND_OPT_PREFIX, g_first));
+    TEST_ASSERT_NOT_NULL(offer(IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, g_first));
+    TEST_ASSERT_NULL(address(LAN, g_first, EMBED_FALSE));
+}
+
+// A prefix of 64 bits has one subnet, which is itself.
+void test_a_prefix_of_64_bits_is_the_subnet(void)
+{
+    g_server.prefix[0].len = 64u;
+    delegated();
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP6_SUBNETS_EV_CHANGED, news());
+    TEST_ASSERT_NOT_NULL(address(HOST, g_first, EMBED_FALSE));
+}
+
+// --- the time of a prefix ------------------------------------------------------------
+
+// RFC 9915 sec 18.2.10.1: "the advertised preferred and valid lifetimes MUST NOT exceed the corresponding remaining
+// lifetimes of the delegated prefix." The prefix leaves the router when its time is over.
+void test_the_lifetimes_run_down_with_the_prefix(void)
+{
+    g_server.prefix[0].valid_s = 7000u;
+    g_server.prefix[0].preferred_s = 6000u;
+    delegated();
+    const uint32_t since = g_now;
+    g_server.silent = EMBED_TRUE;
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(7000u, valid_of(g_first));
+    run_seconds(3600u);
+    const uint32_t spent = (g_now - since) / 1000u;
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(7000u - spent + 600u, valid_of(g_first));
+    run_seconds(3600u);
+    TEST_ASSERT_NULL(address(LAN, g_first, EMBED_FALSE));
+    TEST_ASSERT_NULL(address(LAN, g_first, EMBED_TRUE));
+    TEST_ASSERT_NULL(address(HOST, g_first, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_UINT8(0u, client()->prefix_count);
+}
+
+// RFC 9096 sec 3.5: prefixes that "have now become stale, MUST be advertised with PIOs that have the "Valid Lifetime"
+// and the "Preferred Lifetime" set to 0 and the "A" and "L" bits unchanged." RFC 7084 sec 4.3 L-14 has the error for a
+// host that still uses an old address.
+void test_a_new_prefix_takes_the_place_of_the_old_one(void)
+{
+    delegated();
+    Addr6 old;
+    copy_addr(old, address(HOST, g_first, EMBED_FALSE));
+    g_server.prefix[1] = g_server.prefix[0];
+    g_server.prefix[0].valid_s = 0u;
+    g_server.prefix[0].preferred_s = 0u;
+    copy_addr(g_server.prefix[1].prefix, g_second);
+    g_server.count = 2u;
+    (void)news();
+    run_seconds(LIFE / 2u + 60u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_server.heard[IDEMIP_DHCP6_RENEW]);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP6_SUBNETS_EV_CHANGED, news());
+    TEST_ASSERT_EQUAL_UINT32(0u, valid_of(g_first));
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP6_ND_PREFIX_FLAG_L | IDEMIP_ICMP6_ND_PREFIX_FLAG_A,
+                           offer(IDEMIP_ICMP6_ND_OPT_PREFIX, g_first)[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_FLAGS]);
+    TEST_ASSERT_NOT_EQUAL_UINT32(0u, valid_of(g_second));
+    TEST_ASSERT_NULL(address(LAN, g_first, EMBED_FALSE));
+    TEST_ASSERT_NOT_NULL(address(LAN, g_second, EMBED_FALSE));
+    TEST_ASSERT_NOT_NULL(address(HOST, g_second, EMBED_FALSE));
+    g_logged = 0u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, host_sends(g_far, old));
+    run_for(2000u);
+    TEST_ASSERT_EQUAL_UINT(0u, went_out());
+    unreachable(LAN, IDEMIP_ICMP6_DU_SRC_POLICY);
+}
+
+// The same section: "CE routers receiving DHCPv6 IA Prefix options with a 0 "valid-lifetime" MUST advertise the
+// corresponding sub-prefixes". A router that started again does not know the prefix, and its hosts can still have it.
+void test_a_prefix_that_ended_before_a_restart_goes_to_the_hosts(void)
+{
+    g_server.prefix[1] = g_server.prefix[0];
+    copy_addr(g_server.prefix[1].prefix, g_second);
+    g_server.prefix[1].valid_s = 0u;
+    g_server.prefix[1].preferred_s = 0u;
+    g_server.count = 2u;
+    delegated();
+    TEST_ASSERT_NOT_EQUAL_UINT32(0u, valid_of(g_first));
+    TEST_ASSERT_EQUAL_UINT32(0u, valid_of(g_second));
+    TEST_ASSERT_NULL(address(LAN, g_second, EMBED_FALSE));
+}
+
+// A Release gives the prefix back, and the subnet leaves the link before it.
+void test_a_release_takes_the_subnet_back(void)
+{
+    delegated();
+    Ip6ConfigIo *const io = IDEMIP_IP6_CONFIG_IO(g_node[0].conf);
+    io->tick_args = (Ip6ConfigTickArgs){.now_ms = g_now, .rand = draw()};
+    Ip6Config.release(g_node[0].conf);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    run_for(5000u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_server.heard[IDEMIP_DHCP6_RELEASE]);
+    TEST_ASSERT_EQUAL_UINT32(0u, valid_of(g_first));
+    TEST_ASSERT_NULL(address(LAN, g_first, EMBED_FALSE));
+}
+
+// --- the default router ------------------------------------------------------------------
+
+// RFC 7084 sec 4.1 G-4: "By default, an IPv6 CE router that has no default router(s) on its WAN interface MUST NOT
+// advertise itself as an IPv6 default router on its LAN interfaces." G-5 has the messages when the router goes.
+void test_the_router_lifetime_follows_the_router_of_the_provider(void)
+{
+    nodes_up();
+    run_for(20000u);
+    TEST_ASSERT_EQUAL_UINT16(0u, router_lifetime());
+    provider_advertises(1800u);
+    run_for(30000u);
+    TEST_ASSERT_EQUAL_UINT16(1800u, router_lifetime());
+    provider_advertises(0u);
+    run_for(20000u);
+    TEST_ASSERT_EQUAL_UINT16(0u, router_lifetime());
+    TEST_ASSERT_NOT_EQUAL_UINT32_MESSAGE(0u, valid_of(g_first), "L-3 has the prefix with or without the provider");
+}
+
+// RFC 7084 sec 4.3 L-4 has no default router with no prefix.
+void test_a_router_with_no_prefix_is_no_default_router(void)
+{
+    g_server.silent = EMBED_TRUE;
+    nodes_up();
+    run_for(4000u);
+    provider_advertises(1800u);
+    run_for(30000u);
+    TEST_ASSERT_EQUAL_UINT16(0u, router_lifetime());
+}
+
+// A person gives the router its prefixes. RFC 7084 sec 4.3 ULA-5 has no default router "whenever all of its configured
+// and delegated prefixes are ULA prefixes."
+static void fixed(const uint8_t *prefix, uint32_t valid_s, embed_bool renewed)
+{
+    static Dhcp6Prefix one;
+    one = (Dhcp6Prefix){.preferred_s = IDEMIP_DHCP6_INFINITY, .valid_s = valid_s, .len = 48u};
+    copy_addr(one.prefix, prefix);
+    subnets()->learn_args = (Ip6SubnetsLearnArgs){
+        .prefixes = &one, .now_ms = g_now, .count = 1u, .netif = IDEMIP_IP6_SUBNETS_FIXED, .renewed = renewed};
+    Ip6Subnets.learn(g_node[0].subnets);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnets()->status);
+}
+
+void test_a_private_prefix_makes_no_default_router(void)
+{
+    g_lone = EMBED_TRUE;
+    nodes_up();
+    fixed(g_private, IDEMIP_DHCP6_INFINITY, EMBED_TRUE);
+    run_for(20000u);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_DHCP6_INFINITY, valid_of(g_private));
+    TEST_ASSERT_NOT_NULL(address(HOST, g_private, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_UINT16(0u, router_lifetime());
+    // One for the documentation takes its place. It ends with no word from the person.
+    fixed(g_second, 1000u, EMBED_TRUE);
+    run_for(20000u);
+    TEST_ASSERT_EQUAL_UINT16(1800u, router_lifetime());
+    TEST_ASSERT_EQUAL_UINT32(0u, valid_of(g_private));
+    fixed(g_second, 9000u, EMBED_FALSE);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32_MESSAGE(1000u, valid_of(g_second), "the lifetime is the one it had");
+    run_seconds(1100u);
+    TEST_ASSERT_NULL(address(LAN, g_second, EMBED_FALSE));
+}
+
+// --- the interface ---------------------------------------------------------------------------
+
+// The Preferred Lifetime ends first. The interface still has the address then, and a deprecated one is not preferred.
+void test_a_subnet_can_be_deprecated(void)
+{
+    static Dhcp6Prefix one;
+    g_lone = EMBED_TRUE;
+    nodes_up();
+    run_for(4000u);
+    one = (Dhcp6Prefix){.preferred_s = 100u, .valid_s = LIFE, .len = 56u};
+    copy_addr(one.prefix, g_first);
+    subnets()->learn_args =
+        (Ip6SubnetsLearnArgs){.prefixes = &one, .now_ms = g_now, .count = 1u, .netif = IDEMIP_IP6_SUBNETS_FIXED};
+    Ip6Subnets.learn(g_node[0].subnets);
+    run_for(20000u);
+    TEST_ASSERT_NOT_NULL(address(LAN, g_first, EMBED_FALSE));
+    run_for(200000u);
+    set_flags(LAN, 0u, (uint16_t)IDEMIP_NETIF_FLAG_UP);
+    run_for(10u);
+    set_flags(LAN, (uint16_t)IDEMIP_NETIF_FLAG_UP, 0u);
+    run_for(20000u);
+    TEST_ASSERT_NULL(address(LAN, g_first, EMBED_FALSE));
+    TEST_ASSERT_NOT_EQUAL_UINT32(0u, valid_of(g_first));
+}
+
+// An interface that comes up again gets its subnet again.
+void test_the_subnet_comes_back_with_the_interface(void)
+{
+    delegated();
+    set_flags(LAN, 0u, (uint16_t)IDEMIP_NETIF_FLAG_UP);
+    run_for(1000u);
+    TEST_ASSERT_NULL(address(LAN, g_first, EMBED_FALSE));
+    set_flags(LAN, (uint16_t)IDEMIP_NETIF_FLAG_UP, 0u);
+    run_for(5000u);
+    TEST_ASSERT_NOT_NULL(address(LAN, g_first, EMBED_FALSE));
+    TEST_ASSERT_NOT_NULL(address(LAN, g_first, EMBED_TRUE));
+}
+
+// A prefix that comes while the interface is down waits for it, and one that goes leaves the messages anyway.
+void test_a_prefix_waits_for_the_interface(void)
+{
+    g_lone = EMBED_TRUE;
+    nodes_up();
+    set_flags(LAN, 0u, (uint16_t)IDEMIP_NETIF_FLAG_UP);
+    fixed(g_first, LIFE, EMBED_TRUE);
+    run_for(20000u);
+    TEST_ASSERT_NULL(address(LAN, g_first, EMBED_FALSE));
+    set_flags(LAN, (uint16_t)IDEMIP_NETIF_FLAG_UP, 0u);
+    run_for(20000u);
+    TEST_ASSERT_NOT_NULL(address(LAN, g_first, EMBED_FALSE));
+    set_flags(LAN, 0u, (uint16_t)IDEMIP_NETIF_FLAG_UP);
+    fixed(g_second, LIFE, EMBED_TRUE);
+    run_for(1000u);
+    g_logged = 0u;
+    set_flags(LAN, (uint16_t)IDEMIP_NETIF_FLAG_UP, 0u);
+    run_for(20000u);
+    TEST_ASSERT_EQUAL_UINT32(0u, valid_of(g_first));
+    TEST_ASSERT_NOT_NULL(address(LAN, g_second, EMBED_FALSE));
+}
+
+// Another node has the address of the router in the subnet. RFC 7217 sec 6 has the next identifier for it.
+void test_the_address_of_the_router_has_a_test(void)
+{
+    g_lone = EMBED_TRUE;
+    nodes_up();
+    run_for(4000u);
+    fixed(g_first, LIFE, EMBED_TRUE);
+    run_for(5u);
+    const Packet *const probe = last(LAN, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT);
+    TEST_ASSERT_NOT_NULL(probe);
+    Addr6 taken;
+    copy_addr(taken, ip_of(probe) + IDEMIP_IPV6_HDR_LEN + IDEMIP_ICMP6_OFF_NS_TARGET);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_first, taken, 8u);
+    NdpIo *const io = IDEMIP_NDP_IO(g_port[HOST].ndp);
+    io->addr_args =
+        (NdpAddrArgs){.addr = taken, .preferred_s = LIFE, .valid_s = LIFE, .now_ms = g_now, .anycast = EMBED_TRUE};
+    Ndp.assign(g_port[HOST].ndp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    // The host defends the address, since it answers the test.
+    run_for(1u);
+    fixed(g_first, LIFE, EMBED_TRUE);
+    run_for(20000u);
+    const uint8_t *const own = address(LAN, g_first, EMBED_FALSE);
+    TEST_ASSERT_NOT_NULL(own);
+}
+
+// The interface has no place for one more address. The router says so, and it tries again.
+void test_a_table_with_no_room_has_another_try(void)
+{
+    g_lone = EMBED_TRUE;
+    nodes_up();
+    run_for(4000u);
+    NdpIo *const io = IDEMIP_NDP_IO(g_port[LAN].ndp);
+    Addr6 mine;
+    copy_addr(mine, g_second);
+    for (uint8_t i = 1u; i < IDEMIP_IP6_ADDRESSES; i++)
+    {
+        mine[15] = i;
+        io->addr_args = (NdpAddrArgs){.addr = mine, .preferred_s = LIFE, .valid_s = LIFE, .now_ms = g_now};
+        Ndp.assign(g_port[LAN].ndp);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    }
+    fixed(g_first, LIFE, EMBED_TRUE);
+    run_for(2000u);
+    TEST_ASSERT_BITS_HIGH(IDEMIP_IP6_SUBNETS_EV_FULL, news());
+    TEST_ASSERT_NULL(address(LAN, g_first, EMBED_FALSE));
+    TEST_ASSERT_NOT_EQUAL_UINT32_MESSAGE(0u, valid_of(g_first), "the hosts have their prefix");
+    for (uint8_t i = 1u; i < IDEMIP_IP6_ADDRESSES; i++)
+    {
+        mine[15] = i;
+        io->addr_args = (NdpAddrArgs){.addr = mine, .now_ms = g_now};
+        Ndp.remove(g_port[LAN].ndp);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    }
+    run_for(IDEMIP_IP6_SUBNETS_RETRY_MS + 5000u);
+    TEST_ASSERT_NOT_NULL(address(LAN, g_first, EMBED_FALSE));
+    TEST_ASSERT_NOT_NULL(address(LAN, g_first, EMBED_TRUE));
+}
+
+// --- the table ------------------------------------------------------------------------------------
+
+static void fill(Dhcp6Prefix *many, uint8_t which)
+{
+    for (uint8_t i = 0u; i <= IDEMIP_IP6_SUBNETS_PREFIXES; i++)
+    {
+        many[i] = (Dhcp6Prefix){.preferred_s = LIFE, .valid_s = LIFE, .len = 56u};
+        copy_addr(many[i].prefix, g_first);
+        many[i].prefix[4] = which;
+        many[i].prefix[5] = i;
+    }
+}
+
+// The person gives the first @p count prefixes. True where the table has no place for one of them.
+static embed_bool is_full(const Dhcp6Prefix *many, uint8_t count)
+{
+    subnets()->learn_args = (Ip6SubnetsLearnArgs){
+        .prefixes = many, .now_ms = g_now, .count = count, .netif = IDEMIP_IP6_SUBNETS_FIXED, .renewed = EMBED_TRUE};
+    Ip6Subnets.learn(g_node[0].subnets);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnets()->status);
+    return (embed_bool)((news() & IDEMIP_IP6_SUBNETS_EV_FULL) != 0u);
+}
+
+// An old prefix gives its place to a new one, and a live one does not.
+void test_the_table_of_the_prefixes_has_a_bound(void)
+{
+    static Dhcp6Prefix many[IDEMIP_IP6_SUBNETS_PREFIXES + 1u];
+    g_lone = EMBED_TRUE;
+    nodes_up();
+    run_for(4000u);
+    fill(many, 1u);
+    TEST_ASSERT_FALSE(is_full(many, IDEMIP_IP6_SUBNETS_PREFIXES));
+    run_for(100u);
+    (void)news(); // the interface has fewer places for addresses
+    TEST_ASSERT_FALSE(is_full(many, 0u));
+    fill(many, 2u);
+    TEST_ASSERT_TRUE_MESSAGE(is_full(many, IDEMIP_IP6_SUBNETS_PREFIXES), "the hosts have not heard of the old ones");
+    TEST_ASSERT_FALSE(is_full(many, 0u));
+    run_for(IDEMIP_IP6_SUBNETS_RETRY_MS + 100u);
+    (void)news();
+    TEST_ASSERT_FALSE(is_full(many, IDEMIP_IP6_SUBNETS_PREFIXES));
+    TEST_ASSERT_TRUE(is_full(many, IDEMIP_IP6_SUBNETS_PREFIXES + 1u));
+    subnets()->find_args.addr = many[0].prefix;
+    Ip6Subnets.find(g_node[0].subnets);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnets()->status);
+    TEST_ASSERT_TRUE(subnets()->live);
+    subnets()->find_args.addr = g_far;
+    Ip6Subnets.find(g_node[0].subnets);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, subnets()->status);
+}
+
+// RFC 7084 sec 4.2 WPD-2: the hint has "one /64 for each of its interfaces, rounded up to the nearest nibble".
+void test_the_hint_has_room_for_each_interface(void)
+{
+    nodes_up();
+    TEST_ASSERT_EQUAL_UINT8(64u, subnets()->hint_len);
+    bind_subnets(WAN, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_UINT8(60u, subnets()->hint_len);
+    bind_subnets(WAN, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(60u, subnets()->hint_len, "it is the same interface");
+    // A prefix of 64 bits has no subnet for the second one, and the link that a prefix came by gets none of it.
+    static Dhcp6Prefix one;
+    one = (Dhcp6Prefix){.preferred_s = LIFE, .valid_s = LIFE, .len = 64u};
+    copy_addr(one.prefix, g_first);
+    (void)news();
+    subnets()->learn_args = (Ip6SubnetsLearnArgs){.prefixes = &one, .now_ms = g_now, .count = 1u, .netif = 0u};
+    Ip6Subnets.learn(g_node[0].subnets);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP6_SUBNETS_EV_CHANGED, news());
+    subnets()->learn_args.netif = 1u;
+    Ip6Subnets.learn(g_node[0].subnets);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP6_SUBNETS_EV_CHANGED | IDEMIP_IP6_SUBNETS_EV_SMALL, news());
+    Ip6Subnets.clear(g_node[0].subnets);
+    bind_subnets(WAN, EMBED_TRUE);
+    TEST_ASSERT_EQUAL_UINT8(0u, subnets()->hint_len);
+}
+
+void test_a_call_with_a_missing_part_is_refused(void)
+{
+    uint8_t *const unit = g_node[0].subnets;
+    Ip6SubnetsIo *const io = subnets();
+    void (*const each[])(uint8_t *) = {Ip6Subnets.if_bind, Ip6Subnets.learn, Ip6Subnets.find, Ip6Subnets.tick,
+                                       Ip6Subnets.wait};
+    Ip6Subnets.clear(NULL);
+    for (unsigned i = 0u; i < sizeof each / sizeof each[0]; i++)
+    {
+        each[i](NULL);
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = unit, .val = 0, .bytes = IDEMIP_IP6_SUBNETS_BORROW);
+        io->status = IDEMIP_OK;
+        each[i](unit);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no clear");
+    }
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, io->until_ms);
+    Ip6Subnets.clear(unit);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    io->if_args.ndp = NULL;
+    Ip6Subnets.if_bind(unit);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no interface");
+    NdpIo *const ndp = IDEMIP_NDP_IO(g_port[LAN].ndp);
+    ndp->bind_args = (NdpBindArgs){.index = 0u};
+    io->if_args.ndp = g_port[LAN].ndp;
+    Ip6Subnets.if_bind(unit);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no caches");
+    ndp->bind_args = (NdpBindArgs){.nd6 = g_port[LAN].nd, .index = IDEMIP_NETIF_COUNT};
+    Ip6Subnets.if_bind(unit);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no such interface");
+    io->learn_args = (Ip6SubnetsLearnArgs){.count = 1u};
+    Ip6Subnets.learn(unit);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no prefixes");
+    io->learn_args = (Ip6SubnetsLearnArgs){.count = 0u};
+    Ip6Subnets.learn(unit);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, io->status, "a source with none");
+    io->find_args.addr = NULL;
+    Ip6Subnets.find(unit);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no address");
+    const uint8_t lens[2] = {0u, 129u};
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        const Dhcp6Prefix bad = {.valid_s = 1u, .len = lens[i]};
+        io->events = 0u;
+        io->learn_args = (Ip6SubnetsLearnArgs){.prefixes = &bad, .count = 1u};
+        Ip6Subnets.learn(unit);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(IDEMIP_IP6_SUBNETS_EV_FULL, io->events, "no such length");
+    }
+}

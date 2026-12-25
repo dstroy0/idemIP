@@ -1,0 +1,664 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+
+/**
+ * @file ip6_subnets.c
+ * @brief The delegated prefixes, and the subnet that each interface has out of each of them.
+ *
+ * A prefix has two sets of interfaces, one bit each. "due" has the interfaces that a change goes to, and "given" has
+ * those that hold the subnet. The tick takes one bit of "due" at a time, and those of a prefix that ended go first.
+ */
+
+#include "src/netif/ip6_subnets.h"
+
+#if IDEMIP_RUNS_IP6_SUBNETS
+
+#include "src/ip/ip6_addr.h"
+#include "src/ip/ipv6.h"
+#include "src/nd/nd6.h"
+#include "src/nd/ndp.h"
+#include "src/nd/ra.h"
+
+EMBED_BEGIN_DECLS
+
+// The mark that clear leaves in the context.
+#define SUBS_READY 0x49365355u
+// RFC 4291 sec 2.5.1 has 64 bits for the identifier, and so for the prefix of a link.
+#define SUBS_BITS 64u
+// The time of a prefix with no end, and of a retry that no table waits for.
+#define SUBS_NEVER (~(IdemIpMs)0u)
+#define SUBS_NONE 0xFFu
+
+EMBED_ENUM_BYTE(SubsState, SUBS_FREE = 0,
+                SUBS_LIVE, // the router uses the prefix
+                SUBS_OLD,  // its time is over. It stays for as long as no other one needs the place
+);
+
+// What makes a prefix the same one. Each member is of octets, so two of them compare as octets.
+typedef struct
+{
+    uint8_t prefix[IDEMIP_IP6_ADDR_LEN];
+    uint8_t excluded[IDEMIP_IP6_ADDR_LEN];
+    uint8_t len;
+    uint8_t excluded_len;
+    uint8_t netif; // where it came from
+} SubsName;
+
+EMBED_STATIC_ASSERT(sizeof(SubsName) == (2u * IDEMIP_IP6_ADDR_LEN) + 3u,
+                    "two names compare as octets, so none is a pad");
+
+typedef struct
+{
+    embed_stored_u64 valid_at;
+    embed_stored_u64 preferred_at;
+    uint32_t due;
+    uint32_t given;
+    SubsName is;
+    SubsState state;
+    embed_bool named; // the learn that runs has it
+    uint8_t pad[3];
+} SubsPrefix;
+
+typedef struct
+{
+    uint8_t *ndp;
+    uint8_t number; // its place in the order of the subnets
+    uint8_t runs;   // NdpIo::runs at the last look
+    embed_bool uplink;
+    embed_bool off_link;
+    embed_bool manual;
+} SubsPort;
+
+typedef struct
+{
+    uint32_t ready;
+    uint32_t tick_ms;
+    uint32_t tick_hi;
+    uint32_t rand;
+    embed_stored_u64 now_ms;
+    embed_stored_u64 retry_at; // when a table that was full has its next try
+    uint8_t numbers;           // the interfaces with a number
+    embed_bool told;           // each interface has "open"
+    embed_bool open;           // a default router is beyond an uplink
+    uint8_t pad[5];
+    SubsPort port[IDEMIP_NETIF_COUNT];
+    SubsPrefix prefix[IDEMIP_IP6_SUBNETS_PREFIXES];
+} SubsCtx;
+
+IDEMIP_ASSERT_REGION(IDEMIP_IP6_SUBNETS_OFF_CTX, sizeof(SubsCtx), IDEMIP_IP6_SUBNETS_BORROW, "ip6_subnets' context");
+EMBED_STATIC_ASSERT(IDEMIP_NETIF_COUNT <= 32u, "a set of interfaces is 32 bits");
+
+#define SUBS_IO(w) IDEMIP_IP6_SUBNETS_IO(w)
+#define SUBS_CTX(w) ((SubsCtx *)(void *)((w) + IDEMIP_IP6_SUBNETS_OFF_CTX))
+
+// --- the clock -------------------------------------------------------------------
+
+static IdemIpMs subs_get(const embed_stored_u64 *stored)
+{
+    return EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = stored);
+}
+
+static void subs_set(embed_stored_u64 *stored, IdemIpMs count)
+{
+    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = stored, .count = count);
+}
+
+static embed_bool subs_begin(uint8_t *work, uint32_t now_ms)
+{
+    SubsCtx *const ctx = SUBS_CTX(work);
+    SUBS_IO(work)->status = IDEMIP_ERR;
+    if (ctx->ready != SUBS_READY)
+    {
+        return EMBED_FALSE;
+    }
+    subs_set(&ctx->now_ms, idemip_ms_extend(&ctx->tick_ms, &ctx->tick_hi, now_ms));
+    return EMBED_TRUE;
+}
+
+static IdemIpMs subs_end_of(const SubsCtx *ctx, uint32_t life_s)
+{
+    return (life_s == IDEMIP_DHCP6_INFINITY) ? SUBS_NEVER : subs_get(&ctx->now_ms) + idemip_ms_from_s(life_s);
+}
+
+// The whole seconds to @p at. RFC 9915 sec 18.2.10.1 has no lifetime longer than what is left of the delegated prefix.
+static uint32_t subs_left(const SubsCtx *ctx, const embed_stored_u64 *at)
+{
+    const IdemIpMs now = subs_get(&ctx->now_ms);
+    const IdemIpMs end = subs_get(at);
+    if (end == SUBS_NEVER)
+    {
+        return IDEMIP_DHCP6_INFINITY;
+    }
+    return (end > now) ? idemip_ms_to_s(end - now) : 0u;
+}
+
+// --- the interfaces -----------------------------------------------------------------
+
+static embed_bool subs_serves(const SubsPort *port)
+{
+    return (embed_bool)(port->ndp != NULL && !port->uplink);
+}
+
+// The interfaces that a prefix is for. The link that the prefix came by gets none of it.
+static uint32_t subs_ports(const SubsCtx *ctx, const SubsPrefix *row)
+{
+    uint32_t set = 0u;
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_NETIF_COUNT; i++)
+    {
+        set |= (subs_serves(&ctx->port[i]) && i != row->is.netif) ? (uint32_t)1u << i : 0u;
+    }
+    return set;
+}
+
+// RFC 7084 sec 4.1 G-4: "By default, an IPv6 CE router that has no default router(s) on its WAN interface MUST NOT
+// advertise itself as an IPv6 default router on its LAN interfaces." A router with no uplink has no such rule.
+static embed_bool subs_open(const SubsCtx *ctx)
+{
+    embed_bool uplink = EMBED_FALSE;
+    embed_bool found = EMBED_FALSE;
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_NETIF_COUNT; i++)
+    {
+        const SubsPort *const port = &ctx->port[i];
+        if (port->ndp != NULL && port->uplink)
+        {
+            uint8_t *const cache = IDEMIP_NDP_IO(port->ndp)->bind_args.nd6;
+            Nd6.router_any(cache);
+            uplink = EMBED_TRUE;
+            // Each term is a flag, so the bitwise form is the same truth with no branch for each one.
+            found = (embed_bool)((unsigned)found | (unsigned)(IDEMIP_ND6_IO(cache)->status == IDEMIP_OK));
+        }
+    }
+    return (embed_bool)(found || !uplink);
+}
+
+static void subs_tell_open(uint8_t *work, embed_bool open)
+{
+    SubsCtx *const ctx = SUBS_CTX(work);
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_NETIF_COUNT; i++)
+    {
+        uint8_t *const ra = subs_serves(&ctx->port[i]) ? IDEMIP_NDP_IO(ctx->port[i].ndp)->bind_args.ra : NULL;
+        if (ra != NULL)
+        {
+            RaIo *const io = IDEMIP_RA_IO(ra);
+            io->time_args = (RaTimeArgs){.now_ms = ctx->tick_ms, .rand = ctx->rand};
+            io->edge_args = (RaEdgeArgs){.edge = EMBED_TRUE, .open = open};
+            Ra.edge(ra);
+        }
+    }
+    ctx->told = EMBED_TRUE;
+    ctx->open = open;
+}
+
+// An interface that began its IPv6 again has no subnet. Its messages have their own list, which stayed.
+static uint8_t subs_started(const SubsCtx *ctx)
+{
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_NETIF_COUNT; i++)
+    {
+        const SubsPort *const port = &ctx->port[i];
+        if (subs_serves(port) && port->runs != IDEMIP_NDP_IO(port->ndp)->runs)
+        {
+            return i;
+        }
+    }
+    return SUBS_NONE;
+}
+
+static void subs_start(uint8_t *work, uint8_t index)
+{
+    SubsCtx *const ctx = SUBS_CTX(work);
+    SubsPort *const port = &ctx->port[index];
+    port->runs = IDEMIP_NDP_IO(port->ndp)->runs;
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_IP6_SUBNETS_PREFIXES; i++)
+    {
+        SubsPrefix *const row = &ctx->prefix[i];
+        row->due |= (row->state == SUBS_LIVE) ? subs_ports(ctx, row) & ((uint32_t)1u << index) : 0u;
+    }
+}
+
+// --- the subnets --------------------------------------------------------------------
+
+static uint64_t subs_top(const uint8_t *addr)
+{
+    return ((uint64_t)idemip_rd32(addr) << 32) | idemip_rd32(addr + 4u);
+}
+
+// The subnets that a prefix of @p len bits has, less one.
+static uint64_t subs_last(uint8_t len)
+{
+    return (len < SUBS_BITS) ? ~(uint64_t)0u >> len : 0u;
+}
+
+// The subnet of one interface. RFC 7084 sec 4.3 L-2: "The IPv6 CE router MUST assign a separate /64 from its delegated
+// prefix(es) (and ULA prefix if configured to provide ULA addressing) for each of its LAN interfaces." RFC 6603 sec
+// 4.1: "The requesting router MUST NOT assign the excluded prefix to any of its downstream interfaces." So the order
+// goes past each subnet that has a part of it. False where the prefix has no subnet left.
+static embed_bool subs_make(const SubsPrefix *row, uint8_t number, uint8_t *subnet)
+{
+    const uint64_t last = subs_last(row->is.len);
+    uint64_t at = number;
+    if (row->is.excluded_len != 0u && at >= (subs_top(row->is.excluded) & last))
+    {
+        at += subs_last(row->is.excluded_len) + 1u;
+    }
+    if (row->is.len > SUBS_BITS || at > last)
+    {
+        return EMBED_FALSE;
+    }
+    const uint64_t top = subs_top(row->is.prefix) | at;
+    mmgr_buf_zero(subnet, IDEMIP_IP6_ADDR_LEN);
+    // Explicit casts narrow the two halves of the prefix.
+    idemip_wr32(subnet, (uint32_t)(top >> 32));
+    idemip_wr32(subnet + 4u, (uint32_t)top);
+    return EMBED_TRUE;
+}
+
+// RFC 7084 sec 4.2 WPD-3: "If the delegated prefix is too small to address all of its interfaces, the IPv6 CE router
+// SHOULD log a system management error."
+static void subs_check_size(uint8_t *work, const SubsPrefix *row)
+{
+    const SubsCtx *const ctx = SUBS_CTX(work);
+    const uint32_t set = subs_ports(ctx, row);
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_NETIF_COUNT; i++)
+    {
+        uint8_t subnet[IDEMIP_IP6_ADDR_LEN];
+        if ((set & ((uint32_t)1u << i)) != 0u && !subs_make(row, ctx->port[i].number, subnet))
+        {
+            SUBS_IO(work)->events |= IDEMIP_IP6_SUBNETS_EV_SMALL;
+        }
+    }
+}
+
+// The change of one prefix goes to one interface. The router of a prefix also has the whole of it in a Route
+// Information option, RFC 7084 sec 4.3 L-3: "An IPv6 CE router MUST advertise itself as a router for the delegated
+// prefix(es)". False where a table has no room.
+static embed_bool subs_give(uint8_t *work, SubsPrefix *row, uint8_t index)
+{
+    const SubsCtx *const ctx = SUBS_CTX(work);
+    const SubsPort *const port = &ctx->port[index];
+    const uint32_t bit = (uint32_t)1u << index;
+    const embed_bool live = (embed_bool)(row->state == SUBS_LIVE);
+    uint8_t subnet[IDEMIP_IP6_ADDR_LEN];
+    const embed_bool fits = subs_make(row, port->number, subnet);
+    NdpIo *const io = IDEMIP_NDP_IO(port->ndp);
+    io->subnet_args = (NdpSubnetArgs){.prefix = fits ? subnet : NULL,
+                                      .route = row->is.prefix,
+                                      .valid_s = live ? subs_left(ctx, &row->valid_at) : 0u,
+                                      .preferred_s = live ? subs_left(ctx, &row->preferred_at) : 0u,
+                                      .now_ms = ctx->tick_ms,
+                                      .rand = ctx->rand,
+                                      .route_len = row->is.len,
+                                      .off_link = port->off_link,
+                                      .manual = port->manual};
+    Ndp.subnet(port->ndp);
+    row->given = live ? (row->given | bit) : (row->given & ~bit);
+    if (io->status == IDEMIP_BUSY)
+    {
+        return EMBED_FALSE;
+    }
+    row->due &= ~bit;
+    return EMBED_TRUE;
+}
+
+// The interfaces that can take the change of a prefix now. One with no IPv6 waits until it has some, and a prefix that
+// ended goes out of its messages anyway.
+static uint32_t subs_can(const SubsCtx *ctx, const SubsPrefix *row)
+{
+    uint32_t set = row->due;
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_NETIF_COUNT; i++)
+    {
+        set &= (row->state == SUBS_LIVE && ctx->port[i].runs == 0u) ? ~((uint32_t)1u << i) : ~(uint32_t)0u;
+    }
+    return set;
+}
+
+// The prefix whose change goes next, or null. Two prefixes can have the same subnet, so an old one goes first.
+static SubsPrefix *subs_next(uint8_t *work)
+{
+    SubsCtx *const ctx = SUBS_CTX(work);
+    SubsPrefix *next = NULL;
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_IP6_SUBNETS_PREFIXES; i++)
+    {
+        SubsPrefix *const row = &ctx->prefix[i];
+        if (subs_can(ctx, row) != 0u && (next == NULL || row->state == SUBS_OLD))
+        {
+            next = row;
+        }
+    }
+    return next;
+}
+
+// --- the prefixes ---------------------------------------------------------------------
+
+// The time of a prefix is over. Another one can have the same subnet, so each live one goes out again behind it.
+static void subs_end(uint8_t *work, SubsPrefix *row)
+{
+    SubsCtx *const ctx = SUBS_CTX(work);
+    row->state = SUBS_OLD;
+    row->due = row->given;
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_IP6_SUBNETS_PREFIXES; i++)
+    {
+        SubsPrefix *const other = &ctx->prefix[i];
+        other->due |= (other->state == SUBS_LIVE) ? subs_ports(ctx, other) : 0u;
+    }
+    SUBS_IO(work)->events |= IDEMIP_IP6_SUBNETS_EV_CHANGED;
+}
+
+static SubsPrefix *subs_expired(uint8_t *work)
+{
+    SubsCtx *const ctx = SUBS_CTX(work);
+    const IdemIpMs now = subs_get(&ctx->now_ms);
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_IP6_SUBNETS_PREFIXES; i++)
+    {
+        SubsPrefix *const row = &ctx->prefix[i];
+        if (row->state == SUBS_LIVE && subs_get(&row->valid_at) <= now)
+        {
+            return row;
+        }
+    }
+    return NULL;
+}
+
+// The octets of a delegated prefix, with no bit past its length.
+static void subs_mask(uint8_t *out, const uint8_t *prefix, uint8_t len)
+{
+    for (uint8_t i = 0u; i < IDEMIP_IP6_ADDR_LEN; i++)
+    {
+        const uint32_t from = (uint32_t)i << 3;
+        const uint32_t bits = (len > from) ? len - from : 0u;
+        // Explicit cast narrows the octet after its mask.
+        out[i] = (uint8_t)((bits < 8u) ? prefix[i] & ~(0xFFu >> bits) : prefix[i]);
+    }
+}
+
+static SubsName subs_read(const Dhcp6Prefix *from, uint8_t netif)
+{
+    SubsName name = {.len = from->len, .netif = netif};
+    subs_mask(name.prefix, from->prefix, from->len);
+#if IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
+    if (from->excluded_len > from->len)
+    {
+        name.excluded_len = from->excluded_len;
+        subs_mask(name.excluded, from->excluded, from->excluded_len);
+    }
+#endif
+    return name;
+}
+
+// The place of a prefix: its own, a free one, or the one of an old prefix that each interface knows of. Null with none.
+static SubsPrefix *subs_place(SubsCtx *ctx, const SubsName *name)
+{
+    SubsPrefix *spare = NULL;
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_IP6_SUBNETS_PREFIXES; i++)
+    {
+        SubsPrefix *const row = &ctx->prefix[i];
+        if (row->state != SUBS_FREE && idemip_bytes_eq((const uint8_t *)&row->is, (const uint8_t *)name, sizeof *name))
+        {
+            return row;
+        }
+        if (row->state == SUBS_FREE)
+        {
+            spare = row;
+        }
+        else if (row->state == SUBS_OLD && row->due == 0u && spare == NULL)
+        {
+            spare = row;
+        }
+        else
+        {
+            // The place has a prefix that an interface uses.
+        }
+    }
+    if (spare != NULL)
+    {
+        *spare = (SubsPrefix){.is = *name};
+    }
+    return spare;
+}
+
+// RFC 9096 sec 3.5: "CE routers receiving DHCPv6 IA Prefix options with a 0 "valid-lifetime" MUST advertise the
+// corresponding sub-prefixes (as they would be generated for the same leased prefix with a non-zero lifetime) with PIOs
+// with both the "Preferred Lifetime" and the "Valid Lifetime" set to 0". A prefix that is new to this router can be one
+// of its time before a restart, so it goes out too.
+static void subs_take_ended(uint8_t *work, SubsPrefix *row)
+{
+    if (row->state == SUBS_FREE)
+    {
+        row->state = SUBS_OLD;
+        row->due = subs_ports(SUBS_CTX(work), row);
+    }
+}
+
+static void subs_take(uint8_t *work, const Dhcp6Prefix *from, embed_bool renewed)
+{
+    SubsCtx *const ctx = SUBS_CTX(work);
+    const SubsName name = subs_read(from, SUBS_IO(work)->learn_args.netif);
+    SubsPrefix *const row = (from->len != 0u && from->len <= IDEMIP_IP6_ADDR_LEN * 8u) ? subs_place(ctx, &name) : NULL;
+    if (row == NULL)
+    {
+        SUBS_IO(work)->events |= IDEMIP_IP6_SUBNETS_EV_FULL;
+        return;
+    }
+    if (from->valid_s == 0u)
+    {
+        subs_take_ended(work, row);
+        return;
+    }
+    const embed_bool fresh = (embed_bool)(row->state != SUBS_LIVE);
+    row->named = EMBED_TRUE;
+    row->state = SUBS_LIVE;
+    if (fresh || renewed)
+    {
+        const uint32_t preferred_s = (from->preferred_s < from->valid_s) ? from->preferred_s : from->valid_s;
+        subs_set(&row->valid_at, subs_end_of(ctx, from->valid_s));
+        subs_set(&row->preferred_at, subs_end_of(ctx, preferred_s));
+        row->due = subs_ports(ctx, row);
+    }
+    if (fresh)
+    {
+        SUBS_IO(work)->events |= IDEMIP_IP6_SUBNETS_EV_CHANGED;
+        subs_check_size(work, row);
+    }
+}
+
+// --- the time ----------------------------------------------------------------------------
+
+static embed_bool subs_step(uint8_t *work)
+{
+    SubsCtx *const ctx = SUBS_CTX(work);
+    const embed_bool open = subs_open(ctx);
+    if (!ctx->told || open != ctx->open)
+    {
+        subs_tell_open(work, open);
+        return EMBED_TRUE;
+    }
+    SubsPrefix *const over = subs_expired(work);
+    if (over != NULL)
+    {
+        subs_end(work, over);
+        return EMBED_TRUE;
+    }
+    const uint8_t started = subs_started(ctx);
+    if (started != SUBS_NONE)
+    {
+        subs_start(work, started);
+        return EMBED_TRUE;
+    }
+    SubsPrefix *const row = subs_next(work);
+    const IdemIpMs now = subs_get(&ctx->now_ms);
+    if (row == NULL || subs_get(&ctx->retry_at) > now)
+    {
+        return EMBED_FALSE;
+    }
+    const uint32_t set = subs_can(ctx, row);
+    uint8_t index = 0u;
+    while ((set & ((uint32_t)1u << index)) == 0u)
+    {
+        index++;
+    }
+    const embed_bool room = subs_give(work, row, index);
+    if (!room)
+    {
+        SUBS_IO(work)->events |= IDEMIP_IP6_SUBNETS_EV_FULL;
+        subs_set(&ctx->retry_at, now + IDEMIP_IP6_SUBNETS_RETRY_MS);
+    }
+    return EMBED_TRUE;
+}
+
+// --- the entries ---------------------------------------------------------------------------
+
+void idemip_ip6_subnets_clear(uint8_t *work)
+{
+    if (!work)
+    {
+        return; // no borrow, so nowhere to report
+    }
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = IDEMIP_IP6_SUBNETS_BORROW);
+    SUBS_CTX(work)->ready = SUBS_READY;
+    SUBS_IO(work)->status = IDEMIP_OK;
+}
+
+void idemip_ip6_subnets_if_bind(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip6SubnetsIo *const io = SUBS_IO(work);
+    SubsCtx *const ctx = SUBS_CTX(work);
+    const Ip6SubnetsIfArgs *const args = &io->if_args;
+    io->status = IDEMIP_ERR;
+    if (ctx->ready != SUBS_READY || args->ndp == NULL || IDEMIP_NDP_IO(args->ndp)->bind_args.nd6 == NULL)
+    {
+        return;
+    }
+    const uint8_t index = IDEMIP_NDP_IO(args->ndp)->bind_args.index;
+    if (index >= (uint8_t)IDEMIP_NETIF_COUNT)
+    {
+        return;
+    }
+    SubsPort *const port = &ctx->port[index];
+    const embed_bool numbered = subs_serves(port);
+    const uint8_t number = numbered ? port->number : ctx->numbers;
+    *port = (SubsPort){
+        .ndp = args->ndp, .number = number, .uplink = args->uplink, .off_link = args->off_link, .manual = args->manual};
+    if (!numbered && !args->uplink)
+    {
+        ctx->numbers++;
+    }
+    ctx->told = EMBED_FALSE;
+    uint32_t bits = 0u;
+    while (((uint32_t)1u << bits) < ctx->numbers)
+    {
+        bits += 4u;
+    }
+    // Explicit cast narrows the length, 64 at most.
+    io->hint_len = (ctx->numbers != 0u) ? (uint8_t)(SUBS_BITS - bits) : 0u;
+    io->status = IDEMIP_OK;
+}
+
+void idemip_ip6_subnets_learn(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    const Ip6SubnetsLearnArgs *const args = &SUBS_IO(work)->learn_args;
+    if (!subs_begin(work, args->now_ms) || (args->prefixes == NULL && args->count != 0u))
+    {
+        return;
+    }
+    SubsCtx *const ctx = SUBS_CTX(work);
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_IP6_SUBNETS_PREFIXES; i++)
+    {
+        ctx->prefix[i].named = EMBED_FALSE;
+    }
+    for (uint8_t i = 0u; i < args->count; i++)
+    {
+        subs_take(work, &args->prefixes[i], args->renewed);
+    }
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_IP6_SUBNETS_PREFIXES; i++)
+    {
+        SubsPrefix *const row = &ctx->prefix[i];
+        if (row->state == SUBS_LIVE && row->is.netif == args->netif && !row->named)
+        {
+            subs_end(work, row);
+        }
+    }
+    SUBS_IO(work)->status = IDEMIP_OK;
+}
+
+void idemip_ip6_subnets_find(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip6SubnetsIo *const io = SUBS_IO(work);
+    const SubsCtx *const ctx = SUBS_CTX(work);
+    const uint8_t *const addr = io->find_args.addr;
+    io->status = IDEMIP_ERR;
+    io->live = EMBED_FALSE;
+    if (ctx->ready != SUBS_READY || addr == NULL)
+    {
+        return;
+    }
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_IP6_SUBNETS_PREFIXES; i++)
+    {
+        const SubsPrefix *const row = &ctx->prefix[i];
+        const embed_bool in = (embed_bool)(row->state != SUBS_FREE && !io->live &&
+                                           idemip_ip6_addr_prefix_eq(addr, row->is.prefix, row->is.len));
+        if (in &&
+            (row->is.excluded_len == 0u || !idemip_ip6_addr_prefix_eq(addr, row->is.excluded, row->is.excluded_len)))
+        {
+            io->status = IDEMIP_OK;
+            io->netif = row->is.netif;
+            io->live = (embed_bool)(row->state == SUBS_LIVE);
+        }
+    }
+}
+
+void idemip_ip6_subnets_tick(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip6SubnetsIo *const io = SUBS_IO(work);
+    if (subs_begin(work, io->tick_args.now_ms))
+    {
+        SUBS_CTX(work)->rand = io->tick_args.rand;
+        io->status = subs_step(work) ? IDEMIP_OK : IDEMIP_BUSY;
+    }
+}
+
+void idemip_ip6_subnets_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip6SubnetsIo *const io = SUBS_IO(work);
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (!subs_begin(work, io->tick_args.now_ms))
+    {
+        return;
+    }
+    const SubsCtx *const ctx = SUBS_CTX(work);
+    const IdemIpMs now = subs_get(&ctx->now_ms);
+    uint32_t until = IDEMIP_TIMEOUT_FOREVER;
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_IP6_SUBNETS_PREFIXES; i++)
+    {
+        const SubsPrefix *const row = &ctx->prefix[i];
+        const IdemIpMs end = subs_get(&row->valid_at);
+        until = (row->state == SUBS_LIVE && end != SUBS_NEVER) ? ms.nearer(until, now, end) : until;
+    }
+    until = (subs_next(work) != NULL) ? ms.nearer(until, now, subs_get(&ctx->retry_at)) : until;
+    const unsigned due =
+        (unsigned)!ctx->told | (unsigned)(subs_open(ctx) != ctx->open) | (unsigned)(subs_started(ctx) != SUBS_NONE);
+    io->until_ms = (due != 0u) ? 0u : until;
+    io->status = IDEMIP_OK;
+}
+
+EMBED_END_DECLS
+
+#endif // IDEMIP_RUNS_IP6_SUBNETS

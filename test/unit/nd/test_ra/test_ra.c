@@ -158,8 +158,8 @@ static IdemIpStatus give(void (*entry)(uint8_t *), const uint8_t *src, uint32_t 
 
 void test_every_entry_refuses_a_null_and_an_unbound_borrow(void)
 {
-    void (*const entries[])(uint8_t *) = {Ra.item_set, Ra.start, Ra.announce, Ra.stop, Ra.solicit,
-                                          Ra.check,    Ra.tick,  Ra.build,    Ra.wait};
+    void (*const entries[])(uint8_t *) = {Ra.item_set, Ra.start, Ra.announce, Ra.stop,  Ra.solicit,
+                                          Ra.check,    Ra.edge,  Ra.tick,     Ra.build, Ra.wait};
     Ra.bind(NULL);
     for (size_t i = 0u; i < sizeof entries / sizeof entries[0]; i++)
     {

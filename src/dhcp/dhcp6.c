@@ -42,6 +42,7 @@ typedef struct
     uint8_t addr[IDEMIP_IP6_ADDR_LEN];
     uint8_t len;      ///< the prefix-length, 128 for an address
     embed_bool named; ///< the last message that carried the association carried this lease
+    embed_bool ended; ///< with valid_s at 0, that message ended a delegated prefix
 #if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
     uint8_t excluded_len; ///< the length of the RFC 6603 excluded prefix, 0 with none
     uint8_t excluded[IDEMIP_IP6_ADDR_LEN];
@@ -903,6 +904,20 @@ static size_t dhcp6_write(uint8_t *work, uint8_t type, uint8_t *out, size_t cap)
 // --- the state machine ---------------------------------------------------
 
 // The context's view of the exchange and the lease, out to the operand block the caller reads.
+#if IDEMIP_ENABLE_DHCP6_PD
+static void dhcp6_publish_prefix(Dhcp6Prefix *to, const Dhcp6Lease *lease)
+{
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = to->prefix, .at = lease->addr, .size = IDEMIP_IP6_ADDR_LEN);
+    to->preferred_s = lease->preferred_s;
+    to->valid_s = lease->valid_s;
+    to->len = lease->len;
+#if IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
+    to->excluded_len = lease->excluded_len;
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = to->excluded, .at = lease->excluded, .size = IDEMIP_IP6_ADDR_LEN);
+#endif
+}
+#endif
+
 static void dhcp6_publish(uint8_t *work)
 {
     Dhcp6Io *io = DHCP6_IO(work);
@@ -924,20 +939,22 @@ static void dhcp6_publish(uint8_t *work)
         const Dhcp6Lease *const lease = &ctx->lease[slot];
         if (lease->valid_s != 0u)
         {
-            Dhcp6Prefix *const to = &io->prefixes[count];
-            EMBED_CALL(proxim.read, ProximusCfg, .dst = to->prefix, .at = lease->addr, .size = IDEMIP_IP6_ADDR_LEN);
-            to->preferred_s = lease->preferred_s;
-            to->valid_s = lease->valid_s;
-            to->len = lease->len;
-#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
-            to->excluded_len = lease->excluded_len;
-            EMBED_CALL(proxim.read, ProximusCfg, .dst = to->excluded, .at = lease->excluded,
-                       .size = IDEMIP_IP6_ADDR_LEN);
-#endif
+            dhcp6_publish_prefix(&io->prefixes[count], lease);
             count++;
         }
     }
     io->prefix_count = count;
+    for (uint8_t slot = dhcp6_slot_first(DHCP6_IA_PD); slot < dhcp6_slot_end(DHCP6_IA_PD); slot++)
+    {
+        const Dhcp6Lease *const lease = &ctx->lease[slot];
+        if (lease->ended)
+        {
+            dhcp6_publish_prefix(&io->prefixes[count], lease);
+            count++;
+        }
+    }
+    // Explicit cast narrows the difference of two counts of one octet.
+    io->ended_count = (uint8_t)(count - io->prefix_count);
 #endif
 }
 
@@ -1372,11 +1389,16 @@ static uint8_t dhcp6_offer_count(Dhcp6Ctx *ctx, const uint8_t *opts, size_t olen
 static Dhcp6Lease *dhcp6_slot(Dhcp6Ctx *ctx, uint8_t ia, const Dhcp6Lease *lease)
 {
     Dhcp6Lease *empty = NULL;
+    Dhcp6Lease *ended = NULL;
     Dhcp6Lease *old = NULL;
     for (uint8_t at = dhcp6_slot_first(ia); at < dhcp6_slot_end(ia); at++)
     {
         Dhcp6Lease *const slot = &ctx->lease[at];
-        if (slot->valid_s == 0u)
+        if (slot->ended)
+        {
+            ended = slot;
+        }
+        else if (slot->valid_s == 0u)
         {
             empty = (empty == NULL) ? slot : empty;
         }
@@ -1393,11 +1415,12 @@ static Dhcp6Lease *dhcp6_slot(Dhcp6Ctx *ctx, uint8_t ia, const Dhcp6Lease *lease
             // This message gave the lease in the slot, so it stays.
         }
     }
-    if (lease->valid_s == 0u)
+    if (lease->valid_s == 0u || empty != NULL)
     {
-        return NULL;
+        return empty;
     }
-    return (empty != NULL) ? empty : old;
+    // A lease has more use than the news of one that ended.
+    return (old != NULL) ? old : ended;
 }
 
 // sec 14.2: a T1 or a T2 of 0 leaves the time to the client, which "MUST NOT transmit immediately".
@@ -1436,6 +1459,7 @@ static uint8_t dhcp6_take_ia(Dhcp6Ctx *ctx, uint8_t ia, const uint8_t *opts, siz
     for (uint8_t at = dhcp6_slot_first(ia); at < dhcp6_slot_end(ia); at++)
     {
         ctx->lease[at].named = EMBED_FALSE;
+        ctx->lease[at].ended = EMBED_FALSE;
     }
     Dhcp6Ia view = {0};
     uint8_t says = dhcp6_wants(ctx, ia) ? dhcp6_ia_find(ctx, ia, opts, olen, &view) : (uint8_t)DHCP6_SAYS_NOTHING;
@@ -1454,7 +1478,11 @@ static uint8_t dhcp6_take_ia(Dhcp6Ctx *ctx, uint8_t ia, const uint8_t *opts, siz
         }
         if (lease.valid_s == 0u)
         {
-            *slot = (Dhcp6Lease){0};
+            // The address that ends has no use, and a delegated prefix goes to the hosts of this router.
+            const embed_bool prefix = (embed_bool)(ia != DHCP6_IA_NA);
+            *slot = prefix ? lease : (Dhcp6Lease){0};
+            slot->ended = prefix;
+            slot->named = prefix;
             continue;
         }
         *slot = lease;

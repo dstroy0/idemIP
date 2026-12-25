@@ -18,6 +18,7 @@
 #include "src/ip/ip6_addr.h"
 #include "src/ip/ip6_select.h"
 #include "src/nd/nd6.h"
+#include "src/netif/ip6_subnets.h"
 #include "src/netif/loopif.h"
 #include "src/netif/netif.h"
 
@@ -217,6 +218,28 @@ static void path6_keep(const Ip6PathArgs *args, const uint8_t *src, const Path6W
     Nd6.dest_set(work);
 }
 
+// RFC 7084 sec 4.2 WPD-5: "Any packet received by the CE router with a destination address in the prefix(es) delegated
+// to the CE router but not in the set of prefixes assigned by the CE router to the LAN must be dropped." So no way to a
+// router beyond the link that the prefix came by is one, and no default router is one. A route that a router behind
+// another interface has is a part of the LAN.
+static embed_bool path6_is_null(const Ip6PathArgs *args, const Path6Way *way)
+{
+#if IDEMIP_RUNS_IP6_SUBNETS
+    if (args->subnets == NULL || way->rank == PATH6_ON_LINK)
+    {
+        return EMBED_FALSE;
+    }
+    Ip6SubnetsIo *const io = IDEMIP_IP6_SUBNETS_IO(args->subnets);
+    io->find_args.addr = args->dst;
+    Ip6Subnets.find(args->subnets);
+    return (embed_bool)(io->live && (way->rank == PATH6_DEFAULT || way->netif == io->netif));
+#else
+    (void)args;
+    (void)way;
+    return EMBED_FALSE;
+#endif
+}
+
 // The best way over each interface that on allows. Between two that are equal, the one of the source address goes
 // first.
 static void path6_find(const Ip6PathArgs *args, uint8_t on, const uint8_t *src, uint8_t home, Path6Way *best)
@@ -230,6 +253,7 @@ static void path6_find(const Ip6PathArgs *args, uint8_t on, const uint8_t *src, 
         }
         Path6Way way;
         path6_way(args, i, src, &way);
+        way.rank = path6_is_null(args, &way) ? PATH6_NONE : way.rank;
         if (way.rank > best->rank || (way.rank == best->rank && way.rank != PATH6_NONE && i == home))
         {
             *best = way;

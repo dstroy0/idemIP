@@ -1789,6 +1789,21 @@ void idemip_nd6_prefix_on_link(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// The sweep of the tick takes a router out when its lifetime ends, so each entry of the list is a default router.
+void idemip_nd6_router_any(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Nd6Io *const io = ND6_IO(work);
+    io->status = ND6_CTX(work)->ready ? IDEMIP_BUSY : IDEMIP_ERR;
+    for (uint8_t i = 0u; i < ND6_ROUTERS && io->status == IDEMIP_BUSY; i++)
+    {
+        io->status = ND6_ROUTER_AT(work, i)->used ? IDEMIP_OK : IDEMIP_BUSY;
+    }
+}
+
 void idemip_nd6_router_set(uint8_t *work)
 {
     if (!work)

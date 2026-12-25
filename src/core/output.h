@@ -88,6 +88,9 @@ typedef struct
 #if IDEMIP_ENABLE_IP6_IDENT
     uint8_t *ip6_ident; ///< goes with @c ip6_select
 #endif
+#if IDEMIP_RUNS_IP6_SUBNETS
+    uint8_t *ip6_subnets; ///< the delegated prefixes of a router, or null. The forwarder reads it here too
+#endif
     uint32_t share_key; ///< the word of RFC 4311 sec 2 load sharing, one draw per boot
 #endif
 } OutputBindArgs;

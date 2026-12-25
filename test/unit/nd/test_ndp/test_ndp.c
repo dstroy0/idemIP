@@ -105,8 +105,12 @@ static void take_address(const Packet *test)
 
 // --- the operands ------------------------------------------------------------
 
-static void (*const g_calls[])(uint8_t *) = {idemip_ndp_bind,    idemip_ndp_input, idemip_ndp_assign, idemip_ndp_remove,
-                                             idemip_ndp_solicit, idemip_ndp_tick,  idemip_ndp_wait};
+static void (*const g_calls[])(uint8_t *) = {idemip_ndp_bind,   idemip_ndp_input,   idemip_ndp_assign,
+                                             idemip_ndp_remove, idemip_ndp_solicit, idemip_ndp_tick,
+#if IDEMIP_ENABLE_ND6_ROUTER
+                                             idemip_ndp_subnet,
+#endif
+                                             idemip_ndp_wait};
 
 void test_a_unit_that_is_not_ready_refuses_each_call(void)
 {
@@ -1151,6 +1155,163 @@ static void hurry(void)
 }
 
 #endif
+
+#if IDEMIP_ENABLE_ND6_ROUTER
+
+// A subnet of the router for an hour. A null @p prefix has none, and a null @p route has no route.
+static IdemIpStatus subnet(const uint8_t *prefix, const uint8_t *route, uint32_t valid_s)
+{
+    g_at = 0u;
+    unit()->subnet_args = (NdpSubnetArgs){.prefix = prefix,
+                                          .route = route,
+                                          .valid_s = valid_s,
+                                          .preferred_s = valid_s,
+                                          .now_ms = g_now,
+                                          .rand = draw(),
+                                          .route_len = 48u};
+    Ndp.subnet(g_host[0].u.ndp);
+    return unit()->status;
+}
+
+static uint8_t items(void)
+{
+    return IDEMIP_RA_IO(g_host[0].u.ra)->items;
+}
+
+#endif
+
+// Each part of a subnet can be there alone.
+void test_a_subnet_has_a_prefix_or_a_route(void)
+{
+#if IDEMIP_ENABLE_ND6_ROUTER
+    static const Addr6 site = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 9u};
+    router_config(0u);
+    hosts_up(1u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, subnet(g_net, g_net, 3600u), "the interface has no IPv6 yet");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net, g_net, 0u));
+    run_for(4000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, subnet(NULL, NULL, 3600u));
+    unit()->subnet_args = (NdpSubnetArgs){.prefix = g_net, .valid_s = 1u, .preferred_s = 2u, .now_ms = g_now};
+    Ndp.subnet(g_host[0].u.ndp);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, unit()->status, "the preferred lifetime is the longer one");
+    unit()->subnet_args = (NdpSubnetArgs){.route = g_net, .valid_s = 1u, .now_ms = g_now, .route_len = 129u};
+    Ndp.subnet(g_host[0].u.ndp);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, unit()->status, "no such length");
+    const uint8_t before = items();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(NULL, site, 3600u));
+    TEST_ASSERT_EQUAL_UINT8(before + 1u, items());
+    TEST_ASSERT_NULL(global(0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, NULL, 3600u));
+    TEST_ASSERT_EQUAL_UINT8(before + 2u, items());
+    run_for(2000u);
+    TEST_ASSERT_NOT_NULL(global(0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, NULL, 0u));
+    TEST_ASSERT_NULL(global(0u));
+    // A router that sends no message has the address alone.
+    unit()->bind_args.ra = NULL;
+    Ndp.bind(g_host[0].u.ndp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, g_net2, 3600u));
+    TEST_ASSERT_EQUAL_UINT8(before + 2u, items());
+#else
+    TEST_IGNORE_MESSAGE("the build has no router");
+#endif
+}
+
+// A table that is full keeps its part out, and the other parts go in.
+void test_a_subnet_with_no_room_is_busy(void)
+{
+#if IDEMIP_ENABLE_ND6_ROUTER
+    Addr6 other;
+    router_config(0u);
+    hosts_up(1u);
+    run_for(4000u);
+    keep(other, g_net2);
+    IdemIpStatus status = IDEMIP_OK;
+    for (other[5] = 1u; status == IDEMIP_OK; other[5]++)
+    {
+        status = subnet(NULL, other, 3600u);
+    }
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, subnet(g_net2, NULL, 3600u), "no room in the messages");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, subnet(NULL, g_net2, 3600u), "no room in the messages");
+    run_for(2000u);
+    TEST_ASSERT_NOT_NULL_MESSAGE(global(0u), "the address has room");
+
+    setUp();
+    router_config(0u);
+    hosts_up(1u);
+    run_for(4000u);
+    Nd6Io *const nd = IDEMIP_ND6_IO(g_host[0].u.nd);
+    nd->status = IDEMIP_OK;
+    for (other[5] = 1u; nd->status == IDEMIP_OK; other[5]++)
+    {
+        nd->tick_args.now_ms = g_now;
+        nd->prefix_args =
+            (Nd6PrefixArgs){.prefix = other, .lifetime_s = 3600u, .prefix_len = 64u, .on_link = EMBED_TRUE};
+        Nd6.prefix_set(g_host[0].u.nd);
+    }
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, subnet(g_net2, NULL, 3600u), "no room in the Prefix List");
+
+    // The interface table has room for one of the two addresses.
+    setUp();
+    router_config(0u);
+    hosts_up(1u);
+    run_for(4000u);
+    NetifIo *const nf = IDEMIP_NETIF_IO(g_host[0].u.netif);
+    for (uint8_t i = 2u; i < IDEMIP_IP6_ADDRESSES; i++)
+    {
+        other[5] = i;
+        nf->now_ms = g_now;
+        nf->addr6_args = (NetifAddr6Args){
+            .addr = other, .preferred_s = 3600u, .valid_s = 3600u, .state = IDEMIP_NETIF_ADDR6_PREFERRED};
+        Netif.add_addr6(g_host[0].u.netif);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
+    }
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, subnet(g_net2, NULL, 3600u), "no room for the anycast address");
+#else
+    TEST_IGNORE_MESSAGE("the build has no router");
+#endif
+}
+
+// RFC 7217 sec 6: another node has the address, and the next identifier has its time. New lifetimes can come before it.
+void test_a_subnet_whose_address_is_a_duplicate(void)
+{
+#if IDEMIP_ENABLE_ND6_ROUTER && IDEMIP_ENABLE_ND6_ENHANCED_DAD
+    router_config(0u);
+    hosts_up(1u);
+    run_for(4000u);
+    g_logged = 0u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, NULL, 3600u));
+    Addr6 first;
+    keep(first, icmp_of(next_test(0u)) + IDEMIP_ICMP6_OFF_NS_TARGET);
+    take_address(sent(0u, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, 0u));
+    run_for(1u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, NULL, 1800u));
+    run_for(IDEMIP_IID_IDGEN_DELAY_MS + 3000u);
+    TEST_ASSERT_NOT_NULL(global(0u));
+    TEST_ASSERT_FALSE(idemip_bytes_eq(first, global(0u), IDEMIP_IP6_ADDR_LEN));
+#else
+    TEST_IGNORE_MESSAGE("the build has no router, or no nonce");
+#endif
+}
+
+// A generator with no key makes no identifier. The prefix is in the messages, and the row makes no other try.
+void test_a_subnet_with_no_identifier(void)
+{
+#if IDEMIP_ENABLE_ND6_ROUTER
+    router_config(0u);
+    hosts_up(1u);
+    run_for(4000u);
+    (void)events(0u);
+    Iid.clear(g_host[0].u.iid);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, NULL, 3600u));
+    TEST_ASSERT_BITS_HIGH(IDEMIP_NDP_EV_FAILED, events(0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnet(g_net2, NULL, 3600u));
+    run_for(1000u);
+    TEST_ASSERT_EQUAL_UINT(0u, events(0u) & IDEMIP_NDP_EV_FAILED);
+#else
+    TEST_IGNORE_MESSAGE("the build has no router");
+#endif
+}
 
 // Router Advertisements come from a router alone.
 void test_a_host_does_not_advertise(void)

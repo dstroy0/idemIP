@@ -209,6 +209,19 @@ typedef struct
 } RaBuildArgs;
 
 /**
+ * @brief What an edge takes: the rules of RFC 7084 for the Router Lifetime of a router between a site and a provider.
+ *
+ * @var RaEdgeArgs::edge the interface has those rules. Its Router Lifetime is 0 while each live prefix of its list is
+ *                       one of RFC 4193, or while it has none (sec 4.3 L-4 and ULA-5)
+ * @var RaEdgeArgs::open the router has a default router of its own. Clear, the Router Lifetime is 0 (sec 4.1 G-4)
+ */
+typedef struct
+{
+    embed_bool edge;
+    embed_bool open;
+} RaEdgeArgs;
+
+/**
  * @brief The operands and results of a call, in the caller's borrow.
  *
  * @var RaIo::bind_args  the configuration
@@ -216,6 +229,7 @@ typedef struct
  * @var RaIo::item_args  one item
  * @var RaIo::msg_args   one message that arrived
  * @var RaIo::build_args the buffer
+ * @var RaIo::edge_args  the rules of an edge router
  * @var RaIo::next_at    when the next message is due, on the 64-bit millisecond clock
  * @var RaIo::len        the octets that a build wrote
  * @var RaIo::until_ms   what a wait reports
@@ -235,6 +249,7 @@ typedef struct
     RaItemArgs item_args;
     RaMsgArgs msg_args;
     RaBuildArgs build_args;
+    RaEdgeArgs edge_args;
 
     embed_stored_u64 next_at;
     size_t len;
@@ -288,6 +303,8 @@ typedef struct
  *                     a unicast answer goes out through that entry
  * @var RaNs::check    compare the Router Advertisement of another router, RFC 4861 sec 6.2.7. ERR for one that
  *                     sec 6.1.2 discards
+ * @var RaNs::edge     take the rules of an edge router, or take them away. A change of the Router Lifetime goes out
+ * soon. A bind has the interface without them
  * @var RaNs::tick     OK when a message is due, and BUSY when none is. It takes out each item that no host holds
  * @var RaNs::build    write the message that is due, with its checksum. ERR when none is, for a source that is not
  *                     link-local, or for a buffer that has no room for one item. A configuration that a bind refuses is
@@ -304,6 +321,7 @@ typedef struct
     void (*const stop)(uint8_t *work);
     void (*const solicit)(uint8_t *work);
     void (*const check)(uint8_t *work);
+    void (*const edge)(uint8_t *work);
     void (*const tick)(uint8_t *work);
     void (*const build)(uint8_t *work);
     void (*const wait)(uint8_t *work);
@@ -316,6 +334,7 @@ void idemip_ra_announce(uint8_t *work);
 void idemip_ra_stop(uint8_t *work);
 void idemip_ra_solicit(uint8_t *work);
 void idemip_ra_check(uint8_t *work);
+void idemip_ra_edge(uint8_t *work);
 void idemip_ra_tick(uint8_t *work);
 void idemip_ra_build(uint8_t *work);
 void idemip_ra_wait(uint8_t *work);
@@ -328,6 +347,7 @@ EMBED_TABLE_STORAGE RaNs Ra EMBED_UNUSED = {.bind = idemip_ra_bind,
                                             .stop = idemip_ra_stop,
                                             .solicit = idemip_ra_solicit,
                                             .check = idemip_ra_check,
+                                            .edge = idemip_ra_edge,
                                             .tick = idemip_ra_tick,
                                             .build = idemip_ra_build,
                                             .wait = idemip_ra_wait};

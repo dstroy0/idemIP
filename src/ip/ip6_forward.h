@@ -75,6 +75,8 @@ EMBED_ENUM_BYTE(IdemIpIp6ForwardAction, IDEMIP_IP6_FORWARD_DISCARD = 0, IDEMIP_I
  * @var IDEMIP_IP6_FORWARD_R_SCOPE     RFC 4291 sec 2.7: "Routers must not forward any multicast
  *                                     packets beyond of the scope indicated by the scop field", and
  *                                     a scop of 0 "must be silently dropped"
+ * @var IDEMIP_IP6_FORWARD_R_SRC_ENDED RFC 7084 sec 4.3 L-14: the source has an address of a delegated prefix whose time
+ *                                    is over
  * @var IDEMIP_IP6_FORWARD_R_NO_ROUTE  RFC 4443 sec 3.1 Code 0, "No route to destination"
  * @var IDEMIP_IP6_FORWARD_R_HOP_LIMIT RFC 8200 sec 3: "the packet is discarded if Hop Limit was zero
  *                                     when received or is decremented to zero"
@@ -84,8 +86,8 @@ EMBED_ENUM_BYTE(IdemIpIp6ForwardAction, IDEMIP_IP6_FORWARD_DISCARD = 0, IDEMIP_I
 EMBED_ENUM_BYTE(IdemIpIp6ForwardReason, IDEMIP_IP6_FORWARD_R_OK = 0, IDEMIP_IP6_FORWARD_R_HEADER,
                 IDEMIP_IP6_FORWARD_R_SRC_UNSPEC, IDEMIP_IP6_FORWARD_R_SRC_MCAST, IDEMIP_IP6_FORWARD_R_SRC_LOOP,
                 IDEMIP_IP6_FORWARD_R_DST_UNSPEC, IDEMIP_IP6_FORWARD_R_DST_LOOP, IDEMIP_IP6_FORWARD_R_LINK_LOCAL,
-                IDEMIP_IP6_FORWARD_R_SCOPE, IDEMIP_IP6_FORWARD_R_NO_ROUTE, IDEMIP_IP6_FORWARD_R_HOP_LIMIT,
-                IDEMIP_IP6_FORWARD_R_TOO_BIG, );
+                IDEMIP_IP6_FORWARD_R_SCOPE, IDEMIP_IP6_FORWARD_R_SRC_ENDED, IDEMIP_IP6_FORWARD_R_NO_ROUTE,
+                IDEMIP_IP6_FORWARD_R_HOP_LIMIT, IDEMIP_IP6_FORWARD_R_TOO_BIG, );
 
 /** @brief No ICMPv6 is owed. @ref Ip6ForwardIo::icmp_type reads this whenever @c icmp is false. */
 #define IDEMIP_IP6_FORWARD_ICMP_NONE 0u
@@ -108,6 +110,7 @@ EMBED_ENUM_BYTE(IdemIpIp6ForwardReason, IDEMIP_IP6_FORWARD_R_OK = 0, IDEMIP_IP6_
  * @var Ip6ForwardArgs::routed       the route was found, so @ref Ip6ForwardArgs::next_hop holds one
  * @var Ip6ForwardArgs::ll_multicast the frame arrived addressed to a link-layer multicast address
  * @var Ip6ForwardArgs::ll_broadcast the frame arrived addressed to the link-layer broadcast address
+ * @var Ip6ForwardArgs::src_ended  the source is in a prefix that this router does not have any more
  * @var Ip6ForwardArgs::src_neighbor RFC 4861 sec 8.2: "the Source Address field of the packet
  *                                   identifies a neighbor", which the neighbor cache answered
  */
@@ -123,6 +126,7 @@ typedef struct
     embed_bool ll_multicast;
     embed_bool ll_broadcast;
     embed_bool src_neighbor;
+    embed_bool src_ended;
 } Ip6ForwardArgs;
 
 /**

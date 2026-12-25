@@ -139,6 +139,34 @@ typedef struct
     embed_bool anycast;
 } NdpAddrArgs;
 
+#if IDEMIP_ENABLE_ND6_ROUTER
+/**
+ * @brief What subnet takes: a prefix of 64 bits that this router gives to the link.
+ *
+ * @var NdpSubnetArgs::prefix      the prefix, IDEMIP_IP6_ADDR_LEN octets, or null for a route alone
+ * @var NdpSubnetArgs::route       a prefix that this router is a way to (RFC 4191 sec 2.3), or null
+ * @var NdpSubnetArgs::valid_s     the Valid Lifetime, in seconds. 0 takes the two back
+ * @var NdpSubnetArgs::preferred_s the Preferred Lifetime, at most @c valid_s
+ * @var NdpSubnetArgs::now_ms      the millisecond clock
+ * @var NdpSubnetArgs::rand        a random word
+ * @var NdpSubnetArgs::route_len   the length of @c route
+ * @var NdpSubnetArgs::off_link    the messages have the L flag of the prefix clear
+ * @var NdpSubnetArgs::manual      they have its A flag clear
+ */
+typedef struct
+{
+    const uint8_t *prefix;
+    const uint8_t *route;
+    uint32_t valid_s;
+    uint32_t preferred_s;
+    uint32_t now_ms;
+    uint32_t rand;
+    uint8_t route_len;
+    embed_bool off_link;
+    embed_bool manual;
+} NdpSubnetArgs;
+#endif
+
 /** @brief What a tick and a wait take. */
 typedef struct
 {
@@ -156,6 +184,7 @@ typedef struct
  * @var NdpIo::duplicate the last address of assign that another node has. An assign of the same address sets it to 0
  * @var NdpIo::links    how often an on-link prefix came or was deprecated, from 0 again after 255 (RFC 9915
  * sec 18.2.12)
+ * @var NdpIo::runs     0 while the interface has no IPv6, and another number after each start of it
  * @var NdpIo::delegates how often the list of pd_preferred.h changed, in the same way (RFC 9762 sec 7.1)
  */
 typedef struct
@@ -164,6 +193,9 @@ typedef struct
     NdpInputArgs input_args;
     NdpAddrArgs addr_args;
     NdpTickArgs tick_args;
+#if IDEMIP_ENABLE_ND6_ROUTER
+    NdpSubnetArgs subnet_args;
+#endif
 
     uint32_t until_ms;
     const uint8_t *found;
@@ -172,6 +204,7 @@ typedef struct
     uint16_t events;
     uint8_t links;
     uint8_t delegates;
+    uint8_t runs;
 } NdpIo;
 
 // ---------------------------------------------------------------------------
@@ -208,6 +241,10 @@ typedef struct
  * @var NdpNs::assign test one address, and give it to the interface when it is unique. A call with an address that is
  *                    there gives it new lifetimes. BUSY where each row has an address, and where the interface is down
  * @var NdpNs::remove take one address of assign from the interface
+ * @var NdpNs::subnet give the link a subnet of this router: the prefix goes in its messages and in the Prefix List, and
+ *                    the interface gets an address there and the anycast address of the routers of the subnet. A call
+ *                    for the same one gives it new lifetimes. BUSY where a table has no room for a part of it, and for
+ *                    a lifetime over 0 where the interface has no IPv6
  * @var NdpNs::find   look for @ref NdpAddrArgs::addr, or for the link-local address with a null. OK where it is in use,
  * BUSY during its test, and ERR where the interface does not have it
  * @var NdpNs::solicit send one Router Solicitation, which the tick of nd6 found due (RFC 4861 sec 6.3.7)
@@ -222,6 +259,9 @@ typedef struct
     void (*const input)(uint8_t *work);
     void (*const assign)(uint8_t *work);
     void (*const remove)(uint8_t *work);
+#if IDEMIP_ENABLE_ND6_ROUTER
+    void (*const subnet)(uint8_t *work);
+#endif
     void (*const find)(uint8_t *work);
     void (*const solicit)(uint8_t *work);
     void (*const tick)(uint8_t *work);
@@ -233,6 +273,9 @@ void idemip_ndp_bind(uint8_t *work);
 void idemip_ndp_input(uint8_t *work);
 void idemip_ndp_assign(uint8_t *work);
 void idemip_ndp_remove(uint8_t *work);
+#if IDEMIP_ENABLE_ND6_ROUTER
+void idemip_ndp_subnet(uint8_t *work);
+#endif
 void idemip_ndp_find(uint8_t *work);
 void idemip_ndp_solicit(uint8_t *work);
 void idemip_ndp_tick(uint8_t *work);
@@ -244,6 +287,9 @@ EMBED_TABLE_STORAGE NdpNs Ndp EMBED_UNUSED = {.clear = idemip_ndp_clear,
                                               .input = idemip_ndp_input,
                                               .assign = idemip_ndp_assign,
                                               .remove = idemip_ndp_remove,
+#if IDEMIP_ENABLE_ND6_ROUTER
+                                              .subnet = idemip_ndp_subnet,
+#endif
                                               .find = idemip_ndp_find,
                                               .solicit = idemip_ndp_solicit,
                                               .tick = idemip_ndp_tick,

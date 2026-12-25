@@ -3422,6 +3422,13 @@ static uint8_t d_zone6(uint8_t *work, const uint8_t *addr)
 
 #endif
 
+// The message is the error of RFC 7084 sec 4.3 L-14, for a source in a delegated prefix whose time is over. That prefix
+// is on no link any more, so the message goes back by the link that the packet came by.
+static embed_bool d_is_ended(uint8_t type, uint8_t code)
+{
+    return (embed_bool)(type == (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE && code == (uint8_t)IDEMIP_ICMP6_DU_SRC_POLICY);
+}
+
 // The address of this node in the answer to a packet that a group took, or null with none. RFC 4443 sec 2.2 (b) has the
 // one that a packet to that host has from the source address selection, which is in the send path.
 static const uint8_t *d_ip6_answer(uint8_t *work, const uint8_t *ip6)
@@ -3432,7 +3439,15 @@ static const uint8_t *d_ip6_answer(uint8_t *work, const uint8_t *ip6)
     {
         OutputIo *const send = IDEMIP_OUTPUT_IO(output);
         send->now_ms = D_IO(work)->input_args.now_ms;
-        send->path6_args = (OutputPath6Args){.dst = idemip_ip6_src(ip6), .netif = d_zone6(work, idemip_ip6_src(ip6))};
+#if IDEMIP_ENABLE_ICMP_ERRORS
+        const DispatchCtx *const ctx = D_CTX(work);
+        const embed_bool ended = (embed_bool)(ctx->owed && d_is_ended(ctx->owed_type, ctx->owed_code));
+#else
+        const embed_bool ended = EMBED_FALSE;
+#endif
+        send->path6_args = (OutputPath6Args){.dst = idemip_ip6_src(ip6),
+                                             .netif = ended ? D_IO(work)->netif : d_zone6(work, idemip_ip6_src(ip6)),
+                                             .neighbor = ended};
         Output.path6(output);
         return (send->status == IDEMIP_OK) ? send->src6 : NULL;
     }
@@ -4566,7 +4581,8 @@ static void d_send6(uint8_t *work)
         hop_limit = 255u;
     }
 #endif
-    uint8_t netif = d_zone6(work, ic->dst);
+    const embed_bool ended = d_is_ended(io->input_args.out[0], io->input_args.out[1]);
+    uint8_t netif = ended ? io->netif : d_zone6(work, ic->dst);
 #if IDEMIP_ENABLE_FORWARD
     // RFC 4861 sec 4.5 has a Redirect go to a neighbor from the link-local address, with a Hop Limit of 255.
     if (io->input_args.out[0] == (uint8_t)IDEMIP_ICMP6_REDIRECT)
@@ -4590,7 +4606,8 @@ static void d_send6(uint8_t *work)
                                          .payload_len = (uint16_t)io->out_len,
                                          .proto = IDEMIP_IP6_NH_ICMPV6,
                                          .netif = netif,
-                                         .hop_limit = hop_limit};
+                                         .hop_limit = hop_limit,
+                                         .neighbor = ended};
     Output.send6(ctx->output);
 }
 

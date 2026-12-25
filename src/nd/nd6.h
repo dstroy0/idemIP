@@ -522,6 +522,7 @@ typedef struct
  *                              and lifetime. A malformed option is ERR, and one with the Reserved
  *                              preference is OK with @ref Nd6Io::route at IDEMIP_ND6_NONE, since
  *                              sec 2.3 says it "MUST be ignored".
+ * @var Nd6Ns::router_any       OK where the Default Router List has a router, and BUSY where it has none
  * @var Nd6Ns::router_select    next-hop determination for an off-link destination by RFC 4191 sec
  *                              3.2: the longest route that matches, the preference as the tie-breaker,
  *                              and a reachable router over one that is not. With a NULL
@@ -583,6 +584,7 @@ typedef struct
     void (*const prefix_on_link)(uint8_t *work);
     void (*const router_set)(uint8_t *work);
     void (*const route_set)(uint8_t *work);
+    void (*const router_any)(uint8_t *work);
     void (*const router_select)(uint8_t *work);
     void (*const router_prefix_set)(uint8_t *work);
     void (*const router_prefix_find)(uint8_t *work);
@@ -612,6 +614,7 @@ void idemip_nd6_prefix_set(uint8_t *work);
 void idemip_nd6_prefix_on_link(uint8_t *work);
 void idemip_nd6_router_set(uint8_t *work);
 void idemip_nd6_route_set(uint8_t *work);
+void idemip_nd6_router_any(uint8_t *work);
 void idemip_nd6_router_select(uint8_t *work);
 void idemip_nd6_router_prefix_set(uint8_t *work);
 void idemip_nd6_router_prefix_find(uint8_t *work);
@@ -647,6 +650,7 @@ EMBED_TABLE_STORAGE Nd6Ns Nd6 EMBED_UNUSED = {.clear = idemip_nd6_clear,
                                               .prefix_on_link = idemip_nd6_prefix_on_link,
                                               .router_set = idemip_nd6_router_set,
                                               .route_set = idemip_nd6_route_set,
+                                              .router_any = idemip_nd6_router_any,
                                               .router_select = idemip_nd6_router_select,
                                               .router_prefix_set = idemip_nd6_router_prefix_set,
                                               .router_prefix_find = idemip_nd6_router_prefix_find,
