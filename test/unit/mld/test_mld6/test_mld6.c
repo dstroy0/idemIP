@@ -629,7 +629,7 @@ void test_scope_zero_and_node_local_groups_never_report(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_IDLE_LISTENER, IDEMIP_MLD6_IO(work_a)->state);
 }
 
-// sec 5: "MLD messages ARE sent for multicast addresses whose scope is 2 (link-local), including
+// RFC 2710 sec 5: "MLD messages ARE sent for multicast addresses whose scope is 2 (link-local), including
 // Solicited-Node multicast addresses [ADDR-ARCH], except for the link-scope, all-nodes address."
 // Everything above scope 1 reports, the RFC 4291 sec 2.7 Global scope included.
 void test_link_local_and_global_groups_do_report(void)
@@ -1530,7 +1530,7 @@ void test_a_leave_owes_to_in_with_no_source_and_frees_after_the_retransmissions(
 }
 
 // RFC 5790 sec 4.2: "INCLUDE (A) INCLUDE (B) ALLOW(B-A), BLOCK(A-B)", with the non-existent record as
-// INCLUDE({}), so the first INCLUDE join is ALLOW(B). sec 6.1 merges a change that comes while an
+// INCLUDE({}), so the first INCLUDE join is ALLOW(B). RFC 9777 sec 6.1 merges a change that comes while an
 // earlier one retransmits: "ALLOW All with retransmission state (i.e., all sources from the
 // Retransmission List) that must be forwarded" and "BLOCK All with retransmission state that must be
 // blocked".
@@ -1582,7 +1582,7 @@ void test_a_source_behind_a_spent_one_still_retransmits(void)
     TEST_ASSERT_TRUE_MESSAGE(rec_has(0, g_s2), "the source behind the spent one did not go out");
 }
 
-// RFC 5790 sec 4.2: "INCLUDE (A) EXCLUDE ({}) TO_EX({})" and "EXCLUDE ({}) INCLUDE (B) TO_IN(B)". sec 6.1:
+// RFC 5790 sec 4.2: "INCLUDE (A) EXCLUDE ({}) TO_EX({})" and "EXCLUDE ({}) INCLUDE (B) TO_IN(B)". RFC 9777 sec 6.1:
 // "If the per-interface listening change that triggers the new report is a filter mode change, then
 // the next [Robustness Variable] State Change Reports will include a Filter Mode Change Record."
 void test_a_filter_mode_change_sends_to_ex_and_to_in(void)
@@ -1818,7 +1818,7 @@ void test_a_general_response_that_does_not_fit_goes_on_in_the_next_write(void)
 
 // --- query received ----------------------------------------------------------
 
-// sec 6.3 item 1: the Interface Timer sends "one Current State Record ... for each multicast address for
+// RFC 9777 sec 6.3 item 1: the Interface Timer sends "one Current State Record ... for each multicast address for
 // which the specified interface has listening state". RFC 5790 sec 4.4 lets IS_EX({}) and IS_IN(x) go.
 // sec 6.2 draws the delay "in the range (0, [Maximum Response Delay])", and sec 6.3 bars a Report
 // "immediately upon reception of a General Query".
@@ -2130,7 +2130,7 @@ void test_two_older_querier_timers_due_at_once_switch_one_per_sweep(void)
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_MLD6_IO(work_a)->expired);
 }
 
-// In MLDv1 mode "a host acts in MLDv1 compatibility mode, using only the MLDv1 protocol", so an MLDv2
+// In the MLDv1 mode of RFC 9777 "a host acts in MLDv1 compatibility mode, using only the MLDv1 protocol", so an MLDv2
 // Query runs the RFC 2710 rules and does not restart the Older Version Querier Present timer. In MLDv2
 // mode, sec 8.2.2 lets an MLDv1 Report suppress an MLDv2 Report, and this host does not.
 void test_an_mldv2_query_in_mldv1_mode_runs_the_rfc_2710_rules(void)

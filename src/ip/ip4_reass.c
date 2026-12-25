@@ -714,7 +714,7 @@ static void ip4_reass_take(uint8_t *work)
     if (row->hole_head == IP4_REASS_NONE && row->first_frag != IP4_REASS_NONE) // GCOVR_EXCL_BR_LINE
     {
         ip4_reass_write(work, row);
-        ip4_reass_flush(work, index); // step (16): "free all reassembly resources for this BUFID"
+        ip4_reass_flush(work, index); // RFC 791 sec 3.2 step (16): "free all reassembly resources for this BUFID"
         io->complete = EMBED_TRUE;
     }
     io->index = index;

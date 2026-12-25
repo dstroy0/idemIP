@@ -2831,7 +2831,7 @@ static void nd6_sweep(uint8_t *work)
         }
     }
 
-    // sec 7.2.2: "If no Neighbor Advertisement is received after MAX_MULTICAST_SOLICIT solicitations,
+    // RFC 4861 sec 7.2.2: "If no Neighbor Advertisement is received after MAX_MULTICAST_SOLICIT solicitations,
     // address resolution has failed. The sender MUST return ICMP destination unreachable indications
     // with code 3 (Address Unreachable) for each packet queued awaiting address resolution."
     // sec 7.3.3: after MAX_UNICAST_SOLICIT solicitations in PROBE "retransmissions cease and the
@@ -2884,7 +2884,7 @@ static void nd6_sweep(uint8_t *work)
         }
     }
 
-    // sec 7.2.2 sends the solicitation for an INCOMPLETE entry "to the solicited-node multicast
+    // RFC 4861 sec 7.2.2 sends the solicitation for an INCOMPLETE entry "to the solicited-node multicast
     // address corresponding to the target address", and sec 7.3.3 sends the PROBE one "to the
     // neighbor using the cached link-layer address". Both are rate-limited to one per neighbor per
     // RetransTimer, which the next deadline enforces. RFC 7048 sec 3: in UNREACHABLE "the NUD Neighbor

@@ -5,6 +5,8 @@
 
     python test/tracematrix_test.py
 """
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -164,6 +166,38 @@ class CodeLinks(unittest.TestCase):
         )
         source = "int frame_check(int sum)\n{\n    return sum == 0;\n}\n"
         self.assertEqual(rows_of(source=source, more=[("src/unit.h", header)])[CHECKSUM].code, ["src/unit.c:frame_check"])
+
+
+class Quotations(unittest.TestCase):
+    """rfc.py --audit: a quotation is in a document that its own comment names."""
+
+    TEXTS = {"9998": "The sender puts the length in each frame.", "9999": "The receiver reads the checksum of each frame."}
+    HEAD = "/**\n * @file unit.c\n * @brief The frames of RFC 9998 and RFC 9999.\n */\n\n"
+
+    def audit(self, text):
+        with tempfile.TemporaryDirectory() as top:
+            with open(os.path.join(top, "unit.c"), "w", encoding="utf-8") as handle:
+                handle.write(self.HEAD + text)
+            with mock.patch.object(rfc, "fetch", self.TEXTS.__getitem__), mock.patch.object(rfc, "exempt", dict), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                return rfc.cmd_audit([top])
+
+    def test_a_quotation_of_the_document_that_the_comment_names_passes(self):
+        self.assertEqual(self.audit('// RFC 9999: "reads the checksum of each frame".\nint a;\n'), 0)
+
+    def test_words_that_no_document_has_fail(self):
+        self.assertEqual(self.audit('// RFC 9999: "reads the checksum of no frame".\nint a;\n'), 1)
+
+    def test_a_quotation_of_another_document_than_the_comment_names_fails(self):
+        self.assertEqual(self.audit('// RFC 9998: "reads the checksum of each frame".\nint a;\n'), 1)
+
+    def test_a_comment_with_no_document_has_those_of_the_file(self):
+        self.assertEqual(self.audit('// sec 2: "reads the checksum of each frame".\nint a;\n'), 0)
+
+    def test_a_list_has_the_document_of_the_comment_above_it(self):
+        members = 'typedef struct\n{\nint a; ///< "reads the checksum of each frame"\nint b; ///< the other one (RFC 9998)\n'
+        self.assertEqual(self.audit("/** @brief The parts of RFC 9999. */\n" + members), 0)
+        self.assertEqual(self.audit("/** @brief The parts. */\n" + members), 1)
 
 
 class Links(unittest.TestCase):

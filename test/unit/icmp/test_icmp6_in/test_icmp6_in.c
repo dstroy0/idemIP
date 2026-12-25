@@ -447,7 +447,7 @@ void test_destination_unreachable_reaches_the_upper_layer_protocol(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_DU_PORT_UNREACH, io->code);
 }
 
-// sec 2.4 (d): "In cases where it is not possible to retrieve the upper-layer protocol type from the
+// RFC 4443 sec 2.4 (d): "In cases where it is not possible to retrieve the upper-layer protocol type from the
 // ICMPv6 message, the ICMPv6 message is silently dropped after any IPv6-layer processing." A body too
 // short to hold an IPv6 header at all is a length error of the message itself, which RFC 4293 counts:
 // icmpStatsInErrors is "The number of ICMP messages that the entity received but determined as
@@ -783,7 +783,7 @@ void test_an_error_about_an_icmpv6_echo_request_is_allowed(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status);
 }
 
-// (e.2) "An ICMPv6 redirect message [IPv6-DISC].", which RFC 4861 sec 4.5 gives Type 137.
+// RFC 4443 sec 2.4 (e.2): "An ICMPv6 redirect message [IPv6-DISC].", which RFC 4861 sec 4.5 gives Type 137.
 void test_no_error_about_a_redirect(void)
 {
     put_echo6(PEER6, HOST6, IDEMIP_ICMP6_IN_ND_REDIRECT, 0u, 0u, 32u);
@@ -1344,7 +1344,7 @@ void test_a_length_attribute_past_the_message_is_discarded(void)
     TEST_ASSERT_EQUAL(IDEMIP_ENABLE_ICMP_MULTIPART, io->bad_len);
 }
 
-// sec 3.1 and sec 3.3 Unused: "It must be initialized to zero by the originator and ignored by the
+// sec 3.1 and RFC 4443 sec 3.3 Unused: "It must be initialized to zero by the originator and ignored by the
 // receiver." The RFC 4884 length attribute lies in it, so a message with no extension structure
 // carries zero there.
 void test_an_error_refuses_a_nonzero_unused_field(void)

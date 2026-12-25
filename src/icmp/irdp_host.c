@@ -289,7 +289,7 @@ static embed_bool irdp_host_valid(const IrdpHostReceiveArgs *args)
                         idemip_cksum_valid(msg, args->len));
 }
 
-// sec 5.3 has the host ignore each address that does "not match one of the host's own addresses on the arrival
+// RFC 1256 sec 5.3 has the host ignore each address that does "not match one of the host's own addresses on the arrival
 // interface, under the subnet mask associated with that address". An address of this host is not another node, and nor
 // are the two of the subnet itself (RFC 1122 sec 3.2.1.3).
 static embed_bool irdp_host_is_neighbor(const IrdpHostCfg *cfg, uint32_t addr)

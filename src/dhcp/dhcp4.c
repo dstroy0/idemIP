@@ -848,7 +848,7 @@ static void dhcp4_report_fqdn(Dhcp4Io *io, const Dhcp4Opts *o)
 
 // The parameters a DHCPOFFER or DHCPACK carried. An option the message left out leaves what the
 // machine already holds: RFC 2132 sec 9.7 makes the server identifier optional in a DHCPACK, and
-// sec 3.1 says an ACK's parameters "SHOULD NOT conflict with those in the earlier DHCPOFFER".
+// RFC 2131 sec 3.1 says an ACK's parameters "SHOULD NOT conflict with those in the earlier DHCPOFFER".
 static void dhcp4_adopt(uint8_t *work, const Dhcp4Opts *o)
 {
     Dhcp4Io *io = DHCP4_IO(work);
@@ -1066,7 +1066,7 @@ static embed_bool dhcp4_offer(uint8_t *work, const Dhcp4Opts *o, const uint8_t *
     dhcp4_adopt(work, o);
     if ((o->has & DHCP4_HAS_LEASE) != 0u)
     {
-        ctx->lease_s = o->lease_s; // sec 9.2: the lease "it is willing to offer"
+        ctx->lease_s = o->lease_s; // RFC 2132 sec 9.2: the lease "it is willing to offer"
     }
     ctx->offered_ip = idemip_rd32(msg + IDEMIP_DHCP4_MSG_OFF_YIADDR);
 #if IDEMIP_ENABLE_DHCP4_FORCERENEW
@@ -1688,7 +1688,7 @@ static void dhcp4_write(uint8_t *work)
     // RFC 6704 sec 3.1.4: the client includes option 145 "in all DHCP Discover and Request messages".
     dhcp4_add(codes, &count, IDEMIP_DHCP4_OPT_NONCE_CAPABLE, (embed_bool)(asks && cfg->forcerenew));
 #endif
-    // sec 3.5: "The client SHOULD include the 'maximum DHCP message size' option to let the
+    // RFC 2131 sec 3.5: "The client SHOULD include the 'maximum DHCP message size' option to let the
     // server know how large the server may make its DHCP messages". RFC 7844 sec 3 leaves it out.
     dhcp4_add(codes, &count, IDEMIP_DHCP4_OPT_MAX_MSG_SIZE, (embed_bool)(want_hints && !anonymous));
     dhcp4_add(codes, &count, IDEMIP_DHCP4_OPT_REQUESTED_IP, want_req_ip); // sec 9.1
@@ -1710,7 +1710,7 @@ static void dhcp4_write(uint8_t *work)
     {
         at = dhcp4_opt(work, out, at, codes[i], type);
     }
-    out[at] = IDEMIP_DHCP4_OPT_END; // sec 3.2, "The last option must always be the 'end' option"
+    out[at] = IDEMIP_DHCP4_OPT_END; // RFC 2131 sec 4.1: "The last option must always be the 'end' option"
     // A long DUID or a long name ends past the 300 octets, and the message ends at its end option.
     io->len = (at + 1u > IDEMIP_DHCP4_MSG_BOOTP_MIN) ? (at + 1u) : IDEMIP_DHCP4_MSG_BOOTP_MIN;
     io->dst = dst;

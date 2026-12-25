@@ -760,7 +760,7 @@ void test_an_ipv4_payload_past_the_total_length_field_is_refused(void)
 
 // --- RFC 3828 sec 3.5, Jumbograms --------------------------------------------
 
-// "The Checksum Coverage field is 16 bits and can represent a Checksum Coverage value of up to 65535
+// RFC 3828: "The Checksum Coverage field is 16 bits and can represent a Checksum Coverage value of up to 65535
 // octets... For Jumbograms, the checksum can cover either the entire payload (when the Checksum
 // Coverage field has the value zero), or else at most the initial 65535 octets of the UDP-Lite
 // packet." The IPv6 pseudo-header's Upper-Layer Packet Length is 32 bits (RFC 8200 sec 8.1), so the

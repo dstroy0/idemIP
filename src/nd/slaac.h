@@ -183,7 +183,7 @@ typedef struct
  * @var SlaacIo::ignored         sec 5.5.3 (a), (b), (c) or (d) ignored the option
  * @var SlaacIo::two_hour        sec 5.5.3 (e) 2 or (e) 3 held the valid lifetime back: the advertised
  *                               one was not taken
- * @var SlaacIo::deprecated      a tick found a preferred lifetime expired, so the address "SHOULD NOT
+ * @var SlaacIo::deprecated      a tick found a preferred lifetime expired. RFC 4862: it "SHOULD NOT
  *                               be used to initiate new communications" (sec 5.5.4)
  * @var SlaacIo::invalidated     a tick found a valid lifetime expired, so the address "MUST NOT be
  *                               used as a source address in outgoing communications and MUST NOT be

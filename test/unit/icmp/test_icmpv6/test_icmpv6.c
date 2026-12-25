@@ -109,7 +109,7 @@ void test_rfc4443_sec3_body_word_is_one_field(void)
 
 // --- RFC 2710 sec 3.1, the MLD types ----------------------------------------
 
-// "Multicast Listener Query (Type = decimal 130) ... Multicast Listener Report (Type = decimal 131)
+// RFC 2710: "Multicast Listener Query (Type = decimal 130) ... Multicast Listener Report (Type = decimal 131)
 // ... Multicast Listener Done (Type = decimal 132)". All three are informational by RFC 4443
 // sec 2.1, so a node that does not implement MLD silently discards them under sec 2.4 (b).
 void test_rfc2710_sec31_mld_types(void)
@@ -183,7 +183,7 @@ void test_rfc4443_sec31_dest_unreach_build(void)
     TEST_ASSERT_FALSE(idemip_icmp6_is_informational(msg));
 }
 
-// sec 3.2: Type 2, Code 0, and "The Maximum Transmission Unit of the next-hop link". The minimum
+// RFC 4443 sec 3.2: Type 2, Code 0, and "The Maximum Transmission Unit of the next-hop link". The minimum
 // IPv6 MTU of RFC 8200 sec 5 is the smallest a next hop can report.
 void test_rfc4443_sec32_packet_too_big_build(void)
 {
@@ -362,7 +362,7 @@ void test_rfc4443_sec23_checksum_field_starts_zero(void)
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_icmp6_cksum(msg));
 }
 
-// "the 16-bit one's complement of the one's complement sum of the entire ICMPv6 message, starting
+// RFC 4443: "the 16-bit one's complement of the one's complement sum of the entire ICMPv6 message, starting
 // with the ICMPv6 message type field, and prepended with a 'pseudo-header' of IPv6 header fields".
 // Summing a message that carries its own checksum therefore folds to zero (RFC 1071 sec 1).
 void test_rfc4443_sec23_checksum_verifies_over_itself(void)
@@ -384,7 +384,7 @@ void test_rfc4443_sec23_checksum_verifies_over_an_odd_length_message(void)
 }
 
 // The pseudo-header carries the addresses, so the same message between different addresses has a
-// different checksum. This is what sec 2.3 calls "a change from IPv4": RFC 792 covered the message
+// different checksum. This is what RFC 4443 sec 2.3 calls "a change from IPv4": RFC 792 covered the message
 // alone.
 void test_rfc4443_sec23_checksum_covers_the_addresses(void)
 {

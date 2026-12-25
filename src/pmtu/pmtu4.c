@@ -12,9 +12,9 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
-#include "src/pmtu/pmtu4.h"
-#include "src/ip/ipv4_defines.h"
 #include "src/icmp/icmp_defines.h"
+#include "src/ip/ipv4_defines.h"
+#include "src/pmtu/pmtu4.h"
 
 EMBED_BEGIN_DECLS
 
@@ -118,7 +118,7 @@ void idemip_pmtu4_clear(uint8_t *work)
     PMTU4_IO(work)->status = IDEMIP_OK;
 }
 
-// sec 2's Datagram Too Big: "ICMP Destination Unreachable messages with a code meaning
+// RFC 1191 sec 2's Datagram Too Big: "ICMP Destination Unreachable messages with a code meaning
 // 'fragmentation needed and DF set'", which is RFC 792 Type 3 Code 4. sec 4 carries the constricting
 // hop's MTU in the low half of the unused word; sec 3 reads a zero there as "a Datagram Too Big
 // message from an unmodified router" and sec 5 then searches Table 7-1 from the quoted Total Length,
@@ -283,7 +283,7 @@ void idemip_pmtu4_plateau_above(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-// sec 6.3: "for each entry whose timestamp is not 'reserved' and is older than the timeout interval:
+// RFC 1191 sec 6.3: "for each entry whose timestamp is not 'reserved' and is older than the timeout interval:
 // the PMTU estimate is set to the MTU of the associated first hop", by sec 7.1's step rather than in
 // one jump, "at most one round-trip time is wasted before the correct value is rediscovered".
 //

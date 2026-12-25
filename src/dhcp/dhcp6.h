@@ -240,7 +240,7 @@ EMBED_ENUM_BYTE(IdemIpDhcp6State,
  * @var IdemIpDhcp6Cfg::netif        the interface index this client configures
  * @var IdemIpDhcp6Cfg::stateless    sec 6.1, configuration by Information-request and no leases
  * @var IdemIpDhcp6Cfg::rapid_commit sec 21.14, the two-message Solicit and Reply exchange
- * @var IdemIpDhcp6Cfg::pd_iaid      the sec 21.21 IAID of the IA_PD. "The number space for IA_PD IAIDs is
+ * @var IdemIpDhcp6Cfg::pd_iaid      the sec 21.21 IAID of the IA_PD. RFC 9915: "The number space for IA_PD IAIDs is
  *                                   separate from the number space for other IA option types", so it can equal
  *                                   @ref IdemIpDhcp6Cfg::iaid
  * @var IdemIpDhcp6Cfg::pd_hint_len  the prefix-length the client prefers, 1 to 128, or 0 for no preference

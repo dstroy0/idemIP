@@ -522,7 +522,7 @@ void test_the_solicitation_target_is_the_address_being_checked(void)
 
 // RFC 4291 sec 2.7.1: a solicited-node address "is formed by taking the low-order 24 bits of an
 // address (unicast or anycast) and appending those bits to the prefix FF02:0:0:0:0:1:FF00::/104".
-// sec 5.4.2 sets the solicitation's "IP destination ... to the solicited-node multicast address of
+// RFC 4862 sec 5.4.2 sets the solicitation's "IP destination ... to the solicited-node multicast address of
 // the target address".
 void test_the_solicited_node_address_is_the_prefix_and_the_low_24_bits(void)
 {
@@ -548,7 +548,7 @@ void test_the_solicited_node_address_lies_in_the_printed_range(void)
     TEST_ASSERT_EQUAL_UINT8_ARRAY(low, IO(work_a)->solicited, 13);
 }
 
-// sec 5.4.2: the node "SHOULD delay joining the solicited-node multicast address by a random delay
+// RFC 4862 sec 5.4.2: the node "SHOULD delay joining the solicited-node multicast address by a random delay
 // between 0 and MAX_RTR_SOLICITATION_DELAY", which RFC 4861 sec 10 puts at 1 second.
 void test_the_delay_is_drawn_between_zero_and_max_rtr_solicitation_delay(void)
 {
@@ -704,7 +704,7 @@ void test_the_procedure_ends_one_retrans_timer_after_the_last_solicitation(void)
 // The same wait, with a RetransTimer no deadline can hold. RFC 4861 sec 6.3.4 lets a Router
 // Advertisement set that timer, so the value reaching start is a remote party's. A deadline is an
 // absolute stamp read as a span below half the clock's range, so a value past that bound arms one
-// already due and sec 5.4's "within RetransTimer milliseconds after having sent
+// already due and RFC 4862 sec 5.4's "within RetransTimer milliseconds after having sent
 // DupAddrDetectTransmits Neighbor Solicitations" collapses to the next tick - the address is
 // declared unique a millisecond after the single solicitation, before any defence could arrive.
 void test_a_retrans_timer_past_the_deadline_span_still_waits(void)
@@ -824,7 +824,7 @@ void test_a_solicitation_from_a_unicast_source_is_ignored(void)
     TEST_ASSERT_TRUE(IO(work_a)->tentative);
 }
 
-// sec 5.4.3: "If the target address is not tentative (i.e., it is assigned to the receiving
+// RFC 4862 sec 5.4.3: "If the target address is not tentative (i.e., it is assigned to the receiving
 // interface), the solicitation is processed as described in [RFC4861]", which is what a false
 // tentative reports.
 void test_a_solicitation_for_an_unknown_target_is_not_tentative(void)
@@ -865,7 +865,7 @@ void test_an_advertisement_for_a_tentative_address_is_a_duplicate(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_DAD_STATE_DUPLICATE, IO(work_a)->state);
 }
 
-// sec 5.4.4 (3): "Otherwise, the advertisement is processed as described in [RFC4861]."
+// RFC 4862 sec 5.4.4 (3): "Otherwise, the advertisement is processed as described in [RFC4861]."
 void test_an_advertisement_for_an_unknown_target_is_not_tentative(void)
 {
     bind_cfg(work_a, &g_cfg_one);
@@ -1193,7 +1193,7 @@ void test_the_sweep_passes_over_an_address_it_has_already_decided(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(1u, IO(work_a)->sent, "the second address never had its solicitation sent");
 }
 
-// RFC 4862 sec 5.4.4: the address is unique once "no Neighbor Advertisement is received" over the
+// RFC 4862 sec 5.4: the address is unique once no advertisement for it comes over the
 // whole of the detection, which includes the interval after the last solicitation goes out. An
 // advertisement arriving inside that interval is still about a tentative address.
 void test_an_advertisement_inside_the_last_interval_is_still_about_a_tentative_address(void)

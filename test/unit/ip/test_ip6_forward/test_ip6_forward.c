@@ -623,7 +623,7 @@ void test_an_icmpv6_error_draws_no_icmpv6_error(void)
     TEST_ASSERT_FALSE(IDEMIP_IP6_FORWARD_IO(work_a)->icmp);
 }
 
-// (e.2) "An ICMPv6 redirect message", which RFC 4861 sec 4.5 numbers 137, above the sec 2.1 error
+// RFC 4443 sec 2.4 (e.2): "An ICMPv6 redirect message", which RFC 4861 sec 4.5 numbers 137, above the sec 2.1 error
 // range and so needing its own bullet.
 void test_an_icmpv6_redirect_draws_no_icmpv6_error(void)
 {

@@ -567,7 +567,7 @@ static void ip6_reass_file(uint8_t *work)
         return;
     }
 
-    // sec 4.5: "If the first fragment does not include all headers through an Upper-Layer header,
+    // RFC 8200 sec 4.5: "If the first fragment does not include all headers through an Upper-Layer header,
     // then that fragment should be discarded and an ICMP Parameter Problem, Code 3, message should be
     // sent ... with the Pointer field set to zero." The chain walk of sec 4 answers both halves: it
     // stops short when a header runs past the packet, and it ends on the upper-layer header. RFC 7112
@@ -586,7 +586,7 @@ static void ip6_reass_file(uint8_t *work)
 
     const uint8_t *src = idemip_ip6_src(pkt);
     const uint8_t *dst = idemip_ip6_dst(pkt);
-    // sec 4.5: "If the fragment is a whole datagram (that is, both the Fragment Offset field and the M
+    // RFC 8200 sec 4.5: "If the fragment is a whole datagram (that is, both the Fragment Offset field and the M
     // flag are zero), then it does not need any further reassembly and should be processed as a fully
     // reassembled packet ... Any other fragments that match this packet (i.e., the same IPv6 Source
     // Address, IPv6 Destination Address, and Fragment Identification) should be processed

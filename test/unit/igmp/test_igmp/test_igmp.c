@@ -988,7 +988,7 @@ void test_a_group_specific_query_needs_a_class_d_group(void)
 
 // --- sec 4 and sec 6, the IGMPv1 Router Present state ------------------------
 
-// sec 4: "The IGMPv1 router will send General Queries with the Max Response Time set to 0. This MUST
+// RFC 2236 sec 4: "The IGMPv1 router will send General Queries with the Max Response Time set to 0. This MUST
 // be interpreted as a value of 100 (10 seconds)." RFC 9776 sec 7.2.1: "This MUST be interpreted as a value of 100 (10
 // seconds)."
 void test_a_v1_query_arms_the_ten_second_interval_sec_4_prints(void)
@@ -1431,7 +1431,7 @@ void test_the_group_entries_refuse_an_interface_past_the_table(void)
                                   "a lookup took an address that is no group");
 }
 
-// RFC 1112 sec 7.2 has a host join a group once "for each interface" whatever asks for it, so the
+// RFC 1112 sec 7.2 has a host join a group once for each interface whatever asks for it, so the
 // count of what asked is a count the application can raise. It holds at the top of its own width,
 // and a join past that is BUSY: a leave gives one back.
 void test_the_count_of_what_joined_a_group_holds_at_the_top_of_its_width(void)
@@ -1977,7 +1977,7 @@ void test_a_source_specific_query_on_include_reports_the_intersection(void)
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IDEMIP_IGMP_IO(work_a)->expired, "a Query for no listed source armed");
 }
 
-// sec 5.2 item 3: "EXCLUDE (A)  B  IS_IN (B-A)", and RFC 5790 keeps A empty, so every queried source
+// RFC 9776 sec 5.2 item 3: "EXCLUDE (A)  B  IS_IN (B-A)", and RFC 5790 keeps A empty, so every queried source
 // goes in the record.
 void test_a_source_specific_query_on_exclude_reports_every_queried_source(void)
 {
@@ -2208,7 +2208,7 @@ void test_a_mode_change_cancels_every_pending_response(void)
     TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IGMP_IO(work_a)->send_v3, "a cancelled retransmission fired");
 }
 
-// In the IGMPv2 mode a host acts "using only the IGMPv2 protocol", so an IGMPv3 Query runs the RFC 2236
+// In the IGMPv2 mode of RFC 9776 a host acts "using only the IGMPv2 protocol", so an IGMPv3 Query runs the RFC 2236
 // rules, at the Max Resp Time it carries. A source change sends nothing, since IGMPv2 carries no
 // source, and INCLUDE {} after INCLUDE {S1} is the leave.
 void test_the_igmpv2_mode_runs_igmpv2_over_every_query_and_listen(void)

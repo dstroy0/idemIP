@@ -487,7 +487,7 @@ void test_common_prefix_len_counts_the_leading_bits(void)
 
 // --- RFC 6724 sec 3, address properties --------------------------------------
 
-// sec 3.2: "IPv4 auto-configuration addresses [RFC3927], which have the prefix 169.254/16, are
+// RFC 6724 sec 3.2: "IPv4 auto-configuration addresses [RFC3927], which have the prefix 169.254/16, are
 // assigned link-local scope. IPv4 loopback addresses ... which have the prefix 127/8, are assigned
 // link-local scope ... Other IPv4 addresses ... are assigned global scope."
 void test_sec3_2_ipv4_scopes(void)
@@ -552,7 +552,7 @@ void test_sec4_refuses_multicast_and_the_unspecified_address(void)
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_IP6_SELECT_IO(work_a)->sources);
 }
 
-// sec 4: "For all multicast and link-local destination addresses, the set of candidate source
+// RFC 6724 sec 4: "For all multicast and link-local destination addresses, the set of candidate source
 // addresses MUST only include addresses assigned to interfaces belonging to the same link as the
 // outgoing interface." RFC 4007 sec 6's default assignment makes the same link the same interface.
 void test_sec4_link_local_destination_keeps_to_the_outgoing_interface(void)
@@ -653,7 +653,7 @@ void test_rule2_beats_rule3_for_a_link_local_destination(void)
     select_is(work_a, A(0xFE80u, 0, 0, 0, 0, 0, 0, 1u), ll, 2u);
 }
 
-// Rule 3: "If one of the two source addresses is 'preferred' and one of them is 'deprecated' (in the
+// RFC 6724 sec 5 rule 3: "If one of the two source addresses is 'preferred' and one of them is 'deprecated' (in the
 // RFC 4862 sense), then prefer the one that is 'preferred'."
 void test_rule3_avoid_deprecated_addresses(void)
 {
@@ -1051,7 +1051,7 @@ void test_dest_rule1_ties_and_rule2_breaks_it(void)
     sorted_is(work_a, 1u, global_dst, site_src);
 }
 
-// Rule 3: "Avoid deprecated addresses. If Source(DA) is deprecated and Source(DB) is not, then prefer
+// RFC 6724 sec 6 rule 3: "Avoid deprecated addresses. If Source(DA) is deprecated and Source(DB) is not, then prefer
 // DB." RFC 4862 is what deprecates one, and calls it "An address assigned to an interface whose use
 // is discouraged, but not forbidden".
 void test_dest_rule3_avoids_a_deprecated_source(void)
@@ -1589,7 +1589,7 @@ void test_the_common_prefix_of_two_mapped_addresses_goes_past_the_cap(void)
     TEST_ASSERT_EQUAL_UINT8(64u, io->common);
 }
 
-// sec 5 rule 1: "Prefer same address. If SA = D, then prefer SA." RFC 4007 sec 6 makes a non-global
+// RFC 6724 sec 5 rule 1: "Prefer same address. If SA = D, then prefer SA." RFC 4007 sec 6 makes a non-global
 // address the same address only in the same zone, and reserves index zero to "use the default zone",
 // which matches whatever zone the other names. A link-local candidate equal to the destination is the
 // same address; the same octets in another zone are not.
@@ -1635,7 +1635,7 @@ void test_rule1_reads_the_zone_of_a_non_global_address(void)
     TEST_ASSERT_NOT_EQUAL_UINT8_MESSAGE(1u, io->rule, "an address in another zone was taken as the same address");
 }
 
-// sec 4: "For site-local unicast destination addresses, the set of candidate source addresses MUST
+// RFC 6724 sec 4: "For site-local unicast destination addresses, the set of candidate source addresses MUST
 // only include addresses assigned to interfaces belonging to the same site as the outgoing
 // interface." RFC 4007 sec 5 leaves a site zone to be "defined and configured by network
 // administrators", so the index the caller supplies is what says which site, and index zero is the

@@ -274,8 +274,7 @@ void test_eui64_touches_only_the_ul_bit_of_the_first_octet(void)
         uint8_t mac[6] = {(uint8_t)v, 0x11, 0x22, 0x33, 0x44, 0x55};
         eui64_of(work_a, mac);
         uint8_t got = IDEMIP_ETHIP6_IO(work_a)->iid[0];
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)(v & 0xFDu), (uint8_t)(got & 0xFDu),
-                                       "a bit outside the U/L bit moved");
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)(v & 0xFDu), (uint8_t)(got & 0xFDu), "a bit outside the U/L bit moved");
         TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)((v ^ 0x02u) & 0x02u), (uint8_t)(got & 0x02u),
                                        "the U/L bit was not complemented");
     }
@@ -460,7 +459,7 @@ void test_multicast_map_carries_every_one_of_the_four_octets(void)
     }
 }
 
-// sec 7 states the mapping for "an IPv6 packet with a multicast destination address DST". RFC 4291
+// RFC 2464 sec 7 states the mapping for "an IPv6 packet with a multicast destination address DST". RFC 4291
 // sec 2.7 identifies one by its leading 11111111, and no retry turns a unicast address into one.
 void test_multicast_map_refuses_a_unicast_destination(void)
 {

@@ -920,7 +920,7 @@ void test_an_unusable_type_of_service_draws_the_unreachable_for_tos_codes(void)
 
 // --- source route options, sec 5.2.2 ------------------------------------------
 
-// sec 5.2.2: "if the destination address in the IP header is not one of the addresses of the router,
+// RFC 1812 sec 5.2.2: "if the destination address in the IP header is not one of the addresses of the router,
 // the router SHOULD verify that the packet does not contain a Strict Source and Record Route option.
 // If a packet fails this test ... SHOULD respond with an ICMP Parameter Problem error with the
 // pointer pointing at the offending packet's IP destination address." RFC 791 sec 3.1 numbers the

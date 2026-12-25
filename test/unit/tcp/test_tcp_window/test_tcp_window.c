@@ -179,9 +179,9 @@ void test_a_probe_before_any_measurement_waits_for_the_initial_timeout(void)
     TEST_ASSERT_EQUAL_UINT32(100u + IDEMIP_TCP_RTO_INIT_MS, out()->ctl.persist_deadline);
 }
 
-// SHLD-30: it "SHOULD increase exponentially the interval between successive probes". RFC 6298 (2.5) bounds it. The
-// probe after the first sends the octet at SND.UNA again, and Karn's algorithm takes no sample from it. A closed window
-// is no congestion, so cwnd and ssthresh stay.
+// RFC 9293 SHLD-30: it "SHOULD increase exponentially the interval between successive probes". RFC 6298 (2.5) bounds
+// it. The probe after the first sends the octet at SND.UNA again, and Karn's algorithm takes no sample from it. A
+// closed window is no congestion, so cwnd and ssthresh stay.
 void test_the_probes_back_off_and_send_the_same_octet_again(void)
 {
     conn(0u, 3000u, 0u);

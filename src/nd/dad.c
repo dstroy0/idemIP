@@ -291,7 +291,7 @@ static embed_bool dad_settled(const DadEntry *e)
     return (embed_bool)(e->state == IDEMIP_DAD_STATE_DUPLICATE || (e->state == IDEMIP_DAD_STATE_UNIQUE && !owed));
 }
 
-// sec 5.4: the procedure ends when "none of the tests indicate the presence of a duplicate address
+// RFC 4862 sec 5.4: the procedure ends when "none of the tests indicate the presence of a duplicate address
 // within RetransTimer milliseconds after having sent DupAddrDetectTransmits Neighbor Solicitations",
 // after which the address "may be assigned to an interface". RFC 9131 sec 6.1.2: without Optimistic
 // DAD, the first advertisement "SHOULD be sent as soon as" "An address changes the state from tentative
@@ -314,7 +314,7 @@ static void dad_pass(uint8_t *work, uint8_t index, IdemIpMs now)
 #endif
 }
 
-// sec 5.4.2: "To check an address, a node sends DupAddrDetectTransmits Neighbor Solicitations, each
+// RFC 4862 sec 5.4.2: "To check an address, a node sends DupAddrDetectTransmits Neighbor Solicitations, each
 // separated by RetransTimer milliseconds", and sec 5.1 makes RetransTimer "the time a node waits
 // after sending the last Neighbor Solicitation before ending the Duplicate Address Detection
 // process", which is the WAIT the last transmission enters.
@@ -464,7 +464,7 @@ static void dad_fire(uint8_t *work)
     io->status = IDEMIP_BUSY;
 }
 
-// sec 5.4.3's two tests over one solicitation whose IP source is the unspecified address, which is
+// RFC 4862 sec 5.4.3's two tests over one solicitation whose IP source is the unspecified address, which is
 // "from a node performing Duplicate Address Detection".
 //
 // The first: "If a Neighbor Solicitation for a tentative address is received before one is sent, the
@@ -599,7 +599,7 @@ void idemip_dad_start(uint8_t *work)
     else
     {
         e->state = IDEMIP_DAD_STATE_DELAY;
-        // sec 5.4.2 draws the delay "between 0 and MAX_RTR_SOLICITATION_DELAY"; without one the
+        // RFC 4862 sec 5.4.2 draws the delay "between 0 and MAX_RTR_SOLICITATION_DELAY"; without one the
         // first solicitation is due on the next tick. RFC 4429 sec 3.3: "The host SHOULD NOT delay
         // before sending Neighbor Solicitation messages" for an Optimistic Address.
         EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &e->deadline,
@@ -659,7 +659,7 @@ void idemip_dad_find(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-// sec 5.4.3: "If the target address is not tentative (i.e., it is assigned to the receiving
+// RFC 4862 sec 5.4.3: "If the target address is not tentative (i.e., it is assigned to the receiving
 // interface), the solicitation is processed as described in [RFC4861]", which tentative false reports.
 // "If the target address is tentative, and the source address is a unicast address, the solicitation's
 // sender is performing address resolution on the target; the solicitation should be silently ignored."
@@ -718,7 +718,7 @@ void idemip_dad_ns_in(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-// sec 5.4.4 (1): "If the target address is tentative, the tentative address is not unique." Case 2, a
+// RFC 4862 sec 5.4.4 (1): "If the target address is tentative, the tentative address is not unique." Case 2, a
 // target matching an assigned address, is "beyond the scope of this document", and case 3 is
 // RFC 4861's, which tentative false reports. RFC 4429 sec 4.2 treats an Optimistic Address the same
 // way: "When an NA is received from the collidee defending the address, the ON immediately stops using

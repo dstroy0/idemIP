@@ -132,7 +132,7 @@ EMBED_STATIC_ASSERT(
 EMBED_STATIC_ASSERT(IDEMIP_IGMP_OFF_END <= IDEMIP_IGMP_BORROW,
                     "IDEMIP_IGMP_BORROW is short of the map - raise IDEMIP_IGMP_CTX_BYTES in idemip_config.h");
 
-// clear zeroes the table, so the sec 6 Non-Member state, which "requires no storage in the host", is
+// clear zeroes the table, so the RFC 1112 sec 6 Non-Member state, which "requires no storage in the host", is
 // the zero state, and the "non-existent" record of RFC 9776 sec 5.1 is INCLUDE with no source.
 EMBED_STATIC_ASSERT(IDEMIP_IGMP_NON_MEMBER == 0 && IDEMIP_IGMP_INCLUDE == 0,
                     "IDEMIP_IGMP_NON_MEMBER and IDEMIP_IGMP_INCLUDE must be zero: clear zeroes the table");
@@ -1002,7 +1002,7 @@ static void igmp_write_general(uint8_t *work, size_t *at, uint16_t *nrec)
 
 // sec 5.2 items 2 and 3 over the entry that fired. With no recorded source it is the Current-State
 // Record. With them it is "IS_IN (A*B)" in INCLUDE mode and "IS_IN (B-A)" in EXCLUDE mode, where RFC
-// 5790 keeps A empty. "Finally, after any required Report messages have been generated, the source
+// 5790 keeps A empty. RFC 9776: "Finally, after any required Report messages have been generated, the source
 // lists associated with any reported groups are cleared."
 static size_t igmp_group_put(uint8_t *p, IgmpGroupFields *g)
 {
@@ -1032,7 +1032,7 @@ static size_t igmp_group_len(const IgmpGroupFields *g)
     return igmp_rec_len(igmp_pick_count(g, g->qsrc, g->qsrc_count, pick));
 }
 
-// sec 5.1 over the entry that fired. A Filter-Mode-Change record is "TO_IN" with "All in the current
+// RFC 9776 sec 5.1 over the entry that fired. A Filter-Mode-Change record is "TO_IN" with "All in the current
 // interface state that must be forwarded" in INCLUDE mode, and "TO_EX" with "All in the current
 // interface state that must be blocked" in EXCLUDE mode, which RFC 5790 keeps empty. Otherwise "an
 // ALLOW and a BLOCK record are included", and "If the computed source list for either an ALLOW or a
@@ -1269,7 +1269,7 @@ static embed_bool igmp_waits(uint8_t *work, uint32_t now_ms)
 
 #endif // IDEMIP_ENABLE_IP_OUTPUT
 
-// The context and the table, zeroed, then the mark. A zeroed entry is in the sec 6 Non-Member state,
+// The context and the table, zeroed, then the mark. A zeroed entry is in the RFC 2236 sec 6 Non-Member state,
 // which "requires no storage in the host", and a zeroed interface runs no Querier Present timer, so it
 // is in the RFC 9776 sec 7.2.1 "IGMPv3 (default)" mode. The operand block is the caller's and is left
 // as it stands.
@@ -1543,10 +1543,10 @@ void idemip_igmp_query_in(uint8_t *work)
 // RFC 2236 sec 3: on another host's Report "while it has a timer running, it stops its timer for the
 // specified group and does not send a Report, in order to suppress duplicate Reports". sec 6's report
 // received arc runs "stop timer, clear flag" into Idle Member and "is ignored for memberships in the
-// Non-Member or Idle Member state", so both of those are a completed call that changed nothing. sec 5
-// requires the suppression for "either a Version 1 Membership Report or a Version 2 Membership
+// Non-Member or Idle Member state", so both of those are a completed call that changed nothing. RFC 2236
+// sec 5 requires the suppression for "either a Version 1 Membership Report or a Version 2 Membership
 // Report", so no version is read here. RFC 9776 sec 7.2.2: a host "MAY allow its IGMPv3 Membership
-// Record to be suppressed by either a Version 1 Membership Report, or a Version 2 Membership Report".
+// Record to be suppressed by either an IGMPv1 Membership Report or an IGMPv2 Membership Report".
 // This one does not, since the Report carries no source.
 void idemip_igmp_report_in(uint8_t *work)
 {
@@ -1799,8 +1799,8 @@ void idemip_igmp_wait(uint8_t *work)
 
 // --- the IGMPv3 Query fields -----------------------------------------------
 
-// RFC 9776 sec 4.1.1: "If Max Resp Code < 128, Max Resp Time = Max Resp Code". At or above it the code
-// is "|1| exp | mant |", and "Max Resp Time = (mant | 0x10) << (exp + 3)", in units of 1/10 second.
+// RFC 9776 sec 4.1.1: "If Max Resp Code < 128, Max Response Time = Max Resp Code". At or above it the code
+// is "|1| exp | mant |", and "Max Response Time = (mant | 0x10) << (exp + 3)", in units of 1/10 second.
 uint32_t idemip_igmp_msg_max_resp_ms(const uint8_t *m)
 {
     const uint32_t code = m[IDEMIP_IGMP_OFF_MAX_RESP];

@@ -3639,7 +3639,7 @@ void test_the_first_router_solicitation_waits_a_random_delay(void)
     TEST_ASSERT_TRUE(rs_tick(work_a, 1000u, 0u));
 }
 
-// sec 6.3.7: "a host SHOULD transmit up to MAX_RTR_SOLICITATIONS Router Solicitation messages, each
+// RFC 4861 sec 6.3.7: "a host SHOULD transmit up to MAX_RTR_SOLICITATIONS Router Solicitation messages, each
 // separated by at least RTR_SOLICITATION_INTERVAL seconds." With IDEMIP_ENABLE_ND6_RS_RETRANSMIT off,
 // that is all. With it on, RFC 7559 sec 2 doubles the interval with RAND at zero, and the
 // solicitations go on past MAX_RTR_SOLICITATIONS.
@@ -3702,7 +3702,7 @@ void test_the_router_solicitation_rt_takes_a_rand_term_either_side(void)
 }
 #endif
 
-// sec 6.3.7: "Once the host sends a Router Solicitation, and receives a valid Router Advertisement with a
+// RFC 4861 sec 6.3.7: "Once the host sends a Router Solicitation, and receives a valid Router Advertisement with a
 // non-zero Router Lifetime, the host MUST desist from sending additional solicitations on that
 // interface, until the next time one of the above events occurs." RFC 7559 sec 2.1: with a zero
 // Router Lifetime, "the host MUST continue retransmitting the RSs".

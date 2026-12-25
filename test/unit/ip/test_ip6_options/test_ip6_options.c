@@ -84,8 +84,8 @@ void test_the_pad1_options_in_a_row(void)
     TEST_ASSERT_FALSE(over_of(&(Ip6OptionLimits){0}));
 }
 
-// "A host MAY limit the number of bytes in a PADN option to be less than 8." RFC 8200 sec 4.2 counts the type and the
-// length in the octets of the padding.
+// RFC 8504: "A host MAY limit the number of bytes in a PADN option to be less than 8." RFC 8200 sec 4.2 counts the type
+// and the length in the octets of the padding.
 void test_the_octets_of_a_padn_option(void)
 {
     static const uint8_t seven[14] = {PADN, 5u, 0u, 0u, 0u, 0u, 0u, PADN, 5u, 0u, 0u, 0u, 0u, 0u};

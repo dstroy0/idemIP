@@ -18,8 +18,8 @@
 #define IDEMIP_IP4_ADDR_H
 
 #include "src/ethernet/ethernet.h" // IDEMIP_MAC_LEN, the address RFC 1112 sec 6.4 maps onto
-#include "src/ip/ipv4.h"
 #include "src/ethernet/ethernet_defines.h"
+#include "src/ip/ipv4.h"
 
 #if IDEMIP_ENABLE_IPV4
 
@@ -51,7 +51,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_IP4_CLASS_E_MASK 0xF0000000u ///< 1111 (RFC 1112 sec 4)
 #define IDEMIP_IP4_CLASS_E_TAG 0xF0000000u
 
-/** @brief Which of the five classes the high-order bits name. */
+/** @brief Which of the five classes the high-order bits name (RFC 791 sec 3.2). */
 EMBED_ENUM_BYTE(IdemIpIp4Class,
                 IDEMIP_IP4_CLASS_A = 0, ///< 0, "7 bits of net, 24 bits of host"
                 IDEMIP_IP4_CLASS_B,     ///< 10, "14 bits of net, 16 bits of host"

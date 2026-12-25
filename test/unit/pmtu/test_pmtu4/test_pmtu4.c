@@ -180,7 +180,7 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 
 // --- Table 7-1 ---------------------------------------------------------------
 
-// sec 5's search is "the greatest plateau value that is less than the returned Total Length field",
+// RFC 1191 sec 5's search is "the greatest plateau value that is less than the returned Total Length field",
 // so asking one above each row hands that row back. RFC 791 sec 3.1 gives Total Length sixteen bits
 // and Table 7-1's first row is 65535, so no length reaches over it: the search can never choose that
 // row, and sec 7.1's raise is the only way to it. Every other row is walked here.
@@ -275,7 +275,7 @@ void test_the_raise_stops_at_the_first_hop_mtu(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_PMTU4_IO(work_a)->status);
 }
 
-// Table 7-1's first row is RFC 791's "Official maximum MTU", so nothing lies above it.
+// The first row of RFC 1191 Table 7-1 is "Official maximum MTU", from RFC 791, so nothing lies above it.
 void test_no_plateau_lies_above_the_first_row(void)
 {
     ready(work_a);
@@ -351,7 +351,7 @@ void test_a_next_hop_mtu_below_68_is_refused(void)
     TEST_ASSERT_EQUAL_UINT16(68u, IDEMIP_PMTU4_IO(work_a)->mtu);
 }
 
-// sec 2 names one message: Destination Unreachable with "a code meaning fragmentation needed and DF
+// RFC 1191 sec 2 names one message: Destination Unreachable with "a code meaning fragmentation needed and DF
 // set", RFC 792's Type 3 Code 4. Nothing else moves a path MTU.
 void test_another_type_or_code_is_refused(void)
 {

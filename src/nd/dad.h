@@ -82,7 +82,7 @@ typedef struct
  * @brief What start takes: the tentative address, and the clock the first deadline is stamped from.
  *
  * @var DadStartArgs::addr       the tentative address, IDEMIP_IP6_ADDR_LEN octets
- * @var DadStartArgs::retrans_ms RetransTimer, which sec 5.1 makes "the delay between consecutive
+ * @var DadStartArgs::retrans_ms RetransTimer, which RFC 4862 sec 5.1 makes "the delay between consecutive
  *                               Neighbor Solicitation transmissions ... as well as the time a node
  *                               waits after sending the last Neighbor Solicitation before ending
  *                               the Duplicate Address Detection process". Zero takes RFC 4861
@@ -198,7 +198,7 @@ typedef struct
  * @var DadIo::state       where the machine is over that address
  * @var DadIo::sent        solicitations sent on it, against DupAddrDetectTransmits
  * @var DadIo::received    solicitations received on it from a node performing sec 5.4 (sec 5.4.3)
- * @var DadIo::join        sec 5.4.2: "an interface MUST join the all-nodes multicast address and the
+ * @var DadIo::join        RFC 4862 sec 5.4.2: "an interface MUST join the all-nodes multicast address and the
  *                         solicited-node multicast address of the tentative address"
  * @var DadIo::send_ns     a Neighbor Solicitation is due, "the solicitation's Target Address is set
  *                         to the address being checked, the IP source is set to the unspecified

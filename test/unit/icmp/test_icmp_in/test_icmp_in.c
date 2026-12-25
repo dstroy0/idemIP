@@ -751,7 +751,7 @@ void test_no_error_about_a_subnet_directed_broadcast_destination(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_IN_SUPPRESS_DST_BCAST, suppress_of(work_a));
 }
 
-// "or IP multicast address", which RFC 1112 sec 4 gives the high-order four bits 1110.
+// RFC 1122: "or IP multicast address", which RFC 1112 sec 4 gives the high-order four bits 1110.
 void test_no_error_about_a_multicast_destination(void)
 {
     put_victim();
@@ -773,7 +773,7 @@ void test_no_error_about_a_link_layer_broadcast(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP_IN_IO(work_a)->status);
 }
 
-// "a non-initial fragment", which RFC 792 states as "ICMP messages are only sent about errors in
+// RFC 1122: "a non-initial fragment", which RFC 792 states as "ICMP messages are only sent about errors in
 // handling fragment zero of fragemented datagrams."
 void test_no_error_about_a_non_initial_fragment(void)
 {
@@ -827,7 +827,7 @@ void test_no_error_about_a_multicast_source(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_IN_SUPPRESS_SRC, suppress_of(work_a));
 }
 
-// "or a Class E address", which RFC 1112 sec 4 gives the high-order four bits 1111.
+// RFC 1122: "or a Class E address", which RFC 1112 sec 4 gives the high-order four bits 1111.
 void test_no_error_about_a_class_e_source(void)
 {
     put_victim();
@@ -917,7 +917,7 @@ void test_a_suppressed_error_never_becomes_ok_on_a_retry(void)
 // configuration of the router."
 void test_originated_errors_are_rate_limited(void)
 {
-    // A full bucket allows a burst. The section leaves the mechanism to "the implementor's discretion";
+    // A full bucket allows a burst. RFC 1812 leaves the mechanism to "the implementor's discretion";
     // the bucket is RFC 4443 sec 2.4 (f)'s recommendation for the IPv6 twin.
     put_victim();
     for (uint8_t n = 0u; n < (uint8_t)IDEMIP_ICMP4_ERR_BUCKET; n++)
@@ -1157,7 +1157,7 @@ void test_a_host_whose_address_ends_in_ones_gets_its_echo_reply(void)
 
 // RFC 792's Redirect carries a gateway address and the datagram that provoked it. A message too
 // short for the gateway field is not one, and one whose quote is not an IPv4 header names no
-// destination for sec 3.2.2.2's "first-hop gateway for the specified destination" to be tested on.
+// destination for RFC 1122 sec 3.2.2.2's "first-hop gateway for the specified destination" to be tested on.
 void test_a_redirect_with_no_gateway_field_or_no_readable_quote(void)
 {
     mmgr_buf_zero(dgram, sizeof dgram);

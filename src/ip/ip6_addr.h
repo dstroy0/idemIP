@@ -95,7 +95,7 @@ EMBED_ENUM_BYTE(IdemIpIp6Type,
 #define IDEMIP_IP6_MCAST_SCOP_MASK 0x0Fu
 
 /**
- * @brief sec 2.7: "flgs is a set of 4 flags: |0|R|P|T|". RFC 7371 sec 4.2.1 names the field ff1, and its flags
+ * @brief RFC 4291 sec 2.7: "flgs is a set of 4 flags: |0|R|P|T|". RFC 7371 sec 4.2.1 names the field ff1, and its flags
  *        |X|R|P|T|.
  *
  * RFC 7371 sec 3: "Implementations MUST treat flag bits as separate bits." So test one flag at a time, and

@@ -1100,7 +1100,7 @@ void test_a_response_to_another_port_is_invalid(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 }
 
-// "Source address against query destination address", and the source port has to be the port the
+// RFC 5452: "Source address against query destination address", and the source port has to be the port the
 // question was sent to (RFC 1035 sec 4.2.1).
 void test_a_response_from_another_address_or_port_is_invalid(void)
 {
@@ -1999,7 +1999,7 @@ void test_tcp_input_waits_for_the_whole_message_and_reports_what_it_took(void)
     TEST_ASSERT_EQUAL_size_t(7u, IDEMIP_DNS_IO(work_a)->len);
 }
 
-// RFC 1035 sec 4.2.1 restricts a UDP message to 512 octets, and TCP is what "will permit larger
+// RFC 1035 sec 4.2.1 restricts a UDP message to 512 octets. RFC 2181 sec 9 says that TCP "will permit larger
 // replies". A response past 512 is taken over TCP.
 void test_a_tcp_response_may_be_larger_than_512_octets(void)
 {
@@ -2281,7 +2281,7 @@ void test_a_question_carries_an_opt_record(void)
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_ans4, IDEMIP_DNS_IO(work_a)->addr, 4);
 }
 
-// sec 6.1.1: "The OPT RR MAY be placed anywhere within the additional data section." The walk steps
+// RFC 6891 sec 6.1.1: "The OPT RR MAY be placed anywhere within the additional data section." The walk steps
 // over the answer and authority sections and over other additional records. sec 6.2.3 lets the
 // response run to the advertised size, past the 512 octets of RFC 1035 sec 4.2.1.
 void test_a_response_with_an_opt_record_is_read_and_may_pass_512_octets(void)
@@ -2316,7 +2316,7 @@ void test_a_response_with_an_opt_record_is_read_and_may_pass_512_octets(void)
                                   "a response past the advertised size was taken");
 }
 
-// sec 6.1.3: the EXTENDED-RCODE "Forms the upper 8 bits of extended 12-bit RCODE". BADVERS, 16, is a
+// RFC 6891 sec 6.1.3: the EXTENDED-RCODE "Forms the upper 8 bits of extended 12-bit RCODE". BADVERS, 16, is a
 // fault of the server, so RFC 1035 sec 4.2.1's "try other servers" applies. A Name Error with an OPT
 // record is still final.
 void test_the_extended_rcode_stands_above_the_four_header_bits(void)

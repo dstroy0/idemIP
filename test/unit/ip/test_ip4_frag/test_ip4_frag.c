@@ -283,7 +283,7 @@ void test_the_mtu_boundary_is_where_the_cut_starts(void)
     TEST_ASSERT_EQUAL_UINT16(6u, idemip_ip4_frag_units(g_frag[1]));
 }
 
-// "ELSE IF DF = 1 THEN discard the datagram". RFC 1191 sec 4 is what the caller answers with.
+// RFC 791: "ELSE IF DF = 1 THEN discard the datagram". RFC 1191 sec 4 is what the caller answers with.
 void test_df_on_an_oversized_datagram_is_refused(void)
 {
     make_dgram(200u, NULL, 0u, IDEMIP_IP4_FLAG_DF);
@@ -399,7 +399,7 @@ void test_every_fragment_but_the_last_carries_a_multiple_of_eight(void)
     TEST_ASSERT_FALSE(idemip_ip4_mf(g_frag[g_frags - 1]));
 }
 
-// "In the above procedure each fragment (except the last) was made the maximum allowable size."
+// RFC 791: "In the above procedure each fragment (except the last) was made the maximum allowable size."
 // RFC 1812 sec 4.2.2.7 makes that a requirement on a router: "When a router fragments an IP
 // datagram, it SHOULD minimize the number of fragments." Maximal is one more 8-octet unit not
 // fitting the MTU, which is a test neither the MTU nor either header width enters, so it covers the

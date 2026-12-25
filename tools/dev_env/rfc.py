@@ -30,9 +30,10 @@ document, in those words, and prints where. Line breaks, page breaks and the run
 them are folded away first, so a quote that spans two lines still matches.
 
 --audit walks the tree instead of one quote: every quoted string in a comment is checked against the
-RFC named nearest before it, and anything that does not appear is printed with the file and line.
-Nearest-before, because a block here cites three or four documents and quotes each in turn. Exits
-nonzero when a quote does not hold, so it can be run as a gate.
+documents that the comment names, and anything that does not appear is printed with the file and line.
+A comment that names none has the documents of the comments before it and of the head of the file, and
+a list of ///< remarks has those of the comment above the list too. Exits nonzero when a quote does not
+hold, so it can be run as a gate.
 
     python tools/dev_env/rfc.py --audit
     python tools/dev_env/rfc.py --audit src/dhcp
@@ -49,6 +50,8 @@ from two sentences, a word this file's own prose put in quotes. It is always wor
 why the report prints the text rather than a count.
 """
 import argparse
+import array
+import functools
 import os
 import re
 import sys
@@ -293,6 +296,13 @@ def squeeze(text):
     return "".join(out), idx
 
 
+@functools.lru_cache(maxsize=None)
+def folded(flat):
+    """squeeze() of a whole document, kept for the next quotation of it."""
+    text, idx = squeeze(flat)
+    return text, array.array("I", idx)
+
+
 def contains(flat, quote):
     """Where @p flat says @p quote, or -1.
 
@@ -308,7 +318,7 @@ def contains(flat, quote):
             parts.append(part)
     if not parts:
         return -1
-    hay, idx = squeeze(flat)
+    hay, idx = folded(flat)
     first = hay.find(parts[0])
     if first < 0:
         return -1
@@ -513,7 +523,7 @@ def cmd_find(quote):
 
 
 def cmd_audit(paths):
-    """Every comment block that names exactly one RFC, with its quotes checked against it."""
+    """Every comment block, with its quotes checked against the documents that it names."""
     roots = paths or ["src", "test"]
     files = []
     for root in roots:
@@ -550,9 +560,16 @@ def cmd_audit(paths):
             for _, ref in named(normalize(head)):
                 if ref not in subject:
                     subject.append(ref)
+        lines = read(path).splitlines()
+        above = []
         for start, block in blocks:
             flat_block = normalize(block)
             marks = named(flat_block)
+            own = [ref for _, ref in marks]
+            if not lines[start - 1].lstrip().startswith(("//", "/*")):
+                own += above
+            else:
+                above = own
             for _, ref in marks:
                 if ref in recent:
                     recent.remove(ref)
@@ -576,23 +593,19 @@ def cmd_audit(paths):
                 if NOT_A_QUOTATION.search(q):
                     punctuation += 1
                     continue
-                # Every RFC the block names is a candidate, nearest-before first because that is
-                # usually the one, and the quote is a finding only when NONE of them holds it. A
-                # block here routinely cites three or four documents and quotes each in turn, and a
-                # sentence about one MIB is regularly quoted beside the RFC that defines the message
-                # it counts - RFC 4293's icmpStatsInMsgs described next to an RFC 4443 message. Which
-                # of the two a quote belongs to is not on the line, and guessing it wrong reports a
-                # misquote that is not one. What this can still catch is the thing worth catching: a
-                # sentence that is in none of the documents the comment appeals to.
+                # Every document the block names is a candidate, nearest-before first because that is usually
+                # the one: a block here cites three or four and quotes each in turn. A sentence that is
+                # only in a document of another comment is a finding, since the reader looks for it in the
+                # one that this comment names.
                 near = None
                 for at, ref in marks:
                     if at < m.start():
                         near = ref
                     else:
                         break
-                cands = ([near] if near else []) + [r for _, r in marks if r != near]
-                cands += [r for r in recent if r not in cands]
-                cands += [r for r in subject if r not in cands]
+                cands = ([near] if near else []) + [r for r in own if r != near]
+                if not cands:
+                    cands = recent + [r for r in subject if r not in recent]
                 if not cands:
                     skipped += 1
                     unattributed.append((path, start, normalize(q)))

@@ -280,7 +280,7 @@
 #define IDEMIP_ICMP6_ND_OPT_OFF_MTU 4u ///< 32-bit MTU (sec 4.6.4)
 #define IDEMIP_ICMP6_ND_OPT_MTU_LEN 1u ///< its Length field, so 8 octets
 
-#define IDEMIP_ICMP6_ND_OPT_OFF_RD_DATA 8u ///< the "IP header + data" a Redirected Header carries
+#define IDEMIP_ICMP6_ND_OPT_OFF_RD_DATA 8u ///< RFC 4861 sec 4.6.3 "IP header + data"
 
 /**
  * @brief How much of the invoking packet an error message may carry.

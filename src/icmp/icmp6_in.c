@@ -296,7 +296,7 @@ static void icmp6_in_error_arrived(Icmp6InIo *io, const uint8_t *msg, size_t msg
     // The walk stays inside the quote, and does not run on into an extension structure.
     const size_t body_len = io->quote_len;
     // A body shorter than an IPv6 header carries no quoted packet at all, which is a length error of
-    // the message itself. Past that, sec 2.4 (d) names the two outcomes below as ordinary: "In cases
+    // the message itself. Past that, RFC 4443 sec 2.4 (d) names the two outcomes below as ordinary: "In cases
     // where it is not possible to retrieve the upper-layer protocol type from the ICMPv6 message, the
     // ICMPv6 message is silently dropped after any IPv6-layer processing. One example of such a case
     // is an ICMPv6 message with an unusually large amount of extension headers that does not have the
@@ -353,7 +353,7 @@ void idemip_icmp6_in_clear(uint8_t *work)
 
 // One message that arrived in an IPv6 packet, found by stepping the RFC 8200 sec 4 chain to it. A
 // message the sec 2.3 checksum refuses, one shorter than its type needs, and an informational type
-// this build does not implement are all discarded, which is sec 2.4 (b): "If an ICMPv6 informational
+// this build does not implement are all discarded, which is RFC 4443 sec 2.4 (b): "If an ICMPv6 informational
 // message of unknown type is received, it MUST be silently discarded." The RFC 2710 and RFC 4861
 // types are their own units' and reach those before this entry.
 void idemip_icmp6_in_recv(uint8_t *work)
@@ -484,7 +484,7 @@ void idemip_icmp6_in_error(uint8_t *work)
     {
         return; // not one of the four types sec 3 defines
     }
-    // sec 3.1 and sec 3.3 Unused: "It must be initialized to zero by the originator and ignored by the
+    // sec 3.1 and RFC 4443 sec 3.3 Unused: "It must be initialized to zero by the originator and ignored by the
     // receiver." The RFC 4884 sec 4 length attribute lies in it, and a message with no extension
     // structure carries zero there.
     if ((a->type == (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE || a->type == (uint8_t)IDEMIP_ICMP6_TIME_EXCEEDED) &&

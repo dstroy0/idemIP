@@ -12,8 +12,8 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
-#include "src/ip/ip6_frag.h"
 #include "src/common_defines.h"
+#include "src/ip/ip6_frag.h"
 #include "src/ip/ipv6_defines.h"
 
 EMBED_BEGIN_DECLS
@@ -219,7 +219,7 @@ static void ip6_frag_take(uint8_t *work)
         // "The lengths of the fragments must be chosen such that the resulting fragment packets fit
         // within the MTU", and each but the last "is an integer multiple of 8 octets long".
         const uint16_t chunk = (uint16_t)(((size_t)mtu - head) & ~(size_t)IP6_FRAG_UNIT_MASK);
-        // "(3) Extension headers, if any, and the Upper-Layer header. These headers must be in the
+        // RFC 8200: "(3) Extension headers, if any, and the Upper-Layer header. These headers must be in the
         // first fragment." RFC 7112 sec 5 makes it a MUST: "When a host fragments an IPv6 datagram, it
         // MUST include the entire IPv6 Header Chain in the First Fragment." Their octets lead the
         // Fragmentable Part, so the first fragment has to reach past them and into the upper-layer

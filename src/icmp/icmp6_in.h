@@ -127,8 +127,8 @@ typedef struct
 /**
  * @brief What originating an error message takes.
  *
- * @var Icmp6InErrArgs::invoking the IPv6 header of "the packet that caused the error", its chain and
- *                               data behind it
+ * @var Icmp6InErrArgs::invoking the IPv6 header of what RFC 4443 sec 2.4 (a) calls "the packet that
+ *                               caused the error", its chain and data behind it
  * @var Icmp6InErrArgs::len      readable octets at @p invoking
  * @var Icmp6InErrArgs::out      where the message is built, @p out_cap octets, not overlapping
  *                               @p invoking
@@ -214,8 +214,8 @@ typedef struct
  * @var Icmp6InIo::status    what the call reports: OK, BUSY, or ERR
  * @var Icmp6InIo::src       the Source Address the reply's IPv6 header carries, IDEMIP_IP6_ADDR_LEN
  *                           octets where they lie
- * @var Icmp6InIo::dst       where it goes, "Copied from the Source Address field of the invoking
- *                           packet", the same width
+ * @var Icmp6InIo::dst       where it goes, which is RFC 4443 sec 3.1 "Copied from the Source Address
+ *                           field of the invoking packet", the same width
  * @var Icmp6InIo::out_len   octets the built message occupies at the operand block's @c out
  * @var Icmp6InIo::msg_off   octets from the IPv6 header to the message the chain walk found
  * @var Icmp6InIo::msg_len   octets of that message

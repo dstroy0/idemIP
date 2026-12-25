@@ -2936,7 +2936,7 @@ void test_an_option_the_node_refuses_discards_the_packet(void)
     }
 }
 
-// "00 - skip over this option and continue processing the header." The Router Alert option RFC 2711
+// RFC 8200: "00 - skip over this option and continue processing the header." The Router Alert option RFC 2711
 // gives MLD is type 5, whose high bits are 00, so this is the case that keeps a Query arriving.
 void test_an_unrecognized_option_that_says_skip_is_skipped(void)
 {
@@ -5382,7 +5382,7 @@ void test_a_segment_for_a_pcb_in_syn_sent_takes_the_syn_sent_entry(void)
     TEST_ASSERT_EQUAL_UINT16(pcb, IDEMIP_DISPATCH_IO(work_a)->pcb);
 }
 
-// sec 3.10.7.1 CLOSED: "If the state is CLOSED (i.e., TCB does not exist), then ... an incoming
+// RFC 9293 sec 3.10.7.1 CLOSED: "If the state is CLOSED (i.e., TCB does not exist), then ... an incoming
 // segment not containing a RST causes a RST to be sent in response." RFC 4022 tcpOutRsts counts the
 // reset this build emits itself, and this is the path that emits one.
 void test_a_segment_for_a_pcb_in_closed_answers_with_a_reset(void)
@@ -5477,8 +5477,9 @@ void test_a_reset_counts_by_the_state_that_it_ends(void)
     }
 }
 
-// The second half of tcpAttemptFails: "a direct transition to the LISTEN state from the SYN-RCVD state". A reset at
-// RCV.NXT makes it, and so does a SYN in the window. A reset that draws the challenge of RFC 5961 sec 3.2 ends nothing.
+// The second half of tcpAttemptFails: RFC 4022: "a direct transition to the LISTEN state from the SYN-RCVD state". A
+// reset at RCV.NXT makes it, and so does a SYN in the window. A reset that draws the challenge of RFC 5961 sec 3.2 ends
+// nothing.
 void test_a_passive_connection_that_goes_back_to_listen_is_a_failed_attempt(void)
 {
     listen_on(5001u);

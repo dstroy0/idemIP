@@ -789,7 +789,7 @@ void test_announcing_takes_the_section_2_4_test_and_not_the_probe_test(void)
     TEST_ASSERT_TRUE(IDEMIP_ACD_IO(work_a)->conflict);
 }
 
-// sec 2.4 opens "At any time, if a host receives an ARP packet (Request *or* Reply) where the
+// RFC 5227 sec 2.4 opens "At any time, if a host receives an ARP packet (Request *or* Reply) where the
 // 'sender IP address' is (one of) the host's own IP address(es) configured on that interface". The
 // Reply half is not decorative: RFC 3927 sec 2.5 makes the broadcast Reply the primary conflict
 // signal for link-local addresses, "All ARP packets (replies as well as requests) that contain a

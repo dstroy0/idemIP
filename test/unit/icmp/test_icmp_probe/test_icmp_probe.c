@@ -542,8 +542,8 @@ static void nd6_add(uint8_t index, const uint8_t *ip, const uint8_t *mac, IdemIp
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 }
 
-// "then set the State field to reflect the state of the ARP table or Neighbor Cache entry". RFC 826 has no states, so a
-// row that waits for its REPLY is Incomplete and a whole one is Reachable.
+// RFC 8335: "then set the State field to reflect the state of the ARP table or Neighbor Cache entry". RFC 826 has no
+// states, so a row that waits for its REPLY is Incomplete and a whole one is Reachable.
 void test_the_state_of_an_arp_row(void)
 {
     static const uint8_t waits[4] = {192u, 0u, 2u, 77u};

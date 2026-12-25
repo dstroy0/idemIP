@@ -633,7 +633,7 @@ void test_an_unacceptable_segment_draws_an_acknowledgment(void)
     TEST_ASSERT_FALSE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_TEXT);
 }
 
-// "(unless the RST bit is set, if so drop the segment and return)". An out-of-window reset draws
+// RFC 9293: "(unless the RST bit is set, if so drop the segment and return)". An out-of-window reset draws
 // nothing at all, which is also RFC 5961 sec 3.2 step 1.
 void test_an_unacceptable_reset_is_dropped_without_an_acknowledgment(void)
 {
@@ -1001,7 +1001,7 @@ void test_a_syn_in_syn_received_from_a_passive_open_returns_to_listen(void)
     TEST_ASSERT_TRUE(IO(work_a)->res.act & IDEMIP_TCP_IN_ACT_LISTEN);
 }
 
-// That bullet sits under sec 3.10.7.4 fourth, and sec 3.10.7.4 first stops an unacceptable segment
+// That bullet sits under sec 3.10.7.4 fourth, and RFC 9293 sec 3.10.7.4 first stops an unacceptable segment
 // before that step is reached: "After sending the acknowledgment, drop the unacceptable segment and
 // return." RFC 5961 sec 4.2's "irrespective of the sequence number" is written for the synchronized
 // states, which SYN-RECEIVED is not, so a SYN outside the window draws the challenge and leaves the
@@ -1023,7 +1023,7 @@ void test_a_syn_outside_the_window_does_not_return_syn_received_to_listen(void)
                              "an out-of-window SYN must draw RFC 5961 sec 4.2's challenge ACK");
 }
 
-// "SYN-RECEIVED STATE: If the connection was initiated with a passive OPEN, then return this
+// RFC 9293: "SYN-RECEIVED STATE: If the connection was initiated with a passive OPEN, then return this
 // connection to the LISTEN state and return. Otherwise, handle per the directions for synchronized
 // states below." A connection that reached SYN-RECEIVED through sec 3.10.7.3's simultaneous open has
 // no listener to return to, so the SYN takes RFC 5961 sec 4.2's challenge like any other.
@@ -1168,7 +1168,7 @@ static void paws(uint8_t *w, uint32_t ts_recent, uint32_t ts_recent_ms, uint32_t
     IO(w)->now_ms = now_ms;
 }
 
-// R1: "If there is a Timestamps option in the arriving segment, SEG.TSval < TS.Recent, TS.Recent is
+// RFC 7323 sec 5.3 R1: "If there is a Timestamps option in the arriving segment, SEG.TSval < TS.Recent, TS.Recent is
 // valid ..., and if the RST bit is not set, then treat the arriving segment as not acceptable: Send
 // an acknowledgment in reply as specified in Section 3.9 of [RFC0793], page 69, and drop the
 // segment." sec 5.3 puts this ahead of Table 6, which would have taken the segment.
@@ -1632,7 +1632,7 @@ void test_a_fin_leaves_the_three_remaining_states_where_they_are(void)
     }
 }
 
-// "copied exactly from Figure 13 of RFC-793"; 5.1 is "any old segment that is unacceptable to TCP A",
+// RFC 1337: "copied exactly from Figure 13 of RFC-793"; 5.1 is "any old segment that is unacceptable to TCP A",
 // 5.2 is the acknowledgment A sends for it, and 5.3 is the RST that "assassinates the TIME-WAIT state
 // at A". RFC 9293 sec 3.10.7.4 second takes 5.3 and closes, as the figure's right column prints.
 void test_the_time_wait_assassination_of_rfc_1337_figure_1(void)
@@ -2214,7 +2214,7 @@ void test_a_segment_without_an_ack_is_dropped(void)
     TEST_ASSERT_EQUAL_UINT32(500u, IO(work_a)->vars.rcv_nxt);
 }
 
-// "If the ACK acks something not yet sent (SEG.ACK > SND.NXT), then send an ACK, drop the segment,
+// RFC 9293: "If the ACK acks something not yet sent (SEG.ACK > SND.NXT), then send an ACK, drop the segment,
 // and return." RFC 5961 sec 5.2 puts the same edge on the range it takes: "((SND.UNA - MAX.SND.WND)
 // =< SEG.ACK =< SND.NXT)".
 void test_an_ack_of_something_not_yet_sent_is_dropped_and_acknowledged(void)
@@ -2970,7 +2970,7 @@ void test_a_listener_that_takes_part_answers_an_ecn_setup_syn_with_an_ecn_setup_
     TEST_ASSERT_EQUAL_HEX16((uint16_t)ECN_SETUP_SYN_ACK, IO(work_a)->reply.flags);
 }
 
-// "Otherwise, it MUST NOT send an ECN-setup SYN-ACK packet." A SYN with ECE alone is not the setup
+// RFC 3168: "Otherwise, it MUST NOT send an ECN-setup SYN-ACK packet." A SYN with ECE alone is not the setup
 // form, and a listener that does not take part never sets ECE.
 //
 // RFC 9768 sec 3.1.3 has a server with AccECN take each combination that it does not know as a SYN for AccECN. That

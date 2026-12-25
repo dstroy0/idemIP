@@ -371,7 +371,7 @@ typedef struct
  * @var Nd6Io::probe          router_select asks for one Neighbor Solicitation to
  *                            @ref Nd6Io::target, the RFC 4191 sec 3.5 probe of a preferable router
  *                            that it skipped as not reachable
- * @var Nd6Io::router_solicit a sweep asks for one Router Solicitation. sec 6.3.7: "A host sends Router
+ * @var Nd6Io::router_solicit a sweep asks for one Router Solicitation. RFC 4861 sec 6.3.7: "A host sends Router
  *                            Solicitations to the all-routers multicast address. The IP source address
  *                            is set to either one of the interface's unicast addresses or the
  *                            unspecified address. The Source Link-Layer Address option SHOULD be set to

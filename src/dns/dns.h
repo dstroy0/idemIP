@@ -209,7 +209,7 @@ EMBED_BEGIN_DECLS
 
 /** @brief The TYPE values this resolver asks for and reads (RFC 1035 sec 3.2.2, RFC 3596 sec 2.1). */
 EMBED_ENUM_BYTE(IdemIpDnsType,
-                IDEMIP_DNS_TYPE_A = 1,     ///< sec 3.2.2: "A 1 a host address"
+                IDEMIP_DNS_TYPE_A = 1,     ///< RFC 1035 sec 3.2.2: "A 1 a host address"
                 IDEMIP_DNS_TYPE_NS = 2,    ///< sec 3.2.2: an authoritative name server
                 IDEMIP_DNS_TYPE_CNAME = 5, ///< sec 3.2.2: the canonical name for an alias
                 IDEMIP_DNS_TYPE_PTR = 12,  ///< sec 3.2.2: a domain name pointer
@@ -540,7 +540,7 @@ typedef struct
  *                        leaves every question exactly as it was, which is what sec 9.1's "A
  *                        mismatch and the response MUST be considered invalid" requires of a forgery.
  *                        Over TCP, BUSY until the octets hold the whole message its length field
- *                        gives, which sec 4.2.2 says "allows the low-level processing to assemble".
+ *                        gives, which RFC 1035 sec 4.2.2 says "allows the low-level processing to assemble".
  *                        A response to a question with an OPT record is ERR when it holds two of
  *                        them, one whose owner is not the root, or a record past its end. A FORMERR
  *                        with no OPT record sends the question again without one.

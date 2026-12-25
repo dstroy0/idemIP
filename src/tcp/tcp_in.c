@@ -1422,7 +1422,7 @@ static embed_bool tcp_in_check_ack(TcpInIo *io)
     tcp_in_ecn_take(io);
     io->res.act |= IDEMIP_TCP_IN_ACT_ACK_VALID;
 
-    // "ESTABLISHED STATE: If SND.UNA < SEG.ACK =< SND.NXT, then set SND.UNA <- SEG.ACK. Any segments
+    // RFC 9293: "ESTABLISHED STATE: If SND.UNA < SEG.ACK =< SND.NXT, then set SND.UNA <- SEG.ACK. Any segments
     // on the retransmission queue that are thereby entirely acknowledged are removed ... If the ACK
     // is a duplicate (SEG.ACK =< SND.UNA), it can be ignored. If the ACK acks something not yet sent
     // (SEG.ACK > SND.NXT), then send an ACK, drop the segment, and return." The last of the three is
@@ -1459,7 +1459,7 @@ static embed_bool tcp_in_check_ack(TcpInIo *io)
         io->res.act |= IDEMIP_TCP_IN_ACT_ECE;
     }
 
-    // "If SND.UNA =< SEG.ACK =< SND.NXT, the send window should be updated. If (SND.WL1 < SEG.SEQ or
+    // RFC 9293: "If SND.UNA =< SEG.ACK =< SND.NXT, the send window should be updated. If (SND.WL1 < SEG.SEQ or
     // (SND.WL1 = SEG.SEQ and SND.WL2 =< SEG.ACK)), set SND.WND <- SEG.WND, set SND.WL1 <- SEG.SEQ,
     // and set SND.WL2 <- SEG.ACK." RFC 7323 sec 2.3 puts the two ends of a connection within 2^31 of
     // each other, so "less than" over the sequence space is a distance below that half.
@@ -1558,7 +1558,7 @@ static void tcp_in_check_urg(TcpInIo *io)
     uint32_t up = io->seg.seq + (uint32_t)io->seg.up;
     uint32_t cur = tcp_in_from(io->vars.rcv_up, io->vars.rcv_nxt);
     uint32_t at = tcp_in_from(up, io->vars.rcv_nxt);
-    // sec 3.8.5: "the urgent pointer cannot 'recede' in the sequence space". A pointer at or behind
+    // RFC 9293 sec 3.8.5: "the urgent pointer cannot 'recede' in the sequence space". A pointer at or behind
     // RCV.NXT is not "in advance of the data consumed", so it neither replaces RCV.UP nor signals.
     // RFC 7323 sec 2.3 puts the two ends within 2^31 of each other, so behind is a distance above
     // that half.
@@ -2139,8 +2139,8 @@ TcpAccecnVerdict idemip_tcp_accecn_syn(TcpPcbAccecn *state, uint8_t ace, uint8_t
     }
     if (state->mode != (uint8_t)IDEMIP_TCP_ACCECN_MODE_NONE)
     {
-        // A server in the AccECN mode "MUST NOT set ECT on any packet for the rest of the connection" after a SYN with
-        // (0,0,0). RFC 3168 sec 6.1.1 has the same for the Classic mode, as a SHOULD.
+        // RFC 9768: a server in the AccECN mode "MUST NOT set ECT on any packet for the rest of the connection" after a
+        // SYN with (0,0,0). RFC 3168 sec 6.1.1 has the same for the Classic mode, as a SHOULD.
         if (none)
         {
             state->bits |= (uint16_t)IDEMIP_TCP_ACCECN_NO_ECT;
@@ -2285,7 +2285,7 @@ embed_bool idemip_tcp_accecn_feedback(TcpPcbAccecn *state, const TcpAccecnAckArg
     {
         return EMBED_FALSE;
     }
-    // Appendix A.1: "if ((newlyAckedB > 0) || (newlyAckedT > 0))". Any other ACK can be one that a later ACK
+    // RFC 9768 Appendix A.1: "if ((newlyAckedB > 0) || (newlyAckedT > 0))". Any other ACK can be one that a later ACK
     // superseded. Explicit cast reads a distance between two timestamps as signed (RFC 7323 sec 5.2).
     const embed_bool newer = (embed_bool)(args->ts && (int32_t)(args->tsval - state->s_tsval) > 0);
     if (!args->handshake && !args->later && args->acked == 0u && !newer)

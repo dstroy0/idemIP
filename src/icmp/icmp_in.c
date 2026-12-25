@@ -461,7 +461,7 @@ static uint8_t icmp_in_suppressed(const IcmpInErrArgs *a)
     {
         return IDEMIP_ICMP_IN_SUPPRESS_LINK_BCAST;
     }
-    // "a non-initial fragment", which RFC 792 states as "ICMP messages are only sent about errors in
+    // RFC 1122: "a non-initial fragment", which RFC 792 states as "ICMP messages are only sent about errors in
     // handling fragment zero of fragemented datagrams. (Fragment zero has the fragment offeset equal
     // zero)".
     if (idemip_ip4_frag_units(a->datagram) != 0u)
@@ -478,7 +478,7 @@ static uint8_t icmp_in_suppressed(const IcmpInErrArgs *a)
 
 // --- RFC 1812 sec 4.3.2.8, the rate limit ----------------------------------
 
-// "A router which sends ICMP Source Quench messages MUST be able to limit the rate at which the
+// RFC 1812: "A router which sends ICMP Source Quench messages MUST be able to limit the rate at which the
 // messages can be generated. A router SHOULD also be able to limit the rate at which it sends other
 // sorts of ICMP error messages." It lists Count-based, Timer-based and Bandwidth-based mechanisms and
 // then leaves the rest open: "How the limits are applied (e.g., per router or per interface) is left

@@ -89,7 +89,7 @@ static embed_bool rdnss_addr_eq(const uint8_t *a, const uint8_t *b)
     return (idemip_bytes_eq(a, b, IDEMIP_IP6_ADDR_LEN));
 }
 
-// sec 5.3.1 checks "the validity of the RDNSS option ... with the 'Addresses of IPv6 Recursive DNS
+// RFC 8106 sec 5.3.1 checks "the validity of the RDNSS option ... with the 'Addresses of IPv6 Recursive DNS
 // Servers' field; that is, the addresses should be unicast addresses". RFC 4291 sec 2.7 gives
 // multicast FF00::/8 and sec 2.5.2 the unspecified address, and neither is a unicast address.
 static embed_bool rdnss_is_unicast(const uint8_t *addr)
@@ -103,7 +103,7 @@ static embed_bool rdnss_is_unicast(const uint8_t *addr)
 
 // --- the clock -------------------------------------------------------------
 
-// sec 6.1 states the expiry strictly: "When the current time becomes larger than Expiration-time, this
+// RFC 8106 sec 6.1 states the expiry strictly: "When the current time becomes larger than Expiration-time, this
 // entry is regarded as expired". At exactly Expiration-time the entry still stands, which is why this
 // is a greater-than and not the at-or-past comparison RFC 4862 sec 5.5.4's wording takes. Both sit on
 // the same 64-bit millisecond clock, so this is one comparison and nothing wraps under it.

@@ -180,7 +180,7 @@ static void ip4_frag_take(uint8_t *work)
     {
         if (idemip_ip4_df(dgram))
         {
-            // "If the Don't Fragment flag (DF) bit is set, then internet fragmentation of this
+            // RFC 791: "If the Don't Fragment flag (DF) bit is set, then internet fragmentation of this
             // datagram is NOT permitted, although it may be discarded." RFC 1191 sec 4 answers it.
             ctx->dgram = NULL;
             io->err = IDEMIP_IP4_FRAG_ERR_DF;

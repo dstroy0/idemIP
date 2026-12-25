@@ -153,7 +153,7 @@ static void slaac_place_iid(uint8_t *out, const uint8_t *iid, uint8_t iid_bits)
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out + (IDEMIP_IP6_ADDR_LEN - octets), .at = iid, .size = octets);
 }
 
-// sec 5.3: the left-most bits are the link-local prefix RFC 4291 sec 2.5.6 gives as FE80::/10, "the
+// The left-most bits are the link-local prefix that RFC 4291 sec 2.5.6 gives as FE80::/10. RFC 4862 sec 5.3: "the
 // bits in the address to the right of the link-local prefix are set to all zeroes", and the
 // right-most N bits are the interface identifier.
 static void slaac_form_link_local(uint8_t *out, const uint8_t *iid, uint8_t iid_bits)
@@ -174,7 +174,7 @@ static void slaac_form_global(uint8_t *out, const uint8_t *prefix, uint8_t prefi
     slaac_place_iid(out, iid, iid_bits);
 }
 
-// sec 5.3: "If the sum of the link-local prefix length and N is larger than 128, autoconfiguration
+// RFC 4862 sec 5.3: "If the sum of the link-local prefix length and N is larger than 128, autoconfiguration
 // fails and manual configuration is required." The identifier arrives as whole octets, so a length
 // that is not a multiple of eight cannot be laid into an address held as octets. RFC 2464 sec 4 fixes
 // N at 64 for Ethernet, and this stack's link layer is Ethernet II.
@@ -226,7 +226,7 @@ static embed_bool slaac_on_prefix(const SlaacEntry *e, const uint8_t *prefix, ui
     return (embed_bool)(e->used && e->prefix_len == prefix_len && slaac_prefix_eq(e->addr, prefix, prefix_len));
 }
 
-// sec 5.5.3 (d) and (e) match "the prefix of an address configured by stateless autoconfiguration
+// RFC 4862 sec 5.5.3 (d) and (e) match "the prefix of an address configured by stateless autoconfiguration
 // already in the list", which is the same prefix length and the same leading bits. That is the
 // stable address of the prefix. The temporary addresses on it follow it, and RFC 8981 sec 3.4 step 1
 // adjusts them separately.

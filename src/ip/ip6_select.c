@@ -438,7 +438,7 @@ static int ip6_select_cmp_source(uint8_t *work, uint8_t ia, uint8_t ib, const ui
         return (bs < ds) ? 1 : -1;
     }
 
-    // Rule 3: "If one of the two source addresses is 'preferred' and one of them is 'deprecated' (in
+    // RFC 6724 sec 5 rule 3: "If one of the two source addresses is 'preferred' and one of them is 'deprecated' (in
     // the RFC 4862 sense), then prefer the one that is 'preferred'."
     *rule = 3u;
     if (sa->deprecated != sb->deprecated)
@@ -485,7 +485,7 @@ static int ip6_select_cmp_source(uint8_t *work, uint8_t ia, uint8_t ib, const ui
         return a_out ? 1 : -1;
     }
 
-    // Rule 5.5: "If SA or SA's prefix is assigned by the selected next-hop that will be used to send
+    // RFC 6724 sec 5 rule 5.5: "If SA or SA's prefix is assigned by the selected next-hop that will be used to send
     // to D and SB or SB's prefix is assigned by a different next-hop, then prefer SA." RFC 10076 sec 3.2
     // makes this rule "a requirement for all nodes". The flag comes with the candidate, since the table of the
     // routers and their prefixes is in nd6 (RFC 8028 sec 3.1).

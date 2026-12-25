@@ -836,7 +836,7 @@ static uint8_t ra_slla_units(const RaMsgArgs *args)
     return (at < args->len) ? args->msg[at + IDEMIP_ICMP6_ND_OPT_OFF_LEN] : 0u;
 }
 
-// sec 6.2.6: the answer goes to the all-nodes group after "a random delay within the range 0 through
+// RFC 4861 sec 6.2.6: the answer goes to the all-nodes group after "a random delay within the range 0 through
 // MAX_RA_DELAY_TIME". Within MIN_DELAY_BETWEEN_RAS of the last message, the delay runs from the end of that time. A
 // message that is due before then is the answer.
 //

@@ -659,7 +659,7 @@ static void tcp_out_pmtu_raise_arm(TcpOutIo *io, embed_bool was)
     }
 }
 
-// TCP has detected the loss of the octet at SND.UNA. sec 7.5 sorts the outstanding probe by where the
+// TCP has detected the loss of the octet at SND.UNA. RFC 4821 sec 7.5 sorts the outstanding probe by where the
 // loss falls. A loss below the probe is "Inconclusive: The probe was lost in addition to other packets
 // in the leading or trailing windows." A loss at the probe is "Failure", or "Timeout failure" where a
 // retransmission timeout found it, @p timeout. A loss above the probe start leaves it to pmtu_acked.
@@ -671,7 +671,7 @@ static void tcp_out_pmtu_raise_arm(TcpOutIo *io, embed_bool was)
 // the same number of round trips as the current congestion window in packets." sec 7.6.3: "A time
 // interval that is five times the non-timeout failure case (Section 7.6.2) is RECOMMENDED."
 //
-// The loss takes the full congestion response of RFC 5681. sec 7.6.2 says it "SHOULD NOT be
+// The loss takes the full congestion response of RFC 5681. RFC 4821 sec 7.6.2 says it "SHOULD NOT be
 // interpreted as congestion signal" only "When only the probe is lost", and this end cannot know that
 // at the loss. So it takes the response that is safe for the path.
 static void tcp_out_pmtu_lost(TcpOutIo *io, embed_bool timeout)

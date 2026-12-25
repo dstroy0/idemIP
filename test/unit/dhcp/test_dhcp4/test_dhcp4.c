@@ -1701,7 +1701,7 @@ void test_an_ack_with_no_t1_or_t2_takes_the_section_445_defaults(void)
     TEST_ASSERT_EQUAL_HEX32(IP_OFFER, IDEMIP_DHCP4_IO(work_a)->offered_ip);
 }
 
-// RFC 2132 sec 9.11 and sec 9.12 let the server name T1 and T2, and sec 4.4.5 requires "T1 MUST be
+// RFC 2132 sec 9.11 and sec 9.12 let the server name T1 and T2, and RFC 2131 sec 4.4.5 requires "T1 MUST be
 // earlier than T2, which, in turn, MUST be earlier than the time at which the client's lease will
 // expire", so a pair that satisfies it is taken.
 void test_an_ordered_t1_and_t2_from_the_server_are_taken(void)
@@ -2275,7 +2275,7 @@ void test_a_router_option_that_is_not_a_multiple_of_four_is_discarded(void)
 }
 
 // RFC 3396 sec 4: "when it receives two options of the same type, it should concatenate them." Two
-// whole subnet masks join into 8 octets, which sec 3.3's "length is 4 octets" does not allow. A mask
+// whole subnet masks join into 8 octets, which RFC 2132 sec 3.3's "length is 4 octets" does not allow. A mask
 // split into two parts joins into one whole mask.
 void test_a_repeated_option_is_joined_into_one(void)
 {
@@ -2886,7 +2886,7 @@ void test_a_wait_under_min_v6only_wait_is_raised_to_it(void)
     }
 }
 
-// sec 3.1: "The client MUST ignore the IPv6-Only Preferred option if the length field value is not
+// RFC 8925 sec 3.1: "The client MUST ignore the IPv6-Only Preferred option if the length field value is not
 // 4." RFC 3396 sec 4 joins two instances into one option of 8 octets, so that is ignored too. The
 // offer without a valid option goes on to a DHCPREQUEST.
 void test_option_108_of_a_length_other_than_4_is_ignored(void)

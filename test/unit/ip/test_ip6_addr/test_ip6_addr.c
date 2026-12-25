@@ -233,7 +233,7 @@ void test_sec2_4_global_unicast_is_everything_else(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_SCOPE_GLOBAL, IDEMIP_IP6_ADDR_IO(work_a)->scope);
 }
 
-// sec 2.5.7 "Site-Local addresses have the following format: 1111111011", the prefix new
+// RFC 4291 sec 2.5.7: "Site-Local addresses have the following format: 1111111011", the prefix new
 // implementations "must treat ... as Global Unicast" and RFC 6724 sec 3.1 still gives site-local
 // scope.
 void test_sec2_5_7_site_local_is_fec0_slash_10(void)

@@ -964,7 +964,7 @@ void test_an_r2_of_infinity_never_closes_the_connection(void)
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0xFFu, IO(work_a)->ctl.nrtx, "the count saturates rather than wrapping");
 }
 
-// "The maximum value discussed in (2.5) above may be used to provide an upper bound to this doubling
+// RFC 6298: "The maximum value discussed in (2.5) above may be used to provide an upper bound to this doubling
 // operation."
 // RFC 9293 MUST-19 has the exponential backoff.
 void test_the_doubling_is_bounded_by_the_maximum_rto(void)
@@ -2244,7 +2244,7 @@ void test_with_sack_three_ranges_above_snd_una_start_loss_recovery_on_the_first_
     TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->res.fast_rtx, "three ranges above SND.UNA did not start loss recovery");
     TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->ctl.dupacks);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(9999u, IO(work_a)->ctl.recover, "(4.1) RecoveryPoint = HighData");
-    // RFC 9438 sec 4.6 takes the place of (4.2) "ssthresh = cwnd = (FlightSize / 2)" with
+    // RFC 9438 sec 4.6 takes the place of RFC 6675 sec 5 (4.2) "ssthresh = cwnd = (FlightSize / 2)" with
     // IDEMIP_ENABLE_TCP_CUBIC.
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(CC_CUT(8000u), IO(work_a)->ctl.ssthresh, "(4.2) ssthresh");
     // RFC 9937 sets cwnd to the pipe of 6000 and one forced SMSS in place of (4.2) "cwnd = ssthresh".
@@ -2325,7 +2325,7 @@ void test_with_sack_a_new_loss_recovery_waits_until_highack_reaches_recoverypoin
 #endif
 }
 
-// sec 5: "If the incoming ACK is a cumulative acknowledgment, the TCP MUST reset DupAcks to zero." (A):
+// RFC 6675 sec 5: "If the incoming ACK is a cumulative acknowledgment, the TCP MUST reset DupAcks to zero." (A):
 // "An incoming cumulative ACK for a sequence number greater than RecoveryPoint signals the end of loss
 // recovery". Without RFC 9937 the window keeps the value of step (4.2) through the whole phase. RFC
 // 9937 sec 6.4 sets it to ssthresh at the end.
@@ -2585,7 +2585,7 @@ void test_prr_paces_loss_recovery_by_the_octets_that_each_ack_delivers(void)
 #if IDEMIP_ENABLE_TCP_CUBIC
 // The ssthresh of 5600 that RFC 9438 sec 4.6 gives: a recovery that starts with inflight above it. The
 // ACK before the loss fills the record, and this ACK SACKs 1500 octets above SND.UNA. inflight is 6000,
-// so "out = DIV_ROUND_UP(prr_delivered * ssthresh, RecoverFS)" gives 1050.
+// so RFC 9937 gives "out = DIV_ROUND_UP(prr_delivered * ssthresh, RecoverFS)", which is 1050.
 void test_prr_paces_a_cubic_recovery_by_the_octets_that_each_ack_delivers(void)
 {
 #if IDEMIP_ENABLE_TCP_RACK
@@ -2778,7 +2778,7 @@ void test_a_retransmission_timeout_expunges_the_scoreboard(void)
     TEST_ASSERT_EQUAL_UINT16((uint16_t)(IDEMIP_TCP_CTL_SACK_OK | IDEMIP_TCP_CTL_RECOVER_SET), IO(work_a)->ctl.flags);
 }
 
-// sec 5 step (3) governs Limited Transmit on a connection with SACK "by pipe and cwnd", so send does not
+// RFC 6675 sec 5 step (3) governs Limited Transmit on a connection with SACK "by pipe and cwnd", so send does not
 // add the RFC 3042 allowance there.
 void test_send_leaves_limited_transmit_to_sack_next_on_a_connection_with_sack(void)
 {
@@ -3358,7 +3358,7 @@ void test_an_ecn_echo_still_cuts_past_half_of_the_sequence_space(void)
     TEST_ASSERT_TRUE_MESSAGE(IO(work_a)->ctl.cwnd < 10000u, "an old mark held the cut back");
 }
 
-// Equation (4) keeps ssthresh at two segments or more, and "The sending TCP SHOULD NOT increase the
+// Equation (4) keeps ssthresh at two segments or more. RFC 3168: "The sending TCP SHOULD NOT increase the
 // congestion window in response to the receipt of an ECN-Echo ACK packet." RFC 9438 sec 4.6 takes
 // cwnd down to the cut, and no lower than SMSS, with IDEMIP_ENABLE_TCP_CUBIC.
 void test_an_ecn_echo_never_raises_cwnd_and_keeps_ssthresh_at_two_segments(void)
@@ -3399,7 +3399,7 @@ void test_an_ecn_echo_inside_a_window_that_a_loss_cut_changes_nothing(void)
     TEST_ASSERT_EQUAL_UINT32(CC_CUT(8000u), IO(work_a)->ctl.cwnd);
 }
 
-// "the sending TCP MUST reset the retransmit timer on receiving the ECN-Echo packet when the congestion
+// RFC 3168: "the sending TCP MUST reset the retransmit timer on receiving the ECN-Echo packet when the congestion
 // window is one." A connection with no RTO yet takes the initial one of RFC 6298 sec 2.1.
 void test_an_ecn_echo_at_a_window_of_one_segment_resets_the_retransmission_timer(void)
 {
@@ -3901,7 +3901,7 @@ void test_a_recovery_retransmits_what_rack_marked_lost_as_cwnd_allows(void)
     TEST_ASSERT_EQUAL_UINT32(3999u, IO(work_a)->ctl.recover);
 }
 
-// sec 9.3, without PRR: "when RACK-TLP detects a lost retransmission, the congestion control MUST
+// RFC 8985 sec 9.3, without PRR: "when RACK-TLP detects a lost retransmission, the congestion control MUST
 // trigger an additional congestion response". The retransmission of the second
 // segment at 1250 arrives, and the one of the first, sent before it at 1240, is lost. RFC 9937 paces
 // the window of a fast recovery in its place.
@@ -5015,7 +5015,7 @@ static void hystart_css(uint8_t *w)
     hystart_round(w, 8u, 124u);
 }
 
-// sec 4.2: "cwnd = cwnd + (min(N, L * SMSS) / CSS_GROWTH_DIVISOR)" in CSS, and "CSS lasts at most
+// RFC 9406 sec 4.2: "cwnd = cwnd + (min(N, L * SMSS) / CSS_GROWTH_DIVISOR)" in CSS, and "CSS lasts at most
 // CSS_ROUNDS rounds. If the transition into CSS happens in the middle of a round, that partial round
 // counts towards the limit." The ACK that ends the last round sets ssthresh to cwnd and ends HyStart++.
 // RFC 5681 slow start then governs any later slow start.
@@ -5053,7 +5053,7 @@ void test_hystart_resumes_slow_start_when_the_rtt_falls_in_css(void)
     TEST_ASSERT_EQUAL_UINT32(entered + (16u * 25u) + 100u, IO(work_a)->ctl.cwnd);
 }
 
-// sec 4.2: "If loss or Explicit Congestion Notification (ECN) marking is observed at any time during
+// RFC 9406 sec 4.2: "If loss or Explicit Congestion Notification (ECN) marking is observed at any time during
 // standard slow start or CSS, enter congestion avoidance". The third duplicate ACK ends HyStart++, and
 // the next slow start is the one of RFC 5681: one SMSS for an ACK of 2000 octets.
 void test_hystart_ends_at_a_congestion_event(void)

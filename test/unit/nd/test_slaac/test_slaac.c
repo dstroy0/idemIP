@@ -315,7 +315,7 @@ void test_the_link_local_address_has_infinite_lifetimes(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
 }
 
-// sec 5.3 step 1: "The left-most 'prefix length' bits of the address are those of the link-local
+// RFC 4862 sec 5.3 step 1: "The left-most 'prefix length' bits of the address are those of the link-local
 // prefix", which RFC 4291 sec 2.5.6 gives as 1111111010, and step 2 zeroes what lies between.
 void test_the_link_local_address_carries_the_prefix_and_zeroes_between(void)
 {
@@ -540,7 +540,7 @@ void test_the_same_prefix_updates_rather_than_adding(void)
     TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->addresses);
 }
 
-// sec 5.5.3 (d) initializes the lifetimes "from the Prefix Information option", and RFC 4861 sec
+// RFC 4862 sec 5.5.3 (d) initializes the lifetimes "from the Prefix Information option", and RFC 4861 sec
 // 4.6.2 reserves only all-ones for infinity, so every other 32-bit value is a finite lifetime a
 // router may advertise. The sec 6.2.1 defaults are 2592000 s valid and 604800 s preferred, both past
 // what a 32-bit millisecond deadline could hold, and both must be kept whole.

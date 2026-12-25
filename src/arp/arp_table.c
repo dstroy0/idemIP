@@ -674,7 +674,7 @@ void idemip_arp_input(uint8_t *work)
     {
         return;
     }
-    // "?Am I the target protocol address?" RFC 1122 sec 3.2.1.3 (a) makes {0,0} no host's address,
+    // RFC 826: "?Am I the target protocol address?" RFC 1122 sec 3.2.1.3 (a) makes {0,0} no host's address,
     // so an end without one is the target of nothing.
     uint32_t local_pa = io->input_args.local_pa;
     embed_bool target = (embed_bool)(local_pa != 0u && idemip_arp_is_target(packet, local_pa));

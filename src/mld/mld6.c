@@ -983,7 +983,7 @@ static size_t mld6_rec_len(uint8_t sources)
     return (size_t)IDEMIP_ICMP6_MLD2_REC_HDR + ((size_t)sources * IDEMIP_IP6_ADDR_LEN);
 }
 
-// sec 6.3 item 1 over one entry: "The Current State Record carries the multicast address and its
+// RFC 9777 sec 6.3 item 1 over one entry: "The Current State Record carries the multicast address and its
 // associated filter mode (MODE_IS_INCLUDE or MODE_IS_EXCLUDE) and Source list." RFC 5790 sec 4.4
 // lets a lightweight host send these types, since "the router process is, respectively, the same".
 static size_t mld6_current_put(uint8_t *p, const Mld6GroupFields *g)
@@ -1026,7 +1026,7 @@ static void mld6_write_general(uint8_t *work, size_t *at, uint16_t *nrec)
 
 // sec 6.3 items 2 and 3 over the entry that fired. With no recorded source it is the Current State
 // Record. With them it is "IS_IN (A*B)" in INCLUDE mode and "IS_IN (B-A)" in EXCLUDE mode, where RFC
-// 5790 keeps A empty. "After the required Report messages have been generated, the source lists
+// 5790 keeps A empty. RFC 9777: "After the required Report messages have been generated, the source lists
 // associated with any reported multicast addresses are cleared."
 static size_t mld6_group_put(uint8_t *p, Mld6GroupFields *g)
 {
@@ -1056,7 +1056,7 @@ static size_t mld6_group_len(const Mld6GroupFields *g)
     return mld6_rec_len(mld6_pick_count(g, g->qsrc, g->qsrc_count, pick));
 }
 
-// sec 6.3 item 4 over the entry that fired. A Filter Mode Change Record is "TO_IN" with "All in the
+// RFC 9777 sec 6.3 item 4 over the entry that fired. A Filter Mode Change Record is "TO_IN" with "All in the
 // current per-interface state that must be forwarded" in INCLUDE mode, and "TO_EX" with "All in the
 // current per-interface state that must be blocked" in EXCLUDE mode, which RFC 5790 keeps empty.
 // Otherwise "an ALLOW and a BLOCK record is included", and "If the computed source list for either an
