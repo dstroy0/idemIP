@@ -42,6 +42,8 @@ def read_bytes(*parts):
 class Runner(unittest.TestCase):
     def generated(self, run):
         """The files of a suite after a generator that is @p run. Its runner had the text "old"."""
+        # The generator takes paths below the root, and a new checkout has no build directory yet.
+        os.makedirs(os.path.join(ROOT, "build"), exist_ok=True)
         with tempfile.TemporaryDirectory(dir=os.path.join(ROOT, "build")) as suite:
             write(suite, "test_a.c", "void test_one(void)\n{\n}\n")
             write(suite, "unity_runner.c", "old")
