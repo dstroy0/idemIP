@@ -16,6 +16,7 @@ A clause is one rule, and its name does not depend on the code.
 | `RFC9293-3.7.4-SHOULD-1` | The first SHOULD or RECOMMENDED of section 3.7.4 |
 | `FIPS180-4-5.3.3-SHALL-1` | The first "shall" of section 5.3.3 of FIPS 180-4 |
 | `FIPS180-4-6.2.2-STEP-3` | Step 3 of the algorithm in section 6.2.2 |
+| `FIPS203-7.1-ALG-19-STEP-1` | Line 1 of Algorithm 19, in section 7.1 of FIPS 203 |
 | `FIPS197-5.1.2-DEF-1` | A section that states an operation with no step and no "shall" |
 
 A sentence with two keywords has two clauses. An RFC with no keyword in capitals states its rules with "must" and "shall",
@@ -33,7 +34,8 @@ static const uint32_t sha256_h0[IDEMIP_SHA256_WORDS] = {
 
 1. **Clause to code.** A comment links the function, macro or data object that it stands on or in. It quotes the words of
    the rule with the keyword in them, or gives the label of the RFC, such as MUST-16, or gives the number of a step, as in
-   "FIPS 180-4 sec 6.2.2 steps 1 to 4". The name of a document alone, or of a section alone, links no rule and no step.
+   "FIPS 180-4 sec 6.2.2 steps 1 to 4" and "FIPS 203 sec 7.1 Algorithm 19 steps 1 to 3". The name of a document alone, of a
+   section alone, or of an algorithm alone, links no rule and no step.
 2. **Clause to evidence.** The same comment on a Unity case, on an operation of `test/acvp`, or on a theorem of `theory/`.
 3. **Coverage.** `tracecover.py` runs each linked case alone. The case must enter a linked function, and the suites
    together must take each branch of each linked function.

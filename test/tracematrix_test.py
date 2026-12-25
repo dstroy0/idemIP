@@ -469,6 +469,53 @@ class Nist(unittest.TestCase):
         matrix = self.matrix("// FIPS 999-1 sec 2.2 step 9")
         self.assertIn("FIPS999-1 has no sec 2.2 step 9", "\n".join(matrix.problems()))
 
+    # FIPS 203, FIPS 204 and FIPS 205 give their algorithms in this form, with an empty line that has a number.
+    ALGORITHMS = STANDARD.replace(
+        "2.3 Initial Value\nThe initial",
+        "Algorithm 7 begins with the seed, and\nAlgorithm 7 Expand(x)\nInput: a seed x.\n1: y = x\n2:\n3: for i from 0 to 7 do\n"
+        "4: y = y + i,\nas a word\n5: return y\nThe value y is secret.\nAlgorithm 8 Shrink(y)\n1: return y\n"
+        "2.3 Initial Value\nThe initial",
+    )
+
+    def test_an_algorithm_has_its_own_steps(self):
+        found = {c.ident: c.text for c in tm.clauses("FIPS999-1", self.ALGORITHMS)}
+        steps = {ident[len("FIPS999-1-2.2-") :]: text for ident, text in found.items() if "-ALG-" in ident}
+        self.assertEqual(
+            steps,
+            {
+                "ALG-7-STEP-1": "y = x",
+                "ALG-7-STEP-2": "",
+                "ALG-7-STEP-3": "for i from 0 to 7 do",
+                "ALG-7-STEP-4": "y = y + i, as a word",
+                "ALG-7-STEP-5": "return y",
+                "ALG-8-STEP-1": "return y",
+            },
+        )
+        self.assertIn("FIPS999-1-2.2-STEP-3", found)
+
+    def algorithm(self, comment):
+        source = "%s\nint f(void)\n{\n    return 1;\n}\n" % comment
+        test = "%s\nvoid test_f(void)\n{\n    TEST(f());\n}\n" % comment
+        tree = [("src/unit.c", source), ("test/unit/test_unit/test_unit.c", test)]
+        matrix = tm.Matrix({"FIPS999-1": self.ALGORITHMS}, tree, tm.Register())
+        return matrix, [i for i, row in matrix.rows.items() if row.code and row.evidence]
+
+    def test_a_citation_names_the_algorithm(self):
+        self.assertEqual(self.algorithm("// FIPS 999-1 sec 2.2 step 1")[1], ["FIPS999-1-2.2-STEP-1"])
+        self.assertEqual(self.algorithm("// FIPS 999-1 sec 2.2 Algorithm 8 step 1")[1], ["FIPS999-1-2.2-ALG-8-STEP-1"])
+        self.assertEqual(len(self.algorithm("// FIPS 999-1 sec 2.2 Algorithm 7 steps 1 to 3 and 5")[1]), 4)
+        self.assertEqual(self.algorithm("// FIPS 999-1 sec 2.2 Algorithm 7, the expansion")[1], [])
+        both = "// FIPS 999-1 sec 2.2 Algorithm 7 step 1, sec 2.2 Algorithm 8 step 1 and sec 2.2 step 2"
+        self.assertEqual(
+            sorted(self.algorithm(both)[1]), ["FIPS999-1-2.2-ALG-7-STEP-1", "FIPS999-1-2.2-ALG-8-STEP-1", "FIPS999-1-2.2-STEP-2"]
+        )
+
+    def test_an_algorithm_that_is_not_there_is_a_problem(self):
+        for words in ("sec 2.2 Algorithm 8 step 2", "sec 2.2 Algorithm 9 step 1", "sec 2.2 Algorithm 9", "sec 2.1 Algorithm 7"):
+            problems = "\n".join(self.algorithm("// FIPS 999-1 %s" % words)[0].problems())
+            self.assertIn("FIPS999-1 has no %s" % words, problems)
+        self.assertNotIn("has no sec", "\n".join(self.algorithm("// FIPS 999-1 sec 2.2 Algorithm 7")[0].problems()))
+
     def test_a_section_out_of_scope(self):
         matrix = self.matrix("// nothing")
         matrix.register.reasons["section"]["FIPS999-1-2.2"] = "the library has no such method"

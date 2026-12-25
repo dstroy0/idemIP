@@ -7,8 +7,9 @@ the second MUST of section 3.1 of RFC 9293. A document that has no keyword in ca
 "shall", and those are its keywords.
 
 A NIST document writes "shall", "must" and "should", and states an algorithm with no keyword. So its clauses are each
-keyword, each numbered step such as FIPS180-4-6.2.2-STEP-3, and each section with no step and no rule, such as
-FIPS197-5.1.1-DEF-1. tracematrix.py uses this.
+keyword, each numbered step such as FIPS180-4-6.2.2-STEP-3, each step of an algorithm that has a number of its own, such
+as FIPS203-7.1-ALG-19-STEP-1, and each section with no step and no rule, such as FIPS197-5.1.1-DEF-1. tracematrix.py uses
+this.
 """
 import collections
 import hashlib
@@ -21,6 +22,9 @@ CAPITAL = re.compile(r"\b(?:MUST|SHALL|REQUIRED|SHOULD|RECOMMENDED|MAY|OPTIONAL)
 SMALL = re.compile(r"\b(must|shall)\b")
 NIST = re.compile(r"\b(must|shall|should)\b")
 STEP = re.compile(r"^ *(?:Step )?(\d+)\. +(?=\S)", re.M)
+# FIPS 203, FIPS 204 and FIPS 205 give a number to each algorithm and to each line of it.
+ALGORITHM = re.compile(r"^Algorithm (\d+)\b", re.M)
+LINE = re.compile(r"^ *(\d+):[ \t]*", re.M)
 # How much of a section stands for it in the matrix. The digest is of the complete section.
 SHOWN = 240
 # The text form of RFC 9293 can break a line behind the hyphen of a label.
@@ -180,6 +184,29 @@ def steps(body):
     return out
 
 
+def algorithms(body):
+    """(number of the algorithm, name, words) of each line of each algorithm. An empty line keeps its number.
+
+    The name of an algorithm can also start a line of a sentence, so the algorithm is the last one that the text names
+    before the line 1."""
+    heads = list(ALGORITHM.finditer(body))
+    kept, wanted, algorithm = [], 0, None
+    for m in LINE.finditer(body):
+        value = int(m.group(1))
+        above = [head.group(1) for head in heads if head.start() < m.start()]
+        if value == 1 and above:
+            wanted, algorithm = 1, above[-1]
+        if value == wanted:
+            kept.append((m, algorithm))
+            wanted += 1
+    out = []
+    for order, (m, algorithm) in enumerate(kept):
+        more = order + 1 < len(kept) and kept[order + 1][1] == algorithm
+        last = kept[order + 1][0].start() if more else (body + "\n").index("\n", m.end())
+        out.append((algorithm, m.group(1), rfc.flatten(body[m.end() : last])))
+    return out
+
+
 def parts_of_nist(number, text):
     """The steps, and the sections that have no step and no rule, as (section, level, order, words)."""
     found = sections(text)
@@ -188,10 +215,13 @@ def parts_of_nist(number, text):
         if section == "0":
             continue
         listed = steps(body)
+        lines = algorithms(body)
+        for algorithm, name, words in lines:
+            yield section, "ALG-%s-STEP" % algorithm, name, words
         if len(listed) > 1:
             for name, words in listed:
                 yield section, "STEP", name, words
-        elif not any(other.startswith(section + ".") for other in names):
+        elif not lines and not any(other.startswith(section + ".") for other in names):
             words = rfc.flatten(body)
             if words and not re.search(r"\b(?:shall|must)\b", words):
                 yield section, "DEF", "1", words
@@ -252,7 +282,11 @@ def keyword_clauses(number, text):
 
 
 def quotes(clause, piece):
-    """Whether @p piece, in the form of rfc.squeeze, quotes the clause: it has the keyword of the clause in it."""
+    """Whether @p piece, in the form of rfc.squeeze, quotes the clause: it has the keyword of the clause in it.
+
+    A line of an algorithm can be as short as "end if", so only its number names it."""
+    if clause.level.startswith("ALG-"):
+        return False
     if clause.key in piece:
         return True
     at = clause.key.find(piece)

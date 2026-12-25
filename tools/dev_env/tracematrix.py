@@ -11,7 +11,7 @@ COVERAGE. A linked case, when it runs alone, enters a linked function, and the s
 
 No person writes a link a second time. A comment links its item to a clause when it names the document and quotes words
 of the sentence with the keyword in them, or gives the label of the clause, such as MUST-21. A step needs its number, as in
-"FIPS 180-4 sec 6.2.2 steps 1 to 4". tools/dev_env/rfc.py --audit proves that each quotation is in the document.
+"FIPS 180-4 sec 6.2.2 steps 1 to 4", and "FIPS 203 sec 7.1 Algorithm 19 steps 1 to 3". tools/dev_env/rfc.py --audit proves that each quotation is in the document.
 
 The gate fails in these conditions:
   - A clause in scope has no code or no evidence, and tracematrix.txt does not list it as open.
@@ -54,7 +54,7 @@ REGISTER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tracematrix
 PIECE_MIN = 20
 
 SECTION = r"sec(?:tion)?\.? (?:\d+|[A-Z])(?:\.\d+)*\b"
-STEPS = r"(?: steps? \d+[a-z]?\b(?:(?:, | and | to )\d+[a-z]?\b)*)?"
+STEPS = r"(?: Algorithm \d+)?(?: steps? \d+[a-z]?\b(?:(?:, | and | to )\d+[a-z]?\b)*)?"
 CITED = re.compile(r"\b" + rfc.DOCUMENT + r"(?:'s)?,? (" + SECTION + STEPS + r"(?:(?:,| and| or)+ " + SECTION + STEPS + r")*)")
 ONE_SECTION = re.compile(r"sec(?:tion)?\.? ((?:\d+|[A-Z])(?:\.\d+)*)\b(" + STEPS + ")")
 STEP_RANGE = re.compile(r"(\d+)([a-z]?)(?: to (\d+))?")
@@ -145,14 +145,23 @@ def register_text(register):
 
 
 def cited_places(flat):
-    """(place in the text, document, section, step) for each citation, with one entry for each step."""
+    """(place in the text, document, section, step) for each citation, with one entry for each step.
+
+    The step is "STEP-3", or "ALG-19-STEP-3" for a line of an algorithm. It is "ALG-19" where the comment names no line, and
+    "" where it names neither."""
     for m in CITED.finditer(flat):
         number = rfc.document(m.groups()[:3])
         for one in ONE_SECTION.finditer(m.group(4)):
             section = tracedoc.plain(one.group(1))
-            named = []
-            for first, letter, last in STEP_RANGE.findall(one.group(2)):
-                named += ["%d%s" % (n, letter) for n in range(int(first), int(last or first) + 1)]
+            algorithm = re.match(r" Algorithm (\d+)", one.group(2))
+            within = "ALG-%s" % algorithm.group(1) if algorithm else ""
+            named = [within] if within else []
+            ranges = STEP_RANGE.findall(one.group(2)[algorithm.end() if algorithm else 0 :])
+            if ranges:
+                named = []
+            for first, letter, last in ranges:
+                lead = within + "-STEP-" if within else "STEP-"
+                named += ["%s%d%s" % (lead, n, letter) for n in range(int(first), int(last or first) + 1)]
             for step in named or [""]:
                 yield m.start(), number, section, step
 
@@ -338,7 +347,7 @@ class Matrix:
                         reached += of_label[(number, label)]
                         break
             for number, section, step in link.places:
-                row = self.rows.get("%s-%s-%s" % (number, section, "STEP-" + step if step else "DEF-1"))
+                row = self.rows.get("%s-%s-%s" % (number, section, step or "DEF-1"))
                 if row:
                     reached.append(row.clause)
             for c in reached:
@@ -439,6 +448,10 @@ class Matrix:
         out += ["%s has no clause or is not there, and its [review] entry must go" % item for item in register.review if item not in now]
         return out
 
+    def has_step(self, ident):
+        """Whether the document has the step, or the algorithm where @p ident names no line of it."""
+        return ident in self.rows or ident + "-STEP-1" in self.rows
+
     def section_problems(self):
         out = []
         names = self.names
@@ -451,8 +464,9 @@ class Matrix:
                 names[number] = section_names(self.texts[number])
             if name not in names[number]:
                 out.append("%s: %s has no sec %s" % (place, tracedoc.prefix(number), name))
-            elif step and not number.isdigit() and "%s-%s-STEP-%s" % (number, name, step) not in self.rows:
-                out.append("%s: %s has no sec %s step %s" % (place, number, name, step))
+            elif step and not number.isdigit() and not self.has_step("%s-%s-%s" % (number, name, step)):
+                words = step.replace("ALG-", "Algorithm ").replace("-STEP-", " step ").replace("STEP-", "step ")
+                out.append("%s: %s has no sec %s %s" % (place, number, name, words))
         return out
 
     def unreached(self, seen):
