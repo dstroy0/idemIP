@@ -88,13 +88,13 @@ int main(void)
   run_test(test_sha512_256, "test_sha512_256", 229);
   run_test(test_each_cut_of_a_message_gives_one_digest, "test_each_cut_of_a_message_gives_one_digest", 238);
   run_test(test_finish_leaves_the_hash_open, "test_finish_leaves_the_hash_open", 252);
-  run_test(test_wipe_clears_the_working_set, "test_wipe_clears_the_working_set", 262);
-  run_test(test_hmac_sha512_gives_the_macs_of_rfc_4231, "test_hmac_sha512_gives_the_macs_of_rfc_4231", 276);
-  run_test(test_hmac_sha512_hashes_a_key_above_one_block, "test_hmac_sha512_hashes_a_key_above_one_block", 291);
-  run_test(test_hmac_sha512_takes_its_text_in_parts, "test_hmac_sha512_takes_its_text_in_parts", 326);
-  run_test(test_hmac_sha384_gives_the_macs_of_rfc_4231, "test_hmac_sha384_gives_the_macs_of_rfc_4231", 341);
-  run_test(test_hmac_sha384_hashes_a_key_above_one_block, "test_hmac_sha384_hashes_a_key_above_one_block", 356);
-  run_test(test_hmac_sha384_takes_its_text_in_parts, "test_hmac_sha384_takes_its_text_in_parts", 391);
+  run_test(test_wipe_clears_the_working_set, "test_wipe_clears_the_working_set", 264);
+  run_test(test_hmac_sha512_gives_the_macs_of_rfc_4231, "test_hmac_sha512_gives_the_macs_of_rfc_4231", 280);
+  run_test(test_hmac_sha512_hashes_a_key_above_one_block, "test_hmac_sha512_hashes_a_key_above_one_block", 295);
+  run_test(test_hmac_sha512_takes_its_text_in_parts, "test_hmac_sha512_takes_its_text_in_parts", 330);
+  run_test(test_hmac_sha384_gives_the_macs_of_rfc_4231, "test_hmac_sha384_gives_the_macs_of_rfc_4231", 347);
+  run_test(test_hmac_sha384_hashes_a_key_above_one_block, "test_hmac_sha384_hashes_a_key_above_one_block", 362);
+  run_test(test_hmac_sha384_takes_its_text_in_parts, "test_hmac_sha384_takes_its_text_in_parts", 397);
 
   return UNITY_END();
 }

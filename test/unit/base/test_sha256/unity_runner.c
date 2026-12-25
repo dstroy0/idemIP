@@ -95,10 +95,10 @@ int main(void)
   run_test(test_the_stream_gives_the_sha224_digests_of_rfc_6234, "test_the_stream_gives_the_sha224_digests_of_rfc_6234", 198);
   run_test(test_each_cut_of_a_message_gives_one_digest, "test_each_cut_of_a_message_gives_one_digest", 224);
   run_test(test_finish_leaves_the_stream_open, "test_finish_leaves_the_stream_open", 249);
-  run_test(test_the_stream_wipe_clears_all_of_it, "test_the_stream_wipe_clears_all_of_it", 259);
-  run_test(test_hmac_sha256_gives_the_macs_of_rfc_4231, "test_hmac_sha256_gives_the_macs_of_rfc_4231", 273);
-  run_test(test_hmac_sha256_hashes_a_key_above_one_block, "test_hmac_sha256_hashes_a_key_above_one_block", 288);
-  run_test(test_hmac_sha256_takes_its_text_in_parts, "test_hmac_sha256_takes_its_text_in_parts", 323);
+  run_test(test_the_stream_wipe_clears_all_of_it, "test_the_stream_wipe_clears_all_of_it", 261);
+  run_test(test_hmac_sha256_gives_the_macs_of_rfc_4231, "test_hmac_sha256_gives_the_macs_of_rfc_4231", 277);
+  run_test(test_hmac_sha256_hashes_a_key_above_one_block, "test_hmac_sha256_hashes_a_key_above_one_block", 292);
+  run_test(test_hmac_sha256_takes_its_text_in_parts, "test_hmac_sha256_takes_its_text_in_parts", 327);
 
   return UNITY_END();
 }
