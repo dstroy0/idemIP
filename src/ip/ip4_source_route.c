@@ -161,6 +161,7 @@ IdemIpIp4RouteKind idemip_ip4_source_route_read(const Ip4RouteReadArgs *args)
     return IDEMIP_IP4_ROUTE_COMPLETE;
 }
 
+// RFC 1122 sec 3.2.1.8: "An IP header containing more than one Source Route option MUST NOT be sent"
 size_t idemip_ip4_source_route_write(const Ip4RouteWriteArgs *args)
 {
     uint8_t *const hdr = args->hdr;

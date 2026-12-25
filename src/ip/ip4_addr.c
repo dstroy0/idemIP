@@ -14,8 +14,8 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
-#include "src/ip/ip4_addr.h"
 #include "src/ethernet/ethernet_defines.h"
+#include "src/ip/ip4_addr.h"
 
 EMBED_BEGIN_DECLS
 
@@ -94,6 +94,7 @@ void idemip_ip4_addr_match(uint8_t *work)
     io->prefix_len = 0u;
     io->on_subnet = EMBED_FALSE;
     io->is_broadcast = EMBED_FALSE;
+    io->is_network = EMBED_FALSE;
     io->contiguous = EMBED_FALSE;
     if (!IP4_ADDR_CTX(work)->ready)
     {
@@ -103,7 +104,9 @@ void idemip_ip4_addr_match(uint8_t *work)
     uint32_t mask = io->match_args.mask;
     io->network = io->match_args.net & mask;
     // RFC 3021 sec 2.2.1: on a 31-bit prefix a directed broadcast "is not possible", sec 2.1 making
-    // both of the link's addresses host addresses. A 32-bit prefix names one host and no subnet.
+    // both of the link's addresses host addresses. A 32-bit prefix names one host and no subnet. RFC 3021 sec 2.2: "The
+    // limited broadcast MUST be used for all broadcast traffic on a point-to-point link with a 31-bit subnet mask
+    // assigned to it."
     embed_bool has_bcast = (mask != 0xFFFFFFFFu && mask != 0xFFFFFFFEu) ? EMBED_TRUE : EMBED_FALSE;
     io->broadcast = has_bcast ? (io->network | (~mask)) : 0u;
     io->host = addr & (~mask);
@@ -113,6 +116,9 @@ void idemip_ip4_addr_match(uint8_t *work)
     io->is_broadcast = (addr == IDEMIP_IP4_BROADCAST || (has_bcast && io->on_subnet && addr == io->broadcast))
                            ? EMBED_TRUE
                            : EMBED_FALSE;
+    // RFC 1812 sec 5.3.5: "{ <Network-prefix>, 0 } is an obsolete form of a network-prefix-directed broadcast address",
+    // so no host has it where the subnet has a broadcast address.
+    io->is_network = (embed_bool)(has_bcast && io->on_subnet && io->host == 0u);
     io->status = IDEMIP_OK;
 }
 

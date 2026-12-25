@@ -260,6 +260,8 @@ embed_bool idemip_arp_is_target(const uint8_t *h, uint32_t pa)
     return EMBED_CALL(arp_is_target, ArpCtx, .h = h, .tpa = pa);
 }
 
+// RFC 826 has the octets of each word in one order on the wire: "Therefore, special care must be taken with the opcode
+// field (ar$op) described below."
 void idemip_arp_build(uint8_t *p, uint16_t op, const uint8_t *sha, uint32_t spa, uint32_t tpa)
 {
     EMBED_CALL(arp_build_pkt, ArpCtx, .w = p, .op = op, .sha = sha, .spa = spa, .tpa = tpa);

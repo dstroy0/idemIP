@@ -288,6 +288,7 @@ typedef struct
  * @var Ip4AddrIo::prefix_len    ones in the mask
  * @var Ip4AddrIo::on_subnet     the address and @c net agree everywhere the mask is set
  * @var Ip4AddrIo::is_broadcast  the address is the limited broadcast, or that subnet's directed one
+ * @var Ip4AddrIo::is_network    the address is the subnet with a host part of zero, which no host can have
  * @var Ip4AddrIo::contiguous    the mask's ones are the leading bits, with no hole below them
  */
 typedef struct
@@ -306,6 +307,7 @@ typedef struct
     uint8_t prefix_len;
     embed_bool on_subnet;
     embed_bool is_broadcast;
+    embed_bool is_network;
     embed_bool contiguous;
 } Ip4AddrIo;
 

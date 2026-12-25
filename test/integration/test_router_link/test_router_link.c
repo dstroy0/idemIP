@@ -226,6 +226,52 @@ void test_an_ipv4_router_sends_the_datagram_or_the_message(void)
 #endif
 }
 
+#if IDEMIP_ENABLE_IPV4
+// A datagram of the protocol that the raw binding of this node takes.
+static const uint8_t *raw_datagram4(uint32_t dst)
+{
+    uint8_t *const ip = r_datagram4(R4_HOST0, dst, 0u, 8u);
+    ip[IDEMIP_IP4_OFF_PROTO] = OURS;
+    idemip_ip4_recksum(ip);
+    return ip;
+}
+#endif
+
+// RFC 2644 sec 3: "A router MAY have a configuration option to allow it to receive directed broadcast packets, however
+// this option MUST be disabled by default, and thus the router MUST NOT receive Network Directed Broadcast packets
+// unless specifically configured by the end user." RFC 3021 sec 3.3 has the same words. A host has no such rule, and
+// RFC 1122 sec 3.2.1.3 (e) has it take the broadcast. RFC 3021 sec 3.3 (2): "SHOULD silently discard on receipt (i.e.,
+// do not even deliver to applications in the router) any packet addressed to 0.0.0.0 or { <Network-prefix>, 0 }." RFC
+// 3021 sec 3.1 and sec 3.3: "For other types of links, a packet with such a destination SHOULD be silently discarded."
+void test_a_router_takes_a_directed_broadcast_with_the_option_alone(void)
+{
+#if IDEMIP_ENABLE_IPV4
+    static const uint32_t none[2] = {R4_OWN0 & R4_MASK, 0u};
+    const uint8_t *const ip = raw_datagram4(R4_OWN0 | ~R4_MASK);
+    arrive(0u, ip, 28u);
+    went_no_further(IDEMIP_DISPATCH_DROP_IP_ADDRESS);
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_ADDR_ERRORS));
+
+    seen()->if_args = (DispatchIfArgs){.dma = r.dma[0], .directed_broadcast = EMBED_TRUE};
+    Dispatch.if_bind(g_dispatch);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, seen()->status);
+    arrive(0u, ip, 28u);
+    TEST_ASSERT_BITS_HIGH(IDEMIP_DISPATCH_ACT_DELIVER, g_last.act);
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        arrive(0u, raw_datagram4(none[i]), 28u);
+        TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, g_last.act);
+    }
+
+    bind_receive_path(EMBED_FALSE);
+    arrive(0u, raw_datagram4(R4_OWN0 | ~R4_MASK), 28u);
+    TEST_ASSERT_BITS_HIGH(IDEMIP_DISPATCH_ACT_DELIVER, g_last.act);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, r_logged, "none of them gets an answer");
+#else
+    TEST_IGNORE_MESSAGE("IPv4 is off");
+#endif
+}
+
 // RFC 1812 sec 5.2.7.2: the Redirect goes to the source, and the datagram goes on.
 void test_an_ipv4_router_redirects_a_host(void)
 {
@@ -314,6 +360,11 @@ void test_a_tick_with_no_receive_path_drops_the_datagram(void)
 }
 
 // RFC 1122 sec 3.2.1.3 has a host discard a datagram that is not for it. The control is the same datagram at a router.
+//
+// RFC 1122 sec 3.1: "An Internet host that includes embedded gateway code MUST have a configuration switch to disable
+// the gateway function, and this switch MUST default to the non-gateway mode."
+// RFC 1122 sec 3.1: "The host software MUST NOT automatically move into gateway mode if the host has more than one
+// interface"
 void test_a_host_does_not_forward(void)
 {
 #if IDEMIP_ENABLE_IPV4
@@ -352,6 +403,9 @@ static uint8_t *routed(uint32_t first, uint32_t second, size_t len)
 
 // RFC 1812 sec 5.2.4.1: the next host of the route is the next destination. A route can name two addresses of this
 // router, one behind the other, and it takes both steps itself.
+//
+// RFC 1122 sec 3.3.5: "in performing this gateway-like function, the host MUST obey all the relevant rules for a
+// gateway forwarding source-routed datagrams"
 void test_a_source_route_takes_each_step_of_this_router(void)
 {
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
@@ -375,6 +429,11 @@ void test_a_source_route_takes_each_step_of_this_router(void)
 }
 
 // The route can end at this router too. Its last address is then the destination that the protocol gets.
+//
+// RFC 1122 sec 3.2.1.8: "A host MUST support originating a source route and MUST be able to act as the final
+// destination of a source route."
+// RFC 1122 sec 3.2.1.8: "the option as received (the recorded route) MUST be passed up to the transport layer (or to
+// ICMP message processing)"
 void test_a_source_route_that_ends_at_this_router(void)
 {
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS && IDEMIP_ENABLE_IP4_SOURCE_ROUTE

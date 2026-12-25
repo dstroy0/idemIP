@@ -14,6 +14,7 @@ extern void setUp(void);
 extern void tearDown(void);
 extern void test_operands_that_no_path_can_have(void);
 extern void test_a_neighbor_is_its_own_next_hop_and_a_far_host_is_not(void);
+extern void test_no_datagram_goes_to_the_address_of_a_network(void);
 extern void test_the_loopback_record_is_no_link(void);
 extern void test_an_interface_with_a_second_address_alone(void);
 extern void test_a_datagram_of_another_host_takes_the_longest_prefix(void);
@@ -81,12 +82,13 @@ int main(void)
 {
   UnityBegin("test/unit/ip/test_ip4_path/test_ip4_path.c");
   run_test(test_operands_that_no_path_can_have, "test_operands_that_no_path_can_have", 76);
-  run_test(test_a_neighbor_is_its_own_next_hop_and_a_far_host_is_not, "test_a_neighbor_is_its_own_next_hop_and_a_far_host_is_not", 91);
-  run_test(test_the_loopback_record_is_no_link, "test_the_loopback_record_is_no_link", 108);
-  run_test(test_an_interface_with_a_second_address_alone, "test_an_interface_with_a_second_address_alone", 126);
-  run_test(test_a_datagram_of_another_host_takes_the_longest_prefix, "test_a_datagram_of_another_host_takes_the_longest_prefix", 194);
-  run_test(test_a_datagram_of_another_host_with_no_route, "test_a_datagram_of_another_host_with_no_route", 223);
-  run_test(test_a_source_address_has_its_way_back, "test_a_source_address_has_its_way_back", 265);
+  run_test(test_a_neighbor_is_its_own_next_hop_and_a_far_host_is_not, "test_a_neighbor_is_its_own_next_hop_and_a_far_host_is_not", 94);
+  run_test(test_no_datagram_goes_to_the_address_of_a_network, "test_no_datagram_goes_to_the_address_of_a_network", 112);
+  run_test(test_the_loopback_record_is_no_link, "test_the_loopback_record_is_no_link", 126);
+  run_test(test_an_interface_with_a_second_address_alone, "test_an_interface_with_a_second_address_alone", 144);
+  run_test(test_a_datagram_of_another_host_takes_the_longest_prefix, "test_a_datagram_of_another_host_takes_the_longest_prefix", 213);
+  run_test(test_a_datagram_of_another_host_with_no_route, "test_a_datagram_of_another_host_with_no_route", 247);
+  run_test(test_a_source_address_has_its_way_back, "test_a_source_address_has_its_way_back", 289);
 
   return UNITY_END();
 }

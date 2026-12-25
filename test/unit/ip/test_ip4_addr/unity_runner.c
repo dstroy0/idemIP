@@ -30,6 +30,7 @@ extern void test_match_reports_network_host_and_prefix_len(void);
 extern void test_match_reports_an_address_off_the_subnet(void);
 extern void test_a_slash_32_has_no_directed_broadcast(void);
 extern void test_a_slash_31_has_two_host_addresses_and_no_directed_broadcast(void);
+extern void test_the_address_of_a_network_is_no_host(void);
 extern void test_a_slash_0_covers_everything(void);
 extern void test_a_non_contiguous_mask_is_reported_not_refused(void);
 extern void test_rfc1112_map_places_the_low_23_bits_under_01_00_5e(void);
@@ -118,14 +119,15 @@ int main(void)
   run_test(test_match_reports_network_host_and_prefix_len, "test_match_reports_network_host_and_prefix_len", 307);
   run_test(test_match_reports_an_address_off_the_subnet, "test_match_reports_an_address_off_the_subnet", 320);
   run_test(test_a_slash_32_has_no_directed_broadcast, "test_a_slash_32_has_no_directed_broadcast", 330);
-  run_test(test_a_slash_31_has_two_host_addresses_and_no_directed_broadcast, "test_a_slash_31_has_two_host_addresses_and_no_directed_broadcast", 342);
-  run_test(test_a_slash_0_covers_everything, "test_a_slash_0_covers_everything", 366);
-  run_test(test_a_non_contiguous_mask_is_reported_not_refused, "test_a_non_contiguous_mask_is_reported_not_refused", 378);
-  run_test(test_rfc1112_map_places_the_low_23_bits_under_01_00_5e, "test_rfc1112_map_places_the_low_23_bits_under_01_00_5e", 393);
-  run_test(test_rfc1112_map_keeps_the_24th_bit_clear, "test_rfc1112_map_keeps_the_24th_bit_clear", 403);
-  run_test(test_rfc1112_map_aliases_groups_that_differ_above_23_bits, "test_rfc1112_map_aliases_groups_that_differ_above_23_bits", 417);
-  run_test(test_map_refuses_an_address_outside_class_d, "test_map_refuses_an_address_outside_class_d", 437);
-  run_test(test_no_entry_ever_reports_busy, "test_no_entry_ever_reports_busy", 456);
+  run_test(test_a_slash_31_has_two_host_addresses_and_no_directed_broadcast, "test_a_slash_31_has_two_host_addresses_and_no_directed_broadcast", 343);
+  run_test(test_the_address_of_a_network_is_no_host, "test_the_address_of_a_network_is_no_host", 370);
+  run_test(test_a_slash_0_covers_everything, "test_a_slash_0_covers_everything", 395);
+  run_test(test_a_non_contiguous_mask_is_reported_not_refused, "test_a_non_contiguous_mask_is_reported_not_refused", 407);
+  run_test(test_rfc1112_map_places_the_low_23_bits_under_01_00_5e, "test_rfc1112_map_places_the_low_23_bits_under_01_00_5e", 422);
+  run_test(test_rfc1112_map_keeps_the_24th_bit_clear, "test_rfc1112_map_keeps_the_24th_bit_clear", 432);
+  run_test(test_rfc1112_map_aliases_groups_that_differ_above_23_bits, "test_rfc1112_map_aliases_groups_that_differ_above_23_bits", 446);
+  run_test(test_map_refuses_an_address_outside_class_d, "test_map_refuses_an_address_outside_class_d", 466);
+  run_test(test_no_entry_ever_reports_busy, "test_no_entry_ever_reports_busy", 485);
 
   return UNITY_END();
 }

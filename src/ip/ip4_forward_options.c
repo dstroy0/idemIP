@@ -142,6 +142,9 @@ static uint8_t ip4_forward_options_route(const Ip4OptionUpdateArgs *args, uint8_
 
 // RFC 791 sec 3.1: the module "inserts its own internet address as known in the environment into which this datagram is
 // being forwarded into the recorded route". A full one goes on without the address.
+//
+// RFC 1122 sec 3.3.5: "A host that is forwarding a source-routed datagram containing a Record Route option MUST update
+// that option, if it has room."
 static uint8_t ip4_forward_options_record(const Ip4OptionUpdateArgs *args, uint8_t *option)
 {
     const uint8_t error = ip4_forward_options_route_error(option);
@@ -167,6 +170,9 @@ static embed_bool ip4_forward_options_own(uint8_t *netif, uint32_t address)
 
 // RFC 791 sec 3.1, the Internet Timestamp, with the tests of RFC 6274 sec 3.13.2.7. Returns the octet in error, and
 // zero for none.
+//
+// RFC 1122 sec 3.3.5: "A host that is forwarding a source-routed datagram containing a Timestamp Option MUST add the
+// current timestamp to that option"
 static uint8_t ip4_forward_options_stamp(const Ip4OptionUpdateArgs *args, uint8_t *option)
 {
     if (option[IP4_FORWARD_OPTIONS_OFF_LEN] < IP4_FORWARD_OPTIONS_STAMP_LEN_MIN)
@@ -379,6 +385,8 @@ size_t idemip_ip4_forward_options_reply_len(const uint8_t *request)
     return ip4_forward_options_collect(&args, options);
 }
 
+// RFC 1122 sec 3.2.2.6: "If a Record Route and/or Time Stamp option is received in an ICMP Echo Request, this option
+// (these options) SHOULD be updated to include the current host"
 size_t idemip_ip4_forward_options_reply(const Ip4OptionReplyArgs *args)
 {
     uint8_t options[IP4_FORWARD_OPTIONS_AREA] = {0u};

@@ -147,7 +147,11 @@ static embed_bool ip4_forward_dst_invalid(uint32_t a)
 // non-obsolete forms". sec 5.3.5.2 puts the classification on "the router's understanding (if any) of
 // the subnet structure of the destination network", which is the outgoing interface's mask, and only
 // on the last hop, which is a route that transmits directly. RFC 3021 sec 2.2.1 says a directed
-// broadcast to a 31-bit prefix "is not possible", both of its addresses being host addresses.
+// broadcast to a 31-bit prefix "is not possible". RFC 3021 sec 3.3 has the two addresses of such a link: "a packet
+// addressed to { <Network-prefix>, -1 } corresponds to one of the endpoints of such link, it MUST be treated as
+// directed to the router on which the address is applied", and "a packet addressed to { <Network-prefix>, 0 }
+// corresponds to one of the endpoints of such link, it MUST be treated as directed to the router on which the address
+// is applied".
 static embed_bool ip4_forward_dst_is_bcast(const Ip4ForwardArgs *a, uint32_t dst)
 {
     if (a->out_mask == 0u || a->out_mask == IP4_FORWARD_LIMITED_BCAST || a->out_mask == IP4_FORWARD_MASK_31)
@@ -189,7 +193,8 @@ static embed_bool ip4_forward_is_link_local(uint32_t a)
 // source address that is invalid by the rules of this section". The prefix the receiving interface
 // holds is the one the router understands, the same way sec 5.3.5.2 reads the outgoing one. RFC 3021
 // sec 3.1 rewrites RFC 1122 sec 3.2.1.3 (e) to permit the all-ones host part as a source "when the
-// originator is one of the endpoints of a point-to-point link with a 31-bit mask".
+// originator is one of the endpoints of a point-to-point link with a 31-bit mask". RFC 2644 sec 3 of a directed
+// broadcast: "It MUST NOT be used as a source address."
 static embed_bool ip4_forward_src_is_bcast(const Ip4ForwardArgs *a, uint32_t src)
 {
     if (a->in_mask == 0u || a->in_mask == IP4_FORWARD_LIMITED_BCAST || a->in_mask == IP4_FORWARD_MASK_31)
@@ -417,6 +422,8 @@ void idemip_ip4_forward_set_policy(uint8_t *work)
 //
 // RFC 791 sec 3.2: "every module that processes a datagram must decrease the TTL by at least one even if it process
 // the datagram in less than a second"
+// RFC 1122 sec 3.3.5: "The TTL field MUST be decremented and the datagram perhaps discarded"
+// RFC 1122 sec 3.3.5: "5 (Source Route Failed) when a source-routed datagram cannot be forwarded"
 void idemip_ip4_forward_decide(uint8_t *work)
 {
     if (!work)
@@ -571,12 +578,13 @@ void idemip_ip4_forward_decide(uint8_t *work)
         return;
     }
 
-    // sec 5.3.1: "Each router (or other module) that handles a packet MUST decrement the TTL by at
+    // RFC 1812 sec 5.3.1: "Each router (or other module) that handles a packet MUST decrement the TTL by at
     // least one", and "If the TTL is reduced to zero (or less), the packet MUST be discarded, and if
     // the destination is not a multicast address the router MUST send an ICMP Time Exceeded message,
     // Code 0". A Time to Live of one reduces to zero and one of zero reduces below it, so both
     // discard. The same section's "If it holds a packet for more than one second, it MAY decrement the
-    // TTL by one for each second" is a MAY this unit does not take: one hop is one decrement.
+    // TTL by one for each second" is a MAY this unit does not take: one hop is one decrement. RFC 792: "If the gateway
+    // processing a datagram finds the time to live field ... is zero it must discard the datagram."
     uint8_t ttl = idemip_ip4_ttl(h);
     if (ttl <= 1u)
     {
@@ -590,7 +598,9 @@ void idemip_ip4_forward_decide(uint8_t *work)
     // Don't Fragment: "If the Don't Fragment flag (DF) bit is set, then internet fragmentation of this
     // datagram is NOT permitted, although it may be discarded", so an oversized datagram carrying it
     // is discarded and RFC 1191 sec 4 answers Destination
-    // Unreachable Code 4 carrying "the MTU of that next-hop network".
+    // Unreachable Code 4 carrying "the MTU of that next-hop network". RFC 792: "Another case is when a datagram must be
+    // fragmented to be forwarded by a gateway yet the Don't Fragment flag is on. In this case the gateway must discard
+    // the datagram and may return a destination unreachable message."
     if ((size_t)idemip_ip4_total_len(h) > (size_t)a->out_mtu)
     {
         if (idemip_ip4_df(h))

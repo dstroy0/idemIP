@@ -332,6 +332,23 @@ static IdemIpStatus dequeue_one(uint8_t *w)
 
 // --- add: the merge itself ---------------------------------------------------
 
+// RFC 919 sec 7.1 of a server that gives the hardware broadcast address for an IP broadcast address: "This temptation
+// must be resisted." The same request for the address of this end has its reply.
+void test_a_request_for_a_broadcast_address_has_no_reply(void)
+{
+    static const uint32_t none[2] = {0xFFFFFFFFu, 0xC00002FFu};
+    ready_at(work_a, 0u);
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        idemip_arp_build_request(pkt, EA_X, 0xC0000209u, none[i]);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input_at(work_a, 0u, pkt, 0xC0000201u, 0u));
+        TEST_ASSERT_FALSE(IDEMIP_ARP_IO(work_a)->reply_owed);
+    }
+    idemip_arp_build_request(pkt, EA_X, 0xC0000209u, 0xC0000201u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input_at(work_a, 0u, pkt, 0xC0000201u, 0u));
+    TEST_ASSERT_TRUE(IDEMIP_ARP_IO(work_a)->reply_owed);
+}
+
 // RFC 826 "Packet Reception": "add the triplet <protocol type, sender protocol address, sender
 // hardware address> to the translation table", and find gives "the corresponding 48.bit Ethernet
 // address back to the caller".
@@ -688,6 +705,8 @@ void test_the_rfc826_example_end_to_end_on_two_tables(void)
 // out-of-date cache entries", by mechanism (1) timeout here. The row survives every sweep before the
 // bound and goes on the first sweep at or past it; the sweep runs once per
 // IDEMIP_ARP_TMR_INTERVAL_MS, which is that flush's granularity.
+//
+// RFC 1122 sec 2.3.2.1: "If this mechanism involves a timeout, it SHOULD be possible to configure the timeout value."
 void test_a_row_is_flushed_on_the_first_sweep_at_or_past_maxage(void)
 {
     ready_at(work_a, 1000u);

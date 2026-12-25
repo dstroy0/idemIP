@@ -863,6 +863,10 @@ void test_the_whole_datagram_has_the_header_of_the_first_fragment(void)
 
 // RFC 1122 sec 3.3.2 has a limit on the datagram that a host can put together, EMTU_R. One at the limit completes. One
 // octet more is abandoned in each order of arrival, and no octet goes past the room.
+//
+// RFC 1122 sec 3.3.2: "SHOULD be either configurable or indefinite, and SHOULD be greater than or equal to the MTU of
+// the connected network(s)."
+// RFC 1122 sec 3.3.2: "There MUST be a mechanism by which the transport layer can learn MMS_R"
 void test_a_datagram_longer_than_the_room_is_abandoned(void)
 {
     for (int turn = 0; turn < 2; turn++)
@@ -959,8 +963,10 @@ void test_reclaim_with_nothing_waiting_is_busy(void)
 
 // --- RFC 791 sec 3.2 steps (7), (17) and (19): the timer ---------------------
 
-// Step (19): "timer expires: flush all reassembly with this BUFID", with step (7)'s "TIMER <- TLB"
+// RFC 791 sec 3.2 step (19): "timer expires: flush all reassembly with this BUFID", with step (7)'s "TIMER <- TLB"
 // putting the lower bound at IDEMIP_IP_REASS_MAXAGE_S. One millisecond short of it, nothing goes.
+//
+// RFC 1122 sec 3.3.2: "There MUST be a reassembly timeout."
 void test_a_partial_datagram_times_out_at_the_lower_bound(void)
 {
     Ip4Reass.clear(work_a);

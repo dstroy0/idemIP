@@ -368,6 +368,9 @@ static void arp_hold_unlink(uint8_t *work, uint8_t i, uint8_t h)
 // mechanism (1) timed out is one that has gone IDEMIP_ARP_MAXAGE_S without its triplet being seen;
 // IDEMIP_ARP_STATE_PENDING carries the shorter IDEMIP_ARP_MAXPENDING_S, past which the REQUESTs
 // stop.
+//
+// RFC 1122 sec 2.3.2.1: "An implementation of the Address Resolution Protocol (ARP) [LINK:2] MUST provide a mechanism
+// to flush out-of-date cache entries."
 static void arp_age_rows(uint8_t *work, uint32_t now_ms)
 {
     for (uint8_t i = 0u; i < (uint8_t)IDEMIP_ARP_ENTRIES; i++)
@@ -647,6 +650,10 @@ void idemip_arp_remove(uint8_t *work)
 // A triplet that found no row reads as index IDEMIP_ARP_INDEX_NONE with merged false, and the call is
 // still OK: the REPLY the packet may owe does not depend on the table, so reporting BUSY here would
 // have the caller run the same packet again and answer it twice.
+//
+// RFC 919 sec 7.1 has the temptation to give "the mapping between an IP broadcast address and the hardware broadcast
+// address", and: "This temptation must be resisted." The target is an address of this end, and a broadcast address is
+// none.
 void idemip_arp_input(uint8_t *work)
 {
     if (!work)

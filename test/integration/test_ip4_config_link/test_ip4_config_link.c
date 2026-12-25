@@ -23,6 +23,8 @@ void tearDown(void)
 // RFC 5227 sec 2.1.1: "The client MUST fill in the 'sender hardware address' field of the ARP Request with the hardware
 // address of the interface through which it is sending the packet. The 'sender IP address' field MUST be set to all
 // zeroes".
+//
+// RFC 1122 sec 3.3.1.6: "A manual method of entering this configuration data MUST be provided."
 void test_a_static_address_is_tested_before_its_use(void)
 {
     host_up(EMBED_FALSE, EMBED_FALSE);
@@ -376,6 +378,8 @@ void test_a_lease_comes_and_its_address_is_tested(void)
 // RFC 2131 sec 4.4.1: "If the network address appears to be in use, the client MUST send a DHCPDECLINE message to the
 // server." RFC 2131 sec 3.1: "The client SHOULD wait a minimum of ten seconds before restarting the configuration
 // process".
+//
+// RFC 1122 sec 3.3.6: "Hosts SHOULD use the Limited Broadcast address to broadcast to a connected network."
 void test_a_lease_of_an_address_of_another_host_is_declined(void)
 {
 #if IDEMIP_ENABLE_UDP
@@ -428,8 +432,8 @@ void test_a_lease_is_renewed_and_its_new_values_are_in_use(void)
     TEST_ASSERT_EQUAL_HEX32(0xFFFFFE00u, first()->mask);
     TEST_ASSERT_EQUAL_UINT_MESSAGE(IDEMIP_ACD_PROBE_NUM, arp_count(0u, LEASE), "the address has no new test");
     (void)events();
-    // 192.0.2.50 is the broadcast address of this network, so the interface cannot have it (RFC 1122 sec 3.2.1.3).
-    g_mask = ~(LEASE & 0xFFu);
+    // 192.0.2.51 is the broadcast address of 192.0.2.48/30, so the interface cannot have it (RFC 1122 sec 3.2.1.3).
+    g_mask = 0xFFFFFFFCu;
     run_for(500000u);
     TEST_ASSERT_FALSE(has(LEASE));
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_CONFIG_EV_LEASE | IDEMIP_IP4_CONFIG_EV_FAILED | IDEMIP_IP4_CONFIG_EV_REMOVED,
@@ -631,10 +635,14 @@ void test_a_lease_with_no_routing_table(void)
 void test_a_lease_with_no_mask_has_the_mask_of_its_class(void)
 {
 #if IDEMIP_ENABLE_UDP
-    static const uint32_t row[3][2] = {{0x0A010203u, 0xFF000000u}, {0xAC100203u, 0xFFFF0000u}, {LEASE, 0xFFFFFF00u}};
-    for (unsigned i = 0u; i < 3u; i++)
+    // A mask with a gap is no mask that a host installs (RFC 1122 sec 3.2.2.9).
+    static const uint32_t row[4][3] = {{0x0A010203u, 0xFF000000u, 0u},
+                                       {0xAC100203u, 0xFFFF0000u, 0u},
+                                       {LEASE, 0xFFFFFF00u, 0u},
+                                       {LEASE, 0xFFFFFF00u, 0xFF00FF00u}};
+    for (unsigned i = 0u; i < 4u; i++)
     {
-        g_mask = 0u;
+        g_mask = row[i][2];
         g_offer = row[i][0];
         g_logged = 0u;
         lease_up();

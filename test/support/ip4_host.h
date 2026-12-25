@@ -59,7 +59,7 @@
 #define MASK 0xFFFFFF00u
 #define GATEWAY (NET + 1u)
 #define SERVER_IP (NET + 2u)
-#define LEASE (NET + 50u)
+#define LEASE (NET + 51u)
 #define OTHER_LEASE (NET + 60u)
 #define STATIC (NET + 10u)
 #define SECOND 0xC6336405u

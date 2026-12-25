@@ -632,6 +632,8 @@ void test_longest_match_does_not_depend_on_the_row_order(void)
 
 // RFC 1812 sec 5.2.4.3: the default route "is by definition the route whose prefix length is zero",
 // and RFC 1122 sec 3.3.1.2 (a) sends to it when nothing else holds the destination.
+//
+// RFC 1122 sec 3.3.1.2: "the IP layer MUST pick a gateway from its list of "default" gateways"
 void test_the_default_route_carries_what_no_prefix_matches(void)
 {
     Ip4Route.clear(work_a);
@@ -703,6 +705,8 @@ void test_a_gateway_route_sends_to_the_gateway(void)
 
 // RFC 1812 sec 5.2.4.3 rule 3: "if it contains any routes for which route.tos = ip.tos ... all routes
 // except those for which route.tos = ip.tos are discarded".
+//
+// RFC 1122 sec 3.3.1.3: "Field (3), the TOS, SHOULD be included."
 void test_weak_tos_prefers_the_type_of_service_the_packet_asked_for(void)
 {
     Ip4Route.clear(work_a);
@@ -859,6 +863,8 @@ void test_a_lookup_is_a_function_of_its_borrow_alone(void)
 // RFC 1122 sec 3.3.1.2: "a Network Redirect message SHOULD be treated identically to a Host Redirect
 // message; i.e., the cache entry for the destination host (only) would be updated (or created, if an
 // entry for that host did not exist) for the new gateway."
+//
+// RFC 1122 sec 3.3.1.2: "the source host MUST keep a "route cache" of mappings to next-hop gateways"
 void test_a_redirect_creates_the_host_row(void)
 {
     lan_and_default(work_a);

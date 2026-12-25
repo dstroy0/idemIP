@@ -159,6 +159,11 @@ static embed_bool icmp_in_src_is_single_host(uint32_t src, uint32_t if_mask)
 // RFC 1122 sec 3.2.1.3: "the specific-destination is an IP address assigned to the physical
 // interface on which the datagram arrived" when the header carries a broadcast or multicast address,
 // and the header's own destination otherwise.
+//
+// RFC 1122 sec 3.2.2.6: "The IP source address in an ICMP Echo Reply MUST be the same as the specific-destination
+// address"
+// RFC 1122 sec 3.3.4.2: "If the datagram is sent in response to a received datagram, the source address for the
+// response SHOULD be the specific-destination address of the request."
 static uint32_t icmp_in_specific_dst(uint32_t dst, uint32_t if_addr, uint32_t if_mask)
 {
     if (icmp_in_is_multicast(dst) || icmp_in_is_broadcast(dst, if_mask))
@@ -175,6 +180,9 @@ static uint32_t icmp_in_specific_dst(uint32_t dst, uint32_t if_addr, uint32_t if
 // implemented, the datagram MUST be truncated to maximum transmission size ... and sent." The
 // request lies in the caller's receive storage, so the reply is copied out before the type and the
 // checksum are rewritten over it.
+//
+// RFC 1122 sec 3.2.2.6: "if sending the Echo Reply requires intentional fragmentation that is not implemented, the
+// datagram MUST be truncated to maximum transmission size"
 static void icmp_in_build_echo_reply(IcmpInIo *io, const uint8_t *msg, size_t msg_len)
 {
     size_t len = msg_len;
@@ -237,6 +245,16 @@ static embed_bool icmp_in_quote_split(IcmpInIo *io, const uint8_t *msg, size_t m
 // The five types RFC 1122 sec 3.2.2 groups as errors carry a quoted datagram, so each reports the
 // transport demux of that section. RFC 1122 sec 3.2.2.2 makes a Redirect a routing update instead:
 // "A host receiving a Redirect message MUST update its routing information accordingly."
+//
+// RFC 1122 sec 3.2.2.1: "A Destination Unreachable message that is received MUST be reported to the transport layer."
+// RFC 1122 sec 3.2.2.2: "Every host MUST be prepared to accept both Host and Network Redirects"
+// RFC 1122 sec 3.2.2.4: "An incoming Time Exceeded message MUST be passed to the transport layer."
+// RFC 1122 sec 3.2.2.5: "An incoming Parameter Problem message MUST be passed to the transport layer"
+// RFC 1122 sec 3.4: "The IP layer MUST pass certain ICMP messages up to the appropriate transport-layer routine."
+// RFC 1122 sec 3.4: "For an ICMP error message, the data that is passed up MUST include the original Internet header
+// plus all the octets of the original message that are included in the ICMP message."
+// RFC 1122 sec 4.1.3.3: "UDP MUST pass to the application layer all ICMP error messages that it receives from the IP
+// layer."
 static void icmp_in_error_arrived(IcmpInIo *io, const uint8_t *msg, size_t msg_len)
 {
     // RFC 6633 sec 3: "If a Source Quench message is received, the IP layer MAY silently discard it",
@@ -297,6 +315,12 @@ static void icmp_in_error_arrived(IcmpInIo *io, const uint8_t *msg, size_t msg_l
 // messages" for information request and reply, and sec 3.2.2.8's "A host MAY implement Timestamp and
 // Timestamp Reply", which this build does not. RFC 6918 sec 2.2 and sec 2.3 go further and deprecate
 // the information pair, along with RFC 950's Address Mask pair, so no type of the four reaches a user.
+//
+// RFC 1122 sec 3.2.2.6: "Every host MUST implement an ICMP Echo server function that receives Echo Requests and sends
+// corresponding Echo Replies."
+// RFC 1122 sec 3.2.2.9: "any ICMP Address Mask Replies received for that local IP address MUST be (silently) ignored."
+// RFC 1122 sec 3.2.2.9: "A system MUST NOT send an Address Mask Reply unless it is an authoritative agent for address
+// masks."
 static void icmp_in_query_arrived(IcmpInIo *io, const uint8_t *msg, size_t msg_len, uint32_t dst)
 {
     if (io->type != (uint8_t)IDEMIP_ICMP_ECHO && io->type != (uint8_t)IDEMIP_ICMP_ECHO_REPLY)
@@ -542,6 +566,8 @@ static uint32_t icmp_in_word_mask(uint8_t type, uint8_t code)
 // datagram that triggered the error; ... this header and data MUST be unchanged from the received
 // datagram." RFC 1812 sec 4.3.2.3 has more of it, because the eight octets do not reach past the outer header of a
 // tunnel.
+//
+// RFC 1122 sec 3.2.2: "An ICMP error message SHOULD be sent with normal (i.e., zero) TOS bits."
 void idemip_icmp_in_error(uint8_t *work)
 {
     if (!work)

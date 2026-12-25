@@ -157,6 +157,7 @@ typedef struct
 #define D_IF_ECHO_OPTIONS (1u << 1)     // RFC 1122 sec 3.2.2.6, the caller puts the recorded options in an Echo Reply
 #define D_IF_ROUTER_DISCOVERY (1u << 2) // RFC 1256, the caller takes the two messages
 #define D_IF_IGNORE_ECHO (1u << 3)      // RFC 1812 sec 4.3.3.6, no Echo Request gets an answer
+#define D_IF_DIRECTED (1u << 5)         // RFC 2644 sec 3, a router takes the directed broadcasts of this link
 #define D_IF_NO_UNREACHABLE (1u << 4)   // RFC 4443 sec 3.1, no Destination Unreachable goes out
 
 EMBED_STATIC_ASSERT(sizeof(DispatchIfRow) == (1u << IDEMIP_DISPATCH_IF_ENTRY_SHIFT),
@@ -250,6 +251,9 @@ static void d_if_bump(uint8_t *work, uint8_t netif, IdemIpStatsIfCounter id, uin
 }
 
 // The frame goes no further. The layer that drops it counts it in its own MIB.
+//
+// RFC 1122 sec 3.1: "a host SHOULD provide the capability of logging the error (see Section 1.2.3), including the
+// contents of the silently-discarded datagram, and SHOULD record the event in a statistics counter"
 static void d_drop(uint8_t *work, IdemIpDispatchDrop why)
 {
     DispatchIo *io = D_IO(work);
@@ -557,6 +561,8 @@ static void d_ip_deliver(uint8_t *work, uint8_t ip_version)
 }
 
 // The drop at hand owes an ICMP error, which d_send_owed builds when the frame is done.
+//
+// RFC 1122 sec 3.3.8: "Wherever practical, hosts MUST return ICMP error datagrams on detection of an error"
 static void d_owe(uint8_t *work, uint8_t type, uint8_t code, uint32_t word)
 {
 #if IDEMIP_ENABLE_ICMP_ERRORS
@@ -575,6 +581,11 @@ static void d_owe(uint8_t *work, uint8_t type, uint8_t code, uint32_t word)
 
 // A datagram for another host. RFC 1122 sec 3.2.1.3 has a host that is no router discard it, and RFC 4293 sec 5 has
 // ipSystemStatsInAddrErrors for that. A router has the unit of forward.h, which sends the datagram on and counts it.
+//
+// RFC 1122 sec 3.1: "An Internet host that includes embedded gateway code MUST have a configuration switch to disable
+// the gateway function, and this switch MUST default to the non-gateway mode."
+// RFC 1122 sec 3.1: "The host software MUST NOT automatically move into gateway mode if the host has more than one
+// interface"
 static void d_forward(uint8_t *work, const uint8_t *datagram, embed_bool source_routed)
 {
 #if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
@@ -633,6 +644,8 @@ static void d_owe_protocol(uint8_t *work, uint8_t ip_version)
 
 #if IDEMIP_ENABLE_UDP
 // RFC 1122 sec 4.1.3.1 and RFC 4443 sec 3.1: no socket has the port, and UDP has no message of its own to say so.
+//
+// RFC 1122 sec 3.4: "The transport layer MUST be able to send certain ICMP messages"
 static void d_owe_port(uint8_t *work, uint8_t ip_version)
 {
 #if IDEMIP_ENABLE_IPV6
@@ -676,6 +689,14 @@ static void d_no_buffer(uint8_t *work, uint8_t ip_version)
 
 // RFC 1122 sec 3.2's raw interface, which binds a protocol number rather than a port, so it is asked
 // for every protocol no built-in module claimed.
+//
+// RFC 1122 sec 3.2.1.6: "The IP layer SHOULD pass received TOS values up to the transport layer."
+// RFC 1122 sec 3.2.1.8: "All IP options (except NOP or END-OF-LIST) received in datagrams MUST be passed to the
+// transport layer (or to ICMP processing when the datagram is an ICMP message)."
+// RFC 1122 sec 3.4: "Since this may be a broadcast or multicast address, the SpecDest parameter (not shown in RFC-791)
+// MUST be passed."
+// RFC 1122 sec 3.4: "The parameter opt contains all the IP options received in the datagram; these MUST also be passed
+// to the transport layer."
 static void d_raw(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_ip, uint8_t ip_version)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -762,6 +783,10 @@ static void d_raw(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
 #define D_UDP_SUM_V6_ABSENT D_UDP_SUM_BAD
 #endif
 
+// RFC 1122 sec 4.1.3.4: "A host MUST implement the facility to generate and validate UDP checksums."
+//
+// RFC 1122 sec 4.1.3.4: "If a UDP datagram is received with a checksum that is non- zero and invalid, UDP MUST silently
+// discard the datagram."
 static uint8_t d_udp_cksum_kind(const uint8_t *udp, const uint8_t *local_ip, const uint8_t *remote_ip,
                                 uint8_t ip_version)
 {
@@ -950,6 +975,11 @@ static embed_bool d_answer(uint8_t *work, const uint8_t *local_ip, const uint8_t
 #endif
 }
 
+// RFC 1122 sec 4.1.3.2: "UDP MUST pass any IP option that it receives from the IP layer transparently to the
+// application layer."
+//
+// RFC 1122 sec 4.1.3.5: "When a UDP datagram is received, its specific-destination address MUST be passed up to the
+// application layer."
 static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_ip, uint8_t ip_version, embed_bool lite)
 {
     uint8_t *const dhcp = d_dhcp_unit(work, ip_version, lite);
@@ -2237,6 +2267,13 @@ typedef struct
 
 // RFC 9293 sec 3.9.2.2 MUST-54: an ICMP error goes to the connection that caused it. The verdict and the TCB go to the
 // caller. Only an abort changes the TCB.
+//
+// RFC 1122 sec 3.2.2.1: "The transport layer SHOULD use the information appropriately"
+// RFC 1122 sec 3.2.2.1: "A transport protocol that has its own mechanism for notifying the sender that a port is
+// unreachable (e.g., TCP, which sends RST segments) MUST nevertheless accept an ICMP Port Unreachable for the same
+// purpose."
+// RFC 1122 sec 3.2.2.1: "MUST therefore be interpreted as only a hint, not proof, that the specified destination is
+// unreachable"
 static void d_tcp_icmp(uint8_t *work, const DispatchQuote *quote)
 {
     DispatchCtx *const ctx = D_CTX(work);
@@ -2400,6 +2437,21 @@ typedef enum
 
 #if IDEMIP_ENABLE_IPV4
 
+// RFC 2644 sec 3: "A router MAY have a configuration option to allow it to receive directed broadcast packets, however
+// this option MUST be disabled by default, and thus the router MUST NOT receive Network Directed Broadcast packets
+// unless specifically configured by the end user." RFC 3021 sec 3.3 has the same words. A node with no forwarding unit
+// is a host, which RFC 1122 sec 3.2.1.3 (e) has take each of them.
+static embed_bool d_takes_directed(uint8_t *work)
+{
+#if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
+    return (embed_bool)(D_CTX(work)->forward == NULL ||
+                        (D_IF_AT(work, D_IO(work)->netif)->switches & D_IF_DIRECTED) != 0u);
+#else
+    (void)work;
+    return EMBED_TRUE;
+#endif
+}
+
 // RFC 1122 sec 3.1 (2), over the forms sec 3.2.1.3 lists: case (c) "{ -1, -1 }" limited broadcast, a
 // class D group this node joined (RFC 1112 sec 4), case (g) "{ 127, <any> }" loopback, any
 // interface's own address, and case (e) "{ <Network-number>, <Subnet-number>, -1 }" directed
@@ -2407,12 +2459,17 @@ typedef enum
 //
 // RFC 791 sec 3.2: "It must also be allowed for a host to have several physical interfaces and to treat the datagrams
 // from several of them as if they were all addressed to a single host."
+// RFC 1122 sec 3.2.1.3: "A host MUST silently discard an incoming datagram that is not destined for the host."
+// RFC 1122 sec 3.3.7: "a host SHOULD still join the "all- hosts" group (224.0.0.1) when the IP layer is initialized"
 static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
 {
     DispatchCtx *ctx = D_CTX(work);
     const uint32_t dst = idemip_ip4_dst(ip4);
     const DispatchIo *io = D_IO(work);
 
+    // RFC 919 sec 4 of the broadcast to a local net: "The receiving IP layer must be able to recognize this address as
+    // well as its own." RFC 919 sec 5: "a host must compare the destination address not only against the host's
+    // addresses, but also against the possible broadcast addresses for that host."
     if (idemip_ip4_addr_type(dst) == IDEMIP_IP4_TYPE_BROADCAST)
     {
         return D_DEST_GROUP;
@@ -2490,7 +2547,15 @@ static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
             Ip4Addr.match(ctx->ip4_addr);
             if (ia->status == IDEMIP_OK && ia->is_broadcast) // GCOVR_EXCL_BR_LINE
             {
-                return D_DEST_GROUP;
+                return d_takes_directed(work) ? D_DEST_GROUP : D_DEST_DROP;
+            }
+            // RFC 3021 sec 3.1 of { <Network-number>, 0 }: "For other types of links, a packet with such a destination
+            // SHOULD be silently discarded." RFC 3021 sec 3.3 has the same words for a router, and there (2) is "SHOULD
+            // silently discard on receipt (i.e., do not even deliver to applications in the router) any packet
+            // addressed to 0.0.0.0 or { <Network-prefix>, 0 }."
+            if (ia->is_network)
+            {
+                return D_DEST_DROP;
             }
         }
     }
@@ -2592,7 +2657,8 @@ static embed_bool d_irdp(uint8_t *work, const uint8_t *ip4)
 #endif
 }
 
-// RFC 792, over the caller's transmit buffer.
+// RFC 792, over the caller's transmit buffer. It says of itself: "ICMP is actually an integral part of IP, and must be
+// implemented by every IP module."
 static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -2879,6 +2945,8 @@ static void d_igmp(uint8_t *work, const uint8_t *ip4, const uint8_t *msg)
 
 // RFC 1122 sec 3.1 (5), "passes the encapsulated message to the appropriate transport-layer protocol
 // module".
+//
+// RFC 1122 sec 3.1: "The Internet layer of host software MUST implement both IP and ICMP."
 static void d_ip4_proto(uint8_t *work, const uint8_t *ip4, size_t hdr_len, size_t total_len)
 {
     DispatchIo *io = D_IO(work);
@@ -2919,6 +2987,8 @@ static void d_ip4_proto(uint8_t *work, const uint8_t *ip4, size_t hdr_len, size_
 // RFC 1122 sec 3.1 (4), "reassembles the datagram if necessary". A held fragment stays in the buffer
 // the engine wrote it to, so its descriptor is pinned before the reassembler is handed it. True where this one
 // completed the datagram, which is then the frame of the result.
+//
+// RFC 1122 sec 3.3.2: "The IP layer MUST implement reassembly of IP datagrams."
 static embed_bool d_ip4_frag(uint8_t *work, const uint8_t *ip4, size_t total_len)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -3074,6 +3144,20 @@ static const uint8_t *d_ip4_at_end(uint8_t *work, const uint8_t *ip4, size_t tot
 // RFC 1122 sec 3.2.1.8 (c), over a datagram that came to an address of this host. A route that ended here gives the
 // return route of each reply. One that did not is for another host. It goes on where the interface has the switch of
 // RFC 1122 sec 3.3.5, and it is dropped where the switch is off. It returns whether the datagram goes on here.
+//
+// RFC 1122 sec 3.2.1.8: "The IP and transport layer MUST each interpret those IP options that they understand and
+// silently ignore the others."
+// RFC 1122 sec 3.2.1.8: "This option is obsolete; it SHOULD NOT be sent, and it MUST be silently ignored if received."
+// RFC 1122 sec 3.2.1.8: "A host MUST support originating a source route and MUST be able to act as the final
+// destination of a source route."
+// RFC 1122 sec 3.2.1.8: "the option as received (the recorded route) MUST be passed up to the transport layer (or to
+// ICMP message processing)"
+// RFC 1122 sec 3.3.5: "in performing this gateway-like function, the host MUST obey all the relevant rules for a
+// gateway forwarding source-routed datagrams"
+// RFC 1122 sec 3.3.5: "A host that supports non-local source-routing MUST have a configurable switch to disable
+// forwarding, and this switch MUST default to disabled."
+// RFC 1122 sec 3.3.5: "If a host receives a datagram with an incomplete source route but does not forward it for some
+// reason, the host SHOULD return an ICMP Destination Unreachable (code 5, Source Route Failed) message"
 static embed_bool d_ip4_source_route(uint8_t *work, const uint8_t *ip4)
 {
     Ip4SourceRoute return_route;
@@ -3146,7 +3230,13 @@ static embed_bool d_ip4_truncated(const uint8_t *ip4, size_t avail)
     return (embed_bool)(idemip_ip4_cksum_ok(ip4) && (size_t)idemip_ip4_total_len(ip4) > avail);
 }
 
-// RFC 1122 sec 3.1, steps (1), (2), (4) and (5) over one IPv4 datagram.
+// RFC 1122 sec 3.1, steps (1), (2), (4) and (5) over one IPv4 datagram. RFC 792: "If the gateway or host processing a
+// datagram finds a problem with the header parameters such that it cannot complete processing the datagram it must
+// discard the datagram."
+//
+// RFC 1122 sec 2.4: "The packet receive interface between the IP layer and the link layer MUST include a flag to
+// indicate whether the incoming packet was addressed to a link-layer broadcast address."
+// RFC 1122 sec 3.2.1.7: "A host MUST NOT discard a datagram just because it was received with TTL less than 2."
 static void d_ip4(uint8_t *work, const uint8_t *ip4, size_t avail)
 {
     DispatchIo *io = D_IO(work);
@@ -4248,6 +4338,9 @@ static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
 // ===========================================================================
 
 // True when the frame goes on. A false answer has already bumped its counter and set the reason.
+//
+// RFC 1122 sec 2.3.3: "MUST be able to send and receive packets using RFC-894 encapsulation"
+// RFC 1122 sec 2.3.3: "SHOULD be able to receive RFC-1042 packets, intermixed with RFC-894 packets"
 static embed_bool d_link(uint8_t *work, size_t *payload_off)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -4441,6 +4534,7 @@ void idemip_dispatch_if_bind(uint8_t *work)
     row->switches = (uint8_t)(io->if_args.no_unreachable ? D_IF_NO_UNREACHABLE : 0u);
 #if IDEMIP_ENABLE_IPV4
     row->switches |= (uint8_t)(io->if_args.ignore_echo ? D_IF_IGNORE_ECHO : 0u);
+    row->switches |= (uint8_t)(io->if_args.directed_broadcast ? D_IF_DIRECTED : 0u);
 #endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
     row->switches |= (uint8_t)(io->if_args.source_routing ? D_IF_SOURCE_ROUTING : 0u);

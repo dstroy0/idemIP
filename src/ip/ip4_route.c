@@ -272,6 +272,8 @@ static embed_bool ip4_route_longest(uint8_t *work, const Ip4RouteQuery *query, u
 // whole table: rule 1 Basic Match and rule 2 Longest Match fix the prefix length, rule 3 Weak TOS
 // picks the type of service inside that length, rule 4 Best Metric picks among what is left. Rule 5
 // Vendor Policy is the lowest surviving row.
+//
+// RFC 1122 sec 3.3.1.3: "Field (3), the TOS, SHOULD be included."
 static uint8_t ip4_route_prune(uint8_t *work, const Ip4RouteQuery *query, Ip4RouteBest *out)
 {
     uint8_t best_len = 0;
@@ -407,6 +409,11 @@ static embed_bool ip4_route_gateway_set(uint8_t *work, uint32_t gw, uint8_t neti
 }
 
 // Whether the gateway of a row needs a probe at the time of this lookup. Each state has its own time.
+//
+// RFC 1122 sec 3.3.1.4: "hosts MUST NOT actively check the status of a first-hop gateway by simply pinging the gateway
+// continuously."
+// RFC 1122 sec 3.3.1.4: "pinging MUST be used only when traffic is being sent to the gateway and when there is no other
+// positive indication to suggest that the gateway is functioning."
 static embed_bool ip4_route_probe_due(const Ip4RouteEntry *e, uint32_t now_ms)
 {
     const uint32_t wait = (e->gw_state == IP4_ROUTE_GW_ALIVE)     ? IDEMIP_IP4_GATEWAY_REROUTE_MS
@@ -418,6 +425,11 @@ static embed_bool ip4_route_probe_due(const Ip4RouteEntry *e, uint32_t now_ms)
 // The algorithm of sec 3.3.1.4 at the time that a datagram takes row @p row: "If no ping reply was received in N tries,
 // the gateway would be assumed to have failed". Reports the row that the datagram takes after it, and the gateway that
 // needs a probe.
+//
+// RFC 1122 sec 3.3.1.4: "The IP layer MUST be able to detect the failure of a "next- hop" gateway that is listed in its
+// route cache"
+// RFC 1122 sec 3.3.1.4: "A particular gateway SHOULD NOT be used indefinitely in the absence of positive indications
+// that it is functioning."
 static uint8_t ip4_route_watch(uint8_t *work, uint8_t row, const Ip4RouteQuery *query)
 {
     Ip4RouteIo *const io = IP4_ROUTE_IO(work);
@@ -633,6 +645,8 @@ void idemip_ip4_route_remove(uint8_t *work)
 // is to be transmitted directly to the destination host", so the next hop is the destination itself;
 // with it, case (c) sends to field (4). No row matching and no default gateway is BUSY: sec 3.3.1.2
 // builds rows as datagrams flow, and an added route or a Redirect makes the same lookup succeed.
+//
+// RFC 1122 sec 3.3.1.2: "the IP layer MUST pick a gateway from its list of "default" gateways"
 void idemip_ip4_route_lookup(uint8_t *work)
 {
     if (!work)
@@ -700,6 +714,8 @@ void idemip_ip4_route_lookup(uint8_t *work)
 // A gateway of zero, a gateway off every connected net, a source that is not the first hop, and a route sec 3.3.1.2
 // flagged static without flagging it overridable are all ERR: the same Redirect can never be applied. A table with no
 // row for the destination, or no free row to create one in, is BUSY.
+//
+// RFC 1122 sec 3.3.1.2: "the source host MUST keep a "route cache" of mappings to next-hop gateways"
 void idemip_ip4_route_redirect(uint8_t *work)
 {
     if (!work)
@@ -986,6 +1002,8 @@ void idemip_ip4_route_reverse_path(uint8_t *work)
 // RFC 1122 sec 3.3.1.4: "Positive advice would reset the reroute timer to Tr. Negative advice would reduce or zero the
 // reroute timer." A probe that went out starts the time of its answer. Bad advice changes nothing while a probe is out,
 // and nothing for a dead gateway. A probe of a dead gateway starts its slow time again.
+//
+// RFC 1122 sec 3.2.2.1: "it MUST NOT be used as proof of a dead gateway"
 void idemip_ip4_route_advise(uint8_t *work)
 {
     if (!work)

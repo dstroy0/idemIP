@@ -180,6 +180,9 @@ void test_a_route_through_another_host_does_not_change(void)
 
 // RFC 1812 sec 5.3.13.5: "Routers MUST support the Record Route option in forwarded packets." A full one goes on
 // without an address.
+//
+// RFC 1122 sec 3.3.5: "A host that is forwarding a source-routed datagram containing a Record Route option MUST update
+// that option, if it has room."
 void test_record_route_takes_the_address_of_the_outgoing_interface(void)
 {
     static const uint8_t before[] = {7u, 11u, 4u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
@@ -193,6 +196,9 @@ void test_record_route_takes_the_address_of_the_outgoing_interface(void)
 }
 
 // RFC 791 sec 3.1, flag 0: "time stamps only, stored in consecutive 32-bit words". A full area counts an overflow.
+//
+// RFC 1122 sec 3.3.5: "A host that is forwarding a source-routed datagram containing a Timestamp Option MUST add the
+// current timestamp to that option"
 void test_a_timestamp_goes_in_and_a_full_area_counts_an_overflow(void)
 {
     static const uint8_t before[] = {68u, 8u, 5u, 0u, 0u, 0u, 0u, 0u};

@@ -456,6 +456,8 @@ static IdemIpStatus out_claim(uint8_t *work, uint8_t netif)
 }
 
 // The header of the link before the len octets that are in the claimed buffer, the pad behind them, and the post.
+//
+// RFC 1122 sec 2.3.3: "MUST be able to send and receive packets using RFC-894 encapsulation"
 static void out_emit(uint8_t *work, uint8_t netif, const uint8_t *mac, uint16_t type, size_t len, IdemIpPathCast cast)
 {
     OutIfRow *const row = OUT_IF_AT(work, netif);
@@ -705,7 +707,15 @@ static void out_unreachable(uint8_t *work, uint8_t index)
 
 #endif // IDEMIP_ENABLE_IPV6
 
-// The hardware address of the next hop. True where the row left the wait: it has an answer, or it failed.
+// The hardware address of the next hop. True where the row left the wait: it has an answer, or it failed. RFC 826: "To
+// actually transmit the Ethernet packet a 48.bit Ethernet address must be generated." It has some lower layer that
+// "must consult the Address Resolution module (perhaps implemented in the Ethernet support module) to convert the
+// <protocol type, target protocol address> pair to a 48.bit Ethernet address."
+//
+// RFC 1122 sec 2.3.3: "Address translation from Internet addresses to link-layer addresses on Ethernet and IEEE 802
+// networks MUST be managed by the Address Resolution Protocol (ARP)."
+// RFC 1122 sec 2.4: "The link layer MUST NOT report a Destination Unreachable error to IP solely because there is no
+// ARP cache entry for a destination."
 static embed_bool out_resolve(uint8_t *work, uint8_t index)
 {
     OutRow *const row = OUT_ROW_AT(work, index);
@@ -1000,6 +1010,16 @@ static IdemIpStatus out_identify(uint8_t *work, embed_bool atomic, uint16_t *ide
 // RFC 791 sec 3.1: "Bit 0: reserved, must be zero"
 //
 // RFC 791 sec 3.2: "it must be careful to send well-formed datagrams"
+// RFC 1122 sec 3.2.1.6: "The IP layer MUST provide a means for the transport layer to set the TOS field of every
+// datagram that is sent; the default is all zero bits."
+// RFC 1122 sec 3.2.1.7: "The IP layer MUST provide a means for the transport layer to set the TTL field of every
+// datagram that is sent."
+// RFC 1122 sec 3.2.1.8: "There MUST be a means for the transport layer to specify IP options to be included in
+// transmitted IP datagrams (see Section 3.4)."
+// RFC 1122 sec 3.2.1.8: "A host MUST support originating a source route and MUST be able to act as the final
+// destination of a source route."
+// RFC 1122 sec 4.1.3.2: "An application MUST be able to specify IP options to be sent in its UDP datagrams, and UDP
+// MUST pass these options to the IP layer."
 static void out_build(uint8_t *work, uint8_t *dgram, const Ip4Path *path, const OutputSend4Args *args, uint16_t ident)
 {
     const size_t hdr_len = (size_t)IDEMIP_IPV4_HDR_LEN + args->options_len;
@@ -1175,6 +1195,8 @@ static void out_probe(uint8_t *work, uint32_t gw, uint8_t netif)
 // --- the packets of IPv6 -----------------------------------------------------
 
 // RFC 2464 sec 7.
+//
+// RFC 1122 sec 3.3.7: "A host SHOULD support local IP multicasting on all connected networks"
 static void out_group_mac(uint8_t *mac, const uint8_t *group)
 {
     mac[0] = IDEMIP_ETHIP6_MCAST_0;
@@ -1486,6 +1508,9 @@ void idemip_output_if_bind(uint8_t *work)
 
 #if IDEMIP_ENABLE_IPV4
 
+// RFC 1122 sec 3.3.3: "A host MUST implement a mechanism to allow the transport layer to learn MMS_S"
+//
+// RFC 1122 sec 4.1.3.5: "There SHOULD be a way to communicate the chosen source address up to the application layer"
 void idemip_output_path4(uint8_t *work)
 {
     if (!work)

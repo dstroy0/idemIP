@@ -462,6 +462,11 @@ static void expect_frame(unsigned index, uint8_t netif, const uint8_t *mac, uint
 // RFC 1122 sec 3.3.1.1 (b) sends straight to a host of a connected network, on the interface of that network and from
 // its address. RFC 894 has the shortest frame at 46 octets of data, with zeros behind the datagram. The Total Length
 // does not count them. RFC 3828 sec 3.4: "The sender IP module MUST NOT pad the IP payload with extra octets".
+//
+// RFC 1122 sec 2.3.3: "MUST be able to send and receive packets using RFC-894 encapsulation"
+// RFC 1122 sec 3.2.1.7: "When a fixed TTL value is used, it MUST be configurable."
+// RFC 1122 sec 3.3.1.1: "The host IP layer MUST operate correctly in a minimal network environment, and in particular,
+// when there are no gateways."
 void test_a_datagram_to_a_neighbor_goes_out_at_once(void)
 {
     learn(PEER0, g_peer_mac, 0u);
@@ -476,6 +481,7 @@ void test_a_datagram_to_a_neighbor_goes_out_at_once(void)
     expect_frame(0u, 0u, g_peer_mac, IP0, PEER0, 10u);
     expect_frame(1u, 1u, g_peer_mac, IP1, PEER_IF1, 100u);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP_DEFAULT_TTL, idemip_ip4_ttl(sent_ip(0u)));
+    TEST_ASSERT_EQUAL_HEX8(0u, idemip_ip4_tos(sent_ip(0u)));
     TEST_ASSERT_EQUAL_UINT8(253u, idemip_ip4_proto(sent_ip(0u)));
     TEST_ASSERT_EQUAL_UINT(IDEMIP_ETH_HDR_LEN + 46u, g_log_len[0]);
     for (size_t i = 30u; i < 46u; i++)
@@ -495,6 +501,14 @@ void test_a_datagram_to_a_neighbor_goes_out_at_once(void)
 // RFC 791 sec 3.1: "Bit 0: reserved, must be zero"
 //
 // RFC 791 sec 3.2: "it must be careful to send well-formed datagrams"
+// RFC 1122 sec 3.2.1.6: "The IP layer MUST provide a means for the transport layer to set the TOS field of every
+// datagram that is sent; the default is all zero bits."
+// RFC 1122 sec 3.2.1.7: "The IP layer MUST provide a means for the transport layer to set the TTL field of every
+// datagram that is sent."
+// RFC 1122 sec 3.2.1.8: "There MUST be a means for the transport layer to specify IP options to be included in
+// transmitted IP datagrams (see Section 3.4)."
+// RFC 1122 sec 4.1.3.2: "An application MUST be able to specify IP options to be sent in its UDP datagrams, and UDP
+// MUST pass these options to the IP layer."
 void test_the_header_has_what_the_caller_asked_for(void)
 {
     static const uint8_t alert[4] = {IDEMIP_IP4_OPT_RA, 4u, 0u, 0u};
@@ -560,6 +574,9 @@ void test_a_datagram_with_no_identification_left_is_busy(void)
 // --- the hardware address ----------------------------------------------------
 
 // RFC 1122 sec 2.3.2.2: the datagram waits for the answer, and goes out with no step of its transport.
+//
+// RFC 1122 sec 2.4: "The link layer MUST NOT report a Destination Unreachable error to IP solely because there is no
+// ARP cache entry for a destination."
 void test_a_datagram_waits_for_the_hardware_address(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 60u));
@@ -770,6 +787,8 @@ void test_the_nearest_interface_has_the_datagram(void)
 
 // RFC 1122 sec 3.3.1.1: a limited broadcast or a group goes to the link layer of an interface. RFC 1112 sec 6.1 has the
 // default Time to Live of a group at 1, and sec 6.4 the map of its address. sec 3.2.1.3 (e) has the directed broadcast.
+//
+// RFC 1122 sec 3.3.7: "A host SHOULD support local IP multicasting on all connected networks"
 void test_a_broadcast_and_a_group_need_no_resolution(void)
 {
     static const uint8_t group_mac[IDEMIP_MAC_LEN] = {0x01, 0x00, 0x5E, 0x01, 0x02, 0x03};
@@ -902,6 +921,12 @@ void test_the_path_to_this_host_has_the_mtu_of_its_interface(void)
 //
 // RFC 791 sec 3.3: "The internet module must check to see that the source address is one of the legal address for
 // this host."
+// RFC 1122 sec 3.3.4.2: "An application MUST be able to explicitly specify the source address for initiating a
+// connection or a request."
+// RFC 1122 sec 4.1.3.5: "An application program MUST be able to specify the IP source address to be used for sending a
+// UDP datagram"
+// RFC 1122 sec 4.1.3.6: "When a host sends a UDP datagram, the source address MUST be (one of) the IP address(es) of
+// the host."
 void test_the_source_is_an_address_of_this_host(void)
 {
     learn(PEER0, g_peer_mac, 0u);
@@ -947,6 +972,10 @@ void test_an_address_that_is_no_destination_is_refused(void)
 
 // RFC 1122 sec 3.4 GET_SRCADDR and GET_MAXSIZES: a transport asks before it builds its checksum. The path MTU of RFC
 // 1191 is on the row of the route.
+//
+// RFC 1122 sec 3.3.3: "A host MUST implement a mechanism to allow the transport layer to learn MMS_S"
+// RFC 1122 sec 3.3.4.2: "In the absence of such a specification, the networking software MUST choose a source address."
+// RFC 1122 sec 4.1.3.5: "There SHOULD be a way to communicate the chosen source address up to the application layer"
 void test_a_path_has_its_source_and_its_size(void)
 {
     io()->path4_args = (OutputPath4Args){.dst = FAR, .netif = IDEMIP_OUTPUT_NETIF_ANY};
@@ -1318,6 +1347,8 @@ void test_an_interface_with_no_ring_discards(void)
 // RFC 791 sec 3.1: "the gateway or host IP must send the datagram directly to the next address in the source route
 // through only the directly connected network indicated in the next address to reach the next gateway or host
 // specified in the route"
+// RFC 1122 sec 3.2.1.8: "A host MUST support originating a source route and MUST be able to act as the final
+// destination of a source route."
 void test_a_source_route_goes_to_its_first_gateway(void)
 {
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
@@ -2662,6 +2693,12 @@ void test_a_copy_that_waits_holds_up_no_link(void)
 
 // The whole of it: a datagram to a host that nobody asked for yet. The tick asks, the answer comes in, and the same
 // tick sends the datagram. The caller did one send and two ticks.
+// RFC 826: "To actually transmit the Ethernet packet a 48.bit Ethernet address must be generated", and some lower layer
+// "must consult the Address Resolution module (perhaps implemented in the Ethernet support module) to convert the
+// <protocol type, target protocol address> pair to a 48.bit Ethernet address."
+//
+// RFC 1122 sec 2.3.3: "Address translation from Internet addresses to link-layer addresses on Ethernet and IEEE 802
+// networks MUST be managed by the Address Resolution Protocol (ARP)."
 void test_a_tick_resolves_an_address_and_sends_the_datagram(void)
 {
     tick_up();
