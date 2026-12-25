@@ -1974,6 +1974,20 @@ static void d_tcp_icmp(uint8_t *work, const DispatchQuote *quote)
                               .hard_aborts = (embed_bool)(IDEMIP_TCP_ICMP_HARD_ABORTS != 0)};
     io->tcp_icmp = tcp_icmp.judge(&args);
     io->pcb = pcb;
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    // RFC 7413 sec 4.1.3.1 has "ICMP error messages" as negative responses to the SYN of a Fast Open. An error that the
+    // judge put aside says nothing, or anyone could turn Fast Open off.
+    if (io->tcp_icmp >= IDEMIP_TCP_ICMP_SOFT && args.state == IDEMIP_TCP_STATE_SYN_SENT &&
+        (tp->ctl.flags & IDEMIP_TCP_CTL_FASTOPEN) != 0u)
+    {
+        tp->fastopen_args = (TcpPcbFastOpenArgs){.local_ip = quote->local_ip,
+                                                 .remote_ip = quote->remote_ip,
+                                                 .now_ms = io->input_args.now_ms,
+                                                 .remote_port = tp->info.remote_port,
+                                                 .ip_version = quote->ip_version};
+        TcpPcb.fastopen_off(ctx->tcp_pcb);
+    }
+#endif
     if (io->tcp_icmp == IDEMIP_TCP_ICMP_ABORT)
     {
         d_tcp_load_in(work, tp->info.listener, io->input_args.now_ms);

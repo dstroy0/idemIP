@@ -1510,7 +1510,21 @@ void test_the_keep_alive_interval_starts_with_the_connection(void)
     TEST_ASSERT_EQUAL_UINT32(NOW + 9000u, loaded(pcb)->keep_deadline);
 }
 
-// RFC 7413 sec 4.2.2: a cookie request gets its cookie in each SYN,ACK. The options do not hold it beside a signature.
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+// The SYN,ACK of @p pcb found no place and goes at the next tick, as the first one.
+static void owe_the_syn_ack(uint16_t pcb)
+{
+    (void)loaded(pcb);
+    table()->ctl.nrtx = 0u;
+    table()->ctl.tx |= (uint16_t)IDEMIP_TCP_TX_SYN_OWED;
+    TcpPcb.store(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
+}
+#endif
+
+// RFC 7413 sec 4.2.2: a cookie request gets its cookie in the SYN,ACK. "If the SYN-ACK timer fires, the server SHOULD
+// retransmit a SYN-ACK segment with neither data nor Fast Open options for compatibility reasons." The options do not
+// hold a cookie beside a signature.
 void test_a_cookie_request_gets_its_cookie(void)
 {
 #if IDEMIP_ENABLE_TCP_FASTOPEN
@@ -1532,26 +1546,22 @@ void test_a_cookie_request_gets_its_cookie(void)
     const uint16_t pcb = dispatch()->pcb;
     tick_at(NOW + IDEMIP_TCP_RTO_INIT_MS);
     TEST_ASSERT_EQUAL_UINT(2u, g_logged);
-    uint8_t first[IDEMIP_TCP_FASTOPEN_COOKIE_BYTES];
-    for (unsigned i = 0u; i < 2u; i++)
-    {
-        const Sent got = sent(i);
-        const TcpInOpts opts = options_of(&got);
-        TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_FASTOPEN_COOKIE_BYTES, opts.fastopen_len);
-        if (i == 0u)
-        {
-            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = first, .src = opts.fastopen_cookie, .bytes = sizeof first);
-        }
-        TEST_ASSERT_EQUAL_HEX8_ARRAY(first, opts.fastopen_cookie, sizeof first);
-    }
-    // Without the key, and then without the generator, the next SYN,ACK goes with no cookie.
+    const Sent answered = sent(0u);
+    const TcpInOpts given = options_of(&answered);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_TCP_IN_OPT_FASTOPEN, given.present & IDEMIP_TCP_IN_OPT_FASTOPEN);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_FASTOPEN_COOKIE_BYTES, given.fastopen_len);
+    const Sent repeated = sent(1u);
+    TEST_ASSERT_EQUAL_HEX8(given.present & ~IDEMIP_TCP_IN_OPT_FASTOPEN, options_of(&repeated).present);
+    // Without the key, and then without the generator, a SYN,ACK goes with no cookie.
     TcpIsn.reset(isn_mem);
+    owe_the_syn_ack(pcb);
     tick_at((loaded(pcb), table()->ctl.rtx_deadline));
     const Sent keyless = sent(2u);
     TEST_ASSERT_EQUAL_HEX8(0u, options_of(&keyless).present & IDEMIP_TCP_IN_OPT_FASTOPEN);
     io()->bind_args.tcp_isn = NULL;
     TcpOut.bind(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    owe_the_syn_ack(pcb);
     tick_at((loaded(pcb), table()->ctl.rtx_deadline));
     const Sent alone = sent(3u);
     TEST_ASSERT_EQUAL_HEX8(0u, options_of(&alone).present & IDEMIP_TCP_IN_OPT_FASTOPEN);
@@ -1581,7 +1591,7 @@ void test_a_cookie_request_gets_its_cookie(void)
     TcpAo.add(ao_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, keys->status);
     ctl->ao = (TcpPcbAo){.on = EMBED_TRUE, .send_id = 61u, .recv_id = 84u};
-    ctl->tx |= (uint8_t)IDEMIP_TCP_TX_COOKIE | (uint8_t)IDEMIP_TCP_TX_WS_OK;
+    ctl->tx |= (uint8_t)IDEMIP_TCP_TX_COOKIE | (uint8_t)IDEMIP_TCP_TX_WS_OK | (uint8_t)IDEMIP_TCP_TX_SYN_OWED;
     ctl->flags |= (uint16_t)(IDEMIP_TCP_CTL_TS_OK | IDEMIP_TCP_CTL_SACK_OK);
     TcpPcb.store(pcb_mem);
     tick_at(ctl->rtx_deadline);
@@ -1589,6 +1599,59 @@ void test_a_cookie_request_gets_its_cookie(void)
     const Sent signed_one = sent(1u);
     TEST_ASSERT_EQUAL_HEX8(SYN_OPTIONS, options_of(&signed_one).present);
 #endif
+#endif
+}
+
+// RFC 7413 sec 4.2.2 step 4: "Buffer the data and notify the application." So the application takes the data before the
+// connection is ESTABLISHED, and the window opens. The peer can have no connection yet, so no segment goes for the
+// window until the connection is there.
+void test_an_application_takes_the_data_of_a_syn(void)
+{
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    table()->listen_args = (TcpPcbListenArgs){
+        .ip = g_local4, .port = LOCAL_PORT, .backlog = 2u, .ip_version = 4u, .rcv_wnd = 60u, .fastopen = EMBED_TRUE};
+    TcpPcb.listen(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
+    TcpIsnIo *const isn = IDEMIP_TCP_ISN_IO(isn_mem);
+    isn->gen_args = (TcpIsnGenArgs){.local_ip = g_local4,
+                                    .remote_ip = g_peer4,
+                                    .now_ms = g_now,
+                                    .local_port = LOCAL_PORT,
+                                    .remote_port = PEER_PORT,
+                                    .ip_version = 4u};
+    TcpIsn.fastopen_cookie(isn_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, isn->status);
+    uint8_t cookie[IDEMIP_TCP_FASTOPEN_COOKIE_BYTES];
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = cookie, .src = isn->fastopen_args.cookie, .bytes = sizeof cookie);
+    receive_with((TcpOutBuildArgs){.seq = IRS,
+                                   .flags = IDEMIP_TCP_SYN,
+                                   .wnd = 0x4000u,
+                                   .len = 50u,
+                                   .fastopen_cookie = cookie,
+                                   .fastopen_len = sizeof cookie,
+                                   .opts = IDEMIP_TCP_OUT_OPT_FASTOPEN},
+                 0u);
+    const uint16_t pcb = dispatch()->pcb;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_RECEIVED, (loaded(pcb), table()->state));
+    TEST_ASSERT_EQUAL_UINT32(IRS + 51u, table()->vars.rcv_nxt);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    io()->run_args = (TcpOutRunArgs){.pcb = pcb, .len = 51u, .now_ms = g_now};
+    TcpOut.taken(work);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "the SYN had 50 octets");
+    io()->run_args.len = 50u;
+    TcpOut.taken(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_UINT32(60u, (loaded(pcb), table()->vars.rcv_wnd));
+    tick_at(g_now + 1u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(1u, g_logged, "the peer has no connection yet");
+    receive(IRS + 51u, table()->vars.iss + 1u, IDEMIP_TCP_ACK, 0u);
+    tick_at(g_now + 1u);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    const Sent update = sent(1u);
+    expect_numbers(&update, table()->vars.iss + 1u, IRS + 51u, IDEMIP_TCP_ACK);
+    TEST_ASSERT_EQUAL_HEX16(60u, idemip_tcp_window(update.seg));
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_FASTOPEN is 0");
 #endif
 }
 
@@ -2696,6 +2759,446 @@ void test_the_path_mtu_search_sends_a_probe(void)
     expect_data(before, 1500u, SEG, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
 }
 
+// --- the client of RFC 7413 ------------------------------------------------------------------------------
+
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+static const uint8_t g_cookie[8] = {0xC0u, 0x0Cu, 0x1Eu, 4u, 5u, 6u, 7u, 8u};
+
+static TcpPcbFastOpenArgs *cache_path(void)
+{
+    TcpPcbFastOpenArgs *const path = &table()->fastopen_args;
+    *path = (TcpPcbFastOpenArgs){
+        .local_ip = local(), .remote_ip = remote(), .now_ms = g_now, .remote_port = PEER_PORT, .ip_version = g_ver};
+    return path;
+}
+
+// What the cache has of the path to the peer.
+static const TcpPcbFastOpenInfo *cached(void)
+{
+    (void)cache_path();
+    TcpPcb.fastopen_get(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
+    return &table()->fastopen;
+}
+
+static void cache_cookie(uint16_t mss)
+{
+    TcpPcbFastOpenArgs *const path = cache_path();
+    path->mss = mss;
+    path->cookie_len = sizeof g_cookie;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = path->cookie, .src = g_cookie, .bytes = sizeof g_cookie);
+    TcpPcb.fastopen_put(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
+}
+
+// An OPEN with Fast Open and @p len octets of g_bulk.
+static uint16_t opening_fast(uint16_t len)
+{
+    const uint16_t pcb = opening();
+    table()->opt_args = (TcpPcbOptArgs){.index = pcb, .ttl = 64u, .r2_syn = IDEMIP_TCP_R1 + 1u};
+    TcpPcb.opt(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
+    for (size_t i = 0u; i < sizeof g_bulk; i++)
+    {
+        // Explicit cast narrows a pattern that differs between two octets that are near.
+        g_bulk[i] = (uint8_t)((i * 7u) + (i >> 8));
+    }
+    io()->run_args.fastopen = EMBED_TRUE;
+    io()->run_args.data = (len != 0u) ? g_bulk : NULL;
+    io()->run_args.len = len;
+    TcpOut.connect(work);
+    return pcb;
+}
+
+// The SYN,ACK of the peer, which acknowledges @p octets of the data.
+static void answer(uint32_t octets, embed_bool cookie)
+{
+    receive_with((TcpOutBuildArgs){.seq = IRS,
+                                   .ack = g_first + octets,
+                                   .flags = IDEMIP_TCP_SYN | IDEMIP_TCP_ACK,
+                                   .wnd = PEER_WINDOW,
+                                   .mss = 1460u,
+                                   .fastopen_cookie = g_cookie,
+                                   .fastopen_len = sizeof g_cookie,
+                                   .opts = (uint16_t)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_SACK_PERM |
+                                                      (cookie ? IDEMIP_TCP_OUT_OPT_FASTOPEN : 0u))},
+                 0u);
+    flush();
+}
+
+// Frame @p index is a SYN with the cookie in @p cookie_len octets, and with the first @p len octets of g_bulk.
+static void expect_syn(unsigned index, embed_bool option, uint8_t cookie_len, uint16_t len)
+{
+    const Sent got = sent(index);
+    const TcpInOpts opts = options_of(&got);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_SYN, got.flags & ~IDEMIP_TCP_PSH);
+    TEST_ASSERT_EQUAL_UINT32(g_first - 1u, idemip_tcp_seq(got.seg));
+    TEST_ASSERT_EQUAL_HEX8(option ? IDEMIP_TCP_IN_OPT_FASTOPEN : 0u, opts.present & IDEMIP_TCP_IN_OPT_FASTOPEN);
+    TEST_ASSERT_EQUAL_UINT8(cookie_len, opts.fastopen_len);
+    if (cookie_len != 0u)
+    {
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_cookie, opts.fastopen_cookie, cookie_len);
+    }
+    TEST_ASSERT_EQUAL_UINT16(len, got.len - got.hdr_len);
+    if (len != 0u)
+    {
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_bulk, got.seg + got.hdr_len, len);
+    }
+}
+
+// RFC 8985 sec 8 has one timer at a time, so the one of a loss probe can stand in for the retransmission timer.
+static embed_bool a_timer_runs(uint16_t pcb)
+{
+    const TcpPcbCtl *const ctl = loaded(pcb);
+#if IDEMIP_ENABLE_TCP_RACK
+    if (ctl->rack_deadline != IDEMIP_TCP_TIMER_OFF)
+    {
+        return EMBED_TRUE;
+    }
+#endif
+    return (embed_bool)(ctl->rtx_deadline != IDEMIP_TCP_TIMER_OFF);
+}
+
+static void first_octet_of(uint16_t pcb)
+{
+    (void)loaded(pcb);
+    g_first = table()->vars.iss + 1u;
+}
+#endif
+
+// RFC 7413 sec 4.2.1: "Any client attempting TFO MUST first request a cookie from the server". Its SYN has the option
+// with no cookie, and the data goes after the SYN exchange. RFC 7413 sec 4.1.3: "The client MUST cache cookies from
+// servers for later Fast Open connections."
+void test_a_fast_open_with_no_cookie_asks_for_one(void)
+{
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    static const uint8_t versions[2] = {4u, 6u};
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        setUp();
+        g_ver = versions[i];
+        const uint16_t pcb = opening_fast(100u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+        first_octet_of(pcb);
+        TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+        expect_syn(0u, EMBED_TRUE, 0u, 0u);
+        TEST_ASSERT_EQUAL_UINT32(g_first, table()->vars.snd_nxt);
+        answer(0u, EMBED_TRUE);
+        TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+        expect_data(1u, 0u, 100u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+        const TcpPcbFastOpenInfo *const got = cached();
+        TEST_ASSERT_FALSE(got->off);
+        TEST_ASSERT_EQUAL_UINT16(1460u, got->mss);
+        TEST_ASSERT_EQUAL_UINT8(sizeof g_cookie, got->cookie_len);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_cookie, got->cookie, sizeof g_cookie);
+        tearDown();
+    }
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_FASTOPEN is 0");
+#endif
+}
+
+// RFC 7413 sec 4.2.2: "To open a TFO connection, the client MUST have obtained a cookie from the server". The SYN has
+// "any data up to the cached server MSS or default 536 bytes", and SND.NXT counts it. The octets that do not fit follow
+// the SYN exchange.
+void test_a_fast_open_with_a_cookie_has_its_data_in_the_syn(void)
+{
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    static const uint8_t versions[2] = {4u, 6u};
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        setUp();
+        g_ver = versions[i];
+        cache_cookie(1460u);
+        const uint16_t pcb = opening_fast(100u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+        first_octet_of(pcb);
+        expect_syn(0u, EMBED_TRUE, sizeof g_cookie, 100u);
+        TEST_ASSERT_EQUAL_HEX16_MESSAGE(IDEMIP_TCP_SYN | IDEMIP_TCP_PSH, sent(0u).flags, "the queue ends there");
+        TEST_ASSERT_EQUAL_UINT32(g_first + 100u, table()->vars.snd_nxt);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_SENT, table()->state);
+        answer(100u, EMBED_FALSE);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, state_of(pcb));
+        TEST_ASSERT_EQUAL_UINT16_MESSAGE(IDEMIP_TCP_PCB_NONE, table()->info.unsent, "the queue still has the data");
+        TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, table()->ctl.rtx_deadline);
+        TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+        const Sent ack = sent(1u);
+        expect_numbers(&ack, g_first + 100u, IRS + 1u, IDEMIP_TCP_ACK);
+        TEST_ASSERT_FALSE(cached()->off);
+        tearDown();
+    }
+
+    setUp();
+    cache_cookie(300u);
+    const uint16_t pcb = opening_fast(500u);
+    first_octet_of(pcb);
+    const uint16_t in_syn = (uint16_t)(sent(0u).len - sent(0u).hdr_len);
+    expect_syn(0u, EMBED_TRUE, sizeof g_cookie, in_syn);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(300u, in_syn + sent(0u).hdr_len - IDEMIP_TCP_HDR_LEN, "RFC 6691 sec 2");
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_SYN, sent(0u).flags);
+    answer(in_syn, EMBED_FALSE);
+    expect_data(1u, in_syn, (uint16_t)(500u - in_syn), IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_FASTOPEN is 0");
+#endif
+}
+
+// A SYN has its cookie where no data goes in it: the application gave none, or the options take the MSS of the server.
+void test_a_fast_open_with_no_data_has_its_cookie(void)
+{
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    static const uint16_t mss[2] = {1460u, 8u};
+    static const uint16_t len[2] = {0u, 50u};
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        setUp();
+        cache_cookie(mss[i]);
+        const uint16_t pcb = opening_fast(len[i]);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+        first_octet_of(pcb);
+        expect_syn(0u, EMBED_TRUE, sizeof g_cookie, 0u);
+        TEST_ASSERT_EQUAL_UINT32(g_first, table()->vars.snd_nxt);
+        answer(0u, EMBED_FALSE);
+        TEST_ASSERT_FALSE_MESSAGE(cached()->off, "the server left nothing");
+        tearDown();
+    }
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_FASTOPEN is 0");
+#endif
+}
+
+// RFC 7413 sec 4.1.3: "Without a cached server MSS, the amount of data in the SYN packet is limited to the default MSS
+// of 536 bytes for IPv4 [RFC1122] and 1220 bytes for IPv6 [RFC2460]."
+void test_a_fast_open_with_no_mss_takes_the_default(void)
+{
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    cache_cookie(0u);
+    const uint16_t pcb = opening_fast(2u * SEG);
+    first_octet_of(pcb);
+    const Sent got = sent(0u);
+    const uint32_t most = (SEG < 536u) ? SEG : 536u;
+    TEST_ASSERT_EQUAL_UINT32(most, (uint32_t)got.len - IDEMIP_TCP_HDR_LEN);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_FASTOPEN is 0");
+#endif
+}
+
+// RFC 7413 sec 4.2.2: "The client SHOULD retransmit any unacknowledged data in the first ACK packet in step 2." RFC
+// 7413 sec 4.1.3.1: "The client MUST cache negative responses from the server in order to avoid potential connection
+// failures." So the next OPEN has a SYN with nothing of Fast Open.
+void test_data_that_the_syn_ack_leaves_goes_again_with_the_ack(void)
+{
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    static const uint8_t refuse[2] = {0u, IDEMIP_TCP_REFUSE_SACK};
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        setUp();
+        cache_cookie(1460u);
+        const uint16_t pcb = opening();
+        table()->opt_args = (TcpPcbOptArgs){.index = pcb, .ttl = 64u, .refuse = refuse[i]};
+        TcpPcb.opt(pcb_mem);
+        io()->run_args.fastopen = EMBED_TRUE;
+        io()->run_args.data = g_bulk;
+        io()->run_args.len = 200u;
+        TcpOut.connect(work);
+        first_octet_of(pcb);
+        TEST_ASSERT_EQUAL_UINT32(g_first + 200u, table()->vars.snd_nxt);
+        answer(0u, EMBED_TRUE);
+        TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+        expect_data(1u, 0u, 200u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+        TEST_ASSERT_TRUE(a_timer_runs(pcb));
+        TEST_ASSERT_EQUAL_UINT32(g_first + 200u, table()->vars.snd_nxt);
+        TEST_ASSERT_GREATER_THAN_UINT32_MESSAGE(SEG, table()->ctl.cwnd, "no congestion was there");
+        TEST_ASSERT_TRUE(cached()->off);
+        g_now = NOW + 40u;
+        acknowledge(200u, PEER_WINDOW);
+        TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, (loaded(pcb), table()->info.unsent));
+        TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+        tearDown();
+    }
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_FASTOPEN is 0");
+#endif
+}
+
+// The data of the SYN goes at a later tick where the send path has no place, and the retransmission timer runs for it.
+void test_data_of_a_syn_waits_with_a_timer(void)
+{
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    cache_cookie(1460u);
+    const uint16_t pcb = opening_fast(200u);
+    first_octet_of(pcb);
+    fill_the_send_path();
+    answer(0u, EMBED_FALSE);
+    TEST_ASSERT_TRUE(a_timer_runs(pcb));
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    empty_the_send_path();
+    expect_data(1u + IDEMIP_OUTPUT_DATAGRAMS, 0u, 200u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_FASTOPEN is 0");
+#endif
+}
+
+// RFC 7413 sec 4.2.2: "when the SYN timer fires, the client SHOULD retransmit a SYN packet without data and Fast Open
+// options." The SYN,ACK that comes then has no cookie and leaves the data, so the path drops such a SYN.
+void test_a_syn_that_goes_again_has_nothing_of_fast_open(void)
+{
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        setUp();
+        const uint16_t len = (i == 0u) ? 100u : 0u;
+        if (len != 0u)
+        {
+            cache_cookie(1460u);
+        }
+        const uint16_t pcb = opening_fast(len);
+        first_octet_of(pcb);
+        tick_at(NOW + IDEMIP_TCP_RTO_INIT_MS);
+        TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+        expect_syn(0u, EMBED_TRUE, (len != 0u) ? sizeof g_cookie : 0u, len);
+        expect_syn(1u, EMBED_FALSE, 0u, 0u);
+        answer(0u, EMBED_FALSE);
+        TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+        if (len != 0u)
+        {
+            expect_data(2u, 0u, len, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+        }
+        TEST_ASSERT_TRUE(cached()->off);
+        tearDown();
+    }
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_FASTOPEN is 0");
+#endif
+}
+
+// RFC 7413 sec 4.1.3.1 has "no response (SYN-ACK) from the server at all" as the most important negative response, and
+// an ICMP error as another one. The next OPEN then has an ordinary SYN, and its data goes after the SYN exchange.
+void test_a_server_that_does_not_answer_gets_an_ordinary_syn(void)
+{
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    cache_cookie(1460u);
+    const uint16_t pcb = opening_fast(100u);
+    for (unsigned i = 0u; i < 8u && state_of(pcb) != IDEMIP_TCP_STATE_CLOSED; i++)
+    {
+        TEST_ASSERT_FALSE(cached()->off);
+        tick_at(loaded(pcb)->rtx_deadline);
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, state_of(pcb));
+    TEST_ASSERT_TRUE(cached()->off);
+    TcpPcb.close(pcb_mem);
+    g_logged = 0u;
+    const uint16_t next = opening_fast(100u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    first_octet_of(next);
+    expect_syn(0u, EMBED_FALSE, 0u, 0u);
+    answer(0u, EMBED_FALSE);
+    expect_data(1u, 0u, 100u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_FASTOPEN is 0");
+#endif
+}
+
+// RFC 7413 sec 2: "TCP implementations MUST NOT use TFO by default, but only use TFO if requested explicitly by the
+// application on a per-service-port basis." The cache has a cookie here, and the OPEN does not ask.
+void test_an_open_that_does_not_ask_has_no_fast_open(void)
+{
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    cache_cookie(1460u);
+    const uint16_t pcb = opening();
+    io()->run_args.data = g_data;
+    io()->run_args.len = 10u;
+    TcpOut.connect(work);
+    first_octet_of(pcb);
+    expect_syn(0u, EMBED_FALSE, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, table()->info.unsent);
+#else
+    (void)opening();
+    io()->run_args.fastopen = EMBED_TRUE;
+    TcpOut.connect(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+#endif
+}
+
+// RFC 7413 sec 4.2.2: "If the SYN packet does not have enough option space for the Fast Open option, abort TFO and fall
+// back to the regular 3WHS." The signature of RFC 5925 leaves no space, and that says nothing of the path.
+void test_a_syn_with_no_space_for_the_cookie_is_an_ordinary_one(void)
+{
+#if IDEMIP_ENABLE_TCP_FASTOPEN && IDEMIP_ENABLE_TCP_AO
+    cache_cookie(1460u);
+    static const uint8_t secret[16] = {0x61u, 0x62u, 0x63u};
+    TcpAoIo *const keys = IDEMIP_TCP_AO_IO(ao_mem);
+    keys->key_args = (TcpAoKeyArgs){.key = secret,
+                                    .remote_ip = g_peer4,
+                                    .key_len = sizeof secret,
+                                    .ip_version = 4u,
+                                    .send_id = 61u,
+                                    .recv_id = 84u};
+    TcpAo.add(ao_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, keys->status);
+    const uint16_t pcb = opening();
+    (void)loaded(pcb);
+    table()->ctl.ao = (TcpPcbAo){.on = EMBED_TRUE, .send_id = 61u, .recv_id = 84u};
+    TcpPcb.store(pcb_mem);
+    io()->run_args.fastopen = EMBED_TRUE;
+    io()->run_args.data = g_data;
+    io()->run_args.len = 10u;
+    TcpOut.connect(work);
+    first_octet_of(pcb);
+    expect_syn(0u, EMBED_FALSE, 0u, 0u);
+    TEST_ASSERT_EQUAL_HEX16(0u, table()->ctl.flags & IDEMIP_TCP_CTL_FASTOPEN);
+    TEST_ASSERT_EQUAL_UINT32(g_first, table()->vars.snd_nxt);
+    TEST_ASSERT_NOT_EQUAL_UINT16_MESSAGE(IDEMIP_TCP_PCB_NONE, table()->info.unsent, "the data waits");
+    TEST_ASSERT_FALSE(cached()->off);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_FASTOPEN or IDEMIP_ENABLE_TCP_AO is 0");
+#endif
+}
+
+// A SYN that finds no place in the send path goes at a later tick, with its cookie and its data.
+void test_a_fast_open_that_waits_keeps_its_data(void)
+{
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    cache_cookie(1460u);
+    fill_the_send_path();
+    const uint16_t pcb = opening_fast(100u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    first_octet_of(pcb);
+    TEST_ASSERT_EQUAL_UINT32(g_first, table()->vars.snd_nxt);
+    empty_the_send_path();
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_OUTPUT_DATAGRAMS + 1u, g_logged);
+    expect_syn(IDEMIP_OUTPUT_DATAGRAMS, EMBED_TRUE, sizeof g_cookie, 100u);
+    TEST_ASSERT_EQUAL_UINT32(g_first + 100u, (loaded(pcb), table()->vars.snd_nxt));
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_FASTOPEN is 0");
+#endif
+}
+
+// The data needs a place in the queue, and an OPEN that has none changes nothing. Octets with no address are an error.
+void test_a_fast_open_needs_a_place_for_its_data(void)
+{
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    const uint16_t pcb = opening();
+    io()->run_args.fastopen = EMBED_TRUE;
+    io()->run_args.len = 10u;
+    TcpOut.connect(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    for (unsigned i = 0u; i < IDEMIP_TCP_SEGS; i++)
+    {
+        table()->seg_args = (TcpPcbSegArgs){.data = g_data, .seq = 1u, .pcb = pcb, .len = 1u};
+        TcpPcb.seg_alloc(pcb_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
+    }
+    io()->run_args.data = g_data;
+    TcpOut.connect(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, state_of(pcb));
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_FASTOPEN is 0");
+#endif
+}
+
 // --- a path that got smaller ----------------------------------------------------------------------------
 
 // What a Datagram Too Big did to the table, and then the entry.
@@ -2792,6 +3295,15 @@ void test_a_smaller_path_leaves_the_segments_that_fit(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, path_takes(pcb, 400u));
     TEST_ASSERT_EQUAL_UINT(4u, g_logged);
     expect_data(3u, 100u, 360u, IDEMIP_TCP_ACK);
+
+    // With one short segment in flight, nothing was too long.
+    setUp();
+    behind_a_gateway();
+    const uint16_t other = established(IDEMIP_TCP_OUT_OPT_SACK_PERM, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(other, 0u, 100u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, path_takes(other, 400u));
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    TEST_ASSERT_EQUAL_UINT16(400u, loaded(other)->eff_pmtu);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_RACK is 0");
 #endif
@@ -2886,6 +3398,17 @@ void test_too_big_refuses_what_is_not_there(void)
     const uint16_t pcb = opening();
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, path_takes(pcb, 400u), "it has no data yet");
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, path_takes(IDEMIP_TCP_PCBS, 400u));
+    setUp();
+    behind_a_gateway();
+    const uint16_t open = established(0u, PEER_WINDOW);
+    IDEMIP_NETIF_IO(netif_mem)->if_args = (NetifIfArgs){.clear = IDEMIP_NETIF_FLAG_UP, .index = 0u};
+    Netif.set_flags(netif_mem);
+    io()->run_args = (TcpOutRunArgs){.pcb = open, .now_ms = g_now};
+    TcpOut.too_big(work);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "no path is there");
+    TEST_ASSERT_EQUAL_UINT16(SEG + 40u, loaded(open)->eff_pmtu);
+    setUp();
+    behind_a_gateway();
     io()->bind_args = (TcpOutBindArgs){.tcp_pcb = pcb_mem};
     TcpOut.bind(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, path_takes(pcb, 400u));

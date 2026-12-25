@@ -102,6 +102,7 @@ typedef struct
     uint32_t owed;    // octets that it did not take yet
     uint32_t base;    // the sequence number of the first octet that comes
     uint32_t whole;   // the millisecond at which it had each octet
+    uint32_t first;   // the millisecond at which it had the first one
     uint16_t conn;
     uint8_t events;
     embed_bool based; // base has its value
@@ -134,6 +135,9 @@ typedef struct
     embed_bool nodelay;
     embed_bool slow; // the applications take their data late
     embed_bool both; // the server sends too
+    embed_bool fast; // both ends use Fast Open
+    embed_bool met;  // the client has a cookie of the server
+    embed_bool lost; // the cookie is one that the server does not take
 } Run;
 
 static Host g_host[2];
@@ -510,6 +514,7 @@ static void application_reads(Host *h, const uint8_t *text, uint32_t seq, uint16
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(h->got, offset, "an octet came twice, or one is missing");
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(TOTAL, offset + len);
     TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_text + offset, text, len, "the data changed on the way");
+    h->first = (h->got == 0u) ? g_now : h->first;
     h->got += len;
     h->whole = (h->got == TOTAL) ? g_now : 0u;
     h->owed += len;
@@ -656,6 +661,35 @@ static embed_bool is_over(Host *h)
     return (embed_bool)(h->conn != IDEMIP_TCP_PCB_NONE && load(h)->state == IDEMIP_TCP_STATE_CLOSED);
 }
 
+// RFC 7413 sec 4.1.3: the cookie that the client got from the server on an earlier connection.
+static void meet(void)
+{
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    TcpIsnIo *const isn = IDEMIP_TCP_ISN_IO(g_host[SERVER].u.isn);
+    isn->gen_args = (TcpIsnGenArgs){.local_ip = g_ip[SERVER],
+                                    .remote_ip = g_ip[CLIENT],
+                                    .now_ms = g_now,
+                                    .local_port = SERVER_PORT,
+                                    .remote_port = CLIENT_PORT,
+                                    .ip_version = 4u};
+    TcpIsn.fastopen_cookie(g_host[SERVER].u.isn);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, isn->status);
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(g_host[CLIENT].u.pcb);
+    TcpPcbFastOpenArgs *const path = &tp->fastopen_args;
+    *path = (TcpPcbFastOpenArgs){.local_ip = g_ip[CLIENT],
+                                 .remote_ip = g_ip[SERVER],
+                                 .now_ms = g_now,
+                                 .remote_port = SERVER_PORT,
+                                 .mss = 1460u,
+                                 .ip_version = 4u,
+                                 .cookie_len = isn->fastopen_args.cookie_len};
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = path->cookie, .src = isn->fastopen_args.cookie, .bytes = path->cookie_len);
+    path->cookie[0] ^= g_run->lost ? 1u : 0u;
+    TcpPcb.fastopen_put(g_host[CLIENT].u.pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+#endif
+}
+
 static void open_both(void)
 {
     Host *const server = &g_host[SERVER];
@@ -666,6 +700,9 @@ static void open_both(void)
                                          .backlog = 1u,
                                          .ip_version = 4u,
                                          .rcv_wnd = g_run->window,
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+                                         .fastopen = g_run->fast,
+#endif
                                          .ecn = g_run->ecn};
     TcpPcb.listen(server->u.pcb);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
@@ -687,6 +724,17 @@ static void open_both(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
     TcpOutIo *const out = IDEMIP_TCP_OUT_IO(client->u.tcp);
     out->run_args = (TcpOutRunArgs){.pcb = client->conn, .rcv_wnd = g_run->window, .now_ms = g_now};
+    if (g_run->met)
+    {
+        meet();
+    }
+    if (g_run->fast)
+    {
+        client->written = 1000u;
+        out->run_args.fastopen = EMBED_TRUE;
+        out->run_args.data = g_text;
+        out->run_args.len = 1000u;
+    }
     TcpOut.connect(client->u.tcp);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OUTPUT_ERR_NONE, IDEMIP_OUTPUT_IO(client->u.output)->error, "no path");
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
@@ -883,6 +931,39 @@ void test_a_router_that_names_its_mtu(void)
     }
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_ICMP is 0");
+#endif
+}
+
+// RFC 7413 sec 3.2: with a cookie, the server has the first data one round trip sooner. RFC 7413 sec 4.2.2 has the rest
+// "like a regular TCP connection", so the stream is whole with a cookie that the server refuses and on a bad link too.
+void test_fast_open(void)
+{
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    run(&(Run){.seed = 1u, .delay = 10u, .window = 0xFFFFu, .fast = EMBED_TRUE});
+    const uint32_t request = g_host[SERVER].first - START;
+    run(&(Run){.seed = 1u, .delay = 10u, .window = 0xFFFFu, .fast = EMBED_TRUE, .met = EMBED_TRUE});
+    const uint32_t cookie = g_host[SERVER].first - START;
+    run(&(Run){.seed = 1u, .delay = 10u, .window = 0xFFFFu, .fast = EMBED_TRUE, .met = EMBED_TRUE, .lost = EMBED_TRUE});
+    const uint32_t refused = g_host[SERVER].first - START;
+    TEST_ASSERT_UINT32_WITHIN(2u, 10u, cookie);
+    TEST_ASSERT_UINT32_WITHIN(4u, 30u, request);
+    TEST_ASSERT_UINT32_WITHIN(4u, 30u, refused);
+    static const uint8_t refuse[2] = {0u, IDEMIP_TCP_REFUSE_SACK};
+    for (unsigned i = 0u; i < 8u; i++)
+    {
+        run_seeds((Run){.delay = 10u,
+                        .jitter = 20u,
+                        .loss = 15u,
+                        .repeats = 5u,
+                        .refuse = refuse[i & 1u],
+                        .window = 0xFFFFu,
+                        .both = EMBED_TRUE,
+                        .fast = EMBED_TRUE,
+                        .met = (embed_bool)((i & 2u) != 0u),
+                        .lost = (embed_bool)((i & 4u) != 0u)});
+    }
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_FASTOPEN is 0");
 #endif
 }
 

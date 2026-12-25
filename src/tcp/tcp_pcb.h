@@ -293,8 +293,8 @@ static inline void idemip_tcp_rcv_advance(IdemIpTcpVars *vars, uint32_t count)
  *
  * On a passive connection it is sec 4.2's FastOpened flag, "to mark if a connection has successfully
  * performed a TFO": dispatch sets it when the cookie of the SYN is valid, and TcpIn.listen then takes
- * the data of the SYN. On an active connection the caller sets it when its SYN carries the Fast Open
- * option, and dispatch then updates the cookie cache from the SYN-ACK.
+ * the data of the SYN. On an active connection TcpOut.connect sets it where the application asks for Fast
+ * Open, and dispatch then updates the cookie cache from the SYN-ACK.
  */
 #define IDEMIP_TCP_CTL_FASTOPEN (1u << 15)
 

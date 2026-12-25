@@ -35,6 +35,7 @@ extern void test_a_hard_error_that_ends_an_open_connection_is_counted(void);
 extern void test_a_hard_error_does_not_end_an_open_connection(void);
 extern void test_a_quote_with_no_connection_has_no_verdict(void);
 extern void test_without_the_tcp_borrows_there_is_no_verdict(void);
+extern void test_an_error_stops_fast_open_on_its_path(void);
 extern void test_an_icmpv6_error_finds_its_connection(void);
 extern void test_a_datagram_too_big_in_flight_lowers_the_path(void);
 extern void test_a_packet_too_big_reaches_its_connection(void);
@@ -109,11 +110,12 @@ int main(void)
   run_test(test_a_hard_error_does_not_end_an_open_connection, "test_a_hard_error_does_not_end_an_open_connection", 419);
   run_test(test_a_quote_with_no_connection_has_no_verdict, "test_a_quote_with_no_connection_has_no_verdict", 438);
   run_test(test_without_the_tcp_borrows_there_is_no_verdict, "test_without_the_tcp_borrows_there_is_no_verdict", 468);
-  run_test(test_an_icmpv6_error_finds_its_connection, "test_an_icmpv6_error_finds_its_connection", 481);
-  run_test(test_a_datagram_too_big_in_flight_lowers_the_path, "test_a_datagram_too_big_in_flight_lowers_the_path", 514);
-  run_test(test_a_packet_too_big_reaches_its_connection, "test_a_packet_too_big_reaches_its_connection", 566);
+  run_test(test_an_error_stops_fast_open_on_its_path, "test_an_error_stops_fast_open_on_its_path", 483);
+  run_test(test_an_icmpv6_error_finds_its_connection, "test_an_icmpv6_error_finds_its_connection", 524);
+  run_test(test_a_datagram_too_big_in_flight_lowers_the_path, "test_a_datagram_too_big_in_flight_lowers_the_path", 557);
+  run_test(test_a_packet_too_big_reaches_its_connection, "test_a_packet_too_big_reaches_its_connection", 609);
 #if (IDEMIP_ENABLE_TCP_AO)
-  run_test(test_a_connection_with_tcp_ao_ignores_a_hard_error, "test_a_connection_with_tcp_ao_ignores_a_hard_error", 670);
+  run_test(test_a_connection_with_tcp_ao_ignores_a_hard_error, "test_a_connection_with_tcp_ao_ignores_a_hard_error", 713);
 #endif
 
   return UNITY_END();

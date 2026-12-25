@@ -351,7 +351,8 @@ typedef struct
 /**
  * @brief What the entries that run a connection take.
  *
- * @var TcpOutRunArgs::data    write: the octets. They stay in the caller's storage until each one is acknowledged
+ * @var TcpOutRunArgs::data    write: the octets. They stay in the caller's storage until each one is acknowledged.
+ *                             connect with @c fastopen: the first octets of the stream, or null for none yet
  * @var TcpOutRunArgs::act     arrive: the IDEMIP_TCP_IN_ACT_ bits that tcp_in gave for the segment
  * @var TcpOutRunArgs::acked   arrive: @ref TcpInResult::acked
  * @var TcpOutRunArgs::tsecr   arrive: the TSecr of the segment, read with @c ts set
@@ -361,12 +362,17 @@ typedef struct
  * @var TcpOutRunArgs::now_ms  the millisecond clock
  * @var TcpOutRunArgs::pcb     the TCB
  * @var TcpOutRunArgs::len     write: the octets of @c data, no fewer than one. taken: the octets that the application
- *                             took
+ *                             took. connect with @c fastopen: the octets of @c data
  * @var TcpOutRunArgs::flags   arrive: the control bits of the reply that tcp_in formed
  * @var TcpOutRunArgs::ts      arrive: the segment had the Timestamps option
  * @var TcpOutRunArgs::sack    arrive: the segment had the SACK option
  * @var TcpOutRunArgs::urgent  write: the URGENT flag of a SEND (RFC 9293 sec 3.10.2). The urgent data ends with these
  *                             octets. It is ERR in a build with IDEMIP_ENABLE_TCP_URGENT off
+ * @var TcpOutRunArgs::fastopen connect: use TCP Fast Open to this server (RFC 7413). The SYN has the octets of @c data
+ *                             that fit where the cache has a cookie of the server, and the others follow the SYN
+ *                             exchange. The server can get the octets of a SYN twice (sec 6.1), so an application asks
+ *                             for this alone where that does no harm. It is ERR in a build with
+ *                             IDEMIP_ENABLE_TCP_FASTOPEN off
  */
 typedef struct
 {
@@ -384,6 +390,7 @@ typedef struct
     embed_bool ts;
     embed_bool sack;
     embed_bool urgent;
+    embed_bool fastopen;
 } TcpOutRunArgs;
 
 /** @brief RFC 9293 sec 3.10.8: "error: connection aborted due to user timeout". The TCB is in CLOSED. */

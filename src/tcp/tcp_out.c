@@ -4256,6 +4256,121 @@ static void tcp_out_bare(uint8_t *work, const TcpOutWay *way, uint32_t seq, uint
 
 // --- the SYN exchange --------------------------------------------------------------------------------
 
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+
+static uint32_t tcp_out_data_end(uint8_t *work);
+static void tcp_out_gather(uint8_t *work, uint8_t *to, uint32_t seq, uint32_t len);
+static void tcp_out_release(uint8_t *work, embed_bool every);
+
+// The path of the connection that is loaded, for the cookie cache.
+static TcpPcbIo *tcp_out_fastopen_path(uint8_t *work, uint32_t now_ms)
+{
+    const TcpOutBuildArgs *const a = &TCP_OUT_IO(work)->build_args;
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(TCP_OUT_CTX(work)->units.tcp_pcb);
+    tp->fastopen_args = (TcpPcbFastOpenArgs){.local_ip = a->local_ip,
+                                             .remote_ip = a->remote_ip,
+                                             .now_ms = now_ms,
+                                             .remote_port = a->remote_port,
+                                             .ip_version = a->ip_version};
+    return tp;
+}
+
+// The Fast Open option of a SYN. RFC 7413 sec 4.2.1: "Any client attempting TFO MUST first request a cookie from the
+// server", which is the option with no cookie. True where the SYN has a cookie, and the data can then go in it.
+//
+// RFC 7413 sec 4.2.2: "when the SYN timer fires, the client SHOULD retransmit a SYN packet without data and Fast Open
+// options." sec 4.2.2 too: "If the SYN packet does not have enough option space for the Fast Open option, abort TFO and
+// fall back to the regular 3WHS."
+static embed_bool tcp_out_fastopen_option(uint8_t *work, uint32_t now_ms)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    TcpOutBuildArgs *const a = &io->build_args;
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_FASTOPEN) == 0u || io->ctl.nrtx != 0u)
+    {
+        return EMBED_FALSE;
+    }
+    TcpPcbIo *const tp = tcp_out_fastopen_path(work, now_ms);
+    TcpPcb.fastopen_get(TCP_OUT_CTX(work)->units.tcp_pcb);
+    const TcpPcbFastOpenInfo *const known = &tp->fastopen;
+    a->fastopen_cookie = known->cookie;
+    a->fastopen_len = known->cookie_len;
+    a->opts |= (uint16_t)IDEMIP_TCP_OUT_OPT_FASTOPEN;
+    if (known->off || tcp_out_opts_octets(a) > IDEMIP_TCP_OPTS_MAX)
+    {
+        // Explicit casts narrow the mask results, which keep the other bits.
+        a->opts &= (uint16_t)~IDEMIP_TCP_OUT_OPT_FASTOPEN;
+        io->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_FASTOPEN;
+        return EMBED_FALSE;
+    }
+    // The SYN,ACK has the MSS of the connection. This one bounds the data of the SYN alone.
+    const uint16_t least =
+        (a->ip_version == 6u) ? (uint16_t)IDEMIP_TCP_MSS_DEFAULT_IP6 : (uint16_t)IDEMIP_TCP_MSS_DEFAULT_IP4;
+    io->ctl.mss = (known->mss != 0u) ? known->mss : least;
+    return (embed_bool)(known->cookie_len != 0u);
+}
+
+// The data of a SYN with a cookie. RFC 7413 sec 4.2.2: "Include any data up to the cached server MSS or default 536
+// bytes." The options come off that size (RFC 6691 sec 2). The octets that do not fit follow the SYN exchange.
+static void tcp_out_fastopen_data(uint8_t *work, TcpOutWay *way)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    TcpOutBuildArgs *const a = &io->build_args;
+    const uint32_t first = io->vars.iss + 1u;
+    const uint32_t queued = tcp_out_data_end(work) - first;
+    const uint32_t options = tcp_out_opts_len(a);
+    tcp_out_sizes(work, way);
+    const uint32_t most = (way->room > options) ? way->room - options : 0u;
+    const uint32_t len = (queued < most) ? queued : most;
+    if (len == 0u)
+    {
+        return;
+    }
+    uint8_t *const to = work + IDEMIP_TCP_OUT_OFF_SEG + IDEMIP_TCP_HDR_LEN + options;
+    tcp_out_gather(work, to, first, len);
+    a->data = to;
+    // Explicit cast narrows the octets, which the segment region bounds.
+    a->len = (uint16_t)len;
+    a->flags |= (len == queued) ? (uint16_t)IDEMIP_TCP_PSH : 0u; // RFC 9293 sec 3.9.1.2 MUST-61
+}
+
+// RFC 7413 sec 4.1.3.1: "The client MUST cache negative responses from the server in order to avoid potential
+// connection failures." This one is "no response (SYN-ACK) from the server at all, i.e., connection timeout."
+static void tcp_out_fastopen_dead(uint8_t *work, uint32_t now_ms)
+{
+    const TcpOutIo *const io = TCP_OUT_IO(work);
+    if (io->state == IDEMIP_TCP_STATE_SYN_SENT && (io->ctl.flags & IDEMIP_TCP_CTL_FASTOPEN) != 0u)
+    {
+        (void)tcp_out_fastopen_path(work, now_ms);
+        TcpPcb.fastopen_off(TCP_OUT_CTX(work)->units.tcp_pcb);
+    }
+}
+
+// The SYN,ACK left data of the SYN. RFC 7413 sec 4.2.2: "The client SHOULD retransmit any unacknowledged data in the
+// first ACK packet in step 2." The server did not take the data, which says nothing of congestion, so the window stays.
+static void tcp_out_fastopen_left(uint8_t *work, uint32_t now_ms)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    const uint32_t una = io->vars.snd_una;
+    io->timer_args.now_ms = now_ms;
+    idemip_tcp_out_rtx_arm(work); // the data waits for a window or for a place
+#if IDEMIP_ENABLE_TCP_RACK
+    if (tcp_out_rack_on(io))
+    {
+        io->rack_args.seq = una;
+        io->rack_args.len = io->vars.snd_nxt - una;
+        idemip_tcp_out_rack_sent(work);
+        io->ctl.rack_seg_flags[io->ctl.rack_tail] |= (uint8_t)IDEMIP_TCP_RACK_SEG_LOST;
+        return;
+    }
+#endif
+    io->ctl.high_rxt = una;
+    io->ctl.recover = io->vars.snd_nxt - 1u;
+    io->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVER_SET;
+    io->ctl.tx |= (uint16_t)IDEMIP_TCP_TX_GO_BACK;
+}
+
+#endif // IDEMIP_ENABLE_TCP_FASTOPEN
+
 // The SYN of the connection that is loaded, or its SYN,ACK. RFC 9293 sec 3.10.1 has "<SEQ=ISS><CTL=SYN>", and sec
 // 3.10.7.2 "<SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>". A SYN offers each option that this end uses. A SYN,ACK has the ones
 // that the SYN had too (RFC 7323 sec 2.2 and sec 3.2, RFC 2018 sec 2).
@@ -4290,10 +4405,11 @@ static void tcp_out_syn(uint8_t *work, TcpOutWay *way)
     a->opts |= io->ctl.ao.on ? (uint16_t)IDEMIP_TCP_OUT_OPT_AO : 0u;
 #endif
 #if IDEMIP_ENABLE_TCP_FASTOPEN
-    // RFC 7413 sec 4.2.2 has the cookie in the SYN,ACK. It is the same one in each retransmission, because the
-    // generator makes it from the address of the peer. The 40 octets of the options do not hold it beside a signature.
+    // RFC 7413 sec 4.2.2 has the cookie in the SYN,ACK. "If the SYN-ACK timer fires, the server SHOULD retransmit a
+    // SYN-ACK segment with neither data nor Fast Open options for compatibility reasons." The 40 octets of the options
+    // do not hold a cookie beside a signature.
     uint8_t *const generator = TCP_OUT_CTX(work)->units.tcp_isn;
-    if (answer && (io->ctl.tx & IDEMIP_TCP_TX_COOKIE) != 0u && generator != NULL)
+    if (answer && io->ctl.nrtx == 0u && (io->ctl.tx & IDEMIP_TCP_TX_COOKIE) != 0u && generator != NULL)
     {
         TcpIsnIo *const isn = IDEMIP_TCP_ISN_IO(generator);
         tcp_out_isn_pair(isn, a, way->now_ms);
@@ -4306,11 +4422,18 @@ static void tcp_out_syn(uint8_t *work, TcpOutWay *way)
             a->opts &= (uint16_t)~IDEMIP_TCP_OUT_OPT_FASTOPEN;
         }
     }
+    const embed_bool cookie = (embed_bool)(!answer && tcp_out_fastopen_option(work, way->now_ms));
 #endif
 #if IDEMIP_ENABLE_TCP_ACCECN
     a->opts |= (uint16_t)IDEMIP_TCP_OUT_OPT_ACCECN;
 #endif
     idemip_tcp_out_ecn(work);
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    if (cookie)
+    {
+        tcp_out_fastopen_data(work, way);
+    }
+#endif
     tcp_out_emit(work, way);
 }
 
@@ -4333,6 +4456,8 @@ static void tcp_out_syn_send(uint8_t *work, TcpOutWay *way)
         io->ctl.tx = (uint16_t)(io->ctl.tx & ~(IDEMIP_TCP_TX_SYN_OWED | IDEMIP_TCP_TX_TIMING));
         if (io->ctl.nrtx == 0u)
         {
+            // RFC 7413 sec 4.2.2: "Advance to SYN-SENT state and update SND.NXT to include the data accordingly."
+            io->vars.snd_nxt = io->vars.iss + 1u + io->build_args.len;
             io->ctl.tx |= (uint16_t)IDEMIP_TCP_TX_TIMING;
             io->ctl.rt_ms = way->now_ms;
             io->ctl.rtseq = io->vars.iss + 1u;
@@ -4374,6 +4499,13 @@ static void tcp_out_start(uint8_t *work, TcpOutWay *way)
     const uint32_t largest = tcp_out_headers(&io->build_args, way) + way->room;
     io->pmtu_args = (TcpOutPmtuArgs){.mtu = (uint16_t)largest, .ip_version = io->build_args.ip_version};
     idemip_tcp_out_pmtu_init(work);
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    tcp_out_release(work, EMBED_FALSE); // the SYN,ACK can acknowledge the data of the SYN
+    if (io->vars.snd_una != io->vars.snd_nxt)
+    {
+        tcp_out_fastopen_left(work, way->now_ms);
+    }
+#endif
 }
 
 // --- the queue ---------------------------------------------------------------------------------------
@@ -4935,6 +5067,9 @@ static embed_bool tcp_out_timed_out(uint8_t *work, uint16_t pcb, TcpOutWay *way)
     io->events |= io->res.r1 ? (uint8_t)IDEMIP_TCP_OUT_EV_R1 : 0u;
     if (io->res.r2)
     {
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+        tcp_out_fastopen_dead(work, way->now_ms);
+#endif
         tcp_out_end(work, (uint8_t)IDEMIP_TCP_OUT_EV_TIMEOUT);
         tcp_out_store(work, pcb);
         return EMBED_TRUE;
@@ -5276,8 +5411,11 @@ void idemip_tcp_out_connect(uint8_t *work)
 #if IDEMIP_ENABLE_IP_OUTPUT
     const TcpOutBindArgs *const units = &TCP_OUT_CTX(work)->units;
     const TcpOutRunArgs *const args = &io->run_args;
+    // RFC 7413 sec 2: "TCP implementations MUST NOT use TFO by default, but only use TFO if requested explicitly by the
+    // application on a per-service-port basis."
+    const embed_bool fast = args->fastopen;
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || units->output == NULL || units->tcp_isn == NULL ||
-        args->rcv_wnd == 0u)
+        args->rcv_wnd == 0u || (fast && (!IDEMIP_ENABLE_TCP_FASTOPEN || (args->len != 0u) != (args->data != NULL))))
     {
         return;
     }
@@ -5303,6 +5441,22 @@ void idemip_tcp_out_connect(uint8_t *work)
     {
         return;
     }
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    if (fast && args->len != 0u)
+    {
+        TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(units->tcp_pcb);
+        tp->seg_args = (TcpPcbSegArgs){.data = args->data, .seq = isn->isn + 1u, .pcb = args->pcb, .len = args->len};
+        TcpPcb.seg_alloc(units->tcp_pcb);
+        if (tp->status != IDEMIP_OK)
+        {
+            io->status = tp->status;
+            return;
+        }
+        (void)tcp_out_load(work, args->pcb, &way);
+        way.netif = netif;
+    }
+    io->ctl.flags |= fast ? (uint16_t)IDEMIP_TCP_CTL_FASTOPEN : 0u;
+#endif
     // Sec 3.10.1: "Set SND.UNA to ISS, SND.NXT to ISS+1, enter SYN-SENT state, and return."
     io->vars = (IdemIpTcpVars){
         .iss = isn->isn, .snd_una = isn->isn, .snd_nxt = isn->isn + 1u, .snd_up = isn->isn, .rcv_wnd = args->rcv_wnd};
@@ -5387,7 +5541,7 @@ void idemip_tcp_out_taken(uint8_t *work)
     TcpOutWay way = {.now_ms = args->now_ms};
     io->build_args = (TcpOutBuildArgs){0};
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || TCP_OUT_CTX(work)->units.output == NULL ||
-        !tcp_out_load(work, args->pcb, &way) || io->state < IDEMIP_TCP_STATE_ESTABLISHED ||
+        !tcp_out_load(work, args->pcb, &way) || io->state < IDEMIP_TCP_STATE_SYN_RECEIVED ||
         args->len > io->vars.rcv_nxt - io->ctl.rcv_read)
     {
         return;
@@ -5408,7 +5562,12 @@ void idemip_tcp_out_taken(uint8_t *work)
     if (io->res.wnd_update)
     {
         io->build_args.wnd = io->vars.rcv_wnd;
-        tcp_out_bare(work, &way, io->vars.snd_nxt, (uint16_t)IDEMIP_TCP_ACK);
+        // The data of a SYN comes in SYN-RECEIVED (RFC 7413 sec 4.2.2), where the peer can have no connection yet.
+        io->status = IDEMIP_BUSY;
+        if (io->state >= IDEMIP_TCP_STATE_ESTABLISHED)
+        {
+            tcp_out_bare(work, &way, io->vars.snd_nxt, (uint16_t)IDEMIP_TCP_ACK);
+        }
         if (io->status == IDEMIP_BUSY)
         {
             // The delayed acknowledgment takes the window with it at the next tick.
@@ -5535,10 +5694,9 @@ void idemip_tcp_out_arrive(uint8_t *work)
     {
         embed_bool again = EMBED_FALSE;
         // RFC 1122 sec 3.3.1.4: "TCP may give positive advice when (new) data is acknowledged." RFC 4861 sec E.1 has
-        // the end of the handshake as the same thing. Data that arrives can answer a window of long ago, so it says
-        // nothing.
-        const embed_bool heard = (embed_bool)(args->acked != 0u || (args->act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u);
-        way.advice = heard ? IDEMIP_OUTPUT_ADVICE_GOOD : IDEMIP_OUTPUT_ADVICE_NONE;
+        // the end of the handshake as the same thing, and its ACK is the one of the SYN. Data that arrives can answer a
+        // window of long ago, so it says nothing.
+        way.advice = (args->acked != 0u) ? IDEMIP_OUTPUT_ADVICE_GOOD : IDEMIP_OUTPUT_ADVICE_NONE;
         if ((args->act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u)
         {
             tcp_out_start(work, &way);

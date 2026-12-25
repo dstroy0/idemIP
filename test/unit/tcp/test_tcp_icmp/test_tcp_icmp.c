@@ -477,6 +477,49 @@ void test_without_the_tcp_borrows_there_is_no_verdict(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_SENT, state_of(pcb));
 }
 
+// RFC 7413 sec 4.1.3.1: "Negative responses include the server not acknowledging the data in the SYN, ICMP error
+// messages", and one stops Fast Open on the path. An error about a connection that is open, or about one with no Fast
+// Open, says nothing of a SYN.
+void test_an_error_stops_fast_open_on_its_path(void)
+{
+#if IDEMIP_ENABLE_TCP_FASTOPEN && IDEMIP_ENABLE_TCP_ICMP
+    static const struct
+    {
+        IdemIpTcpState state;
+        uint16_t flags;
+        uint32_t seq;
+        embed_bool off;
+    } row[] = {{IDEMIP_TCP_STATE_ESTABLISHED, IDEMIP_TCP_CTL_FASTOPEN, UNA, EMBED_FALSE},
+               {IDEMIP_TCP_STATE_SYN_SENT, 0u, UNA, EMBED_FALSE},
+               {IDEMIP_TCP_STATE_SYN_SENT, IDEMIP_TCP_CTL_FASTOPEN, NXT, EMBED_FALSE},
+               {IDEMIP_TCP_STATE_SYN_SENT, IDEMIP_TCP_CTL_FASTOPEN, UNA, EMBED_TRUE}};
+    for (size_t i = 0u; i < sizeof row / sizeof row[0]; i++)
+    {
+        setUp();
+        const uint16_t pcb = connection(4u, row[i].state);
+        (void)state_of(pcb);
+        tcb()->ctl.flags = row[i].flags;
+        TcpPcb.store(tcp_pcb_mem);
+        error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_HOST, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, row[i].seq,
+               8u);
+        uint8_t local4[IDEMIP_TCP_PCB_ADDR_BYTES] = {0u};
+        uint8_t remote4[IDEMIP_TCP_PCB_ADDR_BYTES] = {0u};
+        idemip_wr32(local4, LOCAL_IP4);
+        idemip_wr32(remote4, REMOTE_IP4);
+        tcb()->fastopen_args = (TcpPcbFastOpenArgs){.local_ip = local4,
+                                                    .remote_ip = remote4,
+                                                    .now_ms = io()->input_args.now_ms,
+                                                    .remote_port = REMOTE_PORT,
+                                                    .ip_version = 4u};
+        TcpPcb.fastopen_get(tcp_pcb_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
+        TEST_ASSERT_EQUAL_MESSAGE(row[i].off, tcb()->fastopen.off, "of the path");
+    }
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_FASTOPEN or IDEMIP_ENABLE_TCP_ICMP is 0");
+#endif
+}
+
 // sec 3.9.2.2: "This applies to ICMPv6 in addition to IPv4 ICMP." The quote can have extension headers.
 void test_an_icmpv6_error_finds_its_connection(void)
 {
