@@ -2263,8 +2263,8 @@ void idemip_dhcp4_release(uint8_t *work)
     // makes both required of the DHCPRELEASE this builds.
     if (((ctx->state != IDEMIP_DHCP4_BOUND) && (ctx->state != IDEMIP_DHCP4_RENEWING) && // GCOVR_EXCL_BR_LINE
          (ctx->state != IDEMIP_DHCP4_REBINDING)) ||                                     // GCOVR_EXCL_BR_LINE
-        (ctx->server_id == 0u) ||
-        (ctx->offered_ip == 0u)) // GCOVR_EXCL_BR_LINE
+        (ctx->server_id == 0u) ||                                                       // GCOVR_EXCL_BR_LINE
+        (ctx->offered_ip == 0u))                                                        // GCOVR_EXCL_BR_LINE
     {
         io->status = IDEMIP_ERR;
         return;

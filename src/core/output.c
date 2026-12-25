@@ -1556,6 +1556,9 @@ static void out_send4(uint8_t *work)
 
     Ip4Path path;
     io->error = out_path(work, &ask, (embed_bool)(args->proto == IDEMIP_IGMP_IP_PROTO), &path);
+    // RFC 2131 sec 4.1: "DHCP messages broadcast by a client prior to that client obtaining its IP address must have
+    // the source address field in the IP header set to 0."
+    path.src = (args->no_source && path.cast == IDEMIP_PATH_BROADCAST) ? 0u : path.src;
     // RFC 791 sec 3.1: a strict source route goes to its next address on a directly connected network alone.
     if (io->error == IDEMIP_OUTPUT_ERR_NONE && strict && path.next_hop != ask.dst)
     {

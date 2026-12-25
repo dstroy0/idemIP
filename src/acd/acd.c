@@ -388,6 +388,7 @@ static void acd_claim(uint8_t *work)
     if (ctx->conflicts >= IDEMIP_ACD_MAX_CONFLICTS && !acd_due(io->start_args.now_ms, ctx->next_claim_ms))
     {
         acd_publish(work);
+        io->deadline_ms = ctx->next_claim_ms;
         io->status = IDEMIP_BUSY;
         return;
     }

@@ -1205,6 +1205,18 @@ void test_a_tagged_interface_sends_the_tag(void)
 // of the interface through which it is sending the packet."
 //
 // Sec 2.1.1: "The 'target IP address' field MUST be set to the address being probed."
+void test_a_broadcast_has_no_source_where_the_caller_says_so(void)
+{
+    OutputSend4Args args = {
+        .payload = g_payload, .payload_len = 40u, .dst = 0xFFFFFFFFu, .proto = 253u, .no_source = EMBED_TRUE};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    expect_frame(0u, 0u, g_bcast, 0u, 0xFFFFFFFFu, 40u);
+    // A datagram to a group has a source, whatever the caller says.
+    args.dst = 0xE0010203u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    TEST_ASSERT_EQUAL_HEX32(IP0, idemip_ip4_src(sent_ip(1u)));
+}
+
 void test_a_probe_has_no_sender_address(void)
 {
     static const uint8_t none[IDEMIP_MAC_LEN] = {0u};

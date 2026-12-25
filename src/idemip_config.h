@@ -2339,6 +2339,39 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RATE_TOKEN_MS >= 1u && IDEMIP_DHCP6_RATE_TOKEN_
 #endif
 
 /**
+ * @brief The addresses of an IPv4 interface that run by themselves (RFC 5227, RFC 2131, RFC 3927): 1 on, 0 off.
+ *
+ * src/netif/ip4_config.h runs acd, dhcp4 and autoip of one interface. Dispatch gives it each ARP packet and each DHCP
+ * message, and the tick gives it the clock. With 0, or with IDEMIP_ENABLE_IPV4 or IDEMIP_ENABLE_IP_OUTPUT at 0, the
+ * build has no ip4_config, and the caller runs those units.
+ */
+#ifndef IDEMIP_ENABLE_IP4_CONFIG
+#define IDEMIP_ENABLE_IP4_CONFIG 1
+#endif
+
+/**
+ * @brief The time that an interface waits for an address of DHCP before it takes a link-local one, in milliseconds.
+ *
+ * RFC 3927 sec 2.11 has the two at the same time, and no time between them. The default covers a start of 10 seconds
+ * at most (RFC 2131 sec 4.4.1), and the messages of the first retransmissions.
+ */
+#ifndef IDEMIP_IP4_CONFIG_LOCAL_WAIT_MS
+#define IDEMIP_IP4_CONFIG_LOCAL_WAIT_MS 32000u
+#endif
+
+/**
+ * @brief The time that a link-local address stays after the interface has a routable one, in milliseconds.
+ *
+ * RFC 3927 sec 1.9: "The host SHOULD continue to use the IPv4 Link-Local address for communications already underway".
+ * The default is two times the Maximum Segment Lifetime of RFC 9293 sec 3.4.2, which ends each connection that closes.
+ */
+#ifndef IDEMIP_IP4_CONFIG_LOCAL_KEEP_MS
+#define IDEMIP_IP4_CONFIG_LOCAL_KEEP_MS 240000u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_IP4_CONFIG_LOCAL_WAIT_MS < 0x80000000u && IDEMIP_IP4_CONFIG_LOCAL_KEEP_MS < 0x80000000u,
+                    "a time of ip4_config must be less than half of the millisecond clock");
+
+/**
  * @brief The forwarding path of a router (RFC 1812 sec 5.2.1, RFC 8200 sec 3): 1 on, 0 off.
  *
  * src/core/forward.h routes each datagram for another host, and gives it to the send path. A node with no such unit
@@ -3637,6 +3670,25 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_OUT_SEG_BYTES > 60u && IDEMIP_TCP_OUT_SEG_BYTES <
 #endif
 #define IDEMIP_DHCP4_BORROW (IDEMIP_DHCP4_CTX_BYTES)
 
+// --- ip4_config: RFC 5227, RFC 2131 and RFC 3927, PER INTERFACE ------------------------------------
+// One row has one address and its RFC 5227 machine: the first address, the link-local one, and the others.
+#define IDEMIP_IP4_CONFIG_ROWS (IDEMIP_IP4_ADDRESSES + 1u)
+#define IDEMIP_IP4_CONFIG_ROW_BYTES (IDEMIP_ACD_BORROW + 24u)
+// The routes of a lease, each one a destination, a mask and a router.
+#define IDEMIP_IP4_CONFIG_ROUTES_BYTES (IDEMIP_ENABLE_UDP * IDEMIP_ROUND_UP(IDEMIP_DHCP4_ROUTE_MAX * 12u, IDEMIP_ALIGN))
+// The UDP header, and the longest message of dhcp4.
+#define IDEMIP_IP4_CONFIG_MSG_BYTES (IDEMIP_ENABLE_UDP * 560u)
+// Spans the operand block and the context together. The assert in ip4_config.c refuses a size that does not hold them.
+#ifndef IDEMIP_IP4_CONFIG_CTX_BYTES
+#define IDEMIP_IP4_CONFIG_CTX_BYTES (256u + (32u * IDEMIP_ENABLE_TCP))
+#endif
+#define IDEMIP_IP4_CONFIG_BORROW                                                                                       \
+    (IDEMIP_ENABLE_IP4_CONFIG * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP_OUTPUT *                                         \
+     (IDEMIP_IP4_CONFIG_CTX_BYTES + (IDEMIP_IP4_CONFIG_ROWS * IDEMIP_IP4_CONFIG_ROW_BYTES) +                           \
+      IDEMIP_IP4_CONFIG_ROUTES_BYTES + IDEMIP_IP4_CONFIG_MSG_BYTES))
+EMBED_STATIC_ASSERT((IDEMIP_IP4_CONFIG_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
+                    "IDEMIP_IP4_CONFIG_CTX_BYTES must be a multiple of IDEMIP_ALIGN: the rows start at its end");
+
 // --- dhcp6: RFC 9915, PER INTERFACE --------------------------------------------------------------
 // The sec 18 state machine, the transaction id, the retry count and its sec 15 deadline, and the
 // sec 21.4 IA_NA with its IAID, T1, T2 and the sec 21.6 IAADDR address with its preferred and valid
@@ -3973,7 +4025,7 @@ EMBED_STATIC_ASSERT((IDEMIP_PMTU4_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
     (IDEMIP_PHY_BORROW + IDEMIP_DMA_BORROW + IDEMIP_ND6_BORROW + IDEMIP_ACD_BORROW + IDEMIP_AUTOIP_BORROW +            \
      IDEMIP_DHCP4_BORROW + IDEMIP_DHCP6_BORROW + IDEMIP_DAD_BORROW + IDEMIP_SLAAC_BORROW + IDEMIP_RDNSS_BORROW +       \
      IDEMIP_NAT64_BORROW + IDEMIP_RA_BORROW + IDEMIP_PD_PREFERRED_BORROW + IDEMIP_IRDP_ROUTER_BORROW +                 \
-     IDEMIP_IRDP_HOST_BORROW + IDEMIP_NDP_BORROW)
+     IDEMIP_IRDP_HOST_BORROW + IDEMIP_NDP_BORROW + IDEMIP_IP4_CONFIG_BORROW)
 
 /** @brief Every borrow a unit holding one table across all interfaces takes. */
 #define IDEMIP_SHARED_BORROW                                                                                           \

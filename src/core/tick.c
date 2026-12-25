@@ -79,6 +79,9 @@ typedef union {
 #if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP
         uint8_t *ndp;
 #endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
+        uint8_t *ip4_config;
+#endif
         uint8_t *out;
         size_t out_cap;
     } f;
@@ -347,6 +350,32 @@ static embed_bool t_service_arp(uint8_t *work)
     }
 #endif
     return EMBED_TRUE;
+}
+
+// The IPv4 addresses of each interface: their tests, the lease, and the messages that are due.
+static embed_bool t_service_ip4_config(uint8_t *work)
+{
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
+    TickCtx *const ctx = T_CTX(work);
+    for (; ctx->if_cursor < (uint8_t)IDEMIP_NETIF_COUNT; ctx->if_cursor++)
+    {
+        uint8_t *const unit = T_IF_AT(work, ctx->if_cursor)->f.ip4_config;
+        if (unit == NULL)
+        {
+            continue;
+        }
+        IDEMIP_IP4_CONFIG_IO(unit)->tick_args = (Ip4ConfigTickArgs){.now_ms = ctx->now_ms, .rand = ctx->rand};
+        Ip4Config.tick(unit);
+        if (IDEMIP_IP4_CONFIG_IO(unit)->status == IDEMIP_OK)
+        {
+            T_IO(work)->netif = ctx->if_cursor;
+            return EMBED_TRUE;
+        }
+    }
+#else
+    (void)work;
+#endif
+    return EMBED_FALSE;
 }
 
 // RFC 791 sec 3.2 step (19), "timer expires: flush all reassembly with this BUFID". RFC 1122
@@ -792,6 +821,9 @@ void idemip_tick_if_bind(uint8_t *work)
 #if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP
     row->f.ndp = io->if_args.ndp;
 #endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
+    row->f.ip4_config = io->if_args.ip4_config;
+#endif
     row->f.out = io->if_args.out;
     row->f.out_cap = io->if_args.out_cap;
     io->status = IDEMIP_OK;
@@ -911,6 +943,9 @@ void idemip_tick_service(uint8_t *work)
 #if IDEMIP_ENABLE_IPV4
         case IDEMIP_TICK_UNIT_ARP:
             ran = t_service_arp(work);
+            break;
+        case IDEMIP_TICK_UNIT_IP4_CONFIG:
+            ran = t_service_ip4_config(work);
             break;
         case IDEMIP_TICK_UNIT_IP4_REASS:
             ran = t_service_ip4_reass(work);
@@ -1040,6 +1075,30 @@ static uint32_t t_less(uint32_t one, uint32_t other)
     return (one < other) ? one : other;
 }
 
+#if IDEMIP_ENABLE_IPV4
+// The time to the next work of the IPv4 addresses of each interface.
+static uint32_t t_until_ip4_config(uint8_t *work, uint32_t now)
+{
+    uint32_t until = IDEMIP_TIMEOUT_FOREVER;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_NETIF_COUNT; i++)
+    {
+        uint8_t *const unit = T_IF_AT(work, i)->f.ip4_config;
+        if (unit != NULL)
+        {
+            IDEMIP_IP4_CONFIG_IO(unit)->tick_args.now_ms = now;
+            Ip4Config.wait(unit);
+            until = t_less(until, IDEMIP_IP4_CONFIG_IO(unit)->until_ms);
+        }
+    }
+#else
+    (void)work;
+    (void)now;
+#endif
+    return until;
+}
+#endif
+
 // The time to the next work of each unit that the service phase and the flush phase run.
 static uint32_t t_until(uint8_t *work, uint32_t now)
 {
@@ -1052,6 +1111,7 @@ static uint32_t t_until(uint8_t *work, uint32_t now)
         ArpTable.wait(ctx->arp);
         until = t_less(until, IDEMIP_ARP_IO(ctx->arp)->until_ms);
     }
+    until = t_less(until, t_until_ip4_config(work, now));
     if (ctx->ip4_reass != NULL)
     {
         IDEMIP_IP4_REASS_IO(ctx->ip4_reass)->now_ms = now;

@@ -158,6 +158,8 @@ typedef struct
  * @var OutputSend4Args::df          Don't Fragment
  * @var OutputSend4Args::no_copy     a datagram to a group that this host is a member of has no copy for this host. RFC
  *                                   1112 sec 6.1 has the copy as the default
+ * @var OutputSend4Args::no_source   the source of a broadcast is 0. RFC 2131 sec 4.1 has it for a DHCP client that has
+ *                                   no lease, on an interface that has a link-local address too
  */
 typedef struct
 {
@@ -179,6 +181,7 @@ typedef struct
     uint8_t netif;
     embed_bool df;
     embed_bool no_copy;
+    embed_bool no_source;
 } OutputSend4Args;
 
 /**

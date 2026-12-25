@@ -66,6 +66,7 @@ EMBED_ENUM_BYTE(IdemIpTickPhase, IDEMIP_TICK_PHASE_IDLE = 0, IDEMIP_TICK_PHASE_D
 EMBED_ENUM_BYTE(IdemIpTickUnit, IDEMIP_TICK_UNIT_NONE = 0,
                 IDEMIP_TICK_UNIT_ARP,         ///< RFC 826 resolution, before the queues that wait on it
                 IDEMIP_TICK_UNIT_ND6,         ///< RFC 4861 sec 7.3 resolution, per interface, for the same reason
+                IDEMIP_TICK_UNIT_IP4_CONFIG,  ///< RFC 5227, RFC 2131 and RFC 3927, the addresses of each interface
                 IDEMIP_TICK_UNIT_IP4_REASS,   ///< RFC 791 sec 3.2, before the protocols that read a datagram
                 IDEMIP_TICK_UNIT_IP6_REASS,   ///< RFC 8200 sec 4.5
                 IDEMIP_TICK_UNIT_IGMP,        ///< RFC 9776 and RFC 2236 report delays
@@ -140,6 +141,8 @@ typedef struct
  *                        RFC 4861 sec 5.1 keeping those structures per interface
  * @var TickIfArgs::ndp   the IDEMIP_NDP_BORROW bytes of this interface, or null. It then sends the Router Solicitation
  *                        that the neighbor machine reports, and runs the addresses of the interface
+ * @var TickIfArgs::ip4_config the IDEMIP_IP4_CONFIG_BORROW bytes of this interface, or null. It runs the IPv4 addresses
+ *                        of the interface
  * @var TickIfArgs::out   a transmit buffer the receive path builds replies into, @c out_cap octets
  * @var TickIfArgs::out_cap octets available at @c out
  * @var TickIfArgs::index which interface
@@ -152,6 +155,9 @@ typedef struct
 #endif
 #if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP
     uint8_t *ndp;
+#endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
+    uint8_t *ip4_config;
 #endif
     uint8_t *out;
     size_t out_cap;

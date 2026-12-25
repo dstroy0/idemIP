@@ -1,0 +1,238 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+
+/**
+ * @file ip4_config.h
+ * @brief The IPv4 addresses of one interface: static, from DHCP, and link-local.
+ *
+ * acd.h has the test and the defense of one address (RFC 5227), dhcp4.h the lease (RFC 2131), and autoip.h the choice
+ * of a link-local address (RFC 3927). This unit runs them. It hears each ARP packet and each DHCP message from
+ * dispatch, and each tick. It sends each message that they owe through output.
+ *
+ * RFC 5227 sec 2.1 has the test for each address, "whether received from manual configuration, DHCP, or some other
+ * means". So no address goes to the interface table before its test ends. The interface has a link-local address only
+ * where it has no first address (RFC 3927 sec 1.9). When the interface goes down, each address goes. When it comes up,
+ * each one gets a new test.
+ *
+ * The caller writes the random word and the clock of each call, and it reads @ref Ip4ConfigIo::events.
+ */
+
+#ifndef IDEMIP_IP4_CONFIG_H
+#define IDEMIP_IP4_CONFIG_H
+
+#include "src/acd/acd.h"
+
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
+
+EMBED_BEGIN_DECLS
+
+// What happened, for the application. Each call adds bits, and the caller clears those that it read.
+#define IDEMIP_IP4_CONFIG_EV_ADDRESS 0x01u  ///< an address passed its test and is in use
+#define IDEMIP_IP4_CONFIG_EV_REMOVED 0x02u  ///< an address that was in use left the interface
+#define IDEMIP_IP4_CONFIG_EV_CONFLICT 0x04u ///< another host has an address, which is in Ip4ConfigIo::conflict
+#define IDEMIP_IP4_CONFIG_EV_FAILED 0x08u   ///< an address cannot be in use. An assign of one tries it again
+#define IDEMIP_IP4_CONFIG_EV_LEASE 0x10u    ///< a DHCPACK came, and Dhcp4Io has its servers
+
+/**
+ * @brief What bind takes. Each borrow is one that its own clear has run on.
+ *
+ * @var Ip4ConfigBindArgs::netif     the interface table, which gets each address
+ * @var Ip4ConfigBindArgs::output    the send path
+ * @var Ip4ConfigBindArgs::ip4_route the routing table, which gets the routes of a lease (RFC 3442), or null
+ * @var Ip4ConfigBindArgs::dhcp4     the DHCP client, after its bind, or null for none. Its configuration has @c
+ *                                   broadcast set: an interface with no address hears no unicast (RFC 2131 sec 4.1)
+ * @var Ip4ConfigBindArgs::autoip    the link-local address, or null for none
+ * @var Ip4ConfigBindArgs::tcp_out   the send unit of TCP, or null. With it, a conflict resets the connections of the
+ *                                   address (RFC 5227 sec 2.4)
+ * @var Ip4ConfigBindArgs::tcp_pcb   the TCBs of that unit. The two go together
+ * @var Ip4ConfigBindArgs::index     the interface
+ */
+typedef struct
+{
+    uint8_t *netif;
+    uint8_t *output;
+    uint8_t *ip4_route;
+#if IDEMIP_ENABLE_UDP
+    uint8_t *dhcp4;
+#endif
+    uint8_t *autoip;
+#if IDEMIP_ENABLE_TCP
+    uint8_t *tcp_out;
+    uint8_t *tcp_pcb;
+#endif
+    uint8_t index;
+} Ip4ConfigBindArgs;
+
+/**
+ * @brief What assign and remove take: one address that a person gave.
+ *
+ * @var Ip4ConfigAddrArgs::addr    the address, host order
+ * @var Ip4ConfigAddrArgs::mask    its mask. A remove does not read this or a later member but @c now_ms
+ * @var Ip4ConfigAddrArgs::gw      the default gateway, or 0. It goes with @c first
+ * @var Ip4ConfigAddrArgs::now_ms  the millisecond clock
+ * @var Ip4ConfigAddrArgs::defense what the address does on a conflict (RFC 5227 sec 2.4)
+ * @var Ip4ConfigAddrArgs::first   the address is the first one of the interface. It has the place of the lease, and the
+ *                                 DHCP client stops while it is there
+ */
+typedef struct
+{
+    uint32_t addr;
+    uint32_t mask;
+    uint32_t gw;
+    uint32_t now_ms;
+    IdemIpAcdDefense defense;
+    embed_bool first;
+} Ip4ConfigAddrArgs;
+
+/** @brief What arp_in takes: one ARP packet of this interface, IDEMIP_ARP_LEN octets. */
+typedef struct
+{
+    const uint8_t *packet;
+    uint32_t now_ms; ///< the millisecond clock
+    uint32_t rand;   ///< a random word
+} Ip4ConfigArpArgs;
+
+#if IDEMIP_ENABLE_UDP
+/**
+ * @brief What dhcp_in takes: the data of one UDP datagram to the port of the DHCP client.
+ *
+ * @var Ip4ConfigDhcpArgs::msg     the message
+ * @var Ip4ConfigDhcpArgs::len     octets of it
+ * @var Ip4ConfigDhcpArgs::src     the source address of its datagram, host order
+ * @var Ip4ConfigDhcpArgs::now_ms  the millisecond clock
+ * @var Ip4ConfigDhcpArgs::rand    a random word
+ * @var Ip4ConfigDhcpArgs::unicast the datagram was to an address of this interface (RFC 3203 sec 2.2)
+ */
+typedef struct
+{
+    const uint8_t *msg;
+    size_t len;
+    uint32_t src;
+    uint32_t now_ms;
+    uint32_t rand;
+    embed_bool unicast;
+} Ip4ConfigDhcpArgs;
+#endif
+
+/** @brief What a tick, a wait, a release and a request take. */
+typedef struct
+{
+    uint32_t now_ms; ///< the millisecond clock
+    uint32_t rand;   ///< a random word
+} Ip4ConfigTickArgs;
+
+/**
+ * @brief The operands and results of a call, in the caller's borrow.
+ *
+ * @var Ip4ConfigIo::until_ms what wait reports
+ * @var Ip4ConfigIo::conflict the last address that another host had, host order
+ * @var Ip4ConfigIo::status   what the call reports: OK, BUSY, or ERR
+ * @var Ip4ConfigIo::events   the IDEMIP_IP4_CONFIG_EV_ bits
+ */
+typedef struct
+{
+    Ip4ConfigBindArgs bind_args;
+    Ip4ConfigAddrArgs addr_args;
+    Ip4ConfigArpArgs arp_args;
+#if IDEMIP_ENABLE_UDP
+    Ip4ConfigDhcpArgs dhcp_args;
+#endif
+    Ip4ConfigTickArgs tick_args;
+
+    uint32_t until_ms;
+    uint32_t conflict;
+    IdemIpStatus status;
+    uint8_t events;
+} Ip4ConfigIo;
+
+// ---------------------------------------------------------------------------
+// The borrow map
+// ---------------------------------------------------------------------------
+
+#define IDEMIP_IP4_CONFIG_OFF_IO 0u ///< the operand and result block
+#define IDEMIP_IP4_CONFIG_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_IP4_CONFIG_OFF_IO + sizeof(Ip4ConfigIo), IDEMIP_ALIGN)
+/** @brief One row for each address, with its RFC 5227 machine. */
+#define IDEMIP_IP4_CONFIG_OFF_ROWS IDEMIP_IP4_CONFIG_CTX_BYTES
+/** @brief The routes of the lease, and then the DHCP message that waits. */
+#define IDEMIP_IP4_CONFIG_OFF_ROUTES                                                                                   \
+    (IDEMIP_IP4_CONFIG_OFF_ROWS + (IDEMIP_IP4_CONFIG_ROWS * IDEMIP_IP4_CONFIG_ROW_BYTES))
+#define IDEMIP_IP4_CONFIG_OFF_MSG (IDEMIP_IP4_CONFIG_OFF_ROUTES + IDEMIP_IP4_CONFIG_ROUTES_BYTES)
+#define IDEMIP_IP4_CONFIG_OFF_END (IDEMIP_IP4_CONFIG_OFF_MSG + IDEMIP_IP4_CONFIG_MSG_BYTES)
+
+/** @brief The operand block, at its offset in the caller's borrow. */
+#define IDEMIP_IP4_CONFIG_IO(w) ((Ip4ConfigIo *)(void *)((w) + IDEMIP_IP4_CONFIG_OFF_IO))
+
+/**
+ * @brief The IPv4 configuration of one interface.
+ *
+ *   Ip4Config.clear(work);
+ *   IDEMIP_IP4_CONFIG_IO(work)->bind_args = ...;
+ *   Ip4Config.bind(work);
+ *
+ * Give the borrow to @ref DispatchIfArgs::ip4_config and to @ref TickIfArgs::ip4_config, and nothing more is left to
+ * do. The unit reads the flags of the interface at each tick, so it finds out itself when the interface comes up and
+ * goes down.
+ *
+ * @c work is IDEMIP_IP4_CONFIG_BORROW bytes that the CALLER took. The borrow IS the interface.
+ *
+ * @var Ip4ConfigNs::clear   zero the context and the rows, and mark the borrow usable
+ * @var Ip4ConfigNs::bind    take the borrows that this unit runs
+ * @var Ip4ConfigNs::assign  test one address, and give it to the interface when no other host has it. A call with an
+ *                           address that is there gives it the new mask and gateway. BUSY where each place has one
+ * @var Ip4ConfigNs::remove  take one address of assign from the interface
+ * @var Ip4ConfigNs::release give the lease up (RFC 2131 sec 4.4.6), and keep the DHCP client off until request
+ * @var Ip4ConfigNs::request start the DHCP client again after a release
+ * @var Ip4ConfigNs::arp_in  one ARP packet, before the ARP table takes it. ERR for one with other than IPv4 addresses
+ * @var Ip4ConfigNs::dhcp_in one message to the DHCP client. ERR for one that it discards
+ * @var Ip4ConfigNs::tick    do one step of what is due. OK where one ran, and BUSY where none was due
+ * @var Ip4ConfigNs::wait    the milliseconds from @ref Ip4ConfigTickArgs::now_ms to the next step, into @ref
+ *                           Ip4ConfigIo::until_ms: 0 for one that is due, and IDEMIP_TIMEOUT_FOREVER for none
+ */
+typedef struct
+{
+    void (*const clear)(uint8_t *work);
+    void (*const bind)(uint8_t *work);
+    void (*const assign)(uint8_t *work);
+    void (*const remove)(uint8_t *work);
+#if IDEMIP_ENABLE_UDP
+    void (*const release)(uint8_t *work);
+    void (*const request)(uint8_t *work);
+    void (*const dhcp_in)(uint8_t *work);
+#endif
+    void (*const arp_in)(uint8_t *work);
+    void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
+} Ip4ConfigNs;
+
+void idemip_ip4_config_clear(uint8_t *work);
+void idemip_ip4_config_bind(uint8_t *work);
+void idemip_ip4_config_assign(uint8_t *work);
+void idemip_ip4_config_remove(uint8_t *work);
+#if IDEMIP_ENABLE_UDP
+void idemip_ip4_config_release(uint8_t *work);
+void idemip_ip4_config_request(uint8_t *work);
+void idemip_ip4_config_dhcp_in(uint8_t *work);
+#endif
+void idemip_ip4_config_arp_in(uint8_t *work);
+void idemip_ip4_config_tick(uint8_t *work);
+void idemip_ip4_config_wait(uint8_t *work);
+
+/** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
+EMBED_TABLE_STORAGE Ip4ConfigNs Ip4Config EMBED_UNUSED = {.clear = idemip_ip4_config_clear,
+                                                          .bind = idemip_ip4_config_bind,
+                                                          .assign = idemip_ip4_config_assign,
+                                                          .remove = idemip_ip4_config_remove,
+#if IDEMIP_ENABLE_UDP
+                                                          .release = idemip_ip4_config_release,
+                                                          .request = idemip_ip4_config_request,
+                                                          .dhcp_in = idemip_ip4_config_dhcp_in,
+#endif
+                                                          .arp_in = idemip_ip4_config_arp_in,
+                                                          .tick = idemip_ip4_config_tick,
+                                                          .wait = idemip_ip4_config_wait};
+
+EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
+
+#endif // IDEMIP_IP4_CONFIG_H

@@ -122,13 +122,14 @@ typedef struct
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.
 IDEMIP_ASSERT_REGION(IDEMIP_DISPATCH_OFF_CTX, sizeof(DispatchCtx), IDEMIP_DISPATCH_OFF_END, "dispatch's context");
 
-// The mark clear leaves.
 // RFC 3927 sec 2.1, 169.254/16.
 #define D_LINK_LOCAL 0xA9FE0000u
 #define D_LINK_LOCAL_MASK 0xFFFF0000u
 
-static const uint8_t g_d_broadcast[IDEMIP_MAC_LEN] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
+// RFC 2131 sec 4.1: "DHCP messages from a server to a client are sent to the 'DHCP client' port (68)."
+#define D_DHCP_CLIENT_PORT 68u
 
+// The mark clear leaves.
 #define DISPATCH_READY 0x44535043u
 
 // One interface's row: its ring pair, its IEEE 802.1Q membership, and the Gauge holding the last
@@ -136,12 +137,13 @@ static const uint8_t g_d_broadcast[IDEMIP_MAC_LEN] = {0xFFu, 0xFFu, 0xFFu, 0xFFu
 typedef struct
 {
     uint8_t *dma;
-    uint8_t *ndp; // null where the caller has the messages of Neighbor Discovery
+    uint8_t *ndp;        // null where the caller has the messages of Neighbor Discovery
+    uint8_t *ip4_config; // null where the caller runs the addresses of IPv4
     uint16_t vid;
     uint16_t last_vid;
     uint8_t tagged;
     uint8_t switches; // the D_IF_ bits
-    uint8_t pad[(1u << IDEMIP_DISPATCH_IF_ENTRY_SHIFT) - ((2u * sizeof(uint8_t *)) + (2u * 2u) + 2u)];
+    uint8_t pad[(1u << IDEMIP_DISPATCH_IF_ENTRY_SHIFT) - ((3u * sizeof(uint8_t *)) + (2u * 2u) + 2u)];
 } DispatchIfRow;
 
 // The switches of an interface, each one off until the caller raises it.
@@ -737,13 +739,66 @@ static embed_bool d_udp_zero_rx(uint8_t *work, uint16_t pcb)
 }
 #endif
 
+// The unit that has the DHCP client of this interface, for a datagram to its port, or null.
+static uint8_t *d_dhcp_unit(uint8_t *work, uint8_t ip_version, embed_bool lite)
+{
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
+    const DispatchIo *const io = D_IO(work);
+    uint8_t *const unit = D_IF_AT(work, io->netif)->ip4_config;
+    if (ip_version != IDEMIP_IP4_VERSION || lite || io->payload_len < IDEMIP_UDP_HDR_LEN || unit == NULL ||
+        IDEMIP_IP4_CONFIG_IO(unit)->bind_args.dhcp4 == NULL ||
+        idemip_udp_dst_port(io->frame + io->payload_off) != D_DHCP_CLIENT_PORT)
+    {
+        return NULL;
+    }
+    return unit;
+#else
+    (void)work;
+    (void)ip_version;
+    (void)lite;
+    return NULL;
+#endif
+}
+
+// One message to the DHCP client. RFC 3203 sec 2.2 has one that takes a unicast alone.
+static void d_dhcp(uint8_t *work, uint8_t *unit, const uint8_t *local_ip, const uint8_t *remote_ip)
+{
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
+    const DispatchIo *const io = D_IO(work);
+    const uint8_t *const udp = io->frame + io->payload_off;
+    NetifIo *const nf = IDEMIP_NETIF_IO(D_CTX(work)->netif);
+    nf->route_args.dst = idemip_rd32(local_ip);
+    Netif.find4(D_CTX(work)->netif);
+    IDEMIP_IP4_CONFIG_IO(unit)->dhcp_args = (Ip4ConfigDhcpArgs){.msg = udp + IDEMIP_UDP_HDR_LEN,
+                                                                .len = (size_t)idemip_udp_len(udp) - IDEMIP_UDP_HDR_LEN,
+                                                                .src = idemip_rd32(remote_ip),
+                                                                .now_ms = io->input_args.now_ms,
+                                                                .rand = io->input_args.rand,
+                                                                .unicast = (embed_bool)(nf->status == IDEMIP_OK)};
+    Ip4Config.dhcp_in(unit);
+    if (IDEMIP_IP4_CONFIG_IO(unit)->status != IDEMIP_OK)
+    {
+        d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB);
+        d_bump(work, IDEMIP_STAT_UDP_NO_PORTS);
+        return;
+    }
+    d_bump(work, IDEMIP_STAT_UDP_IN_DATAGRAMS);
+#else
+    (void)work;
+    (void)unit;
+    (void)local_ip;
+    (void)remote_ip;
+#endif
+}
+
 static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_ip, uint8_t ip_version, embed_bool lite)
 {
+    uint8_t *const dhcp = d_dhcp_unit(work, ip_version, lite);
     DispatchCtx *ctx = D_CTX(work);
     DispatchIo *io = D_IO(work);
     const uint8_t *udp = io->frame + io->payload_off;
 
-    if (ctx->udp_pcb == NULL || (lite && ctx->udplite == NULL))
+    if ((ctx->udp_pcb == NULL && dhcp == NULL) || (lite && ctx->udplite == NULL))
     {
         d_owe_protocol(work, ip_version);
         d_ip_unbound(work, ip_version);
@@ -810,6 +865,11 @@ static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         // by the checksum", which a sender may also write as the packet's own length. Both are the
         // whole packet, so both reach the binding as the same value and sec 3.3's default admits them.
         cov = ul->res.covered ? (uint16_t)IDEMIP_UDPLITE_COV_ALL : ul->res.cov;
+    }
+    if (dhcp != NULL)
+    {
+        d_dhcp(work, dhcp, local_ip, remote_ip);
+        return;
     }
     UdpPcbIo *up = IDEMIP_UDP_PCB_IO(ctx->udp_pcb);
     up->find_args.local_ip = local_ip;
@@ -2955,6 +3015,8 @@ static void d_ip4(uint8_t *work, const uint8_t *ip4, size_t avail)
     }
 }
 
+static const uint8_t g_d_broadcast[IDEMIP_MAC_LEN] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
+
 // RFC 826 "Packet Reception", over the addresses that this interface has. A REQUEST for one owes a REPLY,
 // which is built into the caller's transmit buffer.
 //
@@ -2981,8 +3043,20 @@ static void d_arp(uint8_t *work, const uint8_t *packet, size_t avail)
         d_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND);
         return;
     }
-    uint32_t local_pa = IDEMIP_NETIF_IO(ctx->netif)->addr;
     const uint8_t *local_ha = IDEMIP_NETIF_IO(ctx->netif)->hwaddr;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
+    // RFC 5227 sec 2.4: the host looks at each ARP packet for a conflict. One that takes an address from this interface
+    // takes it before the reply below.
+    uint8_t *const unit = D_IF_AT(work, io->netif)->ip4_config;
+    if (unit != NULL)
+    {
+        IDEMIP_IP4_CONFIG_IO(unit)->arp_args =
+            (Ip4ConfigArpArgs){.packet = packet, .now_ms = a->now_ms, .rand = a->rand};
+        Ip4Config.arp_in(unit);
+        (void)d_netif_get(work, io->netif);
+    }
+#endif
+    uint32_t local_pa = IDEMIP_NETIF_IO(ctx->netif)->addr;
     // RFC 826 asks if this host is the target, and an interface can have more than one address. An address of another
     // interface is no target here.
     IDEMIP_NETIF_IO(ctx->netif)->route_args.dst = idemip_arp_tpa(packet);
@@ -4103,6 +4177,9 @@ void idemip_dispatch_if_bind(uint8_t *work)
     row->dma = io->if_args.dma;
 #if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP
     row->ndp = io->if_args.ndp;
+#endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
+    row->ip4_config = io->if_args.ip4_config;
 #endif
     row->vid = io->if_args.vid;
     row->tagged = (uint8_t)(io->if_args.tagged ? 1u : 0u);
