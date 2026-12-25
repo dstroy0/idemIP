@@ -375,6 +375,8 @@ void test_each_part_of_a_ciphertext_is_in_the_compare(void)
         TEST_ASSERT_FALSE(span.eq(g_shared[0], g_shared[1], sizeof g_shared[0]));
         g_cipher[at] ^= 0x80u;
     }
+    TEST_ASSERT_TRUE(ml_kem.decaps(WORK, g_secret, SECRET_LEN, g_cipher, CIPHER_LEN, g_shared[1]));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_shared[0], g_shared[1], sizeof g_shared[0]);
 }
 
 // FIPS 203 sec 7.1 Algorithm 19 steps 3 to 5. FIPS 203 sec 7.2 Algorithm 20 steps 2 to 4.

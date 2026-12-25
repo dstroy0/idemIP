@@ -5,9 +5,11 @@
 
     python test/tracematrix_test.py
 """
+import json
 import os
-import sys
 import subprocess
+import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -647,6 +649,32 @@ class Faults(unittest.TestCase):
         (fault,) = tracemutate.faults(text, "f")
         self.assertIn("{\n    return ;\n    g(a);\n", fault)
         self.assertIn("{\n    return ;\n    h(b);\n", fault)
+
+    def test_a_suite_that_compiles_a_file_itself_has_the_fault_in_that_copy(self):
+        with tempfile.TemporaryDirectory() as root:
+            build = os.path.join(root, "build")
+            work = os.path.join(build, "work")
+            os.makedirs(work)
+            own = "test/CMakeFiles/test_a.dir/__/src/a.c.o"
+            sources = [("src/a.c", "CMakeFiles/idemip.dir/src/a.c.o", []), ("src/a.c", own, ["-DENGINE=1"])]
+            with open(os.path.join(build, "compile_commands.json"), "w", encoding="utf-8") as out:
+                json.dump([{"directory": build, "file": os.path.join(root, source),
+                            "arguments": ["cc", *flags, "-o", target, "-c", os.path.join(root, source)]}
+                           for source, target, flags in sources], out)
+            with mock.patch("os.getcwd", return_value=root):
+                made = tracemutate.Build(build)
+            for suite, copies in (("test_a", [own]), ("test_b", [])):
+                made.link[suite] = ["cc", "-o", "test/" + suite, *copies, "libidemip.a"]
+                with mock.patch("subprocess.run", return_value=mock.Mock(returncode=0)) as run:
+                    objects = made.objects("src/a.c", "int a;\n", work)
+                    self.assertIsNotNone(made.suite(suite, "src/a.c", objects, work))
+                commands = [one.args[0] for one in run.call_args_list]
+                faulty = [w for w in commands[-1] if w.endswith("a.c.o")]
+                self.assertEqual(len(faulty), 1, "the link has one copy of the file")
+                self.assertNotIn(own, commands[-1])
+                compiled = [one for one in commands[:-1] if faulty[0] in one]
+                self.assertEqual("-DENGINE=1" in compiled[0], suite == "test_a", "the copy has the options of its target")
+                self.assertTrue(compiled[0][-1].startswith(work), "the copy has the fault")
 
 
 if __name__ == "__main__":

@@ -905,6 +905,28 @@ void test_a_redirect_with_no_options_changes_the_next_hop(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, neighbor(0u, g_far)->status, "a neighbor with no address is there");
 }
 
+// RFC 4861 sec 8.2: "A router MUST NOT update its routing tables upon receipt of a Redirect." The same message changes
+// the next hop of a host.
+void test_a_router_keeps_its_next_hop_after_a_redirect(void)
+{
+    for (unsigned router = 0u; router < 2u; router++)
+    {
+        g_logged = 0u;
+        one_host();
+        advertise_prefix(9000u, 9000u);
+        run_for(3000u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, NULL));
+        IDEMIP_NDP_IO(g_host[0].u.ndp)->bind_args.router = (embed_bool)(router != 0u);
+        Ndp.bind(g_host[0].u.ndp);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NDP_IO(g_host[0].u.ndp)->status);
+        redirect(g_far);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_router, global(0u)));
+        (void)path_to(0u, g_far);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY((router != 0u) ? g_router : g_far, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6,
+                                     IDEMIP_IP6_ADDR_LEN);
+    }
+}
+
 // RFC 4861 sec 6.1.1 and sec 6.2.6 for a Router Solicitation, and sec 8.2 for a Redirect. A host learns from neither
 // what a router does.
 void test_a_router_learns_from_a_solicitation_and_from_no_redirect(void)

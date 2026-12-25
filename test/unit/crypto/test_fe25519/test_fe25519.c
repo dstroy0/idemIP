@@ -147,9 +147,6 @@ void test_a_number_that_is_not_less_than_p(void)
 
 // RFC 7748 sec 5: "The cswap function SHOULD be implemented in constant time (i.e., independent of the swap argument)."
 // The two functions have one path, and their argument is a mask.
-//
-// FIPS 186-5 sec 7.1: "Care must be taken to protect implementations against attacks, such as side-channel attacks and
-// fault attacks".
 void test_the_swap_and_the_take(void)
 {
     const Fe25519 one = value(20u);

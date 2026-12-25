@@ -23,6 +23,10 @@ VECTORS = re.compile(r"^[1-9]\d* checks, 0 failed\s*$", re.M)
 RAN_ONE = re.compile(r"^1 Tests 0 Failures 0 Ignored\s*$", re.M)
 
 
+# The limit in seconds of a run that no fault can make endless, which is the one that CI gives to ctest.
+WHOLE_S = 240
+
+
 def passed(suite, code, text):
     """Whether the output says that exactly one case ran, and passed. A name that no suite has gives "0 Tests ... OK"."""
     return code == 0 and (VECTORS if suite == "acvp_run" else RAN_ONE).search(text) is not None
@@ -35,13 +39,13 @@ def state(suite, code, text):
     return "not run" if code == 0 and suite != "acvp_run" else "failed"
 
 
-def run_case(build, name, extra=None):
-    """(state of the case, its output)"""
+def run_case(build, name, extra=None, seconds=60):
+    """(state of the case, its output). The case fails where it runs longer than @p seconds."""
     suite, case = name.split(".", 1)
     environment = dict(os.environ, IDEMIP_CASE=case, **(extra or {}))
-    # A fault can make a loop endless, so each case has a limit. A case of the DRBG runs for many seconds in a coverage
-    # build. A limit below that reports a failure that is none, and a fault that no case found.
-    limit = 240 if suite == "acvp_run" else 60
+    # A fault can make a loop endless, so each case has a limit. A limit that a good case can pass reports a failure
+    # that is none, and a fault that no case found.
+    limit = WHOLE_S if suite == "acvp_run" else seconds
     command = [os.path.join(build, "test", suite)]
     if suite == "acvp_run":
         command = [sys.executable, "test/acvp/acvp.py", "--first", "--only", case, "--program", command[0]]
@@ -59,7 +63,8 @@ def counts_of(build, root, name, wanted):
     prefix = os.path.join(build, "trace", name)
     shutil.rmtree(prefix, ignore_errors=True)
     try:
-        how, text = run_case(build, name, {"GCOV_PREFIX": prefix, "GCOV_PREFIX_STRIP": "0"})
+        # No fault is in this build, and a case of the cryptography runs for many seconds with the counts of gcov.
+        how, text = run_case(build, name, {"GCOV_PREFIX": prefix, "GCOV_PREFIX_STRIP": "0"}, WHOLE_S)
         if how == "failed":
             raise SystemExit("%s failed in %s:\n%s" % (name, build, text[-400:]))
         if how != "passed":

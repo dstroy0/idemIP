@@ -83,8 +83,8 @@ int main(void)
   run_test(test_an_encapsulation_key_that_is_not_valid_is_refused, "test_an_encapsulation_key_that_is_not_valid_is_refused", 318);
   run_test(test_a_decapsulation_key_or_a_ciphertext_that_is_not_valid_is_refused, "test_a_decapsulation_key_or_a_ciphertext_that_is_not_valid_is_refused", 344);
   run_test(test_each_part_of_a_ciphertext_is_in_the_compare, "test_each_part_of_a_ciphertext_is_in_the_compare", 367);
-  run_test(test_a_source_with_no_octets_gives_no_key_and_no_secret, "test_a_source_with_no_octets_gives_no_key_and_no_secret", 393);
-  run_test(test_the_check_of_a_key_pair, "test_the_check_of_a_key_pair", 413);
+  run_test(test_a_source_with_no_octets_gives_no_key_and_no_secret, "test_a_source_with_no_octets_gives_no_key_and_no_secret", 395);
+  run_test(test_the_check_of_a_key_pair, "test_the_check_of_a_key_pair", 415);
 
   return UNITY_END();
 }

@@ -401,6 +401,9 @@ void test_the_time_of_x25519_shows_no_secret(void)
 #endif
 }
 
+// FIPS 186-5 sec 7.1: "Care must be taken to protect implementations against attacks, such as side-channel attacks and
+// fault attacks".
+//
 // RFC 8032 sec 7.1 TEST 2. The seed and the message are secrets.
 void test_the_time_of_an_ed25519_signature_shows_no_secret(void)
 {
@@ -469,6 +472,9 @@ void test_the_time_of_ecdh_p256_shows_no_secret(void)
 #endif
 }
 
+// RFC 6979 sec 4: "implementations SHOULD use defensive measures to avoid leaking the private key through a side
+// channel."
+//
 // RFC 6979 sec A.2.5, SHA-256 and the message "sample".
 void test_the_time_of_an_ecdsa_signature_shows_no_secret(void)
 {

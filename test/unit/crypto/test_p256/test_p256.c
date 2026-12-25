@@ -127,9 +127,6 @@ void test_the_multiplications_give_the_points_of_the_affine_formulas(void)
 
 // FIPS 186-5 sec 6: "Care must be taken to protect implementations against attacks, such as side-channel attacks or
 // fault attacks". A point with another number is no point of the curve, and the return tells it.
-//
-// RFC 6979 sec 4: "implementations SHOULD use defensive measures to avoid leaking the private key through a side
-// channel."
 void test_a_point_with_a_fault_is_no_point_of_the_curve(void)
 {
     uint8_t key[IDEMIP_P256_PUBLIC_LEN];

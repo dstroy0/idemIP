@@ -84,10 +84,10 @@ int main(void)
   run_test(test_pss_takes_a_signature_and_refuses_each_fault, "test_pss_takes_a_signature_and_refuses_each_fault", 521);
   run_test(test_a_signature_out_of_its_range_is_refused, "test_a_signature_out_of_its_range_is_refused", 551);
   run_test(test_a_right_signature_of_a_key_that_is_not_permitted_is_refused, "test_a_right_signature_of_a_key_that_is_not_permitted_is_refused", 577);
-  run_test(test_the_limits_of_a_private_exponent, "test_the_limits_of_a_private_exponent", 594);
-  run_test(test_a_key_that_is_not_valid_is_refused, "test_a_key_that_is_not_valid_is_refused", 615);
-  run_test(test_a_message_with_no_hash_is_refused, "test_a_message_with_no_hash_is_refused", 657);
-  run_test(test_the_wipe_leaves_zeros, "test_the_wipe_leaves_zeros", 676);
+  run_test(test_the_limits_of_a_private_exponent, "test_the_limits_of_a_private_exponent", 599);
+  run_test(test_a_key_that_is_not_valid_is_refused, "test_a_key_that_is_not_valid_is_refused", 620);
+  run_test(test_a_message_with_no_hash_is_refused, "test_a_message_with_no_hash_is_refused", 662);
+  run_test(test_the_wipe_leaves_zeros, "test_the_wipe_leaves_zeros", 681);
 
   return UNITY_END();
 }

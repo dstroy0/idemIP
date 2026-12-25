@@ -577,6 +577,11 @@ static void bad_key(const RsaKey *key)
 void test_a_right_signature_of_a_key_that_is_not_permitted_is_refused(void)
 {
     const RsaMessage message = message_of(32u);
+    // A permitted key first, so each refusal below is about the key.
+    const RsaKey secret = key_of(0u, EMBED_TRUE);
+    TEST_ASSERT_TRUE(rsa.pkcs1_sign(WORK, &secret, &message, g_sig));
+    const RsaKey permitted = key_of(0u, EMBED_FALSE);
+    TEST_ASSERT_TRUE(rsa.pkcs1_verify(WORK, &permitted, &message, g_sig, permitted.modulus_len));
     for (size_t at = 0u; at < sizeof REFUSED / sizeof REFUSED[0]; at++)
     {
         RsaKey key = {.modulus = g_modulus, .exponent = g_exponent};

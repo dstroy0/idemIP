@@ -73,7 +73,7 @@ int main(void)
 {
   UnityBegin("test/unit/crypto/test_p256/test_p256.c");
   run_test(test_the_multiplications_give_the_points_of_the_affine_formulas, "test_the_multiplications_give_the_points_of_the_affine_formulas", 101);
-  run_test(test_a_point_with_a_fault_is_no_point_of_the_curve, "test_a_point_with_a_fault_is_no_point_of_the_curve", 133);
+  run_test(test_a_point_with_a_fault_is_no_point_of_the_curve, "test_a_point_with_a_fault_is_no_point_of_the_curve", 130);
 
   return UNITY_END();
 }

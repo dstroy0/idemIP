@@ -555,6 +555,15 @@ void test_a_node_answers_on_each_of_its_addresses(void)
         TEST_ASSERT_EQUAL_HEX32(own[i % 3u], idemip_ip4_src(back));
         TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_ECHO_REPLY, back[IDEMIP_IPV4_HDR_LEN]);
     }
+    // A request to another host goes on to that host, and the node does not answer it.
+    r_logged = 0u;
+    (void)icmp_from(SECOND_HOST, R4_HOST1, 40u);
+    uint8_t *const through = r_in + IDEMIP_ETH_HDR_LEN;
+    idemip_icmp_build_echo(through + IDEMIP_IPV4_HDR_LEN, (uint8_t)IDEMIP_ICMP_ECHO, 1u, 9u, 40u);
+    arrive(0u, through, 60u);
+    const uint8_t *const on = r_sent(0u, 1u, r_host_mac[1]);
+    TEST_ASSERT_EQUAL_HEX32(R4_HOST1, idemip_ip4_dst(on));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_ECHO, on[IDEMIP_IPV4_HDR_LEN]);
 #else
     TEST_IGNORE_MESSAGE("an interface has one address in this build");
 #endif

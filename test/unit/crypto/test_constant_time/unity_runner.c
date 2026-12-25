@@ -134,21 +134,21 @@ int main(void)
   run_test(test_the_time_of_the_drbg_shows_no_secret, "test_the_time_of_the_drbg_shows_no_secret", 339);
   run_test(test_the_time_of_the_chacha20_generator_shows_no_secret, "test_the_time_of_the_chacha20_generator_shows_no_secret", 362);
   run_test(test_the_time_of_x25519_shows_no_secret, "test_the_time_of_x25519_shows_no_secret", 384);
-  run_test(test_the_time_of_an_ed25519_signature_shows_no_secret, "test_the_time_of_an_ed25519_signature_shows_no_secret", 405);
-  run_test(test_the_time_of_dh_group14_shows_no_secret, "test_the_time_of_dh_group14_shows_no_secret", 425);
-  run_test(test_the_time_of_ecdh_p256_shows_no_secret, "test_the_time_of_ecdh_p256_shows_no_secret", 450);
-  run_test(test_the_time_of_an_ecdsa_signature_shows_no_secret, "test_the_time_of_an_ecdsa_signature_shows_no_secret", 473);
-  run_test(test_the_time_of_an_rsa_signature_shows_no_secret, "test_the_time_of_an_rsa_signature_shows_no_secret", 490);
-  run_test(test_the_time_of_ml_kem_shows_no_secret, "test_the_time_of_ml_kem_shows_no_secret", 532);
-  run_test(test_the_time_of_sntrup761_shows_no_secret, "test_the_time_of_sntrup761_shows_no_secret", 568);
-  run_test(test_the_time_of_an_ml_dsa_signature_shows_no_secret, "test_the_time_of_an_ml_dsa_signature_shows_no_secret", 602);
-  run_test(test_the_time_of_an_slh_dsa_signature_shows_no_secret, "test_the_time_of_an_slh_dsa_signature_shows_no_secret", 634);
-  run_test(test_the_time_of_hmac_md5_shows_no_secret, "test_the_time_of_hmac_md5_shows_no_secret", 666);
-  run_test(test_the_time_of_hmac_sha1_shows_no_secret, "test_the_time_of_hmac_sha1_shows_no_secret", 677);
-  run_test(test_the_time_of_hmac_sha2_shows_no_secret, "test_the_time_of_hmac_sha2_shows_no_secret", 688);
-  run_test(test_the_time_of_the_sponge_shows_no_secret, "test_the_time_of_the_sponge_shows_no_secret", 712);
-  run_test(test_the_time_of_md4_shows_no_secret, "test_the_time_of_md4_shows_no_secret", 736);
-  run_test(test_the_time_of_a_compare_shows_no_secret, "test_the_time_of_a_compare_shows_no_secret", 752);
+  run_test(test_the_time_of_an_ed25519_signature_shows_no_secret, "test_the_time_of_an_ed25519_signature_shows_no_secret", 408);
+  run_test(test_the_time_of_dh_group14_shows_no_secret, "test_the_time_of_dh_group14_shows_no_secret", 428);
+  run_test(test_the_time_of_ecdh_p256_shows_no_secret, "test_the_time_of_ecdh_p256_shows_no_secret", 453);
+  run_test(test_the_time_of_an_ecdsa_signature_shows_no_secret, "test_the_time_of_an_ecdsa_signature_shows_no_secret", 479);
+  run_test(test_the_time_of_an_rsa_signature_shows_no_secret, "test_the_time_of_an_rsa_signature_shows_no_secret", 496);
+  run_test(test_the_time_of_ml_kem_shows_no_secret, "test_the_time_of_ml_kem_shows_no_secret", 538);
+  run_test(test_the_time_of_sntrup761_shows_no_secret, "test_the_time_of_sntrup761_shows_no_secret", 574);
+  run_test(test_the_time_of_an_ml_dsa_signature_shows_no_secret, "test_the_time_of_an_ml_dsa_signature_shows_no_secret", 608);
+  run_test(test_the_time_of_an_slh_dsa_signature_shows_no_secret, "test_the_time_of_an_slh_dsa_signature_shows_no_secret", 640);
+  run_test(test_the_time_of_hmac_md5_shows_no_secret, "test_the_time_of_hmac_md5_shows_no_secret", 672);
+  run_test(test_the_time_of_hmac_sha1_shows_no_secret, "test_the_time_of_hmac_sha1_shows_no_secret", 683);
+  run_test(test_the_time_of_hmac_sha2_shows_no_secret, "test_the_time_of_hmac_sha2_shows_no_secret", 694);
+  run_test(test_the_time_of_the_sponge_shows_no_secret, "test_the_time_of_the_sponge_shows_no_secret", 718);
+  run_test(test_the_time_of_md4_shows_no_secret, "test_the_time_of_md4_shows_no_secret", 742);
+  run_test(test_the_time_of_a_compare_shows_no_secret, "test_the_time_of_a_compare_shows_no_secret", 758);
 
   return UNITY_END();
 }

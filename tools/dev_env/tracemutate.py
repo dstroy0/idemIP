@@ -65,11 +65,14 @@ class Build:
         self.root = os.getcwd()
         with open(os.path.join(self.dir, "compile_commands.json"), encoding="utf-8") as handle:
             self.compile = {}
+            self.own = {}
             for one in json.load(handle):
                 words = shlex.split(one["command"]) if "command" in one else one["arguments"]
                 path = os.path.relpath(os.path.join(one["directory"], one["file"]), self.root).replace(os.sep, "/")
-                # A suite can compile a file of src/ that this build leaves out of the library.
-                if path.startswith("src/") and "/idemip.dir/" not in "/" + words[words.index("-o") + 1]:
+                # A suite can compile a file of src/ itself, with its own options. It then has no use of the one in the library.
+                target = words[words.index("-o") + 1]
+                if path.startswith("src/") and "/idemip.dir/" not in "/" + target:
+                    self.own.setdefault(target.partition(".dir/")[0].rpartition("/")[2], {})[path] = (words, one["directory"])
                     continue
                 self.compile.setdefault(path, []).append((words, one["directory"]))
         self.link = {}
@@ -82,6 +85,13 @@ class Build:
             self.link[suite] = shlex.split(line.split("&&")[1] if "&&" in line else line)
         return self.link[suite]
 
+    def compiled(self, command, where, source, target, work):
+        """Compile @p source by one command of the build, with the text that has the fault in front of the tree."""
+        words = [w for w in command if w != "-Werror"]
+        words[words.index("-o") + 1] = target
+        words = words[:1] + ["-w", "-I", os.path.join(work, "tree")] + words[1:-1] + [source]
+        return subprocess.run(words, cwd=where, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
     def objects(self, path, text, work):
         """Compile what @p path is a part of, with @p text in its place. None where the compiler refuses the text."""
         shadow = os.path.join(work, "tree", path)
@@ -90,17 +100,14 @@ class Build:
             out.write(text)
         # A function of a header is in each file of the library that includes it.
         files = [path] if path.endswith(".c") else sorted(p for p in self.compile if p.startswith("src/"))
-        made = []
+        made = {}
         for one in files:
-            words, where = self.compile[one][0]
-            words = [w for w in words if w != "-Werror"]
+            command, where = self.compile[one][0]
             target = os.path.join(work, one.replace("/", "_") + ".o")
-            words[words.index("-o") + 1] = target
             source = shadow if one == path else os.path.join(self.root, one)
-            words = words[:1] + ["-w", "-I", os.path.join(work, "tree")] + words[1:-1] + [source]
-            if subprocess.run(words, cwd=where, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
+            if not self.compiled(command, where, source, target, work):
                 return None
-            made.append(target)
+            made[one] = target
         return made
 
     def suite(self, suite, path, made, work):
@@ -110,19 +117,22 @@ class Build:
         program = os.path.join(work, "test", suite)
         os.makedirs(os.path.dirname(program), exist_ok=True)
         words[at + 1] = program
-        own = []
         if path.endswith(".h"):
             # The suite can include the header too, so its own file is compiled again.
             for one in [p for p in self.compile if p.startswith("test/") and p.endswith("/%s.c" % suite)]:
                 command, where = self.compile[one][0]
                 target = os.path.join(work, suite + ".o")
-                command = [w for w in command if w != "-Werror"]
-                command[command.index("-o") + 1] = target
-                command = command[:1] + ["-w", "-I", os.path.join(work, "tree")] + command[1:]
-                if subprocess.run(command, cwd=where, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
+                if not self.compiled(command, where, os.path.join(self.root, one), target, work):
                     return None
                 words = [target if w.endswith("/%s.c.o" % suite) else w for w in words]
-        words = words[: at + 2] + own + made + words[at + 2 :]
+        own = self.own.get(suite, {})
+        for one in sorted(set(own) & set(made)):
+            target = os.path.join(work, suite + "." + one.replace("/", "_") + ".o")
+            source = os.path.join(work, "tree", path) if one == path else os.path.join(self.root, one)
+            if not self.compiled(*own[one], source, target, work):
+                return None
+            words = [target if w.endswith("%s.dir/__/%s.o" % (suite, one)) else w for w in words]
+        words = words[: at + 2] + [made[one] for one in made if one not in own] + words[at + 2 :]
         done = subprocess.run(words, cwd=self.dir, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if done.returncode != 0:
             raise SystemExit("%s with a fault in %s does not link:\n%s" % (suite, path, done.stdout.decode()[-600:]))

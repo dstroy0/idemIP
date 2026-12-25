@@ -74,10 +74,10 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_modn/test_modn.c");
-  run_test(test_each_modulus_gives_the_values_of_plain_integers, "test_each_modulus_gives_the_values_of_plain_integers", 679);
-  run_test(test_an_even_number_and_a_number_with_a_zero_word_are_no_modulus, "test_an_even_number_and_a_number_with_a_zero_word_are_no_modulus", 702);
-  run_test(test_the_octets_of_a_number, "test_the_octets_of_a_number", 720);
-  run_test(test_the_take_and_the_subtract_of_the_modulus, "test_the_take_and_the_subtract_of_the_modulus", 740);
+  run_test(test_each_modulus_gives_the_values_of_plain_integers, "test_each_modulus_gives_the_values_of_plain_integers", 678);
+  run_test(test_an_even_number_and_a_number_with_a_zero_word_are_no_modulus, "test_an_even_number_and_a_number_with_a_zero_word_are_no_modulus", 701);
+  run_test(test_the_octets_of_a_number, "test_the_octets_of_a_number", 719);
+  run_test(test_the_take_and_the_subtract_of_the_modulus, "test_the_take_and_the_subtract_of_the_modulus", 739);
 
   return UNITY_END();
 }
