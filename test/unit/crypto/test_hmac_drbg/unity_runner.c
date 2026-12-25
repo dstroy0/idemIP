@@ -82,17 +82,17 @@ int main(void)
 {
   UnityBegin("test/unit/crypto/test_hmac_drbg/test_hmac_drbg.c");
   run_test(test_each_length_gives_the_values_of_the_second_program, "test_each_length_gives_the_values_of_the_second_program", 154);
-  run_test(test_the_draws_take_their_seeds, "test_the_draws_take_their_seeds", 252);
-  run_test(test_the_number_of_requests_from_one_seed, "test_the_number_of_requests_from_one_seed", 277);
-  run_test(test_one_seed_has_a_limit_of_output, "test_one_seed_has_a_limit_of_output", 303);
-  run_test(test_no_octet_of_a_seed_stays, "test_no_octet_of_a_seed_stays", 331);
-  run_test(test_a_new_seed_on_request, "test_a_new_seed_on_request", 353);
-  run_test(test_the_health_test_reaches_the_source, "test_the_health_test_reaches_the_source", 385);
-  run_test(test_a_draw_uses_the_personalization_string, "test_a_draw_uses_the_personalization_string", 416);
-  run_test(test_the_known_answer_test_comes_again, "test_the_known_answer_test_comes_again", 444);
-  run_test(test_a_draw_with_no_entropy, "test_a_draw_with_no_entropy", 461);
-  run_test(test_what_the_generator_refuses, "test_what_the_generator_refuses", 517);
-  run_test(test_the_self_test_and_the_wipe, "test_the_self_test_and_the_wipe", 599);
+  run_test(test_the_draws_take_their_seeds, "test_the_draws_take_their_seeds", 249);
+  run_test(test_the_number_of_requests_from_one_seed, "test_the_number_of_requests_from_one_seed", 274);
+  run_test(test_one_seed_has_a_limit_of_output, "test_one_seed_has_a_limit_of_output", 300);
+  run_test(test_no_octet_of_a_seed_stays, "test_no_octet_of_a_seed_stays", 328);
+  run_test(test_a_new_seed_on_request, "test_a_new_seed_on_request", 350);
+  run_test(test_the_health_test_reaches_the_source, "test_the_health_test_reaches_the_source", 382);
+  run_test(test_a_draw_uses_the_personalization_string, "test_a_draw_uses_the_personalization_string", 413);
+  run_test(test_the_known_answer_test_comes_again, "test_the_known_answer_test_comes_again", 441);
+  run_test(test_a_draw_with_no_entropy, "test_a_draw_with_no_entropy", 458);
+  run_test(test_what_the_generator_refuses, "test_what_the_generator_refuses", 514);
+  run_test(test_the_self_test_and_the_wipe, "test_the_self_test_and_the_wipe", 596);
 
   return UNITY_END();
 }

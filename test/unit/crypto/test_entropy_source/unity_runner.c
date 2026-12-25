@@ -78,10 +78,10 @@ int main(void)
   run_test(test_the_cutoffs, "test_the_cutoffs", 91);
   run_test(test_the_startup_test_comes_first, "test_the_startup_test_comes_first", 118);
   run_test(test_a_call_out_of_its_range_takes_no_sample, "test_a_call_out_of_its_range_takes_no_sample", 140);
-  run_test(test_a_stuck_source_stops, "test_a_stuck_source_stops", 174);
-  run_test(test_the_exact_cutoff_of_the_repetitions, "test_the_exact_cutoff_of_the_repetitions", 207);
-  run_test(test_a_source_with_too_many_zeros_stops, "test_a_source_with_too_many_zeros_stops", 226);
-  run_test(test_a_source_with_no_samples, "test_a_source_with_no_samples", 237);
+  run_test(test_a_stuck_source_stops, "test_a_stuck_source_stops", 172);
+  run_test(test_the_exact_cutoff_of_the_repetitions, "test_the_exact_cutoff_of_the_repetitions", 205);
+  run_test(test_a_source_with_too_many_zeros_stops, "test_a_source_with_too_many_zeros_stops", 224);
+  run_test(test_a_source_with_no_samples, "test_a_source_with_no_samples", 235);
 
   return UNITY_END();
 }
