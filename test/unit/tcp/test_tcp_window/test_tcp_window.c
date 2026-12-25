@@ -529,13 +529,14 @@ void test_a_buffer_that_gets_smaller_does_not_shrink_the_window(void)
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(8000u, out()->vars.rcv_wnd, "the edge moves to the right");
 }
 
-// After the FIN of the peer, no more data comes, so no update goes.
+// After the FIN of the peer, no more data comes, so no update goes. In SYN-RECEIVED the data came with the SYN (RFC
+// 7413 sec 4.2.2).
 void test_only_a_state_that_receives_data_sends_an_update(void)
 {
     for (uint32_t state = 0u; state < IDEMIP_TCP_STATES; state++)
     {
-        const embed_bool data = (state == IDEMIP_TCP_STATE_ESTABLISHED || state == IDEMIP_TCP_STATE_FIN_WAIT_1 ||
-                                 state == IDEMIP_TCP_STATE_FIN_WAIT_2)
+        const embed_bool data = (state == IDEMIP_TCP_STATE_SYN_RECEIVED || state == IDEMIP_TCP_STATE_ESTABLISHED ||
+                                 state == IDEMIP_TCP_STATE_FIN_WAIT_1 || state == IDEMIP_TCP_STATE_FIN_WAIT_2)
                                     ? EMBED_TRUE
                                     : EMBED_FALSE;
         conn(0u, 0u, 8000u);

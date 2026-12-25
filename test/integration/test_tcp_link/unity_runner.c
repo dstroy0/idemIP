@@ -124,7 +124,7 @@ int main(void)
   run_test(test_a_black_hole, "test_a_black_hole", 905);
   run_test(test_a_router_that_names_its_mtu, "test_a_router_that_names_its_mtu", 914);
   run_test(test_fast_open, "test_fast_open", 939);
-  run_test(test_no_nagle_and_one_way, "test_no_nagle_and_one_way", 971);
+  run_test(test_no_nagle_and_one_way, "test_no_nagle_and_one_way", 970);
 
   return UNITY_END();
 }
