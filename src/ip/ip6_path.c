@@ -121,7 +121,7 @@ static uint16_t path6_link_mtu(const Ip6PathArgs *args, uint8_t netif)
 // The estimate of RFC 8201 sec 5.2 for one destination from one source, or 0 with none.
 static uint16_t path6_estimate(const Ip6PathArgs *args, uint8_t netif, const uint8_t *src)
 {
-    if (args->nd6[netif] == NULL)
+    if (args->forwarding || args->nd6[netif] == NULL)
     {
         return 0u;
     }
@@ -148,27 +148,34 @@ static uint8_t path6_first(const Ip6PathArgs *args, uint8_t on, uint8_t home)
 
 // --- the next hop --------------------------------------------------------------
 
+// The way that the Destination Cache has. Reports false where it has none.
+static embed_bool path6_cached(const Ip6PathArgs *args, uint8_t netif, const uint8_t *src, Path6Way *way)
+{
+    Nd6Io *const nd = path6_nd(args, netif);
+    nd->dest_args = (Nd6DestArgs){.src = src, .dst = args->dst};
+    Nd6.dest_find(args->nd6[netif]);
+    if (nd->status != IDEMIP_OK)
+    {
+        return EMBED_FALSE;
+    }
+    path6_copy(way->next_hop, nd->next_hop);
+    way->neighbor = nd->neighbor;
+    // A Redirect can have put the destination itself there (RFC 4861 sec 8.3).
+    way->rank = idemip_bytes_eq(way->next_hop, args->dst, IDEMIP_IP6_ADDR_LEN) ? PATH6_ON_LINK : PATH6_ROUTE;
+    return EMBED_TRUE;
+}
+
 // RFC 4861 sec 5.2 on one interface. src is null while no source is there, and the Destination Cache has such an entry
 // too, so the routers that take turns do not change the source address of a destination.
 static void path6_way(const Ip6PathArgs *args, uint8_t netif, const uint8_t *src, Path6Way *way)
 {
     uint8_t *const work = args->nd6[netif];
     *way = (Path6Way){.netif = netif, .neighbor = IDEMIP_ND6_NONE, .rank = PATH6_NONE};
-    if (work == NULL)
+    if (work == NULL || (!args->forwarding && path6_cached(args, netif, src, way)))
     {
         return;
     }
     Nd6Io *const nd = path6_nd(args, netif);
-    nd->dest_args = (Nd6DestArgs){.src = src, .dst = args->dst};
-    Nd6.dest_find(work);
-    if (nd->status == IDEMIP_OK)
-    {
-        path6_copy(way->next_hop, nd->next_hop);
-        way->neighbor = nd->neighbor;
-        // A Redirect can have put the destination itself there (RFC 4861 sec 8.3).
-        way->rank = idemip_bytes_eq(way->next_hop, args->dst, IDEMIP_IP6_ADDR_LEN) ? PATH6_ON_LINK : PATH6_ROUTE;
-        return;
-    }
     nd->prefix_args = (Nd6PrefixArgs){.prefix = args->dst};
     Nd6.prefix_on_link(work);
     if (nd->on_link)
@@ -228,7 +235,7 @@ static void path6_find(const Ip6PathArgs *args, uint8_t on, const uint8_t *src, 
             *best = way;
         }
     }
-    if (best->rank == PATH6_DEFAULT || best->rank == PATH6_ROUTE)
+    if (!args->forwarding && (best->rank == PATH6_DEFAULT || best->rank == PATH6_ROUTE))
     {
         path6_keep(args, src, best);
     }
@@ -315,7 +322,8 @@ static IdemIpPathError path6_choose_way(const Ip6PathArgs *args, uint8_t on, uin
     }
     else
     {
-        path6_find(args, on, args->src, home, way);
+        // RFC 8028 sec 3.2 has a router for each source of a host, and the source here is none of this node.
+        path6_find(args, on, args->forwarding ? NULL : args->src, home, way);
     }
     const embed_bool dumb =
         (embed_bool)(way->netif != PATH6_ANY && path->cast == IDEMIP_PATH_UNICAST && args->nd6[way->netif] == NULL);
@@ -345,9 +353,33 @@ static IdemIpPathError path6_choose_way(const Ip6PathArgs *args, uint8_t on, uin
         }
     }
     // RFC 4007 sec 9: a router discards a packet that would "leave the zone of the source address", so this one goes to
-    // none.
-    return (routed && idemip_ip6_addr_type(path->src) == IDEMIP_IP6_TYPE_LINK_LOCAL) ? IDEMIP_PATH_ERR_SOURCE
-                                                                                     : IDEMIP_PATH_ERR_NONE;
+    // none. The decision of ip6_forward.h judges the source of another host.
+    return (routed && !args->forwarding && idemip_ip6_addr_type(path->src) == IDEMIP_IP6_TYPE_LINK_LOCAL)
+               ? IDEMIP_PATH_ERR_SOURCE
+               : IDEMIP_PATH_ERR_NONE;
+}
+
+// The interface of a source address of this node, and the interface that the packet then goes out on. An unspecified
+// source goes to a group alone.
+static IdemIpPathError path6_home(const Ip6PathArgs *args, embed_bool group, uint8_t *on, uint8_t *home)
+{
+    if (args->src == NULL)
+    {
+        return IDEMIP_PATH_ERR_NONE;
+    }
+    if (idemip_bytes_zero(args->src, IDEMIP_IP6_ADDR_LEN))
+    {
+        return group ? IDEMIP_PATH_ERR_NONE : IDEMIP_PATH_ERR_SOURCE;
+    }
+    const embed_bool zoned = (embed_bool)(idemip_ip6_addr_type(args->src) == IDEMIP_IP6_TYPE_LINK_LOCAL);
+    *home = path6_owner(args, args->src, zoned ? *on : PATH6_ANY);
+    if (*home == PATH6_ANY)
+    {
+        return IDEMIP_PATH_ERR_SOURCE;
+    }
+    // RFC 4007 sec 6: the zone of a link-local source is the link that has it.
+    *on = zoned ? *home : *on;
+    return IDEMIP_PATH_ERR_NONE;
 }
 
 IdemIpPathError idemip_ip6_path_choose(const Ip6PathArgs *args, Ip6Path *path)
@@ -381,25 +413,24 @@ IdemIpPathError idemip_ip6_path_choose(const Ip6PathArgs *args, Ip6Path *path)
     path->cast = group ? IDEMIP_PATH_GROUP : IDEMIP_PATH_UNICAST;
     uint8_t on = args->on;
     uint8_t home = PATH6_ANY;
-    if (args->src != NULL && !idemip_bytes_zero(args->src, IDEMIP_IP6_ADDR_LEN))
+    IdemIpPathError error = IDEMIP_PATH_ERR_NONE;
+    if (args->forwarding)
     {
-        const embed_bool zoned = (embed_bool)(idemip_ip6_addr_type(args->src) == IDEMIP_IP6_TYPE_LINK_LOCAL);
-        home = path6_owner(args, args->src, zoned ? on : PATH6_ANY);
-        if (home == PATH6_ANY)
-        {
-            return IDEMIP_PATH_ERR_SOURCE;
-        }
-        // RFC 4007 sec 6: the zone of a link-local source is the link that has it.
-        on = zoned ? home : on;
+        error = group                 ? IDEMIP_PATH_ERR_DESTINATION
+                : (args->src == NULL) ? IDEMIP_PATH_ERR_SOURCE
+                                      : IDEMIP_PATH_ERR_NONE;
     }
-    else if (args->src != NULL && !group)
+    else
     {
-        return IDEMIP_PATH_ERR_SOURCE;
+        error = path6_home(args, group, &on, &home);
+    }
+    if (error != IDEMIP_PATH_ERR_NONE)
+    {
+        return error;
     }
 
     Path6Way way;
-    const IdemIpPathError error =
-        path6_choose_way(args, on, home, (embed_bool)(group || link_local || args->neighbor), &way, path);
+    error = path6_choose_way(args, on, home, (embed_bool)(group || link_local || args->neighbor), &way, path);
     if (error != IDEMIP_PATH_ERR_NONE)
     {
         return error;

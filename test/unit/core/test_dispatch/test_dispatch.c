@@ -3318,6 +3318,38 @@ void test_an_ipv6_packet_for_somewhere_else_is_reported_for_forwarding(void)
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u);
 }
 
+// RFC 4862 sec 5.4: "Other packets addressed to the tentative address should be silently discarded." The address is not
+// one of another host, so a router does not forward the packet to its own link either.
+void test_a_packet_for_a_tentative_address_is_neither_taken_nor_forwarded(void)
+{
+    NetifIo *const ni = IDEMIP_NETIF_IO(netif_mem);
+    ni->addr6_args = (NetifAddr6Args){.addr = g_other_ip6,
+                                      .preferred_s = IDEMIP_NETIF_LIFETIME_INFINITE,
+                                      .valid_s = IDEMIP_NETIF_LIFETIME_INFINITE,
+                                      .state = IDEMIP_NETIF_ADDR6_TENTATIVE};
+    Netif.add_addr6(netif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_other_ip6, IDEMIP_UDP_HDR_LEN);
+    const size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
+    seal_udp6(g_frame, off, g_remote_ip6, g_other_ip6);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, io->act);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, io->drop);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_ADDR_ERRORS));
+
+    // Another node has a duplicate address, so the packet is for that node.
+    ni->addr6_args = (NetifAddr6Args){.addr = g_other_ip6,
+                                      .preferred_s = IDEMIP_NETIF_LIFETIME_INFINITE,
+                                      .valid_s = IDEMIP_NETIF_LIFETIME_INFINITE,
+                                      .state = IDEMIP_NETIF_ADDR6_DUPLICATE};
+    Netif.add_addr6(netif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u);
+}
+
 // RFC 8200 sec 4: "Extension headers (except for the Hop-by-Hop Options header) are not processed, inserted, or deleted
 // by any node along a packet's delivery path". RFC 9673 sec 5.1: "A router MUST NOT drop a packet solely because it
 // contains an Extension Header carrying Hop-by-Hop options", and sec 5.2: "Skipped options do not need to be verified."

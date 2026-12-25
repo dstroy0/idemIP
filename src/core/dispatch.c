@@ -3000,6 +3000,14 @@ static DispatchDest d_ip6_dest(uint8_t *work, const uint8_t *dst, const uint8_t 
         {
             return D_DEST_LOCAL;
         }
+        // The address is of this node and not of another host, so the discard is not a packet to forward.
+        IDEMIP_NETIF_IO(ctx->netif)->addr6_args.tentative = EMBED_TRUE;
+        Netif.find_addr6(ctx->netif);
+        IDEMIP_NETIF_IO(ctx->netif)->addr6_args.tentative = EMBED_FALSE;
+        if (IDEMIP_NETIF_IO(ctx->netif)->status == IDEMIP_OK)
+        {
+            return D_DEST_DROP;
+        }
     }
     if (ctx->loopif != NULL && d_on_loopback(work))
     {
