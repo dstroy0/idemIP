@@ -259,6 +259,18 @@
 #if IDEMIP_ENABLE_ED25519
 #include "src/crypto/asymmetric/ed25519.h" // RFC 8032 Ed25519
 #endif
+#if IDEMIP_ENABLE_DH_GROUP14
+#include "src/crypto/asymmetric/dh_group14.h" // RFC 3526 Diffie-Hellman group 14
+#endif
+#if IDEMIP_ENABLE_RSA
+#include "src/crypto/asymmetric/rsa.h" // RFC 8017 RSA signatures
+#endif
+#if IDEMIP_ENABLE_ECDSA_P256
+#include "src/crypto/asymmetric/ecdsa_p256.h" // FIPS 186-5 ECDSA on the curve P-256
+#endif
+#if IDEMIP_ENABLE_ECDH_P256
+#include "src/crypto/asymmetric/ecdh_p256.h" // RFC 5903 Diffie-Hellman on the curve P-256
+#endif
 
 // --- link ----------------------------------------------------------------------------------------
 #include "src/ethernet/ethernet.h" // RFC 894 framing

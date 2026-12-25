@@ -75,7 +75,7 @@ int main(void)
   UnityBegin("test/unit/crypto/test_fe25519/test_fe25519.c");
   run_test(test_each_pair_gives_the_values_of_plain_integers, "test_each_pair_gives_the_values_of_plain_integers", 93);
   run_test(test_a_number_that_is_not_less_than_p, "test_a_number_that_is_not_less_than_p", 132);
-  run_test(test_the_swap_and_the_take, "test_the_swap_and_the_take", 150);
+  run_test(test_the_swap_and_the_take, "test_the_swap_and_the_take", 153);
 
   return UNITY_END();
 }

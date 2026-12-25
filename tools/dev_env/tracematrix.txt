@@ -237,6 +237,37 @@ SP800-90C-A it explains the other sections, and has no operation
 SP800-90C-B it gives examples of the operations of section 4 to section 7
 SP800-90C-C it defines signs, and no operation
 SP800-90C-D it defines words, and no operation
+FIPS186-5-1 it names the algorithms, and no operation
+FIPS186-5-2 it defines words and signs, and no operation
+FIPS186-5-4 it withdraws the DSA, and the library has none
+FIPS186-5-5.2 its rules are for the owner of a key and for the application that verifies, and the library keeps no key
+FIPS186-5-5.3 the application gets the assurances of sec 3 before it calls rsa
+FIPS186-5-6.3.1 the library makes the number with the method of sec 6.3.2
+FIPS186-5-6.5 the application gets the assurances of sec 3 before it calls ecdsa_p256
+FIPS186-5-7.5 it points to sec 6.2.2, and the library keeps no key
+FIPS186-5-7.8 the library has no variant with a hash in front of the signature
+FIPS186-5-A.1 the library makes no key pair of RSA
+FIPS186-5-A.2.1 sec A.2 permits one of two methods, and the library has the one of sec A.2.2
+FIPS186-5-A.3.1 sec A.3 permits another approved method, and the library has the one of sec A.3.3
+FIPS186-5-A.3.2 sec A.3 permits another approved method, and the library has the one of sec A.3.3
+FIPS186-5-A.4.1 sec A.2.2 uses the method of sec A.4.2
+FIPS186-5-B.1 it permits another algorithm with an equivalent result, and the library has the power of the prime less 2
+FIPS186-5-B.3 the library makes no primes
+FIPS186-5-B.4 the library makes no primes
+FIPS186-5-B.5 the library makes no primes
+FIPS186-5-B.6 the library makes no primes
+FIPS186-5-B.7 the library makes no primes
+FIPS186-5-B.8 the library makes no primes
+FIPS186-5-B.9 the library makes no primes
+FIPS186-5-B.10 the library makes no primes
+FIPS186-5-C the library makes no primes
+FIPS186-5-D it gives the references of the document
+FIPS186-5-E it gives the changes of the document
+RFC3526-13 it is the copyright statement of the document
+RFC6979-A.3 it is a program in Java that shows the algorithm
+RFC8017-7 the library has no encryption with RSA
+RFC8017-A the caller gives the numbers of a key, and the library reads no ASN.1 of one
+RFC8017-C the caller gives the numbers of a key, and the library reads no ASN.1 of one
 
 [caller]
 RFC9293-3.8.5-SHOULD-1 e196031f the application chooses the urgent mechanism, with TcpOutRunArgs::urgent
@@ -427,6 +458,29 @@ SP800-90C-8.1.2.2-MUST-1 02e8d781 the application corrects the fault, then calls
 RFC8032-8.5-SHOULD-2 3d506eeb.1 the application selects the algorithm
 RFC8032-8.5-SHOULD-3 3d506eeb.2 the application selects the algorithm
 RFC8032-8.7-MUST-1 3c6393ea the application gives the whole message, to ed25519.verify
+RFC3526-1-MUST-2 0da650a8 the application gives the secret number to dh_group14.public_key, with the length for its strength
+RFC8268-3-SHOULD-1 e7378602 the SSH stack offers the method, and dh_group14 and sha256 are its parts
+FIPS186-5-3-MUST-1 4a918e0b the application keeps the keys and gets the assurances, before it calls rsa, ecdsa_p256 or ed25519
+FIPS186-5-3-MUST-2 773c6d91 the application keeps the keys and gets the assurances, before it calls rsa, ecdsa_p256 or ed25519
+FIPS186-5-3-SHALL-1 90cb11a5 the application keeps the keys and gets the assurances, before it calls rsa, ecdsa_p256 or ed25519
+FIPS186-5-3-SHALL-2 f2633d57 the application keeps the keys and gets the assurances, before it calls rsa, ecdsa_p256 or ed25519
+FIPS186-5-3-STEP-1 1e83b382 the application keeps the keys and gets the assurances, before it calls rsa, ecdsa_p256 or ed25519
+FIPS186-5-3-STEP-2 f83e9b38 the application keeps the keys and gets the assurances, before it calls rsa, ecdsa_p256 or ed25519
+FIPS186-5-3-STEP-3 f0f489d6 the application keeps the keys and gets the assurances, before it calls rsa, ecdsa_p256 or ed25519
+FIPS186-5-3.1-SHALL-4 c74dfe54 the application gets the assurances for its key pair, and ecdsa_p256.public_key gives the public key again
+FIPS186-5-3.3-SHALL-1 e33f29e6 the application gives the public key of the signatory to rsa, ecdsa_p256 or ed25519
+FIPS186-5-3.3-SHALL-4 0387a058 the application gets the assurances of the identity, before it calls rsa, ecdsa_p256 or ed25519
+FIPS186-5-3.3-SHALL-7 40a7897e the application does what its policy tells after a verify that returns false
+FIPS186-5-5.1-SHALL-1 45bfac81 the application gives rsa a key for signatures alone
+FIPS186-5-5.1-SHALL-2 4ecb9929 the application keeps the private exponent, and rsa.wipe removes it from the working set
+FIPS186-5-5.1-SHALL-5 fba5f44e the application selects the key and the digest that it gives to rsa
+FIPS186-5-5.1-SHOULD-1 c4437080 the application selects the key and the digest that it gives to rsa
+FIPS186-5-5.4-SHALL-5 2e1935a9 the maker of the key selects its primes, and the modulus that rsa gets does not show them
+FIPS186-5-6-SHALL-1 d71ad1ed the application gives ecdsa_p256 a key for signatures alone, and ecdh_p256 is another module
+FIPS186-5-6.2-SHALL-1 0c17e425 the application gives ecdsa_p256 a key for signatures alone, and ecdh_p256 is another module
+FIPS186-5-6.4-SHALL-5 0d84b454 the application selects ecdsa_p256 for a process that needs 128 bits of strength or fewer
+FIPS186-5-A.2.3-STEP-2 4c9cb385 the application draws the 32 octets of the private key for ed25519.public_key, from hmac_drbg.draw
+FIPS186-5-A.2.3-STEP-1b 5d3a3493 the application draws the 32 octets of the private key for ed25519.public_key, from hmac_drbg.draw
 
 [not-applicable]
 RFC9293-3.6.1-SHOULD-1 05aa3990 an application that called TcpOut.close continues to read, so the close is not the half-duplex one of MAY-1
@@ -536,6 +590,36 @@ RFC8032-8.3-SHOULD-3 c1b54827 the library has Ed25519 alone, which has no contex
 RFC8032-8.3-SHOULD-4 839d3864 the library has Ed25519 alone, which has no context
 RFC8032-8.3-SHOULD-5 b99f23cd the library has Ed25519 alone, which has no context
 RFC8032-8.5-SHOULD-1 a8c81801 the library has no variant with a hash in front of the signature
+RFC6979-3.6-MUST-1 726603f3 the library adds no data to the generation of k
+RFC8017-6-SHOULD-1 38e535df the library has no encryption with RSA
+RFC8017-B.1-MUST-1 1965b5b1 the clause gives names to numbers, and the library writes the number of a hash that it has
+RFC8017-B.1-MUST-2 c4beedcc the caller gives the numbers of a key, and the library reads no AlgorithmIdentifier
+RFC8017-B.1-SHOULD-3 ebbf4a7a rsa has no MD4
+RFC8017-B.1-SHOULD-5 30d94523 the library has no encryption with RSA
+RFC8268-4-MUST-1 31c2d496 it is the text that the section replaces, and dh_group14 obeys the new one
+FIPS186-5-5.1-SHALL-4 c373aebe the library makes no key pair of RSA
+FIPS186-5-5.1-SHOULD-2 f90f3c91 the library is no certification authority
+FIPS186-5-5.1-SHOULD-3 7c92c1f5 the library is no certification authority
+FIPS186-5-5.1-SHALL-6 473f5854 the library makes no key pair of RSA
+FIPS186-5-5.1-SHALL-7 210ef3f1 the library makes no key pair of RSA
+FIPS186-5-5.1-SHALL-8 93e52d6f the library makes no key pair of RSA
+FIPS186-5-5.1-SHALL-9 f1a8831f.1 the library makes no key pair of RSA
+FIPS186-5-5.1-SHALL-10 f1a8831f.2 the library makes no key pair of RSA
+FIPS186-5-5.1-SHALL-11 8f103d75 the library makes no key pair of RSA
+FIPS186-5-5.4-SHALL-1 1dc8cbcf the library makes no key pair of RSA
+FIPS186-5-5.4-SHALL-3 68e029f3 rsa has no SHAKE
+FIPS186-5-6.1.1-SHALL-2 50fe5a71 SHA-256 and the order of the curve have 256 bits each
+FIPS186-5-6.1.1-SHOULD-1 6f63b4e4 the library is no certification authority
+FIPS186-5-6.1.1-SHOULD-2 80d57539 the library is no certification authority
+FIPS186-5-6.3-SHALL-3 cdad3dc6 the library makes no secret number before its signature
+FIPS186-5-6.4-SHALL-4 22cd01ca ecdsa_p256 has SHA-256 alone
+FIPS186-5-6.4-SHALL-6 07496cc2 SHA-256 and the order of the curve have 256 bits each
+FIPS186-5-6.4.1-SHALL-3 9f15d95a the library makes no secret number before its signature
+FIPS186-5-7.1-SHALL-3 07bb2c86 the library has no Ed448
+FIPS186-5-7.6-STEP-4 e3fc641f the library has no Ed448
+FIPS186-5-7.7-STEP-4 b4f07c47 the library has no Ed448
+FIPS186-5-A.2-SHALL-1 de44c2d6.1 it is a note to Table A.1, and the library makes no key pair of RSA
+FIPS186-5-A.2-SHALL-2 de44c2d6.2 it is a note to Table A.1, and the library makes no key pair of RSA
 
 [review]
 src/acd/acd.c:acd_abandon 3b9e8da51263 f141b0cdad26

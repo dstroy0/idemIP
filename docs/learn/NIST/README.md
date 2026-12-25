@@ -18,6 +18,7 @@ comment with these files, and `tools/dev_env/tracematrix.py` takes its clauses f
 | [SP 800-90A](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-90Ar1.pdf) | Random Number Generation Using Deterministic Random Bit Generators, revision 1, June 2015 | `sp800-90a.txt` | `d58e3dac4aaa5971c9a6a20a9bd5c13e2f1930cd1a199c0c00f768e7327355e2` |
 | [SP 800-90B](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-90B.pdf) | Recommendation for the Entropy Sources Used for Random Bit Generation, January 2018 | `sp800-90b.txt` | `9b0dd77131ade3617a91cd8457fa09e0dc354c273bb2220a6afeaca16e5defe7` |
 | [SP 800-90C](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-90C.pdf) | Recommendation for Random Bit Generator (RBG) Constructions, September 2025 | `sp800-90c.txt` | `22dc2de903b2fe602fa0729c38b9512927ad96ef5669a3da8a0ffb4d22c8e6d8` |
+| [FIPS 186-5](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-5.pdf) | Digital Signature Standard (DSS), February 2023 | `fips186-5.txt` | `fbb9c7c2ba442f03c57b63b43c888311903c9d0f29f89b06efdebd9b619140c5` |
 
 NIST publishes a PDF and no text. Each file here is the PDF in its reading order, by `pdftotext -raw`, with no page number
 and no running title. That text has no superscript: 2<sup>32</sup> is `232`, and K<sub>1</sub> is `K1`. For a formula, read

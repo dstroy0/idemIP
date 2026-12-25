@@ -160,7 +160,11 @@ option(IDEMIP_ENABLE_X25519 "RFC 7748 X25519" ${IDEMIP_CRYPTO_ALL})
 add_child_option(IDEMIP_ENABLE_ED25519 "RFC 8032 Ed25519" ${IDEMIP_CRYPTO_ALL}
     "IDEMIP_ENABLE_ED25519 needs IDEMIP_ENABLE_SHA512: the signature has three digests of it"
     IDEMIP_ENABLE_SHA512)
-set(IDEMIP_CRYPTO SHA512 MD4 SHA3 AES_CTR AES_GCM AES_CCM CHACHA20_POLY1305 HKDF KDF_COUNTER ENTROPY_SOURCE HMAC_DRBG CHACHA20_RNG X25519 ED25519)
+option(IDEMIP_ENABLE_DH_GROUP14 "RFC 3526 Diffie-Hellman group 14" ${IDEMIP_CRYPTO_ALL})
+option(IDEMIP_ENABLE_RSA "RFC 8017 RSA signatures" ${IDEMIP_CRYPTO_ALL})
+option(IDEMIP_ENABLE_ECDSA_P256 "FIPS 186-5 ECDSA on the curve P-256" ${IDEMIP_CRYPTO_ALL})
+option(IDEMIP_ENABLE_ECDH_P256 "RFC 5903 Diffie-Hellman on the curve P-256" ${IDEMIP_CRYPTO_ALL})
+set(IDEMIP_CRYPTO SHA512 MD4 SHA3 AES_CTR AES_GCM AES_CCM CHACHA20_POLY1305 HKDF KDF_COUNTER ENTROPY_SOURCE HMAC_DRBG CHACHA20_RNG X25519 ED25519 DH_GROUP14 RSA ECDSA_P256 ECDH_P256)
 set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA ND6_UNREACHABLE ND6_ENHANCED_DAD
                     ND6_SOURCE_ROUTER DHCP4_V6ONLY TCP_PRR IP4_IDENT ICMP_MULTIPART UDP_ZERO_CKSUM
                     TCP_EFF_MSS ND6_OPTIMISTIC_DAD TCP_RACK TCP_CUBIC TCP_HYSTART TCP_FASTOPEN DHCP4_RAPID_COMMIT
@@ -178,6 +182,10 @@ option(IDEMIP_SHA_ENGINE "Take the hash compression from an accelerator table of
 # The cipher of AES. ON takes it from the table that the program defines, as src/aes_engine.h tells. The
 # library then has no software cipher.
 option(IDEMIP_AES_ENGINE "Take the AES cipher from an accelerator table of the program" OFF)
+
+# The product of two big numbers. ON takes it from the table that the program defines, as
+# src/crypto/asymmetric/modn_engine.h tells. The library then has no software product.
+option(IDEMIP_MODN_ENGINE "Take the product of big numbers from an accelerator table of the program" OFF)
 
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the
 # input does not set when. It is not a capability, because it parses no wire field. So it is not in
@@ -448,6 +456,16 @@ feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_ED25519 src/crypto/asymmetric/ed255
 if(IDEMIP_ENABLE_X25519 OR IDEMIP_ENABLE_ED25519)
     list(APPEND IDEMIP_SOURCES src/crypto/asymmetric/fe25519.c)
 endif()
+feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_DH_GROUP14 src/crypto/asymmetric/dh_group14.c)
+if(IDEMIP_ENABLE_DH_GROUP14 OR IDEMIP_ENABLE_RSA OR IDEMIP_ENABLE_ECDSA_P256 OR IDEMIP_ENABLE_ECDH_P256)
+    list(APPEND IDEMIP_SOURCES src/crypto/asymmetric/modn.c)
+endif()
+feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_RSA src/crypto/asymmetric/rsa.c)
+feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_ECDSA_P256 src/crypto/asymmetric/ecdsa_p256.c)
+feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_ECDH_P256 src/crypto/asymmetric/ecdh_p256.c)
+if(IDEMIP_ENABLE_ECDSA_P256 OR IDEMIP_ENABLE_ECDH_P256)
+    list(APPEND IDEMIP_SOURCES src/crypto/asymmetric/p256.c)
+endif()
 
 # The padded call. A feature, so CMake decides whether the library has it. The grade is a macro of
 # the one translation unit. IDEMIP_TIME_DETERMINISM_GRADE is checked against the three names below.
@@ -506,6 +524,12 @@ if(IDEMIP_AES_ENGINE)
     target_compile_definitions(idemip PUBLIC IDEMIP_AES_ENGINE=1)
 else()
     target_compile_definitions(idemip PUBLIC IDEMIP_AES_ENGINE=0)
+endif()
+
+if(IDEMIP_MODN_ENGINE)
+    target_compile_definitions(idemip PUBLIC IDEMIP_MODN_ENGINE=1)
+else()
+    target_compile_definitions(idemip PUBLIC IDEMIP_MODN_ENGINE=0)
 endif()
 
 if(IDEMIP_ENABLE_TIME_DETERMINISM)

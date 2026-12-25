@@ -2011,6 +2011,50 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #define IDEMIP_ENABLE_ED25519 0
 #endif
 
+/**
+ * @brief The product of two big numbers: 0 takes the software product, 1 takes an accelerator.
+ *
+ * With 1, the library has no software product, and the program defines the table of modn_engine.h.
+ */
+#ifndef IDEMIP_MODN_ENGINE
+#define IDEMIP_MODN_ENGINE 0
+#endif
+
+/**
+ * @brief The bits of a secret exponent that one step of a power takes: 1, 2 or 4.
+ *
+ * A larger value needs fewer products and a larger table. The table has (2^value + 1) numbers: 4352 octets for 4 and
+ * 768 octets for 1, with a modulus of 2048 bits.
+ */
+#ifndef IDEMIP_MODN_WINDOW
+#define IDEMIP_MODN_WINDOW 4u
+#endif
+
+/** @brief RFC 3526 Diffie-Hellman group 14: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_DH_GROUP14
+#define IDEMIP_ENABLE_DH_GROUP14 0
+#endif
+
+/** @brief RFC 8017 RSA signatures: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_RSA
+#define IDEMIP_ENABLE_RSA 0
+#endif
+
+/** @brief The most bits of an RSA modulus: a multiple of 64 from 2048 to 4096. The working sets have its size. */
+#ifndef IDEMIP_RSA_BITS_MAX
+#define IDEMIP_RSA_BITS_MAX 4096u
+#endif
+
+/** @brief FIPS 186-5 ECDSA on the curve P-256: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_ECDSA_P256
+#define IDEMIP_ENABLE_ECDSA_P256 0
+#endif
+
+/** @brief RFC 5903 Diffie-Hellman on the curve P-256: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_ECDH_P256
+#define IDEMIP_ENABLE_ECDH_P256 0
+#endif
+
 // ---------------------------------------------------------------------------
 // Services
 // ---------------------------------------------------------------------------

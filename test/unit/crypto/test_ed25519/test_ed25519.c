@@ -98,6 +98,20 @@ static const uint8_t SWEEP[32] = {
 // RFC 8032 sec 5.1.5, sec 5.1.6 and sec 5.1.7, with the vectors of sec 7.1.
 //
 // RFC 8032 sec 5.1: "The context (if present at all) MUST be empty." The vectors have no context.
+//
+// FIPS 186-5 sec A.2.3 steps 2b to 5b. FIPS 186-5 sec 7.6 steps 1b to 6b. FIPS 186-5 sec 7.7 steps 1b to 3b.
+//
+// FIPS 186-5 sec 7.1: "For Ed25519, SHA-512 shall be used." FIPS 186-5 sec 7.2 has the octets of a point, and FIPS
+// 186-5 sec 7.4 has the lengths.
+//
+// FIPS 186-5 sec A.2: "Generation of the public-private key pair (d, Q) for EdDSA shall be done as described by the
+// method in A.2.3." FIPS 186-5 sec A.2.3 step 1. FIPS 186-5 sec A.2.3 step 3.
+//
+// FIPS 186-5 sec 7.6 steps 1 to 3.
+//
+// FIPS 186-5 sec 7.7 steps 1 to 3.
+//
+// FIPS 186-5 sec 7.1: "H shall be one of the following".
 void test_the_vectors_of_rfc_8032(void)
 {
     for (size_t row = 0u; row < 5u; row++)
@@ -190,6 +204,8 @@ void test_a_number_s_that_is_not_in_its_range(void)
     TEST_ASSERT_FALSE(ed25519.verify(WORK, key, seed, sizeof seed, sig));
 }
 
+// FIPS 186-5 sec 7.3 steps 1 to 3.
+//
 // RFC 8032 sec 5.1.3 steps 1, 3 and 4. The signature is one that a public key of 0 gives for each message: R is the
 // neutral point and S is 0.
 void test_a_public_key_that_is_no_point(void)
