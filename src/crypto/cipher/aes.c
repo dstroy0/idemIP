@@ -312,6 +312,7 @@ static void aes_add_key(uint32_t *plane, const uint16_t *round_key)
 }
 
 // FIPS 197 sec 5.1 Algorithm 1 steps 1 to 14, the cipher over the planes. The last round has no MixColumns.
+// FIPS 197 sec B has an example of it. FIPS 197 sec C has the place of more examples.
 static void aes_cipher(AesWork *set)
 {
     aes_add_key(set->plane, set->round_key[0]);
@@ -337,6 +338,8 @@ static void aes_cipher(AesWork *set)
 //
 // A key of 256 bits has two round keys. Thus each new round key adds the one two before it, and each second one has no
 // RotWord and no round constant.
+//
+// FIPS 197 sec A.3 has an example with a key of 256 bits.
 //
 // FIPS 197 sec 6.1: "An implementation of the AES algorithm shall support at least one of the three key lengths". This
 // one takes 128 bits and 256 bits.

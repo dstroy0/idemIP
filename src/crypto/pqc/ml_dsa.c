@@ -10,14 +10,15 @@
  * times.
  */
 
+#include "src/common.h"
 #include "src/idemip_config.h" // the entry point: the widths
 
 #include "src/crypto/pqc/ml_dsa.h"
+#include "src/crypto/reveal.h"
 
 #if IDEMIP_ENABLE_ML_DSA
 
 #include "endian/endian.h"
-#include "src/crypto/same.h"
 
 EMBED_BEGIN_DECLS
 
@@ -136,8 +137,11 @@ static const DsaSet DSA_SETS[3] = {
      DSA_LARGE},
 };
 
-// The root 1753 to the power of BitRev8(i), modulo q and with the factor R, FIPS 204 Appendix B. No step reads the
-// first one.
+// The root 1753 to the power of BitRev8(i), modulo q and with the factor R. No step reads the first one.
+//
+// FIPS 204 sec B has the powers.
+//
+// FIPS 204 sec 7.5 Algorithm 43 steps 1 to 7.
 static const uint32_t DSA_ROOTS[DSA_N] = {
     0u,       25847u,   5771523u, 7861508u, 237124u,  7602457u, 7504169u, 466468u,  1826347u, 2353451u, 8021166u,
     6288512u, 3119733u, 5495562u, 3111497u, 2680103u, 2725464u, 1024112u, 7300517u, 3585928u, 7830929u, 7260833u,
@@ -187,14 +191,16 @@ static uint32_t dsa_once(uint32_t value)
 // The product of two numbers and 1 / R, modulo q. One factor is less than q and the other one is less than 2 * q. The
 // sum has 32 zeros in its low bits and is less than 2 * q * R.
 //
-// FIPS 204 Appendix A Algorithm 49 steps 1 to 4.
+// FIPS 204 sec A Algorithm 49 steps 1 to 4.
 static uint32_t dsa_mul(uint32_t left, uint32_t right)
 {
     const uint64_t product = (uint64_t)left * right;
     // Explicit cast keeps the product modulo R.
     const uint32_t factor = (uint32_t)product * DSA_NEGATIVE_INVERSE;
     // Explicit cast narrows a quotient that is less than 2 * q.
-    return dsa_once((uint32_t)((product + ((uint64_t)factor * DSA_Q)) >> 32));
+    const uint32_t high = (uint32_t)((product + ((uint64_t)factor * DSA_Q)) >> 32);
+    idemip_follow(&high, sizeof high, &product, sizeof product);
+    return dsa_once(high);
 }
 
 // 1 where each coefficient, as a number from -q / 2 to q / 2, has a magnitude that is less than @p bound. The time does
@@ -273,7 +279,10 @@ static void dsa_multiply_add(DsaPoly *sum, const DsaPoly *left, const DsaPoly *r
     }
 }
 
-// The product of the challenge, which is a transform, and a polynomial goes to the place of the polynomial.
+// The product of the challenge, which is a transform, and a polynomial goes to the place of the polynomial. The caller
+// has one polynomial of a vector at a time.
+//
+// FIPS 204 sec 7.6 Algorithm 47 steps 1 to 4.
 static void dsa_challenge_times(DsaPoly *poly, const DsaPoly *challenge)
 {
     dsa_transform(poly);
@@ -335,6 +344,7 @@ static uint32_t dsa_use_hint(const DsaSet *param, uint32_t value, embed_bool hin
 // go out in words of 32 bits, and 256 fields always end with a full word.
 //
 // FIPS 204 sec 7.1 Algorithm 16 steps 1 to 5. FIPS 204 sec 7.1 Algorithm 17 steps 1 to 5.
+// FIPS 204 sec 7.1 Algorithm 9 steps 1 to 6. FIPS 204 sec 7.1 Algorithm 12 steps 1 to 5.
 //
 // FIPS 204 sec 7.1 has the octets of a polynomial.
 static void dsa_pack(uint8_t *out, const DsaPoly *poly, uint32_t bits, uint32_t top)
@@ -360,6 +370,7 @@ static void dsa_pack(uint8_t *out, const DsaPoly *poly, uint32_t bits, uint32_t 
 // Read each coefficient from @p bits bits, in words of 32 bits.
 //
 // FIPS 204 sec 7.1 Algorithm 18 steps 1 to 6. FIPS 204 sec 7.1 Algorithm 19 steps 1 to 6.
+// FIPS 204 sec 7.1 Algorithm 10 steps 1 to 5. FIPS 204 sec 7.1 Algorithm 13 steps 1 to 8.
 static void dsa_unpack(DsaPoly *poly, const uint8_t *in, uint32_t bits, uint32_t top)
 {
     uint64_t hold = 0u;
@@ -411,6 +422,8 @@ static void dsa_begin(uint8_t *sponge, uint32_t rate, const uint8_t *seed, size_
 }
 
 // Start a sample from a seed and the two octets behind it.
+//
+// FIPS 204 sec 7.1 Algorithm 11 steps 1 to 6.
 static void dsa_sample(DsaWork *set, uint32_t rate, const uint8_t *seed, size_t len, uint32_t first, uint32_t second)
 {
     // Explicit casts keep the low octet of each number.
@@ -435,12 +448,9 @@ static void dsa_end(uint8_t *sponge, uint8_t *out, size_t len)
 // FIPS 204 sec 7.3 Algorithm 30 steps 1 to 11. FIPS 204 sec 7.3 Algorithm 32 steps 1 to 7.
 // FIPS 204 sec 7.1 Algorithm 14 steps 1 to 8.
 //
-// FIPS 204 Appendix C: "Implementations should not bound the number of iterations in these loops or the amount of
-// output that is extracted from the XOFs when executing these functions."
-//
 // FIPS 204 sec 7.3 has the samples.
 //
-// FIPS 204 sec 7.6: "Implementations should not bound the number of iterations in these loops or the amount of output
+// FIPS 204 sec C: "Implementations should not bound the number of iterations in these loops or the amount of output
 // that is extracted from the XOFs when executing these functions."
 static void dsa_matrix(DsaWork *set, const uint8_t *rho, uint32_t row, uint32_t column, DsaPoly *out)
 {
@@ -463,13 +473,16 @@ static void dsa_matrix(DsaWork *set, const uint8_t *rho, uint32_t row, uint32_t 
 }
 
 // A secret coefficient from four bits, at the place @p have. The return is the count of the coefficients. The product
-// gives the quotient by 5 for each number that is less than 15.
+// gives the quotient by 5 for each number that is less than 15. The time shows which numbers go away, and they are
+// not in the key.
 //
 // FIPS 204 sec 7.1 Algorithm 15 steps 1 to 6.
 static uint32_t dsa_small(const DsaSet *param, uint32_t half, DsaPoly *out, uint32_t have)
 {
     const embed_bool two = (embed_bool)(param->eta == 2u);
-    if (half >= (two ? 15u : 9u))
+    const embed_bool over = (embed_bool)(half >= (two ? 15u : 9u));
+    idemip_reveal(&over, sizeof over);
+    if (over)
     {
         return have;
     }
@@ -587,7 +600,7 @@ static embed_bool dsa_represent(DsaWork *set, const DsaSet *param, const uint8_t
 // A row of t = A * s1 + s2 in two parts. The first polynomials have the transform of s1. t1 goes to @p high, and t0
 // goes to @p low, modulo q.
 //
-// FIPS 204 sec 7.4 Algorithm 35 steps 1 to 3.
+// FIPS 204 sec 7.4 Algorithm 35 steps 1 to 3. FIPS 204 sec 7.6 Algorithm 48 steps 1 to 7.
 static void dsa_row(DsaWork *set, const DsaSet *param, const uint8_t *rho, uint32_t row, DsaPoly *low, DsaPoly *high,
                     const DsaPoly *second)
 {
@@ -610,6 +623,7 @@ static void dsa_row(DsaWork *set, const DsaSet *param, const uint8_t *rho, uint3
 // The key pair of a seed.
 //
 // FIPS 204 sec 6.1 Algorithm 6 steps 1 to 11. FIPS 204 sec 7.2 Algorithm 22 steps 1 to 5.
+// FIPS 204 sec 7.2 Algorithm 24 steps 1 to 11.
 //
 // FIPS 204 sec 6.1 has the key pair of a seed.
 static void dsa_make(DsaWork *set, const DsaSet *param, const uint8_t *seed, uint8_t *key, uint8_t *secret)
@@ -618,6 +632,7 @@ static void dsa_make(DsaWork *set, const DsaSet *param, const uint8_t *seed, uin
     (void)sha3.take(DSA_HASH(set), &param->rows, 1u);
     (void)sha3.take(DSA_HASH(set), &param->columns, 1u);
     dsa_end(DSA_HASH(set), set->seeds, sizeof set->seeds);
+    idemip_reveal(set->seeds, DSA_SEED_LEN); // rho is a part of the public key
     dsa_copy(key, set->seeds, DSA_SEED_LEN);
     dsa_copy(secret, set->seeds, DSA_SEED_LEN);
     dsa_copy(secret + DSA_AT_K, set->seeds + DSA_SEED_LEN + DSA_LONG_LEN, DSA_SEED_LEN);
@@ -714,11 +729,13 @@ static uint32_t dsa_check(DsaWork *set, const DsaSet *param, const uint8_t *secr
         dsa_row(set, param, secret, row, low, high, second);
         dsa_pack(key + DSA_SEED_LEN + ((size_t)row * 32u * DSA_T1_BITS), high, DSA_T1_BITS, 0u);
         dsa_pack(set->part, low, DSA_DROP, DSA_T0_TOP);
-        good &= idemip_same(set->part, dsa_at_t0(param, secret, row), low_len);
+        good &= (uint32_t)span.eq(set->part, dsa_at_t0(param, secret, row), low_len); // 0 or 1
     }
     dsa_copy(key, secret, DSA_SEED_LEN);
     dsa_key_digest(set, param, key);
-    return good & idemip_same(set->digest, secret + DSA_AT_TR, DSA_LONG_LEN);
+    good &= (uint32_t)span.eq(set->digest, secret + DSA_AT_TR, DSA_LONG_LEN); // 0 or 1
+    idemip_reveal(&good, sizeof good);                                        // the caller gets the verdict on the key
+    return good;
 }
 
 embed_bool idemip_ml_dsa_check(uint8_t *work, uint32_t set, const uint8_t *secret, size_t secret_len, uint8_t *key)
@@ -739,7 +756,8 @@ embed_bool idemip_ml_dsa_check(uint8_t *work, uint32_t set, const uint8_t *secre
 
 // --- the signature ----------------------------------------------------------
 
-// The commitment of the masks from @p count on goes to the first polynomials, and its hash to the working set.
+// The commitment of the masks from @p count on goes to the first polynomials, and its hash to the working set. The
+// hash is public, because the challenge comes from it and the signature has it.
 //
 // FIPS 204 sec 7.2 Algorithm 28 steps 1 to 5.
 static void dsa_commit(DsaWork *set, const DsaSet *param, const uint8_t *secret, uint32_t count, DsaPoly *mask,
@@ -768,9 +786,22 @@ static void dsa_commit(DsaWork *set, const DsaSet *param, const uint8_t *secret,
         (void)sha3.take(DSA_HASH(set), set->part, (size_t)32u * param->high_bits);
     }
     dsa_end(DSA_HASH(set), set->commit, param->commit_len);
+    idemip_reveal(set->commit, param->commit_len);
 }
 
-// The response goes to the signature. The return is 0 where a coefficient tells too much of the key.
+// 1 where each coefficient is within the bound. A signature shows that its attempt is good, and the time shows the
+// count of the other ones. Thus the verdict on a polynomial is public.
+static uint32_t dsa_verdict(const DsaPoly *poly, uint32_t bound)
+{
+    const uint32_t good = dsa_within(poly, bound);
+    idemip_reveal(&good, sizeof good);
+    return good;
+}
+
+// The response goes to the signature. The return is 0 where a coefficient tells too much of the key. The sum of two
+// vectors goes one polynomial at a time.
+//
+// FIPS 204 sec 7.6 Algorithm 46 steps 1 to 4.
 static uint32_t dsa_respond(DsaWork *set, const DsaSet *param, const uint8_t *secret, uint32_t count,
                             const DsaPoly *challenge, DsaPoly *mask, DsaPoly *entry, uint8_t *signature)
 {
@@ -783,7 +814,7 @@ static uint32_t dsa_respond(DsaWork *set, const DsaSet *param, const uint8_t *se
         {
             mask->value[at] = dsa_once(mask->value[at] + entry->value[at]);
         }
-        if (dsa_within(mask, param->mask_top - param->beta) == 0u)
+        if (dsa_verdict(mask, param->mask_top - param->beta) == 0u)
         {
             return 0u;
         }
@@ -793,14 +824,11 @@ static uint32_t dsa_respond(DsaWork *set, const DsaSet *param, const uint8_t *se
     return 1u;
 }
 
-// The hints of a row of the commitment go to their list, behind the first @p count of them. The return is the new
-// count, or a number that is more than omega where the attempt fails.
-//
-// FIPS 204 sec 7.4 Algorithm 39 steps 1 to 3.
-static uint32_t dsa_hint(DsaWork *set, const DsaSet *param, const uint8_t *secret, uint32_t row,
-                         const DsaPoly *challenge, DsaPoly *low, DsaPoly *entry, uint8_t *list, uint32_t count)
+// Take the product of the challenge and s2 from a row of the commitment. The return is 0 where the low part tells too
+// much of the key.
+static uint32_t dsa_low_good(DsaWork *set, const DsaSet *param, const uint8_t *secret, uint32_t row,
+                             const DsaPoly *challenge, DsaPoly *low, DsaPoly *entry)
 {
-    const uint32_t failed = (uint32_t)param->hints + 1u;
     DsaPoly *const commit = &set->poly[row];
     (void)dsa_secret(param, secret, param->columns + row, entry);
     dsa_challenge_times(entry, challenge);
@@ -809,20 +837,31 @@ static uint32_t dsa_hint(DsaWork *set, const DsaSet *param, const uint8_t *secre
         commit->value[at] = dsa_once((commit->value[at] + DSA_Q) - entry->value[at]);
         low->value[at] = dsa_low(param, commit->value[at]);
     }
-    if (dsa_within(low, param->low_top - param->beta) == 0u)
-    {
-        return failed;
-    }
+    return dsa_verdict(low, param->low_top - param->beta);
+}
+
+// The hints of a row of the commitment go to their list, behind the first @p count of them. The return is the new
+// count, or a number that is more than omega where the attempt fails. The response and the low part of each row are
+// good here. Thus the hints are public: they come from the response, the challenge and t.
+//
+// FIPS 204 sec 7.4 Algorithm 39 steps 1 to 3.
+static uint32_t dsa_hint(DsaWork *set, const DsaSet *param, const uint8_t *secret, uint32_t row,
+                         const DsaPoly *challenge, DsaPoly *entry, uint8_t *list, uint32_t count)
+{
+    const uint32_t failed = (uint32_t)param->hints + 1u;
+    const DsaPoly *const commit = &set->poly[row];
     dsa_unpack(entry, dsa_at_t0(param, secret, row), DSA_DROP, DSA_T0_TOP);
     dsa_challenge_times(entry, challenge);
-    if (dsa_within(entry, param->low_top) == 0u)
+    if (dsa_verdict(entry, param->low_top) == 0u)
     {
         return failed;
     }
     for (uint32_t at = 0u; at < DSA_N; at++)
     {
         const uint32_t moved = dsa_high(param, dsa_once(commit->value[at] + entry->value[at]));
-        if (moved != dsa_high(param, commit->value[at]))
+        const embed_bool hint = (embed_bool)(moved != dsa_high(param, commit->value[at]));
+        idemip_reveal(&hint, sizeof hint);
+        if (hint)
         {
             if (count == param->hints)
             {
@@ -851,12 +890,19 @@ static uint32_t dsa_attempt(DsaWork *set, const DsaSet *param, const uint8_t *se
     {
         return 0u;
     }
+    for (uint32_t row = 0u; row < param->rows; row++)
+    {
+        if (dsa_low_good(set, param, secret, row, challenge, mask, entry) == 0u)
+        {
+            return 0u;
+        }
+    }
     uint8_t *const list = signature + param->commit_len + ((size_t)param->columns * 32u * param->mask_bits);
     dsa_zero(list, (size_t)param->hints + param->rows);
     uint32_t hints = 0u;
     for (uint32_t row = 0u; row < param->rows; row++)
     {
-        hints = dsa_hint(set, param, secret, row, challenge, mask, entry, list, hints);
+        hints = dsa_hint(set, param, secret, row, challenge, entry, list, hints);
         if (hints > param->hints)
         {
             return 0u;
@@ -903,6 +949,7 @@ static uint32_t dsa_secret_good(DsaWork *set, const DsaSet *param, const uint8_t
     {
         good &= dsa_secret(param, secret, index, &set->poly[0]);
     }
+    idemip_reveal(&good, sizeof good); // the caller gets the verdict on the key
     return good;
 }
 
@@ -1041,7 +1088,7 @@ static embed_bool dsa_verify(DsaWork *set, const DsaSet *param, const uint8_t *k
         place = end;
     }
     dsa_end(DSA_HASH(set), set->commit, param->commit_len);
-    return idemip_same(set->commit, signature, param->commit_len);
+    return span.eq(set->commit, signature, param->commit_len);
 }
 
 // FIPS 204 sec 5.3 Algorithm 3 steps 1 to 6. FIPS 204 sec 5.4.1 Algorithm 5 steps 1 to 19.

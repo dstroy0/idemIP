@@ -6,8 +6,8 @@
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
+#include "src/common.h"
 #include "src/crypto/pqc/slh_dsa.h"
-#include "src/crypto/same.h"
 #include "src/sha256.h"
 #include "support/hex.h"
 
@@ -275,6 +275,15 @@ static embed_bool verify(uint32_t set, const SlhDsaMessage *message)
 // FIPS 205 sec 11.2.2: "shall be instantiated as follows for the SLH-DSA-SHA2-192s".
 //
 // FIPS 205 sec 9.3 selects the tree and the key pair too.
+//
+// FIPS 205 sec 4.4 Algorithm 2 steps 1 to 5. FIPS 205 sec 4.4 Algorithm 3 steps 1 to 6.
+// FIPS 205 sec 4.4 Algorithm 4 steps 1 to 13. FIPS 205 sec 5 Algorithm 5 steps 1 to 6.
+// FIPS 205 sec 5.1 Algorithm 6 steps 1 to 14. FIPS 205 sec 5.2 Algorithm 7 steps 1 to 17.
+// FIPS 205 sec 5.3 Algorithm 8 steps 1 to 16. FIPS 205 sec 6.1 Algorithm 9 steps 1 to 13.
+// FIPS 205 sec 6.2 Algorithm 10 steps 1 to 9. FIPS 205 sec 6.3 Algorithm 11 steps 1 to 19.
+// FIPS 205 sec 7.1 Algorithm 12 steps 1 to 17. FIPS 205 sec 7.2 Algorithm 13 steps 1 to 17.
+// FIPS 205 sec 8.1 Algorithm 14 steps 1 to 5. FIPS 205 sec 8.2 Algorithm 15 steps 1 to 13.
+// FIPS 205 sec 8.3 Algorithm 16 steps 1 to 11. FIPS 205 sec 8.4 Algorithm 17 steps 1 to 25.
 void test_the_signatures_agree_with_openssl(void)
 {
     for (uint32_t row = 0u; row < ROW_COUNT; row++)
@@ -359,7 +368,7 @@ void test_the_random_octets(void)
     const uint32_t set = ROWS[9].set;
     const SlhDsaSizes *const sizes = slh_dsa.sizes(set);
     TEST_ASSERT_TRUE(slh_dsa.sign(WORK, set, draw, g_secret, sizes->secret_len, &message, g_other));
-    TEST_ASSERT_FALSE(idemip_same(g_other, g_signature, sizes->signature_len));
+    TEST_ASSERT_FALSE(span.eq(g_other, g_signature, sizes->signature_len));
 
     g_left = 0u;
     set_octets(g_other, 0xA5u, sizeof g_other);

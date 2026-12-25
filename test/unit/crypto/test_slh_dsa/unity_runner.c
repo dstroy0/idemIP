@@ -2,8 +2,8 @@
 
 /*=======Automagically Detected Files To Include=====*/
 #include "unity.h"
+#include "src/common.h"
 #include "src/crypto/pqc/slh_dsa.h"
-#include "src/crypto/same.h"
 #include "src/sha256.h"
 #include "support/hex.h"
 
@@ -79,12 +79,12 @@ int main(void)
 {
   UnityBegin("test/unit/crypto/test_slh_dsa/test_slh_dsa.c");
   run_test(test_the_keys, "test_the_keys", 131);
-  run_test(test_the_signatures_agree_with_openssl, "test_the_signatures_agree_with_openssl", 278);
-  run_test(test_a_changed_signature, "test_a_changed_signature", 306);
-  run_test(test_the_random_octets, "test_the_random_octets", 356);
-  run_test(test_a_message_that_is_not_permitted, "test_a_message_that_is_not_permitted", 392);
-  run_test(test_an_unknown_set_and_a_wrong_length, "test_an_unknown_set_and_a_wrong_length", 419);
-  run_test(test_the_largest_sizes, "test_the_largest_sizes", 445);
+  run_test(test_the_signatures_agree_with_openssl, "test_the_signatures_agree_with_openssl", 287);
+  run_test(test_a_changed_signature, "test_a_changed_signature", 315);
+  run_test(test_the_random_octets, "test_the_random_octets", 365);
+  run_test(test_a_message_that_is_not_permitted, "test_a_message_that_is_not_permitted", 401);
+  run_test(test_an_unknown_set_and_a_wrong_length, "test_an_unknown_set_and_a_wrong_length", 428);
+  run_test(test_the_largest_sizes, "test_the_largest_sizes", 454);
 
   return UNITY_END();
 }

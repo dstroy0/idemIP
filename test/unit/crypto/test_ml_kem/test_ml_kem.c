@@ -5,8 +5,8 @@
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
+#include "src/common.h"
 #include "src/crypto/pqc/ml_kem.h"
-#include "src/crypto/same.h"
 #include "src/sha256.h"
 #include "support/hex.h"
 
@@ -214,6 +214,12 @@ static void clean(void)
 // FIPS 203 sec 5 step 2.
 //
 // FIPS 203 sec 5 step 3.
+//
+// FIPS 203 sec 4.1 Algorithm 2 steps 1 to 8. FIPS 203 sec 4.2.1 Algorithm 3 steps 1 to 5.
+// FIPS 203 sec 4.2.1 Algorithm 4 steps 1 to 8. FIPS 203 sec 4.2.1 Algorithm 5 steps 1 to 9.
+// FIPS 203 sec 4.2.1 Algorithm 6 steps 1 to 5. FIPS 203 sec 4.2.2 Algorithm 7 steps 1 to 17.
+// FIPS 203 sec 4.2.2 Algorithm 8 steps 1 to 7. FIPS 203 sec 4.3 Algorithm 10 steps 1 to 15.
+// FIPS 203 sec 4.3.1 Algorithm 11 steps 1 to 4. FIPS 203 sec 4.3.1 Algorithm 12 steps 1 to 3.
 void test_the_vectors_of_nist(void)
 {
     uint8_t want[IDEMIP_ML_KEM_SHARED_LEN];
@@ -255,7 +261,9 @@ void test_the_vectors_of_nist(void)
 // FIPS 203 sec 4.1 steps 1 to 3.
 // FIPS 203 sec 4.2.2 has the samples.
 //
-// FIPS 203 sec 8: "Implementations should not bound this loop, if at all possible."
+// FIPS 203 sec B: "Implementations should not bound this loop, if at all possible."
+//
+// FIPS 203 sec A has the powers of the root. FIPS 203 sec 8 has the sizes.
 //
 // FIPS 203 sec 4.1: "it shall be instantiated as PRFη (s,b) ∶= SHAKE256(s‖b,8⋅64⋅η)".
 void test_the_values_of_kyber_py(void)
@@ -364,7 +372,7 @@ void test_each_part_of_a_ciphertext_is_in_the_compare(void)
     {
         g_cipher[at] ^= 0x80u;
         TEST_ASSERT_TRUE(ml_kem.decaps(WORK, g_secret, SECRET_LEN, g_cipher, CIPHER_LEN, g_shared[1]));
-        TEST_ASSERT_FALSE(idemip_same(g_shared[0], g_shared[1], sizeof g_shared[0]));
+        TEST_ASSERT_FALSE(span.eq(g_shared[0], g_shared[1], sizeof g_shared[0]));
         g_cipher[at] ^= 0x80u;
     }
 }

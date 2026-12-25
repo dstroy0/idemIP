@@ -118,7 +118,7 @@ FIPS197-6.2 it states that no key is weak, and asks nothing of the cipher
 FIPS197-6.3 it permits later key lengths, and asks nothing of the cipher
 FIPS197-6.5 it points to the documents of the modes
 FIPS197-A.2 the library has no key of 192 bits
-FIPS197-A.3 it gives the changes of the document
+FIPS197-D it gives the changes of the document
 SP800-38B-1 it gives the purpose of the document
 SP800-38B-2 it gives the authority of the document
 SP800-38B-3 it introduces the mode, and no operation
@@ -678,16 +678,26 @@ FIPS203-3.3-SHALL-9 ad3eac60 the library keeps no seed, and writes the decapsula
 FIPS203-3.3-STEP-1 c50583c8 the library uses neither exception, and keeps no seed and no matrix
 FIPS203-3.3-STEP-2 134c0317 the library uses neither exception, and keeps no seed and no matrix
 FIPS203-7.1-SHALL-2 a13b5dd3 the library keeps no seed, and no octet of it goes out
-FIPS203-8-SHALL-1 59ed5824 the loop of the samples has no limit
-FIPS203-8-SHALL-2 12f9358b the loop of the samples has no limit
-FIPS203-8-SHALL-3 2ceefdc0 the loop of the samples has no limit
+FIPS203-B-SHALL-1 59ed5824 the loop of the samples has no limit
+FIPS203-B-SHALL-2 12f9358b the loop of the samples has no limit
+FIPS203-B-SHALL-3 2ceefdc0 the loop of the samples has no limit
 FIPS204-3.6.3-MUST-1 bfc8c6fa the library has no deterministic signature, and a message goes into the hash alone, with no branch on it
 FIPS204-3.6.3-STEP-2 a4a4050e the library keeps no matrix
 FIPS204-3.7-SHOULD-1 15bbb3d6 it is a note on the sequence of the octets in a document that the library obeys in sha512 and sha256
-FIPS204-7.6-SHALL-1 5e81a0ac the loops of the samples have no limit
-FIPS204-7.6-SHALL-2 a5fac2b9 the loops of the samples have no limit
-FIPS204-7.6-SHALL-3 ea4936c2 the loops of the samples have no limit
-FIPS204-7.6-MUST-1 70705216 the loops of the samples have no limit
+FIPS204-C-SHALL-1 5e81a0ac the loops of the samples have no limit
+FIPS204-C-SHALL-2 a5fac2b9 the loops of the samples have no limit
+FIPS204-C-SHALL-3 ea4936c2 the loops of the samples have no limit
+FIPS204-C-MUST-1 70705216 the loops of the samples have no limit
+FIPS205-3.1-ALG-1-STEP-1 e3bc98e8 the document gives 3 for each parameter set, and slh_dsa.c has that number
+FIPS205-3.1-ALG-1-STEP-2 b3ac56eb the document gives 3 for each parameter set, and slh_dsa.c has that number
+FIPS205-3.1-ALG-1-STEP-3 113a5f2f the document gives 3 for each parameter set, and slh_dsa.c has that number
+FIPS205-3.1-ALG-1-STEP-4 ebfa3833 the document gives 3 for each parameter set, and slh_dsa.c has that number
+FIPS205-3.1-ALG-1-STEP-5 2ce76ec6 the document gives 3 for each parameter set, and slh_dsa.c has that number
+FIPS205-3.1-ALG-1-STEP-6 397ba921 the document gives 3 for each parameter set, and slh_dsa.c has that number
+FIPS205-3.1-ALG-1-STEP-7 e3945f9c the document gives 3 for each parameter set, and slh_dsa.c has that number
+FIPS205-3.1-ALG-1-STEP-8 719929e7 the document gives 3 for each parameter set, and slh_dsa.c has that number
+FIPS205-3.1-ALG-1-STEP-9 1d27ea06 the document gives 3 for each parameter set, and slh_dsa.c has that number
+FIPS205-3.1-ALG-1-STEP-10 d0d7a131 the document gives 3 for each parameter set, and slh_dsa.c has that number
 FIPS205-3.1-SHOULD-1 1c5f69b7 it is a note on sec 3.2, whose clauses have their own rows
 
 [review]
@@ -869,16 +879,16 @@ src/crypto/asymmetric/dh_group14.c:dh_power 60a0877ac80e 36e5f892210e
 src/crypto/asymmetric/dh_group14.c:dh_secret 1e1795cb273b 523b89343bb0
 src/crypto/asymmetric/ecdh_p256.c:ecdh_wipe c2f1bfa32bda a12b76610721
 src/crypto/asymmetric/ecdh_p256.c:idemip_ecdh_p256_shared 88494bedca6d a12b76610721
-src/crypto/asymmetric/ecdsa_p256.c:ecdsa_check 5629c82bbebb d704e941e3ed
-src/crypto/asymmetric/ecdsa_p256.c:ecdsa_digest 3717f55198bc 8c162f466cb2
+src/crypto/asymmetric/ecdsa_p256.c:ecdsa_check 5629c82bbebb 51cd94ab7f43
+src/crypto/asymmetric/ecdsa_p256.c:ecdsa_digest 3717f55198bc b3ee74cc8f20
 src/crypto/asymmetric/ecdsa_p256.c:ecdsa_make b861780d5e66 f19eb418219c
-src/crypto/asymmetric/ecdsa_p256.c:ecdsa_next f5cd2c8203a7 6136b91041d1
-src/crypto/asymmetric/ecdsa_p256.c:ecdsa_number 54e1fe65c3c7 6136b91041d1
-src/crypto/asymmetric/ecdsa_p256.c:ecdsa_point_x edb7f530a6e8 8c162f466cb2
-src/crypto/asymmetric/ecdsa_p256.c:ecdsa_update bc626949227e 6136b91041d1
+src/crypto/asymmetric/ecdsa_p256.c:ecdsa_next f5cd2c8203a7 928abed64f4c
+src/crypto/asymmetric/ecdsa_p256.c:ecdsa_number 54e1fe65c3c7 928abed64f4c
+src/crypto/asymmetric/ecdsa_p256.c:ecdsa_point_x edb7f530a6e8 b3ee74cc8f20
+src/crypto/asymmetric/ecdsa_p256.c:ecdsa_update bc626949227e 928abed64f4c
 src/crypto/asymmetric/ecdsa_p256.c:ecdsa_wipe 385049fff124 f19eb418219c
 src/crypto/asymmetric/ecdsa_p256.c:idemip_ecdsa_p256_sign 87bd5adcdddf f19eb418219c
-src/crypto/asymmetric/ecdsa_p256.c:idemip_ecdsa_p256_verify 6ba3a1086f79 d704e941e3ed
+src/crypto/asymmetric/ecdsa_p256.c:idemip_ecdsa_p256_verify 6ba3a1086f79 51cd94ab7f43
 src/crypto/asymmetric/ed25519.c:ed_add 41a20f9afc8c 74d590f3cb10
 src/crypto/asymmetric/ed25519.c:ed_addend 6f1e3fae2cc1 f49ce604c251
 src/crypto/asymmetric/ed25519.c:ed_affine f2f3ea1fb0e0 f49ce604c251
@@ -937,14 +947,14 @@ src/crypto/asymmetric/x25519.c:x25519_step 04d8c7a8c7dd eb0ac4f88679
 src/crypto/cipher/aes.c:aes_add_key 95b1f95d30cb 7058fef47656
 src/crypto/cipher/aes.c:aes_cipher 61470794d2c4 7058fef47656
 src/crypto/cipher/aes.c:aes_mix c07c523ecf8c 7058fef47656
-src/crypto/cipher/aes.c:aes_rd 584f13475aa6 3f326a453cad
+src/crypto/cipher/aes.c:aes_rd 584f13475aa6 7c72ae71e3a1
 src/crypto/cipher/aes.c:aes_shift 4bb9f1453048 7058fef47656
-src/crypto/cipher/aes.c:aes_split ec12a9354ac7 3f326a453cad
+src/crypto/cipher/aes.c:aes_split ec12a9354ac7 7c72ae71e3a1
 src/crypto/cipher/aes.c:aes_sub 21f7011a7d83 b72aedae523d
-src/crypto/cipher/aes.c:aes_turn 860ca6bb2d53 3f326a453cad
+src/crypto/cipher/aes.c:aes_turn 860ca6bb2d53 7c72ae71e3a1
 src/crypto/cipher/aes.c:aes_up ab0c94e72a1c 7058fef47656
 src/crypto/cipher/aes.c:aes_up_two cc51fd075e91 7058fef47656
-src/crypto/cipher/aes.c:idemip_aes_key 13a0e134be7b 3f326a453cad
+src/crypto/cipher/aes.c:idemip_aes_key 13a0e134be7b 7c72ae71e3a1
 src/crypto/cipher/aes.h:IDEMIP_AES_BLOCK de648e3aaa14 -
 src/crypto/cipher/aes_ctr.c:aes_ctr_step f2c30320f6a4 0ab20680fb16
 src/crypto/cipher/aes_ctr.c:idemip_aes_ctr_crypt aba82557b610 e479a44c04c8
@@ -1006,6 +1016,129 @@ src/crypto/mac/ghash.c:ghash_spread e03339c9a18f a21190c374be
 src/crypto/mac/ghash.c:idemip_ghash_begin b00fe9a197eb a21190c374be
 src/crypto/mac/ghash.c:idemip_ghash_take 5581290ebfd5 a21190c374be
 src/crypto/mac/ghash.c:idemip_ghash_value c1fe62739c41 a21190c374be
+src/crypto/pqc/ml_dsa.c:DSA_ROOTS b3a5107fa3a3 68c00009ee6a
+src/crypto/pqc/ml_dsa.c:dsa_at_s 546b17d3fd12 5c0bb3cc97ef
+src/crypto/pqc/ml_dsa.c:dsa_at_t0 4582ec804613 5aff124a981f
+src/crypto/pqc/ml_dsa.c:dsa_attempt dd7de238d206 5aff124a981f
+src/crypto/pqc/ml_dsa.c:dsa_begin e95bb3ae35fb cc63949da032
+src/crypto/pqc/ml_dsa.c:dsa_challenge 512653ff38d7 6c6a881e90f4
+src/crypto/pqc/ml_dsa.c:dsa_challenge_times 3c297f989575 5aff124a981f
+src/crypto/pqc/ml_dsa.c:dsa_commit bb88c6f0450b 5aff124a981f
+src/crypto/pqc/ml_dsa.c:dsa_copy 7d6c4da3a786 fca9838ed831
+src/crypto/pqc/ml_dsa.c:dsa_end b5c31e7259b6 cc63949da032
+src/crypto/pqc/ml_dsa.c:dsa_high 784211cab3fe 9f149664cc6c
+src/crypto/pqc/ml_dsa.c:dsa_hint 32caf89af384 5aff124a981f
+src/crypto/pqc/ml_dsa.c:dsa_hints_good a86ae122dc81 8f28aa7b1dae
+src/crypto/pqc/ml_dsa.c:dsa_inverse 70c9682e5ff9 cc63949da032
+src/crypto/pqc/ml_dsa.c:dsa_key_digest bb1bb45ed764 4eb08e890f8f
+src/crypto/pqc/ml_dsa.c:dsa_low eb01395fcbf0 9f149664cc6c
+src/crypto/pqc/ml_dsa.c:dsa_low_good 893e901766c4 5aff124a981f
+src/crypto/pqc/ml_dsa.c:dsa_make b73c668b8ea1 5ab9bec5f6c4
+src/crypto/pqc/ml_dsa.c:dsa_mask ad8360928169 5aff124a981f
+src/crypto/pqc/ml_dsa.c:dsa_matrix abe0999641e0 cc63949da032
+src/crypto/pqc/ml_dsa.c:dsa_mul ddc5071d5698 cc63949da032
+src/crypto/pqc/ml_dsa.c:dsa_multiply_add c106866b017c cc63949da032
+src/crypto/pqc/ml_dsa.c:dsa_once 1896419071b2 188db433b0ba
+src/crypto/pqc/ml_dsa.c:dsa_pack aba57fb56ab8 cc63949da032
+src/crypto/pqc/ml_dsa.c:dsa_represent 97a7be16b2a3 531df1295ea8
+src/crypto/pqc/ml_dsa.c:dsa_respond ac22a2afba81 5aff124a981f
+src/crypto/pqc/ml_dsa.c:dsa_row 2f7656223daf 5ab9bec5f6c4
+src/crypto/pqc/ml_dsa.c:dsa_sample b38fd171335e cc63949da032
+src/crypto/pqc/ml_dsa.c:dsa_secret 66c3165a3b11 5c0bb3cc97ef
+src/crypto/pqc/ml_dsa.c:dsa_secret_good 5cccffbff05d 5a4356ab3329
+src/crypto/pqc/ml_dsa.c:dsa_short beca19d7489b 5ab9bec5f6c4
+src/crypto/pqc/ml_dsa.c:dsa_sign 00b108294e6f 5aff124a981f
+src/crypto/pqc/ml_dsa.c:dsa_small 59f986ffcae0 5ab9bec5f6c4
+src/crypto/pqc/ml_dsa.c:dsa_transform 69d6a8ed3409 cc63949da032
+src/crypto/pqc/ml_dsa.c:dsa_unpack b959a14e3f7b 87f89a172d26
+src/crypto/pqc/ml_dsa.c:dsa_use_hint c785539db420 24b63bd2f605
+src/crypto/pqc/ml_dsa.c:dsa_verdict b88e212d72b4 5aff124a981f
+src/crypto/pqc/ml_dsa.c:dsa_verify 5a329a1ac2d7 b6805b2feafd
+src/crypto/pqc/ml_dsa.c:dsa_verify_row 0708e5919500 b6805b2feafd
+src/crypto/pqc/ml_dsa.c:dsa_within 26d900691a2b 87f89a172d26
+src/crypto/pqc/ml_dsa.c:dsa_zero de1974873e56 cc63949da032
+src/crypto/pqc/ml_dsa.c:idemip_ml_dsa_expand 2e638706e214 862ca50c40d4
+src/crypto/pqc/ml_dsa.c:idemip_ml_dsa_generate a26be4166464 2dfdc19a3006
+src/crypto/pqc/ml_dsa.c:idemip_ml_dsa_sign a45c7be2705c 1afa76c1c9f2
+src/crypto/pqc/ml_dsa.c:idemip_ml_dsa_verify 038a2275ff98 f8170dce7637
+src/crypto/pqc/ml_dsa.h:IDEMIP_ML_DSA_44 97b50eabc516 68c00009ee6a
+src/crypto/pqc/ml_dsa.h:IDEMIP_ML_DSA_44_PUBLIC_LEN 7d441d6c8bea 68c00009ee6a
+src/crypto/pqc/ml_kem.c:KEM_ROOTS eed180a2d6ce 608368eb2eca
+src/crypto/pqc/ml_kem.c:idemip_ml_kem_check 2d2f23db09fa 8361920c936a
+src/crypto/pqc/ml_kem.c:idemip_ml_kem_decaps 3205b7211b67 82ee5434c154
+src/crypto/pqc/ml_kem.c:idemip_ml_kem_encaps 802a477872e6 efa6e6cd17ae
+src/crypto/pqc/ml_kem.c:idemip_ml_kem_generate 4181b84ff68f 2ce7423fb9e1
+src/crypto/pqc/ml_kem.c:kem_add 0bbe71ede29e e248040285e1
+src/crypto/pqc/ml_kem.c:kem_compress 5e0e3c0dfdb0 e248040285e1
+src/crypto/pqc/ml_kem.c:kem_copy e76548171694 e248040285e1
+src/crypto/pqc/ml_kem.c:kem_decrypt eb99631da07e cdab80d13cf0
+src/crypto/pqc/ml_kem.c:kem_encrypt 4c2cd41f6dcb e248040285e1
+src/crypto/pqc/ml_kem.c:kem_expand e5f3e3ecd841 e248040285e1
+src/crypto/pqc/ml_kem.c:kem_give 1686b31bc341 e248040285e1
+src/crypto/pqc/ml_kem.c:kem_hash e7668fd07965 efa6e6cd17ae
+src/crypto/pqc/ml_kem.c:kem_inverse 18f44cf26575 e248040285e1
+src/crypto/pqc/ml_kem.c:kem_make 262d4b09e2c2 2ce7423fb9e1
+src/crypto/pqc/ml_kem.c:kem_matrix 48cebbafd70b e248040285e1
+src/crypto/pqc/ml_kem.c:kem_mul 1910ec31a650 e248040285e1
+src/crypto/pqc/ml_kem.c:kem_multiply_add 8d2f8d133b8a e248040285e1
+src/crypto/pqc/ml_kem.c:kem_multiply_pair f13615bf2179 e248040285e1
+src/crypto/pqc/ml_kem.c:kem_once b453bcc5fd93 e248040285e1
+src/crypto/pqc/ml_kem.c:kem_open 9ee5f2cd1782 cdab80d13cf0
+src/crypto/pqc/ml_kem.c:kem_pack 11e51191cb2a e248040285e1
+src/crypto/pqc/ml_kem.c:kem_sample 88b413aac17a e248040285e1
+src/crypto/pqc/ml_kem.c:kem_scale 1c5d61df97e3 e248040285e1
+src/crypto/pqc/ml_kem.c:kem_transform 2d1ba3f121b0 e248040285e1
+src/crypto/pqc/ml_kem.c:kem_unpack 12455b922a10 e248040285e1
+src/crypto/pqc/ml_kem.c:kem_valid 1f3667b9130e efa6e6cd17ae
+src/crypto/pqc/ml_kem.c:kem_wipe 50f4003bfe0c efa6e6cd17ae
+src/crypto/pqc/ml_kem.h:IDEMIP_ML_KEM_PUBLIC_LEN 6bb97256a034 608368eb2eca
+src/crypto/pqc/slh_dsa.c:SLH_WOTS_HASH 35144f156af0 5a32976dff63
+src/crypto/pqc/slh_dsa.c:idemip_slh_dsa_check 767711446405 5a32976dff63
+src/crypto/pqc/slh_dsa.c:idemip_slh_dsa_generate 9f888e39dc62 44d0dce359c7
+src/crypto/pqc/slh_dsa.c:idemip_slh_dsa_sign c8b91457766f 47a93114cdb6
+src/crypto/pqc/slh_dsa.c:idemip_slh_dsa_verify d6db28975326 458bcc39549f
+src/crypto/pqc/slh_dsa.c:slh_address_node 8b333fc518e8 ba616c39005e
+src/crypto/pqc/slh_dsa.c:slh_address_other 468a705a0e59 ba616c39005e
+src/crypto/pqc/slh_dsa.c:slh_address_tree 2f0a5f988a8f ba616c39005e
+src/crypto/pqc/slh_dsa.c:slh_address_type ee2231583739 ba616c39005e
+src/crypto/pqc/slh_dsa.c:slh_begin 2560d326255f ba616c39005e
+src/crypto/pqc/slh_dsa.c:slh_call 683b331e7521 d19eabeb82e9
+src/crypto/pqc/slh_dsa.c:slh_chain 69e216734f96 ba616c39005e
+src/crypto/pqc/slh_dsa.c:slh_chain_secret c7a40d6a8989 f4dad59544d6
+src/crypto/pqc/slh_dsa.c:slh_climb a023ba6e88d7 eea0e8f101cb
+src/crypto/pqc/slh_dsa.c:slh_copy b782ee36cd99 ba616c39005e
+src/crypto/pqc/slh_dsa.c:slh_digits 19d1e314cc39 002914884e73
+src/crypto/pqc/slh_dsa.c:slh_end 3fe0d039c915 ba616c39005e
+src/crypto/pqc/slh_dsa.c:slh_forest_recover bac5111bb661 eea0e8f101cb
+src/crypto/pqc/slh_dsa.c:slh_forest_secret fc3fe4d12133 f4dad59544d6
+src/crypto/pqc/slh_dsa.c:slh_forest_sign 1d73cd42a39e fcbca1cf7ffc
+src/crypto/pqc/slh_dsa.c:slh_layers_sign 0e95cb8c46ee dbbd8910e4a3
+src/crypto/pqc/slh_dsa.c:slh_layers_verify 105c623aacd5 c371d694ad3c
+src/crypto/pqc/slh_dsa.c:slh_leaf 7b6efb7059e6 f4dad59544d6
+src/crypto/pqc/slh_dsa.c:slh_list_begin 6f6d643c7baa ba616c39005e
+src/crypto/pqc/slh_dsa.c:slh_list_end f69d7fa1a579 ba616c39005e
+src/crypto/pqc/slh_dsa.c:slh_list_take 2003adbd716e ba616c39005e
+src/crypto/pqc/slh_dsa.c:slh_message_digest e9eb23f3abe6 ab9c9ff3783a
+src/crypto/pqc/slh_dsa.c:slh_next_leaf c12d28f2bbd2 404537ce2d68
+src/crypto/pqc/slh_dsa.c:slh_node_digits 3a7490680114 404537ce2d68
+src/crypto/pqc/slh_dsa.c:slh_number 454c516f1218 404537ce2d68
+src/crypto/pqc/slh_dsa.c:slh_one bc480ea2bf59 ba616c39005e
+src/crypto/pqc/slh_dsa.c:slh_pair_len 9dd0db468ea8 404537ce2d68
+src/crypto/pqc/slh_dsa.c:slh_pair_public 4461dfe31853 f4dad59544d6
+src/crypto/pqc/slh_dsa.c:slh_pair_recover 6803ed0b0cb3 c371d694ad3c
+src/crypto/pqc/slh_dsa.c:slh_pair_sign d4173fc00a3f dbbd8910e4a3
+src/crypto/pqc/slh_dsa.c:slh_param 94686bccc5d5 d19eabeb82e9
+src/crypto/pqc/slh_dsa.c:slh_parts 2801677ba646 ab9c9ff3783a
+src/crypto/pqc/slh_dsa.c:slh_plain 6130ebd4ab8d ba616c39005e
+src/crypto/pqc/slh_dsa.c:slh_randomizer 7f52cbf15acd dbbd8910e4a3
+src/crypto/pqc/slh_dsa.c:slh_seed 360940f37a5c d19eabeb82e9
+src/crypto/pqc/slh_dsa.c:slh_select 990beb808060 ab9c9ff3783a
+src/crypto/pqc/slh_dsa.c:slh_take 31fde2cbcdd3 ba616c39005e
+src/crypto/pqc/slh_dsa.c:slh_take_parts 4806182111e3 404537ce2d68
+src/crypto/pqc/slh_dsa.c:slh_top 9ebba876a192 d1f8a9465ab5
+src/crypto/pqc/slh_dsa.c:slh_tree 365266733183 f4dad59544d6
+src/crypto/pqc/slh_dsa.c:slh_two 3073fe99f4a2 ba616c39005e
+src/crypto/pqc/slh_dsa.c:slh_wipe f5dedd9f3279 d19eabeb82e9
 src/crypto/random/entropy_source.c:entropy_past 7bf72804e3fd be3cf6dbd546
 src/crypto/random/entropy_source.c:entropy_repeat a160df76f3d2 be3cf6dbd546
 src/crypto/random/entropy_source.c:entropy_samples 5687ea7f0e89 bfd4a200f25c
@@ -2479,8 +2612,10 @@ test_constant_time.test_the_time_of_a_compare_shows_no_secret
 test_constant_time.test_the_time_of_aes_gcm_shows_no_secret
 test_constant_time.test_the_time_of_an_ecdsa_signature_shows_no_secret
 test_constant_time.test_the_time_of_an_ed25519_signature_shows_no_secret
+test_constant_time.test_the_time_of_an_ml_dsa_signature_shows_no_secret
 test_constant_time.test_the_time_of_an_openssh_packet_shows_no_secret
 test_constant_time.test_the_time_of_an_rsa_signature_shows_no_secret
+test_constant_time.test_the_time_of_an_slh_dsa_signature_shows_no_secret
 test_constant_time.test_the_time_of_chacha20_shows_no_secret
 test_constant_time.test_the_time_of_dh_group14_shows_no_secret
 test_constant_time.test_the_time_of_ecdh_p256_shows_no_secret
@@ -2489,7 +2624,9 @@ test_constant_time.test_the_time_of_hmac_md5_shows_no_secret
 test_constant_time.test_the_time_of_hmac_sha1_shows_no_secret
 test_constant_time.test_the_time_of_hmac_sha2_shows_no_secret
 test_constant_time.test_the_time_of_md4_shows_no_secret
+test_constant_time.test_the_time_of_ml_kem_shows_no_secret
 test_constant_time.test_the_time_of_poly1305_shows_no_secret
+test_constant_time.test_the_time_of_sntrup761_shows_no_secret
 test_constant_time.test_the_time_of_the_chacha20_generator_shows_no_secret
 test_constant_time.test_the_time_of_the_counter_kdf_shows_no_secret
 test_constant_time.test_the_time_of_the_sponge_shows_no_secret
@@ -4309,6 +4446,11 @@ test_mii.test_tech_ability_field_is_bits_nine_through_five
 test_mii.test_the_resolved_rates_are_the_phy_speed_values
 test_mii.test_the_two_t2_ability_bits_have_no_base_page_bit
 test_mii.test_the_unit_has_no_storage_to_share
+test_ml_dsa.test_a_message_representative
+test_ml_dsa.test_a_message_that_is_not_permitted
+test_ml_dsa.test_a_response_out_of_its_range
+test_ml_dsa.test_a_weak_hash
+test_ml_dsa.test_the_parts_of_a_private_key_must_agree
 test_mld6.test_a_deadline_survives_the_millisecond_clocks_wrap
 test_mld6.test_a_filter_mode_change_sends_to_ex_and_to_in
 test_mld6.test_a_full_retransmission_list_is_busy_until_it_drains
@@ -4756,6 +4898,9 @@ test_pmtu6.test_the_path_of_a_message
 test_poly1305.test_all_ones_and_the_wipe
 test_poly1305.test_each_length_gives_the_values_of_openssl
 test_poly1305.test_the_vectors_of_rfc_8439
+test_prehash.test_a_number_that_is_no_hash
+test_prehash.test_the_identifier_and_the_digest_of_each_hash
+test_prehash.test_the_strength_of_each_hash
 test_ra.test_a_buffer_with_no_room_for_the_first_options_is_refused
 test_ra.test_a_change_goes_out_soon
 test_ra.test_a_check_compares_the_lifetimes_of_a_prefix
@@ -4970,6 +5115,16 @@ test_slaac.test_the_two_hour_rule_stops_an_advertisement_expiring_an_address_ear
 test_slaac.test_two_borrows_share_no_byte
 test_slaac.test_two_interfaces_form_their_own_addresses
 test_slaac.test_two_prefixes_are_two_addresses
+test_slh_dsa.test_a_changed_signature
+test_slh_dsa.test_a_message_that_is_not_permitted
+test_slh_dsa.test_the_largest_sizes
+test_sntrup761.test_a_changed_ciphertext
+test_sntrup761.test_a_polynomial_with_no_inverse
+test_sntrup761.test_a_source_with_no_octets
+test_sntrup761.test_a_wrong_length
+test_sntrup761.test_the_key_in_the_private_key
+test_sntrup761.test_the_octets_of_the_reference
+test_sntrup761.test_the_vector_of_openssh
 test_span.test_a_zeroed_span_reads_zero_at_every_length_and_alignment
 test_span.test_an_empty_span_is_zero_and_equal
 test_span.test_equality_matches_the_definition_at_every_length_and_alignment
@@ -7040,9 +7195,9 @@ RFC3118-3-MUST-1 f88c378f
 RFC3118-3-MUST-2 647c4ec4
 RFC3118-3-MUST-3 e7e95643
 RFC3118-6-MUST-1 04ce2c53
-RFC3118-10-MUST-1 a5dd622f
-RFC3118-10-SHOULD-1 c1d61152
-RFC3118-10-SHOULD-2 d7d7bb3e
+RFC3118-A-MUST-1 a5dd622f
+RFC3118-A-SHOULD-1 c1d61152
+RFC3118-A-SHOULD-2 d7d7bb3e
 RFC3128-2.2-MUST-1 f1e39b5d
 RFC3128-6-MUST-1 2b15b073
 RFC3168-5-SHOULD-1 6bd77f1b
@@ -7456,8 +7611,8 @@ RFC4443-4.2-MUST-1 745f1de0
 RFC4443-4.2-SHOULD-1 a8c0ab33
 RFC4443-4.2-MUST-2 725f6c13
 RFC4443-4.2-SHOULD-2 dfe4ea60
-RFC4443-8-SHOULD-1 881dd4fb
-RFC4443-8-SHOULD-2 73864896
+RFC4443-A-SHOULD-1 881dd4fb
+RFC4443-A-SHOULD-2 73864896
 RFC4493-2.1-MUST-1 699c1f38.1
 RFC4493-2.1-MUST-2 699c1f38.2
 RFC4493-2.2-MUST-1 47f63afd

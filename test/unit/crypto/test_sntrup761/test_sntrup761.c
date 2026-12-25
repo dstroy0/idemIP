@@ -6,8 +6,8 @@
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
+#include "src/common.h"
 #include "src/crypto/pqc/sntrup761.h"
-#include "src/crypto/same.h"
 #include "src/sha256.h"
 #include "support/hex.h"
 
@@ -208,7 +208,7 @@ void test_the_octets_of_the_reference(void)
         sha256.take(HASH, g_shared, sizeof g_shared);
         TEST_ASSERT_TRUE(decaps());
         wiped();
-        TEST_ASSERT_EQUAL((row % 3u) != 2u, idemip_same(g_shared, g_again, sizeof g_shared));
+        TEST_ASSERT_EQUAL((row % 3u) != 2u, span.eq(g_shared, g_again, sizeof g_shared));
         sha256.take(HASH, g_again, sizeof g_again);
         fill(g_cipher, sizeof g_cipher);
         TEST_ASSERT_TRUE(decaps());
@@ -238,7 +238,7 @@ void test_a_changed_ciphertext(void)
         uint8_t first[IDEMIP_SNTRUP761_SHARED_LEN];
         g_cipher[PLACES[row]] ^= 1u;
         TEST_ASSERT_TRUE(decaps());
-        TEST_ASSERT_FALSE(idemip_same(g_shared, g_again, sizeof g_shared));
+        TEST_ASSERT_FALSE(span.eq(g_shared, g_again, sizeof g_shared));
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = first, .src = g_again, .bytes = sizeof first);
         TEST_ASSERT_TRUE(decaps());
         TEST_ASSERT_EQUAL_HEX8_ARRAY(first, g_again, sizeof first);

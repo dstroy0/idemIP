@@ -13,14 +13,15 @@
  * from 0 to 4590, and has the same remainder modulo 3 as the number between -2295 and 2295, because 3 divides 2295.
  */
 
+#include "src/common.h"
 #include "src/idemip_config.h" // the entry point: the widths
 
 #include "src/crypto/pqc/sntrup761.h"
+#include "src/crypto/reveal.h"
 
 #if IDEMIP_ENABLE_SNTRUP761
 
 #include "endian/endian.h"
-#include "src/crypto/same.h"
 
 EMBED_BEGIN_DECLS
 
@@ -285,7 +286,9 @@ static embed_bool snt_reciprocal_small(SntWork *set, const int8_t *in, int8_t *o
         const int32_t down = (int32_t)((third->minus[place >> 5] >> (place & 31u)) & 1u);
         out[at] = (int8_t)(scale * (up - down));
     }
-    return (embed_bool)(delta == 0u);
+    const embed_bool found = (embed_bool)(delta == 0u);
+    idemip_reveal(&found, sizeof found); // a polynomial with no inverse is not in a key
+    return found;
 }
 
 // Write 1 / (3 @p in) modulo q at the first polynomial of the area.
@@ -730,7 +733,7 @@ embed_bool idemip_sntrup761_decaps(uint8_t *work, const uint8_t *secret, size_t 
     set->other[(SNT_SMALL_LEN + 1u) / 4u - 1u] = 0u;
     snt_copy(SNT_OCTETS(set->other), secret + SNT_AT_REJECT, SNT_SMALL_LEN);
     SNT_OCTETS(set->code)[SNT_SMALL_LEN] = 0u;
-    const uint32_t mask = (uint32_t)idemip_same(cipher, again, IDEMIP_SNTRUP761_CIPHER_LEN) - 1u;
+    const uint32_t mask = (uint32_t)span.eq(cipher, again, IDEMIP_SNTRUP761_CIPHER_LEN) - 1u;
     for (uint32_t at = 0u; at < ((SNT_SMALL_LEN + 1u) / 4u); at++)
     {
         set->code[at] ^= (set->code[at] ^ set->other[at]) & mask;

@@ -3,7 +3,7 @@
 
 /**
  * @file reveal.h
- * @brief Tells MemorySanitizer that a value which came from a secret is public.
+ * @brief Tells MemorySanitizer that a value which came from a secret is public, or that it is still a secret.
  *
  * The build option IDEMIP_CONSTANT_TIME marks each key and each message as secret, and a branch on a marked value stops
  * the program. The verdict of a tag comes from a secret, and the caller gets it. Thus a branch on it shows nothing that
@@ -27,7 +27,9 @@
 
 #if IDEMIP_REVEAL_FOLLOWED
 // The interface of the sanitizer, which the compiler links.
+void __msan_poison(const volatile void *at, size_t size);
 void __msan_unpoison(const volatile void *at, size_t size);
+intptr_t __msan_test_shadow(const volatile void *at, size_t size);
 #endif
 
 EMBED_BEGIN_DECLS
@@ -40,6 +42,27 @@ EMBED_INLINE void idemip_reveal(const volatile void *at, size_t size)
 #else
     (void)at;
     (void)size;
+#endif
+}
+
+/**
+ * @brief The @p size octets at @p to are a secret where one of the @p from_size octets at @p from is.
+ *
+ * MemorySanitizer does not carry a mark into the high part of a product. A modular product has that part alone, and
+ * it gives its mark on here.
+ */
+EMBED_INLINE void idemip_follow(const volatile void *to, size_t size, const volatile void *from, size_t from_size)
+{
+#if IDEMIP_REVEAL_FOLLOWED
+    if (__msan_test_shadow(from, from_size) >= 0)
+    {
+        __msan_poison(to, size);
+    }
+#else
+    (void)to;
+    (void)size;
+    (void)from;
+    (void)from_size;
 #endif
 }
 

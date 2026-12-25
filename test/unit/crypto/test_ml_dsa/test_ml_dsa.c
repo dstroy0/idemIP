@@ -6,8 +6,8 @@
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
+#include "src/common.h"
 #include "src/crypto/pqc/ml_dsa.h"
-#include "src/crypto/same.h"
 #include "src/sha256.h"
 #include "support/hex.h"
 
@@ -180,10 +180,34 @@ static embed_bool verify(uint32_t set, const MlDsaMessage *message)
 //
 // FIPS 204 sec 7.3 has the samples.
 //
-// FIPS 204 sec 7.6: "Implementations should not bound the number of iterations in these loops or the amount of output
+// FIPS 204 sec C: "Implementations should not bound the number of iterations in these loops or the amount of output
 // that is extracted from the XOFs when executing these functions."
 //
 // FIPS 204 sec 6.1 has the key pair of a seed.
+//
+// FIPS 204 sec 5.4.1 Algorithm 4 steps 1 to 25. FIPS 204 sec 5.4.1 Algorithm 5 steps 1 to 19.
+// FIPS 204 sec 7.1 Algorithm 9 steps 1 to 6. FIPS 204 sec 7.1 Algorithm 10 steps 1 to 5.
+// FIPS 204 sec 7.1 Algorithm 11 steps 1 to 6. FIPS 204 sec 7.1 Algorithm 12 steps 1 to 5.
+// FIPS 204 sec 7.1 Algorithm 13 steps 1 to 8. FIPS 204 sec 7.1 Algorithm 14 steps 1 to 8.
+// FIPS 204 sec 7.1 Algorithm 15 steps 1 to 6. FIPS 204 sec 7.1 Algorithm 16 steps 1 to 5.
+// FIPS 204 sec 7.1 Algorithm 17 steps 1 to 5. FIPS 204 sec 7.1 Algorithm 18 steps 1 to 6.
+// FIPS 204 sec 7.1 Algorithm 19 steps 1 to 6. FIPS 204 sec 7.1 Algorithm 20 steps 1 to 12.
+// FIPS 204 sec 7.2 Algorithm 22 steps 1 to 5. FIPS 204 sec 7.2 Algorithm 23 steps 1 to 5.
+// FIPS 204 sec 7.2 Algorithm 24 steps 1 to 11. FIPS 204 sec 7.2 Algorithm 25 steps 1 to 11.
+// FIPS 204 sec 7.2 Algorithm 26 steps 1 to 6. FIPS 204 sec 7.2 Algorithm 27 steps 1 to 6.
+// FIPS 204 sec 7.2 Algorithm 28 steps 1 to 5. FIPS 204 sec 7.3 Algorithm 29 steps 1 to 14.
+// FIPS 204 sec 7.3 Algorithm 30 steps 1 to 11. FIPS 204 sec 7.3 Algorithm 31 steps 1 to 17.
+// FIPS 204 sec 7.3 Algorithm 32 steps 1 to 7. FIPS 204 sec 7.3 Algorithm 33 steps 1 to 7.
+// FIPS 204 sec 7.3 Algorithm 34 steps 1 to 7. FIPS 204 sec 7.4 Algorithm 35 steps 1 to 3.
+// FIPS 204 sec 7.4 Algorithm 36 steps 1 to 8. FIPS 204 sec 7.4 Algorithm 37 steps 1 to 2.
+// FIPS 204 sec 7.4 Algorithm 38 steps 1 to 2. FIPS 204 sec 7.4 Algorithm 39 steps 1 to 3.
+// FIPS 204 sec 7.5 Algorithm 41 steps 1 to 20. FIPS 204 sec 7.5 Algorithm 42 steps 1 to 25.
+// FIPS 204 sec 7.5 Algorithm 43 steps 1 to 7. FIPS 204 sec 7.6 Algorithm 44 steps 1 to 4.
+// FIPS 204 sec 7.6 Algorithm 45 steps 1 to 4. FIPS 204 sec 7.6 Algorithm 46 steps 1 to 4.
+// FIPS 204 sec 7.6 Algorithm 47 steps 1 to 4. FIPS 204 sec 7.6 Algorithm 48 steps 1 to 7.
+// FIPS 204 sec 7.1 Algorithm 21 steps 1 to 20. FIPS 204 sec A Algorithm 49 steps 1 to 4.
+//
+// FIPS 204 sec B has the powers of the root.
 void test_the_keys_and_the_signatures_agree_with_openssl(void)
 {
     for (uint32_t row = 0u; row < ROW_COUNT; row++)
@@ -346,7 +370,7 @@ void test_the_random_octets(void)
     const MlDsaMessage message = sign_row(1u);
     const MlDsaSizes *const sizes = ml_dsa.sizes(ROWS[1].set);
     TEST_ASSERT_TRUE(ml_dsa.sign(WORK, ROWS[1].set, draw, g_secret, sizes->secret_len, &message, other));
-    TEST_ASSERT_FALSE(idemip_same(other, g_signature, sizes->signature_len));
+    TEST_ASSERT_FALSE(span.eq(other, g_signature, sizes->signature_len));
 
     g_left = 0u;
     set_octets(other, 0xA5u, sizeof other);

@@ -2,8 +2,8 @@
 
 /*=======Automagically Detected Files To Include=====*/
 #include "unity.h"
+#include "src/common.h"
 #include "src/crypto/pqc/ml_dsa.h"
-#include "src/crypto/same.h"
 #include "src/sha256.h"
 #include "support/hex.h"
 
@@ -85,20 +85,20 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_ml_dsa/test_ml_dsa.c");
-  run_test(test_the_keys_and_the_signatures_agree_with_openssl, "test_the_keys_and_the_signatures_agree_with_openssl", 187);
-  run_test(test_a_stored_seed_gives_the_keys, "test_a_stored_seed_gives_the_keys", 222);
-  run_test(test_the_parts_of_a_private_key_must_agree, "test_the_parts_of_a_private_key_must_agree", 253);
-  run_test(test_a_secret_coefficient_out_of_its_range_gives_no_signature, "test_a_secret_coefficient_out_of_its_range_gives_no_signature", 272);
-  run_test(test_the_attempts_end_with_no_signature, "test_the_attempts_end_with_no_signature", 296);
-  run_test(test_the_random_octets, "test_the_random_octets", 343);
-  run_test(test_a_message_representative, "test_a_message_representative", 367);
-  run_test(test_a_message_that_is_not_permitted, "test_a_message_that_is_not_permitted", 404);
-  run_test(test_a_weak_hash, "test_a_weak_hash", 424);
-  run_test(test_an_unknown_set_and_a_wrong_length, "test_an_unknown_set_and_a_wrong_length", 454);
-  run_test(test_a_changed_signature, "test_a_changed_signature", 487);
-  run_test(test_a_response_out_of_its_range, "test_a_response_out_of_its_range", 506);
-  run_test(test_a_list_of_hints_that_is_malformed, "test_a_list_of_hints_that_is_malformed", 518);
-  run_test(test_a_hint_on_a_low_part_of_zero, "test_a_hint_on_a_low_part_of_zero", 556);
+  run_test(test_the_keys_and_the_signatures_agree_with_openssl, "test_the_keys_and_the_signatures_agree_with_openssl", 211);
+  run_test(test_a_stored_seed_gives_the_keys, "test_a_stored_seed_gives_the_keys", 246);
+  run_test(test_the_parts_of_a_private_key_must_agree, "test_the_parts_of_a_private_key_must_agree", 277);
+  run_test(test_a_secret_coefficient_out_of_its_range_gives_no_signature, "test_a_secret_coefficient_out_of_its_range_gives_no_signature", 296);
+  run_test(test_the_attempts_end_with_no_signature, "test_the_attempts_end_with_no_signature", 320);
+  run_test(test_the_random_octets, "test_the_random_octets", 367);
+  run_test(test_a_message_representative, "test_a_message_representative", 391);
+  run_test(test_a_message_that_is_not_permitted, "test_a_message_that_is_not_permitted", 428);
+  run_test(test_a_weak_hash, "test_a_weak_hash", 448);
+  run_test(test_an_unknown_set_and_a_wrong_length, "test_an_unknown_set_and_a_wrong_length", 478);
+  run_test(test_a_changed_signature, "test_a_changed_signature", 511);
+  run_test(test_a_response_out_of_its_range, "test_a_response_out_of_its_range", 530);
+  run_test(test_a_list_of_hints_that_is_malformed, "test_a_list_of_hints_that_is_malformed", 542);
+  run_test(test_a_hint_on_a_low_part_of_zero, "test_a_hint_on_a_low_part_of_zero", 580);
 
   return UNITY_END();
 }

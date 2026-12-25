@@ -12,14 +12,15 @@
  * of a tree and the path of one leaf, with one node for each height.
  */
 
+#include "src/common.h"
 #include "src/idemip_config.h" // the entry point: the widths
 
 #include "src/crypto/pqc/slh_dsa.h"
+#include "src/crypto/reveal.h"
 
 #if IDEMIP_ENABLE_SLH_DSA
 
 #include "endian/endian.h"
-#include "src/crypto/same.h"
 #include "src/endian.h"
 
 EMBED_BEGIN_DECLS
@@ -132,6 +133,8 @@ static void slh_wipe(SlhWork *set)
 // FIPS 205 sec 4.3: the tree has 12 octets, and an index of a tree here has 8 octets at most.
 //
 // FIPS 205 sec 4.3 has the parts of an address.
+//
+// FIPS 205 sec 4.4 Algorithm 3 steps 1 to 6.
 static void slh_address_tree(uint8_t *address, uint32_t layer, uint64_t tree)
 {
     idemip_wr32(address, layer);
@@ -564,6 +567,7 @@ static uint8_t *slh_forest_sign(const SlhCall *call, uint8_t *out)
         slh_list_take(call, set->node);
     }
     slh_list_end(call, set->root);
+    idemip_reveal(set->root, sizeof set->root); // a verification makes it from the signature
     return out;
 }
 
@@ -630,6 +634,7 @@ static void slh_layers_sign(const SlhCall *call, uint64_t tree, uint32_t leaf, u
         slh_pair_sign(call, out);
         out += slh_pair_len(param);
         slh_tree(call, EMBED_FALSE, 0u, param->tree_height, leaf, out, set->root);
+        idemip_reveal(set->root, sizeof set->root); // a verification makes it from the signature
         out += (size_t)param->tree_height * param->len;
         leaf = slh_next_leaf(param, &tree);
     }
@@ -654,7 +659,7 @@ static embed_bool slh_layers_verify(const SlhCall *call, uint64_t tree, uint32_t
         signature += (size_t)param->tree_height * param->len;
         leaf = slh_next_leaf(param, &tree);
     }
-    return idemip_same(set->root, call->root, param->len);
+    return span.eq(set->root, call->root, param->len);
 }
 
 // --- the message ------------------------------------------------------------
@@ -895,7 +900,8 @@ embed_bool idemip_slh_dsa_check(uint8_t *work, uint32_t set, const uint8_t *secr
     }
     const SlhCall call = slh_call(work, set, secret, secret + (2u * (size_t)param->len));
     slh_top(&call);
-    const embed_bool good = idemip_same(own->root, call.root, param->len);
+    const embed_bool good = span.eq(own->root, call.root, param->len);
+    idemip_reveal(&good, sizeof good); // the caller gets the verdict on the key
     slh_wipe(own);
     return good;
 }
@@ -938,6 +944,8 @@ embed_bool idemip_slh_dsa_sign(uint8_t *work, uint32_t set, RandomOctets random,
         slh_seed(&call);
         slh_randomizer(&call, secret + len, &parts, signature);
         slh_message_digest(&call, signature, &parts);
+        // The digest selects the keys that sign, and the signature shows them.
+        idemip_reveal(own->digest, sizeof own->digest);
         const uint32_t leaf = slh_select(&call, &tree);
         slh_layers_sign(&call, tree, leaf, slh_forest_sign(&call, signature + len));
     }

@@ -216,6 +216,10 @@ The cryptography that no unit of the stack uses is off. A program turns on what 
 | `IDEMIP_ENABLE_RSA`               | OFF     | RSASSA-PSS and RSASSA-PKCS1-v1_5 with 2048 bits or more (RFC 8017, FIPS 186-5 sec 5)          |
 | `IDEMIP_ENABLE_ECDSA_P256`        | OFF     | Deterministic ECDSA on P-256 with SHA-256, and its key pairs (FIPS 186-5 sec 6, RFC 6979)     |
 | `IDEMIP_ENABLE_ECDH_P256`         | OFF     | The key exchange ECDH on P-256 (RFC 5903)                                                     |
+| `IDEMIP_ENABLE_ML_KEM`            | OFF     | ML-KEM-768 (FIPS 203), with the checks of its keys                                            |
+| `IDEMIP_ENABLE_ML_DSA`            | OFF     | ML-DSA-44, ML-DSA-65 and ML-DSA-87 with random octets in each signature (FIPS 204)            |
+| `IDEMIP_ENABLE_SLH_DSA`           | OFF     | SLH-DSA, the twelve sets of FIPS 205, with random octets in each signature                    |
+| `IDEMIP_ENABLE_SNTRUP761`         | OFF     | sntrup761 (Streamlined NTRU Prime), for the key exchange of OpenSSH                           |
 
 With `-DIDEMIP_SHA_ENGINE=ON`, the block compression of SHA-1 and SHA-2 comes from an accelerator. The
 program defines the table of `src/sha_engine.h`, and the library then has no software rounds.
@@ -308,6 +312,7 @@ ChaCha20 with Poly1305, HKDF and the counter KDF have the vectors of their docum
 HMAC_DRBG has a known-answer test from the CAVP, and it runs that test itself.
 X25519 and Ed25519 have the vectors of RFC 7748 and RFC 8032.
 RSA, ECDSA, ECDH and Diffie-Hellman have the vectors of their documents, and values that OpenSSL made.
+ML-KEM, ML-DSA and SLH-DSA have vectors of NIST, and sntrup761 has values of the program in OpenSSH.
 
 ## Footprint
 

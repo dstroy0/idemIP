@@ -6,13 +6,13 @@
  * @brief ML-KEM-768 of FIPS 203, in the caller's working set.
  */
 
+#include "src/common.h"
 #include "src/idemip_config.h" // the entry point: the widths
 
 #include "src/crypto/pqc/ml_kem.h"
+#include "src/crypto/reveal.h"
 
 #if IDEMIP_ENABLE_ML_KEM
-
-#include "src/crypto/same.h"
 
 EMBED_BEGIN_DECLS
 
@@ -76,7 +76,9 @@ EMBED_STATIC_ASSERT(sizeof(KemWork) == IDEMIP_ML_KEM_WORK_BYTES,
 #define KEM_SHARED(set) ((uint8_t *)(void *)(set)->shared)
 #define KEM_REJECT(set) ((uint8_t *)(void *)(set)->reject)
 
-// The root 17 to the power of BitRev7(i), modulo q and with the factor R, FIPS 203 sec 4.3 and its Appendix A.
+// The root 17 to the power of BitRev7(i), modulo q and with the factor R.
+//
+// FIPS 203 sec A has the powers.
 static const uint16_t KEM_ROOTS[128u] = {
     2285u, 2571u, 2970u, 1812u, 1493u, 1422u, 287u,  202u,  3158u, 622u,  1577u, 182u,  962u,  2127u, 1855u, 1468u,
     573u,  2004u, 264u,  383u,  2500u, 1458u, 1727u, 3199u, 2648u, 1017u, 732u,  608u,  1787u, 411u,  3124u, 1758u,
@@ -115,7 +117,9 @@ static uint16_t kem_once(uint32_t value)
 static uint16_t kem_mul(uint32_t left, uint32_t right)
 {
     const uint32_t product = left * right;
-    return kem_once((product + (((product * KEM_NEGATIVE_INVERSE) & 0xFFFFu) * KEM_Q)) >> 16);
+    const uint32_t high = (product + (((product * KEM_NEGATIVE_INVERSE) & 0xFFFFu) * KEM_Q)) >> 16;
+    idemip_follow(&high, sizeof high, &product, sizeof product);
+    return kem_once(high);
 }
 
 static void kem_add(KemPoly *sum, const KemPoly *other)
@@ -217,7 +221,9 @@ static uint32_t kem_compress(uint32_t value, uint32_t bits)
 {
     const uint64_t wide = (uint64_t)((value << bits) + KEM_HALF) * KEM_RECIPROCAL;
     // Explicit cast narrows a quotient that is 2^bits at most.
-    return (uint32_t)(wide >> 33) & ((1u << bits) - 1u);
+    const uint32_t quotient = (uint32_t)(wide >> 33);
+    idemip_follow(&quotient, sizeof quotient, &wide, sizeof wide);
+    return quotient & ((1u << bits) - 1u);
 }
 
 // Write each coefficient in @p bits bits, with a compression where they are fewer than 12.
@@ -296,14 +302,14 @@ static void kem_expand(KemWork *set, const uint8_t *behind, size_t len)
 }
 
 // The entry of the matrix for the two last octets of the seed goes to the part. The octets come in blocks of the rate,
-// which is a multiple of 3. The count of the blocks has no limit, as FIPS 203 Appendix B asks.
+// which is a multiple of 3. The count of the blocks has no limit.
 //
-// FIPS 203 sec 4.2.2 Algorithm 7 steps 1 to 17.
+// FIPS 203 sec 4.2.2 Algorithm 7 steps 1 to 17. FIPS 203 sec 4.1 Algorithm 2 steps 1 to 8.
 //
 // FIPS 203 sec 4.1 steps 1 to 3.
 // FIPS 203 sec 4.2.2 has the samples.
 //
-// FIPS 203 sec 8: "Implementations should not bound this loop, if at all possible."
+// FIPS 203 sec B: "Implementations should not bound this loop, if at all possible."
 static void kem_matrix(KemWork *set, const uint8_t *rho, uint32_t first, uint32_t second)
 {
     // Explicit casts narrow two numbers that are 2 at most.
@@ -374,6 +380,7 @@ static void kem_make(KemWork *set, uint8_t *key, uint8_t *secret)
 {
     const uint8_t rank = KEM_K;
     kem_expand(set, &rank, 1u);
+    idemip_reveal(KEM_SHARED(set), KEM_SEED_LEN); // rho is a part of the public key
     for (uint32_t row = 0u; row < KEM_K; row++)
     {
         kem_sample(set, row, &set->vector[row]);
@@ -407,7 +414,8 @@ static void kem_give(KemWork *set, uint32_t bits, uint8_t *out, const uint8_t *g
         kem_copy(out + place, set->octets, len);
         return;
     }
-    set->differs |= (uint32_t)idemip_same(set->octets, given + place, len) ^ 1u;
+    // Explicit cast: the verdict is 0 or 1. It stays a secret.
+    set->differs |= (uint32_t)span.eq(set->octets, given + place, len) ^ 1u;
 }
 
 // Encrypt the seed with the noise seed. The ciphertext goes to @p out, or it is compared with the one at @p given.
@@ -592,7 +600,8 @@ embed_bool idemip_ml_kem_decaps(uint8_t *work, const uint8_t *secret, size_t sec
         return EMBED_FALSE;
     }
     kem_hash(set, secret + KEM_AT_KEY);
-    const embed_bool good = idemip_same(set->hash, secret + KEM_AT_HASH, KEM_SEED_LEN);
+    const embed_bool good = span.eq(set->hash, secret + KEM_AT_HASH, KEM_SEED_LEN);
+    idemip_reveal(&good, sizeof good); // the hash of the public key says nothing of the secret
     if (good)
     {
         kem_open(set, secret, cipher, shared);
@@ -610,10 +619,14 @@ embed_bool idemip_ml_kem_check(uint8_t *work, RandomOctets random, const uint8_t
 {
     uint8_t *const first = room + IDEMIP_ML_KEM_CIPHER_LEN;
     uint8_t *const second = first + IDEMIP_ML_KEM_SHARED_LEN;
-    const embed_bool good =
+    embed_bool good =
         (embed_bool)(idemip_ml_kem_encaps(work, random, key, key_len, room, first) &&
-                     idemip_ml_kem_decaps(work, secret, secret_len, room, IDEMIP_ML_KEM_CIPHER_LEN, second) &&
-                     idemip_same(first, second, IDEMIP_ML_KEM_SHARED_LEN));
+                     idemip_ml_kem_decaps(work, secret, secret_len, room, IDEMIP_ML_KEM_CIPHER_LEN, second));
+    if (good)
+    {
+        good = span.eq(first, second, IDEMIP_ML_KEM_SHARED_LEN);
+        idemip_reveal(&good, sizeof good); // the caller gets the verdict on the pair
+    }
     EMBED_CALL(memor.set, MemoriaCfg, .dst = room, .val = 0, .bytes = IDEMIP_ML_KEM_CHECK_BYTES);
     return good;
 }
