@@ -3,12 +3,16 @@
 /*=======Automagically Detected Files To Include=====*/
 #include "unity.h"
 #include "src/aes_cmac.h"
+#include "src/crypto/aead/aes_ccm.h"
+#include "src/crypto/aead/aes_gcm.h"
+#include "src/crypto/cipher/aes_ctr.h"
 #include "src/crypto/hash/md4.h"
 #include "src/crypto/hash/sha3.h"
 #include "src/crypto/hash/sha512.h"
 #include "src/md5.h"
 #include "src/sha1.h"
 #include "src/sha256.h"
+#include "support/hex.h"
 #include "support/rfc4231.h"
 #include "support/secret.h"
 
@@ -16,6 +20,9 @@
 extern void setUp(void);
 extern void tearDown(void);
 extern void test_the_time_of_aes_cmac_shows_no_secret(void);
+extern void test_the_time_of_aes_ctr_shows_no_secret(void);
+extern void test_the_time_of_aes_gcm_shows_no_secret(void);
+extern void test_the_time_of_aes_ccm_shows_no_secret(void);
 extern void test_the_time_of_hmac_md5_shows_no_secret(void);
 extern void test_the_time_of_hmac_sha1_shows_no_secret(void);
 extern void test_the_time_of_hmac_sha2_shows_no_secret(void);
@@ -83,13 +90,16 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_constant_time/test_constant_time.c");
-  run_test(test_the_time_of_aes_cmac_shows_no_secret, "test_the_time_of_aes_cmac_shows_no_secret", 70);
-  run_test(test_the_time_of_hmac_md5_shows_no_secret, "test_the_time_of_hmac_md5_shows_no_secret", 94);
-  run_test(test_the_time_of_hmac_sha1_shows_no_secret, "test_the_time_of_hmac_sha1_shows_no_secret", 105);
-  run_test(test_the_time_of_hmac_sha2_shows_no_secret, "test_the_time_of_hmac_sha2_shows_no_secret", 116);
-  run_test(test_the_time_of_the_sponge_shows_no_secret, "test_the_time_of_the_sponge_shows_no_secret", 140);
-  run_test(test_the_time_of_md4_shows_no_secret, "test_the_time_of_md4_shows_no_secret", 164);
-  run_test(test_the_time_of_a_compare_shows_no_secret, "test_the_time_of_a_compare_shows_no_secret", 180);
+  run_test(test_the_time_of_aes_cmac_shows_no_secret, "test_the_time_of_aes_cmac_shows_no_secret", 74);
+  run_test(test_the_time_of_aes_ctr_shows_no_secret, "test_the_time_of_aes_ctr_shows_no_secret", 115);
+  run_test(test_the_time_of_aes_gcm_shows_no_secret, "test_the_time_of_aes_gcm_shows_no_secret", 167);
+  run_test(test_the_time_of_aes_ccm_shows_no_secret, "test_the_time_of_aes_ccm_shows_no_secret", 183);
+  run_test(test_the_time_of_hmac_md5_shows_no_secret, "test_the_time_of_hmac_md5_shows_no_secret", 195);
+  run_test(test_the_time_of_hmac_sha1_shows_no_secret, "test_the_time_of_hmac_sha1_shows_no_secret", 206);
+  run_test(test_the_time_of_hmac_sha2_shows_no_secret, "test_the_time_of_hmac_sha2_shows_no_secret", 217);
+  run_test(test_the_time_of_the_sponge_shows_no_secret, "test_the_time_of_the_sponge_shows_no_secret", 241);
+  run_test(test_the_time_of_md4_shows_no_secret, "test_the_time_of_md4_shows_no_secret", 265);
+  run_test(test_the_time_of_a_compare_shows_no_secret, "test_the_time_of_a_compare_shows_no_secret", 281);
 
   return UNITY_END();
 }

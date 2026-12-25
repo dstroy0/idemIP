@@ -311,7 +311,7 @@ static void aes_add_key(uint32_t *plane, const uint16_t *round_key)
     }
 }
 
-// FIPS 197 sec 5.1, the cipher over the planes.
+// FIPS 197 sec 5.1 Algorithm 1 steps 1 to 14, the cipher over the planes. The last round has no MixColumns.
 static void aes_cipher(AesWork *set)
 {
     aes_add_key(set->plane, set->round_key[0]);
@@ -330,10 +330,10 @@ static void aes_cipher(AesWork *set)
     }
 }
 
-// FIPS 197 sec 5.2, the key expansion, on planes. FIPS 197 sec A.1 has an example of it. A column of the state is four
-// bits of a plane, and the last column is the high four. The first column of a round key takes the S-box of the last
-// column of the round key before it. Each other column takes the column in front of it. The two shifts at the end do
-// this for all four.
+// FIPS 197 sec 5.2 Algorithm 2 steps 1 to 18, the key expansion, on planes. FIPS 197 sec A.1 has an example of it. A
+// column of the state is four bits of a plane, and the last column is the high four. The first column of a round key
+// takes the S-box of the last column of the round key before it. Each other column takes the column in front of it. The
+// two shifts at the end do this for all four.
 //
 // A key of 256 bits has two round keys. Thus each new round key adds the one two before it, and each second one has no
 // RotWord and no round constant.

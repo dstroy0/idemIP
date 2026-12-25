@@ -13,7 +13,7 @@
 #if IDEMIP_ENABLE_AES_CCM
 
 #include "src/crypto/mix.h"
-#include "src/crypto/same.h"
+#include "src/crypto/reveal.h"
 #include "src/endian.h"
 
 EMBED_BEGIN_DECLS
@@ -208,7 +208,9 @@ embed_bool idemip_aes_ccm_open(uint8_t *work, const AeadRecord *record, const ui
     }
     ccm_crypt(set, record);
     ccm_tag(set, record, record->out);
-    if (!idemip_same(set->tag, tag, IDEMIP_AEAD_TAG_LEN))
+    const embed_bool same = span.eq(set->tag, tag, IDEMIP_AEAD_TAG_LEN);
+    idemip_reveal(&same, sizeof same);
+    if (!same)
     {
         EMBED_CALL(memor.set, MemoriaCfg, .dst = record->out, .val = 0, .bytes = record->len);
         return EMBED_FALSE;

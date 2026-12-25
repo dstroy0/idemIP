@@ -12,7 +12,7 @@
 
 #if IDEMIP_ENABLE_AES_GCM
 
-#include "src/crypto/same.h"
+#include "src/crypto/reveal.h"
 #include "src/endian.h"
 
 EMBED_BEGIN_DECLS
@@ -133,7 +133,9 @@ embed_bool idemip_aes_gcm_open(uint8_t *work, const AeadRecord *record, const ui
         return EMBED_FALSE;
     }
     gcm_tag(set, record, record->in);
-    if (!idemip_same(set->tag, tag, IDEMIP_AEAD_TAG_LEN))
+    const embed_bool same = span.eq(set->tag, tag, IDEMIP_AEAD_TAG_LEN);
+    idemip_reveal(&same, sizeof same);
+    if (!same)
     {
         return EMBED_FALSE;
     }

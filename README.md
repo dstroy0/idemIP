@@ -196,14 +196,20 @@ Each value reaches the library and every consumer as a compile definition, becau
 The cryptography that no unit of the stack uses is off. A program turns on what it uses, and
 `-DIDEMIP_CRYPTO_ALL=ON` turns on each module.
 
-| module                 | default | document                                                                           |
-| ---------------------- | ------- | ---------------------------------------------------------------------------------- |
-| `IDEMIP_ENABLE_SHA512` | OFF     | SHA-512, SHA-384, SHA-512/224 and SHA-512/256 (FIPS 180-4), with HMAC (FIPS 198-1) |
-| `IDEMIP_ENABLE_SHA3`   | OFF     | SHA3-224, SHA3-256, SHA3-384, SHA3-512, SHAKE128 and SHAKE256 (FIPS 202)           |
-| `IDEMIP_ENABLE_MD4`    | OFF     | The MD4 Message-Digest Algorithm (RFC 1320), for the NT hash of NTLM alone         |
+| module                  | default | document                                                                           |
+| ----------------------- | ------- | ---------------------------------------------------------------------------------- |
+| `IDEMIP_ENABLE_SHA512`  | OFF     | SHA-512, SHA-384, SHA-512/224 and SHA-512/256 (FIPS 180-4), with HMAC (FIPS 198-1) |
+| `IDEMIP_ENABLE_SHA3`    | OFF     | SHA3-224, SHA3-256, SHA3-384, SHA3-512, SHAKE128 and SHAKE256 (FIPS 202)           |
+| `IDEMIP_ENABLE_MD4`     | OFF     | The MD4 Message-Digest Algorithm (RFC 1320), for the NT hash of NTLM alone         |
+| `IDEMIP_ENABLE_AES_CTR` | OFF     | The counter mode of AES-128 and AES-256 (SP 800-38A)                               |
+| `IDEMIP_ENABLE_AES_GCM` | OFF     | AES-GCM with a nonce of 96 bits and a tag of 128 bits (SP 800-38D, RFC 5116)       |
+| `IDEMIP_ENABLE_AES_CCM` | OFF     | AES-CCM with a tag of 128 bits (SP 800-38C, RFC 5116)                              |
 
 With `-DIDEMIP_SHA_ENGINE=ON`, the block compression of SHA-1 and SHA-2 comes from an accelerator. The
 program defines the table of `src/sha_engine.h`, and the library then has no software rounds.
+
+With `-DIDEMIP_AES_ENGINE=ON`, the cipher of AES comes from an accelerator in the same way, through the
+table of `src/aes_engine.h`.
 
 A build with no compile definitions gives the values in a header, `idemip_capabilities.h`, on its
 include path. The Arduino IDE builds a library that way. `idemip_config.h` reads the header before
@@ -282,6 +288,7 @@ Control Protocol (TCP) (RFC 4022) and Management Information Base for the User D
 build turns on. Each one keeps its state in the memory of the caller, and passes the vectors of the NIST CAVP
 and ACVP, except MD4, which has the test suite of RFC 1320. CI runs each one with its keys and its messages marked
 as secret, and no branch and no address depends on them.
+The counter mode, GCM and CCM are modules too, and they have the test vectors of their documents.
 
 ## Footprint
 

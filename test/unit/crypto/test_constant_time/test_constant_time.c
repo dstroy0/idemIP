@@ -11,6 +11,9 @@
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
 #include "src/aes_cmac.h"
+#include "src/crypto/aead/aes_ccm.h"
+#include "src/crypto/aead/aes_gcm.h"
+#include "src/crypto/cipher/aes_ctr.h"
 #include "src/crypto/hash/md4.h"
 #include "src/crypto/hash/sha3.h"
 #include "src/crypto/hash/sha512.h"
@@ -18,6 +21,7 @@
 #include "src/sha1.h"
 #include "src/sha256.h"
 
+#include "support/hex.h"
 #include "support/rfc4231.h"
 #include "support/secret.h"
 #include <unity.h>
@@ -88,6 +92,103 @@ void test_the_time_of_aes_cmac_shows_no_secret(void)
     aes_cmac.take(SET, g_text, 64u);
     expect(mac64, aes_cmac.finish(SET), sizeof mac64);
     aes_cmac.wipe(SET);
+}
+
+#if IDEMIP_ENABLE_AES_CTR || IDEMIP_ENABLE_AES_GCM || IDEMIP_ENABLE_AES_CCM
+// The octets of a text as a secret.
+static size_t secret_hex(uint8_t *copy, const char *hex)
+{
+    const size_t len = from_hex(copy, hex);
+    secret_mark(copy, len);
+    return len;
+}
+
+static void expect_hex(const char *want, const uint8_t *got, size_t len)
+{
+    uint8_t octets[SECRET_MAX];
+    TEST_ASSERT_EQUAL_size_t(len, from_hex(octets, want));
+    expect(octets, got, len);
+}
+#endif
+
+// SP 800-38A sec F.5.1 and sec F.5.5, the first two blocks of the counter mode with the key of each length.
+void test_the_time_of_aes_ctr_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_AES_CTR
+    static const char *const keys[2] = {"2b7e151628aed2a6abf7158809cf4f3c",
+                                        "603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4"};
+    static const char *const sealed[2] = {"874d6191b620e3261bef6864990db6ce9806f66b7970fdff8617187bb9fffdff",
+                                          "601ec313775789a5b7a7f504bbf3d228f443e3ca4d62b59aca84e990cacaf5c5"};
+    for (size_t row = 0u; row < 2u; row++)
+    {
+        uint8_t counter[16];
+        from_hex(counter, "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff");
+        TEST_ASSERT_TRUE(aes_ctr.key(SET, g_key, secret_hex(g_key, keys[row])));
+        const size_t len = secret_hex(g_text, "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51");
+        TEST_ASSERT_TRUE(aes_ctr.crypt(SET, counter, 16u, g_text, g_text, len));
+        expect_hex(sealed[row], g_text, len);
+        aes_ctr.wipe(SET);
+    }
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_AES_CTR is 0");
+#endif
+}
+
+#if IDEMIP_ENABLE_AES_GCM || IDEMIP_ENABLE_AES_CCM
+// One record with its key, its associated data and its text as secrets. The seal gives the published value, and the
+// open gives the text back. A wrong tag gives a refusal, and only the verdict comes out.
+static void expect_record(const AeadNs *mode, const char *key, const char *nonce_text, const char *aad_text,
+                          const char *plain, const char *sealed, const char *tag_text)
+{
+    uint8_t nonce[13];
+    uint8_t aad[20];
+    uint8_t tag[IDEMIP_AEAD_TAG_LEN];
+    TEST_ASSERT_TRUE(mode->key(SET, g_key, secret_hex(g_key, key)));
+    const size_t len = secret_hex(g_text, plain);
+    const AeadRecord record = {.nonce = nonce,
+                               .nonce_len = from_hex(nonce, nonce_text),
+                               .aad = aad,
+                               .aad_len = secret_hex(aad, aad_text),
+                               .in = g_text,
+                               .len = len,
+                               .out = g_text};
+    TEST_ASSERT_TRUE(mode->seal(SET, &record, tag));
+    expect_hex(sealed, g_text, len);
+    expect_hex(tag_text, tag, sizeof tag);
+    TEST_ASSERT_TRUE(mode->open(SET, &record, tag));
+    expect_hex(plain, g_text, len);
+    tag[15] ^= 1u;
+    TEST_ASSERT_FALSE(mode->open(SET, &record, tag));
+    mode->wipe(SET);
+}
+#endif
+
+// The vector of the GCM specification for a key of 256 bits with 60 octets of text and 20 of associated data.
+void test_the_time_of_aes_gcm_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_AES_GCM
+    expect_record(&aes_gcm, "feffe9928665731c6d6a8f9467308308feffe9928665731c6d6a8f9467308308",
+                  "cafebabefacedbaddecaf888", "feedfacedeadbeeffeedfacedeadbeefabaddad2",
+                  "d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a72"
+                  "1c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39",
+                  "522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c97598a2bd2555d1aa"
+                  "8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f662",
+                  "76fc6ece0f4e1768cddf8853bb2d551b");
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_AES_GCM is 0");
+#endif
+}
+
+// SP 800-38C sec C.3, with the tag of 128 bits.
+void test_the_time_of_aes_ccm_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_AES_CCM
+    expect_record(&aes_ccm, "404142434445464748494a4b4c4d4e4f", "101112131415161718191a1b",
+                  "000102030405060708090a0b0c0d0e0f10111213", "202122232425262728292a2b2c2d2e2f3031323334353637",
+                  "e3b201a9f5b71a7a9b1ceaeccd97e70b6176aad9a4428aa5", "c87ae488918de93f17dd3e4934347f44");
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_AES_CCM is 0");
+#endif
 }
 
 // RFC 2202 sec 2, test case 2 of HMAC-MD5.

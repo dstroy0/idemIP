@@ -63,7 +63,8 @@ static void expect_blocks(const char *key, size_t key_len, const char *plain, co
     TEST_ASSERT_EQUAL_HEX8_ARRAY(want, in, blocks * IDEMIP_AES_BLOCK);
 }
 
-// FIPS 197 sec 5.1 with the steps of sec 5.1.1, sec 5.1.2, sec 5.1.3 and sec 5.1.4, and the key expansion of sec 5.2.
+// FIPS 197 sec 5.1 Algorithm 1 steps 1 to 14 with the steps of sec 5.1.1, sec 5.1.2, sec 5.1.3 and sec 5.1.4.
+// FIPS 197 sec 5.2 Algorithm 2 steps 1 to 18, the key expansion, for 128 bits and for 256 bits.
 // The values come out only where each step is right, with the state of sec 3.4 and the arithmetic of sec 4.
 //
 // FIPS 197 sec 6.1: "An implementation of the AES algorithm shall support at least one of the three key lengths".

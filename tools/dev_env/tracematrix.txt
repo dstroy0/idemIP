@@ -272,22 +272,12 @@ src/acd/acd.c:acd_ready ecca8774ab9d -
 src/acd/acd.c:acd_receive 4fc5782e15bf 74c592e2db72
 src/acd/acd.c:acd_send_announce 96a19cdb3c86 9da614a98db1
 src/acd/acd.c:idemip_acd_start 639e4b935e17 -
-src/aes_cmac.c:aes_add_key c41f5eb659f6 b3ae605cba00
-src/aes_cmac.c:aes_cipher 451c7330fd51 b3ae605cba00
-src/aes_cmac.c:aes_cmac_double 39480cf450b1 b3ae605cba00
-src/aes_cmac.c:aes_cmac_fold 34536b52bf53 b3ae605cba00
-src/aes_cmac.c:aes_expand 8602fc09cab7 5d7727840aa6
-src/aes_cmac.c:aes_join fd44f8096818 5d7727840aa6
-src/aes_cmac.c:aes_keep_key df76c4391266 5d7727840aa6
-src/aes_cmac.c:aes_mix c07c523ecf8c b3ae605cba00
-src/aes_cmac.c:aes_shift 53519c6a6644 b3ae605cba00
-src/aes_cmac.c:aes_split 2b848a0b9649 5d7727840aa6
-src/aes_cmac.c:aes_sub 21f7011a7d83 d924df51e701
-src/aes_cmac.c:aes_up 5cd0d619cb54 b3ae605cba00
-src/aes_cmac.c:aes_up_two d34c2bd308d3 b3ae605cba00
-src/aes_cmac.c:idemip_aes_cmac_begin 2e34ed47f16a b3ae605cba00
-src/aes_cmac.c:idemip_aes_cmac_finish 43fca430965a b3ae605cba00
-src/aes_cmac.c:idemip_aes_cmac_take 189d21384964 b3ae605cba00
+src/aes_cmac.c:aes_cmac_cipher ac13d90ffe11 b3ae605cba00
+src/aes_cmac.c:aes_cmac_double 035167d5cd95 b3ae605cba00
+src/aes_cmac.c:aes_cmac_fold 743a93ef703f b3ae605cba00
+src/aes_cmac.c:idemip_aes_cmac_begin 2ea3b42dc6b7 b3ae605cba00
+src/aes_cmac.c:idemip_aes_cmac_finish f30fa927a34b b3ae605cba00
+src/aes_cmac.c:idemip_aes_cmac_take 254486cf1fed b3ae605cba00
 src/aes_cmac.c:idemip_aes_cmac_wipe bbfedb72b21f 1cde92371ba4
 src/arp/arp_table.c:ARP_REQUEST_MIN_MS a711d6ab6667 cefe11460129
 src/arp/arp_table.c:arp_hold_free f1ee5134b90b a6b0f10b2086
@@ -415,6 +405,41 @@ src/core/output.c:out_room 23d9404424ce 22e64e1f164b
 src/core/output.c:out_solicitor 3801d079d7fd -
 src/core/tick.c:t_flush_tcp_ack 07566065b341 b81737415969
 src/core/tick.c:t_service_ip4_reass 16c6a6da7123 d888a05835dc
+src/crypto/aead/aes_ccm.c:ccm_block 917c720c521c 632e5a92fd39
+src/crypto/aead/aes_ccm.c:ccm_count f399539ea056 e4b4d798d381
+src/crypto/aead/aes_ccm.c:ccm_crypt 46712b321fbf 632e5a92fd39
+src/crypto/aead/aes_ccm.c:ccm_fill 66c4aacdd411 8062ff4802a3
+src/crypto/aead/aes_ccm.c:ccm_has 6707ec619a4c 8062ff4802a3
+src/crypto/aead/aes_ccm.c:ccm_tag 07bf1575e2b1 632e5a92fd39
+src/crypto/aead/aes_ccm.c:ccm_take 8790bee3830d 632e5a92fd39
+src/crypto/aead/aes_ccm.c:ccm_width 9c42eaff92c7 8062ff4802a3
+src/crypto/aead/aes_ccm.c:idemip_aes_ccm_key c7ffb3d00339 5419bc46e39a
+src/crypto/aead/aes_ccm.c:idemip_aes_ccm_open 3b725a68376e a9e6b22125ad
+src/crypto/aead/aes_ccm.c:idemip_aes_ccm_seal 7fca0745b876 d29ac4567c35
+src/crypto/aead/aes_ccm.c:idemip_aes_ccm_wipe 65d2065ef25a c57434bd6507
+src/crypto/aead/aes_ccm.h:idemip_aes_ccm_aad_head 8b21825bb4dd 60d146c3ba01
+src/crypto/aead/aes_gcm.c:GCM_COUNTER 100f4e15027a 071b16a14ee1
+src/crypto/aead/aes_gcm.c:gcm_counter f12a59540070 c47897a80214
+src/crypto/aead/aes_gcm.c:gcm_has 2a435f46d36d d80c374cd3f6
+src/crypto/aead/aes_gcm.c:gcm_tag 03cbf5bc11d5 c47897a80214
+src/crypto/aead/aes_gcm.c:idemip_aes_gcm_key 1df4378ccf4c cac14c6fd771
+src/crypto/aead/aes_gcm.c:idemip_aes_gcm_open 64cc025d0cb4 029cd0b7640b
+src/crypto/aead/aes_gcm.c:idemip_aes_gcm_seal b5d36a6589f7 9ddfdcd23f50
+src/crypto/aead/aes_gcm.c:idemip_aes_gcm_wipe 1cced90dc90e a49cda8d7e71
+src/crypto/cipher/aes.c:aes_add_key 95b1f95d30cb 7058fef47656
+src/crypto/cipher/aes.c:aes_cipher 61470794d2c4 7058fef47656
+src/crypto/cipher/aes.c:aes_mix c07c523ecf8c 7058fef47656
+src/crypto/cipher/aes.c:aes_rd 584f13475aa6 3f326a453cad
+src/crypto/cipher/aes.c:aes_shift 4bb9f1453048 7058fef47656
+src/crypto/cipher/aes.c:aes_split ec12a9354ac7 3f326a453cad
+src/crypto/cipher/aes.c:aes_sub 21f7011a7d83 b72aedae523d
+src/crypto/cipher/aes.c:aes_turn 860ca6bb2d53 3f326a453cad
+src/crypto/cipher/aes.c:aes_up ab0c94e72a1c 7058fef47656
+src/crypto/cipher/aes.c:aes_up_two cc51fd075e91 7058fef47656
+src/crypto/cipher/aes.c:idemip_aes_key 13a0e134be7b 3f326a453cad
+src/crypto/cipher/aes.h:IDEMIP_AES_BLOCK de648e3aaa14 -
+src/crypto/cipher/aes_ctr.c:aes_ctr_step f2c30320f6a4 0ab20680fb16
+src/crypto/cipher/aes_ctr.c:idemip_aes_ctr_crypt aba82557b610 e479a44c04c8
 src/crypto/hash/sha3.c:idemip_sha3_begin 21f6268ff27d 9e42411d4545
 src/crypto/hash/sha3.c:idemip_sha3_close 7c2af13df2e5 3f11a430f864
 src/crypto/hash/sha3.c:idemip_sha3_digest 8329b6814dfc ae686342a9cf
@@ -465,6 +490,13 @@ src/crypto/hash/sha512.h:IDEMIP_SHA512_224_LEN 47293918d963 -
 src/crypto/hash/sha512.h:IDEMIP_SHA512_256_LEN 872301b0e273 -
 src/crypto/hash/sha512.h:IDEMIP_SHA512_BLOCK 0f58f192071d b61545f7cf96
 src/crypto/hash/sha512.h:IDEMIP_SHA512_LEN fb9ea4cfbe1d -
+src/crypto/mac/ghash.c:ghash_multiply 3480c02c0d7b a21190c374be
+src/crypto/mac/ghash.c:ghash_product cb3ad95b29cb a21190c374be
+src/crypto/mac/ghash.c:ghash_reverse ed9258c01f10 a21190c374be
+src/crypto/mac/ghash.c:ghash_spread e03339c9a18f a21190c374be
+src/crypto/mac/ghash.c:idemip_ghash_begin b00fe9a197eb a21190c374be
+src/crypto/mac/ghash.c:idemip_ghash_take 5581290ebfd5 a21190c374be
+src/crypto/mac/ghash.c:idemip_ghash_value c1fe62739c41 a21190c374be
 src/dhcp/dhcp4.c:dhcp4_ack 8b7e2e32bc40 d558a8963dd3
 src/dhcp/dhcp4.c:dhcp4_add 23b77005ad0e 7903a91a2407
 src/dhcp/dhcp4.c:dhcp4_adopt add1f596f805 a9ed1268b1b7
@@ -1759,7 +1791,12 @@ test_acd.test_the_timing_constants_are_the_ones_rfc_5227_prints
 test_acd.test_this_hosts_own_probe_echoed_back_is_not_a_conflict
 test_acd.test_two_borrows_share_no_byte
 test_acd.test_two_machines_probe_and_conflict_independently
+test_aes.test_a_key_of_another_length_is_refused
+test_aes.test_a_short_key_stays_in_its_short_working_set
 test_aes_cmac.test_other_keys_and_lengths_match_openssl
+test_aes_ctr.test_the_block_the_refusal_and_the_wipe
+test_aes_engine.test_the_cipher_is_that_of_the_engine
+test_aes_engine.test_the_cmac_takes_its_blocks_from_the_engine
 test_arp.test_a_build_is_a_function_of_its_arguments
 test_arp.test_a_build_writes_exactly_the_payload
 test_arp.test_a_padded_frame_still_parses
@@ -1897,6 +1934,7 @@ test_clock.test_the_state_and_the_pad_share_no_bit
 test_clock.test_the_widest_lifetime_still_lands_ahead_of_a_stamp
 test_clock.test_two_costs_inside_the_pad_release_at_the_same_reading
 test_constant_time.test_the_time_of_a_compare_shows_no_secret
+test_constant_time.test_the_time_of_aes_gcm_shows_no_secret
 test_constant_time.test_the_time_of_hmac_md5_shows_no_secret
 test_constant_time.test_the_time_of_hmac_sha1_shows_no_secret
 test_constant_time.test_the_time_of_hmac_sha2_shows_no_secret
