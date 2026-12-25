@@ -2016,9 +2016,9 @@ void test_the_prefix_list_tells_of_a_change(void)
         uint32_t valid_s;
         uint32_t preferred_s;
         embed_bool changed;
-    } rows[] = {{0u, 0u, EMBED_FALSE},      {100u, 50u, EMBED_TRUE}, {100u, 60u, EMBED_FALSE}, {100u, 0u, EMBED_TRUE},
-                {100u, 0u, EMBED_FALSE},    {100u, 9u, EMBED_FALSE}, {0u, 0u, EMBED_TRUE},     {100u, 0u, EMBED_TRUE},
-                {100u, 100u, EMBED_FALSE}};
+    } rows[] = {{0u, 0u, EMBED_FALSE},  {100u, 50u, EMBED_TRUE}, {100u, 60u, EMBED_FALSE},
+                {100u, 0u, EMBED_TRUE}, {100u, 0u, EMBED_FALSE}, {100u, 9u, EMBED_FALSE},
+                {0u, 0u, EMBED_TRUE},   {100u, 0u, EMBED_TRUE},  {100u, 100u, EMBED_FALSE}};
     Nd6.clear(work_a);
     at(work_a, 0u);
     Nd6Io *const io = IDEMIP_ND6_IO(work_a);

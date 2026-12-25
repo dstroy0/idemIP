@@ -139,9 +139,9 @@ static uint32_t until(uint32_t now_ms)
 
 void test_an_entry_needs_a_borrow_with_a_bind(void)
 {
-    void (*const entries[])(uint8_t *) = {IrdpHost.renumber, IrdpHost.wait, IrdpHost.start,     IrdpHost.stop,
-                                          IrdpHost.configure, IrdpHost.forget,
-                                          IrdpHost.receive, IrdpHost.tick, IrdpHost.build,     IrdpHost.change};
+    void (*const entries[])(uint8_t *) = {IrdpHost.renumber,  IrdpHost.wait,   IrdpHost.start,   IrdpHost.stop,
+                                          IrdpHost.configure, IrdpHost.forget, IrdpHost.receive, IrdpHost.tick,
+                                          IrdpHost.build,     IrdpHost.change};
     IrdpHost.bind(NULL);
     IO->bind_args.cfg = NULL;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, call(IrdpHost.bind));

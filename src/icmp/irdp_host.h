@@ -161,8 +161,8 @@ typedef struct
  * @var IrdpHostNs::start     perform router discovery: PerformRouterDiscovery is TRUE from here. Call it again after
  * each event of sec 5.3, as an interface that comes back
  * @var IrdpHostNs::stop      PerformRouterDiscovery is FALSE from here. The routers of the list stay for their Lifetime
- * @var IrdpHostNs::renumber  the addresses of the configuration are others now: take out each router of an advertisement
- *                            that is not a neighbor of one. An interface that is down has none
+ * @var IrdpHostNs::renumber  the addresses of the configuration are others now: take out each router of an
+ * advertisement that is not a neighbor of one. An interface that is down has none
  * @var IrdpHostNs::configure put a router in the list with no timer. BUSY when each place has a configured one, and ERR
  *                            for an address that is not one of a node
  * @var IrdpHostNs::forget    take a configured router out. ERR when the list has it not

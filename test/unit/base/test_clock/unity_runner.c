@@ -127,7 +127,7 @@ int main(void)
   run_test(test_the_state_and_the_pad_share_no_bit, "test_the_state_and_the_pad_share_no_bit", 439);
   run_test(test_the_sooner_of_two_waits, "test_the_sooner_of_two_waits", 449);
   run_test(test_a_span_gives_its_whole_seconds, "test_a_span_gives_its_whole_seconds", 461);
-  run_test(test_the_nearer_of_two_waits, "test_the_nearer_of_two_waits", 476);
+  run_test(test_the_nearer_of_two_waits, "test_the_nearer_of_two_waits", 477);
 
   return UNITY_END();
 }
