@@ -1,0 +1,601 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+
+/**
+ * @file forward.c
+ * @brief The way of a datagram through a router: the route, the decision, the options, and the send path.
+ *
+ * The frame that came stays as it was, because an ICMP message quotes the datagram of the source. So this unit has a
+ * copy of the header, and the send path takes that copy with the payload of the frame.
+ */
+
+#include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
+
+#include "src/core/forward.h"
+
+#if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
+
+#include "src/core/output.h"
+#include "src/core/stats.h"
+#include "src/ethernet/ethernet.h"
+#include "src/icmp/icmp_defines.h"
+#include "src/icmp/icmpv6.h"
+#include "src/ip/ip4_forward.h"
+#include "src/ip/ip4_path.h"
+#include "src/ip/ip6_addr.h"
+#include "src/ip/ip6_forward.h"
+#include "src/ip/ip6_path.h"
+#include "src/ip/ipv4.h"
+#include "src/ip/ipv6.h"
+#include "src/nd/nd6.h"
+#include "src/netif/netif.h"
+
+EMBED_BEGIN_DECLS
+
+// The mark that clear leaves in the context.
+#define FORWARD_READY 0x46574431u
+// RFC 791 sec 3.1: the header with each option, and the octets behind it that an ICMP message has its type in.
+#define FORWARD_HDR_BYTES (IDEMIP_IP4_HDR_MAX + IDEMIP_ICMP_ERR_QUOTE_DATA)
+// RFC 791 sec 3.1 has the high order bit set in a timestamp that is not the time since midnight UT.
+#define FORWARD_OTHER_CLOCK 0x80000000u
+// The version is in the four high bits of the first octet, RFC 791 sec 3.1 and RFC 8200 sec 3.
+#define FORWARD_VERSION_SHIFT 4u
+
+typedef struct
+{
+    ForwardBindArgs units;
+    uint32_t ready;
+    embed_bool bound;
+    uint8_t hop[IDEMIP_IP6_ADDR_LEN];    // the next hop of the datagram in hand, in the order of the wire
+    uint8_t target[IDEMIP_IP6_ADDR_LEN]; // the target of its Redirect
+    uint8_t hdr[FORWARD_HDR_BYTES];      // its header as the next link gets it
+} ForwardCtx;
+
+// The interfaces that if_bind took. The path of IPv6 reads the caches as one array.
+typedef struct
+{
+#if IDEMIP_ENABLE_IPV6
+    uint8_t *nd6[IDEMIP_NETIF_COUNT];
+#endif
+    embed_bool bound[IDEMIP_NETIF_COUNT];
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_REVERSE_PATH
+    embed_bool check_source[IDEMIP_NETIF_COUNT];
+    IdemIpIp4ReversePath source_method[IDEMIP_NETIF_COUNT];
+#endif
+} ForwardIfs;
+
+IDEMIP_ASSERT_REGION(IDEMIP_FORWARD_OFF_CTX, sizeof(ForwardCtx), IDEMIP_FORWARD_OFF_IFS, "forward's context");
+IDEMIP_ASSERT_REGION(IDEMIP_FORWARD_OFF_IFS, sizeof(ForwardIfs), IDEMIP_FORWARD_OFF_END, "forward's interfaces");
+EMBED_STATIC_ASSERT(IDEMIP_FORWARD_OFF_END <= IDEMIP_FORWARD_BORROW,
+                    "IDEMIP_FORWARD_BORROW is short of the map - raise IDEMIP_FORWARD_CTX_BYTES");
+
+#define FORWARD_IO(w) IDEMIP_FORWARD_IO(w)
+#define FORWARD_CTX(w) ((ForwardCtx *)(void *)((w) + IDEMIP_FORWARD_OFF_CTX))
+#define FORWARD_IFS(w) ((ForwardIfs *)(void *)((w) + IDEMIP_FORWARD_OFF_IFS))
+
+static void forward_count(uint8_t *work, IdemIpStatsCounter id)
+{
+    uint8_t *const stats = FORWARD_CTX(work)->units.stats;
+    if (stats != NULL)
+    {
+        IDEMIP_STATS_IO(stats)->ctr_args = (StatsCtrArgs){.id = id, .value = 1u};
+        Stats.bump(stats);
+    }
+}
+
+// The message that the source gets.
+static void forward_owe(ForwardIo *io, uint8_t type, uint8_t code, uint32_t word)
+{
+    io->owed = EMBED_TRUE;
+    io->owed_type = type;
+    io->owed_code = code;
+    io->owed_word = word;
+}
+
+// The copy of the header and the payload of the frame, to the send path. It counts the datagram.
+static IdemIpStatus forward_send(uint8_t *work, const OutputForwardArgs *args)
+{
+    uint8_t *const output = FORWARD_CTX(work)->units.output;
+    IDEMIP_OUTPUT_IO(output)->now_ms = FORWARD_IO(work)->input_args.now_ms;
+    IDEMIP_OUTPUT_IO(output)->forward_args = *args;
+    Output.forward(output);
+    return IDEMIP_OUTPUT_IO(output)->status;
+}
+
+static embed_bool forward_link_multicast(const uint8_t *link_dst)
+{
+    return (embed_bool)((link_dst[0] & 1u) != 0u && !idemip_eth_is_broadcast(link_dst));
+}
+
+// ===========================================================================
+// IPv4
+// ===========================================================================
+
+#if IDEMIP_ENABLE_IPV4
+
+// RFC 4293 sec 5: the counter of each discard that has no route in its cause. The datagrams of the reasons that are not
+// here went on to the search of a route, and ipSystemStatsInForwDatagrams counts them.
+static const IdemIpStatsCounter g_forward_drop4[] = {
+    [IDEMIP_IP4_FORWARD_R_HEADER] = IDEMIP_STAT_IP4_IN_HDR_ERRORS,
+    [IDEMIP_IP4_FORWARD_R_LINK_BCAST] = IDEMIP_STAT_IP4_IN_DISCARDS,
+    [IDEMIP_IP4_FORWARD_R_SRC] = IDEMIP_STAT_IP4_IN_HDR_ERRORS,
+    [IDEMIP_IP4_FORWARD_R_DST] = IDEMIP_STAT_IP4_IN_ADDR_ERRORS,
+    [IDEMIP_IP4_FORWARD_R_LIMITED] = IDEMIP_STAT_IP4_IN_ADDR_ERRORS,
+    [IDEMIP_IP4_FORWARD_R_DIRECTED] = IDEMIP_STAT_IP4_IN_DISCARDS,
+    [IDEMIP_IP4_FORWARD_R_STRICT] = IDEMIP_STAT_IP4_IN_HDR_ERRORS,
+    [IDEMIP_IP4_FORWARD_R_TTL] = IDEMIP_STAT_IP4_IN_HDR_ERRORS,
+    [IDEMIP_IP4_FORWARD_R_LINK_LOCAL] = IDEMIP_STAT_IP4_IN_ADDR_ERRORS,
+    [IDEMIP_IP4_FORWARD_R_SRC_BCAST] = IDEMIP_STAT_IP4_IN_HDR_ERRORS,
+    [IDEMIP_IP4_FORWARD_R_SRC_PATH] = IDEMIP_STAT_IP4_IN_DISCARDS,
+};
+
+// One datagram on its way through the steps of RFC 1812 sec 5.2.1.2.
+typedef struct
+{
+    Ip4Path path;
+    size_t hdr_len;
+    size_t total;
+    uint32_t dst;        // the destination, or the next host of a source route
+    uint32_t option_ptr; // the pointer of a Parameter Problem, in its word
+    embed_bool step;     // the source route has a next host
+    embed_bool problem;  // an option is in error
+    embed_bool dropped;  // a rule for an option drops the datagram
+} ForwardWay4;
+
+// The address and the mask of an interface.
+static const NetifIo *forward_netif(uint8_t *work, uint8_t index)
+{
+    uint8_t *const netif = FORWARD_CTX(work)->units.netif;
+    IDEMIP_NETIF_IO(netif)->if_args.index = index;
+    Netif.get(netif);
+    return IDEMIP_NETIF_IO(netif);
+}
+
+static Ip4PathArgs forward_ask4(uint8_t *work, uint32_t dst)
+{
+    const ForwardCtx *const ctx = FORWARD_CTX(work);
+    const ForwardInputArgs *const args = &FORWARD_IO(work)->input_args;
+    return (Ip4PathArgs){.netif = ctx->units.netif,
+                         .ip4_addr = ctx->units.ip4_addr,
+                         .ip4_route = ctx->units.ip4_route,
+                         .now_ms = args->now_ms,
+                         .dst = dst,
+                         .src = idemip_ip4_src(args->datagram),
+                         .tos = idemip_ip4_tos(args->datagram),
+                         .on = args->netif};
+}
+
+// RFC 1812 sec 5.2.4: the route of the next address of the datagram. sec 5.2.4.1 has the next host of a source route as
+// that address, and a step to this router itself is one that the copy takes at once. An interface that does not forward
+// is no way out, and neither is one below the 68 octets of RFC 791.
+static void forward_route4(uint8_t *work, ForwardWay4 *way)
+{
+    way->dst = idemip_ip4_dst(FORWARD_IO(work)->input_args.datagram);
+#if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    if (FORWARD_IO(work)->input_args.source_routed)
+    {
+        const Ip4RouteStep step = ip4_forward_options.here(FORWARD_CTX(work)->hdr, FORWARD_CTX(work)->units.netif);
+        way->dst = step.address;
+        way->step = step.found;
+    }
+#endif
+    const Ip4PathArgs ask = forward_ask4(work, way->dst);
+    const IdemIpPathError error = ip4_path.forward(&ask, &way->path);
+    if (error == IDEMIP_PATH_ERR_NONE &&
+        (!FORWARD_IFS(work)->bound[way->path.netif] || way->path.mtu < IDEMIP_IP4_MIN_FORWARD_MTU))
+    {
+        way->path = (Ip4Path){.netif = (uint8_t)IDEMIP_PATH_NETIF_ANY};
+    }
+}
+
+// RFC 1812 sec 5.3.8, for an interface that has the check on.
+static embed_bool forward_source_failed(uint8_t *work)
+{
+#if IDEMIP_ENABLE_IP4_REVERSE_PATH
+    const ForwardIfs *const ifs = FORWARD_IFS(work);
+    const uint8_t netif = FORWARD_IO(work)->input_args.netif;
+    if (ifs->check_source[netif])
+    {
+        const Ip4PathArgs ask = forward_ask4(work, 0u);
+        return (embed_bool)!ip4_path.source_ok(&ask, ifs->source_method[netif]);
+    }
+#else
+    (void)work;
+#endif
+    return EMBED_FALSE;
+}
+
+// RFC 1812 sec 5.2.1.2 step (8), over the copy: "The forwarder performs any IP option processing that could not be
+// completed in step 3."
+static void forward_options4(uint8_t *work, ForwardWay4 *way)
+{
+#if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    ForwardCtx *const ctx = FORWARD_CTX(work);
+    if (way->path.netif == IDEMIP_PATH_NETIF_ANY)
+    {
+        return;
+    }
+    const ForwardInputArgs *const args = &FORWARD_IO(work)->input_args;
+    const Ip4OptionUpdateArgs update = {.hdr = ctx->hdr,
+                                        .netif = ctx->units.netif,
+                                        .out_addr = forward_netif(work, way->path.netif)->addr,
+                                        .timestamp = args->now_ms | FORWARD_OTHER_CLOCK,
+                                        .here = args->source_routed,
+                                        .source_route = ctx->units.source_route,
+                                        .record_route = ctx->units.record_route,
+                                        .timestamps = ctx->units.timestamps};
+    const Ip4OptionUpdate done = ip4_forward_options.update(&update);
+    way->problem = (embed_bool)(done.result == IDEMIP_IP4_OPTIONS_PROBLEM);
+    way->dropped = (embed_bool)(done.result == IDEMIP_IP4_OPTIONS_DROP);
+    way->option_ptr = (uint32_t)done.pointer << IDEMIP_ICMP_POINTER_SHIFT;
+#else
+    (void)work;
+    (void)way;
+#endif
+}
+
+static const Ip4ForwardIo *forward_decide4(uint8_t *work, const ForwardWay4 *way)
+{
+    const ForwardInputArgs *const args = &FORWARD_IO(work)->input_args;
+    uint8_t *const unit = FORWARD_CTX(work)->units.ip4_forward;
+    const embed_bool routed = (embed_bool)(way->path.netif != IDEMIP_PATH_NETIF_ANY);
+    Ip4ForwardArgs ask = {.hdr = FORWARD_CTX(work)->hdr,
+                          .len = way->total,
+                          .next_hop = way->path.next_hop,
+                          .out_mtu = way->path.mtu,
+                          .in_netif = args->netif,
+                          .out_netif = way->path.netif,
+                          .routed = routed,
+                          .direct = way->path.direct,
+                          .tos_blocked = way->path.tos_blocked,
+                          .source_routed = args->source_routed,
+                          .source_failed = forward_source_failed(work),
+                          .ll_broadcast = idemip_eth_is_broadcast(args->link_dst),
+                          .ll_multicast = forward_link_multicast(args->link_dst)};
+    const NetifIo *nf = forward_netif(work, args->netif);
+    ask.in_addr = nf->addr;
+    ask.in_mask = nf->mask;
+    if (routed)
+    {
+        nf = forward_netif(work, way->path.netif);
+        ask.out_addr = nf->addr;
+        ask.out_mask = nf->mask;
+    }
+    IDEMIP_IP4_FORWARD_IO(unit)->fwd_args = ask;
+    Ip4Forward.decide(unit);
+    return IDEMIP_IP4_FORWARD_IO(unit);
+}
+
+// A datagram that no step sends on. RFC 4293 sec 5 has InForwDatagrams for one that "this entity attempted to find a
+// route" for, and InNoRoutes for one with no route.
+static void forward_discard4(uint8_t *work, const Ip4ForwardIo *decision)
+{
+    ForwardIo *const io = FORWARD_IO(work);
+    const embed_bool no_route = (embed_bool)(decision->reason == IDEMIP_IP4_FORWARD_R_NO_ROUTE ||
+                                             decision->reason == IDEMIP_IP4_FORWARD_R_NO_ROUTE_TOS ||
+                                             decision->reason == IDEMIP_IP4_FORWARD_R_ROUTE_FAILED);
+    if (no_route)
+    {
+        forward_count(work, IDEMIP_STAT_IP4_IN_FORW_DATAGRAMS);
+    }
+    forward_count(work, no_route ? IDEMIP_STAT_IP4_IN_NO_ROUTES : g_forward_drop4[decision->reason]);
+    if (decision->icmp)
+    {
+        // Explicit cast widens the pointer, which has the first octet of the word
+        const uint32_t word = (decision->icmp_type == (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM)
+                                  ? (uint32_t)decision->icmp_ptr << IDEMIP_ICMP_POINTER_SHIFT
+                                  : 0u;
+        forward_owe(io, decision->icmp_type, decision->icmp_code, word);
+    }
+}
+
+static void forward_ip4(uint8_t *work)
+{
+    ForwardIo *const io = FORWARD_IO(work);
+    ForwardCtx *const ctx = FORWARD_CTX(work);
+    const ForwardInputArgs *const args = &io->input_args;
+    if (ctx->units.ip4_forward == NULL || !FORWARD_IFS(work)->bound[args->netif])
+    {
+        forward_count(work, IDEMIP_STAT_IP4_IN_ADDR_ERRORS);
+        return;
+    }
+    ForwardWay4 way = {.hdr_len = idemip_ip4_hdr_len(args->datagram), .total = idemip_ip4_total_len(args->datagram)};
+    const size_t head = way.hdr_len + IDEMIP_ICMP_ERR_QUOTE_DATA;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ctx->hdr, .src = args->datagram,
+               .bytes = (way.total < head) ? way.total : head);
+    forward_route4(work, &way);
+    if (args->source_routed && !way.step)
+    {
+        forward_count(work, IDEMIP_STAT_IP4_IN_DISCARDS);
+        return;
+    }
+    forward_options4(work, &way);
+    const Ip4ForwardIo *const decision = forward_decide4(work, &way);
+    const embed_bool too_big = (embed_bool)(decision->reason == IDEMIP_IP4_FORWARD_R_DF);
+    if (decision->action != IDEMIP_IP4_FORWARD_SEND && !too_big)
+    {
+        forward_discard4(work, decision);
+        return;
+    }
+    if (way.dropped)
+    {
+        forward_count(work, IDEMIP_STAT_IP4_IN_DISCARDS);
+        return;
+    }
+    if (way.problem)
+    {
+        forward_count(work, IDEMIP_STAT_IP4_IN_HDR_ERRORS);
+        forward_owe(io, (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM, (uint8_t)IDEMIP_ICMP_PP_POINTER, way.option_ptr);
+        return;
+    }
+    forward_count(work, IDEMIP_STAT_IP4_IN_FORW_DATAGRAMS);
+    idemip_ip4_set_ttl(ctx->hdr, decision->ttl);
+    idemip_ip4_recksum(ctx->hdr);
+    idemip_wr32(ctx->hop, way.path.next_hop);
+    // The send path counts a datagram that is too long, and refuses it.
+    const OutputForwardArgs send = {.hdr = ctx->hdr,
+                                    .payload = args->datagram + way.hdr_len,
+                                    .next_hop = ctx->hop,
+                                    .probe = way.path.probe,
+                                    // Explicit casts narrow the lengths, which 16 bits of the header hold
+                                    .hdr_len = (uint16_t)way.hdr_len,
+                                    .payload_len = (uint16_t)(way.total - way.hdr_len),
+                                    .mtu = way.path.mtu,
+                                    .netif = way.path.netif,
+                                    .from = args->netif,
+                                    .probe_netif = way.path.probe_netif,
+                                    .cast = way.path.cast};
+    io->status = forward_send(work, &send);
+    if (too_big && decision->icmp)
+    {
+        forward_owe(io, decision->icmp_type, decision->icmp_code, decision->mtu);
+    }
+    else if (io->status == IDEMIP_OK && decision->redirect)
+    {
+        forward_owe(io, (uint8_t)IDEMIP_ICMP_REDIRECT, (uint8_t)IDEMIP_ICMP_RD_HOST, decision->redirect_gw);
+    }
+}
+
+#endif // IDEMIP_ENABLE_IPV4
+
+// ===========================================================================
+// IPv6
+// ===========================================================================
+
+#if IDEMIP_ENABLE_IPV6
+
+// RFC 4293 sec 5, as the table of IPv4.
+static const IdemIpStatsCounter g_forward_drop6[] = {
+    [IDEMIP_IP6_FORWARD_R_HEADER] = IDEMIP_STAT_IP6_IN_HDR_ERRORS,
+    [IDEMIP_IP6_FORWARD_R_SRC_UNSPEC] = IDEMIP_STAT_IP6_IN_HDR_ERRORS,
+    [IDEMIP_IP6_FORWARD_R_SRC_MCAST] = IDEMIP_STAT_IP6_IN_HDR_ERRORS,
+    [IDEMIP_IP6_FORWARD_R_SRC_LOOP] = IDEMIP_STAT_IP6_IN_HDR_ERRORS,
+    [IDEMIP_IP6_FORWARD_R_DST_UNSPEC] = IDEMIP_STAT_IP6_IN_ADDR_ERRORS,
+    [IDEMIP_IP6_FORWARD_R_DST_LOOP] = IDEMIP_STAT_IP6_IN_ADDR_ERRORS,
+    [IDEMIP_IP6_FORWARD_R_LINK_LOCAL] = IDEMIP_STAT_IP6_IN_ADDR_ERRORS,
+    [IDEMIP_IP6_FORWARD_R_SCOPE] = IDEMIP_STAT_IP6_IN_ADDR_ERRORS,
+    [IDEMIP_IP6_FORWARD_R_NO_ROUTE] = IDEMIP_STAT_IP6_IN_NO_ROUTES,
+    [IDEMIP_IP6_FORWARD_R_HOP_LIMIT] = IDEMIP_STAT_IP6_IN_HDR_ERRORS,
+};
+
+// The entry of an address in the cache of an interface.
+static const Nd6Io *forward_neighbor(uint8_t *work, uint8_t netif, const uint8_t *addr)
+{
+    uint8_t *const cache = FORWARD_IFS(work)->nd6[netif];
+    Nd6Io *const nd = IDEMIP_ND6_IO(cache);
+    nd->tick_args.now_ms = FORWARD_IO(work)->input_args.now_ms;
+    nd->neighbor_args = (Nd6NeighborArgs){.addr = addr, .state = IDEMIP_ND6_INCOMPLETE};
+    Nd6.neighbor_find(cache);
+    return nd;
+}
+
+// RFC 4861 sec 8.2: "the Source Address field of the packet identifies a neighbor". sec 2.1 has an address as on-link
+// where a prefix of the link covers it, and a message of the neighbor makes an entry in the cache too.
+static embed_bool forward_is_neighbor(uint8_t *work, uint8_t netif, const uint8_t *addr)
+{
+    if (idemip_ip6_addr_type(addr) == IDEMIP_IP6_TYPE_LINK_LOCAL)
+    {
+        return EMBED_TRUE;
+    }
+    uint8_t *const cache = FORWARD_IFS(work)->nd6[netif];
+    Nd6Io *const nd = IDEMIP_ND6_IO(cache);
+    nd->tick_args.now_ms = FORWARD_IO(work)->input_args.now_ms;
+    nd->prefix_args = (Nd6PrefixArgs){.prefix = addr};
+    Nd6.prefix_on_link(cache);
+    return (embed_bool)(nd->on_link || forward_neighbor(work, netif, addr)->status == IDEMIP_OK);
+}
+
+// RFC 4861 sec 8.2 has the hardware address of the target in the message "if known".
+static void forward_redirect6(uint8_t *work, const uint8_t *target)
+{
+    ForwardIo *const io = FORWARD_IO(work);
+    uint8_t *const kept = FORWARD_CTX(work)->target;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = kept, .src = target, .bytes = IDEMIP_IP6_ADDR_LEN);
+    forward_owe(io, (uint8_t)IDEMIP_ICMP6_REDIRECT, 0u, 0u);
+    io->owed_target = kept;
+    // The cache reports no address for a neighbor that did not answer yet, and for one that it does not have.
+    io->owed_target_ll = forward_neighbor(work, io->input_args.netif, kept)->lladdr;
+}
+
+static void forward_ip6(uint8_t *work)
+{
+    ForwardIo *const io = FORWARD_IO(work);
+    ForwardCtx *const ctx = FORWARD_CTX(work);
+    const ForwardIfs *const ifs = FORWARD_IFS(work);
+    const ForwardInputArgs *const args = &io->input_args;
+    uint8_t *const unit = ctx->units.ip6_forward;
+    if (unit == NULL || ifs->nd6[args->netif] == NULL)
+    {
+        forward_count(work, IDEMIP_STAT_IP6_IN_ADDR_ERRORS);
+        return;
+    }
+    const uint8_t *const dst = idemip_ip6_dst(args->datagram);
+    const embed_bool link_local = (embed_bool)(idemip_ip6_addr_type(dst) == IDEMIP_IP6_TYPE_LINK_LOCAL);
+    // RFC 4007 sec 6 has a link-local address on the link of the packet. An interface with no cache is no way out.
+    const Ip6PathArgs ask = {.netif = ctx->units.netif,
+                             .nd6 = ifs->nd6,
+                             .dst = dst,
+                             .src = idemip_ip6_src(args->datagram),
+                             .now_ms = args->now_ms,
+                             .on = link_local ? args->netif : (uint8_t)IDEMIP_PATH_NETIF_ANY,
+                             .forwarding = EMBED_TRUE};
+    Ip6Path path;
+    const embed_bool routed = (embed_bool)(ip6_path.choose(&ask, &path) == IDEMIP_PATH_ERR_NONE);
+    const uint16_t payload_len = idemip_ip6_payload_len(args->datagram);
+    Ip6ForwardIo *const decision = IDEMIP_IP6_FORWARD_IO(unit);
+    decision->fwd_args = (Ip6ForwardArgs){.hdr = args->datagram,
+                                          .len = (size_t)IDEMIP_IPV6_HDR_LEN + payload_len,
+                                          .next_hop = path.next_hop,
+                                          .out_mtu = path.mtu,
+                                          .in_netif = args->netif,
+                                          .out_netif = path.netif,
+                                          .routed = routed,
+                                          .ll_multicast = forward_link_multicast(args->link_dst),
+                                          .ll_broadcast = idemip_eth_is_broadcast(args->link_dst),
+                                          .src_neighbor = forward_is_neighbor(work, args->netif, ask.src)};
+    Ip6Forward.decide(unit);
+    const embed_bool too_big = (embed_bool)(decision->reason == IDEMIP_IP6_FORWARD_R_TOO_BIG);
+    if (decision->icmp)
+    {
+        forward_owe(io, decision->icmp_type, decision->icmp_code, too_big ? decision->mtu : 0u);
+    }
+    if (decision->reason == IDEMIP_IP6_FORWARD_R_NO_ROUTE || too_big || decision->action == IDEMIP_IP6_FORWARD_SEND)
+    {
+        forward_count(work, IDEMIP_STAT_IP6_IN_FORW_DATAGRAMS);
+    }
+    if (decision->action != IDEMIP_IP6_FORWARD_SEND && !too_big)
+    {
+        forward_count(work, g_forward_drop6[decision->reason]);
+        return;
+    }
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ctx->hdr, .src = args->datagram, .bytes = IDEMIP_IPV6_HDR_LEN);
+    idemip_ip6_set_hop_limit(ctx->hdr, decision->hop_limit);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ctx->hop, .src = path.next_hop, .bytes = IDEMIP_IP6_ADDR_LEN);
+    // The send path counts a packet that is too long, and refuses it.
+    const OutputForwardArgs send = {.hdr = ctx->hdr,
+                                    .payload = args->datagram + IDEMIP_IPV6_HDR_LEN,
+                                    .next_hop = ctx->hop,
+                                    .hdr_len = IDEMIP_IPV6_HDR_LEN,
+                                    .payload_len = payload_len,
+                                    .mtu = path.mtu,
+                                    .netif = path.netif,
+                                    .from = args->netif,
+                                    .cast = IDEMIP_PATH_UNICAST};
+    io->status = forward_send(work, &send);
+    if (io->status == IDEMIP_OK && decision->redirect)
+    {
+        forward_redirect6(work, decision->redirect_target);
+    }
+}
+
+#endif // IDEMIP_ENABLE_IPV6
+
+// ===========================================================================
+// The entries
+// ===========================================================================
+
+void idemip_forward_clear(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_FORWARD_OFF_CTX, .val = 0,
+               .bytes = (size_t)IDEMIP_FORWARD_OFF_END - (size_t)IDEMIP_FORWARD_OFF_CTX);
+    FORWARD_CTX(work)->ready = FORWARD_READY;
+    FORWARD_IO(work)->status = IDEMIP_OK;
+}
+
+void idemip_forward_bind(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    ForwardIo *const io = FORWARD_IO(work);
+    ForwardCtx *const ctx = FORWARD_CTX(work);
+    const ForwardBindArgs *const units = &io->bind_args;
+    io->status = IDEMIP_ERR;
+    if (ctx->ready != FORWARD_READY || units->netif == NULL || units->output == NULL)
+    {
+        return;
+    }
+#if IDEMIP_ENABLE_IPV4
+    if (units->ip4_forward != NULL && (units->ip4_addr == NULL || units->ip4_route == NULL))
+    {
+        return;
+    }
+#endif
+    ctx->units = *units;
+    ctx->bound = EMBED_TRUE;
+    *FORWARD_IFS(work) = (ForwardIfs){0};
+    io->status = IDEMIP_OK;
+}
+
+void idemip_forward_if_bind(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    ForwardIo *const io = FORWARD_IO(work);
+    const ForwardCtx *const ctx = FORWARD_CTX(work);
+    const ForwardIfArgs *const args = &io->if_args;
+    io->status = IDEMIP_ERR;
+    if (ctx->ready != FORWARD_READY || !ctx->bound || args->index >= IDEMIP_NETIF_COUNT)
+    {
+        return;
+    }
+    ForwardIfs *const ifs = FORWARD_IFS(work);
+    ifs->bound[args->index] = EMBED_TRUE;
+#if IDEMIP_ENABLE_IPV6
+    ifs->nd6[args->index] = args->nd6;
+#endif
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_REVERSE_PATH
+    ifs->check_source[args->index] = args->check_source;
+    ifs->source_method[args->index] = args->source_method;
+#endif
+    io->status = IDEMIP_OK;
+}
+
+void idemip_forward_input(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    ForwardIo *const io = FORWARD_IO(work);
+    const ForwardCtx *const ctx = FORWARD_CTX(work);
+    const ForwardInputArgs *const args = &io->input_args;
+    io->status = IDEMIP_ERR;
+    io->owed = EMBED_FALSE;
+    io->owed_type = 0u;
+    io->owed_code = 0u;
+    io->owed_word = 0u;
+#if IDEMIP_ENABLE_IPV6
+    io->owed_target = NULL;
+    io->owed_target_ll = NULL;
+#endif
+    if (ctx->ready != FORWARD_READY || !ctx->bound || args->datagram == NULL || args->link_dst == NULL ||
+        args->netif >= IDEMIP_NETIF_COUNT)
+    {
+        return;
+    }
+    const uint8_t version = (uint8_t)(args->datagram[0] >> FORWARD_VERSION_SHIFT);
+#if IDEMIP_ENABLE_IPV4
+    if (version == IDEMIP_IP4_VERSION)
+    {
+        forward_ip4(work);
+    }
+#endif
+#if IDEMIP_ENABLE_IPV6
+    if (version == IDEMIP_IP6_VERSION)
+    {
+        forward_ip6(work);
+    }
+#endif
+}
+
+EMBED_END_DECLS
+
+#endif // (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD

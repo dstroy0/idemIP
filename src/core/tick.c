@@ -588,6 +588,39 @@ static embed_bool t_flush_ip4_reass(uint8_t *work)
 #endif // IDEMIP_ENABLE_IPV4
 
 #if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
+
+// The ICMP error about a datagram of another host whose next hop did not answer, to dispatch. A tick with no dispatch
+// has nobody to give it to, so the datagram ends here.
+static embed_bool t_undelivered(uint8_t *work)
+{
+#if IDEMIP_ENABLE_FORWARD && IDEMIP_ENABLE_ICMP_ERRORS
+    const TickCtx *const ctx = T_CTX(work);
+    const OutputIo *const out = IDEMIP_OUTPUT_IO(ctx->output);
+    Output.undelivered(ctx->output);
+    if (out->status != IDEMIP_OK)
+    {
+        return EMBED_FALSE;
+    }
+    if (ctx->dispatch != NULL)
+    {
+        const TickIfRow *const row = T_IF_AT(work, out->netif);
+        IDEMIP_DISPATCH_IO(ctx->dispatch)->input_args = (DispatchInputArgs){.frame = out->frame,
+                                                                            .len = out->frame_len,
+                                                                            .out = row->f.out,
+                                                                            .out_cap = row->f.out_cap,
+                                                                            .now_ms = ctx->now_ms,
+                                                                            .rand = ctx->rand,
+                                                                            .desc = IDEMIP_DISPATCH_DESC_NONE,
+                                                                            .netif = out->netif};
+        Dispatch.undelivered(ctx->dispatch);
+    }
+    return EMBED_TRUE;
+#else
+    (void)work;
+    return EMBED_FALSE;
+#endif
+}
+
 // A datagram that waited for a hardware address, or for room in the ring. The answers of this tick are in the table by
 // now.
 static embed_bool t_flush_output(uint8_t *work)
@@ -599,7 +632,7 @@ static embed_bool t_flush_output(uint8_t *work)
     }
     IDEMIP_OUTPUT_IO(ctx->output)->now_ms = ctx->now_ms;
     Output.tick(ctx->output);
-    return (embed_bool)(IDEMIP_OUTPUT_IO(ctx->output)->status == IDEMIP_OK);
+    return (embed_bool)(IDEMIP_OUTPUT_IO(ctx->output)->status == IDEMIP_OK || t_undelivered(work));
 }
 #endif
 

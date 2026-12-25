@@ -1457,6 +1457,9 @@ void test_a_redirect_that_a_router_does_not_send(void)
     io = load_redirect(BETTER_LL, NULL);
     io->redirect_args.out_cap = 40u + 8u + 39u;
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, redirect(), "no room for the header of the packet");
+    io->redirect_args.out_cap = 40u;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, redirect(), "no room for an option");
+    TEST_ASSERT_EACH_EQUAL_UINT8(0xEEu, out, sizeof out);
     io->redirect_args.out_cap = 40u + 8u + 47u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, redirect());
     TEST_ASSERT_EQUAL_size_t(40u + 8u + 40u, io->out_len);

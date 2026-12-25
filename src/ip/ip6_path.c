@@ -389,7 +389,7 @@ IdemIpPathError idemip_ip6_path_choose(const Ip6PathArgs *args, Ip6Path *path)
         return IDEMIP_PATH_ERR_ARGS;
     }
     *path = (Ip6Path){.netif = PATH6_ANY};
-    if (args->netif == NULL || args->select == NULL || args->nd6 == NULL || args->dst == NULL ||
+    if (args->netif == NULL || (args->select == NULL && !args->forwarding) || args->nd6 == NULL || args->dst == NULL ||
         (args->on != PATH6_ANY && args->on >= IDEMIP_NETIF_COUNT))
     {
         return IDEMIP_PATH_ERR_ARGS;

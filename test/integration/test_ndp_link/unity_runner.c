@@ -108,8 +108,8 @@ int main(void)
   run_test(test_a_prefix_for_delegation_gives_no_address, "test_a_prefix_for_delegation_gives_no_address", 520);
   run_test(test_a_redirect_changes_the_next_hop, "test_a_redirect_changes_the_next_hop", 543);
   run_test(test_an_address_of_the_caller_gets_its_test, "test_an_address_of_the_caller_gets_its_test", 581);
-  run_test(test_an_interface_that_goes_down_begins_again, "test_an_interface_that_goes_down_begins_again", 631);
-  run_test(test_a_router_configures_nothing_from_another_router, "test_a_router_configures_nothing_from_another_router", 660);
+  run_test(test_an_interface_that_goes_down_begins_again, "test_an_interface_that_goes_down_begins_again", 630);
+  run_test(test_a_router_configures_nothing_from_another_router, "test_a_router_configures_nothing_from_another_router", 659);
 
   return UNITY_END();
 }

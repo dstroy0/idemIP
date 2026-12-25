@@ -222,7 +222,7 @@ int main(void)
   run_test(test_an_error_refuses_a_nonzero_unused_field, "test_an_error_refuses_a_nonzero_unused_field", 1350);
   run_test(test_the_redirect_of_a_router, "test_the_redirect_of_a_router", 1394);
   run_test(test_a_redirect_that_a_router_does_not_send, "test_a_redirect_that_a_router_does_not_send", 1448);
-  run_test(test_the_redirects_of_a_router_have_a_rate, "test_the_redirects_of_a_router_have_a_rate", 1502);
+  run_test(test_the_redirects_of_a_router_have_a_rate, "test_the_redirects_of_a_router_have_a_rate", 1505);
 
   return UNITY_END();
 }

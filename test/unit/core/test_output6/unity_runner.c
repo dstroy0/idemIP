@@ -197,7 +197,7 @@ int main(void)
   run_test(test_a_packet_that_goes_at_once_has_no_fragments, "test_a_packet_that_goes_at_once_has_no_fragments", 2068);
   run_test(test_a_packet_to_a_neighbor_needs_no_route, "test_a_packet_to_a_neighbor_needs_no_route", 2086);
   run_test(test_a_packet_of_another_host_goes_out_as_it_is, "test_a_packet_of_another_host_goes_out_as_it_is", 2138);
-  run_test(test_a_packet_of_another_host_with_no_answer_comes_back, "test_a_packet_of_another_host_with_no_answer_comes_back", 2173);
+  run_test(test_a_packet_of_another_host_with_no_answer_comes_back, "test_a_packet_of_another_host_with_no_answer_comes_back", 2176);
 
   return UNITY_END();
 }

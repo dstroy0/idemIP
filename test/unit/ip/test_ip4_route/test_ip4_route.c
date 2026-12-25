@@ -1008,6 +1008,26 @@ void test_an_added_host_route_ends_the_path_of_a_redirect(void)
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(GW_192_168_1_9, io->next_hop, "another host");
 }
 
+// The network of an added route can have the same number as the host of a Redirect. It is a different destination, so
+// the path of the host stays.
+void test_an_added_network_keeps_the_path_of_a_redirect(void)
+{
+    const uint32_t host = IP_10_144_2_5 & 0xFFFFFF00u;
+    Ip4RouteIo *const io = IDEMIP_IP4_ROUTE_IO(work_a);
+    Ip4Route.clear(work_a);
+    (void)add_row(work_a, 0u, 0u, GW_192_168_1_1, IDEMIP_IP4_ROUTE_F_GATEWAY, 1u, 0u, 0u);
+    io->redirect_args = (Ip4RouteRedirectArgs){
+        .dst = host, .gw = GW_192_168_1_9, .src = GW_192_168_1_1, .netif = 1u, .on_link = EMBED_TRUE};
+    Ip4Route.redirect(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    (void)add_row(work_a, host, 0xFFFFFF00u, GW_192_168_1_1 + 1u, IDEMIP_IP4_ROUTE_F_GATEWAY, 1u, 0u, 7u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    look(work_a, host, 0u);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_9, io->next_hop);
+    look(work_a, host + 1u, 0u);
+    TEST_ASSERT_EQUAL_HEX32(GW_192_168_1_1 + 1u, io->next_hop);
+}
+
 // A Redirect names a better gateway for a destination the table already routes, so with nothing
 // routing it the Redirect has no row to build from. BUSY: an added route supplies one.
 void test_a_redirect_for_a_destination_nothing_routes_is_busy(void)
@@ -1374,8 +1394,9 @@ void test_a_redirect_does_not_change_the_reverse_path(void)
     path_add(0xC0000200u, 0xFFFFFF00u, 0u, 0u, 0u, 1u);
     path_add(0u, 0u, 0xCB007101u, 1u, 0u, 1u);
     path_add(0u, 0u, 0xC0000201u, 0u, 0u, 9u);
-    io->redirect_args = (Ip4RouteRedirectArgs){
+    const Ip4RouteRedirectArgs better = {
         .dst = 0x08080808u, .gw = 0xC0000202u, .src = 0xC0000201u, .netif = 0u, .on_link = EMBED_TRUE};
+    io->redirect_args = better;
     Ip4Route.redirect(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL(PATH_ON, path_ok(0x08080808u, 1u, 0u, IDEMIP_IP4_REVERSE_PATH_STRICT));
@@ -1383,6 +1404,18 @@ void test_a_redirect_does_not_change_the_reverse_path(void)
     TEST_ASSERT_EQUAL(PATH_ON, path_ok(0x08080808u, 1u, 0u, IDEMIP_IP4_REVERSE_PATH_FEASIBLE));
     TEST_ASSERT_FALSE_MESSAGE(path_ok(0x08080808u, 1u, 0u, IDEMIP_IP4_REVERSE_PATH_EXPLICIT),
                               "a default route is the only one");
+
+    // Two rows have the length of the host here: the route on interface 1, and the path of the Redirect on interface 0.
+    // RFC 3704 sec 2.3 counts the paths of the forwarding table alone.
+    Ip4Route.clear(work_a);
+    path_add(0xC0000200u, 0xFFFFFF00u, 0u, 0u, 0u, 1u);
+    path_add(0x08080808u, 0xFFFFFFFFu, 0xCB007101u, 1u, 0u, 1u);
+    path_add(0u, 0u, 0xC0000201u, 0u, 0u, 1u);
+    io->redirect_args = better;
+    Ip4Route.redirect(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL(PATH_ON, path_ok(0x08080808u, 1u, 0u, IDEMIP_IP4_REVERSE_PATH_FEASIBLE));
+    TEST_ASSERT_FALSE(path_ok(0x08080808u, 0u, 0u, IDEMIP_IP4_REVERSE_PATH_FEASIBLE));
 }
 
 // RFC 3704 sec 2.4 "checks only for the existence of a route (even a default route, if applicable), not where the route

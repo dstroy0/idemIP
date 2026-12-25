@@ -1192,13 +1192,13 @@ void test_the_drain_takes_a_frame_addressed_to_our_directed_broadcast(void)
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(dispatch_mem)->act & IDEMIP_DISPATCH_ACT_FORWARD) == 0u,
                              "the subnet's directed broadcast was reported for forwarding");
 
-    // The control: the same address one subnet over is not this host's, and is forwarded.
+    // The control: the same address one subnet over is not this host's.
     len = fill_ip4(1u, (LOCAL_IP4 + 0x100u) | ~NETMASK4, 0u);
     engine_queue(1u, len);
     Tick.drain(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TICK_IO(work_a)->status);
-    TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(dispatch_mem)->act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u,
-                             "another subnet's directed broadcast was taken as this host's");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_DISPATCH_IO(dispatch_mem)->drop,
+                                  "another subnet's directed broadcast was taken as this host's");
 
     // The rule that decision rests on, in the unit that owns it.
     Ip4AddrIo *ia = IDEMIP_IP4_ADDR_IO(ip4_addr_mem);

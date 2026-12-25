@@ -2161,6 +2161,9 @@ void test_a_packet_of_another_host_goes_out_as_it_is(void)
     args = passing(g_far, g_router[1], 60u);
     args.mtu = 1279u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, pass_on(&args));
+    args = passing(g_far, g_router[1], 60u);
+    args.cast = IDEMIP_PATH_BROADCAST;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, pass_on(&args), "IPv6 has no broadcast");
     TEST_ASSERT_EQUAL_UINT(1u, g_logged);
 #else
     TEST_IGNORE_MESSAGE("the build forwards nothing");

@@ -47,29 +47,25 @@ GAUGES = """
 IF_SPEED IF_HIGH_SPEED TCP_CURR_ESTAB
 """
 
-# The send path, which dispatch does not own. Dispatch holds the stats borrow and walks one frame
-# IN; what goes out is the caller's, driving IcmpIn.error, Ip4Frag, Ip6Frag, Ip4Forward, Ip6Forward,
-# the ND and MLD senders and the DMA engine, and the caller holds that same borrow and can
-# reach StatsNs::bump for every one of them. RFC 4293 sec 5 counts the start of a forward and a failed
-# route on the way IN (InForwDatagrams, InNoRoutes), and both belong to the forwarder.
+# The part of the send path that the caller runs by itself. It holds the same stats borrow, so StatsNs::bump is in its
+# reach for each of these.
 SEND_PATH = """
-IP4_IN_NO_ROUTES IP4_IN_FORW_DATAGRAMS IP4_OUT_FORW_DATAGRAMS
 IP4_ROUTING_DISCARDS
-
-IP6_IN_NO_ROUTES IP6_IN_FORW_DATAGRAMS IP6_OUT_FORW_DATAGRAMS
 
 UDP_OUT_DATAGRAMS
 
 IF_OUT_DISCARDS
 """
 
-# The out counters that dispatch, tcp_out.c and the send path of output.c DO reach, held here as a positive claim:
+# The counters that dispatch, tcp_out.c, forward.c and the send path of output.c DO reach, held here as a positive claim:
 # they name messages, datagrams and frames this library builds itself. One going quiet is as much a
 # finding as a new dead counter.
 BUILT = """
 TCP_ACTIVE_OPENS TCP_OUT_RSTS TCP_OUT_SEGS TCP_RETRANS_SEGS
 ICMP4_OUT_MSGS
 ICMP6_OUT_MSGS
+IP4_IN_NO_ROUTES IP4_IN_FORW_DATAGRAMS IP4_OUT_FORW_DATAGRAMS
+IP6_IN_NO_ROUTES IP6_IN_FORW_DATAGRAMS IP6_OUT_FORW_DATAGRAMS
 IP4_OUT_REQUESTS IP4_OUT_NO_ROUTES IP4_OUT_DISCARDS IP4_OUT_FRAG_REQDS IP4_OUT_FRAG_OKS
 IP4_OUT_FRAG_FAILS IP4_OUT_FRAG_CREATES IP4_OUT_TRANSMITS IP4_OUT_OCTETS IP4_OUT_MCAST_PKTS
 IP4_OUT_MCAST_OCTETS IP4_OUT_BCAST_PKTS

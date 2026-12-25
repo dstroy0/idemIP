@@ -123,9 +123,10 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DISPATCH_ACT_SEND (1u << 0)    ///< @ref DispatchIo::out_len octets were built at @c out
 #define IDEMIP_DISPATCH_ACT_DELIVER (1u << 1) ///< the payload named below goes to the pcb named below
 #define IDEMIP_DISPATCH_ACT_PINNED (1u << 2)  ///< a unit retained the frame: do NOT return the descriptor
-/// a datagram that came in fragments is whole at @ref DispatchIo::frame, and the rest of the result is about it
+/// a datagram that came in fragments is whole at @ref DispatchIo::frame, and the rest of the result is about it. One
+/// whose source route went from one address of this node to another is there too
 #define IDEMIP_DISPATCH_ACT_REASSEMBLED (1u << 3)
-#define IDEMIP_DISPATCH_ACT_FORWARD (1u << 4) ///< not for this host, and the caller routes it
+#define IDEMIP_DISPATCH_ACT_FORWARD (1u << 4) ///< for another host, and forward.h sent it on
 #define IDEMIP_DISPATCH_ACT_USER (1u << 5)    ///< signal the user, as the protocol unit asked
 #define IDEMIP_DISPATCH_ACT_DROP (1u << 6)    ///< the frame goes no further; @ref DispatchIo::drop says why
 #define IDEMIP_DISPATCH_ACT_TCP (1u << 7)     ///< @ref DispatchIo::tcp_act carries what tcp_in decided
@@ -243,7 +244,9 @@ EMBED_ENUM_BYTE(
     IDEMIP_DISPATCH_DROP_IP6_OPTION_LIMIT,
     /** icmpStatsOutErrors: an ICMP message that came in fragments, with no transmit buffer for a reply. A frame in its
      *  descriptor is BUSY in that place, and comes again. This one cannot, because its row has ended. */
-    IDEMIP_DISPATCH_DROP_NO_BUFFER, );
+    IDEMIP_DISPATCH_DROP_NO_BUFFER,
+    /// The datagram is for another host, and forward.h did not send it on. That unit counted it.
+    IDEMIP_DISPATCH_DROP_FORWARD, );
 
 /** @brief Which table the pcb index a delivery names belongs to. */
 EMBED_ENUM_BYTE(IdemIpDispatchPcb,
@@ -289,6 +292,8 @@ EMBED_ENUM_BYTE(IdemIpDispatchPcb,
  *                                 them. It gets each ICMPv4 Redirect, Datagram Too Big and Echo Reply too, for its
  *                                 routing table, and each Packet Too Big for the Destination Cache. Null leaves all of
  *                                 it to the caller
+ * @var DispatchBindArgs::forward  the forwarding path of a router, with IDEMIP_ENABLE_FORWARD. It gets each datagram
+ * for another host. Null for a host, which drops such a datagram (RFC 1122 sec 3.2.1.3)
  * @var DispatchBindArgs::udp_pcb  the RFC 768 bindings
  * @var DispatchBindArgs::udplite  the RFC 3828 partial-coverage checksum, which reads the Checksum
  *                                 Coverage a protocol 136 datagram carries where RFC 768 carries a
@@ -333,6 +338,9 @@ typedef struct
 #endif
 #if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
     uint8_t *output;
+#if IDEMIP_ENABLE_FORWARD
+    uint8_t *forward;
+#endif
 #endif
 #if IDEMIP_ENABLE_UDP
     uint8_t *udp_pcb;
@@ -363,9 +371,9 @@ typedef struct
  * @var DispatchIfArgs::vid    the VLAN ID this interface is a member of, 1 through 0xFFE
  * @var DispatchIfArgs::tagged the interface is a member of one VLAN, so a frame outside it is
  *                             discarded by policy
- * @var DispatchIfArgs::source_routing a datagram with a source route that goes on, to an address of this host, is the
- *                             caller's to forward. RFC 1122 sec 3.3.5 has it off by default, and so does a zero here.
- *                             RFC 1812 sec 5.3.13.4 has a router raise it.
+ * @var DispatchIfArgs::source_routing the forwarding unit gets a datagram whose source route goes on from an address of
+ *                             this node. RFC 1122 sec 3.3.5 has it off by default, and so does a zero here. RFC 1812
+ *                             sec 5.3.13.4 has a router raise it. A node with no such unit drops the datagram.
  * @var DispatchIfArgs::echo_options the Echo Reply has the Record Route and the Internet Timestamp of its Echo Request
  * (RFC 1122 sec 3.2.2.6), and the message leaves the room that they take. @ref DispatchBindArgs::output puts them
  * there. Where that is null, the caller does with ip4_forward_options.reply. RFC 6274 sec 3.13.2.7 has the Timestamp
@@ -499,9 +507,6 @@ typedef struct
  *                              Reply, a UDP answer, and a TCP reply that no TCB holds. ip4_source_route.write puts it
  *                              in the header. Its count is zero for none. A TCB has its own route, in
  *                              @ref TcpPcbInfo::route
- * @var DispatchIo::source_routed the datagram of an IDEMIP_DISPATCH_ACT_FORWARD came to this host, and its source route
- *                              goes on. The caller gives it to ip4_forward_options.next and update. Where the next
- *                              address is one of this host again, the caller calls input again with the same frame.
  * @var DispatchIo::tcp_act     what tcp_in decided, the IDEMIP_TCP_IN_ACT_* set unchanged
  * @var DispatchIo::text_seq    the Sequence Number of the first octet a delivery covers
  * @var DispatchIo::text_off    octets from the frame to that octet
@@ -558,9 +563,6 @@ typedef struct
     uint16_t err_ptr;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     Ip4SourceRoute return_route;
-#endif
-#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
-    embed_bool source_routed;
 #endif
 
 #if IDEMIP_ENABLE_TCP
@@ -645,6 +647,9 @@ typedef struct
  * @var DispatchNs::if_get      report one interface's row, its last discarded VLAN ID included
  * @var DispatchNs::input       walk one frame the five RFC 1122 sec 3.1 steps, bumping the MIB
  *                              counter that names each outcome
+ * @var DispatchNs::undelivered build the ICMP Destination Unreachable about a datagram of another host whose next hop
+ * did not answer: Host Unreachable of RFC 1812 sec 4.3.3.1, or Address Unreachable of RFC 4861 sec 7.2.2. The operands
+ * are those of input, with the frame of @ref OutputNs::undelivered
  * @var DispatchNs::time_exceeded build the ICMP Time Exceeded of a reassembly timeout, about the first fragment at
  *                              @ref DispatchInputArgs::frame (RFC 1122 sec 3.3.2, RFC 8200 sec 4.5). It reports
  *                              IDEMIP_DISPATCH_ACT_SEND where a message goes. ERR where the frame has no whole
@@ -668,6 +673,9 @@ typedef struct
     void (*const input)(uint8_t *work);
 #if IDEMIP_ENABLE_ICMP_ERRORS && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
     void (*const time_exceeded)(uint8_t *work);
+#if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
+    void (*const undelivered)(uint8_t *work);
+#endif
 #endif
 #if IDEMIP_ENABLE_TCP
     void (*const tcp_deliver)(uint8_t *work);
@@ -686,6 +694,9 @@ void idemip_dispatch_if_get(uint8_t *work);
 void idemip_dispatch_input(uint8_t *work);
 #if IDEMIP_ENABLE_ICMP_ERRORS && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
 void idemip_dispatch_time_exceeded(uint8_t *work);
+#if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
+void idemip_dispatch_undelivered(uint8_t *work);
+#endif
 #endif
 #if IDEMIP_ENABLE_TCP
 void idemip_dispatch_tcp_deliver(uint8_t *work);
@@ -711,6 +722,9 @@ EMBED_TABLE_STORAGE DispatchNs Dispatch EMBED_UNUSED = {
     .input = idemip_dispatch_input,
 #if IDEMIP_ENABLE_ICMP_ERRORS && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
     .time_exceeded = idemip_dispatch_time_exceeded,
+#if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
+    .undelivered = idemip_dispatch_undelivered,
+#endif
 #endif
 #if IDEMIP_ENABLE_TCP
     .tcp_deliver = idemip_dispatch_tcp_deliver,

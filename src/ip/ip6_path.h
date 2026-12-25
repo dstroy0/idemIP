@@ -26,7 +26,9 @@ EMBED_BEGIN_DECLS
  * @brief What a choice takes.
  *
  * @var Ip6PathArgs::netif     the interface table
- * @var Ip6PathArgs::select    the RFC 6724 unit. Its candidates are this unit's to write, and its policies are not
+ * @var Ip6PathArgs::select    the RFC 6724 unit. Its candidates are this unit's to write, and its policies are not.
+ * With
+ *                             @c forwarding the packet has its source, so none is needed
  * @var Ip6PathArgs::loopif    the loopback interface, or null, and a packet to this host then has no path
  * @var Ip6PathArgs::nd6       the Neighbor Discovery state of each interface, IDEMIP_NETIF_COUNT of them, null for none
  * @var Ip6PathArgs::dst       the destination

@@ -578,13 +578,10 @@ static void input(uint8_t *w, size_t len, uint8_t netif, uint16_t desc)
     }
     if (io->status != IDEMIP_BUSY && !g_no_counters)
     {
-        const uint32_t forward = ((io->act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u) ? 1u : 0u;
         const uint32_t still4 = ctr(IDEMIP_STAT_IP4_IN_RECEIVES) - ended(4u) - open4;
         const uint32_t still6 = ctr(IDEMIP_STAT_IP6_IN_RECEIVES) - ended(6u) - open6;
-        TEST_ASSERT_EQUAL_UINT32_MESSAGE((io->ip_version == 4u) ? forward : 0u, still4,
-                                         "an IPv4 datagram did not reach one end");
-        TEST_ASSERT_EQUAL_UINT32_MESSAGE((io->ip_version == 6u) ? forward : 0u, still6,
-                                         "an IPv6 datagram did not reach one end");
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, still4, "an IPv4 datagram did not reach one end");
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, still6, "an IPv6 datagram did not reach one end");
     }
 }
 
@@ -1064,15 +1061,16 @@ void test_a_bad_ipv4_checksum_is_a_header_error(void)
     TEST_ASSERT_EQUAL_UINT32(0u, if_ctr(0u, IDEMIP_STAT_IF_IN_ERRORS));
 }
 
-// (2) verifies that it is destined to the local host. One that is not leaves the input path: RFC 1122
-// sec 3.1 puts the first-hop choice on the outgoing side, so this reports and routes nothing.
-void test_a_datagram_for_somewhere_else_is_reported_for_forwarding(void)
+// (2) verifies that it is destined to the local host. This dispatch has no forwarding unit, so it is the receive path
+// of a host, and a datagram for another one is an address error.
+void test_a_host_drops_a_datagram_for_another_one(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
     size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, OTHER_IP4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, IDEMIP_DISPATCH_IO(work_a)->act);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_DISPATCH_IO(work_a)->drop);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_IN_ADDR_ERRORS));
 }
 
 // RFC 1122 sec 3.2.1.3 case (c) "{ -1, -1 }", the limited broadcast, is this host's.
@@ -1095,12 +1093,11 @@ void test_the_directed_broadcast_of_our_subnet_is_local(void)
     // The address is one of this host, and ICMP gives no answer to an Echo Request to a broadcast address.
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(work_a)->drop);
 
-    // Another host of the subnet is not this one, so the datagram goes on, or the address check drops it.
+    // Another host of the subnet is not this one, so the address check drops the datagram.
     off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
     end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4 ^ 0x40u);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u ||
-                     IDEMIP_DISPATCH_IO(work_a)->drop == IDEMIP_DISPATCH_DROP_IP_ADDRESS);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_DISPATCH_IO(work_a)->drop);
 
     // The rule that decision rests on, in the unit that owns it. Nothing else in dispatch tells a
     // directed broadcast from a host address in the same subnet.
@@ -3308,19 +3305,20 @@ void test_a_zero_udp_checksum_to_no_ipv6_binding_is_a_checksum_discard(void)
 
 #endif // IDEMIP_ENABLE_UDP
 
-void test_an_ipv6_packet_for_somewhere_else_is_reported_for_forwarding(void)
+void test_a_host_drops_an_ipv6_packet_for_another_one(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
     off = build_ip6(g_frame, off, IDEMIP_IP6_NH_UDP, g_remote_ip6, g_other_ip6, IDEMIP_UDP_HDR_LEN);
     size_t end = build_udp(g_frame, off, 4000u, 4001u, 0u);
     seal_udp6(g_frame, off, g_remote_ip6, g_other_ip6);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u);
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, IDEMIP_DISPATCH_IO(work_a)->act);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_DISPATCH_IO(work_a)->drop);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_ADDR_ERRORS));
 }
 
-// RFC 4862 sec 5.4: "Other packets addressed to the tentative address should be silently discarded." The address is not
-// one of another host, so a router does not forward the packet to its own link either.
-void test_a_packet_for_a_tentative_address_is_neither_taken_nor_forwarded(void)
+// RFC 4862 sec 5.4: "Other packets addressed to the tentative address should be silently discarded."
+void test_a_packet_for_a_tentative_address_is_dropped(void)
 {
     NetifIo *const ni = IDEMIP_NETIF_IO(netif_mem);
     ni->addr6_args = (NetifAddr6Args){.addr = g_other_ip6,
@@ -3338,24 +3336,10 @@ void test_a_packet_for_a_tentative_address_is_neither_taken_nor_forwarded(void)
     TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, io->act);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, io->drop);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_ADDR_ERRORS));
-
-    // Another node has a duplicate address, so the packet is for that node.
-    ni->addr6_args = (NetifAddr6Args){.addr = g_other_ip6,
-                                      .preferred_s = IDEMIP_NETIF_LIFETIME_INFINITE,
-                                      .valid_s = IDEMIP_NETIF_LIFETIME_INFINITE,
-                                      .state = IDEMIP_NETIF_ADDR6_DUPLICATE};
-    Netif.add_addr6(netif_mem);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
-    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
-    TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u);
 }
 
-// RFC 8200 sec 4: "Extension headers (except for the Hop-by-Hop Options header) are not processed, inserted, or deleted
-// by any node along a packet's delivery path". RFC 9673 sec 5.1: "A router MUST NOT drop a packet solely because it
-// contains an Extension Header carrying Hop-by-Hop options", and sec 5.2: "Skipped options do not need to be verified."
-// So a node on the path does not drop a packet for a header that only the destination reads. The same header in a
-// packet for this node is a header error.
-void test_a_malformed_extension_header_of_a_packet_to_forward_does_not_drop_it(void)
+// A header that only the destination reads is an error in a packet for this node alone.
+void test_a_malformed_extension_header_is_an_error_of_a_packet_for_this_node(void)
 {
     static const uint8_t headers[] = {IDEMIP_IP6_NH_HOPOPT, IDEMIP_IP6_NH_DSTOPTS};
     for (size_t i = 0u; i < sizeof headers; i++)
@@ -3371,8 +3355,7 @@ void test_a_malformed_extension_header_of_a_packet_to_forward_does_not_drop_it(v
             g_frame[at + 3u] = 200u; // an option that runs past its header
             input(work_a, at + IDEMIP_IP6_EXT_UNIT, 0u, IDEMIP_DISPATCH_DESC_NONE);
             const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
-            TEST_ASSERT_EQUAL_INT(local ? IDEMIP_DISPATCH_DROP_IP_HEADER : IDEMIP_DISPATCH_DROP_NONE, io->drop);
-            TEST_ASSERT_EQUAL_INT(local ? 0 : 1, (io->act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u);
+            TEST_ASSERT_EQUAL_INT(local ? IDEMIP_DISPATCH_DROP_IP_HEADER : IDEMIP_DISPATCH_DROP_IP_ADDRESS, io->drop);
         }
     }
     TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_IP6_IN_HDR_ERRORS));
@@ -4188,10 +4171,8 @@ void test_a_multicast_group_this_node_never_joined_is_not_local(void)
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u);
 }
 
-// A non-local UNICAST destination is the other outcome and stays what it was: RFC 4293's sentence is
-// about an address "not a valid address to be received at this entity", and a unicast address of
-// some other node is a valid address, elsewhere. The IPv4 twin forwards it the same way.
-void test_a_unicast_address_that_is_not_ours_is_still_forwarded(void)
+// A unicast address of another node is an address error for a host too.
+void test_a_host_drops_an_echo_request_for_another_one(void)
 {
     static const uint8_t elsewhere[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0,    0,
                                                            0,    0,    0,    0,    0, 0, 0x77, 0x77};
@@ -4202,8 +4183,8 @@ void test_a_unicast_address_that_is_not_ours_is_still_forwarded(void)
     seal_icmp6(g_frame, msg, IDEMIP_ICMP6_ECHO_HDR_LEN, g_remote_ip6, elsewhere);
     input(work_a, msg + IDEMIP_ICMP6_ECHO_HDR_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
-    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u);
-    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP6_IN_ADDR_ERRORS));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_DISPATCH_IO(work_a)->drop);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_IN_ADDR_ERRORS));
 }
 
 // The positive twin, and the only thing that makes the negative one mean anything: RFC 4291 sec 2.8
@@ -4233,7 +4214,7 @@ void test_a_multicast_group_this_node_joined_is_local(void)
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_FORWARD) == 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_GROUP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
 
-    // Leaving takes it back off the list, and the same frame is forwarded again.
+    // Leaving takes it back off the list.
     ml->group_args.group = joined;
     ml->group_args.netif = 0u;
     Mld6.leave(mld6_mem);
@@ -7298,10 +7279,8 @@ void test_an_echo_request_at_a_build_with_no_netif_borrow_is_still_answered(void
 #if IDEMIP_ENABLE_IPV6
 
 // RFC 4291 sec 2.8 has a node recognize its own unicast addresses, and the interface table is where
-// they are. A build with no netif borrow holds none, so an IPv6 unicast destination is not this
-// node's - and one that is not this node's is left to the forwarder rather than reported as an
-// address error: sec 2.8's list is what a node answers for, not what it may relay.
-void test_an_ipv6_unicast_destination_with_no_netif_borrow_is_left_to_the_forwarder(void)
+// they are. A dispatch with no netif borrow has none, so no IPv6 unicast destination is this node's.
+void test_an_ipv6_unicast_destination_with_no_netif_borrow_is_not_ours(void)
 {
     BIND_WITHOUT(work_a, netif);
     if_untagged(work_a, 0u);
@@ -7312,8 +7291,8 @@ void test_an_ipv6_unicast_destination_with_no_netif_borrow_is_left_to_the_forwar
     seal_udp6(g_frame, off, g_remote_ip6, g_local_ip6);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
 
-    TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u,
-                             "an address was matched with no interface table to match it against");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_IP_ADDRESS, IDEMIP_DISPATCH_IO(work_a)->drop,
+                                  "an address was matched with no interface table to match it against");
     TEST_ASSERT_FALSE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
 }
 

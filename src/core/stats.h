@@ -29,14 +29,13 @@
  *   InUnknownProtos                                           no unit of this host takes its protocol
  *   InDelivers                                                its protocol takes it, and can drop it later
  *   ReasmReqds                                                it is a fragment
- *   IDEMIP_DISPATCH_ACT_FORWARD                               the caller counts it, see below
+ *   InForwDatagrams, InNoRoutes                               it is for another host, and forward.h takes it
  *
  * A TCP segment with no data, and an ICMP message with a bad checksum, thus count in InDelivers. RFC 4293 sec 5 has it
  * as "The total number of datagrams successfully delivered to IP user-protocols (including ICMP)."
  *
- * For IDEMIP_DISPATCH_ACT_FORWARD, a router counts InForwDatagrams, and then InNoRoutes or OutForwDatagrams. A host
- * that is not a router counts InAddrErrors. The caller also counts InDelivers for a datagram that the reassembler
- * completed.
+ * A host counts InAddrErrors for a datagram for another host. The forwarding unit of a router counts one that it does
+ * not send on in InHdrErrors, InAddrErrors or InDiscards, each as RFC 4293 sec 5 has it.
  *
  * With IDEMIP_ENABLE_STATS_HC each counter has 64 bits. RFC 4293 sec 5 has the 64-bit octet counters as mandatory for a
  * system above 20 Mbps, and the 64-bit packet counters above 650 Mbps (erratum 140 corrects the unit). The low half is
@@ -54,10 +53,8 @@
  *   the PHY's link speed, the count of TCB rows in a state - rather
  *   than accumulating, so no event bumps them and tracking one by deltas would only drift;
  *
- *   and the send path. Dispatch holds this borrow and walks one frame IN, so what goes out is the
- *   caller's, driving IcmpIn.error, the fragmenters, the forwarders, TcpOut, the ND and MLD senders
- *   and the DMA engine - and the caller holds this same borrow, so bump is in its reach for all of
- *   them.
+ *   and a message that the caller sends by itself, without the send path of output.h. The caller holds this
+ *   same borrow, so bump is in its reach for each one.
  *
  * WHICH ids those are is not written here. A list in a comment goes stale the moment it is right,
  * and one already had: it said "the out counters of both groups" on the IPv6 side of a library that

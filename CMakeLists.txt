@@ -400,6 +400,11 @@ if(IDEMIP_ENABLE_IP_OUTPUT AND (IDEMIP_ENABLE_IPV4 OR IDEMIP_ENABLE_IPV6))
     list(APPEND IDEMIP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/core/output.c")
 endif()
 
+# The forwarding path of a router gives each datagram to the send path.
+if(IDEMIP_ENABLE_FORWARD AND IDEMIP_ENABLE_IP_OUTPUT AND (IDEMIP_ENABLE_IPV4 OR IDEMIP_ENABLE_IPV6))
+    list(APPEND IDEMIP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/core/forward.c")
+endif()
+
 # The NAT64 prefixes are those of an IPv6 interface.
 if(IDEMIP_ENABLE_NAT64 AND IDEMIP_ENABLE_IPV6)
     list(APPEND IDEMIP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/nd/nat64.c")

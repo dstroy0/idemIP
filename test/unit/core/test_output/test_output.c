@@ -2859,6 +2859,28 @@ void test_a_datagram_of_another_host_with_no_answer_comes_back(void)
 #endif
 }
 
+// The caller has one message for each datagram, so each call gives one back. One datagram waits for each next hop.
+void test_each_datagram_with_no_answer_comes_back_by_itself(void)
+{
+#if IDEMIP_ENABLE_FORWARD && IDEMIP_ENABLE_ICMP_ERRORS
+    for (uint32_t i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        const OutputForwardArgs args = passing(PEER_IF1 + i, PEER_IF1 + i, 60u, 0u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pass_on(&args));
+    }
+    (void)run_ticks(NOW + ((uint32_t)IDEMIP_ARP_MAXPENDING_S * 1000u));
+    for (uint32_t i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        Output.undelivered(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    }
+    Output.undelivered(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
+#else
+    TEST_IGNORE_MESSAGE("the build has no message about a datagram of another host");
+#endif
+}
+
 // The message goes back by the interface that the datagram came on. With that interface gone, there is none.
 void test_a_datagram_whose_interface_went_away_does_not_come_back(void)
 {
@@ -2920,6 +2942,12 @@ void test_a_full_send_path_discards_the_datagram_of_another_host(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, pass_on(&args));
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_OUTPUT_DATAGRAMS + 1u, ctr(IDEMIP_STAT_IP4_OUT_FORW_DATAGRAMS));
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+
+    // A datagram that is longer than a row can go in fragments, but no row has the room for it.
+    const OutputForwardArgs large = passing(FAR, PEER_IF1, IDEMIP_OUTPUT_BYTES, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, pass_on(&large));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_TOO_BIG, io()->error);
+    TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
 #else
     TEST_IGNORE_MESSAGE("the build forwards nothing");
 #endif
@@ -2974,6 +3002,10 @@ void test_operands_that_no_datagram_of_another_host_can_have(void)
 
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0u, .bytes = IDEMIP_OUTPUT_BORROW);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, pass_on(&again));
+    Output.undelivered(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    Output.clear(work);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, pass_on(&again), "no bind has run");
     Output.undelivered(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
 #else

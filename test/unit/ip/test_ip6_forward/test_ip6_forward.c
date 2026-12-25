@@ -524,6 +524,13 @@ void test_a_link_local_source_is_not_forwarded_to_another_link(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_DEST_UNREACHABLE, io->icmp_type);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_DU_BEYOND_SCOPE, io->icmp_code);
 
+    // RFC 4443 sec 2.4 (e.1) has no message about an ICMPv6 error message.
+    args_default(work_a, build_icmp6(LINK_LOCAL_A, DOC_HOST_B, HOP_COMMON, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE));
+    Ip6Forward.decide(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_R_LINK_LOCAL, io->reason);
+    TEST_ASSERT_FALSE(io->icmp);
+    len = build_plain(LINK_LOCAL_A, DOC_HOST_B, HOP_COMMON);
+
     // With no route there is no other link, so the reason is the route.
     args_default(work_a, len);
     IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.routed = EMBED_FALSE;

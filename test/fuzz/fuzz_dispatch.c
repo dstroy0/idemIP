@@ -312,6 +312,14 @@ static void fuzz_irdp_host_open(void)
 #define FUZZ_FAR_IP4 0xCB007105u // 203.0.113.5, which no seed quotes but the ones about a path
 #define OUTPUT_MEM_BYTES ((size_t)(IDEMIP_OUTPUT_BORROW) + 16u)
 static uint8_t *output_mem;
+#if IDEMIP_ENABLE_FORWARD
+#define FORWARD_MEM_BYTES ((size_t)(IDEMIP_FORWARD_BORROW) + 16u)
+static uint8_t *forward_mem;
+static uint8_t *ip4_forward_mem;
+#if IDEMIP_ENABLE_IPV6
+static uint8_t *ip6_forward_mem;
+#endif
+#endif
 static uint8_t *tx_dma_mem;
 static uint8_t *route_mem;
 static uint8_t *pmtu4_mem;
@@ -437,6 +445,38 @@ static const IdemIpPhyDriver fuzz_driver = {.link = fuzz_link,
                                             .cache_clean = fuzz_cache,
                                             .mdio_read = fuzz_mdio_read,
                                             .mdio_write = fuzz_mdio_write};
+
+#if IDEMIP_ENABLE_FORWARD
+// The node is a router where it has a send path, so a datagram for another host goes through the forwarding unit.
+static void fuzz_forward_open(void)
+{
+    idemip_test_borrow(&forward_mem, FORWARD_MEM_BYTES, idemip_owner_forward);
+    idemip_test_borrow(&ip4_forward_mem, (size_t)(IDEMIP_IP4_FORWARD_BORROW), idemip_owner_ip4_forward);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = forward_mem, .val = FUZZ_CANARY, .bytes = FORWARD_MEM_BYTES);
+    Ip4Forward.clear(ip4_forward_mem);
+    Forward.clear(forward_mem);
+    ForwardIo *const io = IDEMIP_FORWARD_IO(forward_mem);
+    io->bind_args = (ForwardBindArgs){.stats = stats_mem,
+                                      .netif = netif_mem,
+                                      .output = output_mem,
+                                      .ip4_addr = ip4_addr_mem,
+                                      .ip4_route = route_mem,
+                                      .ip4_forward = ip4_forward_mem};
+#if IDEMIP_ENABLE_IPV6
+    idemip_test_borrow(&ip6_forward_mem, (size_t)(IDEMIP_IP6_FORWARD_BORROW), idemip_owner_ip6_forward);
+    Ip6Forward.clear(ip6_forward_mem);
+    io->bind_args.ip6_forward = ip6_forward_mem;
+#endif
+    Forward.bind(forward_mem);
+    FUZZ_CHECK(io->status == IDEMIP_OK, "the forwarding unit would not bind");
+    io->if_args = (ForwardIfArgs){.index = 0u};
+#if IDEMIP_ENABLE_IPV6
+    io->if_args.nd6 = nd6_mem;
+#endif
+    Forward.if_bind(forward_mem);
+    FUZZ_CHECK(io->status == IDEMIP_OK, "the interface would not go to the forwarding unit");
+}
+#endif
 
 static void fuzz_output_open(void)
 {
@@ -667,6 +707,22 @@ static void fuzz_output(uint32_t now_ms)
         turns++;
     } while (send->status == IDEMIP_OK && turns < 256u);
     FUZZ_CHECK(turns < 256u, "the send path does not end its turns");
+#if IDEMIP_ENABLE_FORWARD
+    for (Output.undelivered(output_mem); send->status == IDEMIP_OK; Output.undelivered(output_mem))
+    {
+        IDEMIP_DISPATCH_IO(work)->input_args = (DispatchInputArgs){.frame = send->frame,
+                                                                   .len = send->frame_len,
+                                                                   .out = out,
+                                                                   .out_cap = sizeof out,
+                                                                   .now_ms = now_ms,
+                                                                   .desc = IDEMIP_DISPATCH_DESC_NONE};
+        Dispatch.undelivered(work);
+    }
+    for (size_t i = IDEMIP_FORWARD_BORROW; i < FORWARD_MEM_BYTES; i++)
+    {
+        FUZZ_CHECK(forward_mem[i] == FUZZ_CANARY, "a write landed past IDEMIP_FORWARD_BORROW");
+    }
+#endif
     for (size_t i = IDEMIP_OUTPUT_BORROW; i < OUTPUT_MEM_BYTES; i++)
     {
         FUZZ_CHECK(output_mem[i] == FUZZ_CANARY, "a write landed past IDEMIP_OUTPUT_BORROW");
@@ -1097,19 +1153,18 @@ static void fuzz_ip4_options(void)
     }
     // A router changes the frame of the call. An Echo Request that came in fragments is in the borrow and is only read.
     uint8_t *const datagram = (io->frame == frame) ? frame + io->ip_off : work + (io->frame - work) + io->ip_off;
-    if ((io->act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u)
+    // A host drops a datagram for another one, and a router reads the options of the same datagram.
+    if (io->drop == IDEMIP_DISPATCH_DROP_IP_ADDRESS)
     {
+        const embed_bool here = (embed_bool)(datagram[IDEMIP_IP4_OFF_ID] & 1u);
         const Ip4RouteStep step = ip4_forward_options.next(datagram);
-        const Ip4OptionUpdateArgs args = {.hdr = datagram,
-                                          .netif = netif_mem,
-                                          .out_addr = FUZZ_LOCAL_IP4,
-                                          .timestamp = 1u,
-                                          .here = io->source_routed};
+        const Ip4OptionUpdateArgs args = {
+            .hdr = datagram, .netif = netif_mem, .out_addr = FUZZ_LOCAL_IP4, .timestamp = 1u, .here = here};
         const Ip4OptionUpdate update = ip4_forward_options.update(&args);
         FUZZ_CHECK(idemip_ip4_cksum_ok(datagram), "a router left a header with a bad checksum");
         FUZZ_CHECK(update.result != IDEMIP_IP4_OPTIONS_PROBLEM || update.pointer < idemip_ip4_hdr_len(datagram),
                    "a Parameter Problem points past the header");
-        FUZZ_CHECK(!io->source_routed || !step.found || update.result != IDEMIP_IP4_OPTIONS_OK ||
+        FUZZ_CHECK(!here || !step.found || update.result != IDEMIP_IP4_OPTIONS_OK ||
                        idemip_ip4_dst(datagram) == step.address,
                    "a step of a source route went to another address than the next one");
     }
@@ -1212,6 +1267,10 @@ static void fuzz_input(const uint8_t *data, size_t size, embed_bool with_output)
     {
         fuzz_output_open();
         IDEMIP_DISPATCH_IO(work)->bind_args.output = output_mem;
+#if IDEMIP_ENABLE_FORWARD
+        fuzz_forward_open();
+        IDEMIP_DISPATCH_IO(work)->bind_args.forward = forward_mem;
+#endif
 #if IDEMIP_ENABLE_TCP
         EMBED_CALL(memor.set, MemoriaCfg, .dst = tcp_out_mem, .val = FUZZ_CANARY, .bytes = TCP_OUT_MEM_BYTES);
         TcpOut.clear(tcp_out_mem);

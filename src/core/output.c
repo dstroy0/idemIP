@@ -213,7 +213,7 @@ static const OutCounters g_out_counters[2] = {{.requests = IDEMIP_STAT_IP4_OUT_R
                                                .icmp_msgs = IDEMIP_STAT_ICMP6_OUT_MSGS}};
 #define OUT_COUNTERS(version_) (&g_out_counters[((version_) == IDEMIP_IP6_VERSION) ? 1u : 0u])
 
-#if IDEMIP_ENABLE_IPV4
+#if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_FORWARD
 static const uint8_t g_out_broadcast[IDEMIP_MAC_LEN] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
 #endif
 static const uint8_t g_out_no_mac[IDEMIP_MAC_LEN] = {0u};

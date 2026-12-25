@@ -29,8 +29,8 @@
  * 224.0.0.2) and (at least) one of the logical interfaces associated with the physical interface on
  * which the packet arrived is a member of the destination multicast group", and a group membership is
  * not among the operands a decision takes. A caller that hands a never-forwarded group to decide gets
- * an ordinary forwarding answer for it. src/core/dispatch.c makes that decision before raising
- * IDEMIP_DISPATCH_ACT_FORWARD, so no multicast destination reaches this unit through it.
+ * an ordinary forwarding answer for it. src/core/dispatch.c makes that decision before it calls
+ * forward.h, so no multicast destination reaches this unit through it.
  */
 
 #ifndef IDEMIP_IP4_FORWARD_H
