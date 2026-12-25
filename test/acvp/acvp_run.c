@@ -113,7 +113,8 @@ static uint32_t acvp_hmac_sha1(const Request *request)
 
 // The CMAC of the message with a key of AES-128: SP 800-38B sec 6.1 steps 1 to 4, and sec 6.2 steps 1 to 8. The values
 // come out only where each part of the cipher is right: FIPS 197 sec 3.4, sec 4.1, sec 4.2, sec 4.4, sec 5.1.1 steps 1
-// and 2, sec 5.1.2, sec 5.1.3, sec 5.1.4 and sec 5.2.
+// and 2, sec 5.1.2, sec 5.1.3, sec 5.1.4, sec 5.1 Algorithm 1 steps 1 to 14, and sec 5.2 Algorithm 2 steps 1 to 10 and
+// 13 to 18.
 //
 // FIPS 197 sec 6.1: "An implementation of the AES algorithm shall support at least one of the three key lengths". SP
 // 800-38B sec 5.2: "The underlying block cipher shall be approved".

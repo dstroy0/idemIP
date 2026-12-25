@@ -247,7 +247,8 @@ static void aes_keep_key(uint16_t *round_key, const uint32_t *plane)
     }
 }
 
-// FIPS 197 sec 5.1, the cipher over the chain value, in place.
+// FIPS 197 sec 5.1 Algorithm 1 steps 1 to 14, the cipher over the chain value, in place. The last round has no
+// MixColumns.
 static void aes_cipher(AesCmacWork *set)
 {
     aes_split(set->plane, set->chain);
@@ -268,8 +269,8 @@ static void aes_cipher(AesCmacWork *set)
     aes_join(set->chain, set->plane);
 }
 
-// FIPS 197 sec 5.2 and sec A.1, the key expansion for 128 bits. The block holds the round key, and the chain value the
-// S-box of it.
+// FIPS 197 sec 5.2 Algorithm 2 steps 1 to 10 and 13 to 18 and sec A.1, the key expansion for 128 bits. The block
+// holds the round key, and the chain value the S-box of it.
 static void aes_expand(AesCmacWork *set)
 {
     uint32_t rcon = 1u;

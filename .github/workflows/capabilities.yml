@@ -217,6 +217,7 @@ jobs:
           cmake -S . -B build -G Ninja
           -DCMAKE_C_FLAGS="-Werror -Wno-error=unused-function -Wno-error=unused-variable"
           -DIDEMIP_WORD_BITS=${{ matrix.bits }}
+          -DIDEMIP_CRYPTO_ALL=ON
 
       - name: Build
         run: cmake --build build
