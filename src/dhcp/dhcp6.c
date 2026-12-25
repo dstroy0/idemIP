@@ -20,6 +20,7 @@
 #include "src/dhcp/dhcp6.h"
 #include "src/endian.h"
 #include "src/ip/ipv6_defines.h"
+#include "src/ms.h"
 #include "src/shuffle.h" // the order of the options, RFC 7844 sec 4.1
 
 EMBED_BEGIN_DECLS
@@ -2245,6 +2246,99 @@ void idemip_dhcp6_tick(uint8_t *work)
     dhcp6_arm_again(ctx, rand);
     io->status = IDEMIP_OK;
     dhcp6_publish(work);
+}
+
+// The sooner of @p until and the time to a deadline of the 64-bit clock.
+static uint32_t dhcp6_nearer(const Dhcp6Ctx *ctx, uint32_t until, const embed_stored_u64 *deadline)
+{
+    return ms.nearer(until, EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms),
+                     EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = deadline));
+}
+
+// The earliest T1, or the earliest T2 with @p rebind set.
+static uint32_t dhcp6_until_time(const Dhcp6Ctx *ctx, uint32_t until, embed_bool rebind)
+{
+    for (uint8_t ia = 0u; ia < DHCP6_IA_COUNT; ia++)
+    {
+        const Dhcp6Times *const times = &ctx->times[ia];
+        if (dhcp6_timed(ctx, ia) && (rebind ? times->t2_s : times->t1_s) != IDEMIP_DHCP6_INFINITY)
+        {
+            until = dhcp6_nearer(ctx, until, rebind ? &times->t2_ms : &times->t1_ms);
+        }
+    }
+    return until;
+}
+
+// The next retransmission, and the end of the exchange.
+static uint32_t dhcp6_until_exchange(const Dhcp6Ctx *ctx, uint32_t until)
+{
+    if (ctx->phase == DHCP6_PHASE_NEW)
+    {
+        return 0u;
+    }
+    until = dhcp6_nearer(ctx, until, &ctx->retry_ms);
+    if (dhcp6_pace(ctx) == (uint8_t)IDEMIP_DHCP6_CONFIRMING && ctx->phase == DHCP6_PHASE_RUN)
+    {
+        until = ms.nearer(until, EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms),
+                          EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->started_ms) +
+                              IDEMIP_DHCP6_CNF_MAX_RD_MS);
+    }
+    return (ctx->state == IDEMIP_DHCP6_RENEWING) ? dhcp6_until_time(ctx, until, EMBED_TRUE) : until;
+}
+
+// Each deadline that the tick looks at in this state, and the message that waits for build.
+static uint32_t dhcp6_until(const Dhcp6Ctx *ctx)
+{
+    uint32_t until = IDEMIP_TIMEOUT_FOREVER;
+    if (ctx->owed != 0u)
+    {
+        const IdemIpMs full_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->full_ms);
+        until = dhcp6_rate_ok(ctx) ? 0u
+                                   : ms.nearer(until,
+                                               EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg,
+                                                          .stored = &ctx->now_ms),
+                                               full_ms - DHCP6_RATE_SPAN_MS);
+    }
+    if (ctx->state == IDEMIP_DHCP6_IDLE)
+    {
+        return until;
+    }
+    if (ctx->state == IDEMIP_DHCP6_BOUND || ctx->state == IDEMIP_DHCP6_RENEWING || ctx->state == IDEMIP_DHCP6_REBINDING)
+    {
+        for (uint8_t at = 0u; at < DHCP6_LEASE_COUNT; at++)
+        {
+            const Dhcp6Lease *const lease = &ctx->lease[at];
+            if (lease->valid_s != 0u && lease->valid_s != IDEMIP_DHCP6_INFINITY)
+            {
+                until = dhcp6_nearer(ctx, until, &lease->valid_ms);
+            }
+        }
+    }
+    if (ctx->state == IDEMIP_DHCP6_BOUND)
+    {
+        return ctx->hold ? until : dhcp6_until_time(ctx, until, EMBED_FALSE);
+    }
+    return dhcp6_until_exchange(ctx, until);
+}
+
+void idemip_dhcp6_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Dhcp6Io *const io = DHCP6_IO(work);
+    Dhcp6Ctx *const ctx = DHCP6_CTX(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (ctx->cfg == NULL)
+    {
+        return;
+    }
+    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->now_ms,
+               .count = idemip_ms_extend(&ctx->tick_ms, &ctx->tick_hi, io->tick_args.now_ms));
+    io->until_ms = dhcp6_until(ctx);
+    io->status = IDEMIP_OK;
 }
 
 // sec 18.2.3, the Confirm that asks whether the addresses still suit this link. It carries the IAs

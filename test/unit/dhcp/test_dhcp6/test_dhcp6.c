@@ -580,6 +580,127 @@ static void to_bound(uint8_t *w, const IdemIpDhcp6Cfg *cfg, uint32_t t1, uint32_
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(w)->state);
 }
 
+// --- the wait ------------------------------------------------------------------
+
+static uint32_t wait_in(uint8_t *w, uint32_t now)
+{
+    Dhcp6Io *const io = IDEMIP_DHCP6_IO(w);
+    io->tick_args.now_ms = now;
+    Dhcp6.wait(w);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    return io->until_ms;
+}
+
+// The wait at @p now, after a check that the tick has nothing before its end, and a step at it.
+static uint32_t wait_out(uint8_t *w, uint32_t now)
+{
+    const uint32_t until = wait_in(w, now);
+    TEST_ASSERT_NOT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, until);
+    if (until != 0u)
+    {
+        tick(w, now + until - 1u, 0u);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DHCP6_IO(w)->status, "a step was due before the end");
+    }
+    tick(w, now + until, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_DHCP6_IO(w)->status, "no step is due at the end of the wait");
+    return now + until;
+}
+
+// The wait covers each deadline of RFC 9915: the first delay and the retransmissions (sec 15), T1, T2 and the end of
+// the lease (sec 18.2.4, sec 18.2.5). A message that waits for a build is due at once.
+void test_the_wait_ends_at_each_deadline(void)
+{
+    Dhcp6Io *const io = IDEMIP_DHCP6_IO(work_a);
+    Dhcp6.wait(NULL);
+    Dhcp6.wait(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no bind ran");
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, io->until_ms);
+    bind_ok(work_a, &g_cfg_a);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_in(work_a, 1000u));
+    io->start_args = (Dhcp6StartArgs){.xid = 0x00ABCDEFu, .now_ms = 1000u, .rand = 0x155u};
+    Dhcp6.start(work_a);
+    TEST_ASSERT_GREATER_THAN_UINT32(0u, wait_in(work_a, 1000u));
+    uint32_t now = wait_out(work_a, 1000u);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, wait_in(work_a, now), "a message waits for its build");
+    TEST_ASSERT_NOT_EQUAL_size_t(0u, build(work_a));
+    now = wait_out(work_a, now);
+    TEST_ASSERT_NOT_EQUAL_size_t(0u, build(work_a));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_SOLICIT, io->msg_type);
+
+    // T1 at 500 s, T2 at 800 s and the end of the lease at 1000 s.
+    Dhcp6.stop(work_a);
+    to_bound(work_a, &g_cfg_a, 500u, 800u, 900u, 1000u);
+    now = 0u;
+    embed_bool rebound = EMBED_FALSE;
+    unsigned steps = 0u;
+    TEST_ASSERT_EQUAL_UINT32(500000u, wait_in(work_a, now));
+    while (io->state != IDEMIP_DHCP6_SOLICITING)
+    {
+        TEST_ASSERT_LESS_THAN_UINT(60u, steps);
+        now = wait_out(work_a, now);
+        (void)build(work_a);
+        rebound = (embed_bool)(rebound || io->state == IDEMIP_DHCP6_REBINDING);
+        steps++;
+    }
+    TEST_ASSERT_TRUE(rebound);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1000000u, now, "the lease ended");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, wait_in(work_a, now), "the new exchange has no transaction-id yet");
+
+    // sec 7.7: an infinite lease has no deadline, with a T1 and a T2 that are infinite too.
+    Dhcp6.stop(work_a);
+    to_bound(work_a, &g_cfg_a, IDEMIP_DHCP6_INFINITY, IDEMIP_DHCP6_INFINITY, IDEMIP_DHCP6_INFINITY,
+             IDEMIP_DHCP6_INFINITY);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_in(work_a, 0u));
+
+    // sec 18.2.3: a Confirm ends 10 seconds after its first message.
+    Dhcp6.confirm(work_a);
+    now = wait_out(work_a, 0u);
+    while (io->state == IDEMIP_DHCP6_CONFIRMING)
+    {
+        (void)build(work_a);
+        now = wait_out(work_a, now);
+    }
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_DHCP6_CNF_MAX_RD_MS, now);
+}
+
+// The lifetimes of a Reply start at the clock of the wait before it, and not at the last step, which can be long ago.
+void test_the_lifetimes_start_at_the_clock_of_the_wait(void)
+{
+    arm_start(work_a, &g_cfg_rc, 0x00ABCDEFu);
+    (void)build(work_a);
+    (void)wait_in(work_a, 700u);
+    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00ABCDEFu);
+    msg_clientid(&g_cfg_rc);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    (void)msg_opt(IDEMIP_DHCP6_OPT_RAPID_COMMIT, 0u);
+    msg_ia_na(g_cfg_rc.iaid, 500u, 800u, g_lease, 900u, 1000u, 0, 0u);
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_UINT32(500000u, wait_in(work_a, 700u));
+}
+
+// RFC 9915 sec 14.1 limits the rate of the messages, so a message past the limit waits for its token.
+void test_the_wait_of_a_message_past_the_rate_limit(void)
+{
+    uint32_t until = 0u;
+    for (unsigned i = 0u; i < 2u * IDEMIP_DHCP6_RATE_BUCKET && until == 0u; i++)
+    {
+        Dhcp6.stop(work_a);
+        arm_start(work_a, &g_cfg_a, i);
+        until = wait_in(work_a, 0u);
+        if (until == 0u)
+        {
+            TEST_ASSERT_NOT_EQUAL_size_t(0u, build(work_a));
+        }
+    }
+    TEST_ASSERT_NOT_EQUAL_UINT32(0u, until);
+    TEST_ASSERT_EQUAL_size_t(0u, build(work_a));
+    TEST_ASSERT_EQUAL_UINT32(1u, wait_in(work_a, until - 1u));
+    TEST_ASSERT_EQUAL_size_t(0u, build(work_a));
+    TEST_ASSERT_EQUAL_UINT32(0u, wait_in(work_a, until));
+    TEST_ASSERT_NOT_EQUAL_size_t(0u, build(work_a));
+}
+
 // --- sec 7.6 Table 1 ---------------------------------------------------------
 
 // The parameters as Table 1 prints them, converted to the milliseconds this unit holds.
@@ -3252,6 +3373,21 @@ static void expect_state(const uint8_t *w, IdemIpStatus status, IdemIpDhcp6State
     TEST_ASSERT_EQUAL_INT(status, io->status);
     TEST_ASSERT_EQUAL_INT(state, io->state);
     TEST_ASSERT_EQUAL_UINT8(prefixes, io->prefix_count);
+}
+
+// The earliest lease and the earliest T1 end the wait, whichever association has them.
+void test_the_wait_of_a_client_with_a_prefix(void)
+{
+    pd_to_bound(work_a, 200u);
+    TEST_ASSERT_EQUAL_UINT32(50000u, wait_in(work_a, 0u));
+    uint32_t now = 0u;
+    while (IDEMIP_DHCP6_IO(work_a)->prefix_count != 0u)
+    {
+        now = wait_out(work_a, now);
+        (void)build(work_a);
+    }
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(200000u, now, "the prefix ended, and the address is there");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_REBINDING, IDEMIP_DHCP6_IO(work_a)->state);
 }
 
 // sec 18.2.1: the client uses "IA_PD options (see Section 21.21) to request prefix delegation", T1 and T2 are 0, and

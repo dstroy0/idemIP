@@ -417,6 +417,7 @@ typedef struct
  *                            received configuration information", and it "MUST stop using the configured NTP
  *                            server address". With this clear, the configuration that the caller holds stands: the
  *                            Reply to a Confirm carries none.
+ * @var Dhcp6Io::until_ms     what wait reports
  * @var Dhcp6Io::len          octets build wrote
  * @var Dhcp6Io::dst          where build's message goes, IDEMIP_IP6_ADDR_LEN octets
  * @var Dhcp6Io::dst_port     IDEMIP_DHCP6_PORT_SERVER
@@ -449,6 +450,7 @@ typedef struct
     uint8_t dns_count;
     uint8_t ntp_count;
     embed_bool configured;
+    uint32_t until_ms;
     size_t len;
     uint8_t dst[IDEMIP_IP6_ADDR_LEN];
     uint16_t dst_port;
@@ -511,6 +513,10 @@ typedef struct
  *                       nothing is owed.
  * @var Dhcp6Ns::tick    run the sec 15 retransmission timer, the T1 and T2 deadlines and the valid lifetimes.
  *                       OK when something moved, a lease that expired included
+ * @var Dhcp6Ns::wait    the milliseconds from @ref Dhcp6TickArgs::now_ms to the next step, into @ref
+ *                       Dhcp6Io::until_ms: 0 for a message that waits for build, and IDEMIP_TIMEOUT_FOREVER for no
+ *                       step. The lifetimes and the times of a Reply start at the clock of the last tick or wait, so
+ *                       a caller that ticks at the deadlines alone waits before each input
  * @var Dhcp6Ns::confirm ask whether the leases still suit this link: a Confirm (sec 18.2.3), or with a
  *                       delegated prefix held a Rebind at the pace of a Confirm (sec 18.2.12)
  * @var Dhcp6Ns::hold    stop the requests and the renewals of a client with
@@ -533,6 +539,7 @@ typedef struct
     void (*const input)(uint8_t *work);
     void (*const build)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
     void (*const confirm)(uint8_t *work);
     void (*const hold)(uint8_t *work);
     void (*const release)(uint8_t *work);
@@ -549,6 +556,7 @@ void idemip_dhcp6_stop(uint8_t *work);
 void idemip_dhcp6_input(uint8_t *work);
 void idemip_dhcp6_build(uint8_t *work);
 void idemip_dhcp6_tick(uint8_t *work);
+void idemip_dhcp6_wait(uint8_t *work);
 void idemip_dhcp6_confirm(uint8_t *work);
 void idemip_dhcp6_hold(uint8_t *work);
 void idemip_dhcp6_release(uint8_t *work);
@@ -571,6 +579,7 @@ EMBED_TABLE_STORAGE Dhcp6Ns Dhcp6 EMBED_UNUSED = {.clear = idemip_dhcp6_clear,
                                                   .input = idemip_dhcp6_input,
                                                   .build = idemip_dhcp6_build,
                                                   .tick = idemip_dhcp6_tick,
+                                                  .wait = idemip_dhcp6_wait,
                                                   .confirm = idemip_dhcp6_confirm,
                                                   .hold = idemip_dhcp6_hold,
                                                   .release = idemip_dhcp6_release,
