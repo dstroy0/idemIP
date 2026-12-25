@@ -16,6 +16,7 @@
 #if IDEMIP_ENABLE_ED25519
 
 #include "src/crypto/asymmetric/fe25519.h"
+#include "src/crypto/same_octet.h"
 
 EMBED_BEGIN_DECLS
 
@@ -281,8 +282,7 @@ static void ed_base(EdWork *set, const uint8_t *scalar)
         set->addend = ed_table[0];
         for (uint32_t entry = 1u; entry < ED_ENTRIES; entry++)
         {
-            // The difference of two entries is less than 16, so it is less 1 below zero for the same one alone.
-            const uint32_t take = ((wanted ^ entry) - 1u) >> 31;
+            const uint32_t take = idemip_same_octet(wanted, entry);
             idemip_fe25519_take(&set->addend.sum, &ed_table[entry].sum, take);
             idemip_fe25519_take(&set->addend.difference, &ed_table[entry].difference, take);
             idemip_fe25519_take(&set->addend.product, &ed_table[entry].product, take);
