@@ -281,6 +281,13 @@ static void bound_host(const IdemIpDhcp6Cfg *cfg)
 // RFC 4861 sec 4.2: the M flag "indicates that addresses are available via Dynamic Host Configuration Protocol". RFC
 // 9915 sec 18.2.10.1: "The client performs the duplicate address detection before using the received addresses for any
 // traffic."
+//
+// RFC 9915 sec 7.2: "Clients MUST listen for DHCP messages on UDP port 546."
+// RFC 9915 sec 7.2: "clients MUST send DHCP messages to UDP destination port 547."
+// RFC 9915 sec 7.2: "It is RECOMMENDED for clients to send messages from UDP source port 546"
+// RFC 9915 sec 17.1: "it SHOULD send the message through the interface for which configuration information (including
+// the addresses) is being requested."
+// RFC 9915 sec 18.2.10.1: "The client MUST perform duplicate address detection as per Section 5.4 of [RFC4862]"
 void test_a_router_with_the_m_flag_gives_an_address(void)
 {
     host_with(&g_plain, EMBED_FALSE);
@@ -308,6 +315,10 @@ void test_a_router_with_the_m_flag_gives_an_address(void)
 
 // RFC 4861 sec 4.2: the O flag "indicates that other configuration information is available via DHCPv6". "If the M flag
 // is set, the O flag is redundant".
+//
+// RFC 9915 sec 18.2.10: "the client SHOULD make use of that updated value as soon as possible for its configuration
+// information."
+// RFC 9915 sec 21.23: "it SHOULD also refresh all data covered by this option."
 void test_a_router_with_the_o_flag_gives_the_other_configuration(void)
 {
     host_with(&g_plain, EMBED_FALSE);
@@ -358,6 +369,10 @@ void test_a_client_with_no_resolver_tells_nobody(void)
 
 // RFC 9915 sec 18.2.10.1: "If any of the addresses are found to be in use on the link, the client sends a Decline
 // message to the server for those addresses as described in Section 18.2.8."
+//
+// RFC 9915 sec 18.2.8: "The client MUST NOT use any of the addresses it is declining as the source address in the
+// Decline message or in any subsequently transmitted message."
+// RFC 9915 sec 18.2.10.1: "The client MUST perform duplicate address detection as per Section 5.4 of [RFC4862]"
 void test_an_address_of_another_node_goes_back_to_the_server(void)
 {
     host_with(&g_plain, EMBED_FALSE);
@@ -380,6 +395,9 @@ void test_an_address_of_another_node_goes_back_to_the_server(void)
 
 // RFC 9915 sec 18.2.4 has the Renew at T1, and the address gets the lifetimes of the Reply. With no server, the address
 // ends with its valid lifetime (sec 18.2.5), and the client asks for a new one.
+//
+// RFC 9915 sec 21.6: "the client MUST use the values in the preferred-lifetime and valid-lifetime fields for the
+// preferred and valid lifetimes."
 void test_the_address_has_the_lifetimes_of_its_lease(void)
 {
     g_server.t1_s = 100u;
@@ -408,6 +426,38 @@ void test_the_address_has_the_lifetimes_of_its_lease(void)
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP6_CONFIG_EV_REMOVED, news());
     TEST_ASSERT_EQUAL_UINT(0u, heard(IDEMIP_DHCP6_DECLINE));
     TEST_ASSERT_GREATER_THAN_UINT(before, heard(IDEMIP_DHCP6_SOLICIT));
+}
+
+// RFC 9915 sec 18.2.10.1 has no prefix on the link from the address of a lease. A router alone can say that one is.
+//
+// RFC 9915 sec 18.2.10.1: "the client MUST NOT assume that any addresses are reachable on-link as a result of
+// receiving"
+// RFC 9915 sec 18.2.10.1: "Addresses obtained from an IA Address option MUST NOT be used to form an implicit prefix
+// with a length other than 128."
+// RFC 9915 sec 21.6: "A client MUST NOT form an implicit prefix with a length other than 128 for this address."
+void test_a_lease_puts_no_prefix_on_the_link(void)
+{
+    bound_host(&g_plain);
+    Addr6 near;
+    keep(near, g_server.addr);
+    near[15] = 0x77u;
+    Nd6Io *const nd = IDEMIP_ND6_IO(g_host[0].u.nd);
+    nd->tick_args.now_ms = g_now;
+    nd->prefix_args = (Nd6PrefixArgs){.prefix = near};
+    Nd6.prefix_on_link(g_host[0].u.nd);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd->status);
+    TEST_ASSERT_FALSE(nd->on_link);
+    Addr6 prefix;
+    keep(prefix, g_server.addr);
+    prefix[15] = 0u;
+    advertisement(1800u, 0u);
+    option_prefix(prefix, (uint8_t)IDEMIP_ICMP6_ND_PREFIX_FLAG_L, LIFE, LIFE);
+    tell(g_router, g_all_nodes);
+    run_for(100u);
+    nd->tick_args.now_ms = g_now;
+    nd->prefix_args = (Nd6PrefixArgs){.prefix = near};
+    Nd6.prefix_on_link(g_host[0].u.nd);
+    TEST_ASSERT_TRUE(nd->on_link);
 }
 
 // RFC 9915 sec 18.2.9 has a server give another address in a Reply, and the interface then has that one alone.
@@ -457,6 +507,9 @@ void test_an_address_with_no_place_is_a_failure(void)
 // RFC 9915 sec 18.2.12: a client that "may have moved to a new link" and "has obtained addresses" "SHOULD initiate a
 // Confirm/Reply message exchange". No address is in use before the answer. sec 18.2.3 has the client go on with its
 // leases where no server answers.
+//
+// RFC 9915 sec 16.1: "A client SHOULD generate a random number that cannot easily be guessed or predicted to use as the
+// transaction ID for each new message it sends."
 void test_a_link_that_comes_back_has_a_confirm(void)
 {
     bound_host(&g_plain);
@@ -493,6 +546,9 @@ void test_a_link_that_comes_back_has_a_confirm(void)
 }
 
 // The lease can end while the interface is down.
+//
+// RFC 9915 sec 18: "the client MUST stop using the addresses and delegated prefixes for the bindings that it had
+// obtained from the previous server"
 void test_a_lease_that_ended_with_the_link_down_is_no_lease(void)
 {
     bound_host(&g_plain);
@@ -652,6 +708,10 @@ void test_a_node_can_ask_for_a_prefix_by_its_configuration(void)
 
 // The prefix can end before the address, and the application hears of it. A Reply can also have the address alone. RFC
 // 9915 sec 18.2.10.1 has the exchange go on for the other association, so the address waits for its end.
+//
+// RFC 9915 sec 18: "The client MUST NOT be using any of the addresses or delegated prefixes for which it tries to
+// obtain the bindings by sending the Solicit message."
+// RFC 9915 sec 18.2.13: "the client SHOULD stop using any addresses and delegated prefixes for which it has bindings"
 void test_the_prefix_and_the_address_have_their_own_ends(void)
 {
 #if IDEMIP_ENABLE_DHCP6_PD
@@ -704,6 +764,8 @@ void test_a_link_that_comes_back_with_no_p_flag_has_a_rebind(void)
 // RFC 9762 sec 7.1: with a prefix in its list, the client "SHOULD start requesting prefixes via DHCPv6 prefix
 // delegation". "If the client has already received delegated prefix(es)", each change of the list has a Rebind, "unless
 // the list is now empty".
+//
+// RFC 9915 sec 17.2: "it SHOULD be sent on the interface associated with the upstream router"
 void test_a_router_with_the_p_flag_gives_a_prefix(void)
 {
 #if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED
@@ -849,6 +911,10 @@ void test_an_anonymous_client_renews_its_prefix(void)
 
 // RFC 9915 sec 18.2.7: "The client MUST stop using all of the leases being released before the client begins the
 // Release message exchange process."
+//
+// RFC 9915 sec 18.2.7: "For an address, this means the address MUST have been removed from the interface."
+// RFC 9915 sec 18.2.7: "The client MUST NOT use any of the addresses it is releasing as the source address in the
+// Release message or in any subsequently transmitted message."
 void test_a_release_takes_the_address_first(void)
 {
     bound_host(&g_plain);

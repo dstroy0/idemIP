@@ -98,6 +98,9 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DHCP6_NTP_SRV_FQDN 3u   ///< sec 4.3, a name in the encoding of RFC 9915 sec 10
 #define IDEMIP_DHCP6_NTP_FQDN_MAX 255u ///< RFC 1035 sec 3.1, the octets of a whole name
 
+/** @brief RFC 1035 sec 3.1: the octets of the longest label of a domain name. */
+#define IDEMIP_DHCP6_LABEL_MAX 63u
+
 /** @brief Octets of the sec 21.9 elapsed-time, sec 21.13 status-code and sec 21.8 preference fields. */
 #define IDEMIP_DHCP6_ELAPSED_LEN 2u
 #define IDEMIP_DHCP6_STATUS_LEN 2u

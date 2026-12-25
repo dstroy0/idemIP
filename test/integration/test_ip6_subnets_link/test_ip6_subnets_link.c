@@ -153,6 +153,11 @@ void test_a_prefix_of_64_bits_is_the_subnet(void)
 
 // RFC 9915 sec 18.2.10.1: "the advertised preferred and valid lifetimes MUST NOT exceed the corresponding remaining
 // lifetimes of the delegated prefix." The prefix leaves the router when its time is over.
+//
+// RFC 9915 sec 6.3: "the preferred and valid lifetimes of those addresses MUST be no longer than the remaining
+// preferred and valid lifetimes, respectively, for the delegated prefix at any time."
+// RFC 9915 sec 18.2.10.1: "the preferred and valid lifetimes of those addresses MUST be no longer than the remaining
+// preferred and valid lifetimes, respectively, for the delegated prefix at any time."
 void test_the_lifetimes_run_down_with_the_prefix(void)
 {
     g_server.prefix[0].valid_s = 7000u;
@@ -218,6 +223,11 @@ void test_a_prefix_that_ended_before_a_restart_goes_to_the_hosts(void)
 }
 
 // A Release gives the prefix back, and the subnet leaves the link before it.
+//
+// RFC 9915 sec 6.3: "MUST NOT issue a DHCP Release on the relevant delegated prefix while any of the address space is
+// outstanding."
+// RFC 9915 sec 18.2.7: "For a delegated prefix, this means the prefix MUST have been advertised with a Preferred
+// Lifetime and a Valid Lifetime of 0 in a Router Advertisement message"
 void test_a_release_takes_the_subnet_back(void)
 {
     delegated();

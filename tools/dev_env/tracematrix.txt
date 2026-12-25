@@ -578,6 +578,25 @@ RFC1812-5.3.12.1-MUST-3 6e7c6a3d a routing protocol is above this library
 RFC1812-5.3.12.1-MUST-4 6256ba04 a routing protocol is above this library
 RFC1812-5.3.12.2-SHOULD-1 8e01efec a routing protocol is above this library
 RFC1812-5.3.12.4-SHOULD-1 4640b292 a routing protocol is above this library
+RFC9915-11-SHOULD-2 6eb9adfb the application gives the DUID, and it has the storage and the clock
+RFC9915-11.2-MUST-1 20b71195 the application gives the DUID, and it has the storage and the clock
+RFC9915-11.2-SHOULD-1 8c3b1a5d the application gives the DUID, and it has the storage and the clock
+RFC9915-11.2-MUST-2 de9c9b94.1 the application gives the DUID, and it has the storage and the clock
+RFC9915-11.2-MUST-3 de9c9b94.2 the application gives the DUID, and it has the storage and the clock
+RFC9915-11.2-MUST-4 ec82508f the application gives the DUID, and it has the storage and the clock
+RFC9915-11.2-SHOULD-2 f17617ce.1 the application gives the DUID, and it has the storage and the clock
+RFC9915-11.2-MUST-5 f17617ce.2 the application gives the DUID, and it has the storage and the clock
+RFC9915-11.2-MUST-6 a30bd6bc the application gives the DUID, and it has the storage and the clock
+RFC9915-11.3-MUST-1 e92b51e9.1 the application gives the DUID, and it has the storage and the clock
+RFC9915-11.3-MUST-2 e92b51e9.2 the application gives the DUID, and it has the storage and the clock
+RFC9915-11.3-SHOULD-1 4f3123e3 the application gives the DUID, and it has the storage and the clock
+RFC9915-11.4-MUST-1 20b71195 the application gives the DUID, and it has the storage and the clock
+RFC9915-11.4-SHOULD-1 72b88dd2 the application gives the DUID, and it has the storage and the clock
+RFC9915-11.4-SHOULD-2 6c29aac1 the application gives the DUID, and it has the storage and the clock
+RFC9915-12-MUST-1 f438fccd the application gives the IAID in the configuration of the client
+RFC9915-12-MUST-2 d9be47de the application gives the IAID in the configuration of the client
+RFC9915-15-SHOULD-1 5409307b the application gives the random numbers
+RFC9915-18.2.10.5-SHOULD-2 9452b4c9 the application has the other sources of the configuration
 
 [not-applicable]
 RFC791-2.3-MUST-4 5cf61131 it tells why a datagram is cut, and states no rule
@@ -912,6 +931,70 @@ RFC1812-5.3.5.2-MUST-2 2bcd9167 RFC 2644 sec 3 takes the place of this rule, and
 RFC1812-5.3.5.2-MUST-3 3db37fd4 RFC 2644 sec 3 takes the place of this rule, and has the default at no forwarding
 RFC1812-5.3.5.2-MUST-4 e28128a4 RFC 2644 sec 3 takes the place of this rule, and has the default at no forwarding
 RFC1812-5.3.13.6-MUST-2 155fa6ed RFC 791 sec 3.1 has the high bit for a time that is not from midnight UT, and its rows have the link
+RFC9915-7.2-MUST-2 637416ad the library has no DHCP server and no relay agent
+RFC9915-7.2-MUST-4 e210791f the library has no DHCP server and no relay agent
+RFC9915-7.2-MUST-5 6b653afb the library has no DHCP server and no relay agent
+RFC9915-9.1-MUST-1 afd7ada9 the library has no DHCP relay agent
+RFC9915-9.2-MUST-1 afd7ada9 the library has no DHCP relay agent
+RFC9915-13.1-MUST-1 a0506f8a the library has no DHCP server
+RFC9915-13.1-SHOULD-1 2b240395 the library has no DHCP server
+RFC9915-13.1-MUST-2 a55227cb the library has no DHCP server
+RFC9915-13.1-MUST-3 46ea70ac the library has no DHCP server
+RFC9915-14-SHOULD-1 a0d41b77 the library has no DHCP server
+RFC9915-15-MUST-2 8dfb1974 the client accepts no Reconfigure message
+RFC9915-16-SHOULD-2 b79830ea the library has no DHCP server and no relay agent
+RFC9915-16-SHOULD-3 79998618 the library has no DHCP server and no relay agent
+RFC9915-16.2-MUST-2 c4ecf610 the library has no DHCP server
+RFC9915-16.3-MUST-2 39440f11 the library has no DHCP server and no relay agent
+RFC9915-16.4-MUST-2 e69e5e69 the library has no DHCP server
+RFC9915-16.5-MUST-2 4f4ef4be the library has no DHCP server
+RFC9915-16.6-MUST-2 2128898e the library has no DHCP server
+RFC9915-16.7-MUST-2 c5bbb33b the library has no DHCP server
+RFC9915-16.8-MUST-2 5cdb2328 the library has no DHCP server
+RFC9915-16.9-MUST-2 0d42f562 the library has no DHCP server
+RFC9915-16.11-MUST-1 d10f6dd6 the library has no DHCP server and no relay agent
+RFC9915-16.12-MUST-2 1ae8a909 the library has no DHCP server
+RFC9915-18.1-MUST-1 22ede777 the library has no DHCP server
+RFC9915-18.2-SHOULD-2 fb3da8e1.1 the client accepts no Reconfigure message
+RFC9915-18.2-MUST-1 fb3da8e1.2 the client accepts no Reconfigure message
+RFC9915-18.2-SHOULD-3 9ff1b34f the client accepts no Reconfigure message
+RFC9915-18.2.1-MUST-7 dac9b70f the client has 0 for the MRC and the MRD of a Solicit
+RFC9915-18.2.1-SHOULD-4 9387319d the client has 0 for the MRC and the MRD of a Solicit
+RFC9915-18.2.4-MUST-2 47a450e7 the client accepts no Reconfigure message
+RFC9915-18.2.6-MUST-3 27215db2 the client accepts no Reconfigure message
+RFC9915-18.2.11-SHOULD-1 83d4550c the client accepts no Reconfigure message
+RFC9915-18.2.11-MUST-2 0d42ba35 the client accepts no Reconfigure message
+RFC9915-20.2-MUST-1 3429e42a the client accepts no Reconfigure message
+RFC9915-20.3-MUST-1 dd501263 the client accepts no Reconfigure message
+RFC9915-20.3-MUST-2 7db70bdf the client accepts no Reconfigure message
+RFC9915-20.3-MUST-3 4bc17260 the client accepts no Reconfigure message
+RFC9915-20.3-MUST-4 eac97fbc the client accepts no Reconfigure message
+RFC9915-20.3-MUST-5 8463b9ab the client accepts no Reconfigure message
+RFC9915-20.4.2-MUST-1 2166af02 the library has no DHCP server
+RFC9915-21.4-MUST-1 156546ba the library has no DHCP server
+RFC9915-21.5-SHOULD-2 6e6d1132 the library has no DHCP server
+RFC9915-21.5-SHOULD-3 f29b05ec the library has no DHCP server
+RFC9915-21.6-MUST-2 d824740b the library has no DHCP server
+RFC9915-21.12-MUST-1 87d0ae7c the library has no DHCP server
+RFC9915-21.13-MUST-1 07453ddd the library has no DHCP server
+RFC9915-21.14-MUST-1 a50fc6da the library has no DHCP server
+RFC9915-21.15-MUST-1 2f39d38d the client does not send the option
+RFC9915-21.15-MUST-2 f00b61e5 the client does not send the option
+RFC9915-21.16-MUST-1 59ef67b2 the client does not send the option
+RFC9915-21.17-MUST-1 55f087b9 the client does not send the option
+RFC9915-21.17-MUST-2 69ddecd7 the client does not send the option
+RFC9915-21.17-MUST-3 49c413a9 the client does not send the option
+RFC9915-21.18-MUST-1 1c8df598 the library has no DHCP server and no relay agent
+RFC9915-21.18-MUST-2 a2dc27d6 the library has no DHCP server and no relay agent
+RFC9915-21.18-SHOULD-1 dfaa4d55.1 the library has no DHCP server and no relay agent
+RFC9915-21.18-SHOULD-2 dfaa4d55.2 the library has no DHCP server and no relay agent
+RFC9915-21.18-SHOULD-3 bca1b7db the library has no DHCP server and no relay agent
+RFC9915-21.21-MUST-1 156546ba the library has no DHCP server
+RFC9915-21.22-MUST-1 b2fc134b the library has no DHCP server
+RFC9915-21.23-SHOULD-1 b7dfd2cc the library has no DHCP server
+RFC9915-21.23-MUST-4 93c79abd the library has no DHCP server
+RFC9915-A-MUST-1 93a7f06d it is about the implementations of RFC 8415
+RFC9915-18.2.9-MUST-4 ef1b82c1.3 a client that sends a Solicit sends no Information-request, so the value has no use
 
 [deviation]
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources

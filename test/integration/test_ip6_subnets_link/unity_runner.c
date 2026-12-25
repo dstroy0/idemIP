@@ -93,21 +93,21 @@ int main(void)
   run_test(test_an_excluded_prefix_is_on_no_link_of_the_router, "test_an_excluded_prefix_is_on_no_link_of_the_router", 103);
   run_test(test_a_prefix_that_is_too_small_is_news, "test_a_prefix_that_is_too_small_is_news", 133);
   run_test(test_a_prefix_of_64_bits_is_the_subnet, "test_a_prefix_of_64_bits_is_the_subnet", 144);
-  run_test(test_the_lifetimes_run_down_with_the_prefix, "test_the_lifetimes_run_down_with_the_prefix", 156);
-  run_test(test_a_new_prefix_takes_the_place_of_the_old_one, "test_a_new_prefix_takes_the_place_of_the_old_one", 177);
-  run_test(test_a_prefix_that_ended_before_a_restart_goes_to_the_hosts, "test_a_prefix_that_ended_before_a_restart_goes_to_the_hosts", 207);
-  run_test(test_a_release_takes_the_subnet_back, "test_a_release_takes_the_subnet_back", 221);
-  run_test(test_the_router_lifetime_follows_the_router_of_the_provider, "test_the_router_lifetime_follows_the_router_of_the_provider", 238);
-  run_test(test_a_router_with_no_prefix_is_no_default_router, "test_a_router_with_no_prefix_is_no_default_router", 253);
-  run_test(test_a_private_prefix_makes_no_default_router, "test_a_private_prefix_makes_no_default_router", 276);
-  run_test(test_a_subnet_can_be_deprecated, "test_a_subnet_can_be_deprecated", 299);
-  run_test(test_the_subnet_comes_back_with_the_interface, "test_the_subnet_comes_back_with_the_interface", 322);
-  run_test(test_a_prefix_waits_for_the_interface, "test_a_prefix_waits_for_the_interface", 335);
-  run_test(test_the_address_of_the_router_has_a_test, "test_the_address_of_the_router_has_a_test", 357);
-  run_test(test_a_table_with_no_room_has_another_try, "test_a_table_with_no_room_has_another_try", 383);
-  run_test(test_the_table_of_the_prefixes_has_a_bound, "test_the_table_of_the_prefixes_has_a_bound", 439);
-  run_test(test_the_hint_has_room_for_each_interface, "test_the_hint_has_room_for_each_interface", 467);
-  run_test(test_a_call_with_a_missing_part_is_refused, "test_a_call_with_a_missing_part_is_refused", 491);
+  run_test(test_the_lifetimes_run_down_with_the_prefix, "test_the_lifetimes_run_down_with_the_prefix", 161);
+  run_test(test_a_new_prefix_takes_the_place_of_the_old_one, "test_a_new_prefix_takes_the_place_of_the_old_one", 182);
+  run_test(test_a_prefix_that_ended_before_a_restart_goes_to_the_hosts, "test_a_prefix_that_ended_before_a_restart_goes_to_the_hosts", 212);
+  run_test(test_a_release_takes_the_subnet_back, "test_a_release_takes_the_subnet_back", 231);
+  run_test(test_the_router_lifetime_follows_the_router_of_the_provider, "test_the_router_lifetime_follows_the_router_of_the_provider", 248);
+  run_test(test_a_router_with_no_prefix_is_no_default_router, "test_a_router_with_no_prefix_is_no_default_router", 263);
+  run_test(test_a_private_prefix_makes_no_default_router, "test_a_private_prefix_makes_no_default_router", 286);
+  run_test(test_a_subnet_can_be_deprecated, "test_a_subnet_can_be_deprecated", 309);
+  run_test(test_the_subnet_comes_back_with_the_interface, "test_the_subnet_comes_back_with_the_interface", 332);
+  run_test(test_a_prefix_waits_for_the_interface, "test_a_prefix_waits_for_the_interface", 345);
+  run_test(test_the_address_of_the_router_has_a_test, "test_the_address_of_the_router_has_a_test", 367);
+  run_test(test_a_table_with_no_room_has_another_try, "test_a_table_with_no_room_has_another_try", 393);
+  run_test(test_the_table_of_the_prefixes_has_a_bound, "test_the_table_of_the_prefixes_has_a_bound", 449);
+  run_test(test_the_hint_has_room_for_each_interface, "test_the_hint_has_room_for_each_interface", 477);
+  run_test(test_a_call_with_a_missing_part_is_refused, "test_a_call_with_a_missing_part_is_refused", 501);
 
   return UNITY_END();
 }

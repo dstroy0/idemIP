@@ -809,6 +809,10 @@ void test_the_elapsed_time_reciprocal_is_exact_over_the_whole_field(void)
 
 // sec 18.2.1: the Solicit carries a Client Identifier, an IA option, an Elapsed Time option and an
 // Option Request option, and sec 16.2 has a server discard one that carries a Server Identifier.
+//
+// RFC 9915 sec 18.2.1: "The client MUST NOT include any other options in the Solicit message, except as specifically
+// allowed in the definition of individual options."
+// RFC 9915 sec 21.6: "The client SHOULD NOT send the IA Address option with an unspecified address (::)."
 void test_the_solicit_carries_the_options_sec_18_2_1_names(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
@@ -1040,6 +1044,8 @@ void test_each_later_rt_doubles_inside_the_sec_15_bound(void)
 }
 
 // sec 15: "MRT specifies an upper bound on the value of RT ... if (RT > MRT) RT = MRT + RAND*MRT".
+//
+// RFC 9915 sec 18.2.1: "A DHCP client SHOULD choose MRC and MRD values of 0."
 void test_the_retransmission_timeout_stops_at_mrt(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00000009u);
@@ -1060,6 +1066,9 @@ void test_the_retransmission_timeout_stops_at_mrt(void)
 
 // sec 21.9: elapsed-time is "measured from the time at which the client sent the first message in the
 // message exchange", in hundredths of a second, and 0xffff stands for anything longer than the field.
+//
+// RFC 9915 sec 15: "The client MUST update an "elapsed-time" value within an Elapsed Time option (see Section 21.9) in
+// the retransmitted message."
 void test_the_elapsed_time_counts_from_the_first_message(void)
 {
     static const uint32_t at[6] = {
@@ -1082,6 +1091,20 @@ void test_the_elapsed_time_counts_from_the_first_message(void)
 
 // sec 16: "A client or server MUST discard any received DHCP messages with an unknown message type",
 // and sec 16.2 and sec 16.4 through sec 16.14 name every type a client discards outright.
+//
+// RFC 9915 sec 16.2: "Clients MUST discard any received Solicit messages."
+// RFC 9915 sec 16.4: "Clients MUST discard any received Request messages."
+// RFC 9915 sec 16.5: "Clients MUST discard any received Confirm messages."
+// RFC 9915 sec 16.6: "Clients MUST discard any received Renew messages."
+// RFC 9915 sec 16.7: "Clients MUST discard any received Rebind messages."
+// RFC 9915 sec 16.8: "Clients MUST discard any received Decline messages."
+// RFC 9915 sec 16.9: "Clients MUST discard any received Release messages."
+// RFC 9915 sec 16.12: "Clients MUST discard any received Information-request messages."
+// RFC 9915 sec 16.13: "Clients MUST discard any received Relay-forward messages."
+// RFC 9915 sec 16.14: "Clients and servers MUST discard any received Relay-reply messages."
+// RFC 9915 sec 16.11: "Clients MUST discard any Reconfigure message that meets any of the following conditions:"
+// RFC 9915 sec 18.2.11: "The message MUST be dropped if it doesn't pass the validation, as explained in Section 16.11"
+// RFC 9915 sec 22.3: "a DHCP client MUST discard any Reconfigure message that does not include authentication"
 void test_the_client_discards_every_type_it_must(void)
 {
     static const uint8_t reject[12] = {
@@ -1129,6 +1152,11 @@ void test_a_message_with_no_server_identifier_is_discarded(void)
 
 // sec 16.3: "the contents of the Client Identifier option do not match the client's DUID" is a
 // discard, and so is the option being absent.
+//
+// RFC 9915 sec 11: "Clients and servers MUST treat DUIDs as opaque values and MUST only compare DUIDs for equality."
+// RFC 9915 sec 11: "Clients and servers SHOULD NOT in any other way interpret DUIDs."
+// RFC 9915 sec 16.10: "the Reply message MUST include a Client Identifier option, and the contents of the Client
+// Identifier option MUST match the DUID of the client."
 void test_a_message_whose_client_identifier_is_not_ours_is_discarded(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
@@ -1223,6 +1251,9 @@ void test_a_server_identifier_under_three_octets_is_refused(void)
 
 // sec 18.2.1: "If the client receives a valid Advertise message that includes a Preference option with
 // a preference value of 255, the client immediately begins a client-initiated message exchange."
+//
+// RFC 9915 sec 18.2.1: "A client MUST collect valid Advertise messages for the first RT seconds, unless it receives a
+// valid Advertise message with a preference value of 255."
 void test_a_preference_of_255_requests_at_once(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
@@ -1238,6 +1269,9 @@ void test_a_preference_of_255_requests_at_once(void)
 // sec 18.2.1: a lesser preference keeps the client collecting, and "If the first RT elapses and the
 // client has received a valid Advertise message, the client SHOULD continue with a client-initiated
 // message exchange by sending a Request message."
+//
+// RFC 9915 sec 18.2.1: "A client MUST collect valid Advertise messages for the first RT seconds, unless it receives a
+// valid Advertise message with a preference value of 255."
 void test_a_lesser_preference_waits_for_the_first_rt(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
@@ -1301,6 +1335,8 @@ void test_the_highest_preference_advertise_wins(void)
 
 // sec 18.2.9: "The client MUST ignore any Advertise message that contains no addresses ... with the
 // exception that the client MUST process an included SOL_MAX_RT option."
+//
+// RFC 9915 sec 18.2.9: "The client ignoring an Advertise message MUST NOT restart the Solicit retransmission timer."
 void test_an_advertise_with_no_address_is_ignored(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
@@ -1323,6 +1359,10 @@ void test_an_advertise_with_no_address_is_ignored(void)
 // sec 18.2.9 and sec 21.24: the SOL_MAX_RT option is taken "even if ... the Advertise message will be
 // discarded by the client", and sec 21.24 has the client "ignore any SOL_MAX_RT option values that are
 // less than 60 or more than 86400".
+//
+// RFC 9915 sec 21.24: "the client MUST set its internal SOL_MAX_RT parameter to the value contained in the SOL_MAX_RT
+// option."
+// RFC 9915 sec 18.2.9: "MUST process an included SOL_MAX_RT option"
 void test_sol_max_rt_is_taken_from_a_discarded_advertise(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
@@ -1348,6 +1388,8 @@ void test_sol_max_rt_is_taken_from_a_discarded_advertise(void)
 }
 
 // sec 21.24: an override outside 60 through 86400 is ignored, so the default MRT stands.
+//
+// RFC 9915 sec 21.24: "MUST be in this range: 60 <= 'value' <= 86400 (1 day)."
 void test_a_sol_max_rt_outside_its_range_is_ignored(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
@@ -1575,6 +1617,8 @@ void test_an_option_of_the_wrong_length_is_read_as_though_it_were_absent(void)
 // The same reading of a server identifier, which sec 11.1 bounds: a DUID is "at least 1 octet and at
 // most 128 octets" of type-specific data behind its two-octet type code. sec 16 discards a message
 // whose Server Identifier is not one - there is no server to address the next message to.
+//
+// RFC 9915 sec 11: "Clients and servers MUST NOT restrict DUIDs to the types defined in this document"
 void test_a_server_identifier_outside_its_bounds_is_not_one(void)
 {
     static const uint16_t lens[] = {2u, (uint16_t)(IDEMIP_DHCP6_DUID_MAX + 1u)};
@@ -1714,6 +1758,12 @@ void test_a_reply_with_no_ia_na_assigns_nothing(void)
 
 // sec 14.2 and sec 21.4: T1 or T2 of 0 leaves the time to the client. sec 21.4 recommends 0.5 and 0.8
 // of the shortest preferred lifetime, taken here as x>>1 and (x>>1)+(x>>2)+(x>>5).
+//
+// RFC 9915 sec 14.2: "When T1 and/or T2 values are set to 0, the client MUST choose a time to avoid message storms."
+// RFC 9915 sec 14.2: "it MUST NOT transmit immediately."
+// RFC 9915 sec 18.2.4: "The client MUST follow the rules defined in Section 14.2."
+// RFC 9915 sec 21.4: "The client MUST follow the rules defined in Section 14.2."
+// RFC 9915 sec 21.21: "The client MUST follow the rules defined in Section 14.2."
 void test_a_zero_t1_and_t2_are_chosen_by_the_client(void)
 {
     to_bound(work_a, &g_cfg_a, 0u, 0u, 1000u, 2000u);
@@ -1752,6 +1802,9 @@ void test_a_client_picked_t1_or_t2_never_lands_on_zero(void)
 // sec 18.2.5: the leases are gone once "the valid lifetimes of all leases across all IAs have expired",
 // "at which time the client uses the Solicit message to locate a new DHCP server". A server is free to
 // put T1 past the valid lifetime, and then BOUND is where that deadline lands.
+//
+// RFC 9915 sec 18.2.13: "The client SHOULD also try to obtain new bindings and other configuration information from a
+// new server for the same interface."
 void test_a_bound_lease_that_reaches_its_valid_lifetime_starts_over(void)
 {
     to_bound(work_a, &g_cfg_a, 100u, 200u, 10u, 20u);
@@ -1903,6 +1956,12 @@ void test_an_obsolete_use_multicast_reply_sends_nothing_at_once(void)
 // this loop: "a client rejects a server's response, repeats the request and gets the same server response". Here
 // the server answers each Solicit at once with a preference of 255, and each Request with NotOnLink. A message
 // past the limit is BUSY, and it goes when the bucket has a message again.
+//
+// RFC 9915 sec 14.1: "A transmission rate limit SHOULD be configurable."
+// RFC 9915 sec 14.2: "The client MUST choose renew and rebind times to not violate rate-limiting restrictions as
+// defined in Section 14.1."
+// RFC 9915 sec 18.2.10: "the client MUST limit the rate at which it retransmits the message and limit the duration of
+// the time during which it retransmits the message"
 void test_a_server_that_refuses_each_request_does_not_get_a_message_storm(void)
 {
     const uint32_t span_ms = 60000u;
@@ -1978,6 +2037,10 @@ void test_a_message_to_a_multicast_address_is_discarded(void)
 
 // RFC 9915 sec 18.2.10.5: an option that a Reply does not have again is revoked. The Reply to a Confirm has no
 // configuration, so it revokes nothing. The caller tells the two apart by @ref Dhcp6Io::configured.
+//
+// RFC 9915 sec 18.2.10.5: "the client SHOULD stop using the previously received configuration information."
+// RFC 9915 sec 18.2.10.5: "a client that previously received an NTP server address from the DHCP server and does not
+// receive it anymore MUST stop using the configured NTP server address."
 void test_a_reply_that_revokes_an_option_is_not_a_confirm_reply(void)
 {
     const Dhcp6Io *const io = IDEMIP_DHCP6_IO(work_a);
@@ -2102,6 +2165,9 @@ void test_a_rapid_commit_reply_with_no_lease_binds_nothing(void)
 // sec 18.2.4: "At time T1, the client initiates a Renew/Reply message exchange", and sec 18.2.5 has
 // the exchange "terminated when the earliest time T2 is reached, at which point the client begins the
 // Rebind message exchange". sec 18.2.5 drops the Server Identifier from the Rebind.
+//
+// RFC 9915 sec 21.4: "the client MUST use the values in the T1 and T2 fields for the T1 and T2 times, unless values in
+// those fields are 0."
 void test_t1_starts_the_renew_and_t2_the_rebind(void)
 {
     to_bound(work_a, &g_cfg_a, 10u, 20u, 300u, 400u);
@@ -2296,6 +2362,11 @@ void test_a_rebind_reply_that_names_no_server_is_refused(void)
 
 // sec 18.2.3: the Confirm carries the client's IAs with T1, T2 and both lifetimes at 0, no Server
 // Identifier per sec 16.5, and the exchange ends at CNF_MAX_RD with the leases kept.
+//
+// RFC 9915 sec 18.2.3: "The client SHOULD set the T1 and T2 fields in any IA_NA options (see Section 21.4) and the
+// preferred- lifetime and valid-lifetime fields in the IA Address options (see Section 21.6) to 0"
+// RFC 9915 sec 18.2.3: "the client SHOULD continue to use any leases, using the last known lifetimes for those leases,
+// and SHOULD continue to use any other previously obtained configuration parameters."
 void test_the_confirm_zeroes_its_times_and_ends_at_cnf_max_rd(void)
 {
     to_bound(work_a, &g_cfg_a, 100u, 200u, 300u, 400u);
@@ -2374,6 +2445,9 @@ void test_the_release_names_the_server_and_the_lease(void)
 
 // sec 15 with sec 18.2.7's REL_MAX_RC and sec 18.2.8's DEC_MAX_RC: the exchange fails once the client
 // has transmitted the message MRC times.
+//
+// RFC 9915 sec 18.2.7: "Implementations SHOULD retransmit one or more times but MAY choose to terminate the
+// retransmission procedure early."
 void test_release_and_decline_stop_at_their_retry_counts(void)
 {
     to_bound(work_a, &g_cfg_a, 100u, 200u, 300u, 400u);
@@ -2498,6 +2572,200 @@ void test_a_reply_to_the_decline_completes_it(void)
     for (uint32_t i = 0u; i < IDEMIP_IP6_ADDR_LEN; i++)
     {
         TEST_ASSERT_EQUAL_HEX8(0u, IDEMIP_DHCP6_IO(work_a)->addr[i]);
+    }
+}
+
+// How many options of @p code the built message has, at the top level.
+static unsigned out_count(uint16_t code)
+{
+    unsigned count = 0u;
+    for (size_t at = IDEMIP_DHCP6_MSG_OFF_OPTIONS; at + IDEMIP_DHCP6_OPT_HDR_LEN <= g_out_len;
+         at += (size_t)IDEMIP_DHCP6_OPT_HDR_LEN + rd16(g_out + at + 2u))
+    {
+        count += (rd16(g_out + at) == code) ? 1u : 0u;
+    }
+    return count;
+}
+
+// The options that RFC 9915 sec 18.2 has in each message of a client. A client with a lease comes to each exchange.
+//
+// RFC 9915 sec 18.2.1: "The client MUST include a Client Identifier option (see Section 21.2) to identify itself to the
+// server."
+// RFC 9915 sec 18.2.1: "The client MUST include an Elapsed Time option (see Section 21.9) to indicate how long the
+// client has been trying to complete the current DHCP message exchange."
+// RFC 9915 sec 18.2.1: "The client MUST include an Option Request option (ORO) (see Section 21.7) to request the
+// SOL_MAX_RT option (see Section 21.24) and any other options the client is interested in receiving."
+// RFC 9915 sec 18.2.2: "The client MUST include the identifier of the destination server in a Server Identifier option"
+// RFC 9915 sec 18.2.2: "The client MUST include a Client Identifier option (see Section 21.2) to identify itself to the
+// server."
+// RFC 9915 sec 18.2.2: "The client MUST include an Elapsed Time option (see Section 21.9) to indicate how long the
+// client has been trying to complete the current DHCP message exchange."
+// RFC 9915 sec 18.2.2: "The client MUST include an Option Request option (see Section 21.7) to request the SOL_MAX_RT
+// option (see Section 21.24) and any other options the client is interested in receiving."
+// RFC 9915 sec 18.2.3: "The client MUST include a Client Identifier option (see Section 21.2) to identify itself to the
+// server."
+// RFC 9915 sec 18.2.3: "The client MUST include an Elapsed Time option (see Section 21.9) to indicate how long the
+// client has been trying to complete the current DHCP message exchange."
+// RFC 9915 sec 18.2.4: "The client MUST include a Server Identifier option (see Section 21.3)"
+// RFC 9915 sec 18.2.4: "The client MUST include a Client Identifier option (see Section 21.2) to identify itself to the
+// server."
+// RFC 9915 sec 18.2.4: "The client MUST include an Elapsed Time option (see Section 21.9) to indicate how long the
+// client has been trying to complete the current DHCP message exchange."
+// RFC 9915 sec 18.2.6: "The client SHOULD include a Client Identifier option (see Section 21.2) to identify itself to
+// the server"
+// RFC 9915 sec 18.2.6: "The client MUST include an Elapsed Time option (see Section 21.9) to indicate how long the
+// client has been trying to complete the current DHCP message exchange."
+// RFC 9915 sec 18.2.6: "The client MUST include an Option Request option (see Section 21.7) to request the INF_MAX_RT
+// option (see Section 21.25), the Information Refresh Time option (see Section 21.23), and any other options the client
+// is interested in receiving."
+// RFC 9915 sec 18.2.7: "The client MUST include a Server Identifier option (see Section 21.3)"
+// RFC 9915 sec 18.2.7: "The client MUST include a Client Identifier option (see Section 21.2) to identify itself to the
+// server."
+// RFC 9915 sec 18.2.7: "The client MUST include an Elapsed Time option (see Section 21.9) to indicate how long the
+// client has been trying to complete the current DHCP message exchange."
+// RFC 9915 sec 18.2.8: "The client MUST include a Server Identifier option (see Section 21.3)"
+// RFC 9915 sec 18.2.8: "The client MUST include a Client Identifier option (see Section 21.2) to identify itself to the
+// server."
+// RFC 9915 sec 18.2.8: "The client MUST include an Elapsed Time option (see Section 21.9) to indicate how long the
+// client has been trying to complete the current DHCP message exchange."
+// RFC 9915 sec 18.2.8: "The addresses to be declined MUST be included in the IAs."
+// RFC 9915 sec 21.4: "In a message sent by a client to a server, the T1 and T2 fields SHOULD be set to 0."
+// RFC 9915 sec 21.5: "The client SHOULD NOT send this option."
+// RFC 9915 sec 21.6: "In a message sent by a client to a server, the preferred-lifetime and valid-lifetime fields
+// SHOULD be set to 0."
+// RFC 9915 sec 21.7: "A client MUST include an Option Request option in a Solicit, Request, Renew, Rebind, or
+// Information-request message to inform the server about options the client wants the server to send to the client."
+// RFC 9915 sec 21.7: "The Option Request option MUST NOT include the following option codes:"
+// RFC 9915 sec 21.7: "Option codes encapsulated in a container option SHOULD NOT appear in an Option Request option"
+// RFC 9915 sec 21.9: "A client MUST include an Elapsed Time option in messages to indicate how long the client has been
+// trying to complete a DHCP message exchange."
+// RFC 9915 sec 21.23: "A DHCP client MUST request this option in the Option Request option (see Section 21.7) when
+// sending Information-request messages."
+// RFC 9915 sec 21.23: "A client MUST NOT request this option in the Option Request option in any other messages."
+// RFC 9915 sec 21.24: "A DHCP client MUST include the SOL_MAX_RT option code in any Option Request option (see Section
+// 21.7) it sends in a Solicit message."
+// RFC 9915 sec 21.25: "A DHCP client MUST include the INF_MAX_RT option code in any Option Request option (see Section
+// 21.7) it sends in an Information-request message."
+// RFC 9915 sec 21.7: "Other top-level option codes MUST appear in the Option Request option or they will not be sent by
+// the server."
+void test_each_message_has_the_options_of_its_exchange(void)
+{
+    static const struct
+    {
+        uint8_t type;
+        embed_bool server;
+        embed_bool request;
+        embed_bool leased;
+    } each[] = {
+        {IDEMIP_DHCP6_SOLICIT, EMBED_FALSE, EMBED_TRUE, EMBED_FALSE},
+        {IDEMIP_DHCP6_REQUEST, EMBED_TRUE, EMBED_TRUE, EMBED_TRUE},
+        {IDEMIP_DHCP6_CONFIRM, EMBED_FALSE, EMBED_FALSE, EMBED_TRUE},
+        {IDEMIP_DHCP6_RENEW, EMBED_TRUE, EMBED_TRUE, EMBED_TRUE},
+        {IDEMIP_DHCP6_REBIND, EMBED_FALSE, EMBED_TRUE, EMBED_TRUE},
+        {IDEMIP_DHCP6_RELEASE, EMBED_TRUE, EMBED_FALSE, EMBED_TRUE},
+        {IDEMIP_DHCP6_DECLINE, EMBED_TRUE, EMBED_FALSE, EMBED_TRUE},
+        {IDEMIP_DHCP6_INFORMATION_REQUEST, EMBED_FALSE, EMBED_TRUE, EMBED_FALSE},
+    };
+    // RFC 9915 sec 21.7 has these codes in no Option Request option.
+    static const uint16_t never[] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 11u, 12u, 13u, 14u, 18u, 19u, 20u, 25u, 26u};
+    for (size_t i = 0u; i < sizeof each / sizeof each[0]; i++)
+    {
+        const embed_bool info = (embed_bool)(each[i].type == IDEMIP_DHCP6_INFORMATION_REQUEST);
+        const IdemIpDhcp6Cfg *const cfg = info ? &g_cfg_b : &g_cfg_a;
+        uint32_t now = 0u;
+        Dhcp6.clear(work_a);
+        if (each[i].type == IDEMIP_DHCP6_REQUEST)
+        {
+            arm_start(work_a, cfg, 0x00ABCDEFu);
+            msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+            msg_clientid(cfg);
+            msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+            msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
+            msg_ia_na(cfg->iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
+            feed(work_a);
+        }
+        else if (each[i].leased)
+        {
+            to_bound(work_a, cfg, 10u, 20u, 300u, 400u);
+        }
+        else
+        {
+            arm_start(work_a, cfg, 0x00ABCDEFu);
+        }
+        if (each[i].type == IDEMIP_DHCP6_CONFIRM)
+        {
+            Dhcp6.confirm(work_a);
+        }
+        if (each[i].type == IDEMIP_DHCP6_RELEASE)
+        {
+            Dhcp6.release(work_a);
+        }
+        if (each[i].type == IDEMIP_DHCP6_DECLINE)
+        {
+            Dhcp6.decline(work_a);
+        }
+        if (each[i].type == IDEMIP_DHCP6_RENEW || each[i].type == IDEMIP_DHCP6_REBIND)
+        {
+            now = (each[i].type == IDEMIP_DHCP6_RENEW) ? 10000u : 20000u;
+            tick(work_a, 10000u, 0u);
+            tick(work_a, now, 0u);
+        }
+        if (each[i].leased)
+        {
+            tick(work_a, now, 0u);
+        }
+        TEST_ASSERT_GREATER_THAN_size_t(0u, build(work_a));
+        TEST_ASSERT_EQUAL_HEX8(each[i].type, g_out[IDEMIP_DHCP6_MSG_OFF_TYPE]);
+
+        uint16_t len = 0u;
+        TEST_ASSERT_EQUAL_UINT(1u, out_count(IDEMIP_DHCP6_OPT_CLIENTID));
+        const uint8_t *data = out_opt(IDEMIP_DHCP6_OPT_CLIENTID, &len);
+        TEST_ASSERT_EQUAL_UINT16(cfg->duid_len, len);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(cfg->duid, data, cfg->duid_len);
+        TEST_ASSERT_EQUAL_UINT(1u, out_count(IDEMIP_DHCP6_OPT_ELAPSED_TIME));
+        data = out_opt(IDEMIP_DHCP6_OPT_ELAPSED_TIME, &len);
+        TEST_ASSERT_EQUAL_UINT16(IDEMIP_DHCP6_ELAPSED_LEN, len);
+        TEST_ASSERT_EQUAL_UINT16(0u, rd16(data));
+        TEST_ASSERT_EQUAL_UINT(each[i].server ? 1u : 0u, out_count(IDEMIP_DHCP6_OPT_SERVERID));
+        if (each[i].server)
+        {
+            data = out_opt(IDEMIP_DHCP6_OPT_SERVERID, &len);
+            TEST_ASSERT_EQUAL_UINT16((uint16_t)sizeof g_sduid, len);
+            TEST_ASSERT_EQUAL_HEX8_ARRAY(g_sduid, data, sizeof g_sduid);
+        }
+
+        TEST_ASSERT_EQUAL_UINT(each[i].request ? 1u : 0u, out_count(IDEMIP_DHCP6_OPT_ORO));
+        const uint8_t *const asked = out_opt(IDEMIP_DHCP6_OPT_ORO, &len);
+        unsigned solicit_time = 0u;
+        unsigned info_time = 0u;
+        for (uint16_t at = 0u; asked != NULL && at < len; at = (uint16_t)(at + 2u))
+        {
+            const uint16_t code = rd16(asked + at);
+            for (size_t j = 0u; j < sizeof never / sizeof never[0]; j++)
+            {
+                TEST_ASSERT_NOT_EQUAL_UINT16(never[j], code);
+            }
+            solicit_time += (code == IDEMIP_DHCP6_OPT_SOL_MAX_RT) ? 1u : 0u;
+            info_time += (code == IDEMIP_DHCP6_OPT_INF_MAX_RT || code == IDEMIP_DHCP6_OPT_INFO_REFRESH) ? 1u : 0u;
+        }
+        TEST_ASSERT_EQUAL_UINT((each[i].request && !info) ? 1u : 0u, solicit_time);
+        TEST_ASSERT_EQUAL_UINT(info ? 2u : 0u, info_time);
+
+        TEST_ASSERT_EQUAL_UINT(info ? 0u : 1u, out_count(IDEMIP_DHCP6_OPT_IA_NA));
+        TEST_ASSERT_EQUAL_UINT(0u, out_count(IDEMIP_DHCP6_OPT_IA_TA));
+        data = out_opt(IDEMIP_DHCP6_OPT_IA_NA, &len);
+        if (data != NULL)
+        {
+            TEST_ASSERT_EQUAL_UINT32(0u, rd32(data + 4u));
+            TEST_ASSERT_EQUAL_UINT32(0u, rd32(data + 8u));
+        }
+        if (each[i].leased)
+        {
+            const uint8_t *const address = data + IDEMIP_DHCP6_IA_NA_FIXED_LEN + IDEMIP_DHCP6_OPT_HDR_LEN;
+            TEST_ASSERT_EQUAL_HEX8_ARRAY(g_lease, address, IDEMIP_IP6_ADDR_LEN);
+            TEST_ASSERT_EQUAL_UINT32(0u, rd32(address + IDEMIP_IP6_ADDR_LEN));
+            TEST_ASSERT_EQUAL_UINT32(0u, rd32(address + IDEMIP_IP6_ADDR_LEN + 4u));
+        }
     }
 }
 
@@ -2665,12 +2933,52 @@ void test_an_ntp_server_option_without_exactly_one_valid_source_is_ignored(void)
     TEST_ASSERT_NULL_MESSAGE(io->ntp[1].at, "a source past the count was left in the operand block");
 }
 
+// RFC 9915 sec 10: "The message compression scheme in Section 4.1.4 of [RFC1035] MUST NOT be used." A name is one list
+// of labels, and the label of no octets ends it.
+void test_an_ntp_server_name_that_is_malformed_is_ignored(void)
+{
+    static const struct
+    {
+        uint8_t octet[8];
+        uint8_t len;
+        embed_bool good;
+    } name[] = {
+        {{3u, 'n', 't', 'p', 0u}, 5u, EMBED_TRUE},
+        {{1u, 'a', 2u, 'b', 'c', 0u}, 6u, EMBED_TRUE},
+        {{3u, 'n', 't', 'p', 0xC0u, 4u}, 6u, EMBED_FALSE},
+        {{0xC0u, 0u}, 2u, EMBED_FALSE},
+        {{1u, 'a', 0xC0u}, 3u, EMBED_FALSE},
+        {{64u, 'a', 0u}, 3u, EMBED_FALSE},
+        {{3u, 'n', 't', 'p'}, 4u, EMBED_FALSE},
+        {{3u, 'n', 't'}, 3u, EMBED_FALSE},
+        {{1u, 'a', 0u, 1u, 'b', 0u}, 6u, EMBED_FALSE},
+        {{0u}, 1u, EMBED_FALSE},
+    };
+    for (size_t i = 0u; i < sizeof name / sizeof name[0]; i++)
+    {
+        uint8_t subs[16];
+        Dhcp6.clear(work_b);
+        arm_start(work_b, &g_cfg_b, 0x00112233u);
+        build(work_b);
+        info_reply_begin();
+        msg_ntp(subs, ntp_sub(subs, IDEMIP_DHCP6_NTP_SRV_FQDN, name[i].octet, name[i].len));
+        feed(work_b);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_b)->status);
+        TEST_ASSERT_EQUAL_UINT8(name[i].good ? 1u : 0u, IDEMIP_DHCP6_IO(work_b)->ntp_count);
+    }
+}
+
 // RFC 1035 sec 3.1 limits a whole name to 255 octets, so a longer name gives no source, and a name
 // of exactly 255 octets gives one.
 void test_an_ntp_server_name_past_255_octets_is_ignored(void)
 {
     static uint8_t long_name[IDEMIP_DHCP6_NTP_FQDN_MAX + 1u];
     static uint8_t sub[IDEMIP_DHCP6_OPT_HDR_LEN + IDEMIP_DHCP6_NTP_FQDN_MAX + 1u];
+    // Three labels of 63 octets, then one of 62 octets, and the root: 256 octets.
+    long_name[0] = 63u;
+    long_name[64] = 63u;
+    long_name[128] = 63u;
+    long_name[192] = 62u;
     arm_start(work_b, &g_cfg_b, 0x00112233u);
     build(work_b);
     info_reply_begin();
@@ -2683,6 +2991,7 @@ void test_an_ntp_server_name_past_255_octets_is_ignored(void)
     arm_start(work_b, &g_cfg_b, 0x00112233u);
     build(work_b);
     info_reply_begin();
+    long_name[192] = 61u;
     msg_ntp(sub, ntp_sub(sub, IDEMIP_DHCP6_NTP_SRV_FQDN, long_name, IDEMIP_DHCP6_NTP_FQDN_MAX));
     feed(work_b);
     TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_DHCP6_IO(work_b)->ntp_count);
@@ -2750,6 +3059,11 @@ void test_the_reply_that_binds_a_lease_gives_its_configuration(void)
 
 // sec 21.23: the refresh time schedules the next Information-request, an absent option means
 // IRT_DEFAULT, and "The option value MUST NOT be smaller than IRT_MINIMUM".
+//
+// RFC 9915 sec 21.23: "If the Reply to an Information-request message does not contain this option, the client MUST
+// behave as if the option with the value IRT_DEFAULT was provided."
+// RFC 9915 sec 21.23: "A client MUST use the refresh time IRT_MINIMUM if it receives the option with a value less than
+// IRT_MINIMUM."
 void test_the_information_refresh_time_schedules_the_next_request(void)
 {
     arm_start(work_b, &g_cfg_b, 0x00112233u);
@@ -2781,6 +3095,12 @@ void test_the_information_refresh_time_schedules_the_next_request(void)
 }
 
 // sec 21.25: an INF_MAX_RT override outside 60 through 86400 is ignored, and one inside it is taken.
+//
+// RFC 9915 sec 21.25: "MUST be in this range: 60 <= 'value' <= 86400 (1 day)."
+// RFC 9915 sec 21.25: "A DHCP client MUST ignore any INF_MAX_RT option values that are less than 60 or more than
+// 86400."
+// RFC 9915 sec 21.25: "the client MUST set its internal INF_MAX_RT parameter to the value contained in the INF_MAX_RT
+// option."
 void test_inf_max_rt_is_taken_only_inside_its_range(void)
 {
     arm_start(work_b, &g_cfg_b, 0x00112233u);
@@ -2805,6 +3125,89 @@ void test_inf_max_rt_is_taken_only_inside_its_range(void)
                              "RT settled under the sec 7.6 INF_MAX_RT default");
 }
 
+// RFC 9915 sec 18.2.10 has the option read in a Reply that says that the server failed.
+//
+// RFC 9915 sec 18.2.10: "even if the message contains a Status Code option indicating a failure."
+void test_a_reply_that_fails_gives_its_max_rt(void)
+{
+    const uint32_t least_ms = IDEMIP_DHCP6_MAX_RT_MIN_S * 1000u;
+    arm_start(work_b, &g_cfg_b, 0x00112233u);
+    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_clientid(&g_cfg_b);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    put32(msg_opt(IDEMIP_DHCP6_OPT_INF_MAX_RT, IDEMIP_DHCP6_MAX_RT_LEN), IDEMIP_DHCP6_MAX_RT_MIN_S);
+    msg_status((uint16_t)IDEMIP_DHCP6_STATUS_UNSPEC_FAIL);
+    feed(work_b);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_INFO_REQUESTING, IDEMIP_DHCP6_IO(work_b)->state);
+    uint32_t now = 0u;
+    uint32_t rt = due_at(work_b, 4u * IDEMIP_DHCP6_INF_TIMEOUT_MS, 0u);
+    for (uint32_t step = 0u; step < 14u; step++)
+    {
+        now += rt;
+        tick(work_b, now, 0u);
+        rt = due_at_from(work_b, now, now + (4u * IDEMIP_DHCP6_INF_MAX_RT_MS), 0u) - now;
+    }
+    TEST_ASSERT_UINT32_WITHIN(rand_bound(least_ms), least_ms, rt);
+}
+
+// RFC 9915 sec 18.2.6 and sec 21.23: the first message has a random delay, and so has the first one of each refresh.
+//
+// RFC 9915 sec 18.2.6: "The first Information-request message from the client on the interface MUST be delayed by a
+// random amount of time between 0 and INF_MAX_DELAY."
+// RFC 9915 sec 21.23: "it SHOULD try to update its configuration data by sending an Information- request as specified
+// in Section 18.2.6, except that the client MUST delay sending the first Information-request by a random amount of time
+// between 0 and INF_MAX_DELAY."
+void test_the_first_information_request_waits_for_a_random_time(void)
+{
+    bind_ok(work_b, &g_cfg_b);
+    IDEMIP_DHCP6_IO(work_b)->start_args = (Dhcp6StartArgs){.xid = 1u, .rand = 0xFFFFFFFFu};
+    Dhcp6.start(work_b);
+    uint32_t due = due_at(work_b, 4u * IDEMIP_DHCP6_INF_MAX_DELAY_MS, 0u);
+    TEST_ASSERT_GREATER_THAN_UINT32(0u, due);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(IDEMIP_DHCP6_INF_MAX_DELAY_MS, due);
+    tick(work_b, due, 0u);
+    TEST_ASSERT_GREATER_THAN_size_t(0u, build(work_b));
+    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 1u);
+    msg_clientid(&g_cfg_b);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    feed(work_b);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_b)->state);
+    const uint32_t again = due + (IDEMIP_DHCP6_IRT_DEFAULT_S * 1000u);
+    tick(work_b, again, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_INFO_REQUESTING, IDEMIP_DHCP6_IO(work_b)->state);
+    tick(work_b, again, 0xFFFFFFFFu);
+    TEST_ASSERT_EQUAL_size_t(0u, build(work_b));
+    due = due_at_from(work_b, again, again + (4u * IDEMIP_DHCP6_INF_MAX_DELAY_MS), 0u) - again;
+    TEST_ASSERT_GREATER_THAN_UINT32(0u, due);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(IDEMIP_DHCP6_INF_MAX_DELAY_MS, due);
+}
+
+// RFC 9915 sec 21 has each instance of an option as one of its own. The Server Unicast option of sec 21.12 has no use.
+//
+// RFC 9915 sec 21: "each instance is considered separate and the data areas of the options MUST NOT be concatenated or
+// otherwise combined."
+// RFC 9915 sec 21.12: "When any entity receives the Server Unicast option, the option SHOULD be ignored and the message
+// processing should continue as usual."
+void test_an_option_that_comes_twice_is_not_put_together(void)
+{
+    static const uint16_t obsolete = 12u;
+    arm_start(work_b, &g_cfg_b, 0x00112233u);
+    build(work_b);
+    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg_opt(obsolete, IDEMIP_IP6_ADDR_LEN), .src = g_src,
+               .bytes = IDEMIP_IP6_ADDR_LEN);
+    msg_clientid(&g_cfg_b);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg_opt(IDEMIP_DHCP6_OPT_DNS_SERVERS, IDEMIP_IP6_ADDR_LEN), .src = g_lease,
+               .bytes = IDEMIP_IP6_ADDR_LEN);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg_opt(IDEMIP_DHCP6_OPT_DNS_SERVERS, IDEMIP_IP6_ADDR_LEN),
+               .src = g_lease2, .bytes = IDEMIP_IP6_ADDR_LEN);
+    feed(work_b);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_b)->status);
+    TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_DHCP6_IO(work_b)->dns_count);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_lease, IDEMIP_DHCP6_IO(work_b)->dns, IDEMIP_IP6_ADDR_LEN);
+}
+
 // sec 21.23: an Information Refresh Time of 0xffffffff is infinity, and sec 7.7 has the client holding
 // one never come back for the configuration.
 void test_an_infinite_information_refresh_time_never_asks_again(void)
@@ -2826,6 +3229,8 @@ void test_an_infinite_information_refresh_time_never_asks_again(void)
 // --- the borrow is the instance ---------------------------------------------
 
 // Two clients on two borrows run different exchanges at the same time and share not one byte.
+//
+// RFC 9915 sec 14.1: "the limit MUST be enforced on a per-interface basis."
 void test_two_clients_run_independent_exchanges(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
@@ -3494,6 +3899,12 @@ void test_a_client_that_wants_a_prefix_later_renews(void)
 }
 
 // The earliest lease and the earliest T1 end the wait, whichever association has them.
+//
+// RFC 9915 sec 18.1: "a client MUST be prepared to select appropriate T1/T2 times as described in Section 18.2.4."
+// RFC 9915 sec 18.2.4: "as the client SHOULD renew/ rebind all IAs from the server at the same time, the client MUST
+// select T1 and T2 times from all IA options"
+// RFC 9915 sec 21.21: "the client MUST use the values in the T1 and T2 fields for the T1 and T2 timers, unless values
+// in those fields are 0."
 void test_the_wait_of_a_client_with_a_prefix(void)
 {
     pd_to_bound(work_a, 200u);
@@ -3510,6 +3921,14 @@ void test_the_wait_of_a_client_with_a_prefix(void)
 
 // sec 18.2.1: the client uses "IA_PD options (see Section 21.21) to request prefix delegation", T1 and T2 are 0, and
 // the IA_PD is empty with no preference. sec 21.22 has the unspecified prefix with a length give one.
+//
+// RFC 9915 sec 18.1: "a client SHOULD use a single transaction for all of the IA options required on an interface"
+// RFC 9915 sec 18.2.4: "The client SHOULD NOT include an IA Prefix option with the "IPv6-prefix" field set to 0 unless
+// it is supplying a hint for the prefix length."
+// RFC 9915 sec 21.21: "In a message sent by a client to a server, the T1 and T2 fields SHOULD be set to 0."
+// RFC 9915 sec 21.22: "In a message sent by a client to a server, the preferred-lifetime and valid-lifetime fields
+// SHOULD be set to 0."
+// RFC 9915 sec 21.22: "The client SHOULD NOT send an IA Prefix option with 0 in the "prefix- length" field"
 void test_the_solicit_asks_for_a_prefix(void)
 {
     uint16_t len = 0u;
@@ -3540,6 +3959,9 @@ void test_the_solicit_asks_for_a_prefix(void)
 
 // The Request carries the prefix that the Advertise offered, with lifetimes of 0. The Reply assigns it. sec 18.2.4
 // gives the client the "earliest T1/T2" of its associations.
+//
+// RFC 9915 sec 14.2: "it SHOULD pick renew and/or rebind transmission times so all IA options are handled in one
+// exchange, if possible."
 void test_a_reply_delegates_a_prefix_beside_the_address(void)
 {
     uint16_t len = 0u;
@@ -3651,6 +4073,9 @@ void test_a_renew_goes_on_for_the_association_the_reply_left_out(void)
 }
 
 // A valid lifetime of 0 withdraws one prefix, and the address stays. A new prefix in the same Reply takes its place.
+//
+// RFC 9915 sec 18.2.4: "The client MUST NOT include addresses and prefixes in any IA option that the client did not
+// obtain from the server or that are no longer valid (that have a valid lifetime of 0)."
 void test_a_prefix_with_a_valid_lifetime_of_zero_is_withdrawn(void)
 {
     pd_to_renewing(work_a, 1000u);
@@ -3754,6 +4179,12 @@ void test_a_client_with_a_prefix_checks_a_new_link_with_a_rebind(void)
 
 // sec 18.2.8: "The Decline message is not used in prefix delegation". The address goes, the prefix stays, and with no
 // answer the same is true after the last try. A client of prefixes alone has no address to decline.
+//
+// RFC 9915 sec 18.2.8: "The client SHOULD NOT send a Release message for other bindings it may have received just
+// because it sent a Decline message."
+// RFC 9915 sec 18.2.8: "The client SHOULD retain the non-conflicting bindings."
+// RFC 9915 sec 18.2.8: "The client SHOULD treat the failure to acquire a binding (due to the conflict) as equivalent to
+// not having received the binding"
 void test_a_decline_leaves_the_prefix(void)
 {
     uint16_t len = 0u;
@@ -3782,6 +4213,8 @@ void test_a_decline_leaves_the_prefix(void)
 
 // sec 18.2.7: "The leases to be released MUST be included in the IAs." The Release names both, and with no address it
 // has no IA_NA.
+//
+// RFC 9915 sec 18.2.7: "Any leases for the IAs the client wishes to continue to use MUST NOT be added to the IAs."
 void test_a_release_gives_up_the_prefix_with_the_address(void)
 {
     uint16_t len = 0u;
@@ -3820,6 +4253,9 @@ void test_a_release_gives_up_the_prefix_with_the_address(void)
 // Each unusable IA Prefix option is passed over: a length of 0 or past 128, a preferred lifetime past the valid one
 // (sec 21.22), the prefix ::, a failure in its own options, and one cut short. Another IA_PD comes first, and the
 // client finds its own behind it.
+//
+// RFC 9915 sec 21.22: "The client MUST discard any prefixes for which the preferred lifetime is greater than the valid
+// lifetime."
 void test_an_unusable_prefix_is_passed_over(void)
 {
     static const uint8_t none[IDEMIP_IP6_ADDR_LEN] = {0u};
@@ -4085,6 +4521,9 @@ void test_the_anonymous_solicit_comes_in_every_order(void)
 
 // Sec 4.3.1: the Information-request has no Client Identifier. RFC 9915 sec 16.10 then has the Reply without one, so a
 // client discards a Reply with its DUID.
+//
+// RFC 9915 sec 16.10: "If the client did not include a Client Identifier option in the original message, the Reply
+// message MUST NOT include a Client Identifier option."
 void test_the_anonymous_information_request_names_no_client(void)
 {
     static IdemIpDhcp6Cfg cfg;

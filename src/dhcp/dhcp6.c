@@ -334,6 +334,10 @@ static uint32_t dhcp6_mrt_ms(uint8_t state, const Dhcp6Ctx *ctx)
 
 // MRC. sec 18.2.2 takes REQ_MAX_RC, sec 18.2.7 REL_MAX_RC and sec 18.2.8 DEC_MAX_RC; every other
 // exchange names 0, which sec 15 reads as no bound on the count.
+//
+// RFC 9915 sec 18.2.1: "A DHCP client SHOULD choose MRC and MRD values of 0."
+// RFC 9915 sec 18.2.7: "Implementations SHOULD retransmit one or more times but MAY choose to terminate the
+// retransmission procedure early."
 static uint8_t dhcp6_mrc(uint8_t state)
 {
     switch (state)
@@ -371,6 +375,12 @@ static uint32_t dhcp6_max_delay_ms(uint8_t state)
 
 // sec 21.1, Figure 12: option-code, option-len, then option-len octets. A member whose option-len runs
 // past the region is malformed and the walk stops.
+//
+// RFC 9915 sec 16: "Clients, relay agents, and servers MUST NOT discard messages that contain unknown options"
+// RFC 9915 sec 21: "each instance is considered separate and the data areas of the options MUST NOT be concatenated or
+// otherwise combined."
+// RFC 9915 sec 21.12: "When any entity receives the Server Unicast option, the option SHOULD be ignored and the message
+// processing should continue as usual."
 static const uint8_t *dhcp6_find(const uint8_t *buf, size_t len, uint16_t code, uint16_t *dlen)
 {
     size_t at = 0u;
@@ -486,6 +496,12 @@ static embed_bool dhcp6_timed(const Dhcp6Ctx *ctx, uint8_t ia)
 // client initiates transmissions of Renew/Rebind messages not later than at the T1/T2 times associated
 // with any of the client's bindings (earliest T1/T2)." Whether the earliest T1, or the earliest T2 with
 // @p rebind set, has come. sec 7.7's 0xffffffff is infinity, which never comes.
+//
+// RFC 9915 sec 14.2: "it SHOULD pick renew and/or rebind transmission times so all IA options are handled in one
+// exchange, if possible."
+// RFC 9915 sec 18.1: "a client MUST be prepared to select appropriate T1/T2 times as described in Section 18.2.4."
+// RFC 9915 sec 18.2.4: "as the client SHOULD renew/ rebind all IAs from the server at the same time, the client MUST
+// select T1 and T2 times from all IA options"
 static embed_bool dhcp6_time_due(const Dhcp6Ctx *ctx, embed_bool rebind)
 {
     const IdemIpMs now_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms);
@@ -640,6 +656,11 @@ static uint16_t dhcp6_lease_octets(uint8_t type, uint8_t ia, const Dhcp6Lease *l
 
 // The sec 21.6 IA Address option or the sec 21.22 IA Prefix option of one lease. Both sections have a
 // client send its lifetimes as 0. The caller has the room for it.
+//
+// RFC 9915 sec 21.6: "In a message sent by a client to a server, the preferred-lifetime and valid-lifetime fields
+// SHOULD be set to 0."
+// RFC 9915 sec 21.22: "In a message sent by a client to a server, the preferred-lifetime and valid-lifetime fields
+// SHOULD be set to 0."
 static size_t dhcp6_put_lease(uint8_t *out, size_t cap, size_t at, uint8_t type, uint8_t ia, const Dhcp6Lease *lease)
 {
     const uint16_t code = (ia == DHCP6_IA_NA) ? (uint16_t)IDEMIP_DHCP6_OPT_IAADDR : (uint16_t)IDEMIP_DHCP6_OPT_IAPREFIX;
@@ -669,6 +690,19 @@ static size_t dhcp6_put_lease(uint8_t *out, size_t cap, size_t at, uint8_t type,
 // sec 21.22: a client can send "a non-zero value in the "prefix-length" field and the unspecified value
 // (::) in the "IPv6-prefix" field to indicate a preference for the size of the prefix to be delegated",
 // which goes in an IA_PD with no prefix.
+//
+// RFC 9915 sec 18.2.3: "The client SHOULD set the T1 and T2 fields in any IA_NA options (see Section 21.4) and the
+// preferred- lifetime and valid-lifetime fields in the IA Address options (see Section 21.6) to 0"
+// RFC 9915 sec 18.2.4: "The client MUST NOT include addresses and prefixes in any IA option that the client did not
+// obtain from the server or that are no longer valid (that have a valid lifetime of 0)."
+// RFC 9915 sec 18.2.4: "The client SHOULD NOT include an IA Prefix option with the "IPv6-prefix" field set to 0 unless
+// it is supplying a hint for the prefix length."
+// RFC 9915 sec 18.2.7: "The leases to be released MUST be included in the IAs."
+// RFC 9915 sec 18.2.8: "The addresses to be declined MUST be included in the IAs."
+// RFC 9915 sec 21.4: "In a message sent by a client to a server, the T1 and T2 fields SHOULD be set to 0."
+// RFC 9915 sec 21.6: "The client SHOULD NOT send the IA Address option with an unspecified address (::)."
+// RFC 9915 sec 21.21: "In a message sent by a client to a server, the T1 and T2 fields SHOULD be set to 0."
+// RFC 9915 sec 21.22: "The client SHOULD NOT send an IA Prefix option with 0 in the "prefix- length" field"
 static size_t dhcp6_put_ia(const Dhcp6Ctx *ctx, uint8_t type, uint8_t *out, size_t cap, size_t at, uint8_t ia)
 {
     const Dhcp6Lease any = {.len = ctx->cfg->pd_hint_len};
@@ -715,6 +749,10 @@ static size_t dhcp6_put_ia(const Dhcp6Ctx *ctx, uint8_t type, uint8_t *out, size
 // Decline message." Those two and the Release name leases, so an association with none stays out of them.
 // Each other message asks for every association that the client wants, held or not: sec 18.2.4 "The client
 // MAY include an IA option for each binding it desires but has been unable to obtain."
+//
+// RFC 9915 sec 18.1: "a client SHOULD use a single transaction for all of the IA options required on an interface"
+// RFC 9915 sec 18.2: "the client SHOULD use the best configuration available and continue to request the additional IAs
+// in subsequent messages."
 static embed_bool dhcp6_carries(const Dhcp6Ctx *ctx, uint8_t type, uint8_t ia)
 {
     const embed_bool addresses = type == (uint8_t)IDEMIP_DHCP6_CONFIRM || type == (uint8_t)IDEMIP_DHCP6_DECLINE;
@@ -743,6 +781,9 @@ static embed_bool dhcp6_anonymous(const Dhcp6Ctx *ctx)
 // Whether the messages have the Client Identifier. RFC 7844 sec 4.3.1: with stateless DHCPv6, a client that protects
 // its privacy "SHOULD NOT include client identifiers in their Information-request messages". A stateless client sends
 // no other message.
+//
+// RFC 9915 sec 18.2.6: "The client SHOULD include a Client Identifier option (see Section 21.2) to identify itself to
+// the server"
 static embed_bool dhcp6_names_client(const Dhcp6Ctx *ctx)
 {
     return (embed_bool)(!dhcp6_anonymous(ctx) || !ctx->cfg->stateless);
@@ -775,6 +816,9 @@ static void dhcp6_shuffle(Dhcp6Ctx *ctx, uint8_t *codes, uint8_t count)
 }
 
 // sec 21.9, hundredths of a second since the first message of this exchange went out.
+//
+// RFC 9915 sec 15: "The client MUST update an "elapsed-time" value within an Elapsed Time option (see Section 21.9) in
+// the retransmitted message."
 static size_t dhcp6_put_elapsed(const Dhcp6Ctx *ctx, uint8_t *out, size_t cap, size_t at)
 {
     const size_t past = dhcp6_put(out, cap, at, IDEMIP_DHCP6_OPT_ELAPSED_TIME, NULL, IDEMIP_DHCP6_ELAPSED_LEN);
@@ -795,6 +839,25 @@ static size_t dhcp6_put_elapsed(const Dhcp6Ctx *ctx, uint8_t *out, size_t cap, s
 // sec 3 and sec 4 and RFC 5908 sec 4 are the ones this client reads back out of a Reply. RFC 5908
 // sec 5 lets the NTP code go in the Option Request option of each of these five messages. RFC 7844
 // sec 4.6 has an anonymous client "only request a minimal subset of options".
+//
+// RFC 9915 sec 18.2.1: "The client MUST include an Option Request option (ORO) (see Section 21.7) to request the
+// SOL_MAX_RT option (see Section 21.24) and any other options the client is interested in receiving."
+// RFC 9915 sec 18.2.2: "The client MUST include an Option Request option (see Section 21.7) to request the SOL_MAX_RT
+// option (see Section 21.24) and any other options the client is interested in receiving."
+// RFC 9915 sec 18.2.6: "The client MUST include an Option Request option (see Section 21.7) to request the INF_MAX_RT
+// option (see Section 21.25), the Information Refresh Time option (see Section 21.23), and any other options the client
+// is interested in receiving."
+// RFC 9915 sec 21.7: "The Option Request option MUST NOT include the following option codes:"
+// RFC 9915 sec 21.7: "Option codes encapsulated in a container option SHOULD NOT appear in an Option Request option"
+// RFC 9915 sec 21.23: "A DHCP client MUST request this option in the Option Request option (see Section 21.7) when
+// sending Information-request messages."
+// RFC 9915 sec 21.23: "A client MUST NOT request this option in the Option Request option in any other messages."
+// RFC 9915 sec 21.24: "A DHCP client MUST include the SOL_MAX_RT option code in any Option Request option (see Section
+// 21.7) it sends in a Solicit message."
+// RFC 9915 sec 21.25: "A DHCP client MUST include the INF_MAX_RT option code in any Option Request option (see Section
+// 21.7) it sends in an Information-request message."
+// RFC 9915 sec 21.7: "Other top-level option codes MUST appear in the Option Request option or they will not be sent by
+// the server."
 static size_t dhcp6_put_oro(Dhcp6Ctx *ctx, uint8_t type, uint8_t *out, size_t cap, size_t at)
 {
     const embed_bool info = (embed_bool)(type == (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST);
@@ -846,6 +909,44 @@ static size_t dhcp6_put_code(uint8_t *work, uint8_t type, uint8_t *out, size_t c
 
 // sec 8, Figure 2, then the sec 21 options each sec 18.2 exchange names. Returns the octets written,
 // or 0 when the caller's buffer cannot carry them.
+//
+// RFC 9915 sec 18.2.1: "The client MUST include a Client Identifier option (see Section 21.2) to identify itself to the
+// server."
+// RFC 9915 sec 18.2.1: "The client MUST include an Elapsed Time option (see Section 21.9) to indicate how long the
+// client has been trying to complete the current DHCP message exchange."
+// RFC 9915 sec 18.2.1: "The client MUST NOT include any other options in the Solicit message, except as specifically
+// allowed in the definition of individual options."
+// RFC 9915 sec 18.2.2: "The client MUST include the identifier of the destination server in a Server Identifier option"
+// RFC 9915 sec 18.2.2: "The client MUST include a Client Identifier option (see Section 21.2) to identify itself to the
+// server."
+// RFC 9915 sec 18.2.2: "The client MUST include an Elapsed Time option (see Section 21.9) to indicate how long the
+// client has been trying to complete the current DHCP message exchange."
+// RFC 9915 sec 18.2.3: "The client MUST include a Client Identifier option (see Section 21.2) to identify itself to the
+// server."
+// RFC 9915 sec 18.2.3: "The client MUST include an Elapsed Time option (see Section 21.9) to indicate how long the
+// client has been trying to complete the current DHCP message exchange."
+// RFC 9915 sec 18.2.4: "The client MUST include a Server Identifier option (see Section 21.3)"
+// RFC 9915 sec 18.2.4: "The client MUST include a Client Identifier option (see Section 21.2) to identify itself to the
+// server."
+// RFC 9915 sec 18.2.4: "The client MUST include an Elapsed Time option (see Section 21.9) to indicate how long the
+// client has been trying to complete the current DHCP message exchange."
+// RFC 9915 sec 18.2.6: "The client MUST include an Elapsed Time option (see Section 21.9) to indicate how long the
+// client has been trying to complete the current DHCP message exchange."
+// RFC 9915 sec 18.2.7: "The client MUST include a Server Identifier option (see Section 21.3)"
+// RFC 9915 sec 18.2.7: "The client MUST include a Client Identifier option (see Section 21.2) to identify itself to the
+// server."
+// RFC 9915 sec 18.2.7: "The client MUST include an Elapsed Time option (see Section 21.9) to indicate how long the
+// client has been trying to complete the current DHCP message exchange."
+// RFC 9915 sec 18.2.8: "The client MUST include a Server Identifier option (see Section 21.3)"
+// RFC 9915 sec 18.2.8: "The client MUST include a Client Identifier option (see Section 21.2) to identify itself to the
+// server."
+// RFC 9915 sec 18.2.8: "The client MUST include an Elapsed Time option (see Section 21.9) to indicate how long the
+// client has been trying to complete the current DHCP message exchange."
+// RFC 9915 sec 21.5: "The client SHOULD NOT send this option."
+// RFC 9915 sec 21.7: "A client MUST include an Option Request option in a Solicit, Request, Renew, Rebind, or
+// Information-request message to inform the server about options the client wants the server to send to the client."
+// RFC 9915 sec 21.9: "A client MUST include an Elapsed Time option in messages to indicate how long the client has been
+// trying to complete a DHCP message exchange."
 static size_t dhcp6_write(uint8_t *work, uint8_t type, uint8_t *out, size_t cap)
 {
     Dhcp6Ctx *const ctx = DHCP6_CTX(work);
@@ -990,6 +1091,12 @@ static void dhcp6_begin(Dhcp6Ctx *ctx, uint8_t state)
 
 // sec 21.24 and sec 21.25: an override is taken only when "60 <= value <= 86400", and is otherwise
 // ignored.
+//
+// RFC 9915 sec 21.24: "the client MUST set its internal SOL_MAX_RT parameter to the value contained in the SOL_MAX_RT
+// option."
+// RFC 9915 sec 21.25: "the client MUST set its internal INF_MAX_RT parameter to the value contained in the INF_MAX_RT
+// option."
+// RFC 9915 sec 18.2.9: "MUST process an included SOL_MAX_RT option"
 static void dhcp6_take_max_rt(Dhcp6Ctx *ctx, const uint8_t *opts, size_t olen)
 {
     uint16_t dlen = 0u;
@@ -1024,6 +1131,8 @@ static void dhcp6_take_max_rt(Dhcp6Ctx *ctx, const uint8_t *opts, size_t olen)
 
 // sec 21.3, the server's DUID out of the message and into its own region. sec 11.1 bounds it at
 // "at least 1 octet and at most 128 octets" behind a 2-octet type code.
+//
+// RFC 9915 sec 11: "Clients and servers MUST NOT restrict DUIDs to the types defined in this document"
 static embed_bool dhcp6_take_server_duid(uint8_t *work, const uint8_t *opts, size_t olen)
 {
     Dhcp6Ctx *ctx = DHCP6_CTX(work);
@@ -1049,6 +1158,10 @@ static embed_bool dhcp6_take_server_duid(uint8_t *work, const uint8_t *opts, siz
 //
 // RFC 9915 sec 16.3: "Clients MUST discard any received Advertise message that meets any of the following conditions",
 // and two of the four are here.
+// RFC 9915 sec 11: "Clients and servers MUST treat DUIDs as opaque values and MUST only compare DUIDs for equality."
+// RFC 9915 sec 11: "Clients and servers SHOULD NOT in any other way interpret DUIDs."
+// RFC 9915 sec 16.10: "the Reply message MUST include a Client Identifier option, and the contents of the Client
+// Identifier option MUST match the DUID of the client."
 static embed_bool dhcp6_client_id_matches(const Dhcp6Ctx *ctx, const uint8_t *opts, size_t olen)
 {
     uint16_t dlen = 0u;
@@ -1096,6 +1209,24 @@ static void dhcp6_take_dns(uint8_t *work, const uint8_t *opts, size_t olen)
     io->dns_count = (n > 0xFFu) ? 0xFFu : (uint8_t)n; // GCOVR_EXCL_BR_LINE
 }
 
+// One domain name in the form of RFC 1035 sec 3.1, with a label at least and the root at its end. RFC 9915 sec 10: "The
+// message compression scheme in Section 4.1.4 of [RFC1035] MUST NOT be used." A pointer has the two high bits, so it is
+// more than the 63 octets of the longest label.
+static embed_bool dhcp6_name_ok(const uint8_t *name, uint16_t len)
+{
+    if (len > IDEMIP_DHCP6_NTP_FQDN_MAX)
+    {
+        return EMBED_FALSE;
+    }
+    size_t at = 0u;
+    while (at < len && name[at] != 0u && name[at] <= IDEMIP_DHCP6_LABEL_MAX)
+    {
+        at += 1u + (size_t)name[at];
+    }
+    // The root is the last octet of the option. For a label with an octet too many, or past the end, it is not.
+    return (embed_bool)(at != 0u && at + 1u == len && name[at] == 0u);
+}
+
 // RFC 5908 sec 4: an instance "MUST include one, and only one, time source suboption". A suboption has
 // the sec 21.1 layout, so the option walk reads it. Sec 4.1 gives a unicast address, sec 4.2 a
 // multicast group address and sec 4.3 a name. An instance that does not hold exactly one valid source
@@ -1129,7 +1260,7 @@ static embed_bool dhcp6_ntp_source(const uint8_t *d, uint16_t dlen, Dhcp6NtpSour
     }
     if (src->kind == IDEMIP_DHCP6_NTP_SRV_FQDN)
     {
-        return ((src->len != 0u) && (src->len <= IDEMIP_DHCP6_NTP_FQDN_MAX)) ? EMBED_TRUE : EMBED_FALSE;
+        return dhcp6_name_ok(src->at, src->len);
     }
     // RFC 4291 sec 2.7: a multicast address starts with the octet FF, and no unicast address does.
     const embed_bool multicast = (src->at[0] == 0xFFu) ? EMBED_TRUE : EMBED_FALSE;
@@ -1170,6 +1301,9 @@ static void dhcp6_take_config(uint8_t *work, const uint8_t *opts, size_t olen)
 }
 
 // No reported name server or time source, so none of a past message is left in the operand block.
+//
+// RFC 9915 sec 18.2.10.5: "a client that previously received an NTP server address from the DHCP server and does not
+// receive it anymore MUST stop using the configured NTP server address."
 static void dhcp6_drop_config(Dhcp6Io *io)
 {
     io->dns = NULL;
@@ -1182,6 +1316,10 @@ static void dhcp6_drop_config(Dhcp6Io *io)
 // sec 21.23: the refresh time a stateless client holds until its next Information-request. "If the
 // Reply to an Information-request message does not contain this option, the client MUST behave as if
 // the option with the value IRT_DEFAULT was provided", and the value is never under IRT_MINIMUM.
+//
+// RFC 9915 sec 21.23: "The option value MUST NOT be smaller than IRT_MINIMUM."
+// RFC 9915 sec 21.23: "A client MUST use the refresh time IRT_MINIMUM if it receives the option with a value less than
+// IRT_MINIMUM."
 static uint32_t dhcp6_take_info_refresh(const uint8_t *opts, size_t olen)
 {
     uint16_t dlen = 0u;
@@ -1429,6 +1567,15 @@ static Dhcp6Lease *dhcp6_slot(Dhcp6Ctx *ctx, uint8_t ia, const Dhcp6Lease *lease
 // (x >> 1) + (x >> 2) + (x >> 5), which is 0.78125 and so never later than the recommendation. sec 14.1
 // bounds the transmission rate, so a client-picked time of zero takes the sec 7.6 REN_TIMEOUT. The time
 // that the client picks yields to the one that the server gave, so T1 is never past T2.
+//
+// RFC 9915 sec 14.2: "When T1 and/or T2 values are set to 0, the client MUST choose a time to avoid message storms."
+// RFC 9915 sec 18.2.4: "The client MUST follow the rules defined in Section 14.2."
+// RFC 9915 sec 21.4: "the client MUST use the values in the T1 and T2 fields for the T1 and T2 times, unless values in
+// those fields are 0."
+// RFC 9915 sec 21.4: "The client MUST follow the rules defined in Section 14.2."
+// RFC 9915 sec 21.21: "the client MUST use the values in the T1 and T2 fields for the T1 and T2 timers, unless values
+// in those fields are 0."
+// RFC 9915 sec 21.21: "The client MUST follow the rules defined in Section 14.2."
 static void dhcp6_choose_times(Dhcp6Ctx *ctx, const Dhcp6Ia *view, uint32_t preferred_s)
 {
     const embed_bool infinite = preferred_s == IDEMIP_DHCP6_INFINITY;
@@ -1453,6 +1600,9 @@ static void dhcp6_choose_times(Dhcp6Ctx *ctx, const Dhcp6Ia *view, uint32_t pref
 // One association of a message into the record. sec 18.2.10.1 has the client "Add any new leases in the IA
 // option to the IA as recorded by the client", update the lifetimes of those it has, "Discard any leases from
 // the IA, as recorded by the client, that have a valid lifetime of 0", and leave the others unchanged.
+//
+// RFC 9915 sec 21.6: "the client MUST use the values in the preferred-lifetime and valid-lifetime fields for the
+// preferred and valid lifetimes."
 static uint8_t dhcp6_take_ia(Dhcp6Ctx *ctx, uint8_t ia, const uint8_t *opts, size_t olen)
 {
     const IdemIpMs now_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms);
@@ -1522,6 +1672,9 @@ static embed_bool dhcp6_take_server(uint8_t *work, uint8_t offers, const uint8_t
 // all other Advertise messages." Of two with the same preference, the client takes the one that offers more
 // of the associations it wants, and then the first. sec 21.8 gives an Advertise with no Preference option a
 // preference of 0.
+//
+// RFC 9915 sec 18.2.9: "The client MUST ignore any Advertise message that contains no addresses"
+// RFC 9915 sec 18.2.9: "The client ignoring an Advertise message MUST NOT restart the Solicit retransmission timer."
 static embed_bool dhcp6_take_advertise(uint8_t *work, const uint8_t *opts, size_t olen)
 {
     Dhcp6Ctx *ctx = DHCP6_CTX(work);
@@ -1717,6 +1870,10 @@ static void dhcp6_enter_idle(uint8_t *work)
 // sec 18.2.8 has the client "treat the failure to acquire a binding (due to the conflict) as equivalent to
 // not having received the binding", so the address goes. The delegated prefixes are no part of a Decline and
 // stay, and the next Renew asks for an address again.
+//
+// RFC 9915 sec 18.2.8: "The client SHOULD NOT send a Release message for other bindings it may have received just
+// because it sent a Decline message."
+// RFC 9915 sec 18.2.8: "The client SHOULD retain the non-conflicting bindings."
 static void dhcp6_enter_declined(uint8_t *work)
 {
     Dhcp6Ctx *ctx = DHCP6_CTX(work);
@@ -1784,6 +1941,20 @@ static embed_bool dhcp6_take_reply(uint8_t *work, uint16_t status, const uint8_t
 // One received message, validated as sec 16 requires and acted on per sec 18.2.9 and sec 18.2.10. A
 // message the RFC has the client discard is ERR: the same octets can never be accepted, so there is
 // nothing for a caller to come back for.
+//
+// RFC 9915 sec 16: "A client or server MUST discard any received DHCP messages with an unknown message type."
+// RFC 9915 sec 16.2: "Clients MUST discard any received Solicit messages."
+// RFC 9915 sec 16.4: "Clients MUST discard any received Request messages."
+// RFC 9915 sec 16.5: "Clients MUST discard any received Confirm messages."
+// RFC 9915 sec 16.6: "Clients MUST discard any received Renew messages."
+// RFC 9915 sec 16.7: "Clients MUST discard any received Rebind messages."
+// RFC 9915 sec 16.8: "Clients MUST discard any received Decline messages."
+// RFC 9915 sec 16.9: "Clients MUST discard any received Release messages."
+// RFC 9915 sec 16.12: "Clients MUST discard any received Information-request messages."
+// RFC 9915 sec 16.13: "Clients MUST discard any received Relay-forward messages."
+// RFC 9915 sec 16.14: "Clients and servers MUST discard any received Relay-reply messages."
+// RFC 9915 sec 16.11: "Clients MUST discard any Reconfigure message that meets any of the following conditions:"
+// RFC 9915 sec 18.2.11: "The message MUST be dropped if it doesn't pass the validation, as explained in Section 16.11"
 void idemip_dhcp6_input(uint8_t *work)
 {
     if (!work)
@@ -1982,6 +2153,11 @@ void idemip_dhcp6_input(uint8_t *work)
 // RFC 9915 sec 14.1: "A DHCPv6 client MUST limit the rate of DHCP messages it transmits or retransmits", by "a
 // token bucket". The bucket is one deadline, the time at which it is full again, and each message moves that
 // time one token later. A message goes only while the time is no more than a bucket of tokens ahead.
+//
+// RFC 9915 sec 14.2: "The client MUST choose renew and rebind times to not violate rate-limiting restrictions as
+// defined in Section 14.1."
+// RFC 9915 sec 18.2.10: "the client MUST limit the rate at which it retransmits the message and limit the duration of
+// the time during which it retransmits the message"
 static embed_bool dhcp6_rate_ok(const Dhcp6Ctx *ctx)
 {
     const IdemIpMs now_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms);
@@ -2076,6 +2252,8 @@ static void dhcp6_arm_first(Dhcp6Ctx *ctx, uint32_t rand)
 }
 
 // A later transmission: sec 15's "RT = 2*RTprev + RAND*RTprev", bounded by MRT.
+//
+// RFC 9915 sec 16.1: "A client MUST leave the transaction ID unchanged in retransmissions of a message."
 static void dhcp6_arm_again(Dhcp6Ctx *ctx, uint32_t rand)
 {
     ctx->rt_ms = dhcp6_next_rt(ctx->rt_ms, dhcp6_mrt_ms(dhcp6_pace(ctx), ctx), rand);
@@ -2111,6 +2289,9 @@ static embed_bool dhcp6_mrd_spent(const Dhcp6Ctx *ctx)
 // What each exchange does when sec 15's MRC or MRD runs out. sec 18.2.3 keeps the leases, and so does the Rebind of
 // sec 18.2.12, sec 18.2.4 goes on to the Rebind of sec 18.2.5, and sec 18.2.2 takes one of the actions it lists,
 // which here is a discovery restart.
+//
+// RFC 9915 sec 18.2.3: "the client SHOULD continue to use any leases, using the last known lifetimes for those leases,
+// and SHOULD continue to use any other previously obtained configuration parameters."
 static void dhcp6_exchange_failed(uint8_t *work)
 {
     Dhcp6Ctx *ctx = DHCP6_CTX(work);
@@ -2137,6 +2318,14 @@ static void dhcp6_exchange_failed(uint8_t *work)
 
 // The sec 15 retransmission timer and the sec 21.4 T1 and T2 deadlines. OK when the tick moved the
 // client on, BUSY when nothing was due yet, which is the ordinary answer on most ticks.
+//
+// RFC 9915 sec 18.2.1: "A client MUST collect valid Advertise messages for the first RT seconds, unless it receives a
+// valid Advertise message with a preference value of 255."
+// RFC 9915 sec 18.2.13: "The client SHOULD also try to obtain new bindings and other configuration information from a
+// new server for the same interface."
+// RFC 9915 sec 21.23: "it SHOULD try to update its configuration data by sending an Information- request as specified
+// in Section 18.2.6, except that the client MUST delay sending the first Information-request by a random amount of time
+// between 0 and INF_MAX_DELAY."
 void idemip_dhcp6_tick(uint8_t *work)
 {
     if (!work)
@@ -2456,6 +2645,7 @@ void idemip_dhcp6_renew(uint8_t *work)
     dhcp6_begin_now(work, held ? (uint8_t)IDEMIP_DHCP6_RENEWING : (uint8_t)IDEMIP_DHCP6_IDLE);
 }
 
+// RFC 9915 sec 21.23: "it SHOULD also refresh all data covered by this option."
 void idemip_dhcp6_refresh(uint8_t *work)
 {
     if (!work)
@@ -2514,6 +2704,8 @@ void idemip_dhcp6_hold(uint8_t *work)
 
 // sec 18.2.7, the Release to the server that assigned the leases. The Server Identifier of sec 21.3 is
 // a MUST here, so a client that never recorded one is refused.
+//
+// RFC 9915 sec 18.2.7: "Any leases for the IAs the client wishes to continue to use MUST NOT be added to the IAs."
 void idemip_dhcp6_release(uint8_t *work)
 {
     if (!work)

@@ -194,6 +194,11 @@ static void conf6_sync(uint8_t *work)
 // The link-local address, or null for an interface that cannot send from it. RFC 9915 sec 5: "The client uses a
 // link-local source address or addresses determined through other mechanisms for transmitting and receiving DHCP
 // messages." So the client has the address of this link at each message, and it waits for the test of that address.
+//
+// RFC 9915 sec 18.2.7: "The client MUST NOT use any of the addresses it is releasing as the source address in the
+// Release message or in any subsequently transmitted message."
+// RFC 9915 sec 18.2.8: "The client MUST NOT use any of the addresses it is declining as the source address in the
+// Decline message or in any subsequently transmitted message."
 static const uint8_t *conf6_local(uint8_t *work)
 {
     const uint16_t both = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
@@ -284,6 +289,10 @@ static Conf6Want conf6_want(uint8_t *work)
 // --- the messages --------------------------------------------------------------
 
 // A message that finds no room in the send path waits here for the next tick.
+//
+// RFC 9915 sec 17.1: "it SHOULD send the message through the interface for which configuration information (including
+// the addresses) is being requested."
+// RFC 9915 sec 17.2: "it SHOULD be sent on the interface associated with the upstream router"
 static embed_bool conf6_send(uint8_t *work)
 {
     Conf6Ctx *const ctx = CONF6_CTX(work);
@@ -310,6 +319,9 @@ static embed_bool conf6_send(uint8_t *work)
 }
 
 // The message that the client owes, with its UDP header.
+//
+// RFC 9915 sec 7.2: "clients MUST send DHCP messages to UDP destination port 547."
+// RFC 9915 sec 7.2: "It is RECOMMENDED for clients to send messages from UDP source port 546"
 static embed_bool conf6_build(uint8_t *work)
 {
     Conf6Ctx *const ctx = CONF6_CTX(work);
@@ -349,6 +361,13 @@ static void conf6_take(uint8_t *work)
 
 // RFC 9915 sec 18.2.10.1: "The client performs the duplicate address detection before using the received addresses for
 // any traffic." ndp.h has that test, and the lifetimes start again for an address that is there.
+//
+// RFC 9915 sec 18.2.10.1: "The client MUST perform duplicate address detection as per Section 5.4 of [RFC4862]"
+// RFC 9915 sec 18.2.10.1: "the client MUST NOT assume that any addresses are reachable on-link as a result of
+// receiving"
+// RFC 9915 sec 18.2.10.1: "Addresses obtained from an IA Address option MUST NOT be used to form an implicit prefix
+// with a length other than 128."
+// RFC 9915 sec 21.6: "A client MUST NOT form an implicit prefix with a length other than 128 for this address."
 static void conf6_give(uint8_t *work)
 {
     Conf6Ctx *const ctx = CONF6_CTX(work);
@@ -362,6 +381,12 @@ static void conf6_give(uint8_t *work)
 }
 
 // The interface has the address of the lease, and no other one of the client.
+//
+// RFC 9915 sec 18: "The client MUST NOT be using any of the addresses or delegated prefixes for which it tries to
+// obtain the bindings by sending the Solicit message."
+// RFC 9915 sec 18: "the client MUST stop using the addresses and delegated prefixes for the bindings that it had
+// obtained from the previous server"
+// RFC 9915 sec 18.2.13: "the client SHOULD stop using any addresses and delegated prefixes for which it has bindings"
 static embed_bool conf6_follow(uint8_t *work)
 {
     Conf6Ctx *const ctx = CONF6_CTX(work);
@@ -458,6 +483,9 @@ static embed_bool conf6_recent(const Conf6Ctx *ctx)
 
 // The step for a change of the prefixes of the link. RFC 9915 sec 18.2.12 limits the rate of these exchanges. An
 // exchange that runs ends first, and one that has no lease yet asks about the link as it is.
+//
+// RFC 9915 sec 18.2.12: "the client MUST initiate an Information-request/Reply message exchange as described in Section
+// 18.2.6."
 static Conf6Step conf6_choose_refresh(uint8_t *work)
 {
     const Conf6Ctx *const ctx = CONF6_CTX(work);
@@ -475,6 +503,9 @@ static Conf6Step conf6_choose_refresh(uint8_t *work)
 
 // The step for a change of the list of the prefixes with the P flag. RFC 9762 sec 7.1: with a delegated prefix, "the
 // client MUST perform a REBIND, unless the list is now empty".
+//
+// RFC 9915 sec 18.2.12: "the client SHOULD initiate one of the Renew/Reply, Confirm/ Reply, or
+// Information-request/Reply exchanges."
 static Conf6Step conf6_choose_list(uint8_t *work)
 {
     const Conf6Ctx *const ctx = CONF6_CTX(work);
@@ -748,6 +779,10 @@ void idemip_ip6_config_bind(uint8_t *work)
 
 // RFC 9915 sec 18.2.7: "The client MUST stop using all of the leases being released before the client begins the
 // Release message exchange process." A client with no lease, or with one that it declines, has no Release.
+//
+// RFC 9915 sec 18.2.7: "For an address, this means the address MUST have been removed from the interface."
+// RFC 9915 sec 18.2.7: "For a delegated prefix, this means the prefix MUST have been advertised with a Preferred
+// Lifetime and a Valid Lifetime of 0 in a Router Advertisement message"
 void idemip_ip6_config_release(uint8_t *work)
 {
     if (!work)
@@ -799,6 +834,10 @@ void idemip_ip6_config_request(uint8_t *work)
     }
 }
 
+// RFC 9915 sec 18.2.10: "the client SHOULD make use of that updated value as soon as possible for its configuration
+// information."
+//
+// RFC 9915 sec 18.2.10.5: "the client SHOULD stop using the previously received configuration information."
 void idemip_ip6_config_dhcp_in(uint8_t *work)
 {
     if (!work)

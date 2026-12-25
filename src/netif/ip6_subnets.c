@@ -121,6 +121,15 @@ static IdemIpMs subs_end_of(const SubsCtx *ctx, uint32_t life_s)
 }
 
 // The whole seconds to @p at. RFC 9915 sec 18.2.10.1 has no lifetime longer than what is left of the delegated prefix.
+//
+// RFC 9915 sec 6.3: "the preferred and valid lifetimes of those addresses MUST be no longer than the remaining
+// preferred and valid lifetimes, respectively, for the delegated prefix at any time."
+// RFC 9915 sec 6.3: "the advertised preferred and valid lifetimes MUST NOT exceed the corresponding remaining lifetimes
+// of the delegated prefix."
+// RFC 9915 sec 18.2.10.1: "the preferred and valid lifetimes of those addresses MUST be no longer than the remaining
+// preferred and valid lifetimes, respectively, for the delegated prefix at any time."
+// RFC 9915 sec 18.2.10.1: "the advertised preferred and valid lifetimes MUST NOT exceed the corresponding remaining
+// lifetimes of the delegated prefix."
 static uint32_t subs_left(const SubsCtx *ctx, const embed_stored_u64 *at)
 {
     const IdemIpMs now = subs_get(&ctx->now_ms);
