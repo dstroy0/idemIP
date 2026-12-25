@@ -210,6 +210,8 @@ The cryptography that no unit of the stack uses is off. A program turns on what 
 | `IDEMIP_ENABLE_ENTROPY_SOURCE`    | OFF     | The health tests of an entropy source, over the noise of the program (SP 800-90B sec 4) |
 | `IDEMIP_ENABLE_HMAC_DRBG`         | OFF     | HMAC_DRBG with SHA-512 (SP 800-90A sec 10.1.2), with the seeds of SP 800-90C sec 5      |
 | `IDEMIP_ENABLE_CHACHA20_RNG`      | OFF     | A generator over ChaCha20, with a key from the platform and a new key at each call      |
+| `IDEMIP_ENABLE_X25519`            | OFF     | The key exchange X25519 (RFC 7748)                                                      |
+| `IDEMIP_ENABLE_ED25519`           | OFF     | The signature Ed25519 (RFC 8032 sec 5.1)                                                |
 
 With `-DIDEMIP_SHA_ENGINE=ON`, the block compression of SHA-1 and SHA-2 comes from an accelerator. The
 program defines the table of `src/sha_engine.h`, and the library then has no software rounds.
@@ -297,6 +299,7 @@ as secret, and no branch and no address depends on them.
 The counter mode, GCM and CCM are modules too, and they have the test vectors of their documents.
 ChaCha20 with Poly1305, HKDF and the counter KDF have the vectors of their documents too.
 HMAC_DRBG has a known-answer test from the CAVP, and it runs that test itself.
+X25519 and Ed25519 have the vectors of RFC 7748 and RFC 8032.
 
 ## Footprint
 

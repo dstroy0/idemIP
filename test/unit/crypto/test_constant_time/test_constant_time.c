@@ -14,6 +14,8 @@
 #include "src/crypto/aead/aes_ccm.h"
 #include "src/crypto/aead/aes_gcm.h"
 #include "src/crypto/aead/chacha20_poly1305_ssh.h"
+#include "src/crypto/asymmetric/ed25519.h"
+#include "src/crypto/asymmetric/x25519.h"
 #include "src/crypto/cipher/aes_ctr.h"
 #include "src/crypto/hash/md4.h"
 #include "src/crypto/hash/sha3.h"
@@ -100,7 +102,7 @@ void test_the_time_of_aes_cmac_shows_no_secret(void)
 }
 
 #if IDEMIP_ENABLE_AES_CTR || IDEMIP_ENABLE_AES_GCM || IDEMIP_ENABLE_AES_CCM || IDEMIP_ENABLE_CHACHA20_POLY1305 ||      \
-    IDEMIP_ENABLE_HKDF || IDEMIP_ENABLE_KDF_COUNTER
+    IDEMIP_ENABLE_HKDF || IDEMIP_ENABLE_KDF_COUNTER || IDEMIP_ENABLE_X25519 || IDEMIP_ENABLE_ED25519
 // The octets of a text as a secret.
 static size_t secret_hex(uint8_t *copy, const char *hex)
 {
@@ -366,6 +368,47 @@ void test_the_time_of_the_chacha20_generator_shows_no_secret(void)
     chacha20_rng.wipe(SET);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_CHACHA20_RNG is 0");
+#endif
+}
+
+// RFC 7748 sec 5.2, the first vector, and sec 6.1, the public key of Alice. The number of the other side is public.
+void test_the_time_of_x25519_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_X25519
+    uint8_t point[IDEMIP_X25519_LEN];
+    uint8_t out[IDEMIP_X25519_LEN];
+    from_hex(point, "e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c");
+    (void)secret_hex(g_key, "a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4");
+    TEST_ASSERT_TRUE(x25519.shared(SET, g_key, point, out));
+    expect_hex("c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552", out, sizeof out);
+    (void)secret_hex(g_key, "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a");
+    x25519.public_key(SET, g_key, out);
+    expect_hex("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a", out, sizeof out);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = point, .val = 0, .bytes = sizeof point);
+    TEST_ASSERT_FALSE(x25519.shared(SET, g_key, point, out));
+    x25519.wipe(SET);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_X25519 is 0");
+#endif
+}
+
+// RFC 8032 sec 7.1 TEST 2. The seed and the message are secrets.
+void test_the_time_of_an_ed25519_signature_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_ED25519
+    static uint64_t words[(IDEMIP_ED25519_WORK_BYTES + 7u) / 8u];
+    uint8_t *const work = (uint8_t *)(void *)words;
+    uint8_t out[64];
+    (void)secret_hex(g_key, "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb");
+    ed25519.public_key(work, g_key, out);
+    expect_hex("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c", out, IDEMIP_ED25519_KEY_LEN);
+    ed25519.sign(work, g_key, g_text, secret_hex(g_text, "72"), out);
+    expect_hex("92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da"
+               "085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00",
+               out, sizeof out);
+    ed25519.wipe(work);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_ED25519 is 0");
 #endif
 }
 

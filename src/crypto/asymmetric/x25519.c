@@ -13,6 +13,7 @@
 #if IDEMIP_ENABLE_X25519
 
 #include "src/crypto/asymmetric/fe25519.h"
+#include "src/crypto/reveal.h"
 
 EMBED_BEGIN_DECLS
 
@@ -113,7 +114,10 @@ embed_bool idemip_x25519_shared(uint8_t *work, const uint8_t *scalar, const uint
     (void)idemip_fe25519_read(&set->x_1, point, set->wide);
     x25519_ladder(set, scalar, out);
     idemip_fe25519_set(&set->x_1, 0u);
-    return (embed_bool)!idemip_fe25519_same(&set->x_2, &set->x_1);
+    // The caller ends the exchange on this verdict, so it is public.
+    const embed_bool zero = idemip_fe25519_same(&set->x_2, &set->x_1);
+    idemip_reveal(&zero, sizeof zero);
+    return (embed_bool)!zero;
 }
 
 void idemip_x25519_wipe(uint8_t *work)

@@ -16,7 +16,6 @@
 #if IDEMIP_ENABLE_ED25519
 
 #include "src/crypto/asymmetric/fe25519.h"
-#include "src/crypto/same.h"
 
 EMBED_BEGIN_DECLS
 
@@ -471,7 +470,7 @@ embed_bool idemip_ed25519_verify(uint8_t *work, const uint8_t *key, const uint8_
         }
     }
     ed_encode(set, set->key);
-    return idemip_same(set->key, sig, 32u);
+    return span.eq(set->key, sig, 32u);
 }
 
 void idemip_ed25519_wipe(uint8_t *work)
