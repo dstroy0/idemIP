@@ -2065,6 +2065,25 @@ static embed_bool d_icmp_probe(uint8_t *work, const DispatchProbe *probe)
 
 #endif // IDEMIP_ENABLE_ICMP_PROBE && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6)
 
+#if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
+// The connection of the segment that was too big, after the send path has the new size of the path (RFC 8201 sec 5.4).
+static void d_tcp_too_big(uint8_t *work)
+{
+#if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_ICMP
+    const DispatchIo *const io = D_IO(work);
+    uint8_t *const unit = D_CTX(work)->tcp_out;
+    if (unit == NULL || io->tcp_icmp != IDEMIP_TCP_ICMP_TOO_BIG)
+    {
+        return;
+    }
+    IDEMIP_TCP_OUT_IO(unit)->run_args = (TcpOutRunArgs){.now_ms = io->input_args.now_ms, .pcb = io->pcb};
+    TcpOut.too_big(unit);
+#else
+    (void)work;
+#endif
+}
+#endif // (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
+
 // ===========================================================================
 // IPv4
 // ===========================================================================
@@ -2176,23 +2195,6 @@ static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
 }
 
 #if IDEMIP_ENABLE_IP_OUTPUT
-// The connection of the segment that was too big, after the send path has the new size of the path (RFC 8201 sec 5.4).
-static void d_tcp_too_big(uint8_t *work)
-{
-#if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_ICMP
-    const DispatchIo *const io = D_IO(work);
-    uint8_t *const unit = D_CTX(work)->tcp_out;
-    if (unit == NULL || io->tcp_icmp != IDEMIP_TCP_ICMP_TOO_BIG)
-    {
-        return;
-    }
-    IDEMIP_TCP_OUT_IO(unit)->run_args = (TcpOutRunArgs){.now_ms = io->input_args.now_ms, .pcb = io->pcb};
-    TcpOut.too_big(unit);
-#else
-    (void)work;
-#endif
-}
-
 // A Redirect, a Datagram Too Big and an Echo Reply say something of a path, and the send path has the paths. A Datagram
 // Too Big that quotes a TCP segment counts where the connection found that segment in flight (RFC 5927 sec 4.1).
 static void d_path4(uint8_t *work, const uint8_t *ip4)

@@ -45,6 +45,7 @@
 #include "src/tcp/tcp_out.h"
 #include "src/tcp/tcp_pcb.h"
 #include "test/support/borrows.h"
+#include "test/support/secret.h"
 #include "test/support/text_fields.h"
 
 #include "unity.h"
@@ -861,7 +862,12 @@ void tearDown(void)
 
 // --- the runs ------------------------------------------------------------------------------
 
+// MemorySanitizer makes each run many times as long, and it needs each path one time.
+#if SECRET_FOLLOWED
+#define SEEDS 1u
+#else
 #define SEEDS 12u
+#endif
 
 // The run @p r with each seed.
 static void run_seeds(Run r)
