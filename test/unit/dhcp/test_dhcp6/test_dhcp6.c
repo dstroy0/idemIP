@@ -3465,6 +3465,16 @@ void test_a_change_of_the_prefixes_of_the_link_starts_an_exchange(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, begun(Dhcp6.renew), "a stateless client has no lease");
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, begun(Dhcp6.refresh));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_INFORMATION_REQUEST, next_message(1000u));
+    Dhcp6.stop(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, begun(Dhcp6.refresh), "the client is idle");
+
+#if IDEMIP_ENABLE_DHCP_ANONYMITY
+    // RFC 7844 sec 4.2 has no Confirm for an anonymous client.
+    static const IdemIpDhcp6Cfg hidden = {.duid = g_duid_a, .duid_len = sizeof g_duid_a, .anonymous = EMBED_TRUE};
+    to_bound(work_a, &hidden, 500u, 800u, 900u, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, begun(Dhcp6.refresh));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_RENEW, next_message(1000u));
+#endif
 }
 
 // RFC 9915 sec 18.2.4: the client "MAY include an IA option for each binding it desires but has been unable to obtain."
@@ -4135,6 +4145,8 @@ void test_rfc9762_a_hold_sends_nothing_and_keeps_the_prefix(void)
     only_reply(work_a);
     Dhcp6.hold(work_a);
     expect_state(work_a, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
+    Dhcp6.renew(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status, "the client is on hold");
     for (uint32_t now_ms = 50000u; now_ms < 400000u; now_ms += 50000u)
     {
         tick(work_a, now_ms, 0u);

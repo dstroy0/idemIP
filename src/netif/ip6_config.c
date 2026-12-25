@@ -59,11 +59,10 @@ typedef struct
     Ip6ConfigBindArgs cfg;
     IdemIpDhcp6Cfg mode; // what the client reads: the configuration, with the associations that it asks for now
     uint32_t ready;
-    uint32_t now_ms;   // the clock of the call that runs
-    uint32_t pool[2];  // the state of the random words
-    uint32_t asked_ms; // the time of the last exchange that a change of the link started
-    uint16_t msg_len;  // the octets of the message that waits, or 0
-    embed_bool asked;
+    uint32_t now_ms;     // the clock of the call that runs
+    uint32_t pool[2];    // the state of the random words
+    uint32_t asked_ms;   // the time of the last exchange that this unit started
+    uint16_t msg_len;    // the octets of the message that waits, or 0
     embed_bool up;       // the interface can send, and its link-local address is in use
     embed_bool off;      // release ran, and no request
     embed_bool held;     // the client renews nothing (RFC 9762 sec 7.1)
@@ -337,7 +336,6 @@ static void conf6_note(uint8_t *work)
     ctx->links = ndp->links;
     ctx->delegates = ndp->delegates;
     ctx->asked_ms = ctx->now_ms;
-    ctx->asked = EMBED_TRUE;
 }
 
 // A client that is IDLE starts for what its configuration has now.
@@ -378,7 +376,7 @@ static void conf6_decline(uint8_t *work)
 
 static embed_bool conf6_recent(const Conf6Ctx *ctx)
 {
-    return (embed_bool)(ctx->asked && ctx->now_ms - ctx->asked_ms < IDEMIP_IP6_CONFIG_REFRESH_MS);
+    return (embed_bool)(ctx->now_ms - ctx->asked_ms < IDEMIP_IP6_CONFIG_REFRESH_MS);
 }
 
 // The step for a change of the prefixes of the link. RFC 9915 sec 18.2.12 limits the rate of these exchanges. An
@@ -472,9 +470,8 @@ static void conf6_begin_client(uint8_t *work)
 static void conf6_widen(uint8_t *work)
 {
     Conf6Ctx *const ctx = CONF6_CTX(work);
-    const Conf6Want want = conf6_want(work);
-    ctx->mode.prefix_only = (embed_bool)(ctx->mode.prefix_only && !want.address);
-    ctx->mode.prefix_delegation = (embed_bool)(ctx->mode.prefix_delegation || want.prefix);
+    ctx->mode.prefix_only = EMBED_FALSE;
+    ctx->mode.prefix_delegation = EMBED_TRUE;
     ctx->lacks = EMBED_TRUE;
     if (ctx->held)
     {
@@ -486,10 +483,8 @@ static void conf6_widen(uint8_t *work)
 static void conf6_ask(uint8_t *work)
 {
     Conf6Ctx *const ctx = CONF6_CTX(work);
-    const embed_bool address = (embed_bool)(ctx->leased || ctx->mode.prefix_only);
-    const embed_bool prefix = (embed_bool)(ctx->prefixes != 0u || !ctx->mode.prefix_delegation);
     ctx->lacks = EMBED_FALSE;
-    if (!address || !prefix)
+    if (!ctx->leased || ctx->prefixes == 0u)
     {
         Dhcp6.renew(ctx->cfg.dhcp6);
         conf6_note(work);
@@ -801,7 +796,7 @@ void idemip_ip6_config_wait(uint8_t *work)
     }
     io->until_ms = dhcp->until_ms;
     // A change of the link that waits for the limit of its rate.
-    if (dhcp->state == IDEMIP_DHCP6_BOUND && IDEMIP_NDP_IO(ctx->cfg.ndp)->links != ctx->links && !ctx->off)
+    if (dhcp->state == IDEMIP_DHCP6_BOUND && IDEMIP_NDP_IO(ctx->cfg.ndp)->links != ctx->links)
     {
         io->until_ms = ms.sooner(io->until_ms, ctx->now_ms, ctx->asked_ms + IDEMIP_IP6_CONFIG_REFRESH_MS);
     }

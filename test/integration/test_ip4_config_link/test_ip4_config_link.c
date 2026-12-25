@@ -965,8 +965,8 @@ static const Packet *solicited(unsigned nth)
     for (unsigned i = 0u; i < g_logged; i++)
     {
         const uint8_t *const ip = g_log[i].bytes + IDEMIP_ETH_HDR_LEN;
-        if (idemip_eth_type(g_log[i].bytes) != IDEMIP_ETHERTYPE_IPV4 ||
-            idemip_ip4_proto(ip) != IDEMIP_IP4_PROTO_ICMP || ip[IDEMIP_IPV4_HDR_LEN] != IDEMIP_IRDP_SOLICITATION)
+        if (idemip_eth_type(g_log[i].bytes) != IDEMIP_ETHERTYPE_IPV4 || idemip_ip4_proto(ip) != IDEMIP_IP4_PROTO_ICMP ||
+            ip[IDEMIP_IPV4_HDR_LEN] != IDEMIP_IRDP_SOLICITATION)
         {
             continue;
         }
@@ -996,8 +996,11 @@ static void advertise(uint8_t type, uint32_t router, uint16_t lifetime_s)
     uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
     uint8_t *const msg = ip + IDEMIP_IPV4_HDR_LEN;
     idemip_eth_build(frame, g_everyone, g_mac[PEER], (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-    const IdemIpIp4Fields fields = {
-        .total_len = IDEMIP_IPV4_HDR_LEN + 16u, .ttl = 1u, .proto = IDEMIP_IP4_PROTO_ICMP, .src = router, .dst = BROADCAST};
+    const IdemIpIp4Fields fields = {.total_len = IDEMIP_IPV4_HDR_LEN + 16u,
+                                    .ttl = 1u,
+                                    .proto = IDEMIP_IP4_PROTO_ICMP,
+                                    .src = router,
+                                    .dst = BROADCAST};
     idemip_ip4_build(ip, &fields);
     msg[0] = type;
     msg[4] = 1u;
@@ -1056,7 +1059,8 @@ void test_a_router_of_an_advertisement_is_a_default_route(void)
 #if IDEMIP_ENABLE_IRDP_HOST
     discovery_up(EMBED_FALSE, EMBED_FALSE, EMBED_FALSE);
     advertise(IDEMIP_IRDP_ADVERTISEMENT, ROUTER, 600u);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(u.dispatch)->drop, "the link is down");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(u.dispatch)->drop,
+                                  "the link is down");
     (void)assign(STATIC, 0u, EMBED_TRUE);
     link_goes(EMBED_TRUE);
     run_for(IDEMIP_ACD_PROBE_WAIT_MS);
@@ -1092,6 +1096,25 @@ void test_a_router_of_an_advertisement_is_a_default_route(void)
     conf()->bind_args.irdp_host = NULL;
     advertise(IDEMIP_IRDP_ADVERTISEMENT, ROUTER, 600u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(u.dispatch)->drop);
+#endif
+}
+
+// One more address of the interface makes no new start of the router discovery, and the router stays the way out.
+void test_one_more_address_keeps_the_router(void)
+{
+#if IDEMIP_ENABLE_IRDP_HOST && IDEMIP_IP4_ADDRESSES > 1u
+    discovery_up(EMBED_FALSE, EMBED_FALSE, EMBED_FALSE);
+    (void)assign(STATIC, 0u, EMBED_TRUE);
+    link_goes(EMBED_TRUE);
+    run_for(20000u);
+    advertise(IDEMIP_IRDP_ADVERTISEMENT, ROUTER, 600u);
+    TEST_ASSERT_EQUAL_HEX32(ROUTER, way_out());
+    const unsigned asked = solicitations();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(THIRD, 0u, EMBED_FALSE));
+    run_for(20000u);
+    TEST_ASSERT_TRUE(has(THIRD));
+    TEST_ASSERT_EQUAL_HEX32(ROUTER, way_out());
+    TEST_ASSERT_EQUAL_UINT(asked, solicitations());
 #endif
 }
 
@@ -1131,14 +1154,14 @@ void test_a_solicitation_waits_for_room(void)
 
 typedef void (*Entry)(uint8_t *work);
 
-static const Entry g_entry[] = {idemip_ip4_config_assign,  idemip_ip4_config_remove,  idemip_ip4_config_arp_in,
+static const Entry g_entry[] = {idemip_ip4_config_assign,    idemip_ip4_config_remove,  idemip_ip4_config_arp_in,
 #if IDEMIP_ENABLE_UDP
-                                idemip_ip4_config_release, idemip_ip4_config_request, idemip_ip4_config_dhcp_in,
+                                idemip_ip4_config_release,   idemip_ip4_config_request, idemip_ip4_config_dhcp_in,
 #endif
 #if IDEMIP_ENABLE_IRDP_HOST
                                 idemip_ip4_config_router_in,
 #endif
-                                idemip_ip4_config_tick,    idemip_ip4_config_wait};
+                                idemip_ip4_config_tick,      idemip_ip4_config_wait};
 
 void test_an_entry_refuses_a_borrow_that_is_not_ready(void)
 {

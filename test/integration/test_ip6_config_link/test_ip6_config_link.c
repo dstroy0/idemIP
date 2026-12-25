@@ -28,6 +28,8 @@ static struct
     uint32_t preferred_s;
     uint32_t valid_s;
     uint32_t pd_iaid;
+    uint32_t pd_valid_s;
+    embed_bool no_prefix; // the server has no answer for the prefix
     embed_bool silent;
     embed_bool stranger; // no address of a Confirm is of this link
     unsigned heard[IDEMIP_DHCP6_RELAY_REPL + 1u];
@@ -48,6 +50,7 @@ void setUp(void)
     g_server.preferred_s = LIFE - 5000u;
     g_server.valid_s = LIFE;
     g_server.pd_iaid = g_plain.pd_iaid;
+    g_server.pd_valid_s = LIFE;
 }
 
 void tearDown(void)
@@ -121,7 +124,7 @@ static void put_leases(void)
         idemip_wr32(ia + 32u, g_server.preferred_s);
         idemip_wr32(ia + 36u, g_server.valid_s);
     }
-    if (asked(IDEMIP_DHCP6_OPT_IA_PD) != NULL)
+    if (asked(IDEMIP_DHCP6_OPT_IA_PD) != NULL && !g_server.no_prefix)
     {
         static const Addr6 prefix = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0x66u};
         uint8_t *const ia = put(IDEMIP_DHCP6_OPT_IA_PD, 41u);
@@ -130,8 +133,9 @@ static void put_leases(void)
         idemip_wr32(ia + 8u, g_server.t2_s);
         idemip_wr16(ia + 12u, IDEMIP_DHCP6_OPT_IAPREFIX);
         idemip_wr16(ia + 14u, 25u);
-        idemip_wr32(ia + 16u, g_server.preferred_s);
-        idemip_wr32(ia + 20u, g_server.valid_s);
+        idemip_wr32(ia + 16u,
+                    (g_server.preferred_s < g_server.pd_valid_s) ? g_server.preferred_s : g_server.pd_valid_s);
+        idemip_wr32(ia + 20u, g_server.pd_valid_s);
         ia[24] = 56u;
         keep(ia + 25u, prefix);
     }
@@ -551,8 +555,8 @@ void test_a_change_of_the_prefixes_of_the_link_has_a_confirm(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_server.addr, global(0u), IDEMIP_IP6_ADDR_LEN);
 }
 
-// A change that comes before the lease is no change of the link that the lease is for. One that comes during a Renew has
-// its Confirm after the Renew.
+// A change that comes before the lease is no change of the link that the lease is for. One that comes during a Renew
+// has its Confirm after the Renew.
 void test_a_change_of_the_prefixes_waits_for_the_exchange(void)
 {
     g_server.t1_s = 100u;
@@ -592,6 +596,7 @@ void test_a_node_can_ask_for_a_prefix_by_its_configuration(void)
     g_server.t2_s = 3000u;
     g_server.preferred_s = 3500u;
     g_server.valid_s = 4000u;
+    g_server.pd_valid_s = 4000u;
     host_with(&both, EMBED_TRUE);
     run_for(6000u);
     TEST_ASSERT_EQUAL_UINT8(1u, client()->prefix_count);
@@ -619,6 +624,57 @@ void test_a_node_can_ask_for_a_prefix_by_its_configuration(void)
     host_with(&other, EMBED_TRUE);
     run_for(3000u);
     TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_INFORMATION_REQUEST));
+#endif
+}
+
+// The prefix can end before the address, and the application hears of it. A Reply can also have the address alone. RFC
+// 9915 sec 18.2.10.1 has the exchange go on for the other association, so the address waits for its end.
+void test_the_prefix_and_the_address_have_their_own_ends(void)
+{
+#if IDEMIP_ENABLE_DHCP6_PD
+    static IdemIpDhcp6Cfg both;
+    both = g_plain;
+    both.prefix_delegation = EMBED_TRUE;
+    g_server.pd_valid_s = 1000u;
+    host_with(&both, EMBED_TRUE);
+    run_for(6000u);
+    TEST_ASSERT_EQUAL_UINT8(1u, client()->prefix_count);
+    g_server.no_prefix = EMBED_TRUE;
+    link_goes(EMBED_FALSE);
+    run_for(1000u);
+    link_goes(EMBED_TRUE);
+    run_for(8000u);
+    TEST_ASSERT_GREATER_THAN_UINT(0u, heard(IDEMIP_DHCP6_REBIND));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_REBINDING, client()->state);
+    TEST_ASSERT_NULL(global(0u));
+    run_for(10000u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_server.addr, global(0u), IDEMIP_IP6_ADDR_LEN);
+    (void)news();
+    run_for(1000000u);
+    TEST_ASSERT_EQUAL_UINT8(0u, client()->prefix_count);
+    TEST_ASSERT_NOT_EQUAL_UINT8(0u, news() & IDEMIP_IP6_CONFIG_EV_REMOVED);
+    TEST_ASSERT_NOT_NULL(global(0u));
+#endif
+}
+
+// The list of the last link has no word on this one, so the Rebind comes before the hold.
+void test_a_link_that_comes_back_with_no_p_flag_has_a_rebind(void)
+{
+#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED
+    g_config[0].pd_preferred = g_msg;
+    host_with(&g_plain, EMBED_FALSE);
+    router_has(0u, 1u, (uint8_t)(PREFIX_LA | P_FLAG), LIFE);
+    run_for(6000u);
+    router_has(0u, 1u, (uint8_t)(PREFIX_LA | P_FLAG), 0u);
+    run_for(1000u);
+    link_goes(EMBED_FALSE);
+    run_for(1000u);
+    link_goes(EMBED_TRUE);
+    run_for(8000u);
+    TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_REBIND));
+    TEST_ASSERT_EQUAL_UINT8(1u, client()->prefix_count);
+    run_for((g_server.t1_s + 1000u) * 1000u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, heard(IDEMIP_DHCP6_RENEW), "the client is on hold");
 #endif
 }
 
@@ -847,7 +903,8 @@ void test_a_message_waits_for_room(void)
     router_says(IDEMIP_ICMP6_RA_FLAG_M);
     run_for(1u);
     g_host[0].room = 0u;
-    for (unsigned i = 0u; i < 3000u; i++)
+    // The send path holds IDEMIP_OUTPUT_DATAGRAMS of them, and the client has more tries in this time.
+    for (unsigned i = 0u; i < 60000u; i++)
     {
         // The wait of a host with a message that is due is 0, so the harness cannot run its tick.
         g_now++;
@@ -864,7 +921,7 @@ void test_a_message_waits_for_room(void)
     g_host[0].room = 1000u;
     g_ticked = g_now;
     run_for(6000u);
-    TEST_ASSERT_GREATER_THAN_UINT(0u, heard(IDEMIP_DHCP6_SOLICIT));
+    TEST_ASSERT_GREATER_THAN_UINT(IDEMIP_OUTPUT_DATAGRAMS, heard(IDEMIP_DHCP6_SOLICIT));
     TEST_ASSERT_NOT_NULL(global(0u));
 }
 
@@ -952,4 +1009,9 @@ void test_an_entry_with_no_borrow_or_no_bind_does_nothing(void)
     ndp->bind_args.index = 0u;
     Ip6Config.bind(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, conf()->status);
+    Ip6Config.wait(work);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, conf()->until_ms, "the interface is up, and the unit does not know it yet");
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = netif, .val = 0, .bytes = IDEMIP_NETIF_BORROW);
+    Ip6Config.wait(work);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_TIMEOUT_FOREVER, conf()->until_ms, "there is no interface");
 }

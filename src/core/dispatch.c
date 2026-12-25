@@ -771,8 +771,8 @@ static uint8_t *d_dhcp_unit(uint8_t *work, uint8_t ip_version, embed_bool lite)
     }
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
     uint8_t *const unit = D_IF_AT(work, D_IO(work)->netif)->ip4_config;
-    if (unit == NULL || IDEMIP_IP4_CONFIG_IO(unit)->bind_args.dhcp4 == NULL ||
-        !d_dhcp_to(work, D_DHCP_CLIENT_PORT, lite))
+    if (!d_dhcp_to(work, D_DHCP_CLIENT_PORT, lite) || unit == NULL ||
+        IDEMIP_IP4_CONFIG_IO(unit)->bind_args.dhcp4 == NULL)
     {
         return NULL;
     }

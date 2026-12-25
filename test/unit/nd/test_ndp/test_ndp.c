@@ -891,6 +891,10 @@ void test_find_tells_where_an_address_is(void)
     hosts_up(1u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, found(NULL), "the interface has no tick yet");
     TEST_ASSERT_NULL(unit()->found);
+    uint8_t *const unbound = g_host[1].u.ndp;
+    Ndp.clear(unbound);
+    Ndp.find(unbound);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NDP_IO(unbound)->status, "no bind ran");
     run_for(1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, found(NULL));
     run_for(4000u);

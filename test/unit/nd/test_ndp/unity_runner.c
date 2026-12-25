@@ -147,21 +147,21 @@ int main(void)
   run_test(test_an_optimistic_address_does_not_answer_itself, "test_an_optimistic_address_does_not_answer_itself", 844);
   run_test(test_an_interface_with_no_test_has_its_address_at_once, "test_an_interface_with_no_test_has_its_address_at_once", 868);
   run_test(test_find_tells_where_an_address_is, "test_find_tells_where_an_address_is", 888);
-  run_test(test_the_changes_of_the_prefixes_have_a_count, "test_the_changes_of_the_prefixes_have_a_count", 908);
-  run_test(test_a_redirect_with_no_options_changes_the_next_hop, "test_a_redirect_with_no_options_changes_the_next_hop", 933);
-  run_test(test_a_router_learns_from_a_solicitation_and_from_no_redirect, "test_a_router_learns_from_a_solicitation_and_from_no_redirect", 957);
-  run_test(test_the_answers_of_an_anycast_address, "test_the_answers_of_an_anycast_address", 992);
-  run_test(test_an_advertisement_of_our_address, "test_an_advertisement_of_our_address", 1017);
-  run_test(test_the_answer_goes_straight_to_the_neighbor, "test_the_answer_goes_straight_to_the_neighbor", 1036);
-  run_test(test_an_entry_of_another_owner_changes_no_row, "test_an_entry_of_another_owner_changes_no_row", 1053);
-  run_test(test_a_tick_without_the_unit_asks_for_no_router, "test_a_tick_without_the_unit_asks_for_no_router", 1079);
-  run_test(test_a_host_does_not_advertise, "test_a_host_does_not_advertise", 1130);
-  run_test(test_the_first_message_waits_for_the_link_local_address, "test_the_first_message_waits_for_the_link_local_address", 1153);
-  run_test(test_a_full_ring_does_not_lose_an_advertisement, "test_a_full_ring_does_not_lose_an_advertisement", 1173);
-  run_test(test_a_router_advertises_again_when_its_link_comes_back, "test_a_router_advertises_again_when_its_link_comes_back", 1197);
-  run_test(test_the_group_of_the_routers_waits_for_the_ring, "test_the_group_of_the_routers_waits_for_the_ring", 1221);
-  run_test(test_a_router_with_a_configuration_that_is_not_valid_is_silent, "test_a_router_with_a_configuration_that_is_not_valid_is_silent", 1243);
-  run_test(test_a_message_that_is_due_goes_out, "test_a_message_that_is_due_goes_out", 1260);
+  run_test(test_the_changes_of_the_prefixes_have_a_count, "test_the_changes_of_the_prefixes_have_a_count", 912);
+  run_test(test_a_redirect_with_no_options_changes_the_next_hop, "test_a_redirect_with_no_options_changes_the_next_hop", 937);
+  run_test(test_a_router_learns_from_a_solicitation_and_from_no_redirect, "test_a_router_learns_from_a_solicitation_and_from_no_redirect", 961);
+  run_test(test_the_answers_of_an_anycast_address, "test_the_answers_of_an_anycast_address", 996);
+  run_test(test_an_advertisement_of_our_address, "test_an_advertisement_of_our_address", 1021);
+  run_test(test_the_answer_goes_straight_to_the_neighbor, "test_the_answer_goes_straight_to_the_neighbor", 1040);
+  run_test(test_an_entry_of_another_owner_changes_no_row, "test_an_entry_of_another_owner_changes_no_row", 1057);
+  run_test(test_a_tick_without_the_unit_asks_for_no_router, "test_a_tick_without_the_unit_asks_for_no_router", 1083);
+  run_test(test_a_host_does_not_advertise, "test_a_host_does_not_advertise", 1134);
+  run_test(test_the_first_message_waits_for_the_link_local_address, "test_the_first_message_waits_for_the_link_local_address", 1157);
+  run_test(test_a_full_ring_does_not_lose_an_advertisement, "test_a_full_ring_does_not_lose_an_advertisement", 1177);
+  run_test(test_a_router_advertises_again_when_its_link_comes_back, "test_a_router_advertises_again_when_its_link_comes_back", 1201);
+  run_test(test_the_group_of_the_routers_waits_for_the_ring, "test_the_group_of_the_routers_waits_for_the_ring", 1225);
+  run_test(test_a_router_with_a_configuration_that_is_not_valid_is_silent, "test_a_router_with_a_configuration_that_is_not_valid_is_silent", 1247);
+  run_test(test_a_message_that_is_due_goes_out, "test_a_message_that_is_due_goes_out", 1264);
 
   return UNITY_END();
 }
