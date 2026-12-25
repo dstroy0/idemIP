@@ -185,6 +185,7 @@ void test_a_route_through_another_host_does_not_change(void)
 // that option, if it has room."
 // RFC 1812 sec 4.2.2.2: "When a router inserts its address into such an option, it MUST use the IP address of the
 // logical interface on which the packet is being sent."
+// RFC 1812 sec 5.2.1: "the address inserted MUST be the address of the logical interface on which the packet is sent"
 void test_record_route_takes_the_address_of_the_outgoing_interface(void)
 {
     static const uint8_t before[] = {7u, 11u, 4u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
@@ -201,6 +202,7 @@ void test_record_route_takes_the_address_of_the_outgoing_interface(void)
 //
 // RFC 1122 sec 3.3.5: "A host that is forwarding a source-routed datagram containing a Timestamp Option MUST add the
 // current timestamp to that option"
+// RFC 1812 sec 5.3.13.6: "Routers MUST support the timestamp option in forwarded packets."
 void test_a_timestamp_goes_in_and_a_full_area_counts_an_overflow(void)
 {
     static const uint8_t before[] = {68u, 8u, 5u, 0u, 0u, 0u, 0u, 0u};
@@ -245,6 +247,8 @@ void test_a_timestamp_for_an_address_that_the_sender_chose(void)
 //
 // RFC 791 sec 3.2: "each internet module must be able to parse every option"
 // RFC 1812 sec 4.2.2.6: "A router MUST ignore IP options which it does not recognize."
+// RFC 1812 sec 5.3.13.3: "If the Stream Identifier option is present in a packet forwarded by the router, the option
+// MUST be ignored and passed through unchanged."
 void test_an_option_that_the_router_does_not_know_does_not_change(void)
 {
     static const uint8_t before[] = {1u, 0x88u, 4u, 0x12u, 0x34u, 0xDEu, 3u, 0x55u, 7u, 7u, 4u, 0u, 0u, 0u, 0u};
@@ -287,6 +291,9 @@ void test_a_link_local_address_is_a_host(void)
 // The octet that each error names. RFC 1812 sec 5.2.4.1 has two source routes in one datagram as an error "whose
 // pointer points at the beginning of the second source route option". RFC 791 sec 3.1 has each option at most once, and
 // RFC 6274 sec 3.13.2 has the tests of the lengths and the pointers.
+//
+// RFC 1812 sec 4.3.3.5: "A router MUST generate a Parameter Problem message for any error not specifically covered by
+// another ICMP message."
 void test_each_error_names_its_octet(void)
 {
     static const struct
@@ -400,6 +407,9 @@ static void expect_no_options(void)
 
 // RFC 1122 sec 3.2.2.6: "this option (these options) SHOULD be updated to include the current host and included in the
 // IP header of the Echo Reply message". Each option keeps the room that is left, for the way back.
+//
+// RFC 1812 sec 4.3.3.6: "this option (these options) SHOULD be updated to include the current router and included in
+// the IP header of the Echo Reply message, without truncation."
 void test_a_reply_has_the_record_with_this_host_in_it(void)
 {
     static const uint8_t record[] = {7u, 15u, 8u, 198u, 51u, 100u, 2u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};

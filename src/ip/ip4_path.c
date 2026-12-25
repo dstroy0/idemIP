@@ -245,6 +245,7 @@ static IdemIpPathError path4_link_path(const Ip4PathArgs *ask, uint8_t home, Ip4
 // the host."
 // RFC 1812 sec 4.2.2.11: "When a router originates any datagram, the IP source address MUST be one of its own IP
 // addresses (but not a broadcast or multicast address)."
+// RFC 1812 sec 5.2.7.2: "when a router is not acting as a router, it MUST comply with the behavior required of a host."
 IdemIpPathError idemip_ip4_path_choose(const Ip4PathArgs *ask, Ip4Path *path)
 {
     if (ask == NULL || path == NULL)
@@ -347,6 +348,9 @@ IdemIpPathError idemip_ip4_path_choose(const Ip4PathArgs *ask, Ip4Path *path)
 
 // RFC 1812 sec 5.2.4.3 rule 2: the connected network has the address where the table has no longer prefix for it. The
 // table has the routes of an administrator, so between two of one length the network that the interface has is first.
+//
+// RFC 1812 sec 5.2.4.2: "the following algorithm MUST be used to determine if the Immediate Destination is directly
+// accessible"
 static embed_bool path4_is_connected(const Path4Scan *scan, uint8_t plen)
 {
     return (embed_bool)(scan->connected != IDEMIP_PATH_NETIF_ANY && idemip_ip4_addr_mask_ones(scan->mask) >= plen);

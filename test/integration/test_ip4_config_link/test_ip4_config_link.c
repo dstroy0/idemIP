@@ -1292,6 +1292,9 @@ static void advertiser_up(const IrdpRouterCfg *cfg)
 // RFC 1256 sec 4.3: "From each advertising interface, the router transmits periodic, multicast Router Advertisements".
 // RFC 1256 sec 4.3 also has: "The router joins the all-routers IP multicast group (224.0.0.2) on all interfaces on
 // which the router supports IP multicast."
+//
+// RFC 1812 sec 4.3.3.10: "An IP router MUST support the router part of the ICMP Router Discovery Protocol [INTERNET:13]
+// on all connected networks on which the router supports either IP multicast or IP broadcast addressing."
 void test_a_router_advertises_its_addresses(void)
 {
 #if IDEMIP_ENABLE_IRDP_ROUTER
@@ -1345,6 +1348,9 @@ void test_a_router_advertises_its_addresses(void)
 // RFC 1256 sec 4.2 has the tests of a solicitation, and sec 4.3 has one answer after "a small random interval not
 // greater than MAX_RESPONSE_DELAY". One "sent to an IP broadcast address" to a router that has a multicast "indicates a
 // configuration inconsistency".
+//
+// RFC 1812 sec 4.3.3.10: "An IP router MUST support the router part of the ICMP Router Discovery Protocol [INTERNET:13]
+// on all connected networks on which the router supports either IP multicast or IP broadcast addressing."
 void test_a_router_answers_a_solicitation(void)
 {
 #if IDEMIP_ENABLE_IRDP_ROUTER

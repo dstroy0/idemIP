@@ -598,6 +598,8 @@ static void d_owe(uint8_t *work, uint8_t type, uint8_t code, uint32_t word)
 // the gateway function, and this switch MUST default to the non-gateway mode."
 // RFC 1122 sec 3.1: "The host software MUST NOT automatically move into gateway mode if the host has more than one
 // interface"
+// RFC 1812 sec 11: "the host MUST obey all the relevant rules for a router forwarding source-routed datagrams"
+// RFC 1812 sec 5.3.12.1: "It SHOULD NOT send ICMP redirect messages."
 static void d_forward(uint8_t *work, const uint8_t *datagram, embed_bool source_routed)
 {
 #if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
@@ -709,6 +711,7 @@ static void d_no_buffer(uint8_t *work, uint8_t ip_version)
 // MUST be passed."
 // RFC 1122 sec 3.4: "The parameter opt contains all the IP options received in the datagram; these MUST also be passed
 // to the transport layer."
+// RFC 1812 sec 5.2.1: "when a packet is delivered locally to the router, its IP header MUST NOT be modified in any way"
 static void d_raw(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_ip, uint8_t ip_version)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -2480,6 +2483,7 @@ static embed_bool d_takes_directed(uint8_t *work)
 // any packet addressed to 0.0.0.0 or { <Network-prefix>, 0 }."
 // RFC 1812 sec 4.2.3.1: "This option SHOULD default to discarding them."
 // RFC 1812 sec 4.2.3.1: "A router MUST receive limited broadcasts."
+// RFC 1812 sec 5.2.3: "A router MUST determine which of the these three cases applies using the following rules."
 static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -2678,6 +2682,12 @@ static embed_bool d_irdp(uint8_t *work, const uint8_t *ip4)
 
 // RFC 792, over the caller's transmit buffer. It says of itself: "ICMP is actually an integral part of IP, and must be
 // implemented by every IP module."
+//
+// RFC 1812 sec 4.3.1: "A router MUST support ICMP."
+// RFC 1812 sec 4.3.3.6: "A router MUST be prepared to receive, reassemble and echo an ICMP Echo Request datagram at
+// least as the maximum of 576 and the MTUs of all the connected networks."
+// RFC 1812 sec 4.3.3.6: "If a Source Route option is received in an ICMP Echo Request, the return route MUST be
+// reversed and used as a Source Route option for the Echo Reply message"
 static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -2891,6 +2901,8 @@ static embed_bool d_igmp_query(uint8_t *work, const uint8_t *ip4, const uint8_t 
 // RFC 9776 and RFC 2236, over the group table. RFC 9776 sec 5: "Received IGMP messages of types other
 // than Query are silently ignored, except as required for interoperation with earlier versions of
 // IGMP", which is the RFC 2236 sec 3 suppression by a Version 1 or Version 2 Report.
+//
+// RFC 1812 sec 4.4: "A router SHOULD implement the host part of IGMP."
 static void d_igmp(uint8_t *work, const uint8_t *ip4, const uint8_t *msg)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -3244,6 +3256,9 @@ static embed_bool d_ip4_source_route(uint8_t *work, const uint8_t *ip4)
 // RFC 4293 sec 5 ipSystemStatsInTruncatedPkts: "discarded because the datagram frame didn't carry enough data." The
 // frame has no room for the header, or for the datagram that a good header describes. A header with a bad checksum
 // describes nothing, so it is a header error. @p avail is the octets that the frame has for the datagram.
+//
+// RFC 1812 sec 5.2.2: "the router SHOULD verify that the packet length reported by the Link Layer is at least as large
+// as the IP total length recorded in the packet's IP header."
 static embed_bool d_ip4_truncated(const uint8_t *ip4, size_t avail)
 {
     if (avail < IDEMIP_IPV4_HDR_LEN)
@@ -3297,6 +3312,11 @@ static void d_owe_cut(uint8_t *work, const uint8_t *ip4, size_t avail)
 // RFC 1812 sec 4.2.2.9: "a router MUST NOT check the TTL of a packet except when forwarding it."
 // RFC 1812 sec 4.2.2.9: "A router MUST NOT discard a datagram just because it was received with TTL equal to zero or
 // one; if it is to the router and otherwise valid, the router MUST attempt to receive it."
+// RFC 1812 sec 5.2.2: "it MUST be silently discarded, and the error SHOULD be logged."
+// RFC 1812 sec 5.2.2: "it still MUST discard the packet and still SHOULD log the error."
+// RFC 1812 sec 5.2.4.1: "A router MUST use the IP Destination Address, not the Ultimate Destination Address (the last
+// address in the source route option), when determining how to handle a packet."
+// RFC 1812 sec 5.2.6: "A router MUST NOT reassemble any datagram before forwarding it."
 static void d_ip4(uint8_t *work, const uint8_t *ip4, size_t avail)
 {
     DispatchIo *io = D_IO(work);
@@ -4837,6 +4857,8 @@ static void d_owed_done(uint8_t *work, uint8_t ip_version, size_t out_len, embed
 }
 
 #if IDEMIP_ENABLE_IPV4
+// RFC 1812 sec 5.2.7.2: "The source address used in the ICMP Redirect MUST belong to the same logical (sub)net as the
+// destination address."
 static void d_send_owed4(uint8_t *work, const uint8_t *ip4, uint8_t *out, size_t out_cap)
 {
     DispatchCtx *const ctx = D_CTX(work);
@@ -5090,6 +5112,9 @@ void idemip_dispatch_time_exceeded(uint8_t *work)
 #if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
 // RFC 1812 sec 4.3.3.1 has Host Unreachable for a destination that the last router finds no hardware address of, and
 // RFC 4861 sec 7.2.2 has Address Unreachable.
+//
+// RFC 1812 sec 5.2.7.1: "Routers MUST use Host Unreachable or Destination Host Unknown codes whenever other hosts on
+// the same destination network might be reachable"
 void idemip_dispatch_undelivered(uint8_t *work)
 {
     static const DispatchError error = {

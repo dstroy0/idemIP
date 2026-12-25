@@ -213,6 +213,8 @@ void test_an_uncleared_borrow_is_refused(void)
 
 // RFC 1812 sec 5.3.7 has the address checks on by default. RFC 2644 sec 3 has the directed broadcast off by default,
 // and it replaces the paragraph of RFC 1812 sec 5.3.5.2 that had it on.
+//
+// RFC 1812 sec 5.3.7: "If such a switch is provided, it MUST default to performing the checks."
 void test_clear_raises_the_address_checks_alone(void)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = DIRT, .bytes = IDEMIP_IP4_FORWARD_BORROW);
@@ -290,6 +292,9 @@ void test_the_ttl_is_decremented_by_one(void)
 // RFC 1812 sec 5.3.1: "If the TTL is reduced to zero (or less), the packet MUST be discarded, and if
 // the destination is not a multicast address the router MUST send an ICMP Time Exceeded message,
 // Code 0 (TTL Exceeded in Transit)."
+//
+// RFC 1812 sec 5.2.7.3: "A router MUST generate a Time Exceeded message Code 0 (In Transit) when it discards a packet
+// due to an expired TTL field."
 void test_a_ttl_of_one_expires_with_time_exceeded(void)
 {
     clear_ok(work_a);
@@ -437,6 +442,9 @@ void test_a_wrong_version_is_silently_discarded(void)
 }
 
 // RFC 1812 sec 5.2.2 test (2): "The IP checksum must be correct."
+//
+// RFC 1812 sec 5.2.1: "A router MUST verify the IP header, as described in section [5.2.2], before performing any
+// actions based on the contents of the header."
 void test_a_bad_checksum_is_silently_discarded(void)
 {
     clear_ok(work_a);
@@ -463,6 +471,9 @@ void test_a_truncated_datagram_is_silently_discarded(void)
 
 // RFC 1812 sec 5.3.4: "A router MUST NOT forward any packet that the router received as a Link Layer
 // broadcast, unless it is directed to an IP Multicast address."
+//
+// RFC 1812 sec 5.3.4: "A router SHOULD silently discard a packet that is received via a Link Layer broadcast but does
+// not specify an IP multicast or IP broadcast destination address."
 void test_a_link_layer_broadcast_is_not_forwarded(void)
 {
     clear_ok(work_a);
@@ -642,6 +653,9 @@ void test_the_directed_broadcast_switch_permits_it(void)
 // either. RFC 3021 sec 3.3 (1): "MUST treat as IP broadcasts packets addressed to 255.255.255.255 or {
 // <Network-prefix>, -1
 // }."
+//
+// RFC 1812 sec 5.3.5.2: "A router MUST classify as network-prefix-directed broadcasts all valid, directed broadcasts
+// destined for a remote network or an attached nonsubnetted network."
 void test_a_directed_broadcast_is_blocked_by_default(void)
 {
     clear_ok(work_a);
@@ -933,6 +947,9 @@ void test_an_unusable_type_of_service_draws_the_unreachable_for_tos_codes(void)
 // If a packet fails this test ... SHOULD respond with an ICMP Parameter Problem error with the
 // pointer pointing at the offending packet's IP destination address." RFC 791 sec 3.1 numbers the
 // option 137.
+//
+// RFC 1812 sec 5.2.2: "the router SHOULD verify that the packet does not contain a Strict Source and Record Route
+// option."
 void test_a_strict_source_route_answers_parameter_problem(void)
 {
     clear_ok(work_a);

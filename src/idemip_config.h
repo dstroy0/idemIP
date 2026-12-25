@@ -1133,6 +1133,7 @@ EMBED_STATIC_ASSERT(IDEMIP_MLD6_ROBUSTNESS >= 1u && IDEMIP_MLD6_ROBUSTNESS <= 7u
 #endif
 
 /** @brief Error messages a second refills, as messages per second. */
+// RFC 1812 sec 4.3.2.8: "The rate limit parameters SHOULD be settable as part of the configuration of the router."
 #ifndef IDEMIP_ICMP4_ERR_RATE_PER_S
 #define IDEMIP_ICMP4_ERR_RATE_PER_S 10u
 #endif

@@ -164,6 +164,8 @@ static embed_bool icmp_in_src_is_single_host(uint32_t src, uint32_t if_mask)
 // address"
 // RFC 1122 sec 3.3.4.2: "If the datagram is sent in response to a received datagram, the source address for the
 // response SHOULD be the specific-destination address of the request."
+// RFC 1812 sec 4.3.3.6: "The IP source address in an ICMP Echo Reply MUST be the same as the specific-destination
+// address of the corresponding ICMP Echo Request message."
 static uint32_t icmp_in_specific_dst(uint32_t dst, uint32_t if_addr, uint32_t if_mask)
 {
     if (icmp_in_is_multicast(dst) || icmp_in_is_broadcast(dst, if_mask))
@@ -183,6 +185,11 @@ static uint32_t icmp_in_specific_dst(uint32_t dst, uint32_t if_addr, uint32_t if
 //
 // RFC 1122 sec 3.2.2.6: "if sending the Echo Reply requires intentional fragmentation that is not implemented, the
 // datagram MUST be truncated to maximum transmission size"
+// RFC 1812 sec 4.3.2.5: "An ICMP reply message SHOULD have its TOS bits set to the same value as the TOS bits in the
+// ICMP request that provoked the reply."
+// RFC 1812 sec 4.3.2.5: "An ICMP reply message MUST have its IP Precedence field set to the same value as the IP
+// Precedence field in the ICMP request that provoked the reply."
+// RFC 1812 sec 4.3.3.6: "Data received in an ICMP Echo Request MUST be entirely included in the resulting Echo Reply."
 static void icmp_in_build_echo_reply(IcmpInIo *io, const uint8_t *msg, size_t msg_len)
 {
     size_t len = msg_len;
@@ -255,6 +262,8 @@ static embed_bool icmp_in_quote_split(IcmpInIo *io, const uint8_t *msg, size_t m
 // plus all the octets of the original message that are included in the ICMP message."
 // RFC 1122 sec 4.1.3.3: "UDP MUST pass to the application layer all ICMP error messages that it receives from the IP
 // layer."
+// RFC 1812 sec 4.3.3.4: "When the router receives (i.e., is destined for the router) a Time Exceeded message, it MUST
+// comply with [INTRO:2]."
 static void icmp_in_error_arrived(IcmpInIo *io, const uint8_t *msg, size_t msg_len)
 {
     // RFC 6633 sec 3: "If a Source Quench message is received, the IP layer MAY silently discard it",
@@ -321,6 +330,17 @@ static void icmp_in_error_arrived(IcmpInIo *io, const uint8_t *msg, size_t msg_l
 // RFC 1122 sec 3.2.2.9: "any ICMP Address Mask Replies received for that local IP address MUST be (silently) ignored."
 // RFC 1122 sec 3.2.2.9: "A system MUST NOT send an Address Mask Reply unless it is an authoritative agent for address
 // masks."
+// RFC 1812 sec 4.3.2.1: "it MUST be passed to the ICMP user interface (if the router has one) or silently discarded (if
+// the router does not have one)."
+// RFC 1812 sec 4.3.3.6: "A router MUST implement an ICMP Echo server function that receives Echo Requests sent to the
+// router, and sends corresponding Echo Replies."
+// RFC 1812 sec 4.3.3.6: "A router SHOULD have a configuration option that, if enabled, causes the router to silently
+// ignore all ICMP echo requests"
+// RFC 1812 sec 4.3.3.6: "if provided, this option MUST default to allowing responses."
+// RFC 1812 sec 4.3.3.6: "a router MUST also implement a user/application-layer interface for sending an Echo Request
+// and receiving an Echo Reply, for diagnostic purposes."
+// RFC 1812 sec 4.3.3.6: "All ICMP Echo Reply messages MUST be passed to this interface."
+// RFC 1812 sec 4.3.3.7: "A router SHOULD NOT originate or respond to these messages."
 static void icmp_in_query_arrived(IcmpInIo *io, const uint8_t *msg, size_t msg_len, uint32_t dst)
 {
     if (io->type != (uint8_t)IDEMIP_ICMP_ECHO && io->type != (uint8_t)IDEMIP_ICMP_ECHO_REPLY)
@@ -532,6 +552,8 @@ static uint8_t icmp_in_suppressed(const IcmpInErrArgs *a)
 // the loop runs at most IDEMIP_ICMP4_ERR_BUCKET times.
 #define ICMP_IN_BUCKET_MS ((uint32_t)IDEMIP_ICMP4_ERR_BUCKET * (uint32_t)IDEMIP_ICMP4_ERR_TOKEN_MS)
 
+// RFC 1812 sec 4.3.2.8: "A router SHOULD also be able to limit the rate at which it sends other sorts of ICMP error
+// messages"
 static void icmp_in_refill(IcmpInCtx *ctx, uint32_t now_ms)
 {
     if (ctx->tokens >= (uint8_t)IDEMIP_ICMP4_ERR_BUCKET)
@@ -588,6 +610,12 @@ static uint32_t icmp_in_word_mask(uint8_t type, uint8_t code)
 // tunnel.
 //
 // RFC 1122 sec 3.2.2: "An ICMP error message SHOULD be sent with normal (i.e., zero) TOS bits."
+// RFC 1812 sec 4.3.2.3: "The returned IP header (and user data) MUST be identical to that which was received"
+// RFC 1812 sec 4.3.3.3: "A router SHOULD NOT originate ICMP Source Quench messages."
+// RFC 1812 sec 4.3.3.5: "The IP header field or IP option including the byte indicated by the pointer field MUST be
+// included unchanged in the IP header returned with this ICMP message."
+// RFC 1812 sec 5.3.6: "this document recommends that a router SHOULD NOT send a Source Quench to the sender of the
+// packet that it is discarding."
 void idemip_icmp_in_error(uint8_t *work)
 {
     if (!work)

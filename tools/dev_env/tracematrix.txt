@@ -551,6 +551,33 @@ RFC1122-3.3.5-MUST-8 6a463690 the packet filter is above this library
 RFC1812-3.3.6-SHOULD-1 63e78ba5 a routing protocol is above this library, and it reads the counters of stats
 RFC1812-4.2.2.1-SHOULD-2 a8d17a8f the library makes no option of this type, and the option area is from the application
 RFC1812-4.2.3.3-SHOULD-2 d2c5b761 a routing protocol is above this library
+RFC1812-5.2.7.1-SHOULD-6 062b1dea the packet filter is above this library
+RFC1812-6.1-SHOULD-2 8fef9f6d the application has the choice, and the default is a checksum
+RFC1812-11-MUST-8 912a414f the policy filter is above this library
+RFC1812-5.3.2-MUST-2 b16589d5 a routing protocol is above this library
+RFC1812-5.3.3.1-SHOULD-1 f2818419 the library has no queue that has an order of its own. The driver of the caller has the queues
+RFC1812-5.3.3.1-MUST-1 056436cc the library has no queue that has an order of its own. The driver of the caller has the queues
+RFC1812-5.3.3.1-MUST-2 09e1c664 the library has no queue that has an order of its own. The driver of the caller has the queues
+RFC1812-5.3.3.2-MUST-1 3729641e.1 the library has no queue that has an order of its own. The driver of the caller has the queues
+RFC1812-5.3.3.2-SHOULD-1 3729641e.2 the library has no queue that has an order of its own. The driver of the caller has the queues
+RFC1812-5.3.3.2-MUST-2 106a14b7 the library has no queue that has an order of its own. The driver of the caller has the queues
+RFC1812-5.3.3.2-MUST-3 6b006ee9.1 the library has no queue that has an order of its own. The driver of the caller has the queues
+RFC1812-5.3.3.2-SHOULD-2 6b006ee9.2 the library has no queue that has an order of its own. The driver of the caller has the queues
+RFC1812-5.3.3.3-MUST-2 eae3816b the packet filter is above this library
+RFC1812-5.3.3.3-SHOULD-1 fa6a50da the packet filter is above this library
+RFC1812-5.3.3.3-MUST-3 3d5609ee the packet filter is above this library
+RFC1812-5.3.3.3-SHOULD-2 fb6f595d the packet filter is above this library
+RFC1812-5.3.3.3-SHOULD-3 43fbbe31 a routing protocol is above this library
+RFC1812-5.3.5.1-SHOULD-1 bfa661fe the application has the choice of the address of its broadcast
+RFC1812-5.3.6-MUST-1 01d69056 the library has no queue that has an order of its own. The driver of the caller has the queues
+RFC1812-5.3.7-SHOULD-5 1f95e401 the library gives the reason of the drop with the frame, and the log is above it
+RFC1812-5.3.11-MUST-3 4dcd8308.3 a routing protocol is above this library
+RFC1812-5.3.12.1-MUST-1 38d767e5 a routing protocol is above this library
+RFC1812-5.3.12.1-MUST-2 19210082 a routing protocol is above this library
+RFC1812-5.3.12.1-MUST-3 6e7c6a3d a routing protocol is above this library
+RFC1812-5.3.12.1-MUST-4 6256ba04 a routing protocol is above this library
+RFC1812-5.3.12.2-SHOULD-1 8e01efec a routing protocol is above this library
+RFC1812-5.3.12.4-SHOULD-1 4640b292 a routing protocol is above this library
 
 [not-applicable]
 RFC791-2.3-MUST-4 5cf61131 it tells why a datagram is cut, and states no rule
@@ -839,11 +866,64 @@ RFC1812-4.2.2.4-SHOULD-1 9614add3 it is about a document that the library does n
 RFC1812-4.2.2.11-MUST-9 cd73d65d RFC 2644 sec 3 takes the place of this rule, and has the default at no reception
 RFC1812-4.2.2.11-MUST-10 69540cf5 RFC 2644 sec 3 takes the place of this rule, and has the default at no reception
 RFC1812-4.2.3.2-SHOULD-1 f825b069 it names a document whose clauses have rows of their own
+RFC1812-4.3.2.5-MUST-2 c870d05c RFC 6633 takes the Source Quench message away
+RFC1812-4.3.3.3-MUST-1 25f3398c RFC 6633 takes the Source Quench message away
+RFC1812-4.3.3.8-MUST-1 412970c9 the messages are optional and the library has none of them
+RFC1812-4.3.3.8-SHOULD-1 d271d2e0 the messages are optional and the library has none of them
+RFC1812-4.3.3.8-MUST-2 ecc38c03 the messages are optional and the library has none of them
+RFC1812-4.3.3.8-MUST-3 8fcc2e1d the messages are optional and the library has none of them
+RFC1812-4.3.3.8-SHOULD-2 1fc4652b the messages are optional and the library has none of them
+RFC1812-4.3.3.8-MUST-4 af84bb0d the messages are optional and the library has none of them
+RFC1812-4.3.3.8-MUST-5 c539fe91 the messages are optional and the library has none of them
+RFC1812-4.3.3.8-MUST-6 ccc5f8fb the messages are optional and the library has none of them
+RFC1812-4.3.3.9-MUST-1 4cc5ba97 RFC 6918 sec 2.4 and sec 2.5 take the Address Mask messages away
+RFC1812-4.3.3.9-SHOULD-1 c489bcc5.1 RFC 6918 sec 2.4 and sec 2.5 take the Address Mask messages away
+RFC1812-4.3.3.9-MUST-2 c489bcc5.2 RFC 6918 sec 2.4 and sec 2.5 take the Address Mask messages away
+RFC1812-4.3.3.9-MUST-3 b3f9cf4b RFC 6918 sec 2.4 and sec 2.5 take the Address Mask messages away
+RFC1812-4.3.3.9-MUST-4 75c6fdb8 RFC 6918 sec 2.4 and sec 2.5 take the Address Mask messages away
+RFC1812-4.3.3.9-SHOULD-2 1faa7472 RFC 6918 sec 2.4 and sec 2.5 take the Address Mask messages away
+RFC1812-4.3.3.9-SHOULD-3 2b3ff62c RFC 6918 sec 2.4 and sec 2.5 take the Address Mask messages away
+RFC1812-4.3.3.9-MUST-5 3fa9ac26 RFC 6918 sec 2.4 and sec 2.5 take the Address Mask messages away
+RFC1812-4.3.3.9-MUST-6 74914eba RFC 6918 sec 2.4 and sec 2.5 take the Address Mask messages away
+RFC1812-4.3.3.9-MUST-7 d0f2cc0a.1 RFC 6918 sec 2.4 and sec 2.5 take the Address Mask messages away
+RFC1812-4.3.3.9-MUST-8 d0f2cc0a.2 RFC 6918 sec 2.4 and sec 2.5 take the Address Mask messages away
+RFC1812-4.3.3.9-MUST-9 6fad25f1 RFC 6918 sec 2.4 and sec 2.5 take the Address Mask messages away
+RFC1812-5.2.4.3-SHOULD-1 7030a8e0 it is about the rule of sec 5.3.2, which has a row of its own
+RFC1812-5.2.7.2-MUST-3 dedb99a7 the library sends the Redirect for a host alone
+RFC1812-5.2.7.2-MUST-4 8ed3a53e the library sends the Redirect for a host alone
+RFC1812-5.2.7.3-MUST-2 9d4d6a4c the option is not required, and the library does not have it
+RFC1812-6.1-MUST-1 89176af1.1 it names a document whose clauses have rows of their own
+RFC1812-6.1-SHOULD-1 89176af1.2 it names a document whose clauses have rows of their own
+RFC1812-6.2-MUST-1 a3291368.1 RFC 9293 takes the place of the TCP requirements that this section names
+RFC1812-6.2-SHOULD-1 a3291368.2 RFC 9293 takes the place of the TCP requirements that this section names
+RFC1812-6.2-MUST-2 023606eb RFC 9293 takes the place of the TCP requirements that this section names
+RFC1812-6.2-MUST-3 4fb34dcf RFC 9293 takes the place of the TCP requirements that this section names
+RFC1812-6.2-MUST-4 11d774ac RFC 9293 takes the place of the TCP requirements that this section names
+RFC1812-6.2-MUST-5 c5678f72 RFC 9293 takes the place of the TCP requirements that this section names
+RFC1812-6.2-MUST-6 b137030f.1 RFC 9293 takes the place of the TCP requirements that this section names
+RFC1812-6.2-MUST-7 b137030f.2 RFC 9293 takes the place of the TCP requirements that this section names
+RFC1812-11-SHOULD-2 00b56d6d it is a note about the work on the document, and no step
+RFC1812-11-SHOULD-3 397f690b it is a note about the work on the document, and no step
+RFC1812-5.3.2-MUST-4 0f450131.1 it is a note about a later document, and no step
+RFC1812-5.3.2-SHOULD-2 0f450131.2 it is a note about a later document, and no step
+RFC1812-5.3.3.3-MUST-6 16cb139c an Ethernet link has no error about the precedence
+RFC1812-5.3.3.3-SHOULD-4 e7e25a3d an Ethernet link has no error about the precedence
+RFC1812-5.3.5.2-MUST-2 2bcd9167 RFC 2644 sec 3 takes the place of this rule, and has the default at no forwarding
+RFC1812-5.3.5.2-MUST-3 3db37fd4 RFC 2644 sec 3 takes the place of this rule, and has the default at no forwarding
+RFC1812-5.3.5.2-MUST-4 e28128a4 RFC 2644 sec 3 takes the place of this rule, and has the default at no forwarding
+RFC1812-5.3.13.6-MUST-2 155fa6ed RFC 791 sec 3.1 has the high bit for a time that is not from midnight UT, and its rows have the link
 
 [deviation]
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources
 RFC1812-4.2.2.1-SHOULD-1 4488d08f the library has no security option. It is for networks that label each datagram
 RFC1812-4.2.2.1-MUST-10 7e1928ac RFC 6274 sec 3.13.2.7 has the option ignored by default. The library puts the time in a datagram that it forwards or echoes alone
+RFC1812-4.3.2.5-SHOULD-1 b57d36ef RFC 2474 takes the place of the Type of Service. An error has the codepoint CS6
+RFC1812-4.3.2.5-MUST-1 badeee76 RFC 2474 takes the place of the Type of Service. An error has the codepoint CS6
+RFC1812-5.2.7.2-SHOULD-1 3bcee32c.2 the library sends the Redirect for a host alone
+RFC1812-5.2.8-SHOULD-1 5a1383e8 the library forwards no datagram to a group, so it has no router part of IGMP
+RFC1812-5.3.10-SHOULD-1 17d2583c the library forwards no datagram to a group
+RFC1812-5.3.13.2-SHOULD-1 4488d08f the library has no security option. It is for networks that label each datagram
+RFC1812-5.3.13.4-MUST-2 01d7a207 RFC 7126 sec 4.3.5 and sec 4.4.5 have the default at drop
 
 [review]
 src/acd/acd.c:acd_abandon 3b9e8da51263 92543f08a7ee

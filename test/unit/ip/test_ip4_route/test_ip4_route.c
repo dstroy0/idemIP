@@ -463,6 +463,8 @@ void test_add_rewrites_the_row_with_the_same_key(void)
 
 // RFC 1122 sec 3.3.1.3 field (3) is part of the key, so two rows to one prefix with different types
 // of service are two rows.
+//
+// RFC 1812 sec 5.3.2: "A router MUST maintain a TOS value for each route in its routing table."
 void test_add_keeps_rows_that_differ_only_in_the_type_of_service(void)
 {
     Ip4Route.clear(work_a);
@@ -612,6 +614,7 @@ void test_basic_match_keeps_only_the_prefix_whose_bits_match(void)
 // RFC 1812 sec 4.2.3.4: "Routers MUST support discontiguous subnetworks."
 // RFC 1812 sec 4.2.3.4: "a router SHOULD NOT make assumptions about subnet architecture, but SHOULD treat each route as
 // a generalized network prefix."
+// RFC 1812 sec 5.2.4.3: "These rules MUST be (conceptually) applied to the FIB in the order that they are presented."
 void test_longest_match_keeps_the_longest_prefix(void)
 {
     Ip4Route.clear(work_a);
@@ -628,6 +631,8 @@ void test_longest_match_keeps_the_longest_prefix(void)
 
 // The order the rows were written in does not decide the answer: the same three prefixes, reversed,
 // route the same way.
+//
+// RFC 1812 sec 5.2.4.3: "a router MUST use the following Pruning Rules when selecting a next hop for a packet."
 void test_longest_match_does_not_depend_on_the_row_order(void)
 {
     Ip4Route.clear(work_a);
@@ -717,6 +722,7 @@ void test_a_gateway_route_sends_to_the_gateway(void)
 // except those for which route.tos = ip.tos are discarded".
 //
 // RFC 1122 sec 3.3.1.3: "Field (3), the TOS, SHOULD be included."
+// RFC 1812 sec 5.3.2: "A router SHOULD consider the TOS field in a packet's IP header when deciding how to forward it."
 void test_weak_tos_prefers_the_type_of_service_the_packet_asked_for(void)
 {
     Ip4Route.clear(work_a);
@@ -730,6 +736,8 @@ void test_weak_tos_prefers_the_type_of_service_the_packet_asked_for(void)
 }
 
 // Rule 3 continued: "If not, all routes except those for which route.tos = 0000 are discarded."
+//
+// RFC 1812 sec 5.3.2: "To choose a route to a destination, a router MUST use an algorithm equivalent to the following:"
 void test_weak_tos_falls_back_to_the_default_type_of_service(void)
 {
     Ip4Route.clear(work_a);
@@ -984,6 +992,8 @@ void test_forwarding_does_not_take_the_path_of_a_redirect(void)
 
 // The same rule where the route to change is one of a host. A Redirect that writes over it leaves no route to forward
 // by, so the path of the Redirect has a row of its own, and a second Redirect changes that row.
+//
+// RFC 1812 sec 5.2.7.2: "when a router is not acting as a router, it MUST comply with the behavior required of a host."
 void test_a_redirect_keeps_the_host_route_that_forwarding_takes(void)
 {
     Ip4RouteIo *const io = IDEMIP_IP4_ROUTE_IO(work_a);

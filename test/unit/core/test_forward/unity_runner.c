@@ -12,11 +12,13 @@ extern void setUp(void);
 extern void tearDown(void);
 extern void test_a_datagram_goes_on_with_one_less_time_to_live(void);
 extern void test_the_message_for_a_datagram_that_goes_no_further(void);
+extern void test_a_link_that_is_down_is_no_way(void);
 extern void test_a_datagram_that_a_router_discards_in_silence(void);
 extern void test_a_long_datagram_goes_in_fragments(void);
 extern void test_a_redirect_for_a_host_of_the_same_link(void);
 extern void test_the_check_of_a_source_address(void);
 extern void test_the_options_of_a_datagram(void);
+extern void test_a_timestamp_has_the_time_by_default(void);
 extern void test_a_strict_route_that_does_not_name_this_router(void);
 extern void test_a_step_of_a_source_route(void);
 extern void test_a_full_send_path_loses_the_datagram(void);
@@ -88,23 +90,25 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/core/test_forward/test_forward.c");
-  run_test(test_a_datagram_goes_on_with_one_less_time_to_live, "test_a_datagram_goes_on_with_one_less_time_to_live", 76);
-  run_test(test_the_message_for_a_datagram_that_goes_no_further, "test_the_message_for_a_datagram_that_goes_no_further", 103);
-  run_test(test_a_datagram_that_a_router_discards_in_silence, "test_a_datagram_that_a_router_discards_in_silence", 162);
-  run_test(test_a_long_datagram_goes_in_fragments, "test_a_long_datagram_goes_in_fragments", 206);
-  run_test(test_a_redirect_for_a_host_of_the_same_link, "test_a_redirect_for_a_host_of_the_same_link", 222);
-  run_test(test_the_check_of_a_source_address, "test_the_check_of_a_source_address", 241);
-  run_test(test_the_options_of_a_datagram, "test_the_options_of_a_datagram", 264);
-  run_test(test_a_strict_route_that_does_not_name_this_router, "test_a_strict_route_that_does_not_name_this_router", 309);
-  run_test(test_a_step_of_a_source_route, "test_a_step_of_a_source_route", 330);
-  run_test(test_a_full_send_path_loses_the_datagram, "test_a_full_send_path_loses_the_datagram", 362);
-  run_test(test_a_packet_goes_on_with_one_less_hop, "test_a_packet_goes_on_with_one_less_hop", 385);
-  run_test(test_a_link_local_destination_is_on_the_link_of_the_packet, "test_a_link_local_destination_is_on_the_link_of_the_packet", 410);
-  run_test(test_the_message_for_a_packet_that_goes_no_further, "test_the_message_for_a_packet_that_goes_no_further", 426);
-  run_test(test_a_redirect_for_a_neighbor, "test_a_redirect_for_a_neighbor", 472);
-  run_test(test_an_interface_that_does_not_forward, "test_an_interface_that_does_not_forward", 509);
-  run_test(test_the_operands_of_the_unit, "test_the_operands_of_the_unit", 529);
-  run_test(test_a_router_with_no_counters, "test_a_router_with_no_counters", 619);
+  run_test(test_a_datagram_goes_on_with_one_less_time_to_live, "test_a_datagram_goes_on_with_one_less_time_to_live", 78);
+  run_test(test_the_message_for_a_datagram_that_goes_no_further, "test_the_message_for_a_datagram_that_goes_no_further", 115);
+  run_test(test_a_link_that_is_down_is_no_way, "test_a_link_that_is_down_is_no_way", 177);
+  run_test(test_a_datagram_that_a_router_discards_in_silence, "test_a_datagram_that_a_router_discards_in_silence", 204);
+  run_test(test_a_long_datagram_goes_in_fragments, "test_a_long_datagram_goes_in_fragments", 251);
+  run_test(test_a_redirect_for_a_host_of_the_same_link, "test_a_redirect_for_a_host_of_the_same_link", 270);
+  run_test(test_the_check_of_a_source_address, "test_the_check_of_a_source_address", 292);
+  run_test(test_the_options_of_a_datagram, "test_the_options_of_a_datagram", 317);
+  run_test(test_a_timestamp_has_the_time_by_default, "test_a_timestamp_has_the_time_by_default", 365);
+  run_test(test_a_strict_route_that_does_not_name_this_router, "test_a_strict_route_that_does_not_name_this_router", 386);
+  run_test(test_a_step_of_a_source_route, "test_a_step_of_a_source_route", 409);
+  run_test(test_a_full_send_path_loses_the_datagram, "test_a_full_send_path_loses_the_datagram", 441);
+  run_test(test_a_packet_goes_on_with_one_less_hop, "test_a_packet_goes_on_with_one_less_hop", 464);
+  run_test(test_a_link_local_destination_is_on_the_link_of_the_packet, "test_a_link_local_destination_is_on_the_link_of_the_packet", 489);
+  run_test(test_the_message_for_a_packet_that_goes_no_further, "test_the_message_for_a_packet_that_goes_no_further", 505);
+  run_test(test_a_redirect_for_a_neighbor, "test_a_redirect_for_a_neighbor", 551);
+  run_test(test_an_interface_that_does_not_forward, "test_an_interface_that_does_not_forward", 594);
+  run_test(test_the_operands_of_the_unit, "test_the_operands_of_the_unit", 614);
+  run_test(test_a_router_with_no_counters, "test_a_router_with_no_counters", 704);
 
   return UNITY_END();
 }

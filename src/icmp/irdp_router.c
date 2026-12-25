@@ -115,6 +115,8 @@ static embed_bool irdp_address_ok(const IrdpRouterAddress *address)
                         address->mask != 0u && idemip_ip4_addr_mask_contiguous(address->mask));
 }
 
+// RFC 1812 sec 4.3.3.10: "The implementation MUST include all the configuration variables specified for routers, with
+// the specified defaults."
 static embed_bool irdp_cfg_ok(const IrdpRouterCfg *cfg)
 {
     if (cfg == NULL || (cfg->count != 0u && cfg->addresses == NULL))
@@ -317,6 +319,8 @@ void idemip_irdp_router_solicit(uint8_t *work)
 
 // --- the messages, sec 3 ------------------------------------------------------------------------------
 
+// RFC 1812 sec 4.3.3.10: "An IP router MUST support the router part of the ICMP Router Discovery Protocol [INTERNET:13]
+// on all connected networks on which the router supports either IP multicast or IP broadcast addressing."
 void idemip_irdp_router_tick(uint8_t *work)
 {
     if (!work || !irdp_begin(work))

@@ -1055,6 +1055,7 @@ void test_clear_sets_every_row_to_the_sentinel(void)
 // RFC 1812 sec 4.2.2.5: "a router MUST verify the IP checksum of any packet that is received, and MUST discard messages
 // containing invalid checksums."
 // RFC 1812 sec 4.2.2.5: "The router MUST NOT provide a means to disable this checksum verification."
+// RFC 1812 sec 5.2.2: "it MUST be silently discarded, and the error SHOULD be logged."
 void test_a_bad_ipv4_checksum_is_a_header_error(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
@@ -1145,6 +1146,7 @@ void test_the_directed_broadcast_of_our_subnet_is_local(void)
 //
 // RFC 1812 sec 4.2.2.11: "A router MUST receive and process normally any packets sent to a multicast destination
 // address that the router has asked to receive."
+// RFC 1812 sec 5.2.2: "it still MUST discard the packet and still SHOULD log the error."
 void test_ipv4_octets_groups_and_truncation_count_as_rfc_4293_has_them(void)
 {
     static const struct
@@ -1480,6 +1482,7 @@ static void join_group(uint32_t group)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
 }
 
+// RFC 1812 sec 4.4: "A router SHOULD implement the host part of IGMP."
 void test_an_igmp_query_with_a_good_checksum_is_processed(void)
 {
     join_group(0xE0000102u);
@@ -2429,6 +2432,7 @@ void test_a_raw_binding_takes_an_unclaimed_protocol(void)
 // RFC 1812 sec 4.2.2.9: "a router MUST NOT check the TTL of a packet except when forwarding it."
 // RFC 1812 sec 4.2.2.9: "A router MUST NOT discard a datagram just because it was received with TTL equal to zero or
 // one; if it is to the router and otherwise valid, the router MUST attempt to receive it."
+// RFC 1812 sec 5.2.1: "when a packet is delivered locally to the router, its IP header MUST NOT be modified in any way"
 void test_a_datagram_for_this_host_goes_up_with_its_header(void)
 {
     static const uint8_t ttl[3] = {0u, 1u, 255u};
@@ -2526,6 +2530,7 @@ void test_a_datagram_to_one_host_in_a_broadcast_frame_is_discarded(void)
 // implemented by every IP module."
 //
 // RFC 1122 sec 3.1: "The Internet layer of host software MUST implement both IP and ICMP."
+// RFC 1812 sec 4.3.1: "A router MUST support ICMP."
 void test_an_echo_request_builds_a_reply(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);

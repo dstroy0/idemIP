@@ -152,6 +152,7 @@ static const NetifIo *forward_netif(uint8_t *work, uint8_t index, uint32_t peer)
     return IDEMIP_NETIF_IO(netif);
 }
 
+// RFC 1812 sec 5.3.2: "A router SHOULD consider the TOS field in a packet's IP header when deciding how to forward it."
 static Ip4PathArgs forward_ask4(uint8_t *work, uint32_t dst)
 {
     const ForwardCtx *const ctx = FORWARD_CTX(work);
@@ -169,6 +170,8 @@ static Ip4PathArgs forward_ask4(uint8_t *work, uint32_t dst)
 // RFC 1812 sec 5.2.4: the route of the next address of the datagram. sec 5.2.4.1 has the next host of a source route as
 // that address, and a step to this router itself is one that the copy takes at once. An interface that does not forward
 // is no way out, and neither is one below the 68 octets of RFC 791.
+//
+// RFC 1812 sec 5.3.11: "MUST NOT send packets out that interface, except for datagrams originated by the router"
 static void forward_route4(uint8_t *work, ForwardWay4 *way)
 {
     way->dst = idemip_ip4_dst(FORWARD_IO(work)->input_args.datagram);
@@ -190,6 +193,9 @@ static void forward_route4(uint8_t *work, ForwardWay4 *way)
 }
 
 // RFC 1812 sec 5.3.8, for an interface that has the check on.
+//
+// RFC 1812 sec 5.3.8: "the router MUST silently discard a packet if the interface on which the packet was received is
+// not the interface on which a packet would be forwarded to reach the address contained in the source address."
 static embed_bool forward_source_failed(uint8_t *work)
 {
 #if IDEMIP_ENABLE_IP4_REVERSE_PATH
@@ -208,6 +214,10 @@ static embed_bool forward_source_failed(uint8_t *work)
 
 // RFC 1812 sec 5.2.1.2 step (8), over the copy: "The forwarder performs any IP option processing that could not be
 // completed in step 3."
+//
+// RFC 1812 sec 5.3.13.5: "If provided, such an option MUST default to enabling the record-route."
+// RFC 1812 sec 5.3.13.6: "If provided, such an option MUST default to off (that is, the router does not ignore the
+// timestamp)."
 static void forward_options4(uint8_t *work, ForwardWay4 *way)
 {
 #if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
@@ -269,6 +279,12 @@ static const Ip4ForwardIo *forward_decide4(uint8_t *work, const ForwardWay4 *way
 
 // A datagram that no step sends on. RFC 4293 sec 5 has InForwDatagrams for one that "this entity attempted to find a
 // route" for, and InNoRoutes for one with no route.
+//
+// RFC 1812 sec 4.3.2.7: "an ICMP error message MUST NOT be sent in any case where this memo states that a packet is to
+// be silently discarded."
+// RFC 1812 sec 5.2.4.3: "the packet MUST be discarded and an appropriate ICMP error generated"
+// RFC 1812 sec 5.3.12.3: "The router SHOULD send ICMP destination unreachable or ICMP redirect messages, as
+// appropriate, in reply to all packets that it is unable to forward due to the interface being unavailable."
 static void forward_discard4(uint8_t *work, const Ip4ForwardIo *decision)
 {
     ForwardIo *const io = FORWARD_IO(work);
@@ -290,6 +306,16 @@ static void forward_discard4(uint8_t *work, const Ip4ForwardIo *decision)
     }
 }
 
+// RFC 1812 sec 5.2.5: "Routers MUST ignore and MUST pass through unchanged the values of these reserved bits."
+//
+// RFC 1812 sec 5.2.7.1: "A router MUST use this modified form when originating Code 4 Destination Unreachable
+// messages."
+// RFC 1812 sec 5.2.7.2: "Routers MUST be able to generate the Redirect for Host message (Code 1)"
+// RFC 1812 sec 5.2.7.2: "If a router is not able to generate Code 3 Redirects then it MUST generate Code 1 Redirects in
+// situations where a Code 3 Redirect is called for."
+// RFC 1812 sec 5.3.3.3: "MUST NOT change precedence settings on packets it did not originate."
+// RFC 1812 sec 5.3.11: "MUST silently discard any packets which are received on that interface but are not addressed to
+// the router"
 static void forward_ip4(uint8_t *work)
 {
     ForwardIo *const io = FORWARD_IO(work);
@@ -555,6 +581,10 @@ void idemip_forward_bind(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// RFC 1812 sec 5.3.8: "If this feature is implemented, it MUST be disabled by default."
+//
+// RFC 1812 sec 5.3.11: "For each physical interface, a router SHOULD have a configuration option that specifies whether
+// forwarding is enabled on that interface."
 void idemip_forward_if_bind(uint8_t *work)
 {
     if (!work)

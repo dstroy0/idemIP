@@ -399,6 +399,10 @@ void test_echo_reply_is_truncated_to_the_maximum_transmission_size(void)
 }
 
 // RFC 1122 sec 3.2.2.6: "Echo Reply messages MUST be passed to the ICMP user interface".
+//
+// RFC 1812 sec 4.3.3.6: "a router MUST also implement a user/application-layer interface for sending an Echo Request
+// and receiving an Echo Reply, for diagnostic purposes."
+// RFC 1812 sec 4.3.3.6: "All ICMP Echo Reply messages MUST be passed to this interface."
 void test_an_arriving_echo_reply_goes_to_the_user(void)
 {
     const size_t len = put_echo((uint8_t)IDEMIP_ICMP_ECHO_REPLY, 0x55AAu, 4u, 8u);
@@ -454,6 +458,8 @@ void test_an_unknown_type_is_discarded(void)
 }
 
 // RFC 1122 sec 3.2.2.7: "A host SHOULD NOT implement these messages."
+//
+// RFC 1812 sec 4.3.3.7: "A router SHOULD NOT originate or respond to these messages."
 void test_an_information_request_is_discarded(void)
 {
     uint8_t *m = dgram + IDEMIP_IPV4_HDR_LEN;
@@ -573,6 +579,8 @@ void test_destination_unreachable_demuxes_on_the_quoted_protocol(void)
 //
 // RFC 1122 sec 3.2.2.4: "An incoming Time Exceeded message MUST be passed to the transport layer."
 // RFC 1122 sec 3.2.2.5: "An incoming Parameter Problem message MUST be passed to the transport layer"
+// RFC 1812 sec 4.3.3.4: "When the router receives (i.e., is destined for the router) a Time Exceeded message, it MUST
+// comply with [INTRO:2]."
 void test_time_exceeded_and_parameter_problem_reach_the_transport(void)
 {
     const uint8_t types[2] = {(uint8_t)IDEMIP_ICMP_TIME_EXCEEDED, (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM};
@@ -1061,6 +1069,10 @@ void test_originated_errors_are_rate_limited(void)
 
 // RFC 6633 sec 3: "A host MUST NOT send ICMP Source Quench messages." The call is refused before the
 // rate limit, so it spends no token and builds nothing.
+//
+// RFC 1812 sec 4.3.3.3: "A router SHOULD NOT originate ICMP Source Quench messages."
+// RFC 1812 sec 5.3.6: "this document recommends that a router SHOULD NOT send a Source Quench to the sender of the
+// packet that it is discarding."
 void test_a_source_quench_is_never_sent(void)
 {
     put_victim();
@@ -1102,6 +1114,9 @@ void test_the_rate_limit_is_per_borrow(void)
 // RFC 1122 sec 3.2.2: an error carries "the Internet header and at least the first 8 data octets of
 // the datagram that triggered the error; ... this header and data MUST be unchanged from the received
 // datagram", so a header carrying RFC 791 sec 3.1 options is quoted whole, options included.
+//
+// RFC 1812 sec 4.3.3.5: "The IP header field or IP option including the byte indicated by the pointer field MUST be
+// included unchanged in the IP header returned with this ICMP message."
 void test_an_error_quotes_a_header_with_options_whole(void)
 {
     // A Router Alert option (RFC 2113), padded to the 32-bit boundary sec 3.1 requires.
@@ -1493,6 +1508,9 @@ void test_an_error_refuses_a_bit_in_a_field_its_type_leaves_unused(void)
 // RFC 1812 sec 4.3.2.5: "An ICMP reply message MUST have its IP Precedence field set to the same value as the IP
 // Precedence field in the ICMP request that provoked the reply", and its TOS bits SHOULD be the same. The low two bits
 // are the ECN field of RFC 3168 sec 5, and no ICMP message takes part in ECN.
+//
+// RFC 1812 sec 4.3.2.5: "An ICMP reply message SHOULD have its TOS bits set to the same value as the TOS bits in the
+// ICMP request that provoked the reply."
 void test_a_reply_has_the_precedence_of_its_request(void)
 {
     static const uint8_t cases[][2] = {{0x00u, 0x00u}, {0xE0u, 0xE0u}, {0xB8u, 0xB8u}, {0x5Fu, 0x5Cu}, {0x03u, 0x00u}};

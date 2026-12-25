@@ -73,6 +73,7 @@ static uint32_t hop(uint32_t dst)
 // becomes available or unavailable to send packets because of administrative action."
 // RFC 1812 sec 3.3.6: "A router MUST have a mechanism for informing the routing software when it detects a Link level
 // interface has become available or unavailable, for any reason."
+// RFC 1812 sec 5.3.12.3: "It MUST disable all static routes that make use of that interface."
 void test_the_routes_of_an_interface_go_with_it_and_come_back(void)
 {
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR));
@@ -130,6 +131,9 @@ void test_a_row_of_the_caller_replaces_one_that_the_table_made(void)
 }
 
 // A route that comes in while its interface is down waits for the interface.
+//
+// RFC 1812 sec 5.3.12.4: "these routes MUST be evaluated along with all the other learned routes, and the router MUST
+// make a decision as to which routes should be placed in the forwarding database."
 void test_a_new_route_of_an_interface_that_is_down_waits(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, link_is(0u, EMBED_FALSE));

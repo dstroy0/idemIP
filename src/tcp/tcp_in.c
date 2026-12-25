@@ -1945,6 +1945,9 @@ typedef enum
 
 // RFC 9293 sec 3.9.2.2: "For ICMP these include Destination Unreachable -- codes 2-4." A code that no list names is
 // soft, because a connection that goes on can still end by its timers.
+//
+// RFC 1812 sec 6.2: "ICMP Destination Unreachable codes 11 and 12 are additional soft error conditions. Therefore,
+// these message MUST NOT cause TCP to abort a connection."
 static TcpIcmpClass tcp_icmp_class4(uint8_t type, uint8_t code)
 {
     if (type != (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE)

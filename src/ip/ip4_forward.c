@@ -169,6 +169,9 @@ static embed_bool ip4_forward_dst_is_bcast(const Ip4ForwardArgs *a, uint32_t dst
 // definition only possible in the last hop router", which is a route that transmits directly.
 // sec 4.2.3.1 (1)'s "MUST treat as IP broadcasts" carries no such condition, so sec 4.3.2.7's ICMP
 // suppression reads the helper above.
+//
+// RFC 1812 sec 5.3.5.2: "A router MUST classify as network-prefix-directed broadcasts all valid, directed broadcasts
+// destined for a remote network or an attached nonsubnetted network."
 static embed_bool ip4_forward_is_directed_bcast(const Ip4ForwardArgs *a, uint32_t dst)
 {
     if (!a->routed || !a->direct)
@@ -429,6 +432,31 @@ void idemip_ip4_forward_set_policy(uint8_t *work)
 // RFC 1812 sec 4.2.2.3: "A router MUST NOT drop (refuse to receive or forward) a packet merely because one or more of
 // these reserved bits has a non-zero value; i.e., the router MUST NOT check the values of thes bits."
 // RFC 1812 sec 4.2.2.9: "A router MUST NOT originate or forward a datagram with a Time-to-Live (TTL) value of zero."
+// RFC 1812 sec 5.2.2: "the router SHOULD log the error and SHOULD respond with an ICMP Parameter Problem error with the
+// pointer pointing at the offending packet's IP destination address."
+// RFC 1812 sec 5.2.4.3: "If the packet contains an SSRR, the router MUST discard the packet and reply with an ICMP Bad
+// Source Route error."
+// RFC 1812 sec 5.2.5: "Routers MUST NOT drop packets merely because one or more of these reserved bits has a non-zero
+// value."
+// RFC 1812 sec 5.2.7.1: "A router MUST be able to generate ICMP Destination Unreachable messages and SHOULD choose a
+// response code that most closely matches the reason the message is being generated."
+// RFC 1812 sec 5.2.7.1: "This code SHOULD NOT be generated since it would imply on the part of the router that the
+// destination network does not exist (net unreachable code 0 SHOULD be used in place of code 6)"
+// RFC 1812 sec 5.2.7.1: "Routers SHOULD NOT generate Code 8; whichever of Codes 0 (Network Unreachable) and 1 (Host
+// Unreachable) is appropriate SHOULD be used instead."
+// RFC 1812 sec 5.2.7.3: "A router MUST generate a Time Exceeded message Code 0 (In Transit) when it discards a packet
+// due to an expired TTL field."
+// RFC 1812 sec 5.3.1: "When a router forwards a packet, it MUST reduce the TTL by at least one."
+// RFC 1812 sec 5.3.1: "a router MUST NOT discard an IP unicast or broadcast packet with a non-zero TTL merely because
+// it can predict that another router on the path to the packet's final destination will decrement the TTL to zero."
+// RFC 1812 sec 5.3.3.3: "MUST accept and process incoming traffic of all precedence levels normally, unless it has been
+// administratively configured to do otherwise."
+// RFC 1812 sec 5.3.3.3: "A router MUST NOT refuse to forward datagrams with IP precedence of 6 (Internetwork Control)
+// or 7 (Network Control) solely due to precedence cutoff."
+// RFC 1812 sec 5.3.4: "A router MUST NOT forward any packet which the router received as a Link Layer multicast unless
+// the packet's destination address is an IP multicast address."
+// RFC 1812 sec 5.3.4: "A router SHOULD silently discard a packet that is received via a Link Layer broadcast but does
+// not specify an IP multicast or IP broadcast destination address."
 void idemip_ip4_forward_decide(uint8_t *work)
 {
     if (!work)

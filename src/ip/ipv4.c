@@ -605,6 +605,9 @@ embed_bool idemip_ip4_cksum_ok(const uint8_t *h)
 //
 // RFC 791 sec 3.2: "must accept any datagram that it can interpret (e.g., not object to technical errors where the
 // meaning is still clear)"
+// RFC 1812 sec 5.2.2: "Before a router can process any IP packet, it MUST perform a the following basic validity checks
+// on the packet's IP header to ensure that the header is meaningful."
+// RFC 1812 sec 5.2.2: "A router MUST NOT have a configuration option that allows disabling any of these tests."
 IdemIpStatus idemip_ip4_verify(const uint8_t *h, size_t avail)
 {
     return EMBED_CALL(ip4_verify_all, Ip4Ctx, .h = h, .avail = avail);

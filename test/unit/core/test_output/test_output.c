@@ -802,6 +802,8 @@ void test_the_nearest_interface_has_the_datagram(void)
 // RFC 1122 sec 3.3.7: "A host SHOULD support local IP multicasting on all connected networks"
 // RFC 1812 sec 4.2.3.2: "An IP router SHOULD support local IP multicasting on all connected networks."
 // RFC 1812 sec 4.2.3.2: "it SHOULD use that mapping, and MAY be configurable to use the link layer broadcast instead."
+// RFC 1812 sec 5.3.4: "When a router sends a packet as a Link Layer broadcast, the IP destination address MUST be a
+// legal IP broadcast or IP multicast address."
 void test_a_broadcast_and_a_group_need_no_resolution(void)
 {
     static const uint8_t group_mac[IDEMIP_MAC_LEN] = {0x01, 0x00, 0x5E, 0x01, 0x02, 0x03};

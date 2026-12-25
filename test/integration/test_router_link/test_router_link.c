@@ -184,6 +184,7 @@ static const uint8_t *message4(unsigned index, uint8_t type, uint8_t code)
     const size_t hdr_len = idemip_ip4_hdr_len(ip);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(ip, r_log_len[index] - IDEMIP_ETH_HDR_LEN));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_PROTO_ICMP, idemip_ip4_proto(ip));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP_DEFAULT_TTL, idemip_ip4_ttl(ip));
     TEST_ASSERT_EQUAL_HEX32(R4_OWN0, idemip_ip4_src(ip));
     TEST_ASSERT_EQUAL_HEX32(R4_HOST0, idemip_ip4_dst(ip));
     TEST_ASSERT_EQUAL_UINT8(type, ip[hdr_len]);
@@ -195,6 +196,9 @@ static const uint8_t *message4(unsigned index, uint8_t type, uint8_t code)
 // RFC 1812 sec 5.2.2: "If it appears that the packet has been truncated, the packet MUST be discarded, the error SHOULD
 // be logged, and the router SHOULD respond with an ICMP Parameter Problem message whose pointer points at the IP total
 // length field." A header that is not whole or not correct names no sender, and a host is no router.
+//
+// RFC 1812 sec 5.2.2: "the router SHOULD verify that the packet length reported by the Link Layer is at least as large
+// as the IP total length recorded in the packet's IP header."
 void test_a_router_answers_a_truncated_datagram(void)
 {
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_ICMP_ERRORS
@@ -263,6 +267,7 @@ void test_an_error_goes_back_by_the_source_route(void)
 // leaves by.
 //
 // RFC 1812 sec 4.2.1: "Routers MUST implement the IP protocol, as defined by [INTERNET:1]."
+// RFC 1812 sec 4.3.2.2: "When originating an ICMP message, the router MUST initialize the TTL."
 void test_an_ipv4_router_sends_the_datagram_or_the_message(void)
 {
 #if IDEMIP_ENABLE_IPV4
@@ -368,6 +373,8 @@ void test_an_ipv4_router_redirects_a_host(void)
 // RFC 1812 sec 3.3.2: "The link layer MUST NOT report a Destination Unreachable error to IP solely because there is no
 // ARP cache entry for a destination; it SHOULD queue up to a small number of datagrams breifly while performing the ARP
 // request/reply sequence"
+// RFC 1812 sec 5.2.7.1: "Routers MUST use Host Unreachable or Destination Host Unknown codes whenever other hosts on
+// the same destination network might be reachable"
 void test_an_ipv4_host_that_does_not_answer_is_unreachable(void)
 {
 #if IDEMIP_ENABLE_IPV4
@@ -439,6 +446,9 @@ void test_a_tick_with_no_receive_path_drops_the_datagram(void)
 //
 // RFC 1812 sec 4.2.2.3: "A router MUST NOT drop (refuse to receive or forward) a packet merely because one or more of
 // these reserved bits has a non-zero value; i.e., the router MUST NOT check the values of thes bits."
+// RFC 1812 sec 5.2.5: "Routers MUST NOT drop packets merely because one or more of these reserved bits has a non-zero
+// value."
+// RFC 1812 sec 5.2.5: "Routers MUST ignore and MUST pass through unchanged the values of these reserved bits."
 void test_a_router_does_not_look_at_the_reserved_bits(void)
 {
 #if IDEMIP_ENABLE_IPV4
@@ -457,6 +467,39 @@ void test_a_router_does_not_look_at_the_reserved_bits(void)
     idemip_ip4_recksum(ip);
     arrive(0u, ip, 120u);
     TEST_ASSERT_BITS_HIGH(IDEMIP_DISPATCH_ACT_DELIVER, g_last.act);
+#else
+    TEST_IGNORE_MESSAGE("IPv4 is off");
+#endif
+}
+
+// RFC 1812 sec 5.3.3.3 has each precedence go through as it is. A Time to Live of 2 is no reason for a drop either,
+// because one more router can still have the destination on its link.
+//
+// RFC 1812 sec 5.3.1: "a router MUST NOT discard an IP unicast or broadcast packet with a non-zero TTL merely because
+// it can predict that another router on the path to the packet's final destination will decrement the TTL to zero."
+// RFC 1812 sec 5.3.3.3: "MUST accept and process incoming traffic of all precedence levels normally, unless it has been
+// administratively configured to do otherwise."
+// RFC 1812 sec 5.3.3.3: "A router MUST NOT refuse to forward datagrams with IP precedence of 6 (Internetwork Control)
+// or 7 (Network Control) solely due to precedence cutoff."
+// RFC 1812 sec 5.3.3.3: "MUST NOT change precedence settings on packets it did not originate."
+void test_a_router_takes_each_precedence(void)
+{
+#if IDEMIP_ENABLE_IPV4
+    for (unsigned precedence = 0u; precedence < 8u; precedence++)
+    {
+        r_logged = 0u;
+        // Explicit cast narrows the three bits, which are at the top of the octet
+        const uint8_t tos = (uint8_t)(precedence << 5);
+        uint8_t *const ip = r_datagram4(R4_HOST0, R4_FAR, 0u, 40u);
+        idemip_ip4_set_tos(ip, tos);
+        idemip_ip4_set_ttl(ip, 2u);
+        idemip_ip4_recksum(ip);
+        arrive(0u, ip, 60u);
+        went_on();
+        const uint8_t *const out = r_sent(0u, 1u, r_gateway_mac);
+        TEST_ASSERT_EQUAL_HEX8(tos, idemip_ip4_tos(out));
+        TEST_ASSERT_EQUAL_UINT8(1u, idemip_ip4_ttl(out));
+    }
 #else
     TEST_IGNORE_MESSAGE("IPv4 is off");
 #endif
@@ -487,6 +530,7 @@ void test_a_frame_longer_than_the_mtu_is_received(void)
 // the gateway function, and this switch MUST default to the non-gateway mode."
 // RFC 1122 sec 3.1: "The host software MUST NOT automatically move into gateway mode if the host has more than one
 // interface"
+// RFC 1812 sec 5.3.12.1: "It SHOULD NOT send ICMP redirect messages."
 void test_a_host_does_not_forward(void)
 {
 #if IDEMIP_ENABLE_IPV4
@@ -528,6 +572,9 @@ static uint8_t *routed(uint32_t first, uint32_t second, size_t len)
 //
 // RFC 1122 sec 3.3.5: "in performing this gateway-like function, the host MUST obey all the relevant rules for a
 // gateway forwarding source-routed datagrams"
+// RFC 1812 sec 5.2.4.1: "A router MUST use the IP Destination Address, not the Ultimate Destination Address (the last
+// address in the source route option), when determining how to handle a packet."
+// RFC 1812 sec 11: "the host MUST obey all the relevant rules for a router forwarding source-routed datagrams"
 void test_a_source_route_takes_each_step_of_this_router(void)
 {
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
@@ -559,6 +606,8 @@ void test_a_source_route_takes_each_step_of_this_router(void)
 // RFC 1812 sec 4.2.2.1: "A router MUST be able to act as the final destination of a source route."
 // RFC 1812 sec 4.2.2.1: "A router MUST provide a means whereby transport protocols and applications can reverse the
 // source route in a received datagram."
+// RFC 1812 sec 4.3.3.6: "If a Source Route option is received in an ICMP Echo Request, the return route MUST be
+// reversed and used as a Source Route option for the Echo Reply message"
 void test_a_source_route_that_ends_at_this_router(void)
 {
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
@@ -617,6 +666,97 @@ void test_a_source_route_in_fragments_that_ends_at_this_router(void)
     TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_DELIVERS));
 #else
     TEST_IGNORE_MESSAGE("the build has no option of a router");
+#endif
+}
+
+// RFC 1812 sec 5.2.6 has no reassembly in front of the forwarding. One fragment goes on alone, with its place in the
+// datagram, and no other part has to come.
+//
+// RFC 1812 sec 5.2.6: "A router MUST NOT reassemble any datagram before forwarding it."
+void test_a_fragment_of_another_host_goes_on_alone(void)
+{
+#if IDEMIP_ENABLE_IPV4
+    uint8_t *reass = NULL;
+    idemip_test_borrow(&reass, IDEMIP_IP4_REASS_BORROW, idemip_owner_ip4_reass);
+    Ip4Reass.clear(reass);
+    seen()->bind_args.ip4_reass = reass;
+    Dispatch.bind(g_dispatch);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, seen()->status);
+    static const uint16_t place[3] = {IDEMIP_IP4_FLAG_MF, IDEMIP_IP4_FLAG_MF | 5u, 90u};
+    for (unsigned part = 0u; part < 3u; part++)
+    {
+        r_logged = 0u;
+        uint8_t *const ip = r_datagram4(R4_HOST0, R4_FAR, 0u, 40u);
+        idemip_ip4_set_flags_frag(ip, place[part]);
+        idemip_ip4_recksum(ip);
+        arrive(0u, ip, 60u);
+        went_on();
+        TEST_ASSERT_EQUAL_HEX16(place[part], idemip_rd16(r_sent(0u, 1u, r_gateway_mac) + IDEMIP_IP4_OFF_FLAGS_FRAG));
+    }
+    TEST_ASSERT_EQUAL_UINT32(0u, r_count(IDEMIP_STAT_IP4_REASM_REQDS));
+#else
+    TEST_IGNORE_MESSAGE("IPv4 is off");
+#endif
+}
+
+// RFC 1812 sec 4.3.3.6 has the MTU of the networks, and 576 octets at least, as the size of an Echo Request that a
+// router receives in fragments and answers.
+//
+// RFC 1812 sec 4.3.3.6: "A router MUST be prepared to receive, reassemble and echo an ICMP Echo Request datagram at
+// least as the maximum of 576 and the MTUs of all the connected networks."
+void test_an_echo_request_as_long_as_the_mtu_comes_in_fragments(void)
+{
+#if IDEMIP_ENABLE_IPV4
+    uint8_t *reass = NULL;
+    idemip_test_borrow(&reass, IDEMIP_IP4_REASS_BORROW, idemip_owner_ip4_reass);
+    Ip4Reass.clear(reass);
+    seen()->bind_args.ip4_reass = reass;
+    Dispatch.bind(g_dispatch);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, seen()->status);
+    seen()->if_args = (DispatchIfArgs){.index = 0u};
+    Dispatch.if_bind(g_dispatch);
+    enum
+    {
+        MESSAGE = IDEMIP_ETH_MAX_PAYLOAD - IDEMIP_IPV4_HDR_LEN,
+        FIRST = 1024
+    };
+    static uint8_t frame[2][IDEMIP_ETH_FRAME_MAX];
+    static uint8_t message[MESSAGE];
+    for (unsigned i = 0u; i < MESSAGE; i++)
+    {
+        // Explicit cast narrows a count to the pattern of an octet
+        message[i] = (uint8_t)(i * 7u);
+    }
+    idemip_icmp_build_echo(message, (uint8_t)IDEMIP_ICMP_ECHO, 1u, 2u, MESSAGE);
+    r_logged = 0u;
+    for (unsigned part = 0u; part < 2u; part++)
+    {
+        const size_t len = (part == 0u) ? FIRST : MESSAGE - FIRST;
+        uint8_t *const ip = r_datagram4(R4_HOST0, R4_OWN0, 0u, len);
+        idemip_ip4_set_proto(ip, IDEMIP_IP4_PROTO_ICMP);
+        idemip_ip4_set_flags_frag(ip, (part == 0u) ? IDEMIP_IP4_FLAG_MF : FIRST >> 3);
+        idemip_ip4_recksum(ip);
+        idemip_eth_build(frame[part], r_mac[0], r_host_mac[0], IDEMIP_ETHERTYPE_IPV4);
+        uint8_t *const at = frame[part] + IDEMIP_ETH_HDR_LEN;
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = at, .src = ip, .bytes = IDEMIP_IPV4_HDR_LEN);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = at + IDEMIP_IPV4_HDR_LEN, .src = message + ((part == 0u) ? 0u : FIRST),
+                   .bytes = len);
+        seen()->input_args = (DispatchInputArgs){.frame = frame[part],
+                                                 .len = IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN + len,
+                                                 .out = g_out[0],
+                                                 .out_cap = IDEMIP_ETH_FRAME_MAX,
+                                                 .now_ms = g_now,
+                                                 .desc = (uint16_t)part,
+                                                 .netif = 0u};
+        Dispatch.input(g_dispatch);
+    }
+    const uint8_t *const reply = r_sent(0u, 0u, r_host_mac[0]);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_ETH_MAX_PAYLOAD, idemip_ip4_total_len(reply));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_ECHO_REPLY, reply[IDEMIP_IPV4_HDR_LEN]);
+    TEST_ASSERT_EQUAL_MEMORY(message + IDEMIP_ICMP_ECHO_HDR_LEN, reply + IDEMIP_IPV4_HDR_LEN + IDEMIP_ICMP_ECHO_HDR_LEN,
+                             MESSAGE - IDEMIP_ICMP_ECHO_HDR_LEN);
+#else
+    TEST_IGNORE_MESSAGE("IPv4 is off");
 #endif
 }
 
@@ -711,6 +851,9 @@ static uint32_t hop_to(uint32_t dst)
 //
 // RFC 791 sec 3.2: "It must also be allowed for a host to have several physical interfaces and to treat the datagrams
 // from several of them as if they were all addressed to a single host."
+// RFC 1812 sec 4.3.3.6: "A router MUST implement an ICMP Echo server function that receives Echo Requests sent to the
+// router, and sends corresponding Echo Replies."
+// RFC 1812 sec 5.2.3: "A router MUST determine which of the these three cases applies using the following rules."
 void test_a_node_answers_on_each_of_its_addresses(void)
 {
 #if IDEMIP_IP4_ADDRESSES > 1u
@@ -843,6 +986,9 @@ void test_each_network_of_an_interface_has_its_broadcast_address(void)
 
 // RFC 1812 sec 5.2.7.2 has the Redirect where the source and the next hop are on one network. Two networks on one link
 // have none for each other.
+//
+// RFC 1812 sec 5.2.7.2: "The source address used in the ICMP Redirect MUST belong to the same logical (sub)net as the
+// destination address."
 void test_a_router_redirects_inside_each_network_of_an_interface(void)
 {
 #if IDEMIP_IP4_ADDRESSES > 1u

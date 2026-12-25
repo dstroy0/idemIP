@@ -652,6 +652,10 @@ void test_a_built_header_checks_out_over_itself(void)
 
 // RFC 1122 sec 3.2.1.2: "silently discard every datagram that has a bad checksum." Every single-bit
 // flip in the twenty header octets must be caught.
+//
+// RFC 1812 sec 5.2.2: "Before a router can process any IP packet, it MUST perform a the following basic validity checks
+// on the packet's IP header to ensure that the header is meaningful."
+// RFC 1812 sec 5.2.2: "A router MUST NOT have a configuration option that allows disabling any of these tests."
 void test_verify_rejects_every_single_bit_flip(void)
 {
     uint8_t good[32];

@@ -223,6 +223,9 @@ typedef struct
 } Ip4RouteQuery;
 
 // Rule 1 over the rows that a lookup can take.
+//
+// RFC 1812 sec 5.2.7.2: "A router using a routing protocol (other than static routes) MUST NOT consider paths learned
+// from ICMP Redirects when forwarding a packet."
 static embed_bool ip4_route_candidate(const Ip4RouteEntry *e, const Ip4RouteQuery *query)
 {
     return (embed_bool)(ip4_route_basic_match(e, query->dst) && !(query->live && e->gw_state == IP4_ROUTE_GW_DEAD) &&
@@ -278,6 +281,12 @@ static embed_bool ip4_route_longest(uint8_t *work, const Ip4RouteQuery *query, u
 // Vendor Policy is the lowest surviving row.
 //
 // RFC 1122 sec 3.3.1.3: "Field (3), the TOS, SHOULD be included."
+// RFC 1812 sec 5.2.4.3: "a router MUST use the following Pruning Rules when selecting a next hop for a packet."
+// RFC 1812 sec 5.2.4.3: "These rules MUST be (conceptually) applied to the FIB in the order that they are presented."
+// RFC 1812 sec 5.3.2: "To choose a route to a destination, a router MUST use an algorithm equivalent to the following:"
+// RFC 1812 sec 5.3.12.3: "the router MUST choose the best alternate, and add it to its forwarding database."
+// RFC 1812 sec 5.3.12.4: "these routes MUST be evaluated along with all the other learned routes, and the router MUST
+// make a decision as to which routes should be placed in the forwarding database."
 static uint8_t ip4_route_prune(uint8_t *work, const Ip4RouteQuery *query, Ip4RouteBest *out)
 {
     uint8_t best_len = 0;
@@ -550,6 +559,7 @@ void idemip_ip4_route_clear(uint8_t *work)
 // routing information inconsistent with that model."
 // RFC 1812 sec 4.2.3.4: "Routers MUST support variable length network prefixes in both their interface configurations
 // and their routing databases."
+// RFC 1812 sec 5.3.2: "A router MUST maintain a TOS value for each route in its routing table."
 void idemip_ip4_route_add(uint8_t *work)
 {
     if (!work)
@@ -1109,6 +1119,9 @@ void idemip_ip4_route_set_gateway(uint8_t *work)
 //
 // RFC 1812 sec 3.3.6: "A router MUST have a mechanism for informing the routing software when it detects a Link level
 // interface has become available or unavailable, for any reason."
+// RFC 1812 sec 5.3.12.3: "If an interface fails or is disabled a router MUST remove and stop advertising all routes in
+// its forwarding database that make use of that interface."
+// RFC 1812 sec 5.3.12.4: "a router MUST reenable any static routes that use that interface."
 void idemip_ip4_route_set_link(uint8_t *work)
 {
     if (!work)

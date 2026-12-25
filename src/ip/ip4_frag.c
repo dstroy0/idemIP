@@ -219,6 +219,8 @@ static void ip4_frag_take(uint8_t *work)
 
 // RFC 1812 sec 5.2.5 has the reserved bits of the header in each fragment. This is the one in the Flags field. The Type
 // of Service has its own octet, which goes with the header.
+//
+// RFC 1812 sec 5.2.5: "If a router fragments a packet, it MUST copy these bits into each fragment."
 static uint16_t ip4_frag_reserved(const Ip4FragCtx *ctx)
 {
     return idemip_ip4_reserved(ctx->dgram) ? (uint16_t)IDEMIP_IP4_FLAG_RESERVED : 0u;
@@ -342,6 +344,7 @@ void idemip_ip4_frag_clear(uint8_t *work)
     IP4_FRAG_IO(work)->status = IDEMIP_OK;
 }
 
+// RFC 1812 sec 5.2.6: "a router MUST support IP fragmentation."
 void idemip_ip4_frag_begin(uint8_t *work)
 {
     if (!work)

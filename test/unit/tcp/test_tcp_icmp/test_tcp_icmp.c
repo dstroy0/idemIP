@@ -170,6 +170,8 @@ static IdemIpTcpIcmpVerdict judge(uint8_t ip_version, uint8_t type, uint8_t code
 //
 // RFC 1122 sec 3.2.2.1: "MUST therefore be interpreted as only a hint, not proof, that the specified destination is
 // unreachable"
+// RFC 1812 sec 6.2: "ICMP Destination Unreachable codes 11 and 12 are additional soft error conditions. Therefore,
+// these message MUST NOT cause TCP to abort a connection."
 void test_each_error_has_the_verdict_of_its_class(void)
 {
     static const struct
@@ -187,6 +189,8 @@ void test_each_error_has_the_verdict_of_its_class(void)
         {4u, 3u, 3u, IDEMIP_TCP_ICMP_ABORT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_IGNORED},
         {4u, 3u, 4u, IDEMIP_TCP_ICMP_TOO_BIG, IDEMIP_TCP_ICMP_TOO_BIG, IDEMIP_TCP_ICMP_IGNORED},
         {4u, 3u, 5u, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT},
+        {4u, 3u, 11u, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT},
+        {4u, 3u, 12u, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT},
         {4u, 3u, 13u, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT},
         {4u, 11u, 0u, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT},
         {4u, 11u, 1u, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT, IDEMIP_TCP_ICMP_SOFT},

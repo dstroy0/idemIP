@@ -81,6 +81,9 @@ static embed_bool ip4_forward_options_is_route(uint8_t type)
 
 // The three tests of RFC 6274 sec 3.13.2.3, which its sec 3.13.2.5 has for Record Route too. Returns the octet of the
 // option that is in error, and zero for none.
+//
+// RFC 1812 sec 5.2.4.1: "it SHOULD discard the packet and reply with an ICMP Parameter Problem message whose pointer
+// points at the beginning of the second source route option."
 static uint8_t ip4_forward_options_route_error(const uint8_t *option)
 {
     if (option[IP4_FORWARD_OPTIONS_OFF_LEN] < IP4_FORWARD_OPTIONS_ROUTE_LEN_MIN ||
@@ -117,6 +120,8 @@ static void ip4_forward_options_advance(uint8_t *option, uint8_t octets)
 // RFC 791 sec 3.1: "the next address in the source route replaces the address in the destination address field, and the
 // recorded route address replaces the source address just used, and pointer is increased by four." Returns the octet in
 // error, and zero for none.
+//
+// RFC 1812 sec 5.3.13.4: "A router MUST implement support for source route options in forwarded packets."
 static uint8_t ip4_forward_options_route(const Ip4OptionUpdateArgs *args, uint8_t *option, uint32_t *dst)
 {
     const uint8_t error = ip4_forward_options_route_error(option);
@@ -147,6 +152,8 @@ static uint8_t ip4_forward_options_route(const Ip4OptionUpdateArgs *args, uint8_
 // that option, if it has room."
 // RFC 1812 sec 4.2.2.2: "When a router inserts its address into such an option, it MUST use the IP address of the
 // logical interface on which the packet is being sent."
+// RFC 1812 sec 5.2.1: "the address inserted MUST be the address of the logical interface on which the packet is sent"
+// RFC 1812 sec 5.3.13.5: "Routers MUST support the Record Route option in forwarded packets."
 static uint8_t ip4_forward_options_record(const Ip4OptionUpdateArgs *args, uint8_t *option)
 {
     const uint8_t error = ip4_forward_options_route_error(option);
@@ -159,6 +166,9 @@ static uint8_t ip4_forward_options_record(const Ip4OptionUpdateArgs *args, uint8
 }
 
 // Whether an address is one of this router's.
+//
+// RFC 1812 sec 5.3.13.6: "the router MUST add its timestamp if the next prespecified address matches any of the
+// router's IP addresses."
 static embed_bool ip4_forward_options_own(uint8_t *netif, uint32_t address)
 {
     if (netif == NULL)
@@ -176,6 +186,7 @@ static embed_bool ip4_forward_options_own(uint8_t *netif, uint32_t address)
 // RFC 1122 sec 3.3.5: "A host that is forwarding a source-routed datagram containing a Timestamp Option MUST add the
 // current timestamp to that option"
 // RFC 1812 sec 4.2.2.1: "If space is not present, the router MUST increment the Overflow Count in the option."
+// RFC 1812 sec 5.3.13.6: "Routers MUST support the timestamp option in forwarded packets."
 static uint8_t ip4_forward_options_stamp(const Ip4OptionUpdateArgs *args, uint8_t *option)
 {
     if (option[IP4_FORWARD_OPTIONS_OFF_LEN] < IP4_FORWARD_OPTIONS_STAMP_LEN_MIN)
@@ -252,6 +263,9 @@ Ip4RouteStep idemip_ip4_forward_options_next(const uint8_t *hdr)
 }
 
 // The Parameter Problem of the octet @p at of the option area.
+//
+// RFC 1812 sec 4.3.3.5: "A router MUST generate a Parameter Problem message for any error not specifically covered by
+// another ICMP message."
 static Ip4OptionUpdate ip4_forward_options_problem(size_t at)
 {
     // Explicit cast narrows the offset, which the longest header holds below 60
@@ -261,6 +275,9 @@ static Ip4OptionUpdate ip4_forward_options_problem(size_t at)
 // RFC 791 sec 3.1: "They must be implemented by all IP modules (host and gateways)."
 //
 // RFC 1812 sec 4.2.2.6: "A router MUST ignore IP options which it does not recognize."
+// RFC 1812 sec 5.3.13.1: "packets MUST be passed through unchanged."
+// RFC 1812 sec 5.3.13.3: "If the Stream Identifier option is present in a packet forwarded by the router, the option
+// MUST be ignored and passed through unchanged."
 Ip4OptionUpdate idemip_ip4_forward_options_update(const Ip4OptionUpdateArgs *args)
 {
     // The work is on a copy, so a datagram in error keeps the header that its Parameter Problem quotes.
@@ -392,6 +409,9 @@ size_t idemip_ip4_forward_options_reply_len(const uint8_t *request)
 
 // RFC 1122 sec 3.2.2.6: "If a Record Route and/or Time Stamp option is received in an ICMP Echo Request, this option
 // (these options) SHOULD be updated to include the current host"
+//
+// RFC 1812 sec 4.3.3.6: "this option (these options) SHOULD be updated to include the current router and included in
+// the IP header of the Echo Reply message, without truncation."
 size_t idemip_ip4_forward_options_reply(const Ip4OptionReplyArgs *args)
 {
     uint8_t options[IP4_FORWARD_OPTIONS_AREA] = {0u};

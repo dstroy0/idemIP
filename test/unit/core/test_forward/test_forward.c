@@ -73,6 +73,8 @@ static void set_ttl(uint8_t *ip, uint8_t ttl)
 
 // RFC 1812 sec 5.3.1: "Each router (or other module) that handles a packet MUST decrement the TTL by at least one". The
 // frame that came stays as it was, because an ICMP message quotes it.
+//
+// RFC 1812 sec 5.3.1: "When a router forwards a packet, it MUST reduce the TTL by at least one."
 void test_a_datagram_goes_on_with_one_less_time_to_live(void)
 {
 #if IDEMIP_ENABLE_IPV4
@@ -100,6 +102,16 @@ void test_a_datagram_goes_on_with_one_less_time_to_live(void)
 }
 
 // RFC 1812 sec 4.3.3.1, sec 4.3.3.4 and RFC 1191 sec 4: what the source hears of a datagram that goes no further.
+//
+// RFC 1812 sec 5.2.4.3: "the packet MUST be discarded and an appropriate ICMP error generated"
+// RFC 1812 sec 5.2.7.1: "A router MUST be able to generate ICMP Destination Unreachable messages and SHOULD choose a
+// response code that most closely matches the reason the message is being generated."
+// RFC 1812 sec 5.2.7.1: "This code SHOULD NOT be generated since it would imply on the part of the router that the
+// destination network does not exist (net unreachable code 0 SHOULD be used in place of code 6)"
+// RFC 1812 sec 5.2.7.1: "Routers SHOULD NOT generate Code 8; whichever of Codes 0 (Network Unreachable) and 1 (Host
+// Unreachable) is appropriate SHOULD be used instead."
+// RFC 1812 sec 5.2.7.1: "A router MUST use this modified form when originating Code 4 Destination Unreachable
+// messages."
 void test_the_message_for_a_datagram_that_goes_no_further(void)
 {
 #if IDEMIP_ENABLE_IPV4
@@ -157,8 +169,38 @@ void test_the_message_for_a_datagram_that_goes_no_further(void)
 #endif
 }
 
+// RFC 1812 sec 5.3.12.3: a datagram whose way is an interface that is down gets the message, and goes on when the
+// interface is up.
+//
+// RFC 1812 sec 5.3.12.3: "The router SHOULD send ICMP destination unreachable or ICMP redirect messages, as
+// appropriate, in reply to all packets that it is unable to forward due to the interface being unavailable."
+void test_a_link_that_is_down_is_no_way(void)
+{
+#if IDEMIP_ENABLE_IPV4
+    static const uint16_t flag[2] = {IDEMIP_NETIF_FLAG_LINK_UP, IDEMIP_NETIF_FLAG_UP};
+    static const uint32_t dst[2] = {R4_HOST1, R4_FAR};
+    NetifIo *const nf = IDEMIP_NETIF_IO(r.netif);
+    for (unsigned i = 0u; i < 4u; i++)
+    {
+        (void)r_datagram4(R4_HOST0, dst[i >> 1], 0u, 8u);
+        nf->if_args = (NetifIfArgs){.clear = flag[i & 1u], .index = 1u};
+        Netif.set_flags(r.netif);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+        owes((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, 0u, 0u);
+        nf->if_args = (NetifIfArgs){.set = flag[i & 1u], .index = 1u};
+        Netif.set_flags(r.netif);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    }
+#else
+    TEST_IGNORE_MESSAGE("IPv4 is off");
+#endif
+}
+
 // RFC 1812 sec 5.3.4, sec 5.3.7, RFC 2644 sec 3 and RFC 3927 sec 7 discard each of these, and none of them has a
 // message.
+//
+// RFC 1812 sec 4.3.2.7: "an ICMP error message MUST NOT be sent in any case where this memo states that a packet is to
+// be silently discarded."
 void test_a_datagram_that_a_router_discards_in_silence(void)
 {
 #if IDEMIP_ENABLE_IPV4
@@ -205,6 +247,7 @@ void test_a_datagram_that_a_router_discards_in_silence(void)
 // RFC 1812 sec 5.2.6 and RFC 791 sec 3.2: a longer datagram goes in fragments.
 //
 // RFC 1812 sec 4.2.2.7: "Fragmentation, as described in [INTERNET:1], MUST be supported by a router."
+// RFC 1812 sec 5.2.6: "a router MUST support IP fragmentation."
 void test_a_long_datagram_goes_in_fragments(void)
 {
 #if IDEMIP_ENABLE_IPV4
@@ -221,6 +264,9 @@ void test_a_long_datagram_goes_in_fragments(void)
 }
 
 // RFC 1812 sec 5.2.7.2: a datagram that goes out by the interface that it came on, to a better gateway of its source.
+//
+// RFC 1812 sec 5.2.7.2: "If a router is not able to generate Code 3 Redirects then it MUST generate Code 1 Redirects in
+// situations where a Code 3 Redirect is called for."
 void test_a_redirect_for_a_host_of_the_same_link(void)
 {
 #if IDEMIP_ENABLE_IPV4
@@ -240,6 +286,9 @@ void test_a_redirect_for_a_host_of_the_same_link(void)
 }
 
 // RFC 1812 sec 5.3.8 has the check as an option per interface, and "it MUST be disabled by default".
+//
+// RFC 1812 sec 5.3.8: "A router SHOULD IMPLEMENT the ability to filter traffic based on a comparison of the source
+// address of a packet and the forwarding table for a logical interface on which the packet was received."
 void test_the_check_of_a_source_address(void)
 {
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_REVERSE_PATH
@@ -263,6 +312,8 @@ void test_the_check_of_a_source_address(void)
 
 // RFC 1812 sec 5.3.13.5: the router puts its address in a Record Route, the one of the interface that the datagram
 // leaves by. An option in error gets a Parameter Problem, whose pointer is in the first octet of the word.
+//
+// RFC 1812 sec 5.3.13.5: "If provided, such an option MUST default to enabling the record-route."
 void test_the_options_of_a_datagram(void)
 {
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
@@ -306,8 +357,32 @@ void test_the_options_of_a_datagram(void)
 #endif
 }
 
+// RFC 1812 sec 5.3.13.6: the option has the time with no rule from the caller. RFC 791 sec 3.1 has the high order bit
+// on a time that is not from midnight UT.
+//
+// RFC 1812 sec 5.3.13.6: "If provided, such an option MUST default to off (that is, the router does not ignore the
+// timestamp)."
+void test_a_timestamp_has_the_time_by_default(void)
+{
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    uint8_t *const ip = r_datagram4(R4_HOST0, R4_HOST1, 8u, 8u);
+    static const uint8_t stamp[8] = {IDEMIP_IP4_OPT_TS, 8u, 5u, 0u, 0u, 0u, 0u, 0u};
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + IDEMIP_IPV4_HDR_LEN, .src = stamp, .bytes = sizeof stamp);
+    idemip_ip4_recksum(ip);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    const uint8_t *const out = r_sent(0u, 1u, r_host_mac[1]) + IDEMIP_IPV4_HDR_LEN;
+    TEST_ASSERT_EQUAL_UINT8(9u, out[2]);
+    TEST_ASSERT_EQUAL_HEX8(0x80u, out[4] & 0x80u);
+#else
+    TEST_IGNORE_MESSAGE("the build has no option of a router");
+#endif
+}
+
 // RFC 1812 sec 5.2.2: a strict source route names each router, so a datagram for another host is off its route. The
 // answer is a Parameter Problem "with the pointer pointing at the offending packet's IP destination address".
+//
+// RFC 1812 sec 5.2.2: "the router SHOULD log the error and SHOULD respond with an ICMP Parameter Problem error with the
+// pointer pointing at the offending packet's IP destination address."
 void test_a_strict_route_that_does_not_name_this_router(void)
 {
 #if IDEMIP_ENABLE_IPV4
@@ -329,6 +404,8 @@ void test_a_strict_route_that_does_not_name_this_router(void)
 
 // RFC 1812 sec 5.3.13.4: the next host of the route takes the place of the destination, and this router the place of
 // that host. sec 5.2.4.3 has code 5 for a strict route whose next host is behind a gateway.
+//
+// RFC 1812 sec 5.3.13.4: "A router MUST implement support for source route options in forwarded packets."
 void test_a_step_of_a_source_route(void)
 {
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
@@ -508,6 +585,12 @@ void test_a_redirect_for_a_neighbor(void)
 
 // An interface that if_bind did not take is no way in and no way out. RFC 1122 sec 3.2.1.3 has a host discard what is
 // not for it.
+//
+// RFC 1812 sec 5.3.11: "For each physical interface, a router SHOULD have a configuration option that specifies whether
+// forwarding is enabled on that interface."
+// RFC 1812 sec 5.3.11: "MUST silently discard any packets which are received on that interface but are not addressed to
+// the router"
+// RFC 1812 sec 5.3.11: "MUST NOT send packets out that interface, except for datagrams originated by the router"
 void test_an_interface_that_does_not_forward(void)
 {
 #if IDEMIP_ENABLE_IPV4
