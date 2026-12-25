@@ -871,6 +871,8 @@ void test_a_lifetime_past_the_millisecond_clocks_range_still_expires(void)
 // borrow rather than at the caller's octets.
 //
 // RFC 1122 sec 3.3.3: "The MTU of each physical interface MUST be configurable."
+// RFC 1812 sec 3.3.4: "The MTU of each logical interface MUST be configurable within the range of legal MTUs for the
+// interface."
 void test_bind_then_get_reports_the_link_the_address_and_the_mtu(void)
 {
     Netif.clear(work_a);
@@ -889,6 +891,9 @@ void test_bind_then_get_reports_the_link_the_address_and_the_mtu(void)
 
 // RFC 894: "the maximum length of an IP datagram sent over an Ethernet is 1500 octets". One octet
 // past that is ERR, not BUSY: no descriptor freeing later makes a frame carry it.
+//
+// RFC 1812 sec 3.3.4: "a router MUST NOT allow an MTU to be set which would allow sending of frames larger than those
+// allowed by the Link Layer protocol."
 void test_bind_refuses_an_mtu_no_ethernet_frame_carries(void)
 {
     Netif.clear(work_a);
@@ -1997,6 +2002,11 @@ void test_the_mask_says_which_fields_the_rule_reads(void)
 // RFC 1122 sec 3.2.2.9: "A host SHOULD make some reasonableness check on any address mask it installs". The check
 // there: "the mask is not all 1 bits, and it is ... either zero or else the 8 highest-order bits are on." RFC 3021 and
 // the routes to one host have masks of 31 and 32 bits, so a long mask stays. A mask with a gap is no prefix.
+//
+// RFC 1812 sec 2.2.5.1: "The <Subnet-number> bits SHOULD be contiguous and fall between the <Network-number> and the
+// <Host-number> fields."
+// RFC 1812 sec 2.2.5.2: "Routers SHOULD always treat a route as a network prefix, and SHOULD reject configuration and
+// routing information inconsistent with that model."
 void test_a_mask_that_is_no_prefix_is_refused(void)
 {
     static const uint32_t row[7][2] = {{0x00FFFF00u, IDEMIP_ERR}, {0xFF00FF00u, IDEMIP_ERR}, {0xFFFFFF01u, IDEMIP_ERR},

@@ -214,6 +214,8 @@ static embed_bool ip4_forward_src_is_bcast(const Ip4ForwardArgs *a, uint32_t src
 // 1 octet" with no length, and every other option's second octet "is the option length which includes
 // the option type code and the length octet". The walk stops on a length that runs past the header,
 // which is the malformed area rather than an option.
+//
+// RFC 1812 sec 4.2.2.6: "a router MUST implement the End of Option List option and the No Operation option"
 static uint8_t ip4_forward_source_route(const uint8_t *h)
 {
     const uint8_t *o = idemip_ip4_options(h);
@@ -424,6 +426,9 @@ void idemip_ip4_forward_set_policy(uint8_t *work)
 // the datagram in less than a second"
 // RFC 1122 sec 3.3.5: "The TTL field MUST be decremented and the datagram perhaps discarded"
 // RFC 1122 sec 3.3.5: "5 (Source Route Failed) when a source-routed datagram cannot be forwarded"
+// RFC 1812 sec 4.2.2.3: "A router MUST NOT drop (refuse to receive or forward) a packet merely because one or more of
+// these reserved bits has a non-zero value; i.e., the router MUST NOT check the values of thes bits."
+// RFC 1812 sec 4.2.2.9: "A router MUST NOT originate or forward a datagram with a Time-to-Live (TTL) value of zero."
 void idemip_ip4_forward_decide(uint8_t *work)
 {
     if (!work)

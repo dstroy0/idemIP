@@ -405,6 +405,8 @@ void test_every_fragment_but_the_last_carries_a_multiple_of_eight(void)
 // fitting the MTU, which is a test neither the MTU nor either header width enters, so it covers the
 // first fragment behind the whole option area and the ones behind the reduced header alike. The
 // options are what put those two widths apart: 36 octets carried, 28 kept.
+//
+// RFC 1812 sec 4.2.2.7: "Routers SHOULD generate the least possible number of IP fragments."
 void test_every_fragment_but_the_last_fills_the_mtu(void)
 {
     make_dgram(1000u, g_opts, sizeof g_opts, 0u);
@@ -421,6 +423,8 @@ void test_every_fragment_but_the_last_fills_the_mtu(void)
 }
 
 // "FO <- OFO + NFB": each fragment starts where the one before it ended, in units of eight octets.
+//
+// RFC 1812 sec 4.2.2.7: "When a router fragments an IP datagram, it SHOULD send the fragments in order."
 void test_offsets_are_contiguous_in_units_of_eight(void)
 {
     make_dgram(1000u, NULL, 0u, 0u);

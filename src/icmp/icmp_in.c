@@ -401,6 +401,8 @@ static void icmp_in_result_clear(IcmpInIo *io)
 // own checksum sum to all ones, so the verify is that sum against zero. A message the sum refuses,
 // one shorter than its type needs, and one of a type RFC 1122 sec 3.2.2 does not name are all
 // discarded: "If an ICMP message of unknown type is received, it MUST be silently discarded."
+//
+// RFC 1812 sec 4.2.2.11: "Otherwise, the router MUST discard it."
 void idemip_icmp_in_recv(uint8_t *work)
 {
     if (!work)
@@ -446,8 +448,8 @@ void idemip_icmp_in_recv(uint8_t *work)
         return;
     }
     // RFC 1812 sec 4.2.2.11 of a source address of { 0, 0 }: "Otherwise, a router MUST silently discard any
-    // locally-delivered datagram whose source address is { 0, 0 }." The Router Solicitation of RFC 1256 sec 5.1 can have
-    // that source, and its unit gets it from the caller after this discard.
+    // locally-delivered datagram whose source address is { 0, 0 }." The Router Solicitation of RFC 1256 sec 5.1 can
+    // have that source, and its unit gets it from the caller after this discard.
     if (io->dst == 0u)
     {
         io->act = IDEMIP_ICMP_IN_ACT_DISCARD;

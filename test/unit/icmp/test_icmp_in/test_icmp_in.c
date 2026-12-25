@@ -270,9 +270,11 @@ void test_echo_request_is_answered_with_an_echo_reply(void)
     TEST_ASSERT_EQUAL_HEX16(0x0304u, idemip_icmp_seq(out));
 }
 
-// RFC 1812 sec 4.2.2.11 of a source address of { 0, 0 }: "Otherwise, a router MUST silently discard any locally-delivered
-// datagram whose source address is { 0, 0 }." An Echo Request from there has no one to answer, and an error message from
-// there has no sender.
+// RFC 1812 sec 4.2.2.11 of a source address of { 0, 0 }: "Otherwise, a router MUST silently discard any
+// locally-delivered datagram whose source address is { 0, 0 }." An Echo Request from there has no one to answer, and an
+// error message from there has no sender.
+//
+// RFC 1812 sec 4.2.2.11: "Otherwise, the router MUST discard it."
 void test_a_message_from_no_address_is_discarded(void)
 {
     static const uint32_t from[2] = {0u, PEER_IP};
@@ -947,8 +949,8 @@ void test_an_error_about_a_truncated_datagram_quotes_what_came(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP_IN_IO(work_a)->status);
 }
 
-// RFC 1122 sec 3.2.2: "An ICMP error message MUST NOT be sent as the result of receiving: ... an ICMP error message". The
-// type of a message that was cut off before it is not known, so that one gets no error also.
+// RFC 1122 sec 3.2.2: "An ICMP error message MUST NOT be sent as the result of receiving: ... an ICMP error message".
+// The type of a message that was cut off before it is not known, so that one gets no error also.
 void test_a_truncated_icmp_message_that_can_be_an_error_gets_none(void)
 {
     static const struct

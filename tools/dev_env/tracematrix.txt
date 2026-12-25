@@ -46,6 +46,8 @@ RFC1034-6 the library is a stub resolver and has no name server
 RFC1035-5 the library is a stub resolver and has no master file
 RFC1035-6 the library is a stub resolver and has no name server
 RFC1122-4.2 RFC 9293 takes the place of the TCP requirements of this document
+RFC1812-1.1.2 it gives the meaning of the words, and no step
+RFC1812-1.1.3 it gives the meaning of the words, and no step
 RFC1123-2 the application stack is above this library
 RFC1123-3 the application stack is above this library
 RFC1123-4 the application stack is above this library
@@ -546,6 +548,9 @@ FIPS205-10.3-SHOULD-3 16f4c8a5 the application reads the identifier of a signatu
 FIPS205-11-SHOULD-1 3ddd71a3 the application that needs message-bound signatures selects a parameter set of slh_dsa for it, or adds its own step
 RFC1122-3.2.2.6-SHOULD-1 eb1a3edb the application sends the request with Output.send4 and gets the reply with IDEMIP_DISPATCH_ACT_USER
 RFC1122-3.3.5-MUST-8 6a463690 the packet filter is above this library
+RFC1812-3.3.6-SHOULD-1 63e78ba5 a routing protocol is above this library, and it reads the counters of stats
+RFC1812-4.2.2.1-SHOULD-2 a8d17a8f the library makes no option of this type, and the option area is from the application
+RFC1812-4.2.3.3-SHOULD-2 d2c5b761 a routing protocol is above this library
 
 [not-applicable]
 RFC791-2.3-MUST-4 5cf61131 it tells why a datagram is cut, and states no rule
@@ -813,9 +818,32 @@ RFC1122-3.3.3-MUST-2 020f5719 the library divides a datagram that is too long fo
 RFC1122-3.3.4.2-MUST-3 1f16ceda it tells of one of two models, and the document leaves the choice open
 RFC1122-3.3.4.2-MUST-4 711c5b89 it tells of one of two models, and the document leaves the choice open
 RFC1122-3.3.6-SHOULD-2 cbe6563b the library sends the standard form alone
+RFC1812-3.1-MUST-1 e4a5907f.1 it names a document whose clauses have rows of their own
+RFC1812-3.1-SHOULD-1 e4a5907f.2 it names a document whose clauses have rows of their own
+RFC1812-3.3.1-SHOULD-1 58bc6118 the library has no trailer protocol
+RFC1812-3.3.1-MUST-1 5e03721a the library has no trailer protocol
+RFC1812-3.3.1-SHOULD-2 9b04b062 the library has no trailer protocol
+RFC1812-3.3.2-MUST-1 3d3df33e.1 it names a document whose clauses have rows of their own
+RFC1812-3.3.2-SHOULD-1 3d3df33e.2 it names a document whose clauses have rows of their own
+RFC1812-3.3.3-MUST-1 fcb1dba9.1 it names a document whose clauses have rows of their own
+RFC1812-3.3.3-SHOULD-1 fcb1dba9.2 it names a document whose clauses have rows of their own
+RFC1812-4.2.1-MUST-3 04a7667a.1 it names a document whose clauses have rows of their own
+RFC1812-4.2.1-SHOULD-1 04a7667a.2 it names a document whose clauses have rows of their own
+RFC1812-4.2.2.1-MUST-9 2ad9b662 the library makes no Timestamp option of its own
+RFC1812-4.2.2.1-MUST-12 87d46c88 RFC 791 sec 3.1 has the high bit for a time that is not from midnight UT, and its rows have the link
+RFC1812-4.2.2.2-MUST-2 e00986d5 each interface of the library has an address of its own
+RFC1812-4.2.2.2-MUST-3 d34d979b each interface of the library has an address of its own
+RFC1812-4.2.2.2-MUST-4 dcff294e each interface of the library has an address of its own
+RFC1812-4.2.2.2-MUST-5 c3de1189 each interface of the library has an address of its own
+RFC1812-4.2.2.4-SHOULD-1 9614add3 it is about a document that the library does not have
+RFC1812-4.2.2.11-MUST-9 cd73d65d RFC 2644 sec 3 takes the place of this rule, and has the default at no reception
+RFC1812-4.2.2.11-MUST-10 69540cf5 RFC 2644 sec 3 takes the place of this rule, and has the default at no reception
+RFC1812-4.2.3.2-SHOULD-1 f825b069 it names a document whose clauses have rows of their own
 
 [deviation]
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources
+RFC1812-4.2.2.1-SHOULD-1 4488d08f the library has no security option. It is for networks that label each datagram
+RFC1812-4.2.2.1-MUST-10 7e1928ac RFC 6274 sec 3.13.2.7 has the option ignored by default. The library puts the time in a datagram that it forwards or echoes alone
 
 [review]
 src/acd/acd.c:acd_abandon 3b9e8da51263 92543f08a7ee

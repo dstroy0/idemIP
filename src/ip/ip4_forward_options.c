@@ -145,6 +145,8 @@ static uint8_t ip4_forward_options_route(const Ip4OptionUpdateArgs *args, uint8_
 //
 // RFC 1122 sec 3.3.5: "A host that is forwarding a source-routed datagram containing a Record Route option MUST update
 // that option, if it has room."
+// RFC 1812 sec 4.2.2.2: "When a router inserts its address into such an option, it MUST use the IP address of the
+// logical interface on which the packet is being sent."
 static uint8_t ip4_forward_options_record(const Ip4OptionUpdateArgs *args, uint8_t *option)
 {
     const uint8_t error = ip4_forward_options_route_error(option);
@@ -173,6 +175,7 @@ static embed_bool ip4_forward_options_own(uint8_t *netif, uint32_t address)
 //
 // RFC 1122 sec 3.3.5: "A host that is forwarding a source-routed datagram containing a Timestamp Option MUST add the
 // current timestamp to that option"
+// RFC 1812 sec 4.2.2.1: "If space is not present, the router MUST increment the Overflow Count in the option."
 static uint8_t ip4_forward_options_stamp(const Ip4OptionUpdateArgs *args, uint8_t *option)
 {
     if (option[IP4_FORWARD_OPTIONS_OFF_LEN] < IP4_FORWARD_OPTIONS_STAMP_LEN_MIN)
@@ -256,6 +259,8 @@ static Ip4OptionUpdate ip4_forward_options_problem(size_t at)
 }
 
 // RFC 791 sec 3.1: "They must be implemented by all IP modules (host and gateways)."
+//
+// RFC 1812 sec 4.2.2.6: "A router MUST ignore IP options which it does not recognize."
 Ip4OptionUpdate idemip_ip4_forward_options_update(const Ip4OptionUpdateArgs *args)
 {
     // The work is on a copy, so a datagram in error keeps the header that its Parameter Problem quotes.

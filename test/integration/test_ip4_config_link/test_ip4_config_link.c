@@ -380,6 +380,8 @@ void test_a_lease_comes_and_its_address_is_tested(void)
 // process".
 //
 // RFC 1122 sec 3.3.6: "Hosts SHOULD use the Limited Broadcast address to broadcast to a connected network."
+// RFC 1812 sec 4.2.3.1: "SHOULD (by default) use the limited broadcast address (255.255.255.255) when originating an IP
+// broadcast destined for a connected (sub)network"
 void test_a_lease_of_an_address_of_another_host_is_declined(void)
 {
 #if IDEMIP_ENABLE_UDP

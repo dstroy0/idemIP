@@ -109,6 +109,9 @@ void test_a_neighbor_is_its_own_next_hop_and_a_far_host_is_not(void)
 // RFC 3021 sec 3.3 (4): "SHOULD NOT originate datagrams addressed to 0.0.0.0 or { <Network-prefix>, 0 }." It goes on:
 // "In a point-to-point link with a 31-bit mask, the configuration of such a mask SHOULD allow for the generation of
 // datagrams addressed to { <Network-prefix>, 0 }."
+//
+// RFC 1812 sec 4.2.3.1: "SHOULD NOT originate datagrams addressed to 0.0.0.0 or { <Network-prefix>, 0 }."
+// RFC 1812 sec 4.2.3.1: "This option SHOULD default to not generating them."
 void test_no_datagram_goes_to_the_address_of_a_network(void)
 {
     bind_if(0u, LOCAL, 0xFFFFFF00u, GATEWAY, 0u);
@@ -210,6 +213,8 @@ static void expect(uint8_t netif, uint32_t hop, embed_bool direct)
 
 // RFC 950 sec 2.2 of two links: "the expression in the conditional must then be evaluated for each interface." RFC 1812
 // sec 5.2.4.3 rule 2: "Longest Match". The source of the datagram is an address of no interface here.
+//
+// RFC 1812 sec 4.2.1: "They MUST also implement its mandatory extensions"
 void test_a_datagram_of_another_host_takes_the_longest_prefix(void)
 {
 #if IDEMIP_ENABLE_FORWARD

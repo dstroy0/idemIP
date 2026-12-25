@@ -480,6 +480,10 @@ void idemip_netif_clear(uint8_t *work)
 // turns any of them into a frame this link can carry.
 //
 // RFC 1122 sec 3.3.3: "The MTU of each physical interface MUST be configurable."
+// RFC 1812 sec 3.3.4: "The MTU of each logical interface MUST be configurable within the range of legal MTUs for the
+// interface."
+// RFC 1812 sec 3.3.4: "a router MUST NOT allow an MTU to be set which would allow sending of frames larger than those
+// allowed by the Link Layer protocol."
 void idemip_netif_bind(uint8_t *work)
 {
     if (!work)

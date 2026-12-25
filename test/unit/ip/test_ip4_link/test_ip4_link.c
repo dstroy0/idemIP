@@ -68,6 +68,11 @@ static uint32_t hop(uint32_t dst)
 
 // sec 5.3.12.3: "If other routes to the same destination and TOS are learned or remembered by the router, the router
 // MUST choose the best alternate". sec 5.3.12.4: "a router MUST reenable any static routes that use that interface."
+//
+// RFC 1812 sec 3.3.6: "A router MUST have a mechanism for informing the routing software when a physical interface
+// becomes available or unavailable to send packets because of administrative action."
+// RFC 1812 sec 3.3.6: "A router MUST have a mechanism for informing the routing software when it detects a Link level
+// interface has become available or unavailable, for any reason."
 void test_the_routes_of_an_interface_go_with_it_and_come_back(void)
 {
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR));

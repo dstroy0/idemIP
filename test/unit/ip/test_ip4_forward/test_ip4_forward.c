@@ -1331,6 +1331,8 @@ void test_a_source_broadcast_needs_a_prefix_on_the_receiving_side_too(void)
 // where the area cannot carry what the option claims. What the walk found is read by RFC 1812 sec
 // 5.2.7.2's third condition, "The packet does not contain an IP source route option", so the
 // Redirect is where the finding shows.
+//
+// RFC 1812 sec 4.2.2.6: "a router MUST implement the End of Option List option and the No Operation option"
 void test_the_option_walk_takes_each_form_the_area_can_carry(void)
 {
     // The three sec 5.2.7.2 conditions, so a Redirect is owed unless an option is what stops it.

@@ -467,6 +467,8 @@ static void expect_frame(unsigned index, uint8_t netif, const uint8_t *mac, uint
 // RFC 1122 sec 3.2.1.7: "When a fixed TTL value is used, it MUST be configurable."
 // RFC 1122 sec 3.3.1.1: "The host IP layer MUST operate correctly in a minimal network environment, and in particular,
 // when there are no gateways."
+// RFC 1812 sec 4.2.2.9: "When a fixed TTL value is used, it MUST be configurable."
+// RFC 1812 sec 4.2.2.9: "The number SHOULD exceed the typical internet diameter"
 void test_a_datagram_to_a_neighbor_goes_out_at_once(void)
 {
     learn(PEER0, g_peer_mac, 0u);
@@ -509,6 +511,9 @@ void test_a_datagram_to_a_neighbor_goes_out_at_once(void)
 // transmitted IP datagrams (see Section 3.4)."
 // RFC 1122 sec 4.1.3.2: "An application MUST be able to specify IP options to be sent in its UDP datagrams, and UDP
 // MUST pass these options to the IP layer."
+// RFC 1812 sec 4.2.2.3: "A router MUST NOT set either of these bits to one in datagrams originated by the router."
+// RFC 1812 sec 4.2.2.9: "the IP layer MUST provide a means for the transport layer to set the TTL field of every
+// datagram that is sent."
 void test_the_header_has_what_the_caller_asked_for(void)
 {
     static const uint8_t alert[4] = {IDEMIP_IP4_OPT_RA, 4u, 0u, 0u};
@@ -577,6 +582,9 @@ void test_a_datagram_with_no_identification_left_is_busy(void)
 //
 // RFC 1122 sec 2.4: "The link layer MUST NOT report a Destination Unreachable error to IP solely because there is no
 // ARP cache entry for a destination."
+// RFC 1812 sec 3.3.2: "The link layer MUST NOT report a Destination Unreachable error to IP solely because there is no
+// ARP cache entry for a destination; it SHOULD queue up to a small number of datagrams breifly while performing the ARP
+// request/reply sequence"
 void test_a_datagram_waits_for_the_hardware_address(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 60u));
@@ -652,6 +660,9 @@ void test_one_address_on_two_links_is_two_datagrams(void)
 }
 
 // An interface that goes down ends the datagram that waits on it, and one that nobody bound has no part in a path.
+//
+// RFC 1812 sec 3.3.6: "A router MUST have a mechanism to allow routing software to determine whether a physical
+// interface is available to send packets or not"
 void test_an_interface_that_goes_down_ends_its_datagram(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 60u));
@@ -789,6 +800,8 @@ void test_the_nearest_interface_has_the_datagram(void)
 // default Time to Live of a group at 1, and sec 6.4 the map of its address. sec 3.2.1.3 (e) has the directed broadcast.
 //
 // RFC 1122 sec 3.3.7: "A host SHOULD support local IP multicasting on all connected networks"
+// RFC 1812 sec 4.2.3.2: "An IP router SHOULD support local IP multicasting on all connected networks."
+// RFC 1812 sec 4.2.3.2: "it SHOULD use that mapping, and MAY be configurable to use the link layer broadcast instead."
 void test_a_broadcast_and_a_group_need_no_resolution(void)
 {
     static const uint8_t group_mac[IDEMIP_MAC_LEN] = {0x01, 0x00, 0x5E, 0x01, 0x02, 0x03};
@@ -927,6 +940,8 @@ void test_the_path_to_this_host_has_the_mtu_of_its_interface(void)
 // UDP datagram"
 // RFC 1122 sec 4.1.3.6: "When a host sends a UDP datagram, the source address MUST be (one of) the IP address(es) of
 // the host."
+// RFC 1812 sec 4.2.2.11: "When a router originates any datagram, the IP source address MUST be one of its own IP
+// addresses (but not a broadcast or multicast address)."
 void test_the_source_is_an_address_of_this_host(void)
 {
     learn(PEER0, g_peer_mac, 0u);
@@ -1234,6 +1249,9 @@ void test_a_tagged_interface_sends_the_tag(void)
 // of the interface through which it is sending the packet."
 //
 // Sec 2.1.1: "The 'target IP address' field MUST be set to the address being probed."
+//
+// RFC 1812 sec 4.2.2.11: "It MUST NOT be sent by routers except that the router MAY use this as a source address as
+// part of an initialization procedure"
 void test_a_broadcast_has_no_source_where_the_caller_says_so(void)
 {
     OutputSend4Args args = {
@@ -1764,6 +1782,9 @@ void test_a_redirect_moves_one_destination(void)
 
 // RFC 1191 sec 3: a Datagram Too Big lowers the estimate of its path, never raises it, and never goes below 68. sec 6.3
 // has the estimate end after a time.
+//
+// RFC 1812 sec 4.2.3.3: "When a router is originating an IP datagram, it SHOULD use the scheme described in
+// [INTERNET:14] to limit the datagram's size."
 void test_a_datagram_too_big_lowers_the_path(void)
 {
     (void)receiver_up();

@@ -228,6 +228,8 @@ void test_a_router_answers_a_truncated_datagram(void)
 // loose), created by reversing the portion before the pointer of the route recorded in the source route option of the
 // original packet". The host of this link is the router that the datagram came by. sec 4.3.2.3 has the whole message in
 // 576 octets.
+//
+// RFC 1812 sec 4.2.2.1: "This reversed source route MUST be inserted into datagrams they originate"
 void test_an_error_goes_back_by_the_source_route(void)
 {
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_ICMP_ERRORS && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
@@ -259,6 +261,8 @@ void test_an_error_goes_back_by_the_source_route(void)
 
 // RFC 1812 sec 4.3.3.1 has the messages, and sec 4.3.2.4 the source address of each: one of the interface that it
 // leaves by.
+//
+// RFC 1812 sec 4.2.1: "Routers MUST implement the IP protocol, as defined by [INTERNET:1]."
 void test_an_ipv4_router_sends_the_datagram_or_the_message(void)
 {
 #if IDEMIP_ENABLE_IPV4
@@ -308,6 +312,8 @@ static const uint8_t *raw_datagram4(uint32_t dst)
 // RFC 1122 sec 3.2.1.3 (e) has it take the broadcast. RFC 3021 sec 3.3 (2): "SHOULD silently discard on receipt (i.e.,
 // do not even deliver to applications in the router) any packet addressed to 0.0.0.0 or { <Network-prefix>, 0 }." RFC
 // 3021 sec 3.1 and sec 3.3: "For other types of links, a packet with such a destination SHOULD be silently discarded."
+//
+// RFC 1812 sec 4.2.3.1: "This option SHOULD default to discarding them."
 void test_a_router_takes_a_directed_broadcast_with_the_option_alone(void)
 {
 #if IDEMIP_ENABLE_IPV4
@@ -358,6 +364,10 @@ void test_an_ipv4_router_redirects_a_host(void)
 
 // RFC 1812 sec 4.3.3.1 has code 1 for a host of a connected network that does not answer. One that answers gets the
 // datagram, and its source gets no message.
+//
+// RFC 1812 sec 3.3.2: "The link layer MUST NOT report a Destination Unreachable error to IP solely because there is no
+// ARP cache entry for a destination; it SHOULD queue up to a small number of datagrams breifly while performing the ARP
+// request/reply sequence"
 void test_an_ipv4_host_that_does_not_answer_is_unreachable(void)
 {
 #if IDEMIP_ENABLE_IPV4
@@ -419,6 +429,53 @@ void test_a_tick_with_no_receive_path_drops_the_datagram(void)
         TEST_ASSERT_EQUAL_HEX16(IDEMIP_ETHERTYPE_ARP, idemip_eth_type(r_log[i]));
     }
     TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_OUT_DISCARDS));
+#else
+    TEST_IGNORE_MESSAGE("IPv4 is off");
+#endif
+}
+
+// RFC 1812 sec 5.2.5 has the reserved bits of the header, in the Type of Service and in the flags, go through as they
+// are.
+//
+// RFC 1812 sec 4.2.2.3: "A router MUST NOT drop (refuse to receive or forward) a packet merely because one or more of
+// these reserved bits has a non-zero value; i.e., the router MUST NOT check the values of thes bits."
+void test_a_router_does_not_look_at_the_reserved_bits(void)
+{
+#if IDEMIP_ENABLE_IPV4
+    uint8_t *const ip = r_datagram4(R4_HOST0, R4_FAR, 0u, 100u);
+    idemip_ip4_set_tos(ip, 0x01u);
+    idemip_ip4_set_flags_frag(ip, 0x8000u);
+    idemip_ip4_recksum(ip);
+    arrive(0u, ip, 120u);
+    went_on();
+    const uint8_t *const out = r_sent(0u, 1u, r_gateway_mac);
+    TEST_ASSERT_EQUAL_HEX8(0x01u, idemip_ip4_tos(out));
+    TEST_ASSERT_EQUAL_HEX16(0x8000u, idemip_rd16(out + IDEMIP_IP4_OFF_FLAGS_FRAG));
+
+    idemip_wr32(ip + IDEMIP_IP4_OFF_DST, R4_OWN0);
+    idemip_ip4_set_proto(ip, OURS);
+    idemip_ip4_recksum(ip);
+    arrive(0u, ip, 120u);
+    TEST_ASSERT_BITS_HIGH(IDEMIP_DISPATCH_ACT_DELIVER, g_last.act);
+#else
+    TEST_IGNORE_MESSAGE("IPv4 is off");
+#endif
+}
+
+// RFC 1812 sec 3.3.4 has the MTU of an interface as a limit on what goes out alone.
+//
+// RFC 1812 sec 3.3.4: "a router SHOULD be willing to receive a packet as large as the maximum frame size even if that
+// is larger than the MTU."
+void test_a_frame_longer_than_the_mtu_is_received(void)
+{
+#if IDEMIP_ENABLE_IPV4
+    r_bind_netif(0u, 600u);
+    uint8_t *const ip = r_datagram4(R4_HOST0, R4_OWN0, 0u, 1000u);
+    idemip_ip4_set_proto(ip, OURS);
+    idemip_ip4_recksum(ip);
+    arrive(0u, ip, 1020u);
+    TEST_ASSERT_BITS_HIGH(IDEMIP_DISPATCH_ACT_DELIVER, g_last.act);
+    TEST_ASSERT_EQUAL_size_t(1000u, g_last.payload_len);
 #else
     TEST_IGNORE_MESSAGE("IPv4 is off");
 #endif
@@ -499,6 +556,9 @@ void test_a_source_route_takes_each_step_of_this_router(void)
 // destination of a source route."
 // RFC 1122 sec 3.2.1.8: "the option as received (the recorded route) MUST be passed up to the transport layer (or to
 // ICMP message processing)"
+// RFC 1812 sec 4.2.2.1: "A router MUST be able to act as the final destination of a source route."
+// RFC 1812 sec 4.2.2.1: "A router MUST provide a means whereby transport protocols and applications can reverse the
+// source route in a received datagram."
 void test_a_source_route_that_ends_at_this_router(void)
 {
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
@@ -517,6 +577,8 @@ void test_a_source_route_that_ends_at_this_router(void)
 }
 
 // RFC 1122 sec 3.2.1.8 (c) has the options before reassembly. The whole datagram then takes the steps.
+//
+// RFC 1812 sec 4.2.2.8: "a router MUST support reassembly of datagrams that it delivers to itself."
 void test_a_source_route_in_fragments_that_ends_at_this_router(void)
 {
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS && IDEMIP_ENABLE_IP4_SOURCE_ROUTE

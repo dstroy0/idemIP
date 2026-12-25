@@ -1564,6 +1564,8 @@ static size_t dhcp4_opt(uint8_t *work, uint8_t *out, size_t at, uint8_t code, ui
 // least the 300 octets RFC 1542 sec 2.1 checks for.
 //
 // RFC 1122 sec 3.3.6: "Hosts SHOULD use the Limited Broadcast address to broadcast to a connected network."
+// RFC 1812 sec 4.2.3.1: "SHOULD (by default) use the limited broadcast address (255.255.255.255) when originating an IP
+// broadcast destined for a connected (sub)network"
 static void dhcp4_write(uint8_t *work)
 {
     Dhcp4Io *io = DHCP4_IO(work);

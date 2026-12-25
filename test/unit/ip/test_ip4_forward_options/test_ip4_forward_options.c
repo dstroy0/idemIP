@@ -183,6 +183,8 @@ void test_a_route_through_another_host_does_not_change(void)
 //
 // RFC 1122 sec 3.3.5: "A host that is forwarding a source-routed datagram containing a Record Route option MUST update
 // that option, if it has room."
+// RFC 1812 sec 4.2.2.2: "When a router inserts its address into such an option, it MUST use the IP address of the
+// logical interface on which the packet is being sent."
 void test_record_route_takes_the_address_of_the_outgoing_interface(void)
 {
     static const uint8_t before[] = {7u, 11u, 4u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
@@ -242,6 +244,7 @@ void test_a_timestamp_for_an_address_that_the_sender_chose(void)
 // has the same for the Stream Identifier. The Record Route behind them still takes its address.
 //
 // RFC 791 sec 3.2: "each internet module must be able to parse every option"
+// RFC 1812 sec 4.2.2.6: "A router MUST ignore IP options which it does not recognize."
 void test_an_option_that_the_router_does_not_know_does_not_change(void)
 {
     static const uint8_t before[] = {1u, 0x88u, 4u, 0x12u, 0x34u, 0xDEu, 3u, 0x55u, 7u, 7u, 4u, 0u, 0u, 0u, 0u};

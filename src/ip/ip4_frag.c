@@ -258,9 +258,13 @@ static void ip4_frag_emit_rest(const Ip4FragCtx *ctx, uint8_t *out, uint16_t chu
                .size = chunk);
 }
 
-// The fragment the cursor stands on, into the caller's buffer. A datagram that passed the sec 3.2
+// The fragment the cursor stands on, into the caller's buffer. A datagram that passed the RFC 791 sec 3.2
 // test whole is written unchanged, which is the section's "Submit this datagram to the next step in
 // datagram processing".
+//
+// RFC 1812 sec 4.2.2.7: "When a router fragments an IP datagram, it SHOULD minimize the number of fragments."
+// RFC 1812 sec 4.2.2.7: "When a router fragments an IP datagram, it SHOULD send the fragments in order."
+// RFC 1812 sec 4.2.2.7: "Routers SHOULD generate the least possible number of IP fragments."
 static void ip4_frag_write(uint8_t *work)
 {
     Ip4FragIo *io = IP4_FRAG_IO(work);
@@ -363,6 +367,7 @@ void idemip_ip4_frag_begin(uint8_t *work)
     ip4_frag_take(work);
 }
 
+// RFC 1812 sec 4.2.2.7: "Fragmentation, as described in [INTERNET:1], MUST be supported by a router."
 void idemip_ip4_frag_next(uint8_t *work)
 {
     if (!work)

@@ -38,6 +38,9 @@ EMBED_BEGIN_DECLS
  * has a mask "either zero or else the 8 highest-order bits are on." RFC 1812 sec 2.2.5.2 has a mask with "a contiguous
  * string of ones at the more significant end", and "SHOULD reject configuration and routing information inconsistent
  * with that model". A mask of 31 or 32 bits stays, for RFC 3021 and for a link with one host.
+ *
+ * RFC 1812 sec 2.2.5.1: "The <Subnet-number> bits SHOULD be contiguous and fall between the <Network-number> and the
+ * <Host-number> fields."
  */
 EMBED_INLINE embed_bool idemip_netif_mask_ok(uint32_t mask)
 {

@@ -1051,6 +1051,10 @@ void test_clear_sets_every_row_to_the_sentinel(void)
 // (1) verifies that the datagram is correctly formatted. RFC 792: "If the gateway or host processing a datagram finds a
 // problem with the header parameters such that it cannot complete processing the datagram it must discard the
 // datagram."
+//
+// RFC 1812 sec 4.2.2.5: "a router MUST verify the IP checksum of any packet that is received, and MUST discard messages
+// containing invalid checksums."
+// RFC 1812 sec 4.2.2.5: "The router MUST NOT provide a means to disable this checksum verification."
 void test_a_bad_ipv4_checksum_is_a_header_error(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
@@ -1069,6 +1073,8 @@ void test_a_bad_ipv4_checksum_is_a_header_error(void)
 // RFC 1122 sec 3.1: "a host SHOULD provide the capability of logging the error (see Section 1.2.3), including the
 // contents of the silently-discarded datagram, and SHOULD record the event in a statistics counter"
 // RFC 1122 sec 3.2.1.3: "A host MUST silently discard an incoming datagram that is not destined for the host."
+// RFC 1812 sec 4.2.1: "a router SHOULD provide the capability of logging the error (see Section [1.3.3]), including the
+// contents of the silently discarded datagram, and SHOULD count datagrams discarded."
 void test_a_host_drops_a_datagram_for_another_one(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
@@ -1082,6 +1088,9 @@ void test_a_host_drops_a_datagram_for_another_one(void)
 // RFC 1122 sec 3.2.1.3 case (c) "{ -1, -1 }", the limited broadcast, is this host's. RFC 919 sec 5: "With broadcasting,
 // a host must compare the destination address not only against the host's addresses, but also against the possible
 // broadcast addresses for that host."
+//
+// RFC 1812 sec 4.2.2.11: "A router MUST receive and process normally any packets with a broadcast destination address."
+// RFC 1812 sec 4.2.3.1: "A router MUST receive limited broadcasts."
 void test_the_limited_broadcast_is_local(void)
 {
     size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
@@ -1090,25 +1099,6 @@ void test_the_limited_broadcast_is_local(void)
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_FORWARD) == 0u);
     // The address is one of this host, and ICMP gives no answer to an Echo Request to a broadcast address.
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(work_a)->drop);
-}
-
-// RFC 1112 sec 7.2: "every level 2 host must join the 'all-hosts' group (address 224.0.0.1) on each network interface
-// at initialization time". No join comes before the first datagram here. The second group has no member, so it is
-// dropped.
-//
-// RFC 1122 sec 3.3.7: "a host SHOULD still join the "all- hosts" group (224.0.0.1) when the IP layer is initialized"
-void test_a_host_is_in_the_all_hosts_group_from_its_start(void)
-{
-    static const uint32_t group[2] = {0xE0000001u, 0xE0000105u};
-    static const uint8_t mac[2][IDEMIP_MAC_LEN] = {{0x01u, 0x00u, 0x5Eu, 0x00u, 0x00u, 0x01u},
-                                                   {0x01u, 0x00u, 0x5Eu, 0x00u, 0x01u, 0x05u}};
-    for (unsigned i = 0u; i < 2u; i++)
-    {
-        const size_t off = build_eth(g_frame, mac[i], (uint16_t)IDEMIP_ETHERTYPE_IPV4);
-        input(work_a, build_ip4_echo(g_frame, off, REMOTE_IP4, group[i]), 0u, IDEMIP_DISPATCH_DESC_NONE);
-        TEST_ASSERT_EQUAL_INT((i == 0u) ? IDEMIP_DISPATCH_DROP_NO_PCB : IDEMIP_DISPATCH_DROP_IP_ADDRESS,
-                              IDEMIP_DISPATCH_IO(work_a)->drop);
-    }
 }
 
 // RFC 1122 sec 3.2.1.3 case (e) "{ <Network-number>, <Subnet-number>, -1 }", the directed broadcast
@@ -1152,6 +1142,9 @@ void test_the_directed_broadcast_of_our_subnet_is_local(void)
 // RFC 4293 sec 5: the count of IPv4 octets. The Total Length of a good header gives them, because RFC 894 pads a short
 // frame and has no padding in that length. A multicast and a broadcast datagram count apart, for a group that this host
 // never joined also. An IPv4 frame with too few octets for its datagram is truncated, and one with a bad header is not.
+//
+// RFC 1812 sec 4.2.2.11: "A router MUST receive and process normally any packets sent to a multicast destination
+// address that the router has asked to receive."
 void test_ipv4_octets_groups_and_truncation_count_as_rfc_4293_has_them(void)
 {
     static const struct
@@ -1384,6 +1377,8 @@ void test_an_unbound_udp_port_counts_no_ports(void)
 // address) must be discarded by UDP or by the IP layer". Case (c) bars the limited broadcast, cases
 // (d), (e) and (f) bar every directed broadcast, case (g) keeps 127/8 off the wire, and the
 // section's sending rule bars multicast. Each is fed to a bound port that would otherwise take it.
+//
+// RFC 1812 sec 4.2.2.11: "As with any datagram a router discards, the datagram discard SHOULD be counted."
 void test_a_datagram_whose_source_address_is_barred_is_discarded(void)
 {
     static const uint32_t barred[] = {
@@ -1407,10 +1402,15 @@ void test_a_datagram_whose_source_address_is_barred_is_discarded(void)
     }
 }
 
-// Cases (a) and (b) keep { 0, 0 } and { 0, <Host-number> } valid as a source, "as part of an
+// RFC 1122 sec 3.2.1.3 (a) and (b) keep { 0, 0 } and { 0, <Host-number> } valid as a source, "as part of an
 // initialization procedure by which the host learns its own IP address". That is what a DHCP
 // client's first datagram carries, so barring it would break the exchange that gives the host the
 // address every other rule here is written against.
+//
+// RFC 1812 sec 4.2.2.11: "Incoming datagrams with a source address of { 0, 0 } which are received for local delivery
+// (see Section [5.2.3]), MUST be accepted if the router implements the associated protocol"
+// RFC 1812 sec 4.2.2.11: "if a router knows how to deal with a given datagram having a { 0, 0 } source address, the
+// router MUST accept it."
 void test_the_unspecified_source_an_address_request_carries_still_arrives(void)
 {
     uint16_t pcb = bind_udp4(68u);
@@ -1923,6 +1923,8 @@ void test_an_igmp_query_with_a_bad_checksum_is_discarded(void)
 // active", and Appendix I: "The host starts in Idle Member state for that group on every interface".
 // RFC 2236 sec 9 addresses a General Query to it, so a node that does not recognize it as its own
 // receives no General Query at all, whatever else the IGMP path checks.
+//
+// RFC 1122 sec 3.3.7: "a host SHOULD still join the "all- hosts" group (224.0.0.1) when the IP layer is initialized"
 void test_the_all_hosts_group_is_this_node_s_whether_or_not_it_joined_one(void)
 {
     join_group(0xE0000102u);
@@ -2421,6 +2423,12 @@ void test_a_raw_binding_takes_an_unclaimed_protocol(void)
 // MUST be passed."
 // RFC 1122 sec 3.4: "The parameter opt contains all the IP options received in the datagram; these MUST also be passed
 // to the transport layer."
+// RFC 1812 sec 4.2.2.1: "the IP layer MUST interpret IP options that it understands and preserve the rest unchanged for
+// use by higher layer protocols."
+// RFC 1812 sec 4.2.2.1: "This option MUST be ignored in datagrams received by the router."
+// RFC 1812 sec 4.2.2.9: "a router MUST NOT check the TTL of a packet except when forwarding it."
+// RFC 1812 sec 4.2.2.9: "A router MUST NOT discard a datagram just because it was received with TTL equal to zero or
+// one; if it is to the router and otherwise valid, the router MUST attempt to receive it."
 void test_a_datagram_for_this_host_goes_up_with_its_header(void)
 {
     static const uint8_t ttl[3] = {0u, 1u, 255u};

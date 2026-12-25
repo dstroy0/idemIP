@@ -107,9 +107,12 @@ static uint8_t ip4_source_route_bad_hop(const Ip4SourceRoute *route)
 }
 
 // The first @p left addresses of the route data, in reverse. RFC 1122 sec 3.2.1.8 (c): "This recorded route will be
-// reversed and used to form a return source route for reply datagrams". It "MUST be correctly formed even if the recorded
-// route included the source host", which is then the first address of the record. The reply has that host as its
-// destination, so the route leaves it out.
+// reversed and used to form a return source route for reply datagrams". It "MUST be correctly formed even if the
+// recorded route included the source host", which is then the first address of the record. The reply has that host as
+// its destination, so the route leaves it out.
+//
+// RFC 1812 sec 4.2.2.1: "it MUST be correctly formed even if it is being created by reversing a recorded route that
+// erroneously includes the source host"
 static Ip4SourceRoute ip4_source_route_reversed(const uint8_t *hdr, const uint8_t *option, uint8_t left)
 {
     const uint8_t *const record = option + IP4_SOURCE_ROUTE_OFF_DATA;
@@ -125,6 +128,9 @@ static Ip4SourceRoute ip4_source_route_reversed(const uint8_t *hdr, const uint8_
 }
 
 // RFC 791 sec 3.1: "(though it is in the reverse of the order it must be in to be used as a source route)"
+//
+// RFC 1812 sec 4.2.2.1: "A router MUST provide a means whereby transport protocols and applications can reverse the
+// source route in a received datagram."
 IdemIpIp4RouteKind idemip_ip4_source_route_read(const Ip4RouteReadArgs *args)
 {
     *args->return_route = (Ip4SourceRoute){0};
@@ -171,8 +177,8 @@ IdemIpIp4RouteKind idemip_ip4_source_route_read(const Ip4RouteReadArgs *args)
 // RFC 1122 sec 3.2.1.8: "An IP header containing more than one Source Route option MUST NOT be sent"
 // RFC 1812 sec 4.3.2.6: "the ICMP error message SHOULD also contain a source route option of the same type (strict or
 // loose), created by reversing the portion before the pointer of the route recorded in the source route option of the
-// original packet". It has no route where the message complains about the route. sec 5.2.2 has the Destination Address as
-// the octet of a strict route that did not name this router.
+// original packet". It has no route where the message complains about the route. sec 5.2.2 has the Destination Address
+// as the octet of a strict route that did not name this router.
 Ip4SourceRoute idemip_ip4_source_route_back(const uint8_t *hdr, uint8_t pointer)
 {
     const Ip4SourceRouteFound found = ip4_source_route_find(hdr);
@@ -194,6 +200,7 @@ Ip4SourceRoute idemip_ip4_source_route_back(const uint8_t *hdr, uint8_t pointer)
     return (ip4_source_route_bad_hop(&route) == route.count) ? route : (Ip4SourceRoute){0};
 }
 
+// RFC 1812 sec 4.2.2.1: "A router MUST NOT originate a datagram containing multiple source route options."
 size_t idemip_ip4_source_route_write(const Ip4RouteWriteArgs *args)
 {
     uint8_t *const hdr = args->hdr;

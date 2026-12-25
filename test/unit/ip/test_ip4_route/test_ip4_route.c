@@ -393,6 +393,9 @@ void test_add_writes_a_row_and_reports_it(void)
 // RFC 1122 sec 3.3.1.1 (a): the mask "selects the network number and subnet number fields", and RFC
 // 1812 sec 5.2.4.3 reads it as "the most significant route.length bits", so a mask with a gap names no
 // prefix at all. Retrying the same operands can never write it, so it is ERR.
+//
+// RFC 1812 sec 2.2.5.2: "Routers SHOULD always treat a route as a network prefix, and SHOULD reject configuration and
+// routing information inconsistent with that model."
 void test_add_refuses_a_mask_with_a_gap(void)
 {
     Ip4Route.clear(work_a);
@@ -407,6 +410,9 @@ void test_add_refuses_a_mask_with_a_gap(void)
 }
 
 // Every prefix length from the default route to a host route is a legal mask.
+//
+// RFC 1812 sec 4.2.3.4: "Routers MUST support variable length network prefixes in both their interface configurations
+// and their routing databases."
 void test_add_accepts_every_prefix_length(void)
 {
     for (unsigned int len = 0; len <= 32; len++)
@@ -602,6 +608,10 @@ void test_basic_match_keeps_only_the_prefix_whose_bits_match(void)
 // Rule 2 as printed: "if a packet's IP Destination Address is 10.144.2.5 and there are network
 // prefixes 10.144.2.0/24, 10.144.0.0/16, and 10.0.0.0/8, then this rule would keep only the first
 // (10.144.2.0/24) because its prefix length is longest."
+//
+// RFC 1812 sec 4.2.3.4: "Routers MUST support discontiguous subnetworks."
+// RFC 1812 sec 4.2.3.4: "a router SHOULD NOT make assumptions about subnet architecture, but SHOULD treat each route as
+// a generalized network prefix."
 void test_longest_match_keeps_the_longest_prefix(void)
 {
     Ip4Route.clear(work_a);

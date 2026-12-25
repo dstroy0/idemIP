@@ -223,6 +223,9 @@ void test_a_route_that_ended_here_is_reversed(void)
 
 // RFC 1122 sec 3.2.1.8 (c), for a source that sent form (B): the record starts with the source. The return route "MUST
 // be correctly formed even if the recorded route included the source host".
+//
+// RFC 1812 sec 4.2.2.1: "it MUST be correctly formed even if it is being created by reversing a recorded route that
+// erroneously includes the source host"
 void test_the_source_host_is_not_a_hop_of_the_return_route(void)
 {
     static const uint32_t record[] = {REMOTE_IP4, HOP(1), HOP(2)};
@@ -457,6 +460,7 @@ static void expect_no_write(const Ip4SourceRoute *route, uint16_t total_len)
     TEST_ASSERT_TRUE(idemip_ip4_cksum_ok(g_frame));
 }
 
+// RFC 1812 sec 4.2.2.1: "A router MUST NOT originate a datagram containing multiple source route options."
 void test_a_write_that_cannot_be_right_changes_nothing(void)
 {
     Ip4SourceRoute route = {0};

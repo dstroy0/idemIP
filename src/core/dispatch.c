@@ -263,6 +263,9 @@ static void d_if_bump(uint8_t *work, uint8_t netif, IdemIpStatsIfCounter id, uin
 //
 // RFC 1122 sec 3.1: "a host SHOULD provide the capability of logging the error (see Section 1.2.3), including the
 // contents of the silently-discarded datagram, and SHOULD record the event in a statistics counter"
+// RFC 1812 sec 4.2.1: "a router SHOULD provide the capability of logging the error (see Section [1.3.3]), including the
+// contents of the silently discarded datagram, and SHOULD count datagrams discarded."
+// RFC 1812 sec 4.2.2.11: "As with any datagram a router discards, the datagram discard SHOULD be counted."
 static void d_drop(uint8_t *work, IdemIpDispatchDrop why)
 {
     DispatchIo *io = D_IO(work);
@@ -2470,6 +2473,13 @@ static embed_bool d_takes_directed(uint8_t *work)
 // from several of them as if they were all addressed to a single host."
 // RFC 1122 sec 3.2.1.3: "A host MUST silently discard an incoming datagram that is not destined for the host."
 // RFC 1122 sec 3.3.7: "a host SHOULD still join the "all- hosts" group (224.0.0.1) when the IP layer is initialized"
+// RFC 1812 sec 4.2.2.11: "A router MUST receive and process normally any packets with a broadcast destination address."
+// RFC 1812 sec 4.2.2.11: "A router MUST receive and process normally any packets sent to a multicast destination
+// address that the router has asked to receive."
+// RFC 1812 sec 4.2.3.1: "SHOULD silently discard on receipt (i.e., do not even deliver to applications in the router)
+// any packet addressed to 0.0.0.0 or { <Network-prefix>, 0 }."
+// RFC 1812 sec 4.2.3.1: "This option SHOULD default to discarding them."
+// RFC 1812 sec 4.2.3.1: "A router MUST receive limited broadcasts."
 static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -2998,6 +3008,7 @@ static void d_ip4_proto(uint8_t *work, const uint8_t *ip4, size_t hdr_len, size_
 // completed the datagram, which is then the frame of the result.
 //
 // RFC 1122 sec 3.3.2: "The IP layer MUST implement reassembly of IP datagrams."
+// RFC 1812 sec 4.2.2.8: "a router MUST support reassembly of datagrams that it delivers to itself."
 static embed_bool d_ip4_frag(uint8_t *work, const uint8_t *ip4, size_t total_len)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -3059,6 +3070,11 @@ static embed_bool d_ip4_frag(uint8_t *work, const uint8_t *ip4, size_t total_len
 // initialization procedure by which the host learns its own IP address", which is what a DHCP
 // client's first datagram carries. A directed broadcast is only recognizable against the receiving
 // interface's own mask, so an interface with no address bars nothing but the forms above.
+//
+// RFC 1812 sec 4.2.2.11: "Incoming datagrams with a source address of { 0, 0 } which are received for local delivery
+// (see Section [5.2.3]), MUST be accepted if the router implements the associated protocol"
+// RFC 1812 sec 4.2.2.11: "if a router knows how to deal with a given datagram having a { 0, 0 } source address, the
+// router MUST accept it."
 static embed_bool d_ip4_src_invalid(uint8_t *work, uint32_t src)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -3167,6 +3183,12 @@ static const uint8_t *d_ip4_at_end(uint8_t *work, const uint8_t *ip4, size_t tot
 // forwarding, and this switch MUST default to disabled."
 // RFC 1122 sec 3.3.5: "If a host receives a datagram with an incomplete source route but does not forward it for some
 // reason, the host SHOULD return an ICMP Destination Unreachable (code 5, Source Route Failed) message"
+// RFC 1812 sec 4.2.2.1: "the IP layer MUST interpret IP options that it understands and preserve the rest unchanged for
+// use by higher layer protocols."
+// RFC 1812 sec 4.2.2.1: "This option MUST be ignored in datagrams received by the router."
+// RFC 1812 sec 4.2.2.1: "A router MUST be able to act as the final destination of a source route."
+// RFC 1812 sec 4.2.2.1: "The option as received (the recorded route) MUST be passed up to the transport layer (or to
+// ICMP message processing)."
 static embed_bool d_ip4_source_route(uint8_t *work, const uint8_t *ip4)
 {
     Ip4SourceRoute return_route;
@@ -3239,9 +3261,9 @@ static embed_bool d_ip4_truncated(const uint8_t *ip4, size_t avail)
     return (embed_bool)(idemip_ip4_cksum_ok(ip4) && (size_t)idemip_ip4_total_len(ip4) > avail);
 }
 
-// RFC 1812 sec 5.2.2: "If it appears that the packet has been truncated, the packet MUST be discarded, the error SHOULD be
-// logged, and the router SHOULD respond with an ICMP Parameter Problem message whose pointer points at the IP total length
-// field." The header is whole, so its checksum shows that the sender is the one that it names.
+// RFC 1812 sec 5.2.2: "If it appears that the packet has been truncated, the packet MUST be discarded, the error SHOULD
+// be logged, and the router SHOULD respond with an ICMP Parameter Problem message whose pointer points at the IP total
+// length field." The header is whole, so its checksum shows that the sender is the one that it names.
 static void d_owe_cut(uint8_t *work, const uint8_t *ip4, size_t avail)
 {
 #if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
@@ -3268,6 +3290,13 @@ static void d_owe_cut(uint8_t *work, const uint8_t *ip4, size_t avail)
 // RFC 1122 sec 2.4: "The packet receive interface between the IP layer and the link layer MUST include a flag to
 // indicate whether the incoming packet was addressed to a link-layer broadcast address."
 // RFC 1122 sec 3.2.1.7: "A host MUST NOT discard a datagram just because it was received with TTL less than 2."
+// RFC 1812 sec 4.2.1: "Routers MUST implement the IP protocol, as defined by [INTERNET:1]."
+// RFC 1812 sec 4.2.2.5: "a router MUST verify the IP checksum of any packet that is received, and MUST discard messages
+// containing invalid checksums."
+// RFC 1812 sec 4.2.2.5: "The router MUST NOT provide a means to disable this checksum verification."
+// RFC 1812 sec 4.2.2.9: "a router MUST NOT check the TTL of a packet except when forwarding it."
+// RFC 1812 sec 4.2.2.9: "A router MUST NOT discard a datagram just because it was received with TTL equal to zero or
+// one; if it is to the router and otherwise valid, the router MUST attempt to receive it."
 static void d_ip4(uint8_t *work, const uint8_t *ip4, size_t avail)
 {
     DispatchIo *io = D_IO(work);
@@ -4373,6 +4402,8 @@ static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
 //
 // RFC 1122 sec 2.3.3: "MUST be able to send and receive packets using RFC-894 encapsulation"
 // RFC 1122 sec 2.3.3: "SHOULD be able to receive RFC-1042 packets, intermixed with RFC-894 packets"
+// RFC 1812 sec 3.3.4: "a router SHOULD be willing to receive a packet as large as the maximum frame size even if that
+// is larger than the MTU."
 static embed_bool d_link(uint8_t *work, size_t *payload_off)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -4644,6 +4675,8 @@ static void d_frame(uint8_t *work)
 #if IDEMIP_ENABLE_IPV4
 
 // The ICMPv4 message that this datagram gets, to the send path. The unit that built it has its addresses and its TOS.
+//
+// RFC 1812 sec 4.2.2.1: "This reversed source route MUST be inserted into datagrams they originate"
 static void d_send4(uint8_t *work)
 {
     DispatchCtx *const ctx = D_CTX(work);
@@ -4816,8 +4849,8 @@ static void d_send_owed4(uint8_t *work, const uint8_t *ip4, uint8_t *out, size_t
     const embed_bool cut = (embed_bool)(problem && ctx->owed_word == D_CUT_WORD);
     size_t room = out_cap;
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
-    // RFC 1812 sec 4.3.2.6 has the message go back by the source route. sec 4.3.2.3 has the whole of it in 576 octets, so
-    // the option takes its octets from the quote. Explicit cast narrows the pointer, the top octet of the word.
+    // RFC 1812 sec 4.3.2.6 has the message go back by the source route. sec 4.3.2.3 has the whole of it in 576 octets,
+    // so the option takes its octets from the quote. Explicit cast narrows the pointer, the top octet of the word.
     Ip4SourceRoute *const route = &D_IO(work)->return_route;
     *route = ip4_source_route.back(ip4, problem ? (uint8_t)(ctx->owed_word >> IDEMIP_ICMP_POINTER_SHIFT) : 0u);
     const size_t most = IDEMIP_ICMP4_ERR_DATAGRAM_MAX - IDEMIP_IPV4_HDR_LEN - ip4_source_route.len(route);

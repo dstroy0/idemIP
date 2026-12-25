@@ -58,6 +58,9 @@ static const NetifIo *path4_near(const Ip4PathArgs *ask, uint8_t index, uint32_t
 }
 
 // A link that a datagram can go out on. The record of the loopback interface is none (RFC 1122 sec 3.2.1.3 (g)).
+//
+// RFC 1812 sec 3.3.6: "A router MUST have a mechanism to allow routing software to determine whether a physical
+// interface is available to send packets or not"
 static embed_bool path4_usable(const NetifIo *nf)
 {
     const uint16_t up = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
@@ -89,6 +92,7 @@ typedef struct
 // RFC 1122 sec 3.2.1.3: "A host MUST support the subnet extensions to IP [IP:3]."
 // RFC 1122 sec 3.3.1.1: "The host IP layer MUST operate correctly in a minimal network environment, and in particular,
 // when there are no gateways."
+// RFC 1812 sec 4.2.1: "They MUST also implement its mandatory extensions"
 static void path4_scan(const Ip4PathArgs *ask, uint8_t home, Path4Scan *scan)
 {
     uint8_t *const ip4_addr = ask->ip4_addr;
@@ -197,6 +201,7 @@ static void path4_gateway(const Ip4PathArgs *ask, uint8_t home, const Path4Scan 
 // RFC 3021 sec 3.3 (4): "SHOULD NOT originate datagrams addressed to 0.0.0.0 or { <Network-prefix>, 0 }." It goes on:
 // "In a point-to-point link with a 31-bit mask, the configuration of such a mask SHOULD allow for the generation of
 // datagrams addressed to { <Network-prefix>, 0 }."
+// RFC 1812 sec 4.2.3.1: "This option SHOULD default to not generating them."
 static IdemIpPathError path4_link_path(const Ip4PathArgs *ask, uint8_t home, Ip4Path *path)
 {
     Path4Scan scan;
@@ -238,6 +243,8 @@ static IdemIpPathError path4_link_path(const Ip4PathArgs *ask, uint8_t home, Ip4
 // UDP datagram"
 // RFC 1122 sec 4.1.3.6: "When a host sends a UDP datagram, the source address MUST be (one of) the IP address(es) of
 // the host."
+// RFC 1812 sec 4.2.2.11: "When a router originates any datagram, the IP source address MUST be one of its own IP
+// addresses (but not a broadcast or multicast address)."
 IdemIpPathError idemip_ip4_path_choose(const Ip4PathArgs *ask, Ip4Path *path)
 {
     if (ask == NULL || path == NULL)

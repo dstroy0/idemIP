@@ -203,6 +203,8 @@ void test_a_datagram_that_a_router_discards_in_silence(void)
 }
 
 // RFC 1812 sec 5.2.6 and RFC 791 sec 3.2: a longer datagram goes in fragments.
+//
+// RFC 1812 sec 4.2.2.7: "Fragmentation, as described in [INTERNET:1], MUST be supported by a router."
 void test_a_long_datagram_goes_in_fragments(void)
 {
 #if IDEMIP_ENABLE_IPV4

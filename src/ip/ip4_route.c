@@ -252,6 +252,10 @@ typedef struct
 
 // Rules 1 and 2 of RFC 1812 sec 5.2.4.3: the largest route.length among the rows that basic-match, in @p best_len.
 // Reports false where no row matches.
+//
+// RFC 1812 sec 4.2.3.4: "Routers MUST support discontiguous subnetworks."
+// RFC 1812 sec 4.2.3.4: "a router SHOULD NOT make assumptions about subnet architecture, but SHOULD treat each route as
+// a generalized network prefix."
 static embed_bool ip4_route_longest(uint8_t *work, const Ip4RouteQuery *query, uint8_t *best_len)
 {
     embed_bool matched = EMBED_FALSE;
@@ -541,6 +545,11 @@ void idemip_ip4_route_clear(uint8_t *work)
 // of service and gateway is rewritten in place, so the table holds one route per key. A full table is
 // BUSY: a remove frees a row. A mask with a gap, or a gateway route naming no gateway, is ERR: the
 // same operands can never be written.
+//
+// RFC 1812 sec 2.2.5.2: "Routers SHOULD always treat a route as a network prefix, and SHOULD reject configuration and
+// routing information inconsistent with that model."
+// RFC 1812 sec 4.2.3.4: "Routers MUST support variable length network prefixes in both their interface configurations
+// and their routing databases."
 void idemip_ip4_route_add(uint8_t *work)
 {
     if (!work)
@@ -1095,6 +1104,11 @@ void idemip_ip4_route_set_gateway(uint8_t *work)
     io->index = i;
 }
 
+// RFC 1812 sec 3.3.6: "A router MUST have a mechanism for informing the routing software when a physical interface
+// becomes available or unavailable to send packets because of administrative action."
+//
+// RFC 1812 sec 3.3.6: "A router MUST have a mechanism for informing the routing software when it detects a Link level
+// interface has become available or unavailable, for any reason."
 void idemip_ip4_route_set_link(uint8_t *work)
 {
     if (!work)

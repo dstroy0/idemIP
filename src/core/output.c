@@ -716,6 +716,9 @@ static void out_unreachable(uint8_t *work, uint8_t index)
 // networks MUST be managed by the Address Resolution Protocol (ARP)."
 // RFC 1122 sec 2.4: "The link layer MUST NOT report a Destination Unreachable error to IP solely because there is no
 // ARP cache entry for a destination."
+// RFC 1812 sec 3.3.2: "The link layer MUST NOT report a Destination Unreachable error to IP solely because there is no
+// ARP cache entry for a destination; it SHOULD queue up to a small number of datagrams breifly while performing the ARP
+// request/reply sequence"
 static embed_bool out_resolve(uint8_t *work, uint8_t index)
 {
     OutRow *const row = OUT_ROW_AT(work, index);
@@ -1020,6 +1023,10 @@ static IdemIpStatus out_identify(uint8_t *work, embed_bool atomic, uint16_t *ide
 // destination of a source route."
 // RFC 1122 sec 4.1.3.2: "An application MUST be able to specify IP options to be sent in its UDP datagrams, and UDP
 // MUST pass these options to the IP layer."
+// RFC 1812 sec 4.2.2.3: "A router MUST NOT set either of these bits to one in datagrams originated by the router."
+// RFC 1812 sec 4.2.2.9: "A router MUST NOT originate or forward a datagram with a Time-to-Live (TTL) value of zero."
+// RFC 1812 sec 4.2.2.9: "the IP layer MUST provide a means for the transport layer to set the TTL field of every
+// datagram that is sent."
 static void out_build(uint8_t *work, uint8_t *dgram, const Ip4Path *path, const OutputSend4Args *args, uint16_t ident)
 {
     const size_t hdr_len = (size_t)IDEMIP_IPV4_HDR_LEN + args->options_len;
@@ -1197,6 +1204,8 @@ static void out_probe(uint8_t *work, uint32_t gw, uint8_t netif)
 // RFC 2464 sec 7.
 //
 // RFC 1122 sec 3.3.7: "A host SHOULD support local IP multicasting on all connected networks"
+// RFC 1812 sec 4.2.3.2: "An IP router SHOULD support local IP multicasting on all connected networks."
+// RFC 1812 sec 4.2.3.2: "it SHOULD use that mapping, and MAY be configurable to use the link layer broadcast instead."
 static void out_group_mac(uint8_t *mac, const uint8_t *group)
 {
     mac[0] = IDEMIP_ETHIP6_MCAST_0;
@@ -1547,6 +1556,8 @@ void idemip_output_path4(uint8_t *work)
 // specified in the route"
 //
 // RFC 791 sec 3.3: "On unsuccessful returns, a reasonable report must be made as to the cause of the problem"
+// RFC 1812 sec 4.2.2.11: "It MUST NOT be sent by routers except that the router MAY use this as a source address as
+// part of an initialization procedure"
 static void out_send4(uint8_t *work)
 {
     OutputIo *const io = OUT_IO(work);
@@ -1718,6 +1729,9 @@ static IdemIpStatus out_redirect(uint8_t *work, const uint8_t *quote)
 
 // RFC 1191 sec 6.2: the new estimate goes on the row of its path, which the source address of the quoted datagram is a
 // part of. A destination on a connected network has no router before it, so no message about its path is true.
+//
+// RFC 1812 sec 4.2.3.3: "When a router is originating an IP datagram, it SHOULD use the scheme described in
+// [INTERNET:14] to limit the datagram's size."
 static IdemIpStatus out_too_big(uint8_t *work, const uint8_t *quote)
 {
     const OutputBindArgs *const units = &OUT_CTX(work)->units;

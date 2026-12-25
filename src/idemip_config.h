@@ -377,6 +377,9 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 
 /** @brief The Time to Live of an IPv4 datagram that this host sends (RFC 791 sec 3.1). */
 // RFC 1122 sec 3.2.1.7: "When a fixed TTL value is used, it MUST be configurable."
+//
+// RFC 1812 sec 4.2.2.9: "When a fixed TTL value is used, it MUST be configurable."
+// RFC 1812 sec 4.2.2.9: "The number SHOULD exceed the typical internet diameter"
 #ifndef IDEMIP_IP_DEFAULT_TTL
 #define IDEMIP_IP_DEFAULT_TTL 255u
 #endif
