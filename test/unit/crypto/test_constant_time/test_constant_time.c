@@ -160,7 +160,7 @@ void test_the_time_of_the_sponge_shows_no_secret(void)
 #endif
 }
 
-// RFC 1320 sec A.5: "MD4 (\"abc\") = a448017aaf21d8525fc10ae87aa6729d".
+// RFC 1320 Appendix A.5: "MD4 (\"abc\") = a448017aaf21d8525fc10ae87aa6729d".
 void test_the_time_of_md4_shows_no_secret(void)
 {
 #if IDEMIP_ENABLE_MD4

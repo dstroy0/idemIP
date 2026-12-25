@@ -934,7 +934,7 @@ void test_a_router_that_names_its_mtu(void)
 #endif
 }
 
-// RFC 7413 sec 3.2: with a cookie, the server has the first data one round trip sooner. RFC 7413 sec 4.2.2 has the rest
+// RFC 7413 sec 3: with a cookie, the server has the first data one round trip sooner. RFC 7413 sec 4.2.2 has the rest
 // "like a regular TCP connection", so the stream is whole with a cookie that the server refuses and on a bad link too.
 void test_fast_open(void)
 {

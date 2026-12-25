@@ -531,7 +531,7 @@ void test_good_advice_on_a_path_confirms_its_neighbor(void)
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(dst[i], 8u));
         advise_on(dst[i], IDEMIP_OUTPUT_ADVICE_NONE);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_DELAY, state_of(0u, first_hop[i]));
-        // RFC 4861 sec E.1 has negative advice as no replacement for the detection, which runs already.
+        // RFC 4861 Appendix E.1 has negative advice as no replacement for the detection, which runs already.
         advise_on(dst[i], IDEMIP_OUTPUT_ADVICE_BAD);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_DELAY, state_of(0u, first_hop[i]));
         advise_on(dst[i], IDEMIP_OUTPUT_ADVICE_GOOD);

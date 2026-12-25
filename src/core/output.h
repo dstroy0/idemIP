@@ -224,7 +224,7 @@ typedef struct
  * @var OutputPath6Args::src   the source, or null to have one chosen
  * @var OutputPath6Args::netif the interface to send on, or IDEMIP_OUTPUT_NETIF_ANY
  * @var OutputPath6Args::advice what the caller knows of the path. Good advice confirms the neighbor that is the first
- * hop. RFC 4861 sec E.1 has negative advice as no replacement for Neighbor Unreachability Detection, so bad advice
+ * hop. RFC 4861 Appendix E.1 has negative advice as no replacement for Neighbor Unreachability Detection, so bad advice
  * changes nothing
  */
 typedef struct

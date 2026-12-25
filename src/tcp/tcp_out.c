@@ -5694,9 +5694,9 @@ void idemip_tcp_out_arrive(uint8_t *work)
     else if (io->state >= IDEMIP_TCP_STATE_ESTABLISHED)
     {
         embed_bool again = EMBED_FALSE;
-        // RFC 1122 sec 3.3.1.4: "TCP may give positive advice when (new) data is acknowledged." RFC 4861 sec E.1 has
-        // the end of the handshake as the same thing, and its ACK is the one of the SYN. Data that arrives can answer a
-        // window of long ago, so it says nothing.
+        // RFC 1122 sec 3.3.1.4: "TCP may give positive advice when (new) data is acknowledged." RFC 4861 Appendix E.1
+        // has the end of the handshake as the same thing, and its ACK is the one of the SYN. Data that arrives can answer
+        // a window of long ago, so it says nothing.
         way.advice = (args->acked != 0u) ? IDEMIP_OUTPUT_ADVICE_GOOD : IDEMIP_OUTPUT_ADVICE_NONE;
         if ((args->act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u)
         {
