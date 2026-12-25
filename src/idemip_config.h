@@ -2245,6 +2245,17 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RATE_TOKEN_MS >= 1u && IDEMIP_DHCP6_RATE_TOKEN_
 #endif
 
 /**
+ * @brief The forwarding path of a router (RFC 1812 sec 5.2.1, RFC 8200 sec 3): 1 on, 0 off.
+ *
+ * src/core/forward.h routes each datagram for another host, and gives it to the send path. A node with no such unit
+ * bound to dispatch forwards nothing, as RFC 1122 sec 3.3.4.2 has it for a host. With 0, or with
+ * IDEMIP_ENABLE_IP_OUTPUT at 0, the build has no such unit, and the caller forwards.
+ */
+#ifndef IDEMIP_ENABLE_FORWARD
+#define IDEMIP_ENABLE_FORWARD 1
+#endif
+
+/**
  * @brief The P flag of a Prefix Information Option, "DHCPv6-PD Preferred" (RFC 9762): 1 on, 0 off.
  *
  * src/nd/pd_preferred.h keeps the prefixes that have it, @c SlaacPrefixArgs::pd_preferred has SLAAC pass over one, a

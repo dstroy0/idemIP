@@ -2730,3 +2730,253 @@ void test_a_host_looks_at_a_full_ring_each_millisecond(void)
     Tick.wait(tick_mem);
     TEST_ASSERT_GREATER_THAN_UINT32(1u, ti->until_ms);
 }
+
+// --- the datagrams of another host -------------------------------------------
+
+#if IDEMIP_ENABLE_FORWARD
+
+static uint8_t g_hdr[IDEMIP_IPV4_HDR_LEN];
+static uint8_t g_hop[4];
+
+// A datagram from PEER0 that came on interface 0 and goes to @p hop on interface 1, with @p len octets behind it.
+static OutputForwardArgs passing(uint32_t dst, uint32_t hop, uint16_t len, uint16_t flags)
+{
+    g_hdr[0] = 0x45u;
+    g_hdr[1] = 0x10u;
+    idemip_wr16(g_hdr + 2, (uint16_t)(IDEMIP_IPV4_HDR_LEN + len));
+    idemip_wr16(g_hdr + 4, 0x1234u);
+    idemip_wr16(g_hdr + 6, flags);
+    g_hdr[8] = 17u;
+    g_hdr[9] = 253u;
+    idemip_wr16(g_hdr + 10, 0u);
+    idemip_wr32(g_hdr + 12, PEER0);
+    idemip_wr32(g_hdr + 16, dst);
+    idemip_wr16(g_hdr + 10, idemip_cksum_final(idemip_cksum_accum(0u, g_hdr, sizeof g_hdr)));
+    idemip_wr32(g_hop, hop);
+    return (OutputForwardArgs){.hdr = g_hdr,
+                               .payload = g_payload,
+                               .next_hop = g_hop,
+                               .hdr_len = IDEMIP_IPV4_HDR_LEN,
+                               .payload_len = len,
+                               .mtu = 1500u,
+                               .netif = 1u,
+                               .from = 0u,
+                               .cast = IDEMIP_PATH_UNICAST};
+}
+
+static IdemIpStatus pass_on(const OutputForwardArgs *args)
+{
+    io()->forward_args = *args;
+    Output.forward(work);
+    return io()->status;
+}
+
+#endif
+
+// RFC 1812 sec 5.2.1.2 has the send of a datagram to its next hop as the last step, and the caller did each one before
+// it. So the header goes out as it is, the addresses among it. RFC 4293 sec 5 has a counter of its own for it.
+void test_a_datagram_of_another_host_goes_out_as_it_is(void)
+{
+#if IDEMIP_ENABLE_FORWARD
+    learn(PEER_IF1, g_peer_mac, 1u);
+    OutputForwardArgs args = passing(FAR, PEER_IF1, 60u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pass_on(&args));
+    expect_frame(0u, 1u, g_peer_mac, PEER0, FAR, 60u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_hdr, sent_ip(0u), sizeof g_hdr);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_FORW_DATAGRAMS));
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP4_OUT_REQUESTS));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_TRANSMITS));
+
+    // RFC 2644 sec 2 lets an administrator have directed broadcasts go on, and the last link has them as broadcasts.
+    args = passing(IP1 | 0xFFu, IP1 | 0xFFu, 60u, 0u);
+    args.cast = IDEMIP_PATH_BROADCAST;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pass_on(&args));
+    expect_frame(1u, 1u, g_bcast, PEER0, IP1 | 0xFFu, 60u);
+#else
+    TEST_IGNORE_MESSAGE("the build forwards nothing");
+#endif
+}
+
+// RFC 1812 sec 4.2.2.7 has a router cut a datagram that is longer than the MTU of the next link, and RFC 791 sec 3.1
+// has Don't Fragment forbid that.
+void test_a_long_datagram_of_another_host_goes_in_fragments(void)
+{
+#if IDEMIP_ENABLE_FORWARD
+    learn(PEER_IF1, g_peer_mac, 1u);
+    OutputForwardArgs args = passing(FAR, PEER_IF1, 1400u, 0u);
+    args.mtu = 576u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pass_on(&args));
+    TEST_ASSERT_EQUAL_UINT(3u, expect_fragments(0u, 576u, 1400u));
+    TEST_ASSERT_EQUAL_HEX16(0x1234u, idemip_ip4_id(sent_ip(0u)));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_FRAG_REQDS));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_FRAG_OKS));
+
+    args = passing(FAR, PEER_IF1, 1400u, IDEMIP_IP4_FLAG_DF);
+    args.mtu = 576u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, pass_on(&args));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_TOO_BIG, io()->error);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_FRAG_FAILS));
+    TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+#else
+    TEST_IGNORE_MESSAGE("the build forwards nothing");
+#endif
+}
+
+// RFC 1812 sec 4.3.3.1: with "no path to the destination host", the router sends a Host Unreachable. The source of the
+// datagram is another host, so the datagram comes back for the message. One of this host has none.
+void test_a_datagram_of_another_host_with_no_answer_comes_back(void)
+{
+#if IDEMIP_ENABLE_FORWARD
+    const uint32_t longest = (uint32_t)IDEMIP_ARP_MAXPENDING_S * 1000u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 60u));
+    TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW + longest));
+    Output.undelivered(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
+
+    const OutputForwardArgs args = passing(PEER_IF1, PEER_IF1, 60u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pass_on(&args));
+    Output.undelivered(work);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, io()->status, "it waits for an answer");
+    TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW + (2u * longest)));
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+#if IDEMIP_ENABLE_ICMP_ERRORS
+    TEST_ASSERT_EQUAL_UINT32(0u, wait_at(NOW + (2u * longest)));
+    Output.undelivered(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_UINT8(0u, io()->netif);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN + 60u, io()->frame_len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[0], idemip_eth_dst(io()->frame), IDEMIP_MAC_LEN);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_ETHERTYPE_IPV4, idemip_eth_type(io()->frame));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_hdr, io()->frame + IDEMIP_ETH_HDR_LEN, sizeof g_hdr);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_payload, io()->frame + IDEMIP_ETH_HDR_LEN + sizeof g_hdr, 60u);
+#endif
+    Output.undelivered(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(NOW + (2u * longest)));
+#else
+    TEST_IGNORE_MESSAGE("the build forwards nothing");
+#endif
+}
+
+// The message goes back by the interface that the datagram came on. With that interface gone, there is none.
+void test_a_datagram_whose_interface_went_away_does_not_come_back(void)
+{
+#if IDEMIP_ENABLE_FORWARD
+    const OutputForwardArgs args = passing(PEER_IF1, PEER_IF1, 60u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pass_on(&args));
+    TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW + ((uint32_t)IDEMIP_ARP_MAXPENDING_S * 1000u)));
+    IDEMIP_NETIF_IO(netif_mem)->if_args.index = 0u;
+    Netif.unbind(netif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
+    Output.undelivered(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
+    TEST_ASSERT_NULL(io()->frame);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(NOW));
+#else
+    TEST_IGNORE_MESSAGE("the build forwards nothing");
+#endif
+}
+
+// A datagram that waits for its message is one that IP discarded. It gives its row to a datagram that can still go, and
+// it counts one time.
+void test_a_datagram_that_came_back_holds_up_no_other(void)
+{
+#if IDEMIP_ENABLE_FORWARD
+    const uint32_t later = NOW + ((uint32_t)IDEMIP_ARP_MAXPENDING_S * 1000u);
+    const OutputForwardArgs args = passing(PEER_IF1, PEER_IF1, 60u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pass_on(&args));
+    TEST_ASSERT_EQUAL_UINT(1u, run_ticks(later));
+    for (uint32_t i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0 + i, 60u));
+    }
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+    Output.undelivered(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
+    for (uint32_t i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        learn(PEER0 + i, g_peer_mac, 0u);
+    }
+    (void)run_ticks(later);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_OUTPUT_DATAGRAMS, g_logged);
+#else
+    TEST_IGNORE_MESSAGE("the build forwards nothing");
+#endif
+}
+
+// RFC 4293 sec 5 has a datagram that found a path in ipSystemStatsOutForwDatagrams, and one that then has no room in
+// ipSystemStatsOutDiscards too.
+void test_a_full_send_path_discards_the_datagram_of_another_host(void)
+{
+#if IDEMIP_ENABLE_FORWARD
+    learn(PEER_IF1, g_peer_mac, 1u);
+    g_room[1] = 0u;
+    const OutputForwardArgs args = passing(FAR, PEER_IF1, 60u, 0u);
+    for (uint32_t i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pass_on(&args));
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, pass_on(&args));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_OUTPUT_DATAGRAMS + 1u, ctr(IDEMIP_STAT_IP4_OUT_FORW_DATAGRAMS));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
+#else
+    TEST_IGNORE_MESSAGE("the build forwards nothing");
+#endif
+}
+
+// RFC 1122 sec 3.3.1.4 has a gateway tested while traffic goes through it, and the datagrams of other hosts are such
+// traffic.
+void test_the_datagrams_of_another_host_have_their_gateway_probed(void)
+{
+#if IDEMIP_ENABLE_FORWARD && IDEMIP_ENABLE_IP4_DEAD_GATEWAY
+    learn(GW0, g_gw_mac, 0u);
+    learn(PEER_IF1, g_peer_mac, 1u);
+    OutputForwardArgs args = passing(FAR, PEER_IF1, 60u, 0u);
+    args.probe = GW0;
+    args.probe_netif = 0u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pass_on(&args));
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    expect_probe(0u, GW0);
+    expect_frame(1u, 1u, g_peer_mac, PEER0, FAR, 60u);
+#else
+    TEST_IGNORE_MESSAGE("the build has no probe for a datagram of another host");
+#endif
+}
+
+void test_operands_that_no_datagram_of_another_host_can_have(void)
+{
+#if IDEMIP_ENABLE_FORWARD
+    learn(PEER_IF1, g_peer_mac, 1u);
+    Output.forward(NULL);
+    Output.undelivered(NULL);
+    const OutputForwardArgs good = passing(FAR, PEER_IF1, 60u, 0u);
+    for (unsigned i = 0u; i < 9u; i++)
+    {
+        OutputForwardArgs args = good;
+        args.hdr = (i == 0u) ? NULL : args.hdr;
+        args.payload = (i == 1u) ? NULL : args.payload;
+        args.next_hop = (i == 2u) ? NULL : args.next_hop;
+        args.netif = (i == 3u) ? IDEMIP_NETIF_COUNT : args.netif;
+        args.from = (i == 4u) ? IDEMIP_NETIF_COUNT : args.from;
+        args.payload_len = (i == 5u) ? 59u : args.payload_len;
+        args.hdr_len = (i == 6u) ? 24u : args.hdr_len;
+        args.mtu = (i == 7u) ? 67u : args.mtu;
+        args.cast = (i == 8u) ? IDEMIP_PATH_HOST : args.cast;
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, pass_on(&args));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_ARGS, io()->error);
+    }
+    g_hdr[0] = 0x75u;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, pass_on(&good), "no version of IP");
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP4_OUT_FORW_DATAGRAMS));
+    const OutputForwardArgs again = passing(FAR, PEER_IF1, 60u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pass_on(&again));
+
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0u, .bytes = IDEMIP_OUTPUT_BORROW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, pass_on(&again));
+    Output.undelivered(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+#else
+    TEST_IGNORE_MESSAGE("the build forwards nothing");
+#endif
+}

@@ -129,6 +129,7 @@ option(IDEMIP_ENABLE_IP6_OPTION_LIMITS "RFC 8504 sec 5.3 limits on the options o
 option(IDEMIP_ENABLE_IP6_KNOWN_LOCAL "RFC 10076 sec 3.3 known-local unique local addresses" ON)
 option(IDEMIP_ENABLE_SSM "RFC 4604 host rules for source-specific multicast in IGMP and MLD" ON)
 option(IDEMIP_ENABLE_NDP "RFC 4861 and RFC 4862 for a host, run by dispatch and the tick" ON)
+option(IDEMIP_ENABLE_FORWARD "RFC 1812 sec 5.2.1 and RFC 8200 sec 3 for a router, run by dispatch" ON)
 option(IDEMIP_ENABLE_PD_PREFERRED "RFC 9762 P flag of a prefix, for DHCPv6 prefix delegation" ON)
 option(IDEMIP_ENABLE_TCP_ACCECN "RFC 9768 Accurate ECN feedback in TCP" ON)
 option(IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE "RFC 6191 new connection from TIME-WAIT, by its timestamp and sequence number" ON)
@@ -170,6 +171,7 @@ set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA
                     ND6_LOAD_SHARING IP6_IDENT IP4_IDENT_PERMUTE TCP_TS_OFFSET TCP_AO TCP_ICMP
                     TCP_TIME_WAIT_REUSE TCP_ACCECN TCP_PERSIST TCP_RCV_SWS TCP_URGENT STATS_HC ICMP_MSG_STATS ICMP_PROBE ICMP_ERRORS IP_OUTPUT IRDP_ROUTER IRDP_HOST UDP_OPTIONS IP4_SOURCE_ROUTE
                     IP4_FORWARD_OPTIONS IP4_REVERSE_PATH IP4_DEAD_GATEWAY RA_UNICAST IP6_OPTION_LIMITS IP6_KNOWN_LOCAL SSM PD_PREFERRED NDP
+                    FORWARD
                     DHCP_ANONYMITY)
 
 # The block compression of the hashes. ON takes it from the table that the program defines, as

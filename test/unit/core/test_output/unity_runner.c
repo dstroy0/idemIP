@@ -103,6 +103,14 @@ extern void test_a_tick_resolves_an_address_and_sends_the_datagram(void);
 extern void test_operands_that_no_datagram_has_are_refused(void);
 extern void test_a_borrow_with_no_units_is_refused(void);
 extern void test_a_host_looks_at_a_full_ring_each_millisecond(void);
+extern void test_a_datagram_of_another_host_goes_out_as_it_is(void);
+extern void test_a_long_datagram_of_another_host_goes_in_fragments(void);
+extern void test_a_datagram_of_another_host_with_no_answer_comes_back(void);
+extern void test_a_datagram_whose_interface_went_away_does_not_come_back(void);
+extern void test_a_datagram_that_came_back_holds_up_no_other(void);
+extern void test_a_full_send_path_discards_the_datagram_of_another_host(void);
+extern void test_the_datagrams_of_another_host_have_their_gateway_probed(void);
+extern void test_operands_that_no_datagram_of_another_host_can_have(void);
 
 
 /*=======Mock Management=====*/
@@ -234,6 +242,14 @@ int main(void)
   run_test(test_operands_that_no_datagram_has_are_refused, "test_operands_that_no_datagram_has_are_refused", 2628);
   run_test(test_a_borrow_with_no_units_is_refused, "test_a_borrow_with_no_units_is_refused", 2666);
   run_test(test_a_host_looks_at_a_full_ring_each_millisecond, "test_a_host_looks_at_a_full_ring_each_millisecond", 2710);
+  run_test(test_a_datagram_of_another_host_goes_out_as_it_is, "test_a_datagram_of_another_host_goes_out_as_it_is", 2778);
+  run_test(test_a_long_datagram_of_another_host_goes_in_fragments, "test_a_long_datagram_of_another_host_goes_in_fragments", 2802);
+  run_test(test_a_datagram_of_another_host_with_no_answer_comes_back, "test_a_datagram_of_another_host_with_no_answer_comes_back", 2827);
+  run_test(test_a_datagram_whose_interface_went_away_does_not_come_back, "test_a_datagram_whose_interface_went_away_does_not_come_back", 2863);
+  run_test(test_a_datagram_that_came_back_holds_up_no_other, "test_a_datagram_that_came_back_holds_up_no_other", 2883);
+  run_test(test_a_full_send_path_discards_the_datagram_of_another_host, "test_a_full_send_path_discards_the_datagram_of_another_host", 2910);
+  run_test(test_the_datagrams_of_another_host_have_their_gateway_probed, "test_the_datagrams_of_another_host_have_their_gateway_probed", 2930);
+  run_test(test_operands_that_no_datagram_of_another_host_can_have, "test_operands_that_no_datagram_of_another_host_can_have", 2947);
 
   return UNITY_END();
 }

@@ -82,6 +82,8 @@ extern void test_the_two_versions_have_the_rows_in_common(void);
 extern void test_a_packet_that_goes_at_once_takes_no_row(void);
 extern void test_a_packet_that_goes_at_once_has_no_fragments(void);
 extern void test_a_packet_to_a_neighbor_needs_no_route(void);
+extern void test_a_packet_of_another_host_goes_out_as_it_is(void);
+extern void test_a_packet_of_another_host_with_no_answer_comes_back(void);
 
 
 /*=======Mock Management=====*/
@@ -194,6 +196,8 @@ int main(void)
   run_test(test_a_packet_that_goes_at_once_takes_no_row, "test_a_packet_that_goes_at_once_takes_no_row", 2030);
   run_test(test_a_packet_that_goes_at_once_has_no_fragments, "test_a_packet_that_goes_at_once_has_no_fragments", 2068);
   run_test(test_a_packet_to_a_neighbor_needs_no_route, "test_a_packet_to_a_neighbor_needs_no_route", 2086);
+  run_test(test_a_packet_of_another_host_goes_out_as_it_is, "test_a_packet_of_another_host_goes_out_as_it_is", 2138);
+  run_test(test_a_packet_of_another_host_with_no_answer_comes_back, "test_a_packet_of_another_host_with_no_answer_comes_back", 2173);
 
   return UNITY_END();
 }

@@ -2096,3 +2096,101 @@ void test_a_packet_to_a_neighbor_needs_no_route(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(away, idemip_ip6_dst(sent(0u, 0u, g_peer_mac)), IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(away, io()->next_hop6, IDEMIP_IP6_ADDR_LEN);
 }
+
+// --- the packets of another host ---------------------------------------------
+
+#if IDEMIP_ENABLE_FORWARD
+
+static uint8_t g_hdr[IDEMIP_IPV6_HDR_LEN];
+static const Addr6 g_stranger = G6(0u, 0x33u);
+
+// A packet from a host of link 0 to @p dst, whose next hop is on link 1, with @p len octets behind its header.
+static OutputForwardArgs passing(const uint8_t *dst, const uint8_t *hop, uint16_t len)
+{
+    idemip_wr32(g_hdr, 0x60012345u);
+    idemip_wr16(g_hdr + 4, len);
+    g_hdr[6] = NONE;
+    g_hdr[7] = 17u;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_hdr + 8, .src = g_stranger, .bytes = IDEMIP_IP6_ADDR_LEN);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_hdr + 24, .src = dst, .bytes = IDEMIP_IP6_ADDR_LEN);
+    return (OutputForwardArgs){.hdr = g_hdr,
+                               .payload = g_payload,
+                               .next_hop = hop,
+                               .hdr_len = IDEMIP_IPV6_HDR_LEN,
+                               .payload_len = len,
+                               .mtu = 1500u,
+                               .netif = 1u,
+                               .from = 0u,
+                               .cast = IDEMIP_PATH_UNICAST};
+}
+
+static IdemIpStatus pass_on(const OutputForwardArgs *args)
+{
+    io()->forward_args = *args;
+    Output.forward(work);
+    return io()->status;
+}
+
+#endif
+
+// RFC 8200 sec 3 has a node that forwards change the Hop Limit alone, and the caller did. sec 4.5 has a packet divided
+// by its source alone.
+void test_a_packet_of_another_host_goes_out_as_it_is(void)
+{
+#if IDEMIP_ENABLE_FORWARD
+    learn(1u, g_router[1], g_router_mac);
+    OutputForwardArgs args = passing(g_far, g_router[1], 60u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pass_on(&args));
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    const uint8_t *const ip = sent(0u, 1u, g_router_mac);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_hdr, ip, sizeof g_hdr);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_payload, ip + sizeof g_hdr, 60u);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_OUT_FORW_DATAGRAMS));
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP6_OUT_REQUESTS));
+
+    args = passing(g_far, g_router[1], 1400u);
+    args.mtu = 1280u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, pass_on(&args));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_TOO_BIG, io()->error);
+    args = passing(g_far, g_router[1], 60u);
+    args.payload_len = 59u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, pass_on(&args));
+    args = passing(g_far, g_router[1], 60u);
+    args.hdr_len = 48u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, pass_on(&args));
+    args = passing(g_far, g_router[1], 60u);
+    args.mtu = 1279u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, pass_on(&args));
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+#else
+    TEST_IGNORE_MESSAGE("the build forwards nothing");
+#endif
+}
+
+// RFC 4861 sec 7.2.2: with no answer, the sender "MUST return ICMP destination unreachable indications with code 3
+// (Address Unreachable) for each packet queued awaiting address resolution." The source is another host, so the packet
+// comes back for the message, and the loopback interface has none.
+void test_a_packet_of_another_host_with_no_answer_comes_back(void)
+{
+#if IDEMIP_ENABLE_FORWARD
+    const OutputForwardArgs args = passing(g_peer1, g_peer1, 60u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pass_on(&args));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_INCOMPLETE, state_of(1u, g_peer1));
+    forget(1u, g_peer1);
+    TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW));
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IDEMIP_LOOPIF_IO(loopif_mem)->held, "this node is not the source");
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_OUT_DISCARDS));
+#if IDEMIP_ENABLE_ICMP_ERRORS
+    Output.undelivered(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_UINT8(0u, io()->netif);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + 60u, io()->frame_len);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_ETHERTYPE_IPV6, idemip_eth_type(io()->frame));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_hdr, io()->frame + IDEMIP_ETH_HDR_LEN, sizeof g_hdr);
+#endif
+    Output.undelivered(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
+#else
+    TEST_IGNORE_MESSAGE("the build forwards nothing");
+#endif
+}
