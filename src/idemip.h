@@ -223,6 +223,16 @@
 #if IDEMIP_ENABLE_SHA3
 #include "src/crypto/hash/sha3.h" // FIPS 202 SHA-3 and SHAKE
 #endif
+#if IDEMIP_ENABLE_AES_CTR
+#include "src/crypto/cipher/aes_ctr.h" // SP 800-38A counter mode over AES
+#endif
+#if IDEMIP_ENABLE_AES_GCM
+#include "src/crypto/aead/aes_gcm.h" // SP 800-38D AES-GCM
+#include "src/crypto/mac/ghash.h"    // SP 800-38D sec 6.4, the hash of GCM
+#endif
+#if IDEMIP_ENABLE_AES_CCM
+#include "src/crypto/aead/aes_ccm.h" // SP 800-38C AES-CCM
+#endif
 
 // --- link ----------------------------------------------------------------------------------------
 #include "src/ethernet/ethernet.h" // RFC 894 framing

@@ -11,6 +11,9 @@ comment with these files, and `tools/dev_env/tracematrix.py` takes its clauses f
 | [SP 800-38G](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-38G.pdf) | Methods for Format-Preserving Encryption, March 2016 | `sp800-38g.txt` | `27b192209e600e1b43d24f3aff6b23f0b118faeb0fe9fb2b18179b9b58669bda` |
 | [FIPS 202](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.202.pdf) | SHA-3 Standard: Permutation-Based Hash and Extendable-Output Functions, August 2015 | `fips202.txt` | `1592607831ff0908cc590632ce371c6c95e94025bb1a0c8ae90a4d0ec1ed025e` |
 | [FIPS 198-1](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.198-1.pdf) | The Keyed-Hash Message Authentication Code (HMAC), July 2008 | `fips198-1.txt` | `67661ba1407b391c799ff407471de18f36697af51d78a777e817c067ac30da23` |
+| [SP 800-38A](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38a.pdf) | Recommendation for Block Cipher Modes of Operation: Methods and Techniques, December 2001 | `sp800-38a.txt` | `66821162de1e7130c5fb5eedb22140d8d6d013ec51af4550bb095c2a9481a00e` |
+| [SP 800-38C](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38c.pdf) | The CCM Mode for Authentication and Confidentiality, May 2004, with the updates of July 2007 | `sp800-38c.txt` | `16ec6f99424192757b5b9928a7dcf41817be3aaf85d48366740dfdf7c16db250` |
+| [SP 800-38D](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38d.pdf) | Galois/Counter Mode (GCM) and GMAC, November 2007 | `sp800-38d.txt` | `d99f3921ccebca049e7522426553aba071dae14ec3d5b6041e8c111a6cb57bba` |
 
 NIST publishes a PDF and no text. Each file here is the PDF in its reading order, by `pdftotext -raw`, with no page number
 and no running title. That text has no superscript: 2<sup>32</sup> is `232`, and K<sub>1</sub> is `K1`. For a formula, read

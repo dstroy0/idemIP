@@ -1932,6 +1932,21 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #define IDEMIP_ENABLE_SHA3 0
 #endif
 
+/** @brief SP 800-38A counter mode over AES: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_AES_CTR
+#define IDEMIP_ENABLE_AES_CTR 0
+#endif
+
+/** @brief SP 800-38D AES-GCM: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_AES_GCM
+#define IDEMIP_ENABLE_AES_GCM 0
+#endif
+
+/** @brief SP 800-38C AES-CCM: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_AES_CCM
+#define IDEMIP_ENABLE_AES_CCM 0
+#endif
+
 // ---------------------------------------------------------------------------
 // Services
 // ---------------------------------------------------------------------------

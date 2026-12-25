@@ -1,0 +1,121 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+//
+// The counter mode of SP 800-38A sec 6.5. The values are those of its sec F.5.1 and sec F.5.5. OpenSSL gave the key
+// stream where a counter goes from ones to zeros.
+//
+// test/ is exempt from the src/ style rules, so this reads as plain host C.
+
+#include "src/crypto/cipher/aes_ctr.h"
+#include "src/sha256.h"
+
+#include "support/hex.h"
+
+#include <unity.h>
+
+void setUp(void)
+{
+    // Nothing to arrange: every case builds the state it needs.
+}
+void tearDown(void)
+{
+    // Nothing to release: this suite holds no allocation, only file-scope storage.
+}
+
+// The working set, on eight octets so its words are aligned.
+static uint64_t g_words[(IDEMIP_AES_CTR_WORK_BYTES + 7u) / 8u];
+#define WORK ((uint8_t *)(void *)g_words)
+
+static const char PLAIN[] = "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51"
+                            "30c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710";
+static const char FIRST[] = "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff";
+
+static void expect(const char *key_text, const char *cipher_text)
+{
+    uint8_t key[32];
+    uint8_t in[64];
+    uint8_t want[64];
+    uint8_t counter[16];
+    uint8_t after[16];
+    uint8_t out[65];
+    const size_t key_len = from_hex(key, key_text);
+    from_hex(in, PLAIN);
+    from_hex(want, cipher_text);
+    from_hex(after, "f0f1f2f3f4f5f6f7f8f9fafbfcfdff03");
+    TEST_ASSERT_TRUE(aes_ctr.key(WORK, key, key_len));
+    for (size_t len = 0u; len <= sizeof in; len++)
+    {
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0xEE, .bytes = sizeof out);
+        from_hex(counter, FIRST);
+        aes_ctr.crypt(WORK, counter, 16u, in, out, len);
+        for (size_t at = 0u; at < len; at++)
+        {
+            TEST_ASSERT_EQUAL_HEX8(want[at], out[at]);
+        }
+        TEST_ASSERT_EQUAL_HEX8(0xEEu, out[len]);
+    }
+    // The counter is behind the last block, and the decryption is the same call.
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(after, counter, sizeof counter);
+    from_hex(counter, FIRST);
+    aes_ctr.crypt(WORK, counter, 16u, out, out, 16u);
+    aes_ctr.crypt(WORK, counter, 16u, out + 16, out + 16, 48u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(in, out, sizeof in);
+}
+
+// SP 800-38A sec 6.5, with the vectors of sec F.5.1 to sec F.5.6.
+void test_the_vectors_of_sp_800_38a(void)
+{
+    expect("2b7e151628aed2a6abf7158809cf4f3c", "874d6191b620e3261bef6864990db6ce9806f66b7970fdff8617187bb9fffdff"
+                                               "5ae4df3edbd5d35e5b4f09020db03eab1e031dda2fbe03d1792170a0f3009cee");
+    expect("603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4",
+           "601ec313775789a5b7a7f504bbf3d228f443e3ca4d62b59aca84e990cacaf5c5"
+           "2b0930daa23de94ce87017ba2d84988ddfc9c58db67aada613c2dd08457941a6");
+}
+
+// SP 800-38A sec B.1. The counter turns to zero in its own octets, and the octets in front of it stay.
+void test_a_counter_turns_in_its_own_octets(void)
+{
+    static const uint32_t widths[4] = {2u, 4u, 8u, 16u};
+    static const char *const streams[4] = {"a05a54a0e5674b697c63af594c595852cbe674249c88485e64016b7f097107fc",
+                                           "cc863b3f68a7b7516ab01f63586803805a2c94cd05826e9db16430495a9f5a27",
+                                           "d804394c6e2ad3ebdaa799958c0b4846f02b0f19d530e5f7b992e6262487425b",
+                                           "8af2860142f786f409307c1a3f7eaaac7df76b0c1ab899b33e42f047b91b546f"};
+    uint8_t key[16];
+    from_hex(key, "2b7e151628aed2a6abf7158809cf4f3c");
+    TEST_ASSERT_TRUE(aes_ctr.key(WORK, key, sizeof key));
+    for (size_t row = 0u; row < 4u; row++)
+    {
+        uint8_t counter[16];
+        uint8_t want[32];
+        uint8_t out[32] = {0u};
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = counter, .val = 0xAB, .bytes = sizeof counter);
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = counter + 16u - widths[row], .val = 0xFF, .bytes = widths[row]);
+        from_hex(want, streams[row]);
+        aes_ctr.crypt(WORK, counter, widths[row], out, out, sizeof out);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, sizeof out);
+        TEST_ASSERT_EQUAL_HEX8(1u, counter[15]);
+        TEST_ASSERT_EACH_EQUAL_HEX8(0u, counter + 16u - widths[row], widths[row] - 1u);
+        if (widths[row] < 16u)
+        {
+            TEST_ASSERT_EACH_EQUAL_HEX8(0xABu, counter, 16u - widths[row]);
+        }
+    }
+}
+
+// The one block of the encrypt entry is the cipher (FIPS 197 appendix B). A key of another length is a refusal, and the
+// wipe leaves zeros.
+void test_the_block_the_refusal_and_the_wipe(void)
+{
+    uint8_t key[17] = {0u};
+    uint8_t block[16];
+    uint8_t want[16];
+    from_hex(key, "2b7e151628aed2a6abf7158809cf4f3c");
+    from_hex(block, "3243f6a8885a308d313198a2e0370734");
+    from_hex(want, "3925841d02dc09fbdc118597196a0b32");
+    TEST_ASSERT_TRUE(aes_ctr.key(WORK, key, 16u));
+    aes_ctr.encrypt(WORK, block, block);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, block, sizeof want);
+    TEST_ASSERT_FALSE(aes_ctr.key(WORK, key, 17u));
+    aes_ctr.wipe(WORK);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_AES_CTR_WORK_BYTES);
+}

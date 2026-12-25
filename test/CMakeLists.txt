@@ -130,6 +130,9 @@ set(IDEMIP_SUITE_CAP_test_sha512   SHA512)
 set(IDEMIP_SUITE_CAP_test_sha_engine SHA512)
 set(IDEMIP_SUITE_CAP_test_md4 MD4)
 set(IDEMIP_SUITE_CAP_test_sha3 SHA3)
+set(IDEMIP_SUITE_CAP_test_aes_ctr AES_CTR)
+set(IDEMIP_SUITE_CAP_test_aes_gcm AES_GCM)
+set(IDEMIP_SUITE_CAP_test_aes_ccm AES_CCM)
 # core/ has no gate of its own, and every other capability requires ETHERNET, so that is the gate a
 # core unit is present under.
 set(IDEMIP_SUITE_CAP_test_timeouts ETHERNET)
