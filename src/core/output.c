@@ -1331,6 +1331,9 @@ static IdemIpOutputError out_path6(uint8_t *work, const OutputPath6Args *ask, Ip
                               .select = ctx->units.ip6_select,
                               .loopif = ctx->units.loopif,
                               .nd6 = ctx->nd6,
+#if IDEMIP_RUNS_IP6_SUBNETS
+                              .subnets = ctx->units.ip6_subnets,
+#endif
                               .dst = ask->dst,
                               .src = ask->src,
                               .now_ms = OUT_IO(work)->now_ms,

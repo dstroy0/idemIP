@@ -427,6 +427,8 @@ typedef struct
  * @var Dhcp6Io::src_port     IDEMIP_DHCP6_PORT_CLIENT
  * @var Dhcp6Io::prefix_count the delegated prefixes held, which are the first of @ref Dhcp6Io::prefixes. One that
  *                            expires or that the server withdraws leaves, and the client then stops its use
+ * @var Dhcp6Io::ended_count how many entries behind those have a Valid Lifetime of 0. The last message with the
+ *                             association ended each of them, and RFC 9096 sec 3.5 has the router tell its hosts
  * @var Dhcp6Io::prefixes     those prefixes. While the state is REQUESTING they are only offered
  */
 typedef struct
@@ -462,6 +464,7 @@ typedef struct
     uint16_t src_port;
 #if IDEMIP_ENABLE_DHCP6_PD
     uint8_t prefix_count;
+    uint8_t ended_count;
     Dhcp6Prefix prefixes[IDEMIP_DHCP6_PD_MAX];
 #endif
 } Dhcp6Io;

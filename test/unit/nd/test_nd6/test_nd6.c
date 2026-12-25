@@ -87,6 +87,7 @@ static void call_every_entry(uint8_t *w)
     Nd6.prefix_on_link(w);
     Nd6.router_set(w);
     Nd6.route_set(w);
+    Nd6.router_any(w);
     Nd6.router_select(w);
     Nd6.router_prefix_set(w);
     Nd6.router_prefix_find(w);
@@ -268,6 +269,9 @@ void test_an_uncleared_borrow_is_refused(void)
     IDEMIP_ND6_IO(work_a)->prefix_args.prefix = g_addr_a;
     IDEMIP_ND6_IO(work_a)->router_args.addr = g_addr_a;
 
+    IDEMIP_ND6_IO(work_a)->status = IDEMIP_OK;
+    Nd6.router_any(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
     Nd6.neighbor_find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status);
     Nd6.neighbor_set(work_a);

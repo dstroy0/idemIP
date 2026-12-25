@@ -44,6 +44,9 @@ EMBED_BEGIN_DECLS
  * prefix_delegation and @c prefix_only say what the node takes from a server with @c always set. Without it, the flags
  * of the routers say that. A node with @c prefix_only asks for no address
  * @var Ip6ConfigBindArgs::resolver the stub resolver, or null. It gets the servers of each Reply (RFC 3646 sec 3)
+ * @var Ip6ConfigBindArgs::subnets  the delegated prefixes of the node (ip6_subnets.h), or null. It gets those of each
+ *                                  Reply. A @c cfg with no length for the hint then asks for one that has room
+ *                                  for each interface (RFC 7084 sec 4.2 WPD-2)
  * @var Ip6ConfigBindArgs::always the client runs with no word of a router. RFC 9762 sec 7.3 has a node that asks for
  *                                prefixes by its configuration do that with no P flag too
  */
@@ -54,6 +57,9 @@ typedef struct
     const IdemIpDhcp6Cfg *cfg;
 #if IDEMIP_RUNS_RESOLVER
     uint8_t *resolver;
+#endif
+#if IDEMIP_RUNS_IP6_SUBNETS
+    uint8_t *subnets;
 #endif
     embed_bool always;
 } Ip6ConfigBindArgs;
@@ -133,8 +139,8 @@ typedef struct
  *
  * @var Ip6ConfigNs::clear   zero the context, and mark the borrow usable
  * @var Ip6ConfigNs::bind    take the borrows that this unit runs
- * @var Ip6ConfigNs::release give the leases up (RFC 9915 sec 18.2.7), and keep the client off until request. The caller
- *                           first takes back what it gave out of a delegated prefix (sec 6.3)
+ * @var Ip6ConfigNs::release give the leases up (RFC 9915 sec 18.2.7), and keep the client off until request. With no
+ *                           @c subnets the caller first takes back what it gave out of a delegated prefix (sec 6.3)
  * @var Ip6ConfigNs::request start the client again after a release
  * @var Ip6ConfigNs::dhcp_in one message to the client. ERR for one that it discards
  * @var Ip6ConfigNs::tick    do one step of what is due. OK where one ran, and BUSY where none was due

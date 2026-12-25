@@ -57,6 +57,8 @@ typedef struct
     uint8_t cursor; ///< where the build is: 0 is the header options, and each other value is a slot and 1
     uint8_t told;   ///< who has a message of this router, of the RA_TOLD bits
     embed_bool owed;
+    embed_bool edge; ///< the rules of RFC 7084 for the Router Lifetime
+    embed_bool open; ///< with them, this router has a default router
 } RaCtx;
 
 #define RA_TOLD_GROUP 1u
@@ -745,6 +747,44 @@ void idemip_ra_start(uint8_t *work)
     ra_publish(work, IDEMIP_OK);
 }
 
+// The Router Lifetime of the messages now. RFC 7084 sec 4.3 L-4: "An IPv6 CE router MUST NOT advertise itself as a
+// default router with a Router Lifetime [RFC4861] greater than zero if it has no prefixes configured or delegated to
+// it." ULA-5 has the same rule "whenever all of its configured and delegated prefixes are ULA prefixes".
+static uint16_t ra_router_s(uint8_t *work)
+{
+    const RaCtx *const ctx = RA_CTX(work);
+    embed_bool reaches = (embed_bool)!ctx->edge;
+    for (uint8_t at = 0u; at < RA_SLOTS && ctx->open; at++)
+    {
+        const RaItem *const item = RA_AT(work, at);
+        const embed_bool local = (embed_bool)((item->prefix[0] & 0xFEu) == 0xFCu); // RFC 4193 sec 3.1
+        reaches = (embed_bool)(reaches || (item->state == RA_LIVE && item->kind == IDEMIP_RA_PREFIX && !local));
+    }
+    return (reaches && ctx->state == IDEMIP_RA_ADVERTISING) ? ctx->cfg->lifetime_s : 0u;
+}
+
+// RFC 7084 sec 4.1 G-5: a router that loses its default router "MUST explicitly invalidate itself as an IPv6 default
+// router on each of its advertising interfaces by immediately transmitting one or more Router Advertisement messages
+// with the "Router Lifetime" field set to zero".
+void idemip_ra_edge(uint8_t *work)
+{
+    if (!ra_begin(work))
+    {
+        return;
+    }
+    RaIo *const io = RA_IO(work);
+    RaCtx *const ctx = RA_CTX(work);
+    (void)ra_now(work);
+    const uint16_t before = ra_router_s(work);
+    ctx->edge = io->edge_args.edge;
+    ctx->open = io->edge_args.open;
+    if (ra_router_s(work) != before)
+    {
+        ra_hurry(ctx, io->time_args.rand);
+    }
+    ra_publish(work, IDEMIP_OK);
+}
+
 void idemip_ra_announce(uint8_t *work)
 {
     if (!ra_begin(work) || RA_CTX(work)->state != IDEMIP_RA_ADVERTISING || !ra_cfg_ok(RA_CTX(work)->cfg))
@@ -1033,7 +1073,7 @@ void idemip_ra_build(uint8_t *work)
     icmp6_build.hdr(out, (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, 0u);
     out[IDEMIP_ICMP6_OFF_RA_CUR_HOP] = cfg->cur_hop;
     // RFC 4191 sec 2.2: "If the Router Lifetime is zero, the preference value MUST be set to (00) by the sender".
-    const uint16_t lifetime = (ctx->state == IDEMIP_RA_ADVERTISING) ? cfg->lifetime_s : 0u;
+    const uint16_t lifetime = ra_router_s(work);
     // Explicit cast narrows the flags with the preference cleared.
     out[IDEMIP_ICMP6_OFF_RA_FLAGS] =
         (lifetime != 0u) ? ra_flags(cfg) : (uint8_t)(ra_flags(cfg) & ~IDEMIP_ICMP6_RA_PRF_MASK);

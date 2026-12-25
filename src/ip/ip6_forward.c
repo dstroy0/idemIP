@@ -358,6 +358,16 @@ void idemip_ip6_forward_decide(uint8_t *work)
         return;
     }
 
+    // RFC 7084 sec 4.3 L-14: "The IPv6 CE router MUST send an ICMPv6 Destination Unreachable message, code 5 (Source
+    // address failed ingress/egress policy) for packets forwarded to it that use an address from a prefix that has been
+    // invalidated."
+    if (a->src_ended)
+    {
+        ip6_forward_drop_icmp(io, IDEMIP_IP6_FORWARD_R_SRC_ENDED, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE,
+                              (uint8_t)IDEMIP_ICMP6_DU_SRC_POLICY, icmp_ok);
+        return;
+    }
+
     // RFC 4443 sec 3.1 Code 0, "No route to destination", which its Description gives as the answer
     // "in response to a packet that cannot be delivered to its destination address for reasons other
     // than congestion".

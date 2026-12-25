@@ -68,6 +68,7 @@ EMBED_ENUM_BYTE(IdemIpTickUnit, IDEMIP_TICK_UNIT_NONE = 0,
                 IDEMIP_TICK_UNIT_ND6,         ///< RFC 4861 sec 7.3 resolution, per interface, for the same reason
                 IDEMIP_TICK_UNIT_IP4_CONFIG,  ///< RFC 5227, RFC 2131 and RFC 3927, the addresses of each interface
                 IDEMIP_TICK_UNIT_IP6_CONFIG,  ///< RFC 9915, the DHCPv6 client of each interface
+                IDEMIP_TICK_UNIT_IP6_SUBNETS, ///< RFC 7084, the subnets of the delegated prefixes
                 IDEMIP_TICK_UNIT_IP4_REASS,   ///< RFC 791 sec 3.2, before the protocols that read a datagram
                 IDEMIP_TICK_UNIT_IP6_REASS,   ///< RFC 8200 sec 4.5
                 IDEMIP_TICK_UNIT_IGMP,        ///< RFC 9776 and RFC 2236 report delays
@@ -134,6 +135,9 @@ typedef struct
 #endif
 #if IDEMIP_RUNS_RESOLVER
     uint8_t *resolver; ///< the stub resolver, or null
+#endif
+#if IDEMIP_RUNS_IP6_SUBNETS
+    uint8_t *ip6_subnets; ///< the delegated prefixes of a router, or null
 #endif
 } TickBindArgs;
 

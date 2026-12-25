@@ -49,6 +49,7 @@ EMBED_ENUM_BYTE(NdpKind,
                 NDP_STABLE,         // a prefix, with the identifier of RFC 7217 or of RFC 2464
                 NDP_TEMPORARY,      // a prefix, with the identifier of RFC 8981
                 NDP_GIVEN,          // the caller
+                NDP_SUBNET,         // a subnet of this router
 );
 
 // What a row is.
@@ -96,6 +97,7 @@ typedef struct
     uint32_t ready;
     uint32_t now_ms;  // the clock of the call that runs
     uint32_t pool[2]; // the state of the random words
+    uint8_t starts;   // NdpIo::runs of the last start
     embed_bool up;    // the interface has its addresses
     embed_bool linked;
     embed_bool disabled; // RFC 4862 sec 5.4.5
@@ -209,6 +211,12 @@ static embed_bool ndp_active(const NdpRow *row)
     return (embed_bool)(row->state == NDP_TENTATIVE || row->state == NDP_ASSIGNED);
 }
 
+// The row has its lifetimes itself, and slaac does not know its address.
+static embed_bool ndp_timed(const NdpRow *row)
+{
+    return (embed_bool)(row->kind == NDP_GIVEN || row->kind == NDP_SUBNET);
+}
+
 static uint8_t ndp_find(uint8_t *work, const uint8_t *addr)
 {
     for (uint8_t i = 0u; i < NDP_ROWS; i++)
@@ -274,7 +282,7 @@ static IdemIpStatus ndp_show(uint8_t *work, uint8_t index)
                            .state = IDEMIP_NETIF_ADDR6_PREFERRED,
                            .index = ctx->cfg.index,
                            .temporary = (embed_bool)(row->kind == NDP_TEMPORARY)};
-    if (row->kind == NDP_GIVEN)
+    if (ndp_timed(row))
     {
         args.valid_s = ndp_left(row->valid_s, ctx->now_ms - row->at_ms);
         args.preferred_s = ndp_left(row->preferred_s, ctx->now_ms - row->at_ms);
@@ -668,6 +676,7 @@ static void ndp_disable(uint8_t *work, embed_bool off)
     NdpCtx *const ctx = NDP_CTX(work);
     const uint16_t flag = (uint16_t)IDEMIP_NETIF_FLAG_IP6_OFF;
     ctx->disabled = off;
+    NDP_IO(work)->runs = 0u;
     IDEMIP_NETIF_IO(ctx->cfg.netif)->if_args =
         (NetifIfArgs){.set = off ? flag : 0u, .clear = off ? 0u : flag, .index = ctx->cfg.index};
     Netif.set_flags(ctx->cfg.netif);
@@ -861,6 +870,21 @@ static embed_bool ndp_list(uint8_t *work, const NdpMake *make, const uint8_t *pr
     return io->created;
 }
 
+// The address of a row in a subnet of this router. slaac is for the addresses of a host, and its two hours of RFC 4862
+// sec 5.5.3 (e) can be longer than the lifetime of a delegated prefix.
+static void ndp_make_subnet(uint8_t *work, uint8_t index, const NdpMake *make)
+{
+    NdpRow *const row = NDP_ROW_AT(work, index);
+    row->counter = make->counter;
+    if (!ndp_identify(work, row->addr, NDP_SUBNET, &row->counter, row->addr + NDP_PREFIX_LEN))
+    {
+        row->state = NDP_FAILED;
+        ndp_tell(work, IDEMIP_NDP_EV_FAILED);
+        return;
+    }
+    (void)ndp_test(work, index, make->delay);
+}
+
 // The address of a row that has none, and the start of its test. True where the prefix has no temporary address and can
 // have one. RFC 8981 sec 3.3.1 has a new identifier for one that an address of the interface has already.
 static embed_bool ndp_make(uint8_t *work, uint8_t index, const NdpMake *make)
@@ -877,6 +901,11 @@ static embed_bool ndp_make(uint8_t *work, uint8_t index, const NdpMake *make)
                     .kind = make->kind,
                     .flags = make->optimistic ? NDP_OPTIMISTIC : 0u};
     ndp_copy(row->addr, prefix);
+    if (make->kind == NDP_SUBNET)
+    {
+        ndp_make_subnet(work, index, make);
+        return EMBED_FALSE;
+    }
     embed_bool listed = EMBED_FALSE;
     embed_bool again = EMBED_TRUE;
     while (again)
@@ -953,7 +982,7 @@ static void ndp_refresh(uint8_t *work)
     for (uint8_t i = 0u; i < NDP_ROWS; i++)
     {
         const NdpRow *const row = NDP_ROW_AT(work, i);
-        if (row->state == NDP_ASSIGNED && row->kind != NDP_GIVEN)
+        if (row->state == NDP_ASSIGNED && !ndp_timed(row))
         {
             (void)ndp_show(work, i);
         }
@@ -1452,6 +1481,8 @@ static embed_bool ndp_watch(uint8_t *work)
     }
     if (fresh)
     {
+        ctx->starts++;
+        NDP_IO(work)->runs = (uint8_t)(ctx->starts | 0x80u); // the bit has each one apart from 0
         const NdpMake make = {.prefix = g_ndp_link_local,
                               .valid_s = NDP_INFINITE,
                               .preferred_s = NDP_INFINITE,
@@ -1516,7 +1547,7 @@ static embed_bool ndp_age_given(uint8_t *work)
     for (uint8_t i = 0u; i < NDP_ROWS; i++)
     {
         const NdpRow *const row = NDP_ROW_AT(work, i);
-        if (!ndp_active(row) || row->kind != NDP_GIVEN)
+        if (!ndp_active(row) || !ndp_timed(row))
         {
             continue;
         }
@@ -1636,6 +1667,7 @@ void idemip_ndp_clear(uint8_t *work)
     }
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_NDP_OFF_CTX, .val = 0, .bytes = NDP_STATE_BYTES);
     NDP_CTX(work)->ready = NDP_READY;
+    NDP_IO(work)->runs = 0u;
     NDP_IO(work)->status = IDEMIP_OK;
 }
 
@@ -1788,6 +1820,159 @@ void idemip_ndp_assign(uint8_t *work)
     }
     (void)ndp_join(work, index);
 }
+
+#if IDEMIP_ENABLE_ND6_ROUTER
+
+// One item of the messages of this interface. Its lifetime runs down, as the one of a delegated prefix does (RFC 9096
+// sec 3.3). 0 where the list has no room, or 1.
+static unsigned ndp_offer(uint8_t *work, const NdpSubnetArgs *args, uint8_t kind)
+{
+    uint8_t *const ra = NDP_CTX(work)->cfg.ra;
+    const embed_bool route = (embed_bool)(kind == IDEMIP_RA_ROUTE);
+    const uint8_t *const prefix = route ? args->route : args->prefix;
+    if (ra == NULL || prefix == NULL)
+    {
+        return 1u;
+    }
+    RaIo *const io = ndp_ra(work);
+    io->item_args = (RaItemArgs){.prefix = prefix,
+                                 .valid_s = args->valid_s,
+                                 .preferred_s = args->preferred_s,
+                                 .kind = kind,
+                                 .len = route ? args->route_len : (uint8_t)NDP_PREFIX_BITS,
+                                 .on_link = (embed_bool)!args->off_link,
+                                 .autonomous = (embed_bool)!args->manual,
+                                 .counts = EMBED_TRUE};
+    Ra.item_set(ra);
+    return (unsigned)(io->status != IDEMIP_BUSY);
+}
+
+// The row of a subnet: the one of its unicast address, or of its anycast address.
+static uint8_t ndp_subnet_row(uint8_t *work, const uint8_t *prefix, embed_bool anycast)
+{
+    for (uint8_t i = 0u; i < NDP_ROWS; i++)
+    {
+        const NdpRow *const row = NDP_ROW_AT(work, i);
+        if (row->state != NDP_FREE && row->kind == NDP_SUBNET && ((row->flags & NDP_ANYCAST) != 0u) == anycast &&
+            idemip_bytes_eq(row->addr, prefix, NDP_PREFIX_LEN))
+        {
+            return i;
+        }
+    }
+    return NDP_NONE;
+}
+
+// RFC 4291 sec 2.6.1: "All routers are required to support the Subnet-Router anycast addresses for the subnets to which
+// they have interfaces." Its identifier is zero, and it has no test (RFC 4862 sec 5.4).
+static void ndp_make_anycast(uint8_t *work, uint8_t index, const NdpMake *make)
+{
+    NdpRow *const row = NDP_ROW_AT(work, index);
+    *row = (NdpRow){.at_ms = NDP_CTX(work)->now_ms,
+                    .valid_s = make->valid_s,
+                    .preferred_s = make->preferred_s,
+                    .kind = NDP_SUBNET,
+                    .state = NDP_ASSIGNED,
+                    .flags = NDP_ANYCAST};
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = row->addr, .src = make->prefix, .bytes = NDP_PREFIX_LEN);
+    if (ndp_show(work, index) != IDEMIP_OK)
+    {
+        ndp_end(work, index, NDP_FREE);
+        return;
+    }
+    (void)ndp_join(work, index);
+}
+
+// One of the two addresses of the interface in a subnet. 0 where a table has no room for it, or 1.
+static unsigned ndp_subnet_address(uint8_t *work, const NdpMake *make, embed_bool anycast)
+{
+    const uint8_t there = ndp_subnet_row(work, make->prefix, anycast);
+    const uint8_t index = (there != NDP_NONE) ? there : ndp_spare(work);
+    if (index == NDP_NONE)
+    {
+        return 0u;
+    }
+    NdpRow *const row = NDP_ROW_AT(work, index);
+    if (there == NDP_NONE)
+    {
+        if (anycast)
+        {
+            ndp_make_anycast(work, index, make);
+        }
+        else
+        {
+            (void)ndp_make(work, index, make);
+        }
+        return (unsigned)(row->state != NDP_FREE);
+    }
+    const uint32_t ahead = (row->state == NDP_WAIT) ? IDEMIP_IID_IDGEN_DELAY_MS : 0u;
+    row->valid_s = ndp_left(make->valid_s, ahead);
+    row->preferred_s = ndp_left(make->preferred_s, ahead);
+    if (ndp_active(row))
+    {
+        row->at_ms = NDP_CTX(work)->now_ms;
+        (void)ndp_show(work, index);
+    }
+    return 1u;
+}
+
+static void ndp_subnet_ends(uint8_t *work, const uint8_t *prefix)
+{
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        const uint8_t index = ndp_subnet_row(work, prefix, (embed_bool)(i == 1u));
+        if (index != NDP_NONE)
+        {
+            ndp_end(work, index, NDP_FREE);
+            ndp_tell(work, IDEMIP_NDP_EV_REMOVED);
+        }
+    }
+}
+
+void idemip_ndp_subnet(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    NdpIo *const io = NDP_IO(work);
+    const NdpSubnetArgs *const args = &io->subnet_args;
+    if (!ndp_begin(work, args->now_ms, args->rand) || (args->prefix == NULL && args->route == NULL) ||
+        args->preferred_s > args->valid_s || args->route_len > IDEMIP_IP6_ADDR_LEN * 8u)
+    {
+        return;
+    }
+    if (args->valid_s != 0u && io->runs == 0u)
+    {
+        io->status = IDEMIP_BUSY;
+        return;
+    }
+    unsigned room = ndp_offer(work, args, IDEMIP_RA_PREFIX) & ndp_offer(work, args, IDEMIP_RA_ROUTE);
+    io->status = (room != 0u) ? IDEMIP_OK : IDEMIP_BUSY;
+    if (args->prefix == NULL)
+    {
+        return;
+    }
+    Nd6Io *const nd = ndp_cache(work);
+    nd->prefix_args = (Nd6PrefixArgs){.prefix = args->prefix,
+                                      .lifetime_s = args->valid_s,
+                                      .preferred_s = args->preferred_s,
+                                      .prefix_len = NDP_PREFIX_BITS,
+                                      .on_link = EMBED_TRUE};
+    Nd6.prefix_set(NDP_CTX(work)->cfg.nd6);
+    room &= (unsigned)(nd->status == IDEMIP_OK);
+    if (args->valid_s == 0u)
+    {
+        ndp_subnet_ends(work, args->prefix);
+        return;
+    }
+    const NdpMake make = {
+        .prefix = args->prefix, .valid_s = args->valid_s, .preferred_s = args->preferred_s, .kind = NDP_SUBNET};
+    room &= ndp_subnet_address(work, &make, EMBED_FALSE);
+    room &= ndp_subnet_address(work, &make, EMBED_TRUE);
+    io->status = (room != 0u) ? IDEMIP_OK : IDEMIP_BUSY;
+}
+
+#endif
 
 void idemip_ndp_find(uint8_t *work)
 {

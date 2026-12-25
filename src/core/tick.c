@@ -15,6 +15,7 @@
 
 #include "src/core/output.h"
 #include "src/core/tick.h"
+#include "src/netif/ip6_subnets.h"
 
 EMBED_BEGIN_DECLS
 
@@ -40,6 +41,9 @@ typedef struct
 #endif
 #if IDEMIP_RUNS_RESOLVER
     uint8_t *resolver;
+#endif
+#if IDEMIP_RUNS_IP6_SUBNETS
+    uint8_t *ip6_subnets;
 #endif
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_IP_OUTPUT
     uint8_t *tcp_out;
@@ -336,6 +340,24 @@ static embed_bool t_service_resolver(uint8_t *work)
 #endif
 
 #if IDEMIP_ENABLE_IPV6
+
+// The subnets of the delegated prefixes. A Reply that the client took in this tick is in them already.
+static embed_bool t_service_ip6_subnets(uint8_t *work)
+{
+#if IDEMIP_RUNS_IP6_SUBNETS
+    const TickCtx *const ctx = T_CTX(work);
+    if (ctx->ip6_subnets != NULL)
+    {
+        Ip6SubnetsIo *const io = IDEMIP_IP6_SUBNETS_IO(ctx->ip6_subnets);
+        io->tick_args = (Ip6SubnetsTickArgs){.now_ms = ctx->now_ms, .rand = ctx->rand};
+        Ip6Subnets.tick(ctx->ip6_subnets);
+        return (embed_bool)(io->status == IDEMIP_OK);
+    }
+#else
+    (void)work;
+#endif
+    return EMBED_FALSE;
+}
 
 // The DHCPv6 client of each interface.
 static embed_bool t_service_ip6_config(uint8_t *work)
@@ -857,6 +879,9 @@ void idemip_tick_bind(uint8_t *work)
 #if IDEMIP_RUNS_RESOLVER
     ctx->resolver = b->resolver;
 #endif
+#if IDEMIP_RUNS_IP6_SUBNETS
+    ctx->ip6_subnets = b->ip6_subnets;
+#endif
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_IP_OUTPUT
     ctx->tcp_out = b->tcp_out;
 #endif
@@ -1026,6 +1051,9 @@ void idemip_tick_service(uint8_t *work)
         case IDEMIP_TICK_UNIT_IP6_CONFIG:
             ran = t_service_ip6_config(work);
             break;
+        case IDEMIP_TICK_UNIT_IP6_SUBNETS:
+            ran = t_service_ip6_subnets(work);
+            break;
         case IDEMIP_TICK_UNIT_ND6:
             while (ctx->if_cursor < (uint8_t)IDEMIP_NETIF_COUNT && !ran)
             {
@@ -1176,7 +1204,7 @@ static uint32_t t_until_ip4_config(uint8_t *work, uint32_t now)
 #endif
 
 #if IDEMIP_ENABLE_IPV6
-// The time to the next work of the DHCPv6 client of each interface.
+// The time to the next work of the DHCPv6 client of each interface, and of the subnets that it feeds.
 static uint32_t t_until_ip6_config(uint8_t *work, uint32_t now)
 {
     uint32_t until = IDEMIP_TIMEOUT_FOREVER;
@@ -1191,6 +1219,15 @@ static uint32_t t_until_ip6_config(uint8_t *work, uint32_t now)
             until = t_less(until, IDEMIP_IP6_CONFIG_IO(unit)->until_ms);
         }
     }
+#if IDEMIP_RUNS_IP6_SUBNETS
+    uint8_t *const subnets = T_CTX(work)->ip6_subnets;
+    if (subnets != NULL)
+    {
+        IDEMIP_IP6_SUBNETS_IO(subnets)->tick_args.now_ms = now;
+        Ip6Subnets.wait(subnets);
+        until = t_less(until, IDEMIP_IP6_SUBNETS_IO(subnets)->until_ms);
+    }
+#endif
 #else
     (void)work;
     (void)now;

@@ -2370,6 +2370,35 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RATE_TOKEN_MS >= 1u && IDEMIP_DHCP6_RATE_TOKEN_
      IDEMIP_ENABLE_IP6_CONFIG)
 
 /**
+ * @brief The subnets of the prefixes that a server delegated (RFC 7084 sec 4.3, RFC 9096): 1 on, 0 off.
+ *
+ * src/netif/ip6_subnets.h gives each interface of a router its prefix of 64 bits out of each delegated prefix, with an
+ * address there and with the options of its Router Advertisements. With 0, or with IDEMIP_ENABLE_DHCP6_PD or
+ * IDEMIP_ENABLE_ND6_ROUTER at 0, or in a build with no ip6_config, the build has none, and the caller subnets them.
+ */
+#ifndef IDEMIP_ENABLE_IP6_SUBNETS
+#define IDEMIP_ENABLE_IP6_SUBNETS 1
+#endif
+/** @brief The build has ip6_subnets. */
+#define IDEMIP_RUNS_IP6_SUBNETS                                                                                        \
+    (IDEMIP_RUNS_IP6_CONFIG && IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_ND6_ROUTER && IDEMIP_ENABLE_IP6_SUBNETS)
+
+/**
+ * @brief The prefixes that ip6_subnets has, those whose time is over among them.
+ *
+ * An old prefix keeps its place until a new one needs it, so that a packet from one of its addresses still gets the
+ * error of RFC 7084 sec 4.3 L-14.
+ */
+#ifndef IDEMIP_IP6_SUBNETS_PREFIXES
+#define IDEMIP_IP6_SUBNETS_PREFIXES 4u
+#endif
+
+/** @brief The time to the next try after a table of the interface had no room for a subnet, in milliseconds. */
+#ifndef IDEMIP_IP6_SUBNETS_RETRY_MS
+#define IDEMIP_IP6_SUBNETS_RETRY_MS 10000u
+#endif
+
+/**
  * @brief The stub resolver that runs by itself (RFC 1035, RFC 5452, RFC 8106): 1 on, 0 off.
  *
  * src/dns/resolver.h runs the questions of dns.h with the servers of DHCP and of the routers. Dispatch gives it each
@@ -3475,7 +3504,7 @@ EMBED_STATIC_ASSERT((IDEMIP_FORWARD_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 #endif
 // Spans the operand block and the context together: 144 and 48 octets on a target with 8-octet pointers.
 #ifndef IDEMIP_RA_CTX_BYTES
-#define IDEMIP_RA_CTX_BYTES 208u
+#define IDEMIP_RA_CTX_BYTES 216u
 #endif
 // A waiting answer is an address of 16 octets, its deadline and its state.
 #ifndef IDEMIP_RA_ANSWER_SHIFT
@@ -3822,6 +3851,19 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 EMBED_STATIC_ASSERT((IDEMIP_IP6_CONFIG_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
                     "IDEMIP_IP6_CONFIG_CTX_BYTES must be a multiple of IDEMIP_ALIGN: the message starts at its end");
 
+// --- ip6_subnets: RFC 7084 sec 4.3 ------------------------------------------------------------------
+// Spans the operand block and the context together. A prefix has its octets, the excluded prefix, two deadlines and two
+// sets of interfaces. The assert in ip6_subnets.c refuses a size that does not hold them.
+#ifndef IDEMIP_IP6_SUBNETS_CTX_BYTES
+#define IDEMIP_IP6_SUBNETS_CTX_BYTES                                                                                   \
+    IDEMIP_ROUND_UP(136u + (16u * IDEMIP_NETIF_COUNT) + (64u * IDEMIP_IP6_SUBNETS_PREFIXES), IDEMIP_ALIGN)
+#endif
+#define IDEMIP_IP6_SUBNETS_BORROW (IDEMIP_RUNS_IP6_SUBNETS * IDEMIP_IP6_SUBNETS_CTX_BYTES)
+EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREFIXES <= 254u &&
+                        IDEMIP_IP6_SUBNETS_RETRY_MS >= 1u && IDEMIP_IP6_SUBNETS_RETRY_MS < 0x80000000u,
+                    "IDEMIP_IP6_SUBNETS_PREFIXES must be 1 to 254, and IDEMIP_IP6_SUBNETS_RETRY_MS must be less than "
+                    "half of the millisecond clock");
+
 // --- dns: RFC 1035, RFC 5452 ---------------------------------------------------------------------
 // A query entry holds the RFC 5452 random transaction id and source port, the server index, the
 // retry count, the state, its deadline, and the index of the name it asked for. A cached entry holds
@@ -3893,7 +3935,7 @@ EMBED_STATIC_ASSERT((IDEMIP_IP6_CONFIG_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 // 176 on a target with 8-octet pointers and the context is 32, so the assert in tick.c holds at 256.
 #ifndef IDEMIP_TICK_CTX_BYTES
 #define IDEMIP_TICK_CTX_BYTES                                                                                          \
-    (288u + (16u * IDEMIP_RUNS_RESOLVER) +                                                                             \
+    (288u + (16u * IDEMIP_RUNS_RESOLVER) + (16u * IDEMIP_RUNS_IP6_SUBNETS) +                                           \
      ((32u + (16u * IDEMIP_ENABLE_TCP)) * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
 #define IDEMIP_TICK_BORROW (IDEMIP_TICK_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_TICK_IF_ENTRY_SHIFT))
@@ -3977,7 +4019,8 @@ EMBED_STATIC_ASSERT(!IDEMIP_ENABLE_IPV6 || (IDEMIP_OUTPUT_BYTES >= 1280u && IDEM
 #endif
 #ifndef IDEMIP_OUTPUT_CTX_BYTES
 #define IDEMIP_OUTPUT_CTX_BYTES                                                                                        \
-    (160u + (272u * IDEMIP_ENABLE_IPV4) + ((256u + (8u * IDEMIP_NETIF_COUNT)) * IDEMIP_ENABLE_IPV6))
+    (160u + (272u * IDEMIP_ENABLE_IPV4) + ((256u + (8u * IDEMIP_NETIF_COUNT)) * IDEMIP_ENABLE_IPV6) +                  \
+     (16u * IDEMIP_RUNS_IP6_SUBNETS))
 #endif
 // The fragmenter of a row. A row serves one version and then the other, so it has room for the larger one.
 #define IDEMIP_OUTPUT_FRAG_BYTES                                                                                       \
@@ -4166,7 +4209,7 @@ EMBED_STATIC_ASSERT((IDEMIP_PMTU4_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
      IDEMIP_IP4_ADDR_BORROW + IDEMIP_IP6_ADDR_BORROW + IDEMIP_IP6_SELECT_BORROW + IDEMIP_PMTU4_BORROW +                \
      IDEMIP_VLAN_BORROW + IDEMIP_ETHIP6_BORROW + IDEMIP_DNS_BORROW + IDEMIP_RESOLVER_BORROW + IDEMIP_TIMEOUTS_BORROW + \
      IDEMIP_TICK_BORROW + IDEMIP_DISPATCH_BORROW + IDEMIP_OUTPUT_BORROW + IDEMIP_STATS_BORROW + IDEMIP_IID_BORROW +    \
-     IDEMIP_FLOW6_BORROW + IDEMIP_IP6_IDENT_BORROW + IDEMIP_FORWARD_BORROW)
+     IDEMIP_FLOW6_BORROW + IDEMIP_IP6_IDENT_BORROW + IDEMIP_FORWARD_BORROW + IDEMIP_IP6_SUBNETS_BORROW)
 
 /**
  * @brief Every octet of .bss a full build takes, so the footprint is one number a reader can see.

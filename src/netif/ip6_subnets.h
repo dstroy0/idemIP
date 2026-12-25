@@ -1,0 +1,173 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+
+/**
+ * @file ip6_subnets.h
+ * @brief The subnets of the prefixes that a server delegated to this router (RFC 9915 sec 6.3, RFC 7084 sec 4.3).
+ *
+ * Each interface with hosts gets one prefix of 64 bits out of each delegated prefix. Its order is the order of the
+ * calls of if_bind, so an interface has the same subnet for as long as the server gives the same prefix. The unit puts
+ * the subnet in the Router Advertisements of that interface, and it gives the interface an address there. A prefix that
+ * the server no longer gives goes out of the messages as RFC 9096 sec 3.5 has it.
+ *
+ * ip6_config.h gives this unit the prefixes of each Reply, and the tick runs it. The path of a packet reads it: an
+ * address of a delegated prefix that is on no link has no route.
+ */
+
+#ifndef IDEMIP_IP6_SUBNETS_H
+#define IDEMIP_IP6_SUBNETS_H
+
+#include "src/idemip_config.h"
+
+#if IDEMIP_RUNS_IP6_SUBNETS
+
+#include "src/dhcp/dhcp6.h"
+#include "src/ip/ipv6_defines.h"
+#include "src/ms.h"
+
+EMBED_BEGIN_DECLS
+
+/** @brief The prefixes of a person, which no interface got from a server. */
+#define IDEMIP_IP6_SUBNETS_FIXED 0xFFu
+
+#define IDEMIP_IP6_SUBNETS_EV_CHANGED 0x01u ///< a prefix came, or one went
+#define IDEMIP_IP6_SUBNETS_EV_SMALL 0x02u   ///< a prefix has no subnet for an interface (RFC 7084 sec 4.2 WPD-3)
+#define IDEMIP_IP6_SUBNETS_EV_FULL 0x04u    ///< a table has no room for a prefix, for an address or for an option
+
+/**
+ * @brief What if_bind takes: one interface of the router.
+ *
+ * @var Ip6SubnetsIfArgs::ndp      its IDEMIP_NDP_BORROW. An interface with hosts has a borrow of ra.h in it
+ * @var Ip6SubnetsIfArgs::uplink   the interface goes to the provider. It gets no subnet. With one or more of these, the
+ *                                 other interfaces advertise a default router only while an uplink has one
+ * @var Ip6SubnetsIfArgs::off_link the messages of the interface have the L flag clear. RFC 7084 sec 4.3 L-7 has both
+ *                                 flags for a person to set
+ * @var Ip6SubnetsIfArgs::manual   they have the A flag clear
+ */
+typedef struct
+{
+    uint8_t *ndp;
+    embed_bool uplink;
+    embed_bool off_link;
+    embed_bool manual;
+} Ip6SubnetsIfArgs;
+
+/**
+ * @brief What learn takes: each prefix that one interface has from its server now.
+ *
+ * @var Ip6SubnetsLearnArgs::prefixes the prefixes, @c count of them. One with a Valid Lifetime of 0 has ended
+ * @var Ip6SubnetsLearnArgs::now_ms   the millisecond clock
+ * @var Ip6SubnetsLearnArgs::count    how many
+ * @var Ip6SubnetsLearnArgs::netif    the interface that they came by, or IDEMIP_IP6_SUBNETS_FIXED
+ * @var Ip6SubnetsLearnArgs::renewed  the lifetimes start now. Clear, a prefix that is there keeps its own
+ */
+typedef struct
+{
+    const Dhcp6Prefix *prefixes;
+    uint32_t now_ms;
+    uint8_t count;
+    uint8_t netif;
+    embed_bool renewed;
+} Ip6SubnetsLearnArgs;
+
+/** @brief What find takes. */
+typedef struct
+{
+    const uint8_t *addr; ///< an address, IDEMIP_IP6_ADDR_LEN octets
+} Ip6SubnetsFindArgs;
+
+/** @brief What a tick and a wait take. */
+typedef struct
+{
+    uint32_t now_ms; ///< the millisecond clock
+    uint32_t rand;   ///< a random word
+} Ip6SubnetsTickArgs;
+
+/**
+ * @brief The operands and results of a call, in the caller's borrow.
+ *
+ * @var Ip6SubnetsIo::until_ms what wait reports
+ * @var Ip6SubnetsIo::status   what the call reports: OK, BUSY, or ERR
+ * @var Ip6SubnetsIo::events   the IDEMIP_IP6_SUBNETS_EV_ bits
+ * @var Ip6SubnetsIo::netif    the interface that the prefix of a find came by, or IDEMIP_IP6_SUBNETS_FIXED
+ * @var Ip6SubnetsIo::hint_len the length of a prefix that has room for each interface, or 0 with no interface. RFC 7084
+ *                             sec 4.2 WPD-2: "one /64 for each of its interfaces, rounded up to the nearest nibble"
+ * @var Ip6SubnetsIo::live     the prefix of a find is a delegated one now. Clear, its time is over
+ */
+typedef struct
+{
+    Ip6SubnetsIfArgs if_args;
+    Ip6SubnetsLearnArgs learn_args;
+    Ip6SubnetsFindArgs find_args;
+    Ip6SubnetsTickArgs tick_args;
+
+    uint32_t until_ms;
+    IdemIpStatus status;
+    uint8_t events;
+    uint8_t netif;
+    uint8_t hint_len;
+    embed_bool live;
+} Ip6SubnetsIo;
+
+// ---------------------------------------------------------------------------
+// The borrow map
+// ---------------------------------------------------------------------------
+
+#define IDEMIP_IP6_SUBNETS_OFF_IO 0u ///< the operand and result block
+#define IDEMIP_IP6_SUBNETS_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_IP6_SUBNETS_OFF_IO + sizeof(Ip6SubnetsIo), IDEMIP_ALIGN)
+
+/** @brief The operand block, at its offset in the caller's borrow. */
+#define IDEMIP_IP6_SUBNETS_IO(w) ((Ip6SubnetsIo *)(void *)((w) + IDEMIP_IP6_SUBNETS_OFF_IO))
+
+/**
+ * @brief The delegated prefixes of the node.
+ *
+ *   Ip6Subnets.clear(work);
+ *   IDEMIP_IP6_SUBNETS_IO(work)->if_args = ...;
+ *   Ip6Subnets.if_bind(work);   once for each interface
+ *
+ * Give the borrow to the bind of ip6_config.h, to the one of output.h and to @ref TickBindArgs::ip6_subnets, and
+ * nothing more is left to do.
+ *
+ * @c work is IDEMIP_IP6_SUBNETS_BORROW bytes that the CALLER took, one for the node.
+ *
+ * @var Ip6SubnetsNs::clear   zero the context, and mark the borrow usable
+ * @var Ip6SubnetsNs::if_bind take one interface. A second call for the same one changes its flags. ERR where Ndp.bind
+ *                            did not run on its borrow
+ * @var Ip6SubnetsNs::learn   take the prefixes of one source, in place of those that it gave before
+ * @var Ip6SubnetsNs::find    look for the delegated prefix of an address. OK where there is one, and ERR where there is
+ *                            none. An address of an excluded prefix (RFC 6603) is in none
+ * @var Ip6SubnetsNs::tick    do one step of what is due. OK where one ran, and BUSY where none was due
+ * @var Ip6SubnetsNs::wait    the milliseconds from @ref Ip6SubnetsTickArgs::now_ms to the next step, into @ref
+ *                            Ip6SubnetsIo::until_ms: 0 for one that is due, and IDEMIP_TIMEOUT_FOREVER for none
+ */
+typedef struct
+{
+    void (*const clear)(uint8_t *work);
+    void (*const if_bind)(uint8_t *work);
+    void (*const learn)(uint8_t *work);
+    void (*const find)(uint8_t *work);
+    void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
+} Ip6SubnetsNs;
+
+void idemip_ip6_subnets_clear(uint8_t *work);
+void idemip_ip6_subnets_if_bind(uint8_t *work);
+void idemip_ip6_subnets_learn(uint8_t *work);
+void idemip_ip6_subnets_find(uint8_t *work);
+void idemip_ip6_subnets_tick(uint8_t *work);
+void idemip_ip6_subnets_wait(uint8_t *work);
+
+/** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
+EMBED_TABLE_STORAGE Ip6SubnetsNs Ip6Subnets EMBED_UNUSED = {.clear = idemip_ip6_subnets_clear,
+                                                            .if_bind = idemip_ip6_subnets_if_bind,
+                                                            .learn = idemip_ip6_subnets_learn,
+                                                            .find = idemip_ip6_subnets_find,
+                                                            .tick = idemip_ip6_subnets_tick,
+                                                            .wait = idemip_ip6_subnets_wait};
+
+EMBED_END_DECLS
+
+#endif // IDEMIP_RUNS_IP6_SUBNETS
+
+#endif // IDEMIP_IP6_SUBNETS_H

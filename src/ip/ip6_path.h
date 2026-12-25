@@ -31,6 +31,7 @@ EMBED_BEGIN_DECLS
  *                             @c forwarding the packet has its source, so none is needed
  * @var Ip6PathArgs::loopif    the loopback interface, or null, and a packet to this host then has no path
  * @var Ip6PathArgs::nd6       the Neighbor Discovery state of each interface, IDEMIP_NETIF_COUNT of them, null for none
+ * @var Ip6PathArgs::subnets   the delegated prefixes of the node (ip6_subnets.h), or null
  * @var Ip6PathArgs::dst       the destination
  * @var Ip6PathArgs::src       the source, or null to have one chosen. The unspecified address goes to a group alone
  * @var Ip6PathArgs::now_ms    the millisecond clock the caller read before the call
@@ -48,6 +49,9 @@ typedef struct
     uint8_t *select;
     uint8_t *loopif;
     uint8_t *const *nd6;
+#if IDEMIP_RUNS_IP6_SUBNETS
+    uint8_t *subnets;
+#endif
     const uint8_t *dst;
     const uint8_t *src;
     uint32_t now_ms;

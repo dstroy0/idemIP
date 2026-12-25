@@ -3671,6 +3671,27 @@ void test_a_prefix_with_a_valid_lifetime_of_zero_is_withdrawn(void)
     feed(work_b);
     expect_state(work_b, IDEMIP_OK, IDEMIP_DHCP6_BOUND, 1u);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx[1], IDEMIP_DHCP6_IO(work_b)->prefixes[0].prefix, 16u);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, IDEMIP_DHCP6_IO(work_b)->ended_count, "RFC 9096 sec 3.5 has it for the hosts");
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx[0], IDEMIP_DHCP6_IO(work_b)->prefixes[1].prefix, 16u);
+    TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_DHCP6_IO(work_b)->prefixes[1].valid_s);
+}
+
+// With no other place, a prefix takes the one of a prefix that the same Reply ends. The address of the Reply ends too.
+void test_a_new_prefix_goes_before_the_news_of_an_old_one(void)
+{
+    pd_to_renewing(work_a, 1000u);
+    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    msg_ia_na(g_cfg_pd.iaid, 500u, 600u, g_lease, 0u, 0u, 0, 0u);
+    pd_begin(PD_IAID, 0u, 0u);
+    (void)pd_prefix(g_pfx[0], 48u, 0u, 0u);
+    (void)pd_prefix(g_pfx[2], 48u, 0u, 0u);
+    (void)pd_prefix(g_pfx[1], 48u, 700u, 800u);
+    feed(work_a);
+    const Dhcp6Io *const io = IDEMIP_DHCP6_IO(work_a);
+    TEST_ASSERT_EQUAL_UINT8(1u, io->prefix_count);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx[1], io->prefixes[0].prefix, 16u);
+    TEST_ASSERT_EQUAL_UINT8(1u, io->ended_count);
+    TEST_ASSERT_EQUAL_UINT32(0u, io->valid_s);
 }
 
 // Each lease ends with its own valid lifetime. The prefix goes and the address stays, and the client asks on.
