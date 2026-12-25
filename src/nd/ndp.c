@@ -1996,6 +1996,8 @@ void idemip_ndp_assign(uint8_t *work)
 
 // One item of the messages of this interface. Its lifetime runs down, as the one of a delegated prefix does (RFC 9096
 // sec 3.3). 0 where the list has no room, or 1.
+//
+// RFC 7084 sec 4.3: "The A and L flags' ([RFC4861]) settings SHOULD be user configurable."
 static unsigned ndp_offer(uint8_t *work, const NdpSubnetArgs *args, uint8_t kind)
 {
     uint8_t *const ra = NDP_CTX(work)->cfg.ra;

@@ -145,6 +145,32 @@ void test_a_prefix_that_is_too_small_is_news(void)
     TEST_ASSERT_NULL(address(LAN, g_first, EMBED_FALSE));
 }
 
+// Each of the two flags by itself. A host makes an address from a prefix with the A flag alone.
+//
+// RFC 7084 sec 4.3: "The A and L flags' ([RFC4861]) settings SHOULD be user configurable."
+void test_a_person_can_clear_each_flag_of_the_prefix(void)
+{
+    for (unsigned set = 0u; set < 4u; set++)
+    {
+        setUp();
+        const embed_bool off_link = (embed_bool)((set & 1u) != 0u);
+        const embed_bool manual = (embed_bool)((set & 2u) != 0u);
+        nodes_up();
+        subnets()->if_args = (Ip6SubnetsIfArgs){.ndp = g_port[LAN].ndp, .off_link = off_link, .manual = manual};
+        Ip6Subnets.if_bind(g_node[0].subnets);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnets()->status);
+        run_for(4000u);
+        provider_advertises(65000u);
+        run_for(30000u);
+        const uint8_t *const option = offer(IDEMIP_ICMP6_ND_OPT_PREFIX, g_first);
+        TEST_ASSERT_NOT_NULL(option);
+        TEST_ASSERT_EQUAL_HEX8((off_link ? 0u : IDEMIP_ICMP6_ND_PREFIX_FLAG_L) |
+                                   (manual ? 0u : IDEMIP_ICMP6_ND_PREFIX_FLAG_A),
+                               option[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_FLAGS]);
+        TEST_ASSERT_EQUAL_INT(manual, address(HOST, g_first, EMBED_FALSE) == NULL);
+    }
+}
+
 // A prefix of 64 bits has one subnet, which is itself.
 void test_a_prefix_of_64_bits_is_the_subnet(void)
 {

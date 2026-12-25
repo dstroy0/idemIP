@@ -140,8 +140,10 @@ option(IDEMIP_ENABLE_UDP_OUTPUT "The sender of user datagrams with the options a
 option(IDEMIP_ENABLE_RESOLVER "The stub resolver of RFC 1035, run by dispatch and the tick" ON)
 option(IDEMIP_ENABLE_FORWARD "RFC 1812 sec 5.2.1 and RFC 8200 sec 3 for a router, run by dispatch" ON)
 option(IDEMIP_ENABLE_PD_PREFERRED "RFC 9762 P flag of a prefix, for DHCPv6 prefix delegation" ON)
-option(IDEMIP_ENABLE_TCP_ACCECN "RFC 9768 Accurate ECN feedback in TCP" ON)
 option(IDEMIP_ENABLE_TCP_DSACK "RFC 2883 report of the data that came two times" ON)
+add_child_option(IDEMIP_ENABLE_TCP_ACCECN "RFC 9768 Accurate ECN feedback in TCP" ON
+    "IDEMIP_ENABLE_TCP_ACCECN needs IDEMIP_ENABLE_TCP_DSACK: RFC 9768 sec 3.1.1 asks for the report"
+    IDEMIP_ENABLE_TCP_DSACK)
 option(IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE "RFC 6191 new connection from TIME-WAIT, by its timestamp and sequence number" ON)
 # The cryptography that no unit of the stack uses. Each one is off, and a program that uses it turns it on.
 option(IDEMIP_CRYPTO_ALL "Turn each cryptography module on, unless the build gives its own value" OFF)

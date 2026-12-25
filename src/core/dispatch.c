@@ -1491,6 +1491,22 @@ static embed_bool d_tcp_send(uint8_t *work, const TcpOutReplyArgs *args)
     return EMBED_FALSE;
 }
 
+#if IDEMIP_ENABLE_TCP_ACCECN
+
+// Whether the segment of the last d_tcp_send found no place in the send path.
+static embed_bool d_tcp_no_place(uint8_t *work)
+{
+#if IDEMIP_ENABLE_IP_OUTPUT
+    uint8_t *const unit = D_CTX(work)->tcp_out;
+    return (embed_bool)(unit != NULL && IDEMIP_TCP_OUT_IO(unit)->status == IDEMIP_BUSY);
+#else
+    (void)work;
+    return EMBED_FALSE;
+#endif
+}
+
+#endif // IDEMIP_ENABLE_TCP_ACCECN
+
 // The send unit goes on with the connection after a segment that tcp_in took. It sends the SYN,ACK of a TCB, which it
 // also sends again until the ACK is there. With no send unit, the caller has all of it.
 static void d_tcp_arrive(uint8_t *work, uint16_t pcb)
@@ -1607,7 +1623,8 @@ static void d_tcp_reply(uint8_t *work, uint16_t pcb)
                                       .pcb = pcb,
                                       .flags = ti->reply.flags,
                                       .netif = io->netif};
-        if (!d_tcp_send(work, &args) || IDEMIP_TCP_OUT_IO(ctx->tcp_out)->status != IDEMIP_BUSY)
+        (void)d_tcp_send(work, &args);
+        if (!d_tcp_no_place(work))
         {
             // The ACK has each segment before this one, so the batch owes none for them.
             D_PCB_AT(work, pcb)->ack_owed = 0u;
