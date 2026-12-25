@@ -144,6 +144,7 @@ typedef struct
  * @var IrdpRouterIo::build_args    the buffer
  * @var IrdpRouterIo::len           the octets that a build wrote
  * @var IrdpRouterIo::next_ms       when the next message is due, while the interface advertises
+ * @var IrdpRouterIo::until_ms      what wait reports
  * @var IrdpRouterIo::dst           the destination of the built message, host order. Its Time to Live is 1 (sec 3)
  * @var IrdpRouterIo::status        what the call reports: OK, BUSY, or ERR
  * @var IrdpRouterIo::state         where the interface is
@@ -162,6 +163,7 @@ typedef struct
 
     size_t len;
     uint32_t next_ms;
+    uint32_t until_ms;
     uint32_t dst;
     IdemIpStatus status;
     IdemIpIrdpState state;
@@ -201,6 +203,8 @@ typedef struct
  * @var IrdpRouterNs::solicit  answer a Router Solicitation. ERR for one that sec 4.2 discards, and where the interface
  *                             does not advertise
  * @var IrdpRouterNs::tick     OK when a message is due, and BUSY when none is
+ * @var IrdpRouterNs::wait     the milliseconds from @ref IrdpRouterTimeArgs::now_ms to the next work of tick, into
+ *                             @ref IrdpRouterIo::until_ms: 0 where it has some, and IDEMIP_TIMEOUT_FOREVER for none
  * @var IrdpRouterNs::build    write the message that is due, with its checksum. ERR when none is, or for a buffer with
  *                             no room for one address
  */
@@ -212,6 +216,7 @@ typedef struct
     void (*const withdraw)(uint8_t *work);
     void (*const solicit)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
     void (*const build)(uint8_t *work);
 } IrdpRouterNs;
 
@@ -221,6 +226,7 @@ void idemip_irdp_router_stop(uint8_t *work);
 void idemip_irdp_router_withdraw(uint8_t *work);
 void idemip_irdp_router_solicit(uint8_t *work);
 void idemip_irdp_router_tick(uint8_t *work);
+void idemip_irdp_router_wait(uint8_t *work);
 void idemip_irdp_router_build(uint8_t *work);
 
 /** @brief The one symbol this module exports. It is constant, so it costs no RAM. */
@@ -230,6 +236,7 @@ EMBED_TABLE_STORAGE IrdpRouterNs IrdpRouter EMBED_UNUSED = {.bind = idemip_irdp_
                                                             .withdraw = idemip_irdp_router_withdraw,
                                                             .solicit = idemip_irdp_router_solicit,
                                                             .tick = idemip_irdp_router_tick,
+                                                            .wait = idemip_irdp_router_wait,
                                                             .build = idemip_irdp_router_build};
 
 EMBED_END_DECLS

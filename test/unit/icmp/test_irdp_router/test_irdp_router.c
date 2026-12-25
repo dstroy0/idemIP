@@ -120,8 +120,8 @@ static IdemIpStatus solicit_as(uint8_t type, uint8_t code, size_t len, uint32_t 
 
 void test_an_entry_needs_a_borrow_with_a_bind(void)
 {
-    void (*const entries[])(uint8_t *) = {IrdpRouter.start,   IrdpRouter.stop, IrdpRouter.withdraw,
-                                          IrdpRouter.solicit, IrdpRouter.tick, IrdpRouter.build};
+    void (*const entries[])(uint8_t *) = {IrdpRouter.start, IrdpRouter.stop,  IrdpRouter.withdraw, IrdpRouter.solicit,
+                                          IrdpRouter.tick,  IrdpRouter.build, IrdpRouter.wait};
     IrdpRouter.bind(NULL);
     for (size_t i = 0u; i < sizeof entries / sizeof entries[0]; i++)
     {
@@ -394,6 +394,63 @@ void test_a_stop_sends_one_message_with_no_lifetime(void)
     TEST_ASSERT_EQUAL_UINT32(36000u, IO->next_ms);
 }
 
+static uint32_t until(uint32_t now_ms)
+{
+    IO->time_args = (IrdpRouterTimeArgs){.now_ms = now_ms};
+    IrdpRouter.wait(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO->status);
+    return IO->until_ms;
+}
+
+// The wait is the time to the next work of tick, so a caller that sleeps for it is late for no message.
+void test_the_wait_ends_when_a_tick_has_work(void)
+{
+    static const IrdpRouterAddress gone[] = {{.addr = ADDR_B, .mask = MASK24}};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind());
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, until(0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.start, 0u, LONGEST));
+    TEST_ASSERT_EQUAL_UINT32(16000u, until(0u));
+    TEST_ASSERT_EQUAL_UINT32(1u, until(15999u));
+    TEST_ASSERT_EQUAL_UINT32(0u, until(16001u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, 16000u, LONGEST));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, until(16000u), "a message waits for its build");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(sizeof g_out));
+    TEST_ASSERT_EQUAL_UINT32(16000u, until(16000u));
+    IO->withdraw_args = (IrdpRouterWithdrawArgs){.addresses = gone, .count = 1u};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.withdraw, 16000u, LONGEST));
+    TEST_ASSERT_EQUAL_UINT32(0u, until(16000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, 16000u, LONGEST));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(sizeof g_out));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.stop, 16000u, LONGEST));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, until(16000u), "the final message is due");
+}
+
+// sec 4.3 has an interface "become an advertising interface" again with its first address. The router "must commence
+// transmission of periodic advertisements on the new advertising interface, limiting the first few advertisements to
+// intervals no greater than MAX_INITIAL_ADVERT_INTERVAL." The time with no address can be past half of the clock.
+void test_the_first_address_that_comes_back_starts_the_timer(void)
+{
+    const uint32_t back = 0xC0000000u;
+    advertise(16000u);
+    g_addrs[0].hidden = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_UINT32(0u, until(17000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(IrdpRouter.tick, 17000u, LONGEST));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_TIMEOUT_FOREVER, until(17000u), "there is nothing to say");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(IrdpRouter.tick, back, LONGEST));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IRDP_ADVERTISING, IO->state);
+    g_addrs[0].hidden = EMBED_FALSE;
+    TEST_ASSERT_EQUAL_UINT32(0u, until(back));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(IrdpRouter.tick, back, LONGEST));
+    for (uint32_t i = 0u; i < IDEMIP_IRDP_INITIAL_COUNT; i++)
+    {
+        const uint32_t now = back + (i * 16000u);
+        TEST_ASSERT_EQUAL_UINT32(16000u, until(now));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, now + 16000u, LONGEST));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(sizeof g_out));
+    }
+    TEST_ASSERT_EQUAL_UINT32(600000u, until(back + 48000u));
+}
+
 // A stop in the middle of a message, and a stop with no address that a host knows.
 void test_a_stop_ends_a_message_that_waits(void)
 {
@@ -474,27 +531,6 @@ void test_a_message_with_no_address_left_does_not_go_out(void)
     g_addrs[0].hidden = EMBED_TRUE;
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(IrdpRouter.tick, 16000u, LONGEST));
     TEST_ASSERT_EQUAL_INT(IDEMIP_IRDP_IDLE, IO->state);
-}
-
-// sec 4.3 has the short intervals of the start for each time that an interface becomes an advertising one. With every
-// address hidden it is not one, for any time, and the clock can go past half of its range.
-void test_an_address_that_comes_back_goes_out_as_at_the_start(void)
-{
-    advertise(16000u);
-    g_addrs[0].hidden = EMBED_TRUE;
-    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(IrdpRouter.tick, 0x70000000u, LONGEST));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(IrdpRouter.tick, 0xC0000000u, LONGEST));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IRDP_ADVERTISING, IO->state);
-    g_addrs[0].hidden = EMBED_FALSE;
-    uint32_t now = 0xC0000000u;
-    for (uint32_t sent = 0u; sent < 3u; sent++)
-    {
-        TEST_ASSERT_EQUAL_UINT32(now + 16000u, IO->next_ms);
-        now += 16000u;
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpRouter.tick, now, LONGEST));
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build(sizeof g_out));
-    }
-    TEST_ASSERT_EQUAL_UINT32(now + 600000u, IO->next_ms);
 }
 
 // A withdrawal that waits goes out in front of the final message, also where no other address is left.

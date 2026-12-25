@@ -1150,6 +1150,438 @@ void test_a_solicitation_waits_for_room(void)
 #endif
 }
 
+// --- the interface of a router ---------------------------------------------------
+
+#if IDEMIP_ENABLE_IRDP_ROUTER
+
+#define GROUP_OF_ROUTERS 0xE0000002u
+#define GROUP_OF_HOSTS 0xE0000001u
+#define ASKER (NET + 3u)
+#define FIRST_MS IDEMIP_IRDP_INITIAL_INTERVAL_MS
+
+static void router_up(const IrdpRouterCfg *cfg)
+{
+    host_up(EMBED_FALSE, EMBED_FALSE);
+    conf()->bind_args.irdp_router = u.router;
+    conf()->bind_args.irdp_cfg = cfg;
+    conf()->bind_args.igmp = u.igmp;
+    Ip4Config.bind(u.conf);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, conf()->status);
+}
+
+static IdemIpStatus told(void (*entry)(uint8_t *))
+{
+    conf()->tick_args = (Ip4ConfigTickArgs){.now_ms = g_now, .rand = draw()};
+    entry(u.conf);
+    return conf()->status;
+}
+
+// The ICMP message of the @p nth Router Advertisement, or null.
+static const uint8_t *advert(unsigned nth)
+{
+    for (unsigned i = 0u; i < g_logged; i++)
+    {
+        const uint8_t *const ip = g_log[i].bytes + IDEMIP_ETH_HDR_LEN;
+        if (idemip_eth_type(g_log[i].bytes) != IDEMIP_ETHERTYPE_IPV4 || idemip_ip4_proto(ip) != IDEMIP_IP4_PROTO_ICMP ||
+            ip[IDEMIP_IPV4_HDR_LEN] != IDEMIP_IRDP_ADVERTISEMENT)
+        {
+            continue;
+        }
+        if (nth == 0u)
+        {
+            return ip + IDEMIP_IPV4_HDR_LEN;
+        }
+        nth--;
+    }
+    return NULL;
+}
+
+static unsigned adverts(void)
+{
+    unsigned found = 0u;
+    while (advert(found) != NULL)
+    {
+        found++;
+    }
+    return found;
+}
+
+static const uint8_t *newest(void)
+{
+    TEST_ASSERT_GREATER_THAN_UINT(0u, adverts());
+    return advert(adverts() - 1u);
+}
+
+static uint32_t source(const uint8_t *msg)
+{
+    return idemip_ip4_src(msg - IDEMIP_IPV4_HDR_LEN);
+}
+
+static uint32_t destination(const uint8_t *msg)
+{
+    return idemip_ip4_dst(msg - IDEMIP_IPV4_HDR_LEN);
+}
+
+static uint32_t entry_at(const uint8_t *msg, unsigned at)
+{
+    return idemip_rd32(msg + IDEMIP_IRDP_HDR_LEN + ((size_t)at * IDEMIP_IRDP_ENTRY_BYTES));
+}
+
+static uint32_t level_at(const uint8_t *msg, unsigned at)
+{
+    return idemip_rd32(msg + IDEMIP_IRDP_HDR_LEN + 4u + ((size_t)at * IDEMIP_IRDP_ENTRY_BYTES));
+}
+
+static uint16_t lifetime(const uint8_t *msg)
+{
+    return idemip_rd16(msg + IDEMIP_IRDP_OFF_LIFETIME);
+}
+
+static embed_bool hears_group(void)
+{
+    IDEMIP_IGMP_IO(u.igmp)->group_args = (IgmpGroupArgs){.group = GROUP_OF_ROUTERS, .source = ASKER, .netif = 0u};
+    Igmp.find(u.igmp);
+    return (embed_bool)(IDEMIP_IGMP_IO(u.igmp)->status == IDEMIP_OK);
+}
+
+static void ask(uint32_t src, uint32_t dst)
+{
+    uint8_t frame[IDEMIP_ETH_FRAME_MIN] = {0u};
+    uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    uint8_t *const msg = ip + IDEMIP_IPV4_HDR_LEN;
+    idemip_eth_build(frame, g_everyone, g_mac[PEER], (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    const IdemIpIp4Fields fields = {.total_len = IDEMIP_IPV4_HDR_LEN + IDEMIP_IRDP_HDR_LEN,
+                                    .ttl = 1u,
+                                    .proto = IDEMIP_IP4_PROTO_ICMP,
+                                    .src = src,
+                                    .dst = dst};
+    idemip_ip4_build(ip, &fields);
+    msg[0] = IDEMIP_IRDP_SOLICITATION;
+    idemip_wr16(msg + 2u, idemip_cksum(msg, IDEMIP_IRDP_HDR_LEN));
+    take_frame(frame, sizeof frame);
+}
+
+// A router with its address in use and its three first messages out.
+static void advertiser_up(const IrdpRouterCfg *cfg)
+{
+    router_up(cfg);
+    (void)assign(STATIC, 0u, EMBED_TRUE);
+    link_goes(EMBED_TRUE);
+    run_for(20000u);
+    TEST_ASSERT_TRUE(has(STATIC));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, told(Ip4Config.advertise));
+    run_for(IDEMIP_IRDP_INITIAL_COUNT * FIRST_MS);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_IRDP_INITIAL_COUNT, adverts());
+    (void)events();
+}
+
+#endif
+
+// RFC 1256 sec 4.3: "From each advertising interface, the router transmits periodic, multicast Router Advertisements".
+// RFC 1256 sec 4.3 also has: "The router joins the all-routers IP multicast group (224.0.0.2) on all interfaces on
+// which the router supports IP multicast."
+void test_a_router_advertises_its_addresses(void)
+{
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    static const IrdpRouterAddress wish[] = {{.addr = THIRD, .hidden = EMBED_TRUE}, {.addr = STATIC, .preference = -5}};
+    static const IrdpRouterCfg cfg = {.addresses = wish, .count = 2u};
+    router_up(&cfg);
+    (void)assign(STATIC, 0u, EMBED_TRUE);
+#if IDEMIP_IP4_ADDRESSES == 3u
+    (void)assign(SECOND, 0u, EMBED_FALSE);
+    (void)assign(THIRD, 0u, EMBED_FALSE);
+#endif
+    TEST_ASSERT_FALSE_MESSAGE(hears_group(), "the interface is down");
+    link_goes(EMBED_TRUE);
+    run_for(20000u);
+    TEST_ASSERT_TRUE(has(STATIC));
+    TEST_ASSERT_TRUE(hears_group());
+    run_for(2000000u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, adverts(), "no caller started them");
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, told(Ip4Config.advertise));
+    run_for(FIRST_MS - 1u);
+    TEST_ASSERT_EQUAL_UINT(0u, adverts());
+    run_for(1u);
+    TEST_ASSERT_EQUAL_UINT(1u, adverts());
+    const uint8_t *const msg = advert(0u);
+    TEST_ASSERT_EQUAL_HEX32(STATIC, source(msg));
+    TEST_ASSERT_EQUAL_HEX32(GROUP_OF_HOSTS, destination(msg));
+    TEST_ASSERT_EQUAL_UINT8(1u, idemip_ip4_ttl(msg - IDEMIP_IPV4_HDR_LEN));
+    TEST_ASSERT_EQUAL_UINT16(1800u, lifetime(msg));
+    TEST_ASSERT_EQUAL_HEX32(STATIC, entry_at(msg, 0u));
+    TEST_ASSERT_EQUAL_HEX32((uint32_t)-5, level_at(msg, 0u));
+#if IDEMIP_IP4_ADDRESSES == 3u
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(2u, msg[IDEMIP_IRDP_OFF_COUNT], "a hidden address is not in the message");
+    TEST_ASSERT_EQUAL_HEX32(SECOND, entry_at(msg, 1u));
+    TEST_ASSERT_EQUAL_HEX32(0u, level_at(msg, 1u));
+#endif
+    TEST_ASSERT_TRUE(
+        idemip_cksum_valid(msg, IDEMIP_IRDP_HDR_LEN + ((size_t)msg[IDEMIP_IRDP_OFF_COUNT] * IDEMIP_IRDP_ENTRY_BYTES)));
+
+    // Three messages have the short interval, and then each one is from 450 to 600 seconds after the last one.
+    run_for(2u * FIRST_MS);
+    TEST_ASSERT_EQUAL_UINT(3u, adverts());
+    run_for(449999u);
+    TEST_ASSERT_EQUAL_UINT(3u, adverts());
+    run_for(150001u);
+    TEST_ASSERT_EQUAL_UINT(4u, adverts());
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, told(Ip4Config.advertise), "they run already");
+#endif
+}
+
+// RFC 1256 sec 4.2 has the tests of a solicitation, and sec 4.3 has one answer after "a small random interval not
+// greater than MAX_RESPONSE_DELAY". One "sent to an IP broadcast address" to a router that has a multicast "indicates a
+// configuration inconsistency".
+void test_a_router_answers_a_solicitation(void)
+{
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    const DispatchIo *const in = IDEMIP_DISPATCH_IO(u.dispatch);
+    router_up(NULL);
+    (void)assign(STATIC, 0u, EMBED_TRUE);
+    link_goes(EMBED_TRUE);
+    run_for(20000u);
+    ask(ASKER, GROUP_OF_ROUTERS);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_NO_PCB, in->drop, "the interface does not advertise");
+
+    host_reset();
+    advertiser_up(NULL);
+    ask(ASKER, GROUP_OF_ROUTERS);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, in->drop);
+    ask(0u, GROUP_OF_ROUTERS);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, in->drop);
+    run_for(IDEMIP_IRDP_RESPONSE_DELAY_MS);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(4u, adverts(), "one message answers the two");
+    TEST_ASSERT_EQUAL_HEX32(GROUP_OF_HOSTS, destination(newest()));
+    TEST_ASSERT_EQUAL_HEX8(0u, events());
+
+    ask(0x0A000001u, GROUP_OF_ROUTERS);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_NO_PCB, in->drop, "the sender is not a neighbor");
+    run_for(IDEMIP_IRDP_RESPONSE_DELAY_MS);
+    TEST_ASSERT_EQUAL_UINT(4u, adverts());
+
+    ask(ASKER, BROADCAST);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_CONFIG_EV_MISMATCH, events());
+    run_for(IDEMIP_IRDP_RESPONSE_DELAY_MS);
+    TEST_ASSERT_EQUAL_UINT(5u, adverts());
+    TEST_ASSERT_EQUAL_HEX32(BROADCAST, destination(newest()));
+#endif
+}
+
+// RFC 1256 sec 4.3 has a message with a Lifetime of zero for the addresses that go, and it has those alone. The last
+// address of the interface has one too, because it goes out before that address leaves.
+void test_an_address_that_goes_is_withdrawn(void)
+{
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    static const IrdpRouterAddress wish[] = {{.addr = THIRD, .hidden = EMBED_TRUE}};
+    static const IrdpRouterCfg cfg = {.addresses = wish, .count = 1u};
+    advertiser_up(&cfg);
+    unsigned count = adverts();
+#if IDEMIP_IP4_ADDRESSES == 3u
+    (void)assign(SECOND, 0u, EMBED_FALSE);
+    (void)assign(THIRD, 0u, EMBED_FALSE);
+    run_for(20000u);
+    TEST_ASSERT_TRUE(has(SECOND) && has(THIRD));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take_out(SECOND));
+    run_for(1u);
+    count++;
+    TEST_ASSERT_EQUAL_UINT(count, adverts());
+    TEST_ASSERT_EQUAL_UINT16(0u, lifetime(newest()));
+    TEST_ASSERT_EQUAL_UINT8(1u, newest()[IDEMIP_IRDP_OFF_COUNT]);
+    TEST_ASSERT_EQUAL_HEX32(SECOND, entry_at(newest(), 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take_out(THIRD));
+    run_for(1u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(count, adverts(), "no host knows a hidden address");
+#endif
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take_out(STATIC));
+    run_for(1u);
+    count++;
+    TEST_ASSERT_EQUAL_UINT(count, adverts());
+    TEST_ASSERT_EQUAL_UINT16(0u, lifetime(newest()));
+    TEST_ASSERT_EQUAL_UINT8(1u, newest()[IDEMIP_IRDP_OFF_COUNT]);
+    TEST_ASSERT_EQUAL_HEX32(STATIC, entry_at(newest(), 0u));
+    TEST_ASSERT_EQUAL_HEX32(STATIC, source(newest()));
+    run_for(2000000u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(count, adverts(), "the interface has no address");
+
+    // sec 4.3 has the short intervals again for the first address that comes.
+    (void)assign(STATIC, 0u, EMBED_TRUE);
+    for (unsigned i = 0u; i < 20000u && !has(STATIC); i++)
+    {
+        run_for(1u);
+    }
+    run_for(FIRST_MS - 1u);
+    TEST_ASSERT_EQUAL_UINT(count, adverts());
+    run_for(1u + (2u * FIRST_MS));
+    TEST_ASSERT_EQUAL_UINT(count + 3u, adverts());
+#endif
+}
+
+// RFC 1256 sec 4.3: "it is recommended (but not required) that the router transmit a final multicast advertisement on
+// the interface, identical to its previous transmission but with a Lifetime field of zero."
+void test_a_router_that_ceases_sends_a_final_message(void)
+{
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    advertiser_up(NULL);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, told(Ip4Config.cease));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, told(Ip4Config.advertise), "the final message waits");
+    run_for(1u);
+    TEST_ASSERT_EQUAL_UINT(4u, adverts());
+    TEST_ASSERT_EQUAL_UINT16(0u, lifetime(newest()));
+    TEST_ASSERT_EQUAL_HEX32(STATIC, entry_at(newest(), 0u));
+    run_for(2000000u);
+    TEST_ASSERT_EQUAL_UINT(4u, adverts());
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take_out(STATIC));
+    run_for(1u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(4u, adverts(), "the hosts know no address of this router");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, told(Ip4Config.advertise));
+    (void)assign(STATIC, 0u, EMBED_TRUE);
+    run_for(20000u + FIRST_MS);
+    TEST_ASSERT_GREATER_THAN_UINT(4u, adverts());
+    TEST_ASSERT_EQUAL_UINT16(1800u, lifetime(newest()));
+
+    // An address that goes at the same time is in the final message.
+    const unsigned count = adverts();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, told(Ip4Config.cease));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take_out(STATIC));
+    run_for(1u);
+    TEST_ASSERT_EQUAL_UINT(count + 1u, adverts());
+    TEST_ASSERT_EQUAL_UINT16(0u, lifetime(newest()));
+    TEST_ASSERT_EQUAL_HEX32(STATIC, entry_at(newest(), 0u));
+#endif
+}
+
+// RFC 1256 sec 4.3 has an interface that comes back commence its messages as a new one.
+void test_a_router_starts_again_with_its_link(void)
+{
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    advertiser_up(NULL);
+    link_goes(EMBED_FALSE);
+    run_for(2000000u);
+    TEST_ASSERT_EQUAL_UINT(3u, adverts());
+    TEST_ASSERT_FALSE(hears_group());
+    link_goes(EMBED_TRUE);
+    for (unsigned i = 0u; i < 20000u && !has(STATIC); i++)
+    {
+        run_for(1u);
+    }
+    TEST_ASSERT_TRUE(hears_group());
+    run_for(FIRST_MS - 1u);
+    TEST_ASSERT_EQUAL_UINT(3u, adverts());
+    run_for(1u + (2u * FIRST_MS));
+    TEST_ASSERT_EQUAL_UINT(6u, adverts());
+
+    // A final message has no way out of an interface that is down.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, told(Ip4Config.cease));
+    link_goes(EMBED_FALSE);
+    run_for(1u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, told(Ip4Config.advertise));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, told(Ip4Config.cease));
+    link_goes(EMBED_TRUE);
+    run_for(2000000u);
+    TEST_ASSERT_EQUAL_UINT(6u, adverts());
+#endif
+}
+
+// A message that finds no room in the send path goes when there is room. Each address that goes in that time is in one
+// message.
+void test_an_advertisement_waits_for_room(void)
+{
+#if IDEMIP_ENABLE_IRDP_ROUTER && IDEMIP_IP4_ADDRESSES == 3u
+    router_up(NULL);
+    (void)assign(STATIC, 0u, EMBED_TRUE);
+    (void)assign(SECOND, 0u, EMBED_FALSE);
+    (void)assign(THIRD, 0u, EMBED_FALSE);
+    link_goes(EMBED_TRUE);
+    run_for(20000u);
+    TEST_ASSERT_TRUE(has(STATIC) && has(SECOND) && has(THIRD));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, told(Ip4Config.advertise));
+    g_room = 0u;
+    run_for((IDEMIP_IRDP_INITIAL_COUNT * FIRST_MS) + 1u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take_out(SECOND));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take_out(THIRD));
+    run_for(100u);
+    TEST_ASSERT_EQUAL_UINT(0u, adverts());
+    g_room = 1000u;
+    run_for(100u);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_OUTPUT_DATAGRAMS + 1u, adverts());
+    TEST_ASSERT_EQUAL_UINT16(0u, lifetime(newest()));
+    TEST_ASSERT_EQUAL_UINT8(2u, newest()[IDEMIP_IRDP_OFF_COUNT]);
+    TEST_ASSERT_EQUAL_HEX32(SECOND, entry_at(newest(), 0u));
+    TEST_ASSERT_EQUAL_HEX32(THIRD, entry_at(newest(), 1u));
+    // The next one has its own list.
+    (void)assign(SECOND, 0u, EMBED_FALSE);
+    run_for(20000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take_out(SECOND));
+    run_for(1u);
+    TEST_ASSERT_EQUAL_UINT8(1u, newest()[IDEMIP_IRDP_OFF_COUNT]);
+    TEST_ASSERT_EQUAL_HEX32(SECOND, entry_at(newest(), 0u));
+#endif
+}
+
+// RFC 1256 sec 4.1 has the limited broadcast address for a link that has no IP multicast, and such a link has no group.
+void test_a_link_with_no_multicast_has_a_broadcast(void)
+{
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    static const IrdpRouterCfg cfg = {.broadcast = EMBED_TRUE, .max_interval_s = 100u};
+    advertiser_up(&cfg);
+    TEST_ASSERT_FALSE(hears_group());
+    TEST_ASSERT_EQUAL_HEX32(BROADCAST, destination(newest()));
+    TEST_ASSERT_EQUAL_UINT16(300u, lifetime(newest()));
+    ask(ASKER, BROADCAST);
+    TEST_ASSERT_EQUAL_HEX8(0u, events());
+#endif
+}
+
+// sec 4.1 has a range for each variable, and an interface with no router has no message.
+void test_a_router_with_a_wrong_variable_is_refused(void)
+{
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    static const IrdpRouterCfg cfg = {.max_interval_s = IDEMIP_IRDP_MAX_INTERVAL_LEAST_S - 1u};
+    router_up(NULL);
+    conf()->bind_args.irdp_cfg = &cfg;
+    Ip4Config.bind(u.conf);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, conf()->status);
+    host_up(EMBED_FALSE, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, told(Ip4Config.advertise));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, told(Ip4Config.cease));
+    // The messages of a router with no group table go out, and it hears the solicitations of a broadcast.
+    host_reset();
+    router_up(NULL);
+    conf()->bind_args.igmp = NULL;
+    Ip4Config.bind(u.conf);
+    (void)assign(STATIC, 0u, EMBED_TRUE);
+    link_goes(EMBED_TRUE);
+    run_for(20000u);
+    TEST_ASSERT_FALSE(hears_group());
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, told(Ip4Config.advertise));
+    run_for(FIRST_MS);
+    TEST_ASSERT_EQUAL_UINT(1u, adverts());
+#endif
+}
+
+// The mask has the neighbors of an address, so a new mask changes which routers a host knows. A mask that the interface
+// refuses changes nothing.
+void test_a_new_mask_changes_the_neighbors(void)
+{
+#if IDEMIP_ENABLE_IRDP_HOST
+    discovery_up(EMBED_FALSE, EMBED_FALSE, EMBED_FALSE);
+    (void)assign(STATIC, 0u, EMBED_TRUE);
+    link_goes(EMBED_TRUE);
+    run_for(20000u);
+    advertise(IDEMIP_IRDP_ADVERTISEMENT, ROUTER, 600u);
+    TEST_ASSERT_EQUAL_HEX32(ROUTER, way_out());
+    conf()->addr_args.mask = ~(STATIC & 0xFFu);
+    Ip4Config.assign(u.conf);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, conf()->status);
+    TEST_ASSERT_EQUAL_HEX32(ROUTER, way_out());
+    conf()->addr_args.mask = 0xFFFFFFF8u;
+    Ip4Config.assign(u.conf);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, conf()->status);
+    TEST_ASSERT_EQUAL_HEX32(0u, way_out());
+#endif
+}
+
 // --- the entries -----------------------------------------------------------------
 
 typedef void (*Entry)(uint8_t *work);
@@ -1158,8 +1590,11 @@ static const Entry g_entry[] = {idemip_ip4_config_assign,    idemip_ip4_config_r
 #if IDEMIP_ENABLE_UDP
                                 idemip_ip4_config_release,   idemip_ip4_config_request, idemip_ip4_config_dhcp_in,
 #endif
-#if IDEMIP_ENABLE_IRDP_HOST
+#if IDEMIP_ENABLE_IRDP_HOST || IDEMIP_ENABLE_IRDP_ROUTER
                                 idemip_ip4_config_router_in,
+#endif
+#if IDEMIP_ENABLE_IRDP_ROUTER
+                                idemip_ip4_config_advertise, idemip_ip4_config_cease,
 #endif
                                 idemip_ip4_config_tick,      idemip_ip4_config_wait};
 

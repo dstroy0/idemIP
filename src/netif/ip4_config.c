@@ -16,6 +16,7 @@
 #include "src/autoip/autoip.h"
 #include "src/core/output.h"
 #include "src/dhcp/dhcp4.h"
+#include "src/igmp/igmp.h"
 #include "src/ip/ip4_route.h"
 #include "src/ip/ipv4_defines.h"
 #include "src/ms.h"
@@ -35,6 +36,8 @@ EMBED_BEGIN_DECLS
 #define CONF_MORE 2u  // the first row of the others
 #define CONF_NONE 0xFFu
 #define CONF_EACH_HOST 0xFFFFFFFFu // RFC 919 sec 7
+// An advertisement with each address of the interface.
+#define CONF_ADVERT_BYTES (IDEMIP_IRDP_HDR_LEN + (IDEMIP_IP4_ADDRESSES * IDEMIP_IRDP_ENTRY_BYTES))
 
 // What a row is.
 EMBED_ENUM_BYTE(ConfState,
@@ -78,6 +81,17 @@ typedef struct
     uint32_t ask_dst;                          // the destination of the solicitation that waits, or 0
     uint8_t ask[IDEMIP_IRDP_HDR_LEN];
 #endif
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    IrdpRouterAddress mine[IDEMIP_IP4_ADDRESSES]; // the addresses that the router advertises
+    IrdpRouterAddress gone[IDEMIP_IP4_ADDRESSES]; // those of the withdrawal that waits
+    IrdpRouterCfg variables;                      // what the router reads: the values of the caller, and mine
+    uint32_t advert_dst;                          // the destination of the advertisement that waits
+    uint8_t advert[CONF_ADVERT_BYTES];
+    uint8_t advert_len;    // the octets of it, or 0
+    uint8_t gone_count;    // the addresses in gone
+    embed_bool advertises; // advertise ran, and no cease
+    embed_bool grouped;    // the interface is in the group of the routers
+#endif
 #if IDEMIP_ENABLE_UDP
     embed_bool off;      // release ran, and no request
     uint8_t route_count; // the routes of the lease
@@ -97,6 +111,9 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_CONFIG_MSG_BYTES >= IDEMIP_UDP_HDR_LEN + IDEMIP_D
                     "IDEMIP_IP4_CONFIG_MSG_BYTES must hold the longest message of dhcp4 and its UDP header");
 EMBED_STATIC_ASSERT(IDEMIP_IP4_CONFIG_ROUTES_BYTES >= IDEMIP_DHCP4_ROUTE_MAX * sizeof(Dhcp4Route),
                     "IDEMIP_IP4_CONFIG_ROUTES_BYTES must hold the routes of a lease");
+#endif
+#if IDEMIP_ENABLE_IRDP_ROUTER
+EMBED_STATIC_ASSERT(CONF_ADVERT_BYTES <= 0xFFu, "the length of an advertisement must fit one octet");
 #endif
 EMBED_STATIC_ASSERT(IDEMIP_IP4_CONFIG_OFF_END <= IDEMIP_IP4_CONFIG_BORROW,
                     "IDEMIP_IP4_CONFIG_BORROW is short of the map - raise IDEMIP_IP4_CONFIG_CTX_BYTES");
@@ -279,24 +296,18 @@ static embed_bool conf_defaults(uint8_t *work)
         }
         else
         {
-            table->add_args = (Ip4RouteAddArgs){.gw = list->router,
-                                                .metric = list->rank,
-                                                .netif = ctx->cfg.index,
-                                                .flags = IDEMIP_IP4_ROUTE_F_GATEWAY};
+            table->add_args = (Ip4RouteAddArgs){
+                .gw = list->router, .metric = list->rank, .netif = ctx->cfg.index, .flags = IDEMIP_IP4_ROUTE_F_GATEWAY};
             Ip4Route.add(ctx->cfg.ip4_route);
         }
     }
     return moved;
 }
 
-#endif
-
-// The addresses of the interface are others now, and RFC 1256 sec 5.3 has a router in the list only where it is a
-// neighbor of one. The host asks for the routers when it has its first address. RFC 3927 sec 2.6.2 has no router for a
-// link-local address.
-static void conf_neighbors(uint8_t *work)
+// RFC 1256 sec 5.3 has a router in the list only where it is a neighbor of an address of the interface. The host asks
+// for the routers when it has its first address.
+static void conf_rank(uint8_t *work)
 {
-#if IDEMIP_ENABLE_IRDP_HOST
     ConfCtx *const ctx = CONF_CTX(work);
     uint8_t *const unit = ctx->cfg.irdp_host;
     if (unit == NULL)
@@ -326,9 +337,199 @@ static void conf_neighbors(uint8_t *work)
     }
     IrdpHost.renumber(unit);
     (void)conf_defaults(work);
-#else
-    (void)work;
+}
+
+#endif // IDEMIP_ENABLE_IRDP_HOST
+
+#if IDEMIP_ENABLE_IRDP_ROUTER
+
+static IrdpRouterIo *conf_router(uint8_t *work)
+{
+    IrdpRouterIo *const router = IDEMIP_IRDP_ROUTER_IO(CONF_CTX(work)->cfg.irdp_router);
+    router->time_args = (IrdpRouterTimeArgs){.now_ms = CONF_CTX(work)->now_ms, .rand = conf_random(work)};
+    return router;
+}
+
+// The address of a row, with the preference level and the Advertise flag that the caller gave it (RFC 1256 sec 4.1).
+static IrdpRouterAddress conf_advertised(const ConfCtx *ctx, const ConfRow *row)
+{
+    IrdpRouterAddress one = {.addr = row->addr, .mask = row->mask};
+    const IrdpRouterCfg *const wish = ctx->cfg.irdp_cfg;
+    const uint8_t count = (wish != NULL) ? wish->count : 0u;
+    for (uint8_t i = 0u; i < count; i++)
+    {
+        if (wish->addresses[i].addr == row->addr)
+        {
+            one.preference = wish->addresses[i].preference;
+            one.hidden = wish->addresses[i].hidden;
+        }
+    }
+    return one;
+}
+
+// The router advertises each address in use. With no address, its tick ends a final message that has no way out, and
+// it notes that the next address is the first one.
+static void conf_enumerate(uint8_t *work)
+{
+    ConfCtx *const ctx = CONF_CTX(work);
+    uint8_t *const unit = ctx->cfg.irdp_router;
+    if (unit == NULL)
+    {
+        return;
+    }
+    ctx->variables.count = 0u;
+    for (uint8_t i = 0u; i < CONF_ROWS; i++)
+    {
+        const ConfRow *const row = CONF_ROW_AT(work, i);
+        if (i != CONF_LOCAL && row->state == CONF_USED)
+        {
+            ctx->mine[ctx->variables.count] = conf_advertised(ctx, row);
+            ctx->variables.count++;
+        }
+    }
+    (void)conf_router(work);
+    if (ctx->variables.count == 0u)
+    {
+        IrdpRouter.tick(unit);
+    }
+    else if (ctx->advertises)
+    {
+        // A router that advertises already refuses the start, and nothing changes.
+        IrdpRouter.start(unit);
+    }
+}
+
+// The message that is due goes to its place here, whole. False where none is.
+static embed_bool conf_write(uint8_t *work)
+{
+    ConfCtx *const ctx = CONF_CTX(work);
+    IrdpRouterIo *const router = conf_router(work);
+    IrdpRouter.tick(ctx->cfg.irdp_router);
+    if (router->status != IDEMIP_OK)
+    {
+        return EMBED_FALSE;
+    }
+    router->build_args = (IrdpRouterBuildArgs){.out = ctx->advert, .cap = sizeof ctx->advert};
+    IrdpRouter.build(ctx->cfg.irdp_router);
+    // Explicit cast narrows the length, which CONF_ADVERT_BYTES bounds.
+    ctx->advert_len = (uint8_t)router->len;
+    ctx->advert_dst = router->dst;
+    return EMBED_TRUE;
+}
+
+// RFC 1256 sec 3 has a Time-to-Live of 1. A message that finds no room in the send path waits here.
+static embed_bool conf_post(uint8_t *work)
+{
+    ConfCtx *const ctx = CONF_CTX(work);
+    OutputIo *const out = IDEMIP_OUTPUT_IO(ctx->cfg.output);
+    if (ctx->advert_len == 0u)
+    {
+        return EMBED_FALSE;
+    }
+    out->now_ms = ctx->now_ms;
+    out->send4_args = (OutputSend4Args){.payload = ctx->advert,
+                                        .dst = ctx->advert_dst,
+                                        .payload_len = ctx->advert_len,
+                                        .proto = IDEMIP_IP4_PROTO_ICMP,
+                                        .ttl = 1u,
+                                        .netif = ctx->cfg.index};
+    Output.send4(ctx->cfg.output);
+    if (out->status == IDEMIP_BUSY)
+    {
+        return EMBED_FALSE;
+    }
+    ctx->advert_len = 0u;
+    ctx->gone_count = 0u;
+    return EMBED_TRUE;
+}
+
+// RFC 1256 sec 4.3 has a message with a Lifetime of zero for an address that goes. It goes out before the address
+// leaves, so the last one has its message too. It takes the place of a message that waits, which has that address. A
+// router that ceases has the address in its final message.
+static void conf_withdraw(uint8_t *work, uint8_t index)
+{
+    ConfCtx *const ctx = CONF_CTX(work);
+    const ConfRow *const row = CONF_ROW_AT(work, index);
+    if (ctx->cfg.irdp_router == NULL || !ctx->up || index == CONF_LOCAL || row->state != CONF_USED)
+    {
+        return;
+    }
+    const IrdpRouterAddress one = conf_advertised(ctx, row);
+    IrdpRouterIo *const router = conf_router(work);
+    if (router->state == IDEMIP_IRDP_IDLE || one.hidden)
+    {
+        return;
+    }
+    // A new address needs its test, and the send path has room by then. So the list has a place for each one.
+    if (ctx->gone_count < IDEMIP_IP4_ADDRESSES) // GCOVR_EXCL_BR_LINE
+    {
+        ctx->gone[ctx->gone_count] = one;
+        ctx->gone_count++;
+    }
+    router->withdraw_args = (IrdpRouterWithdrawArgs){.addresses = ctx->gone, .count = ctx->gone_count};
+    IrdpRouter.withdraw(ctx->cfg.irdp_router);
+    (void)conf_write(work);
+    (void)conf_post(work);
+}
+
+// One step of the router: a message that is due, or one that waits for room.
+static embed_bool conf_advertise(uint8_t *work)
+{
+    const ConfCtx *const ctx = CONF_CTX(work);
+    if (ctx->cfg.irdp_router == NULL)
+    {
+        return EMBED_FALSE;
+    }
+    const embed_bool written = (embed_bool)(ctx->advert_len == 0u && conf_write(work));
+    return (embed_bool)(conf_post(work) || written);
+}
+
+// RFC 1256 sec 4.3: "The router joins the all-routers IP multicast group (224.0.0.2) on all interfaces on which the
+// router supports IP multicast."
+static embed_bool conf_group_due(const ConfCtx *ctx)
+{
+    const embed_bool wanted = (embed_bool)(ctx->cfg.irdp_router != NULL && ctx->up && !ctx->variables.broadcast);
+    return (embed_bool)(ctx->cfg.igmp != NULL && wanted != ctx->grouped);
+}
+
+static embed_bool conf_group(uint8_t *work)
+{
+    ConfCtx *const ctx = CONF_CTX(work);
+    if (!conf_group_due(ctx))
+    {
+        return EMBED_FALSE;
+    }
+    IgmpIo *const table = IDEMIP_IGMP_IO(ctx->cfg.igmp);
+    table->group_args = (IgmpGroupArgs){
+        .group = IDEMIP_IRDP_ALL_ROUTERS, .rand = conf_random(work), .now_ms = ctx->now_ms, .netif = ctx->cfg.index};
+    if (ctx->grouped)
+    {
+        Igmp.leave(ctx->cfg.igmp);
+    }
+    else
+    {
+        Igmp.join(ctx->cfg.igmp);
+    }
+    if (table->status == IDEMIP_BUSY)
+    {
+        return EMBED_FALSE;
+    }
+    ctx->grouped = (embed_bool)!ctx->grouped;
+    return EMBED_TRUE;
+}
+
+#endif // IDEMIP_ENABLE_IRDP_ROUTER
+
+// The addresses of the interface are others now. RFC 3927 sec 2.6.2 has no router for a link-local address.
+static void conf_neighbors(uint8_t *work)
+{
+#if IDEMIP_ENABLE_IRDP_HOST
+    conf_rank(work);
 #endif
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    conf_enumerate(work);
+#endif
+    (void)work;
 }
 
 // One step of the default router list: a Lifetime that is over, or a solicitation. One that finds no room waits.
@@ -413,6 +614,9 @@ static void conf_end(uint8_t *work, uint8_t index, ConfState state)
 {
     ConfCtx *const ctx = CONF_CTX(work);
     ConfRow *const row = CONF_ROW_AT(work, index);
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    conf_withdraw(work, index);
+#endif
     if (row->state == CONF_USED)
     {
         conf_take(work, index);
@@ -594,6 +798,10 @@ static embed_bool conf_follow(uint8_t *work)
     {
         conf_end(work, CONF_FIRST, CONF_FAILED);
         conf_tell(work, IDEMIP_IP4_CONFIG_EV_FAILED);
+    }
+    else
+    {
+        conf_neighbors(work);
     }
     return EMBED_TRUE;
 }
@@ -906,6 +1114,10 @@ static void conf_down(uint8_t *work)
 {
     ConfCtx *const ctx = CONF_CTX(work);
     ctx->up = EMBED_FALSE;
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    ctx->advert_len = 0u;
+    ctx->gone_count = 0u;
+#endif
 #if IDEMIP_ENABLE_UDP
     const ConfRow *const first = CONF_ROW_AT(work, CONF_FIRST);
     if (ctx->cfg.dhcp4 != NULL)
@@ -969,6 +1181,12 @@ static embed_bool conf_step(uint8_t *work)
     {
         return EMBED_TRUE;
     }
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    if (conf_group(work))
+    {
+        return EMBED_TRUE;
+    }
+#endif
     if (!CONF_CTX(work)->up)
     {
         return EMBED_FALSE;
@@ -984,6 +1202,12 @@ static embed_bool conf_step(uint8_t *work)
     {
         return EMBED_TRUE;
     }
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    if (conf_advertise(work))
+    {
+        return EMBED_TRUE;
+    }
+#endif
 #if IDEMIP_ENABLE_UDP
     if (conf_send(work) || conf_dhcp(work))
     {
@@ -1048,6 +1272,23 @@ void idemip_ip4_config_bind(uint8_t *work)
         }
     }
 #endif
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    if (args->irdp_router != NULL)
+    {
+        ConfCtx *const ctx = CONF_CTX(work);
+        ctx->variables = (args->irdp_cfg != NULL) ? *args->irdp_cfg : (IrdpRouterCfg){0};
+        ctx->variables.addresses = ctx->mine;
+        ctx->variables.count = 0u;
+        ctx->advertises = EMBED_FALSE;
+        IrdpRouterIo *const router = IDEMIP_IRDP_ROUTER_IO(args->irdp_router);
+        router->bind_args.cfg = &ctx->variables;
+        IrdpRouter.bind(args->irdp_router);
+        if (router->status != IDEMIP_OK)
+        {
+            return;
+        }
+    }
+#endif
     CONF_CTX(work)->cfg = *args;
 #if IDEMIP_ENABLE_IRDP_HOST
     if (args->irdp_host != NULL)
@@ -1099,9 +1340,16 @@ void idemip_ip4_config_assign(uint8_t *work)
     ConfRow *const row = CONF_ROW_AT(work, index);
     if (there && row->state != CONF_FAILED)
     {
+        const ConfRow before = *row;
         row->mask = args.mask;
         row->gw = args.first ? args.gw : 0u;
-        io->status = (row->state != CONF_USED || conf_put(work, index)) ? IDEMIP_OK : IDEMIP_ERR;
+        if (row->state == CONF_USED && !conf_put(work, index))
+        {
+            *row = before;
+            return;
+        }
+        conf_neighbors(work);
+        io->status = IDEMIP_OK;
         return;
     }
     if (index == CONF_FIRST)
@@ -1234,9 +1482,49 @@ void idemip_ip4_config_dhcp_in(uint8_t *work)
 
 #endif // IDEMIP_ENABLE_UDP
 
-#if IDEMIP_ENABLE_IRDP_HOST
+#if IDEMIP_ENABLE_IRDP_HOST || IDEMIP_ENABLE_IRDP_ROUTER
 
 // RFC 1256 sec 5.2 and sec 5.3, over the default router list.
+static IdemIpStatus conf_hear(uint8_t *work, const Ip4ConfigRouterArgs *args)
+{
+#if IDEMIP_ENABLE_IRDP_HOST
+    uint8_t *const unit = CONF_CTX(work)->cfg.irdp_host;
+    if (unit != NULL)
+    {
+        IrdpHostIo *const list = conf_routers(work);
+        list->receive_args = (IrdpHostReceiveArgs){.msg = args->msg, .len = args->len};
+        IrdpHost.receive(unit);
+        const IdemIpStatus status = list->status;
+        (void)conf_defaults(work);
+        return status;
+    }
+#endif
+    (void)work;
+    (void)args;
+    return IDEMIP_ERR;
+}
+
+// RFC 1256 sec 4.2 and sec 4.3, over the router. A solicitation by broadcast to a router that has a multicast "should
+// be logged for possible corrective action by the network administrator."
+static IdemIpStatus conf_solicited(uint8_t *work, const Ip4ConfigRouterArgs *args)
+{
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    uint8_t *const unit = CONF_CTX(work)->cfg.irdp_router;
+    if (unit != NULL)
+    {
+        IrdpRouterIo *const router = conf_router(work);
+        router->solicit_args =
+            (IrdpRouterSolicitArgs){.msg = args->msg, .len = args->len, .src = args->src, .dst = args->dst};
+        IrdpRouter.solicit(unit);
+        conf_tell(work, router->mismatch ? IDEMIP_IP4_CONFIG_EV_MISMATCH : 0u);
+        return router->status;
+    }
+#endif
+    (void)work;
+    (void)args;
+    return IDEMIP_ERR;
+}
+
 void idemip_ip4_config_router_in(uint8_t *work)
 {
     if (!work)
@@ -1244,18 +1532,58 @@ void idemip_ip4_config_router_in(uint8_t *work)
         return;
     }
     Ip4ConfigIo *const io = CONF_IO(work);
-    if (!conf_begin(work, io->router_args.now_ms, 0u) || CONF_CTX(work)->cfg.irdp_host == NULL)
+    const Ip4ConfigRouterArgs args = io->router_args;
+    if (!conf_begin(work, args.now_ms, 0u) || args.msg == NULL || args.len < IDEMIP_IRDP_HDR_LEN)
     {
         return;
     }
-    IrdpHostIo *const list = conf_routers(work);
-    list->receive_args = (IrdpHostReceiveArgs){.msg = io->router_args.msg, .len = io->router_args.len};
-    IrdpHost.receive(CONF_CTX(work)->cfg.irdp_host);
-    io->status = list->status;
-    (void)conf_defaults(work);
+    io->status = (args.msg[0] == IDEMIP_IRDP_SOLICITATION) ? conf_solicited(work, &args) : conf_hear(work, &args);
 }
 
 #endif
+
+#if IDEMIP_ENABLE_IRDP_ROUTER
+
+void idemip_ip4_config_advertise(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip4ConfigIo *const io = CONF_IO(work);
+    if (!conf_begin(work, io->tick_args.now_ms, io->tick_args.rand) || CONF_CTX(work)->cfg.irdp_router == NULL)
+    {
+        return;
+    }
+    if (conf_router(work)->state == IDEMIP_IRDP_CEASING)
+    {
+        io->status = IDEMIP_BUSY;
+        return;
+    }
+    // With no address yet, the start comes with the first one.
+    CONF_CTX(work)->advertises = EMBED_TRUE;
+    IrdpRouter.start(CONF_CTX(work)->cfg.irdp_router);
+    io->status = IDEMIP_OK;
+}
+
+void idemip_ip4_config_cease(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip4ConfigIo *const io = CONF_IO(work);
+    if (!conf_begin(work, io->tick_args.now_ms, io->tick_args.rand) || CONF_CTX(work)->cfg.irdp_router == NULL)
+    {
+        return;
+    }
+    CONF_CTX(work)->advertises = EMBED_FALSE;
+    (void)conf_router(work);
+    IrdpRouter.stop(CONF_CTX(work)->cfg.irdp_router);
+    io->status = IDEMIP_OK;
+}
+
+#endif // IDEMIP_ENABLE_IRDP_ROUTER
 
 // RFC 5227 sec 2.1.1 and sec 2.4: each ARP packet goes past the machine of each address.
 void idemip_ip4_config_arp_in(uint8_t *work)
@@ -1375,6 +1703,33 @@ static uint32_t conf_until_dhcp(uint8_t *work)
 }
 #endif
 
+#if IDEMIP_ENABLE_IRDP_ROUTER
+// The time to the next message of the router.
+static uint32_t conf_until_advert(uint8_t *work)
+{
+    const ConfCtx *const ctx = CONF_CTX(work);
+    if (ctx->cfg.irdp_router == NULL)
+    {
+        return IDEMIP_TIMEOUT_FOREVER;
+    }
+    const IrdpRouterIo *const router = conf_router(work);
+    IrdpRouter.wait(ctx->cfg.irdp_router);
+    return (ctx->advert_len != 0u) ? 0u : router->until_ms;
+}
+#endif
+
+// The time to the next change of the link or of the groups.
+static embed_bool conf_changed(uint8_t *work)
+{
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    if (conf_group_due(CONF_CTX(work)))
+    {
+        return EMBED_TRUE;
+    }
+#endif
+    return (embed_bool)(conf_link(work) != CONF_CTX(work)->up);
+}
+
 void idemip_ip4_config_wait(uint8_t *work)
 {
     if (!work)
@@ -1388,7 +1743,7 @@ void idemip_ip4_config_wait(uint8_t *work)
         return;
     }
     io->status = IDEMIP_OK;
-    if (conf_link(work) != CONF_CTX(work)->up)
+    if (conf_changed(work))
     {
         io->until_ms = 0u;
         return;
@@ -1408,6 +1763,10 @@ void idemip_ip4_config_wait(uint8_t *work)
         const uint32_t routers = (CONF_CTX(work)->ask_dst != 0u) ? 0u : list->until_ms;
         io->until_ms = (routers < io->until_ms) ? routers : io->until_ms;
     }
+#endif
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    const uint32_t advert = conf_until_advert(work);
+    io->until_ms = (advert < io->until_ms) ? advert : io->until_ms;
 #endif
 #if IDEMIP_ENABLE_UDP
     const uint32_t lease = conf_until_dhcp(work);

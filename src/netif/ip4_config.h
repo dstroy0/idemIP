@@ -22,6 +22,7 @@
 
 #include "src/acd/acd.h"
 #include "src/icmp/irdp_host.h"
+#include "src/icmp/irdp_router.h"
 
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
 
@@ -33,6 +34,8 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_IP4_CONFIG_EV_CONFLICT 0x04u ///< another host has an address, which is in Ip4ConfigIo::conflict
 #define IDEMIP_IP4_CONFIG_EV_FAILED 0x08u   ///< an address cannot be in use. An assign of one tries it again
 #define IDEMIP_IP4_CONFIG_EV_LEASE 0x10u    ///< a DHCPACK came, and Dhcp4Io has its servers
+/** @brief A Router Solicitation came by broadcast, and this router has a multicast (RFC 1256 sec 4.3). */
+#define IDEMIP_IP4_CONFIG_EV_MISMATCH 0x20u
 
 /**
  * @brief What bind takes. Each borrow is one that its own clear has run on.
@@ -46,6 +49,12 @@ EMBED_BEGIN_DECLS
  * @var Ip4ConfigBindArgs::irdp_host the default router list of RFC 1256, or null for none. This unit binds it, and it
  *                                   writes each router to @c ip4_route, which then is there. RFC 1256 sec 7 has no
  *                                   authentication in the messages, so any node of the link can be a router there
+ * @var Ip4ConfigBindArgs::irdp_router the Router Advertisements of RFC 1256, for an interface of a router, or null.
+ *                                   This unit binds it and sends its messages. advertise starts them
+ * @var Ip4ConfigBindArgs::irdp_cfg  the variables of RFC 1256 sec 4.1, or null for the default of each one. Its list
+ * has the preference level and the flag @c hidden of an address, and an address that is not there has level 0. The
+ * addresses and masks of the messages are those of the interface. The caller keeps the list
+ * @var Ip4ConfigBindArgs::igmp      the group table, where a router joins 224.0.0.2, or null
  * @var Ip4ConfigBindArgs::tcp_out   the send unit of TCP, or null. With it, a conflict resets the connections of the
  *                                   address (RFC 5227 sec 2.4)
  * @var Ip4ConfigBindArgs::tcp_pcb   the TCBs of that unit. The two go together
@@ -63,6 +72,11 @@ typedef struct
     uint8_t *autoip;
 #if IDEMIP_ENABLE_IRDP_HOST
     uint8_t *irdp_host;
+#endif
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    uint8_t *irdp_router;
+    const IrdpRouterCfg *irdp_cfg;
+    uint8_t *igmp;
 #endif
 #if IDEMIP_ENABLE_TCP
     uint8_t *tcp_out;
@@ -125,17 +139,19 @@ typedef struct
 } Ip4ConfigDhcpArgs;
 #endif
 
-#if IDEMIP_ENABLE_IRDP_HOST
-/** @brief What router_in takes: one ICMP Router Advertisement from its Type octet. */
+#if IDEMIP_ENABLE_IRDP_HOST || IDEMIP_ENABLE_IRDP_ROUTER
+/** @brief What router_in takes: one message of RFC 1256 from its Type octet. */
 typedef struct
 {
     const uint8_t *msg;
     size_t len;      ///< octets of it, from the IP length
+    uint32_t src;    ///< the Source Address of its IP header, host order
+    uint32_t dst;    ///< the Destination Address, host order
     uint32_t now_ms; ///< the millisecond clock
 } Ip4ConfigRouterArgs;
 #endif
 
-/** @brief What a tick, a wait, a release and a request take. */
+/** @brief What a tick, a wait, a release, a request, an advertise and a cease take. */
 typedef struct
 {
     uint32_t now_ms; ///< the millisecond clock
@@ -158,7 +174,7 @@ typedef struct
 #if IDEMIP_ENABLE_UDP
     Ip4ConfigDhcpArgs dhcp_args;
 #endif
-#if IDEMIP_ENABLE_IRDP_HOST
+#if IDEMIP_ENABLE_IRDP_HOST || IDEMIP_ENABLE_IRDP_ROUTER
     Ip4ConfigRouterArgs router_args;
 #endif
     Ip4ConfigTickArgs tick_args;
@@ -208,7 +224,11 @@ typedef struct
  * @var Ip4ConfigNs::request start the DHCP client again after a release
  * @var Ip4ConfigNs::arp_in  one ARP packet, before the ARP table takes it. ERR for one with other than IPv4 addresses
  * @var Ip4ConfigNs::dhcp_in one message to the DHCP client. ERR for one that it discards
- * @var Ip4ConfigNs::router_in one Router Advertisement. ERR for one that RFC 1256 sec 5.2 discards
+ * @var Ip4ConfigNs::router_in one message of RFC 1256: a Router Advertisement to the list of a host, or a Router
+ *                           Solicitation to a router. ERR for one that sec 4.2 or sec 5.2 discards
+ * @var Ip4ConfigNs::advertise start the Router Advertisements of the interface. They wait for its first address, and
+ * they start again after a link that went. BUSY while the final message of a cease waits
+ * @var Ip4ConfigNs::cease   end them, with one final message whose Lifetime is 0 (RFC 1256 sec 4.3)
  * @var Ip4ConfigNs::tick    do one step of what is due. OK where one ran, and BUSY where none was due
  * @var Ip4ConfigNs::wait    the milliseconds from @ref Ip4ConfigTickArgs::now_ms to the next step, into @ref
  *                           Ip4ConfigIo::until_ms: 0 for one that is due, and IDEMIP_TIMEOUT_FOREVER for none
@@ -224,8 +244,12 @@ typedef struct
     void (*const request)(uint8_t *work);
     void (*const dhcp_in)(uint8_t *work);
 #endif
-#if IDEMIP_ENABLE_IRDP_HOST
+#if IDEMIP_ENABLE_IRDP_HOST || IDEMIP_ENABLE_IRDP_ROUTER
     void (*const router_in)(uint8_t *work);
+#endif
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    void (*const advertise)(uint8_t *work);
+    void (*const cease)(uint8_t *work);
 #endif
     void (*const arp_in)(uint8_t *work);
     void (*const tick)(uint8_t *work);
@@ -241,8 +265,12 @@ void idemip_ip4_config_release(uint8_t *work);
 void idemip_ip4_config_request(uint8_t *work);
 void idemip_ip4_config_dhcp_in(uint8_t *work);
 #endif
-#if IDEMIP_ENABLE_IRDP_HOST
+#if IDEMIP_ENABLE_IRDP_HOST || IDEMIP_ENABLE_IRDP_ROUTER
 void idemip_ip4_config_router_in(uint8_t *work);
+#endif
+#if IDEMIP_ENABLE_IRDP_ROUTER
+void idemip_ip4_config_advertise(uint8_t *work);
+void idemip_ip4_config_cease(uint8_t *work);
 #endif
 void idemip_ip4_config_arp_in(uint8_t *work);
 void idemip_ip4_config_tick(uint8_t *work);
@@ -258,8 +286,12 @@ EMBED_TABLE_STORAGE Ip4ConfigNs Ip4Config EMBED_UNUSED = {.clear = idemip_ip4_co
                                                           .request = idemip_ip4_config_request,
                                                           .dhcp_in = idemip_ip4_config_dhcp_in,
 #endif
-#if IDEMIP_ENABLE_IRDP_HOST
+#if IDEMIP_ENABLE_IRDP_HOST || IDEMIP_ENABLE_IRDP_ROUTER
                                                           .router_in = idemip_ip4_config_router_in,
+#endif
+#if IDEMIP_ENABLE_IRDP_ROUTER
+                                                          .advertise = idemip_ip4_config_advertise,
+                                                          .cease = idemip_ip4_config_cease,
 #endif
                                                           .arp_in = idemip_ip4_config_arp_in,
                                                           .tick = idemip_ip4_config_tick,

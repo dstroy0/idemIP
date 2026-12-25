@@ -45,6 +45,15 @@ extern void test_a_router_of_an_advertisement_is_a_default_route(void);
 extern void test_one_more_address_keeps_the_router(void);
 extern void test_a_link_local_address_has_no_router(void);
 extern void test_a_solicitation_waits_for_room(void);
+extern void test_a_router_advertises_its_addresses(void);
+extern void test_a_router_answers_a_solicitation(void);
+extern void test_an_address_that_goes_is_withdrawn(void);
+extern void test_a_router_that_ceases_sends_a_final_message(void);
+extern void test_a_router_starts_again_with_its_link(void);
+extern void test_an_advertisement_waits_for_room(void);
+extern void test_a_link_with_no_multicast_has_a_broadcast(void);
+extern void test_a_router_with_a_wrong_variable_is_refused(void);
+extern void test_a_new_mask_changes_the_neighbors(void);
 extern void test_an_entry_refuses_a_borrow_that_is_not_ready(void);
 extern void test_an_entry_refuses_what_it_cannot_use(void);
 
@@ -141,13 +150,22 @@ int main(void)
   run_test(test_a_link_local_address_in_its_test_goes_when_a_lease_comes, "test_a_link_local_address_in_its_test_goes_when_a_lease_comes", 895);
   run_test(test_a_static_address_that_fails_leaves_the_link_local_one, "test_a_static_address_that_fails_leaves_the_link_local_one", 915);
   run_test(test_a_link_local_address_waits_for_a_place, "test_a_link_local_address_waits_for_a_place", 929);
-  run_test(test_a_host_asks_for_the_routers_of_its_link, "test_a_host_asks_for_the_routers_of_its_link", 1025);
-  run_test(test_a_router_of_an_advertisement_is_a_default_route, "test_a_router_of_an_advertisement_is_a_default_route", 1054);
-  run_test(test_one_more_address_keeps_the_router, "test_one_more_address_keeps_the_router", 1099);
-  run_test(test_a_link_local_address_has_no_router, "test_a_link_local_address_has_no_router", 1118);
-  run_test(test_a_solicitation_waits_for_room, "test_a_solicitation_waits_for_room", 1130);
-  run_test(test_an_entry_refuses_a_borrow_that_is_not_ready, "test_an_entry_refuses_a_borrow_that_is_not_ready", 1162);
-  run_test(test_an_entry_refuses_what_it_cannot_use, "test_an_entry_refuses_what_it_cannot_use", 1194);
+  run_test(test_a_host_asks_for_the_routers_of_its_link, "test_a_host_asks_for_the_routers_of_its_link", 1028);
+  run_test(test_a_router_of_an_advertisement_is_a_default_route, "test_a_router_of_an_advertisement_is_a_default_route", 1057);
+  run_test(test_one_more_address_keeps_the_router, "test_one_more_address_keeps_the_router", 1103);
+  run_test(test_a_link_local_address_has_no_router, "test_a_link_local_address_has_no_router", 1122);
+  run_test(test_a_solicitation_waits_for_room, "test_a_solicitation_waits_for_room", 1134);
+  run_test(test_a_router_advertises_its_addresses, "test_a_router_advertises_its_addresses", 1283);
+  run_test(test_a_router_answers_a_solicitation, "test_a_router_answers_a_solicitation", 1336);
+  run_test(test_an_address_that_goes_is_withdrawn, "test_an_address_that_goes_is_withdrawn", 1373);
+  run_test(test_a_router_that_ceases_sends_a_final_message, "test_a_router_that_ceases_sends_a_final_message", 1422);
+  run_test(test_a_router_starts_again_with_its_link, "test_a_router_starts_again_with_its_link", 1455);
+  run_test(test_an_advertisement_waits_for_room, "test_an_advertisement_waits_for_room", 1488);
+  run_test(test_a_link_with_no_multicast_has_a_broadcast, "test_a_link_with_no_multicast_has_a_broadcast", 1523);
+  run_test(test_a_router_with_a_wrong_variable_is_refused, "test_a_router_with_a_wrong_variable_is_refused", 1537);
+  run_test(test_a_new_mask_changes_the_neighbors, "test_a_new_mask_changes_the_neighbors", 1565);
+  run_test(test_an_entry_refuses_a_borrow_that_is_not_ready, "test_an_entry_refuses_a_borrow_that_is_not_ready", 1601);
+  run_test(test_an_entry_refuses_what_it_cannot_use, "test_an_entry_refuses_what_it_cannot_use", 1633);
 
   return UNITY_END();
 }

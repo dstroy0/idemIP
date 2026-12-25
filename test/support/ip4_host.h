@@ -93,6 +93,10 @@ typedef struct
 #if IDEMIP_ENABLE_IRDP_HOST
     uint8_t *irdp;
 #endif
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    uint8_t *router;
+#endif
+    uint8_t *igmp;
 } Units;
 
 typedef struct
@@ -253,6 +257,10 @@ static inline void borrow_all(void)
     idemip_test_borrow(&u.conf, IDEMIP_IP4_CONFIG_BORROW, idemip_owner_ip4_config);
     idemip_test_borrow(&u.dispatch, IDEMIP_DISPATCH_BORROW, idemip_owner_dispatch);
     idemip_test_borrow(&u.tick, IDEMIP_TICK_BORROW, idemip_owner_tick);
+    idemip_test_borrow(&u.igmp, IDEMIP_IGMP_BORROW, idemip_owner_igmp);
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    idemip_test_borrow(&u.router, IDEMIP_IRDP_ROUTER_BORROW, idemip_owner_irdp_router);
+#endif
 #if IDEMIP_ENABLE_IP4_IDENT
     idemip_test_borrow(&u.ident, IDEMIP_IP4_IDENT_BORROW, idemip_owner_ip4_ident);
 #endif
@@ -332,6 +340,11 @@ static inline void paths_up(void)
     Output.if_bind(u.output);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
 
+    Igmp.clear(u.igmp);
+    IDEMIP_IGMP_IO(u.igmp)->bind_args.output = u.output;
+    Igmp.bind(u.igmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(u.igmp)->status);
+
     Dispatch.clear(u.dispatch);
     DispatchIo *const di = IDEMIP_DISPATCH_IO(u.dispatch);
     di->bind_args = (DispatchBindArgs){.stats = u.stats,
@@ -341,6 +354,7 @@ static inline void paths_up(void)
                                        .arp = u.arp,
                                        .ip4_addr = u.ip4_addr,
                                        .icmp_in = u.icmp_in,
+                                       .igmp = u.igmp,
                                        .output = u.output};
     Dispatch.bind(u.dispatch);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
@@ -354,6 +368,7 @@ static inline void paths_up(void)
                                    .stats = u.stats,
                                    .arp = u.arp,
                                    .output = u.output,
+                                   .igmp = u.igmp,
                                    .netif = u.netif,
                                    .loopif = u.loopif};
     Tick.bind(u.tick);

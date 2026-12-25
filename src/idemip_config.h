@@ -3713,7 +3713,8 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_OUT_SEG_BYTES > 60u && IDEMIP_TCP_OUT_SEG_BYTES <
 // Spans the operand block and the context together. The assert in ip4_config.c refuses a size that does not hold them.
 #ifndef IDEMIP_IP4_CONFIG_CTX_BYTES
 #define IDEMIP_IP4_CONFIG_CTX_BYTES                                                                                    \
-    (256u + (32u * IDEMIP_ENABLE_TCP) + ((80u + (8u * IDEMIP_IP4_ADDRESSES)) * IDEMIP_ENABLE_IRDP_HOST))
+    (256u + (32u * IDEMIP_ENABLE_TCP) + ((88u + (8u * IDEMIP_IP4_ADDRESSES)) * IDEMIP_ENABLE_IRDP_HOST) +              \
+     ((112u + (40u * IDEMIP_IP4_ADDRESSES)) * IDEMIP_ENABLE_IRDP_ROUTER))
 #endif
 #define IDEMIP_IP4_CONFIG_BORROW                                                                                       \
     (IDEMIP_ENABLE_IP4_CONFIG * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP_OUTPUT *                                         \
