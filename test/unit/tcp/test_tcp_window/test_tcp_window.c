@@ -150,6 +150,7 @@ static void persist_expire(void)
 
 // SHLD-29: "The transmitting host SHOULD send the first zero-window probe when a zero window has existed for the
 // retransmission timeout period". The first probe is "at least one octet of new data".
+// RFC 9293 MUST-36 has the probe of a zero window.
 void test_the_first_probe_is_one_new_octet_after_the_retransmission_timeout(void)
 {
     conn(0u, 3000u, 0u);

@@ -56,7 +56,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_TCP_IN_ACT_ACKED (1u << 12)      ///< SND.UNA advanced by @ref TcpInResult::acked
 #define IDEMIP_TCP_IN_ACT_HOLD (1u << 13)       ///< hold for later processing (sec 3.10.7.4, SHLD-31)
 #define IDEMIP_TCP_IN_ACT_2MSL (1u << 14)       ///< "restart the 2 MSL time-wait timeout"
-#define IDEMIP_TCP_IN_ACT_DUPACK (1u << 15)     ///< "If the ACK is a duplicate (SEG.ACK =< SND.UNA)"
+#define IDEMIP_TCP_IN_ACT_DUPACK (1u << 15)     ///< a duplicate ACK of RFC 5681 sec 2, with a window that is open
 #define IDEMIP_TCP_IN_ACT_WND (1u << 16)        ///< "the send window should be updated"
 
 /**
@@ -135,6 +135,9 @@ EMBED_BEGIN_DECLS
  * IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE.
  */
 #define IDEMIP_TCP_IN_ACT_TIME_WAIT (1u << 24)
+
+/** @brief The ACK of the segment passed the test of RFC 5961 sec 5.2, so a blind attacker did not send it. */
+#define IDEMIP_TCP_IN_ACT_ACK_VALID (1u << 25)
 
 // ---------------------------------------------------------------------------
 // Options a parse found (RFC 9293 sec 3.2, RFC 7323, RFC 2018)

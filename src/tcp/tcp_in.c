@@ -165,6 +165,7 @@ static void tcp_in_put_ack(TcpInIo *io)
 // prefers: "acknowledging at least every second segment, regardless of size". The first segment waits
 // for TcpPcbCtl::delack_ms, and the second takes the acknowledgment at once. A segment that fills all
 // or part of a gap takes it at once too.
+// The second segment is SHLD-19 of RFC 9293.
 static void tcp_in_ack_text(TcpInIo *io)
 {
     if (io->ctl.delack_ms == 0u || io->ctl.ack_segs != 0u || io->held)
@@ -359,6 +360,7 @@ static void tcp_in_accecn_option(TcpInOpts *opts, const uint8_t *opt, uint8_t ki
 // No Operation and Maximum Segment Size are the three that MUST-4 names. SEG.LEN is the data octets "counting SYN and
 // FIN" (sec 3.4). RFC 7323 sec 2.3: "The window field (SEG.WND) in the header of every incoming segment, with the
 // exception of <SYN> segments, MUST be left-shifted by Snd.Wind.Shift bits."
+// Each option but kinds 0 and 1 has a length (RFC 9293 MUST-68). The MSS option is RFC 9293 MUST-14.
 void idemip_tcp_in_parse(uint8_t *work)
 {
     if (!work)
@@ -555,6 +557,41 @@ static void tcp_in_take_mss(TcpInIo *io)
         (io->parse_args.ip_version == 6u) ? (uint16_t)IDEMIP_TCP_MSS_DEFAULT_IP6 : (uint16_t)IDEMIP_TCP_MSS_DEFAULT_IP4;
 }
 
+// The options of a SYN or a SYN,ACK that this end uses too. The SYN,ACK has an option where its bit here is on, and the
+// shift counts go to each window after the SYN exchange.
+//
+// RFC 7323 sec 2.3: "Upon receiving a <SYN> segment with a Window Scale option containing shift.cnt = S, a TCP MUST set
+// Snd.Wind.Shift to S and MUST set Rcv.Wind.Shift to R; otherwise, it MUST set both Snd.Wind.Shift and Rcv.Wind.Shift
+// to zero." The caller has R in rcv_scale. Appendix A saves SEG.TSval in TS.Recent and turns on Snd.TS.OK. RFC 2018 sec
+// 2 has the option in the SYN alone.
+static void tcp_in_take_options(TcpInIo *io)
+{
+    TcpPcbCtl *const ctl = &io->ctl;
+    ctl->flags &= (uint16_t)~(IDEMIP_TCP_CTL_TS_OK | IDEMIP_TCP_CTL_SACK_OK);
+    ctl->snd_scale = 0u;
+    // Explicit cast narrows the mask result, which keeps the other bits.
+    ctl->tx = (uint16_t)(ctl->tx & ~IDEMIP_TCP_TX_WS_OK);
+    if ((io->opts.present & IDEMIP_TCP_IN_OPT_WS) != 0u && (ctl->refuse & IDEMIP_TCP_REFUSE_WS) == 0u)
+    {
+        ctl->snd_scale = (io->opts.ws < (uint8_t)IDEMIP_TCP_WS_MAX) ? io->opts.ws : (uint8_t)IDEMIP_TCP_WS_MAX;
+        ctl->tx |= (uint16_t)IDEMIP_TCP_TX_WS_OK;
+    }
+    else
+    {
+        ctl->rcv_scale = 0u;
+    }
+    if ((io->opts.present & IDEMIP_TCP_IN_OPT_TS) != 0u && (ctl->refuse & IDEMIP_TCP_REFUSE_TS) == 0u)
+    {
+        ctl->flags |= (uint16_t)IDEMIP_TCP_CTL_TS_OK;
+        ctl->ts_recent = io->opts.tsval;
+        ctl->ts_recent_ms = io->now_ms;
+    }
+    if ((io->opts.present & IDEMIP_TCP_IN_OPT_SACK_PERM) != 0u && (ctl->refuse & IDEMIP_TCP_REFUSE_SACK) == 0u)
+    {
+        ctl->flags |= (uint16_t)IDEMIP_TCP_CTL_SACK_OK;
+    }
+}
+
 #if IDEMIP_ENABLE_TCP_ACCECN
 
 // RFC 9768 sec 3.2.3.2.4: "in either direction the initial value of the EE0B field or EE1B field in an AccECN Option
@@ -706,6 +743,7 @@ static void tcp_in_take_irs(TcpInIo *io)
     io->vars.irs = io->seg.seq;
     io->vars.rcv_nxt = io->seg.seq + 1u;
     io->vars.rcv_up = io->vars.rcv_nxt;
+    io->ctl.rcv_read = io->vars.rcv_nxt;
 }
 
 // RFC 9293 sec 3.10.7.2 LISTEN STATE, its four checks in order. The ISS the third needs is
@@ -761,6 +799,9 @@ void idemip_tcp_in_listen(uint8_t *work)
     }
     io->state = IDEMIP_TCP_STATE_SYN_RECEIVED;
     tcp_in_take_mss(io);
+    io->ctl.rcv_scale = idemip_tcp_wnd_shift(io->vars.rcv_wnd);
+    io->ctl.rcv_buff = io->vars.rcv_wnd;
+    tcp_in_take_options(io);
     tcp_in_ecn_setup(io);
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     tcp_in_fastopen_text(io);
@@ -878,6 +919,7 @@ void idemip_tcp_in_syn_sent(uint8_t *work)
     // thereby acknowledged should be removed."
     tcp_in_take_irs(io);
     tcp_in_take_mss(io);
+    tcp_in_take_options(io);
     tcp_in_ecn_setup(io);
     if (ack_ok)
     {
@@ -919,7 +961,7 @@ void idemip_tcp_in_syn_sent(uint8_t *work)
         return;
     }
     // "Otherwise, enter SYN-RECEIVED, form a SYN,ACK segment <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK> and
-    // send it."
+    // send it." RFC 9293 MUST-10 has this simultaneous open.
     io->state = IDEMIP_TCP_STATE_SYN_RECEIVED;
     io->reply.seq = io->vars.iss;
     io->reply.ack = io->vars.rcv_nxt;
@@ -943,6 +985,7 @@ static void tcp_in_to_listen(TcpInIo *io)
         io->vars.snd_nxt = io->ctl.tw.snd_nxt;
         io->vars.rcv_nxt = io->ctl.tw.rcv_nxt;
         io->vars.rcv_up = io->ctl.tw.rcv_nxt;
+        io->ctl.rcv_read = io->ctl.tw.rcv_nxt; // the application of the old connection is gone
         io->ctl.last_ack_sent = io->ctl.tw.rcv_nxt;
         io->ctl.ts_recent = io->ctl.tw.ts_recent;
         io->ctl.ts_recent_ms = io->ctl.tw.ts_recent_ms;
@@ -970,6 +1013,7 @@ static void tcp_in_to_listen(TcpInIo *io)
 
 // How a connection ends in each state, on a reset that is valid and on a hard ICMP error. The two callers
 // refuse CLOSED and LISTEN, which have no connection to end.
+// The act bits tell the application how it ended (RFC 9293 MUST-12).
 static void tcp_in_end(TcpInIo *io)
 {
     io->res.act |= IDEMIP_TCP_IN_ACT_FLUSH;
@@ -1091,6 +1135,8 @@ static embed_bool tcp_in_ecn_again(TcpInIo *io)
 // irrespective of the sequence number, TCP MUST send an ACK (also referred to as challenge ACK) to
 // the remote peer ... After sending the acknowledgment, TCP MUST drop the unacceptable segment and
 // stop processing further." Reports true when processing stops here.
+// RFC 9293 sec 3.10.7.4 has it as "TCP endpoints MUST send a 'challenge ACK' to the remote peer", and "TCP
+// implementations MUST drop the unacceptable segment and stop processing further".
 static embed_bool tcp_in_check_syn(TcpInIo *io)
 {
     if ((io->seg.flags & IDEMIP_TCP_SYN) == 0u)
@@ -1338,7 +1384,8 @@ static embed_bool tcp_in_check_ack(TcpInIo *io)
     }
     // RFC 5961 sec 5.2: "The ACK value is considered acceptable only if it is in the range of
     // ((SND.UNA - MAX.SND.WND) <= SEG.ACK <= SND.NXT). All incoming segments whose ACK value doesn't
-    // satisfy the above condition MUST be discarded and an ACK sent back."
+    // satisfy the above condition MUST be discarded and an ACK sent back." RFC 9293 sec 3.10.7.4 has both rules again,
+    // with "MUST add an input check that the ACK value is acceptable only if it is in the range".
     if (!tcp_in_ack_in_range(io->seg.ack, io->vars.snd_una, io->vars.snd_nxt, io->ctl.max_snd_wnd))
     {
         tcp_in_put_refusal(io);
@@ -1373,6 +1420,7 @@ static embed_bool tcp_in_check_ack(TcpInIo *io)
     tcp_in_keep_rearm(io);
     tcp_in_take_ts(io);
     tcp_in_ecn_take(io);
+    io->res.act |= IDEMIP_TCP_IN_ACT_ACK_VALID;
 
     // "ESTABLISHED STATE: If SND.UNA < SEG.ACK =< SND.NXT, then set SND.UNA <- SEG.ACK. Any segments
     // on the retransmission queue that are thereby entirely acknowledged are removed ... If the ACK
@@ -1386,8 +1434,14 @@ static embed_bool tcp_in_check_ack(TcpInIo *io)
         io->vars.snd_una = io->seg.ack;
         io->res.act |= IDEMIP_TCP_IN_ACT_ACKED;
     }
-    else
+    else if (io->vars.snd_nxt != io->vars.snd_una && io->seg.len == 0u && io->seg.ack == io->vars.snd_una &&
+             io->seg.wnd == io->vars.snd_wnd && io->seg.wnd != 0u)
     {
+        // RFC 5681 sec 2: "(a) the receiver of the ACK has outstanding data, (b) the incoming acknowledgment carries no
+        // data, (c) the SYN and FIN bits are both off, (d) the acknowledgment number is equal to the greatest
+        // acknowledgment received on the given connection (TCP.UNA from [RFC793]) and (e) the advertised window in the
+        // incoming acknowledgment equals the advertised window in the last incoming acknowledgment." SEG.LEN counts the
+        // SYN and the FIN. A window of zero answers a probe of RFC 9293 sec 3.8.6.1, and no segment is lost then.
         io->res.act |= IDEMIP_TCP_IN_ACT_DUPACK;
     }
 #if IDEMIP_ENABLE_TCP_ACCECN
@@ -1437,8 +1491,9 @@ static embed_bool tcp_in_check_ack(TcpInIo *io)
     }
 
     // Our FIN occupies the last sequence number this side sent, so it is acknowledged exactly when
-    // SND.UNA has reached SND.NXT.
-    embed_bool fin_acked = (io->vars.snd_una == io->vars.snd_nxt) ? EMBED_TRUE : EMBED_FALSE;
+    // SND.UNA has reached SND.NXT. A FIN that waits for the data ahead of it has no number yet.
+    const embed_bool fin_acked =
+        (embed_bool)(io->vars.snd_una == io->vars.snd_nxt && (io->ctl.tx & IDEMIP_TCP_TX_FIN_OWED) == 0u);
     switch (io->state)
     {
     case IDEMIP_TCP_STATE_FIN_WAIT_1:
@@ -1487,6 +1542,8 @@ static embed_bool tcp_in_check_ack(TcpInIo *io)
 // the sequence number in this segment", so the sequence number it names is SEG.SEQ+SEG.UP and
 // "RCV.UP <- max(RCV.UP,SEG.UP)" is a comparison in that space. The pointer names "the octet following the urgent data"
 // (sec 3.8.5 MUST-30, MUST-62), so RCV.UP - RCV.NXT is the urgent data that is left, of any length (MUST-31).
+// The application sees from it how much remains (RFC 9293 MUST-33). The act bit is one of the reports of RFC 9293 sec
+// 3.9.1.8: "the conditions that are reported asynchronously to the application MUST include".
 static void tcp_in_check_urg(TcpInIo *io)
 {
     if ((io->seg.flags & IDEMIP_TCP_URG) == 0u)
@@ -1927,6 +1984,9 @@ static TcpIcmpClass tcp_icmp_class6(uint8_t type, uint8_t code)
 #endif // IDEMIP_ENABLE_IPV6
 
 // A version that the build leaves out has no connection, so its answer stops nothing.
+// A soft error goes to the application (RFC 9293 MUST-47, SHLD-25), and the connection goes on (RFC 9293 MUST-56).
+// It is one of the reports of RFC 9293 sec 3.9.1.8: "the conditions that are reported asynchronously to the application
+// MUST include".
 static TcpIcmpClass tcp_icmp_class(const TcpIcmpArgs *args)
 {
 #if IDEMIP_ENABLE_IPV6

@@ -351,7 +351,7 @@ void test_parse_refuses_a_data_offset_that_names_no_header(void)
 }
 
 // RFC 9293 sec 3.2's kind 2, RFC 7323 sec 2.2's kind 3 and sec 3.2's kind 8, and RFC 2018 sec 2's
-// kind 4, read where the Data Offset puts them.
+// kind 4, read where the Data Offset puts them. RFC 9293 MUST-14 has the MSS option read.
 void test_parse_reads_the_section_3_2_options(void)
 {
     static const uint8_t opts[24] = {2u,    4u,    0x05u, 0xB4u, // kind 2, length 4, MSS 1460
@@ -407,6 +407,7 @@ void test_parse_refuses_a_call_missing_any_of_the_three_pointers(void)
 // build reads a fixed length. A kind arriving at some other length is not that option, so it is
 // stepped over rather than read at the length it claims - the walk knows how far to step, the reader
 // does not have to guess what the bytes meant.
+// RFC 9293 MUST-68 gives each of these kinds a length field.
 void test_an_option_of_a_known_kind_at_the_wrong_length_is_not_read(void)
 {
     static const uint8_t opts[24] = {
@@ -426,6 +427,7 @@ void test_an_option_of_a_known_kind_at_the_wrong_length_is_not_read(void)
 
 // RFC 2018 sec 3: "A SACK option that specifies n blocks will have a length of 8*n+2 bytes, so the 40
 // bytes available for TCP options can specify a maximum of 4 blocks."
+// The segment has no SYN, and RFC 9293 MUST-5 has an option in any segment.
 void test_parse_reads_the_blocks_of_a_sack_option(void)
 {
     static const uint8_t four[36] = {
@@ -768,6 +770,8 @@ void test_a_delayed_acknowledgment_deadline_on_the_stopped_value_takes_the_next_
 //
 // Remove that step and this connection is torn down by a reset whose sequence number was guessed
 // rather than known, which is the blind reset attack of sec 3.1 and CVE-2004-0230.
+// RFC 9293 sec 3.10.7.4: "TCP endpoints MUST send an acknowledgment (challenge ACK)", and "TCP endpoints MUST drop the
+// unacceptable segment and stop processing the incoming packet further".
 void test_an_in_window_reset_that_is_not_rcv_nxt_draws_a_challenge_ack(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 140u, 500u, 100u);
@@ -787,6 +791,8 @@ void test_an_in_window_reset_that_is_not_rcv_nxt_draws_a_challenge_ack(void)
 
 // RFC 5961 sec 3.2 step 2: "If the RST bit is set and the sequence number exactly matches the next
 // expected sequence number (RCV.NXT), then TCP MUST reset the connection."
+// RFC 9293 MUST-12: the application hears of an abort.
+// RFC 9293 sec 3.10.7.4: "TCP endpoints MUST reset the connection in the manner prescribed below".
 void test_a_reset_at_rcv_nxt_resets_the_connection(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 140u, 500u, 100u);
@@ -948,6 +954,8 @@ void test_an_abort_ends_each_state_as_a_reset_does(void)
 //
 // Remove the challenge and the RFC 793 behavior sec 4.2 replaces takes over: an in-window SYN is
 // answered with a reset, which is the tear-down sec 4.1 describes an attacker reaching by guessing.
+// RFC 9293 sec 3.10.7.4: "TCP endpoints MUST send a 'challenge ACK' to the remote peer", and "TCP implementations MUST
+// drop the unacceptable segment and stop processing further".
 void test_a_syn_in_a_synchronized_state_draws_a_challenge_ack_not_a_reset(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 140u, 500u, 100u);
@@ -1084,7 +1092,7 @@ void test_one_connection_does_not_use_up_the_challenges_of_another(void)
 
 // RFC 5961 sec 5.2: "The ACK value is considered acceptable only if it is in the range of
 // ((SND.UNA - MAX.SND.WND) <= SEG.ACK <= SND.NXT). All incoming segments whose ACK value doesn't
-// satisfy the above condition MUST be discarded and an ACK sent back."
+// satisfy the above condition MUST be discarded and an ACK sent back." RFC 9293 sec 3.10.7.4 has the same text.
 //
 // Remove that range and RFC 793's own rule takes over, under which "the ACK value of any data segment
 // is considered valid as long as it does not acknowledge data ahead of the next segment to send"
@@ -1793,7 +1801,104 @@ void test_listen_takes_the_default_send_mss_for_an_option_of_zero(void)
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_MSS_DEFAULT_IP4, IO(work_a)->ctl.mss);
 }
 
+// --- the options of the SYN exchange ------------------------------------------
+
+#define ALL_THREE (IDEMIP_TCP_IN_OPT_WS | IDEMIP_TCP_IN_OPT_TS | IDEMIP_TCP_IN_OPT_SACK_PERM)
+
+typedef struct
+{
+    uint32_t wnd;     // the receive window
+    uint8_t present;  // the options of the SYN
+    uint8_t ws;       // its shift count
+    uint8_t refuse;   // the options that this end does not use
+    uint8_t snd;      // Snd.Wind.Shift
+    uint8_t rcv;      // Rcv.Wind.Shift
+    uint16_t ctl_set; // the bits of the connection
+} SynOptions;
+
+static const SynOptions g_syn_options[] = {
+    {1u << 20, ALL_THREE, 7u, 0u, 7u, 5u, IDEMIP_TCP_CTL_TS_OK | IDEMIP_TCP_CTL_SACK_OK},
+    // RFC 7323 sec 2.3 has 14 take the place of a larger count, and sec 2.2 has a count of zero offer the option too.
+    {65535u, ALL_THREE, 15u, 0u, 14u, 0u, IDEMIP_TCP_CTL_TS_OK | IDEMIP_TCP_CTL_SACK_OK},
+    {0xFFFFFFFFu, ALL_THREE, 0u, 0u, 0u, 14u, IDEMIP_TCP_CTL_TS_OK | IDEMIP_TCP_CTL_SACK_OK},
+    {1u << 20, 0u, 7u, 0u, 0u, 0u, 0u},
+    {1u << 20, IDEMIP_TCP_IN_OPT_WS, 3u, 0u, 3u, 5u, 0u},
+    {1u << 20, IDEMIP_TCP_IN_OPT_TS, 3u, 0u, 0u, 0u, IDEMIP_TCP_CTL_TS_OK},
+    {1u << 20, IDEMIP_TCP_IN_OPT_SACK_PERM, 3u, 0u, 0u, 0u, IDEMIP_TCP_CTL_SACK_OK},
+    {1u << 20, ALL_THREE, 7u, IDEMIP_TCP_REFUSE_WS, 0u, 0u, IDEMIP_TCP_CTL_TS_OK | IDEMIP_TCP_CTL_SACK_OK},
+    {1u << 20, ALL_THREE, 7u, IDEMIP_TCP_REFUSE_TS, 7u, 5u, IDEMIP_TCP_CTL_SACK_OK},
+    {1u << 20, ALL_THREE, 7u, IDEMIP_TCP_REFUSE_SACK, 7u, 5u, IDEMIP_TCP_CTL_TS_OK},
+};
+
+static void syn_options(const SynOptions *row)
+{
+    IO(work_a)->vars.rcv_wnd = row->wnd;
+    IO(work_a)->ctl.refuse = row->refuse;
+    // What the TCB had before says nothing about this SYN.
+    IO(work_a)->ctl.snd_scale = 9u;
+    IO(work_a)->ctl.flags = (uint16_t)(IDEMIP_TCP_CTL_TS_OK | IDEMIP_TCP_CTL_SACK_OK);
+    IO(work_a)->now_ms = 4242u;
+    IO(work_a)->opts = (TcpInOpts){0};
+    IO(work_a)->opts.present = row->present;
+    IO(work_a)->opts.ws = row->ws;
+    IO(work_a)->opts.tsval = 0x11223344u;
+}
+
+static void expect_options(const SynOptions *row)
+{
+    const embed_bool ts = (embed_bool)((row->ctl_set & IDEMIP_TCP_CTL_TS_OK) != 0u);
+    TEST_ASSERT_EQUAL_UINT8(row->snd, IO(work_a)->ctl.snd_scale);
+    TEST_ASSERT_EQUAL_UINT8(row->rcv, IO(work_a)->ctl.rcv_scale);
+    TEST_ASSERT_EQUAL_HEX16(row->ctl_set, IO(work_a)->ctl.flags & (IDEMIP_TCP_CTL_TS_OK | IDEMIP_TCP_CTL_SACK_OK));
+    TEST_ASSERT_EQUAL_HEX32(ts ? 0x11223344u : 0u, IO(work_a)->ctl.ts_recent);
+    TEST_ASSERT_EQUAL_UINT32(ts ? 4242u : 0u, IO(work_a)->ctl.ts_recent_ms);
+}
+
+// RFC 7323 sec 2.3 and Appendix A, RFC 2018 sec 2: a SYN in the LISTEN state turns on each option that it has and that
+// this end uses. A SYN with no Window Scale option leaves both shifts at zero.
+void test_listen_takes_the_options_of_the_syn(void)
+{
+    for (unsigned i = 0u; i < sizeof g_syn_options / sizeof g_syn_options[0]; i++)
+    {
+        conn(work_a, IDEMIP_TCP_STATE_LISTEN, 0u, 0u, 0u, 4096u);
+        IO(work_a)->vars.iss = 300u;
+        syn_options(&g_syn_options[i]);
+        seg(work_a, 100u, 0u, 1u, 0u, (uint8_t)IDEMIP_TCP_SYN);
+        TcpIn.listen(work_a);
+        TEST_ASSERT_EQUAL_INT((int)IDEMIP_TCP_STATE_SYN_RECEIVED, (int)IO(work_a)->state);
+        expect_options(&g_syn_options[i]);
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(4096u, IO(work_a)->vars.snd_wnd, "the window of a SYN has no scale");
+    }
+}
+
 // --- RFC 9293 sec 3.10.7.3, the SYN-SENT state --------------------------------
+
+// The SYN,ACK, and the SYN of a simultaneous open, turn on the options of an active OPEN. Rcv.Wind.Shift is the count
+// that the SYN of this end had, whatever the window is now.
+void test_syn_sent_takes_the_options_of_the_answer(void)
+{
+    static const uint8_t answers[] = {(uint8_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), (uint8_t)IDEMIP_TCP_SYN};
+    for (unsigned i = 0u; i < (sizeof g_syn_options / sizeof g_syn_options[0]) * 2u; i++)
+    {
+        const SynOptions *const row = &g_syn_options[i >> 1];
+        conn(work_a, IDEMIP_TCP_STATE_SYN_SENT, 100u, 101u, 0u, 4096u);
+        IO(work_a)->vars.iss = 100u;
+        syn_options(row);
+        IO(work_a)->ctl.rcv_scale = (row->rcv != 0u) ? row->rcv : 5u;
+        IO(work_a)->vars.rcv_wnd = 100u;
+        seg(work_a, 300u, 101u, 1u, 0u, answers[i & 1u]);
+        TcpIn.syn_sent(work_a);
+        TEST_ASSERT_EQUAL_INT((int)(((i & 1u) == 0u) ? IDEMIP_TCP_STATE_ESTABLISHED : IDEMIP_TCP_STATE_SYN_RECEIVED),
+                              (int)IO(work_a)->state);
+        SynOptions want = *row;
+        if (row->rcv == 0u && (row->present & IDEMIP_TCP_IN_OPT_WS) != 0u && row->refuse != IDEMIP_TCP_REFUSE_WS)
+        {
+            want.rcv = 5u;
+        }
+        expect_options(&want);
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(4096u, IO(work_a)->vars.snd_wnd, "the window of a SYN has no scale");
+    }
+}
 
 // RFC 9293 sec 3.7.1: the MSS Option of the SYN,ACK gives the send MSS of an active OPEN.
 void test_syn_sent_takes_the_send_mss_from_the_option_of_the_syn_ack(void)
@@ -1929,6 +2034,7 @@ void test_syn_sent_resets_an_acknowledgment_of_the_initial_sequence_number_itsel
 // RFC 9293 sec 3.5 Figure 7 lines 2 and 3, the simultaneous open: A sent "<SEQ=100><CTL=SYN>" and
 // "<SEQ=300><CTL=SYN>" arrives carrying no acknowledgment, so A enters SYN-RECEIVED and forms
 // "<SEQ=100><ACK=301><CTL=SYN,ACK>".
+// RFC 9293 MUST-10 has this open.
 void test_syn_sent_enters_syn_received_on_the_simultaneous_open_of_figure_7(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_SYN_SENT, 100u, 101u, 0u, 4096u);
@@ -2128,6 +2234,7 @@ void test_an_ack_of_something_not_yet_sent_is_dropped_and_acknowledged(void)
 // "If the URG bit is set, RCV.UP <- max(RCV.UP,SEG.UP), and signal the user that the remote side has
 // urgent data". sec 3.1 makes the Urgent Pointer "a positive offset from the sequence number in this
 // segment".
+// RFC 9293 MUST-33: RCV.UP less RCV.NXT is the urgent data that remains.
 void test_the_urgent_pointer_advances_rcv_up_and_never_retreats(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 100u, 200u, 500u, 1000u);
@@ -2359,6 +2466,7 @@ void test_text_and_urg_after_a_fin_are_ignored(void)
 // RFC 9293 sec 3.6 Figure 12 line 2 from the closed-upon side: "<SEQ=100><ACK=300><CTL=FIN,ACK>"
 // arrives on an ESTABLISHED connection, "advance RCV.NXT over the FIN, and send an acknowledgment for
 // the FIN", and "Enter the CLOSE-WAIT state".
+// RFC 9293 MUST-12: the application hears of a normal close.
 void test_the_fin_of_figure_12_moves_established_to_close_wait(void)
 {
     conn(work_a, IDEMIP_TCP_STATE_ESTABLISHED, 300u, 300u, 100u, 4096u);

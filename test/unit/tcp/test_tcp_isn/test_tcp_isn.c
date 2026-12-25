@@ -328,6 +328,7 @@ static int carries(const uint8_t *w, size_t off, size_t len, const uint8_t *need
 // 28 octets, whose SHA-256 begins 7f9fa667. M is base 0 plus 1000 ms at 250 ticks each, so
 // ISN = 250000 + 0x7F9FA667 = 0x7FA376F7. The digest is an independent SHA-256's, not this code's, so
 // the case pins the byte layout and the hash together.
+// RFC 9293 MUST-8 has the clock M, and SHLD-1 the sum.
 void test_the_isn_is_m_plus_f_over_the_connection_id(void)
 {
     ready(work_a, g_key, sizeof g_key, 0u);

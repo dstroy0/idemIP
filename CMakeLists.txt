@@ -30,6 +30,13 @@ if(IDEMIP_COVERAGE)
     add_compile_definitions("EMBED_INLINE=static inline")
 endif()
 
+# A suite then runs the one case that the environment variable IDEMIP_CASE names. The traceability tools need it, to see
+# what one case enters and which fault it finds. A coverage build has it.
+option(IDEMIP_CASE_SELECT "Let IDEMIP_CASE name the one case of a suite that runs" OFF)
+if(IDEMIP_COVERAGE)
+    set(IDEMIP_CASE_SELECT ON)
+endif()
+
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()

@@ -3171,14 +3171,19 @@ EMBED_STATIC_ASSERT(((IDEMIP_UDP_REASS_CTX_BYTES | IDEMIP_UDP_REASS_ROW_BYTES) &
 // checked against, the RFC 7323 window scales and timestamps, the
 // RFC 2018 SACK blocks at 8 octets each, the RFC 6675 scoreboard of IDEMIP_TCP_SACK_RANGES ranges at 8
 // octets each with HighRxt and RescueRxt, the RFC 1122 sec 4.2.3.6 keepalive counters, and the heads
-// of the three queues below. That is more than 256 octets, so a TCB takes 512. The RFC 8985 table of
-// IDEMIP_ENABLE_TCP_RACK takes it past 512 at the default IDEMIP_TCP_RACK_SEGS, so a TCB then takes
-// 1024. A static assert in tcp_pcb.c names the shift that a larger table needs. A listener is the
+// of the three queues below. That is 320 octets, and each feature adds its own, so a TCB takes 512 or
+// 1024 by their sum. IDEMIP_ENABLE_TCP_RACK alone takes it past 512 at the default IDEMIP_TCP_RACK_SEGS.
+// A static assert in tcp_pcb.c names the shift that a larger table needs. A listener is the
 // address pair, the port, the state and the backlog. A send-queue segment is its sequence number,
 // length, option flags and data reference. An out-of-order segment is the pinned receive descriptor
 // with its sequence number, length and offset.
+#define IDEMIP_TCP_TCB_ROUTE_BYTES (44u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE)
+#define IDEMIP_TCP_TCB_BYTES                                                                                           \
+    (320u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES + IDEMIP_TCP_ACCECN_CTL_BYTES +    \
+     IDEMIP_TCP_TCB_ROUTE_BYTES)
 #ifndef IDEMIP_TCP_PCB_ENTRY_SHIFT
-#define IDEMIP_TCP_PCB_ENTRY_SHIFT (9u + IDEMIP_ENABLE_TCP_RACK)
+#define IDEMIP_TCP_PCB_ENTRY_SHIFT                                                                                     \
+    (9u + ((IDEMIP_TCP_TCB_BYTES > 512u) ? 1u : 0u) + ((IDEMIP_TCP_TCB_BYTES > 1024u) ? 1u : 0u))
 #endif
 #ifndef IDEMIP_TCP_LISTEN_ENTRY_SHIFT
 #define IDEMIP_TCP_LISTEN_ENTRY_SHIFT 6u
@@ -3227,7 +3232,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_UDP_REASS_CTX_BYTES | IDEMIP_UDP_REASS_ROW_BYTES) &
 #define IDEMIP_TCP_ROUTE_PCB_BYTES (24u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE)
 #ifndef IDEMIP_TCP_PCB_CTX_BYTES
 #define IDEMIP_TCP_PCB_CTX_BYTES                                                                                       \
-    (536u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_PCB_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +  \
+    (552u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_PCB_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +  \
      IDEMIP_TCP_ROUTE_PCB_BYTES + IDEMIP_TCP_ACCECN_CTL_BYTES)
 #endif
 #define IDEMIP_TCP_PCB_BORROW                                                                                          \
@@ -3244,7 +3249,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_UDP_REASS_CTX_BYTES | IDEMIP_UDP_REASS_ROW_BYTES) &
 // 8-octet pointers. The context behind it is the mark clear leaves, 4 more.
 #ifndef IDEMIP_TCP_IN_CTX_BYTES
 #define IDEMIP_TCP_IN_CTX_BYTES                                                                                        \
-    (416u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_IN_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +   \
+    (432u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_IN_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +   \
      IDEMIP_TCP_ACCECN_CTL_BYTES + IDEMIP_TCP_ACCECN_IN_BYTES)
 #endif
 #define IDEMIP_TCP_IN_BORROW (IDEMIP_TCP_IN_CTX_BYTES)
@@ -3257,8 +3262,8 @@ EMBED_STATIC_ASSERT(((IDEMIP_UDP_REASS_CTX_BYTES | IDEMIP_UDP_REASS_ROW_BYTES) &
 // with 8-octet pointers. The context behind it is the mark clear leaves.
 #ifndef IDEMIP_TCP_OUT_CTX_BYTES
 #define IDEMIP_TCP_OUT_CTX_BYTES                                                                                       \
-    (512u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_OUT_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +  \
-     IDEMIP_TCP_ACCECN_CTL_BYTES + IDEMIP_TCP_ACCECN_OUT_BYTES + (176u * IDEMIP_ENABLE_IP_OUTPUT))
+    (528u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_OUT_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +  \
+     IDEMIP_TCP_ACCECN_CTL_BYTES + IDEMIP_TCP_ACCECN_OUT_BYTES + (208u * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
 // The segment that tcp_out builds for the send path: a header with 40 octets of options, and the data. It bounds the
 // data octets of one segment.
@@ -3392,7 +3397,8 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 // The region ahead of the table carries the operand block as well as the context: sizeof(TickIo) is
 // 176 on a target with 8-octet pointers and the context is 32, so the assert in tick.c holds at 256.
 #ifndef IDEMIP_TICK_CTX_BYTES
-#define IDEMIP_TICK_CTX_BYTES (272u + (16u * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
+#define IDEMIP_TICK_CTX_BYTES                                                                                          \
+    (272u + ((16u + (32u * IDEMIP_ENABLE_TCP)) * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
 #define IDEMIP_TICK_BORROW (IDEMIP_TICK_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_TICK_IF_ENTRY_SHIFT))
 

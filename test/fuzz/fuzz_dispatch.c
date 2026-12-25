@@ -150,7 +150,7 @@ static uint8_t *tcp_in_mem;
 #define TCP_ISN_MEM_BYTES ((size_t)(IDEMIP_TCP_ISN_BORROW))
 static uint8_t *tcp_isn_mem;
 #if IDEMIP_ENABLE_IP_OUTPUT
-#define TCP_OUT_MEM_BYTES ((size_t)(IDEMIP_TCP_OUT_BORROW))
+#define TCP_OUT_MEM_BYTES ((size_t)(IDEMIP_TCP_OUT_BORROW) + 64u)
 static uint8_t *tcp_out_mem;
 #endif
 #if IDEMIP_ENABLE_TCP_AO
@@ -207,6 +207,8 @@ static void fuzz_active_open(uint8_t ip_version, const uint8_t *local, const uin
     tp->vars.iss = FUZZ_ACTIVE_ISS;
     tp->vars.snd_una = FUZZ_ACTIVE_ISS;
     tp->vars.snd_nxt = FUZZ_ACTIVE_ISS + 1u;
+    tp->vars.rcv_wnd = IDEMIP_TCP_WND;
+    tp->ctl.rcv_buff = IDEMIP_TCP_WND;
     tp->state = IDEMIP_TCP_STATE_SYN_SENT;
     TcpPcb.store(tcp_pcb_mem);
     FUZZ_CHECK(tp->status == IDEMIP_OK, "the active OPEN would not enter SYN-SENT");
@@ -236,6 +238,8 @@ static void fuzz_time_wait(const uint8_t *local, const uint8_t *remote)
         tp->vars.rcv_nxt = FUZZ_OLD_RCV;
         tp->vars.rcv_up = FUZZ_OLD_RCV;
         tp->vars.rcv_wnd = IDEMIP_TCP_WND;
+        tp->ctl.rcv_buff = IDEMIP_TCP_WND;
+        tp->ctl.rcv_read = FUZZ_OLD_RCV;
         tp->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_TS_OK;
         tp->ctl.ts_recent = FUZZ_OLD_TS;
         tp->state = path[i];
@@ -554,6 +558,57 @@ static void fuzz_output6(uint32_t now_ms)
 
 #endif
 
+#if IDEMIP_ENABLE_TCP
+// The application writes on each connection that is open, and takes what came. It closes the ones that the peer closed.
+// Then each timer that is due runs.
+static void fuzz_tcp(uint32_t now_ms)
+{
+    static const uint8_t text[700] = {0x5Au};
+    TcpOutIo *const unit = IDEMIP_TCP_OUT_IO(tcp_out_mem);
+    TcpPcbIo *const table = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    for (uint16_t pcb = 0u; pcb < IDEMIP_TCP_PCBS; pcb++)
+    {
+        table->pcb_args.index = pcb;
+        TcpPcb.load(tcp_pcb_mem);
+        if (table->status != IDEMIP_OK || table->state < IDEMIP_TCP_STATE_ESTABLISHED)
+        {
+            continue;
+        }
+        const IdemIpTcpState state = table->state;
+        const uint32_t waits = table->vars.rcv_nxt - table->ctl.rcv_read;
+        FUZZ_CHECK(waits <= table->ctl.rcv_buff + 1u, "the application has more than the receive window ever let in");
+        // Explicit cast reads a distance in the sequence space as signed.
+        FUZZ_CHECK((int32_t)(table->vars.snd_nxt - table->vars.snd_una) >= 0, "SND.UNA is past SND.NXT");
+        unit->run_args =
+            (TcpOutRunArgs){.pcb = pcb, .now_ms = now_ms, .len = (uint16_t)((waits < 600u) ? waits : 600u)};
+        TcpOut.taken(tcp_out_mem);
+        FUZZ_CHECK(unit->status == IDEMIP_OK, "the application could not take its data");
+        unit->run_args = (TcpOutRunArgs){.data = text, .len = sizeof text, .pcb = pcb, .now_ms = now_ms};
+        TcpOut.write(tcp_out_mem);
+        const embed_bool open =
+            (embed_bool)(state == IDEMIP_TCP_STATE_ESTABLISHED || state == IDEMIP_TCP_STATE_CLOSE_WAIT);
+        FUZZ_CHECK(open == (embed_bool)(unit->status != IDEMIP_ERR), "a write does not follow the state");
+        if (state == IDEMIP_TCP_STATE_CLOSE_WAIT)
+        {
+            TcpOut.close(tcp_out_mem);
+            FUZZ_CHECK(unit->status == IDEMIP_OK, "a close in CLOSE-WAIT was refused");
+        }
+    }
+    uint32_t turns = 0u;
+    do
+    {
+        unit->run_args.now_ms = now_ms;
+        TcpOut.tick(tcp_out_mem);
+        turns++;
+    } while (unit->status == IDEMIP_OK && turns < 256u);
+    FUZZ_CHECK(turns < 256u, "a timer of TCP runs without an end");
+    for (size_t i = IDEMIP_TCP_OUT_BORROW; i < TCP_OUT_MEM_BYTES; i++)
+    {
+        FUZZ_CHECK(tcp_out_mem[i] == FUZZ_CANARY, "a write landed past IDEMIP_TCP_OUT_BORROW");
+    }
+}
+#endif
+
 // The turns of a tick, and what the last frame left in the loopback interface.
 static void fuzz_output(uint32_t now_ms)
 {
@@ -561,11 +616,9 @@ static void fuzz_output(uint32_t now_ms)
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(work);
     FUZZ_CHECK((io->act & IDEMIP_DISPATCH_ACT_SEND) == 0u, "a message stayed with the caller");
 #if IDEMIP_ENABLE_TCP
-    // The SYN,ACK of a TCB alone stays with the caller.
     FUZZ_CHECK((io->act & IDEMIP_DISPATCH_ACT_TCP) == 0u || (io->tcp_act & IDEMIP_TCP_IN_ACT_RST) == 0u,
                "a reset stayed with the caller");
-    FUZZ_CHECK((io->act & IDEMIP_DISPATCH_ACT_TCP) == 0u || (io->tcp_act & IDEMIP_TCP_IN_ACT_ACK) == 0u ||
-                   ((io->reply.flags & IDEMIP_TCP_SYN) != 0u && io->pcb_kind == IDEMIP_DISPATCH_PCB_TCP),
+    FUZZ_CHECK((io->act & IDEMIP_DISPATCH_ACT_TCP) == 0u || (io->tcp_act & IDEMIP_TCP_IN_ACT_ACK) == 0u,
                "an acknowledgment stayed with the caller");
 #endif
 #if IDEMIP_ENABLE_TCP
@@ -576,6 +629,7 @@ static void fuzz_output(uint32_t now_ms)
         Dispatch.tcp_ack(work);
         FUZZ_CHECK(io->status != IDEMIP_ERR, "a flush of the acknowledgments was refused");
     }
+    fuzz_tcp(now_ms);
 #endif
     send->now_ms = now_ms;
     // A datagram to a host behind the gateway, by whatever path the input left in the table.
@@ -825,7 +879,6 @@ static void fuzz_wire(void)
     tp->listen_args.backlog = 2u;
     tp->listen_args.rcv_wnd = IDEMIP_TCP_WND;
     tp->listen_args.ip_version = 4u;
-    tp->listen_args.timestamps = EMBED_TRUE;
     tp->listen_args.ecn = EMBED_TRUE; // RFC 9768, and RFC 3168 for a peer without it
     TcpPcb.listen(tcp_pcb_mem);
     FUZZ_CHECK(tp->status == IDEMIP_OK, "the IPv4 listener would not open");
@@ -1163,6 +1216,7 @@ static void fuzz_input(const uint8_t *data, size_t size, embed_bool with_output)
         fuzz_output_open();
         IDEMIP_DISPATCH_IO(work)->bind_args.output = output_mem;
 #if IDEMIP_ENABLE_TCP
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = tcp_out_mem, .val = FUZZ_CANARY, .bytes = TCP_OUT_MEM_BYTES);
         TcpOut.clear(tcp_out_mem);
         IDEMIP_TCP_OUT_IO(tcp_out_mem)->bind_args = (TcpOutBindArgs){
             .stats = stats_mem,

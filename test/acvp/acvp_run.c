@@ -1,0 +1,187 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+/**
+ * @file acvp_run.c
+ * @brief Calls the crypto entries of src/ for test/acvp/acvp.py, which has the vectors of NIST.
+ *
+ * A request on the standard input is four words in network byte order, and then the key and the message. The words are
+ * the operation, the octets of the key, the octets of the message, and the octets of each part that take gets. A part
+ * of 0 is the whole message. The answer on the standard output is one word, the octets of the value, and then the
+ * value. An answer of 0 octets refuses the request.
+ *
+ * This program has no expected value and makes no comparison.
+ */
+
+// The POSIX calls of idemip_os.h. The first system header reads this name, so it goes before each include.
+#define _POSIX_C_SOURCE 200809L
+
+#include <stdint.h>
+
+#include "src/aes_cmac.h"
+#include "src/endian.h"
+#include "src/sha1.h"
+#include "src/sha256.h"
+
+#include "support/idemip_os.h"
+
+#define REQUEST_WORDS 4u
+#define KEY_MAX 512u
+#define MESSAGE_MAX 65536u
+#define ANSWER_MAX 64u
+
+typedef struct
+{
+    uint32_t key_len;
+    uint32_t message_len;
+    uint32_t part;
+} Request;
+
+static uint8_t g_key[KEY_MAX];
+static uint8_t g_message[MESSAGE_MAX];
+static uint8_t g_answer[ANSWER_MAX];
+
+// One working set for each algorithm, on a word so that the state is aligned.
+static uint64_t g_sha1[(IDEMIP_SHA1_WORK_BYTES + 7u) / 8u];
+static uint64_t g_sha256[(IDEMIP_SHA256_WORK_BYTES + 7u) / 8u];
+static uint64_t g_cmac[(IDEMIP_AES_CMAC_WORK_BYTES + 7u) / 8u];
+
+// Give the message to @p take in the parts that the request names.
+static void take_parts(void (*take)(uint8_t *, const uint8_t *, size_t), uint8_t *work, const Request *request)
+{
+    const uint32_t part = (request->part == 0u) ? request->message_len : request->part;
+    uint32_t at = 0u;
+    while (at < request->message_len)
+    {
+        const uint32_t left = request->message_len - at;
+        const uint32_t now = (left < part) ? left : part;
+        take(work, g_message + at, now);
+        at += now;
+    }
+}
+
+static uint32_t answer(const uint8_t *value, uint32_t len)
+{
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_answer, .src = value, .bytes = len);
+    return len;
+}
+
+// The SHA-1 digest of the message: FIPS 180-4 sec 6.1.1 steps 1 and 2, and sec 6.1.2 steps 1 to 4. The vectors have a
+// message on each side of each edge of the padding and of the blocks (FIPS 180-4 sec 5.1.1 and sec 5.2.1). They prove
+// the functions and the constants (FIPS 180-4 sec 4.1.1 and sec 4.2.1).
+//
+// FIPS 180-4 sec 5.3.1: "For SHA-1, the initial hash value, H(0), shall consist of the following five 32-bit words".
+// Sec 5.3: "the initial hash value, H(0), must be set". Sec 5.2: "The message and its padding must be parsed into N
+// m-bit blocks." Sec 5.1.1: "The length of the padded message should now be a multiple of 512 bits."
+static uint32_t acvp_sha1(const Request *request)
+{
+    uint8_t *const work = (uint8_t *)(void *)g_sha1;
+    sha1.begin(work);
+    take_parts(sha1.take, work, request);
+    return answer(sha1.finish(work), IDEMIP_SHA1_LEN);
+}
+
+// The SHA-256 digest of the message: FIPS 180-4 sec 6.2.1 steps 1 and 2, and sec 6.2.2 steps 1 to 4. The vectors also
+// prove the functions, the constants, the padding and the blocks (FIPS 180-4 sec 4.1.2, sec 4.2.2, sec 5.1.1,
+// sec 5.2.1). The entry takes the message in one piece.
+//
+// FIPS 180-4 sec 5.3.3: "For SHA-256, the initial hash value, H(0), shall consist of the following eight 32-bit words".
+static uint32_t acvp_sha256(const Request *request)
+{
+    uint8_t *const work = (uint8_t *)(void *)g_sha256;
+    sha256.digest(work, g_message, request->message_len);
+    for (uint8_t index = 0u; index < IDEMIP_SHA256_WORDS; index++)
+    {
+        idemip_wr32(g_answer + ((size_t)index * 4u), sha256.word(work, index));
+    }
+    return IDEMIP_SHA256_WORDS * 4u;
+}
+
+// RFC 2104 sec 2, the HMAC of the message over SHA-1.
+static uint32_t acvp_hmac_sha1(const Request *request)
+{
+    uint8_t *const work = (uint8_t *)(void *)g_sha1;
+    sha1.hmac_begin(work, g_key, request->key_len);
+    take_parts(sha1.take, work, request);
+    return answer(sha1.hmac_finish(work), IDEMIP_SHA1_LEN);
+}
+
+// The CMAC of the message with a key of AES-128: SP 800-38B sec 6.1 steps 1 to 4, and sec 6.2 steps 1 to 8. The values
+// come out only where each part of the cipher is right: FIPS 197 sec 3.4, sec 4.1, sec 4.2, sec 4.4, sec 5.1.1 steps 1
+// and 2, sec 5.1.2, sec 5.1.3, sec 5.1.4 and sec 5.2.
+//
+// FIPS 197 sec 6.1: "An implementation of the AES algorithm shall support at least one of the three key lengths". SP
+// 800-38B sec 5.2: "The underlying block cipher shall be approved".
+static uint32_t acvp_aes_cmac(const Request *request)
+{
+    uint8_t *const work = (uint8_t *)(void *)g_cmac;
+    if (request->key_len != IDEMIP_AES_CMAC_LEN)
+    {
+        return 0u;
+    }
+    aes_cmac.begin(work, g_key);
+    take_parts(aes_cmac.take, work, request);
+    return answer(aes_cmac.finish(work), IDEMIP_AES_CMAC_LEN);
+}
+
+static uint32_t (*const g_operations[])(const Request *) = {
+    NULL, acvp_sha1, acvp_sha256, acvp_hmac_sha1, acvp_aes_cmac,
+};
+#define OPERATIONS (sizeof(g_operations) / sizeof(g_operations[0]))
+
+// Read exactly @p len octets. Returns 0 where the input ends first.
+static int read_all(uint8_t *into, uint32_t len)
+{
+    uint32_t at = 0u;
+    while (at < len)
+    {
+        const int32_t got = idemip_os_read(idemip_os_input(), into + at, len - at);
+        if (got <= 0)
+        {
+            return 0;
+        }
+        at += (uint32_t)got; // Explicit cast changes the sign: got is above zero here
+    }
+    return 1;
+}
+
+static int write_all(const uint8_t *from, uint32_t len)
+{
+    uint32_t at = 0u;
+    while (at < len)
+    {
+        const int put = idemip_os_write(IDEMIP_OS_OUT, from + at, len - at);
+        if (put <= 0)
+        {
+            return 0;
+        }
+        at += (uint32_t)put; // Explicit cast changes the sign: put is above zero here
+    }
+    return 1;
+}
+
+int main(void)
+{
+    uint8_t head[REQUEST_WORDS * 4u];
+    while (read_all(head, sizeof(head)))
+    {
+        const uint32_t operation = idemip_rd32(head);
+        const Request request = {
+            .key_len = idemip_rd32(head + 4u),
+            .message_len = idemip_rd32(head + 8u),
+            .part = idemip_rd32(head + 12u),
+        };
+        if (request.key_len > KEY_MAX || request.message_len > MESSAGE_MAX || !read_all(g_key, request.key_len) ||
+            !read_all(g_message, request.message_len))
+        {
+            return 1;
+        }
+        const uint32_t len = (operation == 0u || operation >= OPERATIONS) ? 0u : g_operations[operation](&request);
+        uint8_t size[4];
+        idemip_wr32(size, len);
+        if (!write_all(size, sizeof(size)) || !write_all(g_answer, len))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}

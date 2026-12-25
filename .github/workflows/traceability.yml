@@ -1,0 +1,90 @@
+name: traceability
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+env:
+  # RACK, CUBIC and Fast Open take the code of an older method out of the build. So each measurement is of two builds:
+  # each feature on, and these three off.
+  OLDER: -DIDEMIP_ENABLE_TCP_RACK=OFF -DIDEMIP_ENABLE_TCP_CUBIC=OFF -DIDEMIP_ENABLE_TCP_FASTOPEN=OFF
+  VECTORS: -DIDEMIP_ACVP=ON -DIDEMIP_ACVP_CACHE=${{ github.workspace }}/build/acvp
+  IDEMIP_ACVP_CACHE: ${{ github.workspace }}/build/acvp
+jobs:
+  # docs/traceability.md has the rules. Each clause of the RFCs and of the NIST documents has a link to its code and to its
+  # evidence, or an entry in tools/dev_env/tracematrix.txt. A linked case enters the linked code when it runs alone.
+  matrix:
+    name: clauses, code, evidence, coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+
+      - name: Check the cases of the traceability tools
+        run: |
+          python3 test/tracematrix_test.py
+          python3 test/acvp_test.py
+
+      - name: Check each clause against its code and its evidence, and each case against its clause
+        run: python3 tools/dev_env/tracematrix.py --check
+
+      - name: Prove that the gate names each fault that goes into the tree
+        run: python3 tools/dev_env/tracematrix.py --prove
+
+      - name: Install Ninja and gcovr
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+          pip install gcovr
+
+      - name: Build the two sets with coverage
+        run: |
+          cmake -S . -B build/cov -G Ninja -DIDEMIP_COVERAGE=ON $VECTORS
+          cmake -S . -B build/cov2 -G Ninja -DIDEMIP_COVERAGE=ON $VECTORS $OLDER
+          cmake --build build/cov
+          cmake --build build/cov2
+
+      # The vectors of NIST run here, and the proof that each comparison of them can fail.
+      - name: Test
+        run: |
+          ctest --test-dir build/cov --output-on-failure --timeout 240 -j 4
+          ctest --test-dir build/cov2 --output-on-failure --timeout 240 -j 4
+
+      - name: Check that each linked case enters its code, and that the suites take each branch
+        run: python3 tools/dev_env/tracematrix.py --check --cover build/cov --cover build/cov2 --csv tracematrix.csv
+
+      - name: Keep the matrix
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: traceability-matrix
+          path: tracematrix.csv
+
+  # A case can enter a function and test nothing of it. So each linked function goes empty, and a linked case must fail.
+  faults:
+    name: faults
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+
+      - name: Install Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+
+      - name: Build the two sets
+        run: |
+          options="-G Ninja -DCMAKE_BUILD_TYPE=Debug -DIDEMIP_CASE_SELECT=ON -DIDEMIP_LTO=OFF"
+          cmake -S . -B build/mutate $options $VECTORS
+          cmake -S . -B build/mutate2 $options $VECTORS $OLDER
+          cmake --build build/mutate
+          cmake --build build/mutate2
+
+      - name: Check that the evidence of each clause finds a fault in its code
+        run: python3 tools/dev_env/tracemutate.py build/mutate build/mutate2 --check

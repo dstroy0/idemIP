@@ -114,6 +114,7 @@ set(IDEMIP_SUITE_CAP_test_tcp_in   TCP IPV4)
 # tcp_out builds both pseudo-headers, RFC 9293 sec 3.1 over IPv4 and RFC 8200 sec 8.1 over IPv6.
 set(IDEMIP_SUITE_CAP_test_tcp_out  TCP IPV4 IPV6)
 set(IDEMIP_SUITE_CAP_test_tcp_send TCP IPV4 IPV6 IP_OUTPUT)
+set(IDEMIP_SUITE_CAP_test_tcp_link TCP IPV4 IPV6 IP_OUTPUT)
 set(IDEMIP_SUITE_CAP_test_udp_pcb  UDP)
 set(IDEMIP_SUITE_CAP_test_udp_options UDP)
 set(IDEMIP_SUITE_CAP_test_udp_reass UDP UDP_OPTIONS)
@@ -176,6 +177,10 @@ foreach(suite_src ${IDEMIP_SUITE_SOURCES})
         "${CMAKE_CURRENT_SOURCE_DIR}"
     )
     target_link_libraries(${suite_name} PRIVATE idemip idemip_warnings idemip_test_program idemip_host_hooks)
+    if(IDEMIP_CASE_SELECT)
+        target_sources(${suite_name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/support/case_select.c")
+        set_property(SOURCE "${runner}" APPEND PROPERTY COMPILE_DEFINITIONS UNITY_USE_COMMAND_LINE_ARGS)
+    endif()
 
     # test_clock tests the padded call, which the header gates out unless the build has it. So this
     # one suite turns it on for itself. The value reaches every target as a PUBLIC definition of
@@ -242,6 +247,34 @@ add_test(NAME fuzz_corpus COMMAND ${CMAKE_COMMAND}
          -DIDEMIP_REPLAY=$<TARGET_FILE:fuzz_replay> -DIDEMIP_CORPUS=${IDEMIP_FUZZ_CORPUS}
          -P "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/replay.cmake")
 list(APPEND IDEMIP_BUILT "fuzz_corpus")
+
+# The validation vectors of NIST. Each build compiles the program that calls the crypto. IDEMIP_ACVP gets the files that
+# acvp/manifest.txt names, with the digest of each one, and adds the two tests: the vectors, and the proof that a wrong
+# expected value fails. The files stay in IDEMIP_ACVP_CACHE.
+add_executable(acvp_run "${CMAKE_CURRENT_SOURCE_DIR}/acvp/acvp_run.c")
+target_include_directories(acvp_run PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(acvp_run PRIVATE idemip idemip_warnings idemip_host_hooks)
+set_target_properties(acvp_run PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test")
+option(IDEMIP_ACVP "Get the validation vectors of NIST and run them" OFF)
+set(IDEMIP_ACVP_CACHE "${CMAKE_BINARY_DIR}/acvp" CACHE PATH "Where the validation vectors of NIST are kept")
+if(IDEMIP_ACVP)
+    set(IDEMIP_ACVP_LIST "${CMAKE_CURRENT_SOURCE_DIR}/acvp/manifest.txt")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${IDEMIP_ACVP_LIST}")
+    file(STRINGS "${IDEMIP_ACVP_LIST}" acvp_files REGEX "^[^ #]+ [0-9a-f]+ https://")
+    foreach(line IN LISTS acvp_files)
+        string(REGEX MATCH "^([^ ]+) ([0-9a-f]+) (https://.+)$" acvp_line "${line}")
+        file(DOWNLOAD "${CMAKE_MATCH_3}" "${IDEMIP_ACVP_CACHE}/${CMAKE_MATCH_1}" EXPECTED_HASH SHA256=${CMAKE_MATCH_2})
+    endforeach()
+    foreach(acvp_test IN ITEMS vectors prove)
+        set(acvp_option "")
+        if(acvp_test STREQUAL "prove")
+            set(acvp_option "--prove")
+        endif()
+        add_test(NAME acvp_${acvp_test} COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/acvp/acvp.py"
+                 --program $<TARGET_FILE:acvp_run> --cache "${IDEMIP_ACVP_CACHE}" ${acvp_option})
+        list(APPEND IDEMIP_BUILT "acvp_${acvp_test}")
+    endforeach()
+endif()
 
 # The capability check: one translation unit with no IDEMIP_ENABLE_* definition, and the header of
 # support/capabilities on its include path. The build stops where idemip_config.h does not read that

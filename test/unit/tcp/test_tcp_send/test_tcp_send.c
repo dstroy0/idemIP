@@ -98,9 +98,13 @@ static const uint8_t g_data[64] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
 static uint8_t g_in[IDEMIP_ETH_FRAME_MAX];
 static uint8_t g_scratch[IDEMIP_ETH_FRAME_MAX];
 static uint8_t g_ver; // the IP version of the case
+// The local port that each frame must have. A case whose connection draws its port changes it.
+static uint16_t g_local_port;
 static uint32_t g_now;
-static uint8_t g_netif; // the interface that the next frame comes on
-static uint16_t g_desc; // the descriptor of the next frame
+static uint8_t g_netif;  // the interface that the next frame comes on
+static uint16_t g_desc;  // the descriptor of the next frame
+static uint8_t g_events; // what the ticks of the case told the application
+static uint16_t g_event_pcb;
 
 // --- the engine ----------------------------------------------------------------
 
@@ -372,8 +376,8 @@ static void dispatch_up(void)
     Dispatch.if_bind(dispatch_mem);
     Tick.clear(tick_mem);
     TickIo *const ti = IDEMIP_TICK_IO(tick_mem);
-    ti->bind_args =
-        (TickBindArgs){.dispatch = dispatch_mem, .stats = stats_mem, .output = output_mem, .netif = netif_mem};
+    ti->bind_args = (TickBindArgs){
+        .dispatch = dispatch_mem, .stats = stats_mem, .output = output_mem, .tcp_out = work, .netif = netif_mem};
     Tick.bind(tick_mem);
     ti->if_args =
         (TickIfArgs){.dma = dma_mem, .nd6 = nd_mem, .out = g_scratch, .out_cap = sizeof g_scratch, .index = 0u};
@@ -383,6 +387,7 @@ static void dispatch_up(void)
 
 void setUp(void)
 {
+    g_local_port = LOCAL_PORT;
     idemip_test_borrow(&work, WORK_BYTES, idemip_owner_tcp_out);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = CANARY, .bytes = WORK_BYTES);
     idemip_test_borrow(&stats_mem, IDEMIP_STATS_BORROW, idemip_owner_stats);
@@ -396,6 +401,8 @@ void setUp(void)
     g_now = NOW;
     g_desc = IDEMIP_DISPATCH_DESC_NONE;
     g_netif = 0u;
+    g_events = 0u;
+    g_event_pcb = IDEMIP_TCP_PCB_NONE;
     ip_up();
     tcp_up();
     dispatch_up();
@@ -464,6 +471,17 @@ static void receive_with(TcpOutBuildArgs args, uint8_t tos)
 static void receive(uint32_t seq, uint32_t ack, uint16_t flags, uint16_t len)
 {
     receive_with((TcpOutBuildArgs){.seq = seq, .ack = ack, .flags = flags, .len = len, .wnd = 0x4000u}, 0u);
+}
+
+// The reset of a segment with no connection.
+static void reply_args_of_a_reset(void)
+{
+    io()->reply_args = (TcpOutReplyArgs){.pcb = IDEMIP_TCP_PCB_NONE,
+                                         .local_ip = local(),
+                                         .remote_ip = remote(),
+                                         .ip_version = g_ver,
+                                         .flags = IDEMIP_TCP_RST,
+                                         .now_ms = g_now};
 }
 
 // A connection in @p state with the peer, with nothing in flight.
@@ -573,12 +591,11 @@ static Sent sent_between(unsigned index, const uint8_t *src, const uint8_t *dst)
     uint32_t sum = 0u;
     TEST_ASSERT_TRUE(idemip_pseudo_accum(&sum, g_ver, (uint8_t)IDEMIP_TCP_PROTO, src, dst, out.len));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_cksum_final(idemip_cksum_accum(sum, out.seg, out.len)));
-    TEST_ASSERT_EQUAL_UINT16(LOCAL_PORT, idemip_tcp_src_port(out.seg));
+    TEST_ASSERT_EQUAL_UINT16(g_local_port, idemip_tcp_src_port(out.seg));
     TEST_ASSERT_EQUAL_UINT16(PEER_PORT, idemip_tcp_dst_port(out.seg));
     const uint16_t word = idemip_rd16(out.seg + IDEMIP_TCP_OFF_OFFS_FLAGS);
     out.flags = (uint16_t)(word & 0x01FFu);
     out.hdr_len = (uint16_t)((word >> IDEMIP_TCP_DOFF_SHIFT) << 2);
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE(out.hdr_len, out.len, "a segment with no data has its header alone");
     return out;
 }
 
@@ -587,11 +604,17 @@ static Sent sent(unsigned index)
     return sent_between(index, local(), remote());
 }
 
-static void expect_numbers(const Sent *got, uint32_t seq, uint32_t ack, uint16_t flags)
+static void expect_fields(const Sent *got, uint32_t seq, uint32_t ack, uint16_t flags)
 {
     TEST_ASSERT_EQUAL_HEX16(flags, got->flags);
     TEST_ASSERT_EQUAL_UINT32(seq, idemip_rd32(got->seg + IDEMIP_TCP_OFF_SEQ));
     TEST_ASSERT_EQUAL_UINT32(ack, idemip_rd32(got->seg + IDEMIP_TCP_OFF_ACK));
+}
+
+static void expect_numbers(const Sent *got, uint32_t seq, uint32_t ack, uint16_t flags)
+{
+    expect_fields(got, seq, ack, flags);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(got->hdr_len, got->len, "a segment with no data has its header alone");
 }
 
 // Dispatch has nothing left for the caller to send.
@@ -687,20 +710,6 @@ void test_an_ack_to_a_listener_gets_a_reset(void)
     const Sent got = sent(0u);
     expect_numbers(&got, 900u, 0u, IDEMIP_TCP_RST);
     expect_nothing_asked();
-}
-
-// The SYN,ACK of a TCB comes again until its ACK is there, so it is no answer that goes out by itself.
-void test_a_syn_that_opens_a_connection_leaves_its_answer(void)
-{
-    table()->listen_args =
-        (TcpPcbListenArgs){.ip = g_local4, .port = LOCAL_PORT, .backlog = 1u, .ip_version = 4u, .rcv_wnd = WINDOW};
-    TcpPcb.listen(pcb_mem);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
-    receive(300u, 0u, IDEMIP_TCP_SYN, 0u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, dispatch()->pcb_kind);
-    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, dispatch()->reply.flags);
-    TEST_ASSERT_NOT_EQUAL_HEX32(0u, dispatch()->tcp_act & IDEMIP_TCP_IN_ACT_ACK);
-    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
 }
 
 // The reset does not come again, so a ring with no place loses it, as the link can. It is no segment sent.
@@ -1068,6 +1077,7 @@ void test_an_ack_has_the_echo_of_a_mark(void)
 {
     const uint16_t pcb = connection((uint16_t)IDEMIP_TCP_CTL_ECN_OK);
     table()->opt_args.index = pcb;
+    // RFC 9293 MUST-49 has the TTL of the application, and SHLD-22 its Differentiated Services field.
     table()->opt_args.tos = 0xB8u;
     table()->opt_args.ttl = 33u;
     table()->opt_args.ack_now = EMBED_TRUE;
@@ -1143,6 +1153,1687 @@ void test_a_syn_ack_with_no_interface_has_no_mss(void)
     TcpOut.reply(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_HDR_LEN, sent(1u).len);
+}
+
+// --- the SYN exchange ----------------------------------------------------------------
+
+// The TCB of an active OPEN, which has its two sockets and its receive window.
+static uint16_t opening(void)
+{
+    TcpPcbIo *const tp = table();
+    tp->open_args.ip_version = g_ver;
+    TcpPcb.open(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    const uint16_t pcb = tp->index;
+    tp->bind_args = (TcpPcbAddrArgs){.ip = local(), .port = LOCAL_PORT, .index = pcb};
+    TcpPcb.bind(pcb_mem);
+    tp->connect_args = (TcpPcbAddrArgs){.ip = remote(), .port = PEER_PORT, .index = pcb};
+    TcpPcb.connect(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    io()->run_args = (TcpOutRunArgs){.pcb = pcb, .rcv_wnd = WINDOW, .now_ms = g_now};
+    return pcb;
+}
+
+// Each step of a tick at @p now_ms, which has no frame to take in.
+static void tick_at(uint32_t now_ms)
+{
+    TickIo *const ti = IDEMIP_TICK_IO(tick_mem);
+    g_now = now_ms;
+    ti->open_args = (TickOpenArgs){.now_ms = now_ms};
+    Tick.open(tick_mem);
+    for (Tick.drain(tick_mem); ti->status == IDEMIP_OK; Tick.drain(tick_mem))
+    {
+    }
+    unsigned steps = 0u;
+    for (Tick.service(tick_mem); ti->status == IDEMIP_OK; Tick.service(tick_mem))
+    {
+        g_events |= ti->tcp_events;
+        g_event_pcb = (ti->tcp_events != 0u) ? ti->tcp_pcb : g_event_pcb;
+        steps++;
+        TEST_ASSERT_LESS_THAN_UINT_MESSAGE(100u, steps, "a timer runs without an end");
+    }
+    for (Tick.flush(tick_mem); ti->status == IDEMIP_OK; Tick.flush(tick_mem))
+    {
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TICK_PHASE_DONE, ti->phase);
+}
+
+// The options of a SYN that TcpOut sent.
+static TcpInOpts options_of(const Sent *got)
+{
+    static uint8_t *reader;
+    idemip_test_borrow(&reader, IDEMIP_TCP_IN_BORROW, idemip_owner_tcp_in);
+    TcpIn.clear(reader);
+    IDEMIP_TCP_IN_IO(reader)->parse_args = (TcpInParseArgs){
+        .seg = got->seg, .local_ip = remote(), .remote_ip = local(), .len = got->len, .ip_version = g_ver};
+    TcpIn.parse(reader);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TCP_IN_IO(reader)->status);
+    return IDEMIP_TCP_IN_IO(reader)->opts;
+}
+
+#define SYN_OPTIONS (IDEMIP_TCP_IN_OPT_MSS | IDEMIP_TCP_IN_OPT_WS | IDEMIP_TCP_IN_OPT_TS | IDEMIP_TCP_IN_OPT_SACK_PERM)
+
+// RFC 9293 sec 3.10.1: "An initial send sequence number (ISS) is selected. A SYN segment of the form
+// <SEQ=ISS><CTL=SYN> is sent. Set SND.UNA to ISS, SND.NXT to ISS+1, enter SYN-SENT state, and return."
+// RFC 9293 SHLD-5 has the MSS option in the SYN, and SHLD-6 the MTU of the interface in it.
+void test_an_active_open_sends_its_syn(void)
+{
+    static const uint8_t versions[2] = {4u, 6u};
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        setUp();
+        g_ver = versions[i];
+        const uint16_t pcb = opening();
+        TcpOut.connect(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+        TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+        const TcpPcbCtl *const ctl = loaded(pcb);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_SENT, table()->state);
+        TEST_ASSERT_EQUAL_UINT32(table()->vars.iss, table()->vars.snd_una);
+        TEST_ASSERT_EQUAL_UINT32(table()->vars.iss + 1u, table()->vars.snd_nxt);
+        TEST_ASSERT_EQUAL_UINT32(WINDOW, table()->vars.rcv_wnd);
+        const Sent got = sent(0u);
+        expect_numbers(&got, table()->vars.iss, 0u, IDEMIP_TCP_SYN);
+        TEST_ASSERT_EQUAL_UINT16(got.hdr_len, got.len);
+        // RFC 7323 sec 2.2: the window of a SYN has no scale. RFC 9293 MUST-14 has the MSS option in it.
+        TEST_ASSERT_EQUAL_HEX16(0xFFFFu, idemip_tcp_window(got.seg));
+        const TcpInOpts opts = options_of(&got);
+        TEST_ASSERT_EQUAL_HEX8(SYN_OPTIONS, opts.present);
+        TEST_ASSERT_EQUAL_UINT16((g_ver == 4u) ? 1460u : 1440u, opts.mss);
+        TEST_ASSERT_EQUAL_UINT8(2u, opts.ws);
+        TEST_ASSERT_EQUAL_UINT8(2u, ctl->rcv_scale);
+        TEST_ASSERT_EQUAL_UINT32(0u, opts.tsecr);
+        TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_ACTIVE_OPENS));
+        TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_OUT_SEGS));
+        TEST_ASSERT_EQUAL_UINT32(NOW + IDEMIP_TCP_RTO_INIT_MS, ctl->rtx_deadline);
+        tearDown();
+    }
+}
+
+// An option that this end refuses is not in its SYN.
+void test_a_syn_has_no_option_that_this_end_refuses(void)
+{
+    static const uint8_t refuse[] = {IDEMIP_TCP_REFUSE_WS, IDEMIP_TCP_REFUSE_TS, IDEMIP_TCP_REFUSE_SACK};
+    static const uint8_t gone[] = {IDEMIP_TCP_IN_OPT_WS, IDEMIP_TCP_IN_OPT_TS, IDEMIP_TCP_IN_OPT_SACK_PERM};
+    for (unsigned i = 0u; i < sizeof refuse; i++)
+    {
+        setUp();
+        const uint16_t pcb = opening();
+        table()->opt_args = (TcpPcbOptArgs){.index = pcb, .ttl = 64u, .refuse = refuse[i]};
+        TcpPcb.opt(pcb_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
+        TcpOut.connect(work);
+        const Sent got = sent(0u);
+        TEST_ASSERT_EQUAL_HEX8(SYN_OPTIONS & ~gone[i], options_of(&got).present);
+        tearDown();
+    }
+}
+
+// A connection to the peer whose application gave no local address, and @p port as its local port.
+static uint16_t opening_with_no_address(uint16_t port)
+{
+    static const uint8_t none[IDEMIP_IP6_ADDR_LEN] = {0};
+    TcpPcbIo *const tp = table();
+    tp->open_args.ip_version = g_ver;
+    TcpPcb.open(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    const uint16_t pcb = tp->index;
+    if (port != IDEMIP_TCP_PCB_PORT_ANY)
+    {
+        tp->bind_args = (TcpPcbAddrArgs){.ip = none, .port = port, .index = pcb};
+        TcpPcb.bind(pcb_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    }
+    tp->connect_args = (TcpPcbAddrArgs){.ip = remote(), .port = PEER_PORT, .index = pcb};
+    TcpPcb.connect(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    io()->run_args = (TcpOutRunArgs){.pcb = pcb, .rcv_wnd = WINDOW, .now_ms = g_now};
+    return pcb;
+}
+
+// RFC 9293 sec 3.9.1.1 MUST-44: "If an application on a multihomed host does not specify the local IP address when
+// actively opening a TCP connection, then the TCP implementation MUST ask the IP layer to select a local IP address
+// before sending the (first) SYN". RFC 6056 sec 3.3 has the port of such an open from an unpredictable place.
+void test_an_open_with_no_local_address_gets_the_one_of_its_path(void)
+{
+    static const uint8_t versions[2] = {4u, 6u};
+    for (unsigned i = 0u; i < 4u; i++)
+    {
+        setUp();
+        g_ver = versions[i & 1u];
+        const uint16_t named = (i < 2u) ? (uint16_t)IDEMIP_TCP_PCB_PORT_ANY : (uint16_t)LOCAL_PORT;
+        const uint16_t pcb = opening_with_no_address(named);
+        TcpOut.connect(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+        TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+        (void)loaded(pcb);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(local(), table()->info.local_ip, (g_ver == 4u) ? 4u : IDEMIP_IP6_ADDR_LEN);
+        const uint16_t port = table()->info.local_port;
+        g_local_port = port;
+        const Sent got = sent(0u);
+        expect_numbers(&got, table()->vars.iss, 0u, IDEMIP_TCP_SYN);
+        if (named != IDEMIP_TCP_PCB_PORT_ANY)
+        {
+            TEST_ASSERT_EQUAL_UINT16(named, port);
+        }
+        else
+        {
+            TEST_ASSERT_GREATER_OR_EQUAL_UINT16(IDEMIP_TCP_PCB_PORT_EPH_FIRST, port);
+        }
+    }
+}
+
+// RFC 9293 sec 3.4.1: "A connection is defined by a pair of sockets", so an address that makes the pair of another
+// connection opens nothing, and the application can name a different port then.
+void test_an_address_that_makes_the_pair_of_another_connection_is_refused(void)
+{
+    const uint16_t first = opening();
+    TcpOut.connect(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    const uint16_t second = opening_with_no_address(LOCAL_PORT);
+    TEST_ASSERT_NOT_EQUAL_UINT16(first, second);
+    TcpOut.connect(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    (void)loaded(second);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, table()->state);
+    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(table()->info.local_ip));
+    TEST_ASSERT_EQUAL_UINT16(LOCAL_PORT, table()->info.local_port);
+    // The port and the ISN need the key.
+    TcpIsn.reset(isn_mem);
+    TcpOut.connect(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+}
+
+// RFC 6298 sec 5: the SYN goes out again after 1, 2, 4 seconds and so on. RFC 9293 sec 3.8.3 (c) closes the connection
+// at R2.
+// RFC 9293 sec 3.8.3: "SYN retransmissions MUST be handled in the general way just described for data
+// retransmissions, including notification of the application layer." SHLD-9 has the event at R1. Sec 3.9.1.8 has it
+// in "the conditions that are reported asynchronously to the application".
+// RFC 9293 sec 3.9.1.8: "the conditions that are reported asynchronously to the application MUST include".
+void test_a_syn_with_no_answer_comes_again_and_then_ends(void)
+{
+    const uint16_t pcb = opening();
+    table()->opt_args = (TcpPcbOptArgs){.index = pcb, .ttl = 64u, .r2_syn = IDEMIP_TCP_R1 + 1u};
+    TcpPcb.opt(pcb_mem);
+    TcpOut.connect(work);
+    (void)loaded(pcb);
+    const uint32_t first = table()->vars.iss;
+    uint32_t at = NOW;
+    uint32_t rto = IDEMIP_TCP_RTO_INIT_MS;
+    for (unsigned again = 1u; again <= IDEMIP_TCP_R1; again++)
+    {
+        tick_at(at + rto - 1u);
+        TEST_ASSERT_EQUAL_UINT(again, g_logged);
+        at += rto;
+        rto <<= 1;
+        tick_at(at);
+        TEST_ASSERT_EQUAL_UINT(again + 1u, g_logged);
+        const Sent got = sent(again);
+        expect_numbers(&got, first, 0u, IDEMIP_TCP_SYN);
+        TEST_ASSERT_EQUAL_HEX8(SYN_OPTIONS, options_of(&got).present);
+        TEST_ASSERT_EQUAL_UINT32(again, ctr(IDEMIP_STAT_TCP_RETRANS_SEGS));
+    }
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(IDEMIP_TCP_OUT_EV_R1, g_events, "RFC 9293 sec 3.8.3 (e)");
+    TEST_ASSERT_EQUAL_UINT16(pcb, g_event_pcb);
+    g_events = 0u;
+    tick_at(at + rto);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_TCP_OUT_EV_R1 | IDEMIP_TCP_OUT_EV_TIMEOUT, g_events);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_TCP_R1 + 1u, g_logged);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, loaded(pcb)->rtx_deadline);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, table()->state);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS));
+    tick_at(at + (rto << 2));
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_TCP_R1 + 1u, g_logged);
+}
+
+// The SYN,ACK ends the timer, gives the RTT, and sets the window of RFC 6928. The ACK goes at the end of the batch.
+void test_the_answer_of_a_syn_starts_the_connection(void)
+{
+    const uint16_t pcb = opening();
+    TcpOut.connect(work);
+    (void)loaded(pcb);
+    const uint32_t iss = table()->vars.iss;
+    g_now = NOW + 40u;
+    receive_with((TcpOutBuildArgs){.seq = IRS,
+                                   .ack = iss + 1u,
+                                   .flags = IDEMIP_TCP_SYN | IDEMIP_TCP_ACK,
+                                   .wnd = 0x4000u,
+                                   .mss = 1460u,
+                                   .ws = 7u,
+                                   .tsval = 99u,
+                                   .tsecr = 1u,
+                                   .opts = IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_WS | IDEMIP_TCP_OUT_OPT_TS |
+                                           IDEMIP_TCP_OUT_OPT_SACK_PERM},
+                 0u);
+    const TcpPcbCtl *const ctl = loaded(pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, table()->state);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, ctl->rtx_deadline);
+    TEST_ASSERT_EQUAL_UINT32(40u, ctl->srtt);
+    TEST_ASSERT_EQUAL_UINT8(7u, ctl->snd_scale);
+    TEST_ASSERT_EQUAL_UINT8(2u, ctl->rcv_scale);
+    // RFC 5681 sec 3.1 has 4 segments for an SMSS of at most 1095 octets. The timestamps take 12 octets.
+    TEST_ASSERT_EQUAL_UINT32(4u * (IDEMIP_TCP_MSS - 12u), ctl->cwnd);
+    flush();
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    const Sent got = sent(1u);
+    expect_numbers(&got, iss + 1u, IRS + 1u, IDEMIP_TCP_ACK);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_TCP_IN_OPT_TS, options_of(&got).present);
+    TEST_ASSERT_EQUAL_UINT32(99u, options_of(&got).tsecr);
+    tick_at(NOW + 100000u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(2u, g_logged, "the SYN came again");
+}
+
+// RFC 9293 sec 3.10.7.2: the SYN of a listener gets "<SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>", which comes again until its
+// ACK is there. RFC 7323 sec 2.2 and sec 3.2 and RFC 2018 sec 2 have it answer with the options of the SYN.
+void test_a_listener_answers_and_comes_again(void)
+{
+    static const uint16_t offers[] = {0u, IDEMIP_TCP_OUT_OPT_WS, IDEMIP_TCP_OUT_OPT_TS, IDEMIP_TCP_OUT_OPT_SACK_PERM,
+                                      IDEMIP_TCP_OUT_OPT_WS | IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_SACK_PERM};
+    static const uint8_t want[] = {0u, IDEMIP_TCP_IN_OPT_WS, IDEMIP_TCP_IN_OPT_TS, IDEMIP_TCP_IN_OPT_SACK_PERM,
+                                   IDEMIP_TCP_IN_OPT_WS | IDEMIP_TCP_IN_OPT_TS | IDEMIP_TCP_IN_OPT_SACK_PERM};
+    for (unsigned i = 0u; i < sizeof want; i++)
+    {
+        setUp();
+        table()->listen_args =
+            (TcpPcbListenArgs){.ip = g_local4, .port = LOCAL_PORT, .backlog = 1u, .ip_version = 4u, .rcv_wnd = 0xFFFFu};
+        TcpPcb.listen(pcb_mem);
+        receive_with(
+            (TcpOutBuildArgs){.seq = 300u, .flags = IDEMIP_TCP_SYN, .wnd = 0x4000u, .tsval = 5u, .opts = offers[i]},
+            0u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_TCP, dispatch()->pcb_kind);
+        TEST_ASSERT_EQUAL_HEX32(0u, dispatch()->tcp_act & (IDEMIP_TCP_IN_ACT_ACK | IDEMIP_TCP_IN_ACT_RST));
+        TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+        const uint16_t pcb = dispatch()->pcb;
+        (void)loaded(pcb);
+        const uint32_t iss = table()->vars.iss;
+        for (unsigned k = 0u; k < 2u; k++)
+        {
+            const Sent got = sent(k);
+            expect_numbers(&got, iss, 301u, IDEMIP_TCP_SYN | IDEMIP_TCP_ACK);
+            TEST_ASSERT_EQUAL_HEX8(want[i] | IDEMIP_TCP_IN_OPT_MSS, options_of(&got).present);
+            const embed_bool stamped = (embed_bool)((want[i] & IDEMIP_TCP_IN_OPT_TS) != 0u);
+            TEST_ASSERT_EQUAL_UINT32(stamped ? 5u : 0u, options_of(&got).tsecr);
+            tick_at(NOW + IDEMIP_TCP_RTO_INIT_MS);
+            TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+        }
+        receive_with((TcpOutBuildArgs){.seq = 301u,
+                                       .ack = iss + 1u,
+                                       .flags = IDEMIP_TCP_ACK,
+                                       .wnd = 0x4000u,
+                                       .tsval = 6u,
+                                       .opts = offers[i] & IDEMIP_TCP_OUT_OPT_TS},
+                     0u);
+        const TcpPcbCtl *const ctl = loaded(pcb);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, table()->state);
+        TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, ctl->rtx_deadline);
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctl->srtt, "RFC 6298 sec 3 has no sample of a segment that went twice");
+        // RFC 5681 sec 3.1 has one segment after a SYN,ACK that was lost.
+        const embed_bool stamps = (embed_bool)((offers[i] & IDEMIP_TCP_OUT_OPT_TS) != 0u);
+        TEST_ASSERT_EQUAL_UINT32(stamps ? IDEMIP_TCP_MSS - 12u : IDEMIP_TCP_MSS, ctl->cwnd);
+        tearDown();
+    }
+}
+
+// RFC 9293 sec 3.5 Figure 7, the simultaneous open: a SYN in SYN-SENT gets the SYN,ACK of this end.
+void test_two_syns_that_cross_get_their_answers(void)
+{
+    const uint16_t pcb = opening();
+    TcpOut.connect(work);
+    (void)loaded(pcb);
+    const uint32_t iss = table()->vars.iss;
+    receive_with((TcpOutBuildArgs){.seq = IRS, .flags = IDEMIP_TCP_SYN, .wnd = 0x4000u, .opts = IDEMIP_TCP_OUT_OPT_WS},
+                 0u);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    const Sent got = sent(1u);
+    expect_numbers(&got, iss, IRS + 1u, IDEMIP_TCP_SYN | IDEMIP_TCP_ACK);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_TCP_IN_OPT_MSS | IDEMIP_TCP_IN_OPT_WS, options_of(&got).present);
+    // The ACK is for either of the two, so it gives no sample (RFC 6298 sec 3).
+    g_now = NOW + 70u;
+    receive(IRS + 1u, iss + 1u, IDEMIP_TCP_ACK, 0u);
+    TEST_ASSERT_EQUAL_UINT32(0u, loaded(pcb)->srtt);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, table()->state);
+}
+
+// RFC 9293 sec 3.8.4: the idle interval of a connection with keep-alives starts with the connection.
+void test_the_keep_alive_interval_starts_with_the_connection(void)
+{
+    const uint16_t pcb = opening();
+    table()->opt_args = (TcpPcbOptArgs){.index = pcb, .ttl = 64u, .keepalive = EMBED_TRUE, .keep_idle_ms = 9000u};
+    TcpPcb.opt(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
+    TcpOut.connect(work);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, loaded(pcb)->keep_deadline);
+    receive(IRS, table()->vars.iss + 1u, IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, 0u);
+    TEST_ASSERT_EQUAL_UINT32(NOW + 9000u, loaded(pcb)->keep_deadline);
+}
+
+// RFC 7413 sec 4.2.2: a cookie request gets its cookie in each SYN,ACK. The options do not hold it beside a signature.
+void test_a_cookie_request_gets_its_cookie(void)
+{
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    const TcpPcbListenArgs listener = {.ip = g_local4,
+                                       .port = LOCAL_PORT,
+                                       .backlog = 2u,
+                                       .ip_version = 4u,
+                                       .rcv_wnd = 0xFFFFu,
+                                       .fastopen = EMBED_TRUE};
+    table()->listen_args = listener;
+    TcpPcb.listen(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
+    const TcpOutBuildArgs syn = {.seq = 300u,
+                                 .flags = IDEMIP_TCP_SYN,
+                                 .wnd = 0x4000u,
+                                 .opts = IDEMIP_TCP_OUT_OPT_FASTOPEN | IDEMIP_TCP_OUT_OPT_TS | IDEMIP_TCP_OUT_OPT_WS |
+                                         IDEMIP_TCP_OUT_OPT_SACK_PERM};
+    receive_with(syn, 0u);
+    const uint16_t pcb = dispatch()->pcb;
+    tick_at(NOW + IDEMIP_TCP_RTO_INIT_MS);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    uint8_t first[IDEMIP_TCP_FASTOPEN_COOKIE_BYTES];
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        const Sent got = sent(i);
+        const TcpInOpts opts = options_of(&got);
+        TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_FASTOPEN_COOKIE_BYTES, opts.fastopen_len);
+        if (i == 0u)
+        {
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = first, .src = opts.fastopen_cookie, .bytes = sizeof first);
+        }
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(first, opts.fastopen_cookie, sizeof first);
+    }
+    // Without the key, and then without the generator, the next SYN,ACK goes with no cookie.
+    TcpIsn.reset(isn_mem);
+    tick_at((loaded(pcb), table()->ctl.rtx_deadline));
+    const Sent keyless = sent(2u);
+    TEST_ASSERT_EQUAL_HEX8(0u, options_of(&keyless).present & IDEMIP_TCP_IN_OPT_FASTOPEN);
+    io()->bind_args.tcp_isn = NULL;
+    TcpOut.bind(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    tick_at((loaded(pcb), table()->ctl.rtx_deadline));
+    const Sent alone = sent(3u);
+    TEST_ASSERT_EQUAL_HEX8(0u, options_of(&alone).present & IDEMIP_TCP_IN_OPT_FASTOPEN);
+    tcp_up();
+    dispatch_up();
+    table()->listen_args = listener;
+    TcpPcb.listen(pcb_mem);
+    g_logged = 0u;
+    // A SYN with no option gets none.
+    TcpOutBuildArgs plain = syn;
+    plain.opts = 0u;
+    receive_with(plain, 0u);
+    const Sent bare = sent(0u);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_TCP_IN_OPT_MSS, options_of(&bare).present);
+#if IDEMIP_ENABLE_TCP_AO
+    // The TCB of the SYN has the signature from here on.
+    TcpPcbCtl *const ctl = &table()->ctl;
+    (void)loaded(dispatch()->pcb);
+    TcpAoIo *const keys = IDEMIP_TCP_AO_IO(ao_mem);
+    static const uint8_t secret[16] = {0x61u, 0x62u, 0x63u};
+    keys->key_args = (TcpAoKeyArgs){.key = secret,
+                                    .remote_ip = g_peer4,
+                                    .key_len = sizeof secret,
+                                    .ip_version = 4u,
+                                    .send_id = 61u,
+                                    .recv_id = 84u};
+    TcpAo.add(ao_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, keys->status);
+    ctl->ao = (TcpPcbAo){.on = EMBED_TRUE, .send_id = 61u, .recv_id = 84u};
+    ctl->tx |= (uint8_t)IDEMIP_TCP_TX_COOKIE | (uint8_t)IDEMIP_TCP_TX_WS_OK;
+    ctl->flags |= (uint16_t)(IDEMIP_TCP_CTL_TS_OK | IDEMIP_TCP_CTL_SACK_OK);
+    TcpPcb.store(pcb_mem);
+    tick_at(ctl->rtx_deadline);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    const Sent signed_one = sent(1u);
+    TEST_ASSERT_EQUAL_HEX8(SYN_OPTIONS, options_of(&signed_one).present);
+#endif
+#endif
+}
+
+// A SYN that is due again and finds no place stays due, with no backoff.
+void test_a_syn_that_comes_again_waits_for_its_place(void)
+{
+    const uint16_t pcb = opening();
+    TcpOut.connect(work);
+    g_room = 0u;
+    for (unsigned i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        reply_args_of_a_reset();
+        TcpOut.reply(work);
+    }
+    tick_at(NOW + IDEMIP_TCP_RTO_INIT_MS);
+    TEST_ASSERT_EQUAL_UINT8(0u, loaded(pcb)->nrtx);
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_TCP_RETRANS_SEGS));
+    g_room = 100u;
+    tick_at(NOW + IDEMIP_TCP_RTO_INIT_MS + 1u);
+    TEST_ASSERT_EQUAL_UINT8(1u, loaded(pcb)->nrtx);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_RETRANS_SEGS));
+    TEST_ASSERT_EQUAL_UINT32(NOW + (3u * IDEMIP_TCP_RTO_INIT_MS) + 1u, table()->ctl.rtx_deadline);
+}
+
+// A SYN that finds no place goes at the next tick. The OPEN is done, and no backoff counts.
+void test_a_syn_waits_for_its_place(void)
+{
+    g_room = 0u;
+    for (unsigned i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        reply_args_of_a_reset();
+        TcpOut.reply(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    }
+    const uint16_t pcb = opening();
+    TcpOut.connect(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_SENT, (loaded(pcb), table()->state));
+    g_room = 100u;
+    tick_at(NOW + 1u);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_OUTPUT_DATAGRAMS + 1u, g_logged);
+    (void)loaded(pcb);
+    const Sent got = sent(IDEMIP_OUTPUT_DATAGRAMS);
+    expect_numbers(&got, table()->vars.iss, 0u, IDEMIP_TCP_SYN);
+    TEST_ASSERT_EQUAL_UINT8(0u, loaded(pcb)->nrtx);
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_TCP_RETRANS_SEGS));
+    TEST_ASSERT_EQUAL_UINT32(NOW + 1u + IDEMIP_TCP_RTO_INIT_MS, table()->ctl.rtx_deadline);
+}
+
+// An OPEN needs a TCB in CLOSED with two sockets, a window, a generator with a seed, and a path.
+void test_an_active_open_refuses_what_it_cannot_do(void)
+{
+    io()->run_args = (TcpOutRunArgs){.pcb = IDEMIP_TCP_PCBS, .rcv_wnd = WINDOW, .now_ms = NOW};
+    TcpOut.connect(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    const uint16_t pcb = opening();
+    io()->run_args.rcv_wnd = 0u;
+    TcpOut.connect(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    io()->run_args.rcv_wnd = WINDOW;
+    TcpIsn.reset(isn_mem);
+    TcpOut.connect(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    io()->bind_args.tcp_isn = NULL;
+    TcpOut.bind(work);
+    TcpOut.connect(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, (loaded(pcb), table()->state));
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_TCP_ACTIVE_OPENS));
+    tcp_up();
+    const uint16_t lost = opening();
+    static const uint8_t far[IDEMIP_TCP_PCB_ADDR_BYTES] = {198u, 51u, 100u, 7u};
+    table()->connect_args = (TcpPcbAddrArgs){.ip = far, .port = PEER_PORT, .index = lost};
+    TcpPcb.connect(pcb_mem);
+    TcpOut.connect(work); // no gateway is there
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    table()->pcb_args.index = lost;
+    TcpPcb.close(pcb_mem);
+    const uint16_t other = opening();
+    TcpOut.connect(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TcpOut.connect(work); // RFC 9293 sec 3.10.1 has "error: connection already exists" for each other state
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    (void)other;
+}
+
+// --- the data path ------------------------------------------------------------------
+
+#define PEER_WINDOW 0x8000u
+#define SEG IDEMIP_TCP_MSS
+
+static uint8_t g_bulk[8u * IDEMIP_TCP_MSS];
+static uint32_t g_first; // the sequence number of the first data octet
+
+// A connection that an active OPEN made. The peer answered with @p opts and a window of @p wnd. The log is empty.
+static uint16_t established(uint16_t opts, uint16_t wnd)
+{
+    const uint16_t pcb = opening();
+    table()->opt_args = (TcpPcbOptArgs){.index = pcb, .ttl = 64u, .r2 = IDEMIP_TCP_R1 + 1u};
+    TcpPcb.opt(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
+    TcpOut.connect(work);
+    (void)loaded(pcb);
+    g_first = table()->vars.iss + 1u;
+    receive_with((TcpOutBuildArgs){.seq = IRS,
+                                   .ack = g_first,
+                                   .flags = IDEMIP_TCP_SYN | IDEMIP_TCP_ACK,
+                                   .wnd = wnd,
+                                   .mss = 1460u,
+                                   .opts = (uint16_t)(opts | IDEMIP_TCP_OUT_OPT_MSS)},
+                 0u);
+    flush();
+    g_logged = 0u;
+    for (size_t i = 0u; i < sizeof g_bulk; i++)
+    {
+        // Explicit cast narrows a pattern that differs between two octets that are near.
+        g_bulk[i] = (uint8_t)((i * 7u) + (i >> 8));
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, (loaded(pcb), table()->state));
+    return pcb;
+}
+
+static IdemIpStatus write_at(uint16_t pcb, uint32_t offset, uint16_t len)
+{
+    io()->run_args = (TcpOutRunArgs){.data = g_bulk + offset, .len = len, .pcb = pcb, .now_ms = g_now};
+    TcpOut.write(work);
+    return io()->status;
+}
+
+static IdemIpStatus close_now(uint16_t pcb)
+{
+    io()->run_args = (TcpOutRunArgs){.pcb = pcb, .now_ms = g_now};
+    TcpOut.close(work);
+    return io()->status;
+}
+
+static void nodelay(uint16_t pcb)
+{
+    table()->opt_args = (TcpPcbOptArgs){.index = pcb, .ttl = 64u, .r2 = IDEMIP_TCP_R1 + 1u, .nodelay = EMBED_TRUE};
+    TcpPcb.opt(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
+}
+
+static void acknowledge(uint32_t octets, uint32_t wnd)
+{
+    receive_with((TcpOutBuildArgs){.seq = IRS + 1u, .ack = g_first + octets, .flags = IDEMIP_TCP_ACK, .wnd = wnd}, 0u);
+}
+
+// Frame @p index has the octets of g_bulk from @p offset.
+static void expect_data(unsigned index, uint32_t offset, uint16_t len, uint16_t flags)
+{
+    const Sent got = sent(index);
+    expect_fields(&got, g_first + offset, IRS + 1u, flags);
+    TEST_ASSERT_EQUAL_UINT16(len, got.len - got.hdr_len);
+    if (len != 0u)
+    {
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_bulk + offset, got.seg + got.hdr_len, len);
+    }
+}
+
+static IdemIpTcpState state_of(uint16_t pcb)
+{
+    (void)loaded(pcb);
+    return table()->state;
+}
+
+// RFC 9293 sec 3.7.4 and sec 3.8.6.2.1: full segments go, and the rest waits for the ACK of them. RFC 9293 sec 3.9.1.2
+// MUST-61 has PSH in the last segment of the queue.
+void test_data_goes_in_full_segments_and_the_rest_waits(void)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, (2u * SEG) + 200u));
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    expect_data(0u, 0u, SEG, IDEMIP_TCP_ACK);
+    expect_data(1u, SEG, SEG, IDEMIP_TCP_ACK);
+    TEST_ASSERT_EQUAL_UINT32(NOW + IDEMIP_TCP_RTO_INIT_MS, loaded(pcb)->rtx_deadline);
+    g_now = NOW + 30u;
+    acknowledge(2u * SEG, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+    expect_data(2u, 2u * SEG, 200u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+    TEST_ASSERT_NOT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, (loaded(pcb), table()->info.unsent));
+    acknowledge((2u * SEG) + 200u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, loaded(pcb)->rtx_deadline);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(IDEMIP_TCP_PCB_NONE, table()->info.unsent, "the queue still has the data");
+    TEST_ASSERT_EQUAL_UINT32(3u + 2u, ctr(IDEMIP_STAT_TCP_OUT_SEGS));
+}
+
+// RFC 9293 sec 3.7.4 MUST-17: the application can turn the Nagle algorithm off.
+void test_no_segment_waits_with_nagle_off(void)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    nodelay(pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, SEG + 10u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, SEG + 10u, 5u));
+    TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+    expect_data(1u, SEG, 10u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+    expect_data(2u, SEG + 10u, 5u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+}
+
+// RFC 9293 sec 3.8.6.2.1: the octets of more than one write go in one segment, and a write goes back when each octet of
+// it is acknowledged.
+// RFC 9293 sec 3.10.2: "If the URGENT flag is set, then SND.UP <- SND.NXT and set the urgent pointer in the outgoing
+// segments." MUST-31 has urgent data of any length, and MUST-62 the pointer at the octet that follows it.
+void test_an_urgent_write_has_the_pointer_in_each_segment(void)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    nodelay(pcb);
+    io()->run_args =
+        (TcpOutRunArgs){.data = g_bulk, .len = 2u * SEG, .pcb = pcb, .now_ms = g_now, .urgent = EMBED_TRUE};
+    const unsigned before = g_logged;
+    TcpOut.write(work);
+#if IDEMIP_ENABLE_TCP_URGENT
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_UINT(before + 2u, g_logged);
+    for (uint16_t i = 0u; i < 2u; i++)
+    {
+        const Sent got = sent(before + i);
+        TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_URG, got.flags & IDEMIP_TCP_URG);
+        TEST_ASSERT_EQUAL_UINT16((2u - i) * SEG, idemip_rd16(got.seg + IDEMIP_TCP_OFF_URGENT));
+    }
+    // The data behind the urgent data has no pointer.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 2u * SEG, 100u));
+    const Sent plain = sent(before + 2u);
+    TEST_ASSERT_EQUAL_HEX16(0u, plain.flags & IDEMIP_TCP_URG);
+#else
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "a build with no urgent mechanism takes no urgent data");
+    TEST_ASSERT_EQUAL_UINT(before, g_logged);
+#endif
+}
+
+// RFC 9293 SHLD-27: the pushes of the SENDs collapse in one segment. An acknowledgment sends the octets that wait, so
+// no write waits without a limit (RFC 9293 MUST-60).
+void test_short_writes_go_together(void)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 100u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 100u, 150u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 250u, 400u));
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    expect_data(0u, 0u, 100u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+    expect_data(1u, 100u, SEG, IDEMIP_TCP_ACK);
+    acknowledge(300u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    uint16_t held = 0u;
+    for (uint16_t at = (loaded(pcb), table()->info.unsent); at != IDEMIP_TCP_PCB_NONE; at = table()->seg.next)
+    {
+        table()->seg_args.index = at;
+        TcpPcb.seg_load(pcb_mem);
+        held++;
+    }
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(1u, held, "only the third write has octets that wait");
+    acknowledge(100u + SEG, PEER_WINDOW);
+    expect_data(2u, 100u + SEG, 14u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+}
+
+// RFC 9293 sec 3.8.6.2.1 avoids a silly segment at the edge of the window.
+void test_the_window_of_the_peer_bounds_the_data(void)
+{
+    const uint16_t pcb = established(0u, SEG + 40u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 2u * SEG));
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    acknowledge(SEG, SEG);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    expect_data(1u, SEG, SEG, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+}
+
+// RFC 9293 sec 3.8.6.1: a zero window gets a probe after the RTO (SHLD-29), the next ones wait longer (SHLD-30), and
+// the connection stays while the peer answers (MUST-37).
+void test_a_zero_window_gets_probes(void)
+{
+#if IDEMIP_ENABLE_TCP_PERSIST
+    const uint16_t pcb = established(0u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 50u));
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    uint32_t wait = loaded(pcb)->rto;
+    uint32_t at = NOW;
+    for (unsigned i = 0u; i < 2u * IDEMIP_TCP_R1; i++)
+    {
+        tick_at(at + wait - 1u);
+        TEST_ASSERT_EQUAL_UINT(i, g_logged);
+        at += wait;
+        wait = (wait < 30000u) ? wait << 1 : 60000u;
+        tick_at(at);
+        TEST_ASSERT_EQUAL_UINT(i + 1u, g_logged);
+        expect_data(i, 0u, 1u, IDEMIP_TCP_ACK);
+        acknowledge(0u, 0u);
+        TEST_ASSERT_EQUAL_UINT(i + 1u, g_logged);
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, state_of(pcb));
+    acknowledge(1u, PEER_WINDOW);
+    expect_data(2u * IDEMIP_TCP_R1, 1u, 49u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+#endif
+}
+
+// RFC 6298 (5.4) to (5.6), and RFC 5681 sec 3.1: after a timeout, one segment goes, and the ACKs then let the others
+// out in slow start.
+void test_a_timeout_sends_the_lost_segments_again(void)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 4u * SEG));
+    TEST_ASSERT_EQUAL_UINT(4u, g_logged);
+    const uint32_t rto = loaded(pcb)->rto;
+    tick_at(NOW + rto);
+    tick_at(NOW + rto + 1u);
+    TEST_ASSERT_EQUAL_UINT(5u, g_logged);
+    expect_data(4u, 0u, SEG, IDEMIP_TCP_ACK);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_RETRANS_SEGS));
+    TEST_ASSERT_EQUAL_UINT32(rto << 1, loaded(pcb)->rto);
+    acknowledge(SEG, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT(7u, g_logged);
+    expect_data(5u, SEG, SEG, IDEMIP_TCP_ACK);
+    expect_data(6u, 2u * SEG, SEG, IDEMIP_TCP_ACK);
+    acknowledge(3u * SEG, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT(8u, g_logged);
+    expect_data(7u, 3u * SEG, SEG, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+    acknowledge(4u * SEG, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT(8u, g_logged);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, loaded(pcb)->rtx_deadline);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(rto, table()->ctl.rto >> 1, "RFC 6298 sec 3 has no sample of these ACKs");
+}
+
+// RFC 8985 sec 7: with SACK, the last segment goes again before the timeout, and its ACK names the ones that are lost.
+// Sec 7.3 (2) has the round trip of the SYN as the sample that the first probe needs.
+void test_a_loss_probe_goes_before_the_timeout(void)
+{
+#if IDEMIP_ENABLE_TCP_RACK
+    const uint16_t pcb = established(IDEMIP_TCP_OUT_OPT_SACK_PERM, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 4u * SEG));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, loaded(pcb)->rtx_deadline);
+    const uint32_t due = table()->ctl.rack_deadline;
+    TEST_ASSERT_LESS_THAN_UINT32(NOW + table()->ctl.rto, due);
+    tick_at(due);
+    TEST_ASSERT_EQUAL_UINT(5u, g_logged);
+    expect_data(4u, 3u * SEG, SEG, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+    const uint32_t end = loaded(pcb)->rtx_deadline;
+    TEST_ASSERT_EQUAL_UINT32(due + table()->ctl.rto, end);
+    // The probe has no answer either, so the timer sends the first segment, and the ACKs let the others out.
+    tick_at(end);
+    TEST_ASSERT_EQUAL_UINT(6u, g_logged);
+    expect_data(5u, 0u, SEG, IDEMIP_TCP_ACK);
+    acknowledge(SEG, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT(8u, g_logged);
+    expect_data(6u, SEG, SEG, IDEMIP_TCP_ACK);
+    expect_data(7u, 2u * SEG, SEG, IDEMIP_TCP_ACK);
+    acknowledge(3u * SEG, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT(9u, g_logged);
+    expect_data(8u, 3u * SEG, SEG, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+    acknowledge(4u * SEG, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, loaded(pcb)->rtx_deadline);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, table()->ctl.rack_deadline);
+#endif
+}
+
+// The probe names a loss: the peer holds the last segment, and RFC 8985 sec 6.2 marks the ones before it.
+void test_the_answer_of_a_loss_probe_starts_the_recovery(void)
+{
+#if IDEMIP_ENABLE_TCP_RACK
+    const uint16_t pcb = established(IDEMIP_TCP_OUT_OPT_SACK_PERM, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 4u * SEG));
+    const uint32_t due = loaded(pcb)->rack_deadline;
+    tick_at(due);
+    g_now = due + 5u;
+    IDEMIP_TCP_OUT_IO(peer_mem)->ctl.sack_left[0] = g_first + (3u * SEG);
+    IDEMIP_TCP_OUT_IO(peer_mem)->ctl.sack_right[0] = g_first + (4u * SEG);
+    receive_with((TcpOutBuildArgs){.seq = IRS + 1u,
+                                   .ack = g_first,
+                                   .flags = IDEMIP_TCP_ACK,
+                                   .wnd = PEER_WINDOW,
+                                   .sack_blocks = 1u,
+                                   .opts = IDEMIP_TCP_OUT_OPT_SACK},
+                 0u);
+    tick_at(due + 50u);
+    TEST_ASSERT_GREATER_THAN_UINT(5u, g_logged);
+    expect_data(5u, 0u, SEG, IDEMIP_TCP_ACK);
+    TEST_ASSERT_NOT_EQUAL_HEX16(0u, loaded(pcb)->flags & IDEMIP_TCP_CTL_RECOVERY);
+#endif
+}
+
+// RFC 5681 sec 3.2 and RFC 6582 sec 3.2: the third duplicate ACK sends the first segment again, and a partial ACK sends
+// the next one.
+void test_three_duplicate_acks_send_the_segment_again(void)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    // RFC 6582 sec 3.2 step 1 has recover at the ISS, so an ACK of data comes first.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, SEG));
+    acknowledge(SEG, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, SEG, 4u * SEG));
+    TEST_ASSERT_EQUAL_UINT(5u, g_logged);
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        acknowledge(SEG, PEER_WINDOW);
+        TEST_ASSERT_EQUAL_UINT(5u, g_logged);
+    }
+    acknowledge(SEG, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT(6u, g_logged);
+    expect_data(5u, SEG, SEG, IDEMIP_TCP_ACK);
+    acknowledge(3u * SEG, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT(7u, g_logged);
+    expect_data(6u, 3u * SEG, SEG, IDEMIP_TCP_ACK);
+    acknowledge(5u * SEG, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT(7u, g_logged);
+    TEST_ASSERT_EQUAL_HEX16(0u, loaded(pcb)->flags & IDEMIP_TCP_CTL_RECOVERY);
+}
+
+// RFC 5681 sec 2: an ACK is a duplicate when "the incoming acknowledgment carries no data", and when its window is the
+// last one. The data of a peer that sends too, and its window updates, start no fast retransmit.
+void test_data_and_window_updates_are_no_duplicate_acks(void)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, SEG));
+    acknowledge(SEG, 0x4000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, SEG, 4u * SEG));
+    for (uint32_t i = 0u; i < 5u; i++)
+    {
+        receive(IRS + 1u + (10u * i), g_first + SEG, IDEMIP_TCP_ACK, 10u);
+    }
+    TEST_ASSERT_EQUAL_UINT8(0u, loaded(pcb)->dupacks);
+    for (uint32_t i = 1u; i < 6u; i++)
+    {
+        receive_with((TcpOutBuildArgs){.seq = IRS + 51u,
+                                       .ack = g_first + SEG,
+                                       .flags = IDEMIP_TCP_ACK,
+                                       .wnd = (uint16_t)(0x4000u + (100u * i))},
+                     0u);
+    }
+    TEST_ASSERT_EQUAL_UINT8(0u, loaded(pcb)->dupacks);
+    TEST_ASSERT_EQUAL_HEX16(0u, table()->ctl.flags & IDEMIP_TCP_CTL_RECOVERY);
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_TCP_RETRANS_SEGS));
+}
+
+// The answer to a window probe says that the window is shut, and not that a segment is lost.
+void test_the_answers_to_probes_are_no_duplicate_acks(void)
+{
+#if IDEMIP_ENABLE_TCP_PERSIST
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, SEG));
+    acknowledge(SEG, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, SEG, 100u));
+    const uint32_t cwnd = loaded(pcb)->cwnd;
+    for (unsigned i = 0u; i < 5u; i++)
+    {
+        tick_at(loaded(pcb)->persist_deadline);
+        acknowledge(SEG, 0u);
+    }
+    TEST_ASSERT_EQUAL_UINT(1u + 5u, g_logged);
+    TEST_ASSERT_EQUAL_UINT32(cwnd, loaded(pcb)->cwnd);
+    TEST_ASSERT_EQUAL_HEX16(0u, table()->ctl.flags & IDEMIP_TCP_CTL_RECOVERY);
+#endif
+}
+
+// RFC 6675 sec 5, or RFC 8985 sec 6.2: the SACK blocks name the one segment that is lost, and it alone goes again.
+void test_the_sack_blocks_name_the_lost_segment(void)
+{
+    const uint16_t pcb = established(IDEMIP_TCP_OUT_OPT_SACK_PERM, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 4u * SEG));
+    TEST_ASSERT_EQUAL_UINT(4u, g_logged);
+    g_now = NOW + 50u;
+    TcpPcbCtl *const theirs = &IDEMIP_TCP_OUT_IO(peer_mem)->ctl;
+    for (unsigned i = 2u; i <= 4u; i++)
+    {
+        theirs->sack_left[0] = g_first + SEG;
+        theirs->sack_right[0] = g_first + (i * SEG);
+        receive_with((TcpOutBuildArgs){.seq = IRS + 1u,
+                                       .ack = g_first,
+                                       .flags = IDEMIP_TCP_ACK,
+                                       .wnd = PEER_WINDOW,
+                                       .sack_blocks = 1u,
+                                       .opts = IDEMIP_TCP_OUT_OPT_SACK},
+                     0u);
+    }
+    tick_at(NOW + 100u);
+    TEST_ASSERT_EQUAL_UINT(5u, g_logged);
+    expect_data(4u, 0u, SEG, IDEMIP_TCP_ACK);
+    acknowledge(4u * SEG, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT(5u, g_logged);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, loaded(pcb)->rtx_deadline);
+}
+
+// RFC 9293 sec 3.7.1: "for each segment sent, the sender should adjust the data length accordingly". A SACK option
+// takes octets of the probe, and RFC 8985 sec 7.3 has the probe end at SND.NXT.
+void test_a_loss_probe_with_an_option_ends_at_the_last_octet(void)
+{
+#if IDEMIP_ENABLE_TCP_RACK
+    const uint16_t pcb = established(IDEMIP_TCP_OUT_OPT_SACK_PERM, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 4u * SEG));
+    dispatch()->if_args = (DispatchIfArgs){.index = 0u}; // the queue holds a frame of no ring
+    Dispatch.if_bind(dispatch_mem);
+    g_desc = 1u;
+    receive(IRS + 101u, g_first, IDEMIP_TCP_ACK, 10u);
+    flush();
+    const unsigned before = g_logged;
+    const Sent duplicate = sent(before - 1u);
+    expect_block(&duplicate, 0u, IRS + 101u, IRS + 111u);
+    tick_at(loaded(pcb)->rack_deadline);
+    TEST_ASSERT_EQUAL_UINT(before + 1u, g_logged);
+    const Sent got = sent(before);
+    expect_block(&got, 0u, IRS + 101u, IRS + 111u);
+    const uint16_t len = (uint16_t)(got.len - got.hdr_len);
+    TEST_ASSERT_EQUAL_UINT32(g_first + (4u * SEG), idemip_tcp_seq(got.seg) + len);
+    TEST_ASSERT_EQUAL_UINT16(SEG - 12u, len);
+    // The ACK of all of it leaves no segment in the table.
+    acknowledge(4u * SEG, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT8(0u, loaded(pcb)->rack_count);
+#endif
+}
+
+// RFC 6298 sec 3 takes a sample from a retransmitted segment "when the TCP timestamp option [JBB92] is employed", so
+// the RTO comes back down with the first ACK.
+void test_a_stamped_ack_of_a_retransmission_is_a_sample(void)
+{
+    const uint16_t pcb = established(IDEMIP_TCP_OUT_OPT_TS, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 100u));
+    const uint32_t rto = loaded(pcb)->rto;
+    tick_at(NOW + rto);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    TEST_ASSERT_EQUAL_UINT32(rto << 1, loaded(pcb)->rto);
+    const Sent again = sent(1u);
+    g_now += 40u;
+    receive_with((TcpOutBuildArgs){.seq = IRS + 1u,
+                                   .ack = g_first + 100u,
+                                   .flags = IDEMIP_TCP_ACK,
+                                   .wnd = PEER_WINDOW,
+                                   .tsval = 7u,
+                                   .tsecr = options_of(&again).tsval,
+                                   .opts = IDEMIP_TCP_OUT_OPT_TS},
+                 0u);
+    TEST_ASSERT_EQUAL_UINT32(g_first + 100u, (loaded(pcb), table()->vars.snd_una));
+    TEST_ASSERT_EQUAL_UINT32(rto, table()->ctl.rto);
+}
+
+// RFC 9293 sec 3.6 and Figure 12: the CLOSE, FIN-WAIT-1, FIN-WAIT-2, TIME-WAIT and the end after 2 MSL.
+void test_a_close_sends_the_fin_and_lingers(void)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 100u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, close_now(pcb));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_FIN_WAIT_1, state_of(pcb));
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    expect_data(1u, 100u, 0u, IDEMIP_TCP_ACK | IDEMIP_TCP_FIN);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, close_now(pcb), "sec 3.10.4: connection closing");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, write_at(pcb, 100u, 1u));
+    acknowledge(100u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_FIN_WAIT_1, state_of(pcb));
+    acknowledge(101u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_FIN_WAIT_2, state_of(pcb));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, table()->ctl.rtx_deadline);
+    receive_with(
+        (TcpOutBuildArgs){.seq = IRS + 1u, .ack = g_first + 101u, .flags = IDEMIP_TCP_ACK | IDEMIP_TCP_FIN, .wnd = 9u},
+        0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_TIME_WAIT, state_of(pcb));
+    const uint32_t end = table()->ctl.time_wait_deadline;
+    tick_at(end - 1u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_TIME_WAIT, state_of(pcb));
+    TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+    tick_at(end);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, state_of(pcb));
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_TCP_OUT_EV_CLOSED, g_events);
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_TCP_ESTAB_RESETS));
+}
+
+// RFC 9293 sec 3.10.4: the FIN goes after the data that waits. FIN-WAIT-2 needs the ACK of the FIN itself.
+void test_a_close_waits_for_the_queue(void)
+{
+    const uint16_t pcb = established(0u, SEG);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, SEG + 60u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, close_now(pcb));
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_FIN_WAIT_1, state_of(pcb));
+    acknowledge(SEG, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_TCP_STATE_FIN_WAIT_1, state_of(pcb), "the FIN did not go out yet");
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    acknowledge(SEG, SEG);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    expect_data(1u, SEG, 60u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH | IDEMIP_TCP_FIN);
+    // The FIN is lost, so the timer sends it again with its data.
+    const uint32_t due = loaded(pcb)->rtx_deadline;
+#if IDEMIP_ENABLE_TCP_RACK
+    TEST_ASSERT_NOT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, due);
+#endif
+    tick_at(due);
+    TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+    expect_data(2u, SEG, 60u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH | IDEMIP_TCP_FIN);
+    acknowledge(SEG + 60u, SEG);
+    tick_at(loaded(pcb)->rtx_deadline);
+    expect_data(g_logged - 1u, SEG + 60u, 0u, IDEMIP_TCP_ACK | IDEMIP_TCP_FIN);
+    acknowledge(SEG + 61u, SEG);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_FIN_WAIT_2, state_of(pcb));
+}
+
+// RFC 9293 sec 3.10.4, CLOSE-WAIT: the FIN goes, LAST-ACK, and its ACK ends the connection.
+void test_a_close_after_the_fin_of_the_peer(void)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    receive_with(
+        (TcpOutBuildArgs){.seq = IRS + 1u, .ack = g_first, .flags = IDEMIP_TCP_ACK | IDEMIP_TCP_FIN, .wnd = 0x4000u},
+        0u);
+    flush();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSE_WAIT, state_of(pcb));
+    g_logged = 0u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, close_now(pcb));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_LAST_ACK, state_of(pcb));
+    const Sent got = sent(0u);
+    expect_numbers(&got, g_first, IRS + 2u, IDEMIP_TCP_ACK | IDEMIP_TCP_FIN);
+    receive_with((TcpOutBuildArgs){.seq = IRS + 2u, .ack = g_first + 1u, .flags = IDEMIP_TCP_ACK, .wnd = 0x4000u}, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, state_of(pcb));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, table()->ctl.rtx_deadline);
+}
+
+// RFC 9293 sec 3.10.4: a CLOSE in SYN-SENT deletes the TCB, and one in SYN-RECEIVED waits for ESTABLISHED.
+void test_a_close_before_the_connection(void)
+{
+    const uint16_t pcb = opening();
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, close_now(pcb), "sec 3.10.4: connection does not exist");
+    io()->run_args.rcv_wnd = WINDOW;
+    TcpOut.connect(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, close_now(pcb));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, state_of(pcb));
+    tick_at(NOW + 5000u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    table()->pcb_args.index = pcb;
+    TcpPcb.close(pcb_mem);
+
+    table()->listen_args =
+        (TcpPcbListenArgs){.ip = g_local4, .port = LOCAL_PORT, .backlog = 1u, .ip_version = 4u, .rcv_wnd = 0xFFFFu};
+    TcpPcb.listen(pcb_mem);
+    receive_with((TcpOutBuildArgs){.seq = IRS, .flags = IDEMIP_TCP_SYN, .wnd = 0x4000u}, 0u);
+    const uint16_t taken = dispatch()->pcb;
+    (void)loaded(taken);
+    g_first = table()->vars.iss + 1u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(taken, 0u, 20u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, close_now(taken));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, close_now(taken));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, write_at(taken, 20u, 1u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_RECEIVED, state_of(taken));
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    acknowledge(0u, 0x4000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_FIN_WAIT_1, state_of(taken));
+    TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+    expect_data(2u, 0u, 20u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH | IDEMIP_TCP_FIN);
+}
+
+// RFC 9293 sec 3.10.5: "<SEQ=SND.NXT><CTL=RST>", and each SEND in the queue goes back.
+void test_an_abort_sends_a_reset(void)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 100u));
+    io()->run_args = (TcpOutRunArgs){.pcb = pcb, .now_ms = g_now};
+    TcpOut.abort(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    const Sent got = sent(1u);
+    expect_numbers(&got, g_first + 100u, 0u, IDEMIP_TCP_RST);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, state_of(pcb));
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, table()->info.unsent);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, table()->ctl.rtx_deadline);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_ESTAB_RESETS));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_OUT_RSTS));
+    TcpOut.abort(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+}
+
+// RFC 9293 sec 3.8.3 (c) and sec 3.10.8: R2 ends the connection, tells the application, and stops each timer.
+void test_data_with_no_answer_ends_the_connection(void)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    table()->opt_args = (TcpPcbOptArgs){
+        .index = pcb, .ttl = 64u, .r2 = IDEMIP_TCP_R1 + 1u, .keepalive = EMBED_TRUE, .keep_idle_ms = 7200000u};
+    TcpPcb.opt(pcb_mem);
+    (void)loaded(pcb);
+    table()->ctl.keep_deadline = NOW + 7200000u;
+    TcpPcb.store(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 100u));
+    for (unsigned i = 0u; i <= IDEMIP_TCP_R1 && loaded(pcb)->rtx_deadline != IDEMIP_TCP_TIMER_OFF; i++)
+    {
+        tick_at(loaded(pcb)->rtx_deadline);
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, state_of(pcb));
+    TEST_ASSERT_EQUAL_UINT(1u + IDEMIP_TCP_R1, g_logged);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_TCP_OUT_EV_R1 | IDEMIP_TCP_OUT_EV_TIMEOUT, g_events);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, table()->info.unsent);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, table()->ctl.keep_deadline);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_ESTAB_RESETS));
+}
+
+// A write is refused where RFC 9293 sec 3.10.2 has an error, and waits where the queue is full.
+void test_a_write_refuses_and_waits(void)
+{
+    const uint16_t pcb = opening();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, write_at(pcb, 0u, 1u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, write_at(IDEMIP_TCP_PCBS, 0u, 1u));
+    table()->pcb_args.index = pcb;
+    TcpPcb.close(pcb_mem);
+    const uint16_t open = established(0u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, write_at(open, 0u, 0u));
+    for (unsigned i = 0u; i < IDEMIP_TCP_SEGS; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(open, i, 1u));
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, write_at(open, IDEMIP_TCP_SEGS, 1u));
+    acknowledge(1u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(open, IDEMIP_TCP_SEGS, 1u));
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    expect_data(1u, 1u, IDEMIP_TCP_SEGS - 1u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+}
+
+// A segment that finds no place in the send path goes at the next tick, one time.
+void test_data_waits_for_its_place(void)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    g_room = 0u;
+    for (unsigned i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        reply_args_of_a_reset();
+        TcpOut.reply(work);
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 100u));
+    TEST_ASSERT_EQUAL_UINT32(g_first, (loaded(pcb), table()->vars.snd_nxt));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, table()->ctl.rtx_deadline);
+    g_room = 100u;
+    tick_at(NOW + 1u);
+    tick_at(NOW + 2u);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_OUTPUT_DATAGRAMS + 1u, g_logged);
+    expect_data(IDEMIP_OUTPUT_DATAGRAMS, 0u, 100u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+}
+
+// RFC 9293 sec 3.8.6.3: the ACK of one segment waits for the delay, and data takes it along.
+void test_a_delayed_ack_goes_at_its_time(void)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    receive(IRS + 1u, g_first, IDEMIP_TCP_ACK, 10u);
+    flush();
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    tick_at(NOW + IDEMIP_TCP_DELACK_MS - 1u);
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    tick_at(NOW + IDEMIP_TCP_DELACK_MS);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    const Sent got = sent(0u);
+    expect_numbers(&got, g_first, IRS + 11u, IDEMIP_TCP_ACK);
+    receive(IRS + 11u, g_first, IDEMIP_TCP_ACK, 10u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 5u));
+    const Sent data = sent(1u);
+    expect_fields(&data, g_first, IRS + 21u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, loaded(pcb)->ack_deadline);
+}
+
+// RFC 9293 sec 3.8.4: a connection that is quiet gets "SEG.SEQ = SND.NXT-1", and ends when no probe has an answer.
+void test_a_quiet_connection_gets_keep_alives(void)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    table()->opt_args = (TcpPcbOptArgs){.index = pcb,
+                                        .ttl = 64u,
+                                        .r2 = IDEMIP_TCP_R1 + 1u,
+                                        .keepalive = EMBED_TRUE,
+                                        .keep_idle_ms = 9000u,
+                                        .keep_intvl_ms = 1000u,
+                                        .keep_cnt = 2u};
+    TcpPcb.opt(pcb_mem);
+    acknowledge(0u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT32(NOW + 9000u, loaded(pcb)->keep_deadline);
+    tick_at(NOW + 9000u);
+    tick_at(NOW + 10000u);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    const Sent got = sent(1u);
+    expect_numbers(&got, g_first - 1u, IRS + 1u, IDEMIP_TCP_ACK);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, state_of(pcb));
+    tick_at(NOW + 11000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, state_of(pcb));
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_TCP_OUT_EV_TIMEOUT, g_events);
+}
+
+// RFC 9293 sec 3.8.6.2.2 MUST-39: the window opens again when the application takes its data, and by a segment at
+// least. An ACK of its own tells the peer where the window was shut.
+void test_the_window_opens_when_the_application_takes_its_data(void)
+{
+    const uint16_t pcb = opening();
+    io()->run_args.rcv_wnd = 100u;
+    TcpOut.connect(work);
+    g_first = (loaded(pcb), table()->vars.iss + 1u);
+    receive_with(
+        (TcpOutBuildArgs){.seq = IRS, .ack = g_first, .flags = IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, .wnd = PEER_WINDOW},
+        0u);
+    receive(IRS + 1u, g_first, IDEMIP_TCP_ACK, 60u);
+    receive(IRS + 61u, g_first, IDEMIP_TCP_ACK, 40u);
+    flush();
+    TEST_ASSERT_EQUAL_UINT32(0u, (loaded(pcb), table()->vars.rcv_wnd));
+    g_logged = 0u;
+    io()->run_args = (TcpOutRunArgs){.pcb = pcb, .len = 30u, .now_ms = g_now};
+    TcpOut.taken(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+#if IDEMIP_ENABLE_TCP_RCV_SWS
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, (loaded(pcb), table()->vars.rcv_wnd), "a silly window");
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+#endif
+    io()->run_args.len = 50u;
+    TcpOut.taken(work);
+    TEST_ASSERT_EQUAL_UINT32(80u, (loaded(pcb), table()->vars.rcv_wnd));
+    const Sent got = sent(g_logged - 1u);
+    expect_numbers(&got, g_first, IRS + 101u, IDEMIP_TCP_ACK);
+    TEST_ASSERT_EQUAL_UINT16(80u, idemip_tcp_window(got.seg));
+    io()->run_args.len = 21u;
+    TcpOut.taken(work);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "20 octets are left");
+    TEST_ASSERT_EQUAL_UINT32(80u, (loaded(pcb), table()->vars.rcv_wnd));
+}
+
+// The ACK that opens the window finds no place, so the next tick sends it. The peer waits for that window.
+void test_the_open_window_waits_for_its_place(void)
+{
+    const uint16_t pcb = opening();
+    io()->run_args.rcv_wnd = 60u;
+    TcpOut.connect(work);
+    g_first = (loaded(pcb), table()->vars.iss + 1u);
+    receive_with(
+        (TcpOutBuildArgs){.seq = IRS, .ack = g_first, .flags = IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, .wnd = PEER_WINDOW},
+        0u);
+    receive(IRS + 1u, g_first, IDEMIP_TCP_ACK, 60u);
+    flush();
+    g_logged = 0u;
+    g_room = 0u;
+    for (unsigned i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        reply_args_of_a_reset();
+        TcpOut.reply(work);
+    }
+    io()->run_args = (TcpOutRunArgs){.pcb = pcb, .len = 60u, .now_ms = g_now};
+    TcpOut.taken(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    g_room = 100u;
+    tick_at(NOW + 1u);
+    tick_at(NOW + 2u);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_OUTPUT_DATAGRAMS + 1u, g_logged);
+    const Sent got = sent(IDEMIP_OUTPUT_DATAGRAMS);
+    expect_numbers(&got, g_first, IRS + 61u, IDEMIP_TCP_ACK);
+    TEST_ASSERT_EQUAL_UINT16(60u, idemip_tcp_window(got.seg));
+}
+
+// The send path has a datagram in each of its places, and the ring has no room.
+static void fill_the_send_path(void)
+{
+    g_room = 0u;
+    for (unsigned i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        reply_args_of_a_reset();
+        TcpOut.reply(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    }
+}
+// The ring has room again. The first tick empties the send path, and the second one sends what waited.
+static void empty_the_send_path(void)
+{
+    g_room = 100u;
+    tick_at(g_now + 1u);
+    tick_at(g_now + 1u);
+}
+
+// Each timer keeps its deadline while its segment has no place, and the wait costs no retransmission.
+void test_each_timer_waits_for_a_place(void)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 100u));
+    const uint32_t rto = loaded(pcb)->rto;
+    fill_the_send_path();
+    tick_at(NOW + rto);
+    TEST_ASSERT_EQUAL_UINT8(0u, loaded(pcb)->nrtx);
+    TEST_ASSERT_EQUAL_UINT32(rto, table()->ctl.rto);
+    empty_the_send_path();
+    TEST_ASSERT_EQUAL_UINT(1u + IDEMIP_OUTPUT_DATAGRAMS + 1u, g_logged);
+    expect_data(1u + IDEMIP_OUTPUT_DATAGRAMS, 0u, 100u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+    TEST_ASSERT_EQUAL_UINT8(1u, loaded(pcb)->nrtx);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_RETRANS_SEGS));
+}
+
+void test_a_delayed_ack_and_a_keep_alive_wait_for_a_place(void)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    receive(IRS + 1u, g_first, IDEMIP_TCP_ACK, 10u);
+    fill_the_send_path();
+    tick_at(NOW + IDEMIP_TCP_DELACK_MS);
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    empty_the_send_path();
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_OUTPUT_DATAGRAMS + 1u, g_logged);
+    const Sent ack = sent(IDEMIP_OUTPUT_DATAGRAMS);
+    expect_numbers(&ack, g_first, IRS + 11u, IDEMIP_TCP_ACK);
+
+    table()->opt_args = (TcpPcbOptArgs){.index = pcb,
+                                        .ttl = 64u,
+                                        .keepalive = EMBED_TRUE,
+                                        .keep_idle_ms = 9000u,
+                                        .keep_intvl_ms = 1000u,
+                                        .keep_cnt = 2u};
+    TcpPcb.opt(pcb_mem);
+    receive(IRS + 11u, g_first, IDEMIP_TCP_ACK, 0u);
+    const uint32_t due = loaded(pcb)->keep_deadline;
+    g_logged = 0u;
+    fill_the_send_path();
+    tick_at(due);
+    TEST_ASSERT_EQUAL_UINT8(0u, loaded(pcb)->keep_cnt_sent);
+    empty_the_send_path();
+    TEST_ASSERT_EQUAL_UINT8(1u, loaded(pcb)->keep_cnt_sent);
+    const Sent probe = sent(g_logged - 1u);
+    expect_numbers(&probe, g_first - 1u, IRS + 11u, IDEMIP_TCP_ACK);
+}
+
+// RFC 9293 sec 3.8.4: "Keep-alive packets MUST only be sent when no sent data is outstanding".
+void test_no_keep_alive_goes_beside_data(void)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    table()->opt_args = (TcpPcbOptArgs){.index = pcb,
+                                        .ttl = 64u,
+                                        .keepalive = EMBED_TRUE,
+                                        .keep_idle_ms = 9000u,
+                                        .keep_intvl_ms = 1000u,
+                                        .keep_cnt = 2u};
+    TcpPcb.opt(pcb_mem);
+    (void)loaded(pcb);
+    table()->ctl.keep_deadline = NOW + 50u;
+    TcpPcb.store(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 100u));
+    tick_at(NOW + 50u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    TEST_ASSERT_EQUAL_UINT32(NOW + 50u + 9000u, loaded(pcb)->keep_deadline);
+}
+
+// RFC 9293 sec 3.8.6.1 and sec 3.8.3 (c): a window probe waits for its place, and a peer that answers none of them ends
+// the connection.
+void test_probes_with_no_answer_end_the_connection(void)
+{
+#if IDEMIP_ENABLE_TCP_PERSIST
+    const uint16_t pcb = established(0u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 50u));
+    fill_the_send_path();
+    tick_at(loaded(pcb)->persist_deadline);
+    TEST_ASSERT_EQUAL_UINT8(0u, loaded(pcb)->nrtx);
+    empty_the_send_path();
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_OUTPUT_DATAGRAMS + 1u, g_logged);
+    expect_data(IDEMIP_OUTPUT_DATAGRAMS, 0u, 1u, IDEMIP_TCP_ACK);
+    for (unsigned i = 0u; i < 40u && state_of(pcb) != IDEMIP_TCP_STATE_CLOSED; i++)
+    {
+        const uint32_t probe = loaded(pcb)->persist_deadline;
+        const uint32_t again = table()->ctl.rtx_deadline;
+        tick_at((probe != IDEMIP_TCP_TIMER_OFF) ? probe : again);
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, state_of(pcb));
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_TCP_OUT_EV_R1 | IDEMIP_TCP_OUT_EV_TIMEOUT, g_events);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, loaded(pcb)->persist_deadline);
+#endif
+}
+
+// RFC 9293 sec 3.8.6 has the window shut, so the go-back after a timeout waits for it.
+void test_a_shut_window_holds_the_lost_segments(void)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 3u * SEG));
+    tick_at(NOW + loaded(pcb)->rto);
+    TEST_ASSERT_EQUAL_UINT(4u, g_logged);
+    acknowledge(SEG, 0u);
+    TEST_ASSERT_EQUAL_UINT(4u, g_logged);
+    acknowledge(SEG, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT(6u, g_logged);
+    expect_data(4u, SEG, SEG, IDEMIP_TCP_ACK);
+    expect_data(5u, 2u * SEG, SEG, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+}
+
+// The RFC 4821 search after a black hole of sec 7.7. The numbers are the ones of a path that has 576 octets.
+static uint16_t after_a_black_hole(uint16_t low, uint16_t high)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    (void)loaded(pcb);
+    table()->ctl.eff_pmtu = low;
+    table()->ctl.search_low = low;
+    table()->ctl.search_high = high;
+    table()->ctl.cwnd = 20u * SEG;
+    TcpPcb.store(pcb_mem);
+    return pcb;
+}
+
+// RFC 4821 sec 7.5 and sec 7.6.1: the first segment is a probe of the size between the two, and the others have the
+// size that is known. Its ACK makes the size of the probe the known one.
+void test_the_path_mtu_search_sends_a_probe(void)
+{
+    const uint16_t pcb = after_a_black_hole(300u, 576u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 1500u));
+    const uint16_t probe = 300u + 138u - 40u;
+    expect_data(0u, 0u, probe, IDEMIP_TCP_ACK);
+    expect_data(1u, probe, 260u, IDEMIP_TCP_ACK);
+    expect_data(2u, probe + 260u, 260u, IDEMIP_TCP_ACK);
+    acknowledge(probe, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT16(300u + 138u, loaded(pcb)->eff_pmtu);
+    // The path of the send path is the bound where the search knows a larger size.
+    acknowledge(probe + (4u * 260u), PEER_WINDOW); // the rest waited for this one (sec 3.7.4)
+    acknowledge(1500u, PEER_WINDOW);
+    (void)loaded(pcb);
+    table()->ctl.eff_pmtu = 9000u;
+    table()->ctl.search_low = 9000u;
+    table()->ctl.search_high = 9000u;
+    TcpPcb.store(pcb_mem);
+    const unsigned before = g_logged;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 1500u, SEG));
+    expect_data(before, 1500u, SEG, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+}
+
+// RFC 4821 sec 7.3: the search starts again some time after it ended, and not while a probe is out.
+void test_the_path_mtu_search_starts_again(void)
+{
+    const uint16_t pcb = after_a_black_hole(300u, 310u);
+    table()->ctl.pmtu_deadline = NOW + 10u;
+    table()->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_PROBE;
+    TcpPcb.store(pcb_mem);
+    tick_at(NOW + 10u);
+    TEST_ASSERT_EQUAL_UINT16(310u, loaded(pcb)->search_high);
+    table()->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_PROBE;
+    TcpPcb.store(pcb_mem);
+    tick_at(NOW + 11u);
+    TEST_ASSERT_EQUAL_UINT16(576u, loaded(pcb)->search_high);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, table()->ctl.pmtu_deadline);
+}
+
+// A path that has no octet beside the headers and the options still gets one octet of data in each segment.
+void test_a_path_that_is_too_small_gets_one_octet(void)
+{
+    const uint16_t pcb = established(IDEMIP_TCP_OUT_OPT_SACK_PERM, PEER_WINDOW);
+    dispatch()->if_args = (DispatchIfArgs){.index = 0u};
+    Dispatch.if_bind(dispatch_mem);
+    g_desc = 1u;
+    receive(IRS + 101u, g_first, IDEMIP_TCP_ACK, 10u);
+    flush();
+    g_logged = 0u;
+    (void)loaded(pcb);
+    table()->ctl.mss = 8u; // the peer takes 8 octets, and the SACK option has 12
+    TcpPcb.store(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 2u));
+    const Sent got = sent(0u);
+    expect_fields(&got, g_first, IRS + 1u, IDEMIP_TCP_ACK);
+    TEST_ASSERT_EQUAL_UINT16(1u, got.len - got.hdr_len);
+#if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    // A route of nine addresses and the headers have 80 octets, and the smallest path has 68 (RFC 791).
+    Ip4SourceRoute route = {.count = IDEMIP_IP4_ROUTE_HOPS};
+    for (uint8_t i = 0u; i < IDEMIP_IP4_ROUTE_HOPS; i++)
+    {
+        route.hop[i] = idemip_rd32(g_peer4);
+    }
+    table()->route_args = (TcpPcbRouteArgs){.route = &route, .index = pcb, .user = EMBED_TRUE};
+    TcpPcb.route(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
+    (void)loaded(pcb);
+    table()->ctl.eff_pmtu = 68u;
+    TcpPcb.store(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 2u, 1u));
+#endif
+}
+
+// RFC 3927 sec 2.6.2 and RFC 4007 sec 6: a link-local peer is on the interface of the connection.
+void test_a_link_local_peer_is_on_its_interface(void)
+{
+    static const uint8_t near4[IDEMIP_TCP_PCB_ADDR_BYTES] = {169u, 254u, 1u, 9u};
+    uint16_t pcb = opening();
+    table()->connect_args = (TcpPcbAddrArgs){.ip = near4, .port = PEER_PORT, .index = pcb};
+    TcpPcb.connect(pcb_mem);
+    TcpOut.connect(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_SENT, state_of(pcb));
+    g_ver = 6u;
+    pcb = opening();
+    table()->bind_args = (TcpPcbAddrArgs){.ip = g_ll, .port = LOCAL_PORT, .index = pcb};
+    TcpPcb.bind(pcb_mem);
+    table()->connect_args = (TcpPcbAddrArgs){.ip = g_peer_ll, .port = PEER_PORT, .index = pcb};
+    TcpPcb.connect(pcb_mem);
+    g_logged = 0u;
+    TcpOut.connect(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    const Sent got = sent_between(0u, g_ll, g_peer_ll);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_SYN, got.flags & IDEMIP_TCP_SYN);
+}
+
+// The same machine runs over IPv6 (RFC 8200 sec 8.3 has 20 octets more of header).
+void test_data_goes_over_ipv6(void)
+{
+    g_ver = 6u;
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, SEG + 30u));
+    expect_data(0u, 0u, SEG, IDEMIP_TCP_ACK);
+    acknowledge(SEG, PEER_WINDOW);
+    expect_data(1u, SEG, 30u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+    acknowledge(SEG + 30u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, (loaded(pcb), table()->info.unsent));
+}
+
+// RFC 7323 sec 4.1: an echo in the same millisecond is a round trip of one, and an echo of a time that did not come yet
+// is no sample.
+void test_an_echo_from_the_future_is_no_sample(void)
+{
+    const uint16_t pcb = established(IDEMIP_TCP_OUT_OPT_TS, PEER_WINDOW);
+    nodelay(pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 100u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 100u, 100u));
+    const Sent got = sent(0u);
+    TcpOutBuildArgs ack = {.seq = IRS + 1u,
+                           .ack = g_first + 100u,
+                           .flags = IDEMIP_TCP_ACK,
+                           .wnd = PEER_WINDOW,
+                           .tsval = 7u,
+                           .tsecr = options_of(&got).tsval,
+                           .opts = IDEMIP_TCP_OUT_OPT_TS};
+    receive_with(ack, 0u);
+    const uint32_t srtt = loaded(pcb)->srtt;
+    TEST_ASSERT_EQUAL_UINT32(1u, srtt);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 200u, 100u));
+    g_now += 400u;
+    ack.ack = g_first + 300u;
+    ack.tsecr += 5000u;
+    receive_with(ack, 0u);
+    TEST_ASSERT_EQUAL_UINT32(g_first + 300u, (loaded(pcb), table()->vars.snd_una));
+    TEST_ASSERT_EQUAL_UINT32(srtt, table()->ctl.srtt);
+}
+
+// RFC 7323 sec 3.2 has no use for an option that the SYNs did not agree on, so its echo is no sample.
+void test_an_echo_that_nobody_asked_for_is_no_sample(void)
+{
+    const uint16_t pcb = established(0u, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 100u));
+    g_now += 40u;
+    receive_with((TcpOutBuildArgs){.seq = IRS + 1u,
+                                   .ack = g_first + 100u,
+                                   .flags = IDEMIP_TCP_ACK,
+                                   .wnd = PEER_WINDOW,
+                                   .tsval = 7u,
+                                   .tsecr = 1u,
+                                   .opts = IDEMIP_TCP_OUT_OPT_TS},
+                 0u);
+    TEST_ASSERT_EQUAL_UINT32(40u >> IDEMIP_TCP_RTO_ALPHA_SHIFT, loaded(pcb)->srtt - 1u);
+}
+
+// RFC 6675 sec 2: an ACK with new SACK information counts, although its window makes it no duplicate of RFC 5681.
+void test_a_sack_block_with_a_new_window_counts(void)
+{
+    const uint16_t pcb = established(IDEMIP_TCP_OUT_OPT_SACK_PERM, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 4u * SEG));
+    IDEMIP_TCP_OUT_IO(peer_mem)->ctl.sack_left[0] = g_first + SEG;
+    IDEMIP_TCP_OUT_IO(peer_mem)->ctl.sack_right[0] = g_first + (2u * SEG);
+    receive_with((TcpOutBuildArgs){.seq = IRS + 1u,
+                                   .ack = g_first,
+                                   .flags = IDEMIP_TCP_ACK,
+                                   .wnd = PEER_WINDOW - 8u,
+                                   .sack_blocks = 1u,
+                                   .opts = IDEMIP_TCP_OUT_OPT_SACK},
+                 0u);
+    TEST_ASSERT_EQUAL_UINT8(1u, loaded(pcb)->sacked_count);
+    acknowledge(4u * SEG, PEER_WINDOW);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, loaded(pcb)->rtx_deadline);
+}
+
+static IdemIpStatus abort_now(uint16_t pcb)
+{
+    io()->run_args = (TcpOutRunArgs){.pcb = pcb, .now_ms = g_now};
+    TcpOut.abort(work);
+    return io()->status;
+}
+
+// RFC 9293 sec 3.10.5 has the reset in SYN-RECEIVED to CLOSE-WAIT, and none in SYN-SENT and in the states after them.
+void test_an_abort_in_each_state(void)
+{
+    uint16_t pcb = opening();
+    TcpOut.connect(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, abort_now(pcb));
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS));
+    table()->pcb_args.index = pcb;
+    TcpPcb.close(pcb_mem);
+
+    pcb = established(0u, PEER_WINDOW);
+    receive_with(
+        (TcpOutBuildArgs){.seq = IRS + 1u, .ack = g_first, .flags = IDEMIP_TCP_ACK | IDEMIP_TCP_FIN, .wnd = 9u}, 0u);
+    flush();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSE_WAIT, state_of(pcb));
+    g_logged = 0u;
+    fill_the_send_path();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, abort_now(pcb));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_TCP_STATE_CLOSE_WAIT, state_of(pcb), "the reset did not go out yet");
+    empty_the_send_path();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, abort_now(pcb));
+    const Sent reset = sent(g_logged - 1u);
+    expect_numbers(&reset, g_first, 0u, IDEMIP_TCP_RST);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_TCP_ESTAB_RESETS));
+    table()->pcb_args.index = pcb;
+    TcpPcb.close(pcb_mem);
+
+    pcb = established(0u, PEER_WINDOW);
+    receive_with(
+        (TcpOutBuildArgs){.seq = IRS + 1u, .ack = g_first, .flags = IDEMIP_TCP_ACK | IDEMIP_TCP_FIN, .wnd = 9u}, 0u);
+    flush();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, close_now(pcb));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_LAST_ACK, state_of(pcb));
+    g_logged = 0u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, abort_now(pcb));
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, state_of(pcb));
+    table()->pcb_args.index = pcb;
+    TcpPcb.close(pcb_mem);
+
+    table()->listen_args =
+        (TcpPcbListenArgs){.ip = g_local4, .port = LOCAL_PORT, .backlog = 1u, .ip_version = 4u, .rcv_wnd = 0xFFFFu};
+    TcpPcb.listen(pcb_mem);
+    receive_with((TcpOutBuildArgs){.seq = IRS, .flags = IDEMIP_TCP_SYN, .wnd = 0x4000u}, 0u);
+    pcb = dispatch()->pcb;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_RECEIVED, state_of(pcb));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, abort_now(pcb));
+    TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_TCP_ATTEMPT_FAILS));
+}
+
+// Each entry refuses a null borrow, one that no clear ran on, one with no send path, and a TCB that is not there.
+void test_each_entry_refuses_what_is_not_there(void)
+{
+    void (*const entries[])(uint8_t *) = {TcpOut.connect, TcpOut.write,  TcpOut.taken, TcpOut.close,
+                                          TcpOut.abort,   TcpOut.arrive, TcpOut.tick};
+    const TcpOutBindArgs units = {
+        .stats = stats_mem, .netif = netif_mem, .output = output_mem, .tcp_pcb = pcb_mem, .tcp_isn = isn_mem};
+    const uint16_t pcb = opening();
+    const TcpOutRunArgs args = {.data = g_bulk, .len = 1u, .pcb = pcb, .rcv_wnd = WINDOW, .now_ms = NOW};
+    for (unsigned i = 0u; i < sizeof entries / sizeof entries[0]; i++)
+    {
+        entries[i](NULL);
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = CANARY, .bytes = WORK_BYTES);
+        io()->run_args = args;
+        entries[i](work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+        TcpOut.clear(work);
+        io()->run_args = args;
+        entries[i](work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+        io()->bind_args = units;
+        TcpOut.bind(work);
+        io()->run_args = args;
+        io()->run_args.pcb = IDEMIP_TCP_PCBS;
+        entries[i](work);
+        TEST_ASSERT_EQUAL_INT((entries[i] == TcpOut.tick) ? IDEMIP_BUSY : IDEMIP_ERR, io()->status);
+    }
+    io()->run_args = args;
+    TcpOut.taken(work);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "a connection that is not open has no data");
+    io()->run_args = args;
+    io()->run_args.data = NULL;
+    TcpOut.write(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
 }
 
 // --- the signature -----------------------------------------------------------------------------

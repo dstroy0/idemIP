@@ -44,7 +44,7 @@ static const uint32_t sha256_k[SHA256_ROUNDS] = {
     0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u, 0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u,
 };
 
-// FIPS 180-4 sec 5.3.3, H(0).
+// FIPS 180-4 sec 5.3.3: "For SHA-256, the initial hash value, H(0), shall consist of the following eight 32-bit words".
 static const uint32_t sha256_h0[IDEMIP_SHA256_WORDS] = {
     0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au, 0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u,
 };
@@ -80,7 +80,7 @@ static uint32_t sha256_ssig1(uint32_t x)
     return sha256_rotr(x, 17u) ^ sha256_rotr(x, 19u) ^ (x >> 10u);
 }
 
-// Compress one 512-bit block into the running hash words, FIPS 180-4 sec 6.2.2. The schedule keeps
+// Compress one 512-bit block into the running hash words, FIPS 180-4 sec 6.2.2 steps 1 to 4. The schedule keeps
 // sixteen words and not sixty-four: round r reads W[r], and the four places it needs are r-16, r-15,
 // r-7 and r-2, all inside a sixteen-wide window. So the slot that round r writes still holds W[r-16]
 // when it reads the other three. The window is a power of two, so a mask reaches a place.
@@ -136,6 +136,10 @@ static void sha256_block(uint8_t *work, const uint8_t *blk)
 // Whole blocks compress where they lie. The tail goes into the padded block: what is left, the 0x80
 // mark, zeros, and the message length in bits as the last eight octets (FIPS 180-4 sec 5.1.1). A tail
 // that leaves no room for the length takes a block of its own.
+//
+// FIPS 180-4 sec 6.2.1 steps 1 and 2, with the blocks of sec 5.2.1. Sec 5.3: "Before hash computation begins for each
+// of the secure hash algorithms, the initial hash value, H(0), must be set." Sec 5.2: "The message and its padding must
+// be parsed into N m-bit blocks." Sec 5.1.1: "The length of the padded message should now be a multiple of 512 bits."
 void idemip_sha256_digest(uint8_t *work, const uint8_t *msg, size_t len)
 {
     uint8_t *const pad = SHA256_PAD(work);

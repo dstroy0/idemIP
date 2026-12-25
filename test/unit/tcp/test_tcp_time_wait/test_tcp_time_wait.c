@@ -203,7 +203,7 @@ static uint16_t listen_with(uint8_t backlog, embed_bool timestamps)
                                             .backlog = backlog,
                                             .ip_version = 4u,
                                             .rcv_wnd = 4096u,
-                                            .timestamps = timestamps};
+                                            .refuse = timestamps ? 0u : (uint8_t)IDEMIP_TCP_REFUSE_TS};
     TcpPcb.listen(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
     return tcb()->index;
@@ -243,6 +243,7 @@ static uint16_t old_connection(IdemIpTcpState state, embed_bool timestamps)
     tcb()->vars.snd_una = OLD_SND;
     tcb()->vars.snd_nxt = OLD_SND;
     tcb()->vars.rcv_nxt = OLD_RCV;
+    tcb()->ctl.rcv_read = OLD_RCV;
     tcb()->vars.rcv_up = OLD_RCV;
     tcb()->vars.rcv_wnd = 4096u;
     tcb()->ctl.max_snd_wnd = 4096u;
@@ -311,6 +312,7 @@ static void expect_old(uint16_t pcb)
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_TIME_WAIT, tcb()->state);
     TEST_ASSERT_EQUAL_HEX32(OLD_SND, tcb()->vars.snd_nxt);
     TEST_ASSERT_EQUAL_UINT32(OLD_RCV, tcb()->vars.rcv_nxt);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(OLD_RCV, tcb()->ctl.rcv_read, "nobody has data of the old connection to take");
     TEST_ASSERT_EQUAL_UINT32(OLD_DEADLINE, tcb()->ctl.time_wait_deadline);
 }
 

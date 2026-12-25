@@ -64,7 +64,7 @@ typedef struct
     IdemIpTcpState state;
     embed_bool in_use;
     embed_bool ecn;
-    embed_bool timestamps;
+    uint8_t refuse;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     embed_bool fastopen;
 #endif
@@ -637,6 +637,7 @@ void idemip_tcp_pcb_clear(uint8_t *work)
 // TCB", and enters the machine when a store moves it to LISTEN, SYN-SENT or SYN-RECEIVED. A table
 // with every TCB open is BUSY, since sec 3.10.4's "Delete TCB" frees one; a version that names
 // neither RFC 791 sec 3.1 nor RFC 8200 sec 3 is ERR, since no later call makes 5 an address family.
+// The defaults of R2 are RFC 9293 SHLD-11, and MUST-23 for a SYN.
 void idemip_tcp_pcb_open(uint8_t *work)
 {
     if (!work)
@@ -688,6 +689,8 @@ void idemip_tcp_pcb_open(uint8_t *work)
 // TCB can hold are here. sec 3.9.1.9 MUST-48: "The application layer MUST be able to specify the
 // Differentiated Services field for segments that are sent on a connection." sec 3.8.3 MUST-21: "An
 // application MUST be able to set the value for R2 for a particular connection."
+// The keep-alives go on and off here (RFC 9293 MUST-24), and the Differentiated Services field changes in each state
+// (RFC 9293 SHLD-21).
 void idemip_tcp_pcb_opt(uint8_t *work)
 {
     if (!work)
@@ -744,6 +747,10 @@ void idemip_tcp_pcb_opt(uint8_t *work)
     // An acknowledgment that already waits keeps its deadline, so it still goes out.
     // Explicit cast narrows the delay, which the static assert of idemip_config.h holds below 500
     t->ctl.delack_ms = (uint16_t)(io->opt_args.ack_now ? 0u : IDEMIP_TCP_DELACK_MS);
+    t->ctl.refuse = io->opt_args.refuse;
+    // Explicit casts narrow the mask results, which keep the other bits.
+    t->ctl.tx = io->opt_args.nodelay ? (uint16_t)(t->ctl.tx | IDEMIP_TCP_TX_NODELAY)
+                                     : (uint16_t)(t->ctl.tx & ~IDEMIP_TCP_TX_NODELAY);
     // RFC 3168 sec 6.1.1. The SYN exchange reads the bit, so a change after it alters nothing.
     if (io->opt_args.ecn)
     {
@@ -1020,6 +1027,7 @@ void idemip_tcp_pcb_route(uint8_t *work)
 // tcp_pcb_transitions: a state sec 3.3.2 does not name, and a transition no section of RFC 9293
 // permits out of the state the TCB is in, are both ERR, since the same call on the same TCB can
 // never succeed later.
+// The windows have 32 bits (RFC 9293 REC-1).
 void idemip_tcp_pcb_store(uint8_t *work)
 {
     if (!work)
@@ -1173,7 +1181,7 @@ void idemip_tcp_pcb_listen(uint8_t *work)
         l->ip_version = io->listen_args.ip_version;
         l->rcv_wnd = io->listen_args.rcv_wnd;
         l->ecn = io->listen_args.ecn;
-        l->timestamps = io->listen_args.timestamps;
+        l->refuse = io->listen_args.refuse;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
         l->fastopen = io->listen_args.fastopen;
 #endif
@@ -1273,7 +1281,7 @@ void idemip_tcp_pcb_find_listener(uint8_t *work)
     io->index = IDEMIP_TCP_PCB_NONE;
     io->listen_wnd = 0u;
     io->listen_ecn = EMBED_FALSE;
-    io->listen_ts = EMBED_FALSE;
+    io->listen_refuse = 0u;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     io->listen_fastopen = EMBED_FALSE;
 #endif
@@ -1297,7 +1305,7 @@ void idemip_tcp_pcb_find_listener(uint8_t *work)
                 io->index = i;
                 io->listen_wnd = l->rcv_wnd;
                 io->listen_ecn = l->ecn;
-                io->listen_ts = l->timestamps;
+                io->listen_refuse = l->refuse;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
                 io->listen_fastopen = tcp_pcb_fastopen_open_on(work, i, l);
 #endif

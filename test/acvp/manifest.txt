@@ -1,0 +1,30 @@
+# The validation vectors of NIST that test/acvp/acvp.py runs. A build with IDEMIP_ACVP=ON gets each file and refuses
+# one with another digest.
+#
+# [file]  NAME SHA256 ADDRESS   one file of NIST
+# [run]   OPERATION NAME        an operation of acvp_run.c, and the file or FILE.zip:MEMBER that it runs
+# [skip]  NAME GROUP REASON     the groups of a file that do not run. GROUP is a test type, or keyLen=BITS
+
+[file]
+SHA2-256-1.0.json a7e0bf4f5c661f1787b343bf3ae1a809b1e62f8fb2c8a627791510d03a570a6c https://raw.githubusercontent.com/usnistgov/ACVP-Server/3adf0837732eab0f801b387692b2db2166687208/gen-val/json-files/SHA2-256-1.0/internalProjection.json
+HMAC-SHA-1-1.0.json 54603034b7b752372b99f451febb0d5996870c613e532cde0bfaec01612358e6 https://raw.githubusercontent.com/usnistgov/ACVP-Server/3adf0837732eab0f801b387692b2db2166687208/gen-val/json-files/HMAC-SHA-1-1.0/internalProjection.json
+HMAC-SHA-1-2.0.json 6e96eb5f53065219c437a99fedec7299c916c76e170d6b74507dc5409ed9cd6b https://raw.githubusercontent.com/usnistgov/ACVP-Server/3adf0837732eab0f801b387692b2db2166687208/gen-val/json-files/HMAC-SHA-1-2.0/internalProjection.json
+CMAC-AES-1.0.json 85d9ed8665bd9d676815a8fe41326738e099e966260422187e0453643448411f https://raw.githubusercontent.com/usnistgov/ACVP-Server/3adf0837732eab0f801b387692b2db2166687208/gen-val/json-files/CMAC-AES-1.0/internalProjection.json
+shabytetestvectors.zip 929ef80b7b3418aca026643f6f248815913b60e01741a44bba9e118067f4c9b8 https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/shs/shabytetestvectors.zip
+
+[run]
+acvp_sha1 shabytetestvectors.zip:shabytetestvectors/SHA1ShortMsg.rsp
+acvp_sha1 shabytetestvectors.zip:shabytetestvectors/SHA1LongMsg.rsp
+acvp_sha1 shabytetestvectors.zip:shabytetestvectors/SHA1Monte.rsp
+acvp_sha256 SHA2-256-1.0.json
+acvp_sha256 shabytetestvectors.zip:shabytetestvectors/SHA256ShortMsg.rsp
+acvp_sha256 shabytetestvectors.zip:shabytetestvectors/SHA256LongMsg.rsp
+acvp_sha256 shabytetestvectors.zip:shabytetestvectors/SHA256Monte.rsp
+acvp_hmac_sha1 HMAC-SHA-1-1.0.json
+acvp_hmac_sha1 HMAC-SHA-1-2.0.json
+acvp_aes_cmac CMAC-AES-1.0.json
+
+[skip]
+SHA2-256-1.0.json LDT the entry takes a message in one piece, and these messages have 1 to 8 GiB
+CMAC-AES-1.0.json keyLen=192 the library has AES with a key of 128 bits alone, which RFC 5926 sec 3.2.2 names
+CMAC-AES-1.0.json keyLen=256 the library has AES with a key of 128 bits alone, which RFC 5926 sec 3.2.2 names

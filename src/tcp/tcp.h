@@ -151,6 +151,7 @@ embed_bool idemip_tcp_opt_next(IdemIpTcpOptWalk *w);
 
 uint16_t idemip_tcp_opt_mss(const uint8_t *o);
 uint8_t idemip_tcp_opt_ws(const uint8_t *o);
+uint8_t idemip_tcp_wnd_shift(uint32_t wnd);
 uint32_t idemip_tcp_opt_tsval(const uint8_t *o);
 uint32_t idemip_tcp_opt_tsecr(const uint8_t *o);
 uint8_t idemip_tcp_opt_sack_blocks(const uint8_t *o);

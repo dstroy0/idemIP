@@ -14,9 +14,11 @@
  * byte counting. RFC 9293 sec 3.1 has the checksum as MUST-2, and its sec 3.8.2 has slow start, congestion
  * avoidance and the backoff of the RTO as MUST-19.
  *
- * With the units that @ref TcpOutNs::bind takes, @ref TcpOutNs::reply loads the TCB, builds the segment with each
- * option of the connection, signs it, sends it and stores the TCB. The other entries reach no TCB table: a caller loads
- * the TCB through @ref TcpPcbNs::load, calls one entry, and stores what came back.
+ * With the units that @ref TcpOutNs::bind takes, these entries run a connection whole: @ref TcpOutNs::connect,
+ * @ref TcpOutNs::write, @ref TcpOutNs::taken, @ref TcpOutNs::close and @ref TcpOutNs::abort for the application,
+ * @ref TcpOutNs::arrive and @ref TcpOutNs::reply for dispatch, and @ref TcpOutNs::tick for the timers. Each one loads
+ * the TCB, sends the segments with each option of the connection, and stores the TCB. The other entries are the steps
+ * that these take, and they reach no TCB table.
  */
 
 #ifndef IDEMIP_TCP_OUT_H
@@ -156,6 +158,8 @@ typedef struct
  * @var TcpOutTimerArgs::sample_ms R, one round-trip time measurement, in milliseconds, or 0 for none.
  *                                 With IDEMIP_ENABLE_TCP_HYSTART, cc_ack reads it as the RFC 9406 sec
  *                                 4.2 currRTT of the ACK, so the caller sets it before cc_ack.
+ * @var TcpOutTimerArgs::stamped   rtt: the sample is from the Timestamps option, so a retransmission does not make it
+ *                                 ambiguous (RFC 6298 sec 3)
  * @var TcpOutTimerArgs::flight    FlightSize, "the amount of outstanding data in the network"
  * @var TcpOutTimerArgs::acked     N, "the number of previously unacknowledged bytes acknowledged in
  *                                 the incoming ACK"
@@ -172,6 +176,7 @@ typedef struct
     uint32_t acked;
     uint32_t smss;
     embed_bool resent;
+    embed_bool stamped;
 } TcpOutTimerArgs;
 
 /**
@@ -344,6 +349,53 @@ typedef struct
 } TcpOutReplyArgs;
 
 /**
+ * @brief What the entries that run a connection take.
+ *
+ * @var TcpOutRunArgs::data    write: the octets. They stay in the caller's storage until each one is acknowledged
+ * @var TcpOutRunArgs::act     arrive: the IDEMIP_TCP_IN_ACT_ bits that tcp_in gave for the segment
+ * @var TcpOutRunArgs::acked   arrive: @ref TcpInResult::acked
+ * @var TcpOutRunArgs::tsecr   arrive: the TSecr of the segment, read with @c ts set
+ * @var TcpOutRunArgs::dsack_left  arrive: @ref TcpInResult::dsack_left
+ * @var TcpOutRunArgs::dsack_right arrive: @ref TcpInResult::dsack_right
+ * @var TcpOutRunArgs::rcv_wnd connect: the receive window, which RFC 9293 sec 3.3.1 takes from the receive buffer
+ * @var TcpOutRunArgs::now_ms  the millisecond clock
+ * @var TcpOutRunArgs::pcb     the TCB
+ * @var TcpOutRunArgs::len     write: the octets of @c data, no fewer than one. taken: the octets that the application
+ *                             took
+ * @var TcpOutRunArgs::flags   arrive: the control bits of the reply that tcp_in formed
+ * @var TcpOutRunArgs::ts      arrive: the segment had the Timestamps option
+ * @var TcpOutRunArgs::sack    arrive: the segment had the SACK option
+ * @var TcpOutRunArgs::urgent  write: the URGENT flag of a SEND (RFC 9293 sec 3.10.2). The urgent data ends with these
+ *                             octets. It is ERR in a build with IDEMIP_ENABLE_TCP_URGENT off
+ */
+typedef struct
+{
+    const uint8_t *data;
+    uint32_t act;
+    uint32_t acked;
+    uint32_t tsecr;
+    uint32_t dsack_left;
+    uint32_t dsack_right;
+    uint32_t rcv_wnd;
+    uint32_t now_ms;
+    uint16_t pcb;
+    uint16_t len;
+    uint16_t flags;
+    embed_bool ts;
+    embed_bool sack;
+    embed_bool urgent;
+} TcpOutRunArgs;
+
+/** @brief RFC 9293 sec 3.10.8: "error: connection aborted due to user timeout". The TCB is in CLOSED. */
+#define IDEMIP_TCP_OUT_EV_TIMEOUT (1u << 0)
+
+/** @brief RFC 9293 sec 3.8.3 (e): R1 retransmissions had no answer, which the application can hear (SHLD-9). */
+#define IDEMIP_TCP_OUT_EV_R1 (1u << 1)
+
+/** @brief TIME-WAIT ended (RFC 9293 sec 3.10.8). The TCB is in CLOSED, and the application closes it. */
+#define IDEMIP_TCP_OUT_EV_CLOSED (1u << 2)
+
+/**
  * @brief The segment an ack or a rst asks the caller to send.
  *
  * @var TcpOutReply::seq   its Sequence Number
@@ -413,6 +465,7 @@ typedef struct
  *                             octet.
  * @var TcpOutResult::sws_override a persist_expire found the override timeout of RFC 9293 sec 3.8.6.2.1 rule (4). The
  *                             caller calls send with @ref TcpOutSendArgs::force.
+ * @var TcpOutResult::carried  an arrive sent data, which carries the acknowledgment that the segment owed
  * @var TcpOutResult::wnd_update a wnd_open formed the ACK that opens the window in @ref TcpOutIo::reply, and the caller
  *                             sends it
  */
@@ -442,6 +495,7 @@ typedef struct
     embed_bool window_probe;
     embed_bool sws_override;
     embed_bool wnd_update;
+    embed_bool carried;
     uint8_t ecn;
 } TcpOutResult;
 
@@ -461,12 +515,15 @@ typedef struct
  * @var TcpOutIo::wnd_args   what a wnd_open takes
  * @var TcpOutIo::bind_args  the units that a send calls
  * @var TcpOutIo::reply_args the segment that a reply sends
+ * @var TcpOutIo::run_args  what the entries that run a connection take
  * @var TcpOutIo::vars      the connection's RFC 9293 sec 3.3.1 variables, in and out
  * @var TcpOutIo::ctl        its estimator, congestion and option state, in and out
  * @var TcpOutIo::state      its RFC 9293 sec 3.3.2 state
  * @var TcpOutIo::status     what the call reports: OK, BUSY, or ERR
  * @var TcpOutIo::reply      what an ack or a rst asks the caller to send
  * @var TcpOutIo::res        what the call decided
+ * @var TcpOutIo::pcb        tick: the TCB that it worked on
+ * @var TcpOutIo::events     tick: the IDEMIP_TCP_OUT_EV_ bits, what the application hears of that TCB
  */
 typedef struct
 {
@@ -481,6 +538,7 @@ typedef struct
 #if IDEMIP_ENABLE_IP_OUTPUT
     TcpOutBindArgs bind_args;
     TcpOutReplyArgs reply_args;
+    TcpOutRunArgs run_args;
 #endif
 
     IdemIpTcpVars vars;
@@ -490,6 +548,8 @@ typedef struct
     IdemIpStatus status;
     TcpOutReply reply;
     TcpOutResult res;
+    uint16_t pcb;
+    uint8_t events;
 } TcpOutIo;
 
 // ---------------------------------------------------------------------------
@@ -535,6 +595,23 @@ typedef struct
  *                            SYN,ACK of a SYN cookie. One of a TCB has the timestamps, the SACK blocks, the ECN marks
  *                            and the signature of the connection, and the TCB then holds what the ACK told. BUSY where
  *                            the send path has no place, with nothing changed, and ERR where no path is there
+ * @var TcpOutNs::connect     RFC 9293 sec 3.10.1, the active OPEN of a TCB in CLOSED that has its two sockets: draw the
+ *                            ISS, go to SYN-SENT and send the SYN. A tick sends it again. ERR for each other state, for
+ *                            a window of zero, with no seed in the generator, and where no path is there
+ * @var TcpOutNs::write       RFC 9293 sec 3.10.2 SEND: queue the octets and send what the windows let out. They are not
+ *                            copied, so the caller keeps them until SND.UNA is past them. BUSY where the queue has no
+ *                            entry, and ERR before the OPEN and after the CLOSE. Each octet is pushed (MUST-60)
+ * @var TcpOutNs::taken       RFC 9293 sec 3.10.3 RECEIVE: the application took @c len octets of its data, and the
+ * receive window opens by them (sec 3.8.6.2.2 MUST-39). ERR for more than it has
+ * @var TcpOutNs::close       RFC 9293 sec 3.10.4 CLOSE: the FIN goes after the data that waits. ERR where the
+ * connection does not exist or is closed already
+ * @var TcpOutNs::abort       RFC 9293 sec 3.10.5 ABORT: send the reset, drop the queue, and go to CLOSED. BUSY where
+ * the send path has no place, with nothing changed
+ * @var TcpOutNs::arrive      run the connection on after a segment that tcp_in took: the SYN,ACK, the start of the
+ *                            connection, the round trip, the queue, the loss detection, the congestion window, the
+ *                            timers, and the data that can go now
+ * @var TcpOutNs::tick        run one timer that is due. OK where one ran, and the caller calls again. BUSY where none
+ * is due, or the send path has no place
  * @var TcpOutNs::build       write one sec 3.1 header, its sec 3.2 options and the data into
  *                            @ref TcpOutBuildArgs::buf, and checksum it over the sec 3.1
  *                            pseudo-header
@@ -640,6 +717,13 @@ typedef struct
     void (*const clear)(uint8_t *work);
     void (*const bind)(uint8_t *work);
     void (*const reply)(uint8_t *work);
+    void (*const connect)(uint8_t *work);
+    void (*const write)(uint8_t *work);
+    void (*const taken)(uint8_t *work);
+    void (*const close)(uint8_t *work);
+    void (*const abort)(uint8_t *work);
+    void (*const arrive)(uint8_t *work);
+    void (*const tick)(uint8_t *work);
     void (*const build)(uint8_t *work);
     void (*const send)(uint8_t *work);
     void (*const ack)(uint8_t *work);
@@ -680,6 +764,13 @@ typedef struct
 void idemip_tcp_out_clear(uint8_t *work);
 void idemip_tcp_out_bind(uint8_t *work);
 void idemip_tcp_out_reply(uint8_t *work);
+void idemip_tcp_out_connect(uint8_t *work);
+void idemip_tcp_out_write(uint8_t *work);
+void idemip_tcp_out_taken(uint8_t *work);
+void idemip_tcp_out_close(uint8_t *work);
+void idemip_tcp_out_abort(uint8_t *work);
+void idemip_tcp_out_arrive(uint8_t *work);
+void idemip_tcp_out_tick(uint8_t *work);
 void idemip_tcp_out_build(uint8_t *work);
 void idemip_tcp_out_send(uint8_t *work);
 void idemip_tcp_out_ack(uint8_t *work);
@@ -726,6 +817,13 @@ void idemip_tcp_out_rack_expire(uint8_t *work);
 EMBED_TABLE_STORAGE TcpOutNs TcpOut EMBED_UNUSED = {.clear = idemip_tcp_out_clear,
                                                     .bind = idemip_tcp_out_bind,
                                                     .reply = idemip_tcp_out_reply,
+                                                    .connect = idemip_tcp_out_connect,
+                                                    .write = idemip_tcp_out_write,
+                                                    .taken = idemip_tcp_out_taken,
+                                                    .close = idemip_tcp_out_close,
+                                                    .abort = idemip_tcp_out_abort,
+                                                    .arrive = idemip_tcp_out_arrive,
+                                                    .tick = idemip_tcp_out_tick,
                                                     .build = idemip_tcp_out_build,
                                                     .send = idemip_tcp_out_send,
                                                     .ack = idemip_tcp_out_ack,

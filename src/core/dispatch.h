@@ -296,10 +296,11 @@ EMBED_ENUM_BYTE(IdemIpDispatchPcb,
  * @var DispatchBindArgs::tcp_isn  the RFC 6528 sec 3 generator of the ISS. A passive OPEN draws the
  *                                 ISS of each new connection from it. Without it, a SYN to a listener
  *                                 gets no SYN,ACK.
- * @var DispatchBindArgs::tcp_out  the send unit of TCP, with IDEMIP_ENABLE_IP_OUTPUT. With it, each acknowledgment,
- *                                 each reset and each SYN,ACK of a SYN cookie goes out by itself, and @ref
- *                                 DispatchIo::tcp_act has neither IDEMIP_TCP_IN_ACT_ACK nor IDEMIP_TCP_IN_ACT_RST for
- *                                 them. The SYN,ACK of a TCB stays with the caller. Null leaves all of it to the caller
+ * @var DispatchBindArgs::tcp_out  the send unit of TCP, with IDEMIP_ENABLE_IP_OUTPUT. With it, each segment that an
+ *                                 arrival asks for goes out by itself: the SYN,ACK, the acknowledgment, the reset, the
+ *                                 data that the window lets out, and the retransmission. @ref DispatchIo::tcp_act then
+ *                                 has neither IDEMIP_TCP_IN_ACT_ACK nor IDEMIP_TCP_IN_ACT_RST. Give the same unit to
+ *                                 @ref TickBindArgs::tcp_out, which has the timers. Null leaves all of it to the caller
  * @var DispatchBindArgs::tcp_ao   the RFC 5925 keys. Without it, a segment of a connection with the option is dropped,
  *                                 and no other segment is checked
  */

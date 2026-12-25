@@ -260,6 +260,7 @@ void test_two_borrows_share_no_byte(void)
 
 // RFC 9293 sec 3.5 Figure 6 line 4: "<SEQ=101><ACK=301><CTL=ACK>". The built segment is read back
 // through tcp_in's parse, so the two halves agree on the wire form and the checksum checks out.
+// The parse refuses a wrong checksum, so this also proves the one that the build writes (RFC 9293 MUST-2).
 void test_a_built_segment_reads_back_through_the_parse(void)
 {
     static const uint8_t data[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
@@ -625,6 +626,7 @@ void test_the_largest_windows_are_not_negative(void)
 
 // Rule (1): "if a maximum-sized segment can be sent, i.e., if: min(D,U) >= Eff.snd.MSS". Nagle does
 // not gate this one, so it fires with data still unacknowledged.
+// RFC 9293 MUST-38 has the algorithm, and SHLD-28 the full-sized segment.
 void test_rule_1_sends_a_maximum_sized_segment_even_with_data_unacknowledged(void)
 {
     conn(work_a, 1000u, 1400u, 4000u);
@@ -639,6 +641,7 @@ void test_rule_1_sends_a_maximum_sized_segment_even_with_data_unacknowledged(voi
 // endpoint buffers all user data (regardless of the PSH bit) until the outstanding data has been
 // acknowledged or until the TCP endpoint can send a full-sized segment (Eff.snd.MSS bytes)." That is
 // the bracketed "[SND.NXT = SND.UNA and]" on rules (2) and (3).
+// RFC 9293 SHLD-7 has this algorithm.
 void test_nagle_holds_a_short_pushed_segment_while_data_is_unacknowledged(void)
 {
     conn(work_a, 1000u, 1400u, 4000u);
@@ -901,6 +904,7 @@ void test_the_timeout_doubles_the_rto_and_restarts_from_the_doubled_value(void)
 // R2 greater than R1, close the connection." Clause (a) lets R2 be "a count of retransmissions". (b):
 // "When the number of transmissions of the same segment reaches or exceeds threshold R1, pass negative
 // advice ... to the IP layer". The procedure is MUST-20, and MUST-22 has it for a SYN.
+// SHLD-10 has at least three retransmissions before R1.
 void test_the_retransmission_count_reaching_r1_and_then_r2_asks_for_advice_and_then_to_close(void)
 {
     conn(work_a, 0u, 0u, 0u);
@@ -962,6 +966,7 @@ void test_an_r2_of_infinity_never_closes_the_connection(void)
 
 // "The maximum value discussed in (2.5) above may be used to provide an upper bound to this doubling
 // operation."
+// RFC 9293 MUST-19 has the exponential backoff.
 void test_the_doubling_is_bounded_by_the_maximum_rto(void)
 {
     conn(work_a, 0u, 0u, 0u);
@@ -1019,6 +1024,7 @@ void test_a_segment_already_retransmitted_holds_ssthresh_constant(void)
 
 // RFC 5681 sec 3.1 equation (2): "cwnd += min (N, SMSS)" ... "where N is the number of previously
 // unacknowledged bytes acknowledged in the incoming ACK", used "when cwnd < ssthresh".
+// RFC 9293 MUST-19 has slow start.
 void test_slow_start_grows_cwnd_by_the_lesser_of_n_and_smss(void)
 {
     conn(work_a, 0u, 0u, 0u);
@@ -1056,6 +1062,7 @@ void test_slow_start_resists_the_ack_division_of_rfc_5681_section_3_1(void)
 // RFC 3465 sec 2.1: "When bytes_acked becomes greater than or equal to the value of the congestion
 // window, bytes_acked is reduced by the value of cwnd. Next, cwnd is incremented by a full-sized
 // segment (SMSS)."
+// RFC 9293 MUST-19 has congestion avoidance.
 void test_congestion_avoidance_counts_bytes_acked_per_rfc_3465(void)
 {
 #if IDEMIP_ENABLE_TCP_CUBIC
@@ -1604,6 +1611,7 @@ void test_a_syn_timeout_floors_the_rto_at_three_seconds_once_data_begins(void)
 // RFC 6298 sec 3: "RTT samples MUST NOT be made using segments that were retransmitted (and thus for
 // which it is ambiguous whether the reply was for the first instance of the packet or a later
 // instance)." The estimator resumes once an ACK of new data ends the ambiguity.
+// RFC 9293 MUST-18 has this rule of Karn.
 void test_a_sample_taken_across_a_retransmission_is_refused(void)
 {
     conn(work_a, 1000u, 1000u, 65535u);
@@ -3211,6 +3219,7 @@ void test_a_pure_acknowledgment_carries_the_echo_and_no_ect(void)
 
 // RFC 3168 sec 6.1.2: "new data packets are transmitted with an ECT codepoint set", and "ECT(0) SHOULD
 // be used". The sender sets CWR "only on the first new data packet" after a reduction.
+// RFC 9293 SHLD-8 has ECN in TCP.
 void test_new_data_carries_ect0_and_the_first_carries_the_owed_cwr(void)
 {
     ecn_build(work_a, 1000u, (uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH), 8u,
@@ -5250,6 +5259,7 @@ static int urgent_at(uint32_t una, uint32_t up, uint32_t seq, uint8_t flags)
 // the pointer "MUST point to the sequence number of the octet following the urgent data" (MUST-62). The field goes in
 // "all segments transmitted", so a segment with no data has it, and one past the urgent data does not. The sequence
 // space wraps.
+// RFC 9293 MUST-30 has the urgent mechanism.
 void test_each_segment_before_the_urgent_pointer_has_the_urg_bit(void)
 {
 #if IDEMIP_ENABLE_TCP_URGENT

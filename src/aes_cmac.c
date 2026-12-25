@@ -32,7 +32,7 @@ EMBED_STATIC_ASSERT(sizeof(AesCmacWork) == IDEMIP_AES_CMAC_WORK_BYTES,
 
 // --- the planes ------------------------------------------------------------
 
-// Sixteen octets to planes.
+// Sixteen octets to planes. The octets are in the order of the state of FIPS 197 sec 3.4.
 static void aes_split(uint32_t *plane, const uint8_t *octets)
 {
     for (uint32_t bit = 0u; bit < AES_PLANES; bit++)
@@ -61,8 +61,9 @@ static void aes_join(uint8_t *octets, const uint32_t *plane)
     }
 }
 
-// FIPS 197 sec 5.1.1, SubBytes on every octet at once: the circuit of Boyar and Peralta with 115 gates. The names are
-// those of its publication. The planes carry 16 octets in their low bits, and the high bits have no meaning.
+// FIPS 197 sec 5.1.1 steps 1 and 2, SubBytes on every octet at once: the circuit of Boyar and Peralta with 115 gates.
+// It has the inverse of FIPS 197 sec 4.4 and the affine transformation. The names are those of its publication. The
+// planes carry 16 octets in their low bits, and the high bits have no meaning.
 static void aes_sub(uint32_t *plane)
 {
     const uint32_t y14 = plane[3] ^ plane[5];
@@ -213,7 +214,8 @@ static uint32_t aes_up_two(uint32_t plane)
 }
 
 // FIPS 197 sec 5.1.3, MixColumns: each octet becomes 2(a + b) + b + c + d. The octets b, c and d are the three below a
-// in its column. The product with 2 moves each plane up by one, and the high plane folds back into the planes of 0x1B.
+// in its column. The product with 2 of FIPS 197 sec 4.2 moves each plane up by one, and the high plane folds back into
+// the planes of 0x1B.
 static void aes_mix(uint32_t *plane)
 {
     const uint32_t high = plane[0] ^ aes_up(plane[0]);
@@ -227,6 +229,7 @@ static void aes_mix(uint32_t *plane)
     }
 }
 
+// FIPS 197 sec 5.1.4, AddRoundKey: the sum of two octets is their XOR (FIPS 197 sec 4.1).
 static void aes_add_key(uint32_t *plane, const uint16_t *round_key)
 {
     for (uint32_t bit = 0u; bit < AES_PLANES; bit++)
@@ -265,7 +268,8 @@ static void aes_cipher(AesCmacWork *set)
     aes_join(set->chain, set->plane);
 }
 
-// FIPS 197 sec 5.2, the key expansion. The block holds the round key, and the chain value the S-box of it.
+// FIPS 197 sec 5.2 and sec A.1, the key expansion for 128 bits. The block holds the round key, and the chain value the
+// S-box of it.
 static void aes_expand(AesCmacWork *set)
 {
     uint32_t rcon = 1u;
@@ -316,6 +320,9 @@ static void aes_cmac_double(uint8_t *value)
     value[IDEMIP_AES_CMAC_LEN - 1u] = (uint8_t)(((uint32_t)value[IDEMIP_AES_CMAC_LEN - 1u] << 1) ^ (mask & 0x87u));
 }
 
+// SP 800-38B sec 6.2 step 5, the chain value of zeros. FIPS 197 sec 6.1: "An implementation of the AES algorithm shall
+// support at least one of the three key lengths". This one takes 128 bits. SP 800-38B sec 5.2: "The underlying block
+// cipher shall be approved".
 void idemip_aes_cmac_begin(uint8_t *work, const uint8_t *key)
 {
     AesCmacWork *const set = AES_WORK(work);
@@ -325,7 +332,8 @@ void idemip_aes_cmac_begin(uint8_t *work, const uint8_t *key)
     set->held = 0u;
 }
 
-// A full block waits until another octet comes, because the last block takes a subkey first.
+// SP 800-38B sec 6.2 steps 2, 3 and 6. A full block waits until another octet comes, because the last block takes a
+// subkey first.
 void idemip_aes_cmac_take(uint8_t *work, const uint8_t *msg, size_t len)
 {
     AesCmacWork *const set = AES_WORK(work);
@@ -349,8 +357,9 @@ void idemip_aes_cmac_take(uint8_t *work, const uint8_t *msg, size_t len)
     }
 }
 
-// SP 800-38B sec 6.2: a full last block takes K1. A short one takes the bit 1, zeros and K2. The subkeys come from the
-// cipher of the zero block (sec 6.1), so the last block folds into the chain value and waits.
+// SP 800-38B sec 6.2 steps 1, 4, 7 and 8: a full last block takes K1. A short one takes the bit 1, zeros and K2. The
+// subkeys come from the cipher of the zero block, SP 800-38B sec 6.1 steps 1 and 4, so the last block folds into the
+// chain value and waits. A shorter tag is the first octets of the value.
 const uint8_t *idemip_aes_cmac_finish(uint8_t *work)
 {
     AesCmacWork *const set = AES_WORK(work);
@@ -375,6 +384,9 @@ const uint8_t *idemip_aes_cmac_finish(uint8_t *work)
     return set->chain;
 }
 
+// SP 800-38B sec 5.3: "Any intermediate value in the computation of the subkey, in particular, CIPHK(0b), shall also be
+// secret." Sec 6.1 has the rule again: "any intermediate value in the computation of the subkey, in particular,
+// CIPHK(0b), shall be secret". The working set is the one place that holds them.
 void idemip_aes_cmac_wipe(uint8_t *work)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_AES_CMAC_WORK_BYTES);

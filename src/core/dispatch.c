@@ -934,6 +934,45 @@ static embed_bool d_tcp_send(uint8_t *work, const TcpOutReplyArgs *args)
     return EMBED_FALSE;
 }
 
+// The send unit goes on with the connection after a segment that tcp_in took. It sends the SYN,ACK of a TCB, which it
+// also sends again until the ACK is there. With no send unit, the caller has all of it.
+static void d_tcp_arrive(uint8_t *work, uint16_t pcb)
+{
+#if IDEMIP_ENABLE_IP_OUTPUT
+    DispatchIo *const io = D_IO(work);
+    uint8_t *const unit = D_CTX(work)->tcp_out;
+    if (unit == NULL)
+    {
+        return;
+    }
+    const TcpInIo *const ti = IDEMIP_TCP_IN_IO(D_CTX(work)->tcp_in);
+    IDEMIP_TCP_OUT_IO(unit)->run_args =
+        (TcpOutRunArgs){.act = ti->res.act,
+                        .acked = ti->res.acked,
+                        .tsecr = ti->opts.tsecr,
+                        .dsack_left = ti->res.dsack_left,
+                        .dsack_right = ti->res.dsack_right,
+                        .now_ms = io->input_args.now_ms,
+                        .pcb = pcb,
+                        .flags = ti->reply.flags,
+                        .ts = (embed_bool)((ti->opts.present & IDEMIP_TCP_IN_OPT_TS) != 0u),
+                        .sack = (embed_bool)((ti->opts.present & IDEMIP_TCP_IN_OPT_SACK) != 0u)};
+    TcpOut.arrive(unit);
+    if ((ti->reply.flags & IDEMIP_TCP_SYN) != 0u)
+    {
+        io->tcp_act &= ~(uint32_t)IDEMIP_TCP_IN_ACT_ACK;
+    }
+    if (IDEMIP_TCP_OUT_IO(unit)->res.carried)
+    {
+        D_PCB_AT(work, pcb)->ack_owed = 0u;
+        io->act &= ~(uint32_t)IDEMIP_DISPATCH_ACT_ACK_OWED;
+    }
+#else
+    (void)work;
+    (void)pcb;
+#endif
+}
+
 // The reply in the result block to a segment of no connection. @p wnd is its window, which a SYN,ACK alone uses.
 static void d_tcp_answer(uint8_t *work, const uint8_t *seg, const uint8_t *local_ip, const uint8_t *remote_ip,
                          uint8_t ip_version, uint32_t wnd)
@@ -1046,7 +1085,7 @@ typedef struct
     uint16_t index; ///< IDEMIP_TCP_PCB_NONE for none
     uint32_t wnd;
     embed_bool ecn;
-    embed_bool ts;
+    uint8_t refuse;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     embed_bool fastopen;
 #endif
@@ -1267,6 +1306,8 @@ static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *local_ip, const u
     ti->vars.rcv_nxt = ti->seg.seq;
     ti->vars.rcv_up = ti->seg.seq;
     ti->vars.rcv_wnd = listener->wnd;
+    ti->ctl.rcv_buff = listener->wnd;
+    ti->ctl.rcv_read = ti->seg.seq;
     ti->vars.snd_una = iss;
     ti->vars.snd_nxt = iss + 1u;
     ti->vars.snd_up = iss;
@@ -1333,6 +1374,7 @@ static void d_tcp_fastopen_syn(uint8_t *work, embed_bool open)
     // and the SYN,ACK then carries no option.
     TcpIsn.fastopen_cookie(ctx->tcp_isn);
     io->fastopen_len = isn->fastopen_args.cookie_len;
+    ti->ctl.tx |= (uint16_t)IDEMIP_TCP_TX_COOKIE;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = io->fastopen_cookie, .at = isn->fastopen_args.cookie,
                .size = (size_t)isn->fastopen_args.cookie_len);
 }
@@ -1397,7 +1439,7 @@ static DispatchListener d_tcp_listener(uint8_t *work)
         .index = tp->index,
         .wnd = tp->listen_wnd,
         .ecn = tp->listen_ecn,
-        .ts = tp->listen_ts,
+        .refuse = tp->listen_refuse,
 #if IDEMIP_ENABLE_TCP_FASTOPEN
         .fastopen = tp->listen_fastopen,
 #endif
@@ -1446,7 +1488,8 @@ static DispatchListener d_tcp_time_wait_reopens(uint8_t *work, uint16_t pcb)
                                   .rcv_nxt = tp->vars.rcv_nxt,
                                   .ts_recent = tp->ctl.ts_recent,
                                   .ts_old = (embed_bool)((tp->ctl.flags & IDEMIP_TCP_CTL_TS_OK) != 0u),
-                                  .ts_new = (embed_bool)(found.ts && (ti->opts.present & IDEMIP_TCP_IN_OPT_TS) != 0u)};
+                                  .ts_new = (embed_bool)((found.refuse & IDEMIP_TCP_REFUSE_TS) == 0u &&
+                                                         (ti->opts.present & IDEMIP_TCP_IN_OPT_TS) != 0u)};
     if (!tcp_time_wait.reopens(&args))
     {
         return none;
@@ -1703,14 +1746,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         {
             ti->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_ECN_SETUP;
         }
-        // RFC 7323 Appendix A has a SYN with the option in the LISTEN state save SEG.TSval in "the variable TS.Recent
-        // and turn on the Snd.TS.OK bit."
-        if (listener.ts && (ti->opts.present & IDEMIP_TCP_IN_OPT_TS) != 0u)
-        {
-            ti->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_TS_OK;
-            ti->ctl.ts_recent = ti->opts.tsval;
-            ti->ctl.ts_recent_ms = a->now_ms;
-        }
+        ti->ctl.refuse = listener.refuse;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
         d_tcp_fastopen_syn(work, listener.fastopen);
 #endif
@@ -1810,6 +1846,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
         d_tcp_route(work, pcb);
 #endif
+        d_tcp_arrive(work, pcb);
         io->pcb_kind = IDEMIP_DISPATCH_PCB_TCP;
         io->pcb = pcb;
         // RFC 4022 sec 3 tcpPassiveOpens: "The number of times TCP connections have made a direct
@@ -1872,12 +1909,12 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     d_tcp_store(work, pcb);
     d_tcp_ended(work, from);
     d_tcp_reply(work, pcb);
+    d_tcp_arrive(work, pcb);
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     // SHLD-24: a different route in a later segment takes the place of the earlier one. A forged segment could turn the
     // connection to its sender this way. So the segment must have the exact sequence number, as RFC 5961 sec 3.2 has
-    // for a reset, and an ACK that passed the test of its sec 5.2. TcpIn sets one of the two bits after that test
-    // alone.
-    if (ti->seg.seq == expected && (ti->res.act & (IDEMIP_TCP_IN_ACT_ACKED | IDEMIP_TCP_IN_ACT_DUPACK)) != 0u)
+    // for a reset, and an ACK that passed the test of its sec 5.2.
+    if (ti->seg.seq == expected && (ti->res.act & IDEMIP_TCP_IN_ACT_ACK_VALID) != 0u)
     {
         d_tcp_route(work, pcb);
     }
@@ -1945,6 +1982,7 @@ static void d_tcp_icmp(uint8_t *work, const DispatchQuote *quote)
         io->act |= IDEMIP_DISPATCH_ACT_TCP;
         d_tcp_store(work, pcb);
         d_tcp_ended(work, args.state);
+        d_tcp_arrive(work, pcb);
     }
 }
 

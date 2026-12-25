@@ -161,6 +161,7 @@ static IdemIpTcpIcmpVerdict judge(uint8_t ip_version, uint8_t type, uint8_t code
 
 // RFC 9293 sec 3.9.2.2 has the soft errors and the hard ones. RFC 5927 sec 5.2 has the hard ones of ICMPv6, and has a
 // hard error as soft in a synchronized state. The last column is the verdict with TCP-AO (RFC 5925 sec 7.8).
+// RFC 9293 MUST-47 has the report of a soft error, and MUST-56 with SHLD-25 the connection that goes on.
 void test_each_error_has_the_verdict_of_its_class(void)
 {
     static const struct

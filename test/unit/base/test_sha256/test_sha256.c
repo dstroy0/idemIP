@@ -1,7 +1,7 @@
 // idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
-// FIPS 180-4 SHA-256. The vectors are the FIPS 180-2 Appendix B messages, and messages that put the
+// FIPS 180-4 SHA-256. The vectors are the examples of NIST for one block and for two, and messages that put the
 // padding of sec 5.1.1 at each of its edges.
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
@@ -50,7 +50,7 @@ void test_the_empty_message(void)
     expect_digest(g_msg, 0u, want);
 }
 
-// FIPS 180-2 Appendix B.1, "abc": one block.
+// The example of NIST with one block, the message abc.
 void test_the_one_block_message(void)
 {
     static const uint32_t want[8] = {0xba7816bfu, 0x8f01cfeau, 0x414140deu, 0x5dae2223u,
@@ -58,8 +58,8 @@ void test_the_one_block_message(void)
     expect_digest((const uint8_t *)"abc", 3u, want);
 }
 
-// FIPS 180-2 Appendix B.2: 56 octets leave no room for the 64-bit length in the same block, so the
-// length takes a block of its own.
+// The example of NIST with two blocks: 56 octets leave no room for the 64-bit length in the same block, so the
+// length takes a block of its own (FIPS 180-4 sec 5.1.1).
 void test_the_two_block_message(void)
 {
     static const uint32_t want[8] = {0x248d6a61u, 0xd20638b8u, 0xe5c02693u, 0x0c3e6039u,

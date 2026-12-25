@@ -549,7 +549,7 @@ static embed_bool tcp_out_fastopen_ok(const TcpOutBuildArgs *a)
 #endif
 
 // The options, written where the fixed fields end. Every write goes through tcp.h's builders, so the
-// kinds and lengths are the ones its RFC-verified constants name.
+// kinds and lengths are the ones its RFC-verified constants name. The MSS option is RFC 9293 MUST-14.
 static uint16_t tcp_out_put_opts(uint8_t *o, const TcpOutBuildArgs *a, const TcpPcbCtl *ctl, uint16_t room)
 {
     embed_bool syn = ((a->flags & IDEMIP_TCP_SYN) != 0u) ? EMBED_TRUE : EMBED_FALSE;
@@ -757,6 +757,7 @@ void idemip_tcp_out_clear(uint8_t *work)
 // checksum over the pseudo-header of sec 3.1 over IPv4 or of RFC 8200 sec 8.1 over IPv6. The Checksum
 // field goes out zeroed because sec 3.1 says "While computing the checksum, the checksum field itself
 // is replaced with zeros."
+// The Checksum is MUST-2 of RFC 9293.
 void idemip_tcp_out_build(uint8_t *work)
 {
     if (!work)
@@ -843,7 +844,11 @@ void idemip_tcp_out_build(uint8_t *work)
     }
     if (a->len != 0u)
     {
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = h + hdr, .at = a->data, .size = (size_t)a->len);
+        // The send machine gathers its data in place.
+        if (a->data != h + hdr)
+        {
+            EMBED_CALL(proxim.read, ProximusCfg, .dst = h + hdr, .at = a->data, .size = (size_t)a->len);
+        }
     }
 
     uint32_t sum = 0u;
@@ -866,6 +871,8 @@ void idemip_tcp_out_build(uint8_t *work)
 //
 // The four rules are the "SWS avoidance algorithm in the sender" of RFC 9293 sec 3.8.6.2.1 MUST-38. A peer that shrinks
 // its window can make U negative (sec 3.8.6 MUST-34). U is then zero, and no new data goes (SHLD-15).
+// The windows are unsigned numbers of 32 bits (RFC 9293 MUST-1). The rule of a short segment is the Nagle algorithm
+// (RFC 9293 SHLD-7).
 void idemip_tcp_out_send(uint8_t *work)
 {
     if (!work)
@@ -1072,8 +1079,8 @@ void idemip_tcp_out_rtt(uint8_t *work)
     // sec 3: "TCP MUST use Karn's algorithm [KP87] for taking RTT samples. That is, RTT samples MUST
     // NOT be made using segments that were retransmitted." A nonzero backoff is the retransmission
     // that made this ACK ambiguous; rtx_stop and rtx_restart clear it, so the next sample is taken. RFC 9293 sec 3.8.1
-    // has the algorithm as MUST-18.
-    if (io->ctl.backoff != 0u)
+    // has the algorithm as MUST-18. The Timestamps option "removes the ambiguity", so its sample is always good.
+    if (io->ctl.backoff != 0u && !io->timer_args.stamped)
     {
         io->status = IDEMIP_OK;
         return;
@@ -1390,6 +1397,7 @@ static void tcp_out_cubic_ack(TcpOutIo *io, uint32_t acked)
 // given segment has already been retransmitted by way of the retransmission timer at least once", in
 // which case "the value of ssthresh is held constant"; and "upon a timeout ... cwnd MUST be set to no
 // more than the loss window, LW, which equals 1 full-sized segment".
+// The doubling of the RTO is the exponential backoff of RFC 9293 MUST-19.
 void idemip_tcp_out_rtx_expire(uint8_t *work)
 {
     if (!work)
@@ -1623,6 +1631,7 @@ void idemip_tcp_out_cc_init(uint8_t *work)
 // With IDEMIP_ENABLE_TCP_CUBIC, RFC 9438 sec 4.10 takes the equal case: "When _cwnd_ is no more than
 // _ssthresh_, CUBIC MUST employ a slow start algorithm." Congestion avoidance is tcp_out_cubic_ack.
 // With IDEMIP_ENABLE_TCP_HYSTART, slow start is tcp_out_hystart_ack until HyStart++ ends.
+// Slow start and congestion avoidance are RFC 9293 MUST-19.
 void idemip_tcp_out_cc_ack(uint8_t *work)
 {
     if (!work)
@@ -3147,6 +3156,7 @@ void idemip_tcp_out_pmtu_expire(uint8_t *work)
 // data or acknowledgment packets have been received for the connection within an interval (MUST-26)."
 // The interval starts here, and the count of probes with no answer goes back to zero. A connection
 // whose keep-alives are off has an idle interval of zero, and its timer stops.
+// An open leaves the interval at zero, so keep-alives are off (RFC 9293 MUST-25).
 void idemip_tcp_out_keep_arm(uint8_t *work)
 {
     if (!work)
@@ -3253,10 +3263,11 @@ void idemip_tcp_out_delack_expire(uint8_t *work)
 
 #if IDEMIP_ENABLE_TCP_PERSIST
 
-// What the persist timer times now. A zero window with an octet to send or in flight asks for probes. "To avoid a
-// resulting deadlock, it is necessary to have a timeout to force transmission of data, overriding the SWS avoidance
-// algorithm" (sec 3.8.6.2.1). That deadlock needs data that waits with nothing in flight, because each octet in flight
-// draws an acknowledgment. A connection that is not synchronized has no window yet.
+// What the persist timer times now. RFC 9293 MUST-35 has the probes for a window that shrinks to zero. A zero window
+// with an octet to send or in flight asks for probes. "To avoid a resulting deadlock, it is necessary to have a timeout
+// to force transmission of data, overriding the SWS avoidance algorithm" (sec 3.8.6.2.1). That deadlock needs data that
+// waits with nothing in flight, because each octet in flight draws an acknowledgment. A connection that is not
+// synchronized has no window yet.
 static uint8_t tcp_out_persist_want(const TcpOutIo *io)
 {
     const embed_bool flight = (io->vars.snd_nxt != io->vars.snd_una) ? EMBED_TRUE : EMBED_FALSE;
@@ -3873,12 +3884,29 @@ typedef struct
     uint32_t irs;
 #endif
     uint32_t now_ms;
+    uint16_t mtu;     // the MTU of the path, after tcp_out_path
+    uint32_t smss;    // Eff.snd.MSS of a segment with no SACK block, after tcp_out_path
+    uint32_t room;    // the octets of TCP that one packet of the path has, its options included
+    embed_bool again; // each octet of the segment went out before
+    embed_bool noted; // RFC 8985 has the segment in its table already
     uint8_t tos;
     uint8_t ttl;
     uint8_t netif;
 } TcpOutWay;
 
 #if IDEMIP_ENABLE_TCP_AO
+
+static void tcp_out_bump(uint8_t *work, IdemIpStatsCounter id)
+{
+    uint8_t *const counters = TCP_OUT_CTX(work)->units.stats;
+    if (counters == NULL)
+    {
+        return;
+    }
+    IDEMIP_STATS_IO(counters)->ctr_args.id = id;
+    IDEMIP_STATS_IO(counters)->ctr_args.value = 1u;
+    Stats.bump(counters);
+}
 
 // RFC 5925 sec 7.4. False where the segment must not go: no key signs it.
 static embed_bool tcp_out_sign(uint8_t *work, const TcpOutWay *way)
@@ -3910,6 +3938,8 @@ static embed_bool tcp_out_sign(uint8_t *work, const TcpOutWay *way)
 // Build the segment in build_args, sign it and send it. RFC 1191 sec 3 has DF in each datagram of a host that does Path
 // MTU Discovery. RFC 4007 sec 6 has a link-local peer on the link of the interface alone, and each other peer has the
 // path that the routing rules give.
+// The TTL is the one of the TCB (RFC 9293 MUST-49), and the Differentiated Services field of the TCB goes to IP with no
+// change (RFC 9293 SHLD-22).
 static void tcp_out_emit(uint8_t *work, const TcpOutWay *way)
 {
     TcpOutIo *const io = TCP_OUT_IO(work);
@@ -3968,17 +3998,14 @@ static void tcp_out_emit(uint8_t *work, const TcpOutWay *way)
     }
 #endif
     io->status = send->status;
-    if (io->status == IDEMIP_OK && units->stats != NULL)
+    if (io->status == IDEMIP_OK)
     {
-        // RFC 4022 sec 3: tcpOutSegs has each segment, and tcpOutRsts the ones with the RST flag.
-        StatsIo *const stats = IDEMIP_STATS_IO(units->stats);
-        stats->ctr_args.id = IDEMIP_STAT_TCP_OUT_SEGS;
-        stats->ctr_args.value = 1u;
-        Stats.bump(units->stats);
+        // RFC 4022 sec 3: tcpOutSegs has each segment, "excluding those containing only retransmitted octets", which
+        // tcpRetransSegs has. tcpOutRsts has the ones with the RST flag.
+        tcp_out_bump(work, way->again ? IDEMIP_STAT_TCP_RETRANS_SEGS : IDEMIP_STAT_TCP_OUT_SEGS);
         if ((a->flags & IDEMIP_TCP_RST) != 0u)
         {
-            stats->ctr_args.id = IDEMIP_STAT_TCP_OUT_RSTS;
-            Stats.bump(units->stats);
+            tcp_out_bump(work, IDEMIP_STAT_TCP_OUT_RSTS);
         }
     }
 }
@@ -4004,8 +4031,10 @@ static embed_bool tcp_out_load(uint8_t *work, uint16_t pcb, TcpOutWay *way)
     a->local_port = tp->info.local_port;
     a->remote_port = tp->info.remote_port;
     a->ip_version = tp->info.ip_version;
+    a->ack = tp->vars.rcv_nxt;
     a->wnd = tp->vars.rcv_wnd;
     a->rcv_scale = tp->ctl.rcv_scale;
+    way->netif = tp->info.netif;
     way->tos = tp->info.tos;
     way->ttl = tp->info.ttl;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
@@ -4031,6 +4060,17 @@ static void tcp_out_store(uint8_t *work, uint16_t pcb)
     TcpPcb.store(pcbs);
 }
 
+// The two sockets of the segment in @p a, which the generator takes.
+static void tcp_out_isn_pair(TcpIsnIo *isn, const TcpOutBuildArgs *a, uint32_t now_ms)
+{
+    isn->gen_args = (TcpIsnGenArgs){.local_ip = a->local_ip,
+                                    .remote_ip = a->remote_ip,
+                                    .now_ms = now_ms,
+                                    .local_port = a->local_port,
+                                    .remote_port = a->remote_port,
+                                    .ip_version = a->ip_version};
+}
+
 // RFC 7323 sec 5.4: the clock of the timestamps has an offset for each connection. It is zero with no generator.
 static uint32_t tcp_out_ts_offset(uint8_t *work)
 {
@@ -4040,11 +4080,7 @@ static uint32_t tcp_out_ts_offset(uint8_t *work)
     {
         return 0u;
     }
-    IDEMIP_TCP_ISN_IO(generator)->gen_args = (TcpIsnGenArgs){.local_ip = a->local_ip,
-                                                             .remote_ip = a->remote_ip,
-                                                             .local_port = a->local_port,
-                                                             .remote_port = a->remote_port,
-                                                             .ip_version = a->ip_version};
+    tcp_out_isn_pair(IDEMIP_TCP_ISN_IO(generator), a, 0u);
     TcpIsn.ts_offset(generator);
     return IDEMIP_TCP_ISN_IO(generator)->ts_offset;
 }
@@ -4052,16 +4088,10 @@ static uint32_t tcp_out_ts_offset(uint8_t *work)
 // The options of a segment with no SYN. RFC 7323 sec 3.2 has the timestamps in each one. RFC 5925 sec 7.6 has the
 // signature before the SACK blocks, and those take the place that stays: "SACK options SHOULD be included in all ACKs
 // which do not ACK the highest sequence number in the data receiver's queue" (RFC 2018 sec 4).
-static void tcp_out_options(uint8_t *work, uint32_t now_ms)
+static void tcp_out_kinds(TcpOutIo *io)
 {
-    TcpOutIo *const io = TCP_OUT_IO(work);
     TcpOutBuildArgs *const a = &io->build_args;
-    if ((io->ctl.flags & IDEMIP_TCP_CTL_TS_OK) != 0u)
-    {
-        a->opts |= (uint16_t)IDEMIP_TCP_OUT_OPT_TS;
-        a->tsval = now_ms + tcp_out_ts_offset(work);
-        a->tsecr = io->ctl.ts_recent;
-    }
+    a->opts |= ((io->ctl.flags & IDEMIP_TCP_CTL_TS_OK) != 0u) ? (uint16_t)IDEMIP_TCP_OUT_OPT_TS : 0u;
 #if IDEMIP_ENABLE_TCP_AO
     a->opts |= io->ctl.ao.on ? (uint16_t)IDEMIP_TCP_OUT_OPT_AO : 0u;
 #endif
@@ -4080,9 +4110,21 @@ static void tcp_out_options(uint8_t *work, uint32_t now_ms)
     a->opts |= (uint16_t)IDEMIP_TCP_OUT_OPT_ACCECN;
 #endif
 }
+static void tcp_out_options(uint8_t *work, uint32_t now_ms)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    TcpOutBuildArgs *const a = &io->build_args;
+    tcp_out_kinds(io);
+    if ((a->opts & IDEMIP_TCP_OUT_OPT_TS) != 0u)
+    {
+        a->tsval = now_ms + tcp_out_ts_offset(work);
+        a->tsecr = io->ctl.ts_recent;
+    }
+}
 
 // RFC 9293 sec 3.7.1: the MSS option is "MMS_R - 20". An interface that the table does not have gives no option, and
 // the peer then has the default of MUST-15.
+// Each SYN has it (RFC 9293 SHLD-5), from the MTU of the interface (RFC 9293 SHLD-6).
 static void tcp_out_mss_option(uint8_t *work, uint8_t netif)
 {
     TcpOutBuildArgs *const a = &TCP_OUT_IO(work)->build_args;
@@ -4098,6 +4140,969 @@ static void tcp_out_mss_option(uint8_t *work, uint8_t netif)
         a->mss = (uint16_t)(nf->mtu - headers);
         a->opts |= (uint16_t)IDEMIP_TCP_OUT_OPT_MSS;
     }
+}
+
+// The octets of IP and TCP headers in each packet of the connection, with no TCP option.
+static uint32_t tcp_out_headers(const TcpOutBuildArgs *a, const TcpOutWay *way)
+{
+    uint32_t headers = (a->ip_version == (uint8_t)IDEMIP_IP4_VERSION) ? IDEMIP_IPV4_HDR_LEN : IDEMIP_IPV6_HDR_LEN;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    // Explicit cast narrows the octets of an option, which are 40 at most.
+    headers += (way->route->count != 0u) ? (uint32_t)IDEMIP_IP4_ROUTE_BYTES(way->route->count) : 0u;
+#else
+    (void)way;
+#endif
+    return headers + IDEMIP_TCP_HDR_LEN;
+}
+
+// RFC 9293 sec 3.7.1 MUST-16, Eff.snd.MSS of the segments of this connection:
+//
+//   "Eff.snd.MSS = min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize"
+//
+// RFC 6691 sec 3 has the options come off it. The timestamps and the authentication option are in each segment. The
+// SACK blocks and the AccECN Option come and go, so a segment with one of them has fewer octets of data. RFC 4821
+// sec 7.1 has eff_pmtu hold the packet too, after a black hole. A path too small for one octet gives one, because a
+// segment with no data makes no progress.
+static void tcp_out_sizes(uint8_t *work, TcpOutWay *way)
+{
+    const TcpOutIo *const io = TCP_OUT_IO(work);
+    const TcpOutBuildArgs *const a = &io->build_args;
+    TcpOutBuildArgs seg = {.flags = (uint16_t)IDEMIP_TCP_ACK};
+    seg.opts = ((io->ctl.flags & IDEMIP_TCP_CTL_TS_OK) != 0u) ? (uint16_t)IDEMIP_TCP_OUT_OPT_TS : 0u;
+#if IDEMIP_ENABLE_TCP_AO
+    seg.opts |= io->ctl.ao.on ? (uint16_t)IDEMIP_TCP_OUT_OPT_AO : 0u;
+#endif
+    const uint32_t headers = tcp_out_headers(a, way);
+    const uint32_t known = (io->ctl.eff_pmtu != 0u && io->ctl.eff_pmtu < way->mtu) ? io->ctl.eff_pmtu : way->mtu;
+    const uint32_t path = (known > headers) ? known - headers : 0u;
+    uint32_t most = (io->ctl.mss < path) ? io->ctl.mss : path;
+    most = (most < IDEMIP_TCP_OUT_SEG_BYTES - 60u) ? most : IDEMIP_TCP_OUT_SEG_BYTES - 60u;
+    const uint32_t options = tcp_out_opts_len(&seg);
+    way->smss = (most > options) ? most - options : 1u;
+    way->room = way->smss + options;
+}
+
+// The path of the connection that is loaded. RFC 1122 sec 3.2.1.8 (c): with a source route, the segment goes to the
+// first hop.
+static embed_bool tcp_out_path(uint8_t *work, TcpOutWay *way)
+{
+    uint8_t *const output = TCP_OUT_CTX(work)->units.output;
+    OutputIo *const send = IDEMIP_OUTPUT_IO(output);
+    const TcpOutBuildArgs *const a = &TCP_OUT_IO(work)->build_args;
+    send->now_ms = way->now_ms;
+    send->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_IPV4
+    if (a->ip_version == (uint8_t)IDEMIP_IP4_VERSION)
+    {
+        uint32_t dst = idemip_rd32(a->remote_ip);
+#if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+        dst = (way->route->count != 0u) ? way->route->hop[0] : dst;
+#endif
+        const embed_bool link = (embed_bool)(idemip_ip4_addr_type(dst) == IDEMIP_IP4_TYPE_LINK_LOCAL);
+        send->path4_args = (OutputPath4Args){.dst = dst,
+                                             .src = idemip_rd32(a->local_ip),
+                                             .tos = way->tos,
+                                             .netif = link ? way->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY};
+        Output.path4(output);
+    }
+#endif
+#if IDEMIP_ENABLE_IPV6
+    if (a->ip_version == (uint8_t)IDEMIP_IP6_VERSION)
+    {
+        const embed_bool link = (embed_bool)(idemip_ip6_addr_type(a->remote_ip) == IDEMIP_IP6_TYPE_LINK_LOCAL);
+        const embed_bool any = (embed_bool)(idemip_ip6_addr_type(a->local_ip) == IDEMIP_IP6_TYPE_UNSPECIFIED);
+        send->path6_args = (OutputPath6Args){.dst = a->remote_ip,
+                                             .src = any ? NULL : a->local_ip,
+                                             .netif = link ? way->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY};
+        Output.path6(output);
+    }
+#endif
+    // With no path, the segments keep the size that each path takes, until one is there or the timers end the
+    // connection.
+    const embed_bool found = (embed_bool)(send->status == IDEMIP_OK);
+    const uint16_t least =
+        (a->ip_version == (uint8_t)IDEMIP_IP4_VERSION) ? (uint16_t)IDEMIP_IPV4_MIN_MTU : (uint16_t)IDEMIP_IPV6_MIN_MTU;
+    way->mtu = found ? send->mtu : least;
+    way->netif = found ? send->netif : way->netif;
+    tcp_out_sizes(work, way);
+    return found;
+}
+
+// One segment of the connection that is loaded, with no data.
+static void tcp_out_bare(uint8_t *work, const TcpOutWay *way, uint32_t seq, uint16_t flags)
+{
+    TcpOutBuildArgs *const a = &TCP_OUT_IO(work)->build_args;
+    a->seq = seq;
+    a->flags = flags;
+    a->opts = 0u;
+    a->data = NULL;
+    a->len = 0u;
+    tcp_out_options(work, way->now_ms);
+    idemip_tcp_out_ecn(work);
+#if IDEMIP_ENABLE_TCP_URGENT
+    idemip_tcp_out_urgent(work);
+#endif
+    tcp_out_emit(work, way);
+}
+
+// --- the SYN exchange --------------------------------------------------------------------------------
+
+// The SYN of the connection that is loaded, or its SYN,ACK. RFC 9293 sec 3.10.1 has "<SEQ=ISS><CTL=SYN>", and sec
+// 3.10.7.2 "<SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>". A SYN offers each option that this end uses. A SYN,ACK has the ones
+// that the SYN had too (RFC 7323 sec 2.2 and sec 3.2, RFC 2018 sec 2).
+static void tcp_out_syn(uint8_t *work, TcpOutWay *way)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    TcpOutBuildArgs *const a = &io->build_args;
+    const embed_bool answer = (embed_bool)(io->state == IDEMIP_TCP_STATE_SYN_RECEIVED);
+    a->seq = io->vars.iss;
+    a->ack = io->vars.rcv_nxt;
+    a->flags = answer ? (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK) : (uint16_t)IDEMIP_TCP_SYN;
+    tcp_out_mss_option(work, way->netif);
+    const embed_bool scale = answer ? (embed_bool)((io->ctl.tx & IDEMIP_TCP_TX_WS_OK) != 0u)
+                                    : (embed_bool)((io->ctl.refuse & IDEMIP_TCP_REFUSE_WS) == 0u);
+    const embed_bool stamps = answer ? (embed_bool)((io->ctl.flags & IDEMIP_TCP_CTL_TS_OK) != 0u)
+                                     : (embed_bool)((io->ctl.refuse & IDEMIP_TCP_REFUSE_TS) == 0u);
+    const embed_bool sack = answer ? (embed_bool)((io->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) != 0u)
+                                   : (embed_bool)((io->ctl.refuse & IDEMIP_TCP_REFUSE_SACK) == 0u);
+    if (scale)
+    {
+        a->opts |= (uint16_t)IDEMIP_TCP_OUT_OPT_WS;
+        a->ws = io->ctl.rcv_scale;
+    }
+    if (stamps)
+    {
+        a->opts |= (uint16_t)IDEMIP_TCP_OUT_OPT_TS;
+        a->tsval = way->now_ms + tcp_out_ts_offset(work);
+        a->tsecr = answer ? io->ctl.ts_recent : 0u;
+    }
+    a->opts |= sack ? (uint16_t)IDEMIP_TCP_OUT_OPT_SACK_PERM : 0u;
+#if IDEMIP_ENABLE_TCP_AO
+    a->opts |= io->ctl.ao.on ? (uint16_t)IDEMIP_TCP_OUT_OPT_AO : 0u;
+#endif
+#if IDEMIP_ENABLE_TCP_FASTOPEN
+    // RFC 7413 sec 4.2.2 has the cookie in the SYN,ACK. It is the same one in each retransmission, because the
+    // generator makes it from the address of the peer. The 40 octets of the options do not hold it beside a signature.
+    uint8_t *const generator = TCP_OUT_CTX(work)->units.tcp_isn;
+    if (answer && (io->ctl.tx & IDEMIP_TCP_TX_COOKIE) != 0u && generator != NULL)
+    {
+        TcpIsnIo *const isn = IDEMIP_TCP_ISN_IO(generator);
+        tcp_out_isn_pair(isn, a, way->now_ms);
+        TcpIsn.fastopen_cookie(generator);
+        a->fastopen_cookie = isn->fastopen_args.cookie;
+        a->fastopen_len = isn->fastopen_args.cookie_len;
+        a->opts |= (uint16_t)IDEMIP_TCP_OUT_OPT_FASTOPEN;
+        if (isn->status != IDEMIP_OK || tcp_out_opts_octets(a) > IDEMIP_TCP_OPTS_MAX)
+        {
+            a->opts &= (uint16_t)~IDEMIP_TCP_OUT_OPT_FASTOPEN;
+        }
+    }
+#endif
+#if IDEMIP_ENABLE_TCP_ACCECN
+    a->opts |= (uint16_t)IDEMIP_TCP_OUT_OPT_ACCECN;
+#endif
+    idemip_tcp_out_ecn(work);
+    tcp_out_emit(work, way);
+}
+
+// Send the SYN or the SYN,ACK, start its timer, and store the TCB. The first one gives the sample of the round trip.
+// One that finds no place in the send path goes at the next tick with no backoff. One that the send path refuses counts
+// as lost, so the timer sends it again.
+static void tcp_out_syn_send(uint8_t *work, TcpOutWay *way)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    way->again = (embed_bool)(io->ctl.nrtx != 0u);
+    tcp_out_syn(work, way);
+    if (io->status == IDEMIP_BUSY)
+    {
+        io->ctl.tx |= (uint16_t)IDEMIP_TCP_TX_SYN_OWED;
+        io->ctl.rtx_deadline = tcp_out_deadline(way->now_ms, 0u);
+    }
+    else
+    {
+        // Explicit cast narrows the mask result, which keeps the other bits.
+        io->ctl.tx = (uint16_t)(io->ctl.tx & ~(IDEMIP_TCP_TX_SYN_OWED | IDEMIP_TCP_TX_TIMING));
+        if (io->ctl.nrtx == 0u)
+        {
+            io->ctl.tx |= (uint16_t)IDEMIP_TCP_TX_TIMING;
+            io->ctl.rt_ms = way->now_ms;
+            io->ctl.rtseq = io->vars.iss + 1u;
+            io->ctl.rto = (uint32_t)IDEMIP_TCP_RTO_INIT_MS; // RFC 6298 (2.1)
+            io->ctl.rtx_deadline = tcp_out_deadline(way->now_ms, io->ctl.rto);
+        }
+    }
+}
+
+// The connection is ESTABLISHED. RFC 6298 (2.2) takes the first sample from the SYN, unless it went again (sec 3), and
+// RFC 5681 sec 3.1 gives the first congestion window: "if the SYN or SYN/ACK is lost, the initial window used by a
+// sender after a correctly transmitted SYN MUST be one segment consisting of at most SMSS bytes."
+static void tcp_out_start(uint8_t *work, TcpOutWay *way)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    const uint32_t trip = way->now_ms - io->ctl.rt_ms;
+    io->timer_args = (TcpOutTimerArgs){.now_ms = way->now_ms, .sample_ms = (trip != 0u) ? trip : 1u};
+    if ((io->ctl.tx & IDEMIP_TCP_TX_TIMING) != 0u)
+    {
+        idemip_tcp_out_rtt(work);
+#if IDEMIP_ENABLE_TCP_RACK
+        // RFC 8985 sec 7.3 (2) has a loss probe need a sample since "the start of the connection". This is one.
+        io->ctl.rack_flags |= (uint8_t)IDEMIP_TCP_RACK_RTT_SAMPLE;
+#endif
+    }
+    (void)tcp_out_path(work, way);
+    io->timer_args.smss = way->smss;
+    idemip_tcp_out_cc_init(work);
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_SYN_RTX) != 0u)
+    {
+        io->ctl.cwnd = io->timer_args.smss;
+    }
+    idemip_tcp_out_rtx_stop(work);
+    // Explicit cast narrows the mask result, which keeps the other bits.
+    io->ctl.tx = (uint16_t)(io->ctl.tx & ~(IDEMIP_TCP_TX_SYN_OWED | IDEMIP_TCP_TX_TIMING));
+    idemip_tcp_out_keep_arm(work);
+    // RFC 4821 sec 7.2: the search starts at the largest packet that this connection can send. A path that has no black
+    // hole keeps it there.
+    const uint32_t largest = tcp_out_headers(&io->build_args, way) + way->room;
+    io->pmtu_args = (TcpOutPmtuArgs){.mtu = (uint16_t)largest, .ip_version = io->build_args.ip_version};
+    idemip_tcp_out_pmtu_init(work);
+}
+
+// --- the queue ---------------------------------------------------------------------------------------
+
+// The queue has the buffers of the application in sequence order. A segment is a range of octets out of it, so a
+// retransmission can have another size than the segment that was lost. SND.NXT says what went out. The FIN is one more
+// octet at the end.
+
+// The sequence number after the last data octet.
+static uint32_t tcp_out_data_end(uint8_t *work)
+{
+    const TcpOutIo *const io = TCP_OUT_IO(work);
+    uint8_t *const pcbs = TCP_OUT_CTX(work)->units.tcp_pcb;
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(pcbs);
+    uint32_t end = io->vars.snd_nxt - (((io->ctl.tx & IDEMIP_TCP_TX_FIN_SENT) != 0u) ? 1u : 0u);
+    uint16_t at = tp->info.unsent;
+    while (at != IDEMIP_TCP_PCB_NONE)
+    {
+        tp->seg_args.index = at;
+        TcpPcb.seg_load(pcbs);
+        end = tp->seg.seq + tp->seg.len;
+        at = tp->seg.next;
+    }
+    return end;
+}
+
+// Copy the octets from @p seq to @p to. The range is in the queue, because an entry stays until SND.UNA is past it.
+static void tcp_out_gather(uint8_t *work, uint8_t *to, uint32_t seq, uint32_t len)
+{
+    uint8_t *const pcbs = TCP_OUT_CTX(work)->units.tcp_pcb;
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(pcbs);
+    uint32_t done = 0u;
+    uint16_t at = tp->info.unsent;
+    while (at != IDEMIP_TCP_PCB_NONE && done < len)
+    {
+        tp->seg_args.index = at;
+        TcpPcb.seg_load(pcbs);
+        const uint32_t skip = seq + done - tp->seg.seq;
+        if (skip < tp->seg.len)
+        {
+            const uint32_t here = tp->seg.len - skip;
+            const uint32_t take = (here < len - done) ? here : len - done;
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = to + done, .src = tp->seg.data + skip, .bytes = take);
+            done += take;
+        }
+        at = tp->seg.next;
+    }
+}
+
+// RFC 9293 sec 3.10.7.4 fifth: "Any segments on the retransmission queue that are thereby entirely acknowledged are
+// removed." With @p every, all of them go (sec 3.10.5).
+static void tcp_out_release(uint8_t *work, embed_bool every)
+{
+    const uint32_t una = TCP_OUT_IO(work)->vars.snd_una;
+    uint8_t *const pcbs = TCP_OUT_CTX(work)->units.tcp_pcb;
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(pcbs);
+    while (tp->info.unsent != IDEMIP_TCP_PCB_NONE)
+    {
+        tp->seg_args.index = tp->info.unsent;
+        TcpPcb.seg_load(pcbs);
+        const uint16_t next = tp->seg.next;
+        // Explicit cast reads a distance in the sequence space as signed.
+        if (!every && (int32_t)(tp->seg.seq + tp->seg.len - una) > 0)
+        {
+            return;
+        }
+        TcpPcb.seg_free(pcbs);
+        tp->info.unsent = next;
+    }
+}
+
+// No timer runs, and no octet waits.
+static void tcp_out_quiet(uint8_t *work)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    tcp_out_release(work, EMBED_TRUE);
+    idemip_tcp_out_rtx_stop(work);
+    // Explicit cast narrows the mask result, which keeps the bit of the application.
+    io->ctl.tx = (uint16_t)(io->ctl.tx & IDEMIP_TCP_TX_NODELAY);
+    io->ctl.persist_kind = (uint8_t)IDEMIP_TCP_PERSIST_NONE;
+    io->ctl.persist_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+    io->ctl.keep_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+    io->ctl.pmtu_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+    io->ctl.ack_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
+}
+
+// The end of the connection that is loaded, with no segment. RFC 4022 sec 3 counts the change of state.
+static void tcp_out_end(uint8_t *work, uint8_t event)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    if (io->state == IDEMIP_TCP_STATE_SYN_SENT || io->state == IDEMIP_TCP_STATE_SYN_RECEIVED)
+    {
+        tcp_out_bump(work, IDEMIP_STAT_TCP_ATTEMPT_FAILS);
+    }
+    else if (io->state == IDEMIP_TCP_STATE_ESTABLISHED || io->state == IDEMIP_TCP_STATE_CLOSE_WAIT)
+    {
+        tcp_out_bump(work, IDEMIP_STAT_TCP_ESTAB_RESETS);
+    }
+    io->state = IDEMIP_TCP_STATE_CLOSED;
+    tcp_out_quiet(work);
+    io->events |= event;
+}
+
+// --- the data ----------------------------------------------------------------------------------------
+
+// The octets from @p seq go out or went out. A FIN is the last one of them where @p len is past the data.
+static void tcp_out_went(uint8_t *work, const TcpOutWay *way, uint32_t seq, uint32_t len)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    const uint32_t end = seq + len;
+    // Explicit casts read a distance in the sequence space as signed.
+    const embed_bool stamps = (embed_bool)((io->ctl.flags & IDEMIP_TCP_CTL_TS_OK) != 0u);
+    const embed_bool timing = (embed_bool)((io->ctl.tx & IDEMIP_TCP_TX_TIMING) != 0u);
+    if ((seq == io->vars.snd_nxt || stamps) && (!timing || (stamps && (int32_t)(io->ctl.rtseq - end) > 0)))
+    {
+        // One segment in each round trip has the sample. With timestamps it can be a retransmission, and the earliest
+        // one that waits is the one that the next ACK covers.
+        io->ctl.tx |= (uint16_t)IDEMIP_TCP_TX_TIMING;
+        io->ctl.rtseq = end;
+        io->ctl.rt_ms = way->now_ms;
+    }
+    else if (!stamps && seq != io->vars.snd_nxt && (int32_t)(io->ctl.rtseq - seq) > 0)
+    {
+        // RFC 6298 sec 3: "RTT samples MUST NOT be made using segments that were retransmitted".
+        io->ctl.tx = (uint16_t)(io->ctl.tx & ~IDEMIP_TCP_TX_TIMING);
+    }
+    if ((int32_t)(end - io->vars.snd_nxt) > 0)
+    {
+        io->vars.snd_nxt = end;
+    }
+    if ((io->build_args.flags & IDEMIP_TCP_FIN) != 0u)
+    {
+        io->ctl.tx = (uint16_t)((io->ctl.tx & ~IDEMIP_TCP_TX_FIN_OWED) | IDEMIP_TCP_TX_FIN_SENT);
+    }
+    tcp_out_ack_sent(io);
+    io->res.carried = EMBED_TRUE;
+    io->timer_args.now_ms = way->now_ms;
+    idemip_tcp_out_rtx_arm(work);
+#if IDEMIP_ENABLE_TCP_RACK
+    if (!way->noted)
+    {
+        io->rack_args.seq = seq;
+        io->rack_args.len = len;
+        idemip_tcp_out_rack_sent(work);
+    }
+#endif
+}
+
+// Send up to @p len octets from @p seq, and store the TCB. @return the octets that went, or zero where the send path
+// has no place. The TCB is then as the table has it, so the same octets go next time. A segment that the send path
+// refuses counts as lost, and the timers send it again or end the connection.
+static uint32_t tcp_out_range(uint8_t *work, uint16_t pcb, TcpOutWay *way, uint32_t seq, uint32_t len)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    TcpOutBuildArgs *const a = &io->build_args;
+    const uint32_t data_end = tcp_out_data_end(work);
+    const uint32_t left = data_end - seq;
+    uint32_t data = (len < left) ? len : left;
+    a->seq = seq;
+    a->flags = (uint16_t)IDEMIP_TCP_ACK;
+    a->opts = 0u;
+    // The marks and the options need to know that data is there. The octets of it depend on the options.
+    a->data = (data != 0u) ? work + IDEMIP_TCP_OUT_OFF_SEG : NULL;
+    a->len = (data != 0u) ? 1u : 0u;
+    tcp_out_options(work, way->now_ms);
+    idemip_tcp_out_ecn(work);
+    const uint32_t options = tcp_out_opts_len(a);
+    const uint32_t most = (way->room > options) ? way->room - options : 1u;
+    data = (data < most) ? data : most;
+    // RFC 9293 sec 3.9.1.2 MUST-61: PSH is in the last segment of the queue. The FIN follows the last octet.
+    if (data == left)
+    {
+        a->flags |= (data != 0u) ? (uint16_t)IDEMIP_TCP_PSH : 0u;
+        a->flags |= (len > left) ? (uint16_t)IDEMIP_TCP_FIN : 0u;
+    }
+#if IDEMIP_ENABLE_TCP_URGENT
+    idemip_tcp_out_urgent(work);
+#endif
+    if (data != 0u)
+    {
+        uint8_t *const to = work + IDEMIP_TCP_OUT_OFF_SEG + IDEMIP_TCP_HDR_LEN + options;
+        tcp_out_gather(work, to, seq, data);
+        a->data = to;
+    }
+    // Explicit cast narrows the octets, which the segment region bounds.
+    a->len = (uint16_t)data;
+    const uint32_t went = data + (((a->flags & IDEMIP_TCP_FIN) != 0u) ? 1u : 0u);
+    way->again = (embed_bool)((int32_t)(seq + went - io->vars.snd_nxt) <= 0);
+    way->tos = (uint8_t)((way->tos & ~IDEMIP_ECN_MASK) | io->res.ecn);
+    tcp_out_emit(work, way);
+    if (io->status == IDEMIP_BUSY)
+    {
+        (void)tcp_out_load(work, pcb, way);
+        return 0u;
+    }
+    tcp_out_went(work, way, seq, went);
+    tcp_out_store(work, pcb);
+    return went;
+}
+
+// The octets of data that fit in a segment now. RFC 9293 sec 3.7.1: "for each segment sent, the sender should adjust
+// the data length accordingly, within the Eff.snd.MSS." The AccECN Option can be in new data and not in a
+// retransmission, so this is the smaller one of the two.
+static uint32_t tcp_out_fit(uint8_t *work, const TcpOutWay *way)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    TcpOutBuildArgs *const a = &io->build_args;
+    const uint32_t starts[2] = {io->vars.snd_nxt, io->vars.snd_una};
+    uint32_t options = 0u;
+    for (uint8_t i = 0u; i < 2u; i++)
+    {
+        a->seq = starts[i];
+        a->flags = (uint16_t)IDEMIP_TCP_ACK;
+        a->opts = 0u;
+        a->sack_blocks = 0u;
+        a->len = 1u;
+        tcp_out_kinds(io);
+#if IDEMIP_ENABLE_TCP_ACCECN
+        a->accecn_len = 0u;
+        if (io->ctl.accecn.mode == (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON)
+        {
+            const TcpPcbAccecn kept = io->ctl.accecn;
+            tcp_out_accecn_option(io, (embed_bool)(starts[i] == io->vars.snd_nxt));
+            io->ctl.accecn = kept;
+        }
+#endif
+        const uint32_t here = tcp_out_opts_len(a);
+        options = (here > options) ? here : options;
+    }
+    return (way->room > options) ? way->room - options : 1u;
+}
+
+// Send the range in the result block, which a loss detection chose for now. RFC 9937 sec 6.3 counts "data sent" in
+// prr_out, and the detection counted the range before its options, so the octets that did not go come off it.
+static void tcp_out_send_lost(uint8_t *work, uint16_t pcb, TcpOutWay *way)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    const uint32_t chosen = io->res.seg_len;
+    const uint32_t went = tcp_out_range(work, pcb, way, io->res.seg_seq, chosen);
+#if IDEMIP_ENABLE_TCP_PRR
+    const uint32_t less = chosen - went;
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) != 0u && less != 0u)
+    {
+        io->ctl.prr_out -= (less < io->ctl.prr_out) ? less : io->ctl.prr_out;
+        tcp_out_store(work, pcb);
+    }
+#else
+    (void)chosen;
+    (void)went;
+    (void)io;
+#endif
+}
+
+// The octets that wait for their first transmission, the FIN included.
+static uint32_t tcp_out_queued(uint8_t *work)
+{
+    const TcpOutIo *const io = TCP_OUT_IO(work);
+    const uint32_t fin = ((io->ctl.tx & (IDEMIP_TCP_TX_FIN_OWED | IDEMIP_TCP_TX_FIN_SENT)) != 0u) ? 1u : 0u;
+    return tcp_out_data_end(work) + fin - io->vars.snd_nxt;
+}
+
+// RFC 5681 sec 3.1 after a retransmission timeout: the lost octets go again in slow start, "to increase the window from
+// 1 full-sized segment to the new value of ssthresh". The next range is in the result block. False where the window
+// holds it back, or where no octet is left, and the bit is then off.
+static embed_bool tcp_out_go_back(TcpOutIo *io, uint32_t smss)
+{
+    const uint32_t end = io->ctl.recover + 1u;
+    // Explicit casts read a distance in the sequence space as signed.
+    if ((int32_t)(io->vars.snd_una - io->ctl.high_rxt) > 0)
+    {
+        io->ctl.high_rxt = io->vars.snd_una;
+    }
+#if !IDEMIP_ENABLE_TCP_RACK
+    // The peer has these octets. RFC 8985 marks its own segments, so this step then runs with no SACK alone.
+    for (uint8_t i = 0u; i < io->ctl.sacked_count; i++)
+    {
+        const uint32_t into = io->ctl.high_rxt - io->ctl.sacked_left[i];
+        if (into < io->ctl.sacked_right[i] - io->ctl.sacked_left[i])
+        {
+            io->ctl.high_rxt = io->ctl.sacked_right[i];
+        }
+    }
+#endif
+    if ((int32_t)(end - io->ctl.high_rxt) <= 0)
+    {
+        io->ctl.tx = (uint16_t)(io->ctl.tx & ~IDEMIP_TCP_TX_GO_BACK);
+        return EMBED_FALSE;
+    }
+    const uint32_t left = end - io->ctl.high_rxt;
+    const uint32_t out = io->ctl.high_rxt - io->vars.snd_una;
+    io->res.seg_seq = io->ctl.high_rxt;
+    io->res.seg_len = (left < smss) ? left : smss;
+    return (embed_bool)(out + io->res.seg_len <= io->ctl.cwnd && io->vars.snd_wnd != 0u);
+}
+
+#if IDEMIP_ENABLE_TCP_RACK
+static embed_bool tcp_out_rack_any_lost(const TcpOutIo *io)
+{
+    uint8_t at = io->ctl.rack_head;
+    for (uint8_t i = 0u; i < io->ctl.rack_count; i++)
+    {
+        if ((io->ctl.rack_seg_flags[at] & IDEMIP_TCP_RACK_SEG_LOST) != 0u)
+        {
+            return EMBED_TRUE;
+        }
+        at = io->ctl.rack_seg_next[at];
+    }
+    return EMBED_FALSE;
+}
+#endif
+
+// The next range that can go, in the result block. RFC 6675 sec 5 and RFC 8985 sec 6.2 choose it while the peer has a
+// hole, and the sender's algorithm of RFC 9293 sec 3.8.6.2.1 out of that.
+static embed_bool tcp_out_next(uint8_t *work, TcpOutWay *way, embed_bool force)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    const embed_bool fin = (embed_bool)((io->ctl.tx & IDEMIP_TCP_TX_FIN_OWED) != 0u);
+    const uint32_t fit = tcp_out_fit(work, way);
+    io->send_args = (TcpOutSendArgs){.queued = tcp_out_queued(work),
+                                     .eff_snd_mss = fit,
+                                     .now_ms = way->now_ms,
+                                     .push = EMBED_TRUE,
+                                     .nodelay = (embed_bool)(fin || (io->ctl.tx & IDEMIP_TCP_TX_NODELAY) != 0u),
+                                     .force = force};
+    if ((io->ctl.tx & IDEMIP_TCP_TX_GO_BACK) != 0u)
+    {
+        if (tcp_out_go_back(io, fit))
+        {
+            return EMBED_TRUE;
+        }
+        if ((io->ctl.tx & IDEMIP_TCP_TX_GO_BACK) != 0u)
+        {
+            return EMBED_FALSE;
+        }
+    }
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) != 0u)
+    {
+        embed_bool hole = (embed_bool)((io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u || io->ctl.sacked_count != 0u);
+#if IDEMIP_ENABLE_TCP_RACK
+        hole = (embed_bool)(hole || tcp_out_rack_any_lost(io));
+#endif
+        if (hole)
+        {
+            idemip_tcp_out_sack_next(work);
+            // New data that is less than a segment and less than the queue is a silly segment (sec 3.8.6.2.1).
+            return (embed_bool)(io->res.seg_len != 0u && (!io->res.seg_new || io->res.seg_len == fit ||
+                                                          io->res.seg_len == io->send_args.queued));
+        }
+    }
+    if (io->ctl.eff_pmtu != 0u)
+    {
+        const uint32_t headers = tcp_out_headers(&io->build_args, way);
+        io->pmtu_args.overhead = (uint16_t)(headers + way->room - fit);
+        io->timer_args.now_ms = way->now_ms;
+        idemip_tcp_out_pmtu_probe(work);
+        if (io->res.probe)
+        {
+            // Explicit cast widens the size of the probe, which has its own bound for this one segment.
+            way->room = (uint32_t)io->ctl.probe_size - headers;
+            return EMBED_TRUE;
+        }
+    }
+    idemip_tcp_out_send(work);
+    io->res.seg_seq = io->vars.snd_nxt;
+    io->res.seg_len = io->res.send_len;
+    return io->res.send_now;
+}
+
+// Send all that can go now. @return true where a segment went.
+static embed_bool tcp_out_push(uint8_t *work, uint16_t pcb, TcpOutWay *way, embed_bool force)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    embed_bool any = EMBED_FALSE;
+    const embed_bool open =
+        (embed_bool)(io->state >= IDEMIP_TCP_STATE_ESTABLISHED && io->state <= IDEMIP_TCP_STATE_LAST_ACK &&
+                     io->state != IDEMIP_TCP_STATE_FIN_WAIT_2);
+    while (open && tcp_out_next(work, way, (embed_bool)(force && !any)))
+    {
+        const uint32_t seq = io->res.seg_seq;
+        const embed_bool back = (embed_bool)((io->ctl.tx & IDEMIP_TCP_TX_GO_BACK) != 0u);
+        const uint32_t went = tcp_out_range(work, pcb, way, seq, io->res.seg_len);
+        if (went == 0u)
+        {
+            return any;
+        }
+        if (back)
+        {
+            io->ctl.high_rxt = seq + went;
+            tcp_out_store(work, pcb);
+        }
+        any = EMBED_TRUE;
+        tcp_out_sizes(work, way); // a probe had a size of its own
+    }
+    // The last look at the queue changed the operand block alone.
+    (void)tcp_out_load(work, pcb, way);
+    return any;
+}
+
+// The persist timer after each change of the queue or the window. It is the last step (sec 3.8.6.1).
+static void tcp_out_persist(uint8_t *work, uint16_t pcb, const TcpOutWay *way)
+{
+#if IDEMIP_ENABLE_TCP_PERSIST
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    io->send_args.queued = tcp_out_queued(work);
+    io->timer_args.now_ms = way->now_ms;
+    idemip_tcp_out_persist_arm(work);
+    tcp_out_store(work, pcb);
+#else
+    (void)work;
+    (void)pcb;
+    (void)way;
+#endif
+}
+
+// RFC 9293 sec 3.10.4: the FIN is in the queue, behind each octet of the application.
+static void tcp_out_fin(TcpOutIo *io)
+{
+    io->state = (io->state == IDEMIP_TCP_STATE_CLOSE_WAIT) ? IDEMIP_TCP_STATE_LAST_ACK : IDEMIP_TCP_STATE_FIN_WAIT_1;
+    // Explicit cast narrows the mask result, which keeps the other bits.
+    io->ctl.tx = (uint16_t)((io->ctl.tx & ~IDEMIP_TCP_TX_CLOSE_OWED) | IDEMIP_TCP_TX_FIN_OWED);
+}
+
+// What an ACK does to the queue, the round trip, the loss detection and the congestion window, in the order that each
+// of them reads the ones before it. @return true where the range in the result block goes again now, whatever the
+// window has (RFC 5681 sec 3.2, RFC 6582 sec 3.2, RFC 6675 sec 5 step (4.3)).
+static embed_bool tcp_out_acked(uint8_t *work, const TcpOutWay *way, const TcpOutRunArgs *args)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    const embed_bool sack = (embed_bool)((io->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) != 0u);
+    const embed_bool dup = (embed_bool)((args->act & IDEMIP_TCP_IN_ACT_DUPACK) != 0u);
+    const embed_bool marked = (embed_bool)((args->act & IDEMIP_TCP_IN_ACT_SACKED) != 0u);
+    embed_bool again = EMBED_FALSE;
+    embed_bool lost = EMBED_FALSE;
+    uint32_t lost_seq = 0u;
+    uint32_t lost_len = 0u;
+    // RFC 7323 sec 4.1 has a sample in each ACK of new data. RFC 9406 reads more than one in a round trip, and RFC 6298
+    // reads one.
+    const uint32_t echo = args->ts ? args->tsecr - tcp_out_ts_offset(work) : 0u;
+    const uint32_t since = way->now_ms - echo;
+    const embed_bool stamps = (embed_bool)((io->ctl.flags & IDEMIP_TCP_CTL_TS_OK) != 0u);
+    const embed_bool stamped = (embed_bool)(args->ts && stamps && since < 0x80000000u);
+    io->timer_args = (TcpOutTimerArgs){.now_ms = way->now_ms,
+                                       .flight = io->vars.snd_nxt - io->vars.snd_una + args->acked,
+                                       .acked = args->acked,
+                                       .smss = way->smss};
+    if (args->acked != 0u)
+    {
+        const uint32_t trip = stamped ? since : way->now_ms - io->ctl.rt_ms;
+        // Explicit cast reads a distance in the sequence space as signed.
+        if ((io->ctl.tx & IDEMIP_TCP_TX_TIMING) != 0u && (int32_t)(io->vars.snd_una - io->ctl.rtseq) >= 0)
+        {
+            io->ctl.tx = (uint16_t)(io->ctl.tx & ~IDEMIP_TCP_TX_TIMING);
+            // With timestamps, the segment can be a retransmission, so an ACK with none gives no sample.
+            io->timer_args.sample_ms = (stamps && !stamped) ? 0u : (trip != 0u) ? trip : 1u;
+            io->timer_args.stamped = stamped;
+            idemip_tcp_out_rtt(work);
+        }
+        tcp_out_release(work, EMBED_FALSE);
+        if (io->vars.snd_una == io->vars.snd_nxt)
+        {
+            idemip_tcp_out_rtx_stop(work); // RFC 6298 (5.2)
+        }
+        else
+        {
+            idemip_tcp_out_rtx_restart(work); // (5.3)
+        }
+    }
+    if (stamped)
+    {
+        io->timer_args.sample_ms = (since != 0u) ? since : 1u;
+    }
+#if IDEMIP_ENABLE_TCP_RACK
+    // A new block of the scoreboard can come in an ACK whose window changed, which is no duplicate.
+    if (args->acked != 0u || dup || marked)
+    {
+        io->rack_args = (TcpOutRackArgs){.tsecr = echo,
+                                         .dsack_left = args->dsack_left,
+                                         .dsack_right = args->dsack_right,
+                                         .ts = stamped,
+                                         .dsack = (embed_bool)((args->act & IDEMIP_TCP_IN_ACT_DSACK) != 0u),
+                                         .dupack = (embed_bool)(dup && !args->sack)};
+        io->send_args.queued = tcp_out_queued(work);
+        idemip_tcp_out_rack_ack(work);
+        // The steps below have a choice of their own in the same members.
+        lost = io->res.fast_rtx;
+        lost_seq = io->res.seg_seq;
+        lost_len = io->res.seg_len;
+    }
+#endif
+    if (args->acked != 0u)
+    {
+        idemip_tcp_out_cc_recover(work);
+        again = io->res.partial;
+        if ((args->act & IDEMIP_TCP_IN_ACT_ECE) == 0u)
+        {
+            idemip_tcp_out_cc_ack(work);
+        }
+        if (io->ctl.eff_pmtu != 0u)
+        {
+            io->pmtu_args.mtu = 0u;
+            idemip_tcp_out_pmtu_acked(work);
+        }
+    }
+    if ((args->act & IDEMIP_TCP_IN_ACT_ECE) != 0u)
+    {
+        idemip_tcp_out_cc_ecn(work);
+    }
+    if (!sack && dup)
+    {
+        idemip_tcp_out_cc_dupack(work);
+        again = io->res.fast_rtx;
+    }
+#if !IDEMIP_ENABLE_TCP_RACK
+    if (sack && marked)
+    {
+        idemip_tcp_out_cc_dupack(work);
+        lost = io->res.fast_rtx;
+        lost_seq = io->res.seg_seq;
+        lost_len = io->res.seg_len;
+    }
+#endif
+    const uint32_t flight = io->vars.snd_nxt - io->vars.snd_una;
+    io->res.seg_seq = sack ? lost_seq : io->vars.snd_una;
+    io->res.seg_len = sack ? lost_len : (flight < way->smss) ? flight : way->smss;
+    return sack ? lost : again;
+}
+
+static embed_bool tcp_out_due(uint32_t deadline, uint32_t now)
+{
+    // Explicit cast reads a distance on the clock as signed.
+    return (embed_bool)(deadline != (uint32_t)IDEMIP_TCP_TIMER_OFF && (int32_t)(now - deadline) >= 0);
+}
+
+// The end of a timer that found the connection dead, or its next step stored.
+// RFC 9293 sec 3.9.1.8: "the conditions that are reported asynchronously to the application MUST include" excessive
+// retransmissions. The events are the report.
+static embed_bool tcp_out_timed_out(uint8_t *work, uint16_t pcb)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    // RFC 9293 sec 3.8.3: "SYN retransmissions MUST be handled in the general way just described for data
+    // retransmissions, including notification of the application layer."
+    io->events |= io->res.r1 ? (uint8_t)IDEMIP_TCP_OUT_EV_R1 : 0u;
+    if (io->res.r2)
+    {
+        tcp_out_end(work, (uint8_t)IDEMIP_TCP_OUT_EV_TIMEOUT);
+        tcp_out_store(work, pcb);
+        return EMBED_TRUE;
+    }
+    return EMBED_FALSE;
+}
+
+// The timers of a connection with data, one at a time, and then the data that waits. True where a step ran. A segment
+// that finds no place leaves its timer due.
+static embed_bool tcp_out_timers(uint8_t *work, uint16_t pcb, TcpOutWay *way)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    const uint32_t now = way->now_ms;
+    (void)tcp_out_path(work, way);
+    io->timer_args = (TcpOutTimerArgs){.now_ms = now,
+                                       .flight = io->vars.snd_nxt - io->vars.snd_una,
+                                       .smss = way->smss,
+                                       .resent = (embed_bool)(io->ctl.nrtx != 0u)};
+    io->send_args.queued = tcp_out_queued(work);
+    io->send_args.eff_snd_mss = way->smss;
+    // RFC 6298 sec 5.2 turns the timer off with the last acknowledgment, so a timer that is on has a flight.
+    if (tcp_out_due(io->ctl.rtx_deadline, now))
+    {
+        idemip_tcp_out_rtx_expire(work);
+        if (tcp_out_timed_out(work, pcb))
+        {
+            return EMBED_TRUE;
+        }
+#if IDEMIP_ENABLE_TCP_RACK
+        const embed_bool marks = tcp_out_rack_on(io);
+#else
+        const embed_bool marks = EMBED_FALSE;
+#endif
+        // RFC 6298 (5.4): "Retransmit the earliest segment that has not been acknowledged by the TCP receiver."
+        (void)tcp_out_path(work, way); // a black hole of RFC 4821 sec 7.7 makes the segment shorter
+        const uint32_t una = io->vars.snd_una;
+        const uint32_t flight = io->vars.snd_nxt - una;
+        io->ctl.high_rxt = una;
+        io->ctl.tx = marks ? io->ctl.tx : (uint16_t)(io->ctl.tx | IDEMIP_TCP_TX_GO_BACK);
+        const uint32_t went = tcp_out_range(work, pcb, way, una, (flight < way->smss) ? flight : way->smss);
+        if (went == 0u)
+        {
+            io->events = 0u;
+            return EMBED_FALSE;
+        }
+        io->ctl.high_rxt = una + went;
+        tcp_out_store(work, pcb);
+        return EMBED_TRUE;
+    }
+#if IDEMIP_ENABLE_TCP_RACK
+    if (tcp_out_due(io->ctl.rack_deadline, now))
+    {
+        if (io->ctl.rack_timer == (uint8_t)IDEMIP_TCP_RACK_TIMER_PTO)
+        {
+            io->timer_args.smss = tcp_out_fit(work, way); // the probe is one segment, and it ends at the last octet
+        }
+        idemip_tcp_out_rack_expire(work);
+        const embed_bool probe = io->res.tlp;
+        const embed_bool lost = io->res.fast_rtx;
+        const uint32_t seq = io->res.seg_seq;
+        const uint32_t len = io->res.seg_len;
+        if (probe)
+        {
+            way->noted = EMBED_TRUE;
+            return (embed_bool)(tcp_out_range(work, pcb, way, seq, len) != 0u);
+        }
+        tcp_out_store(work, pcb);
+        if (lost)
+        {
+            tcp_out_send_lost(work, pcb, way);
+        }
+        (void)tcp_out_push(work, pcb, way, EMBED_FALSE);
+        return EMBED_TRUE;
+    }
+#endif
+#if IDEMIP_ENABLE_TCP_PERSIST
+    if (tcp_out_due(io->ctl.persist_deadline, now))
+    {
+        idemip_tcp_out_persist_expire(work);
+        if (tcp_out_timed_out(work, pcb))
+        {
+            return EMBED_TRUE;
+        }
+        if (io->res.window_probe)
+        {
+            const embed_bool went = (embed_bool)(tcp_out_range(work, pcb, way, io->res.seg_seq, io->res.seg_len) != 0u);
+            io->events = went ? io->events : 0u;
+            if (went)
+            {
+                tcp_out_persist(work, pcb, way);
+            }
+            return went;
+        }
+        // The other kind is the override timeout of sec 3.8.6.2.1 rule (4).
+        tcp_out_store(work, pcb);
+        (void)tcp_out_push(work, pcb, way, EMBED_TRUE);
+        tcp_out_persist(work, pcb, way);
+        return EMBED_TRUE;
+    }
+#endif
+    if (tcp_out_due(io->ctl.pmtu_deadline, now) && (io->ctl.flags & IDEMIP_TCP_CTL_PROBE) == 0u)
+    {
+        idemip_tcp_out_pmtu_expire(work);
+        tcp_out_store(work, pcb);
+        return EMBED_TRUE;
+    }
+    if (tcp_out_push(work, pcb, way, EMBED_FALSE))
+    {
+        tcp_out_persist(work, pcb, way);
+        return EMBED_TRUE;
+    }
+    io->timer_args.now_ms = now;
+    if (tcp_out_due(io->ctl.ack_deadline, now))
+    {
+        idemip_tcp_out_delack_expire(work);
+        tcp_out_bare(work, way, io->vars.snd_nxt, (uint16_t)IDEMIP_TCP_ACK);
+        if (io->status == IDEMIP_BUSY)
+        {
+            return EMBED_FALSE;
+        }
+        tcp_out_store(work, pcb);
+        return EMBED_TRUE;
+    }
+    if (tcp_out_due(io->ctl.keep_deadline, now))
+    {
+        idemip_tcp_out_keep_expire(work);
+        if (io->res.keep_dead)
+        {
+            tcp_out_end(work, (uint8_t)IDEMIP_TCP_OUT_EV_TIMEOUT);
+        }
+        else if (io->res.keep_probe)
+        {
+            tcp_out_bare(work, way, io->vars.snd_nxt - 1u, (uint16_t)IDEMIP_TCP_ACK);
+            if (io->status == IDEMIP_BUSY)
+            {
+                return EMBED_FALSE;
+            }
+        }
+        tcp_out_store(work, pcb);
+        return EMBED_TRUE;
+    }
+    return EMBED_FALSE;
+}
+
+// One timer of a TCB. True where it ran. Where the send path has no place, the TCB stays as it is, so the timer is due
+// again at the next tick.
+static embed_bool tcp_out_run(uint8_t *work, uint16_t pcb, uint32_t now_ms)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    TcpOutWay way = {.now_ms = now_ms};
+    io->build_args = (TcpOutBuildArgs){0};
+    if (!tcp_out_load(work, pcb, &way))
+    {
+        return EMBED_FALSE;
+    }
+    if (io->state == IDEMIP_TCP_STATE_TIME_WAIT)
+    {
+        if (!tcp_out_due(io->ctl.time_wait_deadline, now_ms))
+        {
+            return EMBED_FALSE;
+        }
+        // RFC 9293 sec 3.10.8: "If the time-wait timeout expires on a connection, delete the TCB, enter the CLOSED
+        // state, and return."
+        tcp_out_end(work, (uint8_t)IDEMIP_TCP_OUT_EV_CLOSED);
+        tcp_out_store(work, pcb);
+        return EMBED_TRUE;
+    }
+    if (io->state >= IDEMIP_TCP_STATE_ESTABLISHED)
+    {
+        return tcp_out_timers(work, pcb, &way);
+    }
+    // The timer runs in SYN-SENT and SYN-RECEIVED alone, of the states before ESTABLISHED.
+    if (!tcp_out_due(io->ctl.rtx_deadline, now_ms))
+    {
+        return EMBED_FALSE;
+    }
+    (void)tcp_out_path(work, &way);
+    if ((io->ctl.tx & IDEMIP_TCP_TX_SYN_OWED) == 0u)
+    {
+        io->timer_args = (TcpOutTimerArgs){.now_ms = now_ms, .smss = way.smss};
+        idemip_tcp_out_rtx_expire(work);
+        if (tcp_out_timed_out(work, pcb))
+        {
+            return EMBED_TRUE;
+        }
+    }
+    tcp_out_syn_send(work, &way);
+    if (io->status == IDEMIP_BUSY)
+    {
+        io->events = 0u;
+        return EMBED_FALSE;
+    }
+    tcp_out_store(work, pcb);
+    return EMBED_TRUE;
 }
 
 #endif // IDEMIP_ENABLE_IP_OUTPUT
@@ -4152,12 +5157,9 @@ void idemip_tcp_out_reply(uint8_t *work)
     {
         return;
     }
-    tcp_out_options(work, args->now_ms);
-    idemip_tcp_out_ecn(work);
-#if IDEMIP_ENABLE_TCP_URGENT
-    idemip_tcp_out_urgent(work);
-#endif
-    tcp_out_emit(work, &way);
+    way.netif = args->netif;
+    a->ack = args->ack;
+    tcp_out_bare(work, &way, args->seq, args->flags);
     if (io->status != IDEMIP_OK)
     {
         return;
@@ -4167,6 +5169,397 @@ void idemip_tcp_out_reply(uint8_t *work)
         tcp_out_ack_sent(io);
     }
     tcp_out_store(work, args->pcb);
+#endif
+}
+
+#if IDEMIP_ENABLE_IP_OUTPUT
+
+// RFC 9293 sec 3.9.1.1 MUST-44: "If an application on a multihomed host does not specify the local IP address when
+// actively opening a TCP connection, then the TCP implementation MUST ask the IP layer to select a local IP address
+// before sending the (first) SYN". The path has that address. An open with no port gets one from the keyed function of
+// the ISN, which RFC 6056 sec 3.3.3 has for this, over the pair with a port of zero. OK with the pair in the operands
+// of the build, or BUSY with no change where the address makes the pair of another connection.
+static IdemIpStatus tcp_out_local(uint8_t *work, TcpOutWay *way)
+{
+    const TcpOutBindArgs *const units = &TCP_OUT_CTX(work)->units;
+    const uint16_t pcb = TCP_OUT_IO(work)->run_args.pcb;
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(units->tcp_pcb);
+    const TcpPcbInfo *const info = &tp->info;
+    const uint8_t *chosen = NULL;
+#if IDEMIP_ENABLE_IPV4
+    uint8_t address[sizeof(uint32_t)];
+    if (info->ip_version == (uint8_t)IDEMIP_IP4_VERSION && idemip_rd32(info->local_ip) == 0u)
+    {
+        idemip_wr32(address, IDEMIP_OUTPUT_IO(units->output)->src);
+        chosen = address;
+    }
+#endif
+#if IDEMIP_ENABLE_IPV6
+    if (info->ip_version == (uint8_t)IDEMIP_IP6_VERSION &&
+        idemip_ip6_addr_type(info->local_ip) == IDEMIP_IP6_TYPE_UNSPECIFIED)
+    {
+        chosen = IDEMIP_OUTPUT_IO(units->output)->src6;
+    }
+#endif
+    if (chosen == NULL)
+    {
+        return IDEMIP_OK;
+    }
+    const uint16_t named = info->local_port;
+    TcpIsnIo *const isn = IDEMIP_TCP_ISN_IO(units->tcp_isn);
+    TcpOutBuildArgs *const a = &TCP_OUT_IO(work)->build_args;
+    a->local_ip = chosen;
+    tcp_out_isn_pair(isn, a, way->now_ms);
+    TcpIsn.generate(units->tcp_isn);
+    if (isn->status != IDEMIP_OK)
+    {
+        return IDEMIP_ERR;
+    }
+    tp->bind_args = (TcpPcbAddrArgs){
+        .ip = chosen, .port = named, .index = pcb, .zone = info->local_zone, .netif = info->netif, .rand = isn->isn};
+    TcpPcb.bind(units->tcp_pcb);
+    // The operand cannot be the storage of the TCB, which the call writes.
+    uint8_t peer[IDEMIP_TCP_PCB_ADDR_BYTES];
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = peer, .src = info->remote_ip, .bytes = sizeof peer);
+    tp->connect_args = (TcpPcbAddrArgs){.ip = peer, .port = info->remote_port, .index = pcb, .zone = info->remote_zone};
+    TcpPcb.connect(units->tcp_pcb);
+    const IdemIpStatus status = tp->status;
+    if (status != IDEMIP_OK)
+    {
+        static const uint8_t none[IDEMIP_TCP_PCB_ADDR_BYTES] = {0};
+        tp->bind_args.ip = none;
+        TcpPcb.bind(units->tcp_pcb);
+        return status;
+    }
+    (void)tcp_out_load(work, pcb, way);
+    return IDEMIP_OK;
+}
+
+#endif // IDEMIP_ENABLE_IP_OUTPUT
+
+void idemip_tcp_out_connect(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    const TcpOutBindArgs *const units = &TCP_OUT_CTX(work)->units;
+    const TcpOutRunArgs *const args = &io->run_args;
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || units->output == NULL || units->tcp_isn == NULL ||
+        args->rcv_wnd == 0u)
+    {
+        return;
+    }
+    TcpOutWay way = {.now_ms = args->now_ms};
+    io->build_args = (TcpOutBuildArgs){0};
+    // RFC 9293 sec 3.10.1 has "error: connection already exists" for each state after LISTEN.
+    if (!tcp_out_load(work, args->pcb, &way) || io->state != IDEMIP_TCP_STATE_CLOSED || !tcp_out_path(work, &way))
+    {
+        return;
+    }
+    const uint8_t netif = way.netif;
+    io->status = tcp_out_local(work, &way);
+    if (io->status != IDEMIP_OK)
+    {
+        return;
+    }
+    io->status = IDEMIP_ERR;
+    way.netif = netif; // a load puts back the interface that the application named
+    TcpIsnIo *const isn = IDEMIP_TCP_ISN_IO(units->tcp_isn);
+    tcp_out_isn_pair(isn, &io->build_args, args->now_ms);
+    TcpIsn.generate(units->tcp_isn);
+    if (isn->status != IDEMIP_OK)
+    {
+        return;
+    }
+    // Sec 3.10.1: "Set SND.UNA to ISS, SND.NXT to ISS+1, enter SYN-SENT state, and return."
+    io->vars = (IdemIpTcpVars){
+        .iss = isn->isn, .snd_una = isn->isn, .snd_nxt = isn->isn + 1u, .snd_up = isn->isn, .rcv_wnd = args->rcv_wnd};
+    io->state = IDEMIP_TCP_STATE_SYN_SENT;
+    io->ctl.rcv_buff = args->rcv_wnd;
+    io->ctl.rcv_scale = ((io->ctl.refuse & IDEMIP_TCP_REFUSE_WS) == 0u) ? idemip_tcp_wnd_shift(args->rcv_wnd) : 0u;
+    io->build_args.wnd = args->rcv_wnd;
+#if IDEMIP_ENABLE_TCP_AO
+    way.iss = isn->isn;
+    way.irs = 0u; // the peer has given no ISN yet
+#endif
+    tcp_out_bump(work, IDEMIP_STAT_TCP_ACTIVE_OPENS);
+    tcp_out_syn_send(work, &way);
+    tcp_out_store(work, args->pcb);
+    io->status = IDEMIP_OK;
+#endif
+}
+
+void idemip_tcp_out_write(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    const TcpOutBindArgs *const units = &TCP_OUT_CTX(work)->units;
+    const TcpOutRunArgs *const args = &io->run_args;
+    TcpOutWay way = {.now_ms = args->now_ms};
+    io->build_args = (TcpOutBuildArgs){0};
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || units->output == NULL || args->data == NULL || args->len == 0u ||
+        !tcp_out_load(work, args->pcb, &way))
+    {
+        return;
+    }
+    // RFC 9293 sec 3.10.2: SYN-SENT and SYN-RECEIVED "Queue the data for transmission after entering ESTABLISHED
+    // state", and the states after a CLOSE have "error: connection closing".
+    const embed_bool open =
+        (embed_bool)(io->state == IDEMIP_TCP_STATE_SYN_SENT || io->state == IDEMIP_TCP_STATE_SYN_RECEIVED ||
+                     io->state == IDEMIP_TCP_STATE_ESTABLISHED || io->state == IDEMIP_TCP_STATE_CLOSE_WAIT);
+    if (!open || (io->ctl.tx & IDEMIP_TCP_TX_CLOSE_OWED) != 0u || (args->urgent && !IDEMIP_ENABLE_TCP_URGENT))
+    {
+        return;
+    }
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(units->tcp_pcb);
+    tp->seg_args =
+        (TcpPcbSegArgs){.data = args->data, .seq = tcp_out_data_end(work), .pcb = args->pcb, .len = args->len};
+    TcpPcb.seg_alloc(units->tcp_pcb);
+    if (tp->status != IDEMIP_OK)
+    {
+        io->status = tp->status;
+        return;
+    }
+    (void)tcp_out_load(work, args->pcb, &way);
+#if IDEMIP_ENABLE_TCP_URGENT
+    if (args->urgent)
+    {
+        // RFC 9293 sec 3.10.2: "If the URGENT flag is set, then SND.UP <- SND.NXT and set the urgent pointer in the
+        // outgoing segments." The queue can hold data that did not go, so its end is the octet of MUST-62.
+        io->vars.snd_up = tcp_out_data_end(work);
+        tcp_out_store(work, args->pcb);
+    }
+#endif
+    (void)tcp_out_path(work, &way);
+    (void)tcp_out_push(work, args->pcb, &way, EMBED_FALSE);
+    tcp_out_persist(work, args->pcb, &way);
+    io->status = IDEMIP_OK;
+#endif
+}
+
+void idemip_tcp_out_taken(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    const TcpOutRunArgs *const args = &io->run_args;
+    TcpOutWay way = {.now_ms = args->now_ms};
+    io->build_args = (TcpOutBuildArgs){0};
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || TCP_OUT_CTX(work)->units.output == NULL ||
+        !tcp_out_load(work, args->pcb, &way) || io->state < IDEMIP_TCP_STATE_ESTABLISHED ||
+        args->len > io->vars.rcv_nxt - io->ctl.rcv_read)
+    {
+        return;
+    }
+    (void)tcp_out_path(work, &way);
+    io->ctl.rcv_read += args->len;
+    const uint32_t user = io->vars.rcv_nxt - io->ctl.rcv_read;
+    // After the FIN of the peer, RCV.NXT counts it too, and no more data comes.
+    io->wnd_args = (TcpOutWndArgs){.rcv_buff = io->ctl.rcv_buff,
+                                   .rcv_user = (user < io->ctl.rcv_buff) ? user : io->ctl.rcv_buff,
+                                   .eff_snd_mss = way.smss};
+#if IDEMIP_ENABLE_TCP_RCV_SWS
+    idemip_tcp_out_wnd_open(work);
+#else
+    io->vars.rcv_wnd = io->wnd_args.rcv_buff - io->wnd_args.rcv_user;
+    io->res.wnd_update = EMBED_TRUE;
+#endif
+    if (io->res.wnd_update)
+    {
+        io->build_args.wnd = io->vars.rcv_wnd;
+        tcp_out_bare(work, &way, io->vars.snd_nxt, (uint16_t)IDEMIP_TCP_ACK);
+        if (io->status == IDEMIP_BUSY)
+        {
+            // The delayed acknowledgment takes the window with it at the next tick.
+            io->ctl.ack_segs = 1u;
+            io->ctl.ack_deadline = tcp_out_deadline(args->now_ms, 0u);
+        }
+    }
+    tcp_out_store(work, args->pcb);
+    io->status = IDEMIP_OK;
+#endif
+}
+
+void idemip_tcp_out_close(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    const TcpOutRunArgs *const args = &io->run_args;
+    TcpOutWay way = {.now_ms = args->now_ms};
+    io->build_args = (TcpOutBuildArgs){0};
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || TCP_OUT_CTX(work)->units.output == NULL ||
+        !tcp_out_load(work, args->pcb, &way))
+    {
+        return;
+    }
+    switch (io->state)
+    {
+    case IDEMIP_TCP_STATE_SYN_SENT:
+        // RFC 9293 sec 3.10.4: "Delete the TCB and return 'error: closing' responses to any queued SENDs, or RECEIVEs."
+        tcp_out_end(work, 0u);
+        tcp_out_store(work, args->pcb);
+        io->status = IDEMIP_OK;
+        return;
+    case IDEMIP_TCP_STATE_SYN_RECEIVED:
+        // The FIN goes with the connection in ESTABLISHED: "queue for processing after entering ESTABLISHED state."
+        io->status = ((io->ctl.tx & IDEMIP_TCP_TX_CLOSE_OWED) == 0u) ? IDEMIP_OK : IDEMIP_ERR;
+        io->ctl.tx |= (uint16_t)IDEMIP_TCP_TX_CLOSE_OWED;
+        tcp_out_store(work, args->pcb);
+        return;
+    case IDEMIP_TCP_STATE_ESTABLISHED:
+    case IDEMIP_TCP_STATE_CLOSE_WAIT:
+        tcp_out_fin(io);
+        tcp_out_store(work, args->pcb);
+        (void)tcp_out_path(work, &way);
+        (void)tcp_out_push(work, args->pcb, &way, EMBED_FALSE);
+        tcp_out_persist(work, args->pcb, &way);
+        io->status = IDEMIP_OK;
+        return;
+    default:
+        return; // "error: connection does not exist", or "error: connection closing"
+    }
+#endif
+}
+
+void idemip_tcp_out_abort(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    const TcpOutRunArgs *const args = &io->run_args;
+    TcpOutWay way = {.now_ms = args->now_ms};
+    io->build_args = (TcpOutBuildArgs){0};
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || TCP_OUT_CTX(work)->units.output == NULL ||
+        !tcp_out_load(work, args->pcb, &way) || io->state < IDEMIP_TCP_STATE_SYN_SENT)
+    {
+        return;
+    }
+    // RFC 9293 sec 3.10.5 has the reset in these states. The peer has nothing to end in the others.
+    if (io->state >= IDEMIP_TCP_STATE_SYN_RECEIVED && io->state <= IDEMIP_TCP_STATE_CLOSE_WAIT)
+    {
+        tcp_out_bare(work, &way, io->vars.snd_nxt, (uint16_t)IDEMIP_TCP_RST);
+        if (io->status == IDEMIP_BUSY)
+        {
+            return;
+        }
+    }
+    tcp_out_end(work, 0u);
+    tcp_out_store(work, args->pcb);
+    io->status = IDEMIP_OK;
+#endif
+}
+
+void idemip_tcp_out_arrive(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+    io->res.carried = EMBED_FALSE;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    const TcpOutRunArgs *const args = &io->run_args;
+    TcpOutWay way = {.now_ms = args->now_ms};
+    io->build_args = (TcpOutBuildArgs){0};
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || TCP_OUT_CTX(work)->units.output == NULL ||
+        !tcp_out_load(work, args->pcb, &way))
+    {
+        return;
+    }
+    if ((args->act & IDEMIP_TCP_IN_ACT_ACK) != 0u && (args->flags & IDEMIP_TCP_SYN) != 0u)
+    {
+        // The SYN of a simultaneous open went out before this SYN,ACK, so the ACK of the two gives no sample.
+        const embed_bool crossed = (embed_bool)(io->ctl.rtx_deadline != TCP_OUT_RTX_OFF);
+        (void)tcp_out_path(work, &way);
+        tcp_out_syn_send(work, &way);
+        // Explicit cast narrows the mask result, which keeps the other bits.
+        io->ctl.tx = crossed ? (uint16_t)(io->ctl.tx & ~IDEMIP_TCP_TX_TIMING) : io->ctl.tx;
+    }
+    else if ((args->act & (IDEMIP_TCP_IN_ACT_FLUSH | IDEMIP_TCP_IN_ACT_DELETE | IDEMIP_TCP_IN_ACT_LISTEN)) != 0u ||
+             io->state == IDEMIP_TCP_STATE_CLOSED)
+    {
+        tcp_out_quiet(work);
+    }
+    else if (io->state >= IDEMIP_TCP_STATE_ESTABLISHED)
+    {
+        embed_bool again = EMBED_FALSE;
+        if ((args->act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u)
+        {
+            tcp_out_start(work, &way);
+        }
+        else
+        {
+            (void)tcp_out_path(work, &way);
+            again = tcp_out_acked(work, &way, args);
+        }
+        if ((io->ctl.tx & IDEMIP_TCP_TX_CLOSE_OWED) != 0u)
+        {
+            tcp_out_fin(io);
+        }
+        tcp_out_store(work, args->pcb);
+        if (again)
+        {
+            tcp_out_send_lost(work, args->pcb, &way);
+        }
+        (void)tcp_out_push(work, args->pcb, &way, EMBED_FALSE);
+        tcp_out_persist(work, args->pcb, &way);
+        io->status = IDEMIP_OK;
+        return;
+    }
+    tcp_out_store(work, args->pcb);
+    io->status = IDEMIP_OK;
+#endif
+}
+
+void idemip_tcp_out_tick(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+    io->pcb = IDEMIP_TCP_PCB_NONE;
+    io->events = 0u;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || TCP_OUT_CTX(work)->units.output == NULL)
+    {
+        return;
+    }
+    const uint32_t now_ms = io->run_args.now_ms;
+    for (uint16_t i = 0u; i < (uint16_t)IDEMIP_TCP_PCBS; i++)
+    {
+        if (tcp_out_run(work, i, now_ms))
+        {
+            io->pcb = i;
+            io->status = IDEMIP_OK;
+            return;
+        }
+    }
+    io->status = IDEMIP_BUSY;
 #endif
 }
 

@@ -33,6 +33,7 @@
 
 #include "src/core/dispatch.h"
 #include "src/core/timeouts.h"
+#include "src/tcp/tcp_out.h"
 
 #if IDEMIP_ENABLE_IPV6
 #include "src/nd/nd6.h"
@@ -69,6 +70,7 @@ EMBED_ENUM_BYTE(IdemIpTickUnit, IDEMIP_TICK_UNIT_NONE = 0,
                 IDEMIP_TICK_UNIT_IGMP,        ///< RFC 9776 and RFC 2236 report delays
                 IDEMIP_TICK_UNIT_MLD6,        ///< RFC 2710 report delays
                 IDEMIP_TICK_UNIT_NETIF,       ///< RFC 4862 sec 5.5.4 address lifetimes
+                IDEMIP_TICK_UNIT_TCP,         ///< the timers of each TCP connection
                 IDEMIP_TICK_UNIT_TIMEOUTS,    ///< the deadline list, whose expiries name the units above and below
                 IDEMIP_TICK_UNIT_ARP_HOLD,    ///< a frame ARP held until resolution finished
                 IDEMIP_TICK_UNIT_OUTPUT,      ///< a datagram that waited for a hardware address or for the ring
@@ -123,6 +125,9 @@ typedef struct
 #endif
     uint8_t *netif;
     uint8_t *loopif;
+#if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_IP_OUTPUT
+    uint8_t *tcp_out; ///< the send unit of TCP, or null, and no timer of TCP then runs
+#endif
 } TickBindArgs;
 
 /**
@@ -189,6 +194,8 @@ typedef struct
  *                         deadline, 0 when one is due and IDEMIP_TIMEOUT_FOREVER when none is armed
  * @var TickIo::timeout_unit the unit an expired deadline named, for the services this does not drive
  * @var TickIo::timeout_arg  the index into that unit's own table
+ * @var TickIo::tcp_pcb    the TCB of a TCP step, or IDEMIP_TCP_PCB_NONE
+ * @var TickIo::tcp_events the IDEMIP_TCP_OUT_EV_ bits of that step, which the application hears
  * @var TickIo::frames     frames the drain phase dispatched this tick
  * @var TickIo::steps      steps the service phase ran this tick
  * @var TickIo::reasm_timeout the step reports a reassembly row the clock reached, not one a caller
@@ -220,6 +227,10 @@ typedef struct
     uint32_t until_ms;
     uint16_t frames;
     uint16_t steps;
+#if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_IP_OUTPUT
+    uint16_t tcp_pcb;
+    uint8_t tcp_events;
+#endif
     embed_bool reasm_timeout;
 } TickIo;
 

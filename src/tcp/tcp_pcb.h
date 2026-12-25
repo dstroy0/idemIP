@@ -218,7 +218,7 @@ static inline void idemip_tcp_rcv_advance(IdemIpTcpVars *vars, uint32_t count)
 /**
  * @brief RFC 2018 sec 2: both SYNs carried SACK-permitted, so the connection uses SACK.
  *
- * The caller sets it, as for @ref IDEMIP_TCP_CTL_TS_OK. While it is set, tcp_in keeps the RFC 6675
+ * tcp_in sets it, as for @ref IDEMIP_TCP_CTL_TS_OK. While it is set, tcp_in keeps the RFC 6675
  * sec 4 scoreboard, and the congestion entries of tcp_out follow RFC 6675 sec 5 in place of RFC 6582.
  */
 #define IDEMIP_TCP_CTL_SACK_OK (1u << 4)
@@ -297,6 +297,53 @@ static inline void idemip_tcp_rcv_advance(IdemIpTcpVars *vars, uint32_t count)
  * option, and dispatch then updates the cookie cache from the SYN-ACK.
  */
 #define IDEMIP_TCP_CTL_FASTOPEN (1u << 15)
+
+// ---------------------------------------------------------------------------
+// The bits of TcpPcbCtl::refuse
+// ---------------------------------------------------------------------------
+// Each SYN of this end offers the three options, and each SYN of a peer that has one turns it on. A set bit takes this
+// end out of one, so a zeroed member takes part in all of them.
+
+#define IDEMIP_TCP_REFUSE_WS (1u << 0)   ///< the Window Scale option (RFC 7323 sec 2.2)
+#define IDEMIP_TCP_REFUSE_TS (1u << 1)   ///< the Timestamps option (RFC 7323 sec 3.2)
+#define IDEMIP_TCP_REFUSE_SACK (1u << 2) ///< the SACK-permitted option (RFC 2018 sec 2)
+
+// ---------------------------------------------------------------------------
+// The bits of TcpPcbCtl::tx, the send machine of tcp_out
+// ---------------------------------------------------------------------------
+
+/** @brief The SYN exchange turned on window scaling, so a SYN,ACK has the option, with a shift of zero also. */
+#define IDEMIP_TCP_TX_WS_OK (1u << 0)
+
+/** @brief The SYN or the SYN,ACK found no place in the send path, and did not go out. */
+#define IDEMIP_TCP_TX_SYN_OWED (1u << 1)
+
+/**
+ * @brief The segment that ends at @ref TcpPcbCtl::rtseq went out one time, at @ref TcpPcbCtl::rt_ms. Its ACK gives the
+ * sample of RFC 6298 sec 3, and a retransmission turns the bit off.
+ */
+#define IDEMIP_TCP_TX_TIMING (1u << 2)
+
+/** @brief The SYN of the peer had the Fast Open option, and the SYN,ACK gives it a cookie (RFC 7413 sec 4.2.2). */
+#define IDEMIP_TCP_TX_COOKIE (1u << 3)
+
+/** @brief The Nagle algorithm is off (RFC 9293 sec 3.7.4 MUST-17). TcpPcb.opt sets it. */
+#define IDEMIP_TCP_TX_NODELAY (1u << 4)
+
+/** @brief The application closed the connection, and the FIN waits for the data ahead of it (RFC 9293 sec 3.10.4). */
+#define IDEMIP_TCP_TX_FIN_OWED (1u << 5)
+
+/** @brief The FIN went out, so it is the last sequence number below SND.NXT. */
+#define IDEMIP_TCP_TX_FIN_SENT (1u << 6)
+
+/**
+ * @brief A retransmission timeout came, and the octets from @ref TcpPcbCtl::high_rxt to @ref TcpPcbCtl::recover go out
+ * again in slow start (RFC 5681 sec 3.1). With RFC 8985, the marks of its segments say this.
+ */
+#define IDEMIP_TCP_TX_GO_BACK (1u << 7)
+
+/** @brief A CLOSE in SYN-RECEIVED waits for ESTABLISHED (RFC 9293 sec 3.10.4). */
+#define IDEMIP_TCP_TX_CLOSE_OWED (1u << 8)
 
 /**
  * @brief The values of @ref TcpPcbCtl::hystart_phase, where RFC 9406 HyStart++ stands.
@@ -534,6 +581,10 @@ typedef struct
  * @var TcpPcbCtl::rto           RFC 6298 sec 2 RTO, "RTO <- SRTT + max (G, K*RTTVAR)", in
  *                               milliseconds
  * @var TcpPcbCtl::rtseq         the sequence number the round-trip sample is being timed on
+ * @var TcpPcbCtl::rt_ms         the millisecond that this segment went out at
+ * @var TcpPcbCtl::rcv_buff      RCV.BUFF of RFC 9293 sec 3.8.6.2.2, the receive window of the OPEN
+ * @var TcpPcbCtl::rcv_read      the sequence number of the first octet that the application did not take yet, so
+ *                               RCV.USER is RCV.NXT less this
  * @var TcpPcbCtl::rtx_deadline  the millisecond the RFC 6298 sec 5 retransmission timer expires at
  * @var TcpPcbCtl::persist_deadline the millisecond that @ref TcpPcbCtl::persist_kind times, or
  *                               IDEMIP_TCP_TIMER_OFF
@@ -713,6 +764,8 @@ typedef struct
  * @var TcpPcbCtl::dupacks       duplicate acknowledgments counted toward RFC 5681 sec 3.2's
  *                               threshold
  * @var TcpPcbCtl::keep_cnt_sent keep-alive probes sent since the last segment from the peer
+ * @var TcpPcbCtl::refuse        the IDEMIP_TCP_REFUSE_ bits, the options of a SYN that this end does not use
+ * @var TcpPcbCtl::tx            the IDEMIP_TCP_TX_ bits
  */
 typedef struct
 {
@@ -720,6 +773,9 @@ typedef struct
     uint32_t rttvar;
     uint32_t rto;
     uint32_t rtseq;
+    uint32_t rt_ms;
+    uint32_t rcv_buff;
+    uint32_t rcv_read;
     uint32_t rtx_deadline;
     uint32_t persist_deadline;
     uint32_t persist_ms;
@@ -808,6 +864,7 @@ typedef struct
 #endif
     uint16_t mss;
     uint16_t flags;
+    uint16_t tx;
     uint16_t delack_ms;
     uint16_t search_low;
     uint16_t search_high;
@@ -828,6 +885,7 @@ typedef struct
     uint8_t ack_segs;
     uint8_t sacked_count;
     uint8_t persist_kind;
+    uint8_t refuse;
 #if IDEMIP_ENABLE_TCP_HYSTART
     uint8_t hystart_phase;
     uint8_t hystart_samples;
@@ -883,6 +941,9 @@ typedef struct
  *                                   member is off, since sec 6.1.1.1 names middleboxes that drop an
  *                                   ECN-setup SYN. With IDEMIP_ENABLE_TCP_ACCECN the SYN asks for the
  *                                   feedback of RFC 9768, and a peer without it gives that of RFC 3168.
+ * @var TcpPcbOptArgs::nodelay       turn the Nagle algorithm off (RFC 9293 sec 3.7.4 MUST-17). A zeroed member has it
+ * on (SHLD-7)
+ * @var TcpPcbOptArgs::refuse        @ref TcpPcbCtl::refuse. The SYN exchange reads it
  */
 typedef struct
 {
@@ -895,8 +956,10 @@ typedef struct
     uint8_t r2_syn;
     uint8_t keep_cnt;
     embed_bool keepalive;
+    uint8_t refuse;
     embed_bool ack_now;
     embed_bool ecn;
+    embed_bool nodelay;
 } TcpPcbOptArgs;
 
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
@@ -998,10 +1061,7 @@ typedef struct
  *                                   then it MAY send an ECN-setup SYN-ACK packet." A zeroed member is
  *                                   off. With IDEMIP_ENABLE_TCP_ACCECN a SYN for AccECN gets AccECN
  *                                   (RFC 9768 sec 3.1.1).
- * @var TcpPcbListenArgs::timestamps each connection that the listener accepts uses the RFC 7323 Timestamps
- *                                   option where its SYN has one. Dispatch then sets
- *                                   @ref IDEMIP_TCP_CTL_TS_OK and TS.Recent at the SYN, and the
- *                                   application puts the option in the SYN,ACK. A zeroed member is off.
+ * @var TcpPcbListenArgs::refuse     @ref TcpPcbCtl::refuse of each connection that the listener accepts
  * @var TcpPcbListenArgs::fastopen   RFC 7413 sec 4.2 FastOpenEnabled, with IDEMIP_ENABLE_TCP_FASTOPEN:
  *                                   "default is off. It MUST be turned on explicitly by the
  *                                   application." A zeroed member is off.
@@ -1015,8 +1075,8 @@ typedef struct
     uint8_t backlog;
     uint8_t ip_version;
     uint32_t rcv_wnd;
+    uint8_t refuse;
     embed_bool ecn;
-    embed_bool timestamps;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     embed_bool fastopen;
 #endif
@@ -1272,7 +1332,7 @@ typedef struct
  *                              that was IDEMIP_TCP_PCB_PORT_ANY
  * @var TcpPcbIo::listen_wnd    the receive window of the listener that a find_listener matched
  * @var TcpPcbIo::listen_ecn    that listener's @ref TcpPcbListenArgs::ecn
- * @var TcpPcbIo::listen_ts     that listener's @ref TcpPcbListenArgs::timestamps
+ * @var TcpPcbIo::listen_refuse that listener's @ref TcpPcbListenArgs::refuse
  * @var TcpPcbIo::listen_fastopen that listener takes an RFC 7413 Fast Open request now: its
  *                              @ref TcpPcbListenArgs::fastopen is on, and it holds fewer than
  *                              IDEMIP_TCP_FASTOPEN_PENDING_MAX Fast Open connections in SYN-RECEIVED
@@ -1309,7 +1369,7 @@ typedef struct
     uint16_t port;
     uint32_t listen_wnd;
     embed_bool listen_ecn;
-    embed_bool listen_ts;
+    uint8_t listen_refuse;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     embed_bool listen_fastopen;
 #endif
@@ -1394,9 +1454,8 @@ typedef struct
  *                              6335 sec 6's Dynamic Ports. sec 3.9.1.1 (MUST-45) fixes the local
  *                              socket once a segment has passed, so a TCB past CLOSED is ERR. The
  *                              address can come from the application (sec 3.9.1.1 MUST-43). Without
- *                              one, an active OPEN asks the IP layer for it before the SYN (MUST-44):
- *                              Ip6Select.source_select for IPv6, and for IPv4 the address of the
- *                              interface that Ip4Route.lookup reports.
+ *                              one, TcpOut.connect takes the source address of the path before the
+ *                              SYN (MUST-44), and an unspecified address here keeps the port alone.
  * @var TcpPcbNs::connect       set that TCB's remote address and port, completing the four-tuple.
  *                              A remote port of IDEMIP_TCP_PCB_PORT_ANY is sec 3.10.1's "error:
  *                              remote socket unspecified" and is ERR; a pair another open TCB

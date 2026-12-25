@@ -69,7 +69,7 @@ static const CmacVector g_rfc4493[4] = {
     "30c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710"
 
 // RFC 4493 sec 4: no octet, one full block, a short last block, and four full blocks. The parts that a message comes in
-// do not change its MAC.
+// do not change its MAC. The key is the one that FIPS 197 sec A.1 expands.
 void test_rfc4493_sec4_the_four_examples(void)
 {
     uint8_t key[16];
@@ -119,6 +119,9 @@ void test_other_keys_and_lengths_match_openssl(void)
     }
 }
 
+// SP 800-38B sec 5.3: "Any intermediate value in the computation of the subkey, in particular, CIPHK(0b), shall also be
+// secret." Sec 6.1 has it as "any intermediate value in the computation of the subkey, in particular, CIPHK(0b), shall
+// be secret".
 void test_a_wipe_leaves_nothing_of_the_key(void)
 {
     uint8_t key[16];

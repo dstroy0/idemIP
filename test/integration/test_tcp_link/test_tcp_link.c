@@ -1,0 +1,796 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Douglas Quigg (dstroy0) */
+
+/**
+ * @file test_tcp_link.c
+ * @brief Two hosts and one TCP connection over a link that loses, repeats, delays and marks frames.
+ *
+ * Each host is a whole receive path, send path, TCP and tick. The suite moves frames, reads the clock and has the two
+ * applications. It takes no decision of TCP. Each run has a seed, so a run that fails is one that comes again.
+ */
+
+#include "src/idemip_config.h"
+
+#include "src/arp/arp.h"
+#include "src/arp/arp_defines.h"
+#include "src/arp/arp_table.h"
+#include "src/checksum.h"
+#include "src/common.h"
+#include "src/core/dispatch.h"
+#include "src/core/output.h"
+#include "src/core/stats.h"
+#include "src/core/tick.h"
+#include "src/ethernet/ethernet.h"
+#include "src/ethernet/ethernet_defines.h"
+#include "src/ethernet/vlan.h"
+#include "src/idemip_owners.h"
+#include "src/ip/flow6.h"
+#include "src/ip/ip4_addr.h"
+#include "src/ip/ip4_ident.h"
+#include "src/ip/ip6_addr.h"
+#include "src/ip/ip6_ident.h"
+#include "src/ip/ip6_select.h"
+#include "src/ip/ipv4.h"
+#include "src/ip/ipv4_defines.h"
+#include "src/nd/nd6.h"
+#include "src/netif/dma.h"
+#include "src/netif/netif.h"
+#include "src/raw/raw_pcb.h"
+#include "src/tcp/tcp.h"
+#include "src/tcp/tcp_in.h"
+#include "src/tcp/tcp_isn.h"
+#include "src/tcp/tcp_out.h"
+#include "src/tcp/tcp_pcb.h"
+#include "test/support/borrows.h"
+
+#include "unity.h"
+
+#include <stdio.h>
+
+#define FRAME 704u
+#define SLOTS 48u // the receive buffers of a host
+#define WIRE 192u // the frames that the link holds
+#define TOTAL 40000u
+#define CLIENT 0u
+#define SERVER 1u
+#define CLIENT_PORT 40000u
+#define SERVER_PORT 80u
+#define START 5000u
+#define LIMIT 900000u // the milliseconds that a run can take
+
+typedef struct
+{
+    uint8_t *stats;
+    uint8_t *netif;
+    uint8_t *arp;
+    uint8_t *ip4_addr;
+    uint8_t *ip6_addr;
+    uint8_t *select6;
+    uint8_t *flow;
+    uint8_t *nd;
+    uint8_t *dma;
+    uint8_t *phy;
+    uint8_t *output;
+    uint8_t *raw;
+    uint8_t *vlan;
+    uint8_t *pcb;
+    uint8_t *in;
+    uint8_t *isn;
+    uint8_t *dispatch;
+    uint8_t *tick;
+    uint8_t *tcp;
+#if IDEMIP_ENABLE_IP4_IDENT
+    uint8_t *ident4;
+#endif
+#if IDEMIP_ENABLE_IP6_IDENT
+    uint8_t *ident6;
+#endif
+} Units;
+
+typedef struct
+{
+    Units u;
+    uint8_t slot[SLOTS][FRAME]; // two octets, then the frame
+    embed_bool held[SLOTS];
+    uint32_t written; // octets that the application wrote
+    uint32_t got;     // octets that it received
+    uint32_t owed;    // octets that it did not take yet
+    uint32_t base;    // the sequence number of the first octet that comes
+    uint16_t conn;
+    uint8_t events;
+    embed_bool based; // base has its value
+    embed_bool closed;
+    embed_bool reset;
+} Host;
+
+typedef struct
+{
+    uint8_t bytes[FRAME];
+    size_t len;
+    uint32_t due;
+    uint8_t to;
+    embed_bool used;
+} Packet;
+
+typedef struct
+{
+    uint32_t seed;
+    uint8_t loss;    // of 100 frames
+    uint8_t repeats; // of 100 frames
+    uint8_t marks;   // of 100 frames with ECT, the ones that get CE
+    uint8_t delay;   // milliseconds
+    uint8_t jitter;  // milliseconds more at most
+    uint8_t refuse;  // the options that the client refuses
+    uint16_t hole;   // the link drops each longer IP packet and tells nobody, 0 for none
+    uint16_t window; // the receive window of each host
+    embed_bool ecn;
+    embed_bool nodelay;
+    embed_bool slow; // the applications take their data late
+    embed_bool both; // the server sends too
+} Run;
+
+static Host g_host[2];
+static Packet g_wire[WIRE];
+static uint8_t g_text[TOTAL];
+static uint32_t g_claims[2]; // the transmit buffers that each host took
+static uint8_t g_scratch[IDEMIP_ETH_FRAME_MAX];
+static uint8_t g_at; // the host whose code runs now
+static uint32_t g_now;
+static uint32_t g_random;
+static const Run *g_run;
+
+ParsMemoriaeInternae(rx_bufs, IDEMIP_RX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
+ParsMemoriaeInternae(client_tx, IDEMIP_TX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
+ParsMemoriaeInternae(server_tx, IDEMIP_TX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
+
+static const uint8_t g_mac[2][IDEMIP_MAC_LEN] = {{0x02, 0, 0, 0, 0, 0x0A}, {0x02, 0, 0, 0, 0, 0x0B}};
+// RFC 5737 has this network for documentation.
+static const uint8_t g_ip[2][IDEMIP_TCP_PCB_ADDR_BYTES] = {{192u, 0u, 2u, 1u}, {192u, 0u, 2u, 2u}};
+
+// xorshift, with the seed of the run
+static uint32_t draw(uint32_t below)
+{
+    g_random ^= g_random << 13;
+    g_random ^= g_random >> 17;
+    g_random ^= g_random << 5;
+    return g_random % below;
+}
+
+// --- the link ----------------------------------------------------------------------
+
+static void mark_ce(uint8_t *frame)
+{
+    uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    const uint8_t codepoint = (uint8_t)(ip[1] & IDEMIP_ECN_MASK);
+    if (codepoint != IDEMIP_ECN_ECT0 && codepoint != IDEMIP_ECN_ECT1)
+    {
+        return;
+    }
+    ip[1] |= (uint8_t)IDEMIP_ECN_CE;
+    idemip_wr16(ip + IDEMIP_IP4_OFF_CKSUM, 0u);
+    idemip_wr16(ip + IDEMIP_IP4_OFF_CKSUM, idemip_cksum_final(idemip_cksum_accum(0u, ip, idemip_ip4_hdr_len(ip))));
+}
+
+static void put_on_wire(const uint8_t *frame, size_t len)
+{
+    TEST_ASSERT_LESS_OR_EQUAL_size_t(FRAME - 2u, len);
+    if (g_run->hole != 0u && len > (size_t)IDEMIP_ETH_HDR_LEN + g_run->hole)
+    {
+        return;
+    }
+    for (unsigned i = 0u; i < WIRE; i++)
+    {
+        Packet *const p = &g_wire[i];
+        if (p->used)
+        {
+            continue;
+        }
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = p->bytes, .src = frame, .bytes = len);
+        p->len = len;
+        p->due = g_now + g_run->delay + ((g_run->jitter != 0u) ? draw(g_run->jitter + 1u) : 0u);
+        p->to = (uint8_t)(1u - g_at);
+        p->used = EMBED_TRUE;
+        if (draw(100u) < g_run->marks)
+        {
+            mark_ce(p->bytes);
+        }
+        return;
+    }
+    // The link is full, and it drops the frame.
+}
+
+static embed_bool wire_is_empty(void)
+{
+    for (unsigned i = 0u; i < WIRE; i++)
+    {
+        if (g_wire[i].used)
+        {
+            return EMBED_FALSE;
+        }
+    }
+    return EMBED_TRUE;
+}
+
+static uint8_t *tx_region(void)
+{
+    return (g_at == CLIENT) ? mmgr_pars_storage_client_tx : mmgr_pars_storage_server_tx;
+}
+// The buffer of the ring at @p claim.
+static uint8_t *tx_buffer(uint32_t claim)
+{
+    return tx_region() + ((size_t)(claim & (IDEMIP_TX_DESCRIPTORS - 1u)) * IDEMIP_DMA_BUF_STRIDE);
+}
+static uint8_t *tx_claim(size_t len)
+{
+    TEST_ASSERT_LESS_OR_EQUAL_size_t(IDEMIP_DMA_BUF_STRIDE, len);
+    uint8_t *const buffer = tx_buffer(g_claims[g_at]);
+    g_claims[g_at]++;
+    return buffer;
+}
+static embed_bool tx_commit(size_t len)
+{
+    const uint8_t *const frame = tx_buffer(g_claims[g_at] - 1u);
+    if (draw(100u) >= g_run->loss)
+    {
+        put_on_wire(frame, len);
+    }
+    if (draw(100u) < g_run->repeats)
+    {
+        put_on_wire(frame, len);
+    }
+    return EMBED_TRUE;
+}
+static IdemIpPhyLink fake_link(void)
+{
+    const IdemIpPhyLink link = {IDEMIP_PHY_SPEED_100, 1u, 1u};
+    return link;
+}
+static const uint8_t *fake_mac(void)
+{
+    return g_mac[g_at];
+}
+static size_t no_rx_claim(const uint8_t **frame)
+{
+    (void)frame;
+    return 0u;
+}
+static void fake_rx_open(void)
+{
+    // The suite gives each frame to dispatch itself.
+}
+static void fake_rx_release(const uint8_t *frame)
+{
+    (void)frame;
+}
+static void fake_cache(const void *at, size_t len)
+{
+    (void)at;
+    (void)len;
+}
+static embed_bool fake_mdio_read(uint8_t addr, uint8_t reg, uint16_t *out)
+{
+    (void)addr;
+    (void)reg;
+    *out = 0u;
+    return EMBED_TRUE;
+}
+static embed_bool fake_mdio_write(uint8_t addr, uint8_t reg, uint16_t val)
+{
+    (void)addr;
+    (void)reg;
+    (void)val;
+    return EMBED_TRUE;
+}
+static const IdemIpPhyDriver g_drv = {.link = fake_link,
+                                      .mac = fake_mac,
+                                      .rx_claim = no_rx_claim,
+                                      .rx_open = fake_rx_open,
+                                      .rx_release = fake_rx_release,
+                                      .tx_claim = tx_claim,
+                                      .tx_commit = tx_commit,
+                                      .cache_invalidate = fake_cache,
+                                      .cache_clean = fake_cache,
+                                      .mdio_read = fake_mdio_read,
+                                      .mdio_write = fake_mdio_write};
+
+// --- a host --------------------------------------------------------------------------
+
+static void borrow_all(Units *u)
+{
+    idemip_test_borrow(&u->stats, IDEMIP_STATS_BORROW, idemip_owner_stats);
+    idemip_test_borrow(&u->netif, IDEMIP_NETIF_BORROW, idemip_owner_netif);
+    idemip_test_borrow(&u->arp, IDEMIP_ARP_BORROW, idemip_owner_arp);
+    idemip_test_borrow(&u->ip4_addr, IDEMIP_IP4_ADDR_BORROW, idemip_owner_ip4_addr);
+    idemip_test_borrow(&u->ip6_addr, IDEMIP_IP6_ADDR_BORROW, idemip_owner_ip6_addr);
+    idemip_test_borrow(&u->select6, IDEMIP_IP6_SELECT_BORROW, idemip_owner_ip6_select);
+    idemip_test_borrow(&u->flow, IDEMIP_FLOW6_BORROW, idemip_owner_flow6);
+    idemip_test_borrow(&u->nd, IDEMIP_ND6_BORROW, idemip_owner_nd6);
+    idemip_test_borrow(&u->dma, IDEMIP_DMA_BORROW, idemip_owner_dma);
+    idemip_test_borrow(&u->phy, IDEMIP_PHY_BORROW, idemip_owner_phy);
+    idemip_test_borrow(&u->output, IDEMIP_OUTPUT_BORROW, idemip_owner_output);
+    idemip_test_borrow(&u->raw, IDEMIP_RAW_PCB_BORROW, idemip_owner_raw_pcb);
+    idemip_test_borrow(&u->vlan, IDEMIP_VLAN_BORROW, idemip_owner_vlan);
+    idemip_test_borrow(&u->pcb, IDEMIP_TCP_PCB_BORROW, idemip_owner_tcp_pcb);
+    idemip_test_borrow(&u->in, IDEMIP_TCP_IN_BORROW, idemip_owner_tcp_in);
+    idemip_test_borrow(&u->isn, IDEMIP_TCP_ISN_BORROW, idemip_owner_tcp_isn);
+    idemip_test_borrow(&u->dispatch, IDEMIP_DISPATCH_BORROW, idemip_owner_dispatch);
+    idemip_test_borrow(&u->tick, IDEMIP_TICK_BORROW, idemip_owner_tick);
+    idemip_test_borrow(&u->tcp, IDEMIP_TCP_OUT_BORROW, idemip_owner_tcp_out);
+#if IDEMIP_ENABLE_IP4_IDENT
+    idemip_test_borrow(&u->ident4, IDEMIP_IP4_IDENT_BORROW, idemip_owner_ip4_ident);
+#endif
+#if IDEMIP_ENABLE_IP6_IDENT
+    idemip_test_borrow(&u->ident6, IDEMIP_IP6_IDENT_BORROW, idemip_owner_ip6_ident);
+#endif
+}
+
+static void ip_up(const Units *u)
+{
+    static const uint8_t key[64] = {4u, 5u, 6u};
+    Stats.clear(u->stats);
+    Netif.clear(u->netif);
+    ArpTable.clear(u->arp);
+    Ip4Addr.clear(u->ip4_addr);
+    Ip6Addr.clear(u->ip6_addr);
+    Ip6Select.clear(u->select6);
+    Flow6.clear(u->flow);
+    IDEMIP_FLOW6_IO(u->flow)->seed_args.key = key;
+    Flow6.seed(u->flow);
+    Nd6.clear(u->nd);
+    Output.clear(u->output);
+    OutputIo *const out = IDEMIP_OUTPUT_IO(u->output);
+    out->bind_args = (OutputBindArgs){.stats = u->stats,
+                                      .netif = u->netif,
+                                      .arp = u->arp,
+                                      .ip4_addr = u->ip4_addr,
+                                      .ip6_select = u->select6,
+                                      .flow6 = u->flow};
+#if IDEMIP_ENABLE_IP4_IDENT
+    IDEMIP_IP4_IDENT_IO(u->ident4)->key = key;
+    Ip4Ident.clear(u->ident4);
+    out->bind_args.ip4_ident = u->ident4;
+#endif
+#if IDEMIP_ENABLE_IP6_IDENT
+    Ip6Ident.clear(u->ident6);
+    IDEMIP_IP6_IDENT_IO(u->ident6)->key = key;
+    Ip6Ident.seed(u->ident6);
+    out->bind_args.ip6_ident = u->ident6;
+#endif
+    Output.bind(u->output);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+    Dma.clear(u->dma);
+    IDEMIP_DMA_IO(u->dma)->bind_args =
+        (DmaBindArgs){.drv = &g_drv, .rx_base = mmgr_pars_storage_rx_bufs, .tx_base = tx_region()};
+    Dma.bind(u->dma);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DMA_IO(u->dma)->status);
+    NetifIo *const nf = IDEMIP_NETIF_IO(u->netif);
+    nf->bind_args = (NetifBindArgs){.phy = u->phy, .hwaddr = g_mac[g_at], .mtu = 1500u, .index = 0u};
+    Netif.bind(u->netif);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
+    nf->if_args.index = 0u;
+    nf->if_args.set = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
+    nf->if_args.clear = 0u;
+    Netif.set_flags(u->netif);
+    nf->addr4_args = (NetifAddr4Args){.addr = idemip_rd32(g_ip[g_at]), .mask = 0xFFFFFF00u, .index = 0u};
+    Netif.set_addr4(u->netif);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
+    out->if_args = (OutputIfArgs){.dma = u->dma, .nd6 = u->nd, .index = 0u};
+    Output.if_bind(u->output);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+    IDEMIP_ARP_IO(u->arp)->now_ms = g_now;
+    IDEMIP_ARP_IO(u->arp)->add_args = (ArpAddArgs){
+        .spa = idemip_rd32(g_ip[1u - g_at]), .sha = g_mac[1u - g_at], .pro = (uint16_t)IDEMIP_ARP_PRO_IPV4};
+    ArpTable.add(u->arp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ARP_IO(u->arp)->status);
+}
+
+static void tcp_up(const Units *u)
+{
+    static const uint8_t secret[2][IDEMIP_TCP_ISN_SECRET_BYTES] = {{1u, 2u}, {3u, 4u}};
+    TcpPcb.clear(u->pcb);
+    TcpIn.clear(u->in);
+    TcpIsn.reset(u->isn);
+    IDEMIP_TCP_ISN_IO(u->isn)->seed_args = (TcpIsnSeedArgs){
+        .key = secret[g_at], .key_len = sizeof secret[0], .base = g_random}; // the ISS can be near a wrap
+    TcpIsn.seed(u->isn);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TCP_ISN_IO(u->isn)->status);
+    TcpOut.clear(u->tcp);
+    TcpOutIo *const out = IDEMIP_TCP_OUT_IO(u->tcp);
+    out->bind_args = (TcpOutBindArgs){
+        .stats = u->stats, .netif = u->netif, .output = u->output, .tcp_pcb = u->pcb, .tcp_isn = u->isn};
+    TcpOut.bind(u->tcp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+    RawPcb.clear(u->raw);
+    Vlan.clear(u->vlan);
+    Dispatch.clear(u->dispatch);
+    DispatchIo *const io = IDEMIP_DISPATCH_IO(u->dispatch);
+    io->bind_args = (DispatchBindArgs){.stats = u->stats,
+                                       .netif = u->netif,
+                                       .arp = u->arp,
+                                       .ip4_addr = u->ip4_addr,
+                                       .ip6_addr = u->ip6_addr,
+                                       .raw_pcb = u->raw,
+                                       .vlan = u->vlan,
+                                       .output = u->output,
+                                       .tcp_pcb = u->pcb,
+                                       .tcp_in = u->in,
+                                       .tcp_isn = u->isn,
+                                       .tcp_out = u->tcp};
+    Dispatch.bind(u->dispatch);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    io->if_args = (DispatchIfArgs){.index = 0u}; // the queue holds a frame of no ring
+    Dispatch.if_bind(u->dispatch);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    Tick.clear(u->tick);
+    TickIo *const ti = IDEMIP_TICK_IO(u->tick);
+    ti->bind_args = (TickBindArgs){
+        .dispatch = u->dispatch, .stats = u->stats, .output = u->output, .tcp_out = u->tcp, .netif = u->netif};
+    Tick.bind(u->tick);
+    ti->if_args = (TickIfArgs){.dma = u->dma, .nd6 = u->nd, .out = g_scratch, .out_cap = sizeof g_scratch, .index = 0u};
+    Tick.if_bind(u->tick);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
+}
+
+static TcpPcbIo *load(const Host *h)
+{
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(h->u.pcb);
+    tp->pcb_args.index = h->conn;
+    TcpPcb.load(h->u.pcb);
+    return tp;
+}
+
+// --- the applications ------------------------------------------------------------------
+
+// The octets of the stream at @p seq are the ones that the peer wrote there, each one time.
+static void application_reads(Host *h, const uint8_t *text, uint32_t seq, uint16_t len)
+{
+    const uint32_t offset = seq - h->base;
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(h->got, offset, "an octet came twice, or one is missing");
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(TOTAL, offset + len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_text + offset, text, len, "the data changed on the way");
+    h->got += len;
+    h->owed += len;
+}
+
+static void application_runs(Host *h)
+{
+    if (h->conn == IDEMIP_TCP_PCB_NONE)
+    {
+        return;
+    }
+    TcpOutIo *const out = IDEMIP_TCP_OUT_IO(h->u.tcp);
+    // RFC 9293 sec 3.10.3 has an error for a RECEIVE in CLOSED. The octets are with the application already.
+    if (h->owed != 0u && load(h)->state != IDEMIP_TCP_STATE_CLOSED && (!g_run->slow || draw(40u) == 0u))
+    {
+        const uint32_t most = (h->owed < 0xFFFFu) ? h->owed : 0xFFFFu;
+        out->run_args = (TcpOutRunArgs){.pcb = h->conn, .len = (uint16_t)most, .now_ms = g_now};
+        TcpOut.taken(h->u.tcp);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+        h->owed -= most;
+    }
+    const uint32_t total = (g_at == CLIENT || g_run->both) ? TOTAL : 0u;
+    while (h->written < total)
+    {
+        const uint32_t left = total - h->written;
+        const uint32_t size = 1u + draw(2000u);
+        out->run_args = (TcpOutRunArgs){.data = g_text + h->written,
+                                        .len = (uint16_t)((size < left) ? size : left),
+                                        .pcb = h->conn,
+                                        .now_ms = g_now};
+        TcpOut.write(h->u.tcp);
+        if (out->status == IDEMIP_BUSY)
+        {
+            break;
+        }
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, out->status, "a write is refused");
+        h->written += (size < left) ? size : left;
+    }
+    // The client closes after its last write. The server closes when the client has.
+    const IdemIpTcpState state = load(h)->state;
+    const embed_bool ready =
+        (embed_bool)(h->written == total && !h->closed && (g_at == CLIENT || state == IDEMIP_TCP_STATE_CLOSE_WAIT));
+    if (ready)
+    {
+        out->run_args = (TcpOutRunArgs){.pcb = h->conn, .now_ms = g_now};
+        TcpOut.close(h->u.tcp);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+        h->closed = EMBED_TRUE;
+    }
+}
+
+// --- the steps of a host -----------------------------------------------------------------
+
+static void take_frame(Host *h, const Packet *p)
+{
+    unsigned slot = 0u;
+    while (slot < SLOTS && h->held[slot])
+    {
+        slot++;
+    }
+    TEST_ASSERT_LESS_THAN_UINT_MESSAGE(SLOTS, slot, "a receive buffer did not come back");
+    uint8_t *const frame = h->slot[slot] + 2;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = frame, .src = p->bytes, .bytes = p->len);
+    DispatchIo *const io = IDEMIP_DISPATCH_IO(h->u.dispatch);
+    io->input_args = (DispatchInputArgs){.frame = frame,
+                                         .len = p->len,
+                                         .out = g_scratch,
+                                         .out_cap = sizeof g_scratch,
+                                         .now_ms = g_now,
+                                         .desc = (uint16_t)slot,
+                                         .netif = 0u};
+    Dispatch.input(h->u.dispatch);
+    h->held[slot] = (embed_bool)((io->act & IDEMIP_DISPATCH_ACT_PINNED) != 0u);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(0u, io->tcp_act & (IDEMIP_TCP_IN_ACT_ACK | IDEMIP_TCP_IN_ACT_RST),
+                                    "a segment stayed with the caller");
+    if (io->pcb_kind != IDEMIP_DISPATCH_PCB_TCP)
+    {
+        return;
+    }
+    if (h->conn == IDEMIP_TCP_PCB_NONE)
+    {
+        h->conn = io->pcb;
+    }
+    h->reset = (embed_bool)(h->reset || (io->tcp_act & (IDEMIP_TCP_IN_ACT_RESET | IDEMIP_TCP_IN_ACT_REFUSED)) != 0u);
+    if (!h->based && load(h)->state >= IDEMIP_TCP_STATE_SYN_RECEIVED)
+    {
+        h->base = load(h)->vars.irs + 1u; // an ACK can come before the SYN of the peer, and it has no IRS
+        h->based = EMBED_TRUE;
+    }
+    if ((io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u)
+    {
+        application_reads(h, frame + io->text_off, io->text_seq, io->text_len);
+    }
+    io->tcp_args.pcb = h->conn;
+    for (Dispatch.tcp_deliver(h->u.dispatch); io->status == IDEMIP_OK; Dispatch.tcp_deliver(h->u.dispatch))
+    {
+        if ((io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u)
+        {
+            application_reads(h, h->slot[io->desc] + 2 + io->text_off, io->text_seq, io->text_len);
+        }
+        h->held[io->desc] = EMBED_FALSE;
+    }
+}
+
+static void run_tick(Host *h)
+{
+    TickIo *const ti = IDEMIP_TICK_IO(h->u.tick);
+    ti->open_args = (TickOpenArgs){.now_ms = g_now};
+    Tick.open(h->u.tick);
+    for (Tick.drain(h->u.tick); ti->status == IDEMIP_OK; Tick.drain(h->u.tick))
+    {
+    }
+    unsigned steps = 0u;
+    for (Tick.service(h->u.tick); ti->status == IDEMIP_OK; Tick.service(h->u.tick))
+    {
+        h->events |= ti->tcp_events;
+        steps++;
+        TEST_ASSERT_LESS_THAN_UINT_MESSAGE(1000u, steps, "a timer runs without an end");
+    }
+    for (Tick.flush(h->u.tick); ti->status == IDEMIP_OK; Tick.flush(h->u.tick))
+    {
+    }
+}
+
+static void step(uint8_t at)
+{
+    Host *const h = &g_host[at];
+    g_at = at;
+    for (unsigned i = 0u; i < WIRE; i++)
+    {
+        // Explicit cast reads a distance on the clock as signed.
+        if (g_wire[i].used && g_wire[i].to == at && (int32_t)(g_now - g_wire[i].due) >= 0)
+        {
+            g_wire[i].used = EMBED_FALSE;
+            take_frame(h, &g_wire[i]);
+        }
+    }
+    application_runs(h);
+    run_tick(h);
+}
+
+static embed_bool is_over(Host *h)
+{
+    return (embed_bool)(h->conn != IDEMIP_TCP_PCB_NONE && load(h)->state == IDEMIP_TCP_STATE_CLOSED);
+}
+
+static void open_both(void)
+{
+    Host *const server = &g_host[SERVER];
+    Host *const client = &g_host[CLIENT];
+    TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(server->u.pcb);
+    tp->listen_args = (TcpPcbListenArgs){.ip = g_ip[SERVER],
+                                         .port = SERVER_PORT,
+                                         .backlog = 1u,
+                                         .ip_version = 4u,
+                                         .rcv_wnd = g_run->window,
+                                         .ecn = g_run->ecn};
+    TcpPcb.listen(server->u.pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    g_at = CLIENT;
+    tp = IDEMIP_TCP_PCB_IO(client->u.pcb);
+    tp->open_args.ip_version = 4u;
+    TcpPcb.open(client->u.pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    client->conn = tp->index;
+    tp->bind_args = (TcpPcbAddrArgs){.ip = g_ip[CLIENT], .port = CLIENT_PORT, .index = client->conn};
+    TcpPcb.bind(client->u.pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    tp->connect_args = (TcpPcbAddrArgs){.ip = g_ip[SERVER], .port = SERVER_PORT, .index = client->conn};
+    TcpPcb.connect(client->u.pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    tp->opt_args = (TcpPcbOptArgs){
+        .index = client->conn, .ttl = 64u, .refuse = g_run->refuse, .ecn = g_run->ecn, .nodelay = g_run->nodelay};
+    TcpPcb.opt(client->u.pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    TcpOutIo *const out = IDEMIP_TCP_OUT_IO(client->u.tcp);
+    out->run_args = (TcpOutRunArgs){.pcb = client->conn, .rcv_wnd = g_run->window, .now_ms = g_now};
+    TcpOut.connect(client->u.tcp);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OUTPUT_ERR_NONE, IDEMIP_OUTPUT_IO(client->u.output)->error, "no path");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+}
+
+// The timer of RFC 8985, which a build with no RACK does not have.
+static uint32_t rack_timer(const TcpPcbCtl *ctl)
+{
+#if IDEMIP_ENABLE_TCP_RACK
+    return ctl->rack_deadline;
+#else
+    (void)ctl;
+    return IDEMIP_TCP_TIMER_OFF;
+#endif
+}
+
+// Where each host is, for a run that does not end.
+static void report(const Run *r)
+{
+    char line[320];
+    for (uint8_t at = 0u; at < 2u; at++)
+    {
+        const Host *const h = &g_host[at];
+        const TcpPcbIo *const tp = load(h);
+        const IdemIpTcpVars *const v = &tp->vars;
+        (void)snprintf(line, sizeof line,
+                       "seed %u host %u state %u wrote %u got %u owed %u una %u nxt %u wnd %u rcv %u cwnd %u tx %x "
+                       "flags %x rtx %u rack %u persist %u ack %u now %u",
+                       (unsigned)r->seed, (unsigned)at, (unsigned)tp->state, (unsigned)h->written, (unsigned)h->got,
+                       (unsigned)h->owed, (unsigned)(v->snd_una - v->iss), (unsigned)(v->snd_nxt - v->iss),
+                       (unsigned)v->snd_wnd, (unsigned)v->rcv_wnd, (unsigned)tp->ctl.cwnd, (unsigned)tp->ctl.tx,
+                       (unsigned)tp->ctl.flags, (unsigned)tp->ctl.rtx_deadline, (unsigned)rack_timer(&tp->ctl),
+                       (unsigned)tp->ctl.persist_deadline, (unsigned)tp->ctl.ack_deadline, (unsigned)g_now);
+        TEST_MESSAGE(line);
+    }
+}
+
+// One connection from its SYN to its two ends.
+static void run(const Run *r)
+{
+    g_run = r;
+    g_random = r->seed;
+    g_now = START;
+    for (unsigned i = 0u; i < WIRE; i++)
+    {
+        g_wire[i].used = EMBED_FALSE;
+    }
+    for (uint8_t at = 0u; at < 2u; at++)
+    {
+        Host *const h = &g_host[at];
+        g_at = at;
+        g_claims[at] = 0u;
+        const Units units = h->u;
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = h, .val = 0, .bytes = sizeof *h);
+        h->u = units;
+        h->conn = IDEMIP_TCP_PCB_NONE;
+        borrow_all(&h->u);
+        ip_up(&h->u);
+        tcp_up(&h->u);
+    }
+    open_both();
+    while (!(is_over(&g_host[CLIENT]) && is_over(&g_host[SERVER])))
+    {
+        if (g_now >= START + LIMIT)
+        {
+            report(r);
+            TEST_FAIL_MESSAGE("the connection does not end");
+        }
+        step(CLIENT);
+        step(SERVER);
+        g_now += wire_is_empty() ? 10u : 1u; // timers alone move a quiet link
+    }
+    for (uint8_t at = 0u; at < 2u; at++)
+    {
+        Host *const h = &g_host[at];
+        const uint32_t other = (at == SERVER || r->both) ? TOTAL : 0u;
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(other, h->got, "the stream is not whole");
+        TEST_ASSERT_FALSE_MESSAGE(h->reset, "a reset came");
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, h->events & IDEMIP_TCP_OUT_EV_TIMEOUT, "a timer ended the connection");
+        const TcpPcbIo *const tp = load(h);
+        TEST_ASSERT_EQUAL_UINT16_MESSAGE(IDEMIP_TCP_PCB_NONE, tp->info.unsent, "the queue is not empty");
+        TEST_ASSERT_EQUAL_UINT16_MESSAGE(IDEMIP_TCP_PCB_NONE, tp->info.ooseq, "a frame is held yet");
+        TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, tp->ctl.rtx_deadline);
+        TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, rack_timer(&tp->ctl));
+        TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, tp->ctl.persist_deadline);
+    }
+}
+
+void setUp(void)
+{
+    for (size_t i = 0u; i < sizeof g_text; i++)
+    {
+        // Explicit cast narrows a pattern that differs between two octets that are near.
+        g_text[i] = (uint8_t)((i * 31u) ^ (i >> 7));
+    }
+}
+
+void tearDown(void)
+{
+}
+
+// --- the runs ------------------------------------------------------------------------------
+
+#define SEEDS 12u
+
+// The run @p r with each seed.
+static void run_seeds(Run r)
+{
+    for (uint32_t i = 1u; i <= SEEDS; i++)
+    {
+        r.seed = i * 2654435761u;
+        run(&r);
+    }
+}
+
+void test_a_link_with_no_fault(void)
+{
+    run_seeds((Run){.delay = 5u, .window = 0xFFFFu, .both = EMBED_TRUE});
+}
+
+void test_a_link_that_loses(void)
+{
+    run_seeds((Run){.delay = 20u, .loss = 5u, .window = 0xFFFFu, .both = EMBED_TRUE});
+}
+
+void test_a_link_that_reorders_and_repeats(void)
+{
+    run_seeds((Run){.delay = 5u, .jitter = 30u, .repeats = 10u, .window = 0xFFFFu, .both = EMBED_TRUE});
+}
+
+void test_a_bad_link(void)
+{
+    run_seeds((Run){.delay = 10u, .jitter = 40u, .repeats = 10u, .loss = 15u, .window = 0xFFFFu, .both = EMBED_TRUE});
+}
+
+// RFC 5681 and RFC 6582 alone: no SACK, no timestamps, no window scale.
+void test_a_bad_link_with_no_option(void)
+{
+    run_seeds((Run){.delay = 10u,
+                    .jitter = 10u,
+                    .repeats = 5u,
+                    .loss = 10u,
+                    .refuse = IDEMIP_TCP_REFUSE_WS | IDEMIP_TCP_REFUSE_TS | IDEMIP_TCP_REFUSE_SACK,
+                    .window = 0xFFFFu,
+                    .both = EMBED_TRUE});
+}
+
+// The window shuts again and again, and probes and window updates get lost too.
+void test_a_slow_reader(void)
+{
+    run_seeds((Run){.delay = 5u, .loss = 5u, .window = 3000u, .slow = EMBED_TRUE, .both = EMBED_TRUE});
+}
+
+void test_marks_of_congestion(void)
+{
+    run_seeds((Run){.delay = 10u, .marks = 10u, .loss = 2u, .window = 0xFFFFu, .ecn = EMBED_TRUE, .both = EMBED_TRUE});
+}
+
+// RFC 4821 sec 7.7: the path takes 400 octets, and no ICMP message says so. The search finds a size below that.
+void test_a_black_hole(void)
+{
+    run_seeds((Run){.delay = 10u, .hole = 400u, .window = 0xFFFFu});
+    TEST_ASSERT_LESS_OR_EQUAL_UINT16(400u, load(&g_host[CLIENT])->ctl.eff_pmtu);
+    TEST_ASSERT_GREATER_THAN_UINT16(300u, load(&g_host[CLIENT])->ctl.eff_pmtu);
+}
+
+void test_no_nagle_and_one_way(void)
+{
+    run_seeds((Run){.delay = 3u, .loss = 8u, .window = 9000u, .nodelay = EMBED_TRUE});
+}

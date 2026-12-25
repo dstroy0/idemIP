@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 //
 // The keyed permutation. NIST SP 800-38G prints vectors for AES alone, so the values here come from an independent
-// model (Python hashlib) of the rounds that permute.c documents. test_sha256 holds the hash to the FIPS 180-2 vectors.
+// model (Python hashlib) of the rounds that permute.c documents. test_sha256 and test/acvp hold the hash to the vectors
+// of NIST.
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 

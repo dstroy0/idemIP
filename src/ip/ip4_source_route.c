@@ -37,7 +37,8 @@ typedef struct
     uint8_t count;         // how many there are, of the two types together
 } Ip4SourceRouteFound;
 
-// Each option is one step. An option whose length is not possible ends the walk, because the next one cannot be found.
+// Each option is one step, and one that has no meaning here is a step alone, as RFC 9293 MUST-50 has it for TCP. An
+// option whose length is not possible ends the walk, because the next one cannot be found.
 static Ip4SourceRouteFound ip4_source_route_find(const uint8_t *hdr)
 {
     const uint8_t *const options = idemip_ip4_options(hdr);

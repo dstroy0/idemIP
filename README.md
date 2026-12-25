@@ -245,7 +245,8 @@ Path MTU Discovery (RFC 8201), IPv6 over Ethernet (RFC 2464), ICMPv6 (RFC 4443)
 with Extended ICMP to Support Multi-Part Messages (RFC 4884), Neighbor Discovery (RFC 4861) with Default Router Preferences and More-Specific Routes (RFC 4191), the IPv6 Router Advertisement Flags Option (RFC 5175), the Router Advertisements of a router (RFC 4861 sec 6.2) with Support for Adjustable Maximum Router Lifetimes per Link (RFC 8319) and Improving the Reaction of Customer Edge Routers to IPv6 Renumbering Events (RFC 9096), Reducing Energy Consumption of Router Advertisements (RFC 7772 sec 5.1),
 Packet-Loss Resiliency for Router Solicitations (RFC 7559), Neighbor Unreachability Detection Is Too Impatient (RFC 7048), First-Hop Router Selection by Hosts in a Multi-Prefix Network (RFC 8028) and IPv6 Host-to-Router Load Sharing (RFC 4311), Security Implications of Predictable Fragment Identification Values (RFC 7739), Updates to the IPv6 Multicast Addressing Architecture (RFC 7371), Duplicate Address Detection (RFC 4862 sec 5.4) with Gratuitous Neighbor Discovery: Creating Neighbor Cache Entries on First-Hop Routers (RFC 9131), Enhanced Duplicate Address Detection (RFC 7527) and Optimistic Duplicate Address Detection (DAD) for IPv6 (RFC 4429), SLAAC (RFC 4862 sec 5.3) with A Method for Generating Semantically Opaque Interface Identifiers with IPv6 Stateless Address Autoconfiguration (SLAAC) (RFC 7217), Recommendation on Stable IPv6 Interface Identifiers (RFC 8064) and Temporary Address Extensions for Stateless Address Autoconfiguration in IPv6 (RFC 8981), the RDNSS option (RFC 8106), Discovering PREF64 in Router Advertisements (RFC 8781) and Discovery of the IPv6 Prefix Used for IPv6 Address Synthesis (RFC 7050) with IPv6 Addressing of IPv4/IPv6 Translators (RFC 6052), MLDv2 (RFC 9777, with the RFC 5790 lightweight model and the RFC 4604 host rules for source-specific multicast) over MLD (RFC 2710), and DHCPv6 (RFC 9915) with prefix delegation, Using Router Advertisements to Signal the Availability of DHCPv6 Prefix Delegation to Clients (RFC 9762), Prefix Exclude Option for DHCPv6-based Prefix Delegation (RFC 6603) and Issues and Recommendations with Multiple Stateful DHCPv6 Options (RFC 7550).
 
-**Transport.** TCP (RFC 9293) — SEGMENT ARRIVES of sec 3.10.7, the send path with its timers and
+**Transport.** TCP (RFC 9293) — SEGMENT ARRIVES of sec 3.10.7, the calls of the application (sec 3.10.1 to sec 3.10.5)
+with the connection, its data, its timers and its retransmissions run from them to the frames, and
 windows with Proportional Rate Reduction (PRR) (RFC 9937), The RACK-TLP Loss Detection Algorithm for TCP (RFC 8985) with An Extension to the Selective Acknowledgement (SACK) Option for TCP (RFC 2883), CUBIC for Fast and Long-Distance Networks (RFC 9438), HyStart++: Modified Slow Start for TCP (RFC 9406), TCP Fast Open (RFC 7413), and TCP Options and Maximum Segment Size (MSS) (RFC 6691), the transmission control blocks and
 queues, RFC 6528 initial sequence numbers, the timestamp offsets of RFC 7323 sec 5.4, The Addition of Explicit Congestion Notification (ECN) to IP (RFC 3168, with the reassembly rule of its sec 5.3) with More Accurate Explicit Congestion Notification (AccECN) Feedback in TCP (RFC 9768), and The TCP Authentication Option (RFC 5925) with Cryptographic Algorithms for the TCP Authentication Option (TCP-AO) (RFC 5926) and Sequence Number Extension for Windowed Protocols (RFC 9187), and the ICMP errors of RFC 9293 sec 3.9.2.2 with the tests of ICMP Attacks against TCP (RFC 5927), and Reducing the TIME-WAIT State Using TCP Timestamps (RFC 6191). A window at zero gets the probes of RFC 9293 sec 3.8.6.1, and the receive window opens by its sec 3.8.6.2.2. An IPv4 connection takes a source route from its application, or answers along the return route of its peer (sec 3.9.2.1). UDP
 (RFC 768) with IPv6 and UDP Checksums for Tunneled Packets (RFC 6935), Transport Options for UDP (RFC 9868) with the UDP fragments of its sec 11.4, UDP-Lite (RFC 3828), raw bindings on an IP protocol number, and a stub resolver
@@ -257,8 +258,8 @@ the frames in the ring (RFC 1122 sec 3.4 SEND), with the datagram that waits for
 Path MTU Discovery (RFC 1191) and the probes of a gateway (sec 3.3.1.4), the IGMP messages of the group table and the host's own copy
 of a group datagram (RFC 1112 sec 6.2), the same send path for IPv6, with the packet that waits for its neighbor, the
 Destination Unreachable for one that gives no answer (RFC 4861 sec 7.2.2), Path MTU Discovery (RFC 8201), the MLD
-messages of the group table, and the ICMP replies and errors of both versions, the TCP acknowledgments with their SACK
-blocks (RFC 2018 sec 4), the resets and the SYN cookies, the scheduler, the deadline list, and the management counters — Management Information Base for the Internet Protocol (IP) (RFC 4293)
+messages of the group table, and the ICMP replies and errors of both versions, each TCP segment with its SACK
+blocks (RFC 2018 sec 4), the scheduler, the deadline list, and the management counters — Management Information Base for the Internet Protocol (IP) (RFC 4293)
 for IPv4 and IPv6 and The Interfaces Group MIB (RFC 2863) as Ethernet has it (RFC 3635), with their
 counters of 64 bits, the ICMP messages of each type (RFC 4293), and Management Information Base for the Transmission
 Control Protocol (TCP) (RFC 4022) and Management Information Base for the User Datagram Protocol (UDP)
@@ -271,9 +272,9 @@ computed them over `idemip_config.h`. It is run, never remembered. At the defaul
 (`IDEMIP_NETIF_COUNT 2`, `IDEMIP_TCP_PCBS 5`, `IDEMIP_UDP_PCBS 8`, `IDEMIP_IP6_ADDRESSES 4`):
 
 ```
-= IDEMIP_SHARED_BORROW         42620
+= IDEMIP_SHARED_BORROW         42732
 = IDEMIP_PER_NETIF_BORROW       8252  x 2
-  IDEMIP_TOTAL_BORROW          59124
+  IDEMIP_TOTAL_BORROW          59236
 ```
 
 The driver's frame buffers are the driver's and are in no borrow, so that total does not count
@@ -287,7 +288,7 @@ it. These are preprocessor definitions rather than CMake options:
 cmake -S . -B ../build -G Ninja -DCMAKE_C_FLAGS=-DIDEMIP_TCP_PCBS=2
 ```
 
-which takes the total above to 55836. The total has `IDEMIP_OUTPUT_DATAGRAMS` buffers of `IDEMIP_OUTPUT_BYTES`, 2 of
+which takes the total above to 55948. The total has `IDEMIP_OUTPUT_DATAGRAMS` buffers of `IDEMIP_OUTPUT_BYTES`, 2 of
 1500 octets, for the datagrams on their way out, and one buffer of `IDEMIP_REASS_BYTES`, 1500 octets, for
 a datagram that came in fragments. RFC 8200 sec 5 allows no less for IPv6, and RFC 1122 sec 3.3.2 no less
 than 576 for IPv4. Each borrow is a formula over the counts, never a number, and
@@ -313,6 +314,18 @@ python test/unwired.py .                 identifiers a header defines that no li
 
 The last two are audit tools, not pass/fail gates. Both exist because a requirement encoded in a
 header and never wired to a caller is invisible to a green test run.
+
+### Traceability
+
+Each normative clause of the RFCs and of the NIST documents, such as `RFC9293-3.1-MUST-2` or
+`FIPS180-4-6.2.2-STEP-3`, has a link to the code that obeys it, to the test that proves it, to the branch
+coverage of that code, and to a fault that the test finds. The links go back from each test to its clause.
+CI builds this matrix from the comments of the tree and fails when a clause loses a link, when a linked
+function changes and its test does not, and when a linked test no longer finds a fault. The clauses that are
+still open are in a list in the tree, and the crypto runs the validation vectors that NIST publishes.
+
+[docs/traceability.md](docs/traceability.md) has the rules, the commands, the proof of the tools, and what
+the matrix does not prove.
 
 ## Style
 

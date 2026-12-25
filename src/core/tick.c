@@ -38,6 +38,9 @@ typedef struct
 #if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
     uint8_t *output;
 #endif
+#if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_IP_OUTPUT
+    uint8_t *tcp_out;
+#endif
     uint8_t *netif;
     uint8_t *loopif;
     uint32_t now_ms;
@@ -112,6 +115,10 @@ static void t_reset(TickIo *io)
     io->ip = 0u;
     io->out_len = 0u;
     io->reasm_timeout = EMBED_FALSE;
+#if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_IP_OUTPUT
+    io->tcp_pcb = IDEMIP_TCP_PCB_NONE;
+    io->tcp_events = 0u;
+#endif
 }
 
 // The interface a descriptor a shared unit handed back belongs to, read out of the descriptor.
@@ -594,6 +601,29 @@ static embed_bool t_flush_ip6_reass(uint8_t *work)
 
 #if IDEMIP_ENABLE_TCP
 
+#if IDEMIP_ENABLE_IP_OUTPUT
+// One timer of one connection.
+static embed_bool t_service_tcp(uint8_t *work)
+{
+    const TickCtx *const ctx = T_CTX(work);
+    TickIo *const io = T_IO(work);
+    if (ctx->tcp_out == NULL)
+    {
+        return EMBED_FALSE;
+    }
+    TcpOutIo *const unit = IDEMIP_TCP_OUT_IO(ctx->tcp_out);
+    unit->run_args.now_ms = ctx->now_ms;
+    TcpOut.tick(ctx->tcp_out);
+    if (unit->status != IDEMIP_OK)
+    {
+        return EMBED_FALSE;
+    }
+    io->tcp_pcb = unit->pcb;
+    io->tcp_events = unit->events;
+    return EMBED_TRUE;
+}
+#endif
+
 // RFC 9293 sec 3.10.7.4 (MUST-59): the batch is through, so the acknowledgments it aggregated go out
 // now, one per connection.
 static embed_bool t_flush_tcp_ack(uint8_t *work)
@@ -668,6 +698,9 @@ void idemip_tick_bind(uint8_t *work)
 #endif
 #if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
     ctx->output = b->output;
+#endif
+#if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_IP_OUTPUT
+    ctx->tcp_out = b->tcp_out;
 #endif
     t_drop_loop(ctx);
     ctx->netif = b->netif;
@@ -840,6 +873,11 @@ void idemip_tick_service(uint8_t *work)
         case IDEMIP_TICK_UNIT_NETIF:
             ran = t_service_netif(work);
             break;
+#if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_IP_OUTPUT
+        case IDEMIP_TICK_UNIT_TCP:
+            ran = t_service_tcp(work);
+            break;
+#endif
         case IDEMIP_TICK_UNIT_TIMEOUTS:
             ran = t_service_timeouts(work);
             break;

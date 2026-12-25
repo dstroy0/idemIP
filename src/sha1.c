@@ -38,10 +38,10 @@ EMBED_STATIC_ASSERT(
 
 #define SHA1_WORK(w) ((Sha1Work *)(void *)(w))
 
-// Sec 5.3.1, H(0).
+// FIPS 180-4 sec 5.3.1: "For SHA-1, the initial hash value, H(0), shall consist of the following five 32-bit words".
 static const uint32_t sha1_init[SHA1_WORDS] = {0x67452301u, 0xefcdab89u, 0x98badcfeu, 0x10325476u, 0xc3d2e1f0u};
 
-// Sec 4.2.1, the constant of each twenty rounds.
+// FIPS 180-4 sec 4.2.1, the constant of each twenty rounds.
 static const uint32_t sha1_k[4] = {0x5a827999u, 0x6ed9eba1u, 0x8f1bbcdcu, 0xca62c1d6u};
 
 static uint32_t sha1_rotl(uint32_t word, uint32_t shift)
@@ -49,7 +49,7 @@ static uint32_t sha1_rotl(uint32_t word, uint32_t shift)
     return (word << shift) | (word >> (32u - shift));
 }
 
-// The function of the round, Ch, Parity or Maj of sec 4.1.1.
+// The function of the round, Ch, Parity or Maj of FIPS 180-4 sec 4.1.1.
 static uint32_t sha1_mix(uint32_t part, uint32_t word_b, uint32_t word_c, uint32_t word_d)
 {
     switch (part)
@@ -63,8 +63,8 @@ static uint32_t sha1_mix(uint32_t part, uint32_t word_b, uint32_t word_c, uint32
     }
 }
 
-// Word W of the schedule for round @p round, sec 6.1.2 step 1. The window keeps the last sixteen words, and a mask
-// reaches the places of 3, 8, 14 and 16 rounds ago.
+// Word W of the schedule for round @p round, FIPS 180-4 sec 6.1.2 step 1. The window keeps the last sixteen words, and
+// a mask reaches the places of 3, 8, 14 and 16 rounds ago.
 static uint32_t sha1_word(Sha1Work *set, uint32_t round)
 {
     uint32_t *const slot = &set->sched[round & (SHA1_WINDOW - 1u)];
@@ -82,7 +82,7 @@ static uint32_t sha1_word(Sha1Work *set, uint32_t round)
     return *slot;
 }
 
-// The block in progress into the state, sec 6.1.2.
+// The block in progress into the state, FIPS 180-4 sec 6.1.2 steps 2 to 4.
 static void sha1_block(Sha1Work *set)
 {
     uint32_t word_a = set->state[0];
@@ -135,6 +135,8 @@ static void sha1_key_block(Sha1Work *set, uint8_t pad)
     sha1_block(set);
 }
 
+// FIPS 180-4 sec 6.1.1 step 1. Sec 5.3: "Before hash computation begins for each of the secure hash algorithms, the
+// initial hash value, H(0), must be set."
 void idemip_sha1_begin(uint8_t *work)
 {
     Sha1Work *const set = SHA1_WORK(work);
@@ -142,6 +144,8 @@ void idemip_sha1_begin(uint8_t *work)
     sha1_total_set(set, 0u);
 }
 
+// FIPS 180-4 sec 5.2.1, the blocks of 512 bits. Sec 5.2: "The message and its padding must be parsed into N m-bit
+// blocks."
 void idemip_sha1_take(uint8_t *work, const uint8_t *msg, size_t len)
 {
     Sha1Work *const set = SHA1_WORK(work);
@@ -167,7 +171,8 @@ void idemip_sha1_take(uint8_t *work, const uint8_t *msg, size_t len)
     }
 }
 
-// Sec 5.1.1: the 0x80 mark, zeros, and the length in bits, with the high-order octet first.
+// FIPS 180-4 sec 6.1.1 step 2 and sec 5.1.1: the 0x80 mark, zeros, and the length in bits, with the high-order octet
+// first. "The length of the padded message should now be a multiple of 512 bits."
 const uint8_t *idemip_sha1_finish(uint8_t *work)
 {
     Sha1Work *const set = SHA1_WORK(work);

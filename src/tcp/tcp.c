@@ -21,19 +21,19 @@ EMBED_BEGIN_DECLS
 /** @brief One header or option access. */
 typedef struct
 {
-    const uint8_t *h;      /**< The header or option a read walks. */
-    uint8_t *w;            /**< The option region a build writes into. */
+    const uint8_t *h;       /**< The header or option a read walks. */
+    uint8_t *w;             /**< The option region a build writes into. */
     IdemIpTcpOptWalk *walk; /**< The caller's walk position. */
-    size_t len;            /**< Octets the sum spans. */
-    uint32_t sum;          /**< A running checksum. */
-    uint32_t src;          /**< Source address, for the pseudo-header. */
-    uint32_t dst;          /**< Destination address, the same. */
-    uint32_t tsval;        /**< RFC 7323 TS Value a build writes. */
-    uint32_t tsecr;        /**< RFC 7323 TS Echo Reply a build writes. */
-    uint16_t seg_len;      /**< Segment length the pseudo-header carries. */
-    uint16_t mss;          /**< Maximum Segment Size a build writes. */
-    uint8_t shift;         /**< Window Scale shift.cnt a build writes. */
-    uint8_t index;         /**< Which SACK block a read asks for. */
+    size_t len;             /**< Octets the sum spans. */
+    uint32_t sum;           /**< A running checksum. */
+    uint32_t src;           /**< Source address, for the pseudo-header. */
+    uint32_t dst;           /**< Destination address, the same. */
+    uint32_t tsval;         /**< RFC 7323 TS Value a build writes. */
+    uint32_t tsecr;         /**< RFC 7323 TS Echo Reply a build writes. */
+    uint16_t seg_len;       /**< Segment length the pseudo-header carries. */
+    uint16_t mss;           /**< Maximum Segment Size a build writes. */
+    uint8_t shift;          /**< Window Scale shift.cnt a build writes. */
+    uint8_t index;          /**< Which SACK block a read asks for. */
 } TcpCtx;
 
 // --- reading a field -------------------------------------------------------
@@ -141,7 +141,8 @@ EMBED_INLINE void tcp_opt_walk(const TcpCtx *c)
  * Kind 0 and kind 1 are one octet and carry no length. Kind 0 ends the list: RFC 9293 sec 3.2
  * "This option code indicates the end of the option list", and sec 3.1 MUST-69 makes the rest of
  * the region padding, so the walk stops on it after reporting it. Every other kind is stepped by
- * its own length octet, which is what lets an unimplemented option be ignored per MUST-6.
+ * its own length octet, which is what lets an unimplemented option be ignored per MUST-6. The walk
+ * reads single octets, so an option can start at any octet of a word (MUST-64).
  *
  * A length below two, or one reaching past the options, is the illegal length of MUST-7: the walk
  * sets bad and ends rather than reading outside the region.
@@ -431,6 +432,18 @@ uint16_t idemip_tcp_opt_mss(const uint8_t *o)
 uint8_t idemip_tcp_opt_ws(const uint8_t *o)
 {
     return EMBED_CALL(tcp_opt_ws, TcpCtx, .h = o);
+}
+
+// The Window Scale shift for a receive window, RFC 7323 sec 2.3's R: the least one with which the 16-bit field of the
+// header holds the window. Sec 2.3 limits it to 14, and a larger window is then offered in part.
+uint8_t idemip_tcp_wnd_shift(uint32_t wnd)
+{
+    uint8_t shift = 0u;
+    while (shift < (uint8_t)IDEMIP_TCP_WS_MAX && (wnd >> shift) > 0xFFFFu)
+    {
+        shift++;
+    }
+    return shift;
 }
 
 uint32_t idemip_tcp_opt_tsval(const uint8_t *o)

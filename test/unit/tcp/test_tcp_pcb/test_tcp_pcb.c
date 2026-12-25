@@ -1570,12 +1570,19 @@ void test_opt_turns_keep_alives_on_with_the_defaults_or_the_given_values_and_off
 // RFC 9293 sec 3.8.3 MUST-23: "R2 for a SYN segment MUST be set large enough to provide
 // retransmission of the segment for at least 3 minutes." RFC 6298 (5.5) doubles RTO on each expiry
 // from IDEMIP_TCP_RTO_INIT_MS under the IDEMIP_TCP_RTO_MAX_MS bound, so the default threshold has to
-// carry the schedule past 180000 milliseconds.
+// carry the schedule past 180000 milliseconds. The thresholds are the ones of a TCB that the library opens.
 void test_the_default_syn_r2_carries_three_minutes_of_retransmission(void)
 {
+    TcpPcb.clear(work_a);
+    IO(work_a)->pcb_args.index = open_pcb(work_a);
+    TcpPcb.load(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    const uint8_t r2_syn = IO(work_a)->ctl.r2_syn;
+    const uint8_t r2 = IO(work_a)->ctl.r2;
+
     uint32_t rto = (uint32_t)IDEMIP_TCP_RTO_INIT_MS;
     uint32_t at = 0u;
-    for (uint8_t n = 0u; n < (uint8_t)IDEMIP_TCP_SYNMAXRTX; n++)
+    for (uint8_t n = 0u; n < r2_syn; n++)
     {
         at += rto;
         rto <<= 1;
@@ -1589,7 +1596,7 @@ void test_the_default_syn_r2_carries_three_minutes_of_retransmission(void)
     // sec 3.8.3 SHLD-11: "The value of R2 SHOULD correspond to at least 100 seconds."
     rto = (uint32_t)IDEMIP_TCP_RTO_INIT_MS;
     at = 0u;
-    for (uint8_t n = 0u; n < (uint8_t)IDEMIP_TCP_MAXRTX; n++)
+    for (uint8_t n = 0u; n < r2; n++)
     {
         at += rto;
         rto <<= 1;
@@ -2934,6 +2941,7 @@ void test_max_snd_wnd_is_not_one_of_the_eleven_section_3_3_1_variables(void)
 // RFC 5961 sec 5.2: "A new state variable MAX.SND.WND is defined as the largest window that the local
 // sender has ever received from its peer. This window may be scaled to a value larger than 65,535
 // bytes", so it round-trips through a store at the full 32-bit width.
+// RFC 9293 REC-1 has 32 bits for each window of the connection record.
 void test_max_snd_wnd_round_trips_a_scaled_window(void)
 {
     TcpPcb.clear(work_a);

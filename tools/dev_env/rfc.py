@@ -120,6 +120,22 @@ INLINE_REF = re.compile(
 # "RFC 9915", "RFC1122", and the sec 18.2.10.1 form this tree writes beside them.
 RFC_REF = re.compile(r"\bRFC\s?(\d{3,5})\b")
 
+# The documents that a comment can name, NIST ones included: "FIPS 180-4", "FIPS PUB 197", "SP 800-38B".
+DOCUMENT = r"(?:RFC\s?(\d{3,5})|FIPS(?: PUB)? (\d{3}(?:-\d+)?)|SP (800-\d+[A-Z]?))\b"
+DOC_REF = re.compile(r"\b" + DOCUMENT)
+
+
+def document(groups):
+    """The key of a document from the three groups of DOCUMENT: 9293, FIPS180-4 or SP800-38B."""
+    number, fips, special = groups
+    return number.lstrip("0") if number else "FIPS" + fips if fips else "SP" + special
+
+
+def named(text):
+    """(place, key) of each document that @p text names."""
+    return [(m.start(), document(m.groups())) for m in DOC_REF.finditer(text)]
+
+
 # A quoted run long enough to be a sentence and not a field name. Matched against the block after it
 # has been folded to one line, because this tree wraps a quotation across as many comment lines as it
 # needs and a per-line match pairs the wrong quotes: the open quote of one sentence with the close
@@ -153,6 +169,11 @@ def fetch(number):
     # comment quoting RFC 9293 quotes "[RFC0793]", and "0793" padded to four is still "0793" while
     # the vendored file is rfc793.txt. The audit then reported a document the corpus holds as
     # missing. Stripping is the arm that was absent.
+    if not str(number).isdigit():
+        path = os.path.join(ROOT, "docs", "learn", "NIST", "%s.txt" % number.lower())
+        if not os.path.exists(path):
+            raise SystemExit("%s is not in docs/learn/NIST" % number)
+        return read(path)
     digits = str(number).lstrip("0") or "0"
     for d in law():
         for name in ("rfc%s.txt" % number, "rfc%s.txt" % str(number).zfill(4), "rfc%s.txt" % digits):
@@ -398,8 +419,11 @@ def trailing_comment(raw):
 def comment_blocks(path):
     """(first_line, text) for each run of adjacent comment lines. // and /* */ alike, because this
     tree writes both and a block is a paragraph either way."""
-    with open(path, encoding="utf-8", errors="replace") as fh:
-        lines = fh.read().splitlines()
+    return comment_blocks_of(read(path).splitlines())
+
+
+def comment_blocks_of(lines):
+    """The same runs, from the lines of a file."""
     blocks = []
     cur, start, in_c = [], 0, False
     for n, raw in enumerate(lines, 1):
@@ -523,12 +547,12 @@ def cmd_audit(paths):
         blocks = comment_blocks(path)
         subject = []
         for _, head in blocks[:3]:  # the SPDX header, the @file block, and whatever follows it
-            for ref in RFC_REF.findall(normalize(head)):
+            for _, ref in named(normalize(head)):
                 if ref not in subject:
                     subject.append(ref)
         for start, block in blocks:
             flat_block = normalize(block)
-            marks = [(m.start(), m.group(1)) for m in RFC_REF.finditer(flat_block)]
+            marks = named(flat_block)
             for _, ref in marks:
                 if ref in recent:
                     recent.remove(ref)
@@ -591,10 +615,10 @@ def cmd_audit(paths):
                         bad.append((path, start, cands[0], normalize(q)))
 
     for path, line, number, q in bad:
-        print("%s:%d: no RFC this comment cites contains (nearest is RFC %s)" % (path.replace(os.sep, "/"), line, number))
+        print("%s:%d: no document this comment cites contains (nearest is %s)" % (path.replace(os.sep, "/"), line, number))
         print('    "%s"' % q)
     print("")
-    print("%d quotes checked against %d RFCs, %d not found" % (checked, len(flats), len(bad)))
+    print("%d quotes checked against %d documents, %d not found" % (checked, len(flats), len(bad)))
     if skipped:
         print("")
         print("%d quotes with no RFC named anywhere in reach, so there is nothing to check them" % skipped)

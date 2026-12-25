@@ -4,14 +4,12 @@
 """idemIP checker entry point: which reader answers which question, and the CI set.
 
   check.py list             every checker and what it answers
-  check.py ci               the four the workflows run, in their order
+  check.py ci               the ones that the workflows run, in their order
   check.py <name> [args]    one checker, with its own flags passed through
   check.py <name> --help    that checker's own help
 
-tools/dev_env holds fourteen readers and nothing said which to reach for. Four are named in
-.github/workflows and the other ten were reachable only by opening them. That is the gap this
-closes: a reader asks one question, and the answer to "which do I run" should not be "read all
-fourteen".
+tools/dev_env holds the readers, and each one asks one question. The workflows run some of them. This program says
+which, and what each of the others is for.
 
 WHAT THIS DOES NOT DO. It carries no description of its own. Every line `list` prints is the first
 line of that script's module docstring, read out of the file at run time, so a checker whose
@@ -41,6 +39,7 @@ CI_SET = (
     ("guards", ()),
     ("counters", ()),
     ("rfc", ("--audit",)),
+    ("tracematrix", ("--check",)),
     ("deadstate", ()),
 )
 
@@ -94,7 +93,7 @@ def cmd_list(args):
         mark = "*" if name in ci_names else " "
         print("  {} {:<{w}}  {}".format(mark, name, summary, w=width))
     print("\n  python tools/check.py <name> --help   that checker's own flags")
-    print("  python tools/check.py ci             the starred four, in workflow order")
+    print("  python tools/check.py ci             the starred ones, in workflow order")
     return 0
 
 

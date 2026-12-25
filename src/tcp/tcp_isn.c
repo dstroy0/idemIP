@@ -54,7 +54,8 @@ EMBED_STATIC_ASSERT(
     "IDEMIP_TCP_ISN_BORROW is short of the context, the connection-id block and the PRF's working set - "
     "raise it in idemip_config.h");
 
-// RFC 6528 sec 3 concatenates localip, localport, remoteip, remoteport and secretkey.
+// RFC 6528 sec 3 concatenates localip, localport, remoteip, remoteport and secretkey. The key is what makes F()
+// impossible to compute from the outside (RFC 9293 MUST-9).
 EMBED_STATIC_ASSERT(IDEMIP_TCP_ISN_BLOCK_BYTES >= (2u * IDEMIP_TCP_ISN_ADDR_BYTES) + 4u + IDEMIP_TCP_ISN_SECRET_BYTES,
                     "the connection-id block is short of two addresses, two ports and the key (RFC 6528 sec 3)");
 
@@ -133,6 +134,7 @@ static size_t tcp_isn_lay(uint8_t *work, size_t addr_len)
 //
 // The concatenated key and the compression state are scratch, so both are zeroed once F is read and
 // nothing of either is left in the borrow.
+// The key makes F() impossible to compute from the outside (RFC 9293 MUST-9).
 static uint32_t tcp_isn_derive(uint8_t *work, size_t addr_len)
 {
     size_t len = tcp_isn_lay(work, addr_len);

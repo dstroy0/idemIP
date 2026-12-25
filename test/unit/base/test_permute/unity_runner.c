@@ -72,10 +72,10 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/base/test_permute/test_permute.c");
-  run_test(test_the_places_match_the_independent_model, "test_the_places_match_the_independent_model", 36);
-  run_test(test_each_value_has_its_own_place, "test_each_value_has_its_own_place", 46);
-  run_test(test_the_key_and_the_tweak_each_select_the_permutation, "test_the_key_and_the_tweak_each_select_the_permutation", 64);
-  run_test(test_no_octet_of_the_key_stays_in_the_work_region, "test_no_octet_of_the_key_stays_in_the_work_region", 78);
+  run_test(test_the_places_match_the_independent_model, "test_the_places_match_the_independent_model", 37);
+  run_test(test_each_value_has_its_own_place, "test_each_value_has_its_own_place", 47);
+  run_test(test_the_key_and_the_tweak_each_select_the_permutation, "test_the_key_and_the_tweak_each_select_the_permutation", 65);
+  run_test(test_no_octet_of_the_key_stays_in_the_work_region, "test_no_octet_of_the_key_stays_in_the_work_region", 79);
 
   return UNITY_END();
 }
