@@ -78,7 +78,30 @@ static embed_bool noise(uint8_t *samples, size_t count)
     return EMBED_FALSE;
 }
 
-// SP 800-90A sec 11.3.6: each entry has a refusal then, and no seed ends it. The begin entry starts a new generator.
+// SP 800-90A sec 11.4.2: each entry has a refusal then, and no seed ends it. The begin entry starts a new generator.
+//
+// SP 800-90A sec 11.3.1: "Known-answer tests shall be conducted on each DRBG function within a boundary or sub-
+// boundary prior to the first use of that DRBG (e.g., during the power-on self-testing sequence)."
+// SP 800-90A sec 11.3: "However, errors encountered during health testing shall be handled as discussed in Section
+// 11.4.2."
+// SP 800-90A sec 11.3: "All data output from the DRBG mechanism boundary (or sub-boundary) shall be inhibited while
+// these tests are performed."
+// SP 800-90A sec 11.3.1: "In this case, the DRBG mechanism shall enter an error state and output an error indicator
+// (see Section 11.4)."
+// SP 800-90A sec 11.4.1: "Catastrophic errors (i.e., errors indicated by the CATASTROPHIC_ERROR_FLAG in the
+// pseudocode) detected during normal operation shall be treated in the same manner as an error detected during health
+// testing (see Section 11.4.2)."
+// SP 800-90A sec 11.4.2: "Errors detected during health testing shall be perceived as catastrophic DRBG failures."
+// SP 800-90A sec 11.4.2: "When a DRBG fails a health test or a catastrophic error is detected during normal
+// operation, the DRBG shall enter an error state and output an error indicator."
+// SP 800-90A sec 11.4.2: "The DRBG shall not perform any instantiate, generate or reseed operations while in the
+// error state, and pseudorandom bits shall not be output when an error state exists."
+// SP 800-90A sec 11.4.2: "When in an error state, user intervention (e.g., power cycling of the DRBG) shall be
+// required to exit the error state, and the DRBG shall be re- instantiated"
+// SP 800-90A sec 11.4: "The error handling routines should indicate the type of error."
+//
+// SP 800-90C sec 8.1.2.2: "When such failures are detected that affect the RBG, the RBG operation shall be
+// terminated."
 void test_a_self_test_that_fails_stops_the_generator(void)
 {
     static uint64_t source_words[(IDEMIP_ENTROPY_SOURCE_WORK_BYTES + 7u) / 8u];
@@ -88,12 +111,14 @@ void test_a_self_test_that_fails_stops_the_generator(void)
     const HmacDrbgInput again = {.entropy = octets, .entropy_len = 32u};
     uint8_t out[1] = {9u};
     entropy_source.begin(source, noise);
-    hmac_drbg.begin(WORK);
+    hmac_drbg.begin(WORK, NULL, 0u);
     TEST_ASSERT_FALSE(hmac_drbg.draw(WORK, source, out, sizeof out));
     for (uint32_t turn = 0u; turn < 2u; turn++)
     {
         TEST_ASSERT_EQUAL(HMAC_DRBG_ERROR, hmac_drbg.state(WORK));
         TEST_ASSERT_FALSE(hmac_drbg.self_test(WORK));
+        TEST_ASSERT_FALSE(hmac_drbg.health_test(WORK, source));
+        TEST_ASSERT_FALSE(hmac_drbg.renew(WORK, source));
         TEST_ASSERT_FALSE(hmac_drbg.instantiate(WORK, &input));
         TEST_ASSERT_FALSE(hmac_drbg.reseed(WORK, &again));
         TEST_ASSERT_FALSE(hmac_drbg.generate(WORK, NULL, 0u, out, sizeof out));
@@ -102,6 +127,10 @@ void test_a_self_test_that_fails_stops_the_generator(void)
     }
     TEST_ASSERT_EQUAL_UINT32(0u, g_noise_count);
     TEST_ASSERT_EQUAL_HEX8(9u, out[0]);
-    hmac_drbg.begin(WORK);
-    TEST_ASSERT_EQUAL(HMAC_DRBG_EMPTY, hmac_drbg.state(WORK));
+    hmac_drbg.begin(WORK, NULL, 0u);
+    TEST_ASSERT_EQUAL(HMAC_DRBG_UNTESTED, hmac_drbg.state(WORK));
+    // SP 800-90A sec 11.3.1: "Known-answer tests shall be conducted on each DRBG function within a boundary or sub-
+    // boundary prior to the first use of that DRBG".
+    TEST_ASSERT_FALSE(hmac_drbg.instantiate(WORK, &input));
+    TEST_ASSERT_EQUAL(HMAC_DRBG_ERROR, hmac_drbg.state(WORK));
 }

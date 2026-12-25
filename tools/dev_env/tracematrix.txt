@@ -203,6 +203,40 @@ SP800-108-B it is for the function CMAC, and the library derives keys with HMAC
 SP800-108-C it defines signs, and no operation
 SP800-108-D it defines words, and no operation
 SP800-108-E it gives the changes of the document
+SP800-90A-1 it gives the purpose of the document, and no operation
+SP800-90A-2 it is for the laboratory that validates a module
+SP800-90A-3 it gives the scope of the document, and no operation
+SP800-90A-4 it defines words, and no operation
+SP800-90A-5 it defines signs, and no operation
+SP800-90A-6 it gives the parts of the document, and no operation
+SP800-90A-10.1.1 the library has no Hash_DRBG
+SP800-90A-10.2 the library has no CTR_DRBG
+SP800-90A-10.3 it is for Hash_DRBG and CTR_DRBG, which the library does not have
+SP800-90A-A it changes random octets into numbers, and the generator gives octets
+SP800-90A-B it gives examples of the operations of section 9 and section 10
+SP800-90A-C it helps to select a type of generator, and has no operation
+SP800-90B-1 it gives the scope of the document, and no operation
+SP800-90B-2 it gives the model of an entropy source, and section 3 and section 4 have its rules
+SP800-90B-3.1 it is for the laboratory that estimates the entropy of a noise source
+SP800-90B-3.2.3 the source has no conditioning component
+SP800-90B-3.2.4 it is for the laboratory that collects the data of a noise source
+SP800-90B-4.5 the source has the approved health tests of section 4.4, and no other one in their place
+SP800-90B-5 it is for the laboratory that tests the data of a noise source
+SP800-90B-6 it is for the laboratory that estimates the entropy of a noise source
+SP800-90B-G it gives the mathematics of section 6
+SP800-90C-1 it gives the scope of the document, and no operation
+SP800-90C-2.1 it defines the ideal source, and no operation
+SP800-90C-2.2 it lists the constructions, and the library has the RBG2 of section 5
+SP800-90C-2.3 it defines the two methods to count entropy, and section 5.3 has their rules
+SP800-90C-2.8.3 the library has no RBG3 construction
+SP800-90C-3.2 the library has no external conditioning function
+SP800-90C-4 the library has no RBG1 construction
+SP800-90C-6 the library has no RBG3 construction
+SP800-90C-7 the library has no RBGC construction
+SP800-90C-A it explains the other sections, and has no operation
+SP800-90C-B it gives examples of the operations of section 4 to section 7
+SP800-90C-C it defines signs, and no operation
+SP800-90C-D it defines words, and no operation
 
 [caller]
 RFC9293-3.8.5-SHOULD-1 e196031f the application chooses the urgent mechanism, with TcpOutRunArgs::urgent
@@ -279,6 +313,117 @@ SP800-108-6.5-STEP-2 8abcc827 the application cuts the output of kdf_counter.der
 SP800-108-6.6-SHOULD-1 e469cdd5 the application gives the fixed input data, to kdf_counter.derive
 SP800-108-6.6-SHOULD-2 0edd77b3 the application gives the fixed input data, to kdf_counter.derive
 SP800-108-6.6-DEF-1 efaa6c97 the application gives the fixed input data, to kdf_counter.derive
+SP800-90A-7.2-SHOULD-1 be3cf860 the application gives the personalization string, to hmac_drbg.begin
+SP800-90A-7.2-SHOULD-3 6df1cae0 the application gives the personalization string, to hmac_drbg.begin
+SP800-90A-8.3-SHALL-1 fae08caf the application gives each generator its own working set, and shows it to no other code
+SP800-90A-8.3-SHALL-2 cc7d1c19 the application gives each generator its own working set, and shows it to no other code
+SP800-90A-8.3-SHALL-3 f7bb0862 the application gives each generator its own working set, and shows it to no other code
+SP800-90A-8.3-SHALL-4 fd74b71a the application gives each generator its own working set, and shows it to no other code
+SP800-90A-8.3-STEP-2 232ff39f the application gives each generator its own working set, and shows it to no other code
+SP800-90A-8.4-SHALL-1 41375207 the application selects the use of the octets of hmac_drbg.draw, whose strength is 256 bits
+SP800-90A-8.4-MUST-1 d90ee6fb the application selects the use of the octets of hmac_drbg.draw, whose strength is 256 bits
+SP800-90A-8.5-SHALL-1 799532fa the application gives the working set to the hmac_drbg entries alone, and shows it to no other code
+SP800-90A-8.5-SHALL-2 3b75c477 the application gives the working set to the hmac_drbg entries alone, and shows it to no other code
+SP800-90A-8.5-SHALL-3 23292e61 the application gives the working set to the hmac_drbg entries alone, and shows it to no other code
+SP800-90A-8.5-SHALL-5 5c070279 the application gives the working set to the hmac_drbg entries alone, and shows it to no other code
+SP800-90A-8.5-STEP-1 92dfd90b the application gives the working set to the hmac_drbg entries alone, and shows it to no other code
+SP800-90A-8.5-STEP-2 c18db8a1 the application gives the working set to the hmac_drbg entries alone, and shows it to no other code
+SP800-90A-8.6.6-SHALL-4 f99567b0 the application gives the noise source, to entropy_source.begin
+SP800-90A-8.6.7-SHALL-3 2ebe64a3 the application protects the nonce that it gives to hmac_drbg.instantiate
+SP800-90A-8.7.1-SHALL-1 8a24cb36 the application gives the personalization string, to hmac_drbg.begin
+SP800-90A-8.7.1-SHALL-2 a6bcd970 the application gives the personalization string, to hmac_drbg.begin
+SP800-90A-8.7.2-SHALL-1 87102f54 the application gives the additional input, to hmac_drbg.generate
+SP800-90A-9-SHOULD-1 84ac30cb the application reads the return value of hmac_drbg.generate
+SP800-90A-9-SHALL-4 a4e668f1 the application reads the return value of hmac_drbg.generate
+SP800-90A-9.1-MUST-1 e16d3d2c the application compares its strength with the 256 bits of the generator
+SP800-90A-9.1-MUST-2 806243f6 the application selects this generator, which has no prediction resistance
+SP800-90A-9.1-SHOULD-1 ff3757d4 the application reads the return value of hmac_drbg.instantiate
+SP800-90A-9.2-MUST-1 ef04baab the application selects this generator, which has no prediction resistance
+SP800-90A-9.3.1-MUST-1 07edf867 the application compares its strength with the 256 bits of the generator
+SP800-90A-9.3.1-MUST-2 ef04baab the application selects this generator, which has no prediction resistance
+SP800-90A-10-SHOULD-1 5e3f3d08 the application selects its type of generator
+SP800-90A-10.1.2-SHALL-2 92bfad56 the application compares its strength with the 256 bits of the generator
+SP800-90A-11.4.1-SHALL-1 1812f424 the application compares its strength with the 256 bits of the generator
+SP800-90B-3-SHOULD-1 0919548b the application gives the noise source, to entropy_source.begin, and its min-entropy, in IDEMIP_NOISE_MIN_ENTROPY
+SP800-90B-3-MUST-1 77ed9780 the application gives the noise source, to entropy_source.begin, and its min-entropy, in IDEMIP_NOISE_MIN_ENTROPY
+SP800-90B-3-MUST-2 d36a9355 the application gives the noise source, to entropy_source.begin, and its min-entropy, in IDEMIP_NOISE_MIN_ENTROPY
+SP800-90B-3.2.1-SHALL-1 1b1c2a2a the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-2 89586d99 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-3 948a4cba the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-4 5f766b49 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-5 e25b7996 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-6 558388da.1 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-7 558388da.2 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-8 3d2c3db1 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-9 a552a29e the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-10 b348079c the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-11 a13bd659 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-12 7e9bf8d5 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-STEP-1 fb248eeb the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-STEP-2 52b10215 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-STEP-3 034015b2 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-STEP-4 c21599e3 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-STEP-5 28b91303 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-STEP-6 4ab56bee the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-STEP-7 7e9bf8d5 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.2-SHALL-1 6b49ba46.1 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-2 6b49ba46.2 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHOULD-1 6b49ba46.3 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-3 7474befd the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-4 b86fe983 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-5 92903254 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-6 b77b034c the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-7 4c6c9853 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-8 c29b9471.1 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-9 c29b9471.2 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-10 ab1d4e8b the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-11 d4a5af3c the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-12 68544ea1 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-13 85a3406a the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-14 30e89245 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-15 7086e7af the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-STEP-1 da872cd4 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-STEP-2 80ab3a47 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-STEP-3 36215812 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-STEP-4 026d7f3f the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-STEP-5 51367b0d the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-STEP-6 65c67bad the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-STEP-7 7086e7af the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-4.3-SHALL-6 4f67dfe3 the application calls entropy_source.test, which alone starts a source again that failed
+SP800-90B-4.3-MUST-1 b2aece12 the application calls entropy_source.test, which alone starts a source again that failed
+SP800-90B-4.3-SHALL-16 0ebb6951.1 the application gives the noise source, to entropy_source.begin, with the tests for the faults that it knows
+SP800-90B-4.3-SHALL-17 0ebb6951.2 the application gives the noise source, to entropy_source.begin, with the tests for the faults that it knows
+SP800-90B-4.3-SHOULD-1 a96ea50e the application gives the noise source, to entropy_source.begin, with the tests for the faults that it knows
+SP800-90B-4.3-SHOULD-2 67423db4 the application gives the noise source, to entropy_source.begin, with the tests for the faults that it knows
+SP800-90B-4.3-STEP-8 6e6f08ce the application gives the noise source, to entropy_source.begin, with the tests for the faults that it knows
+SP800-90B-4.3-STEP-9 0932c551 the application gives the noise source, to entropy_source.begin, with the tests for the faults that it knows
+SP800-90C-2.4.2-MUST-4 915ea6fc the application selects the use of the octets of hmac_drbg.draw, whose strength is 256 bits
+SP800-90C-2.5-SHOULD-1 0cbcc72e the application gives the two working sets to the entries of the two modules alone
+SP800-90C-2.5-MUST-1 28b98a45 the application gives the two working sets to the entries of the two modules alone
+SP800-90C-2.5-SHALL-2 277671bf the application gives the two working sets to the entries of the two modules alone
+SP800-90C-2.6-STEP-2 596d07eb the application gives the noise source, to entropy_source.begin
+SP800-90C-2.6-STEP-4 adc0a5de the application gives the noise source, to entropy_source.begin, with samples of one octet
+SP800-90C-2.6-STEP-6 acf96728 the application gives the noise source, to entropy_source.begin, and knows its kind
+SP800-90C-2.7-SHOULD-1 648cccd9 the application selects the length of each hmac_drbg.draw
+SP800-90C-2.8-MUST-1 f3d6af05 the application reads the return value of hmac_drbg.draw
+SP800-90C-2.8-SHALL-1 57b719b0 the application reads the return value of hmac_drbg.draw
+SP800-90C-3.1-SHALL-1 f9fd16d4 the application gives the noise source, to entropy_source.begin
+SP800-90C-3.1-SHALL-2 ce85556b the application gives the noise source, to entropy_source.begin
+SP800-90C-3.1-MUST-1 b2137c16 the application corrects the fault, then calls hmac_drbg.health_test
+SP800-90C-3.1-MUST-2 50c6c0e7 the application corrects the fault, then calls hmac_drbg.health_test
+SP800-90C-3.1-STEP-1 881714cf the application gives the noise source, to entropy_source.begin
+SP800-90C-5.1-STEP-2 b236debb the application gives the noise source, to entropy_source.begin, and knows its kind
+SP800-90C-5.2.1-MUST-1 2e16b5db the application compares its strength with the 256 bits of the generator
+SP800-90C-5.3-SHALL-4 008d9b07 the application gives the noise source, to entropy_source.begin
+SP800-90C-5.3-SHALL-11 a0bce457 the application gives the noise source, to entropy_source.begin, and knows its kind
+SP800-90C-5.3-SHALL-12 77c2f74c.1 the application gives the noise source, to entropy_source.begin, and knows its kind
+SP800-90C-5.3-SHALL-13 77c2f74c.2 the application gives the noise source, to entropy_source.begin, and knows its kind
+SP800-90C-5.3-SHALL-14 1b9f3de9 the application gives the noise source, to entropy_source.begin, and knows its kind
+SP800-90C-5.3-SHALL-15 b74be8d9.1 the application gives the noise source, to entropy_source.begin, and knows its kind
+SP800-90C-5.3-SHALL-16 b74be8d9.2 the application gives the noise source, to entropy_source.begin, and knows its kind
+SP800-90C-5.3-STEP-9 2edb0508 the application gives the noise source, to entropy_source.begin, and knows its kind
+SP800-90C-5.3-STEP-10 5f7b9ccb the application gives the noise source, to entropy_source.begin, and knows its kind
+SP800-90C-8.1.2.2-MUST-1 02e8d781 the application corrects the fault, then calls hmac_drbg.begin
 
 [not-applicable]
 RFC9293-3.6.1-SHOULD-1 05aa3990 an application that called TcpOut.close continues to read, so the close is not the half-duplex one of MAY-1
@@ -303,6 +448,81 @@ SP800-108-4-SHOULD-1 db468f00 it is for the feedback mode, which the library doe
 SP800-108-4-SHALL-3 de8efdc3 it is for the feedback mode and the double-pipeline mode, which the library does not have
 SP800-108-4-STEP-5 2ad9291a it is for the feedback mode, which the library does not have
 SP800-108-6.2-SHOULD-1 797a564e it is for CMAC, whose key has one length, and HMAC takes a key of each length
+SP800-90A-8.5-SHOULD-1 54fd7031 it is for the reader of the document, and names no operation
+SP800-90A-8.5-SHALL-8 9cc8c028 all the functions of the generator are in one boundary
+SP800-90A-8.5-SHALL-9 3060a88c all the functions of the generator are in one boundary
+SP800-90A-8.6.7-MUST-1 d48f8644 the nonce of a draw is a random value, and has no timestamp and no sequence number
+SP800-90A-8.6.7-STEP-2 64887038 the nonce of a draw is a random value, and has no timestamp and no sequence number
+SP800-90A-8.6.7-STEP-3 30b01d56 the nonce of a draw is a random value, and has no timestamp and no sequence number
+SP800-90A-8.6.7-STEP-4 5c7a982c the nonce of a draw is a random value, and has no timestamp and no sequence number
+SP800-90A-9.1-STEP-2 fd5b6ee0 the generator has one strength, 256 bits
+SP800-90A-9.1-STEP-6 e070b205 the working set of the caller is the handle
+SP800-90A-9.1-STEP-1b f354bf79 the generator has one strength, 256 bits, and the document needs no parameter then
+SP800-90A-9.1-STEP-2b dace9ab8 the generator has no prediction resistance, and the document needs no parameter then
+SP800-90A-9.1-STEP-2d f1f5cc33 the working set of the caller is the handle
+SP800-90A-9.1-STEP-1e 8a52a27b the generator has one strength, 256 bits, and the document needs no parameter then
+SP800-90A-9.1-STEP-2e a4bb74bb the generator has no prediction resistance, and the document needs no parameter then
+SP800-90A-9.1-STEP-4e 70250f3c the generator has one strength, 256 bits
+SP800-90A-9.1-STEP-5e 077f63a2 it is a step with no operation
+SP800-90A-9.1-STEP-10e f2de54b3 the working set of the caller is the handle
+SP800-90A-9.2-STEP-2d 58602cf3 the generator has no prediction resistance, and the document needs no parameter then
+SP800-90A-9.3.1-STEP-1 581ea5c3 the working set of the caller is the handle
+SP800-90A-9.3.1-STEP-3 82dc1b1e the generator has one strength, 256 bits, and the document needs no parameter then
+SP800-90A-9.3.1-STEP-4 38cddba7 the generator has no prediction resistance, and the document needs no parameter then
+SP800-90A-9.3.1-STEP-3d a308bd21 the generator has one strength, 256 bits, and the document needs no parameter then
+SP800-90A-9.3.1-STEP-5d 1006d5f9 the generator has no prediction resistance, and the document needs no parameter then
+SP800-90A-9.3.1-STEP-6d bfdc91dd the count of the requests tells of a new seed, and there is no flag
+SP800-90A-9.3.3-DEF-1 04f0c4a3 the generator has no prediction resistance
+SP800-90A-9.4-STEP-1 402b8b78 the working set of the caller is the handle, and each state of it can end
+SP800-90A-9.4-STEP-1b 82ec6cac the working set of the caller is the handle
+SP800-90A-9.4-STEP-1c 5ac95499 the wipe entry has no failure
+SP800-90A-9.4-STEP-1e 1e7c7184 the working set of the caller is the handle, and each state of it can end
+SP800-90A-9.4-STEP-3e 08981f6a the wipe entry has no failure
+SP800-90A-10.1-STEP-1 01413372 the library has no Hash_DRBG
+SP800-90A-10.1.2.1-STEP-2 929bdc73 the generator has one strength and no prediction resistance, so its state has no field for them
+SP800-90A-11-SHALL-1 00ed7704 it is for the laboratory that validates a module, and for the owner of the application
+SP800-90A-11-SHALL-3 8c5487f9 it is for the laboratory that validates a module, and for the owner of the application
+SP800-90A-11-SHOULD-1 53782293 it is for the laboratory that validates a module, and for the owner of the application
+SP800-90A-11.2-SHALL-1 fed7f94e it is for the laboratory that validates a module
+SP800-90A-11.2-SHALL-4 1d76acff it is for the laboratory that validates a module
+SP800-90A-11.3.2-SHALL-2 57925547 the generator has no prediction resistance
+SP800-90A-11.3.3-SHALL-2 4c9a55a5 the generator has no prediction resistance
+SP800-90A-11.3.4-SHALL-3 9a853502 the generator has no prediction resistance
+SP800-90A-11.3.5-DEF-1 469136f0 it says that no test is necessary
+SP800-90B-4.3-SHALL-3 9b30cace the source has the approved health tests, and no other one in their place
+SP800-90B-4.3-SHALL-5 6c2cc2fc the cutoffs come from the min-entropy, and no application changes them
+SP800-90C-2.4.2-MUST-2 c96b8b5c.1 the seed comes from an entropy source, and not from a generator
+SP800-90C-2.4.2-MUST-3 c96b8b5c.2 the seed comes from an entropy source, and not from a generator
+SP800-90C-2.4.2-SHOULD-1 e2b2801a the library has no RBGC construction
+SP800-90C-2.6-STEP-1 df32298e a draw has one entropy source
+SP800-90C-2.6-STEP-8 7d16d40d a draw has one entropy source
+SP800-90C-2.6-STEP-3 3152480e it is an assumption of the document, or it is for a construction that the library does not have
+SP800-90C-2.6-STEP-9 5bb0e596 it is an assumption of the document, or it is for a construction that the library does not have
+SP800-90C-2.6-STEP-11 54ef5342 it is an assumption of the document, or it is for a construction that the library does not have
+SP800-90C-2.6-STEP-12 aac95060 it is an assumption of the document, or it is for a construction that the library does not have
+SP800-90C-2.6-STEP-13 bac66f66 it is an assumption of the document, or it is for a construction that the library does not have
+SP800-90C-2.6-STEP-14 08a0e83c it is an assumption of the document, or it is for a construction that the library does not have
+SP800-90C-2.6-STEP-15 a1cb66da it is an assumption of the document, or it is for a construction that the library does not have
+SP800-90C-2.6-STEP-16 8a96b80e it is an assumption of the document, or it is for a construction that the library does not have
+SP800-90C-2.6-STEP-17 43ad994a it is an assumption of the document, or it is for a construction that the library does not have
+SP800-90C-3.1-SHALL-3 da6e3a38 a draw has one entropy source
+SP800-90C-3.1-SHALL-9 c2b6419b.1 a draw has one entropy source
+SP800-90C-3.1-SHOULD-2 c2b6419b.2 a draw has one entropy source
+SP800-90C-3.1-SHALL-10 0fc015e7 a draw has one entropy source
+SP800-90C-3.1-SHALL-11 369b9882 a draw has one entropy source
+SP800-90C-3.1-SHALL-13 0a5d2e4c a draw has one entropy source
+SP800-90C-3.1-SHALL-15 e0132ecf.2 a draw has one entropy source
+SP800-90C-3.1-STEP-2 4cb8a989 a draw has one entropy source
+SP800-90C-5.2.1-SHALL-1 b8dd18ec the library has no CTR_DRBG
+SP800-90C-5.2.1-SHALL-2 21c8a9b2 the library has no CTR_DRBG
+SP800-90C-5.2.3-STEP-1b 7ad82e17 the library has no CTR_DRBG
+SP800-90C-5.3-SHALL-2 89537b0f it is for the laboratory that validates a module
+SP800-90C-5.3-STEP-2 c9e75919 it is for the laboratory that validates a module
+SP800-90C-5.3-SHALL-8 24116877 the library has no CTR_DRBG
+SP800-90C-5.3-STEP-7 45207628 the library has no CTR_DRBG
+SP800-90C-8.2-SHALL-3 54475469 it is for the laboratory that validates a module
+SP800-90C-8.2-MUST-1 fae3659c the library has no RBG1 construction
+SP800-90C-8.2-SHALL-4 0fa0952e the library has no RBG3 construction
 
 [review]
 src/acd/acd.c:acd_abandon 3b9e8da51263 f141b0cdad26

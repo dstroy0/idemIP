@@ -42,6 +42,14 @@ EMBED_STATIC_ASSERT(sizeof(EntropyWork) <= IDEMIP_ENTROPY_SOURCE_WORK_BYTES,
 
 // SP 800-90B sec 4.4.2: C is 1 + CRITBINOM(512, 2^-H, 1 - 2^-40), for each H from 1 to 64 eighths of a bit. The suite
 // computes each entry again from the binomial distribution.
+//
+// SP 800-90B sec 4.2: "run continuously on all digitized samples obtained from the noise source, and so tests must
+// have a very low probability of raising a false alarm during the normal operation"
+// SP 800-90B sec 4.3: "The submitter shall specify and document a false positive probability suitable for their
+// application."
+// SP 800-90B sec 4.4: "The developer of the entropy source shall determine a reasonable probability of type I error
+// (and corresponding cutoff values), based the details of the entropy source and its consuming application."
+// SP 800-90B sec 4.3 step 3.
 uint32_t idemip_entropy_source_cutoff(uint32_t eighths)
 {
     static const uint16_t cutoffs[ENTROPY_EIGHTHS_MAX] = {
@@ -54,6 +62,8 @@ uint32_t idemip_entropy_source_cutoff(uint32_t eighths)
 }
 
 // SP 800-90B sec 4.4.1 steps 1 to 3, for one sample.
+//
+// SP 800-90B sec 4.4.1 steps 1, 2, 3, 4 and 5.
 static embed_bool entropy_repeat(EntropyWork *set, uint8_t sample)
 {
     if (set->repeat_count == 0u || sample != set->repeat_value)
@@ -67,6 +77,10 @@ static embed_bool entropy_repeat(EntropyWork *set, uint8_t sample)
 }
 
 // SP 800-90B sec 4.4.2 steps 1 to 4, for one sample. The first sample of a window is the value that the test counts.
+//
+// SP 800-90B sec 4.4.2: "The window size W is selected based on the alphabet size, and shall be assigned to 1024 if
+// the noise source is binary (that is, the noise"
+// SP 800-90B sec 4.4.2 steps 1, 2, 3 and 4.
 static embed_bool entropy_window(EntropyWork *set, uint8_t sample)
 {
     if (set->window_at == 0u)
@@ -81,6 +95,14 @@ static embed_bool entropy_window(EntropyWork *set, uint8_t sample)
 
 // @p count samples from the noise source, each through the two tests. A source that gives nothing keeps its state, and
 // a test that fails stops the source. The octets are zeros then.
+//
+// SP 800-90B sec 4.3: "The health tests shall include both continuous and start-up tests."
+// SP 800-90B sec 4.3: "The continuous tests shall include either: a."
+// SP 800-90B sec 4.3: "Health tests shall be performed on the noise source samples before any conditioning is done."
+// SP 800-90B sec 4.1 steps 1, 2 and 3; SP 800-90B sec 4.3 steps 1 and 6.
+//
+// SP 800-90C sec 3.1: "Any entropy collected by the failed entropy source during the execution of the
+// Get_entropy_bitstring process in which the error is reported shall not be used."
 static embed_bool entropy_samples(EntropyWork *set, uint8_t *out, size_t count)
 {
     embed_bool good = set->noise(out, count);
@@ -106,6 +128,23 @@ void idemip_entropy_source_begin(uint8_t *work, EntropyNoise noise)
 }
 
 // SP 800-90B sec 4.3 item 4 and item 5. The samples of the test do not go to a caller.
+//
+// SP 800-90B sec 4.2: "tests were run.6 The samples drawn from the noise source during the startup tests shall not be
+// available for normal operations until the tests are completed; these samples may"
+// SP 800-90B sec 4.2: "The specific conditions in which the startup tests must be run for FIPS-validated
+// cryptographic modules"
+// SP 800-90B sec 4.3: "The entropy source's startup tests shall run the continuous health tests over at least 1024
+// consecutive samples."
+// SP 800-90B sec 4.3: "The entropy source shall support on-demand testing."
+// SP 800-90B sec 4.3: "The on-demand tests shall include at least the same testing done by the start-up tests."
+// SP 800-90B sec 4.2: "Samples collected from the noise source during on- demand health tests shall not be available
+// for use until the tests are completed, however these samples may"
+// SP 800-90B sec 4.3: "The documentation shall specify the approach used for on-demand testing."
+// SP 800-90B sec 4.3: "The submitter shall provide documentation that specifies all entropy source health tests and
+// their rationale."
+// SP 800-90B sec 4.3: "The documentation shall include a description of the health tests, source code, the rate and
+// conditions under"
+// SP 800-90B sec 4.3 steps 4, 5 and 7.
 embed_bool idemip_entropy_source_test(uint8_t *work)
 {
     EntropyWork *const set = ENTROPY_WORK(work);
@@ -124,6 +163,18 @@ embed_bool idemip_entropy_source_test(uint8_t *work)
     return EMBED_TRUE;
 }
 
+// SP 800-90B sec 4.3: "When the health tests fail, the entropy source shall notify the consuming application (e.g.,
+// the RBG) of the error condition."
+// SP 800-90B sec 4.3: "In the case where a persistent failure is detected, the entropy source shall not produce any
+// outputs."
+// SP 800-90B sec 4.3 step 2.
+//
+// SP 800-90C sec 3.1: "the Get_entropy_bitstring process shall behave as follows"
+// SP 800-90C sec 3.1: "A bitstring containing entropy should not have been provided by that entropy source when a
+// failure was reported"
+// SP 800-90C sec 3.1: "The Get_entropy_bitstring process shall not provide output for RBG operations unless the
+// bitstring contains sufficient entropy to fulfill the entropy request."
+// SP 800-90C sec 3.1 steps 4 and 5; SP 800-90C sec 2.6 steps 5, 7 and 10.
 embed_bool idemip_entropy_source_get(uint8_t *work, uint8_t *out, uint32_t bits)
 {
     EntropyWork *const set = ENTROPY_WORK(work);

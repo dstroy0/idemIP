@@ -80,6 +80,14 @@ static const uint16_t CUTOFFS[64] = {
 };
 
 // SP 800-90B sec 4.4.2, the cutoff for each min-entropy of a sample. SP 800-90B sec 4.4.1 has 6 for 8 bits.
+//
+// SP 800-90B sec 4.2: "run continuously on all digitized samples obtained from the noise source, and so tests must
+// have a very low probability of raising a false alarm during the normal operation"
+// SP 800-90B sec 4.3: "The submitter shall specify and document a false positive probability suitable for their
+// application."
+// SP 800-90B sec 4.4: "The developer of the entropy source shall determine a reasonable probability of type I error
+// (and corresponding cutoff values), based the details of the entropy source and its consuming application."
+// SP 800-90B sec 4.3 step 3.
 void test_the_cutoffs(void)
 {
     for (uint32_t eighths = 1u; eighths <= 64u; eighths++)
@@ -93,6 +101,20 @@ void test_the_cutoffs(void)
 }
 
 // SP 800-90B sec 4.3 item 4: the first call tests 1024 samples, and no caller gets them.
+//
+// SP 800-90B sec 4.2: "tests were run.6 The samples drawn from the noise source during the startup tests shall not be
+// available for normal operations until the tests are completed; these samples may"
+// SP 800-90B sec 4.2: "The specific conditions in which the startup tests must be run for FIPS-validated
+// cryptographic modules"
+// SP 800-90B sec 4.3: "The entropy source's startup tests shall run the continuous health tests over at least 1024
+// consecutive samples."
+// SP 800-90B sec 4.3: "The entropy source shall support on-demand testing."
+// SP 800-90B sec 4.3: "The on-demand tests shall include at least the same testing done by the start-up tests."
+// SP 800-90B sec 4.3 steps 4 and 5.
+//
+// SP 800-90C sec 3.1: "The Get_entropy_bitstring process shall not provide output for RBG operations unless the
+// bitstring contains sufficient entropy to fulfill the entropy request."
+// SP 800-90C sec 2.6 steps 5 and 7; SP 800-90C sec 3.1 step 5.
 void test_the_startup_test_comes_first(void)
 {
     source_begin(NOISE_GOOD);
@@ -127,6 +149,26 @@ void test_a_call_out_of_its_range_takes_no_sample(void)
 
 // SP 800-90B sec 4.4.1: a source that repeats one value fails at the cutoff. SP 800-90B sec 4.3 item 2 and item 5: it
 // gives nothing until the test on demand passes.
+//
+// SP 800-90B sec 4.2: "Samples collected from the noise source during on- demand health tests shall not be available
+// for use until the tests are completed, however these samples may"
+// SP 800-90B sec 4.3: "The documentation shall specify the approach used for on-demand testing."
+// SP 800-90B sec 4.3: "The submitter shall provide documentation that specifies all entropy source health tests and
+// their rationale."
+// SP 800-90B sec 4.3: "The documentation shall include a description of the health tests, source code, the rate and
+// conditions under"
+// SP 800-90B sec 4.3: "When the health tests fail, the entropy source shall notify the consuming application (e.g.,
+// the RBG) of the error condition."
+// SP 800-90B sec 4.3: "In the case where a persistent failure is detected, the entropy source shall not produce any
+// outputs."
+// SP 800-90B sec 4.1 steps 1, 2 and 3; SP 800-90B sec 4.3 steps 7 and 2.
+//
+// SP 800-90C sec 3.1: "Any entropy collected by the failed entropy source during the execution of the
+// Get_entropy_bitstring process in which the error is reported shall not be used."
+// SP 800-90C sec 3.1: "the Get_entropy_bitstring process shall behave as follows"
+// SP 800-90C sec 3.1: "A bitstring containing entropy should not have been provided by that entropy source when a
+// failure was reported"
+// SP 800-90C sec 3.1 step 4.
 void test_a_stuck_source_stops(void)
 {
     source_begin(NOISE_GOOD);
@@ -159,6 +201,7 @@ static embed_bool repeats(uint8_t *samples, size_t count)
     }
     return EMBED_TRUE;
 }
+// SP 800-90B sec 4.4.1 steps 1, 2, 3, 4 and 5.
 void test_the_exact_cutoff_of_the_repetitions(void)
 {
     for (uint32_t less = 0u; less < 2u; less++)
@@ -171,6 +214,13 @@ void test_the_exact_cutoff_of_the_repetitions(void)
 }
 
 // SP 800-90B sec 4.4.2: three zeros in four samples pass the first test, and stop the source in its first window.
+//
+// SP 800-90B sec 4.3: "The health tests shall include both continuous and start-up tests."
+// SP 800-90B sec 4.3: "The continuous tests shall include either: a."
+// SP 800-90B sec 4.3: "Health tests shall be performed on the noise source samples before any conditioning is done."
+// SP 800-90B sec 4.4.2: "The window size W is selected based on the alphabet size, and shall be assigned to 1024 if
+// the noise source is binary (that is, the noise"
+// SP 800-90B sec 4.3 steps 1 and 6; SP 800-90B sec 4.4.2 steps 1, 2, 3 and 4.
 void test_a_source_with_too_many_zeros_stops(void)
 {
     source_begin(NOISE_ZEROS);
@@ -180,6 +230,8 @@ void test_a_source_with_too_many_zeros_stops(void)
 }
 
 // A noise source that gives nothing is no failure of a test, so the source tries again.
+//
+// SP 800-90C sec 2.6 step 10.
 void test_a_source_with_no_samples(void)
 {
     source_begin(NOISE_NONE);

@@ -1986,6 +1986,11 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #define IDEMIP_HMAC_DRBG_RESEED_INTERVAL 4096u
 #endif
 
+/** @brief SP 800-90A sec 11.3.3: the seeds of a generator between two known-answer tests, 1 or more. */
+#ifndef IDEMIP_HMAC_DRBG_TEST_INTERVAL
+#define IDEMIP_HMAC_DRBG_TEST_INTERVAL 1024u
+#endif
+
 /** @brief Random octets from the key stream of ChaCha20: 1 compiled in, 0 left out. */
 #ifndef IDEMIP_ENABLE_CHACHA20_RNG
 #define IDEMIP_ENABLE_CHACHA20_RNG 0

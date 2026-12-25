@@ -75,13 +75,13 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_entropy_source/test_entropy_source.c");
-  run_test(test_the_cutoffs, "test_the_cutoffs", 83);
-  run_test(test_the_startup_test_comes_first, "test_the_startup_test_comes_first", 96);
-  run_test(test_a_call_out_of_its_range_takes_no_sample, "test_a_call_out_of_its_range_takes_no_sample", 118);
-  run_test(test_a_stuck_source_stops, "test_a_stuck_source_stops", 130);
-  run_test(test_the_exact_cutoff_of_the_repetitions, "test_the_exact_cutoff_of_the_repetitions", 162);
-  run_test(test_a_source_with_too_many_zeros_stops, "test_a_source_with_too_many_zeros_stops", 174);
-  run_test(test_a_source_with_no_samples, "test_a_source_with_no_samples", 183);
+  run_test(test_the_cutoffs, "test_the_cutoffs", 91);
+  run_test(test_the_startup_test_comes_first, "test_the_startup_test_comes_first", 118);
+  run_test(test_a_call_out_of_its_range_takes_no_sample, "test_a_call_out_of_its_range_takes_no_sample", 140);
+  run_test(test_a_stuck_source_stops, "test_a_stuck_source_stops", 174);
+  run_test(test_the_exact_cutoff_of_the_repetitions, "test_the_exact_cutoff_of_the_repetitions", 207);
+  run_test(test_a_source_with_too_many_zeros_stops, "test_a_source_with_too_many_zeros_stops", 226);
+  run_test(test_a_source_with_no_samples, "test_a_source_with_no_samples", 237);
 
   return UNITY_END();
 }
