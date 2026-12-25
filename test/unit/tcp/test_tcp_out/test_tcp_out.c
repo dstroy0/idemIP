@@ -2765,9 +2765,12 @@ void test_prr_holds_back_a_sender_ahead_of_its_share_and_bounds_cwnd(void)
 }
 #endif
 
-// sec 5.1: "a TCP sender SHOULD expunge the SACK information gathered from a receiver upon a
+// RFC 6675 sec 5.1: "a TCP sender SHOULD expunge the SACK information gathered from a receiver upon a
 // retransmission timeout (RTO)", and "the loss recovery algorithm outlined in this document MUST be
 // terminated".
+//
+// RFC 2018 sec 5.1: "when a retransmit timeout occurs the data sender MUST ignore prior SACK information in determining
+// which data to retransmit."
 void test_a_retransmission_timeout_expunges_the_scoreboard(void)
 {
     sack_conn(work_a);

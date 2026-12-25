@@ -73,6 +73,8 @@ typedef struct
  *                                    @c source_method. RFC 1812 sec 5.3.8 has this per interface, and has it off by
  *                                    default
  * @var ForwardIfArgs::source_method  the method of RFC 3704
+ * @var ForwardIfArgs::check_source6  an IPv6 packet that came by this interface goes on only where the path back to its
+ *                                    source leaves by it too (RFC 3704 sec 2.2)
  * @var ForwardIfArgs::index          which interface
  */
 typedef struct
@@ -83,6 +85,9 @@ typedef struct
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_REVERSE_PATH
     embed_bool check_source;
     IdemIpIp4ReversePath source_method;
+#endif
+#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP6_REVERSE_PATH
+    embed_bool check_source6;
 #endif
     uint8_t index;
 } ForwardIfArgs;

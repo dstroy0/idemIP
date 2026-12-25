@@ -63,6 +63,9 @@ typedef struct
     embed_bool check_source[IDEMIP_NETIF_COUNT];
     IdemIpIp4ReversePath source_method[IDEMIP_NETIF_COUNT];
 #endif
+#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP6_REVERSE_PATH
+    embed_bool check_source6[IDEMIP_NETIF_COUNT];
+#endif
 } ForwardIfs;
 
 IDEMIP_ASSERT_REGION(IDEMIP_FORWARD_OFF_CTX, sizeof(ForwardCtx), IDEMIP_FORWARD_OFF_IFS, "forward's context");
@@ -402,6 +405,7 @@ static const IdemIpStatsCounter g_forward_drop6[] = {
     [IDEMIP_IP6_FORWARD_R_LINK_LOCAL] = IDEMIP_STAT_IP6_IN_ADDR_ERRORS,
     [IDEMIP_IP6_FORWARD_R_SCOPE] = IDEMIP_STAT_IP6_IN_ADDR_ERRORS,
     [IDEMIP_IP6_FORWARD_R_SRC_ENDED] = IDEMIP_STAT_IP6_IN_ADDR_ERRORS,
+    [IDEMIP_IP6_FORWARD_R_SRC_PATH] = IDEMIP_STAT_IP6_IN_DISCARDS,
     [IDEMIP_IP6_FORWARD_R_NO_ROUTE] = IDEMIP_STAT_IP6_IN_NO_ROUTES,
     [IDEMIP_IP6_FORWARD_R_HOP_LIMIT] = IDEMIP_STAT_IP6_IN_HDR_ERRORS,
 };
@@ -462,6 +466,32 @@ static embed_bool forward_source_ended(const Ip6PathArgs *ask)
     return EMBED_FALSE;
 }
 
+// The check of RFC 2827, for an interface that has it on. RFC 3704 sec 2.2: "if the packet is received on the interface
+// which would be used to forward the traffic to the source of the packet, it passes the check." RFC 4007 sec 6 has a
+// link-local source on the link of the packet.
+//
+// RFC 7084 sec 4.5: "The IPv6 CE router SHOULD support ingress filtering in accordance with BCP 38 [RFC2827]."
+static embed_bool forward_source_failed6(uint8_t *work, const Ip6PathArgs *ask)
+{
+#if IDEMIP_ENABLE_IP6_REVERSE_PATH
+    const uint8_t netif = FORWARD_IO(work)->input_args.netif;
+    if (FORWARD_IFS(work)->check_source6[netif])
+    {
+        const embed_bool link_local = (embed_bool)(idemip_ip6_addr_type(ask->src) == IDEMIP_IP6_TYPE_LINK_LOCAL);
+        Ip6PathArgs back = *ask;
+        back.dst = ask->src;
+        back.src = ask->dst;
+        back.on = link_local ? netif : (uint8_t)IDEMIP_PATH_NETIF_ANY;
+        Ip6Path way;
+        return (embed_bool)(ip6_path.choose(&back, &way) != IDEMIP_PATH_ERR_NONE || way.netif != netif);
+    }
+#else
+    (void)work;
+    (void)ask;
+#endif
+    return EMBED_FALSE;
+}
+
 static void forward_ip6(uint8_t *work)
 {
     ForwardIo *const io = FORWARD_IO(work);
@@ -499,6 +529,7 @@ static void forward_ip6(uint8_t *work)
                                           .out_netif = path.netif,
                                           .routed = routed,
                                           .src_ended = forward_source_ended(&ask),
+                                          .src_failed = forward_source_failed6(work, &ask),
                                           .ll_multicast = forward_link_multicast(args->link_dst),
                                           .ll_broadcast = idemip_eth_is_broadcast(args->link_dst),
                                           .src_neighbor = forward_is_neighbor(work, args->netif, ask.src)};
@@ -607,6 +638,9 @@ void idemip_forward_if_bind(uint8_t *work)
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_REVERSE_PATH
     ifs->check_source[args->index] = args->check_source;
     ifs->source_method[args->index] = args->source_method;
+#endif
+#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP6_REVERSE_PATH
+    ifs->check_source6[args->index] = args->check_source6;
 #endif
     io->status = IDEMIP_OK;
 }

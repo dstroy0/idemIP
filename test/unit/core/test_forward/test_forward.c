@@ -10,6 +10,7 @@
 
 #include "src/icmp/icmp.h"
 #include "src/icmp/icmpv6.h"
+#include "src/icmp/icmpv6_defines.h"
 #include "support/router.h"
 #include <unity.h>
 
@@ -311,6 +312,50 @@ void test_the_check_of_a_source_address(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
 #else
     TEST_IGNORE_MESSAGE("the build does not check a source address");
+#endif
+}
+
+// The strict method of RFC 3704 sec 2.2, which is off until a person asks for it. RFC 4443 sec 3.1: "If the reason for
+// the failure to deliver is that the packet with this source address is not allowed due to ingress or egress filtering
+// policies, the Code field is set to 5."
+//
+// RFC 7084 sec 4.5: "The IPv6 CE router SHOULD support ingress filtering in accordance with BCP 38 [RFC2827]."
+void test_the_check_of_an_ipv6_source_address(void)
+{
+#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP6_REVERSE_PATH
+    static const RouterAddr6 other_link = R6(1u, 10u);
+    static const RouterAddr6 nowhere = R6(7u, 1u);
+    static const RouterAddr6 local[2] = {R6_LL(9u), R6_LL(10u)};
+    (void)r_packet6(other_link, r6_host[1], 8u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, from(0u), "the check is on by default");
+    r_logged = 0u;
+    io()->if_args.index = 0u;
+    io()->if_args.nd6 = r.nd6[0];
+    io()->if_args.check_source6 = EMBED_TRUE;
+    Forward.if_bind(r.forward);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    (void)from(0u);
+    owes((uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_SRC_POLICY, 0u);
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP6_IN_DISCARDS));
+    (void)r_packet6(nowhere, r6_host[1], 8u);
+    (void)from(0u);
+    owes((uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_SRC_POLICY, 0u);
+    TEST_ASSERT_EQUAL_UINT(0u, r_logged);
+    (void)r_packet6(r6_host[0], r6_host[1], 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    // A link-local source is on the link that it came by, and the other interface has no check.
+    r_learn6(0u, local[1], r_host_mac[0]);
+    (void)r_packet6(local[0], local[1], 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    (void)r_packet6(nowhere, r6_host[0], 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(1u));
+    // No path goes back to the loopback address. RFC 4291 sec 2.5.3 has no message for it.
+    static const RouterAddr6 loopback = {[15] = 1u};
+    (void)r_packet6(loopback, r6_host[1], 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+    TEST_ASSERT_FALSE(io()->owed);
+#else
+    TEST_IGNORE_MESSAGE("the build does not check an IPv6 source address");
 #endif
 }
 

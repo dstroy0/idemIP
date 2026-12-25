@@ -1415,6 +1415,9 @@ static embed_bool d_tcp_duplicate(uint8_t *work, uint16_t pcb)
 // RFC 9293 sec 3.10.7.4 SHLD-31: "Segments with higher beginning sequence numbers SHOULD be held for
 // later processing." Holding one is pinning the receive descriptor it lies in and linking the entry
 // into the connection's out-of-order queue in sequence order.
+//
+// RFC 2018 sec 4: "The receiver SHOULD send an ACK for every valid segment that arrives containing new data"
+// RFC 2018 sec 4: "each of these "duplicate" ACKs SHOULD bear a SACK option."
 static void d_tcp_hold(uint8_t *work, uint16_t pcb)
 {
     // The resolver takes its stream in order, and keeps no frame. The peer sends the segment again.

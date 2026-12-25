@@ -888,6 +888,13 @@ static void expect_block(const Sent *got, unsigned index, uint32_t left, uint32_
 
 // RFC 2018 sec 4: "SACK options SHOULD be included in all ACKs which do not ACK the highest sequence number in the data
 // receiver's queue." The first block has the segment that came last, and the others follow, the most recent one ahead.
+//
+// RFC 2018 sec 4: "If the data receiver generates SACK options under any circumstance, it SHOULD generate them under
+// all permitted circumstances."
+// RFC 2018 sec 4: "If the data receiver has not received a SACK-Permitted option for a given connection, it MUST NOT
+// send SACK options on that connection."
+// RFC 2018 sec 4: "The receiver SHOULD send an ACK for every valid segment that arrives containing new data"
+// RFC 2018 sec 4: "each of these "duplicate" ACKs SHOULD bear a SACK option."
 void test_an_ack_has_the_blocks_above_a_hole(void)
 {
     static const struct
@@ -932,6 +939,9 @@ void test_an_ack_has_the_blocks_above_a_hole(void)
 }
 
 // A segment inside data that is held already names the whole block still.
+//
+// RFC 2018 sec 4: "MUST specify the contiguous block of data containing the segment which triggered this ACK, unless
+// that segment advanced the Acknowledgment Number field in the header."
 void test_a_block_holds_a_segment_inside_it(void)
 {
     (void)connection((uint16_t)IDEMIP_TCP_CTL_SACK_OK);
@@ -956,6 +966,9 @@ void test_a_block_holds_a_segment_inside_it(void)
 
 // RFC 2018 sec 4 has no block that is a subset of a block ahead of it. A segment that joins the blocks takes each of
 // them out of the list, and the block that it does not reach stays.
+//
+// RFC 2018 sec 4: "MUST specify the contiguous block of data containing the segment which triggered this ACK, unless
+// that segment advanced the Acknowledgment Number field in the header."
 void test_a_segment_that_joins_blocks_leaves_one(void)
 {
     static const uint32_t order[] = {301u, 501u, 101u, 321u};
@@ -1165,6 +1178,9 @@ void test_a_duplicate_takes_no_place_of_the_queue(void)
 
 // The segments that report nothing: the peer did not agree to SACK, the octet is ahead of the first one of the peer as
 // in a probe of RFC 9293 sec 3.8.4, or the segment is a SYN or a reset.
+//
+// RFC 2018 sec 4: "If the data receiver has not received a SACK-Permitted option for a given connection, it MUST NOT
+// send SACK options on that connection."
 void test_a_segment_with_no_duplicate_reports_nothing(void)
 {
     static const Range twice[] = {{0u, 20u}, {0u, 20u}};
@@ -1286,6 +1302,8 @@ void test_the_ack_of_a_ce_mark_waits_for_a_place(void)
 //
 // RFC 9768 sec 3.2.2.5.1: "All that is necessary here is to require that these ACKs of ACKs MUST NOT contain any SACK
 // blocks"
+// RFC 2018 sec 4: "The data receiver SHOULD include as many distinct SACK blocks as possible in the SACK option."
+// RFC 2018 sec 4: "The SACK option SHOULD be filled out by repeating the most recently reported SACK blocks"
 void test_the_newest_blocks_go_in_the_room_that_is_there(void)
 {
     const uint16_t pcb = connection((uint16_t)(IDEMIP_TCP_CTL_SACK_OK | IDEMIP_TCP_CTL_TS_OK));
@@ -2368,6 +2386,9 @@ void test_a_zero_window_gets_probes(void)
 
 // RFC 6298 (5.4) to (5.6), and RFC 5681 sec 3.1: after a timeout, one segment goes, and the ACKs then let the others
 // out in slow start.
+//
+// RFC 2018 sec 5: "The data sender MUST retransmit the segment at the left edge of the window after a retransmit
+// timeout, whether or not the SACKed bit is on for that segment."
 void test_a_timeout_sends_the_lost_segments_again(void)
 {
     const uint16_t pcb = established(0u, PEER_WINDOW);
@@ -2523,6 +2544,9 @@ void test_the_answers_to_probes_are_no_duplicate_acks(void)
 }
 
 // RFC 6675 sec 5, or RFC 8985 sec 6.2: the SACK blocks name the one segment that is lost, and it alone goes again.
+//
+// RFC 2018 sec 8: "the sender MUST NOT discard data before it is acknowledged by the Acknowledgment Number field in the
+// TCP header."
 void test_the_sack_blocks_name_the_lost_segment(void)
 {
     const uint16_t pcb = established(IDEMIP_TCP_OUT_OPT_SACK_PERM, PEER_WINDOW);

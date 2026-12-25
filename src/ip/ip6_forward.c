@@ -376,6 +376,15 @@ void idemip_ip6_forward_decide(uint8_t *work)
         return;
     }
 
+    // RFC 4443 sec 3.1: "If the reason for the failure to deliver is that the packet with this source address is not
+    // allowed due to ingress or egress filtering policies, the Code field is set to 5."
+    if (a->src_failed)
+    {
+        ip6_forward_drop_icmp(io, IDEMIP_IP6_FORWARD_R_SRC_PATH, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE,
+                              (uint8_t)IDEMIP_ICMP6_DU_SRC_POLICY, icmp_ok);
+        return;
+    }
+
     // RFC 4443 sec 3.1 Code 0, "No route to destination", which its Description gives as the answer
     // "in response to a packet that cannot be delivered to its destination address for reasons other
     // than congestion".

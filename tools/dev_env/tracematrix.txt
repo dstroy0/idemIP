@@ -1132,6 +1132,12 @@ RFC7084-4.4.2-MUST-2 76c1b9d3 the library has no DS-Lite tunnel
 RFC7084-4.4.2-MUST-3 6c162dce the library has no DS-Lite tunnel
 RFC7084-4.4.2-SHOULD-2 b550e158 the library has no DS-Lite tunnel
 RFC7084-4.5-MUST-1 a130496a it tells why the clause before it is a SHOULD, and it asks for nothing
+RFC2018-5.1-MUST-1 40ba3ee8 RFC 5681 and RFC 9438 have the congestion control now, and their clauses are in this register
+RFC2018-8-MUST-1 24c0d681 the receiver keeps each octet that it reported until the application takes it, so it discards no reported data
+RFC2018-8-MUST-2 09cc2f6d the receiver keeps each octet that it reported until the application takes it, so it discards no reported data
+RFC2018-8-MUST-3 d644e85e the receiver keeps each octet that it reported until the application takes it, so it discards no reported data
+RFC2883-3-MUST-1 ce6fe241 it quotes RFC 2018 sec 4, and the register has that clause under RFC 2018
+RFC2883-3-SHOULD-1 a388f353 it quotes RFC 2018 sec 4, and the register has that clause under RFC 2018
 
 [deviation]
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources

@@ -1318,6 +1318,9 @@ static embed_bool tcp_in_sacked_add(TcpInIo *io, uint32_t left, uint32_t right)
 // second SACK block", which sec 4 (4) has "specify that (possibly larger) block of data". The test is
 // against SEG.ACK, since an implementation "MUST NOT compare the sequence space in the SACK block to
 // the TCP state variable snd.una".
+//
+// RFC 2883 sec 5: "An implementation MUST NOT compare the sequence space in the SACK block to the TCP state variable
+// snd.una"
 static void tcp_in_dsack(TcpInIo *io)
 {
     const uint32_t left = io->opts.sack_left[0];
@@ -1341,6 +1344,8 @@ static void tcp_in_dsack(TcpInIo *io)
 // RFC 6675 sec 4 Update (): "Given the information provided in an ACK, each octet that is cumulatively
 // ACKed or SACKed should be marked accordingly in the scoreboard data structure". Only a connection
 // with SACK keeps the scoreboard.
+//
+// RFC 2018 sec 5: "the data sender SHOULD record the selective acknowledgment for future reference."
 static void tcp_in_sack_update(TcpInIo *io)
 {
     if ((io->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) == 0u)
@@ -2710,6 +2715,10 @@ void idemip_tcp_accecn_sent(TcpPcbAccecn *state)
 // RFC 2018 sec 4: the first block has "the segment which triggered this ACK", and the option repeats "the most recently
 // reported SACK blocks ... that are not subsets of a SACK block already included". The new block is whole, so each
 // block that it touches is part of it, and leaves the list. With each place full, the oldest block leaves it.
+//
+// RFC 2018 sec 4: "MUST specify the contiguous block of data containing the segment which triggered this ACK, unless
+// that segment advanced the Acknowledgment Number field in the header."
+// RFC 2018 sec 4: "The SACK option SHOULD be filled out by repeating the most recently reported SACK blocks"
 void idemip_tcp_sack_hold(TcpPcbCtl *ctl, uint32_t left, uint32_t right)
 {
     uint32_t put_left = left;
@@ -2741,6 +2750,8 @@ void idemip_tcp_sack_hold(TcpPcbCtl *ctl, uint32_t left, uint32_t right)
 
 // RFC 9768 sec 3.2.2.5.1: "All that is necessary here is to require that these ACKs of ACKs MUST NOT contain any SACK
 // blocks"
+//
+// RFC 2018 sec 4: "The data receiver SHOULD include as many distinct SACK blocks as possible in the SACK option."
 uint8_t idemip_tcp_sack_blocks(TcpPcbCtl *ctl, uint32_t rcv_nxt)
 {
     uint8_t count = 0u;

@@ -1637,6 +1637,18 @@ EMBED_STATIC_ASSERT(IDEMIP_ENABLE_TCP_DSACK || !IDEMIP_ENABLE_TCP_ACCECN,
 #endif
 
 /**
+ * @brief The source address validation of a forwarded IPv6 packet, RFC 2827 by the strict method of RFC 3704 sec 2.2:
+ * 1 on, 0 off.
+ *
+ * RFC 7084 sec 4.5 S-2 has a router between a site and a provider support it. The check is off on each interface until
+ * the caller asks for it with @c ForwardIfArgs::check_source6. The source of a packet that fails gets the error of RFC
+ * 4443 sec 3.1 with code 5.
+ */
+#ifndef IDEMIP_ENABLE_IP6_REVERSE_PATH
+#define IDEMIP_ENABLE_IP6_REVERSE_PATH 1
+#endif
+
+/**
  * @brief The dead gateway detection of RFC 1122 sec 3.3.1.4 in the routing table: 1 on, 0 off.
  *
  * The IP layer MUST detect the failure of a gateway and take another one (sec 3.3.1.5). With IDEMIP_ENABLE_IP_OUTPUT,

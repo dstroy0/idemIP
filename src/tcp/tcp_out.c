@@ -1412,6 +1412,8 @@ static void tcp_out_cubic_ack(TcpOutIo *io, uint32_t acked)
 // which case "the value of ssthresh is held constant"; and "upon a timeout ... cwnd MUST be set to no
 // more than the loss window, LW, which equals 1 full-sized segment".
 // The doubling of the RTO is the exponential backoff of RFC 9293 MUST-19.
+// RFC 2018 sec 5.1: "when a retransmit timeout occurs the data sender MUST ignore prior SACK information in determining
+// which data to retransmit."
 void idemip_tcp_out_rtx_expire(uint8_t *work)
 {
     if (!work)
@@ -1461,7 +1463,7 @@ void idemip_tcp_out_rtx_expire(uint8_t *work)
     }
     io->ctl.rto = tcp_out_rto_bound(io->ctl.rto << 1);
     io->ctl.rtx_deadline = tcp_out_deadline(io->timer_args.now_ms, io->ctl.rto);
-    // (5.7)'s precondition, "the timer expires awaiting the ACK of a SYN segment", which rtx_arm
+    // The precondition of RFC 6298 (5.7), "the timer expires awaiting the ACK of a SYN segment", which rtx_arm
     // reads once the handshake has completed.
     if (io->state == IDEMIP_TCP_STATE_SYN_SENT || io->state == IDEMIP_TCP_STATE_SYN_RECEIVED)
     {
@@ -4129,6 +4131,11 @@ static uint32_t tcp_out_ts_offset(uint8_t *work)
 // The options of a segment with no SYN. RFC 7323 sec 3.2 has the timestamps in each one. RFC 5925 sec 7.6 has the
 // signature before the SACK blocks, and those take the place that stays: "SACK options SHOULD be included in all ACKs
 // which do not ACK the highest sequence number in the data receiver's queue" (RFC 2018 sec 4).
+//
+// RFC 2018 sec 4: "If the data receiver generates SACK options under any circumstance, it SHOULD generate them under
+// all permitted circumstances."
+// RFC 2018 sec 4: "If the data receiver has not received a SACK-Permitted option for a given connection, it MUST NOT
+// send SACK options on that connection."
 static void tcp_out_kinds(TcpOutIo *io)
 {
     TcpOutBuildArgs *const a = &io->build_args;
@@ -4595,6 +4602,9 @@ static void tcp_out_gather(uint8_t *work, uint8_t *to, uint32_t seq, uint32_t le
 
 // RFC 9293 sec 3.10.7.4 fifth: "Any segments on the retransmission queue that are thereby entirely acknowledged are
 // removed." With @p every, all of them go (sec 3.10.5).
+//
+// RFC 2018 sec 8: "the sender MUST NOT discard data before it is acknowledged by the Acknowledgment Number field in the
+// TCP header."
 static void tcp_out_release(uint8_t *work, embed_bool every)
 {
     const uint32_t una = TCP_OUT_IO(work)->vars.snd_una;
@@ -5156,6 +5166,9 @@ static embed_bool tcp_out_timed_out(uint8_t *work, uint16_t pcb, TcpOutWay *way)
 
 // The timers of a connection with data, one at a time, and then the data that waits. True where a step ran. A segment
 // that finds no place leaves its timer due.
+//
+// RFC 2018 sec 5: "The data sender MUST retransmit the segment at the left edge of the window after a retransmit
+// timeout, whether or not the SACKed bit is on for that segment."
 static embed_bool tcp_out_timers(uint8_t *work, uint16_t pcb, TcpOutWay *way)
 {
     TcpOutIo *const io = TCP_OUT_IO(work);

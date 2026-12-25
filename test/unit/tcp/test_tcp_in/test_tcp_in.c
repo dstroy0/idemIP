@@ -2800,6 +2800,8 @@ static void sack_seg(uint8_t *w, uint32_t ack, uint8_t blocks, const uint32_t *e
 // Update (): "each octet that is cumulatively ACKed or SACKed should be marked accordingly in the
 // scoreboard data structure". A block joins each range it overlaps or touches. Only a block that marks
 // a new octet makes the ACK an RFC 6675 sec 2 duplicate acknowledgment.
+//
+// RFC 2018 sec 5: "the data sender SHOULD record the selective acknowledgment for future reference."
 void test_a_sack_block_marks_the_scoreboard_and_reports_new_information(void)
 {
     sack_conn(work_a);
@@ -2904,6 +2906,9 @@ void test_a_full_scoreboard_gives_way_from_its_highest_range(void)
 // first block is a D-SACK block where the second block holds it. A first block that the second does not
 // hold, and a lone block above the ACK, are no D-SACK. Without IDEMIP_ENABLE_TCP_RACK, tcp_in reports
 // none.
+//
+// RFC 2883 sec 5: "An implementation MUST NOT compare the sequence space in the SACK block to the TCP state variable
+// snd.una"
 void test_a_dsack_block_is_reported_with_its_edges(void)
 {
     const uint32_t dsack = IDEMIP_ENABLE_TCP_RACK ? (uint32_t)IDEMIP_TCP_IN_ACT_DSACK : 0u;
