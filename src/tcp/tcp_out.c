@@ -3460,9 +3460,10 @@ void idemip_tcp_out_wnd_open(uint8_t *work)
     }
     const embed_bool stopped = (io->vars.rcv_wnd < least) ? EMBED_TRUE : EMBED_FALSE;
     io->vars.rcv_wnd = space;
-    // The peer sends data in these three states alone. In each later one, its FIN has come.
-    const embed_bool open = (io->state == IDEMIP_TCP_STATE_ESTABLISHED || io->state == IDEMIP_TCP_STATE_FIN_WAIT_1 ||
-                             io->state == IDEMIP_TCP_STATE_FIN_WAIT_2)
+    // The peer sends data in these four states alone, and in SYN-RECEIVED with its SYN (RFC 7413 sec 4.2.2). In each
+    // later one, its FIN has come.
+    const embed_bool open = (io->state == IDEMIP_TCP_STATE_SYN_RECEIVED || io->state == IDEMIP_TCP_STATE_ESTABLISHED ||
+                             io->state == IDEMIP_TCP_STATE_FIN_WAIT_1 || io->state == IDEMIP_TCP_STATE_FIN_WAIT_2)
                                 ? EMBED_TRUE
                                 : EMBED_FALSE;
     if (!open || (io->ctl.ack_segs != 0u && !stopped))

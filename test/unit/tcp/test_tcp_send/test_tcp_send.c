@@ -1635,6 +1635,8 @@ void test_an_application_takes_the_data_of_a_syn(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_RECEIVED, (loaded(pcb), table()->state));
     TEST_ASSERT_EQUAL_UINT32(IRS + 51u, table()->vars.rcv_nxt);
     TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    const Sent answered = sent(0u);
+    TEST_ASSERT_EQUAL_HEX16_MESSAGE(10u, idemip_tcp_window(answered.seg), "the data of the SYN is in the buffer");
     io()->run_args = (TcpOutRunArgs){.pcb = pcb, .len = 51u, .now_ms = g_now};
     TcpOut.taken(work);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "the SYN had 50 octets");
@@ -1642,6 +1644,7 @@ void test_an_application_takes_the_data_of_a_syn(void)
     TcpOut.taken(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     TEST_ASSERT_EQUAL_UINT32(60u, (loaded(pcb), table()->vars.rcv_wnd));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(g_now, table()->ctl.ack_deadline, "the peer stopped, so the update does not wait");
     tick_at(g_now + 1u);
     TEST_ASSERT_EQUAL_UINT_MESSAGE(1u, g_logged, "the peer has no connection yet");
     receive(IRS + 51u, table()->vars.iss + 1u, IDEMIP_TCP_ACK, 0u);
