@@ -83,9 +83,9 @@ int main(void)
   run_test(test_long_associated_data, "test_long_associated_data", 168);
   run_test(test_each_length_gives_the_values_of_openssl, "test_each_length_gives_the_values_of_openssl", 211);
   run_test(test_a_record_that_is_not_right_does_not_open, "test_a_record_that_is_not_right_does_not_open", 222);
-  run_test(test_the_length_in_front_of_the_associated_data, "test_the_length_in_front_of_the_associated_data", 283);
-  run_test(test_a_key_has_a_last_call, "test_a_key_has_a_last_call", 301);
-  run_test(test_a_tag_alone_does_not_open, "test_a_tag_alone_does_not_open", 329);
+  run_test(test_the_length_in_front_of_the_associated_data, "test_the_length_in_front_of_the_associated_data", 281);
+  run_test(test_a_key_has_a_last_call, "test_a_key_has_a_last_call", 299);
+  run_test(test_a_tag_alone_does_not_open, "test_a_tag_alone_does_not_open", 327);
   run_test(test_a_record_that_ccm_does_not_have, "test_a_record_that_ccm_does_not_have", 355);
   run_test(test_the_key_and_the_wipe, "test_the_key_and_the_wipe", 370);
 

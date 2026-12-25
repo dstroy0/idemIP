@@ -98,18 +98,18 @@ int main(void)
   run_test(test_a_full_ring_does_not_lose_the_test, "test_a_full_ring_does_not_lose_the_test", 182);
   run_test(test_two_hosts_find_each_other, "test_two_hosts_find_each_other", 199);
   run_test(test_the_owner_defends_its_address, "test_the_owner_defends_its_address", 232);
-  run_test(test_a_message_that_is_not_valid_changes_nothing, "test_a_message_that_is_not_valid_changes_nothing", 256);
-  run_test(test_a_router_advertisement_configures_a_host, "test_a_router_advertisement_configures_a_host", 311);
-  run_test(test_an_advertisement_that_is_not_valid_configures_nothing, "test_an_advertisement_that_is_not_valid_configures_nothing", 368);
-  run_test(test_the_lifetimes_of_an_address_end, "test_the_lifetimes_of_an_address_end", 384);
-  run_test(test_a_temporary_address_has_a_successor, "test_a_temporary_address_has_a_successor", 414);
-  run_test(test_an_optimistic_address_is_in_use_at_once, "test_an_optimistic_address_is_in_use_at_once", 446);
-  run_test(test_the_application_hears_of_the_servers_and_the_flags, "test_the_application_hears_of_the_servers_and_the_flags", 473);
-  run_test(test_a_prefix_for_delegation_gives_no_address, "test_a_prefix_for_delegation_gives_no_address", 520);
-  run_test(test_a_redirect_changes_the_next_hop, "test_a_redirect_changes_the_next_hop", 543);
-  run_test(test_an_address_of_the_caller_gets_its_test, "test_an_address_of_the_caller_gets_its_test", 581);
-  run_test(test_an_interface_that_goes_down_begins_again, "test_an_interface_that_goes_down_begins_again", 631);
-  run_test(test_a_router_configures_nothing_from_another_router, "test_a_router_configures_nothing_from_another_router", 660);
+  run_test(test_a_message_that_is_not_valid_changes_nothing, "test_a_message_that_is_not_valid_changes_nothing", 258);
+  run_test(test_a_router_advertisement_configures_a_host, "test_a_router_advertisement_configures_a_host", 316);
+  run_test(test_an_advertisement_that_is_not_valid_configures_nothing, "test_an_advertisement_that_is_not_valid_configures_nothing", 373);
+  run_test(test_the_lifetimes_of_an_address_end, "test_the_lifetimes_of_an_address_end", 389);
+  run_test(test_a_temporary_address_has_a_successor, "test_a_temporary_address_has_a_successor", 419);
+  run_test(test_an_optimistic_address_is_in_use_at_once, "test_an_optimistic_address_is_in_use_at_once", 451);
+  run_test(test_the_application_hears_of_the_servers_and_the_flags, "test_the_application_hears_of_the_servers_and_the_flags", 478);
+  run_test(test_a_prefix_for_delegation_gives_no_address, "test_a_prefix_for_delegation_gives_no_address", 525);
+  run_test(test_a_redirect_changes_the_next_hop, "test_a_redirect_changes_the_next_hop", 548);
+  run_test(test_an_address_of_the_caller_gets_its_test, "test_an_address_of_the_caller_gets_its_test", 586);
+  run_test(test_an_interface_that_goes_down_begins_again, "test_an_interface_that_goes_down_begins_again", 635);
+  run_test(test_a_router_configures_nothing_from_another_router, "test_a_router_configures_nothing_from_another_router", 664);
 
   return UNITY_END();
 }

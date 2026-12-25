@@ -253,6 +253,8 @@ void test_the_owner_defends_its_address(void)
 }
 
 // RFC 4861 sec 7.1.1 and sec 7.1.2 have a node discard each of these. The good one of each pair is the control.
+// RFC 4861 sec 7.1.2: "A node MUST silently discard any received Neighbor Advertisement messages that do not satisfy
+// all of the following validity checks".
 void test_a_message_that_is_not_valid_changes_nothing(void)
 {
     static const Addr6 peer = {0xFEu, 0x80u, [15] = 0x77u};
@@ -292,6 +294,9 @@ void test_a_message_that_is_not_valid_changes_nothing(void)
     tell(peer, g_all_nodes);
     answer(g_all_nodes, IDEMIP_ICMP6_NA_FLAG_O, g_mac[1]);
     tell(peer, own);
+    // One that a router forwarded, which would change the hardware address.
+    answer(peer, IDEMIP_ICMP6_NA_FLAG_O, g_mac[1]);
+    tell_from(peer, own, 254u);
     // sec 7.2.5: "If no entry exists, the advertisement SHOULD be silently discarded."
     answer(other, IDEMIP_ICMP6_NA_FLAG_O, g_mac[1]);
     tell(other, own);

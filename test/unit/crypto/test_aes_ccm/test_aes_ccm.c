@@ -272,9 +272,7 @@ static void expect_refused(size_t nonce_len, size_t aad_len, size_t len)
     TEST_ASSERT_EQUAL_HEX8(9u, tag[0]);
 }
 
-// SP 800-38C sec 6: "The prerequisites and inputs shall meet the requirements in Section 5." SP 800-38C sec A.1: "The
-// bit length of each input string, i.e., N, A, and P, shall be a multiple of 8 bits", and "each input string shall be
-// an octet string". RFC 5116 sec 2.1: "Otherwise, the number of octets in the nonce SHOULD be twelve (12)." RFC 5116
+// RFC 5116 sec 2.1: "Otherwise, the number of octets in the nonce SHOULD be twelve (12)." RFC 5116
 // sec 4: "The value of P_MAX MUST be larger than zero, and SHOULD be at least 65,536 (2^16) octets." RFC 5116 sec 4:
 // "The value of A_MAX MUST be larger than zero, and SHOULD be at least 65,536 (2^16) octets." RFC 5116 sec 4: "Each
 // AEAD algorithm MUST accept any nonce with a length between N_MIN and N_MAX octets", and "Each algorithm SHOULD accept
@@ -350,7 +348,9 @@ void test_a_tag_alone_does_not_open(void)
     TEST_ASSERT_EQUAL_HEX8(7u, text[0]);
 }
 
-// SP 800-38C sec A.1: the nonce has 7 to 13 octets, and the length of the text goes in the octets that it leaves.
+// SP 800-38C sec 6: "The prerequisites and inputs shall meet the requirements in Section 5." SP 800-38C sec A.1: "The
+// bit length of each input string, i.e., N, A, and P, shall be a multiple of 8 bits", and "each input string shall be
+// an octet string". The nonce has 7 to 13 octets, and the length of the text goes in the octets that it leaves.
 // RFC 5116 sec 2.1: "it MUST return an error code and it MUST NOT output any other information".
 void test_a_record_that_ccm_does_not_have(void)
 {

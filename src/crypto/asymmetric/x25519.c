@@ -70,8 +70,7 @@ static void x25519_step(X25519Work *set)
 // The ladder of RFC 7748 sec 5 over the coordinate in x_1. The scalar has the bits that decodeScalar25519 sets and
 // clears.
 //
-// RFC 7748 sec 5: "The cswap function SHOULD be implemented in constant time". "For X25519, the unused, most
-// significant bit MUST be zero."
+// RFC 7748 sec 5: "For X25519, the unused, most significant bit MUST be zero."
 static void x25519_ladder(X25519Work *set, const uint8_t *scalar, uint8_t *out)
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = set->scalar, .at = scalar, .size = (size_t)IDEMIP_X25519_LEN);

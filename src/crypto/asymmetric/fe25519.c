@@ -247,6 +247,7 @@ void idemip_fe25519_root(Fe25519 *out, const Fe25519 *in, Fe25519 *spare, uint32
     idemip_fe25519_mul(out, out, in, wide);
 }
 
+// RFC 7748 sec 5: "The cswap function SHOULD be implemented in constant time (i.e., independent of the swap argument)."
 void idemip_fe25519_swap(Fe25519 *left, Fe25519 *right, uint32_t swap)
 {
     const uint32_t mask = 0u - swap;

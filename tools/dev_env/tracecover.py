@@ -39,8 +39,9 @@ def run_case(build, name, extra=None):
     """(state of the case, its output)"""
     suite, case = name.split(".", 1)
     environment = dict(os.environ, IDEMIP_CASE=case, **(extra or {}))
-    # A fault can make a loop endless. A case of Unity takes milliseconds, and the vectors some seconds.
-    limit = 240 if suite == "acvp_run" else 10
+    # A fault can make a loop endless, so each case has a limit. A case of the DRBG runs for many seconds in a coverage
+    # build. A limit below that reports a failure that is none, and a fault that no case found.
+    limit = 240 if suite == "acvp_run" else 60
     command = [os.path.join(build, "test", suite)]
     if suite == "acvp_run":
         command = [sys.executable, "test/acvp/acvp.py", "--first", "--only", case, "--program", command[0]]

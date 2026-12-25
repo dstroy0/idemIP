@@ -3172,6 +3172,8 @@ static embed_bool d_ndp(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, s
 // multicast destination, and the Redirect naming the current first-hop router. That is the division
 // arp_table and d_arp already use.
 //
+// RFC 4861 sec 7.1.2: "A node MUST silently discard any received Neighbor Advertisement messages that do not satisfy
+// all of the following validity checks".
 // RFC 4861 sec 7.1.1: "A node MUST silently discard any received Neighbor Solicitation messages that do not satisfy all
 // of the following validity checks".
 static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, size_t msg_len, uint8_t type)
