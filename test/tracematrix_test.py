@@ -7,7 +7,9 @@
 """
 import os
 import sys
+import subprocess
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools", "dev_env"))
@@ -588,6 +590,19 @@ class Builds(unittest.TestCase):
 
 class OneCase(unittest.TestCase):
     """What tracecover.py accepts as one case that ran and passed."""
+
+    def test_a_gcovr_that_stops_has_its_reason_in_the_error(self):
+        told = subprocess.CompletedProcess([], 64, b"", b"(ERROR) a reason\n")
+        with mock.patch.object(tracecover.subprocess, "run", return_value=told) as run:
+            with self.assertRaisesRegex(SystemExit, "64.*a reason"):
+                tracecover.report_of("build", "root")
+        # The vectors run a rotation more than 2^32 times, which gcovr takes for a fault of gcov.
+        self.assertIn("--gcov-suspicious-hits-threshold=0", run.call_args.args[0])
+
+    def test_the_report_of_gcovr(self):
+        told = subprocess.CompletedProcess([], 0, b'{"files": []}', b"")
+        with mock.patch.object(tracecover.subprocess, "run", return_value=told):
+            self.assertEqual(tracecover.report_of("build", "root"), {"files": []})
 
     def test_the_words_of_unity(self):
         self.assertTrue(tracecover.passed("test_a", 0, "-----\n1 Tests 0 Failures 0 Ignored \nOK\n"))

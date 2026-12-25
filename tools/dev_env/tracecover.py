@@ -93,12 +93,25 @@ def functions_in(report, root):
     return out
 
 
+def report_of(build, root):
+    """The JSON report of gcovr over @p build. The vectors run a function more than 2^32 times, and gcovr takes such a
+    count for a fault of gcov, so its threshold is off."""
+    whole = subprocess.run(
+        ["gcovr", "--merge-mode-functions=separate", "--gcov-suspicious-hits-threshold=0", "--root", root]
+        + ["--filter", "src/", "--json", "-", build],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+        cwd=root,
+    )
+    if whole.returncode != 0:
+        raise SystemExit("gcovr: exit %d: %s" % (whole.returncode, whole.stderr.decode("utf-8", "replace").strip()))
+    return json.loads(whole.stdout)
+
+
 def branches(build, root, matrix, items):
     """[taken, total] of the branches of each linked function, from the counts of the complete run."""
-    whole = subprocess.run(
-        ["gcovr", "--merge-mode-functions=separate", "--root", root, "--filter", "src/", "--json", "-", build], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, cwd=root
-    )
-    report = json.loads(whole.stdout)
+    report = report_of(build, root)
     out = {}
     for one in report["files"]:
         path = one["file"]
