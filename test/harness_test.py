@@ -16,6 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "test"))
 sys.path.insert(0, os.path.join(ROOT, "test", "fuzz"))
 sys.path.insert(0, os.path.join(ROOT, "tools", "dev_env"))
+import harness  # noqa: E402
 import harness_build as hb  # noqa: E402
 import mutate  # noqa: E402
 import sonar  # noqa: E402
@@ -36,6 +37,72 @@ def read(root, name):
 def read_bytes(*parts):
     with open(os.path.join(*parts), "rb") as handle:
         return handle.read()
+
+
+class Runner(unittest.TestCase):
+    def generated(self, run):
+        """The files of a suite after a generator that is @p run. Its runner had the text "old"."""
+        with tempfile.TemporaryDirectory(dir=os.path.join(ROOT, "build")) as suite:
+            write(suite, "test_a.c", "void test_one(void)\n{\n}\n")
+            write(suite, "unity_runner.c", "old")
+            write(suite, "unity.rb", "")
+            with mock.patch.object(harness, "find_ruby", return_value="ruby"), \
+                    mock.patch.object(harness, "guard_runner"), \
+                    mock.patch.object(harness.subprocess, "run", lambda command, **_: run(suite, command)):
+                try:
+                    harness.generate_runner(suite, os.path.join(suite, "unity.rb"))
+                except KeyboardInterrupt:
+                    pass
+            return sorted(os.listdir(suite)), read(suite, "unity_runner.c")
+
+    def test_a_runner_is_whole_at_each_time(self):
+        seen = []
+
+        def run(suite, command):
+            write(ROOT, command[-1], "ne")
+            seen.append(read(suite, "unity_runner.c"))
+            write(ROOT, command[-1], "new")
+
+        self.assertEqual(self.generated(run), (["test_a.c", "unity.rb", "unity_runner.c"], "new"))
+        self.assertEqual(seen, ["old"])
+
+    def test_a_generator_that_stops_leaves_the_runner(self):
+        def run(_, command):
+            write(ROOT, command[-1], "ne")
+            raise KeyboardInterrupt
+
+        self.assertEqual(self.generated(run), (["test_a.c", "unity.rb", "unity_runner.c"], "old"))
+
+
+class Trace(unittest.TestCase):
+    def measured(self, codes):
+        """The commands of cmd_trace and the environment of each one, where they end with the codes in @p codes."""
+        seen = []
+
+        def run(command, cwd=None, env=None, check=None):
+            seen.append((command, env))
+            return mock.Mock(returncode=codes[len(seen) - 1] if len(seen) <= len(codes) else 0)
+
+        with tempfile.TemporaryDirectory() as root:
+            write(root, "tools/dev_env/tracematrix.txt", "\n[unreached]\n\n[absent]\n\n[insensitive]\n")
+            args = mock.Mock(what="all", root=root, only=None, review=None)
+            with mock.patch.multiple(hb, copied=mock.Mock(return_value=root), libraries=mock.Mock(return_value=[]),
+                                     build_one=mock.Mock(), report=mock.Mock(return_value=True),
+                                     register_back=mock.Mock()), \
+                    mock.patch.object(hb.subprocess, "run", run):
+                status = hb.cmd_trace(args)
+            return status, seen, os.path.join(os.path.abspath(root), "acvp")
+
+    def test_each_measurement_has_the_folder_of_the_vectors(self):
+        status, seen, cache = self.measured([])
+        self.assertEqual(status, 0)
+        self.assertEqual([env["IDEMIP_ACVP_CACHE"] for _, env in seen], [cache] * 4)
+
+    def test_a_measurement_that_fails_ends_the_run(self):
+        for codes in ([1], [0, 1]):
+            status, seen, _ = self.measured(codes)
+            self.assertEqual(status, 1)
+            self.assertEqual(len(seen), len(codes))
 
 
 class Sets(unittest.TestCase):

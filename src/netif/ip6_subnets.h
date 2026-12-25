@@ -76,6 +76,13 @@ typedef struct
     const uint8_t *addr; ///< an address, IDEMIP_IP6_ADDR_LEN octets
 } Ip6SubnetsFindArgs;
 
+/** @brief What passes takes: the two interfaces of a packet that a router forwards. */
+typedef struct
+{
+    uint8_t from; ///< the interface that it came by
+    uint8_t to;   ///< the interface that it goes by
+} Ip6SubnetsPassArgs;
+
 /** @brief What a tick and a wait take. */
 typedef struct
 {
@@ -99,6 +106,7 @@ typedef struct
     Ip6SubnetsIfArgs if_args;
     Ip6SubnetsLearnArgs learn_args;
     Ip6SubnetsFindArgs find_args;
+    Ip6SubnetsPassArgs pass_args;
     Ip6SubnetsTickArgs tick_args;
 
     uint32_t until_ms;
@@ -137,6 +145,9 @@ typedef struct
  * @var Ip6SubnetsNs::learn   take the prefixes of one source, in place of those that it gave before
  * @var Ip6SubnetsNs::find    look for the delegated prefix of an address. OK where there is one, and ERR where there is
  *                            none. An address of an excluded prefix (RFC 6603) is in none
+ * @var Ip6SubnetsNs::passes  ask if a packet can go between two interfaces. ERR between an uplink and another interface
+ *                            until the router has a delegated prefix, or one of a person that is not private (RFC 7084
+ *                            sec 4.1 G-3)
  * @var Ip6SubnetsNs::tick    do one step of what is due. OK where one ran, and BUSY where none was due
  * @var Ip6SubnetsNs::wait    the milliseconds from @ref Ip6SubnetsTickArgs::now_ms to the next step, into @ref
  *                            Ip6SubnetsIo::until_ms: 0 for one that is due, and IDEMIP_TIMEOUT_FOREVER for none
@@ -147,6 +158,7 @@ typedef struct
     void (*const if_bind)(uint8_t *work);
     void (*const learn)(uint8_t *work);
     void (*const find)(uint8_t *work);
+    void (*const passes)(uint8_t *work);
     void (*const tick)(uint8_t *work);
     void (*const wait)(uint8_t *work);
 } Ip6SubnetsNs;
@@ -155,6 +167,7 @@ void idemip_ip6_subnets_clear(uint8_t *work);
 void idemip_ip6_subnets_if_bind(uint8_t *work);
 void idemip_ip6_subnets_learn(uint8_t *work);
 void idemip_ip6_subnets_find(uint8_t *work);
+void idemip_ip6_subnets_passes(uint8_t *work);
 void idemip_ip6_subnets_tick(uint8_t *work);
 void idemip_ip6_subnets_wait(uint8_t *work);
 
@@ -163,6 +176,7 @@ EMBED_TABLE_STORAGE Ip6SubnetsNs Ip6Subnets EMBED_UNUSED = {.clear = idemip_ip6_
                                                             .if_bind = idemip_ip6_subnets_if_bind,
                                                             .learn = idemip_ip6_subnets_learn,
                                                             .find = idemip_ip6_subnets_find,
+                                                            .passes = idemip_ip6_subnets_passes,
                                                             .tick = idemip_ip6_subnets_tick,
                                                             .wait = idemip_ip6_subnets_wait};
 

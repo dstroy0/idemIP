@@ -253,6 +253,9 @@ void idemip_iid_seed(uint8_t *work)
 
 // RFC 7217 sec 5: "RID = F(Prefix, Net_Iface, Network_ID, DAD_Counter, secret_key)". sec 6: "Hosts
 // SHOULD try at least IDGEN_RETRIES (see Section 7) tentative addresses".
+//
+// RFC 8504 sec 6.3: "nodes follow the procedure in [RFC7217] to generate SLAAC-based addresses, rather than use
+// [RFC4862]."
 void idemip_iid_stable(uint8_t *work)
 {
     if (!work)

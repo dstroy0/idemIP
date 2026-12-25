@@ -8518,6 +8518,8 @@ void test_a_reassembly_timeout_with_no_whole_datagram_is_refused(void)
 
 // RFC 8504 sec 5.3: a packet over a limit "SHOULD be silently discarded", also where its last option would have an
 // answer by RFC 8200 sec 4.2. The limits are those of the destination, so a router takes the packet to the next node.
+//
+// RFC 8504 sec 5.3: "the maximum number SHOULD be configurable, and the default value SHOULD be set to 8."
 void test_a_packet_with_too_many_options_is_silently_discarded(void)
 {
 #if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_IP6_OPTION_LIMITS

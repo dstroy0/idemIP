@@ -426,6 +426,9 @@ static void know_the_server(void)
 // --- a question and its answer -------------------------------------------------
 
 // The lease brings the server, and the case calls resolve alone.
+//
+// RFC 8504 sec 7: "All nodes SHOULD implement stub-resolver [RFC1034] functionality, as in Section 5.3.1 of [RFC1034],
+// with support for:"
 void test_a_name_has_the_answer_of_the_server_of_the_lease(void)
 {
     static const uint8_t wire[] = {4u, 'h', 'o', 's', 't', 7u, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0u};
@@ -496,6 +499,9 @@ static void asked_for(const Question *q, const char *want)
 
 // RFC 1035 sec 3.5: "data for Internet address 10.2.0.52 is located at domain name 52.0.2.10.IN-ADDR.ARPA." RFC 3596
 // sec 2.5 has the name of 4321:0:1:2:3:4:567:89ab.
+//
+// RFC 8504 sec 7: "All nodes SHOULD implement stub-resolver [RFC1034] functionality, as in Section 5.3.1 of [RFC1034],
+// with support for:"
 void test_an_address_has_the_name_of_its_host(void)
 {
 #if IDEMIP_ENABLE_DNS_PTR

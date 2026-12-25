@@ -1344,6 +1344,9 @@ void idemip_mld6_bind(uint8_t *work)
 
 // The (*,G) join: RFC 5790 sec 3.1's EXCLUDE with a null source list, "as used by IGMPv2/IGMPv1/MLDv1".
 // A group already listened to with that record changes nothing and reports the entry it has.
+//
+// RFC 8504 sec 5.11: "Nodes that need to join multicast groups MUST support MLDv2 [RFC3810]."
+// RFC 8504 sec 5.11: "the requirement to support MLDv2 on all nodes was upgraded to a MUST."
 void idemip_mld6_join(uint8_t *work)
 {
     if (!work)

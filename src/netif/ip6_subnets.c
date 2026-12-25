@@ -637,6 +637,38 @@ void idemip_ip6_subnets_find(uint8_t *work)
     }
 }
 
+// A prefix that ended keeps its row, so a router that had one time a prefix stays open. A packet from an address of an
+// old prefix has the error of L-14.
+//
+// RFC 7084 sec 4.1: "The IPv6 CE router MUST NOT forward any IPv6 traffic between its LAN interface(s) and its WAN
+// interface until the router has successfully completed the IPv6 address and the delegated prefix acquisition process."
+void idemip_ip6_subnets_passes(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip6SubnetsIo *const io = SUBS_IO(work);
+    const SubsCtx *const ctx = SUBS_CTX(work);
+    const Ip6SubnetsPassArgs *const args = &io->pass_args;
+    io->status = IDEMIP_ERR;
+    if (ctx->ready != SUBS_READY || args->from >= (uint8_t)IDEMIP_NETIF_COUNT ||
+        args->to >= (uint8_t)IDEMIP_NETIF_COUNT)
+    {
+        return;
+    }
+    embed_bool passes = (embed_bool)(ctx->port[args->from].uplink == ctx->port[args->to].uplink);
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_IP6_SUBNETS_PREFIXES; i++)
+    {
+        const SubsName *const is = &ctx->prefix[i].is;
+        // RFC 4193 sec 3.1 has fc00::/7 for the private prefixes.
+        const embed_bool local =
+            (embed_bool)(is->netif == IDEMIP_IP6_SUBNETS_FIXED && (is->prefix[0] & 0xFEu) == 0xFCu);
+        passes = (embed_bool)(passes || (ctx->prefix[i].state != SUBS_FREE && !local));
+    }
+    io->status = passes ? IDEMIP_OK : IDEMIP_ERR;
+}
+
 void idemip_ip6_subnets_tick(uint8_t *work)
 {
     if (!work)

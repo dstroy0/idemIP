@@ -45,6 +45,10 @@ static embed_bool ip6_options_known(const uint8_t *option, embed_bool hop_by_hop
 //
 // RFC 8504 sec 5.3: "Hop Options extension header exceeds the length limit, then the packet SHOULD be silently
 // discarded."
+// RFC 8504 sec 5.3: "This SHOULD be configurable where the default is to accept unknown options and process them per
+// [RFC8200]."
+// RFC 8504 sec 5.3: "the maximum number SHOULD be configurable, and the default value SHOULD be set to 8."
+// RFC 8504 sec 5.3: "This value SHOULD be configurable, and the default is to accept options of any length."
 static embed_bool ip6_options_header_over(const Ip6OptionsHeader *of, const Ip6OptionLimits *limits)
 {
     size_t at = 2u;

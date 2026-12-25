@@ -238,14 +238,36 @@ def generate_runner(suite_dir, unity_rb):
     if not os.path.isfile(unity_rb):
         raise SystemExit("runners: Unity's generate_test_runner.rb not found at %s" % unity_rb)
     src = os.path.join(suite_dir, sources[0])
-    out = os.path.join(suite_dir, GENERATED_RUNNER)
+    runner = os.path.join(suite_dir, GENERATED_RUNNER)
+    # Two builds of one tree can write one runner at the same time, and a compiler can read it then. So the text has a
+    # file of its own, and it takes the place of the runner when it is whole.
+    out = "%s.%d" % (runner, os.getpid())
     # The generator writes the path it was handed into the runner's own UnityBegin(), so an absolute
     # one puts the machine that ran it into a file the tree tracks, and a second checkout regenerates
     # a file that differs from the committed one in nothing but where it was built. Handing it a
     # path relative to the root, from the root, is what makes the bytes the same everywhere - which
     # is what lets a build check that the committed runner is the one the sources generate.
     rel = [os.path.relpath(p, ROOT).replace("\\", "/") for p in (src, out)]
-    subprocess.run([ruby, unity_rb] + rel, check=True, cwd=ROOT)
+    try:
+        write_runner([ruby, unity_rb] + rel, out, src)
+        os.replace(out, runner)
+    finally:
+        if os.path.exists(out):
+            os.remove(out)
+    # Report the near misses even on success: the runner is written, and these still never ran.
+    _, missed = runner_cases(src)
+    if missed:
+        print(
+            "runners: %s registered %d cases, and walked past %s - rename each to test_<name>"
+            % (os.path.relpath(src, ROOT), len(runner_cases(src)[0]), ", ".join(missed)),
+            file=sys.stderr,
+        )
+    return runner
+
+
+def write_runner(command, out, src):
+    """Run the generator, and give its text the line ends and the guards of this tree."""
+    subprocess.run(command, check=True, cwd=ROOT)
     # Unity's generator opens its output in text mode, so on Windows every line lands CRLF while
     # .gitattributes holds this tree at "LF in the repository and LF in the working copy". The runner
     # is tracked, so that difference shows as a modified file after every build that regenerates one.
@@ -259,15 +281,6 @@ def generate_runner(suite_dir, unity_rb):
         with open(out, "wb") as fh:
             fh.write(lf)
     guard_runner(out, src)
-    # Report the near misses even on success: the runner is written, and these still never ran.
-    _, missed = runner_cases(src)
-    if missed:
-        print(
-            "runners: %s registered %d cases, and walked past %s - rename each to test_<name>"
-            % (os.path.relpath(src, ROOT), len(runner_cases(src)[0]), ", ".join(missed)),
-            file=sys.stderr,
-        )
-    return out
 
 
 # A suite that binds a dependency and never drives it looks covered and is not. A MUST on a path that

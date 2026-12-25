@@ -121,6 +121,8 @@ void test_a_solicitation_that_comes_back_is_no_duplicate(void)
 // RFC 4861 sec 7.2.1: "When a multicast-capable interface becomes enabled, the node MUST join the all-nodes multicast
 // address on that interface, as well as the solicited-node multicast address corresponding to each of the IP addresses
 // assigned to the interface."
+// RFC 8504 sec 6.3: "nodes follow the procedure in [RFC7217] to generate SLAAC-based addresses, rather than use
+// [RFC4862]."
 void test_a_duplicate_address_gets_a_new_identifier(void)
 {
     hosts_up(1u);
@@ -368,6 +370,8 @@ void test_a_message_that_is_not_valid_changes_nothing(void)
 // RFC 8504 sec 5.4: "Hosts MUST support Router Discovery functionality."
 // RFC 8504 sec 5.4: "Hosts MUST support Prefix Discovery."
 // RFC 8504 sec 6.3: "Hosts MUST support IPv6 Stateless Address Autoconfiguration."
+// RFC 8504 sec 5.4: "Hosts MUST support the sending of Router Solicitations and the receiving of Router Advertisements
+// (RAs)."
 void test_a_router_advertisement_configures_a_host(void)
 {
     hosts_up(1u);

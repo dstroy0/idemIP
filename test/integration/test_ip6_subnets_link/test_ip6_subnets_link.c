@@ -328,6 +328,58 @@ static void fixed(const uint8_t *prefix, uint32_t valid_s, embed_bool renewed)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnets()->status);
 }
 
+// The host has a private address of a person before the server answers, and its packets have a way in both directions.
+//
+// RFC 7084 sec 4.1: "The IPv6 CE router MUST NOT forward any IPv6 traffic between its LAN interface(s) and its WAN
+// interface until the router has successfully completed the IPv6 address and the delegated prefix acquisition process."
+void test_no_packet_goes_between_the_links_before_the_prefix(void)
+{
+    g_server.silent = EMBED_TRUE;
+    nodes_up();
+    fixed(g_private, IDEMIP_DHCP6_INFINITY, EMBED_TRUE);
+    run_for(4000u);
+    provider_advertises(65000u);
+    run_for(30000u);
+    TEST_ASSERT_NOT_NULL(address(HOST, g_private, EMBED_FALSE));
+    Addr6 host;
+    copy_addr(host, address(HOST, g_private, EMBED_FALSE));
+    provider_data(host);
+    run_for(2000u);
+    TEST_ASSERT_EQUAL_UINT(0u, g_got);
+    g_server.silent = EMBED_FALSE;
+    run_seconds(400u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, client()->state);
+    provider_data(host);
+    run_for(2000u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_got);
+}
+
+// A person can give the router its prefix in place of a server. The two sides of the router are the links that an
+// uplink and no uplink have, and a packet between two links of one side has no such rule.
+void test_a_prefix_of_a_person_opens_the_way(void)
+{
+    nodes_up();
+    const uint8_t sides[][3] = {{WAN, LAN, IDEMIP_ERR},
+                                {LAN, WAN, IDEMIP_ERR},
+                                {LAN, LAN, IDEMIP_OK},
+                                {WAN, WAN, IDEMIP_OK},
+                                {IDEMIP_NETIF_COUNT, LAN, IDEMIP_ERR},
+                                {LAN, IDEMIP_NETIF_COUNT, IDEMIP_ERR}};
+    for (unsigned i = 0u; i < sizeof sides / sizeof sides[0]; i++)
+    {
+        subnets()->pass_args = (Ip6SubnetsPassArgs){.from = sides[i][0], .to = sides[i][1]};
+        Ip6Subnets.passes(g_node[0].subnets);
+        TEST_ASSERT_EQUAL_INT(sides[i][2], subnets()->status);
+    }
+    subnets()->pass_args = (Ip6SubnetsPassArgs){.from = WAN, .to = LAN};
+    fixed(g_private, IDEMIP_DHCP6_INFINITY, EMBED_TRUE);
+    Ip6Subnets.passes(g_node[0].subnets);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, subnets()->status);
+    fixed(g_second, IDEMIP_DHCP6_INFINITY, EMBED_TRUE);
+    Ip6Subnets.passes(g_node[0].subnets);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, subnets()->status);
+}
+
 // RFC 7084 sec 4.3: "An IPv6 CE router MUST NOT advertise itself as a default router with a Router Lifetime greater
 // than zero whenever all of its configured and delegated prefixes are ULA prefixes."
 void test_a_private_prefix_makes_no_default_router(void)
@@ -552,8 +604,8 @@ void test_a_call_with_a_missing_part_is_refused(void)
 {
     uint8_t *const unit = g_node[0].subnets;
     Ip6SubnetsIo *const io = subnets();
-    void (*const each[])(uint8_t *) = {Ip6Subnets.if_bind, Ip6Subnets.learn, Ip6Subnets.find, Ip6Subnets.tick,
-                                       Ip6Subnets.wait};
+    void (*const each[])(uint8_t *) = {Ip6Subnets.if_bind, Ip6Subnets.learn, Ip6Subnets.find,
+                                       Ip6Subnets.passes,  Ip6Subnets.tick,  Ip6Subnets.wait};
     Ip6Subnets.clear(NULL);
     for (unsigned i = 0u; i < sizeof each / sizeof each[0]; i++)
     {

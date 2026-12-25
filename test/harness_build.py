@@ -335,11 +335,19 @@ def register_back(tree):
 def cmd_trace(a):
     """One copy has the four builds, because the measurements read the files of the tree that they are in."""
     tree = copied(a, "trace")
-    env = dict(os.environ, PYTHONUTF8="1")
     cache = os.path.join(os.path.abspath(a.root), "acvp")
+    # The measurements run the vectors themselves, and they read this variable for the folder.
+    env = dict(os.environ, PYTHONUTF8="1", IDEMIP_ACVP_CACHE=cache)
     common = ["IDEMIP_CRYPTO_ALL=ON", "IDEMIP_ACVP=ON", "IDEMIP_ACVP_CACHE=" + cache] + libraries(a)
     matrix = [sys.executable, "tools/dev_env/tracematrix.py"]
-    jobs = os.cpu_count() or 2
+    jobs = max(1, (os.cpu_count() or 2) // 2)
+
+    def pair(names, defines, suites):
+        """The two builds do not need each other, so they share the processors."""
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            ends = [pool.submit(build_one, name, common + defines + more, tree, jobs, suites, "build/" + name)
+                    for name, more in zip(names, ([], OLDER))]
+            return all([report(one.result()) for one in ends])
 
     def run(command):
         print("$ " + " ".join(command[1:]))
@@ -347,21 +355,21 @@ def cmd_trace(a):
         return subprocess.run(command, cwd=tree, env=env, check=False).returncode
 
     if a.what in ("all", "cover"):
-        for name, more in (("cov", []), ("cov2", OLDER)):
-            if not report(build_one(name, common + ["IDEMIP_COVERAGE=ON"] + more, tree, jobs, [], "build/" + name)):
-                return 1
+        if not pair(("cov", "cov2"), ["IDEMIP_COVERAGE=ON"], []):
+            return 1
         cover = ["--cover", "build/cov", "--cover", "build/cov2"]
-        run(matrix + cover + ["--write", "--csv", "build/tracematrix.csv"])
+        if run(matrix + cover + ["--write", "--csv", "build/tracematrix.csv"]):
+            return 1
         register_back(tree)
     if a.what in ("all", "faults"):
-        for name, more in (("mutate", []), ("mutate2", OLDER)):
-            # tracemutate.py runs each case with no fault first, so the suites have no run of their own here.
-            if not report(build_one(name, common + FAULTS + more, tree, jobs, None, "build/" + name)):
-                return 1
+        # tracemutate.py runs each case with no fault first, so the suites have no run of their own here.
+        if not pair(("mutate", "mutate2"), FAULTS, None):
+            return 1
         measure = [sys.executable, "tools/dev_env/tracemutate.py", "build/mutate", "build/mutate2"]
         if a.only:
             return run(measure + [word for one in a.only for word in ("--only", one)])
-        run(measure + ["--write"])
+        if run(measure + ["--write"]):
+            return 1
         register_back(tree)
     run(matrix + ["--write"] + [word for one in a.review or [] for word in ("--review", one)])
     register_back(tree)

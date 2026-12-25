@@ -1897,6 +1897,9 @@ void idemip_output_path6(uint8_t *work)
 // RFC 8504 sec 5.1: "The node MUST follow the packet transmission rules in RFC 8200."
 // RFC 8504 sec 5.1: "All conformant IPv6 implementations MUST be capable of sending and receiving IPv6 packets;
 // forwarding functionality MAY be supported."
+// RFC 8504 sec 5.4: "nodes MUST NOT employ IPv6 fragmentation for sending any of the following Neighbor Discovery and
+// SEcure Neighbor Discovery messages: Neighbor Solicitation, Neighbor Advertisement, Router Solicitation, Router
+// Advertisement, Redirect, or Certification Path Solicitation."
 static void out_send6(uint8_t *work)
 {
     OutputIo *const io = OUT_IO(work);

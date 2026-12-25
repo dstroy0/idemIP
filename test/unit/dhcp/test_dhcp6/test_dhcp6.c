@@ -814,6 +814,8 @@ void test_the_elapsed_time_reciprocal_is_exact_over_the_whole_field(void)
 // allowed in the definition of individual options."
 // RFC 9915 sec 21.6: "The client SHOULD NOT send the IA Address option with an unspecified address (::)."
 // RFC 7084 sec 4.2: "The IPv6 CE router MUST support DHCPv6 [RFC3315] client behavior."
+// RFC 8504 sec 8.1: "If an IPv6 node implements DHCP, it MUST implement the DNS options [RFC3646] as most deployments
+// will expect that these options are available."
 void test_the_solicit_carries_the_options_sec_18_2_1_names(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);

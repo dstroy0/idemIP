@@ -729,13 +729,13 @@ int main(void)
   run_test(test_a_reassembly_timeout_has_a_time_exceeded, "test_a_reassembly_timeout_has_a_time_exceeded", 8392);
   run_test(test_an_icmp_error_needs_its_unit_and_an_address, "test_an_icmp_error_needs_its_unit_and_an_address", 8434);
   run_test(test_a_reassembly_timeout_with_no_whole_datagram_is_refused, "test_a_reassembly_timeout_with_no_whole_datagram_is_refused", 8476);
-  run_test(test_a_packet_with_too_many_options_is_silently_discarded, "test_a_packet_with_too_many_options_is_silently_discarded", 8521);
+  run_test(test_a_packet_with_too_many_options_is_silently_discarded, "test_a_packet_with_too_many_options_is_silently_discarded", 8523);
 #if (IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS && IDEMIP_ENABLE_IPV4)
-  run_test(test_the_options_of_a_datagram_go_to_its_user, "test_the_options_of_a_datagram_go_to_its_user", 8619);
-  run_test(test_an_unsafe_option_drops_the_datagram, "test_an_unsafe_option_drops_the_datagram", 8668);
-  run_test(test_a_binding_can_need_or_refuse_options, "test_a_binding_can_need_or_refuse_options", 8692);
-  run_test(test_a_datagram_in_udp_fragments_reaches_its_user, "test_a_datagram_in_udp_fragments_reaches_its_user", 8743);
-  run_test(test_an_unsafe_option_in_a_udp_fragment_drops_the_datagram, "test_an_unsafe_option_in_a_udp_fragment_drops_the_datagram", 8809);
+  run_test(test_the_options_of_a_datagram_go_to_its_user, "test_the_options_of_a_datagram_go_to_its_user", 8621);
+  run_test(test_an_unsafe_option_drops_the_datagram, "test_an_unsafe_option_drops_the_datagram", 8670);
+  run_test(test_a_binding_can_need_or_refuse_options, "test_a_binding_can_need_or_refuse_options", 8694);
+  run_test(test_a_datagram_in_udp_fragments_reaches_its_user, "test_a_datagram_in_udp_fragments_reaches_its_user", 8745);
+  run_test(test_an_unsafe_option_in_a_udp_fragment_drops_the_datagram, "test_an_unsafe_option_in_a_udp_fragment_drops_the_datagram", 8811);
 #endif
 
   return UNITY_END();

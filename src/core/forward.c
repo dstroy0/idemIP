@@ -492,6 +492,25 @@ static embed_bool forward_source_failed6(uint8_t *work, const Ip6PathArgs *ask)
     return EMBED_FALSE;
 }
 
+// A way that the prefixes of the router do not open yet is no way (RFC 7084 sec 4.1 G-3).
+static embed_bool forward_is_open(const Ip6PathArgs *ask, uint8_t from, uint8_t to)
+{
+#if IDEMIP_RUNS_IP6_SUBNETS
+    if (ask->subnets != NULL)
+    {
+        Ip6SubnetsIo *const io = IDEMIP_IP6_SUBNETS_IO(ask->subnets);
+        io->pass_args = (Ip6SubnetsPassArgs){.from = from, .to = to};
+        Ip6Subnets.passes(ask->subnets);
+        return (embed_bool)(io->status == IDEMIP_OK);
+    }
+#else
+    (void)ask;
+    (void)from;
+    (void)to;
+#endif
+    return EMBED_TRUE;
+}
+
 static void forward_ip6(uint8_t *work)
 {
     ForwardIo *const io = FORWARD_IO(work);
@@ -518,7 +537,8 @@ static void forward_ip6(uint8_t *work)
                              .on = link_local ? args->netif : (uint8_t)IDEMIP_PATH_NETIF_ANY,
                              .forwarding = EMBED_TRUE};
     Ip6Path path;
-    const embed_bool routed = (embed_bool)(ip6_path.choose(&ask, &path) == IDEMIP_PATH_ERR_NONE);
+    const embed_bool routed = (embed_bool)(ip6_path.choose(&ask, &path) == IDEMIP_PATH_ERR_NONE &&
+                                           forward_is_open(&ask, args->netif, path.netif));
     const uint16_t payload_len = idemip_ip6_payload_len(args->datagram);
     Ip6ForwardIo *const decision = IDEMIP_IP6_FORWARD_IO(unit);
     decision->fwd_args = (Ip6ForwardArgs){.hdr = args->datagram,

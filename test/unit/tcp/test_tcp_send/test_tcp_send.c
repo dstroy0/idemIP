@@ -2569,9 +2569,20 @@ void test_the_sack_blocks_name_the_lost_segment(void)
     tick_at(NOW + 100u);
     TEST_ASSERT_EQUAL_UINT(5u, g_logged);
     expect_data(4u, 0u, SEG, IDEMIP_TCP_ACK);
+    // The data that a block names stays in the queue, and the Acknowledgment Number alone takes it out.
+    (void)loaded(pcb);
+    uint32_t kept = 0u;
+    for (uint16_t at = table()->info.unsent; at != IDEMIP_TCP_PCB_NONE; at = table()->seg.next)
+    {
+        table()->seg_args.index = at;
+        TcpPcb.seg_load(pcb_mem);
+        kept += table()->seg.len;
+    }
+    TEST_ASSERT_EQUAL_UINT32(4u * SEG, kept);
     acknowledge(4u * SEG, PEER_WINDOW);
     TEST_ASSERT_EQUAL_UINT(5u, g_logged);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, loaded(pcb)->rtx_deadline);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, table()->info.unsent);
 }
 
 // RFC 9293 sec 3.7.1: "for each segment sent, the sender should adjust the data length accordingly". A SACK option
