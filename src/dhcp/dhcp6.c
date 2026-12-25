@@ -20,6 +20,7 @@
 #include "src/dhcp/dhcp6.h"
 #include "src/endian.h"
 #include "src/ip/ipv6_defines.h"
+#include "src/ms.h"
 #include "src/shuffle.h" // the order of the options, RFC 7844 sec 4.1
 
 EMBED_BEGIN_DECLS
@@ -2247,6 +2248,124 @@ void idemip_dhcp6_tick(uint8_t *work)
     dhcp6_publish(work);
 }
 
+// The sooner of @p until and the time to a deadline of the 64-bit clock.
+static uint32_t dhcp6_nearer(const Dhcp6Ctx *ctx, uint32_t until, const embed_stored_u64 *deadline)
+{
+    return ms.nearer(until, EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms),
+                     EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = deadline));
+}
+
+// The earliest T1, or the earliest T2 with @p rebind set.
+static uint32_t dhcp6_until_time(const Dhcp6Ctx *ctx, uint32_t until, embed_bool rebind)
+{
+    for (uint8_t ia = 0u; ia < DHCP6_IA_COUNT; ia++)
+    {
+        const Dhcp6Times *const times = &ctx->times[ia];
+        if (dhcp6_timed(ctx, ia) && (rebind ? times->t2_s : times->t1_s) != IDEMIP_DHCP6_INFINITY)
+        {
+            until = dhcp6_nearer(ctx, until, rebind ? &times->t2_ms : &times->t1_ms);
+        }
+    }
+    return until;
+}
+
+// The next retransmission, and the end of the exchange.
+static uint32_t dhcp6_until_exchange(const Dhcp6Ctx *ctx, uint32_t until)
+{
+    if (ctx->phase == DHCP6_PHASE_NEW)
+    {
+        return 0u;
+    }
+    until = dhcp6_nearer(ctx, until, &ctx->retry_ms);
+    if (dhcp6_pace(ctx) == (uint8_t)IDEMIP_DHCP6_CONFIRMING && ctx->phase == DHCP6_PHASE_RUN)
+    {
+        until = ms.nearer(until, EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms),
+                          EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->started_ms) +
+                              IDEMIP_DHCP6_CNF_MAX_RD_MS);
+    }
+    return (ctx->state == IDEMIP_DHCP6_RENEWING) ? dhcp6_until_time(ctx, until, EMBED_TRUE) : until;
+}
+
+// Each deadline that the tick looks at in this state, and the message that waits for build.
+static uint32_t dhcp6_until(const Dhcp6Ctx *ctx)
+{
+    uint32_t until = IDEMIP_TIMEOUT_FOREVER;
+    if (ctx->owed != 0u)
+    {
+        const IdemIpMs full_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->full_ms);
+        until =
+            dhcp6_rate_ok(ctx)
+                ? 0u
+                : ms.nearer(until, EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms),
+                            full_ms - DHCP6_RATE_SPAN_MS);
+    }
+    if (ctx->state == IDEMIP_DHCP6_IDLE)
+    {
+        return until;
+    }
+    if (ctx->state == IDEMIP_DHCP6_BOUND || ctx->state == IDEMIP_DHCP6_RENEWING || ctx->state == IDEMIP_DHCP6_REBINDING)
+    {
+        for (uint8_t at = 0u; at < DHCP6_LEASE_COUNT; at++)
+        {
+            const Dhcp6Lease *const lease = &ctx->lease[at];
+            if (lease->valid_s != 0u && lease->valid_s != IDEMIP_DHCP6_INFINITY)
+            {
+                until = dhcp6_nearer(ctx, until, &lease->valid_ms);
+            }
+        }
+    }
+    if (ctx->state == IDEMIP_DHCP6_BOUND)
+    {
+        return ctx->hold ? until : dhcp6_until_time(ctx, until, EMBED_FALSE);
+    }
+    return dhcp6_until_exchange(ctx, until);
+}
+
+// The lifetimes of the address that are left. RFC 9915 sec 18.2.10.1 has them count from the Reply. A part of a second
+// is a whole one of the valid lifetime, so the lease ends first here, and none of the preferred one.
+static void dhcp6_age(uint8_t *work)
+{
+    Dhcp6Io *const io = DHCP6_IO(work);
+    const Dhcp6Ctx *const ctx = DHCP6_CTX(work);
+    const Dhcp6Lease *const lease = &ctx->lease[0];
+    const IdemIpMs now_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms);
+    const IdemIpMs valid_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &lease->valid_ms);
+    const IdemIpMs spent = now_ms + idemip_ms_from_s(lease->valid_s) - valid_ms;
+    const IdemIpMs valid = idemip_ms_from_s(lease->valid_s);
+    const IdemIpMs preferred = idemip_ms_from_s(lease->preferred_s);
+    io->left_valid_s = (valid > spent) ? idemip_ms_to_s(valid - spent + 999u) : 0u;
+    io->left_preferred_s = (preferred > spent) ? idemip_ms_to_s(preferred - spent) : 0u;
+    if (lease->valid_s == IDEMIP_DHCP6_INFINITY)
+    {
+        io->left_valid_s = IDEMIP_DHCP6_INFINITY;
+    }
+    if (lease->preferred_s == IDEMIP_DHCP6_INFINITY)
+    {
+        io->left_preferred_s = IDEMIP_DHCP6_INFINITY;
+    }
+}
+
+void idemip_dhcp6_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Dhcp6Io *const io = DHCP6_IO(work);
+    Dhcp6Ctx *const ctx = DHCP6_CTX(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (ctx->cfg == NULL)
+    {
+        return;
+    }
+    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->now_ms,
+               .count = idemip_ms_extend(&ctx->tick_ms, &ctx->tick_hi, io->tick_args.now_ms));
+    io->until_ms = dhcp6_until(ctx);
+    dhcp6_age(work);
+    io->status = IDEMIP_OK;
+}
+
 // sec 18.2.3, the Confirm that asks whether the addresses still suit this link. It carries the IAs
 // "assigned to the interface", so ERR without a lease: there is nothing to confirm and repeating the
 // call cannot produce one. sec 18.2.12: "If the client has any valid delegated prefixes obtained from the DHCP
@@ -2276,6 +2395,57 @@ void idemip_dhcp6_confirm(uint8_t *work)
     ctx->moved = prefixes;
     io->status = IDEMIP_OK;
     dhcp6_publish(work);
+}
+
+// A new exchange of a client that is BOUND. BUSY where another one runs, and ERR for state IDLE, which is no exchange.
+static void dhcp6_begin_now(uint8_t *work, uint8_t state)
+{
+    Dhcp6Io *const io = DHCP6_IO(work);
+    Dhcp6Ctx *const ctx = DHCP6_CTX(work);
+    io->status = IDEMIP_ERR;
+    if (state == (uint8_t)IDEMIP_DHCP6_IDLE || ctx->hold)
+    {
+        return;
+    }
+    if (ctx->state != IDEMIP_DHCP6_BOUND)
+    {
+        io->status = IDEMIP_BUSY;
+        return;
+    }
+    dhcp6_begin(ctx, state);
+    io->status = IDEMIP_OK;
+    dhcp6_publish(work);
+}
+
+void idemip_dhcp6_renew(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    const Dhcp6Ctx *const ctx = DHCP6_CTX(work);
+    const embed_bool held = (embed_bool)(ctx->cfg != NULL && dhcp6_holds_any(ctx));
+    dhcp6_begin_now(work, held ? (uint8_t)IDEMIP_DHCP6_RENEWING : (uint8_t)IDEMIP_DHCP6_IDLE);
+}
+
+void idemip_dhcp6_refresh(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    const Dhcp6Ctx *const ctx = DHCP6_CTX(work);
+    uint8_t state = (uint8_t)IDEMIP_DHCP6_IDLE;
+    if (ctx->cfg != NULL && ctx->cfg->stateless && ctx->state != IDEMIP_DHCP6_IDLE)
+    {
+        state = (uint8_t)IDEMIP_DHCP6_INFO_REQUESTING;
+    }
+    else if (ctx->cfg != NULL && dhcp6_holds_any(ctx))
+    {
+        const embed_bool prefixes = DHCP6_IA_COUNT > DHCP6_IA_PD && dhcp6_holds(ctx, DHCP6_IA_PD);
+        state = (prefixes || dhcp6_anonymous(ctx)) ? (uint8_t)IDEMIP_DHCP6_RENEWING : (uint8_t)IDEMIP_DHCP6_CONFIRMING;
+    }
+    dhcp6_begin_now(work, state);
 }
 
 // RFC 9762 sec 7.1: a client that has no other reason to ask for prefixes "SHOULD stop requesting or renewing

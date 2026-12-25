@@ -379,9 +379,14 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 #define IDEMIP_IP_DEFAULT_TTL 255u
 #endif
 
-/** @brief Routes in the IPv4 table. */
+/**
+ * @brief Routes in the IPv4 table.
+ *
+ * Each router of a default router list takes one (@ref IDEMIP_IRDP_HOST_ROUTERS), so a build with such lists has room
+ * for one full list. A build with a list on more than one interface needs more.
+ */
 #ifndef IDEMIP_IP4_ROUTES
-#define IDEMIP_IP4_ROUTES 4u
+#define IDEMIP_IP4_ROUTES (4u + (IDEMIP_ENABLE_IRDP_HOST * IDEMIP_IRDP_HOST_ROUTERS))
 #endif
 
 /**
@@ -2339,6 +2344,66 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RATE_TOKEN_MS >= 1u && IDEMIP_DHCP6_RATE_TOKEN_
 #endif
 
 /**
+ * @brief The addresses of an IPv4 interface that run by themselves (RFC 5227, RFC 2131, RFC 3927): 1 on, 0 off.
+ *
+ * src/netif/ip4_config.h runs acd, dhcp4, autoip and irdp_host of one interface. Dispatch gives it each ARP packet and
+ * each DHCP message, and the tick gives it the clock. With 0, or with IDEMIP_ENABLE_IPV4 or IDEMIP_ENABLE_IP_OUTPUT at
+ * 0, the build has no ip4_config, and the caller runs those units.
+ */
+#ifndef IDEMIP_ENABLE_IP4_CONFIG
+#define IDEMIP_ENABLE_IP4_CONFIG 1
+#endif
+
+/**
+ * @brief The DHCPv6 client of an interface that runs by itself (RFC 9915): 1 on, 0 off.
+ *
+ * src/netif/ip6_config.h runs dhcp6 of one interface by the flags of the routers. Dispatch gives it each DHCPv6
+ * message, and the tick gives it the clock. With 0, or with IDEMIP_ENABLE_IPV6, IDEMIP_ENABLE_UDP,
+ * IDEMIP_ENABLE_IP_OUTPUT or IDEMIP_ENABLE_NDP at 0, the build has no ip6_config, and the caller runs that unit.
+ */
+#ifndef IDEMIP_ENABLE_IP6_CONFIG
+#define IDEMIP_ENABLE_IP6_CONFIG 1
+#endif
+/** @brief The build has ip6_config. */
+#define IDEMIP_RUNS_IP6_CONFIG                                                                                         \
+    (IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP &&                        \
+     IDEMIP_ENABLE_IP6_CONFIG)
+
+/**
+ * @brief The least time between two exchanges that a change of the prefixes of the link starts, in milliseconds.
+ *
+ * RFC 9915 sec 18.2.12: "a client MUST rate-limit such initiation attempts to avoid flooding a server with requests
+ * when there are link issues (for example, only doing one of these at most every 30 seconds)."
+ */
+#ifndef IDEMIP_IP6_CONFIG_REFRESH_MS
+#define IDEMIP_IP6_CONFIG_REFRESH_MS 30000u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_IP6_CONFIG_REFRESH_MS < 0x80000000u,
+                    "IDEMIP_IP6_CONFIG_REFRESH_MS must be less than half of the millisecond clock");
+
+/**
+ * @brief The time that an interface waits for an address of DHCP before it takes a link-local one, in milliseconds.
+ *
+ * RFC 3927 sec 2.11 has the two at the same time, and no time between them. The default covers a start of 10 seconds
+ * at most (RFC 2131 sec 4.4.1), and the messages of the first retransmissions.
+ */
+#ifndef IDEMIP_IP4_CONFIG_LOCAL_WAIT_MS
+#define IDEMIP_IP4_CONFIG_LOCAL_WAIT_MS 32000u
+#endif
+
+/**
+ * @brief The time that a link-local address stays after the interface has a routable one, in milliseconds.
+ *
+ * RFC 3927 sec 1.9: "The host SHOULD continue to use the IPv4 Link-Local address for communications already underway".
+ * The default is two times the Maximum Segment Lifetime of RFC 9293 sec 3.4.2, which ends each connection that closes.
+ */
+#ifndef IDEMIP_IP4_CONFIG_LOCAL_KEEP_MS
+#define IDEMIP_IP4_CONFIG_LOCAL_KEEP_MS 240000u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_IP4_CONFIG_LOCAL_WAIT_MS < 0x80000000u && IDEMIP_IP4_CONFIG_LOCAL_KEEP_MS < 0x80000000u,
+                    "a time of ip4_config must be less than half of the millisecond clock");
+
+/**
  * @brief The forwarding path of a router (RFC 1812 sec 5.2.1, RFC 8200 sec 3): 1 on, 0 off.
  *
  * src/core/forward.h routes each datagram for another host, and gives it to the send path. A node with no such unit
@@ -3621,7 +3686,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_OUT_SEG_BYTES > 60u && IDEMIP_TCP_OUT_SEG_BYTES <
 // it; a build that wants BOOTP's 128-octet boot file name raises this macro.
 //
 // dhcp4 holds no table, so this region is the whole borrow and carries the operand block of dhcp4.h
-// as well as the context: 256 and 104 octets on a target with 8-octet pointers. The operand block
+// as well as the context: 264 and 104 octets on a target with 8-octet pointers. The operand block
 // holds the decoded server lists and routes, so a raise of IDEMIP_DHCP4_DNS_MAX, IDEMIP_DHCP4_NTP_MAX
 // or IDEMIP_DHCP4_ROUTE_MAX also raises this macro. RFC 4039 adds 8 octets to the context: the time of
 // the DHCPDISCOVER, from which the lease of a rapid DHCPACK runs. RFC 4702 adds the name of option 81
@@ -3632,10 +3697,31 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_OUT_SEG_BYTES > 60u && IDEMIP_TCP_OUT_SEG_BYTES <
 #define IDEMIP_DHCP4_FQDN_BYTES (IDEMIP_ENABLE_DHCP4_FQDN * IDEMIP_ROUND_UP(IDEMIP_DHCP4_FQDN_MAX + 5u, 8u))
 #ifndef IDEMIP_DHCP4_CTX_BYTES
 #define IDEMIP_DHCP4_CTX_BYTES                                                                                         \
-    (360u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) + (8u * IDEMIP_ENABLE_DHCP4_RAPID_COMMIT) +                            \
+    (368u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) + (8u * IDEMIP_ENABLE_DHCP4_RAPID_COMMIT) +                            \
      (152u * IDEMIP_ENABLE_DHCP4_FORCERENEW) + IDEMIP_DHCP4_FQDN_BYTES)
 #endif
 #define IDEMIP_DHCP4_BORROW (IDEMIP_DHCP4_CTX_BYTES)
+
+// --- ip4_config: RFC 5227, RFC 2131 and RFC 3927, PER INTERFACE ------------------------------------
+// One row has one address and its RFC 5227 machine: the first address, the link-local one, and the others.
+#define IDEMIP_IP4_CONFIG_ROWS (IDEMIP_IP4_ADDRESSES + 1u)
+#define IDEMIP_IP4_CONFIG_ROW_BYTES (IDEMIP_ACD_BORROW + 24u)
+// The routes of a lease, each one a destination, a mask and a router.
+#define IDEMIP_IP4_CONFIG_ROUTES_BYTES (IDEMIP_ENABLE_UDP * IDEMIP_ROUND_UP(IDEMIP_DHCP4_ROUTE_MAX * 12u, IDEMIP_ALIGN))
+// The UDP header, and the longest message of dhcp4.
+#define IDEMIP_IP4_CONFIG_MSG_BYTES (IDEMIP_ENABLE_UDP * 560u)
+// Spans the operand block and the context together. The assert in ip4_config.c refuses a size that does not hold them.
+#ifndef IDEMIP_IP4_CONFIG_CTX_BYTES
+#define IDEMIP_IP4_CONFIG_CTX_BYTES                                                                                    \
+    (256u + (32u * IDEMIP_ENABLE_TCP) + ((88u + (8u * IDEMIP_IP4_ADDRESSES)) * IDEMIP_ENABLE_IRDP_HOST) +              \
+     ((112u + (40u * IDEMIP_IP4_ADDRESSES)) * IDEMIP_ENABLE_IRDP_ROUTER))
+#endif
+#define IDEMIP_IP4_CONFIG_BORROW                                                                                       \
+    (IDEMIP_ENABLE_IP4_CONFIG * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP_OUTPUT *                                         \
+     (IDEMIP_IP4_CONFIG_CTX_BYTES + (IDEMIP_IP4_CONFIG_ROWS * IDEMIP_IP4_CONFIG_ROW_BYTES) +                           \
+      IDEMIP_IP4_CONFIG_ROUTES_BYTES + IDEMIP_IP4_CONFIG_MSG_BYTES))
+EMBED_STATIC_ASSERT((IDEMIP_IP4_CONFIG_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
+                    "IDEMIP_IP4_CONFIG_CTX_BYTES must be a multiple of IDEMIP_ALIGN: the rows start at its end");
 
 // --- dhcp6: RFC 9915, PER INTERFACE --------------------------------------------------------------
 // The sec 18 state machine, the transaction id, the retry count and its sec 15 deadline, and the
@@ -3652,13 +3738,34 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_OUT_SEG_BYTES > 60u && IDEMIP_TCP_OUT_SEG_BYTES <
 #endif
 EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
                     "IDEMIP_DHCP6_PD_MAX must be 1 to 64: a message carries each prefix, and a count is one octet");
+/**
+ * @brief The longest message that dhcp6 writes, from its msg-type octet.
+ *
+ * The header has 4 octets. The two DUIDs have an option header of 4 each, the elapsed time 6, the IA_NA with its
+ * address 44, the option codes 14 and the rapid commit 4. The IA_PD has 16, and each prefix 29 with 21 for an excluded
+ * one.
+ */
+#define IDEMIP_DHCP6_MSG_SEND_MAX                                                                                      \
+    (80u + (2u * IDEMIP_DHCP6_DUID_MAX) +                                                                              \
+     (IDEMIP_ENABLE_DHCP6_PD * (16u + (IDEMIP_DHCP6_PD_MAX * (29u + (21u * IDEMIP_ENABLE_DHCP6_PD_EXCLUDE))))))
 #ifndef IDEMIP_DHCP6_CTX_BYTES
 #define IDEMIP_DHCP6_CTX_BYTES                                                                                         \
-    (400u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) +                                                                      \
+    (408u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) +                                                                      \
      (IDEMIP_ENABLE_DHCP6_PD *                                                                                         \
       (32u + (72u * IDEMIP_DHCP6_PD_MAX) + (IDEMIP_ENABLE_DHCP6_PD_EXCLUDE * (16u + (32u * IDEMIP_DHCP6_PD_MAX))))))
 #endif
 #define IDEMIP_DHCP6_BORROW (IDEMIP_DHCP6_CTX_BYTES + IDEMIP_ROUND_UP(IDEMIP_DHCP6_DUID_MAX, IDEMIP_ALIGN))
+
+// --- ip6_config: RFC 9915, PER INTERFACE -----------------------------------------------------------
+// The UDP header, and the longest message of dhcp6.
+#define IDEMIP_IP6_CONFIG_MSG_BYTES IDEMIP_ROUND_UP(8u + IDEMIP_DHCP6_MSG_SEND_MAX, IDEMIP_ALIGN)
+// Spans the operand block and the context together. The assert in ip6_config.c refuses a size that does not hold them.
+#ifndef IDEMIP_IP6_CONFIG_CTX_BYTES
+#define IDEMIP_IP6_CONFIG_CTX_BYTES 288u
+#endif
+#define IDEMIP_IP6_CONFIG_BORROW (IDEMIP_RUNS_IP6_CONFIG * (IDEMIP_IP6_CONFIG_CTX_BYTES + IDEMIP_IP6_CONFIG_MSG_BYTES))
+EMBED_STATIC_ASSERT((IDEMIP_IP6_CONFIG_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
+                    "IDEMIP_IP6_CONFIG_CTX_BYTES must be a multiple of IDEMIP_ALIGN: the message starts at its end");
 
 // --- dns: RFC 1035, RFC 5452 ---------------------------------------------------------------------
 // A query entry holds the RFC 5452 random transaction id and source port, the server index, the
@@ -3683,7 +3790,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 // This region carries the operand block of dns.h as well as the context, the four tables following
 // both: 200 and 16 octets on a target with 8-octet pointers.
 #ifndef IDEMIP_DNS_CTX_BYTES
-#define IDEMIP_DNS_CTX_BYTES 232u
+#define IDEMIP_DNS_CTX_BYTES 240u
 #endif
 #define IDEMIP_DNS_BORROW                                                                                              \
     (IDEMIP_DNS_CTX_BYTES + (IDEMIP_DNS_QUERIES << IDEMIP_DNS_QUERY_ENTRY_SHIFT) +                                     \
@@ -3714,7 +3821,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 // 176 on a target with 8-octet pointers and the context is 32, so the assert in tick.c holds at 256.
 #ifndef IDEMIP_TICK_CTX_BYTES
 #define IDEMIP_TICK_CTX_BYTES                                                                                          \
-    (272u + ((32u + (16u * IDEMIP_ENABLE_TCP)) * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
+    (288u + ((32u + (16u * IDEMIP_ENABLE_TCP)) * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
 #define IDEMIP_TICK_BORROW (IDEMIP_TICK_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_TICK_IF_ENTRY_SHIFT))
 
@@ -3726,7 +3833,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 // holds the RFC 9293 sec 3.10.7.4 MUST-58 aggregation bit and the interface the connection's held
 // segments were pinned on.
 #ifndef IDEMIP_DISPATCH_IF_ENTRY_SHIFT
-#define IDEMIP_DISPATCH_IF_ENTRY_SHIFT 5u
+#define IDEMIP_DISPATCH_IF_ENTRY_SHIFT ((sizeof(void *) > 4u) ? 6u : 5u)
 #endif
 #ifndef IDEMIP_DISPATCH_PCB_ENTRY_SHIFT
 #define IDEMIP_DISPATCH_PCB_ENTRY_SHIFT 3u
@@ -3739,7 +3846,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 // IDEMIP_ENABLE_IP_OUTPUT does too, and so does IDEMIP_ENABLE_FORWARD.
 #ifndef IDEMIP_DISPATCH_CTX_BYTES
 #define IDEMIP_DISPATCH_CTX_BYTES                                                                                      \
-    (560u + (48u * IDEMIP_ENABLE_TCP_AO) + (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE) +               \
+    (576u + (48u * IDEMIP_ENABLE_TCP_AO) + (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE) +               \
      (16u * IDEMIP_ENABLE_ICMP_PROBE) +                                                                                \
      ((32u + (32u * IDEMIP_ENABLE_FORWARD)) * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
@@ -3973,7 +4080,7 @@ EMBED_STATIC_ASSERT((IDEMIP_PMTU4_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
     (IDEMIP_PHY_BORROW + IDEMIP_DMA_BORROW + IDEMIP_ND6_BORROW + IDEMIP_ACD_BORROW + IDEMIP_AUTOIP_BORROW +            \
      IDEMIP_DHCP4_BORROW + IDEMIP_DHCP6_BORROW + IDEMIP_DAD_BORROW + IDEMIP_SLAAC_BORROW + IDEMIP_RDNSS_BORROW +       \
      IDEMIP_NAT64_BORROW + IDEMIP_RA_BORROW + IDEMIP_PD_PREFERRED_BORROW + IDEMIP_IRDP_ROUTER_BORROW +                 \
-     IDEMIP_IRDP_HOST_BORROW + IDEMIP_NDP_BORROW)
+     IDEMIP_IRDP_HOST_BORROW + IDEMIP_NDP_BORROW + IDEMIP_IP4_CONFIG_BORROW + IDEMIP_IP6_CONFIG_BORROW)
 
 /** @brief Every borrow a unit holding one table across all interfaces takes. */
 #define IDEMIP_SHARED_BORROW                                                                                           \

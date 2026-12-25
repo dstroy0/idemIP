@@ -22,10 +22,11 @@ extern void test_a_solicitation_that_is_not_valid_is_discarded(void);
 extern void test_one_delayed_message_answers_each_solicitation(void);
 extern void test_a_solicitation_by_broadcast_gets_its_answer_by_broadcast(void);
 extern void test_a_stop_sends_one_message_with_no_lifetime(void);
+extern void test_the_wait_ends_when_a_tick_has_work(void);
+extern void test_the_first_address_that_comes_back_starts_the_timer(void);
 extern void test_a_stop_ends_a_message_that_waits(void);
 extern void test_a_withdrawn_address_goes_out_alone_with_no_lifetime(void);
 extern void test_a_message_with_no_address_left_does_not_go_out(void);
-extern void test_an_address_that_comes_back_goes_out_as_at_the_start(void);
 extern void test_a_stop_keeps_a_withdrawal_that_waits(void);
 extern void test_a_change_of_the_list_to_a_bad_address(void);
 extern void test_a_link_of_two_addresses_has_no_broadcast_of_its_subnet(void);
@@ -102,13 +103,14 @@ int main(void)
   run_test(test_one_delayed_message_answers_each_solicitation, "test_one_delayed_message_answers_each_solicitation", 329);
   run_test(test_a_solicitation_by_broadcast_gets_its_answer_by_broadcast, "test_a_solicitation_by_broadcast_gets_its_answer_by_broadcast", 346);
   run_test(test_a_stop_sends_one_message_with_no_lifetime, "test_a_stop_sends_one_message_with_no_lifetime", 374);
-  run_test(test_a_stop_ends_a_message_that_waits, "test_a_stop_ends_a_message_that_waits", 398);
-  run_test(test_a_withdrawn_address_goes_out_alone_with_no_lifetime, "test_a_withdrawn_address_goes_out_alone_with_no_lifetime", 420);
-  run_test(test_a_message_with_no_address_left_does_not_go_out, "test_a_message_with_no_address_left_does_not_go_out", 462);
-  run_test(test_an_address_that_comes_back_goes_out_as_at_the_start, "test_an_address_that_comes_back_goes_out_as_at_the_start", 481);
-  run_test(test_a_stop_keeps_a_withdrawal_that_waits, "test_a_stop_keeps_a_withdrawal_that_waits", 501);
-  run_test(test_a_change_of_the_list_to_a_bad_address, "test_a_change_of_the_list_to_a_bad_address", 519);
-  run_test(test_a_link_of_two_addresses_has_no_broadcast_of_its_subnet, "test_a_link_of_two_addresses_has_no_broadcast_of_its_subnet", 538);
+  run_test(test_the_wait_ends_when_a_tick_has_work, "test_the_wait_ends_when_a_tick_has_work", 406);
+  run_test(test_the_first_address_that_comes_back_starts_the_timer, "test_the_first_address_that_comes_back_starts_the_timer", 431);
+  run_test(test_a_stop_ends_a_message_that_waits, "test_a_stop_ends_a_message_that_waits", 455);
+  run_test(test_a_withdrawn_address_goes_out_alone_with_no_lifetime, "test_a_withdrawn_address_goes_out_alone_with_no_lifetime", 477);
+  run_test(test_a_message_with_no_address_left_does_not_go_out, "test_a_message_with_no_address_left_does_not_go_out", 519);
+  run_test(test_a_stop_keeps_a_withdrawal_that_waits, "test_a_stop_keeps_a_withdrawal_that_waits", 537);
+  run_test(test_a_change_of_the_list_to_a_bad_address, "test_a_change_of_the_list_to_a_bad_address", 555);
+  run_test(test_a_link_of_two_addresses_has_no_broadcast_of_its_subnet, "test_a_link_of_two_addresses_has_no_broadcast_of_its_subnet", 574);
 
   return UNITY_END();
 }

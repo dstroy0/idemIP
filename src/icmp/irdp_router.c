@@ -16,6 +16,7 @@
 #include "src/endian.h"
 #include "src/ip/ip4_addr.h"
 #include "src/ip/ipv4.h"
+#include "src/ms.h"
 
 EMBED_BEGIN_DECLS
 
@@ -40,6 +41,7 @@ typedef struct
     IrdpKind kind;
     embed_bool owed;
     embed_bool by_broadcast; // the next message answers a solicitation that came by broadcast
+    embed_bool lit;          // the last call that looked at the list found an address to advertise
 } IrdpCtx;
 
 IDEMIP_ASSERT_REGION(IDEMIP_IRDP_ROUTER_OFF_CTX, sizeof(IrdpCtx), IDEMIP_IRDP_ROUTER_BORROW, "irdp_router's context");
@@ -166,6 +168,14 @@ static void irdp_reset_timer(IrdpCtx *ctx)
     ctx->next_ms = ctx->now_ms + (cut ? IDEMIP_IRDP_INITIAL_INTERVAL_MS : drawn);
 }
 
+// sec 4.3: the interface is an advertising one from now on.
+static void irdp_begin_timer(IrdpCtx *ctx)
+{
+    ctx->lit = EMBED_TRUE;
+    ctx->left = (uint8_t)IDEMIP_IRDP_INITIAL_COUNT;
+    irdp_reset_timer(ctx);
+}
+
 // Whether @p at is @p now or before it, on a clock that wraps.
 static embed_bool irdp_reached(uint32_t at, uint32_t now)
 {
@@ -199,8 +209,7 @@ void idemip_irdp_router_start(uint8_t *work)
     }
     irdp_clock(work);
     ctx->state = IDEMIP_IRDP_ADVERTISING;
-    ctx->left = (uint8_t)IDEMIP_IRDP_INITIAL_COUNT;
-    irdp_reset_timer(ctx);
+    irdp_begin_timer(ctx);
     irdp_report(work, IDEMIP_OK);
 }
 
@@ -326,19 +335,50 @@ void idemip_irdp_router_tick(uint8_t *work)
         }
         else if (!irdp_has_address(ctx))
         {
-            // sec 4.3: the interface becomes an advertising one again when an address comes back, so its timer starts
-            // again at each tick until then.
             ctx->state = ceasing ? IDEMIP_IRDP_IDLE : ctx->state;
-            ctx->left = (uint8_t)IDEMIP_IRDP_INITIAL_COUNT;
-            irdp_reset_timer(ctx);
+            ctx->lit = EMBED_FALSE;
         }
         else
         {
+            // sec 4.3: the interface becomes an advertising one again when an address comes back.
+            if (!ctx->lit)
+            {
+                irdp_begin_timer(ctx);
+            }
             ctx->kind = ceasing ? IRDP_FINAL : IRDP_PERIODIC;
             ctx->owed = (embed_bool)(ceasing || irdp_reached(ctx->next_ms, ctx->now_ms));
         }
     }
     irdp_report(work, ctx->owed ? IDEMIP_OK : IDEMIP_BUSY);
+}
+
+void idemip_irdp_router_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    IrdpRouterIo *const io = IRDP_IO(work);
+    const IrdpCtx *const ctx = IRDP_CTX(work);
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (!irdp_begin(work))
+    {
+        return;
+    }
+    irdp_report(work, IDEMIP_OK);
+    if (ctx->state == IDEMIP_IRDP_IDLE)
+    {
+        return;
+    }
+    const embed_bool has = irdp_has_address(ctx);
+    if (ctx->owed || ctx->withdrawn != NULL || ctx->state == IDEMIP_IRDP_CEASING || has != ctx->lit)
+    {
+        io->until_ms = 0u;
+    }
+    else if (has)
+    {
+        io->until_ms = ms.sooner(IDEMIP_TIMEOUT_FOREVER, io->time_args.now_ms, ctx->next_ms);
+    }
 }
 
 // The whole of the message went out, in one datagram or more.

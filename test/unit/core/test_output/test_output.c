@@ -1198,6 +1198,62 @@ void test_a_tagged_interface_sends_the_tag(void)
 
 // RFC 826: a REQUEST goes to each host of the link, and a REPLY to the one that asked. The sender fields are the ones
 // of the interface.
+// RFC 5227 sec 2.1.1: "The 'sender IP address' field MUST be set to all zeroes; this is to avoid polluting ARP caches
+// in other hosts on the same link in the case where the address turns out to be already in use by another host."
+//
+// Sec 2.1.1: "The client MUST fill in the 'sender hardware address' field of the ARP Request with the hardware address
+// of the interface through which it is sending the packet."
+//
+// Sec 2.1.1: "The 'target IP address' field MUST be set to the address being probed."
+void test_a_broadcast_has_no_source_where_the_caller_says_so(void)
+{
+    OutputSend4Args args = {
+        .payload = g_payload, .payload_len = 40u, .dst = 0xFFFFFFFFu, .proto = 253u, .no_source = EMBED_TRUE};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    expect_frame(0u, 0u, g_bcast, 0u, 0xFFFFFFFFu, 40u);
+    // A datagram to a group has a source, whatever the caller says.
+    args.dst = 0xE0010203u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
+    TEST_ASSERT_EQUAL_HEX32(IP0, idemip_ip4_src(sent_ip(1u)));
+}
+
+void test_a_probe_has_no_sender_address(void)
+{
+    static const uint8_t none[IDEMIP_MAC_LEN] = {0u};
+    io()->arp_args = (OutputArpArgs){.tpa = PEER1, .netif = 0u};
+    Output.arp(work);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(IP0, idemip_arp_spa(g_log[0] + IDEMIP_ETH_HDR_LEN), "a question has its sender");
+    io()->arp_args = (OutputArpArgs){.tpa = PEER1, .netif = 0u, .probe = EMBED_TRUE};
+    Output.arp(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    const uint8_t *const probe = g_log[1] + IDEMIP_ETH_HDR_LEN;
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_bcast, g_log[1], IDEMIP_MAC_LEN);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_ARP_OP_REQUEST, idemip_arp_op(probe));
+    TEST_ASSERT_EQUAL_HEX32(0u, idemip_arp_spa(probe));
+    TEST_ASSERT_EQUAL_HEX32(PEER1, idemip_arp_tpa(probe));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[0], idemip_arp_sha(probe), IDEMIP_MAC_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(none, idemip_arp_tha(probe), IDEMIP_MAC_LEN);
+}
+
+// RFC 3927 sec 2.5: "All ARP packets (*replies* as well as requests) that contain a Link-Local 'sender IP address' MUST
+// be sent using link-layer broadcast instead of link-layer unicast."
+void test_a_reply_from_a_link_local_address_goes_to_the_whole_link(void)
+{
+    static const uint32_t own[3] = {0xA9FE0105u, IP0, 0xA9FEFE07u};
+    for (unsigned i = 0u; i < 3u; i++)
+    {
+        io()->arp_args = (OutputArpArgs){.tha = g_peer_mac, .tpa = PEER0, .spa = own[i], .netif = 0u};
+        Output.arp(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+        const uint8_t *const reply = g_log[i] + IDEMIP_ETH_HDR_LEN;
+        TEST_ASSERT_EQUAL_HEX8_ARRAY((i == 1u) ? g_peer_mac : g_bcast, g_log[i], IDEMIP_MAC_LEN);
+        TEST_ASSERT_EQUAL_UINT16(IDEMIP_ARP_OP_REPLY, idemip_arp_op(reply));
+        TEST_ASSERT_EQUAL_HEX32(own[i], idemip_arp_spa(reply));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_peer_mac, idemip_arp_tha(reply), IDEMIP_MAC_LEN, "it has one target");
+    }
+}
+
 void test_an_arp_packet_goes_out(void)
 {
     io()->arp_args = (OutputArpArgs){.tpa = PEER_IF1, .netif = 1u};

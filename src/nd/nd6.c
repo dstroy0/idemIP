@@ -77,7 +77,8 @@ typedef struct
     embed_bool autonomous;
     embed_bool infinite;
     embed_bool used;
-    uint8_t pad[6];
+    embed_bool deprecated; // the last option had no Preferred or no Valid Lifetime
+    uint8_t pad[5];
 } Nd6Prefix;
 
 // RFC 4861 sec 5.1 Default Router List: "Router list entries point to entries in the Neighbor Cache",
@@ -1654,6 +1655,7 @@ void idemip_nd6_prefix_set(uint8_t *work)
     Nd6Ctx *ctx = ND6_CTX(work);
     io->status = IDEMIP_ERR;
     io->prefix = IDEMIP_ND6_NONE;
+    io->changed = EMBED_FALSE;
     if (!ctx->ready || io->prefix_args.prefix == NULL || io->prefix_args.prefix_len > 128u)
     {
         return;
@@ -1717,8 +1719,12 @@ void idemip_nd6_prefix_set(uint8_t *work)
         p->prefix_len = a->prefix_len;
         p->used = EMBED_TRUE;
         ctx->prefixes++;
+        io->changed = EMBED_TRUE;
     }
     Nd6Prefix *p = ND6_PREFIX_AT(work, i);
+    const embed_bool deprecated = (embed_bool)(a->lifetime_s == 0u || a->preferred_s == 0u);
+    io->changed = (embed_bool)(io->changed || (deprecated && !p->deprecated));
+    p->deprecated = deprecated;
     p->on_link = a->on_link;
     p->autonomous = a->autonomous;
     p->infinite = (a->lifetime_s == IDEMIP_ND6_LIFETIME_INFINITE) ? EMBED_TRUE : EMBED_FALSE;

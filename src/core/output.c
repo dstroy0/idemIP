@@ -214,6 +214,10 @@ static const OutCounters g_out_counters[2] = {{.requests = IDEMIP_STAT_IP4_OUT_R
 #define OUT_COUNTERS(version_) (&g_out_counters[((version_) == IDEMIP_IP6_VERSION) ? 1u : 0u])
 
 #if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_FORWARD
+// RFC 3927 sec 2.1, 169.254/16.
+#define OUT_LINK_LOCAL 0xA9FE0000u
+#define OUT_LINK_LOCAL_MASK 0xFFFF0000u
+
 static const uint8_t g_out_broadcast[IDEMIP_MAC_LEN] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
 #endif
 static const uint8_t g_out_no_mac[IDEMIP_MAC_LEN] = {0u};
@@ -1552,6 +1556,9 @@ static void out_send4(uint8_t *work)
 
     Ip4Path path;
     io->error = out_path(work, &ask, (embed_bool)(args->proto == IDEMIP_IGMP_IP_PROTO), &path);
+    // RFC 2131 sec 4.1: "DHCP messages broadcast by a client prior to that client obtaining its IP address must have
+    // the source address field in the IP header set to 0."
+    path.src = (args->no_source && path.cast == IDEMIP_PATH_BROADCAST) ? 0u : path.src;
     // RFC 791 sec 3.1: a strict source route goes to its next address on a directly connected network alone.
     if (io->error == IDEMIP_OUTPUT_ERR_NONE && strict && path.next_hop != ask.dst)
     {
@@ -1647,14 +1654,18 @@ void idemip_output_arp(uint8_t *work)
         IDEMIP_DMA_IO(OUT_IF_AT(work, args->netif)->f.dma)->buf + out_link_header(work, args->netif);
     if (args->tha == NULL)
     {
-        idemip_arp_build_request(packet, nf->hwaddr, spa, args->tpa);
+        idemip_arp_build_request(packet, nf->hwaddr, args->probe ? 0u : spa, args->tpa);
         out_emit(work, args->netif, g_out_broadcast, (uint16_t)IDEMIP_ETHERTYPE_ARP, IDEMIP_ARP_LEN,
                  IDEMIP_PATH_BROADCAST);
     }
     else
     {
+        // RFC 3927 sec 2.5: "All ARP packets (*replies* as well as requests) that contain a Link-Local 'sender IP
+        // address' MUST be sent using link-layer broadcast instead of link-layer unicast."
+        const embed_bool all = (embed_bool)((spa & OUT_LINK_LOCAL_MASK) == OUT_LINK_LOCAL);
         idemip_arp_build_reply(packet, nf->hwaddr, spa, args->tha, args->tpa);
-        out_emit(work, args->netif, args->tha, (uint16_t)IDEMIP_ETHERTYPE_ARP, IDEMIP_ARP_LEN, IDEMIP_PATH_UNICAST);
+        out_emit(work, args->netif, all ? g_out_broadcast : args->tha, (uint16_t)IDEMIP_ETHERTYPE_ARP, IDEMIP_ARP_LEN,
+                 all ? IDEMIP_PATH_BROADCAST : IDEMIP_PATH_UNICAST);
     }
     io->error = IDEMIP_OUTPUT_ERR_NONE;
     io->netif = args->netif;

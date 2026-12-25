@@ -371,6 +371,8 @@ static void dhcp4_halt(uint8_t *work)
     ctx->sent = 0u;
     ctx->retries = 0u;
     ctx->secs = 0u;
+    // No message waits for its retransmission now, so start has no wait. A caller with a rule for one sets it after.
+    ctx->retry_ms = ctx->now_ms;
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->sent_ms, .count = 0u);
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->t1_ms, .count = 0u);
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->t2_ms, .count = 0u);
@@ -2078,8 +2080,6 @@ void idemip_dhcp4_stop(uint8_t *work)
     // deadline moves to now, which ends the RFC 8925 V6ONLY_WAIT at a network attachment event.
     dhcp4_halt(work);
     io->v6only_wait_s = 0u;
-    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->retry_ms,
-               .count = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms));
     io->status = IDEMIP_OK;
 }
 
@@ -2154,8 +2154,8 @@ void idemip_dhcp4_build(uint8_t *work)
     if ((ctx->server_id == 0u) && ((ctx->owed == (uint8_t)IDEMIP_DHCP4_RELEASE) ||  // GCOVR_EXCL_BR_LINE
                                    (ctx->owed == (uint8_t)IDEMIP_DHCP4_DECLINE) ||  // GCOVR_EXCL_BR_LINE
                                    ((ctx->owed == (uint8_t)IDEMIP_DHCP4_REQUEST) && // GCOVR_EXCL_BR_LINE
-                                    (ctx->state == IDEMIP_DHCP4_REQUESTING || // GCOVR_EXCL_BR_LINE
-                                     ctx->state == IDEMIP_DHCP4_RENEWING)))) // GCOVR_EXCL_BR_LINE
+                                    (ctx->state == IDEMIP_DHCP4_REQUESTING ||       // GCOVR_EXCL_BR_LINE
+                                     ctx->state == IDEMIP_DHCP4_RENEWING))))        // GCOVR_EXCL_BR_LINE
     {
         // GCOVR_EXCL_START
         io->status = IDEMIP_ERR;
@@ -2191,6 +2191,56 @@ void idemip_dhcp4_tick(uint8_t *work)
     io->status = moved ? IDEMIP_OK : IDEMIP_BUSY;
 }
 
+// The nearest deadline that dhcp4_run has a step for. A deadline of a time that is infinite is none.
+static uint32_t dhcp4_until(const Dhcp4Ctx *ctx)
+{
+    const IdemIpMs now = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms);
+    const IdemIpMs retry = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->retry_ms);
+    const embed_bool bound = (embed_bool)(ctx->state == IDEMIP_DHCP4_BOUND);
+    if (ctx->owed != 0u)
+    {
+        return 0u;
+    }
+    if (ctx->state == IDEMIP_DHCP4_INIT && ctx->sent != (uint8_t)IDEMIP_DHCP4_INFORM && retry <= now)
+    {
+        return IDEMIP_TIMEOUT_FOREVER;
+    }
+    if (!bound && ctx->state != IDEMIP_DHCP4_RENEWING && ctx->state != IDEMIP_DHCP4_REBINDING)
+    {
+        return ms.nearer(IDEMIP_TIMEOUT_FOREVER, now, retry);
+    }
+    // T1 is not after T2, and T2 is not after the end of the lease.
+    uint32_t until = bound ? IDEMIP_TIMEOUT_FOREVER : ms.nearer(IDEMIP_TIMEOUT_FOREVER, now, retry);
+    const embed_stored_u64 *const next = bound                                   ? &ctx->t1_ms
+                                         : (ctx->state == IDEMIP_DHCP4_RENEWING) ? &ctx->t2_ms
+                                                                                 : &ctx->expire_ms;
+    if (dhcp4_timed(ctx->lease_s))
+    {
+        until = ms.nearer(until, now, EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = next));
+    }
+    return until;
+}
+
+void idemip_dhcp4_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Dhcp4Io *const io = DHCP4_IO(work);
+    Dhcp4Ctx *const ctx = DHCP4_CTX(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (ctx->cfg == NULL)
+    {
+        return;
+    }
+    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->now_ms,
+               .count = idemip_ms_extend(&ctx->tick_ms, &ctx->tick_hi, io->tick_args.now_ms));
+    io->until_ms = dhcp4_until(ctx);
+    io->status = IDEMIP_OK;
+}
+
 void idemip_dhcp4_release(uint8_t *work)
 {
     if (!work)
@@ -2213,7 +2263,8 @@ void idemip_dhcp4_release(uint8_t *work)
     // makes both required of the DHCPRELEASE this builds.
     if (((ctx->state != IDEMIP_DHCP4_BOUND) && (ctx->state != IDEMIP_DHCP4_RENEWING) && // GCOVR_EXCL_BR_LINE
          (ctx->state != IDEMIP_DHCP4_REBINDING)) ||                                     // GCOVR_EXCL_BR_LINE
-        (ctx->server_id == 0u) || (ctx->offered_ip == 0u))                              // GCOVR_EXCL_BR_LINE
+        (ctx->server_id == 0u) ||                                                       // GCOVR_EXCL_BR_LINE
+        (ctx->offered_ip == 0u))                                                        // GCOVR_EXCL_BR_LINE
     {
         io->status = IDEMIP_ERR;
         return;

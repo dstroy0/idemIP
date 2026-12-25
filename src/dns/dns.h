@@ -39,11 +39,11 @@ EMBED_BEGIN_DECLS
 // The message header (RFC 1035 sec 4.1.1)
 // ---------------------------------------------------------------------------
 
-#define IDEMIP_DNS_HDR_OFF_ID 0u      ///< ID, "A 16 bit identifier"
-#define IDEMIP_DNS_HDR_OFF_FLAGS 2u   ///< QR, Opcode, AA, TC, RD, RA, Z and RCODE
-#define IDEMIP_DNS_HDR_OFF_QDCOUNT 4u ///< entries in the question section
-#define IDEMIP_DNS_HDR_OFF_ANCOUNT 6u ///< resource records in the answer section
-#define IDEMIP_DNS_HDR_OFF_NSCOUNT 8u ///< records in the authority section
+#define IDEMIP_DNS_HDR_OFF_ID 0u       ///< ID, "A 16 bit identifier"
+#define IDEMIP_DNS_HDR_OFF_FLAGS 2u    ///< QR, Opcode, AA, TC, RD, RA, Z and RCODE
+#define IDEMIP_DNS_HDR_OFF_QDCOUNT 4u  ///< entries in the question section
+#define IDEMIP_DNS_HDR_OFF_ANCOUNT 6u  ///< resource records in the answer section
+#define IDEMIP_DNS_HDR_OFF_NSCOUNT 8u  ///< records in the authority section
 #define IDEMIP_DNS_HDR_OFF_ARCOUNT 10u ///< records in the additional section
 #define IDEMIP_DNS_HDR_LEN 12u         ///< the header, the question section follows
 
@@ -359,10 +359,10 @@ typedef struct
     embed_bool tcp;
 } DnsInputArgs;
 
-/** @brief What cancel takes. */
+/** @brief What cancel and fail take. */
 typedef struct
 {
-    uint8_t query; ///< the query slot to drop, below IDEMIP_DNS_QUERIES
+    uint8_t query; ///< the query slot, below IDEMIP_DNS_QUERIES
 } DnsCancelArgs;
 
 // The clock is an operand of each call that reads it, and not of tick alone. A clock that only tick
@@ -381,11 +381,12 @@ typedef struct
  * @var DnsIo::lookup_args a name to answer from the cache
  * @var DnsIo::build_args  the buffer a question is written into
  * @var DnsIo::input_args  one received message and its addressing
- * @var DnsIo::cancel_args the query to drop
+ * @var DnsIo::cancel_args the query to drop, or the one whose try failed
  * @var DnsIo::now_ms      the millisecond clock the caller read before the call. Every deadline this
  *                         unit stamps and every one it tests comes from it, so no entry reads a clock
  *                         of its own and none reads the one another entry left. Set it on lookup,
- *                         build, input and tick; the rest do not read it
+ *                         build, input, tick and wait; the rest do not read it
+ * @var DnsIo::until_ms    what wait reports
  * @var DnsIo::status      what the call reports: OK, BUSY, or ERR
  * @var DnsIo::addr        the answer, IDEMIP_DNS_ADDR_LEN octets, 4 of them used by an A record
  * @var DnsIo::ipv6        the family of @ref DnsIo::addr, and on build the family of @ref DnsIo::dst
@@ -426,6 +427,7 @@ typedef struct
     DnsCancelArgs cancel_args;
 
     uint32_t now_ms;
+    uint32_t until_ms;
     IdemIpStatus status;
     uint8_t addr[IDEMIP_DNS_ADDR_LEN];
     embed_bool ipv6;
@@ -514,11 +516,15 @@ typedef struct
  *
  * @var DnsNs::clear      zero every byte of the borrow, so it runs before the operands are set
  * @var DnsNs::bind       take the configuration, after checking every member is present
- * @var DnsNs::set_server put one server in the table
+ * @var DnsNs::set_server put one server in the table. The first one has precedence: each question goes to the server
+ *                        that answered last, and that is the first one after each change of the table
+ * @var DnsNs::forget_servers take each server out of the table. A question that waits for an answer goes to a later one
  * @var DnsNs::query      register one question. BUSY when every query slot is taken. A question for
  *                        the same name, type and class already outstanding is answered with that
  *                        slot rather than a second one, which is RFC 5452 sec 5's birthday case.
- * @var DnsNs::lookup     answer from the cache alone. BUSY when the name is not cached.
+ * @var DnsNs::lookup     answer from the cache, or from a question for the name that has its end. BUSY while there is
+ *                        neither. ERR when the end is that there is no such name or no record of the type. A question
+ *                        that has its end gives its slot back here
  * @var DnsNs::build      write a registered question into the caller's buffer (sec 4.1.2). ERR
  *                        unless the slot is IDEMIP_DNS_QUERY_NEW, BUSY while the server table is
  *                        empty, since DHCP option 6 or RFC 8106 RDNSS may still fill it. A question
@@ -537,6 +543,11 @@ typedef struct
  *                        with no OPT record sends the question again without one.
  * @var DnsNs::tick       run the retry deadlines and expire answers past their TTL, both against
  *                        @ref DnsIo::now_ms
+ * @var DnsNs::wait       the milliseconds from @ref DnsIo::now_ms to the next question that build or tick moves, into
+ *                        @ref DnsIo::until_ms: 0 for one that is due, and IDEMIP_TIMEOUT_FOREVER for none
+ * @var DnsNs::fail       the try of a question that is out had no use: its connection closed, or it found no way out.
+ *                        The question goes to the next server, as tick has it at the end of a try. ERR for a question
+ *                        that is not out
  * @var DnsNs::cancel     drop one outstanding question
  * @var DnsNs::flush      empty the answer cache, leaving the servers and the questions alone
  */
@@ -545,11 +556,14 @@ typedef struct
     void (*const clear)(uint8_t *work);
     void (*const bind)(uint8_t *work);
     void (*const set_server)(uint8_t *work);
+    void (*const forget_servers)(uint8_t *work);
     void (*const query)(uint8_t *work);
     void (*const lookup)(uint8_t *work);
     void (*const build)(uint8_t *work);
     void (*const input)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
+    void (*const fail)(uint8_t *work);
     void (*const cancel)(uint8_t *work);
     void (*const flush)(uint8_t *work);
 } DnsNs;
@@ -560,11 +574,14 @@ typedef struct
 void idemip_dns_clear(uint8_t *work);
 void idemip_dns_bind(uint8_t *work);
 void idemip_dns_set_server(uint8_t *work);
+void idemip_dns_forget_servers(uint8_t *work);
 void idemip_dns_query(uint8_t *work);
 void idemip_dns_lookup(uint8_t *work);
 void idemip_dns_build(uint8_t *work);
 void idemip_dns_input(uint8_t *work);
 void idemip_dns_tick(uint8_t *work);
+void idemip_dns_wait(uint8_t *work);
+void idemip_dns_fail(uint8_t *work);
 void idemip_dns_cancel(uint8_t *work);
 void idemip_dns_flush(uint8_t *work);
 
@@ -581,11 +598,14 @@ void idemip_dns_flush(uint8_t *work);
 EMBED_TABLE_STORAGE DnsNs Dns EMBED_UNUSED = {.clear = idemip_dns_clear,
                                               .bind = idemip_dns_bind,
                                               .set_server = idemip_dns_set_server,
+                                              .forget_servers = idemip_dns_forget_servers,
                                               .query = idemip_dns_query,
                                               .lookup = idemip_dns_lookup,
                                               .build = idemip_dns_build,
                                               .input = idemip_dns_input,
                                               .tick = idemip_dns_tick,
+                                              .wait = idemip_dns_wait,
+                                              .fail = idemip_dns_fail,
                                               .cancel = idemip_dns_cancel,
                                               .flush = idemip_dns_flush};
 // The header of RFC 1035 sec 4.1.1: six 16-bit fields, the question section behind them.

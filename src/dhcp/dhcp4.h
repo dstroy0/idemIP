@@ -513,6 +513,7 @@ typedef struct
  * @var Dhcp4Io::route_count routes in @ref Dhcp4Io::routes. A route table cut short sends some
  *                           datagrams the wrong way, so more than IDEMIP_DHCP4_ROUTE_MAX routes give 0
  * @var Dhcp4Io::route_total routes option 121 carried. More than the count means the table did not fit
+ * @var Dhcp4Io::until_ms    what wait reports
  * @var Dhcp4Io::len         octets build wrote
  * @var Dhcp4Io::dst         where build's message goes: 0xFFFFFFFF, or the server
  * @var Dhcp4Io::dst_port    IDEMIP_DHCP4_PORT_SERVER
@@ -546,6 +547,7 @@ typedef struct
     uint32_t t1_s;
     uint32_t t2_s;
     uint32_t v6only_wait_s;
+    uint32_t until_ms;
     uint32_t dns[IDEMIP_DHCP4_DNS_MAX];
     uint32_t ntp[IDEMIP_DHCP4_NTP_MAX];
     Dhcp4Route routes[IDEMIP_DHCP4_ROUTE_MAX];
@@ -628,6 +630,9 @@ typedef struct
  *                       nothing is owed.
  * @var Dhcp4Ns::tick    run the retransmission, T1, T2 and lease deadlines (sec 4.1, sec 4.4.5).
  *                       BUSY when no deadline has passed.
+ * @var Dhcp4Ns::wait    the milliseconds from @ref Dhcp4TickArgs::now_ms to the next step, into @ref
+ *                       Dhcp4Io::until_ms: 0 for a message that waits for build, and IDEMIP_TIMEOUT_FOREVER for no
+ *                       step. In INIT, it is the time that start is BUSY for
  * @var Dhcp4Ns::release give the lease up (sec 4.4.6)
  * @var Dhcp4Ns::decline report the acked address already in use (sec 4.4.1, sec 3.1 point 5)
  * @var Dhcp4Ns::inform  ask for parameters for the externally configured address in @ref
@@ -642,6 +647,7 @@ typedef struct
     void (*const input)(uint8_t *work);
     void (*const build)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
     void (*const release)(uint8_t *work);
     void (*const decline)(uint8_t *work);
     void (*const inform)(uint8_t *work);
@@ -657,6 +663,7 @@ void idemip_dhcp4_stop(uint8_t *work);
 void idemip_dhcp4_input(uint8_t *work);
 void idemip_dhcp4_build(uint8_t *work);
 void idemip_dhcp4_tick(uint8_t *work);
+void idemip_dhcp4_wait(uint8_t *work);
 void idemip_dhcp4_release(uint8_t *work);
 void idemip_dhcp4_decline(uint8_t *work);
 void idemip_dhcp4_inform(uint8_t *work);
@@ -678,6 +685,7 @@ EMBED_TABLE_STORAGE Dhcp4Ns Dhcp4 EMBED_UNUSED = {.clear = idemip_dhcp4_clear,
                                                   .input = idemip_dhcp4_input,
                                                   .build = idemip_dhcp4_build,
                                                   .tick = idemip_dhcp4_tick,
+                                                  .wait = idemip_dhcp4_wait,
                                                   .release = idemip_dhcp4_release,
                                                   .decline = idemip_dhcp4_decline,
                                                   .inform = idemip_dhcp4_inform};

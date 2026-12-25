@@ -15,6 +15,7 @@
 #include "src/checksum.h"
 #include "src/endian.h"
 #include "src/ip/ip4_addr.h"
+#include "src/ms.h"
 
 EMBED_BEGIN_DECLS
 
@@ -311,6 +312,23 @@ static embed_bool irdp_host_is_neighbor(const IrdpHostCfg *cfg, uint32_t addr)
     return (embed_bool)(found && irdp_host_is_node(addr));
 }
 
+void idemip_irdp_host_renumber(uint8_t *work)
+{
+    if (!work || !irdp_host_begin(work))
+    {
+        return;
+    }
+    for (uint8_t i = 0u; i < IRDP_HOST_ROWS; i++)
+    {
+        IrdpHostRow *const row = IRDP_HOST_AT(work, i);
+        if (!row->configured && !irdp_host_is_neighbor(IRDP_HOST_CTX(work)->cfg, row->addr))
+        {
+            irdp_host_put(row, &(IrdpHostRow){0});
+        }
+    }
+    irdp_host_report(work, IDEMIP_OK);
+}
+
 // One neighbor of an advertisement, by the three rules of sec 5.3. A Lifetime of 0 is a timer that is over, and a
 // router with the lowest preference level "may be omitted from the default router list".
 static void irdp_host_learn(uint8_t *work, const IrdpHostRow *next)
@@ -406,6 +424,31 @@ void idemip_irdp_host_tick(uint8_t *work)
 }
 
 // sec 3, the Router Solicitation: a Type, a Code, a checksum and four octets of zero.
+void idemip_irdp_host_wait(uint8_t *work)
+{
+    if (!work || !irdp_host_begin(work))
+    {
+        return;
+    }
+    IrdpHostIo *const io = IRDP_HOST_IO(work);
+    const IrdpHostCtx *const ctx = IRDP_HOST_CTX(work);
+    const uint32_t now = io->time_args.now_ms;
+    irdp_host_report(work, IDEMIP_OK);
+    io->until_ms = (io->changed || ctx->owed) ? 0u : IDEMIP_TIMEOUT_FOREVER;
+    if (ctx->left != 0u)
+    {
+        io->until_ms = ms.sooner(io->until_ms, now, ctx->next_ms);
+    }
+    for (uint8_t i = 0u; i < IRDP_HOST_ROWS; i++)
+    {
+        const IrdpHostRow *const row = IRDP_HOST_AT(work, i);
+        if (row->addr != 0u && !row->configured)
+        {
+            io->until_ms = ms.sooner(io->until_ms, now, row->start_ms + (row->lifetime_s * 1000u));
+        }
+    }
+}
+
 void idemip_irdp_host_build(uint8_t *work)
 {
     if (!work || !irdp_host_begin(work))

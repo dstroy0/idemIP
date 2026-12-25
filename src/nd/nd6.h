@@ -149,8 +149,7 @@ typedef struct
  * @var Nd6PrefixArgs::lifetime_s the sec 4.6.2 Valid Lifetime in seconds, which sec 5.1 makes the
  *                                entry's invalidation timer. IDEMIP_ND6_LIFETIME_INFINITE is
  *                                infinity.
- * @var Nd6PrefixArgs::preferred_s the sec 4.6.2 Preferred Lifetime in seconds. @ref Nd6Ns::router_prefix_set reads
- *                                it, and prefix_set does not.
+ * @var Nd6PrefixArgs::preferred_s the sec 4.6.2 Preferred Lifetime in seconds. prefix_set reads if it is 0
  * @var Nd6PrefixArgs::prefix_len leading valid bits, "from 0 to 128" (sec 4.6.2)
  * @var Nd6PrefixArgs::on_link    the sec 4.6.2 L flag
  * @var Nd6PrefixArgs::autonomous the sec 4.6.2 A flag
@@ -380,6 +379,8 @@ typedef struct
  *                            unspecified address."
  * @var Nd6Io::managed        the M flag last advertised
  * @var Nd6Io::other          the O flag last advertised
+ * @var Nd6Io::changed        prefix_set put a prefix in the list, or one of the list has no Preferred or no Valid
+ *                             Lifetime any more. RFC 9915 sec 18.2.12 has a DHCPv6 client hear of both
  * @var Nd6Io::view           what router_prefix_set found all the routers to say of the prefix
  * @var Nd6Io::advertised     router_prefix_find found that the router advertised a prefix which holds
  *                            the address
@@ -428,6 +429,7 @@ typedef struct
     embed_bool managed;
     embed_bool other;
     embed_bool advertised;
+    embed_bool changed;
     Nd6PrefixView view;
 } Nd6Io;
 

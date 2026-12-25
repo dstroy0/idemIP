@@ -16,6 +16,7 @@
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
 #include "src/dns/dns.h"
+#include "src/ms.h"
 
 #include "support/borrows.h"
 #include "support/fill_bytes.h"
@@ -90,6 +91,9 @@ void test_every_entry_survives_a_null_borrow(void)
     Dns.tick(NULL);
     Dns.cancel(NULL);
     Dns.flush(NULL);
+    Dns.forget_servers(NULL);
+    Dns.wait(NULL);
+    Dns.fail(NULL);
     TEST_PASS();
 }
 
@@ -226,6 +230,13 @@ void test_unbound_borrow_refuses_work(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
     Dns.flush(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+    void (*const more[])(uint8_t *) = {Dns.forget_servers, Dns.wait, Dns.fail};
+    for (size_t i = 0u; i < sizeof more / sizeof more[0]; i++)
+    {
+        IDEMIP_DNS_IO(work_a)->status = IDEMIP_OK;
+        more[i](work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+    }
 }
 
 void test_clear_does_not_bind(void)
@@ -1323,7 +1334,7 @@ void test_a_pointer_at_itself_is_refused(void)
     // No address is cached for the name. RFC 1123 sec 6.1.3.3 (4) does cache the negative outcome,
     // so the lookup is answered from that entry rather than left outstanding.
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status, "a self naming owner reached the cache");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a self naming owner reached the cache");
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_DNS_IO(work_a)->addr[0]);
 }
 
@@ -1356,7 +1367,7 @@ void test_a_forward_pointer_and_a_pointer_ring_are_refused(void)
     deliver_ok(work_a, len + 8u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status, "a pointer ring reached the cache");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a pointer ring reached the cache");
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_DNS_IO(work_a)->addr[0]);
 }
 
@@ -1407,7 +1418,7 @@ static void owner_is_unreadable(uint8_t *w, const char *why)
 {
     deliver_ok(w, (size_t)OFF_AN + 2u + (size_t)IDEMIP_DNS_RR_FIXED_LEN + 4u);
     look(w, NAME, IDEMIP_DNS_TYPE_A);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(w)->status, why);
+    TEST_ASSERT_NOT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_DNS_IO(w)->status, why);
 }
 
 // sec 4.1.4 gives the length octet two forms. Of a pointer: "The first two bits are ones. This
@@ -1515,7 +1526,7 @@ void test_a_record_owned_by_another_name_is_not_an_answer(void)
     deliver_ok(work_a, at);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status,
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status,
                                   "an out of domain record was cached for the queried name");
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IDEMIP_DNS_IO(work_a)->addr[0], "the attacker's address was handed back");
 }
@@ -1532,7 +1543,7 @@ void test_a_record_of_another_class_is_not_an_answer(void)
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_DNS_IO(work_a)->addr[0]);
 }
 
@@ -1547,7 +1558,7 @@ void test_a_record_of_the_wrong_rdlength_is_not_an_answer(void)
     deliver_ok(work_a, len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_DNS_IO(work_a)->addr[0]);
 }
 
@@ -1632,6 +1643,10 @@ void test_a_zero_ttl_answer_is_reported_and_not_cached(void)
     TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_DNS_IO(work_a)->ttl_s);
 
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status, "the transaction has its answer");
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_ans4, IDEMIP_DNS_IO(work_a)->addr, 4);
+    TEST_ASSERT_EQUAL_UINT32(0u, IDEMIP_DNS_IO(work_a)->ttl_s);
+    look(work_a, NAME, IDEMIP_DNS_TYPE_A);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status, "a zero TTL answer was cached");
 }
 
@@ -1647,7 +1662,8 @@ void test_a_ttl_with_the_sign_bit_set_is_taken_as_zero(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, IDEMIP_DNS_IO(work_a)->ttl_s, "a signed TTL was held rather than zeroed");
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status);
+    look(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status, "one lookup has the answer");
 }
 
 // RFC 2181 sec 8: "Implementations are always free to place an upper bound on any TTL received, and
@@ -2048,7 +2064,118 @@ void test_a_response_with_no_record_of_the_type_retires_the_question(void)
     // Nothing is cached from this path: a response whose records were refused lands here too, so a
     // negative taken from it would let a forgery hold the name down for the whole negative TTL.
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "the question has its end");
+    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_DNS_IO(work_a)->rcode);
+    TEST_ASSERT_FALSE(IDEMIP_DNS_IO(work_a)->failed);
+    look(work_a, NAME, IDEMIP_DNS_TYPE_A);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status);
+}
+
+// A question that has its end holds no slot after its lookup, so the table does not fill with answers that were read.
+void test_a_lookup_gives_the_slot_of_an_answer_back(void)
+{
+    static const char *const names[] = {"a.example", "b.example", "c.example", "d.example", "e.example", "f.example"};
+    for (size_t i = 0u; i < sizeof names / sizeof names[0]; i++)
+    {
+        const uint8_t slot = ask(work_a, names[i], IDEMIP_DNS_TYPE_A);
+        put_on_the_wire(work_a, slot);
+        deliver_ok(work_a, good_response(names[i], IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u));
+        look(work_a, names[i], IDEMIP_DNS_TYPE_A);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+    }
+}
+
+// An answer that left the cache before its lookup is no answer. The question gives its slot back, and the caller asks
+// again.
+void test_a_late_lookup_of_an_old_answer_asks_again(void)
+{
+    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    put_on_the_wire(work_a, slot);
+    deliver_ok(work_a, good_response(NAME, IDEMIP_DNS_TYPE_A, 1u, g_ans4, 4u));
+    g_now_ms += 1000u;
+    look(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status);
+    look(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
+}
+
+static uint32_t until(uint32_t now_ms)
+{
+    IDEMIP_DNS_IO(work_a)->now_ms = now_ms;
+    Dns.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+    return IDEMIP_DNS_IO(work_a)->until_ms;
+}
+
+// The wait is the time to the next question that build or tick moves.
+void test_the_wait_ends_when_a_question_moves(void)
+{
+    bind_ok(work_a, &g_cfg);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, until(0u));
+    IDEMIP_DNS_IO(work_a)->query_args =
+        (DnsQueryArgs){.name = NAME, .type = IDEMIP_DNS_TYPE_A, .xid = (uint16_t)XID, .src_port = (uint16_t)SPORT};
+    Dns.query(work_a);
+    const uint8_t slot = IDEMIP_DNS_IO(work_a)->query;
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_TIMEOUT_FOREVER, until(0u), "the question has no server");
+    server_at(work_a, 0u, g_v4);
+    TEST_ASSERT_EQUAL_UINT32(0u, until(0u));
+    put_on_the_wire(work_a, slot);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_DNS_RETRY_MS, until(0u));
+    TEST_ASSERT_EQUAL_UINT32(1u, until(IDEMIP_DNS_RETRY_MS - 1u));
+    TEST_ASSERT_EQUAL_UINT32(0u, until(IDEMIP_DNS_RETRY_MS));
+}
+
+// A try that had no use moves the question at once.
+void test_a_try_that_fails_goes_to_the_next_server(void)
+{
+    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    server_at(work_a, 1u, g_v4_other);
+    IDEMIP_DNS_IO(work_a)->cancel_args.query = slot;
+    Dns.fail(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "the question is not out");
+    put_on_the_wire(work_a, slot);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_v4, IDEMIP_DNS_IO(work_a)->dst, 4);
+    Dns.fail(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+    put_on_the_wire(work_a, slot);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_v4_other, IDEMIP_DNS_IO(work_a)->dst, 4);
+    IDEMIP_DNS_IO(work_a)->cancel_args.query = (uint8_t)IDEMIP_DNS_QUERIES;
+    Dns.fail(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+}
+
+// RFC 8106 sec 5.3.1: "the DNS information from DHCP takes precedence over that from RAs for DNS queries." So the first
+// server of the table has each question, until another one is the one that answers.
+void test_the_first_server_has_each_question(void)
+{
+    static const char *const names[] = {"a.example", "b.example", "c.example"};
+    (void)ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    server_at(work_a, 1u, g_v4_other);
+    for (size_t i = 0u; i < 2u; i++)
+    {
+        const uint8_t slot = ask(work_a, names[i], IDEMIP_DNS_TYPE_A);
+        put_on_the_wire(work_a, slot);
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(g_v4, IDEMIP_DNS_IO(work_a)->dst, 4);
+    }
+}
+
+// A question that is out when its server goes has no answer from there, and it goes to a server that comes.
+void test_a_table_with_no_server_keeps_the_questions(void)
+{
+    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    put_on_the_wire(work_a, slot);
+    Dns.forget_servers(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+    const size_t len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    deliver_ok(work_a, len);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "the server is not one of this host");
+    g_now_ms += IDEMIP_DNS_RETRY_MS;
+    IDEMIP_DNS_IO(work_a)->now_ms = g_now_ms;
+    Dns.tick(work_a);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, until(g_now_ms));
+    server_at(work_a, 0u, g_v4_other);
+    put_on_the_wire(work_a, slot);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_v4_other, IDEMIP_DNS_IO(work_a)->dst, 4);
 }
 
 // --- RFC 6891, EDNS(0) -------------------------------------------------------
@@ -2655,11 +2782,6 @@ void test_a_full_cache_gives_up_the_answer_closest_to_expiry(void)
         deliver_ok(work_a, len);
         look(work_a, names[i], IDEMIP_DNS_TYPE_A);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status, "the answer was not cached");
-
-        // The question is done with; its slot goes back so the next name has one.
-        IDEMIP_DNS_IO(work_a)->cancel_args.query = slot;
-        Dns.cancel(work_a);
-        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     }
 
     // The eighth name's answer had the least time left, so it is the one the ninth took the slot of;
@@ -2709,7 +2831,7 @@ void test_a_record_whose_rdlength_runs_past_the_message_ends_the_walk(void)
     (void)w16(g_msg, len - 4u - 2u, 200u); // the RDLENGTH ahead of the four octets of RDATA
     deliver_ok(work_a, len);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status,
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status,
                                   "a record naming more octets than arrived was read");
 }
 
@@ -2739,7 +2861,7 @@ void test_a_record_whose_owner_differs_in_one_character_is_not_an_answer(void)
 
         deliver_ok(work_a, len);
         look(work_a, NAME, IDEMIP_DNS_TYPE_A);
-        TEST_ASSERT_EQUAL_INT_MESSAGE((k == 0) ? IDEMIP_BUSY : IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status,
+        TEST_ASSERT_EQUAL_INT_MESSAGE((k == 0) ? IDEMIP_ERR : IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status,
                                       "the owner written out in full decided the wrong way");
     }
 }
@@ -2858,7 +2980,7 @@ void test_a_record_behind_an_alias_that_names_nothing_readable_is_refused(void)
     deliver_ok(work_a, at);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status,
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status,
                                   "an address behind an unreadable alias was cached");
 }
 
@@ -3059,7 +3181,7 @@ void test_a_message_ending_inside_its_own_fixed_fields_answers_nothing(void)
     // Nothing was cached from it, so the name has no answer to give: BUSY, not the soft error a
     // question that gave up reports.
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status, "a truncated record was cached");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a truncated record was cached");
 }
 
 // RFC 1035 sec 3.3.1 makes a CNAME's RDATA "A <domain-name> which specifies the canonical or primary

@@ -175,7 +175,9 @@ static embed_bool ndp_begin(uint8_t *work, uint32_t now_ms, uint32_t rand)
 
 static void ndp_tell(uint8_t *work, uint16_t event)
 {
-    NDP_IO(work)->events |= event;
+    NdpIo *const io = NDP_IO(work);
+    io->events |= event;
+    io->delegates = (uint8_t)(io->delegates + (((event & IDEMIP_NDP_EV_DELEGATE) != 0u) ? 1u : 0u));
 }
 
 // --- the units -----------------------------------------------------------------
@@ -699,6 +701,7 @@ static void ndp_duplicate(uint8_t *work, uint8_t index, embed_bool disable)
     }
     if (row->kind == NDP_GIVEN)
     {
+        ndp_copy(NDP_IO(work)->duplicate, row->addr);
         ndp_end(work, index, NDP_FREE);
         ndp_tell(work, IDEMIP_NDP_EV_FAILED);
         return;
@@ -1021,8 +1024,10 @@ static void ndp_prefix(uint8_t *work, const uint8_t *option, const uint8_t *rout
     if (view.on_link)
     {
         nd->prefix_args.lifetime_s = view.on_link_s;
+        nd->prefix_args.preferred_s = view.preferred_s;
         nd->prefix_args.on_link = EMBED_TRUE;
         Nd6.prefix_set(cache);
+        NDP_IO(work)->links = (uint8_t)(NDP_IO(work)->links + (nd->changed ? 1u : 0u));
     }
 #if IDEMIP_ENABLE_PD_PREFERRED
     uint8_t *const delegated = NDP_CTX(work)->cfg.pd_preferred;
@@ -1628,6 +1633,9 @@ void idemip_ndp_bind(uint8_t *work)
     }
     NDP_CTX(work)->cfg = *args;
     io->events = 0u;
+    io->links = 0u;
+    io->delegates = 0u;
+    mmgr_buf_zero(io->duplicate, IDEMIP_IP6_ADDR_LEN);
     io->status = IDEMIP_OK;
 }
 
@@ -1714,6 +1722,10 @@ void idemip_ndp_assign(uint8_t *work)
     {
         *row = (NdpRow){.kind = NDP_GIVEN, .flags = args->anycast ? NDP_ANYCAST : 0u};
         ndp_copy(row->addr, args->addr);
+        if (ndp_same(io->duplicate, args->addr))
+        {
+            mmgr_buf_zero(io->duplicate, IDEMIP_IP6_ADDR_LEN);
+        }
     }
     row->at_ms = args->now_ms;
     row->valid_s = args->valid_s;
@@ -1736,6 +1748,34 @@ void idemip_ndp_assign(uint8_t *work)
         return;
     }
     (void)ndp_join(work, index);
+}
+
+void idemip_ndp_find(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    NdpIo *const io = NDP_IO(work);
+    io->found = NULL;
+    if (!ndp_begin(work, io->addr_args.now_ms, 0u))
+    {
+        return;
+    }
+    uint8_t index = NDP_NONE;
+    for (uint8_t i = 0u; i < NDP_ROWS; i++)
+    {
+        const NdpRow *const row = NDP_ROW_AT(work, i);
+        const embed_bool wanted = (io->addr_args.addr == NULL) ? (embed_bool)(row->kind == NDP_LINK_LOCAL)
+                                                               : ndp_same(row->addr, io->addr_args.addr);
+        index = (wanted && ndp_active(row)) ? i : index;
+    }
+    if (index == NDP_NONE)
+    {
+        return;
+    }
+    io->found = NDP_ROW_AT(work, index)->addr;
+    io->status = (NDP_ROW_AT(work, index)->state == NDP_ASSIGNED) ? IDEMIP_OK : IDEMIP_BUSY;
 }
 
 void idemip_ndp_remove(uint8_t *work)

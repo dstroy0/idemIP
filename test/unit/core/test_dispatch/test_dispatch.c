@@ -2442,6 +2442,24 @@ void test_an_arp_request_for_us_builds_a_reply(void)
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_remote_mac, idemip_eth_dst(g_out), IDEMIP_MAC_LEN);
 }
 
+// RFC 3927 sec 2.5: "All ARP packets (*replies* as well as requests) that contain a Link-Local 'sender IP address' MUST
+// be sent using link-layer broadcast instead of link-layer unicast."
+void test_an_arp_reply_from_a_link_local_address_goes_to_the_whole_link(void)
+{
+    const uint32_t own = 0xA9FE0105u;
+    IDEMIP_NETIF_IO(netif_mem)->addr4_args = (NetifAddr4Args){.addr = own, .mask = 0xFFFF0000u, .index = 0u};
+    Netif.set_addr4(netif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
+    size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP);
+    size_t end = build_arp(g_frame, off, IDEMIP_ARP_OP_REQUEST, own);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_SEND) != 0u);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_bcast_mac, idemip_eth_dst(g_out), IDEMIP_MAC_LEN);
+    TEST_ASSERT_TRUE(idemip_arp_is_reply(g_out + IDEMIP_ETH_OFF_PAYLOAD));
+    TEST_ASSERT_EQUAL_UINT32(own, idemip_arp_spa(g_out + IDEMIP_ETH_OFF_PAYLOAD));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_remote_mac, idemip_arp_tha(g_out + IDEMIP_ETH_OFF_PAYLOAD), IDEMIP_MAC_LEN);
+}
+
 // RFC 826 "Packet Reception" owes a REPLY only for "?Am I the target protocol address?", and adds
 // the triplet only then: "If Merge_flag is false, add the triplet <protocol type, sender protocol
 // address, sender hardware address> to the translation table." A REQUEST for someone else therefore

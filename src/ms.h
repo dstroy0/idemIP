@@ -51,8 +51,9 @@ typedef struct
     IdemIpMs (*extend)(uint32_t *last_ms, uint32_t *hi, uint32_t now_ms);
     uint32_t (*sooner)(uint32_t until_ms, uint32_t now_ms, uint32_t deadline_ms);
     uint32_t (*nearer)(uint32_t until_ms, IdemIpMs now, IdemIpMs at);
+    uint32_t (*to_s)(IdemIpMs length);
 } MsNs;
-EMBED_TABLE_LAYOUT(MsNs, from_s, hi, lo, join, extend, sooner, nearer);
+EMBED_TABLE_LAYOUT(MsNs, from_s, hi, lo, join, extend, sooner, nearer, to_s);
 
 /** @name The entries the table points at.
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is
@@ -78,6 +79,13 @@ uint32_t idemip_ms_sooner(uint32_t until_ms, uint32_t now_ms, uint32_t deadline_
  * as its bound.
  */
 uint32_t idemip_ms_nearer(uint32_t until_ms, IdemIpMs now, IdemIpMs at);
+
+/**
+ * @brief The whole seconds of @p length, which is the lifetime of an RFC or a part of one.
+ *
+ * @warning A span of 2^32 seconds or more wraps. No field of an RFC has one.
+ */
+uint32_t idemip_ms_to_s(IdemIpMs length);
 /** @} */
 
 /**
@@ -95,6 +103,7 @@ EMBED_TABLE_STORAGE MsNs ms EMBED_UNUSED = {
     .extend = idemip_ms_extend,
     .sooner = idemip_ms_sooner,
     .nearer = idemip_ms_nearer,
+    .to_s = idemip_ms_to_s,
 };
 
 EMBED_END_DECLS

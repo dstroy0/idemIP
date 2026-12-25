@@ -81,6 +81,8 @@
     macro_(idemip_owner_nat64, "idemip.nat64") \
     macro_(idemip_owner_pd_preferred, "idemip.pd_preferred") \
     macro_(idemip_owner_ndp, "idemip.ndp") \
+    macro_(idemip_owner_ip4_config, "idemip.ip4_config") \
+    macro_(idemip_owner_ip6_config, "idemip.ip6_config") \
     macro_(idemip_owner_ra, "idemip.ra") \
     macro_(idemip_owner_irdp_router, "idemip.irdp_router") \
     macro_(idemip_owner_irdp_host, "idemip.irdp_host") \

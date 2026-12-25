@@ -2007,6 +2007,39 @@ void test_an_expired_prefix_makes_its_addresses_off_link_again(void)
     TEST_ASSERT_EQUAL_INT(F, on_link_of(work_a, g_in64));
 }
 
+// RFC 9915 sec 18.2.12: "A change is considered significant when one or more on-link prefixes are added and/or one or
+// more existing on-link prefixes are deprecated."
+void test_the_prefix_list_tells_of_a_change(void)
+{
+    static const struct
+    {
+        uint32_t valid_s;
+        uint32_t preferred_s;
+        embed_bool changed;
+    } rows[] = {{0u, 0u, EMBED_FALSE},      {100u, 50u, EMBED_TRUE}, {100u, 60u, EMBED_FALSE}, {100u, 0u, EMBED_TRUE},
+                {100u, 0u, EMBED_FALSE},    {100u, 9u, EMBED_FALSE}, {0u, 0u, EMBED_TRUE},     {100u, 0u, EMBED_TRUE},
+                {100u, 100u, EMBED_FALSE}};
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    Nd6Io *const io = IDEMIP_ND6_IO(work_a);
+    for (size_t i = 0u; i < sizeof rows / sizeof rows[0]; i++)
+    {
+        if (i == 7u)
+        {
+            io->tick_args.now_ms = 1u;
+            Nd6.tick(work_a); // the prefix with a Valid Lifetime of 0 goes
+        }
+        io->prefix_args = (Nd6PrefixArgs){.prefix = g_pfx64,
+                                          .prefix_len = 64u,
+                                          .lifetime_s = rows[i].valid_s,
+                                          .preferred_s = rows[i].preferred_s,
+                                          .on_link = EMBED_TRUE};
+        Nd6.prefix_set(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        TEST_ASSERT_EQUAL(rows[i].changed, io->changed);
+    }
+}
+
 // RFC 4861 sec 5.1: the Prefix List has "a special 'infinity' timer value" that "specifies that a
 // prefix remains valid forever", and sec 4.6.2 spells it as all one bits.
 void test_an_infinite_lifetime_prefix_never_expires(void)
