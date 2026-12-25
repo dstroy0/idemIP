@@ -189,6 +189,7 @@ typedef struct
  * @var OutputArpArgs::spa   the address of this host that the packet is from, or 0 for the one of the interface that
  *                           has @c tpa on its network
  * @var OutputArpArgs::netif the interface to send on
+ * @var OutputArpArgs::probe the REQUEST is an ARP Probe of @c tpa, and its sender address is 0 (RFC 5227 sec 1.1)
  */
 typedef struct
 {
@@ -196,6 +197,7 @@ typedef struct
     uint32_t tpa;
     uint32_t spa;
     uint8_t netif;
+    embed_bool probe;
 } OutputArpArgs;
 
 /**

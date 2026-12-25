@@ -1198,6 +1198,32 @@ void test_a_tagged_interface_sends_the_tag(void)
 
 // RFC 826: a REQUEST goes to each host of the link, and a REPLY to the one that asked. The sender fields are the ones
 // of the interface.
+// RFC 5227 sec 2.1.1: "The 'sender IP address' field MUST be set to all zeroes; this is to avoid polluting ARP caches
+// in other hosts on the same link in the case where the address turns out to be already in use by another host."
+//
+// Sec 2.1.1: "The client MUST fill in the 'sender hardware address' field of the ARP Request with the hardware address
+// of the interface through which it is sending the packet."
+//
+// Sec 2.1.1: "The 'target IP address' field MUST be set to the address being probed."
+void test_a_probe_has_no_sender_address(void)
+{
+    static const uint8_t none[IDEMIP_MAC_LEN] = {0u};
+    io()->arp_args = (OutputArpArgs){.tpa = PEER1, .netif = 0u};
+    Output.arp(work);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(IP0, idemip_arp_spa(g_log[0] + IDEMIP_ETH_HDR_LEN), "a question has its sender");
+    io()->arp_args = (OutputArpArgs){.tpa = PEER1, .netif = 0u, .probe = EMBED_TRUE};
+    Output.arp(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    const uint8_t *const probe = g_log[1] + IDEMIP_ETH_HDR_LEN;
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_bcast, g_log[1], IDEMIP_MAC_LEN);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_ARP_OP_REQUEST, idemip_arp_op(probe));
+    TEST_ASSERT_EQUAL_HEX32(0u, idemip_arp_spa(probe));
+    TEST_ASSERT_EQUAL_HEX32(PEER1, idemip_arp_tpa(probe));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[0], idemip_arp_sha(probe), IDEMIP_MAC_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(none, idemip_arp_tha(probe), IDEMIP_MAC_LEN);
+}
+
 void test_an_arp_packet_goes_out(void)
 {
     io()->arp_args = (OutputArpArgs){.tpa = PEER_IF1, .netif = 1u};

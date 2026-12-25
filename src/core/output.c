@@ -1647,7 +1647,7 @@ void idemip_output_arp(uint8_t *work)
         IDEMIP_DMA_IO(OUT_IF_AT(work, args->netif)->f.dma)->buf + out_link_header(work, args->netif);
     if (args->tha == NULL)
     {
-        idemip_arp_build_request(packet, nf->hwaddr, spa, args->tpa);
+        idemip_arp_build_request(packet, nf->hwaddr, args->probe ? 0u : spa, args->tpa);
         out_emit(work, args->netif, g_out_broadcast, (uint16_t)IDEMIP_ETHERTYPE_ARP, IDEMIP_ARP_LEN,
                  IDEMIP_PATH_BROADCAST);
     }

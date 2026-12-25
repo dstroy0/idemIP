@@ -3621,7 +3621,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_OUT_SEG_BYTES > 60u && IDEMIP_TCP_OUT_SEG_BYTES <
 // it; a build that wants BOOTP's 128-octet boot file name raises this macro.
 //
 // dhcp4 holds no table, so this region is the whole borrow and carries the operand block of dhcp4.h
-// as well as the context: 256 and 104 octets on a target with 8-octet pointers. The operand block
+// as well as the context: 264 and 104 octets on a target with 8-octet pointers. The operand block
 // holds the decoded server lists and routes, so a raise of IDEMIP_DHCP4_DNS_MAX, IDEMIP_DHCP4_NTP_MAX
 // or IDEMIP_DHCP4_ROUTE_MAX also raises this macro. RFC 4039 adds 8 octets to the context: the time of
 // the DHCPDISCOVER, from which the lease of a rapid DHCPACK runs. RFC 4702 adds the name of option 81
@@ -3632,7 +3632,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_OUT_SEG_BYTES > 60u && IDEMIP_TCP_OUT_SEG_BYTES <
 #define IDEMIP_DHCP4_FQDN_BYTES (IDEMIP_ENABLE_DHCP4_FQDN * IDEMIP_ROUND_UP(IDEMIP_DHCP4_FQDN_MAX + 5u, 8u))
 #ifndef IDEMIP_DHCP4_CTX_BYTES
 #define IDEMIP_DHCP4_CTX_BYTES                                                                                         \
-    (360u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) + (8u * IDEMIP_ENABLE_DHCP4_RAPID_COMMIT) +                            \
+    (368u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) + (8u * IDEMIP_ENABLE_DHCP4_RAPID_COMMIT) +                            \
      (152u * IDEMIP_ENABLE_DHCP4_FORCERENEW) + IDEMIP_DHCP4_FQDN_BYTES)
 #endif
 #define IDEMIP_DHCP4_BORROW (IDEMIP_DHCP4_CTX_BYTES)

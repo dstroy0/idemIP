@@ -1762,6 +1762,171 @@ void test_a_t2_past_the_lease_falls_back_to_the_section_445_defaults(void)
 // its current network address. ... The client MUST NOT include a 'server identifier'." Table 4 also
 // makes the requested address a MUST NOT there. The DHCPREQUEST went out at 1000 ms, so T1 of 3600
 // seconds falls at 3601000 ms.
+static void nak_in(void)
+{
+    msg_begin(XID_A, 0u, (uint8_t)IDEMIP_DHCP4_NAK, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_end();
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+}
+
+// RFC 2131 sec 3.1: "If the client receives a DHCPNAK message, the client restarts the configuration process."
+// Sec 4.4.5 has the client that lost its lease request "network initialization parameters as if the client were
+// uninitialized". Neither has a wait, so the deadline of a message that no longer goes out holds nothing back.
+void test_a_client_that_lost_its_lease_starts_again_at_once(void)
+{
+    Dhcp4Io *const io = IDEMIP_DHCP4_IO(work_a);
+    for (unsigned way = 0u; way < 4u; way++)
+    {
+        Dhcp4.clear(work_a);
+        to_bound(work_a, 1000u);
+        uint32_t now = 501000u; // T1 of the lease
+        if (way == 0u)
+        {
+            Dhcp4.stop(work_a);
+            to_selecting(work_a);
+            offer_in(work_a, 1000u);
+            build_ok(work_a); // a DHCPREQUEST, which has its retransmission in four seconds
+            now = 1000u;
+            nak_in();
+        }
+        else
+        {
+            tick_at(work_a, now, 0u);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_RENEWING, io->state);
+            build_ok(work_a);
+        }
+        if (way == 1u)
+        {
+            nak_in();
+        }
+        if (way >= 2u)
+        {
+            now = 876000u; // T2
+            tick_at(work_a, now, 0u);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_REBINDING, io->state);
+            build_ok(work_a);
+        }
+        if (way == 2u)
+        {
+            nak_in();
+        }
+        if (way == 3u)
+        {
+            now = 1001000u; // the end of the lease
+            tick_at(work_a, now, 0u);
+        }
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_INIT, io->state);
+        start_at(work_a, now, 0u);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, io->status, "an old deadline holds the start back");
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_SELECTING, io->state);
+    }
+}
+
+// The wait at @p now, after a check that the tick has nothing before its end, and a step at it.
+static uint32_t wait_out(uint32_t now)
+{
+    Dhcp4Io *const io = IDEMIP_DHCP4_IO(work_a);
+    io->tick_args.now_ms = now;
+    Dhcp4.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    const uint32_t until = io->until_ms;
+    TEST_ASSERT_NOT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, until);
+    if (until != 0u)
+    {
+        tick_at(work_a, now + until - 1u, 0u);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, io->status, "a step was due before the end of the wait");
+    }
+    tick_at(work_a, now + until, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, io->status, "no step is due at the end of the wait");
+    return now + until;
+}
+
+static uint32_t wait_in(uint32_t now)
+{
+    IDEMIP_DHCP4_IO(work_a)->tick_args.now_ms = now;
+    Dhcp4.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    return IDEMIP_DHCP4_IO(work_a)->until_ms;
+}
+
+// The wait covers each deadline of RFC 2131: the start and the retransmissions (sec 4.4.1, sec 4.1), T1, T2 and the end
+// of the lease (sec 4.4.5). A message that waits for a build is due at once.
+void test_the_wait_ends_at_each_deadline(void)
+{
+    Dhcp4.wait(NULL);
+    Dhcp4.clear(work_a);
+    Dhcp4.wait(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status, "no bind ran");
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, IDEMIP_DHCP4_IO(work_a)->until_ms);
+    bind_ok(work_a, &g_cfg_a);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_in(1000u));
+    start_at(work_a, 1000u, 0u);
+    uint32_t now = wait_out(1000u);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, wait_in(now), "a message waits for its build");
+    build_ok(work_a);
+    now = wait_out(now);
+    build_ok(work_a);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_DISCOVER, IDEMIP_DHCP4_IO(work_a)->msg_type);
+    offer_in(work_a, 1000u);
+    TEST_ASSERT_EQUAL_UINT32(0u, wait_in(now));
+    build_ok(work_a);
+    now = wait_out(now);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_REQUESTING, IDEMIP_DHCP4_IO(work_a)->state);
+
+    // The lease of 1000 seconds has T1 at 500, T2 at 875 and its end at 1000.
+    Dhcp4.stop(work_a);
+    to_bound(work_a, 1000u);
+    now = IDEMIP_DHCP4_IO(work_a)->tick_args.now_ms;
+    unsigned steps = 0u;
+    embed_bool rebound = EMBED_FALSE;
+    for (IdemIpDhcp4State last = IDEMIP_DHCP4_BOUND; last != IDEMIP_DHCP4_INIT; last = IDEMIP_DHCP4_IO(work_a)->state)
+    {
+        TEST_ASSERT_LESS_THAN_UINT(20u, steps);
+        now = wait_out(now);
+        if (IDEMIP_DHCP4_IO(work_a)->state != IDEMIP_DHCP4_INIT)
+        {
+            build_ok(work_a);
+        }
+        if (steps == 0u)
+        {
+            TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_RENEWING, IDEMIP_DHCP4_IO(work_a)->state);
+        }
+        rebound = (embed_bool)(rebound || IDEMIP_DHCP4_IO(work_a)->state == IDEMIP_DHCP4_REBINDING);
+        steps++;
+    }
+    TEST_ASSERT_TRUE(rebound);
+    TEST_ASSERT_GREATER_THAN_UINT_MESSAGE(3u, steps, "each state sends its message again");
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_in(now));
+
+    // RFC 2131 sec 3.3: an infinite lease has no deadline.
+    to_bound(work_a, IDEMIP_DHCP4_TIME_INFINITE);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_in(IDEMIP_DHCP4_IO(work_a)->tick_args.now_ms));
+}
+
+// RFC 2131 sec 3.1: after a DHCPDECLINE, the start waits "a minimum of ten seconds". The wait has that time, and no
+// tick starts the client. A DHCPINFORM has the deadline of its retransmission.
+void test_the_wait_in_init(void)
+{
+    Dhcp4Io *const io = IDEMIP_DHCP4_IO(work_a);
+    to_bound(work_a, 1000u);
+    const uint32_t now = io->tick_args.now_ms;
+    Dhcp4.decline(work_a);
+    build_ok(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_INIT, io->state);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_DHCP4_DECLINE_WAIT_MS, wait_in(now));
+    TEST_ASSERT_EQUAL_UINT32(1u, wait_in(now + IDEMIP_DHCP4_DECLINE_WAIT_MS - 1u));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_in(now + IDEMIP_DHCP4_DECLINE_WAIT_MS));
+    io->offered_ip = IP_OFFER;
+    io->start_args = (Dhcp4StartArgs){.xid = XID_A, .now_ms = now + IDEMIP_DHCP4_DECLINE_WAIT_MS};
+    Dhcp4.inform(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT32(0u, wait_in(now + IDEMIP_DHCP4_DECLINE_WAIT_MS));
+    build_ok(work_a);
+    (void)wait_out(now + IDEMIP_DHCP4_DECLINE_WAIT_MS);
+}
+
 void test_t1_moves_bound_to_renewing_and_unicasts_to_the_leasing_server(void)
 {
     to_bound(work_a, 7200u);
