@@ -8,6 +8,8 @@
 
 #include "src/crypto/hash/sha512.h"
 
+#include "support/rfc4231.h"
+
 #include <unity.h>
 
 void setUp(void)
@@ -266,5 +268,131 @@ void test_wipe_clears_the_working_set(void)
     for (size_t i = 0u; i < sizeof g_words / sizeof g_words[0]; i++)
     {
         TEST_ASSERT_EQUAL_HEX64(0u, g_words[i]);
+    }
+}
+
+// RFC 2104 sec 2, with SHA-512. The seven cases of RFC 4231 sec 4.2 to sec 4.8.
+void test_hmac_sha512_gives_the_macs_of_rfc_4231(void)
+{
+    for (size_t i = 0u; i < sizeof HMAC_CASES / sizeof HMAC_CASES[0]; i++)
+    {
+        const HmacCase *const one = &HMAC_CASES[i];
+        sha512.hmac_begin(WORK, one->key, one->key_len);
+        sha512.take(WORK, one->text, one->text_len);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(one->sha512, sha512.hmac_finish(WORK), one->cut ? one->cut : 64u);
+    }
+}
+
+// RFC 2104 sec 2: "Applications that use keys longer than B bytes will first hash the key using H and then use the
+// resultant L byte string as the actual key to HMAC." A key of
+// one block stays as it is, and one more octet makes the digest of the key the key.
+void test_hmac_sha512_hashes_a_key_above_one_block(void)
+{
+    static uint8_t key[128u + 1u];
+    uint8_t want[64u];
+    uint8_t digest[64u];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = key, .val = 0x5a, .bytes = sizeof key);
+    sha512.begin(WORK);
+    sha512.take(WORK, key, sizeof key);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = digest, .at = sha512.finish(WORK), .size = sizeof digest);
+
+    sha512.hmac_begin(WORK, digest, sizeof digest);
+    sha512.take(WORK, (const uint8_t *)"abc", 3u);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = want, .at = sha512.hmac_finish(WORK), .size = sizeof want);
+    sha512.hmac_begin(WORK, key, sizeof key);
+    sha512.take(WORK, (const uint8_t *)"abc", 3u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha512.hmac_finish(WORK), sizeof want);
+
+    // The key of one block: the inner and the outer hash of RFC 2104 sec 2, by hand.
+    uint8_t pad[128u];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = pad, .val = 0x5a ^ 0x36, .bytes = sizeof pad);
+    sha512.begin(WORK);
+    sha512.take(WORK, pad, sizeof pad);
+    sha512.take(WORK, (const uint8_t *)"abc", 3u);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = digest, .at = sha512.finish(WORK), .size = sizeof digest);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = pad, .val = 0x5a ^ 0x5c, .bytes = sizeof pad);
+    sha512.begin(WORK);
+    sha512.take(WORK, pad, sizeof pad);
+    sha512.take(WORK, digest, sizeof digest);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = want, .at = sha512.finish(WORK), .size = sizeof want);
+    sha512.hmac_begin(WORK, key, sizeof pad);
+    sha512.take(WORK, (const uint8_t *)"abc", 3u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha512.hmac_finish(WORK), sizeof want);
+}
+
+// The text in two parts gives the MAC of the text in one part, and hmac_finish leaves the MAC open.
+void test_hmac_sha512_takes_its_text_in_parts(void)
+{
+    const HmacCase *const one = &HMAC_CASES[6];
+    for (size_t cut = 0u; cut <= one->text_len; cut++)
+    {
+        sha512.hmac_begin(WORK, one->key, one->key_len);
+        sha512.take(WORK, one->text, cut);
+        (void)sha512.hmac_finish(WORK);
+        sha512.take(WORK, one->text + cut, one->text_len - cut);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(one->sha512, sha512.hmac_finish(WORK), 64u);
+    }
+}
+
+// RFC 2104 sec 2, with SHA-384. The seven cases of RFC 4231 sec 4.2 to sec 4.8.
+void test_hmac_sha384_gives_the_macs_of_rfc_4231(void)
+{
+    for (size_t i = 0u; i < sizeof HMAC_CASES / sizeof HMAC_CASES[0]; i++)
+    {
+        const HmacCase *const one = &HMAC_CASES[i];
+        sha512.hmac_begin384(WORK, one->key, one->key_len);
+        sha512.take(WORK, one->text, one->text_len);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(one->sha384, sha512.hmac_finish(WORK), one->cut ? one->cut : 48u);
+    }
+}
+
+// RFC 2104 sec 2: "Applications that use keys longer than B bytes will first hash the key using H and then use the
+// resultant L byte string as the actual key to HMAC." A key of
+// one block stays as it is, and one more octet makes the digest of the key the key.
+void test_hmac_sha384_hashes_a_key_above_one_block(void)
+{
+    static uint8_t key[128u + 1u];
+    uint8_t want[48u];
+    uint8_t digest[48u];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = key, .val = 0x5a, .bytes = sizeof key);
+    sha512.begin384(WORK);
+    sha512.take(WORK, key, sizeof key);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = digest, .at = sha512.finish(WORK), .size = sizeof digest);
+
+    sha512.hmac_begin384(WORK, digest, sizeof digest);
+    sha512.take(WORK, (const uint8_t *)"abc", 3u);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = want, .at = sha512.hmac_finish(WORK), .size = sizeof want);
+    sha512.hmac_begin384(WORK, key, sizeof key);
+    sha512.take(WORK, (const uint8_t *)"abc", 3u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha512.hmac_finish(WORK), sizeof want);
+
+    // The key of one block: the inner and the outer hash of RFC 2104 sec 2, by hand.
+    uint8_t pad[128u];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = pad, .val = 0x5a ^ 0x36, .bytes = sizeof pad);
+    sha512.begin384(WORK);
+    sha512.take(WORK, pad, sizeof pad);
+    sha512.take(WORK, (const uint8_t *)"abc", 3u);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = digest, .at = sha512.finish(WORK), .size = sizeof digest);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = pad, .val = 0x5a ^ 0x5c, .bytes = sizeof pad);
+    sha512.begin384(WORK);
+    sha512.take(WORK, pad, sizeof pad);
+    sha512.take(WORK, digest, sizeof digest);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = want, .at = sha512.finish(WORK), .size = sizeof want);
+    sha512.hmac_begin384(WORK, key, sizeof pad);
+    sha512.take(WORK, (const uint8_t *)"abc", 3u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha512.hmac_finish(WORK), sizeof want);
+}
+
+// The text in two parts gives the MAC of the text in one part, and hmac_finish leaves the MAC open.
+void test_hmac_sha384_takes_its_text_in_parts(void)
+{
+    const HmacCase *const one = &HMAC_CASES[6];
+    for (size_t cut = 0u; cut <= one->text_len; cut++)
+    {
+        sha512.hmac_begin384(WORK, one->key, one->key_len);
+        sha512.take(WORK, one->text, cut);
+        (void)sha512.hmac_finish(WORK);
+        sha512.take(WORK, one->text + cut, one->text_len - cut);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(one->sha384, sha512.hmac_finish(WORK), 48u);
     }
 }

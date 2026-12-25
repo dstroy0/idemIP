@@ -145,6 +145,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [4113](rfc4113.txt) | Management Information Base for the User Datagram Protocol (UDP) |
 | [4191](rfc4191.txt) | Default Router Preferences and More-Specific Routes |
 | [4193](rfc4193.txt) | Unique Local IPv6 Unicast Addresses |
+| [4231](rfc4231.txt) | Identifiers and Test Vectors for HMAC-SHA-224, HMAC-SHA-256, HMAC-SHA-384, and HMAC-SHA-512 |
 | [4291](rfc4291.txt) | IP Version 6 Addressing Architecture |
 | [4293](rfc4293.txt) | Management Information Base for the Internet Protocol (IP) |
 | [4302](rfc4302.txt) | IP Authentication Header |

@@ -8,6 +8,8 @@
 
 #include "src/sha256.h"
 
+#include "support/rfc4231.h"
+
 #include <unity.h>
 
 void setUp(void)
@@ -263,5 +265,68 @@ void test_the_stream_wipe_clears_all_of_it(void)
     for (size_t i = 0u; i < IDEMIP_SHA256_STREAM_BYTES; i++)
     {
         TEST_ASSERT_EQUAL_HEX8(0u, STREAM[i]);
+    }
+}
+
+// RFC 2104 sec 2, with SHA-256. The seven cases of RFC 4231 sec 4.2 to sec 4.8.
+void test_hmac_sha256_gives_the_macs_of_rfc_4231(void)
+{
+    for (size_t i = 0u; i < sizeof HMAC_CASES / sizeof HMAC_CASES[0]; i++)
+    {
+        const HmacCase *const one = &HMAC_CASES[i];
+        sha256.hmac_begin(STREAM, one->key, one->key_len);
+        sha256.take(STREAM, one->text, one->text_len);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(one->sha256, sha256.hmac_finish(STREAM), one->cut ? one->cut : 32u);
+    }
+}
+
+// RFC 2104 sec 2: "Applications that use keys longer than B bytes will first hash the key using H and then use the
+// resultant L byte string as the actual key to HMAC." A key of
+// one block stays as it is, and one more octet makes the digest of the key the key.
+void test_hmac_sha256_hashes_a_key_above_one_block(void)
+{
+    static uint8_t key[64u + 1u];
+    uint8_t want[32u];
+    uint8_t digest[32u];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = key, .val = 0x5a, .bytes = sizeof key);
+    sha256.begin(STREAM);
+    sha256.take(STREAM, key, sizeof key);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = digest, .at = sha256.finish(STREAM), .size = sizeof digest);
+
+    sha256.hmac_begin(STREAM, digest, sizeof digest);
+    sha256.take(STREAM, (const uint8_t *)"abc", 3u);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = want, .at = sha256.hmac_finish(STREAM), .size = sizeof want);
+    sha256.hmac_begin(STREAM, key, sizeof key);
+    sha256.take(STREAM, (const uint8_t *)"abc", 3u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha256.hmac_finish(STREAM), sizeof want);
+
+    // The key of one block: the inner and the outer hash of RFC 2104 sec 2, by hand.
+    uint8_t pad[64u];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = pad, .val = 0x5a ^ 0x36, .bytes = sizeof pad);
+    sha256.begin(STREAM);
+    sha256.take(STREAM, pad, sizeof pad);
+    sha256.take(STREAM, (const uint8_t *)"abc", 3u);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = digest, .at = sha256.finish(STREAM), .size = sizeof digest);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = pad, .val = 0x5a ^ 0x5c, .bytes = sizeof pad);
+    sha256.begin(STREAM);
+    sha256.take(STREAM, pad, sizeof pad);
+    sha256.take(STREAM, digest, sizeof digest);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = want, .at = sha256.finish(STREAM), .size = sizeof want);
+    sha256.hmac_begin(STREAM, key, sizeof pad);
+    sha256.take(STREAM, (const uint8_t *)"abc", 3u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha256.hmac_finish(STREAM), sizeof want);
+}
+
+// The text in two parts gives the MAC of the text in one part, and hmac_finish leaves the MAC open.
+void test_hmac_sha256_takes_its_text_in_parts(void)
+{
+    const HmacCase *const one = &HMAC_CASES[6];
+    for (size_t cut = 0u; cut <= one->text_len; cut++)
+    {
+        sha256.hmac_begin(STREAM, one->key, one->key_len);
+        sha256.take(STREAM, one->text, cut);
+        (void)sha256.hmac_finish(STREAM);
+        sha256.take(STREAM, one->text + cut, one->text_len - cut);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(one->sha256, sha256.hmac_finish(STREAM), 32u);
     }
 }

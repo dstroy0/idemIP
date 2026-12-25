@@ -51,11 +51,11 @@ EMBED_BEGIN_DECLS
 
 /**
  * @brief Octets of the working set of a message in parts. It has the working set of the digest entry, the count
- *        of octets, the running hash words and the block in progress.
+ *        of octets, the running hash words, those behind the outer key of an HMAC, and the block in progress.
  *
  * The working set must start on IDEMIP_ALIGN, because it has words.
  */
-#define IDEMIP_SHA256_STREAM_BYTES (IDEMIP_SHA256_WORK_BYTES + 8u + IDEMIP_SHA256_LEN + IDEMIP_SHA256_BLOCK)
+#define IDEMIP_SHA256_STREAM_BYTES (IDEMIP_SHA256_WORK_BYTES + 8u + (2u * IDEMIP_SHA256_LEN) + IDEMIP_SHA256_BLOCK)
 
 /**
  * @brief Dispatch table. Addressed by offset, so the layout is asserted below.
@@ -70,6 +70,8 @@ EMBED_BEGIN_DECLS
  * @var Sha256Ns::finish      the digest of the octets so far, in the order of the wire. The return is
  *                            IDEMIP_SHA256_LEN octets in @p work, until the next call. For SHA-224 the digest is
  *                            the first IDEMIP_SHA224_LEN of them. The running hash stays as it is.
+ * @var Sha256Ns::hmac_begin  start an RFC 2104 HMAC-SHA-256 under @p key, of any length. The take entry adds the text
+ * @var Sha256Ns::hmac_finish the HMAC of the octets so far, with the return of finish
  * @var Sha256Ns::stream_wipe zero the IDEMIP_SHA256_STREAM_BYTES at @p work
  */
 typedef struct
@@ -81,9 +83,11 @@ typedef struct
     void (*begin224)(uint8_t *work);
     void (*take)(uint8_t *work, const uint8_t *msg, size_t len);
     const uint8_t *(*finish)(uint8_t *work);
+    void (*hmac_begin)(uint8_t *work, const uint8_t *key, size_t len);
+    const uint8_t *(*hmac_finish)(uint8_t *work);
     void (*stream_wipe)(uint8_t *work);
 } Sha256Ns;
-EMBED_TABLE_LAYOUT(Sha256Ns, digest, word, wipe, begin, begin224, take, finish, stream_wipe);
+EMBED_TABLE_LAYOUT(Sha256Ns, digest, word, wipe, begin, begin224, take, finish, hmac_begin, hmac_finish, stream_wipe);
 
 /** @name The entries the table points at.
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is
@@ -96,6 +100,8 @@ void idemip_sha256_begin(uint8_t *work);
 void idemip_sha256_begin224(uint8_t *work);
 void idemip_sha256_take(uint8_t *work, const uint8_t *msg, size_t len);
 const uint8_t *idemip_sha256_finish(uint8_t *work);
+void idemip_sha256_hmac_begin(uint8_t *work, const uint8_t *key, size_t len);
+const uint8_t *idemip_sha256_hmac_finish(uint8_t *work);
 void idemip_sha256_stream_wipe(uint8_t *work);
 /** @} */
 
@@ -112,6 +118,8 @@ EMBED_TABLE_STORAGE Sha256Ns sha256 EMBED_UNUSED = {
     .begin224 = idemip_sha256_begin224,
     .take = idemip_sha256_take,
     .finish = idemip_sha256_finish,
+    .hmac_begin = idemip_sha256_hmac_begin,
+    .hmac_finish = idemip_sha256_hmac_finish,
     .stream_wipe = idemip_sha256_stream_wipe,
 };
 

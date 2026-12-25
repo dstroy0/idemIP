@@ -40,12 +40,12 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_SHA512_BLOCK 128u
 
 /**
- * @brief Octets of the working set. It has the count of octets, the running hash words, the hash words that finish
- *        closes, the block in progress and the padded last block.
+ * @brief Octets of the working set. It has two counts, the running hash words, those behind the outer key of an HMAC,
+ *        those that finish closes, the block in progress and the padded last block.
  *
  * The working set must start on IDEMIP_ALIGN, because it has words.
  */
-#define IDEMIP_SHA512_WORK_BYTES (8u + (2u * IDEMIP_SHA512_LEN) + (2u * IDEMIP_SHA512_BLOCK))
+#define IDEMIP_SHA512_WORK_BYTES (16u + (3u * IDEMIP_SHA512_LEN) + (2u * IDEMIP_SHA512_BLOCK))
 
 /**
  * @brief Dispatch table. The assert below holds its layout.
@@ -58,6 +58,9 @@ EMBED_BEGIN_DECLS
  * @var Sha512Ns::finish       the digest of the octets so far, in the order of the wire. The return is
  *                             IDEMIP_SHA512_LEN octets in @p work, until the next call. The digest of a shorter hash
  *                             is the first octets of them. The running hash stays as it is.
+ * @var Sha512Ns::hmac_begin   start an RFC 2104 HMAC-SHA-512 under @p key, of any length. The take entry adds the text
+ * @var Sha512Ns::hmac_begin384 start an HMAC-SHA-384 there
+ * @var Sha512Ns::hmac_finish  the HMAC of the octets so far, with the return of finish
  * @var Sha512Ns::wipe         zero the working set, so nothing of a key is left in it
  */
 typedef struct
@@ -68,9 +71,13 @@ typedef struct
     void (*begin512_256)(uint8_t *work);
     void (*take)(uint8_t *work, const uint8_t *msg, size_t len);
     const uint8_t *(*finish)(uint8_t *work);
+    void (*hmac_begin)(uint8_t *work, const uint8_t *key, size_t len);
+    void (*hmac_begin384)(uint8_t *work, const uint8_t *key, size_t len);
+    const uint8_t *(*hmac_finish)(uint8_t *work);
     void (*wipe)(uint8_t *work);
 } Sha512Ns;
-EMBED_TABLE_LAYOUT(Sha512Ns, begin, begin384, begin512_224, begin512_256, take, finish, wipe);
+EMBED_TABLE_LAYOUT(Sha512Ns, begin, begin384, begin512_224, begin512_256, take, finish, hmac_begin, hmac_begin384,
+                   hmac_finish, wipe);
 
 /** @name The entries the table points at.
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is the surface.
@@ -81,6 +88,9 @@ void idemip_sha512_begin512_224(uint8_t *work);
 void idemip_sha512_begin512_256(uint8_t *work);
 void idemip_sha512_take(uint8_t *work, const uint8_t *msg, size_t len);
 const uint8_t *idemip_sha512_finish(uint8_t *work);
+void idemip_sha512_hmac_begin(uint8_t *work, const uint8_t *key, size_t len);
+void idemip_sha512_hmac_begin384(uint8_t *work, const uint8_t *key, size_t len);
+const uint8_t *idemip_sha512_hmac_finish(uint8_t *work);
 void idemip_sha512_wipe(uint8_t *work);
 /** @} */
 
@@ -96,6 +106,9 @@ EMBED_TABLE_STORAGE Sha512Ns sha512 EMBED_UNUSED = {
     .begin512_256 = idemip_sha512_begin512_256,
     .take = idemip_sha512_take,
     .finish = idemip_sha512_finish,
+    .hmac_begin = idemip_sha512_hmac_begin,
+    .hmac_begin384 = idemip_sha512_hmac_begin384,
+    .hmac_finish = idemip_sha512_hmac_finish,
     .wipe = idemip_sha512_wipe,
 };
 

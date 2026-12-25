@@ -21,6 +21,8 @@ EMBED_BEGIN_DECLS
 #define SHA256_ROUNDS 64u                         ///< the rounds of sec 6.2.2 step 3
 #define SHA256_OFF_STATE 0u                       ///< the eight hash words
 #define SHA256_OFF_PAD (IDEMIP_SHA256_WORDS * 4u) ///< the padded last block
+#define SHA256_IPAD 0x36u                         ///< RFC 2104 sec 2, "ipad = the byte 0x36 repeated B times"
+#define SHA256_OPAD 0x5Cu                         ///< RFC 2104 sec 2, "opad = the byte 0x5C repeated B times"
 
 EMBED_STATIC_ASSERT(SHA256_OFF_PAD + IDEMIP_SHA256_BLOCK == IDEMIP_SHA256_WORK_BYTES,
                     "IDEMIP_SHA256_WORK_BYTES must span the words and the padded block");
@@ -33,10 +35,12 @@ typedef struct
 {
     embed_stored_u64 total;              ///< octets taken so far
     uint32_t state[IDEMIP_SHA256_WORDS]; ///< the running hash words
+    uint32_t outer[IDEMIP_SHA256_WORDS]; ///< the hash words behind the block K XOR opad of an HMAC
     uint8_t block[IDEMIP_SHA256_BLOCK];  ///< the block in progress
 } Sha256Stream;
-EMBED_STATIC_ASSERT(IDEMIP_SHA256_WORK_BYTES + sizeof(Sha256Stream) == IDEMIP_SHA256_STREAM_BYTES,
-                    "IDEMIP_SHA256_STREAM_BYTES must span the working set, the count, the words and the block");
+EMBED_STATIC_ASSERT(
+    IDEMIP_SHA256_WORK_BYTES + sizeof(Sha256Stream) == IDEMIP_SHA256_STREAM_BYTES,
+    "IDEMIP_SHA256_STREAM_BYTES must span the working set, the count, the two sets of words and the block");
 EMBED_STATIC_ASSERT(IDEMIP_SHA256_WORK_BYTES % _Alignof(Sha256Stream) == 0u,
                     "the stream must start on the alignment of its count");
 
@@ -327,6 +331,19 @@ void idemip_sha256_wipe(uint8_t *work)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_SHA256_WORK_BYTES);
 }
 
+// The hash words in the order of the wire, at the start of the padded block. The block has no use after its
+// compression.
+static const uint8_t *sha256_give(uint8_t *work)
+{
+    const uint32_t *const state = SHA256_STATE(work);
+    uint8_t *const out = SHA256_PAD(work);
+    for (size_t word = 0u; word < IDEMIP_SHA256_WORDS; word++)
+    {
+        idemip_wr32(out + (word << 2), state[word]);
+    }
+    return out;
+}
+
 // The octets of the message so far.
 static uint64_t sha256_total(const Sha256Stream *stream)
 {
@@ -397,16 +414,63 @@ const uint8_t *idemip_sha256_finish(uint8_t *work)
 {
     const Sha256Stream *const stream = SHA256_STREAM(work);
     uint32_t *const state = SHA256_STATE(work);
-    uint8_t *const out = SHA256_PAD(work);
     const uint64_t total = sha256_total(stream);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = state, .at = stream->state, .size = sizeof stream->state);
     // Explicit cast narrows the count: the mask holds it below the 64 octets of a block.
     sha256_close(work, stream->block, (size_t)(total & (IDEMIP_SHA256_BLOCK - 1u)), total);
-    for (size_t word = 0u; word < IDEMIP_SHA256_WORDS; word++)
+    return sha256_give(work);
+}
+
+// Compress the RFC 2104 key block XOR @p pad into the first hash words. The key is in the block, with zeros behind it.
+static void sha256_key_block(Sha256Stream *stream, uint8_t pad)
+{
+    for (size_t at = 0u; at < IDEMIP_SHA256_BLOCK; at++)
     {
-        idemip_wr32(out + (word << 2), state[word]);
+        // Explicit cast narrows the promoted result back to its octet.
+        stream->block[at] = (uint8_t)(stream->block[at] ^ pad);
     }
-    return out;
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = stream->state, .at = sha256_h0, .size = sizeof sha256_h0);
+    sha256_block(stream->state, stream->block);
+}
+
+// RFC 2104 sec 2: "Applications that use keys longer than B bytes will first hash the key using H and then use the
+// resultant L byte string as the actual key to HMAC." This call takes the outer state, so hmac_finish needs no key.
+void idemip_sha256_hmac_begin(uint8_t *work, const uint8_t *key, size_t len)
+{
+    Sha256Stream *const stream = SHA256_STREAM(work);
+    const uint8_t *from = key;
+    size_t take = len;
+    if (len > IDEMIP_SHA256_BLOCK)
+    {
+        idemip_sha256_begin(work);
+        idemip_sha256_take(work, key, len);
+        from = idemip_sha256_finish(work);
+        take = IDEMIP_SHA256_LEN;
+    }
+    mmgr_buf_zero(stream->block, IDEMIP_SHA256_BLOCK);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = stream->block, .src = from, .bytes = take);
+    sha256_key_block(stream, SHA256_OPAD);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = stream->outer, .at = stream->state, .size = sizeof stream->outer);
+    // The block has K XOR opad, so this value gives K XOR ipad.
+    sha256_key_block(stream, SHA256_OPAD ^ SHA256_IPAD);
+    sha256_total_set(stream, IDEMIP_SHA256_BLOCK);
+}
+
+// RFC 2104 sec 2: "H(K XOR opad, H(K XOR ipad, text))". The digest of the text is at the start of the padded block, and
+// the outer hash takes it there. The running hash and the outer state stay. Thus the caller can add more octets and
+// call hmac_finish again.
+const uint8_t *idemip_sha256_hmac_finish(uint8_t *work)
+{
+    const Sha256Stream *const stream = SHA256_STREAM(work);
+    uint32_t *const state = SHA256_STATE(work);
+    uint8_t *const pad = SHA256_PAD(work);
+    (void)idemip_sha256_finish(work);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = state, .at = stream->outer, .size = sizeof stream->outer);
+    mmgr_buf_zero(pad + IDEMIP_SHA256_LEN, IDEMIP_SHA256_BLOCK - IDEMIP_SHA256_LEN);
+    pad[IDEMIP_SHA256_LEN] = 0x80u;
+    idemip_wr32(pad + SHA256_LEN_OFF + 4u, (IDEMIP_SHA256_BLOCK + IDEMIP_SHA256_LEN) << 3u);
+    sha256_block(state, pad);
+    return sha256_give(work);
 }
 
 void idemip_sha256_stream_wipe(uint8_t *work)

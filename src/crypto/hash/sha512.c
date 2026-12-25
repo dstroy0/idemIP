@@ -19,19 +19,24 @@ EMBED_BEGIN_DECLS
 
 #define SHA512_WORDS 8u                            ///< the hash words of sec 5.3.5
 #define SHA512_ROUNDS 80u                          ///< the rounds of sec 6.4.2 step 3
+#define SHA512_IPAD 0x36u                          ///< RFC 2104 sec 2, "ipad = the byte 0x36 repeated B times"
+#define SHA512_OPAD 0x5Cu                          ///< RFC 2104 sec 2, "opad = the byte 0x5C repeated B times"
 #define SHA512_LEN_OFF (IDEMIP_SHA512_BLOCK - 16u) ///< where the 128-bit length sits, sec 5.1.2
 
 // The working set. No array here has automatic storage duration, so all of it is the caller's.
 typedef struct
 {
     embed_stored_u64 total;                ///< octets taken so far
+    embed_stored_u64 mac_len;              ///< octets of the digest that the outer hash of an HMAC takes
     embed_stored_u64 state[SHA512_WORDS];  ///< the running hash words
+    embed_stored_u64 outer[SHA512_WORDS];  ///< the hash words behind the block K XOR opad of an HMAC
     embed_stored_u64 closed[SHA512_WORDS]; ///< the hash words that finish closes
     uint8_t block[IDEMIP_SHA512_BLOCK];    ///< the block in progress
     uint8_t pad[IDEMIP_SHA512_BLOCK];      ///< the padded last block, and then the digest
 } Sha512Work;
-EMBED_STATIC_ASSERT(sizeof(Sha512Work) == IDEMIP_SHA512_WORK_BYTES,
-                    "IDEMIP_SHA512_WORK_BYTES must span the count, the two sets of hash words and the two blocks");
+EMBED_STATIC_ASSERT(
+    sizeof(Sha512Work) == IDEMIP_SHA512_WORK_BYTES,
+    "IDEMIP_SHA512_WORK_BYTES must span the two counts, the three sets of hash words and the two blocks");
 
 #define SHA512_WORK(w) ((Sha512Work *)(void *)(w))
 
@@ -290,6 +295,17 @@ static const uint64_t sha512_256_h0[SHA512_WORDS] = {
     0x96283ee2a88effe3ull, 0xbe5e1e2553863992ull, 0x2b0199fc2c85b8aaull, 0x0eb72ddc81c52ca2ull,
 };
 
+// The closed hash words in the order of the wire, at the start of the padded block. The block has no use after its
+// compression.
+static const uint8_t *sha512_give(Sha512Work *set)
+{
+    for (size_t word = 0u; word < SHA512_WORDS; word++)
+    {
+        idemip_wr64(set->pad + (word << 3), sha512_get(&set->closed[word]));
+    }
+    return set->pad;
+}
+
 // Start a digest from the hash words at @p seed.
 static void sha512_seed(uint8_t *work, const uint64_t *seed)
 {
@@ -389,11 +405,72 @@ const uint8_t *idemip_sha512_finish(uint8_t *work)
     idemip_wr64(set->pad + SHA512_LEN_OFF, total >> 61u);
     idemip_wr64(set->pad + SHA512_LEN_OFF + 8u, total << 3u);
     sha512_block(set->closed, set->pad);
-    for (size_t word = 0u; word < SHA512_WORDS; word++)
+    return sha512_give(set);
+}
+
+// Compress the RFC 2104 key block XOR @p pad into the hash words at @p seed. The key is in the block, with zeros behind
+// it.
+static void sha512_key_block(uint8_t *work, const uint64_t *seed, uint8_t pad)
+{
+    Sha512Work *const set = SHA512_WORK(work);
+    for (size_t at = 0u; at < IDEMIP_SHA512_BLOCK; at++)
     {
-        idemip_wr64(set->pad + (word << 3), sha512_get(&set->closed[word]));
+        // Explicit cast narrows the promoted result back to its octet.
+        set->block[at] = (uint8_t)(set->block[at] ^ pad);
     }
-    return set->pad;
+    sha512_seed(work, seed);
+    sha512_block(set->state, set->block);
+}
+
+// RFC 2104 sec 2: "Applications that use keys longer than B bytes will first hash the key using H and then use the
+// resultant L byte string as the actual key to HMAC." This call takes the outer state, so hmac_finish needs no key.
+static void sha512_hmac(uint8_t *work, const uint64_t *seed, size_t digest_len, const uint8_t *key, size_t len)
+{
+    Sha512Work *const set = SHA512_WORK(work);
+    const uint8_t *from = key;
+    size_t take = len;
+    if (len > IDEMIP_SHA512_BLOCK)
+    {
+        sha512_seed(work, seed);
+        idemip_sha512_take(work, key, len);
+        from = idemip_sha512_finish(work);
+        take = digest_len;
+    }
+    mmgr_buf_zero(set->block, IDEMIP_SHA512_BLOCK);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = set->block, .src = from, .bytes = take);
+    sha512_key_block(work, seed, SHA512_OPAD);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->outer, .at = set->state, .size = sizeof set->outer);
+    // The block has K XOR opad, so this value gives K XOR ipad.
+    sha512_key_block(work, seed, SHA512_OPAD ^ SHA512_IPAD);
+    sha512_set(&set->total, IDEMIP_SHA512_BLOCK);
+    sha512_set(&set->mac_len, digest_len);
+}
+
+void idemip_sha512_hmac_begin(uint8_t *work, const uint8_t *key, size_t len)
+{
+    sha512_hmac(work, sha512_h0, IDEMIP_SHA512_LEN, key, len);
+}
+
+void idemip_sha512_hmac_begin384(uint8_t *work, const uint8_t *key, size_t len)
+{
+    sha512_hmac(work, sha384_h0, IDEMIP_SHA384_LEN, key, len);
+}
+
+// RFC 2104 sec 2: "H(K XOR opad, H(K XOR ipad, text))". The digest of the text is at the start of the padded block, and
+// the outer hash takes it there. The running hash and the outer state stay. Thus the caller can add more octets and
+// call hmac_finish again.
+const uint8_t *idemip_sha512_hmac_finish(uint8_t *work)
+{
+    Sha512Work *const set = SHA512_WORK(work);
+    // Explicit cast narrows the count, which is the length of one of the two digests.
+    const size_t inner = (size_t)sha512_get(&set->mac_len);
+    (void)idemip_sha512_finish(work);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = set->closed, .at = set->outer, .size = sizeof set->closed);
+    mmgr_buf_zero(set->pad + inner, IDEMIP_SHA512_BLOCK - inner);
+    set->pad[inner] = 0x80u;
+    idemip_wr64(set->pad + SHA512_LEN_OFF + 8u, (uint64_t)(IDEMIP_SHA512_BLOCK + inner) << 3u);
+    sha512_block(set->closed, set->pad);
+    return sha512_give(set);
 }
 
 void idemip_sha512_wipe(uint8_t *work)
