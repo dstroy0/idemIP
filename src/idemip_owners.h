@@ -50,6 +50,7 @@
     macro_(idemip_owner_udp_pcb, "idemip.udp_pcb") \
     macro_(idemip_owner_udplite, "idemip.udplite") \
     macro_(idemip_owner_udp_reass, "idemip.udp_reass") \
+    macro_(idemip_owner_udp_out, "idemip.udp_out") \
     macro_(idemip_owner_tcp_pcb, "idemip.tcp_pcb") \
     macro_(idemip_owner_tcp_in, "idemip.tcp_in") \
     macro_(idemip_owner_tcp_out, "idemip.tcp_out") \

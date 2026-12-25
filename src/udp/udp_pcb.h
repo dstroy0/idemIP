@@ -156,6 +156,34 @@ typedef struct
     embed_bool zero_cksum_rx;
 } UdpPcbOptArgs;
 
+#if IDEMIP_ENABLE_UDP_OPTIONS
+/**
+ * @brief What a set_options takes: what one binding does with the options of UDP, RFC 9868 sec 15.
+ *
+ * An open has each member at zero: the binding takes a datagram with options and one without, and no fragment.
+ *
+ * @var UdpPcbOptionArgs::reass     the IDEMIP_UDP_REASS_BORROW of this binding, which had its clear, or null. With
+ *                                  null, a UDP fragment is dropped. RFC 9868 sec 11.4 has no space shared by two
+ *                                  sockets
+ * @var UdpPcbOptionArgs::index     the entry an open reported
+ * @var UdpPcbOptionArgs::need      the IDEMIP_UDP_HAS_ bits that a datagram must have. RFC 9868 sec 15: "Datagrams not
+ *                                  containing these required options MUST be silently dropped". An APC that fails is
+ *                                  none
+ * @var UdpPcbOptionArgs::need_frag the same for each fragment
+ * @var UdpPcbOptionArgs::refuse    drop each datagram with options. "The default value for the setting to drop all
+ *                                  packets containing UDP Options MUST be to process packets containing UDP Options
+ *                                  normally". It is ERR together with one of the two others
+ */
+typedef struct
+{
+    uint8_t *reass;
+    uint16_t index;
+    uint8_t need;
+    uint8_t need_frag;
+    embed_bool refuse;
+} UdpPcbOptionArgs;
+#endif
+
 /**
  * @brief What a find takes: the RFC 768 header and addresses of one received datagram.
  *
@@ -167,6 +195,7 @@ typedef struct
  * @var UdpPcbFindArgs::cksum_len   the RFC 3828 sec 3.1 Checksum Coverage it arrived with, 0 for a
  *                                  full-coverage RFC 768 datagram
  * @var UdpPcbFindArgs::ip_version  4 or 6
+ * @var UdpPcbFindArgs::lite        it is UDP-Lite, protocol 136, whose ports are not the ones of UDP
  * @var UdpPcbFindArgs::local_zone  the RFC 4007 sec 6 zone index of the destination
  * @var UdpPcbFindArgs::remote_zone the zone index of the source
  * @var UdpPcbFindArgs::netif       the interface it arrived on
@@ -182,6 +211,7 @@ typedef struct
     uint8_t local_zone;
     uint8_t remote_zone;
     uint8_t netif;
+    embed_bool lite;
 } UdpPcbFindArgs;
 
 /**
@@ -209,6 +239,10 @@ typedef struct
  * @var UdpPcbInfo::connected    a remote address and port were set, so both are significant
  * @var UdpPcbInfo::zero_cksum_tx the binding may send a zero Checksum, RFC 6936 sec 4 item 3
  * @var UdpPcbInfo::zero_cksum_rx the binding accepts a zero Checksum over IPv6, RFC 6936 sec 4 item 6
+ * @var UdpPcbInfo::reass         its reassembler of UDP fragments, or null
+ * @var UdpPcbInfo::need          the options that a datagram must have
+ * @var UdpPcbInfo::need_frag     the options that a fragment must have
+ * @var UdpPcbInfo::refuse        it takes no datagram with options
  */
 typedef struct
 {
@@ -231,6 +265,12 @@ typedef struct
     embed_bool connected;
     embed_bool zero_cksum_tx;
     embed_bool zero_cksum_rx;
+#if IDEMIP_ENABLE_UDP_OPTIONS
+    embed_bool refuse;
+    uint8_t need;
+    uint8_t need_frag;
+    uint8_t *reass;
+#endif
 } UdpPcbInfo;
 
 /**
@@ -245,6 +285,7 @@ typedef struct
  * @var UdpPcbIo::connect_args the remote address and Destination Port a connect sets
  * @var UdpPcbIo::pcb_args     the entry a close, a disconnect and a load name
  * @var UdpPcbIo::opt_args     the options a set_opts sets
+ * @var UdpPcbIo::option_args  what a set_options sets
  * @var UdpPcbIo::find_args    the received datagram a find matches
  * @var UdpPcbIo::status       what the call reports: OK, BUSY, or ERR
  * @var UdpPcbIo::index        the entry an open took or a find matched, IDEMIP_UDP_PCB_NONE for
@@ -260,6 +301,9 @@ typedef struct
     UdpPcbAddrArgs connect_args;
     UdpPcbPcbArgs pcb_args;
     UdpPcbOptArgs opt_args;
+#if IDEMIP_ENABLE_UDP_OPTIONS
+    UdpPcbOptionArgs option_args;
+#endif
     UdpPcbFindArgs find_args;
 
     IdemIpStatus status;
@@ -314,6 +358,7 @@ typedef struct
  * @var UdpPcbNs::disconnect clear that remote address and port, leaving the binding unconnected
  * @var UdpPcbNs::set_opts   set that entry's Type-of-Service, Time-to-Live, multicast options,
  *                           option bits and RFC 3828 coverage lengths
+ * @var UdpPcbNs::set_options what that entry does with the options of UDP. ERR on a UDP-Lite binding, which has none
  * @var UdpPcbNs::load       read that entry into @ref UdpPcbIo::info
  * @var UdpPcbNs::find       match a received datagram to a binding, reporting it in
  *                           @ref UdpPcbIo::index. BUSY is never reported: no binding is ERR, which
@@ -329,6 +374,9 @@ typedef struct
     void (*const connect)(uint8_t *work);
     void (*const disconnect)(uint8_t *work);
     void (*const set_opts)(uint8_t *work);
+#if IDEMIP_ENABLE_UDP_OPTIONS
+    void (*const set_options)(uint8_t *work);
+#endif
     void (*const load)(uint8_t *work);
     void (*const find)(uint8_t *work);
 } UdpPcbNs;
@@ -343,6 +391,9 @@ void idemip_udp_pcb_bind(uint8_t *work);
 void idemip_udp_pcb_connect(uint8_t *work);
 void idemip_udp_pcb_disconnect(uint8_t *work);
 void idemip_udp_pcb_set_opts(uint8_t *work);
+#if IDEMIP_ENABLE_UDP_OPTIONS
+void idemip_udp_pcb_set_options(uint8_t *work);
+#endif
 void idemip_udp_pcb_load(uint8_t *work);
 void idemip_udp_pcb_find(uint8_t *work);
 
@@ -363,6 +414,9 @@ EMBED_TABLE_STORAGE UdpPcbNs UdpPcb EMBED_UNUSED = {.clear = idemip_udp_pcb_clea
                                                     .connect = idemip_udp_pcb_connect,
                                                     .disconnect = idemip_udp_pcb_disconnect,
                                                     .set_opts = idemip_udp_pcb_set_opts,
+#if IDEMIP_ENABLE_UDP_OPTIONS
+                                                    .set_options = idemip_udp_pcb_set_options,
+#endif
                                                     .load = idemip_udp_pcb_load,
                                                     .find = idemip_udp_pcb_find};
 EMBED_END_DECLS

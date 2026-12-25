@@ -50,6 +50,7 @@
 #include "src/icmp/icmpv6_defines.h"
 #include "src/ip/ipv4_defines.h"
 #include "src/ip/ipv6_defines.h"
+#include "src/udp/udp_defines.h"
 
 EMBED_BEGIN_DECLS
 
@@ -295,6 +296,16 @@ static void out_count_payload(uint8_t *work, uint8_t version, const uint8_t *pay
     if (len != 0u && io->status != IDEMIP_BUSY && io->error != IDEMIP_OUTPUT_ERR_ARGS)
     {
         out_count_message(work, version, payload[0]);
+    }
+}
+
+// RFC 4113 sec 3: udpOutDatagrams is "The total number of UDP datagrams sent from this entity." RFC 5097 has objects of
+// its own for UDP-Lite.
+static void out_count_udp(uint8_t *work, uint8_t proto)
+{
+    if (proto == IDEMIP_UDP_PROTO && OUT_IO(work)->status == IDEMIP_OK)
+    {
+        out_count(work, IDEMIP_STAT_UDP_OUT_DATAGRAMS, 1u);
     }
 }
 
@@ -1133,6 +1144,13 @@ static uint8_t out_copy(uint8_t *work, const Ip4Path *path, embed_bool inhibited
 }
 
 // The datagram into its row, and the hardware address where no resolution is due.
+//
+// RFC 1122 sec 3.3.7: "A host SHOULD support local IP multicasting on all connected networks for which a mapping from
+// Class D IP addresses to link-layer addresses has been specified"
+// RFC 1812 sec 4.2.3.2: "An IP router SHOULD support local IP multicasting on all connected networks."
+// RFC 1812 sec 4.2.3.2: "it SHOULD use that mapping, and MAY be configurable to use the link layer broadcast instead."
+// RFC 1812 sec 5.3.4: "When a router sends a packet as a Link Layer broadcast, the IP destination address MUST be a
+// legal IP broadcast or IP multicast address."
 static void out_place(uint8_t *work, uint8_t index, const Ip4Path *path, const OutputSend4Args *args, uint16_t ident)
 {
     const OutputCtx *const ctx = OUT_CTX(work);
@@ -1679,6 +1697,7 @@ void idemip_output_send4(uint8_t *work)
     }
     out_send4(work);
     const OutputSend4Args *const args = &OUT_IO(work)->send4_args;
+    out_count_udp(work, args->proto);
     if (args->proto == IDEMIP_IP4_PROTO_ICMP)
     {
         out_count_payload(work, IDEMIP_IP4_VERSION, args->payload, args->payload_len);
@@ -1961,6 +1980,7 @@ void idemip_output_send6(uint8_t *work)
     }
     out_send6(work);
     const OutputSend6Args *const args = &OUT_IO(work)->send6_args;
+    out_count_udp(work, args->proto);
     if (args->proto == IDEMIP_IP6_NH_ICMPV6)
     {
         out_count_payload(work, IDEMIP_IP6_VERSION, args->payload, args->payload_len);

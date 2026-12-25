@@ -180,15 +180,17 @@ typedef struct
  *
  * @var UdpOptionsNs::read  read the options of one datagram
  * @var UdpOptionsNs::build put options behind a datagram, or make a fragment
+ * @var UdpOptionsNs::size  the octets that a set of options takes with no OCS
  * @var UdpOptionsNs::crc32c the CRC of the APC, over any octets
  */
 typedef struct
 {
     IdemIpUdpOptionsVerdict (*read)(const UdpOptionsReadArgs *args, UdpOptions *out);
     size_t (*build)(const UdpOptionsBuildArgs *args);
+    size_t (*size)(const UdpOptions *set);
     uint32_t (*crc32c)(const uint8_t *data, size_t len);
 } UdpOptionsNs;
-EMBED_TABLE_LAYOUT(UdpOptionsNs, read, build, crc32c);
+EMBED_TABLE_LAYOUT(UdpOptionsNs, read, build, size, crc32c);
 
 /**
  * @brief Read the options of one datagram, by the rules of RFC 9868 sec 9, sec 10 and sec 14.
@@ -209,6 +211,9 @@ IdemIpUdpOptionsVerdict idemip_udp_options_read(const UdpOptionsReadArgs *args, 
  */
 size_t idemip_udp_options_build(const UdpOptionsBuildArgs *args);
 
+/** @brief The octets that the options of @p set take in a datagram, with no OCS and no alignment ahead of them. */
+size_t idemip_udp_options_size(const UdpOptions *set);
+
 /**
  * @brief The CRC32c of RFC 9868 sec 11.3, "as used for iSCSI".
  *
@@ -221,6 +226,7 @@ uint32_t idemip_udp_options_crc32c(const uint8_t *data, size_t len);
 EMBED_TABLE_STORAGE UdpOptionsNs udp_options EMBED_UNUSED = {
     .read = idemip_udp_options_read,
     .build = idemip_udp_options_build,
+    .size = idemip_udp_options_size,
     .crc32c = idemip_udp_options_crc32c,
 };
 

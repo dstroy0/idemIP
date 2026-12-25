@@ -1625,6 +1625,8 @@ static uint8_t nd6_redirect_entry(uint8_t *work, const uint8_t *dst);
 // RFC 4861 sec 8.3: "A host receiving a valid redirect SHOULD update its Destination Cache accordingly so that
 // subsequent traffic goes to the specified target."
 // RFC 4861 sec 8.3: "If the Target and Destination Addresses are the same, the host MUST treat the Target as on-link."
+// RFC 8028 sec 3.4: "Hosts SHOULD apply off-link redirects only for the specific pair of source and destination
+// addresses concerned"
 void idemip_nd6_redirect(uint8_t *work)
 {
     if (!work)

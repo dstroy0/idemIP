@@ -30,6 +30,7 @@ static struct
     uint32_t pd_iaid;
     uint32_t pd_valid_s;
     embed_bool no_prefix; // the server has no answer for the prefix
+    embed_bool names;     // a Reply with the leases has a server of names too
     embed_bool silent;
     embed_bool stranger; // no address of a Confirm is of this link
     unsigned heard[IDEMIP_DHCP6_RELAY_REPL + 1u];
@@ -201,6 +202,10 @@ static void serve(const uint8_t *frame)
         break;
     default:
         put_leases();
+        if (g_server.names)
+        {
+            put_octets(IDEMIP_DHCP6_OPT_DNS_SERVERS, g_router, IDEMIP_IP6_ADDR_LEN);
+        }
         break;
     }
     give_reply(0u);
@@ -401,6 +406,27 @@ void test_an_address_of_another_node_goes_back_to_the_server(void)
 //
 // RFC 9915 sec 21.6: "the client MUST use the values in the preferred-lifetime and valid-lifetime fields for the
 // preferred and valid lifetimes."
+// RFC 9915 sec 18.2.10.5: "the client SHOULD stop using the previously received configuration information."
+void test_a_renewal_with_no_server_of_names_takes_the_old_one_away(void)
+{
+    g_server.t1_s = 100u;
+    g_server.t2_s = 160u;
+    g_server.names = EMBED_TRUE;
+    bound_host(&g_plain);
+    TEST_ASSERT_EQUAL_UINT8(1u, client()->dns_count);
+#if IDEMIP_RUNS_RESOLVER
+    TEST_ASSERT_EQUAL_UINT8(1u, servers_known());
+#endif
+    g_server.names = EMBED_FALSE;
+    run_for(110000u);
+    TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_RENEW));
+    TEST_ASSERT_EQUAL_UINT8(0u, client()->dns_count);
+#if IDEMIP_RUNS_RESOLVER
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, servers_known(), "the Reply left the option out");
+#endif
+    TEST_ASSERT_NOT_NULL(global(0u));
+}
+
 void test_the_address_has_the_lifetimes_of_its_lease(void)
 {
     g_server.t1_s = 100u;

@@ -87,13 +87,13 @@ int main(void)
   run_test(test_an_identifier_before_a_seed_is_refused, "test_an_identifier_before_a_seed_is_refused", 125);
   run_test(test_a_seed_needs_two_keys_that_differ, "test_a_seed_needs_two_keys_that_differ", 137);
   run_test(test_clear_drops_the_keys, "test_clear_drops_the_keys", 157);
-  run_test(test_the_stable_identifier_is_the_low_64_bits_of_f, "test_the_stable_identifier_is_the_low_64_bits_of_f", 174);
-  run_test(test_only_the_prefix_bits_reach_f, "test_only_the_prefix_bits_reach_f", 188);
-  run_test(test_each_parameter_moves_the_stable_identifier, "test_each_parameter_moves_the_stable_identifier", 209);
-  run_test(test_a_dad_counter_past_the_limit_is_refused, "test_a_dad_counter_past_the_limit_is_refused", 248);
-  run_test(test_a_parameter_out_of_range_is_refused, "test_a_parameter_out_of_range_is_refused", 265);
-  run_test(test_the_temporary_identifier_reads_the_clock_and_its_own_key, "test_the_temporary_identifier_reads_the_clock_and_its_own_key", 310);
-  run_test(test_the_reserved_ranges, "test_the_reserved_ranges", 340);
+  run_test(test_the_stable_identifier_is_the_low_64_bits_of_f, "test_the_stable_identifier_is_the_low_64_bits_of_f", 177);
+  run_test(test_only_the_prefix_bits_reach_f, "test_only_the_prefix_bits_reach_f", 191);
+  run_test(test_each_parameter_moves_the_stable_identifier, "test_each_parameter_moves_the_stable_identifier", 212);
+  run_test(test_a_dad_counter_past_the_limit_is_refused, "test_a_dad_counter_past_the_limit_is_refused", 251);
+  run_test(test_a_parameter_out_of_range_is_refused, "test_a_parameter_out_of_range_is_refused", 268);
+  run_test(test_the_temporary_identifier_reads_the_clock_and_its_own_key, "test_the_temporary_identifier_reads_the_clock_and_its_own_key", 313);
+  run_test(test_the_reserved_ranges, "test_the_reserved_ranges", 343);
 
   return UNITY_END();
 }

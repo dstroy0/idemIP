@@ -324,6 +324,9 @@ void test_echo_reply_checksum_verifies(void)
 // RFC 1122 sec 3.2.2.6: "The IP source address in an ICMP Echo Reply MUST be the same as the
 // specific-destination address ... of the corresponding ICMP Echo Request message", and sec 3.2.1.3
 // makes the specific-destination the header's destination for a unicast datagram.
+//
+// RFC 1122 sec 3.3.4.2: "the source address for the response SHOULD be the specific-destination address of the
+// request."
 void test_echo_reply_source_is_the_specific_destination(void)
 {
     const size_t len = put_echo((uint8_t)IDEMIP_ICMP_ECHO, 1u, 1u, 4u);

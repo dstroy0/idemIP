@@ -1139,10 +1139,20 @@ EMBED_STATIC_ASSERT(IDEMIP_MLD6_ROBUSTNESS >= 1u && IDEMIP_MLD6_ROBUSTNESS <= 7u
 #define IDEMIP_ICMP4_ERR_RATE_PER_S 10u
 #endif
 
-/** @brief Milliseconds between two refilled tokens, so the bucket needs no divide to age. */
+/**
+ * @brief Milliseconds between two refilled tokens, so the bucket needs no divide to age.
+ *
+ * RFC 1812 sec 4.3.2.8: "The rate limit parameters SHOULD be settable as part of the configuration of the router."
+ */
 #ifndef IDEMIP_ICMP4_ERR_TOKEN_MS
-#define IDEMIP_ICMP4_ERR_TOKEN_MS 100u
+#define IDEMIP_ICMP4_ERR_TOKEN_MS (1000u / IDEMIP_ICMP4_ERR_RATE_PER_S)
 #endif
+
+EMBED_STATIC_ASSERT(IDEMIP_ICMP4_ERR_RATE_PER_S != 0u && IDEMIP_ICMP4_ERR_RATE_PER_S <= 1000u &&
+                        (1000u / IDEMIP_ICMP4_ERR_RATE_PER_S) == IDEMIP_ICMP4_ERR_TOKEN_MS,
+                    "IDEMIP_ICMP4_ERR_TOKEN_MS must be the gap of IDEMIP_ICMP4_ERR_RATE_PER_S, which is 1 to 1000");
+EMBED_STATIC_ASSERT(IDEMIP_ICMP4_ERR_BUCKET != 0u && IDEMIP_ICMP4_ERR_BUCKET <= 255u,
+                    "IDEMIP_ICMP4_ERR_BUCKET must be 1 to 255: a bucket of zero sends no error");
 
 /** @brief RFC 4443 sec 2.4 (f) B, error messages the bucket holds for a burst. */
 #ifndef IDEMIP_ICMP6_ERR_BUCKET
@@ -1156,7 +1166,7 @@ EMBED_STATIC_ASSERT(IDEMIP_MLD6_ROBUSTNESS >= 1u && IDEMIP_MLD6_ROBUSTNESS <= 7u
 
 /** @brief Milliseconds between two refilled tokens, so the bucket needs no divide to age. */
 #ifndef IDEMIP_ICMP6_ERR_TOKEN_MS
-#define IDEMIP_ICMP6_ERR_TOKEN_MS 100u
+#define IDEMIP_ICMP6_ERR_TOKEN_MS (1000u / IDEMIP_ICMP6_ERR_RATE_PER_S)
 #endif
 
 EMBED_STATIC_ASSERT(IDEMIP_ICMP6_ERR_RATE_PER_S != 0u &&
@@ -1528,6 +1538,23 @@ EMBED_STATIC_ASSERT(IDEMIP_IRDP_HOST_ROUTERS >= 1u && IDEMIP_IRDP_HOST_ROUTERS <
 #endif
 
 /**
+ * @brief The options that a receiver reads in one datagram, with no NOP and no EOL. A datagram with more has none.
+ *
+ * RFC 9868 sec 25.3: "The number of non-zero TLVs allowed in such cases MUST be at least as many as the number of
+ * concurrent options supported with an additional few to account for unexpected unknown options". This library has
+ * eight kinds.
+ *
+ * RFC 9868 sec 25.3: "The number of non-zero TLVs allowed in such cases MUST be at least as many as the number of
+ * concurrent options supported with an additional few to account for unexpected unknown options but SHOULD also
+ * consider being adaptive and based on the implementation to avoid locking in that limit globally."
+ */
+#ifndef IDEMIP_UDP_OPTIONS_LIMIT
+#define IDEMIP_UDP_OPTIONS_LIMIT 16u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_UDP_OPTIONS_LIMIT >= 11u,
+                    "IDEMIP_UDP_OPTIONS_LIMIT must be 11 at least: the eight kinds of RFC 9868 here and a few more");
+
+/**
  * @brief A new connection from TIME-WAIT, by RFC 6191 and RFC 9293 sec 3.6.1: 1 on, 0 off.
  *
  * A SYN that is newer than the old connection opens a new one at the listener before the two segment lifetimes end.
@@ -1887,12 +1914,16 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
  *
  * This and the three sizes below are those of one borrow of src/udp/udp_reass.h, and each socket that takes fragments
  * has its own.
+ *
+ * RFC 9868 sec 25.4: "Implementations concerned with the potential for UDP fragmentation introducing a vulnerability
+ * SHOULD implement limits on the number of pending fragments."
  */
 #ifndef IDEMIP_UDP_REASS_DATAGRAMS
 #define IDEMIP_UDP_REASS_DATAGRAMS 2u
 #endif
 
 /** @brief Fragments of one datagram, the MRDS segs of RFC 9868 sec 11.6. Its least value is 2. */
+// RFC 9868 sec 11.6: "Endpoints supporting UDP Options MUST support a local MRDS segs value of at least 2."
 #ifndef IDEMIP_UDP_REASS_FRAGS
 #define IDEMIP_UDP_REASS_FRAGS 8u
 #endif
@@ -1901,12 +1932,16 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
  * @brief Octets of one datagram with its UDP header and its options, the MRDS size of RFC 9868 sec 11.6.
  *
  * Its least value is 2926 for IPv4 and 2886 for IPv6.
+ *
+ * RFC 9868 sec 11.6: "Endpoints supporting UDP Options MUST support a local MRDS size of at least 2,926 bytes for IPv4
+ * and 2,886 bytes for IPv6."
  */
 #ifndef IDEMIP_UDP_REASS_BYTES
 #define IDEMIP_UDP_REASS_BYTES 2926u
 #endif
 
 /** @brief Milliseconds that the fragments wait for the rest, no more than 2 minutes (RFC 9868 sec 11.4). */
+// RFC 9868 sec 11.4: "The default UDP reassembly expiration timeout SHOULD be no more than 2 minutes."
 #ifndef IDEMIP_UDP_REASS_MAXAGE_MS
 #define IDEMIP_UDP_REASS_MAXAGE_MS 60000u
 #endif
@@ -2456,6 +2491,33 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RATE_TOKEN_MS >= 1u && IDEMIP_DHCP6_RATE_TOKEN_
 #ifndef IDEMIP_IP6_SUBNETS_RETRY_MS
 #define IDEMIP_IP6_SUBNETS_RETRY_MS 10000u
 #endif
+
+/**
+ * @brief The sender of user datagrams (RFC 768, RFC 3828, RFC 9868): 1 on, 0 off.
+ *
+ * src/udp/udp_out.h gives a datagram of a binding its header, its checksum, its options and its UDP fragments, and
+ * hands it to the send path. With 0, or with IDEMIP_ENABLE_UDP or IDEMIP_ENABLE_IP_OUTPUT at 0, the caller builds each
+ * datagram.
+ */
+#ifndef IDEMIP_ENABLE_UDP_OUTPUT
+#define IDEMIP_ENABLE_UDP_OUTPUT 1
+#endif
+/** @brief The build has the sender of user datagrams. */
+#define IDEMIP_RUNS_UDP_OUTPUT                                                                                         \
+    (IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_IP_OUTPUT && (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) &&                     \
+     IDEMIP_ENABLE_UDP_OUTPUT)
+
+/**
+ * @brief The most octets of the IP payload of one UDP fragment that src/udp/udp_out.h makes (RFC 9868 sec 11.4).
+ *
+ * The default is an IPv4 packet of 1500 octets. A path that takes more gets fragments of this size.
+ */
+#ifndef IDEMIP_UDP_OUT_FRAME_BYTES
+#define IDEMIP_UDP_OUT_FRAME_BYTES 1480u
+#endif
+// The UDP header, the OCS, a terminal FRAG option, each other option of a fragment, and data.
+EMBED_STATIC_ASSERT(IDEMIP_UDP_OUT_FRAME_BYTES >= 128u && IDEMIP_UDP_OUT_FRAME_BYTES <= 65515u,
+                    "IDEMIP_UDP_OUT_FRAME_BYTES must be 128 to 65515, the most that an IPv4 packet carries");
 
 /**
  * @brief The stub resolver that runs by itself (RFC 1035, RFC 5452, RFC 8106): 1 on, 0 off.
@@ -3652,7 +3714,7 @@ EMBED_STATIC_ASSERT(IDEMIP_MLD6_REPORT_BYTES >= 48u + (32u * IDEMIP_MLD6_SOURCES
 #endif
 // The region also carries udp_pcb.h's operand block, which is 152 octets, the context 8 behind it.
 #ifndef IDEMIP_UDP_PCB_CTX_BYTES
-#define IDEMIP_UDP_PCB_CTX_BYTES 192u
+#define IDEMIP_UDP_PCB_CTX_BYTES (192u + (32u * IDEMIP_ENABLE_UDP_OPTIONS))
 #endif
 #define IDEMIP_UDP_PCB_BORROW (IDEMIP_UDP_PCB_CTX_BYTES + (IDEMIP_UDP_PCBS << IDEMIP_UDP_PCB_ENTRY_SHIFT))
 
@@ -3667,6 +3729,20 @@ EMBED_STATIC_ASSERT(IDEMIP_MLD6_REPORT_BYTES >= 48u + (32u * IDEMIP_MLD6_SOURCES
 #define IDEMIP_UDPLITE_CTX_BYTES 128u
 #endif
 #define IDEMIP_UDPLITE_BORROW (IDEMIP_UDPLITE_CTX_BYTES)
+
+// --- udp_out: RFC 768 and RFC 9868 sec 11.4 --------------------------------------------------------
+// The operand block and the context, then the work region of permute.h, then one UDP fragment. The assert in udp_out.c
+// refuses a size that does not hold them.
+#ifndef IDEMIP_UDP_OUT_CTX_BYTES
+#define IDEMIP_UDP_OUT_CTX_BYTES (232u + (112u * IDEMIP_ENABLE_UDP_OPTIONS))
+#endif
+#ifndef IDEMIP_UDP_OUT_PERMUTE_BYTES
+#define IDEMIP_UDP_OUT_PERMUTE_BYTES (184u * IDEMIP_ENABLE_UDP_OPTIONS)
+#endif
+#define IDEMIP_UDP_OUT_FRAME_ROOM                                                                                      \
+    (IDEMIP_ENABLE_UDP_OPTIONS * IDEMIP_ROUND_UP(IDEMIP_UDP_OUT_FRAME_BYTES, IDEMIP_ALIGN))
+#define IDEMIP_UDP_OUT_BORROW                                                                                          \
+    (IDEMIP_RUNS_UDP_OUTPUT * (IDEMIP_UDP_OUT_CTX_BYTES + IDEMIP_UDP_OUT_PERMUTE_BYTES + IDEMIP_UDP_OUT_FRAME_ROOM))
 
 // --- udp_reass: RFC 9868 sec 11.4, PER SOCKET THAT TAKES FRAGMENTS --------------------------------
 // Spans the operand block and the context together: 120 and 4 octets on a target with 8-octet pointers.
@@ -3996,6 +4072,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREF
 #ifndef IDEMIP_TICK_CTX_BYTES
 #define IDEMIP_TICK_CTX_BYTES                                                                                          \
     (288u + (16u * IDEMIP_RUNS_RESOLVER) + (16u * IDEMIP_RUNS_IP6_SUBNETS) +                                           \
+     (16u * IDEMIP_ENABLE_UDP * IDEMIP_ENABLE_UDP_OPTIONS) +                                                           \
      ((32u + (16u * IDEMIP_ENABLE_TCP)) * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
 #define IDEMIP_TICK_BORROW (IDEMIP_TICK_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_TICK_IF_ENTRY_SHIFT))
@@ -4018,10 +4095,12 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREF
 // with what the call reports, and the context behind it holds the same sixteen addresses copied out
 // of the block. IDEMIP_ENABLE_TCP_AO adds its borrow to both, and the parameters of a reply with no TCB.
 // IDEMIP_ENABLE_IP4_SOURCE_ROUTE adds the return route of a datagram. IDEMIP_ENABLE_ICMP_PROBE adds its borrow to both.
-// IDEMIP_ENABLE_IP_OUTPUT does too, and so does IDEMIP_ENABLE_FORWARD.
+// IDEMIP_ENABLE_IP_OUTPUT does too, and so does IDEMIP_ENABLE_FORWARD. IDEMIP_ENABLE_UDP_OPTIONS adds the options of a
+// datagram and of its fragments.
 #ifndef IDEMIP_DISPATCH_CTX_BYTES
 #define IDEMIP_DISPATCH_CTX_BYTES                                                                                      \
     (576u + (16u * IDEMIP_RUNS_RESOLVER) + (48u * IDEMIP_ENABLE_TCP_AO) +                                              \
+     (IDEMIP_ENABLE_UDP * (8u + (104u * IDEMIP_ENABLE_UDP_OPTIONS))) +                                                 \
      (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE) + (16u * IDEMIP_ENABLE_ICMP_PROBE) +                  \
      ((32u + (32u * IDEMIP_ENABLE_FORWARD)) * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
@@ -4274,7 +4353,8 @@ EMBED_STATIC_ASSERT((IDEMIP_PMTU4_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
      IDEMIP_IP4_ADDR_BORROW + IDEMIP_IP6_ADDR_BORROW + IDEMIP_IP6_SELECT_BORROW + IDEMIP_PMTU4_BORROW +                \
      IDEMIP_VLAN_BORROW + IDEMIP_ETHIP6_BORROW + IDEMIP_DNS_BORROW + IDEMIP_RESOLVER_BORROW + IDEMIP_TIMEOUTS_BORROW + \
      IDEMIP_TICK_BORROW + IDEMIP_DISPATCH_BORROW + IDEMIP_OUTPUT_BORROW + IDEMIP_STATS_BORROW + IDEMIP_IID_BORROW +    \
-     IDEMIP_FLOW6_BORROW + IDEMIP_IP6_IDENT_BORROW + IDEMIP_FORWARD_BORROW + IDEMIP_IP6_SUBNETS_BORROW)
+     IDEMIP_FLOW6_BORROW + IDEMIP_IP6_IDENT_BORROW + IDEMIP_FORWARD_BORROW + IDEMIP_IP6_SUBNETS_BORROW +               \
+     IDEMIP_UDP_OUT_BORROW)
 
 /**
  * @brief Every octet of .bss a full build takes, so the footprint is one number a reader can see.
@@ -4341,7 +4421,8 @@ EMBED_STATIC_ASSERT(
       IDEMIP_DHCP4_CTX_BYTES | IDEMIP_DHCP6_CTX_BYTES | IDEMIP_DNS_CTX_BYTES | IDEMIP_TIMEOUTS_CTX_BYTES |
       IDEMIP_TICK_CTX_BYTES | IDEMIP_DISPATCH_CTX_BYTES | IDEMIP_OUTPUT_CTX_BYTES | IDEMIP_STATS_CTX_BYTES |
       IDEMIP_IID_CTX_BYTES | IDEMIP_IID_BLOCK_BYTES | IDEMIP_FLOW6_CTX_BYTES | IDEMIP_FLOW6_BLOCK_BYTES |
-      IDEMIP_IP4_IDENT_CTX_BYTES | IDEMIP_IP6_IDENT_CTX_BYTES) &
+      IDEMIP_IP4_IDENT_CTX_BYTES | IDEMIP_IP6_IDENT_CTX_BYTES | IDEMIP_UDP_OUT_CTX_BYTES |
+      IDEMIP_UDP_OUT_PERMUTE_BYTES) &
      (IDEMIP_ALIGN - 1u)) == 0u,
     "every IDEMIP_*_CTX_BYTES must be a multiple of IDEMIP_ALIGN: a table starts at the end of its context");
 

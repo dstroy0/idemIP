@@ -14,6 +14,7 @@
 #include "src/common.h"
 #include "src/ip/ipv4_defines.h"
 #include "src/ip/ipv6_defines.h"
+#include "src/ms.h"
 #include "src/udp/udp.h"
 #include "src/udp/udp_defines.h"
 #include "src/udp/udp_reass.h"
@@ -107,6 +108,8 @@ static embed_bool udp_reass_same(const UdpReassRow *row, const UdpReassHoldArgs 
 
 // The row of the datagram that a fragment is of. A free row starts it, and there is none when each has another
 // datagram.
+//
+// RFC 9868 sec 11.4: "UDP reassembly space SHOULD be limited to reduce the impact of DoS attacks on resource use."
 static uint8_t udp_reass_row(uint8_t *work, const UdpReassHoldArgs *args)
 {
     const size_t addr_len =
@@ -149,6 +152,9 @@ EMBED_ENUM_BYTE(UdpReassFit,
 
 // RFC 9868 sec 11.4: "UDP fragments MUST NOT overlap", and an exact duplicate can be dropped. A copy with other octets,
 // another RDOS or another format is not exact.
+//
+// RFC 9868 sec 11.4: "reassembly of that UDP packet MUST be abandoned and all the fragments that have been received for
+// that UDP packet MUST be discarded, and no ICMP error messages are to be sent in this case"
 static UdpReassFit udp_reass_fit(uint8_t *work, uint8_t index, const UdpReassHoldArgs *args)
 {
     const UdpReassRow *const row = UDP_REASS_AT(work, index);
@@ -212,6 +218,9 @@ static void udp_reass_time(uint32_t *low, uint32_t *high, uint32_t value)
 
 // The options of one fragment into the ones of its row. RFC 9868 sec 11.5 and sec 11.6 have the least value reported,
 // sec 11.7 the newest token, and sec 11.8 the two ends.
+//
+// RFC 9868 sec 15: "Per-fragment option status reporting SHOULD default as needed (e.g., not computed and/or not passed
+// up to the upper layers) to minimize overhead unless actively requested"
 static void udp_reass_options(UdpReassRow *row, const UdpOptions *frag)
 {
     UdpOptions *const sum = &row->options;
@@ -304,6 +313,8 @@ void idemip_udp_reass_clear(uint8_t *work)
     UDP_REASS_IO(work)->status = IDEMIP_OK;
 }
 
+// RFC 9868 sec 11.4: "Endpoints supporting UDP Options MUST be capable of fragmenting and reassembling at least two
+// fragments, each of a size that will fit within the standard Ethernet MTU of 1,500 bytes."
 void idemip_udp_reass_hold(uint8_t *work)
 {
     if (!work)
@@ -371,6 +382,14 @@ void idemip_udp_reass_release(uint8_t *work)
 }
 
 // RFC 9868 sec 11.4: "UDP reassembly expiration MUST NOT generate an ICMP error", so a tick reports a count alone.
+// A row with a deadline. A whole datagram stays until its release.
+static embed_bool udp_reass_ages(const UdpReassRow *row)
+{
+    return (embed_bool)(row->state == (uint8_t)IDEMIP_UDP_REASS_HOLDING ||
+                        row->state == (uint8_t)IDEMIP_UDP_REASS_ABANDONED);
+}
+
+// RFC 9868 sec 11.4: "UDP reassembly expiration MUST NOT generate an ICMP error."
 void idemip_udp_reass_tick(uint8_t *work)
 {
     if (!work || !udp_reass_begin(work))
@@ -381,15 +400,36 @@ void idemip_udp_reass_tick(uint8_t *work)
     for (uint8_t at = 0u; at < UDP_REASS_ROWS; at++)
     {
         UdpReassRow *const row = UDP_REASS_AT(work, at);
-        const embed_bool waits = (embed_bool)(row->state == (uint8_t)IDEMIP_UDP_REASS_HOLDING ||
-                                              row->state == (uint8_t)IDEMIP_UDP_REASS_ABANDONED);
-        if (waits && udp_reass_past(io->tick_args.now_ms, row->deadline_ms))
+        if (udp_reass_ages(row) && udp_reass_past(io->tick_args.now_ms, row->deadline_ms))
         {
             row->state = (uint8_t)IDEMIP_UDP_REASS_FREE;
             io->expired++;
         }
     }
     io->status = (io->expired != 0u) ? IDEMIP_OK : IDEMIP_BUSY;
+}
+
+void idemip_udp_reass_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    UdpReassIo *const io = UDP_REASS_IO(work);
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (!udp_reass_begin(work))
+    {
+        return;
+    }
+    for (uint8_t at = 0u; at < UDP_REASS_ROWS; at++)
+    {
+        const UdpReassRow *const row = UDP_REASS_AT(work, at);
+        if (udp_reass_ages(row))
+        {
+            io->until_ms = ms.sooner(io->until_ms, io->tick_args.now_ms, row->deadline_ms);
+        }
+    }
+    io->status = IDEMIP_OK;
 }
 
 EMBED_END_DECLS

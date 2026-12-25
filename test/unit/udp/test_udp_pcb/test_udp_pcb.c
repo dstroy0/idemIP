@@ -22,6 +22,7 @@
 #include "src/udp/udp_pcb.h"
 
 #include "src/udp/udp_defines.h"
+#include "src/udp/udp_options.h"
 #include "support/borrows.h"
 #include <unity.h>
 
@@ -75,6 +76,9 @@ static void call_every_entry(uint8_t *w)
     UdpPcb.connect(w);
     UdpPcb.disconnect(w);
     UdpPcb.set_opts(w);
+#if IDEMIP_ENABLE_UDP_OPTIONS
+    UdpPcb.set_options(w);
+#endif
     UdpPcb.load(w);
     UdpPcb.find(w);
 }
@@ -124,6 +128,10 @@ void test_an_uncleared_borrow_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_UDP_PCB_IO(work_a)->status);
     UdpPcb.set_opts(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_UDP_PCB_IO(work_a)->status);
+#if IDEMIP_ENABLE_UDP_OPTIONS
+    UdpPcb.set_options(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_UDP_PCB_IO(work_a)->status);
+#endif
     UdpPcb.load(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_UDP_PCB_IO(work_a)->status);
     UdpPcb.find(work_a);
@@ -1039,6 +1047,7 @@ void test_find_discards_a_coverage_of_one_through_seven(void)
     UdpPcbIo *io = IDEMIP_UDP_PCB_IO(work_a);
     uint16_t i = open_binding(work_a, 4u, EMBED_TRUE);
     bind_ok(work_a, i, g_any, 5004u, 0u, 0u);
+    io->find_args.lite = EMBED_TRUE;
 
     for (uint16_t cov = 1u; cov < 8u; cov++)
     {
@@ -1103,6 +1112,7 @@ void test_find_blocks_a_coverage_under_the_bindings_minimum(void)
     UdpPcb.set_opts(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 
+    io->find_args.lite = EMBED_TRUE;
     set_datagram(work_a, 4u, g_local, 5006u, g_remote, 40000u, 8u, 1u);
     UdpPcb.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
@@ -1638,4 +1648,113 @@ void test_set_opts_refuses_a_zero_checksum_mode_on_a_udp_lite_binding(void)
     load_ok(work_a, i);
     TEST_ASSERT_FALSE(io->info.zero_cksum_tx);
     TEST_ASSERT_FALSE(io->info.zero_cksum_rx);
+}
+
+#if IDEMIP_ENABLE_UDP_OPTIONS
+static IdemIpStatus set_options(uint16_t index, uint8_t *reass, uint8_t need, uint8_t need_frag, embed_bool refuse)
+{
+    IDEMIP_UDP_PCB_IO(work_a)->option_args =
+        (UdpPcbOptionArgs){.reass = reass, .index = index, .need = need, .need_frag = need_frag, .refuse = refuse};
+    UdpPcb.set_options(work_a);
+    return IDEMIP_UDP_PCB_IO(work_a)->status;
+}
+
+static const UdpPcbInfo *loaded(uint16_t index)
+{
+    IDEMIP_UDP_PCB_IO(work_a)->pcb_args.index = index;
+    UdpPcb.load(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_PCB_IO(work_a)->status);
+    return &IDEMIP_UDP_PCB_IO(work_a)->info;
+}
+
+static uint16_t opened(embed_bool lite)
+{
+    IDEMIP_UDP_PCB_IO(work_a)->open_args = (UdpPcbOpenArgs){.ip_version = 4u, .lite = lite};
+    UdpPcb.open(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_PCB_IO(work_a)->status);
+    return IDEMIP_UDP_PCB_IO(work_a)->index;
+}
+
+// RFC 9868 sec 15: "The default value for the setting to drop all packets containing UDP Options MUST be to process
+// packets containing UDP Options normally"
+//
+// RFC 9868 sec 11.4: "UDP reassembly space limits SHOULD NOT be computed as a shared resource across multiple sockets,
+// to avoid cross-socket pair DoS attacks."
+// RFC 9868 sec 15: "The default value for the setting to drop all packets containing UDP Options MUST be to process
+// packets containing UDP Options normally (i.e., not to discard them)."
+void test_a_binding_keeps_what_it_does_with_options(void)
+{
+    uint8_t reass[1] = {0u};
+    UdpPcb.clear(work_a);
+    const uint16_t index = opened(EMBED_FALSE);
+    const UdpPcbInfo *info = loaded(index);
+    TEST_ASSERT_FALSE(info->refuse);
+    TEST_ASSERT_EQUAL_HEX8(0u, info->need);
+    TEST_ASSERT_EQUAL_HEX8(0u, info->need_frag);
+    TEST_ASSERT_NULL(info->reass);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(index, reass, IDEMIP_UDP_HAS_APC, IDEMIP_UDP_HAS_MDS, EMBED_FALSE));
+    info = loaded(index);
+    TEST_ASSERT_FALSE(info->refuse);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_UDP_HAS_APC, info->need);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_UDP_HAS_MDS, info->need_frag);
+    TEST_ASSERT_EQUAL_PTR(reass, info->reass);
+
+    // A refusal has no other operand with it, and a FRAG option is not one to need. Neither changes the binding.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, set_options(index, NULL, IDEMIP_UDP_HAS_APC, 0u, EMBED_TRUE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, set_options(index, NULL, 0u, IDEMIP_UDP_HAS_APC, EMBED_TRUE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, set_options(index, NULL, IDEMIP_UDP_HAS_FRAG, 0u, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, set_options(index, NULL, 0u, IDEMIP_UDP_HAS_FRAG, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_PTR(reass, loaded(index)->reass);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(index, NULL, 0u, 0u, EMBED_TRUE));
+    info = loaded(index);
+    TEST_ASSERT_TRUE(info->refuse);
+    TEST_ASSERT_EQUAL_HEX8(0u, info->need);
+    TEST_ASSERT_NULL(info->reass);
+
+    // UDP-Lite has no options, and neither has an entry that is not open or not there.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, set_options(opened(EMBED_TRUE), NULL, 0u, 0u, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, set_options((uint16_t)IDEMIP_UDP_PCBS, NULL, 0u, 0u, EMBED_FALSE));
+    IDEMIP_UDP_PCB_IO(work_a)->pcb_args.index = index;
+    UdpPcb.close(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, set_options(index, NULL, 0u, 0u, EMBED_FALSE));
+}
+#endif
+
+// RFC 3828 sec 5: "Since UDP-Lite has been assigned its own IP protocol identifier, there is no need to consider this
+// possibility of delivery of a UDP-Lite packet to an unsuspecting UDP port."
+void test_udp_and_udp_lite_have_ports_of_their_own(void)
+{
+    UdpPcb.clear(work_a);
+    UdpPcbIo *const io = IDEMIP_UDP_PCB_IO(work_a);
+    io->find_args = (UdpPcbFindArgs){
+        .local_ip = g_local, .remote_ip = g_remote, .local_port = 4001u, .remote_port = 9u, .ip_version = 4u};
+    const uint16_t lite = open_binding(work_a, 4u, EMBED_TRUE);
+    bind_ok(work_a, lite, g_local, 4001u, 0u, 0u);
+    UdpPcb.find(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "a UDP datagram went to a UDP-Lite binding");
+    const uint16_t udp = open_binding(work_a, 4u, EMBED_FALSE);
+    bind_ok(work_a, udp, g_local, 4001u, 0u, 0u);
+    UdpPcb.find(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT16(udp, io->index);
+    io->find_args.lite = EMBED_TRUE;
+    UdpPcb.find(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT16(lite, io->index);
+
+    // Each of the two can connect to one peer.
+    const uint16_t both[2] = {lite, udp};
+    for (size_t i = 0u; i < 2u; i++)
+    {
+        io->connect_args = (UdpPcbAddrArgs){.ip = g_remote, .index = both[i], .port = 9u};
+        UdpPcb.connect(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    }
+    io->pcb_args.index = udp;
+    UdpPcb.close(work_a);
+    io->find_args.lite = EMBED_FALSE;
+    UdpPcb.find(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
 }

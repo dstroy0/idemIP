@@ -1363,6 +1363,7 @@ void test_an_advertise_with_no_address_is_ignored(void)
 // RFC 9915 sec 21.24: "the client MUST set its internal SOL_MAX_RT parameter to the value contained in the SOL_MAX_RT
 // option."
 // RFC 9915 sec 18.2.9: "MUST process an included SOL_MAX_RT option"
+// RFC 9915 sec 21.24: "MUST be in this range: 60 <= 'value' <= 86400 (1 day)."
 void test_sol_max_rt_is_taken_from_a_discarded_advertise(void)
 {
     arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
@@ -3126,6 +3127,43 @@ void test_inf_max_rt_is_taken_only_inside_its_range(void)
                              "an INF_MAX_RT past sec 21.25's ceiling of 86400 was applied");
     TEST_ASSERT_TRUE_MESSAGE(rt >= IDEMIP_DHCP6_INF_MAX_RT_MS - rand_bound(IDEMIP_DHCP6_INF_MAX_RT_MS),
                              "RT settled under the sec 7.6 INF_MAX_RT default");
+
+    // The least value of the range is taken, and the next interval is no longer than it.
+    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_clientid(&g_cfg_b);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    put32(msg_opt(IDEMIP_DHCP6_OPT_INF_MAX_RT, IDEMIP_DHCP6_MAX_RT_LEN), IDEMIP_DHCP6_MAX_RT_MIN_S);
+    msg_status((uint16_t)IDEMIP_DHCP6_STATUS_UNSPEC_FAIL);
+    feed(work_b);
+    now += rt;
+    tick(work_b, now, 0u);
+    rt = due_at_from(work_b, now, now + (4u * IDEMIP_DHCP6_INF_MAX_RT_MS), 0u) - now;
+    const uint32_t least = IDEMIP_DHCP6_MAX_RT_MIN_S * 1000u;
+    TEST_ASSERT_TRUE_MESSAGE(rt <= least + rand_bound(least), "an INF_MAX_RT inside its range was not taken");
+}
+
+// A DUID with a type that RFC 9915 sec 11 does not have. The Request has it as the server gave it.
+//
+// RFC 9915 sec 11: "Clients and servers MUST NOT restrict DUIDs to the types defined in this document"
+void test_a_server_identifier_of_another_type_is_taken(void)
+{
+    static const uint8_t other[5] = {0x7Au, 0xBCu, 0x01u, 0x02u, 0x03u};
+    uint16_t len = 0u;
+    arm_start(work_a, &g_cfg_a, 0x00ABCDEFu);
+    build(work_a);
+    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_clientid(&g_cfg_a);
+    msg_serverid(other, (uint16_t)sizeof other);
+    msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
+    msg_ia_na(g_cfg_a.iaid, 0u, 0u, g_lease, 100u, 200u, 0, 0u);
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
+    tick(work_a, 0u, 0u);
+    build(work_a);
+    const uint8_t *const named = out_opt(IDEMIP_DHCP6_OPT_SERVERID, &len);
+    TEST_ASSERT_NOT_NULL(named);
+    TEST_ASSERT_EQUAL_UINT16(sizeof other, len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(other, named, sizeof other);
 }
 
 // RFC 9915 sec 18.2.10 has the option read in a Reply that says that the server failed.
@@ -4024,6 +4062,9 @@ void test_the_advertise_that_offers_more_wins_at_the_same_preference(void)
 
 // sec 18.2: "the client SHOULD use the best configuration available and continue to request the additional IAs in
 // subsequent messages." The prefix that the server did not have comes with a later Renew.
+//
+// RFC 9915 sec 14.2: "If the client received multiple IA options, it SHOULD pick renew and/or rebind transmission times
+// so all IA options are handled in one exchange, if possible."
 void test_a_renew_asks_again_for_the_prefix_the_server_did_not_have(void)
 {
     uint16_t len = 0u;

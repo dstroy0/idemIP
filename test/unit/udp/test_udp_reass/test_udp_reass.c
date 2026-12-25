@@ -113,6 +113,10 @@ static void tick(uint32_t now_ms)
 // RFC 9868 sec 11.6: "Endpoints supporting UDP Options MUST support a local MRDS size of at least 2,926 bytes for IPv4
 // and 2,886 bytes for IPv6", in two fragments. The options of the datagram are in the two of them, by sec 11.4 step 3,
 // and an OCS that is not zero still holds after the reassembly.
+//
+// RFC 9868 sec 11.6: "Endpoints supporting UDP Options MUST support a local MRDS size of at least 2,926 bytes for IPv4
+// and 2,886 bytes for IPv6."
+// RFC 9868 sec 11.6: "Endpoints supporting UDP Options MUST support a local MRDS segs value of at least 2."
 void test_the_least_datagram_that_each_endpoint_takes_goes_through(void)
 {
     const size_t data = IDEMIP_UDP_MRDS_IP4 - 8u - 2u - 4u;
@@ -219,6 +223,9 @@ void test_an_exact_duplicate_is_dropped(void)
 // the same UDP packet, reassembly of that UDP packet MUST be abandoned". A copy with other octets, and one that is
 // terminal where the first is not, are not exact duplicates. Each row is the fragment that is here, then the one that
 // comes.
+//
+// RFC 9868 sec 11.4: "reassembly of that UDP packet MUST be abandoned and all the fragments that have been received for
+// that UDP packet MUST be discarded, and no ICMP error messages are to be sent in this case"
 void test_fragments_that_disagree_abandon_the_datagram(void)
 {
     static const uint16_t cases[][6] = {
@@ -338,6 +345,10 @@ void test_each_part_of_the_name_makes_another_datagram(void)
     expect_whole(8u, 16u);
 }
 
+// RFC 9868 sec 11.4: "UDP reassembly space SHOULD be limited to reduce the impact of DoS attacks on resource use."
+//
+// RFC 9868 sec 25.4: "Implementations concerned with the potential for UDP fragmentation introducing a vulnerability
+// SHOULD implement limits on the number of pending fragments."
 void test_a_full_borrow_is_busy(void)
 {
     for (uint32_t i = 0u; i < IDEMIP_UDP_REASS_DATAGRAMS; i++)
@@ -352,6 +363,14 @@ void test_a_full_borrow_is_busy(void)
 
 // RFC 9868 sec 11.4: "The default UDP reassembly expiration timeout SHOULD be no more than 2 minutes." The first
 // fragment starts it, a later one does not move it, and the clock can wrap. A whole datagram waits for its release.
+static uint32_t until(uint32_t now_ms)
+{
+    IO(work)->tick_args.now_ms = now_ms;
+    UdpReass.wait(work);
+    return IO(work)->until_ms;
+}
+
+// RFC 9868 sec 11.4: "The default UDP reassembly expiration timeout SHOULD be no more than 2 minutes."
 void test_a_datagram_that_is_not_whole_expires(void)
 {
     g_args.now_ms = 0xFFFFFFF0u;
@@ -381,6 +400,11 @@ void test_a_datagram_that_is_not_whole_expires(void)
 // RFC 9868 sec 11.5 to sec 11.8: of the options that the fragments have, the report is the least MDS and MRDS, "the
 // most recently received token", and "the minimum and maximum of each of the timestamp values". Sec 11.8 has zero as no
 // value.
+//
+// RFC 9868 sec 11.8: "TIME values MUST NOT use zeros as valid time values, because they are used as indicators of
+// requests and responses."
+// RFC 9868 sec 15: "Per-fragment option status reporting SHOULD default as needed (e.g., not computed and/or not passed
+// up to the upper layers) to minimize overhead unless actively requested"
 void test_the_options_of_the_fragments_are_reported_together(void)
 {
     const uint16_t all = IDEMIP_UDP_HAS_FRAG | IDEMIP_UDP_HAS_MDS | IDEMIP_UDP_HAS_MRDS | IDEMIP_UDP_HAS_REQ |
@@ -461,6 +485,7 @@ void test_a_call_with_no_operand_changes_nothing(void)
     UdpReass.hold(NULL);
     UdpReass.release(NULL);
     UdpReass.tick(NULL);
+    UdpReass.wait(NULL);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = IDEMIP_UDP_REASS_BORROW);
     g_args = good;
     g_opts.present = IDEMIP_UDP_HAS_FRAG;
@@ -469,4 +494,25 @@ void test_a_call_with_no_operand_changes_nothing(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work)->status);
     tick(NOW);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work)->status);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, until(NOW));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work)->status);
+}
+
+// The wait is the time to the first row that a tick frees. A whole datagram stays, so it has no time.
+void test_the_wait_is_the_time_to_the_first_row_that_expires(void)
+{
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, until(NOW));
+    g_args.now_ms = NOW;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, frag(1u, 0u, 4u, 12u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_REASS_COMPLETE, IO(work)->state);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, until(NOW));
+    g_args.now_ms = NOW + 10u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, frag(2u, 0u, 4u, 0u));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_UDP_REASS_MAXAGE_MS - 5u, until(NOW + 15u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work)->status);
+    TEST_ASSERT_EQUAL_UINT32(0u, until(NOW + 10u + IDEMIP_UDP_REASS_MAXAGE_MS));
+
+    UdpReass.clear(work);
+    expect_abandoned(frag(3u, 0u, 4u, 7u));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_UDP_REASS_MAXAGE_MS, until(NOW + 10u));
 }

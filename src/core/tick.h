@@ -71,6 +71,7 @@ EMBED_ENUM_BYTE(IdemIpTickUnit, IDEMIP_TICK_UNIT_NONE = 0,
                 IDEMIP_TICK_UNIT_IP6_SUBNETS, ///< RFC 7084, the subnets of the delegated prefixes
                 IDEMIP_TICK_UNIT_IP4_REASS,   ///< RFC 791 sec 3.2, before the protocols that read a datagram
                 IDEMIP_TICK_UNIT_IP6_REASS,   ///< RFC 8200 sec 4.5
+                IDEMIP_TICK_UNIT_UDP_REASS,   ///< RFC 9868 sec 11.4, the UDP fragments of each binding
                 IDEMIP_TICK_UNIT_IGMP,        ///< RFC 9776 and RFC 2236 report delays
                 IDEMIP_TICK_UNIT_MLD6,        ///< RFC 2710 report delays
                 IDEMIP_TICK_UNIT_NETIF,       ///< RFC 4862 sec 5.5.4 address lifetimes
@@ -107,6 +108,7 @@ EMBED_ENUM_BYTE(IdemIpTickUnit, IDEMIP_TICK_UNIT_NONE = 0,
  * @var TickBindArgs::ip6_reass the RFC 8200 sec 4.5 reassembler
  * @var TickBindArgs::mld6      the RFC 9777 and RFC 2710 group table. With a send path from Mld6.bind it sends its
  *                              own messages
+ * @var TickBindArgs::udp_pcb   the UDP bindings, or null. A tick ends the old fragments of each one (RFC 9868 sec 11.4)
  * @var TickBindArgs::netif     the interface table, whose tick ages the RFC 4862 sec 5.5.4 lifetimes
  * @var TickBindArgs::loopif    the RFC 1122 sec 3.2.1.3 (g) interface, whose frames the drain phase takes after the
  *                              rings, IDEMIP_LOOPIF_FRAMES of them at most in one tick
@@ -130,6 +132,9 @@ typedef struct
 #endif
     uint8_t *netif;
     uint8_t *loopif;
+#if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS
+    uint8_t *udp_pcb;
+#endif
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_IP_OUTPUT
     uint8_t *tcp_out; ///< the send unit of TCP, or null, and no timer of TCP then runs
 #endif

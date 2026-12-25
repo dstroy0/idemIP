@@ -39,6 +39,8 @@
 #include "src/ip/ipv6_defines.h"
 #include "src/tcp/tcp_defines.h"
 #include "src/udp/udp_defines.h"
+#include "src/udp/udp_options.h"
+#include "src/udp/udp_reass.h"
 #include "support/borrows.h"
 #include "support/fill_bytes.h"
 #include <unity.h>
@@ -85,6 +87,9 @@ static uint8_t *raw_mem;
 #if IDEMIP_ENABLE_UDP
 #define UDP_MEM_BYTES ((size_t)(IDEMIP_UDP_PCB_BORROW))
 static uint8_t *udp_mem;
+#if IDEMIP_ENABLE_UDP_OPTIONS
+static uint8_t *g_udp_reass;
+#endif
 #define UDPLITE_MEM_BYTES ((size_t)(IDEMIP_UDPLITE_BORROW))
 static uint8_t *udplite_mem;
 #endif
@@ -608,6 +613,9 @@ void setUp(void)
     idemip_test_borrow(&raw_mem, RAW_MEM_BYTES, idemip_owner_raw_pcb);
 #if IDEMIP_ENABLE_UDP
     idemip_test_borrow(&udp_mem, UDP_MEM_BYTES, idemip_owner_udp_pcb);
+#if IDEMIP_ENABLE_UDP_OPTIONS
+    idemip_test_borrow(&g_udp_reass, IDEMIP_UDP_REASS_BORROW, idemip_owner_udp_reass);
+#endif
     idemip_test_borrow(&udplite_mem, UDPLITE_MEM_BYTES, idemip_owner_udplite);
 #endif
 #if IDEMIP_ENABLE_TCP
@@ -2027,6 +2035,10 @@ void test_a_udp_datagram_shorter_than_its_header_is_an_error(void)
 
 // RFC 768's Length "including this header and the data", minimum eight. A Length past the octets
 // the IP layer delivered would take the sum over bytes that are not the datagram's.
+//
+// RFC 9868 sec 10: "The UDP Length MUST be at least as large as the UDP header (8) and no larger than the IP transport
+// payload."
+// RFC 9868 sec 10: "Datagrams with length values outside this range MUST be silently dropped as invalid and logged."
 void test_a_udp_length_past_the_ip_payload_is_an_error(void)
 {
     uint16_t pcb = bind_udp4(4001u);
@@ -2796,6 +2808,11 @@ static void input_at(const uint8_t *frame, size_t len, uint16_t desc)
 // RFC 1122 sec 3.3.2: "The IP layer MUST implement reassembly of IP datagrams." sec 3.1 has the message go to "the
 // appropriate transport-layer protocol module" after it, so the datagram reaches its socket with no step of the caller.
 // RFC 3168 sec 5.3: the CE of one fragment is the CE of the whole.
+//
+// RFC 1122 sec 3.3.2: "SHOULD be either configurable or indefinite, and SHOULD be greater than or equal to the MTU of
+// the connected network(s)."
+// RFC 1122 sec 3.3.2: "There MUST be a mechanism by which the transport layer can learn MMS_R, the maximum message size
+// that can be received and reassembled in an IP datagram"
 void test_a_datagram_in_fragments_reaches_its_socket(void)
 {
 #if IDEMIP_ENABLE_UDP
@@ -7081,6 +7098,10 @@ void test_a_udp_lite_datagram_reaches_a_lite_binding(void)
 // RFC 768: Length "is the length in octets of this user datagram including this header and the data",
 // and sec 1 of the same page fixes the header at eight octets, so a Length below that is not a
 // datagram at all - a length fault, and RFC 4113 udpInErrors.
+//
+// RFC 9868 sec 10: "The UDP Length MUST be at least as large as the UDP header (8) and no larger than the IP transport
+// payload."
+// RFC 9868 sec 10: "Datagrams with length values outside this range MUST be silently dropped as invalid and logged."
 void test_a_udp_length_below_its_own_header_is_refused(void)
 {
     (void)bind_udp4(4001u);
@@ -8528,3 +8549,278 @@ void test_a_packet_with_too_many_options_is_silently_discarded(void)
     TEST_IGNORE_MESSAGE("this build has no limits on options");
 #endif
 }
+
+#if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS && IDEMIP_ENABLE_IPV4
+// --- the options of UDP, RFC 9868 ----------------------------------------------
+
+// What the binding does with options.
+static IdemIpStatus set_options(uint16_t pcb, uint8_t *reass, uint8_t need, uint8_t need_frag, embed_bool refuse)
+{
+    IDEMIP_UDP_PCB_IO(udp_mem)->option_args =
+        (UdpPcbOptionArgs){.reass = reass, .index = pcb, .need = need, .need_frag = need_frag, .refuse = refuse};
+    UdpPcb.set_options(udp_mem);
+    return IDEMIP_UDP_PCB_IO(udp_mem)->status;
+}
+
+// One datagram of @p data octets with the options of @p args behind it. The octets of its IP payload are the result.
+static size_t with_options(size_t data, UdpOptionsBuildArgs args)
+{
+    const size_t at = (size_t)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN;
+    (void)build_udp(g_frame, at, 4000u, 4001u, data);
+    seal_udp4(g_frame, at, REMOTE_IP4, LOCAL_IP4);
+    args.udp = g_frame + at;
+    args.cap = sizeof g_frame - at;
+    const size_t len = udp_options.build(&args);
+    TEST_ASSERT_NOT_EQUAL(0u, len);
+    return len;
+}
+
+// The arrival of that IP payload.
+static const DispatchIo *udp_arrives(size_t len)
+{
+    size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4(g_frame, off, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, len, 0u);
+    input(work_a, off + len, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    return IDEMIP_DISPATCH_IO(work_a);
+}
+
+static void udp_delivered(const DispatchIo *io, size_t data)
+{
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DELIVER, io->act);
+    TEST_ASSERT_NOT_NULL(io->udp);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_UDP_HDR_LEN + data, idemip_udp_len(io->udp));
+}
+
+static void udp_dropped(const DispatchIo *io)
+{
+    TEST_ASSERT_EQUAL_HEX32(IDEMIP_DISPATCH_ACT_DROP, io->act);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_UDP_OPTIONS, io->drop);
+    TEST_ASSERT_NULL(io->udp);
+}
+
+// RFC 9868 sec 15: "Options and their processing status (success/fail) MUST be available to the user"
+//
+// RFC 9868 sec 9: "If the receiver validation of the OCS fails, all options MUST be ignored and the surplus area
+// silently discarded."
+// RFC 9868 sec 9: "UDP user data that is validated by a correct UDP checksum MUST by default be delivered to the
+// application layer, even if the OCS fails"
+// RFC 9868 sec 11.1: "In this case, the UDP user data MUST be delivered to the application layer"
+// RFC 9868 sec 14: "Unless configuration settings direct otherwise, all options except UNSAFE Options MUST result in
+// the UDP user data being passed to the upper layer protocol or application, regardless of whether all options are
+// processed, are supported, or succeed."
+// RFC 9868 sec 15: "The default value for the setting to drop all packets containing UDP Options MUST be to process
+// packets containing UDP Options normally (i.e., not to discard them)."
+// RFC 9868 sec 15: "Options and their processing status (success/fail) MUST be available to the user (i.e., application
+// layer or upper layer protocol/service), both for the packet and for the fragment set, except for FRAG, NOP, and EOL"
+// RFC 9868 sec 15: "all options except UNSAFE Options MUST result in the UDP user data being passed to the application
+// layer (unless overridden in the API), regardless of whether all options are processed, supported, or succeed."
+// RFC 9868 sec 19: "All UDP Options that fail MUST result in the UDP data still being sent to the application layer by
+// default to ensure equivalence with legacy devices."
+void test_the_options_of_a_datagram_go_to_its_user(void)
+{
+    static const UdpOptions set = {
+        .present = IDEMIP_UDP_HAS_APC | IDEMIP_UDP_HAS_MDS | IDEMIP_UDP_HAS_REQ, .mds = 1472u, .req = 0x01020304u};
+    (void)bind_udp4(4001u);
+    size_t len = with_options(5u, (UdpOptionsBuildArgs){.set = &set});
+    const DispatchIo *io = udp_arrives(len);
+    udp_delivered(io, 5u);
+    TEST_ASSERT_EQUAL_PTR(g_frame + io->payload_off, io->udp);
+    TEST_ASSERT_EQUAL_HEX16(set.present, io->udp_options.present);
+    TEST_ASSERT_EQUAL_UINT16(1472u, io->udp_options.mds);
+    TEST_ASSERT_EQUAL_HEX32(0x01020304u, io->udp_options.req);
+    TEST_ASSERT_FALSE(io->udp_options.apc_failed);
+    TEST_ASSERT_EQUAL_HEX16(0u, io->udp_fragment_options.present);
+
+    // RFC 9868 sec 9: "If the receiver validation of the OCS fails, all options MUST be ignored". The data stays.
+    g_frame[io->payload_off + len - 1u] ^= 0x55u;
+    io = udp_arrives(len);
+    udp_delivered(io, 5u);
+    TEST_ASSERT_EQUAL_HEX16(0u, io->udp_options.present);
+
+    // A datagram with no surplus area has no options.
+    len = with_options(5u, (UdpOptionsBuildArgs){.set = &(const UdpOptions){0}});
+    io = udp_arrives(len);
+    udp_delivered(io, 5u);
+    TEST_ASSERT_EQUAL_HEX16(0u, io->udp_options.present);
+    TEST_ASSERT_EQUAL_UINT32(3u, ctr(IDEMIP_STAT_UDP_IN_DATAGRAMS));
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_UDP_IN_ERRORS));
+}
+
+// The datagram of with_options with its first option as an UNSAFE one of six octets.
+static size_t unsafe_options(size_t data)
+{
+    static const UdpOptions set = {.present = IDEMIP_UDP_HAS_REQ};
+    const size_t len = with_options(data, (UdpOptionsBuildArgs){.set = &set});
+    uint8_t *const udp = g_frame + IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN;
+    const size_t end = idemip_udp_len(udp);
+    udp[end + 2u] = IDEMIP_UDP_OPT_UNSAFE;
+    idemip_wr16(udp + end, 0u);
+    idemip_wr16(udp + end, idemip_cksum_final(idemip_cksum_accum((uint32_t)(len - end), udp + end, len - end)));
+    return len;
+}
+
+// RFC 9868 sec 14 has the user data of an UNSAFE option that is not known dropped. A datagram of no octets has none to
+// drop, and a receiver with no options delivers it.
+//
+// RFC 9868 sec 12: "Receivers supporting UDP Options MUST silently drop the UDP user data of the reassembled datagram
+// if any fragment or the entire datagram includes an UNSAFE Option whose Kind is not supported or if an UNSAFE Option
+// appears outside the context of a fragment or reassembled fragments."
+void test_an_unsafe_option_drops_the_datagram(void)
+{
+    (void)bind_udp4(4001u);
+    udp_dropped(udp_arrives(unsafe_options(4u)));
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_UDP_IN_ERRORS));
+    const DispatchIo *const io = udp_arrives(unsafe_options(0u));
+    udp_delivered(io, 0u);
+    TEST_ASSERT_EQUAL_HEX16(0u, io->udp_options.present);
+}
+
+// RFC 9868 sec 15: "Datagrams not containing these required options MUST be silently dropped"
+//
+// RFC 9868 sec 11.3: "UDP packets with incorrect APC Option checksum fields SHOULD be passed to the application with an
+// indication of APC Option checksum failure."
+// RFC 9868 sec 11.3: "Like all SAFE UDP Options, the APC MUST be silently ignored when failing, unless the receiver has
+// been explicitly configured to do otherwise."
+// RFC 9868 sec 14: "Unless configuration settings direct otherwise, all options except UNSAFE Options MUST result in
+// the UDP user data being passed to the upper layer protocol or application, regardless of whether all options are
+// processed, are supported, or succeed."
+// RFC 9868 sec 15: "Datagrams not containing these required options MUST be silently dropped and SHOULD be logged."
+// RFC 9868 sec 19: "All UDP Options other than UNSAFE ones MUST be ignored if not supported or upon failure (e.g.,
+// APC)."
+// RFC 9868 sec 19: "All UDP Options that fail MUST result in the UDP data still being sent to the application layer by
+// default to ensure equivalence with legacy devices."
+void test_a_binding_can_need_or_refuse_options(void)
+{
+    static const UdpOptions both = {.present = IDEMIP_UDP_HAS_APC | IDEMIP_UDP_HAS_MDS, .mds = 1472u};
+    static const UdpOptions one = {.present = IDEMIP_UDP_HAS_MDS, .mds = 1472u};
+    static const UdpOptions none = {0};
+    const uint16_t pcb = bind_udp4(4001u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, NULL, IDEMIP_UDP_HAS_APC, 0u, EMBED_FALSE));
+    udp_delivered(udp_arrives(with_options(4u, (UdpOptionsBuildArgs){.set = &both})), 4u);
+    udp_dropped(udp_arrives(with_options(4u, (UdpOptionsBuildArgs){.set = &one})));
+    udp_dropped(udp_arrives(with_options(4u, (UdpOptionsBuildArgs){.set = &none})));
+    // An APC of other data is no APC for a binding that needs one. RFC 9868 sec 11.3 has it ignored in the others.
+    size_t len = with_options(4u, (UdpOptionsBuildArgs){.set = &both});
+    uint8_t *const udp = g_frame + IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN;
+    udp[IDEMIP_UDP_HDR_LEN] ^= 1u;
+    seal_udp4(g_frame, (size_t)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN, REMOTE_IP4, LOCAL_IP4);
+    udp_dropped(udp_arrives(len));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, NULL, 0u, 0u, EMBED_FALSE));
+    const DispatchIo *const io = udp_arrives(len);
+    udp_delivered(io, 4u);
+    TEST_ASSERT_TRUE(io->udp_options.apc_failed);
+
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, NULL, 0u, 0u, EMBED_TRUE));
+    udp_dropped(udp_arrives(with_options(4u, (UdpOptionsBuildArgs){.set = &one})));
+    udp_delivered(udp_arrives(with_options(4u, (UdpOptionsBuildArgs){.set = &none})), 4u);
+    udp_dropped(udp_arrives(unsafe_options(0u)));
+    // An area whose OCS fails is no options.
+    len = with_options(4u, (UdpOptionsBuildArgs){.set = &one});
+    udp[len - 1u] ^= 0x55u;
+    udp_delivered(udp_arrives(len), 4u);
+}
+
+// One fragment of the datagram at @p whole, which has its UDP header.
+static size_t one_fragment(const uint8_t *whole, uint16_t from, uint16_t count, uint16_t rdos, uint16_t mds)
+{
+    const UdpOptions set = {.present = (uint16_t)(IDEMIP_UDP_HAS_FRAG | ((mds != 0u) ? IDEMIP_UDP_HAS_MDS : 0u)),
+                            .mds = mds,
+                            .frag_id = 77u,
+                            .frag_offset = from,
+                            .frag_last = (embed_bool)(rdos != 0u),
+                            .rdos = rdos};
+    return with_options(
+        0u, (UdpOptionsBuildArgs){.set = &set, .frag_data = whole + IDEMIP_UDP_HDR_LEN + from, .frag_len = count});
+}
+
+// RFC 9868 sec 11.4: "Individual UDP fragments MUST NOT be forwarded to the user." The whole datagram is, with its own
+// options and with the ones of its fragments.
+//
+// RFC 9868 sec 11.4: "Reassembly failures at the receiver result in silent discard of any per-fragment options and
+// fragment contents, and such failures SHOULD NOT generate zero-length frames to the user."
+// RFC 9868 sec 15: "Options and their processing status (success/fail) MUST be available to the user (i.e., application
+// layer or upper layer protocol/service), both for the packet and for the fragment set, except for FRAG, NOP, and EOL"
+void test_a_datagram_in_udp_fragments_reaches_its_user(void)
+{
+    static uint8_t whole[256];
+    static const UdpOptions set = {.present = IDEMIP_UDP_HAS_RES, .res = 0x0A0B0C0Du};
+    const uint16_t pcb = bind_udp4(4001u);
+    idemip_udp_build(whole, 4000u, 4001u, IDEMIP_UDP_HDR_LEN + 40u);
+    fill_bytes(whole + IDEMIP_UDP_HDR_LEN, 0x3C, 40u);
+    const size_t len =
+        udp_options.build(&(UdpOptionsBuildArgs){.udp = whole, .cap = sizeof whole, .set = &set, .no_ocs = EMBED_TRUE});
+    TEST_ASSERT_NOT_EQUAL(0u, len);
+    // Explicit casts narrow lengths below 256.
+    const uint16_t rest = (uint16_t)(len - IDEMIP_UDP_HDR_LEN - 24u);
+    const uint16_t rdos = IDEMIP_UDP_HDR_LEN + 40u;
+
+    // A binding with no reassembler takes no fragment.
+    udp_dropped(udp_arrives(one_fragment(whole, 0u, 24u, 0u, 1400u)));
+
+    UdpReass.clear(g_udp_reass);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, g_udp_reass, 0u, 0u, EMBED_FALSE));
+    const DispatchIo *io = udp_arrives(one_fragment(whole, 0u, 24u, 0u, 1400u));
+    TEST_ASSERT_EQUAL_HEX32(0u, io->act);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, io->drop);
+    TEST_ASSERT_NULL(io->udp);
+    TEST_ASSERT_EQUAL_HEX16(0u, io->udp_options.present);
+    TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_UDP_IN_DATAGRAMS));
+    udp_dropped(udp_arrives(one_fragment(whole, 0u, 24u, 0u, 1400u))); // the same one again
+    io = udp_arrives(one_fragment(whole, 24u, rest, rdos, 1300u));
+    udp_delivered(io, 40u);
+    TEST_ASSERT_EQUAL_UINT16(pcb, io->pcb);
+    TEST_ASSERT_EQUAL_MEMORY(whole + IDEMIP_UDP_HDR_LEN, io->udp + IDEMIP_UDP_HDR_LEN, 40u);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_UDP_HAS_RES, io->udp_options.present);
+    TEST_ASSERT_EQUAL_HEX32(0x0A0B0C0Du, io->udp_options.res);
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_UDP_HAS_MDS, io->udp_fragment_options.present);
+    TEST_ASSERT_EQUAL_UINT16(1300u, io->udp_fragment_options.mds);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_UDP_IN_DATAGRAMS));
+
+    // The row is free again, so the same datagram comes one more time. This binding needs an MDS in each fragment and
+    // an RES in the datagram.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK,
+                          set_options(pcb, g_udp_reass, IDEMIP_UDP_HAS_RES, IDEMIP_UDP_HAS_MDS, EMBED_FALSE));
+    udp_dropped(udp_arrives(one_fragment(whole, 0u, 24u, 0u, 0u)));
+    TEST_ASSERT_EQUAL_HEX32(0u, udp_arrives(one_fragment(whole, 0u, 24u, 0u, 1400u))->act);
+    udp_delivered(udp_arrives(one_fragment(whole, 24u, rest, rdos, 1300u)), 40u);
+
+    // The whole datagram has no APC.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, g_udp_reass, IDEMIP_UDP_HAS_APC, 0u, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_HEX32(0u, udp_arrives(one_fragment(whole, 0u, 24u, 0u, 1400u))->act);
+    udp_dropped(udp_arrives(one_fragment(whole, 24u, rest, rdos, 1300u)));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, g_udp_reass, 0u, 0u, EMBED_FALSE));
+    // The datagram has an UNSAFE option in it, and RFC 9868 sec 12 drops the whole.
+    whole[IDEMIP_UDP_HDR_LEN + 40u + 2u] = IDEMIP_UDP_OPT_UNSAFE;
+    TEST_ASSERT_EQUAL_HEX32(0u, udp_arrives(one_fragment(whole, 0u, 24u, 0u, 1400u))->act);
+    udp_dropped(udp_arrives(one_fragment(whole, 24u, rest, rdos, 1300u)));
+    // The binding refuses each fragment.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, g_udp_reass, 0u, 0u, EMBED_TRUE));
+    udp_dropped(udp_arrives(one_fragment(whole, 0u, 24u, 0u, 1400u)));
+}
+
+// RFC 9868 sec 12: the datagram is dropped "if any fragment or the entire datagram includes an UNSAFE Option whose Kind
+// is not supported".
+//
+// RFC 9868 sec 11.4: "Reassembly failures at the receiver result in silent discard of any per-fragment options and
+// fragment contents, and such failures SHOULD NOT generate zero-length frames to the user."
+// RFC 9868 sec 12: "Receivers supporting UDP Options MUST silently drop the UDP user data of the reassembled datagram
+// if any fragment or the entire datagram includes an UNSAFE Option whose Kind is not supported or if an UNSAFE Option
+// appears outside the context of a fragment or reassembled fragments."
+void test_an_unsafe_option_in_a_udp_fragment_drops_the_datagram(void)
+{
+    static uint8_t whole[64];
+    const uint16_t pcb = bind_udp4(4001u);
+    UdpReass.clear(g_udp_reass);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, set_options(pcb, g_udp_reass, 0u, 0u, EMBED_FALSE));
+    size_t len = one_fragment(whole, 0u, 16u, 0u, 1400u);
+    uint8_t *const udp = g_frame + IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN;
+    udp[IDEMIP_UDP_HDR_LEN + 2u + IDEMIP_UDP_OPT_LEN_FRAG] = IDEMIP_UDP_OPT_UNSAFE;
+    idemip_wr16(udp + IDEMIP_UDP_HDR_LEN, 0u);
+    idemip_wr16(udp + IDEMIP_UDP_HDR_LEN,
+                idemip_cksum_final(idemip_cksum_accum((uint32_t)(len - IDEMIP_UDP_HDR_LEN), udp + IDEMIP_UDP_HDR_LEN,
+                                                      len - IDEMIP_UDP_HDR_LEN)));
+    udp_dropped(udp_arrives(len));
+    udp_dropped(udp_arrives(one_fragment(whole, 0u, 16u, 0u, 1400u)));
+    udp_dropped(udp_arrives(one_fragment(whole, 16u, 16u, IDEMIP_UDP_HDR_LEN + 32u, 0u)));
+}
+#endif

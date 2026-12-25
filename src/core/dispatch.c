@@ -48,6 +48,8 @@
 #include "src/tcp/tcp_defines.h"
 #include "src/tcp/tcp_in.h"
 #include "src/udp/udp_defines.h"
+#include "src/udp/udp_options.h"
+#include "src/udp/udp_reass.h"
 #endif
 
 EMBED_BEGIN_DECLS
@@ -517,6 +519,15 @@ static void d_reset(DispatchIo *io)
     io->netif = IDEMIP_DISPATCH_NETIF_NONE;
     io->desc = IDEMIP_DISPATCH_DESC_NONE;
     io->err_ptr = 0u;
+#if IDEMIP_ENABLE_UDP
+    io->udp = NULL;
+#if IDEMIP_ENABLE_UDP_OPTIONS
+    io->udp_options = (UdpOptions){0};
+    io->udp_fragment_options = (UdpOptions){0};
+    io->udp_tsval_min = 0u;
+    io->udp_tsecr_min = 0u;
+#endif
+#endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     io->return_route = (Ip4SourceRoute){0};
 #endif
@@ -602,6 +613,7 @@ static void d_owe(uint8_t *work, uint8_t type, uint8_t code, uint32_t word)
 // interface"
 // RFC 1812 sec 11: "the host MUST obey all the relevant rules for a router forwarding source-routed datagrams"
 // RFC 1812 sec 5.3.12.1: "It SHOULD NOT send ICMP redirect messages."
+// RFC 4861 sec 8.3: "A host MUST NOT send Redirect messages."
 static void d_forward(uint8_t *work, const uint8_t *datagram, embed_bool source_routed)
 {
 #if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
@@ -992,11 +1004,137 @@ static embed_bool d_answer(uint8_t *work, const uint8_t *local_ip, const uint8_t
 #endif
 }
 
+#if IDEMIP_ENABLE_UDP_OPTIONS
+
+// RFC 9868 sec 15: "Datagrams not containing these required options MUST be silently dropped". An APC that failed says
+// nothing of the data, so it is not there for a binding that needs one.
+//
+// RFC 9868 sec 11.3: "Like all SAFE UDP Options, the APC MUST be silently ignored when failing, unless the receiver has
+// been explicitly configured to do otherwise."
+// RFC 9868 sec 15: "Datagrams not containing these required options MUST be silently dropped and SHOULD be logged."
+static embed_bool d_udp_has(const UdpOptions *options, uint8_t need)
+{
+    const uint32_t there = options->apc_failed ? (options->present & ~IDEMIP_UDP_HAS_APC) : options->present;
+    return (embed_bool)((need & ~there) == 0u);
+}
+
+// One UDP fragment, for the reassembler of its binding. False is a drop. The fragment that makes the datagram whole
+// puts that datagram in the results, and its row is free again.
+//
+// RFC 9868 sec 11.4: "UDP reassembly space limits SHOULD NOT be computed as a shared resource across multiple sockets,
+// to avoid cross-socket pair DoS attacks."
+// RFC 9868 sec 11.4: "Individual UDP fragments MUST NOT be forwarded to the user."
+// RFC 9868 sec 11.4: "Reassembly failures at the receiver result in silent discard of any per-fragment options and
+// fragment contents, and such failures SHOULD NOT generate zero-length frames to the user."
+// RFC 9868 sec 12: "Receivers supporting UDP Options MUST silently drop the UDP user data of the reassembled datagram
+// if any fragment or the entire datagram includes an UNSAFE Option whose Kind is not supported or if an UNSAFE Option
+// appears outside the context of a fragment or reassembled fragments."
+// RFC 9868 sec 15: "Options and their processing status (success/fail) MUST be available to the user (i.e., application
+// layer or upper layer protocol/service), both for the packet and for the fragment set, except for FRAG, NOP, and EOL"
+static embed_bool d_udp_fragment(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_ip, uint8_t ip_version,
+                                 embed_bool unsafe)
+{
+    DispatchIo *const io = D_IO(work);
+    const UdpPcbInfo *const info = &IDEMIP_UDP_PCB_IO(D_CTX(work)->udp_pcb)->info;
+    const UdpOptions part = io->udp_options;
+    io->udp_options = (UdpOptions){0};
+    if (info->reass == NULL || !d_udp_has(&part, info->need_frag))
+    {
+        return EMBED_FALSE;
+    }
+    UdpReassIo *const held = IDEMIP_UDP_REASS_IO(info->reass);
+    held->hold_args = (UdpReassHoldArgs){.udp = io->frame + io->payload_off,
+                                         .options = &part,
+                                         .src = remote_ip,
+                                         .dst = local_ip,
+                                         .now_ms = io->input_args.now_ms,
+                                         .ip_version = ip_version,
+                                         .netif = io->netif,
+                                         .unsafe = unsafe};
+    UdpReass.hold(info->reass);
+    if (held->status != IDEMIP_OK)
+    {
+        return EMBED_FALSE;
+    }
+    if (held->state != IDEMIP_UDP_REASS_COMPLETE)
+    {
+        return EMBED_TRUE;
+    }
+    const UdpOptionsReadArgs whole = {.udp = held->udp, .len = held->len, .reassembled = EMBED_TRUE};
+    const IdemIpUdpOptionsVerdict verdict = udp_options.read(&whole, &io->udp_options);
+    io->udp_fragment_options = held->options;
+    io->udp_tsval_min = held->tsval_min;
+    io->udp_tsecr_min = held->tsecr_min;
+    held->release_args.index = held->index;
+    UdpReass.release(info->reass);
+    // RFC 9868 sec 12 drops the datagram "if any fragment or the entire datagram includes an UNSAFE Option whose Kind
+    // is not supported".
+    if (verdict == IDEMIP_UDP_OPTIONS_UNSAFE || !d_udp_has(&io->udp_options, info->need))
+    {
+        return EMBED_FALSE;
+    }
+    io->udp = whole.udp;
+    return EMBED_TRUE;
+}
+
+// What the binding @p pcb does with the options of a datagram. False is a drop. With no datagram in the results after
+// it, the call took a fragment and there is nothing to deliver yet.
+//
+// RFC 9868 sec 9: "UDP user data that is validated by a correct UDP checksum MUST by default be delivered to the
+// application layer, even if the OCS fails"
+// RFC 9868 sec 11.1: "In this case, the UDP user data MUST be delivered to the application layer"
+// RFC 9868 sec 11.3: "UDP packets with incorrect APC Option checksum fields SHOULD be passed to the application with an
+// indication of APC Option checksum failure."
+// RFC 9868 sec 14: "Unless configuration settings direct otherwise, all options except UNSAFE Options MUST result in
+// the UDP user data being passed to the upper layer protocol or application, regardless of whether all options are
+// processed, are supported, or succeed."
+// RFC 9868 sec 15: "The default value for the setting to drop all packets containing UDP Options MUST be to process
+// packets containing UDP Options normally (i.e., not to discard them)."
+// RFC 9868 sec 15: "all options except UNSAFE Options MUST result in the UDP user data being passed to the application
+// layer (unless overridden in the API), regardless of whether all options are processed, supported, or succeed."
+// RFC 9868 sec 19: "All UDP Options that fail MUST result in the UDP data still being sent to the application layer by
+// default to ensure equivalence with legacy devices."
+static embed_bool d_udp_options(uint8_t *work, uint16_t pcb, const uint8_t *local_ip, const uint8_t *remote_ip,
+                                uint8_t ip_version, IdemIpUdpOptionsVerdict verdict)
+{
+    DispatchIo *const io = D_IO(work);
+    UdpPcbIo *const up = IDEMIP_UDP_PCB_IO(D_CTX(work)->udp_pcb);
+    up->pcb_args.index = pcb;
+    UdpPcb.load(D_CTX(work)->udp_pcb);
+    if (up->info.refuse && verdict != IDEMIP_UDP_OPTIONS_NONE && verdict != IDEMIP_UDP_OPTIONS_IGNORED)
+    {
+        return EMBED_FALSE;
+    }
+    if (verdict == IDEMIP_UDP_OPTIONS_FRAGMENT || verdict == IDEMIP_UDP_OPTIONS_UNSAFE_FRAGMENT)
+    {
+        return d_udp_fragment(work, local_ip, remote_ip, ip_version,
+                              (embed_bool)(verdict == IDEMIP_UDP_OPTIONS_UNSAFE_FRAGMENT));
+    }
+    io->udp = io->frame + io->payload_off;
+    return d_udp_has(&io->udp_options, up->info.need);
+}
+
+// A datagram that its options drop. No ICMP error goes back for one (RFC 9868 sec 11.4).
+static void d_udp_refused(uint8_t *work)
+{
+    D_IO(work)->udp = NULL;
+    d_drop(work, IDEMIP_DISPATCH_DROP_UDP_OPTIONS);
+    d_bump(work, IDEMIP_STAT_UDP_IN_ERRORS);
+}
+
+#endif // IDEMIP_ENABLE_UDP_OPTIONS
+
 // RFC 1122 sec 4.1.3.2: "UDP MUST pass any IP option that it receives from the IP layer transparently to the
 // application layer."
 //
 // RFC 1122 sec 4.1.3.5: "When a UDP datagram is received, its specific-destination address MUST be passed up to the
 // application layer."
+// RFC 9868 sec 12: "Receivers supporting UDP Options MUST silently drop the UDP user data of the reassembled datagram
+// if any fragment or the entire datagram includes an UNSAFE Option whose Kind is not supported or if an UNSAFE Option
+// appears outside the context of a fragment or reassembled fragments."
+// RFC 9868 sec 10: "The UDP Length MUST be at least as large as the UDP header (8) and no larger than the IP transport
+// payload."
+// RFC 9868 sec 10: "Datagrams with length values outside this range MUST be silently dropped as invalid and logged."
 static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_ip, uint8_t ip_version, embed_bool lite)
 {
     uint8_t *const dhcp = d_dhcp_unit(work, ip_version, lite);
@@ -1072,6 +1210,20 @@ static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         // whole packet, so both reach the binding as the same value and sec 3.3's default admits them.
         cov = ul->res.covered ? (uint16_t)IDEMIP_UDPLITE_COV_ALL : ul->res.cov;
     }
+#if IDEMIP_ENABLE_UDP_OPTIONS
+    IdemIpUdpOptionsVerdict verdict = IDEMIP_UDP_OPTIONS_NONE;
+    if (!lite)
+    {
+        verdict = udp_options.read(&(UdpOptionsReadArgs){.udp = udp, .len = io->payload_len}, &io->udp_options);
+        // RFC 9868 sec 14 delivers no user data that came with an UNSAFE option that is not known. A datagram of no
+        // octets has none, and it goes on as it does in a receiver with no options.
+        if (verdict == IDEMIP_UDP_OPTIONS_UNSAFE && idemip_udp_len(udp) > IDEMIP_UDP_HDR_LEN)
+        {
+            d_udp_refused(work);
+            return;
+        }
+    }
+#endif
     if (dhcp != NULL && ip_version == IDEMIP_IP4_VERSION)
     {
         d_dhcp(work, dhcp, local_ip, remote_ip);
@@ -1099,6 +1251,7 @@ static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     up->find_args.local_port = idemip_udp_dst_port(udp);
     up->find_args.remote_port = idemip_udp_src_port(udp);
     up->find_args.cksum_len = cov;
+    up->find_args.lite = lite;
     up->find_args.ip_version = ip_version;
     up->find_args.local_zone = 0u;
     up->find_args.remote_zone = 0u;
@@ -1122,8 +1275,26 @@ static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         d_bump(work, IDEMIP_STAT_UDP_NO_PORTS);
         return;
     }
+    const uint16_t pcb = up->index;
+#if IDEMIP_ENABLE_UDP_OPTIONS
+    if (!lite)
+    {
+        if (!d_udp_options(work, pcb, local_ip, remote_ip, ip_version, verdict))
+        {
+            d_udp_refused(work);
+            return;
+        }
+        // RFC 9868 sec 11.4: "Individual UDP fragments MUST NOT be forwarded to the user."
+        if (io->udp == NULL)
+        {
+            return;
+        }
+    }
+#else
+    io->udp = lite ? NULL : udp;
+#endif
     io->pcb_kind = IDEMIP_DISPATCH_PCB_UDP;
-    io->pcb = up->index;
+    io->pcb = pcb;
     io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
     d_bump(work, IDEMIP_STAT_UDP_IN_DATAGRAMS);
 }

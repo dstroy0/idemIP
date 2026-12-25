@@ -90,6 +90,8 @@ typedef struct
  * @var UdpReassIo::tsval_min    the lowest TSval of the fragments, as sec 11.8 has both ends reported. Zero for none
  * @var UdpReassIo::tsecr_min    the lowest TSecr of the fragments. Zero for none
  * @var UdpReassIo::len          the octets at @c udp, with the surplus area of the datagram
+ * @var UdpReassIo::until_ms     what a wait reports: the milliseconds to the next row that a tick frees, or
+ *                               IDEMIP_TIMEOUT_FOREVER
  * @var UdpReassIo::status       what the call reports: OK, BUSY, or ERR
  * @var UdpReassIo::state        the state of the row
  * @var UdpReassIo::index        the row, or IDEMIP_UDP_REASS_NONE
@@ -105,6 +107,7 @@ typedef struct
     UdpOptions options;
     uint32_t tsval_min;
     uint32_t tsecr_min;
+    uint32_t until_ms;
     uint16_t len;
     IdemIpStatus status;
     IdemIpUdpReassState state;
@@ -148,6 +151,7 @@ typedef struct
  * @var UdpReassNs::release free a row
  * @var UdpReassNs::tick    free the rows whose IDEMIP_UDP_REASS_MAXAGE_MS is over. A whole datagram stays. BUSY when
  *                          there are none
+ * @var UdpReassNs::wait    the milliseconds from the clock of tick_args to the next row that a tick frees
  */
 typedef struct
 {
@@ -155,18 +159,21 @@ typedef struct
     void (*const hold)(uint8_t *work);
     void (*const release)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
 } UdpReassNs;
 
 void idemip_udp_reass_clear(uint8_t *work);
 void idemip_udp_reass_hold(uint8_t *work);
 void idemip_udp_reass_release(uint8_t *work);
 void idemip_udp_reass_tick(uint8_t *work);
+void idemip_udp_reass_wait(uint8_t *work);
 
 /** @brief The one symbol this module exports. It is constant, so it costs no RAM. */
 EMBED_TABLE_STORAGE UdpReassNs UdpReass EMBED_UNUSED = {.clear = idemip_udp_reass_clear,
                                                         .hold = idemip_udp_reass_hold,
                                                         .release = idemip_udp_reass_release,
-                                                        .tick = idemip_udp_reass_tick};
+                                                        .tick = idemip_udp_reass_tick,
+                                                        .wait = idemip_udp_reass_wait};
 
 EMBED_STATIC_ASSERT(IDEMIP_UDP_REASS_DATAGRAMS >= 1u && IDEMIP_UDP_REASS_DATAGRAMS < IDEMIP_UDP_REASS_NONE,
                     "IDEMIP_UDP_REASS_DATAGRAMS must be 1 to 254: a row index is one octet, and 255 names none");

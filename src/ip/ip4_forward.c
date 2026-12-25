@@ -457,6 +457,8 @@ void idemip_ip4_forward_set_policy(uint8_t *work)
 // the packet's destination address is an IP multicast address."
 // RFC 1812 sec 5.3.4: "A router SHOULD silently discard a packet that is received via a Link Layer broadcast but does
 // not specify an IP multicast or IP broadcast destination address."
+// RFC 919 sec 7: "The address 255.255.255.255 denotes a broadcast on a local hardware network, which must not be
+// forwarded."
 void idemip_ip4_forward_decide(uint8_t *work)
 {
     if (!work)

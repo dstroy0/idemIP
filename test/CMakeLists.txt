@@ -131,6 +131,8 @@ set(IDEMIP_SUITE_ONE_OF_test_resolver IPV4 IPV6)
 set(IDEMIP_SUITE_CAP_test_udp_pcb  UDP)
 set(IDEMIP_SUITE_CAP_test_udp_options UDP)
 set(IDEMIP_SUITE_CAP_test_udp_reass UDP UDP_OPTIONS)
+set(IDEMIP_SUITE_CAP_test_udp_out UDP IP_OUTPUT UDP_OUTPUT)
+set(IDEMIP_SUITE_ONE_OF_test_udp_out IPV4 IPV6)
 # udplite checks both pseudo-headers, the RFC 768 one over IPv4 and the RFC 8200 sec 8.1 one.
 set(IDEMIP_SUITE_CAP_test_udplite  UDP IPV4 IPV6)
 # raw_pcb.h opens under IPV4 or IPV6, either one being an IP layer to bind a protocol number on. Its

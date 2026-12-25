@@ -298,6 +298,8 @@ SP800-208-B it has the forms of XMSS, and the library has LMS and HSS
 SP800-208-C it compares the proofs of the schemes, and it has no operation
 RFC8504-A it lists the changes from RFC 6434, and the sections before it have each rule
 RFC8504-B it lists the changes from RFC 4294, and the sections before it have each rule
+RFC9868-13 it has the rules for the authors of later options
+RFC9868-26 it has the rules for the registry of IANA
 
 [caller]
 RFC791-3.1-MUST-10 1fab9434 the application gives the option area to Output.send4, with OutputSend4Args::options
@@ -614,6 +616,17 @@ RFC8504-16.1.3-SHOULD-1 ac429d33 the management agent is above this library, and
 RFC8504-16.2-SHOULD-1 6e807545 the management agent is above this library, and reads the counters of stats
 RFC8504-16.2.1-SHOULD-1 01abed05 the management agent is above this library, and reads the counters of stats
 RFC8504-16.2.2-SHOULD-1 4d535745 the management agent is above this library, and reads the counters of stats
+RFC9868-10-SHOULD-1 a5de3d18.2 the application logs, and reads the counters of stats and the results of dispatch
+RFC9868-10-SHOULD-3 a49f053d.1 the application gives the options of each datagram
+RFC9868-11.2-SHOULD-3 269b8e43 the application logs, and reads the counters of stats and the results of dispatch
+RFC9868-11.5-MUST-2 c8a1a4c8 the probes of a path MTU are of the application, and no MDS limits a send
+RFC9868-11.7-SHOULD-1 017f4f0e.1 the application gives the token of each RES
+RFC9868-11.7-MUST-2 797cc9b8 the application gives the token of each RES
+RFC9868-11.8-SHOULD-1 f089d6fa the application gives the options of the fragments
+RFC9868-12-SHOULD-1 bf241a4e the application says what an empty datagram is to it
+RFC9868-12-MUST-1 babc20c4.1 the application says what an empty datagram is to it
+RFC9868-15-SHOULD-1 7503e8e1.2 the application logs, and reads the counters of stats and the results of dispatch
+RFC9868-25.2-SHOULD-3 6b9c4a53 the application logs, and reads the counters of stats and the results of dispatch
 
 [not-applicable]
 RFC791-2.3-MUST-4 5cf61131 it tells why a datagram is cut, and states no rule
@@ -1074,6 +1087,15 @@ RFC8504-13.2-MUST-3 c529b73b the stack has no IPsec
 RFC8504-14.2-SHOULD-1 7789d371 the library has no Mobile IPv6
 RFC8504-14.3-SHOULD-1 7d98a1b2 the library has no DHCP relay agent
 RFC8504-15-SHOULD-1 dcaaf6c3 it is a consideration for the authors of a constrained node, and gives no step
+RFC9868-10-MUST-13 164114b3.1 the library sends no UNSAFE option
+RFC9868-10-MUST-14 164114b3.2 the library sends no UNSAFE option
+RFC9868-10-SHOULD-5 cbe46a57.3 the library sends no EXP option
+RFC9868-10-MUST-22 ff135103 it is a rule for the authors of later options
+RFC9868-10-MUST-23 baab9d1d the library has no AUTH and no UENC
+RFC9868-11.7-MUST-1 017f4f0e.2 no part of the library answers a REQ
+RFC9868-12-MUST-2 babc20c4.2 the library sends no UNSAFE option
+RFC9868-16-MUST-1 556585a2 a forwarder of this library does not read the payload of a datagram
+RFC9868-22-MUST-1 3f861cf5 it is a rule of ROHC, which is not in the library
 
 [deviation]
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources

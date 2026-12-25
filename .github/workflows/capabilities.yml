@@ -169,6 +169,7 @@ jobs:
           -DIDEMIP_ENABLE_IP6_CONFIG=OFF
           -DIDEMIP_ENABLE_IP6_SUBNETS=OFF
           -DIDEMIP_ENABLE_RESOLVER=OFF
+          -DIDEMIP_ENABLE_UDP_OUTPUT=OFF
           -DIDEMIP_ENABLE_IP6_KNOWN_LOCAL=OFF
           -DIDEMIP_ENABLE_IP6_OPTION_LIMITS=OFF
           -DIDEMIP_ENABLE_RA_UNICAST=OFF
@@ -343,6 +344,9 @@ jobs:
       # This is where a case standing under one of those is caught, and it costs no build at all.
       - name: Check every case the runner registers is one it can be given the same conditional
         run: python3 test/harness.py suites --strict
+
+      - name: Check the cases of the harness
+        run: python3 test/harness_test.py
 
       # The static form of the matrix above, and much faster: a member the struct declares under an
       # #if and the table sets without one is the exact shape of four of the six defects, and it is

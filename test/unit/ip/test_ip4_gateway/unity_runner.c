@@ -80,17 +80,17 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/ip/test_ip4_gateway/test_ip4_gateway.c");
-  run_test(test_a_gateway_with_no_good_news_gets_a_probe, "test_a_gateway_with_no_good_news_gets_a_probe", 94);
-  run_test(test_a_gateway_that_answers_no_probe_is_dead, "test_a_gateway_that_answers_no_probe_is_dead", 120);
-  run_test(test_advice_without_a_probe_ends_no_gateway, "test_advice_without_a_probe_ends_no_gateway", 135);
-  run_test(test_a_better_dead_gateway_gets_a_slow_probe, "test_a_better_dead_gateway_gets_a_slow_probe", 159);
-  run_test(test_the_best_gateway_stays_when_each_one_is_dead, "test_the_best_gateway_stays_when_each_one_is_dead", 186);
-  run_test(test_each_row_of_a_dead_gateway_goes_to_another, "test_each_row_of_a_dead_gateway_goes_to_another", 201);
-  run_test(test_a_redirect_is_good_news_of_its_sender_alone, "test_a_redirect_is_good_news_of_its_sender_alone", 220);
-  run_test(test_a_redirect_to_a_new_gateway_starts_its_timer, "test_a_redirect_to_a_new_gateway_starts_its_timer", 235);
-  run_test(test_a_new_row_knows_that_its_gateway_is_dead, "test_a_new_row_knows_that_its_gateway_is_dead", 248);
-  run_test(test_a_dead_gateway_stays_where_the_others_have_no_type_of_service, "test_a_dead_gateway_stays_where_the_others_have_no_type_of_service", 269);
-  run_test(test_an_advice_that_the_table_cannot_take, "test_an_advice_that_the_table_cannot_take", 281);
+  run_test(test_a_gateway_with_no_good_news_gets_a_probe, "test_a_gateway_with_no_good_news_gets_a_probe", 97);
+  run_test(test_a_gateway_that_answers_no_probe_is_dead, "test_a_gateway_that_answers_no_probe_is_dead", 126);
+  run_test(test_advice_without_a_probe_ends_no_gateway, "test_advice_without_a_probe_ends_no_gateway", 143);
+  run_test(test_a_better_dead_gateway_gets_a_slow_probe, "test_a_better_dead_gateway_gets_a_slow_probe", 167);
+  run_test(test_the_best_gateway_stays_when_each_one_is_dead, "test_the_best_gateway_stays_when_each_one_is_dead", 194);
+  run_test(test_each_row_of_a_dead_gateway_goes_to_another, "test_each_row_of_a_dead_gateway_goes_to_another", 209);
+  run_test(test_a_redirect_is_good_news_of_its_sender_alone, "test_a_redirect_is_good_news_of_its_sender_alone", 228);
+  run_test(test_a_redirect_to_a_new_gateway_starts_its_timer, "test_a_redirect_to_a_new_gateway_starts_its_timer", 243);
+  run_test(test_a_new_row_knows_that_its_gateway_is_dead, "test_a_new_row_knows_that_its_gateway_is_dead", 256);
+  run_test(test_a_dead_gateway_stays_where_the_others_have_no_type_of_service, "test_a_dead_gateway_stays_where_the_others_have_no_type_of_service", 277);
+  run_test(test_an_advice_that_the_table_cannot_take, "test_an_advice_that_the_table_cannot_take", 289);
 
   return UNITY_END();
 }

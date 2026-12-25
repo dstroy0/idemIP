@@ -217,6 +217,8 @@ static void expect(uint8_t netif, uint32_t hop, embed_bool direct)
 // sec 5.2.4.3 rule 2: "Longest Match". The source of the datagram is an address of no interface here.
 //
 // RFC 1812 sec 4.2.1: "They MUST also implement its mandatory extensions"
+// RFC 1812 sec 5.2.4.2: "the following algorithm MUST be used to determine if the Immediate Destination is directly
+// accessible"
 void test_a_datagram_of_another_host_takes_the_longest_prefix(void)
 {
 #if IDEMIP_ENABLE_FORWARD

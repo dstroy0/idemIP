@@ -225,6 +225,7 @@ void test_build_request_matches_the_vector(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(REQ, buf, IDEMIP_ARP_LEN);
 }
 
+// RFC 826 sec 0: "special care must be taken with the opcode field (ar$op) described below."
 void test_build_reply_matches_the_vector(void)
 {
     idemip_arp_build_reply(buf, EA_Y, IPA_Y, EA_X, IPA_X);

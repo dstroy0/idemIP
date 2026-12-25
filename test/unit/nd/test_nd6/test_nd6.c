@@ -2164,6 +2164,10 @@ void test_a_prefix_without_the_l_flag_conveys_no_on_link_information(void)
     pfx_set(work_a, g_pfx64, 64u, 1800u, F);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(F, on_link_of(work_a, g_in64));
+    pfx_set(work_a, g_pfx64, 64u, 1800u, T);
+    TEST_ASSERT_EQUAL_INT(T, on_link_of(work_a, g_in64));
+    pfx_set(work_a, g_pfx64, 64u, 1800u, F);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(T, on_link_of(work_a, g_in64), "an option with no L flag made the prefix off-link");
 }
 
 // RFC 4861 sec 5.2: "For multicast packets, the next-hop is always the (multicast) destination
@@ -2565,6 +2569,9 @@ static void route_off_link_through_a(uint8_t *w)
 
 // sec 8.3: a valid Redirect to a router sends the destination to that router, and sets IsRouter for
 // it. The PMTU stays.
+//
+// RFC 4861 sec 8.3: "A host receiving a valid redirect SHOULD update its Destination Cache accordingly so that
+// subsequent traffic goes to the specified target."
 void test_a_valid_redirect_to_a_router_revises_the_next_hop(void)
 {
     route_off_link_through_a(work_a);

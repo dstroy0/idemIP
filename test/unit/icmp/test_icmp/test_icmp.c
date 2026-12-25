@@ -142,6 +142,8 @@ void test_echo_vector_carries_a_valid_checksum(void)
 
 // RFC 792: "To form an echo reply message ... the type code changed to 0, and the checksum
 // recomputed." The expected bytes are the request's with those two changes and nothing else.
+//
+// RFC 792 sec 0: "The data received in the echo message must be returned in the echo reply message."
 void test_rfc792_echo_reply_is_the_request_retyped(void)
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = msg, .at = echo_req, .size = sizeof echo_req);

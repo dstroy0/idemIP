@@ -868,6 +868,9 @@ void test_a_bad_route_is_dropped(void)
 
 // RFC 1122 sec 3.2.2.6: "the return route MUST be reversed and used as a Source Route option for the Echo Reply
 // message." The reply and its option share the largest message, and the reply is cut to what is left.
+//
+// RFC 1812 sec 4.3.3.6: "If a Source Route option is received in an ICMP Echo Request, the return route MUST be
+// reversed and used as a Source Route option for the Echo Reply message"
 void test_an_echo_reply_has_the_return_route(void)
 {
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE

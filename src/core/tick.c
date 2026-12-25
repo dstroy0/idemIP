@@ -16,6 +16,7 @@
 #include "src/core/output.h"
 #include "src/core/tick.h"
 #include "src/netif/ip6_subnets.h"
+#include "src/udp/udp_reass.h"
 
 EMBED_BEGIN_DECLS
 
@@ -63,6 +64,9 @@ typedef struct
     uint8_t if_cursor;
     uint8_t loop_taken;  // frames of the loopback interface that this tick took
     embed_bool loop_out; // the last of them is still claimed, for the caller to read
+#if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS
+    uint8_t *udp_pcb;
+#endif
 } TickCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
@@ -597,6 +601,37 @@ static embed_bool t_service_mld6(uint8_t *work)
 
 #endif // IDEMIP_ENABLE_IPV6
 
+#if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS
+
+// The reassembler of the UDP binding @p pcb, or null.
+static uint8_t *t_udp_reass(uint8_t *work, uint16_t pcb)
+{
+    uint8_t *const table = T_CTX(work)->udp_pcb;
+    if (table == NULL)
+    {
+        return NULL;
+    }
+    IDEMIP_UDP_PCB_IO(table)->pcb_args.index = pcb;
+    UdpPcb.load(table);
+    return IDEMIP_UDP_PCB_IO(table)->info.reass;
+}
+
+// Ends the UDP fragments past their time in each binding. They pin no descriptor, so this is no step.
+static void t_service_udp_reass(uint8_t *work)
+{
+    for (uint16_t pcb = 0u; pcb < IDEMIP_UDP_PCBS; pcb++)
+    {
+        uint8_t *const reass = t_udp_reass(work, pcb);
+        if (reass != NULL)
+        {
+            IDEMIP_UDP_REASS_IO(reass)->tick_args.now_ms = T_CTX(work)->now_ms;
+            UdpReass.tick(reass);
+        }
+    }
+}
+
+#endif
+
 // RFC 4862 sec 5.5.4, the address lifetimes.
 static embed_bool t_service_netif(uint8_t *work)
 {
@@ -888,6 +923,9 @@ void idemip_tick_bind(uint8_t *work)
     t_drop_loop(ctx);
     ctx->netif = b->netif;
     ctx->loopif = b->loopif;
+#if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS
+    ctx->udp_pcb = b->udp_pcb;
+#endif
     io->status = IDEMIP_OK;
 }
 
@@ -1071,6 +1109,11 @@ void idemip_tick_service(uint8_t *work)
             ran = t_service_mld6(work);
             break;
 #endif
+#if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS
+        case IDEMIP_TICK_UNIT_UDP_REASS:
+            t_service_udp_reass(work);
+            break;
+#endif
         case IDEMIP_TICK_UNIT_NETIF:
             ran = t_service_netif(work);
             break;
@@ -1241,6 +1284,18 @@ static uint32_t t_until(uint8_t *work, uint32_t now)
 {
     const TickCtx *const ctx = T_CTX(work);
     uint32_t until = IDEMIP_TIMEOUT_FOREVER;
+#if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS
+    for (uint16_t pcb = 0u; pcb < IDEMIP_UDP_PCBS; pcb++)
+    {
+        uint8_t *const reass = t_udp_reass(work, pcb);
+        if (reass != NULL)
+        {
+            IDEMIP_UDP_REASS_IO(reass)->tick_args.now_ms = now;
+            UdpReass.wait(reass);
+            until = t_less(until, IDEMIP_UDP_REASS_IO(reass)->until_ms);
+        }
+    }
+#endif
 #if IDEMIP_RUNS_RESOLVER
     if (ctx->resolver != NULL)
     {

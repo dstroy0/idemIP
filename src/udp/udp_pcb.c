@@ -13,6 +13,7 @@
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
 #include "src/udp/udp_defines.h"
+#include "src/udp/udp_options.h"
 #include "src/udp/udp_pcb.h"
 
 EMBED_BEGIN_DECLS
@@ -23,6 +24,9 @@ EMBED_BEGIN_DECLS
 // Checksum Coverage lengths, and the two RFC 6936 sec 4 zero checksum modes.
 typedef struct
 {
+#if IDEMIP_ENABLE_UDP_OPTIONS
+    uint8_t *reass;
+#endif
     uint8_t local_ip[IDEMIP_UDP_PCB_ADDR_BYTES];
     uint8_t remote_ip[IDEMIP_UDP_PCB_ADDR_BYTES];
     uint16_t local_port;
@@ -43,7 +47,14 @@ typedef struct
     embed_bool in_use;
     embed_bool zero_cksum_tx;
     embed_bool zero_cksum_rx;
+#if IDEMIP_ENABLE_UDP_OPTIONS
+    uint8_t need; ///< UDP_PCB_REFUSE, or the options of a datagram
+    uint8_t need_frag;
+#endif
 } UdpPcbFields;
+
+// A binding that takes no options. A FRAG option is not one that a binding can need, so its bit is free for this.
+#define UDP_PCB_REFUSE IDEMIP_UDP_HAS_FRAG
 
 // Entry i sits at (i << IDEMIP_UDP_PCB_ENTRY_SHIFT), so the entry is exactly that wide.
 typedef union {
@@ -208,8 +219,8 @@ static embed_bool udp_pcb_netif_overlap(uint8_t a, uint8_t b)
 }
 
 // True when an open entry other than @p skip already carries the identity a bind of @p port with
-// operand @p a would give entry @p e: the same version, the same RFC 768 Source Port on the same
-// address in the same zone, an overlapping interface, and the same Destination Port and address. Two
+// operand @p a would give entry @p e: the same version, the same one of UDP and UDP-Lite, the same RFC 768 Source Port
+// on the same address in the same zone, an overlapping interface, and the same Destination Port and address. Two
 // entries carrying it rank the same in a find, so nothing separates them and the second is refused.
 // A Source Port of zero is RFC 768's "not used", so an entry no bind has named collides with none.
 static embed_bool udp_pcb_bind_taken(uint8_t *work, uint16_t skip, const UdpPcbFields *e, const UdpPcbAddrArgs *a,
@@ -219,7 +230,7 @@ static embed_bool udp_pcb_bind_taken(uint8_t *work, uint16_t skip, const UdpPcbF
     for (uint16_t i = 0u; i < (uint16_t)IDEMIP_UDP_PCBS; i++)
     {
         const UdpPcbFields *o = &UDP_PCB_AT(work, i)->f;
-        if (i == skip || !o->in_use || o->ip_version != e->ip_version || o->local_port != port ||
+        if (i == skip || !o->in_use || o->ip_version != e->ip_version || o->lite != e->lite || o->local_port != port ||
             o->connected != e->connected)
         {
             continue;
@@ -251,8 +262,8 @@ static embed_bool udp_pcb_connect_taken(uint8_t *work, uint16_t skip, const UdpP
     for (uint16_t i = 0u; i < (uint16_t)IDEMIP_UDP_PCBS; i++)
     {
         const UdpPcbFields *o = &UDP_PCB_AT(work, i)->f;
-        if (i == skip || !o->in_use || o->ip_version != e->ip_version || o->local_port != e->local_port ||
-            !o->connected || o->remote_port != a->port)
+        if (i == skip || !o->in_use || o->ip_version != e->ip_version || o->lite != e->lite ||
+            o->local_port != e->local_port || !o->connected || o->remote_port != a->port)
         {
             continue;
         }
@@ -323,6 +334,10 @@ static embed_bool udp_pcb_cov_admits(const UdpPcbFields *f, uint16_t cov)
 // 4.1.3.5 wild one, so the most specific binding takes the datagram and the lowest index wins a tie.
 // An entry whose Source Port is still zero is not bound, RFC 768 reading that value as "not used",
 // and is passed over.
+//
+// RFC 3828 sec 5: "Since UDP-Lite has been assigned its own IP protocol identifier, there is no need to consider this
+// possibility of delivery of a UDP-Lite packet to an unsuspecting UDP port." So a binding of the other protocol is
+// none.
 static uint16_t udp_pcb_match(uint8_t *work)
 {
     const UdpPcbFindArgs *a = &UDP_PCB_IO(work)->find_args;
@@ -333,8 +348,8 @@ static uint16_t udp_pcb_match(uint8_t *work)
     for (uint16_t i = 0u; i < (uint16_t)IDEMIP_UDP_PCBS; i++)
     {
         const UdpPcbFields *f = &UDP_PCB_AT(work, i)->f;
-        if (!f->in_use || f->ip_version != a->ip_version || f->local_port == (uint16_t)IDEMIP_UDP_PCB_PORT_ANY ||
-            f->local_port != a->local_port)
+        if (!f->in_use || f->ip_version != a->ip_version || (f->lite ? 1u : 0u) != (a->lite ? 1u : 0u) ||
+            f->local_port == (uint16_t)IDEMIP_UDP_PCB_PORT_ANY || f->local_port != a->local_port)
         {
             continue;
         }
@@ -647,6 +662,36 @@ void idemip_udp_pcb_set_opts(uint8_t *work)
 
 // Reports one binding. The two addresses point into the entry, which is a region of this borrow, so
 // they stay valid until the next call that writes it.
+#if IDEMIP_ENABLE_UDP_OPTIONS
+// RFC 9868 sec 11.4: "UDP reassembly space limits SHOULD NOT be computed as a shared resource across multiple sockets,
+// to avoid cross-socket pair DoS attacks."
+void idemip_udp_pcb_set_options(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    UdpPcbIo *const io = UDP_PCB_IO(work);
+    const UdpPcbOptionArgs *const args = &io->option_args;
+    io->status = IDEMIP_ERR;
+    if (UDP_PCB_CTX(work)->ready != UDP_PCB_READY || args->index >= IDEMIP_UDP_PCBS)
+    {
+        return;
+    }
+    UdpPcbFields *const row = &UDP_PCB_AT(work, args->index)->f;
+    const uint32_t need = (uint32_t)args->need | args->need_frag;
+    // RFC 9868 sec 15 has FRAG handled "within UDP Option processing only", so a binding cannot need one.
+    if (!row->in_use || row->lite || (need & IDEMIP_UDP_HAS_FRAG) != 0u || (args->refuse && need != 0u))
+    {
+        return;
+    }
+    row->reass = args->reass;
+    row->need = args->refuse ? (uint8_t)UDP_PCB_REFUSE : args->need;
+    row->need_frag = args->need_frag;
+    io->status = IDEMIP_OK;
+}
+#endif
+
 void idemip_udp_pcb_load(uint8_t *work)
 {
     if (!work)
@@ -685,6 +730,12 @@ void idemip_udp_pcb_load(uint8_t *work)
     io->info.connected = e->f.connected;
     io->info.zero_cksum_tx = e->f.zero_cksum_tx;
     io->info.zero_cksum_rx = e->f.zero_cksum_rx;
+#if IDEMIP_ENABLE_UDP_OPTIONS
+    io->info.refuse = (embed_bool)(e->f.need == (uint8_t)UDP_PCB_REFUSE);
+    io->info.need = io->info.refuse ? 0u : e->f.need;
+    io->info.need_frag = e->f.need_frag;
+    io->info.reass = e->f.reass;
+#endif
     io->status = IDEMIP_OK;
 }
 

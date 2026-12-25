@@ -75,12 +75,12 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/ip/test_ip4_link/test_ip4_link.c");
-  run_test(test_the_routes_of_an_interface_go_with_it_and_come_back, "test_the_routes_of_an_interface_go_with_it_and_come_back", 71);
-  run_test(test_a_row_that_the_table_made_goes_for_good, "test_a_row_that_the_table_made_goes_for_good", 92);
-  run_test(test_a_row_of_the_caller_replaces_one_that_the_table_made, "test_a_row_of_the_caller_replaces_one_that_the_table_made", 114);
-  run_test(test_a_new_route_of_an_interface_that_is_down_waits, "test_a_new_route_of_an_interface_that_is_down_waits", 128);
-  run_test(test_a_link_that_comes_back_raises_its_dead_gateways, "test_a_link_that_comes_back_raises_its_dead_gateways", 150);
-  run_test(test_a_link_that_the_table_cannot_take, "test_a_link_that_the_table_cannot_take", 176);
+  run_test(test_the_routes_of_an_interface_go_with_it_and_come_back, "test_the_routes_of_an_interface_go_with_it_and_come_back", 77);
+  run_test(test_a_row_that_the_table_made_goes_for_good, "test_a_row_that_the_table_made_goes_for_good", 98);
+  run_test(test_a_row_of_the_caller_replaces_one_that_the_table_made, "test_a_row_of_the_caller_replaces_one_that_the_table_made", 120);
+  run_test(test_a_new_route_of_an_interface_that_is_down_waits, "test_a_new_route_of_an_interface_that_is_down_waits", 137);
+  run_test(test_a_link_that_comes_back_raises_its_dead_gateways, "test_a_link_that_comes_back_raises_its_dead_gateways", 159);
+  run_test(test_a_link_that_the_table_cannot_take, "test_a_link_that_the_table_cannot_take", 185);
 
   return UNITY_END();
 }

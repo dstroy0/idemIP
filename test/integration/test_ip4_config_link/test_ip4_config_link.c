@@ -1026,6 +1026,9 @@ void test_a_link_with_no_other_configuration_has_a_link_local_address(void)
 // RFC 3927 sec 2.2.1: the host "MUST select a new pseudo-random address and repeat the process", and past MAX_CONFLICTS
 // it "MUST limit the rate at which it probes for new addresses to no more than one new address per
 // RATE_LIMIT_INTERVAL."
+//
+// RFC 3927 sec 2.2.1: "then the host MUST treat this address as being in use by some other host, and MUST select a new
+// pseudo-random address and repeat the process."
 void test_a_link_local_address_of_another_host_is_not_in_use(void)
 {
     host_up(EMBED_FALSE, EMBED_TRUE);

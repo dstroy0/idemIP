@@ -2007,6 +2007,8 @@ static TcpIcmpClass tcp_icmp_class(const TcpIcmpArgs *args)
     return TCP_ICMP_SOFT_ERROR;
 }
 
+// RFC 1122 sec 3.2.2.1: "may result from a routing transient and MUST therefore be interpreted as only a hint, not
+// proof, that the specified destination is unreachable"
 IdemIpTcpIcmpVerdict idemip_tcp_icmp_judge(const TcpIcmpArgs *args)
 {
     // RFC 5927 sec 4.1: the quoted sequence number "is within the range SND.UNA =< SEG.SEQ < SND.NXT". The two

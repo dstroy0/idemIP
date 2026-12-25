@@ -100,13 +100,13 @@ int main(void)
   run_test(test_is_target_answers_the_reception_question, "test_is_target_answers_the_reception_question", 188);
   run_test(test_is_ethernet_ipv4_rejects_any_other_pairing, "test_is_ethernet_ipv4_rejects_any_other_pairing", 199);
   run_test(test_build_request_matches_the_vector, "test_build_request_matches_the_vector", 222);
-  run_test(test_build_reply_matches_the_vector, "test_build_reply_matches_the_vector", 228);
-  run_test(test_reply_in_place_turns_the_request_into_the_reply, "test_reply_in_place_turns_the_request_into_the_reply", 238);
-  run_test(test_reply_in_place_ignores_whatever_ar_tha_arrived_as, "test_reply_in_place_ignores_whatever_ar_tha_arrived_as", 249);
-  run_test(test_a_build_is_a_function_of_its_arguments, "test_a_build_is_a_function_of_its_arguments", 259);
-  run_test(test_build_request_carries_a_zero_sender_protocol_address, "test_build_request_carries_a_zero_sender_protocol_address", 273);
-  run_test(test_a_padded_frame_still_parses, "test_a_padded_frame_still_parses", 287);
-  run_test(test_a_build_writes_exactly_the_payload, "test_a_build_writes_exactly_the_payload", 301);
+  run_test(test_build_reply_matches_the_vector, "test_build_reply_matches_the_vector", 229);
+  run_test(test_reply_in_place_turns_the_request_into_the_reply, "test_reply_in_place_turns_the_request_into_the_reply", 239);
+  run_test(test_reply_in_place_ignores_whatever_ar_tha_arrived_as, "test_reply_in_place_ignores_whatever_ar_tha_arrived_as", 250);
+  run_test(test_a_build_is_a_function_of_its_arguments, "test_a_build_is_a_function_of_its_arguments", 260);
+  run_test(test_build_request_carries_a_zero_sender_protocol_address, "test_build_request_carries_a_zero_sender_protocol_address", 274);
+  run_test(test_a_padded_frame_still_parses, "test_a_padded_frame_still_parses", 288);
+  run_test(test_a_build_writes_exactly_the_payload, "test_a_build_writes_exactly_the_payload", 302);
 
   return UNITY_END();
 }

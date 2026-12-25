@@ -127,8 +127,10 @@ static embed_bool ip4_route_is_down(uint8_t *work, uint8_t netif)
 // RFC 1122 sec 3.3.1.1 (a): the mask "selects the network number and subnet number fields", and RFC
 // 1812 sec 5.2.4.3 rule 1 reads it as "the most significant route.length bits", so the set bits run
 // from bit 31 down with no gap. A route whose mask has a hole has no route.length to match on and is
-// refused. ipv4.h holds the test, and held it while this unit carried its own copy of the same
-// arithmetic.
+// refused. ipv4.h holds the test.
+//
+// RFC 1812 sec 4.2.3.4: "Routers MUST support variable length network prefixes in both their interface configurations
+// and their routing databases."
 static embed_bool ip4_route_mask_ok(uint32_t mask)
 {
     return idemip_ip4_addr_mask_contiguous(mask);
@@ -287,6 +289,7 @@ static embed_bool ip4_route_longest(uint8_t *work, const Ip4RouteQuery *query, u
 // RFC 1812 sec 5.3.12.3: "the router MUST choose the best alternate, and add it to its forwarding database."
 // RFC 1812 sec 5.3.12.4: "these routes MUST be evaluated along with all the other learned routes, and the router MUST
 // make a decision as to which routes should be placed in the forwarding database."
+// RFC 1812 sec 5.3.2: "A router SHOULD consider the TOS field in a packet's IP header when deciding how to forward it."
 static uint8_t ip4_route_prune(uint8_t *work, const Ip4RouteQuery *query, Ip4RouteBest *out)
 {
     uint8_t best_len = 0;
@@ -735,6 +738,7 @@ void idemip_ip4_route_lookup(uint8_t *work)
 // row for the destination, or no free row to create one in, is BUSY.
 //
 // RFC 1122 sec 3.3.1.2: "the source host MUST keep a "route cache" of mappings to next-hop gateways"
+// RFC 1812 sec 5.2.7.2: "when a router is not acting as a router, it MUST comply with the behavior required of a host."
 void idemip_ip4_route_redirect(uint8_t *work)
 {
     if (!work)
@@ -1122,6 +1126,7 @@ void idemip_ip4_route_set_gateway(uint8_t *work)
 // RFC 1812 sec 5.3.12.3: "If an interface fails or is disabled a router MUST remove and stop advertising all routes in
 // its forwarding database that make use of that interface."
 // RFC 1812 sec 5.3.12.4: "a router MUST reenable any static routes that use that interface."
+// RFC 1812 sec 5.3.12.3: "It MUST disable all static routes that make use of that interface."
 void idemip_ip4_route_set_link(uint8_t *work)
 {
     if (!work)

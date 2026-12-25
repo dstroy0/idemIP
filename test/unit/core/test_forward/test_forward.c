@@ -267,6 +267,7 @@ void test_a_long_datagram_goes_in_fragments(void)
 //
 // RFC 1812 sec 5.2.7.2: "If a router is not able to generate Code 3 Redirects then it MUST generate Code 1 Redirects in
 // situations where a Code 3 Redirect is called for."
+// RFC 1812 sec 5.2.7.2: "Routers MUST be able to generate the Redirect for Host message (Code 1)"
 void test_a_redirect_for_a_host_of_the_same_link(void)
 {
 #if IDEMIP_ENABLE_IPV4
@@ -289,6 +290,9 @@ void test_a_redirect_for_a_host_of_the_same_link(void)
 //
 // RFC 1812 sec 5.3.8: "A router SHOULD IMPLEMENT the ability to filter traffic based on a comparison of the source
 // address of a packet and the forwarding table for a logical interface on which the packet was received."
+// RFC 1812 sec 5.3.8: "If this filtering is enabled, the router MUST silently discard a packet if the interface on
+// which the packet was received is not the interface on which a packet would be forwarded to reach the address
+// contained in the source address."
 void test_the_check_of_a_source_address(void)
 {
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_REVERSE_PATH

@@ -124,6 +124,7 @@ int main(void)
 
     SAY("\nfor each socket that takes UDP fragments, and not in the total:\n");
     ROW(IDEMIP_UDP_REASS_BORROW);
+    ROW(IDEMIP_UDP_OUT_BORROW);
 
     (void)IDEMIP_OS_PRINT(IDEMIP_OS_OUT,
                           TEXT_SPEC(TEXT_LIT("\nnot counted: the driver's frame buffers ("), MMGR_U32,

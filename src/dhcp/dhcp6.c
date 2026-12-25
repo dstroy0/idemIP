@@ -773,6 +773,9 @@ static embed_bool dhcp6_carries(const Dhcp6Ctx *ctx, uint8_t type, uint8_t ia)
 #define DHCP6_ORO_CODES 5u    ///< the codes that dhcp6_put_oro can list
 
 // Whether the client is under the RFC 7844 profile.
+//
+// RFC 7844 sec 4.2: "Clients interested in protecting their privacy SHOULD NOT send Confirm messages and instead SHOULD
+// directly try to acquire addresses on the new link."
 static embed_bool dhcp6_anonymous(const Dhcp6Ctx *ctx)
 {
     return (embed_bool)(IDEMIP_ENABLE_DHCP_ANONYMITY && ctx->cfg->anonymous);

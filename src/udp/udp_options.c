@@ -50,6 +50,16 @@ EMBED_ENUM_BYTE(UdpOptStep,
 // The Length of an option, in one of the two formats of RFC 9868 sec 10 Figures 5 and 6. False for one that underruns
 // the option or overruns the area. Sec 14 has an option that overruns ignored alone, and erratum 8834 corrects it to
 // the rule of sec 10, which discards all options.
+//
+// RFC 9868 sec 10: "Any UDP Option other than NOP or EOL whose length is 254 or less MUST use the UDP Option default
+// format shown in Figure 5."
+// RFC 9868 sec 10: "Any UDP Option whose length is larger than 254 MUST use the UDP Option extended format shown in
+// Figure 6."
+// RFC 9868 sec 10: "Options with inherently invalid Length field values, i.e., those that indicate underruns of the
+// option itself or overruns of the surplus area (pointing past the end of the IP payload), MUST be treated as an
+// indication of a malformed surplus area, and all options MUST silently be discarded."
+// RFC 9868 sec 14: "Any options whose length exceeds that of the UDP packet (i.e., intending to use data that would
+// have been beyond the surplus area) SHOULD be silently ignored"
 static embed_bool udp_opt_length(UdpOptWalk *walk)
 {
     const uint8_t *opt = walk->udp + walk->at;
@@ -74,6 +84,13 @@ static embed_bool udp_opt_length(UdpOptWalk *walk)
 
 // RFC 9868 sec 11.4. The data starts behind the option and ends with the IP payload. A Length that is not one of the
 // two makes the option an unsupported UNSAFE one, by sec 10.
+//
+// RFC 9868 sec 10: "A malformed FRAG Option is an exception to this rule; it SHALL be treated as an unsupported UNSAFE
+// Option."
+// RFC 9868 sec 10: "If FRAG occurs more than once, the options area MUST be considered malformed and MUST NOT be
+// processed."
+// RFC 9868 sec 11.4: "If the user data is not empty, all UDP Options MUST be silently ignored and the user data
+// received MUST be sent to the user."
 static UdpOptStep udp_opt_frag(UdpOptWalk *walk)
 {
     const uint8_t *opt = walk->udp + walk->at;
@@ -113,6 +130,9 @@ static UdpOptStep udp_opt_frag(UdpOptWalk *walk)
 
 // RFC 9868 sec 11.3. "UDP packets with unrecognized APC lengths MUST receive the same treatment as UDP packets with
 // incorrect APC Option checksum fields", for a short one also, before the general rule of sec 10.
+//
+// RFC 9868 sec 11.3: "UDP packets with incorrect APC Option checksum fields SHOULD be passed to the application with an
+// indication of APC Option checksum failure."
 static void udp_opt_apc(const UdpOptWalk *walk)
 {
     const uint8_t *opt = walk->udp + walk->at;
@@ -172,6 +192,21 @@ static void udp_opt_value(const UdpOptWalk *walk, uint8_t kind)
 
 // One option that is not NOP and not EOL. RFC 9868 sec 10 has a Length below the least one of its Kind discard all
 // options, and has another unknown Length pass over that option alone. Of two with one Kind, the first counts.
+//
+// RFC 9868 sec 10: "Option Lengths (or Extended Lengths, where applicable) smaller than the minimum for the
+// corresponding Kind MUST be treated as an error."
+// RFC 9868 sec 10: "Such errors call into question the remainder of the surplus area and thus MUST result in all UDP
+// Options being silently discarded."
+// RFC 9868 sec 10: "An endpoint supporting UDP Options MUST support those marked with an '*' above: EOL, NOP, APC,
+// FRAG, MDS, MRDS, REQ, and RES."
+// RFC 9868 sec 10: "Receivers supporting UDP Options MUST silently ignore unknown or malformed SAFE Options"
+// RFC 9868 sec 10: "a receiver MUST interpret only the first instance of that option and MUST ignore later instances."
+// RFC 9868 sec 11.10: "The length of the Experimental Option MUST be at least 4 to account for the Kind, Len, and
+// 16-bit UDP ExID"
+// RFC 9868 sec 14: "options MUST be processed by receivers, if present (presuming UDP Options are supported at that
+// receiver)."
+// RFC 9868 sec 19: "All UDP Options other than UNSAFE ones MUST be ignored if not supported or upon failure (e.g.,
+// APC)."
 static UdpOptStep udp_opt_one(UdpOptWalk *walk)
 {
     const uint8_t kind = walk->udp[walk->at];
@@ -231,9 +266,22 @@ static UdpOptStep udp_opt_one(UdpOptWalk *walk)
 }
 
 // The options from walk->at on, in the order that they have.
+//
+// RFC 9868 sec 10: "UDP Options MUST be interpreted in the order in which they occur in the surplus area or, in the
+// case of UDP fragments, in the order in which they appear in the UDP fragment option area"
+// RFC 9868 sec 11.1: "Bytes after EOL in the surplus area or the options area of a UDP fragment MAY be checked as being
+// zero on receipt but MUST NOT be otherwise processed (except for OCS calculation, which zeros would not affect) and
+// MUST NOT be passed to the user."
+// RFC 9868 sec 11.1: "If a receiver elects to check the bytes following EOL and finds that they are not all set to
+// zero, it MUST silently discard the options area."
+// RFC 9868 sec 14: "All options MUST be processed by receivers in the order encountered in the options area."
+// RFC 9868 sec 25.2: "excessive sequences of valid repeating options (e.g., NOPs) SHOULD detect excessive numbers of
+// such occurrences and limit resources they use"
+// RFC 9868 sec 25.3: "SHOULD also limit processing of TLVs, in number of non-padding options, total length, or both."
 static UdpOptStep udp_opt_walk(UdpOptWalk *walk)
 {
     size_t nops = 0u;
+    size_t count = 0u;
     while (walk->at < walk->limit)
     {
         const uint8_t kind = walk->udp[walk->at];
@@ -254,6 +302,13 @@ static UdpOptStep udp_opt_walk(UdpOptWalk *walk)
             continue;
         }
         nops = 0u;
+        // RFC 9868 sec 25.3 has a receiver "limit processing of TLVs, in number of non-padding options, total length,
+        // or both".
+        count++;
+        if (count > IDEMIP_UDP_OPTIONS_LIMIT)
+        {
+            return UDP_OPT_MALFORMED;
+        }
         const UdpOptStep step = udp_opt_one(walk);
         if (step != UDP_OPT_NEXT)
         {
@@ -264,6 +319,16 @@ static UdpOptStep udp_opt_walk(UdpOptWalk *walk)
     return UDP_OPT_NEXT;
 }
 
+// RFC 9868 sec 8: "Option area bytes used for alignment before the OCS MUST be zero. If this is not the case, all
+// options MUST be ignored and the surplus area silently discarded."
+//
+// RFC 9868 sec 8: "If this is not the case, all options MUST be ignored and the surplus area silently discarded."
+// RFC 9868 sec 9: "If the receiver validation of the OCS fails, all options MUST be ignored and the surplus area
+// silently discarded."
+// RFC 9868 sec 10: "Receivers supporting UDP Options that receive unsupported options in the UNSAFE range MUST
+// terminate all option processing and MUST silently drop all UDP Options in that datagram."
+// RFC 9868 sec 15: "Options and their processing status (success/fail) MUST be available to the user (i.e., application
+// layer or upper layer protocol/service), both for the packet and for the fragment set, except for FRAG, NOP, and EOL"
 IdemIpUdpOptionsVerdict idemip_udp_options_read(const UdpOptionsReadArgs *args, UdpOptions *out)
 {
     *out = (UdpOptions){0};
@@ -322,7 +387,7 @@ IdemIpUdpOptionsVerdict idemip_udp_options_read(const UdpOptionsReadArgs *args, 
 }
 
 // The octets that the options of @p set take, without the OCS.
-static size_t udp_opt_size(const UdpOptions *set)
+size_t idemip_udp_options_size(const UdpOptions *set)
 {
     size_t size = 0u;
     if ((set->present & IDEMIP_UDP_HAS_FRAG) != 0u)
@@ -337,6 +402,14 @@ static size_t udp_opt_size(const UdpOptions *set)
 }
 
 // Put one known option at @p opt.
+//
+// RFC 9868 sec 10: "Any UDP Option other than NOP or EOL whose length is 254 or less MUST use the UDP Option default
+// format shown in Figure 5."
+// RFC 9868 sec 10: "For compactness, UDP Options SHOULD use the smallest option format possible."
+// RFC 9868 sec 10: "An endpoint supporting UDP Options MUST support those marked with an '*' above: EOL, NOP, APC,
+// FRAG, MDS, MRDS, REQ, and RES."
+// RFC 9868 sec 10: "Options other than OCS, AUTH, and UENC MUST NOT include fields whose values depend on the contents
+// of the surplus area."
 static void udp_opt_put(uint8_t *opt, uint8_t kind, const UdpOptions *set, uint32_t crc)
 {
     uint8_t *value = opt + UDP_OPT_HDR_LEN;
@@ -371,6 +444,24 @@ static void udp_opt_put(uint8_t *opt, uint8_t kind, const UdpOptions *set, uint3
     }
 }
 
+// RFC 9868 sec 9: "UDP Option implementations MUST default to using the OCS (i.e., as a non-zero value)"
+//
+// RFC 9868 sec 10: "Other than FRAG, NOP, EXP, and UEXP, each option SHOULD NOT occur more than once in a single UDP
+// datagram."
+// RFC 9868 sec 10: "options other than NOP and EOL MUST be placed by the transmitter before other SAFE UDP Options."
+// RFC 9868 sec 11.1: "When the UDP Options do not consume the entire surplus area or the options area of a UDP
+// fragment, the last non-NOP Option MUST be EOL."
+// RFC 9868 sec 11.1: "NOPs SHOULD NOT be used as padding before the EOL Option."
+// RFC 9868 sec 11.1: "All bytes after EOL in the surplus area or the options area of a UDP fragment MUST be set to zero
+// on transmit."
+// RFC 9868 sec 11.2: "UDP packets SHOULD NOT use more than seven consecutive NOPs, i.e., to support alignment up to
+// 8-byte boundaries."
+// RFC 9868 sec 11.2: "UDP packets SHOULD NOT use NOPs at the end of the options area as a substitute for EOL followed
+// by zero-fill."
+// RFC 9868 sec 11.4: "When FRAG is present, it SHOULD come as early as possible in the UDP Options list."
+// RFC 9868 sec 11.4: "When FRAG is present, the UDP user data MUST be empty."
+// RFC 9868 sec 25.2: "Such implementations SHOULD return options in an order not related to their sequence in the
+// received packet."
 size_t idemip_udp_options_build(const UdpOptionsBuildArgs *args)
 {
     uint8_t *udp = args->udp;
@@ -388,7 +479,7 @@ size_t idemip_udp_options_build(const UdpOptionsBuildArgs *args)
         }
         set.present &= (uint16_t)~IDEMIP_UDP_HAS_APC;
     }
-    const size_t size = udp_opt_size(&set);
+    const size_t size = idemip_udp_options_size(&set);
     if (size == 0u && args->min_len <= end)
     {
         return end;
@@ -479,6 +570,12 @@ IdemIpUdpOptionsVerdict idemip_udp_options_read(const UdpOptionsReadArgs *args, 
 size_t idemip_udp_options_build(const UdpOptionsBuildArgs *args)
 {
     (void)args;
+    return 0u;
+}
+
+size_t idemip_udp_options_size(const UdpOptions *set)
+{
+    (void)set;
     return 0u;
 }
 

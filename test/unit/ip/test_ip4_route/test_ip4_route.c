@@ -883,6 +883,7 @@ void test_a_lookup_is_a_function_of_its_borrow_alone(void)
 // entry for that host did not exist) for the new gateway."
 //
 // RFC 1122 sec 3.3.1.2: "the source host MUST keep a "route cache" of mappings to next-hop gateways"
+// RFC 1812 sec 5.2.7.2: "when a router is not acting as a router, it MUST comply with the behavior required of a host."
 void test_a_redirect_creates_the_host_row(void)
 {
     lan_and_default(work_a);
@@ -1370,6 +1371,9 @@ static void path_table(void)
 
 // RFC 3704 sec 2.2: "if the packet is received on the interface which would be used to forward the traffic to the
 // source of the packet, it passes the check".
+//
+// RFC 1812 sec 5.3.8: "A router SHOULD IMPLEMENT the ability to filter traffic based on a comparison of the source
+// address of a packet and the forwarding table for a logical interface on which the packet was received."
 void test_a_strict_reverse_path_is_the_route_back(void)
 {
     path_table();

@@ -55,6 +55,7 @@
 #endif
 
 #if IDEMIP_ENABLE_UDP
+#include "src/udp/udp_options.h"
 #include "src/udp/udp_pcb.h"
 #include "src/udp/udplite.h"
 #endif
@@ -249,7 +250,10 @@ EMBED_ENUM_BYTE(
      *  descriptor is BUSY in that place, and comes again. This one cannot, because its row has ended. */
     IDEMIP_DISPATCH_DROP_NO_BUFFER,
     /// The datagram is for another host, and forward.h did not send it on. That unit counted it.
-    IDEMIP_DISPATCH_DROP_FORWARD, );
+    IDEMIP_DISPATCH_DROP_FORWARD,
+    /** udpInErrors: the options of UDP. The binding refuses them or needs one that is not there (RFC 9868 sec 15), an
+     *  UNSAFE option is one that this node does not know (sec 12), or the fragment makes no datagram (sec 11.4). */
+    IDEMIP_DISPATCH_DROP_UDP_OPTIONS, );
 
 /** @brief Which table the pcb index a delivery names belongs to. */
 EMBED_ENUM_BYTE(IdemIpDispatchPcb,
@@ -523,6 +527,14 @@ typedef struct
  * @var DispatchIo::payload_off octets from the frame to the upper-layer header a delivery names
  * @var DispatchIo::payload_len octets of it. For UDP, the ones past the UDP Length are the surplus area of RFC 9868,
  *                              which @c udp_options.read takes. They are no user data
+ * @var DispatchIo::udp         with a delivery to a UDP binding that is not UDP-Lite, the datagram from its UDP header,
+ * whose Length has the header and the user data. It is in the frame, or, for one that came in UDP fragments, in the
+ * reassembler of the binding. The next input can write over it. Null for each other call. A fragment that waits for the
+ * others has no action and no drop
+ * @var DispatchIo::udp_options the options of that datagram, RFC 9868 sec 15. Its offsets count from @c udp
+ * @var DispatchIo::udp_fragment_options the options of its fragments together, as UdpReassIo::options has them
+ * @var DispatchIo::udp_tsval_min the lowest TSval of the fragments, RFC 9868 sec 11.8. Zero for none
+ * @var DispatchIo::udp_tsecr_min the lowest TSecr of the fragments. Zero for none
  * @var DispatchIo::out_len     octets a unit built at the caller's @c out. With IDEMIP_DISPATCH_ACT_DROP they are the
  * ICMP error that the drop owes, and its addresses are in IcmpInIo or Icmp6InIo
  * @var DispatchIo::datagram    the reassembler row a completion names
@@ -610,6 +622,15 @@ typedef struct
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_FASTOPEN
     uint8_t fastopen_len;
     uint8_t fastopen_cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
+#endif
+#if IDEMIP_ENABLE_UDP
+    const uint8_t *udp;
+#if IDEMIP_ENABLE_UDP_OPTIONS
+    UdpOptions udp_options;
+    UdpOptions udp_fragment_options;
+    uint32_t udp_tsval_min;
+    uint32_t udp_tsecr_min;
+#endif
 #endif
 } DispatchIo;
 

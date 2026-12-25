@@ -201,6 +201,8 @@ Ip4SourceRoute idemip_ip4_source_route_back(const uint8_t *hdr, uint8_t pointer)
 }
 
 // RFC 1812 sec 4.2.2.1: "A router MUST NOT originate a datagram containing multiple source route options."
+//
+// RFC 1122 sec 3.2.1.8: "An IP header containing more than one Source Route option MUST NOT be sent"
 size_t idemip_ip4_source_route_write(const Ip4RouteWriteArgs *args)
 {
     uint8_t *const hdr = args->hdr;

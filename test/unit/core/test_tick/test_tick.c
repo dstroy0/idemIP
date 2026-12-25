@@ -29,6 +29,9 @@
 #include "src/ip/ipv4_defines.h"
 #include "src/ip/ipv6_defines.h"
 #include "src/tcp/tcp_defines.h"
+#include "src/udp/udp_defines.h"
+#include "src/udp/udp_pcb.h"
+#include "src/udp/udp_reass.h"
 #include "support/borrows.h"
 #include "support/fill_bytes.h"
 #include <unity.h>
@@ -2066,3 +2069,50 @@ void test_an_open_tick_has_no_wait(void)
     Tick.wait(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TICK_IO(work_a)->status);
 }
+
+#if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS && IDEMIP_ENABLE_IPV4
+// RFC 9868 sec 11.4 has the fragments of a datagram that is not whole discarded after a time. The tick does it for the
+// reassembler of each binding, and the wait has that time.
+//
+// RFC 9868 sec 11.4: "UDP reassembly expiration MUST NOT generate an ICMP error."
+void test_a_tick_ends_the_old_udp_fragments_of_each_binding(void)
+{
+    static uint8_t *udp_mem;
+    static uint8_t *reass;
+    static const uint8_t addr[4] = {192u, 0u, 2u, 1u};
+    static const uint8_t udp[IDEMIP_UDP_HDR_LEN] = {0u};
+    static const UdpOptions part = {.present = IDEMIP_UDP_HAS_FRAG, .frag_len = 4u};
+    idemip_test_borrow(&udp_mem, IDEMIP_UDP_PCB_BORROW, idemip_owner_udp_pcb);
+    idemip_test_borrow(&reass, IDEMIP_UDP_REASS_BORROW, idemip_owner_udp_reass);
+    UdpPcb.clear(udp_mem);
+    UdpReass.clear(reass);
+    UdpPcbIo *const up = IDEMIP_UDP_PCB_IO(udp_mem);
+    up->open_args = (UdpPcbOpenArgs){.ip_version = 4u};
+    UdpPcb.open(udp_mem);
+    UdpPcb.open(udp_mem); // the first binding has no reassembler
+    up->option_args = (UdpPcbOptionArgs){.reass = reass, .index = up->index};
+    UdpPcb.set_options(udp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, up->status);
+    IDEMIP_UDP_REASS_IO(reass)->hold_args =
+        (UdpReassHoldArgs){.udp = udp, .options = &part, .src = addr, .dst = addr, .now_ms = 1000u, .ip_version = 4u};
+    UdpReass.hold(reass);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_REASS_IO(reass)->status);
+
+    run_tick(1000u);
+    TEST_ASSERT_GREATER_THAN_UINT32(IDEMIP_UDP_REASS_MAXAGE_MS, wait_at(1000u));
+    IDEMIP_TICK_IO(work_a)->bind_args.udp_pcb = udp_mem;
+    Tick.bind(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TICK_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_UDP_REASS_MAXAGE_MS, wait_at(1000u));
+    TEST_ASSERT_EQUAL_UINT32(0u, wait_at(1000u + IDEMIP_UDP_REASS_MAXAGE_MS));
+
+    UdpReassIo *const held = IDEMIP_UDP_REASS_IO(reass);
+    run_tick(999u + IDEMIP_UDP_REASS_MAXAGE_MS);
+    held->tick_args.now_ms = 1000u;
+    UdpReass.wait(reass);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_UDP_REASS_MAXAGE_MS, held->until_ms, "the row went too early");
+    run_tick(1000u + IDEMIP_UDP_REASS_MAXAGE_MS);
+    UdpReass.wait(reass);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_TIMEOUT_FOREVER, held->until_ms, "the row is still there");
+}
+#endif

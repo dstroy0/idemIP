@@ -122,6 +122,11 @@ void test_a_datagram_with_no_surplus_area_has_no_options(void)
 
 // RFC 9868 sec 11: each option, for user data of an even and of an odd count. An odd one has a zero octet ahead of the
 // OCS.
+//
+// RFC 9868 sec 10: "An endpoint supporting UDP Options MUST support those marked with an '*' above: EOL, NOP, APC,
+// FRAG, MDS, MRDS, REQ, and RES."
+// RFC 9868 sec 14: "options MUST be processed by receivers, if present (presuming UDP Options are supported at that
+// receiver)."
 void test_each_option_is_read(void)
 {
 #if IDEMIP_ENABLE_UDP_OPTIONS
@@ -150,6 +155,13 @@ void test_each_option_is_read(void)
 
 // RFC 9868 sec 9 and sec 14: a bad OCS, a zero OCS with a UDP checksum, and an octet of alignment that is not zero have
 // the options ignored. The user data still goes to the application. A zero OCS is good with a zero UDP checksum.
+//
+// RFC 9868 sec 8: "Option area bytes used for alignment before the OCS MUST be zero. If this is not the case, all
+// options MUST be ignored and the surplus area silently discarded."
+// RFC 9868 sec 8: "If this is not the case, all options MUST be ignored and the surplus area silently discarded."
+// RFC 9868 sec 9: "If the receiver validation of the OCS fails, all options MUST be ignored and the surplus area
+// silently discarded."
+// RFC 9868 sec 8: "Option area bytes used for alignment before the OCS MUST be zero."
 void test_an_area_that_fails_its_checksum_is_ignored(void)
 {
 #if IDEMIP_ENABLE_UDP_OPTIONS
@@ -180,6 +192,23 @@ void test_an_area_that_fails_its_checksum_is_ignored(void)
 
 // RFC 9868 sec 10: a Length that underruns the option or overruns the area, and one "smaller than the minimum for the
 // corresponding Kind", have all options discarded. Octets after EOL that are not zero have the same (sec 11.1).
+//
+// RFC 9868 sec 10: "Option Lengths (or Extended Lengths, where applicable) smaller than the minimum for the
+// corresponding Kind MUST be treated as an error."
+// RFC 9868 sec 10: "Such errors call into question the remainder of the surplus area and thus MUST result in all UDP
+// Options being silently discarded."
+// RFC 9868 sec 10: "Options with inherently invalid Length field values, i.e., those that indicate underruns of the
+// option itself or overruns of the surplus area (pointing past the end of the IP payload), MUST be treated as an
+// indication of a malformed surplus area, and all options MUST silently be discarded."
+// RFC 9868 sec 11.1: "Bytes after EOL in the surplus area or the options area of a UDP fragment MAY be checked as being
+// zero on receipt but MUST NOT be otherwise processed (except for OCS calculation, which zeros would not affect) and
+// MUST NOT be passed to the user."
+// RFC 9868 sec 11.1: "If a receiver elects to check the bytes following EOL and finds that they are not all set to
+// zero, it MUST silently discard the options area."
+// RFC 9868 sec 11.10: "The length of the Experimental Option MUST be at least 4 to account for the Kind, Len, and
+// 16-bit UDP ExID"
+// RFC 9868 sec 14: "Any options whose length exceeds that of the UDP packet (i.e., intending to use data that would
+// have been beyond the surplus area) SHOULD be silently ignored"
 void test_a_length_that_cannot_be_discards_all_options(void)
 {
 #if IDEMIP_ENABLE_UDP_OPTIONS
@@ -198,12 +227,24 @@ void test_a_length_that_cannot_be_discards_all_options(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_IGNORED, READ(2u, 4, 4, 1, 2, 127, 255, 0, 5, 1));
     TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_IGNORED, READ(2u, 4, 4, 1, 2, 0, 0, 1, 0));
     expect_empty();
+    // The least Length of each format is right: an MDS, an unknown option in the two formats, and an EXP.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_READ, READ(2u, 4, 4, 1, 2, 9, 2, 9, 255, 0, 4, 127, 4, 1, 1));
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_UDP_HAS_MDS | IDEMIP_UDP_HAS_EXP, g_out.present);
 #endif
 }
 
 // RFC 9868 sec 10: "Receivers supporting UDP Options MUST silently ignore unknown or malformed SAFE Options". The ones
 // around them still count, in both formats. Of an option that comes two times, "a receiver MUST interpret only the
 // first".
+//
+// RFC 9868 sec 10: "Any UDP Option whose length is larger than 254 MUST use the UDP Option extended format shown in
+// Figure 6."
+// RFC 9868 sec 10: "UDP Options MUST be interpreted in the order in which they occur in the surplus area or, in the
+// case of UDP fragments, in the order in which they appear in the UDP fragment option area"
+// RFC 9868 sec 10: "a receiver MUST interpret only the first instance of that option and MUST ignore later instances."
+// RFC 9868 sec 14: "All options MUST be processed by receivers in the order encountered in the options area."
+// RFC 9868 sec 19: "All UDP Options other than UNSAFE ones MUST be ignored if not supported or upon failure (e.g.,
+// APC)."
 void test_an_unknown_a_malformed_and_a_repeated_option_are_passed_over(void)
 {
 #if IDEMIP_ENABLE_UDP_OPTIONS
@@ -294,6 +335,11 @@ void test_a_fragment_gives_its_place_and_its_data(void)
 // RFC 9868 sec 11.4: a FRAG option behind user data has all options ignored. Sec 10 has the same for a second one. The
 // data starts after the option and in the area, the options of a fragment stop where it starts, and the RDOS of the
 // terminal one is in the datagram. A FRAG in a datagram that came from fragments has no meaning.
+//
+// RFC 9868 sec 10: "If FRAG occurs more than once, the options area MUST be considered malformed and MUST NOT be
+// processed."
+// RFC 9868 sec 11.4: "If the user data is not empty, all UDP Options MUST be silently ignored and the user data
+// received MUST be sent to the user."
 void test_a_fragment_that_contradicts_itself_is_ignored(void)
 {
 #if IDEMIP_ENABLE_UDP_OPTIONS
@@ -319,6 +365,11 @@ void test_a_fragment_that_contradicts_itself_is_ignored(void)
 // RFC 9868 sec 10 and sec 12: an UNSAFE option that a receiver does not support ends the options, and the user data
 // does not go to the application. In a fragment, the datagram that it is a part of goes too. "A malformed FRAG Option
 // ... SHALL be treated as an unsupported UNSAFE Option."
+//
+// RFC 9868 sec 10: "A malformed FRAG Option is an exception to this rule; it SHALL be treated as an unsupported UNSAFE
+// Option."
+// RFC 9868 sec 10: "Receivers supporting UDP Options that receive unsupported options in the UNSAFE range MUST
+// terminate all option processing and MUST silently drop all UDP Options in that datagram."
 void test_an_unsafe_option_drops_the_user_data(void)
 {
 #if IDEMIP_ENABLE_UDP_OPTIONS
@@ -353,6 +404,21 @@ static UdpOptionsBuildArgs to_build(size_t data, uint16_t udp_sum, const UdpOpti
 
 // RFC 9868 sec 10: "'Must-support' options other than NOP and EOL MUST be placed by the transmitter before other SAFE
 // UDP Options", so TIME is the last. The octets are written out for one datagram, and read gives each option back.
+//
+// RFC 9868 sec 10: "Any UDP Option other than NOP or EOL whose length is 254 or less MUST use the UDP Option default
+// format shown in Figure 5."
+// RFC 9868 sec 10: "For compactness, UDP Options SHOULD use the smallest option format possible."
+// RFC 9868 sec 10: "An endpoint supporting UDP Options MUST support those marked with an '*' above: EOL, NOP, APC,
+// FRAG, MDS, MRDS, REQ, and RES."
+// RFC 9868 sec 10: "Other than FRAG, NOP, EXP, and UEXP, each option SHOULD NOT occur more than once in a single UDP
+// datagram."
+// RFC 9868 sec 10: "Options other than OCS, AUTH, and UENC MUST NOT include fields whose values depend on the contents
+// of the surplus area."
+// RFC 9868 sec 10: "options other than NOP and EOL MUST be placed by the transmitter before other SAFE UDP Options."
+// RFC 9868 sec 11.2: "UDP packets SHOULD NOT use more than seven consecutive NOPs, i.e., to support alignment up to
+// 8-byte boundaries."
+// RFC 9868 sec 25.2: "Such implementations SHOULD return options in an order not related to their sequence in the
+// received packet."
 void test_built_options_are_the_ones_that_a_receiver_reads(void)
 {
 #if IDEMIP_ENABLE_UDP_OPTIONS
@@ -390,6 +456,8 @@ void test_built_options_are_the_ones_that_a_receiver_reads(void)
 
 // RFC 9868 sec 9: "The OCS MUST be non-zero when the UDP checksum is non-zero", and a sum of zero goes out as 0xFFFF.
 // It can stay unused with a zero UDP checksum alone.
+//
+// RFC 9868 sec 9: "UDP Option implementations MUST default to using the OCS (i.e., as a non-zero value)"
 void test_the_ocs_is_zero_only_when_it_is_not_used(void)
 {
 #if IDEMIP_ENABLE_UDP_OPTIONS
@@ -415,6 +483,14 @@ void test_the_ocs_is_zero_only_when_it_is_not_used(void)
 }
 
 // RFC 9868 sec 11.1 and sec 15: a datagram with a least length ends its options with EOL, and the rest is zero.
+//
+// RFC 9868 sec 11.1: "When the UDP Options do not consume the entire surplus area or the options area of a UDP
+// fragment, the last non-NOP Option MUST be EOL."
+// RFC 9868 sec 11.1: "NOPs SHOULD NOT be used as padding before the EOL Option."
+// RFC 9868 sec 11.1: "All bytes after EOL in the surplus area or the options area of a UDP fragment MUST be set to zero
+// on transmit."
+// RFC 9868 sec 11.2: "UDP packets SHOULD NOT use NOPs at the end of the options area as a substitute for EOL followed
+// by zero-fill."
 void test_a_least_length_is_filled_behind_eol(void)
 {
 #if IDEMIP_ENABLE_UDP_OPTIONS
@@ -442,6 +518,8 @@ void test_a_least_length_is_filled_behind_eol(void)
 }
 
 // RFC 9868 sec 11.4: a fragment has no user data, and its data comes after its options.
+//
+// RFC 9868 sec 11.4: "When FRAG is present, it SHOULD come as early as possible in the UDP Options list."
 void test_a_built_fragment_is_the_one_that_a_receiver_reads(void)
 {
 #if IDEMIP_ENABLE_UDP_OPTIONS
@@ -500,5 +578,36 @@ void test_options_with_no_room_leave_the_buffer(void)
     args.min_len = 0x10000u;
     TEST_ASSERT_EQUAL_size_t_MESSAGE(0u, udp_options.build(&args), "an IP payload of 65536 octets");
     TEST_ASSERT_EQUAL_HEX8(0xEEu, g_dgram[10]);
+#endif
+}
+
+// RFC 9868 sec 25.3: "The number of non-zero TLVs allowed in such cases MUST be at least as many as the number of
+// concurrent options supported with an additional few to account for unexpected unknown options".
+//
+// RFC 9868 sec 25.2: "excessive sequences of valid repeating options (e.g., NOPs) SHOULD detect excessive numbers of
+// such occurrences and limit resources they use"
+// RFC 9868 sec 25.3: "SHOULD also limit processing of TLVs, in number of non-padding options, total length, or both."
+// RFC 9868 sec 25.3: "The number of non-zero TLVs allowed in such cases MUST be at least as many as the number of
+// concurrent options supported with an additional few to account for unexpected unknown options but SHOULD also
+// consider being adaptive and based on the implementation to avoid locking in that limit globally."
+void test_a_datagram_with_too_many_options_has_none(void)
+{
+#if IDEMIP_ENABLE_UDP_OPTIONS
+    static uint8_t opts[4u + (3u * IDEMIP_UDP_OPTIONS_LIMIT)] = {4u, 4u, 1u, 2u};
+    size_t len = 4u;
+    // An unknown option of two octets, and a NOP that does not count.
+    for (unsigned i = 1u; i < IDEMIP_UDP_OPTIONS_LIMIT; i++)
+    {
+        opts[len] = 9u;
+        opts[len + 1u] = 2u;
+        opts[len + 2u] = 1u;
+        len += 3u;
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_READ, read_len(area(2u, opts, len)));
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_UDP_HAS_MDS, g_out.present);
+    opts[len] = 9u;
+    opts[len + 1u] = 2u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_UDP_OPTIONS_IGNORED, read_len(area(2u, opts, len + 2u)));
+    expect_empty();
 #endif
 }

@@ -77,10 +77,10 @@ int main(void)
   UnityBegin("test/unit/ip/test_flow6/test_flow6.c");
   run_test(test_every_entry_survives_a_null_borrow, "test_every_entry_survives_a_null_borrow", 63);
   run_test(test_a_label_needs_a_cleared_seeded_borrow_and_both_addresses, "test_a_label_needs_a_cleared_seeded_borrow_and_both_addresses", 71);
-  run_test(test_one_flow_has_one_label, "test_one_flow_has_one_label", 99);
-  run_test(test_each_member_of_the_five_tuple_and_the_key_move_the_label, "test_each_member_of_the_five_tuple_and_the_key_move_the_label", 115);
-  run_test(test_a_hash_of_zero_gives_label_one, "test_a_hash_of_zero_gives_label_one", 133);
-  run_test(test_clear_drops_the_key, "test_clear_drops_the_key", 141);
+  run_test(test_one_flow_has_one_label, "test_one_flow_has_one_label", 102);
+  run_test(test_each_member_of_the_five_tuple_and_the_key_move_the_label, "test_each_member_of_the_five_tuple_and_the_key_move_the_label", 118);
+  run_test(test_a_hash_of_zero_gives_label_one, "test_a_hash_of_zero_gives_label_one", 136);
+  run_test(test_clear_drops_the_key, "test_clear_drops_the_key", 144);
 
   return UNITY_END();
 }

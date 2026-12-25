@@ -78,13 +78,13 @@ int main(void)
 {
   UnityBegin("test/unit/ip/test_ip6_options/test_ip6_options.c");
   run_test(test_a_packet_with_no_options_header_is_in_the_limits, "test_a_packet_with_no_options_header_is_in_the_limits", 62);
-  run_test(test_the_pad1_options_in_a_row, "test_the_pad1_options_in_a_row", 74);
-  run_test(test_the_octets_of_a_padn_option, "test_the_octets_of_a_padn_option", 89);
-  run_test(test_the_options_that_are_not_padding, "test_the_options_that_are_not_padding", 102);
-  run_test(test_the_length_of_a_header, "test_the_length_of_a_header", 121);
-  run_test(test_the_options_that_this_node_does_not_know, "test_the_options_that_this_node_does_not_know", 131);
-  run_test(test_an_option_that_runs_past_its_header_ends_the_test, "test_an_option_that_runs_past_its_header_ends_the_test", 158);
-  run_test(test_the_octets_of_a_later_fragment_are_no_options, "test_the_octets_of_a_later_fragment_are_no_options", 171);
+  run_test(test_the_pad1_options_in_a_row, "test_the_pad1_options_in_a_row", 76);
+  run_test(test_the_octets_of_a_padn_option, "test_the_octets_of_a_padn_option", 94);
+  run_test(test_the_options_that_are_not_padding, "test_the_options_that_are_not_padding", 111);
+  run_test(test_the_length_of_a_header, "test_the_length_of_a_header", 134);
+  run_test(test_the_options_that_this_node_does_not_know, "test_the_options_that_this_node_does_not_know", 149);
+  run_test(test_an_option_that_runs_past_its_header_ends_the_test, "test_an_option_that_runs_past_its_header_ends_the_test", 176);
+  run_test(test_the_octets_of_a_later_fragment_are_no_options, "test_the_octets_of_a_later_fragment_are_no_options", 189);
 
   return UNITY_END();
 }
