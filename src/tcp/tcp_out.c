@@ -3894,8 +3894,6 @@ typedef struct
     uint8_t netif;
 } TcpOutWay;
 
-#if IDEMIP_ENABLE_TCP_AO
-
 static void tcp_out_bump(uint8_t *work, IdemIpStatsCounter id)
 {
     uint8_t *const counters = TCP_OUT_CTX(work)->units.stats;
@@ -3907,6 +3905,8 @@ static void tcp_out_bump(uint8_t *work, IdemIpStatsCounter id)
     IDEMIP_STATS_IO(counters)->ctr_args.value = 1u;
     Stats.bump(counters);
 }
+
+#if IDEMIP_ENABLE_TCP_AO
 
 // RFC 5925 sec 7.4. False where the segment must not go: no key signs it.
 static embed_bool tcp_out_sign(uint8_t *work, const TcpOutWay *way)
