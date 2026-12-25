@@ -293,6 +293,20 @@ if(IDEMIP_ACVP)
     endforeach()
 endif()
 
+# The proof that the build of IDEMIP_CONSTANT_TIME sees a leak. Each program leaks a secret, by an address or by a branch,
+# and the test passes only where the sanitizer reports it.
+if(IDEMIP_CONSTANT_TIME)
+    add_executable(constant_time_leak "${CMAKE_CURRENT_SOURCE_DIR}/constant_time/leak.c")
+    target_include_directories(constant_time_leak PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(constant_time_leak PRIVATE idemip idemip_warnings idemip_test_program idemip_host_hooks)
+    set_target_properties(constant_time_leak PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test")
+    add_test(NAME constant_time_sees_an_address COMMAND constant_time_leak)
+    add_test(NAME constant_time_sees_a_branch COMMAND constant_time_leak branch)
+    set_tests_properties(constant_time_sees_an_address constant_time_sees_a_branch PROPERTIES
+                         PASS_REGULAR_EXPRESSION "MemorySanitizer: use-of-uninitialized-value")
+    list(APPEND IDEMIP_BUILT constant_time_sees_an_address constant_time_sees_a_branch)
+endif()
+
 # The capability check: one translation unit with no IDEMIP_ENABLE_* definition, and the header of
 # support/capabilities on its include path. The build stops where idemip_config.h does not read that
 # header. The check takes the include paths and the word of the library, and none of its capabilities.

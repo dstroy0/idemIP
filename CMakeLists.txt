@@ -197,12 +197,28 @@ if(IDEMIP_FUZZ)
     add_link_options(-fsanitize=fuzzer-no-link,address,undefined)
 endif()
 
+# The cryptography with its keys and messages marked as secret. MemorySanitizer stops test_constant_time at a branch or an
+# address that a secret decides, and it stops each suite at a read of memory that nothing wrote. test/support/secret.h has
+# the marks. The sanitizer needs each part of the program to have its instrumentation, so the options come before deps/.
+option(IDEMIP_CONSTANT_TIME "Build with MemorySanitizer, which reports a branch or an address that a secret decides" OFF)
+
+if(IDEMIP_CONSTANT_TIME)
+    if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang" OR IDEMIP_FUZZ)
+        message(FATAL_ERROR "IDEMIP_CONSTANT_TIME needs Clang and no IDEMIP_FUZZ: -fsanitize=memory is clang's")
+    endif()
+    set(IDEMIP_LTO OFF CACHE BOOL "Link-time optimization, which is what folds the namespace indirection" FORCE)
+    # Clang also reports a value that a function takes or returns. That is no branch and no address, so it is off here.
+    add_compile_options(-fsanitize=memory -fno-sanitize-memory-param-retval -fno-sanitize-recover=all
+                        -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=memory)
+endif()
+
 # --- dependencies ------------------------------------------------------------
 # embedded_types gives the vocabulary, and deps/ fetches it. MMgr gives the memory entries that src/
 # calls by their own names, and the cells a program takes its borrows from. deps/ comes first, so
 # MMgr uses the same embedded_types checkout.
 #
-# This block comes after the coverage and fuzz options. Their compile options then reach MMgr too,
+# This block comes after the coverage, fuzz and constant-time options. Their compile options then reach MMgr too,
 # because the mem entries are code that the sanitizers and the coverage counters must see.
 add_subdirectory(deps)
 

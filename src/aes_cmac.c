@@ -64,6 +64,9 @@ static void aes_join(uint8_t *octets, const uint32_t *plane)
 // FIPS 197 sec 5.1.1 steps 1 and 2, SubBytes on every octet at once: the circuit of Boyar and Peralta with 115 gates.
 // It has the inverse of FIPS 197 sec 4.4 and the affine transformation. The names are those of its publication. The
 // planes carry 16 octets in their low bits, and the high bits have no meaning.
+//
+// FIPS 197 sec 6.4: "Protecting implementations of the AES algorithm against implementation attacks where applicable
+// should be considered." The circuit has no table and no branch, so its time does not depend on the key.
 static void aes_sub(uint32_t *plane)
 {
     const uint32_t y14 = plane[3] ^ plane[5];
