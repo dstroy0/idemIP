@@ -71,6 +71,7 @@ void test_each_length_gives_the_values_of_openssl(void)
 
 // Each bit of a packet, its sequence number and each half of the key. The output stays as it was. RFC 8439 sec 4: "any
 // protocol using this algorithm MUST include the complete tag", and "Tag truncation MUST NOT be done."
+// RFC 8439 sec 4: "implementation MUST use a constant-time comparison function".
 void test_a_packet_that_is_not_right_does_not_open(void)
 {
     uint8_t key[64];

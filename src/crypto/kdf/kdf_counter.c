@@ -25,8 +25,13 @@ typedef struct
 EMBED_STATIC_ASSERT(sizeof(KdfCounterWork) == IDEMIP_KDF_COUNTER_WORK_BYTES,
                     "IDEMIP_KDF_COUNTER_WORK_BYTES must span the HMAC and the counter");
 
-// SP 800-108 sec 4.1: K(i) is the HMAC of the counter and the fixed input data, and the counter starts at 1. The output
-// is the first octets of the blocks. A number of blocks above 2^32 - 1 is an error, because the counter has 32 bits.
+// SP 800-108 sec 4: "When using the counter mode, n shall not be larger than 2r-1".
+// SP 800-108 sec 4 steps 1 to 4 and SP 800-108 sec 4 steps 6 to 12 name the operands. The key is KIN, the output is
+// KOUT, and the fixed input data has the label, the zero octet, the context and the length.
+// SP 800-108 sec 6.7: "If key control security is a desired property, then HMAC or KMAC should be used as PRFs".
+// SP 800-108 sec 4.1 steps 1 to 5: K(i) is the HMAC of the counter and the fixed input data, and the counter starts
+// at 1. The output is the first octets of the blocks. A number of blocks above 2^32 - 1 is an error, because the
+// counter has 32 bits.
 embed_bool idemip_kdf_counter_derive(uint8_t *work, const uint8_t *key, size_t key_len, const uint8_t *fixed,
                                      size_t fixed_len, uint8_t *out, size_t out_len)
 {

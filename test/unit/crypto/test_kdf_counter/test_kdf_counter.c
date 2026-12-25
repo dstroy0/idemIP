@@ -48,7 +48,11 @@ static const KdfVector VECTORS[3] = {
      "1da47638d6c9c4d04d74d4640bbd42ab814d9e8cc22f4326695239f96b0693f12d0dd1152cf44430"},
 };
 
-// SP 800-108 sec 4.1. Each length up to the length of the vector gives the first octets of the same output.
+// SP 800-108 sec 4 steps 1 to 4 and SP 800-108 sec 4 steps 6 to 12 name the operands. The key is KIN, the output is
+// KOUT, and the fixed input data has the label, the zero octet, the context and the length.
+// SP 800-108 sec 6.7: "If key control security is a desired property, then HMAC or KMAC should be used as PRFs".
+// SP 800-108 sec 4.1 steps 1 to 5. Each length up to the length of the vector gives the first octets of the same
+// output.
 void test_the_vectors_of_the_cavp(void)
 {
     for (size_t row = 0u; row < 3u; row++)
@@ -70,7 +74,8 @@ void test_the_vectors_of_the_cavp(void)
     }
 }
 
-// No octets, and more blocks than a counter of 32 bits has.
+// SP 800-108 sec 4: "When using the counter mode, n shall not be larger than 2r-1".
+// SP 800-108 sec 4.1 step 2. No octets, and more blocks than a counter of 32 bits has.
 void test_what_the_kdf_refuses(void)
 {
     static const uint8_t key[32] = {0u};

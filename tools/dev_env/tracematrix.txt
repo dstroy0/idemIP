@@ -192,6 +192,17 @@ RFC5116-2.3 it is for the protocol, which puts the ciphertext and the other data
 RFC5116-3 it is for the protocol, which makes the nonces
 RFC5116-6 it is for those who ask IANA for a number
 RFC5116-8 it is for the reader of the registry of IANA
+SP800-108-1 it gives the purpose of the document, and no operation
+SP800-108-2 it gives the scope of the document, and no operation
+SP800-108-3 it defines a pseudorandom function, and no operation
+SP800-108-4.2 the library has no feedback mode
+SP800-108-4.3 the library has no double-pipeline iteration mode
+SP800-108-4.4 the library has no KMAC
+SP800-108-A it gives the changes of the document
+SP800-108-B it is for the function CMAC, and the library derives keys with HMAC
+SP800-108-C it defines signs, and no operation
+SP800-108-D it defines words, and no operation
+SP800-108-E it gives the changes of the document
 
 [caller]
 RFC9293-3.8.5-SHOULD-1 e196031f the application chooses the urgent mechanism, with TcpOutRunArgs::urgent
@@ -236,6 +247,38 @@ SP800-38D-5.1-SHALL-4 cae0d953 the application makes the key that AeadNs::key ta
 SP800-38D-5.2.1-SHOULD-1 951b8036 the application gives the associated data, AeadRecord::aad
 SP800-38D-B-SHOULD-1 df663814 the application counts the records that AeadNs::open refuses
 SP800-38D-B-SHOULD-2 beae25d2 the application counts the records of a key
+RFC5869-3.3-SHOULD-1 cecfe327 the application calls hkdf.extract before hkdf.expand
+RFC5869-3.3-SHOULD-2 602fc71b the application calls hkdf.extract before hkdf.expand
+RFC8439-2.3-MUST-1 047000b6 the application gives the nonce, to chacha20.key
+RFC8439-2.5-MUST-1 000e457d the application gives the key of 32 octets, to poly1305.begin
+RFC8439-2.6-MUST-2 44601b16.1 the application gives the nonce, to chacha20.key
+RFC8439-2.6-MUST-3 44601b16.2 the application gives the nonce, to chacha20.key
+RFC8439-2.6-SHOULD-1 5cd0f640 the application gives the nonce, to chacha20.key
+SP800-108-4-SHALL-1 e113fcb2 the application gives the key, to kdf_counter.derive
+SP800-108-4-MUST-1 394647d3 the application cuts the output of kdf_counter.derive into its keys
+SP800-108-4-SHALL-4 175f1da2 the application gives the fixed input data, to kdf_counter.derive
+SP800-108-5-SHALL-1 45ce7898 the application gives the key, to kdf_counter.derive
+SP800-108-6.1-MUST-1 8576a4ac the application cuts the output of kdf_counter.derive into its keys
+SP800-108-6.1-MUST-2 aafffa0c the application cuts the output of kdf_counter.derive into its keys
+SP800-108-6.2-DEF-1 9b0a77fd the application gives the key, to kdf_counter.derive
+SP800-108-6.3-SHALL-1 0297d571 the application cuts the output of kdf_counter.derive into its keys
+SP800-108-6.3-SHALL-2 104a8b9d the application cuts the output of kdf_counter.derive into its keys
+SP800-108-6.3-MUST-1 a153b0d8 the application cuts the output of kdf_counter.derive into its keys
+SP800-108-6.4-SHALL-1 e16cf06b the application gives the fixed input data, to kdf_counter.derive
+SP800-108-6.4-SHALL-2 18dfb084 the application gives the fixed input data, to kdf_counter.derive
+SP800-108-6.4-SHALL-3 7b757996 the application gives the fixed input data, to kdf_counter.derive
+SP800-108-6.5-SHALL-1 f2dd3b96 the application cuts the output of kdf_counter.derive into its keys, and gives the fixed input data
+SP800-108-6.5-MUST-1 1cec17ab the application cuts the output of kdf_counter.derive into its keys, and gives the fixed input data
+SP800-108-6.5-MUST-2 0fb99c56 the application cuts the output of kdf_counter.derive into its keys, and gives the fixed input data
+SP800-108-6.5-SHALL-2 c4cf4522 the application cuts the output of kdf_counter.derive into its keys, and gives the fixed input data
+SP800-108-6.5-MUST-3 5bab1a0b the application cuts the output of kdf_counter.derive into its keys, and gives the fixed input data
+SP800-108-6.5-MUST-4 4a1fe765 the application cuts the output of kdf_counter.derive into its keys, and gives the fixed input data
+SP800-108-6.5-SHALL-3 1c5767fd the application cuts the output of kdf_counter.derive into its keys, and gives the fixed input data
+SP800-108-6.5-STEP-1 f4ba6122 the application cuts the output of kdf_counter.derive into its keys, and gives the fixed input data
+SP800-108-6.5-STEP-2 8abcc827 the application cuts the output of kdf_counter.derive into its keys, and gives the fixed input data
+SP800-108-6.6-SHOULD-1 e469cdd5 the application gives the fixed input data, to kdf_counter.derive
+SP800-108-6.6-SHOULD-2 0edd77b3 the application gives the fixed input data, to kdf_counter.derive
+SP800-108-6.6-DEF-1 efaa6c97 the application gives the fixed input data, to kdf_counter.derive
 
 [not-applicable]
 RFC9293-3.6.1-SHOULD-1 05aa3990 an application that called TcpOut.close continues to read, so the close is not the half-duplex one of MAY-1
@@ -255,6 +298,11 @@ RFC5116-4-SHOULD-7 57c238dc it is for the author of an algorithm
 RFC5116-4-SHOULD-8 f6861a84 it is for the author of an algorithm
 SP800-38C-5.4-SHOULD-1 7caf5efb it is for the author of a formatting function, and the library has the one of appendix A
 SP800-38D-B-DEF-1 81ee3e90 it explains what a tag proves, and it has no operation
+RFC8439-2.6-MUST-1 604c7d92 it is for the author of a protocol
+SP800-108-4-SHOULD-1 db468f00 it is for the feedback mode, which the library does not have
+SP800-108-4-SHALL-3 de8efdc3 it is for the feedback mode and the double-pipeline mode, which the library does not have
+SP800-108-4-STEP-5 2ad9291a it is for the feedback mode, which the library does not have
+SP800-108-6.2-SHOULD-1 797a564e it is for CMAC, whose key has one length, and HMAC takes a key of each length
 
 [review]
 src/acd/acd.c:acd_abandon 3b9e8da51263 f141b0cdad26

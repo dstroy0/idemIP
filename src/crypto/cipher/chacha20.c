@@ -9,6 +9,7 @@
 #include "src/idemip_config.h" // the entry point: the widths
 
 #include "src/crypto/cipher/chacha20.h"
+#include "src/crypto/mix.h"
 
 #if IDEMIP_ENABLE_CHACHA20_POLY1305
 
@@ -143,11 +144,7 @@ embed_bool idemip_chacha20_crypt(uint8_t *work, uint64_t counter, const uint8_t 
             set->state[CHACHA_COUNT_AT + 1u] = (uint32_t)(count >> 32);
         }
         chacha_block(set);
-        for (size_t at = 0u; at < now; at++)
-        {
-            // Explicit cast narrows the promoted result back to its octet.
-            to[at] = (uint8_t)(from[at] ^ set->stream[at]);
-        }
+        idemip_mix(to, from, set->stream, now);
         from += now;
         to += now;
         left -= now;
