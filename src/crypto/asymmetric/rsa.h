@@ -77,8 +77,8 @@ typedef struct
  * @brief Dispatch table. The assert below holds its layout.
  *
  * @var RsaNs::pkcs1_sign   write the RSASSA-PKCS1-v1_5 signature of @p message under the private @p key at @p out,
- * which has the octets of the modulus. @p work has IDEMIP_RSA_SIGN_BYTES
- * * @var RsaNs::pss_sign     the same for RSASSA-PSS, with MGF1 over the hash of the message. The salt has the octets
+ *                          which has the octets of the modulus. @p work has IDEMIP_RSA_SIGN_BYTES
+ * @var RsaNs::pss_sign     the same for RSASSA-PSS, with MGF1 over the hash of the message. The salt has the octets
  * of the digest, and it comes from @p random
  * @var RsaNs::pkcs1_verify EMBED_TRUE where @p sig is the RSASSA-PKCS1-v1_5 signature of @p message under the public
  *                          @p key. @p work has IDEMIP_RSA_VERIFY_BYTES

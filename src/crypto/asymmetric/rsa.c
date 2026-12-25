@@ -13,7 +13,7 @@
 #if IDEMIP_ENABLE_RSA
 
 #include "src/crypto/mix.h"
-#include "src/crypto/same.h"
+#include "src/crypto/reveal.h"
 #include "src/endian.h"
 
 EMBED_BEGIN_DECLS
@@ -225,7 +225,8 @@ static embed_bool rsa_open(RsaWork *set, const RsaKey *key, const uint8_t *sig, 
 }
 
 // Read the key of a signature. The private exponent must be one that a key of FIPS 186-5 sec A.1.1 can have: more than
-// 2^(bits / 2) and less than the modulus. It is the inverse of an odd number modulo an even one, so it is odd too.
+// 2^(bits / 2) and less than the modulus. It is the inverse of an odd number modulo an even one, so it is odd too. The
+// verdict is public, because a refused key makes no signature.
 static embed_bool rsa_secret(RsaWork *set, const RsaKey *key)
 {
     if (!rsa_key(set, key, set->exponent))
@@ -233,8 +234,10 @@ static embed_bool rsa_secret(RsaWork *set, const RsaKey *key)
         return EMBED_FALSE;
     }
     const uint32_t words = set->modulus.words;
-    return (embed_bool)((rsa_exponent(set->exponent, words, set->modulus.bits >> 1, words << 5) &
-                         idemip_modn_less(set->exponent, set->number, words)) != 0u);
+    const uint32_t good = rsa_exponent(set->exponent, words, set->modulus.bits >> 1, words << 5) &
+                          idemip_modn_less(set->exponent, set->number, words);
+    idemip_reveal(&good, sizeof good);
+    return (embed_bool)(good != 0u);
 }
 
 // EM goes to the power of the private exponent, and its octets go to @p out. EM is less than the modulus: it is less
@@ -329,7 +332,7 @@ embed_bool idemip_rsa_pkcs1_verify(uint8_t *work, const RsaKey *key, const RsaMe
         return EMBED_FALSE;
     }
     rsa_pkcs1_encode(set, message->digest, set->expected, sig_len);
-    return idemip_same(set->encoded, set->expected, sig_len);
+    return span.eq(set->encoded, set->expected, sig_len);
 }
 
 // --- RSASSA-PSS -------------------------------------------------------------
@@ -454,11 +457,11 @@ static embed_bool rsa_pss_consistent(RsaWork *set, size_t digest, size_t len)
     // and thus each one is the same as the one behind it.
     const size_t salt = db_len - digest;
     db[salt - 1u] ^= 0x01u;
-    if (db[0] != 0u || !idemip_same(db, db + 1u, salt - 1u))
+    if (db[0] != 0u || !span.eq(db, db + 1u, salt - 1u))
     {
         return EMBED_FALSE;
     }
-    return idemip_same(encoded + db_len, rsa_salted(set, digest, db + salt), digest);
+    return span.eq(encoded + db_len, rsa_salted(set, digest, db + salt), digest);
 }
 
 // RFC 8017 sec 8.1.2 steps 1 to 4.

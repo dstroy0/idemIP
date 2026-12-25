@@ -12,6 +12,9 @@
 
 #if IDEMIP_ENABLE_ECDSA_P256 || IDEMIP_ENABLE_ECDH_P256
 
+#include "src/crypto/reveal.h"
+#include "src/crypto/same_octet.h"
+
 EMBED_BEGIN_DECLS
 
 #define P256_WORDS IDEMIP_P256_WORDS
@@ -206,8 +209,7 @@ static void p256_add_entry(P256Work *set, uint32_t wanted)
 {
     for (uint32_t entry = 0u; entry < IDEMIP_P256_TABLE; entry++)
     {
-        // The exclusive or of two entries is less than 16, so it is less 1 below zero for the same one alone.
-        const uint32_t take = ((wanted ^ entry) - 1u) >> 31;
+        const uint32_t take = idemip_same_octet(wanted, entry);
         idemip_modn_take(set->chosen.x, set->table[entry].x, take, P256_WORDS);
         idemip_modn_take(set->chosen.y, set->table[entry].y, take, P256_WORDS);
         idemip_modn_take(set->chosen.z, set->table[entry].z, take, P256_WORDS);
@@ -272,10 +274,13 @@ void idemip_p256_base(P256Work *set)
 
 // --- the octets --------------------------------------------------------------
 
+// The verdict is public. A number that is out of the range is no key and no part of a signature.
 uint32_t idemip_p256_scalar(uint32_t *out, const uint8_t *in)
 {
     idemip_modn_read(out, P256_WORDS, in, IDEMIP_P256_LEN);
-    return idemip_modn_less(out, P256_ORDER, P256_WORDS) & (idemip_modn_zero(out, P256_WORDS) ^ 1u);
+    const uint32_t good = idemip_modn_less(out, P256_ORDER, P256_WORDS) & (idemip_modn_zero(out, P256_WORDS) ^ 1u);
+    idemip_reveal(&good, sizeof good);
+    return good;
 }
 
 // 1 where the forms @p x and @p y are those of a point of the curve: (x^2 - 3) * x + b less y^2 is zero.
@@ -322,7 +327,8 @@ void idemip_p256_inverse(uint32_t *out, const uint32_t *in, const ModnModulus *m
     idemip_modn_public_power(out, in, power, IDEMIP_P256_LEN, modulus, wide);
 }
 
-// The inverse of the Z of the identity is 0, and (0, 0) is no point of the curve.
+// The inverse of the Z of the identity is 0, and (0, 0) is no point of the curve. The verdict is public, because it is
+// 1 for each secret, and 0 after a fault alone.
 uint32_t idemip_p256_affine(P256Work *set, uint32_t *x, uint32_t *y)
 {
     const ModnModulus *const prime = &idemip_p256_prime;
@@ -331,6 +337,7 @@ uint32_t idemip_p256_affine(P256Work *set, uint32_t *x, uint32_t *y)
     idemip_modn_mul(x, set->point.x, inverse, prime, set->wide);
     idemip_modn_mul(y, set->point.y, inverse, prime, set->wide);
     const uint32_t good = p256_on_curve(set, x, y);
+    idemip_reveal(&good, sizeof good);
     idemip_modn_leave(x, x, prime, set->wide);
     idemip_modn_leave(y, y, prime, set->wide);
     return good;

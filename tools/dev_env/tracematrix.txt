@@ -795,18 +795,73 @@ src/crypto/aead/chacha20_poly1305_ssh.c:idemip_chacha20_poly1305_ssh_open cf9c53
 src/crypto/aead/chacha20_poly1305_ssh.c:ssh_crypt 1633dcf27b88 081d69fc31bb
 src/crypto/aead/chacha20_poly1305_ssh.c:ssh_key 7925b12e62dd 193f53991d18
 src/crypto/aead/chacha20_poly1305_ssh.c:ssh_tag e1932143fec0 193f53991d18
-src/crypto/asymmetric/ed25519.c:ed_add 41a20f9afc8c f3a6e8ad48e1
-src/crypto/asymmetric/ed25519.c:ed_affine f2f3ea1fb0e0 f3a6e8ad48e1
-src/crypto/asymmetric/ed25519.c:ed_base 264a7aa222ea f3a6e8ad48e1
-src/crypto/asymmetric/ed25519.c:ed_close 652e9284a7c0 f3a6e8ad48e1
-src/crypto/asymmetric/ed25519.c:ed_column 7e3838117ff8 f3a6e8ad48e1
-src/crypto/asymmetric/ed25519.c:ed_digest 90eb8b3ff30d f3a6e8ad48e1
-src/crypto/asymmetric/ed25519.c:ed_double 308717e47ffb f3a6e8ad48e1
-src/crypto/asymmetric/ed25519.c:ed_encode 705b5b94d7da f3a6e8ad48e1
-src/crypto/asymmetric/ed25519.c:ed_neutral 8b9db9de0318 f3a6e8ad48e1
-src/crypto/asymmetric/ed25519.c:ed_reduce fe8093e78a6a f3a6e8ad48e1
-src/crypto/asymmetric/ed25519.c:ed_reduce_digest 7741b43afb07 f3a6e8ad48e1
+src/crypto/asymmetric/dh_group14.c:dh_permitted 840ed34ffcda 36e5f892210e
+src/crypto/asymmetric/dh_group14.c:dh_power 60a0877ac80e 36e5f892210e
+src/crypto/asymmetric/dh_group14.c:dh_secret 1e1795cb273b 523b89343bb0
+src/crypto/asymmetric/ecdh_p256.c:ecdh_wipe c2f1bfa32bda a12b76610721
+src/crypto/asymmetric/ecdh_p256.c:idemip_ecdh_p256_shared 88494bedca6d a12b76610721
+src/crypto/asymmetric/ecdsa_p256.c:ecdsa_check 5629c82bbebb d704e941e3ed
+src/crypto/asymmetric/ecdsa_p256.c:ecdsa_digest 3717f55198bc 8c162f466cb2
+src/crypto/asymmetric/ecdsa_p256.c:ecdsa_make b861780d5e66 f19eb418219c
+src/crypto/asymmetric/ecdsa_p256.c:ecdsa_next f5cd2c8203a7 6136b91041d1
+src/crypto/asymmetric/ecdsa_p256.c:ecdsa_number 54e1fe65c3c7 6136b91041d1
+src/crypto/asymmetric/ecdsa_p256.c:ecdsa_point_x edb7f530a6e8 8c162f466cb2
+src/crypto/asymmetric/ecdsa_p256.c:ecdsa_update bc626949227e 6136b91041d1
+src/crypto/asymmetric/ecdsa_p256.c:ecdsa_wipe 385049fff124 f19eb418219c
+src/crypto/asymmetric/ecdsa_p256.c:idemip_ecdsa_p256_sign 87bd5adcdddf f19eb418219c
+src/crypto/asymmetric/ecdsa_p256.c:idemip_ecdsa_p256_verify 6ba3a1086f79 d704e941e3ed
+src/crypto/asymmetric/ed25519.c:ed_add 41a20f9afc8c 74d590f3cb10
+src/crypto/asymmetric/ed25519.c:ed_addend 6f1e3fae2cc1 f49ce604c251
+src/crypto/asymmetric/ed25519.c:ed_affine f2f3ea1fb0e0 f49ce604c251
+src/crypto/asymmetric/ed25519.c:ed_base f1568bb5e68e 5fedadc5c947
+src/crypto/asymmetric/ed25519.c:ed_close 652e9284a7c0 74d590f3cb10
+src/crypto/asymmetric/ed25519.c:ed_column 7e3838117ff8 74d590f3cb10
+src/crypto/asymmetric/ed25519.c:ed_decode 40bb0bf1fecb 0b63739dbdc1
+src/crypto/asymmetric/ed25519.c:ed_digest 90eb8b3ff30d f49ce604c251
+src/crypto/asymmetric/ed25519.c:ed_double 308717e47ffb 74d590f3cb10
+src/crypto/asymmetric/ed25519.c:ed_encode 705b5b94d7da f49ce604c251
+src/crypto/asymmetric/ed25519.c:ed_expand 713dcb0c4f47 f3a6e8ad48e1
+src/crypto/asymmetric/ed25519.c:ed_in_order f981f0b08a92 f49ce604c251
+src/crypto/asymmetric/ed25519.c:ed_neutral 8b9db9de0318 74d590f3cb10
+src/crypto/asymmetric/ed25519.c:ed_reduce fe8093e78a6a f49ce604c251
+src/crypto/asymmetric/ed25519.c:ed_reduce_digest 7741b43afb07 f49ce604c251
+src/crypto/asymmetric/ed25519.c:idemip_ed25519_public_key 25cb3ea06029 f3a6e8ad48e1
 src/crypto/asymmetric/ed25519.c:idemip_ed25519_sign b02b2715a010 f3a6e8ad48e1
+src/crypto/asymmetric/ed25519.c:idemip_ed25519_verify b5c96fdc209c f49ce604c251
+src/crypto/asymmetric/modn.c:idemip_modn_read bfb083f47acb 1cc7205f32ea
+src/crypto/asymmetric/modn.c:idemip_modn_write 4de21abf8ef7 1cc7205f32ea
+src/crypto/asymmetric/p256.c:idemip_p256_generate e3a6fcc2e690 40592550a0b9
+src/crypto/asymmetric/p256.c:idemip_p256_mul 413b67aca0e1 abb5c111bf53
+src/crypto/asymmetric/p256.c:idemip_p256_prime 04cd72873ce1 013070ea3d00
+src/crypto/asymmetric/p256.c:idemip_p256_public 7b15ebde48f3 e5f8d788caf5
+src/crypto/asymmetric/p256.c:p256_add 5f82c68c1cac abb5c111bf53
+src/crypto/asymmetric/p256.c:p256_add_entry b09ac5ff1310 abb5c111bf53
+src/crypto/asymmetric/p256.c:p256_bits 8c07b5b05b56 abb5c111bf53
+src/crypto/asymmetric/p256.c:p256_copy 61a78960cb64 abb5c111bf53
+src/crypto/asymmetric/p256.c:p256_double d63cdca2938b abb5c111bf53
+src/crypto/asymmetric/p256.c:p256_identity 12322b4b4cab abb5c111bf53
+src/crypto/asymmetric/p256.c:p256_number 1a9ffa304d30 abb5c111bf53
+src/crypto/asymmetric/p256.c:p256_run b7effeefcf82 abb5c111bf53
+src/crypto/asymmetric/rsa.c:idemip_rsa_pkcs1_verify f26876aba389 b083c7fbe0dd
+src/crypto/asymmetric/rsa.c:idemip_rsa_pss_sign bc0610227896 dd3aa3769a35
+src/crypto/asymmetric/rsa.c:rsa_digest 93c4a56d5c2e 594cdc4b0161
+src/crypto/asymmetric/rsa.c:rsa_exponent d5eaf411fcbe 63f81d596361
+src/crypto/asymmetric/rsa.c:rsa_from 843ef2c2bbf4 63f81d596361
+src/crypto/asymmetric/rsa.c:rsa_has ae4716b41de2 594cdc4b0161
+src/crypto/asymmetric/rsa.c:rsa_hash_begin 887d94d3213e c64f2dc5a187
+src/crypto/asymmetric/rsa.c:rsa_hash_finish 0272414a7580 c64f2dc5a187
+src/crypto/asymmetric/rsa.c:rsa_hash_take 72cbb29d45d2 c64f2dc5a187
+src/crypto/asymmetric/rsa.c:rsa_key 2a7defd0d3b0 63f81d596361
+src/crypto/asymmetric/rsa.c:rsa_mask 8d15a5649601 e356b792253a
+src/crypto/asymmetric/rsa.c:rsa_open 5ac375ee3edf 0e41430b26c2
+src/crypto/asymmetric/rsa.c:rsa_pkcs1_encode 77627f4e8ab1 b083c7fbe0dd
+src/crypto/asymmetric/rsa.c:rsa_pss_consistent 383f1f3d7db1 c67e131ff792
+src/crypto/asymmetric/rsa.c:rsa_pss_encode 42ca5a48676c dd3aa3769a35
+src/crypto/asymmetric/rsa.c:rsa_raise a0091ab3cb7e dd3aa3769a35
+src/crypto/asymmetric/rsa.c:rsa_salted 46818d2901b4 e356b792253a
+src/crypto/asymmetric/rsa.c:rsa_secret e829b154f399 dd3aa3769a35
+src/crypto/asymmetric/rsa.c:rsa_take 7f1775940655 b083c7fbe0dd
+src/crypto/asymmetric/rsa.c:rsa_used 515f721643fa e356b792253a
 src/crypto/asymmetric/x25519.c:idemip_x25519_shared b97bdec78533 a8a1d5b12440
 src/crypto/asymmetric/x25519.c:x25519_ladder 02d4b33e1ad3 eb0ac4f88679
 src/crypto/asymmetric/x25519.c:x25519_step 04d8c7a8c7dd eb0ac4f88679
@@ -2353,9 +2408,13 @@ test_clock.test_the_widest_lifetime_still_lands_ahead_of_a_stamp
 test_clock.test_two_costs_inside_the_pad_release_at_the_same_reading
 test_constant_time.test_the_time_of_a_compare_shows_no_secret
 test_constant_time.test_the_time_of_aes_gcm_shows_no_secret
+test_constant_time.test_the_time_of_an_ecdsa_signature_shows_no_secret
 test_constant_time.test_the_time_of_an_ed25519_signature_shows_no_secret
 test_constant_time.test_the_time_of_an_openssh_packet_shows_no_secret
+test_constant_time.test_the_time_of_an_rsa_signature_shows_no_secret
 test_constant_time.test_the_time_of_chacha20_shows_no_secret
+test_constant_time.test_the_time_of_dh_group14_shows_no_secret
+test_constant_time.test_the_time_of_ecdh_p256_shows_no_secret
 test_constant_time.test_the_time_of_hkdf_shows_no_secret
 test_constant_time.test_the_time_of_hmac_md5_shows_no_secret
 test_constant_time.test_the_time_of_hmac_sha1_shows_no_secret
@@ -2428,6 +2487,9 @@ test_dad.test_the_solicited_node_address_lies_in_the_printed_range
 test_dad.test_two_borrows_run_independent_machines
 test_dad.test_two_borrows_share_no_byte
 test_dad.test_zero_transmits_skips_the_procedure
+test_dh_group14.test_a_secret_number_out_of_its_range_is_refused
+test_dh_group14.test_the_public_number_and_the_shared_secret
+test_dh_group14.test_the_wipe_leaves_zeros
 test_dhcp4.test_a_call_is_a_function_of_its_borrow_alone
 test_dhcp4.test_a_client_identifier_in_two_instances_is_compared_whole
 test_dhcp4.test_a_client_message_type_from_a_server_is_discarded
@@ -2999,8 +3061,10 @@ test_dns.test_the_retries_run_out
 test_dns.test_the_type_and_class_values_are_as_the_rfc_prints_them
 test_dns.test_two_borrows_share_no_byte
 test_dns.test_unbound_borrow_refuses_work
+test_ecdh_p256.test_a_key_or_a_secret_out_of_its_range_is_refused
+test_ecdh_p256.test_twenty_exchanges_give_the_secrets_of_openssl
+test_ecdsa_p256.test_a_private_key_out_of_its_range_is_refused
 test_ed25519.test_a_number_s_that_is_not_in_its_range
-test_ed25519.test_a_public_key_that_is_no_point
 test_ed25519.test_a_signature_that_is_not_right
 test_ed25519.test_the_values_of_openssl
 test_entropy_source.test_a_call_out_of_its_range_takes_no_sample
@@ -4265,6 +4329,12 @@ test_mld6.test_the_zeroed_state_is_non_listener
 test_mld6.test_two_borrows_share_no_byte
 test_mld6.test_two_older_querier_timers_due_at_once_switch_one_per_sweep
 test_mld6.test_write_refuses_and_a_retry_with_room_writes_the_same_report
+test_modn.test_an_even_number_and_a_number_with_a_zero_word_are_no_modulus
+test_modn.test_each_modulus_gives_the_values_of_plain_integers
+test_modn.test_the_take_and_the_subtract_of_the_modulus
+test_modn_engine.test_group_14_takes_its_products_from_the_engine
+test_modn_engine.test_p256_takes_its_products_from_the_engine
+test_modn_engine.test_rsa_takes_its_products_from_the_engine
 test_nat64.test_a_full_list_gives_up_the_prefix_that_expires_first
 test_nat64.test_a_null_operand_is_refused
 test_nat64.test_an_uncleared_borrow_is_refused
@@ -4729,6 +4799,11 @@ test_rdnss.test_the_place_the_next_address_goes_follows_an_eviction_in_front_of_
 test_rdnss.test_the_published_offsets_are_ordered_and_do_not_overlap
 test_rdnss.test_the_unspecified_address_discards_the_option
 test_rdnss.test_two_borrows_share_no_byte
+test_rsa.test_a_key_that_is_not_valid_is_refused
+test_rsa.test_a_message_with_no_hash_is_refused
+test_rsa.test_a_signature_out_of_its_range_is_refused
+test_rsa.test_the_limits_of_a_private_exponent
+test_rsa.test_the_wipe_leaves_zeros
 test_sha1.test_a_wipe_leaves_nothing_of_the_key
 test_sha1.test_rfc2202_sec3_the_cases_with_a_key_past_the_block
 test_sha1.test_rfc2202_sec3_the_cases_with_a_short_key

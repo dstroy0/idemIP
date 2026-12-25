@@ -177,7 +177,7 @@ void test_forty_keys_give_the_signatures_of_openssl(void)
         uint8_t key[IDEMIP_ECDSA_P256_PUBLIC_LEN];
         uint8_t sig[IDEMIP_ECDSA_P256_SIG_LEN];
         const size_t len = (size_t)row * 5u;
-        fill(message, len, 7u, row);
+        fill(message, len + 1u, 7u, row); // the second verification reads one octet more
         sha256.begin(HASH);
         sha256.take(HASH, (const uint8_t *)"ecdsa", 5u);
         sha256.take(HASH, &row, 1u);

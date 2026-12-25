@@ -12,6 +12,8 @@
 
 #if IDEMIP_ENABLE_ECDSA_P256
 
+#include "src/crypto/reveal.h"
+
 EMBED_BEGIN_DECLS
 
 #define ECDSA_WORDS IDEMIP_P256_WORDS
@@ -135,8 +137,8 @@ static void ecdsa_number(EcdsaWork *set, const uint8_t *secret)
 
 // --- the signature ----------------------------------------------------------
 
-// // The affine x of the point in the curve, modulo the order. The prime is less than two times the order. The return
-// is 1 for a point of the curve, and 0 for the identity or after a fault.
+// The affine x of the point in the curve, modulo the order. The prime is less than two times the order. The return is 1
+// for a point of the curve, and 0 for the identity or after a fault.
 static uint32_t ecdsa_point_x(EcdsaWork *set, uint32_t *out)
 {
     const uint32_t good = idemip_p256_affine(&set->curve, out, set->curve.chosen.y);
@@ -167,6 +169,8 @@ static embed_bool ecdsa_make(EcdsaWork *set, const uint8_t *secret, uint8_t *out
     idemip_modn_mul(set->sig_s, set->sig_s, set->inverse, order, wide);
     idemip_modn_end();
     good &= (idemip_modn_zero(set->sig_r, ECDSA_WORDS) | idemip_modn_zero(set->sig_s, ECDSA_WORDS)) ^ 1u;
+    // The caller has a signature or a failure, so the verdict is public.
+    idemip_reveal(&good, sizeof good);
     // The words behind the first one of the number 1 are zeros.
     idemip_modn_take(set->sig_r, idemip_modn_one + 1, good ^ 1u, ECDSA_WORDS);
     idemip_modn_take(set->sig_s, idemip_modn_one + 1, good ^ 1u, ECDSA_WORDS);

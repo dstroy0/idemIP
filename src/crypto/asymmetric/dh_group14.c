@@ -13,6 +13,7 @@
 #if IDEMIP_ENABLE_DH_GROUP14
 
 #include "src/crypto/asymmetric/modn.h"
+#include "src/crypto/reveal.h"
 
 EMBED_BEGIN_DECLS
 
@@ -69,8 +70,8 @@ static uint32_t dh_permitted(const uint32_t *number, uint32_t *scratch)
     return idemip_modn_less(idemip_modn_one, number, DH_WORDS) & idemip_modn_less(number, scratch, DH_WORDS);
 }
 
-// // Read the secret number. The return is 1 where it has a permitted length and is in the range of RFC 4253 sec 8, 1 <
-// x < q.
+// Read the secret number. The return is 1 where it has a permitted length and is in the range of RFC 4253 sec 8, 1 < x
+// < q. That verdict is public, because a refused number makes no key.
 //
 // RFC 3526 sec 1: "The exponent size used in the Diffie-Hellman must be selected so that it matches other parts of the
 // system."
@@ -88,8 +89,10 @@ static uint32_t dh_secret(DhWork *set, const uint8_t *secret, size_t len)
         set->power[at - 1u] = (DH_PRIME[at - 1u] >> 1) | (above << 31);
         above = DH_PRIME[at - 1u];
     }
-    return idemip_modn_less(idemip_modn_one, set->secret, DH_WORDS) &
-           idemip_modn_less(set->secret, set->power, DH_WORDS);
+    const uint32_t good =
+        idemip_modn_less(idemip_modn_one, set->secret, DH_WORDS) & idemip_modn_less(set->secret, set->power, DH_WORDS);
+    idemip_reveal(&good, sizeof good);
+    return good;
 }
 
 // The number in base to the power of the secret, at @p out. The public number of this side is in the range of RFC 8268
@@ -107,7 +110,10 @@ static embed_bool dh_power(DhWork *set, size_t len, uint8_t *out)
     idemip_modn_leave(set->power, set->power, &DH_MODULUS, set->wide);
     idemip_modn_end();
     idemip_modn_write(out, IDEMIP_DH_GROUP14_LEN, set->power);
-    return (embed_bool)(dh_permitted(set->power, set->base) != 0u);
+    // The caller ends the exchange on this verdict, so it is public.
+    const uint32_t good = dh_permitted(set->power, set->base);
+    idemip_reveal(&good, sizeof good);
+    return (embed_bool)(good != 0u);
 }
 
 embed_bool idemip_dh_group14_public_key(uint8_t *work, const uint8_t *secret, size_t secret_len, uint8_t *out)

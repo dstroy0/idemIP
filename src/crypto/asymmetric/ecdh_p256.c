@@ -36,7 +36,7 @@ embed_bool idemip_ecdh_p256_public_key(uint8_t *work, const uint8_t *secret, uin
 }
 
 // The secret number is from 1 to n - 1 and the point of the peer has the prime order n, so the common point is not the
-// // identity.
+// identity.
 //
 // RFC 5903 sec 7: "Each component MUST have bit length as given in the following table." It is 256 bits here, with
 // zeros in front where the number is shorter.

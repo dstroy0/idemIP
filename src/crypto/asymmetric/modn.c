@@ -14,6 +14,8 @@
 
 #include "src/crypto/asymmetric/modn_engine.h" // the accelerator, where the program has one
 
+#include "src/crypto/same_octet.h"
+
 EMBED_BEGIN_DECLS
 
 #define MODN_LOW 0xFFFFFFFFu ///< the low word of a sum of 64 bits
@@ -288,8 +290,7 @@ static void modn_select(uint32_t *out, const uint32_t *table, uint32_t wanted, u
 {
     for (uint32_t entry = 0u; entry < MODN_ENTRIES; entry++)
     {
-        // The exclusive or of two entries is less than 16, so it is less 1 below zero for the same one alone.
-        const uint32_t take = ((wanted ^ entry) - 1u) >> 31;
+        const uint32_t take = idemip_same_octet(wanted, entry);
         idemip_modn_take(out, table + ((size_t)entry * words), take, words);
     }
 }

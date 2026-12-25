@@ -6,7 +6,11 @@
 #include "src/crypto/aead/aes_ccm.h"
 #include "src/crypto/aead/aes_gcm.h"
 #include "src/crypto/aead/chacha20_poly1305_ssh.h"
+#include "src/crypto/asymmetric/dh_group14.h"
+#include "src/crypto/asymmetric/ecdh_p256.h"
+#include "src/crypto/asymmetric/ecdsa_p256.h"
 #include "src/crypto/asymmetric/ed25519.h"
+#include "src/crypto/asymmetric/rsa.h"
 #include "src/crypto/asymmetric/x25519.h"
 #include "src/crypto/cipher/aes_ctr.h"
 #include "src/crypto/hash/md4.h"
@@ -39,6 +43,10 @@ extern void test_the_time_of_the_drbg_shows_no_secret(void);
 extern void test_the_time_of_the_chacha20_generator_shows_no_secret(void);
 extern void test_the_time_of_x25519_shows_no_secret(void);
 extern void test_the_time_of_an_ed25519_signature_shows_no_secret(void);
+extern void test_the_time_of_dh_group14_shows_no_secret(void);
+extern void test_the_time_of_ecdh_p256_shows_no_secret(void);
+extern void test_the_time_of_an_ecdsa_signature_shows_no_secret(void);
+extern void test_the_time_of_an_rsa_signature_shows_no_secret(void);
 extern void test_the_time_of_hmac_md5_shows_no_secret(void);
 extern void test_the_time_of_hmac_sha1_shows_no_secret(void);
 extern void test_the_time_of_hmac_sha2_shows_no_secret(void);
@@ -106,25 +114,29 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_constant_time/test_constant_time.c");
-  run_test(test_the_time_of_aes_cmac_shows_no_secret, "test_the_time_of_aes_cmac_shows_no_secret", 81);
-  run_test(test_the_time_of_aes_ctr_shows_no_secret, "test_the_time_of_aes_ctr_shows_no_secret", 123);
-  run_test(test_the_time_of_aes_gcm_shows_no_secret, "test_the_time_of_aes_gcm_shows_no_secret", 175);
-  run_test(test_the_time_of_aes_ccm_shows_no_secret, "test_the_time_of_aes_ccm_shows_no_secret", 191);
-  run_test(test_the_time_of_chacha20_shows_no_secret, "test_the_time_of_chacha20_shows_no_secret", 203);
-  run_test(test_the_time_of_poly1305_shows_no_secret, "test_the_time_of_poly1305_shows_no_secret", 221);
-  run_test(test_the_time_of_an_openssh_packet_shows_no_secret, "test_the_time_of_an_openssh_packet_shows_no_secret", 238);
-  run_test(test_the_time_of_hkdf_shows_no_secret, "test_the_time_of_hkdf_shows_no_secret", 261);
-  run_test(test_the_time_of_the_counter_kdf_shows_no_secret, "test_the_time_of_the_counter_kdf_shows_no_secret", 282);
-  run_test(test_the_time_of_the_drbg_shows_no_secret, "test_the_time_of_the_drbg_shows_no_secret", 330);
-  run_test(test_the_time_of_the_chacha20_generator_shows_no_secret, "test_the_time_of_the_chacha20_generator_shows_no_secret", 353);
-  run_test(test_the_time_of_x25519_shows_no_secret, "test_the_time_of_x25519_shows_no_secret", 375);
-  run_test(test_the_time_of_an_ed25519_signature_shows_no_secret, "test_the_time_of_an_ed25519_signature_shows_no_secret", 396);
-  run_test(test_the_time_of_hmac_md5_shows_no_secret, "test_the_time_of_hmac_md5_shows_no_secret", 416);
-  run_test(test_the_time_of_hmac_sha1_shows_no_secret, "test_the_time_of_hmac_sha1_shows_no_secret", 427);
-  run_test(test_the_time_of_hmac_sha2_shows_no_secret, "test_the_time_of_hmac_sha2_shows_no_secret", 438);
-  run_test(test_the_time_of_the_sponge_shows_no_secret, "test_the_time_of_the_sponge_shows_no_secret", 462);
-  run_test(test_the_time_of_md4_shows_no_secret, "test_the_time_of_md4_shows_no_secret", 486);
-  run_test(test_the_time_of_a_compare_shows_no_secret, "test_the_time_of_a_compare_shows_no_secret", 502);
+  run_test(test_the_time_of_aes_cmac_shows_no_secret, "test_the_time_of_aes_cmac_shows_no_secret", 85);
+  run_test(test_the_time_of_aes_ctr_shows_no_secret, "test_the_time_of_aes_ctr_shows_no_secret", 127);
+  run_test(test_the_time_of_aes_gcm_shows_no_secret, "test_the_time_of_aes_gcm_shows_no_secret", 179);
+  run_test(test_the_time_of_aes_ccm_shows_no_secret, "test_the_time_of_aes_ccm_shows_no_secret", 195);
+  run_test(test_the_time_of_chacha20_shows_no_secret, "test_the_time_of_chacha20_shows_no_secret", 207);
+  run_test(test_the_time_of_poly1305_shows_no_secret, "test_the_time_of_poly1305_shows_no_secret", 225);
+  run_test(test_the_time_of_an_openssh_packet_shows_no_secret, "test_the_time_of_an_openssh_packet_shows_no_secret", 242);
+  run_test(test_the_time_of_hkdf_shows_no_secret, "test_the_time_of_hkdf_shows_no_secret", 265);
+  run_test(test_the_time_of_the_counter_kdf_shows_no_secret, "test_the_time_of_the_counter_kdf_shows_no_secret", 286);
+  run_test(test_the_time_of_the_drbg_shows_no_secret, "test_the_time_of_the_drbg_shows_no_secret", 334);
+  run_test(test_the_time_of_the_chacha20_generator_shows_no_secret, "test_the_time_of_the_chacha20_generator_shows_no_secret", 357);
+  run_test(test_the_time_of_x25519_shows_no_secret, "test_the_time_of_x25519_shows_no_secret", 379);
+  run_test(test_the_time_of_an_ed25519_signature_shows_no_secret, "test_the_time_of_an_ed25519_signature_shows_no_secret", 400);
+  run_test(test_the_time_of_dh_group14_shows_no_secret, "test_the_time_of_dh_group14_shows_no_secret", 420);
+  run_test(test_the_time_of_ecdh_p256_shows_no_secret, "test_the_time_of_ecdh_p256_shows_no_secret", 445);
+  run_test(test_the_time_of_an_ecdsa_signature_shows_no_secret, "test_the_time_of_an_ecdsa_signature_shows_no_secret", 468);
+  run_test(test_the_time_of_an_rsa_signature_shows_no_secret, "test_the_time_of_an_rsa_signature_shows_no_secret", 485);
+  run_test(test_the_time_of_hmac_md5_shows_no_secret, "test_the_time_of_hmac_md5_shows_no_secret", 526);
+  run_test(test_the_time_of_hmac_sha1_shows_no_secret, "test_the_time_of_hmac_sha1_shows_no_secret", 537);
+  run_test(test_the_time_of_hmac_sha2_shows_no_secret, "test_the_time_of_hmac_sha2_shows_no_secret", 548);
+  run_test(test_the_time_of_the_sponge_shows_no_secret, "test_the_time_of_the_sponge_shows_no_secret", 572);
+  run_test(test_the_time_of_md4_shows_no_secret, "test_the_time_of_md4_shows_no_secret", 596);
+  run_test(test_the_time_of_a_compare_shows_no_secret, "test_the_time_of_a_compare_shows_no_secret", 612);
 
   return UNITY_END();
 }
