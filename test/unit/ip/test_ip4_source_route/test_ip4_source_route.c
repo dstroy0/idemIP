@@ -330,7 +330,7 @@ void test_a_route_through_an_address_that_names_no_host_is_bad(void)
 }
 
 // The walk steps over the options that it does not know, and ends at End of Option List, at a length that is not
-// possible, and at the end of the header.
+// possible, and at the end of the header. RFC 9293 sec 3.9.2 MUST-50 has TCP ignore the options that it does not know.
 void test_the_walk_over_the_other_options(void)
 {
     static const uint32_t record[] = {HOP(1)};

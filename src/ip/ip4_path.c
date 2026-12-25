@@ -167,6 +167,9 @@ static void path4_gateway(const Ip4PathArgs *ask, uint8_t home, const Path4Scan 
 }
 
 // The interface and the next hop of a destination that is not this host.
+//
+// RFC 3927 sec 2.6.2, for a link-local destination: "the sender MUST ARP for the destination address and then send its
+// packet directly to the destination on the same physical link".
 static void path4_link_path(const Ip4PathArgs *ask, uint8_t home, Ip4Path *path)
 {
     Path4Scan scan;

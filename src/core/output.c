@@ -944,6 +944,8 @@ static IdemIpStatus out_identify(uint8_t *work, embed_bool atomic, uint16_t *ide
 #endif
 }
 
+// The Total Length is the header and the payload of the caller, and nothing more. RFC 3828 sec 3.4: "The sender IP
+// module MUST NOT pad the IP payload with extra octets".
 static void out_build(uint8_t *work, uint8_t *dgram, const Ip4Path *path, const OutputSend4Args *args, uint16_t ident)
 {
     const size_t hdr_len = (size_t)IDEMIP_IPV4_HDR_LEN + args->options_len;

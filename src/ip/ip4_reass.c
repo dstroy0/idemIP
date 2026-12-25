@@ -482,6 +482,9 @@ static void ip4_reass_write(uint8_t *work, const Ip4ReassDatagram *row)
 // RFC 815 sec 3 eight steps run over its hole list, and the receive descriptor stays pinned in the
 // fragment table until reclaim hands it back. The operand block arrives with status ERR set, so
 // every refusal is a return.
+//
+// RFC 791 sec 3.1: "All hosts must be prepared to accept datagrams of up to 576 octets (whether they arrive whole or in
+// fragments)."
 static void ip4_reass_take(uint8_t *work)
 {
     Ip4ReassIo *io = IP4_REASS_IO(work);

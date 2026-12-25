@@ -810,7 +810,8 @@ void test_a_looped_back_solicitation_is_not_a_duplicate(void)
 
 // sec 5.4.3: "If the target address is tentative, and the source address is a unicast address, the
 // solicitation's sender is performing address resolution on the target; the solicitation should be
-// silently ignored."
+// silently ignored." RFC 4862 sec 5.4.3: "In all cases, a node MUST NOT respond to a Neighbor Solicitation for a
+// tentative address", and tentative reports that.
 void test_a_solicitation_from_a_unicast_source_is_ignored(void)
 {
     bind_cfg(work_a, &g_cfg_one);

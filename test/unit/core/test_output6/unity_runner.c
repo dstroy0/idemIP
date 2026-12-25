@@ -174,16 +174,16 @@ int main(void)
   run_test(test_a_reply_with_no_row_is_a_discard, "test_a_reply_with_no_row_is_a_discard", 1462);
   run_test(test_a_probe_has_its_reply_on_the_link, "test_a_probe_has_its_reply_on_the_link", 1487);
   run_test(test_a_listener_sends_its_reports, "test_a_listener_sends_its_reports", 1576);
-  run_test(test_an_older_querier_has_its_own_messages, "test_an_older_querier_has_its_own_messages", 1622);
-  run_test(test_a_report_waits_for_its_place, "test_a_report_waits_for_its_place", 1647);
-  run_test(test_a_report_from_no_address_goes_again, "test_a_report_from_no_address_goes_again", 1695);
-  run_test(test_a_report_with_no_path_ends, "test_a_report_with_no_path_ends", 1733);
-  run_test(test_a_report_has_its_checksum_after_each_wait, "test_a_report_has_its_checksum_after_each_wait", 1757);
-  run_test(test_a_bind_ends_the_message_that_waits, "test_a_bind_ends_the_message_that_waits", 1783);
-  run_test(test_a_bind_takes_no_message_from_before_it, "test_a_bind_takes_no_message_from_before_it", 1809);
-  run_test(test_a_message_of_the_caller_counts, "test_a_message_of_the_caller_counts", 1825);
-  run_test(test_a_tick_resolves_and_sends, "test_a_tick_resolves_and_sends", 1856);
-  run_test(test_the_two_versions_have_the_rows_in_common, "test_the_two_versions_have_the_rows_in_common", 1932);
+  run_test(test_an_older_querier_has_its_own_messages, "test_an_older_querier_has_its_own_messages", 1623);
+  run_test(test_a_report_waits_for_its_place, "test_a_report_waits_for_its_place", 1648);
+  run_test(test_a_report_from_no_address_goes_again, "test_a_report_from_no_address_goes_again", 1696);
+  run_test(test_a_report_with_no_path_ends, "test_a_report_with_no_path_ends", 1734);
+  run_test(test_a_report_has_its_checksum_after_each_wait, "test_a_report_has_its_checksum_after_each_wait", 1758);
+  run_test(test_a_bind_ends_the_message_that_waits, "test_a_bind_ends_the_message_that_waits", 1784);
+  run_test(test_a_bind_takes_no_message_from_before_it, "test_a_bind_takes_no_message_from_before_it", 1810);
+  run_test(test_a_message_of_the_caller_counts, "test_a_message_of_the_caller_counts", 1826);
+  run_test(test_a_tick_resolves_and_sends, "test_a_tick_resolves_and_sends", 1857);
+  run_test(test_the_two_versions_have_the_rows_in_common, "test_the_two_versions_have_the_rows_in_common", 1933);
 
   return UNITY_END();
 }

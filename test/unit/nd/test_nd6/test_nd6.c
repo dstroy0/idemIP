@@ -651,6 +651,9 @@ void test_dropping_a_default_router_leaves_is_router_alone(void)
     Nd6.neighbor_find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_ND6_IO(work_a)->is_router, "leaving the Default Router List cleared IsRouter");
+    IDEMIP_ND6_IO(work_a)->router_args.dst = NULL;
+    Nd6.router_select(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status, "the router is in the list yet");
 }
 
 static void push(uint8_t *w, uint8_t neighbor, uint16_t desc, uint16_t len)

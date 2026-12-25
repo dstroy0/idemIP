@@ -1132,6 +1132,8 @@ static void mld6_restate(uint8_t *work, uint8_t netif, uint32_t now_ms)
 
 // The next message that is owed, into the report region: the MLDv1 one that the last call decided, or the next part of
 // an MLDv2 one. False where none is.
+//
+// RFC 2710 sec 3.7, for the MLDv1 messages: "MUST NOT send an MLD message longer than 24 octets".
 static embed_bool mld6_hold(uint8_t *work)
 {
     // RFC 2710 sec 4: a Done goes to "the link-scope all-routers multicast address (FF02::2)".
@@ -1354,6 +1356,9 @@ void idemip_mld6_join(uint8_t *work)
 // The leave: RFC 9777 sec 6.1 deletes the record, and the "non-existent" state "is considered to have
 // an INCLUDE filter mode and an empty source list". RFC 2710 sec 5 puts "stop listening" only in
 // Delaying Listener and Idle Listener, so a group not listened to is ERR.
+//
+// RFC 2710 sec 4, for the Done that a suppressed Report makes needless: "it MUST be able to be turned off but SHOULD
+// default to on". The done_always of the caller turns it off.
 void idemip_mld6_leave(uint8_t *work)
 {
     if (!work)

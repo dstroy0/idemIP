@@ -1321,6 +1321,14 @@ void test_an_unusable_address_is_discarded(void)
     feed(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status,
                                   "a valid lifetime of 0 was taken as a lease");
+
+    msg_begin((uint8_t)IDEMIP_DHCP6_ADVERTISE, 0x00ABCDEFu);
+    msg_clientid(&g_cfg_a);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    msg_pref(IDEMIP_DHCP6_PREF_IMMEDIATE);
+    msg_ia_na(g_cfg_a.iaid, 100u, 200u, g_lease, 400u, 500u, 0, 0u);
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status, "a good address was discarded");
 }
 
 // sec 21.4: an IA_NA whose IAID is not this client's is not this client's binding.

@@ -468,6 +468,12 @@ void test_a_zero_lifetime_registers_nothing_for_an_address_not_held(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->added);
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->servers);
+
+    // The same address with a lifetime is registered, and a lifetime of zero then takes it out.
+    feed(work_a, 600u, 0u, one, 1u);
+    TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->servers);
+    feed(work_a, 0u, 0u, one, 1u);
+    TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->servers);
 }
 
 // sec 6.2 step (d): "position the first RDNSS address in the RDNSS option as the first one in the

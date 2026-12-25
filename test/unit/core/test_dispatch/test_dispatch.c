@@ -1089,6 +1089,15 @@ void test_the_directed_broadcast_of_our_subnet_is_local(void)
     size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4 | ~NETMASK4);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_FORWARD) == 0u);
+    // The address is one of this host, and ICMP gives no answer to an Echo Request to a broadcast address.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(work_a)->drop);
+
+    // Another host of the subnet is not this one, so the datagram goes on, or the address check drops it.
+    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    end = build_ip4_echo(g_frame, off, REMOTE_IP4, LOCAL_IP4 ^ 0x40u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u ||
+                     IDEMIP_DISPATCH_IO(work_a)->drop == IDEMIP_DISPATCH_DROP_IP_ADDRESS);
 
     // The rule that decision rests on, in the unit that owns it. Nothing else in dispatch tells a
     // directed broadcast from a host address in the same subnet.
@@ -1897,6 +1906,13 @@ void test_the_all_hosts_group_is_this_node_s_whether_or_not_it_joined_one(void)
                                   "a General Query is addressed to the group sec 7.2 makes every host a member of");
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_GROUP, IDEMIP_DISPATCH_IO(work_a)->pcb_kind);
+
+    // A group that this node did not join is not its own.
+    off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    off = build_ip4_ra(g_frame, off, 0xE0000103u, IDEMIP_IGMP_MSG_LEN);
+    end = build_igmp(g_frame, off, (uint8_t)IDEMIP_IGMP_TYPE_QUERY, 100u, 0xE0000103u);
+    input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u);
 }
 
 // A Report suppresses this node's own pending Report (sec 3), so a forged one is worth the same
@@ -3989,6 +4005,11 @@ void test_a_neighbor_solicitation_from_off_link_is_discarded(void)
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u,
                              "an off-link Neighbor Solicitation reached the module that answers it");
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_HEADER, IDEMIP_DISPATCH_IO(work_a)->drop);
+
+    // The same message from the link goes to its module.
+    idemip_ip6_set_hop_limit(g_frame + ip, 255u);
+    input(work_a, msg + IDEMIP_ICMP6_NS_HDR_LEN, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
 }
 
 // The same line, on the message that would install a default router, and on the one that would
@@ -6289,7 +6310,7 @@ void test_an_invalid_cookie_gets_a_new_cookie_and_its_data_is_not_taken(void)
 // cookie options." A SYN,ACK and a segment with no SYN are not requests either.
 void test_a_listener_with_fast_open_off_ignores_the_option(void)
 {
-    (void)listen_with_backlog(5001u, (uint8_t)IDEMIP_TCP_PCBS);
+    const uint16_t listener = listen_with_backlog(5001u, (uint8_t)IDEMIP_TCP_PCBS);
     uint8_t opts[FO_OPTS_MAX];
     const uint8_t opts_len = fo_opts(opts, NULL, 0u);
     const size_t end = build_tcp4_opts(5000u, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, opts, opts_len, 5u);
@@ -6299,6 +6320,15 @@ void test_a_listener_with_fast_open_off_ignores_the_option(void)
     TEST_ASSERT_EQUAL_UINT8(0u, io->fastopen_len);
     TEST_ASSERT_EQUAL_UINT32(101u, io->reply.ack);
     TEST_ASSERT_TRUE((io->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u);
+
+    // The same option gets a cookie from a listener that has the flag on.
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    tp->pcb_args.index = listener;
+    TcpPcb.unlisten(tcp_pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    (void)fo_listen();
+    uint8_t cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_FASTOPEN_COOKIE_BYTES, fo_cookie(5004u, cookie));
 }
 
 // A SYN with no Fast Open option, at a listener that takes Fast Open, gets no cookie.

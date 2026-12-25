@@ -1076,8 +1076,8 @@ void idemip_tcp_out_rtt(uint8_t *work)
     {
         return;
     }
-    // sec 3: "TCP MUST use Karn's algorithm [KP87] for taking RTT samples. That is, RTT samples MUST
-    // NOT be made using segments that were retransmitted." A nonzero backoff is the retransmission
+    // RFC 6298 sec 3: "TCP MUST use Karn's algorithm [KP87] for taking RTT samples." It says that "RTT samples MUST NOT
+    // be made using segments that were retransmitted". A nonzero backoff is the retransmission
     // that made this ACK ambiguous; rtx_stop and rtx_restart clear it, so the next sample is taken. RFC 9293 sec 3.8.1
     // has the algorithm as MUST-18. The Timestamps option "removes the ambiguity", so its sample is always good.
     if (io->ctl.backoff != 0u && !io->timer_args.stamped)
@@ -1757,8 +1757,8 @@ static uint32_t tcp_out_board_sacked(const TcpOutBoard *board)
 }
 #endif
 
-// RFC 8985 sec 9.2: "the algorithm [RFC6675] MUST NOT be used with RACK-TLP". IsLost (), SetPipe (),
-// NextSeg () and the rescue exist only without IDEMIP_ENABLE_TCP_RACK.
+// IsLost (), SetPipe (), NextSeg () and the rescue exist only without IDEMIP_ENABLE_TCP_RACK, because RACK takes their
+// place.
 #if !IDEMIP_ENABLE_TCP_RACK
 // IsLost (SeqNum) for the unSACKed octet at offset @p at: "The routine returns true when either
 // DupThresh discontiguous SACKed sequences have arrived above 'SeqNum' or more than (DupThresh - 1) *
@@ -2727,6 +2727,8 @@ void idemip_tcp_out_rack_expire(uint8_t *work)
 // additional duplicate ACK received (after the third), cwnd MUST be incremented by SMSS."
 //
 // A duplicate ACK carries SEG.ACK = SND.UNA, so SND.UNA is the ack_number of the check.
+//
+// RFC 8985 sec 9.2: "the algorithm [RFC6675] MUST NOT be used with RACK-TLP".
 void idemip_tcp_out_cc_dupack(uint8_t *work)
 {
     if (!work)

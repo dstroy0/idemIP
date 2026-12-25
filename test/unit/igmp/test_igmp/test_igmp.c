@@ -989,7 +989,8 @@ void test_a_group_specific_query_needs_a_class_d_group(void)
 // --- sec 4 and sec 6, the IGMPv1 Router Present state ------------------------
 
 // sec 4: "The IGMPv1 router will send General Queries with the Max Response Time set to 0. This MUST
-// be interpreted as a value of 100 (10 seconds)."
+// be interpreted as a value of 100 (10 seconds)." RFC 9776 sec 7.2.1: "This MUST be interpreted as a value of 100 (10
+// seconds)."
 void test_a_v1_query_arms_the_ten_second_interval_sec_4_prints(void)
 {
     clear_v2(work_a);
@@ -1716,6 +1717,10 @@ void test_a_listen_the_rfcs_do_not_allow_is_refused(void)
 
     find_at(work_a, GROUP_A, 0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "a refused listen left a record");
+    listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, one, 1u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status, "a list that fits was refused");
+    listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, three, 3u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "a list past IDEMIP_IGMP_SOURCES");
 }
 
 // A source the list names twice counts once. A listen that leaves the record as it was sends nothing,

@@ -508,6 +508,13 @@ void test_the_done_optimization_can_be_turned_off(void)
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_done,
                              "turned off, the optimization must not withhold the Done");
 
+    // The default is on, so the same leave with a zeroed operand sends nothing.
+    clear_v1(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join(work_a, g_group, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_report_in(work_a, g_group, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_leave(work_a, g_group, 0u));
+    TEST_ASSERT_FALSE(IDEMIP_MLD6_IO(work_a)->send_done);
+
     // Turned off, the Done still goes to none of the addresses sec 5 withholds MLD messages from. They
     // "are never sent for multicast addresses whose scope is 0 (reserved) or 1 (node-local)", and they
     // ARE sent for scope 2 "except for the link-scope, all-nodes address (FF02::1)".

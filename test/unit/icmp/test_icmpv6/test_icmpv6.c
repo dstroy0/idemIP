@@ -754,7 +754,7 @@ void test_rfc5175_the_option_carries_flags_8_to_55(void)
 }
 
 // RFC 5175 sec 4: a receiver "MUST ignore all instances of the option except the first one encountered in the Router
-// Advertisement message."
+// Advertisement message." The first option has the bit after that, and a build with the feature on reads it.
 void test_rfc5175_a_second_flags_option_is_ignored(void)
 {
     ra_begin();
@@ -765,4 +765,7 @@ void test_rfc5175_a_second_flags_option_is_ignored(void)
     option[9] = 1u;
     option[10] = 0xFFu;
     TEST_ASSERT_FALSE(idemip_icmp6_ra_flag(msg, IDEMIP_ICMP6_RA_HDR_LEN + 16u, IDEMIP_ICMP6_RA_BIT_EXT));
+    option[2] = 0xFFu;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_ND6_RA_FLAGS,
+                          idemip_icmp6_ra_flag(msg, IDEMIP_ICMP6_RA_HDR_LEN + 16u, IDEMIP_ICMP6_RA_BIT_EXT));
 }

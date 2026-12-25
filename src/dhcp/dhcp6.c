@@ -1028,6 +1028,9 @@ static embed_bool dhcp6_take_server_duid(uint8_t *work, const uint8_t *opts, siz
 // sec 16.3 and sec 16.10: a client discards a message whose Client Identifier does not carry its own
 // DUID. sec 11.1 has DUIDs compared for equality and nothing else. sec 16.10: "If the client did not include a
 // Client Identifier option in the original message, the Reply message MUST NOT include a Client Identifier option."
+//
+// RFC 9915 sec 16.3: "Clients MUST discard any received Advertise message that meets any of the following conditions",
+// and two of the four are here.
 static embed_bool dhcp6_client_id_matches(const Dhcp6Ctx *ctx, const uint8_t *opts, size_t olen)
 {
     uint16_t dlen = 0u;

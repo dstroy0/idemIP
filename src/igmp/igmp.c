@@ -1194,6 +1194,9 @@ static embed_bool igmp_hold(uint8_t *work)
 // Each message that is owed, behind the header of RFC 9776 sec 4. The send path has no place for one at times, and it
 // then waits for the next tick. One that has no path ends, as one that the link loses does: sec 5.1 sends a change
 // again, and a router asks again. The results of the call stay, less the messages, which the caller has no part in.
+//
+// RFC 2113 sec 2.1: "Copied flag: 1 (all fragments must carry the option)", with the value "0 - Router shall examine
+// packet".
 static void igmp_send(uint8_t *work, uint32_t now_ms)
 {
     static const uint8_t alert[IDEMIP_IGMP_RA_LEN] = {(uint8_t)IDEMIP_IGMP_RA_TYPE, (uint8_t)IDEMIP_IGMP_RA_LEN,
@@ -1470,6 +1473,9 @@ void idemip_igmp_find(uint8_t *work)
 // of its version can carry, or a QRV wider than its three bits, since no arriving Query produces one.
 // A Query the host holds no membership for is OK, since RFC 2236 sec 6 ignores it and does not refuse
 // it.
+//
+// RFC 9776 sec 7.2.1 has the Max Resp Code of an IGMPv1 Query at 0: "This MUST be interpreted as a value of 100 (10
+// seconds)."
 void idemip_igmp_query_in(uint8_t *work)
 {
     if (!work)

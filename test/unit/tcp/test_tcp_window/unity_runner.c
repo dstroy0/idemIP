@@ -128,11 +128,11 @@ int main(void)
   run_test(test_the_window_update_is_an_acknowledgment, "test_the_window_update_is_an_acknowledgment", 495);
   run_test(test_a_delayed_acknowledgment_carries_the_new_window, "test_a_delayed_acknowledgment_carries_the_new_window", 512);
   run_test(test_a_buffer_that_gets_smaller_does_not_shrink_the_window, "test_a_buffer_that_gets_smaller_does_not_shrink_the_window", 522);
-  run_test(test_only_a_state_that_receives_data_sends_an_update, "test_only_a_state_that_receives_data_sends_an_update", 531);
-  run_test(test_the_window_stays_within_what_the_field_can_offer, "test_the_window_stays_within_what_the_field_can_offer", 549);
-  run_test(test_operands_that_no_buffer_has_are_refused, "test_operands_that_no_buffer_has_are_refused", 562);
+  run_test(test_only_a_state_that_receives_data_sends_an_update, "test_only_a_state_that_receives_data_sends_an_update", 533);
+  run_test(test_the_window_stays_within_what_the_field_can_offer, "test_the_window_stays_within_what_the_field_can_offer", 551);
+  run_test(test_operands_that_no_buffer_has_are_refused, "test_operands_that_no_buffer_has_are_refused", 564);
 #endif
-  run_test(test_a_build_without_the_receiver_rule_refuses_its_entry, "test_a_build_without_the_receiver_rule_refuses_its_entry", 575);
+  run_test(test_a_build_without_the_receiver_rule_refuses_its_entry, "test_a_build_without_the_receiver_rule_refuses_its_entry", 577);
 
   return UNITY_END();
 }

@@ -917,9 +917,9 @@ void test_a_server_in_not_ecn_mode_stays_there(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_SYN_RECEIVED, server.state);
 }
 
-// Sec 3.1.5: a handshake with both kinds of SYN ends with a RST. The reset has the numbers that the client accepts in
-// SYN-SENT, where RFC 9293 sec 3.10.7.3 needs the ACK, and in ESTABLISHED, where RFC 5961 sec 3.2 needs RCV.NXT. A SYN
-// with another sequence number is not valid, and ends nothing.
+// Sec 3.1.5: a host that gets both kinds of SYN in one handshake "MUST reset the connection with a RST packet". The
+// reset has the numbers that the client accepts in SYN-SENT, where RFC 9293 sec 3.10.7.3 needs the ACK, and in
+// ESTABLISHED, where RFC 5961 sec 3.2 needs RCV.NXT. A SYN with another sequence number is not valid, and ends nothing.
 void test_a_handshake_with_both_kinds_of_syn_is_reset(void)
 {
     send_syn();

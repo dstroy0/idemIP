@@ -58,6 +58,8 @@ void idemip_ip6_addr_clear(uint8_t *work)
     IP6_ADDR_IO(work)->status = IDEMIP_OK;
 }
 
+// RFC 7371 sec 3: "Implementations MUST treat flag bits as separate bits." The flags go to the caller as they are, and
+// neither the type nor the scope depends on them.
 void idemip_ip6_addr_classify(uint8_t *work)
 {
     if (!work)

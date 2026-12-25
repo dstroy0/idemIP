@@ -1388,6 +1388,8 @@ void idemip_nd6_neighbor_used(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// RFC 4861 sec 7.2.2: "The sender MUST return ICMP destination unreachable indications with code 3 (Address
+// Unreachable) for each packet queued awaiting address resolution." Each call gives one of those packets back.
 void idemip_nd6_neighbor_remove(uint8_t *work)
 {
     if (!work)

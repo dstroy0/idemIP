@@ -448,7 +448,8 @@ static void expect_frame(unsigned index, uint8_t netif, const uint8_t *mac, uint
 // --- the usual send ----------------------------------------------------------
 
 // RFC 1122 sec 3.3.1.1 (b) sends straight to a host of a connected network, on the interface of that network and from
-// its address. RFC 894 has the shortest frame at 46 octets of data, with zeros behind the datagram.
+// its address. RFC 894 has the shortest frame at 46 octets of data, with zeros behind the datagram. The Total Length
+// does not count them. RFC 3828 sec 3.4: "The sender IP module MUST NOT pad the IP payload with extra octets".
 void test_a_datagram_to_a_neighbor_goes_out_at_once(void)
 {
     learn(PEER0, g_peer_mac, 0u);
@@ -695,7 +696,8 @@ void test_a_destination_with_no_route_is_refused(void)
 }
 
 // RFC 3927 sec 2.6.2: a link-local destination, or a link-local source, never goes to a router. The sender asks for the
-// destination itself.
+// destination itself. RFC 3927 sec 2.6.2: "the sender MUST ARP for the destination address and then send its packet
+// directly to the destination on the same physical link".
 void test_a_link_local_datagram_goes_to_no_router(void)
 {
     static const uint32_t far_ll = 0xA9FE0909u;
@@ -2175,7 +2177,9 @@ static void expect_nothing_owed(void)
 }
 
 // RFC 9776 sec 5.1: "A change of interface state causes the system to immediately transmit a State-Change Report from
-// that interface", and it goes again as many times as the Robustness Variable has. The tick sends those.
+// that interface", and it goes again as many times as the Robustness Variable has. The tick sends those. Each one has
+// the Router Alert option of RFC 2113 sec 2.1: "Copied flag: 1 (all fragments must carry the option)", with the value
+// "0 - Router shall examine packet".
 void test_a_membership_sends_its_reports(void)
 {
     IgmpIo *const ig = group_up();

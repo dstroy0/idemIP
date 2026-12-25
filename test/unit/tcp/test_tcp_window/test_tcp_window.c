@@ -525,6 +525,8 @@ void test_a_buffer_that_gets_smaller_does_not_shrink_the_window(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out()->status);
     TEST_ASSERT_EQUAL_UINT32(4000u, out()->vars.rcv_wnd);
     TEST_ASSERT_FALSE(out()->res.wnd_update);
+    receive(8000u, 0u, 4000u);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(8000u, out()->vars.rcv_wnd, "the edge moves to the right");
 }
 
 // After the FIN of the peer, no more data comes, so no update goes.

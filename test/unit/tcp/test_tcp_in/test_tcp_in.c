@@ -423,6 +423,13 @@ void test_an_option_of_a_known_kind_at_the_wrong_length_is_not_read(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IO(work_a)->status, "the walk still steps over every option");
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IO(work_a)->opts.present, "an option was read at a length it does not have");
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, IO(work_a)->opts.mss, "an MSS was taken from an option of the wrong length");
+
+    static const uint8_t right[4] = {2u, 4u, 0x05u, 0xB4u};
+    total = wire(100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 4096u, right, 4u, NULL, 0u);
+    aim_parse(work_a, total, 0u);
+    TcpIn.parse(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(1460u, IO(work_a)->opts.mss, "an option at its right length was not read");
 }
 
 // RFC 2018 sec 3: "A SACK option that specifies n blocks will have a length of 8*n+2 bytes, so the 40

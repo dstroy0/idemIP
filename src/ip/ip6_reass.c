@@ -891,6 +891,8 @@ void idemip_ip6_reass_reclaim(uint8_t *work)
 
 // RFC 8200 sec 4.5's 60-second bound, one entry for each call. It owes a Time Exceeded where "the first fragment (i.e.,
 // the one with a Fragment Offset of zero) has been received". An abandoned entry owes none, and its key goes free here.
+// RFC 8200 sec 4.5: "reassembly of that packet must be abandoned and all the fragments that have been received for that
+// packet must be discarded".
 void idemip_ip6_reass_tick(uint8_t *work)
 {
     if (!work)

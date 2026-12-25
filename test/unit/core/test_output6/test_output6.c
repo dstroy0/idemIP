@@ -1618,7 +1618,8 @@ void test_a_listener_sends_its_reports(void)
 }
 
 // RFC 9777 sec 8.2.1: beside a querier of MLDv1, a host sends the messages of MLDv1. RFC 2710 sec 3.7 has a Report go
-// to its group, and a Done to each router. The group has a wider scope here, and the source is link-local still.
+// to its group, and a Done to each router. The group has a wider scope here, and the source is link-local still. RFC
+// 2710 sec 3.7: "MUST NOT send an MLD message longer than 24 octets".
 void test_an_older_querier_has_its_own_messages(void)
 {
     static const Addr6 wide = MC6(5u, 0x99u);

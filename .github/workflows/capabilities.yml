@@ -172,6 +172,24 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure --timeout 120
 
+  # The job above has every feature off at one time, and the matrix has every feature on. A function that one #if holds,
+  # and that code outside that #if calls, compiles in both. This job turns off one feature at a time.
+  each:
+    name: each feature off alone
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+
+      - name: Install Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+
+      - name: Compile the library with each feature off
+        run: python3 tools/dev_env/eachoff.py build/each -G Ninja
+
   # idemIP takes every machine word whose width is a power of two, as MMgr and embedded_types do. Each
   # word builds the full set with the same -Werror flags and runs every suite, so a defect at one word
   # fails the run at that word.

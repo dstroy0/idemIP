@@ -1576,6 +1576,11 @@ void test_the_handshake_acknowledgment_does_not_open_the_window(void)
     IO(work_a)->state = IDEMIP_TCP_STATE_SYN_SENT;
     TcpOut.cc_ack(work_a);
     TEST_ASSERT_EQUAL_UINT32(iw, IO(work_a)->ctl.cwnd);
+
+    IO(work_a)->state = IDEMIP_TCP_STATE_ESTABLISHED;
+    IO(work_a)->timer_args.acked = 1460u;
+    TcpOut.cc_ack(work_a);
+    TEST_ASSERT_GREATER_THAN_UINT32_MESSAGE(iw, IO(work_a)->ctl.cwnd, "an acknowledgment of data opens the window");
 }
 
 // RFC 6298 (5.7): "If the timer expires awaiting the ACK of a SYN segment and the TCP implementation
@@ -1611,7 +1616,8 @@ void test_a_syn_timeout_floors_the_rto_at_three_seconds_once_data_begins(void)
 // RFC 6298 sec 3: "RTT samples MUST NOT be made using segments that were retransmitted (and thus for
 // which it is ambiguous whether the reply was for the first instance of the packet or a later
 // instance)." The estimator resumes once an ACK of new data ends the ambiguity.
-// RFC 9293 MUST-18 has this rule of Karn.
+// RFC 9293 MUST-18 has this rule of Karn, and RFC 6298 sec 3 has it as "TCP MUST use Karn's algorithm [KP87] for taking
+// RTT samples."
 void test_a_sample_taken_across_a_retransmission_is_refused(void)
 {
     conn(work_a, 1000u, 1000u, 65535u);
@@ -3254,6 +3260,12 @@ void test_a_retransmission_and_a_window_probe_carry_no_ect_and_no_cwr(void)
     TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_NOT_ECT, IO(work_a)->res.ecn);
     TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_TCP_ACK, IO(work_a)->build_args.flags);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_CWR_OWED) != 0u);
+
+    // New data in an open window has both.
+    ecn_build(work_a, 1000u, (uint8_t)IDEMIP_TCP_ACK, 8u, owed);
+    TcpOut.ecn(work_a);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)IDEMIP_ECN_ECT0, IO(work_a)->res.ecn);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_CWR), IO(work_a)->build_args.flags);
 }
 
 // Sec 6.1.1: a host that "has received at least one non-ECN-setup SYN or non-ECN-setup SYN-ACK packet
@@ -4525,7 +4537,7 @@ void test_a_loss_held_by_the_scoreboard_takes_no_fast_retransmit(void)
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u);
 }
 
-// sec 9.2: RFC 6675's "DupAck counting" "MUST NOT be used with RACK-TLP". A duplicate ACK on a connection
+// RFC 8985 sec 9.2: "the algorithm [RFC6675] MUST NOT be used with RACK-TLP". A duplicate ACK on a connection
 // with SACK counts nothing and starts no recovery. cc_recover ends the recovery once an ACK covers
 // recover, and RFC 9937 sec 6.4 then gives "cwnd = ssthresh".
 void test_a_sack_recovery_under_rack_counts_no_duplicates_and_ends_at_recover(void)
@@ -4540,6 +4552,12 @@ void test_a_sack_recovery_under_rack_counts_no_duplicates_and_ends_at_recover(vo
     }
     TEST_ASSERT_EQUAL_UINT8(0u, IO(work_a)->ctl.dupacks);
     TEST_ASSERT_TRUE((IO(work_a)->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) == 0u);
+
+    // A connection with no SACK has no RACK, so its duplicates count.
+    IO(work_a)->ctl.flags &= (uint16_t)~IDEMIP_TCP_CTL_SACK_OK;
+    TcpOut.cc_dupack(work_a);
+    TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->ctl.dupacks);
+    IO(work_a)->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_SACK_OK;
 
     IO(work_a)->ctl.flags |= (uint16_t)(IDEMIP_TCP_CTL_RECOVERY | IDEMIP_TCP_CTL_RECOVER_SET);
     IO(work_a)->ctl.recover = 5999u;

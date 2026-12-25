@@ -3063,6 +3063,9 @@ static DispatchDest d_ip6_dest(uint8_t *work, const uint8_t *dst, const uint8_t 
 // Target Address not being multicast, the source being link-local, the Solicited flag against a
 // multicast destination, and the Redirect naming the current first-hop router. That is the division
 // arp_table and d_arp already use.
+//
+// RFC 4861 sec 7.1.1: "A node MUST silently discard any received Neighbor Solicitation messages that do not satisfy all
+// of the following validity checks".
 static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, size_t msg_len, uint8_t type)
 {
     DispatchIo *io = D_IO(work);

@@ -766,6 +766,12 @@ void test_an_option_running_off_the_end_of_an_overloaded_field_discards_the_mess
         feed(work_a);
 
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP4_SELECTING, IDEMIP_DHCP4_IO(work_a)->state, rows[r].why);
+
+        // The same message with no option there is an offer.
+        g_msg[rows[r].at + rows[r].span - 2u] = IDEMIP_DHCP4_OPT_PAD;
+        g_msg[rows[r].at + rows[r].span - 1u] = IDEMIP_DHCP4_OPT_END;
+        feed(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_REQUESTING, IDEMIP_DHCP4_IO(work_a)->state);
     }
 }
 
@@ -1070,6 +1076,24 @@ void test_an_overload_naming_both_fields_is_read_once(void)
                                   "the options in the two overloaded fields were not read");
     TEST_ASSERT_EQUAL_UINT32(600u, IDEMIP_DHCP4_IO(work_a)->lease_s);
     TEST_ASSERT_EQUAL_HEX32(IP_SERVER, IDEMIP_DHCP4_IO(work_a)->server_id);
+}
+
+// RFC 1542 sec 2.1: "The following consistency checks SHOULD be performed on BOOTP messages". A message of 299 octets
+// does not have the minimal header of 300 octets, and one of 300 has it.
+void test_a_message_short_of_the_bootp_header_is_discarded(void)
+{
+    Dhcp4.clear(work_a);
+    to_selecting(work_a);
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_LEASE_TIME, 600u);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_end();
+    g_msg_len = 299u;
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_SELECTING, IDEMIP_DHCP4_IO(work_a)->state);
+    g_msg_len = 300u;
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_REQUESTING, IDEMIP_DHCP4_IO(work_a)->state);
 }
 
 // A call with no message to read has nothing to read on a later tick either, so it is ERR and not
@@ -2633,7 +2657,8 @@ void test_an_inform_asks_for_no_option_108_and_ignores_one(void)
 
 // sec 3.2: "The DHCPv4 client on an IPv4-requiring host MUST NOT include the IPv6-Only Preferred
 // option code in the Parameter Request List of any DHCPv4 packets and MUST ignore that option in
-// packets received from DHCPv4 servers."
+// packets received from DHCPv4 servers." RFC 8925 sec 3.2, for a client that did not ask: "it MUST ignore the IPv6-Only
+// Preferred option in any messages received from the server."
 void test_an_ipv4_requiring_interface_ignores_option_108(void)
 {
     to_selecting(work_a);

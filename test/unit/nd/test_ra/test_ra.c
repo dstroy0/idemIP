@@ -274,7 +274,8 @@ void test_a_solicitation_is_answered_within_the_limits(void)
     TEST_ASSERT_EQUAL_UINT64(9000u, next_at());
 }
 
-// Sec 6.1.1, each check but that of the Checksum.
+// Sec 6.1.1, each check but that of the Checksum. RFC 4861 sec 6.1.1: "A router MUST silently discard any received
+// Router Solicitation messages that do not satisfy all of the following validity checks".
 void test_a_solicitation_that_the_rfc_discards_is_refused(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));

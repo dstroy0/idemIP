@@ -418,7 +418,8 @@ void test_a_refused_hold_reports_no_row(void)
 
 // RFC 1122 sec 3.3.2: "EMTU_R MUST be greater than or equal to 576". RFC 791 sec 3.2 puts the
 // smallest link an internet module must forward at 68 octets, so those 556 data octets can arrive as
-// twelve fragments of 48, and every one of them must be held.
+// twelve fragments of 48, and every one of them must be held. RFC 791 sec 3.1: "All hosts must be prepared to accept
+// datagrams of up to 576 octets (whether they arrive whole or in fragments)."
 void test_a_576_octet_datagram_reassembles_from_its_smallest_fragments(void)
 {
     Ip4Reass.clear(work_a);
