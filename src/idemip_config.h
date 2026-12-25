@@ -989,6 +989,11 @@ EMBED_STATIC_ASSERT(IDEMIP_SLAAC_MAX_DESYNC_S < IDEMIP_SLAAC_TEMP_PREFERRED_S - 
 #define IDEMIP_RA_ITEMS 8u
 #endif
 
+/** @brief The octets of the options that the caller adds to a Router Advertisement, at most. A multiple of 8. */
+#ifndef IDEMIP_RA_OPTIONS_BYTES
+#define IDEMIP_RA_OPTIONS_BYTES 128u
+#endif
+
 /**
  * @brief The hosts that can wait for a unicast answer of one interface at the same time, 1 to 254.
  *
@@ -3241,7 +3246,7 @@ EMBED_STATIC_ASSERT((IDEMIP_NAT64_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 EMBED_STATIC_ASSERT((IDEMIP_PD_PREFERRED_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
                     "IDEMIP_PD_PREFERRED_CTX_BYTES must be a multiple of IDEMIP_ALIGN: the list starts at its end");
 
-// --- ndp: RFC 4861 and RFC 4862 for a host, PER INTERFACE ----------------------------------------
+// --- ndp: RFC 4861 and RFC 4862, PER INTERFACE ---------------------------------------------------
 // One row has one address and what is left of its tries.
 #ifndef IDEMIP_NDP_ROW_ENTRY_SHIFT
 #define IDEMIP_NDP_ROW_ENTRY_SHIFT 5u
@@ -3258,10 +3263,27 @@ EMBED_STATIC_ASSERT((IDEMIP_PD_PREFERRED_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 #ifndef IDEMIP_NDP_CTX_BYTES
 #define IDEMIP_NDP_CTX_BYTES 416u
 #endif
+/**
+ * @brief The Router Advertisement of an interface, which waits here for its place in the ring.
+ *
+ * It has the header, the link-layer address, the MTU, the options of the caller and each item, up to the 1240 octets
+ * that a packet of the least link MTU has room for (RFC 8200 sec 5). Items past that go in one more message.
+ */
+#define IDEMIP_NDP_ADVERT_LEAST_BYTES (32u + IDEMIP_RA_OPTIONS_BYTES + 32u)
+#ifndef IDEMIP_NDP_ADVERT_BYTES
+#define IDEMIP_NDP_ADVERT_BYTES                                                                                        \
+    ((IDEMIP_RA_OPTIONS_BYTES + (32u * (IDEMIP_RA_ITEMS + 1u)) < 1240u)                                                \
+         ? (IDEMIP_RA_OPTIONS_BYTES + (32u * (IDEMIP_RA_ITEMS + 1u)))                                                  \
+         : 1240u)
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_NDP_ADVERT_BYTES >= IDEMIP_NDP_ADVERT_LEAST_BYTES && IDEMIP_NDP_ADVERT_BYTES <= 1240u,
+                    "IDEMIP_NDP_ADVERT_BYTES must hold the options of the caller and one item, in 1240 octets at most");
+EMBED_STATIC_ASSERT(((IDEMIP_NDP_ADVERT_BYTES | IDEMIP_RA_OPTIONS_BYTES) & 7u) == 0u,
+                    "an option of Neighbor Discovery has a multiple of 8 octets");
 #define IDEMIP_NDP_BORROW                                                                                              \
     (IDEMIP_ENABLE_NDP * IDEMIP_ENABLE_IP_OUTPUT *                                                                     \
      (IDEMIP_NDP_CTX_BYTES + (IDEMIP_IP6_ADDRESSES << IDEMIP_NDP_ROW_ENTRY_SHIFT) +                                    \
-      (IDEMIP_NDP_OWED * IDEMIP_NDP_OWED_BYTES)))
+      (IDEMIP_NDP_OWED * IDEMIP_NDP_OWED_BYTES) + (IDEMIP_ENABLE_ND6_ROUTER * IDEMIP_NDP_ADVERT_BYTES)))
 EMBED_STATIC_ASSERT(((IDEMIP_NDP_CTX_BYTES | IDEMIP_NDP_OWED_BYTES) & (IDEMIP_ALIGN - 1u)) == 0u,
                     "IDEMIP_NDP_CTX_BYTES and IDEMIP_NDP_OWED_BYTES must be multiples of IDEMIP_ALIGN");
 EMBED_STATIC_ASSERT(IDEMIP_NDP_OWED >= 1u && IDEMIP_NDP_OWED < 255u, "IDEMIP_NDP_OWED must be 1 to 254");
@@ -3309,7 +3331,7 @@ EMBED_STATIC_ASSERT((IDEMIP_FORWARD_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 #endif
 // Spans the operand block and the context together: 144 and 48 octets on a target with 8-octet pointers.
 #ifndef IDEMIP_RA_CTX_BYTES
-#define IDEMIP_RA_CTX_BYTES 192u
+#define IDEMIP_RA_CTX_BYTES 208u
 #endif
 // A waiting answer is an address of 16 octets, its deadline and its state.
 #ifndef IDEMIP_RA_ANSWER_SHIFT

@@ -128,7 +128,7 @@ option(IDEMIP_ENABLE_RA_UNICAST "RFC 7772 sec 5.1 unicast answers of a router to
 option(IDEMIP_ENABLE_IP6_OPTION_LIMITS "RFC 8504 sec 5.3 limits on the options of an IPv6 packet" ON)
 option(IDEMIP_ENABLE_IP6_KNOWN_LOCAL "RFC 10076 sec 3.3 known-local unique local addresses" ON)
 option(IDEMIP_ENABLE_SSM "RFC 4604 host rules for source-specific multicast in IGMP and MLD" ON)
-option(IDEMIP_ENABLE_NDP "RFC 4861 and RFC 4862 for a host, run by dispatch and the tick" ON)
+option(IDEMIP_ENABLE_NDP "RFC 4861 and RFC 4862, run by dispatch and the tick" ON)
 option(IDEMIP_ENABLE_FORWARD "RFC 1812 sec 5.2.1 and RFC 8200 sec 3 for a router, run by dispatch" ON)
 option(IDEMIP_ENABLE_PD_PREFERRED "RFC 9762 P flag of a prefix, for DHCPv6 prefix delegation" ON)
 option(IDEMIP_ENABLE_TCP_ACCECN "RFC 9768 Accurate ECN feedback in TCP" ON)

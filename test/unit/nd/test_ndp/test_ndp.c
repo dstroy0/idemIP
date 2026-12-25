@@ -1052,3 +1052,175 @@ void test_a_tick_without_the_unit_asks_for_no_router(void)
         TEST_ASSERT_EQUAL_UINT(asked + with, count(0u, RS));
     }
 }
+
+// --- the messages of a router ------------------------------------------------
+
+#if IDEMIP_ENABLE_ND6_ROUTER
+
+#define RA ((uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT)
+
+// A router that sent its first messages, and whose next one is a long time away.
+static void one_router(void)
+{
+    router_config(0u);
+    hosts_up(1u);
+    router_start(0u);
+    run_for(70000u);
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT(IDEMIP_RA_INITIAL_COUNT, count(0u, RA));
+    g_logged = 0u;
+}
+
+static void hurry(void)
+{
+    (void)advertised(0u);
+    Ra.announce(g_host[0].u.ra);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RA_IO(g_host[0].u.ra)->status);
+}
+
+#endif
+
+// Router Advertisements come from a router alone.
+void test_a_host_does_not_advertise(void)
+{
+#if IDEMIP_ENABLE_ND6_ROUTER
+    router_config(0u);
+    hosts_up(1u);
+    unit()->bind_args.router = EMBED_FALSE;
+    Ndp.bind(g_host[0].u.ndp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, unit()->status);
+    // With no such borrow, the interface sends none.
+    unit()->bind_args.router = EMBED_TRUE;
+    unit()->bind_args.ra = NULL;
+    bind_again();
+    router_start(0u);
+    run_for(70000u);
+    TEST_ASSERT_NOT_NULL(link_local(0u));
+    TEST_ASSERT_EQUAL_UINT(0u, count(0u, RA));
+    TEST_ASSERT_FALSE(has_group(0u, g_all_routers));
+#else
+    TEST_IGNORE_MESSAGE("the build has no router");
+#endif
+}
+
+// RFC 4861 sec 4.2 has a link-local address as the source, so the first message waits for the end of its test.
+void test_the_first_message_waits_for_the_link_local_address(void)
+{
+#if IDEMIP_ENABLE_ND6_ROUTER
+    static const IdemIpDadCfg slow = {.transmits = 40u};
+    router_config(0u);
+    g_config[0].dad_cfg = &slow;
+    hosts_up(1u);
+    router_start(0u);
+    run_for(30000u);
+    TEST_ASSERT_NULL(link_local(0u));
+    TEST_ASSERT_EQUAL_UINT(0u, count(0u, RA));
+    run_for(40000u);
+    TEST_ASSERT_NOT_NULL(link_local(0u));
+    TEST_ASSERT_NOT_EQUAL_UINT(0u, count(0u, RA));
+#else
+    TEST_IGNORE_MESSAGE("the build has no router");
+#endif
+}
+
+// A message that finds the ring full waits, and it goes whole when the ring has room.
+void test_a_full_ring_does_not_lose_an_advertisement(void)
+{
+#if IDEMIP_ENABLE_ND6_ROUTER
+    one_router();
+    hurry();
+    fill_the_ring();
+    g_logged = 0u;
+    run_for(IDEMIP_RA_INITIAL_INTERVAL_MS + 10u);
+    TEST_ASSERT_EQUAL_UINT(0u, count(0u, RA));
+    g_host[0].room = 1000u;
+    run_for(2u);
+    TEST_ASSERT_EQUAL_UINT(1u, count(0u, RA));
+    const Packet *const p = sent(0u, RA, 0u);
+    const uint8_t *const ip = ip_of(p);
+    TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_RA_HDR_LEN + 8u + 32u, idemip_ip6_payload_len(ip));
+    TEST_ASSERT_EQUAL_HEX16(
+        0u, idemip_icmp6_cksum_compute(icmp_of(p), idemip_ip6_payload_len(ip), idemip_ip6_src(ip), idemip_ip6_dst(ip)));
+#else
+    TEST_IGNORE_MESSAGE("the build has no router");
+#endif
+}
+
+// RFC 4861 sec 6.2.2: "An interface may become an advertising interface at times other than system startup." One that
+// comes up is such an interface, and sec 6.2.4 has its first messages soon.
+void test_a_router_advertises_again_when_its_link_comes_back(void)
+{
+#if IDEMIP_ENABLE_ND6_ROUTER
+    static const uint16_t flags[2] = {(uint16_t)IDEMIP_NETIF_FLAG_LINK_UP, (uint16_t)IDEMIP_NETIF_FLAG_UP};
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        one_router();
+        set_flags(0u, 0u, flags[i]);
+        run_for(10u);
+        g_logged = 0u;
+        run_for(700000u);
+        TEST_ASSERT_EQUAL_UINT(0u, count(0u, RA));
+        TEST_ASSERT_EQUAL(i == 0u, has_group(0u, g_all_routers));
+        set_flags(0u, flags[i], 0u);
+        run_for(70000u);
+        TEST_ASSERT_GREATER_OR_EQUAL_UINT(IDEMIP_RA_INITIAL_COUNT, count(0u, RA));
+        TEST_ASSERT_TRUE(has_group(0u, g_all_routers));
+    }
+#else
+    TEST_IGNORE_MESSAGE("the build has no router");
+#endif
+}
+
+// RFC 4861 sec 6.2.2 has the group of the routers. With no room for the Report before it, the join waits.
+void test_the_group_of_the_routers_waits_for_the_ring(void)
+{
+#if IDEMIP_ENABLE_ND6_ROUTER
+    router_config(0u);
+    hosts_up(1u);
+    run_for(3000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(0u, g_own, 3000u, EMBED_FALSE));
+    run_for(3000u);
+    fill_the_ring();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, remove_one(g_own));
+    router_start(0u);
+    run_for(100u);
+    TEST_ASSERT_FALSE(has_group(0u, g_all_routers));
+    g_host[0].room = 1000u;
+    run_for(100u);
+    TEST_ASSERT_TRUE(has_group(0u, g_all_routers));
+#else
+    TEST_IGNORE_MESSAGE("the build has no router");
+#endif
+}
+
+// A configuration that RFC 4861 sec 6.2.1 does not allow gives no message, and the unit does not try without an end.
+void test_a_router_with_a_configuration_that_is_not_valid_is_silent(void)
+{
+#if IDEMIP_ENABLE_ND6_ROUTER
+    one_router();
+    hurry();
+    g_advertised.lifetime_s = 1u;
+    run_for(IDEMIP_RA_INITIAL_INTERVAL_MS + 10u);
+    TEST_ASSERT_EQUAL_UINT(0u, count(0u, RA));
+    g_advertised.lifetime_s = 1800u;
+    run_for(2u * IDEMIP_RA_INITIAL_INTERVAL_MS);
+    TEST_ASSERT_NOT_EQUAL_UINT(0u, count(0u, RA));
+#else
+    TEST_IGNORE_MESSAGE("the build has no router");
+#endif
+}
+
+// A message that the caller has due already goes out too.
+void test_a_message_that_is_due_goes_out(void)
+{
+#if IDEMIP_ENABLE_ND6_ROUTER
+    one_router();
+    g_now += 700000u;
+    const RaIo *const io = advertised(0u);
+    Ra.tick(g_host[0].u.ra);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    run_for(2u);
+    TEST_ASSERT_EQUAL_UINT(1u, count(0u, RA));
+#else
+    TEST_IGNORE_MESSAGE("the build has no router");
+#endif
+}

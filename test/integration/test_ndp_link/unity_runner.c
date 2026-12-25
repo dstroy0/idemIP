@@ -28,6 +28,10 @@ extern void test_a_redirect_changes_the_next_hop(void);
 extern void test_an_address_of_the_caller_gets_its_test(void);
 extern void test_an_interface_that_goes_down_begins_again(void);
 extern void test_a_router_configures_nothing_from_another_router(void);
+extern void test_a_router_configures_the_hosts_of_its_link(void);
+extern void test_a_router_answers_a_host_that_asks(void);
+extern void test_a_router_that_stops_is_no_router_for_its_hosts(void);
+extern void test_a_router_hears_a_router_that_does_not_agree(void);
 
 
 /*=======Mock Management=====*/
@@ -110,6 +114,10 @@ int main(void)
   run_test(test_an_address_of_the_caller_gets_its_test, "test_an_address_of_the_caller_gets_its_test", 586);
   run_test(test_an_interface_that_goes_down_begins_again, "test_an_interface_that_goes_down_begins_again", 635);
   run_test(test_a_router_configures_nothing_from_another_router, "test_a_router_configures_nothing_from_another_router", 664);
+  run_test(test_a_router_configures_the_hosts_of_its_link, "test_a_router_configures_the_hosts_of_its_link", 706);
+  run_test(test_a_router_answers_a_host_that_asks, "test_a_router_answers_a_host_that_asks", 733);
+  run_test(test_a_router_that_stops_is_no_router_for_its_hosts, "test_a_router_that_stops_is_no_router_for_its_hosts", 760);
+  run_test(test_a_router_hears_a_router_that_does_not_agree, "test_a_router_hears_a_router_that_does_not_agree", 789);
 
   return UNITY_END();
 }

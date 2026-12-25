@@ -680,3 +680,131 @@ void test_a_router_configures_nothing_from_another_router(void)
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP6_NA_FLAG_R | IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O,
                            icmp_of(p)[IDEMIP_ICMP6_OFF_NA_FLAGS]);
 }
+
+// --- a router ----------------------------------------------------------------
+
+#if IDEMIP_ENABLE_ND6_ROUTER
+
+#define RA ((uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT)
+#define RS ((uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT)
+
+static uint16_t lifetime_of(const Packet *advert)
+{
+    return idemip_icmp6_ra_lifetime(icmp_of(advert));
+}
+
+// The default router of a host, or null.
+static const uint8_t *router_of(uint8_t at)
+{
+    return (send_data(at, g_far, NULL) == IDEMIP_OK) ? IDEMIP_OUTPUT_IO(g_host[at].u.output)->next_hop6 : NULL;
+}
+
+#endif
+
+// RFC 4861 sec 6.2: a router and a host with this library alone. The router sends its first messages, the host makes an
+// address from the prefix, and the packets of the host for other networks go to the router.
+void test_a_router_configures_the_hosts_of_its_link(void)
+{
+#if IDEMIP_ENABLE_ND6_ROUTER
+    router_config(0u);
+    hosts_up(2u);
+    router_start(0u);
+    run_for(9u * IDEMIP_RA_INITIAL_INTERVAL_MS);
+    Addr6 router;
+    keep(router, link_local(0u));
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT(IDEMIP_RA_INITIAL_COUNT, count(0u, RA));
+    const uint8_t *const ip = ip_of(sent(0u, RA, 0u));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(router, idemip_ip6_src(ip), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_all_nodes, idemip_ip6_dst(ip), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT8(255u, idemip_ip6_hop_limit(ip));
+    TEST_ASSERT_EQUAL_UINT16(1800u, lifetime_of(sent(0u, RA, 0u)));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_net, global(1u), 8u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(router, router_of(1u), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT(0u, count(1u, RA));
+    TEST_ASSERT_NULL_MESSAGE(global(0u), "a router makes no address from its own message");
+#else
+    TEST_IGNORE_MESSAGE("the build has no router");
+#endif
+}
+
+// RFC 4861 sec 6.2.2: "A router MUST join the all-routers multicast address on an advertising interface." The
+// solicitations go there, and sec 6.2.6 has the answer after "a random delay within the range 0 through
+// MAX_RA_DELAY_TIME".
+void test_a_router_answers_a_host_that_asks(void)
+{
+#if IDEMIP_ENABLE_ND6_ROUTER
+    router_config(0u);
+    hosts_up(2u);
+    set_flags(1u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_UP);
+    run_for(3000u);
+    TEST_ASSERT_FALSE_MESSAGE(has_group(0u, g_all_routers), "the interface does not advertise yet");
+    router_start(0u);
+    run_for(70000u);
+    TEST_ASSERT_TRUE(has_group(0u, g_all_routers));
+    const unsigned before = count(0u, RA);
+    set_flags(1u, (uint16_t)IDEMIP_NETIF_FLAG_UP, 0u);
+    run_for(3000u);
+    const Packet *const asked = sent(1u, RS, 0u);
+    TEST_ASSERT_NOT_NULL(asked);
+    const Packet *const answer = sent(0u, RA, before);
+    TEST_ASSERT_NOT_NULL_MESSAGE(answer, "the host has no answer");
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(IDEMIP_RA_MAX_DELAY_MS, answer->at - asked->at);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_net, global(1u), 8u);
+#else
+    TEST_IGNORE_MESSAGE("the build has no router");
+#endif
+}
+
+// RFC 4861 sec 6.2.5: the final messages have a Router Lifetime of zero, and the interface then leaves the group of the
+// routers.
+void test_a_router_that_stops_is_no_router_for_its_hosts(void)
+{
+#if IDEMIP_ENABLE_ND6_ROUTER
+    router_config(0u);
+    hosts_up(2u);
+    router_start(0u);
+    run_for(20000u);
+    TEST_ASSERT_NOT_NULL(router_of(1u));
+    const unsigned before = count(0u, RA);
+    router_stop(0u);
+    run_for(4u * IDEMIP_RA_MIN_DELAY_MS);
+    TEST_ASSERT_EQUAL_UINT(before + IDEMIP_RA_FINAL_COUNT, count(0u, RA));
+    for (unsigned i = 0u; i < IDEMIP_RA_FINAL_COUNT; i++)
+    {
+        TEST_ASSERT_EQUAL_UINT16(0u, lifetime_of(sent(0u, RA, before + i)));
+    }
+    TEST_ASSERT_NULL(router_of(1u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_RA_IDLE, IDEMIP_RA_IO(g_host[0].u.ra)->state);
+    TEST_ASSERT_FALSE(has_group(0u, g_all_routers));
+    g_logged = 0u;
+    run_for(700000u);
+    TEST_ASSERT_EQUAL_UINT(0u, count(0u, RA));
+#else
+    TEST_IGNORE_MESSAGE("the build has no router");
+#endif
+}
+
+// RFC 4861 sec 6.2.7: "Routers SHOULD inspect valid Router Advertisements sent by other routers and verify that the
+// routers are advertising consistent information on a link." The application hears of a message that does not agree.
+void test_a_router_hears_a_router_that_does_not_agree(void)
+{
+#if IDEMIP_ENABLE_ND6_ROUTER
+    router_config(0u);
+    g_advertised.cur_hop = 33u;
+    hosts_up(1u);
+    router_start(0u);
+    run_for(4000u);
+    (void)events(0u);
+    advertisement(1800u, 0u); // it has a Cur Hop Limit of 33
+    tell(g_router, g_all_nodes);
+    deliver_wire();
+    TEST_ASSERT_EQUAL_HEX16(0u, events(0u));
+    g_advertised.cur_hop = 64u;
+    tell(g_router, g_all_nodes);
+    deliver_wire();
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_NDP_EV_CONFLICT, events(0u));
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_RA_CONFLICT_HOP, IDEMIP_RA_IO(g_host[0].u.ra)->conflict);
+#else
+    TEST_IGNORE_MESSAGE("the build has no router");
+#endif
+}

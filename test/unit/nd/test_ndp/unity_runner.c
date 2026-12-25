@@ -45,6 +45,13 @@ extern void test_an_advertisement_of_our_address(void);
 extern void test_the_answer_goes_straight_to_the_neighbor(void);
 extern void test_an_entry_of_another_owner_changes_no_row(void);
 extern void test_a_tick_without_the_unit_asks_for_no_router(void);
+extern void test_a_host_does_not_advertise(void);
+extern void test_the_first_message_waits_for_the_link_local_address(void);
+extern void test_a_full_ring_does_not_lose_an_advertisement(void);
+extern void test_a_router_advertises_again_when_its_link_comes_back(void);
+extern void test_the_group_of_the_routers_waits_for_the_ring(void);
+extern void test_a_router_with_a_configuration_that_is_not_valid_is_silent(void);
+extern void test_a_message_that_is_due_goes_out(void);
 
 
 /*=======Mock Management=====*/
@@ -144,6 +151,13 @@ int main(void)
   run_test(test_the_answer_goes_straight_to_the_neighbor, "test_the_answer_goes_straight_to_the_neighbor", 989);
   run_test(test_an_entry_of_another_owner_changes_no_row, "test_an_entry_of_another_owner_changes_no_row", 1006);
   run_test(test_a_tick_without_the_unit_asks_for_no_router, "test_a_tick_without_the_unit_asks_for_no_router", 1032);
+  run_test(test_a_host_does_not_advertise, "test_a_host_does_not_advertise", 1083);
+  run_test(test_the_first_message_waits_for_the_link_local_address, "test_the_first_message_waits_for_the_link_local_address", 1106);
+  run_test(test_a_full_ring_does_not_lose_an_advertisement, "test_a_full_ring_does_not_lose_an_advertisement", 1126);
+  run_test(test_a_router_advertises_again_when_its_link_comes_back, "test_a_router_advertises_again_when_its_link_comes_back", 1150);
+  run_test(test_the_group_of_the_routers_waits_for_the_ring, "test_the_group_of_the_routers_waits_for_the_ring", 1174);
+  run_test(test_a_router_with_a_configuration_that_is_not_valid_is_silent, "test_a_router_with_a_configuration_that_is_not_valid_is_silent", 1196);
+  run_test(test_a_message_that_is_due_goes_out, "test_a_message_that_is_due_goes_out", 1213);
 
   return UNITY_END();
 }
