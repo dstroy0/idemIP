@@ -76,11 +76,7 @@ def c_compiler_name():
 def resolve_build_dir(explicit=None):
     """Return the absolute build directory, defaulting to the ../build that .clangd expects.
 
-    Every tool in this tree that needs to know where the build went calls this. It stood in two
-    implementations until 2026-09-16: this one, which takes --build-dir, and a four-candidate guess
-    inside tools/dev_env/docsgen.py, which took nothing. The two disagreed the moment anyone passed
-    --build-dir, and docsgen then reported a built idemip_sizes as missing and printed a rebuild
-    command naming a directory that did not exist.
+    Each tool of this tree that needs the build directory calls this, so --build-dir has one meaning.
     """
     if explicit:
         return os.path.abspath(explicit)

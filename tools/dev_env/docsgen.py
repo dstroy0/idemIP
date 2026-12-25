@@ -3,14 +3,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 """Write the parts of docs/index.html that are facts about this tree, from this tree.
 
-README.md printed a footprint of 20328 / 4976 / 30280 while idemip_sizes printed 20872 / 5376 /
-31624, and nothing in the repository noticed. idemip_config.h predicted exactly that in its own
-comment - "a number in this comment goes stale the moment it is right, and one already had" - and
-then the README went stale anyway, because a number typed into prose has nothing holding it.
-
-A documentation page is worse than a README for this. It is longer, it is read by people who cannot
-check it against the source, and it is the first thing anyone sees. So the parts of it that are
-facts are not typed: every region between
+People who cannot check a page against the source read it. A number that a person typed there goes
+stale, and nothing finds it. So the parts of the page that are facts come from the tree: each region
+between
 
     <!-- docsgen:NAME -->  ...  <!-- /docsgen:NAME -->
 
@@ -54,8 +49,7 @@ import sys
 
 ROOT = os.getcwd()
 
-# tools/build.py owns the build layout. Import it instead of carrying a second copy of where the
-# build went; see resolve_build_dir there for what the two copies cost before they were folded.
+# tools/build.py owns the build layout, and resolve_build_dir there is the one place that knows it.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 import build  # noqa: E402
 
@@ -147,10 +141,7 @@ def unit(rel):
 
 def sizes():
     """Run idemip_sizes and read back every borrow term and the sums."""
-    # Where the build went is tools/build.py's to answer, not this script's. This guessed at four
-    # paths and took no --build-dir, so it called a built idemip_sizes missing whenever anyone put
-    # the build anywhere but ../build, and then printed a rebuild command for a directory that did
-    # not exist.
+    # tools/build.py knows where the build is, and --build-dir can name another place.
     exe = build.resolve_built_tool("idemip_sizes", BUILD_DIR)
     if exe is None:
         sys.exit(

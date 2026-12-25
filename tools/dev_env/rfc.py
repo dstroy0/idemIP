@@ -198,7 +198,7 @@ def fetch(number):
     # This closes acquisition, not use. The documents in docs/learn/RFC and in .rfc-cache stay
     # readable, and every other mode of this tool runs entirely off local text.
     raise SystemExit(
-        "RFC %s is not vendored and not cached, and this tool no longer fetches.\n"
+        "RFC %s is not vendored and not cached, and this tool does not fetch.\n"
         "  Acquire it through the toolkit, which coordinates with every other session on this\n"
         "  machine and normalizes line endings deliberately:\n"
         "      python <repo_tools>/data/data_fetch/corpus.py get %s --tree . --corpus docs/learn/RFC\n"
