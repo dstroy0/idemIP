@@ -268,6 +268,20 @@ RFC6979-A.3 it is a program in Java that shows the algorithm
 RFC8017-7 the library has no encryption with RSA
 RFC8017-A the caller gives the numbers of a key, and the library reads no ASN.1 of one
 RFC8017-C the caller gives the numbers of a key, and the library reads no ASN.1 of one
+FIPS203-1 it names the scheme, and no operation
+FIPS203-2 it defines words and signs, and no operation
+FIPS203-3.1 it tells what a KEM is, and sec 5 to sec 7 have the operations
+FIPS203-C it gives the changes of the document
+FIPS204-1 it names the scheme, and no operation
+FIPS204-2 it defines words and signs, and no operation
+FIPS204-3.1 it tells what the security of the scheme is, and no operation
+FIPS204-3.2 it tells how the scheme came from older ones, and sec 5 to sec 7 have the operations
+FIPS204-3.3 it is an overview of the scheme, and sec 5 to sec 7 have the operations
+FIPS204-3.5 its rules are for the application that keeps the keys and binds them to a person
+FIPS204-D it gives the changes of the document
+FIPS205-1 it names the scheme, and no operation
+FIPS205-2 it defines words and signs, and no operation
+FIPS205-A it gives the changes of the document
 
 [caller]
 RFC9293-3.8.5-SHOULD-1 e196031f the application chooses the urgent mechanism, with TcpOutRunArgs::urgent
@@ -481,6 +495,39 @@ FIPS186-5-6.2-SHALL-1 0c17e425 the application gives ecdsa_p256 a key for signat
 FIPS186-5-6.4-SHALL-5 0d84b454 the application selects ecdsa_p256 for a process that needs 128 bits of strength or fewer
 FIPS186-5-A.2.3-STEP-2 4c9cb385 the application draws the 32 octets of the private key for ed25519.public_key, from hmac_drbg.draw
 FIPS186-5-A.2.3-STEP-1b 5d3a3493 the application draws the 32 octets of the private key for ed25519.public_key, from hmac_drbg.draw
+FIPS203-3.3-SHALL-3 4191fd31 the application derives its keys from the shared secret, with hkdf or kdf_counter
+FIPS203-3.3-SHOULD-2 e4472209 the application combines the shared secret with a different key exchange
+FIPS203-3.3-SHALL-5 54a63586 the application gives ml_kem a source with 192 bits of security strength, as ml_kem.h tells
+FIPS203-5.1-MUST-1 2f2f1ef3 the application keeps the decapsulation key private after ml_kem.generate, and no octet of the seed goes out
+FIPS203-5.1-MUST-2 8cbef6eb the application keeps the decapsulation key private after ml_kem.generate, and no octet of the seed goes out
+FIPS203-7-MUST-1 c39a34d7 the application selects ML-KEM-768 with its call of ml_kem, which has no other parameter set
+FIPS203-7-SHALL-1 bf52b39c the application selects ML-KEM-768 with its call of ml_kem, which has no other parameter set
+FIPS203-7.1-SHALL-1 2394c0c8 the application keeps the decapsulation key private after ml_kem.generate
+FIPS203-7.1-STEP-1 e954f83e an application that has the seed gives it as the source of ml_kem.generate, and compares the two key pairs
+FIPS203-8-SHOULD-1 0e4d752d the application selects the parameter set for the protection that it needs
+FIPS203-8-SHOULD-2 879ca785 the application selects the parameter set for the protection that it needs
+FIPS204-3.6.1-SHALL-2 827ff745 the application gives ml_dsa a source with the security strength of the parameter set, as ml_dsa.h tells
+FIPS204-3.6.1-SHALL-3 a52fe740.2 the application gives ml_dsa a source with the security strength of the parameter set, as ml_dsa.h tells
+FIPS204-3.6.1-SHOULD-1 a52fe740.1 the application gives ml_dsa a source with the security strength of the parameter set, as ml_dsa.h tells
+FIPS204-3.6.3-SHALL-2 3d6f9581 the application that keeps the seed of ml_dsa.generate guards it as it guards the private key
+FIPS204-5.4-SHOULD-1 59cacc0e the application writes the identifier of a signature, and gives the form, the hash and the context to ml_dsa.sign
+FIPS204-5.4-SHOULD-2 821ded21 the application writes the identifier of a signature, and gives the form, the hash and the context to ml_dsa.sign
+FIPS204-5.4-SHOULD-3 ee7189a9 the application writes the identifier of a signature, and gives the form, the hash and the context to ml_dsa.sign
+FIPS204-5.4-MUST-1 a5abe39d the application that hashes the content itself does it in a validated module, and ml_dsa.sign takes the content
+FIPS204-5.4.1-MUST-1 6e141d7d the application that hashes the content itself does it in a validated module, and ml_dsa.verify takes the content
+FIPS204-5.4.1-SHOULD-1 38e2c742.1 the application reads the identifier of a signature, and gives the form, the hash and the context to ml_dsa.verify
+FIPS204-5.4.1-SHOULD-2 38e2c742.2 the application reads the identifier of a signature, and gives the form, the hash and the context to ml_dsa.verify
+FIPS204-5.4.1-SHOULD-3 fbb4542e the application reads the identifier of a signature, and gives the form, the hash and the context to ml_dsa.verify
+FIPS205-3.1-SHALL-2 1ec2b304 the application gives slh_dsa a source with the security strength of the parameter set, as slh_dsa.h tells
+FIPS205-10.2-SHOULD-1 132344b0 the application writes the identifier of a signature, and gives the form, the hash and the context to slh_dsa.sign
+FIPS205-10.2-SHOULD-2 0299c98b the application writes the identifier of a signature, and gives the form, the hash and the context to slh_dsa.sign
+FIPS205-10.2-SHOULD-3 4a30c78d the application writes the identifier of a signature, and gives the form, the hash and the context to slh_dsa.sign
+FIPS205-10.2-MUST-1 4adc2711 the application that hashes the content itself does it in a validated module, and slh_dsa.sign takes the content
+FIPS205-10.3-MUST-1 a5dba51d the application that hashes the content itself does it in a validated module, and slh_dsa.verify takes the content
+FIPS205-10.3-SHOULD-1 d0fed590.1 the application reads the identifier of a signature, and gives the form, the hash and the context to slh_dsa.verify
+FIPS205-10.3-SHOULD-2 d0fed590.2 the application reads the identifier of a signature, and gives the form, the hash and the context to slh_dsa.verify
+FIPS205-10.3-SHOULD-3 16f4c8a5 the application reads the identifier of a signature, and gives the form, the hash and the context to slh_dsa.verify
+FIPS205-11-SHOULD-1 3ddd71a3 the application that needs message-bound signatures selects a parameter set of slh_dsa for it, or adds its own step
 
 [not-applicable]
 RFC9293-3.6.1-SHOULD-1 05aa3990 an application that called TcpOut.close continues to read, so the close is not the half-duplex one of MAY-1
@@ -620,6 +667,28 @@ FIPS186-5-7.6-STEP-4 e3fc641f the library has no Ed448
 FIPS186-5-7.7-STEP-4 b4f07c47 the library has no Ed448
 FIPS186-5-A.2-SHALL-1 de44c2d6.1 it is a note to Table A.1, and the library makes no key pair of RSA
 FIPS186-5-A.2-SHALL-2 de44c2d6.2 it is a note to Table A.1, and the library makes no key pair of RSA
+FIPS203-3.2-STEP-1 370ae063 it is the list of the three algorithms, and sec 7 has their operations
+FIPS203-3.2-STEP-2 ff7b9d55 it is the list of the three algorithms, and sec 7 has their operations
+FIPS203-3.2-STEP-3 0ee21844 it is the list of the three algorithms, and sec 7 has their operations
+FIPS203-3.2-STEP-1b 828335be it is the list of the three algorithms, and sec 7 has their operations
+FIPS203-3.2-STEP-2b 69a21c91 it is the list of the three algorithms, and sec 7 has their operations
+FIPS203-3.2-STEP-3b 38056f74 it is the list of the three algorithms, and sec 7 has their operations
+FIPS203-3.3-MUST-1 5ad44a75 it points to the other rules of the section, and each of them has its own row
+FIPS203-3.3-SHALL-9 ad3eac60 the library keeps no seed, and writes the decapsulation key alone
+FIPS203-3.3-STEP-1 c50583c8 the library uses neither exception, and keeps no seed and no matrix
+FIPS203-3.3-STEP-2 134c0317 the library uses neither exception, and keeps no seed and no matrix
+FIPS203-7.1-SHALL-2 a13b5dd3 the library keeps no seed, and no octet of it goes out
+FIPS203-8-SHALL-1 59ed5824 the loop of the samples has no limit
+FIPS203-8-SHALL-2 12f9358b the loop of the samples has no limit
+FIPS203-8-SHALL-3 2ceefdc0 the loop of the samples has no limit
+FIPS204-3.6.3-MUST-1 bfc8c6fa the library has no deterministic signature, and a message goes into the hash alone, with no branch on it
+FIPS204-3.6.3-STEP-2 a4a4050e the library keeps no matrix
+FIPS204-3.7-SHOULD-1 15bbb3d6 it is a note on the sequence of the octets in a document that the library obeys in sha512 and sha256
+FIPS204-7.6-SHALL-1 5e81a0ac the loops of the samples have no limit
+FIPS204-7.6-SHALL-2 a5fac2b9 the loops of the samples have no limit
+FIPS204-7.6-SHALL-3 ea4936c2 the loops of the samples have no limit
+FIPS204-7.6-MUST-1 70705216 the loops of the samples have no limit
+FIPS205-3.1-SHOULD-1 1c5f69b7 it is a note on sec 3.2, whose clauses have their own rows
 
 [review]
 src/acd/acd.c:acd_abandon 3b9e8da51263 f141b0cdad26

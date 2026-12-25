@@ -152,6 +152,11 @@ set(IDEMIP_SUITE_CAP_test_ecdh_p256 ECDH_P256)
 set(IDEMIP_SUITE_CAP_test_modn RSA)
 set(IDEMIP_SUITE_CAP_test_p256 ECDSA_P256)
 set(IDEMIP_SUITE_CAP_test_modn_engine DH_GROUP14 RSA ECDSA_P256 ECDH_P256)
+set(IDEMIP_SUITE_CAP_test_ml_kem ML_KEM)
+set(IDEMIP_SUITE_CAP_test_ml_dsa ML_DSA)
+set(IDEMIP_SUITE_CAP_test_prehash ML_DSA)
+set(IDEMIP_SUITE_CAP_test_slh_dsa SLH_DSA)
+set(IDEMIP_SUITE_CAP_test_sntrup761 SNTRUP761)
 # core/ has no gate of its own, and every other capability requires ETHERNET, so that is the gate a
 # core unit is present under.
 set(IDEMIP_SUITE_CAP_test_timeouts ETHERNET)

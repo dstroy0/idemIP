@@ -2055,6 +2055,26 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #define IDEMIP_ENABLE_ECDH_P256 0
 #endif
 
+/** @brief FIPS 203 ML-KEM-768: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_ML_KEM
+#define IDEMIP_ENABLE_ML_KEM 0
+#endif
+
+/** @brief FIPS 204 ML-DSA signatures: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_ML_DSA
+#define IDEMIP_ENABLE_ML_DSA 0
+#endif
+
+/** @brief FIPS 205 SLH-DSA signatures: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_SLH_DSA
+#define IDEMIP_ENABLE_SLH_DSA 0
+#endif
+
+/** @brief sntrup761 of Streamlined NTRU Prime: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_SNTRUP761
+#define IDEMIP_ENABLE_SNTRUP761 0
+#endif
+
 // ---------------------------------------------------------------------------
 // Services
 // ---------------------------------------------------------------------------

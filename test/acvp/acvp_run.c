@@ -16,6 +16,8 @@
 #include "src/aes_cmac.h"
 #include "src/crypto/hash/sha3.h"
 #include "src/crypto/hash/sha512.h"
+#include "src/crypto/pqc/ml_dsa.h"
+#include "src/crypto/pqc/slh_dsa.h"
 #include "src/endian.h"
 #include "src/sha1.h"
 #include "src/sha256.h"
@@ -25,7 +27,7 @@
 #define REQUEST_WORDS 5u
 #define KEY_MAX 512u
 #define MESSAGE_MAX 65536u
-#define ANSWER_MAX 256u
+#define ANSWER_MAX 49856u
 
 typedef struct
 {
@@ -48,6 +50,12 @@ static uint64_t g_sha512[(IDEMIP_SHA512_WORK_BYTES + 7u) / 8u];
 #endif
 #if IDEMIP_ENABLE_SHA3
 static uint64_t g_sha3[(IDEMIP_SHA3_WORK_BYTES + 7u) / 8u];
+#endif
+#if IDEMIP_ENABLE_ML_DSA
+static uint64_t g_ml_dsa[(IDEMIP_ML_DSA_WORK_BYTES + 7u) / 8u];
+#endif
+#if IDEMIP_ENABLE_SLH_DSA
+static uint64_t g_slh_dsa[(IDEMIP_SLH_DSA_WORK_BYTES + 7u) / 8u];
 #endif
 static uint64_t g_cmac[(IDEMIP_AES_CMAC_WORK_BYTES + 7u) / 8u];
 
@@ -288,17 +296,231 @@ static uint32_t acvp_shake256(const Request *request)
 }
 #endif
 
+#if IDEMIP_ENABLE_ML_DSA || IDEMIP_ENABLE_SLH_DSA
+// The fields of a message: each one has its octets in a word, and then the octets.
+#define FIELDS 5u
+typedef struct
+{
+    const uint8_t *at;
+    uint32_t len;
+} Field;
+static Field g_fields[FIELDS];
+
+// Read exactly @p count fields. Returns 0 where the message does not have them.
+static int take_fields(const Request *request, uint32_t count)
+{
+    uint32_t at = 0u;
+    for (uint32_t index = 0u; index < count; index++)
+    {
+        if (request->message_len - at < 4u)
+        {
+            return 0;
+        }
+        g_fields[index].len = idemip_rd32(g_message + at);
+        at += 4u;
+        if (request->message_len - at < g_fields[index].len)
+        {
+            return 0;
+        }
+        g_fields[index].at = g_message + at;
+        at += g_fields[index].len;
+    }
+    return at == request->message_len;
+}
+
+// The random octets of a request, for the entries that draw them.
+static const Field *g_random;
+static embed_bool request_random(uint8_t *out, size_t len)
+{
+    if (g_random->len != len)
+    {
+        return EMBED_FALSE;
+    }
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = out, .src = g_random->at, .bytes = len);
+    return EMBED_TRUE;
+}
+
+#endif
+
+#if IDEMIP_ENABLE_ML_DSA
+// The message of the fields: its set, its form and its hash are the octets of the first one.
+static MlDsaMessage ml_dsa_message(uint32_t context, uint32_t octets)
+{
+    return (MlDsaMessage){.octets = g_fields[octets].at,
+                          .len = g_fields[octets].len,
+                          .context = g_fields[context].at,
+                          .context_len = g_fields[context].len,
+                          .form = g_fields[0].at[1],
+                          .hash = g_fields[0].at[2]};
+}
+
+// The two keys of a seed: FIPS 204 sec 5.1 Algorithm 1 steps 1 to 5, and sec 6.1 Algorithm 6 steps 1 to 11.
+static uint32_t acvp_ml_dsa_generate(const Request *request)
+{
+    if (!take_fields(request, 2u) || g_fields[0].len != 1u)
+    {
+        return 0u;
+    }
+    const uint32_t set = g_fields[0].at[0];
+    const MlDsaSizes *const sizes = ml_dsa.sizes(set);
+    g_random = &g_fields[1];
+    if (sizes == NULL || !ml_dsa.generate((uint8_t *)(void *)g_ml_dsa, set, request_random, g_answer,
+                                          g_answer + sizes->public_len, NULL))
+    {
+        return 0u;
+    }
+    return (uint32_t)sizes->public_len + sizes->secret_len;
+}
+
+// The signature of a message: FIPS 204 sec 5.2 Algorithm 2 steps 1 to 12, and sec 6.2 Algorithm 7 steps 1 to 34.
+static uint32_t acvp_ml_dsa_sign(const Request *request)
+{
+    if (!take_fields(request, 5u) || g_fields[0].len != 3u)
+    {
+        return 0u;
+    }
+    const uint32_t set = g_fields[0].at[0];
+    const MlDsaMessage message = ml_dsa_message(3u, 4u);
+    g_random = &g_fields[1];
+    if (!ml_dsa.sign((uint8_t *)(void *)g_ml_dsa, set, request_random, g_fields[2].at, g_fields[2].len, &message,
+                     g_answer))
+    {
+        return 0u;
+    }
+    return ml_dsa.sizes(set)->signature_len;
+}
+
+// The verdict on a signature, in one octet: FIPS 204 sec 5.3 Algorithm 3 steps 1 to 6, and sec 6.3 Algorithm 8 steps 1
+// to 13.
+static uint32_t acvp_ml_dsa_verify(const Request *request)
+{
+    if (!take_fields(request, 5u) || g_fields[0].len != 3u)
+    {
+        return 0u;
+    }
+    const MlDsaMessage message = ml_dsa_message(2u, 3u);
+    g_answer[0] = ml_dsa.verify((uint8_t *)(void *)g_ml_dsa, g_fields[0].at[0], g_fields[1].at, g_fields[1].len,
+                                &message, g_fields[4].at, g_fields[4].len)
+                      ? 1u
+                      : 0u;
+    return 1u;
+}
+#endif
+
+#if IDEMIP_ENABLE_SLH_DSA
+// The three seeds of a key are one after the other, and an entry draws them one at a time.
+static uint32_t g_seeds_used;
+static embed_bool request_seeds(uint8_t *out, size_t len)
+{
+    if (g_random->len != 3u * len)
+    {
+        return EMBED_FALSE;
+    }
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = out, .src = g_random->at + (g_seeds_used * len), .bytes = len);
+    g_seeds_used++;
+    return EMBED_TRUE;
+}
+
+static SlhDsaMessage slh_dsa_message(uint32_t context, uint32_t octets)
+{
+    return (SlhDsaMessage){.octets = g_fields[octets].at,
+                           .len = g_fields[octets].len,
+                           .context = g_fields[context].at,
+                           .context_len = g_fields[context].len,
+                           .form = g_fields[0].at[1],
+                           .hash = g_fields[0].at[2]};
+}
+
+// The two keys of three seeds: FIPS 205 sec 10.1 Algorithm 21 steps 1 to 7, and sec 9.1 Algorithm 18 steps 1 to 4.
+static uint32_t acvp_slh_dsa_generate(const Request *request)
+{
+    if (!take_fields(request, 2u) || g_fields[0].len != 1u)
+    {
+        return 0u;
+    }
+    const uint32_t set = g_fields[0].at[0];
+    const SlhDsaSizes *const sizes = slh_dsa.sizes(set);
+    g_random = &g_fields[1];
+    g_seeds_used = 0u;
+    if (sizes == NULL ||
+        !slh_dsa.generate((uint8_t *)(void *)g_slh_dsa, set, request_seeds, g_answer, g_answer + sizes->public_len))
+    {
+        return 0u;
+    }
+    return (uint32_t)sizes->public_len + sizes->secret_len;
+}
+
+// The signature of a message, or one octet of 0 where the entry refuses it: FIPS 205 sec 10.2.1 Algorithm 22 steps 1 to
+// 10, sec 10.2.2 Algorithm 23 steps 1 to 26, and sec 9.2 Algorithm 19 steps 1 to 19.
+static uint32_t acvp_slh_dsa_sign(const Request *request)
+{
+    if (!take_fields(request, 5u) || g_fields[0].len != 3u)
+    {
+        return 0u;
+    }
+    const uint32_t set = g_fields[0].at[0];
+    const SlhDsaMessage message = slh_dsa_message(3u, 4u);
+    g_random = &g_fields[1];
+    if (!slh_dsa.sign((uint8_t *)(void *)g_slh_dsa, set, request_random, g_fields[2].at, g_fields[2].len, &message,
+                      g_answer))
+    {
+        g_answer[0] = 0u;
+        return 1u;
+    }
+    return slh_dsa.sizes(set)->signature_len;
+}
+
+// The verdict on a signature, in one octet: FIPS 205 sec 10.3 Algorithm 24 steps 1 to 5, sec 10.3 Algorithm 25 steps 1
+// to 21, and sec 9.3 Algorithm 20 steps 1 to 18.
+static uint32_t acvp_slh_dsa_verify(const Request *request)
+{
+    if (!take_fields(request, 5u) || g_fields[0].len != 3u)
+    {
+        return 0u;
+    }
+    const SlhDsaMessage message = slh_dsa_message(2u, 3u);
+    g_answer[0] = slh_dsa.verify((uint8_t *)(void *)g_slh_dsa, g_fields[0].at[0], g_fields[1].at, g_fields[1].len,
+                                 &message, g_fields[4].at, g_fields[4].len)
+                      ? 1u
+                      : 0u;
+    return 1u;
+}
+#endif
+
 // The place in the table is the number of the operation in acvp.py. A place with no function refuses.
 static uint32_t (*const g_operations[])(const Request *) = {
-    [1] = acvp_sha1,         [2] = acvp_sha256,       [3] = acvp_hmac_sha1,    [4] = acvp_aes_cmac,
-    [5] = acvp_sha224,       [6] = acvp_sha256_parts, [11] = acvp_hmac_sha256,
+    [1] = acvp_sha1,
+    [2] = acvp_sha256,
+    [3] = acvp_hmac_sha1,
+    [4] = acvp_aes_cmac,
+    [5] = acvp_sha224,
+    [6] = acvp_sha256_parts,
+    [11] = acvp_hmac_sha256,
 #if IDEMIP_ENABLE_SHA512
-    [7] = acvp_sha384,       [8] = acvp_sha512,       [9] = acvp_sha512_224,   [10] = acvp_sha512_256,
-    [12] = acvp_hmac_sha384, [13] = acvp_hmac_sha512,
+    [7] = acvp_sha384,
+    [8] = acvp_sha512,
+    [9] = acvp_sha512_224,
+    [10] = acvp_sha512_256,
+    [12] = acvp_hmac_sha384,
+    [13] = acvp_hmac_sha512,
 #endif
 #if IDEMIP_ENABLE_SHA3
-    [14] = acvp_sha3_224,    [15] = acvp_sha3_256,    [16] = acvp_sha3_384,    [17] = acvp_sha3_512,
-    [18] = acvp_shake128,    [19] = acvp_shake256,
+    [14] = acvp_sha3_224,
+    [15] = acvp_sha3_256,
+    [16] = acvp_sha3_384,
+    [17] = acvp_sha3_512,
+    [18] = acvp_shake128,
+    [19] = acvp_shake256,
+#endif
+#if IDEMIP_ENABLE_ML_DSA
+    [32] = acvp_ml_dsa_generate,
+    [33] = acvp_ml_dsa_sign,
+    [34] = acvp_ml_dsa_verify,
+#endif
+#if IDEMIP_ENABLE_SLH_DSA
+    [35] = acvp_slh_dsa_generate,
+    [36] = acvp_slh_dsa_sign,
+    [37] = acvp_slh_dsa_verify,
 #endif
 };
 #define OPERATIONS (sizeof(g_operations) / sizeof(g_operations[0]))

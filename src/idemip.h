@@ -271,6 +271,18 @@
 #if IDEMIP_ENABLE_ECDH_P256
 #include "src/crypto/asymmetric/ecdh_p256.h" // RFC 5903 Diffie-Hellman on the curve P-256
 #endif
+#if IDEMIP_ENABLE_ML_KEM
+#include "src/crypto/pqc/ml_kem.h" // FIPS 203 ML-KEM-768
+#endif
+#if IDEMIP_ENABLE_ML_DSA
+#include "src/crypto/pqc/ml_dsa.h" // FIPS 204 ML-DSA signatures
+#endif
+#if IDEMIP_ENABLE_SLH_DSA
+#include "src/crypto/pqc/slh_dsa.h" // FIPS 205 SLH-DSA signatures
+#endif
+#if IDEMIP_ENABLE_SNTRUP761
+#include "src/crypto/pqc/sntrup761.h" // sntrup761 of Streamlined NTRU Prime
+#endif
 
 // --- link ----------------------------------------------------------------------------------------
 #include "src/ethernet/ethernet.h" // RFC 894 framing

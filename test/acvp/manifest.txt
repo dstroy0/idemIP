@@ -3,7 +3,8 @@
 #
 # [file]  NAME SHA256 ADDRESS   one file of NIST
 # [run]   OPERATION NAME        an operation of acvp_run.c, and the file or FILE.zip:MEMBER that it runs
-# [skip]  NAME GROUP REASON     the groups of a file that do not run. GROUP is a test type, or keyLen=BITS
+# [skip]  NAME GROUP REASON     the groups of a file that do not run. GROUP is a test type, keyLen=BITS, a
+#         signature interface or a parameter set
 
 [file]
 SHA2-256-1.0.json a7e0bf4f5c661f1787b343bf3ae1a809b1e62f8fb2c8a627791510d03a570a6c https://raw.githubusercontent.com/usnistgov/ACVP-Server/3adf0837732eab0f801b387692b2db2166687208/gen-val/json-files/SHA2-256-1.0/internalProjection.json
@@ -19,6 +20,12 @@ HMAC-SHA2-512-1.0.json 7ec25d51a11b12531c92e8b8e21bc5317546e1ce931e2a670db2573bd
 HMAC-SHA2-512-2.0.json ea6e03f012d5237b95421b7d50c504f8ab010c4f7f18cd46fe61d8912d3442a0 https://raw.githubusercontent.com/usnistgov/ACVP-Server/3adf0837732eab0f801b387692b2db2166687208/gen-val/json-files/HMAC-SHA2-512-2.0/internalProjection.json
 sha-3bytetestvectors.zip cd07701af2e47f5cc889d642528b4bf11f8b6eb55797c7307a96828ed8d8fc8c https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/sha3/sha-3bytetestvectors.zip
 shakebytetestvectors.zip debfebc3157b3ceea002b84ca38476420389a3bf7e97dc5f53ea4689a16de4c7 https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/sha3/shakebytetestvectors.zip
+ML-DSA-keyGen-FIPS204.json d4f2771fcb883f8cb77503b6e10416b0e2d4f7c20f5cd4998fa387a3b8ac9c8c https://raw.githubusercontent.com/usnistgov/ACVP-Server/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-keyGen-FIPS204/internalProjection.json
+ML-DSA-sigGen-FIPS204.json ba88872cab864233a00a440bd8702fc6592ab28c46f556d608c82e36a6b0d3b6 https://raw.githubusercontent.com/usnistgov/ACVP-Server/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigGen-FIPS204/internalProjection.json
+ML-DSA-sigVer-FIPS204.json 4854f7925098fab1a5d934ad9d18c7173588257fded326749977630d5fe9173a https://raw.githubusercontent.com/usnistgov/ACVP-Server/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigVer-FIPS204/internalProjection.json
+SLH-DSA-keyGen-FIPS205.json 37e3005b8c9592ea602157e46eb7d9cd17d95455b9c5fc0c1a1a4726609c8592 https://raw.githubusercontent.com/usnistgov/ACVP-Server/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/SLH-DSA-keyGen-FIPS205/internalProjection.json
+SLH-DSA-sigGen-FIPS205.json 88ebee9d9aa95a38cd4ecf6c0bb63668782c3af9a931acbcd6364f86e6693347 https://raw.githubusercontent.com/usnistgov/ACVP-Server/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/SLH-DSA-sigGen-FIPS205/internalProjection.json
+SLH-DSA-sigVer-FIPS205.json fc63f0985992bad1e68d24a74b3eec2b82199b4a94b06ba7195b61c44ec092d0 https://raw.githubusercontent.com/usnistgov/ACVP-Server/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/SLH-DSA-sigVer-FIPS205/internalProjection.json
 
 [run]
 acvp_sha1 shabytetestvectors.zip:shabytetestvectors/SHA1ShortMsg.rsp
@@ -75,8 +82,22 @@ acvp_shake256 shakebytetestvectors.zip:SHAKE256LongMsg.rsp
 acvp_shake256 shakebytetestvectors.zip:SHAKE256VariableOut.rsp
 acvp_shake256 shakebytetestvectors.zip:SHAKE256Monte.rsp
 acvp_aes_cmac CMAC-AES-1.0.json
+acvp_ml_dsa_generate ML-DSA-keyGen-FIPS204.json
+acvp_ml_dsa_sign ML-DSA-sigGen-FIPS204.json
+acvp_ml_dsa_verify ML-DSA-sigVer-FIPS204.json
+acvp_slh_dsa_generate SLH-DSA-keyGen-FIPS205.json
+acvp_slh_dsa_sign SLH-DSA-sigGen-FIPS205.json
+acvp_slh_dsa_verify SLH-DSA-sigVer-FIPS205.json
 
 [skip]
 SHA2-256-1.0.json LDT the entry takes a message in one piece, and these messages have 1 to 8 GiB
 CMAC-AES-1.0.json keyLen=192 the library has AES with a key of 128 bits alone, which RFC 5926 sec 3.2.2 names
 CMAC-AES-1.0.json keyLen=256 the library has AES with a key of 128 bits alone, which RFC 5926 sec 3.2.2 names
+SLH-DSA-sigGen-FIPS205.json internal FIPS 205 sec 9 keeps the internal forms from an application, and the library has no entry for them
+SLH-DSA-sigVer-FIPS205.json internal FIPS 205 sec 9 keeps the internal forms from an application, and the library has no entry for them
+SLH-DSA-sigGen-FIPS205.json SLH-DSA-SHA2-128s one signature takes seconds, so --long runs them. The code is that of the f sets
+SLH-DSA-sigGen-FIPS205.json SLH-DSA-SHA2-192s one signature takes seconds, so --long runs them. The code is that of the f sets
+SLH-DSA-sigGen-FIPS205.json SLH-DSA-SHA2-256s one signature takes seconds, so --long runs them. The code is that of the f sets
+SLH-DSA-sigGen-FIPS205.json SLH-DSA-SHAKE-128s one signature takes seconds, so --long runs them. The code is that of the f sets
+SLH-DSA-sigGen-FIPS205.json SLH-DSA-SHAKE-192s one signature takes seconds, so --long runs them. The code is that of the f sets
+SLH-DSA-sigGen-FIPS205.json SLH-DSA-SHAKE-256s one signature takes seconds, so --long runs them. The code is that of the f sets
