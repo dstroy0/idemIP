@@ -118,6 +118,10 @@ EMBED_ENUM_BYTE(IdemIpIp4RouteScope,
  *
  * RFC 1122 sec 3.3.1.3: "Field (3), the TOS, SHOULD be included", so the type of service is part of
  * the key rather than of the answer. @c scope says what @c netif does.
+ *
+ * @var Ip4RouteLookupArgs::forwarding the datagram is one of another host. No row that the table made for a Redirect or
+ *                                     a path MTU is an answer then, because RFC 1812 sec 5.2.7.2 has a router not
+ *                                     consider paths from Redirects when it forwards.
  */
 typedef struct
 {
@@ -125,6 +129,7 @@ typedef struct
     uint8_t tos;
     uint8_t netif;
     IdemIpIp4RouteScope scope;
+    embed_bool forwarding;
 } Ip4RouteLookupArgs;
 
 /**
@@ -351,9 +356,9 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_ROUTES < IDEMIP_IP4_ROUTE_INDEX_NONE,
  *                            selection, over the RFC 1812 sec 5.2.4.3 pruning rules, into @ref
  *                            Ip4RouteIo::next_hop. BUSY when the table holds no route to the
  *                            destination and no default gateway, which an added route fixes.
- * @var Ip4RouteNs::redirect  move the host row's next hop to the gateway an ICMP Redirect named, and
- *                            create that row when none holds the destination, sec 3.3.1.2 (c). ERR when the source of
- *                            the message is not the first hop of the destination, sec 3.2.2.2
+ * @var Ip4RouteNs::redirect  give the host a row whose next hop is the gateway an ICMP Redirect named, sec 3.3.1.2 (c).
+ *                            A row from add stays as it is behind it, and add of a route to that host ends it. ERR when
+ *                            the source of the message is not the first hop of the destination, sec 3.2.2.2
  * @var Ip4RouteNs::set_pmtu  record a path MTU on the host row a destination matches, creating it
  *                            from the row that routes the destination today, RFC 1191 sec 6.2
  * @var Ip4RouteNs::tick      age the path MTU estimates, RFC 1191 sec 6.3
