@@ -10,9 +10,11 @@
   harness.py check                           the checks of the tree that need no build
   harness.py format                          clang-format over the changed C files
   harness.py trace                           measure the traceability matrix and write its register
+  harness.py fuzz [SECONDS]                  replay the seeds and the mutated inputs, then search
   harness.py footprint                       the memory of each unit
   harness.py docs                            the generated parts of docs/index.html
   harness.py ci [COMMIT]                     wait for the workflows of a commit
+  harness.py sonar [gaps|copies]             what SonarCloud says of the main branch
   harness.py round                           all of them, for a push
   harness.py suites                          every suite, its cases, and the capabilities it needs
   harness.py runners gen <dir> --unity <rb>  write <dir>/unity_runner.c

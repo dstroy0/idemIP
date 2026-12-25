@@ -14,7 +14,11 @@ from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "test"))
+sys.path.insert(0, os.path.join(ROOT, "test", "fuzz"))
+sys.path.insert(0, os.path.join(ROOT, "tools", "dev_env"))
 import harness_build as hb  # noqa: E402
+import mutate  # noqa: E402
+import sonar  # noqa: E402
 
 
 def write(root, name, text):
@@ -26,6 +30,11 @@ def write(root, name, text):
 
 def read(root, name):
     with open(os.path.join(root, name), encoding="utf-8", newline="") as handle:
+        return handle.read()
+
+
+def read_bytes(*parts):
+    with open(os.path.join(*parts), "rb") as handle:
         return handle.read()
 
 
@@ -158,6 +167,73 @@ class Coverage(unittest.TestCase):
             write(work, "coverage.xml", self.REPORT)
             self.assertEqual(hb.uncovered(os.path.join(work, "coverage.xml"), work),
                              ["src/a.c:2 line | l2", "src/a.c:3 3/4 | l3"])
+
+
+class Fuzz(unittest.TestCase):
+    def test_the_mutated_inputs_are_the_same_in_each_run_and_hold_each_group(self):
+        with tempfile.TemporaryDirectory() as work:
+            kept = []
+            for name in ("one", "two"):
+                self.assertEqual(mutate.write(os.path.join(work, name), 100), 160)
+                kept.append({one: read_bytes(work, name, one) for one in os.listdir(os.path.join(work, name))})
+            self.assertEqual(kept[0], kept[1])
+            self.assertEqual({one[0] for one in kept[0]}, {"t", "u", "i"})
+            self.assertGreater(len(set(kept[0].values())), 150)
+
+    def test_the_cxx_library_that_clang_does_not_find_comes_from_the_other_compiler(self):
+        name, path = "libstdc++.so", "/usr/lib/gcc/x/13/libstdc++.so"
+        for clang, other, wanted in ((path, None, []), (name, path, ["CMAKE_EXE_LINKER_FLAGS=-L/usr/lib/gcc/x/13"]), (name, name, [])):
+            done = [mock.Mock(stdout=one + "\n") for one in (clang, other) if one]
+            with mock.patch("subprocess.run", side_effect=done), mock.patch("shutil.which", return_value="g++"):
+                self.assertEqual(hb.cxx_library(), wanted)
+
+    def ran(self, codes):
+        """The exit code of the command whose programs end with @p codes, and the programs."""
+        done = [mock.Mock(returncode=code) for code in codes]
+        with tempfile.TemporaryDirectory() as work, mock.patch("subprocess.run", side_effect=done) as run, \
+                mock.patch.object(hb, "copied", return_value=work), mock.patch.object(hb, "libraries", return_value=[]), \
+                mock.patch.object(hb, "cxx_library", return_value=[]), \
+                mock.patch.object(hb, "report", side_effect=lambda one: one.passed):
+            status = hb.cmd_fuzz(mock.Mock(seconds=7))
+            return status, [one.args[0] for one in run.call_args_list]
+
+    def test_the_fuzz_run_replays_each_input_before_it_searches(self):
+        status, commands = self.ran([0] * 6)
+        self.assertEqual(status, 0)
+        self.assertIn("-runs=0", commands[4])
+        self.assertIn("-max_total_time=7", commands[5])
+
+    def test_an_input_that_breaks_a_rule_ends_the_run_and_fails_it(self):
+        status, commands = self.ran([0, 0, 0, 0, 77])
+        self.assertEqual((status, len(commands)), (1, 5))
+        self.assertEqual(self.ran([0, 0, 0, 0, 0, 77])[0], 1)
+
+
+class Sonar(unittest.TestCase):
+    def test_the_rows_of_each_page_are_read(self):
+        answers = [{"issues": [1] * 500, "paging": {"total": 501}}, {"issues": [2], "paging": {"total": 501}}]
+        with mock.patch.object(sonar, "get", side_effect=answers) as get:
+            self.assertEqual(len(list(sonar.pages("issues/search", "issues"))), 501)
+        self.assertEqual([one.kwargs["p"] for one in get.call_args_list], [1, 2])
+
+    def state(self, gate, issues):
+        answers = {"qualitygates/project_status": {"projectStatus": {"status": gate}},
+                   "measures/component": {"component": {"measures": []}},
+                   "issues/search": {"issues": issues, "paging": {"total": len(issues)}},
+                   "hotspots/search": {"hotspots": [], "paging": {"total": 0}}}
+        with mock.patch.object(sonar, "get", side_effect=lambda path, **_: answers[path]):
+            return sonar.state("key")
+
+    def test_an_open_issue_or_a_bad_gate_is_not_clean(self):
+        issue = {"rule": "c:S1", "component": "key:src/a.c", "line": 3, "message": "bad"}
+        self.assertTrue(self.state("OK", [])[1])
+        self.assertFalse(self.state("ERROR", [])[1])
+        lines, clean = self.state("OK", [issue])
+        self.assertFalse(clean)
+        self.assertIn("  c:S1 src/a.c:3 bad", lines)
+
+    def test_the_project_is_the_one_of_the_scan(self):
+        self.assertRegex(sonar.project(), r"^\w+$")
 
 
 class Layout(unittest.TestCase):

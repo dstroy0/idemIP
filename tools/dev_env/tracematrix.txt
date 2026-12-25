@@ -627,6 +627,7 @@ RFC9868-12-SHOULD-1 bf241a4e the application says what an empty datagram is to i
 RFC9868-12-MUST-1 babc20c4.1 the application says what an empty datagram is to it
 RFC9868-15-SHOULD-1 7503e8e1.2 the application logs, and reads the counters of stats and the results of dispatch
 RFC9868-25.2-SHOULD-3 6b9c4a53 the application logs, and reads the counters of stats and the results of dispatch
+RFC9768-3.1.1-SHOULD-1 5d78eb44 IDEMIP_TCP_CTL_SACK_OK is on by default, and the application can refuse it with TcpPcbOptArgs
 
 [not-applicable]
 RFC791-2.3-MUST-4 5cf61131 it tells why a datagram is cut, and states no rule
@@ -1096,6 +1097,15 @@ RFC9868-11.7-MUST-1 017f4f0e.2 no part of the library answers a REQ
 RFC9868-12-MUST-2 babc20c4.2 the library sends no UNSAFE option
 RFC9868-16-MUST-1 556585a2 a forwarder of this library does not read the payload of a datagram
 RFC9868-22-MUST-1 3f861cf5 it is a rule of ROHC, which is not in the library
+RFC9768-3.1.4.1-MUST-1 4666a669 the ISN of a connection is in its TCB, and RFC 9293 sec 3.10.1 has the clause for each SYN
+RFC9768-3.1.4.1-SHOULD-4 1ca50317 the library keeps no cache of the paths that failed, so it asks each time
+RFC9768-3.2.2.1-MUST-3 9c9f5f45 it points to sec 3.1.4.2, which has the rules of the SYN,ACK that goes again
+RFC9768-3.2.2.5.1-MUST-4 5947fcc3 it is a rule for a specification that allows ECT on a pure ACK, and the library sends none
+RFC9768-3.2.3.2.2-SHOULD-5 84f37888 it is for a host that looks for the loss of its pure ACKs, which is a MAY, and the library does not
+RFC9768-3.2.2.1-SHOULD-2 4a474ff1 it names the exception of the clause before it, and the library takes no exception
+RFC9768-3.3.2-MUST-1 32525e9e the library is no middlebox that ends or changes TCP, and forward changes no octet of a segment
+RFC9768-4-SHOULD-1 1c7d771a it quotes the text of RFC 3168 that this document replaces
+RFC9768-7-SHOULD-1 53b8cc4f the library has the Kinds 172 and 174 alone
 
 [deviation]
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources
@@ -1109,6 +1119,7 @@ RFC1812-5.3.10-SHOULD-1 17d2583c the library forwards no datagram to a group
 RFC1812-5.3.13.2-SHOULD-1 4488d08f the library has no security option. It is for networks that label each datagram
 RFC1812-5.3.13.4-MUST-2 01d7a207 RFC 7126 sec 4.3.5 and sec 4.4.5 have the default at drop
 RFC4861-4.4-SHOULD-2 16fcc564 the first advertisements of an address have the Override flag at zero (RFC 9131 sec 6.1.2)
+RFC9768-3.1.4.1-SHOULD-3 6ac342ca a new connection asks for AccECN and falls back after one more SYN, so no part of the library keeps the paths that failed
 
 [review]
 src/acd/acd.c:acd_abandon 3b9e8da51263 92543f08a7ee

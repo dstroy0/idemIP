@@ -120,7 +120,7 @@ extern "C"
                 : CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
         return (h == INVALID_HANDLE_VALUE) ? (intptr_t)-1 : (intptr_t)h;
 #else
-    return (intptr_t)((mode == IDEMIP_OS_WRITE) ? open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644)
+    return (intptr_t)((mode == IDEMIP_OS_WRITE) ? open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600)
                                                 : open(path, O_RDONLY));
 #endif
     }

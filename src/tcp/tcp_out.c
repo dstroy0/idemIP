@@ -3498,6 +3498,11 @@ void idemip_tcp_out_wnd_open(uint8_t *work)
 
 // RFC 9768 sec 3.2.3.3, the option of one segment. "implementations SHOULD generally prioritize" it over other options,
 // and two SACK blocks go before it, so a third one gives way.
+//
+// RFC 9768 sec 3.2.3.3: "AccECN is for congestion control, which implementations SHOULD generally prioritize over other
+// TCP Options when there is insufficient space for all the options in use."
+// RFC 9768 sec 3.2.3.3: "the Data Receiver MUST give precedence to the SACK option (total 18 octets), because loss
+// feedback is more critical."
 static void tcp_out_accecn_option(TcpOutIo *io, embed_bool fresh)
 {
     TcpOutBuildArgs *const a = &io->build_args;
@@ -3534,6 +3539,22 @@ static void tcp_out_accecn_option(TcpOutIo *io, embed_bool fresh)
 
 // RFC 9768 sec 3.1 and 3.2, the marks of one segment of a connection that takes part in ECN. @p flags has none yet, and
 // @p fresh is new data in an open window. Reports false for a segment that RFC 3168 has the marks of.
+//
+// RFC 9768 sec 3.1.1: "to request more Accurate ECN feedback the TCP Client (host A) MUST set the TCP flags
+// (AE,CWR,ECE) = (1,1,1) in the initial SYN segment."
+// RFC 9768 sec 3.1.3: "However, an AccECN Client implementation MUST NOT send a SYN with any combination other than the
+// three listed."
+// RFC 9768 sec 3.1.4.1: "it SHOULD attempt to negotiate the use of AccECN at least one more time by continuing to set
+// all three TCP-ECN flags (AE,CWR,ECE) = (1,1,1) on the first retransmitted SYN"
+// RFC 9768 sec 3.1.4.1: "the TCP Client SHOULD send subsequent retransmissions of the SYN with the three TCP-ECN flags
+// cleared (AE,CWR,ECE) = (0,0,0)."
+// RFC 9768 sec 3.1.5: "MUST NOT send a 'Classic' ECN-setup SYN [RFC3168] with (AE,CWR,ECE) = (0,1,1) and a SYN with
+// (AE,CWR,ECE) = (1,1,1) requesting AccECN feedback within the same connection;"
+// RFC 9768 sec 3.1.5: "SHOULD set an ECT codepoint in the IP header of packets to indicate to the network that the
+// transport is capable and willing to participate in ECN for this packet;"
+// RFC 9768 sec 3.2.2.2: "the Data Receiver MUST encode the least significant 3 bits of its r.cep counter into the ACE
+// field"
+// RFC 9768 sec 3.2.3.2.1: "The TCP Client MUST NOT include an AccECN TCP Option on the SYN."
 static embed_bool tcp_out_accecn(TcpOutIo *io, uint16_t flags, embed_bool fresh)
 {
     TcpOutBuildArgs *const a = &io->build_args;
@@ -3749,6 +3770,7 @@ static embed_bool tcp_out_window_cut(const TcpOutIo *io)
 //
 // RFC 9768 sec 4 has a CE mark in the AccECN feedback take the place of the ECN-Echo, and "the requirements to set the
 // CWR flag no longer apply".
+// RFC 9768 sec 3.1.5: "MUST NOT set CWR to indicate that it has received and responded to indications of congestion."
 void idemip_tcp_out_cc_ecn(uint8_t *work)
 {
     if (!work)
@@ -4902,6 +4924,39 @@ static embed_bool tcp_out_sends(IdemIpTcpState state)
                         state != IDEMIP_TCP_STATE_FIN_WAIT_2);
 }
 
+// The ACK of the SYN,ACK ahead of the first data, where the connection has the AccECN mode. The ACE field of a pure ACK
+// has the ECN field of the SYN,ACK, and the one of a segment with data has a counter. False where the send path has no
+// place, and the TCB is then as the table has it.
+//
+// RFC 9768 sec 3.2.2.1: "If an AccECN TCP Client intends to acknowledge the SYN/ACK with a packet that does not satisfy
+// these conditions (e.g., it has data to include on the ACK), it SHOULD first send a pure ACK that does satisfy these
+// conditions".
+// RFC 9768 sec 3.2.2.1: "it SHOULD first send a pure ACK that does satisfy these conditions (see Section 5.2), so that
+// it can feed back which of the four values of the IP-ECN field arrived on the SYN/ ACK."
+static embed_bool tcp_out_first_ack(uint8_t *work, uint16_t pcb, TcpOutWay *way)
+{
+#if IDEMIP_ENABLE_TCP_ACCECN
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    if ((io->ctl.accecn.bits & IDEMIP_TCP_ACCECN_ACK_SYN_ACK) == 0u)
+    {
+        return EMBED_TRUE;
+    }
+    tcp_out_bare(work, way, io->vars.snd_nxt, (uint16_t)IDEMIP_TCP_ACK);
+    if (io->status == IDEMIP_BUSY)
+    {
+        (void)tcp_out_load(work, pcb, way);
+        return EMBED_FALSE;
+    }
+    tcp_out_ack_sent(io);
+    tcp_out_store(work, pcb);
+#else
+    (void)work;
+    (void)pcb;
+    (void)way;
+#endif
+    return EMBED_TRUE;
+}
+
 // Send all that can go now. @return true where a segment went.
 static embed_bool tcp_out_push(uint8_t *work, uint16_t pcb, TcpOutWay *way, embed_bool force)
 {
@@ -4911,8 +4966,9 @@ static embed_bool tcp_out_push(uint8_t *work, uint16_t pcb, TcpOutWay *way, embe
     while (open && tcp_out_next(work, way, (embed_bool)(force && !any)))
     {
         const uint32_t seq = io->res.seg_seq;
+        const uint32_t len = io->res.seg_len;
         const embed_bool back = (embed_bool)((io->ctl.tx & (IDEMIP_TCP_TX_GO_BACK | IDEMIP_TCP_TX_ONE)) != 0u);
-        const uint32_t went = tcp_out_range(work, pcb, way, seq, io->res.seg_len);
+        const uint32_t went = tcp_out_first_ack(work, pcb, way) ? tcp_out_range(work, pcb, way, seq, len) : 0u;
         if (went == 0u)
         {
             return any;
@@ -5358,6 +5414,16 @@ void idemip_tcp_out_reply(uint8_t *work)
 
 #if IDEMIP_ENABLE_IP_OUTPUT
 
+// The operands that named the addresses in the frame of tcp_out_local, which ends.
+static void tcp_out_local_ends(const TcpOutBindArgs *units, TcpOutBuildArgs *a)
+{
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(units->tcp_pcb);
+    a->local_ip = NULL;
+    IDEMIP_TCP_ISN_IO(units->tcp_isn)->gen_args.local_ip = NULL;
+    tp->bind_args.ip = NULL;
+    tp->connect_args.ip = NULL;
+}
+
 // RFC 9293 sec 3.9.1.1 MUST-44: "If an application on a multihomed host does not specify the local IP address when
 // actively opening a TCP connection, then the TCP implementation MUST ask the IP layer to select a local IP address
 // before sending the (first) SYN". The path has that address. An open with no port gets one from the keyed function of
@@ -5397,6 +5463,7 @@ static IdemIpStatus tcp_out_local(uint8_t *work, TcpOutWay *way)
     TcpIsn.generate(units->tcp_isn);
     if (isn->status != IDEMIP_OK)
     {
+        tcp_out_local_ends(units, a);
         return IDEMIP_ERR;
     }
     tp->bind_args = (TcpPcbAddrArgs){
@@ -5413,6 +5480,10 @@ static IdemIpStatus tcp_out_local(uint8_t *work, TcpOutWay *way)
         static const uint8_t none[IDEMIP_TCP_PCB_ADDR_BYTES] = {0};
         tp->bind_args.ip = none;
         TcpPcb.bind(units->tcp_pcb);
+    }
+    tcp_out_local_ends(units, a);
+    if (status != IDEMIP_OK)
+    {
         return status;
     }
     (void)tcp_out_load(work, pcb, way);

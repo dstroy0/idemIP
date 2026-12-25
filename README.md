@@ -391,8 +391,11 @@ python test/harness.py coverage                    each line and branch of src/ 
 python test/harness.py check                       the checks that need no build
 python test/harness.py format                      clang-format over the changed C files
 python test/harness.py trace                       measure the traceability matrix and write its register
+python test/harness.py fuzz 60                     replay the seeds and the mutated inputs, then search for 60 seconds; needs clang
 python test/harness.py footprint                   the memory of each unit
 python test/harness.py docs                        the generated parts of docs/index.html
+python test/harness.py ci                          wait for the workflows of the last commit; needs gh
+python test/harness.py sonar                       what SonarCloud says of the main branch
 python test/harness.py round                       all of them, for a push
 ```
 

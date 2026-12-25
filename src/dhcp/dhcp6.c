@@ -770,7 +770,7 @@ static embed_bool dhcp6_carries(const Dhcp6Ctx *ctx, uint8_t type, uint8_t ia)
 // --- building ------------------------------------------------------------
 
 #define DHCP6_SENT_OPTIONS 7u ///< the codes that dhcp6_write can list
-#define DHCP6_ORO_CODES 5u    ///< the codes that dhcp6_put_oro can list
+#define DHCP6_ORO_CODES 6u    ///< the codes that dhcp6_put_oro can list
 
 // Whether the client is under the RFC 7844 profile.
 //
@@ -876,7 +876,8 @@ static size_t dhcp6_put_oro(Dhcp6Ctx *ctx, uint8_t type, uint8_t *out, size_t ca
     dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_DOMAIN_LIST, full);
     dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_NTP_SERVER, full);
     // RFC 6603 sec 4.1 has the client name the option in a Solicit, a Request, a Renew and a Rebind. A client that
-    // wants a prefix is not stateless, so the list has five codes at most.
+    // wants a prefix is not stateless, so a list has five codes. The array has a place for the sixth, so its bound does
+    // not need that rule.
     dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_PD_EXCLUDE,
               (embed_bool)(IDEMIP_ENABLE_DHCP6_PD_EXCLUDE && dhcp6_wants(ctx, DHCP6_IA_PD)));
     dhcp6_shuffle(ctx, codes, count);

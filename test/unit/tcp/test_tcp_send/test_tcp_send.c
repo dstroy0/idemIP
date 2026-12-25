@@ -1058,6 +1058,8 @@ static void run_example(unsigned index)
     expect_report(&got, g_examples[index].ack, g_examples[index].blocks, g_examples[index].count);
 }
 
+// RFC 9768 sec 3.1.1: "If SACK is implemented with AccECN, Duplicate Selective Acknowledgement (D-SACK) [RFC2883] MUST
+// also be implemented."
 void test_a_duplicate_segment_is_reported(void)
 {
     run_example(0u);
@@ -1199,8 +1201,91 @@ void test_a_long_connection_reports_a_duplicate(void)
 
 #endif // IDEMIP_ENABLE_TCP_DSACK
 
+#if IDEMIP_ENABLE_TCP_ACCECN
+
+// A connection in the AccECN mode, with the counters of RFC 9768 sec 3.2.1.
+static uint16_t accurate(void)
+{
+    const uint16_t pcb = connection((uint16_t)IDEMIP_TCP_CTL_ECN_SETUP);
+    (void)loaded(pcb);
+    (void)tcp_accecn.syn(&table()->ctl.accecn, 7u, 0u);
+    TcpPcb.store(pcb_mem);
+    return pcb;
+}
+
+// Data segment @p index of 10 octets, with the ECN field @p ecn.
+static void marked(uint32_t index, uint8_t ecn)
+{
+    receive_with((TcpOutBuildArgs){.seq = IRS + 1u + (10u * index),
+                                   .ack = ISS + 1u,
+                                   .flags = (uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ACE_FLAGS(5u)),
+                                   .len = 10u,
+                                   .wnd = 0x4000u},
+                 ecn);
+}
+
+// RFC 9768 sec 3.2.2.5.1: "An AccECN receiver of a packet MUST emit an ACK if 'n' CE marks have arrived since the
+// previous ACK." It has 2 here, and the first mark of a run draws one too. A batch of 13 segments with 12 marks in one
+// run would else tell a count that wrapped. The ACK of the marks has each segment before it, so none is owed.
+//
+// RFC 9768 sec 3.2.2.5.1: "In either case, 'n' MUST be no greater than 7."
+void test_the_ce_marks_of_a_batch_get_their_acks(void)
+{
+    (void)accurate();
+    marked(0u, IDEMIP_ECN_ECT0);
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    for (uint32_t i = 1u; i < 13u; i++)
+    {
+        marked(i, IDEMIP_ECN_CE);
+    }
+    // The first mark, and then each second one.
+    TEST_ASSERT_EQUAL_UINT(6u, g_logged);
+    for (unsigned i = 0u; i < g_logged; i++)
+    {
+        const Sent got = sent(i);
+        const uint32_t marks = 1u + (2u * i);
+        expect_numbers(&got, ISS + 1u, IRS + 11u + (10u * marks),
+                       (uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ACE_FLAGS(5u + marks)));
+    }
+    flush();
+    TEST_ASSERT_EQUAL_UINT(7u, g_logged);
+    flush();
+    TEST_ASSERT_EQUAL_UINT(7u, g_logged);
+}
+
+// The ACK of a mark waits for the end of the batch where the send path has no place.
+void test_the_ack_of_a_ce_mark_waits_for_a_place(void)
+{
+    (void)accurate();
+    g_room = 0u;
+    // Each mark starts a run, so each one draws an ACK, and these ACKs fill the send path.
+    for (uint32_t i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        marked(2u * i, IDEMIP_ECN_ECT0);
+        marked((2u * i) + 1u, IDEMIP_ECN_CE);
+        TEST_ASSERT_TRUE((dispatch()->act & IDEMIP_DISPATCH_ACT_ACK_OWED) == 0u);
+    }
+    marked(2u * IDEMIP_OUTPUT_DATAGRAMS, IDEMIP_ECN_ECT0);
+    marked((2u * IDEMIP_OUTPUT_DATAGRAMS) + 1u, IDEMIP_ECN_CE);
+    TEST_ASSERT_TRUE((dispatch()->act & IDEMIP_DISPATCH_ACT_ACK_OWED) != 0u);
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    g_room = 100u;
+    flush();
+    flush();
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_OUTPUT_DATAGRAMS + 1u, g_logged);
+    const Sent last = sent(IDEMIP_OUTPUT_DATAGRAMS);
+    const uint32_t marks = IDEMIP_OUTPUT_DATAGRAMS + 1u;
+    expect_numbers(&last, ISS + 1u, IRS + 1u + (20u * marks),
+                   (uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ACE_FLAGS((5u + marks) & 7u)));
+}
+
+#endif // IDEMIP_ENABLE_TCP_ACCECN
+
 // The list has room for four blocks, and the oldest one gives way. RFC 2018 sec 3 has room for three beside the
 // timestamps. With no block, the option is not there.
+//
+// RFC 9768 sec 3.2.2.5.1: "All that is necessary here is to require that these ACKs of ACKs MUST NOT contain any SACK
+// blocks"
 void test_the_newest_blocks_go_in_the_room_that_is_there(void)
 {
     const uint16_t pcb = connection((uint16_t)(IDEMIP_TCP_CTL_SACK_OK | IDEMIP_TCP_CTL_TS_OK));
@@ -1565,6 +1650,9 @@ void test_an_open_with_no_local_address_gets_the_one_of_its_path(void)
         TcpOut.connect(work);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
         TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+        // The addresses were in the frame of the call, so no operand names them after it.
+        TEST_ASSERT_NULL(table()->bind_args.ip);
+        TEST_ASSERT_NULL(table()->connect_args.ip);
         (void)loaded(pcb);
         TEST_ASSERT_EQUAL_HEX8_ARRAY(local(), table()->info.local_ip, (g_ver == 4u) ? 4u : IDEMIP_IP6_ADDR_LEN);
         const uint16_t port = table()->info.local_port;
@@ -1594,6 +1682,8 @@ void test_an_address_that_makes_the_pair_of_another_connection_is_refused(void)
     TcpOut.connect(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
     TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    TEST_ASSERT_NULL(table()->connect_args.ip);
+    TEST_ASSERT_NULL(IDEMIP_TCP_ISN_IO(isn_mem)->gen_args.local_ip);
     (void)loaded(second);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, table()->state);
     TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(table()->info.local_ip));
@@ -2009,6 +2099,10 @@ void test_an_active_open_refuses_what_it_cannot_do(void)
 static uint8_t g_bulk[8u * IDEMIP_TCP_MSS];
 static uint32_t g_first; // the sequence number of the first data octet
 
+static void expect_data(unsigned index, uint32_t offset, uint16_t len, uint16_t flags);
+static void fill_the_send_path(void);
+static void empty_the_send_path(void);
+
 // A connection that an active OPEN made. The peer answered with @p opts and a window of @p wnd. The log is empty.
 static uint16_t established(uint16_t opts, uint16_t wnd)
 {
@@ -2050,6 +2144,69 @@ static IdemIpStatus close_now(uint16_t pcb)
     TcpOut.close(work);
     return io()->status;
 }
+
+#if IDEMIP_ENABLE_TCP_ACCECN
+
+// An active OPEN that asks for AccECN, with 20 octets in its queue. Then the SYN,ACK comes with ECT(0).
+static uint16_t accurate_with_data(void)
+{
+    const uint16_t pcb = opening();
+    (void)loaded(pcb);
+    table()->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_ECN_SETUP;
+    TcpPcb.store(pcb_mem);
+    TcpOut.connect(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 20u));
+    (void)loaded(pcb);
+    g_first = table()->vars.iss + 1u;
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    return pcb;
+}
+
+static void answer_accurate(void)
+{
+    receive_with((TcpOutBuildArgs){.seq = IRS,
+                                   .ack = g_first,
+                                   .flags = (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK | IDEMIP_TCP_ACE_FLAGS(2u)),
+                                   .wnd = PEER_WINDOW,
+                                   .mss = 1460u,
+                                   .opts = (uint16_t)IDEMIP_TCP_OUT_OPT_MSS},
+                 IDEMIP_ECN_ECT0);
+}
+
+// RFC 9768 sec 3.2.2.1: "If an AccECN TCP Client intends to acknowledge the SYN/ACK with a packet that does not satisfy
+// these conditions (e.g., it has data to include on the ACK), it SHOULD first send a pure ACK that does satisfy these
+// conditions".
+//
+// RFC 9768 sec 3.2.2.1: "it SHOULD first send a pure ACK that does satisfy these conditions (see Section 5.2), so that
+// it can feed back which of the four values of the IP-ECN field arrived on the SYN/ ACK."
+void test_a_pure_ack_goes_ahead_of_the_first_data(void)
+{
+    (void)accurate_with_data();
+    answer_accurate();
+    TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+    const Sent pure = sent(1u);
+    expect_fields(&pure, g_first, IRS + 1u, (uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ACE_FLAGS(4u)));
+    TEST_ASSERT_EQUAL_UINT16(pure.hdr_len, pure.len);
+    expect_data(2u, 0u, 20u, (uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH | IDEMIP_TCP_ACE_FLAGS(5u)));
+    flush();
+    TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+}
+
+// With no place for the pure ACK, the data waits behind it. The acknowledgment that the batch owes comes last.
+void test_the_first_data_waits_for_the_pure_ack(void)
+{
+    (void)accurate_with_data();
+    fill_the_send_path();
+    answer_accurate();
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    empty_the_send_path();
+    const unsigned data = g_logged - 2u;
+    const Sent pure = sent(data - 1u);
+    expect_fields(&pure, g_first, IRS + 1u, (uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_ACE_FLAGS(4u)));
+    expect_data(data, 0u, 20u, (uint16_t)(IDEMIP_TCP_ACK | IDEMIP_TCP_PSH | IDEMIP_TCP_ACE_FLAGS(5u)));
+}
+
+#endif // IDEMIP_ENABLE_TCP_ACCECN
 
 static void nodelay(uint16_t pcb)
 {

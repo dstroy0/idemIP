@@ -336,6 +336,12 @@ static uint32_t tcp_in_rd24(const uint8_t *at)
 
 // RFC 9768 sec 3.2.3 has a reader take "those whole 3-octet fields that fit within the length and ignore the remainder
 // of the option", for each Length. The option on a SYN "MUST be ignored" (sec 3.2.3.2.1), and the caller has that test.
+//
+// RFC 9768 sec 3.2.3: "All implementations of a Data Sender that read any AccECN Option MUST be able to read AccECN
+// Options of any of the above lengths."
+// RFC 9768 sec 3.2.3: "It is RECOMMENDED to implement both sending and receiving of AccECN Options."
+// RFC 9768 sec 3.2.3.2.1: "If there is somehow an AccECN Option on a SYN, it MUST be ignored when forwarded or
+// received."
 static void tcp_in_accecn_option(TcpInOpts *opts, const uint8_t *opt, uint8_t kind, uint8_t len)
 {
     const embed_bool order1 = (embed_bool)(kind == (uint8_t)IDEMIP_TCP_OPT_ACCECN1);
@@ -605,6 +611,8 @@ static void tcp_in_take_options(TcpInIo *io)
 // RFC 9768 sec 3.2.3.2.4: "in either direction the initial value of the EE0B field or EE1B field in an AccECN Option
 // (if one exists) ought to be non-zero." A client has this test for the SYN,ACK, and a server for the segment that
 // acknowledges its SYN. A field of a later segment can wrap to zero.
+//
+// RFC 9768 sec 3.2.3.2.4: "Note that the Data Sender MUST NOT test whether the arriving"
 static embed_bool tcp_in_ecn_zeroed(const TcpInOpts *opts)
 {
     return (embed_bool)(((opts->accecn_fields & IDEMIP_TCP_ACCECN_E0B) != 0u && opts->accecn_e0b == 0u) ||
@@ -613,6 +621,16 @@ static embed_bool tcp_in_ecn_zeroed(const TcpInOpts *opts)
 
 // RFC 9768 sec 3.1, on the first SYN or SYN,ACK of a connection that takes part in ECN. It enters the mode of Table 2
 // of sec 3.1.2. The Classic mode is RFC 3168, which IDEMIP_TCP_CTL_ECN_OK holds.
+//
+// RFC 9768 sec 3.1.1: "The TCP Client MUST NOT enter AccECN mode (or any feedback mode) before it has received the
+// first SYN/ACK."
+// RFC 9768 sec 3.1.2: "If the TCP Client has set itself into Classic ECN feedback mode, it MUST comply with [RFC3168]."
+// RFC 9768 sec 3.1.2: "Then it MUST comply with [RFC3168]."
+// RFC 9768 sec 3.1.2: "Host A MUST then enter the same feedback mode as it would have entered had it been a responding
+// host and received the same SYN."
+// RFC 9768 sec 3.1.5: "If for any reason a host is not willing to provide ECN feedback on a particular TCP connection,
+// it SHOULD clear the AE, CWR, and ECE flags in all SYN and/or SYN/ACK packets that it sends."
+// RFC 9768 sec 3.1.5: "MUST NOT set ECT if it is in Not ECN feedback mode."
 static void tcp_in_ecn_setup(TcpInIo *io)
 {
     TcpPcbAccecn *const accecn = &io->ctl.accecn;
@@ -674,6 +692,12 @@ static void tcp_in_ecn_setup(TcpInIo *io)
 // then it MAY send an ECN-setup SYN-ACK packet. Otherwise, it MUST NOT send an ECN-setup SYN-ACK
 // packet." "When Host B sends an ECN-setup SYN-ACK packet, it sets the ECE flag but not the CWR flag." In the AccECN
 // mode, the three flags reflect the ECN field of the SYN (RFC 9768 sec 3.1.2 Table 2).
+//
+// RFC 9768 sec 3.1.1: "Then it MUST set the AE, CWR, and ECE TCP flags on the SYN/ACK to the combination in the top
+// block of Table 2 that feeds back the IP-ECN field that arrived on the SYN."
+// RFC 9768 sec 3.1.1: "The TCP Server MUST NOT set one of these four combinations of flags on the SYN/ACK unless the
+// preceding SYN requested support for AccECN as above."
+// RFC 9768 sec 3.1.2: "Then host A MUST send the same SYN/ACK as it would have sent had it been a responding host."
 static uint16_t tcp_in_syn_ack(const TcpInIo *io)
 {
     const uint16_t ece = ((io->ctl.flags & IDEMIP_TCP_CTL_ECN_OK) != 0u) ? (uint16_t)IDEMIP_TCP_ECE : 0u;
@@ -1094,6 +1118,11 @@ static void tcp_in_ecn_reset(TcpInIo *io)
 // RFC 9768 sec 3.1.5, a SYN or a SYN,ACK of the peer that comes again. It is valid with the ISN of the first one, and a
 // segment with ACK must acknowledge what this end sent. Thus a node that does not know both numbers cannot change the
 // marks of this end. Reports true when the reply is formed.
+//
+// RFC 9768 sec 3.1.5: "SHOULD ignore the TCP-ECN flags in SYNs or SYN/ACKs that are received after the implementation
+// reaches the ESTABLISHED state"
+// RFC 9768 sec 3.1.5: "SHOULD respond to any subsequent valid SYN using a SYN/ACK with (AE,CWR,ECE) = (0,0,0), even if
+// the SYN is offering to negotiate Classic ECN or AccECN feedback mode."
 static embed_bool tcp_in_ecn_again(TcpInIo *io)
 {
     TcpPcbAccecn *const accecn = &io->ctl.accecn;
@@ -1776,6 +1805,9 @@ static embed_bool tcp_in_allowance(TcpInIo *io)
 // block specifying the sequence numbers for the duplicate segment that triggers the acknowledgement." sec 4.3 has a
 // segment that PAWS refuses too, so this comes ahead of each check. An octet from before the first one of the peer did
 // not come two times: the ISN shows that until 2^31 octets came.
+//
+// RFC 9768 sec 3.1.1: "If SACK is implemented with AccECN, Duplicate Selective Acknowledgement (D-SACK) [RFC2883] MUST
+// also be implemented."
 static void tcp_in_duplicate(TcpInIo *io)
 {
     const uint16_t kind = io->seg.flags & (IDEMIP_TCP_SYN | IDEMIP_TCP_RST | IDEMIP_TCP_ACK);
@@ -2128,6 +2160,9 @@ static void accecn_start(TcpPcbAccecn *state)
 
 // Sec 3.1.5 has an implementation reset the connection where one handshake has a Classic ECN-setup segment and one for
 // AccECN. @return true for that.
+//
+// RFC 9768 sec 3.1.5: "MUST reset the connection with a RST packet, if it receives 'Classic' ECN-setup SYN/ACK with
+// (AE,CWR,ECE) = (0,0,1) and a SYN/ACK agreeing to use AccECN feedback during the same handshake."
 static embed_bool accecn_mixed(TcpPcbAccecn *state, embed_bool classic, embed_bool accurate)
 {
     const uint16_t both = (uint16_t)(IDEMIP_TCP_ACCECN_SAW_CLASSIC | IDEMIP_TCP_ACCECN_SAW_ACCECN);
@@ -2143,6 +2178,17 @@ static embed_bool accecn_mixed(TcpPcbAccecn *state, embed_bool classic, embed_bo
 }
 
 // Payload octets by their codepoint (sec 3.2). Not-ECT has no counter.
+//
+// RFC 9768 sec 3.2: "A Data Receiver that supports sending of AccECN TCP Options MUST increment the r.ceb, r.e0b, or
+// r.e1b byte counters by the number of TCP payload octets in Acceptable packets marked with the CE, ECT(0), and ECT(1)
+// codepoint in their IP-ECN field"
+// RFC 9768 sec 3.2.3.3: "the Data Receiver SHOULD feed it back in an AccECN Option on the next scheduled ACK."
+// RFC 9768 sec 3.2.3.3: "the Data Receiver SHOULD include a counter that has continued to increment on the next
+// scheduled ACK"
+// RFC 9768 sec 3.2.3.3: "while the same counter continues to increment, it SHOULD include the counter every n ACKs as
+// consistently as possible"
+// RFC 9768 sec 3.2.3.3: "it SHOULD always include an AccECN Option if the r.ceb counter is incrementing"
+// RFC 9768 sec 3.2.3.3: "it SHOULD include each counter at least once for every 2^22 bytes incremented"
 static void accecn_count_octets(TcpPcbAccecn *state, uint8_t ecn, uint16_t data_len)
 {
     if (data_len == 0u || ecn == (uint8_t)IDEMIP_ECN_NOT_ECT)
@@ -2168,6 +2214,18 @@ static void accecn_count_octets(TcpPcbAccecn *state, uint8_t ecn, uint16_t data_
     state->owed |= field;
 }
 
+// RFC 9768 sec 3.1.1: "If a TCP Server (host B) that is AccECN-enabled receives a SYN with the above three flags set,
+// it MUST set both its half-connections into AccECN mode."
+//
+// RFC 9768 sec 3.1.2: "When an AccECN-enabled TCP Server (B) receives a SYN with (AE,CWR,ECE) = (0,1,1), it MUST do one
+// of the following:"
+// RFC 9768 sec 3.1.2: "When an AccECN-enabled TCP Server (B) receives a SYN with (AE,CWR,ECE) = (0,0,0), it MUST set
+// both its half-connections into the Not ECN feedback mode"
+// RFC 9768 sec 3.1.3: "the Server MUST negotiate the use of AccECN as if the three flags had been set to (1,1,1)."
+// RFC 9768 sec 3.1.5: "MUST NOT switch into a different feedback mode from the one it first entered according to Table
+// 2, no matter whether it subsequently receives valid SYNs or Acceptable SYN/ACKs of different types;"
+// RFC 9768 sec 3.1.5: "MUST feed back the IP-ECN field on the latest valid SYN or acceptable SYN/ACK to arrive."
+// RFC 9768 sec 3.2.2.2: "it MUST NOT increment r.cep (it remains at its initial value of 5)."
 TcpAccecnVerdict idemip_tcp_accecn_syn(TcpPcbAccecn *state, uint8_t ace, uint8_t ecn)
 {
     const embed_bool classic = (embed_bool)(ace == ACCECN_ACE_CLASSIC_SYN);
@@ -2205,6 +2263,25 @@ TcpAccecnVerdict idemip_tcp_accecn_syn(TcpPcbAccecn *state, uint8_t ace, uint8_t
     return IDEMIP_TCP_ACCECN_TAKEN;
 }
 
+// RFC 9768 sec 3.1.1: "the TCP Client MUST set both its half-connections into AccECN mode."
+//
+// RFC 9768 sec 3.1.2: "it MUST set both its half-connections into the feedback mode shown in the rightmost column."
+// RFC 9768 sec 3.1.2: "it MUST fall back to Not ECN mode for both its half-connections and continue with ECN disabled."
+// RFC 9768 sec 3.1.3: "the Client MUST enable AccECN mode as if the SYN/ACK confirmed that the Server supported AccECN
+// and as if it fed back that the IP-ECN field on the SYN had arrived unchanged."
+// RFC 9768 sec 3.1.5: "MUST NOT switch into a different feedback mode from the one it first entered according to Table
+// 2, no matter whether it subsequently receives valid SYNs or Acceptable SYN/ACKs of different types;"
+// RFC 9768 sec 3.1.5: "MUST feed back the IP-ECN field on the latest valid SYN or acceptable SYN/ACK to arrive."
+// RFC 9768 sec 3.2.2: "A host MUST NOT interpret the three flags as a 3-bit ACE field on any segment with SYN=1
+// (whether ACK is 0 or 1), or if AccECN negotiation is incomplete or has not succeeded."
+// RFC 9768 sec 3.2.2.1: "The TCP Client MUST also use the handshake encoding for the pure ACK of any retransmitted
+// SYN/ACK that confirms that the TCP Server supports AccECN."
+// RFC 9768 sec 3.2.2.2: "it MUST NOT increment s.cep (it remains at its initial value of 5) so that it stays in step
+// with r.cep on the Server."
+// RFC 9768 sec 3.2.2.2: "it MUST increment r.cep, but no more than once no matter how many CE-marked SYN/ACKs it
+// receives"
+// RFC 9768 sec 3.2.2.3: "However, the TCP Client MUST remain in the AccECN feedback mode and it MUST continue to feed
+// back any ECN markings on arriving packets (in its role as Data Receiver)."
 TcpAccecnVerdict idemip_tcp_accecn_syn_ack(TcpPcbAccecn *state, uint8_t ace, uint8_t ecn, uint16_t data_len)
 {
     const embed_bool classic = (embed_bool)(ace == ACCECN_ACE_CLASSIC_SYN_ACK);
@@ -2258,6 +2335,26 @@ void idemip_tcp_accecn_cookie(TcpPcbAccecn *state)
     state->bits |= (uint16_t)IDEMIP_TCP_ACCECN_SAW_ACCECN;
 }
 
+// RFC 9768 sec 3.1.5: "MUST feed back the information in the IP-ECN field of incoming packets using Accurate ECN
+// feedback"
+//
+// RFC 9768 sec 3.1.5: "MUST NOT use reception of packets with ECT set in the IP-ECN field as an implicit signal that
+// the peer is ECN-capable."
+// RFC 9768 sec 3.2: "The Data Receiver MUST increment the CE packet counter (r.cep), for every Acceptable packet that
+// it receives with the CE code point in the IP-ECN field"
+// RFC 9768 sec 3.2.2.1: "Nonetheless, as a Data Receiver, it MUST NOT disable AccECN feedback."
+// RFC 9768 sec 3.2.2.3: "However, the TCP Client MUST remain in the AccECN feedback mode and it MUST continue to feed
+// back any ECN markings on arriving packets (in its role as Data Receiver)."
+// RFC 9768 sec 3.2.2.3: "However, the Server MUST remain in the AccECN feedback mode and it MUST continue to feed back
+// any ECN markings on arriving packets (in its role as Data Receiver)."
+// RFC 9768 sec 3.2.2.5.1: "Even though this rule is stated as a "SHOULD", it is important for a transition to trigger
+// an ACK if at all possible."
+// RFC 9768 sec 3.2.2.5.1: "An AccECN receiver of a packet MUST emit an ACK if 'n' CE marks have arrived since the
+// previous ACK."
+// RFC 9768 sec 3.2.2.5.1: "If there is unacknowledged data at the receiver, 'n' SHOULD be 2."
+// RFC 9768 sec 3.2.2.5.1: "If there is no unacknowledged data at the receiver, 'n' SHOULD be 3 and MUST be no less than
+// 3."
+// RFC 9768 sec 3.2.2.5.1: "In either case, 'n' MUST be no greater than 7."
 void idemip_tcp_accecn_received(TcpPcbAccecn *state, uint8_t ecn, uint16_t data_len, embed_bool waiting)
 {
     if (state->mode != (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON)
@@ -2288,6 +2385,9 @@ void idemip_tcp_accecn_received(TcpPcbAccecn *state, uint8_t ecn, uint16_t data_
 
 // Sec 3.2.3.2.4: the option of the first segments has an EE0B and an EE1B that are not zero. A zero shows a path that
 // clears the option, and this end then reads none. @return whether this end reads the option of @p args.
+//
+// RFC 9768 sec 3.2.3.2.4: "While a host is in the mode that ignores AccECN Options, it MUST adopt the conservative
+// interpretation of the ACE field"
 static embed_bool accecn_reads_option(TcpPcbAccecn *state, const TcpAccecnAckArgs *args)
 {
     if (args->zeroed)
@@ -2298,6 +2398,12 @@ static embed_bool accecn_reads_option(TcpPcbAccecn *state, const TcpAccecnAckArg
 }
 
 // Sec 3.2.2.1 Table 4, the ACK of the SYN,ACK.
+//
+// RFC 9768 sec 3.2.2.1: "As a result, an AccECN Server MUST set s.cep to the respective value, also shown in Table 4."
+// RFC 9768 sec 3.2.2.1: "the Server MUST NOT set ECT on outgoing packets and MUST NOT respond to AccECN feedback."
+// RFC 9768 sec 3.2.2.2: "it MUST increment s.cep (from 5 to 6)."
+// RFC 9768 sec 3.2.2.3: "However, the Server MUST remain in the AccECN feedback mode and it MUST continue to feed back
+// any ECN markings on arriving packets (in its role as Data Receiver)."
 static embed_bool accecn_handshake_ack(TcpPcbAccecn *state, uint8_t ace)
 {
     if (ace == ACCECN_ACE_NONE)
@@ -2320,6 +2426,22 @@ static embed_bool accecn_handshake_ack(TcpPcbAccecn *state, uint8_t ace)
     return EMBED_TRUE;
 }
 
+// RFC 9768 sec 3.2.2: "MUST interpret the AE, CWR, and ECE flags as the 3-bit ACE counter on a segment with the SYN
+// flag cleared (SYN=0)."
+//
+// RFC 9768 sec 3.2.2: "A host MUST NOT interpret the three flags as a 3-bit ACE field on any segment with SYN=1
+// (whether ACK is 0 or 1), or if AccECN negotiation is incomplete or has not succeeded."
+// RFC 9768 sec 3.2.2.4: "Therefore, it is NOT RECOMMENDED for either Data Sender to explicitly test for
+// zeroing/bleaching of the ACE field after the three-way handshake."
+// RFC 9768 sec 3.2.2.4: "Further, the Data Sender MUST NOT test whether the arriving counter in the initial ACE field
+// has been initialized to a specific valid value."
+// RFC 9768 sec 3.2.2.5.2: "it SHOULD deem whether it cycled by taking the safest likely case under the prevailing
+// conditions."
+// RFC 9768 sec 3.2.2.5.2: "the Data Sender SHOULD consider the ACE counter to be correct"
+// RFC 9768 sec 3.2.3.2.3: "While a host is in this mode that assumes incoming AccECN Options are not available, it MUST
+// adopt the conservative interpretation of the ACE field"
+// RFC 9768 sec 3.2.3.2.5: "An endpoint using AccECN feedback MUST always reconcile the information provided in the ACE
+// field with that in any AccECN Option"
 embed_bool idemip_tcp_accecn_feedback(TcpPcbAccecn *state, const TcpAccecnAckArgs *args)
 {
     if (state->mode != (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON || (state->bits & IDEMIP_TCP_ACCECN_DEAF) != 0u)
@@ -2377,6 +2499,11 @@ embed_bool idemip_tcp_accecn_feedback(TcpPcbAccecn *state, const TcpAccecnAckArg
     return (embed_bool)(marks != 0u || octets != 0u);
 }
 
+// RFC 9768 sec 3.1.1: "Then it MUST set the AE, CWR, and ECE TCP flags on the SYN/ACK to the combination in the top
+// block of Table 2 that feeds back the IP-ECN field that arrived on the SYN."
+//
+// RFC 9768 sec 3.1.3: "However, an AccECN Server implementation MUST NOT send a SYN/ACK with this combination
+// (AE,CWR,ECE) = (1,0,1)."
 uint8_t idemip_tcp_accecn_reflect(uint8_t ecn)
 {
     // Not-ECT, ECT(1), ECT(0) and CE, by the values of RFC 3168 sec 5.
@@ -2384,6 +2511,14 @@ uint8_t idemip_tcp_accecn_reflect(uint8_t ecn)
     return ace[ecn & IDEMIP_ECN_MASK];
 }
 
+// RFC 9768 sec 3.2: "Whenever a Data Receiver feeds back the value of any counter, it MUST report the most recent
+// value"
+//
+// RFC 9768 sec 3.2.2: "On such a packet, a Data Receiver MUST encode the 3 least significant bits of its r.cep counter
+// into the ACE field that it feeds back to the Data Sender."
+// RFC 9768 sec 3.2.2.1: "it MUST use the binary encoding in Table 3 when writing the ACE field"
+// RFC 9768 sec 3.2.2.2: "the Data Receiver MUST encode the least significant 3 bits of its r.cep counter into the ACE
+// field"
 uint8_t idemip_tcp_accecn_ace(const TcpPcbAccecn *state)
 {
     if (state->mode != (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON)
@@ -2398,6 +2533,11 @@ uint8_t idemip_tcp_accecn_ace(const TcpPcbAccecn *state)
     return (uint8_t)(state->r_cep & IDEMIP_TCP_ACE_MASK);
 }
 
+// RFC 9768 sec 3.1.5: "MUST NOT send a 'Classic' ECN-setup SYN/ACK [RFC3168] with (AE,CWR,ECE) = (0,0,1) and a SYN/ACK
+// agreeing to use AccECN feedback within the same connection;"
+//
+// RFC 9768 sec 3.2.3.2.2: "the TCP Server SHOULD retransmit the SYN/ACK with (AE,CWR,ECE) = (0,0,0) and no AccECN
+// Option"
 uint8_t idemip_tcp_accecn_syn_ack_ace(TcpPcbAccecn *state)
 {
     if (state->mode != (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON)
@@ -2417,6 +2557,11 @@ uint8_t idemip_tcp_accecn_syn_ack_ace(TcpPcbAccecn *state)
 // Whether the option goes to test the path, by sec 3.2.3.2.1: "in the first ACK at the end of the three-way handshake"
 // and "on the first data segment it sends". It then has all three counters, so that the peer can see the initial
 // values.
+//
+// RFC 9768 sec 3.2.3: "it is RECOMMENDED to also test path traversal of the AccECN Option"
+// RFC 9768 sec 3.2.3.2.1: "A TCP Client that has successfully negotiated AccECN SHOULD include an AccECN Option in the
+// first ACK at the end of the three-way handshake."
+// RFC 9768 sec 3.2.3.2.1: "the TCP Client SHOULD also include an AccECN Option on the first data segment it sends"
 static embed_bool accecn_tests_path(const TcpPcbAccecn *state, const TcpAccecnSegArgs *seg)
 {
     if (seg->syn || (state->bits & IDEMIP_TCP_ACCECN_ACK_SYN_ACK) != 0u)
@@ -2426,6 +2571,14 @@ static embed_bool accecn_tests_path(const TcpPcbAccecn *state, const TcpAccecnSe
     return (embed_bool)(seg->len != 0u && (state->bits & IDEMIP_TCP_ACCECN_OPT_DATA) == 0u);
 }
 
+// RFC 9768 sec 3.2.3.2.1: "SHOULD include an AccECN TCP Option on the SYN/ACK."
+//
+// RFC 9768 sec 3.2.3.2.2: "the TCP Server SHOULD retransmit the SYN/ACK, but with no AccECN Option."
+// RFC 9768 sec 3.2.3.2.2: "in which case it SHOULD disable the sending of AccECN Options for this half-connection."
+// RFC 9768 sec 3.2.3.2.2: "it SHOULD fall back to no AccECN Option on the retransmission."
+// RFC 9768 sec 3.2.3.2.3: "it SHOULD continue to send AccECN Options itself"
+// RFC 9768 sec 3.2.3.3: "The Data Receiver SHOULD include an AccECN TCP Option on every scheduled ACK if any byte
+// counter has incremented since the last ACK."
 embed_bool idemip_tcp_accecn_option_owed(TcpPcbAccecn *state, const TcpAccecnSegArgs *seg)
 {
     if (state->mode != (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON || (state->bits & IDEMIP_TCP_ACCECN_OPT_MUTE) != 0u)
@@ -2465,6 +2618,11 @@ static uint8_t accecn_reach(const uint8_t *order, uint8_t fields)
     return count;
 }
 
+// RFC 9768 sec 3.2.3: "The length field MUST indicate which fields are present as follows:"
+//
+// RFC 9768 sec 3.2.3.3: "Whenever possible, it SHOULD include a field for every byte counter that has changed at some
+// time during the connection"
+// RFC 9768 sec 3.2.3.3: "then the entire AccECN TCP Option MUST be omitted."
 uint8_t idemip_tcp_accecn_option_plan(TcpPcbAccecn *state, const TcpAccecnSegArgs *seg)
 {
     if (seg->space < IDEMIP_TCP_OPT_LEN_MIN)
@@ -2504,6 +2662,15 @@ uint8_t idemip_tcp_accecn_option_plan(TcpPcbAccecn *state, const TcpAccecnSegArg
     return 0u;
 }
 
+// RFC 9768 sec 3.2.3: "When a Data Receiver sends an AccECN Option, it MUST set the Kind field to 172 if using Order 0,
+// or to 174 if using Order 1."
+//
+// RFC 9768 sec 3.2.3: "The length field MUST indicate which fields are present as follows:"
+// RFC 9768 sec 3.2.3: "It is RECOMMENDED to implement both sending and receiving of AccECN Options."
+// RFC 9768 sec 3.2.3: "Even if a developer does not implement logic to understand received AccECN Options, it is
+// RECOMMENDED that they implement logic to send AccECN Options."
+// RFC 9768 sec 3.2.3.1: "it MUST encode the 24 least significant bits of the current value of the associated counter
+// into the field (respectively r.ceb, r.e0b, r.e1b)."
 void idemip_tcp_accecn_option_put(const TcpPcbAccecn *state, uint8_t *at, uint8_t kind, uint8_t len)
 {
     const uint8_t *const order = accecn_order[(kind == (uint8_t)IDEMIP_TCP_OPT_ACCECN1) ? 1u : 0u];
@@ -2572,6 +2739,8 @@ void idemip_tcp_sack_hold(TcpPcbCtl *ctl, uint32_t left, uint32_t right)
     }
 }
 
+// RFC 9768 sec 3.2.2.5.1: "All that is necessary here is to require that these ACKs of ACKs MUST NOT contain any SACK
+// blocks"
 uint8_t idemip_tcp_sack_blocks(TcpPcbCtl *ctl, uint32_t rcv_nxt)
 {
     uint8_t count = 0u;

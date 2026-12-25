@@ -392,6 +392,52 @@ def cmd_footprint(a):
     return 0
 
 
+def cxx_library():
+    """The definition that lets clang link libFuzzer, where clang takes a GCC with no C++ library and g++ has one."""
+    def place(compiler):
+        done = subprocess.run([compiler, "-print-file-name=libstdc++.so"], stdout=subprocess.PIPE, text=True, check=False)
+        return os.path.dirname(done.stdout.strip())
+
+    if place("clang") or not shutil.which("g++"):
+        return []
+    return ["CMAKE_EXE_LINKER_FLAGS=-L" + one for one in [place("g++")] if one]
+
+
+def cmd_fuzz(a):
+    """Replay the seeds and the mutated inputs, and then search. The first input that breaks a rule ends the run."""
+    tree = copied(a, "fuzz")
+    defines = ["CMAKE_C_COMPILER=clang", "CMAKE_BUILD_TYPE=RelWithDebInfo", "IDEMIP_FUZZ=ON", "BUILD_TESTING=OFF"]
+    defines += cxx_library() + libraries(a)
+    if not report(build_one("fuzz", defines, tree, os.cpu_count() or 2, None, "build/fuzz")):
+        return 1
+    log = os.path.join(tree, "build", "fuzz_run.log")
+    for name in ("fuzz_corpus", "fuzz_mutated", "fuzz_found"):
+        shutil.rmtree(os.path.join(tree, "build", name), ignore_errors=True)
+    os.makedirs(os.path.join(tree, "build", "fuzz_found"))
+    with open(log, "w", encoding="utf-8"):
+        pass
+    program = [os.path.join(tree, "build", "fuzz", "fuzz_dispatch"), "-timeout=10", "-rss_limit_mb=2048", "-max_len=4096",
+               "-artifact_prefix=build/fuzz_found/"]
+    steps = (("the seeds", [sys.executable, "test/fuzz/seed_corpus.py", "build/fuzz_corpus"]),
+             ("the mutated inputs", [sys.executable, "test/fuzz/mutate.py", "build/fuzz_mutated"]),
+             ("the replay", program + ["-runs=0", "build/fuzz_corpus", "build/fuzz_mutated"]),
+             ("the search of %d s" % a.seconds,
+              program + ["-max_total_time=%d" % a.seconds, "-fork=4", "build/fuzz_found", "build/fuzz_corpus"]))
+    for title, command in steps:
+        if logged(command, tree, log) != 0:
+            print("%s FAILED" % title)
+            lines = [one for one in text_of(log).splitlines() if re.search("ERROR|SUMMARY|FUZZ_CHECK|runtime error", one)]
+            print("\n".join("    " + one for one in lines[:10] + ["log: " + log, "inputs: " + os.path.join(tree, "build", "fuzz_found")]))
+            return 1
+        print("%s passed" % title)
+        sys.stdout.flush()
+    return 0
+
+
+def cmd_sonar(a):
+    return subprocess.run([sys.executable, "tools/dev_env/sonar.py", a.what], cwd=ROOT, check=False).returncode
+
+
 def cmd_docs(a):
     tree = copied(a, "all")
     base = [sys.executable, "tools/dev_env/docsgen.py", "--build-dir", "build/all"]
@@ -425,9 +471,12 @@ def cmd_ci(a):
 def cmd_round(a):
     """Everything that a push needs, with the shorter parts first."""
     a.name, a.suite, a.define, a.list, a.lines, a.what, a.review, a.only = [], [], [], False, 25, "all", [], []
+    a.seconds = 60
     a.set = [one for one in build_sets() if not one.startswith(("constant-time", "word-"))]
     passed = True
-    for title, step in (("build", cmd_build), ("each", cmd_each), ("coverage", cmd_coverage), ("trace", cmd_trace), ("check", cmd_check)):
+    steps = (("build", cmd_build), ("each", cmd_each), ("coverage", cmd_coverage), ("fuzz", cmd_fuzz), ("trace", cmd_trace),
+             ("check", cmd_check))
+    for title, step in steps:
         print("== " + title)
         sys.stdout.flush()
         passed = step(a) == 0 and passed
@@ -470,6 +519,10 @@ def add_commands(sub):
     command("footprint", cmd_footprint, "the memory of each unit, with 5 connections and with 2")
     p = command("docs", cmd_docs, "write the generated parts of docs/index.html from the build of `build all`")
     p.add_argument("--check", action="store_true", help="fail where the page is out of date")
+    p = command("fuzz", cmd_fuzz, "replay the seeds and the mutated inputs, then search; needs clang")
+    p.add_argument("seconds", nargs="?", type=int, default=60, help="how long the search runs")
+    p = command("sonar", cmd_sonar, "what SonarCloud says of the main branch")
+    p.add_argument("what", nargs="?", choices=("state", "gaps", "copies"), default="state")
     p = command("ci", cmd_ci, "wait for the workflows of a commit")
     p.add_argument("commit", nargs="?", default="HEAD")
     command("round", cmd_round, "each build, each check and each measurement, for a push")

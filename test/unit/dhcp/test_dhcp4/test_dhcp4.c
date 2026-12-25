@@ -4074,14 +4074,14 @@ void test_the_anonymous_options_come_in_every_order(void)
     uint8_t asked[256] = {0u};
     for (uint32_t i = 0u; i < 400u; i++)
     {
-        uint8_t codes[16];
+        uint8_t codes[16] = {0u};
         uint8_t count = 0u;
         Dhcp4.clear(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, anon_bind(&g_cfg_anon));
         start_at(work_a, 0u, i * 0x9E3779B9u);
         tick_at(work_a, 10000u, 0u);
         build_ok(work_a);
-        (void)anon_codes(codes);
+        TEST_ASSERT_GREATER_THAN_size_t(0u, anon_codes(codes));
         first[codes[0]] = 1u;
         const uint8_t *const list = opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_PARAM_LIST, &count);
         TEST_ASSERT_EQUAL_UINT8(4u, count);

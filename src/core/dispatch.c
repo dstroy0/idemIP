@@ -1566,6 +1566,14 @@ static void d_tcp_answer(uint8_t *work, const uint8_t *seg, const uint8_t *local
 // ordinary acknowledgment is recorded against the connection and taken once by tcp_ack; the RFC 5961
 // challenge and every reset are not aggregated, each being an answer to one specific segment. A SYN,ACK is not one of
 // them either: sec 3.10.7.3 has "<SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>" answer the SYN of a simultaneous open.
+//
+// The CE marks of the AccECN mode do not wait for the end of the batch, because the field that counts them has three
+// bits. RFC 9768 is later than RFC 9293, and it names this case.
+// RFC 9768 sec 3.2.2.5.1: "If the arrivals of a number of data packets are all processed as one event, e.g., using
+// large receive offload (LRO) or generic receive offload (GRO), both the above rules SHOULD be interpreted as requiring
+// multiple ACKs to be emitted back to back (for each transition and for each sequence of 'n' CE marks)."
+//
+// RFC 9768 sec 3.2.2.5.1: "In either case, 'n' MUST be no greater than 7."
 static void d_tcp_reply(uint8_t *work, uint16_t pcb)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -1590,6 +1598,23 @@ static void d_tcp_reply(uint8_t *work, uint16_t pcb)
         (void)d_tcp_send(work, &args);
         return;
     }
+#if IDEMIP_ENABLE_TCP_ACCECN
+    if (ti->ctl.accecn.ack_now)
+    {
+        const TcpOutReplyArgs args = {.seq = ti->reply.seq,
+                                      .ack = ti->reply.ack,
+                                      .now_ms = io->input_args.now_ms,
+                                      .pcb = pcb,
+                                      .flags = ti->reply.flags,
+                                      .netif = io->netif};
+        if (!d_tcp_send(work, &args) || IDEMIP_TCP_OUT_IO(ctx->tcp_out)->status != IDEMIP_BUSY)
+        {
+            // The ACK has each segment before this one, so the batch owes none for them.
+            D_PCB_AT(work, pcb)->ack_owed = 0u;
+            return;
+        }
+    }
+#endif
     io->tcp_act &= ~(uint32_t)IDEMIP_TCP_IN_ACT_ACK;
     io->act |= IDEMIP_DISPATCH_ACT_ACK_OWED;
     // Not measured: the only caller passes a connection index tcp_pcb handed out, which is inside the

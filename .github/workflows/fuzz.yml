@@ -49,10 +49,17 @@ jobs:
       - name: Write the seed corpus
         run: python3 test/fuzz/seed_corpus.py build/fuzz_corpus
 
+      # Inputs near the edges of the rules, each with a good checksum, so the walk does not drop them at once.
+      - name: Write the mutated inputs
+        run: python3 test/fuzz/mutate.py build/fuzz_mutated
+
       # Each seed on its own, so a failure names the seed. libFuzzer runs a file rather than
       # mutating when it is handed one.
       - name: Replay every seed
         run: ./build/fuzz_dispatch build/fuzz_corpus/*.bin
+
+      - name: Replay every mutated input
+        run: ./build/fuzz_dispatch -runs=0 build/fuzz_mutated
 
       # The search. -max_total_time bounds the job rather than the finding: a crash stops it at
       # once and writes the input to crash-*, which the next step keeps.
