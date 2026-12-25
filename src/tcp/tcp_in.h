@@ -778,18 +778,23 @@ EMBED_TABLE_STORAGE TcpAccecnNs tcp_accecn EMBED_UNUSED = {
  *
  * @var TcpSackNs::hold   put the block with the newest held segment first. The blocks that it does not cover stay
  * behind it, the most recent one ahead
- * @var TcpSackNs::blocks take out each block that RCV.NXT reached, and return how many stay
+ * @var TcpSackNs::blocks take out each block that RCV.NXT reached, and return how many stay. The RFC 2883 report of
+ * @ref TcpPcbCtl::dup_left counts as one more, and it goes first
+ * @var TcpSackNs::sent   a segment with the blocks has gone, so the report of RFC 2883 is not due again
  */
 typedef struct
 {
     void (*const hold)(TcpPcbCtl *ctl, uint32_t left, uint32_t right);
     uint8_t (*const blocks)(TcpPcbCtl *ctl, uint32_t rcv_nxt);
+    void (*const sent)(TcpPcbCtl *ctl);
 } TcpSackNs;
 
 void idemip_tcp_sack_hold(TcpPcbCtl *ctl, uint32_t left, uint32_t right);
 uint8_t idemip_tcp_sack_blocks(TcpPcbCtl *ctl, uint32_t rcv_nxt);
+void idemip_tcp_sack_sent(TcpPcbCtl *ctl);
 
-EMBED_TABLE_STORAGE TcpSackNs tcp_sack EMBED_UNUSED = {.hold = idemip_tcp_sack_hold, .blocks = idemip_tcp_sack_blocks};
+EMBED_TABLE_STORAGE TcpSackNs tcp_sack EMBED_UNUSED = {
+    .hold = idemip_tcp_sack_hold, .blocks = idemip_tcp_sack_blocks, .sent = idemip_tcp_sack_sent};
 
 EMBED_END_DECLS
 

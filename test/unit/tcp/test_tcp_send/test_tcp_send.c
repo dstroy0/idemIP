@@ -944,9 +944,260 @@ void test_a_block_holds_a_segment_inside_it(void)
     flush();
     TEST_ASSERT_EQUAL_UINT(1u, g_logged);
     const Sent got = sent(0u);
+#if IDEMIP_ENABLE_TCP_DSACK
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_HDR_LEN + 20u, got.hdr_len);
+    expect_block(&got, 0u, IRS + 303u, IRS + 307u);
+    expect_block(&got, 1u, IRS + 301u, IRS + 311u);
+#else
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_HDR_LEN + 12u, got.hdr_len);
     expect_block(&got, 0u, IRS + 301u, IRS + 311u);
+#endif
 }
+
+// RFC 2018 sec 4 has no block that is a subset of a block ahead of it. A segment that joins the blocks takes each of
+// them out of the list, and the block that it does not reach stays.
+void test_a_segment_that_joins_blocks_leaves_one(void)
+{
+    static const uint32_t order[] = {301u, 501u, 101u, 321u};
+    (void)connection((uint16_t)IDEMIP_TCP_CTL_SACK_OK);
+    TcpPcbCtl *const ctl = &table()->ctl;
+    for (unsigned i = 0u; i < 4u; i++)
+    {
+        tcp_sack.hold(ctl, IRS + order[i], IRS + order[i] + 10u);
+    }
+    tcp_sack.hold(ctl, IRS + 301u, IRS + 331u);
+    TEST_ASSERT_EQUAL_UINT8(3u, tcp_sack.blocks(ctl, IRS + 1u));
+    static const uint32_t left[] = {301u, 101u, 501u};
+    for (unsigned i = 0u; i < 3u; i++)
+    {
+        TEST_ASSERT_EQUAL_UINT32(IRS + left[i], ctl->sack_left[i]);
+    }
+}
+
+#if IDEMIP_ENABLE_TCP_DSACK
+
+/** @brief One segment that comes in, or one block: its first octet and the octet behind its last one. */
+typedef struct
+{
+    uint32_t left;
+    uint32_t right;
+} Range;
+
+// The segments of @p came, in order, each one in a batch of its own. A segment that fills a hole gets the held data
+// behind it. @return the last segment that went.
+static Sent after_ranges(const Range *came, unsigned count)
+{
+    dispatch()->if_args = (DispatchIfArgs){.index = 0u}; // the queue holds a frame of no ring
+    Dispatch.if_bind(dispatch_mem);
+    for (unsigned i = 0u; i < count; i++)
+    {
+        g_desc = (uint16_t)i;
+        // Explicit cast narrows the octets of a segment, which g_data bounds.
+        receive(IRS + 1u + came[i].left, ISS + 1u, IDEMIP_TCP_ACK, (uint16_t)(came[i].right - came[i].left));
+        dispatch()->tcp_args.pcb = 0u;
+        for (Dispatch.tcp_deliver(dispatch_mem); dispatch()->status == IDEMIP_OK; Dispatch.tcp_deliver(dispatch_mem))
+        {
+        }
+        flush();
+    }
+    TEST_ASSERT_EQUAL_UINT(count, g_logged);
+    return sent(count - 1u);
+}
+
+// The acknowledgment number and each block of @p got.
+static void expect_report(const Sent *got, uint32_t ack, const Range *blocks, unsigned count)
+{
+    expect_numbers(got, ISS + 1u, IRS + 1u + ack, IDEMIP_TCP_ACK);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_HDR_LEN + ((count != 0u) ? 4u + (8u * count) : 0u), got->hdr_len);
+    for (unsigned i = 0u; i < count; i++)
+    {
+        expect_block(got, i, IRS + 1u + blocks[i].left, IRS + 1u + blocks[i].right);
+    }
+}
+
+// The six examples of RFC 2883 sec 4.1 and sec 4.2, with 20 octets here for the 500 there. Erratum 365 of RFC 2883 has
+// 2500-2999 as the second segment that comes in the sixth example.
+// RFC 9768 sec 3.1.1: "If SACK is implemented with AccECN, Duplicate Selective Acknowledgement (D-SACK) [RFC2883] MUST
+// also be implemented."
+static const struct
+{
+    Range came[4];
+    Range blocks[3];
+    uint32_t ack;
+    unsigned segments;
+    unsigned count;
+} g_examples[] = {
+    {.came = {{0u, 20u}, {20u, 40u}, {0u, 20u}}, .segments = 3u, .ack = 40u, .blocks = {{0u, 20u}}, .count = 1u},
+    {.came = {{0u, 20u}, {20u, 40u}, {60u, 80u}, {0u, 20u}},
+     .segments = 4u,
+     .ack = 40u,
+     .blocks = {{0u, 20u}, {60u, 80u}},
+     .count = 2u},
+    {.came = {{0u, 20u}, {40u, 60u}, {60u, 80u}, {60u, 80u}},
+     .segments = 4u,
+     .ack = 20u,
+     .blocks = {{60u, 80u}, {40u, 80u}},
+     .count = 2u},
+    {.came = {{40u, 60u}, {0u, 20u}, {0u, 40u}}, .segments = 3u, .ack = 60u, .blocks = {{0u, 20u}}, .count = 1u},
+    {.came = {{80u, 100u}, {0u, 20u}, {40u, 60u}, {0u, 60u}},
+     .segments = 4u,
+     .ack = 60u,
+     .blocks = {{0u, 20u}, {80u, 100u}},
+     .count = 2u},
+    {.came = {{100u, 120u}, {20u, 40u}, {60u, 80u}, {20u, 80u}},
+     .segments = 4u,
+     .ack = 0u,
+     .blocks = {{20u, 40u}, {20u, 80u}, {100u, 120u}},
+     .count = 3u},
+};
+
+static void run_example(unsigned index)
+{
+    (void)connection((uint16_t)IDEMIP_TCP_CTL_SACK_OK);
+    const Sent got = after_ranges(g_examples[index].came, g_examples[index].segments);
+    expect_report(&got, g_examples[index].ack, g_examples[index].blocks, g_examples[index].count);
+}
+
+void test_a_duplicate_segment_is_reported(void)
+{
+    run_example(0u);
+}
+
+void test_a_duplicate_is_reported_ahead_of_the_held_data(void)
+{
+    run_example(1u);
+}
+
+void test_a_duplicate_of_a_held_segment_has_its_block_next(void)
+{
+    run_example(2u);
+}
+
+void test_the_old_part_of_a_segment_is_reported(void)
+{
+    run_example(3u);
+}
+
+void test_the_first_old_part_of_a_segment_is_reported(void)
+{
+    run_example(4u);
+}
+
+void test_the_first_held_part_of_a_segment_is_reported(void)
+{
+    run_example(5u);
+}
+
+// A segment that starts at RCV.NXT and runs into the held data has its first duplicate octets there.
+void test_the_held_data_that_a_segment_runs_into_is_reported(void)
+{
+    static const Range came[] = {{20u, 40u}, {0u, 30u}};
+    static const Range blocks[] = {{20u, 30u}};
+    (void)connection((uint16_t)IDEMIP_TCP_CTL_SACK_OK);
+    const Sent got = after_ranges(came, 2u);
+    expect_report(&got, 40u, blocks, 1u);
+}
+
+// RFC 2883 sec 4 (2): "Each duplicate contiguous sequence of data received is reported in at most one D-SACK block."
+void test_a_duplicate_is_reported_one_time(void)
+{
+    static const Range came[] = {{0u, 20u}, {0u, 20u}, {20u, 40u}};
+    (void)connection((uint16_t)IDEMIP_TCP_CTL_SACK_OK);
+    const Sent got = after_ranges(came, 3u);
+    expect_report(&got, 40u, NULL, 0u);
+}
+
+// The report waits in the connection while the send path has no place for the segment.
+void test_a_duplicate_is_reported_when_the_segment_has_gone(void)
+{
+    static const Range blocks[] = {{0u, 20u}};
+    const uint16_t pcb = connection((uint16_t)IDEMIP_TCP_CTL_SACK_OK);
+    receive(IRS + 1u, ISS + 1u, IDEMIP_TCP_ACK, 20u);
+    flush();
+    receive(IRS + 1u, ISS + 1u, IDEMIP_TCP_ACK, 20u);
+    TEST_ASSERT_EQUAL_UINT32(IRS + 1u, loaded(pcb)->dup_left);
+    TEST_ASSERT_EQUAL_UINT32(IRS + 21u, loaded(pcb)->dup_right);
+    flush();
+    const Sent got = sent(1u);
+    expect_report(&got, 20u, blocks, 1u);
+    TEST_ASSERT_EQUAL_UINT32(loaded(pcb)->dup_left, loaded(pcb)->dup_right);
+}
+
+// RFC 2883 sec 4 (1): "A D-SACK block is only used to report a duplicate contiguous sequence of data received by the
+// receiver in the most recent packet." Thus the acknowledgment of old octets does not wait for the delay.
+void test_the_old_part_of_a_segment_gets_its_ack_at_once(void)
+{
+    static const Range blocks[] = {{10u, 20u}};
+    const uint16_t pcb = connection((uint16_t)IDEMIP_TCP_CTL_SACK_OK);
+    receive(IRS + 1u, ISS + 1u, IDEMIP_TCP_ACK, 20u);
+    flush();
+    (void)loaded(pcb);
+    table()->ctl.delack_ms = 200u;
+    TcpPcb.store(pcb_mem);
+    receive(IRS + 11u, ISS + 1u, IDEMIP_TCP_ACK, 20u);
+    flush();
+    TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+    const Sent got = sent(1u);
+    expect_report(&got, 30u, blocks, 1u);
+}
+
+// A duplicate of held data takes no place of the queue, so the queue has room for each segment that is new.
+void test_a_duplicate_takes_no_place_of_the_queue(void)
+{
+    const uint16_t pcb = connection((uint16_t)IDEMIP_TCP_CTL_SACK_OK);
+    dispatch()->if_args = (DispatchIfArgs){.index = 0u};
+    Dispatch.if_bind(dispatch_mem);
+    for (unsigned i = 0u; i < 2u * IDEMIP_TCP_OOSEQ_SEGS; i++)
+    {
+        g_desc = (uint16_t)i;
+        receive(IRS + 101u, ISS + 1u, IDEMIP_TCP_ACK, 20u);
+        TEST_ASSERT_EQUAL_UINT32((i == 0u) ? IDEMIP_DISPATCH_ACT_PINNED : 0u,
+                                 dispatch()->act & IDEMIP_DISPATCH_ACT_PINNED);
+    }
+    (void)loaded(pcb);
+    table()->oos_args.index = table()->info.ooseq;
+    TcpPcb.oos_load(pcb_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table()->status);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, table()->oos.next);
+}
+
+// The segments that report nothing: the peer did not agree to SACK, the octet is ahead of the first one of the peer as
+// in a probe of RFC 9293 sec 3.8.4, or the segment is a SYN or a reset.
+void test_a_segment_with_no_duplicate_reports_nothing(void)
+{
+    static const Range twice[] = {{0u, 20u}, {0u, 20u}};
+    (void)connection(0u);
+    const Sent plain = after_ranges(twice, 2u);
+    expect_report(&plain, 20u, NULL, 0u);
+    const uint16_t pcb = 0u;
+    (void)loaded(pcb);
+    table()->ctl.flags = (uint16_t)IDEMIP_TCP_CTL_SACK_OK;
+    TcpPcb.store(pcb_mem);
+    receive(IRS, ISS + 1u, IDEMIP_TCP_ACK, 1u);
+    flush();
+    const Sent probe = sent(2u);
+    expect_report(&probe, 20u, NULL, 0u);
+    receive(IRS + 1u, ISS + 1u, IDEMIP_TCP_ACK | IDEMIP_TCP_RST, 10u);
+    TEST_ASSERT_EQUAL_UINT32(loaded(pcb)->dup_left, loaded(pcb)->dup_right);
+    receive(IRS + 1u, ISS + 1u, IDEMIP_TCP_ACK | IDEMIP_TCP_SYN, 10u);
+    TEST_ASSERT_EQUAL_UINT32(loaded(pcb)->dup_left, loaded(pcb)->dup_right);
+}
+
+// After 2^31 octets the ISN of the peer says nothing about the octets that came.
+void test_a_long_connection_reports_a_duplicate(void)
+{
+    const uint16_t pcb = connection((uint16_t)IDEMIP_TCP_CTL_SACK_OK);
+    (void)loaded(pcb);
+    table()->vars.irs = IRS + 0x40000000u;
+    TcpPcb.store(pcb_mem);
+    receive(IRS - 19u, ISS + 1u, IDEMIP_TCP_ACK, 20u);
+    flush();
+    const Sent got = sent(0u);
+    expect_numbers(&got, ISS + 1u, IRS + 1u, IDEMIP_TCP_ACK);
+    expect_block(&got, 0u, IRS - 19u, IRS + 1u);
+}
+
+#endif // IDEMIP_ENABLE_TCP_DSACK
 
 // The list has room for four blocks, and the oldest one gives way. RFC 2018 sec 3 has room for three beside the
 // timestamps. With no block, the option is not there.

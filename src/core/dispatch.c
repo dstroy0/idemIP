@@ -1374,6 +1374,44 @@ static void d_tcp_route(uint8_t *work, uint16_t pcb)
 }
 #endif
 
+// RFC 2883 sec 4 (4): "If the D-SACK block reports a duplicate contiguous sequence from a (possibly larger) block of
+// data in the receiver's data queue above the cumulative acknowledgement, then the second SACK block in that SACK
+// option should specify that (possibly larger) block of data." sec 4.2 has the first such sequence of a segment alone,
+// so the octets behind RCV.NXT, which tcp_in found, come ahead of the ones that the queue holds.
+//
+// True where the queue holds each octet of the text, so there is nothing to hold.
+static embed_bool d_tcp_duplicate(uint8_t *work, uint16_t pcb)
+{
+#if IDEMIP_ENABLE_TCP_DSACK
+    uint8_t *const pcbs = D_CTX(work)->tcp_pcb;
+    TcpInIo *const ti = IDEMIP_TCP_IN_IO(D_CTX(work)->tcp_in);
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(pcbs);
+    if ((ti->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) == 0u || ti->res.text_len == 0u)
+    {
+        return EMBED_FALSE;
+    }
+    tp->oos_args.pcb = pcb;
+    tp->oos_args.seq = ti->res.text_seq;
+    tp->oos_args.len = ti->res.text_len;
+    TcpPcb.oos_overlap(pcbs);
+    if (tp->dup_left == tp->dup_right)
+    {
+        return EMBED_FALSE;
+    }
+    tcp_sack.hold(&ti->ctl, tp->block_left, tp->block_right);
+    if (ti->res.text_off == 0u)
+    {
+        ti->ctl.dup_left = tp->dup_left;
+        ti->ctl.dup_right = tp->dup_right;
+    }
+    return (embed_bool)(tp->dup_right - tp->dup_left == ti->res.text_len);
+#else
+    (void)work;
+    (void)pcb;
+    return EMBED_FALSE;
+#endif
+}
+
 // RFC 9293 sec 3.10.7.4 SHLD-31: "Segments with higher beginning sequence numbers SHOULD be held for
 // later processing." Holding one is pinning the receive descriptor it lies in and linking the entry
 // into the connection's out-of-order queue in sequence order.
@@ -2436,7 +2474,8 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     io->text_off = (uint16_t)(io->payload_off + ti->opts.hdr_len + ti->res.text_off);
     io->text_len = ti->res.text_len;
 
-    if ((ti->res.act & IDEMIP_TCP_IN_ACT_HOLD) != 0u)
+    const embed_bool twice = d_tcp_duplicate(work, pcb);
+    if ((ti->res.act & IDEMIP_TCP_IN_ACT_HOLD) != 0u && !twice)
     {
         d_tcp_hold(work, pcb);
     }

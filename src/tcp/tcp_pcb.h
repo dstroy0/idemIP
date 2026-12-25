@@ -665,6 +665,9 @@ typedef struct
  * @var TcpPcbCtl::sack_left   RFC 2018 sec 3 "Left Edge of Block", one per block. The block of the newest held
  *                               segment is first (sec 4). A place with two equal edges has no block
  * @var TcpPcbCtl::sack_right    RFC 2018 sec 3 "Right Edge of Block", one per block
+ * @var TcpPcbCtl::dup_left      the left edge of the octets that came two times and that no segment reported yet (RFC
+ *                               2883 sec 4), with IDEMIP_ENABLE_TCP_DSACK. Two equal edges are no such octets
+ * @var TcpPcbCtl::dup_right     their right edge
  * @var TcpPcbCtl::mss           the RFC 9293 sec 3.7.1 send MSS this connection settled on
  * @var TcpPcbCtl::prr_recover_fs RFC 9937 sec 3 RecoverFS, "The number of bytes the sender estimates
  *                               might possibly be delivered over the course of the current PRR
@@ -810,6 +813,10 @@ typedef struct
     uint32_t ecn_recover;
     uint32_t sack_left[IDEMIP_TCP_SACK_BLOCKS_MAX];
     uint32_t sack_right[IDEMIP_TCP_SACK_BLOCKS_MAX];
+#if IDEMIP_ENABLE_TCP_DSACK
+    uint32_t dup_left;
+    uint32_t dup_right;
+#endif
 #if IDEMIP_ENABLE_TCP_AO
     TcpPcbAo ao;
 #endif
@@ -1346,8 +1353,11 @@ typedef struct
  * @var TcpPcbIo::info          the four-tuple a load read
  * @var TcpPcbIo::seg           what a seg_load read
  * @var TcpPcbIo::oos           what an oos_load read
- * @var TcpPcbIo::block_left the left edge of the block that an oos_alloc made or extended (RFC 2018 sec 4)
+ * @var TcpPcbIo::block_left the left edge of the block that an oos_alloc made or extended (RFC 2018 sec 4), or that an
+ *                              oos_overlap found
  * @var TcpPcbIo::block_right its right edge
+ * @var TcpPcbIo::dup_left     the left edge of the octets that an oos_overlap found, with IDEMIP_ENABLE_TCP_DSACK
+ * @var TcpPcbIo::dup_right    their right edge. The two are equal where no octet is held
  * @var TcpPcbIo::fastopen_args the path a fastopen_put, a fastopen_off and a fastopen_get take
  * @var TcpPcbIo::fastopen      what a fastopen_get read
  */
@@ -1385,6 +1395,10 @@ typedef struct
     TcpPcbOosInfo oos;
     uint32_t block_left;
     uint32_t block_right;
+#if IDEMIP_ENABLE_TCP_DSACK
+    uint32_t dup_left;
+    uint32_t dup_right;
+#endif
 #if IDEMIP_ENABLE_TCP_FASTOPEN
     TcpPcbFastOpenArgs fastopen_args;
     TcpPcbFastOpenInfo fastopen;
@@ -1504,6 +1518,9 @@ typedef struct
  *                              sequence order. BUSY when that TCB holds IDEMIP_TCP_OOSEQ_SEGS
  *                              already. @ref TcpPcbIo::block_left and @ref TcpPcbIo::block_right are then
  *                              the edges of the contiguous data that the new segment is part of.
+ * @var TcpPcbNs::oos_overlap   find the first contiguous octets of @ref TcpPcbOosArgs::seq and
+ *                              @ref TcpPcbOosArgs::len that the queue of a TCB holds already, for the report of
+ *                              RFC 2883 sec 4. ERR with IDEMIP_ENABLE_TCP_DSACK at 0
  * @var TcpPcbNs::oos_load      read the held segment @ref TcpPcbOosArgs::index names into
  *                              @ref TcpPcbIo::oos
  * @var TcpPcbNs::oos_free      unlink and release that held segment, so its receive descriptor is
@@ -1540,6 +1557,7 @@ typedef struct
     void (*const seg_sent)(uint8_t *work);
     void (*const seg_free)(uint8_t *work);
     void (*const oos_alloc)(uint8_t *work);
+    void (*const oos_overlap)(uint8_t *work);
     void (*const oos_load)(uint8_t *work);
     void (*const oos_free)(uint8_t *work);
     void (*const fastopen_put)(uint8_t *work);
@@ -1569,6 +1587,7 @@ void idemip_tcp_pcb_seg_load(uint8_t *work);
 void idemip_tcp_pcb_seg_sent(uint8_t *work);
 void idemip_tcp_pcb_seg_free(uint8_t *work);
 void idemip_tcp_pcb_oos_alloc(uint8_t *work);
+void idemip_tcp_pcb_oos_overlap(uint8_t *work);
 void idemip_tcp_pcb_oos_load(uint8_t *work);
 void idemip_tcp_pcb_oos_free(uint8_t *work);
 void idemip_tcp_pcb_fastopen_put(uint8_t *work);
@@ -1604,6 +1623,7 @@ EMBED_TABLE_STORAGE TcpPcbNs TcpPcb EMBED_UNUSED = {.clear = idemip_tcp_pcb_clea
                                                     .seg_sent = idemip_tcp_pcb_seg_sent,
                                                     .seg_free = idemip_tcp_pcb_seg_free,
                                                     .oos_alloc = idemip_tcp_pcb_oos_alloc,
+                                                    .oos_overlap = idemip_tcp_pcb_oos_overlap,
                                                     .oos_load = idemip_tcp_pcb_oos_load,
                                                     .oos_free = idemip_tcp_pcb_oos_free,
                                                     .fastopen_put = idemip_tcp_pcb_fastopen_put,

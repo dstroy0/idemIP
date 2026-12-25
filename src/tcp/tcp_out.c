@@ -584,7 +584,18 @@ static uint16_t tcp_out_put_opts(uint8_t *o, const TcpOutBuildArgs *a, const Tcp
         o[n + IDEMIP_TCP_OPT_OFF_KIND] = (uint8_t)IDEMIP_TCP_OPT_SACK;
         o[n + IDEMIP_TCP_OPT_OFF_LEN] = (uint8_t)IDEMIP_TCP_SACK_BYTES(a->sack_blocks);
         uint16_t at = (uint16_t)(n + IDEMIP_TCP_OPT_OFF_DATA);
-        for (uint8_t i = 0u; i < a->sack_blocks; i++)
+        uint8_t blocks = a->sack_blocks;
+#if IDEMIP_ENABLE_TCP_DSACK
+        // RFC 2883 sec 4: "the first block of the SACK option should be a D-SACK block".
+        if (ctl->dup_left != ctl->dup_right)
+        {
+            idemip_wr32(o + at, ctl->dup_left);
+            idemip_wr32(o + at + 4u, ctl->dup_right);
+            at = (uint16_t)(at + IDEMIP_TCP_SACK_BLOCK_LEN);
+            blocks--;
+        }
+#endif
+        for (uint8_t i = 0u; i < blocks; i++)
         {
             idemip_wr32(o + at, ctl->sack_left[i]);
             idemip_wr32(o + at + 4u, ctl->sack_right[i]);
@@ -4010,6 +4021,7 @@ static void tcp_out_emit(uint8_t *work, const TcpOutWay *way)
         // RFC 4022 sec 3: tcpOutSegs has each segment, "excluding those containing only retransmitted octets", which
         // tcpRetransSegs has. tcpOutRsts has the ones with the RST flag.
         tcp_out_bump(work, way->again ? IDEMIP_STAT_TCP_RETRANS_SEGS : IDEMIP_STAT_TCP_OUT_SEGS);
+        tcp_sack.sent(&io->ctl);
         if ((a->flags & IDEMIP_TCP_RST) != 0u)
         {
             tcp_out_bump(work, IDEMIP_STAT_TCP_OUT_RSTS);

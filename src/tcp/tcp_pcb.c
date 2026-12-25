@@ -1505,12 +1505,19 @@ void idemip_tcp_pcb_seg_free(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// Whether the block in the results has an octet of @p left up to @p right.
+static embed_bool tcp_pcb_block_meets(const TcpPcbIo *io, uint32_t left, uint32_t right)
+{
+    // Explicit casts read a distance in the sequence space as signed.
+    return (embed_bool)((int32_t)(right - io->block_left) > 0 && (int32_t)(io->block_right - left) > 0);
+}
+
 // RFC 2018 sec 4: a SACK block is "the contiguous block of data containing the segment which triggered this ACK". The
-// queue is in sequence order, so one walk finds the run that entry @p index is in.
-static void tcp_pcb_oos_block(uint8_t *work, uint16_t first, uint16_t index)
+// queue is in sequence order, so one walk finds the first run with an octet of @p left up to @p right. With no such
+// run, the last one is in the results.
+static void tcp_pcb_oos_block(uint8_t *work, uint16_t first, uint32_t left, uint32_t right)
 {
     TcpPcbIo *const io = TCP_PCB_IO(work);
-    embed_bool found = EMBED_FALSE;
     uint16_t cur = first;
     io->block_left = TCP_PCB_OOS_AT(work, first)->f.seq;
     io->block_right = io->block_left;
@@ -1521,7 +1528,7 @@ static void tcp_pcb_oos_block(uint8_t *work, uint16_t first, uint16_t index)
         // Explicit casts read a distance in the sequence space as signed.
         if ((int32_t)(o->seq - io->block_right) > 0)
         {
-            if (found)
+            if (tcp_pcb_block_meets(io, left, right))
             {
                 return;
             }
@@ -1532,9 +1539,45 @@ static void tcp_pcb_oos_block(uint8_t *work, uint16_t first, uint16_t index)
         {
             io->block_right = end;
         }
-        found = (embed_bool)(found || cur == index);
         cur = o->next;
     }
+}
+
+void idemip_tcp_pcb_oos_overlap(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpPcbIo *const io = TCP_PCB_IO(work);
+    io->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_TCP_DSACK
+    io->dup_left = 0u;
+    io->dup_right = 0u;
+    if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->oos_args.pcb >= IDEMIP_TCP_PCBS)
+    {
+        return;
+    }
+    const TcpPcbTcbFields *const t = &TCP_PCB_TCB_AT(work, io->oos_args.pcb)->f;
+    if (!t->in_use)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    if (t->ooseq == IDEMIP_TCP_PCB_NONE)
+    {
+        return;
+    }
+    const uint32_t left = io->oos_args.seq;
+    const uint32_t right = left + (uint32_t)io->oos_args.len;
+    tcp_pcb_oos_block(work, t->ooseq, left, right);
+    if (tcp_pcb_block_meets(io, left, right))
+    {
+        // Explicit casts read a distance in the sequence space as signed.
+        io->dup_left = ((int32_t)(io->block_left - left) > 0) ? io->block_left : left;
+        io->dup_right = ((int32_t)(right - io->block_right) > 0) ? io->block_right : right;
+    }
+#endif
 }
 
 // RFC 9293 sec 3.10.7.4, where "Segments are processed in sequence. Initial tests on arrival are used
@@ -1619,7 +1662,7 @@ void idemip_tcp_pcb_oos_alloc(uint8_t *work)
         {
             TCP_PCB_OOS_AT(work, prev)->f.next = i;
         }
-        tcp_pcb_oos_block(work, t->ooseq, i);
+        tcp_pcb_oos_block(work, t->ooseq, o->seq, o->seq + (uint32_t)o->len);
         io->index = i;
         io->status = IDEMIP_OK;
         return;

@@ -141,6 +141,7 @@ option(IDEMIP_ENABLE_RESOLVER "The stub resolver of RFC 1035, run by dispatch an
 option(IDEMIP_ENABLE_FORWARD "RFC 1812 sec 5.2.1 and RFC 8200 sec 3 for a router, run by dispatch" ON)
 option(IDEMIP_ENABLE_PD_PREFERRED "RFC 9762 P flag of a prefix, for DHCPv6 prefix delegation" ON)
 option(IDEMIP_ENABLE_TCP_ACCECN "RFC 9768 Accurate ECN feedback in TCP" ON)
+option(IDEMIP_ENABLE_TCP_DSACK "RFC 2883 report of the data that came two times" ON)
 option(IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE "RFC 6191 new connection from TIME-WAIT, by its timestamp and sequence number" ON)
 # The cryptography that no unit of the stack uses. Each one is off, and a program that uses it turns it on.
 option(IDEMIP_CRYPTO_ALL "Turn each cryptography module on, unless the build gives its own value" OFF)
@@ -203,7 +204,7 @@ set(IDEMIP_FEATURES DNS_EDNS DNS_PTR ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATU
                     DHCP4_FQDN DHCP4_VENDOR_CLASS DHCP4_INFORM ND6_RA_FLAGS DHCP4_FORCERENEW DHCP6_PD
                     DHCP6_PD_EXCLUDE NAT64 ND6_ROUTER
                     ND6_LOAD_SHARING IP6_IDENT IP4_IDENT_PERMUTE TCP_TS_OFFSET TCP_AO TCP_ICMP
-                    TCP_TIME_WAIT_REUSE TCP_ACCECN TCP_PERSIST TCP_RCV_SWS TCP_URGENT STATS_HC ICMP_MSG_STATS ICMP_PROBE ICMP_ERRORS IP_OUTPUT IRDP_ROUTER IRDP_HOST UDP_OPTIONS IP4_SOURCE_ROUTE
+                    TCP_TIME_WAIT_REUSE TCP_ACCECN TCP_DSACK TCP_PERSIST TCP_RCV_SWS TCP_URGENT STATS_HC ICMP_MSG_STATS ICMP_PROBE ICMP_ERRORS IP_OUTPUT IRDP_ROUTER IRDP_HOST UDP_OPTIONS IP4_SOURCE_ROUTE
                     IP4_FORWARD_OPTIONS IP4_REVERSE_PATH IP4_DEAD_GATEWAY IP4_SECONDARY IP4_CONFIG IP6_CONFIG IP6_SUBNETS RESOLVER UDP_OUTPUT RA_UNICAST IP6_OPTION_LIMITS IP6_KNOWN_LOCAL SSM PD_PREFERRED NDP
                     FORWARD
                     DHCP_ANONYMITY)
@@ -311,6 +312,15 @@ set(IDEMIP_C_FLAGS "${CMAKE_C_FLAGS}")
 string(REGEX REPLACE "(^| )-Werror( |$)" " " CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
 add_subdirectory("${IDEMIP_MMGR_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/include/MMgr" EXCLUDE_FROM_ALL SYSTEM)
 set(CMAKE_C_FLAGS "${IDEMIP_C_FLAGS}")
+# The text entries of MMgr read whole aligned lanes, so a read can pass the end of a text and stay in its lane. The
+# address sanitizer reports that read, so it does not go into those entries alone. The other entries of MMgr keep it.
+if("${CMAKE_C_FLAGS}" MATCHES "-fsanitize=[^ ]*address")
+    foreach(word host word16 word32)
+        if(TARGET mmgr_cellularum_laboro_${word})
+            target_compile_options(mmgr_cellularum_laboro_${word} PRIVATE -fno-sanitize=address)
+        endif()
+    endforeach()
+endif()
 
 # --- the translation units each capability is ---------------------------------
 # One list per capability, and a file appears in exactly one of them. An option that is off leaves

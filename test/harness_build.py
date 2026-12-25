@@ -66,7 +66,7 @@ def build_sets():
     for bits in ("16", "32", "64"):
         sets["word-" + bits] = ["IDEMIP_WORD_BITS=" + bits, "IDEMIP_CRYPTO_ALL=ON"]
     sets["sanitizers"] = ["CMAKE_BUILD_TYPE=Debug", "IDEMIP_LTO=OFF", "IDEMIP_CRYPTO_ALL=ON",
-                          "CMAKE_C_FLAGS=-fsanitize=address,undefined -fno-sanitize-recover=all"]
+                          "CMAKE_C_FLAGS=-O1 -fsanitize=address,undefined -fno-sanitize-recover=all"]
     for kind in ("Debug", "Release"):
         sets["constant-time-" + kind.lower()] = ["CMAKE_C_COMPILER=clang", "CMAKE_BUILD_TYPE=" + kind,
                                                  "IDEMIP_CONSTANT_TIME=ON", "IDEMIP_CRYPTO_ALL=ON"]

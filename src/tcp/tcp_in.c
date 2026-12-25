@@ -173,6 +173,14 @@ static void tcp_in_ack_text(TcpInIo *io)
         tcp_in_put_ack(io);
         return;
     }
+#if IDEMIP_ENABLE_TCP_DSACK
+    // The report of old octets is for "the most recent packet" (RFC 2883 sec 4), so it does not wait.
+    if (io->ctl.dup_left != io->ctl.dup_right)
+    {
+        tcp_in_put_ack(io);
+        return;
+    }
+#endif
     const uint32_t at = io->now_ms + (uint32_t)io->ctl.delack_ms;
     io->ctl.ack_deadline = (at == (uint32_t)IDEMIP_TCP_TIMER_OFF) ? (at + 1u) : at;
     io->ctl.ack_segs = 1u;
@@ -1763,6 +1771,31 @@ static embed_bool tcp_in_allowance(TcpInIo *io)
     return EMBED_FALSE;
 }
 
+#if IDEMIP_ENABLE_TCP_DSACK
+// The octets of a segment that RCV.NXT is past. RFC 2883 sec 4: "the first block of the SACK option should be a D-SACK
+// block specifying the sequence numbers for the duplicate segment that triggers the acknowledgement." sec 4.3 has a
+// segment that PAWS refuses too, so this comes ahead of each check. An octet from before the first one of the peer did
+// not come two times: the ISN shows that until 2^31 octets came.
+static void tcp_in_duplicate(TcpInIo *io)
+{
+    const uint16_t kind = io->seg.flags & (IDEMIP_TCP_SYN | IDEMIP_TCP_RST | IDEMIP_TCP_ACK);
+    if (io->seg.data_len == 0u || kind != IDEMIP_TCP_ACK || (io->ctl.flags & IDEMIP_TCP_CTL_SACK_OK) == 0u)
+    {
+        return;
+    }
+    const uint32_t behind = tcp_in_from(io->vars.rcv_nxt, io->seg.seq);
+    const uint32_t came = tcp_in_from(io->vars.rcv_nxt, io->vars.irs + 1u);
+    const uint32_t most = (came < 0x80000000u) ? came : 0x7FFFFFFFu;
+    if (behind == 0u || behind > most)
+    {
+        return;
+    }
+    const uint32_t old = (behind < io->seg.data_len) ? behind : io->seg.data_len;
+    io->ctl.dup_left = io->seg.seq;
+    io->ctl.dup_right = io->seg.seq + old;
+}
+#endif
+
 // RFC 9293 sec 3.10.7.4 Other States, its eight checks in the order that section lists them. The
 // third, the security and compartment of Appendix A.1, has nothing in a TCB here to compare and is
 // not made; every other check is.
@@ -1776,6 +1809,9 @@ static void tcp_in_other_states(TcpInIo *io)
     {
         return;
     }
+#if IDEMIP_ENABLE_TCP_DSACK
+    tcp_in_duplicate(io);
+#endif
     // RFC 7323 sec 5.3: "PAWS processing MUST take precedence over the regular TCP acceptability
     // check", and R1's reject "Send an acknowledgment in reply ... and drop the segment."
     if (tcp_in_paws(io))
@@ -2505,25 +2541,34 @@ void idemip_tcp_accecn_sent(TcpPcbAccecn *state)
 // --- the SACK blocks that this end sends ----------------------------------------------
 
 // RFC 2018 sec 4: the first block has "the segment which triggered this ACK", and the option repeats "the most recently
-// reported SACK blocks ... that are not subsets of a SACK block already included". The new block is whole, so a block
-// that it touches is part of it.
+// reported SACK blocks ... that are not subsets of a SACK block already included". The new block is whole, so each
+// block that it touches is part of it, and leaves the list. With each place full, the oldest block leaves it.
 void idemip_tcp_sack_hold(TcpPcbCtl *ctl, uint32_t left, uint32_t right)
 {
     uint32_t put_left = left;
     uint32_t put_right = right;
+    uint8_t count = 0u;
     for (uint8_t i = 0u; i < IDEMIP_TCP_SACK_BLOCKS_MAX; i++)
     {
         const uint32_t old_left = ctl->sack_left[i];
         const uint32_t old_right = ctl->sack_right[i];
-        ctl->sack_left[i] = put_left;
-        ctl->sack_right[i] = put_right;
-        // Explicit casts read a distance in the sequence space as signed.
-        if (old_left == old_right || ((int32_t)(old_left - left) >= 0 && (int32_t)(right - old_right) >= 0))
+        ctl->sack_left[i] = 0u;
+        ctl->sack_right[i] = 0u;
+        if (put_left != put_right)
         {
-            return; // the place was empty, or its block is in the new one
+            ctl->sack_left[count] = put_left;
+            ctl->sack_right[count] = put_right;
+            count++;
         }
-        put_left = old_left;
-        put_right = old_right;
+        // Explicit casts read a distance in the sequence space as signed.
+        const embed_bool inside = (embed_bool)((int32_t)(old_left - left) >= 0 && (int32_t)(right - old_right) >= 0);
+        put_left = inside ? 0u : old_left;
+        put_right = inside ? 0u : old_right;
+    }
+    if (put_left != put_right && count < IDEMIP_TCP_SACK_BLOCKS_MAX)
+    {
+        ctl->sack_left[count] = put_left;
+        ctl->sack_right[count] = put_right;
     }
 }
 
@@ -2544,7 +2589,24 @@ uint8_t idemip_tcp_sack_blocks(TcpPcbCtl *ctl, uint32_t rcv_nxt)
             count++;
         }
     }
+#if IDEMIP_ENABLE_TCP_DSACK
+    if (ctl->dup_left != ctl->dup_right && count < IDEMIP_TCP_SACK_BLOCKS_MAX)
+    {
+        count++;
+    }
+#endif
     return count;
+}
+
+// RFC 2883 sec 4 (2): "Each duplicate contiguous sequence of data received is reported in at most one D-SACK block."
+void idemip_tcp_sack_sent(TcpPcbCtl *ctl)
+{
+#if IDEMIP_ENABLE_TCP_DSACK
+    ctl->dup_left = 0u;
+    ctl->dup_right = 0u;
+#else
+    (void)ctl;
+#endif
 }
 
 EMBED_END_DECLS

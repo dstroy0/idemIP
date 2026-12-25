@@ -1656,9 +1656,8 @@ void test_the_transition_relation_table_is_square(void)
         }
         // The eleven cells above hold no terminator. Thus the row is eleven wide when the next byte is
         // the terminator. A shorter row fails a cell check first, and this read stays in the row.
-        TEST_ASSERT_TRUE_MESSAGE(
-            EMBED_CALL(memor.cmp, MemoriaCfg, .src = &g_edges[from][IDEMIP_TCP_STATES], .other = "", .bytes = 1u) == 0,
-            "a row of the transition relation is not eleven wide");
+        TEST_ASSERT_TRUE_MESSAGE(g_edges[from][IDEMIP_TCP_STATES] == '\0',
+                                 "a row of the transition relation is not eleven wide");
     }
 }
 
@@ -2641,6 +2640,75 @@ void test_held_segments_order_across_the_sequence_space_wrap(void)
     }
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_TCP_PCB_NONE, at);
 }
+
+#if IDEMIP_ENABLE_TCP_DSACK
+
+// RFC 2883 sec 4.2.3 has the first duplicate octets of a segment, and the block of the queue that they are in. The held
+// data is 100 to 200 in two segments, and 300 to 350.
+void test_the_first_held_octets_of_a_range(void)
+{
+    static const uint32_t held[3][2] = {{100u, 50u}, {150u, 50u}, {300u, 50u}};
+    static const struct
+    {
+        uint32_t seq;
+        uint16_t len;
+        uint32_t dup[2];
+        uint32_t block[2];
+    } ranges[] = {
+        {120u, 60u, {120u, 180u}, {100u, 200u}},  {50u, 100u, {100u, 150u}, {100u, 200u}},
+        {190u, 60u, {190u, 200u}, {100u, 200u}},  {50u, 400u, {100u, 200u}, {100u, 200u}},
+        {200u, 200u, {300u, 350u}, {300u, 350u}}, {349u, 10u, {349u, 350u}, {300u, 350u}},
+    };
+    TcpPcb.clear(work_a);
+    const uint16_t pcb = open_pcb(work_a);
+    IO(work_a)->oos_args = (TcpPcbOosArgs){.pcb = pcb, .seq = 100u, .len = 10u};
+    TcpPcb.oos_overlap(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(IO(work_a)->dup_left, IO(work_a)->dup_right);
+    for (unsigned i = 0u; i < 3u; i++)
+    {
+        // Explicit cast narrows a length of the table.
+        IO(work_a)->oos_args = (TcpPcbOosArgs){.pcb = pcb, .seq = held[i][0], .len = (uint16_t)held[i][1]};
+        TcpPcb.oos_alloc(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    }
+    for (unsigned i = 0u; i < sizeof ranges / sizeof ranges[0]; i++)
+    {
+        IO(work_a)->oos_args = (TcpPcbOosArgs){.pcb = pcb, .seq = ranges[i].seq, .len = ranges[i].len};
+        TcpPcb.oos_overlap(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+        TEST_ASSERT_EQUAL_UINT32(ranges[i].dup[0], IO(work_a)->dup_left);
+        TEST_ASSERT_EQUAL_UINT32(ranges[i].dup[1], IO(work_a)->dup_right);
+        TEST_ASSERT_EQUAL_UINT32(ranges[i].block[0], IO(work_a)->block_left);
+        TEST_ASSERT_EQUAL_UINT32(ranges[i].block[1], IO(work_a)->block_right);
+    }
+    static const uint32_t apart[] = {50u, 200u, 250u, 350u};
+    for (unsigned i = 0u; i < sizeof apart / sizeof apart[0]; i++)
+    {
+        IO(work_a)->oos_args = (TcpPcbOosArgs){.pcb = pcb, .seq = apart[i], .len = 50u};
+        TcpPcb.oos_overlap(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+        TEST_ASSERT_EQUAL_UINT32(IO(work_a)->dup_left, IO(work_a)->dup_right);
+    }
+}
+
+// An overlap of no connection is an error, and so is one of a table that no clear made.
+void test_an_overlap_needs_a_connection(void)
+{
+    TcpPcb.oos_overlap(NULL);
+    TcpPcb.clear(work_a);
+    IO(work_a)->oos_args = (TcpPcbOosArgs){.pcb = 0u, .seq = 1u, .len = 1u};
+    TcpPcb.oos_overlap(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    IO(work_a)->oos_args.pcb = IDEMIP_TCP_PCBS;
+    TcpPcb.oos_overlap(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0, .bytes = IDEMIP_TCP_PCB_BORROW);
+    TcpPcb.oos_overlap(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+}
+
+#endif // IDEMIP_ENABLE_TCP_DSACK
 
 // A held segment pins a receive descriptor, and PLAN sec 3.5 bounds the pins by
 // IDEMIP_TCP_PCBS times IDEMIP_TCP_OOSEQ_SEGS, so one connection holds at most

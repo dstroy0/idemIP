@@ -138,14 +138,16 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
                     "MMGR_ALIGN_BYTES must be a whole number of IDEMIP_CACHE_LINE_BYTES: a DMA pool starts on a line");
 
 /**
- * @brief The alignment of each borrow that holds no DMA buffer: 4 bytes, and 8 bytes on a word of 64 bits.
+ * @brief The alignment of each borrow that holds no DMA buffer: 4 bytes, and 8 bytes where a word or a pointer has 64
+ *        bits.
  *
  * @note A cell of MMgr starts on its grain, which is 4 bytes on a word of 32 bits. Each borrow thus starts
  *       on 4 bytes, and every offset inside a borrow is a multiple of 4.
- * @note A borrow holds words. The alignment thus covers embed_word, and on a word of 64 bits it is 8 bytes.
+ * @note A borrow holds words and pointers. The alignment thus covers embed_word and a pointer. A host with pointers of
+ *       64 bits can have a word of 32, and its cells of MMgr start on 8 bytes too.
  */
 #ifndef IDEMIP_ALIGN
-#if EMBED_WORD_BITS == 64
+#if EMBED_WORD_BITS == 64 || UINTPTR_MAX > 0xFFFFFFFFu
 #define IDEMIP_ALIGN 8u
 #else
 #define IDEMIP_ALIGN 4u
@@ -1576,6 +1578,21 @@ EMBED_STATIC_ASSERT(IDEMIP_UDP_OPTIONS_LIMIT >= 11u,
 #ifndef IDEMIP_ENABLE_TCP_ACCECN
 #define IDEMIP_ENABLE_TCP_ACCECN 1
 #endif
+
+/**
+ * @brief The report of data that came two times, RFC 2883 (D-SACK): 1 on, 0 off.
+ *
+ * The first block of the SACK option then names the octets that this end had already. The peer learns that it sent them
+ * again for no reason, and RFC 8985 adapts its reordering window to that.
+ *
+ * A build with IDEMIP_ENABLE_TCP_ACCECN needs it. RFC 9768 sec 3.1.1: "If SACK is implemented with AccECN, Duplicate
+ * Selective Acknowledgement (D-SACK) [RFC2883] MUST also be implemented."
+ */
+#ifndef IDEMIP_ENABLE_TCP_DSACK
+#define IDEMIP_ENABLE_TCP_DSACK 1
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_ENABLE_TCP_DSACK || !IDEMIP_ENABLE_TCP_ACCECN,
+                    "IDEMIP_ENABLE_TCP_ACCECN needs IDEMIP_ENABLE_TCP_DSACK (RFC 9768 sec 3.1.1)");
 
 /**
  * @brief The IPv4 source route options of RFC 791 sec 3.1: 1 on, 0 off.
@@ -3780,7 +3797,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_UDP_REASS_CTX_BYTES | IDEMIP_UDP_REASS_ROW_BYTES) &
 #define IDEMIP_TCP_TCB_ROUTE_BYTES (44u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE)
 #define IDEMIP_TCP_TCB_BYTES                                                                                           \
     (320u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES + IDEMIP_TCP_ACCECN_CTL_BYTES +    \
-     IDEMIP_TCP_TCB_ROUTE_BYTES)
+     IDEMIP_TCP_DSACK_CTL_BYTES + IDEMIP_TCP_TCB_ROUTE_BYTES)
 #ifndef IDEMIP_TCP_PCB_ENTRY_SHIFT
 #define IDEMIP_TCP_PCB_ENTRY_SHIFT                                                                                     \
     (9u + ((IDEMIP_TCP_TCB_BYTES > 512u) ? 1u : 0u) + ((IDEMIP_TCP_TCB_BYTES > 1024u) ? 1u : 0u))
@@ -3828,12 +3845,14 @@ EMBED_STATIC_ASSERT(((IDEMIP_UDP_REASS_CTX_BYTES | IDEMIP_UDP_REASS_ROW_BYTES) &
 #define IDEMIP_TCP_ACCECN_CTL_BYTES (40u * IDEMIP_ENABLE_TCP_ACCECN)
 #define IDEMIP_TCP_ACCECN_IN_BYTES (16u * IDEMIP_ENABLE_TCP_ACCECN)
 #define IDEMIP_TCP_ACCECN_OUT_BYTES (8u * IDEMIP_ENABLE_TCP_ACCECN)
+// The two edges of the RFC 2883 report, in each of the three blocks too, and the two of an overlap in tcp_pcb.
+#define IDEMIP_TCP_DSACK_CTL_BYTES (8u * IDEMIP_ENABLE_TCP_DSACK)
 // The operands of TcpPcb.route and the route that a load reports, on a target with 8-octet pointers.
 #define IDEMIP_TCP_ROUTE_PCB_BYTES (24u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE)
 #ifndef IDEMIP_TCP_PCB_CTX_BYTES
 #define IDEMIP_TCP_PCB_CTX_BYTES                                                                                       \
     (552u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_PCB_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +  \
-     IDEMIP_TCP_ROUTE_PCB_BYTES + IDEMIP_TCP_ACCECN_CTL_BYTES)
+     IDEMIP_TCP_ROUTE_PCB_BYTES + IDEMIP_TCP_ACCECN_CTL_BYTES + (2u * IDEMIP_TCP_DSACK_CTL_BYTES))
 #endif
 #define IDEMIP_TCP_PCB_BORROW                                                                                          \
     (IDEMIP_TCP_PCB_CTX_BYTES + (IDEMIP_TCP_PCBS << IDEMIP_TCP_PCB_ENTRY_SHIFT) +                                      \
@@ -3850,7 +3869,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_UDP_REASS_CTX_BYTES | IDEMIP_UDP_REASS_ROW_BYTES) &
 #ifndef IDEMIP_TCP_IN_CTX_BYTES
 #define IDEMIP_TCP_IN_CTX_BYTES                                                                                        \
     (432u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_IN_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +   \
-     IDEMIP_TCP_ACCECN_CTL_BYTES + IDEMIP_TCP_ACCECN_IN_BYTES)
+     IDEMIP_TCP_ACCECN_CTL_BYTES + IDEMIP_TCP_ACCECN_IN_BYTES + IDEMIP_TCP_DSACK_CTL_BYTES)
 #endif
 #define IDEMIP_TCP_IN_BORROW (IDEMIP_TCP_IN_CTX_BYTES)
 
@@ -3863,7 +3882,8 @@ EMBED_STATIC_ASSERT(((IDEMIP_UDP_REASS_CTX_BYTES | IDEMIP_UDP_REASS_ROW_BYTES) &
 #ifndef IDEMIP_TCP_OUT_CTX_BYTES
 #define IDEMIP_TCP_OUT_CTX_BYTES                                                                                       \
     (544u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_OUT_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +  \
-     IDEMIP_TCP_ACCECN_CTL_BYTES + IDEMIP_TCP_ACCECN_OUT_BYTES + (208u * IDEMIP_ENABLE_IP_OUTPUT))
+     IDEMIP_TCP_ACCECN_CTL_BYTES + IDEMIP_TCP_ACCECN_OUT_BYTES + IDEMIP_TCP_DSACK_CTL_BYTES +                          \
+     (208u * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
 // The segment that tcp_out builds for the send path: a header with 40 octets of options, and the data. It bounds the
 // data octets of one segment.
