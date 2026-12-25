@@ -1452,9 +1452,8 @@ void idemip_output_path4(uint8_t *work)
         // advice then changes nothing.
         if (io->path4_args.advice != IDEMIP_OUTPUT_ADVICE_NONE)
         {
-            const IdemIpIp4Advice advice = (io->path4_args.advice == IDEMIP_OUTPUT_ADVICE_GOOD)
-                                               ? IDEMIP_IP4_ADVICE_GOOD
-                                               : IDEMIP_IP4_ADVICE_BAD;
+            const IdemIpIp4Advice advice =
+                (io->path4_args.advice == IDEMIP_OUTPUT_ADVICE_GOOD) ? IDEMIP_IP4_ADVICE_GOOD : IDEMIP_IP4_ADVICE_BAD;
             (void)out_advise(work, path.next_hop, path.netif, advice);
         }
     }

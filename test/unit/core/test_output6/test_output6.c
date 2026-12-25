@@ -516,8 +516,8 @@ static void advise_on(const uint8_t *dst, IdemIpOutputAdvice advice)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
 }
 
-// RFC 4861 sec 7.3.1: "When available, this upper-layer information SHOULD be used." It is about the first hop, so a far
-// host confirms its router.
+// RFC 4861 sec 7.3.1: "When available, this upper-layer information SHOULD be used." It is about the first hop, so a
+// far host confirms its router.
 void test_good_advice_on_a_path_confirms_its_neighbor(void)
 {
     const uint8_t *const first_hop[2] = {g_peer, g_router[0]};

@@ -83,13 +83,13 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_constant_time/test_constant_time.c");
-  run_test(test_the_time_of_aes_cmac_shows_no_secret, "test_the_time_of_aes_cmac_shows_no_secret", 68);
-  run_test(test_the_time_of_hmac_md5_shows_no_secret, "test_the_time_of_hmac_md5_shows_no_secret", 92);
-  run_test(test_the_time_of_hmac_sha1_shows_no_secret, "test_the_time_of_hmac_sha1_shows_no_secret", 103);
-  run_test(test_the_time_of_hmac_sha2_shows_no_secret, "test_the_time_of_hmac_sha2_shows_no_secret", 114);
-  run_test(test_the_time_of_the_sponge_shows_no_secret, "test_the_time_of_the_sponge_shows_no_secret", 138);
-  run_test(test_the_time_of_md4_shows_no_secret, "test_the_time_of_md4_shows_no_secret", 162);
-  run_test(test_the_time_of_a_compare_shows_no_secret, "test_the_time_of_a_compare_shows_no_secret", 178);
+  run_test(test_the_time_of_aes_cmac_shows_no_secret, "test_the_time_of_aes_cmac_shows_no_secret", 70);
+  run_test(test_the_time_of_hmac_md5_shows_no_secret, "test_the_time_of_hmac_md5_shows_no_secret", 94);
+  run_test(test_the_time_of_hmac_sha1_shows_no_secret, "test_the_time_of_hmac_sha1_shows_no_secret", 105);
+  run_test(test_the_time_of_hmac_sha2_shows_no_secret, "test_the_time_of_hmac_sha2_shows_no_secret", 116);
+  run_test(test_the_time_of_the_sponge_shows_no_secret, "test_the_time_of_the_sponge_shows_no_secret", 140);
+  run_test(test_the_time_of_md4_shows_no_secret, "test_the_time_of_md4_shows_no_secret", 164);
+  run_test(test_the_time_of_a_compare_shows_no_secret, "test_the_time_of_a_compare_shows_no_secret", 180);
 
   return UNITY_END();
 }
