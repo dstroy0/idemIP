@@ -288,6 +288,7 @@
 #endif
 
 // --- link ----------------------------------------------------------------------------------------
+#include "src/dns/resolver.h"      // RFC 1035, RFC 5452, RFC 8106
 #include "src/ethernet/ethernet.h" // RFC 894 framing
 #include "src/ethernet/mii.h"      // IEEE 802.3 Clause 22 management registers
 #include "src/ethernet/phy.h"      // the driver contract and the claim/release frame path

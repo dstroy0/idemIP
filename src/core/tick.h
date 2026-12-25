@@ -74,6 +74,7 @@ EMBED_ENUM_BYTE(IdemIpTickUnit, IDEMIP_TICK_UNIT_NONE = 0,
                 IDEMIP_TICK_UNIT_MLD6,        ///< RFC 2710 report delays
                 IDEMIP_TICK_UNIT_NETIF,       ///< RFC 4862 sec 5.5.4 address lifetimes
                 IDEMIP_TICK_UNIT_TCP,         ///< the timers of each TCP connection
+                IDEMIP_TICK_UNIT_RESOLVER,    ///< the questions of the stub resolver
                 IDEMIP_TICK_UNIT_TIMEOUTS,    ///< the deadline list, whose expiries name the units above and below
                 IDEMIP_TICK_UNIT_ARP_HOLD,    ///< a frame ARP held until resolution finished
                 IDEMIP_TICK_UNIT_OUTPUT,      ///< a datagram that waited for a hardware address or for the ring
@@ -130,6 +131,9 @@ typedef struct
     uint8_t *loopif;
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_IP_OUTPUT
     uint8_t *tcp_out; ///< the send unit of TCP, or null, and no timer of TCP then runs
+#endif
+#if IDEMIP_RUNS_RESOLVER
+    uint8_t *resolver; ///< the stub resolver, or null
 #endif
 } TickBindArgs;
 

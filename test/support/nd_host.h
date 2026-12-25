@@ -16,6 +16,7 @@
 #include "src/core/output.h"
 #include "src/core/stats.h"
 #include "src/core/tick.h"
+#include "src/dns/resolver.h"
 #include "src/ethernet/ethernet.h"
 #include "src/ethernet/vlan.h"
 #include "src/icmp/icmp6_in.h"
@@ -42,6 +43,11 @@
 #include "src/netif/loopif.h"
 #include "src/netif/netif.h"
 #include "src/raw/raw_pcb.h"
+#include "src/tcp/tcp_defines.h"
+#include "src/tcp/tcp_in.h"
+#include "src/tcp/tcp_isn.h"
+#include "src/tcp/tcp_out.h"
+#include "src/tcp/tcp_pcb.h"
 #include "test/support/borrows.h"
 
 #include "unity.h"
@@ -90,6 +96,16 @@ typedef struct
 #if IDEMIP_RUNS_IP6_CONFIG
     uint8_t *dhcp6;
     uint8_t *conf;
+#endif
+#if IDEMIP_RUNS_RESOLVER
+    uint8_t *dns;
+    uint8_t *resolver;
+#endif
+#if IDEMIP_ENABLE_TCP
+    uint8_t *tcp_pcb;
+    uint8_t *tcp_in;
+    uint8_t *tcp_out;
+    uint8_t *isn;
 #endif
 #if IDEMIP_ENABLE_IPV4
     uint8_t *arp;
@@ -140,7 +156,8 @@ static Ip6ConfigBindArgs g_client[2]; // the same for the DHCPv6 client. A host 
 #endif
 
 typedef void (*Station)(const uint8_t *frame);
-static Station g_station; // what hears each frame of a host, or null
+static Station g_station;  // what hears each frame of a host, or null
+static embed_bool g_alone; // the units that hear of servers do not know the resolver
 
 static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) uint8_t g_rx_bufs[(size_t)IDEMIP_RX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
 static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) uint8_t g_tx0_bufs[(size_t)IDEMIP_TX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
@@ -304,6 +321,16 @@ static inline void borrow_all(Units *u)
     idemip_test_borrow(&u->dhcp6, IDEMIP_DHCP6_BORROW, idemip_owner_dhcp6);
     idemip_test_borrow(&u->conf, IDEMIP_IP6_CONFIG_BORROW, idemip_owner_ip6_config);
 #endif
+#if IDEMIP_RUNS_RESOLVER
+    idemip_test_borrow(&u->dns, IDEMIP_DNS_BORROW, idemip_owner_dns);
+    idemip_test_borrow(&u->resolver, IDEMIP_RESOLVER_BORROW, idemip_owner_resolver);
+#endif
+#if IDEMIP_ENABLE_TCP
+    idemip_test_borrow(&u->tcp_pcb, IDEMIP_TCP_PCB_BORROW, idemip_owner_tcp_pcb);
+    idemip_test_borrow(&u->tcp_in, IDEMIP_TCP_IN_BORROW, idemip_owner_tcp_in);
+    idemip_test_borrow(&u->tcp_out, IDEMIP_TCP_OUT_BORROW, idemip_owner_tcp_out);
+    idemip_test_borrow(&u->isn, IDEMIP_TCP_ISN_BORROW, idemip_owner_tcp_isn);
+#endif
 #if IDEMIP_ENABLE_IPV4
     idemip_test_borrow(&u->arp, IDEMIP_ARP_BORROW, idemip_owner_arp);
     idemip_test_borrow(&u->ip4_addr, IDEMIP_IP4_ADDR_BORROW, idemip_owner_ip4_addr);
@@ -389,6 +416,29 @@ static inline void discovery_up(const Units *u)
     args.iid = (args.iid != NULL) ? NULL : u->iid; // a case that wants the hardware address raises it
     args.mld6 = u->mld;
     args.rdnss = u->rdnss;
+#if IDEMIP_RUNS_RESOLVER
+    Dns.clear(u->dns);
+    Resolver.clear(u->resolver);
+    IDEMIP_RESOLVER_IO(u->resolver)->bind_args = (ResolverBindArgs){.dns = u->dns, .output = u->output, .retries = 2u};
+#if IDEMIP_ENABLE_TCP
+    static const uint8_t secret[IDEMIP_TCP_ISN_SECRET_BYTES] = {7u, 8u, 9u};
+    TcpPcb.clear(u->tcp_pcb);
+    TcpIn.clear(u->tcp_in);
+    TcpOut.clear(u->tcp_out);
+    TcpIsn.reset(u->isn);
+    IDEMIP_TCP_ISN_IO(u->isn)->seed_args = (TcpIsnSeedArgs){.key = secret, .key_len = sizeof secret, .base = START};
+    TcpIsn.seed(u->isn);
+    IDEMIP_TCP_OUT_IO(u->tcp_out)->bind_args = (TcpOutBindArgs){
+        .stats = u->stats, .netif = u->netif, .output = u->output, .tcp_pcb = u->tcp_pcb, .tcp_isn = u->isn};
+    TcpOut.bind(u->tcp_out);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TCP_OUT_IO(u->tcp_out)->status);
+    IDEMIP_RESOLVER_IO(u->resolver)->bind_args.tcp_out = u->tcp_out;
+    IDEMIP_RESOLVER_IO(u->resolver)->bind_args.tcp_pcb = u->tcp_pcb;
+#endif
+    Resolver.bind(u->resolver);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RESOLVER_IO(u->resolver)->status);
+    args.resolver = g_alone ? NULL : u->resolver;
+#endif
 #if IDEMIP_ENABLE_NAT64
     Nat64.clear(u->nat64);
     args.nat64 = u->nat64;
@@ -425,6 +475,9 @@ static inline uint8_t *client_of(const Units *u)
     Ip6ConfigBindArgs args = g_client[g_at];
     args.ndp = u->ndp;
     args.dhcp6 = u->dhcp6;
+#if IDEMIP_RUNS_RESOLVER
+    args.resolver = g_alone ? NULL : u->resolver;
+#endif
     IDEMIP_IP6_CONFIG_IO(u->conf)->bind_args = args;
     Ip6Config.bind(u->conf);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_CONFIG_IO(u->conf)->status);
@@ -445,6 +498,15 @@ static inline void receive_path_up(const Units *u)
                                        .mld6 = u->mld,
                                        .raw_pcb = u->raw,
                                        .output = u->output};
+#if IDEMIP_RUNS_RESOLVER
+    di->bind_args.resolver = u->resolver;
+#endif
+#if IDEMIP_ENABLE_TCP
+    di->bind_args.tcp_pcb = u->tcp_pcb;
+    di->bind_args.tcp_in = u->tcp_in;
+    di->bind_args.tcp_isn = u->isn;
+    di->bind_args.tcp_out = u->tcp_out;
+#endif
     Dispatch.bind(u->dispatch);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
     di->if_args = (DispatchIfArgs){.dma = u->dma, .ndp = u->ndp, .index = 0u};
@@ -462,6 +524,12 @@ static inline void receive_path_up(const Units *u)
                                    .output = u->output,
                                    .netif = u->netif,
                                    .loopif = u->loopif};
+#if IDEMIP_RUNS_RESOLVER
+    ti->bind_args.resolver = u->resolver;
+#endif
+#if IDEMIP_ENABLE_TCP
+    ti->bind_args.tcp_out = u->tcp_out;
+#endif
     Tick.bind(u->tick);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
     ti->if_args = (TickIfArgs){.dma = u->dma,
@@ -932,6 +1000,23 @@ static inline IdemIpStatus assign(uint8_t at, const uint8_t *addr, uint32_t vali
     return io->status;
 }
 
+#if IDEMIP_RUNS_RESOLVER
+// The servers that the resolver of the first host knows.
+static inline uint8_t servers_known(void)
+{
+    return IDEMIP_RESOLVER_IO(g_host[0].u.resolver)->servers;
+}
+
+// A question of the first host about a name of the documentation. It reports what resolve reports.
+static inline const ResolverIo *asks(const char *name)
+{
+    ResolverIo *const io = IDEMIP_RESOLVER_IO(g_host[0].u.resolver);
+    io->name_args = (ResolverNameArgs){.name = name, .type = IDEMIP_DNS_TYPE_AAAA, .now_ms = g_now, .rand = draw()};
+    Resolver.resolve(g_host[0].u.resolver);
+    return io;
+}
+#endif
+
 // Each case starts here: the clock, the link and the borrows of both hosts.
 static inline void hosts_reset(void)
 {
@@ -943,6 +1028,7 @@ static inline void hosts_reset(void)
     g_logged = 0u;
     g_echo = EMBED_FALSE;
     g_station = NULL;
+    g_alone = EMBED_FALSE;
     for (unsigned i = 0u; i < 2u; i++)
     {
 #if IDEMIP_RUNS_IP6_CONFIG

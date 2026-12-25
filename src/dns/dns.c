@@ -950,9 +950,10 @@ static void dns_build_query(uint8_t *work)
         return;
     }
     uint8_t si = dns_server_used_from(work, q->server);
-    if (si >= IDEMIP_DNS_SERVERS)
+    if (si >= IDEMIP_DNS_SERVERS || (q->tcp && io->tcp_busy))
     {
-        // DHCP option 6 or an RFC 8106 RDNSS option may still fill the table, so an empty one is BUSY.
+        // DHCP option 6 or an RFC 8106 RDNSS option may still fill the table, so an empty one is BUSY. So is a
+        // connection with no room.
         io->status = IDEMIP_BUSY;
         return;
     }
@@ -1216,18 +1217,20 @@ static embed_bool dns_answers_read(const uint8_t *msg, size_t len, size_t at, ui
     {
         size_t owner = at;
         size_t fixed = 0;
-        if (!dns_name_end(msg, len, owner, &fixed) || ((fixed + IDEMIP_DNS_RR_FIXED_LEN) > len))
+        // Not measured: dns_opt_read went over each record to its end before this. The test is written because each
+        // offset below comes from the message.
+        if (!dns_name_end(msg, len, owner, &fixed) || ((fixed + IDEMIP_DNS_RR_FIXED_LEN) > len)) // GCOVR_EXCL_BR_LINE
         {
-            return found;
+            return found; // GCOVR_EXCL_LINE
         }
         uint16_t rtype = idemip_rd16(msg + fixed + IDEMIP_DNS_RR_OFF_TYPE);
         uint16_t rclass = idemip_rd16(msg + fixed + IDEMIP_DNS_RR_OFF_CLASS);
         uint32_t rttl = idemip_rd32(msg + fixed + IDEMIP_DNS_RR_OFF_TTL);
         size_t rdlen = (size_t)idemip_rd16(msg + fixed + IDEMIP_DNS_RR_OFF_RDLENGTH);
         size_t rdata = fixed + IDEMIP_DNS_RR_FIXED_LEN;
-        if ((rdata + rdlen) > len)
+        if ((rdata + rdlen) > len) // GCOVR_EXCL_BR_LINE
         {
-            return found;
+            return found; // GCOVR_EXCL_LINE
         }
         at = rdata + rdlen;
 
@@ -1438,18 +1441,19 @@ static void dns_take(uint8_t *work)
     at += IDEMIP_DNS_QFIXED_LEN;
 
     uint16_t rcode = (uint16_t)(flags & IDEMIP_DNS_FLAG_RCODE);
+    uint8_t ext = 0u;
+    embed_bool seen = EMBED_FALSE;
+    const uint32_t skip = (uint32_t)io->answers + (uint32_t)idemip_rd16(msg + IDEMIP_DNS_HDR_OFF_NSCOUNT);
+    if (!dns_opt_read(msg, len, at, skip, idemip_rd16(msg + IDEMIP_DNS_HDR_OFF_ARCOUNT), &ext, &seen))
+    {
+        // A malformed response changes no question, as a forgery does not. To end the question here would report that
+        // the name has no record, and the message does not say that.
+        io->query = (uint8_t)IDEMIP_DNS_QUERIES;
+        io->answers = 0u;
+        return;
+    }
     if (q->edns)
     {
-        uint8_t ext = 0u;
-        embed_bool seen = EMBED_FALSE;
-        const uint32_t skip = (uint32_t)io->answers + (uint32_t)idemip_rd16(msg + IDEMIP_DNS_HDR_OFF_NSCOUNT);
-        if (!dns_opt_read(msg, len, at, skip, idemip_rd16(msg + IDEMIP_DNS_HDR_OFF_ARCOUNT), &ext, &seen))
-        {
-            // A malformed response changes no question, as a forgery does not.
-            io->query = (uint8_t)IDEMIP_DNS_QUERIES;
-            io->answers = 0u;
-            return;
-        }
         // RFC 6891 sec 7: "Responders that choose not to implement the protocol extensions defined in
         // this document MUST respond with a return code (RCODE) of FORMERR to messages containing an
         // OPT record in the additional section and MUST NOT include an OPT record in the response."
@@ -1618,7 +1622,7 @@ void idemip_dns_wait(uint8_t *work)
     for (uint8_t i = 0u; i < IDEMIP_DNS_QUERIES; i++)
     {
         const DnsQuery *const q = DNS_QUERY_AT(work, i);
-        if (q->state == IDEMIP_DNS_QUERY_NEW && served)
+        if (q->state == IDEMIP_DNS_QUERY_NEW && served && !(q->tcp && io->tcp_busy))
         {
             io->until_ms = 0u;
         }

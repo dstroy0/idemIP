@@ -43,6 +43,7 @@ EMBED_BEGIN_DECLS
  * @var Ip6ConfigBindArgs::cfg    what the client is, held and not copied. The members @c stateless, @c
  * prefix_delegation and @c prefix_only say what the node takes from a server with @c always set. Without it, the flags
  * of the routers say that. A node with @c prefix_only asks for no address
+ * @var Ip6ConfigBindArgs::resolver the stub resolver, or null. It gets the servers of each Reply (RFC 3646 sec 3)
  * @var Ip6ConfigBindArgs::always the client runs with no word of a router. RFC 9762 sec 7.3 has a node that asks for
  *                                prefixes by its configuration do that with no P flag too
  */
@@ -51,6 +52,9 @@ typedef struct
     uint8_t *ndp;
     uint8_t *dhcp6;
     const IdemIpDhcp6Cfg *cfg;
+#if IDEMIP_RUNS_RESOLVER
+    uint8_t *resolver;
+#endif
     embed_bool always;
 } Ip6ConfigBindArgs;
 

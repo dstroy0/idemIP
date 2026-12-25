@@ -386,6 +386,8 @@ typedef struct
  *                         unit stamps and every one it tests comes from it, so no entry reads a clock
  *                         of its own and none reads the one another entry left. Set it on lookup,
  *                         build, input, tick and wait; the rest do not read it
+ * @var DnsIo::tcp_busy    the caller has no room for a question over TCP now. build then has BUSY for one, with nothing
+ *                         changed, and wait does not count it
  * @var DnsIo::until_ms    what wait reports
  * @var DnsIo::status      what the call reports: OK, BUSY, or ERR
  * @var DnsIo::addr        the answer, IDEMIP_DNS_ADDR_LEN octets, 4 of them used by an A record
@@ -444,6 +446,7 @@ typedef struct
     uint16_t xid;
     embed_bool failed;
     embed_bool tcp;
+    embed_bool tcp_busy;
     embed_bool edns;
 } DnsIo;
 

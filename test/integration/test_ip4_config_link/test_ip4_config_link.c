@@ -760,12 +760,14 @@ void test_a_message_of_another_transaction_is_dropped(void)
     // Another port is for the bindings of UDP.
     g_client_port = 69u;
     server_says((uint8_t)IDEMIP_DHCP4_OFFER, xid, LEASE, BROADCAST);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_UNBOUND, IDEMIP_DISPATCH_IO(u.dispatch)->drop);
+    // A host with a resolver has the ports of its questions, and this is not one. Without it, no unit has a port.
+    const int unread = IDEMIP_RUNS_RESOLVER ? IDEMIP_DISPATCH_DROP_NO_PCB : IDEMIP_DISPATCH_DROP_UNBOUND;
+    TEST_ASSERT_EQUAL_INT(unread, IDEMIP_DISPATCH_IO(u.dispatch)->drop);
     g_client_port = 68u;
     // An interface with no client has no reader for that port.
     conf()->bind_args.dhcp4 = NULL;
     server_says((uint8_t)IDEMIP_DHCP4_OFFER, xid, LEASE, BROADCAST);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_UNBOUND, IDEMIP_DISPATCH_IO(u.dispatch)->drop);
+    TEST_ASSERT_EQUAL_INT(unread, IDEMIP_DISPATCH_IO(u.dispatch)->drop);
 #endif
 }
 

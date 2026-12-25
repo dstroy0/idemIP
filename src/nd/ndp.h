@@ -20,6 +20,7 @@
 #ifndef IDEMIP_NDP_H
 #define IDEMIP_NDP_H
 
+#include "src/dns/resolver.h"
 #include "src/ip/ipv6_defines.h"
 #include "src/nd/dad.h"
 
@@ -51,6 +52,7 @@ EMBED_BEGIN_DECLS
  * 4)
  * @var NdpBindArgs::mld6       the group table, or null for a link that needs no Report
  * @var NdpBindArgs::rdnss      the DNS servers of the routers (RFC 8106), or null
+ * @var NdpBindArgs::resolver   the stub resolver, or null. It gets the list of @c rdnss after each change
  * @var NdpBindArgs::nat64      the NAT64 prefixes of the routers (RFC 8781), or null
  * @var NdpBindArgs::pd_preferred the prefixes with the P flag, for a node that uses DHCPv6 prefix delegation, or null.
  * A node without it "MUST ignore the P flag" (RFC 9762 sec 7.1)
@@ -78,6 +80,9 @@ typedef struct
     uint8_t *iid;
     uint8_t *mld6;
     uint8_t *rdnss;
+#if IDEMIP_RUNS_RESOLVER
+    uint8_t *resolver;
+#endif
 #if IDEMIP_ENABLE_NAT64
     uint8_t *nat64;
 #endif

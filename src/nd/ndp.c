@@ -1059,6 +1059,38 @@ static void ndp_prefix(uint8_t *work, const uint8_t *option, const uint8_t *rout
     }
 }
 
+// The list of rdnss is another one now, and the resolver gets it.
+static void ndp_servers(uint8_t *work)
+{
+    const NdpCtx *const ctx = NDP_CTX(work);
+    ndp_tell(work, IDEMIP_NDP_EV_SERVERS);
+#if IDEMIP_RUNS_RESOLVER
+    uint8_t addrs[IDEMIP_RDNSS_SERVERS * IDEMIP_IP6_ADDR_LEN];
+    RdnssIo *const list = IDEMIP_RDNSS_IO(ctx->cfg.rdnss);
+    uint8_t count = 0u;
+    if (ctx->cfg.resolver == NULL)
+    {
+        return;
+    }
+    for (uint8_t i = 0u; i < IDEMIP_RDNSS_SERVERS; i++)
+    {
+        list->addr_args.index = i;
+        Rdnss.get(ctx->cfg.rdnss);
+        if (list->status == IDEMIP_OK)
+        {
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = addrs + ((size_t)count * IDEMIP_IP6_ADDR_LEN), .src = list->addr,
+                       .bytes = IDEMIP_IP6_ADDR_LEN);
+            count++;
+        }
+    }
+    IDEMIP_RESOLVER_IO(ctx->cfg.resolver)->learn_args = (ResolverLearnArgs){
+        .addrs = addrs, .count = count, .netif = ctx->cfg.index, .source = IDEMIP_RESOLVER_ROUTER, .ipv6 = EMBED_TRUE};
+    Resolver.learn(ctx->cfg.resolver);
+#else
+    (void)ctx;
+#endif
+}
+
 // The options that are not about a prefix.
 static void ndp_option_in(uint8_t *work, const uint8_t *option, const uint8_t *router)
 {
@@ -1074,7 +1106,10 @@ static void ndp_option_in(uint8_t *work, const uint8_t *option, const uint8_t *r
         RdnssIo *const dns = IDEMIP_RDNSS_IO(ctx->cfg.rdnss);
         dns->option_args = (RdnssOptionArgs){.option = option, .len = len, .now_ms = ctx->now_ms};
         Rdnss.option_in(ctx->cfg.rdnss);
-        ndp_tell(work, ((dns->added | dns->deleted | dns->evicted) != 0u) ? IDEMIP_NDP_EV_SERVERS : 0u);
+        if ((dns->added | dns->deleted | dns->evicted) != 0u)
+        {
+            ndp_servers(work);
+        }
     }
 #if IDEMIP_ENABLE_NAT64
     if (option[0] == IDEMIP_NAT64_OPT_TYPE && ctx->cfg.nat64 != NULL)
@@ -1507,7 +1542,11 @@ static embed_bool ndp_age_lists(uint8_t *work)
         RdnssIo *const dns = IDEMIP_RDNSS_IO(ctx->cfg.rdnss);
         dns->tick_args.now_ms = ctx->now_ms;
         Rdnss.tick(ctx->cfg.rdnss);
-        event |= (dns->status == IDEMIP_OK) ? IDEMIP_NDP_EV_SERVERS : 0u;
+        if (dns->status == IDEMIP_OK)
+        {
+            event = IDEMIP_NDP_EV_SERVERS;
+            ndp_servers(work);
+        }
     }
 #if IDEMIP_ENABLE_NAT64
     if (ctx->cfg.nat64 != NULL)

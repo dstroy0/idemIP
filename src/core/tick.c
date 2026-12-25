@@ -38,6 +38,9 @@ typedef struct
 #if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
     uint8_t *output;
 #endif
+#if IDEMIP_RUNS_RESOLVER
+    uint8_t *resolver;
+#endif
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_IP_OUTPUT
     uint8_t *tcp_out;
 #endif
@@ -316,6 +319,21 @@ static embed_bool t_drain_loop(uint8_t *work)
 }
 
 // --- phase 2, the services in dependency order -----------------------------
+
+#if IDEMIP_RUNS_RESOLVER
+// The questions of the node: one that waits for its server, and one whose try has its end.
+static embed_bool t_service_resolver(uint8_t *work)
+{
+    const TickCtx *const ctx = T_CTX(work);
+    if (ctx->resolver == NULL)
+    {
+        return EMBED_FALSE;
+    }
+    IDEMIP_RESOLVER_IO(ctx->resolver)->tick_args = (ResolverTickArgs){.now_ms = ctx->now_ms, .rand = ctx->rand};
+    Resolver.tick(ctx->resolver);
+    return (embed_bool)(IDEMIP_RESOLVER_IO(ctx->resolver)->status == IDEMIP_OK);
+}
+#endif
 
 #if IDEMIP_ENABLE_IPV6
 
@@ -746,6 +764,17 @@ static embed_bool t_service_tcp(uint8_t *work)
     }
     io->tcp_pcb = unit->pcb;
     io->tcp_events = unit->events;
+#if IDEMIP_RUNS_RESOLVER
+    if (ctx->resolver != NULL)
+    {
+        // A connection of the resolver is no news for the application.
+        IDEMIP_RESOLVER_IO(ctx->resolver)->tcp_args = (ResolverTcpArgs){.pcb = io->tcp_pcb};
+        Resolver.owns(ctx->resolver);
+        const embed_bool own = (embed_bool)(IDEMIP_RESOLVER_IO(ctx->resolver)->status == IDEMIP_OK);
+        io->tcp_pcb = own ? IDEMIP_TCP_PCB_NONE : io->tcp_pcb;
+        io->tcp_events = own ? 0u : io->tcp_events;
+    }
+#endif
     return EMBED_TRUE;
 }
 #endif
@@ -824,6 +853,9 @@ void idemip_tick_bind(uint8_t *work)
 #endif
 #if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
     ctx->output = b->output;
+#endif
+#if IDEMIP_RUNS_RESOLVER
+    ctx->resolver = b->resolver;
 #endif
 #if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_IP_OUTPUT
     ctx->tcp_out = b->tcp_out;
@@ -1019,6 +1051,11 @@ void idemip_tick_service(uint8_t *work)
             ran = t_service_tcp(work);
             break;
 #endif
+#if IDEMIP_RUNS_RESOLVER
+        case IDEMIP_TICK_UNIT_RESOLVER:
+            ran = t_service_resolver(work);
+            break;
+#endif
         case IDEMIP_TICK_UNIT_TIMEOUTS:
             ran = t_service_timeouts(work);
             break;
@@ -1167,6 +1204,14 @@ static uint32_t t_until(uint8_t *work, uint32_t now)
 {
     const TickCtx *const ctx = T_CTX(work);
     uint32_t until = IDEMIP_TIMEOUT_FOREVER;
+#if IDEMIP_RUNS_RESOLVER
+    if (ctx->resolver != NULL)
+    {
+        IDEMIP_RESOLVER_IO(ctx->resolver)->tick_args.now_ms = now;
+        Resolver.wait(ctx->resolver);
+        until = IDEMIP_RESOLVER_IO(ctx->resolver)->until_ms;
+    }
+#endif
 #if IDEMIP_ENABLE_IPV4
     if (ctx->arp != NULL)
     {

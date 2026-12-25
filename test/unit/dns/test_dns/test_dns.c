@@ -1563,8 +1563,8 @@ void test_a_record_of_the_wrong_rdlength_is_not_an_answer(void)
 }
 
 // A count larger than the section holds must not carry the walk past the message. A question with an
-// OPT record cannot find the RFC 6891 sec 6.1.3 EXTENDED-RCODE behind it, so the response changes no
-// question. A question without one reads the records the message holds.
+// OPT record cannot find the RFC 6891 sec 6.1.3 EXTENDED-RCODE behind it. A question without one has a
+// message that cannot be read to its end, too. So the response changes no question.
 void test_an_ancount_past_the_message_reads_nothing_past_it(void)
 {
     uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -1583,9 +1583,10 @@ void test_an_ancount_past_the_message_reads_nothing_past_it(void)
     len = good_response(NAME, IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
     (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_ANCOUNT, 40u);
     deliver_ok(work_a, len);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT16(40u, IDEMIP_DNS_IO(work_a)->answers);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_ans4, IDEMIP_DNS_IO(work_a)->addr, 4);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
+    look(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status, "the question goes on");
 }
 
 // --- the answer, and the TTLs ------------------------------------------------
@@ -2123,6 +2124,27 @@ void test_the_wait_ends_when_a_question_moves(void)
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_DNS_RETRY_MS, until(0u));
     TEST_ASSERT_EQUAL_UINT32(1u, until(IDEMIP_DNS_RETRY_MS - 1u));
     TEST_ASSERT_EQUAL_UINT32(0u, until(IDEMIP_DNS_RETRY_MS));
+}
+
+// A caller has one connection, and it can have no room now. A question over UDP goes out, and one over TCP waits with
+// no change.
+void test_a_question_over_tcp_waits_for_room(void)
+{
+    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    DnsIo *const io = IDEMIP_DNS_IO(work_a);
+    io->tcp_busy = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_UINT32(0u, until(0u));
+    put_on_the_wire(work_a, slot);
+    truncate_it(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, until(0u));
+    io->build_args = (DnsBuildArgs){.out = g_out, .cap = sizeof g_out, .query = slot};
+    Dns.build(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io->status);
+    io->tcp_busy = EMBED_FALSE;
+    TEST_ASSERT_EQUAL_UINT32(0u, until(0u));
+    put_on_the_wire(work_a, slot);
+    TEST_ASSERT_TRUE(io->tcp);
 }
 
 // A try that had no use moves the question at once.
@@ -2811,8 +2833,7 @@ void test_a_response_ending_before_its_qtype_answers_nothing(void)
 
 // RFC 1035 sec 4.1.3's RDLENGTH "specifies the length in octets of the RDATA field", and a length
 // naming more octets than the datagram carries names data that is not there. The walk stops at that
-// record and does not read past the message, and the records before it stand. To a question with an
-// OPT record, the message hides the RFC 6891 OPT record and changes no question.
+// record and does not read past the message. Such a message changes no question.
 void test_a_record_whose_rdlength_runs_past_the_message_ends_the_walk(void)
 {
     (void)ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -2831,7 +2852,7 @@ void test_a_record_whose_rdlength_runs_past_the_message_ends_the_walk(void)
     (void)w16(g_msg, len - 4u - 2u, 200u); // the RDLENGTH ahead of the four octets of RDATA
     deliver_ok(work_a, len);
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status,
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status,
                                   "a record naming more octets than arrived was read");
 }
 
@@ -3151,9 +3172,8 @@ void test_the_source_port_is_matched_and_a_query_with_no_local_address_takes_any
 // RFC 1035 sec 4.1.2 puts QTYPE and QCLASS behind the QNAME, and sec 4.1.3 puts a record's fixed
 // fields behind its NAME. A message that ends before either of them is not the question it echoes
 // and not the record it claims. The first is RFC 5452 sec 9.1's "A mismatch and the response MUST be
-// considered invalid", which leaves the question outstanding. The second, to a question with an OPT
-// record, hides the RFC 6891 OPT record and changes no question. To a question without one, it is a
-// record the section refuses, which ends the exchange with nothing cached.
+// considered invalid", which leaves the question outstanding. The second has
+// a record that no reader gets to the end of, and it changes no question either.
 void test_a_message_ending_inside_its_own_fixed_fields_answers_nothing(void)
 {
     const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
@@ -3175,13 +3195,12 @@ void test_a_message_ending_inside_its_own_fixed_fields_answers_nothing(void)
 
     // The answer's owner is a two-octet pointer, and the ten fixed octets behind it do not fit.
     deliver_ok(work_a, (size_t)OFF_AN + 2u + (size_t)IDEMIP_DNS_RR_FIXED_LEN - 1u);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, IDEMIP_DNS_IO(work_a)->ttl_s,
                                      "a record whose fixed fields ran off the end was read");
-    // Nothing was cached from it, so the name has no answer to give: BUSY, not the soft error a
-    // question that gave up reports.
+    // Nothing was cached from it, and the question waits for its answer.
     look(work_a, NAME, IDEMIP_DNS_TYPE_A);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status, "a truncated record was cached");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status, "a truncated record was cached");
 }
 
 // RFC 1035 sec 3.3.1 makes a CNAME's RDATA "A <domain-name> which specifies the canonical or primary

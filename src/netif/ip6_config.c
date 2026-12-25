@@ -14,6 +14,7 @@
 #if IDEMIP_RUNS_IP6_CONFIG
 
 #include "src/core/output.h"
+#include "src/dns/resolver.h"
 #include "src/ip/ipv6.h"
 #include "src/ms.h"
 #include "src/nd/nd6.h"
@@ -130,6 +131,27 @@ static Dhcp6Io *conf6_client(uint8_t *work)
 static const NdpBindArgs *conf6_interface(uint8_t *work)
 {
     return &IDEMIP_NDP_IO(CONF6_CTX(work)->cfg.ndp)->bind_args;
+}
+
+// The servers of a Reply (RFC 3646 sec 3) go to the resolver. They leave it with the link, and with a release.
+static void conf6_servers(uint8_t *work, const uint8_t *addrs, uint8_t count)
+{
+#if IDEMIP_RUNS_RESOLVER
+    uint8_t *const unit = CONF6_CTX(work)->cfg.resolver;
+    if (unit != NULL)
+    {
+        IDEMIP_RESOLVER_IO(unit)->learn_args = (ResolverLearnArgs){.addrs = addrs,
+                                                                   .count = count,
+                                                                   .netif = conf6_interface(work)->index,
+                                                                   .source = IDEMIP_RESOLVER_DHCP,
+                                                                   .ipv6 = EMBED_TRUE};
+        Resolver.learn(unit);
+    }
+#else
+    (void)work;
+    (void)addrs;
+    (void)count;
+#endif
 }
 
 static embed_bool conf6_in(const Dhcp6Io *dhcp, unsigned states)
@@ -541,6 +563,7 @@ static void conf6_down(uint8_t *work)
     ctx->up = EMBED_FALSE;
     ctx->msg_len = 0u;
     conf6_take(work);
+    conf6_servers(work, NULL, 0u);
 }
 
 // The link can be a new one. RFC 9915 sec 18.2.12 has the exchange for a client with leases. One that has none yet
@@ -686,6 +709,7 @@ void idemip_ip6_config_release(uint8_t *work)
         return; // the Release of the first call goes on
     }
     conf6_take(work);
+    conf6_servers(work, NULL, 0u);
     ctx->off = EMBED_TRUE;
     ctx->leased = EMBED_FALSE;
     ctx->prefixes = 0u;
@@ -742,6 +766,7 @@ void idemip_ip6_config_dhcp_in(uint8_t *work)
     if (dhcp->configured)
     {
         ctx->fresh = EMBED_TRUE;
+        conf6_servers(work, dhcp->dns, dhcp->dns_count);
         conf6_tell(work, IDEMIP_IP6_CONFIG_EV_LEASE);
     }
     (void)conf6_follow(work);

@@ -19,6 +19,7 @@
 #include "src/core/stats.h"
 #include "src/core/tick.h"
 #include "src/dhcp/dhcp4.h"
+#include "src/dns/resolver.h"
 #include "src/ethernet/ethernet.h"
 #include "src/ethernet/vlan.h"
 #include "src/icmp/icmp_in.h"
@@ -34,10 +35,13 @@
 #include "src/netif/netif.h"
 #include "src/tcp/tcp.h"
 #include "src/tcp/tcp_defines.h"
+#include "src/tcp/tcp_in.h"
+#include "src/tcp/tcp_isn.h"
 #include "src/tcp/tcp_out.h"
 #include "src/tcp/tcp_pcb.h"
 #include "src/udp/udp.h"
 #include "src/udp/udp_defines.h"
+#include "src/udp/udp_pcb.h"
 #include "test/support/borrows.h"
 
 #include "unity.h"
@@ -86,9 +90,16 @@ typedef struct
 #if IDEMIP_ENABLE_UDP
     uint8_t *dhcp;
 #endif
+#if IDEMIP_RUNS_RESOLVER
+    uint8_t *dns;
+    uint8_t *resolver;
+    uint8_t *udp_pcb;
+#endif
 #if IDEMIP_ENABLE_TCP
     uint8_t *tcp_out;
     uint8_t *tcp_pcb;
+    uint8_t *tcp_in;
+    uint8_t *isn;
 #endif
 #if IDEMIP_ENABLE_IRDP_HOST
     uint8_t *irdp;
@@ -133,6 +144,12 @@ static size_t g_routes_len;
 static uint16_t g_client_port;
 static embed_bool g_loud; // each answer is a broadcast
 static uint32_t g_v6only; // the seconds of option 108, or 0
+static uint32_t g_dns[2]; // the name servers of option 6. 0 is none
+
+typedef void (*Station)(const Packet *p);
+static Station g_station;   // what hears each frame of the host too, or null
+static embed_bool g_alone;  // the host has a resolver, and its configuration does not know it
+static unsigned g_tcp_news; // the steps of a tick that told the application of a connection
 
 static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) uint8_t g_rx_bufs[(size_t)IDEMIP_RX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
 static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) uint8_t g_tx_bufs[(size_t)IDEMIP_TX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
@@ -267,9 +284,16 @@ static inline void borrow_all(void)
 #if IDEMIP_ENABLE_UDP
     idemip_test_borrow(&u.dhcp, IDEMIP_DHCP4_BORROW, idemip_owner_dhcp4);
 #endif
+#if IDEMIP_RUNS_RESOLVER
+    idemip_test_borrow(&u.dns, IDEMIP_DNS_BORROW, idemip_owner_dns);
+    idemip_test_borrow(&u.resolver, IDEMIP_RESOLVER_BORROW, idemip_owner_resolver);
+    idemip_test_borrow(&u.udp_pcb, IDEMIP_UDP_PCB_BORROW, idemip_owner_udp_pcb);
+#endif
 #if IDEMIP_ENABLE_TCP
     idemip_test_borrow(&u.tcp_out, IDEMIP_TCP_OUT_BORROW, idemip_owner_tcp_out);
     idemip_test_borrow(&u.tcp_pcb, IDEMIP_TCP_PCB_BORROW, idemip_owner_tcp_pcb);
+    idemip_test_borrow(&u.tcp_in, IDEMIP_TCP_IN_BORROW, idemip_owner_tcp_in);
+    idemip_test_borrow(&u.isn, IDEMIP_TCP_ISN_BORROW, idemip_owner_tcp_isn);
 #endif
 #if IDEMIP_ENABLE_IRDP_HOST
     idemip_test_borrow(&u.irdp, IDEMIP_IRDP_HOST_BORROW, idemip_owner_irdp_host);
@@ -297,6 +321,11 @@ static inline void host_reset(void)
     g_routes = NULL;
     g_routes_len = 0u;
     g_v6only = 0u;
+    g_dns[0] = 0u;
+    g_dns[1] = 0u;
+    g_station = NULL;
+    g_tcp_news = 0u;
+    g_alone = EMBED_FALSE;
     g_client_port = 68u;
     g_loud = EMBED_FALSE;
     borrow_all();
@@ -340,6 +369,20 @@ static inline void paths_up(void)
     Output.if_bind(u.output);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
 
+#if IDEMIP_RUNS_RESOLVER
+    Dns.clear(u.dns);
+    UdpPcb.clear(u.udp_pcb);
+    Resolver.clear(u.resolver);
+    IDEMIP_RESOLVER_IO(u.resolver)->bind_args =
+        (ResolverBindArgs){.dns = u.dns, .output = u.output, .udp_pcb = u.udp_pcb, .retries = 2u};
+#if IDEMIP_ENABLE_TCP
+    IDEMIP_RESOLVER_IO(u.resolver)->bind_args.tcp_out = u.tcp_out;
+    IDEMIP_RESOLVER_IO(u.resolver)->bind_args.tcp_pcb = u.tcp_pcb;
+#endif
+    Resolver.bind(u.resolver);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RESOLVER_IO(u.resolver)->status);
+#endif
+
     Igmp.clear(u.igmp);
     IDEMIP_IGMP_IO(u.igmp)->bind_args.output = u.output;
     Igmp.bind(u.igmp);
@@ -356,6 +399,15 @@ static inline void paths_up(void)
                                        .icmp_in = u.icmp_in,
                                        .igmp = u.igmp,
                                        .output = u.output};
+#if IDEMIP_RUNS_RESOLVER
+    di->bind_args.resolver = u.resolver;
+#endif
+#if IDEMIP_ENABLE_TCP
+    di->bind_args.tcp_pcb = u.tcp_pcb;
+    di->bind_args.tcp_in = u.tcp_in;
+    di->bind_args.tcp_isn = u.isn;
+    di->bind_args.tcp_out = u.tcp_out;
+#endif
     Dispatch.bind(u.dispatch);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, di->status);
     di->if_args = (DispatchIfArgs){.dma = u.dma, .ip4_config = u.conf, .index = 0u};
@@ -371,6 +423,12 @@ static inline void paths_up(void)
                                    .igmp = u.igmp,
                                    .netif = u.netif,
                                    .loopif = u.loopif};
+#if IDEMIP_RUNS_RESOLVER
+    ti->bind_args.resolver = u.resolver;
+#endif
+#if IDEMIP_ENABLE_TCP
+    ti->bind_args.tcp_out = u.tcp_out;
+#endif
     Tick.bind(u.tick);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
     ti->if_args = (TickIfArgs){
@@ -403,6 +461,14 @@ static inline void host_up(embed_bool dhcp, embed_bool local)
         (NetifBindArgs){.phy = u.phy, .hwaddr = g_mac[HOST], .mtu = 1500u, .index = 0u};
     Netif.bind(u.netif);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(u.netif)->status);
+#if IDEMIP_ENABLE_TCP
+    static const uint8_t secret[IDEMIP_TCP_ISN_SECRET_BYTES] = {7u, 8u, 9u};
+    TcpIn.clear(u.tcp_in);
+    TcpIsn.reset(u.isn);
+    IDEMIP_TCP_ISN_IO(u.isn)->seed_args = (TcpIsnSeedArgs){.key = secret, .key_len = sizeof secret, .base = START};
+    TcpIsn.seed(u.isn);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TCP_ISN_IO(u.isn)->status);
+#endif
     paths_up();
     Ip4Config.clear(u.conf);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, conf()->status);
@@ -423,14 +489,17 @@ static inline void host_up(embed_bool dhcp, embed_bool local)
     Dhcp4.bind(u.dhcp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(u.dhcp)->status);
     conf()->bind_args.dhcp4 = dhcp ? u.dhcp : NULL;
+#if IDEMIP_RUNS_RESOLVER
+    conf()->bind_args.resolver = g_alone ? NULL : u.resolver;
+#endif
 #else
     (void)dhcp;
 #endif
 #if IDEMIP_ENABLE_TCP
     TcpPcb.clear(u.tcp_pcb);
     TcpOut.clear(u.tcp_out);
-    IDEMIP_TCP_OUT_IO(u.tcp_out)->bind_args =
-        (TcpOutBindArgs){.stats = u.stats, .netif = u.netif, .output = u.output, .tcp_pcb = u.tcp_pcb};
+    IDEMIP_TCP_OUT_IO(u.tcp_out)->bind_args = (TcpOutBindArgs){
+        .stats = u.stats, .netif = u.netif, .output = u.output, .tcp_pcb = u.tcp_pcb, .tcp_isn = u.isn};
     TcpOut.bind(u.tcp_out);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TCP_OUT_IO(u.tcp_out)->status);
     conf()->bind_args.tcp_out = u.tcp_out;
@@ -540,6 +609,15 @@ static inline void server_says(uint8_t type, uint32_t xid, uint32_t yiaddr, uint
         len += (g_mask != 0u) ? put_option(msg + len, IDEMIP_DHCP4_OPT_SUBNET_MASK, g_mask) : 0u;
         len += put_option(msg + len, IDEMIP_DHCP4_OPT_ROUTER, g_router);
         len += (g_v6only != 0u) ? put_option(msg + len, IDEMIP_DHCP4_OPT_V6ONLY, g_v6only) : 0u;
+        if (g_dns[0] != 0u)
+        {
+            const uint8_t octets = (g_dns[1] != 0u) ? 8u : 4u;
+            msg[len] = IDEMIP_DHCP4_OPT_DNS_SERVER;
+            msg[len + 1u] = octets;
+            idemip_wr32(msg + len + 2u, g_dns[0]);
+            idemip_wr32(msg + len + 6u, g_dns[1]);
+            len += 2u + (size_t)octets;
+        }
         if (g_routes != NULL)
         {
             msg[len] = IDEMIP_DHCP4_OPT_ROUTES;
@@ -590,6 +668,10 @@ static inline void serve(const Packet *p)
 
 static inline void answer(const Packet *p)
 {
+    if (g_station != NULL)
+    {
+        g_station(p);
+    }
     const uint8_t *const arp = arp_of(p);
     if (arp != NULL)
     {
@@ -629,6 +711,9 @@ static inline uint32_t run_tick(void)
     {
         steps++;
         early = (until != 0u && early < 0) ? (int)ti->unit : early;
+#if IDEMIP_ENABLE_TCP
+        g_tcp_news += (ti->tcp_pcb != IDEMIP_TCP_PCB_NONE || ti->tcp_events != 0u) ? 1u : 0u;
+#endif
         TEST_ASSERT_LESS_THAN_UINT_MESSAGE(1000u, steps, "a timer runs without an end");
     }
     for (Tick.flush(u.tick); ti->status == IDEMIP_OK; Tick.flush(u.tick))

@@ -85,6 +85,9 @@ typedef struct
     uint8_t *forward;
 #endif
 #endif
+#if IDEMIP_RUNS_RESOLVER
+    uint8_t *resolver;
+#endif
     embed_bool to_group; ///< the packet in hand has a broadcast or multicast destination
 #if IDEMIP_ENABLE_ICMP_ERRORS
     uint32_t owed_word; ///< the 32 bits behind the checksum of the ICMP error that the drop owes
@@ -253,6 +256,59 @@ static void d_drop(uint8_t *work, IdemIpDispatchDrop why)
     io->drop = why;
     io->act |= IDEMIP_DISPATCH_ACT_DROP;
 }
+
+#if IDEMIP_ENABLE_TCP
+// Whether the resolver opened the connection of this TCB. The application then hears nothing of it.
+static embed_bool d_is_resolvers(uint8_t *work, uint16_t pcb)
+{
+#if IDEMIP_RUNS_RESOLVER
+    uint8_t *const unit = D_CTX(work)->resolver;
+    if (unit == NULL)
+    {
+        return EMBED_FALSE;
+    }
+    IDEMIP_RESOLVER_IO(unit)->tcp_args = (ResolverTcpArgs){.pcb = pcb};
+    Resolver.owns(unit);
+    return (embed_bool)(IDEMIP_RESOLVER_IO(unit)->status == IDEMIP_OK);
+#else
+    (void)work;
+    (void)pcb;
+    return EMBED_FALSE;
+#endif
+}
+
+// The octets of a connection of the resolver go to it, and the results have no word of that connection.
+static void d_stream(uint8_t *work)
+{
+    DispatchIo *const io = D_IO(work);
+#if IDEMIP_ENABLE_TCP_ICMP
+    const embed_bool told = (embed_bool)(io->tcp_icmp != IDEMIP_TCP_ICMP_NONE);
+#else
+    const embed_bool told = EMBED_FALSE;
+#endif
+    if ((io->pcb_kind != IDEMIP_DISPATCH_PCB_TCP && !told) || !d_is_resolvers(work, io->pcb))
+    {
+        return;
+    }
+#if IDEMIP_RUNS_RESOLVER
+    if ((io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u)
+    {
+        uint8_t *const unit = D_CTX(work)->resolver;
+        IDEMIP_RESOLVER_IO(unit)->tcp_args = (ResolverTcpArgs){
+            .data = io->frame + io->text_off, .now_ms = io->input_args.now_ms, .pcb = io->pcb, .len = io->text_len};
+        Resolver.tcp_in(unit);
+    }
+#endif
+    io->act &= ~(uint32_t)(IDEMIP_DISPATCH_ACT_DELIVER | IDEMIP_DISPATCH_ACT_TCP);
+    io->tcp_act = 0u;
+#if IDEMIP_ENABLE_TCP_ICMP
+    io->tcp_icmp = IDEMIP_TCP_ICMP_NONE;
+#endif
+    io->pcb_kind = IDEMIP_DISPATCH_PCB_NONE;
+    io->pcb = 0u;
+    io->text_len = 0u;
+}
+#endif
 
 // The interface drops the frame, so no higher layer gets it.
 static void d_if_drop(uint8_t *work, IdemIpDispatchDrop why, IdemIpStatsIfCounter if_ctr)
@@ -849,6 +905,51 @@ static void d_dhcp(uint8_t *work, uint8_t *unit, const uint8_t *local_ip, const 
 #endif
 }
 
+// The unit that has the questions of this node, or null.
+static uint8_t *d_resolver(uint8_t *work)
+{
+#if IDEMIP_RUNS_RESOLVER
+    return D_CTX(work)->resolver;
+#else
+    (void)work;
+    return NULL;
+#endif
+}
+
+// A datagram to the port of a question goes to the resolver. False for one to another port. RFC 6936 sec 4 has no
+// exception for an answer with a zero Checksum over IPv6.
+static embed_bool d_answer(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_ip, uint8_t ip_version,
+                           embed_bool summed)
+{
+#if IDEMIP_RUNS_RESOLVER
+    uint8_t *const unit = D_CTX(work)->resolver;
+    const DispatchIo *const io = D_IO(work);
+    if (unit == NULL || !summed)
+    {
+        return EMBED_FALSE;
+    }
+    IDEMIP_RESOLVER_IO(unit)->udp_args = (ResolverUdpArgs){.udp = io->frame + io->payload_off,
+                                                           .src = remote_ip,
+                                                           .dst = local_ip,
+                                                           .now_ms = io->input_args.now_ms,
+                                                           .ipv6 = (embed_bool)(ip_version == IDEMIP_IP6_VERSION)};
+    Resolver.udp_in(unit);
+    if (IDEMIP_RESOLVER_IO(unit)->status != IDEMIP_OK)
+    {
+        return EMBED_FALSE;
+    }
+    d_bump(work, IDEMIP_STAT_UDP_IN_DATAGRAMS);
+    return EMBED_TRUE;
+#else
+    (void)work;
+    (void)local_ip;
+    (void)remote_ip;
+    (void)ip_version;
+    (void)summed;
+    return EMBED_FALSE;
+#endif
+}
+
 static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_ip, uint8_t ip_version, embed_bool lite)
 {
     uint8_t *const dhcp = d_dhcp_unit(work, ip_version, lite);
@@ -856,7 +957,7 @@ static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     DispatchIo *io = D_IO(work);
     const uint8_t *udp = io->frame + io->payload_off;
 
-    if ((ctx->udp_pcb == NULL && dhcp == NULL) || (lite && ctx->udplite == NULL))
+    if ((ctx->udp_pcb == NULL && dhcp == NULL && d_resolver(work) == NULL) || (lite && ctx->udplite == NULL))
     {
         d_owe_protocol(work, ip_version);
         d_ip_unbound(work, ip_version);
@@ -932,6 +1033,17 @@ static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     if (dhcp != NULL)
     {
         d_dhcp6(work, dhcp, local_ip, remote_ip, (embed_bool)(sum_kind == (uint8_t)D_UDP_SUM_OK));
+        return;
+    }
+    if (d_answer(work, local_ip, remote_ip, ip_version, (embed_bool)(!lite && sum_kind == (uint8_t)D_UDP_SUM_OK)))
+    {
+        return;
+    }
+    if (ctx->udp_pcb == NULL)
+    {
+        d_owe_port(work, ip_version);
+        d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB);
+        d_bump(work, IDEMIP_STAT_UDP_NO_PORTS);
         return;
     }
     UdpPcbIo *up = IDEMIP_UDP_PCB_IO(ctx->udp_pcb);
@@ -1048,6 +1160,11 @@ static void d_tcp_route(uint8_t *work, uint16_t pcb)
 // into the connection's out-of-order queue in sequence order.
 static void d_tcp_hold(uint8_t *work, uint16_t pcb)
 {
+    // The resolver takes its stream in order, and keeps no frame. The peer sends the segment again.
+    if (d_is_resolvers(work, pcb))
+    {
+        return;
+    }
     DispatchCtx *ctx = D_CTX(work);
     DispatchIo *io = D_IO(work);
     TcpInIo *ti = IDEMIP_TCP_IN_IO(ctx->tcp_in);
@@ -4254,6 +4371,9 @@ void idemip_dispatch_bind(uint8_t *work)
     ctx->forward = b->forward;
 #endif
 #endif
+#if IDEMIP_RUNS_RESOLVER
+    ctx->resolver = b->resolver;
+#endif
 #if IDEMIP_ENABLE_UDP
     ctx->udp_pcb = b->udp_pcb;
     ctx->udplite = b->udplite;
@@ -4844,6 +4964,9 @@ void idemip_dispatch_input(uint8_t *work)
 #endif
 #if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
     d_send(work);
+#endif
+#if IDEMIP_ENABLE_TCP
+    d_stream(work);
 #endif
     D_CTX(work)->counted = EMBED_FALSE;
     io->input_args.copy = EMBED_FALSE;
