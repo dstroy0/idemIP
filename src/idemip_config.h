@@ -1947,6 +1947,21 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #define IDEMIP_ENABLE_AES_CCM 0
 #endif
 
+/** @brief RFC 8439 ChaCha20 and Poly1305, and the packet cipher of OpenSSH: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_CHACHA20_POLY1305
+#define IDEMIP_ENABLE_CHACHA20_POLY1305 0
+#endif
+
+/** @brief RFC 5869 HKDF and the HKDF-Expand-Label of RFC 8446: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_HKDF
+#define IDEMIP_ENABLE_HKDF 0
+#endif
+
+/** @brief SP 800-108 KDF in counter mode over HMAC-SHA-256: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_KDF_COUNTER
+#define IDEMIP_ENABLE_KDF_COUNTER 0
+#endif
+
 // ---------------------------------------------------------------------------
 // Services
 // ---------------------------------------------------------------------------

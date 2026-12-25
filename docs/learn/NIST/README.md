@@ -14,6 +14,7 @@ comment with these files, and `tools/dev_env/tracematrix.py` takes its clauses f
 | [SP 800-38A](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38a.pdf) | Recommendation for Block Cipher Modes of Operation: Methods and Techniques, December 2001 | `sp800-38a.txt` | `66821162de1e7130c5fb5eedb22140d8d6d013ec51af4550bb095c2a9481a00e` |
 | [SP 800-38C](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38c.pdf) | The CCM Mode for Authentication and Confidentiality, May 2004, with the updates of July 2007 | `sp800-38c.txt` | `16ec6f99424192757b5b9928a7dcf41817be3aaf85d48366740dfdf7c16db250` |
 | [SP 800-38D](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38d.pdf) | Galois/Counter Mode (GCM) and GMAC, November 2007 | `sp800-38d.txt` | `d99f3921ccebca049e7522426553aba071dae14ec3d5b6041e8c111a6cb57bba` |
+| [SP 800-108](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-108r1-upd1.pdf) | Recommendation for Key Derivation Using Pseudorandom Functions, revision 1, August 2022, update 1 | `sp800-108.txt` | `7f7603e92a69590acd4330a5c6193b6b3093b87a5387b124a1050f4d25a10e07` |
 
 NIST publishes a PDF and no text. Each file here is the PDF in its reading order, by `pdftotext -raw`, with no page number
 and no running title. That text has no superscript: 2<sup>32</sup> is `232`, and K<sub>1</sub> is `K1`. For a formula, read

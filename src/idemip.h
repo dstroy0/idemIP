@@ -233,6 +233,17 @@
 #if IDEMIP_ENABLE_AES_CCM
 #include "src/crypto/aead/aes_ccm.h" // SP 800-38C AES-CCM
 #endif
+#if IDEMIP_ENABLE_CHACHA20_POLY1305
+#include "src/crypto/aead/chacha20_poly1305_ssh.h" // the packet cipher of OpenSSH
+#include "src/crypto/cipher/chacha20.h"            // RFC 8439 ChaCha20
+#include "src/crypto/mac/poly1305.h"               // RFC 8439 Poly1305
+#endif
+#if IDEMIP_ENABLE_HKDF
+#include "src/crypto/kdf/hkdf.h" // RFC 5869 HKDF and the HKDF-Expand-Label of RFC 8446
+#endif
+#if IDEMIP_ENABLE_KDF_COUNTER
+#include "src/crypto/kdf/kdf_counter.h" // SP 800-108 KDF in counter mode over HMAC-SHA-256
+#endif
 
 // --- link ----------------------------------------------------------------------------------------
 #include "src/ethernet/ethernet.h" // RFC 894 framing

@@ -178,6 +178,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [5735](rfc5735.txt) | Special Use IPv4 Addresses |
 | [5737](rfc5737.txt) | IPv4 Address Blocks Reserved for Documentation |
 | [5790](rfc5790.txt) | Lightweight Internet Group Management Protocol Version 3 (IGMPv3) and Multicast Listener Discovery Version 2 (MLDv2) Protocols |
+| [5869](rfc5869.txt) | HMAC-based Extract-and-Expand Key Derivation Function (HKDF) |
 | [5908](rfc5908.txt) | Network Time Protocol (NTP) Server Option for DHCPv6 |
 | [5925](rfc5925.txt) | The TCP Authentication Option |
 | [5926](rfc5926.txt) | Cryptographic Algorithms for the TCP Authentication Option (TCP-AO) |
@@ -242,6 +243,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [8319](rfc8319.txt) | Support for Adjustable Maximum Router Lifetimes per Link |
 | [8335](rfc8335.txt) | PROBE: A Utility for Probing Interfaces |
 | [8415](rfc8415.txt) | Dynamic Host Configuration Protocol for IPv6 (DHCPv6) |
+| [8439](rfc8439.txt) | ChaCha20 and Poly1305 for IETF Protocols |
 | [8504](rfc8504.txt) | IPv6 Node Requirements |
 | [8781](rfc8781.txt) | Discovering PREF64 in Router Advertisements |
 | [8899](rfc8899.txt) | Packetization Layer Path MTU Discovery for Datagram Transports |

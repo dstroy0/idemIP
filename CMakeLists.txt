@@ -143,7 +143,10 @@ add_child_option(IDEMIP_ENABLE_AES_GCM "SP 800-38D AES-GCM" ${IDEMIP_CRYPTO_ALL}
 add_child_option(IDEMIP_ENABLE_AES_CCM "SP 800-38C AES-CCM" ${IDEMIP_CRYPTO_ALL}
     "IDEMIP_ENABLE_AES_CCM needs IDEMIP_ENABLE_AES_CTR: the mode encrypts its text with the counter mode"
     IDEMIP_ENABLE_AES_CTR)
-set(IDEMIP_CRYPTO SHA512 MD4 SHA3 AES_CTR AES_GCM AES_CCM)
+option(IDEMIP_ENABLE_CHACHA20_POLY1305 "RFC 8439 ChaCha20 and Poly1305, and the packet cipher of OpenSSH" ${IDEMIP_CRYPTO_ALL})
+option(IDEMIP_ENABLE_HKDF "RFC 5869 HKDF and the HKDF-Expand-Label of RFC 8446" ${IDEMIP_CRYPTO_ALL})
+option(IDEMIP_ENABLE_KDF_COUNTER "SP 800-108 KDF in counter mode over HMAC-SHA-256" ${IDEMIP_CRYPTO_ALL})
+set(IDEMIP_CRYPTO SHA512 MD4 SHA3 AES_CTR AES_GCM AES_CCM CHACHA20_POLY1305 HKDF KDF_COUNTER)
 set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA ND6_UNREACHABLE ND6_ENHANCED_DAD
                     ND6_SOURCE_ROUTER DHCP4_V6ONLY TCP_PRR IP4_IDENT ICMP_MULTIPART UDP_ZERO_CKSUM
                     TCP_EFF_MSS ND6_OPTIMISTIC_DAD TCP_RACK TCP_CUBIC TCP_HYSTART TCP_FASTOPEN DHCP4_RAPID_COMMIT
@@ -419,6 +422,10 @@ feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_SHA3 src/crypto/hash/sha3.c)
 feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_AES_CTR src/crypto/cipher/aes_ctr.c)
 feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_AES_GCM src/crypto/aead/aes_gcm.c src/crypto/mac/ghash.c)
 feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_AES_CCM src/crypto/aead/aes_ccm.c)
+feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_CHACHA20_POLY1305 src/crypto/aead/chacha20_poly1305_ssh.c
+                src/crypto/cipher/chacha20.c src/crypto/mac/poly1305.c)
+feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_HKDF src/crypto/kdf/hkdf.c)
+feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_KDF_COUNTER src/crypto/kdf/kdf_counter.c)
 
 # The padded call. A feature, so CMake decides whether the library has it. The grade is a macro of
 # the one translation unit. IDEMIP_TIME_DETERMINISM_GRADE is checked against the three names below.
