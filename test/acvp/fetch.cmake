@@ -1,0 +1,45 @@
+# idemip_fetch(url path sha256): get one file, and keep it at path only where its digest is the right one.
+#
+# A server can refuse a download for a short time. So a download that fails goes again after each wait of
+# IDEMIP_FETCH_WAITS, in seconds. A file that is there with the right digest needs no download. A file with a wrong digest
+# is an error at once, because the same address gives the same octets again.
+if(NOT DEFINED IDEMIP_FETCH_WAITS)
+    set(IDEMIP_FETCH_WAITS 5 15 45 90)
+endif()
+
+function(idemip_fetch url path sha256)
+    if(EXISTS "${path}")
+        file(SHA256 "${path}" held)
+        if(held STREQUAL sha256)
+            return()
+        endif()
+    endif()
+    set(part "${path}.part")
+    set(waits 0 ${IDEMIP_FETCH_WAITS})
+    foreach(wait IN LISTS waits)
+        if(wait GREATER 0)
+            message(STATUS "idemIP: ${url} again in ${wait} seconds, after ${result}")
+            execute_process(COMMAND ${CMAKE_COMMAND} -E sleep ${wait})
+        endif()
+        file(DOWNLOAD "${url}" "${part}" STATUS result TLS_VERIFY ON)
+        list(GET result 0 code)
+        if(code EQUAL 0)
+            break()
+        endif()
+    endforeach()
+    if(NOT code EQUAL 0)
+        file(REMOVE "${part}")
+        message(FATAL_ERROR "idemIP: no download of ${url}: ${result}")
+    endif()
+    file(SHA256 "${part}" got)
+    if(NOT got STREQUAL sha256)
+        file(REMOVE "${part}")
+        message(FATAL_ERROR "idemIP: ${url} has the digest ${got}, and the manifest has ${sha256}")
+    endif()
+    file(RENAME "${part}" "${path}")
+endfunction()
+
+# With -P, this file gets the one that the three variables name.
+if(DEFINED IDEMIP_FETCH_URL)
+    idemip_fetch("${IDEMIP_FETCH_URL}" "${IDEMIP_FETCH_PATH}" "${IDEMIP_FETCH_SHA256}")
+endif()

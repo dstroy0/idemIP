@@ -7,13 +7,20 @@ The engine here is hashlib and hmac, which know nothing of src/. So these cases 
 """
 import hashlib
 import hmac
+import http.server
 import os
+import subprocess
 import sys
+import tempfile
+import threading
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "acvp"))
 import acvp  # noqa: E402
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+BUILD = os.path.join(os.path.dirname(HERE), "build")
+os.makedirs(BUILD, exist_ok=True)
 MESSAGE = b"abc"
 MANIFEST = """# a comment
 [file]
@@ -243,6 +250,67 @@ class Manifest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             acvp.verified("one.json", b"octets", "a" * 64)
         self.assertEqual(acvp.verified("one.json", b"octets", hashlib.sha256(b"octets").hexdigest()), b"octets")
+
+
+class Refusing(http.server.BaseHTTPRequestHandler):
+    """A server that refuses the first requests, as one with a limit of its rate does."""
+
+    refusals = 0
+    asked = 0
+
+    def do_GET(self):
+        Refusing.asked += 1
+        refused = Refusing.asked <= Refusing.refusals
+        self.send_response(429 if refused else 200)
+        self.end_headers()
+        self.wfile.write(b"" if refused else MESSAGE)
+
+    def log_message(self, *_):
+        """The cases read the count, and the terminal needs no line for each request."""
+
+
+class Fetch(unittest.TestCase):
+    def setUp(self):
+        self.server = http.server.HTTPServer(("127.0.0.1", 0), Refusing)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.place = tempfile.TemporaryDirectory(dir=BUILD)
+        self.path = os.path.join(self.place.name, "one.json")
+        Refusing.asked = 0
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.place.cleanup()
+
+    def fetch(self, refusals, digest):
+        Refusing.refusals = refusals
+        script = os.path.join(HERE, "acvp", "fetch.cmake")
+        url = "http://127.0.0.1:%u/one.json" % self.server.server_address[1]
+        named = {"WAITS": "1;1", "URL": url, "PATH": self.path, "SHA256": digest}
+        command = ["cmake"] + ["-DIDEMIP_FETCH_%s=%s" % one for one in named.items()] + ["-P", script]
+        return subprocess.run(command, capture_output=True, check=False).returncode
+
+    def test_a_refused_download_goes_again(self):
+        self.assertEqual(self.fetch(2, hashlib.sha256(MESSAGE).hexdigest()), 0)
+        self.assertEqual(Refusing.asked, 3)
+        with open(self.path, "rb") as handle:
+            self.assertEqual(handle.read(), MESSAGE)
+
+    def test_a_server_that_always_refuses_is_an_error(self):
+        self.assertNotEqual(self.fetch(9, hashlib.sha256(MESSAGE).hexdigest()), 0)
+        self.assertEqual(Refusing.asked, 3)
+        self.assertEqual(os.listdir(self.place.name), [])
+
+    def test_a_wrong_digest_is_an_error_at_once(self):
+        self.assertNotEqual(self.fetch(0, hashlib.sha256(b"other").hexdigest()), 0)
+        self.assertEqual(Refusing.asked, 1)
+        self.assertEqual(os.listdir(self.place.name), [])
+
+    def test_a_file_that_is_there_needs_no_download(self):
+        with open(self.path, "wb") as handle:
+            handle.write(MESSAGE)
+        self.assertEqual(self.fetch(0, hashlib.sha256(MESSAGE).hexdigest()), 0)
+        self.assertEqual(Refusing.asked, 0)
 
 
 if __name__ == "__main__":
