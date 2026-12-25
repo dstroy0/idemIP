@@ -40,6 +40,10 @@ extern void test_a_link_local_address_that_stays_is_in_use_again(void);
 extern void test_a_link_local_address_in_its_test_goes_when_a_lease_comes(void);
 extern void test_a_static_address_that_fails_leaves_the_link_local_one(void);
 extern void test_a_link_local_address_waits_for_a_place(void);
+extern void test_a_host_asks_for_the_routers_of_its_link(void);
+extern void test_a_router_of_an_advertisement_is_a_default_route(void);
+extern void test_a_link_local_address_has_no_router(void);
+extern void test_a_solicitation_waits_for_room(void);
 extern void test_an_entry_refuses_a_borrow_that_is_not_ready(void);
 extern void test_an_entry_refuses_what_it_cannot_use(void);
 
@@ -136,8 +140,12 @@ int main(void)
   run_test(test_a_link_local_address_in_its_test_goes_when_a_lease_comes, "test_a_link_local_address_in_its_test_goes_when_a_lease_comes", 895);
   run_test(test_a_static_address_that_fails_leaves_the_link_local_one, "test_a_static_address_that_fails_leaves_the_link_local_one", 915);
   run_test(test_a_link_local_address_waits_for_a_place, "test_a_link_local_address_waits_for_a_place", 929);
-  run_test(test_an_entry_refuses_a_borrow_that_is_not_ready, "test_an_entry_refuses_a_borrow_that_is_not_ready", 955);
-  run_test(test_an_entry_refuses_what_it_cannot_use, "test_an_entry_refuses_what_it_cannot_use", 987);
+  run_test(test_a_host_asks_for_the_routers_of_its_link, "test_a_host_asks_for_the_routers_of_its_link", 1025);
+  run_test(test_a_router_of_an_advertisement_is_a_default_route, "test_a_router_of_an_advertisement_is_a_default_route", 1054);
+  run_test(test_a_link_local_address_has_no_router, "test_a_link_local_address_has_no_router", 1099);
+  run_test(test_a_solicitation_waits_for_room, "test_a_solicitation_waits_for_room", 1111);
+  run_test(test_an_entry_refuses_a_borrow_that_is_not_ready, "test_an_entry_refuses_a_borrow_that_is_not_ready", 1143);
+  run_test(test_an_entry_refuses_what_it_cannot_use, "test_an_entry_refuses_what_it_cannot_use", 1175);
 
   return UNITY_END();
 }

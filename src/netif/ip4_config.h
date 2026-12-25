@@ -21,6 +21,7 @@
 #define IDEMIP_IP4_CONFIG_H
 
 #include "src/acd/acd.h"
+#include "src/icmp/irdp_host.h"
 
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
 
@@ -42,10 +43,14 @@ EMBED_BEGIN_DECLS
  * @var Ip4ConfigBindArgs::dhcp4     the DHCP client, after its bind, or null for none. Its configuration has @c
  *                                   broadcast set: an interface with no address hears no unicast (RFC 2131 sec 4.1)
  * @var Ip4ConfigBindArgs::autoip    the link-local address, or null for none
+ * @var Ip4ConfigBindArgs::irdp_host the default router list of RFC 1256, or null for none. This unit binds it, and it
+ *                                   writes each router to @c ip4_route, which then is there. RFC 1256 sec 7 has no
+ *                                   authentication in the messages, so any node of the link can be a router there
  * @var Ip4ConfigBindArgs::tcp_out   the send unit of TCP, or null. With it, a conflict resets the connections of the
  *                                   address (RFC 5227 sec 2.4)
  * @var Ip4ConfigBindArgs::tcp_pcb   the TCBs of that unit. The two go together
  * @var Ip4ConfigBindArgs::index     the interface
+ * @var Ip4ConfigBindArgs::irdp_broadcast each Router Solicitation is a broadcast, for a link with no IP multicast
  */
 typedef struct
 {
@@ -56,11 +61,17 @@ typedef struct
     uint8_t *dhcp4;
 #endif
     uint8_t *autoip;
+#if IDEMIP_ENABLE_IRDP_HOST
+    uint8_t *irdp_host;
+#endif
 #if IDEMIP_ENABLE_TCP
     uint8_t *tcp_out;
     uint8_t *tcp_pcb;
 #endif
     uint8_t index;
+#if IDEMIP_ENABLE_IRDP_HOST
+    embed_bool irdp_broadcast;
+#endif
 } Ip4ConfigBindArgs;
 
 /**
@@ -114,6 +125,16 @@ typedef struct
 } Ip4ConfigDhcpArgs;
 #endif
 
+#if IDEMIP_ENABLE_IRDP_HOST
+/** @brief What router_in takes: one ICMP Router Advertisement from its Type octet. */
+typedef struct
+{
+    const uint8_t *msg;
+    size_t len;      ///< octets of it, from the IP length
+    uint32_t now_ms; ///< the millisecond clock
+} Ip4ConfigRouterArgs;
+#endif
+
 /** @brief What a tick, a wait, a release and a request take. */
 typedef struct
 {
@@ -136,6 +157,9 @@ typedef struct
     Ip4ConfigArpArgs arp_args;
 #if IDEMIP_ENABLE_UDP
     Ip4ConfigDhcpArgs dhcp_args;
+#endif
+#if IDEMIP_ENABLE_IRDP_HOST
+    Ip4ConfigRouterArgs router_args;
 #endif
     Ip4ConfigTickArgs tick_args;
 
@@ -184,6 +208,7 @@ typedef struct
  * @var Ip4ConfigNs::request start the DHCP client again after a release
  * @var Ip4ConfigNs::arp_in  one ARP packet, before the ARP table takes it. ERR for one with other than IPv4 addresses
  * @var Ip4ConfigNs::dhcp_in one message to the DHCP client. ERR for one that it discards
+ * @var Ip4ConfigNs::router_in one Router Advertisement. ERR for one that RFC 1256 sec 5.2 discards
  * @var Ip4ConfigNs::tick    do one step of what is due. OK where one ran, and BUSY where none was due
  * @var Ip4ConfigNs::wait    the milliseconds from @ref Ip4ConfigTickArgs::now_ms to the next step, into @ref
  *                           Ip4ConfigIo::until_ms: 0 for one that is due, and IDEMIP_TIMEOUT_FOREVER for none
@@ -199,6 +224,9 @@ typedef struct
     void (*const request)(uint8_t *work);
     void (*const dhcp_in)(uint8_t *work);
 #endif
+#if IDEMIP_ENABLE_IRDP_HOST
+    void (*const router_in)(uint8_t *work);
+#endif
     void (*const arp_in)(uint8_t *work);
     void (*const tick)(uint8_t *work);
     void (*const wait)(uint8_t *work);
@@ -213,6 +241,9 @@ void idemip_ip4_config_release(uint8_t *work);
 void idemip_ip4_config_request(uint8_t *work);
 void idemip_ip4_config_dhcp_in(uint8_t *work);
 #endif
+#if IDEMIP_ENABLE_IRDP_HOST
+void idemip_ip4_config_router_in(uint8_t *work);
+#endif
 void idemip_ip4_config_arp_in(uint8_t *work);
 void idemip_ip4_config_tick(uint8_t *work);
 void idemip_ip4_config_wait(uint8_t *work);
@@ -226,6 +257,9 @@ EMBED_TABLE_STORAGE Ip4ConfigNs Ip4Config EMBED_UNUSED = {.clear = idemip_ip4_co
                                                           .release = idemip_ip4_config_release,
                                                           .request = idemip_ip4_config_request,
                                                           .dhcp_in = idemip_ip4_config_dhcp_in,
+#endif
+#if IDEMIP_ENABLE_IRDP_HOST
+                                                          .router_in = idemip_ip4_config_router_in,
 #endif
                                                           .arp_in = idemip_ip4_config_arp_in,
                                                           .tick = idemip_ip4_config_tick,

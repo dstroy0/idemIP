@@ -22,6 +22,7 @@
 #include "src/ethernet/ethernet.h"
 #include "src/ethernet/vlan.h"
 #include "src/icmp/icmp_in.h"
+#include "src/icmp/irdp_host.h"
 #include "src/idemip_owners.h"
 #include "src/ip/ip4_addr.h"
 #include "src/ip/ip4_ident.h"
@@ -88,6 +89,9 @@ typedef struct
 #if IDEMIP_ENABLE_TCP
     uint8_t *tcp_out;
     uint8_t *tcp_pcb;
+#endif
+#if IDEMIP_ENABLE_IRDP_HOST
+    uint8_t *irdp;
 #endif
 } Units;
 
@@ -258,6 +262,9 @@ static inline void borrow_all(void)
 #if IDEMIP_ENABLE_TCP
     idemip_test_borrow(&u.tcp_out, IDEMIP_TCP_OUT_BORROW, idemip_owner_tcp_out);
     idemip_test_borrow(&u.tcp_pcb, IDEMIP_TCP_PCB_BORROW, idemip_owner_tcp_pcb);
+#endif
+#if IDEMIP_ENABLE_IRDP_HOST
+    idemip_test_borrow(&u.irdp, IDEMIP_IRDP_HOST_BORROW, idemip_owner_irdp_host);
 #endif
 }
 

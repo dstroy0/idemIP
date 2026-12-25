@@ -129,11 +129,18 @@ static void expect_no_change(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, call(IrdpHost.change));
 }
 
+static uint32_t until(uint32_t now_ms)
+{
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpHost.wait, now_ms, 0u));
+    return IO->until_ms;
+}
+
 // --- the borrow ------------------------------------------------------------------
 
 void test_an_entry_needs_a_borrow_with_a_bind(void)
 {
-    void (*const entries[])(uint8_t *) = {IrdpHost.start,   IrdpHost.stop, IrdpHost.configure, IrdpHost.forget,
+    void (*const entries[])(uint8_t *) = {IrdpHost.renumber, IrdpHost.wait, IrdpHost.start,     IrdpHost.stop,
+                                          IrdpHost.configure, IrdpHost.forget,
                                           IrdpHost.receive, IrdpHost.tick, IrdpHost.build,     IrdpHost.change};
     IrdpHost.bind(NULL);
     IO->bind_args.cfg = NULL;
@@ -417,6 +424,60 @@ void test_a_configured_router_comes_in_front_of_the_others(void)
 }
 
 // The changes as a caller writes them to the routing table, with the dead gateway detection of the table on top.
+void test_the_wait_ends_at_each_step(void)
+{
+    // The first solicitation, one that waits for its build, and the next one.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpHost.start, 5000u, 0xFFFFFFFFu));
+    TEST_ASSERT_EQUAL_UINT32(1000u, until(5000u));
+    TEST_ASSERT_EQUAL_UINT32(0u, until(6000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpHost.tick, 6000u, 0u));
+    TEST_ASSERT_EQUAL_UINT32(0u, until(6000u));
+    IO->build_args = (IrdpHostBuildArgs){.out = g_out, .cap = sizeof g_out};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, call(IrdpHost.build));
+    TEST_ASSERT_EQUAL_UINT32(3000u, until(6000u));
+    // A change, and then the end of the Lifetime that is the first one. A configured router has none.
+    learn(NET + 1u, 5, 20u, 7000u);
+    learn(NET + 2u, 6, 10u, 8000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, configure(NET + 3u, 1));
+    TEST_ASSERT_EQUAL_UINT32(0u, until(8000u));
+    for (IrdpHost.change(work); IO->status == IDEMIP_OK; IrdpHost.change(work))
+    {
+    }
+    TEST_ASSERT_EQUAL_UINT32(10000u, until(8000u));
+    TEST_ASSERT_EQUAL_UINT32(1u, until(17999u));
+    TEST_ASSERT_EQUAL_UINT32(0u, until(18000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(IrdpHost.tick, 18000u, 0u));
+    expect_change(NET + 2u, EMBED_TRUE, 0u);
+    expect_change(NET + 1u, EMBED_FALSE, 0u);
+    expect_change(NET + 3u, EMBED_FALSE, 1u);
+    TEST_ASSERT_EQUAL_UINT32(9000u, until(18000u));
+}
+
+// RFC 1256 sec 5.3 has an address in the list where it is a neighbor. The router of an address that stays is one.
+void test_a_router_goes_with_the_address_that_it_is_a_neighbor_of(void)
+{
+    g_cfg.count = 2u;
+    const uint32_t other = g_addrs[1].addr ^ 1u;
+    learn(NET + 1u, 5, 1800u, 0u);
+    learn(other, 4, 1800u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, configure(NET + 3u, 1));
+    expect_change(NET + 1u, EMBED_FALSE, 0u);
+    expect_change(other, EMBED_FALSE, 1u);
+    expect_change(NET + 3u, EMBED_FALSE, 2u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, call(IrdpHost.renumber));
+    expect_no_change();
+    g_cfg.count = 1u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, call(IrdpHost.renumber));
+    expect_change(other, EMBED_TRUE, 0u);
+    expect_change(NET + 3u, EMBED_FALSE, 1u);
+    expect_no_change();
+    g_cfg.count = 0u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, call(IrdpHost.renumber));
+    expect_change(NET + 1u, EMBED_TRUE, 0u);
+    expect_change(NET + 3u, EMBED_FALSE, 0u);
+    expect_no_change();
+}
+
 void test_the_list_goes_to_the_routing_table(void)
 {
     static uint8_t *routes;

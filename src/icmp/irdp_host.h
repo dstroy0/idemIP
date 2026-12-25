@@ -59,7 +59,7 @@ typedef struct
     const IrdpHostCfg *cfg;
 } IrdpHostBindArgs;
 
-/** @brief What a start, a receive and a tick take: the clock, and a random word for a start. */
+/** @brief What a start, a receive, a tick and a wait take: the clock, and a random word for a start. */
 typedef struct
 {
     uint32_t now_ms;
@@ -102,6 +102,7 @@ typedef struct
  * @var IrdpHostIo::build_args   the buffer
  * @var IrdpHostIo::len          the octets that a build wrote
  * @var IrdpHostIo::next_ms      when the next solicitation is due, while one is left
+ * @var IrdpHostIo::until_ms     what wait reports
  * @var IrdpHostIo::dst          the destination of the built message, host order. Its Time to Live is 1 (sec 3)
  * @var IrdpHostIo::router       the router that a change reports, host order
  * @var IrdpHostIo::status       what the call reports: OK, BUSY, or ERR
@@ -121,6 +122,7 @@ typedef struct
 
     size_t len;
     uint32_t next_ms;
+    uint32_t until_ms;
     uint32_t dst;
     uint32_t router;
     IdemIpStatus status;
@@ -159,6 +161,8 @@ typedef struct
  * @var IrdpHostNs::start     perform router discovery: PerformRouterDiscovery is TRUE from here. Call it again after
  * each event of sec 5.3, as an interface that comes back
  * @var IrdpHostNs::stop      PerformRouterDiscovery is FALSE from here. The routers of the list stay for their Lifetime
+ * @var IrdpHostNs::renumber  the addresses of the configuration are others now: take out each router of an advertisement
+ *                            that is not a neighbor of one. An interface that is down has none
  * @var IrdpHostNs::configure put a router in the list with no timer. BUSY when each place has a configured one, and ERR
  *                            for an address that is not one of a node
  * @var IrdpHostNs::forget    take a configured router out. ERR when the list has it not
@@ -166,6 +170,8 @@ typedef struct
  * off. BUSY while the host has no address: the caller can keep the message for later
  * @var IrdpHostNs::tick      take out each router whose Lifetime is over. OK when a solicitation is due, and BUSY when
  *                            none is
+ * @var IrdpHostNs::wait      the milliseconds from @ref IrdpHostTimeArgs::now_ms to the next step, into @ref
+ *                            IrdpHostIo::until_ms: 0 for one that is due, and IDEMIP_TIMEOUT_FOREVER for none
  * @var IrdpHostNs::build     write the solicitation that is due. ERR when none is, or for a buffer under 8 octets
  * @var IrdpHostNs::change    report one difference between the list and what the caller knows of it, the routers that
  * left first. BUSY when there is none
@@ -175,10 +181,12 @@ typedef struct
     void (*const bind)(uint8_t *work);
     void (*const start)(uint8_t *work);
     void (*const stop)(uint8_t *work);
+    void (*const renumber)(uint8_t *work);
     void (*const configure)(uint8_t *work);
     void (*const forget)(uint8_t *work);
     void (*const receive)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
     void (*const build)(uint8_t *work);
     void (*const change)(uint8_t *work);
 } IrdpHostNs;
@@ -186,10 +194,12 @@ typedef struct
 void idemip_irdp_host_bind(uint8_t *work);
 void idemip_irdp_host_start(uint8_t *work);
 void idemip_irdp_host_stop(uint8_t *work);
+void idemip_irdp_host_renumber(uint8_t *work);
 void idemip_irdp_host_configure(uint8_t *work);
 void idemip_irdp_host_forget(uint8_t *work);
 void idemip_irdp_host_receive(uint8_t *work);
 void idemip_irdp_host_tick(uint8_t *work);
+void idemip_irdp_host_wait(uint8_t *work);
 void idemip_irdp_host_build(uint8_t *work);
 void idemip_irdp_host_change(uint8_t *work);
 
@@ -197,10 +207,12 @@ void idemip_irdp_host_change(uint8_t *work);
 EMBED_TABLE_STORAGE IrdpHostNs IrdpHost EMBED_UNUSED = {.bind = idemip_irdp_host_bind,
                                                         .start = idemip_irdp_host_start,
                                                         .stop = idemip_irdp_host_stop,
+                                                        .renumber = idemip_irdp_host_renumber,
                                                         .configure = idemip_irdp_host_configure,
                                                         .forget = idemip_irdp_host_forget,
                                                         .receive = idemip_irdp_host_receive,
                                                         .tick = idemip_irdp_host_tick,
+                                                        .wait = idemip_irdp_host_wait,
                                                         .build = idemip_irdp_host_build,
                                                         .change = idemip_irdp_host_change};
 

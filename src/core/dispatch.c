@@ -2362,6 +2362,31 @@ static uint32_t d_icmp4_peer(const uint8_t *ip4, size_t total_len)
     return all ? idemip_ip4_src(ip4) : dst;
 }
 
+// A Router Advertisement, to the unit that has the default router list of the interface. False where there is none.
+static embed_bool d_router_advert(uint8_t *work, const uint8_t *msg)
+{
+#if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG && IDEMIP_ENABLE_IRDP_HOST
+    const DispatchIo *const io = D_IO(work);
+    uint8_t *const unit = D_IF_AT(work, io->netif)->ip4_config;
+    if (msg[0] != IDEMIP_IRDP_ADVERTISEMENT || unit == NULL || IDEMIP_IP4_CONFIG_IO(unit)->bind_args.irdp_host == NULL)
+    {
+        return EMBED_FALSE;
+    }
+    IDEMIP_IP4_CONFIG_IO(unit)->router_args =
+        (Ip4ConfigRouterArgs){.msg = msg, .len = io->payload_len, .now_ms = io->input_args.now_ms};
+    Ip4Config.router_in(unit);
+    if (IDEMIP_IP4_CONFIG_IO(unit)->status != IDEMIP_OK)
+    {
+        d_drop(work, IDEMIP_DISPATCH_DROP_NO_PCB);
+    }
+    return EMBED_TRUE;
+#else
+    (void)work;
+    (void)msg;
+    return EMBED_FALSE;
+#endif
+}
+
 // RFC 792, over the caller's transmit buffer.
 static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
 {
@@ -2467,6 +2492,10 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
             return;
         }
 #endif
+        else if (d_router_advert(work, ip4 + idemip_ip4_hdr_len(ip4)))
+        {
+            return;
+        }
 #if IDEMIP_ENABLE_IRDP_ROUTER || IDEMIP_ENABLE_IRDP_HOST
         // RFC 1256 sec 4.2 and sec 5.2 have more tests, which the node that takes the message does.
         else if ((ic->type == IDEMIP_IRDP_ADVERTISEMENT || ic->type == IDEMIP_IRDP_SOLICITATION) &&

@@ -379,9 +379,14 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 #define IDEMIP_IP_DEFAULT_TTL 255u
 #endif
 
-/** @brief Routes in the IPv4 table. */
+/**
+ * @brief Routes in the IPv4 table.
+ *
+ * Each router of a default router list takes one (@ref IDEMIP_IRDP_HOST_ROUTERS), so a build with such lists has room
+ * for one full list. A build with a list on more than one interface needs more.
+ */
 #ifndef IDEMIP_IP4_ROUTES
-#define IDEMIP_IP4_ROUTES 4u
+#define IDEMIP_IP4_ROUTES (4u + (IDEMIP_ENABLE_IRDP_HOST * IDEMIP_IRDP_HOST_ROUTERS))
 #endif
 
 /**
@@ -2341,7 +2346,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RATE_TOKEN_MS >= 1u && IDEMIP_DHCP6_RATE_TOKEN_
 /**
  * @brief The addresses of an IPv4 interface that run by themselves (RFC 5227, RFC 2131, RFC 3927): 1 on, 0 off.
  *
- * src/netif/ip4_config.h runs acd, dhcp4 and autoip of one interface. Dispatch gives it each ARP packet and each DHCP
+ * src/netif/ip4_config.h runs acd, dhcp4, autoip and irdp_host of one interface. Dispatch gives it each ARP packet and each DHCP
  * message, and the tick gives it the clock. With 0, or with IDEMIP_ENABLE_IPV4 or IDEMIP_ENABLE_IP_OUTPUT at 0, the
  * build has no ip4_config, and the caller runs those units.
  */
@@ -3680,7 +3685,8 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_OUT_SEG_BYTES > 60u && IDEMIP_TCP_OUT_SEG_BYTES <
 #define IDEMIP_IP4_CONFIG_MSG_BYTES (IDEMIP_ENABLE_UDP * 560u)
 // Spans the operand block and the context together. The assert in ip4_config.c refuses a size that does not hold them.
 #ifndef IDEMIP_IP4_CONFIG_CTX_BYTES
-#define IDEMIP_IP4_CONFIG_CTX_BYTES (256u + (32u * IDEMIP_ENABLE_TCP))
+#define IDEMIP_IP4_CONFIG_CTX_BYTES                                                                                    \
+    (256u + (32u * IDEMIP_ENABLE_TCP) + ((80u + (8u * IDEMIP_IP4_ADDRESSES)) * IDEMIP_ENABLE_IRDP_HOST))
 #endif
 #define IDEMIP_IP4_CONFIG_BORROW                                                                                       \
     (IDEMIP_ENABLE_IP4_CONFIG * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP_OUTPUT *                                         \

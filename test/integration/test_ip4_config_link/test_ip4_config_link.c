@@ -942,6 +942,191 @@ void test_a_link_local_address_waits_for_a_place(void)
 #endif
 }
 
+// --- the routers of the link --------------------------------------------------------
+
+#if IDEMIP_ENABLE_IRDP_HOST
+
+#define ALL_ROUTERS 0xE0000002u
+#define ROUTER (NET + 3u)
+
+// The host with the router discovery on.
+static void discovery_up(embed_bool dhcp, embed_bool link_local, embed_bool broadcast)
+{
+    host_up(dhcp, link_local);
+    conf()->bind_args.irdp_host = u.irdp;
+    conf()->bind_args.irdp_broadcast = broadcast;
+    Ip4Config.bind(u.conf);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, conf()->status);
+}
+
+// The @p nth Router Solicitation, or null.
+static const Packet *solicited(unsigned nth)
+{
+    for (unsigned i = 0u; i < g_logged; i++)
+    {
+        const uint8_t *const ip = g_log[i].bytes + IDEMIP_ETH_HDR_LEN;
+        if (idemip_eth_type(g_log[i].bytes) != IDEMIP_ETHERTYPE_IPV4 ||
+            idemip_ip4_proto(ip) != IDEMIP_IP4_PROTO_ICMP || ip[IDEMIP_IPV4_HDR_LEN] != IDEMIP_IRDP_SOLICITATION)
+        {
+            continue;
+        }
+        if (nth == 0u)
+        {
+            return &g_log[i];
+        }
+        nth--;
+    }
+    return NULL;
+}
+
+static unsigned solicitations(void)
+{
+    unsigned found = 0u;
+    while (solicited(found) != NULL)
+    {
+        found++;
+    }
+    return found;
+}
+
+// A Router Advertisement with one router. @p type is the one of the message.
+static void advertise(uint8_t type, uint32_t router, uint16_t lifetime_s)
+{
+    uint8_t frame[IDEMIP_ETH_FRAME_MIN] = {0u};
+    uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    uint8_t *const msg = ip + IDEMIP_IPV4_HDR_LEN;
+    idemip_eth_build(frame, g_everyone, g_mac[PEER], (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    const IdemIpIp4Fields fields = {
+        .total_len = IDEMIP_IPV4_HDR_LEN + 16u, .ttl = 1u, .proto = IDEMIP_IP4_PROTO_ICMP, .src = router, .dst = BROADCAST};
+    idemip_ip4_build(ip, &fields);
+    msg[0] = type;
+    msg[4] = 1u;
+    msg[5] = 2u;
+    idemip_wr16(msg + 6u, lifetime_s);
+    idemip_wr32(msg + 8u, router);
+    idemip_wr16(msg + 2u, idemip_cksum(msg, 16u));
+    take_frame(frame, sizeof frame);
+}
+
+// The router of a datagram to another network, or 0.
+static uint32_t way_out(void)
+{
+    Ip4RouteIo *const table = IDEMIP_IP4_ROUTE_IO(u.route);
+    table->now_ms = g_now;
+    table->lookup_args = (Ip4RouteLookupArgs){.dst = SECOND};
+    Ip4Route.lookup(u.route);
+    return (table->status == IDEMIP_OK) ? table->next_hop : 0u;
+}
+
+#endif
+
+// RFC 1256 sec 5.3: "A host is permitted (but not required) to transmit up to MAX_SOLICITATIONS Router Solicitation
+// messages from any of its multicast interfaces after any of the following events".
+void test_a_host_asks_for_the_routers_of_its_link(void)
+{
+#if IDEMIP_ENABLE_IRDP_HOST
+    discovery_up(EMBED_FALSE, EMBED_FALSE, EMBED_FALSE);
+    link_goes(EMBED_TRUE);
+    run_for(10000u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, solicitations(), "the host has no address yet");
+    (void)assign(STATIC, 0u, EMBED_TRUE);
+    run_for(30000u);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_IRDP_SOLICITATIONS, solicitations());
+    const uint8_t *const ip = solicited(0u)->bytes + IDEMIP_ETH_HDR_LEN;
+    TEST_ASSERT_EQUAL_HEX32(STATIC, idemip_ip4_src(ip));
+    TEST_ASSERT_EQUAL_HEX32(ALL_ROUTERS, idemip_ip4_dst(ip));
+    TEST_ASSERT_EQUAL_UINT8(1u, idemip_ip4_ttl(ip));
+    TEST_ASSERT_TRUE(idemip_cksum_valid(ip + IDEMIP_IPV4_HDR_LEN, IDEMIP_IRDP_HDR_LEN));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_IRDP_SOLICITATION_INTERVAL_MS, solicited(1u)->at - solicited(0u)->at);
+    // A link with no multicast has a broadcast.
+    host_reset();
+    discovery_up(EMBED_FALSE, EMBED_FALSE, EMBED_TRUE);
+    (void)assign(STATIC, 0u, EMBED_TRUE);
+    link_goes(EMBED_TRUE);
+    run_for(30000u);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_IRDP_SOLICITATIONS, solicitations());
+    TEST_ASSERT_EQUAL_HEX32(BROADCAST, idemip_ip4_dst(solicited(0u)->bytes + IDEMIP_ETH_HDR_LEN));
+    TEST_ASSERT_EQUAL_UINT8(1u, idemip_ip4_ttl(solicited(0u)->bytes + IDEMIP_ETH_HDR_LEN));
+#endif
+}
+
+// RFC 1256 sec 5.3 has a neighbor of an advertisement in the default router list for its Lifetime.
+void test_a_router_of_an_advertisement_is_a_default_route(void)
+{
+#if IDEMIP_ENABLE_IRDP_HOST
+    discovery_up(EMBED_FALSE, EMBED_FALSE, EMBED_FALSE);
+    advertise(IDEMIP_IRDP_ADVERTISEMENT, ROUTER, 600u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(u.dispatch)->drop, "the link is down");
+    (void)assign(STATIC, 0u, EMBED_TRUE);
+    link_goes(EMBED_TRUE);
+    run_for(IDEMIP_ACD_PROBE_WAIT_MS);
+    advertise(IDEMIP_IRDP_ADVERTISEMENT, ROUTER, 600u);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(0u, way_out(), "the host has no address that the router is a neighbor of");
+    run_for(20000u);
+    TEST_ASSERT_TRUE(has(STATIC));
+    advertise(IDEMIP_IRDP_ADVERTISEMENT, ROUTER, 600u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(u.dispatch)->drop);
+    TEST_ASSERT_EQUAL_HEX32(ROUTER, way_out());
+    const unsigned asked = solicitations();
+    run_for(599999u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(asked, solicitations(), "the host has its answer");
+    TEST_ASSERT_EQUAL_HEX32(ROUTER, way_out());
+    run_for(1u);
+    TEST_ASSERT_EQUAL_HEX32(0u, way_out());
+    // A solicitation is for a router, and an advertisement with no router is not a message of RFC 1256.
+    advertise(IDEMIP_IRDP_SOLICITATION, ROUTER, 600u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(u.dispatch)->drop);
+    // The router goes with the link, and with the address that it is a neighbor of.
+    advertise(IDEMIP_IRDP_ADVERTISEMENT, ROUTER, 600u);
+    TEST_ASSERT_EQUAL_HEX32(ROUTER, way_out());
+    link_goes(EMBED_FALSE);
+    run_for(1000u);
+    link_goes(EMBED_TRUE);
+    run_for(20000u);
+    TEST_ASSERT_EQUAL_HEX32(0u, way_out());
+    advertise(IDEMIP_IRDP_ADVERTISEMENT, ROUTER, 600u);
+    TEST_ASSERT_EQUAL_HEX32(ROUTER, way_out());
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take_out(STATIC));
+    TEST_ASSERT_EQUAL_HEX32(0u, way_out());
+    // An interface with no list has no reader of the message.
+    conf()->bind_args.irdp_host = NULL;
+    advertise(IDEMIP_IRDP_ADVERTISEMENT, ROUTER, 600u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(u.dispatch)->drop);
+#endif
+}
+
+// RFC 3927 sec 2.6.2 has no router for a link-local address, so the host does not ask for one from it.
+void test_a_link_local_address_has_no_router(void)
+{
+#if IDEMIP_ENABLE_IRDP_HOST
+    discovery_up(EMBED_FALSE, EMBED_TRUE, EMBED_FALSE);
+    link_goes(EMBED_TRUE);
+    run_for(30000u);
+    TEST_ASSERT_TRUE(IS_LINK_LOCAL(local()));
+    TEST_ASSERT_EQUAL_UINT(0u, solicitations());
+#endif
+}
+
+// A solicitation that finds no room in the send path goes when there is room.
+void test_a_solicitation_waits_for_room(void)
+{
+#if IDEMIP_ENABLE_IRDP_HOST
+    discovery_up(EMBED_FALSE, EMBED_FALSE, EMBED_FALSE);
+    (void)assign(STATIC, 0u, EMBED_TRUE);
+    link_goes(EMBED_TRUE);
+    for (unsigned i = 0u; i < 20000u && !has(STATIC); i++)
+    {
+        run_for(1u);
+    }
+    g_room = 0u;
+    run_for(20000u);
+    TEST_ASSERT_EQUAL_UINT(0u, solicitations());
+    g_room = 1000u;
+    run_for(20000u);
+    TEST_ASSERT_TRUE(solicitations() >= 1u);
+#endif
+}
+
 // --- the entries -----------------------------------------------------------------
 
 typedef void (*Entry)(uint8_t *work);
@@ -949,6 +1134,9 @@ typedef void (*Entry)(uint8_t *work);
 static const Entry g_entry[] = {idemip_ip4_config_assign,  idemip_ip4_config_remove,  idemip_ip4_config_arp_in,
 #if IDEMIP_ENABLE_UDP
                                 idemip_ip4_config_release, idemip_ip4_config_request, idemip_ip4_config_dhcp_in,
+#endif
+#if IDEMIP_ENABLE_IRDP_HOST
+                                idemip_ip4_config_router_in,
 #endif
                                 idemip_ip4_config_tick,    idemip_ip4_config_wait};
 
@@ -998,6 +1186,16 @@ void test_an_entry_refuses_what_it_cannot_use(void)
         Ip4Config.bind(u.conf);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, conf()->status);
     }
+#if IDEMIP_ENABLE_IRDP_HOST
+    Ip4Config.router_in(u.conf);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, conf()->status, "a host with no list");
+    // The routers have to go to a routing table.
+    conf()->bind_args = good;
+    conf()->bind_args.irdp_host = u.irdp;
+    conf()->bind_args.ip4_route = NULL;
+    Ip4Config.bind(u.conf);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, conf()->status);
+#endif
 #if IDEMIP_ENABLE_TCP
     // The send unit of TCP goes with its TCBs.
     conf()->bind_args = good;
