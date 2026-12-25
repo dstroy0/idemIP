@@ -43,6 +43,7 @@ extern void test_a_router_redirects_inside_each_network_of_an_interface(void);
 extern void test_a_host_takes_a_redirect_on_its_second_network(void);
 extern void test_an_ipv6_router_sends_the_packet_or_the_message(void);
 extern void test_an_ipv6_router_redirects_a_host(void);
+extern void test_an_interface_can_send_no_redirect(void);
 extern void test_an_ipv6_neighbor_that_does_not_answer_is_unreachable(void);
 extern void test_an_ipv6_host_does_not_forward(void);
 extern void test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on(void);
@@ -133,12 +134,13 @@ int main(void)
   run_test(test_a_router_redirects_inside_each_network_of_an_interface, "test_a_router_redirects_inside_each_network_of_an_interface", 992);
   run_test(test_a_host_takes_a_redirect_on_its_second_network, "test_a_host_takes_a_redirect_on_its_second_network", 1019);
   run_test(test_an_ipv6_router_sends_the_packet_or_the_message, "test_an_ipv6_router_sends_the_packet_or_the_message", 1062);
-  run_test(test_an_ipv6_router_redirects_a_host, "test_an_ipv6_router_redirects_a_host", 1089);
-  run_test(test_an_ipv6_neighbor_that_does_not_answer_is_unreachable, "test_an_ipv6_neighbor_that_does_not_answer_is_unreachable", 1122);
-  run_test(test_an_ipv6_host_does_not_forward, "test_an_ipv6_host_does_not_forward", 1156);
-  run_test(test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on, "test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on", 1177);
-  run_test(test_a_malformed_extension_header_does_not_stop_a_packet, "test_a_malformed_extension_header_does_not_stop_a_packet", 1204);
-  run_test(test_the_entry_with_no_borrow_does_nothing, "test_the_entry_with_no_borrow_does_nothing", 1228);
+  run_test(test_an_ipv6_router_redirects_a_host, "test_an_ipv6_router_redirects_a_host", 1092);
+  run_test(test_an_interface_can_send_no_redirect, "test_an_interface_can_send_no_redirect", 1125);
+  run_test(test_an_ipv6_neighbor_that_does_not_answer_is_unreachable, "test_an_ipv6_neighbor_that_does_not_answer_is_unreachable", 1161);
+  run_test(test_an_ipv6_host_does_not_forward, "test_an_ipv6_host_does_not_forward", 1195);
+  run_test(test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on, "test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on", 1216);
+  run_test(test_a_malformed_extension_header_does_not_stop_a_packet, "test_a_malformed_extension_header_does_not_stop_a_packet", 1246);
+  run_test(test_the_entry_with_no_borrow_does_nothing, "test_the_entry_with_no_borrow_does_nothing", 1270);
 
   return UNITY_END();
 }

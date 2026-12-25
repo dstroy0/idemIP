@@ -401,6 +401,9 @@ static uint32_t nd6_rand_term(uint32_t base_ms, uint32_t span_ms, uint32_t rand_
 // RFC 9915 sec 15: "RT for the first message transmission is based on IRT: RT = IRT + RAND*IRT", and
 // each later RT is "2*RTprev + RAND*RTprev", then "if (RT > MRT) RT = MRT + RAND*MRT". RFC 7559 sec 2
 // gives IRT as 4 seconds, in line with RTR_SOLICITATION_INTERVAL, and MRT as 3600 seconds.
+//
+// RFC 8504 sec 5.4: "nodes MUST use a specific exponential backoff algorithm for retransmission of Router
+// Solicitations."
 static uint32_t nd6_solicit_rt(uint32_t prev_ms, uint32_t rand_word)
 {
     if (prev_ms == 0u)
@@ -513,6 +516,9 @@ static embed_bool nd6_has_timer(const Nd6Neighbor *n)
 // UNREACHABLE entry has sent more than MAX_UNICAST_SOLICIT, so the power is the count past it. A
 // RetransTimer above MAX_RETRANS_TIMER is the ceiling itself, since RFC 4861 sec 7.3.3 sends no two
 // solicitations closer than RetransTimer.
+//
+// RFC 8504 sec 5.4: "if a node transmits more than a certain number of packets, then it SHOULD use the exponential
+// backoff of the retransmit timer, up to a certain threshold point."
 static uint32_t nd6_backoff_ms(const Nd6Ctx *ctx, uint8_t probes)
 {
     const uint32_t retrans = nd6_retrans_ms(ctx);
@@ -861,6 +867,9 @@ static embed_bool nd6_dest_is(const Nd6Destination *d, const uint8_t *dst, const
 
 // RFC 8028 sec 3.2: whether a router is one of the "Routers that have advertised the prefix" which
 // holds the source. A NULL source has no prefix, and a build without the feature keeps no record.
+//
+// RFC 8504 sec 5.10: "Hosts that may be deployed in such multihomed environments SHOULD follow the guidance given in
+// [RFC8028]."
 static embed_bool nd6_router_advertised(uint8_t *work, const uint8_t *router, const uint8_t *src)
 {
 #if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
@@ -1115,6 +1124,8 @@ static uint8_t nd6_router_level(uint8_t *work, const uint8_t *addr)
 // the routers of the prefix have no route to the destination and another router has, "it is
 // irrelevant".
 #define ND6_KEY_ADVERTISED_SHIFT 16u
+// RFC 8504 sec 14.4: "Forwarding nodes MUST conform to BCP 198 [RFC7608]; thus, IPv6 implementations of nodes that may
+// forward packets MUST conform to the rules specified in Section 5.1 of [RFC4632]."
 static uint32_t nd6_route_key(embed_bool advertised, uint8_t prefix_len, uint8_t rank, uint8_t level)
 {
     return ((uint32_t)advertised << ND6_KEY_ADVERTISED_SHIFT) | ((uint32_t)prefix_len << 8) | ((uint32_t)rank << 2) |
@@ -1974,6 +1985,8 @@ void idemip_nd6_router_set(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// RFC 8504 sec 5.9: "IPv6 nodes MUST implement [RFC4191] and SHOULD implement the Type C host role defined in RFC
+// 4191."
 void idemip_nd6_route_set(uint8_t *work)
 {
     if (!work)
@@ -2109,6 +2122,8 @@ static uint32_t nd6_share_mix(uint32_t hash, const uint8_t *addr)
 }
 #endif
 
+// RFC 8504 sec 5.4: "additional recommendations on how to select from a set of available routers. [RFC4311] SHOULD
+// be supported."
 static uint32_t nd6_share_weight(uint32_t share_key, const uint8_t *dst, const uint8_t *router)
 {
 #if IDEMIP_ENABLE_ND6_LOAD_SHARING
@@ -2814,6 +2829,8 @@ static uint32_t nd6_soonest(uint8_t *work, uint32_t now)
 // milliseconds."
 // RFC 4861 sec 7.3.3: "If address resolution fails, the entry SHOULD be deleted, so that subsequent traffic to that
 // neighbor invokes the next-hop determination procedure again."
+// RFC 8504 sec 5.4: "Hosts MUST also implement Neighbor Unreachability Detection (NUD) for all paths between hosts and
+// neighboring nodes."
 static void nd6_sweep(uint8_t *work)
 {
     Nd6Io *io = ND6_IO(work);

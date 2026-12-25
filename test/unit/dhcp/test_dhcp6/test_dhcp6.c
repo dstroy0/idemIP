@@ -2799,6 +2799,9 @@ void test_the_confirm_retransmits_up_to_cnf_max_rt(void)
 
 // RFC 3646 sec 3: the DNS Recursive Name Server option lists one 16-octet address per server, in the
 // caller's own message octets, and its option-len "must be a multiple of 16".
+//
+// RFC 8504 sec 8.1: "If an IPv6 node implements DHCP, it MUST implement the DNS options [RFC3646] as most deployments
+// will expect that these options are available."
 void test_the_dns_servers_option_is_read_out_of_the_message(void)
 {
     arm_start(work_b, &g_cfg_b, 0x00112233u);
@@ -4524,6 +4527,8 @@ void test_the_anonymous_solicit_comes_in_every_order(void)
 //
 // RFC 9915 sec 16.10: "If the client did not include a Client Identifier option in the original message, the Reply
 // message MUST NOT include a Client Identifier option."
+// RFC 8504 sec 6.5: "DHCPv6 client anonymity profiles SHOULD be supported as described in [RFC7844] to minimize the
+// disclosure of identifying information."
 void test_the_anonymous_information_request_names_no_client(void)
 {
     static IdemIpDhcp6Cfg cfg;

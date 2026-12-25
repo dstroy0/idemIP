@@ -286,6 +286,8 @@ void test_a_call_is_a_function_of_its_borrow_alone(void)
 
 // sec 4.1: "Every node MUST implement an ICMPv6 Echo responder function that receives Echo Requests
 // and originates corresponding Echo Replies." sec 4.2 gives the reply Type 129.
+//
+// RFC 8504 sec 5.8: "ICMPv6 [RFC4443] MUST be supported."
 void test_an_echo_request_is_answered_with_an_echo_reply(void)
 {
     const size_t len = put_echo6(PEER6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 0x0102u, 0x0304u, 20u);

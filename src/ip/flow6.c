@@ -103,6 +103,9 @@ void idemip_flow6_seed(uint8_t *work)
 
 // The low 20 bits of the last digest word. RFC 6437 Appendix A step 6: "In the highly unlikely event
 // that the result is exactly zero, set the flow label arbitrarily to the value 1."
+//
+// RFC 8504 sec 5.1: "source hosts support the flow label by setting the Flow Label field for all packets of a given
+// flow to the same value chosen from an approximation to a discrete uniform distribution."
 void idemip_flow6_label(uint8_t *work)
 {
     if (!work)

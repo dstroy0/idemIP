@@ -704,6 +704,9 @@ void test_rule5_prefer_the_outgoing_interface(void)
 
 // Rule 5.5: "If SA or SA's prefix is assigned by the selected next-hop that will be used to send to
 // D and SB or SB's prefix is assigned by a different next-hop, then prefer SA."
+//
+// RFC 8504 sec 6.6: "The rules specified in the Default Address Selection for IPv6 document [RFC6724] MUST be
+// implemented. [RFC8028] updates Rule 5.5 from [RFC6724]; implementations SHOULD implement this rule."
 void test_rule5_5_prefer_a_prefix_from_the_next_hop(void)
 {
     Ip6Select.clear(work_a);

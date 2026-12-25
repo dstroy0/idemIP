@@ -384,8 +384,10 @@ static void dad_round(uint8_t *work, uint8_t index, IdemIpMs now)
     dad_send(work, index, now);
 }
 
-// sec 4.2 compares "the nonce included in the message, with any stored nonce on the receiving
-// interface". A nonce of another length is not one this entry sent.
+// RFC 7527 sec 4.2 compares "the nonce included in the message, with any stored nonce on the receiving interface". A
+// nonce of another length is not one this entry sent.
+//
+// RFC 8504 sec 6.3: "Nodes SHOULD implement this behavior where such detection is beneficial."
 static embed_bool dad_nonce_held(const DadEntry *e, const uint8_t *nonce, uint8_t nonce_len)
 {
     if (nonce == NULL || nonce_len != (uint8_t)IDEMIP_DAD_NONCE_LEN)

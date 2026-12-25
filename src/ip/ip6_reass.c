@@ -537,6 +537,10 @@ static embed_bool ip6_reass_fields(const uint8_t *pkt, size_t len, size_t fh, Ip
 
 // The whole of RFC 8200 sec 4.5 input: the three error conditions a fragment carries on its own, the
 // match, the overlap rule, the RFC 815 hole list, and the completed packet's Payload Length.
+//
+// RFC 8504 sec 5.1: "if one or more of its constituent fragments is determined to be an overlapping fragment, the
+// entire datagram (and any constituent fragments) MUST be silently discarded."
+// RFC 8504 sec 5.7.1: "The rules in [RFC8200] and [RFC5722] MUST be followed for packet fragmentation and reassembly."
 static void ip6_reass_file(uint8_t *work)
 {
     Ip6ReassIo *io = IP6_REASS_IO(work);

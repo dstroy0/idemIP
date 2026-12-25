@@ -171,6 +171,9 @@ void test_clear_drops_the_keys(void)
 
 // "RID = F(Prefix, Net_Iface, Network_ID, DAD_Counter, secret_key)", and the identifier is the bits of
 // the RID "starting from the least significant bit".
+//
+// RFC 8504 sec 6.3: "nodes follow the procedure in [RFC7217] to generate SLAAC-based addresses, rather than use
+// [RFC4862]."
 void test_the_stable_identifier_is_the_low_64_bits_of_f(void)
 {
     static const uint8_t want[8] = {0xCBu, 0x31u, 0xC2u, 0x40u, 0x73u, 0x5Du, 0x50u, 0x92u};

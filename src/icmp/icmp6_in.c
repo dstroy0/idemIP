@@ -356,6 +356,8 @@ void idemip_icmp6_in_clear(uint8_t *work)
 // this build does not implement are all discarded, which is RFC 4443 sec 2.4 (b): "If an ICMPv6 informational
 // message of unknown type is received, it MUST be silently discarded." The RFC 2710 and RFC 4861
 // types are their own units' and reach those before this entry.
+//
+// RFC 8504 sec 5.8: "ICMPv6 [RFC4443] MUST be supported."
 void idemip_icmp6_in_recv(uint8_t *work)
 {
     if (!work)

@@ -858,6 +858,8 @@ static size_t dhcp6_put_elapsed(const Dhcp6Ctx *ctx, uint8_t *out, size_t cap, s
 // 21.7) it sends in an Information-request message."
 // RFC 9915 sec 21.7: "Other top-level option codes MUST appear in the Option Request option or they will not be sent by
 // the server."
+// RFC 8504 sec 8.1: "If an IPv6 node implements DHCP, it MUST implement the DNS options [RFC3646] as most deployments
+// will expect that these options are available."
 static size_t dhcp6_put_oro(Dhcp6Ctx *ctx, uint8_t type, uint8_t *out, size_t cap, size_t at)
 {
     const embed_bool info = (embed_bool)(type == (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST);

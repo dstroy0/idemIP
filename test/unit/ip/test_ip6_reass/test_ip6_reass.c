@@ -789,6 +789,10 @@ void test_a_completed_packet_at_the_payload_field_is_taken(void)
 // that fragment should be discarded and an ICMP Parameter Problem, Code 3, message should be sent to
 // the source of the fragment, with the Pointer field set to zero." Here the Fragment header names TCP
 // and carries not one octet of it.
+//
+// RFC 8504 sec 5.2: "if the first fragment does not include all headers through an upper-layer header, then that
+// fragment SHOULD be discarded and an ICMP Parameter Problem, Code 3, message SHOULD be sent to the source of the
+// fragment, with the Pointer field set to zero."
 void test_a_first_fragment_without_its_upper_layer_header_is_a_header_chain_problem(void)
 {
     ready();
@@ -834,6 +838,10 @@ void test_a_later_fragment_needs_no_upper_layer_header(void)
 // reassembled for the same packet, reassembly of that packet must be abandoned and all the fragments
 // that have been received for that packet must be discarded, and no ICMP error messages should be
 // sent."
+//
+// RFC 8504 sec 5.1: "if one or more of its constituent fragments is determined to be an overlapping fragment, the
+// entire datagram (and any constituent fragments) MUST be silently discarded."
+// RFC 8504 sec 5.7.1: "The rules in [RFC8200] and [RFC5722] MUST be followed for packet fragmentation and reassembly."
 void test_overlapping_fragments_abandon_the_packet(void)
 {
     ready();

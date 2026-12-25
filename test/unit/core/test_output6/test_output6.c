@@ -472,6 +472,14 @@ void tearDown(void)
 
 // --- one packet --------------------------------------------------------------
 
+// RFC 8504 sec 4: "An IPv6 node MUST include support for one or more IPv6 link-layer specifications."
+//
+// RFC 8504 sec 5.1: "This specification MUST be supported."
+// RFC 8504 sec 5.1: "The node MUST follow the packet transmission rules in RFC 8200."
+// RFC 8504 sec 5.1: "All nodes SHOULD support the setting and use of the IPv6 Flow Label field as defined in the IPv6
+// Flow Label specification [RFC6437]."
+// RFC 8504 sec 5.12: "Nodes SHOULD support ECN [RFC3168] by implementing an interface for the upper layer to access and
+// by setting the ECN bits in the IP header."
 void test_a_packet_to_a_known_neighbor_goes_out_at_once(void)
 {
     learn(0u, g_peer, g_peer_mac);
@@ -965,6 +973,8 @@ static void set_link_mtu(uint8_t netif, uint32_t mtu)
 }
 
 // RFC 8200 sec 4.5: the source divides a packet that is longer than the path takes.
+//
+// RFC 8504 sec 5.1: "Nodes MUST always be able to send, receive, and process Fragment headers."
 void test_a_long_packet_goes_in_fragments(void)
 {
     learn(0u, g_peer, g_peer_mac);
@@ -1323,6 +1333,10 @@ static void later(uint32_t now_ms)
 }
 
 // RFC 8201 sec 4 and sec 5.2.
+//
+// RFC 8504 sec 5.7.1: "'Path MTU Discovery for IP version 6' [RFC8201] SHOULD be supported."
+// RFC 8504 sec 5.7.1: "Path MTU Discovery relies on ICMPv6 Packet Too Big (PTB) to determine the MTU of the path (and
+// thus these MUST NOT be filtered, as per the recommendation in [RFC4890])."
 void test_a_packet_too_big_lowers_the_path(void)
 {
     static const Addr6 other = G6(0x77u, 0x10u);
@@ -2081,6 +2095,10 @@ void test_a_packet_that_goes_at_once_takes_no_row(void)
 }
 
 // Such a packet is one frame, so one that the link has to divide is an error.
+//
+// RFC 8504 sec 5.4: "nodes MUST NOT employ IPv6 fragmentation for sending any of the following Neighbor Discovery and
+// SEcure Neighbor Discovery messages: Neighbor Solicitation, Neighbor Advertisement, Router Solicitation, Router
+// Advertisement, Redirect, or Certification Path Solicitation."
 void test_a_packet_that_goes_at_once_has_no_fragments(void)
 {
     learn(0u, g_peer, g_peer_mac);

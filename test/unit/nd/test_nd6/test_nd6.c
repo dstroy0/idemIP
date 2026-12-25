@@ -1478,6 +1478,9 @@ void test_reachable_becomes_stale_after_reachable_time(void)
 // RFC 4861 sec 7.3.3: "If the entry is still in the DELAY state when the timer expires, the entry's
 // state changes to PROBE", and "Upon entering the PROBE state, a node sends a unicast Neighbor
 // Solicitation message to the neighbor using the cached link-layer address."
+//
+// RFC 8504 sec 5.4: "Hosts MUST also implement Neighbor Unreachability Detection (NUD) for all paths between hosts and
+// neighboring nodes."
 void test_delay_becomes_probe_and_sends_a_unicast_solicitation(void)
 {
     Nd6.clear(work_a);
@@ -1678,9 +1681,12 @@ static void used_at(uint8_t *w, uint8_t i, uint32_t now)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(w)->status);
 }
 
-// The state table of sec 3 moves PROBE to UNREACHABLE on a retransmit timeout, and each later timeout
+// The state table of RFC 7048 sec 3 moves PROBE to UNREACHABLE on a retransmit timeout, and each later timeout
 // increases the timeout and sends a multicast solicitation. "The exponential backoff SHOULD be clamped at some
 // reasonable maximum retransmit timeout, such as 60 seconds".
+//
+// RFC 8504 sec 5.4: "if a node transmits more than a certain number of packets, then it SHOULD use the exponential
+// backoff of the retransmit timer, up to a certain threshold point."
 void test_an_unreachable_entry_multicasts_with_a_backoff_to_the_max_retrans_timer(void)
 {
     Nd6.clear(work_a);
@@ -2402,6 +2408,9 @@ static void two_routers(IdemIpNd6State state_a, IdemIpNd6State state_b)
 // RFC 4311 sec 2: a host "SHOULD support choosing using some method that distributes load for different
 // destinations among the equivalent routers", and "traffic for a given destination address will use the same
 // router over time". A REACHABLE router and a STALE one are equivalent, as RFC 4861 sec 6.3.6 rule 1 has them.
+//
+// RFC 8504 sec 5.4: "additional recommendations on how to select from a set of available routers. [RFC4311] SHOULD
+// be supported."
 void test_the_load_goes_to_each_of_two_equivalent_routers(void)
 {
     static const IdemIpNd6State states[2] = {IDEMIP_ND6_REACHABLE, IDEMIP_ND6_STALE};
@@ -3394,6 +3403,9 @@ void test_a_router_advertisement_carries_its_preference(void)
 // RFC 4191 sec 3.2: "it searches its routing table to find the route with the longest prefix that
 // matches the destination". A route under the destination is longer than ::/0, so it wins over the
 // default router whatever their preferences.
+//
+// RFC 8504 sec 5.9: "IPv6 nodes MUST implement [RFC4191] and SHOULD implement the Type C host role defined in RFC
+// 4191."
 void test_a_more_specific_route_wins_over_the_default_router(void)
 {
     Nd6.clear(work_a);
@@ -3422,8 +3434,11 @@ void test_a_more_specific_route_wins_over_the_default_router(void)
     TEST_ASSERT_EQUAL_UINT8(ri, IDEMIP_ND6_IO(work_a)->router);
 }
 
-// sec 3.2 uses "route preference values as a tie-breaker if multiple matching routes have the same
-// prefix length". The prefix length comes first.
+// RFC 4191 sec 3.2 uses "route preference values as a tie-breaker if multiple matching routes have the same prefix
+// length". The prefix length comes first.
+//
+// RFC 8504 sec 14.4: "Forwarding nodes MUST conform to BCP 198 [RFC7608]; thus, IPv6 implementations of nodes that may
+// forward packets MUST conform to the rules specified in Section 5.1 of [RFC4632]."
 void test_the_longest_prefix_wins_and_the_preference_breaks_a_tie(void)
 {
     Nd6.clear(work_a);
@@ -3717,6 +3732,9 @@ void test_router_solicitations_go_past_max_rtr_solicitations_only_by_rfc_7559(vo
 // Section 14 of [RFC3315] in order to continuously retransmit the Router Solicitations until a Router
 // Advertisement is received", with IRT 4 seconds, MRT 3600 seconds, and MRC and MRD 0. With RAND at
 // zero, RT doubles from IRT and then holds at MRT, and it never stops.
+//
+// RFC 8504 sec 5.4: "nodes MUST use a specific exponential backoff algorithm for retransmission of Router
+// Solicitations."
 void test_router_solicitations_back_off_to_the_mrt_and_go_on(void)
 {
     Nd6.clear(work_a);
@@ -3903,6 +3921,9 @@ static void rtr_incomplete(uint8_t *w, const uint8_t *addr)
 // RFC 8028 sec 3.2: "Routers that have advertised the prefix in their Router Advertisement message
 // SHOULD be preferred over routers that do not advertise the prefix, regardless of Default Router
 // Preference." A source in no advertised prefix, and no source at all, leave the preference to rule.
+//
+// RFC 8504 sec 5.10: "Hosts that may be deployed in such multihomed environments SHOULD follow the guidance given in
+// [RFC8028]."
 void test_a_router_that_advertised_the_prefix_of_the_source_goes_first(void)
 {
     Nd6.clear(work_a);

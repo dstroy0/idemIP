@@ -2927,6 +2927,8 @@ static size_t build_ip6_atomic_icmp6(uint8_t *f, size_t off, uint8_t type)
 // RFC 6980 sec 5: "Nodes MUST silently ignore the following Neighbor Discovery and SEcure Neighbor
 // Discovery messages if the packets carrying them include an IPv6 Fragmentation Header". The rule is
 // on the presence of the header, so an atomic fragment carrying a Router Advertisement is covered.
+//
+// RFC 8504 sec 5.4: "Nodes MUST silently ignore any of these messages on receipt if fragmented."
 void test_a_fragmented_neighbor_discovery_message_is_ignored(void)
 {
     static const uint8_t nd_types[] = {133u, 134u, 135u, 136u, 137u};
@@ -3009,6 +3011,9 @@ static size_t build_ip6_routing(uint8_t *f, size_t off, uint8_t segs_left)
 //
 // This library executes no Routing Type, so every one of them is that case. The chain walk stepped
 // over the header on its length alone and delivered the packet.
+//
+// RFC 8504 sec 5.2: "which was deprecated by [RFC5095] due to security concerns and which MUST be treated as an
+// unrecognized routing type."
 void test_a_routing_header_with_segments_left_is_discarded(void)
 {
     (void)bind_udp6(4001u);
@@ -3098,6 +3103,8 @@ void test_an_option_the_node_refuses_discards_the_packet(void)
 
 // RFC 8200: "00 - skip over this option and continue processing the header." The Router Alert option RFC 2711
 // gives MLD is type 5, whose high bits are 00, so this is the case that keeps a Query arriving.
+//
+// RFC 8504 sec 5.2: "Any unrecognized extension headers or options MUST be processed as described in RFC 8200."
 void test_an_unrecognized_option_that_says_skip_is_skipped(void)
 {
     uint16_t pcb = bind_udp6(4001u);
@@ -4746,6 +4753,8 @@ void test_an_echo_request_in_fragments_is_answered(void)
 // RFC 8200 sec 4.5: the reassembled packet has the Per-Fragment headers of the first fragment and no Fragment header.
 // "The Next Header field of the last header of the Per-Fragment headers is obtained from the Next Header field of the
 // first fragment's Fragment header." The packet then goes to its socket, with no step of the caller.
+//
+// RFC 8504 sec 5.1: "Nodes MUST always be able to send, receive, and process Fragment headers."
 void test_an_ipv6_packet_in_fragments_reaches_its_socket(void)
 {
 #if IDEMIP_ENABLE_UDP

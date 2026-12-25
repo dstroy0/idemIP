@@ -463,6 +463,10 @@ static void ndp_option_mac(uint8_t *work, NdpOwed *note, uint8_t type)
 
 // RFC 4861 sec 7.1.1 and each section like it: "The IP Hop Limit field has a value of 255, i.e., the packet could not
 // possibly have been forwarded by a router." So the destination is a neighbor, whatever the Prefix List says.
+//
+// RFC 8504 sec 5.4: "nodes MUST NOT employ IPv6 fragmentation for sending any of the following Neighbor Discovery and
+// SEcure Neighbor Discovery messages: Neighbor Solicitation, Neighbor Advertisement, Router Solicitation, Router
+// Advertisement, Redirect, or Certification Path Solicitation."
 static IdemIpStatus ndp_give(uint8_t *work, const uint8_t *src, const uint8_t *dst, const uint8_t *msg, uint16_t len)
 {
     const NdpCtx *const ctx = NDP_CTX(work);
@@ -800,6 +804,11 @@ static embed_bool ndp_tested(uint8_t *work, uint8_t index)
 }
 
 // The test of a row from its start. False where the interface table has no place for the address, or refuses it.
+//
+// RFC 8504 sec 6.3: "All nodes MUST implement Duplicate Address Detection."
+// RFC 8504 sec 6.3: "Duplicate Address Detection MUST be performed on all unicast addresses prior to assigning them to
+// an interface, regardless of whether they are obtained through stateless autoconfiguration, DHCPv6, or manual
+// configuration"
 static embed_bool ndp_test(uint8_t *work, uint8_t index, embed_bool delay)
 {
     const NdpCtx *const ctx = NDP_CTX(work);
@@ -843,6 +852,8 @@ typedef struct
 // bit". False where there is no identifier, or no next one.
 //
 // RFC 4861 sec 2.3: "All interfaces on routers MUST have a link-local address."
+// RFC 8504 sec 6.3: "nodes follow the procedure in [RFC7217] to generate SLAAC-based addresses, rather than use
+// [RFC4862]."
 static embed_bool ndp_identify(uint8_t *work, const uint8_t *prefix, NdpKind kind, uint8_t *counter, uint8_t *iid)
 {
     const NdpBindArgs *const cfg = &NDP_CTX(work)->cfg;
@@ -928,6 +939,8 @@ static void ndp_make_subnet(uint8_t *work, uint8_t index, const NdpMake *make)
 
 // The address of a row that has none, and the start of its test. True where the prefix has no temporary address and can
 // have one. RFC 8981 sec 3.3.1 has a new identifier for one that an address of the interface has already.
+//
+// RFC 8504 sec 6.3: "Nodes that are routers MUST be able to generate link-local addresses as described in [RFC4862]."
 static embed_bool ndp_make(uint8_t *work, uint8_t index, const NdpMake *make)
 {
     NdpRow *const row = NDP_ROW_AT(work, index);
@@ -975,6 +988,10 @@ static embed_bool ndp_make(uint8_t *work, uint8_t index, const NdpMake *make)
 // RFC 8981 sec 3.4 step 7: after the last try the node "SHOULD NOT attempt to generate a temporary address for the
 // given prefix for the duration of the host's attachment to the network via this interface." A row that waits has its
 // own try.
+//
+// RFC 8504 sec 6.4: "RFC 4941 SHOULD be supported."
+// RFC 8504 sec 6.4: "devices implementing this specification MUST provide a way for the end user to explicitly enable
+// or disable the use of such temporary addresses."
 static void ndp_temporary(uint8_t *work, const uint8_t *prefix, embed_bool delay, embed_bool optimistic)
 {
     const NdpBindArgs *const cfg = &NDP_CTX(work)->cfg;
@@ -1053,6 +1070,8 @@ static void ndp_refresh(uint8_t *work)
 }
 
 // RFC 4862 sec 5.5.3, for one prefix of 64 bits with the A flag.
+//
+// RFC 8504 sec 6.3: "Hosts MUST support IPv6 Stateless Address Autoconfiguration."
 static void ndp_autonomous(uint8_t *work, const NdpMake *make)
 {
     uint8_t index = ndp_stable(work, make->prefix);
@@ -1086,6 +1105,8 @@ static void ndp_autonomous(uint8_t *work, const NdpMake *make)
 
 // A Prefix Information option. RFC 4861 sec 6.3.4 has the prefix list, RFC 8028 erratum 6035 what all the routers say
 // of the prefix, and RFC 9762 the P flag.
+//
+// RFC 8504 sec 5.4: "Hosts MUST support Prefix Discovery."
 static void ndp_prefix(uint8_t *work, const uint8_t *option, const uint8_t *router, embed_bool delay,
                        embed_bool optimistic)
 {
@@ -1152,6 +1173,8 @@ static void ndp_prefix(uint8_t *work, const uint8_t *option, const uint8_t *rout
 }
 
 // The list of rdnss is another one now, and the resolver gets it.
+//
+// RFC 8504 sec 8.3: "Implementations MUST include support for the DNS RA option [RFC8106]."
 static void ndp_servers(uint8_t *work)
 {
     const NdpCtx *const ctx = NDP_CTX(work);
@@ -1264,6 +1287,9 @@ static void ndp_variables(uint8_t *work, const NdpInputArgs *args)
 // RFC 4861 sec 6.3.4: "the receipt of a Router Advertisement MUST NOT invalidate all information received in a previous
 // advertisement or from another source."
 // RFC 4861 sec 9: "a receiver MUST NOT associate any action with the absence of an option in a particular packet."
+// RFC 8504 sec 5.4: "Hosts MUST support Router Discovery functionality."
+// RFC 8504 sec 5.4: "Hosts MUST support the sending of Router Solicitations and the receiving of Router Advertisements
+// (RAs)."
 static embed_bool ndp_router_advert(uint8_t *work, const NdpInputArgs *args)
 {
     const NdpBindArgs *const cfg = &NDP_CTX(work)->cfg;
@@ -1336,6 +1362,7 @@ static void ndp_neighbor(uint8_t *work, const Nd6NeighborArgs *says, embed_bool 
 // reachability state MUST also be set to STALE."
 // RFC 4861 sec 8.3: "If the Target Address is not the same as the Destination Address, the host MUST set IsRouter to
 // TRUE for the target."
+// RFC 8504 sec 5.4: "Hosts SHOULD support the processing of Redirect functionality."
 static embed_bool ndp_redirect(uint8_t *work, const NdpInputArgs *args)
 {
     const NdpBindArgs *const cfg = &NDP_CTX(work)->cfg;
@@ -1419,6 +1446,7 @@ static void ndp_reply(uint8_t *work, uint8_t index, const uint8_t *asker, embed_
 // RFC 4861 sec 7.2.3: "If a Neighbor Cache entry is created, the IsRouter flag SHOULD be set to FALSE."
 // RFC 4861 sec 7.2.3: "If the Source Address is the unspecified address, the node MUST NOT create or update the
 // Neighbor Cache entry."
+// RFC 8504 sec 5.4: "all nodes MUST respond to unicast Neighbor Solicitation (NS) messages."
 static embed_bool ndp_solicited(uint8_t *work, const NdpInputArgs *args)
 {
     static const uint8_t groups[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, [11] = 0x01u, [12] = 0xFFu};
@@ -1530,6 +1558,7 @@ static embed_bool ndp_advertised(uint8_t *work, const NdpInputArgs *args)
 // router's Neighbor Cache"
 // RFC 4861 sec 6.2.6: "then the link-layer address SHOULD be updated in the appropriate Neighbor Cache entry, and its
 // reachability state MUST also be set to STALE."
+// RFC 8504 sec 14.2: "Sending Router Advertisements and processing Router Solicitations MUST be supported."
 static embed_bool ndp_router_solicited(uint8_t *work, const NdpInputArgs *args)
 {
     const uint8_t *const lladdr = ndp_lladdr(args, IDEMIP_ICMP6_RS_HDR_LEN, IDEMIP_ICMP6_ND_OPT_SLLA);
@@ -1847,6 +1876,10 @@ void idemip_ndp_bind(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// RFC 8504 sec 5.4: "Neighbor Discovery MUST be supported with the noted exceptions below."
+//
+// RFC 8504 sec 5.4: "All nodes MUST support the sending and receiving of Neighbor Solicitation (NS) and Neighbor
+// Advertisement (NA) messages."
 void idemip_ndp_input(uint8_t *work)
 {
     if (!work)
@@ -1895,6 +1928,7 @@ void idemip_ndp_input(uint8_t *work)
     io->status = valid ? IDEMIP_OK : IDEMIP_ERR;
 }
 
+// RFC 8504 sec 6.2: "A host SHOULD support assigning multiple addresses as described in [RFC7934]."
 void idemip_ndp_assign(uint8_t *work)
 {
     if (!work)

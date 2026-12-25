@@ -24,11 +24,16 @@ typedef struct
 } Ip6OptionsHeader;
 
 // Whether a number is over a limit, and 0 is no limit.
+//
+// RFC 8504 sec 5.3: "If a packet is received and the number of destination or hop-by-hop options exceeds the limit,
+// then the packet SHOULD be silently discarded."
 static embed_bool ip6_options_past(size_t number, size_t limit)
 {
     return (embed_bool)(limit != 0u && number > limit);
 }
 
+// RFC 8504 sec 5.3: "If a packet with unknown options is received and the host is configured to disallow them, then the
+// packet SHOULD be silently discarded."
 static embed_bool ip6_options_known(const uint8_t *option, embed_bool hop_by_hop)
 {
     return (embed_bool)(hop_by_hop && option[IDEMIP_IP6_OPT_OFF_TYPE] == IDEMIP_IP6_OPT_ROUTER_ALERT &&
@@ -37,6 +42,9 @@ static embed_bool ip6_options_known(const uint8_t *option, embed_bool hop_by_hop
 
 // The walk of the chain tests the options up to the first one that the node refuses, so each option here gets its
 // bounds again. One that runs past the header ends the test.
+//
+// RFC 8504 sec 5.3: "Hop Options extension header exceeds the length limit, then the packet SHOULD be silently
+// discarded."
 static embed_bool ip6_options_header_over(const Ip6OptionsHeader *of, const Ip6OptionLimits *limits)
 {
     size_t at = 2u;
@@ -76,6 +84,10 @@ static embed_bool ip6_options_header_over(const Ip6OptionsHeader *of, const Ip6O
 
 // The walk of the chain gave each header its bounds, so the steps are the same ones. They end where the walk ended, and
 // the octets behind a Fragment header with an offset are not a header (RFC 8200 sec 4.5).
+//
+// RFC 8504 sec 5.3: "if padding of 8 or more bytes is required, then the PADN option SHOULD be used."
+// RFC 8504 sec 5.3: "if a PADN option is present that has a length greater than 7, the packet SHOULD be silently
+// discarded."
 embed_bool idemip_ip6_options_over(const uint8_t *packet, const IdemIpIp6Chain *chain, const Ip6OptionLimits *limits)
 {
     uint8_t type = idemip_ip6_next_hdr(packet);

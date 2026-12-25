@@ -1458,6 +1458,9 @@ static int drain2(uint8_t *w, uint32_t now)
 // RFC 9777 sec 8.2.1 runs an interface in MLDv2 mode until an MLDv1 Query arrives, and sec 6.1: "A
 // change of per-interface state causes the node to immediately transmit a State Change Report". A
 // (*,G) join is RFC 5790 sec 4.4's "TO_EX({})".
+//
+// RFC 8504 sec 5.11: "Nodes that need to join multicast groups MUST support MLDv2 [RFC3810]."
+// RFC 8504 sec 5.11: "the requirement to support MLDv2 on all nodes was upgraded to a MUST."
 void test_a_join_on_a_cleared_table_owes_a_to_ex_report(void)
 {
     Mld6.clear(work_a);

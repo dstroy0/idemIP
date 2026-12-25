@@ -1086,6 +1086,9 @@ void test_an_ipv6_router_sends_the_packet_or_the_message(void)
 }
 
 // RFC 4861 sec 4.5 has the Redirect from the link-local address of the interface, with a Hop Limit of 255.
+//
+// RFC 8504 sec 5.4: "Routers MUST support the sending of Redirects, though not necessarily for every individual packet
+// (e.g., due to rate limiting)."
 void test_an_ipv6_router_redirects_a_host(void)
 {
 #if IDEMIP_ENABLE_IPV6
@@ -1115,6 +1118,42 @@ void test_an_ipv6_router_redirects_a_host(void)
 #else
     TEST_IGNORE_MESSAGE("IPv6 is off");
 #endif
+}
+
+// RFC 8504 sec 5.4: "The sending of Redirects SHOULD be disabled by default on routers intended to be deployed on core
+// networks." The switch is one of the interface that the packet came by, and the packet goes on.
+void test_an_interface_can_send_no_redirect(void)
+{
+    static const embed_bool off[] = {EMBED_FALSE, EMBED_TRUE, EMBED_FALSE};
+#if IDEMIP_ENABLE_IPV4
+    r_route4(R4_FAR & R4_MASK, R4_MASK, R4_OTHER0, 0u, 0u);
+    r_learn4(0u, R4_OTHER0, r_gateway_mac);
+#endif
+#if IDEMIP_ENABLE_IPV6
+    r_learn6(0u, r6_other, r_gateway_mac);
+#endif
+    for (unsigned i = 0u; i < 3u; i++)
+    {
+        const unsigned frames = (IDEMIP_ENABLE_ICMP_ERRORS && !off[i]) ? 2u : 1u;
+        seen()->if_args = (DispatchIfArgs){.dma = r.dma[0], .no_redirect = off[i]};
+        Dispatch.if_bind(g_dispatch);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, seen()->status);
+#if IDEMIP_ENABLE_IPV4
+        r_logged = 0u;
+        arrive(0u, r_datagram4(R4_HOST0, R4_FAR, 0u, 8u), 28u);
+        went_on();
+        (void)r_sent(0u, 0u, r_gateway_mac);
+        TEST_ASSERT_EQUAL_UINT(frames, r_logged);
+#endif
+#if IDEMIP_ENABLE_IPV6
+        r_logged = 0u;
+        arrive(0u, r_packet6(r6_host[0], r6_other, 8u), 48u);
+        went_on();
+        (void)r_sent(0u, 0u, r_gateway_mac);
+        TEST_ASSERT_EQUAL_UINT(frames, r_logged);
+#endif
+        g_now += 10000u; // the rate limit has room for one more message
+    }
 }
 
 // RFC 4861 sec 7.2.2: "If no Neighbor Advertisement is received after MAX_MULTICAST_SOLICIT solicitations, address
@@ -1201,6 +1240,9 @@ void test_a_packet_for_a_tentative_address_of_the_router_does_not_go_on(void)
 // by any node along a packet's delivery path". RFC 9673 sec 5.1: "A router MUST NOT drop a packet solely because it
 // contains an Extension Header carrying Hop-by-Hop options", and sec 5.2: "Skipped options do not need to be verified."
 // So a router sends a packet on with a header that only the destination reads, whatever is in it.
+//
+// RFC 8504 sec 5.2: "any forwarding node along an IPv6 packet's path, which forwards the packet for any reason, SHOULD
+// do so regardless of any extension headers that are present."
 void test_a_malformed_extension_header_does_not_stop_a_packet(void)
 {
 #if IDEMIP_ENABLE_IPV6

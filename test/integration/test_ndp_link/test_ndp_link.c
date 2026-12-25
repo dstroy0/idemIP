@@ -24,6 +24,7 @@ void tearDown(void)
 // and the solicited-node multicast address of the tentative address." The Report of the join goes first.
 //
 // RFC 4861 sec 4.3: "MUST NOT be included when the source IP address is the unspecified address."
+// RFC 8504 sec 6.3: "All nodes MUST implement Duplicate Address Detection."
 void test_an_interface_that_comes_up_tests_its_link_local_address(void)
 {
     hosts_up(1u);
@@ -65,6 +66,8 @@ void test_an_interface_that_comes_up_tests_its_link_local_address(void)
 // RFC 4861 sec 4.1: "Otherwise, it SHOULD be included on link layers that have addresses."
 // RFC 4861 sec 6.3.7: "The Source Link-Layer Address option SHOULD be set to the host's link-layer address, if the IP
 // source address is not the unspecified address."
+// RFC 8504 sec 5.4: "Hosts MUST support the sending of Router Solicitations and the receiving of Router Advertisements
+// (RAs)."
 void test_a_host_asks_for_a_router(void)
 {
     hosts_up(1u);
@@ -93,6 +96,8 @@ void test_a_host_asks_for_a_router(void)
 }
 
 // A link that gives a host its own solicitations back has the nonce of RFC 7527 to tell them from those of another one.
+//
+// RFC 8504 sec 6.3: "Nodes SHOULD implement this behavior where such detection is beneficial."
 void test_a_solicitation_that_comes_back_is_no_duplicate(void)
 {
 #if IDEMIP_ENABLE_ND6_ENHANCED_DAD
@@ -219,6 +224,11 @@ void test_a_full_ring_does_not_lose_the_test(void)
 // RFC 4861 sec 7.2.4: "Otherwise, the Override flag SHOULD be set to one."
 // RFC 4861 sec 7.2.4: "Otherwise, the node MUST set the Solicited flag to one and unicast the advertisement to the
 // Source Address of the solicitation."
+// RFC 8504 sec 5.1: "All conformant IPv6 implementations MUST be capable of sending and receiving IPv6 packets;
+// forwarding functionality MAY be supported."
+// RFC 8504 sec 5.4: "Neighbor Discovery MUST be supported with the noted exceptions below."
+// RFC 8504 sec 5.4: "All nodes MUST support the sending and receiving of Neighbor Solicitation (NS) and Neighbor
+// Advertisement (NA) messages."
 void test_two_hosts_find_each_other(void)
 {
     hosts_up(2u);
@@ -256,6 +266,7 @@ void test_two_hosts_find_each_other(void)
 // RFC 4861 sec 4.4: "It MUST NOT be set in multicast advertisements or in unsolicited unicast advertisements."
 // RFC 4861 sec 7.2.3: "If the Source Address is the unspecified address, the node MUST NOT create or update the
 // Neighbor Cache entry."
+// RFC 8504 sec 5.4: "all nodes MUST respond to unicast Neighbor Solicitation (NS) messages."
 void test_the_owner_defends_its_address(void)
 {
     hosts_up(1u);
@@ -354,6 +365,9 @@ void test_a_message_that_is_not_valid_changes_nothing(void)
 // RFC 4861 sec 7.2.6: "The Solicited flag MUST be set to zero, in order to avoid confusing the Neighbor Unreachability
 // Detection algorithm."
 // RFC 4861 sec 7.2.6: "If the node is a router, it MUST set the Router flag to one; otherwise, it MUST set it to zero."
+// RFC 8504 sec 5.4: "Hosts MUST support Router Discovery functionality."
+// RFC 8504 sec 5.4: "Hosts MUST support Prefix Discovery."
+// RFC 8504 sec 6.3: "Hosts MUST support IPv6 Stateless Address Autoconfiguration."
 void test_a_router_advertisement_configures_a_host(void)
 {
     hosts_up(1u);
@@ -460,6 +474,10 @@ void test_the_lifetimes_of_an_address_end(void)
 
 // RFC 8981 sec 3.4: a temporary address with a random identifier stands beside the stable one, and a new one comes
 // before the old one is deprecated.
+//
+// RFC 8504 sec 6.4: "RFC 4941 SHOULD be supported."
+// RFC 8504 sec 6.4: "devices implementing this specification MUST provide a way for the end user to explicitly enable
+// or disable the use of such temporary addresses."
 void test_a_temporary_address_has_a_successor(void)
 {
     g_config[0].temporary = EMBED_TRUE;
@@ -645,6 +663,8 @@ static void name_server(const uint8_t *frame)
 #endif
 
 // RFC 8106 sec 5.1 has an RDNSS address in a Router Advertisement, and a link-local one has the zone of the interface.
+//
+// RFC 8504 sec 8.3: "Implementations MUST include support for the DNS RA option [RFC8106]."
 void test_a_question_goes_to_the_name_server_of_a_router(void)
 {
 #if IDEMIP_RUNS_RESOLVER
@@ -791,6 +811,8 @@ void test_a_prefix_for_delegation_gives_no_address(void)
 }
 
 // RFC 4861 sec 8.3: a Redirect of the first hop changes the next hop of its destination.
+//
+// RFC 8504 sec 5.4: "Hosts SHOULD support the processing of Redirect functionality."
 void test_a_redirect_changes_the_next_hop(void)
 {
     static const Addr6 better = {0xFEu, 0x80u, [15] = 0xA1u};
@@ -837,6 +859,10 @@ void test_a_redirect_changes_the_next_hop(void)
 // RFC 4861 sec 7.2.7: "the Override flag in Neighbor Advertisements SHOULD be set to 0, so that when multiple
 // advertisements are received, the first received advertisement is used rather than the most recently received
 // advertisement."
+// RFC 8504 sec 6.2: "A host SHOULD support assigning multiple addresses as described in [RFC7934]."
+// RFC 8504 sec 6.3: "Duplicate Address Detection MUST be performed on all unicast addresses prior to assigning them to
+// an interface, regardless of whether they are obtained through stateless autoconfiguration, DHCPv6, or manual
+// configuration"
 void test_an_address_of_the_caller_gets_its_test(void)
 {
     static const Addr6 own = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0x55u};
@@ -957,6 +983,8 @@ static const uint8_t *router_of(uint8_t at)
 
 // RFC 4861 sec 6.2: a router and a host with this library alone. The router sends its first messages, the host makes an
 // address from the prefix, and the packets of the host for other networks go to the router.
+//
+// RFC 8504 sec 6.3: "Nodes that are routers MUST be able to generate link-local addresses as described in [RFC4862]."
 void test_a_router_configures_the_hosts_of_its_link(void)
 {
 #if IDEMIP_ENABLE_ND6_ROUTER
@@ -989,6 +1017,7 @@ void test_a_router_configures_the_hosts_of_its_link(void)
 // as a router unless it is explicitly configured by system management to send Router Advertisements."
 // RFC 4861 sec 6.2.2: "A router MUST NOT send Router Advertisements out any interface that is not an advertising
 // interface."
+// RFC 8504 sec 14.2: "Sending Router Advertisements and processing Router Solicitations MUST be supported."
 void test_a_router_answers_a_host_that_asks(void)
 {
 #if IDEMIP_ENABLE_ND6_ROUTER

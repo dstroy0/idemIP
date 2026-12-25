@@ -71,6 +71,8 @@ void test_a_packet_with_no_options_header_is_in_the_limits(void)
 }
 
 // "A host MAY limit the number of consecutive PAD1 options in destination options or hop-by-hop options to 7."
+//
+// RFC 8504 sec 5.3: "if padding of 8 or more bytes is required, then the PADN option SHOULD be used."
 void test_the_pad1_options_in_a_row(void)
 {
     static const uint8_t seven[14] = {SKIP, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, PADN, 0u, 0u, 0u, 0u};
@@ -86,6 +88,9 @@ void test_the_pad1_options_in_a_row(void)
 
 // RFC 8504: "A host MAY limit the number of bytes in a PADN option to be less than 8." RFC 8200 sec 4.2 counts the type
 // and the length in the octets of the padding.
+//
+// RFC 8504 sec 5.3: "if a PADN option is present that has a length greater than 7, the packet SHOULD be silently
+// discarded."
 void test_the_octets_of_a_padn_option(void)
 {
     static const uint8_t seven[14] = {PADN, 5u, 0u, 0u, 0u, 0u, 0u, PADN, 5u, 0u, 0u, 0u, 0u, 0u};
@@ -99,6 +104,10 @@ void test_the_octets_of_a_padn_option(void)
 
 // "A host MAY impose a limit on the maximum number of non-padding options allowed in the destination options and
 // hop-by-hop extension headers." The default is 8, for each header alone.
+//
+// RFC 8504 sec 5.3: "the maximum number SHOULD be configurable, and the default value SHOULD be set to 8."
+// RFC 8504 sec 5.3: "If a packet is received and the number of destination or hop-by-hop options exceeds the limit,
+// then the packet SHOULD be silently discarded."
 void test_the_options_that_are_not_padding(void)
 {
     uint8_t options[22];
@@ -118,6 +127,10 @@ void test_the_options_that_are_not_padding(void)
 }
 
 // "A host MAY impose a limit on the maximum length of Destination Options or Hop-by-Hop Options extension headers."
+//
+// RFC 8504 sec 5.3: "This value SHOULD be configurable, and the default is to accept options of any length."
+// RFC 8504 sec 5.3: "Hop Options extension header exceeds the length limit, then the packet SHOULD be silently
+// discarded."
 void test_the_length_of_a_header(void)
 {
     static const uint8_t options[14] = {SKIP, 12u};
@@ -128,6 +141,11 @@ void test_the_length_of_a_header(void)
 }
 
 // "A host MAY disallow unknown options in destination options or hop-by-hop options."
+//
+// RFC 8504 sec 5.3: "This SHOULD be configurable where the default is to accept unknown options and process them per
+// [RFC8200]."
+// RFC 8504 sec 5.3: "If a packet with unknown options is received and the host is configured to disallow them, then the
+// packet SHOULD be silently discarded."
 void test_the_options_that_this_node_does_not_know(void)
 {
     const Ip6OptionLimits known = {.known_only = EMBED_TRUE};

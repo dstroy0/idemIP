@@ -458,6 +458,7 @@ static IdemIpStatus out_claim(uint8_t *work, uint8_t netif)
 // The header of the link before the len octets that are in the claimed buffer, the pad behind them, and the post.
 //
 // RFC 1122 sec 2.3.3: "MUST be able to send and receive packets using RFC-894 encapsulation"
+// RFC 8504 sec 4: "An IPv6 node MUST include support for one or more IPv6 link-layer specifications."
 static void out_emit(uint8_t *work, uint8_t netif, const uint8_t *mac, uint16_t type, size_t len, IdemIpPathCast cast)
 {
     OutIfRow *const row = OUT_IF_AT(work, netif);
@@ -792,6 +793,8 @@ static OutPart out_part(uint8_t *work, uint8_t index, uint8_t *at, size_t cap)
 }
 
 // The next fragment of a row, or the whole datagram, into the claimed buffer and out.
+//
+// RFC 8504 sec 5.1: "Nodes MUST always be able to send, receive, and process Fragment headers."
 static void out_fragment(uint8_t *work, uint8_t index)
 {
     OutRow *const row = OUT_ROW_AT(work, index);
@@ -1400,6 +1403,11 @@ static OutWay out_way6(const Ip6Path *path)
 }
 
 // The packet into its row, whose way out_row had.
+//
+// RFC 8504 sec 5.1: "All nodes SHOULD support the setting and use of the IPv6 Flow Label field as defined in the IPv6
+// Flow Label specification [RFC6437]."
+// RFC 8504 sec 5.12: "Nodes SHOULD support ECN [RFC3168] by implementing an interface for the upper layer to access and
+// by setting the ECN bits in the IP header."
 static void out_place6(uint8_t *work, uint8_t index, const OutWay *way, const Ip6Path *path, uint32_t ident)
 {
     const OutputSend6Args *const args = &OUT_IO(work)->send6_args;
@@ -1865,6 +1873,11 @@ void idemip_output_path6(uint8_t *work)
     }
 }
 
+// RFC 8504 sec 5.1: "This specification MUST be supported."
+//
+// RFC 8504 sec 5.1: "The node MUST follow the packet transmission rules in RFC 8200."
+// RFC 8504 sec 5.1: "All conformant IPv6 implementations MUST be capable of sending and receiving IPv6 packets;
+// forwarding functionality MAY be supported."
 static void out_send6(uint8_t *work)
 {
     OutputIo *const io = OUT_IO(work);

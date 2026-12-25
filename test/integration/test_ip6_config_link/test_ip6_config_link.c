@@ -288,6 +288,7 @@ static void bound_host(const IdemIpDhcp6Cfg *cfg)
 // RFC 9915 sec 17.1: "it SHOULD send the message through the interface for which configuration information (including
 // the addresses) is being requested."
 // RFC 9915 sec 18.2.10.1: "The client MUST perform duplicate address detection as per Section 5.4 of [RFC4862]"
+// RFC 8504 sec 6.5: "all hosts SHOULD implement address configuration via DHCPv6."
 void test_a_router_with_the_m_flag_gives_an_address(void)
 {
     host_with(&g_plain, EMBED_FALSE);
@@ -319,6 +320,8 @@ void test_a_router_with_the_m_flag_gives_an_address(void)
 // RFC 9915 sec 18.2.10: "the client SHOULD make use of that updated value as soon as possible for its configuration
 // information."
 // RFC 9915 sec 21.23: "it SHOULD also refresh all data covered by this option."
+// RFC 8504 sec 8.1: "If a host implementation supports applications or other protocols that require configuration that
+// is only available via DHCP, hosts SHOULD implement DHCP."
 void test_a_router_with_the_o_flag_gives_the_other_configuration(void)
 {
     host_with(&g_plain, EMBED_FALSE);
@@ -766,6 +769,7 @@ void test_a_link_that_comes_back_with_no_p_flag_has_a_rebind(void)
 // the list is now empty".
 //
 // RFC 9915 sec 17.2: "it SHOULD be sent on the interface associated with the upstream router"
+// RFC 8504 sec 6.2: "Nodes SHOULD support the capability to be assigned a prefix per host as documented in [RFC8273]."
 void test_a_router_with_the_p_flag_gives_a_prefix(void)
 {
 #if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED

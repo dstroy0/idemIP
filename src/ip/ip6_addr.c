@@ -60,6 +60,9 @@ void idemip_ip6_addr_clear(uint8_t *work)
 
 // RFC 7371 sec 3: "Implementations MUST treat flag bits as separate bits." The flags go to the caller as they are, and
 // neither the type nor the scope depends on them.
+//
+// RFC 8504 sec 6.1: "The IPv6 Addressing Architecture [RFC4291] MUST be supported."
+// RFC 8504 sec 6.1: "Implementations MUST also support the multicast flag updates documented in [RFC7371]."
 void idemip_ip6_addr_classify(uint8_t *work)
 {
     if (!work)

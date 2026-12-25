@@ -1653,12 +1653,16 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_ADDRESSES >= 1u && IDEMIP_IP4_ADDRESSES <= 255u,
 #ifndef IDEMIP_IP6_OPT_PADN_MAX
 #define IDEMIP_IP6_OPT_PADN_MAX 7u ///< the octets of one PadN option
 #endif
+// RFC 8504 sec 5.3: "the maximum number SHOULD be configurable, and the default value SHOULD be set to 8."
 #ifndef IDEMIP_IP6_OPT_COUNT_MAX
 #define IDEMIP_IP6_OPT_COUNT_MAX 8u ///< the options that are not padding
 #endif
+// RFC 8504 sec 5.3: "This value SHOULD be configurable, and the default is to accept options of any length."
 #ifndef IDEMIP_IP6_OPT_HEADER_MAX
 #define IDEMIP_IP6_OPT_HEADER_MAX 0u ///< the octets of the header
 #endif
+// RFC 8504 sec 5.3: "This SHOULD be configurable where the default is to accept unknown options and process them per
+// [RFC8200]."
 #ifndef IDEMIP_IP6_OPT_KNOWN_ONLY
 #define IDEMIP_IP6_OPT_KNOWN_ONLY 0 ///< 1 takes no option that this node does not know
 #endif
@@ -2185,6 +2189,30 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #define IDEMIP_DNS_EDNS_UDP_SIZE 1232u
 #endif
 
+/**
+ * @brief Milliseconds that a question which has its end waits for the lookup of its caller.
+ *
+ * Behind them a new question can take its slot. So a caller that gives up holds no slot of IDEMIP_DNS_QUERIES.
+ */
+#ifndef IDEMIP_DNS_UNREAD_MS
+#define IDEMIP_DNS_UNREAD_MS 30000u
+#endif
+
+/**
+ * @brief The PTR question of the stub resolver, which gives the host name of an address: 1 on, 0 off.
+ *
+ * RFC 8504 sec 7 asks the stub resolver of each node for "reverse addressing in ip6.arpa using PTR records
+ * [RFC3596]", and RFC 1035 sec 3.5 has the same for an IPv4 address. With 0, the resolver asks for addresses alone.
+ */
+#ifndef IDEMIP_ENABLE_DNS_PTR
+#define IDEMIP_ENABLE_DNS_PTR 1
+#endif
+
+/** @brief PTR questions at one time. Each has IDEMIP_DNS_NAME_MAX octets for the name in its answer. */
+#ifndef IDEMIP_DNS_PTRS
+#define IDEMIP_DNS_PTRS 1u
+#endif
+
 /** @brief Milliseconds between two retry sweeps. */
 #ifndef IDEMIP_DNS_TMR_INTERVAL_MS
 #define IDEMIP_DNS_TMR_INTERVAL_MS 1000u
@@ -2322,6 +2350,9 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RATE_TOKEN_MS >= 1u && IDEMIP_DHCP6_RATE_TOKEN_
  * RFC 7844 sec 5: "Implementers SHOULD provide a way for clients to control when the anonymity profiles are used and
  * when standard behavior is preferred." The interface asks for the profile in IdemIpDhcp4Cfg::anonymous and in
  * IdemIpDhcp6Cfg::anonymous. With 0, bind refuses a configuration that sets one.
+ *
+ * RFC 8504 sec 6.5: "DHCPv6 client anonymity profiles SHOULD be supported as described in [RFC7844] to minimize the
+ * disclosure of identifying information."
  */
 #ifndef IDEMIP_ENABLE_DHCP_ANONYMITY
 #define IDEMIP_ENABLE_DHCP_ANONYMITY 1
@@ -3913,9 +3944,9 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREF
 #define IDEMIP_DNS_SERVER_ENTRY_SHIFT 5u
 #endif
 // This region carries the operand block of dns.h as well as the context, the four tables following
-// both: 200 and 16 octets on a target with 8-octet pointers.
+// both: 232 and 16 octets on a target with 8-octet pointers.
 #ifndef IDEMIP_DNS_CTX_BYTES
-#define IDEMIP_DNS_CTX_BYTES 240u
+#define IDEMIP_DNS_CTX_BYTES 248u
 #endif
 // --- resolver: RFC 1035, RFC 5452 and RFC 8106, PER NODE -------------------------------------------
 // The UDP header, and the longest question: the header of 12 octets, a name of 255, its type and class, and an OPT
@@ -3937,7 +3968,8 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREF
 #define IDEMIP_DNS_BORROW                                                                                              \
     (IDEMIP_DNS_CTX_BYTES + (IDEMIP_DNS_QUERIES << IDEMIP_DNS_QUERY_ENTRY_SHIFT) +                                     \
      (IDEMIP_DNS_ENTRIES << IDEMIP_DNS_ENTRY_SHIFT) + (IDEMIP_DNS_NAMES << IDEMIP_DNS_NAME_SHIFT) +                    \
-     (IDEMIP_DNS_SERVERS << IDEMIP_DNS_SERVER_ENTRY_SHIFT))
+     (IDEMIP_DNS_SERVERS << IDEMIP_DNS_SERVER_ENTRY_SHIFT) +                                                           \
+     ((IDEMIP_ENABLE_DNS_PTR * IDEMIP_DNS_PTRS) << IDEMIP_DNS_NAME_SHIFT))
 
 // --- timeouts ------------------------------------------------------------------------------------
 // An entry is a millisecond deadline, the id of the unit whose tick it belongs to, an argument index
@@ -4330,6 +4362,10 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_REASS_HOLES >= IDEMIP_IP4_REASS_DATAGRAMS + IDEMI
 
 // RFC 1035 sec 2.3.4: "names 255 octets or less", and the terminator makes 256.
 EMBED_STATIC_ASSERT(IDEMIP_DNS_NAME_MAX >= 256u, "IDEMIP_DNS_NAME_MAX is short of RFC 1035 sec 2.3.4's 255 octets");
+EMBED_STATIC_ASSERT((IDEMIP_DNS_UNREAD_MS >= 1u) && (IDEMIP_DNS_UNREAD_MS < 0x80000000u),
+                    "IDEMIP_DNS_UNREAD_MS must be less than half of the millisecond clock");
+EMBED_STATIC_ASSERT((IDEMIP_DNS_PTRS >= 1u) && (IDEMIP_DNS_PTRS <= IDEMIP_DNS_QUERIES),
+                    "IDEMIP_DNS_PTRS must be 1 to IDEMIP_DNS_QUERIES: each one is a question");
 EMBED_STATIC_ASSERT((1u << IDEMIP_DNS_NAME_SHIFT) >= IDEMIP_DNS_NAME_MAX,
                     "the name region is narrower than IDEMIP_DNS_NAME_MAX: raise IDEMIP_DNS_NAME_SHIFT");
 

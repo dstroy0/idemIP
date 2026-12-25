@@ -288,7 +288,8 @@ typedef struct
  * @brief What query takes: one question, and the two unpredictable values RFC 5452 sec 9.2 requires.
  *
  * @var DnsQueryArgs::name     the name asked about, NUL terminated, under IDEMIP_DNS_NAME_MAX octets
- * @var DnsQueryArgs::type     the QTYPE, IDEMIP_DNS_TYPE_A or IDEMIP_DNS_TYPE_AAAA
+ * @var DnsQueryArgs::type     the QTYPE, IDEMIP_DNS_TYPE_A, IDEMIP_DNS_TYPE_AAAA, or IDEMIP_DNS_TYPE_PTR with
+ *                             IDEMIP_ENABLE_DNS_PTR
  * @var DnsQueryArgs::xid      the sec 4.1.1 ID, drawn over the full 0 through 65535 range
  * @var DnsQueryArgs::src_port the source port the question goes out of, drawn unpredictably
  */
@@ -393,6 +394,8 @@ typedef struct
  * @var DnsIo::addr        the answer, IDEMIP_DNS_ADDR_LEN octets, 4 of them used by an A record
  * @var DnsIo::ipv6        the family of @ref DnsIo::addr, and on build the family of @ref DnsIo::dst
  * @var DnsIo::type        the TYPE the answer carried, and on build the QTYPE it wrote
+ * @var DnsIo::text        on a lookup of type PTR, the name in the answer, NUL terminated. It is in the borrow, and it
+ *                         stays until the next question of that type. Else null
  * @var DnsIo::ttl_s       the RFC 1035 sec 4.1.3 TTL the answer was given, seconds, not the remainder
  * @var DnsIo::query       the slot query took, build wrote, or input matched, IDEMIP_DNS_QUERIES for
  *                         none, which is what lookup reports when no question is outstanding
@@ -428,6 +431,7 @@ typedef struct
     DnsInputArgs input_args;
     DnsCancelArgs cancel_args;
 
+    const char *text;
     uint32_t now_ms;
     uint32_t until_ms;
     IdemIpStatus status;
@@ -479,6 +483,10 @@ typedef struct
 /** @brief The servers, IDEMIP_DNS_SERVERS of them. */
 #define IDEMIP_DNS_OFF_SERVERS (IDEMIP_DNS_OFF_NAMES + (IDEMIP_DNS_NAMES << IDEMIP_DNS_NAME_SHIFT))
 
+/** @brief The names in the answers of type PTR, IDEMIP_DNS_PTRS of them. */
+#define IDEMIP_DNS_OFF_TEXTS (IDEMIP_DNS_OFF_SERVERS + (IDEMIP_DNS_SERVERS << IDEMIP_DNS_SERVER_ENTRY_SHIFT))
+#define IDEMIP_DNS_OFF_END (IDEMIP_DNS_OFF_TEXTS + ((IDEMIP_ENABLE_DNS_PTR * IDEMIP_DNS_PTRS) << IDEMIP_DNS_NAME_SHIFT))
+
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_DNS_IO(w) ((DnsIo *)(void *)((w) + IDEMIP_DNS_OFF_IO))
 
@@ -522,7 +530,8 @@ typedef struct
  * @var DnsNs::set_server put one server in the table. The first one has precedence: each question goes to the server
  *                        that answered last, and that is the first one after each change of the table
  * @var DnsNs::forget_servers take each server out of the table. A question that waits for an answer goes to a later one
- * @var DnsNs::query      register one question. BUSY when every query slot is taken. A question for
+ * @var DnsNs::query      register one question. BUSY when every query slot is taken. A result that no
+ *                        lookup took in IDEMIP_DNS_UNREAD_MS gives its slot to a new question. A question for
  *                        the same name, type and class already outstanding is answered with that
  *                        slot rather than a second one, which is RFC 5452 sec 5's birthday case.
  * @var DnsNs::lookup     answer from the cache, or from a question for the name that has its end. BUSY while there is

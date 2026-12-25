@@ -90,6 +90,9 @@ typedef struct
 //
 // idemip_ip6_walk reports where the chain ends and whether a Fragment header is in it, but not where
 // the Routing header sat, which is the one thing this split turns on, so the chain is stepped here.
+//
+// RFC 8504 sec 5.2: "Fragment headers MUST consist of the IPv6 header plus any extension headers that MUST be processed
+// by nodes en route to the destination"
 static Ip6FragChain ip6_frag_walk(const uint8_t *pkt, size_t len)
 {
     Ip6FragChain c;
@@ -148,9 +151,13 @@ static Ip6FragChain ip6_frag_walk(const uint8_t *pkt, size_t len)
 
 // --- the split -------------------------------------------------------------
 
-// A packet that fits the path MTU is sent as it is: sec 4.5 inserts a Fragment header only "In order
-// to send a packet that is too large to fit in the MTU of the path to its destination". One that does
-// not is cut, and everything the cut needs is measured here once.
+// A packet that fits the path MTU is sent as it is: RFC 8200 sec 4.5 inserts a Fragment header only "In order to send a
+// packet that is too large to fit in the MTU of the path to its destination". One that does not is cut, and everything
+// the cut needs is measured here once.
+//
+// RFC 8504 sec 5.1: "nodes MUST NOT generate atomic fragments, i.e., where the fragment is a whole datagram."
+// RFC 8504 sec 5.2: "when a node fragments an IPv6 datagram, it MUST include the entire IPv6 Header Chain in the first
+// fragment."
 static void ip6_frag_take(uint8_t *work)
 {
     Ip6FragIo *io = IP6_FRAG_IO(work);
@@ -267,6 +274,8 @@ static void ip6_frag_emit(const Ip6FragCtx *ctx, uint8_t *out, uint16_t chunk, e
 }
 
 // The fragment packet the cursor stands on, into the caller's buffer.
+//
+// RFC 8504 sec 5.1: "IPv6 nodes MUST not create overlapping fragments."
 static void ip6_frag_write(uint8_t *work)
 {
     Ip6FragIo *io = IP6_FRAG_IO(work);

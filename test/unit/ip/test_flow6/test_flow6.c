@@ -96,6 +96,9 @@ void test_a_label_needs_a_cleared_seeded_borrow_and_both_addresses(void)
 
 // sec 3: "setting the flow label field for all packets of a given flow to the same value". The label
 // is the low 20 bits of the keyed hash, and the hash leaves no key octet behind.
+//
+// RFC 8504 sec 5.1: "source hosts support the flow label by setting the Flow Label field for all packets of a given
+// flow to the same value chosen from an approximation to a discrete uniform distribution."
 void test_one_flow_has_one_label(void)
 {
     Flow6.clear(work);

@@ -109,6 +109,8 @@ void test_no_value_comes_twice(void)
 
 // RFC 7739 sec 4: "unpredictable Identification values are desirable". A node that has one value must not have the next
 // one from it, as it has with a counter.
+//
+// RFC 8504 sec 5.1: "nodes SHOULD avoid using predictable Fragment Identification values in Fragment headers"
 void test_the_next_value_does_not_follow_from_the_last(void)
 {
     start(g_key);

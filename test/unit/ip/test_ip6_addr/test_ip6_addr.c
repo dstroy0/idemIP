@@ -224,6 +224,8 @@ void test_sec2_4_multicast_and_link_local(void)
 }
 
 // "Global Unicast (everything else)", with sec 2.2's own example 2001:DB8:0:0:8:800:200C:417A.
+//
+// RFC 8504 sec 6.1: "The IPv6 Addressing Architecture [RFC4291] MUST be supported."
 void test_sec2_4_global_unicast_is_everything_else(void)
 {
     Ip6Addr.clear(work_a);
@@ -311,6 +313,8 @@ void test_sec2_7_transient_flag(void)
 
 // RFC 7371 sec 3: "Implementations MUST treat flag bits as separate bits." Each flag reads the same whatever the
 // others hold, X of ff1 and the four of ff2 also, and none of them moves the type or the scope.
+//
+// RFC 8504 sec 6.1: "Implementations MUST also support the multicast flag updates documented in [RFC7371]."
 void test_rfc7371_each_flag_is_a_separate_bit(void)
 {
     static const uint8_t each[4] = {IDEMIP_IP6_MCAST_FLAG_T, IDEMIP_IP6_MCAST_FLAG_P, IDEMIP_IP6_MCAST_FLAG_R,

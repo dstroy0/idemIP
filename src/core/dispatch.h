@@ -402,6 +402,9 @@ typedef struct
  * @var DispatchIfArgs::no_unreachable no Destination Unreachable goes out on this interface. RFC 4443 sec 3.1: "it is
  *                             recommended that implementations SHOULD allow sending of ICMP destination unreachable
  *                             messages to be disabled, preferably on a per-interface basis." It holds for ICMPv4 too
+ * @var DispatchIfArgs::no_redirect a router sends no Redirect on this interface, and the datagram goes on. RFC 8504 sec
+ *                             5.4: "The sending of Redirects SHOULD be disabled by default on routers intended to be
+ *                             deployed on core networks." Such a router sets it. It holds for ICMPv4 too
  * @var DispatchIfArgs::index  which interface
  */
 typedef struct
@@ -419,6 +422,7 @@ typedef struct
     uint16_t vid;
     embed_bool tagged;
     embed_bool no_unreachable;
+    embed_bool no_redirect;
 #if IDEMIP_ENABLE_IPV4
     embed_bool ignore_echo;
     embed_bool directed_broadcast;

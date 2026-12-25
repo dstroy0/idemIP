@@ -810,14 +810,12 @@ void idemip_resolver_learn(uint8_t *work)
     io->servers = rslv_count(ctx);
 }
 
-void idemip_resolver_resolve(uint8_t *work)
+// The answer to one question from the cache or from a question that has its end. Else the question goes out.
+static void rslv_answer(uint8_t *work, const ResolverNameArgs *question)
 {
-    if (!work)
-    {
-        return;
-    }
     ResolverIo *const io = RSLV_IO(work);
-    const ResolverNameArgs args = io->name_args;
+    const ResolverNameArgs args = *question;
+    io->text = NULL;
     if (!rslv_begin(work, args.now_ms, args.rand))
     {
         return;
@@ -831,6 +829,7 @@ void idemip_resolver_resolve(uint8_t *work)
     io->failed = dns->failed;
     io->ttl_s = dns->ttl_s;
     io->ipv6 = dns->ipv6;
+    io->text = dns->text;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = io->addr, .src = dns->addr, .bytes = sizeof io->addr);
     if (dns->status != IDEMIP_BUSY)
     {
@@ -852,6 +851,99 @@ void idemip_resolver_resolve(uint8_t *work)
     io->status = (dns->status == IDEMIP_ERR) ? IDEMIP_ERR : IDEMIP_BUSY;
     (void)rslv_step(work);
 }
+
+// RFC 8504 sec 7: "All nodes SHOULD implement stub-resolver [RFC1034] functionality, as in Section 5.3.1 of [RFC1034],
+// with support for:"
+void idemip_resolver_resolve(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    const ResolverNameArgs question = RSLV_IO(work)->name_args;
+    rslv_answer(work, &question);
+}
+
+#if IDEMIP_ENABLE_DNS_PTR
+
+static const char rslv_suffix4[] = "in-addr.arpa";
+static const char rslv_suffix6[] = "ip6.arpa";
+// 32 nibbles with a separator behind each one are the longest.
+#define RSLV_REVERSE_MAX ((2u * 2u * IDEMIP_DNS_ADDR_LEN) + sizeof rslv_suffix6)
+EMBED_STATIC_ASSERT(RSLV_REVERSE_MAX >= (4u * IDEMIP_DNS_A_RDLEN) + sizeof rslv_suffix4,
+                    "the name of an IPv4 address must fit the room of the name of an IPv6 address");
+
+// RFC 1035 sec 3.5: "Each label represents one octet of an Internet address, and is expressed as a character string for
+// a decimal value in the range 0-255 (with leading zeros omitted". The last octet comes first.
+static void rslv_reverse4(char *out, const uint8_t *addr)
+{
+    size_t at = 0u;
+    for (size_t left = IDEMIP_DNS_A_RDLEN; left != 0u; left--)
+    {
+        const uint8_t octet = addr[left - 1u];
+        // Explicit casts narrow each digit, which is 0 to 9.
+        if (octet >= 100u)
+        {
+            out[at] = (char)('0' + (octet / 100u));
+            at++;
+        }
+        if (octet >= 10u)
+        {
+            out[at] = (char)('0' + ((octet / 10u) % 10u));
+            at++;
+        }
+        out[at] = (char)('0' + (octet % 10u));
+        out[at + 1u] = '.';
+        at += 2u;
+    }
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = out + at, .src = rslv_suffix4, .bytes = sizeof rslv_suffix4);
+}
+
+// RFC 3596 sec 2.5: "The sequence of nibbles is encoded in reverse order, i.e., the low-order nibble is encoded first,
+// followed by the next low-order nibble and so on. Each nibble is represented by a hexadecimal digit."
+static void rslv_reverse6(char *out, const uint8_t *addr)
+{
+    static const char digits[] = "0123456789abcdef";
+    size_t at = 0u;
+    for (size_t left = IDEMIP_DNS_ADDR_LEN; left != 0u; left--)
+    {
+        const uint8_t octet = addr[left - 1u];
+        out[at] = digits[octet & 0x0Fu];
+        out[at + 1u] = '.';
+        out[at + 2u] = digits[octet >> 4];
+        out[at + 3u] = '.';
+        at += 4u;
+    }
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = out + at, .src = rslv_suffix6, .bytes = sizeof rslv_suffix6);
+}
+
+void idemip_resolver_reverse(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    const ResolverReverseArgs args = RSLV_IO(work)->reverse_args;
+    char name[RSLV_REVERSE_MAX];
+    if (args.addr == NULL)
+    {
+        RSLV_IO(work)->status = IDEMIP_ERR;
+        return;
+    }
+    if (args.ipv6)
+    {
+        rslv_reverse6(name, args.addr);
+    }
+    else
+    {
+        rslv_reverse4(name, args.addr);
+    }
+    const ResolverNameArgs question = {
+        .name = name, .type = IDEMIP_DNS_TYPE_PTR, .now_ms = args.now_ms, .rand = args.rand};
+    rslv_answer(work, &question);
+}
+
+#endif // IDEMIP_ENABLE_DNS_PTR
 
 void idemip_resolver_udp_in(uint8_t *work)
 {

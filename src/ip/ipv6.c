@@ -589,6 +589,7 @@ uint8_t idemip_ip6_rt_type(const uint8_t *r)
     return EMBED_CALL(ip6_rt_type, Ip6Ctx, .h = r);
 }
 
+// RFC 8504 sec 5.2: "An IPv6 node MUST be able to process these extension headers."
 IdemIpIp6Chain idemip_ip6_walk(const uint8_t *p, size_t len)
 {
     return EMBED_CALL(ip6_walk, Ip6Ctx, .h = p, .len = len);

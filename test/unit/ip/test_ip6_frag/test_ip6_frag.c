@@ -66,7 +66,7 @@ static void check_canary(const uint8_t *w, size_t cap)
 
 static uint8_t g_pkt[PKT_MAX];
 static uint16_t g_pkt_len;
-static size_t g_build;    // where the next extension header goes
+static size_t g_build; // where the next extension header goes
 static uint8_t g_first_nh;
 
 static uint8_t g_out[OUT_MAX];
@@ -368,6 +368,9 @@ void test_extension_headers_that_fill_the_fragment_exactly_are_refused(void)
 
 // One octet of room past the extension headers is enough for the split to be accepted, and a caller
 // that names the Upper-Layer header's own length is held to that instead.
+//
+// RFC 8504 sec 5.2: "when a node fragments an IPv6 datagram, it MUST include the entire IPv6 Header Chain in the first
+// fragment."
 void test_the_first_fragment_must_reach_into_the_upper_layer_header(void)
 {
     pkt_start(IDEMIP_IP6_NH_DSTOPTS);
@@ -403,6 +406,9 @@ void test_a_chain_with_no_extension_headers_has_a_forty_octet_per_fragment_part(
 }
 
 // "all headers up to and including the Routing header if present".
+//
+// RFC 8504 sec 5.2: "Fragment headers MUST consist of the IPv6 header plus any extension headers that MUST be processed
+// by nodes en route to the destination"
 void test_the_per_fragment_headers_reach_through_a_routing_header(void)
 {
     pkt_start(IDEMIP_IP6_NH_ROUTING);
@@ -464,6 +470,8 @@ void test_a_destination_options_header_alone_is_not_per_fragment(void)
 // --- the division ------------------------------------------------------------
 
 // A packet that fits carries no Fragment header at all.
+//
+// RFC 8504 sec 5.1: "nodes MUST NOT generate atomic fragments, i.e., where the fragment is a whole datagram."
 void test_a_packet_at_or_under_the_mtu_is_written_unchanged(void)
 {
     const uint16_t len = make_plain(1000u);
@@ -515,9 +523,10 @@ void test_every_fragment_but_the_last_is_a_multiple_of_eight_with_m_set(void)
     }
 }
 
-// "A Fragment Offset containing the offset of the fragment, in 8-octet units, relative to the start
-// of the Fragmentable Part of the original packet. The Fragment Offset of the first ('leftmost')
-// fragment is 0."
+// RFC 8200 sec 4.5: "A Fragment Offset containing the offset of the fragment, in 8-octet units, relative to the start
+// of the Fragmentable Part of the original packet. The Fragment Offset of the first ('leftmost') fragment is 0."
+//
+// RFC 8504 sec 5.1: "IPv6 nodes MUST not create overlapping fragments."
 void test_offsets_are_contiguous_from_zero(void)
 {
     make_plain(4000u);

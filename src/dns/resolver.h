@@ -85,6 +85,24 @@ typedef struct
     uint32_t rand;
 } ResolverNameArgs;
 
+#if IDEMIP_ENABLE_DNS_PTR
+/**
+ * @brief What reverse takes: the address whose host name the caller wants.
+ *
+ * @var ResolverReverseArgs::addr   16 octets with @c ipv6, and 4 without
+ * @var ResolverReverseArgs::now_ms the millisecond clock
+ * @var ResolverReverseArgs::rand   a random word
+ * @var ResolverReverseArgs::ipv6   the family of the address
+ */
+typedef struct
+{
+    const uint8_t *addr;
+    uint32_t now_ms;
+    uint32_t rand;
+    embed_bool ipv6;
+} ResolverReverseArgs;
+#endif
+
 /**
  * @brief What udp_in takes: one UDP datagram whose Length and Checksum are good.
  *
@@ -132,6 +150,8 @@ typedef struct
  * @var ResolverIo::until_ms what wait reports
  * @var ResolverIo::ttl_s    the TTL of the answer
  * @var ResolverIo::addr     the answer: 16 octets with @c ipv6, and 4 without
+ * @var ResolverIo::text     the host name that reverse found, NUL terminated. It stays until the next question of
+ *                           reverse. Else null
  * @var ResolverIo::rcode    the RCODE of an ERR, or 0 where the name has no record of the type
  * @var ResolverIo::servers  the servers that this unit knows, after each learn
  * @var ResolverIo::status   what the call reports: OK, BUSY, or ERR
@@ -144,10 +164,14 @@ typedef struct
     ResolverBindArgs bind_args;
     ResolverLearnArgs learn_args;
     ResolverNameArgs name_args;
+#if IDEMIP_ENABLE_DNS_PTR
+    ResolverReverseArgs reverse_args;
+#endif
     ResolverUdpArgs udp_args;
     ResolverTcpArgs tcp_args;
     ResolverTickArgs tick_args;
 
+    const char *text;
     uint32_t until_ms;
     uint32_t ttl_s;
     uint8_t addr[IDEMIP_DNS_ADDR_LEN];
@@ -189,6 +213,9 @@ typedef struct
  * @var ResolverNs::learn   the servers of one source on one interface. A set that is the same changes nothing
  * @var ResolverNs::resolve the address of a name. OK with it, BUSY while a question is out or waits for a server, and
  *                          ERR where the name has no such address, or @ref ResolverIo::failed is set
+ * @var ResolverNs::reverse the host name of an address, into @ref ResolverIo::text (RFC 3596 sec 2.5, RFC 1035
+ * sec 3.5). It has the results of resolve. The name is what the owner of the address says, and it proves nothing: a
+ * resolve of that name shows whether the two agree. BUSY also while another address has the last one of IDEMIP_DNS_PTRS
  * @var ResolverNs::udp_in  one datagram. OK where it matches a question by RFC 5452 sec 9.1. ERR where it does not, and
  *                          it is then for a binding of an application, or for no port
  * @var ResolverNs::owns    whether the TCB of @ref ResolverTcpArgs::pcb is a connection of this unit: OK, or ERR
@@ -203,6 +230,9 @@ typedef struct
     void (*const bind)(uint8_t *work);
     void (*const learn)(uint8_t *work);
     void (*const resolve)(uint8_t *work);
+#if IDEMIP_ENABLE_DNS_PTR
+    void (*const reverse)(uint8_t *work);
+#endif
     void (*const udp_in)(uint8_t *work);
     void (*const owns)(uint8_t *work);
     void (*const tcp_in)(uint8_t *work);
@@ -214,6 +244,9 @@ void idemip_resolver_clear(uint8_t *work);
 void idemip_resolver_bind(uint8_t *work);
 void idemip_resolver_learn(uint8_t *work);
 void idemip_resolver_resolve(uint8_t *work);
+#if IDEMIP_ENABLE_DNS_PTR
+void idemip_resolver_reverse(uint8_t *work);
+#endif
 void idemip_resolver_udp_in(uint8_t *work);
 void idemip_resolver_owns(uint8_t *work);
 void idemip_resolver_tcp_in(uint8_t *work);
@@ -225,6 +258,9 @@ EMBED_TABLE_STORAGE ResolverNs Resolver EMBED_UNUSED = {.clear = idemip_resolver
                                                         .bind = idemip_resolver_bind,
                                                         .learn = idemip_resolver_learn,
                                                         .resolve = idemip_resolver_resolve,
+#if IDEMIP_ENABLE_DNS_PTR
+                                                        .reverse = idemip_resolver_reverse,
+#endif
                                                         .udp_in = idemip_resolver_udp_in,
                                                         .owns = idemip_resolver_owns,
                                                         .tcp_in = idemip_resolver_tcp_in,

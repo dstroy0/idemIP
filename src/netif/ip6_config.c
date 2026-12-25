@@ -871,6 +871,11 @@ void idemip_ip6_config_dhcp_in(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// RFC 8504 sec 6.2: "Nodes SHOULD support the capability to be assigned a prefix per host as documented in [RFC8273]."
+//
+// RFC 8504 sec 6.5: "all hosts SHOULD implement address configuration via DHCPv6."
+// RFC 8504 sec 8.1: "If a host implementation supports applications or other protocols that require configuration that
+// is only available via DHCP, hosts SHOULD implement DHCP."
 void idemip_ip6_config_tick(uint8_t *work)
 {
     if (!work)

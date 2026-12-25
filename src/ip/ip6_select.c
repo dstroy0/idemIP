@@ -407,6 +407,9 @@ static embed_bool ip6_select_candidate_ok(const Ip6SelectSource *src, const uint
  *
  * sec 5 opens "a list of eight pair-wise comparison rules" and then numbers nine of them, Rule 5.5
  * sitting between Rule 5 and Rule 6; every one of them is applied here, in the printed order.
+ *
+ * RFC 8504 sec 6.6: "The rules specified in the Default Address Selection for IPv6 document [RFC6724] MUST be
+ * implemented. [RFC8028] updates Rule 5.5 from [RFC6724]; implementations SHOULD implement this rule."
  */
 static int ip6_select_cmp_source(uint8_t *work, uint8_t ia, uint8_t ib, const uint8_t *d, uint32_t d_zone,
                                  uint8_t d_netif, uint8_t *rule)

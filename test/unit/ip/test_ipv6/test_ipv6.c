@@ -740,6 +740,8 @@ void test_walk_stops_at_no_next_header(void)
 }
 
 // A chain of the four in the sec 4.1 recommended order, each one unit long.
+//
+// RFC 8504 sec 5.2: "An IPv6 node MUST be able to process these extension headers."
 void test_walk_steps_the_recommended_order(void)
 {
     size_t at = lay_hdr(IDEMIP_IP6_NH_HOPOPT, 52u);

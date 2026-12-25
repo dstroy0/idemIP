@@ -1384,6 +1384,9 @@ void idemip_mld6_leave(uint8_t *work)
 }
 
 // The record @ref Mld6GroupArgs::mode and @ref Mld6GroupArgs::sources name, by mld6_listen_to.
+//
+// RFC 8504 sec 5.11: "Nodes that need to join multicast groups MUST support MLDv2 [RFC3810]."
+// RFC 8504 sec 5.11: "the requirement to support MLDv2 on all nodes was upgraded to a MUST."
 void idemip_mld6_listen(uint8_t *work)
 {
     if (!work)

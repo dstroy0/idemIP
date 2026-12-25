@@ -97,7 +97,7 @@ void test_every_entry_survives_a_null_borrow(void)
     TEST_PASS();
 }
 
-// Five regions, so each has to start where the one before it ends, and the last has to end at the
+// Six regions, so each has to start where the one before it ends, and the last has to end at the
 // borrow. A gap wastes bytes and an overlap corrupts a neighbor.
 void test_the_published_offsets_abut_and_fill_the_borrow(void)
 {
@@ -111,8 +111,11 @@ void test_the_published_offsets_abut_and_fill_the_borrow(void)
                              (size_t)IDEMIP_DNS_OFF_ENTRIES + (IDEMIP_DNS_ENTRIES << IDEMIP_DNS_ENTRY_SHIFT));
     TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DNS_OFF_SERVERS,
                              (size_t)IDEMIP_DNS_OFF_NAMES + (IDEMIP_DNS_NAMES << IDEMIP_DNS_NAME_SHIFT));
-    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DNS_BORROW,
+    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DNS_OFF_TEXTS,
                              (size_t)IDEMIP_DNS_OFF_SERVERS + (IDEMIP_DNS_SERVERS << IDEMIP_DNS_SERVER_ENTRY_SHIFT));
+    TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_DNS_BORROW,
+                             (size_t)IDEMIP_DNS_OFF_TEXTS +
+                                 ((IDEMIP_ENABLE_DNS_PTR * IDEMIP_DNS_PTRS) << IDEMIP_DNS_NAME_SHIFT));
 }
 
 // Every region starts on IDEMIP_ALIGN, since a table entry is read through a struct pointer.
@@ -802,7 +805,7 @@ void test_query_refuses_an_empty_label(void)
 }
 
 // This resolver asks for a host address, so RFC 1035 sec 3.2.2's A and RFC 3596 sec 2.1's AAAA are
-// the two QTYPEs it registers.
+// two QTYPEs that it registers, and PTR is the third with its feature.
 void test_query_refuses_a_type_it_cannot_ask(void)
 {
     bind_ok(work_a, &g_cfg);
@@ -814,6 +817,10 @@ void test_query_refuses_a_type_it_cannot_ask(void)
     IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_TXT;
     Dns.query(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+
+    IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_PTR;
+    Dns.query(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_DNS_PTR ? IDEMIP_OK : IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
 
     IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_AAAA;
     Dns.query(work_a);
@@ -1612,6 +1619,9 @@ void test_an_a_answer_is_four_octets_with_its_ttl(void)
 
 // RFC 3596 sec 2.2: "A 128 bit IPv6 address is encoded in the data portion of an AAAA resource record",
 // and sec 2.1 gives the type the value 28.
+//
+// RFC 8504 sec 7: "All nodes SHOULD implement stub-resolver [RFC1034] functionality, as in Section 5.3.1 of [RFC1034],
+// with support for:"
 void test_an_aaaa_answer_is_sixteen_octets(void)
 {
     uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_AAAA);
@@ -2259,6 +2269,9 @@ static void counts(uint16_t ns, uint16_t ar)
 // RFC 6891 sec 6.1.1: "An OPT pseudo-RR (sometimes called a meta-RR) MAY be added to the additional
 // data section of a request." sec 6.1.3: version '0', and a request has no RCODE to extend, so the TTL
 // is zero. CLASS is IDEMIP_DNS_EDNS_UDP_SIZE.
+//
+// RFC 8504 sec 7: "All nodes SHOULD implement stub-resolver [RFC1034] functionality, as in Section 5.3.1 of [RFC1034],
+// with support for:"
 void test_a_question_carries_an_opt_record(void)
 {
     (void)ask_edns(work_a);
@@ -3498,3 +3511,244 @@ void test_cancel_leaves_no_question_for_a_late_response(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
 }
+
+#if IDEMIP_ENABLE_DNS_PTR
+// --- the name of an address, RFC 1035 sec 3.5 ----------------------------------
+
+#define REVERSE "52.0.2.10.in-addr.arpa"
+
+// The result of a PTR question whose one answer has the RDATA @p rd.
+static void pointed(uint32_t ttl, const uint8_t *rd, size_t rdlen)
+{
+    Dns.clear(work_a);
+    const uint8_t slot = ask(work_a, REVERSE, IDEMIP_DNS_TYPE_PTR);
+    put_on_the_wire(work_a, slot);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DNS_TYPE_PTR, g_out[IDEMIP_DNS_HDR_LEN + sizeof REVERSE + 2u]);
+    deliver_ok(work_a, good_response(REVERSE, IDEMIP_DNS_TYPE_PTR, ttl, rd, rdlen));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+    look(work_a, REVERSE, IDEMIP_DNS_TYPE_PTR);
+}
+
+static void points_to(const char *want)
+{
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_DNS_TYPE_PTR, IDEMIP_DNS_IO(work_a)->type);
+    TEST_ASSERT_NOT_NULL(IDEMIP_DNS_IO(work_a)->text);
+    TEST_ASSERT_EQUAL_STRING(want, IDEMIP_DNS_IO(work_a)->text);
+}
+
+// RFC 1035 sec 3.3.12: the RDATA is "A <domain-name> which points to some location in the domain name space." The
+// question holds it for one lookup, and then a new question can go.
+//
+// RFC 8504 sec 7: "All nodes SHOULD implement stub-resolver [RFC1034] functionality, as in Section 5.3.1 of [RFC1034],
+// with support for:"
+void test_a_ptr_answer_gives_a_name(void)
+{
+    uint8_t rd[IDEMIP_DNS_NAME_WIRE_MAX];
+    const size_t len = wname(rd, 0u, "Host-1_a.example.com");
+    pointed(300u, rd, len);
+    points_to("Host-1_a.example.com");
+    look(work_a, REVERSE, IDEMIP_DNS_TYPE_PTR);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status);
+    TEST_ASSERT_NULL(IDEMIP_DNS_IO(work_a)->text);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DNS_QUERIES, IDEMIP_DNS_IO(work_a)->query);
+    pointed(0u, rd, len);
+    points_to("Host-1_a.example.com");
+    // RFC 1035 sec 4.1.4: "a sequence of labels ending with a pointer". This one is at arpa in the question.
+    static const uint8_t tail[] = {4u, 'h', 'o', 's', 't', 0xC0u, IDEMIP_DNS_HDR_LEN + 18u};
+    pointed(300u, tail, sizeof tail);
+    points_to("host.arpa");
+}
+
+// The longest name has 253 octets in its dotted form (RFC 1035 sec 2.3.4).
+void test_the_longest_name_of_a_ptr_answer(void)
+{
+    char longest[IDEMIP_DNS_NAME_TEXT_MAX + 1u];
+    uint8_t rd[IDEMIP_DNS_NAME_WIRE_MAX];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = longest, .val = 'x', .bytes = sizeof longest - 1u);
+    longest[63] = '.';
+    longest[127] = '.';
+    longest[191] = '.';
+    longest[sizeof longest - 1u] = '\0';
+    const size_t len = wname(rd, 0u, longest);
+    TEST_ASSERT_EQUAL_size_t(sizeof rd, len);
+    pointed(300u, rd, len);
+    points_to(longest);
+    // A pointer makes a name longer than its own octets. The three labels have 192 of them, and the question has 22.
+    // The last label of 38 octets fills the bound of 253, and one more is past it.
+    for (uint8_t last = 38u; last <= 39u; last++)
+    {
+        rd[192] = last;
+        rd[193u + last] = 0xC0u;
+        rd[194u + last] = IDEMIP_DNS_HDR_LEN;
+        pointed(300u, rd, 195u + (size_t)last);
+        TEST_ASSERT_EQUAL_INT((last == 38u) ? IDEMIP_OK : IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+        rd[193u + last] = 'x';
+        rd[194u + last] = 'x';
+    }
+}
+
+// A record with no host name in it is no answer, and nothing of it comes to the caller.
+void test_a_ptr_answer_with_no_host_name_is_none(void)
+{
+    static const uint8_t wrong[] = {0u, 1u, ' ', '.', '\\', 0x7Fu, 0x80u, 0xFFu};
+    uint8_t rd[8] = {3u, 'a', 'b', 'c', 1u, 'd', 0u, 0u};
+    for (size_t i = 0u; i < sizeof wrong; i++)
+    {
+        rd[2] = wrong[i];
+        pointed(300u, rd, 7u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+        TEST_ASSERT_NULL(IDEMIP_DNS_IO(work_a)->text);
+        TEST_ASSERT_FALSE(IDEMIP_DNS_IO(work_a)->failed);
+    }
+    rd[2] = 'b';
+    pointed(300u, rd, 7u);
+    points_to("abc.d");
+    pointed(300u, rd, 8u); // the name ends before the RDATA does
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+    pointed(300u, rd, 5u); // and here it does not end in it
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+    pointed(300u, rd, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+    static const uint8_t root[] = {0u};
+    pointed(300u, root, sizeof root);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+    // The pointer goes to the first octet of the TTL. One has the form 01, which RFC 1035 sec 4.1.4 reserves. The other
+    // is the length of a label that is longer than the message.
+    static const uint8_t to_ttl[] = {0xC0u, IDEMIP_DNS_HDR_LEN + sizeof REVERSE + 1u + 4u + 2u + 4u};
+    pointed(0x40000000u, to_ttl, sizeof to_ttl);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+    pointed(0x3F000000u, to_ttl, sizeof to_ttl);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+    // This one goes to its own record, and a pointer goes back only.
+    static const uint8_t ahead[] = {0xC0u, 0xFFu};
+    pointed(300u, ahead, sizeof ahead);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status);
+}
+
+// The first record with a host name is the answer. A record of another type, and one with no such name, are none.
+void test_the_first_good_ptr_record_is_the_answer(void)
+{
+    static const uint8_t bad[] = {1u, ' ', 0u};
+    uint8_t rd[2][32];
+    const size_t one = wname(rd[0], 0u, "one.example");
+    const size_t two = wname(rd[1], 0u, "two.example");
+    const uint8_t slot = ask(work_a, REVERSE, IDEMIP_DNS_TYPE_PTR);
+    put_on_the_wire(work_a, slot);
+    size_t at = good_response(REVERSE, IDEMIP_DNS_TYPE_PTR, 300u, bad, sizeof bad);
+    at = wptr(g_msg, at, (uint16_t)IDEMIP_DNS_HDR_LEN);
+    at = wrr(g_msg, at, IDEMIP_DNS_TYPE_A, IDEMIP_DNS_CLASS_IN, 300u, g_ans4, 4u);
+    at = wptr(g_msg, at, (uint16_t)IDEMIP_DNS_HDR_LEN);
+    at = wrr(g_msg, at, IDEMIP_DNS_TYPE_PTR, IDEMIP_DNS_CLASS_IN, 300u, rd[0], one);
+    at = wptr(g_msg, at, (uint16_t)IDEMIP_DNS_HDR_LEN);
+    at = wrr(g_msg, at, IDEMIP_DNS_TYPE_PTR, IDEMIP_DNS_CLASS_IN, 200u, rd[1], two);
+    (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_ANCOUNT, 4u);
+    deliver_ok(work_a, at);
+    look(work_a, REVERSE, IDEMIP_DNS_TYPE_PTR);
+    points_to("one.example");
+}
+
+// Each question of this type has a place for its answer, and there are IDEMIP_DNS_PTRS of them.
+void test_the_ptr_questions_share_their_places(void)
+{
+    static const char *const names[IDEMIP_DNS_QUERIES + 1u] = {"1.in-addr.arpa", "2.in-addr.arpa", "3.in-addr.arpa",
+                                                               "4.in-addr.arpa", "5.in-addr.arpa"};
+    bind_ok(work_a, &g_cfg);
+    server_at(work_a, 0u, g_v4);
+    DnsQueryArgs *const args = &IDEMIP_DNS_IO(work_a)->query_args;
+    *args = (DnsQueryArgs){.type = IDEMIP_DNS_TYPE_PTR, .xid = (uint16_t)XID, .src_port = (uint16_t)SPORT};
+    for (unsigned i = 0u; i <= IDEMIP_DNS_PTRS; i++)
+    {
+        args->name = names[i];
+        Dns.query(work_a);
+        TEST_ASSERT_EQUAL_INT((i < IDEMIP_DNS_PTRS) ? IDEMIP_OK : IDEMIP_BUSY, IDEMIP_DNS_IO(work_a)->status);
+    }
+    // A question for an address has no such place.
+    args->type = IDEMIP_DNS_TYPE_A;
+    Dns.query(work_a);
+    TEST_ASSERT_EQUAL_INT((IDEMIP_DNS_PTRS < IDEMIP_DNS_QUERIES) ? IDEMIP_OK : IDEMIP_BUSY,
+                          IDEMIP_DNS_IO(work_a)->status);
+    // The end of a question gives its place back.
+    IDEMIP_DNS_IO(work_a)->cancel_args.query = 0u;
+    Dns.cancel(work_a);
+    args->type = IDEMIP_DNS_TYPE_PTR;
+    Dns.query(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+}
+#endif
+
+// --- a caller that does not come back ------------------------------------------
+
+// A question about @p name of the type A, at the clock of the suite.
+static IdemIpStatus ask_more(const char *name, uint16_t type)
+{
+    IDEMIP_DNS_IO(work_a)->now_ms = g_now_ms;
+    IDEMIP_DNS_IO(work_a)->query_args =
+        (DnsQueryArgs){.name = name, .type = type, .xid = (uint16_t)XID, .src_port = (uint16_t)SPORT};
+    Dns.query(work_a);
+    return IDEMIP_DNS_IO(work_a)->status;
+}
+
+// An answer or an error that nobody reads holds its slot for IDEMIP_DNS_UNREAD_MS, and then a new question gets the
+// slot. The question that is on the wire keeps its own.
+void test_a_result_that_nobody_reads_gives_its_slot_back(void)
+{
+    static const char *const names[] = {"a.example", "b.example", "c.example", "d.example", "e.example", "f.example"};
+    bind_ok(work_a, &g_cfg);
+    server_at(work_a, 0u, g_v4);
+    g_now_ms = 5000u;
+    for (unsigned i = 0u; i < IDEMIP_DNS_QUERIES; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ask_more(names[i], IDEMIP_DNS_TYPE_A));
+        put_on_the_wire(work_a, IDEMIP_DNS_IO(work_a)->query);
+        const size_t len = good_response(names[i], IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+        if (i == 1u)
+        {
+            (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_FLAGS,
+                      (uint16_t)(IDEMIP_DNS_FLAG_QR | IDEMIP_DNS_FLAG_RD | IDEMIP_DNS_RCODE_NAME_ERR));
+            (void)w16(g_msg, IDEMIP_DNS_HDR_OFF_ANCOUNT, 0u);
+        }
+        if (i != 2u)
+        {
+            deliver_ok(work_a, (i == 1u) ? len - 16u : len);
+        }
+    }
+    g_now_ms += IDEMIP_DNS_UNREAD_MS - 1u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, ask_more(names[4], IDEMIP_DNS_TYPE_A));
+    g_now_ms += 1u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ask_more(names[4], IDEMIP_DNS_TYPE_A));
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_DNS_IO(work_a)->query);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ask_more(names[5], IDEMIP_DNS_TYPE_A));
+    TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_DNS_IO(work_a)->query);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ask_more(names[2], IDEMIP_DNS_TYPE_A));
+    TEST_ASSERT_EQUAL_UINT8(2u, IDEMIP_DNS_IO(work_a)->query);
+}
+
+#if IDEMIP_ENABLE_DNS_PTR
+// The same holds for the place of a name, and for a question that no server answers.
+void test_a_ptr_question_that_nobody_reads_gives_its_place_back(void)
+{
+    static const char *const names[] = {"1.in-addr.arpa", "2.in-addr.arpa", "3.in-addr.arpa", "4.in-addr.arpa"};
+    bind_ok(work_a, &g_cfg);
+    server_at(work_a, 0u, g_v4);
+    g_now_ms = 5000u;
+    for (unsigned i = 0u; i < IDEMIP_DNS_PTRS; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ask_more(names[i], IDEMIP_DNS_TYPE_PTR));
+    }
+    unsigned sent = 0u;
+    IDEMIP_DNS_IO(work_a)->build_args = (DnsBuildArgs){.out = g_out, .cap = sizeof g_out};
+    for (unsigned i = 0u; i < 200u; i++)
+    {
+        for (uint8_t slot = 0u; slot < IDEMIP_DNS_PTRS; slot++)
+        {
+            IDEMIP_DNS_IO(work_a)->build_args.query = slot;
+            Dns.build(work_a);
+            sent += (IDEMIP_DNS_IO(work_a)->status == IDEMIP_OK) ? 1u : 0u;
+        }
+        run_tick(work_a, g_now_ms + 1000u);
+    }
+    TEST_ASSERT_GREATER_THAN_UINT(IDEMIP_DNS_PTRS, sent);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ask_more("9.in-addr.arpa", IDEMIP_DNS_TYPE_PTR));
+}
+#endif

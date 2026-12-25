@@ -21,7 +21,7 @@ typedef struct
     uint32_t client;
     uint16_t port;
     uint16_t id;
-    uint8_t name[64]; // the QNAME as it was on the wire
+    uint8_t name[80]; // the QNAME as it was on the wire
     size_t name_len;
 } Question;
 
@@ -45,9 +45,20 @@ typedef struct
     uint32_t addr;
 } Reply;
 
-// The octets of a reply, with A records of a minute. The first one has the address of @p r.
+// The type of a question, which is behind its name.
+static uint16_t type_of(const Question *q)
+{
+    static const uint8_t arpa[] = {4u, 'a', 'r', 'p', 'a', 0u};
+    const embed_bool ends = (embed_bool)(q->name_len > sizeof arpa &&
+                                         idemip_bytes_eq(q->name + q->name_len - sizeof arpa, arpa, sizeof arpa));
+    return ends ? (uint16_t)IDEMIP_DNS_TYPE_PTR : (uint16_t)IDEMIP_DNS_TYPE_A;
+}
+
+// The octets of a reply, with A records of a minute. The first one has the address of @p r. A PTR record has POINTED.
 static size_t write_reply(uint8_t *msg, const Question *q, const Reply *r, embed_bool cut)
 {
+    static const uint8_t pointed[] = {4u, 'h', 'o', 's', 't', 7u, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0u};
+    const uint16_t type = type_of(q);
     const unsigned records = (g_rcode == 0u && !g_empty && !cut) ? g_records : 0u;
     idemip_wr16(msg, r->id);
     idemip_wr16(msg + 2u, (uint16_t)(0x8180u | g_rcode | (cut ? 0x0200u : 0u)));
@@ -57,15 +68,22 @@ static size_t write_reply(uint8_t *msg, const Question *q, const Reply *r, embed
     size_t len = IDEMIP_DNS_HDR_LEN;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg + len, .src = q->name, .bytes = q->name_len);
     len += q->name_len;
-    idemip_wr16(msg + len, IDEMIP_DNS_TYPE_A);
+    idemip_wr16(msg + len, type);
     idemip_wr16(msg + len + 2u, 1u);
     len += 4u;
     for (unsigned i = 0u; i < records; i++)
     {
         idemip_wr16(msg + len, 0xC00Cu);
-        idemip_wr16(msg + len + 2u, IDEMIP_DNS_TYPE_A);
+        idemip_wr16(msg + len + 2u, type);
         idemip_wr16(msg + len + 4u, 1u);
         idemip_wr32(msg + len + 6u, 60u);
+        if (type == (uint16_t)IDEMIP_DNS_TYPE_PTR)
+        {
+            idemip_wr16(msg + len + 10u, sizeof pointed);
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg + len + 12u, .src = pointed, .bytes = sizeof pointed);
+            len += 12u + sizeof pointed;
+            continue;
+        }
         idemip_wr16(msg + len + 10u, 4u);
         idemip_wr32(msg + len + 12u, r->addr + i);
         len += 16u;
@@ -448,6 +466,60 @@ void test_a_question_waits_for_the_lease(void)
     run_for(20000u);
     TEST_ASSERT_EQUAL_UINT(1u, g_asks);
     has_answer(resolve(NAME), ANSWER);
+}
+
+#if IDEMIP_ENABLE_DNS_PTR
+static const ResolverIo *reverse(const uint8_t *addr, embed_bool ipv6)
+{
+    ResolverIo *const io = IDEMIP_RESOLVER_IO(u.resolver);
+    io->reverse_args = (ResolverReverseArgs){.addr = addr, .now_ms = g_now, .rand = draw(), .ipv6 = ipv6};
+    Resolver.reverse(u.resolver);
+    return io;
+}
+
+// The name of the question as a dotted form, against @p want.
+static void asked_for(const Question *q, const char *want)
+{
+    char text[IDEMIP_DNS_NAME_MAX] = {0};
+    size_t at = 0u;
+    while (q->name[at] != 0u)
+    {
+        const size_t count = q->name[at];
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = text + at, .src = q->name + at + 1u, .bytes = count);
+        text[at + count] = '.';
+        at += count + 1u;
+    }
+    text[at - 1u] = '\0';
+    TEST_ASSERT_EQUAL_STRING(want, text);
+}
+#endif
+
+// RFC 1035 sec 3.5: "data for Internet address 10.2.0.52 is located at domain name 52.0.2.10.IN-ADDR.ARPA." RFC 3596
+// sec 2.5 has the name of 4321:0:1:2:3:4:567:89ab.
+void test_an_address_has_the_name_of_its_host(void)
+{
+#if IDEMIP_ENABLE_DNS_PTR
+    static const uint8_t four[] = {10u, 2u, 0u, 52u};
+    static const uint8_t wide[] = {255u, 100u, 99u, 1u};
+    static const uint8_t six[] = {0x43, 0x21, 0, 0, 0, 1, 0, 2, 0, 3, 0, 4, 0x05, 0x67, 0x89, 0xab};
+    static const char *const names[] = {"52.0.2.10.in-addr.arpa", "1.99.100.255.in-addr.arpa",
+                                        "b.a.9.8.7.6.5.0.4.0.0.0.3.0.0.0.2.0.0.0.1.0.0.0.0.0.0.0.1.2.3.4.ip6.arpa"};
+    lease_up();
+    for (unsigned i = 0u; i < 3u; i++)
+    {
+        const uint8_t *const addr = (i == 0u) ? four : ((i == 1u) ? wide : six);
+        const embed_bool ipv6 = (embed_bool)(i == 2u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, reverse(addr, ipv6)->status);
+        run_for(1000u);
+        TEST_ASSERT_EQUAL_UINT(i + 1u, g_asks);
+        asked_for(&g_asked[i], names[i]);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reverse(addr, ipv6)->status);
+        TEST_ASSERT_EQUAL_STRING("host.example", IDEMIP_RESOLVER_IO(u.resolver)->text);
+    }
+    TEST_ASSERT_NULL(resolve(NAME)->text);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, reverse(NULL, EMBED_FALSE)->status);
+    Resolver.reverse(NULL);
+#endif
 }
 
 // The host has its address from its user, and the servers from the answer to a DHCPINFORM (RFC 2131 sec 3.4).

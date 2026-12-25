@@ -160,6 +160,7 @@ typedef struct
 #define D_IF_IGNORE_ECHO (1u << 3)      // RFC 1812 sec 4.3.3.6, no Echo Request gets an answer
 #define D_IF_DIRECTED (1u << 5)         // RFC 2644 sec 3, a router takes the directed broadcasts of this link
 #define D_IF_NO_UNREACHABLE (1u << 4)   // RFC 4443 sec 3.1, no Destination Unreachable goes out
+#define D_IF_NO_REDIRECT (1u << 6)      // RFC 8504 sec 5.4, no Redirect goes out
 
 // The word of a Parameter Problem whose pointer is at the Total Length (RFC 1812 sec 5.2.2).
 #define D_CUT_WORD ((uint32_t)IDEMIP_IP4_OFF_TOTAL_LEN << IDEMIP_ICMP_POINTER_SHIFT)
@@ -3969,6 +3970,9 @@ static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, si
 #if IDEMIP_ENABLE_IP_OUTPUT
 // RFC 8201 sec 4. A Packet Too Big that quotes a TCP segment counts where the connection found that segment in flight
 // (RFC 5927 sec 4.1).
+//
+// RFC 8504 sec 5.7.1: "Path MTU Discovery relies on ICMPv6 Packet Too Big (PTB) to determine the MTU of the path (and
+// thus these MUST NOT be filtered, as per the recommendation in [RFC4890])."
 static void d_path6(uint8_t *work, const uint8_t *msg)
 {
     const DispatchCtx *const ctx = D_CTX(work);
@@ -4115,6 +4119,10 @@ static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
 }
 
 // RFC 8200 sec 4.5 has a Parameter Problem for three of the faults of a fragment, and none for the others.
+//
+// RFC 8504 sec 5.2: "if the first fragment does not include all headers through an upper-layer header, then that
+// fragment SHOULD be discarded and an ICMP Parameter Problem, Code 3, message SHOULD be sent to the source of the
+// fragment, with the Pointer field set to zero."
 static void d_owe_fragment(uint8_t *work, IdemIpIp6ReassError err, size_t frag_hdr)
 {
     const uint8_t problem = (uint8_t)IDEMIP_ICMP6_PARAMETER_PROBLEM;
@@ -4135,6 +4143,8 @@ static void d_owe_fragment(uint8_t *work, IdemIpIp6ReassError err, size_t frag_h
 
 // RFC 8200 sec 4.5, over the reassembler. A held fragment pins its receive descriptor. True where this one completed
 // the packet, which is then the frame of the result.
+//
+// RFC 8504 sec 5.1: "Nodes MUST always be able to send, receive, and process Fragment headers."
 static embed_bool d_ip6_frag(uint8_t *work, const uint8_t *ip6, size_t total_len, size_t frag_hdr)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -4223,6 +4233,11 @@ static void d_owe_chain(uint8_t *work, const IdemIpIp6Chain *chain)
 // last fragment of a packet that is now the frame of the result, which then takes this step itself. RFC 8200 sec 4.1
 // has a node "attempt to process" a header that comes again, so the whole packet can have a Fragment header too. That
 // packet is in no descriptor, so d_ip6_frag cannot hold it.
+//
+// RFC 8504 sec 5.2: "Any unrecognized extension headers or options MUST be processed as described in RFC 8200."
+// RFC 8504 sec 5.2: "which was deprecated by [RFC5095] due to security concerns and which MUST be treated as an
+// unrecognized routing type."
+// RFC 8504 sec 5.4: "Nodes MUST silently ignore any of these messages on receipt if fragmented."
 static embed_bool d_ip6_local(uint8_t *work, const uint8_t *ip6, size_t total_len)
 {
     DispatchIo *io = D_IO(work);
@@ -4361,6 +4376,8 @@ static embed_bool d_ip6_off(uint8_t *work)
                         (IDEMIP_NETIF_IO(netif)->flags & (uint16_t)IDEMIP_NETIF_FLAG_IP6_OFF) != 0u);
 }
 
+// RFC 8504 sec 5.2: "any forwarding node along an IPv6 packet's path, which forwards the packet for any reason, SHOULD
+// do so regardless of any extension headers that are present."
 static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
 {
     DispatchIo *io = D_IO(work);
@@ -4643,6 +4660,7 @@ void idemip_dispatch_if_bind(uint8_t *work)
     row->vid = io->if_args.vid;
     row->tagged = (uint8_t)(io->if_args.tagged ? 1u : 0u);
     row->switches = (uint8_t)(io->if_args.no_unreachable ? D_IF_NO_UNREACHABLE : 0u);
+    row->switches |= (uint8_t)(io->if_args.no_redirect ? D_IF_NO_REDIRECT : 0u);
 #if IDEMIP_ENABLE_IPV4
     row->switches |= (uint8_t)(io->if_args.ignore_echo ? D_IF_IGNORE_ECHO : 0u);
     row->switches |= (uint8_t)(io->if_args.directed_broadcast ? D_IF_DIRECTED : 0u);
@@ -4932,6 +4950,8 @@ static void d_send_owed4(uint8_t *work, const uint8_t *ip4, uint8_t *out, size_t
 // RFC 4861 sec 8.2: the Redirect of a router, from the link-local address of the interface that the packet came by.
 //
 // RFC 4861 sec 8.3: "A host MUST NOT send Redirect messages."
+// RFC 8504 sec 5.4: "Routers MUST support the sending of Redirects, though not necessarily for every individual packet
+// (e.g., due to rate limiting)."
 static void d_send_redirect6(uint8_t *work, const uint8_t *ip6, uint8_t *out, size_t out_cap)
 {
     DispatchCtx *const ctx = D_CTX(work);
@@ -4994,13 +5014,24 @@ static void d_send_owed6(uint8_t *work, const uint8_t *ip6, uint8_t *out, size_t
 }
 #endif
 
+// The switch that holds a message of this type back, or 0. Type 3 of ICMPv4 and type 1 of ICMPv6 are the Destination
+// Unreachable. RFC 8504 sec 5.4: "The sending of Redirects SHOULD be disabled by default on routers intended to be
+// deployed on core networks."
+static uint8_t d_owed_switch(uint8_t ip_version, uint8_t type)
+{
+    const embed_bool six = (embed_bool)(ip_version == 6u);
+    if (type == (six ? 1u : 3u))
+    {
+        return D_IF_NO_UNREACHABLE;
+    }
+    return (type == (six ? 137u : 5u)) ? D_IF_NO_REDIRECT : 0u;
+}
+
 // The ICMP error of the drop, about the datagram of the result.
 static void d_send_owed(uint8_t *work)
 {
     const DispatchIo *const io = D_IO(work);
-    // Type 3 of ICMPv4 and type 1 of ICMPv6 are the Destination Unreachable.
-    const uint8_t unreachable = (io->ip_version == 6u) ? 1u : 3u;
-    if (D_CTX(work)->owed_type == unreachable && (D_IF_AT(work, io->netif)->switches & D_IF_NO_UNREACHABLE) != 0u)
+    if ((D_IF_AT(work, io->netif)->switches & d_owed_switch(io->ip_version, D_CTX(work)->owed_type)) != 0u)
     {
         return;
     }

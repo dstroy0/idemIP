@@ -120,6 +120,8 @@ static uint16_t path6_link_mtu(const Ip6PathArgs *args, uint8_t netif)
 }
 
 // The estimate of RFC 8201 sec 5.2 for one destination from one source, or 0 with none.
+//
+// RFC 8504 sec 5.7.1: "'Path MTU Discovery for IP version 6' [RFC8201] SHOULD be supported."
 static uint16_t path6_estimate(const Ip6PathArgs *args, uint8_t netif, const uint8_t *src)
 {
     if (args->forwarding || args->nd6[netif] == NULL)
