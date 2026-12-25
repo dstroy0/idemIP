@@ -244,6 +244,15 @@
 #if IDEMIP_ENABLE_KDF_COUNTER
 #include "src/crypto/kdf/kdf_counter.h" // SP 800-108 KDF in counter mode over HMAC-SHA-256
 #endif
+#if IDEMIP_ENABLE_ENTROPY_SOURCE
+#include "src/crypto/random/entropy_source.h" // SP 800-90B entropy source with its health tests
+#endif
+#if IDEMIP_ENABLE_HMAC_DRBG
+#include "src/crypto/random/hmac_drbg.h" // SP 800-90A HMAC_DRBG with SHA-512
+#endif
+#if IDEMIP_ENABLE_CHACHA20_RNG
+#include "src/crypto/random/chacha20_rng.h" // Random octets from the key stream of ChaCha20
+#endif
 
 // --- link ----------------------------------------------------------------------------------------
 #include "src/ethernet/ethernet.h" // RFC 894 framing

@@ -138,6 +138,10 @@ set(IDEMIP_SUITE_CAP_test_poly1305 CHACHA20_POLY1305)
 set(IDEMIP_SUITE_CAP_test_chacha20_poly1305_ssh CHACHA20_POLY1305)
 set(IDEMIP_SUITE_CAP_test_hkdf HKDF)
 set(IDEMIP_SUITE_CAP_test_kdf_counter KDF_COUNTER)
+set(IDEMIP_SUITE_CAP_test_entropy_source ENTROPY_SOURCE)
+set(IDEMIP_SUITE_CAP_test_hmac_drbg HMAC_DRBG)
+set(IDEMIP_SUITE_CAP_test_hmac_drbg_error HMAC_DRBG)
+set(IDEMIP_SUITE_CAP_test_chacha20_rng CHACHA20_RNG)
 # core/ has no gate of its own, and every other capability requires ETHERNET, so that is the gate a
 # core unit is present under.
 set(IDEMIP_SUITE_CAP_test_timeouts ETHERNET)

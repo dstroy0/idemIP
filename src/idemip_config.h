@@ -1962,6 +1962,40 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #define IDEMIP_ENABLE_KDF_COUNTER 0
 #endif
 
+/** @brief SP 800-90B entropy source with its health tests: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_ENTROPY_SOURCE
+#define IDEMIP_ENABLE_ENTROPY_SOURCE 0
+#endif
+
+/**
+ * @brief SP 800-90B sec 3: the min-entropy of one sample of the noise source, in eighths of a bit, 1 to 64.
+ *
+ * A sample is one octet. The assessment of the noise source gives the number. The default is one bit for each octet.
+ */
+#ifndef IDEMIP_NOISE_MIN_ENTROPY
+#define IDEMIP_NOISE_MIN_ENTROPY 8u
+#endif
+
+/** @brief SP 800-90A HMAC_DRBG with SHA-512: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_HMAC_DRBG
+#define IDEMIP_ENABLE_HMAC_DRBG 0
+#endif
+
+/** @brief SP 800-90A sec 10.1 Table 2: the requests from one seed, 1 to 2^48. */
+#ifndef IDEMIP_HMAC_DRBG_RESEED_INTERVAL
+#define IDEMIP_HMAC_DRBG_RESEED_INTERVAL 4096u
+#endif
+
+/** @brief Random octets from the key stream of ChaCha20: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_CHACHA20_RNG
+#define IDEMIP_ENABLE_CHACHA20_RNG 0
+#endif
+
+/** @brief The octets that the ChaCha20 generator gives from one key of the platform. */
+#ifndef IDEMIP_RNG_RESEED_BYTES
+#define IDEMIP_RNG_RESEED_BYTES 1048576u
+#endif
+
 // ---------------------------------------------------------------------------
 // Services
 // ---------------------------------------------------------------------------
