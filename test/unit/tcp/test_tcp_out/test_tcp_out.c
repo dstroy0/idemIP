@@ -1805,6 +1805,28 @@ void test_a_gap_inside_the_timeout_is_not_idle_and_the_restart_never_raises_the_
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(2000u, IO(work_a)->ctl.cwnd, "the idle restart raised the congestion window");
 }
 
+// The clock wraps, so 0 is a time like each other one. RFC 5681 sec 4.1 has no idle interval between two sends of one
+// millisecond, nor across the wrap.
+void test_a_send_at_a_clock_of_zero_is_not_idle(void)
+{
+    static const uint32_t clocks[] = {0xFFFFFFFFu, 0u, 0u, 1u, 1000u};
+    conn(work_a, 1000u, 1000u, 64000u);
+    IO(work_a)->send_args.eff_snd_mss = 1460u;
+    IO(work_a)->send_args.queued = 64000u;
+    IO(work_a)->ctl.cwnd = 20000u;
+    IO(work_a)->ctl.rto = 1000u;
+    for (size_t i = 0u; i < sizeof clocks / sizeof clocks[0]; i++)
+    {
+        IO(work_a)->send_args.now_ms = clocks[i];
+        TcpOut.send(work_a);
+        TEST_ASSERT_TRUE(IO(work_a)->res.send_now);
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(20000u, IO(work_a)->ctl.cwnd, "a send without a pause restarted the window");
+    }
+    IO(work_a)->send_args.now_ms = 3000u;
+    TcpOut.send(work_a);
+    TEST_ASSERT_LESS_THAN_UINT32(20000u, IO(work_a)->ctl.cwnd);
+}
+
 // RFC 6298 sec 2 takes a measurement of R, and a call carrying none has nothing to measure.
 void test_the_rtt_entry_refuses_a_measurement_of_nothing(void)
 {

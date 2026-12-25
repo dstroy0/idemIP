@@ -892,8 +892,10 @@ void idemip_tcp_out_send(uint8_t *work)
 
     // RFC 5681 sec 4.1: "a TCP SHOULD set cwnd to no more than RW before beginning transmission if
     // the TCP has not sent data in an interval exceeding the retransmission timeout", RW being
-    // "min(IW,cwnd)". A connection that has never sent carries a zero stamp and is not idle.
-    if (io->ctl.last_send_ms != 0u && io->ctl.rto != 0u && (io->send_args.now_ms - io->ctl.last_send_ms) > io->ctl.rto)
+    // "min(IW,cwnd)". A connection that has never sent carries a zero stamp and is not idle, so a clock of 0 has the
+    // stamp of the next millisecond on both sides of the difference.
+    const uint32_t stamp = (io->send_args.now_ms == 0u) ? 1u : io->send_args.now_ms;
+    if (io->ctl.last_send_ms != 0u && io->ctl.rto != 0u && (stamp - io->ctl.last_send_ms) > io->ctl.rto)
     {
         uint32_t rw = tcp_out_iw(io->send_args.eff_snd_mss);
         if (io->ctl.cwnd < rw)
@@ -1000,7 +1002,7 @@ void idemip_tcp_out_send(uint8_t *work)
         {
             // The stamp sec 4.1's idle interval is measured from. Zero names the connection that has
             // never sent, so a now_ms of zero takes the next millisecond.
-            io->ctl.last_send_ms = (io->send_args.now_ms == 0u) ? 1u : io->send_args.now_ms;
+            io->ctl.last_send_ms = stamp;
             // RFC 9293 sec 3.10.7.4 puts ACK on each segment of a synchronized connection, so the data
             // carries the acknowledgment.
             tcp_out_ack_sent(io);
@@ -5700,8 +5702,8 @@ void idemip_tcp_out_arrive(uint8_t *work)
     {
         embed_bool again = EMBED_FALSE;
         // RFC 1122 sec 3.3.1.4: "TCP may give positive advice when (new) data is acknowledged." RFC 4861 Appendix E.1
-        // has the end of the handshake as the same thing, and its ACK is the one of the SYN. Data that arrives can answer
-        // a window of long ago, so it says nothing.
+        // has the end of the handshake as the same thing, and its ACK is the one of the SYN. Data that arrives can
+        // answer a window of long ago, so it says nothing.
         way.advice = (args->acked != 0u) ? IDEMIP_OUTPUT_ADVICE_GOOD : IDEMIP_OUTPUT_ADVICE_NONE;
         if ((args->act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u)
         {
