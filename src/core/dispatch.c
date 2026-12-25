@@ -4513,6 +4513,7 @@ static void d_owe_chain(uint8_t *work, const IdemIpIp6Chain *chain)
 // RFC 8504 sec 5.2: "which was deprecated by [RFC5095] due to security concerns and which MUST be treated as an
 // unrecognized routing type."
 // RFC 8504 sec 5.4: "Nodes MUST silently ignore any of these messages on receipt if fragmented."
+// RFC 7084 sec 4.2: "As a router, the IPv6 CE router MUST follow the weak host (Weak End System) model [RFC1122]."
 static embed_bool d_ip6_local(uint8_t *work, const uint8_t *ip6, size_t total_len)
 {
     DispatchIo *io = D_IO(work);

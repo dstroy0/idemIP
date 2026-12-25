@@ -1517,6 +1517,9 @@ static embed_bool dhcp6_lease_next(Dhcp6Ia *view, Dhcp6Lease *out)
 }
 
 // How many of the associations that the client wants a message gives a usable lease for.
+//
+// RFC 7084 sec 4.2: "it MUST accept an IA_PD option in DHCPv6 Advertise/Reply messages, even if the message does not
+// contain any addresses"
 static uint8_t dhcp6_offer_count(Dhcp6Ctx *ctx, const uint8_t *opts, size_t olen)
 {
     uint8_t count = 0u;

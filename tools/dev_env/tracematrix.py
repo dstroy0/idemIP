@@ -209,11 +209,14 @@ class Tree:
     def executes(self, items):
         """The functions of @p items, and for a macro or a data object each function that uses it."""
         if not self.words:
+            # Another thread can read the words while this one fills them, so they go in place when they are whole.
+            words = collections.defaultdict(list)
             for path, unit in self.units.items():
                 if path.startswith("src/"):
                     for name, parts in unit.parts.items():
                         for word in set(tracecode.TOKEN.findall(" ".join(parts))) - {name}:
-                            self.words[word].append((unit.kinds[name], path, name))
+                            words[word].append((unit.kinds[name], path, name))
+            self.words = words
         out = set()
         for item in items:
             path, _, name = item.rpartition(":")
@@ -222,7 +225,7 @@ class Tree:
                 continue
             seen, ahead = {name}, [name]
             while ahead:
-                for kind, user, other in self.words[ahead.pop()]:
+                for kind, user, other in self.words.get(ahead.pop(), ()):
                     if kind == "function":
                         out.add("%s:%s" % (user, other))
                     elif other not in seen:

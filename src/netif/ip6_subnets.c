@@ -576,6 +576,7 @@ void idemip_ip6_subnets_if_bind(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// RFC 7084 sec 4.3: "The value of the ULA prefix SHOULD be configurable."
 void idemip_ip6_subnets_learn(uint8_t *work)
 {
     if (!work)

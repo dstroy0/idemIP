@@ -5,6 +5,7 @@
 
     python test/tracematrix_test.py
 """
+import concurrent.futures
 import contextlib
 import io
 import json
@@ -12,6 +13,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -615,6 +617,43 @@ class Builds(unittest.TestCase):
         )
         self.assertEqual(whole["entered"], {"t.a": ["f", "h"], "t.b": ["f"], "t.c": ["h"]})
         self.assertEqual(whole["functions"], {"f": [4, 4], "g": [2, 2], "h": [1, 2]})
+
+    def test_a_reader_that_comes_during_the_first_one_has_each_word(self):
+        """Two measurements run at the same time, and each one asks for the users of a macro."""
+        source = "#define LIMIT 4\nint one(void)\n{\n    return 1;\n}\nint two(void)\n{\n    return LIMIT;\n}\n"
+        tree = tm.Tree([("src/unit.c", source)])
+        token, seen = tracecode.TOKEN, []
+
+        class Second:
+            """The second reader asks when the first one has one part of the words."""
+            calls = 0
+
+            def findall(self, text):
+                self.calls += 1
+                if self.calls == 2:
+                    seen.append(tree.executes(["src/unit.c:LIMIT"]))
+                return token.findall(text)
+
+        with mock.patch.object(tracecode, "TOKEN", Second()):
+            first = tree.executes(["src/unit.c:LIMIT"])
+        self.assertEqual(seen, [{"src/unit.c:two"}])
+        self.assertEqual(first, {"src/unit.c:two"})
+
+    def test_one_gcovr_runs_at_a_time(self):
+        """It writes its files in the directory that it runs in, and each measurement has the same one."""
+        inside, most = [], []
+
+        def run(*_, **__):
+            inside.append(1)
+            most.append(len(inside))
+            time.sleep(0.05)
+            inside.pop()
+            return mock.Mock(returncode=0, stdout=b"{}")
+
+        with mock.patch.object(tracecover.subprocess, "run", run):
+            with concurrent.futures.ThreadPoolExecutor(3) as pool:
+                self.assertEqual(list(pool.map(lambda build: tracecover.report_of(build, "."), "abc")), [{}] * 3)
+        self.assertEqual(most, [1, 1, 1])
 
     def test_the_state_of_a_case(self):
         self.assertEqual(tracecover.state("test_a", 0, "1 Tests 0 Failures 0 Ignored \nOK\n"), "passed")

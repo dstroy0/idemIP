@@ -421,6 +421,11 @@ static embed_bool ndp_routers_due(uint8_t *work)
 #endif
 }
 
+// RFC 7084 sec 4.2: "The IPv6 CE router MUST generate a link-local address and finish Duplicate Address Detection
+// according to [RFC4862] prior to sending any Router Solicitations on the interface."
+//
+// RFC 7084 sec 4.2: "The source address used in the subsequent Router Solicitation MUST be the link-local address on
+// the WAN interface."
 static embed_bool ndp_routers(uint8_t *work)
 {
 #if IDEMIP_ENABLE_ND6_ROUTER
@@ -1290,6 +1295,8 @@ static void ndp_variables(uint8_t *work, const NdpInputArgs *args)
 // RFC 8504 sec 5.4: "Hosts MUST support Router Discovery functionality."
 // RFC 8504 sec 5.4: "Hosts MUST support the sending of Router Solicitations and the receiving of Router Advertisements
 // (RAs)."
+// RFC 7084 sec 4.2: "the IPv6 CE router MUST use Router Discovery as specified in [RFC4861] to discover a default
+// router(s) and install a default route(s) in its routing table with the discovered router's address as the next hop."
 static embed_bool ndp_router_advert(uint8_t *work, const NdpInputArgs *args)
 {
     const NdpBindArgs *const cfg = &NDP_CTX(work)->cfg;
@@ -1998,6 +2005,7 @@ void idemip_ndp_assign(uint8_t *work)
 // sec 3.3). 0 where the list has no room, or 1.
 //
 // RFC 7084 sec 4.3: "The A and L flags' ([RFC4861]) settings SHOULD be user configurable."
+// RFC 7084 sec 4.3: "The IPv6 CE router MUST make each LAN interface an advertising interface according to [RFC4861]."
 static unsigned ndp_offer(uint8_t *work, const NdpSubnetArgs *args, uint8_t kind)
 {
     uint8_t *const ra = NDP_CTX(work)->cfg.ra;

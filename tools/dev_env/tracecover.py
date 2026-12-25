@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 
 # test/acvp/acvp.py says this at the end of the vectors of one operation.
 VECTORS = re.compile(r"^[1-9]\d* checks, 0 failed\s*$", re.M)
@@ -105,17 +106,17 @@ def functions_in(report, root):
     return out
 
 
+# gcovr writes its files in the directory that it runs in, so two of them cannot run in one tree.
+ONE_GCOVR = threading.Lock()
+
+
 def report_of(build, root):
     """The JSON report of gcovr over @p build. The vectors run a function more than 2^32 times, and gcovr takes such a
     count for a fault of gcov, so its threshold is off."""
-    whole = subprocess.run(
-        ["gcovr", "--merge-mode-functions=separate", "--gcov-suspicious-hits-threshold=0", "--root", root]
-        + ["--filter", "src/", "--json", "-", build],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=False,
-        cwd=root,
-    )
+    command = ["gcovr", "--merge-mode-functions=separate", "--gcov-suspicious-hits-threshold=0", "--root", root]
+    command += ["--filter", "src/", "--json", "-", build]
+    with ONE_GCOVR:
+        whole = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, cwd=root)
     if whole.returncode != 0:
         raise SystemExit("gcovr: exit %d: %s" % (whole.returncode, whole.stderr.decode("utf-8", "replace").strip()))
     return json.loads(whole.stdout)
@@ -191,11 +192,13 @@ def measure_one(matrix, build, workers):
     entered = {}
     order = slow_first(wanted)
     alone = os.path.join(os.path.abspath(build), "trace")
+    # gcovr reads each count below the build, so none of a single case can be there. It takes seconds and a case can take
+    # minutes, so it goes first.
     shutil.rmtree(alone, ignore_errors=True)
+    functions = branches(build, root, matrix, items)
     with concurrent.futures.ThreadPoolExecutor(workers) as pool:
         for name, found in zip(order, pool.map(lambda n: counts_of(build, root, n, wanted[n]), order)):
             if found is not None:
                 entered[name] = sorted(found & items)
-    # gcovr reads each count below the build, so none of a single case can stay there.
     shutil.rmtree(alone, ignore_errors=True)
-    return {"entered": entered, "functions": branches(build, root, matrix, items)}
+    return {"entered": entered, "functions": functions}

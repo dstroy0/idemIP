@@ -28,6 +28,7 @@ void tearDown(void)
 // in the hint."
 // RFC 7084 sec 4.3: "An IPv6 CE router MUST advertise itself as a router for the delegated prefix(es)"
 // RFC 7084 sec 4.3: "the Prefix Information option's A and L flags MUST be set to 1 by default."
+// RFC 7084 sec 4.3: "The IPv6 CE router MUST make each LAN interface an advertising interface according to [RFC4861]."
 void test_a_delegated_prefix_gives_the_link_its_subnet(void)
 {
     delegated();
@@ -53,6 +54,61 @@ void test_a_delegated_prefix_gives_the_link_its_subnet(void)
     run_for(2000u);
     TEST_ASSERT_EQUAL_UINT(1u, g_got);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_far, g_got_from, IDEMIP_IP6_ADDR_LEN);
+}
+
+// The link of the provider gives the router no global address. The router sends from the one that it has on the link of
+// the host, and it takes the answer that comes to that address by the link of the provider.
+//
+// RFC 7084 sec 4.2: "If the IPv6 CE router does not acquire a global IPv6 address(es) from either SLAAC or DHCPv6, then
+// it MUST create a global IPv6 address(es) from its delegated prefix(es)"
+// RFC 7084 sec 4.2: "As a router, the IPv6 CE router MUST follow the weak host (Weak End System) model [RFC1122]."
+//
+// The server gives a prefix alone. RFC 7084 sec 4.2: "it MUST accept an IA_PD option in DHCPv6 Advertise/Reply
+// messages, even if the message does not contain any addresses"
+void test_the_router_uses_the_address_of_its_delegated_prefix(void)
+{
+    static const uint8_t payload[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
+    static const Addr6 link = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0x55u};
+    g_server.no_address = EMBED_TRUE;
+    delegated();
+    TEST_ASSERT_NULL(address(WAN, link, EMBED_FALSE));
+    Addr6 ours;
+    copy_addr(ours, address(LAN, g_first, EMBED_FALSE));
+    g_logged = 0u;
+    OutputIo *const out = IDEMIP_OUTPUT_IO(g_node[0].output);
+    out->now_ms = g_now;
+    out->send6_args = (OutputSend6Args){.payload = payload,
+                                        .dst = g_far,
+                                        .payload_len = sizeof payload,
+                                        .proto = DATA,
+                                        .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    Output.send6(g_node[0].output);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+    run_for(2000u);
+    TEST_ASSERT_EQUAL_UINT(1u, went_out());
+    for (unsigned i = 0u; i < g_logged; i++)
+    {
+        if (g_log[i].from == WAN && idemip_ip6_next_hdr(ip_of(&g_log[i])) == DATA)
+        {
+            TEST_ASSERT_EQUAL_HEX8_ARRAY(ours, idemip_ip6_src(ip_of(&g_log[i])), IDEMIP_IP6_ADDR_LEN);
+        }
+    }
+    // Nothing on the router takes the protocol, so the answer of the router is the error of RFC 8200 sec 4.
+    g_logged = 0u;
+    provider_data(ours);
+    run_for(2000u);
+    unsigned answers = 0u;
+    for (unsigned i = 0u; i < g_logged; i++)
+    {
+        const uint8_t *const ip = ip_of(&g_log[i]);
+        answers += (g_log[i].from == WAN && idemip_ip6_next_hdr(ip) == IDEMIP_IP6_NH_ICMPV6 &&
+                    ip[IDEMIP_IPV6_HDR_LEN] == (uint8_t)IDEMIP_ICMP6_PARAMETER_PROBLEM &&
+                    idemip_bytes_eq(idemip_ip6_src(ip), ours, IDEMIP_IP6_ADDR_LEN) &&
+                    idemip_bytes_eq(idemip_ip6_dst(ip), g_far, IDEMIP_IP6_ADDR_LEN))
+                       ? 1u
+                       : 0u;
+    }
+    TEST_ASSERT_EQUAL_UINT(1u, answers);
 }
 
 // RFC 7084 sec 4.2 WPD-5: "the next hop for the prefix(es) delegated to the CE router should be the null destination."
@@ -382,6 +438,8 @@ void test_a_prefix_of_a_person_opens_the_way(void)
 
 // RFC 7084 sec 4.3: "An IPv6 CE router MUST NOT advertise itself as a default router with a Router Lifetime greater
 // than zero whenever all of its configured and delegated prefixes are ULA prefixes."
+//
+// RFC 7084 sec 4.3: "The value of the ULA prefix SHOULD be configurable."
 void test_a_private_prefix_makes_no_default_router(void)
 {
     g_lone = EMBED_TRUE;

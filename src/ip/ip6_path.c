@@ -269,12 +269,11 @@ static void path6_find(const Ip6PathArgs *args, uint8_t on, const uint8_t *src, 
 
 // --- the source ----------------------------------------------------------------
 
-// RFC 6724 sec 4 has the addresses of the interface as the candidates, and sec 5 the choice. router is null for a
-// destination on the link. RFC 10076 sec 3.2 has rule 5.5 for each node: the source is of a prefix of that router.
-static embed_bool path6_source(const Ip6PathArgs *args, uint8_t netif, const uint8_t *router, Ip6Path *path)
+// The addresses of one interface as candidates. router is null for a destination on the link, and for an interface that
+// the packet does not go by. RFC 10076 sec 3.2 has rule 5.5 for each node: the source is of a prefix of that router.
+static void path6_candidates(const Ip6PathArgs *args, uint8_t netif, const uint8_t *router)
 {
     Ip6SelectIo *const select = IDEMIP_IP6_SELECT_IO(args->select);
-    Ip6Select.source_clear(args->select);
     for (uint8_t slot = 0u; slot < IDEMIP_IP6_ADDRESSES; slot++)
     {
         const uint8_t *const addr = path6_address(args, netif, slot);
@@ -298,6 +297,29 @@ static embed_bool path6_source(const Ip6PathArgs *args, uint8_t netif, const uin
             .addr = addr, .netif = netif, .deprecated = deprecated, .temporary = temporary, .next_hop = assigned};
         Ip6Select.source_add(args->select);
     }
+}
+
+// RFC 6724 sec 4: "It is RECOMMENDED that the candidate source addresses be the set of unicast addresses assigned to
+// the interface that will be used to send to the destination (the "outgoing" interface). On routers, the candidate set
+// MAY include unicast addresses assigned to any interface that forwards packets". Rule 5 of sec 5 has the outgoing
+// interface first, so a router takes another one where that interface has no address of the scope.
+//
+// RFC 7084 sec 4.2: "If the IPv6 CE router does not acquire a global IPv6 address(es) from either SLAAC or DHCPv6, then
+// it MUST create a global IPv6 address(es) from its delegated prefix(es)"
+static embed_bool path6_source(const Ip6PathArgs *args, uint8_t netif, const uint8_t *router, Ip6Path *path)
+{
+    Ip6SelectIo *const select = IDEMIP_IP6_SELECT_IO(args->select);
+    Ip6Select.source_clear(args->select);
+    path6_candidates(args, netif, router);
+#if IDEMIP_RUNS_IP6_SUBNETS
+    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT && args->subnets != NULL; i++)
+    {
+        if (i != netif)
+        {
+            path6_candidates(args, i, NULL);
+        }
+    }
+#endif
     select->query_args = (Ip6SelectQueryArgs){.addr = args->dst, .netif = netif};
     Ip6Select.source_select(args->select);
     if (!select->found)

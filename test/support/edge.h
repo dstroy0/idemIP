@@ -120,6 +120,7 @@ static struct
     Dhcp6Prefix prefix[2];
     unsigned count;
     embed_bool silent;
+    embed_bool no_address; // it gives prefixes alone
     unsigned heard[IDEMIP_DHCP6_RELAY_REPL + 1u];
     uint8_t asked_len; // the prefix-length of the last hint
     uint8_t reply[FRAME];
@@ -667,7 +668,7 @@ static inline void serve(const uint8_t *ip)
         *put(IDEMIP_DHCP6_OPT_PREFERENCE, 1u) = 255u;
     }
     const uint8_t *const na = option_of(msg, len, IDEMIP_DHCP6_OPT_IA_NA);
-    if (na != NULL)
+    if (na != NULL && !g_server.no_address)
     {
         static const Addr6 lease = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0x55u, [15] = 1u};
         uint8_t *const at = put(IDEMIP_DHCP6_OPT_IA_NA, 40u);

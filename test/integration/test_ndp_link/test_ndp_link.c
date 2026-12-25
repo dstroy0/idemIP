@@ -68,6 +68,10 @@ void test_an_interface_that_comes_up_tests_its_link_local_address(void)
 // source address is not the unspecified address."
 // RFC 8504 sec 5.4: "Hosts MUST support the sending of Router Solicitations and the receiving of Router Advertisements
 // (RAs)."
+// RFC 7084 sec 4.2: "The IPv6 CE router MUST generate a link-local address and finish Duplicate Address Detection
+// according to [RFC4862] prior to sending any Router Solicitations on the interface."
+// RFC 7084 sec 4.2: "The source address used in the subsequent Router Solicitation MUST be the link-local address on
+// the WAN interface."
 void test_a_host_asks_for_a_router(void)
 {
     hosts_up(1u);
@@ -372,6 +376,8 @@ void test_a_message_that_is_not_valid_changes_nothing(void)
 // RFC 8504 sec 6.3: "Hosts MUST support IPv6 Stateless Address Autoconfiguration."
 // RFC 8504 sec 5.4: "Hosts MUST support the sending of Router Solicitations and the receiving of Router Advertisements
 // (RAs)."
+// RFC 7084 sec 4.2: "the IPv6 CE router MUST use Router Discovery as specified in [RFC4861] to discover a default
+// router(s) and install a default route(s) in its routing table with the discovered router's address as the next hop."
 void test_a_router_advertisement_configures_a_host(void)
 {
     hosts_up(1u);
