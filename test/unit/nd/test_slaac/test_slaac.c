@@ -1473,3 +1473,53 @@ void test_drop_temporaries_removes_only_the_temporary_addresses(void)
     find_addr(work_a, g_formed);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
 }
+
+// --- the wait ----------------------------------------------------------------
+
+static uint32_t wait_at(uint32_t now_ms)
+{
+    IO(work_a)->tick_args.now_ms = now_ms;
+    Slaac.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    return IO(work_a)->until_ms;
+}
+
+// The wait ends when the tick has its next step: the successor of a temporary address, the end of a preferred lifetime,
+// and the end of a valid one. A lifetime of infinity has no end.
+void test_the_wait_ends_at_the_next_step(void)
+{
+    Slaac.clear(work_a);
+    link_local(work_a, g_iid, 64u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(T0_MS));
+    feed_prefix(work_a, g_prefix, 64u, 200u, 100u, T0_MS, EMBED_TRUE, EMBED_FALSE);
+    const uint32_t ends[2] = {T0_MS + 100000u, T0_MS + 200000u};
+    uint32_t now = T0_MS;
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        TEST_ASSERT_EQUAL_UINT32(ends[i] - now, wait_at(now));
+        now = ends[i];
+        tick_at(work_a, now - 1u);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IO(work_a)->status, "the tick had work before the wait ended");
+        TEST_ASSERT_EQUAL_UINT32(0u, wait_at(now));
+        tick_at(work_a, now);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    }
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(now));
+    // RFC 8981 sec 3.5 has the successor REGEN_ADVANCE before the end.
+    stable_and_temporary(work_a);
+    const uint32_t due = T0_MS + (IDEMIP_SLAAC_TEMP_PREFERRED_S * 1000u) - REGEN_MS;
+    TEST_ASSERT_EQUAL_UINT32(due - T0_MS, wait_at(T0_MS));
+    tick_at(work_a, due);
+    TEST_ASSERT_TRUE(IO(work_a)->regenerate);
+    TEST_ASSERT_EQUAL_UINT32(REGEN_MS, wait_at(due));
+    // A new preferred lifetime that ends before that time has the successor due now.
+    stable_and_temporary(work_a);
+    feed_prefix(work_a, g_prefix, 64u, 7u * DAY_S, 1u, T0_MS, EMBED_TRUE, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_UINT32(0u, wait_at(T0_MS));
+    Slaac.wait(NULL);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0, .bytes = IDEMIP_SLAAC_BORROW);
+    Slaac.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, IO(work_a)->until_ms);
+}

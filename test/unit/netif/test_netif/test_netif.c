@@ -534,7 +534,7 @@ void test_every_entry_is_present(void)
 // The flag and offload masks name every bit their enums define, so a caller can test a whole word.
 void test_the_masks_cover_their_enums(void)
 {
-    TEST_ASSERT_EQUAL_HEX16(0x003Fu, IDEMIP_NETIF_FLAG_MASK);
+    TEST_ASSERT_EQUAL_HEX16(0x007Fu, IDEMIP_NETIF_FLAG_MASK);
     TEST_ASSERT_EQUAL_HEX16(0x007Fu, IDEMIP_NETIF_CHKSUM_MASK);
 }
 

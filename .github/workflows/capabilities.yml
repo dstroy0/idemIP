@@ -166,6 +166,7 @@ jobs:
           -DIDEMIP_ENABLE_RA_UNICAST=OFF
           -DIDEMIP_ENABLE_SSM=OFF
           -DIDEMIP_ENABLE_PD_PREFERRED=OFF
+          -DIDEMIP_ENABLE_NDP=OFF
 
       - name: Build
         run: cmake --build build

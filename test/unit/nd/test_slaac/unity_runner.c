@@ -88,6 +88,7 @@ extern void test_each_prefix_has_its_own_temporary_address(void);
 extern void test_a_temporary_address_does_not_stand_in_for_the_stable_one(void);
 extern void test_a_temporary_address_invalidates_on_its_valid_lifetime(void);
 extern void test_drop_temporaries_removes_only_the_temporary_addresses(void);
+extern void test_the_wait_ends_at_the_next_step(void);
 
 
 /*=======Mock Management=====*/
@@ -228,6 +229,7 @@ int main(void)
   run_test(test_a_temporary_address_does_not_stand_in_for_the_stable_one, "test_a_temporary_address_does_not_stand_in_for_the_stable_one", 1438);
   run_test(test_a_temporary_address_invalidates_on_its_valid_lifetime, "test_a_temporary_address_invalidates_on_its_valid_lifetime", 1451);
   run_test(test_drop_temporaries_removes_only_the_temporary_addresses, "test_drop_temporaries_removes_only_the_temporary_addresses", 1462);
+  run_test(test_the_wait_ends_at_the_next_step, "test_the_wait_ends_at_the_next_step", 1489);
 
   return UNITY_END();
 }

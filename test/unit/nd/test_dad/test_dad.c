@@ -1568,3 +1568,85 @@ void test_an_optimistic_link_local_address_does_not_announce_itself(void)
 }
 #endif
 #endif
+
+// --- the wait, and a solicitation that did not go out ------------------------
+
+static uint32_t wait_at(uint32_t now_ms)
+{
+    IO(work_a)->tick_args.now_ms = now_ms;
+    Dad.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    return IO(work_a)->until_ms;
+}
+
+// The wait ends when the tick has its next step, and an address that passed its test has none.
+void test_the_wait_ends_at_the_next_step(void)
+{
+    bind_cfg(work_a, &g_cfg_one);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(1000u));
+    start_at(work_a, g_global, 1000u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
+    TEST_ASSERT_EQUAL_UINT32(0u, wait_at(1000u));
+    tick_at(work_a, 1000u);
+    TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+    TEST_ASSERT_EQUAL_UINT32(1000u, wait_at(1000u));
+    TEST_ASSERT_EQUAL_UINT32(1u, wait_at(1999u));
+    tick_at(work_a, 1999u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IO(work_a)->status, "the tick had work before the wait ended");
+    TEST_ASSERT_EQUAL_UINT32(0u, wait_at(2000u));
+    tick_at(work_a, 2000u);
+    TEST_ASSERT_TRUE(IO(work_a)->unique);
+    // RFC 9131 sec 6.1.2 can have advertisements after the test. Then the wait has no end.
+    for (uint32_t at = 2000u; at < 60000u; at += 1000u)
+    {
+        tick_at(work_a, at);
+    }
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(60000u));
+    Dad.wait(NULL);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0, .bytes = IDEMIP_DAD_BORROW);
+    Dad.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, IO(work_a)->until_ms);
+}
+
+static IdemIpStatus unsent(const uint8_t *addr)
+{
+    IO(work_a)->addr_args.addr = addr;
+    Dad.unsent(work_a);
+    return IO(work_a)->status;
+}
+
+// RFC 4862 sec 5.4: "considered unique if none of the tests indicate the presence of a duplicate address within
+// RetransTimer milliseconds after having sent DupAddrDetectTransmits Neighbor Solicitations." One that did not go out
+// does not count, so the same solicitation is due again and RetransTimer starts with it.
+void test_a_solicitation_that_did_not_go_out_is_due_again(void)
+{
+    bind_cfg(work_a, &g_cfg_three);
+    start_at(work_a, g_global, 1000u, EMBED_FALSE, EMBED_FALSE, 1000u, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, unsent(g_global), "no solicitation came yet");
+    uint32_t at = 1000u;
+    for (unsigned nth = 0u; nth < 3u; nth++)
+    {
+        for (unsigned lost = 0u; lost < 2u; lost++)
+        {
+            tick_at(work_a, at);
+            TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, unsent(g_global));
+            TEST_ASSERT_EQUAL_UINT8(nth, IO(work_a)->sent);
+            TEST_ASSERT_EQUAL_UINT32(0u, wait_at(at));
+            at += 5000u;
+        }
+        tick_at(work_a, at);
+        TEST_ASSERT_TRUE(IO(work_a)->send_ns);
+        TEST_ASSERT_EQUAL_UINT8(nth + 1u, IO(work_a)->sent);
+        TEST_ASSERT_EQUAL_UINT32(1000u, wait_at(at));
+        at += 1000u;
+    }
+    tick_at(work_a, at);
+    TEST_ASSERT_TRUE(IO(work_a)->unique);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, unsent(g_global), "the test is over");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, unsent(g_global2));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, unsent(NULL));
+    Dad.unsent(NULL);
+    arm(work_a, WORK_A_BYTES);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, unsent(g_global));
+}

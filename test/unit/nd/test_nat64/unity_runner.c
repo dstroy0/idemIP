@@ -24,6 +24,8 @@ extern void test_a_record_gives_a_prefix_of_each_length(void);
 extern void test_a_well_known_address_that_is_there_twice_does_not_mark_the_prefix(void);
 extern void test_a_record_asks_for_a_new_query_before_it_expires(void);
 extern void test_the_prefix_of_a_router_comes_before_that_of_a_record(void);
+extern void test_the_wait_ends_with_a_prefix(void);
+extern void test_an_option_that_repeats_the_list_changes_nothing(void);
 
 
 /*=======Mock Management=====*/
@@ -100,6 +102,8 @@ int main(void)
   run_test(test_a_well_known_address_that_is_there_twice_does_not_mark_the_prefix, "test_a_well_known_address_that_is_there_twice_does_not_mark_the_prefix", 360);
   run_test(test_a_record_asks_for_a_new_query_before_it_expires, "test_a_record_asks_for_a_new_query_before_it_expires", 388);
   run_test(test_the_prefix_of_a_router_comes_before_that_of_a_record, "test_the_prefix_of_a_router_comes_before_that_of_a_record", 417);
+  run_test(test_the_wait_ends_with_a_prefix, "test_the_wait_ends_with_a_prefix", 445);
+  run_test(test_an_option_that_repeats_the_list_changes_nothing, "test_an_option_that_repeats_the_list_changes_nothing", 472);
 
   return UNITY_END();
 }

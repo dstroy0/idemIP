@@ -223,6 +223,7 @@ typedef struct
  * @var OutputPath6Args::dst   the destination
  * @var OutputPath6Args::src   the source, or null to have one chosen
  * @var OutputPath6Args::netif the interface to send on, or IDEMIP_OUTPUT_NETIF_ANY
+ * @var OutputPath6Args::neighbor the destination is a node of that link, so no router is in the path
  * @var OutputPath6Args::advice what the caller knows of the path. Good advice confirms the neighbor that is the first
  * hop. RFC 4861 Appendix E.1 has negative advice as no replacement for Neighbor Unreachability Detection, so bad advice
  * changes nothing
@@ -233,6 +234,7 @@ typedef struct
     const uint8_t *src;
     uint8_t netif;
     IdemIpOutputAdvice advice;
+    embed_bool neighbor;
 } OutputPath6Args;
 
 /**
@@ -256,6 +258,10 @@ typedef struct
  * @var OutputSend6Args::df            a packet that is longer than the path takes is an error, and no fragment goes out
  * @var OutputSend6Args::no_copy       a packet to a group that this host is in has no copy for this host. RFC 3493 sec
  *                                     5.2 has the copy as the default
+ * @var OutputSend6Args::at_once       the packet goes into the ring in this call, or it is BUSY and does not wait
+ *                                     here. It has one frame. A test of Duplicate Address Detection starts its timer
+ *                                     from the frame. A neighbor with no hardware address yet does not count
+ * @var OutputSend6Args::neighbor      the destination is a node of the link of @c netif, so no router is in the path
  */
 typedef struct
 {
@@ -273,6 +279,8 @@ typedef struct
     uint8_t hop_limit;
     embed_bool df;
     embed_bool no_copy;
+    embed_bool at_once;
+    embed_bool neighbor;
 } OutputSend6Args;
 
 /**

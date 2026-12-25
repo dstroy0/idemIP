@@ -76,6 +76,9 @@ typedef union {
 #if IDEMIP_ENABLE_IPV6
         uint8_t *nd6;
 #endif
+#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP
+        uint8_t *ndp;
+#endif
         uint8_t *out;
         size_t out_cap;
     } f;
@@ -429,7 +432,35 @@ static embed_bool t_service_nd6(uint8_t *work, uint8_t netif)
         Output.solicit6(ctx->output);
     }
 #endif
+#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP
+    if (nd->router_solicit && row->f.ndp != NULL)
+    {
+        IDEMIP_NDP_IO(row->f.ndp)->tick_args = (NdpTickArgs){.now_ms = ctx->now_ms, .rand = ctx->rand};
+        Ndp.solicit(row->f.ndp);
+    }
+#endif
     return EMBED_TRUE;
+}
+
+// The addresses of one interface: their tests, their lifetimes, and the messages that are due.
+static embed_bool t_service_ndp(uint8_t *work, uint8_t netif)
+{
+#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP
+    const TickCtx *const ctx = T_CTX(work);
+    uint8_t *const unit = T_IF_AT(work, netif)->f.ndp;
+    if (unit == NULL)
+    {
+        return EMBED_FALSE;
+    }
+    IDEMIP_NDP_IO(unit)->tick_args = (NdpTickArgs){.now_ms = ctx->now_ms, .rand = ctx->rand};
+    Ndp.tick(unit);
+    T_IO(work)->netif = netif;
+    return (embed_bool)(IDEMIP_NDP_IO(unit)->status == IDEMIP_OK);
+#else
+    (void)work;
+    (void)netif;
+    return EMBED_FALSE;
+#endif
 }
 
 // Ends each packet past its bound, and reports no step. The flush phase gives their descriptors back.
@@ -725,6 +756,9 @@ void idemip_tick_if_bind(uint8_t *work)
 #if IDEMIP_ENABLE_IPV6
     row->f.nd6 = io->if_args.nd6;
 #endif
+#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP
+    row->f.ndp = io->if_args.ndp;
+#endif
     row->f.out = io->if_args.out;
     row->f.out_cap = io->if_args.out_cap;
     io->status = IDEMIP_OK;
@@ -856,7 +890,7 @@ void idemip_tick_service(uint8_t *work)
         case IDEMIP_TICK_UNIT_ND6:
             while (ctx->if_cursor < (uint8_t)IDEMIP_NETIF_COUNT && !ran)
             {
-                ran = t_service_nd6(work, ctx->if_cursor);
+                ran = (embed_bool)(t_service_nd6(work, ctx->if_cursor) || t_service_ndp(work, ctx->if_cursor));
                 if (!ran)
                 {
                     ctx->if_cursor++;
@@ -1008,6 +1042,15 @@ static uint32_t t_until(uint8_t *work, uint32_t now)
             Nd6.wait(cache);
             until = t_less(until, IDEMIP_ND6_IO(cache)->until_ms);
         }
+#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP
+        uint8_t *const unit = T_IF_AT(work, i)->f.ndp;
+        if (unit != NULL)
+        {
+            IDEMIP_NDP_IO(unit)->tick_args.now_ms = now;
+            Ndp.wait(unit);
+            until = t_less(until, IDEMIP_NDP_IO(unit)->until_ms);
+        }
+#endif
     }
     if (ctx->ip6_reass != NULL)
     {

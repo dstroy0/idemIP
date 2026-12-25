@@ -125,4 +125,12 @@ uint32_t idemip_ms_sooner(uint32_t until_ms, uint32_t now_ms, uint32_t deadline_
     return (wait < until_ms) ? wait : until_ms;
 }
 
+uint32_t idemip_ms_nearer(uint32_t until_ms, IdemIpMs now, IdemIpMs at)
+{
+    const IdemIpMs left = (at > now) ? at - now : 0u;
+    // Explicit cast narrows the wait, which its bound has below 32 bits.
+    const uint32_t wait = (left < IDEMIP_MS_WAIT_MAX) ? (uint32_t)left : IDEMIP_MS_WAIT_MAX;
+    return (wait < until_ms) ? wait : until_ms;
+}
+
 EMBED_END_DECLS

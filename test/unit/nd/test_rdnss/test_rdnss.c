@@ -827,3 +827,38 @@ void test_the_place_the_next_address_goes_follows_an_eviction_in_front_of_it(voi
     find_addr(work_a, g_c);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IO(work_a)->status, "a server the eviction did not reach went anyway");
 }
+
+// --- the wait ----------------------------------------------------------------
+
+static uint32_t wait_at(uint32_t now_ms)
+{
+    IO(work_a)->tick_args.now_ms = now_ms;
+    Rdnss.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    return IO(work_a)->until_ms;
+}
+
+// The wait ends when the first entry expires, and a lifetime of infinity has no end (RFC 8106 sec 5.1). Sec 6.1: "When
+// the current time becomes larger than Expiration-time, this entry is regarded as expired".
+void test_the_wait_ends_with_the_first_lifetime(void)
+{
+    const uint8_t *const first[1] = {g_a};
+    const uint8_t *const second[1] = {g_b};
+    Rdnss.clear(work_a);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(1000u));
+    feed(work_a, 0xFFFFFFFFu, 1000u, first, 1u);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(1000u));
+    feed(work_a, 100u, 1000u, second, 1u);
+    TEST_ASSERT_EQUAL_UINT32(100001u, wait_at(1000u));
+    tick_at(work_a, 101000u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IO(work_a)->status, "the tick had work before the wait ended");
+    TEST_ASSERT_EQUAL_UINT32(0u, wait_at(101001u));
+    tick_at(work_a, 101001u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(101001u));
+    Rdnss.wait(NULL);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0, .bytes = IDEMIP_RDNSS_BORROW);
+    Rdnss.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, IO(work_a)->until_ms);
+}

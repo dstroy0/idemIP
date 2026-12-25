@@ -163,6 +163,7 @@ typedef struct
  * @var SlaacIo::addr_args       the address a find or a remove names
  * @var SlaacIo::tick_args       the clock a tick ages the list against
  * @var SlaacIo::status          what the call reports: OK, BUSY, or ERR
+ * @var SlaacIo::until_ms   what wait reports
  * @var SlaacIo::addr            the address the call formed, matched or aged, IDEMIP_IP6_ADDR_LEN
  *                               octets. Copied rather than pointed at, so an invalidated address is
  *                               still readable after its slot is freed.
@@ -208,6 +209,7 @@ typedef struct
 
     embed_stored_u64 valid_at;
     embed_stored_u64 preferred_at;
+    uint32_t until_ms;
     uint8_t addr[IDEMIP_IP6_ADDR_LEN];
     IdemIpStatus status;
     uint8_t entry;
@@ -290,6 +292,8 @@ typedef struct
  * @var SlaacNs::remove     drop an address from the list, freeing its slot
  * @var SlaacNs::tick       age the list per sec 5.5.4: one deprecation, one invalidation or one RFC
  *                          8981 regeneration per call, and IDEMIP_BUSY when nothing was due
+ * @var SlaacNs::wait  the milliseconds from @ref SlaacTickArgs::now_ms to the next work of tick, into @ref
+ * SlaacIo::until_ms: 0 for work that is due, and IDEMIP_TIMEOUT_FOREVER for none
  * @var SlaacNs::temporary_in form an RFC 8981 sec 3.4 temporary address on a prefix the list holds a
  *                          stable address for. An identifier already in the list is ERR, with
  *                          @ref SlaacIo::entry set to the address, and the caller draws another. A
@@ -308,6 +312,7 @@ typedef struct
     void (*const get)(uint8_t *work);
     void (*const remove)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
     void (*const temporary_in)(uint8_t *work);
     void (*const drop_temporaries)(uint8_t *work);
 } SlaacNs;
@@ -322,6 +327,7 @@ void idemip_slaac_find(uint8_t *work);
 void idemip_slaac_get(uint8_t *work);
 void idemip_slaac_remove(uint8_t *work);
 void idemip_slaac_tick(uint8_t *work);
+void idemip_slaac_wait(uint8_t *work);
 void idemip_slaac_temporary_in(uint8_t *work);
 void idemip_slaac_drop_temporaries(uint8_t *work);
 
@@ -342,6 +348,7 @@ EMBED_TABLE_STORAGE SlaacNs Slaac EMBED_UNUSED = {.clear = idemip_slaac_clear,
                                                   .get = idemip_slaac_get,
                                                   .remove = idemip_slaac_remove,
                                                   .tick = idemip_slaac_tick,
+                                                  .wait = idemip_slaac_wait,
                                                   .temporary_in = idemip_slaac_temporary_in,
                                                   .drop_temporaries = idemip_slaac_drop_temporaries};
 // Every slot index counts the addresses the borrow holds, so IDEMIP_SLAAC_NONE names none of them.

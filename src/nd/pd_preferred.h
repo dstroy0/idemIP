@@ -48,6 +48,7 @@ typedef struct
  * @var PdPreferredIo::option_args one Prefix Information Option that arrived
  * @var PdPreferredIo::tick_args   the clock of a tick
  * @var PdPreferredIo::status      what the call reports: OK, BUSY, or ERR
+ * @var PdPreferredIo::until_ms    what wait reports
  * @var PdPreferredIo::prefixes    the prefixes that the list holds
  * @var PdPreferredIo::ignored     the option says nothing to the list
  * @var PdPreferredIo::changed     the call added a prefix to the list or removed one. A client that holds a delegated
@@ -64,6 +65,7 @@ typedef struct
     PdPreferredOptionArgs option_args;
     PdPreferredTickArgs tick_args;
 
+    uint32_t until_ms;
     IdemIpStatus status;
     uint8_t prefixes;
     embed_bool ignored;
@@ -114,6 +116,9 @@ typedef struct
  *
  * @var PdPreferredNs::clear     zero the context and the list, and mark the borrow cleared
  * @var PdPreferredNs::option_in one Prefix Information Option, with the P flag or without it
+ * @var PdPreferredNs::wait      the milliseconds from @ref PdPreferredTickArgs::now_ms to the next work of tick, into
+ *                               @ref PdPreferredIo::until_ms: 0 for work that is due, and IDEMIP_TIMEOUT_FOREVER for
+ *                               none
  * @var PdPreferredNs::tick      take the expired prefixes out. BUSY when there is none
  */
 typedef struct
@@ -121,15 +126,19 @@ typedef struct
     void (*const clear)(uint8_t *work);
     void (*const option_in)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
 } PdPreferredNs;
 
 void idemip_pd_preferred_clear(uint8_t *work);
 void idemip_pd_preferred_option_in(uint8_t *work);
 void idemip_pd_preferred_tick(uint8_t *work);
+void idemip_pd_preferred_wait(uint8_t *work);
 
 /** @brief The one symbol this module exports. It is constant, so it costs no RAM. */
-EMBED_TABLE_STORAGE PdPreferredNs PdPreferred EMBED_UNUSED = {
-    .clear = idemip_pd_preferred_clear, .option_in = idemip_pd_preferred_option_in, .tick = idemip_pd_preferred_tick};
+EMBED_TABLE_STORAGE PdPreferredNs PdPreferred EMBED_UNUSED = {.clear = idemip_pd_preferred_clear,
+                                                              .option_in = idemip_pd_preferred_option_in,
+                                                              .tick = idemip_pd_preferred_tick,
+                                                              .wait = idemip_pd_preferred_wait};
 
 EMBED_STATIC_ASSERT(IDEMIP_PD_PREFERRED_PREFIXES >= 1u && IDEMIP_PD_PREFERRED_PREFIXES < 255u,
                     "IDEMIP_PD_PREFERRED_PREFIXES must be 1 to 254: a slot is one octet, and 255 names none");

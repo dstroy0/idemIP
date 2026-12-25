@@ -1,0 +1,677 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+//
+// Two hosts on one link, and a router that the suite plays. Each host is a whole receive path, send path, Neighbor
+// Discovery and tick. The suite moves frames and reads the clock. It takes no decision of Neighbor Discovery.
+//
+// test/ is exempt from the src/ style rules, so this reads as plain host C.
+
+#include "test/support/nd_host.h"
+
+void setUp(void)
+{
+    hosts_reset();
+}
+
+void tearDown(void)
+{
+    // Each borrow goes back with the pool of the case.
+}
+
+// --- the link-local address --------------------------------------------------
+
+// RFC 4862 sec 5.4.2: "Before sending a Neighbor Solicitation, an interface MUST join the all-nodes multicast address
+// and the solicited-node multicast address of the tentative address." The Report of the join goes first.
+void test_an_interface_that_comes_up_tests_its_link_local_address(void)
+{
+    hosts_up(1u);
+    const Packet *const p = next_test(0u);
+    const uint8_t *const msg = icmp_of(p);
+    const uint8_t *const target = msg + IDEMIP_ICMP6_OFF_NS_TARGET;
+    Addr6 group;
+    idemip_ip6_addr_solicited(group, target);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_unspecified, idemip_ip6_src(ip_of(p)), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(group, idemip_ip6_dst(ip_of(p)), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT8(255u, idemip_ip6_hop_limit(ip_of(p)));
+    TEST_ASSERT_EQUAL_HEX8(0xFEu, target[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x80u, target[1]);
+    TEST_ASSERT_TRUE(p->at - START <= IDEMIP_ND6_MAX_RTR_SOLICITATION_DELAY_MS);
+    const Packet *const report = sent(0u, 143u, 0u);
+    TEST_ASSERT_NOT_NULL_MESSAGE(report, "no Report of the group came");
+    TEST_ASSERT_TRUE_MESSAGE(report < p, "the solicitation came before the Report");
+    TEST_ASSERT_TRUE(in_group(0u, target));
+#if IDEMIP_ENABLE_ND6_ENHANCED_DAD
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_ND_OPT_NONCE, msg[IDEMIP_ICMP6_NS_HDR_LEN]);
+    TEST_ASSERT_EQUAL_UINT8(1u, msg[IDEMIP_ICMP6_NS_HDR_LEN + 1u]);
+#endif
+    // The address is tentative for RetransTimer after the solicitation, and then it is the one of the interface.
+    const uint32_t at = p->at;
+    run_for(at + IDEMIP_ND6_RETRANS_TIMER_MS - 1u - g_now);
+    TEST_ASSERT_NULL(link_local(0u));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(target, address(0u, 0xFEu, IDEMIP_NETIF_ADDR6_TENTATIVE, 0u), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8(0u, events(0u));
+    run_for(1u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(target, link_local(0u), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_ADDRESS, events(0u));
+    TEST_ASSERT_EQUAL_UINT(1u, count(0u, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT));
+}
+
+// RFC 4861 sec 6.3.7 has the Router Solicitation go to all routers from an address of the interface or from the
+// unspecified one, and sec 4.1 has no Source Link-Layer Address with the second.
+void test_a_host_asks_for_a_router(void)
+{
+    hosts_up(1u);
+    run_for(20000u);
+    unsigned named = 0u;
+    const unsigned asked = count(0u, (uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT);
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT(2u, asked);
+    for (unsigned i = 0u; i < asked; i++)
+    {
+        const Packet *const p = sent(0u, (uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT, i);
+        const uint8_t *const ip = ip_of(p);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_all_routers, idemip_ip6_dst(ip), IDEMIP_IP6_ADDR_LEN);
+        TEST_ASSERT_EQUAL_UINT8(255u, idemip_ip6_hop_limit(ip));
+        if (idemip_bytes_eq(idemip_ip6_src(ip), g_unspecified, IDEMIP_IP6_ADDR_LEN))
+        {
+            TEST_ASSERT_EQUAL_UINT16(IDEMIP_ICMP6_RS_HDR_LEN, idemip_ip6_payload_len(ip));
+            continue;
+        }
+        named++;
+        const uint8_t *const option = icmp_of(p) + IDEMIP_ICMP6_RS_HDR_LEN;
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(link_local(0u), idemip_ip6_src(ip), IDEMIP_IP6_ADDR_LEN);
+        TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_ND_OPT_SLLA, option[0]);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[0], option + 2, IDEMIP_MAC_LEN);
+    }
+    TEST_ASSERT_NOT_EQUAL_UINT(0u, named);
+}
+
+// A link that gives a host its own solicitations back has the nonce of RFC 7527 to tell them from those of another one.
+void test_a_solicitation_that_comes_back_is_no_duplicate(void)
+{
+#if IDEMIP_ENABLE_ND6_ENHANCED_DAD
+    g_echo = EMBED_TRUE;
+    hosts_up(1u);
+    const uint8_t *const target = icmp_of(next_test(0u)) + IDEMIP_ICMP6_OFF_NS_TARGET;
+    run_for(3000u);
+    // sec 4.1 sends more of them while they come back.
+    TEST_ASSERT_GREATER_THAN_UINT(1u, count(0u, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT));
+    TEST_ASSERT_NULL(link_local(0u));
+    g_echo = EMBED_FALSE;
+    run_for(10000u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(target, link_local(0u), IDEMIP_IP6_ADDR_LEN);
+#else
+    TEST_IGNORE_MESSAGE("the build has no Enhanced Duplicate Address Detection");
+#endif
+}
+
+// RFC 7217 sec 6: a duplicate gets a new identifier, and the number of tries has a limit.
+void test_a_duplicate_address_gets_a_new_identifier(void)
+{
+    hosts_up(1u);
+    Addr6 seen[IDEMIP_IID_IDGEN_RETRIES + 1u];
+    const unsigned tries = IDEMIP_IID_IDGEN_RETRIES + 1u;
+    for (unsigned i = 0u; i < tries; i++)
+    {
+        const uint8_t *const target = icmp_of(next_test(i)) + IDEMIP_ICMP6_OFF_NS_TARGET;
+        keep(seen[i], target);
+        for (unsigned j = 0u; j < i; j++)
+        {
+            TEST_ASSERT_FALSE(idemip_bytes_eq(seen[j], seen[i], IDEMIP_IP6_ADDR_LEN));
+        }
+        TEST_ASSERT_TRUE(in_group(0u, seen[i]));
+        // Another node has the address, and says so.
+        answer(seen[i], IDEMIP_ICMP6_NA_FLAG_O, g_mac[ROUTER]);
+        tell(seen[i], g_all_nodes);
+        run_for(1u);
+        TEST_ASSERT_NULL(address(0u, 0xFEu, IDEMIP_NETIF_ADDR6_TENTATIVE, 0u));
+        const uint8_t end = (i + 1u == tries) ? IDEMIP_NDP_EV_FAILED : 0u;
+        TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_DUPLICATE | end, events(0u));
+        run_for(20u);
+        TEST_ASSERT_FALSE_MESSAGE(in_group(0u, seen[i]), "the group of the duplicate is still there");
+    }
+    run_for(9000u);
+    TEST_ASSERT_EQUAL_UINT(tries, count(0u, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT));
+    TEST_ASSERT_NULL(link_local(0u));
+}
+
+// RFC 4862 sec 5.4.3: a solicitation of another node that tests the same address makes it a duplicate for both.
+void test_a_test_of_the_same_address_by_another_node_is_a_duplicate(void)
+{
+    hosts_up(1u);
+    Addr6 target;
+    keep(target, icmp_of(next_test(0u)) + IDEMIP_ICMP6_OFF_NS_TARGET);
+    Addr6 group;
+    idemip_ip6_addr_solicited(group, target);
+    // One that asks for the hardware address of a tentative address gets no answer and changes nothing.
+    solicitation(target, g_mac[ROUTER]);
+    tell(g_router, group);
+    run_for(1u);
+    TEST_ASSERT_EQUAL_UINT(0u, count(0u, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_ADVERT));
+    TEST_ASSERT_NOT_NULL(address(0u, 0xFEu, IDEMIP_NETIF_ADDR6_TENTATIVE, 0u));
+    solicitation(target, NULL);
+    tell(g_unspecified, group);
+    run_for(1u);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_DUPLICATE, events(0u));
+    TEST_ASSERT_EQUAL_UINT(0u, count(0u, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_ADVERT));
+    run_for(6000u);
+    TEST_ASSERT_NOT_NULL(link_local(0u));
+    TEST_ASSERT_FALSE(idemip_bytes_eq(target, link_local(0u), IDEMIP_IP6_ADDR_LEN));
+}
+
+// RFC 4862 sec 5.4.5: a duplicate that comes from the hardware address turns IPv6 off on the interface.
+void test_a_duplicate_hardware_address_turns_the_interface_off(void)
+{
+    g_config[0].iid = g_msg;
+    hosts_up(1u);
+    static const Addr6 eui = {0xFEu, 0x80u, [8] = 0u, [11] = 0xFFu, [12] = 0xFEu, [15] = 0x0Au};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(eui, icmp_of(next_test(0u)) + IDEMIP_ICMP6_OFF_NS_TARGET, IDEMIP_IP6_ADDR_LEN);
+    answer(eui, IDEMIP_ICMP6_NA_FLAG_O, g_mac[ROUTER]);
+    tell(eui, g_all_nodes);
+    run_for(1u);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_DUPLICATE | IDEMIP_NDP_EV_DISABLED, events(0u));
+    run_for(100u);
+    const unsigned frames = g_logged;
+    advertise_prefix(1000u, 1000u);
+    run_for(9000u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(frames + 1u, g_logged, "the interface still sends");
+    TEST_ASSERT_NULL(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_TENTATIVE, 0u));
+    TEST_ASSERT_NULL(global(0u));
+}
+
+// The probe is the only test of an address, so a ring with no room delays it and does not lose it.
+void test_a_full_ring_does_not_lose_the_test(void)
+{
+    hosts_up(1u);
+    g_host[0].room = 0u;
+    run_for(4000u);
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    TEST_ASSERT_NULL_MESSAGE(link_local(0u), "an address that no node heard of is in use");
+    g_host[0].room = 1000u;
+    const uint32_t at = next_test(0u)->at;
+    run_for(IDEMIP_ND6_RETRANS_TIMER_MS + 100u);
+    TEST_ASSERT_TRUE(at - START >= 4000u);
+    TEST_ASSERT_NOT_NULL(link_local(0u));
+}
+
+// --- two neighbors -----------------------------------------------------------
+
+// RFC 4861 sec 7.2: the sender asks, the target answers, and the packet that waited goes.
+void test_two_hosts_find_each_other(void)
+{
+    hosts_up(2u);
+    run_for(4000u);
+    Addr6 peer;
+    Addr6 own;
+    keep(peer, link_local(1u));
+    keep(own, link_local(0u));
+    TEST_ASSERT_FALSE(idemip_bytes_eq(peer, own, IDEMIP_IP6_ADDR_LEN));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, peer, own));
+    run_for(5u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_host[1].got);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(own, g_host[1].from, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, neighbor(0u, peer)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_REACHABLE, neighbor(0u, peer)->state);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[1], neighbor(0u, peer)->lladdr, IDEMIP_MAC_LEN);
+    // sec 7.2.3: the target learns of the one that asks, as STALE.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, neighbor(1u, own)->status);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[0], neighbor(1u, own)->lladdr, IDEMIP_MAC_LEN);
+    // sec 7.2.4: the answer to a solicitation of a group has the option and the flags S and O.
+    const Packet *const p = sent(1u, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_ADVERT, 0u);
+    TEST_ASSERT_NOT_NULL(p);
+    const uint8_t *const msg = icmp_of(p);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O, msg[IDEMIP_ICMP6_OFF_NA_FLAGS]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(own, idemip_ip6_dst(ip_of(p)), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(peer, idemip_ip6_src(ip_of(p)), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT8(255u, idemip_ip6_hop_limit(ip_of(p)));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_ND_OPT_TLLA, msg[IDEMIP_ICMP6_NA_HDR_LEN]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[1], msg + IDEMIP_ICMP6_NA_HDR_LEN + 2u, IDEMIP_MAC_LEN);
+}
+
+// RFC 4861 sec 7.2.4: "If the source of the solicitation is the unspecified address, the node MUST set the Solicited
+// flag to zero and multicast the advertisement to the all-nodes address."
+void test_the_owner_defends_its_address(void)
+{
+    hosts_up(1u);
+    run_for(4000u);
+    Addr6 group;
+    idemip_ip6_addr_solicited(group, link_local(0u));
+    solicitation(link_local(0u), NULL);
+    tell(g_unspecified, group);
+    run_for(2u);
+    const Packet *const p = sent(0u, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_ADVERT, 0u);
+    TEST_ASSERT_NOT_NULL(p);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP6_NA_FLAG_O, icmp_of(p)[IDEMIP_ICMP6_OFF_NA_FLAGS]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_all_nodes, idemip_ip6_dst(ip_of(p)), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, neighbor(0u, g_unspecified)->status);
+    // RFC 4862 sec 5.4.4 (2): an advertisement for an address that the interface has says that another node has it too.
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_ADDRESS, events(0u));
+    answer(link_local(0u), IDEMIP_ICMP6_NA_FLAG_O, g_mac[ROUTER]);
+    tell(link_local(0u), g_all_nodes);
+    run_for(1u);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_DUPLICATE, events(0u));
+    TEST_ASSERT_NOT_NULL(link_local(0u));
+}
+
+// RFC 4861 sec 7.1.1 and sec 7.1.2 have a node discard each of these. The good one of each pair is the control.
+void test_a_message_that_is_not_valid_changes_nothing(void)
+{
+    static const Addr6 peer = {0xFEu, 0x80u, [15] = 0x77u};
+    static const Addr6 other = {0xFEu, 0x80u, [15] = 0x78u};
+    hosts_up(1u);
+    run_for(4000u);
+    Addr6 own;
+    Addr6 group;
+    keep(own, link_local(0u));
+    idemip_ip6_addr_solicited(group, own);
+    const uint8_t na = (uint8_t)IDEMIP_ICMP6_NEIGHBOR_ADVERT;
+    // A solicitation from the unspecified address that goes to the target itself, and one with the option.
+    solicitation(own, NULL);
+    tell(g_unspecified, own);
+    solicitation(own, g_mac[ROUTER]);
+    tell(g_unspecified, group);
+    // A target that is a group.
+    solicitation(g_all_nodes, g_mac[ROUTER]);
+    tell(peer, own);
+    // One that a router forwarded.
+    solicitation(own, g_mac[ROUTER]);
+    tell_from(peer, own, 254u);
+    // One about an address that this host does not have.
+    solicitation(other, g_mac[ROUTER]);
+    tell(peer, own);
+    run_for(3u);
+    TEST_ASSERT_EQUAL_UINT(0u, count(0u, na));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, neighbor(0u, peer)->status);
+    solicitation(own, g_mac[ROUTER]);
+    tell(peer, own);
+    run_for(3u);
+    TEST_ASSERT_EQUAL_UINT(1u, count(0u, na));
+    // RFC 4861 sec 7.3.3: the answer went to a STALE neighbor, so its state is DELAY.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_DELAY, neighbor(0u, peer)->state);
+    // An advertisement to a group with the Solicited flag, and one about a group.
+    answer(peer, (uint8_t)(IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O), g_mac[1]);
+    tell(peer, g_all_nodes);
+    answer(g_all_nodes, IDEMIP_ICMP6_NA_FLAG_O, g_mac[1]);
+    tell(peer, own);
+    // sec 7.2.5: "If no entry exists, the advertisement SHOULD be silently discarded."
+    answer(other, IDEMIP_ICMP6_NA_FLAG_O, g_mac[1]);
+    tell(other, own);
+    run_for(1u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[ROUTER], neighbor(0u, peer)->lladdr, IDEMIP_MAC_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, neighbor(0u, other)->status);
+    answer(peer, (uint8_t)(IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O), g_mac[1]);
+    tell(peer, own);
+    run_for(1u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[1], neighbor(0u, peer)->lladdr, IDEMIP_MAC_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_REACHABLE, neighbor(0u, peer)->state);
+}
+
+// --- a router ----------------------------------------------------------------
+
+// RFC 4861 sec 6.3.4 and RFC 4862 sec 5.5.3: the advertisement gives the router, the parameters and the address.
+void test_a_router_advertisement_configures_a_host(void)
+{
+    hosts_up(1u);
+    run_for(4000u);
+    (void)events(0u);
+    advertisement(1800u, 0u);
+    idemip_wr32(g_msg + IDEMIP_ICMP6_OFF_RA_RETRANS, 500u);
+    option_prefix(g_net, PREFIX_LA, 86400u, 14400u);
+    g_msg[g_msg_len] = IDEMIP_ICMP6_ND_OPT_MTU;
+    g_msg[g_msg_len + 1u] = 1u;
+    idemip_wr32(&g_msg[g_msg_len + 4u], 1400u);
+    g_msg_len += 8u;
+    tell(g_router, g_all_nodes);
+    const uint32_t told = g_now;
+    run_for(1u);
+    Addr6 own;
+    keep(own, address(0u, 0x20u, IDEMIP_NETIF_ADDR6_TENTATIVE, 0u));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_net, own, 8u);
+    run_for(2000u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(own, global(0u), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_ADDRESS, events(0u));
+    // RFC 4862 sec 5.4.2: a delay, since the advertisement went to a group.
+    const Packet *const p = sent(0u, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, 1u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(own, icmp_of(p) + IDEMIP_ICMP6_OFF_NS_TARGET, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_TRUE(p->at - told > 1u && p->at - told <= IDEMIP_ND6_MAX_RTR_SOLICITATION_DELAY_MS);
+#if IDEMIP_ENABLE_ND6_GRATUITOUS_NA
+    // RFC 9131 sec 6.1.2: the routers hear of the new address, with the Override flag at zero.
+    const Packet *const na = sent(0u, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_ADVERT, 0u);
+    TEST_ASSERT_NOT_NULL(na);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_all_routers, idemip_ip6_dst(ip_of(na)), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(own, idemip_ip6_src(ip_of(na)), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8(0u, icmp_of(na)[IDEMIP_ICMP6_OFF_NA_FLAGS]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[0], icmp_of(na) + IDEMIP_ICMP6_NA_HDR_LEN + 2u, IDEMIP_MAC_LEN);
+#endif
+    (void)path_to(0u, g_far);
+    const OutputIo *const out = IDEMIP_OUTPUT_IO(g_host[0].u.output);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router, out->next_hop6, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(own, out->src6, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_UINT8(33u, out->hop_limit);
+    TEST_ASSERT_EQUAL_UINT16(1400u, out->mtu);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[ROUTER], neighbor(0u, g_router)->lladdr, IDEMIP_MAC_LEN);
+    TEST_ASSERT_TRUE(neighbor(0u, g_router)->is_router);
+    // sec 6.3.7: with a router there, the host stops asking.
+    const unsigned asked = count(0u, (uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT);
+    run_for(60000u);
+    TEST_ASSERT_EQUAL_UINT(asked, count(0u, (uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT));
+    // A lifetime of zero takes the router away.
+    advertisement(0u, 0u);
+    tell(g_router, g_all_nodes);
+    run_for(1u);
+    (void)path_to(0u, g_far);
+    TEST_ASSERT_FALSE(idemip_bytes_eq(g_router, out->next_hop6, IDEMIP_IP6_ADDR_LEN) && out->status == IDEMIP_OK);
+}
+
+// RFC 4861 sec 6.1.2 has a host discard an advertisement from an address that is not link-local, and one that a router
+// forwarded.
+void test_an_advertisement_that_is_not_valid_configures_nothing(void)
+{
+    hosts_up(1u);
+    run_for(4000u);
+    advertisement(1800u, 0u);
+    option_prefix(g_net, PREFIX_LA, 1000u, 1000u);
+    tell(g_far, g_all_nodes);
+    tell_from(g_router, g_all_nodes, 64u);
+    run_for(3000u);
+    TEST_ASSERT_NULL(global(0u));
+    tell(g_router, g_all_nodes);
+    run_for(3000u);
+    TEST_ASSERT_NOT_NULL(global(0u));
+}
+
+// RFC 4862 sec 5.5.4: an address goes from preferred to deprecated and then away.
+void test_the_lifetimes_of_an_address_end(void)
+{
+    hosts_up(1u);
+    run_for(4000u);
+    advertise_prefix(9000u, 60u);
+    run_for(3000u);
+    TEST_ASSERT_NOT_NULL(global(0u));
+    Addr6 own;
+    keep(own, global(0u));
+    run_for(56000u);
+    TEST_ASSERT_NOT_NULL(global(0u));
+    run_for(2000u);
+    TEST_ASSERT_NULL(global(0u));
+    TEST_ASSERT_NOT_NULL(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_DEPRECATED, 0u));
+    // A new advertisement makes the same address preferred again.
+    advertise_prefix(9000u, 60u);
+    run_for(1u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(own, global(0u), IDEMIP_IP6_ADDR_LEN);
+    (void)events(0u);
+    run_for(8998000u);
+    TEST_ASSERT_TRUE(in_group(0u, own));
+    TEST_ASSERT_EQUAL_HEX8(0u, events(0u));
+    run_for(3000u);
+    TEST_ASSERT_NULL(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_DEPRECATED, 0u));
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_REMOVED, events(0u));
+    TEST_ASSERT_FALSE(in_group(0u, own));
+}
+
+// RFC 8981 sec 3.4: a temporary address with a random identifier stands beside the stable one, and a new one comes
+// before the old one is deprecated.
+void test_a_temporary_address_has_a_successor(void)
+{
+    g_config[0].temporary = EMBED_TRUE;
+    hosts_up(1u);
+    run_for(4000u);
+    advertise_prefix(2592000u, 604800u);
+    run_for(4000u);
+    Addr6 first;
+    Addr6 second;
+    keep(first, address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 0u));
+    const uint8_t *const found = address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 1u);
+    TEST_ASSERT_NOT_NULL_MESSAGE(found, "there is one address of the prefix");
+    keep(second, found);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(first, second, 8u);
+    TEST_ASSERT_FALSE(idemip_bytes_eq(first, second, IDEMIP_IP6_ADDR_LEN));
+    TEST_ASSERT_NULL(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 2u));
+    // RFC 6724 rule 7 has the temporary one as the source.
+    (void)path_to(0u, g_far);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(second, IDEMIP_OUTPUT_IO(g_host[0].u.output)->src6, IDEMIP_IP6_ADDR_LEN);
+    // The preferred lifetime is a day at most.
+    g_logged = 0u;
+    for (unsigned hour = 0u; hour < 25u; hour++)
+    {
+        run_for(3600000u);
+        g_logged = 0u;
+        TEST_ASSERT_NOT_NULL_MESSAGE(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 1u), "no temporary address");
+    }
+    (void)path_to(0u, g_far);
+    TEST_ASSERT_FALSE(idemip_bytes_eq(second, IDEMIP_OUTPUT_IO(g_host[0].u.output)->src6, IDEMIP_IP6_ADDR_LEN));
+}
+
+// RFC 4429 has an address in use while its test runs, and its answers have the Override flag at zero.
+void test_an_optimistic_address_is_in_use_at_once(void)
+{
+#if IDEMIP_ENABLE_ND6_OPTIMISTIC_DAD
+    g_config[0].optimistic = EMBED_TRUE;
+    hosts_up(1u);
+    run_for(4000u);
+    advertise_prefix(9000u, 9000u);
+    run_for(2u);
+    const uint8_t *const own = address(0u, 0x20u, IDEMIP_NETIF_ADDR6_OPTIMISTIC, 0u);
+    TEST_ASSERT_NOT_NULL(own);
+    Addr6 group;
+    idemip_ip6_addr_solicited(group, own);
+    solicitation(own, g_mac[ROUTER]);
+    tell(g_router, group);
+    run_for(2u);
+    const unsigned last = count(0u, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_ADVERT) - 1u;
+    const Packet *const p = sent(0u, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_ADVERT, last);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router, idemip_ip6_dst(ip_of(p)), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP6_NA_FLAG_S, icmp_of(p)[IDEMIP_ICMP6_OFF_NA_FLAGS]);
+    run_for(1100u);
+    TEST_ASSERT_NOT_NULL(global(0u));
+#else
+    TEST_IGNORE_MESSAGE("the build has no Optimistic Duplicate Address Detection");
+#endif
+}
+
+// RFC 4861 sec 4.2 has the M flag and the O flag for DHCPv6, and RFC 8106 and RFC 8781 have an option each.
+void test_the_application_hears_of_the_servers_and_the_flags(void)
+{
+    static const Addr6 server = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0x35u};
+    hosts_up(1u);
+    run_for(4000u);
+    (void)events(0u);
+    advertisement(1800u, IDEMIP_ICMP6_RA_FLAG_O);
+    uint8_t *const o = &g_msg[g_msg_len];
+    o[0] = IDEMIP_RDNSS_OPT_TYPE;
+    o[1] = 3u;
+    idemip_wr32(o + IDEMIP_RDNSS_OPT_OFF_LIFETIME, 100u);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = o + IDEMIP_RDNSS_OPT_OFF_ADDRS, .src = server,
+               .bytes = IDEMIP_IP6_ADDR_LEN);
+    g_msg_len += 24u;
+    tell(g_router, g_all_nodes);
+    run_for(1u);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_CONFIG | IDEMIP_NDP_EV_SERVERS, events(0u));
+    RdnssIo *const dns = IDEMIP_RDNSS_IO(g_host[0].u.rdnss);
+    dns->addr_args.addr = server;
+    Rdnss.find(g_host[0].u.rdnss);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, dns->status);
+    // The same advertisement again has no news.
+    tell(g_router, g_all_nodes);
+    run_for(1u);
+    TEST_ASSERT_EQUAL_HEX8(0u, events(0u));
+    // The server goes at the end of its lifetime.
+    run_for(101000u);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_SERVERS, events(0u));
+#if IDEMIP_ENABLE_NAT64
+    // RFC 8781 sec 4: 64:ff9b::/96 for 80 seconds. The lifetime is in units of eight seconds.
+    advertisement(1800u, IDEMIP_ICMP6_RA_FLAG_O);
+    uint8_t *const p = &g_msg[g_msg_len];
+    p[0] = IDEMIP_NAT64_OPT_TYPE;
+    p[1] = IDEMIP_NAT64_OPT_LEN;
+    idemip_wr16(p + IDEMIP_NAT64_OPT_OFF_LIFETIME, (uint16_t)(10u << 3));
+    idemip_wr32(p + IDEMIP_NAT64_OPT_OFF_PREFIX, 0x0064FF9Bu);
+    g_msg_len += IDEMIP_NAT64_OPT_BYTES;
+    tell(g_router, g_all_nodes);
+    run_for(1u);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_SERVERS, events(0u));
+    run_for(81000u);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_SERVERS, events(0u));
+#endif
+}
+
+// RFC 9762 sec 7.1: a node that uses prefix delegation makes no address of a prefix with the P flag. One that does not
+// ignores the flag.
+void test_a_prefix_for_delegation_gives_no_address(void)
+{
+#if IDEMIP_ENABLE_PD_PREFERRED
+    for (unsigned uses = 0u; uses < 2u; uses++)
+    {
+        g_logged = 0u;
+        g_config[0].pd_preferred = (uses != 0u) ? g_msg : NULL;
+        hosts_up(1u);
+        run_for(4000u);
+        (void)events(0u);
+        advertisement(1800u, 0u);
+        option_prefix(g_net, (uint8_t)(PREFIX_LA | IDEMIP_ICMP6_ND_PREFIX_FLAG_P), 9000u, 9000u);
+        tell(g_router, g_all_nodes);
+        run_for(3000u);
+        TEST_ASSERT_EQUAL_INT(uses != 0u, global(0u) == NULL);
+        TEST_ASSERT_EQUAL_HEX8((uses != 0u) ? IDEMIP_NDP_EV_DELEGATE : IDEMIP_NDP_EV_ADDRESS, events(0u));
+    }
+#else
+    TEST_IGNORE_MESSAGE("the build has no P flag");
+#endif
+}
+
+// RFC 4861 sec 8.3: a Redirect of the first hop changes the next hop of its destination.
+void test_a_redirect_changes_the_next_hop(void)
+{
+    static const Addr6 better = {0xFEu, 0x80u, [15] = 0xA1u};
+    hosts_up(1u);
+    run_for(4000u);
+    advertise_prefix(9000u, 9000u);
+    run_for(3000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, NULL));
+    message((uint8_t)IDEMIP_ICMP6_REDIRECT, IDEMIP_ICMP6_RD_HDR_LEN);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_msg + IDEMIP_ICMP6_OFF_RD_TARGET, .src = better,
+               .bytes = IDEMIP_IP6_ADDR_LEN);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_msg + IDEMIP_ICMP6_OFF_RD_DEST, .src = g_far,
+               .bytes = IDEMIP_IP6_ADDR_LEN);
+    option_mac(IDEMIP_ICMP6_ND_OPT_TLLA, g_mac[1]);
+    // RFC 4861 sec 4.6.3: the packet that it is about, from its IP header.
+    uint8_t *const o = &g_msg[g_msg_len];
+    o[0] = IDEMIP_ICMP6_ND_OPT_RD_HDR;
+    o[1] = 7u;
+    const IdemIpIp6BuildArgs about = {
+        .src = global(0u), .dst = g_far, .payload_len = 8u, .next_hdr = DATA, .hop_limit = 33u};
+    idemip_ip6_build(o + IDEMIP_ICMP6_ND_OPT_OFF_RD_DATA, &about);
+    g_msg_len += 56u;
+    // From a node that is not the first hop it says nothing.
+    tell(better, global(0u));
+    run_for(1u);
+    (void)path_to(0u, g_far);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6, IDEMIP_IP6_ADDR_LEN);
+    tell(g_router, global(0u));
+    run_for(1u);
+    (void)path_to(0u, g_far);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(better, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[1], neighbor(0u, better)->lladdr, IDEMIP_MAC_LEN);
+    TEST_ASSERT_TRUE(neighbor(0u, better)->is_router);
+}
+
+// --- the other addresses, and the interface ----------------------------------
+
+// RFC 4862 sec 5.4 has the test for an address of a person and of DHCPv6 too, and none for an anycast address.
+void test_an_address_of_the_caller_gets_its_test(void)
+{
+    static const Addr6 own = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0x55u};
+    static const Addr6 any = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0x56u};
+    hosts_up(1u);
+    run_for(4000u);
+    (void)events(0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(0u, own, 30u, EMBED_FALSE));
+    TEST_ASSERT_NULL(global(0u));
+    run_for(1100u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(own, global(0u), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_ADDRESS, events(0u));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(
+        own, icmp_of(sent(0u, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, 1u)) + IDEMIP_ICMP6_OFF_NS_TARGET,
+        IDEMIP_IP6_ADDR_LEN);
+    // The same address with new lifetimes has no second test.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(0u, own, 60u, EMBED_FALSE));
+    run_for(40000u);
+    TEST_ASSERT_NOT_NULL(global(0u));
+    TEST_ASSERT_EQUAL_UINT(2u, count(0u, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT));
+    run_for(21000u);
+    TEST_ASSERT_NULL(global(0u));
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_REMOVED, events(0u));
+    // An anycast address is there at once, and its answer has the Override flag at zero (RFC 4861 sec 7.2.4).
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(0u, any, 3000u, EMBED_TRUE));
+    run_for(20u);
+    TEST_ASSERT_NOT_NULL(global(0u));
+    TEST_ASSERT_EQUAL_UINT(2u, count(0u, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT));
+    TEST_ASSERT_TRUE(in_group(0u, any));
+    g_logged = 0u;
+    Addr6 group;
+    idemip_ip6_addr_solicited(group, any);
+    solicitation(any, g_mac[ROUTER]);
+    tell(g_router, group);
+    run_for(IDEMIP_ND6_MAX_ANYCAST_DELAY_MS + 2u);
+    const Packet *const p = sent(0u, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_ADVERT, 0u);
+    TEST_ASSERT_NOT_NULL(p);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP6_NA_FLAG_S, icmp_of(p)[IDEMIP_ICMP6_OFF_NA_FLAGS]);
+    IDEMIP_NDP_IO(g_host[0].u.ndp)->addr_args.addr = any;
+    Ndp.remove(g_host[0].u.ndp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NDP_IO(g_host[0].u.ndp)->status);
+    TEST_ASSERT_NULL(global(0u));
+    run_for(20u);
+    TEST_ASSERT_FALSE(in_group(0u, any));
+    Ndp.remove(g_host[0].u.ndp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NDP_IO(g_host[0].u.ndp)->status);
+}
+
+// An interface that goes down has no address of this unit, and it begins again when it comes up.
+void test_an_interface_that_goes_down_begins_again(void)
+{
+    hosts_up(1u);
+    run_for(4000u);
+    advertise_prefix(9000u, 9000u);
+    run_for(3000u);
+    Addr6 local;
+    Addr6 own;
+    keep(local, link_local(0u));
+    keep(own, global(0u));
+    set_flags(0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_UP);
+    run_for(5u);
+    TEST_ASSERT_NULL(link_local(0u));
+    TEST_ASSERT_NULL(global(0u));
+    g_logged = 0u;
+    run_for(5000u);
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    set_flags(0u, (uint16_t)IDEMIP_NETIF_FLAG_UP, 0u);
+    const Packet *const p = next_test(0u);
+    // RFC 7217 sec 3 has a stable identifier: the same network gives the same address.
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(local, icmp_of(p) + IDEMIP_ICMP6_OFF_NS_TARGET, IDEMIP_IP6_ADDR_LEN);
+    run_for(4000u);
+    TEST_ASSERT_NOT_EQUAL_UINT(0u, count(0u, (uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT));
+    advertise_prefix(9000u, 9000u);
+    run_for(3000u);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(own, global(0u), IDEMIP_IP6_ADDR_LEN);
+}
+
+// RFC 4861 sec 6.2.7 and sec 7.2.4: a router takes no address from another one, and its answers have the Router flag.
+void test_a_router_configures_nothing_from_another_router(void)
+{
+    g_config[0].router = EMBED_TRUE;
+    hosts_up(1u);
+    run_for(4000u);
+    TEST_ASSERT_EQUAL_UINT(0u, count(0u, (uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT));
+    advertise_prefix(9000u, 9000u);
+    run_for(3000u);
+    TEST_ASSERT_NULL(global(0u));
+    Addr6 group;
+    idemip_ip6_addr_solicited(group, link_local(0u));
+    solicitation(link_local(0u), g_mac[ROUTER]);
+    tell(g_router, group);
+    run_for(2u);
+    const Packet *const p = sent(0u, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_ADVERT, 0u);
+    TEST_ASSERT_NOT_NULL(p);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP6_NA_FLAG_R | IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O,
+                           icmp_of(p)[IDEMIP_ICMP6_OFF_NA_FLAGS]);
+}

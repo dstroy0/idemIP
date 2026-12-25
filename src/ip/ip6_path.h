@@ -34,6 +34,8 @@ EMBED_BEGIN_DECLS
  * @var Ip6PathArgs::now_ms    the millisecond clock the caller read before the call
  * @var Ip6PathArgs::share_key the word of RFC 4311 sec 2 load sharing, one draw per boot
  * @var Ip6PathArgs::on        the interface to send on, or IDEMIP_PATH_NETIF_ANY
+ * @var Ip6PathArgs::neighbor  the destination is a node of that link, whatever the Prefix List says, so no router is
+ *                             in the path
  */
 typedef struct
 {
@@ -46,6 +48,7 @@ typedef struct
     uint32_t now_ms;
     uint32_t share_key;
     uint8_t on;
+    embed_bool neighbor;
 } Ip6PathArgs;
 
 /**

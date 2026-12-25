@@ -116,6 +116,7 @@ typedef struct
  * @var Nat64Io::map_args    the slot or the address of a get, a synth and an extract
  * @var Nat64Io::tick_args   the clock of a tick
  * @var Nat64Io::expire_at   the deadline of the prefix, on the 64-bit millisecond clock
+ * @var Nat64Io::until_ms    what wait reports
  * @var Nat64Io::ip4         the IPv4 address that an extract found, host order
  * @var Nat64Io::addr        the IPv6 address that a synth made
  * @var Nat64Io::prefix      the prefix that the call reports, with zeros past its length
@@ -124,6 +125,7 @@ typedef struct
  * @var Nat64Io::entry       its slot, or IDEMIP_NAT64_NONE when it is not in the list
  * @var Nat64Io::prefixes    the prefixes that the list holds
  * @var Nat64Io::ignored     the option or the record gave no usable prefix, or a router gives them already
+ * @var Nat64Io::changed     the option or the record added a prefix to the list, or took one out
  * @var Nat64Io::expired     a tick took the prefix out of the list
  * @var Nat64Io::refresh     the caller sends the query for @ref IDEMIP_NAT64_WKN again
  * @var Nat64Io::from_dns    the prefix came from a record, and not from a router
@@ -137,6 +139,7 @@ typedef struct
 
     embed_stored_u64 expire_at;
     uint32_t ip4;
+    uint32_t until_ms;
     uint8_t addr[IDEMIP_IP6_ADDR_LEN];
     uint8_t prefix[IDEMIP_IP6_ADDR_LEN];
     IdemIpStatus status;
@@ -144,6 +147,7 @@ typedef struct
     uint8_t entry;
     uint8_t prefixes;
     embed_bool ignored;
+    embed_bool changed;
     embed_bool expired;
     embed_bool refresh;
     embed_bool from_dns;
@@ -192,6 +196,8 @@ typedef struct
  *                         Well-Known Prefix with an IPv4 address that is not global (RFC 6052 sec 3.1)
  * @var Nat64Ns::extract   find the prefix that an IPv6 address has, and its IPv4 address. ERR when the address is
  *                         not one that a synth can make, apart from its suffix
+ * @var Nat64Ns::wait      the milliseconds from @ref Nat64TickArgs::now_ms to the next work of tick, into
+ *                         @ref Nat64Io::until_ms: 0 for work that is due, and IDEMIP_TIMEOUT_FOREVER for none
  * @var Nat64Ns::tick      take one expired prefix out, or report that a query is due. BUSY when there is neither
  */
 typedef struct
@@ -203,6 +209,7 @@ typedef struct
     void (*const synth)(uint8_t *work);
     void (*const extract)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
 } Nat64Ns;
 
 void idemip_nat64_clear(uint8_t *work);
@@ -212,6 +219,7 @@ void idemip_nat64_get(uint8_t *work);
 void idemip_nat64_synth(uint8_t *work);
 void idemip_nat64_extract(uint8_t *work);
 void idemip_nat64_tick(uint8_t *work);
+void idemip_nat64_wait(uint8_t *work);
 
 /** @brief The one symbol this module exports. It is constant, so it costs no RAM. */
 EMBED_TABLE_STORAGE Nat64Ns Nat64 EMBED_UNUSED = {.clear = idemip_nat64_clear,
@@ -220,7 +228,8 @@ EMBED_TABLE_STORAGE Nat64Ns Nat64 EMBED_UNUSED = {.clear = idemip_nat64_clear,
                                                   .get = idemip_nat64_get,
                                                   .synth = idemip_nat64_synth,
                                                   .extract = idemip_nat64_extract,
-                                                  .tick = idemip_nat64_tick};
+                                                  .tick = idemip_nat64_tick,
+                                                  .wait = idemip_nat64_wait};
 
 EMBED_STATIC_ASSERT(IDEMIP_NAT64_PREFIXES >= 1u && IDEMIP_NAT64_PREFIXES < IDEMIP_NAT64_NONE,
                     "IDEMIP_NAT64_PREFIXES must be 1 to 254: a slot is one octet, and 255 names none");

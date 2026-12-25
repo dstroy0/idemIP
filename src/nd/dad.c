@@ -754,6 +754,38 @@ void idemip_dad_na_in(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// The solicitation goes back to the state before it. Its nonce stays, and no message has that nonce, so it matches
+// none.
+void idemip_dad_unsent(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    DadIo *const io = DAD_IO(work);
+    io->status = IDEMIP_ERR;
+    dad_clear_results(io);
+    if (!dad_ready(work) || io->addr_args.addr == NULL)
+    {
+        return;
+    }
+    const uint8_t index = dad_find_addr(work, io->addr_args.addr);
+    if (index == (uint8_t)IDEMIP_DAD_NONE || DAD_AT(work, index)->sent == 0u ||
+        !dad_running(DAD_AT(work, index)->state))
+    {
+        return;
+    }
+    DadEntry *const e = DAD_AT(work, index);
+    e->sent--;
+#if IDEMIP_ENABLE_ND6_ENHANCED_DAD
+    e->round_sent--;
+#endif
+    e->state = (e->sent == 0u) ? IDEMIP_DAD_STATE_DELAY : IDEMIP_DAD_STATE_PROBING;
+    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &e->deadline, .count = 0u);
+    dad_publish(work, index);
+    io->status = IDEMIP_OK;
+}
+
 void idemip_dad_tick(uint8_t *work)
 {
     if (!work)
@@ -776,6 +808,35 @@ void idemip_dad_tick(uint8_t *work)
     }
 #endif
     dad_fire(work);
+}
+
+void idemip_dad_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    DadIo *const io = DAD_IO(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (!dad_ready(work))
+    {
+        return;
+    }
+    uint32_t last = DAD_CTX(work)->tick_ms;
+    uint32_t high = DAD_CTX(work)->tick_hi;
+    const IdemIpMs now = idemip_ms_extend(&last, &high, io->tick_args.now_ms);
+    for (uint8_t i = 0u; i < DAD_ENTRIES; i++)
+    {
+        const DadEntry *const e = DAD_AT(work, i);
+        if (e->state != IDEMIP_DAD_STATE_FREE && !dad_settled(e))
+        {
+            io->until_ms =
+                ms.nearer(io->until_ms, now,
+                          EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &e->deadline));
+        }
+    }
+    io->status = IDEMIP_OK;
 }
 
 EMBED_END_DECLS

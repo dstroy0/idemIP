@@ -4,6 +4,7 @@
 // The suite for pd_preferred: the borrow, and the list of prefixes with the P flag that RFC 9762 sec 7.1 has a client
 // keep for each interface.
 
+#include "src/core/timeouts.h"
 #include "src/nd/pd_preferred.h"
 
 #include "src/endian.h"
@@ -229,4 +230,36 @@ void test_a_borrow_that_is_not_cleared_and_a_null_operand_are_refused(void)
     option_in(g_one, 64u, P_FLAG, 600u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, tick(0u));
+}
+
+// --- the wait ----------------------------------------------------------------
+
+static uint32_t wait_at(uint32_t now_ms)
+{
+    IO(work_a)->tick_args.now_ms = now_ms;
+    PdPreferred.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    return IO(work_a)->until_ms;
+}
+
+// The wait ends when the first preferred lifetime does, and a lifetime of infinity has no end.
+void test_the_wait_ends_with_the_first_lifetime(void)
+{
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(1000u));
+    option_put(g_one, 64u, P_FLAG, 0xFFFFFFFFu);
+    idemip_wr32(g_opt + IDEMIP_ICMP6_ND_OPT_OFF_VALID, 0xFFFFFFFFu);
+    give(sizeof g_opt, 1000u);
+    TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->prefixes);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(1000u));
+    option_in(g_two, 64u, P_FLAG, 600u, 1000u);
+    TEST_ASSERT_EQUAL_UINT32(600000u, wait_at(1000u));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, tick(600999u), "the tick had work before the wait ended");
+    TEST_ASSERT_EQUAL_UINT32(0u, wait_at(601000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick(601000u));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(601000u));
+    PdPreferred.wait(NULL);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0, .bytes = IDEMIP_PD_PREFERRED_BORROW);
+    PdPreferred.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, IO(work_a)->until_ms);
 }

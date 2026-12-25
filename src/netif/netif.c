@@ -73,8 +73,9 @@ typedef struct
     embed_stored_u64 valid_at;
     embed_stored_u64 preferred_at;
     uint8_t state;
-    uint8_t
-        pad[(1u << IDEMIP_NETIF_ADDR6_ENTRY_SHIFT) - (IDEMIP_IP6_ADDR_LEN + (2u * 4u) + (2u * sizeof(IdemIpMs)) + 1u)];
+    embed_bool temporary;
+    uint8_t pad[(1u << IDEMIP_NETIF_ADDR6_ENTRY_SHIFT) -
+                (IDEMIP_IP6_ADDR_LEN + (2u * 4u) + (2u * sizeof(IdemIpMs)) + 1u + sizeof(embed_bool))];
 } NetifAddr6Entry;
 
 EMBED_STATIC_ASSERT(sizeof(NetifAddr6Entry) == (1u << IDEMIP_NETIF_ADDR6_ENTRY_SHIFT),
@@ -351,6 +352,7 @@ static void netif_report_addr6(uint8_t *work, uint8_t index, uint8_t slot)
     io->preferred_s = addr6->preferred_s;
     io->valid_s = addr6->valid_s;
     io->addr6_state = (IdemIpNetifAddr6State)addr6->state;
+    io->addr6_temporary = addr6->temporary;
     io->index = index;
     io->slot = slot;
 }
@@ -726,6 +728,7 @@ void idemip_netif_add_addr6(uint8_t *work)
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &addr6->preferred_at,
                .count = netif_deadline(now, io->addr6_args.preferred_s));
     addr6->state = (uint8_t)io->addr6_args.state;
+    addr6->temporary = io->addr6_args.temporary;
     netif_report_addr6(work, io->addr6_args.index, slot);
     io->status = IDEMIP_OK;
 }
@@ -847,9 +850,6 @@ void idemip_netif_tick(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-// The longest wait beside a lifetime that ends. The clock of the caller has 32 bits, and a tick has to see each wrap.
-#define NETIF_WAIT_MAX_MS 0x7FFFFFFFu
-
 void idemip_netif_wait(uint8_t *work)
 {
     if (!work)
@@ -886,9 +886,7 @@ void idemip_netif_wait(uint8_t *work)
     }
     if (next != (IdemIpMs)NETIF_DEADLINE_NEVER)
     {
-        const IdemIpMs left = (next > now) ? next - now : 0u;
-        // Explicit cast narrows the wait, which has half a wrap of the clock as its bound.
-        io->until_ms = (left < NETIF_WAIT_MAX_MS) ? (uint32_t)left : NETIF_WAIT_MAX_MS;
+        io->until_ms = ms.nearer(io->until_ms, now, next);
     }
     io->status = IDEMIP_OK;
 }

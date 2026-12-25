@@ -95,14 +95,16 @@ static uint16_t path6_lower(uint16_t mtu, uint32_t other)
 }
 
 // The MTU of the link, or 0 for an interface that IPv6 cannot use. RFC 8200 sec 5: "IPv6 requires that every link in
-// the Internet have an MTU of 1280 octets or greater."
+// the Internet have an MTU of 1280 octets or greater." RFC 4862 sec 5.4.5: with IPv6 off, the node will "not send any
+// IP packets from the interface".
 static uint16_t path6_link_mtu(const Ip6PathArgs *args, uint8_t netif)
 {
     const uint16_t up = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
+    const uint16_t bar = (uint16_t)(IDEMIP_NETIF_FLAG_LOOPBACK | IDEMIP_NETIF_FLAG_IP6_OFF);
     NetifIo *const nf = IDEMIP_NETIF_IO(args->netif);
     nf->if_args.index = netif;
     Netif.get(args->netif);
-    if (nf->status != IDEMIP_OK || (nf->flags & (up | (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK)) != up)
+    if (nf->status != IDEMIP_OK || (nf->flags & (up | bar)) != up)
     {
         return 0u;
     }
@@ -250,6 +252,7 @@ static embed_bool path6_source(const Ip6PathArgs *args, uint8_t netif, const uin
         // RFC 4429 sec 2.1 has an Optimistic Address as a deprecated one.
         const embed_bool deprecated =
             (embed_bool)(IDEMIP_NETIF_IO(args->netif)->addr6_state != IDEMIP_NETIF_ADDR6_PREFERRED);
+        const embed_bool temporary = IDEMIP_NETIF_IO(args->netif)->addr6_temporary;
         embed_bool assigned = EMBED_FALSE;
         if (router != NULL)
         {
@@ -258,8 +261,8 @@ static embed_bool path6_source(const Ip6PathArgs *args, uint8_t netif, const uin
             Nd6.router_prefix_find(args->nd6[netif]);
             assigned = nd->advertised;
         }
-        select->source_args =
-            (Ip6SelectSourceArgs){.addr = addr, .netif = netif, .deprecated = deprecated, .next_hop = assigned};
+        select->source_args = (Ip6SelectSourceArgs){
+            .addr = addr, .netif = netif, .deprecated = deprecated, .temporary = temporary, .next_hop = assigned};
         Ip6Select.source_add(args->select);
     }
     select->query_args = (Ip6SelectQueryArgs){.addr = args->dst, .netif = netif};
@@ -395,7 +398,8 @@ IdemIpPathError idemip_ip6_path_choose(const Ip6PathArgs *args, Ip6Path *path)
     }
 
     Path6Way way;
-    const IdemIpPathError error = path6_choose_way(args, on, home, (embed_bool)(group || link_local), &way, path);
+    const IdemIpPathError error =
+        path6_choose_way(args, on, home, (embed_bool)(group || link_local || args->neighbor), &way, path);
     if (error != IDEMIP_PATH_ERR_NONE)
     {
         return error;

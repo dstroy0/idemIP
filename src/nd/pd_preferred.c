@@ -222,4 +222,33 @@ void idemip_pd_preferred_tick(uint8_t *work)
     io->status = io->changed ? IDEMIP_OK : IDEMIP_BUSY;
 }
 
+void idemip_pd_preferred_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    PdPreferredIo *const io = PD_PREFERRED_IO(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (PD_PREFERRED_CTX(work)->ready != PD_PREFERRED_READY)
+    {
+        return;
+    }
+    uint32_t last = PD_PREFERRED_CTX(work)->tick_ms;
+    uint32_t high = PD_PREFERRED_CTX(work)->tick_hi;
+    const IdemIpMs now = idemip_ms_extend(&last, &high, io->tick_args.now_ms);
+    for (uint8_t at = 0u; at < PD_PREFERRED_ENTRIES; at++)
+    {
+        const PdPreferredEntry *const entry = PD_PREFERRED_AT(work, at);
+        if (entry->used && !entry->infinite)
+        {
+            io->until_ms =
+                ms.nearer(io->until_ms, now,
+                          EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &entry->end_at));
+        }
+    }
+    io->status = IDEMIP_OK;
+}
+
 EMBED_END_DECLS

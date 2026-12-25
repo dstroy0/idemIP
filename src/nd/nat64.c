@@ -239,6 +239,7 @@ static void nat64_clear_results(Nat64Io *io)
     io->entry = (uint8_t)IDEMIP_NAT64_NONE;
     io->prefixes = 0u;
     io->ignored = EMBED_FALSE;
+    io->changed = EMBED_FALSE;
     io->expired = EMBED_FALSE;
     io->refresh = EMBED_FALSE;
     io->from_dns = EMBED_FALSE;
@@ -283,6 +284,7 @@ static void nat64_apply(uint8_t *work, const uint8_t *prefix, uint8_t len, uint3
         if (index != (uint8_t)IDEMIP_NAT64_NONE && NAT64_AT(work, index)->from_dns == from_dns)
         {
             nat64_delete_at(work, index);
+            io->changed = EMBED_TRUE;
         }
         io->prefixes = nat64_count(work);
         return;
@@ -301,6 +303,7 @@ static void nat64_apply(uint8_t *work, const uint8_t *prefix, uint8_t len, uint3
             nat64_delete_at(work, nat64_soonest(work));
         }
         index = nat64_count(work);
+        io->changed = EMBED_TRUE;
     }
     Nat64Entry *const entry = NAT64_AT(work, index);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = entry->prefix, .at = prefix, .size = IDEMIP_IP6_ADDR_LEN);
@@ -496,6 +499,33 @@ void idemip_nat64_tick(uint8_t *work)
         }
     }
     io->status = IDEMIP_BUSY;
+}
+
+void idemip_nat64_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Nat64Io *const io = NAT64_IO(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (NAT64_CTX(work)->ready != NAT64_READY)
+    {
+        return;
+    }
+    uint32_t last = NAT64_CTX(work)->tick_ms;
+    uint32_t high = NAT64_CTX(work)->tick_hi;
+    const IdemIpMs now = idemip_ms_extend(&last, &high, io->tick_args.now_ms);
+    const uint8_t count = nat64_count(work);
+    for (uint8_t at = 0u; at < count; at++)
+    {
+        const Nat64Entry *const entry = NAT64_AT(work, at);
+        const IdemIpMs advance = entry->ask ? idemip_ms_from_s(IDEMIP_NAT64_REFRESH_S) : (IdemIpMs)0;
+        // An entry asks only where its lifetime is past that time, so the difference has no wrap.
+        io->until_ms = ms.nearer(io->until_ms, now, nat64_expire_at(entry) - advance);
+    }
+    io->status = IDEMIP_OK;
 }
 
 EMBED_END_DECLS

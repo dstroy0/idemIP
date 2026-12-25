@@ -429,3 +429,56 @@ void test_the_prefix_of_a_router_comes_before_that_of_a_record(void)
     aaaa_in(work_a, g_record, 60u, 0u);
     expect(work_a, IDEMIP_OK, EMBED_FALSE, 1u);
 }
+
+// --- the wait ----------------------------------------------------------------
+
+static uint32_t wait_at(uint32_t now_ms)
+{
+    IO(work_a)->tick_args.now_ms = now_ms;
+    Nat64.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    return IO(work_a)->until_ms;
+}
+
+// The wait ends when the lifetime of a prefix does. For the prefix of an AAAA record it ends before that, at the time
+// of the next query (RFC 7050 sec 3).
+void test_the_wait_ends_with_a_prefix(void)
+{
+    static const uint8_t record[IDEMIP_IP6_ADDR_LEN] = {0x00, 0x64, 0xFF, 0x9B, [12] = 192u, [15] = 170u};
+    static const uint32_t ttl_s = IDEMIP_NAT64_REFRESH_S + 1000u;
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(1000u));
+    aaaa_in(work_a, record, ttl_s, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(1000000u, wait_at(1000u));
+    tick_at(work_a, 1000999u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, IO(work_a)->status, "the tick had work before the wait ended");
+    TEST_ASSERT_EQUAL_UINT32(0u, wait_at(1001000u));
+    tick_at(work_a, 1001000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_NAT64_REFRESH_S * 1000u, wait_at(1001000u));
+    option_in(work_a, g_wkp, 0u, 80u, 2000000u);
+    TEST_ASSERT_EQUAL_UINT32(80000u, wait_at(2000000u));
+    tick_at(work_a, 2080000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(2080000u));
+    Nat64.wait(NULL);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a, .val = 0, .bytes = IDEMIP_NAT64_BORROW);
+    Nat64.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, IO(work_a)->until_ms);
+}
+
+// The caller hears of a list that changed, and of nothing where an option repeats what the list has.
+void test_an_option_that_repeats_the_list_changes_nothing(void)
+{
+    option_in(work_a, g_wkp, 0u, 80u, 1000u);
+    TEST_ASSERT_TRUE(IO(work_a)->changed);
+    option_in(work_a, g_wkp, 0u, 800u, 2000u);
+    TEST_ASSERT_FALSE(IO(work_a)->changed);
+    option_in(work_a, g_prefix, 0u, 800u, 2000u);
+    TEST_ASSERT_TRUE(IO(work_a)->changed);
+    option_in(work_a, g_wkp, 0u, 0u, 3000u);
+    TEST_ASSERT_TRUE(IO(work_a)->changed);
+    option_in(work_a, g_wkp, 0u, 0u, 3000u);
+    TEST_ASSERT_FALSE(IO(work_a)->changed);
+}

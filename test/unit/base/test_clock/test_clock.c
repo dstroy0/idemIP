@@ -455,3 +455,17 @@ void test_the_sooner_of_two_waits(void)
     TEST_ASSERT_EQUAL_UINT32(0u, ms.sooner(3u, 5u, 0xFFFFFFF0u));
     TEST_ASSERT_EQUAL_UINT32(21u, ms.sooner(IDEMIP_TIMEOUT_FOREVER, 0xFFFFFFF0u, 5u));
 }
+
+// The same for a clock of 64 bits. A deadline that is far has a wait with a bound, so a unit sees each wrap of the
+// clock of 32 bits.
+void test_the_nearer_of_two_waits(void)
+{
+    const IdemIpMs far = (IdemIpMs)1u << 40;
+    TEST_ASSERT_EQUAL_UINT32(5u, ms.nearer(IDEMIP_TIMEOUT_FOREVER, far, far + 5u));
+    TEST_ASSERT_EQUAL_UINT32(3u, ms.nearer(3u, far, far + 5u));
+    TEST_ASSERT_EQUAL_UINT32(0u, ms.nearer(3u, far, far));
+    TEST_ASSERT_EQUAL_UINT32(0u, ms.nearer(3u, far, 5u));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_MS_WAIT_MAX, ms.nearer(IDEMIP_TIMEOUT_FOREVER, 5u, far));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_MS_WAIT_MAX, ms.nearer(IDEMIP_TIMEOUT_FOREVER, 0u, IDEMIP_MS_WAIT_MAX));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_MS_WAIT_MAX - 1u, ms.nearer(IDEMIP_TIMEOUT_FOREVER, 1u, IDEMIP_MS_WAIT_MAX));
+}

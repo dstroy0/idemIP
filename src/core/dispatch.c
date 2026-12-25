@@ -127,11 +127,12 @@ IDEMIP_ASSERT_REGION(IDEMIP_DISPATCH_OFF_CTX, sizeof(DispatchCtx), IDEMIP_DISPAT
 typedef struct
 {
     uint8_t *dma;
+    uint8_t *ndp; // null where the caller has the messages of Neighbor Discovery
     uint16_t vid;
     uint16_t last_vid;
     uint8_t tagged;
     uint8_t switches; // the D_IF_ bits
-    uint8_t pad[(1u << IDEMIP_DISPATCH_IF_ENTRY_SHIFT) - (sizeof(uint8_t *) + (2u * 2u) + 2u)];
+    uint8_t pad[(1u << IDEMIP_DISPATCH_IF_ENTRY_SHIFT) - ((2u * sizeof(uint8_t *)) + (2u * 2u) + 2u)];
 } DispatchIfRow;
 
 // The switches of an interface, each one off until the caller raises it.
@@ -3121,11 +3122,46 @@ static void d_mld(uint8_t *work, const uint8_t *msg, size_t msg_len, uint8_t typ
     }
 }
 
+// A message of Neighbor Discovery, over the unit that has the addresses of the interface. True where the caller gets
+// the message too: a router reads the two messages of Router Discovery with ra.h.
+static embed_bool d_ndp(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, size_t msg_len, uint8_t type)
+{
+#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP
+    const DispatchIo *const io = D_IO(work);
+    uint8_t *const unit = D_IF_AT(work, io->netif)->ndp;
+    if (unit == NULL)
+    {
+        return EMBED_TRUE;
+    }
+    IDEMIP_NDP_IO(unit)->input_args = (NdpInputArgs){.src = idemip_ip6_src(ip6),
+                                                     .dst = idemip_ip6_dst(ip6),
+                                                     .msg = msg,
+                                                     .len = msg_len,
+                                                     .now_ms = io->input_args.now_ms,
+                                                     .rand = io->input_args.rand};
+    Ndp.input(unit);
+    if (IDEMIP_NDP_IO(unit)->status != IDEMIP_OK)
+    {
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER);
+        d_bump(work, IDEMIP_STAT_ICMP6_IN_ERRORS);
+        return EMBED_FALSE;
+    }
+    return (embed_bool)(type == (uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT || type == (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT);
+#else
+    (void)work;
+    (void)ip6;
+    (void)msg;
+    (void)msg_len;
+    (void)type;
+    return EMBED_TRUE;
+#endif
+}
+
 // RFC 4443, over the caller's transmit buffer.
 // The RFC 4861 sec 4 and RFC 2710 sec 3 message types, which are ICMPv6 types this library
 // implements, so RFC 4443 sec 2.4 (b), "If an ICMPv6 informational message of unknown type is
-// received, it MUST be silently discarded", is not theirs. An MLD message goes to the group table. This names
-// where a message of Neighbor Discovery lies, and the caller drives nd6, dad, slaac or rdnss with it.
+// received, it MUST be silently discarded", is not theirs. An MLD message goes to the group table, and a
+// message of Neighbor Discovery to ndp.
 //
 // RFC 4861 sec 6.1.1, sec 6.1.2, sec 7.1.1, sec 7.1.2 and sec 8.1 each open a MUST-silently-discard
 // list, and five entries are on every one of the five: the Hop Limit, the checksum, the Code, a
@@ -3228,6 +3264,10 @@ static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, si
     if (idemip_icmp6_is_mld(type))
     {
         d_mld(work, msg, msg_len, type);
+    }
+    else if (!d_ndp(work, ip6, msg, msg_len, type))
+    {
+        return;
     }
     io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
 }
@@ -3612,6 +3652,21 @@ static embed_bool d_ip6_local(uint8_t *work, const uint8_t *ip6, size_t total_le
 
 // RFC 8200 sec 4: the chain is walked to the upper-layer header, then RFC 1122 sec 3.1 (5) hands the
 // message to the module that owns it.
+// RFC 4862 sec 5.4.5, for an interface whose IPv6 is off: the node will "silently drop any IP packets received on the
+// interface".
+static embed_bool d_ip6_off(uint8_t *work)
+{
+    uint8_t *const netif = D_CTX(work)->netif;
+    if (netif == NULL)
+    {
+        return EMBED_FALSE;
+    }
+    IDEMIP_NETIF_IO(netif)->if_args.index = D_IO(work)->netif;
+    Netif.get(netif);
+    return (embed_bool)(IDEMIP_NETIF_IO(netif)->status == IDEMIP_OK &&
+                        (IDEMIP_NETIF_IO(netif)->flags & (uint16_t)IDEMIP_NETIF_FLAG_IP6_OFF) != 0u);
+}
+
 static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
 {
     DispatchIo *io = D_IO(work);
@@ -3626,6 +3681,12 @@ static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
     }
     d_bump(work, IDEMIP_STAT_IP6_IN_RECEIVES);
     d_add(work, IDEMIP_STAT_IP6_IN_OCTETS, octets);
+    if (d_ip6_off(work))
+    {
+        d_drop(work, IDEMIP_DISPATCH_DROP_IP_ADDRESS);
+        d_bump(work, IDEMIP_STAT_IP6_IN_DISCARDS);
+        return;
+    }
 
     // RFC 4293 sec 5 counts a short frame apart from a malformed header. ipSystemStatsInTruncatedPkts is "The number of
     // input IP datagrams discarded because the datagram frame didn't carry enough data", and ipSystemStatsInHdrErrors
@@ -3865,6 +3926,9 @@ void idemip_dispatch_if_bind(uint8_t *work)
     }
     DispatchIfRow *row = D_IF_AT(work, io->if_args.index);
     row->dma = io->if_args.dma;
+#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP
+    row->ndp = io->if_args.ndp;
+#endif
     row->vid = io->if_args.vid;
     row->tagged = (uint8_t)(io->if_args.tagged ? 1u : 0u);
     row->switches = (uint8_t)(io->if_args.no_unreachable ? D_IF_NO_UNREACHABLE : 0u);

@@ -48,6 +48,7 @@
 #include "src/ip/ip6_addr.h"
 #include "src/ip/ip6_reass.h"
 #include "src/mld/mld6.h"
+#include "src/nd/ndp.h"
 #endif
 
 #if IDEMIP_ENABLE_UDP
@@ -374,6 +375,8 @@ typedef struct
  * @var DispatchIfArgs::router_discovery each Router Advertisement and Router Solicitation of RFC 1256 with a good
  *                             checksum is the caller's, with IDEMIP_DISPATCH_ACT_USER. With a zero here, they are
  *                             messages of an unknown type.
+ * @var DispatchIfArgs::ndp    the IDEMIP_NDP_BORROW of this interface, which takes each message of Neighbor Discovery,
+ * or null, and each one is then the caller's with IDEMIP_DISPATCH_ACT_DELIVER
  * @var DispatchIfArgs::no_unreachable no Destination Unreachable goes out on this interface. RFC 4443 sec 3.1: "it is
  *                             recommended that implementations SHOULD allow sending of ICMP destination unreachable
  *                             messages to be disabled, preferably on a per-interface basis." It holds for ICMPv4 too
@@ -382,6 +385,9 @@ typedef struct
 typedef struct
 {
     uint8_t *dma;
+#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP
+    uint8_t *ndp;
+#endif
     uint16_t vid;
     embed_bool tagged;
     embed_bool no_unreachable;

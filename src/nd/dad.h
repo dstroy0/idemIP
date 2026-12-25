@@ -192,6 +192,7 @@ typedef struct
  * @var DadIo::solicited   the solicited-node multicast address of @ref DadIo::target, RFC 4291
  *                         sec 2.7.1's FF02:0:0:0:0:1:FFXX:XXXX, which sec 5.4.2 joins and addresses
  *                         the solicitation to
+ * @var DadIo::until_ms   what wait reports
  * @var DadIo::deadline when the next solicitation, or the end of the procedure, is due
  * @var DadIo::entry       the table slot the call touched, or IDEMIP_DAD_NONE
  * @var DadIo::state       where the machine is over that address
@@ -253,6 +254,7 @@ typedef struct
     const uint8_t *target;
     const uint8_t *nonce;
     embed_stored_u64 deadline;
+    uint32_t until_ms;
     uint8_t solicited[IDEMIP_IP6_ADDR_LEN];
     IdemIpStatus status;
     uint8_t entry;
@@ -324,9 +326,14 @@ typedef struct
  * @var DadNs::find   report the machine over an address
  * @var DadNs::ns_in  one received Neighbor Solicitation, against sec 5.4.3's two tests
  * @var DadNs::na_in  one received Neighbor Advertisement, against sec 5.4.4 (1)
+ * @var DadNs::unsent the solicitation that the last tick reported for @ref DadIo::addr_args did not go out, so it is
+ *                    due again. RFC 4862 sec 5.4 counts RetransTimer from the solicitation. An advertisement of the
+ *                    same tick stays counted
  * @var DadNs::tick   fire the deadline that has passed: the sec 5.4.2 delay, the next solicitation,
  *                    the RetransTimer that ends the procedure, or the next RFC 9131 sec 6.1.2
  *                    advertisement
+ * @var DadNs::wait  the milliseconds from @ref DadTickArgs::now_ms to the next work of tick, into @ref DadIo::until_ms:
+ * 0 for work that is due, and IDEMIP_TIMEOUT_FOREVER for none
  */
 typedef struct
 {
@@ -337,7 +344,9 @@ typedef struct
     void (*const find)(uint8_t *work);
     void (*const ns_in)(uint8_t *work);
     void (*const na_in)(uint8_t *work);
+    void (*const unsent)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
 } DadNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -350,7 +359,9 @@ void idemip_dad_stop(uint8_t *work);
 void idemip_dad_find(uint8_t *work);
 void idemip_dad_ns_in(uint8_t *work);
 void idemip_dad_na_in(uint8_t *work);
+void idemip_dad_unsent(uint8_t *work);
 void idemip_dad_tick(uint8_t *work);
+void idemip_dad_wait(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -369,7 +380,9 @@ EMBED_TABLE_STORAGE DadNs Dad EMBED_UNUSED = {.clear = idemip_dad_clear,
                                               .find = idemip_dad_find,
                                               .ns_in = idemip_dad_ns_in,
                                               .na_in = idemip_dad_na_in,
-                                              .tick = idemip_dad_tick};
+                                              .unsent = idemip_dad_unsent,
+                                              .tick = idemip_dad_tick,
+                                              .wait = idemip_dad_wait};
 // Every slot index counts the machines the borrow holds, so IDEMIP_DAD_NONE names none of them.
 EMBED_STATIC_ASSERT(IDEMIP_IP6_ADDRESSES < IDEMIP_DAD_NONE,
                     "the table is wider than the index a result member carries");

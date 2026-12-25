@@ -631,14 +631,25 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_ROBUSTNESS >= 1u && IDEMIP_IGMP_ROBUSTNESS <= 7u
 #define IDEMIP_IP6_REASS_MAXAGE_MS 60000u
 #endif
 
-/** @brief Addresses per interface (RFC 4862 gives a node several). */
+/**
+ * @brief Addresses per interface (RFC 4862 gives a node several).
+ *
+ * ndp.h has a row for each one: the link-local address, one for each prefix, and those of the caller. With temporary
+ * addresses (RFC 8981) each prefix needs two more, since the successor comes before the end of the one before it. An
+ * address that finds no place is not made, and the next Router Advertisement makes it when there is one.
+ */
 #ifndef IDEMIP_IP6_ADDRESSES
 #define IDEMIP_IP6_ADDRESSES 4u
 #endif
 
-/** @brief Multicast addresses that this host listens to (RFC 2710). */
+/**
+ * @brief Multicast addresses that this host listens to (RFC 2710).
+ *
+ * RFC 4291 sec 2.8 has a host in the solicited-node group of each of its addresses, so the default has a place for
+ * each one. A build that listens to other groups needs a place for each of those too.
+ */
 #ifndef IDEMIP_MLD6_GROUPS
-#define IDEMIP_MLD6_GROUPS 4u
+#define IDEMIP_MLD6_GROUPS (IDEMIP_NETIF_COUNT * IDEMIP_IP6_ADDRESSES)
 #endif
 
 /**
@@ -931,6 +942,11 @@ EMBED_STATIC_ASSERT(IDEMIP_SLAAC_MAX_DESYNC_S < IDEMIP_SLAAC_TEMP_PREFERRED_S - 
  */
 #ifndef IDEMIP_IID_NETWORK_ID_MAX
 #define IDEMIP_IID_NETWORK_ID_MAX 32u
+#endif
+
+/** @brief RFC 7217 sec 7 IDGEN_DELAY, in milliseconds: the longest delay before the next try after a duplicate. */
+#ifndef IDEMIP_IID_IDGEN_DELAY_MS
+#define IDEMIP_IID_IDGEN_DELAY_MS 1000u
 #endif
 
 /** @brief RFC 7217 sec 7 IDGEN_RETRIES: "defaults to 3." */
@@ -2130,6 +2146,17 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RATE_TOKEN_MS >= 1u && IDEMIP_DHCP6_RATE_TOKEN_
 #endif
 
 /**
+ * @brief Neighbor Discovery and address configuration that run by themselves (RFC 4861, RFC 4862): 1 on, 0 off.
+ *
+ * src/nd/ndp.h runs nd6, dad, slaac, iid, rdnss and nat64 of one interface. Dispatch gives it each message, and the
+ * tick gives it the clock. With 0, or with IDEMIP_ENABLE_IPV6 or IDEMIP_ENABLE_IP_OUTPUT at 0, the build has no ndp,
+ * and the caller runs those units.
+ */
+#ifndef IDEMIP_ENABLE_NDP
+#define IDEMIP_ENABLE_NDP 1
+#endif
+
+/**
  * @brief The P flag of a Prefix Information Option, "DHCPv6-PD Preferred" (RFC 9762): 1 on, 0 off.
  *
  * src/nd/pd_preferred.h keeps the prefixes that have it, @c SlaacPrefixArgs::pd_preferred has SLAAC pass over one, a
@@ -2951,7 +2978,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_REPORT_BYTES >= 24u + (8u * IDEMIP_IGMP_SOURCES)
 // context behind it, which is the mark clear leaves and the two clock readings. sizeof(SlaacIo) is 128
 // on a target with 8-octet pointers and the context is 12, so the assert in slaac.c holds at 144.
 #ifndef IDEMIP_SLAAC_CTX_BYTES
-#define IDEMIP_SLAAC_CTX_BYTES 144u
+#define IDEMIP_SLAAC_CTX_BYTES 152u
 #endif
 #define IDEMIP_SLAAC_BORROW (IDEMIP_SLAAC_CTX_BYTES + (IDEMIP_IP6_ADDRESSES << IDEMIP_SLAAC_ENTRY_SHIFT))
 
@@ -3024,7 +3051,7 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_REPORT_BYTES >= 24u + (8u * IDEMIP_IGMP_SOURCES)
 #endif
 // Spans the operand block and the context together: 120 and 12 octets on a target with 8-octet pointers.
 #ifndef IDEMIP_NAT64_CTX_BYTES
-#define IDEMIP_NAT64_CTX_BYTES 136u
+#define IDEMIP_NAT64_CTX_BYTES 144u
 #endif
 #define IDEMIP_NAT64_BORROW                                                                                            \
     (IDEMIP_ENABLE_NAT64 * (IDEMIP_NAT64_CTX_BYTES + (IDEMIP_NAT64_PREFIXES << IDEMIP_NAT64_ENTRY_SHIFT)))
@@ -3045,6 +3072,31 @@ EMBED_STATIC_ASSERT((IDEMIP_NAT64_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
      (IDEMIP_PD_PREFERRED_CTX_BYTES + (IDEMIP_PD_PREFERRED_PREFIXES << IDEMIP_PD_PREFERRED_ENTRY_SHIFT)))
 EMBED_STATIC_ASSERT((IDEMIP_PD_PREFERRED_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
                     "IDEMIP_PD_PREFERRED_CTX_BYTES must be a multiple of IDEMIP_ALIGN: the list starts at its end");
+
+// --- ndp: RFC 4861 and RFC 4862 for a host, PER INTERFACE ----------------------------------------
+// One row has one address and what is left of its tries.
+#ifndef IDEMIP_NDP_ROW_ENTRY_SHIFT
+#define IDEMIP_NDP_ROW_ENTRY_SHIFT 5u
+#endif
+/** @brief The messages of ndp that can wait: for a place in the ring, or for the delay of an anycast address. */
+#ifndef IDEMIP_NDP_OWED
+#define IDEMIP_NDP_OWED 2u
+#endif
+// Two addresses, the longest message with its option, and its length.
+#ifndef IDEMIP_NDP_OWED_BYTES
+#define IDEMIP_NDP_OWED_BYTES 72u
+#endif
+// Spans the operand block and the context together. The assert in ndp.c refuses a size that does not hold the two.
+#ifndef IDEMIP_NDP_CTX_BYTES
+#define IDEMIP_NDP_CTX_BYTES 416u
+#endif
+#define IDEMIP_NDP_BORROW                                                                                              \
+    (IDEMIP_ENABLE_NDP * IDEMIP_ENABLE_IP_OUTPUT *                                                                     \
+     (IDEMIP_NDP_CTX_BYTES + (IDEMIP_IP6_ADDRESSES << IDEMIP_NDP_ROW_ENTRY_SHIFT) +                                    \
+      (IDEMIP_NDP_OWED * IDEMIP_NDP_OWED_BYTES)))
+EMBED_STATIC_ASSERT(((IDEMIP_NDP_CTX_BYTES | IDEMIP_NDP_OWED_BYTES) & (IDEMIP_ALIGN - 1u)) == 0u,
+                    "IDEMIP_NDP_CTX_BYTES and IDEMIP_NDP_OWED_BYTES must be multiples of IDEMIP_ALIGN");
+EMBED_STATIC_ASSERT(IDEMIP_NDP_OWED >= 1u && IDEMIP_NDP_OWED < 255u, "IDEMIP_NDP_OWED must be 1 to 254");
 
 // --- irdp_router: RFC 1256 sec 4, PER INTERFACE --------------------------------------------------
 // Spans the operand block and the timers together. The addresses stay with the caller.
@@ -3422,7 +3474,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 // step after. One entry per interface holds the nd6 borrow that interface's neighbor machine runs in,
 // RFC 4861 sec 5.1 keeping those four structures per interface.
 #ifndef IDEMIP_TICK_IF_ENTRY_SHIFT
-#define IDEMIP_TICK_IF_ENTRY_SHIFT 5u
+#define IDEMIP_TICK_IF_ENTRY_SHIFT 6u
 #endif
 // The region ahead of the table carries the operand block as well as the context: sizeof(TickIo) is
 // 176 on a target with 8-octet pointers and the context is 32, so the assert in tick.c holds at 256.
@@ -3440,7 +3492,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 // holds the RFC 9293 sec 3.10.7.4 MUST-58 aggregation bit and the interface the connection's held
 // segments were pinned on.
 #ifndef IDEMIP_DISPATCH_IF_ENTRY_SHIFT
-#define IDEMIP_DISPATCH_IF_ENTRY_SHIFT 4u
+#define IDEMIP_DISPATCH_IF_ENTRY_SHIFT 5u
 #endif
 #ifndef IDEMIP_DISPATCH_PCB_ENTRY_SHIFT
 #define IDEMIP_DISPATCH_PCB_ENTRY_SHIFT 3u
@@ -3686,7 +3738,7 @@ EMBED_STATIC_ASSERT((IDEMIP_PMTU4_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
     (IDEMIP_PHY_BORROW + IDEMIP_DMA_BORROW + IDEMIP_ND6_BORROW + IDEMIP_ACD_BORROW + IDEMIP_AUTOIP_BORROW +            \
      IDEMIP_DHCP4_BORROW + IDEMIP_DHCP6_BORROW + IDEMIP_DAD_BORROW + IDEMIP_SLAAC_BORROW + IDEMIP_RDNSS_BORROW +       \
      IDEMIP_NAT64_BORROW + IDEMIP_RA_BORROW + IDEMIP_PD_PREFERRED_BORROW + IDEMIP_IRDP_ROUTER_BORROW +                 \
-     IDEMIP_IRDP_HOST_BORROW)
+     IDEMIP_IRDP_HOST_BORROW + IDEMIP_NDP_BORROW)
 
 /** @brief Every borrow a unit holding one table across all interfaces takes. */
 #define IDEMIP_SHARED_BORROW                                                                                           \

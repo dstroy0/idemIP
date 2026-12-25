@@ -37,6 +37,7 @@
 
 #if IDEMIP_ENABLE_IPV6
 #include "src/nd/nd6.h"
+#include "src/nd/ndp.h"
 #endif
 
 #if IDEMIP_ENABLE_ETHERNET
@@ -137,6 +138,8 @@ typedef struct
  *                        phase takes frames from. Null on an interface with no rings.
  * @var TickIfArgs::nd6   the IDEMIP_ND6_BORROW bytes this interface's neighbor machine runs in,
  *                        RFC 4861 sec 5.1 keeping those structures per interface
+ * @var TickIfArgs::ndp   the IDEMIP_NDP_BORROW bytes of this interface, or null. It then sends the Router Solicitation
+ *                        that the neighbor machine reports, and runs the addresses of the interface
  * @var TickIfArgs::out   a transmit buffer the receive path builds replies into, @c out_cap octets
  * @var TickIfArgs::out_cap octets available at @c out
  * @var TickIfArgs::index which interface
@@ -146,6 +149,9 @@ typedef struct
     uint8_t *dma;
 #if IDEMIP_ENABLE_IPV6
     uint8_t *nd6;
+#endif
+#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP
+    uint8_t *ndp;
 #endif
     uint8_t *out;
     size_t out_cap;

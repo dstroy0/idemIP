@@ -54,6 +54,7 @@ extern void test_the_address_entries_refuse_what_names_no_address(void);
 extern void test_the_eviction_takes_the_server_with_the_least_left_on_it(void);
 extern void test_a_server_already_in_the_list_can_be_updated_to_infinity(void);
 extern void test_the_place_the_next_address_goes_follows_an_eviction_in_front_of_it(void);
+extern void test_the_wait_ends_with_the_first_lifetime(void);
 
 
 /*=======Mock Management=====*/
@@ -160,6 +161,7 @@ int main(void)
   run_test(test_the_eviction_takes_the_server_with_the_least_left_on_it, "test_the_eviction_takes_the_server_with_the_least_left_on_it", 752);
   run_test(test_a_server_already_in_the_list_can_be_updated_to_infinity, "test_a_server_already_in_the_list_can_be_updated_to_infinity", 786);
   run_test(test_the_place_the_next_address_goes_follows_an_eviction_in_front_of_it, "test_the_place_the_next_address_goes_follows_an_eviction_in_front_of_it", 807);
+  run_test(test_the_wait_ends_with_the_first_lifetime, "test_the_wait_ends_with_the_first_lifetime", 843);
 
   return UNITY_END();
 }

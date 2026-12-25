@@ -115,6 +115,7 @@ typedef struct
  *                            Copied rather than pointed at, so an expired one is still readable after
  *                            its slot is freed.
  * @var RdnssIo::expire_at    sec 6.1's Expiration-time, "the time when this entry becomes invalid"
+ * @var RdnssIo::until_ms   what wait reports
  * @var RdnssIo::lifetime_s   the Lifetime the option carried, in seconds
  * @var RdnssIo::entry        the slot the call touched, or IDEMIP_RDNSS_NONE
  * @var RdnssIo::servers      entries the DNS Server List holds
@@ -137,6 +138,7 @@ typedef struct
 
     embed_stored_u64 expire_at;
     uint32_t lifetime_s;
+    uint32_t until_ms;
     uint8_t addr[IDEMIP_IP6_ADDR_LEN];
     IdemIpStatus status;
     uint8_t entry;
@@ -208,6 +210,8 @@ typedef struct
  * @var RdnssNs::get       report the entry at @ref RdnssAddrArgs::index, so a caller walks the list
  * @var RdnssNs::find      report the entry holding an address
  * @var RdnssNs::remove    delete one entry, as sec 6.2 step (b) does on a zero Lifetime
+ * @var RdnssNs::wait      the milliseconds from @ref RdnssTickArgs::now_ms to the next work of tick, into
+ *                         @ref RdnssIo::until_ms: 0 for work that is due, and IDEMIP_TIMEOUT_FOREVER for none
  * @var RdnssNs::tick      delete the entry whose Expiration-time has been reached, one per call, and
  *                         report IDEMIP_BUSY when none has
  */
@@ -219,6 +223,7 @@ typedef struct
     void (*const find)(uint8_t *work);
     void (*const remove)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
 } RdnssNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -230,6 +235,7 @@ void idemip_rdnss_get(uint8_t *work);
 void idemip_rdnss_find(uint8_t *work);
 void idemip_rdnss_remove(uint8_t *work);
 void idemip_rdnss_tick(uint8_t *work);
+void idemip_rdnss_wait(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -246,7 +252,8 @@ EMBED_TABLE_STORAGE RdnssNs Rdnss EMBED_UNUSED = {.clear = idemip_rdnss_clear,
                                                   .get = idemip_rdnss_get,
                                                   .find = idemip_rdnss_find,
                                                   .remove = idemip_rdnss_remove,
-                                                  .tick = idemip_rdnss_tick};
+                                                  .tick = idemip_rdnss_tick,
+                                                  .wait = idemip_rdnss_wait};
 // Every slot index counts the entries the borrow holds, so IDEMIP_RDNSS_NONE names none of them.
 EMBED_STATIC_ASSERT(IDEMIP_RDNSS_SERVERS < IDEMIP_RDNSS_NONE,
                     "the list is wider than the index a result member carries");

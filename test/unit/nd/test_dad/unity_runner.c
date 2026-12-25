@@ -95,6 +95,8 @@ extern void test_an_optimistic_global_address_announces_itself_with_its_solicita
 extern void test_an_optimistic_address_sends_no_more_than_max_neighbor_advertisement(void);
 extern void test_an_optimistic_link_local_address_does_not_announce_itself(void);
 #endif
+extern void test_the_wait_ends_at_the_next_step(void);
+extern void test_a_solicitation_that_did_not_go_out_is_due_again(void);
 
 
 /*=======Mock Management=====*/
@@ -242,6 +244,8 @@ int main(void)
   run_test(test_an_optimistic_address_sends_no_more_than_max_neighbor_advertisement, "test_an_optimistic_address_sends_no_more_than_max_neighbor_advertisement", 1542);
   run_test(test_an_optimistic_link_local_address_does_not_announce_itself, "test_an_optimistic_link_local_address_does_not_announce_itself", 1562);
 #endif
+  run_test(test_the_wait_ends_at_the_next_step, "test_the_wait_ends_at_the_next_step", 1583);
+  run_test(test_a_solicitation_that_did_not_go_out_is_due_again, "test_a_solicitation_that_did_not_go_out_is_due_again", 1621);
 
   return UNITY_END();
 }

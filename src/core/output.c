@@ -1281,7 +1281,8 @@ static IdemIpOutputError out_path6(uint8_t *work, const OutputPath6Args *ask, Ip
                               .src = ask->src,
                               .now_ms = OUT_IO(work)->now_ms,
                               .share_key = ctx->units.share_key,
-                              .on = ask->netif};
+                              .on = ask->netif,
+                              .neighbor = ask->neighbor};
     const IdemIpPathError error = ip6_path.choose(&args, path);
     if (error == IDEMIP_PATH_ERR_NONE && path->cast != IDEMIP_PATH_HOST)
     {
@@ -1765,7 +1766,7 @@ static void out_send6(uint8_t *work)
     // The packets before this one go first, so the order of the caller is the order on the link.
     out_run(work);
 
-    const OutputPath6Args ask = {.dst = args->dst, .src = args->src, .netif = args->netif};
+    const OutputPath6Args ask = {.dst = args->dst, .src = args->src, .netif = args->netif, .neighbor = args->neighbor};
     Ip6Path path;
     io->error = out_path6(work, &ask, &path);
     if (io->error == IDEMIP_OUTPUT_ERR_NO_ROUTE)
@@ -1785,7 +1786,7 @@ static void out_send6(uint8_t *work)
         return;
     }
     const embed_bool divide = (embed_bool)(total > path.mtu);
-    if (divide && (args->df || path.cast == IDEMIP_PATH_HOST))
+    if (divide && (args->df || args->at_once || path.cast == IDEMIP_PATH_HOST))
     {
         out_count(work, IDEMIP_STAT_IP6_OUT_FRAG_REQDS, 1u);
         out_refuse6(work, IDEMIP_OUTPUT_ERR_TOO_BIG, IDEMIP_STAT_IP6_OUT_FRAG_FAILS);
@@ -1804,13 +1805,20 @@ static void out_send6(uint8_t *work)
         io->error = IDEMIP_OUTPUT_ERR_ARGS;
         return;
     }
+    out_place6(work, index, &way, &path, ident);
+    out_run(work);
+    OutRow *const row = OUT_ROW_AT(work, index);
+    if (args->at_once && row->f.state == OUT_STATE_SEND)
+    {
+        row->f.state = OUT_STATE_FREE;
+        io->status = IDEMIP_BUSY;
+        return;
+    }
     out_count(work, IDEMIP_STAT_IP6_OUT_REQUESTS, 1u);
     if (divide)
     {
         out_count(work, IDEMIP_STAT_IP6_OUT_FRAG_REQDS, 1u);
     }
-    out_place6(work, index, &way, &path, ident);
-    out_run(work);
     io->status = IDEMIP_OK;
 }
 

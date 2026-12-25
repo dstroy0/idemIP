@@ -2022,3 +2022,77 @@ void test_the_two_versions_have_the_rows_in_common(void)
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_TRANSMITS));
 #endif
 }
+
+// --- a packet that goes at once ----------------------------------------------
+
+// The sender keeps its message itself, so a packet that finds no room in the ring takes no row. One to a neighbor whose
+// hardware address is not known waits for it, as each other packet does (RFC 4861 sec 7.2.2).
+void test_a_packet_that_goes_at_once_takes_no_row(void)
+{
+    static const uint8_t unknown[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, [15] = 0xEEu};
+    learn(0u, g_peer, g_peer_mac);
+    OutputSend6Args args = packet(g_peer, 100u);
+    args.at_once = EMBED_TRUE;
+    g_room[0] = 0u;
+    for (unsigned i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS + 1u; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, send(&args));
+    }
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ctr(IDEMIP_STAT_IP6_OUT_REQUESTS), "one packet has more than one request");
+    g_room[0] = 100u;
+    TEST_ASSERT_EQUAL_UINT(0u, run_ticks(NOW));
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP6_OUT_REQUESTS));
+    // Each row is free for a packet that waits.
+    g_room[0] = 0u;
+    for (unsigned i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(g_peer, 8u));
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, send_to(g_peer, 8u));
+    g_room[0] = 100u;
+    (void)run_ticks(NOW);
+    g_logged = 0u;
+    args.dst = unknown;
+    args.netif = 0u;
+    args.neighbor = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
+    learn(0u, unknown, g_peer_mac);
+    (void)run_ticks(NOW);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(unknown, idemip_ip6_dst(sent(g_logged - 1u, 0u, g_peer_mac)), IDEMIP_IP6_ADDR_LEN);
+}
+
+// Such a packet is one frame, so one that the link has to divide is an error.
+void test_a_packet_that_goes_at_once_has_no_fragments(void)
+{
+    learn(0u, g_peer, g_peer_mac);
+    nd(0u)->params_args = (Nd6ParamsArgs){.link_mtu = 1280u};
+    Nd6.params_set(nd_mem[0]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd(0u)->status);
+    OutputSend6Args args = packet(g_peer, 1300u);
+    args.at_once = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send(&args));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_TOO_BIG, io()->error);
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    args.payload_len = 1240u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+}
+
+// RFC 4861 sec 7.1.1: a hop limit of 255 proves that its sender is on the link, whatever its prefix is. The sender of
+// such an answer says so, and the packet needs no route.
+void test_a_packet_to_a_neighbor_needs_no_route(void)
+{
+    static const uint8_t away[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0x77, [15] = 9u};
+    learn(0u, away, g_peer_mac);
+    OutputSend6Args args = packet(away, 8u);
+    args.netif = 0u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, send(&args));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_NO_ROUTE, io()->error);
+    args.neighbor = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(away, idemip_ip6_dst(sent(0u, 0u, g_peer_mac)), IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(away, io()->next_hop6, IDEMIP_IP6_ADDR_LEN);
+}

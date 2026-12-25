@@ -40,15 +40,19 @@ EMBED_BEGIN_DECLS
  * @var IDEMIP_NETIF_FLAG_LOOPBACK  the interface is the RFC 1122 sec 3.2.1.3 case (g) loopback
  * @var IDEMIP_NETIF_FLAG_MULTICAST the link carries group traffic (RFC 1112, RFC 2710)
  * @var IDEMIP_NETIF_FLAG_ETHARP    RFC 826 resolution runs on this interface
+ * @var IDEMIP_NETIF_FLAG_IP6_OFF   the interface sends no IPv6 packet and takes none. RFC 4862 sec 5.4.5 has that for
+ *                                  a hardware address that another node has too
  */
 EMBED_ENUM_BYTE(IdemIpNetifFlag, IDEMIP_NETIF_FLAG_UP = 0x0001, IDEMIP_NETIF_FLAG_LINK_UP = 0x0002,
                 IDEMIP_NETIF_FLAG_BROADCAST = 0x0004, IDEMIP_NETIF_FLAG_LOOPBACK = 0x0008,
-                IDEMIP_NETIF_FLAG_MULTICAST = 0x0010, IDEMIP_NETIF_FLAG_ETHARP = 0x0020, );
+                IDEMIP_NETIF_FLAG_MULTICAST = 0x0010, IDEMIP_NETIF_FLAG_ETHARP = 0x0020,
+                IDEMIP_NETIF_FLAG_IP6_OFF = 0x0040, );
 
 /** @brief Every flag a caller may set, so a reserved bit is refused rather than stored. */
 #define IDEMIP_NETIF_FLAG_MASK                                                                                         \
     ((uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP | IDEMIP_NETIF_FLAG_BROADCAST |                       \
-                IDEMIP_NETIF_FLAG_LOOPBACK | IDEMIP_NETIF_FLAG_MULTICAST | IDEMIP_NETIF_FLAG_ETHARP))
+                IDEMIP_NETIF_FLAG_LOOPBACK | IDEMIP_NETIF_FLAG_MULTICAST | IDEMIP_NETIF_FLAG_ETHARP |                  \
+                IDEMIP_NETIF_FLAG_IP6_OFF))
 
 /**
  * @brief Which header's checksum the MAC computes, so this stack does not.
@@ -190,6 +194,8 @@ typedef struct
  *                                  Neighbor Solicitation or Advertisement is the case that sets it.
  *                                  A duplicate address is never matched either way, sec 5.4.5
  *                                  barring it from being assigned at all
+ * @var NetifAddr6Args::temporary   add_addr6 only: an RFC 8981 temporary address, which RFC 6724 sec 5 Rule 7 has
+ *                                  as the source before a public one
  */
 typedef struct
 {
@@ -200,6 +206,7 @@ typedef struct
     uint8_t index;
     uint8_t slot;
     embed_bool tentative;
+    embed_bool temporary;
 } NetifAddr6Args;
 
 #endif // IDEMIP_ENABLE_IPV6
@@ -239,6 +246,7 @@ typedef struct
  * @var NetifIo::preferred_s its RFC 4861 sec 4.6.2 Preferred Lifetime, seconds
  * @var NetifIo::valid_s     its RFC 4861 sec 4.6.2 Valid Lifetime, seconds
  * @var NetifIo::addr6_state its RFC 4862 sec 2 state
+ * @var NetifIo::addr6_temporary it is an RFC 8981 temporary address
  * @var NetifIo::slot        which of the interface's IDEMIP_IP6_ADDRESSES the IPv6 entry reached
  * @var NetifIo::aged        addresses the tick moved to a later RFC 4862 sec 5.5.4 state
  */
@@ -273,6 +281,7 @@ typedef struct
     IdemIpNetifAddr6State addr6_state;
     uint8_t slot;
     uint8_t aged;
+    embed_bool addr6_temporary;
 #endif
 } NetifIo;
 

@@ -867,4 +867,41 @@ void idemip_slaac_drop_temporaries(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// The three tests of the tick, each at its time.
+void idemip_slaac_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    SlaacIo *const io = SLAAC_IO(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (!slaac_ready(work))
+    {
+        return;
+    }
+    uint32_t last = SLAAC_CTX(work)->tick_ms;
+    uint32_t high = SLAAC_CTX(work)->tick_hi;
+    const IdemIpMs now = idemip_ms_extend(&last, &high, io->tick_args.now_ms);
+    for (uint8_t i = 0u; i < SLAAC_ENTRIES; i++)
+    {
+        const SlaacEntry *const e = SLAAC_AT(work, i);
+        if (!e->used)
+        {
+            continue;
+        }
+        io->until_ms = e->valid_infinite ? io->until_ms : ms.nearer(io->until_ms, now, slaac_at(&e->valid_at));
+        if (e->state != IDEMIP_SLAAC_ADDR_PREFERRED || e->preferred_infinite)
+        {
+            continue;
+        }
+        const IdemIpMs advance =
+            (e->temporary && !e->regen) ? idemip_ms_from_s(IDEMIP_SLAAC_REGEN_ADVANCE_S) : (IdemIpMs)0;
+        const IdemIpMs end = slaac_at(&e->preferred_at);
+        io->until_ms = ms.nearer(io->until_ms, now, (end > advance) ? end - advance : (IdemIpMs)0);
+    }
+    io->status = IDEMIP_OK;
+}
+
 EMBED_END_DECLS

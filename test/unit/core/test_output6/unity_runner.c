@@ -79,6 +79,9 @@ extern void test_a_bind_takes_no_message_from_before_it(void);
 extern void test_a_message_of_the_caller_counts(void);
 extern void test_a_tick_resolves_and_sends(void);
 extern void test_the_two_versions_have_the_rows_in_common(void);
+extern void test_a_packet_that_goes_at_once_takes_no_row(void);
+extern void test_a_packet_that_goes_at_once_has_no_fragments(void);
+extern void test_a_packet_to_a_neighbor_needs_no_route(void);
 
 
 /*=======Mock Management=====*/
@@ -188,6 +191,9 @@ int main(void)
   run_test(test_a_message_of_the_caller_counts, "test_a_message_of_the_caller_counts", 1886);
   run_test(test_a_tick_resolves_and_sends, "test_a_tick_resolves_and_sends", 1917);
   run_test(test_the_two_versions_have_the_rows_in_common, "test_the_two_versions_have_the_rows_in_common", 1993);
+  run_test(test_a_packet_that_goes_at_once_takes_no_row, "test_a_packet_that_goes_at_once_takes_no_row", 2030);
+  run_test(test_a_packet_that_goes_at_once_has_no_fragments, "test_a_packet_that_goes_at_once_has_no_fragments", 2068);
+  run_test(test_a_packet_to_a_neighbor_needs_no_route, "test_a_packet_to_a_neighbor_needs_no_route", 2086);
 
   return UNITY_END();
 }

@@ -15,8 +15,8 @@
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
 #include "src/endian.h" // the option's 32-bit Lifetime, big-endian on the wire
-#include "src/nd/rdnss.h"
 #include "src/ip/ipv6_defines.h"
+#include "src/nd/rdnss.h"
 
 EMBED_BEGIN_DECLS
 
@@ -517,6 +517,37 @@ void idemip_rdnss_tick(uint8_t *work)
     }
     io->servers = count;
     io->status = IDEMIP_BUSY;
+}
+
+void idemip_rdnss_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    RdnssIo *const io = RDNSS_IO(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (!rdnss_ready(work))
+    {
+        return;
+    }
+    uint32_t last = RDNSS_CTX(work)->tick_ms;
+    uint32_t high = RDNSS_CTX(work)->tick_hi;
+    const IdemIpMs now = idemip_ms_extend(&last, &high, io->tick_args.now_ms);
+    const uint8_t count = rdnss_count(work);
+    for (uint8_t i = 0u; i < count; i++)
+    {
+        const RdnssEntry *const e = RDNSS_AT(work, i);
+        if (!e->infinite)
+        {
+            // An entry stands at its Expiration-time, and it is expired in the millisecond after it.
+            const IdemIpMs expire_at =
+                EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &e->expire_at);
+            io->until_ms = ms.nearer(io->until_ms, now, expire_at + 1u);
+        }
+    }
+    io->status = IDEMIP_OK;
 }
 
 EMBED_END_DECLS
