@@ -195,6 +195,42 @@ void test_the_time_of_aes_gcm_shows_no_secret(void)
 #endif
 }
 
+// The same vector, opened in parts. SP 800-38D sec 7.2 steps 1 to 8.
+void test_the_time_of_aes_gcm_in_parts_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_AES_GCM
+    uint8_t nonce[12];
+    uint8_t aad[20];
+    uint8_t tag[IDEMIP_AEAD_TAG_LEN];
+    const size_t key_len = secret_hex(g_key, "feffe9928665731c6d6a8f9467308308feffe9928665731c6d6a8f9467308308");
+    TEST_ASSERT_TRUE(aes_gcm.key(SET, g_key, key_len));
+    AeadRecord record = {.nonce = nonce, .aad = aad};
+    record.nonce_len = from_hex(nonce, "cafebabefacedbaddecaf888");
+    record.aad_len = secret_hex(aad, "feedfacedeadbeeffeedfacedeadbeefabaddad2");
+    for (size_t wrong = 0u; wrong < 2u; wrong++)
+    {
+        const size_t len = secret_hex(g_text, "522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c97598a2bd2555d1aa"
+                                              "8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f662");
+        secret_hex(tag, "76fc6ece0f4e1768cddf8853bb2d551b");
+        tag[0] ^= (uint8_t)wrong;
+        TEST_ASSERT_TRUE(aes_gcm_parts.begin(SET, &record));
+        TEST_ASSERT_TRUE(aes_gcm_parts.take(SET, g_text, 32u));
+        TEST_ASSERT_TRUE(aes_gcm_parts.take(SET, g_text + 32, len - 32u));
+        TEST_ASSERT_EQUAL(wrong == 0u, aes_gcm_parts.check(SET, tag));
+        TEST_ASSERT_EQUAL(wrong == 0u, aes_gcm_parts.part(SET, g_text, g_text, 32u));
+        TEST_ASSERT_EQUAL(wrong == 0u, aes_gcm_parts.part(SET, g_text + 32, g_text + 32, len - 32u));
+        expect_hex(wrong == 0u ? "d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a72"
+                                 "1c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39"
+                               : "522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c97598a2bd2555d1aa"
+                                 "8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f662",
+                   g_text, len);
+    }
+    aes_gcm.wipe(SET);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_AES_GCM is 0");
+#endif
+}
+
 // SP 800-38C sec C.3, with the tag of 128 bits.
 void test_the_time_of_aes_ccm_shows_no_secret(void)
 {
@@ -259,6 +295,15 @@ void test_the_time_of_an_openssh_packet_shows_no_secret(void)
     expect(packet, g_text, sizeof packet);
     sealed[0] ^= 1u;
     TEST_ASSERT_FALSE(chacha20_poly1305_ssh.open(SET, g_key, 7u, sealed, g_text, sizeof packet));
+    for (size_t wrong = 0u; wrong < 2u; wrong++)
+    {
+        sealed[0] ^= 1u;
+        chacha20_poly1305_ssh.begin(SET, g_key, 7u, sealed);
+        TEST_ASSERT_TRUE(chacha20_poly1305_ssh.take(SET, sealed + 4, sizeof packet - 4u));
+        TEST_ASSERT_EQUAL(wrong == 0u, chacha20_poly1305_ssh.check(SET, sealed + sizeof packet));
+        TEST_ASSERT_EQUAL(wrong == 0u, chacha20_poly1305_ssh.part(SET, sealed + 4, g_text, sizeof packet - 4u));
+        expect(packet + 4, g_text, sizeof packet - 4u);
+    }
     chacha20_poly1305_ssh.wipe(SET);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_CHACHA20_POLY1305 is 0");

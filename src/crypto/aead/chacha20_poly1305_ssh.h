@@ -30,8 +30,8 @@ EMBED_BEGIN_DECLS
 /** @brief Octets of the length field at the start of a packet. */
 #define IDEMIP_CHACHA20_POLY1305_SSH_LENGTH 4u
 
-/** @brief Octets of the working set: the cipher, the authenticator, the key of the tag, the nonce and a length field.
- * It must start on IDEMIP_ALIGN, because it has words. */
+/** @brief Octets of the working set: the cipher, the authenticator, the key of the tag, the nonce, and the two counts
+ * of a packet in parts. It must start on IDEMIP_ALIGN, because it has words. */
 #define IDEMIP_CHACHA20_POLY1305_SSH_WORK_BYTES                                                                        \
     (IDEMIP_CHACHA20_WORK_BYTES + IDEMIP_POLY1305_WORK_BYTES + IDEMIP_POLY1305_KEY_LEN + 16u)
 
@@ -50,6 +50,19 @@ EMBED_BEGIN_DECLS
  * @var Chacha20Poly1305SshNs::wipe   zero the working set, so nothing of the key stays in it
  *
  * @p in and @p out can be the same address. @p len has the four octets of the length field, so it is 4 at least.
+ *
+ * The next four entries open a packet that is in pieces. The ciphertext goes through take, check compares the tag, and
+ * part then decrypts the same ciphertext. No part gives an octet of a packet before its tag is right. Each refusal ends
+ * the packet, and only begin starts one more. A call of length, seal or open on the same working set ends it too.
+ *
+ * @var Chacha20Poly1305SshNs::begin start the packet whose length field is the four octets of ciphertext at @p in
+ * @var Chacha20Poly1305SshNs::take  add the next @p len octets of ciphertext behind the length field to the tag. It
+ *                                   returns EMBED_FALSE behind check, and for more octets than a packet can have.
+ * @var Chacha20Poly1305SshNs::check whether @p tag, IDEMIP_POLY1305_LEN octets, is the tag of the packet. EMBED_TRUE
+ *                                   starts the text for part.
+ * @var Chacha20Poly1305SshNs::part  decrypt the next @p len octets of ciphertext behind the length field, and write
+ * them at @p out. Each part but the last has a multiple of 64 octets. It returns EMBED_FALSE, and writes nothing, where
+ * check did not give EMBED_TRUE, behind a shorter part, and for more octets than take had.
  */
 typedef struct
 {
@@ -58,8 +71,12 @@ typedef struct
     embed_bool (*open)(uint8_t *work, const uint8_t *key, uint32_t sequence, const uint8_t *in, uint8_t *out,
                        size_t len);
     void (*wipe)(uint8_t *work);
+    void (*begin)(uint8_t *work, const uint8_t *key, uint32_t sequence, const uint8_t *in);
+    embed_bool (*take)(uint8_t *work, const uint8_t *in, size_t len);
+    embed_bool (*check)(uint8_t *work, const uint8_t *tag);
+    embed_bool (*part)(uint8_t *work, const uint8_t *in, uint8_t *out, size_t len);
 } Chacha20Poly1305SshNs;
-EMBED_TABLE_LAYOUT(Chacha20Poly1305SshNs, length, seal, open, wipe);
+EMBED_TABLE_LAYOUT(Chacha20Poly1305SshNs, length, seal, open, wipe, begin, take, check, part);
 
 /** @name The entries the table points at.
  *  @{ */
@@ -69,6 +86,10 @@ void idemip_chacha20_poly1305_ssh_seal(uint8_t *work, const uint8_t *key, uint32
 embed_bool idemip_chacha20_poly1305_ssh_open(uint8_t *work, const uint8_t *key, uint32_t sequence, const uint8_t *in,
                                              uint8_t *out, size_t len);
 void idemip_chacha20_poly1305_ssh_wipe(uint8_t *work);
+void idemip_chacha20_poly1305_ssh_begin(uint8_t *work, const uint8_t *key, uint32_t sequence, const uint8_t *in);
+embed_bool idemip_chacha20_poly1305_ssh_take(uint8_t *work, const uint8_t *in, size_t len);
+embed_bool idemip_chacha20_poly1305_ssh_check(uint8_t *work, const uint8_t *tag);
+embed_bool idemip_chacha20_poly1305_ssh_part(uint8_t *work, const uint8_t *in, uint8_t *out, size_t len);
 /** @} */
 
 EMBED_TABLE_STORAGE Chacha20Poly1305SshNs chacha20_poly1305_ssh EMBED_UNUSED = {
@@ -76,6 +97,10 @@ EMBED_TABLE_STORAGE Chacha20Poly1305SshNs chacha20_poly1305_ssh EMBED_UNUSED = {
     .seal = idemip_chacha20_poly1305_ssh_seal,
     .open = idemip_chacha20_poly1305_ssh_open,
     .wipe = idemip_chacha20_poly1305_ssh_wipe,
+    .begin = idemip_chacha20_poly1305_ssh_begin,
+    .take = idemip_chacha20_poly1305_ssh_take,
+    .check = idemip_chacha20_poly1305_ssh_check,
+    .part = idemip_chacha20_poly1305_ssh_part,
 };
 
 EMBED_END_DECLS

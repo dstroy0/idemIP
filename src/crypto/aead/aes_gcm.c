@@ -25,6 +25,12 @@ EMBED_BEGIN_DECLS
 // SP 800-38D sec 5.2.1, the longest associated data: 2^64 - 1 bits, in whole octets.
 #define GCM_AAD_MAX (~0ull >> 3)
 
+// The length of the text of a record that is over. It is past each length that a record can have.
+#define GCM_OVER (~0ull)
+
+// The length of the associated data of a record whose tag is right. It is past GCM_AAD_MAX.
+#define GCM_RIGHT (~0ull)
+
 // The working set. No array here has automatic storage duration, so all of it is the caller's.
 typedef struct
 {
@@ -32,13 +38,22 @@ typedef struct
     uint32_t hash[IDEMIP_GHASH_WORK_BYTES / 4u];   ///< the hash, with the subkey H
     uint8_t counter[IDEMIP_AES_BLOCK];             ///< the counter block
     uint8_t tag[IDEMIP_AEAD_TAG_LEN];              ///< the length block, and then the tag
+    uint8_t aad_len[8];                            ///< in parts: the octets of the associated data, or GCM_RIGHT
+    uint8_t len[8]; ///< in parts: the octets that take had, less those that part gave, or GCM_OVER
 } GcmWork;
 EMBED_STATIC_ASSERT(sizeof(GcmWork) == IDEMIP_AES_GCM_WORK_BYTES,
-                    "IDEMIP_AES_GCM_WORK_BYTES must span the counter mode, the hash and the two blocks");
+                    "IDEMIP_AES_GCM_WORK_BYTES must span the counter mode, the hash and the three blocks");
 
 #define GCM_WORK(w) ((GcmWork *)(void *)(w))
 #define GCM_MODE(set) ((uint8_t *)(void *)(set)->mode)
 #define GCM_HASH(set) ((uint8_t *)(void *)(set)->hash)
+
+// End a record in parts. Only begin starts one more.
+static void gcm_over(GcmWork *set)
+{
+    idemip_wr64(set->aad_len, 0u);
+    idemip_wr64(set->len, GCM_OVER);
+}
 
 // SP 800-38D sec 5.1: "The underlying block cipher shall be approved, the block size shall be 128 bits, and the key
 // size shall be at least 128 bits." RFC 5116 sec 2.1: "For each AEAD algorithm, the length of K MUST be fixed." SP
@@ -55,6 +70,7 @@ embed_bool idemip_aes_gcm_key(uint8_t *work, const uint8_t *key, size_t len)
     mmgr_buf_zero(set->tag, IDEMIP_AEAD_TAG_LEN);
     aes_ctr.encrypt(GCM_MODE(set), set->tag, set->tag);
     ghash.key(GCM_HASH(set), set->tag);
+    gcm_over(set);
     return EMBED_TRUE;
 }
 
@@ -83,22 +99,30 @@ static void gcm_counter(GcmWork *set, const AeadRecord *record, uint32_t count)
     idemip_wr32(set->counter + IDEMIP_AEAD_NONCE_LEN, count);
 }
 
+// SP 800-38D sec 7.1 steps 5 and 6 and SP 800-38D sec 7.2 steps 6 and 7: the tag of the text that is in the hash, in
+// the working set. The hash gets the lengths of the associated data and of the text in bits. The counter block has the
+// nonce, and it then has the value 2, which is the first one of the text.
+static void gcm_tag_end(GcmWork *set, uint64_t aad_len, uint64_t len)
+{
+    idemip_wr64(set->tag, aad_len << 3);
+    idemip_wr64(set->tag + 8, len << 3);
+    ghash.take(GCM_HASH(set), set->tag, IDEMIP_AEAD_TAG_LEN);
+    ghash.value(GCM_HASH(set), set->tag);
+    idemip_wr32(set->counter + IDEMIP_AEAD_NONCE_LEN, 1u);
+    (void)aes_ctr.crypt(GCM_MODE(set), set->counter, GCM_COUNTER, set->tag, set->tag, IDEMIP_AEAD_TAG_LEN);
+}
+
 // SP 800-38D sec 5.2.1: "An implementation shall not support values for t that are different", and
 // "A single, fixed value for t from among the supported choices shall be associated with each key."
 // SP 800-38D sec 7.1 steps 4 to 6 and SP 800-38D sec 7.2 steps 5 to 7: the tag of @p text under the nonce, in the
-// working set. The hash has the associated data, the ciphertext, and the lengths of the two in bits. The counter block
-// then has the value 2, which is the first one of the text.
+// working set. The hash has the associated data, the ciphertext, and the lengths of the two in bits.
 static void gcm_tag(GcmWork *set, const AeadRecord *record, const uint8_t *text)
 {
     ghash.begin(GCM_HASH(set));
     ghash.take(GCM_HASH(set), record->aad, record->aad_len);
     ghash.take(GCM_HASH(set), text, record->len);
-    idemip_wr64(set->tag, (uint64_t)record->aad_len << 3);
-    idemip_wr64(set->tag + 8, (uint64_t)record->len << 3);
-    ghash.take(GCM_HASH(set), set->tag, IDEMIP_AEAD_TAG_LEN);
-    ghash.value(GCM_HASH(set), set->tag);
     gcm_counter(set, record, 1u);
-    (void)aes_ctr.crypt(GCM_MODE(set), set->counter, GCM_COUNTER, set->tag, set->tag, IDEMIP_AEAD_TAG_LEN);
+    gcm_tag_end(set, record->aad_len, record->len);
 }
 
 // SP 800-38D sec 7.1 steps 1 to 7, the algorithm GCM-AE. Step 3 encrypts the text from the counter 2.
@@ -109,6 +133,7 @@ static void gcm_tag(GcmWork *set, const AeadRecord *record, const uint8_t *text)
 embed_bool idemip_aes_gcm_seal(uint8_t *work, const AeadRecord *record, uint8_t *tag)
 {
     GcmWork *const set = GCM_WORK(work);
+    gcm_over(set);
     if (!gcm_has(record))
     {
         return EMBED_FALSE;
@@ -128,6 +153,7 @@ embed_bool idemip_aes_gcm_seal(uint8_t *work, const AeadRecord *record, uint8_t 
 embed_bool idemip_aes_gcm_open(uint8_t *work, const AeadRecord *record, const uint8_t *tag)
 {
     GcmWork *const set = GCM_WORK(work);
+    gcm_over(set);
     if (!gcm_has(record))
     {
         return EMBED_FALSE;
@@ -141,6 +167,83 @@ embed_bool idemip_aes_gcm_open(uint8_t *work, const AeadRecord *record, const ui
     }
     // GCM_TEXT_MAX has fewer blocks than the counter has values.
     (void)aes_ctr.crypt(GCM_MODE(set), set->counter, GCM_COUNTER, record->in, record->out, record->len);
+    return EMBED_TRUE;
+}
+
+// SP 800-38D sec 7.2 steps 1 to 3 of a record in parts, and the associated data of its step 5. A record that GCM does
+// not have is over.
+embed_bool idemip_aes_gcm_begin(uint8_t *work, const AeadRecord *record)
+{
+    GcmWork *const set = GCM_WORK(work);
+    const AeadRecord head = {.nonce = record->nonce, .nonce_len = record->nonce_len, .aad_len = record->aad_len};
+    gcm_over(set);
+    if (!gcm_has(&head))
+    {
+        return EMBED_FALSE;
+    }
+    gcm_counter(set, record, 1u);
+    ghash.begin(GCM_HASH(set));
+    ghash.take(GCM_HASH(set), record->aad, record->aad_len);
+    idemip_wr64(set->aad_len, record->aad_len);
+    idemip_wr64(set->len, 0u);
+    return EMBED_TRUE;
+}
+
+// SP 800-38D sec 7.2 step 5 for the next octets of the ciphertext. The hash fills the last block of each call with
+// zeros. Thus octets behind a block that is not whole have no place in the record.
+embed_bool idemip_aes_gcm_take(uint8_t *work, const uint8_t *in, size_t len)
+{
+    GcmWork *const set = GCM_WORK(work);
+    const uint64_t before = idemip_rd64(set->len);
+    if (idemip_rd64(set->aad_len) == GCM_RIGHT || (before % IDEMIP_AES_BLOCK) != 0u ||
+        (uint64_t)len > GCM_TEXT_MAX - before)
+    {
+        gcm_over(set);
+        return EMBED_FALSE;
+    }
+    ghash.take(GCM_HASH(set), in, len);
+    idemip_wr64(set->len, before + len);
+    return EMBED_TRUE;
+}
+
+// SP 800-38D sec 7.2 steps 6 to 8 of a record in parts. The counter block then has the first counter of the text.
+embed_bool idemip_aes_gcm_check(uint8_t *work, const uint8_t *tag)
+{
+    GcmWork *const set = GCM_WORK(work);
+    const uint64_t aad_len = idemip_rd64(set->aad_len);
+    const uint64_t len = idemip_rd64(set->len);
+    gcm_over(set);
+    if (aad_len == GCM_RIGHT || len == GCM_OVER)
+    {
+        return EMBED_FALSE;
+    }
+    gcm_tag_end(set, aad_len, len);
+    const embed_bool same = span.eq(set->tag, tag, IDEMIP_AEAD_TAG_LEN);
+    idemip_reveal(&same, sizeof same);
+    if (!same)
+    {
+        return EMBED_FALSE;
+    }
+    idemip_wr64(set->aad_len, GCM_RIGHT);
+    idemip_wr64(set->len, len);
+    return EMBED_TRUE;
+}
+
+// SP 800-38D sec 7.2 step 4 for the next octets of the ciphertext, behind a right tag only. The counter goes on at a
+// whole block. Thus each part has whole blocks, or it is the last one.
+embed_bool idemip_aes_gcm_part(uint8_t *work, const uint8_t *in, uint8_t *out, size_t len)
+{
+    GcmWork *const set = GCM_WORK(work);
+    const uint64_t left = idemip_rd64(set->len);
+    if (idemip_rd64(set->aad_len) != GCM_RIGHT || (uint64_t)len > left ||
+        ((len % IDEMIP_AES_BLOCK) != 0u && (uint64_t)len != left))
+    {
+        gcm_over(set);
+        return EMBED_FALSE;
+    }
+    // GCM_TEXT_MAX has fewer blocks than the counter has values.
+    (void)aes_ctr.crypt(GCM_MODE(set), set->counter, GCM_COUNTER, in, out, len);
+    idemip_wr64(set->len, left - len);
     return EMBED_TRUE;
 }
 
