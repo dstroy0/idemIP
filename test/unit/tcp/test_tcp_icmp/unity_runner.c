@@ -14,10 +14,15 @@
 #include "src/icmp/icmpv6_defines.h"
 #include "src/ip/ip4_ident.h"
 #include "src/ip/ip4_route.h"
+#include "src/ip/ip6_ident.h"
+#include "src/ip/ip6_select.h"
 #include "src/ip/ipv4.h"
 #include "src/ip/ipv6.h"
+#include "src/nd/nd6.h"
 #include "src/pmtu/pmtu4.h"
 #include "src/tcp/tcp_defines.h"
+#include "src/tcp/tcp_isn.h"
+#include "src/tcp/tcp_out.h"
 #include "support/borrows.h"
 
 /*=======External Functions This Runner Calls=====*/
@@ -32,6 +37,7 @@ extern void test_a_quote_with_no_connection_has_no_verdict(void);
 extern void test_without_the_tcp_borrows_there_is_no_verdict(void);
 extern void test_an_icmpv6_error_finds_its_connection(void);
 extern void test_a_datagram_too_big_in_flight_lowers_the_path(void);
+extern void test_a_packet_too_big_reaches_its_connection(void);
 #if (IDEMIP_ENABLE_TCP_AO)
 extern void test_a_connection_with_tcp_ao_ignores_a_hard_error(void);
 #endif
@@ -96,17 +102,18 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/tcp/test_tcp_icmp/test_tcp_icmp.c");
-  run_test(test_each_error_has_the_verdict_of_its_class, "test_each_error_has_the_verdict_of_its_class", 165);
-  run_test(test_an_error_about_no_octet_in_flight_does_nothing, "test_an_error_about_no_octet_in_flight_does_nothing", 220);
-  run_test(test_a_hard_error_ends_an_opening_connection, "test_a_hard_error_ends_an_opening_connection", 382);
-  run_test(test_a_hard_error_that_ends_an_open_connection_is_counted, "test_a_hard_error_that_ends_an_open_connection_is_counted", 400);
-  run_test(test_a_hard_error_does_not_end_an_open_connection, "test_a_hard_error_does_not_end_an_open_connection", 414);
-  run_test(test_a_quote_with_no_connection_has_no_verdict, "test_a_quote_with_no_connection_has_no_verdict", 433);
-  run_test(test_without_the_tcp_borrows_there_is_no_verdict, "test_without_the_tcp_borrows_there_is_no_verdict", 463);
-  run_test(test_an_icmpv6_error_finds_its_connection, "test_an_icmpv6_error_finds_its_connection", 476);
-  run_test(test_a_datagram_too_big_in_flight_lowers_the_path, "test_a_datagram_too_big_in_flight_lowers_the_path", 509);
+  run_test(test_each_error_has_the_verdict_of_its_class, "test_each_error_has_the_verdict_of_its_class", 170);
+  run_test(test_an_error_about_no_octet_in_flight_does_nothing, "test_an_error_about_no_octet_in_flight_does_nothing", 225);
+  run_test(test_a_hard_error_ends_an_opening_connection, "test_a_hard_error_ends_an_opening_connection", 387);
+  run_test(test_a_hard_error_that_ends_an_open_connection_is_counted, "test_a_hard_error_that_ends_an_open_connection_is_counted", 405);
+  run_test(test_a_hard_error_does_not_end_an_open_connection, "test_a_hard_error_does_not_end_an_open_connection", 419);
+  run_test(test_a_quote_with_no_connection_has_no_verdict, "test_a_quote_with_no_connection_has_no_verdict", 438);
+  run_test(test_without_the_tcp_borrows_there_is_no_verdict, "test_without_the_tcp_borrows_there_is_no_verdict", 468);
+  run_test(test_an_icmpv6_error_finds_its_connection, "test_an_icmpv6_error_finds_its_connection", 481);
+  run_test(test_a_datagram_too_big_in_flight_lowers_the_path, "test_a_datagram_too_big_in_flight_lowers_the_path", 514);
+  run_test(test_a_packet_too_big_reaches_its_connection, "test_a_packet_too_big_reaches_its_connection", 566);
 #if (IDEMIP_ENABLE_TCP_AO)
-  run_test(test_a_connection_with_tcp_ao_ignores_a_hard_error, "test_a_connection_with_tcp_ao_ignores_a_hard_error", 561);
+  run_test(test_a_connection_with_tcp_ao_ignores_a_hard_error, "test_a_connection_with_tcp_ao_ignores_a_hard_error", 670);
 #endif
 
   return UNITY_END();

@@ -19,10 +19,15 @@
 #include "src/icmp/icmpv6_defines.h"
 #include "src/ip/ip4_ident.h"
 #include "src/ip/ip4_route.h"
+#include "src/ip/ip6_ident.h"
+#include "src/ip/ip6_select.h"
 #include "src/ip/ipv4.h"
 #include "src/ip/ipv6.h"
+#include "src/nd/nd6.h"
 #include "src/pmtu/pmtu4.h"
 #include "src/tcp/tcp_defines.h"
+#include "src/tcp/tcp_isn.h"
+#include "src/tcp/tcp_out.h"
 #include "support/borrows.h"
 #include <unity.h>
 
@@ -553,6 +558,110 @@ void test_a_datagram_too_big_in_flight_lowers_the_path(void)
     input((size_t)IDEMIP_ETH_OFF_PAYLOAD + 20u + IDEMIP_ICMP_ERR_HDR_LEN + 28u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_TOO_BIG, io()->tcp_icmp);
     TEST_ASSERT_EQUAL_UINT16(1006u, path_mtu());
+#endif
+}
+
+// RFC 8201 sec 5.4: the connection that the message is about takes the new size, and it sends the octets again. RFC
+// 5927 sec 4.1 has a message about a sequence number that is not in flight change nothing.
+void test_a_packet_too_big_reaches_its_connection(void)
+{
+#if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_TCP_ICMP
+    static const uint8_t router[IDEMIP_IP6_ADDR_LEN] = {0xFE, 0x80, [15] = 0x55};
+    static const uint8_t octets[NXT - UNA] = {7u};
+    static const uint8_t key[64] = {4u};
+    uint8_t *nd_mem = NULL;
+    uint8_t *select_mem = NULL;
+    uint8_t *tcp_out_mem = NULL;
+    uint8_t *isn_mem = NULL;
+    idemip_test_borrow(&output_mem, IDEMIP_OUTPUT_BORROW, idemip_owner_output);
+    idemip_test_borrow(&nd_mem, IDEMIP_ND6_BORROW, idemip_owner_nd6);
+    idemip_test_borrow(&select_mem, IDEMIP_IP6_SELECT_BORROW, idemip_owner_ip6_select);
+    idemip_test_borrow(&tcp_out_mem, IDEMIP_TCP_OUT_BORROW, idemip_owner_tcp_out);
+    idemip_test_borrow(&isn_mem, IDEMIP_TCP_ISN_BORROW, idemip_owner_tcp_isn);
+    Ip6Select.clear(select_mem);
+    Nd6.clear(nd_mem);
+    IDEMIP_ND6_IO(nd_mem)->router_args = (Nd6RouterArgs){.addr = router, .lladdr = g_remote_mac, .lifetime_s = 1800u};
+    Nd6.router_set(nd_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(nd_mem)->status);
+    Output.clear(output_mem);
+    OutputIo *const out = IDEMIP_OUTPUT_IO(output_mem);
+    out->bind_args = (OutputBindArgs){.netif = netif_mem, .ip6_select = select_mem};
+#if IDEMIP_ENABLE_IPV4
+    uint8_t *arp_mem = NULL;
+    idemip_test_borrow(&arp_mem, IDEMIP_ARP_BORROW, idemip_owner_arp);
+    ArpTable.clear(arp_mem);
+    out->bind_args.arp = arp_mem;
+    out->bind_args.ip4_addr = ip4_addr_mem;
+#if IDEMIP_ENABLE_IP4_IDENT
+    uint8_t *ident_mem = NULL;
+    idemip_test_borrow(&ident_mem, IDEMIP_IP4_IDENT_BORROW, idemip_owner_ip4_ident);
+    IDEMIP_IP4_IDENT_IO(ident_mem)->key = key;
+    Ip4Ident.clear(ident_mem);
+    out->bind_args.ip4_ident = ident_mem;
+#endif
+#endif
+#if IDEMIP_ENABLE_IP6_IDENT
+    uint8_t *ident6_mem = NULL;
+    idemip_test_borrow(&ident6_mem, IDEMIP_IP6_IDENT_BORROW, idemip_owner_ip6_ident);
+    Ip6Ident.clear(ident6_mem);
+    IDEMIP_IP6_IDENT_IO(ident6_mem)->key = key;
+    Ip6Ident.seed(ident6_mem);
+    out->bind_args.ip6_ident = ident6_mem;
+#endif
+    Output.bind(output_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+    out->if_args = (OutputIfArgs){.nd6 = nd_mem, .index = 0u};
+    Output.if_bind(output_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+    TcpIsn.reset(isn_mem);
+    TcpOut.clear(tcp_out_mem);
+    TcpOutIo *const send = IDEMIP_TCP_OUT_IO(tcp_out_mem);
+    send->bind_args =
+        (TcpOutBindArgs){.netif = netif_mem, .output = output_mem, .tcp_pcb = tcp_pcb_mem, .tcp_isn = isn_mem};
+    TcpOut.bind(tcp_out_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send->status);
+    io()->bind_args.output = output_mem;
+    io()->bind_args.tcp_isn = isn_mem;
+    io()->bind_args.tcp_out = tcp_out_mem;
+    Dispatch.bind(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+
+    const uint16_t pcb = connection(6u, IDEMIP_TCP_STATE_ESTABLISHED);
+    (void)state_of(pcb);
+    tcb()->vars.snd_nxt = UNA;
+    tcb()->vars.snd_wnd = 0x4000u;
+    tcb()->ctl.cwnd = 0x4000u;
+    tcb()->ctl.mss = 1440u;
+    tcb()->ctl.rto = 1000u;
+    tcb()->ctl.eff_pmtu = 1500u;
+    tcb()->ctl.search_high = 1500u;
+    tcb()->ctl.search_low = 1500u;
+    tcb()->ctl.pmtu_floor = 1280u;
+    TcpPcb.store(tcp_pcb_mem);
+    send->run_args = (TcpOutRunArgs){.data = octets, .pcb = pcb, .len = sizeof octets};
+    TcpOut.write(tcp_out_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send->status);
+    (void)state_of(pcb);
+    TEST_ASSERT_EQUAL_UINT32(NXT, tcb()->vars.snd_nxt);
+    TEST_ASSERT_EQUAL_UINT16(1500u, tcb()->ctl.eff_pmtu);
+
+    error6(IDEMIP_ICMP6_PACKET_TOO_BIG, 0u, IDEMIP_IP6_NH_TCP, -1, 8u);
+    uint8_t *const msg = g_frame + IDEMIP_ETH_OFF_PAYLOAD + 40u;
+    const size_t len = (size_t)IDEMIP_ICMP6_ERR_HDR_LEN + 40u + 8u;
+    const uint32_t numbers[2] = {NXT, UNA};
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        idemip_wr32(msg + 4u, 1280u);
+        idemip_wr32(msg + IDEMIP_ICMP6_ERR_HDR_LEN + 40u + IDEMIP_TCP_OFF_SEQ, numbers[i]);
+        idemip_wr16(msg + 2u, 0u);
+        idemip_wr16(msg + 2u, idemip_icmp6_cksum_compute(msg, len, g_remote_ip6, g_local_ip6));
+        input((size_t)IDEMIP_ETH_OFF_PAYLOAD + 40u + len);
+        (void)state_of(pcb);
+        TEST_ASSERT_EQUAL_UINT16((i == 0u) ? 1500u : 1280u, tcb()->ctl.eff_pmtu);
+        TEST_ASSERT_EQUAL_UINT32((i == 0u) ? 0u : NXT, tcb()->ctl.high_rxt);
+    }
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_IP_OUTPUT or IDEMIP_ENABLE_TCP_ICMP is 0");
 #endif
 }
 

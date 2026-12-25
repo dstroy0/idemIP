@@ -2162,6 +2162,23 @@ static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
 }
 
 #if IDEMIP_ENABLE_IP_OUTPUT
+// The connection of the segment that was too big, after the send path has the new size of the path (RFC 8201 sec 5.4).
+static void d_tcp_too_big(uint8_t *work)
+{
+#if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_TCP_ICMP
+    const DispatchIo *const io = D_IO(work);
+    uint8_t *const unit = D_CTX(work)->tcp_out;
+    if (unit == NULL || io->tcp_icmp != IDEMIP_TCP_ICMP_TOO_BIG)
+    {
+        return;
+    }
+    IDEMIP_TCP_OUT_IO(unit)->run_args = (TcpOutRunArgs){.now_ms = io->input_args.now_ms, .pcb = io->pcb};
+    TcpOut.too_big(unit);
+#else
+    (void)work;
+#endif
+}
+
 // A Redirect, a Datagram Too Big and an Echo Reply say something of a path, and the send path has the paths. A Datagram
 // Too Big that quotes a TCP segment counts where the connection found that segment in flight (RFC 5927 sec 4.1).
 static void d_path4(uint8_t *work, const uint8_t *ip4)
@@ -2347,6 +2364,7 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
 #endif
 #if IDEMIP_ENABLE_IP_OUTPUT
     d_path4(work, ip4);
+    d_tcp_too_big(work);
 #endif
     io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
 }
@@ -3299,6 +3317,7 @@ static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
 #endif
 #if IDEMIP_ENABLE_IP_OUTPUT
     d_path6(work, msg);
+    d_tcp_too_big(work);
 #endif
     io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
 }

@@ -610,6 +610,10 @@ typedef struct
  * @var TcpOutNs::arrive      run the connection on after a segment that tcp_in took: the SYN,ACK, the start of the
  *                            connection, the round trip, the queue, the loss detection, the congestion window, the
  *                            timers, and the data that can go now
+ * @var TcpOutNs::too_big     the path of @c run_args.pcb takes less than before, as an ICMP message about a segment of
+ * it said. The size goes down, and the first segment that the path does not take goes again at once (RFC 1191 sec 6.4,
+ * RFC 8201 sec 5.4). OK for a message that says nothing new, which changes nothing. ERR for a connection with no data
+ * yet
  * @var TcpOutNs::tick        run one timer that is due. OK where one ran, and the caller calls again. BUSY where none
  * is due, or the send path has no place
  * @var TcpOutNs::build       write one sec 3.1 header, its sec 3.2 options and the data into
@@ -723,6 +727,7 @@ typedef struct
     void (*const close)(uint8_t *work);
     void (*const abort)(uint8_t *work);
     void (*const arrive)(uint8_t *work);
+    void (*const too_big)(uint8_t *work);
     void (*const tick)(uint8_t *work);
     void (*const build)(uint8_t *work);
     void (*const send)(uint8_t *work);
@@ -770,6 +775,7 @@ void idemip_tcp_out_taken(uint8_t *work);
 void idemip_tcp_out_close(uint8_t *work);
 void idemip_tcp_out_abort(uint8_t *work);
 void idemip_tcp_out_arrive(uint8_t *work);
+void idemip_tcp_out_too_big(uint8_t *work);
 void idemip_tcp_out_tick(uint8_t *work);
 void idemip_tcp_out_build(uint8_t *work);
 void idemip_tcp_out_send(uint8_t *work);
@@ -823,6 +829,7 @@ EMBED_TABLE_STORAGE TcpOutNs TcpOut EMBED_UNUSED = {.clear = idemip_tcp_out_clea
                                                     .close = idemip_tcp_out_close,
                                                     .abort = idemip_tcp_out_abort,
                                                     .arrive = idemip_tcp_out_arrive,
+                                                    .too_big = idemip_tcp_out_too_big,
                                                     .tick = idemip_tcp_out_tick,
                                                     .build = idemip_tcp_out_build,
                                                     .send = idemip_tcp_out_send,

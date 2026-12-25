@@ -346,6 +346,12 @@ static inline void idemip_tcp_rcv_advance(IdemIpTcpVars *vars, uint32_t count)
 #define IDEMIP_TCP_TX_CLOSE_OWED (1u << 8)
 
 /**
+ * @brief The path got smaller, and one segment alone goes until an ACK comes (RFC 1191 sec 6.4).
+ * @ref TcpPcbCtl::high_rxt is past SND.UNA when that segment went.
+ */
+#define IDEMIP_TCP_TX_ONE (1u << 9)
+
+/**
  * @brief The values of @ref TcpPcbCtl::hystart_phase, where RFC 9406 HyStart++ stands.
  *
  * @var IDEMIP_TCP_HYSTART_OFF  HyStart++ does not run: cc_init has not started it, or a congestion

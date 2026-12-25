@@ -12,8 +12,8 @@
 #include "src/ethernet/vlan.h"
 #include "src/ip/flow6.h"
 #include "src/ip/ip4_addr.h"
-#include "src/ip/ip4_route.h"
 #include "src/ip/ip4_ident.h"
+#include "src/ip/ip4_route.h"
 #include "src/ip/ip4_source_route.h"
 #include "src/ip/ip6_addr.h"
 #include "src/ip/ip6_ident.h"
@@ -109,6 +109,13 @@ extern void test_no_keep_alive_goes_beside_data(void);
 extern void test_probes_with_no_answer_end_the_connection(void);
 extern void test_a_shut_window_holds_the_lost_segments(void);
 extern void test_the_path_mtu_search_sends_a_probe(void);
+extern void test_a_smaller_path_sends_one_segment_again_at_once(void);
+extern void test_a_smaller_path_leaves_the_segments_that_fit(void);
+extern void test_a_probe_that_is_too_big_goes_again_in_the_known_size(void);
+extern void test_a_smaller_path_in_a_recovery(void);
+extern void test_a_smaller_path_with_nothing_in_flight(void);
+extern void test_a_smaller_path_with_no_place_sends_later(void);
+extern void test_too_big_refuses_what_is_not_there(void);
 extern void test_the_path_mtu_search_starts_again(void);
 extern void test_a_path_that_is_too_small_gets_one_octet(void);
 extern void test_a_link_local_peer_is_on_its_interface(void);
@@ -236,32 +243,39 @@ int main(void)
   run_test(test_a_close_before_the_connection, "test_a_close_before_the_connection", 2203);
   run_test(test_an_abort_sends_a_reset, "test_an_abort_sends_a_reset", 2236);
   run_test(test_an_ack_of_new_data_confirms_the_first_hop, "test_an_ack_of_new_data_confirms_the_first_hop", 2282);
-  run_test(test_a_segment_that_reaches_r1_has_the_gateway_asked, "test_a_segment_that_reaches_r1_has_the_gateway_asked", 2308);
-  run_test(test_data_with_no_answer_ends_the_connection, "test_data_with_no_answer_ends_the_connection", 2354);
-  run_test(test_a_write_refuses_and_waits, "test_a_write_refuses_and_waits", 2377);
-  run_test(test_data_waits_for_its_place, "test_data_waits_for_its_place", 2398);
-  run_test(test_a_delayed_ack_goes_at_its_time, "test_a_delayed_ack_goes_at_its_time", 2418);
-  run_test(test_a_quiet_connection_gets_keep_alives, "test_a_quiet_connection_gets_keep_alives", 2438);
-  run_test(test_the_window_opens_when_the_application_takes_its_data, "test_the_window_opens_when_the_application_takes_its_data", 2464);
-  run_test(test_the_open_window_waits_for_its_place, "test_the_open_window_waits_for_its_place", 2498);
-  run_test(test_each_timer_waits_for_a_place, "test_each_timer_waits_for_a_place", 2549);
-  run_test(test_a_delayed_ack_and_a_keep_alive_wait_for_a_place, "test_a_delayed_ack_and_a_keep_alive_wait_for_a_place", 2565);
-  run_test(test_no_keep_alive_goes_beside_data, "test_no_keep_alive_goes_beside_data", 2597);
-  run_test(test_probes_with_no_answer_end_the_connection, "test_probes_with_no_answer_end_the_connection", 2618);
-  run_test(test_a_shut_window_holds_the_lost_segments, "test_a_shut_window_holds_the_lost_segments", 2642);
-  run_test(test_the_path_mtu_search_sends_a_probe, "test_the_path_mtu_search_sends_a_probe", 2671);
-  run_test(test_the_path_mtu_search_starts_again, "test_the_path_mtu_search_starts_again", 2695);
-  run_test(test_a_path_that_is_too_small_gets_one_octet, "test_a_path_that_is_too_small_gets_one_octet", 2711);
-  run_test(test_a_link_local_peer_is_on_its_interface, "test_a_link_local_peer_is_on_its_interface", 2745);
-  run_test(test_data_goes_over_ipv6, "test_data_goes_over_ipv6", 2768);
-  run_test(test_an_echo_from_the_future_is_no_sample, "test_an_echo_from_the_future_is_no_sample", 2782);
-  run_test(test_an_echo_that_nobody_asked_for_is_no_sample, "test_an_echo_that_nobody_asked_for_is_no_sample", 2809);
-  run_test(test_a_sack_block_with_a_new_window_counts, "test_a_sack_block_with_a_new_window_counts", 2826);
-  run_test(test_an_abort_in_each_state, "test_an_abort_in_each_state", 2852);
-  run_test(test_each_entry_refuses_what_is_not_there, "test_each_entry_refuses_what_is_not_there", 2903);
-  run_test(test_an_ack_has_the_signature_of_its_connection, "test_an_ack_has_the_signature_of_its_connection", 2941);
-  run_test(test_a_reply_needs_its_units, "test_a_reply_needs_its_units", 3027);
-  run_test(test_with_no_send_unit_the_caller_has_the_reply, "test_with_no_send_unit_the_caller_has_the_reply", 3074);
+  run_test(test_a_segment_that_reaches_r1_has_the_gateway_asked, "test_a_segment_that_reaches_r1_has_the_gateway_asked", 2333);
+  run_test(test_data_with_no_answer_ends_the_connection, "test_data_with_no_answer_ends_the_connection", 2359);
+  run_test(test_a_write_refuses_and_waits, "test_a_write_refuses_and_waits", 2382);
+  run_test(test_data_waits_for_its_place, "test_data_waits_for_its_place", 2403);
+  run_test(test_a_delayed_ack_goes_at_its_time, "test_a_delayed_ack_goes_at_its_time", 2423);
+  run_test(test_a_quiet_connection_gets_keep_alives, "test_a_quiet_connection_gets_keep_alives", 2443);
+  run_test(test_the_window_opens_when_the_application_takes_its_data, "test_the_window_opens_when_the_application_takes_its_data", 2469);
+  run_test(test_the_open_window_waits_for_its_place, "test_the_open_window_waits_for_its_place", 2503);
+  run_test(test_each_timer_waits_for_a_place, "test_each_timer_waits_for_a_place", 2554);
+  run_test(test_a_delayed_ack_and_a_keep_alive_wait_for_a_place, "test_a_delayed_ack_and_a_keep_alive_wait_for_a_place", 2570);
+  run_test(test_no_keep_alive_goes_beside_data, "test_no_keep_alive_goes_beside_data", 2602);
+  run_test(test_probes_with_no_answer_end_the_connection, "test_probes_with_no_answer_end_the_connection", 2623);
+  run_test(test_a_shut_window_holds_the_lost_segments, "test_a_shut_window_holds_the_lost_segments", 2647);
+  run_test(test_the_path_mtu_search_sends_a_probe, "test_the_path_mtu_search_sends_a_probe", 2676);
+  run_test(test_a_smaller_path_sends_one_segment_again_at_once, "test_a_smaller_path_sends_one_segment_again_at_once", 2738);
+  run_test(test_a_smaller_path_leaves_the_segments_that_fit, "test_a_smaller_path_leaves_the_segments_that_fit", 2772);
+  run_test(test_a_probe_that_is_too_big_goes_again_in_the_known_size, "test_a_probe_that_is_too_big_goes_again_in_the_known_size", 2805);
+  run_test(test_a_smaller_path_in_a_recovery, "test_a_smaller_path_in_a_recovery", 2824);
+  run_test(test_a_smaller_path_with_nothing_in_flight, "test_a_smaller_path_with_nothing_in_flight", 2847);
+  run_test(test_a_smaller_path_with_no_place_sends_later, "test_a_smaller_path_with_no_place_sends_later", 2863);
+  run_test(test_too_big_refuses_what_is_not_there, "test_too_big_refuses_what_is_not_there", 2882);
+  run_test(test_the_path_mtu_search_starts_again, "test_the_path_mtu_search_starts_again", 2899);
+  run_test(test_a_path_that_is_too_small_gets_one_octet, "test_a_path_that_is_too_small_gets_one_octet", 2915);
+  run_test(test_a_link_local_peer_is_on_its_interface, "test_a_link_local_peer_is_on_its_interface", 2949);
+  run_test(test_data_goes_over_ipv6, "test_data_goes_over_ipv6", 2972);
+  run_test(test_an_echo_from_the_future_is_no_sample, "test_an_echo_from_the_future_is_no_sample", 2986);
+  run_test(test_an_echo_that_nobody_asked_for_is_no_sample, "test_an_echo_that_nobody_asked_for_is_no_sample", 3013);
+  run_test(test_a_sack_block_with_a_new_window_counts, "test_a_sack_block_with_a_new_window_counts", 3030);
+  run_test(test_an_abort_in_each_state, "test_an_abort_in_each_state", 3056);
+  run_test(test_each_entry_refuses_what_is_not_there, "test_each_entry_refuses_what_is_not_there", 3107);
+  run_test(test_an_ack_has_the_signature_of_its_connection, "test_an_ack_has_the_signature_of_its_connection", 3145);
+  run_test(test_a_reply_needs_its_units, "test_a_reply_needs_its_units", 3231);
+  run_test(test_with_no_send_unit_the_caller_has_the_reply, "test_with_no_send_unit_the_caller_has_the_reply", 3278);
 
   return UNITY_END();
 }

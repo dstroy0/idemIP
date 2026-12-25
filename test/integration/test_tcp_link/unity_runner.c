@@ -15,10 +15,12 @@
 #include "src/ethernet/ethernet.h"
 #include "src/ethernet/ethernet_defines.h"
 #include "src/ethernet/vlan.h"
+#include "src/icmp/icmp_in.h"
 #include "src/idemip_owners.h"
 #include "src/ip/flow6.h"
 #include "src/ip/ip4_addr.h"
 #include "src/ip/ip4_ident.h"
+#include "src/ip/ip4_route.h"
 #include "src/ip/ip6_addr.h"
 #include "src/ip/ip6_ident.h"
 #include "src/ip/ip6_select.h"
@@ -27,6 +29,7 @@
 #include "src/nd/nd6.h"
 #include "src/netif/dma.h"
 #include "src/netif/netif.h"
+#include "src/pmtu/pmtu4.h"
 #include "src/raw/raw_pcb.h"
 #include "src/tcp/tcp.h"
 #include "src/tcp/tcp_in.h"
@@ -47,6 +50,7 @@ extern void test_a_bad_link_with_no_option(void);
 extern void test_a_slow_reader(void);
 extern void test_marks_of_congestion(void);
 extern void test_a_black_hole(void);
+extern void test_a_router_that_names_its_mtu(void);
 extern void test_no_nagle_and_one_way(void);
 
 
@@ -109,15 +113,16 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/integration/test_tcp_link/test_tcp_link.c");
-  run_test(test_a_link_with_no_fault, "test_a_link_with_no_fault", 749);
-  run_test(test_a_link_that_loses, "test_a_link_that_loses", 754);
-  run_test(test_a_link_that_reorders_and_repeats, "test_a_link_that_reorders_and_repeats", 759);
-  run_test(test_a_bad_link, "test_a_bad_link", 764);
-  run_test(test_a_bad_link_with_no_option, "test_a_bad_link_with_no_option", 770);
-  run_test(test_a_slow_reader, "test_a_slow_reader", 782);
-  run_test(test_marks_of_congestion, "test_marks_of_congestion", 787);
-  run_test(test_a_black_hole, "test_a_black_hole", 793);
-  run_test(test_no_nagle_and_one_way, "test_no_nagle_and_one_way", 800);
+  run_test(test_a_link_with_no_fault, "test_a_link_with_no_fault", 813);
+  run_test(test_a_link_that_loses, "test_a_link_that_loses", 818);
+  run_test(test_a_link_that_reorders_and_repeats, "test_a_link_that_reorders_and_repeats", 823);
+  run_test(test_a_bad_link, "test_a_bad_link", 828);
+  run_test(test_a_bad_link_with_no_option, "test_a_bad_link_with_no_option", 834);
+  run_test(test_a_slow_reader, "test_a_slow_reader", 846);
+  run_test(test_marks_of_congestion, "test_marks_of_congestion", 851);
+  run_test(test_a_black_hole, "test_a_black_hole", 857);
+  run_test(test_a_router_that_names_its_mtu, "test_a_router_that_names_its_mtu", 866);
+  run_test(test_no_nagle_and_one_way, "test_no_nagle_and_one_way", 889);
 
   return UNITY_END();
 }

@@ -3886,11 +3886,11 @@ typedef struct
     uint32_t irs;
 #endif
     uint32_t now_ms;
-    uint16_t mtu;     // the MTU of the path, after tcp_out_path
-    uint32_t smss;    // Eff.snd.MSS of a segment with no SACK block, after tcp_out_path
-    uint32_t room;    // the octets of TCP that one packet of the path has, its options included
-    embed_bool again; // each octet of the segment went out before
-    embed_bool noted; // RFC 8985 has the segment in its table already
+    uint16_t mtu;              // the MTU of the path, after tcp_out_path
+    uint32_t smss;             // Eff.snd.MSS of a segment with no SACK block, after tcp_out_path
+    uint32_t room;             // the octets of TCP that one packet of the path has, its options included
+    embed_bool again;          // each octet of the segment went out before
+    embed_bool noted;          // RFC 8985 has the segment in its table already
     IdemIpOutputAdvice advice; // what the connection knows of its path, for the next tcp_out_path alone
     uint8_t tos;
     uint8_t ttl;
@@ -4166,6 +4166,8 @@ static uint32_t tcp_out_headers(const TcpOutBuildArgs *a, const TcpOutWay *way)
 // SACK blocks and the AccECN Option come and go, so a segment with one of them has fewer octets of data. RFC 4821
 // sec 7.1 has eff_pmtu hold the packet too, after a black hole. A path too small for one octet gives one, because a
 // segment with no data makes no progress.
+//
+// RFC 8201 sec 5.4: "A packetization layer (e.g., TCP) must use the PMTU for the path(s) in use by a connection".
 static void tcp_out_sizes(uint8_t *work, TcpOutWay *way)
 {
     const TcpOutIo *const io = TCP_OUT_IO(work);
@@ -4688,6 +4690,11 @@ static embed_bool tcp_out_rack_any_lost(const TcpOutIo *io)
 static embed_bool tcp_out_next(uint8_t *work, TcpOutWay *way, embed_bool force)
 {
     TcpOutIo *const io = TCP_OUT_IO(work);
+    // Explicit cast reads a distance in the sequence space as signed.
+    if ((io->ctl.tx & IDEMIP_TCP_TX_ONE) != 0u && (int32_t)(io->ctl.high_rxt - io->vars.snd_una) > 0)
+    {
+        return EMBED_FALSE;
+    }
     const embed_bool fin = (embed_bool)((io->ctl.tx & IDEMIP_TCP_TX_FIN_OWED) != 0u);
     const uint32_t fit = tcp_out_fit(work, way);
     io->send_args = (TcpOutSendArgs){.queued = tcp_out_queued(work),
@@ -4751,7 +4758,7 @@ static embed_bool tcp_out_push(uint8_t *work, uint16_t pcb, TcpOutWay *way, embe
     while (open && tcp_out_next(work, way, (embed_bool)(force && !any)))
     {
         const uint32_t seq = io->res.seg_seq;
-        const embed_bool back = (embed_bool)((io->ctl.tx & IDEMIP_TCP_TX_GO_BACK) != 0u);
+        const embed_bool back = (embed_bool)((io->ctl.tx & (IDEMIP_TCP_TX_GO_BACK | IDEMIP_TCP_TX_ONE)) != 0u);
         const uint32_t went = tcp_out_range(work, pcb, way, seq, io->res.seg_len);
         if (went == 0u)
         {
@@ -4805,6 +4812,11 @@ static embed_bool tcp_out_acked(uint8_t *work, const TcpOutWay *way, const TcpOu
     const embed_bool marked = (embed_bool)((args->act & IDEMIP_TCP_IN_ACT_SACKED) != 0u);
     embed_bool again = EMBED_FALSE;
     embed_bool lost = EMBED_FALSE;
+    if (args->acked != 0u || dup || marked)
+    {
+        // Explicit cast narrows the mask result, which keeps the other bits.
+        io->ctl.tx = (uint16_t)(io->ctl.tx & ~IDEMIP_TCP_TX_ONE);
+    }
     uint32_t lost_seq = 0u;
     uint32_t lost_len = 0u;
     // RFC 7323 sec 4.1 has a sample in each ACK of new data. RFC 9406 reads more than one in a round trip, and RFC 6298
@@ -4961,6 +4973,8 @@ static embed_bool tcp_out_timers(uint8_t *work, uint16_t pcb, TcpOutWay *way)
         const uint32_t una = io->vars.snd_una;
         const uint32_t flight = io->vars.snd_nxt - una;
         io->ctl.high_rxt = una;
+        // Explicit cast narrows the mask result, which keeps the other bits.
+        io->ctl.tx = (uint16_t)(io->ctl.tx & ~IDEMIP_TCP_TX_ONE);
         io->ctl.tx = marks ? io->ctl.tx : (uint16_t)(io->ctl.tx | IDEMIP_TCP_TX_GO_BACK);
         const uint32_t went = tcp_out_range(work, pcb, way, una, (flight < way->smss) ? flight : way->smss);
         if (went == 0u)
@@ -5520,10 +5534,10 @@ void idemip_tcp_out_arrive(uint8_t *work)
     else if (io->state >= IDEMIP_TCP_STATE_ESTABLISHED)
     {
         embed_bool again = EMBED_FALSE;
-        // RFC 1122 sec 3.3.1.4: "TCP may give positive advice when (new) data is acknowledged." RFC 4861 sec E.1 has the
-        // end of the handshake as the same thing. Data that arrives can answer a window of long ago, so it says nothing.
-        const embed_bool heard =
-            (embed_bool)(args->acked != 0u || (args->act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u);
+        // RFC 1122 sec 3.3.1.4: "TCP may give positive advice when (new) data is acknowledged." RFC 4861 sec E.1 has
+        // the end of the handshake as the same thing. Data that arrives can answer a window of long ago, so it says
+        // nothing.
+        const embed_bool heard = (embed_bool)(args->acked != 0u || (args->act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u);
         way.advice = heard ? IDEMIP_OUTPUT_ADVICE_GOOD : IDEMIP_OUTPUT_ADVICE_NONE;
         if ((args->act & IDEMIP_TCP_IN_ACT_ESTABLISHED) != 0u)
         {
@@ -5549,6 +5563,107 @@ void idemip_tcp_out_arrive(uint8_t *work)
         return;
     }
     tcp_out_store(work, args->pcb);
+    io->status = IDEMIP_OK;
+#endif
+}
+
+#if IDEMIP_ENABLE_IP_OUTPUT
+
+#if IDEMIP_ENABLE_TCP_RACK
+// Mark each segment with more than @p fit octets as lost, where the peer does not have it. True where one has the mark.
+static embed_bool tcp_out_rack_too_long(TcpOutIo *io, uint32_t fit)
+{
+    embed_bool any = EMBED_FALSE;
+    uint8_t slot = io->ctl.rack_head;
+    uint32_t start = io->ctl.rack_first_seq;
+    for (uint8_t left = io->ctl.rack_count; left != 0u; left--)
+    {
+        if (io->ctl.rack_seg_end[slot] - start > fit &&
+            (io->ctl.rack_seg_flags[slot] & IDEMIP_TCP_RACK_SEG_SACKED) == 0u)
+        {
+            io->ctl.rack_seg_flags[slot] |= (uint8_t)IDEMIP_TCP_RACK_SEG_LOST;
+            any = EMBED_TRUE;
+        }
+        start = io->ctl.rack_seg_end[slot];
+        slot = io->ctl.rack_seg_next[slot];
+    }
+    return any;
+}
+#endif
+
+// The segments in flight are too long for the path. RFC 1191 sec 6.4 has the retransmission leave the congestion
+// window, and "only one segment should be retransmitted until acknowledgements begin to arrive again".
+//
+// RFC 8201 sec 5.4: "A loss caused by a PMTU probe indicated by the reception of a Packet Too Big message must not be
+// considered as a congestion notification, and hence the congestion window may not change."
+static void tcp_out_shrunk(uint8_t *work, uint16_t pcb, TcpOutWay *way)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    const uint32_t una = io->vars.snd_una;
+    const uint32_t fit = tcp_out_fit(work, way);
+    embed_bool whole = EMBED_TRUE; // each octet goes again, because nothing has the size of a segment
+#if IDEMIP_ENABLE_TCP_RACK
+    whole = (embed_bool)!tcp_out_rack_on(io);
+    if (!whole && !tcp_out_rack_too_long(io, fit))
+    {
+        return;
+    }
+#endif
+    io->ctl.high_rxt = una;
+    if (whole && (io->ctl.flags & IDEMIP_TCP_CTL_RECOVERY) != 0u)
+    {
+        // The recovery has the rest: each partial ACK brings the next one (RFC 6582 sec 3.2, RFC 6675 sec 5).
+        const uint32_t flight = io->vars.snd_nxt - una;
+        io->ctl.high_rxt = una + tcp_out_range(work, pcb, way, una, (flight < fit) ? flight : fit);
+        return;
+    }
+    if (whole)
+    {
+        io->ctl.recover = io->vars.snd_nxt - 1u;
+        io->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVER_SET;
+        io->ctl.tx |= (uint16_t)IDEMIP_TCP_TX_GO_BACK;
+    }
+    io->ctl.tx |= (uint16_t)IDEMIP_TCP_TX_ONE;
+    tcp_out_store(work, pcb);
+    (void)tcp_out_push(work, pcb, way, EMBED_FALSE);
+}
+
+#endif // IDEMIP_ENABLE_IP_OUTPUT
+
+// RFC 1191 sec 6.4: "One MUST not retransmit in response to every Datagram Too Big message, since a burst of several
+// oversized segments will give rise to several such messages". A connection has the size that its segments went out
+// with, so a message counts where the size of the path is below that one.
+void idemip_tcp_out_too_big(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    const uint16_t pcb = io->run_args.pcb;
+    TcpOutWay way = {.now_ms = io->run_args.now_ms};
+    io->build_args = (TcpOutBuildArgs){0};
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || TCP_OUT_CTX(work)->units.output == NULL ||
+        !tcp_out_load(work, pcb, &way) || io->state < IDEMIP_TCP_STATE_ESTABLISHED || !tcp_out_path(work, &way))
+    {
+        return;
+    }
+    const uint16_t before = io->ctl.eff_pmtu;
+    const uint16_t probe = (uint16_t)(io->ctl.flags & IDEMIP_TCP_CTL_PROBE);
+    io->timer_args.now_ms = way.now_ms;
+    io->pmtu_args.mtu = way.mtu;
+    idemip_tcp_out_pmtu_ptb(work);
+    const embed_bool less = (embed_bool)(io->ctl.eff_pmtu < before || (io->ctl.flags & IDEMIP_TCP_CTL_PROBE) != probe);
+    tcp_out_sizes(work, &way);
+    tcp_out_store(work, pcb);
+    if (less && io->vars.snd_nxt != io->vars.snd_una)
+    {
+        tcp_out_shrunk(work, pcb, &way);
+        tcp_out_store(work, pcb);
+        tcp_out_persist(work, pcb, &way);
+    }
     io->status = IDEMIP_OK;
 #endif
 }

@@ -14,8 +14,8 @@
 #include "src/ethernet/vlan.h"
 #include "src/ip/flow6.h"
 #include "src/ip/ip4_addr.h"
-#include "src/ip/ip4_route.h"
 #include "src/ip/ip4_ident.h"
+#include "src/ip/ip4_route.h"
 #include "src/ip/ip4_source_route.h"
 #include "src/ip/ip6_addr.h"
 #include "src/ip/ip6_ident.h"
@@ -2289,17 +2289,42 @@ void test_an_ack_of_new_data_confirms_the_first_hop(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 100u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_DELAY, neighbor_state());
     acknowledge(0u, PEER_WINDOW);
-    receive_with((TcpOutBuildArgs){.seq = IRS + 1u,
-                                   .ack = g_first,
-                                   .flags = IDEMIP_TCP_ACK,
-                                   .wnd = PEER_WINDOW,
-                                   .data = g_data,
-                                   .len = 8u},
-                 0u);
+    receive_with(
+        (TcpOutBuildArgs){
+            .seq = IRS + 1u, .ack = g_first, .flags = IDEMIP_TCP_ACK, .wnd = PEER_WINDOW, .data = g_data, .len = 8u},
+        0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ND6_DELAY, neighbor_state(), "no octet of this end was acknowledged");
     receive_with((TcpOutBuildArgs){.seq = IRS + 9u, .ack = g_first + 100u, .flags = IDEMIP_TCP_ACK, .wnd = PEER_WINDOW},
                  0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_REACHABLE, neighbor_state());
+}
+
+// The routing table of the cases below. With a mask of 29 bits the peer is behind the gateway, which is on the link.
+#define GATEWAY 0xC0000202u
+static uint8_t *route_mem;
+
+static void behind_a_gateway(void)
+{
+    NetifIo *const nf = IDEMIP_NETIF_IO(netif_mem);
+    nf->addr4_args = (NetifAddr4Args){.addr = idemip_rd32(g_local4), .mask = 0xFFFFFFF8u, .index = 0u};
+    Netif.set_addr4(netif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
+    idemip_test_borrow(&route_mem, IDEMIP_IP4_ROUTE_BORROW, idemip_owner_ip4_route);
+    Ip4Route.clear(route_mem);
+    Ip4RouteIo *const route = IDEMIP_IP4_ROUTE_IO(route_mem);
+    route->add_args = (Ip4RouteAddArgs){.dst = idemip_rd32(g_peer4),
+                                        .mask = 0xFFFFFFFFu,
+                                        .gw = GATEWAY,
+                                        .netif = 0u,
+                                        .flags = (uint8_t)IDEMIP_IP4_ROUTE_F_GATEWAY};
+    Ip4Route.add(route_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, route->status);
+    IDEMIP_OUTPUT_IO(output_mem)->bind_args.ip4_route = route_mem;
+    Output.bind(output_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_OUTPUT_IO(output_mem)->status);
+    IDEMIP_ARP_IO(arp_mem)->add_args.spa = GATEWAY;
+    ArpTable.add(arp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ARP_IO(arp_mem)->status);
 }
 
 // RFC 9293 sec 3.8.3 (b): "When the number of transmissions of the same segment reaches or exceeds threshold R1, pass
@@ -2308,27 +2333,7 @@ void test_an_ack_of_new_data_confirms_the_first_hop(void)
 void test_a_segment_that_reaches_r1_has_the_gateway_asked(void)
 {
 #if IDEMIP_ENABLE_IP4_DEAD_GATEWAY
-    static uint8_t *route_mem;
-    // With a mask of 29 bits the peer is behind the gateway, which is on the link.
-    const uint32_t gateway = 0xC0000202u;
-    NetifIo *const nf = IDEMIP_NETIF_IO(netif_mem);
-    nf->addr4_args = (NetifAddr4Args){.addr = idemip_rd32(g_local4), .mask = 0xFFFFFFF8u, .index = 0u};
-    Netif.set_addr4(netif_mem);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
-    idemip_test_borrow(&route_mem, IDEMIP_IP4_ROUTE_BORROW, idemip_owner_ip4_route);
-    Ip4Route.clear(route_mem);
-    IDEMIP_IP4_ROUTE_IO(route_mem)->add_args = (Ip4RouteAddArgs){.dst = idemip_rd32(g_peer4),
-                                                                 .mask = 0xFFFFFFFFu,
-                                                                 .gw = gateway,
-                                                                 .netif = 0u,
-                                                                 .flags = (uint8_t)IDEMIP_IP4_ROUTE_F_GATEWAY};
-    Ip4Route.add(route_mem);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(route_mem)->status);
-    IDEMIP_OUTPUT_IO(output_mem)->bind_args.ip4_route = route_mem;
-    Output.bind(output_mem);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_OUTPUT_IO(output_mem)->status);
-    IDEMIP_ARP_IO(arp_mem)->add_args.spa = gateway;
-    ArpTable.add(arp_mem);
+    behind_a_gateway();
     const uint16_t pcb = established(0u, PEER_WINDOW);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 100u));
     TEST_ASSERT_EQUAL_UINT(1u, g_logged);
@@ -2343,7 +2348,7 @@ void test_a_segment_that_reaches_r1_has_the_gateway_asked(void)
     TEST_ASSERT_EQUAL_UINT(2u + IDEMIP_TCP_R1, g_logged);
     const uint8_t *const probe = g_log[IDEMIP_TCP_R1] + IDEMIP_ETH_HDR_LEN;
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_PROTO_ICMP, idemip_ip4_proto(probe));
-    TEST_ASSERT_EQUAL_HEX32(gateway, idemip_ip4_dst(probe));
+    TEST_ASSERT_EQUAL_HEX32(GATEWAY, idemip_ip4_dst(probe));
     expect_data(1u + IDEMIP_TCP_R1, 0u, 100u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_IP4_DEAD_GATEWAY is 0");
@@ -2689,6 +2694,205 @@ void test_the_path_mtu_search_sends_a_probe(void)
     const unsigned before = g_logged;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 1500u, SEG));
     expect_data(before, 1500u, SEG, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+}
+
+// --- a path that got smaller ----------------------------------------------------------------------------
+
+// What a Datagram Too Big did to the table, and then the entry.
+static IdemIpStatus path_takes(uint16_t pcb, uint16_t mtu)
+{
+    Ip4RouteIo *const route = IDEMIP_IP4_ROUTE_IO(route_mem);
+    route->now_ms = g_now;
+    route->pmtu_args = (Ip4RoutePmtuArgs){.dst = idemip_rd32(g_peer4), .mtu = mtu, .netif = 0u};
+    Ip4Route.set_pmtu(route_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, route->status);
+    io()->run_args = (TcpOutRunArgs){.pcb = pcb, .now_ms = g_now};
+    TcpOut.too_big(work);
+    return io()->status;
+}
+
+// The octets of g_bulk from @p from to @p to are in the frames from @p index, in order, with @p most in each at most.
+static void expect_rest(unsigned index, uint32_t from, uint32_t to, uint16_t most)
+{
+    while (from < to)
+    {
+        TEST_ASSERT_LESS_THAN_UINT_MESSAGE(g_logged, index, "an octet did not go again");
+        const Sent got = sent(index);
+        const uint16_t len = (uint16_t)(got.len - got.hdr_len);
+        TEST_ASSERT_EQUAL_UINT32(g_first + from, idemip_tcp_seq(got.seg));
+        TEST_ASSERT_TRUE(len != 0u && len <= most);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_bulk + from, got.seg + got.hdr_len, len);
+        from += len;
+        index++;
+    }
+    TEST_ASSERT_EQUAL_UINT32(to, from);
+    TEST_ASSERT_EQUAL_UINT(index, g_logged);
+}
+
+static const uint16_t g_with_sack[2] = {0u, IDEMIP_TCP_OUT_OPT_SACK_PERM};
+
+// RFC 8201 sec 5.4: "Alternatively, the retransmission could be done in immediate response to a notification that the
+// Path MTU was decreased, but only for the specific connection specified by the Packet Too Big message." RFC 1191 sec
+// 6.4: "One MUST not retransmit in response to every Datagram Too Big message". sec 6.4 leaves the congestion window as
+// it is, and "only one segment should be retransmitted until acknowledgements begin to arrive again".
+void test_a_smaller_path_sends_one_segment_again_at_once(void)
+{
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        setUp();
+        behind_a_gateway();
+        const uint16_t pcb = established(g_with_sack[i], PEER_WINDOW);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 3u * SEG));
+        TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+        const uint32_t cwnd = loaded(pcb)->cwnd;
+        const uint32_t ssthresh = table()->ctl.ssthresh;
+        g_now = NOW + 10u;
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, path_takes(pcb, 400u));
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(4u, g_logged, "one segment goes, and no timer had to end");
+        expect_data(3u, 0u, 360u, IDEMIP_TCP_ACK);
+        TEST_ASSERT_EQUAL_UINT16(400u, loaded(pcb)->eff_pmtu);
+        TEST_ASSERT_EQUAL_UINT16(400u, table()->ctl.search_high);
+        TEST_ASSERT_EQUAL_UINT8(0u, table()->ctl.nrtx);
+        // Each segment that was too long has a message of its own.
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, path_takes(pcb, 400u));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, path_takes(pcb, 500u));
+        TEST_ASSERT_EQUAL_UINT(4u, g_logged);
+        g_now = NOW + 60u;
+        acknowledge(360u, PEER_WINDOW);
+        expect_rest(4u, 360u, 3u * SEG, 360u);
+        acknowledge(3u * SEG, PEER_WINDOW);
+        TEST_ASSERT_GREATER_OR_EQUAL_UINT32(cwnd, loaded(pcb)->cwnd);
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(ssthresh, table()->ctl.ssthresh, "the path is no congestion");
+        TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, table()->ctl.rtx_deadline);
+    }
+}
+
+// RFC 8985 has the length of each segment, so one that the path still takes does not go again. The peer has the last
+// one.
+void test_a_smaller_path_leaves_the_segments_that_fit(void)
+{
+#if IDEMIP_ENABLE_TCP_RACK
+    behind_a_gateway();
+    const uint16_t pcb = established(IDEMIP_TCP_OUT_OPT_SACK_PERM, PEER_WINDOW);
+    nodelay(pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 100u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 100u, 2u * SEG));
+    TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+    g_now = NOW + 50u;
+    IDEMIP_TCP_OUT_IO(peer_mem)->ctl.sack_left[0] = g_first + 100u + SEG;
+    IDEMIP_TCP_OUT_IO(peer_mem)->ctl.sack_right[0] = g_first + 100u + (2u * SEG);
+    receive_with((TcpOutBuildArgs){.seq = IRS + 1u,
+                                   .ack = g_first,
+                                   .flags = IDEMIP_TCP_ACK,
+                                   .wnd = PEER_WINDOW,
+                                   .sack_blocks = 1u,
+                                   .opts = IDEMIP_TCP_OUT_OPT_SACK},
+                 0u);
+    TEST_ASSERT_EQUAL_UINT(3u, g_logged);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, path_takes(pcb, 400u));
+    TEST_ASSERT_EQUAL_UINT(4u, g_logged);
+    expect_data(3u, 100u, 360u, IDEMIP_TCP_ACK);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_RACK is 0");
+#endif
+}
+
+// RFC 4821 sec 7.6.2: "If an ICMP PTB message is received matching the probe packet, then search_high and eff_pmtu MAY
+// be set from the MTU value indicated in the message."
+//
+// RFC 8201 sec 5.4: "A loss caused by a PMTU probe indicated by the reception of a Packet Too Big message must not be
+// considered as a congestion notification". The octets of it go again at once, and the window stays.
+void test_a_probe_that_is_too_big_goes_again_in_the_known_size(void)
+{
+    behind_a_gateway();
+    const uint16_t pcb = after_a_black_hole(300u, 576u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 1500u));
+    const unsigned before = g_logged;
+    expect_data(0u, 0u, 398u, IDEMIP_TCP_ACK);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, path_takes(pcb, 400u));
+    TEST_ASSERT_EQUAL_UINT(before + 1u, g_logged);
+    expect_data(before, 0u, 260u, IDEMIP_TCP_ACK);
+    TEST_ASSERT_EQUAL_UINT16(300u, loaded(pcb)->eff_pmtu);
+    TEST_ASSERT_EQUAL_UINT16(400u, table()->ctl.search_high);
+    TEST_ASSERT_EQUAL_UINT32(20u * SEG, table()->ctl.cwnd);
+    TEST_ASSERT_EQUAL_HEX16(0u, table()->ctl.flags & IDEMIP_TCP_CTL_PROBE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, path_takes(pcb, 400u));
+    TEST_ASSERT_EQUAL_UINT(before + 1u, g_logged);
+}
+
+// In a recovery the first segment goes again too, because the path dropped its retransmission as well.
+void test_a_smaller_path_in_a_recovery(void)
+{
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        setUp();
+        behind_a_gateway();
+        const uint16_t pcb = established(g_with_sack[i], PEER_WINDOW);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 3u * SEG));
+        (void)loaded(pcb);
+        table()->ctl.flags |= (uint16_t)IDEMIP_TCP_CTL_RECOVERY;
+        TcpPcb.store(pcb_mem);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, path_takes(pcb, 400u));
+        TEST_ASSERT_EQUAL_UINT(4u, g_logged);
+        expect_data(3u, 0u, 360u, IDEMIP_TCP_ACK);
+        TEST_ASSERT_EQUAL_UINT16(400u, loaded(pcb)->eff_pmtu);
+        TEST_ASSERT_EQUAL_UINT32(g_first + 360u, table()->ctl.high_rxt);
+        TEST_ASSERT_EQUAL_HEX16(IDEMIP_TCP_CTL_RECOVERY, table()->ctl.flags & IDEMIP_TCP_CTL_RECOVERY);
+    }
+}
+
+// With no octet in flight there is nothing to send, and the next segment has the new size.
+//
+// RFC 8201 sec 5.4: "A packetization layer (e.g., TCP) must use the PMTU for the path(s) in use by a connection".
+void test_a_smaller_path_with_nothing_in_flight(void)
+{
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        setUp();
+        behind_a_gateway();
+        const uint16_t pcb = established(g_with_sack[i], PEER_WINDOW);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, path_takes(pcb, 400u));
+        TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+        TEST_ASSERT_EQUAL_UINT16(400u, loaded(pcb)->eff_pmtu);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 360u));
+        expect_data(0u, 0u, 360u, IDEMIP_TCP_ACK | IDEMIP_TCP_PSH);
+    }
+}
+
+// The segment waits where the send path has no place, and it goes with no end of the retransmission timer.
+void test_a_smaller_path_with_no_place_sends_later(void)
+{
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        setUp();
+        behind_a_gateway();
+        const uint16_t pcb = established(g_with_sack[i], PEER_WINDOW);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, write_at(pcb, 0u, 2u * SEG));
+        TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+        fill_the_send_path();
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, path_takes(pcb, 400u));
+        TEST_ASSERT_EQUAL_UINT(2u, g_logged);
+        empty_the_send_path();
+        TEST_ASSERT_GREATER_THAN_UINT(2u + IDEMIP_OUTPUT_DATAGRAMS, g_logged);
+        expect_data(2u + IDEMIP_OUTPUT_DATAGRAMS, 0u, 360u, IDEMIP_TCP_ACK);
+        TEST_ASSERT_EQUAL_UINT8(0u, loaded(pcb)->nrtx);
+    }
+}
+
+void test_too_big_refuses_what_is_not_there(void)
+{
+    TcpOut.too_big(NULL);
+    behind_a_gateway();
+    const uint16_t pcb = opening();
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, path_takes(pcb, 400u), "it has no data yet");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, path_takes(IDEMIP_TCP_PCBS, 400u));
+    io()->bind_args = (TcpOutBindArgs){.tcp_pcb = pcb_mem};
+    TcpOut.bind(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, path_takes(pcb, 400u));
+    TcpOutBindArgs none = {0};
+    io()->bind_args = none;
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = IDEMIP_TCP_OUT_BORROW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, path_takes(pcb, 400u));
 }
 
 // RFC 4821 sec 7.3: the search starts again some time after it ended, and not while a probe is out.

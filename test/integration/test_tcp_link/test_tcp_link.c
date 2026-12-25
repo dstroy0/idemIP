@@ -23,10 +23,12 @@
 #include "src/ethernet/ethernet.h"
 #include "src/ethernet/ethernet_defines.h"
 #include "src/ethernet/vlan.h"
+#include "src/icmp/icmp_in.h"
 #include "src/idemip_owners.h"
 #include "src/ip/flow6.h"
 #include "src/ip/ip4_addr.h"
 #include "src/ip/ip4_ident.h"
+#include "src/ip/ip4_route.h"
 #include "src/ip/ip6_addr.h"
 #include "src/ip/ip6_ident.h"
 #include "src/ip/ip6_select.h"
@@ -35,6 +37,7 @@
 #include "src/nd/nd6.h"
 #include "src/netif/dma.h"
 #include "src/netif/netif.h"
+#include "src/pmtu/pmtu4.h"
 #include "src/raw/raw_pcb.h"
 #include "src/tcp/tcp.h"
 #include "src/tcp/tcp_in.h"
@@ -63,6 +66,9 @@ typedef struct
     uint8_t *netif;
     uint8_t *arp;
     uint8_t *ip4_addr;
+    uint8_t *ip4_route;
+    uint8_t *pmtu4;
+    uint8_t *icmp_in;
     uint8_t *ip6_addr;
     uint8_t *select6;
     uint8_t *flow;
@@ -95,6 +101,7 @@ typedef struct
     uint32_t got;     // octets that it received
     uint32_t owed;    // octets that it did not take yet
     uint32_t base;    // the sequence number of the first octet that comes
+    uint32_t whole;   // the millisecond at which it had each octet
     uint16_t conn;
     uint8_t events;
     embed_bool based; // base has its value
@@ -114,14 +121,15 @@ typedef struct
 typedef struct
 {
     uint32_t seed;
-    uint8_t loss;    // of 100 frames
-    uint8_t repeats; // of 100 frames
-    uint8_t marks;   // of 100 frames with ECT, the ones that get CE
-    uint8_t delay;   // milliseconds
-    uint8_t jitter;  // milliseconds more at most
-    uint8_t refuse;  // the options that the client refuses
-    uint16_t hole;   // the link drops each longer IP packet and tells nobody, 0 for none
-    uint16_t window; // the receive window of each host
+    uint8_t loss;     // of 100 frames
+    uint8_t repeats;  // of 100 frames
+    uint8_t marks;    // of 100 frames with ECT, the ones that get CE
+    uint8_t delay;    // milliseconds
+    uint8_t jitter;   // milliseconds more at most
+    uint8_t refuse;   // the options that the client refuses
+    uint16_t hole;    // the link drops each longer IP packet, 0 for none
+    embed_bool tells; // the link is a router, and it sends a Datagram Too Big for each packet that it drops
+    uint16_t window;  // the receive window of each host
     embed_bool ecn;
     embed_bool nodelay;
     embed_bool slow; // the applications take their data late
@@ -144,7 +152,7 @@ ParsMemoriaeInternae(server_tx, IDEMIP_TX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
 
 static const uint8_t g_mac[2][IDEMIP_MAC_LEN] = {{0x02, 0, 0, 0, 0, 0x0A}, {0x02, 0, 0, 0, 0, 0x0B}};
 // RFC 5737 has this network for documentation.
-static const uint8_t g_ip[2][IDEMIP_TCP_PCB_ADDR_BYTES] = {{192u, 0u, 2u, 1u}, {192u, 0u, 2u, 2u}};
+static const uint8_t g_ip[2][IDEMIP_TCP_PCB_ADDR_BYTES] = {{192u, 0u, 2u, 1u}, {192u, 0u, 2u, 129u}};
 
 // xorshift, with the seed of the run
 static uint32_t draw(uint32_t below)
@@ -170,11 +178,52 @@ static void mark_ce(uint8_t *frame)
     idemip_wr16(ip + IDEMIP_IP4_OFF_CKSUM, idemip_cksum_final(idemip_cksum_accum(0u, ip, idemip_ip4_hdr_len(ip))));
 }
 
+// With a mask of 25 bits each host has a network of its own, and the link is the gateway of each one.
+#define HALF_NET 0xFFFFFF80u
+
+static uint32_t gateway_of(uint8_t at)
+{
+    return (idemip_rd32(g_ip[at]) & HALF_NET) | 0x7Eu;
+}
+
+static void put_on_wire(const uint8_t *frame, size_t len);
+
+// RFC 1191 sec 4: the Datagram Too Big of the packet in @p frame, with the MTU of the next hop in it. It has the header
+// and the first eight octets of the packet (RFC 792).
+static void tell_too_big(const uint8_t *frame)
+{
+    uint8_t reply[IDEMIP_ETH_HDR_LEN + 20u + 8u + 28u] = {0u};
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = reply, .src = g_mac[g_at], .bytes = IDEMIP_MAC_LEN);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = reply + IDEMIP_MAC_LEN, .src = g_mac[1u - g_at], .bytes = IDEMIP_MAC_LEN);
+    idemip_wr16(reply + (2u * IDEMIP_MAC_LEN), (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    uint8_t *const ip = reply + IDEMIP_ETH_HDR_LEN;
+    ip[0] = 0x45u;
+    idemip_wr16(ip + 2u, 20u + 8u + 28u);
+    ip[8] = 64u;
+    ip[9] = IDEMIP_IP4_PROTO_ICMP;
+    idemip_wr32(ip + 12u, gateway_of(g_at));
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + 16u, .src = g_ip[g_at], .bytes = 4u);
+    idemip_wr16(ip + IDEMIP_IP4_OFF_CKSUM, idemip_cksum(ip, 20u));
+    uint8_t *const message = ip + 20u;
+    message[0] = 3u;
+    message[1] = 4u;
+    idemip_wr16(message + 6u, g_run->hole);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = message + 8u, .src = frame + IDEMIP_ETH_HDR_LEN, .bytes = 28u);
+    idemip_wr16(message + 2u, idemip_cksum(message, 8u + 28u));
+    g_at = (uint8_t)(1u - g_at); // it comes from the other end of the link
+    put_on_wire(reply, sizeof reply);
+    g_at = (uint8_t)(1u - g_at);
+}
+
 static void put_on_wire(const uint8_t *frame, size_t len)
 {
     TEST_ASSERT_LESS_OR_EQUAL_size_t(FRAME - 2u, len);
     if (g_run->hole != 0u && len > (size_t)IDEMIP_ETH_HDR_LEN + g_run->hole)
     {
+        if (g_run->tells)
+        {
+            tell_too_big(frame);
+        }
         return;
     }
     for (unsigned i = 0u; i < WIRE; i++)
@@ -300,6 +349,9 @@ static void borrow_all(Units *u)
     idemip_test_borrow(&u->netif, IDEMIP_NETIF_BORROW, idemip_owner_netif);
     idemip_test_borrow(&u->arp, IDEMIP_ARP_BORROW, idemip_owner_arp);
     idemip_test_borrow(&u->ip4_addr, IDEMIP_IP4_ADDR_BORROW, idemip_owner_ip4_addr);
+    idemip_test_borrow(&u->ip4_route, IDEMIP_IP4_ROUTE_BORROW, idemip_owner_ip4_route);
+    idemip_test_borrow(&u->pmtu4, IDEMIP_PMTU4_BORROW, idemip_owner_pmtu4);
+    idemip_test_borrow(&u->icmp_in, IDEMIP_ICMP_IN_BORROW, idemip_owner_icmp_in);
     idemip_test_borrow(&u->ip6_addr, IDEMIP_IP6_ADDR_BORROW, idemip_owner_ip6_addr);
     idemip_test_borrow(&u->select6, IDEMIP_IP6_SELECT_BORROW, idemip_owner_ip6_select);
     idemip_test_borrow(&u->flow, IDEMIP_FLOW6_BORROW, idemip_owner_flow6);
@@ -330,6 +382,9 @@ static void ip_up(const Units *u)
     Netif.clear(u->netif);
     ArpTable.clear(u->arp);
     Ip4Addr.clear(u->ip4_addr);
+    Ip4Route.clear(u->ip4_route);
+    Pmtu4.clear(u->pmtu4);
+    IcmpIn.clear(u->icmp_in);
     Ip6Addr.clear(u->ip6_addr);
     Ip6Select.clear(u->select6);
     Flow6.clear(u->flow);
@@ -342,6 +397,8 @@ static void ip_up(const Units *u)
                                       .netif = u->netif,
                                       .arp = u->arp,
                                       .ip4_addr = u->ip4_addr,
+                                      .ip4_route = u->ip4_route,
+                                      .pmtu4 = u->pmtu4,
                                       .ip6_select = u->select6,
                                       .flow6 = u->flow};
 #if IDEMIP_ENABLE_IP4_IDENT
@@ -370,15 +427,20 @@ static void ip_up(const Units *u)
     nf->if_args.set = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
     nf->if_args.clear = 0u;
     Netif.set_flags(u->netif);
-    nf->addr4_args = (NetifAddr4Args){.addr = idemip_rd32(g_ip[g_at]), .mask = 0xFFFFFF00u, .index = 0u};
+    nf->addr4_args = (NetifAddr4Args){.addr = idemip_rd32(g_ip[g_at]),
+                                      .mask = g_run->tells ? HALF_NET : 0xFFFFFF00u,
+                                      .gw = g_run->tells ? gateway_of(g_at) : 0u,
+                                      .index = 0u};
     Netif.set_addr4(u->netif);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
     out->if_args = (OutputIfArgs){.dma = u->dma, .nd6 = u->nd, .index = 0u};
     Output.if_bind(u->output);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
     IDEMIP_ARP_IO(u->arp)->now_ms = g_now;
-    IDEMIP_ARP_IO(u->arp)->add_args = (ArpAddArgs){
-        .spa = idemip_rd32(g_ip[1u - g_at]), .sha = g_mac[1u - g_at], .pro = (uint16_t)IDEMIP_ARP_PRO_IPV4};
+    IDEMIP_ARP_IO(u->arp)->add_args =
+        (ArpAddArgs){.spa = g_run->tells ? gateway_of(g_at) : idemip_rd32(g_ip[1u - g_at]),
+                     .sha = g_mac[1u - g_at],
+                     .pro = (uint16_t)IDEMIP_ARP_PRO_IPV4};
     ArpTable.add(u->arp);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ARP_IO(u->arp)->status);
 }
@@ -407,6 +469,7 @@ static void tcp_up(const Units *u)
                                        .netif = u->netif,
                                        .arp = u->arp,
                                        .ip4_addr = u->ip4_addr,
+                                       .icmp_in = u->icmp_in,
                                        .ip6_addr = u->ip6_addr,
                                        .raw_pcb = u->raw,
                                        .vlan = u->vlan,
@@ -448,6 +511,7 @@ static void application_reads(Host *h, const uint8_t *text, uint32_t seq, uint16
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(TOTAL, offset + len);
     TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_text + offset, text, len, "the data changed on the way");
     h->got += len;
+    h->whole = (h->got == TOTAL) ? g_now : 0u;
     h->owed += len;
 }
 
@@ -795,6 +859,31 @@ void test_a_black_hole(void)
     run_seeds((Run){.delay = 10u, .hole = 400u, .window = 0xFFFFu});
     TEST_ASSERT_LESS_OR_EQUAL_UINT16(400u, load(&g_host[CLIENT])->ctl.eff_pmtu);
     TEST_ASSERT_GREATER_THAN_UINT16(300u, load(&g_host[CLIENT])->ctl.eff_pmtu);
+}
+
+// RFC 1191 sec 6.4: a router names the size of its next hop, and the segments go again with that size at once. No
+// retransmission timer ends on the way, whose first one is a second long.
+void test_a_router_that_names_its_mtu(void)
+{
+#if IDEMIP_ENABLE_TCP_ICMP
+    static const uint8_t refuse[2] = {0u, IDEMIP_TCP_REFUSE_SACK};
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        for (uint32_t seed = 1u; seed <= SEEDS; seed++)
+        {
+            run(&(Run){.seed = seed * 2654435761u,
+                       .delay = 10u,
+                       .hole = 400u,
+                       .tells = EMBED_TRUE,
+                       .refuse = refuse[i],
+                       .window = 0xFFFFu});
+            TEST_ASSERT_EQUAL_UINT16(400u, load(&g_host[CLIENT])->ctl.eff_pmtu);
+            TEST_ASSERT_LESS_THAN_UINT32(START + 900u, g_host[SERVER].whole);
+        }
+    }
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_TCP_ICMP is 0");
+#endif
 }
 
 void test_no_nagle_and_one_way(void)
