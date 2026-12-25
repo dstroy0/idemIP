@@ -127,7 +127,8 @@ const uint8_t *idemip_ip4_source_route_destination(const uint8_t *hdr);
  * @brief The route of an ICMP error message about a datagram: the part of its source route that it went by, in reverse.
  *
  * RFC 1812 sec 4.3.2.6 has the message go back by "the portion before the pointer of the route recorded in the source
- * route option of the original packet", UNLESS it is "an ICMP Parameter Problem complaining about a source route option".
+ * route option of the original packet", UNLESS it is "an ICMP Parameter Problem complaining about a source route
+ * option".
  *
  * @param hdr     the header of the datagram, which @ref idemip_ip4_verify passed
  * @param pointer the octet that a Parameter Problem names, and zero for each other message

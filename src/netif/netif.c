@@ -200,15 +200,9 @@ static embed_bool netif_addr4_barred(uint32_t addr, uint32_t mask, uint16_t flag
     }
     // The <Network-number> half of the same sentence, which the host half above leaves. { 0, 0 } is
     // the initialization case and stays through, and a mask with no host field at all is a single
-    // host address whose prefix is the address itself, which this rule does not reach.
-    if (mask != 0u && (~mask) != 0u && addr != 0u)
-    {
-        if ((addr & mask) == 0u || (addr & mask) == mask)
-        {
-            return EMBED_TRUE;
-        }
-    }
-    return EMBED_FALSE;
+    // host address whose prefix is the address itself, which this rule does not reach. A mask has 8 bits at least, so a
+    // network of all ones is in the class E range that the first test bars.
+    return (embed_bool)(mask != 0u && (~mask) != 0u && addr != 0u && (addr & mask) == 0u);
 }
 
 #if IDEMIP_ENABLE_IPV6

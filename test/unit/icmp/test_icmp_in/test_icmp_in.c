@@ -955,6 +955,13 @@ void test_an_error_about_a_truncated_datagram_quotes_what_came(void)
     IDEMIP_ICMP_IN_IO(work_a)->err_args.len = IDEMIP_IPV4_HDR_LEN + 9u;
     IcmpIn.error(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP_IN_IO(work_a)->status);
+    // A header that did not come whole has no checksum to verify.
+    idemip_ip4_set_ver_ihl(dgram, 6u);
+    load_error(work_a, (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM, IDEMIP_ICMP_PP_POINTER);
+    IDEMIP_ICMP_IN_IO(work_a)->err_args.word = (uint32_t)IDEMIP_IP4_OFF_TOTAL_LEN << IDEMIP_ICMP_POINTER_SHIFT;
+    IDEMIP_ICMP_IN_IO(work_a)->err_args.len = IDEMIP_IPV4_HDR_LEN + 3u;
+    IcmpIn.error(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP_IN_IO(work_a)->status);
 }
 
 // RFC 1122 sec 3.2.2: "An ICMP error message MUST NOT be sent as the result of receiving: ... an ICMP error message".
