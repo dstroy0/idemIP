@@ -167,7 +167,11 @@ static const uint8_t SWEEP_256[32] = {
     0x81, 0x26, 0xc9, 0xfd, 0xde, 0x8f, 0x98, 0x2d, 0xa6, 0x77, 0x83, 0x96, 0x13, 0x3f, 0x57, 0x2d,
 };
 
-// SP 800-38D sec 7.1 and sec 7.2, with the hash of sec 6.4 and the counter mode of sec 6.5.
+// SP 800-38D sec 7.1 steps 1 to 7 and SP 800-38D sec 7.2 steps 1 to 8. The vectors also prove the parts: SP 800-38D
+// sec 6.2, SP 800-38D sec 6.3 steps 1 to 4, SP 800-38D sec 6.4 steps 1 to 4 and SP 800-38D sec 6.5 steps 1 to 9.
+// SP 800-38D sec 5.1: "The underlying block cipher shall be approved, the block size shall be 128 bits, and the key
+// size shall be at least 128 bits." SP 800-38D sec 5.2.1: "An implementation shall not support values for t that are
+// different", and "A single, fixed value for t from among the supported choices shall be associated with each key."
 void test_the_cases_of_the_specification(void)
 {
     for (size_t row = 0u; row < sizeof VECTORS / sizeof VECTORS[0]; row++)
@@ -184,6 +188,8 @@ void test_each_length_gives_the_values_of_openssl(void)
     expect_sweep(32u, SWEEP_256);
 }
 
+// SP 800-38D sec 5.2.2: "The values for len(C), len (A), and len(IV) that an implementation supports for the
+// authenticated decryption function shall be the same".
 // Each bit of the tag, and a bit of the nonce, the associated data and the ciphertext. The output stays as it was.
 // RFC 5116 sec 2.1: "partially encrypted or partially decrypted data MUST NOT be returned".
 void test_a_record_that_is_not_right_does_not_open(void)
@@ -239,8 +245,16 @@ static void expect_refused(size_t nonce_len, size_t aad_len, size_t len)
     TEST_ASSERT_EQUAL_HEX8(9u, tag[0]);
 }
 
-// SP 800-38D sec 5.2.1.1 has the longest text. RFC 5116 sec 5.1 has the length of the nonce.
-// RFC 5116 sec 2.1: "it MUST return an error code and it MUST NOT output any other information".
+// SP 800-38D sec 5.2.1: "The bit lengths of the input strings to the authenticated encryption function shall meet the
+// following requirements", "the bit lengths of the plaintext, the AAD, and the IV shall all be multiples of 8", and "A
+// single set of supported bit lengths for each of the three inputs should be established for the entire
+// implementation". SP 800-38D sec 7: "The prerequisites and the other inputs shall meet the requirements in Sec. 5."
+// RFC 5116 sec 2.1: "Otherwise, the number of octets in the nonce SHOULD be twelve (12)." RFC 5116 sec 4: "The value of
+// P_MAX MUST be larger than zero, and SHOULD be at least 65,536 (2^16) octets." RFC 5116 sec 4: "The value of A_MAX
+// MUST be larger than zero, and SHOULD be at least 65,536 (2^16) octets." RFC 5116 sec 4: "Each AEAD algorithm MUST
+// accept any nonce with a length between N_MIN and N_MAX octets", and "Each algorithm SHOULD accept a nonce with a
+// length of twelve (12) octets." SP 800-38D sec 7.2 step 1 is the refusal, and RFC 5116 sec 5.1 has the length of the
+// nonce. RFC 5116 sec 2.1: "it MUST return an error code and it MUST NOT output any other information".
 void test_a_record_that_gcm_does_not_have(void)
 {
     static const uint8_t key[16] = {0u};
@@ -249,9 +263,13 @@ void test_a_record_that_gcm_does_not_have(void)
     expect_refused(13u, 0u, 4u);
 #if SIZE_MAX > 0xFFFFFFFFu
     expect_refused(12u, 0u, 0xFFFFFFFE1u);
+    expect_refused(12u, 0x2000000000000000u, 4u);
 #endif
 }
 
+// RFC 5116 sec 2.1: "For each AEAD algorithm, the length of K MUST be fixed."
+// SP 800-38D sec 5.1: "The key shall be secret and shall be used exclusively for GCM with the chosen block cipher."
+// SP 800-38D sec 5.3: "The intermediate values in the execution of the GCM functions shall be secret."
 // A key of another length is a refusal, and the wipe leaves zeros. RFC 5116 sec 4:
 // "Each AEAD algorithm MUST only accept keys with a fixed key length K_LEN, and MUST NOT require any
 // particular data format for the keys provided as input."

@@ -10,6 +10,8 @@
 
 #include "src/aes_cmac.h"
 #include "src/crypto/cipher/aes.h"
+#include "src/crypto/mix.h"
+#include "src/endian.h"
 
 EMBED_BEGIN_DECLS
 
@@ -39,25 +41,18 @@ static void aes_cmac_cipher(AesCmacWork *set)
 
 static void aes_cmac_fold(AesCmacWork *set)
 {
-    for (uint32_t at = 0u; at < IDEMIP_AES_CMAC_LEN; at++)
-    {
-        // Explicit cast narrows the promoted result back to its octet.
-        set->chain[at] = (uint8_t)(set->chain[at] ^ set->block[at]);
-    }
+    idemip_mix(set->chain, set->chain, set->block, IDEMIP_AES_CMAC_LEN);
 }
 
 // SP 800-38B sec 6.1 steps 2 and 3: a shift by one bit to the left, with 0x87 folded in where a bit goes out. The mask
 // is all ones or all zeros, so no branch depends on the key.
 static void aes_cmac_double(uint8_t *value)
 {
-    const uint32_t mask = 0u - ((uint32_t)value[0] >> 7);
-    for (uint32_t at = 0u; at + 1u < IDEMIP_AES_CMAC_LEN; at++)
-    {
-        // Explicit cast narrows the shifted pair back to its octet.
-        value[at] = (uint8_t)(((uint32_t)value[at] << 1) | ((uint32_t)value[at + 1u] >> 7));
-    }
-    // Explicit cast narrows the shifted octet, whose high bit the mask has.
-    value[IDEMIP_AES_CMAC_LEN - 1u] = (uint8_t)(((uint32_t)value[IDEMIP_AES_CMAC_LEN - 1u] << 1) ^ (mask & 0x87u));
+    const uint64_t high = idemip_rd64(value);
+    const uint64_t low = idemip_rd64(value + 8);
+    const uint64_t mask = 0u - (high >> 63);
+    idemip_wr64(value, (high << 1) | (low >> 63));
+    idemip_wr64(value + 8, (low << 1) ^ (mask & 0x87u));
 }
 
 // SP 800-38B sec 6.2 step 5, the chain value of zeros. Sec 5.2: "The underlying block cipher shall be approved". This

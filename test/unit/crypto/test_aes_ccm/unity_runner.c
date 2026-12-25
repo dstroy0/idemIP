@@ -13,6 +13,9 @@ extern void test_the_operands_of_the_examples(void);
 extern void test_long_associated_data(void);
 extern void test_each_length_gives_the_values_of_openssl(void);
 extern void test_a_record_that_is_not_right_does_not_open(void);
+extern void test_the_length_in_front_of_the_associated_data(void);
+extern void test_a_key_has_a_last_call(void);
+extern void test_a_tag_alone_does_not_open(void);
 extern void test_a_record_that_ccm_does_not_have(void);
 extern void test_the_key_and_the_wipe(void);
 
@@ -76,12 +79,15 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_aes_ccm/test_aes_ccm.c");
-  run_test(test_the_operands_of_the_examples, "test_the_operands_of_the_examples", 148);
-  run_test(test_long_associated_data, "test_long_associated_data", 157);
-  run_test(test_each_length_gives_the_values_of_openssl, "test_each_length_gives_the_values_of_openssl", 200);
-  run_test(test_a_record_that_is_not_right_does_not_open, "test_a_record_that_is_not_right_does_not_open", 208);
-  run_test(test_a_record_that_ccm_does_not_have, "test_a_record_that_ccm_does_not_have", 263);
-  run_test(test_the_key_and_the_wipe, "test_the_key_and_the_wipe", 279);
+  run_test(test_the_operands_of_the_examples, "test_the_operands_of_the_examples", 158);
+  run_test(test_long_associated_data, "test_long_associated_data", 168);
+  run_test(test_each_length_gives_the_values_of_openssl, "test_each_length_gives_the_values_of_openssl", 211);
+  run_test(test_a_record_that_is_not_right_does_not_open, "test_a_record_that_is_not_right_does_not_open", 222);
+  run_test(test_the_length_in_front_of_the_associated_data, "test_the_length_in_front_of_the_associated_data", 283);
+  run_test(test_a_key_has_a_last_call, "test_a_key_has_a_last_call", 301);
+  run_test(test_a_tag_alone_does_not_open, "test_a_tag_alone_does_not_open", 329);
+  run_test(test_a_record_that_ccm_does_not_have, "test_a_record_that_ccm_does_not_have", 355);
+  run_test(test_the_key_and_the_wipe, "test_the_key_and_the_wipe", 370);
 
   return UNITY_END();
 }

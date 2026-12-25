@@ -19,8 +19,11 @@ EMBED_BEGIN_DECLS
 
 #define GCM_COUNTER 4u ///< SP 800-38D sec 6.2, inc32: the octets of the counter in its block
 
-// SP 800-38D sec 5.2.1.1, the longest plaintext: 2^39 - 256 bits, in octets.
+// SP 800-38D sec 5.2.1, the longest plaintext: 2^39 - 256 bits, in octets.
 #define GCM_TEXT_MAX 0xFFFFFFFE0u
+
+// SP 800-38D sec 5.2.1, the longest associated data: 2^64 - 1 bits, in whole octets.
+#define GCM_AAD_MAX (~0ull >> 3)
 
 // The working set. No array here has automatic storage duration, so all of it is the caller's.
 typedef struct
@@ -37,10 +40,11 @@ EMBED_STATIC_ASSERT(sizeof(GcmWork) == IDEMIP_AES_GCM_WORK_BYTES,
 #define GCM_MODE(set) ((uint8_t *)(void *)(set)->mode)
 #define GCM_HASH(set) ((uint8_t *)(void *)(set)->hash)
 
-// SP 800-38D sec 7.1 step 1 and sec 7.2 step 2: the hash subkey is the cipher of the zero block. RFC 5116 sec 4:
-// "Each AEAD algorithm MUST only accept keys with a fixed key length K_LEN, and MUST NOT require any
-// particular data format for the keys provided as input." The length of the key names
-// one of the two algorithms.
+// SP 800-38D sec 5.1: "The underlying block cipher shall be approved, the block size shall be 128 bits, and the key
+// size shall be at least 128 bits." RFC 5116 sec 2.1: "For each AEAD algorithm, the length of K MUST be fixed." SP
+// 800-38D sec 7.1 step 1 and SP 800-38D sec 7.2 step 2: the hash subkey is the cipher of the zero block. RFC 5116 sec
+// 4: "Each AEAD algorithm MUST only accept keys with a fixed key length K_LEN, and MUST NOT require any particular data
+// format for the keys provided as input." The length of the key names one of the two algorithms.
 embed_bool idemip_aes_gcm_key(uint8_t *work, const uint8_t *key, size_t len)
 {
     GcmWork *const set = GCM_WORK(work);
@@ -54,13 +58,24 @@ embed_bool idemip_aes_gcm_key(uint8_t *work, const uint8_t *key, size_t len)
     return EMBED_TRUE;
 }
 
-// Whether GCM has the record. The nonce has 96 bits, SP 800-38D sec 8.2 and RFC 5116 sec 5.1.
+// Whether GCM has the record: SP 800-38D sec 7.2 step 1. The nonce has 96 bits, as RFC 5116 sec 5.1 has it.
+// SP 800-38D sec 5.2.1: "The bit lengths of the input strings to the authenticated encryption function shall meet the
+// following requirements", "the bit lengths of the plaintext, the AAD, and the IV shall all be multiples of 8", and "A
+// single set of supported bit lengths for each of the three inputs should be established for the entire
+// implementation". SP 800-38D sec 7: "The prerequisites and the other inputs shall meet the requirements in Sec. 5."
+// RFC 5116 sec 2.1: "Otherwise, the number of octets in the nonce SHOULD be twelve (12)." RFC 5116 sec 4: "The value of
+// P_MAX MUST be larger than zero, and SHOULD be at least 65,536 (2^16) octets." RFC 5116 sec 4: "The value of A_MAX
+// MUST be larger than zero, and SHOULD be at least 65,536 (2^16) octets." RFC 5116 sec 4: "Each AEAD algorithm MUST
+// accept any nonce with a length between N_MIN and N_MAX octets", and "Each algorithm SHOULD accept a nonce with a
+// length of twelve (12) octets."
 static embed_bool gcm_has(const AeadRecord *record)
 {
-    return (embed_bool)(record->nonce_len == IDEMIP_AEAD_NONCE_LEN && (uint64_t)record->len <= GCM_TEXT_MAX);
+    return (embed_bool)(record->nonce_len == IDEMIP_AEAD_NONCE_LEN && (uint64_t)record->len <= GCM_TEXT_MAX &&
+                        (uint64_t)record->aad_len <= GCM_AAD_MAX);
 }
 
-// SP 800-38D sec 7.1 step 2 and sec 7.2 step 3, the counter block of a nonce of 96 bits, with @p count in its counter.
+// SP 800-38D sec 7.1 step 2 and SP 800-38D sec 7.2 step 3, the counter block of a nonce of 96 bits, with @p count in
+// its counter.
 static void gcm_counter(GcmWork *set, const AeadRecord *record, uint32_t count)
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = set->counter, .at = record->nonce,
@@ -68,9 +83,11 @@ static void gcm_counter(GcmWork *set, const AeadRecord *record, uint32_t count)
     idemip_wr32(set->counter + IDEMIP_AEAD_NONCE_LEN, count);
 }
 
-// SP 800-38D sec 7.1 steps 4 to 6 and sec 7.2 steps 5 to 7: the tag of @p text under the nonce, in the working set. The
-// hash has the associated data, the ciphertext, and the lengths of the two in bits. The counter block then has the
-// value 2, which is the first one of the text.
+// SP 800-38D sec 5.2.1: "An implementation shall not support values for t that are different", and
+// "A single, fixed value for t from among the supported choices shall be associated with each key."
+// SP 800-38D sec 7.1 steps 4 to 6 and SP 800-38D sec 7.2 steps 5 to 7: the tag of @p text under the nonce, in the
+// working set. The hash has the associated data, the ciphertext, and the lengths of the two in bits. The counter block
+// then has the value 2, which is the first one of the text.
 static void gcm_tag(GcmWork *set, const AeadRecord *record, const uint8_t *text)
 {
     ghash.begin(GCM_HASH(set));
@@ -81,10 +98,10 @@ static void gcm_tag(GcmWork *set, const AeadRecord *record, const uint8_t *text)
     ghash.take(GCM_HASH(set), set->tag, IDEMIP_AEAD_TAG_LEN);
     ghash.value(GCM_HASH(set), set->tag);
     gcm_counter(set, record, 1u);
-    aes_ctr.crypt(GCM_MODE(set), set->counter, GCM_COUNTER, set->tag, set->tag, IDEMIP_AEAD_TAG_LEN);
+    (void)aes_ctr.crypt(GCM_MODE(set), set->counter, GCM_COUNTER, set->tag, set->tag, IDEMIP_AEAD_TAG_LEN);
 }
 
-// SP 800-38D sec 7.1, the algorithm GCM-AE. Step 3 encrypts the text from the counter 2.
+// SP 800-38D sec 7.1 steps 1 to 7, the algorithm GCM-AE. Step 3 encrypts the text from the counter 2.
 //
 // RFC 5116 sec 2.1: for a length out of its range, "it MUST return an error code and it MUST NOT output any other
 // information". Sec 4: "Each AEAD algorithm MUST accept any plaintext with a length between zero and P_MAX octets", and
@@ -97,14 +114,17 @@ embed_bool idemip_aes_gcm_seal(uint8_t *work, const AeadRecord *record, uint8_t 
         return EMBED_FALSE;
     }
     gcm_counter(set, record, 2u);
-    aes_ctr.crypt(GCM_MODE(set), set->counter, GCM_COUNTER, record->in, record->out, record->len);
+    // GCM_TEXT_MAX has fewer blocks than the counter has values.
+    (void)aes_ctr.crypt(GCM_MODE(set), set->counter, GCM_COUNTER, record->in, record->out, record->len);
     gcm_tag(set, record, record->out);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = tag, .at = set->tag, .size = (size_t)IDEMIP_AEAD_TAG_LEN);
     return EMBED_TRUE;
 }
 
-// SP 800-38D sec 7.2, the algorithm GCM-AD. Steps 1 and 8 are the two refusals. Step 4, the decryption, comes after
-// them. RFC 5116 sec 2.1: "partially encrypted or partially decrypted data MUST NOT be returned".
+// SP 800-38D sec 5.2.2: "The values for len(C), len (A), and len(IV) that an implementation supports for the
+// authenticated decryption function shall be the same".
+// SP 800-38D sec 7.2 steps 1 to 8, the algorithm GCM-AD. Steps 1 and 8 are the two refusals. Step 4, the decryption,
+// comes after them. RFC 5116 sec 2.1: "partially encrypted or partially decrypted data MUST NOT be returned".
 embed_bool idemip_aes_gcm_open(uint8_t *work, const AeadRecord *record, const uint8_t *tag)
 {
     GcmWork *const set = GCM_WORK(work);
@@ -117,10 +137,14 @@ embed_bool idemip_aes_gcm_open(uint8_t *work, const AeadRecord *record, const ui
     {
         return EMBED_FALSE;
     }
-    aes_ctr.crypt(GCM_MODE(set), set->counter, GCM_COUNTER, record->in, record->out, record->len);
+    // GCM_TEXT_MAX has fewer blocks than the counter has values.
+    (void)aes_ctr.crypt(GCM_MODE(set), set->counter, GCM_COUNTER, record->in, record->out, record->len);
     return EMBED_TRUE;
 }
 
+// SP 800-38D sec 5.1: "The key shall be secret and shall be used exclusively for GCM with the chosen block cipher."
+// SP 800-38D sec 5.3: "The intermediate values in the execution of the GCM functions shall be secret." The working set
+// has all of them, and this call clears it.
 void idemip_aes_gcm_wipe(uint8_t *work)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_AES_GCM_WORK_BYTES);

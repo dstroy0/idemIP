@@ -86,7 +86,8 @@ static void ghash_spread(uint32_t (*sums)[GHASH_SUMS], const uint32_t *block)
     }
 }
 
-// SP 800-38D sec 6.3, the value times the hash subkey in the field, by the method of Karatsuba with nine products.
+// SP 800-38D sec 6.3 steps 1 to 4, the value times the hash subkey in the field, by the method of Karatsuba with nine
+// products.
 //
 // The products of the words as they are give the low half of each word product. Those of the reverse words give the
 // high half, in reverse and one bit too high.
@@ -175,7 +176,13 @@ void idemip_ghash_take(uint8_t *work, const uint8_t *data, size_t len)
     }
     if (left != 0u)
     {
-        for (size_t at = 0u; at < left; at++)
+        size_t at = 0u;
+        for (; (left - at) >= 4u; at += 4u)
+        {
+            set->value[3u - (at >> 2)] ^= idemip_rd32(from + at);
+        }
+        // The last octets that are no full word.
+        for (; at < left; at++)
         {
             set->value[3u - (at >> 2)] ^= (uint32_t)from[at] << (24u - ((at & 3u) << 3));
         }

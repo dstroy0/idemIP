@@ -21,10 +21,18 @@ EMBED_BEGIN_DECLS
  */
 EMBED_INLINE embed_bool idemip_same(const uint8_t *left, const uint8_t *right, size_t len)
 {
-    uint32_t difference = 0u;
-    for (size_t at = 0u; at < len; at++)
+    embed_word difference = 0u;
+    size_t at = 0u;
+    for (; (len - at) >= sizeof(embed_word); at += sizeof(embed_word))
     {
-        difference |= (uint32_t)left[at] ^ (uint32_t)right[at];
+        const embed_word one = EMBED_CALL(proxim.load, ProximusCfg, .at = left + at);
+        const embed_word two = EMBED_CALL(proxim.load, ProximusCfg, .at = right + at);
+        difference |= one ^ two;
+    }
+    // The last octets that are no full word.
+    for (; at < len; at++)
+    {
+        difference |= (embed_word)(left[at] ^ right[at]);
     }
     return (embed_bool)(difference == 0u);
 }

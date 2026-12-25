@@ -11,6 +11,8 @@
 #include "src/aes_engine.h" // the cipher of an accelerator
 #include "src/crypto/cipher/aes.h"
 
+#include "endian/endian.h"
+
 EMBED_BEGIN_DECLS
 
 #define AES_PLANES 8u ///< the bits of an octet: plane 0 has the high bit of each octet of the state
@@ -76,6 +78,18 @@ static void aes_turn(uint32_t *low, uint32_t *high)
     *high = second ^ (swap >> 4);
 }
 
+// A word of four octets with the first one in the low bits.
+static uint32_t aes_rd(const uint8_t *from)
+{
+    // Explicit cast narrows the read to the 32 bits that MMGR_ENDIAN_32 reads.
+    return (uint32_t)EMBED_CALL(parva_extremitas.rd, EndianCfg, .src = from, .width = MMGR_ENDIAN_32);
+}
+
+static void aes_wr(uint8_t *to, uint32_t word)
+{
+    EMBED_CALL(parva_extremitas.wr, EndianCfg, .dst = to, .val = word, .width = MMGR_ENDIAN_32);
+}
+
 // @p count octets to planes, 16 or 32. The octets are in the order of the state of FIPS 197 sec 3.4. A second block
 // takes the high half of each plane.
 static void aes_split(uint32_t *plane, const uint8_t *octets, uint32_t count)
@@ -86,11 +100,8 @@ static void aes_split(uint32_t *plane, const uint8_t *octets, uint32_t count)
     }
     for (uint32_t at = 0u; at < count; at += 8u)
     {
-        const uint8_t *const eight = octets + at;
-        uint32_t low =
-            (uint32_t)eight[0] | ((uint32_t)eight[1] << 8) | ((uint32_t)eight[2] << 16) | ((uint32_t)eight[3] << 24);
-        uint32_t high =
-            (uint32_t)eight[4] | ((uint32_t)eight[5] << 8) | ((uint32_t)eight[6] << 16) | ((uint32_t)eight[7] << 24);
+        uint32_t low = aes_rd(octets + at);
+        uint32_t high = aes_rd(octets + at + 4u);
         aes_turn(&low, &high);
         for (uint32_t bit = 0u; bit < 4u; bit++)
         {
@@ -105,7 +116,6 @@ static void aes_join(uint8_t *octets, const uint32_t *plane, uint32_t count)
 {
     for (uint32_t at = 0u; at < count; at += 8u)
     {
-        uint8_t *const eight = octets + at;
         uint32_t low = 0u;
         uint32_t high = 0u;
         for (uint32_t bit = 0u; bit < 4u; bit++)
@@ -114,18 +124,17 @@ static void aes_join(uint8_t *octets, const uint32_t *plane, uint32_t count)
             high |= ((plane[3u - bit] >> at) & 0xFFu) << (bit << 3);
         }
         aes_turn(&low, &high);
-        for (uint32_t octet = 0u; octet < 4u; octet++)
-        {
-            // Explicit casts narrow each word to one of its octets.
-            eight[octet] = (uint8_t)(low >> (octet << 3));
-            eight[octet + 4u] = (uint8_t)(high >> (octet << 3));
-        }
+        aes_wr(octets + at, low);
+        aes_wr(octets + at + 4u, high);
     }
 }
 
 // FIPS 197 sec 5.1.1 steps 1 and 2, SubBytes on every octet at once: the circuit of Boyar and Peralta with 115 gates.
 // It has the inverse of FIPS 197 sec 4.4 and the affine transformation. The names are those of its publication. A plane
 // with one block carries 16 octets in its low bits, and nothing reads the high bits.
+// FIPS 197 sec 6.4: "Protecting implementations of the AES algorithm against implementation attacks where applicable
+// should be considered." Each substitution is logic on planes of bits, with no table and no branch, so its time does
+// not depend on the key or on the text.
 static void aes_sub(uint32_t *plane)
 {
     const uint32_t y14 = plane[3] ^ plane[5];
@@ -321,9 +330,10 @@ static void aes_cipher(AesWork *set)
     }
 }
 
-// FIPS 197 sec 5.2, the key expansion, on planes. A column of the state is four bits of a plane, and the last column is
-// the high four. The first column of a round key takes the S-box of the last column of the round key before it. Each
-// other column takes the column in front of it. The two shifts at the end do this for all four.
+// FIPS 197 sec 5.2, the key expansion, on planes. FIPS 197 sec A.1 has an example of it. A column of the state is four
+// bits of a plane, and the last column is the high four. The first column of a round key takes the S-box of the last
+// column of the round key before it. Each other column takes the column in front of it. The two shifts at the end do
+// this for all four.
 //
 // A key of 256 bits has two round keys. Thus each new round key adds the one two before it, and each second one has no
 // RotWord and no round constant.

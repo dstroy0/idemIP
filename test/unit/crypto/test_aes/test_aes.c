@@ -80,8 +80,9 @@ void test_the_examples_of_fips_197(void)
                   "00112233445566778899aabbccddeeff", "8ea2b7ca516745bfeafc49904b496089", 1u);
 }
 
-// SP 800-38A sec F.1.1 and sec F.1.5. One pass does two blocks, so each count of blocks up to four gives the first
-// ones.
+// FIPS 197 sec 6.4: "Protecting implementations of the AES algorithm against implementation attacks where applicable
+// should be considered." The cipher on planes gives the output of the standard. SP 800-38A sec F.1.1 and sec F.1.5. One
+// pass does two blocks, so each count of blocks up to four gives the first ones.
 void test_the_blocks_do_not_change_each_other(void)
 {
     static const char plain[] = "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51"

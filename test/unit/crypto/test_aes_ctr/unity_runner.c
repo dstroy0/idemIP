@@ -11,6 +11,7 @@ extern void setUp(void);
 extern void tearDown(void);
 extern void test_the_vectors_of_sp_800_38a(void);
 extern void test_a_counter_turns_in_its_own_octets(void);
+extern void test_a_text_with_too_many_blocks_is_a_refusal(void);
 extern void test_the_block_the_refusal_and_the_wipe(void);
 
 
@@ -73,9 +74,10 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_aes_ctr/test_aes_ctr.c");
-  run_test(test_the_vectors_of_sp_800_38a, "test_the_vectors_of_sp_800_38a", 66);
-  run_test(test_a_counter_turns_in_its_own_octets, "test_a_counter_turns_in_its_own_octets", 76);
-  run_test(test_the_block_the_refusal_and_the_wipe, "test_the_block_the_refusal_and_the_wipe", 107);
+  run_test(test_the_vectors_of_sp_800_38a, "test_the_vectors_of_sp_800_38a", 69);
+  run_test(test_a_counter_turns_in_its_own_octets, "test_a_counter_turns_in_its_own_octets", 80);
+  run_test(test_a_text_with_too_many_blocks_is_a_refusal, "test_a_text_with_too_many_blocks_is_a_refusal", 112);
+  run_test(test_the_block_the_refusal_and_the_wipe, "test_the_block_the_refusal_and_the_wipe", 129);
 
   return UNITY_END();
 }

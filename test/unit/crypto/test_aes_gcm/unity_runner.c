@@ -75,11 +75,11 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_aes_gcm/test_aes_gcm.c");
-  run_test(test_the_cases_of_the_specification, "test_the_cases_of_the_specification", 171);
-  run_test(test_each_length_gives_the_values_of_openssl, "test_each_length_gives_the_values_of_openssl", 181);
-  run_test(test_a_record_that_is_not_right_does_not_open, "test_a_record_that_is_not_right_does_not_open", 189);
-  run_test(test_a_record_that_gcm_does_not_have, "test_a_record_that_gcm_does_not_have", 244);
-  run_test(test_the_key_and_the_wipe, "test_the_key_and_the_wipe", 258);
+  run_test(test_the_cases_of_the_specification, "test_the_cases_of_the_specification", 175);
+  run_test(test_each_length_gives_the_values_of_openssl, "test_each_length_gives_the_values_of_openssl", 185);
+  run_test(test_a_record_that_is_not_right_does_not_open, "test_a_record_that_is_not_right_does_not_open", 195);
+  run_test(test_a_record_that_gcm_does_not_have, "test_a_record_that_gcm_does_not_have", 258);
+  run_test(test_the_key_and_the_wipe, "test_the_key_and_the_wipe", 276);
 
   return UNITY_END();
 }

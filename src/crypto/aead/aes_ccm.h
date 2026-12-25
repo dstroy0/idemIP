@@ -9,7 +9,7 @@
  * nonce of 13 octets has records of 65535 octets at most.
  *
  * CCM has its tag over the plaintext. Thus the open entry decrypts first, and it fills the output with zeros where the
- * tag is not right.
+ * tag is not right. It refuses a ciphertext that is a tag alone (SP 800-38C sec 6.2 step 1).
  */
 
 #ifndef IDEMIP_CRYPTO_AEAD_AES_CCM_H
@@ -32,7 +32,37 @@ EMBED_BEGIN_DECLS
 
 /** @brief Octets of the working set: the counter mode, the counter block, the chain value, the tag, a count and a pad.
  * It must start on IDEMIP_ALIGN, because it has words. */
-#define IDEMIP_AES_CCM_WORK_BYTES (IDEMIP_AES_CTR_WORK_BYTES + (3u * IDEMIP_AES_BLOCK) + 8u)
+#define IDEMIP_AES_CCM_WORK_BYTES (IDEMIP_AES_CTR_WORK_BYTES + (3u * IDEMIP_AES_BLOCK) + 16u)
+
+/** @brief SP 800-38C sec 5.1, the most calls of the block cipher with one key. The count of them is in the first eight
+ * octets of the working set. */
+#define IDEMIP_AES_CCM_CALLS_MAX (1ull << 61)
+
+/** @brief SP 800-38C sec A.2.2, the length in front of the associated data: two octets, 0xFFFE and four, or 0xFFFF and
+ * eight. @p aad_len is not zero.
+ *
+ * @param out     ten octets
+ * @param aad_len the octets of the associated data
+ * @return the octets that the length has at @p out */
+EMBED_INLINE uint32_t idemip_aes_ccm_aad_head(uint8_t *out, uint64_t aad_len)
+{
+    if (aad_len < 0xFF00u)
+    {
+        // Explicit cast narrows the length, which goes in sixteen bits here.
+        idemip_wr16(out, (uint16_t)aad_len);
+        return 2u;
+    }
+    if ((aad_len >> 32) == 0u)
+    {
+        idemip_wr16(out, 0xFFFEu);
+        // Explicit cast narrows the length, which goes in 32 bits here.
+        idemip_wr32(out + 2, (uint32_t)aad_len);
+        return 6u;
+    }
+    idemip_wr16(out, 0xFFFFu);
+    idemip_wr64(out + 2, aad_len);
+    return 10u;
+}
 
 /** @name The entries the table points at.
  *  @{ */

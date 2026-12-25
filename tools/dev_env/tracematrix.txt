@@ -145,6 +145,53 @@ RFC1320-4 it is the licence of the reference source, which the library does not 
 RFC4231-2 it defines the keywords
 RFC4231-3 it gives object identifiers, and no operation
 RFC6234-8 it is the licence of the reference source, which the library does not have
+SP800-38A-1 it gives the purpose of the document, and no operation
+SP800-38A-2 it gives the authority of the document, and no operation
+SP800-38A-3 it introduces the modes, and no operation
+SP800-38A-4 it defines words and signs, and no operation
+SP800-38A-5.1 it names the block cipher that each mode takes, and no operation
+SP800-38A-5.2 it gives the lengths for modes that the library does not have, and the counter mode takes a text of each length
+SP800-38A-5.3 it gives the initialization vector of modes that the library does not have
+SP800-38A-5.4 it defines words and signs, and no operation
+SP800-38A-6.1 the library has the cipher of blocks, and no mode ECB for a message
+SP800-38A-6.2 the library has no mode CBC
+SP800-38A-6.3 the library has no mode CFB
+SP800-38A-6.4 the library has no mode OFB
+SP800-38A-A it gives the padding of modes that the library does not have
+SP800-38A-C it gives the initialization vector of modes that the library does not have
+SP800-38A-D it gives the effect of a wrong bit, and no operation
+SP800-38A-E the library has no Triple DES
+SP800-38A-F.1 it gives examples of the mode ECB, which the library does not have
+SP800-38A-F.2 it gives examples of the mode CBC, which the library does not have
+SP800-38A-F.3 it gives examples of the mode CFB, which the library does not have
+SP800-38A-F.4 it gives examples of the mode OFB, which the library does not have
+SP800-38A-F.5.3 the library has no key of 192 bits
+SP800-38A-F.5.4 the library has no key of 192 bits
+SP800-38A-G it gives references
+SP800-38C-1 it gives the purpose of the document, and no operation
+SP800-38C-2 it gives the authority of the document, and no operation
+SP800-38C-3 it introduces the mode, and no operation
+SP800-38C-4 it defines words and signs, and no operation
+SP800-38C-5.5 it gives examples of operations, and no operation of the mode
+SP800-38C-B.1 it is for the protocol, which finds a message that comes two times
+SP800-38C-C it gives examples, and test_aes_ccm has the operands of three of them
+SP800-38C-D it gives references
+SP800-38D-1 it gives the purpose of the document, and no operation
+SP800-38D-2 it gives the authority of the document, and no operation
+SP800-38D-3 it introduces the mode, and no operation
+SP800-38D-4 it defines words and signs, and no operation
+SP800-38D-6.1 it defines signs, and no operation
+SP800-38D-8 it is for the protocol, which makes the nonces and the keys and counts them
+SP800-38D-9 it is for the owner of a cryptographic module, which has the nonces and the power supply
+SP800-38D-10 it gives the conditions of conformance, and no operation
+SP800-38D-A it gives the reason for the uniqueness of a nonce, and no operation
+SP800-38D-C it is for tags of 32 and 64 bits, and the library has the tag of 128 bits alone
+SP800-38D-D it is for the protocol, which finds a message that comes two times
+SP800-38D-E it gives references
+RFC5116-2.3 it is for the protocol, which puts the ciphertext and the other data in its message
+RFC5116-3 it is for the protocol, which makes the nonces
+RFC5116-6 it is for those who ask IANA for a number
+RFC5116-8 it is for the reader of the registry of IANA
 
 [caller]
 RFC9293-3.8.5-SHOULD-1 e196031f the application chooses the urgent mechanism, with TcpOutRunArgs::urgent
@@ -166,13 +213,48 @@ SP800-38B-A.2-SHOULD-2 94247560 the application compares the tags, and takes the
 SP800-38B-A.2-SHOULD-3 6d113b48 the application compares the tags, and takes the length of the tag from its protocol, such as the 96 bits of RFC 5926 sec 3.2.2
 SP800-38B-B-SHALL-1 5a0d0ddf the application counts the messages of a key and changes the key
 RFC9293-3.9.1.8-SHOULD-1 01a165bf.2 a report is a bit that the application reads, and no call goes to it, so an application that wants no report ignores the bit
+RFC5116-2.1-MUST-1 a1067271 the application makes the key that AeadNs::key takes
+RFC5116-2.1-MUST-2 de24023d the application makes the nonce, AeadRecord::nonce
+RFC5116-2.1-SHOULD-1 3e44ada2 the application makes the nonce, AeadRecord::nonce
+RFC5116-2.1-MUST-4 709d4b1b.1 the application makes the nonce, AeadRecord::nonce
+RFC5116-2.1-MUST-5 709d4b1b.2 the application makes the nonce, AeadRecord::nonce
+RFC5116-2.1-MUST-10 c525502c the application gives the operands, AeadRecord
+RFC5116-2.1-MUST-11 23a6d78f the application reads the ciphertext, AeadRecord::out
+SP800-38A-6.5-MUST-2 16adbab8 the application gives the first counter block, to AesCtr.crypt
+SP800-38A-B-MUST-1 d001746d the application gives the first counter block, to AesCtr.crypt
+SP800-38A-B.2-MUST-1 ef724578 the application gives the first counter block, to AesCtr.crypt
+SP800-38A-B.2-MUST-2 6d4dbb3d the application gives the first counter block, to AesCtr.crypt
+SP800-38A-B.2-SHOULD-2 df2ad8b0 the application makes the nonce of the counter block
+SP800-38C-5.1-SHALL-2 0d9b1d37.2 the application makes the key that AeadNs::key takes
+SP800-38C-5.1-SHOULD-1 41af25a1 the application makes the key that AeadNs::key takes
+SP800-38C-5.2-MUST-1 8a241a0f the application makes the nonce, AeadRecord::nonce
+SP800-38C-5.3-SHALL-1 a34e1c76.1 the application makes the nonce, AeadRecord::nonce
+SP800-38C-5.3-SHALL-2 a34e1c76.2 the application makes the nonce, AeadRecord::nonce
+SP800-38C-B.2-SHOULD-2 2eb44a3f the application counts the records that AeadNs::open refuses
+SP800-38C-B.2-SHOULD-3 8f65f970 the application counts the records that AeadNs::open refuses, and the tag has 128 bits
+SP800-38D-5.1-SHALL-4 cae0d953 the application makes the key that AeadNs::key takes
+SP800-38D-5.2.1-SHOULD-1 951b8036 the application gives the associated data, AeadRecord::aad
+SP800-38D-B-SHOULD-1 df663814 the application counts the records that AeadNs::open refuses
+SP800-38D-B-SHOULD-2 beae25d2 the application counts the records of a key
 
 [not-applicable]
-FIPS197-5.2-ALG-2-STEP-11 13631c45 the library has no key above 128 bits, and the step is for a key above 192 bits
-FIPS197-5.2-ALG-2-STEP-12 d4ddc20d the library has no key above 128 bits, and the step is for a key above 192 bits
 RFC9293-3.6.1-SHOULD-1 05aa3990 an application that called TcpOut.close continues to read, so the close is not the half-duplex one of MAY-1
 RFC9293-3.10.7.3-SHOULD-1 1915f44a erratum 8167 removes the text, because no IRS is known in SYN-SENT
 SP800-38B-B-MUST-1 e0156f0c it states a fact about collisions, and no rule
+RFC5116-2-MUST-1 b573d969 the library has no extension of the interface
+RFC5116-2.1-SHOULD-2 44ede737 no algorithm here takes a nonce of no octets
+RFC5116-2.1-MUST-6 e6c59d5d no algorithm here takes a nonce of no octets
+RFC5116-4-SHOULD-4 be0ac7d9 it is for the author of an algorithm
+RFC5116-4-MUST-8 dbb2a366 it is for the author of an algorithm
+RFC5116-4-MUST-9 7564234c it is for the author of an algorithm
+RFC5116-4-MUST-10 b43e4780 it is for the author of an algorithm
+RFC5116-4-MUST-11 a8020a17 it is for the author of an algorithm
+RFC5116-4-SHOULD-5 20594c5c it is for the author of an algorithm
+RFC5116-4-SHOULD-6 0b9136d7 it is for the author of an algorithm
+RFC5116-4-SHOULD-7 57c238dc it is for the author of an algorithm
+RFC5116-4-SHOULD-8 f6861a84 it is for the author of an algorithm
+SP800-38C-5.4-SHOULD-1 7caf5efb it is for the author of a formatting function, and the library has the one of appendix A
+SP800-38D-B-DEF-1 81ee3e90 it explains what a tag proves, and it has no operation
 
 [review]
 src/acd/acd.c:acd_abandon 3b9e8da51263 f141b0cdad26

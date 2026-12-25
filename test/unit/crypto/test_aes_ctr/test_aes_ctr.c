@@ -47,7 +47,7 @@ static void expect(const char *key_text, const char *cipher_text)
     {
         EMBED_CALL(memor.set, MemoriaCfg, .dst = out, .val = 0xEE, .bytes = sizeof out);
         from_hex(counter, FIRST);
-        aes_ctr.crypt(WORK, counter, 16u, in, out, len);
+        TEST_ASSERT_TRUE(aes_ctr.crypt(WORK, counter, 16u, in, out, len));
         for (size_t at = 0u; at < len; at++)
         {
             TEST_ASSERT_EQUAL_HEX8(want[at], out[at]);
@@ -57,12 +57,15 @@ static void expect(const char *key_text, const char *cipher_text)
     // The counter is behind the last block, and the decryption is the same call.
     TEST_ASSERT_EQUAL_HEX8_ARRAY(after, counter, sizeof counter);
     from_hex(counter, FIRST);
-    aes_ctr.crypt(WORK, counter, 16u, out, out, 16u);
-    aes_ctr.crypt(WORK, counter, 16u, out + 16, out + 16, 48u);
+    TEST_ASSERT_TRUE(aes_ctr.crypt(WORK, counter, 16u, out, out, 16u));
+    TEST_ASSERT_TRUE(aes_ctr.crypt(WORK, counter, 16u, out + 16, out + 16, 48u));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(in, out, sizeof in);
 }
 
-// SP 800-38A sec 6.5, with the vectors of sec F.5.1 to sec F.5.6.
+// SP 800-38A sec B.2: "Procedures should be established to ensure the maintenance of the state of the final counter
+// block of the latest encrypted message". The call leaves the next block at the counter.
+// SP 800-38A sec 6.5, with the vectors of SP 800-38A sec F.5.1, SP 800-38A sec F.5.2, SP 800-38A sec F.5.5 and
+// SP 800-38A sec F.5.6.
 void test_the_vectors_of_sp_800_38a(void)
 {
     expect("2b7e151628aed2a6abf7158809cf4f3c", "874d6191b620e3261bef6864990db6ce9806f66b7970fdff8617187bb9fffdff"
@@ -72,7 +75,8 @@ void test_the_vectors_of_sp_800_38a(void)
            "2b0930daa23de94ce87017ba2d84988ddfc9c58db67aada613c2dd08457941a6");
 }
 
-// SP 800-38A sec B.1. The counter turns to zero in its own octets, and the octets in front of it stay.
+// SP 800-38A sec B.1 and SP 800-38D sec 6.2. The counter turns to zero in its own octets, and the octets in front of it
+// stay.
 void test_a_counter_turns_in_its_own_octets(void)
 {
     static const uint32_t widths[4] = {2u, 4u, 8u, 16u};
@@ -91,7 +95,7 @@ void test_a_counter_turns_in_its_own_octets(void)
         EMBED_CALL(memor.set, MemoriaCfg, .dst = counter, .val = 0xAB, .bytes = sizeof counter);
         EMBED_CALL(memor.set, MemoriaCfg, .dst = counter + 16u - widths[row], .val = 0xFF, .bytes = widths[row]);
         from_hex(want, streams[row]);
-        aes_ctr.crypt(WORK, counter, widths[row], out, out, sizeof out);
+        TEST_ASSERT_TRUE(aes_ctr.crypt(WORK, counter, widths[row], out, out, sizeof out));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, sizeof out);
         TEST_ASSERT_EQUAL_HEX8(1u, counter[15]);
         TEST_ASSERT_EACH_EQUAL_HEX8(0u, counter + 16u - widths[row], widths[row] - 1u);
@@ -100,6 +104,24 @@ void test_a_counter_turns_in_its_own_octets(void)
             TEST_ASSERT_EACH_EQUAL_HEX8(0xABu, counter, 16u - widths[row]);
         }
     }
+}
+
+// SP 800-38A sec 6.5: "The sequence of counters must have the property that each block in the sequence is different
+// from every other block." SP 800-38A sec B.2: "The number of blocks, n, in any message must satisfy n < 2m."
+// A counter of one octet has 255 blocks at most.
+void test_a_text_with_too_many_blocks_is_a_refusal(void)
+{
+    static uint8_t text[4096];
+    static const uint8_t key[16] = {0u};
+    uint8_t counter[16] = {0u};
+    TEST_ASSERT_TRUE(aes_ctr.key(WORK, key, sizeof key));
+    TEST_ASSERT_FALSE(aes_ctr.crypt(WORK, counter, 1u, text, text, 4081u));
+    TEST_ASSERT_EACH_EQUAL_HEX8(0u, text, sizeof text);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0u, counter, sizeof counter);
+    TEST_ASSERT_TRUE(aes_ctr.crypt(WORK, counter, 1u, text, text, 4080u));
+    TEST_ASSERT_EQUAL_HEX8(255u, counter[15]);
+    TEST_ASSERT_FALSE(aes_ctr.crypt(WORK, counter, 0u, text, text, 1u));
+    TEST_ASSERT_TRUE(aes_ctr.crypt(WORK, counter, 0u, text, text, 0u));
 }
 
 // The one block of the encrypt entry is the cipher (FIPS 197 appendix B). A key of another length is a refusal, and the

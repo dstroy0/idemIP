@@ -73,9 +73,9 @@ int main(void)
 {
   UnityBegin("test/unit/crypto/test_aes/test_aes.c");
   run_test(test_the_examples_of_fips_197, "test_the_examples_of_fips_197", 70);
-  run_test(test_the_blocks_do_not_change_each_other, "test_the_blocks_do_not_change_each_other", 85);
-  run_test(test_a_key_of_another_length_is_refused, "test_a_key_of_another_length_is_refused", 100);
-  run_test(test_a_short_key_stays_in_its_short_working_set, "test_a_short_key_stays_in_its_short_working_set", 116);
+  run_test(test_the_blocks_do_not_change_each_other, "test_the_blocks_do_not_change_each_other", 86);
+  run_test(test_a_key_of_another_length_is_refused, "test_a_key_of_another_length_is_refused", 101);
+  run_test(test_a_short_key_stays_in_its_short_working_set, "test_a_short_key_stays_in_its_short_working_set", 117);
 
   return UNITY_END();
 }

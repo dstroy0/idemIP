@@ -64,9 +64,9 @@ static void expect(const AeadVector *vector)
     {
         TEST_ASSERT_EQUAL_HEX8_ARRAY(cipher, out, record.len);
     }
-    // Open in place.
+    // Open in place. A tag alone does not open.
     record.in = out;
-    TEST_ASSERT_TRUE(aes_ccm.open(WORK, &record, want));
+    TEST_ASSERT_EQUAL(record.len != 0u, aes_ccm.open(WORK, &record, want));
     if (record.len != 0u)
     {
         TEST_ASSERT_EQUAL_HEX8_ARRAY(plain, out, record.len);
@@ -114,7 +114,7 @@ static void expect_sweep(size_t key_len, const uint8_t *want)
         TEST_ASSERT_TRUE(aes_ccm.seal(WORK, &record, tag));
         sha256.take(hash, text, len);
         sha256.take(hash, tag, sizeof tag);
-        TEST_ASSERT_TRUE(aes_ccm.open(WORK, &record, tag));
+        TEST_ASSERT_EQUAL(len != 0u, aes_ccm.open(WORK, &record, tag));
         for (size_t at = 0u; at < len; at++)
         {
             TEST_ASSERT_EQUAL_HEX8((uint8_t)((at * 31u) + len), text[at]);
@@ -144,7 +144,17 @@ static const uint8_t SWEEP_256[32] = {
     0x03, 0xf4, 0xb9, 0x7b, 0xc5, 0x9b, 0xda, 0x90, 0x1c, 0xdf, 0xc4, 0x4d, 0xc1, 0xec, 0x6a, 0xb2,
 };
 
-// SP 800-38C sec 6.1 and sec 6.2, with the formatting of sec A.2.1, sec A.2.3 and sec A.3.
+// SP 800-38C sec B.2: "a value of Tlen smaller than 64 should not be used", and "Tlen should be at least 64".
+// SP 800-38C sec 6.1 steps 1 to 8 and SP 800-38C sec 6.2 steps 2 to 10. The vectors also prove the formatting of
+// SP 800-38C sec A.2.3.
+// SP 800-38C sec 5.1: "The underlying block cipher algorithm shall be approved", and "the block size of the block
+// cipher algorithm shall be 128 bits". SP 800-38C sec 5.4: "The CCM data elements N, P, and A shall be formatted into a
+// non-empty sequence of complete data blocks", and "the following three properties shall hold for the formatting
+// function". They are SP 800-38C sec 5.4 steps 1 to 3. SP 800-38C sec A.2.1: "The Reserved bit is reserved to enable
+// future extensions of the formatting; it shall be set". SP 800-38C sec A.3: "The Reserved bits are reserved for future
+// expansions and shall be set to 0", and "Bits 3, 4, and 5 shall also be set to 0". SP 800-38C sec 5.3: "The bit length
+// of T, denoted Tlen, is a parameter of the mode that shall be fixed". SP 800-38C sec 5.4: "No value of Tlen smaller
+// than 32 shall be valid." SP 800-38C sec B.2: "a value of Tlen that is less than 64 shall not be used".
 void test_the_operands_of_the_examples(void)
 {
     for (size_t row = 0u; row < sizeof VECTORS / sizeof VECTORS[0]; row++)
@@ -153,6 +163,7 @@ void test_the_operands_of_the_examples(void)
     }
 }
 
+// RFC 5116 sec 4: "The value of A_MAX MUST be larger than zero, and SHOULD be at least 65,536 (2^16) octets."
 // SP 800-38C sec A.2.2: from 65280 octets, the length of the associated data goes in six octets and not in two.
 void test_long_associated_data(void)
 {
@@ -203,6 +214,9 @@ void test_each_length_gives_the_values_of_openssl(void)
     expect_sweep(32u, SWEEP_256);
 }
 
+// SP 800-38C sec 6.2: "When the error message INVALID is returned, the payload P and the MAC T shall not be revealed",
+// and "the implementation shall ensure that an unauthorized party cannot distinguish whether the error message results
+// from Step 7 or from Step 10".
 // Each bit of the tag, and a bit of the nonce, the associated data and the ciphertext. The output has zeros.
 // RFC 5116 sec 2.1: "partially encrypted or partially decrypted data MUST NOT be returned".
 void test_a_record_that_is_not_right_does_not_open(void)
@@ -258,6 +272,84 @@ static void expect_refused(size_t nonce_len, size_t aad_len, size_t len)
     TEST_ASSERT_EQUAL_HEX8(9u, tag[0]);
 }
 
+// SP 800-38C sec 6: "The prerequisites and inputs shall meet the requirements in Section 5." SP 800-38C sec A.1: "The
+// bit length of each input string, i.e., N, A, and P, shall be a multiple of 8 bits", and "each input string shall be
+// an octet string". RFC 5116 sec 2.1: "Otherwise, the number of octets in the nonce SHOULD be twelve (12)." RFC 5116
+// sec 4: "The value of P_MAX MUST be larger than zero, and SHOULD be at least 65,536 (2^16) octets." RFC 5116 sec 4:
+// "The value of A_MAX MUST be larger than zero, and SHOULD be at least 65,536 (2^16) octets." RFC 5116 sec 4: "Each
+// AEAD algorithm MUST accept any nonce with a length between N_MIN and N_MAX octets", and "Each algorithm SHOULD accept
+// a nonce with a length of twelve (12) octets." SP 800-38C sec A.2.2: the length of the associated data goes in two
+// octets, in six or in ten.
+void test_the_length_in_front_of_the_associated_data(void)
+{
+    static const uint64_t lengths[6] = {1u, 0xFEFFu, 0xFF00u, 0xFFFFFFFFu, 0x100000000u, 0xFFFFFFFFFFFFFFFFu};
+    static const char *const heads[6] = {
+        "0001", "feff", "fffe0000ff00", "fffeffffffff", "ffff0000000100000000", "ffffffffffffffffffff"};
+    for (size_t row = 0u; row < 6u; row++)
+    {
+        uint8_t want[10];
+        uint8_t out[10];
+        const size_t len = from_hex(want, heads[row]);
+        TEST_ASSERT_EQUAL(len, idemip_aes_ccm_aad_head(out, lengths[row]));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, len);
+    }
+}
+
+// SP 800-38C sec 5.1: "The total number of invocations of the block cipher algorithm during the lifetime of the key
+// shall be limited to 261."
+// The count is in the first eight octets of the working set, and a new key starts it again.
+void test_a_key_has_a_last_call(void)
+{
+    static const uint8_t key[16] = {0u};
+    static const uint8_t nonce[12] = {0u};
+    uint8_t text[1] = {7u};
+    uint8_t tag[16];
+    const AeadRecord record = {.nonce = nonce,
+                               .nonce_len = sizeof nonce,
+                               .aad = text,
+                               .aad_len = 0u,
+                               .in = text,
+                               .len = sizeof text,
+                               .out = text};
+    TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, sizeof key));
+    g_words[0] = IDEMIP_AES_CCM_CALLS_MAX - 7u;
+    TEST_ASSERT_TRUE(aes_ccm.seal(WORK, &record, tag));
+    const uint8_t sealed = text[0];
+    TEST_ASSERT_FALSE(aes_ccm.open(WORK, &record, tag));
+    TEST_ASSERT_FALSE(aes_ccm.seal(WORK, &record, tag));
+    TEST_ASSERT_EQUAL_HEX8(sealed, text[0]);
+    TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, sizeof key));
+    TEST_ASSERT_TRUE(aes_ccm.open(WORK, &record, tag));
+    TEST_ASSERT_EQUAL_HEX8(7u, text[0]);
+}
+
+// SP 800-38C sec 6.2 step 1: a ciphertext that is a tag alone does not open, and its tag is the right one here. RFC
+// 5116 sec 4: "Each AEAD algorithm MUST accept any plaintext with a length between zero and P_MAX octets", so it does
+// seal.
+void test_a_tag_alone_does_not_open(void)
+{
+    static const uint8_t key[16] = {0u};
+    static const uint8_t nonce[12] = {0u};
+    static const uint8_t aad[4] = {1u, 2u, 3u, 4u};
+    uint8_t text[1] = {7u};
+    uint8_t tag[16];
+    AeadRecord record = {.nonce = nonce,
+                         .nonce_len = sizeof nonce,
+                         .aad = aad,
+                         .aad_len = sizeof aad,
+                         .in = text,
+                         .len = 0u,
+                         .out = text};
+    TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, sizeof key));
+    TEST_ASSERT_TRUE(aes_ccm.seal(WORK, &record, tag));
+    TEST_ASSERT_FALSE(aes_ccm.open(WORK, &record, tag));
+    TEST_ASSERT_EQUAL_HEX8(7u, text[0]);
+    record.len = sizeof text;
+    TEST_ASSERT_TRUE(aes_ccm.seal(WORK, &record, tag));
+    TEST_ASSERT_TRUE(aes_ccm.open(WORK, &record, tag));
+    TEST_ASSERT_EQUAL_HEX8(7u, text[0]);
+}
+
 // SP 800-38C sec A.1: the nonce has 7 to 13 octets, and the length of the text goes in the octets that it leaves.
 // RFC 5116 sec 2.1: "it MUST return an error code and it MUST NOT output any other information".
 void test_a_record_that_ccm_does_not_have(void)
@@ -268,11 +360,10 @@ void test_a_record_that_ccm_does_not_have(void)
     expect_refused(14u, 0u, 4u);
     expect_refused(13u, 0u, 0x10000u);
     expect_refused(12u, 0u, 0x1000000u);
-#if SIZE_MAX > 0xFFFFFFFFu
-    expect_refused(12u, 0x100000000u, 4u);
-#endif
 }
 
+// SP 800-38C sec 5.1: "The key shall be kept secret and shall only be used for the CCM mode."
+// RFC 5116 sec 2.1: "For each AEAD algorithm, the length of K MUST be fixed."
 // A key of another length is a refusal, and the wipe leaves zeros. RFC 5116 sec 4:
 // "Each AEAD algorithm MUST only accept keys with a fixed key length K_LEN, and MUST NOT require any
 // particular data format for the keys provided as input."

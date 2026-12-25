@@ -44,7 +44,7 @@ typedef struct
 {
     embed_bool (*key)(uint8_t *work, const uint8_t *key, size_t len);
     void (*encrypt)(uint8_t *work, const uint8_t *in, uint8_t *out);
-    void (*crypt)(uint8_t *work, uint8_t *counter, uint32_t width, const uint8_t *in, uint8_t *out, size_t len);
+    embed_bool (*crypt)(uint8_t *work, uint8_t *counter, uint32_t width, const uint8_t *in, uint8_t *out, size_t len);
     void (*wipe)(uint8_t *work);
 } AesCtrNs;
 EMBED_TABLE_LAYOUT(AesCtrNs, key, encrypt, crypt, wipe);
@@ -53,7 +53,8 @@ EMBED_TABLE_LAYOUT(AesCtrNs, key, encrypt, crypt, wipe);
  *  @{ */
 embed_bool idemip_aes_ctr_key(uint8_t *work, const uint8_t *key, size_t len);
 void idemip_aes_ctr_encrypt(uint8_t *work, const uint8_t *in, uint8_t *out);
-void idemip_aes_ctr_crypt(uint8_t *work, uint8_t *counter, uint32_t width, const uint8_t *in, uint8_t *out, size_t len);
+embed_bool idemip_aes_ctr_crypt(uint8_t *work, uint8_t *counter, uint32_t width, const uint8_t *in, uint8_t *out,
+                                size_t len);
 void idemip_aes_ctr_wipe(uint8_t *work);
 /** @} */
 
