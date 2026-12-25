@@ -257,6 +257,53 @@ static void d_drop(uint8_t *work, IdemIpDispatchDrop why)
     io->act |= IDEMIP_DISPATCH_ACT_DROP;
 }
 
+#if IDEMIP_ENABLE_TCP
+// Whether the resolver opened the connection of this TCB. The application then hears nothing of it.
+static embed_bool d_is_resolvers(uint8_t *work, uint16_t pcb)
+{
+#if IDEMIP_RUNS_RESOLVER
+    uint8_t *const unit = D_CTX(work)->resolver;
+    if (unit == NULL)
+    {
+        return EMBED_FALSE;
+    }
+    IDEMIP_RESOLVER_IO(unit)->tcp_args = (ResolverTcpArgs){.pcb = pcb};
+    Resolver.owns(unit);
+    return (embed_bool)(IDEMIP_RESOLVER_IO(unit)->status == IDEMIP_OK);
+#else
+    (void)work;
+    (void)pcb;
+    return EMBED_FALSE;
+#endif
+}
+
+// The octets of a connection of the resolver go to it, and the results have no word of that connection.
+static void d_stream(uint8_t *work)
+{
+    DispatchIo *const io = D_IO(work);
+    if ((io->pcb_kind != IDEMIP_DISPATCH_PCB_TCP && io->tcp_icmp == IDEMIP_TCP_ICMP_NONE) ||
+        !d_is_resolvers(work, io->pcb))
+    {
+        return;
+    }
+#if IDEMIP_RUNS_RESOLVER
+    if ((io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u)
+    {
+        uint8_t *const unit = D_CTX(work)->resolver;
+        IDEMIP_RESOLVER_IO(unit)->tcp_args = (ResolverTcpArgs){
+            .data = io->frame + io->text_off, .now_ms = io->input_args.now_ms, .pcb = io->pcb, .len = io->text_len};
+        Resolver.tcp_in(unit);
+    }
+#endif
+    io->act &= ~(uint32_t)(IDEMIP_DISPATCH_ACT_DELIVER | IDEMIP_DISPATCH_ACT_TCP);
+    io->tcp_act = 0u;
+    io->tcp_icmp = IDEMIP_TCP_ICMP_NONE;
+    io->pcb_kind = IDEMIP_DISPATCH_PCB_NONE;
+    io->pcb = 0u;
+    io->text_len = 0u;
+}
+#endif
+
 // The interface drops the frame, so no higher layer gets it.
 static void d_if_drop(uint8_t *work, IdemIpDispatchDrop why, IdemIpStatsIfCounter if_ctr)
 {
@@ -1108,6 +1155,11 @@ static void d_tcp_route(uint8_t *work, uint16_t pcb)
 // into the connection's out-of-order queue in sequence order.
 static void d_tcp_hold(uint8_t *work, uint16_t pcb)
 {
+    // The resolver takes its stream in order, and keeps no frame. The peer sends the segment again.
+    if (d_is_resolvers(work, pcb))
+    {
+        return;
+    }
     DispatchCtx *ctx = D_CTX(work);
     DispatchIo *io = D_IO(work);
     TcpInIo *ti = IDEMIP_TCP_IN_IO(ctx->tcp_in);
@@ -4907,6 +4959,9 @@ void idemip_dispatch_input(uint8_t *work)
 #endif
 #if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
     d_send(work);
+#endif
+#if IDEMIP_ENABLE_TCP
+    d_stream(work);
 #endif
     D_CTX(work)->counted = EMBED_FALSE;
     io->input_args.copy = EMBED_FALSE;

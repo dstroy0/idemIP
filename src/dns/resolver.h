@@ -9,7 +9,8 @@
  * each question, and the way in and out. The servers come from a person, from DHCP and from the routers, and RFC 8106
  * sec 5.3.1 has those of DHCP in front of those of the routers.
  *
- * An application calls resolve until the answer is there. It does nothing else.
+ * An application calls resolve until the answer is there. It does nothing else. An answer that a datagram has no room
+ * for comes over TCP (RFC 7766), on a connection that this unit opens, reads and closes.
  */
 
 #ifndef IDEMIP_RESOLVER_H
@@ -34,6 +35,8 @@ EMBED_ENUM_BYTE(IdemIpResolverSource,
  * @var ResolverBindArgs::dns     the questions and the cache, a cleared IDEMIP_DNS_BORROW. This unit binds it
  * @var ResolverBindArgs::output  the send path
  * @var ResolverBindArgs::udp_pcb the UDP bindings, or null. A question never has the port of one
+ * @var ResolverBindArgs::tcp_out the send unit of TCP, or null, and a truncated answer is then no answer
+ * @var ResolverBindArgs::tcp_pcb its TCBs. A connection has one until it is in CLOSED again
  * @var ResolverBindArgs::retries tries at each server before the question fails
  */
 typedef struct
@@ -41,6 +44,10 @@ typedef struct
     uint8_t *dns;
     uint8_t *output;
     uint8_t *udp_pcb;
+#if IDEMIP_ENABLE_TCP
+    uint8_t *tcp_out;
+    uint8_t *tcp_pcb;
+#endif
     uint8_t retries;
 } ResolverBindArgs;
 
@@ -96,6 +103,22 @@ typedef struct
     embed_bool ipv6;
 } ResolverUdpArgs;
 
+/**
+ * @brief What owns and tcp_in take.
+ *
+ * @var ResolverTcpArgs::data   tcp_in: the next octets of the stream
+ * @var ResolverTcpArgs::now_ms the millisecond clock
+ * @var ResolverTcpArgs::pcb    the TCB
+ * @var ResolverTcpArgs::len    the octets of @c data
+ */
+typedef struct
+{
+    const uint8_t *data;
+    uint32_t now_ms;
+    uint16_t pcb;
+    uint16_t len;
+} ResolverTcpArgs;
+
 /** @brief What a tick and a wait take. */
 typedef struct
 {
@@ -122,6 +145,7 @@ typedef struct
     ResolverLearnArgs learn_args;
     ResolverNameArgs name_args;
     ResolverUdpArgs udp_args;
+    ResolverTcpArgs tcp_args;
     ResolverTickArgs tick_args;
 
     uint32_t until_ms;
@@ -141,7 +165,9 @@ typedef struct
 #define IDEMIP_RESOLVER_OFF_IO 0u ///< the operand and result block
 #define IDEMIP_RESOLVER_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_RESOLVER_OFF_IO + sizeof(ResolverIo), IDEMIP_ALIGN)
 #define IDEMIP_RESOLVER_OFF_MSG IDEMIP_RESOLVER_CTX_BYTES ///< the UDP header, and the question behind it
-#define IDEMIP_RESOLVER_OFF_END (IDEMIP_RESOLVER_OFF_MSG + IDEMIP_RESOLVER_MSG_BYTES)
+#define IDEMIP_RESOLVER_OFF_ASK (IDEMIP_RESOLVER_OFF_MSG + IDEMIP_RESOLVER_MSG_BYTES)    ///< the question over TCP
+#define IDEMIP_RESOLVER_OFF_STREAM (IDEMIP_RESOLVER_OFF_ASK + IDEMIP_RESOLVER_MSG_BYTES) ///< what came over TCP
+#define IDEMIP_RESOLVER_OFF_END (IDEMIP_RESOLVER_OFF_ASK + IDEMIP_RESOLVER_TCP_BYTES)
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_RESOLVER_IO(w) ((ResolverIo *)(void *)((w) + IDEMIP_RESOLVER_OFF_IO))
@@ -165,6 +191,8 @@ typedef struct
  *                          ERR where the name has no such address, or @ref ResolverIo::failed is set
  * @var ResolverNs::udp_in  one datagram. OK where it matches a question by RFC 5452 sec 9.1. ERR where it does not, and
  *                          it is then for a binding of an application, or for no port
+ * @var ResolverNs::owns    whether the TCB of @ref ResolverTcpArgs::pcb is a connection of this unit: OK, or ERR
+ * @var ResolverNs::tcp_in  the next octets of such a connection, in the order of the stream. ERR for another TCB
  * @var ResolverNs::tick    do one step of what is due. OK where one ran, and BUSY where none was due
  * @var ResolverNs::wait    the milliseconds from @ref ResolverTickArgs::now_ms to the next step, into @ref
  *                          ResolverIo::until_ms: 0 for one that is due, and IDEMIP_TIMEOUT_FOREVER for none
@@ -176,6 +204,8 @@ typedef struct
     void (*const learn)(uint8_t *work);
     void (*const resolve)(uint8_t *work);
     void (*const udp_in)(uint8_t *work);
+    void (*const owns)(uint8_t *work);
+    void (*const tcp_in)(uint8_t *work);
     void (*const tick)(uint8_t *work);
     void (*const wait)(uint8_t *work);
 } ResolverNs;
@@ -185,6 +215,8 @@ void idemip_resolver_bind(uint8_t *work);
 void idemip_resolver_learn(uint8_t *work);
 void idemip_resolver_resolve(uint8_t *work);
 void idemip_resolver_udp_in(uint8_t *work);
+void idemip_resolver_owns(uint8_t *work);
+void idemip_resolver_tcp_in(uint8_t *work);
 void idemip_resolver_tick(uint8_t *work);
 void idemip_resolver_wait(uint8_t *work);
 
@@ -194,6 +226,8 @@ EMBED_TABLE_STORAGE ResolverNs Resolver EMBED_UNUSED = {.clear = idemip_resolver
                                                         .learn = idemip_resolver_learn,
                                                         .resolve = idemip_resolver_resolve,
                                                         .udp_in = idemip_resolver_udp_in,
+                                                        .owns = idemip_resolver_owns,
+                                                        .tcp_in = idemip_resolver_tcp_in,
                                                         .tick = idemip_resolver_tick,
                                                         .wait = idemip_resolver_wait};
 

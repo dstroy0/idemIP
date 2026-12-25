@@ -31,7 +31,9 @@ static unsigned g_asks;
 // What the name servers do.
 static uint32_t g_silent; // the server that does not answer. BROADCAST is each one
 static uint8_t g_rcode;
-static embed_bool g_empty; // the reply has no record
+static embed_bool g_empty;     // the reply has no record
+static embed_bool g_truncated; // each reply over UDP has the TC bit
+static unsigned g_records;     // the A records of a reply
 
 typedef struct
 {
@@ -43,34 +45,42 @@ typedef struct
     uint32_t addr;
 } Reply;
 
-// One reply on the wire, with one A record of a minute.
-static void give(const Question *q, const Reply *r)
+// The octets of a reply, with A records of a minute. The first one has the address of @p r.
+static size_t write_reply(uint8_t *msg, const Question *q, const Reply *r, embed_bool cut)
 {
-    static uint8_t frame[FRAME];
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = frame, .val = 0, .bytes = sizeof frame);
-    uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
-    uint8_t *const msg = ip + IDEMIP_IPV4_HDR_LEN + IDEMIP_UDP_HDR_LEN;
-    const embed_bool record = (embed_bool)(g_rcode == 0u && !g_empty);
+    const unsigned records = (g_rcode == 0u && !g_empty && !cut) ? g_records : 0u;
     idemip_wr16(msg, r->id);
-    idemip_wr16(msg + 2u, (uint16_t)(0x8180u | g_rcode));
+    idemip_wr16(msg + 2u, (uint16_t)(0x8180u | g_rcode | (cut ? 0x0200u : 0u)));
     idemip_wr16(msg + 4u, 1u);
-    idemip_wr16(msg + 6u, record ? 1u : 0u);
+    idemip_wr16(msg + 6u, (uint16_t)records);
+    idemip_wr32(msg + 8u, 0u);
     size_t len = IDEMIP_DNS_HDR_LEN;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg + len, .src = q->name, .bytes = q->name_len);
     len += q->name_len;
     idemip_wr16(msg + len, IDEMIP_DNS_TYPE_A);
     idemip_wr16(msg + len + 2u, 1u);
     len += 4u;
-    if (record)
+    for (unsigned i = 0u; i < records; i++)
     {
         idemip_wr16(msg + len, 0xC00Cu);
         idemip_wr16(msg + len + 2u, IDEMIP_DNS_TYPE_A);
         idemip_wr16(msg + len + 4u, 1u);
         idemip_wr32(msg + len + 6u, 60u);
         idemip_wr16(msg + len + 10u, 4u);
-        idemip_wr32(msg + len + 12u, r->addr);
+        idemip_wr32(msg + len + 12u, r->addr + i);
         len += 16u;
     }
+    return len;
+}
+
+// One reply on the wire.
+static void give(const Question *q, const Reply *r)
+{
+    static uint8_t frame[FRAME];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = frame, .val = 0, .bytes = sizeof frame);
+    uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    uint8_t *const msg = ip + IDEMIP_IPV4_HDR_LEN + IDEMIP_UDP_HDR_LEN;
+    const size_t len = write_reply(msg, q, r, g_truncated);
     const uint16_t udp_len = (uint16_t)(len + IDEMIP_UDP_HDR_LEN);
     idemip_eth_build(frame, (r->dst == BROADCAST) ? g_everyone : g_mac[HOST], g_mac[SERVER],
                      (uint16_t)IDEMIP_ETHERTYPE_IPV4);
@@ -92,10 +102,221 @@ static Reply right(const Question *q)
         .src = q->server, .dst = q->client, .src_port = 53u, .dst_port = q->port, .id = q->id, .addr = ANSWER};
 }
 
-// The name servers hear each datagram to port 53.
+// The name and the ID of the question at @p msg.
+static void read_question(Question *q, const uint8_t *msg)
+{
+    q->id = idemip_rd16(msg);
+    q->name_len = 0u;
+    while (msg[IDEMIP_DNS_HDR_LEN + q->name_len] != 0u)
+    {
+        q->name_len += 1u + (size_t)msg[IDEMIP_DNS_HDR_LEN + q->name_len];
+    }
+    q->name_len++;
+    TEST_ASSERT_LESS_OR_EQUAL_size_t(sizeof q->name, q->name_len);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = q->name, .src = msg + IDEMIP_DNS_HDR_LEN, .bytes = q->name_len);
+}
+
+#if IDEMIP_ENABLE_TCP
+#define CALLS 12u
+#define STREAM 1600u
+
+// One connection of a name server.
+typedef struct
+{
+    uint32_t server;
+    uint32_t client;
+    uint32_t rcv_nxt;
+    uint32_t snd_nxt;
+    uint32_t end; // the end of what the host acknowledged
+    uint16_t port;
+    uint8_t in[STREAM];
+    size_t in_len;
+    size_t read; // the octets of the questions with an answer
+    unsigned questions;
+    unsigned resets;
+    unsigned fins;
+} Call;
+
+static Call g_call[CALLS];
+static unsigned g_calls;
+
+// What the servers do over TCP.
+static struct
+{
+    uint32_t refuses;  // the server that resets each SYN
+    unsigned batch;    // the questions that it waits for before it answers. The last one is answered first
+    size_t piece;      // the octets of data in a segment
+    unsigned hangs_up; // the connections that it closes with no answer
+    embed_bool mute;   // it takes questions and says nothing
+    embed_bool giant;  // the length of its message is 65535
+    embed_bool swaps;  // the second segment comes before the first one too
+    embed_bool stays;  // it does not close when the client does
+} g_tcp;
+
+static void speak(Call *c, uint8_t flags, uint32_t seq, const uint8_t *data, size_t len)
+{
+    static uint8_t frame[FRAME];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = frame, .val = 0, .bytes = sizeof frame);
+    uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    uint8_t *const seg = ip + IDEMIP_IPV4_HDR_LEN;
+    const uint16_t seg_len = (uint16_t)(IDEMIP_TCP_HDR_LEN + len);
+    idemip_eth_build(frame, g_mac[HOST], g_mac[SERVER], (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    const IdemIpIp4Fields fields = {.total_len = (uint16_t)(seg_len + IDEMIP_IPV4_HDR_LEN),
+                                    .ttl = 64u,
+                                    .proto = IDEMIP_IP4_PROTO_TCP,
+                                    .src = c->server,
+                                    .dst = c->client};
+    idemip_ip4_build(ip, &fields);
+    idemip_wr16(seg, 53u);
+    idemip_wr16(seg + 2u, c->port);
+    idemip_wr32(seg + 4u, seq);
+    idemip_wr32(seg + 8u, c->rcv_nxt);
+    seg[12] = 0x50u;
+    seg[13] = flags;
+    idemip_wr16(seg + 14u, 4096u);
+    if (len != 0u)
+    {
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = seg + IDEMIP_TCP_HDR_LEN, .src = data, .bytes = len);
+    }
+    idemip_wr16(seg + 16u, idemip_tcp_cksum_compute(seg, seg_len, c->server, c->client));
+    take_frame(frame, IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN + (size_t)seg_len);
+    const DispatchIo *const io = IDEMIP_DISPATCH_IO(u.dispatch);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_NONE, io->pcb_kind, "the application heard of the connection");
+    TEST_ASSERT_EQUAL_HEX32(0u, io->act & (IDEMIP_DISPATCH_ACT_DELIVER | IDEMIP_DISPATCH_ACT_TCP));
+    TEST_ASSERT_EQUAL_HEX32(0u, io->tcp_act);
+}
+
+static void send_stream(Call *c, const uint8_t *data, size_t len)
+{
+    for (size_t at = 0u; at < len; at += g_tcp.piece)
+    {
+        const size_t left = len - at;
+        const size_t now = (left < g_tcp.piece) ? left : g_tcp.piece;
+        if (g_tcp.swaps && left > now)
+        {
+            const size_t after = (left - now < g_tcp.piece) ? left - now : g_tcp.piece;
+            speak(c, IDEMIP_TCP_ACK, c->snd_nxt + (uint32_t)now, data + at + now, after);
+        }
+        speak(c, IDEMIP_TCP_ACK, c->snd_nxt, data + at, now);
+        c->snd_nxt += (uint32_t)now;
+    }
+}
+
+// Each question of the batch has its reply, the last one first.
+static void answer_call(Call *c)
+{
+    static uint8_t reply[CALLS][STREAM];
+    size_t lens[CALLS] = {0u};
+    unsigned found = 0u;
+    for (size_t at = c->read; at < c->in_len; found++)
+    {
+        Question q = {.server = c->server, .client = c->client, .port = c->port};
+        read_question(&q, c->in + at + 2u);
+        const Reply r = right(&q);
+        const size_t len = write_reply(reply[found] + 2u, &q, &r, EMBED_FALSE);
+        idemip_wr16(reply[found], g_tcp.giant ? 0xFFFFu : (uint16_t)len);
+        lens[found] = len + 2u;
+        at += 2u + (size_t)idemip_rd16(c->in + at);
+    }
+    c->read = c->in_len;
+    while (found != 0u)
+    {
+        found--;
+        send_stream(c, reply[found], lens[found]);
+    }
+}
+
+static unsigned waiting(const Call *c)
+{
+    unsigned found = 0u;
+    for (size_t at = c->read; at + 2u <= c->in_len && at + 2u + idemip_rd16(c->in + at) <= c->in_len; found++)
+    {
+        at += 2u + (size_t)idemip_rd16(c->in + at);
+    }
+    return found;
+}
+
+static void hang_up(Call *c)
+{
+    speak(c, IDEMIP_TCP_FIN | IDEMIP_TCP_ACK, c->snd_nxt, NULL, 0u);
+    c->snd_nxt++;
+}
+
+static void tcp_server(const uint8_t *ip)
+{
+    const uint8_t *const seg = ip + IDEMIP_IPV4_HDR_LEN;
+    const uint16_t seg_len = (uint16_t)(idemip_ip4_total_len(ip) - IDEMIP_IPV4_HDR_LEN);
+    const size_t len = seg_len - idemip_tcp_hdr_len(seg);
+    const uint8_t flags = idemip_tcp_flags(seg);
+    TEST_ASSERT_EQUAL_HEX16(0u, idemip_tcp_cksum_compute(seg, seg_len, idemip_ip4_src(ip), idemip_ip4_dst(ip)));
+    Call *c = NULL;
+    for (unsigned i = 0u; i < g_calls; i++)
+    {
+        c = (g_call[i].port == idemip_tcp_src_port(seg) && g_call[i].server == idemip_ip4_dst(ip)) ? &g_call[i] : c;
+    }
+    if ((flags & IDEMIP_TCP_SYN) != 0u && c == NULL)
+    {
+        TEST_ASSERT_LESS_THAN_UINT(CALLS, g_calls);
+        c = &g_call[g_calls];
+        g_calls++;
+        *c = (Call){.server = idemip_ip4_dst(ip),
+                    .client = idemip_ip4_src(ip),
+                    .port = idemip_tcp_src_port(seg),
+                    .rcv_nxt = idemip_tcp_seq(seg) + 1u,
+                    .snd_nxt = 0x1000u * g_calls};
+        const embed_bool refused = (embed_bool)(g_tcp.refuses == c->server);
+        speak(c, (uint8_t)(refused ? IDEMIP_TCP_RST | IDEMIP_TCP_ACK : IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), c->snd_nxt,
+              NULL, 0u);
+        c->snd_nxt++;
+        return;
+    }
+    TEST_ASSERT_NOT_NULL(c);
+    c->end = idemip_tcp_ack(seg);
+    c->resets += ((flags & IDEMIP_TCP_RST) != 0u) ? 1u : 0u;
+    if ((flags & IDEMIP_TCP_RST) != 0u || idemip_tcp_seq(seg) != c->rcv_nxt ||
+        (len == 0u && (flags & IDEMIP_TCP_FIN) == 0u))
+    {
+        return;
+    }
+    TEST_ASSERT_LESS_OR_EQUAL_size_t(STREAM, c->in_len + len);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = c->in + c->in_len, .src = seg + idemip_tcp_hdr_len(seg), .bytes = len);
+    c->in_len += len;
+    c->rcv_nxt += (uint32_t)len + (((flags & IDEMIP_TCP_FIN) != 0u) ? 1u : 0u);
+    speak(c, IDEMIP_TCP_ACK, c->snd_nxt, NULL, 0u);
+    if ((flags & IDEMIP_TCP_FIN) != 0u)
+    {
+        c->fins++;
+        if (!g_tcp.stays)
+        {
+            hang_up(c);
+        }
+        return;
+    }
+    if (g_tcp.hangs_up != 0u)
+    {
+        g_tcp.hangs_up--;
+        hang_up(c);
+        return;
+    }
+    if (!g_tcp.mute && waiting(c) >= g_tcp.batch)
+    {
+        c->questions += waiting(c);
+        answer_call(c);
+    }
+}
+#endif
+
+// The name servers hear each datagram to port 53, and each segment.
 static void name_server(const Packet *p)
 {
     const uint8_t *const ip = p->bytes + IDEMIP_ETH_HDR_LEN;
+#if IDEMIP_ENABLE_TCP
+    if (idemip_eth_type(p->bytes) == IDEMIP_ETHERTYPE_IPV4 && idemip_ip4_proto(ip) == IDEMIP_IP4_PROTO_TCP)
+    {
+        tcp_server(ip);
+        return;
+    }
+#endif
     const uint8_t *const udp = ip + IDEMIP_IPV4_HDR_LEN;
     const uint8_t *const msg = udp + IDEMIP_UDP_HDR_LEN;
     if (idemip_eth_type(p->bytes) != IDEMIP_ETHERTYPE_IPV4 || idemip_ip4_proto(ip) != IDEMIP_IP4_PROTO_UDP ||
@@ -106,18 +327,9 @@ static void name_server(const Packet *p)
     TEST_ASSERT_LESS_THAN_UINT(ASKED, g_asks);
     Question *const q = &g_asked[g_asks];
     g_asks++;
-    *q = (Question){.at = p->at,
-                    .server = idemip_ip4_dst(ip),
-                    .client = idemip_ip4_src(ip),
-                    .port = idemip_udp_src_port(udp),
-                    .id = idemip_rd16(msg)};
-    while (msg[IDEMIP_DNS_HDR_LEN + q->name_len] != 0u)
-    {
-        q->name_len += 1u + (size_t)msg[IDEMIP_DNS_HDR_LEN + q->name_len];
-    }
-    q->name_len++;
-    TEST_ASSERT_LESS_OR_EQUAL_size_t(sizeof q->name, q->name_len);
-    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = q->name, .src = msg + IDEMIP_DNS_HDR_LEN, .bytes = q->name_len);
+    *q = (Question){
+        .at = p->at, .server = idemip_ip4_dst(ip), .client = idemip_ip4_src(ip), .port = idemip_udp_src_port(udp)};
+    read_question(q, msg);
     TEST_ASSERT_TRUE_MESSAGE(idemip_udp_cksum_valid(udp, idemip_udp_len(udp), q->client, q->server), "the checksum");
     if (g_silent != BROADCAST && g_silent != q->server)
     {
@@ -134,6 +346,14 @@ void setUp(void)
     g_silent = 0u;
     g_rcode = 0u;
     g_empty = EMBED_FALSE;
+    g_truncated = EMBED_FALSE;
+    g_records = 1u;
+#if IDEMIP_ENABLE_TCP
+    g_calls = 0u;
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &g_tcp, .val = 0, .bytes = sizeof g_tcp);
+    g_tcp.batch = 1u;
+    g_tcp.piece = 100u;
+#endif
     g_dns[0] = SERVER_IP;
 }
 
@@ -155,6 +375,16 @@ static void has_answer(const ResolverIo *io, uint32_t addr)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_FALSE(io->ipv6);
     TEST_ASSERT_EQUAL_HEX32(addr, idemip_rd32(io->addr));
+}
+
+// From here on the host has the hardware address of the server. A table that waits for one keeps the latest packet of a
+// destination alone (RFC 1122 sec 2.3.2.2), and a case with several questions at once would lose the others.
+static void know_the_server(void)
+{
+    (void)resolve("first.example");
+    run_for(5u);
+    has_answer(resolve("first.example"), ANSWER);
+    g_asks = 0u;
 }
 
 // --- a question and its answer -------------------------------------------------
@@ -359,10 +589,7 @@ void test_a_question_waits_for_room_in_the_send_path(void)
 {
     static const char *const names[] = {"a.example", "b.example", "c.example", "d.example"};
     lease_up();
-    (void)resolve(NAME); // the host has the hardware address of the server from here on
-    run_for(5u);
-    has_answer(resolve(NAME), ANSWER);
-    g_asks = 0u;
+    know_the_server();
     g_room = 0u;
     for (unsigned i = 0u; i < 4u; i++)
     {
@@ -377,4 +604,239 @@ void test_a_question_waits_for_room_in_the_send_path(void)
     {
         has_answer(resolve(names[i]), ANSWER);
     }
+}
+
+// --- an answer that does not fit in a datagram ----------------------------------------
+
+#if IDEMIP_ENABLE_TCP
+// The TCBs that are in use.
+static unsigned tcbs(void)
+{
+    unsigned found = 0u;
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp_pcb);
+    for (uint16_t i = 0u; i < IDEMIP_TCP_PCBS; i++)
+    {
+        tp->pcb_args.index = i;
+        TcpPcb.load(u.tcp_pcb);
+        found += (tp->status == IDEMIP_OK) ? 1u : 0u;
+    }
+    return found;
+}
+
+// The connections of the resolver end, and each TCB goes back. No step of them is news for the application.
+static void all_end(void)
+{
+    run_for(400000u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, tcbs(), "a TCB did not go back");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, g_tcp_news, "the application heard of a connection of the resolver");
+}
+#endif
+
+// RFC 7766 sec 5: "Stub resolver implementations (e.g., an operating system's DNS resolution library) MUST support TCP
+// since to do otherwise would limit the interoperability between their own clients and upstream servers."
+void test_a_truncated_answer_comes_over_tcp(void)
+{
+#if IDEMIP_ENABLE_TCP
+    lease_up();
+    g_truncated = EMBED_TRUE;
+    g_records = 40u;
+    (void)resolve(NAME);
+    run_for(200u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_asks);
+    TEST_ASSERT_EQUAL_UINT(1u, g_calls);
+    TEST_ASSERT_EQUAL_HEX32(SERVER_IP, g_call[0].server);
+    TEST_ASSERT_EQUAL_HEX32(LEASE, g_call[0].client);
+    TEST_ASSERT_EQUAL_UINT(1u, g_call[0].questions);
+    has_answer(resolve(NAME), ANSWER);
+    // RFC 7766 sec 6.2.3 has the client close a session that it has no use for.
+    TEST_ASSERT_EQUAL_UINT(1u, g_call[0].fins);
+    TEST_ASSERT_EQUAL_UINT(0u, g_call[0].resets);
+    all_end();
+#else
+    TEST_IGNORE_MESSAGE("the build has no TCP");
+#endif
+}
+
+// RFC 7766 sec 6.2.1.1 has the client send each question with no wait for the reply of the one before, and sec 7 has
+// the replies in each order.
+void test_two_questions_go_over_one_connection(void)
+{
+#if IDEMIP_ENABLE_TCP
+    lease_up();
+    know_the_server();
+    g_truncated = EMBED_TRUE;
+    g_tcp.batch = 2u;
+    (void)resolve(NAME);
+    (void)resolve("other.example");
+    run_for(500u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_calls);
+    TEST_ASSERT_EQUAL_UINT(2u, g_call[0].questions);
+    has_answer(resolve(NAME), ANSWER);
+    has_answer(resolve("other.example"), ANSWER);
+    TEST_ASSERT_EQUAL_UINT(1u, g_call[0].fins);
+    all_end();
+#else
+    TEST_IGNORE_MESSAGE("the build has no TCP");
+#endif
+}
+
+// A segment that comes before its turn has no place in the stream yet, and the server sends it again.
+void test_a_stream_with_segments_in_another_order(void)
+{
+#if IDEMIP_ENABLE_TCP
+    lease_up();
+    g_truncated = EMBED_TRUE;
+    g_records = 40u;
+    g_tcp.swaps = EMBED_TRUE;
+    (void)resolve(NAME);
+    run_for(500u);
+    has_answer(resolve(NAME), ANSWER);
+    all_end();
+#else
+    TEST_IGNORE_MESSAGE("the build has no TCP");
+#endif
+}
+
+// A server with no TCP is one that does not answer, and the next one has the question.
+void test_a_server_that_refuses_a_connection(void)
+{
+#if IDEMIP_ENABLE_TCP
+    g_dns[1] = SECOND_DNS;
+    g_taken[0] = SECOND_DNS;
+    lease_up();
+    g_truncated = EMBED_TRUE;
+    g_tcp.refuses = SERVER_IP;
+    (void)resolve(NAME);
+    run_for(500u);
+    TEST_ASSERT_EQUAL_UINT(2u, g_calls);
+    TEST_ASSERT_EQUAL_HEX32(SECOND_DNS, g_call[1].server);
+    has_answer(resolve(NAME), ANSWER);
+    all_end();
+#else
+    TEST_IGNORE_MESSAGE("the build has no TCP");
+#endif
+}
+
+// RFC 7766 sec 6.2.4: "DNS clients SHOULD retry unanswered queries if the connection closes before receiving all
+// outstanding responses."
+void test_a_connection_that_closes_early_has_a_successor(void)
+{
+#if IDEMIP_ENABLE_TCP
+    lease_up();
+    g_truncated = EMBED_TRUE;
+    g_tcp.hangs_up = 1u;
+    (void)resolve(NAME);
+    run_for(500u);
+    TEST_ASSERT_EQUAL_UINT(2u, g_calls);
+    TEST_ASSERT_EQUAL_UINT(1u, g_call[0].fins);
+    has_answer(resolve(NAME), ANSWER);
+    all_end();
+#else
+    TEST_IGNORE_MESSAGE("the build has no TCP");
+#endif
+}
+
+// RFC 1123 sec 6.1.3.3 has the soft error for a question over TCP too.
+void test_a_server_that_says_nothing_over_tcp(void)
+{
+#if IDEMIP_ENABLE_TCP
+    lease_up();
+    g_truncated = EMBED_TRUE;
+    g_tcp.mute = EMBED_TRUE;
+    (void)resolve(NAME);
+    run_for(60000u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(2u, g_calls, "each try has a connection");
+    TEST_ASSERT_EQUAL_UINT(1u, g_call[0].resets);
+    const ResolverIo *const io = resolve(NAME);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+    TEST_ASSERT_TRUE(io->failed);
+    all_end();
+#else
+    TEST_IGNORE_MESSAGE("the build has no TCP");
+#endif
+}
+
+// A message that the buffer has no room for cannot be read, and the length in front of it tells that.
+void test_a_message_that_is_too_long_ends_the_connection(void)
+{
+#if IDEMIP_ENABLE_TCP
+    lease_up();
+    g_truncated = EMBED_TRUE;
+    g_tcp.giant = EMBED_TRUE;
+    (void)resolve(NAME);
+    run_for(500u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_call[0].resets);
+    const ResolverIo *const io = resolve(NAME);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+    TEST_ASSERT_TRUE(io->failed);
+    all_end();
+#else
+    TEST_IGNORE_MESSAGE("the build has no TCP");
+#endif
+}
+
+// RFC 9293 sec 3.6.1: "If such a host issues a CLOSE call while received data is still pending in the TCP connection,
+// or if new data is received after CLOSE is called, its TCP implementation SHOULD send a RST to show that data was lost
+// (SHLD-3)."
+void test_data_after_the_close_has_a_reset(void)
+{
+#if IDEMIP_ENABLE_TCP
+    static const uint8_t more[] = {0u, 1u, 2u};
+    lease_up();
+    g_truncated = EMBED_TRUE;
+    g_tcp.stays = EMBED_TRUE;
+    (void)resolve(NAME);
+    run_for(200u);
+    has_answer(resolve(NAME), ANSWER);
+    TEST_ASSERT_EQUAL_UINT(1u, g_call[0].fins);
+    TEST_ASSERT_EQUAL_UINT(0u, g_call[0].resets);
+    send_stream(&g_call[0], more, sizeof more);
+    run_for(10u);
+    TEST_ASSERT_EQUAL_UINT(0u, tcbs());
+#else
+    TEST_IGNORE_MESSAGE("the build has no TCP");
+#endif
+}
+
+// A server that never closes its side would hold a TCB without an end.
+void test_a_server_that_does_not_close_loses_the_connection(void)
+{
+#if IDEMIP_ENABLE_TCP
+    lease_up();
+    g_truncated = EMBED_TRUE;
+    g_tcp.stays = EMBED_TRUE;
+    (void)resolve(NAME);
+    run_for(200u);
+    has_answer(resolve(NAME), ANSWER);
+    TEST_ASSERT_EQUAL_UINT(1u, tcbs());
+    run_for(IDEMIP_RESOLVER_TCP_MS);
+    TEST_ASSERT_EQUAL_UINT(0u, tcbs());
+#else
+    TEST_IGNORE_MESSAGE("the build has no TCP");
+#endif
+}
+
+// A node with each TCB in use has none for a question. The application then has the soft error.
+void test_a_question_with_no_tcb_fails(void)
+{
+#if IDEMIP_ENABLE_TCP
+    lease_up();
+    g_truncated = EMBED_TRUE;
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp_pcb);
+    for (unsigned i = 0u; i < IDEMIP_TCP_PCBS; i++)
+    {
+        tp->open_args.ip_version = 4u;
+        TcpPcb.open(u.tcp_pcb);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    }
+    (void)resolve(NAME);
+    run_for(500u);
+    TEST_ASSERT_EQUAL_UINT(0u, g_calls);
+    const ResolverIo *const io = resolve(NAME);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+    TEST_ASSERT_TRUE(io->failed);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_TCP_PCBS, tcbs());
+#else
+    TEST_IGNORE_MESSAGE("the build has no TCP");
+#endif
 }

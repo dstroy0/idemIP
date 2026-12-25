@@ -950,9 +950,10 @@ static void dns_build_query(uint8_t *work)
         return;
     }
     uint8_t si = dns_server_used_from(work, q->server);
-    if (si >= IDEMIP_DNS_SERVERS)
+    if (si >= IDEMIP_DNS_SERVERS || (q->tcp && io->tcp_busy))
     {
-        // DHCP option 6 or an RFC 8106 RDNSS option may still fill the table, so an empty one is BUSY.
+        // DHCP option 6 or an RFC 8106 RDNSS option may still fill the table, so an empty one is BUSY. So is a
+        // connection with no room.
         io->status = IDEMIP_BUSY;
         return;
     }
@@ -1618,7 +1619,7 @@ void idemip_dns_wait(uint8_t *work)
     for (uint8_t i = 0u; i < IDEMIP_DNS_QUERIES; i++)
     {
         const DnsQuery *const q = DNS_QUERY_AT(work, i);
-        if (q->state == IDEMIP_DNS_QUERY_NEW && served)
+        if (q->state == IDEMIP_DNS_QUERY_NEW && served && !(q->tcp && io->tcp_busy))
         {
             io->until_ms = 0u;
         }

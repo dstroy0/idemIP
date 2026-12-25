@@ -2125,6 +2125,27 @@ void test_the_wait_ends_when_a_question_moves(void)
     TEST_ASSERT_EQUAL_UINT32(0u, until(IDEMIP_DNS_RETRY_MS));
 }
 
+// A caller has one connection, and it can have no room now. A question over UDP goes out, and one over TCP waits with
+// no change.
+void test_a_question_over_tcp_waits_for_room(void)
+{
+    const uint8_t slot = ask(work_a, NAME, IDEMIP_DNS_TYPE_A);
+    DnsIo *const io = IDEMIP_DNS_IO(work_a);
+    io->tcp_busy = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_UINT32(0u, until(0u));
+    put_on_the_wire(work_a, slot);
+    truncate_it(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, until(0u));
+    io->build_args = (DnsBuildArgs){.out = g_out, .cap = sizeof g_out, .query = slot};
+    Dns.build(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io->status);
+    io->tcp_busy = EMBED_FALSE;
+    TEST_ASSERT_EQUAL_UINT32(0u, until(0u));
+    put_on_the_wire(work_a, slot);
+    TEST_ASSERT_TRUE(io->tcp);
+}
+
 // A try that had no use moves the question at once.
 void test_a_try_that_fails_goes_to_the_next_server(void)
 {

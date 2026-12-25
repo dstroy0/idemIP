@@ -764,6 +764,17 @@ static embed_bool t_service_tcp(uint8_t *work)
     }
     io->tcp_pcb = unit->pcb;
     io->tcp_events = unit->events;
+#if IDEMIP_RUNS_RESOLVER
+    if (ctx->resolver != NULL)
+    {
+        // A connection of the resolver is no news for the application.
+        IDEMIP_RESOLVER_IO(ctx->resolver)->tcp_args = (ResolverTcpArgs){.pcb = io->tcp_pcb};
+        Resolver.owns(ctx->resolver);
+        const embed_bool own = (embed_bool)(IDEMIP_RESOLVER_IO(ctx->resolver)->status == IDEMIP_OK);
+        io->tcp_pcb = own ? IDEMIP_TCP_PCB_NONE : io->tcp_pcb;
+        io->tcp_events = own ? 0u : io->tcp_events;
+    }
+#endif
     return EMBED_TRUE;
 }
 #endif

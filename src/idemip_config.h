@@ -2397,6 +2397,29 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RATE_TOKEN_MS >= 1u && IDEMIP_DHCP6_RATE_TOKEN_
 #ifndef IDEMIP_RESOLVER_SERVERS_EACH
 #define IDEMIP_RESOLVER_SERVERS_EACH 3u
 #endif
+/**
+ * @brief The octets of the stream that the resolver holds from a name server over TCP. It is the receive window too.
+ *
+ * RFC 7766 sec 5 has a stub resolver use TCP, where an answer can be longer than a datagram. A message and its length
+ * of 2 octets must fit here, and a longer one ends the connection.
+ */
+#ifndef IDEMIP_RESOLVER_STREAM_BYTES
+#define IDEMIP_RESOLVER_STREAM_BYTES 2048u
+#endif
+/**
+ * @brief The time after which a connection to a name server with no news ends, in milliseconds.
+ *
+ * RFC 7766 sec 6.2.3 has the client keep the idle time of a session short. A try has 32 seconds at most, so a
+ * connection with no octet for this time has no question that waits.
+ */
+#ifndef IDEMIP_RESOLVER_TCP_MS
+#define IDEMIP_RESOLVER_TCP_MS 40000u
+#endif
+EMBED_STATIC_ASSERT(
+    IDEMIP_RESOLVER_STREAM_BYTES >= 514u && IDEMIP_RESOLVER_STREAM_BYTES <= 65535u && IDEMIP_RESOLVER_TCP_MS >= 1000u &&
+        IDEMIP_RESOLVER_TCP_MS < 0x80000000u,
+    "IDEMIP_RESOLVER_STREAM_BYTES must hold a message of 512 octets, and IDEMIP_RESOLVER_TCP_MS must be "
+    "a second to half of the clock");
 EMBED_STATIC_ASSERT(IDEMIP_RESOLVER_SERVERS_EACH >= 1u && IDEMIP_RESOLVER_SERVERS_EACH <= IDEMIP_RESOLVER_SERVERS &&
                         IDEMIP_RESOLVER_SERVERS <= 64u,
                     "IDEMIP_RESOLVER_SERVERS must be 1 to 64, and it must hold the servers of one source");
@@ -3831,9 +3854,15 @@ EMBED_STATIC_ASSERT((IDEMIP_IP6_CONFIG_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 // Spans the operand block and the context together. The assert in resolver.c refuses a size that does not hold them.
 #ifndef IDEMIP_RESOLVER_CTX_BYTES
 #define IDEMIP_RESOLVER_CTX_BYTES                                                                                      \
-    IDEMIP_ROUND_UP(264u + (20u * (IDEMIP_RESOLVER_SERVERS + IDEMIP_DNS_QUERIES)), IDEMIP_ALIGN)
+    IDEMIP_ROUND_UP(264u + (20u * (IDEMIP_RESOLVER_SERVERS + IDEMIP_DNS_QUERIES)) +                                    \
+                        (IDEMIP_ENABLE_TCP * (88u + (8u * IDEMIP_TCP_PCBS))),                                          \
+                    IDEMIP_ALIGN)
 #endif
-#define IDEMIP_RESOLVER_BORROW (IDEMIP_RUNS_RESOLVER * (IDEMIP_RESOLVER_CTX_BYTES + IDEMIP_RESOLVER_MSG_BYTES))
+// The question that is on a connection, and the stream that comes back.
+#define IDEMIP_RESOLVER_TCP_BYTES                                                                                      \
+    (IDEMIP_ENABLE_TCP * (IDEMIP_RESOLVER_MSG_BYTES + IDEMIP_ROUND_UP(IDEMIP_RESOLVER_STREAM_BYTES, IDEMIP_ALIGN)))
+#define IDEMIP_RESOLVER_BORROW                                                                                         \
+    (IDEMIP_RUNS_RESOLVER * (IDEMIP_RESOLVER_CTX_BYTES + IDEMIP_RESOLVER_MSG_BYTES + IDEMIP_RESOLVER_TCP_BYTES))
 
 #define IDEMIP_DNS_BORROW                                                                                              \
     (IDEMIP_DNS_CTX_BYTES + (IDEMIP_DNS_QUERIES << IDEMIP_DNS_QUERY_ENTRY_SHIFT) +                                     \

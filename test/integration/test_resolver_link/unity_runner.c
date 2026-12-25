@@ -17,6 +17,16 @@ extern void test_the_second_server_answers_for_a_silent_one(void);
 extern void test_a_question_with_no_answer_ends(void);
 extern void test_a_server_with_no_path_is_a_silent_one(void);
 extern void test_a_question_waits_for_room_in_the_send_path(void);
+extern void test_a_truncated_answer_comes_over_tcp(void);
+extern void test_two_questions_go_over_one_connection(void);
+extern void test_a_stream_with_segments_in_another_order(void);
+extern void test_a_server_that_refuses_a_connection(void);
+extern void test_a_connection_that_closes_early_has_a_successor(void);
+extern void test_a_server_that_says_nothing_over_tcp(void);
+extern void test_a_message_that_is_too_long_ends_the_connection(void);
+extern void test_data_after_the_close_has_a_reset(void);
+extern void test_a_server_that_does_not_close_loses_the_connection(void);
+extern void test_a_question_with_no_tcb_fails(void);
 
 
 /*=======Mock Management=====*/
@@ -78,16 +88,26 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/integration/test_resolver_link/test_resolver_link.c");
-  run_test(test_a_name_has_the_answer_of_the_server_of_the_lease, "test_a_name_has_the_answer_of_the_server_of_the_lease", 163);
-  run_test(test_a_question_waits_for_the_lease, "test_a_question_waits_for_the_lease", 192);
-  run_test(test_the_servers_go_with_the_lease, "test_the_servers_go_with_the_lease", 206);
-  run_test(test_a_reply_that_does_not_match_is_no_answer, "test_a_reply_that_does_not_match_is_no_answer", 224);
-  run_test(test_a_reply_after_the_end_is_to_no_port, "test_a_reply_after_the_end_is_to_no_port", 263);
-  run_test(test_a_name_with_no_address_is_an_error, "test_a_name_with_no_address_is_an_error", 280);
-  run_test(test_the_second_server_answers_for_a_silent_one, "test_the_second_server_answers_for_a_silent_one", 303);
-  run_test(test_a_question_with_no_answer_ends, "test_a_question_with_no_answer_ends", 324);
-  run_test(test_a_server_with_no_path_is_a_silent_one, "test_a_server_with_no_path_is_a_silent_one", 344);
-  run_test(test_a_question_waits_for_room_in_the_send_path, "test_a_question_waits_for_room_in_the_send_path", 358);
+  run_test(test_a_name_has_the_answer_of_the_server_of_the_lease, "test_a_name_has_the_answer_of_the_server_of_the_lease", 393);
+  run_test(test_a_question_waits_for_the_lease, "test_a_question_waits_for_the_lease", 422);
+  run_test(test_the_servers_go_with_the_lease, "test_the_servers_go_with_the_lease", 436);
+  run_test(test_a_reply_that_does_not_match_is_no_answer, "test_a_reply_that_does_not_match_is_no_answer", 454);
+  run_test(test_a_reply_after_the_end_is_to_no_port, "test_a_reply_after_the_end_is_to_no_port", 493);
+  run_test(test_a_name_with_no_address_is_an_error, "test_a_name_with_no_address_is_an_error", 510);
+  run_test(test_the_second_server_answers_for_a_silent_one, "test_the_second_server_answers_for_a_silent_one", 533);
+  run_test(test_a_question_with_no_answer_ends, "test_a_question_with_no_answer_ends", 554);
+  run_test(test_a_server_with_no_path_is_a_silent_one, "test_a_server_with_no_path_is_a_silent_one", 574);
+  run_test(test_a_question_waits_for_room_in_the_send_path, "test_a_question_waits_for_room_in_the_send_path", 588);
+  run_test(test_a_truncated_answer_comes_over_tcp, "test_a_truncated_answer_comes_over_tcp", 637);
+  run_test(test_two_questions_go_over_one_connection, "test_two_questions_go_over_one_connection", 662);
+  run_test(test_a_stream_with_segments_in_another_order, "test_a_stream_with_segments_in_another_order", 684);
+  run_test(test_a_server_that_refuses_a_connection, "test_a_server_that_refuses_a_connection", 701);
+  run_test(test_a_connection_that_closes_early_has_a_successor, "test_a_connection_that_closes_early_has_a_successor", 722);
+  run_test(test_a_server_that_says_nothing_over_tcp, "test_a_server_that_says_nothing_over_tcp", 740);
+  run_test(test_a_message_that_is_too_long_ends_the_connection, "test_a_message_that_is_too_long_ends_the_connection", 760);
+  run_test(test_data_after_the_close_has_a_reset, "test_data_after_the_close_has_a_reset", 781);
+  run_test(test_a_server_that_does_not_close_loses_the_connection, "test_a_server_that_does_not_close_loses_the_connection", 802);
+  run_test(test_a_question_with_no_tcb_fails, "test_a_question_with_no_tcb_fails", 820);
 
   return UNITY_END();
 }
