@@ -340,6 +340,20 @@ void test_a_router_with_the_o_flag_gives_the_other_configuration(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_server.addr, global(0u), IDEMIP_IP6_ADDR_LEN);
 }
 
+// A caller that gives the servers itself binds the units with no resolver.
+void test_a_client_with_no_resolver_tells_nobody(void)
+{
+    g_alone = EMBED_TRUE;
+    host_with(&g_plain, EMBED_FALSE);
+    router_says(IDEMIP_ICMP6_RA_FLAG_O);
+    run_for(3000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, client()->state);
+    TEST_ASSERT_EQUAL_UINT8(1u, client()->dns_count);
+#if IDEMIP_RUNS_RESOLVER
+    TEST_ASSERT_EQUAL_UINT8(0u, servers_known());
+#endif
+}
+
 // --- the address -------------------------------------------------------------------
 
 // RFC 9915 sec 18.2.10.1: "If any of the addresses are found to be in use on the link, the client sends a Decline

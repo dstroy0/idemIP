@@ -148,6 +148,7 @@ static uint32_t g_dns[2]; // the name servers of option 6. 0 is none
 
 typedef void (*Station)(const Packet *p);
 static Station g_station;   // what hears each frame of the host too, or null
+static embed_bool g_alone;  // the host has a resolver, and its configuration does not know it
 static unsigned g_tcp_news; // the steps of a tick that told the application of a connection
 
 static EMBED_ALIGN(IDEMIP_CACHE_LINE_BYTES) uint8_t g_rx_bufs[(size_t)IDEMIP_RX_DESCRIPTORS * IDEMIP_DMA_BUF_STRIDE];
@@ -324,6 +325,7 @@ static inline void host_reset(void)
     g_dns[1] = 0u;
     g_station = NULL;
     g_tcp_news = 0u;
+    g_alone = EMBED_FALSE;
     g_client_port = 68u;
     g_loud = EMBED_FALSE;
     borrow_all();
@@ -488,7 +490,7 @@ static inline void host_up(embed_bool dhcp, embed_bool local)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(u.dhcp)->status);
     conf()->bind_args.dhcp4 = dhcp ? u.dhcp : NULL;
 #if IDEMIP_RUNS_RESOLVER
-    conf()->bind_args.resolver = u.resolver;
+    conf()->bind_args.resolver = g_alone ? NULL : u.resolver;
 #endif
 #else
     (void)dhcp;

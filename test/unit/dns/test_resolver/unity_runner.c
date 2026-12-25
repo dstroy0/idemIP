@@ -34,6 +34,7 @@ extern void test_an_entry_before_its_bind_is_refused(void);
 extern void test_a_learn_with_a_bad_operand_is_refused(void);
 extern void test_a_name_that_is_no_name_is_refused(void);
 extern void test_a_question_with_no_server_has_no_work(void);
+extern void test_a_tcb_of_another_unit_is_not_owned(void);
 extern void test_a_datagram_with_a_missing_part_is_refused(void);
 
 
@@ -106,11 +107,12 @@ int main(void)
   run_test(test_a_question_does_not_have_the_port_of_a_binding, "test_a_question_does_not_have_the_port_of_a_binding", 256);
   run_test(test_each_question_has_its_own_port_and_id, "test_each_question_has_its_own_port_and_id", 287);
   run_test(test_an_entry_with_no_borrow_does_nothing, "test_an_entry_with_no_borrow_does_nothing", 319);
-  run_test(test_an_entry_before_its_bind_is_refused, "test_an_entry_before_its_bind_is_refused", 332);
-  run_test(test_a_learn_with_a_bad_operand_is_refused, "test_a_learn_with_a_bad_operand_is_refused", 360);
-  run_test(test_a_name_that_is_no_name_is_refused, "test_a_name_that_is_no_name_is_refused", 382);
-  run_test(test_a_question_with_no_server_has_no_work, "test_a_question_with_no_server_has_no_work", 401);
-  run_test(test_a_datagram_with_a_missing_part_is_refused, "test_a_datagram_with_a_missing_part_is_refused", 416);
+  run_test(test_an_entry_before_its_bind_is_refused, "test_an_entry_before_its_bind_is_refused", 334);
+  run_test(test_a_learn_with_a_bad_operand_is_refused, "test_a_learn_with_a_bad_operand_is_refused", 374);
+  run_test(test_a_name_that_is_no_name_is_refused, "test_a_name_that_is_no_name_is_refused", 396);
+  run_test(test_a_question_with_no_server_has_no_work, "test_a_question_with_no_server_has_no_work", 415);
+  run_test(test_a_tcb_of_another_unit_is_not_owned, "test_a_tcb_of_another_unit_is_not_owned", 431);
+  run_test(test_a_datagram_with_a_missing_part_is_refused, "test_a_datagram_with_a_missing_part_is_refused", 446);
 
   return UNITY_END();
 }

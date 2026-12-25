@@ -45,6 +45,16 @@ typedef struct
     embed_bool used;
 } ResolverServer;
 
+// Where a question goes. Each member is of octets, so two peers compare as octets.
+typedef struct
+{
+    uint8_t addr[IDEMIP_DNS_ADDR_LEN]; // the server
+    uint8_t netif;                     // the interface to it, or IDEMIP_OUTPUT_NETIF_ANY
+    embed_bool ipv6;
+} ResolverPeer;
+
+EMBED_STATIC_ASSERT(sizeof(ResolverPeer) == IDEMIP_DNS_ADDR_LEN + 2u, "two peers compare as octets, so none is a pad");
+
 // One question that is out. RFC 5452 sec 9.1 has an answer come to the address and the port that it left from.
 typedef struct
 {
@@ -71,21 +81,17 @@ typedef struct
     uint32_t pool[2]; // the state of the random words
     ResolverServer servers[IDEMIP_RESOLVER_SERVERS];
     ResolverQuestion questions[IDEMIP_DNS_QUERIES];
-    uint8_t dst[IDEMIP_DNS_ADDR_LEN]; // the destination of the datagram that waits
-    uint16_t msg_len;                 // the octets of it, or 0
-    uint8_t msg_query;                // its question
-    uint8_t msg_netif;                // the interface that it goes out on
-    embed_bool msg_ipv6;
+    ResolverPeer to;   // the server of the question in hand
+    uint16_t msg_len;  // the octets of it, or 0
+    uint8_t msg_query; // its question
 #if IDEMIP_ENABLE_TCP
-    embed_bool conn_ipv6;
-    uint8_t conn_netif;
-    uint16_t conn;                         // the TCB of the connection, or IDEMIP_TCP_PCB_NONE
-    uint16_t have;                         // the octets of the stream
-    uint16_t ask_pcb;                      // the TCB that the question over TCP is with
-    uint32_t ask_end;                      // the sequence number behind it
-    uint32_t asked;                        // the questions on the connection, one bit each
-    uint8_t conn_dst[IDEMIP_DNS_ADDR_LEN]; // its server
-    uint32_t end_ms[IDEMIP_TCP_PCBS];      // the time at which a connection with no news ends
+    uint16_t conn;                    // the TCB of the connection, or IDEMIP_TCP_PCB_NONE
+    uint16_t have;                    // the octets of the stream
+    uint16_t ask_pcb;                 // the TCB that the question over TCP is with
+    uint32_t ask_end;                 // the sequence number behind it
+    uint32_t asked;                   // the questions on the connection, one bit each
+    ResolverPeer far;                 // its server
+    uint32_t end_ms[IDEMIP_TCP_PCBS]; // the time at which a connection with no news ends
     ResolverHold hold[IDEMIP_TCP_PCBS];
 #endif
 } ResolverCtx;
@@ -233,32 +239,28 @@ static embed_bool rslv_send(uint8_t *work)
     ResolverCtx *const ctx = RSLV_CTX(work);
     OutputIo *const out = IDEMIP_OUTPUT_IO(ctx->cfg.output);
     const uint8_t *const local = ctx->questions[ctx->msg_query].local;
-    if (ctx->msg_len == 0u)
-    {
-        return EMBED_FALSE;
-    }
     out->now_ms = ctx->now_ms;
 #if IDEMIP_ENABLE_IPV6
-    if (ctx->msg_ipv6)
+    if (ctx->to.ipv6)
     {
         out->send6_args = (OutputSend6Args){.payload = work + IDEMIP_RESOLVER_OFF_MSG,
-                                            .dst = ctx->dst,
+                                            .dst = ctx->to.addr,
                                             .src = local,
                                             .payload_len = ctx->msg_len,
                                             .proto = IDEMIP_UDP_PROTO,
-                                            .netif = ctx->msg_netif};
+                                            .netif = ctx->to.netif};
         Output.send6(ctx->cfg.output);
     }
 #endif
 #if IDEMIP_ENABLE_IPV4
-    if (!ctx->msg_ipv6)
+    if (!ctx->to.ipv6)
     {
         out->send4_args = (OutputSend4Args){.payload = work + IDEMIP_RESOLVER_OFF_MSG,
-                                            .dst = idemip_rd32(ctx->dst),
+                                            .dst = idemip_rd32(ctx->to.addr),
                                             .src = idemip_rd32(local),
                                             .payload_len = ctx->msg_len,
                                             .proto = IDEMIP_IP4_PROTO_UDP,
-                                            .netif = ctx->msg_netif};
+                                            .netif = ctx->to.netif};
         Output.send4(ctx->cfg.output);
     }
 #endif
@@ -278,17 +280,17 @@ static embed_bool rslv_path(uint8_t *work, uint8_t *local)
     out->now_ms = ctx->now_ms;
     out->status = IDEMIP_ERR;
 #if IDEMIP_ENABLE_IPV6
-    if (ctx->msg_ipv6)
+    if (ctx->to.ipv6)
     {
-        out->path6_args = (OutputPath6Args){.dst = ctx->dst, .netif = ctx->msg_netif};
+        out->path6_args = (OutputPath6Args){.dst = ctx->to.addr, .netif = ctx->to.netif};
         Output.path6(ctx->cfg.output);
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = local, .src = out->src6, .bytes = IDEMIP_IP6_ADDR_LEN);
     }
 #endif
 #if IDEMIP_ENABLE_IPV4
-    if (!ctx->msg_ipv6)
+    if (!ctx->to.ipv6)
     {
-        out->path4_args = (OutputPath4Args){.dst = idemip_rd32(ctx->dst), .netif = ctx->msg_netif};
+        out->path4_args = (OutputPath4Args){.dst = idemip_rd32(ctx->to.addr), .netif = ctx->to.netif};
         Output.path4(ctx->cfg.output);
         idemip_wr32(local, out->src);
     }
@@ -450,7 +452,7 @@ static embed_bool rslv_open(uint8_t *work, uint16_t port)
         return EMBED_FALSE;
     }
     const uint8_t netif = IDEMIP_OUTPUT_IO(ctx->cfg.output)->netif;
-    tp->open_args.ip_version = ctx->msg_ipv6 ? (uint8_t)IDEMIP_IP6_VERSION : (uint8_t)IDEMIP_IP4_VERSION;
+    tp->open_args.ip_version = ctx->to.ipv6 ? (uint8_t)IDEMIP_IP6_VERSION : (uint8_t)IDEMIP_IP4_VERSION;
     TcpPcb.open(ctx->cfg.tcp_pcb);
     if (tp->status != IDEMIP_OK)
     {
@@ -459,7 +461,7 @@ static embed_bool rslv_open(uint8_t *work, uint16_t port)
     const uint16_t pcb = tp->index;
     tp->bind_args = (TcpPcbAddrArgs){.ip = local, .rand = rslv_random(work), .index = pcb, .netif = netif};
     TcpPcb.bind(ctx->cfg.tcp_pcb);
-    tp->connect_args = (TcpPcbAddrArgs){.ip = ctx->dst, .index = pcb, .port = port, .netif = netif};
+    tp->connect_args = (TcpPcbAddrArgs){.ip = ctx->to.addr, .index = pcb, .port = port, .netif = netif};
     TcpPcb.connect(ctx->cfg.tcp_pcb);
     TcpOutIo *const out = rslv_run(work, pcb);
     out->run_args.rcv_wnd = IDEMIP_RESOLVER_STREAM_BYTES;
@@ -472,9 +474,7 @@ static embed_bool rslv_open(uint8_t *work, uint16_t port)
     }
     ctx->conn = pcb;
     ctx->hold[pcb] = RSLV_OPEN;
-    ctx->conn_ipv6 = ctx->msg_ipv6;
-    ctx->conn_netif = ctx->msg_netif;
-    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ctx->conn_dst, .src = ctx->dst, .bytes = sizeof ctx->conn_dst);
+    ctx->far = ctx->to;
     ctx->ask_end = rslv_tcb(work, pcb)->vars.snd_nxt; // RFC 9293 sec 3.10.1: the octet behind the SYN
     return EMBED_TRUE;
 }
@@ -485,8 +485,7 @@ static embed_bool rslv_is_same(uint8_t *work, uint8_t query)
 {
     const ResolverCtx *const ctx = RSLV_CTX(work);
     return (embed_bool)(ctx->conn != IDEMIP_TCP_PCB_NONE && (ctx->asked & (1u << query)) == 0u &&
-                        ctx->conn_ipv6 == ctx->msg_ipv6 && ctx->conn_netif == ctx->msg_netif &&
-                        idemip_bytes_eq(ctx->conn_dst, ctx->dst, sizeof ctx->dst));
+                        idemip_bytes_eq((const uint8_t *)&ctx->far, (const uint8_t *)&ctx->to, sizeof ctx->to));
 }
 
 // The question goes over TCP. RFC 7766 sec 6.2.2: "To mitigate the risk of unintentional server overload, DNS clients
@@ -498,13 +497,12 @@ static void rslv_ask_tcp(uint8_t *work, uint8_t query)
     // Explicit cast narrows the length, which IDEMIP_RESOLVER_MSG_BYTES bounds.
     const uint16_t len = (uint16_t)dns->len;
     const uint16_t port = dns->dst_port;
-    const embed_bool can = (embed_bool)(ctx->cfg.tcp_out != NULL && ctx->cfg.tcp_pcb != NULL);
     const embed_bool same = rslv_is_same(work, query);
     if (!same && ctx->conn != IDEMIP_TCP_PCB_NONE)
     {
         rslv_leave(work, RSLV_BREAKS);
     }
-    if (!same && (!can || !rslv_open(work, port)))
+    if (!same && (ctx->cfg.tcp_out == NULL || !rslv_open(work, port)))
     {
         RSLV_DNS(work)->cancel_args.query = query;
         Dns.fail(ctx->cfg.dns);
@@ -549,9 +547,9 @@ static void rslv_read(uint8_t *work)
         }
         dns->input_args = (DnsInputArgs){.msg = stream,
                                          .len = whole,
-                                         .src = ctx->conn_dst,
+                                         .src = ctx->far.addr,
                                          .src_port = IDEMIP_DNS_PORT,
-                                         .ipv6 = ctx->conn_ipv6,
+                                         .ipv6 = ctx->far.ipv6,
                                          .tcp = EMBED_TRUE};
         Dns.input(ctx->cfg.dns);
         if (dns->query < IDEMIP_DNS_QUERIES)
@@ -611,18 +609,18 @@ static void rslv_checksum(uint8_t *work, const uint8_t *local)
     const ResolverCtx *const ctx = RSLV_CTX(work);
     uint8_t *const datagram = work + IDEMIP_RESOLVER_OFF_MSG;
 #if IDEMIP_ENABLE_IPV6
-    if (ctx->msg_ipv6)
+    if (ctx->to.ipv6)
     {
-        const uint32_t part = idemip_ip6_pseudo_accum(0u, local, ctx->dst, ctx->msg_len, IDEMIP_UDP_PROTO);
+        const uint32_t part = idemip_ip6_pseudo_accum(0u, local, ctx->to.addr, ctx->msg_len, IDEMIP_UDP_PROTO);
         const uint16_t sum = idemip_cksum_final(idemip_cksum_accum(part, datagram, ctx->msg_len));
         // RFC 8200 sec 8.1 has a sum of 0 go as all ones, which is 0 less 1. Explicit cast narrows to the field.
         idemip_udp_set_cksum(datagram, (uint16_t)(sum - (unsigned)(sum == 0u)));
     }
 #endif
 #if IDEMIP_ENABLE_IPV4
-    if (!ctx->msg_ipv6)
+    if (!ctx->to.ipv6)
     {
-        udp_cksum.write(datagram, ctx->msg_len, idemip_rd32(local), idemip_rd32(ctx->dst));
+        udp_cksum.write(datagram, ctx->msg_len, idemip_rd32(local), idemip_rd32(ctx->to.addr));
     }
 #endif
 }
@@ -644,11 +642,11 @@ static embed_bool rslv_ask(uint8_t *work, uint8_t query)
     }
     question->port = dns->src_port;
     question->out = EMBED_TRUE;
-    ctx->msg_ipv6 = dns->ipv6;
+    ctx->to.ipv6 = dns->ipv6;
     ctx->msg_query = query;
     // Explicit cast narrows the zone, which is the number of an interface and one more.
-    ctx->msg_netif = (dns->dst_zone != 0u) ? (uint8_t)(dns->dst_zone - 1u) : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY;
-    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ctx->dst, .src = dns->dst, .bytes = sizeof ctx->dst);
+    ctx->to.netif = (dns->dst_zone != 0u) ? (uint8_t)(dns->dst_zone - 1u) : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ctx->to.addr, .src = dns->dst, .bytes = sizeof ctx->to.addr);
     if (dns->tcp)
     {
         rslv_ask_tcp(work, query);
@@ -729,6 +727,7 @@ void idemip_resolver_clear(uint8_t *work)
     }
     EMBED_CALL(memor.set, MemoriaCfg, .dst = RSLV_CTX(work), .val = 0, .bytes = sizeof(ResolverCtx));
     RSLV_CTX(work)->ready = RSLV_READY;
+    RSLV_IO(work)->servers = 0u;
 #if IDEMIP_ENABLE_TCP
     RSLV_CTX(work)->conn = IDEMIP_TCP_PCB_NONE;
     RSLV_CTX(work)->ask_pcb = IDEMIP_TCP_PCB_NONE;
@@ -750,6 +749,12 @@ void idemip_resolver_bind(uint8_t *work)
     {
         return;
     }
+#if IDEMIP_ENABLE_TCP
+    if ((args->tcp_out == NULL) != (args->tcp_pcb == NULL))
+    {
+        return; // the one has no use without the other
+    }
+#endif
     ctx->dns = (IdemIpDnsCfg){.retries = args->retries};
     IDEMIP_DNS_IO(args->dns)->bind_args.cfg = &ctx->dns;
     Dns.bind(args->dns);

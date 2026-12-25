@@ -281,8 +281,12 @@ static embed_bool d_is_resolvers(uint8_t *work, uint16_t pcb)
 static void d_stream(uint8_t *work)
 {
     DispatchIo *const io = D_IO(work);
-    if ((io->pcb_kind != IDEMIP_DISPATCH_PCB_TCP && io->tcp_icmp == IDEMIP_TCP_ICMP_NONE) ||
-        !d_is_resolvers(work, io->pcb))
+#if IDEMIP_ENABLE_TCP_ICMP
+    const embed_bool told = (embed_bool)(io->tcp_icmp != IDEMIP_TCP_ICMP_NONE);
+#else
+    const embed_bool told = EMBED_FALSE;
+#endif
+    if ((io->pcb_kind != IDEMIP_DISPATCH_PCB_TCP && !told) || !d_is_resolvers(work, io->pcb))
     {
         return;
     }
@@ -297,7 +301,9 @@ static void d_stream(uint8_t *work)
 #endif
     io->act &= ~(uint32_t)(IDEMIP_DISPATCH_ACT_DELIVER | IDEMIP_DISPATCH_ACT_TCP);
     io->tcp_act = 0u;
+#if IDEMIP_ENABLE_TCP_ICMP
     io->tcp_icmp = IDEMIP_TCP_ICMP_NONE;
+#endif
     io->pcb_kind = IDEMIP_DISPATCH_PCB_NONE;
     io->pcb = 0u;
     io->text_len = 0u;
@@ -900,13 +906,12 @@ static void d_dhcp(uint8_t *work, uint8_t *unit, const uint8_t *local_ip, const 
 }
 
 // The unit that has the questions of this node, or null.
-static uint8_t *d_resolver(uint8_t *work, embed_bool lite)
+static uint8_t *d_resolver(uint8_t *work)
 {
 #if IDEMIP_RUNS_RESOLVER
-    return lite ? NULL : D_CTX(work)->resolver;
+    return D_CTX(work)->resolver;
 #else
     (void)work;
-    (void)lite;
     return NULL;
 #endif
 }
@@ -952,7 +957,7 @@ static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     DispatchIo *io = D_IO(work);
     const uint8_t *udp = io->frame + io->payload_off;
 
-    if ((ctx->udp_pcb == NULL && dhcp == NULL && d_resolver(work, lite) == NULL) || (lite && ctx->udplite == NULL))
+    if ((ctx->udp_pcb == NULL && dhcp == NULL && d_resolver(work) == NULL) || (lite && ctx->udplite == NULL))
     {
         d_owe_protocol(work, ip_version);
         d_ip_unbound(work, ip_version);

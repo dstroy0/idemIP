@@ -151,6 +151,7 @@ static struct
     embed_bool giant;  // the length of its message is 65535
     embed_bool swaps;  // the second segment comes before the first one too
     embed_bool stays;  // it does not close when the client does
+    embed_bool stray;  // a message about no question is in front of the first reply
 } g_tcp;
 
 static void speak(Call *c, uint8_t flags, uint32_t seq, const uint8_t *data, size_t len)
@@ -182,8 +183,9 @@ static void speak(Call *c, uint8_t flags, uint32_t seq, const uint8_t *data, siz
     take_frame(frame, IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN + (size_t)seg_len);
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(u.dispatch);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_NONE, io->pcb_kind, "the application heard of the connection");
-    TEST_ASSERT_EQUAL_HEX32(0u, io->act & (IDEMIP_DISPATCH_ACT_DELIVER | IDEMIP_DISPATCH_ACT_TCP));
-    TEST_ASSERT_EQUAL_HEX32(0u, io->tcp_act);
+    TEST_ASSERT_EQUAL_HEX32(0u, io->act & IDEMIP_DISPATCH_ACT_DELIVER);
+    // A segment to no connection has a reset, and that is no news of one.
+    TEST_ASSERT_EQUAL_HEX32(0u, io->tcp_act & ~(uint32_t)IDEMIP_TCP_IN_ACT_RST);
 }
 
 static void send_stream(Call *c, const uint8_t *data, size_t len)
@@ -219,6 +221,11 @@ static void answer_call(Call *c)
         at += 2u + (size_t)idemip_rd16(c->in + at);
     }
     c->read = c->in_len;
+    if (g_tcp.stray)
+    {
+        static const uint8_t message[] = {0u, 5u, 1u, 2u, 3u, 4u, 5u};
+        send_stream(c, message, sizeof message);
+    }
     while (found != 0u)
     {
         found--;
@@ -313,7 +320,10 @@ static void name_server(const Packet *p)
 #if IDEMIP_ENABLE_TCP
     if (idemip_eth_type(p->bytes) == IDEMIP_ETHERTYPE_IPV4 && idemip_ip4_proto(ip) == IDEMIP_IP4_PROTO_TCP)
     {
-        tcp_server(ip);
+        if (idemip_tcp_dst_port(ip + IDEMIP_IPV4_HDR_LEN) == 53u)
+        {
+            tcp_server(ip);
+        }
         return;
     }
 #endif
@@ -381,6 +391,14 @@ static void has_answer(const ResolverIo *io, uint32_t addr)
 // destination alone (RFC 1122 sec 2.3.2.2), and a case with several questions at once would lose the others.
 static void know_the_server(void)
 {
+    if (g_alone)
+    {
+        static const uint8_t server[4] = {192u, 0u, 2u, 2u};
+        IDEMIP_RESOLVER_IO(u.resolver)->learn_args =
+            (ResolverLearnArgs){.addrs = server, .count = 1u, .source = IDEMIP_RESOLVER_FIXED};
+        Resolver.learn(u.resolver);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RESOLVER_IO(u.resolver)->status);
+    }
     (void)resolve("first.example");
     run_for(5u);
     has_answer(resolve("first.example"), ANSWER);
@@ -839,4 +857,212 @@ void test_a_question_with_no_tcb_fails(void)
 #else
     TEST_IGNORE_MESSAGE("the build has no TCP");
 #endif
+}
+
+#if IDEMIP_ENABLE_TCP
+// A question whose reply over UDP is truncated, up to the point where the connection is due.
+static void truncated(const char *name)
+{
+    lease_up();
+    know_the_server();
+    g_truncated = EMBED_TRUE;
+    g_silent = BROADCAST;
+    (void)resolve(name);
+    run_for(5u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_asks);
+    const Reply r = right(&g_asked[0]);
+    give(&g_asked[0], &r);
+}
+
+static void ends_in_an_error(const char *name)
+{
+    const ResolverIo *const io = resolve(name);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
+    TEST_ASSERT_TRUE(io->failed);
+}
+#endif
+
+// The path to the server can go between the datagram and the connection. A server that a person gave stays then.
+void test_a_connection_with_no_path_is_a_failed_try(void)
+{
+#if IDEMIP_ENABLE_TCP
+    g_alone = EMBED_TRUE;
+    truncated(NAME);
+    link_goes(EMBED_FALSE);
+    run_for(60000u);
+    TEST_ASSERT_EQUAL_UINT(0u, g_calls);
+    TEST_ASSERT_EQUAL_UINT(0u, tcbs());
+    ends_in_an_error(NAME);
+#else
+    TEST_IGNORE_MESSAGE("the build has no TCP");
+#endif
+}
+
+// RFC 9293 sec 3.4.1 MUST-8 has a clock-driven choice of the first number. A generator with no seed has none, so the
+// open is refused, and the TCB goes back.
+void test_an_open_that_is_refused_gives_the_tcb_back(void)
+{
+#if IDEMIP_ENABLE_TCP
+    truncated(NAME);
+    TcpIsn.reset(u.isn);
+    run_for(100u);
+    TEST_ASSERT_EQUAL_UINT(0u, g_calls);
+    TEST_ASSERT_EQUAL_UINT(0u, tcbs());
+    ends_in_an_error(NAME);
+#else
+    TEST_IGNORE_MESSAGE("the build has no TCP");
+#endif
+}
+
+// The queue of the connections has a bound. A question that finds no place there goes to its next try.
+void test_a_question_with_no_place_in_the_queue(void)
+{
+#if IDEMIP_ENABLE_TCP
+    static const uint8_t octet[1] = {0u};
+    truncated(NAME);
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp_pcb);
+    tp->open_args.ip_version = 4u;
+    TcpPcb.open(u.tcp_pcb);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tp->status);
+    const uint16_t own = tp->index;
+    do
+    {
+        tp->seg_args = (TcpPcbSegArgs){.data = octet, .pcb = own, .len = 1u};
+        TcpPcb.seg_alloc(u.tcp_pcb);
+    } while (tp->status == IDEMIP_OK);
+    run_for(100u);
+    ends_in_an_error(NAME);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(1u, tcbs(), "the TCB of the application alone");
+#else
+    TEST_IGNORE_MESSAGE("the build has no TCP");
+#endif
+}
+
+// A resolver with no TCP has the next server alone.
+void test_a_resolver_with_no_connections_fails_the_try(void)
+{
+#if IDEMIP_ENABLE_TCP
+    truncated(NAME);
+    IDEMIP_RESOLVER_IO(u.resolver)->bind_args.tcp_out = NULL;
+    IDEMIP_RESOLVER_IO(u.resolver)->bind_args.tcp_pcb = NULL;
+    Resolver.bind(u.resolver);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RESOLVER_IO(u.resolver)->status);
+    run_for(100u);
+    TEST_ASSERT_EQUAL_UINT(0u, g_calls);
+#else
+    TEST_IGNORE_MESSAGE("the build has no TCP");
+#endif
+}
+
+// RFC 7766 sec 7: "Since pipelined responses can arrive out of order, clients MUST match responses to outstanding
+// queries". A message that is about none has no effect, and the reply behind it counts.
+void test_a_message_about_no_question_is_passed_over(void)
+{
+#if IDEMIP_ENABLE_TCP
+    lease_up();
+    g_truncated = EMBED_TRUE;
+    g_tcp.stray = EMBED_TRUE;
+    (void)resolve(NAME);
+    run_for(200u);
+    has_answer(resolve(NAME), ANSWER);
+    TEST_ASSERT_EQUAL_UINT(1u, g_calls);
+    all_end();
+#else
+    TEST_IGNORE_MESSAGE("the build has no TCP");
+#endif
+}
+
+// Each question has its server. One for the second server takes the place of the connection to the first one.
+void test_a_question_for_another_server_has_another_connection(void)
+{
+#if IDEMIP_ENABLE_TCP
+    g_dns[1] = SECOND_DNS;
+    g_taken[0] = SECOND_DNS;
+    lease_up();
+    know_the_server();
+    g_truncated = EMBED_TRUE;
+    g_silent = SERVER_IP;
+    (void)resolve("other.example"); // the first server says nothing, and the second one has it after two seconds
+    run_for(1000u);
+    g_silent = 0u;
+    g_tcp.mute = EMBED_TRUE;
+    (void)resolve(NAME); // the first server has this one on a connection
+    run_for(900u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_calls);
+    TEST_ASSERT_EQUAL_HEX32(SERVER_IP, g_call[0].server);
+    g_tcp.mute = EMBED_FALSE;
+    run_for(1000u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_call[0].resets);
+    TEST_ASSERT_EQUAL_HEX32(SECOND_DNS, g_call[1].server);
+    has_answer(resolve("other.example"), ANSWER);
+    run_for(5000u);
+    has_answer(resolve(NAME), ANSWER);
+    all_end();
+#else
+    TEST_IGNORE_MESSAGE("the build has no TCP");
+#endif
+}
+
+// Octets that the window has no room for, and a call with none, are faults of the caller. The connection ends.
+void test_octets_past_the_window_end_the_connection(void)
+{
+#if IDEMIP_ENABLE_TCP
+    static uint8_t octets[IDEMIP_RESOLVER_STREAM_BYTES + 1u];
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        setUp();
+        lease_up();
+        g_truncated = EMBED_TRUE;
+        g_tcp.mute = EMBED_TRUE;
+        (void)resolve(NAME);
+        run_for(100u);
+        TEST_ASSERT_EQUAL_UINT(1u, tcbs());
+        ResolverIo *const io = IDEMIP_RESOLVER_IO(u.resolver);
+        io->tcp_args = (ResolverTcpArgs){.data = (i == 0u) ? octets : NULL,
+                                         .now_ms = g_now,
+                                         .pcb = 0u,
+                                         .len = (i == 0u) ? (uint16_t)sizeof octets : 1u};
+        Resolver.tcp_in(u.resolver);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        run_for(5u);
+        TEST_ASSERT_EQUAL_UINT(1u, g_call[0].resets);
+    }
+#else
+    TEST_IGNORE_MESSAGE("the build has no TCP");
+#endif
+}
+
+// The connections of the application are its own, and it hears of them as before.
+void test_a_connection_of_the_application_is_news(void)
+{
+#if IDEMIP_ENABLE_TCP
+    static const uint8_t local[4] = {192u, 0u, 2u, 50u};
+    static const uint8_t remote[4] = {192u, 0u, 2u, 2u};
+    lease_up();
+    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp_pcb);
+    tp->open_args.ip_version = 4u;
+    TcpPcb.open(u.tcp_pcb);
+    const uint16_t own = tp->index;
+    tp->bind_args = (TcpPcbAddrArgs){.ip = local, .port = 5000u, .index = own};
+    TcpPcb.bind(u.tcp_pcb);
+    tp->connect_args = (TcpPcbAddrArgs){.ip = remote, .port = 80u, .index = own};
+    TcpPcb.connect(u.tcp_pcb);
+    TcpOutIo *const out = IDEMIP_TCP_OUT_IO(u.tcp_out);
+    out->run_args = (TcpOutRunArgs){.pcb = own, .rcv_wnd = 1000u, .now_ms = g_now};
+    TcpOut.connect(u.tcp_out);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+    run_for(5000u);
+    TEST_ASSERT_NOT_EQUAL_UINT(0u, g_tcp_news);
+#else
+    TEST_IGNORE_MESSAGE("the build has no TCP");
+#endif
+}
+
+// A caller that gives the servers itself binds the configuration with no resolver.
+void test_a_configuration_with_no_resolver_tells_nobody(void)
+{
+    g_alone = EMBED_TRUE;
+    lease_up();
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_RESOLVER_IO(u.resolver)->servers);
+    know_the_server();
 }

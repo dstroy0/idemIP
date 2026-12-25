@@ -323,6 +323,8 @@ void test_an_entry_with_no_borrow_does_nothing(void)
     Resolver.learn(NULL);
     Resolver.resolve(NULL);
     Resolver.udp_in(NULL);
+    Resolver.owns(NULL);
+    Resolver.tcp_in(NULL);
     Resolver.tick(NULL);
     Resolver.wait(NULL);
     unit_up();
@@ -336,6 +338,10 @@ void test_an_entry_before_its_bind_is_refused(void)
     io()->bind_args = (ResolverBindArgs){.dns = g_dns, .output = g_output};
     Resolver.bind(g_unit);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "no clear");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, resolve(NAME), "no clear");
+    io()->tcp_args = (ResolverTcpArgs){.pcb = 0u};
+    Resolver.owns(g_unit);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "no clear");
     Dns.clear(g_dns);
     Resolver.clear(g_unit);
     io()->bind_args = (ResolverBindArgs){.output = g_output};
@@ -344,6 +350,14 @@ void test_an_entry_before_its_bind_is_refused(void)
     io()->bind_args = (ResolverBindArgs){.dns = g_dns};
     Resolver.bind(g_unit);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "no send path");
+    io()->bind_args = (ResolverBindArgs){.dns = g_dns, .output = g_output, .retries = 0u};
+    Resolver.bind(g_unit);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "a question with no try");
+#if IDEMIP_ENABLE_TCP
+    io()->bind_args = (ResolverBindArgs){.dns = g_dns, .output = g_output, .tcp_out = g_output, .retries = 1u};
+    Resolver.bind(g_unit);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "a send unit with no TCB");
+#endif
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, learn(IDEMIP_RESOLVER_FIXED, 0u, "f"));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, resolve(NAME));
     io()->udp_args = (ResolverUdpArgs){.udp = octets, .src = octets, .dst = octets};
@@ -411,6 +425,22 @@ void test_a_question_with_no_server_has_no_work(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, learn(IDEMIP_RESOLVER_FIXED, 0u, "f"));
     Resolver.wait(g_unit);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, io()->until_ms, "the server has a question now");
+}
+
+// A unit with no connection has no TCB, and the octets of another one are not for it.
+void test_a_tcb_of_another_unit_is_not_owned(void)
+{
+    static const uint8_t octets[WIDE] = {0u};
+    unit_up();
+    const uint16_t pcbs[] = {0u, 0xFFFFu};
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        io()->tcp_args = (ResolverTcpArgs){.data = octets, .pcb = pcbs[i], .len = 1u};
+        Resolver.owns(g_unit);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+        Resolver.tcp_in(g_unit);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    }
 }
 
 void test_a_datagram_with_a_missing_part_is_refused(void)
