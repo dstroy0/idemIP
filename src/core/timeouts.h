@@ -32,6 +32,7 @@
 #define IDEMIP_TIMEOUTS_H
 
 #include "src/idemip_config.h"
+#include "src/ms.h" // IDEMIP_TIMEOUT_FOREVER
 
 #if IDEMIP_ENABLE_ETHERNET
 
@@ -57,9 +58,6 @@ EMBED_ENUM_BYTE(IdemIpTimeoutUnit,
 EMBED_ENUM_BYTE(IdemIpTimeoutFlag, IDEMIP_TIMEOUT_FLAG_NONE = 0,
                 IDEMIP_TIMEOUT_FLAG_ARMED = 1u, ///< the slot holds a deadline; clear means the slot is free
 );
-
-/** @brief What @ref TimeoutsNs::tick reports in @ref TimeoutsIo::until_ms for an empty list. */
-#define IDEMIP_TIMEOUT_FOREVER 0xFFFFFFFFu
 
 /** @brief What arming a deadline takes. */
 typedef struct
@@ -124,7 +122,8 @@ typedef struct
 
 #define IDEMIP_TIMEOUTS_OFF_IO 0u ///< the operand and result block
 #define IDEMIP_TIMEOUTS_OFF_CTX IDEMIP_ROUND_UP(IDEMIP_TIMEOUTS_OFF_IO + sizeof(TimeoutsIo), IDEMIP_ALIGN)
-#define IDEMIP_TIMEOUTS_OFF_TAB IDEMIP_TIMEOUTS_CTX_BYTES ///< IDEMIP_TIMEOUTS slots, 1 << IDEMIP_TIMEOUT_ENTRY_SHIFT each
+#define IDEMIP_TIMEOUTS_OFF_TAB                                                                                        \
+    IDEMIP_TIMEOUTS_CTX_BYTES ///< IDEMIP_TIMEOUTS slots, 1 << IDEMIP_TIMEOUT_ENTRY_SHIFT each
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_TIMEOUTS_IO(w) ((TimeoutsIo *)(void *)((w) + IDEMIP_TIMEOUTS_OFF_IO))

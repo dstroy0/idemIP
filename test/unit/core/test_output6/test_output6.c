@@ -316,6 +316,9 @@ static unsigned run_ticks(uint32_t now_ms)
 {
     unsigned turns = 0u;
     io()->now_ms = now_ms;
+    Output.wait(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    const uint32_t until = io()->until_ms;
     Output.tick(work);
     while (io()->status == IDEMIP_OK)
     {
@@ -323,6 +326,7 @@ static unsigned run_ticks(uint32_t now_ms)
         Output.tick(work);
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
+    TEST_ASSERT_FALSE_MESSAGE(until != 0u && turns != 0u, "the tick had work before the wait ended");
     return turns;
 }
 
@@ -883,6 +887,8 @@ void test_a_full_neighbor_cache_holds_a_packet_up(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send(&args));
     const uint32_t end = NOW + 1000u + (IDEMIP_ND6_MAX_MULTICAST_SOLICIT * IDEMIP_ND6_RETRANS_TIMER_MS);
     TEST_ASSERT_EQUAL_UINT(0u, run_ticks(end - 1u));
+    Output.wait(work);
+    TEST_ASSERT_EQUAL_UINT32(1u, io()->until_ms);
     TEST_ASSERT_EQUAL_UINT(1u, run_ticks(end));
     unreachable(looped(), g_ll[0], g_ll[1], 60u);
 }
@@ -1612,6 +1618,15 @@ static void mld_tick(uint32_t now_ms)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_MLD6_IO(mld_mem)->status);
 }
 
+static uint32_t mld_wait(uint32_t now_ms)
+{
+    Mld6Io *const ml = IDEMIP_MLD6_IO(mld_mem);
+    ml->tick_args.now_ms = now_ms;
+    Mld6.wait(mld_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
+    return ml->until_ms;
+}
+
 // RFC 9777 sec 6.1: a change goes out at once, and again as many times as the Robustness Variable has. The tick sends
 // those.
 void test_a_listener_sends_its_reports(void)
@@ -1698,6 +1713,7 @@ void test_a_report_waits_for_its_place(void)
     Mld6.join(mld_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
     expect_nothing_owed();
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, mld_wait(NOW), "the Report waits for its place alone");
     mld_tick(NOW + IDEMIP_MLD6_UNSOLICITED_MS);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, ml->expired, "the timers wait");
     TEST_ASSERT_EQUAL_UINT(0u, g_logged);
@@ -1760,7 +1776,10 @@ void test_a_report_from_no_address_goes_again(void)
             mld_tick(NOW + (i * IDEMIP_MLD6_UNSOLICITED_MS));
         }
         TEST_ASSERT_EQUAL_UINT(rounds, g_logged);
+        const uint32_t before = NOW + ((rounds + 1u) * IDEMIP_MLD6_UNSOLICITED_MS);
+        TEST_ASSERT_NOT_EQUAL_UINT32(0u, mld_wait(before));
         add_addr(0u, g_ll[0], IDEMIP_NETIF_ADDR6_PREFERRED);
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, mld_wait(before), "the address is there, and no timer says so");
         for (unsigned i = 0u; i < IDEMIP_MLD6_ROBUSTNESS + 2u; i++)
         {
             mld_tick(NOW + 60000u + (i * IDEMIP_MLD6_UNSOLICITED_MS));

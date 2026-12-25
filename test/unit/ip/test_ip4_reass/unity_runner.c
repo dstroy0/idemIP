@@ -72,6 +72,7 @@ extern void test_a_hold_is_a_function_of_its_borrow_alone(void);
 extern void test_clear_drops_a_reassembly_in_progress(void);
 extern void test_rfc3168_the_ecn_field_of_two_fragments(void);
 extern void test_rfc3168_only_a_held_fragment_counts(void);
+extern void test_the_wait_reaches_the_end_of_a_datagram(void);
 
 
 /*=======Mock Management=====*/
@@ -195,6 +196,7 @@ int main(void)
   run_test(test_clear_drops_a_reassembly_in_progress, "test_clear_drops_a_reassembly_in_progress", 1286);
   run_test(test_rfc3168_the_ecn_field_of_two_fragments, "test_rfc3168_the_ecn_field_of_two_fragments", 1310);
   run_test(test_rfc3168_only_a_held_fragment_counts, "test_rfc3168_only_a_held_fragment_counts", 1342);
+  run_test(test_the_wait_reaches_the_end_of_a_datagram, "test_the_wait_reaches_the_end_of_a_datagram", 1369);
 
   return UNITY_END();
 }

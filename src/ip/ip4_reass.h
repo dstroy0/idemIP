@@ -137,6 +137,7 @@ typedef struct
     Ip4ReassHoldArgs hold_args;
 
     uint32_t now_ms;
+    uint32_t until_ms;
     uint32_t src;
 
     uint16_t total_len;
@@ -232,6 +233,8 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_REASS_INFINITY >= IDEMIP_IP4_TOTAL_LEN_MAX - 1u,
  * @var Ip4ReassNs::tick    time out rows older than IDEMIP_IP_REASS_MAXAGE_S, RFC 791 sec 3.2 step
  *                          (19), which is also what retires an abandoned row and frees the buffer
  *                          identifier it held. BUSY when the sweep found nothing.
+ * @var Ip4ReassNs::wait    the milliseconds from @ref Ip4ReassIo::now_ms to the next work of tick or of reclaim, into
+ *                          @ref Ip4ReassIo::until_ms: 0 for work that is due, and IDEMIP_TIMEOUT_FOREVER for none
  */
 typedef struct
 {
@@ -239,6 +242,7 @@ typedef struct
     void (*const hold)(uint8_t *work);
     void (*const reclaim)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
 } Ip4ReassNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -248,6 +252,7 @@ void idemip_ip4_reass_clear(uint8_t *work);
 void idemip_ip4_reass_hold(uint8_t *work);
 void idemip_ip4_reass_reclaim(uint8_t *work);
 void idemip_ip4_reass_tick(uint8_t *work);
+void idemip_ip4_reass_wait(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -262,7 +267,8 @@ void idemip_ip4_reass_tick(uint8_t *work);
 EMBED_TABLE_STORAGE Ip4ReassNs Ip4Reass EMBED_UNUSED = {.clear = idemip_ip4_reass_clear,
                                                         .hold = idemip_ip4_reass_hold,
                                                         .reclaim = idemip_ip4_reass_reclaim,
-                                                        .tick = idemip_ip4_reass_tick};
+                                                        .tick = idemip_ip4_reass_tick,
+                                                        .wait = idemip_ip4_reass_wait};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_IPV4

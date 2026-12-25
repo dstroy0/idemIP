@@ -88,6 +88,7 @@ extern void test_a_null_packet_is_refused(void);
 extern void test_two_borrows_reassemble_independently(void);
 extern void test_rfc3168_the_ecn_field_of_two_fragments(void);
 extern void test_rfc3168_only_a_held_fragment_counts(void);
+extern void test_the_wait_reaches_the_end_of_a_packet(void);
 
 
 /*=======Mock Management=====*/
@@ -227,6 +228,7 @@ int main(void)
   run_test(test_two_borrows_reassemble_independently, "test_two_borrows_reassemble_independently", 1477);
   run_test(test_rfc3168_the_ecn_field_of_two_fragments, "test_rfc3168_the_ecn_field_of_two_fragments", 1513);
   run_test(test_rfc3168_only_a_held_fragment_counts, "test_rfc3168_only_a_held_fragment_counts", 1547);
+  run_test(test_the_wait_reaches_the_end_of_a_packet, "test_the_wait_reaches_the_end_of_a_packet", 1578);
 
   return UNITY_END();
 }

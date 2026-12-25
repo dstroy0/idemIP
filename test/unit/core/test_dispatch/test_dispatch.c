@@ -655,6 +655,7 @@ void test_every_entry_survives_a_null_borrow(void)
 #if IDEMIP_ENABLE_TCP
     Dispatch.tcp_deliver(NULL);
     Dispatch.tcp_ack(NULL);
+    Dispatch.wait(NULL);
 #endif
     TEST_PASS();
 }
@@ -676,6 +677,8 @@ void test_every_entry_refuses_an_uncleared_borrow(void)
     Dispatch.tcp_deliver(raw);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DISPATCH_IO(raw)->status);
     Dispatch.tcp_ack(raw);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DISPATCH_IO(raw)->status);
+    Dispatch.wait(raw);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DISPATCH_IO(raw)->status);
 #endif
 }
@@ -5662,8 +5665,11 @@ void test_two_segments_earn_one_acknowledgment(void)
     uint32_t rcv_nxt = tp->vars.rcv_nxt;
     TEST_ASSERT_EQUAL_UINT32(109u, rcv_nxt);
 
-    Dispatch.tcp_ack(work_a);
     const DispatchIo *io = IDEMIP_DISPATCH_IO(work_a);
+    Dispatch.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, io->until_ms, "the acknowledgment is due");
+    Dispatch.tcp_ack(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL_UINT16(pcb, io->pcb);
     TEST_ASSERT_EQUAL_UINT32(rcv_nxt, io->reply.ack);
@@ -5672,6 +5678,8 @@ void test_two_segments_earn_one_acknowledgment(void)
     // One per connection per batch: the second call has nothing left to take.
     Dispatch.tcp_ack(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io->status);
+    Dispatch.wait(work_a);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, io->until_ms);
 }
 
 // RFC 3168 sec 5: the ECN field is the two low-order bits of the IPv4 TOS octet. This writes it into

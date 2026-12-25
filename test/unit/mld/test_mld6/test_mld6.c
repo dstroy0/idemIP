@@ -2319,3 +2319,60 @@ void test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel(void
     TEST_ASSERT_NOT_EQUAL(0u, do_write(work_a, sizeof g_out));
     expect_rec(0, IS_IN, g_ssm, 1u);
 }
+
+static void sweep_once(uint8_t *w, uint32_t now_ms)
+{
+    IDEMIP_MLD6_IO(w)->tick_args.now_ms = now_ms;
+    Mld6.tick(w);
+}
+
+static uint32_t wait_at(uint32_t now_ms)
+{
+    IDEMIP_MLD6_IO(work_a)->tick_args.now_ms = now_ms;
+    Mld6.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_MLD6_IO(work_a)->status);
+    return IDEMIP_MLD6_IO(work_a)->until_ms;
+}
+
+// Go from wait to wait until no timer runs. A tick one millisecond before the end of a wait finds nothing, and the tick
+// at its end does. @return the timers that fired
+static unsigned from_wait_to_wait(uint32_t now_ms)
+{
+    unsigned fired = 0u;
+    for (uint32_t until = wait_at(now_ms); until != IDEMIP_TIMEOUT_FOREVER; until = wait_at(now_ms))
+    {
+        TEST_ASSERT_LESS_THAN_UINT_MESSAGE(40u, fired, "the timers do not end");
+        if (until != 0u)
+        {
+            sweep_once(work_a, now_ms + until - 1u);
+            TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IDEMIP_MLD6_IO(work_a)->expired,
+                                            "a timer was due before the wait ended");
+            now_ms += until;
+        }
+        sweep_once(work_a, now_ms);
+        TEST_ASSERT_NOT_EQUAL_UINT8_MESSAGE(0u, IDEMIP_MLD6_IO(work_a)->expired, "the wait ended and no timer was due");
+        fired++;
+    }
+    return fired;
+}
+
+// The timers of RFC 9777 sec 6.1, sec 6.2 and sec 8.2.1, and the delay of RFC 2710 sec 4: the wait names each one.
+void test_the_wait_reaches_each_timer(void)
+{
+    Mld6.wait(NULL);
+    Mld6.wait(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_MLD6_IO(work_a)->status, "no clear ran");
+    Mld6.clear(work_a);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(1000u));
+    // The State Change Report goes again (sec 6.1).
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join_at(work_a, g_group, 0u, 1000u, 0x1234567u));
+    TEST_ASSERT_NOT_EQUAL_UINT(0u, from_wait_to_wait(1000u));
+    // A General Query has the interface timer, and a query for the address has the one of the address (sec 6.2).
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, NULL, NULL, 0u, 10000u, 100000u, 2u, 125u));
+    TEST_ASSERT_EQUAL_UINT(1u, from_wait_to_wait(100000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query2(work_a, g_group, NULL, 0u, 10000u, 200000u, 2u, 125u));
+    TEST_ASSERT_EQUAL_UINT(1u, from_wait_to_wait(200000u));
+    // An MLDv1 query has the delay of the address and then the end of its mode (sec 8.2.1).
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_query1(work_a, NULL, 10000u, 300000u));
+    TEST_ASSERT_EQUAL_UINT(2u, from_wait_to_wait(300000u));
+}

@@ -23,8 +23,8 @@
 #define IDEMIP_NETIF_H
 
 #include "src/ethernet/ethernet.h" // IDEMIP_MAC_LEN, and through it the config
-#include "src/ip/ipv6.h"           // IDEMIP_IP6_ADDR_LEN, under the IPv6 gate
 #include "src/ethernet/ethernet_defines.h"
+#include "src/ip/ipv6.h" // IDEMIP_IP6_ADDR_LEN, under the IPv6 gate
 #include "src/ip/ipv6_defines.h"
 
 #if IDEMIP_ENABLE_ETHERNET
@@ -254,6 +254,7 @@ typedef struct
 
     uint32_t now_ms;
     IdemIpStatus status;
+    uint32_t until_ms;
     uint8_t *phy;
     const uint8_t *hwaddr;
     uint32_t addr;
@@ -343,6 +344,8 @@ typedef struct
  * @var NetifNs::get_addr6    report one slot's address, state and lifetimes. ERR on a slot holding
  *                            IDEMIP_NETIF_ADDR6_INVALID.
  * @var NetifNs::tick         age every IPv6 lifetime (RFC 4862 sec 5.5.4)
+ * @var NetifNs::wait      the milliseconds from @ref NetifIo::now_ms to the end of the next lifetime, into
+ *                         @ref NetifIo::until_ms: 0 for work that is due, and IDEMIP_TIMEOUT_FOREVER for none
  */
 typedef struct
 {
@@ -362,6 +365,7 @@ typedef struct
     void (*const find_addr6)(uint8_t *work);
     void (*const get_addr6)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
 #endif
 } NetifNs;
 
@@ -384,6 +388,7 @@ void idemip_netif_remove_addr6(uint8_t *work);
 void idemip_netif_find_addr6(uint8_t *work);
 void idemip_netif_get_addr6(uint8_t *work);
 void idemip_netif_tick(uint8_t *work);
+void idemip_netif_wait(uint8_t *work);
 #endif
 
 /**
@@ -413,6 +418,7 @@ EMBED_TABLE_STORAGE NetifNs Netif EMBED_UNUSED = {
     .find_addr6 = idemip_netif_find_addr6,
     .get_addr6 = idemip_netif_get_addr6,
     .tick = idemip_netif_tick,
+    .wait = idemip_netif_wait,
 #endif
 };
 EMBED_END_DECLS

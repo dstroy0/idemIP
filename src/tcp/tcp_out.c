@@ -4880,14 +4880,19 @@ static embed_bool tcp_out_next(uint8_t *work, TcpOutWay *way, embed_bool force)
     return io->res.send_now;
 }
 
+// The states that send data or a FIN.
+static embed_bool tcp_out_sends(IdemIpTcpState state)
+{
+    return (embed_bool)(state >= IDEMIP_TCP_STATE_ESTABLISHED && state <= IDEMIP_TCP_STATE_LAST_ACK &&
+                        state != IDEMIP_TCP_STATE_FIN_WAIT_2);
+}
+
 // Send all that can go now. @return true where a segment went.
 static embed_bool tcp_out_push(uint8_t *work, uint16_t pcb, TcpOutWay *way, embed_bool force)
 {
     TcpOutIo *const io = TCP_OUT_IO(work);
     embed_bool any = EMBED_FALSE;
-    const embed_bool open =
-        (embed_bool)(io->state >= IDEMIP_TCP_STATE_ESTABLISHED && io->state <= IDEMIP_TCP_STATE_LAST_ACK &&
-                     io->state != IDEMIP_TCP_STATE_FIN_WAIT_2);
+    const embed_bool open = tcp_out_sends(io->state);
     while (open && tcp_out_next(work, way, (embed_bool)(force && !any)))
     {
         const uint32_t seq = io->res.seg_seq;
@@ -5853,6 +5858,82 @@ void idemip_tcp_out_tick(uint8_t *work)
         }
     }
     io->status = IDEMIP_BUSY;
+#endif
+}
+
+#if IDEMIP_ENABLE_IP_OUTPUT
+
+// The smaller of @p until and the wait for a timer, which can be off.
+static uint32_t tcp_out_sooner(uint32_t until, uint32_t now, uint32_t deadline)
+{
+    return (deadline == (uint32_t)IDEMIP_TCP_TIMER_OFF) ? until : ms.sooner(until, now, deadline);
+}
+
+// The time to the next work of tcp_out_run for one TCB, from the same timers and the same look at the queue.
+static uint32_t tcp_out_until(uint8_t *work, uint16_t pcb, uint32_t now)
+{
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    TcpOutWay way = {.now_ms = now};
+    io->build_args = (TcpOutBuildArgs){0};
+    if (!tcp_out_load(work, pcb, &way))
+    {
+        return IDEMIP_TIMEOUT_FOREVER;
+    }
+    if (io->state == IDEMIP_TCP_STATE_TIME_WAIT)
+    {
+        return tcp_out_sooner(IDEMIP_TIMEOUT_FOREVER, now, io->ctl.time_wait_deadline);
+    }
+    uint32_t until = tcp_out_sooner(IDEMIP_TIMEOUT_FOREVER, now, io->ctl.rtx_deadline);
+    if (io->state < IDEMIP_TCP_STATE_ESTABLISHED)
+    {
+        return until;
+    }
+    until = tcp_out_sooner(until, now, io->ctl.ack_deadline);
+    until = tcp_out_sooner(until, now, io->ctl.keep_deadline);
+#if IDEMIP_ENABLE_TCP_RACK
+    until = tcp_out_sooner(until, now, io->ctl.rack_deadline);
+#endif
+#if IDEMIP_ENABLE_TCP_PERSIST
+    until = tcp_out_sooner(until, now, io->ctl.persist_deadline);
+#endif
+    if ((io->ctl.flags & IDEMIP_TCP_CTL_PROBE) == 0u)
+    {
+        until = tcp_out_sooner(until, now, io->ctl.pmtu_deadline);
+    }
+    if (until != 0u && tcp_out_sends(io->state))
+    {
+        // A segment that found no place has no timer, so the queue says whether one can go.
+        (void)tcp_out_path(work, &way);
+        until = tcp_out_next(work, &way, EMBED_FALSE) ? 0u : until;
+    }
+    return until;
+}
+
+#endif // IDEMIP_ENABLE_IP_OUTPUT
+
+void idemip_tcp_out_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TcpOutIo *const io = TCP_OUT_IO(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+#if IDEMIP_ENABLE_IP_OUTPUT
+    if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || TCP_OUT_CTX(work)->units.output == NULL)
+    {
+        return;
+    }
+    const uint32_t now = io->run_args.now_ms;
+    uint32_t until = IDEMIP_TIMEOUT_FOREVER;
+    for (uint16_t i = 0u; i < (uint16_t)IDEMIP_TCP_PCBS && until != 0u; i++)
+    {
+        const uint32_t one = tcp_out_until(work, i, now);
+        until = (one < until) ? one : until;
+    }
+    io->until_ms = until;
+    io->status = IDEMIP_OK;
 #endif
 }
 

@@ -190,8 +190,8 @@ typedef struct
  * @var TickIo::ip         the protocol address a released hold was waiting on. An ARP step of no octets has the address
  *                         that a REQUEST is due for: @ref TickBindArgs::output sent it, or the caller does where that
  * is null
- * @var TickIo::until_ms   milliseconds from the millisecond this tick opened at to the earliest
- *                         deadline, 0 when one is due and IDEMIP_TIMEOUT_FOREVER when none is armed
+ * @var TickIo::until_ms   what @ref TickNs::wait reports: the milliseconds to the next work of a unit that this drives,
+ * 0 for work that is due and IDEMIP_TIMEOUT_FOREVER for none. After @ref TickNs::open it has the deadline list alone
  * @var TickIo::timeout_unit the unit an expired deadline named, for the services this does not drive
  * @var TickIo::timeout_arg  the index into that unit's own table
  * @var TickIo::tcp_pcb    the TCB of a TCP step, or IDEMIP_TCP_PCB_NONE
@@ -261,6 +261,8 @@ typedef struct
  *   while (Tick.drain(work), IDEMIP_TICK_IO(work)->status == IDEMIP_OK) { ... read the dispatch io }
  *   while (Tick.service(work), IDEMIP_TICK_IO(work)->status == IDEMIP_OK) { }
  *   while (Tick.flush(work), IDEMIP_TICK_IO(work)->status == IDEMIP_OK) { ... send it }
+ *   Tick.wait(work);
+ *   my_sleep_or_frame(IDEMIP_TICK_IO(work)->until_ms);
  *
  * @c work is IDEMIP_TICK_BORROW bytes the CALLER took, at an address it knows. It is
  * not held past the call, so nothing here aliases it. How those bytes are carved
@@ -279,7 +281,7 @@ typedef struct
  * @var TickNs::bind    take the borrows the scheduler drives
  * @var TickNs::if_bind take one interface's rings, neighbor machine and transmit buffer
  * @var TickNs::open    open a tick at @ref TickOpenArgs::now_ms, advance the deadline list to it, and
- *                      report the millisecond the earliest deadline falls due in
+ *                      report the milliseconds to the earliest deadline of that list
  * @var TickNs::drain   take one frame off a receive ring, or off the loopback interface, and dispatch it. A frame of
  * the loopback interface has no descriptor, and it is where the step reports it until the next step. BUSY once every
  * ring is empty, which moves the phase on.
@@ -288,6 +290,10 @@ typedef struct
  * @var TickNs::flush   take one piece of deferred work: a frame a resolver released, a descriptor a
  *                      reassembler is done with, or the aggregate acknowledgment a connection owes.
  *                      BUSY once nothing is left.
+ * @var TickNs::wait    the milliseconds from @ref TickOpenArgs::now_ms to the next tick that has work, into
+ *                      @ref TickIo::until_ms. The caller calls it before it sleeps, after each call that it made to
+ *                      another unit. A tick is due when that time ends or when the driver has a frame, whichever is
+ *                      first. ERR while a tick is open
  */
 typedef struct
 {
@@ -298,6 +304,7 @@ typedef struct
     void (*const drain)(uint8_t *work);
     void (*const service)(uint8_t *work);
     void (*const flush)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
 } TickNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -310,6 +317,7 @@ void idemip_tick_open(uint8_t *work);
 void idemip_tick_drain(uint8_t *work);
 void idemip_tick_service(uint8_t *work);
 void idemip_tick_flush(uint8_t *work);
+void idemip_tick_wait(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -327,7 +335,8 @@ EMBED_TABLE_STORAGE TickNs Tick EMBED_UNUSED = {.clear = idemip_tick_clear,
                                                 .open = idemip_tick_open,
                                                 .drain = idemip_tick_drain,
                                                 .service = idemip_tick_service,
-                                                .flush = idemip_tick_flush};
+                                                .flush = idemip_tick_flush,
+                                                .wait = idemip_tick_wait};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_ETHERNET

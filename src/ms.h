@@ -32,6 +32,9 @@ EMBED_BEGIN_DECLS
  */
 typedef uint64_t IdemIpMs;
 
+/** @brief The wait of a unit that has no work and no timer. */
+#define IDEMIP_TIMEOUT_FOREVER 0xFFFFFFFFu
+
 // The assert that this is a whole number of embed_word sits in common.h, where that type is
 // declared: this header is under it and cannot see it.
 
@@ -43,8 +46,9 @@ typedef struct
     uint32_t (*lo)(IdemIpMs t);
     IdemIpMs (*join)(uint32_t hi, uint32_t lo);
     IdemIpMs (*extend)(uint32_t *last_ms, uint32_t *hi, uint32_t now_ms);
+    uint32_t (*sooner)(uint32_t until_ms, uint32_t now_ms, uint32_t deadline_ms);
 } MsNs;
-EMBED_TABLE_LAYOUT(MsNs, from_s, hi, lo, join, extend);
+EMBED_TABLE_LAYOUT(MsNs, from_s, hi, lo, join, extend, sooner);
 
 /** @name The entries the table points at.
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is
@@ -55,6 +59,13 @@ uint32_t idemip_ms_hi(IdemIpMs t);
 uint32_t idemip_ms_lo(IdemIpMs t);
 IdemIpMs idemip_ms_join(uint32_t hi, uint32_t lo);
 IdemIpMs idemip_ms_extend(uint32_t *last_ms, uint32_t *hi, uint32_t now_ms);
+
+/**
+ * @brief The smaller of two waits: @p until_ms, and the one from @p now_ms to @p deadline_ms.
+ *
+ * The clock wraps, so a deadline up to half a wrap before the clock is due, and its wait is 0.
+ */
+uint32_t idemip_ms_sooner(uint32_t until_ms, uint32_t now_ms, uint32_t deadline_ms);
 /** @} */
 
 /**
@@ -70,6 +81,7 @@ EMBED_TABLE_STORAGE MsNs ms EMBED_UNUSED = {
     .lo = idemip_ms_lo,
     .join = idemip_ms_join,
     .extend = idemip_ms_extend,
+    .sooner = idemip_ms_sooner,
 };
 
 EMBED_END_DECLS

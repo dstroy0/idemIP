@@ -1703,6 +1703,56 @@ void idemip_mld6_tick(uint8_t *work)
     }
 }
 
+void idemip_mld6_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Mld6Io *const io = MLD6_IO(work);
+    const Mld6Ctx *const ctx = MLD6_CTX(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (!ctx->ready)
+    {
+        return;
+    }
+    const uint32_t now = io->tick_args.now_ms;
+    uint32_t until = IDEMIP_TIMEOUT_FOREVER;
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_NETIF_COUNT; i++)
+    {
+        const Mld6Link *const link = &ctx->link[i];
+        if (link->v1 || link->gq_on)
+        {
+            until = ms.sooner(until, now, link->v1 ? link->older_deadline_ms : link->gq_deadline_ms);
+        }
+#if IDEMIP_ENABLE_IP_OUTPUT
+        uint8_t src[IDEMIP_IP6_ADDR_LEN];
+        if (ctx->output != NULL && link->nameless && mld6_source(work, i, now, src))
+        {
+            until = 0u; // the interface has its address, so each group has a Report due
+        }
+#endif
+    }
+    for (uint8_t i = 0u; i < IDEMIP_MLD6_GROUPS; i++)
+    {
+        const Mld6GroupFields *const group = MLD6_GROUP_AT(work, i);
+        if (!group->used)
+        {
+            continue;
+        }
+        const embed_bool newest = (embed_bool)!ctx->link[group->netif].v1;
+        const embed_bool answer = newest ? group->pending : (embed_bool)(group->state == IDEMIP_MLD6_DELAYING_LISTENER);
+        until = answer ? ms.sooner(until, now, group->deadline_ms) : until;
+        until = (newest && group->rtx_on) ? ms.sooner(until, now, group->rtx_deadline_ms) : until;
+    }
+#if IDEMIP_ENABLE_IP_OUTPUT
+    until = (ctx->held_len != 0u) ? 0u : until; // a message waits for a place
+#endif
+    io->until_ms = until;
+    io->status = IDEMIP_OK;
+}
+
 // Builds the RFC 9777 sec 5.2 Version 2 Multicast Listener Report that the last call owes, from its
 // Type octet: "Type = 143", the Reserved fields zero, the Checksum zero for the caller to fill over the
 // sec 5.2.2 pseudo-header, and "Nr of Mcast Address Records (M)". sec 5.2.12: an implementation "MUST

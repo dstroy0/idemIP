@@ -68,6 +68,9 @@ extern void test_the_same_packet_twice_leaves_one_row(void);
 extern void test_a_lookup_outside_the_pair_this_table_holds_is_refused(void);
 extern void test_a_hold_is_taken_off_the_list_from_behind_its_head_as_well_as_from_the_front(void);
 extern void test_one_address_on_two_links_is_two_rows(void);
+extern void test_the_wait_reaches_the_next_request(void);
+extern void test_the_wait_reaches_a_released_frame_and_the_end_of_a_row(void);
+extern void test_the_wait_reaches_a_descriptor_that_comes_back(void);
 
 
 /*=======Mock Management=====*/
@@ -187,6 +190,9 @@ int main(void)
   run_test(test_a_lookup_outside_the_pair_this_table_holds_is_refused, "test_a_lookup_outside_the_pair_this_table_holds_is_refused", 1096);
   run_test(test_a_hold_is_taken_off_the_list_from_behind_its_head_as_well_as_from_the_front, "test_a_hold_is_taken_off_the_list_from_behind_its_head_as_well_as_from_the_front", 1144);
   run_test(test_one_address_on_two_links_is_two_rows, "test_one_address_on_two_links_is_two_rows", 1177);
+  run_test(test_the_wait_reaches_the_next_request, "test_the_wait_reaches_the_next_request", 1235);
+  run_test(test_the_wait_reaches_a_released_frame_and_the_end_of_a_row, "test_the_wait_reaches_a_released_frame_and_the_end_of_a_row", 1253);
+  run_test(test_the_wait_reaches_a_descriptor_that_comes_back, "test_the_wait_reaches_a_descriptor_that_comes_back", 1272);
 
   return UNITY_END();
 }

@@ -4211,3 +4211,80 @@ void test_an_estimate_ends_after_its_time(void)
     TEST_ASSERT_EQUAL_UINT16(0u, io->pmtu);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(hop, io->next_hop, 16u);
 }
+
+static uint32_t wait_at(uint32_t now_ms)
+{
+    at(work_a, now_ms);
+    Nd6.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ND6_IO(work_a)->status);
+    return IDEMIP_ND6_IO(work_a)->until_ms;
+}
+
+static IdemIpStatus tick_at(uint32_t now_ms)
+{
+    at(work_a, now_ms);
+    Nd6.tick(work_a);
+    return IDEMIP_ND6_IO(work_a)->status;
+}
+
+// RFC 4861 sec 6.3.2 has a new ReachableTime "at least every few hours", so that is the wait of a host with no other
+// work. The solicitations go RetransTimer apart, and the neighbor that does not answer ends after the last of them. A
+// destination through a neighbor that is gone has next-hop determination at once (sec 7.3.3).
+void test_the_wait_reaches_each_solicitation(void)
+{
+    Nd6.wait(NULL);
+    Nd6.wait(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ND6_IO(work_a)->status, "no clear ran");
+    Nd6.clear(work_a);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, wait_at(1000u), "the first ReachableTime is due");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(1000u));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ND6_REACHABLE_REDRAW_MS, wait_at(1000u));
+
+    Nd6Io *const io = IDEMIP_ND6_IO(work_a);
+    io->neighbor_args = (Nd6NeighborArgs){.addr = g_addr_a, .state = IDEMIP_ND6_INCOMPLETE};
+    Nd6.neighbor_set(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    io->dest_args = (Nd6DestArgs){.dst = g_in64, .next_hop = g_addr_a, .neighbor = io->neighbor};
+    Nd6.dest_set(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    uint32_t now = 1000u;
+    TEST_ASSERT_EQUAL_UINT32(0u, wait_at(now));
+    for (unsigned i = 0u; i < IDEMIP_ND6_MAX_MULTICAST_SOLICIT; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(now));
+        TEST_ASSERT_TRUE(io->solicit);
+        TEST_ASSERT_EQUAL_UINT32(IDEMIP_ND6_RETRANS_TIMER_MS, wait_at(now));
+        now += IDEMIP_ND6_RETRANS_TIMER_MS;
+        TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(now - 1u));
+        TEST_ASSERT_EQUAL_UINT32(1u, wait_at(now - 1u));
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(now));
+    TEST_ASSERT_FALSE(io->solicit);
+    TEST_ASSERT_EQUAL_UINT32(1000u + IDEMIP_ND6_REACHABLE_REDRAW_MS - now, wait_at(now));
+    // The caller has the index of a neighbor that is gone, and gives it with a destination.
+    Nd6.dest_set(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT32(0u, wait_at(now));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(now));
+    TEST_ASSERT_EQUAL_UINT32(1000u + IDEMIP_ND6_REACHABLE_REDRAW_MS - now, wait_at(now));
+}
+
+// The estimate of a path MTU ends after IDEMIP_PMTU6_PROBE_MS (RFC 8201 sec 5.3), and each lifetime at its second.
+void test_the_wait_reaches_each_lifetime(void)
+{
+    Nd6Io *const io = IDEMIP_ND6_IO(work_a);
+    Nd6.clear(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(1000u));
+    io->dest_args = (Nd6DestArgs){.dst = g_in64, .next_hop = g_addr_a, .pmtu = 1300u, .neighbor = IDEMIP_ND6_NONE};
+    Nd6.dest_set(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_PMTU6_PROBE_MS, wait_at(1000u));
+    pfx_set(work_a, g_pfx64, 64u, 50u, EMBED_TRUE);
+    TEST_ASSERT_EQUAL_UINT32(50000u, wait_at(1000u));
+    rtr_set(work_a, g_addr_a, 40u);
+    TEST_ASSERT_EQUAL_UINT32(40000u, wait_at(1000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_b, g_pfx32, 32u, IDEMIP_ICMP6_PRF_MEDIUM, 30u));
+    TEST_ASSERT_EQUAL_UINT32(30000u, wait_at(1000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(30999u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(31000u));
+}

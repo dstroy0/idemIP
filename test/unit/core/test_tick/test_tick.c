@@ -496,6 +496,7 @@ void test_every_entry_survives_a_null_borrow(void)
     Tick.drain(NULL);
     Tick.service(NULL);
     Tick.flush(NULL);
+    Tick.wait(NULL);
     TEST_PASS();
 }
 
@@ -514,6 +515,8 @@ void test_every_entry_refuses_an_uncleared_borrow(void)
     Tick.service(raw);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TICK_IO(raw)->status);
     Tick.flush(raw);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TICK_IO(raw)->status);
+    Tick.wait(raw);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TICK_IO(raw)->status);
 }
 
@@ -1965,4 +1968,101 @@ void test_an_unbound_service_is_skipped(void)
     Tick.flush(work_b);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TICK_PHASE_DONE, io->phase);
+    Tick.wait(work_b);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_TIMEOUT_FOREVER, io->until_ms, "no unit has work");
+}
+
+static uint32_t wait_at(uint32_t now_ms)
+{
+    TickIo *const io = IDEMIP_TICK_IO(work_a);
+    io->open_args.now_ms = now_ms;
+    Tick.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    return io->until_ms;
+}
+
+static void run_tick(uint32_t now_ms)
+{
+    open_tick(work_a, now_ms);
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.drain));
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.service));
+    TEST_ASSERT_TRUE(run_phase(work_a, Tick.flush));
+}
+
+// The wait is the one of the unit that is first, and each unit here has a nearer deadline than the ones before it. A
+// host with no TCP and no traffic then sleeps for that time.
+void test_the_wait_is_the_first_of_the_units(void)
+{
+#if IDEMIP_ENABLE_IPV6
+    const uint32_t quiet = IDEMIP_ND6_REACHABLE_REDRAW_MS;
+#else
+    const uint32_t quiet = IDEMIP_TIMEOUT_FOREVER;
+#endif
+    run_tick(1000u);
+    TEST_ASSERT_EQUAL_UINT32(quiet, wait_at(1000u));
+#if IDEMIP_ENABLE_IPV6
+    static const uint8_t own[IDEMIP_IP6_ADDR_LEN] = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0x44u};
+    NetifIo *const ni = IDEMIP_NETIF_IO(netif_mem);
+    ni->now_ms = 1000u;
+    ni->addr6_args = (NetifAddr6Args){
+        .addr = own, .valid_s = 6000u, .preferred_s = 5000u, .index = 0u, .state = IDEMIP_NETIF_ADDR6_PREFERRED};
+    Netif.add_addr6(netif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
+    TEST_ASSERT_EQUAL_UINT32(5000000u, wait_at(1000u));
+#endif
+    ArpTableIo *const ar = IDEMIP_ARP_IO(arp_mem);
+    ar->now_ms = 1000u;
+    ar->add_args = (ArpAddArgs){.spa = REMOTE_IP4, .sha = g_remote_mac, .pro = (uint16_t)IDEMIP_ARP_PRO_IPV4};
+    ArpTable.add(arp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ar->status);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_ARP_MAXAGE_S * 1000u, wait_at(1000u));
+    engine_queue(0u, fill_ip4(0u, LOCAL_IP4, IDEMIP_IP4_FLAG_MF));
+    run_tick(1000u);
+    TEST_ASSERT_EQUAL_UINT32(TICK_REASS_MS, wait_at(1000u));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(TICK_REASS_MS - 400u, wait_at(1400u), "the clock moved");
+    IgmpIo *const ig = IDEMIP_IGMP_IO(igmp_mem);
+    ig->group_args = (IgmpGroupArgs){.group = 0xEFFFFFFAu, .now_ms = 1000u, .rand = 77u, .netif = 0u};
+    Igmp.join(igmp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
+    const uint32_t report = wait_at(1000u);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(IDEMIP_IGMP_V3_UNSOLICITED_MS, report);
+    TEST_ASSERT_GREATER_THAN_UINT32(2u, report);
+    TimeoutsIo *const to = IDEMIP_TIMEOUTS_IO(timeouts_mem);
+    to->arm_args = (TimeoutArmArgs){.deadline_ms = 1002u, .unit = IDEMIP_TIMEOUT_UNIT_DHCP4};
+    Timeouts.arm(timeouts_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, to->status);
+    TEST_ASSERT_EQUAL_UINT32(2u, wait_at(1000u));
+    TEST_ASSERT_EQUAL_UINT32(0u, wait_at(1002u));
+}
+
+// The two units of IPv6 whose deadline comes with a packet or with a group.
+void test_the_wait_has_the_units_of_ipv6(void)
+{
+#if IDEMIP_ENABLE_IPV6
+    static const uint8_t group[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, [15] = 0x09u};
+    give_the_interface_an_ipv6_address();
+    run_tick(1000u);
+    engine_queue(0u, fill_ip6_fragment(0u, 0u, EMBED_TRUE));
+    run_tick(1000u);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_IP6_REASS_MAXAGE_MS, wait_at(1000u));
+    Mld6Io *const ml = IDEMIP_MLD6_IO(mld6_mem);
+    ml->group_args = (Mld6GroupArgs){.group = group, .now_ms = 1000u, .rand = 77u, .netif = 0u};
+    Mld6.join(mld6_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(IDEMIP_MLD6_UNSOLICITED_MS, wait_at(1000u));
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_IPV6 is 0");
+#endif
+}
+
+// A tick that is open has work of its own, so there is no wait yet.
+void test_an_open_tick_has_no_wait(void)
+{
+    open_tick(work_a, 1000u);
+    Tick.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_TICK_IO(work_a)->status);
+    run_tick(1000u);
+    Tick.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_TICK_IO(work_a)->status);
 }

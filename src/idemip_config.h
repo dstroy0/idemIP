@@ -2628,10 +2628,10 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 #ifndef IDEMIP_ARP_PENDING_ENTRY_SHIFT
 #define IDEMIP_ARP_PENDING_ENTRY_SHIFT 4u
 #endif
-// The head region: the arp_table.h operand block, then the private context. sizeof(ArpTableIo) is 96
-// on a 64-bit host and the context is 12, so the assert in arp_table.c holds at 128.
+// The head region: the arp_table.h operand block, then the private context. The assert in arp_table.c refuses a size
+// that does not hold the two.
 #ifndef IDEMIP_ARP_CTX_BYTES
-#define IDEMIP_ARP_CTX_BYTES 128u
+#define IDEMIP_ARP_CTX_BYTES 136u
 #endif
 #define IDEMIP_ARP_BORROW                                                                                              \
     (IDEMIP_ARP_CTX_BYTES + (IDEMIP_ARP_ENTRIES << IDEMIP_ARP_ENTRY_SHIFT) +                                           \
@@ -2678,8 +2678,8 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 #ifndef IDEMIP_IP4_REASS_HOLE_ENTRY_SHIFT
 #define IDEMIP_IP4_REASS_HOLE_ENTRY_SHIFT 3u
 #endif
-// The head region: the ip4_reass.h operand block, then the private context. sizeof(Ip4ReassIo) is 40
-// on a 64-bit host and the context is 12, so the assert in ip4_reass.c holds at 64.
+// The head region: the ip4_reass.h operand block, then the private context. The assert in ip4_reass.c refuses a size
+// that does not hold the two.
 #ifndef IDEMIP_IP4_REASS_CTX_BYTES
 #define IDEMIP_IP4_REASS_CTX_BYTES 72u
 #endif

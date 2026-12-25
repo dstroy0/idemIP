@@ -860,6 +860,36 @@ void idemip_ip4_route_tick(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+void idemip_ip4_route_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip4RouteIo *const io = IP4_ROUTE_IO(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (!ip4_route_ready(work))
+    {
+        return;
+    }
+    const uint32_t now = io->now_ms;
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_IP4_ROUTES; i++)
+    {
+        const Ip4RouteEntry *const row = IP4_ROUTE_AT(work, i);
+        if (row->state == IDEMIP_IP4_ROUTE_USED && row->pmtu != 0u)
+        {
+            io->until_ms = ms.sooner(io->until_ms, now, row->pmtu_ms + (uint32_t)IDEMIP_IP4_ROUTE_PMTU_TIMEOUT_MS);
+        }
+    }
+    // The sweep of tick ends an estimate, so no estimate ends before the next sweep.
+    const uint32_t since = now - IP4_ROUTE_CTX(work)->tick_ms;
+    const uint32_t sweep =
+        (since < (uint32_t)IDEMIP_IP4_ROUTE_PMTU_SWEEP_MS) ? (uint32_t)IDEMIP_IP4_ROUTE_PMTU_SWEEP_MS - since : 0u;
+    io->until_ms = (io->until_ms < sweep) ? sweep : io->until_ms;
+    io->status = IDEMIP_OK;
+}
+
 #if IDEMIP_ENABLE_IP4_REVERSE_PATH
 // RFC 3704 sec 2.3: whether one of the "alternative paths" to @p dst leaves by @p netif. Each row of the longest prefix
 // is one, with any metric and any Type of Service.

@@ -118,4 +118,11 @@ IdemIpMs idemip_ms_extend(uint32_t *last_ms, uint32_t *hi, uint32_t now_ms)
     return EMBED_CALL(ms_extend, MsCtx, .last_ms = last_ms, .hi_word = hi, .now_ms = now_ms);
 }
 
+uint32_t idemip_ms_sooner(uint32_t until_ms, uint32_t now_ms, uint32_t deadline_ms)
+{
+    const uint32_t left = deadline_ms - now_ms;
+    const uint32_t wait = (left < 0x80000000u) ? left : 0u;
+    return (wait < until_ms) ? wait : until_ms;
+}
+
 EMBED_END_DECLS

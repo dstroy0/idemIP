@@ -13,10 +13,10 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
-#include "src/netif/netif.h"
 #include "src/common_defines.h"
 #include "src/ethernet/ethernet_defines.h"
 #include "src/ip/ipv6_defines.h"
+#include "src/netif/netif.h"
 
 EMBED_BEGIN_DECLS
 
@@ -73,8 +73,8 @@ typedef struct
     embed_stored_u64 valid_at;
     embed_stored_u64 preferred_at;
     uint8_t state;
-    uint8_t pad[(1u << IDEMIP_NETIF_ADDR6_ENTRY_SHIFT) -
-                (IDEMIP_IP6_ADDR_LEN + (2u * 4u) + (2u * sizeof(IdemIpMs)) + 1u)];
+    uint8_t
+        pad[(1u << IDEMIP_NETIF_ADDR6_ENTRY_SHIFT) - (IDEMIP_IP6_ADDR_LEN + (2u * 4u) + (2u * sizeof(IdemIpMs)) + 1u)];
 } NetifAddr6Entry;
 
 EMBED_STATIC_ASSERT(sizeof(NetifAddr6Entry) == (1u << IDEMIP_NETIF_ADDR6_ENTRY_SHIFT),
@@ -106,7 +106,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_NETIF_OFF_TAB | IDEMIP_NETIF_OFF_ADDR6) & (IDEMIP_A
 #define NETIF_AT(w, i) ((NetifEntry *)(void *)((w) + IDEMIP_NETIF_OFF_TAB + ((size_t)(i) << IDEMIP_NETIF_ENTRY_SHIFT)))
 #if IDEMIP_ENABLE_IPV6
 #define NETIF_ADDR6_AT(w, i, s)                                                                                        \
-    ((NetifAddr6Entry *)(void *)((w) + IDEMIP_NETIF_OFF_ADDR6 +                                                         \
+    ((NetifAddr6Entry *)(void *)((w) + IDEMIP_NETIF_OFF_ADDR6 +                                                        \
                                  ((((size_t)(i) * IDEMIP_IP6_ADDRESSES) + (size_t)(s))                                 \
                                   << IDEMIP_NETIF_ADDR6_ENTRY_SHIFT)))
 #endif
@@ -717,11 +717,8 @@ void idemip_netif_add_addr6(uint8_t *work)
     EMBED_CALL(proxim.read, ProximusCfg, .dst = addr6->addr, .at = io->addr6_args.addr, .size = IDEMIP_IP6_ADDR_LEN);
     addr6->preferred_s = io->addr6_args.preferred_s;
     addr6->valid_s = io->addr6_args.valid_s;
-    // The caller's own clock, and not the one the last tick left in the context. A lifetime is
-    // measured from the moment the address is assigned, so an address added before the first tick
-    // was stamped against a clock still at zero and the first tick with a real count retired it
-    // whole: sixty seconds of valid lifetime gone in one call, on a stack brought up sixty seconds
-    // into boot. Extending here as the sweep does keeps the two entries on one clock.
+    // A lifetime starts when the address is assigned, so it takes the clock of the caller. The clock of the last tick
+    // is older, and a lifetime from it ends too soon.
     NetifCtx *ctx = NETIF_CTX(work);
     const IdemIpMs now = idemip_ms_extend(&ctx->tick_ms, &ctx->tick_hi, io->now_ms);
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &addr6->valid_at,
@@ -822,8 +819,7 @@ void idemip_netif_get_addr6(uint8_t *work)
     {
         return;
     }
-    if (NETIF_ADDR6_AT(work, io->addr6_args.index, io->addr6_args.slot)->state ==
-        (uint8_t)IDEMIP_NETIF_ADDR6_INVALID)
+    if (NETIF_ADDR6_AT(work, io->addr6_args.index, io->addr6_args.slot)->state == (uint8_t)IDEMIP_NETIF_ADDR6_INVALID)
     {
         return;
     }
@@ -846,9 +842,54 @@ void idemip_netif_tick(uint8_t *work)
     {
         return;
     }
-    // tick_ms is advanced by the sweep itself, by whole seconds only, so the sub-second remainder is
-    // carried to the next call rather than dropped here.
+    // The sweep moves the clock of the context.
     io->aged = netif_age_addr6(work, io->now_ms);
+    io->status = IDEMIP_OK;
+}
+
+// The longest wait beside a lifetime that ends. The clock of the caller has 32 bits, and a tick has to see each wrap.
+#define NETIF_WAIT_MAX_MS 0x7FFFFFFFu
+
+void idemip_netif_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    NetifIo *const io = NETIF_IO(work);
+    const NetifCtx *const ctx = NETIF_CTX(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (ctx->ready != NETIF_READY)
+    {
+        return;
+    }
+    uint32_t last = ctx->tick_ms;
+    uint32_t high = ctx->tick_hi;
+    const IdemIpMs now = idemip_ms_extend(&last, &high, io->now_ms);
+    IdemIpMs next = (IdemIpMs)NETIF_DEADLINE_NEVER;
+    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
+    {
+        for (uint8_t slot = 0u; slot < IDEMIP_IP6_ADDRESSES; slot++)
+        {
+            const NetifAddr6Entry *const addr6 = NETIF_ADDR6_AT(work, i, slot);
+            if (addr6->state == (uint8_t)IDEMIP_NETIF_ADDR6_INVALID)
+            {
+                continue;
+            }
+            // The preferred lifetime is never the longer one.
+            const embed_stored_u64 *const end =
+                (addr6->state == (uint8_t)IDEMIP_NETIF_ADDR6_PREFERRED) ? &addr6->preferred_at : &addr6->valid_at;
+            const IdemIpMs at = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = end);
+            next = (at < next) ? at : next;
+        }
+    }
+    if (next != (IdemIpMs)NETIF_DEADLINE_NEVER)
+    {
+        const IdemIpMs left = (next > now) ? next - now : 0u;
+        // Explicit cast narrows the wait, which has half a wrap of the clock as its bound.
+        io->until_ms = (left < NETIF_WAIT_MAX_MS) ? (uint32_t)left : NETIF_WAIT_MAX_MS;
+    }
     io->status = IDEMIP_OK;
 }
 

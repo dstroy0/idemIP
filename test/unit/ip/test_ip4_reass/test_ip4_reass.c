@@ -1355,3 +1355,32 @@ void test_rfc3168_only_a_held_fragment_counts(void)
     TEST_ASSERT_TRUE(IDEMIP_IP4_REASS_IO(work_a)->complete);
     TEST_ASSERT_EQUAL_HEX8(0xB8u | IDEMIP_ECN_NOT_ECT, idemip_ip4_tos(g_whole));
 }
+
+static uint32_t wait_at(uint32_t now_ms)
+{
+    IDEMIP_IP4_REASS_IO(work_a)->now_ms = now_ms;
+    Ip4Reass.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_REASS_IO(work_a)->status);
+    return IDEMIP_IP4_REASS_IO(work_a)->until_ms;
+}
+
+// The wait names the millisecond that the timer of a datagram ends at. The descriptors of an ended row are due back at
+// once, and after them the unit has no work.
+void test_the_wait_reaches_the_end_of_a_datagram(void)
+{
+    Ip4Reass.wait(NULL);
+    Ip4Reass.wait(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IP4_REASS_IO(work_a)->status, "no clear ran");
+    Ip4Reass.clear(work_a);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(T0));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(0, 0u, 8u, 1), 1u));
+    const uint32_t until = wait_at(T0);
+    TEST_ASSERT_NOT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, until);
+    TEST_ASSERT_GREATER_THAN_UINT32(1u, until);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(work_a, T0 + until - 1u));
+    TEST_ASSERT_EQUAL_UINT32(1u, wait_at(T0 + until - 1u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(work_a, T0 + until));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, wait_at(T0 + until), "a descriptor is due back");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(T0 + until));
+}

@@ -408,17 +408,29 @@ static IdemIpStatus send_to(uint32_t dst, uint16_t len)
 static unsigned run_ticks(uint32_t now_ms)
 {
     io()->now_ms = now_ms;
+    Output.wait(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    const uint32_t until = io()->until_ms;
     for (unsigned turns = 0u; turns < 64u; turns++)
     {
         Output.tick(work);
         if (io()->status != IDEMIP_OK)
         {
             TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
+            TEST_ASSERT_FALSE_MESSAGE(until != 0u && turns != 0u, "the tick had work before the wait ended");
             return turns;
         }
     }
     TEST_FAIL_MESSAGE("the tick did not end");
     return 0u;
+}
+
+static uint32_t wait_at(uint32_t now_ms)
+{
+    io()->now_ms = now_ms;
+    Output.wait(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    return io()->until_ms;
 }
 
 static const uint8_t *sent_ip(unsigned index)
@@ -637,7 +649,9 @@ void test_an_interface_that_goes_down_ends_its_datagram(void)
 void test_a_datagram_with_no_answer_is_discarded(void)
 {
     const uint32_t longest = (uint32_t)IDEMIP_ARP_MAXPENDING_S * 1000u;
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(NOW));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 60u));
+    TEST_ASSERT_EQUAL_UINT32(longest, wait_at(NOW));
     TEST_ASSERT_EQUAL_UINT(0u, run_ticks(NOW + longest - 1u));
     TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW + longest));
     TEST_ASSERT_EQUAL_UINT(0u, g_logged);
@@ -1221,6 +1235,14 @@ void test_an_interface_with_no_ring_discards(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 40u));
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
     TEST_ASSERT_EQUAL_UINT(0u, run_ticks(NOW));
+    // The ring can go while a datagram waits for its hardware address.
+    bind_if(0u, dma_mem[0], 0u, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0 + 1u, 40u));
+    TEST_ASSERT_NOT_EQUAL_UINT32(0u, wait_at(NOW));
+    bind_if(0u, NULL, 0u, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_UINT32(0u, wait_at(NOW));
+    TEST_ASSERT_EQUAL_UINT(1u, run_ticks(NOW));
+    TEST_ASSERT_EQUAL_UINT32(2u, ctr(IDEMIP_STAT_IP4_OUT_DISCARDS));
 }
 
 // --- the source route --------------------------------------------------------
@@ -2107,6 +2129,9 @@ void test_a_tick_takes_the_frames_of_the_loopback_interface(void)
 
     // The first frame is where the step reports it until the next step.
     ti->open_args = (TickOpenArgs){.now_ms = NOW, .rand = 7u};
+    Tick.wait(tick_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ti->until_ms, "a frame of this host waits");
     Tick.open(tick_mem);
     Tick.drain(tick_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
@@ -2299,7 +2324,10 @@ void test_a_report_waits_for_its_place(void)
     Igmp.join(igmp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
     expect_nothing_owed();
-    ig->tick_args = (IgmpTickArgs){.now_ms = NOW + IDEMIP_IGMP_V3_UNSOLICITED_MS, .rand = 3u};
+    ig->tick_args = (IgmpTickArgs){.now_ms = NOW, .rand = 3u};
+    Igmp.wait(igmp_mem);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ig->until_ms, "the Report waits for its place alone");
+    ig->tick_args.now_ms += IDEMIP_IGMP_V3_UNSOLICITED_MS;
     Igmp.tick(igmp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, ig->expired, "the timers wait");
@@ -2638,7 +2666,7 @@ void test_operands_that_no_datagram_has_are_refused(void)
 void test_a_borrow_with_no_units_is_refused(void)
 {
     static void (*const entries[])(uint8_t *) = {Output.clear, Output.bind, Output.if_bind, Output.path4,
-                                                 Output.send4, Output.arp,  Output.tick};
+                                                 Output.send4, Output.arp,  Output.tick,    Output.wait};
     for (size_t i = 0u; i < sizeof entries / sizeof entries[0]; i++)
     {
         entries[i](NULL);
@@ -2675,4 +2703,30 @@ void test_a_borrow_with_no_units_is_refused(void)
     io()->now_ms = NOW;
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, send_to(PEER0, 40u), "a host can count nothing");
     expect_frame(0u, 0u, g_peer_mac, IP0, PEER0, 40u);
+}
+
+// A full ring has no timer, and the driver says nothing when it has room. So the host looks at it again one millisecond
+// after the tick that found no place, and it does not turn without a sleep.
+void test_a_host_looks_at_a_full_ring_each_millisecond(void)
+{
+    tick_up();
+    TickIo *const ti = IDEMIP_TICK_IO(tick_mem);
+    learn(PEER0, g_peer_mac, 0u);
+    g_room[0] = 0u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 60u));
+    ti->open_args = (TickOpenArgs){.now_ms = NOW, .rand = 7u};
+    Tick.wait(tick_mem);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, ti->until_ms, "no tick of this millisecond ran");
+    (void)whole_tick(NOW);
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    Tick.wait(tick_mem);
+    TEST_ASSERT_EQUAL_UINT32(1u, ti->until_ms);
+    ti->open_args.now_ms = NOW + 1u;
+    Tick.wait(tick_mem);
+    TEST_ASSERT_EQUAL_UINT32(0u, ti->until_ms);
+    g_room[0] = 100u;
+    (void)whole_tick(NOW + 1u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    Tick.wait(tick_mem);
+    TEST_ASSERT_GREATER_THAN_UINT32(1u, ti->until_ms);
 }

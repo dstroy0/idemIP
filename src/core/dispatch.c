@@ -4432,6 +4432,26 @@ void idemip_dispatch_tcp_ack(uint8_t *work)
     }
 }
 
+void idemip_dispatch_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    DispatchIo *const io = D_IO(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (!d_ready(work))
+    {
+        return;
+    }
+    for (uint16_t i = 0u; i < (uint16_t)IDEMIP_TCP_PCBS; i++)
+    {
+        io->until_ms = (D_PCB_AT(work, i)->ack_owed != 0u) ? 0u : io->until_ms;
+    }
+    io->status = IDEMIP_OK;
+}
+
 #endif // IDEMIP_ENABLE_TCP
 
 EMBED_END_DECLS

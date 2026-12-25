@@ -1221,3 +1221,61 @@ void test_one_address_on_two_links_is_two_rows(void)
     ArpTable.find(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 }
+
+static uint32_t wait_at(uint32_t now)
+{
+    IDEMIP_ARP_IO(work_a)->now_ms = now;
+    ArpTable.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ARP_IO(work_a)->status);
+    return IDEMIP_ARP_IO(work_a)->until_ms;
+}
+
+// The wait names the millisecond of the next work, so a caller that sleeps for it is not late. RFC 1122 sec 2.3.2.1
+// has one REQUEST each second for one address, and a row that waits ends after IDEMIP_ARP_MAXPENDING_S.
+void test_the_wait_reaches_the_next_request(void)
+{
+    ArpTable.wait(NULL);
+    ArpTable.wait(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_ARP_IO(work_a)->status, "no clear ran");
+    ready_at(work_a, 1000u);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_TIMEOUT_FOREVER, wait_at(1000u), "an empty table has no work");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, resolve_at(work_a, 1000u, IPA_Y, 0u));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, wait_at(1000u), "the first REQUEST is due");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(work_a, 1000u));
+    TEST_ASSERT_EQUAL_UINT32(REQUEST_MIN_MS, wait_at(1000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(work_a, 1000u + REQUEST_MIN_MS - 1u));
+    TEST_ASSERT_EQUAL_UINT32(1u, wait_at(1000u + REQUEST_MIN_MS - 1u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(work_a, 1000u + REQUEST_MIN_MS));
+}
+
+// A REPLY releases a frame that waits, so its work is due at once. An answered row has its age alone, and the sweep of
+// the rows runs once in IDEMIP_ARP_TMR_INTERVAL_MS.
+void test_the_wait_reaches_a_released_frame_and_the_end_of_a_row(void)
+{
+    ready_at(work_a, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, queue_at(work_a, 1000u, IPA_Y, 5u, 64u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(work_a, 1000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, add_at(work_a, 1100u, IPA_Y, EA_Y, 0u));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, wait_at(1100u), "the frame can go");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, dequeue_one(work_a));
+    TEST_ASSERT_EQUAL_UINT32(MAXAGE_MS, wait_at(1100u));
+    const uint32_t swept = 1100u + MAXAGE_MS - 1u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(work_a, swept));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, find_ip(work_a, IPA_Y), "the row is one millisecond too young");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_ARP_TMR_INTERVAL_MS, wait_at(swept), "the next sweep takes it");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, tick_at(work_a, swept + IDEMIP_ARP_TMR_INTERVAL_MS));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, find_ip(work_a, IPA_Y));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(swept + IDEMIP_ARP_TMR_INTERVAL_MS));
+}
+
+// The descriptor of a frame whose row went away is due back at once.
+void test_the_wait_reaches_a_descriptor_that_comes_back(void)
+{
+    ready_at(work_a, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, queue_at(work_a, 1000u, IPA_Y, 5u, 64u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, remove_ip(work_a, IPA_Y));
+    TEST_ASSERT_EQUAL_UINT32(0u, wait_at(1000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tick_at(work_a, 1000u));
+    TEST_ASSERT_EQUAL_UINT16(5u, IDEMIP_ARP_IO(work_a)->desc);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(1000u));
+}

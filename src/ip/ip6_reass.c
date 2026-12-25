@@ -934,4 +934,29 @@ void idemip_ip6_reass_tick(uint8_t *work)
     }
 }
 
+void idemip_ip6_reass_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip6ReassIo *const io = IP6_REASS_IO(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (!IP6_REASS_CTX(work)->ready)
+    {
+        return;
+    }
+    for (uint8_t i = 0u; i < IDEMIP_IP6_REASS_DATAGRAMS; i++)
+    {
+        const Ip6ReassDatagram *const dg = IP6_REASS_DATAGRAM_AT(work, i);
+        if (dg->used)
+        {
+            io->until_ms =
+                (dg->state == IP6_REASS_RECLAIM) ? 0u : ms.sooner(io->until_ms, io->tick_args.now_ms, dg->deadline_ms);
+        }
+    }
+    io->status = IDEMIP_OK;
+}
+
 EMBED_END_DECLS

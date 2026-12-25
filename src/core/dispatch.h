@@ -527,6 +527,7 @@ typedef struct
     DispatchTcpArgs tcp_args;
 
     IdemIpStatus status;
+    uint32_t until_ms;
     uint32_t act;
     IdemIpDispatchDrop drop;
     IdemIpDispatchPcb pcb_kind;
@@ -648,6 +649,8 @@ typedef struct
  * @var DispatchNs::tcp_ack     take one connection owing the aggregate acknowledgment of RFC 9293
  *                              sec 3.10.7.4 (MUST-58, MUST-59), reported in @ref DispatchIo::reply.
  *                              BUSY when none owes one.
+ * @var DispatchNs::wait        report 0 in @ref DispatchIo::until_ms where tcp_ack has work, and
+ *                              IDEMIP_TIMEOUT_FOREVER where it has none
  */
 typedef struct
 {
@@ -662,6 +665,7 @@ typedef struct
 #if IDEMIP_ENABLE_TCP
     void (*const tcp_deliver)(uint8_t *work);
     void (*const tcp_ack)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
 #endif
 } DispatchNs;
 
@@ -679,6 +683,7 @@ void idemip_dispatch_time_exceeded(uint8_t *work);
 #if IDEMIP_ENABLE_TCP
 void idemip_dispatch_tcp_deliver(uint8_t *work);
 void idemip_dispatch_tcp_ack(uint8_t *work);
+void idemip_dispatch_wait(uint8_t *work);
 #endif
 
 /**
@@ -703,6 +708,7 @@ EMBED_TABLE_STORAGE DispatchNs Dispatch EMBED_UNUSED = {
 #if IDEMIP_ENABLE_TCP
     .tcp_deliver = idemip_dispatch_tcp_deliver,
     .tcp_ack = idemip_dispatch_tcp_ack,
+    .wait = idemip_dispatch_wait,
 #endif
 };
 // RFC 6325 sec 4.1.1 reserves 0xFFF, so no membership can ever equal the sentinel.

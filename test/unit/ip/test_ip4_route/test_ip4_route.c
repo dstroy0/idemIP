@@ -1545,3 +1545,34 @@ void test_an_interface_has_a_part_in_the_choice(void)
     look(work_a, 0x08080808u, 0u);
     TEST_ASSERT_EQUAL_HEX32(0xC6336402u, io->next_hop);
 }
+
+static uint32_t wait_at(uint32_t now_ms)
+{
+    IDEMIP_IP4_ROUTE_IO(work_a)->now_ms = now_ms;
+    Ip4Route.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP4_ROUTE_IO(work_a)->status);
+    return IDEMIP_IP4_ROUTE_IO(work_a)->until_ms;
+}
+
+// RFC 1191 sec 6.3 has an estimate end after a time, and the sweep that ends it runs once in
+// IDEMIP_IP4_ROUTE_PMTU_SWEEP_MS. The wait names the later of the two.
+void test_the_wait_reaches_the_end_of_an_estimate(void)
+{
+    Ip4Route.wait(NULL);
+    Ip4Route.wait(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IP4_ROUTE_IO(work_a)->status, "no clear ran");
+    Ip4Route.clear(work_a);
+    lan_and_default(work_a);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_TIMEOUT_FOREVER, wait_at(1000u), "a route alone has no end");
+    set_pmtu(work_a, IP_10_144_2_5, MTU_576, 1000u);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_IP4_ROUTE_PMTU_TIMEOUT_MS, wait_at(1000u));
+    const uint32_t end = 1000u + IDEMIP_IP4_ROUTE_PMTU_TIMEOUT_MS;
+    tick(work_a, end - 1u);
+    look(work_a, IP_10_144_2_5, 0u);
+    TEST_ASSERT_EQUAL_UINT16(MTU_576, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_IP4_ROUTE_PMTU_SWEEP_MS, wait_at(end - 1u));
+    tick(work_a, end - 1u + IDEMIP_IP4_ROUTE_PMTU_SWEEP_MS);
+    look(work_a, IP_10_144_2_5, 0u);
+    TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_IP4_ROUTE_IO(work_a)->pmtu);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(end - 1u + IDEMIP_IP4_ROUTE_PMTU_SWEEP_MS));
+}

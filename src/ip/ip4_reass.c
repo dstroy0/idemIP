@@ -878,4 +878,32 @@ void idemip_ip4_reass_tick(uint8_t *work)
     ip4_reass_expire(work);
 }
 
+void idemip_ip4_reass_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip4ReassIo *const io = IP4_REASS_IO(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (!ip4_reass_ready(work))
+    {
+        return;
+    }
+    for (unsigned int i = 0u; i < IDEMIP_IP4_REASS_DATAGRAMS; i++)
+    {
+        const Ip4ReassDatagram *const row = IP4_REASS_DGRAM_AT(work, i);
+        if (row->state == (uint8_t)IDEMIP_IP4_REASS_RECLAIM)
+        {
+            io->until_ms = 0u;
+        }
+        else if (row->state != (uint8_t)IDEMIP_IP4_REASS_FREE)
+        {
+            io->until_ms = ms.sooner(io->until_ms, io->now_ms, row->deadline_ms);
+        }
+    }
+    io->status = IDEMIP_OK;
+}
+
 EMBED_END_DECLS

@@ -2590,3 +2590,58 @@ void test_the_query_fields_decode_as_sec_4_1_prints(void)
     TEST_ASSERT_EQUAL_UINT32(MAXRESP_V3_WIDEST, IgmpMsg.max_resp_ms(m));
     TEST_ASSERT_EQUAL_UINT32(0x10u << 3, IgmpMsg.qqi_s(m));
 }
+
+static uint32_t wait_at(uint32_t now_ms)
+{
+    IDEMIP_IGMP_IO(work_a)->tick_args.now_ms = now_ms;
+    Igmp.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
+    return IDEMIP_IGMP_IO(work_a)->until_ms;
+}
+
+// Go from wait to wait until no timer runs. A tick one millisecond before the end of a wait finds nothing, and the tick
+// at its end does. @return the timers that fired
+static unsigned from_wait_to_wait(uint32_t now_ms)
+{
+    unsigned fired = 0u;
+    for (uint32_t until = wait_at(now_ms); until != IDEMIP_TIMEOUT_FOREVER; until = wait_at(now_ms))
+    {
+        TEST_ASSERT_LESS_THAN_UINT_MESSAGE(40u, fired, "the timers do not end");
+        if (until != 0u)
+        {
+            tick_at(work_a, now_ms + until - 1u);
+            TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, IDEMIP_IGMP_IO(work_a)->expired,
+                                            "a timer was due before the wait ended");
+            now_ms += until;
+        }
+        tick_at(work_a, now_ms);
+        TEST_ASSERT_NOT_EQUAL_UINT8_MESSAGE(0u, IDEMIP_IGMP_IO(work_a)->expired, "the wait ended and no timer was due");
+        fired++;
+    }
+    return fired;
+}
+
+// The timers of RFC 9776 sec 5.1, sec 5.2 and sec 7.2.1, and the delay of RFC 2236 sec 3: the wait names each one.
+void test_the_wait_reaches_each_timer(void)
+{
+    Igmp.wait(NULL);
+    Igmp.wait(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "no clear ran");
+    Igmp.clear(work_a);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(1000u));
+    // The State-Change Report goes again (sec 5.1).
+    join_ok(work_a, GROUP_B, 0u, 1000u, 0x1234567u);
+    TEST_ASSERT_NOT_EQUAL_UINT(0u, from_wait_to_wait(1000u));
+    // A General Query has the interface timer, and a query for the group has the one of the group (sec 5.2).
+    query_at(.w = work_a, .general = EMBED_TRUE, .max_resp_ms = MAXRESP_10S, .now_ms = 100000u, .rand = 0x1234567u,
+             .v3 = EMBED_TRUE);
+    TEST_ASSERT_EQUAL_UINT(1u, from_wait_to_wait(100000u));
+    query_at(.w = work_a, .group = GROUP_B, .max_resp_ms = MAXRESP_10S, .now_ms = 200000u, .rand = 0x1234567u,
+             .v3 = EMBED_TRUE);
+    TEST_ASSERT_EQUAL_UINT(1u, from_wait_to_wait(200000u));
+    // A query of an older version has the delay of the group and then the end of its mode (sec 7.2.1).
+    query_at(.w = work_a, .general = EMBED_TRUE, .max_resp_ms = MAXRESP_10S, .now_ms = 300000u, .rand = 0x1234567u);
+    TEST_ASSERT_EQUAL_UINT(2u, from_wait_to_wait(300000u));
+    query_at(.w = work_a, .general = EMBED_TRUE, .now_ms = 1000000u, .rand = 0x1234567u, .v1 = EMBED_TRUE);
+    TEST_ASSERT_EQUAL_UINT(2u, from_wait_to_wait(1000000u));
+}

@@ -177,6 +177,7 @@ typedef struct
     ArpResolveArgs resolve_args;
 
     uint32_t now_ms;
+    uint32_t until_ms;
 
     const uint8_t *mac;
     uint32_t ip;
@@ -272,6 +273,8 @@ EMBED_STATIC_ASSERT(IDEMIP_ARP_PENDING < IDEMIP_ARP_INDEX_NONE,
  *                           until BUSY. The row sweep runs once per IDEMIP_ARP_TMR_INTERVAL_MS, which
  *                           is the granularity of both row bounds; the holds and the REQUESTs are
  *                           looked at on every call. BUSY when the sweep found nothing to report.
+ * @var ArpTableNs::wait     the milliseconds from @ref ArpTableIo::now_ms to the next work of tick or of dequeue, into
+ *                           @ref ArpTableIo::until_ms: 0 for work that is due, and IDEMIP_TIMEOUT_FOREVER for none
  */
 typedef struct
 {
@@ -285,6 +288,7 @@ typedef struct
     void (*const resolve)(uint8_t *work);
     void (*const dequeue)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
 } ArpTableNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -300,6 +304,7 @@ void idemip_arp_queue(uint8_t *work);
 void idemip_arp_resolve(uint8_t *work);
 void idemip_arp_dequeue(uint8_t *work);
 void idemip_arp_tick(uint8_t *work);
+void idemip_arp_wait(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -320,7 +325,8 @@ EMBED_TABLE_STORAGE ArpTableNs ArpTable EMBED_UNUSED = {.clear = idemip_arp_clea
                                                         .queue = idemip_arp_queue,
                                                         .resolve = idemip_arp_resolve,
                                                         .dequeue = idemip_arp_dequeue,
-                                                        .tick = idemip_arp_tick};
+                                                        .tick = idemip_arp_tick,
+                                                        .wait = idemip_arp_wait};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_IPV4

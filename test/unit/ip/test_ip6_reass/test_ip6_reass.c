@@ -1564,3 +1564,33 @@ void test_rfc3168_only_a_held_fragment_counts(void)
     TEST_ASSERT_TRUE(io->complete);
     TEST_ASSERT_EQUAL_HEX8(0xB8u | IDEMIP_ECN_CE, idemip_ip6_traffic_class(g_whole));
 }
+
+static uint32_t wait_at(uint32_t now_ms)
+{
+    IDEMIP_IP6_REASS_IO(work_a)->tick_args.now_ms = now_ms;
+    Ip6Reass.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
+    return IDEMIP_IP6_REASS_IO(work_a)->until_ms;
+}
+
+// RFC 8200 sec 4.5 ends a packet "within 60 seconds of the reception of the first-arriving fragment", and the wait
+// names that millisecond. The descriptors of an ended packet are due back at once.
+void test_the_wait_reaches_the_end_of_a_packet(void)
+{
+    Ip6Reass.wait(NULL);
+    Ip6Reass.wait(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IP6_REASS_IO(work_a)->status, "no clear ran");
+    ready();
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(0u));
+    feed_ecn(0u, 1, IDEMIP_ECN_ECT0, 1u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
+    const uint32_t start = IDEMIP_IP6_REASS_IO(work_a)->input_args.now_ms;
+    TEST_ASSERT_EQUAL_UINT32(60000u, wait_at(start));
+    tick_at(work_a, start + 59999u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_IP6_REASS_IO(work_a)->status);
+    tick_at(work_a, start + 60000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_REASS_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, wait_at(start + 60000u), "a descriptor is due back");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reclaim_one(work_a));
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(start + 60000u));
+}

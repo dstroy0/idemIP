@@ -289,6 +289,7 @@ typedef struct
     uint32_t probe;
     uint16_t pmtu;
     IdemIpStatus status;
+    uint32_t until_ms;
     uint8_t index;
     uint8_t netif;
     embed_bool direct;
@@ -372,6 +373,9 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_ROUTES < IDEMIP_IP4_ROUTE_INDEX_NONE,
  *                            gateway while another row has the destination (sec 3.3.1.5). BUSY when no row goes through
  *                            that gateway. ERR for a value that is not an advice, and in a build with
  *                            IDEMIP_ENABLE_IP4_DEAD_GATEWAY at 0.
+ * @var Ip4RouteNs::wait      the milliseconds from @ref Ip4RouteIo::now_ms to the end of the next path MTU estimate,
+ * into
+ *                         @ref Ip4RouteIo::until_ms: 0 for work that is due, and IDEMIP_TIMEOUT_FOREVER for none
  */
 typedef struct
 {
@@ -382,6 +386,7 @@ typedef struct
     void (*const redirect)(uint8_t *work);
     void (*const set_pmtu)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
     void (*const reverse_path)(uint8_t *work);
     void (*const advise)(uint8_t *work);
     void (*const set_link)(uint8_t *work);
@@ -398,6 +403,7 @@ void idemip_ip4_route_lookup(uint8_t *work);
 void idemip_ip4_route_redirect(uint8_t *work);
 void idemip_ip4_route_set_pmtu(uint8_t *work);
 void idemip_ip4_route_tick(uint8_t *work);
+void idemip_ip4_route_wait(uint8_t *work);
 void idemip_ip4_route_reverse_path(uint8_t *work);
 void idemip_ip4_route_advise(uint8_t *work);
 void idemip_ip4_route_set_link(uint8_t *work);
@@ -420,6 +426,7 @@ EMBED_TABLE_STORAGE Ip4RouteNs Ip4Route EMBED_UNUSED = {.clear = idemip_ip4_rout
                                                         .redirect = idemip_ip4_route_redirect,
                                                         .set_pmtu = idemip_ip4_route_set_pmtu,
                                                         .tick = idemip_ip4_route_tick,
+                                                        .wait = idemip_ip4_route_wait,
                                                         .reverse_path = idemip_ip4_route_reverse_path,
                                                         .advise = idemip_ip4_route_advise,
                                                         .set_link = idemip_ip4_route_set_link,

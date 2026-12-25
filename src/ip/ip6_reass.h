@@ -98,6 +98,7 @@ typedef struct
     Ip6ReassTickArgs tick_args;
 
     IdemIpStatus status;
+    uint32_t until_ms;
     IdemIpIp6ReassError err;
     embed_bool complete;
     embed_bool timed_out;
@@ -163,6 +164,9 @@ typedef struct
  * @var Ip6ReassNs::reclaim one pinned descriptor of a packet that is complete, abandoned or timed out, to hand
  *                          back to the ring. BUSY when none is waiting
  * @var Ip6ReassNs::tick    end one packet past the sec 4.5 60-second bound. BUSY when the sweep found none
+ * @var Ip6ReassNs::wait      the milliseconds from @ref Ip6ReassTickArgs::now_ms to the next work of tick or of
+ * reclaim, into
+ *                         @ref Ip6ReassIo::until_ms: 0 for work that is due, and IDEMIP_TIMEOUT_FOREVER for none
  */
 typedef struct
 {
@@ -170,6 +174,7 @@ typedef struct
     void (*const input)(uint8_t *work);
     void (*const reclaim)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
 } Ip6ReassNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -179,6 +184,7 @@ void idemip_ip6_reass_clear(uint8_t *work);
 void idemip_ip6_reass_input(uint8_t *work);
 void idemip_ip6_reass_reclaim(uint8_t *work);
 void idemip_ip6_reass_tick(uint8_t *work);
+void idemip_ip6_reass_wait(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -193,7 +199,8 @@ void idemip_ip6_reass_tick(uint8_t *work);
 EMBED_TABLE_STORAGE Ip6ReassNs Ip6Reass EMBED_UNUSED = {.clear = idemip_ip6_reass_clear,
                                                         .input = idemip_ip6_reass_input,
                                                         .reclaim = idemip_ip6_reass_reclaim,
-                                                        .tick = idemip_ip6_reass_tick};
+                                                        .tick = idemip_ip6_reass_tick,
+                                                        .wait = idemip_ip6_reass_wait};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_IPV6

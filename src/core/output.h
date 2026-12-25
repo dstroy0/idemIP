@@ -355,6 +355,7 @@ typedef struct
     uint16_t mtu;
     uint16_t frames;
     IdemIpStatus status;
+    uint32_t until_ms;
     IdemIpOutputError error;
     uint8_t netif;
 } OutputIo;
@@ -415,6 +416,9 @@ typedef struct
  * @var OutputNs::solicit6 send one Neighbor Solicitation. Its source is the one of a packet that waits for the target,
  *                         and else an address of the interface (RFC 4861 sec 7.2.2). ERR where the interface has no
  *                         address that a solicitation can have, as with an Optimistic Address (RFC 4429 sec 3.2)
+ * @var OutputNs::wait    the milliseconds from @ref OutputIo::now_ms to the next work of tick, into
+ *                        @ref OutputIo::until_ms: 0 for work that is due, and IDEMIP_TIMEOUT_FOREVER for none. The
+ *                        timers of a resolution are those of its table
  * @var OutputNs::tick    go on with one datagram that waits. OK where a frame went out or a row ended, and the caller
  *                        calls again. BUSY where no row can go on now
  */
@@ -436,6 +440,7 @@ typedef struct
     void (*const solicit6)(uint8_t *work);
 #endif
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
 } OutputNs;
 
 void idemip_output_clear(uint8_t *work);
@@ -454,6 +459,7 @@ void idemip_output_icmp6(uint8_t *work);
 void idemip_output_solicit6(uint8_t *work);
 #endif
 void idemip_output_tick(uint8_t *work);
+void idemip_output_wait(uint8_t *work);
 
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
 EMBED_TABLE_STORAGE OutputNs Output EMBED_UNUSED = {.clear = idemip_output_clear,
@@ -471,7 +477,8 @@ EMBED_TABLE_STORAGE OutputNs Output EMBED_UNUSED = {.clear = idemip_output_clear
                                                     .icmp6 = idemip_output_icmp6,
                                                     .solicit6 = idemip_output_solicit6,
 #endif
-                                                    .tick = idemip_output_tick};
+                                                    .tick = idemip_output_tick,
+                                                    .wait = idemip_output_wait};
 EMBED_END_DECLS
 
 #endif // (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT

@@ -1755,6 +1755,48 @@ void idemip_igmp_tick(uint8_t *work)
     }
 }
 
+void idemip_igmp_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    IgmpIo *const io = IGMP_IO(work);
+    const IgmpCtx *const ctx = IGMP_CTX(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (!igmp_ready(work))
+    {
+        return;
+    }
+    const uint32_t now = io->tick_args.now_ms;
+    uint32_t until = IDEMIP_TIMEOUT_FOREVER;
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_NETIF_COUNT; i++)
+    {
+        const IgmpLink *const link = &ctx->link[i];
+        until = link->v1_on ? ms.sooner(until, now, link->v1_deadline_ms) : until;
+        until = link->v2_on ? ms.sooner(until, now, link->v2_deadline_ms) : until;
+        until = link->gq_on ? ms.sooner(until, now, link->gq_deadline_ms) : until;
+    }
+    for (uint8_t i = 0u; i < IDEMIP_IGMP_GROUPS; i++)
+    {
+        const IgmpGroupFields *const group = IGMP_GROUP_AT(work, i);
+        if (!group->used)
+        {
+            continue;
+        }
+        const embed_bool newest = (embed_bool)(igmp_version(&ctx->link[group->netif]) == IDEMIP_IGMP_V3);
+        const embed_bool answer = newest ? group->pending : (embed_bool)(group->state == IDEMIP_IGMP_DELAYING_MEMBER);
+        until = answer ? ms.sooner(until, now, group->deadline_ms) : until;
+        until = (newest && group->rtx_on) ? ms.sooner(until, now, group->rtx_deadline_ms) : until;
+    }
+#if IDEMIP_ENABLE_IP_OUTPUT
+    until = (ctx->held_len != 0u) ? 0u : until; // a message waits for a place
+#endif
+    io->until_ms = until;
+    io->status = IDEMIP_OK;
+}
+
 // --- the IGMPv3 Query fields -----------------------------------------------
 
 // RFC 9776 sec 4.1.1: "If Max Resp Code < 128, Max Resp Time = Max Resp Code". At or above it the code

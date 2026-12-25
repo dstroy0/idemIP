@@ -553,6 +553,7 @@ typedef struct
     IdemIpTcpState state;
 
     IdemIpStatus status;
+    uint32_t until_ms;
     TcpOutReply reply;
     TcpOutResult res;
     uint16_t pcb;
@@ -621,6 +622,9 @@ typedef struct
  * it said. The size goes down, and the first segment that the path does not take goes again at once (RFC 1191 sec 6.4,
  * RFC 8201 sec 5.4). OK for a message that says nothing new, which changes nothing. ERR for a connection with no data
  * yet
+ * @var TcpOutNs::wait        the milliseconds from @ref TcpOutRunArgs::now_ms to the next work of tick, into
+ *                            @ref TcpOutIo::until_ms: 0 for work that is due, and IDEMIP_TIMEOUT_FOREVER for none. It
+ *                            changes no connection, but the TCB in the operand blocks is another one after it
  * @var TcpOutNs::tick        run one timer that is due. OK where one ran, and the caller calls again. BUSY where none
  * is due, or the send path has no place
  * @var TcpOutNs::build       write one sec 3.1 header, its sec 3.2 options and the data into
@@ -736,6 +740,7 @@ typedef struct
     void (*const arrive)(uint8_t *work);
     void (*const too_big)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
     void (*const build)(uint8_t *work);
     void (*const send)(uint8_t *work);
     void (*const ack)(uint8_t *work);
@@ -784,6 +789,7 @@ void idemip_tcp_out_abort(uint8_t *work);
 void idemip_tcp_out_arrive(uint8_t *work);
 void idemip_tcp_out_too_big(uint8_t *work);
 void idemip_tcp_out_tick(uint8_t *work);
+void idemip_tcp_out_wait(uint8_t *work);
 void idemip_tcp_out_build(uint8_t *work);
 void idemip_tcp_out_send(uint8_t *work);
 void idemip_tcp_out_ack(uint8_t *work);
@@ -838,6 +844,7 @@ EMBED_TABLE_STORAGE TcpOutNs TcpOut EMBED_UNUSED = {.clear = idemip_tcp_out_clea
                                                     .arrive = idemip_tcp_out_arrive,
                                                     .too_big = idemip_tcp_out_too_big,
                                                     .tick = idemip_tcp_out_tick,
+                                                    .wait = idemip_tcp_out_wait,
                                                     .build = idemip_tcp_out_build,
                                                     .send = idemip_tcp_out_send,
                                                     .ack = idemip_tcp_out_ack,

@@ -2620,6 +2620,70 @@ static void nd6_solicit_sent(uint8_t *work)
 #endif
 }
 
+// The milliseconds from @p now to the soonest deadline of a table or of the Router Solicitation schedule.
+static uint32_t nd6_soonest(uint8_t *work, uint32_t now)
+{
+    const Nd6Ctx *const ctx = ND6_CTX(work);
+    uint32_t soonest = ctx->rtr_soliciting ? nd6_remaining(now, ctx->rtr_solicit_ms) : 0xFFFFFFFFu;
+    for (uint8_t i = 0u; i < ND6_NEIGHBORS; i++)
+    {
+        const Nd6Neighbor *n = ND6_NEIGHBOR_AT(work, i);
+        if (n->used && nd6_has_timer(n))
+        {
+            uint32_t rem = nd6_remaining(now, n->next_event_ms);
+            soonest = (rem < soonest) ? rem : soonest;
+        }
+    }
+    for (uint8_t i = 0u; i < ND6_PREFIXES; i++)
+    {
+        const Nd6Prefix *p = ND6_PREFIX_AT(work, i);
+        if (p->used && !p->infinite)
+        {
+            uint32_t rem = nd6_remaining(now, p->invalidate_ms);
+            soonest = (rem < soonest) ? rem : soonest;
+        }
+    }
+    for (uint8_t i = 0u; i < ND6_ROUTERS; i++)
+    {
+        const Nd6Router *r = ND6_ROUTER_AT(work, i);
+        if (r->used && !r->infinite)
+        {
+            uint32_t rem = nd6_remaining(now, r->invalidate_ms);
+            soonest = (rem < soonest) ? rem : soonest;
+        }
+    }
+    for (uint8_t i = 0u; i < ND6_ROUTES; i++)
+    {
+        const Nd6Route *rt = ND6_ROUTE_AT(work, i);
+        if (rt->used && !rt->infinite)
+        {
+            const uint32_t rem = nd6_remaining(now, rt->invalidate_ms);
+            soonest = (rem < soonest) ? rem : soonest;
+        }
+    }
+#if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
+    for (uint8_t i = 0u; i < ND6_ROUTER_PREFIXES; i++)
+    {
+        const Nd6RouterPrefix *e = ND6_ROUTER_PREFIX_AT(work, i);
+        if (e->used && !e->infinite)
+        {
+            const uint32_t rem = nd6_remaining(now, e->invalidate_ms);
+            soonest = (rem < soonest) ? rem : soonest;
+        }
+    }
+#endif
+    for (uint8_t i = 0u; i < ND6_PENDINGS; i++)
+    {
+        const Nd6Pending *p = ND6_PENDING_AT(work, i);
+        if (p->used)
+        {
+            uint32_t rem = nd6_remaining(now, p->deadline_ms);
+            soonest = (rem < soonest) ? rem : soonest;
+        }
+    }
+    return soonest;
+}
+
 // RFC 4861 sec 6.3.5 ages the Prefix List and the Default Router List, and sec 7.3.3 walks the
 // reachability machine. One event comes back per sweep, a released frame before a due solicitation,
 // since a released frame carries the descriptor the caller has to unpin.
@@ -2837,65 +2901,7 @@ static void nd6_sweep(uint8_t *work)
         reported = EMBED_TRUE;
     }
 
-    // The soonest deadline any table or the Router Solicitation schedule still holds, so the caller
-    // knows when to come back.
-    uint32_t soonest = ctx->rtr_soliciting ? nd6_remaining(now, ctx->rtr_solicit_ms) : 0xFFFFFFFFu;
-    for (uint8_t i = 0u; i < ND6_NEIGHBORS; i++)
-    {
-        const Nd6Neighbor *n = ND6_NEIGHBOR_AT(work, i);
-        if (n->used && nd6_has_timer(n))
-        {
-            uint32_t rem = nd6_remaining(now, n->next_event_ms);
-            soonest = (rem < soonest) ? rem : soonest;
-        }
-    }
-    for (uint8_t i = 0u; i < ND6_PREFIXES; i++)
-    {
-        const Nd6Prefix *p = ND6_PREFIX_AT(work, i);
-        if (p->used && !p->infinite)
-        {
-            uint32_t rem = nd6_remaining(now, p->invalidate_ms);
-            soonest = (rem < soonest) ? rem : soonest;
-        }
-    }
-    for (uint8_t i = 0u; i < ND6_ROUTERS; i++)
-    {
-        const Nd6Router *r = ND6_ROUTER_AT(work, i);
-        if (r->used && !r->infinite)
-        {
-            uint32_t rem = nd6_remaining(now, r->invalidate_ms);
-            soonest = (rem < soonest) ? rem : soonest;
-        }
-    }
-    for (uint8_t i = 0u; i < ND6_ROUTES; i++)
-    {
-        const Nd6Route *rt = ND6_ROUTE_AT(work, i);
-        if (rt->used && !rt->infinite)
-        {
-            const uint32_t rem = nd6_remaining(now, rt->invalidate_ms);
-            soonest = (rem < soonest) ? rem : soonest;
-        }
-    }
-#if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
-    for (uint8_t i = 0u; i < ND6_ROUTER_PREFIXES; i++)
-    {
-        const Nd6RouterPrefix *e = ND6_ROUTER_PREFIX_AT(work, i);
-        if (e->used && !e->infinite)
-        {
-            const uint32_t rem = nd6_remaining(now, e->invalidate_ms);
-            soonest = (rem < soonest) ? rem : soonest;
-        }
-    }
-#endif
-    for (uint8_t i = 0u; i < ND6_PENDINGS; i++)
-    {
-        const Nd6Pending *p = ND6_PENDING_AT(work, i);
-        if (p->used)
-        {
-            uint32_t rem = nd6_remaining(now, p->deadline_ms);
-            soonest = (rem < soonest) ? rem : soonest;
-        }
-    }
+    const uint32_t soonest = nd6_soonest(work, now);
     io->next_event_ms = now + ((soonest == 0xFFFFFFFFu) ? 0u : soonest);
     io->expired = expired;
     io->status = (expired != 0u || reported) ? IDEMIP_OK : IDEMIP_BUSY;
@@ -2937,6 +2943,37 @@ void idemip_nd6_tick(uint8_t *work)
     }
 #endif
     nd6_sweep(work);
+}
+
+void idemip_nd6_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Nd6Io *const io = ND6_IO(work);
+    const Nd6Ctx *const ctx = ND6_CTX(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (!ctx->ready)
+    {
+        return;
+    }
+    const uint32_t now = io->tick_args.now_ms;
+    uint32_t until = ms.sooner(nd6_soonest(work, now), now, ctx->reachable_redraw_ms);
+    for (uint8_t i = 0u; i < ND6_DESTINATIONS; i++)
+    {
+        const Nd6Destination *const dest = ND6_DESTINATION_AT(work, i);
+#if IDEMIP_PMTU6_PROBE_MS != 0xFFFFFFFFu
+        until = (dest->pmtu != 0u) ? ms.sooner(until, now, dest->pmtu_ms + IDEMIP_PMTU6_PROBE_MS) : until;
+#endif
+        if (dest->used && dest->neighbor < ND6_NEIGHBORS && !ND6_NEIGHBOR_AT(work, dest->neighbor)->used)
+        {
+            until = 0u; // the next hop is gone, and the sweep ends the destination
+        }
+    }
+    io->until_ms = until;
+    io->status = IDEMIP_OK;
 }
 
 // RFC 4861 sec 6.3.7 lists the events that start the schedule, and a new one restarts it: a host

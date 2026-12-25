@@ -444,3 +444,14 @@ void test_the_state_and_the_pad_share_no_bit(void)
     TEST_ASSERT_EQUAL_UINT32((uint32_t)IDEMIP_CLOCK_PAD_OVER, word >> IDEMIP_CLOCK_PAD_SHIFT);
     TEST_ASSERT_EQUAL_UINT32(time_determinism.pad_ticks(g_pads), word & IDEMIP_CLOCK_PAD_MASK);
 }
+
+// A wait is a distance on a clock that wraps: a deadline behind the clock is due, and the smaller of two waits stays.
+void test_the_sooner_of_two_waits(void)
+{
+    TEST_ASSERT_EQUAL_UINT32(5u, ms.sooner(IDEMIP_TIMEOUT_FOREVER, 100u, 105u));
+    TEST_ASSERT_EQUAL_UINT32(3u, ms.sooner(3u, 100u, 105u));
+    TEST_ASSERT_EQUAL_UINT32(0u, ms.sooner(3u, 100u, 100u));
+    TEST_ASSERT_EQUAL_UINT32(0u, ms.sooner(3u, 100u, 99u));
+    TEST_ASSERT_EQUAL_UINT32(0u, ms.sooner(3u, 5u, 0xFFFFFFF0u));
+    TEST_ASSERT_EQUAL_UINT32(21u, ms.sooner(IDEMIP_TIMEOUT_FOREVER, 0xFFFFFFF0u, 5u));
+}

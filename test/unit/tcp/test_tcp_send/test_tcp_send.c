@@ -1181,6 +1181,10 @@ static void tick_at(uint32_t now_ms)
     TickIo *const ti = IDEMIP_TICK_IO(tick_mem);
     g_now = now_ms;
     ti->open_args = (TickOpenArgs){.now_ms = now_ms};
+    Tick.wait(tick_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
+    const uint32_t until = ti->until_ms;
+    const unsigned logged = g_logged;
     Tick.open(tick_mem);
     for (Tick.drain(tick_mem); ti->status == IDEMIP_OK; Tick.drain(tick_mem))
     {
@@ -1195,8 +1199,11 @@ static void tick_at(uint32_t now_ms)
     }
     for (Tick.flush(tick_mem); ti->status == IDEMIP_OK; Tick.flush(tick_mem))
     {
+        steps++;
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_TICK_PHASE_DONE, ti->phase);
+    TEST_ASSERT_FALSE_MESSAGE(until != 0u && (steps != 0u || g_logged != logged),
+                              "the tick had work before the wait ended");
 }
 
 // The options of a SYN that TcpOut sent.
@@ -3633,7 +3640,7 @@ void test_an_abort_in_each_state(void)
 void test_each_entry_refuses_what_is_not_there(void)
 {
     void (*const entries[])(uint8_t *) = {TcpOut.connect, TcpOut.write,  TcpOut.taken, TcpOut.close,
-                                          TcpOut.abort,   TcpOut.arrive, TcpOut.tick};
+                                          TcpOut.abort,   TcpOut.arrive, TcpOut.tick,  TcpOut.wait};
     const TcpOutBindArgs units = {
         .stats = stats_mem, .netif = netif_mem, .output = output_mem, .tcp_pcb = pcb_mem, .tcp_isn = isn_mem};
     const uint16_t pcb = opening();
@@ -3654,7 +3661,9 @@ void test_each_entry_refuses_what_is_not_there(void)
         io()->run_args = args;
         io()->run_args.pcb = IDEMIP_TCP_PCBS;
         entries[i](work);
-        TEST_ASSERT_EQUAL_INT((entries[i] == TcpOut.tick) ? IDEMIP_BUSY : IDEMIP_ERR, io()->status);
+        // The last two take no TCB.
+        const IdemIpStatus all = (entries[i] == TcpOut.wait) ? IDEMIP_OK : IDEMIP_ERR;
+        TEST_ASSERT_EQUAL_INT((entries[i] == TcpOut.tick) ? IDEMIP_BUSY : all, io()->status);
     }
     io()->run_args = args;
     TcpOut.taken(work);

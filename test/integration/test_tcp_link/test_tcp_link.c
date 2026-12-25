@@ -108,6 +108,7 @@ typedef struct
     embed_bool based; // base has its value
     embed_bool closed;
     embed_bool reset;
+    uint32_t slept; // the ticks before the end of a wait
 } Host;
 
 typedef struct
@@ -619,10 +620,16 @@ static void take_frame(Host *h, const Packet *p)
     }
 }
 
+// The wait says when the next tick has work. So a tick before then runs no step and sends no frame, and a host that
+// sleeps for the wait misses nothing. A wait of zero with no work is a host that does not sleep.
 static void run_tick(Host *h)
 {
     TickIo *const ti = IDEMIP_TICK_IO(h->u.tick);
     ti->open_args = (TickOpenArgs){.now_ms = g_now};
+    Tick.wait(h->u.tick);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
+    const uint32_t until = ti->until_ms;
+    const uint32_t claims = g_claims[g_at];
     Tick.open(h->u.tick);
     for (Tick.drain(h->u.tick); ti->status == IDEMIP_OK; Tick.drain(h->u.tick))
     {
@@ -636,7 +643,14 @@ static void run_tick(Host *h)
     }
     for (Tick.flush(h->u.tick); ti->status == IDEMIP_OK; Tick.flush(h->u.tick))
     {
+        steps++;
     }
+    const embed_bool worked = (embed_bool)(steps != 0u || g_claims[g_at] != claims);
+    TEST_ASSERT_FALSE_MESSAGE(until != 0u && worked, "the tick had work before the wait ended");
+    TEST_ASSERT_FALSE_MESSAGE(until == 0u && !worked && g_now != START, "the wait ended and the tick had no work");
+    h->slept += (until != 0u) ? 1u : 0u;
+    Tick.wait(h->u.tick);
+    TEST_ASSERT_NOT_EQUAL_UINT32_MESSAGE(0u, ti->until_ms, "a tick has just run");
 }
 
 static void step(uint8_t at)
@@ -828,6 +842,7 @@ static void run(const Run *r)
         TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, tp->ctl.rtx_deadline);
         TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, rack_timer(&tp->ctl));
         TEST_ASSERT_EQUAL_UINT32(IDEMIP_TCP_TIMER_OFF, tp->ctl.persist_deadline);
+        TEST_ASSERT_NOT_EQUAL_UINT32_MESSAGE(0u, h->slept, "the host never slept");
     }
 }
 

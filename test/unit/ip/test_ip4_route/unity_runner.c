@@ -85,6 +85,7 @@ extern void test_remove_can_take_one_gateway(void);
 extern void test_a_row_that_the_table_made_gives_its_place(void);
 extern void test_the_gateway_of_an_interface_is_a_default_route(void);
 extern void test_an_interface_has_a_part_in_the_choice(void);
+extern void test_the_wait_reaches_the_end_of_an_estimate(void);
 
 
 /*=======Mock Management=====*/
@@ -223,6 +224,7 @@ int main(void)
   run_test(test_a_row_that_the_table_made_gives_its_place, "test_a_row_that_the_table_made_gives_its_place", 1391);
   run_test(test_the_gateway_of_an_interface_is_a_default_route, "test_the_gateway_of_an_interface_is_a_default_route", 1435);
   run_test(test_an_interface_has_a_part_in_the_choice, "test_an_interface_has_a_part_in_the_choice", 1504);
+  run_test(test_the_wait_reaches_the_end_of_an_estimate, "test_the_wait_reaches_the_end_of_an_estimate", 1559);
 
   return UNITY_END();
 }

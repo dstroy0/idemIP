@@ -1926,6 +1926,91 @@ void idemip_output_tick(uint8_t *work)
     io->status = out_turn(work) ? IDEMIP_OK : IDEMIP_BUSY;
 }
 
+// The time to the end of the wait of one row for its hardware address. An answer that is in the table is work at once.
+// Each request and each solicitation is a timer of the table.
+static uint32_t out_until(uint8_t *work, uint8_t index)
+{
+    const OutRow *const row = OUT_ROW_AT(work, index);
+    const uint32_t now = OUT_IO(work)->now_ms;
+    uint32_t until = 0u;
+#if IDEMIP_ENABLE_IPV4
+    if (row->f.version == IDEMIP_IP4_VERSION)
+    {
+        uint8_t *const arp = OUT_CTX(work)->units.arp;
+        IDEMIP_ARP_IO(arp)->find_args = (ArpFindArgs){
+            .spa = idemip_rd32(row->f.next_hop), .pro = (uint16_t)IDEMIP_ARP_PRO_IPV4, .netif = row->f.netif};
+        ArpTable.find(arp);
+        if (IDEMIP_ARP_IO(arp)->status == IDEMIP_BUSY)
+        {
+            until = ms.sooner(IDEMIP_TIMEOUT_FOREVER, now, row->f.since_ms + (uint32_t)IDEMIP_ARP_MAXPENDING_S * 1000u);
+        }
+    }
+#endif
+#if IDEMIP_ENABLE_IPV6
+    uint8_t *const cache = OUT_CTX(work)->nd6[row->f.netif];
+    if (row->f.version == IDEMIP_IP6_VERSION && cache != NULL)
+    {
+        Nd6Io *const nd = IDEMIP_ND6_IO(cache);
+        nd->neighbor_args = (Nd6NeighborArgs){.addr = row->f.next_hop};
+        Nd6.neighbor_find(cache);
+        if (nd->status == IDEMIP_OK)
+        {
+            until = (nd->state == IDEMIP_ND6_INCOMPLETE) ? IDEMIP_TIMEOUT_FOREVER : 0u;
+        }
+        else if (!row->f.asked)
+        {
+            until = ms.sooner(IDEMIP_TIMEOUT_FOREVER, now, row->f.since_ms + OUT_ND6_WAIT_MS); // the cache is full
+        }
+    }
+#endif
+    return until;
+}
+
+void idemip_output_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    OutputIo *const io = OUT_IO(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (!out_ready(work) || OUT_CTX(work)->units.netif == NULL)
+    {
+        return;
+    }
+    uint32_t until = IDEMIP_TIMEOUT_FOREVER;
+#if IDEMIP_ENABLE_IPV4
+    uint8_t *const table = OUT_CTX(work)->units.ip4_route;
+    if (table != NULL)
+    {
+        IDEMIP_IP4_ROUTE_IO(table)->now_ms = io->now_ms;
+        Ip4Route.wait(table);
+        until = IDEMIP_IP4_ROUTE_IO(table)->until_ms;
+    }
+#endif
+    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
+    {
+        until = (OUT_IF_AT(work, i)->f.held_len != 0u) ? 0u : until;
+    }
+    for (uint8_t i = 0u; i < IDEMIP_OUTPUT_DATAGRAMS && until != 0u; i++)
+    {
+        const OutRow *const row = OUT_ROW_AT(work, i);
+        if (row->f.state == OUT_STATE_FREE)
+        {
+            continue;
+        }
+        // A datagram to this host does not resolve. An interface that went away ends its datagrams at once.
+        const embed_bool asks =
+            (embed_bool)(row->f.state == OUT_STATE_RESOLVE && OUT_IF_AT(work, row->f.netif)->f.dma != NULL &&
+                         out_usable(out_netif(work, row->f.netif)));
+        const uint32_t one = asks ? out_until(work, i) : 0u;
+        until = (one < until) ? one : until;
+    }
+    io->until_ms = until;
+    io->status = IDEMIP_OK;
+}
+
 EMBED_END_DECLS
 
 #endif // (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT

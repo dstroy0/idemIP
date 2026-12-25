@@ -220,6 +220,7 @@ typedef struct
     Mld6BindArgs bind_args;
 
     IdemIpStatus status;
+    uint32_t until_ms;
     const uint8_t *group;
     const uint8_t *dest;
     size_t out_len;
@@ -302,6 +303,8 @@ typedef struct
  * @var Mld6Ns::write     build the MLDv2 Report the last call owes
  * @var Mld6Ns::resend    report every group of an interface again, as RFC 9777 sec 5.2.14 asks once a
  *                        valid link-local address is available
+ * @var Mld6Ns::wait      the milliseconds from @ref Mld6TickArgs::now_ms to the next timer of tick, into
+ *                         @ref Mld6Io::until_ms: 0 for work that is due, and IDEMIP_TIMEOUT_FOREVER for none
  */
 typedef struct
 {
@@ -314,6 +317,7 @@ typedef struct
     void (*const query_in)(uint8_t *work);
     void (*const report_in)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
     void (*const write)(uint8_t *work);
     void (*const resend)(uint8_t *work);
 } Mld6Ns;
@@ -330,6 +334,7 @@ void idemip_mld6_find(uint8_t *work);
 void idemip_mld6_query_in(uint8_t *work);
 void idemip_mld6_report_in(uint8_t *work);
 void idemip_mld6_tick(uint8_t *work);
+void idemip_mld6_wait(uint8_t *work);
 void idemip_mld6_write(uint8_t *work);
 void idemip_mld6_resend(uint8_t *work);
 
@@ -352,6 +357,7 @@ EMBED_TABLE_STORAGE Mld6Ns Mld6 EMBED_UNUSED = {.clear = idemip_mld6_clear,
                                                 .query_in = idemip_mld6_query_in,
                                                 .report_in = idemip_mld6_report_in,
                                                 .tick = idemip_mld6_tick,
+                                                .wait = idemip_mld6_wait,
                                                 .write = idemip_mld6_write,
                                                 .resend = idemip_mld6_resend};
 // RFC 2710 sec 3 draws Type, Code, Checksum, Maximum Response Delay and Reserved above the 16-octet

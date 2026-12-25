@@ -398,6 +398,7 @@ typedef struct
     Nd6TickArgs tick_args;
 
     IdemIpStatus status;
+    uint32_t until_ms;
     const uint8_t *lladdr;
     const uint8_t *next_hop;
     const uint8_t *target;
@@ -561,6 +562,8 @@ typedef struct
  *                              the Router Solicitation schedule. Reports one event per call: a
  *                              released frame, then a due Neighbor Solicitation, then a due Router
  *                              Solicitation, and IDEMIP_BUSY when nothing was due.
+ * @var Nd6Ns::wait      the milliseconds from @ref Nd6TickArgs::now_ms to the next work of tick, into
+ *                         @ref Nd6Io::until_ms: 0 for work that is due, and IDEMIP_TIMEOUT_FOREVER for none
  */
 typedef struct
 {
@@ -587,6 +590,7 @@ typedef struct
     void (*const params_get)(uint8_t *work);
     void (*const solicit_start)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
 } Nd6Ns;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -615,6 +619,7 @@ void idemip_nd6_params_set(uint8_t *work);
 void idemip_nd6_params_get(uint8_t *work);
 void idemip_nd6_solicit_start(uint8_t *work);
 void idemip_nd6_tick(uint8_t *work);
+void idemip_nd6_wait(uint8_t *work);
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -648,7 +653,8 @@ EMBED_TABLE_STORAGE Nd6Ns Nd6 EMBED_UNUSED = {.clear = idemip_nd6_clear,
                                               .params_set = idemip_nd6_params_set,
                                               .params_get = idemip_nd6_params_get,
                                               .solicit_start = idemip_nd6_solicit_start,
-                                              .tick = idemip_nd6_tick};
+                                              .tick = idemip_nd6_tick,
+                                              .wait = idemip_nd6_wait};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_IPV6

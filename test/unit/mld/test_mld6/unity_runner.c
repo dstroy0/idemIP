@@ -109,6 +109,7 @@ extern void test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range(voi
 extern void test_rfc9777_an_older_query_is_reported_for_the_log(void);
 extern void test_rfc9777_the_host_compatibility_mode_can_be_disabled(void);
 extern void test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel(void);
+extern void test_the_wait_reaches_each_timer(void);
 
 
 /*=======Mock Management=====*/
@@ -269,6 +270,7 @@ int main(void)
   run_test(test_rfc9777_an_older_query_is_reported_for_the_log, "test_rfc9777_an_older_query_is_reported_for_the_log", 2269);
   run_test(test_rfc9777_the_host_compatibility_mode_can_be_disabled, "test_rfc9777_the_host_compatibility_mode_can_be_disabled", 2289);
   run_test(test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel, "test_rfc4604_an_older_report_does_not_suppress_the_record_of_a_channel", 2310);
+  run_test(test_the_wait_reaches_each_timer, "test_the_wait_reaches_each_timer", 2360);
 
   return UNITY_END();
 }

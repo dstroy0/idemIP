@@ -94,6 +94,7 @@ extern void test_the_mask_says_which_fields_the_rule_reads(void);
 #if (IDEMIP_ENABLE_IPV6)
 extern void test_an_address_is_taken_on_its_own_terms_and_its_lifetimes_in_order(void);
 #endif
+extern void test_the_wait_reaches_each_lifetime(void);
 
 
 /*=======Mock Management=====*/
@@ -238,6 +239,7 @@ int main(void)
 #if (IDEMIP_ENABLE_IPV6)
   run_test(test_an_address_is_taken_on_its_own_terms_and_its_lifetimes_in_order, "test_an_address_is_taken_on_its_own_terms_and_its_lifetimes_in_order", 1746);
 #endif
+  run_test(test_the_wait_reaches_each_lifetime, "test_the_wait_reaches_each_lifetime", 1800);
 
   return UNITY_END();
 }

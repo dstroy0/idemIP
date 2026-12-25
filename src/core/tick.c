@@ -968,4 +968,127 @@ void idemip_tick_flush(uint8_t *work)
     io->status = IDEMIP_BUSY;
 }
 
+static uint32_t t_less(uint32_t one, uint32_t other)
+{
+    return (one < other) ? one : other;
+}
+
+// The time to the next work of each unit that the service phase and the flush phase run.
+static uint32_t t_until(uint8_t *work, uint32_t now)
+{
+    const TickCtx *const ctx = T_CTX(work);
+    uint32_t until = IDEMIP_TIMEOUT_FOREVER;
+#if IDEMIP_ENABLE_IPV4
+    if (ctx->arp != NULL)
+    {
+        IDEMIP_ARP_IO(ctx->arp)->now_ms = now;
+        ArpTable.wait(ctx->arp);
+        until = t_less(until, IDEMIP_ARP_IO(ctx->arp)->until_ms);
+    }
+    if (ctx->ip4_reass != NULL)
+    {
+        IDEMIP_IP4_REASS_IO(ctx->ip4_reass)->now_ms = now;
+        Ip4Reass.wait(ctx->ip4_reass);
+        until = t_less(until, IDEMIP_IP4_REASS_IO(ctx->ip4_reass)->until_ms);
+    }
+    if (ctx->igmp != NULL)
+    {
+        IDEMIP_IGMP_IO(ctx->igmp)->tick_args.now_ms = now;
+        Igmp.wait(ctx->igmp);
+        until = t_less(until, IDEMIP_IGMP_IO(ctx->igmp)->until_ms);
+    }
+#endif
+#if IDEMIP_ENABLE_IPV6
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_NETIF_COUNT; i++)
+    {
+        uint8_t *const cache = T_IF_AT(work, i)->f.nd6;
+        if (cache != NULL)
+        {
+            IDEMIP_ND6_IO(cache)->tick_args.now_ms = now;
+            Nd6.wait(cache);
+            until = t_less(until, IDEMIP_ND6_IO(cache)->until_ms);
+        }
+    }
+    if (ctx->ip6_reass != NULL)
+    {
+        IDEMIP_IP6_REASS_IO(ctx->ip6_reass)->tick_args.now_ms = now;
+        Ip6Reass.wait(ctx->ip6_reass);
+        until = t_less(until, IDEMIP_IP6_REASS_IO(ctx->ip6_reass)->until_ms);
+    }
+    if (ctx->mld6 != NULL)
+    {
+        IDEMIP_MLD6_IO(ctx->mld6)->tick_args.now_ms = now;
+        Mld6.wait(ctx->mld6);
+        until = t_less(until, IDEMIP_MLD6_IO(ctx->mld6)->until_ms);
+    }
+    if (ctx->netif != NULL)
+    {
+        IDEMIP_NETIF_IO(ctx->netif)->now_ms = now;
+        Netif.wait(ctx->netif);
+        until = t_less(until, IDEMIP_NETIF_IO(ctx->netif)->until_ms);
+    }
+#endif
+#if IDEMIP_ENABLE_TCP && IDEMIP_ENABLE_IP_OUTPUT
+    if (ctx->tcp_out != NULL)
+    {
+        IDEMIP_TCP_OUT_IO(ctx->tcp_out)->run_args.now_ms = now;
+        TcpOut.wait(ctx->tcp_out);
+        until = t_less(until, IDEMIP_TCP_OUT_IO(ctx->tcp_out)->until_ms);
+    }
+#endif
+#if IDEMIP_ENABLE_TCP
+    if (ctx->dispatch != NULL)
+    {
+        Dispatch.wait(ctx->dispatch);
+        until = t_less(until, IDEMIP_DISPATCH_IO(ctx->dispatch)->until_ms);
+    }
+#endif
+#if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
+    if (ctx->output != NULL)
+    {
+        IDEMIP_OUTPUT_IO(ctx->output)->now_ms = now;
+        Output.wait(ctx->output);
+        until = t_less(until, IDEMIP_OUTPUT_IO(ctx->output)->until_ms);
+    }
+#endif
+    if (ctx->timeouts != NULL)
+    {
+        IDEMIP_TIMEOUTS_IO(ctx->timeouts)->tick_args.now_ms = now;
+        Timeouts.tick(ctx->timeouts);
+        until = t_less(until, IDEMIP_TIMEOUTS_IO(ctx->timeouts)->until_ms);
+    }
+    if (ctx->loopif != NULL && IDEMIP_LOOPIF_IO(ctx->loopif)->held != 0u)
+    {
+        until = 0u; // the drain phase has a frame of this host
+    }
+    return until;
+}
+
+void idemip_tick_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    TickIo *const io = T_IO(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (!t_ready(work))
+    {
+        return;
+    }
+    const TickCtx *const ctx = T_CTX(work);
+    const embed_bool done = (embed_bool)(ctx->phase == (uint8_t)IDEMIP_TICK_PHASE_DONE);
+    if (!done && ctx->phase != (uint8_t)IDEMIP_TICK_PHASE_IDLE)
+    {
+        return;
+    }
+    const uint32_t now = io->open_args.now_ms;
+    const uint32_t until = t_until(work, now);
+    // The tick of this millisecond did all the work that has a place. The rest waits for the ring of the driver, and
+    // the next millisecond is soon enough to look at it again.
+    io->until_ms = (until == 0u && done && ctx->now_ms == now) ? 1u : until;
+    io->status = IDEMIP_OK;
+}
+
 EMBED_END_DECLS

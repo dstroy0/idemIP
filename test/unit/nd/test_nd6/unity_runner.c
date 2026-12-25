@@ -190,6 +190,8 @@ extern void test_a_change_to_the_record_sends_the_sources_under_the_prefix_back_
 #endif
 extern void test_a_read_of_the_host_variables_changes_none(void);
 extern void test_an_estimate_ends_after_its_time(void);
+extern void test_the_wait_reaches_each_solicitation(void);
+extern void test_the_wait_reaches_each_lifetime(void);
 
 
 /*=======Mock Management=====*/
@@ -428,6 +430,8 @@ int main(void)
 #endif
   run_test(test_a_read_of_the_host_variables_changes_none, "test_a_read_of_the_host_variables_changes_none", 4164);
   run_test(test_an_estimate_ends_after_its_time, "test_an_estimate_ends_after_its_time", 4186);
+  run_test(test_the_wait_reaches_each_solicitation, "test_the_wait_reaches_each_solicitation", 4233);
+  run_test(test_the_wait_reaches_each_lifetime, "test_the_wait_reaches_each_lifetime", 4273);
 
   return UNITY_END();
 }

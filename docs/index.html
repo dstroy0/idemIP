@@ -435,6 +435,10 @@ ArpTable.find(arp_w);                               <span class="c">// 2. call</
       <p>Three stages, in order, on a millisecond clock the caller reads once per pass: drain
       receive, run each service's timers, flush deferred transmit. A later stage consumes what an
       earlier one produced.</p></li>
+    <li><b>wait</b>
+      <p><code>Tick.wait</code> gives the milliseconds to the next work of every unit that the tick
+      drives: 0 for work that is due, and <code>IDEMIP_TIMEOUT_FOREVER</code> for none. The caller
+      sleeps for that time, or until the driver has a frame.</p></li>
   </ol>
 
   <h3>The tick enforces its own phase</h3>

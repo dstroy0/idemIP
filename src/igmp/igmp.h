@@ -397,6 +397,7 @@ typedef struct
     uint32_t dest;
     uint32_t deadline_ms;
     IdemIpStatus status;
+    uint32_t until_ms;
     IdemIpIgmpState state;
     IdemIpIgmpMode mode;
     IdemIpIgmpVersion version;
@@ -479,6 +480,8 @@ typedef struct
  * @var IgmpNs::report_in another host's IGMPv1 or IGMPv2 Report arrived, which suppresses this node's
  * @var IgmpNs::tick      fire one due timer, and count every timer due
  * @var IgmpNs::write     build the IGMPv3 Report the last call owes
+ * @var IgmpNs::wait      the milliseconds from @ref IgmpTickArgs::now_ms to the next timer of tick, into
+ *                         @ref IgmpIo::until_ms: 0 for work that is due, and IDEMIP_TIMEOUT_FOREVER for none
  */
 typedef struct
 {
@@ -491,6 +494,7 @@ typedef struct
     void (*const query_in)(uint8_t *work);
     void (*const report_in)(uint8_t *work);
     void (*const tick)(uint8_t *work);
+    void (*const wait)(uint8_t *work);
     void (*const write)(uint8_t *work);
 } IgmpNs;
 
@@ -506,6 +510,7 @@ void idemip_igmp_find(uint8_t *work);
 void idemip_igmp_query_in(uint8_t *work);
 void idemip_igmp_report_in(uint8_t *work);
 void idemip_igmp_tick(uint8_t *work);
+void idemip_igmp_wait(uint8_t *work);
 void idemip_igmp_write(uint8_t *work);
 
 /**
@@ -527,6 +532,7 @@ EMBED_TABLE_STORAGE IgmpNs Igmp EMBED_UNUSED = {.clear = idemip_igmp_clear,
                                                 .query_in = idemip_igmp_query_in,
                                                 .report_in = idemip_igmp_report_in,
                                                 .tick = idemip_igmp_tick,
+                                                .wait = idemip_igmp_wait,
                                                 .write = idemip_igmp_write};
 
 /**

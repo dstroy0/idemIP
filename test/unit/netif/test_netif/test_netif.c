@@ -1784,3 +1784,50 @@ void test_an_address_is_taken_on_its_own_terms_and_its_lifetimes_in_order(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
 }
 #endif
+
+#if IDEMIP_ENABLE_IPV6
+static uint32_t wait_at(uint32_t now_ms)
+{
+    IDEMIP_NETIF_IO(work_a)->now_ms = now_ms;
+    Netif.wait(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
+    return IDEMIP_NETIF_IO(work_a)->until_ms;
+}
+#endif
+
+// RFC 4862 sec 5.5.4: the preferred lifetime ends and then the valid one, and the wait names each. An infinite lifetime
+// has no end. One past the span of the clock has a wait that ends before the clock wraps, so no wrap is lost.
+void test_the_wait_reaches_each_lifetime(void)
+{
+#if IDEMIP_ENABLE_IPV6
+    Netif.wait(NULL);
+    Netif.wait(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status, "no clear ran");
+    Netif.clear(work_a);
+    up(work_a, 0u, phy_a, g_mac_a, 1500u);
+    const uint32_t start = 0xFFFFF000u; // the clock goes through zero
+    tick(work_a, start);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(start));
+    add6(work_a, 0u, g_addr6_a, IDEMIP_NETIF_ADDR6_PREFERRED, IDEMIP_NETIF_LIFETIME_INFINITE,
+         IDEMIP_NETIF_LIFETIME_INFINITE);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(start));
+    add6(work_a, 0u, g_addr6_a, IDEMIP_NETIF_ADDR6_PREFERRED, 16777216u, 16777216u);
+    TEST_ASSERT_EQUAL_UINT32(0x7FFFFFFFu, wait_at(start));
+    add6(work_a, 0u, g_addr6_a, IDEMIP_NETIF_ADDR6_PREFERRED, 10u, 30u);
+    TEST_ASSERT_EQUAL_UINT32(10000u, wait_at(start));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(4000u, wait_at(start + 6000u), "the clock wrapped");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(10000u, wait_at(start), "a wait moved the clock of the unit");
+    tick(work_a, start + 9999u);
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_NETIF_IO(work_a)->aged);
+    TEST_ASSERT_EQUAL_UINT32(1u, wait_at(start + 9999u));
+    TEST_ASSERT_EQUAL_UINT32(0u, wait_at(start + 10001u));
+    tick(work_a, start + 10000u);
+    TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_NETIF_IO(work_a)->aged);
+    TEST_ASSERT_EQUAL_UINT32(20000u, wait_at(start + 10000u));
+    tick(work_a, start + 30000u);
+    TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_NETIF_IO(work_a)->aged);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(start + 30000u));
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_IPV6 is 0");
+#endif
+}

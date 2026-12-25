@@ -911,4 +911,61 @@ void idemip_arp_tick(uint8_t *work)
     io->status = IDEMIP_BUSY;
 }
 
+// The next work of the sweep, of the REQUESTs, of the holds and of dequeue. The sweep of the rows runs once in
+// IDEMIP_ARP_TMR_INTERVAL_MS, so a row goes at the later of its own end and the next sweep.
+void idemip_arp_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    ArpTableIo *const io = ARP_IO(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (!arp_ready(work))
+    {
+        return;
+    }
+    const uint32_t now = io->now_ms;
+    const uint32_t swept = ARP_CTX(work)->tick_ms;
+    const uint32_t sweep =
+        (swept == 0u) ? 0u : ms.sooner(IDEMIP_TIMEOUT_FOREVER, now, swept + IDEMIP_ARP_TMR_INTERVAL_MS);
+    uint32_t until = IDEMIP_TIMEOUT_FOREVER;
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_ARP_ENTRIES; i++)
+    {
+        const ArpEntry *const row = ARP_AT(work, i);
+        if (row->state == (uint8_t)IDEMIP_ARP_STATE_FREE)
+        {
+            continue;
+        }
+        const embed_bool pending = (embed_bool)(row->state == (uint8_t)IDEMIP_ARP_STATE_PENDING);
+        const uint32_t end =
+            ms.sooner(IDEMIP_TIMEOUT_FOREVER, now, row->used_ms + (pending ? ARP_MAXPENDING_MS : ARP_MAXAGE_MS));
+        const uint32_t gone = (end > sweep) ? end : sweep;
+        until = (gone < until) ? gone : until;
+        if (pending)
+        {
+            until = ms.sooner(until, now, (row->tries == 0u) ? now : row->req_ms + ARP_REQUEST_MIN_MS);
+        }
+        else if (row->pending != ARP_NONE)
+        {
+            until = 0u; // dequeue has a frame
+        }
+    }
+    for (uint8_t i = 0u; i < (uint8_t)IDEMIP_ARP_PENDING; i++)
+    {
+        const ArpPending *const hold = ARP_PENDING_AT(work, i);
+        if (hold->state == (uint8_t)ARP_HOLD_WAIT)
+        {
+            until = ms.sooner(until, now, hold->deadline_ms);
+        }
+        else if (hold->state == (uint8_t)ARP_HOLD_RECLAIM)
+        {
+            until = 0u; // tick has a descriptor
+        }
+    }
+    io->until_ms = until;
+    io->status = IDEMIP_OK;
+}
+
 EMBED_END_DECLS
