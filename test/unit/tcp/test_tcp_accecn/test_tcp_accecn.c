@@ -17,7 +17,7 @@
 #include "src/tcp/tcp_defines.h"
 #include "src/tcp/tcp_out.h"
 #include "support/borrows.h"
-#include <string.h>
+#include "support/fill_bytes.h"
 #include <unity.h>
 
 #define NOT_ECT ((uint8_t)IDEMIP_ECN_NOT_ECT)
@@ -548,11 +548,11 @@ void test_the_octets_of_the_option(void)
     uint8_t o[12];
     static const uint8_t zero[11] = {172u, 11u, 0x22u, 0x33u, 0x44u, 0x66u, 0x77u, 0x88u, 0xAAu, 0xBBu, 0xCCu};
     static const uint8_t one[8] = {174u, 8u, 0xAAu, 0xBBu, 0xCCu, 0x66u, 0x77u, 0x88u};
-    memset(o, 0xEE, sizeof o);
+    fill_bytes(o, 0xEEu, sizeof o);
     tcp_accecn.option_put(&st, o, IDEMIP_TCP_OPT_ACCECN0, 11u);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(zero, o, 11u);
     TEST_ASSERT_EQUAL_HEX8(0xEEu, o[11]);
-    memset(o, 0xEE, sizeof o);
+    fill_bytes(o, 0xEEu, sizeof o);
     tcp_accecn.option_put(&st, o, IDEMIP_TCP_OPT_ACCECN1, 8u);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(one, o, 8u);
     TEST_ASSERT_EQUAL_HEX8(0xEEu, o[8]);
@@ -568,7 +568,7 @@ static void send_segment(Host *h, uint32_t seq, uint16_t flags, uint16_t len, ui
     static const uint8_t data[1460] = {0};
     const Host *const peer = (h == &client) ? &server : &client;
     TcpOutIo *const o = IDEMIP_TCP_OUT_IO(h->out);
-    memset(g_wire, 0, sizeof g_wire);
+    fill_bytes(g_wire, 0u, sizeof g_wire);
     o->build_args = (TcpOutBuildArgs){.buf = g_wire,
                                       .data = (len != 0u) ? data : NULL,
                                       .local_ip = h->ip,
@@ -1311,7 +1311,7 @@ void test_the_parse_takes_an_option_of_each_length(void)
                 send_segment(&client, 1u, syn ? IDEMIP_TCP_SYN : IDEMIP_TCP_ACK, 0u, 0u, 0u);
                 g_wire[20] = order ? IDEMIP_TCP_OPT_ACCECN1 : IDEMIP_TCP_OPT_ACCECN0;
                 g_wire[21] = len;
-                memcpy(g_wire + 22, body, len - 2u);
+                EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_wire + 22, .src = body, .bytes = len - 2u);
                 g_len = (uint16_t)(20u + ((len + 3u) & ~3u));
                 idemip_wr16(g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS, (uint16_t)(((g_len >> 2) << IDEMIP_TCP_DOFF_SHIFT) |
                                                                            (syn ? IDEMIP_TCP_SYN : IDEMIP_TCP_ACK)));

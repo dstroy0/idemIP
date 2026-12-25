@@ -21,7 +21,7 @@
 #include "src/nd/nd6.h"
 #include "src/netif/netif.h"
 #include "support/borrows.h"
-#include <string.h>
+#include "support/fill_bytes.h"
 #include <unity.h>
 
 #define ALLOW_KINDS (IDEMIP_ICMP_PROBE_ALLOW_NAME | IDEMIP_ICMP_PROBE_ALLOW_INDEX | IDEMIP_ICMP_PROBE_ALLOW_ADDRESS)
@@ -72,12 +72,13 @@ static void addr6_add(uint8_t index, const uint8_t *addr, IdemIpNetifAddr6State 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
 }
 
-static IdemIpStatus name_set(uint8_t index, const char *name)
+// The name of an interface, from a text that the compiler measures.
+#define NAME_SET(index_, name_) name_set((index_), (name_), (uint8_t)(sizeof(name_) - 1u))
+
+static IdemIpStatus name_set(uint8_t index, const char *name, uint8_t len)
 {
-    IDEMIP_ICMP_PROBE_IO(probe)->if_args = (IcmpProbeIfArgs){.nd6 = nd6_mem[index],
-                                                             .name = (const uint8_t *)name,
-                                                             .name_len = (uint8_t)((name != NULL) ? strlen(name) : 0u),
-                                                             .index = index};
+    IDEMIP_ICMP_PROBE_IO(probe)->if_args =
+        (IcmpProbeIfArgs){.nd6 = nd6_mem[index], .name = (const uint8_t *)name, .name_len = len, .index = index};
     IcmpProbe.if_set(probe);
     return IDEMIP_ICMP_PROBE_IO(probe)->status;
 }
@@ -103,8 +104,8 @@ static void probe_up(void)
     IDEMIP_ICMP_PROBE_IO(probe)->bind_args = (IcmpProbeBindArgs){.netif = netif_mem, .arp = arp_mem};
     IcmpProbe.bind(probe);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP_PROBE_IO(probe)->status);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, name_set(0u, "eth0"));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, name_set(1u, "wlan0"));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, NAME_SET(0u, "eth0"));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, NAME_SET(1u, "wlan0"));
 }
 
 static void allow_everything(void)
@@ -150,7 +151,7 @@ void tearDown(void)
 // A request with an empty ICMP Extension Structure. The Reserved bits are set, which a receiver ignores.
 static void request_begin(embed_bool local)
 {
-    memset(g_msg, 0, sizeof g_msg);
+    fill_bytes(g_msg, 0u, sizeof g_msg);
     g_msg[0] = IDEMIP_ICMP_EXT_ECHO;
     g_msg[1] = 77u; // "MUST be set to 0 and MUST be ignored upon receipt"
     idemip_wr16(g_msg + 4, 0xABCDu);
@@ -167,7 +168,7 @@ static void object_add(uint8_t class_num, uint8_t c_type, const void *payload, s
     g_msg[g_len + 3u] = c_type;
     if (len != 0u)
     {
-        memcpy(g_msg + g_len + 4u, payload, len);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_msg + g_len + 4u, .src = payload, .bytes = len);
     }
     g_len += 4u + len;
 }
@@ -175,7 +176,7 @@ static void object_add(uint8_t class_num, uint8_t c_type, const void *payload, s
 static uint8_t hear_from(uint8_t ip_version, const uint8_t *src, uint8_t netif, embed_bool group)
 {
     IcmpProbeIo *const io = IDEMIP_ICMP_PROBE_IO(probe);
-    memset(g_out, 0xEE, sizeof g_out);
+    fill_bytes(g_out, 0xEEu, sizeof g_out);
     io->recv_args = (IcmpProbeRecvArgs){.msg = g_msg,
                                         .src = src,
                                         .dst = (ip_version == 4u) ? g_ip4[0] : g_ip6,
@@ -228,7 +229,7 @@ static void address_request(embed_bool local, uint16_t afi, const uint8_t *addr,
     idemip_wr16(payload, afi);
     payload[2] = len;
     payload[3] = 0xFFu; // "MUST be set to 0 and ignored upon receipt"
-    memcpy(payload + 4, addr, len);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = payload + 4, .src = addr, .bytes = len);
     request_begin(local);
     object_add(3u, IDEMIP_PROBE_BY_ADDRESS, payload, 4u + ((len + 3u) & ~3u));
 }
@@ -410,7 +411,7 @@ void test_the_reply_to_a_query_by_name(void)
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(IDEMIP_ICMP_PROBE_NO_INTERFACE, ask_name("wlan", 4u), "the start of a name");
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_PROBE_NO_INTERFACE, ask_name("abcdefghijklmnopqrst", 20u));
     // An interface that lost its name has none, and an empty name finds none.
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, name_set(1u, NULL));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, name_set(1u, NULL, 0u));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_PROBE_NO_INTERFACE, ask_name("wlan0\0\0", 8u));
 }
 
@@ -712,15 +713,15 @@ void test_a_malformed_query_of_a_stranger_gets_no_reply(void)
 
 void test_a_name_is_of_one_interface(void)
 {
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, name_set(1u, "eth0"));
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, name_set(0u, "eth0"), "an interface can keep its name");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, name_set(0u, "eth1"));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, name_set(1u, "eth0"));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, name_set(0u, NULL));
-    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, name_set(1u, NULL), "two interfaces can have no name");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, name_set(0u, "0123456789abcdef"));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, name_set(0u, "0123456789abcdefg"));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, name_set(0u, ""));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, NAME_SET(1u, "eth0"));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, NAME_SET(0u, "eth0"), "an interface can keep its name");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, NAME_SET(0u, "eth1"));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, NAME_SET(1u, "eth0"));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, name_set(0u, NULL, 0u));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, name_set(1u, NULL, 0u), "two interfaces can have no name");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, NAME_SET(0u, "0123456789abcdef"));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, NAME_SET(0u, "0123456789abcdefg"));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, NAME_SET(0u, ""));
     IDEMIP_ICMP_PROBE_IO(probe)->if_args = (IcmpProbeIfArgs){.name = (const uint8_t *)"\0a", .name_len = 2u};
     IcmpProbe.if_set(probe);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP_PROBE_IO(probe)->status);
@@ -847,7 +848,7 @@ void test_a_request_that_this_node_sends(void)
     {
         for (uint8_t version = 4u; version <= 6u; version += 2u)
         {
-            memset(g_msg, 0xEE, sizeof g_msg);
+            fill_bytes(g_msg, 0xEEu, sizeof g_msg);
             io->request_args = cases[i];
             io->request_args.out = g_msg;
             io->request_args.out_cap = lens[i];
@@ -966,8 +967,8 @@ static void dispatch_up(uint8_t *with)
 // The message in a frame for this node. Its type is of the version, and its checksum is good.
 static const DispatchIo *frame_in(uint8_t version, uint8_t type, const uint8_t *dst)
 {
-    memset(g_frame, 0, sizeof g_frame);
-    memset(g_reply_frame, 0, sizeof g_reply_frame);
+    fill_bytes(g_frame, 0u, sizeof g_frame);
+    fill_bytes(g_reply_frame, 0u, sizeof g_reply_frame);
     idemip_eth_build(g_frame, g_mac[0], g_peer_mac,
                      (uint16_t)((version == 4u) ? IDEMIP_ETHERTYPE_IPV4 : IDEMIP_ETHERTYPE_IPV6));
     uint8_t *const ip = g_frame + IDEMIP_ETH_OFF_PAYLOAD;
@@ -991,11 +992,11 @@ static const DispatchIo *frame_in(uint8_t version, uint8_t type, const uint8_t *
         idemip_wr16(ip + 4, (uint16_t)g_len);
         ip[6] = 58u;
         ip[7] = 64u;
-        memcpy(ip + 8, g_peer6, 16u);
-        memcpy(ip + 24, dst, 16u);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + 8, .src = g_peer6, .bytes = 16u);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + 24, .src = dst, .bytes = 16u);
         idemip_wr16(g_msg + 2, idemip_icmp6_cksum_compute(g_msg, g_len, g_peer6, dst));
     }
-    memcpy(ip + hdr_len, g_msg, g_len);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + hdr_len, .src = g_msg, .bytes = g_len);
     DispatchIo *const io = IDEMIP_DISPATCH_IO(work);
     g_now += 1000u;
     io->input_args = (DispatchInputArgs){.frame = g_frame,

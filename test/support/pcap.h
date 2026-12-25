@@ -17,8 +17,7 @@
 #ifndef IDEMIP_TEST_PCAP_H
 #define IDEMIP_TEST_PCAP_H
 
-#include <stdint.h>
-#include <stdio.h>
+#include "support/idemip_os.h"
 
 /** libpcap header sizes. */
 #define IDEMIP_PCAP_GLOBAL_HDR_LEN 24u
@@ -70,8 +69,8 @@ static inline size_t idemip_pcap_global_header(uint8_t *out, size_t cap, uint32_
 }
 
 // The 16-octet per-frame header. Returns the octets written, or 0 when @p cap is short of it.
-static inline size_t idemip_pcap_record_header(uint8_t *out, size_t cap, uint32_t ts_sec, uint32_t ts_usec, uint32_t caplen,
-                                        uint32_t origlen)
+static inline size_t idemip_pcap_record_header(uint8_t *out, size_t cap, uint32_t ts_sec, uint32_t ts_usec,
+                                               uint32_t caplen, uint32_t origlen)
 {
     if (out == NULL || cap < IDEMIP_PCAP_REC_HDR_LEN)
     {
@@ -84,10 +83,13 @@ static inline size_t idemip_pcap_record_header(uint8_t *out, size_t cap, uint32_
     return IDEMIP_PCAP_REC_HDR_LEN;
 }
 
+/** The handle of a capture that has no open file. */
+#define IDEMIP_PCAP_CLOSED ((intptr_t)-1)
+
 /** An open capture file, and what has gone into it. */
 typedef struct
 {
-    FILE *fp;
+    intptr_t file; ///< the handle of idemip_os.h, or IDEMIP_PCAP_CLOSED
     uint32_t frames;
     uint32_t octets; ///< frame octets, the record headers excluded
 } IdemIpPcap;
@@ -97,17 +99,16 @@ static inline int idemip_pcap_open(IdemIpPcap *p, const char *path)
 {
     uint8_t hdr[IDEMIP_PCAP_GLOBAL_HDR_LEN];
 
-    *p = (IdemIpPcap){0};
-    p->fp = fopen(path, "wb");
-    if (p->fp == NULL)
+    *p = (IdemIpPcap){.file = idemip_os_open(path, IDEMIP_OS_WRITE)};
+    if (p->file == IDEMIP_PCAP_CLOSED)
     {
         return 0;
     }
     if (idemip_pcap_global_header(hdr, sizeof hdr, IDEMIP_DLT_EN10MB) != sizeof hdr ||
-        fwrite(hdr, 1, sizeof hdr, p->fp) != sizeof hdr)
+        idemip_os_file_write(p->file, hdr, (uint32_t)sizeof hdr) != (int32_t)sizeof hdr)
     {
-        fclose(p->fp);
-        p->fp = NULL;
+        idemip_os_close(p->file);
+        p->file = IDEMIP_PCAP_CLOSED;
         return 0;
     }
     return 1;
@@ -118,7 +119,7 @@ static inline int idemip_pcap_frame(IdemIpPcap *p, const uint8_t *frame, size_t 
 {
     uint8_t hdr[IDEMIP_PCAP_REC_HDR_LEN];
 
-    if (p == NULL || p->fp == NULL || frame == NULL || len == 0u)
+    if (p == NULL || p->file == IDEMIP_PCAP_CLOSED || frame == NULL || len == 0u)
     {
         return 0;
     }
@@ -127,7 +128,8 @@ static inline int idemip_pcap_frame(IdemIpPcap *p, const uint8_t *frame, size_t 
     {
         return 0;
     }
-    if (fwrite(hdr, 1, sizeof hdr, p->fp) != sizeof hdr || fwrite(frame, 1, len, p->fp) != len)
+    if (idemip_os_file_write(p->file, hdr, (uint32_t)sizeof hdr) != (int32_t)sizeof hdr ||
+        idemip_os_file_write(p->file, frame, (uint32_t)len) != (int32_t)len)
     {
         return 0;
     }
@@ -144,10 +146,10 @@ static inline size_t idemip_pcap_expected_size(const IdemIpPcap *p)
 
 static inline void idemip_pcap_close(IdemIpPcap *p)
 {
-    if (p != NULL && p->fp != NULL)
+    if (p != NULL && p->file != IDEMIP_PCAP_CLOSED)
     {
-        fclose(p->fp);
-        p->fp = NULL;
+        idemip_os_close(p->file);
+        p->file = IDEMIP_PCAP_CLOSED;
     }
 }
 

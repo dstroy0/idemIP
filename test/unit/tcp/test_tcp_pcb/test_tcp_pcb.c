@@ -18,7 +18,7 @@
 
 #include "src/tcp/tcp_defines.h"
 #include "support/borrows.h"
-#include <stdio.h>
+#include "support/text_fields.h"
 #include <unity.h>
 
 // The borrow, the caller's. Two of them, because the borrow is the instance. A canary follows each so
@@ -1673,7 +1673,8 @@ void test_every_transition_matches_the_relation_rfc_9293_states(void)
             uint16_t idx = reach(work_a, (IdemIpTcpState)from);
             IdemIpStatus got = put_state(work_a, idx, (IdemIpTcpState)to);
             char msg[96];
-            snprintf(msg, sizeof msg, "transition %d -> %d", from, to);
+            (void)TEXT_BUILD(msg, TEXT_SPEC(TEXT_LIT("transition "), MMGR_I64, TEXT_LIT(" -> "), MMGR_I64),
+                             MMGR_VI64(from), MMGR_VI64(to));
             if (g_edges[from][to] == '1')
             {
                 TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, got, msg);

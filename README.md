@@ -329,13 +329,13 @@ the matrix does not prove.
 
 ## Style
 
-`src/` is C11 with no heap, no `auto`, and no array with automatic storage duration. The only
-system headers it takes are `<stddef.h>` and `<stdint.h>` for the fixed widths; there is no
-`<stdlib.h>` and nothing is parsed by the library. `memcpy`, `memset` and `memcmp` are MMgr's,
-from `include/MMgr`. The dispatch tables, `EMBED_CALL`, `EMBED_STATIC_ASSERT`, `embed_bool` and
-`embed_word` are embedded_types', which `deps/` fetches. Names are flat `idemip_snake_case` in one namespace. Sizes are
+`src/` is C11 with no heap, no `auto`, and no array with automatic storage duration. No file of this
+tree includes a header of the C library, and `tools/dev_env/guards.py` checks it. The fixed widths,
+`size_t`, the dispatch tables, `EMBED_CALL`, `EMBED_STATIC_ASSERT`, `embed_bool` and
+`embed_word` are embedded_types', which `deps/` fetches. The copy, the fill, the compare and the text are MMgr's,
+from `include/MMgr`. A program of `test/` or `tools/` takes the calls of its OS from `test/support/idemip_os.h`. Names are flat `idemip_snake_case` in one namespace. Sizes are
 powers of two so an index is a shift, because hardware divide is not on every target in the list.
-`test/` and `tools/` are exempt and read as plain host C.
+`test/` and `tools/` are exempt from the rest and read as host C.
 
 Warnings are attached to an INTERFACE target so they reach the suites as well as the library:
 `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Wcast-align -Wundef`, with

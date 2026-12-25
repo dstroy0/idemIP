@@ -12,11 +12,6 @@
  * This program has no expected value and makes no comparison.
  */
 
-// The POSIX calls of idemip_os.h. The first system header reads this name, so it goes before each include.
-#define _POSIX_C_SOURCE 200809L
-
-#include <stdint.h>
-
 #include "src/aes_cmac.h"
 #include "src/endian.h"
 #include "src/sha1.h"

@@ -19,8 +19,7 @@
 #ifndef IDEMIP_BENCH_HARNESS_H
 #define IDEMIP_BENCH_HARNESS_H
 
-#include <stdint.h>
-#include <time.h>
+#include "support/idemip_os.h"
 
 #if defined(__GNUC__) || defined(__clang__)
 
@@ -41,20 +40,10 @@ extern volatile uint64_t idemip_bench_sink;
 
 #endif
 
-#if defined(CLOCK_MONOTONIC)
 static inline double bench_now(void)
 {
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (double)t.tv_sec + ((double)t.tv_nsec * 1e-9);
+    return idemip_os_monotonic_seconds();
 }
-#else
-#include <stdlib.h>
-static inline double bench_now(void)
-{
-    return (double)clock() / (double)CLOCKS_PER_SEC;
-}
-#endif
 
 // ---------------------------------------------------------------------------
 // Cycles
@@ -175,7 +164,7 @@ static inline double bench_cycles_per_s(void)
                 bench_best_ = bench_dc_;                                                                               \
             }                                                                                                          \
         }                                                                                                              \
-        (OUT) = (double)bench_best_ / (double)(ITERS);                                                                  \
+        (OUT) = (double)bench_best_ / (double)(ITERS);                                                                 \
     } while (0)
 
 #endif // IDEMIP_BENCH_HARNESS_H

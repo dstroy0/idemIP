@@ -27,9 +27,6 @@
 #include "src/ip/ipv6_defines.h"
 #include "support/borrows.h"
 #include "support/fill_bytes.h"
-#include <stddef.h>
-#include <stdint.h>
-#include <stdio.h>
 
 #if !defined(__GNUC__) && !defined(__clang__)
 volatile uint64_t idemip_bench_sink;
@@ -292,7 +289,8 @@ static void run_nop(void)
 
 static const char *pattern_name(unsigned p)
 {
-    static const char *n[4] = {"clustered", "spread", "edges", "walking"};
+    // A string field loads the last word of its text whole, so each row has room for it.
+    static const char n[4][16] = {"clustered", "spread", "edges", "walking"};
     return n[p & 3u];
 }
 
@@ -338,10 +336,13 @@ static double g_best[POINTS];
         for (unsigned k_ = 0; k_ < POINTS; k_++)                                                                       \
         {                                                                                                              \
             const double ns_ = g_best[k_] / bench_cycles_per_s() * 1e9;                                                \
-            printf("%s,%s,%u,%s,%.2f,%.2f,%.4f\n", UNIT, ENTRY, (k_ % 5u) * 25u, pattern_name(k_ / 5u), g_best[k_],    \
-                   ns_, ns_ / 1000.0);                                                                                 \
+            (void)IDEMIP_OS_PRINT(IDEMIP_OS_OUT,                                                                       \
+                                  TEXT_SPEC(TEXT_LIT(UNIT "," ENTRY ","), MMGR_U32, TEXT_LIT(","), MMGR_STR,           \
+                                            TEXT_LIT(","), TEXT_FIX(2u), TEXT_LIT(","), TEXT_FIX(2u), TEXT_LIT(","),   \
+                                            TEXT_FIX(4u), TEXT_LIT("\n")),                                             \
+                                  MMGR_VU32((k_ % 5u) * 25u), MMGR_VSTR(pattern_name(k_ / 5u)), MMGR_VFIX(g_best[k_]), \
+                                  MMGR_VFIX(ns_), MMGR_VFIX(ns_ / 1000.0));                                            \
         }                                                                                                              \
-        fflush(stdout);                                                                                                \
     } while (0)
 
 int main(void)
@@ -349,9 +350,11 @@ int main(void)
     g_work = idemip_test_take(IDEMIP_TOTAL_BORROW, idemip_test_owner_node);
     g_borrow = g_work;
 
-    printf("# idemIP entry bench: cost per call against input density and distribution\n");
-    printf("# the spread of each entry is the window IDEMIP_ENABLE_TIME_DETERMINISM tunes its pad inside\n");
-    printf("unit,entry,density_pct,distribution,cycles_per_call,ns_per_call,us_per_call\n");
+    (void)IDEMIP_OS_SAY(IDEMIP_OS_OUT, "# idemIP entry bench: cost per call against input density and distribution\n");
+    (void)IDEMIP_OS_SAY(
+        IDEMIP_OS_OUT,
+        "# the spread of each entry is the window IDEMIP_ENABLE_TIME_DETERMINISM tunes its pad inside\n");
+    (void)IDEMIP_OS_SAY(IDEMIP_OS_OUT, "unit,entry,density_pct,distribution,cycles_per_call,ns_per_call,us_per_call\n");
 
     SWEEP("bench", "nop", setup_nop, run_nop);
     SWEEP("common", "bytes_zero_16", setup_span16, run_bytes_zero);

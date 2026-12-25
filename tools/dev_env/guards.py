@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
-"""Two things a header can say that only the full build, or no build at all, would contradict.
+"""Two things a header can say that only the full build, or no build at all, would contradict, and the C library.
 
 THE INITIALIZER CHECK. A namespace header declares its entries twice: once as members of an XNs
 struct, and once as an aggregate initializer over that struct. When a capability guards a member
@@ -19,6 +19,10 @@ and tick were both missing while IDEMIP_TOTAL_BORROW counted both borrows, so th
 two units it would not let the caller call. Every header defining a namespace table has to be named
 in idemip.h's include closure, capability gate or no: a header behind an #if that is off still has
 to be NAMED, because whether it contributes anything is that header's own business.
+
+THE LIBRARY CHECK. No file of this tree includes a header of the C library. The headers of embedded_types give the
+fixed widths, size_t, NULL and offsetof, MMgr gives the memory and the text, and test/support/idemip_os.h gives a
+program on this host the calls of its OS.
 
 This reads the headers rather than building them, so it answers in a second where the capability
 matrix takes minutes. It is the static half; the matrix is the other half, and neither replaces the
@@ -47,6 +51,14 @@ SETS = re.compile(r"\.(\w+)\s*=")
 INCLUDE = re.compile(r"^\s*#\s*include\s+\"(src/[\w/]+\.h)\"", re.M)
 
 FRONT_DOOR = "src/idemip.h"
+
+# C11 sec 7.1.2 has these headers.
+LIBRARY = re.compile(
+    r"^\s*#\s*include\s*[<\"](?:assert|complex|ctype|errno|fenv|float|inttypes|iso646|limits|locale|math|setjmp|signal"
+    r"|stdalign|stdarg|stdatomic|stdbool|stddef|stdint|stdio|stdlib|stdnoreturn|string|tgmath|threads|time|uchar|wchar"
+    r"|wctype)\.h[>\"]",
+    re.M,
+)
 
 
 def guarded_spans(body):
@@ -129,6 +141,21 @@ def check_front_door(exporters):
     return len(missing)
 
 
+def check_library():
+    """Count each include of a header of the C library in a C file of this tree."""
+    bad = 0
+    for top in ("src", "test", "tools", "examples"):
+        for folder, _, names in os.walk(os.path.join(ROOT, top)):
+            for name in sorted(names):
+                if name.endswith((".c", ".h")):
+                    rel = os.path.relpath(os.path.join(folder, name), ROOT).replace(os.sep, "/")
+                    text = read(rel)
+                    for m in LIBRARY.finditer(text):
+                        print("%s:%d: %s" % (rel, text.count("\n", 0, m.start()) + 1, m.group(0).strip()))
+                        bad += 1
+    return bad
+
+
 def main():
     bad = 0
     exporters = []
@@ -139,14 +166,18 @@ def main():
             exporters.append(rel)
 
     front = check_front_door(exporters)
+    library = check_library()
 
     if bad:
         print(f"\n{bad} initializer(s) name a member their own #if can remove")
     if front:
         print(f"\n{front} namespace(s) are unreachable from {FRONT_DOOR}")
-    if bad or front:
+    if library:
+        print(f"\n{library} include(s) of a header of the C library")
+    if bad or front or library:
         return 1
     print(f"every namespace table matches its struct, and {FRONT_DOOR} names all {len(exporters)}")
+    print("no file includes a header of the C library")
     return 0
 
 

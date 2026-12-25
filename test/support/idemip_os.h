@@ -13,12 +13,12 @@
 #ifndef IDEMIP_TEST_SUPPORT_IDEMIP_OS_H
 #define IDEMIP_TEST_SUPPORT_IDEMIP_OS_H
 
-#include <stddef.h>
-#include <stdint.h>
+#include "src/idemip_config.h" // the alignment that MMgr reads, set before its first header
 
-#include "memoria_operor/memoria_operor.h" // memor.set: the spaces of a pad
-#include "numeros_scribo/numeros_scribo.h" // numer.build: the text of a line
-#include "src/idemip_config.h"             // the alignment that MMgr reads, set before its first header
+#include "cellularum_laboro/cellularum_laboro.h" // cellul.starts: the name of a variable of the environment
+#include "memoria_operor/memoria_operor.h"       // memor.set: the spaces of a pad
+#include "numeros_scribo/numeros_scribo.h"       // numer.build: the text of a line
+#include "test/support/text_fields.h"            // the fields of a line
 
 #if defined(_WIN32)
 // Only the kernel calls are in use. Thus the window, message and drawing parts stay out, with each name that they
@@ -30,8 +30,10 @@
 #include <windows.h>
 #else
 #include <fcntl.h>
-#include <time.h> // clock_gettime: the clocks of POSIX
+#include <pthread.h> // POSIX: this header gives clock_gettime
 #include <unistd.h>
+/** @brief POSIX has the environment in this object, and no header has to declare it. */
+extern char **environ;
 #endif
 
 #ifdef __cplusplus
@@ -83,6 +85,12 @@ extern "C"
         }
         return n;
     }
+
+/** @brief Write the TEXT_SPEC fields @p spec_, with the MMGR_V values that come after them, to the stream @p stream_.
+ */
+#define IDEMIP_OS_PRINT(stream_, spec_, ...)                                                                           \
+    idemip_os_put((stream_), (spec_), (const mmgr_fval[]){__VA_ARGS__},                                                \
+                  sizeof((const mmgr_fval[]){__VA_ARGS__}) / sizeof(mmgr_fval))
 
     /**
      * @brief Write spaces at @p at until the cell that starts at @p start is @p width octets wide.
@@ -172,6 +180,50 @@ extern "C"
         (void)CloseHandle((HANDLE)handle);
 #else
     (void)close((int)handle);
+#endif
+    }
+
+    /**
+     * @brief Copy the variable @p name of the environment into @p out.
+     *
+     * @param name The name, with MMGR_SWAR_BYTES octets of room after its last letter.
+     * @return the octets of the value, or -1 where the environment has no such name or @p out has no room
+     */
+    static inline int32_t idemip_os_variable(const char *name, char *out, uint32_t cap)
+    {
+#if defined(_WIN32)
+        const DWORD len = GetEnvironmentVariableA(name, out, cap);
+        return (len != 0u && len < cap) ? (int32_t)len : -1;
+#else
+    const size_t name_len = EMBED_CALL(cellul.len, CatenaFinitaCfg, .src = name, .cap = IDEMIP_OS_LINE_MAX);
+    for (char *const *at = environ; at != NULL && *at != NULL; at++)
+    {
+        const char *const one = *at;
+        if (EMBED_CALL(cellul.starts, CatenaFinitaCfg, .src = one, .other = name, .cap = name_len + 1u,
+                       .ci = EMBED_FALSE) &&
+            one[name_len] == '=')
+        {
+            const char *const value = one + name_len + 1u;
+            const size_t len = EMBED_CALL(cellul.len, CatenaFinitaCfg, .src = value, .cap = cap);
+            if (len >= cap)
+            {
+                return -1;
+            }
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = out, .src = value, .bytes = len + 1u);
+            return (int32_t)len;
+        }
+    }
+    return -1;
+#endif
+    }
+
+    /** @brief Stop the program where it is, so that the OS or the fuzzer reports a crash. */
+    static inline void idemip_os_crash(void)
+    {
+#if defined(_WIN32)
+        DebugBreak();
+#else
+    __builtin_trap();
 #endif
     }
 

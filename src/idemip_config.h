@@ -16,9 +16,6 @@
 #ifndef IDEMIP_CONFIG_H
 #define IDEMIP_CONFIG_H
 
-#include <stddef.h> // size_t, NULL, offsetof
-#include <stdint.h> // the fixed widths every wire field is read into
-
 /**
  * @brief The capabilities of a build that gives no command line flag.
  *
@@ -62,7 +59,8 @@
 // The memory entries in this tree are MMgr's, called by their own names. memor works on memory on
 // the grain of a word. proxim moves bytes at any address. locus_carcerum gives the borrows and
 // mmgr_buf_zero. Through mmgr.h they also bring the embedded_types names: the dispatch tables, the
-// call shape, the truth value and the word.
+// call shape, the truth value and the word. The headers of embedded_types give the fixed widths, size_t,
+// NULL and offsetof.
 #include "locus_carcerum/locus_carcerum.h"
 #include "memoria_operor/memoria_operor.h"
 #include "proximus_operor/proximus_operor.h"

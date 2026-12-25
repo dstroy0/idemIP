@@ -9,15 +9,26 @@
  * to see what one case does.
  */
 
-#include <stdlib.h>
-#include <string.h>
+#include "support/idemip_os.h"
 
 #include "unity.h"
+
+#define NAME_MAX_BYTES 256u
 
 int UnityTestMatches(void);
 
 int UnityTestMatches(void)
 {
-    const char *const wanted = getenv("IDEMIP_CASE");
-    return (wanted == NULL || strcmp(wanted, Unity.CurrentTestName) == 0) ? 1 : 0;
+    // cellul loads the last word of a text whole, so these two have room for it. Unity has the name of the case, and
+    // the load of its last word stays in the aligned word that has its end.
+    static const char variable[sizeof("IDEMIP_CASE") + MMGR_SWAR_BYTES - 1u] = "IDEMIP_CASE";
+    static char wanted[NAME_MAX_BYTES + MMGR_SWAR_BYTES];
+    if (idemip_os_variable(variable, wanted, NAME_MAX_BYTES) < 0)
+    {
+        return 1;
+    }
+    return EMBED_CALL(cellul.eq, CatenaFinitaCfg, .src = Unity.CurrentTestName, .other = wanted, .cap = NAME_MAX_BYTES,
+                      .ci = EMBED_FALSE)
+               ? 1
+               : 0;
 }

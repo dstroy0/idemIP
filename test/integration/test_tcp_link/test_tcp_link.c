@@ -42,10 +42,9 @@
 #include "src/tcp/tcp_out.h"
 #include "src/tcp/tcp_pcb.h"
 #include "test/support/borrows.h"
+#include "test/support/text_fields.h"
 
 #include "unity.h"
-
-#include <stdio.h>
 
 #define FRAME 704u
 #define SLOTS 48u // the receive buffers of a host
@@ -649,14 +648,22 @@ static void report(const Run *r)
         const Host *const h = &g_host[at];
         const TcpPcbIo *const tp = load(h);
         const IdemIpTcpVars *const v = &tp->vars;
-        (void)snprintf(line, sizeof line,
-                       "seed %u host %u state %u wrote %u got %u owed %u una %u nxt %u wnd %u rcv %u cwnd %u tx %x "
-                       "flags %x rtx %u rack %u persist %u ack %u now %u",
-                       (unsigned)r->seed, (unsigned)at, (unsigned)tp->state, (unsigned)h->written, (unsigned)h->got,
-                       (unsigned)h->owed, (unsigned)(v->snd_una - v->iss), (unsigned)(v->snd_nxt - v->iss),
-                       (unsigned)v->snd_wnd, (unsigned)v->rcv_wnd, (unsigned)tp->ctl.cwnd, (unsigned)tp->ctl.tx,
-                       (unsigned)tp->ctl.flags, (unsigned)tp->ctl.rtx_deadline, (unsigned)rack_timer(&tp->ctl),
-                       (unsigned)tp->ctl.persist_deadline, (unsigned)tp->ctl.ack_deadline, (unsigned)g_now);
+        (void)TEXT_BUILD(
+            line,
+            TEXT_SPEC(TEXT_LIT("seed "), MMGR_U32, TEXT_LIT(" host "), MMGR_U32, TEXT_LIT(" state "), MMGR_U32,
+                      TEXT_LIT(" wrote "), MMGR_U32, TEXT_LIT(" got "), MMGR_U32, TEXT_LIT(" owed "), MMGR_U32,
+                      TEXT_LIT(" una "), MMGR_U32, TEXT_LIT(" nxt "), MMGR_U32, TEXT_LIT(" wnd "), MMGR_U32,
+                      TEXT_LIT(" rcv "), MMGR_U32, TEXT_LIT(" cwnd "), MMGR_U32, TEXT_LIT(" tx "), TEXT_HEX(1u),
+                      TEXT_LIT(" flags "), TEXT_HEX(1u), TEXT_LIT(" rtx "), MMGR_U32, TEXT_LIT(" rack "), MMGR_U32,
+                      TEXT_LIT(" persist "), MMGR_U32, TEXT_LIT(" ack "), MMGR_U32, TEXT_LIT(" now "), MMGR_U32),
+            MMGR_VU32((uint32_t)(r->seed)), MMGR_VU32((uint32_t)(at)), MMGR_VU32((uint32_t)(tp->state)),
+            MMGR_VU32((uint32_t)(h->written)), MMGR_VU32((uint32_t)(h->got)), MMGR_VU32((uint32_t)(h->owed)),
+            MMGR_VU32((uint32_t)(v->snd_una - v->iss)), MMGR_VU32((uint32_t)(v->snd_nxt - v->iss)),
+            MMGR_VU32((uint32_t)(v->snd_wnd)), MMGR_VU32((uint32_t)(v->rcv_wnd)), MMGR_VU32((uint32_t)(tp->ctl.cwnd)),
+            MMGR_VHEX((uint64_t)(tp->ctl.tx)), MMGR_VHEX((uint64_t)(tp->ctl.flags)),
+            MMGR_VU32((uint32_t)(tp->ctl.rtx_deadline)), MMGR_VU32((uint32_t)(rack_timer(&tp->ctl))),
+            MMGR_VU32((uint32_t)(tp->ctl.persist_deadline)), MMGR_VU32((uint32_t)(tp->ctl.ack_deadline)),
+            MMGR_VU32((uint32_t)(g_now)));
         TEST_MESSAGE(line);
     }
 }

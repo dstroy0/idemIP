@@ -18,7 +18,7 @@
 #include "src/nd/nd6.h"
 #include "src/netif/netif.h"
 #include "support/borrows.h"
-#include <string.h>
+#include "support/fill_bytes.h"
 
 /*=======External Functions This Runner Calls=====*/
 extern void setUp(void);
@@ -108,30 +108,30 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/icmp/test_icmp_probe/test_icmp_probe.c");
-  run_test(test_a_node_answers_nothing_by_default, "test_a_node_answers_nothing_by_default", 246);
-  run_test(test_a_source_has_only_the_queries_of_its_prefix, "test_a_source_has_only_the_queries_of_its_prefix", 260);
-  run_test(test_a_permit_covers_the_bits_of_its_prefix, "test_a_permit_covers_the_bits_of_its_prefix", 286);
-  run_test(test_a_full_permit_table_refuses_a_new_prefix, "test_a_full_permit_table_refuses_a_new_prefix", 314);
-  run_test(test_an_address_or_an_interface_that_gets_no_reply, "test_an_address_or_an_interface_that_gets_no_reply", 336);
-  run_test(test_the_answers_have_a_rate_limit, "test_the_answers_have_a_rate_limit", 362);
-  run_test(test_the_reply_to_a_query_by_name, "test_the_reply_to_a_query_by_name", 395);
-  run_test(test_a_query_by_index, "test_a_query_by_index", 417);
-  run_test(test_a_query_by_address, "test_a_query_by_address", 432);
-  run_test(test_the_three_bits_of_an_interface, "test_the_three_bits_of_an_interface", 476);
-  run_test(test_the_state_of_an_arp_row, "test_the_state_of_an_arp_row", 522);
-  run_test(test_the_state_of_a_neighbor_cache_entry, "test_the_state_of_a_neighbor_cache_entry", 559);
-  run_test(test_a_neighbor_by_its_link_address, "test_a_neighbor_by_its_link_address", 596);
-  run_test(test_a_malformed_query, "test_a_malformed_query", 620);
-  run_test(test_the_extension_structure_of_a_query, "test_the_extension_structure_of_a_query", 685);
-  run_test(test_a_malformed_query_of_a_stranger_gets_no_reply, "test_a_malformed_query_of_a_stranger_gets_no_reply", 700);
-  run_test(test_a_name_is_of_one_interface, "test_a_name_is_of_one_interface", 713);
-  run_test(test_a_call_that_cannot_be_judged_is_refused, "test_a_call_that_cannot_be_judged_is_refused", 734);
-  run_test(test_a_node_with_no_tables, "test_a_node_with_no_tables", 769);
-  run_test(test_a_row_by_its_place, "test_a_row_by_its_place", 785);
-  run_test(test_a_request_that_this_node_sends, "test_a_request_that_this_node_sends", 830);
-  run_test(test_a_request_that_no_node_may_send, "test_a_request_that_no_node_may_send", 899);
-  run_test(test_a_frame_with_a_request_gets_a_reply, "test_a_frame_with_a_request_gets_a_reply", 1020);
-  run_test(test_a_frame_with_a_request_that_gets_none, "test_a_frame_with_a_request_that_gets_none", 1077);
+  run_test(test_a_node_answers_nothing_by_default, "test_a_node_answers_nothing_by_default", 247);
+  run_test(test_a_source_has_only_the_queries_of_its_prefix, "test_a_source_has_only_the_queries_of_its_prefix", 261);
+  run_test(test_a_permit_covers_the_bits_of_its_prefix, "test_a_permit_covers_the_bits_of_its_prefix", 287);
+  run_test(test_a_full_permit_table_refuses_a_new_prefix, "test_a_full_permit_table_refuses_a_new_prefix", 315);
+  run_test(test_an_address_or_an_interface_that_gets_no_reply, "test_an_address_or_an_interface_that_gets_no_reply", 337);
+  run_test(test_the_answers_have_a_rate_limit, "test_the_answers_have_a_rate_limit", 363);
+  run_test(test_the_reply_to_a_query_by_name, "test_the_reply_to_a_query_by_name", 396);
+  run_test(test_a_query_by_index, "test_a_query_by_index", 418);
+  run_test(test_a_query_by_address, "test_a_query_by_address", 433);
+  run_test(test_the_three_bits_of_an_interface, "test_the_three_bits_of_an_interface", 477);
+  run_test(test_the_state_of_an_arp_row, "test_the_state_of_an_arp_row", 523);
+  run_test(test_the_state_of_a_neighbor_cache_entry, "test_the_state_of_a_neighbor_cache_entry", 560);
+  run_test(test_a_neighbor_by_its_link_address, "test_a_neighbor_by_its_link_address", 597);
+  run_test(test_a_malformed_query, "test_a_malformed_query", 621);
+  run_test(test_the_extension_structure_of_a_query, "test_the_extension_structure_of_a_query", 686);
+  run_test(test_a_malformed_query_of_a_stranger_gets_no_reply, "test_a_malformed_query_of_a_stranger_gets_no_reply", 701);
+  run_test(test_a_name_is_of_one_interface, "test_a_name_is_of_one_interface", 714);
+  run_test(test_a_call_that_cannot_be_judged_is_refused, "test_a_call_that_cannot_be_judged_is_refused", 735);
+  run_test(test_a_node_with_no_tables, "test_a_node_with_no_tables", 770);
+  run_test(test_a_row_by_its_place, "test_a_row_by_its_place", 786);
+  run_test(test_a_request_that_this_node_sends, "test_a_request_that_this_node_sends", 831);
+  run_test(test_a_request_that_no_node_may_send, "test_a_request_that_no_node_may_send", 900);
+  run_test(test_a_frame_with_a_request_gets_a_reply, "test_a_frame_with_a_request_gets_a_reply", 1021);
+  run_test(test_a_frame_with_a_request_that_gets_none, "test_a_frame_with_a_request_that_gets_none", 1078);
 
   return UNITY_END();
 }

@@ -1256,7 +1256,7 @@ void setUp(void)
 {
     g_now_ms = 1000u;
     g_pcap_open = 0;
-    g_pcap = (IdemIpPcap){0};
+    g_pcap = (IdemIpPcap){.file = IDEMIP_PCAP_CLOSED};
     for (size_t node = 0u; node < 2u; node++)
     {
         if (g_node_borrows[node] == NULL)
@@ -2597,14 +2597,13 @@ void test_the_whole_exchange_is_written_as_a_pcap(void)
 
     TEST_ASSERT_TRUE_MESSAGE(frames >= 12u, "the capture is short of the exchange");
 
-    FILE *fp = fopen("loopback.pcap", "rb");
-    TEST_ASSERT_NOT_NULL(fp);
+    const intptr_t file = idemip_os_open("loopback.pcap", IDEMIP_OS_READ);
+    TEST_ASSERT_TRUE_MESSAGE(file != IDEMIP_PCAP_CLOSED, "could not read loopback.pcap");
     uint8_t hdr[IDEMIP_PCAP_GLOBAL_HDR_LEN];
-    TEST_ASSERT_EQUAL_size_t(sizeof hdr, fread(hdr, 1, sizeof hdr, fp));
+    TEST_ASSERT_EQUAL_INT32((int32_t)sizeof hdr, idemip_os_read(file, hdr, (uint32_t)sizeof hdr));
     TEST_ASSERT_EQUAL_HEX8(0xD4u, hdr[0]);
     TEST_ASSERT_EQUAL_HEX8(1u, hdr[20]);
-    TEST_ASSERT_EQUAL_INT(0, fseek(fp, 0, SEEK_END));
-    long size = ftell(fp);
-    fclose(fp);
-    TEST_ASSERT_EQUAL_size_t(expect, (size_t)size);
+    const int64_t size = idemip_os_size(file);
+    idemip_os_close(file);
+    TEST_ASSERT_EQUAL_INT64((int64_t)expect, size);
 }

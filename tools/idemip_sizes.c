@@ -9,8 +9,6 @@
  * idemip_config.h rather than a figure anyone maintains by hand. A borrow moves whenever a unit's
  * context or one of its counts moves, so this is run rather than remembered.
  *
- * tools/ is exempt from the src/ style rules, so this reads as plain host C.
- *
  * It includes src/idemip.h and not only src/idemip_config.h, and the extra header is not for the
  * numbers: the config alone would print every one of them. This target is built in every capability
  * set, and nothing in the library includes the front door, so without this line src/idemip.h is
@@ -22,15 +20,40 @@
 
 #include "src/idemip.h"
 
-#include <stdio.h>
+#include "test/support/idemip_os.h"
 
-#define ROW(name) printf("  %-28s %7lu\n", #name, (unsigned long)(name))
+#define NAME_WIDTH 28u
+#define VALUE_WIDTH 7u
+#define INDENT 2u
+
+/** @brief Write a name and its value: the name from the left of its cell, and the value to the right of its own. */
+static void cell(const char *name, uint16_t name_len, size_t value)
+{
+    char line[80];
+    char digits[24];
+    const mmgr_field name_spec[] = {TEXT_LIT("  "), {MMGR_FK_LIT, 0u, name_len, name}, MMGR_END};
+    const size_t name_end = EMBED_CALL(numer.build, NumerosCfg, .out = line, .cap = sizeof(line), .spec = name_spec);
+    const size_t value_len = TEXT_BUILD(digits, TEXT_SPEC(MMGR_U64), MMGR_VU64((uint64_t)value));
+    const size_t space = idemip_os_pad(line, sizeof(line), INDENT, name_end, NAME_WIDTH);
+    const size_t lead = (value_len < VALUE_WIDTH) ? VALUE_WIDTH - value_len : 0u;
+    const size_t end = idemip_os_pad(line, sizeof(line), space, space, 1u + lead);
+    (void)idemip_os_write(IDEMIP_OS_OUT, line, end);
+    (void)idemip_os_write(IDEMIP_OS_OUT, digits, value_len);
+}
+
+#define SAY(text_) (void)IDEMIP_OS_SAY(IDEMIP_OS_OUT, text_)
+#define ROW(name)                                                                                                      \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        cell(#name, (uint16_t)(sizeof(#name) - 1u), (name));                                                           \
+        SAY("\n");                                                                                                     \
+    } while (0)
 
 int main(void)
 {
-    printf("idemIP borrows, at the counts in idemip_config.h\n\n");
+    SAY("idemIP borrows, at the counts in idemip_config.h\n\n");
 
-    printf("shared, one table across every interface:\n");
+    SAY("shared, one table across every interface:\n");
     ROW(IDEMIP_NETIF_BORROW);
     ROW(IDEMIP_LOOPIF_BORROW);
     ROW(IDEMIP_ARP_BORROW);
@@ -68,9 +91,10 @@ int main(void)
     ROW(IDEMIP_STATS_BORROW);
     ROW(IDEMIP_VLAN_BORROW);
     ROW(IDEMIP_ETHIP6_BORROW);
-    printf("  %-28s %7lu\n\n", "= IDEMIP_SHARED_BORROW", (unsigned long)IDEMIP_SHARED_BORROW);
+    cell("= IDEMIP_SHARED_BORROW", (uint16_t)(sizeof("= IDEMIP_SHARED_BORROW") - 1u), IDEMIP_SHARED_BORROW);
+    SAY("\n\n");
 
-    printf("per interface, taken IDEMIP_NETIF_COUNT times:\n");
+    SAY("per interface, taken IDEMIP_NETIF_COUNT times:\n");
     ROW(IDEMIP_PHY_BORROW);
     ROW(IDEMIP_DMA_BORROW);
     ROW(IDEMIP_ND6_BORROW);
@@ -86,16 +110,19 @@ int main(void)
     ROW(IDEMIP_RA_BORROW);
     ROW(IDEMIP_IRDP_ROUTER_BORROW);
     ROW(IDEMIP_IRDP_HOST_BORROW);
-    printf("  %-28s %7lu  x %u\n\n", "= IDEMIP_PER_NETIF_BORROW",
-           (unsigned long)IDEMIP_PER_NETIF_BORROW, (unsigned)IDEMIP_NETIF_COUNT);
+    cell("= IDEMIP_PER_NETIF_BORROW", (uint16_t)(sizeof("= IDEMIP_PER_NETIF_BORROW") - 1u), IDEMIP_PER_NETIF_BORROW);
+    (void)IDEMIP_OS_PRINT(IDEMIP_OS_OUT, TEXT_SPEC(TEXT_LIT("  x "), MMGR_U32, TEXT_LIT("\n\n")),
+                          MMGR_VU32((uint32_t)IDEMIP_NETIF_COUNT));
 
-    printf("  %-28s %7lu\n", "IDEMIP_TOTAL_BORROW", (unsigned long)IDEMIP_TOTAL_BORROW);
+    ROW(IDEMIP_TOTAL_BORROW);
 
-    printf("\nfor each socket that takes UDP fragments, and not in the total:\n");
+    SAY("\nfor each socket that takes UDP fragments, and not in the total:\n");
     ROW(IDEMIP_UDP_REASS_BORROW);
 
-    printf("\nnot counted: the driver's frame buffers (%u octets each, stride %lu),\n",
-           (unsigned)IDEMIP_DMA_FRAME_MAX, (unsigned long)IDEMIP_DMA_BUF_STRIDE);
-    printf("             and the caller's stack.\n");
+    (void)IDEMIP_OS_PRINT(IDEMIP_OS_OUT,
+                          TEXT_SPEC(TEXT_LIT("\nnot counted: the driver's frame buffers ("), MMGR_U32,
+                                    TEXT_LIT(" octets each, stride "), MMGR_U64, TEXT_LIT("),\n")),
+                          MMGR_VU32((uint32_t)IDEMIP_DMA_FRAME_MAX), MMGR_VU64((uint64_t)IDEMIP_DMA_BUF_STRIDE));
+    SAY("             and the caller's stack.\n");
     return 0;
 }

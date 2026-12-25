@@ -494,6 +494,10 @@ target_link_libraries(idemip_host_hooks PUBLIC idemip)
 if(WIN32)
     # WaitOnAddress and WakeByAddressAll are in the synchronization library.
     target_link_libraries(idemip_host_hooks PUBLIC synchronization)
+else()
+    # test/support/idemip_os.h takes the calls of POSIX, which -std=c11 hides without this name. host_wait.c does not
+    # get it, because that file sets a feature set of its own.
+    target_compile_definitions(idemip_host_hooks INTERFACE _POSIX_C_SOURCE=200809L)
 endif()
 
 add_library(idemip_test_program OBJECT "${CMAKE_CURRENT_SOURCE_DIR}/test/support/borrows.c")

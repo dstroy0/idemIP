@@ -34,7 +34,7 @@
 #include "src/tcp/tcp_out.h"
 #include "src/tcp/tcp_pcb.h"
 #include "test/support/borrows.h"
-#include <stdio.h>
+#include "test/support/text_fields.h"
 
 /*=======External Functions This Runner Calls=====*/
 extern void setUp(void);
@@ -109,15 +109,15 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/integration/test_tcp_link/test_tcp_link.c");
-  run_test(test_a_link_with_no_fault, "test_a_link_with_no_fault", 742);
-  run_test(test_a_link_that_loses, "test_a_link_that_loses", 747);
-  run_test(test_a_link_that_reorders_and_repeats, "test_a_link_that_reorders_and_repeats", 752);
-  run_test(test_a_bad_link, "test_a_bad_link", 757);
-  run_test(test_a_bad_link_with_no_option, "test_a_bad_link_with_no_option", 763);
-  run_test(test_a_slow_reader, "test_a_slow_reader", 775);
-  run_test(test_marks_of_congestion, "test_marks_of_congestion", 780);
-  run_test(test_a_black_hole, "test_a_black_hole", 786);
-  run_test(test_no_nagle_and_one_way, "test_no_nagle_and_one_way", 793);
+  run_test(test_a_link_with_no_fault, "test_a_link_with_no_fault", 749);
+  run_test(test_a_link_that_loses, "test_a_link_that_loses", 754);
+  run_test(test_a_link_that_reorders_and_repeats, "test_a_link_that_reorders_and_repeats", 759);
+  run_test(test_a_bad_link, "test_a_bad_link", 764);
+  run_test(test_a_bad_link_with_no_option, "test_a_bad_link_with_no_option", 770);
+  run_test(test_a_slow_reader, "test_a_slow_reader", 782);
+  run_test(test_marks_of_congestion, "test_marks_of_congestion", 787);
+  run_test(test_a_black_hole, "test_a_black_hole", 793);
+  run_test(test_no_nagle_and_one_way, "test_no_nagle_and_one_way", 800);
 
   return UNITY_END();
 }

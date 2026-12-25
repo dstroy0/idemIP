@@ -42,10 +42,7 @@
 
 #include "src/udp/udp_defines.h"
 #include "support/borrows.h"
-#include <stddef.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
+#include "support/idemip_os.h"
 
 // The interface this node answers on. The addresses are RFC 5737 sec 3's TEST-NET-1 and RFC 3849's
 // documentation prefix, so nothing here names a host that exists.
@@ -177,15 +174,15 @@ static uint8_t out[FUZZ_FRAME_MAX + sizeof(embed_word)];
 // so a seed or a crash file can be read frame by frame without a debugger.
 static int fuzz_verbose;
 
-// A finding that is not a crash. abort() is what libFuzzer records, and the string is what the
+// A finding that is not a crash. The trap is what libFuzzer records, and the string is what the
 // crash report carries back.
 #define FUZZ_CHECK(cond, why)                                                                                          \
     do                                                                                                                 \
     {                                                                                                                  \
         if (!(cond))                                                                                                   \
         {                                                                                                              \
-            (void)fputs("idemIP fuzz invariant: " why "\n", stderr);                                                   \
-            abort();                                                                                                   \
+            (void)IDEMIP_OS_SAY(IDEMIP_OS_ERR, "idemIP fuzz invariant: " why "\n");                                    \
+            idemip_os_crash();                                                                                         \
         }                                                                                                              \
     } while (0)
 
@@ -1308,8 +1305,12 @@ static void fuzz_input(const uint8_t *data, size_t size, embed_bool with_output)
 #endif
         if (fuzz_verbose)
         {
-            (void)fprintf(stdout, "   frame %u  len=%u  status=%d  act=0x%03X  drop=%d\n", (unsigned)step,
-                          (unsigned)len, (int)io->status, (unsigned)io->act, (int)io->drop);
+            (void)IDEMIP_OS_PRINT(IDEMIP_OS_OUT,
+                                  TEXT_SPEC(TEXT_LIT("   frame "), MMGR_U32, TEXT_LIT("  len="), MMGR_U32,
+                                            TEXT_LIT("  status="), MMGR_I64, TEXT_LIT("  act=0x"), TEXT_HEX(3u),
+                                            TEXT_LIT("  drop="), MMGR_I64, TEXT_LIT("\n")),
+                                  MMGR_VU32((uint32_t)step), MMGR_VU32((uint32_t)len), MMGR_VI64((int64_t)io->status),
+                                  MMGR_VHEX((uint64_t)io->act), MMGR_VI64((int64_t)io->drop));
         }
         step++;
     }
@@ -1347,19 +1348,27 @@ int main(int argc, char **argv)
     {
         if (fuzz_verbose)
         {
-            (void)fprintf(stdout, "%s\n", argv[i]);
+            (void)IDEMIP_OS_PRINT(IDEMIP_OS_OUT, TEXT_SPEC(MMGR_STR, TEXT_LIT("\n")), MMGR_VSTR(argv[i]));
         }
-        FILE *fh = fopen(argv[i], "rb");
-        if (fh == NULL)
+        const intptr_t file = idemip_os_open(argv[i], IDEMIP_OS_READ);
+        const int32_t n = (file != -1) ? idemip_os_read(file, buf, (uint32_t)sizeof buf) : -1;
+        if (file != -1)
         {
-            (void)fprintf(stderr, "fuzz_replay: cannot read %s\n", argv[i]);
+            idemip_os_close(file);
+        }
+        if (n < 0)
+        {
+            (void)IDEMIP_OS_PRINT(IDEMIP_OS_ERR,
+                                  TEXT_SPEC(TEXT_LIT("fuzz_replay: cannot read "), MMGR_STR, TEXT_LIT("\n")),
+                                  MMGR_VSTR(argv[i]));
             return 1;
         }
-        const size_t n = fread(buf, 1u, sizeof buf, fh);
-        (void)fclose(fh);
-        (void)LLVMFuzzerTestOneInput(buf, n);
+        (void)LLVMFuzzerTestOneInput(buf, (size_t)n);
     }
-    (void)fprintf(stdout, "fuzz_replay: %d inputs replayed, every invariant held\n", argc - first);
+    (void)IDEMIP_OS_PRINT(
+        IDEMIP_OS_OUT,
+        TEXT_SPEC(TEXT_LIT("fuzz_replay: "), MMGR_U32, TEXT_LIT(" inputs replayed, every invariant held\n")),
+        MMGR_VU32((uint32_t)(argc - first)));
     return 0;
 }
 

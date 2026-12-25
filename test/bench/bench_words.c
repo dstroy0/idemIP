@@ -44,9 +44,6 @@
 #include "bench_harness.h"
 
 #include "support/fill_bytes.h"
-#include <stddef.h>
-#include <stdint.h>
-#include <stdio.h>
 
 #if !defined(__GNUC__) && !defined(__clang__)
 volatile uint64_t idemip_bench_sink;
@@ -63,8 +60,9 @@ volatile uint64_t idemip_bench_sink;
     {                                                                                                                  \
         WORD w;                                                                                                        \
         EMBED_CALL(proxim.read, ProximusCfg, .dst = &w, .at = p, .size = sizeof w);                                    \
-        const WORD mask = (BIG) ? (WORD) ~(((((WORD)1u) << (8u * (sizeof(WORD) - r - 1u))) << 8u) - 1u)                \
-                                : (WORD)((((WORD)1u) << (8u * r)) - 1u);                                               \
+        const WORD high = (WORD)(((WORD)1u << (8u * (sizeof(WORD) - r - 1u))) << 8u);                                  \
+        const WORD low = (WORD)((WORD)1u << (8u * r));                                                                 \
+        const WORD mask = (BIG) ? (WORD) ~(WORD)(high - 1u) : (WORD)(low - 1u);                                        \
         return (WORD)(w & mask);                                                                                       \
     }                                                                                                                  \
     static inline int NAME##_zero(const uint8_t *p, size_t n)                                                          \
@@ -143,8 +141,10 @@ static int masks_agree(void)
         }
         if (lo != hi_swapped)
         {
-            printf("MASK MISMATCH at r=%llu: le=%016llx be=%016llx\n", (unsigned long long)r, (unsigned long long)lo,
-                   (unsigned long long)hi_swapped);
+            (void)IDEMIP_OS_PRINT(IDEMIP_OS_OUT,
+                                  TEXT_SPEC(TEXT_LIT("MASK MISMATCH at r="), MMGR_U64, TEXT_LIT(": le="), TEXT_HEX(16u),
+                                            TEXT_LIT(" be="), TEXT_HEX(16u), TEXT_LIT("\n")),
+                                  MMGR_VU64(r), MMGR_VHEX(lo), MMGR_VHEX(hi_swapped));
             return 0;
         }
     }
@@ -168,7 +168,8 @@ typedef enum
 
 static const char *dist_name(unsigned d)
 {
-    static const char *n[DIST_COUNT] = {"clustered", "spread", "edges", "walking"};
+    // A string field loads the last word of its text whole, so each row has room for it.
+    static const char n[DIST_COUNT][16] = {"clustered", "spread", "edges", "walking"};
     return n[d % (unsigned)DIST_COUNT];
 }
 
@@ -208,8 +209,7 @@ static void fill(uint8_t *p, size_t n, size_t bits, unsigned d)
             p[at >> 3] |= (uint8_t)(1u << (at & 7u));
         }
         break;
-    default:
-    {
+    default: {
         uint32_t s = 0x9E3779B9u;
         size_t placed = 0;
         while (placed < bits)
@@ -268,24 +268,27 @@ static unsigned long iters_for(size_t n)
     {                                                                                                                  \
         double cy_ = 0.0;                                                                                              \
         BENCH_TIME_CYCLES(cy_, 20000000ul, {                                                                           \
-            const size_t r_ = (size_t)(bench_i_ & ((MAXR)-1u));                                                        \
+            const size_t r_ = (size_t)(bench_i_ & ((MAXR) - 1u));                                                      \
             const uint64_t v_ = (uint64_t)FN(g_a + r_, r_);                                                            \
             BENCH_KEEP(v_);                                                                                            \
         });                                                                                                            \
-        printf("tail,%s,%u,%.4f,%.4f\n", LABEL, (unsigned)(MAXR), cy_, cy_ / bench_cycles_per_s() * 1e9);               \
-        fflush(stdout);                                                                                                \
+        (void)IDEMIP_OS_PRINT(IDEMIP_OS_OUT,                                                                           \
+                              TEXT_SPEC(TEXT_LIT("tail," LABEL ","), MMGR_U32, TEXT_LIT(","), TEXT_FIX(4u),            \
+                                        TEXT_LIT(","), TEXT_FIX(4u), TEXT_LIT("\n")),                                  \
+                              MMGR_VU32((uint32_t)(MAXR)), MMGR_VFIX(cy_),                                             \
+                              MMGR_VFIX(cy_ / bench_cycles_per_s() * 1e9));                                            \
     } while (0)
 
 static void tails(void)
 {
     fill_bytes(g_a, 0xA5u, sizeof g_a);
-    printf("# the tail alone: one load and one mask, at each remainder\n");
-    printf("kind,arm,remainders_walked,cycles_per_call,ns_per_call\n");
+    (void)IDEMIP_OS_SAY(IDEMIP_OS_OUT, "# the tail alone: one load and one mask, at each remainder\n");
+    (void)IDEMIP_OS_SAY(IDEMIP_OS_OUT, "kind,arm,remainders_walked,cycles_per_call,ns_per_call\n");
     TAIL_SWEEP("w64le", w64le_tail, 8u);
     TAIL_SWEEP("w64be", w64be_tail, 8u);
     TAIL_SWEEP("w32le", w32le_tail, 4u);
     TAIL_SWEEP("w32be", w32be_tail, 4u);
-    printf("\n");
+    (void)IDEMIP_OS_SAY(IDEMIP_OS_OUT, "\n");
 }
 
 // The twenty points one span is measured at: four distributions by five densities.
@@ -334,11 +337,15 @@ static double g_best[POINTS];
             }                                                                                                          \
             for (unsigned k_ = 0; k_ < POINTS; k_++)                                                                   \
             {                                                                                                          \
-                printf("%s,%u,%d,%llu,%u,%s,%.4f,%.4f,%.4f\n", LABEL, (unsigned)(WORD_BITS), (BIG),                    \
-                       (unsigned long long)n_, (k_ % 5u) * 25u, dist_name(k_ / 5u), g_best[k_],                        \
-                       g_best[k_] / bench_cycles_per_s() * 1e9, g_best[k_] / (double)n_);                              \
+                (void)IDEMIP_OS_PRINT(                                                                                 \
+                    IDEMIP_OS_OUT,                                                                                     \
+                    TEXT_SPEC(TEXT_LIT(LABEL ","), MMGR_U32, TEXT_LIT(","), MMGR_U32, TEXT_LIT(","), MMGR_U64,         \
+                              TEXT_LIT(","), MMGR_U32, TEXT_LIT(","), MMGR_STR, TEXT_LIT(","), TEXT_FIX(4u),           \
+                              TEXT_LIT(","), TEXT_FIX(4u), TEXT_LIT(","), TEXT_FIX(4u), TEXT_LIT("\n")),               \
+                    MMGR_VU32((uint32_t)(WORD_BITS)), MMGR_VU32((uint32_t)(BIG)), MMGR_VU64(n_),                       \
+                    MMGR_VU32((k_ % 5u) * 25u), MMGR_VSTR(dist_name(k_ / 5u)), MMGR_VFIX(g_best[k_]),                  \
+                    MMGR_VFIX(g_best[k_] / bench_cycles_per_s() * 1e9), MMGR_VFIX(g_best[k_] / (double)n_));           \
             }                                                                                                          \
-            fflush(stdout);                                                                                            \
         }                                                                                                              \
     } while (0)
 
@@ -349,12 +356,17 @@ int main(void)
         return 1;
     }
 
-    printf("# idemIP span bench: word width, tail-mask endianness, span, density, distribution\n");
-    printf("# host word = %llu bits; vectorizer OFF, so a row models a word and not this host\n",
-           (unsigned long long)(sizeof(void *) * 8u));
+    (void)IDEMIP_OS_SAY(IDEMIP_OS_OUT,
+                        "# idemIP span bench: word width, tail-mask endianness, span, density, distribution\n");
+    (void)IDEMIP_OS_PRINT(IDEMIP_OS_OUT,
+                          TEXT_SPEC(TEXT_LIT("# host word = "), MMGR_U64,
+                                    TEXT_LIT(" bits; vectorizer OFF, so a row models a word and not this host\n")),
+                          MMGR_VU64(sizeof(void *) * 8u));
     tails();
 
-    printf("variant,word_bits,big_endian,span,density_pct,distribution,cycles_per_call,ns_per_call,cycles_per_octet\n");
+    (void)IDEMIP_OS_SAY(
+        IDEMIP_OS_OUT,
+        "variant,word_bits,big_endian,span,density_pct,distribution,cycles_per_call,ns_per_call,cycles_per_octet\n");
 
     SWEEP("nop", 0u, 0, nop_zero);
     SWEEP("byte", 8u, 0, byte_zero);
