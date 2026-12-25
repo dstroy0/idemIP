@@ -119,6 +119,32 @@ void test_the_loopback_record_is_no_link(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NO_ROUTE, ask(GROUP, 0u, 0u));
 }
 
+// A second address runs IPv4 on an interface that has no first one, so the default gateway stays in use. The limited
+// broadcast is from the first address. RFC 2131 sec 4.1 has 0 there before a client has its address: "DHCP messages
+// broadcast by a client prior to that client obtaining its IP address must have the source address field in the IP
+// header set to 0."
+void test_an_interface_with_a_second_address_alone(void)
+{
+#if IDEMIP_IP4_ADDRESSES > 1u
+    bind_if(0u, 0u, 0u, GATEWAY, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NO_ROUTE, ask(FAR, 0u, ANY));
+    IDEMIP_NETIF_IO(netif_mem)->addr4_args = (NetifAddr4Args){.addr = LOCAL, .mask = 0xFFFFFF00u, .index = 0u};
+    Netif.add_addr4(netif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(FAR, 0u, ANY));
+    TEST_ASSERT_EQUAL_HEX32(GATEWAY, g_path.next_hop);
+    TEST_ASSERT_EQUAL_HEX32(LOCAL, g_path.src);
+    TEST_ASSERT_TRUE_MESSAGE(g_path.routed, "the gateway has no row in the table");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(0xFFFFFFFFu, 0u, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_BROADCAST, g_path.cast);
+    TEST_ASSERT_EQUAL_HEX32(0u, g_path.src);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(0xFFFFFFFFu, LOCAL, ANY));
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(LOCAL, g_path.src, "a caller can name the second address");
+#else
+    TEST_IGNORE_MESSAGE("an interface has one address in this build");
+#endif
+}
+
 // --- the datagrams of another host -------------------------------------------
 
 #define LOCAL1 0xC6336401u

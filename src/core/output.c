@@ -304,6 +304,17 @@ static const NetifIo *out_netif(uint8_t *work, uint8_t index)
     return IDEMIP_NETIF_IO(netif);
 }
 
+#if IDEMIP_ENABLE_IPV4
+// The same record, with the address of the interface that has @p peer on its network (RFC 1122 sec 3.3.4.3).
+static const NetifIo *out_netif_near(uint8_t *work, uint8_t index, uint32_t peer)
+{
+    uint8_t *const netif = OUT_CTX(work)->units.netif;
+    IDEMIP_NETIF_IO(netif)->route_args = (NetifRouteArgs){.dst = peer, .index = index};
+    Netif.near4(netif);
+    return IDEMIP_NETIF_IO(netif);
+}
+#endif
+
 static embed_bool out_usable(const NetifIo *nf)
 {
     const uint16_t both = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
@@ -1127,7 +1138,7 @@ static void out_probe(uint8_t *work, uint32_t gw, uint8_t netif)
 {
     OutputCtx *const ctx = OUT_CTX(work);
     const uint8_t index = out_free_row(work);
-    const NetifIo *const nf = out_netif(work, netif);
+    const NetifIo *const nf = out_netif_near(work, netif, gw);
     if (index == OUT_ROW_NONE || nf->status != IDEMIP_OK || nf->addr == 0u)
     {
         return;
@@ -1630,18 +1641,19 @@ void idemip_output_arp(uint8_t *work)
     {
         return;
     }
-    const NetifIo *const nf = out_netif(work, args->netif);
+    const NetifIo *const nf = out_netif_near(work, args->netif, args->tpa);
+    const uint32_t spa = (args->spa != 0u) ? args->spa : nf->addr;
     uint8_t *const packet =
         IDEMIP_DMA_IO(OUT_IF_AT(work, args->netif)->f.dma)->buf + out_link_header(work, args->netif);
     if (args->tha == NULL)
     {
-        idemip_arp_build_request(packet, nf->hwaddr, nf->addr, args->tpa);
+        idemip_arp_build_request(packet, nf->hwaddr, spa, args->tpa);
         out_emit(work, args->netif, g_out_broadcast, (uint16_t)IDEMIP_ETHERTYPE_ARP, IDEMIP_ARP_LEN,
                  IDEMIP_PATH_BROADCAST);
     }
     else
     {
-        idemip_arp_build_reply(packet, nf->hwaddr, nf->addr, args->tha, args->tpa);
+        idemip_arp_build_reply(packet, nf->hwaddr, spa, args->tha, args->tpa);
         out_emit(work, args->netif, args->tha, (uint16_t)IDEMIP_ETHERTYPE_ARP, IDEMIP_ARP_LEN, IDEMIP_PATH_UNICAST);
     }
     io->error = IDEMIP_OUTPUT_ERR_NONE;

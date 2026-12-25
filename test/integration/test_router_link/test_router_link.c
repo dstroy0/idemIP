@@ -460,6 +460,247 @@ void test_a_source_route_longer_than_the_buffer_is_dropped(void)
 #endif
 }
 
+// --- two addresses on one interface ------------------------------------------
+
+#if IDEMIP_IP4_ADDRESSES > 1u
+
+// RFC 2544 has 198.18.0.0/15 for tests. It is a second network on the link of the first interface.
+#define SECOND_OWN 0xC6120001u
+#define SECOND_HOST 0xC6120009u
+#define SECOND_GATEWAY 0xC61200FEu
+#define SECOND_BETTER 0xC61200FDu
+#define SECOND_ALL 0xC61200FFu
+
+static const uint8_t g_second_mac[IDEMIP_MAC_LEN] = {0x02u, 0u, 0u, 0u, 0u, 0x29u};
+
+static void second_address(void)
+{
+    NetifIo *const nf = IDEMIP_NETIF_IO(r.netif);
+    nf->addr4_args = (NetifAddr4Args){.addr = SECOND_OWN, .mask = R4_MASK, .index = 0u};
+    Netif.add_addr4(r.netif);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
+}
+
+// An ARP REQUEST of the second host comes by the first interface.
+static void arp_asks(uint32_t about)
+{
+    uint8_t *const frame = r_rx_base(0u);
+    idemip_eth_build(frame, r_broadcast, g_second_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP);
+    idemip_arp_build_request(frame + IDEMIP_ETH_HDR_LEN, g_second_mac, SECOND_HOST, about);
+    r_rx_len[0] = IDEMIP_ETH_HDR_LEN + IDEMIP_ARP_LEN;
+    run_tick();
+}
+
+// An ICMP message of @p len octets in r_in, with its checksum, from the second network.
+static const uint8_t *icmp_from(uint32_t src, uint32_t dst, size_t len)
+{
+    uint8_t *const ip = r_datagram4(src, dst, 0u, len);
+    idemip_ip4_set_proto(ip, IDEMIP_IP4_PROTO_ICMP);
+    idemip_ip4_recksum(ip);
+    return ip;
+}
+
+static uint32_t hop_to(uint32_t dst)
+{
+    OutputIo *const out = IDEMIP_OUTPUT_IO(r.output);
+    out->now_ms = g_now;
+    out->path4_args = (OutputPath4Args){.dst = dst, .netif = (uint8_t)IDEMIP_OUTPUT_NETIF_ANY};
+    Output.path4(r.output);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+    return out->next_hop;
+}
+
+#endif
+
+// RFC 791 sec 2.3: "Care must be taken in mapping internet addresses to local net addresses"
+//
+// RFC 791 sec 2.3: "a single physical host must be able to act as if it were several distinct hosts to the extent of
+// using several distinct internet addresses"
+//
+// RFC 791 sec 2.3: "provision must be made for a host to have several physical interfaces to the network with each
+// having several logical internet addresses"
+//
+// RFC 791 sec 3.2: "The local address, assigned by the local network, must allow for a single physical host to act as
+// several distinct internet hosts."
+//
+// RFC 791 sec 3.2: "It must also be allowed for a host to have several physical interfaces and to treat the datagrams
+// from several of them as if they were all addressed to a single host."
+void test_a_node_answers_on_each_of_its_addresses(void)
+{
+#if IDEMIP_IP4_ADDRESSES > 1u
+    arp_asks(SECOND_OWN);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, r_logged, "the node does not have the address yet");
+    second_address();
+    arp_asks(SECOND_OWN);
+    const uint8_t *const reply = r_sent(0u, 0u, g_second_mac);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_ARP_OP_REPLY, idemip_arp_op(reply));
+    TEST_ASSERT_EQUAL_HEX32(SECOND_OWN, idemip_arp_spa(reply));
+    TEST_ASSERT_EQUAL_HEX32(SECOND_HOST, idemip_arp_tpa(reply));
+    arp_asks(R4_OWN0);
+    TEST_ASSERT_EQUAL_HEX32(R4_OWN0, idemip_arp_spa(r_sent(1u, 0u, g_second_mac)));
+    arp_asks(R4_OWN1);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(2u, r_logged, "the address is one of the other interface");
+
+    // An Echo Request comes by each interface to each address, and the reply is from the address that it asked.
+    static const uint32_t own[3] = {SECOND_OWN, R4_OWN0, R4_OWN1};
+    static const uint8_t port[6] = {0u, 0u, 0u, 1u, 1u, 1u};
+    for (unsigned i = 0u; i < 6u; i++)
+    {
+        r_logged = 0u;
+        (void)icmp_from((port[i] == 0u) ? SECOND_HOST : R4_HOST1, own[i % 3u], 40u);
+        uint8_t *const ip = r_in + IDEMIP_ETH_HDR_LEN;
+        idemip_icmp_build_echo(ip + IDEMIP_IPV4_HDR_LEN, (uint8_t)IDEMIP_ICMP_ECHO, 1u, (uint16_t)i, 40u);
+        arrive(port[i], ip, 60u);
+        const uint8_t *const back = r_sent(0u, port[i], (port[i] == 0u) ? g_second_mac : r_host_mac[1]);
+        TEST_ASSERT_EQUAL_HEX32(own[i % 3u], idemip_ip4_src(back));
+        TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_ECHO_REPLY, back[IDEMIP_IPV4_HDR_LEN]);
+    }
+#else
+    TEST_IGNORE_MESSAGE("an interface has one address in this build");
+#endif
+}
+
+// RFC 1122 sec 3.2.2.6 has the specific destination as the source of an Echo Reply. For a request to more than one
+// host, sec 3.2.1.3 has an address of the interface there, and that one is on the network of the sender.
+void test_a_request_to_a_group_has_a_reply_from_the_network_of_its_sender(void)
+{
+#if IDEMIP_IP4_ADDRESSES > 1u
+    static const uint32_t group[3] = {0xE0000001u, 0xFFFFFFFFu, SECOND_ALL};
+    second_address();
+    r_learn4(0u, SECOND_HOST, g_second_mac);
+    for (unsigned i = 0u; i < 6u; i++)
+    {
+        const embed_bool second = (embed_bool)(i < 3u);
+        r_logged = 0u;
+        const uint32_t dst = (second || group[i % 3u] != SECOND_ALL) ? group[i % 3u] : (R4_OWN0 | 0xFFu);
+        (void)icmp_from(second ? SECOND_HOST : R4_HOST0, dst, 40u);
+        uint8_t *const ip = r_in + IDEMIP_ETH_HDR_LEN;
+        idemip_icmp_build_echo(ip + IDEMIP_IPV4_HDR_LEN, (uint8_t)IDEMIP_ICMP_ECHO, 1u, (uint16_t)i, 40u);
+        arrive(0u, ip, 60u);
+        if (!IDEMIP_ICMP_ECHO_BROADCAST)
+        {
+            TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, r_logged, "this build discards a request to a group");
+            idemip_ip4_set_dst(ip, second ? SECOND_OWN : R4_OWN0);
+            idemip_ip4_recksum(ip);
+            arrive(0u, ip, 60u);
+        }
+        const uint8_t *const back = r_sent(0u, 0u, second ? g_second_mac : r_host_mac[0]);
+        TEST_ASSERT_EQUAL_HEX32(second ? SECOND_OWN : R4_OWN0, idemip_ip4_src(back));
+        TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_ECHO_REPLY, back[IDEMIP_IPV4_HDR_LEN]);
+    }
+#else
+    TEST_IGNORE_MESSAGE("an interface has one address in this build");
+#endif
+}
+
+// RFC 1122 sec 3.3.4.3 has the source address of the network that the peer is on, and an ARP REQUEST has the same one.
+void test_a_node_sends_from_the_address_of_the_network(void)
+{
+#if IDEMIP_IP4_ADDRESSES > 1u
+    static const uint8_t payload[8] = {1u};
+    second_address();
+    OutputIo *const out = IDEMIP_OUTPUT_IO(r.output);
+    out->now_ms = g_now;
+    out->send4_args = (OutputSend4Args){.payload = payload,
+                                        .dst = SECOND_HOST,
+                                        .payload_len = sizeof payload,
+                                        .proto = OURS,
+                                        .netif = (uint8_t)IDEMIP_OUTPUT_NETIF_ANY};
+    Output.send4(r.output);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
+    run_tick();
+    const uint8_t *const asks = r_sent(0u, 0u, r_broadcast);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_ARP_OP_REQUEST, idemip_arp_op(asks));
+    TEST_ASSERT_EQUAL_HEX32(SECOND_OWN, idemip_arp_spa(asks));
+    r_learn4(0u, SECOND_HOST, g_second_mac);
+    run_tick();
+    TEST_ASSERT_EQUAL_HEX32(SECOND_OWN, idemip_ip4_src(r_sent(1u, 0u, g_second_mac)));
+    TEST_ASSERT_EQUAL_HEX32(R4_HOST0, hop_to(R4_HOST0));
+    TEST_ASSERT_EQUAL_HEX32(R4_OWN0, out->src);
+    r_route4(R4_FAR, R4_MASK, SECOND_GATEWAY, 0u, 0u);
+    TEST_ASSERT_EQUAL_HEX32(SECOND_GATEWAY, hop_to(R4_FAR));
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(SECOND_OWN, out->src, "the gateway is on the second network");
+#else
+    TEST_IGNORE_MESSAGE("an interface has one address in this build");
+#endif
+}
+
+// RFC 1122 sec 3.2.1.3 (e): the broadcast address of the second network is one, as a destination and as a source.
+void test_each_network_of_an_interface_has_its_broadcast_address(void)
+{
+#if IDEMIP_IP4_ADDRESSES > 1u
+    const uint8_t *ip = r_datagram4(SECOND_HOST, SECOND_ALL, 0u, 100u);
+    arrive(0u, ip, 120u);
+    TEST_ASSERT_NOT_EQUAL_UINT32_MESSAGE(0u, r_count(IDEMIP_STAT_IP4_IN_RECEIVES), "nothing came");
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(IDEMIP_DISPATCH_ACT_FORWARD, g_last.act, "it goes to the default gateway");
+    second_address();
+    r_logged = 0u;
+    arrive(0u, ip, 120u);
+    TEST_ASSERT_EQUAL_HEX32(0u, g_last.act & (uint32_t)IDEMIP_DISPATCH_ACT_FORWARD);
+    TEST_ASSERT_EQUAL_UINT(0u, r_logged);
+    ip = r_datagram4(SECOND_ALL, R4_OWN0, 0u, 100u);
+    arrive(0u, ip, 120u);
+    went_no_further(IDEMIP_DISPATCH_DROP_IP_SOURCE);
+#else
+    TEST_IGNORE_MESSAGE("an interface has one address in this build");
+#endif
+}
+
+// RFC 1812 sec 5.2.7.2 has the Redirect where the source and the next hop are on one network. Two networks on one link
+// have none for each other.
+void test_a_router_redirects_inside_each_network_of_an_interface(void)
+{
+#if IDEMIP_IP4_ADDRESSES > 1u
+    second_address();
+    r_learn4(0u, SECOND_HOST, g_second_mac);
+    r_learn4(0u, SECOND_GATEWAY, r_gateway_mac);
+    const uint8_t *ip = r_datagram4(SECOND_HOST, R4_HOST0, 0u, 100u);
+    arrive(0u, ip, 120u);
+    went_on();
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(1u, r_logged, "the next hop is on the other network");
+    r_route4(R4_FAR, R4_MASK, SECOND_GATEWAY, 0u, 0u);
+    ip = r_datagram4(SECOND_HOST, R4_FAR, 0u, 100u);
+    r_logged = 0u;
+    arrive(0u, ip, 120u);
+    TEST_ASSERT_EQUAL_UINT(2u, r_logged);
+    const embed_bool first = (embed_bool)(r_log[0][5] == g_second_mac[5]);
+    const uint8_t *const message = r_sent(first ? 0u : 1u, 0u, g_second_mac);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_REDIRECT, message[IDEMIP_IPV4_HDR_LEN]);
+    TEST_ASSERT_EQUAL_HEX32(SECOND_OWN, idemip_ip4_src(message));
+    TEST_ASSERT_EQUAL_HEX32(SECOND_GATEWAY, idemip_icmp_gateway(message + IDEMIP_IPV4_HDR_LEN));
+#else
+    TEST_IGNORE_MESSAGE("an interface has one address in this build");
+#endif
+}
+
+// RFC 1122 sec 3.2.2.2: "A Redirect message SHOULD be silently discarded if the new gateway address it specifies is not
+// on the same connected (sub-) net through which the Redirect arrived". That is each network of the interface.
+void test_a_host_takes_a_redirect_on_its_second_network(void)
+{
+#if IDEMIP_IP4_ADDRESSES > 1u
+    second_address();
+    bind_receive_path(EMBED_FALSE);
+    r_route4(R4_FAR, R4_MASK, SECOND_GATEWAY, 0u, 0u);
+    static const uint32_t better[2] = {0xC6120105u, SECOND_BETTER}; // the first is on no network of the interface
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        TEST_ASSERT_EQUAL_HEX32(SECOND_GATEWAY, hop_to(R4_FAR));
+        const size_t len = IDEMIP_ICMP_ERR_HDR_LEN + IDEMIP_IPV4_HDR_LEN + 8u;
+        (void)icmp_from(SECOND_GATEWAY, SECOND_OWN, len);
+        uint8_t *const ip = r_in + IDEMIP_ETH_HDR_LEN;
+        uint8_t *const message = ip + IDEMIP_IPV4_HDR_LEN;
+        const IdemIpIp4Fields quoted = {
+            .total_len = 28u, .ttl = 64u, .proto = IDEMIP_IP4_PROTO_UDP, .src = SECOND_OWN, .dst = R4_FAR};
+        idemip_ip4_build(message + IDEMIP_ICMP_OFF_QUOTE, &quoted);
+        idemip_icmp_build_error(message, (uint8_t)IDEMIP_ICMP_REDIRECT, IDEMIP_ICMP_RD_HOST, better[i], len);
+        arrive(0u, ip, IDEMIP_IPV4_HDR_LEN + len);
+    }
+    TEST_ASSERT_EQUAL_HEX32(SECOND_BETTER, hop_to(R4_FAR));
+#else
+    TEST_IGNORE_MESSAGE("an interface has one address in this build");
+#endif
+}
+
 // --- IPv6 --------------------------------------------------------------------
 
 #if IDEMIP_ENABLE_IPV6

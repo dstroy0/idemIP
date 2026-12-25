@@ -89,6 +89,10 @@ static void call_every_entry(uint8_t *w)
     Netif.get(w);
     Netif.find4(w);
     Netif.local4(w);
+    Netif.near4(w);
+    Netif.add_addr4(w);
+    Netif.remove_addr4(w);
+    Netif.get_addr4(w);
 #if IDEMIP_ENABLE_IPV6
     Netif.add_addr6(w);
     Netif.remove_addr6(w);
@@ -185,7 +189,10 @@ void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
                              (size_t)IDEMIP_NETIF_OFF_ADDR6);
     TEST_ASSERT_EQUAL_size_t((size_t)IDEMIP_NETIF_OFF_ADDR6 +
                                  ((IDEMIP_NETIF_COUNT * IDEMIP_IP6_ADDRESSES) << IDEMIP_NETIF_ADDR6_ENTRY_SHIFT),
-                             (size_t)IDEMIP_NETIF_OFF_END);
+                             (size_t)IDEMIP_NETIF_OFF_ADDR4);
+    TEST_ASSERT_TRUE((size_t)IDEMIP_NETIF_OFF_ADDR4 +
+                         ((IDEMIP_NETIF_COUNT * (IDEMIP_IP4_ADDRESSES - 1u)) << IDEMIP_NETIF_ADDR4_ENTRY_SHIFT) <=
+                     (size_t)IDEMIP_NETIF_OFF_END);
     TEST_ASSERT_TRUE((size_t)IDEMIP_NETIF_OFF_END <= (size_t)IDEMIP_NETIF_BORROW);
 }
 
@@ -193,6 +200,7 @@ void test_the_published_offsets_are_ordered_and_do_not_overlap(void)
 // have to start on IDEMIP_ALIGN.
 void test_both_tables_start_aligned(void)
 {
+    TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_NETIF_OFF_ADDR4 & (IDEMIP_ALIGN - 1u));
     TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_NETIF_OFF_TAB & (IDEMIP_ALIGN - 1u));
     TEST_ASSERT_EQUAL_size_t(0u, (size_t)IDEMIP_NETIF_OFF_ADDR6 & (IDEMIP_ALIGN - 1u));
 }
@@ -634,6 +642,37 @@ static void find4(uint8_t *w, uint32_t dst)
 {
     IDEMIP_NETIF_IO(w)->route_args.dst = dst;
     Netif.find4(w);
+}
+
+// The address of an interface for a peer.
+static uint32_t near4(uint8_t index, uint32_t peer)
+{
+    IDEMIP_NETIF_IO(work_a)->route_args = (NetifRouteArgs){.dst = peer, .index = index};
+    Netif.near4(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8(index, IDEMIP_NETIF_IO(work_a)->index);
+    return IDEMIP_NETIF_IO(work_a)->addr;
+}
+
+static IdemIpStatus more4(uint8_t index, uint32_t addr, uint32_t mask)
+{
+    IDEMIP_NETIF_IO(work_a)->addr4_args = (NetifAddr4Args){.addr = addr, .mask = mask, .index = index};
+    Netif.add_addr4(work_a);
+    return IDEMIP_NETIF_IO(work_a)->status;
+}
+
+static IdemIpStatus less4(uint8_t index, uint32_t addr)
+{
+    IDEMIP_NETIF_IO(work_a)->addr4_args = (NetifAddr4Args){.addr = addr, .index = index};
+    Netif.remove_addr4(work_a);
+    return IDEMIP_NETIF_IO(work_a)->status;
+}
+
+static IdemIpStatus slot4(uint8_t index, uint8_t slot)
+{
+    IDEMIP_NETIF_IO(work_a)->addr4_args = (NetifAddr4Args){.index = index, .slot = slot};
+    Netif.get_addr4(work_a);
+    return IDEMIP_NETIF_IO(work_a)->status;
 }
 
 #if IDEMIP_ENABLE_IPV6
@@ -1283,6 +1322,215 @@ void test_local4_answers_per_interface_on_a_multihomed_host(void)
     local4(work_a, 1u, 0xC0A80109u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
     TEST_ASSERT_TRUE(IDEMIP_NETIF_IO(work_a)->local);
+}
+
+// --- more than one address on an interface -----------------------------------
+
+#define V4_NET2 0xAC100000u  // 172.16.0.0
+#define V4_HOST2 0xAC100005u // 172.16.0.5
+#define V4_HOST3 0x0A000006u // 10.0.0.6, on the network of V4_HOST
+
+static void two_links(void)
+{
+    Netif.clear(work_a);
+    up(work_a, 0u, phy_a, g_mac_a, 1500u);
+    up(work_a, 1u, phy_b, g_mac_b, 1500u);
+    addr4(work_a, 0u, V4_HOST, V4_MASK, V4_GW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
+}
+
+// RFC 791 sec 3.2: "there must be a mapping between internet host addresses and network/host interfaces that allows
+// several internet addresses to correspond to one interface."
+//
+// RFC 791 sec 3.2: "The local address, assigned by the local network, must allow for a single physical host to act as
+// several distinct internet hosts."
+//
+// RFC 791 sec 2.3: "a single physical host must be able to act as if it were several distinct hosts to the extent of
+// using several distinct internet addresses"
+void test_an_interface_has_more_than_one_address(void)
+{
+#if IDEMIP_IP4_ADDRESSES > 1u
+    two_links();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, more4(0u, V4_HOST2, V4_MASK));
+    find4(work_a, V4_HOST2);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_NETIF_IO(work_a)->index);
+    TEST_ASSERT_EQUAL_HEX32(V4_HOST2, IDEMIP_NETIF_IO(work_a)->addr);
+    TEST_ASSERT_EQUAL_HEX32(V4_GW, IDEMIP_NETIF_IO(work_a)->gw);
+    find4(work_a, V4_HOST);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_HEX32(V4_HOST, IDEMIP_NETIF_IO(work_a)->addr);
+    local4(work_a, 0u, V4_NET2 | 9u);
+    TEST_ASSERT_TRUE(IDEMIP_NETIF_IO(work_a)->local);
+    local4(work_a, 1u, V4_NET2 | 9u);
+    TEST_ASSERT_FALSE(IDEMIP_NETIF_IO(work_a)->local);
+    get(work_a, 0u);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(V4_HOST, IDEMIP_NETIF_IO(work_a)->addr, "the first address is not the record");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, slot4(0u, 0u));
+    TEST_ASSERT_EQUAL_HEX32(V4_HOST, IDEMIP_NETIF_IO(work_a)->addr);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, slot4(0u, 1u));
+    TEST_ASSERT_EQUAL_HEX32(V4_HOST2, IDEMIP_NETIF_IO(work_a)->addr);
+    TEST_ASSERT_EQUAL_HEX32(V4_MASK, IDEMIP_NETIF_IO(work_a)->mask);
+#else
+    TEST_IGNORE_MESSAGE("an interface has one address in this build");
+#endif
+}
+
+// RFC 1122 sec 3.3.4.3: "If the remote Internet address lies on one of the (sub-) nets to which the host is directly
+// connected, a corresponding source address may be chosen". The longest mask decides where two of them have the peer.
+void test_a_peer_has_the_address_of_its_own_network(void)
+{
+#if IDEMIP_IP4_ADDRESSES > 2u
+    two_links();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, more4(0u, V4_HOST2, 0xFFF00000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, more4(0u, V4_NET2 | 0x105u, V4_MASK));
+    TEST_ASSERT_EQUAL_HEX32(V4_HOST, near4(0u, V4_ON_LINK));
+    TEST_ASSERT_EQUAL_HEX32(V4_HOST2, near4(0u, V4_NET2 | 9u));
+    TEST_ASSERT_EQUAL_HEX32(0xFFF00000u, IDEMIP_NETIF_IO(work_a)->mask);
+    TEST_ASSERT_EQUAL_HEX32(V4_NET2 | 0x105u, near4(0u, V4_NET2 | 0x109u));
+    TEST_ASSERT_EQUAL_HEX32(V4_MASK, IDEMIP_NETIF_IO(work_a)->mask);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(V4_HOST, near4(0u, 0x08080808u), "a peer on no network has the first address");
+    TEST_ASSERT_EQUAL_HEX32(0u, near4(1u, V4_ON_LINK));
+    // The order of the two networks does not decide.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, less4(0u, V4_HOST2));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, less4(0u, V4_NET2 | 0x105u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, more4(0u, V4_NET2 | 0x105u, V4_MASK));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, more4(0u, V4_HOST2, 0xFFF00000u));
+    TEST_ASSERT_EQUAL_HEX32(V4_NET2 | 0x105u, near4(0u, V4_NET2 | 0x109u));
+    TEST_ASSERT_EQUAL_HEX32(V4_HOST2, near4(0u, V4_NET2 | 9u));
+    // An interface that has no first address has the others still.
+    addr4(work_a, 0u, 0u, 0u, 0u);
+    TEST_ASSERT_EQUAL_HEX32(V4_NET2 | 0x105u, near4(0u, 0x08080808u));
+#else
+    TEST_IGNORE_MESSAGE("an interface has fewer addresses in this build");
+#endif
+}
+
+void test_the_addresses_of_an_interface_have_a_bound(void)
+{
+#if IDEMIP_IP4_ADDRESSES > 1u
+    two_links();
+    for (uint32_t i = 1u; i < IDEMIP_IP4_ADDRESSES; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, more4(0u, V4_NET2 | (i << 8) | 5u, V4_MASK));
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, more4(0u, V4_HOST2, V4_MASK));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, more4(0u, V4_NET2 | 0x105u, 0xFFFF0000u), "it is in its slot already");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, slot4(0u, 1u));
+    TEST_ASSERT_EQUAL_HEX32(0xFFFF0000u, IDEMIP_NETIF_IO(work_a)->mask);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, more4(1u, V4_HOST2, V4_MASK), "the other interface has its own");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, less4(1u, V4_HOST2));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, less4(0u, V4_NET2 | 0x105u));
+    find4(work_a, V4_NET2 | 0x105u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, slot4(0u, 1u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, more4(0u, V4_HOST2, V4_MASK));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, less4(0u, V4_NET2 | 0x105u));
+#else
+    TEST_IGNORE_MESSAGE("an interface has one address in this build");
+#endif
+}
+
+// An address goes on one interface, and in one slot of it.
+void test_an_address_is_in_one_place(void)
+{
+#if IDEMIP_IP4_ADDRESSES > 1u
+    two_links();
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, more4(0u, V4_HOST, V4_MASK), "it is the first address already");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, more4(1u, V4_HOST, V4_MASK), "the other interface has it");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, more4(0u, V4_HOST3, V4_MASK));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, more4(1u, V4_HOST3, V4_MASK));
+    addr4(work_a, 0u, V4_HOST3, V4_MASK, V4_GW);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, slot4(0u, 1u), "the first address has a second slot");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, less4(0u, V4_HOST3), "the first address goes with set_addr4");
+#else
+    TEST_IGNORE_MESSAGE("an interface has one address in this build");
+#endif
+}
+
+void test_an_address_that_no_host_has_is_refused(void)
+{
+    static const uint32_t bad[][2] = {
+        {0u, 0u},
+        {V4_LIMITED_BROADCAST, V4_MASK},
+        {V4_MCAST_ALL_HOSTS, V4_MASK},
+        {V4_DIRECTED, V4_MASK},
+        {V4_ZERO_HOST, V4_MASK},
+        {0x7F000001u, 0xFF000000u},
+    };
+    two_links();
+    for (size_t i = 0u; i < sizeof bad / sizeof bad[0]; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, more4(0u, bad[i][0], bad[i][1]));
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, more4(IDEMIP_NETIF_COUNT, V4_HOST2, V4_MASK));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, less4(IDEMIP_NETIF_COUNT, V4_HOST2));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, less4(0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, slot4(IDEMIP_NETIF_COUNT, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, slot4(0u, (uint8_t)IDEMIP_IP4_ADDRESSES));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, slot4(1u, 0u), "it has no address");
+    IDEMIP_NETIF_IO(work_a)->route_args = (NetifRouteArgs){.dst = V4_HOST, .index = IDEMIP_NETIF_COUNT};
+    Netif.near4(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
+    // An interface with no link has no address.
+    IDEMIP_NETIF_IO(work_a)->if_args.index = 1u;
+    Netif.unbind(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, more4(1u, V4_HOST2, V4_MASK));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, slot4(1u, 0u));
+    IDEMIP_NETIF_IO(work_a)->route_args = (NetifRouteArgs){.dst = V4_HOST, .index = 1u};
+    Netif.near4(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
+    // No call has an answer from a borrow that no clear ran on. The interface has its link and its address still.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, slot4(0u, 0u));
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work_a + IDEMIP_NETIF_OFF_CTX, .val = 0,
+               .bytes = IDEMIP_NETIF_OFF_TAB - IDEMIP_NETIF_OFF_CTX);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, slot4(0u, 0u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, more4(0u, V4_HOST2, V4_MASK));
+    IDEMIP_NETIF_IO(work_a)->route_args = (NetifRouteArgs){.dst = V4_HOST, .index = 0u};
+    Netif.near4(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
+}
+
+void test_the_addresses_go_with_the_link_and_not_with_the_flag(void)
+{
+#if IDEMIP_IP4_ADDRESSES > 1u
+    two_links();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, more4(0u, V4_HOST2, V4_MASK));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, more4(1u, V4_HOST3, V4_MASK));
+    up(work_a, 0u, phy_a, g_mac_a, 1500u);
+    find4(work_a, V4_HOST2);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status, "a rebind keeps an address");
+    find4(work_a, V4_HOST3);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
+    IDEMIP_NETIF_IO(work_a)->if_args.index = 1u;
+    Netif.unbind(work_a);
+    find4(work_a, V4_HOST3);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
+    // RFC 1122 sec 3.2.1.3 (g): a loopback address does not stay where the flag goes.
+    flags(work_a, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, more4(0u, 0x7F000002u, 0xFF000000u));
+    flags(work_a, 0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, less4(0u, 0x7F000002u));
+    flags(work_a, 0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
+#else
+    TEST_IGNORE_MESSAGE("an interface has one address in this build");
+#endif
+}
+
+// RFC 3021 sec 2.1: "In a point-to-point link with a 31-bit subnet mask, the two addresses above MUST be interpreted as
+// host addresses."
+void test_a_link_with_a_mask_of_31_bits_has_two_hosts(void)
+{
+    two_links();
+    addr4(work_a, 0u, 0x0A000004u, 0xFFFFFFFEu, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
+    addr4(work_a, 1u, 0x0A000005u, 0xFFFFFFFEu, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(work_a)->status);
+    addr4(work_a, 0u, 0x0A000004u, 0xFFFFFFFCu, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status, "a mask of 30 bits has no such host");
 }
 
 // --- two borrows, at the record level ----------------------------------------

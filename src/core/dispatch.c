@@ -333,6 +333,19 @@ static embed_bool d_netif_get(uint8_t *work, uint8_t index)
     return (embed_bool)(IDEMIP_NETIF_IO(ctx->netif)->status == IDEMIP_OK);
 }
 
+// The same record, with the address of the interface that has @p peer on its network (RFC 1122 sec 3.3.4.3).
+static embed_bool d_netif_near(uint8_t *work, uint8_t index, uint32_t peer)
+{
+    uint8_t *const netif = D_CTX(work)->netif;
+    if (netif == NULL)
+    {
+        return EMBED_FALSE;
+    }
+    IDEMIP_NETIF_IO(netif)->route_args = (NetifRouteArgs){.dst = peer, .index = index};
+    Netif.near4(netif);
+    return (embed_bool)(IDEMIP_NETIF_IO(netif)->status == IDEMIP_OK);
+}
+
 // RFC 1122 sec 3.2.1.3 case (g), "{ 127, <any> } Internal host loopback address. Addresses of this
 // form MUST NOT appear outside a host", and RFC 4291 sec 2.5.3 of ::1: "The loopback address must not
 // be used as the source address in IPv6 packets that are sent outside of a single node ... An IPv6
@@ -2149,6 +2162,9 @@ typedef enum
 // class D group this node joined (RFC 1112 sec 4), case (g) "{ 127, <any> }" loopback, any
 // interface's own address, and case (e) "{ <Network-number>, <Subnet-number>, -1 }" directed
 // broadcast on the receiving interface's subnet.
+//
+// RFC 791 sec 3.2: "It must also be allowed for a host to have several physical interfaces and to treat the datagrams
+// from several of them as if they were all addressed to a single host."
 static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -2219,7 +2235,7 @@ static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
     // datagram for; a netmask of zero, which leaves Netif.find4 matching every destination as this
     // host's before the question is reached; and an Ip4Addr.match that reports ERR, which it does only
     // for a borrow no clear has marked. What the call decides is the is_broadcast flag, which is read.
-    if (ctx->ip4_addr != NULL && d_netif_get(work, io->netif)) // GCOVR_EXCL_BR_LINE
+    if (ctx->ip4_addr != NULL && d_netif_near(work, io->netif, dst)) // GCOVR_EXCL_BR_LINE
     {
         uint32_t addr = IDEMIP_NETIF_IO(ctx->netif)->addr;
         uint32_t mask = IDEMIP_NETIF_IO(ctx->netif)->mask;
@@ -2268,6 +2284,22 @@ static void d_path4(uint8_t *work, const uint8_t *ip4)
 }
 #endif
 
+// The peer that an ICMP message is about, which decides between the addresses of the interface: the gateway of a
+// Redirect, the sender of a datagram to more than one host, and else the destination.
+static uint32_t d_icmp4_peer(const uint8_t *ip4, size_t total_len)
+{
+    const uint8_t *const msg = ip4 + idemip_ip4_hdr_len(ip4);
+    const uint32_t dst = idemip_ip4_dst(ip4);
+    if (total_len >= idemip_ip4_hdr_len(ip4) + IDEMIP_ICMP_ERR_HDR_LEN &&
+        idemip_icmp_type(msg) == (uint8_t)IDEMIP_ICMP_REDIRECT)
+    {
+        return idemip_icmp_gateway(msg);
+    }
+    const IdemIpIp4AddrType type = idemip_ip4_addr_type(dst);
+    const embed_bool all = (embed_bool)(type == IDEMIP_IP4_TYPE_BROADCAST || type == IDEMIP_IP4_TYPE_MULTICAST);
+    return all ? idemip_ip4_src(ip4) : dst;
+}
+
 // RFC 792, over the caller's transmit buffer.
 static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
 {
@@ -2293,7 +2325,8 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
     }
     ctx->counted = EMBED_FALSE;
     d_ip_deliver(work, IDEMIP_IP4_VERSION);
-    uint32_t if_addr = d_netif_get(work, io->netif) ? IDEMIP_NETIF_IO(ctx->netif)->addr : 0u;
+    uint32_t if_addr =
+        d_netif_near(work, io->netif, d_icmp4_peer(ip4, total_len)) ? IDEMIP_NETIF_IO(ctx->netif)->addr : 0u;
     uint32_t if_mask = (ctx->netif != NULL) ? IDEMIP_NETIF_IO(ctx->netif)->mask : 0u;
 
     IcmpInIo *ic = IDEMIP_ICMP_IN_IO(ctx->icmp_in);
@@ -2660,7 +2693,7 @@ static embed_bool d_ip4_src_invalid(uint8_t *work, uint32_t src)
     {
         return EMBED_TRUE;
     }
-    embed_bool have = d_netif_get(work, io->netif);
+    embed_bool have = d_netif_near(work, io->netif, src);
     if (type == IDEMIP_IP4_TYPE_LOOPBACK)
     {
         // Case (g) bars 127/8 from the wire and leaves it to the interface no wire reaches. The
@@ -2920,8 +2953,10 @@ static void d_ip4(uint8_t *work, const uint8_t *ip4, size_t avail)
     }
 }
 
-// RFC 826 "Packet Reception", over the address this interface holds. A REQUEST for it owes a REPLY,
+// RFC 826 "Packet Reception", over the addresses that this interface has. A REQUEST for one owes a REPLY,
 // which is built into the caller's transmit buffer.
+//
+// RFC 791 sec 2.3: "Care must be taken in mapping internet addresses to local net addresses"
 static void d_arp(uint8_t *work, const uint8_t *packet, size_t avail)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -2946,6 +2981,14 @@ static void d_arp(uint8_t *work, const uint8_t *packet, size_t avail)
     }
     uint32_t local_pa = IDEMIP_NETIF_IO(ctx->netif)->addr;
     const uint8_t *local_ha = IDEMIP_NETIF_IO(ctx->netif)->hwaddr;
+    // RFC 826 asks if this host is the target, and an interface can have more than one address. An address of another
+    // interface is no target here.
+    IDEMIP_NETIF_IO(ctx->netif)->route_args.dst = idemip_arp_tpa(packet);
+    Netif.find4(ctx->netif);
+    if (IDEMIP_NETIF_IO(ctx->netif)->status == IDEMIP_OK && IDEMIP_NETIF_IO(ctx->netif)->index == io->netif)
+    {
+        local_pa = idemip_arp_tpa(packet);
+    }
 
     ArpTableIo *ar = IDEMIP_ARP_IO(ctx->arp);
     ar->now_ms = a->now_ms;
@@ -2972,8 +3015,8 @@ static void d_arp(uint8_t *work, const uint8_t *packet, size_t avail)
     {
         OutputIo *const send = IDEMIP_OUTPUT_IO(ctx->output);
         send->now_ms = a->now_ms;
-        send->arp_args =
-            (OutputArpArgs){.tha = idemip_arp_sha(packet), .tpa = idemip_arp_spa(packet), .netif = io->netif};
+        send->arp_args = (OutputArpArgs){
+            .tha = idemip_arp_sha(packet), .tpa = idemip_arp_spa(packet), .spa = local_pa, .netif = io->netif};
         Output.arp(ctx->output);
         io->status = (send->status == IDEMIP_BUSY) ? IDEMIP_BUSY : IDEMIP_OK;
         return;
@@ -4304,7 +4347,8 @@ static void d_send_owed4(uint8_t *work, const uint8_t *ip4, uint8_t *out, size_t
     {
         return;
     }
-    const uint32_t mask = d_netif_get(work, D_IO(work)->netif) ? IDEMIP_NETIF_IO(ctx->netif)->mask : 0u;
+    const uint32_t mask =
+        d_netif_near(work, D_IO(work)->netif, idemip_ip4_dst(ip4)) ? IDEMIP_NETIF_IO(ctx->netif)->mask : 0u;
     IcmpInIo *const ic = IDEMIP_ICMP_IN_IO(ctx->icmp_in);
     ic->err_args = (IcmpInErrArgs){.datagram = ip4,
                                    .len = idemip_ip4_total_len(ip4),

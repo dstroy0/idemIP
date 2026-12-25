@@ -26,6 +26,7 @@ EMBED_STATIC_ASSERT(IDEMIP_NETIF_COUNT < IDEMIP_PATH_NETIF_ANY, "IDEMIP_PATH_NET
 #define PATH4_LINK_LOCAL 0xA9FE0000u
 #define PATH4_LINK_LOCAL_MASK 0xFFFF0000u
 #define PATH4_LINK_LOCAL_BROADCAST 0xA9FEFFFFu
+#define PATH4_LIMITED_BROADCAST 0xFFFFFFFFu
 #define PATH4_LOOPBACK 0x7F000000u
 #define PATH4_LOOPBACK_MASK 0xFF000000u
 
@@ -43,6 +44,16 @@ static const NetifIo *path4_netif(const Ip4PathArgs *ask, uint8_t index)
     uint8_t *const netif = ask->netif;
     IDEMIP_NETIF_IO(netif)->if_args.index = index;
     Netif.get(netif);
+    return IDEMIP_NETIF_IO(netif);
+}
+
+// The same record, with the address of the interface that has @p peer on its network. An interface can have more than
+// one address, and the longest mask decides between two that have the peer.
+static const NetifIo *path4_near(const Ip4PathArgs *ask, uint8_t index, uint32_t peer)
+{
+    uint8_t *const netif = ask->netif;
+    IDEMIP_NETIF_IO(netif)->route_args = (NetifRouteArgs){.dst = peer, .index = index};
+    Netif.near4(netif);
     return IDEMIP_NETIF_IO(netif);
 }
 
@@ -79,7 +90,7 @@ static void path4_scan(const Ip4PathArgs *ask, uint8_t home, Path4Scan *scan)
                         .gated = (uint8_t)IDEMIP_PATH_NETIF_ANY};
     for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
     {
-        const NetifIo *const nf = path4_netif(ask, i);
+        const NetifIo *const nf = path4_near(ask, i, ask->dst);
         if ((ask->on != IDEMIP_PATH_NETIF_ANY && ask->on != i) || !path4_usable(nf))
         {
             continue;
@@ -120,7 +131,7 @@ Ip4RouteIo *idemip_ip4_path_table(const Ip4PathArgs *ask)
     route->now_ms = ask->now_ms;
     for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
     {
-        const NetifIo *const nf = path4_netif(ask, i);
+        const NetifIo *const nf = path4_near(ask, i, ask->dst);
         const embed_bool up = path4_usable(nf);
         route->link_args = (Ip4RouteLinkArgs){.netif = i, .up = up};
         Ip4Route.set_link(table);
@@ -264,10 +275,15 @@ IdemIpPathError idemip_ip4_path_choose(const Ip4PathArgs *ask, Ip4Path *path)
         return IDEMIP_PATH_ERR_NO_ROUTE;
     }
 
-    const NetifIo *const nf = path4_netif(ask, path->netif);
+    // RFC 1122 sec 3.3.4.3: "a corresponding source address may be chosen", and a gateway is on the network of one.
+    const uint32_t gateway = path4_netif(ask, path->netif)->gw;
+    const uint32_t first = path4_netif(ask, path->netif)->addr;
+    const NetifIo *const nf = path4_near(ask, path->netif, (path->next_hop != 0u) ? path->next_hop : gateway);
     if (path->src == 0u)
     {
-        path->src = nf->addr;
+        // The limited broadcast is on no network. It is from the first address, which is 0 before DHCP has a lease
+        // (RFC 2131 sec 4.1). A caller that has another address for it names that one.
+        path->src = (ask->dst == PATH4_LIMITED_BROADCAST) ? first : nf->addr;
     }
     // RFC 1122 sec 3.2.1.3 (a) has { 0, 0 } for a host that learns its address, and RFC 9776 sec 4.2.14 for a Report.
     if (path->src == 0u && kind->type != IDEMIP_IP4_TYPE_BROADCAST &&

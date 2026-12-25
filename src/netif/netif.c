@@ -57,6 +57,16 @@ EMBED_STATIC_ASSERT(
     sizeof(NetifEntry) == (1u << IDEMIP_NETIF_ENTRY_SHIFT),
     "a NetifEntry is not 1 << IDEMIP_NETIF_ENTRY_SHIFT octets wide - raise the shift in idemip_config.h");
 
+// One IPv4 address behind the first one of an interface. A free slot has the address 0.
+typedef struct
+{
+    uint32_t addr;
+    uint32_t mask;
+} NetifAddr4Entry;
+
+EMBED_STATIC_ASSERT(sizeof(NetifAddr4Entry) == (1u << IDEMIP_NETIF_ADDR4_ENTRY_SHIFT),
+                    "a NetifAddr4Entry is not 1 << IDEMIP_NETIF_ADDR4_ENTRY_SHIFT octets wide");
+
 #if IDEMIP_ENABLE_IPV6
 
 // One IPv6 address on one interface. state holds an IdemIpNetifAddr6State, INVALID being the free
@@ -98,7 +108,8 @@ EMBED_STATIC_ASSERT(
 EMBED_STATIC_ASSERT(IDEMIP_NETIF_OFF_END <= IDEMIP_NETIF_BORROW,
                     "IDEMIP_NETIF_BORROW is short of the operand block, the context and both tables - raise "
                     "IDEMIP_NETIF_CTX_BYTES in idemip_config.h");
-EMBED_STATIC_ASSERT(((IDEMIP_NETIF_OFF_TAB | IDEMIP_NETIF_OFF_ADDR6) & (IDEMIP_ALIGN - 1u)) == 0u,
+EMBED_STATIC_ASSERT(((IDEMIP_NETIF_OFF_TAB | IDEMIP_NETIF_OFF_ADDR6 | IDEMIP_NETIF_OFF_ADDR4) & (IDEMIP_ALIGN - 1u)) ==
+                        0u,
                     "a table does not start on IDEMIP_ALIGN: entry i sits at (i << SHIFT) from it");
 
 // The regions, at their offsets in the caller's borrow.
@@ -111,6 +122,11 @@ EMBED_STATIC_ASSERT(((IDEMIP_NETIF_OFF_TAB | IDEMIP_NETIF_OFF_ADDR6) & (IDEMIP_A
                                  ((((size_t)(i) * IDEMIP_IP6_ADDRESSES) + (size_t)(s))                                 \
                                   << IDEMIP_NETIF_ADDR6_ENTRY_SHIFT)))
 #endif
+
+#define NETIF_ADDR4_AT(w, i, s)                                                                                        \
+    ((NetifAddr4Entry *)(void *)((w) + IDEMIP_NETIF_OFF_ADDR4 +                                                        \
+                                 ((((size_t)(i) * (IDEMIP_IP4_ADDRESSES - 1u)) + (size_t)(s))                          \
+                                  << IDEMIP_NETIF_ADDR4_ENTRY_SHIFT)))
 
 // --- the address forms an interface may not hold ---------------------------
 
@@ -162,6 +178,9 @@ static embed_bool netif_ip4_loopback(uint32_t addr)
 // <Host-number>, <Network-number>, or <Subnet-number> fields (except in the special cases listed
 // above)". { 0, 0 } is one of those cases, "a source address as part of an initialization procedure
 // by which the host learns its own IP address", so it is left through.
+//
+// RFC 3021 sec 2.1: "In a point-to-point link with a 31-bit subnet mask, the two addresses above MUST be interpreted as
+// host addresses."
 static embed_bool netif_addr4_barred(uint32_t addr, uint32_t mask, uint16_t flags)
 {
     if (addr == NETIF_IP4_LIMITED_BROADCAST || netif_ip4_reserved(addr))
@@ -172,7 +191,7 @@ static embed_bool netif_addr4_barred(uint32_t addr, uint32_t mask, uint16_t flag
     {
         return EMBED_TRUE;
     }
-    if ((~mask) != 0u && addr != 0u)
+    if ((~mask) > 1u && addr != 0u)
     {
         if ((addr & ~mask) == (~mask) || (addr & ~mask) == 0u)
         {
@@ -267,6 +286,56 @@ static void netif_drop_addr6(uint8_t *work, uint8_t index)
 
 #endif // IDEMIP_ENABLE_IPV6
 
+// --- the IPv4 addresses ------------------------------------------------------
+
+// The address in slot @p slot of an interface, where slot 0 is the first address. An empty slot has the address 0.
+static NetifAddr4Entry netif_addr4_at(uint8_t *work, uint8_t index, uint8_t slot)
+{
+    if (slot == 0u)
+    {
+        const NetifEntry *const entry = NETIF_AT(work, index);
+        return (NetifAddr4Entry){.addr = entry->addr, .mask = entry->mask};
+    }
+    return *NETIF_ADDR4_AT(work, index, slot - 1u);
+}
+
+// The slot of an interface that has the address, or IDEMIP_IP4_ADDRESSES. Address 0 finds a free slot, from @p slot on.
+static uint8_t netif_addr4_slot(uint8_t *work, uint8_t index, uint32_t addr, uint8_t slot)
+{
+    while (slot < IDEMIP_IP4_ADDRESSES && netif_addr4_at(work, index, slot).addr != addr)
+    {
+        slot++;
+    }
+    return slot;
+}
+
+static void netif_drop_addr4(uint8_t *work, uint8_t index)
+{
+    for (uint8_t s = 1u; s < IDEMIP_IP4_ADDRESSES; s++)
+    {
+        *NETIF_ADDR4_AT(work, index, s - 1u) = (NetifAddr4Entry){0};
+    }
+}
+
+// The address of an interface whose network has @p peer, the longest mask first. Where none has it, the first address
+// that there is.
+static NetifAddr4Entry netif_addr4_near(uint8_t *work, uint8_t index, uint32_t peer, embed_bool *on_net)
+{
+    NetifAddr4Entry best = {0};
+    *on_net = EMBED_FALSE;
+    for (uint8_t s = 0u; s < IDEMIP_IP4_ADDRESSES; s++)
+    {
+        const NetifAddr4Entry one = netif_addr4_at(work, index, s);
+        const embed_bool has = (embed_bool)(one.addr != 0u && ((peer ^ one.addr) & one.mask) == 0u);
+        if ((has && (!*on_net || one.mask > best.mask)) || best.addr == 0u)
+        {
+            best = one;
+            *on_net = has;
+        }
+    }
+    return best;
+}
+
 // --- the statics the entries delegate to -----------------------------------
 
 // Zeroes the interface entry and every IPv6 address on it, then writes the link, the RFC 894 48-bit
@@ -276,6 +345,7 @@ static void netif_bind_at(uint8_t *work, uint8_t index)
     NetifIo *io = NETIF_IO(work);
     NetifEntry *entry = NETIF_AT(work, index);
     *entry = (NetifEntry){0};
+    netif_drop_addr4(work, index);
     entry->phy = io->bind_args.phy;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = entry->hwaddr, .at = io->bind_args.hwaddr, .size = IDEMIP_MAC_LEN);
     entry->mtu = io->bind_args.mtu;
@@ -289,6 +359,7 @@ static void netif_bind_at(uint8_t *work, uint8_t index)
 static void netif_unbind_at(uint8_t *work, uint8_t index)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = NETIF_AT(work, index), .val = 0, .bytes = sizeof(NetifEntry));
+    netif_drop_addr4(work, index);
 #if IDEMIP_ENABLE_IPV6
     netif_drop_addr6(work, index);
 #endif
@@ -312,32 +383,21 @@ static void netif_report(uint8_t *work, uint8_t index)
     io->index = index;
 }
 
-// RFC 1122 sec 3.2.1.3 (a): "{ 0, 0 } This host on this network. MUST NOT be sent, except as a
-// source address as part of an initialization procedure by which the host learns its own IP
-// address." A bound interface is zeroed until set_addr4 gives it one, so 0.0.0.0 is the address it
-// does not have rather than an address it holds.
-static embed_bool netif_has_addr4(const NetifEntry *entry)
-{
-    return (entry->phy != NULL && entry->addr != 0u) ? EMBED_TRUE : EMBED_FALSE;
-}
-
 // RFC 1122 sec 3.3.1.1 (b): "If the IP destination address bits extracted by the address mask match
 // the IP source address bits extracted by the same mask, then the destination is on the
 // corresponding connected network". The same section's special cases, "For a limited broadcast or a
 // multicast address, simply pass the datagram to the link layer for the appropriate interface", are
 // on the link without extracting anything, which is the form an address this host does not have yet
 // still sends. An interface with no address extracts no bits, so nothing else is on its link.
-static embed_bool netif_on_link(const NetifEntry *entry, uint32_t dst)
+static embed_bool netif_on_link(uint8_t *work, uint8_t index, uint32_t dst)
 {
     if (dst == NETIF_IP4_LIMITED_BROADCAST || netif_ip4_multicast(dst))
     {
         return EMBED_TRUE;
     }
-    if (!netif_has_addr4(entry))
-    {
-        return EMBED_FALSE;
-    }
-    return ((dst & entry->mask) == (entry->addr & entry->mask)) ? EMBED_TRUE : EMBED_FALSE;
+    embed_bool on_net = EMBED_FALSE;
+    (void)netif_addr4_near(work, index, dst, &on_net);
+    return on_net;
 }
 
 #if IDEMIP_ENABLE_IPV6
@@ -484,7 +544,110 @@ void idemip_netif_set_addr4(uint8_t *work)
     entry->addr = io->addr4_args.addr;
     entry->mask = io->addr4_args.mask;
     entry->gw = io->addr4_args.gw;
+    // An address has one slot, so the one that add_addr4 gave it goes.
+    const uint8_t second = netif_addr4_slot(work, io->addr4_args.index, entry->addr, 1u);
+    if (second < IDEMIP_IP4_ADDRESSES)
+    {
+        *NETIF_ADDR4_AT(work, io->addr4_args.index, second - 1u) = (NetifAddr4Entry){0};
+    }
     io->status = IDEMIP_OK;
+}
+
+// The interface of the operands of an IPv4 address, where it has a link.
+static NetifEntry *netif_addr4_named(uint8_t *work)
+{
+    const NetifIo *const io = NETIF_IO(work);
+    if (NETIF_CTX(work)->ready != NETIF_READY || io->addr4_args.index >= IDEMIP_NETIF_COUNT)
+    {
+        return NULL;
+    }
+    NetifEntry *const entry = NETIF_AT(work, io->addr4_args.index);
+    return (entry->phy != NULL) ? entry : NULL;
+}
+
+// RFC 791 sec 3.2: "there must be a mapping between internet host addresses and network/host interfaces that allows
+// several internet addresses to correspond to one interface."
+//
+// RFC 791 sec 3.2: "The local address, assigned by the local network, must allow for a single physical host to act as
+// several distinct internet hosts."
+//
+// RFC 791 sec 2.3: "a single physical host must be able to act as if it were several distinct hosts to the extent of
+// using several distinct internet addresses"
+void idemip_netif_add_addr4(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    NetifIo *const io = NETIF_IO(work);
+    const NetifAddr4Args *const args = &io->addr4_args;
+    io->status = IDEMIP_ERR;
+    const NetifEntry *const entry = netif_addr4_named(work);
+    if (entry == NULL || args->addr == 0u || netif_addr4_barred(args->addr, args->mask, entry->flags))
+    {
+        return;
+    }
+    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
+    {
+        const uint8_t has = netif_addr4_slot(work, i, args->addr, 0u);
+        if (has < IDEMIP_IP4_ADDRESSES && (i != args->index || has == 0u))
+        {
+            return;
+        }
+    }
+    uint8_t slot = netif_addr4_slot(work, args->index, args->addr, 1u);
+    slot = (slot < IDEMIP_IP4_ADDRESSES) ? slot : netif_addr4_slot(work, args->index, 0u, 1u);
+    if (slot >= IDEMIP_IP4_ADDRESSES)
+    {
+        io->status = IDEMIP_BUSY;
+        return;
+    }
+    *NETIF_ADDR4_AT(work, args->index, slot - 1u) = (NetifAddr4Entry){.addr = args->addr, .mask = args->mask};
+    io->status = IDEMIP_OK;
+}
+
+void idemip_netif_remove_addr4(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    NetifIo *const io = NETIF_IO(work);
+    const NetifAddr4Args *const args = &io->addr4_args;
+    io->status = IDEMIP_ERR;
+    if (netif_addr4_named(work) == NULL || args->addr == 0u)
+    {
+        return;
+    }
+    const uint8_t slot = netif_addr4_slot(work, args->index, args->addr, 1u);
+    if (slot < IDEMIP_IP4_ADDRESSES)
+    {
+        *NETIF_ADDR4_AT(work, args->index, slot - 1u) = (NetifAddr4Entry){0};
+        io->status = IDEMIP_OK;
+    }
+}
+
+void idemip_netif_get_addr4(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    NetifIo *const io = NETIF_IO(work);
+    const NetifAddr4Args *const args = &io->addr4_args;
+    io->status = IDEMIP_ERR;
+    if (netif_addr4_named(work) == NULL || args->slot >= IDEMIP_IP4_ADDRESSES)
+    {
+        return;
+    }
+    const NetifAddr4Entry one = netif_addr4_at(work, args->index, args->slot);
+    if (one.addr != 0u)
+    {
+        netif_report(work, args->index);
+        io->addr = one.addr;
+        io->mask = one.mask;
+        io->status = IDEMIP_OK;
+    }
 }
 
 // RFC 4861 sec 6.3.4: "hosts SHOULD copy the option's value into LinkMTU so long as the value is
@@ -543,9 +706,13 @@ void idemip_netif_set_flags(uint8_t *work)
     // and the call is refused rather than the addresses quietly becoming illegal.
     if ((next & (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK) == 0u)
     {
-        if (entry->addr != 0u && netif_addr4_barred(entry->addr, entry->mask, next))
+        for (uint8_t s = 0u; s < IDEMIP_IP4_ADDRESSES; s++)
         {
-            return;
+            const NetifAddr4Entry one = netif_addr4_at(work, io->if_args.index, s);
+            if (one.addr != 0u && netif_addr4_barred(one.addr, one.mask, next))
+            {
+                return;
+            }
         }
 #if IDEMIP_ENABLE_IPV6
         for (uint8_t s = 0u; s < IDEMIP_IP6_ADDRESSES; s++)
@@ -612,6 +779,14 @@ void idemip_netif_get(uint8_t *work)
 // RFC 1122 sec 3.2.1.3, "the IP source address MUST be one of its own IP addresses". Walks the
 // bound interfaces for the one holding the named address. A miss is ERR: the table is what it is,
 // and no later tick puts the address on an interface.
+//
+// RFC 1122 sec 3.2.1.3 (a): "{ 0, 0 } This host on this network. MUST NOT be sent, except as a
+// source address as part of an initialization procedure by which the host learns its own IP
+// address." A bound interface is zeroed until set_addr4 gives it one, so 0.0.0.0 is the address it
+// does not have rather than an address it holds.
+//
+// RFC 791 sec 2.3: "provision must be made for a host to have several physical interfaces to the network with each
+// having several logical internet addresses"
 void idemip_netif_find4(uint8_t *work)
 {
     if (!work)
@@ -620,20 +795,47 @@ void idemip_netif_find4(uint8_t *work)
     }
     NetifIo *io = NETIF_IO(work);
     io->status = IDEMIP_ERR;
-    if (NETIF_CTX(work)->ready != NETIF_READY)
+    if (NETIF_CTX(work)->ready != NETIF_READY || io->route_args.dst == 0u)
     {
         return;
     }
     for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
     {
-        const NetifEntry *entry = NETIF_AT(work, i);
-        if (netif_has_addr4(entry) && entry->addr == io->route_args.dst)
+        const uint8_t slot = netif_addr4_slot(work, i, io->route_args.dst, 0u);
+        if (slot < IDEMIP_IP4_ADDRESSES)
         {
+            const NetifAddr4Entry one = netif_addr4_at(work, i, slot);
             netif_report(work, i);
+            io->addr = one.addr;
+            io->mask = one.mask;
             io->status = IDEMIP_OK;
             return;
         }
     }
+}
+
+// RFC 1122 sec 3.3.4.3: "If the remote Internet address lies on one of the (sub-) nets to which the host is directly
+// connected, a corresponding source address may be chosen".
+void idemip_netif_near4(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    NetifIo *const io = NETIF_IO(work);
+    const NetifRouteArgs args = io->route_args;
+    io->status = IDEMIP_ERR;
+    if (NETIF_CTX(work)->ready != NETIF_READY || args.index >= IDEMIP_NETIF_COUNT ||
+        NETIF_AT(work, args.index)->phy == NULL)
+    {
+        return;
+    }
+    embed_bool on_net = EMBED_FALSE;
+    const NetifAddr4Entry one = netif_addr4_near(work, args.index, args.dst, &on_net);
+    netif_report(work, args.index);
+    io->addr = one.addr;
+    io->mask = one.mask;
+    io->status = IDEMIP_OK;
 }
 
 // RFC 1122 sec 3.3.1.1 extracts both addresses with the mask and compares them. The answer is OK
@@ -657,7 +859,7 @@ void idemip_netif_local4(uint8_t *work)
     {
         return;
     }
-    io->local = netif_on_link(entry, io->route_args.dst);
+    io->local = netif_on_link(work, io->route_args.index, io->route_args.dst);
     io->status = IDEMIP_OK;
 }
 

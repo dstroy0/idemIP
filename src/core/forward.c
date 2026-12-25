@@ -142,12 +142,12 @@ typedef struct
     embed_bool dropped;  // a rule for an option drops the datagram
 } ForwardWay4;
 
-// The address and the mask of an interface.
-static const NetifIo *forward_netif(uint8_t *work, uint8_t index)
+// The address and the mask of an interface for @p peer. An interface can have more than one address.
+static const NetifIo *forward_netif(uint8_t *work, uint8_t index, uint32_t peer)
 {
     uint8_t *const netif = FORWARD_CTX(work)->units.netif;
-    IDEMIP_NETIF_IO(netif)->if_args.index = index;
-    Netif.get(netif);
+    IDEMIP_NETIF_IO(netif)->route_args = (NetifRouteArgs){.dst = peer, .index = index};
+    Netif.near4(netif);
     return IDEMIP_NETIF_IO(netif);
 }
 
@@ -218,7 +218,7 @@ static void forward_options4(uint8_t *work, ForwardWay4 *way)
     const ForwardInputArgs *const args = &FORWARD_IO(work)->input_args;
     const Ip4OptionUpdateArgs update = {.hdr = ctx->hdr,
                                         .netif = ctx->units.netif,
-                                        .out_addr = forward_netif(work, way->path.netif)->addr,
+                                        .out_addr = forward_netif(work, way->path.netif, way->path.next_hop)->addr,
                                         .timestamp = args->now_ms | FORWARD_OTHER_CLOCK,
                                         .here = args->source_routed,
                                         .source_route = ctx->units.source_route,
@@ -252,12 +252,12 @@ static const Ip4ForwardIo *forward_decide4(uint8_t *work, const ForwardWay4 *way
                           .source_failed = forward_source_failed(work),
                           .ll_broadcast = idemip_eth_is_broadcast(args->link_dst),
                           .ll_multicast = forward_link_multicast(args->link_dst)};
-    const NetifIo *nf = forward_netif(work, args->netif);
+    const NetifIo *nf = forward_netif(work, args->netif, idemip_ip4_src(ask.hdr));
     ask.in_addr = nf->addr;
     ask.in_mask = nf->mask;
     if (routed)
     {
-        nf = forward_netif(work, way->path.netif);
+        nf = forward_netif(work, way->path.netif, idemip_ip4_dst(ask.hdr));
         ask.out_addr = nf->addr;
         ask.out_mask = nf->mask;
     }

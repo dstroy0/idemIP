@@ -473,6 +473,30 @@ void test_a_query_by_address(void)
                             ask_address(EMBED_TRUE, IDEMIP_ICMP_PROBE_AFI_IP4, zero, 4u));
 }
 
+// A second address answers a query as the first one does, and it runs IPv4 on the interface on its own.
+void test_a_query_about_a_second_address(void)
+{
+#if IDEMIP_IP4_ADDRESSES > 1u
+    static const uint8_t second[4] = {198u, 18u, 0u, 1u};
+    const uint32_t addr = idemip_rd32(second);
+    allow_everything();
+    IDEMIP_NETIF_IO(netif_mem)->addr4_args = (NetifAddr4Args){.index = 1u};
+    Netif.set_addr4(netif_mem);
+    TEST_ASSERT_EQUAL_UINT8(0u, ask_index(2u));
+    TEST_ASSERT_EQUAL_HEX8(0u, g_out[7] & (uint8_t)IDEMIP_ICMP_PROBE_RUNS_IP4);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_PROBE_NO_INTERFACE,
+                            ask_address(EMBED_TRUE, IDEMIP_ICMP_PROBE_AFI_IP4, second, 4u));
+    IDEMIP_NETIF_IO(netif_mem)->addr4_args = (NetifAddr4Args){.addr = addr, .mask = 0xFFFFFF00u, .index = 1u};
+    Netif.add_addr4(netif_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_NETIF_IO(netif_mem)->status);
+    TEST_ASSERT_EQUAL_UINT8(0u, ask_address(EMBED_TRUE, IDEMIP_ICMP_PROBE_AFI_IP4, second, 4u));
+    TEST_ASSERT_EQUAL_UINT8(0u, ask_index(2u));
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP_PROBE_RUNS_IP4, g_out[7] & (uint8_t)IDEMIP_ICMP_PROBE_RUNS_IP4);
+#else
+    TEST_IGNORE_MESSAGE("an interface has one address in this build");
+#endif
+}
+
 // Sec 3: the A-bit needs an active interface, and the 4-bit and the 6-bit need the A-bit.
 void test_the_three_bits_of_an_interface(void)
 {

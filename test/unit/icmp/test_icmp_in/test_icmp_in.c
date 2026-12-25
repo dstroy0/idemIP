@@ -1123,6 +1123,38 @@ void test_a_single_host_interface_has_no_subnet_broadcast(void)
                                     "a gateway off a single-host interface was taken as on it");
 }
 
+// RFC 3021 sec 2.1: "In a point-to-point link with a 31-bit subnet mask, the two addresses above MUST be interpreted as
+// host addresses." RFC 4632 sec 3.1 has prefixes and no classes, so the last address of a class C network is one more
+// host where the mask is shorter. Each of the three gets its reply, and the last address of the subnet gets none.
+void test_a_host_whose_address_ends_in_ones_gets_its_echo_reply(void)
+{
+    static const struct
+    {
+        uint32_t dst;
+        uint32_t mask;
+        embed_bool host;
+    } rows[] = {
+        {0x0A000005u, 0xFFFFFFFEu, EMBED_TRUE},  // 10.0.0.5/31
+        {0xC0A801FFu, 0xFFFF0000u, EMBED_TRUE},  // 192.168.1.255/16
+        {0xAC10FFFFu, 0xFFF00000u, EMBED_TRUE},  // 172.16.255.255/12
+        {0xC0A8FFFFu, 0xFFFF0000u, EMBED_FALSE}, // 192.168.255.255/16
+        {0x0AFFFFFFu, 0xFFFFFFFEu, EMBED_FALSE}, // 10.255.255.255, of the network that has the subnet
+    };
+    for (size_t i = 0u; i < sizeof rows / sizeof rows[0]; i++)
+    {
+        mmgr_buf_zero(dgram, sizeof dgram);
+        const size_t len = put_echo((uint8_t)IDEMIP_ICMP_ECHO, 1u, 1u, 4u);
+        put_ip(PEER_IP, rows[i].dst, IDEMIP_IP4_PROTO_ICMP, 0u, len);
+        load_recv(work_a);
+        IcmpInIo *const io = IDEMIP_ICMP_IN_IO(work_a);
+        io->recv_args.if_addr = HOST_IP;
+        io->recv_args.if_mask = rows[i].mask;
+        IcmpIn.recv(work_a);
+        TEST_ASSERT_EQUAL(rows[i].host, io->out_len != 0u);
+        TEST_ASSERT_EQUAL_HEX32(rows[i].host ? rows[i].dst : HOST_IP, io->src);
+    }
+}
+
 // RFC 792's Redirect carries a gateway address and the datagram that provoked it. A message too
 // short for the gateway field is not one, and one whose quote is not an IPv4 header names no
 // destination for sec 3.2.2.2's "first-hop gateway for the specified destination" to be tested on.

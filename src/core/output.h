@@ -186,12 +186,15 @@ typedef struct
  *
  * @var OutputArpArgs::tha   the hardware address that asked, for a REPLY, or null for a REQUEST to the whole link
  * @var OutputArpArgs::tpa   the protocol address that asked, or the one that a REQUEST is about
- * @var OutputArpArgs::netif the interface to send on. Its own address is the sender
+ * @var OutputArpArgs::spa   the address of this host that the packet is from, or 0 for the one of the interface that
+ *                           has @c tpa on its network
+ * @var OutputArpArgs::netif the interface to send on
  */
 typedef struct
 {
     const uint8_t *tha;
     uint32_t tpa;
+    uint32_t spa;
     uint8_t netif;
 } OutputArpArgs;
 

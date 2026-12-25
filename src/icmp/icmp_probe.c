@@ -352,7 +352,10 @@ static embed_bool probe_if_matches(uint8_t *work, uint8_t index, const ProbeQuer
     }
     if (query->afi == IDEMIP_ICMP_PROBE_AFI_IP4)
     {
-        return (embed_bool)(ni->addr != 0u && ni->addr == idemip_rd32(query->data));
+        // An address is on one interface, and the record of that one is then in the operand block.
+        IDEMIP_NETIF_IO(netif)->route_args.dst = idemip_rd32(query->data);
+        Netif.find4(netif);
+        return (embed_bool)(ni->status == IDEMIP_OK && ni->index == index);
     }
 #if IDEMIP_ENABLE_IPV6
     if (query->afi == IDEMIP_ICMP_PROBE_AFI_IP6)
@@ -373,6 +376,9 @@ static uint8_t probe_if_bits(uint8_t *netif, uint8_t index)
         return 0u;
     }
     uint8_t bits = (uint8_t)IDEMIP_ICMP_PROBE_ACTIVE;
+    // Any address of the interface runs IPv4 on it, and near4 has 0 for an interface with none.
+    IDEMIP_NETIF_IO(netif)->route_args = (NetifRouteArgs){.index = index};
+    Netif.near4(netif);
     if (ni->addr != 0u)
     {
         bits |= (uint8_t)IDEMIP_ICMP_PROBE_RUNS_IP4;
@@ -382,8 +388,6 @@ static uint8_t probe_if_bits(uint8_t *netif, uint8_t index)
     {
         bits |= (uint8_t)IDEMIP_ICMP_PROBE_RUNS_IP6;
     }
-#else
-    (void)index;
 #endif
     return bits;
 }

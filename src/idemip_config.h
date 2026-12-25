@@ -1592,6 +1592,26 @@ EMBED_STATIC_ASSERT(IDEMIP_IRDP_HOST_ROUTERS >= 1u && IDEMIP_IRDP_HOST_ROUTERS <
 #endif
 
 /**
+ * @brief More than one IPv4 address for an interface: 1 on, 0 off.
+ *
+ * RFC 791 sec 3.2: "there must be a mapping between internet host addresses and network/host interfaces that allows
+ * several internet addresses to correspond to one interface." @c Netif.add_addr4 adds one. With 0, it reports BUSY.
+ */
+#ifndef IDEMIP_ENABLE_IP4_SECONDARY
+#define IDEMIP_ENABLE_IP4_SECONDARY 1
+#endif
+
+/** @brief The IPv4 addresses that an interface can have, with the one of @c Netif.set_addr4. */
+#if !IDEMIP_ENABLE_IPV4 || !IDEMIP_ENABLE_IP4_SECONDARY
+#undef IDEMIP_IP4_ADDRESSES
+#define IDEMIP_IP4_ADDRESSES 1u
+#elif !defined(IDEMIP_IP4_ADDRESSES)
+#define IDEMIP_IP4_ADDRESSES 3u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_IP4_ADDRESSES >= 1u && IDEMIP_IP4_ADDRESSES <= 255u,
+                    "IDEMIP_IP4_ADDRESSES must be from 1 to 255: a slot has an octet for its number");
+
+/**
  * @brief The unicast answers of a router to a Router Solicitation, RFC 7772 sec 5.1: 1 on, 0 off.
  *
  * "Router manufacturers SHOULD allow network administrators to configure the routers" for them, which is
@@ -2759,9 +2779,13 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 #ifndef IDEMIP_NETIF_CTX_BYTES
 #define IDEMIP_NETIF_CTX_BYTES 192u
 #endif
+// The IPv4 addresses that an interface has with its first one. Each entry has an address and its mask.
+#define IDEMIP_NETIF_ADDR4_ENTRY_SHIFT 3u
+#define IDEMIP_NETIF_ADDR4_BYTES                                                                                       \
+    IDEMIP_ROUND_UP((IDEMIP_NETIF_COUNT * (IDEMIP_IP4_ADDRESSES - 1u)) << IDEMIP_NETIF_ADDR4_ENTRY_SHIFT, IDEMIP_ALIGN)
 #define IDEMIP_NETIF_BORROW                                                                                            \
     (IDEMIP_NETIF_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_NETIF_ENTRY_SHIFT) +                                       \
-     ((IDEMIP_NETIF_COUNT * IDEMIP_IP6_ADDRESSES) << IDEMIP_NETIF_ADDR6_ENTRY_SHIFT))
+     ((IDEMIP_NETIF_COUNT * IDEMIP_IP6_ADDRESSES) << IDEMIP_NETIF_ADDR6_ENTRY_SHIFT) + IDEMIP_NETIF_ADDR4_BYTES)
 
 // --- loopif: RFC 1122 sec 3.2.1.3, RFC 4291 sec 2.5.3 --------------------------------------------
 // The context holds the two loopback addresses: RFC 1122 sec 3.2.1.3 case (g) "{ 127, <any> }

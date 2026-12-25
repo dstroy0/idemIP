@@ -65,6 +65,7 @@ EMBED_STATIC_ASSERT(
 #define ICMP_IN_CLASS_E 0xFu
 
 // RFC 1122 sec 3.2.1.3 (c): "{ -1, -1 } Limited broadcast."
+#define ICMP_IN_MASK_31 0xFFFFFFFEu
 #define ICMP_IN_ALL_ONES 0xFFFFFFFFu
 
 // RFC 1122 sec 3.2.1.3 (g): "{ 127, <any> } Internal host loopback address."
@@ -113,7 +114,11 @@ static uint32_t icmp_in_classful_mask(uint32_t addr)
 // "{ <Network-number>, -1 } Directed broadcast to the specified network", (e) "{ <Network-number>,
 // <Subnet-number>, -1 } Directed broadcast to the specified subnet" and (f) "{ <Network-number>, -1,
 // -1 } Directed broadcast to all subnets". Each is a host part of all ones under the mask that names
-// it: the interface's for (e), the classful one for (d) and (f).
+// it: the interface's for (e), the classful one for (d) and (f). An interface with a mask that is shorter than the one
+// of the class has no subnet of that network, so (d) and (f) are not there (RFC 4632 sec 3.1).
+//
+// RFC 3021 sec 2.1: "In a point-to-point link with a 31-bit subnet mask, the two addresses above MUST be interpreted as
+// host addresses."
 static embed_bool icmp_in_is_broadcast(uint32_t addr, uint32_t if_mask)
 {
     if (addr == ICMP_IN_ALL_ONES)
@@ -124,12 +129,13 @@ static embed_bool icmp_in_is_broadcast(uint32_t addr, uint32_t if_mask)
     {
         return EMBED_FALSE;
     }
-    if (if_mask != ICMP_IN_ALL_ONES && (addr | if_mask) == ICMP_IN_ALL_ONES)
+    if (if_mask < ICMP_IN_MASK_31 && (addr | if_mask) == ICMP_IN_ALL_ONES)
     {
         return EMBED_TRUE;
     }
     const uint32_t classful = icmp_in_classful_mask(addr);
-    return ((addr | classful) == ICMP_IN_ALL_ONES) ? EMBED_TRUE : EMBED_FALSE;
+    const embed_bool subnetted = (embed_bool)(if_mask == 0u || if_mask >= classful);
+    return (embed_bool)(subnetted && (addr | classful) == ICMP_IN_ALL_ONES);
 }
 
 // RFC 1122 sec 3.2.2's last MUST NOT: "a datagram whose source address does not define a single host

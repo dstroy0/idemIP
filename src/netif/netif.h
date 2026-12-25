@@ -131,10 +131,11 @@ typedef struct
 /**
  * @brief What an IPv4 assignment takes (RFC 1122 sec 3.3.1.6).
  *
- * @var NetifAddr4Args::addr  this interface's local IP address, host order
- * @var NetifAddr4Args::mask  the RFC 1122 sec 3.3.1.1 address mask, host order
- * @var NetifAddr4Args::gw    the RFC 1122 sec 3.3.1.2 default gateway, host order
+ * @var NetifAddr4Args::addr  the local IP address, host order
+ * @var NetifAddr4Args::mask  the RFC 1122 sec 3.3.1.1 address mask, host order; unread by remove_addr4
+ * @var NetifAddr4Args::gw    the RFC 1122 sec 3.3.1.2 default gateway, host order, which set_addr4 alone reads
  * @var NetifAddr4Args::index which interface
+ * @var NetifAddr4Args::slot  which of the IDEMIP_IP4_ADDRESSES, read by get_addr4. Slot 0 is the one of set_addr4
  */
 typedef struct
 {
@@ -142,6 +143,7 @@ typedef struct
     uint32_t mask;
     uint32_t gw;
     uint8_t index;
+    uint8_t slot;
 } NetifAddr4Args;
 
 /**
@@ -167,7 +169,7 @@ typedef struct
  *
  * @var NetifRouteArgs::dst   the destination address the local/remote decision is made on, host
  *                            order
- * @var NetifRouteArgs::index which interface local4 asks; unread by find4, which asks every one
+ * @var NetifRouteArgs::index which interface local4 and near4 ask; unread by find4, which asks every one
  */
 typedef struct
 {
@@ -233,8 +235,9 @@ typedef struct
  * @var NetifIo::status      what the call reports: OK, BUSY, or ERR
  * @var NetifIo::phy         the phy borrow the named interface is bound through
  * @var NetifIo::hwaddr      IDEMIP_MAC_LEN octets in this borrow, the named interface's address
- * @var NetifIo::addr        the named interface's local IP address, host order
- * @var NetifIo::mask        its address mask, host order
+ * @var NetifIo::addr        the named interface's local IP address, host order: its first one, or the one that find4,
+ *                           near4 and get_addr4 name
+ * @var NetifIo::mask        the mask of that address, host order
  * @var NetifIo::gw          its default gateway, host order
  * @var NetifIo::mtu         the octets its link carries in one frame
  * @var NetifIo::mtu6        the MTU an RFC 4861 sec 4.6.4 MTU option revised it to, or 0
@@ -298,8 +301,10 @@ typedef struct
 #define IDEMIP_NETIF_OFF_TAB IDEMIP_NETIF_CTX_BYTES ///< IDEMIP_NETIF_COUNT entries
 #define IDEMIP_NETIF_OFF_ADDR6                                                                                         \
     (IDEMIP_NETIF_OFF_TAB + (IDEMIP_NETIF_COUNT << IDEMIP_NETIF_ENTRY_SHIFT)) ///< IDEMIP_IP6_ADDRESSES per interface
-#define IDEMIP_NETIF_OFF_END                                                                                           \
-    (IDEMIP_NETIF_OFF_ADDR6 + ((IDEMIP_NETIF_COUNT * IDEMIP_IP6_ADDRESSES) << IDEMIP_NETIF_ADDR6_ENTRY_SHIFT))
+#define IDEMIP_NETIF_OFF_ADDR4                                                                                         \
+    (IDEMIP_NETIF_OFF_ADDR6 + ((IDEMIP_NETIF_COUNT * IDEMIP_IP6_ADDRESSES)                                             \
+                               << IDEMIP_NETIF_ADDR6_ENTRY_SHIFT)) ///< IDEMIP_IP4_ADDRESSES - 1 per interface
+#define IDEMIP_NETIF_OFF_END (IDEMIP_NETIF_OFF_ADDR4 + IDEMIP_NETIF_ADDR4_BYTES)
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_NETIF_IO(w) ((NetifIo *)(void *)((w) + IDEMIP_NETIF_OFF_IO))
@@ -330,7 +335,15 @@ typedef struct
  *                            it has run. The operand block is the caller's and is left alone.
  * @var NetifNs::bind         take the phy borrow, the hardware address and the MTU for one interface
  * @var NetifNs::unbind       drop one interface's link and every address on it
- * @var NetifNs::set_addr4    take the RFC 1122 sec 3.3.1.6 address, mask and gateway
+ * @var NetifNs::set_addr4    take the RFC 1122 sec 3.3.1.6 address, mask and gateway: the first address of an interface
+ * @var NetifNs::add_addr4    take one more address with its mask, up to IDEMIP_IP4_ADDRESSES with the first. One that
+ *                            the interface has already gets the mask. BUSY where each slot has an address, and ERR for
+ *                            the first address and for one of another interface
+ * @var NetifNs::remove_addr4 take an address of add_addr4 out. ERR for one that is not there
+ * @var NetifNs::get_addr4    the address and the mask of one slot. ERR for a slot with none
+ * @var NetifNs::near4        the address of one interface for the peer @ref NetifRouteArgs::dst, with the record of the
+ *                            interface: the one whose network has the peer, the longest mask first, and else the first
+ *                            address (RFC 1122 sec 3.3.4.3). It is 0 for an interface with no address
  * @var NetifNs::set_mtu      revise the MTU, as an RFC 4861 sec 4.6.4 MTU option does
  * @var NetifNs::set_flags    raise @ref NetifIfArgs::set, then lower @ref NetifIfArgs::clear
  * @var NetifNs::set_offload  take the checksum mask the MAC computes
@@ -368,6 +381,10 @@ typedef struct
     void (*const get)(uint8_t *work);
     void (*const find4)(uint8_t *work);
     void (*const local4)(uint8_t *work);
+    void (*const near4)(uint8_t *work);
+    void (*const add_addr4)(uint8_t *work);
+    void (*const remove_addr4)(uint8_t *work);
+    void (*const get_addr4)(uint8_t *work);
 #if IDEMIP_ENABLE_IPV6
     void (*const add_addr6)(uint8_t *work);
     void (*const remove_addr6)(uint8_t *work);
@@ -391,6 +408,10 @@ void idemip_netif_set_offload(uint8_t *work);
 void idemip_netif_get(uint8_t *work);
 void idemip_netif_find4(uint8_t *work);
 void idemip_netif_local4(uint8_t *work);
+void idemip_netif_near4(uint8_t *work);
+void idemip_netif_add_addr4(uint8_t *work);
+void idemip_netif_remove_addr4(uint8_t *work);
+void idemip_netif_get_addr4(uint8_t *work);
 #if IDEMIP_ENABLE_IPV6
 void idemip_netif_add_addr6(uint8_t *work);
 void idemip_netif_remove_addr6(uint8_t *work);
@@ -421,6 +442,10 @@ EMBED_TABLE_STORAGE NetifNs Netif EMBED_UNUSED = {
     .get = idemip_netif_get,
     .find4 = idemip_netif_find4,
     .local4 = idemip_netif_local4,
+    .near4 = idemip_netif_near4,
+    .add_addr4 = idemip_netif_add_addr4,
+    .remove_addr4 = idemip_netif_remove_addr4,
+    .get_addr4 = idemip_netif_get_addr4,
 #if IDEMIP_ENABLE_IPV6
     .add_addr6 = idemip_netif_add_addr6,
     .remove_addr6 = idemip_netif_remove_addr6,
