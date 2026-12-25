@@ -74,6 +74,11 @@ embed_bool idemip_aes_ctr_crypt(uint8_t *work, uint8_t *counter, uint32_t width,
     {
         return EMBED_FALSE;
     }
+    // A text with no octets takes no block. Below this, the counter has one octet or more, so no shift is of 64 bits.
+    if (left == 0u)
+    {
+        return EMBED_TRUE;
+    }
     // The octets of the counter in each half of its block.
     const uint32_t low_width = (width < 8u) ? width : 8u;
     const uint32_t high_width = width - low_width;

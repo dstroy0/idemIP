@@ -1546,7 +1546,7 @@ src/crypto/cipher/aes.c:aes_up_two cc51fd075e91 7058fef47656
 src/crypto/cipher/aes.c:idemip_aes_key 13a0e134be7b 7c72ae71e3a1
 src/crypto/cipher/aes.h:IDEMIP_AES_BLOCK de648e3aaa14 -
 src/crypto/cipher/aes_ctr.c:aes_ctr_step 52b89ecab1ce a85dc5da6b68
-src/crypto/cipher/aes_ctr.c:idemip_aes_ctr_crypt 970fb7f39d53 1cee282ce3aa
+src/crypto/cipher/aes_ctr.c:idemip_aes_ctr_crypt 05e320d0b0a5 1cee282ce3aa
 src/crypto/hash/sha3.c:idemip_sha3_begin 21f6268ff27d 9e42411d4545
 src/crypto/hash/sha3.c:idemip_sha3_close 7c2af13df2e5 3f11a430f864
 src/crypto/hash/sha3.c:idemip_sha3_digest 8329b6814dfc ae686342a9cf
@@ -1588,6 +1588,7 @@ src/crypto/hash/sha512.c:sha512_k ac28fbf47fe8 b61545f7cf96
 src/crypto/hash/sha512.c:sha512_key_block 0f7baf815e17 1344174803d0
 src/crypto/hash/sha512.c:sha512_maj 73d9b21c4d93 1ba9ddfa97c1
 src/crypto/hash/sha512.c:sha512_rotr 80795cf3afc5 1ba9ddfa97c1
+src/crypto/hash/sha512.c:sha512_run b1123d609b49 1ba9ddfa97c1
 src/crypto/hash/sha512.c:sha512_seed fccc10ac7b01 940fcdd3789f
 src/crypto/hash/sha512.c:sha512_set e8c030010595 25b86dd619ee
 src/crypto/hash/sha512.c:sha512_ssig0 4d628914206b 1ba9ddfa97c1
@@ -2959,10 +2960,12 @@ src/sha1.c:idemip_sha1_begin b8609b659280 4fe861f04b5c
 src/sha1.c:idemip_sha1_finish f589ad48c4f8 ffd6a3571676
 src/sha1.c:idemip_sha1_take de0d3090313e 3b5944e804ea
 src/sha1.c:sha1_block 899a08d85360 9f8c7c34a36a
+src/sha1.c:sha1_compress 64e3176d7f5e 9f8c7c34a36a
 src/sha1.c:sha1_init 0304ce8328dc 4fe861f04b5c
 src/sha1.c:sha1_k 52699604b6ee 4fe861f04b5c
 src/sha1.c:sha1_mix 27df794722c6 9f8c7c34a36a
 src/sha1.c:sha1_rotl ba8c9ad23923 9f8c7c34a36a
+src/sha1.c:sha1_run a09205aaf219 9f8c7c34a36a
 src/sha1.c:sha1_total dc7f419ee0eb 9f8c7c34a36a
 src/sha1.c:sha1_total_set 3b0cd2cc6ec6 3b5944e804ea
 src/sha1.c:sha1_word 89c186031899 9f8c7c34a36a
@@ -2987,6 +2990,7 @@ src/sha256.c:sha256_k 7bed8845dd28 ebedd9cf3faf
 src/sha256.c:sha256_key_block 0b8b9830d4c9 1344174803d0
 src/sha256.c:sha256_maj e2144e79b864 40b703d98291
 src/sha256.c:sha256_rotr 6b89a8081fa3 40b703d98291
+src/sha256.c:sha256_run 8eea7143e41f 40b703d98291
 src/sha256.c:sha256_seed d74a70fd2245 44cc893da59f
 src/sha256.c:sha256_ssig0 620bf327652a 40b703d98291
 src/sha256.c:sha256_ssig1 57aa8d94afca 40b703d98291
@@ -3335,10 +3339,6 @@ src/udp/udplite.c:udplite_cov_span e3c362988565 03cbabda6034
 src/udp/udplite.c:udplite_pseudo 8a558b79a706 -
 src/udp/udplite.c:udplite_refuse 331f25b4604f -
 src/udp/udplite.c:udplite_report 85734af358b6 -
-src/crypto/hash/sha512.c:sha512_run b1123d609b49 1ba9ddfa97c1
-src/sha1.c:sha1_compress 64e3176d7f5e 9f8c7c34a36a
-src/sha1.c:sha1_run a09205aaf219 9f8c7c34a36a
-src/sha256.c:sha256_run 8eea7143e41f 40b703d98291
 
 [unreached]
 
