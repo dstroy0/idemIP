@@ -37,8 +37,13 @@ import tracematrix
 
 
 def faults(text, name):
-    """The text of a file with the function @p name empty, one text for each value that it can return."""
-    m = re.search(r"^(?P<head>[A-Za-z_][^\n;={}]*?)\b%s\s*\([^;{}]*\)\s*\n\{\n" % re.escape(name), text, re.M)
+    """The text of a file with the function @p name empty, one text for each value that it can return.
+
+    An option can choose between two definitions of a function. A text of a file does not say which one the build takes,
+    so each of them goes empty.
+    """
+    definition = re.compile(r"^(?P<head>[A-Za-z_][^\n;={}]*?)\b%s\s*\([^;{}]*\)\s*\n\{\n" % re.escape(name), re.M)
+    m = definition.search(text)
     if not m:
         return []
     kind = re.sub(r"\b(?:static|inline|EMBED_[A-Z]+)\b", "", m.group("head")).strip()
@@ -49,7 +54,7 @@ def faults(text, name):
     else:
         # A structure has no value one, and the compiler then refuses that fault.
         values = ["(%s){0}" % kind, "(%s)1" % kind]
-    return [text[: m.end()] + "    return %s;\n" % v + text[m.end() :] for v in values]
+    return [definition.sub(lambda one: one.group(0) + "    return %s;\n" % v, text) for v in values]
 
 
 class Build:

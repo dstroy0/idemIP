@@ -150,9 +150,9 @@ static uint32_t acvp_sha256_parts(const Request *request)
     return answer(sha256.finish(work), IDEMIP_SHA256_LEN);
 }
 
-// The HMAC of the message over SHA-256: FIPS 198-1 sec 4 and RFC 2104 sec 2. A key above one block goes through the hash
-// first. FIPS 198-1 sec 3: "When an application uses a K longer than B-bytes, then it shall first hash the K using H".
-// FIPS 198-1 sec 5: "leftmost bits of the output of the HMAC function shall be used as the MAC".
+// The HMAC of the message over SHA-256: FIPS 198-1 sec 4 and RFC 2104 sec 2. A key above one block goes through the
+// hash first. FIPS 198-1 sec 3: "When an application uses a K longer than B-bytes, then it shall first hash the K using
+// H". FIPS 198-1 sec 5: "leftmost bits of the output of the HMAC function shall be used as the MAC".
 static uint32_t acvp_hmac_sha256(const Request *request)
 {
     uint8_t *const work = (uint8_t *)(void *)g_sha256_stream;
@@ -290,15 +290,15 @@ static uint32_t acvp_shake256(const Request *request)
 
 // The place in the table is the number of the operation in acvp.py. A place with no function refuses.
 static uint32_t (*const g_operations[])(const Request *) = {
-    [1] = acvp_sha1,          [2] = acvp_sha256,       [3] = acvp_hmac_sha1,     [4] = acvp_aes_cmac,
-    [5] = acvp_sha224,        [6] = acvp_sha256_parts, [11] = acvp_hmac_sha256,
+    [1] = acvp_sha1,         [2] = acvp_sha256,       [3] = acvp_hmac_sha1,    [4] = acvp_aes_cmac,
+    [5] = acvp_sha224,       [6] = acvp_sha256_parts, [11] = acvp_hmac_sha256,
 #if IDEMIP_ENABLE_SHA512
-    [7] = acvp_sha384,        [8] = acvp_sha512,       [9] = acvp_sha512_224,    [10] = acvp_sha512_256,
-    [12] = acvp_hmac_sha384,  [13] = acvp_hmac_sha512,
+    [7] = acvp_sha384,       [8] = acvp_sha512,       [9] = acvp_sha512_224,   [10] = acvp_sha512_256,
+    [12] = acvp_hmac_sha384, [13] = acvp_hmac_sha512,
 #endif
 #if IDEMIP_ENABLE_SHA3
-    [14] = acvp_sha3_224,     [15] = acvp_sha3_256,    [16] = acvp_sha3_384,     [17] = acvp_sha3_512,
-    [18] = acvp_shake128,     [19] = acvp_shake256,
+    [14] = acvp_sha3_224,    [15] = acvp_sha3_256,    [16] = acvp_sha3_384,    [17] = acvp_sha3_512,
+    [18] = acvp_shake128,    [19] = acvp_shake256,
 #endif
 };
 #define OPERATIONS (sizeof(g_operations) / sizeof(g_operations[0]))

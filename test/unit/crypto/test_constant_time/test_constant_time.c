@@ -61,7 +61,9 @@ static void expect(const uint8_t *want, const uint8_t *got, size_t len)
 
 static const uint8_t HMAC_TEXT[] = "what do ya want for nothing?";
 #define HMAC_TEXT_LEN (sizeof HMAC_TEXT - 1u)
+#if IDEMIP_ENABLE_SHA3 || IDEMIP_ENABLE_MD4
 static const uint8_t ABC[3] = {'a', 'b', 'c'};
+#endif
 
 // FIPS 197 sec 6.4: "Protecting implementations of the AES algorithm against implementation attacks where applicable
 // should be considered." The vectors are those of RFC 4493 sec 4 for 40 and 64 octets, so both subkeys have a case.

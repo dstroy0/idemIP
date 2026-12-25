@@ -627,6 +627,12 @@ class Faults(unittest.TestCase):
     def test_a_call_or_a_prototype_is_no_function_to_empty(self):
         self.assertEqual(tracemutate.faults("int f(int a);\nint h(void)\n{\n    return f(1);\n}\n", "f"), [])
 
+    def test_each_definition_of_a_function_goes_empty(self):
+        text = "#if A\nstatic void f(int a)\n{\n    g(a);\n}\n#else\nstatic void f(int b)\n{\n    h(b);\n}\n#endif\n"
+        (fault,) = tracemutate.faults(text, "f")
+        self.assertIn("{\n    return ;\n    g(a);\n", fault)
+        self.assertIn("{\n    return ;\n    h(b);\n", fault)
+
 
 if __name__ == "__main__":
     unittest.main()

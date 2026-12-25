@@ -273,8 +273,8 @@ void test_wipe_clears_the_working_set(void)
     }
 }
 
-// A digest has no key. Its hmac_finish gives a value of no use, and it stays in the working set, whatever the memory had
-// before begin.
+// A digest has no key. Its hmac_finish gives a value of no use, and it stays in the working set, whatever the memory
+// had before begin.
 void test_hmac_finish_after_a_plain_begin_stays_in_the_working_set(void)
 {
     for (size_t i = 0u; i < sizeof g_words / sizeof g_words[0]; i++)

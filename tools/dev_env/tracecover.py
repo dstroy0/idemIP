@@ -96,7 +96,7 @@ def functions_in(report, root):
 def branches(build, root, matrix, items):
     """[taken, total] of the branches of each linked function, from the counts of the complete run."""
     whole = subprocess.run(
-        ["gcovr", "--root", root, "--filter", "src/", "--json", "-", build], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, cwd=root
+        ["gcovr", "--merge-mode-functions=separate", "--root", root, "--filter", "src/", "--json", "-", build], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, cwd=root
     )
     report = json.loads(whole.stdout)
     out = {}

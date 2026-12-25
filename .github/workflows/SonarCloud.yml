@@ -50,8 +50,10 @@ jobs:
       # gcovr's --sonarqube writes the generic format sonar.coverageReportPaths reads. --root is the
       # repository, so every path in the report is the one the analyser resolves against, and
       # --filter keeps it to the library: test/ is the measuring instrument, not the measured thing.
+      # test_sha_engine compiles the hash modules again with an accelerator, so one function can be on
+      # two lines, and each one counts by itself.
       - name: Collect coverage
-        run: gcovr --root . --filter 'src/' --sonarqube coverage.xml --print-summary "$BUILD_DIR"
+        run: gcovr --merge-mode-functions=separate --root . --filter 'src/' --sonarqube coverage.xml --print-summary "$BUILD_DIR"
 
       # Only when there is a token to scan with. GitHub does not hand repository Actions secrets to a
       # workflow a Dependabot pull request triggered - Dependabot has its own secret store, under
