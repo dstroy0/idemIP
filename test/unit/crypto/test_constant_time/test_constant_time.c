@@ -302,7 +302,12 @@ void test_the_time_of_an_openssh_packet_shows_no_secret(void)
         TEST_ASSERT_TRUE(chacha20_poly1305_ssh.take(SET, sealed + 4, sizeof packet - 4u));
         TEST_ASSERT_EQUAL(wrong == 0u, chacha20_poly1305_ssh.check(SET, sealed + sizeof packet));
         TEST_ASSERT_EQUAL(wrong == 0u, chacha20_poly1305_ssh.part(SET, sealed + 4, g_text, sizeof packet - 4u));
-        expect(packet + 4, g_text, sizeof packet - 4u);
+        if (wrong == 0u)
+        {
+            expect(packet + 4, g_text, sizeof packet - 4u);
+        }
+        // a refusal writes nothing, so the text of the first turn stays
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(packet + 4, g_text, sizeof packet - 4u);
     }
     chacha20_poly1305_ssh.wipe(SET);
 #else
