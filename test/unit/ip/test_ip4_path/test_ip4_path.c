@@ -118,3 +118,151 @@ void test_the_loopback_record_is_no_link(void)
     }
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NO_ROUTE, ask(GROUP, 0u, 0u));
 }
+
+// --- the datagrams of another host -------------------------------------------
+
+#define LOCAL1 0xC6336401u
+#define PEER1 0xC6336409u
+#define GATEWAY1 0xC63364FEu
+#define STRANGER 0xCB00710Au
+
+static void route_add(uint32_t dst, uint32_t mask, uint32_t gw, uint8_t netif, uint8_t tos)
+{
+    Ip4RouteIo *const route = IDEMIP_IP4_ROUTE_IO(route_mem);
+    route->add_args = (Ip4RouteAddArgs){.dst = dst,
+                                        .mask = mask,
+                                        .gw = gw,
+                                        .netif = netif,
+                                        .tos = tos,
+                                        .flags = (gw != 0u) ? (uint8_t)IDEMIP_IP4_ROUTE_F_GATEWAY : 0u};
+    Ip4Route.add(route_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, route->status);
+}
+
+// Two networks, 192.0.2.0/24 and 198.51.100.0/24, with a gateway on the second.
+static void router_up(void)
+{
+    bind_if(0u, LOCAL, 0xFFFFFF00u, 0u, 0u);
+    bind_if(1u, LOCAL1, 0xFFFFFF00u, GATEWAY1, 0u);
+}
+
+#if IDEMIP_ENABLE_FORWARD
+static IdemIpPathError forward(uint32_t dst)
+{
+    g_args.dst = dst;
+    g_args.src = STRANGER;
+    g_args.on = ANY;
+    return ip4_path.forward(&g_args, &g_path);
+}
+
+static void expect(uint8_t netif, uint32_t hop, embed_bool direct)
+{
+    TEST_ASSERT_EQUAL_UINT8(netif, g_path.netif);
+    TEST_ASSERT_EQUAL_HEX32(hop, g_path.next_hop);
+    TEST_ASSERT_EQUAL(direct, g_path.direct);
+    TEST_ASSERT_EQUAL_UINT16(1500u, g_path.mtu);
+}
+#endif
+
+// RFC 1812 sec 5.2.4.3 rule 2: "Longest Match". The source of the datagram is an address of no interface here.
+void test_a_datagram_of_another_host_takes_the_longest_prefix(void)
+{
+#if IDEMIP_ENABLE_FORWARD
+    router_up();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_SOURCE, ask(PEER1, STRANGER, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, forward(PEER1));
+    expect(1u, PEER1, EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_UNICAST, g_path.cast);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, forward(FAR));
+    expect(1u, GATEWAY1, EMBED_FALSE);
+
+    // A row with a longer prefix than the connected network is before it, and one with the same length is not.
+    route_add(PEER, 0xFFFFFFFFu, GATEWAY1, 1u, 0u);
+    route_add(PEER, 0xFFFFFF00u, GATEWAY1, 1u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, forward(PEER));
+    expect(1u, GATEWAY1, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, forward(PEER + 1u));
+    expect(0u, PEER + 1u, EMBED_TRUE);
+
+    // RFC 1812 sec 5.3.5.2: the last router sends a directed broadcast to each host of its network.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, forward(LOCAL1 | 0xFFu));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_BROADCAST, g_path.cast);
+#else
+    TEST_IGNORE_MESSAGE("the build forwards nothing");
+#endif
+}
+
+// RFC 1812 sec 4.3.3.1 has one code for a destination that no route has, and two for one whose routes have another Type
+// of Service. An address of this node is no way for another host.
+void test_a_datagram_of_another_host_with_no_route(void)
+{
+#if IDEMIP_ENABLE_FORWARD
+    bind_if(0u, LOCAL, 0xFFFFFF00u, 0u, 0u);
+    bind_if(1u, LOCAL1, 0xFFFFFF00u, 0u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NO_ROUTE, forward(FAR));
+    TEST_ASSERT_FALSE(g_path.tos_blocked);
+    route_add(FAR, 0xFFFFFF00u, GATEWAY1, 1u, 0x10u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NO_ROUTE, forward(FAR));
+    TEST_ASSERT_TRUE(g_path.tos_blocked);
+    TEST_ASSERT_FALSE(g_path.direct);
+    g_args.tos = 0x10u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, forward(FAR));
+    g_args.tos = 0u;
+    // The row of that Type of Service has the longer prefix, so the connected network behind it is no answer.
+    route_add(PEER, 0xFFFFFFFFu, 0u, 0u, 0x10u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NO_ROUTE, forward(PEER));
+    TEST_ASSERT_TRUE(g_path.tos_blocked);
+    TEST_ASSERT_TRUE(g_path.direct);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NO_ROUTE, forward(LOCAL));
+    route_add(STRANGER, 0xFFFFFFFFu, GATEWAY1, IDEMIP_NETIF_COUNT, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_PATH_ERR_NO_ROUTE, forward(STRANGER), "the row names no interface");
+
+    Ip4PathArgs bad = g_args;
+    bad.ip4_route = NULL;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ip4_path.forward(&bad, &g_path));
+    bad = g_args;
+    bad.ip4_addr = NULL;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ip4_path.forward(&bad, &g_path));
+    bad = g_args;
+    bad.netif = NULL;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ip4_path.forward(&bad, &g_path));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ip4_path.forward(NULL, &g_path));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ip4_path.forward(&g_args, NULL));
+#else
+    TEST_IGNORE_MESSAGE("the build forwards nothing");
+#endif
+}
+
+// RFC 1812 sec 5.3.8 has the discard "if the interface on which the packet was received is not the interface on which a
+// packet would be forwarded to reach the address contained in the source address". That interface can be the one of a
+// connected network, which the routing table has no row for.
+void test_a_source_address_has_its_way_back(void)
+{
+#if IDEMIP_ENABLE_FORWARD && IDEMIP_ENABLE_IP4_REVERSE_PATH
+    typedef struct
+    {
+        uint32_t src;
+        uint8_t on;
+        embed_bool strict;
+        embed_bool loose;
+        embed_bool explicit_route;
+    } Way;
+    static const Way way[] = {
+        {PEER, 0u, EMBED_TRUE, EMBED_TRUE, EMBED_TRUE},      {PEER, 1u, EMBED_FALSE, EMBED_TRUE, EMBED_TRUE},
+        {FAR, 1u, EMBED_TRUE, EMBED_TRUE, EMBED_FALSE},      {FAR, 0u, EMBED_FALSE, EMBED_TRUE, EMBED_FALSE},
+        {PEER + 1u, 1u, EMBED_TRUE, EMBED_TRUE, EMBED_TRUE}, {PEER + 1u, 0u, EMBED_FALSE, EMBED_TRUE, EMBED_TRUE}};
+    router_up();
+    route_add(PEER + 1u, 0xFFFFFFFFu, GATEWAY1, 1u, 0u);
+    for (size_t i = 0u; i < sizeof way / sizeof way[0]; i++)
+    {
+        g_args.src = way[i].src;
+        g_args.on = way[i].on;
+        TEST_ASSERT_EQUAL(way[i].strict, ip4_path.source_ok(&g_args, IDEMIP_IP4_REVERSE_PATH_STRICT));
+        TEST_ASSERT_EQUAL(way[i].strict, ip4_path.source_ok(&g_args, IDEMIP_IP4_REVERSE_PATH_FEASIBLE));
+        TEST_ASSERT_EQUAL(way[i].loose, ip4_path.source_ok(&g_args, IDEMIP_IP4_REVERSE_PATH_LOOSE));
+        TEST_ASSERT_EQUAL(way[i].explicit_route, ip4_path.source_ok(&g_args, IDEMIP_IP4_REVERSE_PATH_EXPLICIT));
+    }
+#else
+    TEST_IGNORE_MESSAGE("the build does not check a source address");
+#endif
+}

@@ -14,6 +14,7 @@
 
 #include "src/ip/ip4_addr.h"
 #include "src/ip/ip4_route.h"
+#include "src/ip/ipv4.h"
 #include "src/netif/loopif.h"
 #include "src/netif/netif.h"
 
@@ -288,6 +289,85 @@ IdemIpPathError idemip_ip4_path_choose(const Ip4PathArgs *ask, Ip4Path *path)
     }
     return IDEMIP_PATH_ERR_NONE;
 }
+
+#if IDEMIP_ENABLE_FORWARD
+
+// RFC 1812 sec 5.2.4.3 rule 2: the connected network has the address where the table has no longer prefix for it. The
+// table has the routes of an administrator, so between two of one length the network that the interface has is first.
+static embed_bool path4_is_connected(const Path4Scan *scan, uint8_t plen)
+{
+    return (embed_bool)(scan->connected != IDEMIP_PATH_NETIF_ANY && idemip_ip4_addr_mask_ones(scan->mask) >= plen);
+}
+
+IdemIpPathError idemip_ip4_path_forward(const Ip4PathArgs *ask, Ip4Path *path)
+{
+    if (ask == NULL || path == NULL)
+    {
+        return IDEMIP_PATH_ERR_ARGS;
+    }
+    *path = (Ip4Path){.src = ask->src, .next_hop = ask->dst, .netif = (uint8_t)IDEMIP_PATH_NETIF_ANY};
+    if (ask->netif == NULL || ask->ip4_addr == NULL || ask->ip4_route == NULL)
+    {
+        return IDEMIP_PATH_ERR_ARGS;
+    }
+    path->cast = IDEMIP_PATH_UNICAST;
+    if (idemip_ip4_path_owner(ask->netif, ask->dst) != IDEMIP_PATH_NETIF_ANY)
+    {
+        return IDEMIP_PATH_ERR_NO_ROUTE;
+    }
+    Ip4PathArgs each = *ask;
+    each.on = (uint8_t)IDEMIP_PATH_NETIF_ANY;
+    Path4Scan scan;
+    path4_scan(&each, (uint8_t)IDEMIP_PATH_NETIF_ANY, &scan);
+    Ip4RouteIo *const route = idemip_ip4_path_table(ask);
+    route->lookup_args = (Ip4RouteLookupArgs){.dst = ask->dst, .tos = ask->tos, .forwarding = EMBED_TRUE};
+    Ip4Route.lookup(ask->ip4_route);
+    if (path4_is_connected(&scan, route->plen))
+    {
+        path->netif = scan.connected;
+        path->cast = scan.directed ? IDEMIP_PATH_BROADCAST : IDEMIP_PATH_UNICAST;
+        path->direct = EMBED_TRUE;
+    }
+    else if (route->status == IDEMIP_OK && route->netif < IDEMIP_NETIF_COUNT)
+    {
+        path->netif = route->netif;
+        path->next_hop = route->next_hop;
+        path->direct = route->direct;
+        path->probe = route->probe;
+        path->probe_netif = route->probe_netif;
+        path->routed = EMBED_TRUE;
+    }
+    else
+    {
+        path->direct = route->direct;
+        path->tos_blocked = route->tos_blocked;
+        return IDEMIP_PATH_ERR_NO_ROUTE;
+    }
+    path->mtu = path4_netif(ask, path->netif)->mtu;
+    return IDEMIP_PATH_ERR_NONE;
+}
+
+embed_bool idemip_ip4_path_source_ok(const Ip4PathArgs *ask, IdemIpIp4ReversePath method)
+{
+    Ip4PathArgs back = *ask;
+    back.dst = ask->src;
+    back.on = (uint8_t)IDEMIP_PATH_NETIF_ANY;
+    Path4Scan scan;
+    path4_scan(&back, (uint8_t)IDEMIP_PATH_NETIF_ANY, &scan);
+    Ip4RouteIo *const route = idemip_ip4_path_table(ask);
+    route->reverse_path_args =
+        (Ip4RouteReversePathArgs){.src = ask->src, .netif = ask->on, .tos = ask->tos, .method = method};
+    Ip4Route.reverse_path(ask->ip4_route);
+    if (path4_is_connected(&scan, route->plen))
+    {
+        // A connected network is a route, and no default route, so the two loose methods pass it on each interface.
+        return (embed_bool)(method == IDEMIP_IP4_REVERSE_PATH_LOOSE || method == IDEMIP_IP4_REVERSE_PATH_EXPLICIT ||
+                            scan.connected == ask->on);
+    }
+    return route->source_ok;
+}
+
+#endif // IDEMIP_ENABLE_FORWARD
 
 EMBED_END_DECLS
 

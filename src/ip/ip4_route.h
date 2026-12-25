@@ -270,6 +270,8 @@ typedef struct
  * @var Ip4RouteIo::tos_blocked  a lookup found rows for the destination but none whose route.tos is
  *                               the packet's or the default, which RFC 1812 sec 4.3.3.1 answers with
  *                               Destination Unreachable Code 11 or 12 rather than Code 0
+ * @var Ip4RouteIo::plen        route.length of RFC 1812 sec 5.2.4.3: the bits of the longest prefix that a lookup or a
+ *                              reverse_path found for the address, or 0 for a default route and for none
  * @var Ip4RouteIo::source_ok   the source address passed the method. It is false after an ERR.
  * @var Ip4RouteIo::probe       a lookup found that this gateway needs a probe, or 0 for none. The caller sends it one
  * ICMP Echo Request, tells @ref Ip4RouteNs::advise, and then sends the datagram. It can be another gateway than @ref
@@ -301,6 +303,7 @@ typedef struct
     embed_bool tos_blocked;
     embed_bool source_ok;
     uint8_t probe_netif;
+    uint8_t plen;
 } Ip4RouteIo;
 
 // ---------------------------------------------------------------------------

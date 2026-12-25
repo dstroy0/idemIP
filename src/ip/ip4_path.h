@@ -60,6 +60,10 @@ typedef struct
  * @var Ip4Path::probe_netif the interface of @c probe
  * @var Ip4Path::netif       the interface, or IDEMIP_PATH_NETIF_ANY for a datagram to this host
  * @var Ip4Path::routed      a row of the routing table has it
+ * @var Ip4Path::direct      forward alone: the next hop is the destination. With no route, a network of the destination
+ *                           is connected, and @c tos_blocked says why it has none
+ * @var Ip4Path::tos_blocked forward alone: routes have the destination, and none of them the Type of Service (RFC 1812
+ *                           sec 4.3.3.1)
  */
 typedef struct
 {
@@ -71,12 +75,19 @@ typedef struct
     uint8_t netif;
     IdemIpPathCast cast;
     embed_bool routed;
+    embed_bool direct;
+    embed_bool tos_blocked;
 } Ip4Path;
 
 /**
  * @brief The choice. Each entry is a function of its operands and the tables that they name.
  *
  * @var Ip4PathNs::choose the path of a destination
+ * @var Ip4PathNs::forward the path of a datagram of another host. RFC 1812 sec 5.2.4.3 has the longest prefix, over the
+ * connected networks and the routing table together. The operands have a routing table, and @c src and @c on mean
+ * nothing. The MTU is the one of the interface. An address of this node has no such path
+ * @var Ip4PathNs::source_ok whether the source address @c src can come on the interface @c on, by a method of RFC 3704.
+ * The table has no row for a connected network, so it is asked together with the interfaces
  * @var Ip4PathNs::owner  the interface that has an address, or IDEMIP_PATH_NETIF_ANY
  * @var Ip4PathNs::table  the routing table, after the state and the gateway of each interface went into it. The
  * operands have one
@@ -84,17 +95,32 @@ typedef struct
 typedef struct
 {
     IdemIpPathError (*const choose)(const Ip4PathArgs *ask, Ip4Path *path);
+#if IDEMIP_ENABLE_FORWARD
+    IdemIpPathError (*const forward)(const Ip4PathArgs *ask, Ip4Path *path);
+    embed_bool (*const source_ok)(const Ip4PathArgs *ask, IdemIpIp4ReversePath method);
+#endif
     uint8_t (*const owner)(uint8_t *netif, uint32_t addr);
     Ip4RouteIo *(*const table)(const Ip4PathArgs *ask);
 } Ip4PathNs;
 
 IdemIpPathError idemip_ip4_path_choose(const Ip4PathArgs *ask, Ip4Path *path);
+#if IDEMIP_ENABLE_FORWARD
+IdemIpPathError idemip_ip4_path_forward(const Ip4PathArgs *ask, Ip4Path *path);
+embed_bool idemip_ip4_path_source_ok(const Ip4PathArgs *ask, IdemIpIp4ReversePath method);
+#endif
 uint8_t idemip_ip4_path_owner(uint8_t *netif, uint32_t addr);
 Ip4RouteIo *idemip_ip4_path_table(const Ip4PathArgs *ask);
 
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
 EMBED_TABLE_STORAGE Ip4PathNs ip4_path EMBED_UNUSED = {
-    .choose = idemip_ip4_path_choose, .owner = idemip_ip4_path_owner, .table = idemip_ip4_path_table};
+    .choose = idemip_ip4_path_choose,
+#if IDEMIP_ENABLE_FORWARD
+    .forward = idemip_ip4_path_forward,
+    .source_ok = idemip_ip4_path_source_ok,
+#endif
+    .owner = idemip_ip4_path_owner,
+    .table = idemip_ip4_path_table,
+};
 
 EMBED_END_DECLS
 

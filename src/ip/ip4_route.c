@@ -648,6 +648,7 @@ void idemip_ip4_route_lookup(uint8_t *work)
     io->tos_blocked = EMBED_FALSE;
     io->probe = 0;
     io->probe_netif = 0;
+    io->plen = 0;
     io->index = (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE;
     if (!ip4_route_ready(work))
     {
@@ -667,6 +668,7 @@ void idemip_ip4_route_lookup(uint8_t *work)
         // specified for the routes is neither the default TOS (0000) nor the TOS of the packet".
         io->tos_blocked = best.matched;
         io->direct = best.direct;
+        (void)ip4_route_longest(work, &query, &io->plen);
         io->status = IDEMIP_BUSY;
         return;
     }
@@ -678,6 +680,7 @@ void idemip_ip4_route_lookup(uint8_t *work)
     io->index = i;
     io->netif = e->netif;
     io->pmtu = e->pmtu;
+    io->plen = e->plen;
     io->direct = (embed_bool)((e->flags & (uint8_t)IDEMIP_IP4_ROUTE_F_GATEWAY) == 0u);
     io->next_hop = io->direct ? io->lookup_args.dst : e->gw;
     io->status = IDEMIP_OK;
@@ -947,6 +950,7 @@ void idemip_ip4_route_reverse_path(uint8_t *work)
     Ip4RouteIo *const io = IP4_ROUTE_IO(work);
     io->status = IDEMIP_ERR;
     io->source_ok = EMBED_FALSE;
+    io->plen = 0;
 #if IDEMIP_ENABLE_IP4_REVERSE_PATH
     const Ip4RouteReversePathArgs *const args = &io->reverse_path_args;
     if (!ip4_route_ready(work) || args->method > IDEMIP_IP4_REVERSE_PATH_EXPLICIT)
@@ -960,6 +964,7 @@ void idemip_ip4_route_reverse_path(uint8_t *work)
     {
         return;
     }
+    io->plen = best_len;
     if (args->method == IDEMIP_IP4_REVERSE_PATH_STRICT)
     {
         const uint8_t row = ip4_route_best(work, &query, NULL);
