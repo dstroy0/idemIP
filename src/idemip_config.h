@@ -1913,6 +1913,16 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #define IDEMIP_ENABLE_SHA512 0
 #endif
 
+/** @brief RFC 1320 MD4, for the NT hash of NTLM: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_MD4
+#define IDEMIP_ENABLE_MD4 0
+#endif
+
+/** @brief FIPS 202 SHA-3 and SHAKE: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_SHA3
+#define IDEMIP_ENABLE_SHA3 0
+#endif
+
 // ---------------------------------------------------------------------------
 // Services
 // ---------------------------------------------------------------------------

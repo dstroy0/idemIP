@@ -215,6 +215,12 @@
 #if IDEMIP_ENABLE_SHA512
 #include "src/crypto/hash/sha512.h" // FIPS 180-4 SHA-512, SHA-384, SHA-512/224 and SHA-512/256
 #endif
+#if IDEMIP_ENABLE_MD4
+#include "src/crypto/hash/md4.h" // RFC 1320 MD4, for the NT hash of NTLM
+#endif
+#if IDEMIP_ENABLE_SHA3
+#include "src/crypto/hash/sha3.h" // FIPS 202 SHA-3 and SHAKE
+#endif
 
 // --- link ----------------------------------------------------------------------------------------
 #include "src/ethernet/ethernet.h" // RFC 894 framing

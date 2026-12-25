@@ -128,6 +128,8 @@ set(IDEMIP_SUITE_CAP_test_dhcp6    IPV6)
 set(IDEMIP_SUITE_CAP_test_dns      UDP)
 set(IDEMIP_SUITE_CAP_test_sha512   SHA512)
 set(IDEMIP_SUITE_CAP_test_sha_engine SHA512)
+set(IDEMIP_SUITE_CAP_test_md4 MD4)
+set(IDEMIP_SUITE_CAP_test_sha3 SHA3)
 # core/ has no gate of its own, and every other capability requires ETHERNET, so that is the gate a
 # core unit is present under.
 set(IDEMIP_SUITE_CAP_test_timeouts ETHERNET)
