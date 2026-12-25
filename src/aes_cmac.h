@@ -7,8 +7,7 @@
  *
  * RFC 5926 sec 3.1.1.2 and sec 3.2.2 give the TCP Authentication Option this MAC, for the keys and for the segments.
  *
- * No table and no branch depends on the key or on the message, so the time of a call shows neither. The cipher keeps
- * its state as eight planes of bits, and the S-box is a circuit of logic gates over them.
+ * The cipher is that of src/crypto/cipher/aes.h.
  *
  * The caller hands a working set of IDEMIP_AES_CMAC_WORK_BYTES. Begin takes the key, take adds octets of the message,
  * and finish closes it. The message can come in parts of any length.
@@ -21,18 +20,19 @@
 
 #include "src/common.h"
 
+#include "src/crypto/cipher/aes.h" // the size of the cipher
+
 EMBED_BEGIN_DECLS
 
 /** @brief Octets of the key of AES-128, of its block, and of the MAC. */
 #define IDEMIP_AES_CMAC_LEN 16u
 
 /**
- * @brief Octets of the working set: the planes, the eleven round keys, the chain value, the block in progress, its
- *        count and a pad.
+ * @brief Octets of the working set: the cipher, the chain value, the block in progress, its count and a pad.
  *
- * The working set must start on IDEMIP_ALIGN, because the planes are words.
+ * The working set must start on IDEMIP_ALIGN, because the cipher has words.
  */
-#define IDEMIP_AES_CMAC_WORK_BYTES (32u + (11u * IDEMIP_AES_CMAC_LEN) + (2u * IDEMIP_AES_CMAC_LEN) + 8u)
+#define IDEMIP_AES_CMAC_WORK_BYTES (IDEMIP_AES128_WORK_BYTES + (2u * IDEMIP_AES_CMAC_LEN) + 8u)
 
 /**
  * @brief Dispatch table. The assert below holds its layout.

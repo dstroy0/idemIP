@@ -1921,6 +1921,15 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 
 /**
+ * @brief The cipher of AES: 0 takes the software cipher, 1 takes an accelerator.
+ *
+ * With 1, the library has no software cipher, and the program defines the table of aes_engine.h.
+ */
+#ifndef IDEMIP_AES_ENGINE
+#define IDEMIP_AES_ENGINE 0
+#endif
+
+/**
  * @brief FIPS 180-4 SHA-512, SHA-384, SHA-512/224 and SHA-512/256: 1 compiled in, 0 left out.
  *
  * No unit of the stack uses it. A program that uses the hash gives 1.
@@ -1937,6 +1946,85 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 /** @brief FIPS 202 SHA-3 and SHAKE: 1 compiled in, 0 left out. */
 #ifndef IDEMIP_ENABLE_SHA3
 #define IDEMIP_ENABLE_SHA3 0
+#endif
+
+/** @brief SP 800-38A counter mode over AES: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_AES_CTR
+#define IDEMIP_ENABLE_AES_CTR 0
+#endif
+
+/** @brief SP 800-38D AES-GCM: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_AES_GCM
+#define IDEMIP_ENABLE_AES_GCM 0
+#endif
+
+/** @brief SP 800-38C AES-CCM: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_AES_CCM
+#define IDEMIP_ENABLE_AES_CCM 0
+#endif
+
+/** @brief RFC 8439 ChaCha20 and Poly1305, and the packet cipher of OpenSSH: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_CHACHA20_POLY1305
+#define IDEMIP_ENABLE_CHACHA20_POLY1305 0
+#endif
+
+/** @brief RFC 5869 HKDF and the HKDF-Expand-Label of RFC 8446: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_HKDF
+#define IDEMIP_ENABLE_HKDF 0
+#endif
+
+/** @brief SP 800-108 KDF in counter mode over HMAC-SHA-256: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_KDF_COUNTER
+#define IDEMIP_ENABLE_KDF_COUNTER 0
+#endif
+
+/** @brief SP 800-90B entropy source with its health tests: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_ENTROPY_SOURCE
+#define IDEMIP_ENABLE_ENTROPY_SOURCE 0
+#endif
+
+/**
+ * @brief SP 800-90B sec 3: the min-entropy of one sample of the noise source, in eighths of a bit, 1 to 64.
+ *
+ * A sample is one octet. The assessment of the noise source gives the number. The default is one bit for each octet.
+ */
+#ifndef IDEMIP_NOISE_MIN_ENTROPY
+#define IDEMIP_NOISE_MIN_ENTROPY 8u
+#endif
+
+/** @brief SP 800-90A HMAC_DRBG with SHA-512: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_HMAC_DRBG
+#define IDEMIP_ENABLE_HMAC_DRBG 0
+#endif
+
+/** @brief SP 800-90A sec 10.1 Table 2: the requests from one seed, 1 to 2^48. */
+#ifndef IDEMIP_HMAC_DRBG_RESEED_INTERVAL
+#define IDEMIP_HMAC_DRBG_RESEED_INTERVAL 4096u
+#endif
+
+/** @brief SP 800-90A sec 11.3.3: the seeds of a generator between two known-answer tests, 1 or more. */
+#ifndef IDEMIP_HMAC_DRBG_TEST_INTERVAL
+#define IDEMIP_HMAC_DRBG_TEST_INTERVAL 1024u
+#endif
+
+/** @brief Random octets from the key stream of ChaCha20: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_CHACHA20_RNG
+#define IDEMIP_ENABLE_CHACHA20_RNG 0
+#endif
+
+/** @brief The octets that the ChaCha20 generator gives from one key of the platform. */
+#ifndef IDEMIP_RNG_RESEED_BYTES
+#define IDEMIP_RNG_RESEED_BYTES 1048576u
+#endif
+
+/** @brief RFC 7748 X25519: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_X25519
+#define IDEMIP_ENABLE_X25519 0
+#endif
+
+/** @brief RFC 8032 Ed25519: 1 compiled in, 0 left out. */
+#ifndef IDEMIP_ENABLE_ED25519
+#define IDEMIP_ENABLE_ED25519 0
 #endif
 
 // ---------------------------------------------------------------------------

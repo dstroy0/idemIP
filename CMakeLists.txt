@@ -137,7 +137,31 @@ option(IDEMIP_CRYPTO_ALL "Turn each cryptography module on, unless the build giv
 option(IDEMIP_ENABLE_SHA512 "FIPS 180-4 SHA-512, SHA-384, SHA-512/224 and SHA-512/256" ${IDEMIP_CRYPTO_ALL})
 option(IDEMIP_ENABLE_MD4 "RFC 1320 MD4, for the NT hash of NTLM" ${IDEMIP_CRYPTO_ALL})
 option(IDEMIP_ENABLE_SHA3 "FIPS 202 SHA-3 and SHAKE" ${IDEMIP_CRYPTO_ALL})
-set(IDEMIP_CRYPTO SHA512 MD4 SHA3)
+option(IDEMIP_ENABLE_AES_CTR "SP 800-38A counter mode over AES" ${IDEMIP_CRYPTO_ALL})
+add_child_option(IDEMIP_ENABLE_AES_GCM "SP 800-38D AES-GCM" ${IDEMIP_CRYPTO_ALL}
+    "IDEMIP_ENABLE_AES_GCM needs IDEMIP_ENABLE_AES_CTR: the mode encrypts its text with the counter mode"
+    IDEMIP_ENABLE_AES_CTR)
+add_child_option(IDEMIP_ENABLE_AES_CCM "SP 800-38C AES-CCM" ${IDEMIP_CRYPTO_ALL}
+    "IDEMIP_ENABLE_AES_CCM needs IDEMIP_ENABLE_AES_CTR: the mode encrypts its text with the counter mode"
+    IDEMIP_ENABLE_AES_CTR)
+option(IDEMIP_ENABLE_CHACHA20_POLY1305 "RFC 8439 ChaCha20 and Poly1305, and the packet cipher of OpenSSH" ${IDEMIP_CRYPTO_ALL})
+option(IDEMIP_ENABLE_HKDF "RFC 5869 HKDF and the HKDF-Expand-Label of RFC 8446" ${IDEMIP_CRYPTO_ALL})
+option(IDEMIP_ENABLE_KDF_COUNTER "SP 800-108 KDF in counter mode over HMAC-SHA-256" ${IDEMIP_CRYPTO_ALL})
+option(IDEMIP_ENABLE_ENTROPY_SOURCE "SP 800-90B entropy source with its health tests" ${IDEMIP_CRYPTO_ALL})
+add_child_option(IDEMIP_ENABLE_HMAC_DRBG "SP 800-90A HMAC_DRBG with SHA-512" ${IDEMIP_CRYPTO_ALL}
+    "IDEMIP_ENABLE_HMAC_DRBG needs IDEMIP_ENABLE_SHA512: the generator is an HMAC-SHA-512"
+    IDEMIP_ENABLE_SHA512)
+add_child_option(IDEMIP_ENABLE_HMAC_DRBG "SP 800-90A HMAC_DRBG with SHA-512" ${IDEMIP_CRYPTO_ALL}
+    "IDEMIP_ENABLE_HMAC_DRBG needs IDEMIP_ENABLE_ENTROPY_SOURCE: a draw takes its seed from it"
+    IDEMIP_ENABLE_ENTROPY_SOURCE)
+add_child_option(IDEMIP_ENABLE_CHACHA20_RNG "Random octets from the key stream of ChaCha20" ${IDEMIP_CRYPTO_ALL}
+    "IDEMIP_ENABLE_CHACHA20_RNG needs IDEMIP_ENABLE_CHACHA20_POLY1305: the octets are its key stream"
+    IDEMIP_ENABLE_CHACHA20_POLY1305)
+option(IDEMIP_ENABLE_X25519 "RFC 7748 X25519" ${IDEMIP_CRYPTO_ALL})
+add_child_option(IDEMIP_ENABLE_ED25519 "RFC 8032 Ed25519" ${IDEMIP_CRYPTO_ALL}
+    "IDEMIP_ENABLE_ED25519 needs IDEMIP_ENABLE_SHA512: the signature has three digests of it"
+    IDEMIP_ENABLE_SHA512)
+set(IDEMIP_CRYPTO SHA512 MD4 SHA3 AES_CTR AES_GCM AES_CCM CHACHA20_POLY1305 HKDF KDF_COUNTER ENTROPY_SOURCE HMAC_DRBG CHACHA20_RNG X25519 ED25519)
 set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA ND6_UNREACHABLE ND6_ENHANCED_DAD
                     ND6_SOURCE_ROUTER DHCP4_V6ONLY TCP_PRR IP4_IDENT ICMP_MULTIPART UDP_ZERO_CKSUM
                     TCP_EFF_MSS ND6_OPTIMISTIC_DAD TCP_RACK TCP_CUBIC TCP_HYSTART TCP_FASTOPEN DHCP4_RAPID_COMMIT
@@ -151,6 +175,10 @@ set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA
 # The block compression of the hashes. ON takes it from the table that the program defines, as
 # src/sha_engine.h tells. The library then has no software rounds.
 option(IDEMIP_SHA_ENGINE "Take the hash compression from an accelerator table of the program" OFF)
+
+# The cipher of AES. ON takes it from the table that the program defines, as src/aes_engine.h tells. The
+# library then has no software cipher.
+option(IDEMIP_AES_ENGINE "Take the AES cipher from an accelerator table of the program" OFF)
 
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the
 # input does not set when. It is not a capability, because it parses no wire field. So it is not in
@@ -258,6 +286,7 @@ list(APPEND IDEMIP_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/sha256.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/md5.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/sha1.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/crypto/cipher/aes.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/aes_cmac.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/permute.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/shuffle.c"
@@ -408,6 +437,21 @@ feature_source_swap(IDEMIP_SOURCES IDEMIP_ENABLE_IPV6 src/ip/pseudo_v6.c src/ip/
 feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_SHA512 src/crypto/hash/sha512.c)
 feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_MD4 src/crypto/hash/md4.c)
 feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_SHA3 src/crypto/hash/sha3.c)
+feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_AES_CTR src/crypto/cipher/aes_ctr.c)
+feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_AES_GCM src/crypto/aead/aes_gcm.c src/crypto/mac/ghash.c)
+feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_AES_CCM src/crypto/aead/aes_ccm.c)
+feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_CHACHA20_POLY1305 src/crypto/aead/chacha20_poly1305_ssh.c
+                src/crypto/cipher/chacha20.c src/crypto/mac/poly1305.c)
+feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_HKDF src/crypto/kdf/hkdf.c)
+feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_KDF_COUNTER src/crypto/kdf/kdf_counter.c)
+feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_ENTROPY_SOURCE src/crypto/random/entropy_source.c)
+feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_HMAC_DRBG src/crypto/random/hmac_drbg.c)
+feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_CHACHA20_RNG src/crypto/random/chacha20_rng.c)
+feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_X25519 src/crypto/asymmetric/x25519.c)
+feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_ED25519 src/crypto/asymmetric/ed25519.c)
+if(IDEMIP_ENABLE_X25519 OR IDEMIP_ENABLE_ED25519)
+    list(APPEND IDEMIP_SOURCES src/crypto/asymmetric/fe25519.c)
+endif()
 
 # The padded call. A feature, so CMake decides whether the library has it. The grade is a macro of
 # the one translation unit. IDEMIP_TIME_DETERMINISM_GRADE is checked against the three names below.
@@ -460,6 +504,12 @@ if(IDEMIP_SHA_ENGINE)
     target_compile_definitions(idemip PUBLIC IDEMIP_SHA_ENGINE=1)
 else()
     target_compile_definitions(idemip PUBLIC IDEMIP_SHA_ENGINE=0)
+endif()
+
+if(IDEMIP_AES_ENGINE)
+    target_compile_definitions(idemip PUBLIC IDEMIP_AES_ENGINE=1)
+else()
+    target_compile_definitions(idemip PUBLIC IDEMIP_AES_ENGINE=0)
 endif()
 
 if(IDEMIP_ENABLE_TIME_DETERMINISM)

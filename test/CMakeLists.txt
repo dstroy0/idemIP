@@ -132,6 +132,21 @@ set(IDEMIP_SUITE_CAP_test_sha512   SHA512)
 set(IDEMIP_SUITE_CAP_test_sha_engine SHA512)
 set(IDEMIP_SUITE_CAP_test_md4 MD4)
 set(IDEMIP_SUITE_CAP_test_sha3 SHA3)
+set(IDEMIP_SUITE_CAP_test_aes_ctr AES_CTR)
+set(IDEMIP_SUITE_CAP_test_aes_gcm AES_GCM)
+set(IDEMIP_SUITE_CAP_test_aes_ccm AES_CCM)
+set(IDEMIP_SUITE_CAP_test_chacha20 CHACHA20_POLY1305)
+set(IDEMIP_SUITE_CAP_test_poly1305 CHACHA20_POLY1305)
+set(IDEMIP_SUITE_CAP_test_chacha20_poly1305_ssh CHACHA20_POLY1305)
+set(IDEMIP_SUITE_CAP_test_hkdf HKDF)
+set(IDEMIP_SUITE_CAP_test_kdf_counter KDF_COUNTER)
+set(IDEMIP_SUITE_CAP_test_entropy_source ENTROPY_SOURCE)
+set(IDEMIP_SUITE_CAP_test_hmac_drbg HMAC_DRBG)
+set(IDEMIP_SUITE_CAP_test_hmac_drbg_error HMAC_DRBG)
+set(IDEMIP_SUITE_CAP_test_chacha20_rng CHACHA20_RNG)
+set(IDEMIP_SUITE_CAP_test_x25519 X25519)
+set(IDEMIP_SUITE_CAP_test_fe25519 X25519)
+set(IDEMIP_SUITE_CAP_test_ed25519 ED25519)
 # core/ has no gate of its own, and every other capability requires ETHERNET, so that is the gate a
 # core unit is present under.
 set(IDEMIP_SUITE_CAP_test_timeouts ETHERNET)
@@ -221,6 +236,14 @@ foreach(suite_src ${IDEMIP_SUITE_SOURCES})
         target_sources(${suite_name} PRIVATE "${CMAKE_SOURCE_DIR}/src/sha1.c"
                                              "${CMAKE_SOURCE_DIR}/src/sha256.c"
                                              "${CMAKE_SOURCE_DIR}/src/crypto/hash/sha512.c")
+    endif()
+
+    # test_aes_engine does the same for the cipher and the CMAC over it.
+    if(suite_name STREQUAL "test_aes_engine")
+        target_compile_options(${suite_name} PRIVATE
+            $<$<C_COMPILER_ID:GNU,Clang>:-UIDEMIP_AES_ENGINE;-DIDEMIP_AES_ENGINE=1>)
+        target_sources(${suite_name} PRIVATE "${CMAKE_SOURCE_DIR}/src/crypto/cipher/aes.c"
+                                             "${CMAKE_SOURCE_DIR}/src/aes_cmac.c")
     endif()
 
     set_target_properties(${suite_name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test")

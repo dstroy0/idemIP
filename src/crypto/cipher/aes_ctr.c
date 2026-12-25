@@ -1,0 +1,110 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+
+/**
+ * @file aes_ctr.c
+ * @brief The counter mode of SP 800-38A sec 6.5, two blocks at a time, in the caller's working set.
+ */
+
+#include "src/idemip_config.h" // the entry point: the widths
+
+#include "src/crypto/cipher/aes_ctr.h"
+#include "src/crypto/mix.h"
+#include "src/endian.h"
+
+#if IDEMIP_ENABLE_AES_CTR
+
+EMBED_BEGIN_DECLS
+
+#define AES_CTR_PAIR (2u * IDEMIP_AES_BLOCK) ///< the blocks of one pass of the cipher
+
+// The working set. No array here has automatic storage duration, so all of it is the caller's.
+typedef struct
+{
+    uint32_t cipher[IDEMIP_AES_WORK_BYTES / 4u]; ///< the expanded key and the state of the cipher
+    uint8_t counter[AES_CTR_PAIR];               ///< the counter blocks of one pass
+    uint8_t stream[AES_CTR_PAIR];                ///< the key stream of one pass
+} AesCtrWork;
+EMBED_STATIC_ASSERT(sizeof(AesCtrWork) == IDEMIP_AES_CTR_WORK_BYTES,
+                    "IDEMIP_AES_CTR_WORK_BYTES must span the cipher, the counter blocks and the key stream");
+
+#define AES_CTR_WORK(w) ((AesCtrWork *)(void *)(w))
+#define AES_CIPHER(set) ((uint8_t *)(void *)(set)->cipher)
+
+// SP 800-38D sec 6.2 and SP 800-38A sec B.1, the standard incrementing function: add 1 to the last @p width octets of
+// the block. The carry comes from the bits of the sum, so the time does not depend on the value.
+static void aes_ctr_step(uint8_t *counter, uint32_t width)
+{
+    const uint32_t low_width = (width < 8u) ? width : 8u;
+    const uint32_t high_width = width - low_width;
+    const uint64_t low_mask = ~0ull >> (64u - (low_width << 3));
+    const uint64_t high_mask = (high_width == 0u) ? 0u : (~0ull >> (64u - (high_width << 3)));
+    const uint64_t low = idemip_rd64(counter + 8);
+    const uint64_t high = idemip_rd64(counter);
+    const uint64_t sum = low + 1u;
+    // The high bit of the low half goes from 1 to 0 only where the half was all ones.
+    const uint64_t carry = (low & ~sum) >> 63;
+    idemip_wr64(counter + 8, (low & ~low_mask) | (sum & low_mask));
+    idemip_wr64(counter, (high & ~high_mask) | ((high + carry) & high_mask));
+}
+
+embed_bool idemip_aes_ctr_key(uint8_t *work, const uint8_t *key, size_t len)
+{
+    return aes.key(AES_CIPHER(AES_CTR_WORK(work)), key, len);
+}
+
+void idemip_aes_ctr_encrypt(uint8_t *work, const uint8_t *in, uint8_t *out)
+{
+    aes.encrypt(AES_CIPHER(AES_CTR_WORK(work)), in, out, 1u);
+}
+
+// SP 800-38A sec 6.5: "The sequence of counters must have the property that each block in the sequence is different
+// from every other block." SP 800-38A sec B.2: "The number of blocks, n, in any message must satisfy n < 2m."
+// Thus a text with too many blocks for the octets of its counter is a refusal.
+//
+// SP 800-38A sec B.2: "Procedures should be established to ensure the maintenance of the state of the final counter
+// block of the latest encrypted message". The call leaves the next block at the counter.
+//
+// SP 800-38D sec 6.5 steps 1 to 9 is this mode with a counter of 32 bits.
+// SP 800-38A sec 6.5: the cipher of each counter block is the key stream, and the last block uses the first octets of
+// its own.
+// SP 800-38A sec F.5.1, SP 800-38A sec F.5.2, SP 800-38A sec F.5.5 and SP 800-38A sec F.5.6 have examples of it.
+embed_bool idemip_aes_ctr_crypt(uint8_t *work, uint8_t *counter, uint32_t width, const uint8_t *in, uint8_t *out,
+                                size_t len)
+{
+    AesCtrWork *const set = AES_CTR_WORK(work);
+    const uint8_t *from = in;
+    uint8_t *to = out;
+    size_t left = len;
+    const uint64_t total = ((uint64_t)len / IDEMIP_AES_BLOCK) + (((len % IDEMIP_AES_BLOCK) != 0u) ? 1u : 0u);
+    if (width < 8u && (total >> (width << 3)) != 0u)
+    {
+        return EMBED_FALSE;
+    }
+    while (left != 0u)
+    {
+        const size_t now = (left < AES_CTR_PAIR) ? left : AES_CTR_PAIR;
+        const size_t blocks = (now + IDEMIP_AES_BLOCK - 1u) / IDEMIP_AES_BLOCK;
+        for (size_t block = 0u; block < blocks; block++)
+        {
+            EMBED_CALL(proxim.read, ProximusCfg, .dst = set->counter + (block * IDEMIP_AES_BLOCK), .at = counter,
+                       .size = (size_t)IDEMIP_AES_BLOCK);
+            aes_ctr_step(counter, width);
+        }
+        aes.encrypt(AES_CIPHER(set), set->counter, set->stream, blocks);
+        idemip_mix(to, from, set->stream, now);
+        from += now;
+        to += now;
+        left -= now;
+    }
+    return EMBED_TRUE;
+}
+
+void idemip_aes_ctr_wipe(uint8_t *work)
+{
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_AES_CTR_WORK_BYTES);
+}
+
+EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_AES_CTR

@@ -167,6 +167,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [4884](rfc4884.txt) | Extended ICMP to Support Multi-Part Messages |
 | [4941](rfc4941.txt) | Privacy Extensions for Stateless Address Autoconfiguration in IPv6 |
 | [4987](rfc4987.txt) | TCP SYN Flooding Attacks and Common Mitigations |
+| [5116](rfc5116.txt) | An Interface and Algorithms for Authenticated Encryption |
 | [5175](rfc5175.txt) | IPv6 Router Advertisement Flags Option |
 | [5227](rfc5227.txt) | IPv4 Address Conflict Detection |
 | [5342](rfc5342.txt) | IANA Considerations and IETF Protocol Usage for IEEE 802 Parameters |
@@ -177,6 +178,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [5735](rfc5735.txt) | Special Use IPv4 Addresses |
 | [5737](rfc5737.txt) | IPv4 Address Blocks Reserved for Documentation |
 | [5790](rfc5790.txt) | Lightweight Internet Group Management Protocol Version 3 (IGMPv3) and Multicast Listener Discovery Version 2 (MLDv2) Protocols |
+| [5869](rfc5869.txt) | HMAC-based Extract-and-Expand Key Derivation Function (HKDF) |
 | [5908](rfc5908.txt) | Network Time Protocol (NTP) Server Option for DHCPv6 |
 | [5925](rfc5925.txt) | The TCP Authentication Option |
 | [5926](rfc5926.txt) | Cryptographic Algorithms for the TCP Authentication Option (TCP-AO) |
@@ -228,11 +230,13 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [7550](rfc7550.txt) | Issues and Recommendations with Multiple Stateful DHCPv6 Options |
 | [7559](rfc7559.txt) | Packet-Loss Resiliency for Router Solicitations |
 | [7739](rfc7739.txt) | Security Implications of Predictable Fragment Identification Values |
+| [7748](rfc7748.txt) | Elliptic Curves for Security |
 | [7766](rfc7766.txt) | DNS Transport over TCP - Implementation Requirements |
 | [7772](rfc7772.txt) | Reducing Energy Consumption of Router Advertisements |
 | [7844](rfc7844.txt) | Anonymity Profiles for DHCP Clients |
 | [8021](rfc8021.txt) | Generation of IPv6 Atomic Fragments Considered Harmful |
 | [8028](rfc8028.txt) | First-Hop Router Selection by Hosts in a Multi-Prefix Network |
+| [8032](rfc8032.txt) | Edwards-Curve Digital Signature Algorithm (EdDSA) |
 | [8064](rfc8064.txt) | Recommendation on Stable IPv6 Interface Identifiers |
 | [8106](rfc8106.txt) | IPv6 Router Advertisement Options for DNS Configuration |
 | [8174](rfc8174.txt) | Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words |
@@ -241,6 +245,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [8319](rfc8319.txt) | Support for Adjustable Maximum Router Lifetimes per Link |
 | [8335](rfc8335.txt) | PROBE: A Utility for Probing Interfaces |
 | [8415](rfc8415.txt) | Dynamic Host Configuration Protocol for IPv6 (DHCPv6) |
+| [8439](rfc8439.txt) | ChaCha20 and Poly1305 for IETF Protocols |
 | [8504](rfc8504.txt) | IPv6 Node Requirements |
 | [8781](rfc8781.txt) | Discovering PREF64 in Router Advertisements |
 | [8899](rfc8899.txt) | Packetization Layer Path MTU Discovery for Datagram Transports |

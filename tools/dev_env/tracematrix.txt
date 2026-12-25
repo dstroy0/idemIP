@@ -145,6 +145,98 @@ RFC1320-4 it is the licence of the reference source, which the library does not 
 RFC4231-2 it defines the keywords
 RFC4231-3 it gives object identifiers, and no operation
 RFC6234-8 it is the licence of the reference source, which the library does not have
+SP800-38A-1 it gives the purpose of the document, and no operation
+SP800-38A-2 it gives the authority of the document, and no operation
+SP800-38A-3 it introduces the modes, and no operation
+SP800-38A-4 it defines words and signs, and no operation
+SP800-38A-5.1 it names the block cipher that each mode takes, and no operation
+SP800-38A-5.2 it gives the lengths for modes that the library does not have, and the counter mode takes a text of each length
+SP800-38A-5.3 it gives the initialization vector of modes that the library does not have
+SP800-38A-5.4 it defines words and signs, and no operation
+SP800-38A-6.1 the library has the cipher of blocks, and no mode ECB for a message
+SP800-38A-6.2 the library has no mode CBC
+SP800-38A-6.3 the library has no mode CFB
+SP800-38A-6.4 the library has no mode OFB
+SP800-38A-A it gives the padding of modes that the library does not have
+SP800-38A-C it gives the initialization vector of modes that the library does not have
+SP800-38A-D it gives the effect of a wrong bit, and no operation
+SP800-38A-E the library has no Triple DES
+SP800-38A-F.1 it gives examples of the mode ECB, which the library does not have
+SP800-38A-F.2 it gives examples of the mode CBC, which the library does not have
+SP800-38A-F.3 it gives examples of the mode CFB, which the library does not have
+SP800-38A-F.4 it gives examples of the mode OFB, which the library does not have
+SP800-38A-F.5.3 the library has no key of 192 bits
+SP800-38A-F.5.4 the library has no key of 192 bits
+SP800-38A-G it gives references
+SP800-38C-1 it gives the purpose of the document, and no operation
+SP800-38C-2 it gives the authority of the document, and no operation
+SP800-38C-3 it introduces the mode, and no operation
+SP800-38C-4 it defines words and signs, and no operation
+SP800-38C-5.5 it gives examples of operations, and no operation of the mode
+SP800-38C-B.1 it is for the protocol, which finds a message that comes two times
+SP800-38C-C it gives examples, and test_aes_ccm has the operands of three of them
+SP800-38C-D it gives references
+SP800-38D-1 it gives the purpose of the document, and no operation
+SP800-38D-2 it gives the authority of the document, and no operation
+SP800-38D-3 it introduces the mode, and no operation
+SP800-38D-4 it defines words and signs, and no operation
+SP800-38D-6.1 it defines signs, and no operation
+SP800-38D-8 it is for the protocol, which makes the nonces and the keys and counts them
+SP800-38D-9 it is for the owner of a cryptographic module, which has the nonces and the power supply
+SP800-38D-10 it gives the conditions of conformance, and no operation
+SP800-38D-A it gives the reason for the uniqueness of a nonce, and no operation
+SP800-38D-C it is for tags of 32 and 64 bits, and the library has the tag of 128 bits alone
+SP800-38D-D it is for the protocol, which finds a message that comes two times
+SP800-38D-E it gives references
+RFC5116-2.3 it is for the protocol, which puts the ciphertext and the other data in its message
+RFC5116-3 it is for the protocol, which makes the nonces
+RFC5116-6 it is for those who ask IANA for a number
+RFC5116-8 it is for the reader of the registry of IANA
+SP800-108-1 it gives the purpose of the document, and no operation
+SP800-108-2 it gives the scope of the document, and no operation
+SP800-108-3 it defines a pseudorandom function, and no operation
+SP800-108-4.2 the library has no feedback mode
+SP800-108-4.3 the library has no double-pipeline iteration mode
+SP800-108-4.4 the library has no KMAC
+SP800-108-A it gives the changes of the document
+SP800-108-B it is for the function CMAC, and the library derives keys with HMAC
+SP800-108-C it defines signs, and no operation
+SP800-108-D it defines words, and no operation
+SP800-108-E it gives the changes of the document
+SP800-90A-1 it gives the purpose of the document, and no operation
+SP800-90A-2 it is for the laboratory that validates a module
+SP800-90A-3 it gives the scope of the document, and no operation
+SP800-90A-4 it defines words, and no operation
+SP800-90A-5 it defines signs, and no operation
+SP800-90A-6 it gives the parts of the document, and no operation
+SP800-90A-10.1.1 the library has no Hash_DRBG
+SP800-90A-10.2 the library has no CTR_DRBG
+SP800-90A-10.3 it is for Hash_DRBG and CTR_DRBG, which the library does not have
+SP800-90A-A it changes random octets into numbers, and the generator gives octets
+SP800-90A-B it gives examples of the operations of section 9 and section 10
+SP800-90A-C it helps to select a type of generator, and has no operation
+SP800-90B-1 it gives the scope of the document, and no operation
+SP800-90B-2 it gives the model of an entropy source, and section 3 and section 4 have its rules
+SP800-90B-3.1 it is for the laboratory that estimates the entropy of a noise source
+SP800-90B-3.2.3 the source has no conditioning component
+SP800-90B-3.2.4 it is for the laboratory that collects the data of a noise source
+SP800-90B-4.5 the source has the approved health tests of section 4.4, and no other one in their place
+SP800-90B-5 it is for the laboratory that tests the data of a noise source
+SP800-90B-6 it is for the laboratory that estimates the entropy of a noise source
+SP800-90B-G it gives the mathematics of section 6
+SP800-90C-1 it gives the scope of the document, and no operation
+SP800-90C-2.1 it defines the ideal source, and no operation
+SP800-90C-2.2 it lists the constructions, and the library has the RBG2 of section 5
+SP800-90C-2.3 it defines the two methods to count entropy, and section 5.3 has their rules
+SP800-90C-2.8.3 the library has no RBG3 construction
+SP800-90C-3.2 the library has no external conditioning function
+SP800-90C-4 the library has no RBG1 construction
+SP800-90C-6 the library has no RBG3 construction
+SP800-90C-7 the library has no RBGC construction
+SP800-90C-A it explains the other sections, and has no operation
+SP800-90C-B it gives examples of the operations of section 4 to section 7
+SP800-90C-C it defines signs, and no operation
+SP800-90C-D it defines words, and no operation
 
 [caller]
 RFC9293-3.8.5-SHOULD-1 e196031f the application chooses the urgent mechanism, with TcpOutRunArgs::urgent
@@ -166,13 +258,284 @@ SP800-38B-A.2-SHOULD-2 94247560 the application compares the tags, and takes the
 SP800-38B-A.2-SHOULD-3 6d113b48 the application compares the tags, and takes the length of the tag from its protocol, such as the 96 bits of RFC 5926 sec 3.2.2
 SP800-38B-B-SHALL-1 5a0d0ddf the application counts the messages of a key and changes the key
 RFC9293-3.9.1.8-SHOULD-1 01a165bf.2 a report is a bit that the application reads, and no call goes to it, so an application that wants no report ignores the bit
+RFC5116-2.1-MUST-1 a1067271 the application makes the key that AeadNs::key takes
+RFC5116-2.1-MUST-2 de24023d the application makes the nonce, AeadRecord::nonce
+RFC5116-2.1-SHOULD-1 3e44ada2 the application makes the nonce, AeadRecord::nonce
+RFC5116-2.1-MUST-4 709d4b1b.1 the application makes the nonce, AeadRecord::nonce
+RFC5116-2.1-MUST-5 709d4b1b.2 the application makes the nonce, AeadRecord::nonce
+RFC5116-2.1-MUST-10 c525502c the application gives the operands, AeadRecord
+RFC5116-2.1-MUST-11 23a6d78f the application reads the ciphertext, AeadRecord::out
+SP800-38A-6.5-MUST-2 16adbab8 the application gives the first counter block, to AesCtr.crypt
+SP800-38A-B-MUST-1 d001746d the application gives the first counter block, to AesCtr.crypt
+SP800-38A-B.2-MUST-1 ef724578 the application gives the first counter block, to AesCtr.crypt
+SP800-38A-B.2-MUST-2 6d4dbb3d the application gives the first counter block, to AesCtr.crypt
+SP800-38A-B.2-SHOULD-2 df2ad8b0 the application makes the nonce of the counter block
+SP800-38C-5.1-SHALL-2 0d9b1d37.2 the application makes the key that AeadNs::key takes
+SP800-38C-5.1-SHOULD-1 41af25a1 the application makes the key that AeadNs::key takes
+SP800-38C-5.2-MUST-1 8a241a0f the application makes the nonce, AeadRecord::nonce
+SP800-38C-5.3-SHALL-1 a34e1c76.1 the application makes the nonce, AeadRecord::nonce
+SP800-38C-5.3-SHALL-2 a34e1c76.2 the application makes the nonce, AeadRecord::nonce
+SP800-38C-B.2-SHOULD-2 2eb44a3f the application counts the records that AeadNs::open refuses
+SP800-38C-B.2-SHOULD-3 8f65f970 the application counts the records that AeadNs::open refuses, and the tag has 128 bits
+SP800-38D-5.1-SHALL-4 cae0d953 the application makes the key that AeadNs::key takes
+SP800-38D-5.2.1-SHOULD-1 951b8036 the application gives the associated data, AeadRecord::aad
+SP800-38D-B-SHOULD-1 df663814 the application counts the records that AeadNs::open refuses
+SP800-38D-B-SHOULD-2 beae25d2 the application counts the records of a key
+RFC5869-3.3-SHOULD-1 cecfe327 the application calls hkdf.extract before hkdf.expand
+RFC5869-3.3-SHOULD-2 602fc71b the application calls hkdf.extract before hkdf.expand
+RFC8439-2.3-MUST-1 047000b6 the application gives the nonce, to chacha20.key
+RFC8439-2.5-MUST-1 000e457d the application gives the key of 32 octets, to poly1305.begin
+RFC8439-2.6-MUST-2 44601b16.1 the application gives the nonce, to chacha20.key
+RFC8439-2.6-MUST-3 44601b16.2 the application gives the nonce, to chacha20.key
+RFC8439-2.6-SHOULD-1 5cd0f640 the application gives the nonce, to chacha20.key
+SP800-108-4-SHALL-1 e113fcb2 the application gives the key, to kdf_counter.derive
+SP800-108-4-MUST-1 394647d3 the application cuts the output of kdf_counter.derive into its keys
+SP800-108-4-SHALL-4 175f1da2 the application gives the fixed input data, to kdf_counter.derive
+SP800-108-5-SHALL-1 45ce7898 the application gives the key, to kdf_counter.derive
+SP800-108-6.1-MUST-1 8576a4ac the application cuts the output of kdf_counter.derive into its keys
+SP800-108-6.1-MUST-2 aafffa0c the application cuts the output of kdf_counter.derive into its keys
+SP800-108-6.2-DEF-1 9b0a77fd the application gives the key, to kdf_counter.derive
+SP800-108-6.3-SHALL-1 0297d571 the application cuts the output of kdf_counter.derive into its keys
+SP800-108-6.3-SHALL-2 104a8b9d the application cuts the output of kdf_counter.derive into its keys
+SP800-108-6.3-MUST-1 a153b0d8 the application cuts the output of kdf_counter.derive into its keys
+SP800-108-6.4-SHALL-1 e16cf06b the application gives the fixed input data, to kdf_counter.derive
+SP800-108-6.4-SHALL-2 18dfb084 the application gives the fixed input data, to kdf_counter.derive
+SP800-108-6.4-SHALL-3 7b757996 the application gives the fixed input data, to kdf_counter.derive
+SP800-108-6.5-SHALL-1 f2dd3b96 the application cuts the output of kdf_counter.derive into its keys, and gives the fixed input data
+SP800-108-6.5-MUST-1 1cec17ab the application cuts the output of kdf_counter.derive into its keys, and gives the fixed input data
+SP800-108-6.5-MUST-2 0fb99c56 the application cuts the output of kdf_counter.derive into its keys, and gives the fixed input data
+SP800-108-6.5-SHALL-2 c4cf4522 the application cuts the output of kdf_counter.derive into its keys, and gives the fixed input data
+SP800-108-6.5-MUST-3 5bab1a0b the application cuts the output of kdf_counter.derive into its keys, and gives the fixed input data
+SP800-108-6.5-MUST-4 4a1fe765 the application cuts the output of kdf_counter.derive into its keys, and gives the fixed input data
+SP800-108-6.5-SHALL-3 1c5767fd the application cuts the output of kdf_counter.derive into its keys, and gives the fixed input data
+SP800-108-6.5-STEP-1 f4ba6122 the application cuts the output of kdf_counter.derive into its keys, and gives the fixed input data
+SP800-108-6.5-STEP-2 8abcc827 the application cuts the output of kdf_counter.derive into its keys, and gives the fixed input data
+SP800-108-6.6-SHOULD-1 e469cdd5 the application gives the fixed input data, to kdf_counter.derive
+SP800-108-6.6-SHOULD-2 0edd77b3 the application gives the fixed input data, to kdf_counter.derive
+SP800-108-6.6-DEF-1 efaa6c97 the application gives the fixed input data, to kdf_counter.derive
+SP800-90A-7.2-SHOULD-1 be3cf860 the application gives the personalization string, to hmac_drbg.begin
+SP800-90A-7.2-SHOULD-3 6df1cae0 the application gives the personalization string, to hmac_drbg.begin
+SP800-90A-8.3-SHALL-1 fae08caf the application gives each generator its own working set, and shows it to no other code
+SP800-90A-8.3-SHALL-2 cc7d1c19 the application gives each generator its own working set, and shows it to no other code
+SP800-90A-8.3-SHALL-3 f7bb0862 the application gives each generator its own working set, and shows it to no other code
+SP800-90A-8.3-SHALL-4 fd74b71a the application gives each generator its own working set, and shows it to no other code
+SP800-90A-8.3-STEP-2 232ff39f the application gives each generator its own working set, and shows it to no other code
+SP800-90A-8.4-SHALL-1 41375207 the application selects the use of the octets of hmac_drbg.draw, whose strength is 256 bits
+SP800-90A-8.4-MUST-1 d90ee6fb the application selects the use of the octets of hmac_drbg.draw, whose strength is 256 bits
+SP800-90A-8.5-SHALL-1 799532fa the application gives the working set to the hmac_drbg entries alone, and shows it to no other code
+SP800-90A-8.5-SHALL-2 3b75c477 the application gives the working set to the hmac_drbg entries alone, and shows it to no other code
+SP800-90A-8.5-SHALL-3 23292e61 the application gives the working set to the hmac_drbg entries alone, and shows it to no other code
+SP800-90A-8.5-SHALL-5 5c070279 the application gives the working set to the hmac_drbg entries alone, and shows it to no other code
+SP800-90A-8.5-STEP-1 92dfd90b the application gives the working set to the hmac_drbg entries alone, and shows it to no other code
+SP800-90A-8.5-STEP-2 c18db8a1 the application gives the working set to the hmac_drbg entries alone, and shows it to no other code
+SP800-90A-8.6.6-SHALL-4 f99567b0 the application gives the noise source, to entropy_source.begin
+SP800-90A-8.6.7-SHALL-3 2ebe64a3 the application protects the nonce that it gives to hmac_drbg.instantiate
+SP800-90A-8.7.1-SHALL-1 8a24cb36 the application gives the personalization string, to hmac_drbg.begin
+SP800-90A-8.7.1-SHALL-2 a6bcd970 the application gives the personalization string, to hmac_drbg.begin
+SP800-90A-8.7.2-SHALL-1 87102f54 the application gives the additional input, to hmac_drbg.generate
+SP800-90A-9-SHOULD-1 84ac30cb the application reads the return value of hmac_drbg.generate
+SP800-90A-9-SHALL-4 a4e668f1 the application reads the return value of hmac_drbg.generate
+SP800-90A-9.1-MUST-1 e16d3d2c the application compares its strength with the 256 bits of the generator
+SP800-90A-9.1-MUST-2 806243f6 the application selects this generator, which has no prediction resistance
+SP800-90A-9.1-SHOULD-1 ff3757d4 the application reads the return value of hmac_drbg.instantiate
+SP800-90A-9.2-MUST-1 ef04baab the application selects this generator, which has no prediction resistance
+SP800-90A-9.3.1-MUST-1 07edf867 the application compares its strength with the 256 bits of the generator
+SP800-90A-9.3.1-MUST-2 ef04baab the application selects this generator, which has no prediction resistance
+SP800-90A-10-SHOULD-1 5e3f3d08 the application selects its type of generator
+SP800-90A-10.1.2-SHALL-2 92bfad56 the application compares its strength with the 256 bits of the generator
+SP800-90A-11.4.1-SHALL-1 1812f424 the application compares its strength with the 256 bits of the generator
+SP800-90B-3-SHOULD-1 0919548b the application gives the noise source, to entropy_source.begin, and its min-entropy, in IDEMIP_NOISE_MIN_ENTROPY
+SP800-90B-3-MUST-1 77ed9780 the application gives the noise source, to entropy_source.begin, and its min-entropy, in IDEMIP_NOISE_MIN_ENTROPY
+SP800-90B-3-MUST-2 d36a9355 the application gives the noise source, to entropy_source.begin, and its min-entropy, in IDEMIP_NOISE_MIN_ENTROPY
+SP800-90B-3.2.1-SHALL-1 1b1c2a2a the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-2 89586d99 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-3 948a4cba the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-4 5f766b49 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-5 e25b7996 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-6 558388da.1 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-7 558388da.2 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-8 3d2c3db1 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-9 a552a29e the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-10 b348079c the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-11 a13bd659 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-SHALL-12 7e9bf8d5 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-STEP-1 fb248eeb the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-STEP-2 52b10215 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-STEP-3 034015b2 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-STEP-4 c21599e3 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-STEP-5 28b91303 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-STEP-6 4ab56bee the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.1-STEP-7 7e9bf8d5 the application gives the noise source, to entropy_source.begin, and has the document of its design
+SP800-90B-3.2.2-SHALL-1 6b49ba46.1 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-2 6b49ba46.2 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHOULD-1 6b49ba46.3 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-3 7474befd the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-4 b86fe983 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-5 92903254 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-6 b77b034c the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-7 4c6c9853 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-8 c29b9471.1 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-9 c29b9471.2 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-10 ab1d4e8b the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-11 d4a5af3c the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-12 68544ea1 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-13 85a3406a the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-14 30e89245 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-SHALL-15 7086e7af the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-STEP-1 da872cd4 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-STEP-2 80ab3a47 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-STEP-3 36215812 the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-STEP-4 026d7f3f the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-STEP-5 51367b0d the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-STEP-6 65c67bad the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-3.2.2-STEP-7 7086e7af the application gives the noise source, to entropy_source.begin, and has the document of its operation
+SP800-90B-4.3-SHALL-6 4f67dfe3 the application calls entropy_source.test, which alone starts a source again that failed
+SP800-90B-4.3-MUST-1 b2aece12 the application calls entropy_source.test, which alone starts a source again that failed
+SP800-90B-4.3-SHALL-16 0ebb6951.1 the application gives the noise source, to entropy_source.begin, with the tests for the faults that it knows
+SP800-90B-4.3-SHALL-17 0ebb6951.2 the application gives the noise source, to entropy_source.begin, with the tests for the faults that it knows
+SP800-90B-4.3-SHOULD-1 a96ea50e the application gives the noise source, to entropy_source.begin, with the tests for the faults that it knows
+SP800-90B-4.3-SHOULD-2 67423db4 the application gives the noise source, to entropy_source.begin, with the tests for the faults that it knows
+SP800-90B-4.3-STEP-8 6e6f08ce the application gives the noise source, to entropy_source.begin, with the tests for the faults that it knows
+SP800-90B-4.3-STEP-9 0932c551 the application gives the noise source, to entropy_source.begin, with the tests for the faults that it knows
+SP800-90C-2.4.2-MUST-4 915ea6fc the application selects the use of the octets of hmac_drbg.draw, whose strength is 256 bits
+SP800-90C-2.5-SHOULD-1 0cbcc72e the application gives the two working sets to the entries of the two modules alone
+SP800-90C-2.5-MUST-1 28b98a45 the application gives the two working sets to the entries of the two modules alone
+SP800-90C-2.5-SHALL-2 277671bf the application gives the two working sets to the entries of the two modules alone
+SP800-90C-2.6-STEP-2 596d07eb the application gives the noise source, to entropy_source.begin
+SP800-90C-2.6-STEP-4 adc0a5de the application gives the noise source, to entropy_source.begin, with samples of one octet
+SP800-90C-2.6-STEP-6 acf96728 the application gives the noise source, to entropy_source.begin, and knows its kind
+SP800-90C-2.7-SHOULD-1 648cccd9 the application selects the length of each hmac_drbg.draw
+SP800-90C-2.8-MUST-1 f3d6af05 the application reads the return value of hmac_drbg.draw
+SP800-90C-2.8-SHALL-1 57b719b0 the application reads the return value of hmac_drbg.draw
+SP800-90C-3.1-SHALL-1 f9fd16d4 the application gives the noise source, to entropy_source.begin
+SP800-90C-3.1-SHALL-2 ce85556b the application gives the noise source, to entropy_source.begin
+SP800-90C-3.1-MUST-1 b2137c16 the application corrects the fault, then calls hmac_drbg.health_test
+SP800-90C-3.1-MUST-2 50c6c0e7 the application corrects the fault, then calls hmac_drbg.health_test
+SP800-90C-3.1-STEP-1 881714cf the application gives the noise source, to entropy_source.begin
+SP800-90C-5.1-STEP-2 b236debb the application gives the noise source, to entropy_source.begin, and knows its kind
+SP800-90C-5.2.1-MUST-1 2e16b5db the application compares its strength with the 256 bits of the generator
+SP800-90C-5.3-SHALL-4 008d9b07 the application gives the noise source, to entropy_source.begin
+SP800-90C-5.3-SHALL-11 a0bce457 the application gives the noise source, to entropy_source.begin, and knows its kind
+SP800-90C-5.3-SHALL-12 77c2f74c.1 the application gives the noise source, to entropy_source.begin, and knows its kind
+SP800-90C-5.3-SHALL-13 77c2f74c.2 the application gives the noise source, to entropy_source.begin, and knows its kind
+SP800-90C-5.3-SHALL-14 1b9f3de9 the application gives the noise source, to entropy_source.begin, and knows its kind
+SP800-90C-5.3-SHALL-15 b74be8d9.1 the application gives the noise source, to entropy_source.begin, and knows its kind
+SP800-90C-5.3-SHALL-16 b74be8d9.2 the application gives the noise source, to entropy_source.begin, and knows its kind
+SP800-90C-5.3-STEP-9 2edb0508 the application gives the noise source, to entropy_source.begin, and knows its kind
+SP800-90C-5.3-STEP-10 5f7b9ccb the application gives the noise source, to entropy_source.begin, and knows its kind
+SP800-90C-8.1.2.2-MUST-1 02e8d781 the application corrects the fault, then calls hmac_drbg.begin
+RFC8032-8.5-SHOULD-2 3d506eeb.1 the application selects the algorithm
+RFC8032-8.5-SHOULD-3 3d506eeb.2 the application selects the algorithm
+RFC8032-8.7-MUST-1 3c6393ea the application gives the whole message, to ed25519.verify
 
 [not-applicable]
-FIPS197-5.2-ALG-2-STEP-11 13631c45 the library has no key above 128 bits, and the step is for a key above 192 bits
-FIPS197-5.2-ALG-2-STEP-12 d4ddc20d the library has no key above 128 bits, and the step is for a key above 192 bits
 RFC9293-3.6.1-SHOULD-1 05aa3990 an application that called TcpOut.close continues to read, so the close is not the half-duplex one of MAY-1
 RFC9293-3.10.7.3-SHOULD-1 1915f44a erratum 8167 removes the text, because no IRS is known in SYN-SENT
 SP800-38B-B-MUST-1 e0156f0c it states a fact about collisions, and no rule
+RFC5116-2-MUST-1 b573d969 the library has no extension of the interface
+RFC5116-2.1-SHOULD-2 44ede737 no algorithm here takes a nonce of no octets
+RFC5116-2.1-MUST-6 e6c59d5d no algorithm here takes a nonce of no octets
+RFC5116-4-SHOULD-4 be0ac7d9 it is for the author of an algorithm
+RFC5116-4-MUST-8 dbb2a366 it is for the author of an algorithm
+RFC5116-4-MUST-9 7564234c it is for the author of an algorithm
+RFC5116-4-MUST-10 b43e4780 it is for the author of an algorithm
+RFC5116-4-MUST-11 a8020a17 it is for the author of an algorithm
+RFC5116-4-SHOULD-5 20594c5c it is for the author of an algorithm
+RFC5116-4-SHOULD-6 0b9136d7 it is for the author of an algorithm
+RFC5116-4-SHOULD-7 57c238dc it is for the author of an algorithm
+RFC5116-4-SHOULD-8 f6861a84 it is for the author of an algorithm
+SP800-38C-5.4-SHOULD-1 7caf5efb it is for the author of a formatting function, and the library has the one of appendix A
+SP800-38D-B-DEF-1 81ee3e90 it explains what a tag proves, and it has no operation
+RFC8439-2.6-MUST-1 604c7d92 it is for the author of a protocol
+SP800-108-4-SHOULD-1 db468f00 it is for the feedback mode, which the library does not have
+SP800-108-4-SHALL-3 de8efdc3 it is for the feedback mode and the double-pipeline mode, which the library does not have
+SP800-108-4-STEP-5 2ad9291a it is for the feedback mode, which the library does not have
+SP800-108-6.2-SHOULD-1 797a564e it is for CMAC, whose key has one length, and HMAC takes a key of each length
+SP800-90A-8.5-SHOULD-1 54fd7031 it is for the reader of the document, and names no operation
+SP800-90A-8.5-SHALL-8 9cc8c028 all the functions of the generator are in one boundary
+SP800-90A-8.5-SHALL-9 3060a88c all the functions of the generator are in one boundary
+SP800-90A-8.6.7-MUST-1 d48f8644 the nonce of a draw is a random value, and has no timestamp and no sequence number
+SP800-90A-8.6.7-STEP-2 64887038 the nonce of a draw is a random value, and has no timestamp and no sequence number
+SP800-90A-8.6.7-STEP-3 30b01d56 the nonce of a draw is a random value, and has no timestamp and no sequence number
+SP800-90A-8.6.7-STEP-4 5c7a982c the nonce of a draw is a random value, and has no timestamp and no sequence number
+SP800-90A-9.1-STEP-2 fd5b6ee0 the generator has one strength, 256 bits
+SP800-90A-9.1-STEP-6 e070b205 the working set of the caller is the handle
+SP800-90A-9.1-STEP-1b f354bf79 the generator has one strength, 256 bits, and the document needs no parameter then
+SP800-90A-9.1-STEP-2b dace9ab8 the generator has no prediction resistance, and the document needs no parameter then
+SP800-90A-9.1-STEP-2d f1f5cc33 the working set of the caller is the handle
+SP800-90A-9.1-STEP-1e 8a52a27b the generator has one strength, 256 bits, and the document needs no parameter then
+SP800-90A-9.1-STEP-2e a4bb74bb the generator has no prediction resistance, and the document needs no parameter then
+SP800-90A-9.1-STEP-4e 70250f3c the generator has one strength, 256 bits
+SP800-90A-9.1-STEP-5e 077f63a2 it is a step with no operation
+SP800-90A-9.1-STEP-10e f2de54b3 the working set of the caller is the handle
+SP800-90A-9.2-STEP-2d 58602cf3 the generator has no prediction resistance, and the document needs no parameter then
+SP800-90A-9.3.1-STEP-1 581ea5c3 the working set of the caller is the handle
+SP800-90A-9.3.1-STEP-3 82dc1b1e the generator has one strength, 256 bits, and the document needs no parameter then
+SP800-90A-9.3.1-STEP-4 38cddba7 the generator has no prediction resistance, and the document needs no parameter then
+SP800-90A-9.3.1-STEP-3d a308bd21 the generator has one strength, 256 bits, and the document needs no parameter then
+SP800-90A-9.3.1-STEP-5d 1006d5f9 the generator has no prediction resistance, and the document needs no parameter then
+SP800-90A-9.3.1-STEP-6d bfdc91dd the count of the requests tells of a new seed, and there is no flag
+SP800-90A-9.3.3-DEF-1 04f0c4a3 the generator has no prediction resistance
+SP800-90A-9.4-STEP-1 402b8b78 the working set of the caller is the handle, and each state of it can end
+SP800-90A-9.4-STEP-1b 82ec6cac the working set of the caller is the handle
+SP800-90A-9.4-STEP-1c 5ac95499 the wipe entry has no failure
+SP800-90A-9.4-STEP-1e 1e7c7184 the working set of the caller is the handle, and each state of it can end
+SP800-90A-9.4-STEP-3e 08981f6a the wipe entry has no failure
+SP800-90A-10.1-STEP-1 01413372 the library has no Hash_DRBG
+SP800-90A-10.1.2.1-STEP-2 929bdc73 the generator has one strength and no prediction resistance, so its state has no field for them
+SP800-90A-11-SHALL-1 00ed7704 it is for the laboratory that validates a module, and for the owner of the application
+SP800-90A-11-SHALL-3 8c5487f9 it is for the laboratory that validates a module, and for the owner of the application
+SP800-90A-11-SHOULD-1 53782293 it is for the laboratory that validates a module, and for the owner of the application
+SP800-90A-11.2-SHALL-1 fed7f94e it is for the laboratory that validates a module
+SP800-90A-11.2-SHALL-4 1d76acff it is for the laboratory that validates a module
+SP800-90A-11.3.2-SHALL-2 57925547 the generator has no prediction resistance
+SP800-90A-11.3.3-SHALL-2 4c9a55a5 the generator has no prediction resistance
+SP800-90A-11.3.4-SHALL-3 9a853502 the generator has no prediction resistance
+SP800-90A-11.3.5-DEF-1 469136f0 it says that no test is necessary
+SP800-90B-4.3-SHALL-3 9b30cace the source has the approved health tests, and no other one in their place
+SP800-90B-4.3-SHALL-5 6c2cc2fc the cutoffs come from the min-entropy, and no application changes them
+SP800-90C-2.4.2-MUST-2 c96b8b5c.1 the seed comes from an entropy source, and not from a generator
+SP800-90C-2.4.2-MUST-3 c96b8b5c.2 the seed comes from an entropy source, and not from a generator
+SP800-90C-2.4.2-SHOULD-1 e2b2801a the library has no RBGC construction
+SP800-90C-2.6-STEP-1 df32298e a draw has one entropy source
+SP800-90C-2.6-STEP-8 7d16d40d a draw has one entropy source
+SP800-90C-2.6-STEP-3 3152480e it is an assumption of the document, or it is for a construction that the library does not have
+SP800-90C-2.6-STEP-9 5bb0e596 it is an assumption of the document, or it is for a construction that the library does not have
+SP800-90C-2.6-STEP-11 54ef5342 it is an assumption of the document, or it is for a construction that the library does not have
+SP800-90C-2.6-STEP-12 aac95060 it is an assumption of the document, or it is for a construction that the library does not have
+SP800-90C-2.6-STEP-13 bac66f66 it is an assumption of the document, or it is for a construction that the library does not have
+SP800-90C-2.6-STEP-14 08a0e83c it is an assumption of the document, or it is for a construction that the library does not have
+SP800-90C-2.6-STEP-15 a1cb66da it is an assumption of the document, or it is for a construction that the library does not have
+SP800-90C-2.6-STEP-16 8a96b80e it is an assumption of the document, or it is for a construction that the library does not have
+SP800-90C-2.6-STEP-17 43ad994a it is an assumption of the document, or it is for a construction that the library does not have
+SP800-90C-3.1-SHALL-3 da6e3a38 a draw has one entropy source
+SP800-90C-3.1-SHALL-9 c2b6419b.1 a draw has one entropy source
+SP800-90C-3.1-SHOULD-2 c2b6419b.2 a draw has one entropy source
+SP800-90C-3.1-SHALL-10 0fc015e7 a draw has one entropy source
+SP800-90C-3.1-SHALL-11 369b9882 a draw has one entropy source
+SP800-90C-3.1-SHALL-13 0a5d2e4c a draw has one entropy source
+SP800-90C-3.1-SHALL-15 e0132ecf.2 a draw has one entropy source
+SP800-90C-3.1-STEP-2 4cb8a989 a draw has one entropy source
+SP800-90C-5.2.1-SHALL-1 b8dd18ec the library has no CTR_DRBG
+SP800-90C-5.2.1-SHALL-2 21c8a9b2 the library has no CTR_DRBG
+SP800-90C-5.2.3-STEP-1b 7ad82e17 the library has no CTR_DRBG
+SP800-90C-5.3-SHALL-2 89537b0f it is for the laboratory that validates a module
+SP800-90C-5.3-STEP-2 c9e75919 it is for the laboratory that validates a module
+SP800-90C-5.3-SHALL-8 24116877 the library has no CTR_DRBG
+SP800-90C-5.3-STEP-7 45207628 the library has no CTR_DRBG
+SP800-90C-8.2-SHALL-3 54475469 it is for the laboratory that validates a module
+SP800-90C-8.2-MUST-1 fae3659c the library has no RBG1 construction
+SP800-90C-8.2-SHALL-4 0fa0952e the library has no RBG3 construction
+RFC7748-A-MUST-1 e231d80d it is for the author of a new curve, and the library has the curve of section 4.1
+RFC7748-A-MUST-2 3a3bbef0 it is for the author of a new curve, and the library has the curve of section 4.1
+RFC7748-A-MUST-3 3cfbc28b it is for the author of a new curve, and the library has the curve of section 4.1
+RFC8032-5.1-SHOULD-1 7c0c2a49 the library has no Ed25519ctx
+RFC8032-8.3-SHOULD-1 1597022b.1 the library has Ed25519 alone, which has no context
+RFC8032-8.3-SHOULD-2 1597022b.2 the library has Ed25519 alone, which has no context
+RFC8032-8.3-SHOULD-3 c1b54827 the library has Ed25519 alone, which has no context
+RFC8032-8.3-SHOULD-4 839d3864 the library has Ed25519 alone, which has no context
+RFC8032-8.3-SHOULD-5 b99f23cd the library has Ed25519 alone, which has no context
+RFC8032-8.5-SHOULD-1 a8c81801 the library has no variant with a hash in front of the signature
 
 [review]
 src/acd/acd.c:acd_abandon 3b9e8da51263 f141b0cdad26
@@ -190,22 +553,12 @@ src/acd/acd.c:acd_ready ecca8774ab9d -
 src/acd/acd.c:acd_receive 4fc5782e15bf 74c592e2db72
 src/acd/acd.c:acd_send_announce 96a19cdb3c86 9da614a98db1
 src/acd/acd.c:idemip_acd_start 639e4b935e17 -
-src/aes_cmac.c:aes_add_key c41f5eb659f6 b3ae605cba00
-src/aes_cmac.c:aes_cipher 451c7330fd51 b3ae605cba00
-src/aes_cmac.c:aes_cmac_double 39480cf450b1 b3ae605cba00
-src/aes_cmac.c:aes_cmac_fold 34536b52bf53 b3ae605cba00
-src/aes_cmac.c:aes_expand 8602fc09cab7 5d7727840aa6
-src/aes_cmac.c:aes_join fd44f8096818 5d7727840aa6
-src/aes_cmac.c:aes_keep_key df76c4391266 5d7727840aa6
-src/aes_cmac.c:aes_mix c07c523ecf8c b3ae605cba00
-src/aes_cmac.c:aes_shift 53519c6a6644 b3ae605cba00
-src/aes_cmac.c:aes_split 2b848a0b9649 5d7727840aa6
-src/aes_cmac.c:aes_sub 21f7011a7d83 d924df51e701
-src/aes_cmac.c:aes_up 5cd0d619cb54 b3ae605cba00
-src/aes_cmac.c:aes_up_two d34c2bd308d3 b3ae605cba00
-src/aes_cmac.c:idemip_aes_cmac_begin 2e34ed47f16a b3ae605cba00
-src/aes_cmac.c:idemip_aes_cmac_finish 43fca430965a b3ae605cba00
-src/aes_cmac.c:idemip_aes_cmac_take 189d21384964 b3ae605cba00
+src/aes_cmac.c:aes_cmac_cipher ac13d90ffe11 b3ae605cba00
+src/aes_cmac.c:aes_cmac_double 035167d5cd95 b3ae605cba00
+src/aes_cmac.c:aes_cmac_fold 743a93ef703f b3ae605cba00
+src/aes_cmac.c:idemip_aes_cmac_begin 2ea3b42dc6b7 b3ae605cba00
+src/aes_cmac.c:idemip_aes_cmac_finish f30fa927a34b b3ae605cba00
+src/aes_cmac.c:idemip_aes_cmac_take 254486cf1fed b3ae605cba00
 src/aes_cmac.c:idemip_aes_cmac_wipe bbfedb72b21f 1cde92371ba4
 src/arp/arp_table.c:ARP_REQUEST_MIN_MS a711d6ab6667 cefe11460129
 src/arp/arp_table.c:arp_hold_free f1ee5134b90b a6b0f10b2086
@@ -334,6 +687,60 @@ src/core/output.c:out_room 23d9404424ce 22e64e1f164b
 src/core/output.c:out_solicitor 3801d079d7fd -
 src/core/tick.c:t_flush_tcp_ack 07566065b341 2c1bba18ff2c
 src/core/tick.c:t_service_ip4_reass 16c6a6da7123 d888a05835dc
+src/crypto/aead/aes_ccm.c:ccm_block 917c720c521c 632e5a92fd39
+src/crypto/aead/aes_ccm.c:ccm_count f399539ea056 e4b4d798d381
+src/crypto/aead/aes_ccm.c:ccm_crypt 46712b321fbf 632e5a92fd39
+src/crypto/aead/aes_ccm.c:ccm_fill 66c4aacdd411 8062ff4802a3
+src/crypto/aead/aes_ccm.c:ccm_has 6707ec619a4c 8062ff4802a3
+src/crypto/aead/aes_ccm.c:ccm_tag 07bf1575e2b1 632e5a92fd39
+src/crypto/aead/aes_ccm.c:ccm_take 8790bee3830d 632e5a92fd39
+src/crypto/aead/aes_ccm.c:ccm_width 9c42eaff92c7 8062ff4802a3
+src/crypto/aead/aes_ccm.c:idemip_aes_ccm_key c7ffb3d00339 5419bc46e39a
+src/crypto/aead/aes_ccm.c:idemip_aes_ccm_open 3b725a68376e a9e6b22125ad
+src/crypto/aead/aes_ccm.c:idemip_aes_ccm_seal 7fca0745b876 d29ac4567c35
+src/crypto/aead/aes_ccm.c:idemip_aes_ccm_wipe 65d2065ef25a c57434bd6507
+src/crypto/aead/aes_ccm.h:idemip_aes_ccm_aad_head 8b21825bb4dd 60d146c3ba01
+src/crypto/aead/aes_gcm.c:GCM_COUNTER 100f4e15027a 071b16a14ee1
+src/crypto/aead/aes_gcm.c:gcm_counter f12a59540070 c47897a80214
+src/crypto/aead/aes_gcm.c:gcm_has 2a435f46d36d d80c374cd3f6
+src/crypto/aead/aes_gcm.c:gcm_tag 03cbf5bc11d5 c47897a80214
+src/crypto/aead/aes_gcm.c:idemip_aes_gcm_key 1df4378ccf4c cac14c6fd771
+src/crypto/aead/aes_gcm.c:idemip_aes_gcm_open 64cc025d0cb4 029cd0b7640b
+src/crypto/aead/aes_gcm.c:idemip_aes_gcm_seal b5d36a6589f7 9ddfdcd23f50
+src/crypto/aead/aes_gcm.c:idemip_aes_gcm_wipe 1cced90dc90e a49cda8d7e71
+src/crypto/aead/chacha20_poly1305_ssh.c:idemip_chacha20_poly1305_ssh_open cf9c5364d652 081d69fc31bb
+src/crypto/aead/chacha20_poly1305_ssh.c:ssh_crypt 1633dcf27b88 081d69fc31bb
+src/crypto/aead/chacha20_poly1305_ssh.c:ssh_key 7925b12e62dd 193f53991d18
+src/crypto/aead/chacha20_poly1305_ssh.c:ssh_tag e1932143fec0 193f53991d18
+src/crypto/asymmetric/ed25519.c:ed_add 41a20f9afc8c f3a6e8ad48e1
+src/crypto/asymmetric/ed25519.c:ed_affine f2f3ea1fb0e0 f3a6e8ad48e1
+src/crypto/asymmetric/ed25519.c:ed_base 264a7aa222ea f3a6e8ad48e1
+src/crypto/asymmetric/ed25519.c:ed_close 652e9284a7c0 f3a6e8ad48e1
+src/crypto/asymmetric/ed25519.c:ed_column 7e3838117ff8 f3a6e8ad48e1
+src/crypto/asymmetric/ed25519.c:ed_digest 90eb8b3ff30d f3a6e8ad48e1
+src/crypto/asymmetric/ed25519.c:ed_double 308717e47ffb f3a6e8ad48e1
+src/crypto/asymmetric/ed25519.c:ed_encode 705b5b94d7da f3a6e8ad48e1
+src/crypto/asymmetric/ed25519.c:ed_neutral 8b9db9de0318 f3a6e8ad48e1
+src/crypto/asymmetric/ed25519.c:ed_reduce fe8093e78a6a f3a6e8ad48e1
+src/crypto/asymmetric/ed25519.c:ed_reduce_digest 7741b43afb07 f3a6e8ad48e1
+src/crypto/asymmetric/ed25519.c:idemip_ed25519_sign b02b2715a010 f3a6e8ad48e1
+src/crypto/asymmetric/x25519.c:idemip_x25519_shared b97bdec78533 a8a1d5b12440
+src/crypto/asymmetric/x25519.c:x25519_ladder 02d4b33e1ad3 eb0ac4f88679
+src/crypto/asymmetric/x25519.c:x25519_step 04d8c7a8c7dd eb0ac4f88679
+src/crypto/cipher/aes.c:aes_add_key 95b1f95d30cb 7058fef47656
+src/crypto/cipher/aes.c:aes_cipher 61470794d2c4 7058fef47656
+src/crypto/cipher/aes.c:aes_mix c07c523ecf8c 7058fef47656
+src/crypto/cipher/aes.c:aes_rd 584f13475aa6 3f326a453cad
+src/crypto/cipher/aes.c:aes_shift 4bb9f1453048 7058fef47656
+src/crypto/cipher/aes.c:aes_split ec12a9354ac7 3f326a453cad
+src/crypto/cipher/aes.c:aes_sub 21f7011a7d83 b72aedae523d
+src/crypto/cipher/aes.c:aes_turn 860ca6bb2d53 3f326a453cad
+src/crypto/cipher/aes.c:aes_up ab0c94e72a1c 7058fef47656
+src/crypto/cipher/aes.c:aes_up_two cc51fd075e91 7058fef47656
+src/crypto/cipher/aes.c:idemip_aes_key 13a0e134be7b 3f326a453cad
+src/crypto/cipher/aes.h:IDEMIP_AES_BLOCK de648e3aaa14 -
+src/crypto/cipher/aes_ctr.c:aes_ctr_step f2c30320f6a4 0ab20680fb16
+src/crypto/cipher/aes_ctr.c:idemip_aes_ctr_crypt aba82557b610 e479a44c04c8
 src/crypto/hash/sha3.c:idemip_sha3_begin 21f6268ff27d 9e42411d4545
 src/crypto/hash/sha3.c:idemip_sha3_close 7c2af13df2e5 3f11a430f864
 src/crypto/hash/sha3.c:idemip_sha3_digest 8329b6814dfc ae686342a9cf
@@ -384,6 +791,39 @@ src/crypto/hash/sha512.h:IDEMIP_SHA512_224_LEN 47293918d963 -
 src/crypto/hash/sha512.h:IDEMIP_SHA512_256_LEN 872301b0e273 -
 src/crypto/hash/sha512.h:IDEMIP_SHA512_BLOCK 0f58f192071d b61545f7cf96
 src/crypto/hash/sha512.h:IDEMIP_SHA512_LEN fb9ea4cfbe1d -
+src/crypto/kdf/kdf_counter.c:idemip_kdf_counter_derive 9e4ac12dc68b 6f6eb01b36da
+src/crypto/mac/ghash.c:ghash_multiply 3480c02c0d7b a21190c374be
+src/crypto/mac/ghash.c:ghash_product cb3ad95b29cb a21190c374be
+src/crypto/mac/ghash.c:ghash_reverse ed9258c01f10 a21190c374be
+src/crypto/mac/ghash.c:ghash_spread e03339c9a18f a21190c374be
+src/crypto/mac/ghash.c:idemip_ghash_begin b00fe9a197eb a21190c374be
+src/crypto/mac/ghash.c:idemip_ghash_take 5581290ebfd5 a21190c374be
+src/crypto/mac/ghash.c:idemip_ghash_value c1fe62739c41 a21190c374be
+src/crypto/random/entropy_source.c:entropy_past 7bf72804e3fd be3cf6dbd546
+src/crypto/random/entropy_source.c:entropy_repeat a160df76f3d2 be3cf6dbd546
+src/crypto/random/entropy_source.c:entropy_samples 5687ea7f0e89 bfd4a200f25c
+src/crypto/random/entropy_source.c:entropy_window 9a816b18e0e2 bfd4a200f25c
+src/crypto/random/entropy_source.c:idemip_entropy_source_cutoff 95fd0e58104b f96710357f3b
+src/crypto/random/entropy_source.c:idemip_entropy_source_get a9ad45c73c38 7d02c0ec0720
+src/crypto/random/entropy_source.c:idemip_entropy_source_test 07b7a2b245a8 41f98be731f3
+src/crypto/random/hmac_drbg.c:drbg_clear 044c1c85ca00 91d85d8277d1
+src/crypto/random/hmac_drbg.c:drbg_fresh 0fe0c38c3920 0b7af3c8379f
+src/crypto/random/hmac_drbg.c:drbg_instantiate 7dfac252f657 0b7af3c8379f
+src/crypto/random/hmac_drbg.c:drbg_long 2d9497cb7ffb 5d2f8230b832
+src/crypto/random/hmac_drbg.c:drbg_seed 174f2417ebc3 bfe979e199aa
+src/crypto/random/hmac_drbg.c:drbg_spent 0cb2bb633ef6 59a0ebe3ece1
+src/crypto/random/hmac_drbg.c:drbg_step b74940985b78 60bca9619c01
+src/crypto/random/hmac_drbg.c:drbg_update 02c686cf298e 60bca9619c01
+src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_begin ade3b70ffec4 c142ecf00479
+src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_draw b004bd7e51ac 0e2773f2574e
+src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_generate 4a072d736a9c 92d9ee0685b0
+src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_health_test 60fea9ae7009 6d67ac916617
+src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_instantiate c533464e898e 0eedfddc1298
+src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_renew db836c81ee96 da86690eda8d
+src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_reseed f6576ef32f75 03a13171f709
+src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_self_test e41df27a683e 46719bafcf1b
+src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_state faae5fbb6843 a9e94bd69ebc
+src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_wipe 6bee9fa617c0 9b9e81fa8156
 src/dhcp/dhcp4.c:dhcp4_ack 8b7e2e32bc40 d558a8963dd3
 src/dhcp/dhcp4.c:dhcp4_add 23b77005ad0e 7903a91a2407
 src/dhcp/dhcp4.c:dhcp4_adopt add1f596f805 a9ed1268b1b7
@@ -1680,7 +2120,12 @@ test_acd.test_the_timing_constants_are_the_ones_rfc_5227_prints
 test_acd.test_this_hosts_own_probe_echoed_back_is_not_a_conflict
 test_acd.test_two_borrows_share_no_byte
 test_acd.test_two_machines_probe_and_conflict_independently
+test_aes.test_a_key_of_another_length_is_refused
+test_aes.test_a_short_key_stays_in_its_short_working_set
 test_aes_cmac.test_other_keys_and_lengths_match_openssl
+test_aes_ctr.test_the_block_the_refusal_and_the_wipe
+test_aes_engine.test_the_cipher_is_that_of_the_engine
+test_aes_engine.test_the_cmac_takes_its_blocks_from_the_engine
 test_arp.test_a_build_is_a_function_of_its_arguments
 test_arp.test_a_build_writes_exactly_the_payload
 test_arp.test_a_padded_frame_still_parses
@@ -1786,6 +2231,14 @@ test_autoip.test_the_rate_limit_survives_a_clock_rollover
 test_autoip.test_the_states_are_distinct_and_one_octet
 test_autoip.test_the_timing_constants_are_shared_with_rfc_5227
 test_autoip.test_two_borrows_share_no_byte
+test_chacha20.test_each_length_gives_the_values_of_openssl
+test_chacha20.test_the_end_of_each_counter
+test_chacha20.test_the_nonce_and_the_wipe
+test_chacha20.test_the_vectors_of_rfc_8439
+test_chacha20_rng.test_a_platform_with_no_octets
+test_chacha20_rng.test_each_length_gives_the_values_of_openssl
+test_chacha20_rng.test_the_octets_from_one_key
+test_chacha20_rng.test_the_old_key_is_not_there
 test_checksum.test_a_sealed_span_verifies_at_every_length
 test_checksum.test_a_split_sum_matches_a_whole_one_at_every_cut
 test_checksum.test_accumulation_splits
@@ -1822,11 +2275,20 @@ test_clock.test_the_state_and_the_pad_share_no_bit
 test_clock.test_the_widest_lifetime_still_lands_ahead_of_a_stamp
 test_clock.test_two_costs_inside_the_pad_release_at_the_same_reading
 test_constant_time.test_the_time_of_a_compare_shows_no_secret
+test_constant_time.test_the_time_of_aes_gcm_shows_no_secret
+test_constant_time.test_the_time_of_an_ed25519_signature_shows_no_secret
+test_constant_time.test_the_time_of_an_openssh_packet_shows_no_secret
+test_constant_time.test_the_time_of_chacha20_shows_no_secret
+test_constant_time.test_the_time_of_hkdf_shows_no_secret
 test_constant_time.test_the_time_of_hmac_md5_shows_no_secret
 test_constant_time.test_the_time_of_hmac_sha1_shows_no_secret
 test_constant_time.test_the_time_of_hmac_sha2_shows_no_secret
 test_constant_time.test_the_time_of_md4_shows_no_secret
+test_constant_time.test_the_time_of_poly1305_shows_no_secret
+test_constant_time.test_the_time_of_the_chacha20_generator_shows_no_secret
+test_constant_time.test_the_time_of_the_counter_kdf_shows_no_secret
 test_constant_time.test_the_time_of_the_sponge_shows_no_secret
+test_constant_time.test_the_time_of_x25519_shows_no_secret
 test_dad.test_a_call_is_a_function_of_its_borrow_alone
 test_dad.test_a_come_back_adds_a_round_of_max_multicast_solicit_solicitations
 test_dad.test_a_duplicate_global_address_does_not_disable_ip
@@ -2464,6 +2926,11 @@ test_dns.test_the_retries_run_out
 test_dns.test_the_type_and_class_values_are_as_the_rfc_prints_them
 test_dns.test_two_borrows_share_no_byte
 test_dns.test_unbound_borrow_refuses_work
+test_ed25519.test_a_number_s_that_is_not_in_its_range
+test_ed25519.test_a_public_key_that_is_no_point
+test_ed25519.test_a_signature_that_is_not_right
+test_ed25519.test_the_values_of_openssl
+test_entropy_source.test_a_call_out_of_its_range_takes_no_sample
 test_ethernet.test_a_broadcast_destination_is_recognized_in_a_frame
 test_ethernet.test_a_full_length_payload_is_not_padded
 test_ethernet.test_addresses_are_read_in_place
@@ -2516,10 +2983,15 @@ test_ethip6.test_the_field_widths_are_the_stated_ones
 test_ethip6.test_the_published_map_covers_the_private_layout
 test_ethip6.test_two_borrows_derive_two_link_local_addresses
 test_ethip6.test_two_borrows_share_no_byte
+test_fe25519.test_a_number_that_is_not_less_than_p
+test_fe25519.test_each_pair_gives_the_values_of_plain_integers
 test_flow6.test_a_hash_of_zero_gives_label_one
 test_flow6.test_a_label_needs_a_cleared_seeded_borrow_and_both_addresses
 test_flow6.test_clear_drops_the_key
 test_flow6.test_every_entry_survives_a_null_borrow
+test_hkdf.test_each_hash_gives_the_values_of_the_second_program
+test_hkdf.test_the_cases_of_rfc_5869
+test_hkdf.test_what_hkdf_refuses
 test_icmp.test_accessors_read_the_same_at_an_odd_offset
 test_icmp.test_build_echo_reproduces_the_vector
 test_icmp.test_building_twice_gives_the_same_bytes
@@ -4078,6 +4550,9 @@ test_pmtu6.test_a_quote_that_stops_in_a_header
 test_pmtu6.test_a_routing_header_behind_another_header
 test_pmtu6.test_a_routing_header_can_name_the_path
 test_pmtu6.test_the_path_of_a_message
+test_poly1305.test_all_ones_and_the_wipe
+test_poly1305.test_each_length_gives_the_values_of_openssl
+test_poly1305.test_the_vectors_of_rfc_8439
 test_ra.test_a_buffer_with_no_room_for_the_first_options_is_refused
 test_ra.test_a_change_goes_out_soon
 test_ra.test_a_check_compares_the_lifetimes_of_a_prefix
@@ -5214,6 +5689,10 @@ test_vlan.test_the_s_tag_ethertype_is_88a8
 test_vlan.test_the_tag_sits_in_the_type_field_and_adds_four_octets
 test_vlan.test_the_vlan_id_range_is_the_stated_one
 test_vlan.test_two_borrows_share_no_byte
+test_x25519.test_a_point_of_small_order
+test_x25519.test_a_thousand_turns
+test_x25519.test_the_exchange_of_rfc_7748
+test_x25519.test_the_values_of_openssl
 
 [open]
 RFC791-2.3-MUST-1 57f7ef1d.1
@@ -8139,6 +8618,7 @@ RFC8335-8-MUST-2 29ffc5e8
 RFC8335-8-MUST-3 de2a6e96
 RFC8335-A-MUST-1 e076f67f.1
 RFC8335-A-MUST-2 e076f67f.2
+RFC8439-4-MUST-2 4502dc0c
 RFC8504-4-MUST-1 d5af7345
 RFC8504-5.1-MUST-1 5f4e7809
 RFC8504-5.1-MUST-2 9b11d053

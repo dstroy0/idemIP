@@ -212,6 +212,8 @@
 #include "src/time_determinism.h" // the padded call, which a build chooses
 
 // --- cryptography --------------------------------------------------------------------------------
+#include "src/aes_engine.h"        // the table of an AES accelerator, which a build chooses
+#include "src/crypto/cipher/aes.h" // FIPS 197 AES-128 and AES-256, the forward cipher
 #if IDEMIP_ENABLE_SHA512
 #include "src/crypto/hash/sha512.h" // FIPS 180-4 SHA-512, SHA-384, SHA-512/224 and SHA-512/256
 #endif
@@ -220,6 +222,42 @@
 #endif
 #if IDEMIP_ENABLE_SHA3
 #include "src/crypto/hash/sha3.h" // FIPS 202 SHA-3 and SHAKE
+#endif
+#if IDEMIP_ENABLE_AES_CTR
+#include "src/crypto/cipher/aes_ctr.h" // SP 800-38A counter mode over AES
+#endif
+#if IDEMIP_ENABLE_AES_GCM
+#include "src/crypto/aead/aes_gcm.h" // SP 800-38D AES-GCM
+#include "src/crypto/mac/ghash.h"    // SP 800-38D sec 6.4, the hash of GCM
+#endif
+#if IDEMIP_ENABLE_AES_CCM
+#include "src/crypto/aead/aes_ccm.h" // SP 800-38C AES-CCM
+#endif
+#if IDEMIP_ENABLE_CHACHA20_POLY1305
+#include "src/crypto/aead/chacha20_poly1305_ssh.h" // the packet cipher of OpenSSH
+#include "src/crypto/cipher/chacha20.h"            // RFC 8439 ChaCha20
+#include "src/crypto/mac/poly1305.h"               // RFC 8439 Poly1305
+#endif
+#if IDEMIP_ENABLE_HKDF
+#include "src/crypto/kdf/hkdf.h" // RFC 5869 HKDF and the HKDF-Expand-Label of RFC 8446
+#endif
+#if IDEMIP_ENABLE_KDF_COUNTER
+#include "src/crypto/kdf/kdf_counter.h" // SP 800-108 KDF in counter mode over HMAC-SHA-256
+#endif
+#if IDEMIP_ENABLE_ENTROPY_SOURCE
+#include "src/crypto/random/entropy_source.h" // SP 800-90B entropy source with its health tests
+#endif
+#if IDEMIP_ENABLE_HMAC_DRBG
+#include "src/crypto/random/hmac_drbg.h" // SP 800-90A HMAC_DRBG with SHA-512
+#endif
+#if IDEMIP_ENABLE_CHACHA20_RNG
+#include "src/crypto/random/chacha20_rng.h" // Random octets from the key stream of ChaCha20
+#endif
+#if IDEMIP_ENABLE_X25519
+#include "src/crypto/asymmetric/x25519.h" // RFC 7748 X25519
+#endif
+#if IDEMIP_ENABLE_ED25519
+#include "src/crypto/asymmetric/ed25519.h" // RFC 8032 Ed25519
 #endif
 
 // --- link ----------------------------------------------------------------------------------------
