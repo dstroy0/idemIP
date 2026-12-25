@@ -106,6 +106,24 @@ static uint8_t ip4_source_route_bad_hop(const Ip4SourceRoute *route)
     return hop;
 }
 
+// The first @p left addresses of the route data, in reverse. RFC 1122 sec 3.2.1.8 (c): "This recorded route will be
+// reversed and used to form a return source route for reply datagrams". It "MUST be correctly formed even if the recorded
+// route included the source host", which is then the first address of the record. The reply has that host as its
+// destination, so the route leaves it out.
+static Ip4SourceRoute ip4_source_route_reversed(const uint8_t *hdr, const uint8_t *option, uint8_t left)
+{
+    const uint8_t *const record = option + IP4_SOURCE_ROUTE_OFF_DATA;
+    const uint8_t first = (left != 0u && idemip_rd32(record) == idemip_ip4_src(hdr)) ? 1u : 0u;
+    Ip4SourceRoute route = {.strict = (embed_bool)(option[0] == (uint8_t)IDEMIP_IP4_OPT_SSRR)};
+    while (left > first)
+    {
+        left--;
+        route.hop[route.count] = idemip_rd32(record + ((size_t)left << 2));
+        route.count++;
+    }
+    return route;
+}
+
 // RFC 791 sec 3.1: "(though it is in the reverse of the order it must be in to be used as a source route)"
 IdemIpIp4RouteKind idemip_ip4_source_route_read(const Ip4RouteReadArgs *args)
 {
@@ -135,26 +153,15 @@ IdemIpIp4RouteKind idemip_ip4_source_route_read(const Ip4RouteReadArgs *args)
     {
         return IDEMIP_IP4_ROUTE_INCOMPLETE;
     }
-    // RFC 1122 sec 3.2.1.8 (c): "This recorded route will be reversed and used to form a return source route for reply
-    // datagrams". It "MUST be correctly formed even if the recorded route included the source host", which is then the
-    // first address of the record. The reply has that host as its destination, so the route leaves it out.
-    const uint8_t *const record = found.option + IP4_SOURCE_ROUTE_OFF_DATA;
     // Explicit cast narrows the count, which the 40 octets of the option area hold at nine
-    uint8_t left = (uint8_t)((found.option[IP4_SOURCE_ROUTE_OFF_LEN] - IP4_SOURCE_ROUTE_OFF_DATA) >> 2);
-    const uint8_t first = (left != 0u && idemip_rd32(record) == idemip_ip4_src(args->hdr)) ? 1u : 0u;
-    Ip4SourceRoute route = {.strict = (embed_bool)(found.option[0] == (uint8_t)IDEMIP_IP4_OPT_SSRR)};
-    while (left > first)
-    {
-        left--;
-        route.hop[route.count] = idemip_rd32(record + ((size_t)left << 2));
-        route.count++;
-    }
+    const uint8_t last = (uint8_t)((found.option[IP4_SOURCE_ROUTE_OFF_LEN] - IP4_SOURCE_ROUTE_OFF_DATA) >> 2);
+    const Ip4SourceRoute route = ip4_source_route_reversed(args->hdr, found.option, last);
     const uint8_t bad = ip4_source_route_bad_hop(&route);
     if (bad < route.count)
     {
         // The route has the record in reverse, so hop zero is the last address of it.
-        const size_t slot = (size_t)(first + route.count) - 1u - bad;
-        *args->problem = (uint8_t)((size_t)(record - args->hdr) + (slot << 2));
+        const size_t slot = (size_t)last - 1u - bad;
+        *args->problem = (uint8_t)((size_t)(found.option - args->hdr) + IP4_SOURCE_ROUTE_OFF_DATA + (slot << 2));
         return IDEMIP_IP4_ROUTE_BAD;
     }
     *args->return_route = route;
@@ -162,6 +169,31 @@ IdemIpIp4RouteKind idemip_ip4_source_route_read(const Ip4RouteReadArgs *args)
 }
 
 // RFC 1122 sec 3.2.1.8: "An IP header containing more than one Source Route option MUST NOT be sent"
+// RFC 1812 sec 4.3.2.6: "the ICMP error message SHOULD also contain a source route option of the same type (strict or
+// loose), created by reversing the portion before the pointer of the route recorded in the source route option of the
+// original packet". It has no route where the message complains about the route. sec 5.2.2 has the Destination Address as
+// the octet of a strict route that did not name this router.
+Ip4SourceRoute idemip_ip4_source_route_back(const uint8_t *hdr, uint8_t pointer)
+{
+    const Ip4SourceRouteFound found = ip4_source_route_find(hdr);
+    if (found.count != 1u || !ip4_source_route_formed(found.option) || pointer == IDEMIP_IP4_OFF_DST)
+    {
+        return (Ip4SourceRoute){0};
+    }
+    const uint8_t len = found.option[IP4_SOURCE_ROUTE_OFF_LEN];
+    // Explicit casts narrow an offset and a count, which the 60 octets of a header hold
+    const uint8_t start = (uint8_t)(found.option - hdr);
+    if (pointer >= start && pointer < start + len)
+    {
+        return (Ip4SourceRoute){0};
+    }
+    const uint8_t next = found.option[IP4_SOURCE_ROUTE_OFF_PTR];
+    const uint8_t used = ip4_source_route_ended(found.option) ? (uint8_t)(len + 1u) : next;
+    const Ip4SourceRoute route =
+        ip4_source_route_reversed(hdr, found.option, (uint8_t)((used - IP4_SOURCE_ROUTE_OFF_DATA) >> 2));
+    return (ip4_source_route_bad_hop(&route) == route.count) ? route : (Ip4SourceRoute){0};
+}
+
 size_t idemip_ip4_source_route_write(const Ip4RouteWriteArgs *args)
 {
     uint8_t *const hdr = args->hdr;

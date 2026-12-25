@@ -453,6 +453,15 @@ void idemip_icmp_in_recv(uint8_t *work)
     icmp_in_query_arrived(io, msg, msg_len, dst);
 }
 
+// RFC 1812 sec 5.2.2 has one message about a datagram that did not come whole: "an ICMP Parameter Problem message whose
+// pointer points at the IP total length field". Its header is whole, and the quote has the octets that came.
+static embed_bool icmp_in_is_cut(const IcmpInErrArgs *a)
+{
+    return (embed_bool)(a->type == (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM &&
+                        a->word == (uint32_t)IDEMIP_IP4_OFF_TOTAL_LEN << IDEMIP_ICMP_POINTER_SHIFT &&
+                        a->len >= IDEMIP_IPV4_HDR_LEN && a->len >= idemip_ip4_hdr_len(a->datagram));
+}
+
 // The five RFC 1122 sec 3.2.2 MUST NOT rules, each answered before any octet is written. "NOTE:
 // THESE RESTRICTIONS TAKE PRECEDENCE OVER ANY REQUIREMENT ELSEWHERE IN THIS DOCUMENT FOR SENDING
 // ICMP ERROR MESSAGES."
@@ -461,11 +470,12 @@ static uint8_t icmp_in_suppressed(const IcmpInErrArgs *a)
     // "an ICMP error message". The Protocol field names ICMP and the type is one of the five that
     // section groups as errors; a query type is not one, so an error about an Echo is allowed. Only
     // fragment zero carries the message head, so only fragment zero is read for it.
+    // The type of one that was cut off before it is not known, so that one counts as an error message.
     if (idemip_ip4_proto(a->datagram) == IDEMIP_IP4_PROTO_ICMP && idemip_ip4_frag_units(a->datagram) == 0u)
     {
         const size_t hdr_len = idemip_ip4_hdr_len(a->datagram);
         if ((size_t)idemip_ip4_total_len(a->datagram) >= hdr_len + IDEMIP_ICMP_HDR_LEN &&
-            idemip_icmp_is_error(a->datagram + hdr_len))
+            (a->len <= hdr_len || idemip_icmp_is_error(a->datagram + hdr_len)))
         {
             return IDEMIP_ICMP_IN_SUPPRESS_ICMP_ERROR;
         }
@@ -586,7 +596,8 @@ void idemip_icmp_in_error(uint8_t *work)
     {
         return;
     }
-    if (idemip_ip4_verify(a->datagram, a->len) != IDEMIP_OK)
+    const embed_bool cut = icmp_in_is_cut(a);
+    if (idemip_ip4_verify(a->datagram, cut ? (size_t)UINT16_MAX : a->len) != IDEMIP_OK)
     {
         return;
     }
@@ -626,7 +637,7 @@ void idemip_icmp_in_error(uint8_t *work)
         return; // the rule refused it, and no later call about this datagram succeeds
     }
     const size_t hdr_len = idemip_ip4_hdr_len(a->datagram);
-    const size_t total = (size_t)idemip_ip4_total_len(a->datagram);
+    const size_t total = cut ? a->len : (size_t)idemip_ip4_total_len(a->datagram);
     const size_t with_data = hdr_len + IDEMIP_ICMP_ERR_QUOTE_DATA;
     const size_t least = (with_data < total) ? with_data : total;
     if (a->out_cap < (size_t)IDEMIP_ICMP_ERR_HDR_LEN + least)

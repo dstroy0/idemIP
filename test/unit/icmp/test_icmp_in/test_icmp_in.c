@@ -897,6 +897,55 @@ void test_error_refuses_a_buffer_short_of_the_quote(void)
     TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_ICMP_IN_IO(work_a)->out_len);
 }
 
+void test_an_error_about_a_truncated_datagram_quotes_what_came(void)
+{
+    static const struct
+    {
+        size_t len;
+        IdemIpStatus status;
+    } rows[] = {{19u, IDEMIP_ERR}, {IDEMIP_IPV4_HDR_LEN, IDEMIP_OK}, {IDEMIP_IPV4_HDR_LEN + 9u, IDEMIP_OK}};
+    put_victim();
+    for (unsigned i = 0u; i < 3u; i++)
+    {
+        load_error(work_a, (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM, IDEMIP_ICMP_PP_POINTER);
+        IDEMIP_ICMP_IN_IO(work_a)->err_args.word = (uint32_t)IDEMIP_IP4_OFF_TOTAL_LEN << IDEMIP_ICMP_POINTER_SHIFT;
+        IDEMIP_ICMP_IN_IO(work_a)->err_args.len = rows[i].len;
+        IcmpIn.error(work_a);
+        TEST_ASSERT_EQUAL_INT(rows[i].status, IDEMIP_ICMP_IN_IO(work_a)->status);
+        TEST_ASSERT_EQUAL_size_t((rows[i].status == IDEMIP_OK) ? IDEMIP_ICMP_ERR_HDR_LEN + rows[i].len : 0u,
+                                 IDEMIP_ICMP_IN_IO(work_a)->out_len);
+    }
+    // Any other message is about a whole datagram.
+    load_error(work_a, (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT);
+    IDEMIP_ICMP_IN_IO(work_a)->err_args.len = IDEMIP_IPV4_HDR_LEN + 9u;
+    IcmpIn.error(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_ICMP_IN_IO(work_a)->status);
+}
+
+// RFC 1122 sec 3.2.2: "An ICMP error message MUST NOT be sent as the result of receiving: ... an ICMP error message". The
+// type of a message that was cut off before it is not known, so that one gets no error also.
+void test_a_truncated_icmp_message_that_can_be_an_error_gets_none(void)
+{
+    static const struct
+    {
+        uint8_t type;
+        size_t len;
+        uint8_t why;
+    } rows[] = {{IDEMIP_ICMP_ECHO, IDEMIP_IPV4_HDR_LEN + 1u, IDEMIP_ICMP_IN_SUPPRESS_NONE},
+                {IDEMIP_ICMP_ECHO, IDEMIP_IPV4_HDR_LEN, IDEMIP_ICMP_IN_SUPPRESS_ICMP_ERROR},
+                {IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_IPV4_HDR_LEN + 1u, IDEMIP_ICMP_IN_SUPPRESS_ICMP_ERROR}};
+    for (unsigned i = 0u; i < 3u; i++)
+    {
+        put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, 40u);
+        dgram[IDEMIP_IPV4_HDR_LEN] = rows[i].type;
+        load_error(work_a, (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM, IDEMIP_ICMP_PP_POINTER);
+        IDEMIP_ICMP_IN_IO(work_a)->err_args.word = (uint32_t)IDEMIP_IP4_OFF_TOTAL_LEN << IDEMIP_ICMP_POINTER_SHIFT;
+        IDEMIP_ICMP_IN_IO(work_a)->err_args.len = rows[i].len;
+        IcmpIn.error(work_a);
+        TEST_ASSERT_EQUAL_INT(rows[i].why, IDEMIP_ICMP_IN_IO(work_a)->suppress);
+    }
+}
+
 void test_error_refuses_a_datagram_the_internet_layer_would_discard(void)
 {
     put_victim();

@@ -192,6 +192,71 @@ static const uint8_t *message4(unsigned index, uint8_t type, uint8_t code)
 }
 #endif
 
+// RFC 1812 sec 5.2.2: "If it appears that the packet has been truncated, the packet MUST be discarded, the error SHOULD
+// be logged, and the router SHOULD respond with an ICMP Parameter Problem message whose pointer points at the IP total
+// length field." A header that is not whole or not correct names no sender, and a host is no router.
+void test_a_router_answers_a_truncated_datagram(void)
+{
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_ICMP_ERRORS
+    uint8_t *const ip = r_datagram4(R4_HOST0, R4_FAR, 0u, 100u);
+    arrive(0u, ip, 80u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_HEADER, g_last.drop);
+    const uint8_t *const msg = message4(0u, IDEMIP_ICMP_PARAMETER_PROBLEM, IDEMIP_ICMP_PP_POINTER);
+    TEST_ASSERT_EQUAL_HEX32((uint32_t)IDEMIP_IP4_OFF_TOTAL_LEN << IDEMIP_ICMP_POINTER_SHIFT, idemip_rd32(msg + 4));
+    TEST_ASSERT_EQUAL_MEMORY(ip, msg + 8, 80u);
+    TEST_ASSERT_EQUAL_UINT16(IDEMIP_IPV4_HDR_LEN + 8u + 80u, idemip_ip4_total_len(r_sent(0u, 0u, r_host_mac[0])));
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_TRUNCATED_PKTS));
+
+    arrive(0u, ip, IDEMIP_IPV4_HDR_LEN - 1u);
+    ip[IDEMIP_IP4_OFF_TTL]++;
+    arrive(0u, ip, 80u);
+    ip[IDEMIP_IP4_OFF_TTL]--;
+    idemip_ip4_set_ver_ihl(ip, 15u);
+    idemip_ip4_recksum(ip);
+    arrive(0u, ip, 50u);
+    TEST_ASSERT_EQUAL_UINT(1u, r_logged);
+    bind_receive_path(EMBED_FALSE);
+    arrive(0u, r_datagram4(R4_HOST0, R4_OWN0, 0u, 100u), 80u);
+    TEST_ASSERT_EQUAL_UINT(1u, r_logged);
+    TEST_ASSERT_EQUAL_UINT32(4u, r_count(IDEMIP_STAT_IP4_IN_TRUNCATED_PKTS));
+#else
+    TEST_IGNORE_MESSAGE("the build has no ICMP errors of IPv4");
+#endif
+}
+
+// RFC 1812 sec 4.3.2.6: "the ICMP error message SHOULD also contain a source route option of the same type (strict or
+// loose), created by reversing the portion before the pointer of the route recorded in the source route option of the
+// original packet". The host of this link is the router that the datagram came by. sec 4.3.2.3 has the whole message in
+// 576 octets.
+void test_an_error_goes_back_by_the_source_route(void)
+{
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_ICMP_ERRORS && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    static const uint32_t source = 0xCB007209u;
+    uint8_t *const ip = r_datagram4(source, R4_FAR, 12u, 900u);
+    uint8_t *const option = ip + IDEMIP_IPV4_HDR_LEN;
+    option[0] = IDEMIP_IP4_OPT_LSRR;
+    option[1] = 11u;
+    option[2] = 8u;
+    idemip_wr32(option + 3, R4_HOST0);
+    idemip_wr32(option + 7, R4_HOST1);
+    idemip_ip4_set_ttl(ip, 1u);
+    idemip_ip4_recksum(ip);
+    arrive(0u, ip, 932u);
+    went_no_further(IDEMIP_DISPATCH_DROP_FORWARD);
+    const uint8_t *const msg = message4(0u, IDEMIP_ICMP_TIME_EXCEEDED, 0u);
+    const uint8_t *const out = r_sent(0u, 0u, r_host_mac[0]);
+    TEST_ASSERT_EQUAL_UINT8(28u, idemip_ip4_hdr_len(out));
+    // A No Operation octet is in front of the option, and the addresses are then on a boundary of 32 bits.
+    static const uint8_t back[4] = {IDEMIP_IP4_OPT_NOP, IDEMIP_IP4_OPT_LSRR, 7u, 4u};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(back, out + IDEMIP_IPV4_HDR_LEN, sizeof back);
+    TEST_ASSERT_EQUAL_HEX32(source, idemip_rd32(out + IDEMIP_IPV4_HDR_LEN + 4u));
+    TEST_ASSERT_EQUAL_UINT16(576u, idemip_ip4_total_len(out));
+    TEST_ASSERT_EQUAL_MEMORY(ip, msg + 8, 540u);
+#else
+    TEST_IGNORE_MESSAGE("the build has no source route or no ICMP errors of IPv4");
+#endif
+}
+
 // RFC 1812 sec 4.3.3.1 has the messages, and sec 4.3.2.4 the source address of each: one of the interface that it
 // leaves by.
 void test_an_ipv4_router_sends_the_datagram_or_the_message(void)

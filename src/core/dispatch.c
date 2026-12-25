@@ -160,6 +160,15 @@ typedef struct
 #define D_IF_DIRECTED (1u << 5)         // RFC 2644 sec 3, a router takes the directed broadcasts of this link
 #define D_IF_NO_UNREACHABLE (1u << 4)   // RFC 4443 sec 3.1, no Destination Unreachable goes out
 
+// The word of a Parameter Problem whose pointer is at the Total Length (RFC 1812 sec 5.2.2).
+#define D_CUT_WORD ((uint32_t)IDEMIP_IP4_OFF_TOTAL_LEN << IDEMIP_ICMP_POINTER_SHIFT)
+
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+EMBED_STATIC_ASSERT(IDEMIP_ICMP4_ERR_DATAGRAM_MAX >= (2u * IDEMIP_IP4_HDR_MAX) + IDEMIP_ICMP_ERR_HDR_LEN +
+                                                         IDEMIP_ICMP_ERR_QUOTE_DATA,
+                    "IDEMIP_ICMP4_ERR_DATAGRAM_MAX must hold a source route, and the longest header with 8 octets");
+#endif
+
 EMBED_STATIC_ASSERT(sizeof(DispatchIfRow) == (1u << IDEMIP_DISPATCH_IF_ENTRY_SHIFT),
                     "a DispatchIfRow is not 1 << IDEMIP_DISPATCH_IF_ENTRY_SHIFT octets wide - raise the shift in "
                     "idemip_config.h");
@@ -3230,6 +3239,28 @@ static embed_bool d_ip4_truncated(const uint8_t *ip4, size_t avail)
     return (embed_bool)(idemip_ip4_cksum_ok(ip4) && (size_t)idemip_ip4_total_len(ip4) > avail);
 }
 
+// RFC 1812 sec 5.2.2: "If it appears that the packet has been truncated, the packet MUST be discarded, the error SHOULD be
+// logged, and the router SHOULD respond with an ICMP Parameter Problem message whose pointer points at the IP total length
+// field." The header is whole, so its checksum shows that the sender is the one that it names.
+static void d_owe_cut(uint8_t *work, const uint8_t *ip4, size_t avail)
+{
+#if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
+    DispatchCtx *const ctx = D_CTX(work);
+    if (ctx->forward == NULL || avail < IDEMIP_IPV4_HDR_LEN || avail < idemip_ip4_hdr_len(ip4))
+    {
+        return;
+    }
+#if IDEMIP_ENABLE_ICMP_ERRORS
+    ctx->forwarded = EMBED_TRUE;
+#endif
+    d_owe(work, (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM, (uint8_t)IDEMIP_ICMP_PP_POINTER, D_CUT_WORD);
+#else
+    (void)work;
+    (void)ip4;
+    (void)avail;
+#endif
+}
+
 // RFC 1122 sec 3.1, steps (1), (2), (4) and (5) over one IPv4 datagram. RFC 792: "If the gateway or host processing a
 // datagram finds a problem with the header parameters such that it cannot complete processing the datagram it must
 // discard the datagram."
@@ -3253,6 +3284,7 @@ static void d_ip4(uint8_t *work, const uint8_t *ip4, size_t avail)
     {
         d_drop(work, IDEMIP_DISPATCH_DROP_IP_HEADER);
         d_bump(work, IDEMIP_STAT_IP4_IN_TRUNCATED_PKTS);
+        d_owe_cut(work, ip4, avail);
         return;
     }
     if (!good)
@@ -4780,13 +4812,24 @@ static void d_send_owed4(uint8_t *work, const uint8_t *ip4, uint8_t *out, size_t
     {
         return;
     }
+    const embed_bool problem = (embed_bool)(ctx->owed_type == (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM);
+    const embed_bool cut = (embed_bool)(problem && ctx->owed_word == D_CUT_WORD);
+    size_t room = out_cap;
+#if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
+    // RFC 1812 sec 4.3.2.6 has the message go back by the source route. sec 4.3.2.3 has the whole of it in 576 octets, so
+    // the option takes its octets from the quote. Explicit cast narrows the pointer, the top octet of the word.
+    Ip4SourceRoute *const route = &D_IO(work)->return_route;
+    *route = ip4_source_route.back(ip4, problem ? (uint8_t)(ctx->owed_word >> IDEMIP_ICMP_POINTER_SHIFT) : 0u);
+    const size_t most = IDEMIP_ICMP4_ERR_DATAGRAM_MAX - IDEMIP_IPV4_HDR_LEN - ip4_source_route.len(route);
+    room = (room < most) ? room : most;
+#endif
     const uint32_t mask =
         d_netif_near(work, D_IO(work)->netif, idemip_ip4_dst(ip4)) ? IDEMIP_NETIF_IO(ctx->netif)->mask : 0u;
     IcmpInIo *const ic = IDEMIP_ICMP_IN_IO(ctx->icmp_in);
     ic->err_args = (IcmpInErrArgs){.datagram = ip4,
-                                   .len = idemip_ip4_total_len(ip4),
+                                   .len = cut ? a->len - D_IO(work)->ip_off : idemip_ip4_total_len(ip4),
                                    .out = out,
-                                   .out_cap = out_cap,
+                                   .out_cap = room,
                                    .if_mask = mask,
                                    .word = ctx->owed_word,
                                    .now_ms = a->now_ms,

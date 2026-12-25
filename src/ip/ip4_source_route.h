@@ -91,8 +91,9 @@ typedef struct
     const uint8_t *(*destination)(const uint8_t *hdr);
     embed_bool (*valid)(const Ip4SourceRoute *route);
     size_t (*len)(const Ip4SourceRoute *route);
+    Ip4SourceRoute (*back)(const uint8_t *hdr, uint8_t pointer);
 } Ip4SourceRouteNs;
-EMBED_TABLE_LAYOUT(Ip4SourceRouteNs, read, write, destination, valid, len);
+EMBED_TABLE_LAYOUT(Ip4SourceRouteNs, read, write, destination, valid, len, back);
 
 /**
  * @brief Read the source route of a datagram that came to an address of this host.
@@ -123,6 +124,18 @@ size_t idemip_ip4_source_route_write(const Ip4RouteWriteArgs *args);
 const uint8_t *idemip_ip4_source_route_destination(const uint8_t *hdr);
 
 /**
+ * @brief The route of an ICMP error message about a datagram: the part of its source route that it went by, in reverse.
+ *
+ * RFC 1812 sec 4.3.2.6 has the message go back by "the portion before the pointer of the route recorded in the source
+ * route option of the original packet", UNLESS it is "an ICMP Parameter Problem complaining about a source route option".
+ *
+ * @param hdr     the header of the datagram, which @ref idemip_ip4_verify passed
+ * @param pointer the octet that a Parameter Problem names, and zero for each other message
+ * @return The route. Its count is zero where the message goes straight to the source.
+ */
+Ip4SourceRoute idemip_ip4_source_route_back(const uint8_t *hdr, uint8_t pointer);
+
+/**
  * @brief Whether each address of a route names one host.
  *
  * @param route the route
@@ -145,6 +158,7 @@ EMBED_TABLE_STORAGE Ip4SourceRouteNs ip4_source_route EMBED_UNUSED = {
     .destination = idemip_ip4_source_route_destination,
     .valid = idemip_ip4_source_route_valid,
     .len = idemip_ip4_source_route_len,
+    .back = idemip_ip4_source_route_back,
 };
 
 EMBED_END_DECLS

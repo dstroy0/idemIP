@@ -273,6 +273,58 @@ void test_a_route_that_goes_on_is_not_complete(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_ROUTE_INCOMPLETE, read_route(&route));
 }
 
+// The route of an error message about the header of g_frame.
+static Ip4SourceRoute route_back(uint8_t pointer)
+{
+    (void)put_header(0u, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 8u, 0u);
+    return ip4_source_route.back(g_frame, pointer);
+}
+
+// RFC 1812 sec 4.3.2.6: "the ICMP error message SHOULD also contain a source route option of the same type (strict or
+// loose), created by reversing the portion before the pointer of the route recorded in the source route option of the
+// original packet".
+void test_an_error_goes_back_by_the_part_that_was_used(void)
+{
+    static const uint32_t record[] = {HOP(1), HOP(2), HOP(3)};
+    static const uint32_t back[] = {HOP(2), HOP(1)};
+    Ip4SourceRoute route = route_back(0u);
+    expect_route(&route, NULL, 0u, EMBED_FALSE);
+    put_option(IDEMIP_IP4_OPT_SSRR, 15u, 12u, record, 3u);
+    route = route_back(0u);
+    expect_route(&route, back, 2u, EMBED_TRUE);
+    put_option(IDEMIP_IP4_OPT_LSRR, 15u, 4u, record, 3u);
+    route = route_back(0u);
+    expect_route(&route, NULL, 0u, EMBED_FALSE);
+    // A route that ended here is the return route.
+    static const uint32_t whole[] = {HOP(3), HOP(2), HOP(1)};
+    put_record(IDEMIP_IP4_OPT_LSRR, record, 3u);
+    route = route_back(0u);
+    expect_route(&route, whole, 3u, EMBED_FALSE);
+}
+
+// RFC 1812 sec 4.3.2.6 leaves the route out where the message is "an ICMP Parameter Problem complaining about a source
+// route option in the original packet". Octet 16 is the Destination Address, which sec 5.2.2 has for a strict route.
+void test_an_error_about_the_route_does_not_go_by_it(void)
+{
+    static const uint32_t record[] = {HOP(1), HOP(2)};
+    static const struct
+    {
+        uint8_t pointer;
+        uint8_t count;
+    } rows[] = {{0u, 1u}, {8u, 1u}, {16u, 0u}, {19u, 1u}, {20u, 0u}, {30u, 0u}, {31u, 1u}};
+    for (size_t i = 0u; i < sizeof rows / sizeof rows[0]; i++)
+    {
+        put_option(IDEMIP_IP4_OPT_SSRR, 11u, 8u, record, 2u);
+        TEST_ASSERT_EQUAL_UINT8(rows[i].count, route_back(rows[i].pointer).count);
+    }
+    // No datagram goes by a route that is not well formed, or by an address that is no host.
+    put_option(IDEMIP_IP4_OPT_LSRR, 11u, 3u, record, 2u);
+    TEST_ASSERT_EQUAL_UINT8(0u, route_back(0u).count);
+    static const uint32_t group[] = {0xE0000005u, HOP(2)};
+    put_option(IDEMIP_IP4_OPT_LSRR, 11u, 8u, group, 2u);
+    TEST_ASSERT_EQUAL_UINT8(0u, route_back(0u).count);
+}
+
 // RFC 6274 sec 3.13.2.3 has the length at 3 + n * 4, the pointer at 4 or more, and the pointer a multiple of 4. The
 // Pointer of RFC 792 names the octet with the fault, which is the length where the length is bad.
 void test_an_option_that_is_not_well_formed_is_bad(void)
