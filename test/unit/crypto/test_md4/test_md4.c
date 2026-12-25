@@ -8,6 +8,8 @@
 
 #include "src/crypto/hash/md4.h"
 
+#include "cellularum_laboro/cellularum_laboro.h"
+
 #include <unity.h>
 
 void setUp(void)
