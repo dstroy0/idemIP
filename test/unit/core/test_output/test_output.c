@@ -1224,6 +1224,24 @@ void test_a_probe_has_no_sender_address(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(none, idemip_arp_tha(probe), IDEMIP_MAC_LEN);
 }
 
+// RFC 3927 sec 2.5: "All ARP packets (*replies* as well as requests) that contain a Link-Local 'sender IP address' MUST
+// be sent using link-layer broadcast instead of link-layer unicast."
+void test_a_reply_from_a_link_local_address_goes_to_the_whole_link(void)
+{
+    static const uint32_t own[3] = {0xA9FE0105u, IP0, 0xA9FEFE07u};
+    for (unsigned i = 0u; i < 3u; i++)
+    {
+        io()->arp_args = (OutputArpArgs){.tha = g_peer_mac, .tpa = PEER0, .spa = own[i], .netif = 0u};
+        Output.arp(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+        const uint8_t *const reply = g_log[i] + IDEMIP_ETH_HDR_LEN;
+        TEST_ASSERT_EQUAL_HEX8_ARRAY((i == 1u) ? g_peer_mac : g_bcast, g_log[i], IDEMIP_MAC_LEN);
+        TEST_ASSERT_EQUAL_UINT16(IDEMIP_ARP_OP_REPLY, idemip_arp_op(reply));
+        TEST_ASSERT_EQUAL_HEX32(own[i], idemip_arp_spa(reply));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_peer_mac, idemip_arp_tha(reply), IDEMIP_MAC_LEN, "it has one target");
+    }
+}
+
 void test_an_arp_packet_goes_out(void)
 {
     io()->arp_args = (OutputArpArgs){.tpa = PEER_IF1, .netif = 1u};

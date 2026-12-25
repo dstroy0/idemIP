@@ -127,6 +127,8 @@ IDEMIP_ASSERT_REGION(IDEMIP_DISPATCH_OFF_CTX, sizeof(DispatchCtx), IDEMIP_DISPAT
 #define D_LINK_LOCAL 0xA9FE0000u
 #define D_LINK_LOCAL_MASK 0xFFFF0000u
 
+static const uint8_t g_d_broadcast[IDEMIP_MAC_LEN] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
+
 #define DISPATCH_READY 0x44535043u
 
 // One interface's row: its ring pair, its IEEE 802.1Q membership, and the Gauge holding the last
@@ -3032,7 +3034,10 @@ static void d_arp(uint8_t *work, const uint8_t *packet, size_t avail)
         io->status = IDEMIP_BUSY;
         return;
     }
-    idemip_eth_build(a->out, idemip_arp_sha(packet), local_ha, (uint16_t)IDEMIP_ETHERTYPE_ARP);
+    // RFC 3927 sec 2.5: "All ARP packets (*replies* as well as requests) that contain a Link-Local 'sender IP address'
+    // MUST be sent using link-layer broadcast instead of link-layer unicast."
+    const embed_bool all = (embed_bool)((local_pa & D_LINK_LOCAL_MASK) == D_LINK_LOCAL);
+    idemip_eth_build(a->out, all ? g_d_broadcast : idemip_arp_sha(packet), local_ha, (uint16_t)IDEMIP_ETHERTYPE_ARP);
     // The borrow is not measured: the tag length is nonzero only for a frame that arrived tagged, and
     // a frame is read for its tag by Vlan.parse before anything else - a build with no vlan borrow
     // refuses every frame there and none reaches ARP.
