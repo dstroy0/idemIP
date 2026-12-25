@@ -89,6 +89,8 @@ void test_operands_that_no_path_can_have(void)
 
 // RFC 1122 sec 3.3.1.1 and sec 3.3.1.2. RFC 950 sec 2.2 has the module "decide if a datagram can be sent directly to
 // the destination on the local network or if it must be sent to a gateway".
+//
+// RFC 1122 sec 3.2.1.3: "A host MUST support the subnet extensions to IP [IP:3]."
 void test_a_neighbor_is_its_own_next_hop_and_a_far_host_is_not(void)
 {
     bind_if(0u, LOCAL, 0xFFFFFF00u, GATEWAY, 0u);

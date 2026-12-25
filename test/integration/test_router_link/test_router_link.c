@@ -360,6 +360,11 @@ void test_a_tick_with_no_receive_path_drops_the_datagram(void)
 }
 
 // RFC 1122 sec 3.2.1.3 has a host discard a datagram that is not for it. The control is the same datagram at a router.
+//
+// RFC 1122 sec 3.1: "An Internet host that includes embedded gateway code MUST have a configuration switch to disable
+// the gateway function, and this switch MUST default to the non-gateway mode."
+// RFC 1122 sec 3.1: "The host software MUST NOT automatically move into gateway mode if the host has more than one
+// interface"
 void test_a_host_does_not_forward(void)
 {
 #if IDEMIP_ENABLE_IPV4
@@ -398,6 +403,9 @@ static uint8_t *routed(uint32_t first, uint32_t second, size_t len)
 
 // RFC 1812 sec 5.2.4.1: the next host of the route is the next destination. A route can name two addresses of this
 // router, one behind the other, and it takes both steps itself.
+//
+// RFC 1122 sec 3.3.5: "in performing this gateway-like function, the host MUST obey all the relevant rules for a
+// gateway forwarding source-routed datagrams"
 void test_a_source_route_takes_each_step_of_this_router(void)
 {
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
@@ -421,6 +429,11 @@ void test_a_source_route_takes_each_step_of_this_router(void)
 }
 
 // The route can end at this router too. Its last address is then the destination that the protocol gets.
+//
+// RFC 1122 sec 3.2.1.8: "A host MUST support originating a source route and MUST be able to act as the final
+// destination of a source route."
+// RFC 1122 sec 3.2.1.8: "the option as received (the recorded route) MUST be passed up to the transport layer (or to
+// ICMP message processing)"
 void test_a_source_route_that_ends_at_this_router(void)
 {
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS && IDEMIP_ENABLE_IP4_SOURCE_ROUTE

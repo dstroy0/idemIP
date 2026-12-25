@@ -85,6 +85,10 @@ typedef struct
 // equal. RFC 950 sec 2.2 has the module "decide if a datagram can be sent directly to the destination on the local
 // network or if it must be sent to a gateway", and keeps the address and the mask "on a per-interface basis; the
 // expression in the conditional must then be evaluated for each interface."
+//
+// RFC 1122 sec 3.2.1.3: "A host MUST support the subnet extensions to IP [IP:3]."
+// RFC 1122 sec 3.3.1.1: "The host IP layer MUST operate correctly in a minimal network environment, and in particular,
+// when there are no gateways."
 static void path4_scan(const Ip4PathArgs *ask, uint8_t home, Path4Scan *scan)
 {
     uint8_t *const ip4_addr = ask->ip4_addr;
@@ -226,6 +230,14 @@ static IdemIpPathError path4_link_path(const Ip4PathArgs *ask, uint8_t home, Ip4
 
 // RFC 791 sec 3.3: "The internet module must check to see that the source address is one of the legal address for
 // this host."
+//
+// RFC 1122 sec 3.3.4.2: "An application MUST be able to explicitly specify the source address for initiating a
+// connection or a request."
+// RFC 1122 sec 3.3.4.2: "In the absence of such a specification, the networking software MUST choose a source address."
+// RFC 1122 sec 4.1.3.5: "An application program MUST be able to specify the IP source address to be used for sending a
+// UDP datagram"
+// RFC 1122 sec 4.1.3.6: "When a host sends a UDP datagram, the source address MUST be (one of) the IP address(es) of
+// the host."
 IdemIpPathError idemip_ip4_path_choose(const Ip4PathArgs *ask, Ip4Path *path)
 {
     if (ask == NULL || path == NULL)

@@ -783,7 +783,8 @@ static void conf_decline(uint8_t *work)
     Dhcp4.stop(client);
 }
 
-// The mask of a network by the class of its address (RFC 791 sec 3.2), for a server that gives none.
+// The mask of a network by the class of its address (RFC 791 sec 3.2), for a server that gives none that an interface
+// can have.
 static uint32_t conf_class_mask(uint32_t addr)
 {
     if ((addr & 0x80000000u) == 0u)
@@ -801,7 +802,8 @@ static embed_bool conf_follow(uint8_t *work)
     ConfRow *const first = CONF_ROW_AT(work, CONF_FIRST);
     const Dhcp4Io *const dhcp = IDEMIP_DHCP4_IO(ctx->cfg.dhcp4);
     const uint32_t addr = conf_has_lease(dhcp) ? dhcp->offered_ip : 0u;
-    const uint32_t mask = (dhcp->subnet_mask != 0u) ? dhcp->subnet_mask : conf_class_mask(addr);
+    const embed_bool given = (embed_bool)(dhcp->subnet_mask != 0u && idemip_netif_mask_ok(dhcp->subnet_mask));
+    const uint32_t mask = given ? dhcp->subnet_mask : conf_class_mask(addr);
     if (addr != first->addr)
     {
         conf_end(work, CONF_FIRST, CONF_FREE);
@@ -1333,6 +1335,7 @@ void idemip_ip4_config_bind(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// RFC 1122 sec 3.3.1.6: "A manual method of entering this configuration data MUST be provided."
 void idemip_ip4_config_assign(uint8_t *work)
 {
     if (!work)

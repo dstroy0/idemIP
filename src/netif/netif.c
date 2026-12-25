@@ -183,7 +183,7 @@ static embed_bool netif_ip4_loopback(uint32_t addr)
 // host addresses."
 static embed_bool netif_addr4_barred(uint32_t addr, uint32_t mask, uint16_t flags)
 {
-    if (addr == NETIF_IP4_LIMITED_BROADCAST || netif_ip4_reserved(addr))
+    if (addr == NETIF_IP4_LIMITED_BROADCAST || netif_ip4_reserved(addr) || !idemip_netif_mask_ok(mask))
     {
         return EMBED_TRUE;
     }
@@ -478,6 +478,8 @@ void idemip_netif_clear(uint8_t *work)
 // RFC 894 bounds the data field: "the maximum length of an IP datagram sent over an Ethernet is 1500
 // octets". An MTU outside that, a missing link and a missing hardware address are all ERR: no retry
 // turns any of them into a frame this link can carry.
+//
+// RFC 1122 sec 3.3.3: "The MTU of each physical interface MUST be configurable."
 void idemip_netif_bind(uint8_t *work)
 {
     if (!work)
@@ -520,6 +522,10 @@ void idemip_netif_unbind(uint8_t *work)
 // RFC 1122 sec 3.3.1.6 makes the IP address, the address mask and the gateway configurable.
 // RFC 1122 sec 3.2.1.3 bars the broadcast, multicast and loopback forms from an interface's own
 // address, and a barred form is ERR: no retry makes it a legal source address.
+//
+// RFC 1122 sec 3.2.2.9: "A host MUST support the first, and MAY implement all three, of the following methods for
+// determining the address mask(s)"
+// RFC 1122 sec 3.3.1.6: "The following information MUST be configurable"
 void idemip_netif_set_addr4(uint8_t *work)
 {
     if (!work)
@@ -754,6 +760,9 @@ void idemip_netif_set_offload(uint8_t *work)
 
 // RFC 1122 sec 3.3.1.1 names the record a route decision reads. An entry with no link is not an
 // interface, and no retry gives it one, so it is ERR.
+//
+// RFC 1122 sec 3.3.7: "A host SHOULD provide a way for higher-layer protocols or applications to determine which of the
+// host's connected network(s) support IP multicast addressing."
 void idemip_netif_get(uint8_t *work)
 {
     if (!work)

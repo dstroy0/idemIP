@@ -91,6 +91,9 @@ static uint32_t kill(uint32_t gw, uint32_t dst, uint32_t now)
 
 // sec 3.3.1.4: pinging "MUST be used only when traffic is being sent to the gateway and when there is no other positive
 // indication to suggest that the gateway is functioning."
+//
+// RFC 1122 sec 3.3.1.4: "hosts MUST NOT actively check the status of a first-hop gateway by simply pinging the gateway
+// continuously."
 void test_a_gateway_with_no_good_news_gets_a_probe(void)
 {
     TEST_ASSERT_EQUAL_HEX32(GW_A, hop(FAR, TR - 1u));
@@ -117,6 +120,9 @@ void test_a_gateway_with_no_good_news_gets_a_probe(void)
 
 // sec 3.3.1.4: "The IP layer MUST be able to detect the failure of a "next-hop" gateway", and sec 3.3.1.5: it "MUST
 // select a different default gateway (assuming more than one default is known)".
+//
+// RFC 1122 sec 3.3.1.4: "A particular gateway SHOULD NOT be used indefinitely in the absence of positive indications
+// that it is functioning."
 void test_a_gateway_that_answers_no_probe_is_dead(void)
 {
     uint32_t now = kill(GW_A, FAR, 1000u);
@@ -132,6 +138,8 @@ void test_a_gateway_that_answers_no_probe_is_dead(void)
 }
 
 // Bad advice alone does not end a gateway, and a caller that sends no probe never gets a dead one.
+//
+// RFC 1122 sec 3.2.2.1: "it MUST NOT be used as proof of a dead gateway"
 void test_advice_without_a_probe_ends_no_gateway(void)
 {
     for (uint32_t at = 0u; at < 10u; at++)

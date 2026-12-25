@@ -405,15 +405,25 @@ void test_a_bad_checksum_is_discarded(void)
 
 // RFC 1122 sec 3.2.2: "If an ICMP message of unknown type is received, it MUST be silently
 // discarded."
+//
+// RFC 1122 sec 3.2.2.9: "any ICMP Address Mask Replies received for that local IP address MUST be (silently) ignored."
+// RFC 1122 sec 3.2.2.9: "A system MUST NOT send an Address Mask Reply unless it is an authoritative agent for address
+// masks."
 void test_an_unknown_type_is_discarded(void)
 {
+    // 17 and 18 are the Address Mask messages, which RFC 6918 sec 2.4 and sec 2.5 have as obsolete.
+    static const uint8_t type[3] = {99u, 17u, 18u};
     uint8_t *m = dgram + IDEMIP_IPV4_HDR_LEN;
-    idemip_icmp_build_echo(m, 99u, 0u, 0u, IDEMIP_ICMP_ECHO_HDR_LEN);
-    put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, IDEMIP_ICMP_ECHO_HDR_LEN);
-    load_recv(work_a);
-    IcmpIn.recv(work_a);
-    TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP_IN_ACT_DISCARD, IDEMIP_ICMP_IN_IO(work_a)->act);
-    TEST_ASSERT_EQUAL_UINT8(99u, IDEMIP_ICMP_IN_IO(work_a)->type);
+    for (unsigned i = 0u; i < 3u; i++)
+    {
+        idemip_icmp_build_echo(m, type[i], 0u, 0u, IDEMIP_ICMP_ECHO_HDR_LEN);
+        put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, IDEMIP_ICMP_ECHO_HDR_LEN);
+        load_recv(work_a);
+        IcmpIn.recv(work_a);
+        TEST_ASSERT_EQUAL_HEX32(IDEMIP_ICMP_IN_ACT_DISCARD, IDEMIP_ICMP_IN_IO(work_a)->act);
+        TEST_ASSERT_EQUAL_UINT8(type[i], IDEMIP_ICMP_IN_IO(work_a)->type);
+        TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_ICMP_IN_IO(work_a)->out_len);
+    }
 }
 
 // RFC 1122 sec 3.2.2.7: "A host SHOULD NOT implement these messages."
@@ -509,6 +519,13 @@ void test_recv_refuses_an_out_buffer_below_the_echo_header(void)
 
 // RFC 1122 sec 3.2.2: "the IP protocol number MUST be extracted from the original header and used to
 // select the appropriate transport protocol entity to handle the error."
+//
+// RFC 1122 sec 3.2.2.1: "A Destination Unreachable message that is received MUST be reported to the transport layer."
+// RFC 1122 sec 3.4: "The IP layer MUST pass certain ICMP messages up to the appropriate transport-layer routine."
+// RFC 1122 sec 3.4: "For an ICMP error message, the data that is passed up MUST include the original Internet header
+// plus all the octets of the original message that are included in the ICMP message."
+// RFC 1122 sec 4.1.3.3: "UDP MUST pass to the application layer all ICMP error messages that it receives from the IP
+// layer."
 void test_destination_unreachable_demuxes_on_the_quoted_protocol(void)
 {
     const size_t len = put_error((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT, 0u);
@@ -521,10 +538,14 @@ void test_destination_unreachable_demuxes_on_the_quoted_protocol(void)
     TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP_IN_ACT_TRANSPORT, io->act);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_PROTO_UDP, io->proto);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_DU_PORT, io->code);
+    TEST_ASSERT_EQUAL_size_t(len - IDEMIP_ICMP_ERR_HDR_LEN, io->quote_len);
 }
 
 // The other two error types RFC 1122 sec 3.2.2.4 and sec 3.2.2.5 pass to the transport layer take the
 // same path.
+//
+// RFC 1122 sec 3.2.2.4: "An incoming Time Exceeded message MUST be passed to the transport layer."
+// RFC 1122 sec 3.2.2.5: "An incoming Parameter Problem message MUST be passed to the transport layer"
 void test_time_exceeded_and_parameter_problem_reach_the_transport(void)
 {
     const uint8_t types[2] = {(uint8_t)IDEMIP_ICMP_TIME_EXCEEDED, (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM};
@@ -561,20 +582,26 @@ void test_a_source_quench_is_discarded_and_reaches_no_transport(void)
 
 // RFC 1122 sec 3.2.2.2: "A host receiving a Redirect message MUST update its routing information
 // accordingly." RFC 792 puts the new first hop in the Gateway Internet Address.
+//
+// RFC 1122 sec 3.2.2.2: "Every host MUST be prepared to accept both Host and Network Redirects"
 void test_a_redirect_reports_the_gateway(void)
 {
-    const size_t len = put_error((uint8_t)IDEMIP_ICMP_REDIRECT, IDEMIP_ICMP_RD_HOST, PEER_IP);
-    put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, len);
-    load_recv(work_a);
-    IcmpIn.recv(work_a);
+    static const uint8_t code[2] = {IDEMIP_ICMP_RD_NET, IDEMIP_ICMP_RD_HOST};
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        const size_t len = put_error((uint8_t)IDEMIP_ICMP_REDIRECT, code[i], PEER_IP);
+        put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, len);
+        load_recv(work_a);
+        IcmpIn.recv(work_a);
 
-    const IcmpInIo *io = IDEMIP_ICMP_IN_IO(work_a);
-    TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP_IN_ACT_ROUTE, io->act);
-    TEST_ASSERT_BITS_LOW(IDEMIP_ICMP_IN_ACT_TRANSPORT, io->act);
-    TEST_ASSERT_EQUAL_HEX32(PEER_IP, io->gateway);
-    // RFC 4884 sec 4 gives a Redirect no length attribute, so its quote runs to the end of the message.
-    TEST_ASSERT_EQUAL_size_t(IDEMIP_IPV4_HDR_LEN + 8u, io->quote_len);
-    TEST_ASSERT_EQUAL_size_t(0u, io->ext_len);
+        const IcmpInIo *io = IDEMIP_ICMP_IN_IO(work_a);
+        TEST_ASSERT_BITS_HIGH(IDEMIP_ICMP_IN_ACT_ROUTE, io->act);
+        TEST_ASSERT_BITS_LOW(IDEMIP_ICMP_IN_ACT_TRANSPORT, io->act);
+        TEST_ASSERT_EQUAL_HEX32(PEER_IP, io->gateway);
+        // RFC 4884 sec 4 gives a Redirect no length attribute, so its quote runs to the end of the message.
+        TEST_ASSERT_EQUAL_size_t(IDEMIP_IPV4_HDR_LEN + 8u, io->quote_len);
+        TEST_ASSERT_EQUAL_size_t(0u, io->ext_len);
+    }
 }
 
 // RFC 1122 sec 3.2.2.2: "A Redirect message SHOULD be silently discarded if the new gateway address
@@ -1411,6 +1438,8 @@ void test_a_reply_has_the_precedence_of_its_request(void)
 // RFC 1812 sec 4.3.2.5: Destination Unreachable, Time Exceeded and Parameter Problem "SHOULD have their precedence
 // value set to 6 (INTERNETWORK CONTROL) or 7 (NETWORK CONTROL)". The octet of the datagram in error gives nothing to
 // it.
+//
+// RFC 1122 sec 3.2.2: "An ICMP error message SHOULD be sent with normal (i.e., zero) TOS bits."
 void test_an_error_has_the_precedence_of_network_control(void)
 {
     put_victim();

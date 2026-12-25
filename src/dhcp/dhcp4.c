@@ -1562,6 +1562,8 @@ static size_t dhcp4_opt(uint8_t *work, uint8_t *out, size_t at, uint8_t code, ui
 // The message the state owes, as RFC 2131 Table 4 and Table 5 give its fields and options. Every
 // octet past the last option is a sec 3.1 pad, left zero by mmgr_buf_zero, and the message spans at
 // least the 300 octets RFC 1542 sec 2.1 checks for.
+//
+// RFC 1122 sec 3.3.6: "Hosts SHOULD use the Limited Broadcast address to broadcast to a connected network."
 static void dhcp4_write(uint8_t *work)
 {
     Dhcp4Io *io = DHCP4_IO(work);

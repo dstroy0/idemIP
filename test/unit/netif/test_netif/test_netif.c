@@ -869,6 +869,8 @@ void test_a_lifetime_past_the_millisecond_clocks_range_still_expires(void)
 
 // The record a route decision reads is what bind put there, hwaddr pointing at the copy in this
 // borrow rather than at the caller's octets.
+//
+// RFC 1122 sec 3.3.3: "The MTU of each physical interface MUST be configurable."
 void test_bind_then_get_reports_the_link_the_address_and_the_mtu(void)
 {
     Netif.clear(work_a);
@@ -979,6 +981,10 @@ void test_unbind_reaches_one_interface_only(void)
 // --- the IPv4 record ---------------------------------------------------------
 
 // RFC 1122 sec 3.3.1.6 makes all three configurable, and sec 3.3.1.1 reads the first two back.
+//
+// RFC 1122 sec 3.2.2.9: "A host MUST support the first, and MAY implement all three, of the following methods for
+// determining the address mask(s)"
+// RFC 1122 sec 3.3.1.6: "The following information MUST be configurable"
 void test_set_addr4_round_trips_through_get(void)
 {
     Netif.clear(work_a);
@@ -1125,6 +1131,9 @@ void test_set_mtu_refuses_a_value_outside_the_rfc_4861_condition(void)
 // --- the flags and the offload mask ------------------------------------------
 
 // The raised bits go up, then the cleared bits come down, so a bit named in both ends down.
+//
+// RFC 1122 sec 3.3.7: "A host SHOULD provide a way for higher-layer protocols or applications to determine which of the
+// host's connected network(s) support IP multicast addressing."
 void test_set_flags_raises_then_lowers(void)
 {
     Netif.clear(work_a);
@@ -1977,13 +1986,33 @@ void test_the_mask_says_which_fields_the_rule_reads(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status,
                                   "an address whose network field is all zeros was taken");
 
-    // A <Subnet-number> of all ones. The mask puts the subnet field in the middle two octets, which
-    // is where this address carries 255.255 - the "-1" the section bars, on a network that is not.
-    IDEMIP_NETIF_IO(work_a)->addr4_args.addr = 0x0AFFFF01u;
-    IDEMIP_NETIF_IO(work_a)->addr4_args.mask = 0x00FFFF00u;
+    // A network of all ones under a mask of eight bits.
+    IDEMIP_NETIF_IO(work_a)->addr4_args.addr = 0xFF000001u;
+    IDEMIP_NETIF_IO(work_a)->addr4_args.mask = 0xFF000000u;
     Netif.set_addr4(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status,
-                                  "an address whose subnet field is all ones was taken");
+                                  "an address whose network field is all ones was taken");
+}
+
+// RFC 1122 sec 3.2.2.9: "A host SHOULD make some reasonableness check on any address mask it installs". The check
+// there: "the mask is not all 1 bits, and it is ... either zero or else the 8 highest-order bits are on." RFC 3021 and
+// the routes to one host have masks of 31 and 32 bits, so a long mask stays. A mask with a gap is no prefix.
+void test_a_mask_that_is_no_prefix_is_refused(void)
+{
+    static const uint32_t row[7][2] = {{0x00FFFF00u, IDEMIP_ERR}, {0xFF00FF00u, IDEMIP_ERR}, {0xFFFFFF01u, IDEMIP_ERR},
+                                       {0xFE000000u, IDEMIP_ERR}, {0xFF000000u, IDEMIP_OK},  {0xFFFFFFFEu, IDEMIP_OK},
+                                       {0xFFFFFFFFu, IDEMIP_OK}};
+    Netif.clear(work_a);
+    up(work_a, 0u, phy_a, g_mac_a, 1500u);
+    for (unsigned i = 0u; i < 7u; i++)
+    {
+        IDEMIP_NETIF_IO(work_a)->addr4_args = (NetifAddr4Args){.index = 0u, .addr = 0x0A010203u, .mask = row[i][0]};
+        Netif.set_addr4(work_a);
+        TEST_ASSERT_EQUAL_INT(row[i][1], IDEMIP_NETIF_IO(work_a)->status);
+    }
+    IDEMIP_NETIF_IO(work_a)->addr4_args = (NetifAddr4Args){.index = 0u, .addr = 0x0A020304u, .mask = 0xFF00FF00u};
+    Netif.add_addr4(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_NETIF_IO(work_a)->status);
 }
 
 #if IDEMIP_ENABLE_IPV6

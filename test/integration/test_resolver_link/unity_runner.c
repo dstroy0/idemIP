@@ -125,7 +125,7 @@ int main(void)
   run_test(test_a_question_for_another_server_has_another_connection, "test_a_question_for_another_server_has_another_connection", 976);
   run_test(test_octets_past_the_window_end_the_connection, "test_octets_past_the_window_end_the_connection", 1007);
   run_test(test_a_connection_of_the_application_is_news, "test_a_connection_of_the_application_is_news", 1036);
-  run_test(test_a_configuration_with_no_resolver_tells_nobody, "test_a_configuration_with_no_resolver_tells_nobody", 1062);
+  run_test(test_a_configuration_with_no_resolver_tells_nobody, "test_a_configuration_with_no_resolver_tells_nobody", 1063);
 
   return UNITY_END();
 }

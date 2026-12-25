@@ -224,6 +224,7 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 #endif
 
 /** @brief Seconds an entry survives without use (RFC 1122 sec 2.3.2.1). */
+// RFC 1122 sec 2.3.2.1: "If this mechanism involves a timeout, it SHOULD be possible to configure the timeout value."
 #ifndef IDEMIP_ARP_MAXAGE_S
 #define IDEMIP_ARP_MAXAGE_S 300u
 #endif
@@ -375,6 +376,7 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
 #endif
 
 /** @brief The Time to Live of an IPv4 datagram that this host sends (RFC 791 sec 3.1). */
+// RFC 1122 sec 3.2.1.7: "When a fixed TTL value is used, it MUST be configurable."
 #ifndef IDEMIP_IP_DEFAULT_TTL
 #define IDEMIP_IP_DEFAULT_TTL 255u
 #endif
@@ -3970,6 +3972,11 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREF
  *
  * RFC 1122 sec 3.3.2 has it as EMTU_R, no less than 576 for IPv4. RFC 8200 sec 5 has it no less than 1500 for IPv6.
  * A longer datagram is dropped. The buffer is in the borrow of dispatch, and one datagram at a time is in it.
+ *
+ * RFC 1122 sec 3.3.2: "SHOULD be either configurable or indefinite, and SHOULD be greater than or equal to the MTU of
+ * the connected network(s)."
+ *
+ * RFC 1122 sec 3.3.2: "There MUST be a mechanism by which the transport layer can learn MMS_R"
  */
 #ifndef IDEMIP_REASS_BYTES
 #define IDEMIP_REASS_BYTES 1500u

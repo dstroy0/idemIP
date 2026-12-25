@@ -766,6 +766,10 @@ void test_disconnect_clears_the_remote_pair_and_keeps_the_local_one(void)
 
 // RFC 1122 sec 4.1.4: "An application-layer program MUST be able to set the TTL and TOS values".
 // RFC 1112 sec 6.1 adds the multicast time-to-live and the outgoing interface.
+//
+// RFC 1122 sec 3.4: "The transport layer MUST either have mechanisms to set these interface parameters, or provide a
+// path to pass them through from an application, or both."
+// RFC 1122 sec 4.1.4: "The application interface to UDP MUST provide the full services of the IP/transport interface"
 void test_set_opts_stores_the_rfc1122_mechanisms(void)
 {
     UdpPcb.clear(work_a);

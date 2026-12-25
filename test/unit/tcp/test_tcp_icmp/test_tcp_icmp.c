@@ -167,6 +167,9 @@ static IdemIpTcpIcmpVerdict judge(uint8_t ip_version, uint8_t type, uint8_t code
 // RFC 9293 sec 3.9.2.2 has the soft errors and the hard ones. RFC 5927 sec 5.2 has the hard ones of ICMPv6, and has a
 // hard error as soft in a synchronized state. The last column is the verdict with TCP-AO (RFC 5925 sec 7.8).
 // RFC 9293 MUST-47 has the report of a soft error, and MUST-56 with SHLD-25 the connection that goes on.
+//
+// RFC 1122 sec 3.2.2.1: "MUST therefore be interpreted as only a hint, not proof, that the specified destination is
+// unreachable"
 void test_each_error_has_the_verdict_of_its_class(void)
 {
     static const struct
@@ -384,6 +387,11 @@ static void error6(uint8_t type, uint8_t code, uint8_t proto, int frag_units, si
 }
 
 // MUST-54 and SHLD-26: a Port Unreachable about the SYN ends the active OPEN, and the caller hears of it as of a reset.
+//
+// RFC 1122 sec 3.2.2.1: "The transport layer SHOULD use the information appropriately"
+// RFC 1122 sec 3.2.2.1: "A transport protocol that has its own mechanism for notifying the sender that a port is
+// unreachable (e.g., TCP, which sends RST segments) MUST nevertheless accept an ICMP Port Unreachable for the same
+// purpose."
 void test_a_hard_error_ends_an_opening_connection(void)
 {
     const uint16_t pcb = connection(4u, IDEMIP_TCP_STATE_SYN_SENT);

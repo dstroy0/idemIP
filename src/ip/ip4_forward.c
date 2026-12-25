@@ -422,6 +422,8 @@ void idemip_ip4_forward_set_policy(uint8_t *work)
 //
 // RFC 791 sec 3.2: "every module that processes a datagram must decrease the TTL by at least one even if it process
 // the datagram in less than a second"
+// RFC 1122 sec 3.3.5: "The TTL field MUST be decremented and the datagram perhaps discarded"
+// RFC 1122 sec 3.3.5: "5 (Source Route Failed) when a source-routed datagram cannot be forwarded"
 void idemip_ip4_forward_decide(uint8_t *work)
 {
     if (!work)

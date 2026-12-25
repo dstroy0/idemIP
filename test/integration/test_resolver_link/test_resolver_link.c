@@ -1036,8 +1036,9 @@ void test_octets_past_the_window_end_the_connection(void)
 void test_a_connection_of_the_application_is_news(void)
 {
 #if IDEMIP_ENABLE_TCP
-    static const uint8_t local[4] = {192u, 0u, 2u, 50u};
     static const uint8_t remote[4] = {192u, 0u, 2u, 2u};
+    uint8_t local[4];
+    idemip_wr32(local, LEASE);
     lease_up();
     TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp_pcb);
     tp->open_args.ip_version = 4u;

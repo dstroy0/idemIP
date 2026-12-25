@@ -368,6 +368,9 @@ static void arp_hold_unlink(uint8_t *work, uint8_t i, uint8_t h)
 // mechanism (1) timed out is one that has gone IDEMIP_ARP_MAXAGE_S without its triplet being seen;
 // IDEMIP_ARP_STATE_PENDING carries the shorter IDEMIP_ARP_MAXPENDING_S, past which the REQUESTs
 // stop.
+//
+// RFC 1122 sec 2.3.2.1: "An implementation of the Address Resolution Protocol (ARP) [LINK:2] MUST provide a mechanism
+// to flush out-of-date cache entries."
 static void arp_age_rows(uint8_t *work, uint32_t now_ms)
 {
     for (uint8_t i = 0u; i < (uint8_t)IDEMIP_ARP_ENTRIES; i++)

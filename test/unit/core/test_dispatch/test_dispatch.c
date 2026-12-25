@@ -1065,6 +1065,10 @@ void test_a_bad_ipv4_checksum_is_a_header_error(void)
 
 // (2) verifies that it is destined to the local host. This dispatch has no forwarding unit, so it is the receive path
 // of a host, and a datagram for another one is an address error.
+//
+// RFC 1122 sec 3.1: "a host SHOULD provide the capability of logging the error (see Section 1.2.3), including the
+// contents of the silently-discarded datagram, and SHOULD record the event in a statistics counter"
+// RFC 1122 sec 3.2.1.3: "A host MUST silently discard an incoming datagram that is not destined for the host."
 void test_a_host_drops_a_datagram_for_another_one(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
@@ -1084,6 +1088,27 @@ void test_the_limited_broadcast_is_local(void)
     size_t end = build_ip4_echo(g_frame, off, REMOTE_IP4, 0xFFFFFFFFu);
     input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_FORWARD) == 0u);
+    // The address is one of this host, and ICMP gives no answer to an Echo Request to a broadcast address.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(work_a)->drop);
+}
+
+// RFC 1112 sec 7.2: "every level 2 host must join the 'all-hosts' group (address 224.0.0.1) on each network interface
+// at initialization time". No join comes before the first datagram here. The second group has no member, so it is
+// dropped.
+//
+// RFC 1122 sec 3.3.7: "a host SHOULD still join the "all- hosts" group (224.0.0.1) when the IP layer is initialized"
+void test_a_host_is_in_the_all_hosts_group_from_its_start(void)
+{
+    static const uint32_t group[2] = {0xE0000001u, 0xE0000105u};
+    static const uint8_t mac[2][IDEMIP_MAC_LEN] = {{0x01u, 0x00u, 0x5Eu, 0x00u, 0x00u, 0x01u},
+                                                   {0x01u, 0x00u, 0x5Eu, 0x00u, 0x01u, 0x05u}};
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        const size_t off = build_eth(g_frame, mac[i], (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        input(work_a, build_ip4_echo(g_frame, off, REMOTE_IP4, group[i]), 0u, IDEMIP_DISPATCH_DESC_NONE);
+        TEST_ASSERT_EQUAL_INT((i == 0u) ? IDEMIP_DISPATCH_DROP_NO_PCB : IDEMIP_DISPATCH_DROP_IP_ADDRESS,
+                              IDEMIP_DISPATCH_IO(work_a)->drop);
+    }
 }
 
 // RFC 1122 sec 3.2.1.3 case (e) "{ <Network-number>, <Subnet-number>, -1 }", the directed broadcast
@@ -1940,6 +1965,8 @@ void test_an_igmp_report_with_a_bad_checksum_is_discarded(void)
 // RFC 1122 sec 4.1.3.4: "If a UDP datagram is received with a checksum that is non-zero and
 // invalid, UDP MUST silently discard the datagram." Before this check existed dispatch read the
 // ports and delivered, so every datagram on the link reached a bound service whatever its sum said.
+//
+// RFC 1122 sec 4.1.3.4: "A host MUST implement the facility to generate and validate UDP checksums."
 void test_a_bad_udp_checksum_is_discarded(void)
 {
     uint16_t pcb = bind_udp4(4001u);
@@ -2349,9 +2376,8 @@ void test_a_raw_ipv6_binding_with_ipv6_checksum_verifies_the_received_checksum(v
 }
 #endif
 
-// RFC 1122 sec 3.2: a raw binding takes the protocol number itself, so a protocol no built-in module
-// claims still reaches a pcb.
-void test_a_raw_binding_takes_an_unclaimed_protocol(void)
+// A raw binding of protocol 253 on the address of this host.
+static void bind_raw4(void)
 {
     RawPcbIo *rp = IDEMIP_RAW_PCB_IO(raw_mem);
     rp->open_args.ip_version = 4u;
@@ -2367,7 +2393,13 @@ void test_a_raw_binding_takes_an_unclaimed_protocol(void)
     rp->bind_args.netif = 0u;
     RawPcb.bind(raw_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rp->status);
+}
 
+// RFC 1122 sec 3.2: a raw binding takes the protocol number itself, so a protocol no built-in module
+// claims still reaches a pcb.
+void test_a_raw_binding_takes_an_unclaimed_protocol(void)
+{
+    bind_raw4();
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, 253u, REMOTE_IP4, LOCAL_IP4, 8u, 0u);
     input(work_a, off + 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
@@ -2375,8 +2407,117 @@ void test_a_raw_binding_takes_an_unclaimed_protocol(void)
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
 }
 
+// The receiver of a datagram gets the frame with the header in it: the Time to Live, the Type of Service and each
+// option.
+//
+// RFC 1122 sec 3.2.1.6: "The IP layer SHOULD pass received TOS values up to the transport layer."
+// RFC 1122 sec 3.2.1.7: "A host MUST NOT discard a datagram just because it was received with TTL less than 2."
+// RFC 1122 sec 3.2.1.8: "All IP options (except NOP or END-OF-LIST) received in datagrams MUST be passed to the
+// transport layer (or to ICMP processing when the datagram is an ICMP message)."
+// RFC 1122 sec 3.2.1.8: "The IP and transport layer MUST each interpret those IP options that they understand and
+// silently ignore the others."
+// RFC 1122 sec 3.2.1.8: "This option is obsolete; it SHOULD NOT be sent, and it MUST be silently ignored if received."
+// RFC 1122 sec 3.4: "Since this may be a broadcast or multicast address, the SpecDest parameter (not shown in RFC-791)
+// MUST be passed."
+// RFC 1122 sec 3.4: "The parameter opt contains all the IP options received in the datagram; these MUST also be passed
+// to the transport layer."
+void test_a_datagram_for_this_host_goes_up_with_its_header(void)
+{
+    static const uint8_t ttl[3] = {0u, 1u, 255u};
+    // A Stream Identifier, an option of an unknown type, and the end of the list.
+    static const uint8_t options[8] = {136u, 4u, 0x12u, 0x34u, 0x5Eu, 3u, 0x77u, 0u};
+    bind_raw4();
+    for (unsigned i = 0u; i < 3u; i++)
+    {
+        const size_t ip = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        (void)build_ip4(g_frame, ip, 253u, REMOTE_IP4, LOCAL_IP4, sizeof options + 8u, 0u);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_frame + ip + IDEMIP_IPV4_HDR_LEN, .src = options,
+                   .bytes = sizeof options);
+        fill_bytes(g_frame + ip + IDEMIP_IPV4_HDR_LEN + sizeof options, 0x5A, 8u);
+        idemip_ip4_set_ver_ihl(g_frame + ip, 7u);
+        idemip_ip4_set_ttl(g_frame + ip, ttl[i]);
+        idemip_ip4_set_tos(g_frame + ip, 0x10u);
+        idemip_ip4_recksum(g_frame + ip);
+        input(work_a, ip + 36u, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_PCB_RAW, io->pcb_kind);
+        TEST_ASSERT_BITS_HIGH(IDEMIP_DISPATCH_ACT_DELIVER, io->act);
+        const uint8_t *const up = io->frame + io->ip_off;
+        TEST_ASSERT_EQUAL_UINT8(ttl[i], idemip_ip4_ttl(up));
+        TEST_ASSERT_EQUAL_HEX8(0x10u, idemip_ip4_tos(up));
+        TEST_ASSERT_EQUAL_HEX32(LOCAL_IP4, idemip_ip4_dst(up));
+        TEST_ASSERT_EQUAL_UINT8(0u, io->netif);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(options, up + IDEMIP_IPV4_HDR_LEN, sizeof options);
+        TEST_ASSERT_EQUAL_size_t(io->ip_off + 28u, io->payload_off);
+    }
+}
+
+// The same frame goes to the socket of a UDP datagram, for the address of this host and for a broadcast address.
+//
+// RFC 1122 sec 4.1.3.2: "UDP MUST pass any IP option that it receives from the IP layer transparently to the
+// application layer."
+// RFC 1122 sec 4.1.3.5: "When a UDP datagram is received, its specific-destination address MUST be passed up to the
+// application layer."
+void test_a_udp_datagram_goes_up_with_its_header(void)
+{
+#if IDEMIP_ENABLE_UDP
+    static const uint8_t options[4] = {0x5Eu, 3u, 0x77u, 0u};
+    static const uint32_t to[2] = {LOCAL_IP4, 0xFFFFFFFFu};
+    const uint16_t pcb = bind_udp4(4001u);
+    // The socket has each address of this host, and so the broadcast address too.
+    static const uint8_t any[4] = {0u};
+    IDEMIP_UDP_PCB_IO(udp_mem)->bind_args.ip = any;
+    UdpPcb.bind(udp_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_UDP_PCB_IO(udp_mem)->status);
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        const size_t ip = build_eth(g_frame, (i == 0u) ? g_local_mac : g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        const size_t udp = ip + IDEMIP_IPV4_HDR_LEN + sizeof options;
+        (void)build_ip4(g_frame, ip, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, to[i], sizeof options + IDEMIP_UDP_HDR_LEN + 4u,
+                        0u);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_frame + ip + IDEMIP_IPV4_HDR_LEN, .src = options,
+                   .bytes = sizeof options);
+        idemip_ip4_set_ver_ihl(g_frame + ip, 6u);
+        idemip_ip4_recksum(g_frame + ip);
+        const size_t end = build_udp(g_frame, udp, 4000u, 4001u, 4u);
+        seal_udp4(g_frame, udp, REMOTE_IP4, to[i]);
+        input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+        TEST_ASSERT_BITS_HIGH(IDEMIP_DISPATCH_ACT_DELIVER, io->act);
+        TEST_ASSERT_EQUAL_UINT16(pcb, io->pcb);
+        const uint8_t *const up = io->frame + io->ip_off;
+        TEST_ASSERT_EQUAL_HEX32(to[i], idemip_ip4_dst(up));
+        TEST_ASSERT_EQUAL_UINT8(0u, io->netif);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(options, up + IDEMIP_IPV4_HDR_LEN, sizeof options);
+        TEST_ASSERT_EQUAL_size_t(udp, io->payload_off);
+    }
+#endif
+}
+
+// RFC 1122 sec 3.3.6: "A host SHOULD silently discard a datagram that is received via a link-layer broadcast (see
+// Section 2.4) but does not specify an IP multicast or broadcast destination address." The same datagram in a frame to
+// this host alone goes up.
+//
+// RFC 1122 sec 2.4: "The packet receive interface between the IP layer and the link layer MUST include a flag to
+// indicate whether the incoming packet was addressed to a link-layer broadcast address."
+void test_a_datagram_to_one_host_in_a_broadcast_frame_is_discarded(void)
+{
+    bind_raw4();
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        size_t off = build_eth(g_frame, (i == 0u) ? g_bcast_mac : g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        off = build_ip4(g_frame, off, 253u, REMOTE_IP4, LOCAL_IP4, 8u, 0u);
+        input(work_a, off + 8u, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        TEST_ASSERT_EQUAL_HEX32((i == 0u) ? IDEMIP_DISPATCH_ACT_DROP : IDEMIP_DISPATCH_ACT_DELIVER,
+                                IDEMIP_DISPATCH_IO(work_a)->act);
+        TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_IN_DISCARDS));
+    }
+}
+
 // RFC 792 Echo, answered into the caller's transmit buffer: "ICMP is actually an integral part of IP, and must be
 // implemented by every IP module."
+//
+// RFC 1122 sec 3.1: "The Internet layer of host software MUST implement both IP and ICMP."
 void test_an_echo_request_builds_a_reply(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
@@ -8071,6 +8212,12 @@ static void owed_refill(void)
 
 // RFC 1122 sec 3.2.2, RFC 4443 sec 3 and RFC 8200 sec 4 have a message for each of these drops, and this host sends it
 // with no step of the caller. The message quotes the datagram, and counts as one that ICMP sent.
+//
+// RFC 1122 sec 3.2.2.5: "A host SHOULD generate Parameter Problem messages."
+// RFC 1122 sec 3.3.5: "A host that supports non-local source-routing MUST have a configurable switch to disable
+// forwarding, and this switch MUST default to disabled."
+// RFC 1122 sec 3.3.8: "Wherever practical, hosts MUST return ICMP error datagrams on detection of an error"
+// RFC 1122 sec 3.4: "The transport layer MUST be able to send certain ICMP messages"
 void test_a_drop_sends_the_icmp_error_that_it_owes(void)
 {
 #if IDEMIP_ENABLE_ICMP_ERRORS

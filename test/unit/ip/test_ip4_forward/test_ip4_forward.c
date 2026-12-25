@@ -274,6 +274,7 @@ void test_a_routed_datagram_is_forwarded(void)
 //
 // RFC 791 sec 3.2: "every module that processes a datagram must decrease the TTL by at least one even if it process
 // the datagram in less than a second"
+// RFC 1122 sec 3.3.5: "The TTL field MUST be decremented and the datagram perhaps discarded"
 void test_the_ttl_is_decremented_by_one(void)
 {
     clear_ok(work_a);

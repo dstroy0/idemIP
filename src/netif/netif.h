@@ -32,6 +32,20 @@
 EMBED_BEGIN_DECLS
 
 /**
+ * @brief True where an interface can have the mask @p mask.
+ *
+ * RFC 1122 sec 3.2.2.9: "A host SHOULD make some reasonableness check on any address mask it installs". The check there
+ * has a mask "either zero or else the 8 highest-order bits are on." RFC 1812 sec 2.2.5.2 has a mask with "a contiguous
+ * string of ones at the more significant end", and "SHOULD reject configuration and routing information inconsistent
+ * with that model". A mask of 31 or 32 bits stays, for RFC 3021 and for a link with one host.
+ */
+EMBED_INLINE embed_bool idemip_netif_mask_ok(uint32_t mask)
+{
+    const uint32_t host = ~mask;
+    return (embed_bool)(mask == 0u || (mask >= 0xFF000000u && (host & (host + 1u)) == 0u));
+}
+
+/**
  * @brief What an interface reports about itself, one bit each.
  *
  * @var IDEMIP_NETIF_FLAG_UP        the interface is administratively enabled

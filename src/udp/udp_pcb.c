@@ -592,6 +592,12 @@ static embed_bool udp_pcb_zero_ok(const UdpPcbFields *fields, embed_bool zero_tx
 // Checksum Coverage that is neither zero nor at least eight is ERR, RFC 3828 sec 3.1 stating "the
 // value of the Checksum Coverage field MUST be either 0 or at least 8"; so is a nonzero coverage on
 // a binding that is not UDP-Lite, RFC 768 carrying a Length in those octets.
+//
+// RFC 1122 sec 3.4: "The transport layer MUST either have mechanisms to set these interface parameters, or provide a
+// path to pass them through from an application, or both."
+// RFC 1122 sec 4.1.4: "The application interface to UDP MUST provide the full services of the IP/transport interface"
+// RFC 1122 sec 4.1.4: "An application-layer program MUST be able to set the TTL and TOS values as well as IP options
+// for sending a UDP datagram"
 void idemip_udp_pcb_set_opts(uint8_t *work)
 {
     if (!work)

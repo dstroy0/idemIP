@@ -705,6 +705,8 @@ void test_the_rfc826_example_end_to_end_on_two_tables(void)
 // out-of-date cache entries", by mechanism (1) timeout here. The row survives every sweep before the
 // bound and goes on the first sweep at or past it; the sweep runs once per
 // IDEMIP_ARP_TMR_INTERVAL_MS, which is that flush's granularity.
+//
+// RFC 1122 sec 2.3.2.1: "If this mechanism involves a timeout, it SHOULD be possible to configure the timeout value."
 void test_a_row_is_flushed_on_the_first_sweep_at_or_past_maxage(void)
 {
     ready_at(work_a, 1000u);
