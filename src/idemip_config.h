@@ -3668,7 +3668,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 // 176 on a target with 8-octet pointers and the context is 32, so the assert in tick.c holds at 256.
 #ifndef IDEMIP_TICK_CTX_BYTES
 #define IDEMIP_TICK_CTX_BYTES                                                                                          \
-    (272u + ((16u + (32u * IDEMIP_ENABLE_TCP)) * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
+    (272u + ((32u + (16u * IDEMIP_ENABLE_TCP)) * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
 #define IDEMIP_TICK_BORROW (IDEMIP_TICK_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_TICK_IF_ENTRY_SHIFT))
 

@@ -312,8 +312,8 @@ add_test(NAME fuzz_corpus COMMAND ${CMAKE_COMMAND}
 list(APPEND IDEMIP_BUILT "fuzz_corpus")
 
 # The validation vectors of NIST. Each build compiles the program that calls the crypto. IDEMIP_ACVP gets the files that
-# acvp/manifest.txt names, with the digest of each one, and adds the two tests: the vectors, and the proof that a wrong
-# expected value fails. The files stay in IDEMIP_ACVP_CACHE.
+# acvp/manifest.txt names, with the digest of each one, and adds two tests for each operation of the manifest: the
+# vectors, and the proof that a wrong expected value fails. The files stay in IDEMIP_ACVP_CACHE.
 add_executable(acvp_run "${CMAKE_CURRENT_SOURCE_DIR}/acvp/acvp_run.c")
 target_include_directories(acvp_run PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(acvp_run PRIVATE idemip idemip_warnings idemip_host_hooks)
@@ -331,14 +331,15 @@ if(IDEMIP_ACVP)
         string(REGEX MATCH "^([^ ]+) ([0-9a-f]+) (https://.+)$" acvp_line "${line}")
         file(DOWNLOAD "${CMAKE_MATCH_3}" "${IDEMIP_ACVP_CACHE}/${CMAKE_MATCH_1}" EXPECTED_HASH SHA256=${CMAKE_MATCH_2})
     endforeach()
-    foreach(acvp_test IN ITEMS vectors prove)
-        set(acvp_option "")
-        if(acvp_test STREQUAL "prove")
-            set(acvp_option "--prove")
-        endif()
-        add_test(NAME acvp_${acvp_test} COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/acvp/acvp.py"
-                 --program $<TARGET_FILE:acvp_run> --cache "${IDEMIP_ACVP_CACHE}" ${acvp_option})
-        list(APPEND IDEMIP_BUILT "acvp_${acvp_test}")
+    file(STRINGS "${IDEMIP_ACVP_LIST}" acvp_operations REGEX "^acvp_[a-z0-9_]+ ")
+    list(TRANSFORM acvp_operations REPLACE " .*" "")
+    list(REMOVE_DUPLICATES acvp_operations)
+    foreach(operation IN LISTS acvp_operations)
+        set(acvp_command ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/acvp/acvp.py" --program $<TARGET_FILE:acvp_run>
+                         --cache "${IDEMIP_ACVP_CACHE}" --only ${operation})
+        add_test(NAME ${operation} COMMAND ${acvp_command})
+        add_test(NAME ${operation}_prove COMMAND ${acvp_command} --prove)
+        list(APPEND IDEMIP_BUILT ${operation} ${operation}_prove)
     endforeach()
 endif()
 

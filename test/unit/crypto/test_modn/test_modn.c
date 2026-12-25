@@ -611,7 +611,6 @@ static uint32_t g_square[WORDS];
 static uint32_t g_left[WORDS];
 static uint32_t g_right[WORDS];
 static uint32_t g_out[WORDS];
-static uint32_t g_other[WORDS];
 static uint32_t g_table[IDEMIP_MODN_TABLE(WORDS)];
 static uint32_t g_wide[IDEMIP_MODN_WIDE(WORDS)];
 static ModnModulus g_set;

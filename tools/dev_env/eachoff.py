@@ -6,8 +6,9 @@
 A build with every feature on, and one with every feature off, do not show a function that one #if holds and code
 outside that #if calls. Only a build with that one feature off shows it. For each option IDEMIP_ENABLE_ of
 CMakeLists.txt, this tool has CMake configure a build with that option off, and the compiler then checks each file
-of src/ that this build names. It makes no object file, so it does not link. The capabilities (ETHERNET, IPV4, IPV6,
-TCP, UDP) are not options of this kind: the matrix of capabilities.yml builds each legal set of them.
+of src/ that this build names. It makes no object file, so it does not link. A feature that needs the one that is off
+goes off with it, as add_child_option says. The capabilities (ETHERNET, IPV4, IPV6, TCP, UDP) are not features of this
+kind: the matrix of capabilities.yml builds each legal set of them.
 
     python tools/dev_env/eachoff.py build/each
     python tools/dev_env/eachoff.py build/each --only IDEMIP_ENABLE_TCP_AO
@@ -25,9 +26,22 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-OPTION = re.compile(r"^option\((IDEMIP_ENABLE_[A-Z0-9_]+)", re.M)
+OPTION = re.compile(r"^(?:option|add_child_option)\((IDEMIP_ENABLE_[A-Z0-9_]+)", re.M)
+# A feature, and the parents of which it needs one. A feature that needs two of them has two calls.
+CHILD = re.compile(r'^add_child_option\((IDEMIP_ENABLE_\w+) "[^"]*" \S+\s+"[^"]*"\s+([^)]+)\)', re.M)
+CAPABILITIES = {"IDEMIP_ENABLE_" + one for one in ("ETHERNET", "IPV4", "IPV6", "TCP", "UDP")}
 # A feature that is off leaves some helpers with no caller, and that is no defect of the build.
 CHECK = ["-fsyntax-only", "-Werror", "-Wno-error=unused-function", "-Wno-error=unused-variable"]
+
+
+def off_with(feature, needs):
+    """@p feature, and each feature that has no parent where it is off. @p needs has the pairs of CHILD."""
+    off = {feature}
+    while True:
+        more = {child for child, parents in needs if child not in off and off.issuperset(parents)}
+        if not more:
+            return sorted(off)
+        off |= more
 
 
 def run(words, directory):
@@ -81,7 +95,11 @@ def main():
     parser.add_argument("--only", action="append", metavar="FEATURE", help="check this feature alone")
     args, more = parser.parse_known_args()
     with open(os.path.join(ROOT, "CMakeLists.txt"), encoding="utf-8") as handle:
-        features = OPTION.findall(handle.read())
+        text = handle.read()
+    features = [one for one in dict.fromkeys(OPTION.findall(text)) if one not in CAPABILITIES]
+    needs = [(child, parents.split()) for child, parents in CHILD.findall(text)]
+    if len(needs) != len(re.findall(r"^add_child_option\(", text, re.M)):
+        raise SystemExit("CMakeLists.txt has an add_child_option that this tool cannot read")
     unknown = sorted(set(args.only or []) - set(features))
     if unknown or not features:
         raise SystemExit("CMakeLists.txt has no such option: %s" % (", ".join(unknown) or "IDEMIP_ENABLE_"))
@@ -94,7 +112,10 @@ def main():
         raise SystemExit("the build with each feature on: CMake fails\n    %s" % said)
     more = more + ["-DFETCHCONTENT_FULLY_DISCONNECTED=ON"]
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
-        said = list(pool.map(lambda one: configure(os.path.join(at, one), more + ["-D%s=OFF" % one]), features))
+        def without(one):
+            return configure(os.path.join(at, one), more + ["-D%s=OFF" % each for each in off_with(one, needs)])
+
+        said = list(pool.map(without, features))
         bad = ["%s off: CMake fails\n    %s" % pair for pair in zip(features, said) if pair[1]]
         jobs = []
         for feature, text in zip(features, said):
