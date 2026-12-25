@@ -13,6 +13,7 @@
 
 #include "src/sha256.h"
 
+#include "src/crypto/mix.h"
 #include "src/sha_engine.h" // the block compression of an accelerator
 
 EMBED_BEGIN_DECLS
@@ -424,17 +425,15 @@ const uint8_t *idemip_sha256_finish(uint8_t *work)
 // Compress the RFC 2104 key block XOR @p pad into the first hash words. The key is in the block, with zeros behind it.
 static void sha256_key_block(Sha256Stream *stream, uint8_t pad)
 {
-    for (size_t at = 0u; at < IDEMIP_SHA256_BLOCK; at++)
-    {
-        // Explicit cast narrows the promoted result back to its octet.
-        stream->block[at] = (uint8_t)(stream->block[at] ^ pad);
-    }
+    idemip_mix_octet(stream->block, pad, IDEMIP_SHA256_BLOCK);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = stream->state, .at = sha256_h0, .size = sizeof sha256_h0);
     sha256_block(stream->state, stream->block);
 }
 
-// RFC 2104 sec 2: "Applications that use keys longer than B bytes will first hash the key using H and then use the
-// resultant L byte string as the actual key to HMAC." This call takes the outer state, so hmac_finish needs no key.
+// FIPS 198-1 sec 1: "HMAC shall use an Approved cryptographic hash function". Sec 3: "When an application uses a K
+// longer than B-bytes, then it shall first hash the K using H". RFC 2104 sec 2: "Applications that use keys longer than
+// B bytes will first hash the key using H and then use the resultant L byte string as the actual key to HMAC." This
+// call takes the outer state, so hmac_finish needs no key.
 void idemip_sha256_hmac_begin(uint8_t *work, const uint8_t *key, size_t len)
 {
     Sha256Stream *const stream = SHA256_STREAM(work);
@@ -456,6 +455,7 @@ void idemip_sha256_hmac_begin(uint8_t *work, const uint8_t *key, size_t len)
     sha256_total_set(stream, IDEMIP_SHA256_BLOCK);
 }
 
+// FIPS 198-1 sec 4: the MAC is H((K0 XOR opad) || H((K0 XOR ipad) || text)).
 // RFC 2104 sec 2: "H(K XOR opad, H(K XOR ipad, text))". The digest of the text is at the start of the padded block, and
 // the outer hash takes it there. The running hash and the outer state stay. Thus the caller can add more octets and
 // call hmac_finish again.

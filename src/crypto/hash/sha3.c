@@ -46,7 +46,7 @@ static void sha3_set(embed_stored_u64 *stored, uint64_t number)
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = stored, .count = number);
 }
 
-// The iota round constants of Keccak-f[1600] (FIPS 202 sec 3.2.5).
+// The iota round constants of Keccak-f[1600]: the lanes RC of FIPS 202 sec 3.2.5 steps 1 to 4 for the 24 rounds.
 static const uint64_t sha3_iota[SHA3_ROUNDS] = {
     0x0000000000000001ull, 0x0000000000008082ull, 0x800000000000808aull, 0x8000000080008000ull, 0x000000000000808bull,
     0x0000000080000001ull, 0x8000000080008081ull, 0x8000000000008009ull, 0x000000000000008aull, 0x0000000000000088ull,
@@ -135,8 +135,10 @@ static const uint64_t sha3_iota[SHA3_ROUNDS] = {
     sha3_set(&st[(first_) + 3u], from_##plane_##o);                                                                    \
     sha3_set(&st[(first_) + 4u], from_##plane_##u)
 
-// Keccak-f[1600] (FIPS 202 sec 3.3) on the 25 lanes of @p st. Lane x of plane y is at x + 5y. The lanes stay in
-// locals for the 24 rounds. Each pass of the loop does two rounds: one from state a to state e, and one back.
+// Keccak-f[1600] on the 25 lanes of @p st, FIPS 202 sec 3.3 steps 1 to 4 and sec 3.4. Lane x of plane y is at x + 5y.
+// The lanes stay in locals for the 24 rounds. Each pass of the loop does two rounds: one from state a to state e, and
+// one back. A round is theta, rho, pi, chi and iota: FIPS 202 sec 3.2.1 steps 1 to 3, sec 3.2.2 steps 1 to 4, sec 3.2.3
+// steps 1 and 2, sec 3.2.4 steps 1 and 2 and sec 3.2.5 steps 1b to 5b.
 static void sha3_permute(embed_stored_u64 *st)
 {
     SHA3_LOAD(a, b, 0u);
@@ -190,7 +192,7 @@ static void sha3_mix(Sha3Work *set, const uint8_t *from, uint32_t len)
     }
 }
 
-// Give octets of the block. A whole lane goes in one step.
+// Give octets of the block, in the order of FIPS 202 sec 3.1.3. A whole lane goes in one step.
 static void sha3_give(const Sha3Work *set, uint8_t *to, uint32_t len)
 {
     uint32_t done = 0u;
@@ -221,7 +223,8 @@ static uint32_t sha3_part(const Sha3Work *set, size_t left)
     return (left < room) ? (uint32_t)left : room;
 }
 
-// FIPS 202 sec 4, the start of SPONGE: the state is zero.
+// FIPS 202 sec 4 steps 3 and 5, the start of SPONGE: the state is zero, and the capacity is the rest of its 200 octets.
+// FIPS 202 sec 5.2 gives this sponge for each capacity.
 embed_bool idemip_sha3_begin(uint8_t *work, uint32_t rate, uint8_t domain)
 {
     Sha3Work *const set = SHA3_WORK(work);
@@ -235,7 +238,7 @@ embed_bool idemip_sha3_begin(uint8_t *work, uint32_t rate, uint8_t domain)
     return EMBED_TRUE;
 }
 
-// FIPS 202 sec 4, step 6: each block goes into the state, and the permutation runs.
+// FIPS 202 sec 4 steps 2, 4 and 6: each block goes into the state, and the permutation runs.
 embed_bool idemip_sha3_take(uint8_t *work, const uint8_t *msg, size_t len)
 {
     Sha3Work *const set = SHA3_WORK(work);
@@ -261,8 +264,8 @@ embed_bool idemip_sha3_take(uint8_t *work, const uint8_t *msg, size_t len)
     return EMBED_TRUE;
 }
 
-// FIPS 202 sec 5.1 and sec B.2: the domain with the first bit of the padding, zeros, and the last bit of the padding
-// in the last octet of the block. The two can go into the same octet.
+// FIPS 202 sec 4 step 1, sec 5.1 steps 1 and 2, and sec B.2: the domain with the first bit of the padding, zeros, and
+// the last bit of the padding in the last octet of the block. The two can go into the same octet.
 embed_bool idemip_sha3_close(uint8_t *work)
 {
     Sha3Work *const set = SHA3_WORK(work);
@@ -282,7 +285,7 @@ embed_bool idemip_sha3_close(uint8_t *work)
     return EMBED_TRUE;
 }
 
-// FIPS 202 sec 4, steps 7 to 10.
+// FIPS 202 sec 4 steps 7 to 10.
 embed_bool idemip_sha3_squeeze(uint8_t *work, uint8_t *out, size_t len)
 {
     Sha3Work *const set = SHA3_WORK(work);

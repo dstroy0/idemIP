@@ -268,7 +268,8 @@ void test_the_stream_wipe_clears_all_of_it(void)
     }
 }
 
-// RFC 2104 sec 2, with SHA-256. The seven cases of RFC 4231 sec 4.2 to sec 4.8.
+// RFC 2104 sec 2 and FIPS 198-1 sec 4, with SHA-256. The seven cases of RFC 4231 sec 4.2 to sec 4.8. FIPS 198-1 sec 1:
+// "HMAC shall use an Approved cryptographic hash function".
 void test_hmac_sha256_gives_the_macs_of_rfc_4231(void)
 {
     for (size_t i = 0u; i < sizeof HMAC_CASES / sizeof HMAC_CASES[0]; i++)
@@ -281,8 +282,9 @@ void test_hmac_sha256_gives_the_macs_of_rfc_4231(void)
 }
 
 // RFC 2104 sec 2: "Applications that use keys longer than B bytes will first hash the key using H and then use the
-// resultant L byte string as the actual key to HMAC." A key of
-// one block stays as it is, and one more octet makes the digest of the key the key.
+// resultant L byte string as the actual key to HMAC." FIPS 198-1 sec 3: "When an application uses a K longer than
+// B-bytes, then it shall first hash the K using H". A key of one block stays as it is, and one more octet makes the
+// digest of the key the key.
 void test_hmac_sha256_hashes_a_key_above_one_block(void)
 {
     static uint8_t key[64u + 1u];

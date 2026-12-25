@@ -146,7 +146,10 @@ static void expect_xof(uint32_t rate, const char *msg, const char *want)
     TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_want, g_got, out_len, want);
 }
 
-// FIPS 202 sec 6.1. The rows of the four digests, and one message of three blocks.
+// FIPS 202 sec 6.1. The rows of the four digests, and one message of three blocks. A digest comes out right only where
+// each part of the sponge is right: FIPS 202 sec 3.1.2, sec 3.1.3, sec 3.2.1 steps 1 to 3, sec 3.2.2 steps 1 to 4,
+// sec 3.2.3 steps 1 and 2, sec 3.2.4 steps 1 and 2, sec 3.2.5 steps 1 to 4, sec 3.2.5 steps 1b to 5b, sec 3.3 steps 1
+// to 4, sec 3.4, sec 4 steps 1 to 10, sec 5.1 steps 1 and 2, sec 5.2 and sec B.2.
 void test_the_four_digests(void)
 {
     for (size_t i = 0u; i < 4u; i++)
@@ -181,8 +184,8 @@ void test_a_length_or_a_rate_of_no_function_is_refused(void)
     TEST_ASSERT_EACH_EQUAL_HEX8(0xEE, g_got, sizeof g_got);
 }
 
-// The parts of a message do not change its digest. The parts end before a block edge, on it and past it, and a part of
-// no octets adds nothing.
+// FIPS 202 sec 4 steps 4 and 6: the parts of a message do not change its digest. The parts end before a block edge, on
+// it and past it, and a part of no octets adds nothing.
 void test_a_message_in_parts_gives_the_same_digest(void)
 {
     static const size_t PARTS[] = {1u, 0u, 134u, 1u, 100u, 36u, 1u};
@@ -201,7 +204,8 @@ void test_a_message_in_parts_gives_the_same_digest(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_want, g_got, IDEMIP_SHA3_256_LEN);
 }
 
-// One octet in each call, for a message of one whole block. The padding then has a block of its own.
+// FIPS 202 sec 4 steps 1 and 2: one octet in each call, for a message of one whole block. The padding then has a block
+// of its own.
 void test_a_message_of_one_block_in_single_octets(void)
 {
     const size_t len = unhex(K256_MSG[3], g_msg);
@@ -216,8 +220,8 @@ void test_a_message_of_one_block_in_single_octets(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_want, g_got, 32u);
 }
 
-// Three octets in each call, as the sampler of FIPS 203 takes them, give the octets of one long call. The output
-// passes two block edges.
+// FIPS 202 sec 4 steps 8 to 10: three octets in each call, as the sampler of FIPS 203 takes them, give the octets of
+// one long call. The output passes two block edges.
 void test_the_output_in_parts_is_the_same_output(void)
 {
     static uint8_t whole[400];

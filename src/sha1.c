@@ -10,6 +10,7 @@
 
 #include "src/sha1.h"
 
+#include "src/crypto/mix.h"
 #include "src/endian.h"
 #include "src/sha_engine.h" // the block compression of an accelerator
 
@@ -139,11 +140,7 @@ static void sha1_total_set(Sha1Work *set, uint64_t total)
 // behind it.
 static void sha1_key_block(Sha1Work *set, uint8_t pad)
 {
-    for (size_t at = 0u; at < IDEMIP_SHA1_BLOCK; at++)
-    {
-        // Explicit cast narrows the promoted result back to its octet.
-        set->block[at] = (uint8_t)(set->block[at] ^ pad);
-    }
+    idemip_mix_octet(set->block, pad, IDEMIP_SHA1_BLOCK);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = set->state, .at = sha1_init, .size = sizeof sha1_init);
     sha1_block(set);
 }
