@@ -705,6 +705,8 @@ void test_a_redirect_is_owed_when_the_source_is_a_neighbor_on_the_same_link(void
 // RFC 4861 sec 4.5: "Otherwise, the target is a better first-hop router and the Target Address MUST
 // be the router's link-local address so that hosts can uniquely identify routers." A global-scope
 // next hop is not a target this may name, so no redirect is asked for.
+//
+// RFC 4861 sec 8.2: "If the target is a router, that router's link-local address MUST be used."
 void test_no_redirect_to_a_next_hop_that_is_not_link_local(void)
 {
     clear_ok(work_a);
@@ -724,6 +726,9 @@ void test_no_redirect_to_a_next_hop_that_is_not_link_local(void)
 // The other half of sec 4.5: "When the target is the actual endpoint of communication, i.e., the
 // destination is a neighbor, the Target Address field MUST contain the same value as the ICMP
 // Destination Address field." That target is on-link and therefore not required to be link-local.
+//
+// RFC 4861 sec 8.2: "If the target is a host, the target address field MUST be set to the same value as the Destination
+// Address field."
 void test_a_redirect_to_the_destination_itself_is_owed(void)
 {
     clear_ok(work_a);

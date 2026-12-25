@@ -170,6 +170,13 @@ embed_bool idemip_ip6_packet_unreachable(uint8_t *packet, size_t len)
     return EMBED_TRUE;
 }
 
+// RFC 4861 sec 4.3: "Otherwise, on link layers that have addresses this option MUST be included in multicast
+// solicitations and SHOULD be included in unicast solicitations."
+//
+// RFC 4861 sec 7.2.2: "If the solicitation is being sent to a solicited-node multicast address, the sender MUST include
+// its link-layer address (if it has one) as a Source Link-Layer Address option."
+// RFC 4861 sec 7.2.2: "Otherwise, the sender SHOULD include its link-layer address (if it has one) as a Source
+// Link-Layer Address option."
 size_t idemip_ip6_packet_solicitation(uint8_t *out, const uint8_t *src, const uint8_t *target, const uint8_t *hwaddr,
                                       embed_bool probe)
 {

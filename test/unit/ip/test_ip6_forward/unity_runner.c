@@ -163,19 +163,19 @@ int main(void)
   run_test(test_a_payload_length_past_the_span_is_discarded, "test_a_payload_length_past_the_span_is_discarded", 664);
   run_test(test_a_span_longer_than_the_payload_length_is_forwarded, "test_a_span_longer_than_the_payload_length_is_forwarded", 674);
   run_test(test_a_redirect_is_owed_when_the_source_is_a_neighbor_on_the_same_link, "test_a_redirect_is_owed_when_the_source_is_a_neighbor_on_the_same_link", 688);
-  run_test(test_no_redirect_to_a_next_hop_that_is_not_link_local, "test_no_redirect_to_a_next_hop_that_is_not_link_local", 708);
-  run_test(test_a_redirect_to_the_destination_itself_is_owed, "test_a_redirect_to_the_destination_itself_is_owed", 727);
-  run_test(test_no_redirect_across_interfaces, "test_no_redirect_across_interfaces", 744);
-  run_test(test_no_redirect_to_a_multicast_destination, "test_no_redirect_to_a_multicast_destination", 755);
-  run_test(test_no_redirect_when_the_source_is_not_a_neighbor, "test_no_redirect_when_the_source_is_not_a_neighbor", 768);
-  run_test(test_an_mtu_below_the_ipv6_minimum_is_refused, "test_an_mtu_below_the_ipv6_minimum_is_refused", 782);
-  run_test(test_a_null_packet_is_refused, "test_a_null_packet_is_refused", 796);
-  run_test(test_a_routed_call_with_no_next_hop_is_refused, "test_a_routed_call_with_no_next_hop_is_refused", 807);
-  run_test(test_an_interface_index_past_the_count_is_refused, "test_an_interface_index_past_the_count_is_refused", 817);
-  run_test(test_nothing_is_ever_busy, "test_nothing_is_ever_busy", 834);
-  run_test(test_the_prefixes_are_read_to_their_whole_width, "test_the_prefixes_are_read_to_their_whole_width", 857);
-  run_test(test_the_error_rules_read_the_source_and_the_chain, "test_the_error_rules_read_the_source_and_the_chain", 882);
-  run_test(test_a_link_scope_group_may_be_sent_back_out_the_interface_it_arrived_on, "test_a_link_scope_group_may_be_sent_back_out_the_interface_it_arrived_on", 918);
+  run_test(test_no_redirect_to_a_next_hop_that_is_not_link_local, "test_no_redirect_to_a_next_hop_that_is_not_link_local", 710);
+  run_test(test_a_redirect_to_the_destination_itself_is_owed, "test_a_redirect_to_the_destination_itself_is_owed", 732);
+  run_test(test_no_redirect_across_interfaces, "test_no_redirect_across_interfaces", 749);
+  run_test(test_no_redirect_to_a_multicast_destination, "test_no_redirect_to_a_multicast_destination", 760);
+  run_test(test_no_redirect_when_the_source_is_not_a_neighbor, "test_no_redirect_when_the_source_is_not_a_neighbor", 773);
+  run_test(test_an_mtu_below_the_ipv6_minimum_is_refused, "test_an_mtu_below_the_ipv6_minimum_is_refused", 787);
+  run_test(test_a_null_packet_is_refused, "test_a_null_packet_is_refused", 801);
+  run_test(test_a_routed_call_with_no_next_hop_is_refused, "test_a_routed_call_with_no_next_hop_is_refused", 812);
+  run_test(test_an_interface_index_past_the_count_is_refused, "test_an_interface_index_past_the_count_is_refused", 822);
+  run_test(test_nothing_is_ever_busy, "test_nothing_is_ever_busy", 839);
+  run_test(test_the_prefixes_are_read_to_their_whole_width, "test_the_prefixes_are_read_to_their_whole_width", 862);
+  run_test(test_the_error_rules_read_the_source_and_the_chain, "test_the_error_rules_read_the_source_and_the_chain", 887);
+  run_test(test_a_link_scope_group_may_be_sent_back_out_the_interface_it_arrived_on, "test_a_link_scope_group_may_be_sent_back_out_the_interface_it_arrived_on", 923);
 
   return UNITY_END();
 }

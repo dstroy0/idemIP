@@ -4902,6 +4902,8 @@ static void d_send_owed4(uint8_t *work, const uint8_t *ip4, uint8_t *out, size_t
 
 #if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
 // RFC 4861 sec 8.2: the Redirect of a router, from the link-local address of the interface that the packet came by.
+//
+// RFC 4861 sec 8.3: "A host MUST NOT send Redirect messages."
 static void d_send_redirect6(uint8_t *work, const uint8_t *ip6, uint8_t *out, size_t out_cap)
 {
     DispatchCtx *const ctx = D_CTX(work);

@@ -448,6 +448,9 @@ void test_an_interface_that_comes_up_waits_for_a_row(void)
 }
 
 // Two addresses with the same last 24 bits have one group, and the group stays with the last of them.
+//
+// RFC 4861 sec 7.2.1: "a node MUST NOT leave the solicited-node multicast group until all assigned addresses
+// corresponding to that multicast address have been removed."
 void test_two_addresses_share_a_group(void)
 {
     one_host();
@@ -984,6 +987,9 @@ void test_a_router_keeps_its_next_hop_after_a_redirect(void)
 
 // RFC 4861 sec 6.1.1 and sec 6.2.6 for a Router Solicitation, and sec 8.2 for a Redirect. A host learns from neither
 // what a router does.
+//
+// RFC 4861 sec 6.1.1: "Hosts MUST silently discard any received Router Solicitation Messages."
+// RFC 4861 sec 6.2.6: "A host MUST silently discard any received Router Solicitation messages."
 void test_a_router_learns_from_a_solicitation_and_from_no_redirect(void)
 {
     static const Addr6 asker = {0xFEu, 0x80u, [15] = 0xC1u};
@@ -1015,10 +1021,412 @@ void test_a_router_learns_from_a_solicitation_and_from_no_redirect(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, neighbor(0u, g_better)->status);
 }
 
+// RFC 4861 sec 6.2.6: "Whether or not a Source Link-Layer Address option is provided, if a Neighbor Cache entry for the
+// solicitation's sender exists (or is created) the entry's IsRouter flag MUST be set to FALSE."
+//
+// RFC 4861 sec 6.2.6: "Router Solicitations in which the Source Address is the unspecified address MUST NOT update the
+// router's Neighbor Cache"
+// RFC 4861 sec 6.2.6: "then the link-layer address SHOULD be updated in the appropriate Neighbor Cache entry, and its
+// reachability state MUST also be set to STALE."
+void test_a_solicitation_says_that_its_sender_is_no_router(void)
+{
+    static const Addr6 asker = {0xFEu, 0x80u, [15] = 0xC1u};
+    static const Addr6 other = {0xFEu, 0x80u, [15] = 0xC2u};
+    const uint8_t says = (uint8_t)(IDEMIP_ICMP6_NA_FLAG_R | IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O);
+    g_config[0].router = EMBED_TRUE;
+    one_host();
+    Addr6 local;
+    keep(local, link_local(0u));
+    message(RS, IDEMIP_ICMP6_RS_HDR_LEN);
+    option_mac(IDEMIP_ICMP6_ND_OPT_SLLA, g_mac[1]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(asker, g_all_routers));
+    for (unsigned with = 0u; with < 3u; with++)
+    {
+        answer(asker, says, g_mac[1]);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(asker, local));
+        TEST_ASSERT_TRUE(neighbor(0u, asker)->is_router);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_REACHABLE, neighbor(0u, asker)->state);
+        message(RS, IDEMIP_ICMP6_RS_HDR_LEN);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_unspecified, g_all_routers));
+        TEST_ASSERT_TRUE(neighbor(0u, asker)->is_router);
+        if (with != 0u)
+        {
+            option_mac(IDEMIP_ICMP6_ND_OPT_SLLA, (with == 1u) ? g_mac[1] : g_mac[ROUTER]);
+        }
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(asker, g_all_routers));
+        const Nd6Io *const nd = neighbor(0u, asker);
+        TEST_ASSERT_FALSE(nd->is_router);
+        // Another hardware address makes the entry STALE, and the same one or none leaves its state.
+        TEST_ASSERT_EQUAL_INT((with == 2u) ? IDEMIP_ND6_STALE : IDEMIP_ND6_REACHABLE, nd->state);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY((with == 2u) ? g_mac[ROUTER] : g_mac[1], nd->lladdr, IDEMIP_MAC_LEN);
+    }
+    message(RS, IDEMIP_ICMP6_RS_HDR_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(other, g_all_routers));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, neighbor(0u, other)->status, "a neighbor with no address is there");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, neighbor(0u, g_unspecified)->status);
+}
+
+// --- the options and the reserved bits ----------------------------------------
+
+// The end of @p len octets of options that @p from has.
+static void option_copy(const uint8_t *from, size_t len)
+{
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &g_msg[g_msg_len], .src = from, .bytes = len);
+    g_msg_len += len;
+}
+
+static void option_mtu(uint32_t mtu)
+{
+    static const uint8_t head[8] = {IDEMIP_ICMP6_ND_OPT_MTU, 1u, 0xFFu, 0xFFu};
+    option_copy(head, sizeof head);
+    idemip_wr32(&g_msg[g_msg_len - 4u], mtu);
+}
+
+// The Redirected Header option of a packet from @p src to g_far. Its reserved bits are set.
+static void option_packet(const uint8_t *src)
+{
+    uint8_t *const o = &g_msg[g_msg_len];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = o, .val = 0xFF, .bytes = 8u);
+    o[0] = IDEMIP_ICMP6_ND_OPT_RD_HDR;
+    o[1] = 7u;
+    const IdemIpIp6BuildArgs about = {.src = src, .dst = g_far, .payload_len = 8u, .next_hdr = DATA, .hop_limit = 33u};
+    idemip_ip6_build(o + IDEMIP_ICMP6_ND_OPT_OFF_RD_DATA, &about);
+    g_msg_len += 56u;
+}
+
+// The options that the message does not use: one of an unknown type, one with a hardware address of the other kind, and
+// those of another message.
+static void option_useless(void)
+{
+    static const uint8_t unknown[8] = {200u, 1u, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
+    static const uint8_t wrong[IDEMIP_MAC_LEN] = {0x02u, 0u, 0u, 0u, 0xEEu, 0xEEu};
+    const embed_bool targets = (embed_bool)(g_msg[0] == NA || g_msg[0] == (uint8_t)IDEMIP_ICMP6_REDIRECT);
+    option_copy(unknown, sizeof unknown);
+    option_mac(targets ? IDEMIP_ICMP6_ND_OPT_SLLA : IDEMIP_ICMP6_ND_OPT_TLLA, wrong);
+    if (g_msg[0] != (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT)
+    {
+        option_prefix(g_net2, PREFIX_LA, 9000u, 9000u);
+        option_mtu(1300u);
+    }
+    if (g_msg[0] != (uint8_t)IDEMIP_ICMP6_REDIRECT)
+    {
+        g_msg[g_msg_len] = IDEMIP_ICMP6_ND_OPT_RD_HDR;
+        g_msg[g_msg_len + 1u] = 1u;
+        g_msg_len += 8u;
+    }
+}
+
+// The options @p used of a message, with those of no use in front of them or behind them.
+static void options_both(const uint8_t *used, size_t len, embed_bool behind)
+{
+    if (behind)
+    {
+        option_copy(used, len);
+    }
+    option_useless();
+    if (!behind)
+    {
+        option_copy(used, len);
+    }
+}
+
+static const Nd6Io *params(void)
+{
+    Nd6.params_get(g_host[0].u.nd);
+    return IDEMIP_ND6_IO(g_host[0].u.nd);
+}
+
+#define LLADDR(type, mac) {(type), 1u, 0x02u, 0u, 0u, 0u, 0u, (mac)}
+
+// RFC 4861 sec 9: "In order to ensure that future extensions properly coexist with current implementations, all nodes
+// MUST silently ignore any options they do not recognize in received ND packets and continue processing the packet."
+// The reserved bits of each message are set too.
+//
+// RFC 4861 sec 4.1, sec 4.2, sec 4.3, sec 4.4 and sec 9: "Receivers MUST silently ignore any options they do not
+// recognize and continue processing the message."
+// RFC 4861 sec 4.6.1: "These options MUST be silently ignored for other Neighbor Discovery messages."
+// RFC 4861 sec 4.6.2: "The Prefix Information option appears in Router Advertisement packets and MUST be silently
+// ignored for other messages."
+// RFC 4861 sec 4.6.3: "They MUST be initialized to zero by the sender and MUST be ignored by the receiver."
+// RFC 4861 sec 4.6.3 and sec 4.6.4: "This option MUST be silently ignored for other Neighbor Discovery messages."
+// RFC 4861 sec 6.1.1, sec 6.1.2, sec 7.1.1, sec 7.1.2 and sec 8.1: "The contents of the Reserved field, and of any
+// unrecognized options, MUST be ignored."
+// RFC 4861 sec 6.1.1: "The contents of any defined options that are not specified to be used with Router Solicitation
+// messages MUST be ignored and the packet processed as normal."
+// RFC 4861 sec 6.1.2: "The contents of any defined options that are not specified to be used with Router Advertisement
+// messages MUST be ignored and the packet processed as normal."
+// RFC 4861 sec 7.1.1: "The contents of any defined options that are not specified to be used with Neighbor Solicitation
+// messages MUST be ignored and the packet processed as normal."
+// RFC 4861 sec 7.1.2: "The contents of any defined options that are not specified to be used with Neighbor
+// Advertisement messages MUST be ignored and the packet processed as normal."
+// RFC 4861 sec 8.1: "The contents of any defined options that are not specified to be used with Redirect messages MUST
+// be ignored and the packet processed as normal."
+// RFC 4861 sec 9: "All options specified in this document MUST be recognized."
+// RFC 4861 sec 9: "A node MUST NOT ignore valid options just because the ND message contains unrecognized ones."
+// RFC 4861 sec 9: "receivers MUST be prepared to process them independently of their order."
+void test_what_a_message_does_not_use_changes_nothing(void)
+{
+    static const Addr6 peer = {0xFEu, 0x80u, [15] = 0xC1u};
+    static const uint8_t first[8] = LLADDR(IDEMIP_ICMP6_ND_OPT_SLLA, 0xA1u);
+    static const uint8_t second[8] = LLADDR(IDEMIP_ICMP6_ND_OPT_TLLA, 0xA2u);
+    static const uint8_t third[8] = LLADDR(IDEMIP_ICMP6_ND_OPT_SLLA, 0xA3u);
+    static const uint8_t fourth[8] = LLADDR(IDEMIP_ICMP6_ND_OPT_TLLA, 0xA4u);
+    for (unsigned behind = 0u; behind < 2u; behind++)
+    {
+        g_logged = 0u;
+        one_host();
+        Addr6 local;
+        keep(local, link_local(0u));
+        solicitation(local, NULL);
+        idemip_wr32(g_msg + 4u, 0xFFFFFFFFu);
+        options_both(first, sizeof first, (embed_bool)(behind != 0u));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(peer, local));
+        TEST_ASSERT_EQUAL_UINT(1u, count(0u, NA));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(first + 2, neighbor(0u, peer)->lladdr, IDEMIP_MAC_LEN);
+
+        answer(peer, 0u, NULL);
+        idemip_wr32(g_msg + 4u, 0x7FFFFFFFu); // each bit but the Router flag
+        options_both(second, sizeof second, (embed_bool)(behind != 0u));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(peer, local));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(second + 2, neighbor(0u, peer)->lladdr, IDEMIP_MAC_LEN);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_REACHABLE, neighbor(0u, peer)->state);
+        TEST_ASSERT_FALSE(neighbor(0u, peer)->is_router);
+
+        // The bits of the prefix past its length are of no use too.
+        message((uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN);
+        g_msg[IDEMIP_ICMP6_OFF_RA_FLAGS] = 0x03u;
+        idemip_wr16(g_msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, 1800u);
+        options_both(third, sizeof third, (embed_bool)(behind != 0u));
+        option_prefix(g_net, (uint8_t)(PREFIX_LA | 0x0Fu), 9000u, 9000u);
+        idemip_wr32(&g_msg[g_msg_len - 20u], 0xFFFFFFFFu);
+        g_msg[g_msg_len - 1u] = 0xFFu;
+        option_mtu(1400u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_router, g_all_nodes));
+        run_for(3000u);
+        Addr6 own;
+        keep(own, global(0u));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_net, own, 8u);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(third + 2, neighbor(0u, g_router)->lladdr, IDEMIP_MAC_LEN);
+        TEST_ASSERT_EQUAL_UINT32(1400u, params()->link_mtu);
+
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, NULL));
+        redirect(g_better);
+        idemip_wr32(g_msg + 4u, 0xFFFFFFFFu);
+        options_both(fourth, sizeof fourth, (embed_bool)(behind != 0u));
+        option_packet(own);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_router, own));
+        (void)path_to(0u, g_far);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_better, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6, IDEMIP_IP6_ADDR_LEN);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(fourth + 2, neighbor(0u, g_better)->lladdr, IDEMIP_MAC_LEN);
+
+        run_for(3000u);
+        TEST_ASSERT_NULL_MESSAGE(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_PREFERRED, 1u), "a prefix of another message");
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(1400u, params()->link_mtu, "an MTU of another message");
+    }
+    g_config[0].router = EMBED_TRUE;
+    for (unsigned behind = 0u; behind < 2u; behind++)
+    {
+        one_host();
+        message(RS, IDEMIP_ICMP6_RS_HDR_LEN);
+        idemip_wr32(g_msg + 4u, 0xFFFFFFFFu);
+        options_both(first, sizeof first, (embed_bool)(behind != 0u));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(peer, g_all_routers));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(first + 2, neighbor(0u, peer)->lladdr, IDEMIP_MAC_LEN);
+    }
+}
+
+// RFC 4861 sec 4.1, sec 4.3 and sec 4.4, on the Reserved field: "It MUST be initialized to zero by the sender and MUST
+// be ignored by the receiver."
+void test_a_message_goes_out_with_its_reserved_field_at_zero(void)
+{
+    static const Addr6 peer = {0xFEu, 0x80u, [15] = 0xC1u};
+    hosts_up(1u);
+    run_for(4000u);
+    solicitation(link_local(0u), g_mac[1]);
+    tell(peer, link_local(0u));
+    run_for(2u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_better, NULL));
+    run_for(2u);
+    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(icmp_of(sent(0u, RS, 0u)) + 4));
+    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(icmp_of(sent(0u, NS, 0u)) + 4));
+    const uint8_t *const asked = icmp_of(sent(0u, NS, count(0u, NS) - 1u));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_better, asked + IDEMIP_ICMP6_OFF_NS_TARGET, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(asked + 4));
+    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(icmp_of(sent(0u, NA, 0u)) + 4) & 0x1FFFFFFFu);
+}
+
+// A solicitation gives the hardware address of its sender, and says nothing of whether it is a router.
+//
+// RFC 4861 sec 7.2.3: "the cached address should be replaced by the received address, and the entry's reachability
+// state MUST be set to STALE."
+// RFC 4861 sec 7.2.3: "If a Neighbor Cache entry is created, the IsRouter flag SHOULD be set to FALSE."
+// RFC 4861 sec 7.2.3: "If a Neighbor Cache entry already exists, its IsRouter flag MUST NOT be modified."
+void test_a_solicitation_keeps_the_router_flag(void)
+{
+    static const Addr6 peer = {0xFEu, 0x80u, [15] = 0xC1u};
+    const uint8_t says = (uint8_t)(IDEMIP_ICMP6_NA_FLAG_R | IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O);
+    one_host();
+    Addr6 local;
+    keep(local, link_local(0u));
+    solicitation(local, g_mac[1]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(peer, local));
+    TEST_ASSERT_FALSE(neighbor(0u, peer)->is_router);
+    answer(peer, says, g_mac[1]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(peer, local));
+    // With the same address the entry stays, and with another one it is STALE until the answer uses it.
+    solicitation(local, g_mac[1]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(peer, local));
+    TEST_ASSERT_TRUE(neighbor(0u, peer)->is_router);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_REACHABLE, neighbor(0u, peer)->state);
+    solicitation(local, g_mac[ROUTER]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(peer, local));
+    const Nd6Io *const nd = neighbor(0u, peer);
+    TEST_ASSERT_TRUE(nd->is_router);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_DELAY, nd->state);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[ROUTER], nd->lladdr, IDEMIP_MAC_LEN);
+}
+
+// RFC 4861 sec 8.3 has the neighbor of a target as STALE, whether the Redirect makes its entry or changes it.
+//
+// RFC 4861 sec 8.3: "If a Neighbor Cache entry is created for the target, its reachability state MUST be set to STALE
+// as specified in Section 7.3.3."
+// RFC 4861 sec 8.3: "If a cache entry already existed and it is updated with a different link-layer address, its
+// reachability state MUST also be set to STALE."
+// RFC 4861 sec 8.3: "If the Target Address is not the same as the Destination Address, the host MUST set IsRouter to
+// TRUE for the target."
+void test_the_target_of_a_redirect_is_a_stale_router(void)
+{
+    for (unsigned known = 0u; known < 2u; known++)
+    {
+        g_logged = 0u;
+        one_host();
+        advertise_prefix(9000u, 9000u);
+        run_for(3000u);
+        Addr6 own;
+        keep(own, global(0u));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, NULL));
+        if (known != 0u)
+        {
+            solicitation(own, g_mac[ROUTER]);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_better, own));
+            answer(g_better, (uint8_t)(IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O), g_mac[ROUTER]);
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_better, own));
+            TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_REACHABLE, neighbor(0u, g_better)->state);
+            TEST_ASSERT_FALSE(neighbor(0u, g_better)->is_router);
+        }
+        redirect(g_better);
+        option_mac(IDEMIP_ICMP6_ND_OPT_TLLA, g_mac[1]);
+        option_packet(own);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_router, own));
+        const Nd6Io *const nd = neighbor(0u, g_better);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd->status);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_STALE, nd->state);
+        TEST_ASSERT_TRUE(nd->is_router);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac[1], nd->lladdr, IDEMIP_MAC_LEN);
+    }
+}
+
+// --- the variables of the interface --------------------------------------------
+
+// RFC 4861 sec 6.3.4: "the receipt of a Router Advertisement MUST NOT invalidate all information received in a previous
+// advertisement or from another source."
+//
+// RFC 4861 sec 6.3.4: "a host MUST NOT interpret the unspecified value as meaning change back to the default value that
+// was in use before the first Router Advertisement was received."
+// RFC 4861 sec 6.3.4: "If the received Reachable Time value is non-zero, the host SHOULD set its BaseReachableTime
+// variable to the received value."
+// RFC 4861 sec 9: "a receiver MUST NOT associate any action with the absence of an option in a particular packet."
+void test_an_advertisement_takes_nothing_of_another_back(void)
+{
+    one_host();
+    advertisement(1800u, 0u);
+    idemip_wr32(g_msg + IDEMIP_ICMP6_OFF_RA_REACHABLE, 100000u);
+    idemip_wr32(g_msg + IDEMIP_ICMP6_OFF_RA_RETRANS, 2500u);
+    option_prefix(g_net, PREFIX_LA, 9000u, 9000u);
+    option_mtu(1400u);
+    tell(g_router, g_all_nodes);
+    run_for(4000u);
+    const uint32_t reachable_ms = params()->reachable_ms;
+    TEST_ASSERT_UINT32_WITHIN(50000u, 100000u, reachable_ms);
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        message((uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN);
+        idemip_wr16(g_msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, (i == 0u) ? 0u : 1800u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input((i == 0u) ? g_better : g_router, g_all_nodes));
+        const Nd6Io *const nd = params();
+        TEST_ASSERT_EQUAL_UINT8(33u, nd->cur_hop_limit);
+        TEST_ASSERT_EQUAL_UINT32(2500u, nd->retrans_ms);
+        TEST_ASSERT_EQUAL_UINT32(reachable_ms, nd->reachable_ms);
+        TEST_ASSERT_EQUAL_UINT32(1400u, nd->link_mtu);
+        TEST_ASSERT_NOT_NULL(global(0u));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, NULL));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(g_router, IDEMIP_OUTPUT_IO(g_host[0].u.output)->next_hop6, IDEMIP_IP6_ADDR_LEN);
+    }
+}
+
+// RFC 4861 sec 6.2.5: "the host MUST ensure that subsequent Neighbor Advertisement messages sent from the interface
+// have the Router flag set to zero."
+//
+// RFC 4861 sec 7.2.4: "if the node is a router, it MUST set the Router flag to one; otherwise, it MUST set the flag to
+// zero."
+void test_the_router_flag_goes_with_the_configuration(void)
+{
+    static const Addr6 peer = {0xFEu, 0x80u, [15] = 0xC1u};
+    g_config[0].router = EMBED_TRUE;
+    one_host();
+    for (unsigned router = 2u; router-- > 0u;)
+    {
+        unit()->bind_args.router = (embed_bool)(router != 0u);
+        Ndp.bind(g_host[0].u.ndp);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, unit()->status);
+        run_for(4000u);
+        g_logged = 0u;
+        solicitation(link_local(0u), g_mac[1]);
+        tell(peer, link_local(0u));
+        run_for(2u);
+        const uint8_t flags = (router != 0u) ? IDEMIP_ICMP6_NA_FLAG_R : 0u;
+        TEST_ASSERT_EQUAL_HEX8(flags | IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O,
+                               icmp_of(sent(0u, NA, 0u))[IDEMIP_ICMP6_OFF_NA_FLAGS]);
+    }
+}
+
+// RFC 4861 sec 6.2.1, on CurHopLimit, RetransTimer and ReachableTime: "external router behavior MUST be the same as
+// host behavior with respect to these variables."
+void test_a_router_uses_the_values_that_it_advertises(void)
+{
+#if IDEMIP_ENABLE_ND6_ROUTER
+    router_config(0u);
+    g_advertised.cur_hop = 77u;
+    g_advertised.reachable_ms = 200000u;
+    g_advertised.retrans_ms = 2500u;
+    g_advertised.mtu = 1400u;
+    g_advertised.managed = EMBED_TRUE;
+    hosts_up(1u);
+    run_for(4000u);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_ND6_RETRANS_TIMER_MS, params()->retrans_ms);
+    router_start(0u);
+    run_for(IDEMIP_RA_INITIAL_INTERVAL_MS + 10u);
+    const Nd6Io *const nd = params();
+    TEST_ASSERT_EQUAL_UINT8(77u, nd->cur_hop_limit);
+    TEST_ASSERT_EQUAL_UINT32(2500u, nd->retrans_ms);
+    TEST_ASSERT_UINT32_WITHIN(100000u, 200000u, nd->reachable_ms);
+    TEST_ASSERT_EQUAL_UINT32(1400u, nd->link_mtu);
+    TEST_ASSERT_FALSE_MESSAGE(nd->managed, "a router is no client of its own message");
+    TEST_ASSERT_EQUAL_UINT(0u, events(0u) & IDEMIP_NDP_EV_CONFIG);
+#else
+    TEST_IGNORE_MESSAGE("the build has no router");
+#endif
+}
+
 // --- what a neighbor says ----------------------------------------------------
 
 // RFC 4861 sec 7.2.7 has a delay for each answer of an anycast address. The answers that wait have a bound, one past it
 // goes now, and an address that goes takes its answers with it.
+//
+// RFC 4861 sec 7.2.4: "If the Target Address is an anycast address, the sender SHOULD delay sending a response for a
+// random time between 0 and MAX_ANYCAST_DELAY_TIME seconds."
+// RFC 4861 sec 7.2.7: "Neighbor Advertisements sent in response to a Neighbor Solicitation SHOULD be delayed by a
+// random time between 0 and MAX_ANYCAST_DELAY_TIME to reduce the probability of network congestion."
 void test_the_answers_of_an_anycast_address(void)
 {
     one_host();
@@ -1063,6 +1471,8 @@ void test_an_advertisement_of_our_address(void)
 
 // RFC 4861 sec 7.1.1 has the hop limit of 255 as the proof that the sender is on the link. So the answer goes straight
 // to it, with no route to its address.
+//
+// RFC 4861 sec 4.4: "When responding to a unicast Neighbor Solicitation this option SHOULD be included."
 void test_the_answer_goes_straight_to_the_neighbor(void)
 {
     one_host();
@@ -1314,6 +1724,8 @@ void test_a_subnet_with_no_identifier(void)
 }
 
 // Router Advertisements come from a router alone.
+//
+// RFC 4861 sec 6.2.4: "A host MUST NOT send Router Advertisement messages at any time."
 void test_a_host_does_not_advertise(void)
 {
 #if IDEMIP_ENABLE_ND6_ROUTER
@@ -1337,6 +1749,8 @@ void test_a_host_does_not_advertise(void)
 }
 
 // RFC 4861 sec 4.2 has a link-local address as the source, so the first message waits for the end of its test.
+//
+// RFC 4861 sec 2.3: "All interfaces on routers MUST have a link-local address."
 void test_the_first_message_waits_for_the_link_local_address(void)
 {
 #if IDEMIP_ENABLE_ND6_ROUTER

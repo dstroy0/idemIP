@@ -559,6 +559,7 @@ static const uint8_t *nth_ll(unsigned n)
     return a;
 }
 
+// RFC 4861 sec 6.3.4: "a host MUST retain at least two router addresses and SHOULD retain more."
 void test_a_full_default_router_list_is_busy(void)
 {
     Nd6.clear(work_a);
@@ -577,6 +578,9 @@ void test_a_full_default_router_list_is_busy(void)
 // the prefix is off-link. That is, it MUST NOT update a previous indication that the address is
 // on-link." sec 6.3.4 gives the one way to cancel it: "advertise that prefix with the L-bit set and
 // the Lifetime set to zero."
+//
+// RFC 4861 sec 4.6.2: "if the L flag is not set a host MUST NOT conclude that an address derived from the prefix is
+// off-link."
 void test_an_l_clear_option_does_not_cancel_an_on_link_indication(void)
 {
     Nd6.clear(work_a);
@@ -808,6 +812,23 @@ void test_a_router_advertising_a_new_link_layer_address_takes_the_entry_to_stale
     rtr_set_ll(work_a, g_addr_a, g_lladdr_2, 1800u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ND6_REACHABLE, (int)nb_state(work_a, g_addr_a),
                                   "the same link-layer address moved the entry anyway");
+}
+
+// RFC 4861 sec 6.3.4: "If no Source Link-Layer Address is included, but a corresponding Neighbor Cache entry exists,
+// its IsRouter flag MUST be set to TRUE."
+//
+// RFC 4861 sec 6.3.4: "its IsRouter flag MUST be set to TRUE."
+void test_an_advertisement_with_no_address_marks_its_router(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    (void)nb_set(work_a, g_addr_a, g_lladdr, IDEMIP_ND6_REACHABLE, F, T, T);
+    TEST_ASSERT_FALSE(IDEMIP_ND6_IO(work_a)->is_router);
+    rtr_set(work_a, g_addr_a, 1800u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nb_find(work_a, g_addr_a));
+    TEST_ASSERT_TRUE(IDEMIP_ND6_IO(work_a)->is_router);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_REACHABLE, IDEMIP_ND6_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_lladdr, IDEMIP_ND6_IO(work_a)->lladdr, IDEMIP_MAC_LEN);
 }
 
 // --- sec 7.2.1, the queue in front of an unresolved neighbor ----------------
@@ -1314,6 +1335,8 @@ void test_an_override_clear_advertisement_is_ignored_outside_reachable(void)
 // RFC 4861 sec 7.2.5 rule II: with the Override flag set "The link-layer address in the Target
 // Link-Layer Address option MUST be inserted in the cache", and "If the Solicited flag is set, the
 // state of the entry MUST be set to REACHABLE."
+//
+// RFC 4861 sec 7.2.5: "the received advertisement MUST update the Neighbor Cache entry as follows:"
 void test_an_override_set_solicited_advertisement_replaces_the_address_and_makes_it_reachable(void)
 {
     Nd6.clear(work_a);
@@ -1327,6 +1350,11 @@ void test_an_override_set_solicited_advertisement_replaces_the_address_and_makes
 // RFC 4861 sec 7.2.5 rule II: "If the Solicited flag is zero and the link-layer address was updated
 // with a different address, the state MUST be set to STALE. Otherwise, the entry's state remains
 // unchanged."
+//
+// RFC 4861 sec 7.3.1: "Receipt of other Neighbor Discovery messages, such as Router Advertisements and Neighbor
+// Advertisement with the Solicited flag set to zero, MUST NOT be treated as a reachability confirmation."
+// RFC 4861 sec 7.3.3: "the state SHOULD also be set to STALE to provide prompt verification that the path to the new
+// link-layer address is working."
 void test_an_unsolicited_advertisement_changes_the_state_only_when_the_address_changes(void)
 {
     Nd6.clear(work_a);
@@ -1344,6 +1372,13 @@ void test_an_unsolicited_advertisement_changes_the_state_only_when_the_address_c
 // RFC 4861 sec 7.2.5: "The IsRouter flag in the cache entry MUST be set based on the Router flag in
 // the received advertisement. In those cases where the IsRouter flag changes from TRUE to FALSE as a
 // result of this update, the node MUST remove that router from the Default Router List".
+//
+// RFC 4861 sec 7.2.5: "The IsRouter flag in the cache entry MUST be set based on the Router flag in the received
+// advertisement."
+// RFC 4861 sec 7.3.3: "a node MUST compare the Router flag field in all received Neighbor Advertisement messages with
+// the IsRouter flag recorded in the Neighbor Cache entry."
+// RFC 4861 sec 7.3.3: "the node MUST remove that router from the Default Router List and update the Destination Cache
+// as described in Section 6.3.5."
 void test_the_router_flag_going_false_removes_the_router_from_the_default_router_list(void)
 {
     Nd6.clear(work_a);
@@ -1473,6 +1508,9 @@ void test_delay_becomes_probe_and_sends_a_unicast_solicitation(void)
 // address corresponding to the target address", retransmitted "approximately every RetransTimer
 // milliseconds". sec 7.3.3: "A node MUST NOT send Neighbor Solicitations to the same neighbor more
 // frequently than once every RetransTimer milliseconds."
+//
+// RFC 4861 sec 7.2.2: "Retransmissions MUST be rate-limited to at most one solicitation per neighbor every RetransTimer
+// milliseconds."
 void test_an_incomplete_entry_multicasts_a_solicitation_once_per_retrans_timer(void)
 {
     Nd6.clear(work_a);
@@ -1859,6 +1897,8 @@ void test_queued_frames_come_back_in_arrival_order(void)
 
 // RFC 4861 sec 7.2.2: "When a queue overflows, the new arrival SHOULD replace the oldest entry." The
 // replaced descriptor comes back so the caller unpins it.
+//
+// RFC 4861 sec 7.2.2: "the number of queued packets per neighbor SHOULD be limited to some small value."
 void test_a_full_queue_replaces_the_oldest_and_hands_its_descriptor_back(void)
 {
     Nd6.clear(work_a);
@@ -2060,6 +2100,11 @@ void test_an_infinite_lifetime_prefix_never_expires(void)
 // option." sec 5.1 keeps it on the list anyway: "The link-local prefix is considered to be on the
 // prefix list with an infinite invalidation timer regardless of whether routers are advertising a
 // prefix for it."
+//
+// RFC 4861 sec 4.6.2: "A router SHOULD NOT send a prefix option for the link-local prefix and a host SHOULD ignore such
+// a prefix option."
+// RFC 4861 sec 5.1: "Received Router Advertisements SHOULD NOT modify the invalidation timer for the link-local
+// prefix."
 void test_the_link_local_prefix_is_ignored_as_an_option_and_on_link_regardless(void)
 {
     Nd6.clear(work_a);
@@ -2203,6 +2248,9 @@ void test_a_later_advertisement_with_a_link_layer_address_fills_the_cache_entry(
 
 // RFC 4861 sec 6.3.4 conditions creation on a non-zero Router Lifetime, so a zero one on a router
 // that is not listed creates nothing at all.
+//
+// RFC 4861 sec 4.2: "A Lifetime of 0 indicates that the router is not a default router and SHOULD NOT appear on the
+// default router list."
 void test_a_zero_lifetime_on_an_unlisted_router_creates_nothing(void)
 {
     Nd6.clear(work_a);
@@ -2523,6 +2571,9 @@ void test_a_valid_redirect_to_a_router_revises_the_next_hop(void)
 
 // sec 8.3: "If the Target and Destination Addresses are the same, the host MUST treat the Target as
 // on-link." The Target is then no router that the Redirect can name.
+//
+// RFC 4861 sec 8.1: "A host MUST NOT consider a redirect invalid just because the Target Address of the redirect is not
+// covered under one of the link's prefixes."
 void test_a_redirect_to_the_destination_itself_makes_it_on_link(void)
 {
     route_off_link_through_a(work_a);
@@ -2557,7 +2608,7 @@ void test_a_redirect_that_fails_a_validity_check_changes_nothing(void)
                                          "an invalid Redirect moved the next hop");
 }
 
-// A destination with no Destination Cache entry has no current first-hop router, so a Redirect for
+// A destination with no Destination Cache entry and no router has no first hop, so a Redirect for
 // it fails the first-hop check. A short Redirect fails before any field is read.
 void test_a_redirect_for_an_unrouted_destination_or_a_short_one_is_refused(void)
 {
@@ -3729,6 +3780,9 @@ void test_a_router_lifetime_ends_the_router_solicitations(void)
 // sec 6.3.7: "a host SHOULD send at least one solicitation in the case where an advertisement is
 // received prior to having sent a solicitation. Responses to solicited advertisements may contain more
 // information than unsolicited advertisements." One goes out, and the schedule then ends.
+//
+// RFC 4861 sec 6.3.7: "a host SHOULD send at least one solicitation in the case where an advertisement is received
+// prior to having sent a solicitation."
 void test_an_advertisement_before_the_first_solicitation_lets_one_go_out(void)
 {
     Nd6.clear(work_a);
@@ -4084,6 +4138,80 @@ void test_an_on_link_redirect_moves_every_pair_of_the_destination_through_its_ro
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_addr_b, IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
 }
 
+// RFC 4861 sec 8.3: "If no Destination Cache entry exists for the destination, an implementation SHOULD create such an
+// entry." The first hop of such a destination is the router that next-hop determination gives.
+void test_a_redirect_makes_the_entry_that_the_cache_does_not_have(void)
+{
+    const uint8_t *const target[2] = {g_addr_b, g_off};
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        Nd6.clear(work_a);
+        at(work_a, 0u);
+        rtr_set_ll(work_a, g_addr_a, g_lladdr, 1800u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, pair_find(work_a, g_in64, g_off));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, redirect_pair(work_a, g_addr_a, target[i], g_off, g_in64));
+        TEST_ASSERT_EQUAL_INT(i == 0u, IDEMIP_ND6_IO(work_a)->is_router);
+        TEST_ASSERT_EQUAL_INT(i == 1u, IDEMIP_ND6_IO(work_a)->on_link);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(target[i], IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, pair_find(work_a, g_in64, g_off));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(target[i], IDEMIP_ND6_IO(work_a)->next_hop, IDEMIP_IP6_ADDR_LEN);
+        TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_ND6_IO(work_a)->pmtu);
+    }
+}
+
+// The route of RFC 4191 sec 2.3 gives the first hop of the destinations in its prefix.
+void test_a_redirect_of_a_more_specific_route_makes_an_entry(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    rtr_set_ll(work_a, g_addr_a, g_lladdr, 1800u);
+    rtr_set_ll(work_a, g_addr_b, g_lladdr2, 1800u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, rio_set(work_a, g_addr_b, g_off, 64u, 0u, 1800u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, redirect(work_a, g_addr_a, g_addr_c, g_off));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, redirect(work_a, g_addr_b, g_addr_c, g_off));
+}
+
+// RFC 4861 sec 8.1: "The IP source address of the Redirect is the same as the current first-hop router for the
+// specified ICMP Destination Address." No entry comes from a node that is not that router.
+void test_a_redirect_from_a_node_that_is_not_the_first_hop_makes_no_entry(void)
+{
+    Nd6.clear(work_a);
+    at(work_a, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, redirect(work_a, g_addr_a, g_addr_b, g_off), "with no router");
+    rtr_set(work_a, g_addr_a, 1800u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, redirect(work_a, g_addr_a, g_addr_b, g_off),
+                                  "a router that no packet went to");
+    rtr_set_ll(work_a, g_addr_a, g_lladdr, 1800u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, redirect(work_a, g_addr_b, g_addr_c, g_off), "another node");
+#if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, redirect_pair(work_a, g_addr_a, g_off, g_off, NULL), "with no pair");
+#endif
+    pfx_set(work_a, g_off, 64u, 1800u, T);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, redirect(work_a, g_addr_a, g_addr_b, g_off), "on the link");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, pair_find(work_a, g_in64, g_off));
+    // The entry of the pair names its first hop, whatever next-hop determination gives.
+    pfx_set(work_a, g_off, 64u, 0u, T);
+    pair_put(work_a, g_in64, g_off, g_addr_b);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, redirect(work_a, g_addr_a, g_addr_c, g_off), "the entry has another");
+}
+
+// RFC 4311 sec 3 has a hash give the router of a destination. A Redirect from the other router is not from its first
+// hop.
+void test_a_redirect_comes_from_the_router_that_the_load_sharing_gives(void)
+{
+    static const uint32_t keys[4] = {0x5EED1234u, 0x0BADF00Du, 0x13579BDFu, 0x2468ACE0u};
+    for (unsigned i = 0u; i < 4u; i++)
+    {
+        two_routers(IDEMIP_ND6_REACHABLE, IDEMIP_ND6_REACHABLE);
+        IDEMIP_ND6_IO(work_a)->router_args.share_key = keys[i];
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, select_from(work_a, g_in64, g_off));
+        const embed_bool first = (embed_bool)(IDEMIP_ND6_IO(work_a)->router == 0u);
+        IDEMIP_ND6_IO(work_a)->router_args.share_key = 0u;
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, redirect(work_a, first ? g_addr_b : g_addr_a, g_addr_c, g_off));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, redirect(work_a, first ? g_addr_a : g_addr_b, g_addr_c, g_off));
+    }
+}
+
 // One option of @p router for g_pfx64, with its flags and both lifetimes. The result is the view of all the routers.
 static const Nd6PrefixView *view_of(const uint8_t *router, embed_bool on_link, embed_bool autonomous, uint32_t valid_s,
                                     uint32_t preferred_s)
@@ -4267,6 +4395,9 @@ static IdemIpStatus tick_at(uint32_t now_ms)
 // RFC 4861 sec 6.3.2 has a new ReachableTime "at least every few hours", so that is the wait of a host with no other
 // work. The solicitations go RetransTimer apart, and the neighbor that does not answer ends after the last of them. A
 // destination through a neighbor that is gone has next-hop determination at once (sec 7.3.3).
+//
+// RFC 4861 sec 6.3.4: "an implementation SHOULD ensure that a new random value gets re-computed at least once every few
+// hours."
 void test_the_wait_reaches_each_solicitation(void)
 {
     Nd6.wait(NULL);

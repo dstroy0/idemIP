@@ -260,6 +260,11 @@ void idemip_ip6_forward_clear(uint8_t *work)
 // IDEMIP_NETIF_COUNT, a routed call with no next hop, or an outgoing MTU under the 1280 octets RFC
 // 8200 sec 5 requires of every link. Nothing here is BUSY: the same operands decide the same way
 // forever, so a retry can never change the answer.
+//
+// RFC 4861 sec 4.5: "the Target Address field MUST contain the same value as the ICMP Destination Address field."
+// RFC 4861 sec 8.2: "If the target is a router, that router's link-local address MUST be used."
+// RFC 4861 sec 8.2: "If the target is a host, the target address field MUST be set to the same value as the Destination
+// Address field."
 void idemip_ip6_forward_decide(uint8_t *work)
 {
     if (!work)

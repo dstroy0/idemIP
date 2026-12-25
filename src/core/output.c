@@ -655,6 +655,10 @@ static OutAnswer out_ask4(uint8_t *work, OutRow *row)
 
 // RFC 4861 sec 7.2.2: with no entry for the next hop, the sender creates one that is INCOMPLETE. The tick of that cache
 // sends the solicitations. It deletes the entry after the last one, and that is the failure.
+//
+// RFC 4861 sec 7.2.2: "While waiting for address resolution to complete, the sender MUST, for each neighbor, retain a
+// small queue of packets waiting for address resolution to complete."
+// RFC 4861 sec 7.2.2: "The queue MUST hold at least one packet, and MAY contain more."
 static OutAnswer out_ask6(uint8_t *work, OutRow *row)
 {
     uint8_t *const cache = OUT_CTX(work)->nd6[row->f.netif];

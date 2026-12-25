@@ -1151,6 +1151,8 @@ void test_an_ipv6_neighbor_that_does_not_answer_is_unreachable(void)
 }
 
 // RFC 4293 sec 5 has ipSystemStatsInAddrErrors for a packet that a host does not take.
+//
+// RFC 4861 sec 8.3: "A host MUST NOT send Redirect messages."
 void test_an_ipv6_host_does_not_forward(void)
 {
 #if IDEMIP_ENABLE_IPV6

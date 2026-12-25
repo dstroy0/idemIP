@@ -597,6 +597,9 @@ RFC9915-12-MUST-1 f438fccd the application gives the IAID in the configuration o
 RFC9915-12-MUST-2 d9be47de the application gives the IAID in the configuration of the client
 RFC9915-15-SHOULD-1 5409307b the application gives the random numbers
 RFC9915-18.2.10.5-SHOULD-2 9452b4c9 the application has the other sources of the configuration
+RFC4861-4.2-SHOULD-3 c147de21 the application gives the prefixes of the link to the router
+RFC4861-6.2.5-MUST-2 c8cc4f8e the application turns the forwarding off, and gives the router a lifetime of zero
+RFC4861-8-MUST-1 1e590abd the application gives the routes of a router, with the link-local address of each next hop
 
 [not-applicable]
 RFC791-2.3-MUST-4 5cf61131 it tells why a datagram is cut, and states no rule
@@ -995,6 +998,19 @@ RFC9915-21.23-SHOULD-1 b7dfd2cc the library has no DHCP server
 RFC9915-21.23-MUST-4 93c79abd the library has no DHCP server
 RFC9915-A-MUST-1 93a7f06d it is about the implementations of RFC 8415
 RFC9915-18.2.9-MUST-4 ef1b82c1.3 a client that sends a Solicit sends no Information-request, so the value has no use
+RFC4861-4.2-SHOULD-2 72dde453 Ethernet has one MTU for each link, and the application can give another one to the router
+RFC4861-4.5-MUST-6 c7cac2d3 Ethernet has multicast, so it is no link of that kind
+RFC4861-6.2.8-SHOULD-1 761c894e the link-local address stays the same while the interface is up
+RFC4861-6.2.8-SHOULD-2 d3715c56 the link-local address stays the same while the interface is up
+RFC4861-7.2.6-SHOULD-1 cf65cee7 each advertisement follows the test of its own address, and none follows a change of the hardware address
+RFC4861-7.2.8-MUST-1 3fd57b1b no node is a proxy for the address of another one
+RFC4861-7.2.8-SHOULD-1 c0063545 no node is a proxy for the address of another one
+RFC4861-7.2.8-MUST-2 d4a1747b no node is a proxy for the address of another one
+RFC4861-7.3.3-MUST-4 9b9af732 the Neighbor Cache hears nothing from the driver of the link
+RFC4861-9-SHOULD-1 7b2a7968.1 it is about the options of later documents
+RFC4861-9-MUST-4 7b2a7968.2 it is about the options of later documents
+RFC4861-11.2-MUST-1 d9cb5069 the stack has no IPsec
+RFC4861-11.2-MUST-2 51dfad16 the stack has no IPsec
 
 [deviation]
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources
@@ -1007,6 +1023,7 @@ RFC1812-5.2.8-SHOULD-1 5a1383e8 the library forwards no datagram to a group, so 
 RFC1812-5.3.10-SHOULD-1 17d2583c the library forwards no datagram to a group
 RFC1812-5.3.13.2-SHOULD-1 4488d08f the library has no security option. It is for networks that label each datagram
 RFC1812-5.3.13.4-MUST-2 01d7a207 RFC 7126 sec 4.3.5 and sec 4.4.5 have the default at drop
+RFC4861-4.4-SHOULD-2 16fcc564 the first advertisements of an address have the Override flag at zero (RFC 9131 sec 6.1.2)
 
 [review]
 src/acd/acd.c:acd_abandon 3b9e8da51263 92543f08a7ee

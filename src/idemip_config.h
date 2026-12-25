@@ -590,7 +590,8 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_ROBUSTNESS >= 1u && IDEMIP_IGMP_ROBUSTNESS <= 7u
 #define IDEMIP_ND6_NUM_PREFIXES 5u
 #endif
 
-/** @brief Entries of the Default Router List (RFC 4861 sec 5.1). */
+/** @brief Entries of the Default Router List (RFC 4861 sec 5.1), 2 at least (sec 6.3.4). */
+// RFC 4861 sec 6.3.4: "a host MUST retain at least two router addresses and SHOULD retain more."
 #ifndef IDEMIP_ND6_NUM_ROUTERS
 #define IDEMIP_ND6_NUM_ROUTERS 3u
 #endif

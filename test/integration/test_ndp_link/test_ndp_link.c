@@ -22,6 +22,8 @@ void tearDown(void)
 
 // RFC 4862 sec 5.4.2: "Before sending a Neighbor Solicitation, an interface MUST join the all-nodes multicast address
 // and the solicited-node multicast address of the tentative address." The Report of the join goes first.
+//
+// RFC 4861 sec 4.3: "MUST NOT be included when the source IP address is the unspecified address."
 void test_an_interface_that_comes_up_tests_its_link_local_address(void)
 {
     hosts_up(1u);
@@ -58,6 +60,11 @@ void test_an_interface_that_comes_up_tests_its_link_local_address(void)
 
 // RFC 4861 sec 6.3.7 has the Router Solicitation go to all routers from an address of the interface or from the
 // unspecified one, and sec 4.1 has no Source Link-Layer Address with the second.
+//
+// RFC 4861 sec 4.1: "MUST NOT be included if the Source Address is the unspecified address."
+// RFC 4861 sec 4.1: "Otherwise, it SHOULD be included on link layers that have addresses."
+// RFC 4861 sec 6.3.7: "The Source Link-Layer Address option SHOULD be set to the host's link-layer address, if the IP
+// source address is not the unspecified address."
 void test_a_host_asks_for_a_router(void)
 {
     hosts_up(1u);
@@ -105,6 +112,10 @@ void test_a_solicitation_that_comes_back_is_no_duplicate(void)
 }
 
 // RFC 7217 sec 6: a duplicate gets a new identifier, and the number of tries has a limit.
+//
+// RFC 4861 sec 7.2.1: "When a multicast-capable interface becomes enabled, the node MUST join the all-nodes multicast
+// address on that interface, as well as the solicited-node multicast address corresponding to each of the IP addresses
+// assigned to the interface."
 void test_a_duplicate_address_gets_a_new_identifier(void)
 {
     hosts_up(1u);
@@ -196,6 +207,18 @@ void test_a_full_ring_does_not_lose_the_test(void)
 // --- two neighbors -----------------------------------------------------------
 
 // RFC 4861 sec 7.2: the sender asks, the target answers, and the packet that waited goes.
+//
+// RFC 4861 sec 4.4: "This option MUST be included on link layers that have addresses when responding to multicast
+// solicitations."
+// RFC 4861 sec 4.4: "The option MUST be included for multicast solicitations in order to avoid infinite Neighbor
+// Solicitation 'recursion' when the peer node does not have a cache entry to return a Neighbor Advertisements message."
+// RFC 4861 sec 7.2.3: "the recipient SHOULD create or update the Neighbor Cache entry for the IP Source Address of the
+// solicitation."
+// RFC 4861 sec 7.2.4: "If the solicitation's IP Destination Address is a multicast address, the Target Link-Layer
+// option MUST be included in the advertisement."
+// RFC 4861 sec 7.2.4: "Otherwise, the Override flag SHOULD be set to one."
+// RFC 4861 sec 7.2.4: "Otherwise, the node MUST set the Solicited flag to one and unicast the advertisement to the
+// Source Address of the solicitation."
 void test_two_hosts_find_each_other(void)
 {
     hosts_up(2u);
@@ -229,6 +252,10 @@ void test_two_hosts_find_each_other(void)
 
 // RFC 4861 sec 7.2.4: "If the source of the solicitation is the unspecified address, the node MUST set the Solicited
 // flag to zero and multicast the advertisement to the all-nodes address."
+//
+// RFC 4861 sec 4.4: "It MUST NOT be set in multicast advertisements or in unsolicited unicast advertisements."
+// RFC 4861 sec 7.2.3: "If the Source Address is the unspecified address, the node MUST NOT create or update the
+// Neighbor Cache entry."
 void test_the_owner_defends_its_address(void)
 {
     hosts_up(1u);
@@ -255,6 +282,13 @@ void test_the_owner_defends_its_address(void)
 // RFC 4861 sec 7.1.1 and sec 7.1.2 have a node discard each of these. The good one of each pair is the control.
 // RFC 4861 sec 7.1.2: "A node MUST silently discard any received Neighbor Advertisement messages that do not satisfy
 // all of the following validity checks".
+//
+// RFC 4861 sec 4.3: "It MUST NOT be a multicast address."
+// RFC 4861 sec 4.4: "The Target Address MUST NOT be a multicast address."
+// RFC 4861 sec 7.2.3: "A valid Neighbor Solicitation that does not meet any of the following requirements MUST be
+// silently discarded:"
+// RFC 4861 sec 7.2.3: "If an entry does not already exist, the node SHOULD create a new one and set its reachability
+// state to STALE as specified in Section 7.3.3."
 void test_a_message_that_is_not_valid_changes_nothing(void)
 {
     static const Addr6 peer = {0xFEu, 0x80u, [15] = 0x77u};
@@ -313,6 +347,13 @@ void test_a_message_that_is_not_valid_changes_nothing(void)
 // --- a router ----------------------------------------------------------------
 
 // RFC 4861 sec 6.3.4 and RFC 4862 sec 5.5.3: the advertisement gives the router, the parameters and the address.
+//
+// RFC 4861 sec 7.2.1: "When a multicast-capable interface becomes enabled, the node MUST join the all-nodes multicast
+// address on that interface, as well as the solicited-node multicast address corresponding to each of the IP addresses
+// assigned to the interface."
+// RFC 4861 sec 7.2.6: "The Solicited flag MUST be set to zero, in order to avoid confusing the Neighbor Unreachability
+// Detection algorithm."
+// RFC 4861 sec 7.2.6: "If the node is a router, it MUST set the Router flag to one; otherwise, it MUST set it to zero."
 void test_a_router_advertisement_configures_a_host(void)
 {
     hosts_up(1u);
@@ -386,6 +427,9 @@ void test_an_advertisement_that_is_not_valid_configures_nothing(void)
 }
 
 // RFC 4862 sec 5.5.4: an address goes from preferred to deprecated and then away.
+//
+// RFC 4861 sec 7.2.1: "In such cases the node MUST join and leave the solicited-node multicast address corresponding to
+// the new and old addresses, respectively."
 void test_the_lifetimes_of_an_address_end(void)
 {
     hosts_up(1u);
@@ -785,6 +829,14 @@ void test_a_redirect_changes_the_next_hop(void)
 // --- the other addresses, and the interface ----------------------------------
 
 // RFC 4862 sec 5.4 has the test for an address of a person and of DHCPv6 too, and none for an anycast address.
+//
+// RFC 4861 sec 4.4: "It SHOULD NOT be set in solicited advertisements for anycast addresses and in solicited proxy
+// advertisements."
+// RFC 4861 sec 7.2.4: "or the Target Link-Layer Address option is not included, the Override flag SHOULD be set to
+// zero."
+// RFC 4861 sec 7.2.7: "the Override flag in Neighbor Advertisements SHOULD be set to 0, so that when multiple
+// advertisements are received, the first received advertisement is used rather than the most recently received
+// advertisement."
 void test_an_address_of_the_caller_gets_its_test(void)
 {
     static const Addr6 own = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0x55u};
@@ -932,6 +984,11 @@ void test_a_router_configures_the_hosts_of_its_link(void)
 // RFC 4861 sec 6.2.2: "A router MUST join the all-routers multicast address on an advertising interface." The
 // solicitations go there, and sec 6.2.6 has the answer after "a random delay within the range 0 through
 // MAX_RA_DELAY_TIME".
+//
+// RFC 4861 sec 6.2.1: "AdvSendAdvertisements MUST be FALSE by default so that a node will not accidentally start acting
+// as a router unless it is explicitly configured by system management to send Router Advertisements."
+// RFC 4861 sec 6.2.2: "A router MUST NOT send Router Advertisements out any interface that is not an advertising
+// interface."
 void test_a_router_answers_a_host_that_asks(void)
 {
 #if IDEMIP_ENABLE_ND6_ROUTER
@@ -959,6 +1016,11 @@ void test_a_router_answers_a_host_that_asks(void)
 
 // RFC 4861 sec 6.2.5: the final messages have a Router Lifetime of zero, and the interface then leaves the group of the
 // routers.
+//
+// RFC 4861 sec 6.2.5: "the router SHOULD transmit one or more (but not more than MAX_FINAL_RTR_ADVERTISEMENTS) final
+// multicast Router Advertisements on the interface with a Router Lifetime field of zero."
+// RFC 4861 sec 6.2.5: "the system SHOULD also depart from the all-routers IP multicast group on all interfaces on which
+// the router supports IP multicast"
 void test_a_router_that_stops_is_no_router_for_its_hosts(void)
 {
 #if IDEMIP_ENABLE_ND6_ROUTER
@@ -988,6 +1050,9 @@ void test_a_router_that_stops_is_no_router_for_its_hosts(void)
 
 // RFC 4861 sec 6.2.7: "Routers SHOULD inspect valid Router Advertisements sent by other routers and verify that the
 // routers are advertising consistent information on a link." The application hears of a message that does not agree.
+//
+// RFC 4861 sec 6.2.7: "Detected inconsistencies indicate that one or more routers might be misconfigured and SHOULD be
+// logged to system or network management."
 void test_a_router_hears_a_router_that_does_not_agree(void)
 {
 #if IDEMIP_ENABLE_ND6_ROUTER

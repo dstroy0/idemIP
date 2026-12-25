@@ -171,6 +171,7 @@ typedef struct
     uint32_t link_mtu;
     uint32_t rtr_solicit_ms;    // when the next sec 6.3.7 Router Solicitation is due
     uint32_t rtr_solicit_rt_ms; // the RFC 7559 sec 2 RT that the last solicitation armed, zero before it
+    uint32_t share_key;         // the RFC 4311 sec 2 word of the last router_select
     uint8_t cur_hop_limit;
     uint8_t rtr_solicits; // solicitations since the schedule began, held at MAX_RTR_SOLICITATIONS
     uint8_t neighbors;
@@ -220,6 +221,8 @@ EMBED_STATIC_ASSERT(IDEMIP_ND6_NUM_NEIGHBORS < IDEMIP_ND6_NONE && IDEMIP_ND6_NUM
                         IDEMIP_ND6_NUM_ROUTES < IDEMIP_ND6_NONE && IDEMIP_ND6_PENDING < IDEMIP_ND6_NONE &&
                         IDEMIP_ND6_ROUTER_PREFIX_SLOTS < IDEMIP_ND6_NONE,
                     "a table is wider than the index a result member carries");
+// RFC 4861 sec 6.3.4: "a host MUST retain at least two router addresses and SHOULD retain more."
+EMBED_STATIC_ASSERT(IDEMIP_ND6_NUM_ROUTERS >= 2u, "a host keeps two default routers at least");
 
 // The regions, at their offsets in the caller's borrow.
 #define ND6_IO(w) IDEMIP_ND6_IO(w)
@@ -758,6 +761,8 @@ static void nd6_drop_router(uint8_t *work, uint8_t ri)
 // neighbor as a router".
 static uint8_t nd6_router_lookup(uint8_t *work, const uint8_t *addr);
 
+// RFC 4861 sec 7.3.3: "the node MUST remove that router from the Default Router List and update the Destination Cache
+// as described in Section 6.3.5."
 static void nd6_drop_router_of(uint8_t *work, uint8_t ni)
 {
     const uint8_t ri = nd6_router_lookup(work, ND6_NEIGHBOR_AT(work, ni)->addr);
@@ -1217,6 +1222,22 @@ void idemip_nd6_neighbor_get(uint8_t *work)
 // missing entry is created in the state the caller names, and an entry that is there is revised by
 // sec 7.2.5's two rules. A full cache is BUSY, since sec 7.3.3 deletes an entry whose solicitations
 // go unanswered.
+//
+// RFC 4861 sec 7.2.5: "If the link layer has addresses and no Target Link-Layer Address option is included, the
+// receiving node SHOULD silently discard the received advertisement."
+// RFC 4861 sec 7.2.5: "the received advertisement MUST update the Neighbor Cache entry as follows:"
+// RFC 4861 sec 7.2.5: "The link-layer address in the Target Link-Layer Address option MUST be inserted in the cache (if
+// one is supplied and differs from the already recorded address)."
+// RFC 4861 sec 7.2.5: "If the Solicited flag is set, the state of the entry MUST be set to REACHABLE."
+// RFC 4861 sec 7.2.5: "the state MUST be set to STALE."
+// RFC 4861 sec 7.2.5: "The IsRouter flag in the cache entry MUST be set based on the Router flag in the received
+// advertisement."
+// RFC 4861 sec 7.3.1: "Receipt of other Neighbor Discovery messages, such as Router Advertisements and Neighbor
+// Advertisement with the Solicited flag set to zero, MUST NOT be treated as a reachability confirmation."
+// RFC 4861 sec 7.3.3: "the state SHOULD also be set to STALE to provide prompt verification that the path to the new
+// link-layer address is working."
+// RFC 4861 sec 7.3.3: "a node MUST compare the Router flag field in all received Neighbor Advertisement messages with
+// the IsRouter flag recorded in the Neighbor Cache entry."
 static void nd6_set_neighbor(uint8_t *work)
 {
     Nd6Io *io = ND6_IO(work);
@@ -1488,6 +1509,29 @@ static uint8_t nd6_destination_slot(uint8_t *work)
     return oldest;
 }
 
+// A new entry for the pair, with no next hop yet.
+static uint8_t nd6_destination_add(uint8_t *work, const uint8_t *dst, const uint8_t *src)
+{
+    Nd6Ctx *const ctx = ND6_CTX(work);
+    const uint8_t index = nd6_destination_slot(work);
+    Nd6Destination *const d = ND6_DESTINATION_AT(work, index);
+    *d = (Nd6Destination){0};
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = d->dst, .at = dst, .size = IDEMIP_IP6_ADDR_LEN);
+#if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
+    if (src != NULL)
+    {
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = d->src, .at = src, .size = IDEMIP_IP6_ADDR_LEN);
+    }
+#else
+    (void)src;
+#endif
+    d->neighbor = IDEMIP_ND6_NONE;
+    d->used = EMBED_TRUE;
+    d->used_ms = ctx->now_ms;
+    ctx->destinations++;
+    return index;
+}
+
 void idemip_nd6_dest_set(uint8_t *work)
 {
     if (!work)
@@ -1522,19 +1566,7 @@ void idemip_nd6_dest_set(uint8_t *work)
         {
             return; // sec 5.1 maps a destination onto a next hop, so a new entry needs one
         }
-        i = nd6_destination_slot(work);
-        Nd6Destination *d = ND6_DESTINATION_AT(work, i);
-        *d = (Nd6Destination){0};
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = d->dst, .at = a->dst, .size = IDEMIP_IP6_ADDR_LEN);
-#if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
-        if (a->src != NULL)
-        {
-            EMBED_CALL(proxim.read, ProximusCfg, .dst = d->src, .at = a->src, .size = IDEMIP_IP6_ADDR_LEN);
-        }
-#endif
-        d->neighbor = IDEMIP_ND6_NONE;
-        d->used = EMBED_TRUE;
-        ctx->destinations++;
+        i = nd6_destination_add(work, a->dst, a->src);
     }
     Nd6Destination *d = ND6_DESTINATION_AT(work, i);
     if (a->next_hop != NULL)
@@ -1562,10 +1594,9 @@ void idemip_nd6_dest_set(uint8_t *work)
 // all of the following validity checks". Dispatch holds the checks on the Hop Limit, the checksum,
 // the Code, the length and the option lengths. This entry holds the four that need the caches.
 //
-// The first-hop router of a destination is the next hop that its Destination Cache entry holds. The
-// caller installs that entry when it routes a packet (sec 5.2), and a router sends a Redirect only
-// for a packet that went through it. So a Redirect for a destination with no entry names no current
-// first-hop router, and it fails the check.
+// The first-hop router of a destination is the next hop that its Destination Cache entry holds. A
+// destination that lost its entry has the router that next-hop determination gives (sec 5.2), and
+// sec 8.3 makes a new entry for it.
 //
 // On OK the entry sends the destination to the Target, as sec 8.3 says. Target and Destination the
 // same make the Target on-link, and a different Target is a router. The caller applies a Target
@@ -1575,6 +1606,14 @@ void idemip_nd6_dest_set(uint8_t *work)
 // destination addresses concerned". An off-link Redirect changes the entry of that pair alone, and
 // one that does not name the source names no pair. An on-link Redirect changes every entry of the
 // destination whose first hop sent it.
+static uint8_t nd6_redirect_entry(uint8_t *work, const uint8_t *dst);
+
+// RFC 4861 sec 8.1: "A host MUST NOT consider a redirect invalid just because the Target Address of the redirect is not
+// covered under one of the link's prefixes."
+//
+// RFC 4861 sec 8.3: "A host receiving a valid redirect SHOULD update its Destination Cache accordingly so that
+// subsequent traffic goes to the specified target."
+// RFC 4861 sec 8.3: "If the Target and Destination Addresses are the same, the host MUST treat the Target as on-link."
 void idemip_nd6_redirect(uint8_t *work)
 {
     if (!work)
@@ -1613,10 +1652,11 @@ void idemip_nd6_redirect(uint8_t *work)
 #endif
     // "The IP source address of the Redirect is the same as the current first-hop router for the
     // specified ICMP Destination Address."
+    const uint8_t made = nd6_redirect_entry(work, dst);
     for (uint8_t i = 0u; i < ND6_DESTINATIONS; i++)
     {
         Nd6Destination *d = ND6_DESTINATION_AT(work, i);
-        if (!d->used || !nd6_addr_eq(d->dst, dst) || !nd6_addr_eq(d->next_hop, a->src))
+        if (i != made && (!d->used || !nd6_addr_eq(d->dst, dst) || !nd6_addr_eq(d->next_hop, a->src)))
         {
             continue;
         }
@@ -1645,6 +1685,15 @@ void idemip_nd6_redirect(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// RFC 4861 sec 4.6.2: "if the L flag is not set a host MUST NOT conclude that an address derived from the prefix is
+// off-link."
+//
+// RFC 4861 sec 4.6.2: "A router SHOULD NOT send a prefix option for the link-local prefix and a host SHOULD ignore such
+// a prefix option."
+// RFC 4861 sec 5.1: "Received Router Advertisements SHOULD NOT modify the invalidation timer for the link-local
+// prefix."
+// RFC 4861 sec 6.3.4: "a Prefix Information option with the on-link flag set to zero conveys no information concerning
+// on-link determination and MUST NOT be interpreted to mean that addresses covered by the prefix are off-link."
 void idemip_nd6_prefix_set(uint8_t *work)
 {
     if (!work)
@@ -1733,29 +1782,8 @@ void idemip_nd6_prefix_set(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-void idemip_nd6_prefix_on_link(uint8_t *work)
+static embed_bool nd6_on_link(uint8_t *work, const uint8_t *addr, uint8_t *index)
 {
-    if (!work)
-    {
-        return;
-    }
-    Nd6Io *io = ND6_IO(work);
-    Nd6Ctx *ctx = ND6_CTX(work);
-    io->status = IDEMIP_ERR;
-    io->prefix = IDEMIP_ND6_NONE;
-    io->on_link = EMBED_FALSE;
-    if (!ctx->ready || io->prefix_args.prefix == NULL)
-    {
-        return;
-    }
-    // RFC 4861 sec 5.2: "The sender performs a longest prefix match against the Prefix List to
-    // determine whether the packet's destination is on- or off-link." RFC 5942 sec 3 leaves the
-    // Prefix List as the only source of on-link information here, with the link-local prefix
-    // "effectively considered a permanent entry", and sec 5.2 treats a multicast destination as
-    // on-link. RFC 5942 sec 3 point 2: a destination with no such information is off-link, which is
-    // an answer rather than a failure, so this reports OK either way.
-    ctx->now_ms = io->tick_args.now_ms;
-    const uint8_t *addr = io->prefix_args.prefix;
     uint8_t best_len = 0u;
     embed_bool matched = EMBED_FALSE;
     if (nd6_is_multicast(addr) || nd6_is_link_local(addr))
@@ -1782,10 +1810,35 @@ void idemip_nd6_prefix_on_link(uint8_t *work)
         {
             best_len = p->prefix_len;
             matched = EMBED_TRUE;
-            io->prefix = i;
+            *index = i;
         }
     }
-    io->on_link = matched;
+    return matched;
+}
+
+void idemip_nd6_prefix_on_link(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Nd6Io *io = ND6_IO(work);
+    Nd6Ctx *ctx = ND6_CTX(work);
+    io->status = IDEMIP_ERR;
+    io->prefix = IDEMIP_ND6_NONE;
+    io->on_link = EMBED_FALSE;
+    if (!ctx->ready || io->prefix_args.prefix == NULL)
+    {
+        return;
+    }
+    // RFC 4861 sec 5.2: "The sender performs a longest prefix match against the Prefix List to
+    // determine whether the packet's destination is on- or off-link." RFC 5942 sec 3 leaves the
+    // Prefix List as the only source of on-link information here, with the link-local prefix
+    // "effectively considered a permanent entry", and sec 5.2 treats a multicast destination as
+    // on-link. RFC 5942 sec 3 point 2: a destination with no such information is off-link, which is
+    // an answer rather than a failure, so this reports OK either way.
+    ctx->now_ms = io->tick_args.now_ms;
+    io->on_link = nd6_on_link(work, io->prefix_args.prefix, &io->prefix);
     io->status = IDEMIP_OK;
 }
 
@@ -1804,6 +1857,8 @@ void idemip_nd6_router_any(uint8_t *work)
     }
 }
 
+// RFC 4861 sec 4.2: "A Lifetime of 0 indicates that the router is not a default router and SHOULD NOT appear on the
+// default router list."
 void idemip_nd6_router_set(uint8_t *work)
 {
     if (!work)
@@ -2105,11 +2160,9 @@ static void nd6_pick(Nd6Pick *pick, uint32_t key, uint32_t weight, uint8_t index
 // two picks: the routes to a reachable router, and the routes to one that is not. The best reachable
 // one wins. The best unreachable one is the router that sec 3.5 probes, when it ranks above the
 // winner. RFC 8028 sec 3.2 ranks a router that advertised the prefix of the source above the rest.
-static void nd6_route_search(uint8_t *work, Nd6Pick *live, Nd6Pick *dead)
+static void nd6_route_search(uint8_t *work, const uint8_t *dst, const uint8_t *src, Nd6Pick *live, Nd6Pick *dead)
 {
-    const uint8_t *const dst = ND6_IO(work)->router_args.dst;
-    const uint8_t *const src = ND6_IO(work)->router_args.src;
-    const uint32_t share_key = ND6_IO(work)->router_args.share_key;
+    const uint32_t share_key = ND6_CTX(work)->share_key;
     for (uint8_t i = 0u; i < ND6_ROUTERS; i++)
     {
         const Nd6Router *r = ND6_ROUTER_AT(work, i);
@@ -2138,6 +2191,39 @@ static void nd6_route_search(uint8_t *work, Nd6Pick *live, Nd6Pick *dead)
         nd6_pick((level != ND6_LEVEL_SUSPECT) ? live : dead, nd6_route_key(advertised, rt->prefix_len, rt->rank, level),
                  nd6_share_weight(share_key, dst, rt->router), i, EMBED_TRUE);
     }
+}
+
+// RFC 4861 sec 8.3: "If no Destination Cache entry exists for the destination, an implementation SHOULD create such an
+// entry." The sender must be the first hop that next-hop determination gives for the pair of the packet. A packet that
+// went to a router left a Neighbor Cache entry for it, so a router of unknown reachability is not the first hop. The
+// result is the new entry, or none where the pair has one or the check fails.
+static uint8_t nd6_redirect_entry(uint8_t *work, const uint8_t *dst)
+{
+    const Nd6RedirectArgs *const a = &ND6_IO(work)->redirect_args;
+    uint8_t prefix = IDEMIP_ND6_NONE;
+#if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
+    if (a->redirected_src == NULL)
+    {
+        return IDEMIP_ND6_NONE;
+    }
+#endif
+    for (uint8_t i = 0u; i < ND6_DESTINATIONS; i++)
+    {
+        if (nd6_dest_is(ND6_DESTINATION_AT(work, i), dst, a->redirected_src))
+        {
+            return IDEMIP_ND6_NONE;
+        }
+    }
+    Nd6Pick live = {0};
+    Nd6Pick dead = {0};
+    nd6_route_search(work, dst, a->redirected_src, &live, &dead);
+    if (!live.found || (live.key & ND6_LEVEL_MASK) == ND6_LEVEL_UNKNOWN || nd6_on_link(work, dst, &prefix))
+    {
+        return IDEMIP_ND6_NONE;
+    }
+    const uint8_t *const hop =
+        live.route ? ND6_ROUTE_AT(work, live.index)->router : ND6_ROUTER_AT(work, live.index)->addr;
+    return nd6_addr_eq(hop, a->src) ? nd6_destination_add(work, dst, a->redirected_src) : (uint8_t)IDEMIP_ND6_NONE;
 }
 
 // RFC 4861 sec 6.3.6 rule 2: with no router known reachable, "routers SHOULD be selected in a
@@ -2203,7 +2289,8 @@ void idemip_nd6_router_select(uint8_t *work)
     Nd6Pick live = {0};
     Nd6Pick dead = {0};
     const uint8_t *src = io->router_args.src;
-    nd6_route_search(work, &live, &dead);
+    ctx->share_key = io->router_args.share_key;
+    nd6_route_search(work, io->router_args.dst, src, &live, &dead);
     Nd6Pick pick = live;
     if (!pick.found && dead.found && dead.route)
     {
@@ -2438,6 +2525,7 @@ void idemip_nd6_router_prefix_find(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// RFC 4861 sec 7.2.2: "the number of queued packets per neighbor SHOULD be limited to some small value."
 void idemip_nd6_pending_push(uint8_t *work)
 {
     if (!work)
@@ -2545,6 +2633,15 @@ static void nd6_report_params(uint8_t *work)
     io->other = ctx->other;
 }
 
+// RFC 4861 sec 6.3.4: "a host MUST NOT interpret the unspecified value as meaning change back to the default value that
+// was in use before the first Router Advertisement was received."
+//
+// RFC 4861 sec 6.3.4: "If the received Cur Hop Limit value is non-zero, the host SHOULD set its CurHopLimit variable to
+// the received value."
+// RFC 4861 sec 6.3.4: "If the received Reachable Time value is non-zero, the host SHOULD set its BaseReachableTime
+// variable to the received value."
+// RFC 4861 sec 6.3.4: "If the new value differs from the previous value, the host SHOULD re-compute a new random
+// ReachableTime value."
 void idemip_nd6_params_set(uint8_t *work)
 {
     if (!work)
@@ -2708,6 +2805,15 @@ static uint32_t nd6_soonest(uint8_t *work, uint32_t now)
 // RFC 4861 sec 6.3.5 ages the Prefix List and the Default Router List, and sec 7.3.3 walks the
 // reachability machine. One event comes back per sweep, a released frame before a due solicitation,
 // since a released frame carries the descriptor the caller has to unpin.
+//
+// RFC 4861 sec 6.3.4: "an implementation SHOULD ensure that a new random value gets re-computed at least once every few
+// hours."
+// RFC 4861 sec 7.2.2: "While awaiting a response, the sender SHOULD retransmit Neighbor Solicitation messages
+// approximately every RetransTimer milliseconds, even in the absence of additional traffic to the neighbor."
+// RFC 4861 sec 7.2.2: "Retransmissions MUST be rate-limited to at most one solicitation per neighbor every RetransTimer
+// milliseconds."
+// RFC 4861 sec 7.3.3: "If address resolution fails, the entry SHOULD be deleted, so that subsequent traffic to that
+// neighbor invokes the next-hop determination procedure again."
 static void nd6_sweep(uint8_t *work)
 {
     Nd6Io *io = ND6_IO(work);

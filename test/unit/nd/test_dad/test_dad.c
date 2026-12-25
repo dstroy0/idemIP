@@ -987,9 +987,11 @@ static void pass_at_1000(uint8_t *w, const uint8_t *addr)
 }
 
 #if IDEMIP_ENABLE_ND6_GRATUITOUS_NA
-// "a node SHOULD send up to MAX_NEIGHBOR_ADVERTISEMENT Neighbor Advertisement messages", "These
+// RFC 9131 sec 6.1.2: "a node SHOULD send up to MAX_NEIGHBOR_ADVERTISEMENT Neighbor Advertisement messages", "These
 // advertisements MUST be separated by at least RetransTimer seconds", and without Optimistic DAD the
 // first "SHOULD be sent as soon as" "An address changes the state from tentative to preferred".
+//
+// RFC 4861 sec 7.2.6: "These advertisements MUST be separated by at least RetransTimer seconds."
 void test_a_global_address_that_passes_announces_itself_retrans_timer_apart(void)
 {
     pass_at_1000(work_a, g_global);

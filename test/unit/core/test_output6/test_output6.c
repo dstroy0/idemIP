@@ -648,6 +648,14 @@ void test_path6_reports_and_sends_nothing(void)
 
 // RFC 4861 sec 7.2.2: the solicitation goes to the solicited-node group from the source of the packet, and the packet
 // goes when the answer is there.
+//
+// RFC 4861 sec 4.3: "Otherwise, on link layers that have addresses this option MUST be included in multicast
+// solicitations and SHOULD be included in unicast solicitations."
+// RFC 4861 sec 7.2.2: "Otherwise, the sender SHOULD include its link-layer address (if it has one) as a Source
+// Link-Layer Address option."
+// RFC 4861 sec 7.2.2: "While waiting for address resolution to complete, the sender MUST, for each neighbor, retain a
+// small queue of packets waiting for address resolution to complete."
+// RFC 4861 sec 7.2.2: "The queue MUST hold at least one packet, and MAY contain more."
 void test_a_packet_waits_for_the_address_of_its_neighbor(void)
 {
     OutputSend6Args args = packet(g_peer, 20u);
@@ -674,6 +682,14 @@ void test_a_packet_waits_for_the_address_of_its_neighbor(void)
 }
 
 // The source of the packet that waits is the one of the solicitation, whichever place of the interface has it.
+//
+// RFC 4861 sec 4.3: "Otherwise, on link layers that have addresses this option MUST be included in multicast
+// solicitations and SHOULD be included in unicast solicitations."
+// RFC 4861 sec 7.2.2: "If the source address of the packet prompting the solicitation is the same as one of the
+// addresses assigned to the outgoing interface, that address SHOULD be placed in the IP Source Address of the outgoing
+// solicitation."
+// RFC 4861 sec 7.2.2: "If the solicitation is being sent to a solicited-node multicast address, the sender MUST include
+// its link-layer address (if it has one) as a Source Link-Layer Address option."
 void test_a_solicitation_has_the_source_of_the_packet_that_waits(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(g_peer1, 20u));

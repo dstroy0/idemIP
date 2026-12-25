@@ -1403,6 +1403,12 @@ static IdemIpStatus redirect(void)
 
 // RFC 4861 sec 4.5 and sec 8.2: the target, the destination of the packet, the hardware address of the target "if
 // known", and as much of the packet as the minimum MTU has room for.
+//
+// RFC 4861 sec 4.5: "It MUST be initialized to zero by the sender and MUST be ignored by the receiver."
+// RFC 4861 sec 4.5: "It SHOULD be included (if known)."
+// RFC 4861 sec 4.6.3: "They MUST be initialized to zero by the sender and MUST be ignored by the receiver."
+// RFC 4861 sec 9: "The amount of data to include in the Redirected Header option MUST be limited so that the entire
+// redirect packet does not exceed the minimum MTU required to support IPv6 as specified in [IPv6]."
 void test_the_redirect_of_a_router(void)
 {
 #if IDEMIP_ENABLE_FORWARD

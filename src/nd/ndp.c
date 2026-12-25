@@ -346,6 +346,10 @@ static embed_bool ndp_member(uint8_t *work, const uint8_t *group, embed_bool joi
 // RFC 4862 sec 5.4.2 has the node join the solicited-node group before the first solicitation, so one whose Report
 // waits for the ring waits too. A call for a group that the node is in changes nothing, and it is BUSY as long as a
 // Report waits. False where that is so.
+//
+// RFC 4861 sec 7.2.1: "When a multicast-capable interface becomes enabled, the node MUST join the all-nodes multicast
+// address on that interface, as well as the solicited-node multicast address corresponding to each of the IP addresses
+// assigned to the interface."
 static embed_bool ndp_join(uint8_t *work, uint8_t index)
 {
     NdpRow *const row = NDP_ROW_AT(work, index);
@@ -360,6 +364,9 @@ static embed_bool ndp_join(uint8_t *work, uint8_t index)
 }
 
 // A row that has no address leaves its group, if no other address has the same group. False where a message waits.
+//
+// RFC 4861 sec 7.2.1: "a node MUST NOT leave the solicited-node multicast group until all assigned addresses
+// corresponding to that multicast address have been removed."
 static embed_bool ndp_leave(uint8_t *work, uint8_t index)
 {
     NdpRow *const row = NDP_ROW_AT(work, index);
@@ -383,6 +390,9 @@ static embed_bool ndp_leave(uint8_t *work, uint8_t index)
 }
 
 // True where the group of a row is not what its state has: 1 for a join that is due, and 2 for a leave.
+//
+// RFC 4861 sec 7.2.1: "In such cases the node MUST join and leave the solicited-node multicast address corresponding to
+// the new and old addresses, respectively."
 static uint8_t ndp_group_due(const NdpRow *row)
 {
     const embed_bool joined = (embed_bool)((row->flags & NDP_JOINED) != 0u);
@@ -395,6 +405,9 @@ static uint8_t ndp_group_due(const NdpRow *row)
 
 // RFC 4861 sec 6.2.2: "A router MUST join the all-routers multicast address on an advertising interface." True where
 // that is not what the interface has.
+//
+// RFC 4861 sec 6.2.5: "the system SHOULD also depart from the all-routers IP multicast group on all interfaces on which
+// the router supports IP multicast"
 static embed_bool ndp_routers_due(uint8_t *work)
 {
 #if IDEMIP_ENABLE_ND6_ROUTER
@@ -557,6 +570,8 @@ static void ndp_ra_announce(uint8_t *work)
 #endif
 }
 
+static void ndp_variables(uint8_t *work, const NdpInputArgs *args);
+
 // The next Router Advertisement, where one is due and the ring takes it.
 static embed_bool ndp_advertise(uint8_t *work)
 {
@@ -581,6 +596,10 @@ static embed_bool ndp_advertise(uint8_t *work)
         Ra.build(ra);
         // Explicit cast narrows the length, which the room bounds.
         ctx->advert_len = (uint16_t)io->len;
+        if (ctx->advert_len != 0u)
+        {
+            ndp_variables(work, &(NdpInputArgs){.msg = msg, .len = ctx->advert_len});
+        }
     }
     if (ctx->advert_len == 0u || ndp_give(work, src, io->dst, msg, ctx->advert_len) == IDEMIP_BUSY)
     {
@@ -596,6 +615,20 @@ static embed_bool ndp_advertise(uint8_t *work)
 
 // A Neighbor Advertisement for a row. RFC 4861 sec 7.2.4: "The Target Address of the advertisement is copied from the
 // Target Address of the solicitation."
+//
+// RFC 4861 sec 4.4: "It MUST be initialized to zero by the sender and MUST be ignored by the receiver."
+// RFC 4861 sec 4.4: "This option MUST be included on link layers that have addresses when responding to multicast
+// solicitations."
+// RFC 4861 sec 4.4: "When responding to a unicast Neighbor Solicitation this option SHOULD be included."
+// RFC 4861 sec 4.4: "The option MUST be included for multicast solicitations in order to avoid infinite Neighbor
+// Solicitation 'recursion' when the peer node does not have a cache entry to return a Neighbor Advertisements message."
+// RFC 4861 sec 6.2.5: "the host MUST ensure that subsequent Neighbor Advertisement messages sent from the interface
+// have the Router flag set to zero."
+// RFC 4861 sec 7.2.4: "If the solicitation's IP Destination Address is a multicast address, the Target Link-Layer
+// option MUST be included in the advertisement."
+// RFC 4861 sec 7.2.4: "if the node is a router, it MUST set the Router flag to one; otherwise, it MUST set the flag to
+// zero."
+// RFC 4861 sec 7.2.6: "If the node is a router, it MUST set the Router flag to one; otherwise, it MUST set it to zero."
 static void ndp_advert(uint8_t *work, uint8_t index, const uint8_t *dst, uint8_t flags, NdpOwed *note)
 {
     const NdpRow *const row = NDP_ROW_AT(work, index);
@@ -611,6 +644,9 @@ static void ndp_advert(uint8_t *work, uint8_t index, const uint8_t *dst, uint8_t
 // RFC 4862 sec 5.4.2: "the IP source is set to the unspecified address, and the IP destination is set to the
 // solicited-node multicast address of the target address." RFC 7527 sec 4.1 has the nonce. False where the message
 // finds no place, and the test then has it due again.
+//
+// RFC 4861 sec 4.3: "It MUST be initialized to zero by the sender and MUST be ignored by the receiver."
+// RFC 4861 sec 4.3: "MUST NOT be included when the source IP address is the unspecified address."
 static embed_bool ndp_probe(uint8_t *work, uint8_t index, const uint8_t *nonce)
 {
     const NdpCtx *const ctx = NDP_CTX(work);
@@ -732,6 +768,9 @@ static void ndp_duplicate(uint8_t *work, uint8_t index, embed_bool disable)
 }
 
 // What the last call of dad.h reported for a row. False where its solicitation waits for the ring.
+//
+// RFC 4861 sec 7.2.6: "The Solicited flag MUST be set to zero, in order to avoid confusing the Neighbor Unreachability
+// Detection algorithm."
 static embed_bool ndp_tested(uint8_t *work, uint8_t index)
 {
     NdpRow *const row = NDP_ROW_AT(work, index);
@@ -802,6 +841,8 @@ typedef struct
 
 // RFC 2464 sec 4: "The Interface Identifier is then formed from the EUI-64 by complementing the "Universal/Local" (U/L)
 // bit". False where there is no identifier, or no next one.
+//
+// RFC 4861 sec 2.3: "All interfaces on routers MUST have a link-local address."
 static embed_bool ndp_identify(uint8_t *work, const uint8_t *prefix, NdpKind kind, uint8_t *counter, uint8_t *iid)
 {
     const NdpBindArgs *const cfg = &NDP_CTX(work)->cfg;
@@ -958,6 +999,28 @@ static void ndp_temporary(uint8_t *work, const uint8_t *prefix, embed_bool delay
 
 // The first option of a type that is @p units long, or null. dispatch and input have the length of each option as
 // valid.
+//
+// RFC 4861 sec 4.1, sec 4.2, sec 4.3, sec 4.4 and sec 9: "Receivers MUST silently ignore any options they do not
+// recognize and continue processing the message."
+// RFC 4861 sec 4.6.1: "These options MUST be silently ignored for other Neighbor Discovery messages."
+// RFC 4861 sec 4.6.3 and sec 4.6.4: "This option MUST be silently ignored for other Neighbor Discovery messages."
+// RFC 4861 sec 6.1.1, sec 6.1.2, sec 7.1.1, sec 7.1.2 and sec 8.1: "The contents of the Reserved field, and of any
+// unrecognized options, MUST be ignored."
+// RFC 4861 sec 6.1.1: "The contents of any defined options that are not specified to be used with Router Solicitation
+// messages MUST be ignored and the packet processed as normal."
+// RFC 4861 sec 6.1.2: "The contents of any defined options that are not specified to be used with Router Advertisement
+// messages MUST be ignored and the packet processed as normal."
+// RFC 4861 sec 7.1.1: "The contents of any defined options that are not specified to be used with Neighbor Solicitation
+// messages MUST be ignored and the packet processed as normal."
+// RFC 4861 sec 7.1.2: "The contents of any defined options that are not specified to be used with Neighbor
+// Advertisement messages MUST be ignored and the packet processed as normal."
+// RFC 4861 sec 8.1: "The contents of any defined options that are not specified to be used with Redirect messages MUST
+// be ignored and the packet processed as normal."
+// RFC 4861 sec 9: "all nodes MUST silently ignore any options they do not recognize in received ND packets and continue
+// processing the packet."
+// RFC 4861 sec 9: "All options specified in this document MUST be recognized."
+// RFC 4861 sec 9: "A node MUST NOT ignore valid options just because the ND message contains unrecognized ones."
+// RFC 4861 sec 9: "receivers MUST be prepared to process them independently of their order."
 static const uint8_t *ndp_option(const NdpInputArgs *args, size_t header, uint8_t type, uint8_t units)
 {
     for (size_t at = header; at < args->len; at += idemip_icmp6_nd_opt_len(args->msg + at))
@@ -1153,6 +1216,9 @@ static void ndp_option_in(uint8_t *work, const uint8_t *option, const uint8_t *r
 
 // RFC 4861 sec 6.2.7: "Routers SHOULD inspect valid Router Advertisements sent by other routers and verify that the
 // routers are advertising consistent information on a link."
+//
+// RFC 4861 sec 6.2.7: "Detected inconsistencies indicate that one or more routers might be misconfigured and SHOULD be
+// logged to system or network management."
 static void ndp_compare(uint8_t *work, const NdpInputArgs *args)
 {
 #if IDEMIP_ENABLE_ND6_ROUTER
@@ -1166,7 +1232,38 @@ static void ndp_compare(uint8_t *work, const NdpInputArgs *args)
 #endif
 }
 
+// The variables of RFC 4861 sec 6.3.2, from an advertisement. A host takes them from the message of a router. A router
+// takes them from its own message, since sec 6.2.1 has "external router behavior MUST be the same as host behavior with
+// respect to these variables." The flags are for a DHCPv6 client, and a router is none for its own message.
+static void ndp_variables(uint8_t *work, const NdpInputArgs *args)
+{
+    const NdpBindArgs *const cfg = &NDP_CTX(work)->cfg;
+    const uint8_t *const msg = args->msg;
+    const uint8_t flags = idemip_icmp6_ra_flags(msg);
+    const uint8_t *const link = ndp_option(args, IDEMIP_ICMP6_RA_HDR_LEN, IDEMIP_ICMP6_ND_OPT_MTU, 1u);
+    Nd6Io *const nd = ndp_cache(work);
+    Nd6.params_get(cfg->nd6);
+    const embed_bool managed = nd->managed;
+    const embed_bool other = nd->other;
+    nd->params_args =
+        (Nd6ParamsArgs){.reachable_time_ms = idemip_icmp6_ra_reachable(msg),
+                        .retrans_timer_ms = idemip_icmp6_ra_retrans(msg),
+                        .link_mtu = (link != NULL) ? idemip_rd32(link + IDEMIP_ICMP6_ND_OPT_OFF_MTU) : 0u,
+                        .rand = ndp_random(work),
+                        .cur_hop_limit = idemip_icmp6_ra_cur_hop(msg),
+                        .managed = cfg->router ? managed : (embed_bool)((flags & IDEMIP_ICMP6_RA_FLAG_M) != 0u),
+                        .other = cfg->router ? other : (embed_bool)((flags & IDEMIP_ICMP6_RA_FLAG_O) != 0u)};
+    Nd6.params_set(cfg->nd6);
+    ndp_tell(work, (nd->managed != managed || nd->other != other) ? IDEMIP_NDP_EV_CONFIG : 0u);
+}
+
 // RFC 4861 sec 6.1.2 and sec 6.3.4. RFC 4862 sec 5.4.2 has the delay of a test for an advertisement to a group.
+//
+// RFC 4861 sec 4.6.2: "The Prefix Information option appears in Router Advertisement packets and MUST be silently
+// ignored for other messages."
+// RFC 4861 sec 6.3.4: "the receipt of a Router Advertisement MUST NOT invalidate all information received in a previous
+// advertisement or from another source."
+// RFC 4861 sec 9: "a receiver MUST NOT associate any action with the absence of an option in a particular packet."
 static embed_bool ndp_router_advert(uint8_t *work, const NdpInputArgs *args)
 {
     const NdpBindArgs *const cfg = &NDP_CTX(work)->cfg;
@@ -1182,20 +1279,8 @@ static embed_bool ndp_router_advert(uint8_t *work, const NdpInputArgs *args)
     }
     const uint8_t flags = idemip_icmp6_ra_flags(msg);
     const uint8_t *const lladdr = ndp_lladdr(args, IDEMIP_ICMP6_RA_HDR_LEN, IDEMIP_ICMP6_ND_OPT_SLLA);
-    const uint8_t *const link = ndp_option(args, IDEMIP_ICMP6_RA_HDR_LEN, IDEMIP_ICMP6_ND_OPT_MTU, 1u);
     Nd6Io *const nd = ndp_cache(work);
-    Nd6.params_get(cfg->nd6);
-    const embed_bool managed = nd->managed;
-    const embed_bool other = nd->other;
-    nd->params_args = (Nd6ParamsArgs){.reachable_time_ms = idemip_icmp6_ra_reachable(msg),
-                                      .retrans_timer_ms = idemip_icmp6_ra_retrans(msg),
-                                      .link_mtu = (link != NULL) ? idemip_rd32(link + IDEMIP_ICMP6_ND_OPT_OFF_MTU) : 0u,
-                                      .rand = ndp_random(work),
-                                      .cur_hop_limit = idemip_icmp6_ra_cur_hop(msg),
-                                      .managed = (embed_bool)((flags & IDEMIP_ICMP6_RA_FLAG_M) != 0u),
-                                      .other = (embed_bool)((flags & IDEMIP_ICMP6_RA_FLAG_O) != 0u)};
-    Nd6.params_set(cfg->nd6);
-    ndp_tell(work, (nd->managed != managed || nd->other != other) ? IDEMIP_NDP_EV_CONFIG : 0u);
+    ndp_variables(work, args);
     // Explicit cast narrows the preference, which the mask holds to two bits.
     nd->router_args =
         (Nd6RouterArgs){.addr = args->src,
@@ -1223,6 +1308,8 @@ static embed_bool ndp_router_advert(uint8_t *work, const NdpInputArgs *args)
 
 // What a message says of the hardware address of a neighbor. An entry that is there keeps its IsRouter flag where the
 // message has no word on it.
+//
+// RFC 4861 sec 7.2.3: "If a Neighbor Cache entry already exists, its IsRouter flag MUST NOT be modified."
 static void ndp_neighbor(uint8_t *work, const Nd6NeighborArgs *says, embed_bool keeps)
 {
     uint8_t *const cache = NDP_CTX(work)->cfg.nd6;
@@ -1242,6 +1329,13 @@ static void ndp_neighbor(uint8_t *work, const Nd6NeighborArgs *says, embed_bool 
 
 // RFC 4861 sec 8.3. Sec 8.1 has the checks, and nd6.h has those that need the caches. A router "MUST NOT update its
 // routing tables upon receipt of a Redirect" (sec 8.2).
+//
+// RFC 4861 sec 8.3: "If a Neighbor Cache entry is created for the target, its reachability state MUST be set to STALE
+// as specified in Section 7.3.3."
+// RFC 4861 sec 8.3: "If a cache entry already existed and it is updated with a different link-layer address, its
+// reachability state MUST also be set to STALE."
+// RFC 4861 sec 8.3: "If the Target Address is not the same as the Destination Address, the host MUST set IsRouter to
+// TRUE for the target."
 static embed_bool ndp_redirect(uint8_t *work, const NdpInputArgs *args)
 {
     const NdpBindArgs *const cfg = &NDP_CTX(work)->cfg;
@@ -1280,6 +1374,22 @@ static embed_bool ndp_redirect(uint8_t *work, const NdpInputArgs *args)
 // address for which the node is providing proxy service, or the Target Link-Layer Address option is not included, the
 // Override flag SHOULD be set to zero." RFC 4429 sec 3.3 has the same for an optimistic address. Sec 7.2.7 has the
 // delay of an anycast address. An answer that finds no place is not kept, since the neighbor asks again.
+//
+// RFC 4861 sec 4.4: "It MUST NOT be set in multicast advertisements or in unsolicited unicast advertisements."
+// RFC 4861 sec 4.4: "It SHOULD NOT be set in solicited advertisements for anycast addresses and in solicited proxy
+// advertisements."
+// RFC 4861 sec 7.2.4: "Otherwise, the Override flag SHOULD be set to one."
+// RFC 4861 sec 7.2.4: "If the source of the solicitation is the unspecified address, the node MUST set the Solicited
+// flag to zero and multicast the advertisement to the all-nodes address."
+// RFC 4861 sec 7.2.4: "Otherwise, the node MUST set the Solicited flag to one and unicast the advertisement to the
+// Source Address of the solicitation."
+// RFC 4861 sec 7.2.4: "If the Target Address is an anycast address, the sender SHOULD delay sending a response for a
+// random time between 0 and MAX_ANYCAST_DELAY_TIME seconds."
+// RFC 4861 sec 7.2.7: "Neighbor Advertisements sent in response to a Neighbor Solicitation SHOULD be delayed by a
+// random time between 0 and MAX_ANYCAST_DELAY_TIME to reduce the probability of network congestion."
+// RFC 4861 sec 7.2.7: "the Override flag in Neighbor Advertisements SHOULD be set to 0, so that when multiple
+// advertisements are received, the first received advertisement is used rather than the most recently received
+// advertisement."
 static void ndp_reply(uint8_t *work, uint8_t index, const uint8_t *asker, embed_bool optimistic)
 {
     const embed_bool anycast = (embed_bool)((NDP_ROW_AT(work, index)->flags & NDP_ANYCAST) != 0u);
@@ -1296,6 +1406,19 @@ static void ndp_reply(uint8_t *work, uint8_t index, const uint8_t *asker, embed_
 }
 
 // RFC 4861 sec 7.1.1 and sec 7.2.3, and RFC 4862 sec 5.4.3 for a tentative address.
+//
+// RFC 4861 sec 4.3: "It MUST NOT be a multicast address."
+// RFC 4861 sec 7.2.3: "A valid Neighbor Solicitation that does not meet any of the following requirements MUST be
+// silently discarded:"
+// RFC 4861 sec 7.2.3: "the recipient SHOULD create or update the Neighbor Cache entry for the IP Source Address of the
+// solicitation."
+// RFC 4861 sec 7.2.3: "If an entry does not already exist, the node SHOULD create a new one and set its reachability
+// state to STALE as specified in Section 7.3.3."
+// RFC 4861 sec 7.2.3: "the cached address should be replaced by the received address, and the entry's reachability
+// state MUST be set to STALE."
+// RFC 4861 sec 7.2.3: "If a Neighbor Cache entry is created, the IsRouter flag SHOULD be set to FALSE."
+// RFC 4861 sec 7.2.3: "If the Source Address is the unspecified address, the node MUST NOT create or update the
+// Neighbor Cache entry."
 static embed_bool ndp_solicited(uint8_t *work, const NdpInputArgs *args)
 {
     static const uint8_t groups[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, [11] = 0x01u, [12] = 0xFFu};
@@ -1346,6 +1469,9 @@ static embed_bool ndp_solicited(uint8_t *work, const NdpInputArgs *args)
 }
 
 // RFC 4861 sec 7.1.2 and sec 7.2.5, and RFC 4862 sec 5.4.4 for an address of this interface.
+//
+// RFC 4861 sec 4.4: "The Target Address MUST NOT be a multicast address."
+// RFC 4861 sec 7.2.5: "If no entry exists, the advertisement SHOULD be silently discarded."
 static embed_bool ndp_advertised(uint8_t *work, const NdpInputArgs *args)
 {
     const NdpBindArgs *const cfg = &NDP_CTX(work)->cfg;
@@ -1397,10 +1523,18 @@ static embed_bool ndp_advertised(uint8_t *work, const NdpInputArgs *args)
 
 // RFC 4861 sec 6.1.1 and sec 6.2.6. A host discards a Router Solicitation. A router learns the hardware address, and an
 // interface that advertises answers.
+//
+// RFC 4861 sec 6.1.1: "Hosts MUST silently discard any received Router Solicitation Messages."
+// RFC 4861 sec 6.2.6: "A host MUST silently discard any received Router Solicitation messages."
+// RFC 4861 sec 6.2.6: "Router Solicitations in which the Source Address is the unspecified address MUST NOT update the
+// router's Neighbor Cache"
+// RFC 4861 sec 6.2.6: "then the link-layer address SHOULD be updated in the appropriate Neighbor Cache entry, and its
+// reachability state MUST also be set to STALE."
 static embed_bool ndp_router_solicited(uint8_t *work, const NdpInputArgs *args)
 {
     const uint8_t *const lladdr = ndp_lladdr(args, IDEMIP_ICMP6_RS_HDR_LEN, IDEMIP_ICMP6_ND_OPT_SLLA);
-    if (lladdr != NULL && ndp_same(args->src, g_ndp_unspecified))
+    const embed_bool nameless = ndp_same(args->src, g_ndp_unspecified);
+    if (lladdr != NULL && nameless)
     {
         return EMBED_FALSE;
     }
@@ -1410,7 +1544,9 @@ static embed_bool ndp_router_solicited(uint8_t *work, const NdpInputArgs *args)
         (void)ndp_ra_hear(work, args, Ra.solicit);
     }
 #endif
-    if (lladdr != NULL && NDP_CTX(work)->cfg.router)
+    // RFC 4861 sec 6.2.6: "Whether or not a Source Link-Layer Address option is provided, if a Neighbor Cache entry for
+    // the solicitation's sender exists (or is created) the entry's IsRouter flag MUST be set to FALSE."
+    if (!nameless && NDP_CTX(work)->cfg.router)
     {
         ndp_neighbor(
             work,
@@ -1671,6 +1807,7 @@ void idemip_ndp_clear(uint8_t *work)
     NDP_IO(work)->status = IDEMIP_OK;
 }
 
+// RFC 4861 sec 6.2.4: "A host MUST NOT send Router Advertisement messages at any time."
 void idemip_ndp_bind(uint8_t *work)
 {
     static const IdemIpDadCfg usual = {.transmits = IDEMIP_DAD_TRANSMITS_DEFAULT};
@@ -2025,6 +2162,10 @@ void idemip_ndp_remove(uint8_t *work)
 // RFC 4861 sec 6.3.7: "The IP source address is set to either one of the interface's unicast addresses or the
 // unspecified address. The Source Link-Layer Address option SHOULD be set to the host's link-layer address, if the IP
 // source address is not the unspecified address."
+//
+// RFC 4861 sec 4.1: "It MUST be initialized to zero by the sender and MUST be ignored by the receiver."
+// RFC 4861 sec 4.1: "MUST NOT be included if the Source Address is the unspecified address."
+// RFC 4861 sec 4.1: "Otherwise, it SHOULD be included on link layers that have addresses."
 void idemip_ndp_solicit(uint8_t *work)
 {
     if (!work)

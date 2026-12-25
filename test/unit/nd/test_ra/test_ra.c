@@ -180,6 +180,11 @@ void test_the_map_is_ordered_and_in_the_borrow(void)
 }
 
 // The bounds of RFC 4861 sec 6.2.1, with the 65535 of RFC 8319 sec 4.
+//
+// RFC 4861 sec 6.2.1: "MUST be no less than 4 seconds and no greater than 1800 seconds."
+// RFC 4861 sec 6.2.1: "MUST be no less than 3 seconds and no greater than .75 * MaxRtrAdvInterval."
+// RFC 4861 sec 6.2.1: "MUST be no greater than 3,600,000 milliseconds (1 hour)."
+// RFC 4861 sec 6.2.1: "MUST be either zero or between MaxRtrAdvInterval and 9000 seconds."
 void test_bind_holds_the_configuration_to_the_bounds_of_the_rfc(void)
 {
     static const uint8_t options[] = {31u, 1u, 0, 0, 0, 0, 0, 0};
@@ -221,6 +226,13 @@ void test_bind_holds_the_configuration_to_the_bounds_of_the_rfc(void)
 
 // Sec 6.2.4: the first three messages come after 16 seconds at most, and then the interval is from MinRtrAdvInterval to
 // MaxRtrAdvInterval, 198 and 600 seconds by default.
+//
+// RFC 4861 sec 6.2.2: "A router MUST NOT send Router Advertisements out any interface that is not an advertising
+// interface."
+// RFC 4861 sec 6.2.4: "if the randomly chosen interval is greater than MAX_INITIAL_RTR_ADVERT_INTERVAL, the timer
+// SHOULD be set to MAX_INITIAL_RTR_ADVERT_INTERVAL instead."
+// RFC 4861 sec 6.2.6: "unsolicited multicast advertisements MUST NOT be sent more frequently than indicated by
+// MinRtrAdvInterval."
 void test_the_first_messages_come_sooner_than_the_others(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
@@ -264,6 +276,11 @@ void test_the_default_least_interval_goes_with_the_greatest(void)
 
 // Sec 6.2.6: the answer comes within half a second. Within 3 seconds of the last message, it comes after those 3
 // seconds and the delay. A message that is due sooner is the answer.
+//
+// RFC 4861 sec 6.2.6: "In all cases, Router Advertisements sent in response to a Router Solicitation MUST be delayed by
+// a random time between 0 and MAX_RA_DELAY_TIME seconds."
+// RFC 4861 sec 6.2.6: "consecutive Router Advertisements sent to the all-nodes multicast address MUST be rate limited
+// to no more than one advertisement every MIN_DELAY_BETWEEN_RAS seconds."
 void test_a_solicitation_is_answered_within_the_limits(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));
@@ -411,6 +428,11 @@ void test_a_change_goes_out_soon(void)
 // --- the message -------------------------------------------------------------------
 
 // Sec 6.2.3, each field from the configuration, and the Checksum of the whole message.
+//
+// RFC 4861 sec 4.2: "It MUST be initialized to zero by the sender and MUST be ignored by the receiver."
+// RFC 4861 sec 4.6.4: "It MUST be initialized to zero by the sender and MUST be ignored by the receiver."
+// RFC 4861 sec 6.2.1: "A router MUST allow for the following conceptual variables to be configured by system
+// management."
 void test_the_message_has_each_field_of_the_configuration(void)
 {
     static const uint8_t options[] = {31u, 1u, 9u, 9u, 9u, 9u, 9u, 9u};
@@ -442,6 +464,7 @@ void test_the_message_has_each_field_of_the_configuration(void)
     TEST_ASSERT_EQUAL_UINT32(30000u, icmp6_nd.ra_reachable(g_out));
     TEST_ASSERT_EQUAL_UINT32(1000u, icmp6_nd.ra_retrans(g_out));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac, out_opt(IDEMIP_ICMP6_ND_OPT_SLLA, 0u) + 2, 6u);
+    TEST_ASSERT_EQUAL_HEX16(0u, idemip_rd16(out_opt(IDEMIP_ICMP6_ND_OPT_MTU, 0u) + 2));
     TEST_ASSERT_EQUAL_UINT32(1500u, idemip_rd32(out_opt(IDEMIP_ICMP6_ND_OPT_MTU, 0u) + 4));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(options, out_opt(31u, 0u), sizeof options);
     TEST_ASSERT_EQUAL_HEX8(0xFFu, IO(work_a)->dst[0]);
@@ -523,6 +546,10 @@ void test_the_wait_ends_with_the_next_message(void)
 }
 
 // One item of each kind, with the fields of RFC 4861 sec 4.6.2, RFC 4191 sec 2.3, RFC 8106 sec 5.1 and RFC 8781 sec 4.
+//
+// RFC 4861 sec 4.6.2: "It MUST be initialized to zero by the sender and MUST be ignored by the receiver."
+// RFC 4861 sec 4.6.2: "The bits in the prefix after the prefix length are reserved and MUST be initialized to zero by
+// the sender and ignored by the receiver."
 void test_each_kind_of_item_goes_out_as_its_option(void)
 {
     static const uint8_t long_route[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0xAB, 0xFF, 0xFF};
@@ -591,6 +618,11 @@ void test_each_kind_of_item_goes_out_as_its_option(void)
 
 // Sec 6.2.3: "multiple advertisements can be sent, each containing a subset of the options." Together they have each
 // prefix once, and the first alone has the link-layer address.
+//
+// RFC 4861 sec 6.2.3: "when responding to a Router Solicitation or while sending the first few initial unsolicited
+// advertisements, a router SHOULD include all options so that all information (e.g., prefixes) is propagated quickly
+// during system initialization."
+// RFC 4861 sec 9: "When adding options to an ND packet, a node MUST NOT exceed the link MTU."
 void test_the_items_that_do_not_fit_go_in_more_messages(void)
 {
     uint8_t prefix[IDEMIP_IP6_ADDR_LEN] = {0x20, 0x01, 0x0D, 0xB8};
@@ -622,6 +654,13 @@ void test_the_items_that_do_not_fit_go_in_more_messages(void)
     TEST_ASSERT_EQUAL_UINT32(1u + (IDEMIP_RA_ITEMS / 2u), messages);
 }
 
+// RFC 4861 sec 4.6.2: "the value of this field MUST NOT exceed the Valid Lifetime field to avoid preferring addresses
+// that are no longer valid."
+//
+// RFC 4861 sec 4.6.2: "A router SHOULD NOT send a prefix option for the link-local prefix and a host SHOULD ignore such
+// a prefix option."
+// RFC 4861 sec 6.2.1: "The link-local prefix SHOULD NOT be included in the list of advertised prefixes."
+// RFC 4861 sec 6.2.1: "This value MUST NOT be larger than AdvValidLifetime."
 void test_an_item_that_no_message_can_carry_is_refused(void)
 {
     const RaItemArgs bad[] = {
@@ -768,6 +807,8 @@ static void expect_conflict(uint8_t conflict)
     TEST_ASSERT_EQUAL_HEX8(conflict, IO(work_a)->conflict);
 }
 
+// RFC 4861 sec 6.2.7: "Cur Hop Limit values (except for the unspecified value of zero other inconsistencies SHOULD be
+// logged to system network management)."
 void test_a_check_finds_each_field_that_conflicts(void)
 {
     g_cfg.cur_hop = 64u;
@@ -802,6 +843,11 @@ void test_a_check_finds_each_field_that_conflicts(void)
 }
 
 // The lifetimes of a prefix that both have are the same, with some skew for one that runs down in real time.
+//
+// RFC 4861 sec 6.2.7: "Due to link propagation delays and potentially poorly synchronized clocks between the routers
+// such comparison SHOULD allow some time skew."
+// RFC 4861 sec 6.2.7: "The logging of errors SHOULD be restricted to conflicting information that causes hosts to
+// switch from one value to another with each received advertisement."
 void test_a_check_compares_the_lifetimes_of_a_prefix(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, bind(&g_cfg));

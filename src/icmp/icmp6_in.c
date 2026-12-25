@@ -538,6 +538,9 @@ void idemip_icmp6_in_error(uint8_t *work)
 
 // The octets that the message has for the packet: the room of the buffer, and that of a packet of the minimum MTU (RFC
 // 4861 sec 4.6.3). Each is at most a multiple of the 8 octets that an option counts.
+//
+// RFC 4861 sec 9: "The amount of data to include in the Redirected Header option MUST be limited so that the entire
+// redirect packet does not exceed the minimum MTU required to support IPv6 as specified in [IPv6]."
 static size_t icmp6_in_redirect_room(const Icmp6InRedirectArgs *a, size_t head)
 {
     const size_t message = (size_t)IDEMIP_IPV6_MIN_MTU - IDEMIP_IPV6_HDR_LEN;
@@ -557,6 +560,12 @@ static embed_bool icmp6_in_redirect_ok(const Icmp6InRedirectArgs *a)
                          idemip_bytes_eq(a->target, idemip_ip6_dst(a->packet), IDEMIP_IP6_ADDR_LEN)));
 }
 
+// RFC 4861 sec 4.5: "It MUST be initialized to zero by the sender and MUST be ignored by the receiver."
+//
+// RFC 4861 sec 4.5: "It SHOULD be included (if known)."
+// RFC 4861 sec 4.6.3: "They MUST be initialized to zero by the sender and MUST be ignored by the receiver."
+// RFC 4861 sec 8.2: "A router MUST limit the rate at which Redirect messages are sent, in order to limit the bandwidth
+// and processing costs incurred by the Redirect messages"
 void idemip_icmp6_in_redirect(uint8_t *work)
 {
     if (!work)

@@ -189,6 +189,11 @@ static embed_bool ra_link_local(const uint8_t *addr)
 
 // The bounds of RFC 4861 sec 6.2.1, with those that RFC 8319 sec 4 raises to 65535. RFC 8200 sec 5 has no link with an
 // MTU under 1280, and RFC 4191 sec 2.2 has the reserved preference "MUST NOT be sent".
+//
+// RFC 4861 sec 6.2.1: "MUST be no less than 4 seconds and no greater than 1800 seconds."
+// RFC 4861 sec 6.2.1: "MUST be no less than 3 seconds and no greater than .75 * MaxRtrAdvInterval."
+// RFC 4861 sec 6.2.1: "MUST be no greater than 3,600,000 milliseconds (1 hour)."
+// RFC 4861 sec 6.2.1: "MUST be either zero or between MaxRtrAdvInterval and 9000 seconds."
 static embed_bool ra_cfg_ok(const IdemIpRaCfg *cfg)
 {
     if (cfg == NULL || cfg->options_len > IDEMIP_RA_OPTIONS_BYTES)
@@ -215,6 +220,9 @@ static embed_bool ra_cfg_ok(const IdemIpRaCfg *cfg)
 // RFC 4861 sec 6.2.4: the interval is "a uniformly distributed random value between the interface's configured
 // MinRtrAdvInterval and MaxRtrAdvInterval". For the initial messages, "if the randomly chosen interval is greater than
 // MAX_INITIAL_RTR_ADVERT_INTERVAL, the timer SHOULD be set to MAX_INITIAL_RTR_ADVERT_INTERVAL instead."
+//
+// RFC 4861 sec 6.2.6: "unsolicited multicast advertisements MUST NOT be sent more frequently than indicated by
+// MinRtrAdvInterval."
 static uint32_t ra_interval_ms(const RaCtx *ctx, uint32_t rand)
 {
     const uint32_t min_ms = ra_min_interval_s(ctx->cfg) * 1000u;
@@ -444,6 +452,10 @@ static size_t ra_item_bytes(const RaItem *item)
 
 // One item as its option. The caller has cleared the octets, so each reserved field is zero. In a final message the
 // lifetime is 0 (RFC 4191 sec 4).
+//
+// RFC 4861 sec 4.6.2: "It MUST be initialized to zero by the sender and MUST be ignored by the receiver."
+// RFC 4861 sec 4.6.2: "The bits in the prefix after the prefix length are reserved and MUST be initialized to zero by
+// the sender and ignored by the receiver."
 static void ra_item_write(const RaCtx *ctx, RaItem *item, uint8_t *opt)
 {
     const size_t bytes = ra_item_bytes(item);
@@ -504,6 +516,7 @@ static size_t ra_head_bytes(const RaCtx *ctx)
            (full ? cfg->options_len : 0u);
 }
 
+// RFC 4861 sec 4.6.4: "It MUST be initialized to zero by the sender and MUST be ignored by the receiver."
 static void ra_head_write(const RaCtx *ctx, uint8_t *to)
 {
     const IdemIpRaCfg *const cfg = ctx->cfg;
@@ -592,6 +605,11 @@ static embed_bool ra_begin(uint8_t *work)
     return (embed_bool)(RA_CTX(work)->cfg != NULL);
 }
 
+// RFC 4861 sec 6.2.1: "A router MUST allow for the following conceptual variables to be configured by system
+// management."
+//
+// RFC 4861 sec 6.2.1: "AdvSendAdvertisements MUST be FALSE by default so that a node will not accidentally start acting
+// as a router unless it is explicitly configured by system management to send Router Advertisements."
 void idemip_ra_bind(uint8_t *work)
 {
     if (!work)
@@ -611,6 +629,11 @@ void idemip_ra_bind(uint8_t *work)
 
 // The operands of an item. RFC 4861 sec 6.2.1: "This value MUST NOT be larger than AdvValidLifetime", of the preferred
 // one, and "The link-local prefix SHOULD NOT be included in the list of advertised prefixes."
+//
+// RFC 4861 sec 4.6.2: "the value of this field MUST NOT exceed the Valid Lifetime field to avoid preferring addresses
+// that are no longer valid."
+// RFC 4861 sec 4.6.2: "A router SHOULD NOT send a prefix option for the link-local prefix and a host SHOULD ignore such
+// a prefix option."
 static embed_bool ra_item_ok(const RaItemArgs *args)
 {
     if (args->prefix == NULL)
@@ -843,6 +866,9 @@ static uint8_t ra_slla_units(const RaMsgArgs *args)
 // A unicast answer has the same delay and not that limit, which is for the group alone. RFC 7772 sec 5.1 has two
 // conditions for it: the source address is not the unspecified address, and the link-layer address option is valid. The
 // option of Ethernet has a Length of 1 (RFC 2464 sec 6).
+//
+// RFC 4861 sec 6.2.6: "In all cases, Router Advertisements sent in response to a Router Solicitation MUST be delayed by
+// a random time between 0 and MAX_RA_DELAY_TIME seconds."
 void idemip_ra_solicit(uint8_t *work)
 {
     if (!ra_begin(work) || RA_CTX(work)->state != IDEMIP_RA_ADVERTISING)
@@ -884,6 +910,8 @@ static embed_bool ra_differ(uint32_t ours, uint32_t theirs)
     return (embed_bool)(ours != 0u && theirs != 0u && ours != theirs);
 }
 
+// RFC 4861 sec 6.2.7: "Due to link propagation delays and potentially poorly synchronized clocks between the routers
+// such comparison SHOULD allow some time skew."
 static embed_bool ra_apart(const RaItem *item, uint32_t ours, uint32_t theirs)
 {
     const uint32_t gap = (ours > theirs) ? (ours - theirs) : (theirs - ours);
@@ -892,6 +920,9 @@ static embed_bool ra_apart(const RaItem *item, uint32_t ours, uint32_t theirs)
 
 // One option of the other router against our own values. RFC 8781 sec 5.2 compares the "set of PREF64s with a nonzero
 // lifetime", which is for a router that has one.
+//
+// RFC 4861 sec 6.2.7: "The logging of errors SHOULD be restricted to conflicting information that causes hosts to
+// switch from one value to another with each received advertisement."
 static uint32_t ra_check_option(uint8_t *work, const uint8_t *opt, size_t bytes)
 {
     const RaCtx *const ctx = RA_CTX(work);
@@ -998,6 +1029,8 @@ static void ra_publish_due(uint8_t *work)
     ra_publish(work, IDEMIP_OK);
 }
 
+// RFC 4861 sec 6.2.2: "A router MUST NOT send Router Advertisements out any interface that is not an advertising
+// interface."
 void idemip_ra_tick(uint8_t *work)
 {
     if (!ra_begin(work))
@@ -1045,6 +1078,12 @@ void idemip_ra_tick(uint8_t *work)
 // advertisements can be sent, each containing a subset of the options."
 //
 // sec 4.2 has the source: "MUST be the link-local address assigned to the interface from which this message is sent."
+//
+// RFC 4861 sec 4.2: "It MUST be initialized to zero by the sender and MUST be ignored by the receiver."
+// RFC 4861 sec 6.2.3: "when responding to a Router Solicitation or while sending the first few initial unsolicited
+// advertisements, a router SHOULD include all options so that all information (e.g., prefixes) is propagated quickly
+// during system initialization."
+// RFC 4861 sec 9: "When adding options to an ND packet, a node MUST NOT exceed the link MTU."
 void idemip_ra_build(uint8_t *work)
 {
     if (!ra_begin(work))
