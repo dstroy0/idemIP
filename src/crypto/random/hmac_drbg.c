@@ -12,8 +12,6 @@
 
 #if IDEMIP_ENABLE_HMAC_DRBG
 
-#include "src/crypto/same.h"
-
 EMBED_BEGIN_DECLS
 
 #define DRBG_ENTROPY_BITS 256u ///< SP 800-90A sec 8.6.3, the min-entropy of an entropy input: the strength
@@ -413,7 +411,7 @@ embed_bool idemip_hmac_drbg_self_test(uint8_t *work)
                                     DRBG_KAT_FIRST);
     (void)idemip_hmac_drbg_generate(work, DRBG_KAT_SECOND_ADDITIONAL, sizeof DRBG_KAT_SECOND_ADDITIONAL, set->seed,
                                     sizeof DRBG_KAT_RETURNED);
-    const embed_bool good = idemip_same(set->seed, DRBG_KAT_RETURNED, sizeof DRBG_KAT_RETURNED);
+    const embed_bool good = span.eq(set->seed, DRBG_KAT_RETURNED, sizeof DRBG_KAT_RETURNED);
     drbg_clear(work, good ? HMAC_DRBG_EMPTY : HMAC_DRBG_ERROR);
     return good;
 }

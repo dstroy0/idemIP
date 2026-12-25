@@ -770,6 +770,32 @@ src/crypto/mac/ghash.c:ghash_spread e03339c9a18f a21190c374be
 src/crypto/mac/ghash.c:idemip_ghash_begin b00fe9a197eb a21190c374be
 src/crypto/mac/ghash.c:idemip_ghash_take 5581290ebfd5 a21190c374be
 src/crypto/mac/ghash.c:idemip_ghash_value c1fe62739c41 a21190c374be
+src/crypto/random/entropy_source.c:entropy_past 7bf72804e3fd be3cf6dbd546
+src/crypto/random/entropy_source.c:entropy_repeat b53f9d30ea4d be3cf6dbd546
+src/crypto/random/entropy_source.c:entropy_same 3cc2243e6a3c be3cf6dbd546
+src/crypto/random/entropy_source.c:entropy_samples 5687ea7f0e89 bfd4a200f25c
+src/crypto/random/entropy_source.c:entropy_window b49e95bc4996 bfd4a200f25c
+src/crypto/random/entropy_source.c:idemip_entropy_source_cutoff 95fd0e58104b f96710357f3b
+src/crypto/random/entropy_source.c:idemip_entropy_source_get a9ad45c73c38 7d02c0ec0720
+src/crypto/random/entropy_source.c:idemip_entropy_source_test 07b7a2b245a8 41f98be731f3
+src/crypto/random/hmac_drbg.c:drbg_clear 044c1c85ca00 91d85d8277d1
+src/crypto/random/hmac_drbg.c:drbg_fresh 0fe0c38c3920 0b7af3c8379f
+src/crypto/random/hmac_drbg.c:drbg_instantiate 7dfac252f657 0b7af3c8379f
+src/crypto/random/hmac_drbg.c:drbg_long 2d9497cb7ffb 5d2f8230b832
+src/crypto/random/hmac_drbg.c:drbg_seed 174f2417ebc3 bfe979e199aa
+src/crypto/random/hmac_drbg.c:drbg_spent 0cb2bb633ef6 59a0ebe3ece1
+src/crypto/random/hmac_drbg.c:drbg_step b74940985b78 60bca9619c01
+src/crypto/random/hmac_drbg.c:drbg_update 02c686cf298e 60bca9619c01
+src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_begin ade3b70ffec4 c142ecf00479
+src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_draw b004bd7e51ac 0e2773f2574e
+src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_generate 4a072d736a9c 92d9ee0685b0
+src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_health_test 60fea9ae7009 6d67ac916617
+src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_instantiate c533464e898e 0eedfddc1298
+src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_renew db836c81ee96 da86690eda8d
+src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_reseed f6576ef32f75 03a13171f709
+src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_self_test e41df27a683e 46719bafcf1b
+src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_state faae5fbb6843 a9e94bd69ebc
+src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_wipe 6bee9fa617c0 9b9e81fa8156
 src/dhcp/dhcp4.c:dhcp4_ack 8b7e2e32bc40 d558a8963dd3
 src/dhcp/dhcp4.c:dhcp4_add 23b77005ad0e 7903a91a2407
 src/dhcp/dhcp4.c:dhcp4_adopt add1f596f805 a9ed1268b1b7
@@ -2176,6 +2202,10 @@ test_chacha20.test_each_length_gives_the_values_of_openssl
 test_chacha20.test_the_end_of_each_counter
 test_chacha20.test_the_nonce_and_the_wipe
 test_chacha20.test_the_vectors_of_rfc_8439
+test_chacha20_rng.test_a_platform_with_no_octets
+test_chacha20_rng.test_each_length_gives_the_values_of_openssl
+test_chacha20_rng.test_the_octets_from_one_key
+test_chacha20_rng.test_the_old_key_is_not_there
 test_checksum.test_a_sealed_span_verifies_at_every_length
 test_checksum.test_a_split_sum_matches_a_whole_one_at_every_cut
 test_checksum.test_accumulation_splits
@@ -2220,6 +2250,7 @@ test_constant_time.test_the_time_of_hmac_sha1_shows_no_secret
 test_constant_time.test_the_time_of_hmac_sha2_shows_no_secret
 test_constant_time.test_the_time_of_md4_shows_no_secret
 test_constant_time.test_the_time_of_poly1305_shows_no_secret
+test_constant_time.test_the_time_of_the_chacha20_generator_shows_no_secret
 test_constant_time.test_the_time_of_the_counter_kdf_shows_no_secret
 test_constant_time.test_the_time_of_the_sponge_shows_no_secret
 test_dad.test_a_call_is_a_function_of_its_borrow_alone
@@ -2855,6 +2886,7 @@ test_dns.test_the_retries_run_out
 test_dns.test_the_type_and_class_values_are_as_the_rfc_prints_them
 test_dns.test_two_borrows_share_no_byte
 test_dns.test_unbound_borrow_refuses_work
+test_entropy_source.test_a_call_out_of_its_range_takes_no_sample
 test_ethernet.test_a_broadcast_destination_is_recognized_in_a_frame
 test_ethernet.test_a_full_length_payload_is_not_padded
 test_ethernet.test_addresses_are_read_in_place

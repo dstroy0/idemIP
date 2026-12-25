@@ -20,6 +20,8 @@
 #include "src/crypto/hash/sha512.h"
 #include "src/crypto/kdf/hkdf.h"
 #include "src/crypto/kdf/kdf_counter.h"
+#include "src/crypto/random/chacha20_rng.h"
+#include "src/crypto/random/hmac_drbg.h"
 #include "src/md5.h"
 #include "src/sha1.h"
 #include "src/sha256.h"
@@ -290,6 +292,80 @@ void test_the_time_of_the_counter_kdf_shows_no_secret(void)
     kdf_counter.wipe(SET);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_KDF_COUNTER is 0");
+#endif
+}
+
+#if IDEMIP_ENABLE_HMAC_DRBG || IDEMIP_ENABLE_CHACHA20_RNG
+static uint32_t g_noise;
+static embed_bool g_noise_secret;
+
+// An xorshift generator in place of the noise and of the platform. Its octets have the mark where the case wants it.
+static embed_bool noise(uint8_t *out, size_t len)
+{
+    for (size_t at = 0u; at < len; at++)
+    {
+        g_noise ^= g_noise << 13;
+        g_noise ^= g_noise >> 17;
+        g_noise ^= g_noise << 5;
+        out[at] = (uint8_t)(g_noise >> 24);
+    }
+    if (g_noise_secret)
+    {
+        secret_mark(out, len);
+    }
+    return EMBED_TRUE;
+}
+
+static void noise_begin(embed_bool is_secret)
+{
+    g_noise = 0x9E3779B9u;
+    g_noise_secret = is_secret;
+}
+#endif
+
+// SP 800-90A sec 7.1: "The entropy input and the seed shall be kept secret." The noise is a secret from the source on.
+// The two health tests and the generator give the octets that public noise gives.
+void test_the_time_of_the_drbg_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_HMAC_DRBG
+    static uint64_t drbg[(IDEMIP_HMAC_DRBG_WORK_BYTES + 7u) / 8u];
+    uint8_t *const work = (uint8_t *)(void *)drbg;
+    uint8_t want[100];
+    uint8_t out[100];
+    noise_begin(EMBED_FALSE);
+    entropy_source.begin(SET, noise);
+    hmac_drbg.begin(work, NULL, 0u);
+    TEST_ASSERT_TRUE(hmac_drbg.draw(work, SET, want, sizeof want));
+    noise_begin(EMBED_TRUE);
+    entropy_source.begin(SET, noise);
+    hmac_drbg.begin(work, NULL, 0u);
+    TEST_ASSERT_TRUE(hmac_drbg.draw(work, SET, out, sizeof out));
+    expect(want, out, sizeof out);
+    hmac_drbg.wipe(work);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_HMAC_DRBG is 0");
+#endif
+}
+
+// The key of the platform is a secret, and the octets of the first and of the second call come from it.
+void test_the_time_of_the_chacha20_generator_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_CHACHA20_RNG
+    uint8_t want[2][70];
+    uint8_t out[2][70];
+    noise_begin(EMBED_FALSE);
+    chacha20_rng.begin(SET, noise);
+    TEST_ASSERT_TRUE(chacha20_rng.fill(SET, want[0], sizeof want[0]));
+    TEST_ASSERT_TRUE(chacha20_rng.fill(SET, want[1], sizeof want[1]));
+    noise_begin(EMBED_TRUE);
+    chacha20_rng.begin(SET, noise);
+    TEST_ASSERT_TRUE(chacha20_rng.fill(SET, out[0], sizeof out[0]));
+    TEST_ASSERT_TRUE(chacha20_rng.fill(SET, out[1], sizeof out[1]));
+    expect(want[0], out[0], sizeof out[0]);
+    expect(want[1], out[1], sizeof out[1]);
+    chacha20_rng.wipe(SET);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_CHACHA20_RNG is 0");
 #endif
 }
 

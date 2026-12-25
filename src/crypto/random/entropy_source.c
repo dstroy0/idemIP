@@ -12,6 +12,8 @@
 
 #if IDEMIP_ENABLE_ENTROPY_SOURCE
 
+#include "src/crypto/reveal.h"
+
 EMBED_BEGIN_DECLS
 
 #define ENTROPY_PART 64u        ///< the samples of one call of the noise source in the startup test
@@ -61,40 +63,54 @@ uint32_t idemip_entropy_source_cutoff(uint32_t eighths)
     return (eighths >= 1u && eighths <= ENTROPY_EIGHTHS_MAX) ? cutoffs[eighths - 1u] : 0u;
 }
 
-// SP 800-90B sec 4.4.1 steps 1 to 3, for one sample.
+// 1 where the two samples have the same value, and 0 where they do not. A sample is a part of a seed, so no branch
+// depends on it.
+static uint32_t entropy_same(uint8_t sample, uint8_t value)
+{
+    // Explicit cast widens the difference, so the borrow of the zero goes to the top bit.
+    const uint32_t differs = (uint32_t)(sample ^ value);
+    return (differs - 1u) >> 31;
+}
+
+// 1 where the count is at the cutoff or past it. The two are below 2^31.
+static uint32_t entropy_past(uint32_t count, uint32_t cutoff)
+{
+    return (cutoff - 1u - count) >> 31;
+}
+
+// SP 800-90B sec 4.4.1 steps 1 to 5, for one sample. The return is 1 where the test fails. A count of 0 gives 1 for
+// each value, so the first sample needs no step of its own.
 //
 // SP 800-90B sec 4.4.1 steps 1, 2, 3, 4 and 5.
-static embed_bool entropy_repeat(EntropyWork *set, uint8_t sample)
+static uint32_t entropy_repeat(EntropyWork *set, uint8_t sample)
 {
-    if (set->repeat_count == 0u || sample != set->repeat_value)
-    {
-        set->repeat_value = sample;
-        set->repeat_count = 1u;
-        return EMBED_TRUE;
-    }
-    set->repeat_count++;
-    return (embed_bool)(set->repeat_count < IDEMIP_ENTROPY_RCT_CUTOFF);
+    const uint32_t keep = 0u - entropy_same(sample, set->repeat_value);
+    set->repeat_value = sample;
+    set->repeat_count = (set->repeat_count & keep) + 1u;
+    return entropy_past(set->repeat_count, IDEMIP_ENTROPY_RCT_CUTOFF);
 }
 
 // SP 800-90B sec 4.4.2 steps 1 to 4, for one sample. The first sample of a window is the value that the test counts.
+// The return is 1 where the test fails.
 //
 // SP 800-90B sec 4.4.2: "The window size W is selected based on the alphabet size, and shall be assigned to 1024 if
 // the noise source is binary (that is, the noise"
 // SP 800-90B sec 4.4.2 steps 1, 2, 3 and 4.
-static embed_bool entropy_window(EntropyWork *set, uint8_t sample)
+static uint32_t entropy_window(EntropyWork *set, uint8_t sample)
 {
     if (set->window_at == 0u)
     {
         set->window_value = sample;
         set->window_count = 0u;
     }
-    set->window_count += (sample == set->window_value) ? 1u : 0u;
+    set->window_count += entropy_same(sample, set->window_value);
     set->window_at = (set->window_at + 1u) % IDEMIP_ENTROPY_APT_WINDOW;
-    return (embed_bool)(set->window_count < idemip_entropy_source_cutoff(IDEMIP_NOISE_MIN_ENTROPY));
+    return entropy_past(set->window_count, idemip_entropy_source_cutoff(IDEMIP_NOISE_MIN_ENTROPY));
 }
 
 // @p count samples from the noise source, each through the two tests. A source that gives nothing keeps its state, and
-// a test that fails stops the source. The octets are zeros then.
+// a test that fails stops the source. The octets are zeros then. The verdict on all of the samples is public, and the
+// place of the sample that failed is not.
 //
 // SP 800-90B sec 4.3: "The health tests shall include both continuous and start-up tests."
 // SP 800-90B sec 4.3: "The continuous tests shall include either: a."
@@ -105,20 +121,25 @@ static embed_bool entropy_window(EntropyWork *set, uint8_t sample)
 // Get_entropy_bitstring process in which the error is reported shall not be used."
 static embed_bool entropy_samples(EntropyWork *set, uint8_t *out, size_t count)
 {
-    embed_bool good = set->noise(out, count);
-    for (size_t at = 0u; good && at < count; at++)
-    {
-        if (!entropy_repeat(set, out[at]) || !entropy_window(set, out[at]))
-        {
-            set->state = ENTROPY_FAILED;
-            good = EMBED_FALSE;
-        }
-    }
-    if (!good)
+    if (!set->noise(out, count))
     {
         mmgr_buf_zero(out, count);
+        return EMBED_FALSE;
     }
-    return good;
+    uint32_t failed = 0u;
+    for (size_t at = 0u; at < count; at++)
+    {
+        failed |= entropy_repeat(set, out[at]);
+        failed |= entropy_window(set, out[at]);
+    }
+    idemip_reveal(&failed, sizeof failed);
+    if (failed != 0u)
+    {
+        set->state = ENTROPY_FAILED;
+        mmgr_buf_zero(out, count);
+        return EMBED_FALSE;
+    }
+    return EMBED_TRUE;
 }
 
 void idemip_entropy_source_begin(uint8_t *work, EntropyNoise noise)
