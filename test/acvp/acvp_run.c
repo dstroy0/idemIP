@@ -4,15 +4,17 @@
  * @file acvp_run.c
  * @brief Calls the crypto entries of src/ for test/acvp/acvp.py, which has the vectors of NIST.
  *
- * A request on the standard input is four words in network byte order, and then the key and the message. The words are
- * the operation, the octets of the key, the octets of the message, and the octets of each part that take gets. A part
- * of 0 is the whole message. The answer on the standard output is one word, the octets of the value, and then the
- * value. An answer of 0 octets refuses the request.
+ * A request on the standard input is five words in network byte order, and then the key and the message. The words are
+ * the operation, the octets of the key, the octets of the message, the octets of each part that take gets, and the
+ * octets of the output of a function whose output has no fixed length. A part of 0 is the whole message. The answer on
+ * the standard output is one word, the octets of the value, and then the value. An answer of 0 octets refuses the
+ * request.
  *
  * This program has no expected value and makes no comparison.
  */
 
 #include "src/aes_cmac.h"
+#include "src/crypto/hash/sha3.h"
 #include "src/crypto/hash/sha512.h"
 #include "src/endian.h"
 #include "src/sha1.h"
@@ -20,16 +22,17 @@
 
 #include "support/idemip_os.h"
 
-#define REQUEST_WORDS 4u
+#define REQUEST_WORDS 5u
 #define KEY_MAX 512u
 #define MESSAGE_MAX 65536u
-#define ANSWER_MAX 64u
+#define ANSWER_MAX 256u
 
 typedef struct
 {
     uint32_t key_len;
     uint32_t message_len;
     uint32_t part;
+    uint32_t want;
 } Request;
 
 static uint8_t g_key[KEY_MAX];
@@ -42,6 +45,9 @@ static uint64_t g_sha256[(IDEMIP_SHA256_WORK_BYTES + 7u) / 8u];
 static uint64_t g_sha256_stream[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
 #if IDEMIP_ENABLE_SHA512
 static uint64_t g_sha512[(IDEMIP_SHA512_WORK_BYTES + 7u) / 8u];
+#endif
+#if IDEMIP_ENABLE_SHA3
+static uint64_t g_sha3[(IDEMIP_SHA3_WORK_BYTES + 7u) / 8u];
 #endif
 static uint64_t g_cmac[(IDEMIP_AES_CMAC_WORK_BYTES + 7u) / 8u];
 
@@ -143,7 +149,36 @@ static uint32_t acvp_sha256_parts(const Request *request)
     return answer(sha256.finish(work), IDEMIP_SHA256_LEN);
 }
 
+// The HMAC of the message over SHA-256: FIPS 198-1 sec 4 and RFC 2104 sec 2. A key above one block goes through the hash
+// first. FIPS 198-1 sec 3: "When an application uses a K longer than B-bytes, then it shall first hash the K using H".
+// FIPS 198-1 sec 5: "leftmost bits of the output of the HMAC function shall be used as the MAC".
+static uint32_t acvp_hmac_sha256(const Request *request)
+{
+    uint8_t *const work = (uint8_t *)(void *)g_sha256_stream;
+    sha256.hmac_begin(work, g_key, request->key_len);
+    take_parts(sha256.take, work, request);
+    return answer(sha256.hmac_finish(work), IDEMIP_SHA256_LEN);
+}
+
 #if IDEMIP_ENABLE_SHA512
+// The HMAC of the message over SHA-384: FIPS 198-1 sec 4 and RFC 2104 sec 2, with a block of 128 octets.
+static uint32_t acvp_hmac_sha384(const Request *request)
+{
+    uint8_t *const work = (uint8_t *)(void *)g_sha512;
+    sha512.hmac_begin384(work, g_key, request->key_len);
+    take_parts(sha512.take, work, request);
+    return answer(sha512.hmac_finish(work), IDEMIP_SHA384_LEN);
+}
+
+// The HMAC of the message over SHA-512: FIPS 198-1 sec 4 and RFC 2104 sec 2, with a block of 128 octets.
+static uint32_t acvp_hmac_sha512(const Request *request)
+{
+    uint8_t *const work = (uint8_t *)(void *)g_sha512;
+    sha512.hmac_begin(work, g_key, request->key_len);
+    take_parts(sha512.take, work, request);
+    return answer(sha512.hmac_finish(work), IDEMIP_SHA512_LEN);
+}
+
 // The SHA-384 digest of the message: FIPS 180-4 sec 6.5 steps 1 and 2. The vectors also prove the functions,
 // the constants, the padding and the blocks (FIPS 180-4 sec 4.1.3, sec 4.2.3, sec 5.1.2 and sec 5.2.2).
 static uint32_t acvp_sha384(const Request *request)
@@ -189,11 +224,80 @@ static uint32_t acvp_sha512_256(const Request *request)
 }
 #endif
 
-// The place in the table is the number of the operation in acvp.py.
+#if IDEMIP_ENABLE_SHA3
+// One message through the sponge, in the parts of the request, and @p len octets of its output in the same parts.
+static uint32_t sponge(const Request *request, uint32_t rate, uint8_t domain, uint32_t len)
+{
+    uint8_t *const work = (uint8_t *)(void *)g_sha3;
+    const uint32_t step = (request->part == 0u) ? (request->message_len + len) : request->part;
+    if (len == 0u || len > ANSWER_MAX || !sha3.begin(work, rate, domain))
+    {
+        return 0u;
+    }
+    for (uint32_t at = 0u; at < request->message_len; at += step)
+    {
+        const uint32_t left = request->message_len - at;
+        (void)sha3.take(work, g_message + at, (left < step) ? left : step);
+    }
+    (void)sha3.close(work);
+    for (uint32_t at = 0u; at < len; at += step)
+    {
+        const uint32_t left = len - at;
+        (void)sha3.squeeze(work, g_answer + at, (left < step) ? left : step);
+    }
+    return len;
+}
+
+// The SHA3-224 digest: FIPS 202 sec 6.1, sec 4 steps 1 to 10 and sec 5.1 steps 1 and 2.
+static uint32_t acvp_sha3_224(const Request *request)
+{
+    return sponge(request, IDEMIP_SHA3_RATE(IDEMIP_SHA3_224_LEN), IDEMIP_SHA3_DOMAIN, IDEMIP_SHA3_224_LEN);
+}
+
+// The SHA3-256 digest: FIPS 202 sec 6.1, sec 4 steps 1 to 10 and sec 5.1 steps 1 and 2. The vectors also prove the
+// rounds: FIPS 202 sec 3.2.1 steps 1 to 3, sec 3.2.2 steps 1 to 4, sec 3.2.3 steps 1 and 2, sec 3.2.4 steps 1 and 2 and
+// sec 3.3 steps 1 to 4.
+static uint32_t acvp_sha3_256(const Request *request)
+{
+    return sponge(request, IDEMIP_SHA3_RATE(IDEMIP_SHA3_256_LEN), IDEMIP_SHA3_DOMAIN, IDEMIP_SHA3_256_LEN);
+}
+
+// The SHA3-384 digest: FIPS 202 sec 6.1, sec 4 steps 1 to 10 and sec 5.1 steps 1 and 2.
+static uint32_t acvp_sha3_384(const Request *request)
+{
+    return sponge(request, IDEMIP_SHA3_RATE(IDEMIP_SHA3_384_LEN), IDEMIP_SHA3_DOMAIN, IDEMIP_SHA3_384_LEN);
+}
+
+// The SHA3-512 digest: FIPS 202 sec 6.1, sec 4 steps 1 to 10 and sec 5.1 steps 1 and 2.
+static uint32_t acvp_sha3_512(const Request *request)
+{
+    return sponge(request, IDEMIP_SHA3_RATE(IDEMIP_SHA3_512_LEN), IDEMIP_SHA3_DOMAIN, IDEMIP_SHA3_512_LEN);
+}
+
+// The output of SHAKE128, of the length that the request wants: FIPS 202 sec 6.2 and sec 4 steps 1 to 10.
+static uint32_t acvp_shake128(const Request *request)
+{
+    return sponge(request, IDEMIP_SHAKE128_RATE, IDEMIP_SHAKE_DOMAIN, request->want);
+}
+
+// The output of SHAKE256, of the length that the request wants: FIPS 202 sec 6.2 and sec 4 steps 1 to 10.
+static uint32_t acvp_shake256(const Request *request)
+{
+    return sponge(request, IDEMIP_SHAKE256_RATE, IDEMIP_SHAKE_DOMAIN, request->want);
+}
+#endif
+
+// The place in the table is the number of the operation in acvp.py. A place with no function refuses.
 static uint32_t (*const g_operations[])(const Request *) = {
-    NULL,        acvp_sha1,   acvp_sha256,     acvp_hmac_sha1,  acvp_aes_cmac, acvp_sha224, acvp_sha256_parts,
+    [1] = acvp_sha1,          [2] = acvp_sha256,       [3] = acvp_hmac_sha1,     [4] = acvp_aes_cmac,
+    [5] = acvp_sha224,        [6] = acvp_sha256_parts, [11] = acvp_hmac_sha256,
 #if IDEMIP_ENABLE_SHA512
-    acvp_sha384, acvp_sha512, acvp_sha512_224, acvp_sha512_256,
+    [7] = acvp_sha384,        [8] = acvp_sha512,       [9] = acvp_sha512_224,    [10] = acvp_sha512_256,
+    [12] = acvp_hmac_sha384,  [13] = acvp_hmac_sha512,
+#endif
+#if IDEMIP_ENABLE_SHA3
+    [14] = acvp_sha3_224,     [15] = acvp_sha3_256,    [16] = acvp_sha3_384,     [17] = acvp_sha3_512,
+    [18] = acvp_shake128,     [19] = acvp_shake256,
 #endif
 };
 #define OPERATIONS (sizeof(g_operations) / sizeof(g_operations[0]))
@@ -239,13 +343,15 @@ int main(void)
             .key_len = idemip_rd32(head + 4u),
             .message_len = idemip_rd32(head + 8u),
             .part = idemip_rd32(head + 12u),
+            .want = idemip_rd32(head + 16u),
         };
         if (request.key_len > KEY_MAX || request.message_len > MESSAGE_MAX || !read_all(g_key, request.key_len) ||
             !read_all(g_message, request.message_len))
         {
             return 1;
         }
-        const uint32_t len = (operation == 0u || operation >= OPERATIONS) ? 0u : g_operations[operation](&request);
+        const uint32_t len =
+            (operation >= OPERATIONS || g_operations[operation] == NULL) ? 0u : g_operations[operation](&request);
         uint8_t size[4];
         idemip_wr32(size, len);
         if (!write_all(size, sizeof(size)) || !write_all(g_answer, len))

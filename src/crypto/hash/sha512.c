@@ -308,7 +308,7 @@ static const uint8_t *sha512_give(Sha512Work *set)
     return set->pad;
 }
 
-// Start a digest from the hash words at @p seed.
+// Start a digest from the hash words at @p seed. The digest has no outer hash, so the length of its MAC is zero.
 static void sha512_seed(uint8_t *work, const uint64_t *seed)
 {
     Sha512Work *const set = SHA512_WORK(work);
@@ -317,6 +317,7 @@ static void sha512_seed(uint8_t *work, const uint64_t *seed)
         sha512_set(&set->state[word], seed[word]);
     }
     sha512_set(&set->total, 0u);
+    sha512_set(&set->mac_len, 0u);
 }
 
 // FIPS 180-4 sec 6.4.1 step 1. Sec 5.3: "Before hash computation begins for each of the secure hash algorithms, the

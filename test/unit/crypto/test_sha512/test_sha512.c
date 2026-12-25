@@ -273,6 +273,21 @@ void test_wipe_clears_the_working_set(void)
     }
 }
 
+// A digest has no key. Its hmac_finish gives a value of no use, and it stays in the working set, whatever the memory had
+// before begin.
+void test_hmac_finish_after_a_plain_begin_stays_in_the_working_set(void)
+{
+    for (size_t i = 0u; i < sizeof g_words / sizeof g_words[0]; i++)
+    {
+        g_words[i] = 0x0001000100010001ull;
+    }
+    sha512.begin(WORK);
+    sha512.take(WORK, (const uint8_t *)TEST1, 3u);
+    const uint8_t *const got = sha512.hmac_finish(WORK);
+    TEST_ASSERT_TRUE(got >= WORK && got + IDEMIP_SHA512_LEN <= WORK + IDEMIP_SHA512_WORK_BYTES);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(SHA512_TEST1, sha512.finish(WORK), IDEMIP_SHA512_LEN);
+}
+
 // RFC 2104 sec 2 and FIPS 198-1 sec 4, with SHA-512. The seven cases of RFC 4231 sec 4.2 to sec 4.8. FIPS 198-1 sec 1:
 // "HMAC shall use an Approved cryptographic hash function".
 // FIPS 198-1 sec 5: "leftmost bits of the output of the HMAC function shall be used as the MAC". The fifth case has a

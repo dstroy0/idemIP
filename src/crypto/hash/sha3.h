@@ -62,8 +62,9 @@ EMBED_BEGIN_DECLS
  *
  * @var Sha3Ns::begin   empty the sponge and set the rate and the domain. The rate is in octets, a multiple of 8 below
  *                      IDEMIP_SHA3_STATE_BYTES. EMBED_FALSE refuses a different rate and changes nothing
- * @var Sha3Ns::take    add @p len octets at @p msg. EMBED_FALSE after close
- * @var Sha3Ns::close   add the domain and the padding of sec 5.1. EMBED_FALSE where the sponge is closed
+ * @var Sha3Ns::take    add @p len octets at @p msg. EMBED_FALSE after close, and on a wiped working set
+ * @var Sha3Ns::close   add the domain and the padding of sec 5.1. EMBED_FALSE where the sponge is closed, and on a wiped
+ *                      working set
  * @var Sha3Ns::squeeze the next @p len octets of the output, at @p out. EMBED_FALSE before close
  * @var Sha3Ns::digest  the SHA-3 digest of @p digest_len octets of a message in one part, at @p out. EMBED_FALSE
  *                      where no hash of sec 6.1 has that length

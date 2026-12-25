@@ -15,6 +15,7 @@ extern void test_sha512_256(void);
 extern void test_each_cut_of_a_message_gives_one_digest(void);
 extern void test_finish_leaves_the_hash_open(void);
 extern void test_wipe_clears_the_working_set(void);
+extern void test_hmac_finish_after_a_plain_begin_stays_in_the_working_set(void);
 extern void test_hmac_sha512_gives_the_macs_of_rfc_4231(void);
 extern void test_hmac_sha512_hashes_a_key_above_one_block(void);
 extern void test_hmac_sha512_takes_its_text_in_parts(void);
@@ -89,12 +90,13 @@ int main(void)
   run_test(test_each_cut_of_a_message_gives_one_digest, "test_each_cut_of_a_message_gives_one_digest", 238);
   run_test(test_finish_leaves_the_hash_open, "test_finish_leaves_the_hash_open", 252);
   run_test(test_wipe_clears_the_working_set, "test_wipe_clears_the_working_set", 264);
-  run_test(test_hmac_sha512_gives_the_macs_of_rfc_4231, "test_hmac_sha512_gives_the_macs_of_rfc_4231", 280);
-  run_test(test_hmac_sha512_hashes_a_key_above_one_block, "test_hmac_sha512_hashes_a_key_above_one_block", 295);
-  run_test(test_hmac_sha512_takes_its_text_in_parts, "test_hmac_sha512_takes_its_text_in_parts", 330);
-  run_test(test_hmac_sha384_gives_the_macs_of_rfc_4231, "test_hmac_sha384_gives_the_macs_of_rfc_4231", 347);
-  run_test(test_hmac_sha384_hashes_a_key_above_one_block, "test_hmac_sha384_hashes_a_key_above_one_block", 362);
-  run_test(test_hmac_sha384_takes_its_text_in_parts, "test_hmac_sha384_takes_its_text_in_parts", 397);
+  run_test(test_hmac_finish_after_a_plain_begin_stays_in_the_working_set, "test_hmac_finish_after_a_plain_begin_stays_in_the_working_set", 278);
+  run_test(test_hmac_sha512_gives_the_macs_of_rfc_4231, "test_hmac_sha512_gives_the_macs_of_rfc_4231", 295);
+  run_test(test_hmac_sha512_hashes_a_key_above_one_block, "test_hmac_sha512_hashes_a_key_above_one_block", 310);
+  run_test(test_hmac_sha512_takes_its_text_in_parts, "test_hmac_sha512_takes_its_text_in_parts", 345);
+  run_test(test_hmac_sha384_gives_the_macs_of_rfc_4231, "test_hmac_sha384_gives_the_macs_of_rfc_4231", 362);
+  run_test(test_hmac_sha384_hashes_a_key_above_one_block, "test_hmac_sha384_hashes_a_key_above_one_block", 377);
+  run_test(test_hmac_sha384_takes_its_text_in_parts, "test_hmac_sha384_takes_its_text_in_parts", 412);
 
   return UNITY_END();
 }

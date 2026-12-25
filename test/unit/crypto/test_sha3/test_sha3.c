@@ -268,4 +268,10 @@ void test_wipe_clears_the_working_set(void)
     TEST_ASSERT_TRUE(sha3.xof(WORK, IDEMIP_SHAKE256_RATE, g_msg, 3u, g_got, 32u));
     sha3.wipe(WORK);
     TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_SHA3_WORK_BYTES);
+
+    // A working set with no begin has no rate, so it takes nothing and gives nothing.
+    TEST_ASSERT_FALSE(sha3.close(WORK));
+    TEST_ASSERT_FALSE(sha3.take(WORK, g_msg, 3u));
+    TEST_ASSERT_FALSE(sha3.squeeze(WORK, g_got, 8u));
+    TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_SHA3_WORK_BYTES);
 }

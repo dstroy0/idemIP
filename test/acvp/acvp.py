@@ -43,6 +43,15 @@ OPERATIONS = {
     "acvp_sha512": (8, True),
     "acvp_sha512_224": (9, True),
     "acvp_sha512_256": (10, True),
+    "acvp_hmac_sha256": (11, True),
+    "acvp_hmac_sha384": (12, True),
+    "acvp_hmac_sha512": (13, True),
+    "acvp_sha3_224": (14, True),
+    "acvp_sha3_256": (15, True),
+    "acvp_sha3_384": (16, True),
+    "acvp_sha3_512": (17, True),
+    "acvp_shake128": (18, True),
+    "acvp_shake256": (19, True),
 }
 # The parts of a message: all of it, single octets, and a length that never agrees with a block.
 PARTS = (0, 1, 67)
@@ -64,9 +73,17 @@ class Monte(Check):
     """One result of the Monte Carlo test: 1000 digests, each of the three digests before it.
 
     The alternate test cuts each message to the length of the first seed, or fills it with zeros. @p size is that length,
-    and None in the standard test."""
+    and None in the standard test. In the test of SHA-3, each message is the one digest before it."""
 
     size = None
+    width = 3
+
+
+class MonteXof(Check):
+    """One result of the Monte Carlo test of SHAKE: 1000 outputs. Each message is the first 128 bits of the output before
+    it, and the last 16 bits of that output give the next length, between the octets @p low and @p high."""
+
+    low, high = 0, 0
 
 
 def octets(text, bits, name):
@@ -87,7 +104,7 @@ def checks(whole, skipped):
         if kind in skipped or "keyLen=%s" % group.get("keyLen") in skipped:
             continue
         version = group.get("mctVersion", "standard")
-        if kind not in ("AFT", "MCT") or (kind == "MCT" and version not in ("standard", "alternate")):
+        if kind not in ("AFT", "MCT") or (kind == "MCT" and version not in ("standard", "alternate", "sha3", "xof")):
             raise SystemExit("group %s has the kind %s, and no [skip] line has it" % (group["tgId"], kind))
         for test in group["tests"]:
             name = "group %s test %s" % (group["tgId"], test["tcId"])
@@ -97,8 +114,13 @@ def checks(whole, skipped):
             if kind == "MCT":
                 before = None
                 for order, result in enumerate(test["resultsArray"]):
-                    before = Monte("%s result %d" % (name, order), b"", message, bytes.fromhex(result["md"]), True, before)
-                    before.size = len(message) if version == "alternate" else None
+                    one = MonteXof if version == "xof" else Monte
+                    before = one("%s result %d" % (name, order), b"", message, bytes.fromhex(result["md"]), True, before)
+                    if version == "xof":
+                        before.low, before.high = group["low"], group["high"]
+                    else:
+                        before.size = len(message) if version == "alternate" else None
+                        before.width = 1 if version == "sha3" else 3
                     out.append(before)
                 continue
             expected = bytes.fromhex(test["md"] if "md" in test else test["mac"])
@@ -110,42 +132,61 @@ def checks(whole, skipped):
     return out
 
 
-def read_rsp(text):
-    """A file of the CAVP for a hash, in the form of the JSON."""
+def read_rsp(member, text):
+    """A file of the CAVP for a hash, in the form of the JSON. The name of the file has the hash and the kind of test."""
+    file = os.path.basename(member)
     single, monte, last = [], [], {}
     for line in text.splitlines():
-        name, equals, value = line.partition(" = ")
-        if not equals or line.startswith("["):
+        name, equals, value = line.strip("[]").partition(" = ")
+        if not equals or line.startswith("#"):
             continue
         last[name.strip()] = value.strip()
-        if name.strip() == "MD":
-            if "Seed" in last:
-                monte.append({"md": last["MD"]})
-            else:
-                single.append({"tcId": len(single) + 1, "msg": last["Msg"], "len": int(last["Len"]), "md": last["MD"]})
+        if name.strip() in ("MD", "Output"):
+            if "Monte" in file:
+                monte.append({"md": value.strip()})
+                continue
+            bits = int(last["Len"]) if "Len" in last else len(last["Msg"]) * 4
+            if name.strip() == "Output" and int(last["Outputlen"]) != len(value.strip()) * 4:
+                raise SystemExit("%s: an output does not have the length that the file says" % member)
+            single.append({"tcId": len(single) + 1, "msg": last["Msg"], "len": bits, "md": value.strip()})
     groups = []
     if single:
         groups.append({"tgId": 1, "testType": "AFT", "tests": single})
     if monte:
-        test = {"tcId": 1, "msg": last["Seed"], "len": len(last["Seed"]) * 4, "resultsArray": monte}
-        groups.append({"tgId": 2, "testType": "MCT", "tests": [test]})
+        seed = last.get("Seed", last.get("Msg"))
+        test = {"tcId": 1, "msg": seed, "len": len(seed) * 4, "resultsArray": monte}
+        group = {"tgId": 2, "testType": "MCT", "tests": [test]}
+        if file.startswith("SHA3_"):
+            group["mctVersion"] = "sha3"
+        elif file.startswith("SHAKE"):
+            group["mctVersion"] = "xof"
+            group["low"] = int(last["Minimum Output Length (bits)"]) // 8
+            group["high"] = int(last["Maximum Output Length (bits)"]) // 8
+        groups.append(group)
     return {"testGroups": groups}
 
 
 def answers(op, check, engine, chained):
     """Each answer that the engine gives for one check: one for each way to divide the message."""
+    # A chain goes on from the answer of the engine, as the standard says, and not from the expected value.
+    if isinstance(check, MonteXof):
+        out, want = chained.get(check.before, (check.message, check.high))
+        for _ in range(MONTE_STEPS):
+            out = engine(op, b"", out[:16].ljust(16, b"\x00"), 0, want)
+            want = check.low + int.from_bytes(out[-2:], "big") % (check.high - check.low + 1)
+        chained[check] = (out, want)
+        return [out]
     if isinstance(check, Monte):
-        # The chain goes on from the answer of the engine, as the standard says, and not from the expected value.
-        last = [chained.get(check.before, check.message)] * 3
+        last = [chained.get(check.before, check.message)] * check.width
         for _ in range(MONTE_STEPS):
             message = b"".join(last)
             if check.size is not None:
                 message = message[: check.size].ljust(check.size, b"\x00")
             last = last[1:] + [engine(op, b"", message, 0)]
-        chained[check] = last[2]
-        return [last[2]]
+        chained[check] = last[-1]
+        return [last[-1]]
     parts = PARTS if OPERATIONS[op][1] else PARTS[:1]
-    return [engine(op, check.key, check.message, part) for part in parts]
+    return [engine(op, check.key, check.message, part, len(check.expected)) for part in parts]
 
 
 def run(op, checks_of_file, engine, first=False):
@@ -221,7 +262,7 @@ def load(manifest, name, cache):
     with open(path, "rb") as handle:
         data = verified(outer, handle.read(), manifest.files[outer][0])
     if member:
-        return read_rsp(zipfile.ZipFile(io.BytesIO(data)).read(member).decode("ascii"))
+        return read_rsp(member, zipfile.ZipFile(io.BytesIO(data)).read(member).decode("ascii"))
     whole = json.loads(data)
     return whole[1] if isinstance(whole, list) else whole
 
@@ -232,8 +273,9 @@ class Program:
     def __init__(self, path):
         self.process = subprocess.Popen([path], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 
-    def __call__(self, op, key, message, part):
-        self.process.stdin.write(struct.pack(">4I", OPERATIONS[op][0], len(key), len(message), part) + key + message)
+    def __call__(self, op, key, message, part, want=0):
+        head = struct.pack(">5I", OPERATIONS[op][0], len(key), len(message), part, want)
+        self.process.stdin.write(head + key + message)
         self.process.stdin.flush()
         size = self.process.stdout.read(4)
         if len(size) != 4:

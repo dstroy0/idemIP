@@ -238,13 +238,14 @@ embed_bool idemip_sha3_begin(uint8_t *work, uint32_t rate, uint8_t domain)
     return EMBED_TRUE;
 }
 
-// FIPS 202 sec 4 steps 2, 4 and 6: each block goes into the state, and the permutation runs.
+// FIPS 202 sec 4 steps 2, 4 and 6: each block goes into the state, and the permutation runs. A rate of 0 says that the
+// working set has no begin.
 embed_bool idemip_sha3_take(uint8_t *work, const uint8_t *msg, size_t len)
 {
     Sha3Work *const set = SHA3_WORK(work);
     const uint8_t *at = msg;
     size_t left = len;
-    if (set->closed != 0u)
+    if (set->closed != 0u || set->rate == 0u)
     {
         return EMBED_FALSE;
     }
@@ -272,7 +273,7 @@ embed_bool idemip_sha3_close(uint8_t *work)
     // Explicit cast narrows the domain, which begin took as an octet.
     const uint8_t domain = (uint8_t)set->domain;
     const uint8_t last = 0x80u;
-    if (set->closed != 0u)
+    if (set->closed != 0u || set->rate == 0u)
     {
         return EMBED_FALSE;
     }

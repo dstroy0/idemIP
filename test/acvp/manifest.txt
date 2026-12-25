@@ -11,6 +11,14 @@ HMAC-SHA-1-1.0.json 54603034b7b752372b99f451febb0d5996870c613e532cde0bfaec016123
 HMAC-SHA-1-2.0.json 6e96eb5f53065219c437a99fedec7299c916c76e170d6b74507dc5409ed9cd6b https://raw.githubusercontent.com/usnistgov/ACVP-Server/3adf0837732eab0f801b387692b2db2166687208/gen-val/json-files/HMAC-SHA-1-2.0/internalProjection.json
 CMAC-AES-1.0.json 85d9ed8665bd9d676815a8fe41326738e099e966260422187e0453643448411f https://raw.githubusercontent.com/usnistgov/ACVP-Server/3adf0837732eab0f801b387692b2db2166687208/gen-val/json-files/CMAC-AES-1.0/internalProjection.json
 shabytetestvectors.zip 929ef80b7b3418aca026643f6f248815913b60e01741a44bba9e118067f4c9b8 https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/shs/shabytetestvectors.zip
+HMAC-SHA2-256-1.0.json 6823ea87534e3d1317acaebb29110a0535fcc3a6d2621ca5ec6e14563bbbdbd4 https://raw.githubusercontent.com/usnistgov/ACVP-Server/3adf0837732eab0f801b387692b2db2166687208/gen-val/json-files/HMAC-SHA2-256-1.0/internalProjection.json
+HMAC-SHA2-256-2.0.json a9d0734b93aee71bc6f30b47daab782fd96b39688afe4fbddb009e99402ec989 https://raw.githubusercontent.com/usnistgov/ACVP-Server/3adf0837732eab0f801b387692b2db2166687208/gen-val/json-files/HMAC-SHA2-256-2.0/internalProjection.json
+HMAC-SHA2-384-1.0.json 47a2937d640dd0bc06770c6f42ccf34b5c66d3ee14de788166e5858992c2ff11 https://raw.githubusercontent.com/usnistgov/ACVP-Server/3adf0837732eab0f801b387692b2db2166687208/gen-val/json-files/HMAC-SHA2-384-1.0/internalProjection.json
+HMAC-SHA2-384-2.0.json 0ffa9332b9430ae94cfac0f23b3843293903fa34a3ac9c11a8af2bfdf7276ed3 https://raw.githubusercontent.com/usnistgov/ACVP-Server/3adf0837732eab0f801b387692b2db2166687208/gen-val/json-files/HMAC-SHA2-384-2.0/internalProjection.json
+HMAC-SHA2-512-1.0.json 7ec25d51a11b12531c92e8b8e21bc5317546e1ce931e2a670db2573bd5664fbf https://raw.githubusercontent.com/usnistgov/ACVP-Server/3adf0837732eab0f801b387692b2db2166687208/gen-val/json-files/HMAC-SHA2-512-1.0/internalProjection.json
+HMAC-SHA2-512-2.0.json ea6e03f012d5237b95421b7d50c504f8ab010c4f7f18cd46fe61d8912d3442a0 https://raw.githubusercontent.com/usnistgov/ACVP-Server/3adf0837732eab0f801b387692b2db2166687208/gen-val/json-files/HMAC-SHA2-512-2.0/internalProjection.json
+sha-3bytetestvectors.zip cd07701af2e47f5cc889d642528b4bf11f8b6eb55797c7307a96828ed8d8fc8c https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/sha3/sha-3bytetestvectors.zip
+shakebytetestvectors.zip debfebc3157b3ceea002b84ca38476420389a3bf7e97dc5f53ea4689a16de4c7 https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/sha3/shakebytetestvectors.zip
 
 [run]
 acvp_sha1 shabytetestvectors.zip:shabytetestvectors/SHA1ShortMsg.rsp
@@ -40,6 +48,32 @@ acvp_sha512_256 shabytetestvectors.zip:shabytetestvectors/SHA512_256LongMsg.rsp
 acvp_sha512_256 shabytetestvectors.zip:shabytetestvectors/SHA512_256Monte.rsp
 acvp_hmac_sha1 HMAC-SHA-1-1.0.json
 acvp_hmac_sha1 HMAC-SHA-1-2.0.json
+acvp_hmac_sha256 HMAC-SHA2-256-1.0.json
+acvp_hmac_sha256 HMAC-SHA2-256-2.0.json
+acvp_hmac_sha384 HMAC-SHA2-384-1.0.json
+acvp_hmac_sha384 HMAC-SHA2-384-2.0.json
+acvp_hmac_sha512 HMAC-SHA2-512-1.0.json
+acvp_hmac_sha512 HMAC-SHA2-512-2.0.json
+acvp_sha3_224 sha-3bytetestvectors.zip:SHA3_224ShortMsg.rsp
+acvp_sha3_224 sha-3bytetestvectors.zip:SHA3_224LongMsg.rsp
+acvp_sha3_224 sha-3bytetestvectors.zip:SHA3_224Monte.rsp
+acvp_sha3_256 sha-3bytetestvectors.zip:SHA3_256ShortMsg.rsp
+acvp_sha3_256 sha-3bytetestvectors.zip:SHA3_256LongMsg.rsp
+acvp_sha3_256 sha-3bytetestvectors.zip:SHA3_256Monte.rsp
+acvp_sha3_384 sha-3bytetestvectors.zip:SHA3_384ShortMsg.rsp
+acvp_sha3_384 sha-3bytetestvectors.zip:SHA3_384LongMsg.rsp
+acvp_sha3_384 sha-3bytetestvectors.zip:SHA3_384Monte.rsp
+acvp_sha3_512 sha-3bytetestvectors.zip:SHA3_512ShortMsg.rsp
+acvp_sha3_512 sha-3bytetestvectors.zip:SHA3_512LongMsg.rsp
+acvp_sha3_512 sha-3bytetestvectors.zip:SHA3_512Monte.rsp
+acvp_shake128 shakebytetestvectors.zip:SHAKE128ShortMsg.rsp
+acvp_shake128 shakebytetestvectors.zip:SHAKE128LongMsg.rsp
+acvp_shake128 shakebytetestvectors.zip:SHAKE128VariableOut.rsp
+acvp_shake128 shakebytetestvectors.zip:SHAKE128Monte.rsp
+acvp_shake256 shakebytetestvectors.zip:SHAKE256ShortMsg.rsp
+acvp_shake256 shakebytetestvectors.zip:SHAKE256LongMsg.rsp
+acvp_shake256 shakebytetestvectors.zip:SHAKE256VariableOut.rsp
+acvp_shake256 shakebytetestvectors.zip:SHAKE256Monte.rsp
 acvp_aes_cmac CMAC-AES-1.0.json
 
 [skip]
