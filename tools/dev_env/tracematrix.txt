@@ -474,6 +474,10 @@ src/crypto/aead/aes_gcm.c:idemip_aes_gcm_key 1df4378ccf4c cac14c6fd771
 src/crypto/aead/aes_gcm.c:idemip_aes_gcm_open 64cc025d0cb4 029cd0b7640b
 src/crypto/aead/aes_gcm.c:idemip_aes_gcm_seal b5d36a6589f7 9ddfdcd23f50
 src/crypto/aead/aes_gcm.c:idemip_aes_gcm_wipe 1cced90dc90e a49cda8d7e71
+src/crypto/aead/chacha20_poly1305_ssh.c:idemip_chacha20_poly1305_ssh_open cf9c5364d652 081d69fc31bb
+src/crypto/aead/chacha20_poly1305_ssh.c:ssh_crypt 1633dcf27b88 081d69fc31bb
+src/crypto/aead/chacha20_poly1305_ssh.c:ssh_key 7925b12e62dd 193f53991d18
+src/crypto/aead/chacha20_poly1305_ssh.c:ssh_tag e1932143fec0 193f53991d18
 src/crypto/cipher/aes.c:aes_add_key 95b1f95d30cb 7058fef47656
 src/crypto/cipher/aes.c:aes_cipher 61470794d2c4 7058fef47656
 src/crypto/cipher/aes.c:aes_mix c07c523ecf8c 7058fef47656
@@ -538,6 +542,7 @@ src/crypto/hash/sha512.h:IDEMIP_SHA512_224_LEN 47293918d963 -
 src/crypto/hash/sha512.h:IDEMIP_SHA512_256_LEN 872301b0e273 -
 src/crypto/hash/sha512.h:IDEMIP_SHA512_BLOCK 0f58f192071d b61545f7cf96
 src/crypto/hash/sha512.h:IDEMIP_SHA512_LEN fb9ea4cfbe1d -
+src/crypto/kdf/kdf_counter.c:idemip_kdf_counter_derive 9e4ac12dc68b 6f6eb01b36da
 src/crypto/mac/ghash.c:ghash_multiply 3480c02c0d7b a21190c374be
 src/crypto/mac/ghash.c:ghash_product cb3ad95b29cb a21190c374be
 src/crypto/mac/ghash.c:ghash_reverse ed9258c01f10 a21190c374be
@@ -1947,6 +1952,10 @@ test_autoip.test_the_rate_limit_survives_a_clock_rollover
 test_autoip.test_the_states_are_distinct_and_one_octet
 test_autoip.test_the_timing_constants_are_shared_with_rfc_5227
 test_autoip.test_two_borrows_share_no_byte
+test_chacha20.test_each_length_gives_the_values_of_openssl
+test_chacha20.test_the_end_of_each_counter
+test_chacha20.test_the_nonce_and_the_wipe
+test_chacha20.test_the_vectors_of_rfc_8439
 test_checksum.test_a_sealed_span_verifies_at_every_length
 test_checksum.test_a_split_sum_matches_a_whole_one_at_every_cut
 test_checksum.test_accumulation_splits
@@ -1983,10 +1992,15 @@ test_clock.test_the_widest_lifetime_still_lands_ahead_of_a_stamp
 test_clock.test_two_costs_inside_the_pad_release_at_the_same_reading
 test_constant_time.test_the_time_of_a_compare_shows_no_secret
 test_constant_time.test_the_time_of_aes_gcm_shows_no_secret
+test_constant_time.test_the_time_of_an_openssh_packet_shows_no_secret
+test_constant_time.test_the_time_of_chacha20_shows_no_secret
+test_constant_time.test_the_time_of_hkdf_shows_no_secret
 test_constant_time.test_the_time_of_hmac_md5_shows_no_secret
 test_constant_time.test_the_time_of_hmac_sha1_shows_no_secret
 test_constant_time.test_the_time_of_hmac_sha2_shows_no_secret
 test_constant_time.test_the_time_of_md4_shows_no_secret
+test_constant_time.test_the_time_of_poly1305_shows_no_secret
+test_constant_time.test_the_time_of_the_counter_kdf_shows_no_secret
 test_constant_time.test_the_time_of_the_sponge_shows_no_secret
 test_dad.test_a_call_is_a_function_of_its_borrow_alone
 test_dad.test_a_come_back_adds_a_round_of_max_multicast_solicit_solicitations
@@ -2677,6 +2691,9 @@ test_flow6.test_a_hash_of_zero_gives_label_one
 test_flow6.test_a_label_needs_a_cleared_seeded_borrow_and_both_addresses
 test_flow6.test_clear_drops_the_key
 test_flow6.test_every_entry_survives_a_null_borrow
+test_hkdf.test_each_hash_gives_the_values_of_the_second_program
+test_hkdf.test_the_cases_of_rfc_5869
+test_hkdf.test_what_hkdf_refuses
 test_icmp.test_accessors_read_the_same_at_an_odd_offset
 test_icmp.test_build_echo_reproduces_the_vector
 test_icmp.test_building_twice_gives_the_same_bytes
@@ -4226,6 +4243,9 @@ test_pmtu6.test_a_quote_that_stops_in_a_header
 test_pmtu6.test_a_routing_header_behind_another_header
 test_pmtu6.test_a_routing_header_can_name_the_path
 test_pmtu6.test_the_path_of_a_message
+test_poly1305.test_all_ones_and_the_wipe
+test_poly1305.test_each_length_gives_the_values_of_openssl
+test_poly1305.test_the_vectors_of_rfc_8439
 test_ra.test_a_buffer_with_no_room_for_the_first_options_is_refused
 test_ra.test_a_change_goes_out_soon
 test_ra.test_a_check_compares_the_lifetimes_of_a_prefix
@@ -8283,6 +8303,7 @@ RFC8335-8-MUST-2 29ffc5e8
 RFC8335-8-MUST-3 de2a6e96
 RFC8335-A-MUST-1 e076f67f.1
 RFC8335-A-MUST-2 e076f67f.2
+RFC8439-4-MUST-2 4502dc0c
 RFC8504-4-MUST-1 d5af7345
 RFC8504-5.1-MUST-1 5f4e7809
 RFC8504-5.1-MUST-2 9b11d053

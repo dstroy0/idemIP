@@ -73,7 +73,7 @@ int main(void)
 {
   UnityBegin("test/unit/crypto/test_chacha20_poly1305_ssh/test_chacha20_poly1305_ssh.c");
   run_test(test_each_length_gives_the_values_of_openssl, "test_each_length_gives_the_values_of_openssl", 45);
-  run_test(test_a_packet_that_is_not_right_does_not_open, "test_a_packet_that_is_not_right_does_not_open", 74);
+  run_test(test_a_packet_that_is_not_right_does_not_open, "test_a_packet_that_is_not_right_does_not_open", 75);
 
   return UNITY_END();
 }

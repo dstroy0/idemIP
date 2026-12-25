@@ -13,10 +13,13 @@
 #include "src/aes_cmac.h"
 #include "src/crypto/aead/aes_ccm.h"
 #include "src/crypto/aead/aes_gcm.h"
+#include "src/crypto/aead/chacha20_poly1305_ssh.h"
 #include "src/crypto/cipher/aes_ctr.h"
 #include "src/crypto/hash/md4.h"
 #include "src/crypto/hash/sha3.h"
 #include "src/crypto/hash/sha512.h"
+#include "src/crypto/kdf/hkdf.h"
+#include "src/crypto/kdf/kdf_counter.h"
 #include "src/md5.h"
 #include "src/sha1.h"
 #include "src/sha256.h"
@@ -94,7 +97,8 @@ void test_the_time_of_aes_cmac_shows_no_secret(void)
     aes_cmac.wipe(SET);
 }
 
-#if IDEMIP_ENABLE_AES_CTR || IDEMIP_ENABLE_AES_GCM || IDEMIP_ENABLE_AES_CCM
+#if IDEMIP_ENABLE_AES_CTR || IDEMIP_ENABLE_AES_GCM || IDEMIP_ENABLE_AES_CCM || IDEMIP_ENABLE_CHACHA20_POLY1305 ||      \
+    IDEMIP_ENABLE_HKDF || IDEMIP_ENABLE_KDF_COUNTER
 // The octets of a text as a secret.
 static size_t secret_hex(uint8_t *copy, const char *hex)
 {
@@ -188,6 +192,104 @@ void test_the_time_of_aes_ccm_shows_no_secret(void)
                   "e3b201a9f5b71a7a9b1ceaeccd97e70b6176aad9a4428aa5", "c87ae488918de93f17dd3e4934347f44");
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_AES_CCM is 0");
+#endif
+}
+
+// RFC 8439 sec A.1 test vector 1, the first block of the key stream for a key of zeros.
+void test_the_time_of_chacha20_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_CHACHA20_POLY1305
+    static const uint8_t nonce[IDEMIP_CHACHA20_NONCE_LEN] = {0u};
+    secret_mark(g_key, IDEMIP_CHACHA20_KEY_LEN);
+    secret_mark(g_text, IDEMIP_CHACHA20_BLOCK);
+    TEST_ASSERT_TRUE(chacha20.key(SET, g_key, nonce, sizeof nonce));
+    TEST_ASSERT_TRUE(chacha20.crypt(SET, 0u, g_text, g_text, IDEMIP_CHACHA20_BLOCK));
+    expect_hex("76b8e0ada0f13d90405d6ae55386bd28bdd219b8a08ded1aa836efcc8b770dc7"
+               "da41597c5157488d7724e03fb8d84a376a43b8f41518a11cc387b669b2ee6586",
+               g_text, IDEMIP_CHACHA20_BLOCK);
+    chacha20.wipe(SET);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_CHACHA20_POLY1305 is 0");
+#endif
+}
+
+// RFC 8439 sec 2.5.2.
+void test_the_time_of_poly1305_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_CHACHA20_POLY1305
+    TEST_ASSERT_EQUAL_size_t(IDEMIP_POLY1305_KEY_LEN,
+                             secret_hex(g_key, "85d6be7857556d337f4452fe42d506a80103808afb0db2fd4abff6af4149f51b"));
+    poly1305.begin(SET, g_key);
+    poly1305.take(SET, g_text,
+                  secret_hex(g_text, "43727970746f6772617068696320466f72756d2052657365617263682047726f7570"));
+    expect_hex("a8061dc1305136c6c22b8baf0c0127a9", poly1305.finish(SET), IDEMIP_POLY1305_LEN);
+    poly1305.wipe(SET);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_CHACHA20_POLY1305 is 0");
+#endif
+}
+
+// A packet of OpenSSH, with its length field. The open gives the text of the seal, and only the verdict and the length
+// come out.
+void test_the_time_of_an_openssh_packet_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_CHACHA20_POLY1305
+    static const uint8_t packet[24] = {0u, 0u, 0u, 20u, 1u, 2u, 3u};
+    uint8_t sealed[sizeof packet + IDEMIP_POLY1305_LEN];
+    secret_mark(g_key, IDEMIP_CHACHA20_POLY1305_SSH_KEY_LEN);
+    chacha20_poly1305_ssh.seal(SET, g_key, 7u, secret(g_text, packet, sizeof packet), sealed, sizeof packet);
+    TEST_ASSERT_TRUE(secret_reached(sealed, sizeof sealed));
+    secret_reveal(sealed, sizeof sealed);
+    const uint32_t length = chacha20_poly1305_ssh.length(SET, g_key, 7u, sealed);
+    secret_reveal(&length, sizeof length);
+    TEST_ASSERT_EQUAL_UINT32(20u, length);
+    TEST_ASSERT_TRUE(chacha20_poly1305_ssh.open(SET, g_key, 7u, sealed, g_text, sizeof packet));
+    expect(packet, g_text, sizeof packet);
+    sealed[0] ^= 1u;
+    TEST_ASSERT_FALSE(chacha20_poly1305_ssh.open(SET, g_key, 7u, sealed, g_text, sizeof packet));
+    chacha20_poly1305_ssh.wipe(SET);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_CHACHA20_POLY1305 is 0");
+#endif
+}
+
+// RFC 5869 sec A.1.
+void test_the_time_of_hkdf_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_HKDF
+    uint8_t salt[13];
+    uint8_t info[10];
+    uint8_t prk[IDEMIP_SHA256_LEN];
+    uint8_t okm[42];
+    const size_t salt_len = from_hex(salt, "000102030405060708090a0b0c");
+    const size_t info_len = from_hex(info, "f0f1f2f3f4f5f6f7f8f9");
+    const size_t len = secret_hex(g_key, "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b");
+    TEST_ASSERT_TRUE(hkdf.extract(SET, sizeof prk, salt, salt_len, g_key, len, prk));
+    TEST_ASSERT_TRUE(hkdf.expand(SET, sizeof prk, prk, info, info_len, okm, sizeof okm));
+    expect_hex("077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5", prk, sizeof prk);
+    expect_hex("3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865", okm, sizeof okm);
+    hkdf.wipe(SET);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_HKDF is 0");
+#endif
+}
+
+// SP 800-108 sec 4.1. The first block is the HMAC of the counter 1 and the fixed input data.
+void test_the_time_of_the_counter_kdf_shows_no_secret(void)
+{
+#if IDEMIP_ENABLE_KDF_COUNTER
+    static const uint8_t text[7] = {0u, 0u, 0u, 1u, 'k', 'd', 'f'};
+    uint8_t want[IDEMIP_SHA256_LEN];
+    uint8_t out[IDEMIP_SHA256_LEN];
+    sha256.hmac_begin(SET, g_key, 32u);
+    sha256.take(SET, text, sizeof text);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = want, .src = sha256.hmac_finish(SET), .bytes = sizeof want);
+    secret_mark(g_key, 32u);
+    TEST_ASSERT_TRUE(kdf_counter.derive(SET, g_key, 32u, text + 4, 3u, out, sizeof out));
+    expect(want, out, sizeof out);
+    kdf_counter.wipe(SET);
+#else
+    TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_KDF_COUNTER is 0");
 #endif
 }
 

@@ -72,8 +72,8 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_kdf_counter/test_kdf_counter.c");
-  run_test(test_the_vectors_of_the_cavp, "test_the_vectors_of_the_cavp", 52);
-  run_test(test_what_the_kdf_refuses, "test_what_the_kdf_refuses", 74);
+  run_test(test_the_vectors_of_the_cavp, "test_the_vectors_of_the_cavp", 56);
+  run_test(test_what_the_kdf_refuses, "test_what_the_kdf_refuses", 79);
 
   return UNITY_END();
 }

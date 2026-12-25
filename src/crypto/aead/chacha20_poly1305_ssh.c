@@ -12,7 +12,7 @@
 
 #if IDEMIP_ENABLE_CHACHA20_POLY1305
 
-#include "src/crypto/same.h"
+#include "src/crypto/reveal.h"
 #include "src/endian.h"
 
 EMBED_BEGIN_DECLS
@@ -90,7 +90,9 @@ embed_bool idemip_chacha20_poly1305_ssh_open(uint8_t *work, const uint8_t *key, 
                                              uint8_t *out, size_t len)
 {
     SshPacketWork *const set = SSH_WORK(work);
-    if (!idemip_same(ssh_tag(set, key, sequence, in, len), in + len, IDEMIP_POLY1305_LEN))
+    const embed_bool same = span.eq(ssh_tag(set, key, sequence, in, len), in + len, IDEMIP_POLY1305_LEN);
+    idemip_reveal(&same, sizeof same);
+    if (!same)
     {
         return EMBED_FALSE;
     }

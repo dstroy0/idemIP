@@ -5,10 +5,13 @@
 #include "src/aes_cmac.h"
 #include "src/crypto/aead/aes_ccm.h"
 #include "src/crypto/aead/aes_gcm.h"
+#include "src/crypto/aead/chacha20_poly1305_ssh.h"
 #include "src/crypto/cipher/aes_ctr.h"
 #include "src/crypto/hash/md4.h"
 #include "src/crypto/hash/sha3.h"
 #include "src/crypto/hash/sha512.h"
+#include "src/crypto/kdf/hkdf.h"
+#include "src/crypto/kdf/kdf_counter.h"
 #include "src/md5.h"
 #include "src/sha1.h"
 #include "src/sha256.h"
@@ -23,6 +26,11 @@ extern void test_the_time_of_aes_cmac_shows_no_secret(void);
 extern void test_the_time_of_aes_ctr_shows_no_secret(void);
 extern void test_the_time_of_aes_gcm_shows_no_secret(void);
 extern void test_the_time_of_aes_ccm_shows_no_secret(void);
+extern void test_the_time_of_chacha20_shows_no_secret(void);
+extern void test_the_time_of_poly1305_shows_no_secret(void);
+extern void test_the_time_of_an_openssh_packet_shows_no_secret(void);
+extern void test_the_time_of_hkdf_shows_no_secret(void);
+extern void test_the_time_of_the_counter_kdf_shows_no_secret(void);
 extern void test_the_time_of_hmac_md5_shows_no_secret(void);
 extern void test_the_time_of_hmac_sha1_shows_no_secret(void);
 extern void test_the_time_of_hmac_sha2_shows_no_secret(void);
@@ -90,16 +98,21 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_constant_time/test_constant_time.c");
-  run_test(test_the_time_of_aes_cmac_shows_no_secret, "test_the_time_of_aes_cmac_shows_no_secret", 74);
-  run_test(test_the_time_of_aes_ctr_shows_no_secret, "test_the_time_of_aes_ctr_shows_no_secret", 115);
-  run_test(test_the_time_of_aes_gcm_shows_no_secret, "test_the_time_of_aes_gcm_shows_no_secret", 167);
-  run_test(test_the_time_of_aes_ccm_shows_no_secret, "test_the_time_of_aes_ccm_shows_no_secret", 183);
-  run_test(test_the_time_of_hmac_md5_shows_no_secret, "test_the_time_of_hmac_md5_shows_no_secret", 195);
-  run_test(test_the_time_of_hmac_sha1_shows_no_secret, "test_the_time_of_hmac_sha1_shows_no_secret", 206);
-  run_test(test_the_time_of_hmac_sha2_shows_no_secret, "test_the_time_of_hmac_sha2_shows_no_secret", 217);
-  run_test(test_the_time_of_the_sponge_shows_no_secret, "test_the_time_of_the_sponge_shows_no_secret", 241);
-  run_test(test_the_time_of_md4_shows_no_secret, "test_the_time_of_md4_shows_no_secret", 265);
-  run_test(test_the_time_of_a_compare_shows_no_secret, "test_the_time_of_a_compare_shows_no_secret", 281);
+  run_test(test_the_time_of_aes_cmac_shows_no_secret, "test_the_time_of_aes_cmac_shows_no_secret", 77);
+  run_test(test_the_time_of_aes_ctr_shows_no_secret, "test_the_time_of_aes_ctr_shows_no_secret", 119);
+  run_test(test_the_time_of_aes_gcm_shows_no_secret, "test_the_time_of_aes_gcm_shows_no_secret", 171);
+  run_test(test_the_time_of_aes_ccm_shows_no_secret, "test_the_time_of_aes_ccm_shows_no_secret", 187);
+  run_test(test_the_time_of_chacha20_shows_no_secret, "test_the_time_of_chacha20_shows_no_secret", 199);
+  run_test(test_the_time_of_poly1305_shows_no_secret, "test_the_time_of_poly1305_shows_no_secret", 217);
+  run_test(test_the_time_of_an_openssh_packet_shows_no_secret, "test_the_time_of_an_openssh_packet_shows_no_secret", 234);
+  run_test(test_the_time_of_hkdf_shows_no_secret, "test_the_time_of_hkdf_shows_no_secret", 257);
+  run_test(test_the_time_of_the_counter_kdf_shows_no_secret, "test_the_time_of_the_counter_kdf_shows_no_secret", 278);
+  run_test(test_the_time_of_hmac_md5_shows_no_secret, "test_the_time_of_hmac_md5_shows_no_secret", 297);
+  run_test(test_the_time_of_hmac_sha1_shows_no_secret, "test_the_time_of_hmac_sha1_shows_no_secret", 308);
+  run_test(test_the_time_of_hmac_sha2_shows_no_secret, "test_the_time_of_hmac_sha2_shows_no_secret", 319);
+  run_test(test_the_time_of_the_sponge_shows_no_secret, "test_the_time_of_the_sponge_shows_no_secret", 343);
+  run_test(test_the_time_of_md4_shows_no_secret, "test_the_time_of_md4_shows_no_secret", 367);
+  run_test(test_the_time_of_a_compare_shows_no_secret, "test_the_time_of_a_compare_shows_no_secret", 383);
 
   return UNITY_END();
 }
