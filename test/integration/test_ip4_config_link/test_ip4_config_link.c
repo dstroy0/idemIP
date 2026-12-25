@@ -1560,6 +1560,90 @@ void test_a_router_with_a_wrong_variable_is_refused(void)
 #endif
 }
 
+// The group table can have no place for the join. The router asks again, and its wait is over until the table takes it.
+void test_a_join_waits_for_the_group_table(void)
+{
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    router_up(NULL);
+    link_goes(EMBED_TRUE);
+    IgmpIo *const table = IDEMIP_IGMP_IO(u.igmp);
+    do
+    {
+        table->group_args = (IgmpGroupArgs){.group = GROUP_OF_ROUTERS, .now_ms = g_now, .netif = 0u};
+        Igmp.join(u.igmp);
+    } while (table->status == IDEMIP_OK);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, table->status);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, told(Ip4Config.tick), "the link came");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, told(Ip4Config.tick));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, told(Ip4Config.wait));
+    TEST_ASSERT_EQUAL_UINT32(0u, conf()->until_ms);
+    Igmp.leave(u.igmp);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, told(Ip4Config.tick));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, told(Ip4Config.wait));
+    TEST_ASSERT_NOT_EQUAL_UINT32(0u, conf()->until_ms);
+#endif
+}
+
+// Each message of RFC 1256 has one reader. A host reads an advertisement, and a router reads a solicitation.
+void test_a_message_with_no_reader_is_refused(void)
+{
+#if IDEMIP_ENABLE_IRDP_ROUTER && IDEMIP_ENABLE_IRDP_HOST
+    static uint8_t msg[IDEMIP_IRDP_HDR_LEN + IDEMIP_IRDP_ENTRY_BYTES];
+    static const struct
+    {
+        const uint8_t *msg;
+        size_t len;
+        uint8_t type;
+        embed_bool router;
+    } rows[] = {{NULL, sizeof msg, IDEMIP_IRDP_SOLICITATION, EMBED_TRUE},
+                {msg, IDEMIP_IRDP_HDR_LEN - 1u, IDEMIP_IRDP_SOLICITATION, EMBED_TRUE},
+                {msg, sizeof msg, IDEMIP_IRDP_ADVERTISEMENT, EMBED_TRUE},
+                {msg, sizeof msg, IDEMIP_IRDP_SOLICITATION, EMBED_FALSE}};
+    for (size_t i = 0u; i < sizeof rows / sizeof rows[0]; i++)
+    {
+        host_reset();
+        if (rows[i].router)
+        {
+            router_up(NULL);
+        }
+        else
+        {
+            discovery_up(EMBED_FALSE, EMBED_FALSE, EMBED_FALSE);
+        }
+        msg[0] = rows[i].type;
+        conf()->router_args = (Ip4ConfigRouterArgs){.msg = rows[i].msg, .len = rows[i].len, .now_ms = g_now};
+        Ip4Config.router_in(u.conf);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, conf()->status);
+    }
+    // An ICMP message of another type is not of RFC 1256.
+    advertise(200u, ROUTER, 600u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(u.dispatch)->drop);
+#endif
+}
+
+// RFC 3927 sec 2.6.2 has no router for a link-local address, so a router advertises none and withdraws none.
+void test_a_router_does_not_advertise_a_link_local_address(void)
+{
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    host_up(EMBED_FALSE, EMBED_TRUE);
+    conf()->bind_args.irdp_router = u.router;
+    Ip4Config.bind(u.conf);
+    link_goes(EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, told(Ip4Config.advertise));
+    run_for(20000u);
+    TEST_ASSERT_TRUE(IS_LINK_LOCAL(local()));
+    (void)assign(STATIC, 0u, EMBED_TRUE);
+    run_for(IDEMIP_IP4_CONFIG_LOCAL_KEEP_MS + 20000u);
+    TEST_ASSERT_EQUAL_HEX32(0u, local());
+    for (unsigned i = 0u; i < adverts(); i++)
+    {
+        TEST_ASSERT_EQUAL_UINT8(1u, advert(i)[IDEMIP_IRDP_OFF_COUNT]);
+        TEST_ASSERT_EQUAL_HEX32(STATIC, entry_at(advert(i), 0u));
+        TEST_ASSERT_EQUAL_UINT16(1800u, lifetime(advert(i)));
+    }
+#endif
+}
+
 // The mask has the neighbors of an address, so a new mask changes which routers a host knows. A mask that the interface
 // refuses changes nothing.
 void test_a_new_mask_changes_the_neighbors(void)

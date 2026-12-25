@@ -53,6 +53,9 @@ extern void test_a_router_starts_again_with_its_link(void);
 extern void test_an_advertisement_waits_for_room(void);
 extern void test_a_link_with_no_multicast_has_a_broadcast(void);
 extern void test_a_router_with_a_wrong_variable_is_refused(void);
+extern void test_a_join_waits_for_the_group_table(void);
+extern void test_a_message_with_no_reader_is_refused(void);
+extern void test_a_router_does_not_advertise_a_link_local_address(void);
 extern void test_a_new_mask_changes_the_neighbors(void);
 extern void test_an_entry_refuses_a_borrow_that_is_not_ready(void);
 extern void test_an_entry_refuses_what_it_cannot_use(void);
@@ -163,9 +166,12 @@ int main(void)
   run_test(test_an_advertisement_waits_for_room, "test_an_advertisement_waits_for_room", 1488);
   run_test(test_a_link_with_no_multicast_has_a_broadcast, "test_a_link_with_no_multicast_has_a_broadcast", 1523);
   run_test(test_a_router_with_a_wrong_variable_is_refused, "test_a_router_with_a_wrong_variable_is_refused", 1537);
-  run_test(test_a_new_mask_changes_the_neighbors, "test_a_new_mask_changes_the_neighbors", 1565);
-  run_test(test_an_entry_refuses_a_borrow_that_is_not_ready, "test_an_entry_refuses_a_borrow_that_is_not_ready", 1601);
-  run_test(test_an_entry_refuses_what_it_cannot_use, "test_an_entry_refuses_what_it_cannot_use", 1633);
+  run_test(test_a_join_waits_for_the_group_table, "test_a_join_waits_for_the_group_table", 1564);
+  run_test(test_a_message_with_no_reader_is_refused, "test_a_message_with_no_reader_is_refused", 1588);
+  run_test(test_a_router_does_not_advertise_a_link_local_address, "test_a_router_does_not_advertise_a_link_local_address", 1625);
+  run_test(test_a_new_mask_changes_the_neighbors, "test_a_new_mask_changes_the_neighbors", 1649);
+  run_test(test_an_entry_refuses_a_borrow_that_is_not_ready, "test_an_entry_refuses_a_borrow_that_is_not_ready", 1685);
+  run_test(test_an_entry_refuses_what_it_cannot_use, "test_an_entry_refuses_what_it_cannot_use", 1717);
 
   return UNITY_END();
 }

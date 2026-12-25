@@ -3790,7 +3790,7 @@ EMBED_STATIC_ASSERT((IDEMIP_IP6_CONFIG_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 // This region carries the operand block of dns.h as well as the context, the four tables following
 // both: 200 and 16 octets on a target with 8-octet pointers.
 #ifndef IDEMIP_DNS_CTX_BYTES
-#define IDEMIP_DNS_CTX_BYTES 232u
+#define IDEMIP_DNS_CTX_BYTES 240u
 #endif
 #define IDEMIP_DNS_BORROW                                                                                              \
     (IDEMIP_DNS_CTX_BYTES + (IDEMIP_DNS_QUERIES << IDEMIP_DNS_QUERY_ENTRY_SHIFT) +                                     \

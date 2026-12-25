@@ -19,6 +19,7 @@
 #include "src/common.h"
 #include "src/dns/dns.h"
 #include "src/endian.h"
+#include "src/ms.h"
 
 EMBED_BEGIN_DECLS
 
@@ -58,7 +59,11 @@ typedef struct
     /** RFC 6891 sec 6.2.2: "If a requestor detects that the remote end does not support EDNS(0), it MAY
      *  issue queries without an OPT record." The question goes without one from then on. */
     embed_bool plain;
-    uint8_t pad[25];
+    /** RFC 1035 sec 4.1.3 has an answer with a TTL of zero for the transaction in progress alone. The question holds it
+     *  for one lookup. */
+    embed_bool once;
+    uint8_t answer[IDEMIP_DNS_ADDR_LEN];
+    uint8_t pad[8];
 } DnsQuery;
 
 // One cached answer: the address, the RFC 1035 sec 4.1.3 TTL it was given, and the deadline that TTL
@@ -91,7 +96,7 @@ typedef struct
 typedef struct
 {
     const IdemIpDnsCfg *cfg;
-    uint8_t next_server; ///< the server the next question goes to first (RFC 1035 sec 4.2.1)
+    uint8_t first; ///< the server that answered last, or 0 after a change of the table
 } DnsCtx;
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
@@ -614,12 +619,8 @@ static void dns_advance(uint8_t *work, DnsQuery *q)
 {
     const DnsCtx *ctx = DNS_CTX(work);
     uint8_t next = dns_server_used_from(work, (uint8_t)((q->server + 1u) & (uint8_t)(IDEMIP_DNS_SERVERS - 1u)));
-    // The empty-table readings here and at the move below are not measured: a question only reaches
-    // this walk after a send, a send refuses an empty table, and idemip_dns_set_server is the only
-    // writer of the table and only ever marks an entry used. The clear that unmarks one takes the
-    // questions with it. They are written because the walk reports IDEMIP_DNS_SERVERS for an empty
-    // table and a count that is used as an index must be tested before it is one.
-    if ((next >= IDEMIP_DNS_SERVERS) || (next <= q->server)) // GCOVR_EXCL_BR_LINE
+    // The table can lose its servers while the question is out. A build then waits for one.
+    if ((next >= IDEMIP_DNS_SERVERS) || (next <= q->server))
     {
         q->retries++;
     }
@@ -632,7 +633,7 @@ static void dns_advance(uint8_t *work, DnsQuery *q)
         q->gave_up = EMBED_TRUE;
         return;
     }
-    if (next < IDEMIP_DNS_SERVERS) // GCOVR_EXCL_BR_LINE
+    if (next < IDEMIP_DNS_SERVERS)
     {
         q->server = next;
     }
@@ -668,7 +669,7 @@ void idemip_dns_bind(uint8_t *work)
     }
     DnsCtx *ctx = DNS_CTX(work);
     ctx->cfg = cfg;
-    ctx->next_server = 0u;
+    ctx->first = 0u;
     io->status = IDEMIP_OK;
 }
 
@@ -681,7 +682,7 @@ void idemip_dns_set_server(uint8_t *work)
         return;
     }
     DnsIo *io = DNS_IO(work);
-    const DnsCtx *ctx = DNS_CTX(work);
+    DnsCtx *ctx = DNS_CTX(work);
     io->status = IDEMIP_ERR;
     if (ctx->cfg == NULL)
     {
@@ -700,6 +701,25 @@ void idemip_dns_set_server(uint8_t *work)
     s->port = (uint16_t)((a->port != 0u) ? a->port : IDEMIP_DNS_PORT);
     s->ipv6 = a->ipv6;
     s->used = EMBED_TRUE;
+    ctx->first = 0u;
+    io->status = IDEMIP_OK;
+}
+
+void idemip_dns_forget_servers(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    DnsIo *const io = DNS_IO(work);
+    io->status = IDEMIP_ERR;
+    if (DNS_CTX(work)->cfg == NULL)
+    {
+        return;
+    }
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_DNS_OFF_SERVERS, .val = 0,
+               .bytes = (size_t)IDEMIP_DNS_SERVERS << IDEMIP_DNS_SERVER_ENTRY_SHIFT);
+    DNS_CTX(work)->first = 0u;
     io->status = IDEMIP_OK;
 }
 
@@ -714,7 +734,7 @@ void idemip_dns_set_server(uint8_t *work)
 static void dns_query_register(uint8_t *work)
 {
     DnsIo *io = DNS_IO(work);
-    DnsCtx *ctx = DNS_CTX(work);
+    const DnsCtx *ctx = DNS_CTX(work);
     const DnsQueryArgs *a = &io->query_args;
     size_t text = 0;
 
@@ -775,18 +795,9 @@ static void dns_query_register(uint8_t *work)
     q->type = a->type;
     q->qclass = (uint16_t)IDEMIP_DNS_CLASS_IN;
     q->name = slot;
-    q->server = ctx->next_server;
+    q->server = ctx->first;
     q->state = IDEMIP_DNS_QUERY_NEW;
     dns_name_store(work, slot, a->name, text);
-
-    // RFC 1035 sec 4.2.1 asks a client to "try other servers and server addresses before repeating a
-    // query", so the next question starts at the server after this one's.
-    uint8_t first = dns_server_used_from(work, ctx->next_server);
-    if (first < IDEMIP_DNS_SERVERS)
-    {
-        q->server = first;
-        ctx->next_server = (uint8_t)((first + 1u) & (uint8_t)(IDEMIP_DNS_SERVERS - 1u));
-    }
 
     io->query = slot;
     io->xid = q->id;
@@ -810,6 +821,30 @@ void idemip_dns_query(uint8_t *work)
     dns_query_register(work);
 }
 
+// The question of a lookup. One that has its end gives its slot back. Where the cache has no answer, the end itself is
+// the result: an answer for one transaction, or no record of the type. An answer that left the cache since is none.
+static void dns_lookup_ended(uint8_t *work, uint8_t query, embed_bool cached)
+{
+    DnsIo *const io = DNS_IO(work);
+    const DnsQuery *const q = DNS_QUERY_AT(work, query);
+    if (q->state != IDEMIP_DNS_QUERY_DONE && q->state != IDEMIP_DNS_QUERY_FAILED)
+    {
+        return;
+    }
+    if (!cached && q->state == IDEMIP_DNS_QUERY_FAILED)
+    {
+        io->status = IDEMIP_ERR;
+    }
+    if (!cached && q->once)
+    {
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = io->addr, .at = q->answer, .size = sizeof io->addr);
+        io->type = q->type;
+        io->ipv6 = (embed_bool)(q->type == (uint16_t)IDEMIP_DNS_TYPE_AAAA);
+        io->status = IDEMIP_OK;
+    }
+    dns_query_free(work, query);
+}
+
 // RFC 1035 sec 2.3.3, a cached answer matched on a case-insensitive name and its TYPE. A name that is
 // not cached is BUSY, so a caller polls; io->query names the question working on it, or
 // IDEMIP_DNS_QUERIES when nobody asked.
@@ -825,11 +860,12 @@ static void dns_lookup_cached(uint8_t *work)
     io->rcode = 0u;
     io->failed = EMBED_FALSE;
     io->query = (uint8_t)IDEMIP_DNS_QUERIES;
+    io->status = IDEMIP_ERR;
     if (a->name == NULL || a->name[0] == '\0')
     {
-        io->status = IDEMIP_ERR;
         return;
     }
+    io->status = IDEMIP_BUSY;
 
     uint8_t pending = dns_query_find(work, a->name, a->type);
     if (pending < IDEMIP_DNS_QUERIES)
@@ -850,9 +886,12 @@ static void dns_lookup_cached(uint8_t *work)
     }
 
     uint8_t j = dns_cache_find(work, a->name, a->type, io->now_ms);
+    if (pending < IDEMIP_DNS_QUERIES)
+    {
+        dns_lookup_ended(work, pending, (embed_bool)(j < IDEMIP_DNS_ENTRIES));
+    }
     if (j >= IDEMIP_DNS_ENTRIES)
     {
-        io->status = IDEMIP_BUSY;
         return;
     }
     const DnsEntry *e = DNS_ENTRY_AT(work, j);
@@ -1114,10 +1153,8 @@ static uint8_t dns_match(uint8_t *work, const uint8_t *msg, size_t len)
             continue; // GCOVR_EXCL_LINE
         }
         const DnsServer *s = DNS_SERVER_AT(work, q->server);
-        // Not measured on the first: the question was sent to this entry, and the table only ever
-        // gains entries, for the reason written at dns_advance. It is written because a question
-        // carries the index rather than the entry, and an index is not a statement that it is there.
-        if (!s->used || s->ipv6 != a->ipv6 || s->port != a->src_port) // GCOVR_EXCL_BR_LINE
+        // The table can lose the server while the question is out, and no one answers for it then.
+        if (!s->used || s->ipv6 != a->ipv6 || s->port != a->src_port)
         {
             continue;
         }
@@ -1440,6 +1477,7 @@ static void dns_take(uint8_t *work)
         // Any other RCODE is a fault of the server asked, so sec 4.2.1's "try other servers" applies.
         if (rcode == (uint16_t)IDEMIP_DNS_RCODE_NAME_ERR)
         {
+            DNS_CTX(work)->first = q->server;
             q->state = IDEMIP_DNS_QUERY_FAILED;
             dns_cache_negative(work, i, q->type, (uint8_t)IDEMIP_DNS_RCODE_NAME_ERR, io->now_ms);
         }
@@ -1451,6 +1489,7 @@ static void dns_take(uint8_t *work)
         return;
     }
 
+    DNS_CTX(work)->first = q->server;
     uint32_t ttl = 0;
     if (!dns_answers_read(msg, len, at, io->answers, q->type, io->addr, &ttl))
     {
@@ -1469,6 +1508,8 @@ static void dns_take(uint8_t *work)
     io->ipv6 = (embed_bool)((q->type == (uint16_t)IDEMIP_DNS_TYPE_AAAA) ? EMBED_TRUE : EMBED_FALSE);
     io->ttl_s = ttl;
     q->state = IDEMIP_DNS_QUERY_DONE;
+    q->once = (embed_bool)(ttl == 0u);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = q->answer, .at = io->addr, .size = sizeof q->answer);
 
     // sec 4.1.3: a zero TTL means "the RR can only be used for the transaction in progress, and should
     // not be cached", so it is reported and no slot is taken.
@@ -1557,6 +1598,53 @@ void idemip_dns_tick(uint8_t *work)
         return;
     }
     dns_sweep(work);
+}
+
+void idemip_dns_wait(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    DnsIo *const io = DNS_IO(work);
+    io->status = IDEMIP_ERR;
+    io->until_ms = IDEMIP_TIMEOUT_FOREVER;
+    if (DNS_CTX(work)->cfg == NULL)
+    {
+        return;
+    }
+    io->status = IDEMIP_OK;
+    const embed_bool served = (embed_bool)(dns_server_used_from(work, 0u) < IDEMIP_DNS_SERVERS);
+    for (uint8_t i = 0u; i < IDEMIP_DNS_QUERIES; i++)
+    {
+        const DnsQuery *const q = DNS_QUERY_AT(work, i);
+        if (q->state == IDEMIP_DNS_QUERY_NEW && served)
+        {
+            io->until_ms = 0u;
+        }
+        if (q->state == IDEMIP_DNS_QUERY_SENT)
+        {
+            io->until_ms = ms.sooner(io->until_ms, io->now_ms, q->deadline_ms);
+        }
+    }
+}
+
+void idemip_dns_fail(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    DnsIo *const io = DNS_IO(work);
+    const uint8_t query = io->cancel_args.query;
+    io->status = IDEMIP_ERR;
+    if (DNS_CTX(work)->cfg == NULL || query >= IDEMIP_DNS_QUERIES ||
+        DNS_QUERY_AT(work, query)->state != IDEMIP_DNS_QUERY_SENT)
+    {
+        return;
+    }
+    dns_advance(work, DNS_QUERY_AT(work, query));
+    io->status = IDEMIP_OK;
 }
 
 // A slot holding no question has nothing to drop, and asking again cannot change that, so it is ERR
