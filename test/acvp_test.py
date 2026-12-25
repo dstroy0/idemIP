@@ -27,13 +27,17 @@ one.json LDT the entry takes a message in one piece
 """
 
 
-def engine(op, key, message, chunk):
+def engine(op, key, message, chunk, want=0):
     if op == "acvp_sha256":
         return hashlib.sha256(message).digest()
     if op == "acvp_sha1":
         return hashlib.sha1(message).digest()
     if op == "acvp_hmac_sha1":
         return hmac.new(key, message, hashlib.sha1).digest()
+    if op == "acvp_sha3_256":
+        return hashlib.sha3_256(message).digest()
+    if op == "acvp_shake128":
+        return hashlib.shake_128(message).digest(want)
     raise AssertionError(op)
 
 
@@ -140,20 +144,67 @@ class Monte(unittest.TestCase):
     def test_the_chain_of_the_text_form(self):
         seed, digests = self.chain("sha1", 2)
         text = "[L = 20]\r\n\r\nSeed = %s\r\n\r\nCOUNT = 0\r\nMD = %s\r\n\r\nCOUNT = 1\r\nMD = %s\r\n" % ((seed.hex(),) + tuple(digests))
-        self.assertEqual(acvp.run("acvp_sha1", acvp.checks(acvp.read_rsp(text), set()), engine), (2, []))
+        self.assertEqual(acvp.run("acvp_sha1", acvp.checks(acvp.read_rsp("SHA1Monte.rsp", text), set()), engine), (2, []))
+
+    def test_the_chain_of_sha3_has_one_digest(self):
+        last = seed = hashlib.sha3_256(b"seed").digest()
+        digests = []
+        for _ in range(2):
+            for _ in range(1000):
+                last = hashlib.sha3_256(last).digest()
+            digests.append(last.hex())
+        text = "[L = 256]\n\nSeed = %s\n\nCOUNT = 0\nMD = %s\n\nCOUNT = 1\nMD = %s\n" % ((seed.hex(),) + tuple(digests))
+        found = acvp.checks(acvp.read_rsp("a/SHA3_256Monte.rsp", text), set())
+        self.assertEqual(acvp.run("acvp_sha3_256", found, engine), (2, []))
+        # The chain of SHA-2 over the same file is a different one.
+        found = acvp.checks(acvp.read_rsp("a/SHA256Monte.rsp", text), set())
+        self.assertEqual(len(acvp.run("acvp_sha3_256", found, engine)[1]), 2)
+
+    def xof(self, low, high):
+        """A file of the Monte Carlo test of SHAKE128 with two results."""
+        seed = bytes(range(16))
+        lines = ["[Minimum Output Length (bits) = %d]" % (low * 8), "[Maximum Output Length (bits) = %d]" % (high * 8), ""]
+        lines += ["Msg = %s" % seed.hex(), ""]
+        out, size = seed, high
+        for count in range(2):
+            for _ in range(1000):
+                used = size
+                out = hashlib.shake_128(out[:16].ljust(16, b"\x00")).digest(size)
+                size = low + (out[-2] * 256 + out[-1]) % (high - low + 1)
+            lines += ["COUNT = %d" % count, "Outputlen = %d" % (used * 8), "Output = %s" % out.hex(), ""]
+        return "\n".join(lines)
+
+    def test_the_chain_of_shake_takes_its_length_from_the_output(self):
+        for low, high in ((16, 140), (2, 20)):  # an output below 128 bits gets zeros behind it
+            found = acvp.checks(acvp.read_rsp("SHAKE128Monte.rsp", self.xof(low, high)), set())
+            self.assertEqual(acvp.run("acvp_shake128", found, engine), (2, []))
+            self.assertEqual(acvp.blind("acvp_shake128", found, engine), [])
+
+            def fixed(op, key, message, chunk, want=0):
+                return engine(op, key, message, chunk, high)
+
+            self.assertEqual(len(acvp.run("acvp_shake128", found, fixed)[1]), 2)
 
 
 class TextForm(unittest.TestCase):
+    def test_an_output_of_each_length(self):
+        text = "[Input Length = 24]\n\nCOUNT = 0\nOutputlen = 40\nMsg = 616263\nOutput = %s\n" % hashlib.shake_128(MESSAGE).hexdigest(5)
+        found = acvp.checks(acvp.read_rsp("SHAKE128VariableOut.rsp", text), set())
+        self.assertEqual(acvp.run("acvp_shake128", found, engine), (1, []))
+        self.assertEqual(len(acvp.run("acvp_shake128", found, lambda *a: engine(*a[:4], 200))[1]), 1)
+        with self.assertRaises(SystemExit):
+            acvp.read_rsp("SHAKE128VariableOut.rsp", text.replace("Outputlen = 40", "Outputlen = 48"))
+
     def test_each_message(self):
         text = "#  CAVS 11.0\n[L = 20]\n\nLen = 0\nMsg = 00\nMD = %s\n\nLen = 24\nMsg = 616263\nMD = %s\n" % (
             hashlib.sha1(b"").hexdigest(),
             hashlib.sha1(MESSAGE).hexdigest(),
         )
-        self.assertEqual(acvp.run("acvp_sha1", acvp.checks(acvp.read_rsp(text), set()), engine), (2, []))
+        self.assertEqual(acvp.run("acvp_sha1", acvp.checks(acvp.read_rsp("SHA1ShortMsg.rsp", text), set()), engine), (2, []))
 
     def test_a_file_with_no_message_is_refused(self):
         with self.assertRaises(SystemExit):
-            acvp.run("acvp_sha1", acvp.checks(acvp.read_rsp("#  CAVS 11.0\n[L = 20]\n"), set()), engine)
+            acvp.run("acvp_sha1", acvp.checks(acvp.read_rsp("SHA1ShortMsg.rsp", "#  CAVS 11.0\n[L = 20]\n"), set()), engine)
 
 
 class Prove(unittest.TestCase):

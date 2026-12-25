@@ -64,8 +64,14 @@ class Check:
     def __init__(self, name, key, message, expected, passes, before):
         self.name, self.key, self.message, self.expected, self.passes, self.before = name, key, message, expected, passes, before
 
+    exact = False
+
     def right(self, answer):
-        """Whether the answer has the expected octets at its start. A tag is the first octets of the value."""
+        """Whether the answer has the expected octets at its start. A tag is the first octets of the value.
+
+        The output of SHAKE has the length that the request wants, so with @p exact a longer answer is wrong."""
+        if self.exact and len(answer) != len(self.expected):
+            return False
         return (len(answer) >= len(self.expected) and answer[: len(self.expected)] == self.expected) == self.passes
 
 
@@ -84,6 +90,7 @@ class MonteXof(Check):
     it, and the last 16 bits of that output give the next length, between the octets @p low and @p high."""
 
     low, high = 0, 0
+    exact = True
 
 
 def octets(text, bits, name):
@@ -127,6 +134,7 @@ def checks(whole, skipped):
             if not expected:
                 raise SystemExit("%s has no expected value" % name)
             out.append(Check(name, bytes.fromhex(test.get("key", "")), message, expected, test.get("testPassed", True), None))
+            out[-1].exact = test.get("exact", False)
     if not out:
         raise SystemExit("the file has no test that runs")
     return out
@@ -148,7 +156,8 @@ def read_rsp(member, text):
             bits = int(last["Len"]) if "Len" in last else len(last["Msg"]) * 4
             if name.strip() == "Output" and int(last["Outputlen"]) != len(value.strip()) * 4:
                 raise SystemExit("%s: an output does not have the length that the file says" % member)
-            single.append({"tcId": len(single) + 1, "msg": last["Msg"], "len": bits, "md": value.strip()})
+            test = {"tcId": len(single) + 1, "msg": last["Msg"], "len": bits, "md": value.strip()}
+            single.append(dict(test, exact=name.strip() == "Output"))
     groups = []
     if single:
         groups.append({"tgId": 1, "testType": "AFT", "tests": single})

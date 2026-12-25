@@ -193,6 +193,18 @@ Each value reaches the library and every consumer as a compile definition, becau
 | `IDEMIP_ENABLE_SSM`                 | ON      | The host rules for Source-Specific Multicast in IGMPv3 and MLDv2 (RFC 4604 sec 2, RFC 4607 sec 4.1)                                                                                                                                      |
 | `IDEMIP_ENABLE_PD_PREFERRED`        | ON      | Using Router Advertisements to Signal the Availability of DHCPv6 Prefix Delegation to Clients (RFC 9762 sec 7), and the P flag of a router (sec 6)                                                                                       |
 
+The cryptography that no unit of the stack uses is off. A program turns on what it uses, and
+`-DIDEMIP_CRYPTO_ALL=ON` turns on each module.
+
+| module                 | default | document                                                                           |
+| ---------------------- | ------- | ---------------------------------------------------------------------------------- |
+| `IDEMIP_ENABLE_SHA512` | OFF     | SHA-512, SHA-384, SHA-512/224 and SHA-512/256 (FIPS 180-4), with HMAC (FIPS 198-1) |
+| `IDEMIP_ENABLE_SHA3`   | OFF     | SHA3-224, SHA3-256, SHA3-384, SHA3-512, SHAKE128 and SHAKE256 (FIPS 202)           |
+| `IDEMIP_ENABLE_MD4`    | OFF     | The MD4 Message-Digest Algorithm (RFC 1320), for the NT hash of NTLM alone         |
+
+With `-DIDEMIP_SHA_ENGINE=ON`, the block compression of SHA-1 and SHA-2 comes from an accelerator. The
+program defines the table of `src/sha_engine.h`, and the library then has no software rounds.
+
 A build with no compile definitions gives the values in a header, `idemip_capabilities.h`, on its
 include path. The Arduino IDE builds a library that way. `idemip_config.h` reads the header before
 the first capability, and this repository holds no such header.
@@ -264,6 +276,11 @@ for IPv4 and IPv6 and The Interfaces Group MIB (RFC 2863) as Ethernet has it (RF
 counters of 64 bits, the ICMP messages of each type (RFC 4293), and Management Information Base for the Transmission
 Control Protocol (TCP) (RFC 4022) and Management Information Base for the User Datagram Protocol (UDP)
 (RFC 4113).
+
+**Cryptography.** SHA-1, SHA-224 and SHA-256 (FIPS 180-4) with HMAC (FIPS 198-1, RFC 2104), and AES-CMAC
+(FIPS 197, SP 800-38B), which the stack uses. SHA-512 with its family, SHA-3, SHAKE and MD4 are modules that a
+build turns on. Each one keeps its state in the memory of the caller, and passes the vectors of the NIST CAVP
+and ACVP, except MD4, which has the test suite of RFC 1320.
 
 ## Footprint
 

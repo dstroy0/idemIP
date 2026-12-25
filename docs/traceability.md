@@ -89,6 +89,8 @@ The new hash is then a line of the commit, where a reviewer sees it.
 SHA-256 of each file: the JSON of the ACVP server, and the files of the CAVP where the server has none. A build with
 `-DIDEMIP_ACVP=ON` gets the files, and a file with another digest stops it.
 
+The vectors need `-DIDEMIP_CRYPTO_ALL=ON` too, because the manifest has files for each module.
+
 `acvp_run.c` calls the crypto and knows no expected value. `acvp.py` has the expected values and calls no crypto. Each
 message goes in complete, one octet at a time, and in parts of 67 octets, where the entry takes parts. A group that does not
 run has a line in the manifest with the reason.
