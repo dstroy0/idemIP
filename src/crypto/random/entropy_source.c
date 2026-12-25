@@ -13,6 +13,7 @@
 #if IDEMIP_ENABLE_ENTROPY_SOURCE
 
 #include "src/crypto/reveal.h"
+#include "src/crypto/same_octet.h"
 
 EMBED_BEGIN_DECLS
 
@@ -63,15 +64,6 @@ uint32_t idemip_entropy_source_cutoff(uint32_t eighths)
     return (eighths >= 1u && eighths <= ENTROPY_EIGHTHS_MAX) ? cutoffs[eighths - 1u] : 0u;
 }
 
-// 1 where the two samples have the same value, and 0 where they do not. A sample is a part of a seed, so no branch
-// depends on it.
-static uint32_t entropy_same(uint8_t sample, uint8_t value)
-{
-    // Explicit cast widens the difference, so the borrow of the zero goes to the top bit.
-    const uint32_t differs = (uint32_t)(sample ^ value);
-    return (differs - 1u) >> 31;
-}
-
 // 1 where the count is at the cutoff or past it. The two are below 2^31.
 static uint32_t entropy_past(uint32_t count, uint32_t cutoff)
 {
@@ -79,12 +71,12 @@ static uint32_t entropy_past(uint32_t count, uint32_t cutoff)
 }
 
 // SP 800-90B sec 4.4.1 steps 1 to 5, for one sample. The return is 1 where the test fails. A count of 0 gives 1 for
-// each value, so the first sample needs no step of its own.
+// each value, so the first sample needs no step of its own. A sample is a part of a seed, so no branch depends on it.
 //
 // SP 800-90B sec 4.4.1 steps 1, 2, 3, 4 and 5.
 static uint32_t entropy_repeat(EntropyWork *set, uint8_t sample)
 {
-    const uint32_t keep = 0u - entropy_same(sample, set->repeat_value);
+    const uint32_t keep = 0u - idemip_same_octet(sample, set->repeat_value);
     set->repeat_value = sample;
     set->repeat_count = (set->repeat_count & keep) + 1u;
     return entropy_past(set->repeat_count, IDEMIP_ENTROPY_RCT_CUTOFF);
@@ -103,7 +95,7 @@ static uint32_t entropy_window(EntropyWork *set, uint8_t sample)
         set->window_value = sample;
         set->window_count = 0u;
     }
-    set->window_count += entropy_same(sample, set->window_value);
+    set->window_count += idemip_same_octet(sample, set->window_value);
     set->window_at = (set->window_at + 1u) % IDEMIP_ENTROPY_APT_WINDOW;
     return entropy_past(set->window_count, idemip_entropy_source_cutoff(IDEMIP_NOISE_MIN_ENTROPY));
 }

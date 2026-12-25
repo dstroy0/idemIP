@@ -771,10 +771,9 @@ src/crypto/mac/ghash.c:idemip_ghash_begin b00fe9a197eb a21190c374be
 src/crypto/mac/ghash.c:idemip_ghash_take 5581290ebfd5 a21190c374be
 src/crypto/mac/ghash.c:idemip_ghash_value c1fe62739c41 a21190c374be
 src/crypto/random/entropy_source.c:entropy_past 7bf72804e3fd be3cf6dbd546
-src/crypto/random/entropy_source.c:entropy_repeat b53f9d30ea4d be3cf6dbd546
-src/crypto/random/entropy_source.c:entropy_same 3cc2243e6a3c be3cf6dbd546
+src/crypto/random/entropy_source.c:entropy_repeat a160df76f3d2 be3cf6dbd546
 src/crypto/random/entropy_source.c:entropy_samples 5687ea7f0e89 bfd4a200f25c
-src/crypto/random/entropy_source.c:entropy_window b49e95bc4996 bfd4a200f25c
+src/crypto/random/entropy_source.c:entropy_window 9a816b18e0e2 bfd4a200f25c
 src/crypto/random/entropy_source.c:idemip_entropy_source_cutoff 95fd0e58104b f96710357f3b
 src/crypto/random/entropy_source.c:idemip_entropy_source_get a9ad45c73c38 7d02c0ec0720
 src/crypto/random/entropy_source.c:idemip_entropy_source_test 07b7a2b245a8 41f98be731f3
