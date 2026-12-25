@@ -13,10 +13,10 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
-#include "src/ip/ip6_forward.h"
 #include "src/common_defines.h"
-#include "src/ip/ipv6_defines.h"
 #include "src/icmp/icmpv6_defines.h"
+#include "src/ip/ip6_forward.h"
+#include "src/ip/ipv6_defines.h"
 
 EMBED_BEGIN_DECLS
 
@@ -231,10 +231,10 @@ static void ip6_forward_drop_icmp(Ip6ForwardIo *io, IdemIpIp6ForwardReason reaso
 
 // RFC 4291 sec 2.5.6 of the unicast link-local addresses and sec 2.7 of the multicast scopes: a
 // packet leaving the interface it arrived on stays on one link, and every other case crosses to
-// another link, which the scope forbids.
+// another link, which the scope forbids. A packet with no route goes to no link.
 static embed_bool ip6_forward_crosses_link(const Ip6ForwardArgs *a)
 {
-    return (embed_bool)(a->out_netif != a->in_netif);
+    return (embed_bool)(a->routed && a->out_netif != a->in_netif);
 }
 
 // --- the entries -----------------------------------------------------------
@@ -345,15 +345,18 @@ void idemip_ip6_forward_decide(uint8_t *work)
         }
     }
 
+    embed_bool icmp_ok = ip6_forward_icmp_allowed(h, a->len, a, EMBED_FALSE);
+
     // RFC 4291 sec 2.5.6: "Routers must not forward any packets with Link-Local source or destination
-    // addresses to other links."
+    // addresses to other links." RFC 4443 sec 3.1 has Code 2 for "the scope of the source address is smaller than the
+    // scope of the destination address", so a link-local destination gets no message.
     if ((ip6_forward_is_link_local(src) || ip6_forward_is_link_local(dst)) && ip6_forward_crosses_link(a))
     {
-        ip6_forward_drop(io, IDEMIP_IP6_FORWARD_R_LINK_LOCAL);
+        ip6_forward_drop_icmp(io, IDEMIP_IP6_FORWARD_R_LINK_LOCAL, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE,
+                              (uint8_t)IDEMIP_ICMP6_DU_BEYOND_SCOPE,
+                              (embed_bool)(icmp_ok && !ip6_forward_is_link_local(dst)));
         return;
     }
-
-    embed_bool icmp_ok = ip6_forward_icmp_allowed(h, a->len, a, EMBED_FALSE);
 
     // RFC 4443 sec 3.1 Code 0, "No route to destination", which its Description gives as the answer
     // "in response to a packet that cannot be delivered to its destination address for reasons other

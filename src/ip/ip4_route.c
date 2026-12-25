@@ -172,6 +172,12 @@ static uint8_t ip4_route_find_free(uint8_t *work)
     return (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE;
 }
 
+// Whether the table made the row, for a Redirect or a path MTU. It is a path for the datagrams of this node alone.
+static embed_bool ip4_route_is_made(const Ip4RouteEntry *e)
+{
+    return (embed_bool)((e->marks & IP4_ROUTE_MARK_MADE) != 0u);
+}
+
 // The row for a new route: a free one, or one that the table made. RFC 1191 sec 6.2 has those as a cache, so each one
 // gives its place in turn. A row from add does not.
 static uint8_t ip4_route_take(uint8_t *work)
@@ -185,7 +191,7 @@ static uint8_t ip4_route_take(uint8_t *work)
     for (uint32_t step = 0u; step < IDEMIP_IP4_ROUTES; step++)
     {
         const uint32_t i = (ctx->replace + step) % IDEMIP_IP4_ROUTES;
-        if ((IP4_ROUTE_AT(work, i)->marks & IP4_ROUTE_MARK_MADE) != 0u)
+        if (ip4_route_is_made(IP4_ROUTE_AT(work, i)))
         {
             ctx->replace = i + 1u;
             // Explicit cast narrows the row, which IDEMIP_IP4_ROUTES bounds below 255
@@ -204,7 +210,8 @@ static embed_bool ip4_route_basic_match(const Ip4RouteEntry *e, uint32_t dst)
                         (e->marks & IP4_ROUTE_MARK_DOWN) == 0u);
 }
 
-// What a search is for. With live, a row through a dead gateway is no answer (RFC 1122 sec 3.3.1.5).
+// What a search is for. With live, a row through a dead gateway is no answer (RFC 1122 sec 3.3.1.5). With forwarding,
+// a row that the table made is none (RFC 1812 sec 5.2.7.2).
 typedef struct
 {
     uint32_t dst;
@@ -212,20 +219,27 @@ typedef struct
     uint8_t netif;
     IdemIpIp4RouteScope scope;
     embed_bool live;
+    embed_bool forwarding;
 } Ip4RouteQuery;
 
 // Rule 1 over the rows that a lookup can take.
 static embed_bool ip4_route_candidate(const Ip4RouteEntry *e, const Ip4RouteQuery *query)
 {
     return (embed_bool)(ip4_route_basic_match(e, query->dst) && !(query->live && e->gw_state == IP4_ROUTE_GW_DEAD) &&
+                        !(query->forwarding && ip4_route_is_made(e)) &&
                         (query->scope != IDEMIP_IP4_ROUTE_SCOPE_ONLY || e->netif == query->netif));
 }
 
-// The metric of rule 4, with the interface that the caller prefers behind it. The lower rank is the better one.
+// The metric of rule 4 is in the 16 bits above the lowest one, so this bit is over each metric.
+#define IP4_ROUTE_RANK_GIVEN (1u << 17)
+
+// The metric of rule 4, with the interface that the caller prefers behind it. The lower rank is the better one. The
+// path of a Redirect is before the route to the same host from add, which the Redirect is about.
 static uint32_t ip4_route_rank(const Ip4RouteEntry *e, const Ip4RouteQuery *query)
 {
+    const uint32_t given = ip4_route_is_made(e) ? 0u : IP4_ROUTE_RANK_GIVEN;
     const uint32_t away = (query->scope == IDEMIP_IP4_ROUTE_SCOPE_PREFER && e->netif != query->netif) ? 1u : 0u;
-    return ((uint32_t)e->metric << 1) | away;
+    return given | ((uint32_t)e->metric << 1) | away;
 }
 
 // What rule 2 left, for RFC 1812 sec 4.3.3.1's split between Code 0 and Codes 11 and 12: whether any
@@ -467,6 +481,19 @@ static uint8_t ip4_route_find_own(uint8_t *work, uint8_t netif)
     return (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE;
 }
 
+// A route from add takes the place of what the table learned of the same host. A shorter mask has no such row.
+static void ip4_route_drop_made(uint8_t *work, uint32_t dst, uint32_t mask)
+{
+    for (uint8_t i = 0; i < (uint8_t)IDEMIP_IP4_ROUTES; i++)
+    {
+        Ip4RouteEntry *const e = IP4_ROUTE_AT(work, i);
+        if (ip4_route_is_made(e) && e->dst == dst && e->mask == mask)
+        {
+            *e = (Ip4RouteEntry){0};
+        }
+    }
+}
+
 // The gateway of an interface goes, and the paths that the table learned on that interface with it.
 static void ip4_route_drop_own(uint8_t *work, uint8_t netif)
 {
@@ -525,6 +552,9 @@ void idemip_ip4_route_add(uint8_t *work)
         return;
     }
     uint32_t dst = io->add_args.dst & mask;
+    // The row takes what the table knows of its gateway, so a route that comes in again does not raise a dead one.
+    const Ip4RouteGateway gateway = ip4_route_gateway_get(work, io->add_args.gw, io->add_args.netif);
+    ip4_route_drop_made(work, dst, mask);
     uint8_t i = ip4_route_find_key(work, dst, mask, io->add_args.tos, io->add_args.gw);
     if (i == (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE)
     {
@@ -536,8 +566,6 @@ void idemip_ip4_route_add(uint8_t *work)
         return;
     }
 
-    // The row takes what the table knows of its gateway, so a route that comes in again does not raise a dead one.
-    const Ip4RouteGateway gateway = ip4_route_gateway_get(work, io->add_args.gw, io->add_args.netif);
     Ip4RouteEntry *e = IP4_ROUTE_AT(work, i);
     ip4_route_gateway_put(e, &gateway);
     e->marks = ip4_route_is_down(work, io->add_args.netif) ? (uint8_t)IP4_ROUTE_MARK_DOWN : 0u;
@@ -620,6 +648,7 @@ void idemip_ip4_route_lookup(uint8_t *work)
     io->tos_blocked = EMBED_FALSE;
     io->probe = 0;
     io->probe_netif = 0;
+    io->plen = 0;
     io->index = (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE;
     if (!ip4_route_ready(work))
     {
@@ -629,7 +658,8 @@ void idemip_ip4_route_lookup(uint8_t *work)
     const Ip4RouteQuery query = {.dst = io->lookup_args.dst,
                                  .tos = io->lookup_args.tos,
                                  .netif = io->lookup_args.netif,
-                                 .scope = io->lookup_args.scope};
+                                 .scope = io->lookup_args.scope,
+                                 .forwarding = io->lookup_args.forwarding};
     uint8_t i = ip4_route_best(work, &query, &best);
     if (i == (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE)
     {
@@ -638,6 +668,7 @@ void idemip_ip4_route_lookup(uint8_t *work)
         // specified for the routes is neither the default TOS (0000) nor the TOS of the packet".
         io->tos_blocked = best.matched;
         io->direct = best.direct;
+        (void)ip4_route_longest(work, &query, &io->plen);
         io->status = IDEMIP_BUSY;
         return;
     }
@@ -649,6 +680,7 @@ void idemip_ip4_route_lookup(uint8_t *work)
     io->index = i;
     io->netif = e->netif;
     io->pmtu = e->pmtu;
+    io->plen = e->plen;
     io->direct = (embed_bool)((e->flags & (uint8_t)IDEMIP_IP4_ROUTE_F_GATEWAY) == 0u);
     io->next_hop = io->direct ? io->lookup_args.dst : e->gw;
     io->status = IDEMIP_OK;
@@ -657,10 +689,10 @@ void idemip_ip4_route_lookup(uint8_t *work)
 // RFC 1122 sec 3.3.1.2 (c): "the host updates the next-hop gateway in the appropriate route cache
 // entry", and a Network Redirect is treated as a Host Redirect, so the row written is the one keyed on
 // the full destination address, "created, if an entry for that host did not exist". The row the
-// destination routes through today is the one the Redirect answers, and it is rewritten when it
-// already keys on the whole address. sec 3.2.2.2 discards a Redirect "if the new gateway address it
-// specifies is not on the same connected (sub-)net", which here is the gateway resolving to a row that
-// transmits directly, "or if the source of the Redirect is not the current first-hop gateway for the specified
+// destination routes through today is the one the Redirect answers, and it is rewritten when the table made it. A row
+// from add stays as it is, because forwarding takes it (RFC 1812 sec 5.2.7.2). sec 3.2.2.2 discards a Redirect "if the
+// new gateway address it specifies is not on the same connected (sub-)net", which here is the gateway resolving to a
+// row that transmits directly, "or if the source of the Redirect is not the current first-hop gateway for the specified
 // destination". sec 3.3.1.4 has the message "used as positive advice about that gateway". RFC 1191 sec 6.3 drops the
 // cached estimate with the path: "notify the packetization layer of a possible PMTU change whenever a Redirect message
 // causes a route change".
@@ -726,7 +758,7 @@ void idemip_ip4_route_redirect(uint8_t *work)
     }
 
     uint8_t i = cur;
-    if (c->mask != IP4_ROUTE_MASK_HOST)
+    if (!ip4_route_is_made(c))
     {
         uint8_t n = ip4_route_take(work);
         if (n == (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE)
@@ -898,7 +930,7 @@ static embed_bool ip4_route_feasible(uint8_t *work, uint32_t dst, uint8_t best_l
     for (uint8_t i = 0; i < (uint8_t)IDEMIP_IP4_ROUTES; i++)
     {
         const Ip4RouteEntry *const e = IP4_ROUTE_AT(work, i);
-        if (ip4_route_basic_match(e, dst) && e->plen == best_len && e->netif == netif)
+        if (ip4_route_basic_match(e, dst) && !ip4_route_is_made(e) && e->plen == best_len && e->netif == netif)
         {
             return EMBED_TRUE;
         }
@@ -908,7 +940,7 @@ static embed_bool ip4_route_feasible(uint8_t *work, uint32_t dst, uint8_t best_l
 #endif
 
 // RFC 1812 sec 5.3.8, the "comparison of the source address of a packet and the forwarding table", by one method of RFC
-// 3704 sec 2.2 to sec 2.5. The strict method takes the row that lookup takes.
+// 3704 sec 2.2 to sec 2.5. The strict method takes the row that lookup takes for a datagram of another host.
 void idemip_ip4_route_reverse_path(uint8_t *work)
 {
     if (!work)
@@ -918,6 +950,7 @@ void idemip_ip4_route_reverse_path(uint8_t *work)
     Ip4RouteIo *const io = IP4_ROUTE_IO(work);
     io->status = IDEMIP_ERR;
     io->source_ok = EMBED_FALSE;
+    io->plen = 0;
 #if IDEMIP_ENABLE_IP4_REVERSE_PATH
     const Ip4RouteReversePathArgs *const args = &io->reverse_path_args;
     if (!ip4_route_ready(work) || args->method > IDEMIP_IP4_REVERSE_PATH_EXPLICIT)
@@ -926,11 +959,12 @@ void idemip_ip4_route_reverse_path(uint8_t *work)
     }
     io->status = IDEMIP_OK;
     uint8_t best_len = 0;
-    const Ip4RouteQuery query = {.dst = args->src, .tos = args->tos};
+    const Ip4RouteQuery query = {.dst = args->src, .tos = args->tos, .forwarding = EMBED_TRUE};
     if (!ip4_route_longest(work, &query, &best_len))
     {
         return;
     }
+    io->plen = best_len;
     if (args->method == IDEMIP_IP4_REVERSE_PATH_STRICT)
     {
         const uint8_t row = ip4_route_best(work, &query, NULL);

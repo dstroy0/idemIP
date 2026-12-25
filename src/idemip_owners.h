@@ -64,6 +64,7 @@
     macro_(idemip_owner_tick, "idemip.tick") \
     macro_(idemip_owner_dispatch, "idemip.dispatch") \
     macro_(idemip_owner_output, "idemip.output") \
+    macro_(idemip_owner_forward, "idemip.forward") \
     macro_(idemip_owner_stats, "idemip.stats") \
     macro_(idemip_owner_vlan, "idemip.vlan") \
     macro_(idemip_owner_ethip6, "idemip.ethip6") \

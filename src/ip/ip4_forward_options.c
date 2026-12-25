@@ -346,6 +346,26 @@ static size_t ip4_forward_options_collect(const Ip4OptionReplyArgs *args, uint8_
     return at.bad ? 0u : IDEMIP_ROUND_UP(used, IP4_FORWARD_OPTIONS_ADDRESS);
 }
 
+// An option in error stops the steps, and the step that it stops at is the answer.
+Ip4RouteStep idemip_ip4_forward_options_here(uint8_t *hdr, uint8_t *netif)
+{
+    Ip4RouteStep step = idemip_ip4_forward_options_next(hdr);
+    while (step.found && ip4_forward_options_own(netif, step.address))
+    {
+        const Ip4OptionUpdateArgs args = {.hdr = hdr,
+                                          .out_addr = step.address,
+                                          .here = EMBED_TRUE,
+                                          .record_route = IDEMIP_IP4_OPTION_PASS,
+                                          .timestamps = IDEMIP_IP4_OPTION_PASS};
+        if (idemip_ip4_forward_options_update(&args).result != IDEMIP_IP4_OPTIONS_OK)
+        {
+            break;
+        }
+        step = idemip_ip4_forward_options_next(hdr);
+    }
+    return step;
+}
+
 size_t idemip_ip4_forward_options_reply_len(const uint8_t *request)
 {
     // No address and no clock changes the length of an option.

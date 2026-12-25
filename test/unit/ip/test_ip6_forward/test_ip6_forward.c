@@ -506,15 +506,37 @@ void test_a_link_local_destination_is_not_forwarded_to_another_link(void)
     Ip6Forward.decide(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_DISCARD, IDEMIP_IP6_FORWARD_IO(work_a)->action);
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_R_LINK_LOCAL, IDEMIP_IP6_FORWARD_IO(work_a)->reason);
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IP6_FORWARD_IO(work_a)->icmp, "the destination has the smaller scope");
 }
 
+// RFC 4443 sec 3.1: "If the reason for the failure to deliver is that the destination is beyond the scope of the source
+// address, the Code field is set to 2." RFC 4007 sec 9 has a router send it.
 void test_a_link_local_source_is_not_forwarded_to_another_link(void)
 {
     clear_ok(work_a);
     size_t len = build_plain(LINK_LOCAL_A, DOC_HOST_B, HOP_COMMON);
     args_default(work_a, len);
     Ip6Forward.decide(work_a);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_R_LINK_LOCAL, IDEMIP_IP6_FORWARD_IO(work_a)->reason);
+    const Ip6ForwardIo *const io = IDEMIP_IP6_FORWARD_IO(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_DISCARD, io->action);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_R_LINK_LOCAL, io->reason);
+    TEST_ASSERT_TRUE(io->icmp);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_DEST_UNREACHABLE, io->icmp_type);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_DU_BEYOND_SCOPE, io->icmp_code);
+
+    // RFC 4443 sec 2.4 (e.1) has no message about an ICMPv6 error message.
+    args_default(work_a, build_icmp6(LINK_LOCAL_A, DOC_HOST_B, HOP_COMMON, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE));
+    Ip6Forward.decide(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_R_LINK_LOCAL, io->reason);
+    TEST_ASSERT_FALSE(io->icmp);
+    len = build_plain(LINK_LOCAL_A, DOC_HOST_B, HOP_COMMON);
+
+    // With no route there is no other link, so the reason is the route.
+    args_default(work_a, len);
+    IDEMIP_IP6_FORWARD_IO(work_a)->fwd_args.routed = EMBED_FALSE;
+    Ip6Forward.decide(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_FORWARD_R_NO_ROUTE, io->reason);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_DU_NO_ROUTE, io->icmp_code);
 }
 
 // The same sentence bars only "other links", so a packet leaving the interface it arrived on is not

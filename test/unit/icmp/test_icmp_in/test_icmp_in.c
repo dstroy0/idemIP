@@ -1444,3 +1444,47 @@ void test_an_error_quotes_as_much_as_576_octets_hold(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io->status);
     TEST_ASSERT_EQUAL_size_t(0u, io->out_len);
 }
+
+// RFC 1812 sec 5.2.7.2: "Routers MUST be able to generate the Redirect for Host message (Code 1)", and "Routers MUST
+// NOT generate the Redirect for Network or Redirect for Network and Type of Service messages (Codes 0 and 2)".
+void test_a_gateway_originates_a_redirect_for_a_host(void)
+{
+    static const uint8_t codes[4] = {0u, IDEMIP_ICMP_RD_HOST, 2u, 3u};
+    const uint32_t better = (PEER_IP & HOST_MASK) | 0x77u;
+    for (size_t i = 0u; i < sizeof codes; i++)
+    {
+        const embed_bool allowed = (embed_bool)((codes[i] & 1u) != 0u);
+        put_victim();
+        load_error(work_a, (uint8_t)IDEMIP_ICMP_REDIRECT, codes[i]);
+        IcmpInIo *const io = IDEMIP_ICMP_IN_IO(work_a);
+        io->err_args.forwarded = EMBED_TRUE;
+        io->err_args.word = better;
+        IcmpIn.error(work_a);
+        TEST_ASSERT_EQUAL_INT(allowed ? IDEMIP_OK : IDEMIP_ERR, io->status);
+        if (allowed)
+        {
+            TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_REDIRECT, idemip_icmp_type(out));
+            TEST_ASSERT_EQUAL_UINT8(codes[i], idemip_icmp_code(out));
+            TEST_ASSERT_EQUAL_HEX32(better, idemip_icmp_gateway(out));
+            TEST_ASSERT_EQUAL_MEMORY(dgram, out + IDEMIP_ICMP_OFF_QUOTE, dgram_len);
+            TEST_ASSERT_EQUAL_HEX32(PEER_IP, io->dst);
+        }
+    }
+}
+
+// RFC 1812 sec 4.3.2.4: the source address "MUST be one of the IP addresses associated with the physical interface over
+// which the ICMP message is transmitted". The destination of a datagram for another host is no such address.
+void test_an_error_of_a_gateway_has_no_address_of_another_host(void)
+{
+    put_victim();
+    load_error(work_a, (uint8_t)IDEMIP_ICMP_TIME_EXCEEDED, 0u);
+    IcmpInIo *const io = IDEMIP_ICMP_IN_IO(work_a);
+    IcmpIn.error(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_HEX32(HOST_IP, io->src);
+    io->err_args.forwarded = EMBED_TRUE;
+    IcmpIn.error(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    TEST_ASSERT_EQUAL_HEX32(0u, io->src);
+    TEST_ASSERT_EQUAL_HEX32(PEER_IP, io->dst);
+}

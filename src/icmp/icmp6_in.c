@@ -17,6 +17,7 @@
 #include "src/icmp/icmp6_in.h"
 #include "src/icmp/icmp_ext.h"
 #include "src/icmp/icmpv6_defines.h"
+#include "src/ip/ip6_addr.h"
 #include "src/ip/ipv6_defines.h"
 
 EMBED_BEGIN_DECLS
@@ -106,6 +107,22 @@ static void icmp6_in_refill(Icmp6InCtx *ctx, uint32_t now_ms)
         ctx->refill_ms += (uint32_t)IDEMIP_ICMP6_ERR_TOKEN_MS;
         elapsed -= (uint32_t)IDEMIP_ICMP6_ERR_TOKEN_MS;
     }
+}
+
+// RFC 4443 sec 2.4 (f): one token for one message. With none left the answer is BUSY, because the clock gives another.
+static embed_bool icmp6_in_token(Icmp6InCtx *ctx, Icmp6InIo *io, uint32_t now_ms)
+{
+    icmp6_in_refill(ctx, now_ms);
+    io->tokens = ctx->tokens;
+    if (ctx->tokens == 0u)
+    {
+        io->suppress = IDEMIP_ICMP6_IN_SUPPRESS_RATE;
+        io->status = IDEMIP_BUSY;
+        return EMBED_FALSE;
+    }
+    ctx->tokens = (uint8_t)(ctx->tokens - 1u);
+    io->tokens = ctx->tokens;
+    return EMBED_TRUE;
 }
 
 // --- RFC 4443 sec 2.4 (e), the rules an error message is refused by --------
@@ -491,16 +508,10 @@ void idemip_icmp6_in_error(uint8_t *work)
         return;
     }
     // sec 2.4 (f) is answered last, so a token is spent only on a message that is actually built.
-    icmp6_in_refill(ctx, a->now_ms);
-    io->tokens = ctx->tokens;
-    if (ctx->tokens == 0u)
+    if (!icmp6_in_token(ctx, io, a->now_ms))
     {
-        io->suppress = IDEMIP_ICMP6_IN_SUPPRESS_RATE;
-        io->status = IDEMIP_BUSY; // the clock refills the bucket, so a later tick succeeds
         return;
     }
-    ctx->tokens = (uint8_t)(ctx->tokens - 1u);
-    io->tokens = ctx->tokens;
 
     // sec 2.2 (a): "If the message is a response to a message sent to one of the node's unicast
     // addresses, the Source Address of the reply MUST be that same address." (b) covers every other
@@ -515,5 +526,101 @@ void idemip_icmp6_in_error(uint8_t *work)
     idemip_wr16(a->out + IDEMIP_ICMP6_OFF_CKSUM, idemip_icmp6_cksum_compute(a->out, io->out_len, io->src, io->dst));
     io->status = IDEMIP_OK;
 }
+
+#if IDEMIP_ENABLE_FORWARD
+
+// The octets that the message has for the packet: the room of the buffer, and that of a packet of the minimum MTU (RFC
+// 4861 sec 4.6.3). Each is at most a multiple of the 8 octets that an option counts.
+static size_t icmp6_in_redirect_room(const Icmp6InRedirectArgs *a, size_t head)
+{
+    const size_t message = (size_t)IDEMIP_IPV6_MIN_MTU - IDEMIP_IPV6_HDR_LEN;
+    const size_t most = (a->out_cap < message) ? a->out_cap : message;
+    return (most > head) ? ((most - head) & ~(size_t)7u) : 0u;
+}
+
+// RFC 4861 sec 4.5: the source is "the link-local address assigned to the interface from which this message is sent".
+// The target is the destination, and "Otherwise, the target is a better first-hop router and the Target Address MUST be
+// the router's link-local address".
+static embed_bool icmp6_in_redirect_ok(const Icmp6InRedirectArgs *a)
+{
+    return (embed_bool)(a->packet != NULL && a->out != NULL && a->src != NULL && a->target != NULL &&
+                        a->len >= IDEMIP_IPV6_HDR_LEN && idemip_ip6_version(a->packet) == IDEMIP_IP6_VERSION &&
+                        idemip_ip6_addr_type(a->src) == IDEMIP_IP6_TYPE_LINK_LOCAL &&
+                        (idemip_ip6_addr_type(a->target) == IDEMIP_IP6_TYPE_LINK_LOCAL ||
+                         idemip_bytes_eq(a->target, idemip_ip6_dst(a->packet), IDEMIP_IP6_ADDR_LEN)));
+}
+
+void idemip_icmp6_in_redirect(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Icmp6InIo *const io = ICMP6_IN_IO(work);
+    icmp6_in_result_clear(io);
+    io->status = IDEMIP_ERR;
+    const Icmp6InRedirectArgs *const a = &io->redirect_args;
+    if (ICMP6_IN_CTX(work)->ready != ICMP6_IN_READY || !icmp6_in_redirect_ok(a))
+    {
+        return;
+    }
+    io->type = (uint8_t)IDEMIP_ICMP6_REDIRECT;
+    const uint8_t *const src = idemip_ip6_src(a->packet);
+    // RFC 4861 sec 8.2 has a neighbor as the source, and no group as the destination.
+    if (icmp6_in_is_multicast(idemip_ip6_dst(a->packet)))
+    {
+        io->suppress = IDEMIP_ICMP6_IN_SUPPRESS_DST_MCAST;
+        return;
+    }
+    if (icmp6_in_is_unspecified(src) || icmp6_in_is_multicast(src))
+    {
+        io->suppress = IDEMIP_ICMP6_IN_SUPPRESS_SRC;
+        return;
+    }
+    const size_t unit = (size_t)1u << IDEMIP_ICMP6_ND_OPT_UNIT_SHIFT;
+    const size_t lladdr_len = (a->target_ll != NULL) ? unit : 0u;
+    const size_t head = (size_t)IDEMIP_ICMP6_RD_HDR_LEN + lladdr_len + IDEMIP_ICMP6_ND_OPT_OFF_RD_DATA;
+    const size_t room = icmp6_in_redirect_room(a, head);
+    if (room < IDEMIP_IPV6_HDR_LEN)
+    {
+        return;
+    }
+    const size_t packet_len = (size_t)IDEMIP_IPV6_HDR_LEN + idemip_ip6_payload_len(a->packet);
+    const size_t avail = (packet_len < a->len) ? packet_len : a->len;
+    const size_t quote = (avail < room) ? avail : room;
+    const size_t data = (quote + unit - 1u) & ~(unit - 1u);
+    if (!icmp6_in_token(ICMP6_IN_CTX(work), io, a->now_ms))
+    {
+        return;
+    }
+    mmgr_buf_zero(a->out, head + data);
+    idemip_icmp6_hdr_write(a->out, (uint8_t)IDEMIP_ICMP6_REDIRECT, 0u);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = a->out + IDEMIP_ICMP6_OFF_RD_TARGET, .src = a->target,
+               .bytes = IDEMIP_IP6_ADDR_LEN);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = a->out + IDEMIP_ICMP6_OFF_RD_DEST, .src = idemip_ip6_dst(a->packet),
+               .bytes = IDEMIP_IP6_ADDR_LEN);
+    if (a->target_ll != NULL)
+    {
+        uint8_t *const lladdr = a->out + IDEMIP_ICMP6_RD_HDR_LEN;
+        lladdr[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_ND_OPT_TLLA;
+        lladdr[IDEMIP_ICMP6_ND_OPT_OFF_LEN] = 1u;
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = lladdr + IDEMIP_ICMP6_ND_OPT_OFF_LLADDR, .src = a->target_ll,
+                   .bytes = IDEMIP_MAC_LEN);
+    }
+    uint8_t *const redirected = a->out + IDEMIP_ICMP6_RD_HDR_LEN + lladdr_len;
+    redirected[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_ND_OPT_RD_HDR;
+    // Explicit cast narrows the count of 8 octets, which the minimum MTU bounds to 149
+    redirected[IDEMIP_ICMP6_ND_OPT_OFF_LEN] =
+        (uint8_t)((IDEMIP_ICMP6_ND_OPT_OFF_RD_DATA + data) >> IDEMIP_ICMP6_ND_OPT_UNIT_SHIFT);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = redirected + IDEMIP_ICMP6_ND_OPT_OFF_RD_DATA, .src = a->packet,
+               .bytes = quote);
+    io->src = a->src;
+    io->dst = src;
+    io->out_len = head + data;
+    idemip_wr16(a->out + IDEMIP_ICMP6_OFF_CKSUM, idemip_icmp6_cksum_compute(a->out, io->out_len, io->src, io->dst));
+    io->status = IDEMIP_OK;
+}
+
+#endif // IDEMIP_ENABLE_FORWARD
 
 EMBED_END_DECLS

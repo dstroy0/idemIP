@@ -171,6 +171,36 @@ typedef struct
     embed_bool dst_local_unicast;
 } Icmp6InErrArgs;
 
+#if IDEMIP_ENABLE_FORWARD
+/**
+ * @brief What the Redirect of a router takes (RFC 4861 sec 4.5, sec 8.2).
+ *
+ * The caller has the rules of sec 8.2 that need the caches: the source of the packet is a neighbor, and the target is
+ * on the link that the packet came by.
+ *
+ * @var Icmp6InRedirectArgs::packet    the packet that this node forwards, as it came
+ * @var Icmp6InRedirectArgs::len       readable octets at @c packet
+ * @var Icmp6InRedirectArgs::out       where the message is built, @c out_cap octets. It does not overlap @c packet
+ * @var Icmp6InRedirectArgs::out_cap   octets available at @c out
+ * @var Icmp6InRedirectArgs::src       the link-local address of the interface
+ * @var Icmp6InRedirectArgs::target    the better first hop: the destination itself, or the link-local address of a
+ * router
+ * @var Icmp6InRedirectArgs::target_ll the hardware address of the target, or null where this node does not know it
+ * @var Icmp6InRedirectArgs::now_ms    the millisecond count of the token bucket, which the errors share
+ */
+typedef struct
+{
+    const uint8_t *packet;
+    size_t len;
+    uint8_t *out;
+    size_t out_cap;
+    const uint8_t *src;
+    const uint8_t *target;
+    const uint8_t *target_ll;
+    uint32_t now_ms;
+} Icmp6InRedirectArgs;
+#endif
+
 /**
  * @brief The operands and results of a call, in the caller's borrow.
  *
@@ -180,6 +210,7 @@ typedef struct
  *
  * @var Icmp6InIo::recv_args the arriving message
  * @var Icmp6InIo::err_args  the packet an error is originated about
+ * @var Icmp6InIo::redirect_args the packet that a Redirect is about
  * @var Icmp6InIo::status    what the call reports: OK, BUSY, or ERR
  * @var Icmp6InIo::src       the Source Address the reply's IPv6 header carries, IDEMIP_IP6_ADDR_LEN
  *                           octets where they lie
@@ -229,6 +260,9 @@ typedef struct
 {
     Icmp6InRecvArgs recv_args;
     Icmp6InErrArgs err_args;
+#if IDEMIP_ENABLE_FORWARD
+    Icmp6InRedirectArgs redirect_args;
+#endif
 
     const uint8_t *src;
     const uint8_t *dst;
@@ -299,12 +333,17 @@ typedef struct
  *                       Echo Reply when it is an Echo Request
  * @var Icmp6InNs::error build one sec 3 error message about a packet, after the sec 2.4 (e) MUST NOT
  *                       rules and the sec 2.4 (f) rate limit
+ * @var Icmp6InNs::redirect build the Redirect of a router, under the same rate limit (RFC 4861 sec 8.2). The message
+ * goes with a Hop Limit of 255
  */
 typedef struct
 {
     void (*const clear)(uint8_t *work);
     void (*const recv)(uint8_t *work);
     void (*const error)(uint8_t *work);
+#if IDEMIP_ENABLE_FORWARD
+    void (*const redirect)(uint8_t *work);
+#endif
 } Icmp6InNs;
 
 // What the table binds. Each takes the one borrow and nothing else: everything an
@@ -313,6 +352,9 @@ typedef struct
 void idemip_icmp6_in_clear(uint8_t *work);
 void idemip_icmp6_in_recv(uint8_t *work);
 void idemip_icmp6_in_error(uint8_t *work);
+#if IDEMIP_ENABLE_FORWARD
+void idemip_icmp6_in_redirect(uint8_t *work);
+#endif
 
 /**
  * @brief The one symbol this module exports. Immutable, so it costs no RAM.
@@ -325,7 +367,13 @@ void idemip_icmp6_in_error(uint8_t *work);
  * holds.
  */
 EMBED_TABLE_STORAGE Icmp6InNs Icmp6In EMBED_UNUSED = {
-    .clear = idemip_icmp6_in_clear, .recv = idemip_icmp6_in_recv, .error = idemip_icmp6_in_error};
+    .clear = idemip_icmp6_in_clear,
+    .recv = idemip_icmp6_in_recv,
+    .error = idemip_icmp6_in_error,
+#if IDEMIP_ENABLE_FORWARD
+    .redirect = idemip_icmp6_in_redirect,
+#endif
+};
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_IPV6

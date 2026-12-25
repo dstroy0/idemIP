@@ -277,6 +277,67 @@ void test_a_redirect_can_make_a_destination_a_neighbor(void)
     expect(IDEMIP_PATH_UNICAST, 0u, g_ll[0], g_far);
 }
 
+// The path of a packet that comes from another host.
+static IdemIpPathError ask_forward(const uint8_t *dst, const uint8_t *src, uint8_t on)
+{
+    g_args.forwarding = EMBED_TRUE;
+    const IdemIpPathError error = ask(dst, src, on);
+    g_args.forwarding = EMBED_FALSE;
+    return error;
+}
+
+// The source of a packet to forward is an address of no interface here. A packet that this node sends has no such
+// source.
+void test_a_packet_of_another_host_has_a_path(void)
+{
+    static const Addr6 host = G6(0u, 0x33u);
+    static const Addr6 peer = G6(1u, 9u);
+    static const Addr6 group = MC6(0xEu, 5u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_SOURCE, ask(peer, host, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask_forward(peer, host, ANY));
+    expect(IDEMIP_PATH_UNICAST, 1u, host, peer);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NO_ROUTE, ask_forward(g_far, host, ANY));
+    add_router(1u, g_router[1], IDEMIP_ICMP6_PRF_MEDIUM);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask_forward(g_far, host, ANY));
+    expect(IDEMIP_PATH_UNICAST, 1u, host, g_router[1]);
+
+    // The scope of a link-local source is for the decision to judge, which has a message for it.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask_forward(g_far, g_router[2], ANY));
+    expect(IDEMIP_PATH_UNICAST, 1u, g_router[2], g_router[1]);
+    // RFC 4007 sec 9: the arrival interface has the zone of a link-local destination.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask_forward(g_router[0], g_router[2], 1u));
+    expect(IDEMIP_PATH_UNICAST, 1u, g_router[2], g_router[0]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_DESTINATION, ask_forward(group, host, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_SOURCE, ask_forward(peer, NULL, ANY));
+}
+
+// RFC 4861 sec 8.2: "A router MUST NOT update its routing tables upon receipt of a Redirect." The Destination Cache has
+// what a Redirect said, and RFC 8201 sec 5.2 the path MTU, both for the packets of this node.
+void test_forwarding_does_not_use_the_destination_cache(void)
+{
+    static const Addr6 host = G6(0u, 0x33u);
+    add_router(0u, g_router[0], IDEMIP_ICMP6_PRF_MEDIUM);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask_forward(g_far, host, ANY));
+    TEST_ASSERT_FALSE_MESSAGE(cached(0u, host, g_far), "a stranger fills the cache");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
+    TEST_ASSERT_TRUE(cached(0u, g_own[0], g_far));
+
+    const uint8_t *const source[2] = {host, g_own[0]};
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        nd(0u)->dest_args = (Nd6DestArgs){
+            .src = source[i], .dst = g_far, .next_hop = g_router[2], .pmtu = 1300u, .neighbor = IDEMIP_ND6_NONE};
+        Nd6.dest_set(nd_mem[0]);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nd(0u)->status);
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask_forward(g_far, host, ANY));
+    expect(IDEMIP_PATH_UNICAST, 0u, host, g_router[0]);
+    TEST_ASSERT_EQUAL_UINT16(1500u, g_path.mtu);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(g_far, g_own[0], ANY));
+    expect(IDEMIP_PATH_UNICAST, 0u, g_own[0], g_router[2]);
+    TEST_ASSERT_EQUAL_UINT16(1300u, g_path.mtu);
+}
+
 // Two links with a default router each are equal. The one of the source address takes the packet, and else the first.
 void test_the_source_decides_between_two_equal_links(void)
 {

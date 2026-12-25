@@ -2314,6 +2314,17 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RATE_TOKEN_MS >= 1u && IDEMIP_DHCP6_RATE_TOKEN_
 #endif
 
 /**
+ * @brief The forwarding path of a router (RFC 1812 sec 5.2.1, RFC 8200 sec 3): 1 on, 0 off.
+ *
+ * src/core/forward.h routes each datagram for another host, and gives it to the send path. A node with no such unit
+ * bound to dispatch forwards nothing, as RFC 1122 sec 3.3.4.2 has it for a host. With 0, or with
+ * IDEMIP_ENABLE_IP_OUTPUT at 0, the build has no such unit, and each node is a host.
+ */
+#ifndef IDEMIP_ENABLE_FORWARD
+#define IDEMIP_ENABLE_FORWARD 1
+#endif
+
+/**
  * @brief The P flag of a Prefix Information Option, "DHCPv6-PD Preferred" (RFC 9762): 1 on, 0 off.
  *
  * src/nd/pd_preferred.h keeps the prefixes that have it, @c SlaacPrefixArgs::pd_preferred has SLAAC pass over one, a
@@ -3255,6 +3266,22 @@ EMBED_STATIC_ASSERT(((IDEMIP_NDP_CTX_BYTES | IDEMIP_NDP_OWED_BYTES) & (IDEMIP_AL
                     "IDEMIP_NDP_CTX_BYTES and IDEMIP_NDP_OWED_BYTES must be multiples of IDEMIP_ALIGN");
 EMBED_STATIC_ASSERT(IDEMIP_NDP_OWED >= 1u && IDEMIP_NDP_OWED < 255u, "IDEMIP_NDP_OWED must be 1 to 254");
 
+// --- forward: RFC 1812 sec 5.2.1, RFC 8200 sec 3 -------------------------------------------------
+// What the unit has of one interface: its Neighbor Discovery caches, and its switches.
+#ifndef IDEMIP_FORWARD_IF_ENTRY_SHIFT
+#define IDEMIP_FORWARD_IF_ENTRY_SHIFT 4u
+#endif
+// Spans the operand block and the context together, with the header of the datagram in hand. The assert in forward.c
+// refuses a size that does not hold the two.
+#ifndef IDEMIP_FORWARD_CTX_BYTES
+#define IDEMIP_FORWARD_CTX_BYTES 320u
+#endif
+#define IDEMIP_FORWARD_BORROW                                                                                          \
+    (IDEMIP_ENABLE_FORWARD * IDEMIP_ENABLE_IP_OUTPUT *                                                                 \
+     (IDEMIP_FORWARD_CTX_BYTES + (IDEMIP_NETIF_COUNT << IDEMIP_FORWARD_IF_ENTRY_SHIFT)))
+EMBED_STATIC_ASSERT((IDEMIP_FORWARD_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
+                    "IDEMIP_FORWARD_CTX_BYTES must be a multiple of IDEMIP_ALIGN");
+
 // --- irdp_router: RFC 1256 sec 4, PER INTERFACE --------------------------------------------------
 // Spans the operand block and the timers together. The addresses stay with the caller.
 #ifndef IDEMIP_IRDP_ROUTER_BYTES
@@ -3335,11 +3362,15 @@ EMBED_STATIC_ASSERT(IDEMIP_MLD6_REPORT_BYTES >= 48u + (32u * IDEMIP_MLD6_SOURCES
 // --- icmp6_in: RFC 4443 sec 2.4, sec 3, sec 4 ----------------------------------------------------
 // icmp6_in holds no table, so this region is the whole borrow and carries the operand block of
 // icmp6_in.h as well as the context. The block is what an arriving message takes, what originating an
-// error takes, and what a call reports: 184 octets on a target with 8-octet pointers. The context
-// behind it is the mark clear leaves and the sec 2.4 (f) token bucket, which is the tokens left and
-// the millisecond the next one refills at, 12 more.
+// error takes, and what a call reports: 184 octets on a target with 8-octet pointers, and 64 more for the
+// Redirect of a router. The context behind it is the mark clear leaves and the sec 2.4 (f) token bucket,
+// which is the tokens left and the millisecond the next one refills at, 12 more.
 #ifndef IDEMIP_ICMP6_IN_CTX_BYTES
+#if IDEMIP_ENABLE_FORWARD
+#define IDEMIP_ICMP6_IN_CTX_BYTES 264u
+#else
 #define IDEMIP_ICMP6_IN_CTX_BYTES 200u
+#endif
 #endif
 #define IDEMIP_ICMP6_IN_BORROW (IDEMIP_ICMP6_IN_CTX_BYTES)
 
@@ -3659,11 +3690,12 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 // with what the call reports, and the context behind it holds the same sixteen addresses copied out
 // of the block. IDEMIP_ENABLE_TCP_AO adds its borrow to both, and the parameters of a reply with no TCB.
 // IDEMIP_ENABLE_IP4_SOURCE_ROUTE adds the return route of a datagram. IDEMIP_ENABLE_ICMP_PROBE adds its borrow to both.
-// IDEMIP_ENABLE_IP_OUTPUT does too.
+// IDEMIP_ENABLE_IP_OUTPUT does too, and so does IDEMIP_ENABLE_FORWARD.
 #ifndef IDEMIP_DISPATCH_CTX_BYTES
 #define IDEMIP_DISPATCH_CTX_BYTES                                                                                      \
     (560u + (48u * IDEMIP_ENABLE_TCP_AO) + (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE) +               \
-     (16u * IDEMIP_ENABLE_ICMP_PROBE) + (32u * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
+     (16u * IDEMIP_ENABLE_ICMP_PROBE) +                                                                                \
+     ((32u + (32u * IDEMIP_ENABLE_FORWARD)) * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
 /**
  * @brief The longest IP datagram that a host puts together from its fragments, its header included.
@@ -3719,7 +3751,7 @@ EMBED_STATIC_ASSERT(!IDEMIP_ENABLE_IPV6 || (IDEMIP_OUTPUT_BYTES >= 1280u && IDEM
 #endif
 #ifndef IDEMIP_OUTPUT_CTX_BYTES
 #define IDEMIP_OUTPUT_CTX_BYTES                                                                                        \
-    (112u + (320u * IDEMIP_ENABLE_IPV4) + ((256u + (8u * IDEMIP_NETIF_COUNT)) * IDEMIP_ENABLE_IPV6))
+    (160u + (272u * IDEMIP_ENABLE_IPV4) + ((256u + (8u * IDEMIP_NETIF_COUNT)) * IDEMIP_ENABLE_IPV6))
 #endif
 // The fragmenter of a row. A row serves one version and then the other, so it has room for the larger one.
 #define IDEMIP_OUTPUT_FRAG_BYTES                                                                                       \
@@ -3908,7 +3940,7 @@ EMBED_STATIC_ASSERT((IDEMIP_PMTU4_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
      IDEMIP_IP4_ADDR_BORROW + IDEMIP_IP6_ADDR_BORROW + IDEMIP_IP6_SELECT_BORROW + IDEMIP_PMTU4_BORROW +                \
      IDEMIP_VLAN_BORROW + IDEMIP_ETHIP6_BORROW + IDEMIP_DNS_BORROW + IDEMIP_TIMEOUTS_BORROW + IDEMIP_TICK_BORROW +     \
      IDEMIP_DISPATCH_BORROW + IDEMIP_OUTPUT_BORROW + IDEMIP_STATS_BORROW + IDEMIP_IID_BORROW + IDEMIP_FLOW6_BORROW +   \
-     IDEMIP_IP6_IDENT_BORROW)
+     IDEMIP_IP6_IDENT_BORROW + IDEMIP_FORWARD_BORROW)
 
 /**
  * @brief Every octet of .bss a full build takes, so the footprint is one number a reader can see.

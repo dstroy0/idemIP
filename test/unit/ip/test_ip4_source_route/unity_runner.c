@@ -37,7 +37,7 @@ extern void test_a_route_that_no_connection_can_have_is_refused(void);
 extern void test_a_reply_with_no_connection_has_the_return_route(void);
 extern void test_a_connection_opens_past_the_options_that_tcp_does_not_know(void);
 extern void test_a_route_that_goes_on_gets_source_route_failed(void);
-extern void test_an_interface_with_the_switch_gives_the_route_to_the_caller(void);
+extern void test_a_host_with_the_switch_drops_the_route(void);
 extern void test_a_bad_route_is_dropped(void);
 extern void test_an_echo_reply_has_the_return_route(void);
 extern void test_an_echo_reply_has_room_for_the_recorded_options(void);
@@ -125,11 +125,11 @@ int main(void)
   run_test(test_a_reply_with_no_connection_has_the_return_route, "test_a_reply_with_no_connection_has_the_return_route", 700);
   run_test(test_a_connection_opens_past_the_options_that_tcp_does_not_know, "test_a_connection_opens_past_the_options_that_tcp_does_not_know", 719);
   run_test(test_a_route_that_goes_on_gets_source_route_failed, "test_a_route_that_goes_on_gets_source_route_failed", 755);
-  run_test(test_an_interface_with_the_switch_gives_the_route_to_the_caller, "test_an_interface_with_the_switch_gives_the_route_to_the_caller", 784);
-  run_test(test_a_bad_route_is_dropped, "test_a_bad_route_is_dropped", 831);
-  run_test(test_an_echo_reply_has_the_return_route, "test_an_echo_reply_has_the_return_route", 849);
-  run_test(test_an_echo_reply_has_room_for_the_recorded_options, "test_an_echo_reply_has_room_for_the_recorded_options", 881);
-  run_test(test_an_error_about_a_routed_segment_finds_its_connection, "test_an_error_about_a_routed_segment_finds_its_connection", 913);
+  run_test(test_a_host_with_the_switch_drops_the_route, "test_a_host_with_the_switch_drops_the_route", 774);
+  run_test(test_a_bad_route_is_dropped, "test_a_bad_route_is_dropped", 795);
+  run_test(test_an_echo_reply_has_the_return_route, "test_an_echo_reply_has_the_return_route", 813);
+  run_test(test_an_echo_reply_has_room_for_the_recorded_options, "test_an_echo_reply_has_room_for_the_recorded_options", 845);
+  run_test(test_an_error_about_a_routed_segment_finds_its_connection, "test_an_error_about_a_routed_segment_finds_its_connection", 877);
 
   return UNITY_END();
 }

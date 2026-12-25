@@ -88,6 +88,8 @@ extern void test_an_error_refuses_a_bit_in_a_field_its_type_leaves_unused(void);
 extern void test_a_reply_has_the_precedence_of_its_request(void);
 extern void test_an_error_has_the_precedence_of_network_control(void);
 extern void test_an_error_quotes_as_much_as_576_octets_hold(void);
+extern void test_a_gateway_originates_a_redirect_for_a_host(void);
+extern void test_an_error_of_a_gateway_has_no_address_of_another_host(void);
 
 
 /*=======Mock Management=====*/
@@ -225,6 +227,8 @@ int main(void)
   run_test(test_a_reply_has_the_precedence_of_its_request, "test_a_reply_has_the_precedence_of_its_request", 1361);
   run_test(test_an_error_has_the_precedence_of_network_control, "test_an_error_has_the_precedence_of_network_control", 1382);
   run_test(test_an_error_quotes_as_much_as_576_octets_hold, "test_an_error_quotes_as_much_as_576_octets_hold", 1406);
+  run_test(test_a_gateway_originates_a_redirect_for_a_host, "test_a_gateway_originates_a_redirect_for_a_host", 1450);
+  run_test(test_an_error_of_a_gateway_has_no_address_of_another_host, "test_an_error_of_a_gateway_has_no_address_of_another_host", 1477);
 
   return UNITY_END();
 }

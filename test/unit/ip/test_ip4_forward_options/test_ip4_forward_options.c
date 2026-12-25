@@ -147,6 +147,28 @@ void test_a_source_route_takes_its_next_step(void)
     expect_forward(second, sizeof second, LAST);
 }
 
+// RFC 1812 sec 5.2.4.1 has the next step decide the route of the datagram. A step to this router is one that it takes
+// at once, so the route goes by the first step to another host.
+void test_a_step_to_this_router_is_one_that_it_takes_at_once(void)
+{
+    static const uint8_t twice[] = {131u, 11u, 4u, 198u, 51u, 100u, 1u, 198u, 51u, 100u, 3u};
+    header(twice, sizeof twice);
+    idemip_wr32(g_hdr + 23, HERE);
+    Ip4RouteStep step = ip4_forward_options.here(g_hdr, netif_mem);
+    TEST_ASSERT_TRUE(step.found);
+    TEST_ASSERT_EQUAL_HEX32(LAST, step.address);
+    TEST_ASSERT_EQUAL_UINT8(8u, g_hdr[22]);
+
+    // An option in error behind the route stops the steps, and the header stays as it was.
+    static const uint8_t bad[] = {131u, 7u, 4u, 0u, 0u, 0u, 0u, 0xDEu, 1u};
+    header(bad, sizeof bad);
+    idemip_wr32(g_hdr + 23, HERE);
+    step = ip4_forward_options.here(g_hdr, netif_mem);
+    TEST_ASSERT_TRUE(step.found);
+    TEST_ASSERT_EQUAL_HEX32(HERE, step.address);
+    TEST_ASSERT_EQUAL_UINT8(4u, g_hdr[22]);
+}
+
 // A router that the route does not name leaves it alone: "the address in destination address field has been reached" is
 // what starts the step.
 void test_a_route_through_another_host_does_not_change(void)

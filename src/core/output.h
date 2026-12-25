@@ -43,6 +43,7 @@
 #define IDEMIP_OUTPUT_H
 
 #include "src/ip/ip4_source_route.h"
+#include "src/ip/ip_path_defines.h"
 #include "src/ip/ipv4.h"
 #include "src/ip/ipv6_defines.h"
 
@@ -316,6 +317,40 @@ typedef struct
 
 #endif // IDEMIP_ENABLE_IPV6
 
+#if IDEMIP_ENABLE_FORWARD
+
+/**
+ * @brief What forward takes: one datagram of another host, whose way forward.h knows.
+ *
+ * @var OutputForwardArgs::hdr         its header as the next link gets it, with the lower Time to Live or Hop Limit
+ * @var OutputForwardArgs::payload     the octets behind that header, copied before the call returns
+ * @var OutputForwardArgs::next_hop    the address to resolve, 4 octets or 16, in the order of the wire
+ * @var OutputForwardArgs::probe       a gateway of IPv4 that needs a probe (@ref Ip4RouteIo::probe), or 0
+ * @var OutputForwardArgs::hdr_len     octets of @c hdr, the options of IPv4 among them
+ * @var OutputForwardArgs::payload_len octets of @c payload
+ * @var OutputForwardArgs::mtu         the MTU of the next link. A longer datagram of IPv4 goes in fragments
+ * @var OutputForwardArgs::netif       the interface to send on
+ * @var OutputForwardArgs::from        the interface it came on
+ * @var OutputForwardArgs::probe_netif the interface of @c probe
+ * @var OutputForwardArgs::cast        IDEMIP_PATH_UNICAST, or IDEMIP_PATH_BROADCAST for a directed broadcast
+ */
+typedef struct
+{
+    const uint8_t *hdr;
+    const uint8_t *payload;
+    const uint8_t *next_hop;
+    uint32_t probe;
+    uint16_t hdr_len;
+    uint16_t payload_len;
+    uint16_t mtu;
+    uint8_t netif;
+    uint8_t from;
+    uint8_t probe_netif;
+    IdemIpPathCast cast;
+} OutputForwardArgs;
+
+#endif // IDEMIP_ENABLE_FORWARD
+
 /**
  * @brief The operands and results of a call, in the caller's borrow.
  *
@@ -331,6 +366,9 @@ typedef struct
  * @var OutputIo::src6      the source address of an IPv6 path
  * @var OutputIo::next_hop6 the address that Neighbor Discovery resolves: the destination itself, or a router
  * @var OutputIo::hop_limit the default Hop Limit of an IPv6 path
+ * @var OutputIo::frame     the datagram that undelivered gives back, behind an Ethernet header to this node. It stands
+ *                          until the next call
+ * @var OutputIo::frame_len octets of @c frame
  */
 typedef struct
 {
@@ -347,6 +385,11 @@ typedef struct
     OutputSend6Args send6_args;
     OutputSolicit6Args solicit6_args;
     OutputIcmp6Args icmp6_args;
+#endif
+#if IDEMIP_ENABLE_FORWARD
+    OutputForwardArgs forward_args;
+    const uint8_t *frame;
+    uint16_t frame_len;
 #endif
 
     uint32_t now_ms;
@@ -424,6 +467,12 @@ typedef struct
  * @var OutputNs::solicit6 send one Neighbor Solicitation. Its source is the one of a packet that waits for the target,
  *                         and else an address of the interface (RFC 4861 sec 7.2.2). ERR where the interface has no
  *                         address that a solicitation can have, as with an Optimistic Address (RFC 4429 sec 3.2)
+ * @var OutputNs::forward  send one datagram of another host. BUSY and ERR as send4 has them, and the datagram is a
+ *                         discard with each. It counts in OutForwDatagrams, and not in OutRequests
+ * @var OutputNs::undelivered give back one datagram of another host whose next hop gave no answer, in
+ *                         @ref OutputIo::frame, with the interface it came on in @ref OutputIo::netif. Its source gets
+ * a Destination Unreachable (RFC 1812 sec 4.3.3.1, RFC 4861 sec 7.2.2), and the tick of tick.h sends that. BUSY for
+ * none
  * @var OutputNs::wait    the milliseconds from @ref OutputIo::now_ms to the next work of tick, into
  *                        @ref OutputIo::until_ms: 0 for work that is due, and IDEMIP_TIMEOUT_FOREVER for none. The
  *                        timers of a resolution are those of its table
@@ -447,6 +496,10 @@ typedef struct
     void (*const icmp6)(uint8_t *work);
     void (*const solicit6)(uint8_t *work);
 #endif
+#if IDEMIP_ENABLE_FORWARD
+    void (*const forward)(uint8_t *work);
+    void (*const undelivered)(uint8_t *work);
+#endif
     void (*const tick)(uint8_t *work);
     void (*const wait)(uint8_t *work);
 } OutputNs;
@@ -466,6 +519,10 @@ void idemip_output_send6(uint8_t *work);
 void idemip_output_icmp6(uint8_t *work);
 void idemip_output_solicit6(uint8_t *work);
 #endif
+#if IDEMIP_ENABLE_FORWARD
+void idemip_output_forward(uint8_t *work);
+void idemip_output_undelivered(uint8_t *work);
+#endif
 void idemip_output_tick(uint8_t *work);
 void idemip_output_wait(uint8_t *work);
 
@@ -484,6 +541,10 @@ EMBED_TABLE_STORAGE OutputNs Output EMBED_UNUSED = {.clear = idemip_output_clear
                                                     .send6 = idemip_output_send6,
                                                     .icmp6 = idemip_output_icmp6,
                                                     .solicit6 = idemip_output_solicit6,
+#endif
+#if IDEMIP_ENABLE_FORWARD
+                                                    .forward = idemip_output_forward,
+                                                    .undelivered = idemip_output_undelivered,
 #endif
                                                     .tick = idemip_output_tick,
                                                     .wait = idemip_output_wait};

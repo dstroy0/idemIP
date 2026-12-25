@@ -511,8 +511,14 @@ static void icmp_in_refill(IcmpInCtx *ctx, uint32_t now_ms)
 // 4884 sec 4 length attribute lies in the unused bits, and a message with no extension structure
 // carries zero there: "If the length attribute is zero, the compliant application MUST determine that
 // the message contains no extensions."
+//
+// The word of a Redirect is the whole address of the gateway. The code of one that this unit builds has no bit less.
 static uint32_t icmp_in_word_mask(uint8_t type, uint8_t code)
 {
+    if (type == (uint8_t)IDEMIP_ICMP_REDIRECT)
+    {
+        return 0xFFFFFFFFu;
+    }
     if (type == (uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM)
     {
         return IDEMIP_ICMP_POINTER_MASK;
@@ -561,9 +567,15 @@ void idemip_icmp_in_error(uint8_t *work)
     }
     // RFC 1122 sec 3.2.2.2: "A host SHOULD NOT send an ICMP Redirect message; Redirects are to be
     // sent only by gateways."
-    if (a->type == (uint8_t)IDEMIP_ICMP_REDIRECT)
+    if (a->type == (uint8_t)IDEMIP_ICMP_REDIRECT && !a->forwarded)
     {
         io->suppress = IDEMIP_ICMP_IN_SUPPRESS_REDIRECT;
+        return;
+    }
+    // RFC 1812 sec 5.2.7.2: "Routers MUST NOT generate the Redirect for Network or Redirect for Network and Type of
+    // Service messages (Codes 0 and 2)". Those of a host have Codes 1 and 3.
+    if (a->type == (uint8_t)IDEMIP_ICMP_REDIRECT && (a->code & 1u) == 0u)
+    {
         return;
     }
     // RFC 6633 sec 3: "A host MUST NOT send ICMP Source Quench messages."
@@ -610,7 +622,9 @@ void idemip_icmp_in_error(uint8_t *work)
     idemip_icmp_build_error(a->out, a->type, a->code, a->word, out_len);
     io->out_len = out_len;
     io->tos = (uint8_t)IDEMIP_ICMP4_ERR_TOS;
-    io->src = idemip_ip4_dst(a->datagram);
+    // RFC 1812 sec 4.3.2.4: the source address "MUST be one of the IP addresses associated with the physical interface
+    // over which the ICMP message is transmitted". The send path chooses it for a source of 0.
+    io->src = a->forwarded ? 0u : idemip_ip4_dst(a->datagram);
     io->dst = idemip_ip4_src(a->datagram);
     io->status = IDEMIP_OK;
 }

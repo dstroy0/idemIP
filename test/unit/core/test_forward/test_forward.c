@@ -1,0 +1,635 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+//
+// The way of a datagram through a router: RFC 1812 sec 5.2.1 and RFC 8200 sec 3. Each case gives the unit one datagram
+// for another host, and reads the frames of the two rings, the message for the source, and the counters.
+//
+// test/ is exempt from the src/ style rules, so this reads as plain host C.
+
+#include "src/core/forward.h"
+
+#include "src/icmp/icmp.h"
+#include "src/icmp/icmpv6.h"
+#include "support/router.h"
+#include <unity.h>
+
+static ForwardIo *io(void)
+{
+    return IDEMIP_FORWARD_IO(r.forward);
+}
+
+static ForwardInputArgs arrival(uint8_t netif)
+{
+    return (ForwardInputArgs){
+        .datagram = r_in + IDEMIP_ETH_HDR_LEN, .link_dst = r_mac[netif], .now_ms = ROUTER_NOW, .netif = netif};
+}
+
+static IdemIpStatus input(const ForwardInputArgs *args)
+{
+    io()->input_args = *args;
+    Forward.input(r.forward);
+    return io()->status;
+}
+
+static IdemIpStatus from(uint8_t netif)
+{
+    const ForwardInputArgs args = arrival(netif);
+    return input(&args);
+}
+
+static void owes(uint8_t type, uint8_t code, uint32_t word)
+{
+    TEST_ASSERT_TRUE_MESSAGE(io()->owed, "the source gets no message");
+    TEST_ASSERT_EQUAL_UINT8(type, io()->owed_type);
+    TEST_ASSERT_EQUAL_UINT8(code, io()->owed_code);
+    TEST_ASSERT_EQUAL_HEX32(word, io()->owed_word);
+}
+
+static void silent(void)
+{
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    TEST_ASSERT_FALSE_MESSAGE(io()->owed, "the source gets a message");
+    TEST_ASSERT_EQUAL_UINT(0u, r_logged);
+}
+
+void setUp(void)
+{
+    router_up();
+}
+
+void tearDown(void)
+{
+}
+
+// --- IPv4 --------------------------------------------------------------------
+
+#if IDEMIP_ENABLE_IPV4
+static void set_ttl(uint8_t *ip, uint8_t ttl)
+{
+    idemip_ip4_set_ttl(ip, ttl);
+    idemip_ip4_recksum(ip);
+}
+#endif
+
+// RFC 1812 sec 5.3.1: "Each router (or other module) that handles a packet MUST decrement the TTL by at least one". The
+// frame that came stays as it was, because an ICMP message quotes it.
+void test_a_datagram_goes_on_with_one_less_time_to_live(void)
+{
+#if IDEMIP_ENABLE_IPV4
+    static uint8_t before[IDEMIP_ETH_FRAME_MAX];
+    static const uint32_t dst[2] = {R4_HOST1, R4_FAR};
+    static const uint8_t *const mac[2] = {r_host_mac[1], r_gateway_mac};
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        uint8_t *const ip = r_datagram4(R4_HOST0, dst[i], 0u, 100u);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = before, .src = r_in, .bytes = sizeof before);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+        TEST_ASSERT_FALSE(io()->owed);
+        TEST_ASSERT_EQUAL_MEMORY(before, r_in, sizeof before);
+        const uint8_t *const out = r_sent(i, 1u, mac[i]);
+        set_ttl(ip, 63u);
+        TEST_ASSERT_EQUAL_MEMORY(ip, out, 120u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(out, 120u));
+    }
+    TEST_ASSERT_EQUAL_UINT32(2u, r_count(IDEMIP_STAT_IP4_IN_FORW_DATAGRAMS));
+    TEST_ASSERT_EQUAL_UINT32(2u, r_count(IDEMIP_STAT_IP4_OUT_FORW_DATAGRAMS));
+    TEST_ASSERT_EQUAL_UINT32(0u, r_count(IDEMIP_STAT_IP4_IN_NO_ROUTES));
+#else
+    TEST_IGNORE_MESSAGE("IPv4 is off");
+#endif
+}
+
+// RFC 1812 sec 4.3.3.1, sec 4.3.3.4 and RFC 1191 sec 4: what the source hears of a datagram that goes no further.
+void test_the_message_for_a_datagram_that_goes_no_further(void)
+{
+#if IDEMIP_ENABLE_IPV4
+    uint8_t *ip = r_datagram4(R4_HOST0, R4_HOST1, 0u, 8u);
+    set_ttl(ip, 1u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+    owes((uint8_t)IDEMIP_ICMP_TIME_EXCEEDED, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_HDR_ERRORS));
+    TEST_ASSERT_EQUAL_UINT32(0u, r_count(IDEMIP_STAT_IP4_IN_FORW_DATAGRAMS));
+
+    // RFC 1191 sec 4 has the MTU of the next hop in the message.
+    r_bind_netif(1u, 600u);
+    ip = r_datagram4(R4_HOST0, R4_HOST1, 0u, 700u);
+    idemip_ip4_set_flags_frag(ip, IDEMIP_IP4_FLAG_DF);
+    idemip_ip4_recksum(ip);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+    owes((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, 4u, 600u);
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_FORW_DATAGRAMS));
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_OUT_FRAG_REQDS));
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_OUT_FRAG_FAILS));
+
+    // RFC 1812 sec 4.3.2.7 has no message about an ICMP error message, and the datagram is as long as before.
+    ip[9] = (uint8_t)IDEMIP_IP4_PROTO_ICMP;
+    ip[IDEMIP_IPV4_HDR_LEN] = (uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE;
+    idemip_ip4_recksum(ip);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+    TEST_ASSERT_FALSE(io()->owed);
+    TEST_ASSERT_EQUAL_UINT32(2u, r_count(IDEMIP_STAT_IP4_OUT_FRAG_FAILS));
+
+    // RFC 791 sec 3.2: "Every internet module must be able to forward a datagram of 68 octets without further
+    // fragmentation." So a link with a smaller MTU is no way out.
+    r_bind_netif(1u, 67u);
+    (void)r_datagram4(R4_HOST0, R4_HOST1, 0u, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+    owes((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_NO_ROUTES));
+    r_bind_netif(1u, 600u);
+
+    // sec 4.3.3.1: code 0 for no route, and code 11 for routes with another Type of Service alone.
+    NetifIo *const nf = IDEMIP_NETIF_IO(r.netif);
+    nf->addr4_args = (NetifAddr4Args){.addr = R4_OWN1, .mask = R4_MASK, .index = 1u};
+    Netif.set_addr4(r.netif);
+    (void)r_datagram4(R4_HOST0, R4_FAR, 0u, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+    owes((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT32(2u, r_count(IDEMIP_STAT_IP4_IN_NO_ROUTES));
+    r_route4(R4_FAR & R4_MASK, R4_MASK, R4_GATEWAY, 1u, 0x10u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+    owes((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, 11u, 0u);
+    TEST_ASSERT_EQUAL_UINT32(3u, r_count(IDEMIP_STAT_IP4_IN_NO_ROUTES));
+    TEST_ASSERT_EQUAL_UINT32(5u, r_count(IDEMIP_STAT_IP4_IN_FORW_DATAGRAMS));
+    TEST_ASSERT_EQUAL_UINT(0u, r_logged);
+#else
+    TEST_IGNORE_MESSAGE("IPv4 is off");
+#endif
+}
+
+// RFC 1812 sec 5.3.4, sec 5.3.7, RFC 2644 sec 3 and RFC 3927 sec 7 discard each of these, and none of them has a
+// message.
+void test_a_datagram_that_a_router_discards_in_silence(void)
+{
+#if IDEMIP_ENABLE_IPV4
+    typedef struct
+    {
+        uint32_t src;
+        uint32_t dst;
+        const uint8_t *link;
+        IdemIpStatsCounter counter;
+    } Bad;
+    static const uint8_t group[IDEMIP_MAC_LEN] = {0x01u, 0u, 0x5Eu, 0u, 0u, 1u};
+    static const Bad bad[] = {
+        {0x7F000001u, R4_HOST1, r_mac[0], IDEMIP_STAT_IP4_IN_HDR_ERRORS},
+        {R4_OWN0 | 0xFFu, R4_HOST1, r_mac[0], IDEMIP_STAT_IP4_IN_HDR_ERRORS},
+        {R4_HOST0, 0xF0000001u, r_mac[0], IDEMIP_STAT_IP4_IN_ADDR_ERRORS},
+        {R4_HOST0, 0xA9FE0105u, r_mac[0], IDEMIP_STAT_IP4_IN_ADDR_ERRORS},
+        {R4_HOST0, 0xFFFFFFFFu, r_mac[0], IDEMIP_STAT_IP4_IN_ADDR_ERRORS},
+        {R4_HOST0, R4_HOST1, r_broadcast, IDEMIP_STAT_IP4_IN_DISCARDS},
+        {R4_HOST0, R4_HOST1, group, IDEMIP_STAT_IP4_IN_DISCARDS},
+        {R4_HOST0, R4_OWN1 | 0xFFu, r_mac[0], IDEMIP_STAT_IP4_IN_DISCARDS},
+    };
+    for (size_t i = 0u; i < sizeof bad / sizeof bad[0]; i++)
+    {
+        const uint32_t count = r_count(bad[i].counter);
+        (void)r_datagram4(bad[i].src, bad[i].dst, 0u, 8u);
+        ForwardInputArgs args = arrival(0u);
+        args.link_dst = bad[i].link;
+        (void)input(&args);
+        silent();
+        TEST_ASSERT_EQUAL_UINT32(count + 1u, r_count(bad[i].counter));
+    }
+    TEST_ASSERT_EQUAL_UINT32(0u, r_count(IDEMIP_STAT_IP4_IN_FORW_DATAGRAMS));
+
+    // RFC 2644 sec 3 has an option for the directed broadcast, and the frame is then one for each host of the link.
+    IDEMIP_IP4_FORWARD_IO(r.ip4_forward)->policy_args = (Ip4ForwardPolicyArgs){.set = IDEMIP_IP4_FORWARD_P_DIRECTED};
+    Ip4Forward.set_policy(r.ip4_forward);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    (void)r_sent(0u, 1u, r_broadcast);
+#else
+    TEST_IGNORE_MESSAGE("IPv4 is off");
+#endif
+}
+
+// RFC 1812 sec 5.2.6 and RFC 791 sec 3.2: a longer datagram goes in fragments.
+void test_a_long_datagram_goes_in_fragments(void)
+{
+#if IDEMIP_ENABLE_IPV4
+    r_bind_netif(1u, 600u);
+    (void)r_datagram4(R4_HOST0, R4_HOST1, 0u, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    TEST_ASSERT_EQUAL_UINT(2u, r_logged);
+    TEST_ASSERT_EQUAL_UINT16(596u, idemip_ip4_total_len(r_sent(0u, 1u, r_host_mac[1])));
+    TEST_ASSERT_EQUAL_UINT16(20u + 424u, idemip_ip4_total_len(r_sent(1u, 1u, r_host_mac[1])));
+    TEST_ASSERT_EQUAL_UINT8(63u, idemip_ip4_ttl(r_sent(1u, 1u, r_host_mac[1])));
+#else
+    TEST_IGNORE_MESSAGE("IPv4 is off");
+#endif
+}
+
+// RFC 1812 sec 5.2.7.2: a datagram that goes out by the interface that it came on, to a better gateway of its source.
+void test_a_redirect_for_a_host_of_the_same_link(void)
+{
+#if IDEMIP_ENABLE_IPV4
+    r_route4(R4_FAR & R4_MASK, R4_MASK, R4_OTHER0, 0u, 0u);
+    r_learn4(0u, R4_OTHER0, r_gateway_mac);
+    (void)r_datagram4(R4_HOST0, R4_FAR, 0u, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    owes((uint8_t)IDEMIP_ICMP_REDIRECT, 1u, R4_OTHER0);
+    (void)r_sent(0u, 0u, r_gateway_mac);
+    // The source of this one is on another network.
+    (void)r_datagram4(R4_HOST1, R4_FAR, 0u, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    TEST_ASSERT_FALSE(io()->owed);
+#else
+    TEST_IGNORE_MESSAGE("IPv4 is off");
+#endif
+}
+
+// RFC 1812 sec 5.3.8 has the check as an option per interface, and "it MUST be disabled by default".
+void test_the_check_of_a_source_address(void)
+{
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_REVERSE_PATH
+    (void)r_datagram4(R4_HOST1 + 1u, R4_HOST1, 0u, 8u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, from(0u), "the check is on by default");
+    r_logged = 0u;
+    io()->if_args.index = 0u;
+    io()->if_args.check_source = EMBED_TRUE;
+    io()->if_args.source_method = IDEMIP_IP4_REVERSE_PATH_STRICT;
+    Forward.if_bind(r.forward);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    (void)from(0u);
+    silent();
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_DISCARDS));
+    (void)r_datagram4(R4_HOST0, R4_HOST1, 0u, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+#else
+    TEST_IGNORE_MESSAGE("the build does not check a source address");
+#endif
+}
+
+// RFC 1812 sec 5.3.13.5: the router puts its address in a Record Route, the one of the interface that the datagram
+// leaves by. An option in error gets a Parameter Problem, whose pointer is in the first octet of the word.
+void test_the_options_of_a_datagram(void)
+{
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    uint8_t *ip = r_datagram4(R4_HOST0, R4_HOST1, 8u, 8u);
+    static const uint8_t record[8] = {IDEMIP_IP4_OPT_RR, 7u, 4u, 0u, 0u, 0u, 0u, 0u};
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + IDEMIP_IPV4_HDR_LEN, .src = record, .bytes = sizeof record);
+    idemip_ip4_recksum(ip);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    const uint8_t *const out = r_sent(0u, 1u, r_host_mac[1]);
+    TEST_ASSERT_EQUAL_HEX32(R4_OWN1, idemip_rd32(out + IDEMIP_IPV4_HDR_LEN + 3u));
+    TEST_ASSERT_EQUAL_UINT8(8u, out[IDEMIP_IPV4_HDR_LEN + 2u]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(out, 36u));
+
+    // RFC 7126 sec 4.3.5 has the rule that drops the datagram, and the drop is silent.
+    r_logged = 0u;
+    ForwardBindArgs bind = io()->bind_args;
+    bind.record_route = IDEMIP_IP4_OPTION_DROP;
+    io()->bind_args = bind;
+    Forward.bind(r.forward);
+    r_bind_forward_if(0u);
+    r_bind_forward_if(1u);
+    (void)from(0u);
+    silent();
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_DISCARDS));
+    r_bind_forward();
+    r_bind_forward_if(0u);
+    r_bind_forward_if(1u);
+
+    ip[IDEMIP_IPV4_HDR_LEN + 2u] = 3u; // the smallest legal pointer is 4
+    idemip_ip4_recksum(ip);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+    owes((uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM, 0u, 22u << 24);
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_HDR_ERRORS));
+    // A rule of silence is ahead of the message (RFC 1812 sec 4.3.2.7).
+    idemip_ip4_set_src(ip, 0x7F000001u);
+    idemip_ip4_recksum(ip);
+    (void)from(0u);
+    silent();
+#else
+    TEST_IGNORE_MESSAGE("the build has no option of a router");
+#endif
+}
+
+// RFC 1812 sec 5.2.2: a strict source route names each router, so a datagram for another host is off its route. The
+// answer is a Parameter Problem "with the pointer pointing at the offending packet's IP destination address".
+void test_a_strict_route_that_does_not_name_this_router(void)
+{
+#if IDEMIP_ENABLE_IPV4
+    uint8_t *const ip = r_datagram4(R4_HOST0, R4_HOST1, 8u, 8u);
+    uint8_t *const option = ip + IDEMIP_IPV4_HDR_LEN;
+    option[0] = IDEMIP_IP4_OPT_SSRR;
+    option[1] = 7u;
+    option[2] = 4u;
+    idemip_wr32(option + 3, R4_FAR);
+    idemip_ip4_recksum(ip);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+    owes((uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM, 0u, (uint32_t)IDEMIP_IP4_OFF_DST << 24);
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_HDR_ERRORS));
+    TEST_ASSERT_EQUAL_UINT(0u, r_logged);
+#else
+    TEST_IGNORE_MESSAGE("IPv4 is off");
+#endif
+}
+
+// RFC 1812 sec 5.3.13.4: the next host of the route takes the place of the destination, and this router the place of
+// that host. sec 5.2.4.3 has code 5 for a strict route whose next host is behind a gateway.
+void test_a_step_of_a_source_route(void)
+{
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    uint8_t *const ip = r_datagram4(R4_HOST0, R4_OWN0, 8u, 8u);
+    uint8_t *const option = ip + IDEMIP_IPV4_HDR_LEN;
+    option[0] = IDEMIP_IP4_OPT_SSRR;
+    option[1] = 7u;
+    option[2] = 4u;
+    idemip_wr32(option + 3, R4_HOST1);
+    idemip_ip4_recksum(ip);
+    ForwardInputArgs args = arrival(0u);
+    args.source_routed = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(&args));
+    const uint8_t *const out = r_sent(0u, 1u, r_host_mac[1]);
+    TEST_ASSERT_EQUAL_HEX32(R4_HOST1, idemip_ip4_dst(out));
+    TEST_ASSERT_EQUAL_HEX32(R4_OWN1, idemip_rd32(out + IDEMIP_IPV4_HDR_LEN + 3u));
+
+    idemip_wr32(option + 3, R4_FAR);
+    idemip_ip4_recksum(ip);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, input(&args));
+    owes((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, 5u, 0u);
+    // With no step left, the datagram is for this router, and it is no datagram to forward.
+    option[2] = 8u;
+    idemip_ip4_recksum(ip);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, input(&args));
+    TEST_ASSERT_EQUAL_UINT(1u, r_logged);
+#else
+    TEST_IGNORE_MESSAGE("the build has no option of a router");
+#endif
+}
+
+// RFC 4293 sec 5: a datagram that finds no place is an output discard. Its source hears nothing (RFC 1812 sec 4.3.3.3).
+void test_a_full_send_path_loses_the_datagram(void)
+{
+#if IDEMIP_ENABLE_IPV4
+    r_room[1] = 0u;
+    (void)r_datagram4(R4_HOST0, R4_HOST1, 0u, 8u);
+    unsigned taken = 0u;
+    while (from(0u) == IDEMIP_OK)
+    {
+        taken++;
+        TEST_ASSERT_LESS_THAN_UINT(64u, taken);
+    }
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, io()->status);
+    TEST_ASSERT_FALSE(io()->owed);
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_OUT_DISCARDS));
+    TEST_ASSERT_EQUAL_UINT32(taken + 1u, r_count(IDEMIP_STAT_IP4_OUT_FORW_DATAGRAMS));
+#else
+    TEST_IGNORE_MESSAGE("IPv4 is off");
+#endif
+}
+
+// --- IPv6 --------------------------------------------------------------------
+
+// RFC 8200 sec 3 has the Hop Limit "Decremented by 1 by each node that forwards the packet".
+void test_a_packet_goes_on_with_one_less_hop(void)
+{
+#if IDEMIP_ENABLE_IPV6
+    static uint8_t before[IDEMIP_ETH_FRAME_MAX];
+    const uint8_t *const dst[2] = {r6_host[1], r6_far};
+    const uint8_t *const mac[2] = {r_host_mac[1], r_gateway_mac};
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        uint8_t *const ip = r_packet6(r6_host[0], dst[i], 100u);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = before, .src = r_in, .bytes = sizeof before);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+        TEST_ASSERT_FALSE(io()->owed);
+        TEST_ASSERT_EQUAL_MEMORY(before, r_in, sizeof before);
+        idemip_ip6_set_hop_limit(ip, 63u);
+        TEST_ASSERT_EQUAL_MEMORY(ip, r_sent(i, 1u, mac[i]), 140u);
+    }
+    TEST_ASSERT_EQUAL_UINT32(2u, r_count(IDEMIP_STAT_IP6_IN_FORW_DATAGRAMS));
+    TEST_ASSERT_EQUAL_UINT32(2u, r_count(IDEMIP_STAT_IP6_OUT_FORW_DATAGRAMS));
+#else
+    TEST_IGNORE_MESSAGE("IPv6 is off");
+#endif
+}
+
+// RFC 4007 sec 9: a packet with a link-local destination stays on the link that it came on. The two links have a
+// neighbor with one address here, and the packet goes to the one of its own link.
+void test_a_link_local_destination_is_on_the_link_of_the_packet(void)
+{
+#if IDEMIP_ENABLE_IPV6
+    r_learn6(0u, r6_next, r_host_mac[0]);
+    r_learn6(1u, r6_next, r_gateway_mac);
+    (void)r_packet6(r6_own_ll[1], r6_next, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    (void)r_sent(0u, 0u, r_host_mac[0]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(1u));
+    (void)r_sent(1u, 1u, r_gateway_mac);
+#else
+    TEST_IGNORE_MESSAGE("IPv6 is off");
+#endif
+}
+
+// RFC 4443 sec 3.1, sec 3.2 and sec 3.3.
+void test_the_message_for_a_packet_that_goes_no_further(void)
+{
+#if IDEMIP_ENABLE_IPV6
+    uint8_t *const ip = r_packet6(r6_host[0], r6_host[1], 8u);
+    idemip_ip6_set_hop_limit(ip, 1u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+    owes((uint8_t)IDEMIP_ICMP6_TIME_EXCEEDED, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP6_IN_HDR_ERRORS));
+
+    r_bind_netif(1u, 1280u);
+    (void)r_packet6(r6_host[0], r6_host[1], 1241u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+    owes((uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG, 0u, 1280u);
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP6_OUT_FRAG_FAILS));
+
+    // RFC 4443 sec 3.1 has code 2 for a source whose scope ends on the first link.
+    (void)r_packet6(r6_next, r6_host[1], 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+    owes((uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, 2u, 0u);
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP6_IN_ADDR_ERRORS));
+
+    // A datagram that comes by interface 1 has no way out of interface 0 for a far host, once its router is gone.
+    Nd6.clear(r.nd6[1]);
+    (void)r_packet6(r6_host[0], r6_far, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+    owes((uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, 0u, 0u);
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP6_IN_NO_ROUTES));
+
+    // RFC 4291 sec 2.5.2 and sec 2.5.3 have no message for these.
+    static const RouterAddr6 unspecified;
+    static const RouterAddr6 loopback = {[15] = 1u};
+    (void)r_packet6(unspecified, r6_host[1], 8u);
+    (void)from(0u);
+    silent();
+    (void)r_packet6(r6_host[0], loopback, 8u);
+    (void)from(0u);
+    silent();
+    TEST_ASSERT_EQUAL_UINT32(2u, r_count(IDEMIP_STAT_IP6_IN_HDR_ERRORS));
+    TEST_ASSERT_EQUAL_UINT32(2u, r_count(IDEMIP_STAT_IP6_IN_ADDR_ERRORS));
+#else
+    TEST_IGNORE_MESSAGE("IPv6 is off");
+#endif
+}
+
+// RFC 4861 sec 8.2: the source is a neighbor, and the first hop is on its link. The message has the target, and its
+// hardware address "if known".
+void test_a_redirect_for_a_neighbor(void)
+{
+#if IDEMIP_ENABLE_IPV6
+    r_learn6(0u, r6_other, r_gateway_mac);
+    (void)r_packet6(r6_host[0], r6_other, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    owes((uint8_t)IDEMIP_ICMP6_REDIRECT, 0u, 0u);
+    TEST_ASSERT_EQUAL_MEMORY(r6_other, io()->owed_target, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_MEMORY(r_gateway_mac, io()->owed_target_ll, IDEMIP_MAC_LEN);
+
+    // A neighbor that the cache does not have yet has no known address.
+    static const RouterAddr6 unknown = R6(0u, 0x0Bu);
+    (void)r_packet6(r6_host[0], unknown, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    owes((uint8_t)IDEMIP_ICMP6_REDIRECT, 0u, 0u);
+    TEST_ASSERT_EQUAL_MEMORY(unknown, io()->owed_target, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_NULL(io()->owed_target_ll);
+
+    // A link-local source is a neighbor. One of another network is not, unless the cache of the link has it.
+    (void)r_packet6(r6_next, r6_other, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    TEST_ASSERT_TRUE(io()->owed);
+    (void)r_packet6(r6_far, r6_other, 8u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    TEST_ASSERT_FALSE(io()->owed);
+    r_learn6(0u, r6_far, r_host_mac[0]);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    TEST_ASSERT_TRUE(io()->owed);
+#else
+    TEST_IGNORE_MESSAGE("IPv6 is off");
+#endif
+}
+
+// --- the unit ----------------------------------------------------------------
+
+// An interface that if_bind did not take is no way in and no way out. RFC 1122 sec 3.2.1.3 has a host discard what is
+// not for it.
+void test_an_interface_that_does_not_forward(void)
+{
+#if IDEMIP_ENABLE_IPV4
+    (void)r_datagram4(R4_HOST0, R4_HOST1, 0u, 8u);
+#else
+    (void)r_packet6(r6_host[0], r6_host[1], 8u);
+#endif
+    r_bind_forward();
+    r_bind_forward_if(1u);
+    (void)from(0u);
+    silent();
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_ADDR_ERRORS) + r_count(IDEMIP_STAT_IP6_IN_ADDR_ERRORS));
+    r_bind_forward();
+    r_bind_forward_if(0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+    TEST_ASSERT_TRUE(io()->owed);
+    TEST_ASSERT_EQUAL_UINT8(0u, io()->owed_code);
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_NO_ROUTES) + r_count(IDEMIP_STAT_IP6_IN_NO_ROUTES));
+}
+
+void test_the_operands_of_the_unit(void)
+{
+    Forward.clear(NULL);
+    Forward.bind(NULL);
+    Forward.if_bind(NULL);
+    Forward.input(NULL);
+    ForwardInputArgs args = arrival(0u);
+    args.datagram = NULL;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, input(&args));
+    args = arrival(0u);
+    args.link_dst = NULL;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, input(&args));
+    args = arrival(0u);
+    args.netif = IDEMIP_NETIF_COUNT;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, input(&args));
+    r_in[IDEMIP_ETH_HDR_LEN] = 0x50u;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, from(0u), "a version that is neither 4 nor 6");
+    TEST_ASSERT_FALSE(io()->owed);
+
+    const ForwardBindArgs good = io()->bind_args;
+    ForwardBindArgs bad = good;
+    bad.netif = NULL;
+    io()->bind_args = bad;
+    Forward.bind(r.forward);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    bad = good;
+    bad.output = NULL;
+    io()->bind_args = bad;
+    Forward.bind(r.forward);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+#if IDEMIP_ENABLE_IPV4
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        bad = good;
+        bad.ip4_addr = (i == 0u) ? NULL : bad.ip4_addr;
+        bad.ip4_route = (i == 1u) ? NULL : bad.ip4_route;
+        io()->bind_args = bad;
+        Forward.bind(r.forward);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "a decision with no routes");
+    }
+    // A node can forward one family alone.
+    bad = good;
+    bad.ip4_forward = NULL;
+    io()->bind_args = bad;
+    Forward.bind(r.forward);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    r_bind_forward_if(0u);
+    (void)r_datagram4(R4_HOST0, R4_HOST1, 0u, 8u);
+    (void)from(0u);
+    silent();
+    TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_ADDR_ERRORS));
+#endif
+#if IDEMIP_ENABLE_IPV6
+    bad = good;
+    bad.ip6_forward = NULL;
+    io()->bind_args = bad;
+    Forward.bind(r.forward);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    r_bind_forward_if(0u);
+    (void)r_packet6(r6_host[0], r6_host[1], 8u);
+    (void)from(0u);
+    silent();
+    // An interface with no cache forwards no IPv6.
+    io()->bind_args = good;
+    Forward.bind(r.forward);
+    io()->if_args = (ForwardIfArgs){.index = 0u};
+    Forward.if_bind(r.forward);
+    (void)from(0u);
+    silent();
+    TEST_ASSERT_EQUAL_UINT32(2u, r_count(IDEMIP_STAT_IP6_IN_ADDR_ERRORS));
+#endif
+    io()->if_args = (ForwardIfArgs){.index = IDEMIP_NETIF_COUNT};
+    Forward.if_bind(r.forward);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = r.forward, .val = 0u, .bytes = IDEMIP_FORWARD_BORROW);
+    io()->bind_args = good;
+    Forward.bind(r.forward);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "no clear has run");
+    Forward.if_bind(r.forward);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+    Forward.clear(r.forward);
+    io()->if_args = (ForwardIfArgs){.index = 0u};
+    Forward.if_bind(r.forward);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "no bind has run");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
+}
+
+// The counters are the caller's choice.
+void test_a_router_with_no_counters(void)
+{
+    io()->bind_args.stats = NULL;
+    Forward.bind(r.forward);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    r_bind_forward_if(0u);
+    r_bind_forward_if(1u);
+#if IDEMIP_ENABLE_IPV4
+    (void)r_datagram4(R4_HOST0, R4_HOST1, 0u, 8u);
+#else
+    (void)r_packet6(r6_host[0], r6_host[1], 8u);
+#endif
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+    TEST_ASSERT_EQUAL_UINT(1u, r_logged);
+    TEST_ASSERT_EQUAL_UINT32(0u,
+                             r_count(IDEMIP_STAT_IP4_IN_FORW_DATAGRAMS) + r_count(IDEMIP_STAT_IP6_IN_FORW_DATAGRAMS));
+}

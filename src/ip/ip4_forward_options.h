@@ -126,11 +126,12 @@ typedef struct
 typedef struct
 {
     Ip4RouteStep (*next)(const uint8_t *hdr);
+    Ip4RouteStep (*here)(uint8_t *hdr, uint8_t *netif);
     Ip4OptionUpdate (*update)(const Ip4OptionUpdateArgs *args);
     size_t (*reply_len)(const uint8_t *request);
     size_t (*reply)(const Ip4OptionReplyArgs *args);
 } Ip4ForwardOptionsNs;
-EMBED_TABLE_LAYOUT(Ip4ForwardOptionsNs, next, update, reply_len, reply);
+EMBED_TABLE_LAYOUT(Ip4ForwardOptionsNs, next, here, update, reply_len, reply);
 
 /**
  * @brief Read the next step of a source route, for a datagram that came to an address of this router.
@@ -139,6 +140,18 @@ EMBED_TABLE_LAYOUT(Ip4ForwardOptionsNs, next, update, reply_len, reply);
  * @return The step. RFC 1812 sec 5.2.4.1 has it as "the next IP Destination Address".
  */
 Ip4RouteStep idemip_ip4_forward_options_next(const uint8_t *hdr);
+
+/**
+ * @brief Take each step of a source route whose next host is this router again, and compute the checksum again.
+ *
+ * A route can name two interfaces of one router, one behind the other. The other options stay as they are, because the
+ * datagram did not leave this router between the two.
+ *
+ * @param hdr   a header that @ref idemip_ip4_verify passed. The steps write it.
+ * @param netif the interface table, for the addresses of this router
+ * @return The step to the first other host. With no such step, the datagram is for this router.
+ */
+Ip4RouteStep idemip_ip4_forward_options_here(uint8_t *hdr, uint8_t *netif);
 
 /**
  * @brief Take the step of a source route, record this router in each option, and compute the checksum again.
@@ -169,6 +182,7 @@ size_t idemip_ip4_forward_options_reply(const Ip4OptionReplyArgs *args);
 
 EMBED_TABLE_STORAGE Ip4ForwardOptionsNs ip4_forward_options EMBED_UNUSED = {
     .next = idemip_ip4_forward_options_next,
+    .here = idemip_ip4_forward_options_here,
     .update = idemip_ip4_forward_options_update,
     .reply_len = idemip_ip4_forward_options_reply_len,
     .reply = idemip_ip4_forward_options_reply,
