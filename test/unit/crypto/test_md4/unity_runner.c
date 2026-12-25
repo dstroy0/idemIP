@@ -3,6 +3,7 @@
 /*=======Automagically Detected Files To Include=====*/
 #include "unity.h"
 #include "src/crypto/hash/md4.h"
+#include "cellularum_laboro/cellularum_laboro.h"
 
 /*=======External Functions This Runner Calls=====*/
 extern void setUp(void);
@@ -72,10 +73,10 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_md4/test_md4.c");
-  run_test(test_the_suite_of_rfc_1320, "test_the_suite_of_rfc_1320", 47);
-  run_test(test_the_nt_hash_of_ms_nlmp, "test_the_nt_hash_of_ms_nlmp", 59);
-  run_test(test_each_cut_of_a_message_gives_one_digest, "test_each_cut_of_a_message_gives_one_digest", 71);
-  run_test(test_wipe_clears_the_working_set, "test_wipe_clears_the_working_set", 84);
+  run_test(test_the_suite_of_rfc_1320, "test_the_suite_of_rfc_1320", 49);
+  run_test(test_the_nt_hash_of_ms_nlmp, "test_the_nt_hash_of_ms_nlmp", 61);
+  run_test(test_each_cut_of_a_message_gives_one_digest, "test_each_cut_of_a_message_gives_one_digest", 73);
+  run_test(test_wipe_clears_the_working_set, "test_wipe_clears_the_working_set", 86);
 
   return UNITY_END();
 }

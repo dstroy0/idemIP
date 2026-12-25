@@ -77,15 +77,15 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_sha3/test_sha3.c");
-  run_test(test_the_four_digests, "test_the_four_digests", 150);
-  run_test(test_the_two_extendable_functions, "test_the_two_extendable_functions", 166);
-  run_test(test_a_length_or_a_rate_of_no_function_is_refused, "test_a_length_or_a_rate_of_no_function_is_refused", 176);
-  run_test(test_a_message_in_parts_gives_the_same_digest, "test_a_message_in_parts_gives_the_same_digest", 186);
-  run_test(test_a_message_of_one_block_in_single_octets, "test_a_message_of_one_block_in_single_octets", 205);
-  run_test(test_the_output_in_parts_is_the_same_output, "test_the_output_in_parts_is_the_same_output", 221);
-  run_test(test_begin_refuses_a_rate_and_changes_nothing, "test_begin_refuses_a_rate_and_changes_nothing", 238);
-  run_test(test_a_call_out_of_order_is_refused, "test_a_call_out_of_order_is_refused", 248);
-  run_test(test_wipe_clears_the_working_set, "test_wipe_clears_the_working_set", 262);
+  run_test(test_the_four_digests, "test_the_four_digests", 153);
+  run_test(test_the_two_extendable_functions, "test_the_two_extendable_functions", 169);
+  run_test(test_a_length_or_a_rate_of_no_function_is_refused, "test_a_length_or_a_rate_of_no_function_is_refused", 179);
+  run_test(test_a_message_in_parts_gives_the_same_digest, "test_a_message_in_parts_gives_the_same_digest", 189);
+  run_test(test_a_message_of_one_block_in_single_octets, "test_a_message_of_one_block_in_single_octets", 209);
+  run_test(test_the_output_in_parts_is_the_same_output, "test_the_output_in_parts_is_the_same_output", 225);
+  run_test(test_begin_refuses_a_rate_and_changes_nothing, "test_begin_refuses_a_rate_and_changes_nothing", 242);
+  run_test(test_a_call_out_of_order_is_refused, "test_a_call_out_of_order_is_refused", 252);
+  run_test(test_wipe_clears_the_working_set, "test_wipe_clears_the_working_set", 266);
 
   return UNITY_END();
 }

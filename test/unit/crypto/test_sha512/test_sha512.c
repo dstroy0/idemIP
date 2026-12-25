@@ -259,6 +259,8 @@ void test_finish_leaves_the_hash_open(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(SHA512_TEST2, sha512.finish(WORK), IDEMIP_SHA512_LEN);
 }
 
+// FIPS 198-1 sec 6: "These stored intermediate values shall be treated and protected in the same manner as secret
+// keys."
 void test_wipe_clears_the_working_set(void)
 {
     sha512.begin(WORK);
@@ -273,6 +275,8 @@ void test_wipe_clears_the_working_set(void)
 
 // RFC 2104 sec 2 and FIPS 198-1 sec 4, with SHA-512. The seven cases of RFC 4231 sec 4.2 to sec 4.8. FIPS 198-1 sec 1:
 // "HMAC shall use an Approved cryptographic hash function".
+// FIPS 198-1 sec 5: "leftmost bits of the output of the HMAC function shall be used as the MAC". The fifth case has a
+// MAC of 128 bits.
 void test_hmac_sha512_gives_the_macs_of_rfc_4231(void)
 {
     for (size_t i = 0u; i < sizeof HMAC_CASES / sizeof HMAC_CASES[0]; i++)
@@ -338,6 +342,8 @@ void test_hmac_sha512_takes_its_text_in_parts(void)
 
 // RFC 2104 sec 2 and FIPS 198-1 sec 4, with SHA-384. The seven cases of RFC 4231 sec 4.2 to sec 4.8. FIPS 198-1 sec 1:
 // "HMAC shall use an Approved cryptographic hash function".
+// FIPS 198-1 sec 5: "leftmost bits of the output of the HMAC function shall be used as the MAC". The fifth case has a
+// MAC of 128 bits.
 void test_hmac_sha384_gives_the_macs_of_rfc_4231(void)
 {
     for (size_t i = 0u; i < sizeof HMAC_CASES / sizeof HMAC_CASES[0]; i++)

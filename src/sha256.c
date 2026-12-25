@@ -455,10 +455,10 @@ void idemip_sha256_hmac_begin(uint8_t *work, const uint8_t *key, size_t len)
     sha256_total_set(stream, IDEMIP_SHA256_BLOCK);
 }
 
-// FIPS 198-1 sec 4: the MAC is H((K0 XOR opad) || H((K0 XOR ipad) || text)).
-// RFC 2104 sec 2: "H(K XOR opad, H(K XOR ipad, text))". The digest of the text is at the start of the padded block, and
-// the outer hash takes it there. The running hash and the outer state stay. Thus the caller can add more octets and
-// call hmac_finish again.
+// FIPS 198-1 sec 5: "leftmost bits of the output of the HMAC function shall be used as the MAC". They are the first
+// octets of the value. FIPS 198-1 sec 4: the MAC is H((K0 XOR opad) || H((K0 XOR ipad) || text)). RFC 2104 sec 2: "H(K
+// XOR opad, H(K XOR ipad, text))". The digest of the text is at the start of the padded block, and the outer hash takes
+// it there. The running hash and the outer state stay. Thus the caller can add more octets and call hmac_finish again.
 const uint8_t *idemip_sha256_hmac_finish(uint8_t *work)
 {
     const Sha256Stream *const stream = SHA256_STREAM(work);
@@ -473,6 +473,8 @@ const uint8_t *idemip_sha256_hmac_finish(uint8_t *work)
     return sha256_give(work);
 }
 
+// FIPS 198-1 sec 6: "These stored intermediate values shall be treated and protected in the same manner as secret
+// keys." The working set has them, and this call clears it.
 void idemip_sha256_stream_wipe(uint8_t *work)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_SHA256_STREAM_BYTES);

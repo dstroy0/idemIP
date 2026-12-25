@@ -256,6 +256,8 @@ void test_finish_leaves_the_stream_open(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(SHA256_TEST2, sha256.finish(STREAM), IDEMIP_SHA256_LEN);
 }
 
+// FIPS 198-1 sec 6: "These stored intermediate values shall be treated and protected in the same manner as secret
+// keys."
 void test_the_stream_wipe_clears_all_of_it(void)
 {
     sha256.begin(STREAM);
@@ -270,6 +272,8 @@ void test_the_stream_wipe_clears_all_of_it(void)
 
 // RFC 2104 sec 2 and FIPS 198-1 sec 4, with SHA-256. The seven cases of RFC 4231 sec 4.2 to sec 4.8. FIPS 198-1 sec 1:
 // "HMAC shall use an Approved cryptographic hash function".
+// FIPS 198-1 sec 5: "leftmost bits of the output of the HMAC function shall be used as the MAC". The fifth case has a
+// MAC of 128 bits.
 void test_hmac_sha256_gives_the_macs_of_rfc_4231(void)
 {
     for (size_t i = 0u; i < sizeof HMAC_CASES / sizeof HMAC_CASES[0]; i++)
