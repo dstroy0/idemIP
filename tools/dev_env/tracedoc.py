@@ -29,9 +29,14 @@ LABEL = re.compile(r"\b(MUST|SHLD|REC)- ?(\d+)\b")
 BOILERPLATE = re.compile(r"key ?words? .{0,3}(?:MUST|REQUIRED)|\"MUST\"|'MUST'", re.I)
 
 HEADING = re.compile(r"^( {0,14})(?:Appendix )?(\d+(?:\.\d+)*|[A-Z](?:\.\d+)*)(?:[.:]| (?= |[A-Z]))\s*(\S.*)$")
+# A title in lower case is a heading where the contents have it.
+LOWER = re.compile(r"^( {0,14})(\d+(?:\.\d+)+) ([a-z]\S* .*)$")
+# A formula has a sign in it, and a sentence ends with a point.
+FORMULA = re.compile(r"^\(|[=<>\[]|[.,;:]$")
 CONTENTS = re.compile(r"^\s*(?:Table of )?Contents\s*$", re.I)
 # A sentence can start with the word A, so the letter of an appendix needs its mark.
 APPENDIX = re.compile(r"^\s*(?:Appendix [A-Z]\b|[A-Z](?:\.\d+)+[.:])")
+DOTS = re.compile(r"(?:\s*\.){4,}\s*\d+\s*$")
 LEADER = re.compile(r"(?:\s*\.){2,}\s*\d*\s*$|\s{2,}\d+\s*$")
 SENTENCE = re.compile(r"(?<=[.;])\s+(?=[A-Z(\"*])")
 
@@ -70,9 +75,13 @@ def contents(lines):
     start = 0
     known = {}
     first = next((i for i, line in enumerate(lines) if CONTENTS.match(line)), None)
+    if first is None:
+        # Three entries with their page numbers, one after the other, are contents with no title.
+        entry = [bool(HEADING.match(line) and DOTS.search(line)) for line in lines]
+        first = next((i - 1 for i in range(len(lines) - 2) if all(entry[i : i + 3])), None)
     if first is not None:
         for i in range(first + 1, len(lines)):
-            m = HEADING.match(lines[i])
+            m = (LOWER.match(lines[i]) if DOTS.search(lines[i]) else None) or HEADING.match(lines[i])
             if not m:
                 continue
             # The first line that repeats an entry of the contents is the first heading.
@@ -89,28 +98,35 @@ def sections(text):
     """(number, body) for each section, with the front matter in section 0. The contents tell which lines are headings."""
     lines = text.split("\n")
     known, start = contents(lines)
+    levels = {n.count(".") for n in known if n[0].isdigit()}
     deepest = max((n.count(".") for n in known), default=-1)
     out, number, current, body = [], "0", [], []
     for i in range(start, len(lines)):
         line = lines[i]
-        m = HEADING.match(line)
+        m = LOWER.match(line)
+        if not m or known.get(m.group(2)) != title_key(m.group(3)):
+            m = HEADING.match(line)
         if m and not LEADER.search(line):
             name = plain(m.group(2))
             new = parts_of(name)
             title = title_key(m.group(3))
-            if any(n == name for n, _ in out) or name == number:
+            if any(n == name for n, _ in out) or name == number or not title:
                 same = False
             elif m.group(2) in known:
                 entry = known[m.group(2)][:8]
                 same = title.startswith(entry) or entry.startswith(title)
             else:
-                deep = m.group(2).count(".") > deepest or not (known.keys() - set("0123456789")) & set(m.group(2)[0])
+                chapter = m.group(2).isdigit() and 0 in levels
+                deep = not chapter and m.group(2).count(".") > deepest or not chapter and not (known.keys() - set("0123456789")) & set(m.group(2)[0])
                 # The item of a list has its text on the next line, and a heading has an empty line there.
                 # A title at the left margin can continue on a second line.
                 above = i == 0 or not lines[i - 1].strip()
                 alone = i + 1 == len(lines) or not lines[i + 1].strip() or (above and not m.group(1))
                 marked = m.group(2)[0].isdigit() or APPENDIX.match(line)
-                same = deep and alone and marked and follows(current, new)
+                # Contents can leave out each entry of one level. The text of such a section can start on the next line.
+                left_out = marked and levels and m.group(2).count(".") not in levels
+                left_out = left_out and m.group(2).count(".") < deepest and not FORMULA.search(m.group(3).strip())
+                same = ((deep and alone and marked) or left_out) and follows(current, new)
             if same:
                 out.append((number, "\n".join(body)))
                 number, current, body = name, new, []

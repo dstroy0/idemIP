@@ -121,7 +121,7 @@ INLINE_REF = re.compile(
 RFC_REF = re.compile(r"\bRFC\s?(\d{3,5})\b")
 
 # The documents that a comment can name, NIST ones included: "FIPS 180-4", "FIPS PUB 197", "SP 800-38B".
-DOCUMENT = r"(?:RFC\s?(\d{3,5})|FIPS(?: PUB)? (\d{3}(?:-\d+)?)|SP (800-\d+[A-Z]?))\b"
+DOCUMENT = r"(?:RFC\s?(\d{3,5})|FIPS(?: PUB)? (\d{3}(?:-\d+)?)|SP (800-\d+[A-Z]?)(?:r\d)?)\b"
 DOC_REF = re.compile(r"\b" + DOCUMENT)
 
 

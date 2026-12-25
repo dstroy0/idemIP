@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "dev_env"))
 import rfc  # noqa: E402
 import tracecode  # noqa: E402
 import tracecover  # noqa: E402
+import tracedoc  # noqa: E402
 import tracematrix as tm  # noqa: E402
 import tracemutate  # noqa: E402
 
@@ -401,6 +402,49 @@ class Nist(unittest.TestCase):
                 "FIPS999-1-2.3-SHOULD-1",
             ],
         )
+
+    def test_the_name_of_a_document_can_have_its_revision(self):
+        names = [key for _, key in rfc.named("SP 800-90Ar1 sec 9, SP 800-108r1 sec 4.1 and SP 800-38B sec 6.2")]
+        self.assertEqual(names, ["SP800-90A", "SP800-108", "SP800-38B"])
+
+    def test_contents_with_no_title_are_contents(self):
+        """FIPS 202 has its contents after the title page, and no line says so."""
+        front, entries, body = STANDARD.replace("CONTENTS\n", "").partition("1. INTRODUCTION\n2. METHOD\n2.1 Padding\n")
+        rest, first, body = body.partition("1. INTRODUCTION\n")
+        listed = "".join("%s ........ %d\n" % (line, at) for at, line in enumerate((entries + rest).splitlines(), 1))
+        clauses = tm.clauses("FIPS999-1", front + listed + first + body)
+        self.assertEqual([c.ident for c in clauses], [c.ident for c in tm.clauses("FIPS999-1", STANDARD)])
+
+    def numbers(self, text):
+        return [number for number, _ in tracedoc.sections(text)]
+
+    def test_contents_that_leave_out_one_level(self):
+        """SP 800-90C has 2.4.1 in its contents, and not 2.4. The text of a section starts on the next line."""
+        text = (
+            "Contents\n1. INTRODUCTION\n2. METHOD\n2.2.1. Rounds\n1. INTRODUCTION\nA method.\n\n2. METHOD\n"
+            "2.1. Padding\nAppend one bit.\n2.2. Computation\nDo this:\n2.3 If (status is bad), then return it.\n"
+            "2.3 (status, bits) = Get_bits(64,\n128)\n2.2.1. Rounds\nDo a round.\n"
+        )
+        self.assertEqual(self.numbers(text), ["0", "1", "2", "2.1", "2.2", "2.2.1"])
+
+    def test_a_title_with_no_letter_is_no_heading(self):
+        """The formula of a step can have no letter that the text of the PDF gives."""
+        text = "Contents\n1. INTRODUCTION\n2. METHOD\n1. INTRODUCTION\nDo this:\n2. =+-\n\n2. METHOD\nA method.\n"
+        self.assertEqual(self.numbers(text), ["0", "1", "2"])
+        self.assertIn("=+-", tracedoc.sections(text)[1][1])
+
+    def test_a_step_after_the_last_chapter_is_no_chapter(self):
+        """The contents of SP 800-90B end with chapter 6, and an algorithm in it has a step 7."""
+        text = "Contents\n1. INTRODUCTION\n2. METHOD\n1. INTRODUCTION\nA method.\n2. METHOD\nDo this:\n\n3. Compute X\n\nThe end.\n"
+        self.assertEqual(self.numbers(text), ["0", "1", "2"])
+
+    def test_a_title_in_lower_case_needs_its_entry(self):
+        """SP 800-90B has "6.3.5 t-Tuple Estimate"."""
+        text = (
+            "Contents\n1 INTRODUCTION ..... 1\n1.1 t-Tuple Estimate ..... 2\n2 METHOD ..... 3\n1 INTRODUCTION\nSee section\n"
+            "1.2 of this text.\n1.1 t-Tuple Estimate\nCount them.\n2 METHOD\nA method.\n"
+        )
+        self.assertEqual(self.numbers(text), ["0", "1", "1.1", "2"])
 
     def test_a_step_has_its_words(self):
         steps = [c.text for c in tm.clauses("FIPS999-1", STANDARD) if "STEP" in c.ident]
