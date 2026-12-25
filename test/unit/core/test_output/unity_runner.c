@@ -245,19 +245,19 @@ int main(void)
   run_test(test_a_change_waits_behind_a_message, "test_a_change_waits_behind_a_message", 2556);
   run_test(test_a_copy_with_no_place_is_no_discard, "test_a_copy_with_no_place_is_no_discard", 2594);
   run_test(test_a_copy_that_waits_holds_up_no_link, "test_a_copy_that_waits_holds_up_no_link", 2624);
-  run_test(test_a_tick_resolves_an_address_and_sends_the_datagram, "test_a_tick_resolves_an_address_and_sends_the_datagram", 2665);
-  run_test(test_operands_that_no_datagram_has_are_refused, "test_operands_that_no_datagram_has_are_refused", 2697);
-  run_test(test_a_borrow_with_no_units_is_refused, "test_a_borrow_with_no_units_is_refused", 2735);
-  run_test(test_a_host_looks_at_a_full_ring_each_millisecond, "test_a_host_looks_at_a_full_ring_each_millisecond", 2779);
-  run_test(test_a_datagram_of_another_host_goes_out_as_it_is, "test_a_datagram_of_another_host_goes_out_as_it_is", 2847);
-  run_test(test_a_long_datagram_of_another_host_goes_in_fragments, "test_a_long_datagram_of_another_host_goes_in_fragments", 2871);
-  run_test(test_a_datagram_of_another_host_with_no_answer_comes_back, "test_a_datagram_of_another_host_with_no_answer_comes_back", 2896);
-  run_test(test_each_datagram_with_no_answer_comes_back_by_itself, "test_each_datagram_with_no_answer_comes_back_by_itself", 2932);
-  run_test(test_a_datagram_whose_interface_went_away_does_not_come_back, "test_a_datagram_whose_interface_went_away_does_not_come_back", 2954);
-  run_test(test_a_datagram_that_came_back_holds_up_no_other, "test_a_datagram_that_came_back_holds_up_no_other", 2974);
-  run_test(test_a_full_send_path_discards_the_datagram_of_another_host, "test_a_full_send_path_discards_the_datagram_of_another_host", 3001);
-  run_test(test_the_datagrams_of_another_host_have_their_gateway_probed, "test_the_datagrams_of_another_host_have_their_gateway_probed", 3027);
-  run_test(test_operands_that_no_datagram_of_another_host_can_have, "test_operands_that_no_datagram_of_another_host_can_have", 3044);
+  run_test(test_a_tick_resolves_an_address_and_sends_the_datagram, "test_a_tick_resolves_an_address_and_sends_the_datagram", 2668);
+  run_test(test_operands_that_no_datagram_has_are_refused, "test_operands_that_no_datagram_has_are_refused", 2700);
+  run_test(test_a_borrow_with_no_units_is_refused, "test_a_borrow_with_no_units_is_refused", 2738);
+  run_test(test_a_host_looks_at_a_full_ring_each_millisecond, "test_a_host_looks_at_a_full_ring_each_millisecond", 2782);
+  run_test(test_a_datagram_of_another_host_goes_out_as_it_is, "test_a_datagram_of_another_host_goes_out_as_it_is", 2850);
+  run_test(test_a_long_datagram_of_another_host_goes_in_fragments, "test_a_long_datagram_of_another_host_goes_in_fragments", 2874);
+  run_test(test_a_datagram_of_another_host_with_no_answer_comes_back, "test_a_datagram_of_another_host_with_no_answer_comes_back", 2899);
+  run_test(test_each_datagram_with_no_answer_comes_back_by_itself, "test_each_datagram_with_no_answer_comes_back_by_itself", 2935);
+  run_test(test_a_datagram_whose_interface_went_away_does_not_come_back, "test_a_datagram_whose_interface_went_away_does_not_come_back", 2957);
+  run_test(test_a_datagram_that_came_back_holds_up_no_other, "test_a_datagram_that_came_back_holds_up_no_other", 2977);
+  run_test(test_a_full_send_path_discards_the_datagram_of_another_host, "test_a_full_send_path_discards_the_datagram_of_another_host", 3004);
+  run_test(test_the_datagrams_of_another_host_have_their_gateway_probed, "test_the_datagrams_of_another_host_have_their_gateway_probed", 3030);
+  run_test(test_operands_that_no_datagram_of_another_host_can_have, "test_operands_that_no_datagram_of_another_host_can_have", 3047);
 
   return UNITY_END();
 }

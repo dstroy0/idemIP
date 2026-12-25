@@ -311,7 +311,8 @@ void test_a_ttl_of_one_expires_with_time_exceeded(void)
 // RFC 791 sec 3.1: "If this field contains the value zero, then the datagram must be destroyed."
 //
 // RFC 791 sec 3.2: "If the datagram is in the internet system longer than the time to live, then the datagram must
-// be destroyed."
+// be destroyed." RFC 792: "If the gateway processing a datagram finds the time to live field ... is zero it must
+// discard the datagram."
 void test_a_ttl_of_zero_is_never_forwarded(void)
 {
     clear_ok(work_a);
@@ -363,7 +364,9 @@ void test_no_route_answers_network_unreachable(void)
 }
 
 // RFC 791 sec 3.1 Don't Fragment with a datagram past the outgoing MTU, which RFC 1191 sec 4 answers
-// with Destination Unreachable Code 4 carrying "the MTU of that next-hop network".
+// with Destination Unreachable Code 4 carrying "the MTU of that next-hop network". RFC 792: "Another case is when a
+// datagram must be fragmented to be forwarded by a gateway yet the Don't Fragment flag is on. In this case the gateway
+// must discard the datagram and may return a destination unreachable message."
 void test_oversize_with_df_answers_fragmentation_needed_and_the_next_hop_mtu(void)
 {
     clear_ok(work_a);
@@ -596,9 +599,10 @@ void test_the_martian_switch_can_be_lowered(void)
 
 // --- broadcasts, sec 5.3.5 ----------------------------------------------------
 
-// sec 5.3.5.1: "Limited broadcasts MUST NOT be forwarded." The second half of that sentence,
+// RFC 1812 sec 5.3.5.1: "Limited broadcasts MUST NOT be forwarded." The second half of that sentence,
 // "Limited broadcasts MUST NOT be discarded", is the caller's local delivery and is not this
-// decision.
+// decision. RFC 919 sec 7: "The address 255.255.255.255 denotes a broadcast on a local hardware network, which must not
+// be forwarded."
 void test_the_limited_broadcast_is_not_forwarded(void)
 {
     clear_ok(work_a);
@@ -634,7 +638,9 @@ void test_the_directed_broadcast_switch_permits_it(void)
 
 // RFC 2644 sec 3: "These options MUST default to blocking receipt and blocking forwarding". One echo request to a
 // network draws an answer from each host of it, which is the smurf attack (CVE-1999-0513), so no error goes back
-// either.
+// either. RFC 3021 sec 3.3 (1): "MUST treat as IP broadcasts packets addressed to 255.255.255.255 or {
+// <Network-prefix>, -1
+// }."
 void test_a_directed_broadcast_is_blocked_by_default(void)
 {
     clear_ok(work_a);
@@ -767,6 +773,7 @@ void test_a_link_local_source_or_destination_is_never_forwarded(void)
 // source address that is invalid by the rules of this section". sec 4.3.2.7's note, "THESE
 // RESTRICTIONS TAKE PRECEDENCE OVER ANY REQUIREMENT ELSEWHERE IN THIS DOCUMENT FOR SENDING ICMP ERROR
 // MESSAGES", forbids answering it.
+// RFC 2644 sec 3 of a directed broadcast: "It MUST NOT be used as a source address."
 void test_a_directed_broadcast_source_is_discarded_and_draws_no_icmp_error(void)
 {
     clear_ok(work_a);

@@ -1048,7 +1048,9 @@ void test_clear_sets_every_row_to_the_sentinel(void)
 
 // --- IPv4, the five steps of RFC 1122 sec 3.1 --------------------------------
 
-// (1) verifies that the datagram is correctly formatted.
+// (1) verifies that the datagram is correctly formatted. RFC 792: "If the gateway or host processing a datagram finds a
+// problem with the header parameters such that it cannot complete processing the datagram it must discard the
+// datagram."
 void test_a_bad_ipv4_checksum_is_a_header_error(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
@@ -1073,7 +1075,9 @@ void test_a_host_drops_a_datagram_for_another_one(void)
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_IP4_IN_ADDR_ERRORS));
 }
 
-// RFC 1122 sec 3.2.1.3 case (c) "{ -1, -1 }", the limited broadcast, is this host's.
+// RFC 1122 sec 3.2.1.3 case (c) "{ -1, -1 }", the limited broadcast, is this host's. RFC 919 sec 5: "With broadcasting,
+// a host must compare the destination address not only against the host's addresses, but also against the possible
+// broadcast addresses for that host."
 void test_the_limited_broadcast_is_local(void)
 {
     size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
@@ -1083,7 +1087,8 @@ void test_the_limited_broadcast_is_local(void)
 }
 
 // RFC 1122 sec 3.2.1.3 case (e) "{ <Network-number>, <Subnet-number>, -1 }", the directed broadcast
-// of the receiving interface's own subnet, is this host's too.
+// of the receiving interface's own subnet, is this host's too. RFC 919 sec 4: "The receiving IP layer must be able to
+// recognize this address as well as its own."
 void test_the_directed_broadcast_of_our_subnet_is_local(void)
 {
     size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
@@ -2370,7 +2375,8 @@ void test_a_raw_binding_takes_an_unclaimed_protocol(void)
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
 }
 
-// RFC 792 Echo, answered into the caller's transmit buffer.
+// RFC 792 Echo, answered into the caller's transmit buffer: "ICMP is actually an integral part of IP, and must be
+// implemented by every IP module."
 void test_an_echo_request_builds_a_reply(void)
 {
     size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);

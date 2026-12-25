@@ -332,6 +332,23 @@ static IdemIpStatus dequeue_one(uint8_t *w)
 
 // --- add: the merge itself ---------------------------------------------------
 
+// RFC 919 sec 7.1 of a server that gives the hardware broadcast address for an IP broadcast address: "This temptation
+// must be resisted." The same request for the address of this end has its reply.
+void test_a_request_for_a_broadcast_address_has_no_reply(void)
+{
+    static const uint32_t none[2] = {0xFFFFFFFFu, 0xC00002FFu};
+    ready_at(work_a, 0u);
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        idemip_arp_build_request(pkt, EA_X, 0xC0000209u, none[i]);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input_at(work_a, 0u, pkt, 0xC0000201u, 0u));
+        TEST_ASSERT_FALSE(IDEMIP_ARP_IO(work_a)->reply_owed);
+    }
+    idemip_arp_build_request(pkt, EA_X, 0xC0000209u, 0xC0000201u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input_at(work_a, 0u, pkt, 0xC0000201u, 0u));
+    TEST_ASSERT_TRUE(IDEMIP_ARP_IO(work_a)->reply_owed);
+}
+
 // RFC 826 "Packet Reception": "add the triplet <protocol type, sender protocol address, sender
 // hardware address> to the translation table", and find gives "the corresponding 48.bit Ethernet
 // address back to the caller".

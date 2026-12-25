@@ -2662,6 +2662,9 @@ void test_a_copy_that_waits_holds_up_no_link(void)
 
 // The whole of it: a datagram to a host that nobody asked for yet. The tick asks, the answer comes in, and the same
 // tick sends the datagram. The caller did one send and two ticks.
+// RFC 826: "To actually transmit the Ethernet packet a 48.bit Ethernet address must be generated", and some lower layer
+// "must consult the Address Resolution module (perhaps implemented in the Ethernet support module) to convert the
+// <protocol type, target protocol address> pair to a 48.bit Ethernet address."
 void test_a_tick_resolves_an_address_and_sends_the_datagram(void)
 {
     tick_up();

@@ -647,6 +647,10 @@ void idemip_arp_remove(uint8_t *work)
 // A triplet that found no row reads as index IDEMIP_ARP_INDEX_NONE with merged false, and the call is
 // still OK: the REPLY the packet may owe does not depend on the table, so reporting BUSY here would
 // have the caller run the same packet again and answer it twice.
+//
+// RFC 919 sec 7.1 has the temptation to give "the mapping between an IP broadcast address and the hardware broadcast
+// address", and: "This temptation must be resisted." The target is an address of this end, and a broadcast address is
+// none.
 void idemip_arp_input(uint8_t *work)
 {
     if (!work)

@@ -747,6 +747,25 @@ RFC8554-9.2-SHOULD-1 50d84f08 it is for a signer, and lms verifies
 SP800-208-4-SHALL-5 cec07a47 it is for a signer, and one signature does not show the parameter sets of another
 SP800-208-8.2-SHALL-3 91681dcb it is for XMSS, and the library has LMS and HSS
 SP800-208-8.2-SHALL-4 fcaa40e1 it is for XMSS, and the library has LMS and HSS
+RFC3021-2-SHOULD-1 c7484490 it is the definition of the words of the document, and no step
+RFC3021-3.1-MUST-2 e75eab8d a host discards each of these packets
+RFC3021-3.3-SHOULD-4 1a4c3080 the library has no such option and discards each of them
+RFC3021-3.3-SHOULD-6 b574a057 the library has no such option and sends none of them
+RFC3021-3.3-MUST-9 49a3603b the library sends no Address Mask Reply, which RFC 6918 sec 2.1 makes historic
+RFC2644-1-MUST-1 aaa2b52d.1 it describes the rule of RFC 1812 that this document replaces
+RFC2644-1-MUST-2 aaa2b52d.2 it describes the rule of RFC 1812 that this document replaces
+RFC792-0-MUST-2 9594f5e5 it is for the protocol above IP, and RFC 9293 has the rules of TCP
+RFC826-0-MUST-4 fdd6bed9 it is for a monitor of a network, which the library is not
+RFC826-0-MUST-5 3a950997 the sentence describes and has no rule for a host or a router
+RFC919-2-MUST-1 582131c0 the sentence describes and has no rule for a host or a router
+RFC919-3-MUST-1 90446805 the sentence describes and has no rule for a host or a router
+RFC919-5-MUST-1 809d7750 it introduces the rule of the same section, RFC919-5-MUST-2
+RFC919-6-MUST-1 41c38214 RFC 2644 sec 3 has the rule for a directed broadcast at a router
+RFC919-7-MUST-1 cd388f91 the sentence describes and has no rule for a host or a router
+RFC950-1-MUST-1 c80268c4 the sentence describes and has no rule for a host or a router
+RFC950-2.1-MUST-1 233d5ec8 the sentence describes and has no rule for a host or a router
+RFC950-2.1-MUST-2 2ffc249a the sentence describes and has no rule for a host or a router
+RFC950-3-MUST-1 5b30e87f it is for the ICMP Address Mask Request, which the library does not send
 
 [review]
 src/acd/acd.c:acd_abandon 3b9e8da51263 f141b0cdad26

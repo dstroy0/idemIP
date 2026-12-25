@@ -387,6 +387,9 @@ typedef struct
  * ignored by default, and so does a zero here.
  * @var DispatchIfArgs::ignore_echo no Echo Request of ICMPv4 on this interface gets an answer (RFC 1812 sec 4.3.3.6).
  * RFC 4443 sec 4.2 has no such option, so ICMPv6 answers each one.
+ * @var DispatchIfArgs::directed_broadcast a router takes the directed broadcasts of the network of this interface. RFC
+ * 2644 sec 3 has it off by default, and so does a zero here. A node with no forwarding unit is a host, which takes each
+ * of them
  * @var DispatchIfArgs::router_discovery each Router Advertisement and Router Solicitation of RFC 1256 with a good
  *                             checksum is the caller's, with IDEMIP_DISPATCH_ACT_USER. With a zero here, they are
  *                             messages of an unknown type.
@@ -418,6 +421,7 @@ typedef struct
     embed_bool no_unreachable;
 #if IDEMIP_ENABLE_IPV4
     embed_bool ignore_echo;
+    embed_bool directed_broadcast;
 #endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
     embed_bool source_routing;

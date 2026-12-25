@@ -705,7 +705,10 @@ static void out_unreachable(uint8_t *work, uint8_t index)
 
 #endif // IDEMIP_ENABLE_IPV6
 
-// The hardware address of the next hop. True where the row left the wait: it has an answer, or it failed.
+// The hardware address of the next hop. True where the row left the wait: it has an answer, or it failed. RFC 826: "To
+// actually transmit the Ethernet packet a 48.bit Ethernet address must be generated." It has some lower layer that
+// "must consult the Address Resolution module (perhaps implemented in the Ethernet support module) to convert the
+// <protocol type, target protocol address> pair to a 48.bit Ethernet address."
 static embed_bool out_resolve(uint8_t *work, uint8_t index)
 {
     OutRow *const row = OUT_ROW_AT(work, index);

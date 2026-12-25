@@ -162,7 +162,8 @@ EMBED_INLINE void icmp_build_echo(const IcmpCtx *c)
  * RFC 792, Echo or Echo Reply: "To form an echo reply message, the source and destination addresses
  * are simply reversed, the type code changed to 0, and the checksum recomputed." The addresses are
  * the internet header's; this writes the ICMP message alone. The identifier, the sequence number and
- * the data are carried through, which is RFC 1122 sec 3.2.2.6: "Data received in an ICMP Echo
+ * the data are carried through. RFC 792: "The data received in the echo message must be returned in
+ * the echo reply message." RFC 1122 sec 3.2.2.6: "Data received in an ICMP Echo
  * Request MUST be entirely included in the resulting Echo Reply."
  */
 EMBED_INLINE void icmp_echo_reply(const IcmpCtx *c)

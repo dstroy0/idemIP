@@ -87,7 +87,8 @@ void test_operands_that_no_path_can_have(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_ARGS, ask(PEER, 0u, ANY));
 }
 
-// RFC 1122 sec 3.3.1.1 and sec 3.3.1.2.
+// RFC 1122 sec 3.3.1.1 and sec 3.3.1.2. RFC 950 sec 2.2 has the module "decide if a datagram can be sent directly to
+// the destination on the local network or if it must be sent to a gateway".
 void test_a_neighbor_is_its_own_next_hop_and_a_far_host_is_not(void)
 {
     bind_if(0u, LOCAL, 0xFFFFFF00u, GATEWAY, 0u);
@@ -101,6 +102,21 @@ void test_a_neighbor_is_its_own_next_hop_and_a_far_host_is_not(void)
     TEST_ASSERT_EQUAL_UINT16(1500u, g_path.mtu);
     TEST_ASSERT_EQUAL_UINT8(0u, ip4_path.owner(netif_mem, LOCAL));
     TEST_ASSERT_EQUAL_UINT8(ANY, ip4_path.owner(netif_mem, PEER));
+}
+
+// RFC 3021 sec 3.3 (4): "SHOULD NOT originate datagrams addressed to 0.0.0.0 or { <Network-prefix>, 0 }." It goes on:
+// "In a point-to-point link with a 31-bit mask, the configuration of such a mask SHOULD allow for the generation of
+// datagrams addressed to { <Network-prefix>, 0 }."
+void test_no_datagram_goes_to_the_address_of_a_network(void)
+{
+    bind_if(0u, LOCAL, 0xFFFFFF00u, GATEWAY, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_DESTINATION, ask(0u, 0u, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_DESTINATION, ask(LOCAL & 0xFFFFFF00u, 0u, ANY));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_PATH_ERR_NONE, ask(FAR & 0xFFFFFF00u, 0u, ANY),
+                                  "no mask here says what it is");
+    bind_if(0u, LOCAL | 1u, 0xFFFFFFFEu, 0u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, ask(LOCAL & 0xFFFFFFFEu, 0u, ANY));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_UNICAST, g_path.cast);
 }
 
 // RFC 1122 sec 3.2.1.3 (g) keeps the loopback interface inside the host, so its record is no link. A group and the
@@ -190,7 +206,8 @@ static void expect(uint8_t netif, uint32_t hop, embed_bool direct)
 }
 #endif
 
-// RFC 1812 sec 5.2.4.3 rule 2: "Longest Match". The source of the datagram is an address of no interface here.
+// RFC 950 sec 2.2 of two links: "the expression in the conditional must then be evaluated for each interface." RFC 1812
+// sec 5.2.4.3 rule 2: "Longest Match". The source of the datagram is an address of no interface here.
 void test_a_datagram_of_another_host_takes_the_longest_prefix(void)
 {
 #if IDEMIP_ENABLE_FORWARD
@@ -212,6 +229,11 @@ void test_a_datagram_of_another_host_takes_the_longest_prefix(void)
 
     // RFC 1812 sec 5.3.5.2: the last router sends a directed broadcast to each host of its network.
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, forward(LOCAL1 | 0xFFu));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_BROADCAST, g_path.cast);
+    // RFC 1812 sec 5.3.5 of the form with a zero: "if they are not, they MUST be treated according to the same rules
+    // that apply to packets addressed to the non-obsolete forms". RFC 3021 sec 3.3: "If these packets are not silently
+    // discarded, they MUST be treated as IP broadcasts."
+    TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_ERR_NONE, forward(LOCAL1 & 0xFFFFFF00u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_PATH_BROADCAST, g_path.cast);
 #else
     TEST_IGNORE_MESSAGE("the build forwards nothing");

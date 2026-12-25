@@ -157,6 +157,7 @@ typedef struct
 #define D_IF_ECHO_OPTIONS (1u << 1)     // RFC 1122 sec 3.2.2.6, the caller puts the recorded options in an Echo Reply
 #define D_IF_ROUTER_DISCOVERY (1u << 2) // RFC 1256, the caller takes the two messages
 #define D_IF_IGNORE_ECHO (1u << 3)      // RFC 1812 sec 4.3.3.6, no Echo Request gets an answer
+#define D_IF_DIRECTED (1u << 5)         // RFC 2644 sec 3, a router takes the directed broadcasts of this link
 #define D_IF_NO_UNREACHABLE (1u << 4)   // RFC 4443 sec 3.1, no Destination Unreachable goes out
 
 EMBED_STATIC_ASSERT(sizeof(DispatchIfRow) == (1u << IDEMIP_DISPATCH_IF_ENTRY_SHIFT),
@@ -2400,6 +2401,21 @@ typedef enum
 
 #if IDEMIP_ENABLE_IPV4
 
+// RFC 2644 sec 3: "A router MAY have a configuration option to allow it to receive directed broadcast packets, however
+// this option MUST be disabled by default, and thus the router MUST NOT receive Network Directed Broadcast packets
+// unless specifically configured by the end user." RFC 3021 sec 3.3 has the same words. A node with no forwarding unit
+// is a host, which RFC 1122 sec 3.2.1.3 (e) has take each of them.
+static embed_bool d_takes_directed(uint8_t *work)
+{
+#if IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_FORWARD
+    return (embed_bool)(D_CTX(work)->forward == NULL ||
+                        (D_IF_AT(work, D_IO(work)->netif)->switches & D_IF_DIRECTED) != 0u);
+#else
+    (void)work;
+    return EMBED_TRUE;
+#endif
+}
+
 // RFC 1122 sec 3.1 (2), over the forms sec 3.2.1.3 lists: case (c) "{ -1, -1 }" limited broadcast, a
 // class D group this node joined (RFC 1112 sec 4), case (g) "{ 127, <any> }" loopback, any
 // interface's own address, and case (e) "{ <Network-number>, <Subnet-number>, -1 }" directed
@@ -2413,6 +2429,9 @@ static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
     const uint32_t dst = idemip_ip4_dst(ip4);
     const DispatchIo *io = D_IO(work);
 
+    // RFC 919 sec 4 of the broadcast to a local net: "The receiving IP layer must be able to recognize this address as
+    // well as its own." RFC 919 sec 5: "a host must compare the destination address not only against the host's
+    // addresses, but also against the possible broadcast addresses for that host."
     if (idemip_ip4_addr_type(dst) == IDEMIP_IP4_TYPE_BROADCAST)
     {
         return D_DEST_GROUP;
@@ -2490,7 +2509,15 @@ static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
             Ip4Addr.match(ctx->ip4_addr);
             if (ia->status == IDEMIP_OK && ia->is_broadcast) // GCOVR_EXCL_BR_LINE
             {
-                return D_DEST_GROUP;
+                return d_takes_directed(work) ? D_DEST_GROUP : D_DEST_DROP;
+            }
+            // RFC 3021 sec 3.1 of { <Network-number>, 0 }: "For other types of links, a packet with such a destination
+            // SHOULD be silently discarded." RFC 3021 sec 3.3 has the same words for a router, and there (2) is "SHOULD
+            // silently discard on receipt (i.e., do not even deliver to applications in the router) any packet
+            // addressed to 0.0.0.0 or { <Network-prefix>, 0 }."
+            if (ia->is_network)
+            {
+                return D_DEST_DROP;
             }
         }
     }
@@ -2592,7 +2619,8 @@ static embed_bool d_irdp(uint8_t *work, const uint8_t *ip4)
 #endif
 }
 
-// RFC 792, over the caller's transmit buffer.
+// RFC 792, over the caller's transmit buffer. It says of itself: "ICMP is actually an integral part of IP, and must be
+// implemented by every IP module."
 static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
 {
     DispatchCtx *ctx = D_CTX(work);
@@ -3146,7 +3174,9 @@ static embed_bool d_ip4_truncated(const uint8_t *ip4, size_t avail)
     return (embed_bool)(idemip_ip4_cksum_ok(ip4) && (size_t)idemip_ip4_total_len(ip4) > avail);
 }
 
-// RFC 1122 sec 3.1, steps (1), (2), (4) and (5) over one IPv4 datagram.
+// RFC 1122 sec 3.1, steps (1), (2), (4) and (5) over one IPv4 datagram. RFC 792: "If the gateway or host processing a
+// datagram finds a problem with the header parameters such that it cannot complete processing the datagram it must
+// discard the datagram."
 static void d_ip4(uint8_t *work, const uint8_t *ip4, size_t avail)
 {
     DispatchIo *io = D_IO(work);
@@ -4441,6 +4471,7 @@ void idemip_dispatch_if_bind(uint8_t *work)
     row->switches = (uint8_t)(io->if_args.no_unreachable ? D_IF_NO_UNREACHABLE : 0u);
 #if IDEMIP_ENABLE_IPV4
     row->switches |= (uint8_t)(io->if_args.ignore_echo ? D_IF_IGNORE_ECHO : 0u);
+    row->switches |= (uint8_t)(io->if_args.directed_broadcast ? D_IF_DIRECTED : 0u);
 #endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
     row->switches |= (uint8_t)(io->if_args.source_routing ? D_IF_SOURCE_ROUTING : 0u);

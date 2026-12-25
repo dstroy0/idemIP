@@ -76,12 +76,15 @@ typedef struct
     uint8_t connected;   // the interface on the network of the destination
     uint8_t first;       // the one for a datagram that needs no network: a group, or the limited broadcast
     uint8_t gated;       // the one with a gateway of its own, or with nothing but the link to send on
-    embed_bool directed; // the destination is the broadcast address of connected
+    embed_bool directed; // the destination is a broadcast address of connected
+    embed_bool network;  // it is the obsolete one, with a host part of zero
 } Path4Scan;
 
 // RFC 1122 sec 3.3.1.1: the destination is on a connected network where it agrees with the address of the interface in
 // each bit of the mask. The longest mask decides between two, and the interface of the source between two that are
-// equal.
+// equal. RFC 950 sec 2.2 has the module "decide if a datagram can be sent directly to the destination on the local
+// network or if it must be sent to a gateway", and keeps the address and the mask "on a per-interface basis; the
+// expression in the conditional must then be evaluated for each interface."
 static void path4_scan(const Ip4PathArgs *ask, uint8_t home, Path4Scan *scan)
 {
     uint8_t *const ip4_addr = ask->ip4_addr;
@@ -117,7 +120,11 @@ static void path4_scan(const Ip4PathArgs *ask, uint8_t home, Path4Scan *scan)
         {
             scan->connected = i;
             scan->mask = nf->mask;
-            scan->directed = match->is_broadcast;
+            // RFC 1812 sec 5.3.5 of the obsolete form: "they MUST be treated according to the same rules that apply to
+            // packets addressed to the non-obsolete forms". RFC 3021 sec 3.3: "If these packets are not silently
+            // discarded, they MUST be treated as IP broadcasts."
+            scan->directed = (embed_bool)(match->is_broadcast || match->is_network);
+            scan->network = match->is_network;
         }
     }
 }
@@ -182,7 +189,11 @@ static void path4_gateway(const Ip4PathArgs *ask, uint8_t home, const Path4Scan 
 //
 // RFC 3927 sec 2.6.2, for a link-local destination: "the sender MUST ARP for the destination address and then send its
 // packet directly to the destination on the same physical link".
-static void path4_link_path(const Ip4PathArgs *ask, uint8_t home, Ip4Path *path)
+//
+// RFC 3021 sec 3.3 (4): "SHOULD NOT originate datagrams addressed to 0.0.0.0 or { <Network-prefix>, 0 }." It goes on:
+// "In a point-to-point link with a 31-bit mask, the configuration of such a mask SHOULD allow for the generation of
+// datagrams addressed to { <Network-prefix>, 0 }."
+static IdemIpPathError path4_link_path(const Ip4PathArgs *ask, uint8_t home, Ip4Path *path)
 {
     Path4Scan scan;
     path4_scan(ask, home, &scan);
@@ -190,22 +201,27 @@ static void path4_link_path(const Ip4PathArgs *ask, uint8_t home, Ip4Path *path)
     if (path->cast != IDEMIP_PATH_UNICAST)
     {
         path->netif = scan.first;
-        return;
     }
-    if (scan.connected != IDEMIP_PATH_NETIF_ANY)
+    else if (scan.network)
+    {
+        return IDEMIP_PATH_ERR_DESTINATION;
+    }
+    else if (scan.connected != IDEMIP_PATH_NETIF_ANY)
     {
         path->netif = scan.connected;
         path->cast = scan.directed ? IDEMIP_PATH_BROADCAST : IDEMIP_PATH_UNICAST;
-        return;
     }
     // RFC 3927 sec 2.6.2: "The host MUST NOT send a packet with an IPv4 Link-Local destination address to any router
     // for forwarding." A link-local source is one of one link, so its datagram stays there too.
-    if (path4_link_local(ask->dst) || path4_link_local(ask->src))
+    else if (path4_link_local(ask->dst) || path4_link_local(ask->src))
     {
         path->netif = scan.first;
-        return;
     }
-    path4_gateway(ask, home, &scan, path);
+    else
+    {
+        path4_gateway(ask, home, &scan, path);
+    }
+    return (path->netif == IDEMIP_PATH_NETIF_ANY) ? IDEMIP_PATH_ERR_NO_ROUTE : IDEMIP_PATH_ERR_NONE;
 }
 
 // RFC 791 sec 3.3: "The internet module must check to see that the source address is one of the legal address for
@@ -269,10 +285,10 @@ IdemIpPathError idemip_ip4_path_choose(const Ip4PathArgs *ask, Ip4Path *path)
     {
         path->cast = IDEMIP_PATH_UNICAST;
     }
-    path4_link_path(ask, home, path);
-    if (path->netif == IDEMIP_PATH_NETIF_ANY)
+    const IdemIpPathError error = path4_link_path(ask, home, path);
+    if (error != IDEMIP_PATH_ERR_NONE)
     {
-        return IDEMIP_PATH_ERR_NO_ROUTE;
+        return error;
     }
 
     // RFC 1122 sec 3.3.4.3: "a corresponding source address may be chosen", and a gateway is on the network of one.

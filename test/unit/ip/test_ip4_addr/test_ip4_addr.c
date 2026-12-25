@@ -338,7 +338,8 @@ void test_a_slash_32_has_no_directed_broadcast(void)
 
 // RFC 3021 sec 2.1: "In a point-to-point link with a 31-bit subnet mask, the two addresses above
 // MUST be interpreted as host addresses", and sec 2.2.1: a directed broadcast to such a link "is not
-// possible". Both endpoints are hosts, so neither is the subnet's broadcast.
+// possible". Both endpoints are hosts, so neither is the subnet's broadcast. RFC 3021 sec 2.2: "The limited broadcast
+// MUST be used for all broadcast traffic on a point-to-point link with a 31-bit subnet mask assigned to it."
 void test_a_slash_31_has_two_host_addresses_and_no_directed_broadcast(void)
 {
     Ip4Addr.clear(work_a);
@@ -355,10 +356,38 @@ void test_a_slash_31_has_two_host_addresses_and_no_directed_broadcast(void)
     TEST_ASSERT_FALSE(IDEMIP_IP4_ADDR_IO(work_a)->is_broadcast);
     TEST_ASSERT_EQUAL_UINT8(31u, IDEMIP_IP4_ADDR_IO(work_a)->prefix_len);
 
+    match(work_a, IP4(255, 255, 255, 255), IP4(10, 0, 0, 0), IP4(255, 255, 255, 254));
+    TEST_ASSERT_TRUE_MESSAGE(IDEMIP_IP4_ADDR_IO(work_a)->is_broadcast, "the limited broadcast is the one there is");
+
     // A /30 on the same prefix does have one, so the exemption is the mask's and not the address's.
     match(work_a, IP4(10, 0, 0, 3), IP4(10, 0, 0, 0), IP4(255, 255, 255, 252));
     TEST_ASSERT_TRUE(IDEMIP_IP4_ADDR_IO(work_a)->is_broadcast);
     TEST_ASSERT_EQUAL_HEX32(IP4(10, 0, 0, 3), IDEMIP_IP4_ADDR_IO(work_a)->broadcast);
+}
+
+// RFC 1812 sec 5.3.5: "{ <Network-prefix>, 0 } is an obsolete form of a network-prefix-directed broadcast address". RFC
+// 3021 sec 2.1 has it as a host where the mask has 31 bits, and a mask of 32 bits has one host and no network.
+void test_the_address_of_a_network_is_no_host(void)
+{
+    static const struct
+    {
+        uint32_t addr;
+        uint32_t mask;
+        embed_bool network;
+    } rows[] = {{IP4(192, 0, 2, 0), IP4(255, 255, 255, 0), EMBED_TRUE},
+                {IP4(192, 0, 2, 64), IP4(255, 255, 255, 192), EMBED_TRUE},
+                {IP4(192, 0, 2, 64), IP4(255, 255, 255, 0), EMBED_FALSE},
+                {IP4(192, 0, 2, 255), IP4(255, 255, 255, 0), EMBED_FALSE},
+                {IP4(192, 0, 2, 0), IP4(255, 255, 255, 254), EMBED_FALSE},
+                {IP4(192, 0, 2, 0), IP4(255, 255, 255, 255), EMBED_FALSE}};
+    Ip4Addr.clear(work_a);
+    for (size_t i = 0u; i < sizeof rows / sizeof rows[0]; i++)
+    {
+        match(work_a, rows[i].addr, rows[i].addr | 1u, rows[i].mask);
+        TEST_ASSERT_EQUAL_INT(rows[i].network, IDEMIP_IP4_ADDR_IO(work_a)->is_network);
+    }
+    match(work_a, IP4(192, 0, 3, 0), IP4(192, 0, 2, 1), IP4(255, 255, 255, 0));
+    TEST_ASSERT_FALSE_MESSAGE(IDEMIP_IP4_ADDR_IO(work_a)->is_network, "it is another network");
 }
 
 // A mask of all zeros puts every address on the subnet, and its directed broadcast is the limited
@@ -437,8 +466,8 @@ void test_rfc1112_map_aliases_groups_that_differ_above_23_bits(void)
 void test_map_refuses_an_address_outside_class_d(void)
 {
     Ip4Addr.clear(work_a);
-    static const uint32_t outside[] = {IP4(223, 255, 255, 255), IP4(240, 0, 0, 1), IP4(10, 0, 0, 1),
-                                       IP4(0, 0, 0, 0), IP4(255, 255, 255, 255)};
+    static const uint32_t outside[] = {IP4(223, 255, 255, 255), IP4(240, 0, 0, 1), IP4(10, 0, 0, 1), IP4(0, 0, 0, 0),
+                                       IP4(255, 255, 255, 255)};
     for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++)
     {
         IDEMIP_IP4_ADDR_IO(work_a)->mcast_args.group = outside[i];
