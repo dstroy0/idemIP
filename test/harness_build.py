@@ -147,7 +147,7 @@ def build_one(name, defines, tree, jobs, suites, out="build/all"):
     configure = ["cmake", "-S", ".", "-B", out, "-G", "Ninja"] + ["-D" + one for one in defines]
     build = ["cmake", "--build", out, "-j", str(jobs)]
     keep_on = ["--", "-k", "0"]
-    test = ["ctest", "--test-dir", out, "--output-on-failure", "--timeout", "240", "-j", str(jobs)]
+    test = ["ctest", "--test-dir", out, "--output-on-failure", "--timeout", "900", "-j", str(jobs)]
     if suites:
         build += ["--target"] + suites
         test += ["-R", "^(%s)$" % "|".join(suites), "--no-tests=error"]

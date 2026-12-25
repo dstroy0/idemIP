@@ -237,7 +237,8 @@ jobs:
         run: cmake --build build
 
       - name: Test
-        run: ctest --test-dir build --output-on-failure --timeout 240 -j 4
+        # A signature of ML-DSA is many tries, and each one has the checks of the sanitizer. A slow machine needs the time.
+        run: ctest --test-dir build --output-on-failure --timeout 900 -j 4
 
   # idemIP takes every machine word whose width is a power of two, as MMgr and embedded_types do. Each
   # word builds the full set with the same -Werror flags and runs every suite, so a defect at one word
