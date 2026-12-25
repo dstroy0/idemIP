@@ -213,7 +213,7 @@ def measure_one(matrix, directory, only):
         rows[ident] = (code, cases)
         for item in code:
             pairs[item] |= cases
-    whole = set().union(*pairs.values()) if pairs else set()
+    whole = tracecover.slow_first(set().union(*pairs.values()) if pairs else set())
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
         runs = set()
         for name, (how, text) in zip(whole, pool.map(lambda n: tracecover.run_case(build.dir, n), whole)):
@@ -222,7 +222,9 @@ def measure_one(matrix, directory, only):
             if how == "passed":
                 runs.add(name)
         # A case that this build does not run proves nothing in it.
+        first = tracecover.slow_first(runs)
         pairs = {item: cases & runs for item, cases in pairs.items() if cases & runs}
+        pairs = dict(sorted(pairs.items(), key=lambda pair: min(first.index(name) for name in pair[1])))
         for suite in {n.split(".")[0] for n in runs}:
             build.link_of(suite)
         of_file = collections.defaultdict(set)

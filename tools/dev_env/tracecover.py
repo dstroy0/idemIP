@@ -28,6 +28,11 @@ RAN_ONE = re.compile(r"^1 Tests 0 Failures 0 Ignored\s*$", re.M)
 WHOLE_S = 1200
 
 
+def slow_first(names):
+    """The cases with the vectors of NIST at the start: a long one that starts last keeps each other processor idle."""
+    return sorted(names, key=lambda name: (not name.startswith("acvp_run."), "slh_dsa" not in name, name))
+
+
 def passed(suite, code, text):
     """Whether the output says that exactly one case ran, and passed. A name that no suite has gives "0 Tests ... OK"."""
     return code == 0 and (VECTORS if suite == "acvp_run" else RAN_ONE).search(text) is not None
@@ -160,10 +165,12 @@ def merged(parts):
 
 def measure(matrix, builds):
     """The measurement of each build in @p builds, as one."""
-    return merged([measure_one(matrix, build) for build in builds])
+    with concurrent.futures.ThreadPoolExecutor(len(builds)) as pool:
+        share = max(1, (os.cpu_count() or 4) // len(builds))
+        return merged(list(pool.map(lambda build: measure_one(matrix, build, share), builds)))
 
 
-def measure_one(matrix, build):
+def measure_one(matrix, build, workers):
     """{"entered": {case: [items]}, "functions": {item: [taken, total]}} for the traced clauses of @p matrix."""
     root = os.getcwd()
     os.environ.setdefault("IDEMIP_ACVP_CACHE", os.path.join(os.path.abspath(build), "acvp"))
@@ -182,10 +189,11 @@ def measure_one(matrix, build):
                 wanted[name]["files"].add(path)
                 wanted[name]["header"] = wanted[name]["header"] or path.endswith(".h")
     entered = {}
+    order = slow_first(wanted)
     alone = os.path.join(os.path.abspath(build), "trace")
     shutil.rmtree(alone, ignore_errors=True)
-    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
-        for name, found in zip(wanted, pool.map(lambda n: counts_of(build, root, n, wanted[n]), wanted)):
+    with concurrent.futures.ThreadPoolExecutor(workers) as pool:
+        for name, found in zip(order, pool.map(lambda n: counts_of(build, root, n, wanted[n]), order)):
             if found is not None:
                 entered[name] = sorted(found & items)
     # gcovr reads each count below the build, so none of a single case can stay there.

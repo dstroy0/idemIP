@@ -339,9 +339,9 @@ computed them over `idemip_config.h`. It is run, never remembered. At the defaul
 `IDEMIP_IP6_ADDRESSES 4`):
 
 ```
-= IDEMIP_SHARED_BORROW         48620
-= IDEMIP_PER_NETIF_BORROW      12124  x 2
-  IDEMIP_TOTAL_BORROW          72868
+= IDEMIP_SHARED_BORROW         51128
+= IDEMIP_PER_NETIF_BORROW      12136  x 2
+  IDEMIP_TOTAL_BORROW          75400
 ```
 
 The driver's frame buffers are the driver's and are in no borrow, so that total does not count
@@ -355,7 +355,7 @@ it. These are preprocessor definitions rather than CMake options:
 cmake -S . -B ../build -G Ninja -DCMAKE_C_FLAGS=-DIDEMIP_TCP_PCBS=2
 ```
 
-which takes the total above to 69556. The total has `IDEMIP_OUTPUT_DATAGRAMS` buffers of `IDEMIP_OUTPUT_BYTES`, 2 of
+which takes the total above to 72088. The total has `IDEMIP_OUTPUT_DATAGRAMS` buffers of `IDEMIP_OUTPUT_BYTES`, 2 of
 1500 octets, for the datagrams on their way out, and one buffer of `IDEMIP_REASS_BYTES`, 1500 octets, for
 a datagram that came in fragments. RFC 8200 sec 5 allows no less for IPv6, and RFC 1122 sec 3.3.2 no less
 than 576 for IPv4. Each borrow is a formula over the counts, never a number, and
