@@ -445,6 +445,14 @@ void idemip_icmp_in_recv(uint8_t *work)
         io->act = IDEMIP_ICMP_IN_ACT_DISCARD;
         return;
     }
+    // RFC 1812 sec 4.2.2.11 of a source address of { 0, 0 }: "Otherwise, a router MUST silently discard any
+    // locally-delivered datagram whose source address is { 0, 0 }." The Router Solicitation of RFC 1256 sec 5.1 can have
+    // that source, and its unit gets it from the caller after this discard.
+    if (io->dst == 0u)
+    {
+        io->act = IDEMIP_ICMP_IN_ACT_DISCARD;
+        return;
+    }
     if (idemip_icmp_is_error(msg))
     {
         icmp_in_error_arrived(io, msg, msg_len);

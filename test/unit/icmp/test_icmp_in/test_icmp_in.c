@@ -270,6 +270,31 @@ void test_echo_request_is_answered_with_an_echo_reply(void)
     TEST_ASSERT_EQUAL_HEX16(0x0304u, idemip_icmp_seq(out));
 }
 
+// RFC 1812 sec 4.2.2.11 of a source address of { 0, 0 }: "Otherwise, a router MUST silently discard any locally-delivered
+// datagram whose source address is { 0, 0 }." An Echo Request from there has no one to answer, and an error message from
+// there has no sender.
+void test_a_message_from_no_address_is_discarded(void)
+{
+    static const uint32_t from[2] = {0u, PEER_IP};
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        size_t len = put_echo((uint8_t)IDEMIP_ICMP_ECHO, 1u, 2u, 20u);
+        put_ip(from[i], HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, len);
+        load_recv(work_a);
+        IcmpIn.recv(work_a);
+        TEST_ASSERT_EQUAL_HEX8((i == 0u) ? IDEMIP_ICMP_IN_ACT_DISCARD : IDEMIP_ICMP_IN_ACT_REPLY,
+                               IDEMIP_ICMP_IN_IO(work_a)->act);
+        len = put_error((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT, 0u);
+        put_ip(from[i], HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, len);
+        load_recv(work_a);
+        IcmpIn.recv(work_a);
+        TEST_ASSERT_EQUAL_HEX8((i == 0u) ? IDEMIP_ICMP_IN_ACT_DISCARD : IDEMIP_ICMP_IN_ACT_TRANSPORT,
+                               IDEMIP_ICMP_IN_IO(work_a)->act);
+        TEST_ASSERT_TRUE(IDEMIP_ICMP_IN_IO(work_a)->cksum_ok);
+        TEST_ASSERT_FALSE(IDEMIP_ICMP_IN_IO(work_a)->bad_len);
+    }
+}
+
 // RFC 1122 sec 3.2.2.6: "Data received in an ICMP Echo Request MUST be entirely included in the
 // resulting Echo Reply."
 void test_echo_reply_carries_the_data_entirely(void)

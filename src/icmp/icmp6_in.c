@@ -439,6 +439,13 @@ void idemip_icmp6_in_recv(uint8_t *work)
         io->act = IDEMIP_ICMP6_IN_ACT_USER;
         return;
     }
+    // RFC 4291 sec 2.5.2: "The unspecified address must not be used as the destination address of IPv6 packets", which
+    // the reply has.
+    if (icmp6_in_is_unspecified(idemip_ip6_src(a->packet)))
+    {
+        io->act = IDEMIP_ICMP6_IN_ACT_DISCARD;
+        return;
+    }
     if (a->out_cap < msg_len)
     {
         // sec 4.2 returns the data "entirely and unmodified" and states no truncation, so a buffer

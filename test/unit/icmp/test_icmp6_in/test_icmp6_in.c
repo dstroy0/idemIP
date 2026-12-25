@@ -313,6 +313,18 @@ void test_the_echo_reply_returns_the_data_entirely_and_unmodified(void)
                                   out + IDEMIP_ICMP6_ECHO_HDR_LEN, 64u);
 }
 
+// RFC 4291 sec 2.5.2: "The unspecified address must not be used as the destination address of IPv6 packets", so an Echo
+// Request from there gets no reply.
+void test_an_echo_request_from_the_unspecified_address_is_discarded(void)
+{
+    put_echo6(UNSPEC6, HOST6, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, 5u, 6u, 4u);
+    load_recv(work_a);
+    Icmp6In.recv(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ICMP6_IN_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP6_IN_ACT_DISCARD, IDEMIP_ICMP6_IN_IO(work_a)->act);
+    TEST_ASSERT_EQUAL_size_t(0u, IDEMIP_ICMP6_IN_IO(work_a)->out_len);
+}
+
 // sec 4.1: "Data: Zero or more octets of arbitrary data."
 void test_an_echo_request_with_no_data_is_answered(void)
 {
