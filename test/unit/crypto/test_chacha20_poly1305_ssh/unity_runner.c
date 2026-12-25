@@ -13,6 +13,7 @@ extern void test_each_length_gives_the_values_of_openssl(void);
 extern void test_a_packet_that_is_not_right_does_not_open(void);
 extern void test_a_packet_in_parts_opens(void);
 extern void test_a_packet_in_parts_that_is_not_right(void);
+extern void test_the_order_of_a_packet_in_parts(void);
 extern void test_a_part_that_has_no_place(void);
 
 
@@ -77,9 +78,10 @@ int main(void)
   UnityBegin("test/unit/crypto/test_chacha20_poly1305_ssh/test_chacha20_poly1305_ssh.c");
   run_test(test_each_length_gives_the_values_of_openssl, "test_each_length_gives_the_values_of_openssl", 45);
   run_test(test_a_packet_that_is_not_right_does_not_open, "test_a_packet_that_is_not_right_does_not_open", 75);
-  run_test(test_a_packet_in_parts_opens, "test_a_packet_in_parts_opens", 117);
-  run_test(test_a_packet_in_parts_that_is_not_right, "test_a_packet_in_parts_that_is_not_right", 142);
-  run_test(test_a_part_that_has_no_place, "test_a_part_that_has_no_place", 165);
+  run_test(test_a_packet_in_parts_opens, "test_a_packet_in_parts_opens", 123);
+  run_test(test_a_packet_in_parts_that_is_not_right, "test_a_packet_in_parts_that_is_not_right", 148);
+  run_test(test_the_order_of_a_packet_in_parts, "test_the_order_of_a_packet_in_parts", 170);
+  run_test(test_a_part_that_has_no_place, "test_a_part_that_has_no_place", 222);
 
   return UNITY_END();
 }

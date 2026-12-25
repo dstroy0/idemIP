@@ -16,6 +16,7 @@ extern void test_a_record_that_gcm_does_not_have(void);
 extern void test_the_key_and_the_wipe(void);
 extern void test_a_record_in_parts_opens(void);
 extern void test_a_record_in_parts_that_is_not_right(void);
+extern void test_the_order_of_a_record_in_parts(void);
 extern void test_a_part_that_has_no_place(void);
 
 
@@ -83,9 +84,10 @@ int main(void)
   run_test(test_a_record_that_is_not_right_does_not_open, "test_a_record_that_is_not_right_does_not_open", 195);
   run_test(test_a_record_that_gcm_does_not_have, "test_a_record_that_gcm_does_not_have", 258);
   run_test(test_the_key_and_the_wipe, "test_the_key_and_the_wipe", 276);
-  run_test(test_a_record_in_parts_opens, "test_a_record_in_parts_opens", 300);
-  run_test(test_a_record_in_parts_that_is_not_right, "test_a_record_in_parts_that_is_not_right", 336);
-  run_test(test_a_part_that_has_no_place, "test_a_part_that_has_no_place", 378);
+  run_test(test_a_record_in_parts_opens, "test_a_record_in_parts_opens", 304);
+  run_test(test_a_record_in_parts_that_is_not_right, "test_a_record_in_parts_that_is_not_right", 340);
+  run_test(test_the_order_of_a_record_in_parts, "test_the_order_of_a_record_in_parts", 381);
+  run_test(test_a_part_that_has_no_place, "test_a_part_that_has_no_place", 437);
 
   return UNITY_END();
 }
