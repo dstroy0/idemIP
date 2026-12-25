@@ -143,6 +143,7 @@ set(IDEMIP_SUITE_CAP_test_dhcp6    IPV6)
 set(IDEMIP_SUITE_CAP_test_dns      UDP)
 set(IDEMIP_SUITE_CAP_test_sha512   SHA512)
 set(IDEMIP_SUITE_CAP_test_sha_engine SHA512)
+set(IDEMIP_SUITE_CAP_test_aes_engine AES_CTR)
 set(IDEMIP_SUITE_CAP_test_md4 MD4)
 set(IDEMIP_SUITE_CAP_test_sha3 SHA3)
 set(IDEMIP_SUITE_CAP_test_aes_ctr AES_CTR)
@@ -276,11 +277,12 @@ foreach(suite_src ${IDEMIP_SUITE_SOURCES})
                                              "${CMAKE_SOURCE_DIR}/src/crypto/hash/sha512.c")
     endif()
 
-    # test_aes_engine does the same for the cipher and the CMAC over it.
+    # test_aes_engine does the same for the cipher, and for the CMAC and the counter mode over it.
     if(suite_name STREQUAL "test_aes_engine")
         target_compile_options(${suite_name} PRIVATE
             $<$<C_COMPILER_ID:GNU,Clang>:-UIDEMIP_AES_ENGINE;-DIDEMIP_AES_ENGINE=1>)
         target_sources(${suite_name} PRIVATE "${CMAKE_SOURCE_DIR}/src/crypto/cipher/aes.c"
+                                             "${CMAKE_SOURCE_DIR}/src/crypto/cipher/aes_ctr.c"
                                              "${CMAKE_SOURCE_DIR}/src/aes_cmac.c")
     endif()
 

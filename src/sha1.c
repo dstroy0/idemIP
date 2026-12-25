@@ -45,10 +45,10 @@ static const uint32_t sha1_init[SHA1_WORDS] = {0x67452301u, 0xefcdab89u, 0x98bad
 
 #if IDEMIP_SHA_ENGINE
 
-// The block in progress into the state, FIPS 180-4 sec 6.1.2, by the accelerator.
-static void sha1_block(Sha1Work *set)
+// Compress @p blocks blocks of 512 bits at @p blk into the state, FIPS 180-4 sec 6.1.2, by the accelerator.
+static void sha1_run(Sha1Work *set, const uint8_t *blk, size_t blocks)
 {
-    idemip_sha_engine.block1(set->state, set->block);
+    idemip_sha_engine.block1(set->state, blk, blocks);
 }
 
 #else // the software rounds
@@ -77,12 +77,12 @@ static uint32_t sha1_mix(uint32_t part, uint32_t word_b, uint32_t word_c, uint32
 
 // Word W of the schedule for round @p round, FIPS 180-4 sec 6.1.2 step 1. The window keeps the last sixteen words, and
 // a mask reaches the places of 3, 8, 14 and 16 rounds ago.
-static uint32_t sha1_word(Sha1Work *set, uint32_t round)
+static uint32_t sha1_word(Sha1Work *set, const uint8_t *blk, uint32_t round)
 {
     uint32_t *const slot = &set->sched[round & (SHA1_WINDOW - 1u)];
     if (round < SHA1_WINDOW)
     {
-        *slot = idemip_rd32(set->block + (round << 2));
+        *slot = idemip_rd32(blk + (round << 2));
     }
     else
     {
@@ -95,7 +95,7 @@ static uint32_t sha1_word(Sha1Work *set, uint32_t round)
 }
 
 // The block in progress into the state, FIPS 180-4 sec 6.1.2 steps 2 to 4.
-static void sha1_block(Sha1Work *set)
+static void sha1_compress(Sha1Work *set, const uint8_t *blk)
 {
     uint32_t word_a = set->state[0];
     uint32_t word_b = set->state[1];
@@ -108,7 +108,7 @@ static void sha1_block(Sha1Work *set)
         {
             const uint32_t round = (part * (SHA1_ROUNDS >> 2)) + step;
             const uint32_t sum = sha1_rotl(word_a, 5u) + sha1_mix(part, word_b, word_c, word_d) + word_e +
-                                 sha1_k[part] + sha1_word(set, round);
+                                 sha1_k[part] + sha1_word(set, blk, round);
             word_e = word_d;
             word_d = word_c;
             word_c = sha1_rotl(word_b, 30u);
@@ -123,7 +123,22 @@ static void sha1_block(Sha1Work *set)
     set->state[4] += word_e;
 }
 
+// Compress @p blocks blocks at @p blk, one behind the other.
+static void sha1_run(Sha1Work *set, const uint8_t *blk, size_t blocks)
+{
+    for (size_t block = 0u; block < blocks; block++)
+    {
+        sha1_compress(set, blk + (block * IDEMIP_SHA1_BLOCK));
+    }
+}
+
 #endif // IDEMIP_SHA_ENGINE
+
+// The block in progress into the state.
+static void sha1_block(Sha1Work *set)
+{
+    sha1_run(set, set->block, 1u);
+}
 
 // The octets of the message so far.
 static uint64_t sha1_total(const Sha1Work *set)
@@ -161,24 +176,31 @@ void idemip_sha1_take(uint8_t *work, const uint8_t *msg, size_t len)
     Sha1Work *const set = SHA1_WORK(work);
     const uint64_t total = sha1_total(set);
     // Explicit cast narrows the count: the mask holds it below the 64 octets of a block.
-    size_t held = (size_t)(total & (IDEMIP_SHA1_BLOCK - 1u));
+    const size_t held = (size_t)(total & (IDEMIP_SHA1_BLOCK - 1u));
     const uint8_t *at = msg;
     size_t left = len;
     sha1_total_set(set, total + len);
-    while (left != 0u)
+    if (held != 0u)
     {
         const size_t room = IDEMIP_SHA1_BLOCK - held;
-        const size_t part = (left < room) ? left : room;
-        EMBED_CALL(proxim.read, ProximusCfg, .dst = set->block + held, .at = at, .size = part);
-        at += part;
-        left -= part;
-        held += part;
-        if (held == IDEMIP_SHA1_BLOCK)
+        if (left < room)
         {
-            sha1_block(set);
-            held = 0u;
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = set->block + held, .src = at, .bytes = left);
+            return;
         }
+        EMBED_CALL(proxim.read, ProximusCfg, .dst = set->block + held, .at = at, .size = room);
+        sha1_block(set);
+        at += room;
+        left -= room;
     }
+    const size_t blocks = left / IDEMIP_SHA1_BLOCK;
+    if (blocks != 0u)
+    {
+        sha1_run(set, at, blocks);
+        at += blocks * IDEMIP_SHA1_BLOCK;
+        left -= blocks * IDEMIP_SHA1_BLOCK;
+    }
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = set->block, .src = at, .bytes = left);
 }
 
 // FIPS 180-4 sec 6.1.1 step 2 and sec 5.1.1: the 0x80 mark, zeros, and the length in bits, with the high-order octet

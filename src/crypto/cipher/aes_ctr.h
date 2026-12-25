@@ -22,8 +22,16 @@
 
 EMBED_BEGIN_DECLS
 
-/** @brief Octets of the working set: the cipher, two counter blocks and two blocks of the key stream. */
-#define IDEMIP_AES_CTR_WORK_BYTES (IDEMIP_AES_WORK_BYTES + (4u * IDEMIP_AES_BLOCK))
+/** @brief Blocks that one call of the cipher gets. The software cipher does two at a time. A call of an accelerator has
+ *  a cost of its own, such as a lock and the load of the key. Thus an accelerator gets more. */
+#if IDEMIP_AES_ENGINE
+#define IDEMIP_AES_CTR_RUN 16u
+#else
+#define IDEMIP_AES_CTR_RUN 2u
+#endif
+
+/** @brief Octets of the working set: the cipher, and the blocks of one run. */
+#define IDEMIP_AES_CTR_WORK_BYTES (IDEMIP_AES_WORK_BYTES + (IDEMIP_AES_CTR_RUN * IDEMIP_AES_BLOCK))
 
 /**
  * @brief Dispatch table. The assert below holds its layout.

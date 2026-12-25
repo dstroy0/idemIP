@@ -34,11 +34,23 @@ EMBED_BEGIN_DECLS
 /** @brief Octets in front of the round keys: the planes, the count of the rounds and a pad. */
 #define IDEMIP_AES_HEAD_BYTES 40u
 
+#if IDEMIP_AES_ENGINE
+
+/** @brief Octets of the working set for a key of AES-128: the head and the key, which the accelerator expands. */
+#define IDEMIP_AES128_WORK_BYTES (IDEMIP_AES_HEAD_BYTES + IDEMIP_AES128_KEY_LEN)
+
+/** @brief Octets of the working set for a key of each length: the head and the key of AES-256. */
+#define IDEMIP_AES_WORK_BYTES (IDEMIP_AES_HEAD_BYTES + IDEMIP_AES256_KEY_LEN)
+
+#else
+
 /** @brief Octets of the working set for a key of AES-128: the head and the eleven round keys. */
 #define IDEMIP_AES128_WORK_BYTES (IDEMIP_AES_HEAD_BYTES + (11u * IDEMIP_AES_BLOCK))
 
 /** @brief Octets of the working set for a key of each length: the head and the fifteen round keys of AES-256. */
 #define IDEMIP_AES_WORK_BYTES (IDEMIP_AES_HEAD_BYTES + (15u * IDEMIP_AES_BLOCK))
+
+#endif
 
 /**
  * @brief Dispatch table. The assert below holds its layout.

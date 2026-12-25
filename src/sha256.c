@@ -49,10 +49,15 @@ EMBED_STATIC_ASSERT(IDEMIP_SHA256_WORK_BYTES % _Alignof(Sha256Stream) == 0u,
 
 #if IDEMIP_SHA_ENGINE
 
-// Compress one 512-bit block into the hash words at @p state, FIPS 180-4 sec 6.2.2, by the accelerator.
+// Compress @p blocks blocks of 512 bits into the hash words at @p state, FIPS 180-4 sec 6.2.2, by the accelerator.
+static void sha256_run(uint32_t *state, const uint8_t *blk, size_t blocks)
+{
+    idemip_sha_engine.block256(state, blk, blocks);
+}
+
 static void sha256_block(uint32_t *state, const uint8_t *blk)
 {
-    idemip_sha_engine.block256(state, blk);
+    sha256_run(state, blk, 1u);
 }
 
 #else // the software rounds
@@ -252,6 +257,15 @@ static void sha256_block(uint32_t *h, const uint8_t *blk)
     h[7] += v7;
 }
 
+// Compress @p blocks blocks at @p blk, one behind the other.
+static void sha256_run(uint32_t *h, const uint8_t *blk, size_t blocks)
+{
+    for (size_t block = 0u; block < blocks; block++)
+    {
+        sha256_block(h, blk + (block * IDEMIP_SHA256_BLOCK));
+    }
+}
+
 #endif // IDEMIP_SHA_ENGINE
 
 // FIPS 180-4 sec 5.3.3: "For SHA-256, the initial hash value, H(0), shall consist of the following eight 32-bit
@@ -270,13 +284,12 @@ static const uint32_t sha224_h0[IDEMIP_SHA256_WORDS] = {
 // blocks.
 static size_t sha256_whole(uint32_t *state, const uint8_t *msg, size_t len)
 {
-    size_t done = 0u;
-    while (len - done >= IDEMIP_SHA256_BLOCK)
+    const size_t blocks = len / IDEMIP_SHA256_BLOCK;
+    if (blocks != 0u)
     {
-        sha256_block(state, msg + done);
-        done += IDEMIP_SHA256_BLOCK;
+        sha256_run(state, msg, blocks);
     }
-    return done;
+    return blocks * IDEMIP_SHA256_BLOCK;
 }
 
 // FIPS 180-4 sec 5.1.1: "The length of the padded message should now be a multiple of 512 bits."

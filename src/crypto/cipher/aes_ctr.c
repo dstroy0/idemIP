@@ -16,36 +16,29 @@
 
 EMBED_BEGIN_DECLS
 
-#define AES_CTR_PAIR (2u * IDEMIP_AES_BLOCK) ///< the blocks of one pass of the cipher
+#define AES_CTR_OCTETS (IDEMIP_AES_CTR_RUN * IDEMIP_AES_BLOCK) ///< the blocks of one run of the cipher
 
 // The working set. No array here has automatic storage duration, so all of it is the caller's.
 typedef struct
 {
     uint32_t cipher[IDEMIP_AES_WORK_BYTES / 4u]; ///< the expanded key and the state of the cipher
-    uint8_t counter[AES_CTR_PAIR];               ///< the counter blocks of one pass
-    uint8_t stream[AES_CTR_PAIR];                ///< the key stream of one pass
+    uint8_t stream[AES_CTR_OCTETS];              ///< the counter blocks of one run, and then their key stream
 } AesCtrWork;
 EMBED_STATIC_ASSERT(sizeof(AesCtrWork) == IDEMIP_AES_CTR_WORK_BYTES,
-                    "IDEMIP_AES_CTR_WORK_BYTES must span the cipher, the counter blocks and the key stream");
+                    "IDEMIP_AES_CTR_WORK_BYTES must span the cipher and the blocks of one run");
 
 #define AES_CTR_WORK(w) ((AesCtrWork *)(void *)(w))
 #define AES_CIPHER(set) ((uint8_t *)(void *)(set)->cipher)
 
-// SP 800-38D sec 6.2 and SP 800-38A sec B.1, the standard incrementing function: add 1 to the last @p width octets of
-// the block. The carry comes from the bits of the sum, so the time does not depend on the value.
-static void aes_ctr_step(uint8_t *counter, uint32_t width)
+// SP 800-38D sec 6.2 and SP 800-38A sec B.1, the standard incrementing function: add 1 to the octets of the counter,
+// which the two masks name. The carry comes from the bits of the sum, so the time does not depend on the value.
+static void aes_ctr_step(uint64_t *high, uint64_t *low, uint64_t high_mask, uint64_t low_mask)
 {
-    const uint32_t low_width = (width < 8u) ? width : 8u;
-    const uint32_t high_width = width - low_width;
-    const uint64_t low_mask = ~0ull >> (64u - (low_width << 3));
-    const uint64_t high_mask = (high_width == 0u) ? 0u : (~0ull >> (64u - (high_width << 3)));
-    const uint64_t low = idemip_rd64(counter + 8);
-    const uint64_t high = idemip_rd64(counter);
-    const uint64_t sum = low + 1u;
+    const uint64_t sum = *low + 1u;
     // The high bit of the low half goes from 1 to 0 only where the half was all ones.
-    const uint64_t carry = (low & ~sum) >> 63;
-    idemip_wr64(counter + 8, (low & ~low_mask) | (sum & low_mask));
-    idemip_wr64(counter, (high & ~high_mask) | ((high + carry) & high_mask));
+    const uint64_t carry = (*low & ~sum) >> 63;
+    *low = (*low & ~low_mask) | (sum & low_mask);
+    *high = (*high & ~high_mask) | ((*high + carry) & high_mask);
 }
 
 embed_bool idemip_aes_ctr_key(uint8_t *work, const uint8_t *key, size_t len)
@@ -81,22 +74,31 @@ embed_bool idemip_aes_ctr_crypt(uint8_t *work, uint8_t *counter, uint32_t width,
     {
         return EMBED_FALSE;
     }
+    // The octets of the counter in each half of its block.
+    const uint32_t low_width = (width < 8u) ? width : 8u;
+    const uint32_t high_width = width - low_width;
+    const uint64_t low_mask = ~0ull >> (64u - (low_width << 3));
+    const uint64_t high_mask = (high_width == 0u) ? 0u : (~0ull >> (64u - (high_width << 3)));
+    uint64_t high = idemip_rd64(counter);
+    uint64_t low = idemip_rd64(counter + 8);
     while (left != 0u)
     {
-        const size_t now = (left < AES_CTR_PAIR) ? left : AES_CTR_PAIR;
+        const size_t now = (left < AES_CTR_OCTETS) ? left : AES_CTR_OCTETS;
         const size_t blocks = (now + IDEMIP_AES_BLOCK - 1u) / IDEMIP_AES_BLOCK;
         for (size_t block = 0u; block < blocks; block++)
         {
-            EMBED_CALL(proxim.read, ProximusCfg, .dst = set->counter + (block * IDEMIP_AES_BLOCK), .at = counter,
-                       .size = (size_t)IDEMIP_AES_BLOCK);
-            aes_ctr_step(counter, width);
+            idemip_wr64(set->stream + (block * IDEMIP_AES_BLOCK), high);
+            idemip_wr64(set->stream + (block * IDEMIP_AES_BLOCK) + 8u, low);
+            aes_ctr_step(&high, &low, high_mask, low_mask);
         }
-        aes.encrypt(AES_CIPHER(set), set->counter, set->stream, blocks);
+        aes.encrypt(AES_CIPHER(set), set->stream, set->stream, blocks);
         idemip_mix(to, from, set->stream, now);
         from += now;
         to += now;
         left -= now;
     }
+    idemip_wr64(counter, high);
+    idemip_wr64(counter + 8, low);
     return EMBED_TRUE;
 }
 

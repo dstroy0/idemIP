@@ -16,6 +16,7 @@
 #include <unity.h>
 
 static uint32_t g_blocks;
+static uint32_t g_calls; // the calls of the engine
 
 void setUp(void)
 {
@@ -32,7 +33,7 @@ static uint32_t rotr(uint32_t x, uint32_t n)
 }
 
 // FIPS 180-4 sec 6.1.2, steps 1 to 4, with the functions of sec 4.1.1 and the constants of sec 4.2.1.
-static void engine_block1(uint32_t *state, const uint8_t *block)
+static void engine_one1(uint32_t *state, const uint8_t *block)
 {
     static const uint32_t constant[4] = {0x5a827999u, 0x6ed9eba1u, 0x8f1bbcdcu, 0xca62c1d6u};
     uint32_t w[80];
@@ -77,7 +78,7 @@ static const uint32_t K[64] = {
 };
 
 // FIPS 180-4 sec 6.2.2, steps 1 to 4.
-static void engine_block256(uint32_t *state, const uint8_t *block)
+static void engine_one256(uint32_t *state, const uint8_t *block)
 {
     uint32_t w[64];
     uint32_t v[8];
@@ -135,7 +136,7 @@ static const uint64_t K512[80] = {
 };
 
 // FIPS 180-4 sec 6.4.2, steps 1 to 4.
-static void engine_block512(embed_stored_u64 *state, const uint8_t *block)
+static void engine_one512(embed_stored_u64 *state, const uint8_t *block)
 {
     uint64_t w[80];
     uint64_t v[8];
@@ -168,6 +169,33 @@ static void engine_block512(embed_stored_u64 *state, const uint8_t *block)
     for (size_t i = 0u; i < 8u; i++)
     {
         state[i] += v[i];
+    }
+}
+
+static void engine_block1(uint32_t *state, const uint8_t *block, size_t blocks)
+{
+    g_calls++;
+    for (size_t at = 0u; at < blocks; at++)
+    {
+        engine_one1(state, block + (at * IDEMIP_SHA1_BLOCK));
+    }
+}
+
+static void engine_block256(uint32_t *state, const uint8_t *block, size_t blocks)
+{
+    g_calls++;
+    for (size_t at = 0u; at < blocks; at++)
+    {
+        engine_one256(state, block + (at * IDEMIP_SHA256_BLOCK));
+    }
+}
+
+static void engine_block512(embed_stored_u64 *state, const uint8_t *block, size_t blocks)
+{
+    g_calls++;
+    for (size_t at = 0u; at < blocks; at++)
+    {
+        engine_one512(state, block + (at * IDEMIP_SHA512_BLOCK));
     }
 }
 
@@ -237,6 +265,43 @@ void test_the_stream_takes_its_blocks_from_the_engine(void)
     sha256.begin224(STREAM256);
     sha256.take(STREAM256, (const uint8_t *)TEST2_1, 56u);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(SHA224_TEST2, sha256.finish(STREAM256), IDEMIP_SHA224_LEN);
+}
+
+// FIPS 180-4 sec 5.2: "The message and its padding must be parsed into N m-bit blocks." The whole blocks of a message
+// are one call, and the padded block is one more.
+void test_the_whole_blocks_of_a_message_are_one_call(void)
+{
+    static uint8_t msg[5u * IDEMIP_SHA512_BLOCK];
+    static uint64_t words1[(IDEMIP_SHA1_WORK_BYTES + 7u) / 8u];
+    static uint64_t words512[IDEMIP_SHA512_WORK_BYTES / 8u];
+    uint8_t *const work1 = (uint8_t *)(void *)words1;
+    uint8_t *const work512 = (uint8_t *)(void *)words512;
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = msg, .val = 0x33, .bytes = sizeof msg);
+    g_calls = 0u;
+    sha256.begin(STREAM256);
+    sha256.take(STREAM256, msg, sizeof msg);
+    TEST_ASSERT_EQUAL_UINT32(1u, g_calls);
+    (void)sha256.finish(STREAM256);
+    TEST_ASSERT_EQUAL_UINT32(2u, g_calls);
+    TEST_ASSERT_EQUAL_UINT32(11u, g_blocks);
+
+    g_calls = 0u;
+    g_blocks = 0u;
+    sha1.begin(work1);
+    sha1.take(work1, msg, sizeof msg);
+    TEST_ASSERT_EQUAL_UINT32(1u, g_calls);
+    (void)sha1.finish(work1);
+    TEST_ASSERT_EQUAL_UINT32(2u, g_calls);
+    TEST_ASSERT_EQUAL_UINT32(11u, g_blocks);
+
+    g_calls = 0u;
+    g_blocks = 0u;
+    sha512.begin(work512);
+    sha512.take(work512, msg, sizeof msg);
+    TEST_ASSERT_EQUAL_UINT32(1u, g_calls);
+    (void)sha512.finish(work512);
+    TEST_ASSERT_EQUAL_UINT32(2u, g_calls);
+    TEST_ASSERT_EQUAL_UINT32(6u, g_blocks);
 }
 
 // A block of the message goes to the engine at the address where it lies, which can be odd.

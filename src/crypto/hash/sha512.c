@@ -55,10 +55,15 @@ static void sha512_set(embed_stored_u64 *stored, uint64_t number)
 
 #if IDEMIP_SHA_ENGINE
 
-// Compress one 1024-bit block into the hash words at @p state, FIPS 180-4 sec 6.4.2, by the accelerator.
+// Compress @p blocks blocks of 1024 bits into the hash words at @p state, FIPS 180-4 sec 6.4.2, by the accelerator.
+static void sha512_run(embed_stored_u64 *state, const uint8_t *blk, size_t blocks)
+{
+    idemip_sha_engine.block512(state, blk, blocks);
+}
+
 static void sha512_block(embed_stored_u64 *state, const uint8_t *blk)
 {
-    idemip_sha_engine.block512(state, blk);
+    sha512_run(state, blk, 1u);
 }
 
 #else // the software rounds
@@ -266,6 +271,15 @@ static void sha512_block(embed_stored_u64 *h, const uint8_t *blk)
     sha512_set(&h[7], sha512_get(&h[7]) + v7);
 }
 
+// Compress @p blocks blocks at @p blk, one behind the other.
+static void sha512_run(embed_stored_u64 *h, const uint8_t *blk, size_t blocks)
+{
+    for (size_t block = 0u; block < blocks; block++)
+    {
+        sha512_block(h, blk + (block * IDEMIP_SHA512_BLOCK));
+    }
+}
+
 #endif // IDEMIP_SHA_ENGINE
 
 // FIPS 180-4 sec 5.3.5: "For SHA-512, the initial hash value, H(0), shall consist of the following eight 64-bit
@@ -375,11 +389,12 @@ void idemip_sha512_take(uint8_t *work, const uint8_t *msg, size_t len)
         at += room;
         left -= room;
     }
-    while (left >= IDEMIP_SHA512_BLOCK)
+    const size_t blocks = left / IDEMIP_SHA512_BLOCK;
+    if (blocks != 0u)
     {
-        sha512_block(set->state, at);
-        at += IDEMIP_SHA512_BLOCK;
-        left -= IDEMIP_SHA512_BLOCK;
+        sha512_run(set->state, at, blocks);
+        at += blocks * IDEMIP_SHA512_BLOCK;
+        left -= blocks * IDEMIP_SHA512_BLOCK;
     }
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = set->block, .src = at, .bytes = left);
 }
