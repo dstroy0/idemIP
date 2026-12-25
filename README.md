@@ -280,7 +280,8 @@ Control Protocol (TCP) (RFC 4022) and Management Information Base for the User D
 **Cryptography.** SHA-1, SHA-224 and SHA-256 (FIPS 180-4) with HMAC (FIPS 198-1, RFC 2104), and AES-CMAC
 (FIPS 197, SP 800-38B), which the stack uses. SHA-512 with its family, SHA-3, SHAKE and MD4 are modules that a
 build turns on. Each one keeps its state in the memory of the caller, and passes the vectors of the NIST CAVP
-and ACVP, except MD4, which has the test suite of RFC 1320.
+and ACVP, except MD4, which has the test suite of RFC 1320. CI runs each one with its keys and its messages marked
+as secret, and no branch and no address depends on them.
 
 ## Footprint
 

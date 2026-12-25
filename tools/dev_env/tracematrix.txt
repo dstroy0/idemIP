@@ -129,6 +129,22 @@ SP800-38B-C it explains a replay, and asks nothing
 SP800-38B-D it points to the examples
 SP800-38B-E it gives references
 RFC9293-B the table repeats the rules that the sections state
+FIPS198-1-2 it defines words and signs, and no operation
+FIPS202-1 it names the functions, and no operation
+FIPS202-2 it defines words and signs, and no operation
+FIPS202-3.1.1 it names the parts of the state, and no operation
+FIPS202-3.1.4 it gives the coordinates of the figures, and no operation
+FIPS202-6.3 the library has no RawSHAKE
+FIPS202-7 it gives the conditions of a validation, and no operation
+FIPS202-A it gives the strength of the functions, and no operation
+FIPS202-B.1 it converts hexadecimal digits, and the library takes octets
+FIPS202-C it points to the object identifiers
+FIPS202-D it gives references
+RFC1320-1 it gives the use of the algorithm, and no operation
+RFC1320-4 it is the licence of the reference source, which the library does not have
+RFC4231-2 it defines the keywords
+RFC4231-3 it gives object identifiers, and no operation
+RFC6234-8 it is the licence of the reference source, which the library does not have
 
 [caller]
 RFC9293-3.8.5-SHOULD-1 e196031f the application chooses the urgent mechanism, with TcpOutRunArgs::urgent
@@ -152,6 +168,8 @@ SP800-38B-B-SHALL-1 5a0d0ddf the application counts the messages of a key and ch
 RFC9293-3.9.1.8-SHOULD-1 01a165bf.2 a report is a bit that the application reads, and no call goes to it, so an application that wants no report ignores the bit
 
 [not-applicable]
+FIPS197-5.2-ALG-2-STEP-11 13631c45 the library has no key above 128 bits, and the step is for a key above 192 bits
+FIPS197-5.2-ALG-2-STEP-12 d4ddc20d the library has no key above 128 bits, and the step is for a key above 192 bits
 RFC9293-3.6.1-SHOULD-1 05aa3990 an application that called TcpOut.close continues to read, so the close is not the half-duplex one of MAY-1
 RFC9293-3.10.7.3-SHOULD-1 1915f44a erratum 8167 removes the text, because no IRS is known in SYN-SENT
 SP800-38B-B-MUST-1 e0156f0c it states a fact about collisions, and no rule

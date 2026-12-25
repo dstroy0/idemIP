@@ -189,7 +189,42 @@ jobs:
           sudo apt-get install -y ninja-build
 
       - name: Compile the library with each feature off
-        run: python3 tools/dev_env/eachoff.py build/each -G Ninja
+        run: python3 tools/dev_env/eachoff.py build/each -G Ninja -DIDEMIP_CRYPTO_ALL=ON
+
+  # The keys and the messages of the cryptography have the mark of a secret, and MemorySanitizer reports a branch or an
+  # address that one of them decides (FIPS 197 sec 6.4). It also reports each suite that reads memory with no value. Two
+  # programs leak on purpose, and the job fails where the sanitizer does not see them.
+  secrets:
+    name: constant time (${{ matrix.type }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        type: [Debug, Release]
+
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+
+      - name: Install Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_C_COMPILER=clang
+          -DCMAKE_BUILD_TYPE=${{ matrix.type }}
+          -DIDEMIP_CONSTANT_TIME=ON
+          -DIDEMIP_CRYPTO_ALL=ON
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --timeout 240 -j 4
 
   # idemIP takes every machine word whose width is a power of two, as MMgr and embedded_types do. Each
   # word builds the full set with the same -Werror flags and runs every suite, so a defect at one word

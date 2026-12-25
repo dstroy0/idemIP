@@ -618,13 +618,13 @@ void idemip_tcp_pcb_clear(uint8_t *work)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_TCP_PCB_OFF_CTX, .val = 0,
                .bytes = (size_t)IDEMIP_TCP_PCB_BORROW - IDEMIP_TCP_PCB_OFF_CTX);
     TCP_PCB_CTX(work)->ready = TCP_PCB_READY;
-    io->vars = (IdemIpTcpVars){0};
-    io->ctl = (TcpPcbCtl){0};
-    io->info = (TcpPcbInfo){0};
-    io->seg = (TcpPcbSegInfo){0};
-    io->oos = (TcpPcbOosInfo){0};
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->vars, .val = 0, .bytes = sizeof io->vars);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->ctl, .val = 0, .bytes = sizeof io->ctl);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->info, .val = 0, .bytes = sizeof io->info);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->seg, .val = 0, .bytes = sizeof io->seg);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->oos, .val = 0, .bytes = sizeof io->oos);
 #if IDEMIP_ENABLE_TCP_FASTOPEN
-    io->fastopen = (TcpPcbFastOpenInfo){0};
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->fastopen, .val = 0, .bytes = sizeof io->fastopen);
 #endif
     io->state = IDEMIP_TCP_STATE_CLOSED;
     io->index = IDEMIP_TCP_PCB_NONE;

@@ -298,8 +298,8 @@ void idemip_tcp_in_clear(uint8_t *work)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_TCP_IN_OFF_CTX, .val = 0,
                .bytes = (size_t)IDEMIP_TCP_IN_BORROW - IDEMIP_TCP_IN_OFF_CTX);
     TCP_IN_CTX(work)->ready = TCP_IN_READY;
-    io->seg = (TcpInSegArgs){0};
-    io->opts = (TcpInOpts){0};
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->seg, .val = 0, .bytes = sizeof io->seg);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->opts, .val = 0, .bytes = sizeof io->opts);
     tcp_in_result_clear(io);
     io->status = IDEMIP_OK;
 }

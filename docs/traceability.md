@@ -97,6 +97,15 @@ The vectors need `-DIDEMIP_CRYPTO_ALL=ON` too, because the manifest has files fo
 message goes in complete, one octet at a time, and in parts of 67 octets, where the entry takes parts. A group that does not
 run has a line in the manifest with the reason.
 
+## The time of the cryptography
+
+FIPS 197 sec 6.4 asks for protection against attacks on an implementation, and the time of a call is one of them.
+`test_constant_time` marks each key and each message as secret and compares each result with a published value. A build with
+Clang and `-DIDEMIP_CONSTANT_TIME=ON` uses MemorySanitizer, which stops at a branch or an address that a secret decides.
+
+The proof has two limits. The sanitizer does not see an instruction whose time depends on its operands, such as a division.
+It also reads the code of this one compiler, and another compiler can make a branch where this one makes none.
+
 ## The proof of the tools
 
 A gate that never fails proves nothing, so each tool shows that it fails when it must.
@@ -105,6 +114,7 @@ A gate that never fails proves nothing, so each tool shows that it fails when it
 | --- | --- |
 | `tracematrix.py --prove` | On the tree itself, it changes each linked function, takes the code and the evidence from each clause, takes the clause from each case, and cites a section that no document has. The gate must name each fault |
 | `acvp.py --prove` | It turns one bit in each octet of each expected value, and makes each wrong tag the right one. Each comparison must then fail |
+| `test/constant_time/leak.c` | It leaks a secret by an address and by a branch. The sanitizer must report each one |
 | `tracemutate.py` | Each file first goes through the same compile and link with no fault in it, and each case must pass. So a failure comes from the fault |
 | `tracecover.py` | A run counts when Unity says that exactly one case ran, with no failure and none ignored. A linked function must be on the lines where gcov has it |
 | `test/tracematrix_test.py`, `test/acvp_test.py` | Small trees and wrong engines, with the result that each must give |

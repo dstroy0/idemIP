@@ -376,7 +376,7 @@ void idemip_udp_pcb_clear(uint8_t *work)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_UDP_PCB_OFF_CTX, .val = 0,
                .bytes = (size_t)IDEMIP_UDP_PCB_BORROW - IDEMIP_UDP_PCB_OFF_CTX);
     UDP_PCB_CTX(work)->ready = UDP_PCB_READY;
-    io->info = (UdpPcbInfo){0};
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->info, .val = 0, .bytes = sizeof io->info);
     io->index = IDEMIP_UDP_PCB_NONE;
     io->port = IDEMIP_UDP_PCB_PORT_ANY;
     io->status = IDEMIP_OK;

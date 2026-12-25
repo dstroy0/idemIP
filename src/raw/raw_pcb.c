@@ -392,7 +392,7 @@ void idemip_raw_pcb_clear(uint8_t *work)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_RAW_PCB_OFF_CTX, .val = 0,
                .bytes = (size_t)IDEMIP_RAW_PCB_BORROW - IDEMIP_RAW_PCB_OFF_CTX);
     RAW_PCB_CTX(work)->ready = RAW_PCB_READY;
-    io->info = (RawPcbInfo){0};
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->info, .val = 0, .bytes = sizeof io->info);
     io->index = IDEMIP_RAW_PCB_NONE;
     io->status = IDEMIP_OK;
 }

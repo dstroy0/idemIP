@@ -748,8 +748,8 @@ void idemip_tcp_out_clear(uint8_t *work)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = work + IDEMIP_TCP_OUT_OFF_CTX, .val = 0,
                .bytes = (size_t)IDEMIP_TCP_OUT_BORROW - IDEMIP_TCP_OUT_OFF_CTX);
     TCP_OUT_CTX(work)->ready = TCP_OUT_READY;
-    io->reply = (TcpOutReply){0};
-    io->res = (TcpOutResult){0};
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->reply, .val = 0, .bytes = sizeof io->reply);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = &io->res, .val = 0, .bytes = sizeof io->res);
     io->status = IDEMIP_OK;
 }
 
