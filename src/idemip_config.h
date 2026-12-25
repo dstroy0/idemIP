@@ -3292,7 +3292,7 @@ EMBED_STATIC_ASSERT(((IDEMIP_UDP_REASS_CTX_BYTES | IDEMIP_UDP_REASS_ROW_BYTES) &
 // with 8-octet pointers. The context behind it is the mark clear leaves.
 #ifndef IDEMIP_TCP_OUT_CTX_BYTES
 #define IDEMIP_TCP_OUT_CTX_BYTES                                                                                       \
-    (528u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_OUT_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +  \
+    (544u + IDEMIP_TCP_CC_BYTES + IDEMIP_TCP_FASTOPEN_OUT_BYTES + IDEMIP_TCP_AO_CTL_BYTES + IDEMIP_TCP_TW_CTL_BYTES +  \
      IDEMIP_TCP_ACCECN_CTL_BYTES + IDEMIP_TCP_ACCECN_OUT_BYTES + (208u * IDEMIP_ENABLE_IP_OUTPUT))
 #endif
 // The segment that tcp_out builds for the send path: a header with 40 octets of options, and the data. It bounds the

@@ -149,6 +149,7 @@ static uint32_t g_claims[2]; // the transmit buffers that each host took
 static uint8_t g_scratch[IDEMIP_ETH_FRAME_MAX];
 static uint8_t g_at; // the host whose code runs now
 static uint32_t g_now;
+static uint32_t g_until; // the shorter wait of the two hosts
 static uint32_t g_random;
 static const Run *g_run;
 
@@ -253,16 +254,14 @@ static void put_on_wire(const uint8_t *frame, size_t len)
     // The link is full, and it drops the frame.
 }
 
-static embed_bool wire_is_empty(void)
+// The time to the next arrival, or @p until where that is sooner.
+static uint32_t wire_until(uint32_t until)
 {
     for (unsigned i = 0u; i < WIRE; i++)
     {
-        if (g_wire[i].used)
-        {
-            return EMBED_FALSE;
-        }
+        until = g_wire[i].used ? ms.sooner(until, g_now, g_wire[i].due) : until;
     }
-    return EMBED_TRUE;
+    return until;
 }
 
 static uint8_t *tx_region(void)
@@ -652,6 +651,7 @@ static void run_tick(Host *h)
     h->slept += (until != 0u) ? 1u : 0u;
     Tick.wait(h->u.tick);
     TEST_ASSERT_NOT_EQUAL_UINT32_MESSAGE(0u, ti->until_ms, "a tick has just run");
+    g_until = (ti->until_ms < g_until) ? ti->until_ms : g_until;
 }
 
 static void step(uint8_t at)
@@ -819,6 +819,8 @@ static void run(const Run *r)
         tcp_up(&h->u);
     }
     open_both();
+    // The clock goes from one event to the next one: an arrival, or the end of a wait. A wait that misses work leaves
+    // the connection at a stop. A slow reader draws at each millisecond.
     while (!(is_over(&g_host[CLIENT]) && is_over(&g_host[SERVER])))
     {
         if (g_now >= START + LIMIT)
@@ -826,9 +828,11 @@ static void run(const Run *r)
             report(r);
             TEST_FAIL_MESSAGE("the connection does not end");
         }
+        g_until = r->slow ? 1u : LIMIT;
         step(CLIENT);
         step(SERVER);
-        g_now += wire_is_empty() ? 10u : 1u; // timers alone move a quiet link
+        const uint32_t until = wire_until(g_until);
+        g_now += (until != 0u) ? until : 1u;
     }
     for (uint8_t at = 0u; at < 2u; at++)
     {
