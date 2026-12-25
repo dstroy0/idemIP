@@ -345,6 +345,14 @@ void test_a_probe_waits_for_room_in_the_ring(void)
 
 // RFC 2131 sec 3.1 has the whole exchange. RFC 2131 sec 4.1: "DHCP messages broadcast by a client prior to that client
 // obtaining its IP address must have the source address field in the IP header set to 0."
+//
+// RFC 2131 sec 2.2: "the client SHOULD probe the newly received address, e.g., with ARP."
+// RFC 2131 sec 3.1: "The client SHOULD perform a final check on the parameters (e.g., ARP for allocated network
+// address)"
+// RFC 2131 sec 4.4.1: "The client SHOULD perform a check on the suggested address to ensure that the address is not
+// already in use."
+// RFC 2131 sec 4.4.1: "The client SHOULD broadcast an ARP reply to announce the client's new IP address and clear any
+// outdated ARP cache entries in hosts on the client's subnet."
 void test_a_lease_comes_and_its_address_is_tested(void)
 {
 #if IDEMIP_ENABLE_UDP
@@ -382,6 +390,8 @@ void test_a_lease_comes_and_its_address_is_tested(void)
 // RFC 1122 sec 3.3.6: "Hosts SHOULD use the Limited Broadcast address to broadcast to a connected network."
 // RFC 1812 sec 4.2.3.1: "SHOULD (by default) use the limited broadcast address (255.255.255.255) when originating an IP
 // broadcast destined for a connected (sub)network"
+// RFC 2131 sec 3.2: "If the client detects that the IP address in the DHCPACK message is already in use, the client
+// MUST send a DHCPDECLINE message to the server"
 void test_a_lease_of_an_address_of_another_host_is_declined(void)
 {
 #if IDEMIP_ENABLE_UDP
@@ -418,9 +428,10 @@ void test_a_lease_is_renewed_and_its_new_values_are_in_use(void)
     lease_up();
     g_router = GATEWAY + 3u;
     const uint32_t start = dhcp_sent((uint8_t)IDEMIP_DHCP4_REQUEST, 0u)->at;
-    run_for(start + 500000u - 1u - g_now);
-    TEST_ASSERT_NULL_MESSAGE(dhcp_sent((uint8_t)IDEMIP_DHCP4_REQUEST, 1u), "T1 is one half of the lease");
-    run_for(20000u);
+    run_for(start + 468000u - g_now);
+    TEST_ASSERT_NULL_MESSAGE(dhcp_sent((uint8_t)IDEMIP_DHCP4_REQUEST, 1u),
+                             "T1 is one half of the lease, less 1/32 of it at most");
+    run_for(64000u);
     const Packet *const sent = dhcp_sent((uint8_t)IDEMIP_DHCP4_REQUEST, 1u);
     TEST_ASSERT_NOT_NULL(sent);
     TEST_ASSERT_EQUAL_HEX32(LEASE, from(sent));
@@ -430,13 +441,13 @@ void test_a_lease_is_renewed_and_its_new_values_are_in_use(void)
     TEST_ASSERT_EQUAL_HEX32(GATEWAY + 3u, first()->gw);
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_CONFIG_EV_LEASE, events());
     g_mask = 0xFFFFFE00u;
-    run_for(500000u);
+    run_for(540000u);
     TEST_ASSERT_EQUAL_HEX32(0xFFFFFE00u, first()->mask);
     TEST_ASSERT_EQUAL_UINT_MESSAGE(IDEMIP_ACD_PROBE_NUM, arp_count(0u, LEASE), "the address has no new test");
     (void)events();
     // 192.0.2.51 is the broadcast address of 192.0.2.48/30, so the interface cannot have it (RFC 1122 sec 3.2.1.3).
     g_mask = 0xFFFFFFFCu;
-    run_for(500000u);
+    run_for(540000u);
     TEST_ASSERT_FALSE(has(LEASE));
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_CONFIG_EV_LEASE | IDEMIP_IP4_CONFIG_EV_FAILED | IDEMIP_IP4_CONFIG_EV_REMOVED,
                            events());
@@ -444,7 +455,7 @@ void test_a_lease_is_renewed_and_its_new_values_are_in_use(void)
     g_mask = MASK;
     const unsigned asked = dhcp_count((uint8_t)IDEMIP_DHCP4_REQUEST);
     g_loud = EMBED_TRUE;
-    run_for(900000u);
+    run_for(920000u);
     TEST_ASSERT_TRUE(has(LEASE));
     TEST_ASSERT_EQUAL_UINT_MESSAGE(1u, dhcp_count((uint8_t)IDEMIP_DHCP4_DISCOVER), "it is the same lease");
     TEST_ASSERT_EQUAL_HEX32(0u, from(dhcp_sent((uint8_t)IDEMIP_DHCP4_REQUEST, asked)));
@@ -455,6 +466,9 @@ void test_a_lease_is_renewed_and_its_new_values_are_in_use(void)
 // RFC 2131 sec 4.4.5: "If the lease expires before the client receives a DHCPACK, the client moves to INIT state, MUST
 // immediately stop any other network processing and requests network initialization parameters as if the client were
 // uninitialized."
+//
+// RFC 2131 sec 4.4.5: "If the client then receives a DHCPACK allocating that client its previous network address, the
+// client SHOULD continue network processing."
 void test_the_end_of_a_lease_takes_its_address(void)
 {
 #if IDEMIP_ENABLE_UDP
@@ -475,12 +489,15 @@ void test_the_end_of_a_lease_takes_its_address(void)
 
 // RFC 2131 sec 4.4.5: "If the client receives a DHCPNAK message, it cannot reuse its remembered network address." The
 // address of the lease goes at once.
+//
+// RFC 2131 sec 4.4.5: "If the client is given a new network address, it MUST NOT continue using the previous network
+// address and SHOULD notify the local users of the problem."
 void test_a_refused_renewal_takes_the_address(void)
 {
 #if IDEMIP_ENABLE_UDP
     lease_up();
     g_refuses = EMBED_TRUE;
-    run_for(500000u);
+    run_for(540000u);
     TEST_ASSERT_FALSE(has(LEASE));
     TEST_ASSERT_TRUE((events() & IDEMIP_IP4_CONFIG_EV_REMOVED) != 0u);
     g_refuses = EMBED_FALSE;
@@ -492,6 +509,9 @@ void test_a_refused_renewal_takes_the_address(void)
 
 // RFC 2131 sec 4.4.2: "The client begins in INIT-REBOOT state and sends a DHCPREQUEST message. The client MUST insert
 // its known network address as a 'requested IP address' option."
+//
+// RFC 2131 sec 3.7: "A client SHOULD use DHCP to reacquire or verify its IP address and network parameters whenever the
+// local network parameters may have changed"
 void test_a_link_that_comes_back_asks_for_the_same_address(void)
 {
 #if IDEMIP_ENABLE_UDP
@@ -595,7 +615,7 @@ void test_the_routes_of_a_lease_are_in_the_table(void)
     // The next DHCPACK has the default route alone.
     g_routes = one;
     g_routes_len = sizeof one;
-    run_for(500000u);
+    run_for(540000u);
     table->lookup_args = (Ip4RouteLookupArgs){.dst = SECOND};
     Ip4Route.lookup(u.route);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, table->status);
@@ -603,7 +623,7 @@ void test_the_routes_of_a_lease_are_in_the_table(void)
     // The routes of an address leave with it.
     g_routes = both;
     g_routes_len = sizeof both;
-    run_for(500000u);
+    run_for(540000u);
     table->lookup_args = (Ip4RouteLookupArgs){.dst = SECOND};
     Ip4Route.lookup(u.route);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table->status);
@@ -660,7 +680,7 @@ void test_a_release_gives_the_lease_back(void)
 #if IDEMIP_ENABLE_UDP
     lease_up();
     // The renewal has the hardware address of the server.
-    run_for(500000u);
+    run_for(540000u);
     (void)events();
     conf()->tick_args = (Ip4ConfigTickArgs){.now_ms = g_now, .rand = draw()};
     Ip4Config.release(u.conf);
@@ -683,6 +703,206 @@ void test_a_release_gives_the_lease_back(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, conf()->status);
     run_for(20000u);
     TEST_ASSERT_TRUE(has(LEASE));
+#endif
+}
+
+#if IDEMIP_ENABLE_UDP
+// What becomes of one datagram to LEASE, which has @p len octets behind its IP header.
+static IdemIpDispatchDrop foreign(uint8_t proto, uint16_t port, uint16_t len, embed_bool more)
+{
+    uint8_t frame[IDEMIP_ETH_FRAME_MIN] = {0u};
+    uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    idemip_eth_build(frame, g_mac[HOST], g_mac[SERVER], (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    const IdemIpIp4Fields fields = {.total_len = (uint16_t)(IDEMIP_IPV4_HDR_LEN + len),
+                                    .flags_frag = more ? IDEMIP_IP4_FLAG_MF : 0u,
+                                    .ttl = 64u,
+                                    .proto = proto,
+                                    .src = SERVER_IP,
+                                    .dst = LEASE};
+    idemip_ip4_build(ip, &fields);
+    idemip_udp_build(ip + IDEMIP_IPV4_HDR_LEN, 67u, port, 8u);
+    take_frame(frame, sizeof frame);
+    return IDEMIP_DISPATCH_IO(u.dispatch)->drop;
+}
+#endif
+
+// The server sends each answer to the address in 'yiaddr', which the host does not have yet. The host takes nothing
+// else that is for that address: RFC 1122 sec 3.2.1.3 has it discard what is for another host.
+//
+// RFC 2131 sec 2: "The TCP/IP software SHOULD accept and forward to the IP layer any IP packets delivered to the
+// client's hardware address before the IP address is configured;"
+void test_an_offer_by_unicast_comes_to_a_host_with_no_address(void)
+{
+#if IDEMIP_ENABLE_UDP
+    host_up(EMBED_TRUE, EMBED_FALSE);
+    link_goes(EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, foreign(IDEMIP_IP4_PROTO_UDP, 68u, 8u, EMBED_FALSE));
+    run_for(12000u);
+    TEST_ASSERT_TRUE(dhcp_count((uint8_t)IDEMIP_DHCP4_DISCOVER) != 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, foreign(IDEMIP_IP4_PROTO_UDP, 68u, 8u, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, foreign(IDEMIP_IP4_PROTO_TCP, 68u, 8u, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, foreign(IDEMIP_IP4_PROTO_UDP, 67u, 8u, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, foreign(IDEMIP_IP4_PROTO_UDP, 68u, 7u, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, foreign(IDEMIP_IP4_PROTO_UDP, 68u, 8u, EMBED_TRUE));
+    g_serves = EMBED_TRUE;
+    g_direct = EMBED_TRUE;
+    run_for(60000u);
+    TEST_ASSERT_TRUE(has(LEASE));
+    TEST_ASSERT_EQUAL_UINT(1u, dhcp_count((uint8_t)IDEMIP_DHCP4_REQUEST));
+    // The answer in REBOOTING is one more, and a host with its address takes nothing for the address of another.
+    link_goes(EMBED_FALSE);
+    run_for(1000u);
+    link_goes(EMBED_TRUE);
+    run_for(20000u);
+    TEST_ASSERT_TRUE(has(LEASE));
+    TEST_ASSERT_EQUAL_UINT(2u, dhcp_count((uint8_t)IDEMIP_DHCP4_REQUEST));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(STATIC, GATEWAY, EMBED_TRUE));
+    run_for(20000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_ADDRESS, foreign(IDEMIP_IP4_PROTO_UDP, 68u, 8u, EMBED_FALSE));
+#endif
+}
+
+// RFC 2131 sec 3.4: "If a client has obtained a network address through some other means (e.g., manual configuration),
+// it may use a DHCPINFORM request message to obtain other local configuration parameters." It asks for each start of
+// the link, because the values can be others then (sec 3.7).
+//
+// RFC 2131 sec 3.7: "A client SHOULD use DHCP to reacquire or verify its IP address and network parameters whenever the
+// local network parameters may have changed"
+// RFC 2131 sec 4.1: "A DHCP client MUST choose 'xid's in such a way as to minimize the chance of using an 'xid'
+// identical to one used by another client."
+void test_a_static_address_gets_the_other_values_of_its_network(void)
+{
+#if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_DHCP4_INFORM
+    // The default route, and 198.51.100.0/24 through 192.0.2.7.
+    static const uint8_t routes[] = {0u, 192u, 0u, 2u, 1u, 24u, 198u, 51u, 100u, 192u, 0u, 2u, 7u};
+    Ip4RouteIo *const table = IDEMIP_IP4_ROUTE_IO(u.route);
+    g_routes = routes;
+    g_routes_len = sizeof routes;
+    host_up(EMBED_TRUE, EMBED_FALSE);
+    g_serves = EMBED_TRUE;
+    link_goes(EMBED_TRUE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(STATIC, GATEWAY + 3u, EMBED_TRUE));
+    run_for(20000u);
+    TEST_ASSERT_TRUE(has(STATIC));
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, dhcp_count((uint8_t)IDEMIP_DHCP4_INFORM), "a host asks where its user says so");
+    (void)events();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, inform());
+    run_for(1000u);
+    const Packet *const sent = dhcp_sent((uint8_t)IDEMIP_DHCP4_INFORM, 0u);
+    TEST_ASSERT_NOT_NULL(sent);
+    TEST_ASSERT_EQUAL_HEX32(STATIC, from(sent));
+    TEST_ASSERT_EQUAL_HEX32(BROADCAST, to(sent));
+    TEST_ASSERT_EQUAL_HEX32(STATIC, idemip_rd32(dhcp_of(sent) + IDEMIP_DHCP4_MSG_OFF_CIADDR));
+    TEST_ASSERT_NULL(option(dhcp_of(sent), IDEMIP_DHCP4_OPT_LEASE_TIME));
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_CONFIG_EV_LEASE, events());
+    table->lookup_args = (Ip4RouteLookupArgs){.dst = SECOND};
+    Ip4Route.lookup(u.route);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table->status);
+    TEST_ASSERT_EQUAL_HEX32(NET + 7u, table->next_hop);
+    // What the user gave stays: the address, its mask and its router.
+    TEST_ASSERT_EQUAL_HEX32(STATIC, first()->addr);
+    TEST_ASSERT_EQUAL_HEX32(MASK, first()->mask);
+    TEST_ASSERT_EQUAL_HEX32(GATEWAY + 3u, first()->gw);
+    run_for(1000000u);
+    TEST_ASSERT_EQUAL_UINT(1u, dhcp_count((uint8_t)IDEMIP_DHCP4_INFORM));
+    TEST_ASSERT_EQUAL_UINT(0u, dhcp_count((uint8_t)IDEMIP_DHCP4_DISCOVER));
+    TEST_ASSERT_EQUAL_HEX8(0u, events());
+    // The values go with the link, and those of the next network come.
+    const uint32_t before = idemip_rd32(dhcp_of(sent) + IDEMIP_DHCP4_MSG_OFF_XID);
+    link_goes(EMBED_FALSE);
+    run_for(1000u);
+    g_serves = EMBED_FALSE;
+    link_goes(EMBED_TRUE);
+    run_for(9000u);
+    TEST_ASSERT_TRUE(has(STATIC));
+    Ip4Route.lookup(u.route);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, table->status);
+    g_serves = EMBED_TRUE;
+    run_for(20000u);
+    const Packet *const again = dhcp_sent((uint8_t)IDEMIP_DHCP4_INFORM, 1u);
+    TEST_ASSERT_NOT_NULL(again);
+    TEST_ASSERT_TRUE(before != idemip_rd32(dhcp_of(again) + IDEMIP_DHCP4_MSG_OFF_XID));
+    Ip4Route.lookup(u.route);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table->status);
+    // With no static address, the client asks for a lease.
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, take_out(STATIC));
+    run_for(20000u);
+    TEST_ASSERT_TRUE(has(LEASE));
+#endif
+}
+
+// RFC 2131 sec 4.4.3: "If the client does not receive a DHCPACK within a reasonable period of time (60 seconds or 4
+// tries if using timeout suggested in section 4.1), then it SHOULD display a message informing the user of the problem,
+// and then SHOULD begin network processing using suitable defaults as per Appendix A."
+//
+// RFC 2131 sec 4.4.3: "then it SHOULD display a message informing the user of the problem, and then SHOULD begin
+// network processing using suitable defaults as per Appendix A."
+void test_an_inform_with_no_answer_is_reported(void)
+{
+#if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_DHCP4_INFORM
+    host_up(EMBED_TRUE, EMBED_FALSE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(STATIC, GATEWAY, EMBED_TRUE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, inform());
+    link_goes(EMBED_TRUE);
+    run_for(25000u);
+    TEST_ASSERT_TRUE(has(STATIC));
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_CONFIG_EV_ADDRESS, events());
+    run_for(200000u);
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_DHCP4_INFORM_TRIES, dhcp_count((uint8_t)IDEMIP_DHCP4_INFORM));
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_CONFIG_EV_NO_ANSWER, events());
+    TEST_ASSERT_TRUE(has(STATIC));
+    // The user can ask again, and a release ends the questions.
+    g_serves = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, inform());
+    run_for(1000u);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_CONFIG_EV_LEASE, events());
+    conf()->tick_args = (Ip4ConfigTickArgs){.now_ms = g_now, .rand = draw()};
+    Ip4Config.release(u.conf);
+    const unsigned asked = dhcp_count((uint8_t)IDEMIP_DHCP4_INFORM);
+    link_goes(EMBED_FALSE);
+    run_for(1000u);
+    link_goes(EMBED_TRUE);
+    run_for(20000u);
+    TEST_ASSERT_TRUE(has(STATIC));
+    TEST_ASSERT_EQUAL_UINT(asked, dhcp_count((uint8_t)IDEMIP_DHCP4_INFORM));
+#endif
+}
+
+#if IDEMIP_ENABLE_UDP
+// A server that offers an address, and says no more.
+static void falls_silent(const Packet *p)
+{
+    const uint8_t *const msg = dhcp_of(p);
+    if (msg != NULL && option(msg, IDEMIP_DHCP4_OPT_MSG_TYPE)[0] == (uint8_t)IDEMIP_DHCP4_REQUEST)
+    {
+        g_serves = EMBED_FALSE;
+    }
+}
+#endif
+
+// RFC 2131 sec 3.1: "If the client receives neither a DHCPACK or a DHCPNAK message after employing the retransmission
+// algorithm, the client reverts to INIT state and restarts the initialization process. The client SHOULD notify the
+// user that the initialization process has failed and is restarting."
+//
+// RFC 2131 sec 3.1: "The client SHOULD notify the user that the initialization process has failed and is restarting."
+void test_a_request_with_no_answer_is_reported(void)
+{
+#if IDEMIP_ENABLE_UDP
+    host_up(EMBED_TRUE, EMBED_FALSE);
+    g_serves = EMBED_TRUE;
+    g_station = falls_silent;
+    link_goes(EMBED_TRUE);
+    run_for(20000u);
+    TEST_ASSERT_EQUAL_UINT(1u, dhcp_count((uint8_t)IDEMIP_DHCP4_DISCOVER));
+    TEST_ASSERT_EQUAL_HEX8(0u, events());
+    run_for(200000u);
+    TEST_ASSERT_TRUE(dhcp_count((uint8_t)IDEMIP_DHCP4_DISCOVER) > 1u);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_CONFIG_EV_NO_ANSWER, events());
+    g_station = NULL;
+    g_serves = EMBED_TRUE;
+    run_for(100000u);
+    TEST_ASSERT_TRUE(has(LEASE));
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_CONFIG_EV_LEASE | IDEMIP_IP4_CONFIG_EV_ADDRESS, events());
 #endif
 }
 
@@ -1691,6 +1911,9 @@ typedef void (*Entry)(uint8_t *work);
 static const Entry g_entry[] = {idemip_ip4_config_assign,    idemip_ip4_config_remove,  idemip_ip4_config_arp_in,
 #if IDEMIP_ENABLE_UDP
                                 idemip_ip4_config_release,   idemip_ip4_config_request, idemip_ip4_config_dhcp_in,
+#if IDEMIP_ENABLE_DHCP4_INFORM
+                                idemip_ip4_config_inform,
+#endif
 #endif
 #if IDEMIP_ENABLE_IRDP_HOST || IDEMIP_ENABLE_IRDP_ROUTER
                                 idemip_ip4_config_router_in,
@@ -1782,6 +2005,9 @@ void test_an_entry_refuses_what_it_cannot_use(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, conf()->status);
     Ip4Config.request(u.conf);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, conf()->status);
+#if IDEMIP_ENABLE_DHCP4_INFORM
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, inform());
+#endif
 #endif
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, assign(0u, 0u, EMBED_TRUE));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, take_out(0u));

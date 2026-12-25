@@ -37,6 +37,8 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_IP4_CONFIG_EV_LEASE 0x10u    ///< a DHCPACK came, and Dhcp4Io has its servers
 /** @brief A Router Solicitation came by broadcast, and this router has a multicast (RFC 1256 sec 4.3). */
 #define IDEMIP_IP4_CONFIG_EV_MISMATCH 0x20u
+/** @brief No DHCP server answered. A client with no lease starts again, and an inform ended (RFC 2131 sec 3.1). */
+#define IDEMIP_IP4_CONFIG_EV_NO_ANSWER 0x40u
 
 /**
  * @brief What bind takes. Each borrow is one that its own clear has run on.
@@ -156,7 +158,7 @@ typedef struct
 } Ip4ConfigRouterArgs;
 #endif
 
-/** @brief What a tick, a wait, a release, a request, an advertise and a cease take. */
+/** @brief What a tick, a wait, a release, a request, an inform, an advertise and a cease take. */
 typedef struct
 {
     uint32_t now_ms; ///< the millisecond clock
@@ -227,6 +229,10 @@ typedef struct
  * @var Ip4ConfigNs::remove  take one address of assign from the interface
  * @var Ip4ConfigNs::release give the lease up (RFC 2131 sec 4.4.6), and keep the DHCP client off until request
  * @var Ip4ConfigNs::request start the DHCP client again after a release
+ * @var Ip4ConfigNs::inform  ask a DHCP server for the other values of the network of a static first address (RFC 2131
+ *                           sec 3.4): its name servers and its routes. The question goes when the address is in use,
+ * and again after each start of the link. IDEMIP_IP4_CONFIG_EV_LEASE has the answer, and IDEMIP_IP4_CONFIG_EV_NO_ANSWER
+ * is the end with none. A release ends it
  * @var Ip4ConfigNs::arp_in  one ARP packet, before the ARP table takes it. ERR for one with other than IPv4 addresses
  * @var Ip4ConfigNs::dhcp_in one message to the DHCP client. ERR for one that it discards
  * @var Ip4ConfigNs::router_in one message of RFC 1256: a Router Advertisement to the list of a host, or a Router
@@ -248,6 +254,9 @@ typedef struct
     void (*const release)(uint8_t *work);
     void (*const request)(uint8_t *work);
     void (*const dhcp_in)(uint8_t *work);
+#if IDEMIP_ENABLE_DHCP4_INFORM
+    void (*const inform)(uint8_t *work);
+#endif
 #endif
 #if IDEMIP_ENABLE_IRDP_HOST || IDEMIP_ENABLE_IRDP_ROUTER
     void (*const router_in)(uint8_t *work);
@@ -269,6 +278,9 @@ void idemip_ip4_config_remove(uint8_t *work);
 void idemip_ip4_config_release(uint8_t *work);
 void idemip_ip4_config_request(uint8_t *work);
 void idemip_ip4_config_dhcp_in(uint8_t *work);
+#if IDEMIP_ENABLE_DHCP4_INFORM
+void idemip_ip4_config_inform(uint8_t *work);
+#endif
 #endif
 #if IDEMIP_ENABLE_IRDP_HOST || IDEMIP_ENABLE_IRDP_ROUTER
 void idemip_ip4_config_router_in(uint8_t *work);
@@ -290,6 +302,9 @@ EMBED_TABLE_STORAGE Ip4ConfigNs Ip4Config EMBED_UNUSED = {.clear = idemip_ip4_co
                                                           .release = idemip_ip4_config_release,
                                                           .request = idemip_ip4_config_request,
                                                           .dhcp_in = idemip_ip4_config_dhcp_in,
+#if IDEMIP_ENABLE_DHCP4_INFORM
+                                                          .inform = idemip_ip4_config_inform,
+#endif
 #endif
 #if IDEMIP_ENABLE_IRDP_HOST || IDEMIP_ENABLE_IRDP_ROUTER
                                                           .router_in = idemip_ip4_config_router_in,

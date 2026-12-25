@@ -94,6 +94,8 @@ typedef struct
 #endif
 #if IDEMIP_ENABLE_UDP
     embed_bool off;      // release ran, and no request
+    embed_bool asks;     // inform ran, and no release
+    embed_bool asked;    // the DHCPINFORM of the first address went out
     uint8_t route_count; // the routes of the lease
     embed_bool routed;   // they are in the routing table
     uint16_t msg_len;    // the octets of the DHCP message that waits, or 0
@@ -656,6 +658,7 @@ static void conf_end(uint8_t *work, uint8_t index, ConfState state)
     {
         conf_route(work, EMBED_FALSE);
         conf_servers(work, EMBED_FALSE);
+        ctx->asked = EMBED_FALSE;
     }
 #endif
     Acd.stop(CONF_ACD_AT(work, index));
@@ -771,6 +774,9 @@ static embed_bool conf_build(uint8_t *work)
 
 // RFC 2131 sec 4.4.1: "If the network address appears to be in use, the client MUST send a DHCPDECLINE message to the
 // server." The client takes one in BOUND alone. In RENEWING and REBINDING it stops, and it asks for a lease again.
+//
+// RFC 2131 sec 3.2: "If the client detects that the IP address in the DHCPACK message is already in use, the client
+// MUST send a DHCPDECLINE message to the server"
 static void conf_decline(uint8_t *work)
 {
     uint8_t *const client = CONF_CTX(work)->cfg.dhcp4;
@@ -796,6 +802,16 @@ static uint32_t conf_class_mask(uint32_t addr)
 
 // The first row has the address of the lease. A new address gets its test (RFC 2131 sec 4.4.1), and the end of the
 // lease ends its use (sec 4.4.5).
+//
+// RFC 2131 sec 2.2: "the client SHOULD probe the newly received address, e.g., with ARP."
+// RFC 2131 sec 3.1: "The client SHOULD perform a final check on the parameters (e.g., ARP for allocated network
+// address)"
+// RFC 2131 sec 4.4.1: "The client SHOULD perform a check on the suggested address to ensure that the address is not
+// already in use."
+// RFC 2131 sec 4.4.5: "If the client then receives a DHCPACK allocating that client its previous network address, the
+// client SHOULD continue network processing."
+// RFC 2131 sec 4.4.5: "If the client is given a new network address, it MUST NOT continue using the previous network
+// address and SHOULD notify the local users of the problem."
 static embed_bool conf_follow(uint8_t *work)
 {
     ConfCtx *const ctx = CONF_CTX(work);
@@ -837,12 +853,65 @@ static embed_bool conf_follow(uint8_t *work)
     return EMBED_TRUE;
 }
 
+#if IDEMIP_ENABLE_DHCP4_INFORM
+// Whether the static first address has a use for the DHCP client.
+static embed_bool conf_asks(uint8_t *work)
+{
+    const ConfCtx *const ctx = CONF_CTX(work);
+    return (embed_bool)(ctx->asks && ctx->fixed && CONF_ROW_AT(work, CONF_FIRST)->state == CONF_USED);
+}
+
+// RFC 2131 sec 4.4.3: one step of the DHCPINFORM. "The client places its own network address in the 'ciaddr' field."
+// The client gives up after its tries, and then it has no message to build.
+//
+// RFC 2131 sec 4.4.3: "then it SHOULD display a message informing the user of the problem, and then SHOULD begin
+// network processing using suitable defaults as per Appendix A."
+static embed_bool conf_ask(uint8_t *work)
+{
+    ConfCtx *const ctx = CONF_CTX(work);
+    Dhcp4Io *const dhcp = IDEMIP_DHCP4_IO(ctx->cfg.dhcp4);
+    if (!ctx->asked)
+    {
+        ctx->asked = EMBED_TRUE;
+        dhcp->offered_ip = CONF_ROW_AT(work, CONF_FIRST)->addr;
+        dhcp->start_args = (Dhcp4StartArgs){.xid = conf_random(work), .now_ms = ctx->now_ms, .rand = conf_random(work)};
+        Dhcp4.inform(ctx->cfg.dhcp4);
+        return conf_build(work);
+    }
+    dhcp->tick_args = (Dhcp4TickArgs){.now_ms = ctx->now_ms, .rand = conf_random(work)};
+    Dhcp4.tick(ctx->cfg.dhcp4);
+    if (dhcp->status != IDEMIP_OK)
+    {
+        return EMBED_FALSE;
+    }
+    if (!conf_build(work))
+    {
+        conf_tell(work, IDEMIP_IP4_CONFIG_EV_NO_ANSWER);
+    }
+    return EMBED_TRUE;
+}
+#endif
+
 // RFC 2131 sec 4.4: one step of the client. In INIT it starts, and with an address that it had it starts in INIT-REBOOT
 // (sec 4.4.2). The start is BUSY for the time that sec 3.1 and RFC 8925 sec 3.2 have.
+//
+// RFC 2131 sec 3.1: "The client SHOULD notify the user that the initialization process has failed and is restarting."
+// RFC 2131 sec 4.1: "A DHCP client MUST choose 'xid's in such a way as to minimize the chance of using an 'xid'
+// identical to one used by another client."
 static embed_bool conf_dhcp(uint8_t *work)
 {
     ConfCtx *const ctx = CONF_CTX(work);
-    if (!conf_leases(ctx) || ctx->msg_len != 0u)
+    if (ctx->msg_len != 0u)
+    {
+        return EMBED_FALSE;
+    }
+#if IDEMIP_ENABLE_DHCP4_INFORM
+    if (conf_asks(work))
+    {
+        return conf_ask(work);
+    }
+#endif
+    if (!conf_leases(ctx))
     {
         return EMBED_FALSE;
     }
@@ -860,8 +929,16 @@ static embed_bool conf_dhcp(uint8_t *work)
         ctx->remembered = 0u;
         return EMBED_TRUE;
     }
+    // RFC 2131 sec 3.1: "The client SHOULD notify the user that the initialization process has failed and is
+    // restarting."
+    const embed_bool waits =
+        (embed_bool)(dhcp->state == IDEMIP_DHCP4_REQUESTING || dhcp->state == IDEMIP_DHCP4_REBOOTING);
     dhcp->tick_args = (Dhcp4TickArgs){.now_ms = ctx->now_ms, .rand = conf_random(work)};
     Dhcp4.tick(client);
+    if (waits && dhcp->state == IDEMIP_DHCP4_INIT)
+    {
+        conf_tell(work, IDEMIP_IP4_CONFIG_EV_NO_ANSWER);
+    }
     const embed_bool moved = (embed_bool)(dhcp->status == IDEMIP_OK);
     const embed_bool followed = conf_follow(work);
     const embed_bool built = conf_build(work);
@@ -1064,6 +1141,9 @@ static void conf_lose(uint8_t *work, uint8_t index)
 }
 
 // The probe or the announcement that a row owes. One that finds no room in the ring stays.
+//
+// RFC 2131 sec 4.4.1: "The client SHOULD broadcast an ARP reply to announce the client's new IP address and clear any
+// outdated ARP cache entries in hosts on the client's subnet."
 static embed_bool conf_arp(uint8_t *work, uint8_t index)
 {
     const ConfCtx *const ctx = CONF_CTX(work);
@@ -1140,8 +1220,22 @@ static embed_bool conf_run(uint8_t *work, uint8_t index)
 
 // --- the interface -----------------------------------------------------------------
 
+#if IDEMIP_ENABLE_UDP
+// The routes and the servers of the last DHCPACK have no more use.
+static void conf_forget(ConfCtx *ctx)
+{
+    ctx->route_count = 0u;
+#if IDEMIP_RUNS_RESOLVER
+    ctx->dns_count = 0u;
+#endif
+}
+#endif
+
 // RFC 5227 sec 2.1 has the test again "when a network interface transitions from an inactive to an active state". So no
 // address of this unit outlives the link.
+//
+// RFC 2131 sec 3.7: "A client SHOULD use DHCP to reacquire or verify its IP address and network parameters whenever the
+// local network parameters may have changed"
 static void conf_down(uint8_t *work)
 {
     ConfCtx *const ctx = CONF_CTX(work);
@@ -1172,6 +1266,10 @@ static void conf_down(uint8_t *work)
         const embed_bool ours = (embed_bool)(row->state != CONF_FREE && (i != CONF_FIRST || ctx->fixed));
         conf_end(work, i, ours ? CONF_HELD : CONF_FREE);
     }
+#if IDEMIP_ENABLE_UDP
+    // RFC 2131 sec 3.7: the values of the network can be others when the link comes back.
+    conf_forget(ctx);
+#endif
 }
 
 // RFC 2131 sec 4.4.1 and RFC 5227 sec 2.1: each address starts from its beginning.
@@ -1394,10 +1492,7 @@ void idemip_ip4_config_assign(uint8_t *work)
             Dhcp4.stop(ctx->cfg.dhcp4);
         }
         ctx->msg_len = 0u;
-        ctx->route_count = 0u;
-#if IDEMIP_RUNS_RESOLVER
-        ctx->dns_count = 0u;
-#endif
+        conf_forget(ctx);
 #endif
         ctx->fixed = EMBED_TRUE;
     }
@@ -1426,8 +1521,18 @@ void idemip_ip4_config_remove(uint8_t *work)
     conf_end(work, index, CONF_FREE);
     if (index == CONF_FIRST)
     {
-        CONF_CTX(work)->fixed = EMBED_FALSE;
-        CONF_CTX(work)->since_ms = CONF_CTX(work)->now_ms;
+        ConfCtx *const ctx = CONF_CTX(work);
+        ctx->fixed = EMBED_FALSE;
+        ctx->since_ms = ctx->now_ms;
+#if IDEMIP_ENABLE_UDP
+        // The client goes on to a lease, with nothing of the address that left.
+        if (ctx->cfg.dhcp4 != NULL)
+        {
+            Dhcp4.stop(ctx->cfg.dhcp4);
+        }
+        ctx->msg_len = 0u;
+        conf_forget(ctx);
+#endif
     }
     io->status = IDEMIP_OK;
 }
@@ -1457,6 +1562,7 @@ void idemip_ip4_config_release(uint8_t *work)
     ctx->msg_len = 0u;
     ctx->remembered = 0u;
     ctx->off = EMBED_TRUE;
+    ctx->asks = EMBED_FALSE;
     if (!ctx->fixed)
     {
         conf_end(work, CONF_FIRST, CONF_FREE);
@@ -1478,6 +1584,25 @@ void idemip_ip4_config_request(uint8_t *work)
     }
 }
 
+#if IDEMIP_ENABLE_DHCP4_INFORM
+// RFC 2131 sec 3.4: "If a client has obtained a network address through some other means (e.g., manual configuration),
+// it may use a DHCPINFORM request message to obtain other local configuration parameters."
+void idemip_ip4_config_inform(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip4ConfigIo *const io = CONF_IO(work);
+    if (conf_begin(work, io->tick_args.now_ms, io->tick_args.rand) && CONF_CTX(work)->cfg.dhcp4 != NULL)
+    {
+        CONF_CTX(work)->asks = EMBED_TRUE;
+        CONF_CTX(work)->asked = EMBED_FALSE;
+        io->status = IDEMIP_OK;
+    }
+}
+#endif
+
 void idemip_ip4_config_dhcp_in(uint8_t *work)
 {
     if (!work)
@@ -1486,19 +1611,29 @@ void idemip_ip4_config_dhcp_in(uint8_t *work)
     }
     Ip4ConfigIo *const io = CONF_IO(work);
     const Ip4ConfigDhcpArgs *const args = &io->dhcp_args;
-    if (!conf_begin(work, args->now_ms, args->rand) || !conf_leases(CONF_CTX(work)) || !CONF_CTX(work)->up)
+    if (!conf_begin(work, args->now_ms, args->rand) || !CONF_CTX(work)->up)
     {
         return;
     }
     ConfCtx *const ctx = CONF_CTX(work);
+#if IDEMIP_ENABLE_DHCP4_INFORM
+    const embed_bool informed = conf_asks(work);
+#else
+    const embed_bool informed = EMBED_FALSE;
+#endif
+    if (!informed && !conf_leases(ctx))
+    {
+        return;
+    }
     Dhcp4Io *const dhcp = IDEMIP_DHCP4_IO(ctx->cfg.dhcp4);
-    dhcp->input_args = (Dhcp4InputArgs){.msg = args->msg, .len = args->len, .src = args->src, .unicast = args->unicast};
+    dhcp->input_args = (Dhcp4InputArgs){
+        .msg = args->msg, .len = args->len, .src = args->src, .rand = conf_random(work), .unicast = args->unicast};
     Dhcp4.input(ctx->cfg.dhcp4);
     if (dhcp->status != IDEMIP_OK)
     {
         return;
     }
-    if (dhcp->msg_type == (uint8_t)IDEMIP_DHCP4_ACK && conf_has_lease(dhcp))
+    if (dhcp->msg_type == (uint8_t)IDEMIP_DHCP4_ACK && (informed || conf_has_lease(dhcp)))
     {
         // The routes of each DHCPACK take the place of those before it.
         conf_route(work, EMBED_FALSE);
@@ -1513,7 +1648,11 @@ void idemip_ip4_config_dhcp_in(uint8_t *work)
 #endif
         conf_tell(work, IDEMIP_IP4_CONFIG_EV_LEASE);
     }
-    (void)conf_follow(work);
+    // The address, the mask and the router of a static address stay as its user gave them.
+    if (!informed)
+    {
+        (void)conf_follow(work);
+    }
     if (CONF_ROW_AT(work, CONF_FIRST)->state == CONF_USED)
     {
         conf_route(work, EMBED_TRUE);
@@ -1732,15 +1871,24 @@ static uint32_t conf_until_dhcp(uint8_t *work)
     {
         return 0u;
     }
-    if (!conf_leases(ctx))
+#if IDEMIP_ENABLE_DHCP4_INFORM
+    const embed_bool informs = conf_asks(work);
+#else
+    const embed_bool informs = EMBED_FALSE;
+#endif
+    if (!informs && !conf_leases(ctx))
     {
         return IDEMIP_TIMEOUT_FOREVER;
+    }
+    if (informs && !ctx->asked)
+    {
+        return 0u;
     }
     Dhcp4Io *const dhcp = IDEMIP_DHCP4_IO(ctx->cfg.dhcp4);
     dhcp->tick_args.now_ms = ctx->now_ms;
     Dhcp4.wait(ctx->cfg.dhcp4);
     const embed_bool starts =
-        (embed_bool)(dhcp->state == IDEMIP_DHCP4_INIT && dhcp->until_ms == IDEMIP_TIMEOUT_FOREVER);
+        (embed_bool)(!informs && dhcp->state == IDEMIP_DHCP4_INIT && dhcp->until_ms == IDEMIP_TIMEOUT_FOREVER);
     return starts ? 0u : dhcp->until_ms;
 }
 #endif

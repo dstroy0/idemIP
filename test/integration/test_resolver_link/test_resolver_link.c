@@ -450,6 +450,25 @@ void test_a_question_waits_for_the_lease(void)
     has_answer(resolve(NAME), ANSWER);
 }
 
+// The host has its address from its user, and the servers from the answer to a DHCPINFORM (RFC 2131 sec 3.4).
+void test_a_static_address_gets_the_servers_of_its_network(void)
+{
+#if IDEMIP_ENABLE_DHCP4_INFORM
+    host_up(EMBED_TRUE, EMBED_FALSE);
+    g_serves = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(STATIC, GATEWAY, EMBED_TRUE));
+    link_goes(EMBED_TRUE);
+    run_for(20000u);
+    TEST_ASSERT_EQUAL_UINT8(0u, IDEMIP_RESOLVER_IO(u.resolver)->servers);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, inform());
+    run_for(1000u);
+    TEST_ASSERT_EQUAL_UINT8(1u, IDEMIP_RESOLVER_IO(u.resolver)->servers);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, resolve(NAME)->status);
+    run_for(1000u);
+    has_answer(resolve(NAME), ANSWER);
+#endif
+}
+
 // The servers of a lease leave with it. A question then has no server, and it waits.
 void test_the_servers_go_with_the_lease(void)
 {

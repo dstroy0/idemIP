@@ -125,6 +125,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DHCP4_OPT_MAX_MSG_SIZE 57u   ///< sec 9.10, length 2
 #define IDEMIP_DHCP4_OPT_T1 58u             ///< sec 9.11, length 4, seconds
 #define IDEMIP_DHCP4_OPT_T2 59u             ///< sec 9.12, length 4, seconds
+#define IDEMIP_DHCP4_OPT_VENDOR_CLASS 60u   ///< sec 9.13, at least 1
 #define IDEMIP_DHCP4_OPT_CLIENT_ID 61u      ///< sec 9.14, a type octet then the identifier
 #define IDEMIP_DHCP4_OPT_RAPID_COMMIT 80u   ///< RFC 4039 sec 4, length 0
 #define IDEMIP_DHCP4_OPT_FQDN 81u           ///< RFC 4702 sec 2, at least 3
@@ -355,22 +356,27 @@ EMBED_ENUM_BYTE(IdemIpDhcp4FqdnUpdate,
  * @var IdemIpDhcp4Cfg::fqdn_update who updates the DNS. With IDEMIP_ENABLE_DHCP4_FQDN clear, bind takes
  *                                IDEMIP_DHCP4_FQDN_UPDATE_NONE alone. Bind refuses a name and a DUID that
  *                                together need more than IDEMIP_DHCP4_MSG_SEND_MAX octets
+ * @var IdemIpDhcp4Cfg::vendor_class the vendor class identifier of option 60 (RFC 2132 sec 9.13), which says the type
+ *                                of this client to its server
+ * @var IdemIpDhcp4Cfg::vendor_class_len octets of the identifier, and 0 sends no option 60. Bind refuses one that
+ *                                needs more than IDEMIP_DHCP4_MSG_SEND_MAX octets with the other options. With
+ *                                IDEMIP_ENABLE_DHCP4_VENDOR_CLASS clear, bind takes 0 alone
  * @var IdemIpDhcp4Cfg::anonymous the RFC 7844 sec 3 anonymity profile, for a random link-layer address. Bind then
  *                                takes no DUID but the DUID-LL of chaddr: "DHCP clients MUST use client
  *                                identifiers based solely on the link-layer address" (sec 3.5). It refuses each
- *                                option that sec 3 leaves out: a lease time, a rapid commit, a forcerenew nonce
- *                                and a name. Start refuses an address to ask for again (sec 3.3). The options
- *                                and the requested codes go in a random order (sec 3.1, sec 3.6), and the client
- *                                asks for no NTP server. Give an iaid that shows only the interface and the
- *                                address: sec 4.5 has one octet of the interface and the first three octets of
- *                                the address. Bind again after each change of the address. A zeroed member is
- *                                off. With IDEMIP_ENABLE_DHCP_ANONYMITY clear, bind refuses it.
+ *                                option that sec 3 leaves out: a lease time, a rapid commit, a forcerenew nonce,
+ *                                a name and a vendor class identifier. Start refuses an address to ask for again
+ * (sec 3.3). The options and the requested codes go in a random order (sec 3.1, sec 3.6), and the client asks for no
+ * NTP server. Give an iaid that shows only the interface and the address: sec 4.5 has one octet of the interface and
+ * the first three octets of the address. Bind again after each change of the address. A zeroed member is off. With
+ * IDEMIP_ENABLE_DHCP_ANONYMITY clear, bind refuses it.
  */
 typedef struct
 {
     const uint8_t *chaddr;
     const uint8_t *duid;
     const uint8_t *fqdn;
+    const uint8_t *vendor_class;
     uint32_t lease_s;
     uint32_t iaid;
     uint16_t duid_len;
@@ -378,6 +384,7 @@ typedef struct
     uint8_t netif;
     uint8_t htype;
     uint8_t hlen;
+    uint8_t vendor_class_len;
     embed_bool broadcast;
     embed_bool v6only;
     embed_bool rapid_commit;
@@ -413,6 +420,7 @@ typedef struct
  * @var Dhcp4InputArgs::msg the message octets, IDEMIP_DHCP4_FIXED_LEN or more
  * @var Dhcp4InputArgs::len how many of them there are
  * @var Dhcp4InputArgs::src the IPv4 source address the datagram carried
+ * @var Dhcp4InputArgs::rand the word that gives T1 and T2 their random part (sec 4.4.5)
  * @var Dhcp4InputArgs::unicast the IPv4 destination address was the unicast address of this interface. RFC 3203
  *                          sec 2.2: "Receipt of a multicast FORCERENEW message by the client should be silently
  *                          discarded." Only a DHCPFORCERENEW reads it, and zero discards one.
@@ -422,6 +430,7 @@ typedef struct
     const uint8_t *msg;
     size_t len;
     uint32_t src;
+    uint32_t rand;
     embed_bool unicast;
 } Dhcp4InputArgs;
 

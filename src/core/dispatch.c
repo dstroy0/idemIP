@@ -23,6 +23,7 @@
 #endif
 #if IDEMIP_ENABLE_IPV4
 #include "src/arp/arp.h"
+#include "src/dhcp/dhcp4.h"
 #include "src/icmp/irdp.h"
 #include "src/ip/ip4_forward_options.h"
 #include "src/ip/ip4_source_route.h"
@@ -2467,6 +2468,33 @@ static embed_bool d_takes_directed(uint8_t *work)
 #endif
 }
 
+// Whether a datagram is an answer to the DHCP client of its interface, which has no address yet. The address that the
+// server gives is the destination of an answer by unicast.
+//
+// RFC 2131 sec 2: "The TCP/IP software SHOULD accept and forward to the IP layer any IP packets delivered to the
+// client's hardware address before the IP address is configured;"
+static embed_bool d_ip4_for_client(uint8_t *work, const uint8_t *ip4)
+{
+#if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_IP4_CONFIG
+    const uint32_t asks = (1u << (uint32_t)IDEMIP_DHCP4_SELECTING) | (1u << (uint32_t)IDEMIP_DHCP4_REQUESTING) |
+                          (1u << (uint32_t)IDEMIP_DHCP4_REBOOTING);
+    uint8_t *const unit = D_IF_AT(work, D_IO(work)->netif)->ip4_config;
+    uint8_t *const client = (unit != NULL) ? IDEMIP_IP4_CONFIG_IO(unit)->bind_args.dhcp4 : NULL;
+    if (client == NULL || ((asks >> (uint32_t)IDEMIP_DHCP4_IO(client)->state) & 1u) == 0u)
+    {
+        return EMBED_FALSE;
+    }
+    const size_t hdr_len = idemip_ip4_hdr_len(ip4);
+    return (embed_bool)(idemip_ip4_proto(ip4) == IDEMIP_IP4_PROTO_UDP && !idemip_ip4_is_fragment(ip4) &&
+                        (size_t)idemip_ip4_total_len(ip4) >= hdr_len + IDEMIP_UDP_HDR_LEN &&
+                        idemip_udp_dst_port(ip4 + hdr_len) == D_DHCP_CLIENT_PORT);
+#else
+    (void)work;
+    (void)ip4;
+    return EMBED_FALSE;
+#endif
+}
+
 // RFC 1122 sec 3.1 (2), over the forms sec 3.2.1.3 lists: case (c) "{ -1, -1 }" limited broadcast, a
 // class D group this node joined (RFC 1112 sec 4), case (g) "{ 127, <any> }" loopback, any
 // interface's own address, and case (e) "{ <Network-number>, <Subnet-number>, -1 }" directed
@@ -2582,7 +2610,7 @@ static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
             }
         }
     }
-    return D_DEST_FORWARD;
+    return d_ip4_for_client(work, ip4) ? D_DEST_LOCAL : D_DEST_FORWARD;
 }
 
 #if IDEMIP_ENABLE_IP_OUTPUT

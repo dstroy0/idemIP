@@ -1011,6 +1011,43 @@ RFC4861-9-SHOULD-1 7b2a7968.1 it is about the options of later documents
 RFC4861-9-MUST-4 7b2a7968.2 it is about the options of later documents
 RFC4861-11.2-MUST-1 d9cb5069 the stack has no IPsec
 RFC4861-11.2-MUST-2 51dfad16 the stack has no IPsec
+RFC2131-1.4-MUST-1 e6ce0378 it gives the meaning of the words, and no step
+RFC2131-1.4-SHOULD-1 577abceb.1 it gives the meaning of the words, and no step
+RFC2131-1.4-SHOULD-2 577abceb.2 it gives the meaning of the words, and no step
+RFC2131-1.4-SHOULD-3 e46b58c7 it gives the meaning of the words, and no step
+RFC2131-2.2-SHOULD-1 a72cbc7b.1 the library has no DHCP server
+RFC2131-3.1-SHOULD-1 c1219f4a the library has no DHCP server
+RFC2131-3.1-SHOULD-2 a24948e9 the library has no DHCP server
+RFC2131-3.1-SHOULD-3 460f4b24 the library has no DHCP server
+RFC2131-3.1-SHOULD-4 9df15f17 the library has no DHCP server
+RFC2131-3.1-SHOULD-5 ce36f6a2 the library has no DHCP server
+RFC2131-3.1-SHOULD-6 3f500cd2 the library has no DHCP server
+RFC2131-3.2-SHOULD-1 ea507577 the library has no DHCP server
+RFC2131-3.2-SHOULD-2 11141bd2 the library has no DHCP server
+RFC2131-3.2-SHOULD-3 bdfbaa89 the library has no DHCP server
+RFC2131-3.2-SHOULD-4 1fd2d9e0 the library has no DHCP server
+RFC2131-3.2-MUST-3 6555f5da the library has no DHCP server
+RFC2131-3.2-MUST-4 14e8d6df the library has no DHCP server
+RFC2131-3.4-SHOULD-1 90029aac the library has no DHCP server
+RFC2131-3.4-SHOULD-2 e13eb856.1 the library has no DHCP server
+RFC2131-3.4-MUST-1 e13eb856.2 the library has no DHCP server
+RFC2131-3.5-SHOULD-2 a786b774 the library has no DHCP server
+RFC2131-4.1-MUST-1 ce672997 the library has no DHCP server
+RFC2131-4.1-MUST-2 b3fa2329 the library has no DHCP server
+RFC2131-4.1-SHOULD-1 5884c5ee the library has no DHCP server
+RFC2131-4.1-SHOULD-2 f57507b6 the library has no DHCP server
+RFC2131-4.1-SHOULD-9 f2b42b32 the library has no DHCP server and no relay agent
+RFC2131-4.1-SHOULD-10 334aaaa0 the library has no DHCP server and no relay agent
+RFC2131-4.1-SHOULD-11 cf458ccd the library has no DHCP server and no relay agent
+RFC2131-4.1-MUST-4 1674c0e4 the client puts no option in the 'sname' and 'file' fields
+RFC2131-4.1-MUST-5 b3e2a883 the client puts no option in the 'sname' and 'file' fields
+RFC2131-4.1-MUST-6 dfc3367e.1 the client puts no option in the 'sname' and 'file' fields
+RFC2131-4.1-MUST-7 dfc3367e.2 the client puts no option in the 'sname' and 'file' fields
+RFC2131-4.1-MUST-8 dfc3367e.3 the client puts no option in the 'sname' and 'file' fields
+RFC2131-4.2-MUST-2 a62b0a5a.2 the library has no DHCP server
+RFC2131-4.2-MUST-3 cf167624 the library has no DHCP server
+RFC2131-4.4.5-SHOULD-2 8d65cb98.1 the library has no DHCP server
+RFC2131-4.4.5-SHOULD-3 8d65cb98.2 the library has no DHCP server
 
 [deviation]
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources

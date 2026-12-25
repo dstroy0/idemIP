@@ -23,8 +23,9 @@ VECTORS = re.compile(r"^[1-9]\d* checks, 0 failed\s*$", re.M)
 RAN_ONE = re.compile(r"^1 Tests 0 Failures 0 Ignored\s*$", re.M)
 
 
-# The limit in seconds of a run that no fault can make endless, which is the one that CI gives to ctest.
-WHOLE_S = 240
+# The limit in seconds of a run that no fault can make endless. A signature of SLH-DSA with coverage takes minutes on a
+# machine that has other work.
+WHOLE_S = 1200
 
 
 def passed(suite, code, text):

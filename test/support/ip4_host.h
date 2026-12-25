@@ -142,9 +142,10 @@ static uint32_t g_lease_s;
 static const uint8_t *g_routes;
 static size_t g_routes_len;
 static uint16_t g_client_port;
-static embed_bool g_loud; // each answer is a broadcast
-static uint32_t g_v6only; // the seconds of option 108, or 0
-static uint32_t g_dns[2]; // the name servers of option 6. 0 is none
+static embed_bool g_loud;   // each answer is a broadcast
+static embed_bool g_direct; // each answer is a unicast
+static uint32_t g_v6only;   // the seconds of option 108, or 0
+static uint32_t g_dns[2];   // the name servers of option 6. 0 is none
 
 typedef void (*Station)(const Packet *p);
 static Station g_station;   // what hears each frame of the host too, or null
@@ -328,6 +329,7 @@ static inline void host_reset(void)
     g_alone = EMBED_FALSE;
     g_client_port = 68u;
     g_loud = EMBED_FALSE;
+    g_direct = EMBED_FALSE;
     borrow_all();
 }
 
@@ -605,7 +607,8 @@ static inline void server_says(uint8_t type, uint32_t xid, uint32_t yiaddr, uint
     len += put_option(msg + len, IDEMIP_DHCP4_OPT_SERVER_ID, SERVER_IP);
     if (type != (uint8_t)IDEMIP_DHCP4_NAK)
     {
-        len += put_option(msg + len, IDEMIP_DHCP4_OPT_LEASE_TIME, g_lease_s);
+        // RFC 2131 sec 4.3.5: the answer to a DHCPINFORM has no 'yiaddr' and no lease time.
+        len += (yiaddr != 0u) ? put_option(msg + len, IDEMIP_DHCP4_OPT_LEASE_TIME, g_lease_s) : 0u;
         len += (g_mask != 0u) ? put_option(msg + len, IDEMIP_DHCP4_OPT_SUBNET_MASK, g_mask) : 0u;
         len += put_option(msg + len, IDEMIP_DHCP4_OPT_ROUTER, g_router);
         len += (g_v6only != 0u) ? put_option(msg + len, IDEMIP_DHCP4_OPT_V6ONLY, g_v6only) : 0u;
@@ -652,10 +655,15 @@ static inline void serve(const Packet *p)
     const uint8_t type = option(msg, IDEMIP_DHCP4_OPT_MSG_TYPE)[0];
     const uint32_t xid = idemip_rd32(msg + 4u);
     const uint32_t ciaddr = idemip_rd32(msg + 12u);
-    const uint32_t to = (ciaddr != 0u && !g_loud) ? ciaddr : BROADCAST;
+    const uint32_t start = g_direct ? g_offer : BROADCAST;
+    const uint32_t to = (ciaddr != 0u && !g_loud) ? ciaddr : start;
     if (type == (uint8_t)IDEMIP_DHCP4_DISCOVER)
     {
-        server_says((uint8_t)IDEMIP_DHCP4_OFFER, xid, g_offer, BROADCAST);
+        server_says((uint8_t)IDEMIP_DHCP4_OFFER, xid, g_offer, start);
+    }
+    if (type == (uint8_t)IDEMIP_DHCP4_INFORM)
+    {
+        server_says((uint8_t)IDEMIP_DHCP4_ACK, xid, 0u, ciaddr);
     }
     if (type == (uint8_t)IDEMIP_DHCP4_REQUEST)
     {
@@ -896,6 +904,15 @@ static inline IdemIpStatus assign(uint32_t addr, uint32_t gw, embed_bool is_firs
     Ip4Config.assign(u.conf);
     return conf()->status;
 }
+
+#if IDEMIP_ENABLE_DHCP4_INFORM && IDEMIP_ENABLE_UDP
+static inline IdemIpStatus inform(void)
+{
+    conf()->tick_args = (Ip4ConfigTickArgs){.now_ms = g_now, .rand = draw()};
+    Ip4Config.inform(u.conf);
+    return conf()->status;
+}
+#endif
 
 static inline IdemIpStatus take_out(uint32_t addr)
 {

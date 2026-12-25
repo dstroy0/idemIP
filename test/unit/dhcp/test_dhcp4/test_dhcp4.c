@@ -78,8 +78,13 @@ static void check_canary(const uint8_t *w, size_t cap)
     }
 }
 
+// The random word of each message that comes in. This one gives the middle of each span.
+#define RAND_MIDDLE 0x80008000u
+static uint32_t g_rand;
+
 void setUp(void)
 {
+    g_rand = RAND_MIDDLE;
     idemip_test_borrow(&work_a, WORK_A_BYTES, idemip_owner_dhcp4);
     idemip_test_borrow(&work_b, WORK_B_BYTES, idemip_owner_dhcp4);
     arm(work_a, WORK_A_BYTES);
@@ -426,6 +431,7 @@ static void msg_end(void)
 
 static void feed(uint8_t *w)
 {
+    IDEMIP_DHCP4_IO(w)->input_args.rand = g_rand;
     IDEMIP_DHCP4_IO(w)->input_args.msg = g_msg;
     IDEMIP_DHCP4_IO(w)->input_args.len = g_msg_len;
     IDEMIP_DHCP4_IO(w)->input_args.src = IP_SERVER;
@@ -737,6 +743,9 @@ void test_an_option_running_off_the_end_of_the_area_discards_the_message(void)
 // indicates that the 'file' field contains DHCP options), followed by the 'sname' field." Options in
 // either field are read the same way as the ones in the option area, so an option that runs off the
 // end of either field discards the message just as one in the option area does.
+//
+// RFC 2131 sec 4.1: "Any individual option in the 'options', 'sname' and 'file' fields MUST be entirely contained in
+// that field."
 void test_an_option_running_off_the_end_of_an_overloaded_field_discards_the_message(void)
 {
     static const struct
@@ -1666,6 +1675,11 @@ void test_a_message_past_the_longest_datagram_is_discarded(void)
 
 // Table 4's SELECTING column: broadcast, server-ip MUST, requested-ip MUST, 'ciaddr' zero. sec 4.4.1:
 // "The DHCPREQUEST message contains the same 'xid' as the DHCPOFFER message."
+//
+// RFC 2131 sec 3.1: "The 'requested IP address' option MUST be set to the value of 'yiaddr' in the DHCPOFFER message
+// from the server."
+// RFC 2131 sec 3.1: "the DHCPREQUEST message MUST use the same value in the DHCP message header's 'secs' field and be
+// sent to the same IP broadcast address as the original DHCPDISCOVER message."
 void test_the_request_out_of_selecting_names_the_server_and_the_address(void)
 {
     to_selecting(work_a);
@@ -1699,6 +1713,28 @@ void test_an_ack_with_no_t1_or_t2_takes_the_section_445_defaults(void)
     TEST_ASSERT_EQUAL_UINT32(3600u, IDEMIP_DHCP4_IO(work_a)->t1_s);
     TEST_ASSERT_EQUAL_UINT32(6300u, IDEMIP_DHCP4_IO(work_a)->t2_s);
     TEST_ASSERT_EQUAL_HEX32(IP_OFFER, IDEMIP_DHCP4_IO(work_a)->offered_ip);
+}
+
+// sec 4.4.5: "Times T1 and T2 SHOULD be chosen with some random 'fuzz' around a fixed value". The least word gives
+// the least times, 1/32 of the lease under the defaults, and the greatest word nearly the same over them. The times
+// that a server gives stay as they are.
+void test_the_default_times_have_a_random_part(void)
+{
+    static const uint32_t words[4] = {0u, 0xFFFFFFFFu, 0x8000FFFFu, 0xFFFF8000u};
+    static const uint32_t t1_s[4] = {3375u, 3824u, 3824u, 3600u};
+    static const uint32_t t2_s[4] = {6075u, 6524u, 6300u, 6524u};
+    for (size_t i = 0u; i < 4u; i++)
+    {
+        g_rand = words[i];
+        Dhcp4.clear(work_a);
+        to_bound(work_a, 7200u);
+        TEST_ASSERT_EQUAL_UINT32(t1_s[i], IDEMIP_DHCP4_IO(work_a)->t1_s);
+        TEST_ASSERT_EQUAL_UINT32(t2_s[i], IDEMIP_DHCP4_IO(work_a)->t2_s);
+        Dhcp4.clear(work_a);
+        to_bound(work_a, IDEMIP_DHCP4_TIME_INFINITE - 1u);
+        TEST_ASSERT_LESS_THAN_UINT32(IDEMIP_DHCP4_IO(work_a)->t2_s, IDEMIP_DHCP4_IO(work_a)->t1_s);
+        TEST_ASSERT_LESS_THAN_UINT32(IDEMIP_DHCP4_TIME_INFINITE - 1u, IDEMIP_DHCP4_IO(work_a)->t2_s);
+    }
 }
 
 // RFC 2132 sec 9.11 and sec 9.12 let the server name T1 and T2, and RFC 2131 sec 4.4.5 requires "T1 MUST be
@@ -2034,6 +2070,11 @@ void test_a_renewing_retransmission_waits_half_the_time_left_to_t2(void)
 // a uniform random number chosen from the range -1 to +1 ... The delay before the next retransmission
 // SHOULD be 8 seconds ... The retransmission delay SHOULD be doubled with subsequent retransmissions
 // up to a maximum of 64 seconds." A random word of 0 draws the low end of each span.
+//
+// RFC 2131 sec 4.1: "The client MUST adopt a retransmission strategy that incorporates a randomized exponential backoff
+// algorithm to determine the delay between retransmissions."
+// RFC 2131 sec 4.1: "The delay between retransmissions SHOULD be chosen to allow sufficient time for replies from the
+// server to be delivered"
 void test_the_discover_backoff_doubles_from_four_seconds_to_sixty_four(void)
 {
     to_selecting(work_a);
@@ -2057,6 +2098,9 @@ void test_the_discover_backoff_doubles_from_four_seconds_to_sixty_four(void)
 // The same delay drawn from the top of the range: the jitter never puts the deadline more than one
 // second past the doubled value. The first DHCPDISCOVER went out at 1000 ms with the low word, so its
 // retransmission falls at 4000 and the one after it doubles 4 seconds to 8.
+//
+// RFC 2131 sec 4.1: "The client MUST adopt a retransmission strategy that incorporates a randomized exponential backoff
+// algorithm to determine the delay between retransmissions."
 void test_the_backoff_jitter_stays_inside_one_second(void)
 {
     to_selecting(work_a);
@@ -2235,6 +2279,9 @@ void test_a_client_message_type_from_a_server_is_discarded(void)
 
 // RFC 2132 sec 2: "The length octet is followed by 'length' octets of data", so an option whose data
 // runs past the message is not one and the message is discarded.
+//
+// RFC 2131 sec 4.1: "Any individual option in the 'options', 'sname' and 'file' fields MUST be entirely contained in
+// that field."
 void test_an_option_running_past_the_message_is_discarded(void)
 {
     to_selecting(work_a);
@@ -2386,6 +2433,10 @@ void test_a_message_shorter_than_the_fixed_part_is_discarded(void)
 // sec 4.4.2: "The client begins in INIT-REBOOT state and sends a DHCPREQUEST message. The client MUST
 // insert its known network address as a 'requested IP address' option ... The client MUST NOT include
 // a 'server identifier' in the DHCPREQUEST message. The client then broadcasts the DHCPREQUEST."
+//
+// RFC 2131 sec 3.2: "As the client has not received its network address, it MUST NOT fill in the 'ciaddr' field."
+// RFC 2131 sec 4.4.2: "The client MUST insert its known network address as a 'requested IP address' option in the
+// DHCPREQUEST message."
 void test_a_known_address_reboots_with_a_broadcast_request(void)
 {
     bind_ok(work_a, &g_cfg_a);
@@ -2495,6 +2546,36 @@ void test_a_decline_names_the_address_already_in_use(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_INIT, IDEMIP_DHCP4_IO(work_a)->state);
 }
 
+// Table 5 has the 'message' option as "SHOULD" in a DHCPDECLINE and a DHCPRELEASE alone. RFC 2132 sec 9.9: a client
+// uses it "to indicate the why the client declined the offered parameters."
+//
+// RFC 2131 sec 4.4.1: "Message SHOULD NOT SHOULD NOT SHOULD"
+void test_a_decline_and_a_release_say_why(void)
+{
+    static const char used[] = "already in use";
+    static const char over[] = "relinquishing";
+    uint8_t n = 0u;
+    to_selecting(work_a);
+    TEST_ASSERT_NULL(opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_MESSAGE, NULL));
+    Dhcp4.clear(work_a);
+    to_bound(work_a, 7200u);
+    TEST_ASSERT_NULL(opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_MESSAGE, NULL));
+    Dhcp4.decline(work_a);
+    build_ok(work_a);
+    const uint8_t *found = opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_MESSAGE, &n);
+    TEST_ASSERT_NOT_NULL(found);
+    TEST_ASSERT_EQUAL_UINT8(sizeof used - 1u, n);
+    TEST_ASSERT_EQUAL_MEMORY(used, found, sizeof used - 1u);
+    Dhcp4.clear(work_a);
+    to_bound(work_a, 7200u);
+    Dhcp4.release(work_a);
+    build_ok(work_a);
+    found = opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_MESSAGE, &n);
+    TEST_ASSERT_NOT_NULL(found);
+    TEST_ASSERT_EQUAL_UINT8(sizeof over - 1u, n);
+    TEST_ASSERT_EQUAL_MEMORY(over, found, sizeof over - 1u);
+}
+
 // sec 3.1 point 5: the client "SHOULD wait a minimum of ten seconds before restarting the
 // configuration process to avoid excessive network traffic in case of looping". A restart before then
 // is BUSY, since a later call makes progress.
@@ -2530,6 +2611,8 @@ void test_a_decline_before_the_ack_is_refused(void)
 // sec 4.4.3: "The client places its own network address in the 'ciaddr' field. The client SHOULD NOT
 // request lease time parameters", and Table 5 makes the requested address and the server identifier
 // both MUST NOT for a DHCPINFORM.
+//
+// RFC 2131 sec 4.4.3: "DHCPINFORM messages MUST be directed to the 'DHCP server' UDP port."
 void test_an_inform_carries_the_external_address_and_no_lease_options(void)
 {
     bind_ok(work_a, &g_cfg_a);
@@ -3877,6 +3960,11 @@ void test_the_profile_refuses_each_option_that_it_leaves_out(void)
     cfg = g_cfg_anon;
     cfg.fqdn_update = IDEMIP_DHCP4_FQDN_UPDATE_SERVER;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, anon_bind(&cfg));
+    static const uint8_t vendor_class[1] = {'c'};
+    cfg = g_cfg_anon;
+    cfg.vendor_class = vendor_class;
+    cfg.vendor_class_len = 1u;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, anon_bind(&cfg));
 }
 
 #if IDEMIP_ENABLE_DHCP4_CLIENT_ID
@@ -4027,4 +4115,230 @@ void test_the_profile_asks_for_no_earlier_address(void)
     start_at(work_a, 0u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
 }
+#endif
+
+// The options that RFC 2131 Table 5 has a rule for, and the fields that are the same in each message.
+static void table_5(uint8_t type, const char *codes)
+{
+    static const uint8_t rules[] = {IDEMIP_DHCP4_OPT_REQUESTED_IP, IDEMIP_DHCP4_OPT_LEASE_TIME,
+                                    IDEMIP_DHCP4_OPT_SERVER_ID,    IDEMIP_DHCP4_OPT_PARAM_LIST,
+                                    IDEMIP_DHCP4_OPT_MESSAGE,      IDEMIP_DHCP4_OPT_MAX_MSG_SIZE};
+    unsigned count = 0u;
+    unsigned seen = 0u;
+    build_ok(work_a);
+    TEST_ASSERT_EQUAL_UINT8(type, IDEMIP_DHCP4_IO(work_a)->msg_type);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_OP_BOOTREQUEST, g_out[IDEMIP_DHCP4_MSG_OFF_OP]);
+    TEST_ASSERT_EQUAL_HEX32(XID_A, get32(g_out + IDEMIP_DHCP4_MSG_OFF_XID));
+    TEST_ASSERT_EQUAL_HEX16(0u, get16(g_out + IDEMIP_DHCP4_MSG_OFF_SECS));
+    TEST_ASSERT_EQUAL_HEX16(0u, get16(g_out + IDEMIP_DHCP4_MSG_OFF_FLAGS) & (uint16_t)~IDEMIP_DHCP4_FLAG_BROADCAST);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(g_mac_a, g_out + IDEMIP_DHCP4_MSG_OFF_CHADDR, 6);
+    for (size_t i = 0u; i < sizeof rules; i++)
+    {
+        const embed_bool there = (embed_bool)(opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, rules[i], NULL) != NULL);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(codes[i] == 'x', there, "the option");
+        count += there ? 1u : 0u;
+    }
+    // The table leaves no other option to a DHCPDECLINE and a DHCPRELEASE, and the client has none for the others.
+    for (size_t at = IDEMIP_DHCP4_MSG_OFF_OPTIONS; g_out[at] != IDEMIP_DHCP4_OPT_END; at += 2u + (size_t)g_out[at + 1u])
+    {
+        seen++;
+    }
+    TEST_ASSERT_EQUAL_UINT(count + 1u + IDEMIP_ENABLE_DHCP4_CLIENT_ID, seen);
+#if IDEMIP_ENABLE_DHCP4_CLIENT_ID
+    check_client_id(IAID_A);
+#endif
+}
+
+// Each column of codes is an option of the table: the address, the lease time, the server, the list, the message, the
+// size.
+//
+// RFC 2131 sec 2: "The 'client identifier' chosen by a DHCP client MUST be unique to that client within the subnet to
+// which the client is attached."
+// RFC 2131 sec 2: "it MUST use that same identifier in all subsequent messages"
+// RFC 2131 sec 2: "They MUST be set to zero by clients and ignored by servers and relay agents."
+// RFC 2131 sec 2: "MBZ: MUST BE ZERO (reserved for future use)"
+// RFC 2131 sec 3.1: "The client broadcasts a DHCPREQUEST message that MUST include the 'server identifier' option to
+// indicate which server it has selected"
+// RFC 2131 sec 3.1: "the DHCPREQUEST message MUST use the same value in the DHCP message header's 'secs' field and be
+// sent to the same IP broadcast address as the original DHCPDISCOVER message."
+// RFC 2131 sec 3.1: "it MUST use the same 'client identifier' in the DHCPRELEASE message."
+// RFC 2131 sec 3.2: "the client MUST use the same 'client identifier' in the DHCPREQUEST message."
+// RFC 2131 sec 3.5: "If the client includes a list of parameters in a DHCPDISCOVER message, it MUST include that list
+// in any subsequent DHCPREQUEST messages."
+// RFC 2131 sec 3.5: "The client SHOULD include the 'maximum DHCP message size' option to let the server know how large
+// the server may make its DHCP messages"
+// RFC 2131 sec 4.2: "the client MUST use the same 'client identifier' in all subsequent messages"
+// RFC 2131 sec 4.4.1: "The client MUST include its hardware address in the 'chaddr' field, if necessary for delivery of
+// DHCP reply messages."
+// RFC 2131 sec 4.4.1: "it MUST include that list in all subsequent messages."
+// RFC 2131 sec 4.4.1: "Requested IP address MAY MUST (in MUST"
+// RFC 2131 sec 4.4.1: "MUST NOT INIT-REBOOT) MUST NOT (INFORM) MUST NOT (in (DHCPRELEASE)"
+// RFC 2131 sec 4.4.1: "IP address lease time MAY MAY MUST NOT (DISCOVER) MUST NOT (INFORM)"
+// RFC 2131 sec 4.4.1: "Server identifier MUST NOT MUST (after MUST SELECTING) MUST NOT (after"
+// RFC 2131 sec 4.4.1: "Parameter request list MAY MAY MUST NOT"
+// RFC 2131 sec 4.4.1: "Maximum message size MAY MAY MUST NOT"
+// RFC 2131 sec 4.4.1: "Message SHOULD NOT SHOULD NOT SHOULD"
+// RFC 2131 sec 4.4.1: "Site-specific MAY MAY MUST NOT All others MAY MAY MUST NOT"
+// RFC 2131 sec 4.4.2, sec 4.4.5: "MUST NOT include a 'server identifier' in the DHCPREQUEST message."
+void test_each_message_keeps_to_table_5(void)
+{
+    uint8_t list[16];
+    uint8_t len = 0u;
+    uint8_t again = 0u;
+    bind_ok(work_a, &g_cfg_a);
+    start_at(work_a, 0u, 0u);
+    tick_at(work_a, 1000u, 0u);
+    table_5((uint8_t)IDEMIP_DHCP4_DISCOVER, ".x.x.x");
+    const uint8_t *const asked = opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_PARAM_LIST, &len);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT8(sizeof list, len);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = list, .src = asked, .bytes = len);
+    offer_in(work_a, 7200u);
+    table_5((uint8_t)IDEMIP_DHCP4_REQUEST, "xxxx.x");
+    // RFC 2131 sec 3.5 and sec 4.4.1: the list of the DHCPDISCOVER is that of the DHCPREQUEST too.
+    const uint8_t *const same = opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_PARAM_LIST, &again);
+    TEST_ASSERT_EQUAL_UINT8(len, again);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(list, same, len);
+
+    Dhcp4.clear(work_a);
+    to_bound(work_a, 7200u);
+    tick_at(work_a, 3601000u, 0u);
+    table_5((uint8_t)IDEMIP_DHCP4_REQUEST, ".x.x.x");
+    tick_at(work_a, 6301000u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_REBINDING, IDEMIP_DHCP4_IO(work_a)->state);
+    table_5((uint8_t)IDEMIP_DHCP4_REQUEST, ".x.x.x");
+    Dhcp4.release(work_a);
+    table_5((uint8_t)IDEMIP_DHCP4_RELEASE, "..x.x.");
+
+    Dhcp4.clear(work_a);
+    to_bound(work_a, 7200u);
+    Dhcp4.decline(work_a);
+    table_5((uint8_t)IDEMIP_DHCP4_DECLINE, "x.x.x.");
+
+    Dhcp4.clear(work_a);
+    bind_ok(work_a, &g_cfg_a);
+    IDEMIP_DHCP4_IO(work_a)->offered_ip = IP_OFFER;
+    start_at(work_a, 0u, 0u);
+    tick_at(work_a, 0u, 0u);
+    table_5((uint8_t)IDEMIP_DHCP4_REQUEST, "xx.x.x");
+
+    Dhcp4.clear(work_a);
+    bind_ok(work_a, &g_cfg_a);
+    IDEMIP_DHCP4_IO(work_a)->offered_ip = IP_OFFER;
+    IDEMIP_DHCP4_IO(work_a)->start_args.xid = XID_A;
+    Dhcp4.inform(work_a);
+    table_5((uint8_t)IDEMIP_DHCP4_INFORM, "...x.x");
+}
+
+// --- the vendor class identifier, RFC 2132 sec 9.13 ---------------------------
+
+static const uint8_t g_class[] = {'a', 'c', 'm', 'e'};
+
+static IdemIpStatus class_bind(const uint8_t *vendor_class, uint8_t len)
+{
+    static IdemIpDhcp4Cfg cfg;
+    cfg = g_cfg_a;
+    cfg.vendor_class = vendor_class;
+    cfg.vendor_class_len = len;
+    Dhcp4.clear(work_a);
+    IDEMIP_DHCP4_IO(work_a)->bind_args.cfg = &cfg;
+    Dhcp4.bind(work_a);
+    return IDEMIP_DHCP4_IO(work_a)->status;
+}
+
+// A build without the feature cannot send the option, so bind refuses it. A length of zero asks for none.
+void test_bind_takes_a_vendor_class_with_the_feature_alone(void)
+{
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_DHCP4_VENDOR_CLASS ? IDEMIP_OK : IDEMIP_ERR,
+                          class_bind(g_class, sizeof g_class));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, class_bind(NULL, 0u));
+}
+
+#if IDEMIP_ENABLE_DHCP4_VENDOR_CLASS
+
+static void class_expect(uint8_t type, const uint8_t *want, uint8_t len)
+{
+    uint8_t n = 0u;
+    build_ok(work_a);
+    TEST_ASSERT_EQUAL_UINT8(type, IDEMIP_DHCP4_IO(work_a)->msg_type);
+    const uint8_t *const found = opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_VENDOR_CLASS, &n);
+    if (want == NULL)
+    {
+        TEST_ASSERT_NULL(found);
+        return;
+    }
+    TEST_ASSERT_NOT_NULL(found);
+    TEST_ASSERT_EQUAL_UINT8(len, n);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, found, len);
+    TEST_ASSERT_NOT_NULL(opt_find(g_out, IDEMIP_DHCP4_IO(work_a)->len, IDEMIP_DHCP4_OPT_MSG_TYPE, NULL));
+}
+
+static void class_answer(uint8_t type)
+{
+    msg_begin(XID_A, IP_OFFER, type, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_LEASE_TIME, 3600u);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_end();
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+}
+
+// RFC 2131 Table 5 has the option in a DHCPDISCOVER, a DHCPREQUEST and a DHCPINFORM, and "MUST NOT" in a DHCPDECLINE
+// and a DHCPRELEASE.
+//
+// RFC 2131 sec 4.2: "The client implementation of DHCP SHOULD provide a mechanism for the user to select directly the
+// 'vendor class identifier' values."
+// RFC 2131 sec 4.4.1: "Vendor class identifier MAY MAY MUST NOT"
+void test_the_vendor_class_goes_in_each_message_that_asks(void)
+{
+    static const uint8_t ends[2] = {(uint8_t)IDEMIP_DHCP4_DECLINE, (uint8_t)IDEMIP_DHCP4_RELEASE};
+    static uint8_t wide[100];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = wide, .val = 'w', .bytes = sizeof wide);
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        const uint8_t *const want = (i == 0u) ? g_class : wide;
+        const uint8_t len = (uint8_t)((i == 0u) ? sizeof g_class : sizeof wide);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, class_bind(want, len));
+        start_at(work_a, 0u, 0u);
+        tick_at(work_a, 1000u, 0u);
+        class_expect((uint8_t)IDEMIP_DHCP4_DISCOVER, want, len);
+        class_answer((uint8_t)IDEMIP_DHCP4_OFFER);
+        class_expect((uint8_t)IDEMIP_DHCP4_REQUEST, want, len);
+        class_answer((uint8_t)IDEMIP_DHCP4_ACK);
+        if (i == 0u)
+        {
+            Dhcp4.decline(work_a);
+        }
+        else
+        {
+            Dhcp4.release(work_a);
+        }
+        class_expect(ends[i], NULL, 0u);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, class_bind(want, len));
+        IDEMIP_DHCP4_IO(work_a)->start_args.xid = XID_A;
+        IDEMIP_DHCP4_IO(work_a)->offered_ip = IP_OFFER;
+        Dhcp4.inform(work_a);
+        class_expect((uint8_t)IDEMIP_DHCP4_INFORM, want, len);
+    }
+}
+
+// A length with no octets, and a message that is longer than the client sends.
+void test_bind_refuses_an_unusable_vendor_class(void)
+{
+    static const uint8_t wide[255] = {'w'};
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, class_bind(NULL, 1u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, class_bind(wide, sizeof wide));
+#if IDEMIP_ENABLE_DHCP4_CLIENT_ID
+    static const uint8_t duid[IDEMIP_DHCP4_DUID_MAX] = {0x00, 0x04};
+    static IdemIpDhcp4Cfg cfg;
+    cfg = g_cfg_a;
+    cfg.duid = duid;
+    cfg.duid_len = (uint16_t)sizeof duid;
+    cfg.vendor_class = wide;
+    cfg.vendor_class_len = sizeof wide;
+    IDEMIP_DHCP4_IO(work_a)->bind_args.cfg = &cfg;
+    Dhcp4.bind(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP4_IO(work_a)->status);
+#endif
+}
+
 #endif

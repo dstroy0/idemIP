@@ -2284,6 +2284,27 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RATE_TOKEN_MS >= 1u && IDEMIP_DHCP6_RATE_TOKEN_
 #endif
 
 /**
+ * @brief RFC 2132 sec 9.13 vendor class identifier of the DHCPv4 client: 1 on, 0 off.
+ *
+ * RFC 2132 sec 9.13: "This option is used by DHCP clients to optionally identify the vendor type and
+ * configuration of a DHCP client." The interface gives the identifier in IdemIpDhcp4Cfg::vendor_class. With 0,
+ * the client sends no option 60, and bind refuses a configuration that has an identifier.
+ */
+#ifndef IDEMIP_ENABLE_DHCP4_VENDOR_CLASS
+#define IDEMIP_ENABLE_DHCP4_VENDOR_CLASS 1
+#endif
+
+/**
+ * @brief The DHCPINFORM of a static address (RFC 2131 sec 3.4): 1 on, 0 off.
+ *
+ * With 1, Ip4Config.inform asks a server for the name servers and the routes of the network of a static address. With
+ * 0, Ip4Config has no such entry.
+ */
+#ifndef IDEMIP_ENABLE_DHCP4_INFORM
+#define IDEMIP_ENABLE_DHCP4_INFORM 1
+#endif
+
+/**
  * @brief RFC 3203 DHCPFORCERENEW with the RFC 6704 authentication: 1 on, 0 off.
  *
  * RFC 6704 sec 3: "The Forcerenew message MUST be authenticated using either [RFC3118] or the proposed
@@ -3777,7 +3798,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_OUT_SEG_BYTES > 60u && IDEMIP_TCP_OUT_SEG_BYTES <
 // it; a build that wants BOOTP's 128-octet boot file name raises this macro.
 //
 // dhcp4 holds no table, so this region is the whole borrow and carries the operand block of dhcp4.h
-// as well as the context: 264 and 104 octets on a target with 8-octet pointers. The operand block
+// as well as the context: 272 and 104 octets on a target with 8-octet pointers. The operand block
 // holds the decoded server lists and routes, so a raise of IDEMIP_DHCP4_DNS_MAX, IDEMIP_DHCP4_NTP_MAX
 // or IDEMIP_DHCP4_ROUTE_MAX also raises this macro. RFC 4039 adds 8 octets to the context: the time of
 // the DHCPDISCOVER, from which the lease of a rapid DHCPACK runs. RFC 4702 adds the name of option 81
@@ -3788,7 +3809,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_OUT_SEG_BYTES > 60u && IDEMIP_TCP_OUT_SEG_BYTES <
 #define IDEMIP_DHCP4_FQDN_BYTES (IDEMIP_ENABLE_DHCP4_FQDN * IDEMIP_ROUND_UP(IDEMIP_DHCP4_FQDN_MAX + 5u, 8u))
 #ifndef IDEMIP_DHCP4_CTX_BYTES
 #define IDEMIP_DHCP4_CTX_BYTES                                                                                         \
-    (368u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) + (8u * IDEMIP_ENABLE_DHCP4_RAPID_COMMIT) +                            \
+    (376u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) + (8u * IDEMIP_ENABLE_DHCP4_RAPID_COMMIT) +                            \
      (152u * IDEMIP_ENABLE_DHCP4_FORCERENEW) + IDEMIP_DHCP4_FQDN_BYTES)
 #endif
 #define IDEMIP_DHCP4_BORROW (IDEMIP_DHCP4_CTX_BYTES)

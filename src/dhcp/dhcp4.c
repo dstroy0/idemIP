@@ -190,6 +190,12 @@ typedef struct
 // DHCPDISCOVER alone, which has no server and no requested address, so they add nothing here.
 #define DHCP4_OPTS_MAX (3u + 4u + 6u + 6u + 6u + (2u + DHCP4_PARAM_COUNT) + 1u)
 
+// Why the client gives an address back, for the 'message' option (sec 9.9). RFC 2131 Table 2 has the words.
+static const char dhcp4_in_use[] = "already in use";
+static const char dhcp4_over[] = "relinquishing";
+EMBED_STATIC_ASSERT(3u + 6u + 6u + 2u + (sizeof dhcp4_in_use - 1u) + 1u <= DHCP4_OPTS_MAX,
+                    "a DHCPDECLINE is no longer than the longest DHCPREQUEST");
+
 // The octets of RFC 6704 option 145, which only a client that asks for the DHCPFORCERENEW sends.
 #define DHCP4_NONCE_CAPABLE_SPAN 3u
 EMBED_STATIC_ASSERT(IDEMIP_DHCP4_FIXED_LEN + DHCP4_OPTS_MAX + DHCP4_NONCE_CAPABLE_SPAN <= IDEMIP_DHCP4_MSG_BOOTP_MIN,
@@ -309,6 +315,13 @@ static uint32_t dhcp4_half_left(IdemIpMs now, IdemIpMs deadline, embed_bool time
 // doubled with each one to a maximum of 64, "randomized by the value of a uniform random number
 // chosen from the range -1 to +1". sec 4.4.5 replaces that in RENEWING and REBINDING with half the
 // time left to T2 and to the expiry.
+//
+// RFC 2131 sec 4.1: "The client MUST adopt a retransmission strategy that incorporates a randomized exponential backoff
+// algorithm to determine the delay between retransmissions."
+// RFC 2131 sec 4.1: "The delay between retransmissions SHOULD be chosen to allow sufficient time for replies from the
+// server to be delivered"
+// RFC 2131 sec 4.1: "The delay before the next retransmission SHOULD be 8 seconds randomized by the value of a uniform
+// number chosen from the range -1 to +1."
 static uint32_t dhcp4_backoff(const Dhcp4Ctx *ctx, uint32_t rand)
 {
     uint32_t base;
@@ -675,6 +688,9 @@ static void dhcp4_octet(Dhcp4Opts *o, uint8_t code, uint8_t octet)
 // end are the tag alone. False when an option's length runs past the region, which makes the message
 // one to discard. Option 52 says which other regions hold options, so only the 'options' field gives
 // it.
+//
+// RFC 2131 sec 4.1: "Any individual option in the 'options', 'sname' and 'file' fields MUST be entirely contained in
+// that field."
 static embed_bool dhcp4_walk(const uint8_t *base, size_t bytes, Dhcp4Opts *o, embed_bool options_field)
 {
     size_t i = 0;
@@ -941,6 +957,16 @@ static void dhcp4_nonce(Dhcp4Ctx *ctx, const Dhcp4Opts *o)
 }
 #endif
 
+// One time of the lease with its random part. RFC 2131 sec 4.4.5: "Times T1 and T2 SHOULD be chosen with some random
+// 'fuzz' around a fixed value, to avoid synchronization of client reacquisition." The part goes from 1/32 of the lease
+// under @p middle to nearly 1/32 over it, so T1 stays less than T2, and T2 less than the lease. @p word has 16 bits.
+static uint32_t dhcp4_fuzz(uint32_t middle, uint32_t lease, uint32_t word)
+{
+    const uint32_t width = lease >> 4;
+    // Explicit cast widens the width for the product, and the shift makes the product less than the width.
+    return (middle - (width >> 1)) + (uint32_t)(((uint64_t)width * word) >> 16);
+}
+
 // The lease a DHCPACK carried, and the sec 4.4.5 times over it. T1 and T2 default to "(0.5 *
 // duration_of_lease)" and "(0.875 * duration_of_lease)", both exact as shifts, and sec 4.4.5 requires
 // "T1 MUST be earlier than T2, which, in turn, MUST be earlier than the time at which the client's
@@ -954,8 +980,9 @@ static void dhcp4_lease(uint8_t *work, const Dhcp4Opts *o, const uint8_t *msg)
         ctx->lease_s = o->lease_s;
     }
     uint32_t lease = ctx->lease_s;
-    uint32_t t1 = lease >> 1;
-    uint32_t t2 = lease - (lease >> 3);
+    const uint32_t word = DHCP4_IO(work)->input_args.rand;
+    uint32_t t1 = dhcp4_fuzz(lease >> 1, lease, word & 0xFFFFu);
+    uint32_t t2 = dhcp4_fuzz(lease - (lease >> 3), lease, word >> 16);
     if (dhcp4_timed(lease))
     {
         // sec 4.4.5 makes each of T1 and T2 "configurable by the server through options" with its own
@@ -1040,6 +1067,9 @@ static void dhcp4_v6only_stop(uint8_t *work, uint32_t wait_s)
 // sec 4.4.1: an offer is collected in SELECTING, and the selected one supplies the 'server identifier'
 // that sec 3.1 makes the DHCPREQUEST carry, so an offer without option 54 cannot be selected. The
 // first acceptable offer is taken, which sec 4.4.1 permits: "e.g., the first DHCPOFFER message".
+//
+// RFC 2131 sec 3.1: "The 'requested IP address' option MUST be set to the value of 'yiaddr' in the DHCPOFFER message
+// from the server."
 static embed_bool dhcp4_offer(uint8_t *work, const Dhcp4Opts *o, const uint8_t *msg)
 {
     Dhcp4Ctx *ctx = DHCP4_CTX(work);
@@ -1371,6 +1401,15 @@ static size_t dhcp4_opt_u32(uint8_t *out, size_t at, uint8_t code, uint32_t v)
     return at + 6u;
 }
 
+// One option of @p len octets of data.
+static size_t dhcp4_opt_octets(uint8_t *out, size_t at, uint8_t code, const void *data, uint8_t len)
+{
+    out[at] = code;
+    out[at + 1u] = len;
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = out + at + 2u, .at = data, .size = len);
+    return at + 2u + len;
+}
+
 #if IDEMIP_ENABLE_DHCP4_FQDN
 // Option 81 in the one or two instances that its length needs. RFC 3396 sec 4 splits a long option and
 // keeps the order of its octets. RFC 4702 sec 2.1 has the client set the O bit and the MBZ bits to 0, and
@@ -1431,6 +1470,9 @@ static size_t dhcp4_need(const IdemIpDhcp4Cfg *cfg)
 #if IDEMIP_ENABLE_DHCP4_FORCERENEW
     widest += cfg->forcerenew ? DHCP4_NONCE_CAPABLE_SPAN : 0u;
 #endif
+#if IDEMIP_ENABLE_DHCP4_VENDOR_CLASS
+    widest += (cfg->vendor_class_len != 0u) ? 2u + (size_t)cfg->vendor_class_len : 0u;
+#endif
     (void)cfg;
     return (widest > IDEMIP_DHCP4_MSG_BOOTP_MIN) ? widest : IDEMIP_DHCP4_MSG_BOOTP_MIN;
 }
@@ -1452,6 +1494,13 @@ static void dhcp4_add(uint8_t *codes, uint8_t *count, uint8_t code, embed_bool w
 }
 
 #if IDEMIP_ENABLE_DHCP4_CLIENT_ID
+// RFC 2131 sec 2: "The 'client identifier' chosen by a DHCP client MUST be unique to that client within the subnet to
+// which the client is attached."
+//
+// RFC 2131 sec 2: "it MUST use that same identifier in all subsequent messages"
+// RFC 2131 sec 3.1: "it MUST use the same 'client identifier' in the DHCPRELEASE message."
+// RFC 2131 sec 3.2: "the client MUST use the same 'client identifier' in the DHCPREQUEST message."
+// RFC 2131 sec 4.2: "the client MUST use the same 'client identifier' in all subsequent messages"
 static size_t dhcp4_opt_client_id(uint8_t *out, size_t at, const IdemIpDhcp4Cfg *cfg)
 {
     out[at] = IDEMIP_DHCP4_OPT_CLIENT_ID;
@@ -1546,6 +1595,15 @@ static size_t dhcp4_opt(uint8_t *work, uint8_t *out, size_t at, uint8_t code, ui
     case IDEMIP_DHCP4_OPT_NONCE_CAPABLE:
         return dhcp4_opt_u8(out, at, code, IDEMIP_DHCP4_AUTH_HMAC_MD5);
 #endif
+#if IDEMIP_ENABLE_DHCP4_VENDOR_CLASS
+    case IDEMIP_DHCP4_OPT_VENDOR_CLASS:
+        return dhcp4_opt_octets(out, at, code, ctx->cfg->vendor_class, ctx->cfg->vendor_class_len);
+#endif
+    case IDEMIP_DHCP4_OPT_MESSAGE:
+        // Explicit casts narrow each length: the assert at the top holds them under one octet.
+        return (type == (uint8_t)IDEMIP_DHCP4_DECLINE)
+                   ? dhcp4_opt_octets(out, at, code, dhcp4_in_use, (uint8_t)(sizeof dhcp4_in_use - 1u))
+                   : dhcp4_opt_octets(out, at, code, dhcp4_over, (uint8_t)(sizeof dhcp4_over - 1u));
     case IDEMIP_DHCP4_OPT_MAX_MSG_SIZE: // sec 9.10's minimum legal value is 576
         return dhcp4_opt_u16(out, at, code, (uint16_t)IDEMIP_DHCP4_MSG_MIN);
     case IDEMIP_DHCP4_OPT_REQUESTED_IP:
@@ -1566,6 +1624,37 @@ static size_t dhcp4_opt(uint8_t *work, uint8_t *out, size_t at, uint8_t code, ui
 // RFC 1122 sec 3.3.6: "Hosts SHOULD use the Limited Broadcast address to broadcast to a connected network."
 // RFC 1812 sec 4.2.3.1: "SHOULD (by default) use the limited broadcast address (255.255.255.255) when originating an IP
 // broadcast destined for a connected (sub)network"
+// RFC 2131 sec 2: "They MUST be set to zero by clients and ignored by servers and relay agents."
+// RFC 2131 sec 2: "MBZ: MUST BE ZERO (reserved for future use)"
+// RFC 2131 sec 3.1: "The client broadcasts a DHCPREQUEST message that MUST include the 'server identifier' option to
+// indicate which server it has selected"
+// RFC 2131 sec 3.1: "the DHCPREQUEST message MUST use the same value in the DHCP message header's 'secs' field and be
+// sent to the same IP broadcast address as the original DHCPDISCOVER message."
+// RFC 2131 sec 3.2: "As the client has not received its network address, it MUST NOT fill in the 'ciaddr' field."
+// RFC 2131 sec 3.5: "If the client includes a list of parameters in a DHCPDISCOVER message, it MUST include that list
+// in any subsequent DHCPREQUEST messages."
+// RFC 2131 sec 3.5: "The client SHOULD include the 'maximum DHCP message size' option to let the server know how large
+// the server may make its DHCP messages"
+// RFC 2131 sec 4.1: "A client that can receive unicast IP datagrams before its protocol software has been configured
+// SHOULD clear the BROADCAST bit to 0."
+// RFC 2131 sec 4.2: "The client implementation of DHCP SHOULD provide a mechanism for the user to select directly the
+// 'vendor class identifier' values."
+// RFC 2131 sec 4.4.1: "The client MUST include its hardware address in the 'chaddr' field, if necessary for delivery of
+// DHCP reply messages."
+// RFC 2131 sec 4.4.1: "it MUST include that list in all subsequent messages."
+// RFC 2131 sec 4.4.1: "Requested IP address MAY MUST (in MUST"
+// RFC 2131 sec 4.4.1: "MUST NOT INIT-REBOOT) MUST NOT (INFORM) MUST NOT (in (DHCPRELEASE)"
+// RFC 2131 sec 4.4.1: "IP address lease time MAY MAY MUST NOT (DISCOVER) MUST NOT (INFORM)"
+// RFC 2131 sec 4.4.1: "Vendor class identifier MAY MAY MUST NOT"
+// RFC 2131 sec 4.4.1: "Server identifier MUST NOT MUST (after MUST SELECTING) MUST NOT (after"
+// RFC 2131 sec 4.4.1: "Parameter request list MAY MAY MUST NOT"
+// RFC 2131 sec 4.4.1: "Maximum message size MAY MAY MUST NOT"
+// RFC 2131 sec 4.4.1: "Message SHOULD NOT SHOULD NOT SHOULD"
+// RFC 2131 sec 4.4.1: "Site-specific MAY MAY MUST NOT All others MAY MAY MUST NOT"
+// RFC 2131 sec 4.4.2: "The client MUST insert its known network address as a 'requested IP address' option in the
+// DHCPREQUEST message."
+// RFC 2131 sec 4.4.2, sec 4.4.5: "MUST NOT include a 'server identifier' in the DHCPREQUEST message."
+// RFC 2131 sec 4.4.3: "DHCPINFORM messages MUST be directed to the 'DHCP server' UDP port."
 static void dhcp4_write(uint8_t *work)
 {
     Dhcp4Io *io = DHCP4_IO(work);
@@ -1701,6 +1790,13 @@ static void dhcp4_write(uint8_t *work)
     // request a lease time for the IP address". A caller that wants none leaves it zero.
     dhcp4_add(codes, &count, IDEMIP_DHCP4_OPT_LEASE_TIME, (embed_bool)(asks && (cfg->lease_s != 0u)));
     dhcp4_add(codes, &count, IDEMIP_DHCP4_OPT_PARAM_LIST, want_hints);
+#if IDEMIP_ENABLE_DHCP4_VENDOR_CLASS
+    // RFC 2131 Table 5: the option is "MAY" in each message that asks, and "MUST NOT" in the two others.
+    dhcp4_add(codes, &count, IDEMIP_DHCP4_OPT_VENDOR_CLASS, (embed_bool)(want_hints && (cfg->vendor_class_len != 0u)));
+#endif
+    // RFC 2131 Table 5: the 'message' option is "SHOULD" in a DHCPDECLINE and a DHCPRELEASE, and "SHOULD NOT" in the
+    // others. RFC 7844 sec 3 leaves it out.
+    dhcp4_add(codes, &count, IDEMIP_DHCP4_OPT_MESSAGE, (embed_bool)(!want_hints && !anonymous));
 #if IDEMIP_ENABLE_DHCP_ANONYMITY
     if (anonymous)
     {
@@ -1904,7 +2000,7 @@ static embed_bool dhcp4_anonymous_ok(const IdemIpDhcp4Cfg *cfg)
 {
 #if IDEMIP_ENABLE_DHCP_ANONYMITY
     if ((cfg->lease_s != 0u) || cfg->rapid_commit || cfg->forcerenew ||
-        (cfg->fqdn_update != IDEMIP_DHCP4_FQDN_UPDATE_NONE))
+        (cfg->fqdn_update != IDEMIP_DHCP4_FQDN_UPDATE_NONE) || (cfg->vendor_class_len != 0u))
     {
         return EMBED_FALSE;
     }
@@ -1969,17 +2065,34 @@ void idemip_dhcp4_bind(uint8_t *work)
     }
 #endif
 #if IDEMIP_ENABLE_DHCP4_FQDN
-    // RFC 1035 sec 2.3.4 limits a name to 255 octets. RFC 791 sec 3.1 limits the message, because no
-    // server has shown that it takes a datagram past 576 octets.
+    // RFC 1035 sec 2.3.4 limits a name to 255 octets.
     if ((cfg->fqdn_update > IDEMIP_DHCP4_FQDN_UPDATE_OFF) || (cfg->fqdn_len > IDEMIP_DHCP4_FQDN_WIRE_MAX) ||
-        ((cfg->fqdn_len != 0u) && ((cfg->fqdn == NULL) || !dhcp4_name_ok(cfg->fqdn, cfg->fqdn_len))) ||
-        (dhcp4_need(cfg) > IDEMIP_DHCP4_MSG_SEND_MAX))
+        ((cfg->fqdn_len != 0u) && ((cfg->fqdn == NULL) || !dhcp4_name_ok(cfg->fqdn, cfg->fqdn_len))))
     {
         return;
     }
 #else
     // A build without RFC 4702 cannot send option 81, so a configuration that asks for it is refused.
     if (cfg->fqdn_update != IDEMIP_DHCP4_FQDN_UPDATE_NONE)
+    {
+        return;
+    }
+#endif
+#if IDEMIP_ENABLE_DHCP4_VENDOR_CLASS
+    if ((cfg->vendor_class_len != 0u) && (cfg->vendor_class == NULL))
+    {
+        return;
+    }
+#else
+    // A build without option 60 refuses a configuration that asks for it.
+    if (cfg->vendor_class_len != 0u)
+    {
+        return;
+    }
+#endif
+#if IDEMIP_ENABLE_DHCP4_FQDN || IDEMIP_ENABLE_DHCP4_VENDOR_CLASS
+    // RFC 791 sec 3.1 limits the message, because no server has shown that it takes a datagram past 576 octets.
+    if (dhcp4_need(cfg) > IDEMIP_DHCP4_MSG_SEND_MAX)
     {
         return;
     }
