@@ -3750,7 +3750,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
      (IDEMIP_ENABLE_DHCP6_PD * (16u + (IDEMIP_DHCP6_PD_MAX * (29u + (21u * IDEMIP_ENABLE_DHCP6_PD_EXCLUDE))))))
 #ifndef IDEMIP_DHCP6_CTX_BYTES
 #define IDEMIP_DHCP6_CTX_BYTES                                                                                         \
-    (400u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) +                                                                      \
+    (408u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) +                                                                      \
      (IDEMIP_ENABLE_DHCP6_PD *                                                                                         \
       (32u + (72u * IDEMIP_DHCP6_PD_MAX) + (IDEMIP_ENABLE_DHCP6_PD_EXCLUDE * (16u + (32u * IDEMIP_DHCP6_PD_MAX))))))
 #endif
@@ -3846,7 +3846,7 @@ EMBED_STATIC_ASSERT((IDEMIP_IP6_CONFIG_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 // IDEMIP_ENABLE_IP_OUTPUT does too, and so does IDEMIP_ENABLE_FORWARD.
 #ifndef IDEMIP_DISPATCH_CTX_BYTES
 #define IDEMIP_DISPATCH_CTX_BYTES                                                                                      \
-    (560u + (48u * IDEMIP_ENABLE_TCP_AO) + (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE) +               \
+    (576u + (48u * IDEMIP_ENABLE_TCP_AO) + (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE) +               \
      (16u * IDEMIP_ENABLE_ICMP_PROBE) +                                                                                \
      ((32u + (32u * IDEMIP_ENABLE_FORWARD)) * (IDEMIP_ENABLE_IPV4 | IDEMIP_ENABLE_IPV6) * IDEMIP_ENABLE_IP_OUTPUT))
 #endif

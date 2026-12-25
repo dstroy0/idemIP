@@ -317,6 +317,36 @@ static embed_bool t_drain_loop(uint8_t *work)
 
 // --- phase 2, the services in dependency order -----------------------------
 
+#if IDEMIP_ENABLE_IPV6
+
+// The DHCPv6 client of each interface.
+static embed_bool t_service_ip6_config(uint8_t *work)
+{
+#if IDEMIP_RUNS_IP6_CONFIG
+    TickCtx *const ctx = T_CTX(work);
+    for (; ctx->if_cursor < (uint8_t)IDEMIP_NETIF_COUNT; ctx->if_cursor++)
+    {
+        uint8_t *const unit = T_IF_AT(work, ctx->if_cursor)->f.ip6_config;
+        if (unit == NULL)
+        {
+            continue;
+        }
+        IDEMIP_IP6_CONFIG_IO(unit)->tick_args = (Ip6ConfigTickArgs){.now_ms = ctx->now_ms, .rand = ctx->rand};
+        Ip6Config.tick(unit);
+        if (IDEMIP_IP6_CONFIG_IO(unit)->status == IDEMIP_OK)
+        {
+            T_IO(work)->netif = ctx->if_cursor;
+            return EMBED_TRUE;
+        }
+    }
+#else
+    (void)work;
+#endif
+    return EMBED_FALSE;
+}
+
+#endif // IDEMIP_ENABLE_IPV6
+
 #if IDEMIP_ENABLE_IPV4
 
 // RFC 826 resolution ages first, because the queues that wait on it read what it releases. A tick
@@ -353,32 +383,6 @@ static embed_bool t_service_arp(uint8_t *work)
     }
 #endif
     return EMBED_TRUE;
-}
-
-// The DHCPv6 client of each interface.
-static embed_bool t_service_ip6_config(uint8_t *work)
-{
-#if IDEMIP_RUNS_IP6_CONFIG
-    TickCtx *const ctx = T_CTX(work);
-    for (; ctx->if_cursor < (uint8_t)IDEMIP_NETIF_COUNT; ctx->if_cursor++)
-    {
-        uint8_t *const unit = T_IF_AT(work, ctx->if_cursor)->f.ip6_config;
-        if (unit == NULL)
-        {
-            continue;
-        }
-        IDEMIP_IP6_CONFIG_IO(unit)->tick_args = (Ip6ConfigTickArgs){.now_ms = ctx->now_ms, .rand = ctx->rand};
-        Ip6Config.tick(unit);
-        if (IDEMIP_IP6_CONFIG_IO(unit)->status == IDEMIP_OK)
-        {
-            T_IO(work)->netif = ctx->if_cursor;
-            return EMBED_TRUE;
-        }
-    }
-#else
-    (void)work;
-#endif
-    return EMBED_FALSE;
 }
 
 // The IPv4 addresses of each interface: their tests, the lease, and the messages that are due.
