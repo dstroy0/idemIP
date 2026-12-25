@@ -14,6 +14,11 @@ extern void test_fifty_five_octets_fit_one_block(void);
 extern void test_a_whole_block_leaves_no_tail(void);
 extern void test_a_message_past_one_block(void);
 extern void test_a_word_past_the_digest_reads_zero_and_wipe_clears(void);
+extern void test_the_stream_gives_the_digests_of_rfc_6234(void);
+extern void test_the_stream_gives_the_sha224_digests_of_rfc_6234(void);
+extern void test_each_cut_of_a_message_gives_one_digest(void);
+extern void test_finish_leaves_the_stream_open(void);
+extern void test_the_stream_wipe_clears_all_of_it(void);
 
 
 /*=======Mock Management=====*/
@@ -82,6 +87,11 @@ int main(void)
   run_test(test_a_whole_block_leaves_no_tail, "test_a_whole_block_leaves_no_tail", 80);
   run_test(test_a_message_past_one_block, "test_a_message_past_one_block", 89);
   run_test(test_a_word_past_the_digest_reads_zero_and_wipe_clears, "test_a_word_past_the_digest_reads_zero_and_wipe_clears", 99);
+  run_test(test_the_stream_gives_the_digests_of_rfc_6234, "test_the_stream_gives_the_digests_of_rfc_6234", 170);
+  run_test(test_the_stream_gives_the_sha224_digests_of_rfc_6234, "test_the_stream_gives_the_sha224_digests_of_rfc_6234", 193);
+  run_test(test_each_cut_of_a_message_gives_one_digest, "test_each_cut_of_a_message_gives_one_digest", 219);
+  run_test(test_finish_leaves_the_stream_open, "test_finish_leaves_the_stream_open", 244);
+  run_test(test_the_stream_wipe_clears_all_of_it, "test_the_stream_wipe_clears_all_of_it", 254);
 
   return UNITY_END();
 }

@@ -207,6 +207,14 @@ foreach(suite_src ${IDEMIP_SUITE_SOURCES})
         endif()
     endif()
 
+    # test_sha_engine tests the hashes with an accelerator. It sets the value for itself, as test_clock
+    # does, and it compiles the hash modules at that value.
+    if(suite_name STREQUAL "test_sha_engine")
+        target_compile_options(${suite_name} PRIVATE
+            $<$<C_COMPILER_ID:GNU,Clang>:-UIDEMIP_SHA_ENGINE;-DIDEMIP_SHA_ENGINE=1>)
+        target_sources(${suite_name} PRIVATE "${CMAKE_SOURCE_DIR}/src/sha256.c")
+    endif()
+
     set_target_properties(${suite_name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test")
 
     add_test(NAME ${suite_name} COMMAND ${suite_name})

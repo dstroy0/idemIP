@@ -1892,6 +1892,19 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 
 // ---------------------------------------------------------------------------
+// Cryptography
+// ---------------------------------------------------------------------------
+
+/**
+ * @brief The block compression of the hashes: 0 takes the software rounds, 1 takes an accelerator.
+ *
+ * With 1, the library has no software rounds, and the program defines the table of sha_engine.h.
+ */
+#ifndef IDEMIP_SHA_ENGINE
+#define IDEMIP_SHA_ENGINE 0
+#endif
+
+// ---------------------------------------------------------------------------
 // Services
 // ---------------------------------------------------------------------------
 

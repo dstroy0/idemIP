@@ -14,6 +14,11 @@
  * the first eight words of the working set, and @ref Sha256Ns::word reads them. Nothing is held
  * between calls.
  *
+ * A message in parts takes a working set of IDEMIP_SHA256_STREAM_BYTES. The begin entry starts a digest, the take
+ * entry adds octets to it, and the finish entry gives the digest of the octets so far. The finish entry does not
+ * change the running hash. Thus the caller can add more octets and call finish again. SHA-224 is the same stream
+ * with the begin224 entry.
+ *
  * The table is the whole surface. There are no free functions to call.
  */
 
@@ -39,6 +44,20 @@ EMBED_BEGIN_DECLS
  */
 #define IDEMIP_SHA256_WORK_BYTES ((IDEMIP_SHA256_WORDS * 4u) + (16u * 4u) + IDEMIP_SHA256_BLOCK)
 
+/** @brief FIPS 180-4 sec 1, Figure 1: the 256-bit message digest of SHA-256, in octets. */
+#define IDEMIP_SHA256_LEN 32u
+
+/** @brief FIPS 180-4 sec 1, Figure 1: the 224-bit message digest of SHA-224, in octets. */
+#define IDEMIP_SHA224_LEN 28u
+
+/**
+ * @brief Octets of the working set of a message in parts. It has the working set of the digest entry, the count
+ *        of octets, the running hash words and the block in progress.
+ *
+ * The working set must start on IDEMIP_ALIGN, because it has words.
+ */
+#define IDEMIP_SHA256_STREAM_BYTES (IDEMIP_SHA256_WORK_BYTES + 8u + IDEMIP_SHA256_LEN + IDEMIP_SHA256_BLOCK)
+
 /**
  * @brief Dispatch table. Addressed by offset, so the layout is asserted below.
  *
@@ -46,14 +65,26 @@ EMBED_BEGIN_DECLS
  * @var Sha256Ns::word   word @p index of the digest the last digest left in @p work, H(index) of FIPS
  *                       180-4 sec 6.2.2. The digest is the eight words in order, big-endian.
  * @var Sha256Ns::wipe   zero the working set, so nothing of a key the message held is left in it
+ * @var Sha256Ns::begin       start a SHA-256 digest in the IDEMIP_SHA256_STREAM_BYTES at @p work
+ * @var Sha256Ns::begin224    start a SHA-224 digest there
+ * @var Sha256Ns::take        add @p len octets at @p msg to the digest
+ * @var Sha256Ns::finish      the digest of the octets so far, in the order of the wire. The return is
+ *                            IDEMIP_SHA256_LEN octets in @p work, until the next call. For SHA-224 the digest is
+ *                            the first IDEMIP_SHA224_LEN of them. The running hash stays as it is.
+ * @var Sha256Ns::stream_wipe zero the IDEMIP_SHA256_STREAM_BYTES at @p work
  */
 typedef struct
 {
     void (*digest)(uint8_t *work, const uint8_t *msg, size_t len);
     uint32_t (*word)(const uint8_t *work, uint8_t index);
     void (*wipe)(uint8_t *work);
+    void (*begin)(uint8_t *work);
+    void (*begin224)(uint8_t *work);
+    void (*take)(uint8_t *work, const uint8_t *msg, size_t len);
+    const uint8_t *(*finish)(uint8_t *work);
+    void (*stream_wipe)(uint8_t *work);
 } Sha256Ns;
-EMBED_TABLE_LAYOUT(Sha256Ns, digest, word, wipe);
+EMBED_TABLE_LAYOUT(Sha256Ns, digest, word, wipe, begin, begin224, take, finish, stream_wipe);
 
 /** @name The entries the table points at.
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is
@@ -62,6 +93,11 @@ EMBED_TABLE_LAYOUT(Sha256Ns, digest, word, wipe);
 void idemip_sha256_digest(uint8_t *work, const uint8_t *msg, size_t len);
 uint32_t idemip_sha256_word(const uint8_t *work, uint8_t index);
 void idemip_sha256_wipe(uint8_t *work);
+void idemip_sha256_begin(uint8_t *work);
+void idemip_sha256_begin224(uint8_t *work);
+void idemip_sha256_take(uint8_t *work, const uint8_t *msg, size_t len);
+const uint8_t *idemip_sha256_finish(uint8_t *work);
+void idemip_sha256_stream_wipe(uint8_t *work);
 /** @} */
 
 /**
@@ -73,6 +109,11 @@ EMBED_TABLE_STORAGE Sha256Ns sha256 EMBED_UNUSED = {
     .digest = idemip_sha256_digest,
     .word = idemip_sha256_word,
     .wipe = idemip_sha256_wipe,
+    .begin = idemip_sha256_begin,
+    .begin224 = idemip_sha256_begin224,
+    .take = idemip_sha256_take,
+    .finish = idemip_sha256_finish,
+    .stream_wipe = idemip_sha256_stream_wipe,
 };
 
 EMBED_END_DECLS

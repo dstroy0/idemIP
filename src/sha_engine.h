@@ -1,0 +1,45 @@
+// idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+
+/**
+ * @file sha_engine.h
+ * @brief The table of a hash accelerator, which the program defines where IDEMIP_SHA_ENGINE is 1.
+ *
+ * An accelerator does one step: it compresses one block of the message into the hash words. The padding, the
+ * partial block and the digest stay in the hash modules. Thus the accelerator and the software rounds give the
+ * same digest.
+ *
+ * Where IDEMIP_SHA_ENGINE is 0, the software rounds do that step and this file declares nothing. Where it is 1,
+ * the library has no software rounds, and the link fails in a program that does not define the table.
+ */
+
+#ifndef IDEMIP_SHA_ENGINE_H
+#define IDEMIP_SHA_ENGINE_H
+
+#include "src/common.h"
+
+#if IDEMIP_SHA_ENGINE
+
+EMBED_BEGIN_DECLS
+
+/**
+ * @brief The compression of each hash, by the accelerator.
+ *
+ * @var ShaEngine::block256 compress the 64 octets at @p block into the eight words at @p state, FIPS 180-4
+ *                          sec 6.2.2. SHA-256 and SHA-224 use it. Each word is a number in the byte order of the
+ *                          processor. The block has the byte order of the message, and it starts at any address.
+ */
+typedef struct
+{
+    void (*block256)(uint32_t *state, const uint8_t *block);
+} ShaEngine;
+EMBED_TABLE_LAYOUT(ShaEngine, block256);
+
+/** @brief The accelerator of the program. The program defines this table, and each entry of it is a function. */
+extern const ShaEngine idemip_sha_engine;
+
+EMBED_END_DECLS
+
+#endif // IDEMIP_SHA_ENGINE
+
+#endif // IDEMIP_SHA_ENGINE_H

@@ -207,6 +207,7 @@
 #include "src/permute.h"          // NIST SP 800-38G FF1 structure over SHA-256
 #include "src/sha1.h"             // FIPS 180-4 SHA-1 and RFC 2104 HMAC-SHA-1
 #include "src/sha256.h"           // FIPS 180-4, the PRF of the keyed generators
+#include "src/sha_engine.h"       // the table of a hash accelerator, which a build chooses
 #include "src/shuffle.h"          // the random order of RFC 7844 sec 3.1
 #include "src/time_determinism.h" // the padded call, which a build chooses
 

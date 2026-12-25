@@ -141,6 +141,10 @@ set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA
                     IP4_FORWARD_OPTIONS IP4_REVERSE_PATH IP4_DEAD_GATEWAY RA_UNICAST IP6_OPTION_LIMITS IP6_KNOWN_LOCAL SSM PD_PREFERRED
                     DHCP_ANONYMITY)
 
+# The block compression of the hashes. ON takes it from the table that the program defines, as
+# src/sha_engine.h tells. The library then has no software rounds.
+option(IDEMIP_SHA_ENGINE "Take the hash compression from an accelerator table of the program" OFF)
+
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the
 # input does not set when. It is not a capability, because it parses no wire field. So it is not in
 # the list above, and it is off unless a build asks for it. See src/time_determinism.h.
@@ -420,6 +424,12 @@ foreach(cap ${IDEMIP_CAPABILITIES} ${IDEMIP_FEATURES})
         target_compile_definitions(idemip PUBLIC IDEMIP_ENABLE_${cap}=0)
     endif()
 endforeach()
+
+if(IDEMIP_SHA_ENGINE)
+    target_compile_definitions(idemip PUBLIC IDEMIP_SHA_ENGINE=1)
+else()
+    target_compile_definitions(idemip PUBLIC IDEMIP_SHA_ENGINE=0)
+endif()
 
 if(IDEMIP_ENABLE_TIME_DETERMINISM)
     target_compile_definitions(idemip PUBLIC IDEMIP_ENABLE_TIME_DETERMINISM=1)
