@@ -13,6 +13,7 @@
  */
 
 #include "src/aes_cmac.h"
+#include "src/crypto/hash/sha512.h"
 #include "src/endian.h"
 #include "src/sha1.h"
 #include "src/sha256.h"
@@ -38,6 +39,10 @@ static uint8_t g_answer[ANSWER_MAX];
 // One working set for each algorithm, on a word so that the state is aligned.
 static uint64_t g_sha1[(IDEMIP_SHA1_WORK_BYTES + 7u) / 8u];
 static uint64_t g_sha256[(IDEMIP_SHA256_WORK_BYTES + 7u) / 8u];
+static uint64_t g_sha256_stream[(IDEMIP_SHA256_STREAM_BYTES + 7u) / 8u];
+#if IDEMIP_ENABLE_SHA512
+static uint64_t g_sha512[(IDEMIP_SHA512_WORK_BYTES + 7u) / 8u];
+#endif
 static uint64_t g_cmac[(IDEMIP_AES_CMAC_WORK_BYTES + 7u) / 8u];
 
 // Give the message to @p take in the parts that the request names.
@@ -118,8 +123,74 @@ static uint32_t acvp_aes_cmac(const Request *request)
     return answer(aes_cmac.finish(work), IDEMIP_AES_CMAC_LEN);
 }
 
+// The SHA-224 digest of the message: FIPS 180-4 sec 6.3 steps 1 and 2, with the functions and the constants of
+// sec 4.1.2 and sec 4.2.2.
+static uint32_t acvp_sha224(const Request *request)
+{
+    uint8_t *const work = (uint8_t *)(void *)g_sha256_stream;
+    sha256.begin224(work);
+    take_parts(sha256.take, work, request);
+    return answer(sha256.finish(work), IDEMIP_SHA224_LEN);
+}
+
+// The SHA-256 digest in parts: FIPS 180-4 sec 6.2.1 steps 1 and 2, with the functions and the constants of sec 4.1.2
+// and sec 4.2.2.
+static uint32_t acvp_sha256_parts(const Request *request)
+{
+    uint8_t *const work = (uint8_t *)(void *)g_sha256_stream;
+    sha256.begin(work);
+    take_parts(sha256.take, work, request);
+    return answer(sha256.finish(work), IDEMIP_SHA256_LEN);
+}
+
+#if IDEMIP_ENABLE_SHA512
+// The SHA-384 digest of the message: FIPS 180-4 sec 6.5 steps 1 and 2, with the functions and the constants of
+// sec 4.1.3 and sec 4.2.3.
+static uint32_t acvp_sha384(const Request *request)
+{
+    uint8_t *const work = (uint8_t *)(void *)g_sha512;
+    sha512.begin384(work);
+    take_parts(sha512.take, work, request);
+    return answer(sha512.finish(work), IDEMIP_SHA384_LEN);
+}
+
+// The SHA-512 digest of the message: FIPS 180-4 sec 6.4.1 steps 1 and 2, with the functions and the constants of
+// sec 4.1.3 and sec 4.2.3.
+static uint32_t acvp_sha512(const Request *request)
+{
+    uint8_t *const work = (uint8_t *)(void *)g_sha512;
+    sha512.begin(work);
+    take_parts(sha512.take, work, request);
+    return answer(sha512.finish(work), IDEMIP_SHA512_LEN);
+}
+
+// The SHA-512/224 digest of the message: FIPS 180-4 sec 6.6 steps 1 and 2, with the functions and the constants of
+// sec 4.1.3 and sec 4.2.3.
+static uint32_t acvp_sha512_224(const Request *request)
+{
+    uint8_t *const work = (uint8_t *)(void *)g_sha512;
+    sha512.begin512_224(work);
+    take_parts(sha512.take, work, request);
+    return answer(sha512.finish(work), IDEMIP_SHA512_224_LEN);
+}
+
+// The SHA-512/256 digest of the message: FIPS 180-4 sec 6.7 steps 1 and 2, with the functions and the constants of
+// sec 4.1.3 and sec 4.2.3.
+static uint32_t acvp_sha512_256(const Request *request)
+{
+    uint8_t *const work = (uint8_t *)(void *)g_sha512;
+    sha512.begin512_256(work);
+    take_parts(sha512.take, work, request);
+    return answer(sha512.finish(work), IDEMIP_SHA512_256_LEN);
+}
+#endif
+
+// The place in the table is the number of the operation in acvp.py.
 static uint32_t (*const g_operations[])(const Request *) = {
-    NULL, acvp_sha1, acvp_sha256, acvp_hmac_sha1, acvp_aes_cmac,
+    NULL,        acvp_sha1,   acvp_sha256,     acvp_hmac_sha1,  acvp_aes_cmac, acvp_sha224, acvp_sha256_parts,
+#if IDEMIP_ENABLE_SHA512
+    acvp_sha384, acvp_sha512, acvp_sha512_224, acvp_sha512_256,
+#endif
 };
 #define OPERATIONS (sizeof(g_operations) / sizeof(g_operations[0]))
 

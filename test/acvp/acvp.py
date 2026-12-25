@@ -32,7 +32,18 @@ MANIFEST = os.path.join(HERE, "manifest.txt")
 CACHE = os.path.join(os.path.dirname(os.path.dirname(HERE)), "build", "acvp")
 
 # The number of each operation in acvp_run.c, and whether it takes a message in parts.
-OPERATIONS = {"acvp_sha1": (1, True), "acvp_sha256": (2, False), "acvp_hmac_sha1": (3, True), "acvp_aes_cmac": (4, True)}
+OPERATIONS = {
+    "acvp_sha1": (1, True),
+    "acvp_sha256": (2, False),
+    "acvp_hmac_sha1": (3, True),
+    "acvp_aes_cmac": (4, True),
+    "acvp_sha224": (5, True),
+    "acvp_sha256_parts": (6, True),
+    "acvp_sha384": (7, True),
+    "acvp_sha512": (8, True),
+    "acvp_sha512_224": (9, True),
+    "acvp_sha512_256": (10, True),
+}
 # The parts of a message: all of it, single octets, and a length that never agrees with a block.
 PARTS = (0, 1, 67)
 MONTE_STEPS = 1000

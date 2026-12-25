@@ -11,7 +11,7 @@ env:
   # RACK, CUBIC and Fast Open take the code of an older method out of the build. So each measurement is of two builds:
   # each feature on, and these three off.
   OLDER: -DIDEMIP_ENABLE_TCP_RACK=OFF -DIDEMIP_ENABLE_TCP_CUBIC=OFF -DIDEMIP_ENABLE_TCP_FASTOPEN=OFF
-  VECTORS: -DIDEMIP_ACVP=ON -DIDEMIP_ACVP_CACHE=${{ github.workspace }}/build/acvp
+  VECTORS: -DIDEMIP_CRYPTO_ALL=ON -DIDEMIP_ACVP=ON -DIDEMIP_ACVP_CACHE=${{ github.workspace }}/build/acvp
   IDEMIP_ACVP_CACHE: ${{ github.workspace }}/build/acvp
 jobs:
   # docs/traceability.md has the rules. Each clause of the RFCs and of the NIST documents has a link to its code and to its
