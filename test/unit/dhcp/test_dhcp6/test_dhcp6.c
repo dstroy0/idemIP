@@ -3375,6 +3375,74 @@ static void expect_state(const uint8_t *w, IdemIpStatus status, IdemIpDhcp6State
     TEST_ASSERT_EQUAL_UINT8(prefixes, io->prefix_count);
 }
 
+// The next message of the client, after one step at @p now.
+static uint8_t next_message(uint32_t now)
+{
+    tick(work_a, now, 0u);
+    TEST_ASSERT_NOT_EQUAL_size_t(0u, build(work_a));
+    return IDEMIP_DHCP6_IO(work_a)->msg_type;
+}
+
+static IdemIpStatus begun(void (*entry)(uint8_t *))
+{
+    entry(work_a);
+    return IDEMIP_DHCP6_IO(work_a)->status;
+}
+
+// RFC 9915 sec 18.2.12: "If the client has any valid delegated prefixes obtained from the server, it sends Renew (as if
+// the T1 time expired) as described in Section 18.2.4." With an address alone it "sends Confirm as described in Section
+// 18.2.3", and with "only network information" it "sends an Information-request as described in Section 18.2.6".
+void test_a_change_of_the_prefixes_of_the_link_starts_an_exchange(void)
+{
+    Dhcp6.renew(NULL);
+    Dhcp6.refresh(NULL);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, begun(Dhcp6.refresh), "no bind ran");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, begun(Dhcp6.renew), "no bind ran");
+    bind_ok(work_a, &g_cfg_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, begun(Dhcp6.refresh), "the client is idle");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, begun(Dhcp6.renew), "the client is idle");
+
+    pd_to_bound(work_a, 4000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, begun(Dhcp6.refresh));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_RENEW, next_message(1000u));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, begun(Dhcp6.refresh), "an exchange runs");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_BUSY, begun(Dhcp6.renew), "an exchange runs");
+
+    Dhcp6.stop(work_a);
+    to_bound(work_a, &g_cfg_a, 500u, 800u, 900u, 1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, begun(Dhcp6.refresh));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_CONFIRM, next_message(1000u));
+
+    Dhcp6.stop(work_a);
+    static const IdemIpDhcp6Cfg stateless = {.duid = g_duid_a, .duid_len = sizeof g_duid_a, .stateless = EMBED_TRUE};
+    arm_start(work_a, &stateless, 0x00ABCDEFu);
+    (void)build(work_a);
+    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00ABCDEFu);
+    msg_clientid(&stateless);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, begun(Dhcp6.renew), "a stateless client has no lease");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, begun(Dhcp6.refresh));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_INFORMATION_REQUEST, next_message(1000u));
+}
+
+// RFC 9915 sec 18.2.4: the client "MAY include an IA option for each binding it desires but has been unable to obtain."
+// So a client that has an address and then wants a prefix asks for it with a Renew.
+void test_a_client_that_wants_a_prefix_later_renews(void)
+{
+    static IdemIpDhcp6Cfg cfg;
+    cfg = g_cfg_pd;
+    cfg.prefix_delegation = EMBED_FALSE;
+    to_bound(work_a, &cfg, 500u, 800u, 900u, 1000u);
+    cfg.prefix_delegation = EMBED_TRUE;
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, begun(Dhcp6.renew));
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP6_RENEW, next_message(1000u));
+    uint16_t len = 0u;
+    TEST_ASSERT_NOT_NULL(out_pd(&len));
+    TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_IA_NA, &len));
+}
+
 // The earliest lease and the earliest T1 end the wait, whichever association has them.
 void test_the_wait_of_a_client_with_a_prefix(void)
 {

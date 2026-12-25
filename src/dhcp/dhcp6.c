@@ -2372,6 +2372,57 @@ void idemip_dhcp6_confirm(uint8_t *work)
     dhcp6_publish(work);
 }
 
+// A new exchange of a client that is BOUND. BUSY where another one runs, and ERR for state IDLE, which is no exchange.
+static void dhcp6_begin_now(uint8_t *work, uint8_t state)
+{
+    Dhcp6Io *const io = DHCP6_IO(work);
+    Dhcp6Ctx *const ctx = DHCP6_CTX(work);
+    io->status = IDEMIP_ERR;
+    if (state == (uint8_t)IDEMIP_DHCP6_IDLE || ctx->hold)
+    {
+        return;
+    }
+    if (ctx->state != IDEMIP_DHCP6_BOUND)
+    {
+        io->status = IDEMIP_BUSY;
+        return;
+    }
+    dhcp6_begin(ctx, state);
+    io->status = IDEMIP_OK;
+    dhcp6_publish(work);
+}
+
+void idemip_dhcp6_renew(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    const Dhcp6Ctx *const ctx = DHCP6_CTX(work);
+    const embed_bool held = (embed_bool)(ctx->cfg != NULL && dhcp6_holds_any(ctx));
+    dhcp6_begin_now(work, held ? (uint8_t)IDEMIP_DHCP6_RENEWING : (uint8_t)IDEMIP_DHCP6_IDLE);
+}
+
+void idemip_dhcp6_refresh(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    const Dhcp6Ctx *const ctx = DHCP6_CTX(work);
+    uint8_t state = (uint8_t)IDEMIP_DHCP6_IDLE;
+    if (ctx->cfg != NULL && ctx->cfg->stateless && ctx->state != IDEMIP_DHCP6_IDLE)
+    {
+        state = (uint8_t)IDEMIP_DHCP6_INFO_REQUESTING;
+    }
+    else if (ctx->cfg != NULL && dhcp6_holds_any(ctx))
+    {
+        const embed_bool prefixes = DHCP6_IA_COUNT > DHCP6_IA_PD && dhcp6_holds(ctx, DHCP6_IA_PD);
+        state = (prefixes || dhcp6_anonymous(ctx)) ? (uint8_t)IDEMIP_DHCP6_RENEWING : (uint8_t)IDEMIP_DHCP6_CONFIRMING;
+    }
+    dhcp6_begin_now(work, state);
+}
+
 // RFC 9762 sec 7.1: a client that has no other reason to ask for prefixes "SHOULD stop requesting or renewing
 // prefixes", and the lifetimes of those it has "are unaffected". A client with an address has another reason. While
 // SOLICITING or REQUESTING the leases are only offered, so they go.

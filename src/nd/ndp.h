@@ -147,6 +147,9 @@ typedef struct
  * @var NdpIo::status   what the call reports: OK, BUSY, or ERR
  * @var NdpIo::events   the IDEMIP_NDP_EV_ bits
  * @var NdpIo::until_ms what wait reports
+ * @var NdpIo::found    the address of a find, in the borrow, or null
+ * @var NdpIo::links    how often an on-link prefix came or was deprecated, from 0 again after 255 (RFC 9915 sec 18.2.12)
+ * @var NdpIo::delegates how often the list of pd_preferred.h changed, in the same way (RFC 9762 sec 7.1)
  */
 typedef struct
 {
@@ -156,8 +159,11 @@ typedef struct
     NdpTickArgs tick_args;
 
     uint32_t until_ms;
+    const uint8_t *found;
     IdemIpStatus status;
     uint16_t events;
+    uint8_t links;
+    uint8_t delegates;
 } NdpIo;
 
 // ---------------------------------------------------------------------------
@@ -194,6 +200,8 @@ typedef struct
  * @var NdpNs::assign test one address, and give it to the interface when it is unique. A call with an address that is
  *                    there gives it new lifetimes. BUSY where each row has an address, and where the interface is down
  * @var NdpNs::remove take one address of assign from the interface
+ * @var NdpNs::find   look for @ref NdpAddrArgs::addr, or for the link-local address with a null. OK where it is in use, BUSY
+ *                    during its test, and ERR where the interface does not have it
  * @var NdpNs::solicit send one Router Solicitation, which the tick of nd6 found due (RFC 4861 sec 6.3.7)
  * @var NdpNs::tick   do one step of what is due. OK where one ran, and BUSY where none was due
  * @var NdpNs::wait   the milliseconds from @ref NdpTickArgs::now_ms to the next step, into @ref NdpIo::until_ms: 0 for
@@ -206,6 +214,7 @@ typedef struct
     void (*const input)(uint8_t *work);
     void (*const assign)(uint8_t *work);
     void (*const remove)(uint8_t *work);
+    void (*const find)(uint8_t *work);
     void (*const solicit)(uint8_t *work);
     void (*const tick)(uint8_t *work);
     void (*const wait)(uint8_t *work);
@@ -216,6 +225,7 @@ void idemip_ndp_bind(uint8_t *work);
 void idemip_ndp_input(uint8_t *work);
 void idemip_ndp_assign(uint8_t *work);
 void idemip_ndp_remove(uint8_t *work);
+void idemip_ndp_find(uint8_t *work);
 void idemip_ndp_solicit(uint8_t *work);
 void idemip_ndp_tick(uint8_t *work);
 void idemip_ndp_wait(uint8_t *work);
@@ -226,6 +236,7 @@ EMBED_TABLE_STORAGE NdpNs Ndp EMBED_UNUSED = {.clear = idemip_ndp_clear,
                                               .input = idemip_ndp_input,
                                               .assign = idemip_ndp_assign,
                                               .remove = idemip_ndp_remove,
+                                              .find = idemip_ndp_find,
                                               .solicit = idemip_ndp_solicit,
                                               .tick = idemip_ndp_tick,
                                               .wait = idemip_ndp_wait};

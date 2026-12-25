@@ -872,6 +872,48 @@ void test_an_interface_with_no_test_has_its_address_at_once(void)
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_ADDRESS, events(0u));
 }
 
+static IdemIpStatus found(const uint8_t *addr)
+{
+    unit()->addr_args = (NdpAddrArgs){.addr = addr, .now_ms = g_now};
+    Ndp.find(g_host[0].u.ndp);
+    return unit()->status;
+}
+
+// The state of an address: in its test, in use, or not there.
+void test_find_tells_where_an_address_is(void)
+{
+    Ndp.find(NULL);
+    hosts_up(1u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, found(NULL), "the interface has no tick yet");
+    TEST_ASSERT_NULL(unit()->found);
+    run_for(1u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, found(NULL));
+    run_for(4000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, found(NULL));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(link_local(0u), unit()->found, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, found(g_own));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, assign(0u, g_own, 3000u, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, found(g_own));
+    run_for(4000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, found(g_own));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_own, unit()->found, IDEMIP_IP6_ADDR_LEN);
+}
+
+// RFC 9915 sec 18.2.12 has a DHCPv6 client hear of an on-link prefix that comes and of one that is deprecated.
+void test_the_changes_of_the_prefixes_have_a_count(void)
+{
+    one_host();
+    static const uint32_t preferred_s[] = {9000u, 8000u, 0u, 0u};
+    static const uint8_t want[] = {1u, 1u, 2u, 2u};
+    TEST_ASSERT_EQUAL_UINT8(0u, unit()->links);
+    for (size_t i = 0u; i < sizeof want; i++)
+    {
+        advertise_prefix(9000u, preferred_s[i]);
+        run_for(1u);
+        TEST_ASSERT_EQUAL_UINT8(want[i], unit()->links);
+    }
+}
+
 static void redirect(const uint8_t *target)
 {
     message((uint8_t)IDEMIP_ICMP6_REDIRECT, IDEMIP_ICMP6_RD_HDR_LEN);

@@ -519,6 +519,15 @@ typedef struct
  *                       a caller that ticks at the deadlines alone waits before each input
  * @var Dhcp6Ns::confirm ask whether the leases still suit this link: a Confirm (sec 18.2.3), or with a
  *                       delegated prefix held a Rebind at the pace of a Confirm (sec 18.2.12)
+ * @var Dhcp6Ns::renew   begin the Renew of T1 now (sec 18.2.4). It asks for each association that the configuration
+ *                       wants and that has no lease, so it is for a caller that raises @ref
+ *                       IdemIpDhcp6Cfg::prefix_delegation of a client that runs. BUSY while another exchange runs,
+ *                       and ERR with no lease
+ * @var Dhcp6Ns::refresh the prefixes of the link changed, and the client is on it as before (sec 18.2.12): a Renew
+ *                       with a delegated prefix held, a Confirm with an address alone, and an Information-request
+ *                       for a stateless client. RFC 7844 sec 4.2 has no Confirm, so an anonymous client renews.
+ *                       BUSY while another exchange runs, and ERR with nothing to refresh. The caller limits the
+ *                       rate, "for example, only doing one of these at most every 30 seconds"
  * @var Dhcp6Ns::hold    stop the requests and the renewals of a client with
  *                       @ref IdemIpDhcp6Cfg::prefix_only. RFC 9762 sec 7.1: "The lifetimes of any prefixes
  *                       already obtained via DHCPv6 are unaffected", so the client stays BOUND until they
@@ -541,6 +550,8 @@ typedef struct
     void (*const tick)(uint8_t *work);
     void (*const wait)(uint8_t *work);
     void (*const confirm)(uint8_t *work);
+    void (*const renew)(uint8_t *work);
+    void (*const refresh)(uint8_t *work);
     void (*const hold)(uint8_t *work);
     void (*const release)(uint8_t *work);
     void (*const decline)(uint8_t *work);
@@ -558,6 +569,8 @@ void idemip_dhcp6_build(uint8_t *work);
 void idemip_dhcp6_tick(uint8_t *work);
 void idemip_dhcp6_wait(uint8_t *work);
 void idemip_dhcp6_confirm(uint8_t *work);
+void idemip_dhcp6_renew(uint8_t *work);
+void idemip_dhcp6_refresh(uint8_t *work);
 void idemip_dhcp6_hold(uint8_t *work);
 void idemip_dhcp6_release(uint8_t *work);
 void idemip_dhcp6_decline(uint8_t *work);
@@ -581,6 +594,8 @@ EMBED_TABLE_STORAGE Dhcp6Ns Dhcp6 EMBED_UNUSED = {.clear = idemip_dhcp6_clear,
                                                   .tick = idemip_dhcp6_tick,
                                                   .wait = idemip_dhcp6_wait,
                                                   .confirm = idemip_dhcp6_confirm,
+                                                  .renew = idemip_dhcp6_renew,
+                                                  .refresh = idemip_dhcp6_refresh,
                                                   .hold = idemip_dhcp6_hold,
                                                   .release = idemip_dhcp6_release,
                                                   .decline = idemip_dhcp6_decline};
