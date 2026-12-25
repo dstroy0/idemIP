@@ -4218,6 +4218,106 @@ void test_a_multicast_group_this_node_joined_is_local(void)
     TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u);
 }
 
+// One MLD message of @p type about @p group, from another node to @p dst. @p more octets of zeros follow an MLDv1 one.
+static void mld_message(uint8_t type, const uint8_t *dst, const uint8_t *group, size_t more, uint16_t max_resp)
+{
+    const size_t len = (size_t)IDEMIP_ICMP6_MLD_MSG_LEN + more;
+    const size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+    const size_t msg = build_icmp6_msg(g_frame, off, type, g_remote_ll6, dst, len);
+    idemip_wr16(g_frame + msg + IDEMIP_ICMP6_OFF_MLD_MAX_RESP, max_resp);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_frame + msg + IDEMIP_ICMP6_OFF_MLD_GROUP, .src = group,
+               .bytes = IDEMIP_IP6_ADDR_LEN);
+    seal_icmp6(g_frame, msg, len, g_remote_ll6, dst);
+    input(work_a, msg + len, 0u, IDEMIP_DISPATCH_DESC_NONE);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
+    TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
+}
+
+static const uint8_t g_joined6[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09};
+static const uint8_t g_nodes6[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+static const uint8_t g_zero6[IDEMIP_IP6_ADDR_LEN] = {0};
+
+static const Mld6Io *joined6(void)
+{
+    Mld6Io *const ml = IDEMIP_MLD6_IO(mld6_mem);
+    ml->group_args = (Mld6GroupArgs){.group = g_joined6, .netif = 0u};
+    Mld6.find(mld6_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
+    return ml;
+}
+
+static void join6(void)
+{
+    IDEMIP_MLD6_IO(mld6_mem)->group_args = (Mld6GroupArgs){.group = g_joined6, .now_ms = 1000u, .netif = 0u};
+    Mld6.join(mld6_mem);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_MLD6_IO(mld6_mem)->status);
+}
+
+// RFC 2710 sec 4: "When a node receives a General Query, it sets a delay timer for each multicast address to which it
+// is listening on the interface from which it received the Query". The delay is a random one of the time that the Query
+// gives.
+void test_an_mld_query_sets_the_timer_of_a_group(void)
+{
+    static const uint8_t other6[IDEMIP_IP6_ADDR_LEN] = {0xFF, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0A};
+    join6();
+    TEST_ASSERT_FALSE(joined6()->v1);
+    g_rand = 0x12345678u;
+    mld_message((uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
+    TEST_ASSERT_TRUE_MESSAGE(joined6()->v1, "the group table did not hear of the Query");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, joined6()->state);
+    const uint32_t delay = joined6()->deadline_ms - 1000u;
+    TEST_ASSERT_TRUE(delay <= 10000u);
+    // The same Query with another random word has another delay.
+    Mld6.clear(mld6_mem);
+    join6();
+    g_rand = 0x9ABCDEF1u;
+    mld_message((uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
+    TEST_ASSERT_NOT_EQUAL_UINT32(delay, joined6()->deadline_ms - 1000u);
+    TEST_ASSERT_TRUE(joined6()->deadline_ms - 1000u <= 10000u);
+    // A Query about another group says nothing of this one, and a Query about the group itself has a shorter time.
+    const uint32_t before = joined6()->deadline_ms;
+    mld_message((uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, other6, 0u, 1u);
+    TEST_ASSERT_EQUAL_UINT32(before, joined6()->deadline_ms);
+    mld_message((uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_joined6, g_joined6, 0u, 1u);
+    TEST_ASSERT_TRUE(joined6()->deadline_ms - 1000u <= 1u);
+}
+
+// RFC 9777 sec 8.1 has the version of a Query in its length. An MLDv2 one leaves the interface in MLDv2 mode, and the
+// Report that it asks for is due before its Maximum Response Delay ends.
+void test_an_mldv2_query_makes_a_report_due(void)
+{
+    join6();
+    // The Reports of the join itself go first.
+    Mld6Io *const ml = IDEMIP_MLD6_IO(mld6_mem);
+    ml->tick_args = (Mld6TickArgs){.now_ms = 900000u};
+    for (unsigned i = 0u; i < 8u; i++)
+    {
+        Mld6.tick(mld6_mem);
+    }
+    ml->tick_args.now_ms = 1000u;
+    Mld6.wait(mld6_mem);
+    TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, ml->until_ms);
+    mld_message((uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6,
+                (size_t)IDEMIP_ICMP6_MLD2_QUERY_LEN - IDEMIP_ICMP6_MLD_MSG_LEN, 5000u);
+    TEST_ASSERT_FALSE(joined6()->v1);
+    ml->tick_args.now_ms = 1000u;
+    Mld6.wait(mld6_mem);
+    TEST_ASSERT_TRUE_MESSAGE(ml->until_ms <= 5000u, "no Report answers the Query");
+}
+
+// RFC 2710 sec 4 has a node that hears the Report of another one for a group stop its timer for that group.
+void test_an_mld_report_of_another_node_stops_the_timer(void)
+{
+    join6();
+    mld_message((uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, joined6()->state);
+    // A Done is for a router, and changes nothing here.
+    mld_message((uint8_t)IDEMIP_ICMP6_MLD_DONE, g_nodes6, g_joined6, 0u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_MLD6_DELAYING_LISTENER, joined6()->state);
+    mld_message((uint8_t)IDEMIP_ICMP6_MLD_REPORT, g_joined6, g_joined6, 0u, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_MLD6_IDLE_LISTENER, joined6()->state, "the Report did not stop the timer");
+}
+
 // The same walk, over an option whose Length reaches past the octets the message carries.
 void test_an_nd_option_running_past_the_message_discards_the_packet(void)
 {
@@ -7183,6 +7283,21 @@ void test_an_ipv6_unicast_destination_with_no_netif_borrow_is_left_to_the_forwar
     TEST_ASSERT_TRUE_MESSAGE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_FORWARD) != 0u,
                              "an address was matched with no interface table to match it against");
     TEST_ASSERT_FALSE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
+}
+
+// Without a group table in the bind, a Query goes to the caller alone.
+void test_an_mld_query_with_no_group_table_goes_to_the_caller(void)
+{
+    join6();
+    BIND_WITHOUT(work_a, mld6);
+    if_untagged(work_a, 0u);
+    mld_message((uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
+    TEST_ASSERT_FALSE(joined6()->v1);
+    bind_all(work_a);
+    Dispatch.bind(work_a);
+    if_untagged(work_a, 0u);
+    mld_message((uint8_t)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
+    TEST_ASSERT_TRUE(joined6()->v1);
 }
 
 // RFC 4291 sec 2.8 also has a host recognize "Multicast addresses of all other groups to which the

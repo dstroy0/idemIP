@@ -278,7 +278,8 @@ EMBED_ENUM_BYTE(IdemIpDispatchPcb,
  *                                 test builds from each of the interface's own addresses
  * @var DispatchBindArgs::ip6_reass the RFC 8200 sec 4.5 reassembler
  * @var DispatchBindArgs::icmp6_in the RFC 4443 receiver
- * @var DispatchBindArgs::mld6     the RFC 2710 group table
+ * @var DispatchBindArgs::mld6     the RFC 9777 and RFC 2710 group table, which gets each valid Query and each valid
+ *                                  Report of another node
  * @var DispatchBindArgs::raw_pcb  the RFC 1122 sec 3.2 raw bindings
  * @var DispatchBindArgs::icmp_probe the RFC 8335 proxy node, with IDEMIP_ENABLE_ICMP_PROBE. Without it, an Extended
  *                                 Echo message is one of an unknown type.

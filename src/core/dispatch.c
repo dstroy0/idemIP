@@ -3080,12 +3080,50 @@ static DispatchDest d_ip6_dest(uint8_t *work, const uint8_t *dst, const uint8_t 
     return D_DEST_DROP;
 }
 
+// A valid MLD message, over the group table. RFC 2710 sec 4 has a node set its timers from a Query and stop one for a
+// Report of another node. A Done is for a router.
+static void d_mld(uint8_t *work, const uint8_t *msg, size_t msg_len, uint8_t type)
+{
+    uint8_t *const table = D_CTX(work)->mld6;
+    const DispatchIo *const io = D_IO(work);
+    if (table == NULL)
+    {
+        return;
+    }
+    Mld6Io *const ml = IDEMIP_MLD6_IO(table);
+    const uint8_t *const group = idemip_icmp6_mld_group(msg);
+    if (type == (uint8_t)IDEMIP_ICMP6_MLD_REPORT)
+    {
+        ml->group_args = (Mld6GroupArgs){.group = group, .netif = io->netif};
+        Mld6.report_in(table);
+    }
+    else if (type == (uint8_t)IDEMIP_ICMP6_MLD_QUERY)
+    {
+        // RFC 9777 sec 8.1 has the version of a Query in its length. Sec 5.1.3 has another code for the delay of a new
+        // one.
+        const embed_bool v2 = (embed_bool)(msg_len != (size_t)IDEMIP_ICMP6_MLD_MSG_LEN);
+        const uint16_t nsrc = v2 ? idemip_icmp6_mld2_nsrc(msg) : 0u;
+        ml->query_args =
+            (Mld6QueryArgs){.group = group,
+                            .sources = (nsrc != 0u) ? idemip_icmp6_mld2_sources(msg) : NULL,
+                            .max_resp_ms = v2 ? idemip_icmp6_mld2_max_resp_ms(msg) : idemip_icmp6_mld_max_resp(msg),
+                            .qqi_s = v2 ? idemip_icmp6_mld2_qqi_s(msg) : 0u,
+                            .rand = io->input_args.rand,
+                            .now_ms = io->input_args.now_ms,
+                            .nsrc = nsrc,
+                            .netif = io->netif,
+                            .qrv = v2 ? idemip_icmp6_mld2_qrv(msg) : 0u,
+                            .general = (embed_bool)(idemip_ip6_addr_type(group) == IDEMIP_IP6_TYPE_UNSPECIFIED),
+                            .v2 = v2};
+        Mld6.query_in(table);
+    }
+}
+
 // RFC 4443, over the caller's transmit buffer.
 // The RFC 4861 sec 4 and RFC 2710 sec 3 message types, which are ICMPv6 types this library
 // implements, so RFC 4443 sec 2.4 (b), "If an ICMPv6 informational message of unknown type is
-// received, it MUST be silently discarded", is not theirs. The message reaches its module the way
-// an RFC 826 one does: this names where it lies and which module owns it, and the caller drives
-// nd6, dad, slaac, rdnss or mld6 with it.
+// received, it MUST be silently discarded", is not theirs. An MLD message goes to the group table. This names
+// where a message of Neighbor Discovery lies, and the caller drives nd6, dad, slaac or rdnss with it.
 //
 // RFC 4861 sec 6.1.1, sec 6.1.2, sec 7.1.1, sec 7.1.2 and sec 8.1 each open a MUST-silently-discard
 // list, and five entries are on every one of the five: the Hop Limit, the checksum, the Code, a
@@ -3184,6 +3222,10 @@ static void d_icmp6_nd(uint8_t *work, const uint8_t *ip6, const uint8_t *msg, si
         d_bump(work, IDEMIP_STAT_ICMP6_IN_ERRORS);
         d_drop(work, IDEMIP_DISPATCH_DROP_SHORT);
         return;
+    }
+    if (idemip_icmp6_is_mld(type))
+    {
+        d_mld(work, msg, msg_len, type);
     }
     io->act |= IDEMIP_DISPATCH_ACT_DELIVER;
 }
