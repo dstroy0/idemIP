@@ -151,6 +151,10 @@ set(IDEMIP_FEATURES DNS_EDNS ND6_RS_RETRANSMIT DHCP4_CLIENT_ID ND6_GRATUITOUS_NA
 # src/sha_engine.h tells. The library then has no software rounds.
 option(IDEMIP_SHA_ENGINE "Take the hash compression from an accelerator table of the program" OFF)
 
+# The cipher of AES. ON takes it from the table that the program defines, as src/aes_engine.h tells. The
+# library then has no software cipher.
+option(IDEMIP_AES_ENGINE "Take the AES cipher from an accelerator table of the program" OFF)
+
 # Determinism in the time domain: a padded call gives its result when its pad elapses, and the
 # input does not set when. It is not a capability, because it parses no wire field. So it is not in
 # the list above, and it is off unless a build asks for it. See src/time_determinism.h.
@@ -257,6 +261,7 @@ list(APPEND IDEMIP_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/sha256.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/md5.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/sha1.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/crypto/cipher/aes.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/aes_cmac.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/permute.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/shuffle.c"
@@ -456,6 +461,12 @@ if(IDEMIP_SHA_ENGINE)
     target_compile_definitions(idemip PUBLIC IDEMIP_SHA_ENGINE=1)
 else()
     target_compile_definitions(idemip PUBLIC IDEMIP_SHA_ENGINE=0)
+endif()
+
+if(IDEMIP_AES_ENGINE)
+    target_compile_definitions(idemip PUBLIC IDEMIP_AES_ENGINE=1)
+else()
+    target_compile_definitions(idemip PUBLIC IDEMIP_AES_ENGINE=0)
 endif()
 
 if(IDEMIP_ENABLE_TIME_DETERMINISM)

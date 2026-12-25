@@ -212,6 +212,8 @@
 #include "src/time_determinism.h" // the padded call, which a build chooses
 
 // --- cryptography --------------------------------------------------------------------------------
+#include "src/aes_engine.h"        // the table of an AES accelerator, which a build chooses
+#include "src/crypto/cipher/aes.h" // FIPS 197 AES-128 and AES-256, the forward cipher
 #if IDEMIP_ENABLE_SHA512
 #include "src/crypto/hash/sha512.h" // FIPS 180-4 SHA-512, SHA-384, SHA-512/224 and SHA-512/256
 #endif

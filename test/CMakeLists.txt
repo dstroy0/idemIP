@@ -221,6 +221,14 @@ foreach(suite_src ${IDEMIP_SUITE_SOURCES})
                                              "${CMAKE_SOURCE_DIR}/src/crypto/hash/sha512.c")
     endif()
 
+    # test_aes_engine does the same for the cipher and the CMAC over it.
+    if(suite_name STREQUAL "test_aes_engine")
+        target_compile_options(${suite_name} PRIVATE
+            $<$<C_COMPILER_ID:GNU,Clang>:-UIDEMIP_AES_ENGINE;-DIDEMIP_AES_ENGINE=1>)
+        target_sources(${suite_name} PRIVATE "${CMAKE_SOURCE_DIR}/src/crypto/cipher/aes.c"
+                                             "${CMAKE_SOURCE_DIR}/src/aes_cmac.c")
+    endif()
+
     set_target_properties(${suite_name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test")
 
     add_test(NAME ${suite_name} COMMAND ${suite_name})

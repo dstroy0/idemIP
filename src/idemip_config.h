@@ -1905,6 +1905,15 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_SACK_RANGES >= 1u && IDEMIP_TCP_SACK_RANGES <= 16
 #endif
 
 /**
+ * @brief The cipher of AES: 0 takes the software cipher, 1 takes an accelerator.
+ *
+ * With 1, the library has no software cipher, and the program defines the table of aes_engine.h.
+ */
+#ifndef IDEMIP_AES_ENGINE
+#define IDEMIP_AES_ENGINE 0
+#endif
+
+/**
  * @brief FIPS 180-4 SHA-512, SHA-384, SHA-512/224 and SHA-512/256: 1 compiled in, 0 left out.
  *
  * No unit of the stack uses it. A program that uses the hash gives 1.
