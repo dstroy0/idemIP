@@ -1,8 +1,19 @@
 #!/usr/bin/env python3
 # idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
-"""idemIP test harness: suite discovery and Unity runner generation.
+"""idemIP test harness: the builds, the checks, suite discovery and Unity runner generation.
 
+  harness.py build [SET...]                  build sets with -Werror and run their suites; --list names them
+  harness.py build all --suite test_tick     one suite
+  harness.py each                            the library with each feature off alone
+  harness.py coverage                        each line and branch of src/ that no case takes
+  harness.py check                           the checks of the tree that need no build
+  harness.py format                          clang-format over the changed C files
+  harness.py trace                           measure the traceability matrix and write its register
+  harness.py footprint                       the memory of each unit
+  harness.py docs                            the generated parts of docs/index.html
+  harness.py ci [COMMIT]                     wait for the workflows of a commit
+  harness.py round                           all of them, for a push
   harness.py suites                          every suite, its cases, and the capabilities it needs
   harness.py runners gen <dir> --unity <rb>  write <dir>/unity_runner.c
   harness.py cases <dir>                     what Unity will register, and what it will walk past
@@ -27,6 +38,8 @@ import re
 import shutil
 import subprocess
 import sys
+
+import harness_build
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UNIT = os.path.join(ROOT, "test", "unit")
@@ -417,6 +430,8 @@ def main():
     g.add_argument("suite", nargs="+")
     g.add_argument("--unity", required=True, help="path to Unity's auto/generate_test_runner.rb")
     g.set_defaults(fn=cmd_runners_gen)
+
+    harness_build.add_commands(sub)
 
     a = ap.parse_args()
     return a.fn(a)

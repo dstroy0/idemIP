@@ -1,0 +1,485 @@
+# idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+"""The builds and the checks of the tree, as commands of test/harness.py.
+
+Each build works on a copy of the tree, because a build writes the Unity runners into the tree that it builds. Two builds
+of one tree at the same time write the same files. The copies and the builds are in build/harness, or in --root. A root
+on the file system of Linux is much faster under WSL than one on a Windows drive.
+"""
+import collections
+import concurrent.futures
+import difflib
+import filecmp
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RUNNER = "unity_runner.c"
+WARNINGS = "CMAKE_C_FLAGS=-Werror -Wno-error=unused-function -Wno-error=unused-variable"
+CAPABILITIES = ("IPV4", "IPV6", "TCP", "UDP")
+OPTION = re.compile(r"^(?:option|add_child_option)\((IDEMIP_ENABLE_[A-Z0-9_]+)", re.M)
+MATRIX = re.compile(r'\{ tag: ([a-z0-9-]+), *ipv4: "(\w+)", *ipv6: "(\w+)", *tcp: "(\w+)", *udp: "(\w+)" *\}')
+REASON = re.compile(r"error:|warning:|undefined reference|:FAIL|\*\*\*(?:Failed|Timeout|Exception)|ERROR: |runtime error|tests passed")
+# RFC 6675, RFC 5681 and the lists of a server do not run where a later method takes their place.
+OLDER = ["IDEMIP_ENABLE_TCP_RACK=OFF", "IDEMIP_ENABLE_TCP_CUBIC=OFF", "IDEMIP_ENABLE_TCP_FASTOPEN=OFF"]
+FAULTS = ["CMAKE_BUILD_TYPE=Debug", "IDEMIP_CASE_SELECT=ON", "IDEMIP_LTO=OFF"]
+CHECKS = (
+    ("suites", ["test/harness.py", "suites", "--strict"]),
+    ("harness", ["test/harness_test.py"]),
+    ("guards", ["tools/dev_env/guards.py"]),
+    ("counters", ["tools/dev_env/counters.py"]),
+    ("deadstate", ["tools/dev_env/deadstate.py"]),
+    ("unwired", ["test/unwired.py"]),
+    ("quotations", ["tools/dev_env/rfc.py", "--audit"]),
+    ("traceability", ["tools/dev_env/tracematrix.py", "--check"]),
+    ("traceability cases", ["test/tracematrix_test.py"]),
+    ("vector cases", ["test/acvp_test.py"]),
+)
+
+Result = collections.namedtuple("Result", "name passed step lines seconds")
+
+
+class Refused(Exception):
+    """What a command cannot do, for the person."""
+
+
+def text_of(path):
+    with open(path, encoding="utf-8", errors="replace", newline="") as handle:
+        return handle.read()
+
+
+def build_sets():
+    """Each set that `build` knows, and its CMake definitions."""
+    text = text_of(os.path.join(ROOT, ".github", "workflows", "capabilities.yml"))
+    sets = {}
+    for tag, *values in MATRIX.findall(text):
+        sets[tag] = ["IDEMIP_ENABLE_%s=%s" % pair for pair in zip(CAPABILITIES, values)]
+    sets["all"].append("IDEMIP_CRYPTO_ALL=ON")
+    keep = {"IDEMIP_ENABLE_" + one for one in CAPABILITIES + ("ETHERNET",)}
+    options = OPTION.findall(text_of(os.path.join(ROOT, "CMakeLists.txt")))
+    sets["features-off"] = sorted({one + "=OFF" for one in options if one not in keep})
+    for bits in ("16", "32", "64"):
+        sets["word-" + bits] = ["IDEMIP_WORD_BITS=" + bits, "IDEMIP_CRYPTO_ALL=ON"]
+    sets["sanitizers"] = ["CMAKE_BUILD_TYPE=Debug", "IDEMIP_LTO=OFF", "IDEMIP_CRYPTO_ALL=ON",
+                          "CMAKE_C_FLAGS=-fsanitize=address,undefined -fno-sanitize-recover=all"]
+    for kind in ("Debug", "Release"):
+        sets["constant-time-" + kind.lower()] = ["CMAKE_C_COMPILER=clang", "CMAKE_BUILD_TYPE=" + kind,
+                                                 "IDEMIP_CONSTANT_TIME=ON", "IDEMIP_CRYPTO_ALL=ON"]
+    return sets
+
+
+def files_of(root):
+    """The files of a tree with no build, no repository of git and no runner."""
+    out = set()
+    for where, folders, names in os.walk(root):
+        top = os.path.samefile(where, root)
+        folders[:] = [one for one in folders if one not in (".git", "__pycache__", ".lake")
+                      and not (top and (one == "build" or one.startswith("build-")))]
+        for name in names:
+            if name not in (".git", RUNNER):
+                out.add(os.path.relpath(os.path.join(where, name), root).replace(os.sep, "/"))
+    return out
+
+
+def mirror(source, target):
+    """Make @p target the same as @p source. A file with the same content keeps its time, so Ninja does not build it."""
+    inside = os.path.relpath(os.path.abspath(target), os.path.abspath(source)).replace(os.sep, "/")
+    if inside == "." or (not inside.startswith("..") and not os.path.isabs(inside) and not inside.startswith("build")):
+        raise Refused("%s is in the tree that it copies" % target)
+    os.makedirs(target, exist_ok=True)
+    wanted = files_of(source)
+
+    def copy(name):
+        old, new = os.path.join(source, name), os.path.join(target, name)
+        if os.path.isfile(new) and os.path.getsize(old) == os.path.getsize(new) and filecmp.cmp(old, new, shallow=False):
+            return
+        os.makedirs(os.path.dirname(new), exist_ok=True)
+        shutil.copyfile(old, new)
+
+    with concurrent.futures.ThreadPoolExecutor(16) as pool:
+        list(pool.map(copy, sorted(wanted)))
+    for name in files_of(target) - wanted:
+        os.remove(os.path.join(target, name))
+
+
+def runners_back(copy, source):
+    """Put each runner that the build of @p copy changed into @p source, and return their names."""
+    changed = []
+    for where, _, names in os.walk(os.path.join(copy, "test")):
+        if RUNNER in names:
+            name = os.path.relpath(os.path.join(where, RUNNER), copy).replace(os.sep, "/")
+            new, old = text_of(os.path.join(copy, name)), os.path.join(source, name)
+            if not os.path.isfile(old) or text_of(old).replace("\r\n", "\n") != new.replace("\r\n", "\n"):
+                with open(old, "w", encoding="utf-8", newline="") as handle:
+                    handle.write(new)
+                changed.append(name)
+    return sorted(changed)
+
+
+def reasons(text):
+    """The lines of a log that say why a step failed, each one time."""
+    return list(dict.fromkeys(line.strip()[:240] for line in text.splitlines() if REASON.search(line)))
+
+
+def logged(command, where, log):
+    """The exit code of a program, whose output goes to the end of @p log."""
+    with open(log, "a", encoding="utf-8") as handle:
+        handle.write("$ %s\n" % " ".join(command))
+        handle.flush()
+        return subprocess.run(command, cwd=where, stdout=handle, stderr=subprocess.STDOUT, check=False).returncode
+
+
+def build_one(name, defines, tree, jobs, suites, out="build/all"):
+    """Configure, build and test one set in @p tree. The first step that fails ends the set.
+
+    None for @p suites is a set that has no test step.
+    """
+    begin = time.monotonic()
+    log = os.path.join(tree, "build", name + ".log")
+    os.makedirs(os.path.dirname(log), exist_ok=True)
+    with open(log, "w", encoding="utf-8"):
+        pass
+    configure = ["cmake", "-S", ".", "-B", out, "-G", "Ninja"] + ["-D" + one for one in defines]
+    build = ["cmake", "--build", out, "-j", str(jobs)]
+    test = ["ctest", "--test-dir", out, "--output-on-failure", "--timeout", "240", "-j", str(jobs)]
+    if suites:
+        build += ["--target"] + suites
+        test += ["-R", "^(%s)$" % "|".join(suites), "--no-tests=error"]
+    step = ""
+    steps = (("configure", configure), ("build", build), ("test", test))
+    for step, command in steps[:2] if suites is None else steps:
+        if logged(command, tree, log) != 0:
+            lines = reasons(text_of(log)) or text_of(log).splitlines()[-15:]
+            return Result(name, False, step, lines[-25:] + ["log: " + log], time.monotonic() - begin)
+    return Result(name, True, step, [one for one in reasons(text_of(log)) if "tests passed" in one], time.monotonic() - begin)
+
+
+def report(result):
+    print("%-22s %s  %4d s" % (result.name, "passed" if result.passed else "FAILED at " + result.step, result.seconds))
+    for line in result.lines:
+        print("    " + line)
+    sys.stdout.flush()
+    return result.passed
+
+
+def copied(a, name):
+    """A copy of the tree for one set, with the libraries that it builds on."""
+    base = os.path.abspath(a.root)
+    first = os.path.join(base, "source")
+    if not getattr(a, "is_copied", False):
+        mirror(ROOT, first)
+        a.is_copied = True
+    tree = os.path.join(base, name)
+    mirror(first, tree)
+    return tree
+
+
+def libraries(a):
+    """The definitions that name the libraries, each in a copy. CMake gets embedded_types itself where it is not there."""
+    base = os.path.abspath(a.libraries or ROOT)
+    out = []
+    for name, define in (("include/MMgr", "IDEMIP_MMGR_DIR="), ("deps/embedded_types", "FETCHCONTENT_SOURCE_DIR_EMBEDDED_TYPES=")):
+        path = os.path.join(base, name)
+        if os.path.isfile(os.path.join(path, "CMakeLists.txt")):
+            copy = os.path.join(os.path.abspath(a.root), "libraries", name)
+            mirror(path, copy)
+            out.append(define + copy.replace(os.sep, "/"))
+        elif name == "include/MMgr":
+            raise Refused("include/MMgr is empty: git submodule update --init")
+    return out + ["FETCHCONTENT_UPDATES_DISCONNECTED=ON"] * (len(out) - 1)
+
+
+def at_once(a, works):
+    """The results of functions that run at the same time, each one printed at its end."""
+    passed = True
+    with concurrent.futures.ThreadPoolExecutor(a.parallel) as pool:
+        for done in concurrent.futures.as_completed([pool.submit(one) for one in works]):
+            passed = report(done.result()) and passed
+    return passed
+
+
+def cmd_build(a):
+    sets = build_sets()
+    if a.list:
+        for name, defines in sets.items():
+            print("%-22s %s" % (name, " ".join(defines) if len(defines) < 7 else "%d options off" % len(defines)))
+        return 0
+    names = a.set or ["all"]
+    unknown = [one for one in names if one not in sets]
+    if unknown:
+        raise Refused("no set has the name %s. `build --list` has each one" % ", ".join(unknown))
+    more = libraries(a) + (a.define or [])
+    label = "".join("+" + re.sub(r"\W+", "-", one.replace("IDEMIP_", "")) for one in a.define or [])[:80]
+    jobs = max(1, (os.cpu_count() or 2) // min(a.parallel, len(names)))
+    trees = {one: copied(a, one + label) for one in names}
+
+    def work(name):
+        defines = sets[name]
+        flags = [] if any(one.startswith(("CMAKE_C_FLAGS=", "CMAKE_C_COMPILER=")) for one in defines) else [WARNINGS]
+        return build_one(name + label, flags + defines + more, trees[name], jobs, a.suite or [])
+
+    passed = at_once(a, [lambda name=one: work(name) for one in names])
+    if "all" in names and not a.suite and not label:
+        for one in runners_back(trees["all"], ROOT):
+            print("runner written: " + one)
+    return 0 if passed else 1
+
+
+def cmd_each(a):
+    tree = copied(a, "each")
+    command = [sys.executable, "tools/dev_env/eachoff.py", "build/each", "-G", "Ninja", "-DIDEMIP_CRYPTO_ALL=ON"]
+    return subprocess.run(command + ["-D" + one for one in libraries(a)], cwd=tree, check=False).returncode
+
+
+def uncovered(path, tree):
+    """Each line of the report of gcovr with a line or a branch that no case takes, with its source."""
+    out = []
+    for part in re.split(r"(?=<file path=)", text_of(path))[1:]:
+        name = re.search(r'path="([^"]+)"', part).group(1)
+        source = text_of(os.path.join(tree, name)).split("\n")
+        for number, taken, rest in re.findall(r'<lineToCover lineNumber="(\d+)" covered="(\w+)"([^>]*)/>', part):
+            branch = re.search(r'branchesToCover="(\d+)" coveredBranches="(\d+)"', rest)
+            if taken == "true" and (not branch or branch.group(1) == branch.group(2)):
+                continue
+            mark = "line" if taken != "true" else "%s/%s" % (branch.group(2), branch.group(1))
+            out.append("%s:%s %s | %s" % (name, number, mark, source[int(number) - 1].strip()[:110]))
+    return out
+
+
+def cmd_coverage(a):
+    tree = copied(a, "coverage")
+    for where, _, names in os.walk(os.path.join(tree, "build")):
+        for name in names:
+            if name.endswith(".gcda"):
+                os.remove(os.path.join(where, name))
+    defines = ["IDEMIP_CRYPTO_ALL=ON", "IDEMIP_COVERAGE=ON"] + libraries(a) + (a.define or [])
+    if not report(build_one("coverage", defines, tree, os.cpu_count() or 2, a.suite or [])):
+        return 1
+    xml = os.path.join(tree, "build", "coverage.xml")
+    command = ["gcovr", "--merge-mode-functions=separate", "--gcov-suspicious-hits-threshold=0", "--root", ".", "--filter", "src/",
+               "--sonarqube", xml, "--print-summary", "build/all"]
+    if subprocess.run(command, cwd=tree, check=False).returncode != 0:
+        print("gcovr failed")
+        return 1
+    lines = uncovered(xml, tree)
+    print("\n".join(lines) if lines else "each line and each branch of src/ is covered")
+    return 1 if lines else 0
+
+
+def cmd_check(a):
+    def work(name, words):
+        begin = time.monotonic()
+        done = subprocess.run([sys.executable] + words, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False,
+                              env=dict(os.environ, PYTHONUTF8="1"))
+        lines = [] if done.returncode == 0 else done.stdout.decode("utf-8", "replace").splitlines()[-a.lines:]
+        return Result(name, done.returncode == 0, "exit %d" % done.returncode, lines, time.monotonic() - begin)
+
+    chosen = [one for one in CHECKS if not a.name or one[0] in a.name]
+    if a.name and len(chosen) != len(a.name):
+        raise Refused("the checks are: " + ", ".join(one for one, _ in CHECKS))
+    return 0 if at_once(a, [lambda one=one: work(*one) for one in chosen]) else 1
+
+
+def git(*words):
+    done = subprocess.run(["git"] + list(words), cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+    return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else ""
+
+
+def without_layout(old, new):
+    """@p new with each hunk of layout alone put back to its text in @p old. The branch markers of gcovr need their lines."""
+    def squash(lines):
+        return "".join("".join(line.rstrip().removesuffix("\\").split()) for line in lines)
+
+    before, after = old.splitlines(keepends=True), new.splitlines(keepends=True)
+    out = []
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, before, after, autojunk=False).get_opcodes():
+        same = tag == "replace" and squash(before[i1:i2]) == squash(after[j1:j2])
+        out += before[i1:i2] if same else after[j1:j2]
+    return "".join(out)
+
+
+def cmd_format(a):
+    names = a.file or (git("diff", "--name-only", "--diff-filter=d", a.base, "--", "src", "test", "tools", "examples").split() +
+                       git("ls-files", "--others", "--exclude-standard", "--", "src", "test", "tools", "examples").split())
+    changed = 0
+    for name in sorted({one for one in names if one.endswith((".c", ".h")) and not one.endswith(RUNNER)}):
+        path = os.path.join(ROOT, name)
+        begin = text_of(path)
+        if subprocess.run(["clang-format", "-i", path], check=False).returncode != 0:
+            return 1
+        old = git("show", "%s:%s" % (a.base, name))
+        text = without_layout(old, text_of(path)) if old else text_of(path)
+        if a.check:
+            text, wanted = begin, text
+        else:
+            wanted = text
+        with open(path, "w", encoding="utf-8", newline="") as handle:
+            handle.write(text)
+        if wanted != begin:
+            changed += 1
+            print(("not in the format: " if a.check else "formatted: ") + name)
+    return 1 if a.check and changed else 0
+
+
+def register_back(tree):
+    name = os.path.join("tools", "dev_env", "tracematrix.txt")
+    shutil.copyfile(os.path.join(tree, name), os.path.join(ROOT, name))
+
+
+def cmd_trace(a):
+    """One copy has the four builds, because the measurements read the files of the tree that they are in."""
+    tree = copied(a, "trace")
+    env = dict(os.environ, PYTHONUTF8="1")
+    cache = os.path.join(os.path.abspath(a.root), "acvp")
+    common = ["IDEMIP_CRYPTO_ALL=ON", "IDEMIP_ACVP=ON", "IDEMIP_ACVP_CACHE=" + cache] + libraries(a)
+    matrix = [sys.executable, "tools/dev_env/tracematrix.py"]
+    jobs = os.cpu_count() or 2
+
+    def run(command):
+        print("$ " + " ".join(command[1:]))
+        sys.stdout.flush()
+        return subprocess.run(command, cwd=tree, env=env, check=False).returncode
+
+    if a.what in ("all", "cover"):
+        for name, more in (("cov", []), ("cov2", OLDER)):
+            if not report(build_one(name, common + ["IDEMIP_COVERAGE=ON"] + more, tree, jobs, [], "build/" + name)):
+                return 1
+        cover = ["--cover", "build/cov", "--cover", "build/cov2"]
+        run(matrix + cover + ["--write", "--csv", "build/tracematrix.csv"])
+        register_back(tree)
+    if a.what in ("all", "faults"):
+        for name, more in (("mutate", []), ("mutate2", OLDER)):
+            # tracemutate.py runs each case with no fault first, so the suites have no run of their own here.
+            if not report(build_one(name, common + FAULTS + more, tree, jobs, None, "build/" + name)):
+                return 1
+        measure = [sys.executable, "tools/dev_env/tracemutate.py", "build/mutate", "build/mutate2"]
+        if a.only:
+            return run(measure + [word for one in a.only for word in ("--only", one)])
+        run(measure + ["--write"])
+        register_back(tree)
+    run(matrix + ["--write"] + [word for one in a.review or [] for word in ("--review", one)])
+    register_back(tree)
+    status = run(matrix + ["--check"])
+    text = text_of(os.path.join(tree, "tools", "dev_env", "tracematrix.txt"))
+    for part in ("unreached", "absent", "insensitive"):
+        rows = [one for one in text.split("\n[%s]\n" % part)[1].split("\n[")[0].splitlines() if one and not one.startswith("#")]
+        print("[%s] has %d" % (part, len(rows)))
+        for one in rows:
+            print("    " + one)
+        status = status or (1 if rows else 0)
+    return status
+
+
+def cmd_footprint(a):
+    tree = copied(a, "footprint")
+    for count in (5, 2):
+        out, log = "build/count%d" % count, os.path.join(tree, "build", "count%d.log" % count)
+        os.makedirs(os.path.dirname(log), exist_ok=True)
+        defines = ["BUILD_TESTING=OFF", "IDEMIP_WORD_BITS=32", "CMAKE_C_FLAGS=-DIDEMIP_TCP_PCBS=%d" % count] + libraries(a)
+        if (logged(["cmake", "-S", ".", "-B", out, "-G", "Ninja"] + ["-D" + one for one in defines], tree, log) != 0 or
+                logged(["cmake", "--build", out, "--target", "idemip_sizes"], tree, log) != 0):
+            print("\n".join(reasons(text_of(log))))
+            return 1
+        print("== %d connections" % count)
+        sys.stdout.flush()
+        subprocess.run([os.path.join(tree, out, "idemip_sizes")], check=False)
+    return 0
+
+
+def cmd_docs(a):
+    tree = copied(a, "all")
+    base = [sys.executable, "tools/dev_env/docsgen.py", "--build-dir", "build/all"]
+    if subprocess.run(base + ["--check" if a.check else "--write"], cwd=tree, check=False).returncode != 0:
+        return 1
+    if not a.check:
+        page = os.path.join("docs", "index.html")
+        shutil.copyfile(os.path.join(tree, page), os.path.join(ROOT, page))
+    return 0
+
+
+def cmd_ci(a):
+    """Wait for each run of a commit. A run can start late, so the end is two equal lists that are whole."""
+    sha = git("rev-parse", a.commit).strip()
+    before = None
+    while True:
+        done = subprocess.run(["gh", "run", "list", "--commit", sha, "--json", "name,status,conclusion,databaseId"], cwd=ROOT,
+                              stdout=subprocess.PIPE, check=False)
+        if done.returncode != 0:
+            return 1
+        runs = sorted((one["name"], one["status"], one["conclusion"], one["databaseId"]) for one in json.loads(done.stdout))
+        if runs and runs == before and all(one[1] == "completed" for one in runs):
+            break
+        before = runs
+        time.sleep(60)
+    for name, _, end, number in runs:
+        print("%-40s %s  %s" % (name, end, number))
+    return 0 if all(one[2] in ("success", "skipped") for one in runs) else 1
+
+
+def cmd_round(a):
+    """Everything that a push needs, with the shorter parts first."""
+    a.name, a.suite, a.define, a.list, a.lines, a.what, a.review, a.only = [], [], [], False, 25, "all", [], []
+    a.set = [one for one in build_sets() if not one.startswith(("constant-time", "word-"))]
+    passed = True
+    for title, step in (("build", cmd_build), ("each", cmd_each), ("coverage", cmd_coverage), ("trace", cmd_trace), ("check", cmd_check)):
+        print("== " + title)
+        sys.stdout.flush()
+        passed = step(a) == 0 and passed
+    print("the round passed" if passed else "the round FAILED")
+    return 0 if passed else 1
+
+
+def add_commands(sub):
+    """Give test/harness.py the commands of this file."""
+    def command(name, function, text):
+        p = sub.add_parser(name, help=text)
+        p.add_argument("--root", default=os.environ.get("IDEMIP_HARNESS_ROOT") or os.path.join(ROOT, "build", "harness"),
+                       help="where the copies and the builds go; IDEMIP_HARNESS_ROOT sets the default")
+        p.add_argument("--libraries", metavar="TREE", help="a tree of idemIP whose include/MMgr and deps/embedded_types to use")
+        p.add_argument("--parallel", type=int, default=4, help="how many sets or checks run at the same time")
+        p.set_defaults(fn=lambda a: refused(function, a))
+        return p
+
+    def build_words(p):
+        p.add_argument("--suite", nargs="+", help="build and run these suites alone")
+        p.add_argument("-D", "--define", action="append", metavar="VAR=VALUE", help="one more CMake definition")
+
+    p = command("build", cmd_build, "build one or more sets with -Werror and run their suites")
+    p.add_argument("set", nargs="*", help="the sets, or all; --list has their names")
+    p.add_argument("--list", action="store_true", help="each set and its options")
+    build_words(p)
+    command("each", cmd_each, "compile the library with each feature off alone")
+    build_words(command("coverage", cmd_coverage, "run the suites and name each line and branch that no case takes"))
+    p = command("check", cmd_check, "the checks of the tree that need no build")
+    p.add_argument("name", nargs="*", help="these checks alone")
+    p.add_argument("--lines", type=int, default=25, help="how much of the output of a check that fails")
+    p = command("format", cmd_format, "clang-format over the changed C files")
+    p.add_argument("file", nargs="*", help="these files, and not the changed ones")
+    p.add_argument("--base", default="HEAD", help="the commit that the changes count from")
+    p.add_argument("--check", action="store_true", help="change nothing, and fail where the format is not there")
+    p = command("trace", cmd_trace, "measure the traceability matrix and write its register")
+    p.add_argument("what", nargs="?", choices=("all", "cover", "faults", "register"), default="all")
+    p.add_argument("--only", nargs="+", metavar="CLAUSE", help="with faults: measure these clauses, and write nothing")
+    p.add_argument("--review", action="append", metavar="ITEM", help="accept a function that changed alone, after a read")
+    command("footprint", cmd_footprint, "the memory of each unit, with 5 connections and with 2")
+    p = command("docs", cmd_docs, "write the generated parts of docs/index.html from the build of `build all`")
+    p.add_argument("--check", action="store_true", help="fail where the page is out of date")
+    p = command("ci", cmd_ci, "wait for the workflows of a commit")
+    p.add_argument("commit", nargs="?", default="HEAD")
+    command("round", cmd_round, "each build, each check and each measurement, for a push")
+
+
+def refused(function, a):
+    a.root = os.path.expanduser(a.root)
+    # A program that pip installs for one user is not always in the path.
+    os.environ["PATH"] += os.pathsep + os.path.expanduser("~/.local/bin")
+    try:
+        return function(a)
+    except Refused as why:
+        print(why)
+        return 2

@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+# idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+"""The cases of test/harness_build.py: which sets it builds, what a copy holds, and what a failure is.
+
+    python test/harness_test.py
+"""
+import os
+import re
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "test"))
+import harness_build as hb  # noqa: E402
+
+
+def write(root, name, text):
+    path = os.path.join(root, name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
+
+
+def read(root, name):
+    with open(os.path.join(root, name), encoding="utf-8", newline="") as handle:
+        return handle.read()
+
+
+class Sets(unittest.TestCase):
+    def test_each_set_of_the_workflow_is_a_set_here(self):
+        with open(os.path.join(ROOT, ".github", "workflows", "capabilities.yml"), encoding="utf-8") as handle:
+            tags = re.findall(r"\{ tag: ([a-z0-9-]+)", handle.read())
+        self.assertIn("eth-only", tags)
+        self.assertLessEqual(set(tags), set(hb.build_sets()))
+
+    def test_the_set_with_no_ipv6_turns_it_off(self):
+        self.assertIn("IDEMIP_ENABLE_IPV6=OFF", hb.build_sets()["ip4-only"])
+        self.assertIn("IDEMIP_ENABLE_IPV4=ON", hb.build_sets()["ip4-only"])
+
+    def test_the_set_with_no_feature_is_the_one_of_the_workflow(self):
+        with open(os.path.join(ROOT, ".github", "workflows", "capabilities.yml"), encoding="utf-8") as handle:
+            job = handle.read().split("name: features off")[1].split("name: each feature off alone")[0]
+        listed = set(re.findall(r"-D(IDEMIP_ENABLE_\w+=OFF)", job))
+        ours = set(hb.build_sets()["features-off"])
+        self.assertEqual(listed - ours, set())
+        self.assertNotIn("IDEMIP_ENABLE_IPV4=OFF", ours)
+
+
+class Copy(unittest.TestCase):
+    def test_a_copy_has_the_tree_and_no_build(self):
+        with tempfile.TemporaryDirectory() as work:
+            source, target = os.path.join(work, "a"), os.path.join(work, "b")
+            write(source, "src/one.c", "int one;\n")
+            write(source, "build/log", "x")
+            write(source, "build-old/log", "x")
+            write(source, ".git/HEAD", "x")
+            write(source, "test/unit/test_a/unity_runner.c", "x")
+            write(target, "src/gone.c", "x")
+            write(target, "build/all/kept", "x")
+            write(target, "test/unit/test_a/unity_runner.c", "of the build")
+            hb.mirror(source, target)
+            self.assertEqual(read(target, "src/one.c"), "int one;\n")
+            self.assertFalse(os.path.exists(os.path.join(target, "src", "gone.c")))
+            self.assertFalse(os.path.exists(os.path.join(target, "build", "log")))
+            self.assertFalse(os.path.exists(os.path.join(target, "build-old")))
+            self.assertFalse(os.path.exists(os.path.join(target, ".git")))
+            self.assertEqual(read(target, "build/all/kept"), "x")
+            self.assertEqual(read(target, "test/unit/test_a/unity_runner.c"), "of the build")
+
+    def test_a_file_that_did_not_change_keeps_its_time_and_a_changed_one_does_not(self):
+        with tempfile.TemporaryDirectory() as work:
+            source, target = os.path.join(work, "a"), os.path.join(work, "b")
+            write(source, "same.c", "same")
+            write(source, "other.c", "old!")
+            hb.mirror(source, target)
+            for name in ("same.c", "other.c"):
+                os.utime(os.path.join(target, name), (1000, 1000))
+            write(source, "other.c", "new!")
+            os.utime(os.path.join(source, "other.c"), (500, 500))
+            hb.mirror(source, target)
+            self.assertEqual(os.stat(os.path.join(target, "same.c")).st_mtime, 1000)
+            self.assertGreater(os.stat(os.path.join(target, "other.c")).st_mtime, 1000)
+            self.assertEqual(read(target, "other.c"), "new!")
+
+    def test_a_runner_that_the_build_changed_goes_back(self):
+        with tempfile.TemporaryDirectory() as work:
+            source, target = os.path.join(work, "a"), os.path.join(work, "b")
+            write(source, "test/unit/test_a/unity_runner.c", "old")
+            write(source, "test/unit/test_b/unity_runner.c", "same")
+            write(target, "test/unit/test_a/unity_runner.c", "new")
+            write(target, "test/unit/test_b/unity_runner.c", "same")
+            self.assertEqual(hb.runners_back(target, source), ["test/unit/test_a/unity_runner.c"])
+            self.assertEqual(read(source, "test/unit/test_a/unity_runner.c"), "new")
+
+    def test_a_copy_into_its_own_source_is_refused(self):
+        with tempfile.TemporaryDirectory() as work:
+            write(work, "src/one.c", "x")
+            with self.assertRaises(hb.Refused):
+                hb.mirror(work, os.path.join(work, "src", "copy"))
+            hb.mirror(work, os.path.join(work, "build", "copy"))
+
+
+class Results(unittest.TestCase):
+    def one(self, codes):
+        """The result of a set whose programs end with @p codes, and the commands that ran."""
+        done = [mock.Mock(returncode=code) for code in codes]
+        with tempfile.TemporaryDirectory() as work, mock.patch("subprocess.run", side_effect=done) as run:
+            return hb.build_one("all", ["A=ON"], work, 2, []), [one.args[0] for one in run.call_args_list]
+
+    def test_a_set_passes_where_each_step_passes(self):
+        result, commands = self.one([0, 0, 0])
+        self.assertTrue(result.passed)
+        self.assertEqual([one[0] for one in commands], ["cmake", "cmake", "ctest"])
+        self.assertIn("-DA=ON", commands[0])
+
+    def test_a_set_with_no_test_step_runs_no_suite(self):
+        done = [mock.Mock(returncode=0)] * 2
+        with tempfile.TemporaryDirectory() as work, mock.patch("subprocess.run", side_effect=done) as run:
+            self.assertTrue(hb.build_one("mutate", [], work, 2, None).passed)
+        self.assertEqual([one.args[0][0] for one in run.call_args_list], ["cmake", "cmake"])
+
+    def test_a_step_that_fails_ends_the_set_and_has_its_name(self):
+        for codes, step in (([1], "configure"), ([0, 1], "build"), ([0, 0, 8], "test")):
+            result, commands = self.one(codes)
+            self.assertFalse(result.passed)
+            self.assertEqual(result.step, step)
+            self.assertEqual(len(commands), len(codes))
+
+    def test_a_suite_that_is_named_is_the_one_that_is_built_and_run(self):
+        done = [mock.Mock(returncode=0)] * 3
+        with tempfile.TemporaryDirectory() as work, mock.patch("subprocess.run", side_effect=done) as run:
+            hb.build_one("all", [], work, 2, ["test_tick"])
+        commands = [one.args[0] for one in run.call_args_list]
+        self.assertIn("test_tick", commands[1])
+        self.assertIn("^(test_tick)$", commands[2])
+        self.assertIn("--no-tests=error", commands[2])
+
+    def test_the_lines_of_a_log_that_say_why(self):
+        text = "one\na.c:1: error: bad\ntwo\ntest.c:9:test_x:FAIL: no\n99% tests passed, 1 tests failed out of 9\n"
+        self.assertEqual(hb.reasons(text), ["a.c:1: error: bad", "test.c:9:test_x:FAIL: no",
+                                            "99% tests passed, 1 tests failed out of 9"])
+
+
+class Coverage(unittest.TestCase):
+    REPORT = """<coverage version="1"><file path="src/a.c">
+<lineToCover lineNumber="1" covered="true"/>
+<lineToCover lineNumber="2" covered="false"/>
+<lineToCover lineNumber="3" covered="true" branchesToCover="4" coveredBranches="3"/>
+<lineToCover lineNumber="4" covered="true" branchesToCover="2" coveredBranches="2"/>
+</file></coverage>"""
+
+    def test_a_line_and_a_branch_that_no_case_takes_are_named(self):
+        with tempfile.TemporaryDirectory() as work:
+            write(work, "src/a.c", "l1\nl2\nl3\nl4\n")
+            write(work, "coverage.xml", self.REPORT)
+            self.assertEqual(hb.uncovered(os.path.join(work, "coverage.xml"), work),
+                             ["src/a.c:2 line | l2", "src/a.c:3 3/4 | l3"])
+
+
+class Layout(unittest.TestCase):
+    def test_a_hunk_of_layout_alone_goes_back_and_a_change_stays(self):
+        old = "int a;   // x\nkeep\nint b;\n"
+        new = "int a; // x\nkeep\nint c;\n"
+        self.assertEqual(hb.without_layout(old, new), "int a;   // x\nkeep\nint c;\n")
+
+
+if __name__ == "__main__":
+    unittest.main()
