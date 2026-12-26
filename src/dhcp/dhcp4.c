@@ -215,6 +215,8 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP4_FIXED_LEN + DHCP4_OPTS_MAX + DHCP4_NONCE_CAPABL
 // Whether @p len octets are a name in the RFC 1035 sec 3.1 wire format: whole labels, with the
 // zero-length label at the end or, for a partial name, no such label. RFC 4702 sec 2.1 has the name
 // "without compression", so a length octet past 63 is not one.
+//
+// RFC 4702 sec 2.3: "The data in the Domain Name field SHOULD appear in canonical wire format"
 static embed_bool dhcp4_name_ok(const uint8_t *name, uint32_t len)
 {
     uint32_t at = 0u;
@@ -596,6 +598,9 @@ static void dhcp4_fold_client_id(Dhcp4Opts *o, uint8_t octet)
 #if IDEMIP_ENABLE_DHCP4_FQDN
 // One octet of option 81. RFC 4702 sec 2.2: a client ignores the two RCODE octets behind the flags. The
 // name goes into the operand block while it fits.
+//
+// RFC 4702 sec 2: "DHCP clients and servers supporting this option MUST implement DHCP option concatenation"
+// RFC 4702 sec 2.2: "A client SHOULD set these to 0 when sending the option and SHOULD ignore them on receipt."
 static void dhcp4_fold_fqdn(Dhcp4Opts *o, uint8_t octet)
 {
     const uint16_t at = o->fqdn_len;
@@ -854,6 +859,11 @@ static uint16_t dhcp4_least(uint16_t count, uint16_t bound)
 // server "use the same encoding as that used by the client", which is the wire format. An option that
 // breaks one of these, or whose name is not whole labels, is ignored, and the lease stands without it. A
 // client that sent no option 81 ignores one.
+//
+// RFC 4702 sec 2.1: "A server MUST use the same encoding as that used by the client."
+// RFC 4702 sec 2.1: "DHCP clients and servers that send the Client FQDN option MUST clear the MBZ bits, and they MUST
+// ignore these bits."
+// RFC 4702 sec 2.3.1: "The use of ASCII encoding in this option SHOULD be considered deprecated."
 static void dhcp4_report_fqdn(Dhcp4Io *io, const Dhcp4Opts *o)
 {
     if ((o->cfg->fqdn_update == IDEMIP_DHCP4_FQDN_UPDATE_NONE) || (o->fqdn_len < IDEMIP_DHCP4_FQDN_HEAD) ||
@@ -1426,6 +1436,26 @@ static size_t dhcp4_opt_octets(uint8_t *out, size_t at, uint8_t code, const void
 // Option 81 in the one or two instances that its length needs. RFC 3396 sec 4 splits a long option and
 // keeps the order of its octets. RFC 4702 sec 2.1 has the client set the O bit and the MBZ bits to 0, and
 // the E bit to 1 for the wire format. The two RCODE octets are 0 by sec 2.2.
+//
+// RFC 4702 sec 2.1: "A client sets the bit to 0 to indicate the server SHOULD NOT perform the updates and 1 to indicate
+// the server SHOULD perform the updates."
+// RFC 4702 sec 2.1: "A client MUST set this bit to 0."
+// RFC 4702 sec 2.1: "or to 1 to request that the server SHOULD NOT perform any DNS updates."
+// RFC 4702 sec 2.1: "This encoding SHOULD be used by clients and MUST be supported by servers."
+// RFC 4702 sec 2.1: "DHCP clients and servers that send the Client FQDN option MUST clear the MBZ bits, and they MUST
+// ignore these bits."
+// RFC 4702 sec 2.2: "A client SHOULD set these to 0 when sending the option and SHOULD ignore them on receipt."
+// RFC 4702 sec 2.3: "If the DHCP client uses the canonical wire format, it MUST set the "E" bit in the Flags field to
+// 1."
+// RFC 4702 sec 2.3: "the client and server MUST NOT alter the Domain Name field contents unless the FQDN has actually
+// changed."
+// RFC 4702 sec 3.2: "The "S", "O", and "N" bits in the Flags field in the option MUST be 0."
+// RFC 4702 sec 3.3: "The "S" bit in the Flags field in the option MUST be 1, and the "O" and "N" bits MUST be 0."
+// RFC 4702 sec 3.4: "The "N" bit in the Flags field in the option MUST be 1, and the "S" and "O" bits MUST be 0."
+// RFC 4702 sec 2.1: "A client sets this bit to 0 to request that the server SHOULD perform updates"
+// RFC 4702 sec 2.1: "If the 'N' bit is 1, the 'S' bit MUST be 0."
+// RFC 4702 sec 3.3: "in the option MUST be 1, and the 'O' and 'N' bits MUST be 0."
+// RFC 4702 sec 3.4: "in the option MUST be 1, and the 'S' and 'O' bits MUST be 0."
 static size_t dhcp4_opt_fqdn(uint8_t *out, size_t at, const IdemIpDhcp4Cfg *cfg)
 {
     const size_t name_max = DHCP4_OPT_DATA_MAX - IDEMIP_DHCP4_FQDN_HEAD;
@@ -1681,6 +1711,10 @@ static size_t dhcp4_opt(uint8_t *work, uint8_t *out, size_t at, uint8_t code, ui
 // subsections."
 // RFC 7844 sec 3.3: "clients SHOULD NOT use the Requested IP address option in DHCPDISCOVER messages."
 // RFC 7844 sec 3.3: "They MUST use the option when mandated by DHCP"
+// RFC 4702 sec 3.2: "the client MUST include the Client FQDN option in the DHCPREQUEST message originated by the
+// client."
+// RFC 4702 sec 3.3: "the client SHOULD include the Client FQDN option in its DHCPREQUEST message"
+// RFC 4702 sec 3.4: "the client SHOULD include the Client FQDN option in its DHCPREQUEST message"
 static void dhcp4_write(uint8_t *work)
 {
     Dhcp4Io *io = DHCP4_IO(work);

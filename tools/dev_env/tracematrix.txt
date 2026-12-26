@@ -741,6 +741,16 @@ RFC7844-4.5-MUST-3 a08915c2 the caller gives the IAID
 RFC7844-4.5.2-SHOULD-2 81e8b732.2 the caller gives no prefix hint, and bind has it as an operand
 RFC8200-5-MUST-1 56ea6ff8 it is a rule for a link, and the caller has the network driver
 RFC8200-5-MUST-2 f61e10f3 it is a rule for a link, and the caller has the network driver
+RFC4702-3.2-SHOULD-1 b34fbd81 the library sends no DNS update, and a caller that has its own name sends them
+RFC4702-3.5-SHOULD-1 0ec20f42 the library sends no DNS update, and a caller that has its own name sends them
+RFC4702-3.5-SHOULD-2 27afcb0d the library sends no DNS update, and a caller that has its own name sends them
+RFC4702-3.5-SHOULD-3 595571e6 the library sends no DNS update, and a caller that has its own name sends them
+RFC4702-3.5-SHOULD-4 80e48c60 the library sends no DNS update, and a caller that has its own name sends them
+RFC4702-5-SHOULD-1 eb7f86eb the library sends no DNS update, and a caller that has its own name sends them
+RFC4702-5-SHOULD-2 3a6dcb06.1 the library sends no DNS update, and a caller that has its own name sends them
+RFC4702-5-SHOULD-3 3a6dcb06.2 the library sends no DNS update, and a caller that has its own name sends them
+RFC4702-5-SHOULD-4 bfad45af the library sends no DNS update, and a caller that has its own name sends them
+RFC4702-6-SHOULD-1 99adf528 the library sends no DNS update, and a caller that has its own name sends them
 
 [not-applicable]
 RFC791-2.3-MUST-4 5cf61131 it tells why a datagram is cut, and states no rule
@@ -1541,6 +1551,22 @@ RFC8200-4.8-MUST-2 e71c915d it is a rule for the text of another specification
 RFC8200-4.8-MUST-3 bf97de74 it is a rule for the text of another specification
 RFC8200-8.4-MUST-1 09e95aad the library sends no Routing header in IPv6
 RFC8200-B-MUST-3 e3ebef1c it says what an erratum proposed
+RFC4702-2.1-SHOULD-1 4f4c3df9.1 the library has no DHCPv4 server
+RFC4702-2.1-SHOULD-2 4f4c3df9.2 the library has no DHCPv4 server
+RFC4702-2.1-MUST-2 143837d1 the library has no DHCPv4 server
+RFC4702-2.1-SHOULD-5 57c2aa87 the library has no DHCPv4 server
+RFC4702-2.1-MUST-3 0ea5c0bb.1 the library has no DHCPv4 server
+RFC4702-2.1-MUST-4 0ea5c0bb.2 the library has no DHCPv4 server
+RFC4702-2.1-MUST-6 c25e292a.2 the library has no DHCPv4 server
+RFC4702-2.1-MUST-8 97cdeb61 the library has no DHCPv4 server
+RFC4702-2.2-SHOULD-3 23e174b1.1 the library has no DHCPv4 server
+RFC4702-2.2-MUST-1 23e174b1.2 the library has no DHCPv4 server
+RFC4702-2.3.1-SHOULD-1 6a48d429 the library has no DHCPv4 server
+RFC4702-2.3.1-MUST-1 fd5ae922 the library has no DHCPv4 server
+RFC4702-2.3.1-SHOULD-3 7790a033 it is a rule for the ASCII encoding, and the client uses the wire format alone
+RFC4702-2.3.1-SHOULD-4 e404f8c9 it is a rule for the ASCII encoding, and the client uses the wire format alone
+RFC4702-3.1-MUST-1 3d69c16d the client sends no Host Name option and asks for none
+RFC4702-3.1-SHOULD-1 b989385b the client sends no Host Name option and asks for none
 
 [deviation]
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources
@@ -2197,64 +2223,64 @@ src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_self_test e41df27a683e 46719bafcf
 src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_state faae5fbb6843 a9e94bd69ebc
 src/crypto/random/hmac_drbg.c:idemip_hmac_drbg_wipe 6bee9fa617c0 9b9e81fa8156
 src/dhcp/dhcp4.c:dhcp4_ack 8b7e2e32bc40 76cd2e599049
-src/dhcp/dhcp4.c:dhcp4_add 23b77005ad0e 241a258de4b7
+src/dhcp/dhcp4.c:dhcp4_add 23b77005ad0e 58fbb99779f6
 src/dhcp/dhcp4.c:dhcp4_adopt add1f596f805 ccfa42b948fd
-src/dhcp/dhcp4.c:dhcp4_anonymous 3f7726d70aa2 b2996e0d0681
+src/dhcp/dhcp4.c:dhcp4_anonymous 3f7726d70aa2 b6355c46ecf1
 src/dhcp/dhcp4.c:dhcp4_anonymous_ok f6958d96a66a 94c144ca7d29
 src/dhcp/dhcp4.c:dhcp4_auth_is f89c632c354a 41df01f47bd9
-src/dhcp/dhcp4.c:dhcp4_backoff d228eda25ef6 7f5fa82fbdc3
+src/dhcp/dhcp4.c:dhcp4_backoff d228eda25ef6 41d9fe91083d
 src/dhcp/dhcp4.c:dhcp4_bit e9eb181cbeb3 2d29c8260842
 src/dhcp/dhcp4.c:dhcp4_digest_ok 7bc1605e052e 47d858fa16c1
-src/dhcp/dhcp4.c:dhcp4_draw 9f3f554fc4ef db28570c869a
-src/dhcp/dhcp4.c:dhcp4_due 977082d23e54 326c33fa6e15
+src/dhcp/dhcp4.c:dhcp4_draw 9f3f554fc4ef f52d67a523e8
+src/dhcp/dhcp4.c:dhcp4_due 977082d23e54 2b93fdb332f8
 src/dhcp/dhcp4.c:dhcp4_fixed_ok 3c2604d7875d f1b607bd722d
 src/dhcp/dhcp4.c:dhcp4_fold bc3ec633ebde ac3bf2569766
 src/dhcp/dhcp4.c:dhcp4_fold_client_id c6e2ba028abf ac3bf2569766
-src/dhcp/dhcp4.c:dhcp4_fold_fqdn 9fed259340dc ac3bf2569766
+src/dhcp/dhcp4.c:dhcp4_fold_fqdn 9fed259340dc 162b229e4b86
 src/dhcp/dhcp4.c:dhcp4_fold_list 1b4999f505a9 ac3bf2569766
 src/dhcp/dhcp4.c:dhcp4_fold_route 44981866c1be ac3bf2569766
 src/dhcp/dhcp4.c:dhcp4_forcerenew 97d5789d0784 47d858fa16c1
 src/dhcp/dhcp4.c:dhcp4_fqdn_span 9d15133b1a95 deba075730bb
 src/dhcp/dhcp4.c:dhcp4_fuzz f4c08fbafe34 b389b73cd5d4
-src/dhcp/dhcp4.c:dhcp4_half_left 7aa3384a7db7 7f5fa82fbdc3
-src/dhcp/dhcp4.c:dhcp4_halt b14eee15dad0 771185d04a7b
+src/dhcp/dhcp4.c:dhcp4_half_left 7aa3384a7db7 41d9fe91083d
+src/dhcp/dhcp4.c:dhcp4_halt b14eee15dad0 b732517aa93d
 src/dhcp/dhcp4.c:dhcp4_is_rapid efa180fc97eb d396a810be0a
 src/dhcp/dhcp4.c:dhcp4_lease e6bc9b0dc7c9 161076265c31
 src/dhcp/dhcp4.c:dhcp4_least 749d92e76925 ccfa42b948fd
 src/dhcp/dhcp4.c:dhcp4_list_ok 713cbde7d94f 8a4769e5766e
 src/dhcp/dhcp4.c:dhcp4_nak e3814fbef341 47d858fa16c1
-src/dhcp/dhcp4.c:dhcp4_name_ok e8c54fa952d9 4af5a556e9ba
+src/dhcp/dhcp4.c:dhcp4_name_ok e8c54fa952d9 323a1c1c2358
 src/dhcp/dhcp4.c:dhcp4_need 37da711d974d deba075730bb
 src/dhcp/dhcp4.c:dhcp4_nonce 68b89ee27459 161076265c31
 src/dhcp/dhcp4.c:dhcp4_nonce_missing 7dbac5e43f36 d396a810be0a
 src/dhcp/dhcp4.c:dhcp4_octet 860a8963c817 ac3bf2569766
 src/dhcp/dhcp4.c:dhcp4_offer 73f6d6ade506 0edfb1f4268f
-src/dhcp/dhcp4.c:dhcp4_opt 9165d8d8a5ab 3e7e045bd5ed
-src/dhcp/dhcp4.c:dhcp4_opt_client_id 6b4c7041d35e 3e7e045bd5ed
-src/dhcp/dhcp4.c:dhcp4_opt_fqdn 62e492c40205 3e7e045bd5ed
-src/dhcp/dhcp4.c:dhcp4_opt_octets c00c95ea7301 3e7e045bd5ed
-src/dhcp/dhcp4.c:dhcp4_opt_params b9f5a31b93bf 241a258de4b7
-src/dhcp/dhcp4.c:dhcp4_opt_u16 4ef426f2bb03 3e7e045bd5ed
-src/dhcp/dhcp4.c:dhcp4_opt_u32 457e56b663ed 3e7e045bd5ed
-src/dhcp/dhcp4.c:dhcp4_opt_u8 403fd50d871a 3e7e045bd5ed
+src/dhcp/dhcp4.c:dhcp4_opt 9165d8d8a5ab 2e7b1bb0642f
+src/dhcp/dhcp4.c:dhcp4_opt_client_id 6b4c7041d35e 2e7b1bb0642f
+src/dhcp/dhcp4.c:dhcp4_opt_fqdn 62e492c40205 f8cc8f200315
+src/dhcp/dhcp4.c:dhcp4_opt_octets c00c95ea7301 2e7b1bb0642f
+src/dhcp/dhcp4.c:dhcp4_opt_params b9f5a31b93bf 58fbb99779f6
+src/dhcp/dhcp4.c:dhcp4_opt_u16 4ef426f2bb03 2e7b1bb0642f
+src/dhcp/dhcp4.c:dhcp4_opt_u32 457e56b663ed 2e7b1bb0642f
+src/dhcp/dhcp4.c:dhcp4_opt_u8 403fd50d871a 2e7b1bb0642f
 src/dhcp/dhcp4.c:dhcp4_parse 4bb9e619b794 654aedfa59b6
-src/dhcp/dhcp4.c:dhcp4_publish 42f20f799735 63333ea52b5a
+src/dhcp/dhcp4.c:dhcp4_publish 42f20f799735 a7e1b7dc948d
 src/dhcp/dhcp4.c:dhcp4_rapid_ack d3060674e601 162b679ee79e
 src/dhcp/dhcp4.c:dhcp4_reached 71c1b5fe33d3 191ab70aa63a
 src/dhcp/dhcp4.c:dhcp4_replay 15691c0c74c0 161076265c31
 src/dhcp/dhcp4.c:dhcp4_replay_ok 37f965d2ad89 161076265c31
-src/dhcp/dhcp4.c:dhcp4_report_fqdn 6f00c3d1c30d ccfa42b948fd
+src/dhcp/dhcp4.c:dhcp4_report_fqdn 6f00c3d1c30d ffa1d5a21fda
 src/dhcp/dhcp4.c:dhcp4_retry fda04688e2d3 4c28c17c1bef
 src/dhcp/dhcp4.c:dhcp4_route_done 96872ae0e70e ac3bf2569766
 src/dhcp/dhcp4.c:dhcp4_run a68b57cd9904 4c28c17c1bef
-src/dhcp/dhcp4.c:dhcp4_shuffle_params 87eadeb8c4a2 241a258de4b7
+src/dhcp/dhcp4.c:dhcp4_shuffle_params 87eadeb8c4a2 58fbb99779f6
 src/dhcp/dhcp4.c:dhcp4_take 3d2f8b658400 47d858fa16c1
-src/dhcp/dhcp4.c:dhcp4_timed e0c9cbf633bd dc04a45b152b
+src/dhcp/dhcp4.c:dhcp4_timed e0c9cbf633bd 57036f18c9bf
 src/dhcp/dhcp4.c:dhcp4_v6only_stop 6795d2f82974 9bdec3404267
 src/dhcp/dhcp4.c:dhcp4_v6only_wait 1cfe7f43eb89 76980c27ac34
 src/dhcp/dhcp4.c:dhcp4_walk ed2ee4f1347a 2d29c8260842
 src/dhcp/dhcp4.c:dhcp4_whole d400b9af94e3 f1b607bd722d
-src/dhcp/dhcp4.c:dhcp4_write cda824bfc7d9 3e7e045bd5ed
+src/dhcp/dhcp4.c:dhcp4_write cda824bfc7d9 2e7b1bb0642f
 src/dhcp/dhcp4.c:idemip_dhcp4_bind c602e6728c64 98b05b6ed056
 src/dhcp/dhcp4.c:idemip_dhcp4_build f57814800939 f815f13157a0
 src/dhcp/dhcp4.c:idemip_dhcp4_decline a7aa3ea46f84 4b29a7486e79
@@ -3357,7 +3383,7 @@ src/netif/ip4_config.c:conf_use b5644c6eed16 cfc1a119e663
 src/netif/ip4_config.c:conf_withdraw 8438c89d3c15 6801a82256a7
 src/netif/ip4_config.c:conf_write ab8b11b43321 6801a82256a7
 src/netif/ip4_config.c:idemip_ip4_config_assign 64603e4b1e27 cfc1a119e663
-src/netif/ip4_config.c:idemip_ip4_config_bind 8b75de25353f e793852622a2
+src/netif/ip4_config.c:idemip_ip4_config_bind 8b75de25353f 943af240bab7
 src/netif/ip4_config.c:idemip_ip4_config_router_in 82d8d0ee36b0 0e75e00e2edd
 src/netif/ip6_config.c:conf6_ask ec02a19cf80e a555e67a78fe
 src/netif/ip6_config.c:conf6_begin 0151086fdfef dfcf9971a8ac
@@ -4285,10 +4311,8 @@ test_dhcp4.test_an_option_area_that_ends_without_an_end_option_is_still_read
 test_dhcp4.test_an_option_of_the_wrong_length_discards_the_message
 test_dhcp4.test_an_option_running_off_the_end_of_the_area_discards_the_message
 test_dhcp4.test_an_option_with_the_wrong_length_is_discarded
-test_dhcp4.test_an_unusable_option_81_is_ignored_and_the_lease_stands
 test_dhcp4.test_bind_accepts_a_complete_cfg
 test_dhcp4.test_bind_refuses_an_unusable_cfg
-test_dhcp4.test_bind_refuses_an_unusable_client_fqdn
 test_dhcp4.test_bind_refuses_an_unusable_vendor_class
 test_dhcp4.test_bind_refuses_null_cfg
 test_dhcp4.test_bind_takes_a_client_fqdn_with_rfc_4702_alone
@@ -8242,57 +8266,6 @@ RFC4607-7.4-SHOULD-2 9d26a881
 RFC4607-8-MUST-1 26277377
 RFC4607-9-MUST-1 85fd3253
 RFC4632-5.1-MUST-1 eb5d25ea
-RFC4702-2-MUST-2 adbfb42d
-RFC4702-2.1-SHOULD-1 4f4c3df9.1
-RFC4702-2.1-SHOULD-2 4f4c3df9.2
-RFC4702-2.1-SHOULD-3 c572a9de.1
-RFC4702-2.1-SHOULD-4 c572a9de.2
-RFC4702-2.1-MUST-1 f4a7623a
-RFC4702-2.1-MUST-2 143837d1
-RFC4702-2.1-SHOULD-5 57c2aa87
-RFC4702-2.1-SHOULD-6 48b9a8e5.1
-RFC4702-2.1-SHOULD-7 48b9a8e5.2
-RFC4702-2.1-MUST-3 0ea5c0bb.1
-RFC4702-2.1-MUST-4 0ea5c0bb.2
-RFC4702-2.1-MUST-5 7093c1d7
-RFC4702-2.1-SHOULD-8 c25e292a.1
-RFC4702-2.1-MUST-6 c25e292a.2
-RFC4702-2.1-MUST-7 c3770b02
-RFC4702-2.1-MUST-8 97cdeb61
-RFC4702-2.1-MUST-9 95258ad5.1
-RFC4702-2.1-MUST-10 95258ad5.2
-RFC4702-2.2-SHOULD-1 2fa90232.1
-RFC4702-2.2-SHOULD-2 2fa90232.2
-RFC4702-2.2-SHOULD-3 23e174b1.1
-RFC4702-2.2-MUST-1 23e174b1.2
-RFC4702-2.3-SHOULD-1 28269943
-RFC4702-2.3-MUST-1 70fe896e
-RFC4702-2.3-MUST-2 742aa90b
-RFC4702-2.3.1-SHOULD-1 6a48d429
-RFC4702-2.3.1-MUST-1 fd5ae922
-RFC4702-2.3.1-SHOULD-2 c55b1f5d
-RFC4702-2.3.1-SHOULD-3 7790a033
-RFC4702-2.3.1-SHOULD-4 e404f8c9
-RFC4702-3.1-MUST-1 3d69c16d
-RFC4702-3.1-SHOULD-1 b989385b
-RFC4702-3.2-MUST-1 dc27896e
-RFC4702-3.2-MUST-2 9c3d42f9
-RFC4702-3.2-SHOULD-1 b34fbd81
-RFC4702-3.3-SHOULD-1 a0f279fc
-RFC4702-3.3-MUST-1 14f38946.1
-RFC4702-3.3-MUST-2 14f38946.2
-RFC4702-3.4-SHOULD-1 a0f279fc
-RFC4702-3.4-MUST-1 8b1c2e05.1
-RFC4702-3.4-MUST-2 8b1c2e05.2
-RFC4702-3.5-SHOULD-1 0ec20f42
-RFC4702-3.5-SHOULD-2 27afcb0d
-RFC4702-3.5-SHOULD-3 595571e6
-RFC4702-3.5-SHOULD-4 80e48c60
-RFC4702-5-SHOULD-1 eb7f86eb
-RFC4702-5-SHOULD-2 3a6dcb06.1
-RFC4702-5-SHOULD-3 3a6dcb06.2
-RFC4702-5-SHOULD-4 bfad45af
-RFC4702-6-SHOULD-1 99adf528
 RFC4727-8-MUST-1 99b4653e
 RFC4862-5.1-MUST-1 edc8562c
 RFC4862-5.4-SHOULD-1 6bd70f62.3

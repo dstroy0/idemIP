@@ -3396,6 +3396,7 @@ static void fqdn_reply_in(uint8_t type, const uint8_t *option, uint8_t len)
     msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
     msg_opt(IDEMIP_DHCP4_OPT_FQDN, len, option);
     msg_end();
+    g_msg_len = (g_msg_at > g_msg_len) ? g_msg_at : g_msg_len;
     feed(work_a);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status, "an option 81 cost the client its lease");
 }
@@ -3411,6 +3412,25 @@ static void check_no_fqdn(const char *why)
 // RFC 4702 sec 2: "If a client sends the Client FQDN option in its DHCPDISCOVER message, it MUST send the option in
 // subsequent DHCPREQUEST messages". Sec 3.3: "The "S" bit in the Flags field in the option MUST be 1", and a
 // DHCPRELEASE has no part in it.
+//
+// RFC 4702 sec 2.1: "A client sets the bit to 0 to indicate the server SHOULD NOT perform the updates and 1 to indicate
+// the server SHOULD perform the updates."
+// RFC 4702 sec 2.1: "A client MUST set this bit to 0."
+// RFC 4702 sec 2.1: "or to 1 to request that the server SHOULD NOT perform any DNS updates."
+// RFC 4702 sec 2.1: "This encoding SHOULD be used by clients and MUST be supported by servers."
+// RFC 4702 sec 2.1: "DHCP clients and servers that send the Client FQDN option MUST clear the MBZ bits, and they MUST
+// ignore these bits."
+// RFC 4702 sec 2.2: "A client SHOULD set these to 0 when sending the option and SHOULD ignore them on receipt."
+// RFC 4702 sec 2.3: "If the DHCP client uses the canonical wire format, it MUST set the "E" bit in the Flags field to
+// 1."
+// RFC 4702 sec 2.3: "the client and server MUST NOT alter the Domain Name field contents unless the FQDN has actually
+// changed."
+// RFC 4702 sec 3.2: "the client MUST include the Client FQDN option in the DHCPREQUEST message originated by the
+// client."
+// RFC 4702 sec 3.3: "the client SHOULD include the Client FQDN option in its DHCPREQUEST message"
+// RFC 4702 sec 3.3: "The "S" bit in the Flags field in the option MUST be 1, and the "O" and "N" bits MUST be 0."
+// RFC 4702 sec 2.1: "A client sets this bit to 0 to request that the server SHOULD perform updates"
+// RFC 4702 sec 3.3: "in the option MUST be 1, and the 'O' and 'N' bits MUST be 0."
 void test_the_discover_and_the_request_carry_the_client_fqdn(void)
 {
     fqdn_to_selecting(fqdn_cfg(g_fqdn, sizeof g_fqdn, IDEMIP_DHCP4_FQDN_UPDATE_SERVER));
@@ -3430,6 +3450,15 @@ void test_the_discover_and_the_request_carry_the_client_fqdn(void)
 // Sec 3.2: for a client that updates its own A RR, "The "S", "O", and "N" bits in the Flags field in the option MUST be
 // 0." Sec 3.4: for no server updates, "The "N" bit in the Flags field in the option MUST be 1". Sec 2.3 lets the name
 // be partial, or empty.
+//
+// RFC 4702 sec 2.1: "A client sets the bit to 0 to indicate the server SHOULD NOT perform the updates and 1 to indicate
+// the server SHOULD perform the updates."
+// RFC 4702 sec 2.1: "or to 1 to request that the server SHOULD NOT perform any DNS updates."
+// RFC 4702 sec 3.2: "The "S", "O", and "N" bits in the Flags field in the option MUST be 0."
+// RFC 4702 sec 3.4: "the client SHOULD include the Client FQDN option in its DHCPREQUEST message"
+// RFC 4702 sec 3.4: "The "N" bit in the Flags field in the option MUST be 1, and the "S" and "O" bits MUST be 0."
+// RFC 4702 sec 2.1: "If the 'N' bit is 1, the 'S' bit MUST be 0."
+// RFC 4702 sec 3.4: "in the option MUST be 1, and the 'S' and 'O' bits MUST be 0."
 void test_the_flags_follow_who_updates_the_dns(void)
 {
     fqdn_to_selecting(fqdn_cfg(g_fqdn, FQDN_PARTIAL_LEN, IDEMIP_DHCP4_FQDN_UPDATE_CLIENT));
@@ -3463,6 +3492,8 @@ void test_a_long_name_goes_in_two_instances(void)
 
 // Bind refuses a name that is not whole labels, a name with no octets to read, a name past 255 octets, a value that is
 // no choice of sec 3, and a message past 548 octets.
+//
+// RFC 4702 sec 2.3: "The data in the Domain Name field SHOULD appear in canonical wire format"
 void test_bind_refuses_an_unusable_client_fqdn(void)
 {
     static const uint8_t pointer[2] = {0xC0u, 0x0Cu};
@@ -3493,6 +3524,10 @@ void test_bind_refuses_an_unusable_client_fqdn(void)
 // Sec 4: "The server SHOULD send its notion of the complete FQDN for the client in the Domain Name field." The client
 // reports that name with the assigned flags of the server, and sec 2.1 has it ignore the MBZ bits. The next message
 // with no option 81 reports none.
+//
+// RFC 4702 sec 2.1: "DHCP clients and servers that send the Client FQDN option MUST clear the MBZ bits, and they MUST
+// ignore these bits."
+// RFC 4702 sec 2.2: "A client SHOULD set these to 0 when sending the option and SHOULD ignore them on receipt."
 void test_a_reply_reports_the_flags_and_the_name_of_the_server(void)
 {
     uint8_t option[IDEMIP_DHCP4_FQDN_HEAD + sizeof g_fqdn] = {
@@ -3517,6 +3552,8 @@ void test_a_reply_reports_the_flags_and_the_name_of_the_server(void)
 
 // Sec 2: "DHCP clients and servers supporting this option MUST implement DHCP option concatenation". The name is whole
 // only when both instances are joined.
+//
+// RFC 4702 sec 2: "DHCP clients and servers supporting this option MUST implement DHCP option concatenation"
 void test_an_option_81_in_two_instances_is_joined(void)
 {
     static const uint8_t head[5] = {IDEMIP_DHCP4_FQDN_E, 255u, 255u, 4u, 'h'};
@@ -3534,10 +3571,19 @@ void test_an_option_81_in_two_instances_is_joined(void)
 
 // An option 81 under 3 octets, one in the deprecated ASCII encoding and one whose name is not whole labels are each
 // ignored, and the lease stands. A client that sent no option 81 ignores a good one.
+//
+// The ASCII name "0" and 48 more characters is also one whole label, because "0" is 48. The E bit alone has the two
+// apart, and the same octets with it are a name.
+//
+// RFC 4702 sec 2.1: "A server MUST use the same encoding as that used by the client."
+// RFC 4702 sec 2.3.1: "The use of ASCII encoding in this option SHOULD be considered deprecated."
 void test_an_unusable_option_81_is_ignored_and_the_lease_stands(void)
 {
     static const uint8_t brief[2] = {IDEMIP_DHCP4_FQDN_E, 255u};
-    static const uint8_t ascii[7] = {IDEMIP_DHCP4_FQDN_S, 255u, 255u, 'h', 'o', 's', 't'};
+    static uint8_t ascii[IDEMIP_DHCP4_FQDN_HEAD + 1u + '0'];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = ascii, .val = 'a', .bytes = sizeof ascii);
+    ascii[0] = IDEMIP_DHCP4_FQDN_S;
+    ascii[IDEMIP_DHCP4_FQDN_HEAD] = '0';
     static const uint8_t cut[5] = {IDEMIP_DHCP4_FQDN_E, 255u, 255u, 4u, 'h'};
     static const uint8_t good[5] = {IDEMIP_DHCP4_FQDN_E, 255u, 255u, 1u, 'h'};
     const uint8_t *const option[3] = {brief, ascii, cut};
@@ -3549,6 +3595,11 @@ void test_an_unusable_option_81_is_ignored_and_the_lease_stands(void)
         fqdn_reply_in((uint8_t)IDEMIP_DHCP4_OFFER, option[i], len[i]);
         check_no_fqdn("an unusable option 81 was reported");
     }
+    Dhcp4.clear(work_a);
+    fqdn_to_selecting(fqdn_cfg(g_fqdn, FQDN_PARTIAL_LEN, IDEMIP_DHCP4_FQDN_UPDATE_SERVER));
+    ascii[0] |= IDEMIP_DHCP4_FQDN_E;
+    fqdn_reply_in((uint8_t)IDEMIP_DHCP4_OFFER, ascii, sizeof ascii);
+    TEST_ASSERT_EQUAL_UINT16(1u + '0', IDEMIP_DHCP4_IO(work_a)->fqdn_len);
     Dhcp4.clear(work_a);
     to_selecting(work_a);
     fqdn_reply_in((uint8_t)IDEMIP_DHCP4_OFFER, good, sizeof good);
