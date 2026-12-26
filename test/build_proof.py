@@ -10,7 +10,8 @@ after its own steps, so the compiler, the flags and the runner are the ones of t
     python test/build_proof.py warnings build
     python test/build_proof.py sanitizers build/all --tree ~/idemip_harness/sanitizers
 
-The jobs are warnings, cases, runners, sanitizers, coverage, conditions, fuzz and each. A directory of a build is relative to the tree.
+The jobs are warnings, cases, runners, sanitizers, coverage, conditions, marks, objects, fuzz and
+each. A directory of a build is relative to the tree.
 This tool writes in the tree, so it needs a copy, or the checkout of CI.
 """
 import argparse
@@ -140,6 +141,26 @@ def jobs(tree):
              "uint32_t idemip_planted(uint32_t word)\n{\n    return word + 1u;\n}\n"), 2),
             ("a condition that no case has true", in_library("    static volatile uint32_t never = 0u;\n    never = (never != 0u) ? 0u : never;\n"),
              4),
+        ]),
+        "objects": ([tree.make("idemip"), [sys.executable, "tools/dev_env/objects.py", tree.build]], [
+            ("a call of a function that nobody named", behind(LIBRARY, "\nint planted_outside(int one);\nint idemip_planted(int one);\n"
+             "int idemip_planted(int one)\n{\n    return planted_outside(one) + 1;\n}\n"), r"planted_outside: the object code needs it"),
+            ("a function that calls itself by way of another", behind(LIBRARY, "\nuint32_t idemip_one(uint32_t n);\nuint32_t idemip_two(uint32_t n);\n"
+             "__attribute__((noinline)) uint32_t idemip_one(uint32_t n)\n{\n    return (n == 0u) ? 1u : idemip_two(n - 1u) * 3u;\n}\n"
+             "__attribute__((noinline)) uint32_t idemip_two(uint32_t n)\n{\n    return (n == 0u) ? 2u : idemip_one(n - 1u) + 5u;\n}\n"),
+             r"a function calls itself: (?:idemip_one > idemip_two|idemip_two > idemip_one)"),
+            ("a frame over the limit", behind(LIBRARY, "\nuint32_t idemip_planted(uint32_t n);\nuint32_t idemip_planted(uint32_t n)\n{\n"
+             "    volatile uint8_t big[5000];\n    big[n % 5000u] = 1u;\n    return big[(n + 1u) % 5000u];\n}\n"),
+             r"octets of stack, and the limit is"),
+            ("a frame that only the run knows", behind(LIBRARY, "\nuint32_t idemip_planted(uint32_t n);\nuint32_t idemip_planted(uint32_t n)\n{\n"
+             "    volatile uint8_t *const some = __builtin_alloca(n);\n    some[0] = 1u;\n    return some[n - 1u];\n}\n"),
+             r"idemip_planted: only the run knows its stack"),
+            ("a call through a pointer", behind(LIBRARY, "\nuint32_t idemip_planted(uint32_t (*way)(uint32_t));\n"
+             "uint32_t idemip_planted(uint32_t (*way)(uint32_t))\n{\n    return way(1u) + 1u;\n}\n"),
+             r"idemip_planted: it calls through a pointer"),
+            ("a divide in the cryptography", behind("src/crypto/pqc/ml_kem.c", "\nuint32_t idemip_planted(uint32_t secret, uint32_t by);\n"
+             "uint32_t idemip_planted(uint32_t secret, uint32_t by)\n{\n    return secret % by;\n}\n"),
+             r"idemip_planted: it divides, and the register does not say"),
         ]),
         "conditions": ([tree.make(SUITE), tree.test(), CONDITIONS + [tree.build]], [
             ("a condition with no effect of its own, on branches that are all taken", in_library(MASKED), 8),

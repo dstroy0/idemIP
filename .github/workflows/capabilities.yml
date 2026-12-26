@@ -131,6 +131,38 @@ jobs:
       - name: Prove that the sanitizers stop at a defect of each kind
         run: python3 test/build_proof.py sanitizers build
 
+  # The compiler can add a call that no source line has, and the source does not show the use of the stack. The build of 32 bits
+  # is the one that would need a helper for a division of 64 bits.
+  objects:
+    name: object code and stack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+
+      - name: Install Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build gcc-multilib
+
+      - name: Build the library with three compilers
+        run: |
+          options="-G Ninja -DCMAKE_BUILD_TYPE=None -DIDEMIP_LTO=OFF -DIDEMIP_CRYPTO_ALL=ON -DBUILD_TESTING=OFF"
+          cmake -S . -B build/objects $options -DCMAKE_C_FLAGS="-Os -ffreestanding -fcallgraph-info=su"
+          cmake -S . -B build/clang $options -DCMAKE_C_FLAGS="-Os -ffreestanding" -DCMAKE_C_COMPILER=clang
+          cmake -S . -B build/m32 $options -DCMAKE_C_FLAGS="-Os -ffreestanding -m32"
+          for one in objects clang m32; do cmake --build build/$one --target idemip; done
+
+      - name: Check what the object code needs, and the most stack that a call can use
+        run: |
+          python3 tools/dev_env/objects.py build/objects
+          python3 tools/dev_env/objects.py build/clang --symbols
+          python3 tools/dev_env/objects.py build/m32 --symbols
+
+      - name: Prove that the check stops at a defect of each kind
+        run: python3 test/build_proof.py objects build/objects
+
   # Each RFC feature inside a capability is on by default, and a build can turn it off. This set turns
   # every one off, builds the full set of capabilities with the same -Werror flags and runs every
   # suite, so the arm that a feature removes still builds and its cases still run.
