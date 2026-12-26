@@ -641,6 +641,7 @@ RFC7084-4.3-MUST-1 520f5ec1 idemIP has no storage that a restart leaves. The app
 RFC7084-4.3-MUST-10 ace3479c a DHCPv6 server is an application, and a UDP binding of idemIP gives it its messages
 RFC7084-4.3-MUST-11 6a0f0652 a DHCPv6 server is an application, and a UDP binding of idemIP gives it its messages
 RFC7084-4.3-SHOULD-5 c244b50c a DHCPv6 server is an application, and a UDP binding of idemIP gives it its messages
+RFC9915-18.2.11-SHOULD-1 83d4550c the application has the log. Dhcp6Io::msg_type has the Reconfigure, and Ip6ConfigIo::events has the change that follows
 
 [not-applicable]
 RFC791-2.3-MUST-4 5cf61131 it tells why a datagram is cut, and states no rule
@@ -985,7 +986,6 @@ RFC9915-13.1-SHOULD-1 2b240395 the library has no DHCP server
 RFC9915-13.1-MUST-2 a55227cb the library has no DHCP server
 RFC9915-13.1-MUST-3 46ea70ac the library has no DHCP server
 RFC9915-14-SHOULD-1 a0d41b77 the library has no DHCP server
-RFC9915-15-MUST-2 8dfb1974 the client accepts no Reconfigure message
 RFC9915-16-SHOULD-2 b79830ea the library has no DHCP server and no relay agent
 RFC9915-16-SHOULD-3 79998618 the library has no DHCP server and no relay agent
 RFC9915-16.2-MUST-2 c4ecf610 the library has no DHCP server
@@ -999,21 +999,8 @@ RFC9915-16.9-MUST-2 0d42f562 the library has no DHCP server
 RFC9915-16.11-MUST-1 d10f6dd6 the library has no DHCP server and no relay agent
 RFC9915-16.12-MUST-2 1ae8a909 the library has no DHCP server
 RFC9915-18.1-MUST-1 22ede777 the library has no DHCP server
-RFC9915-18.2-SHOULD-2 fb3da8e1.1 the client accepts no Reconfigure message
-RFC9915-18.2-MUST-1 fb3da8e1.2 the client accepts no Reconfigure message
-RFC9915-18.2-SHOULD-3 9ff1b34f the client accepts no Reconfigure message
 RFC9915-18.2.1-MUST-7 dac9b70f the client has 0 for the MRC and the MRD of a Solicit
 RFC9915-18.2.1-SHOULD-4 9387319d the client has 0 for the MRC and the MRD of a Solicit
-RFC9915-18.2.4-MUST-2 47a450e7 the client accepts no Reconfigure message
-RFC9915-18.2.6-MUST-3 27215db2 the client accepts no Reconfigure message
-RFC9915-18.2.11-SHOULD-1 83d4550c the client accepts no Reconfigure message
-RFC9915-18.2.11-MUST-2 0d42ba35 the client accepts no Reconfigure message
-RFC9915-20.2-MUST-1 3429e42a the client accepts no Reconfigure message
-RFC9915-20.3-MUST-1 dd501263 the client accepts no Reconfigure message
-RFC9915-20.3-MUST-2 7db70bdf the client accepts no Reconfigure message
-RFC9915-20.3-MUST-3 4bc17260 the client accepts no Reconfigure message
-RFC9915-20.3-MUST-4 eac97fbc the client accepts no Reconfigure message
-RFC9915-20.3-MUST-5 8463b9ab the client accepts no Reconfigure message
 RFC9915-20.4.2-MUST-1 2166af02 the library has no DHCP server
 RFC9915-21.4-MUST-1 156546ba the library has no DHCP server
 RFC9915-21.5-SHOULD-2 6e6d1132 the library has no DHCP server
@@ -1142,6 +1129,10 @@ RFC2018-8-MUST-2 09cc2f6d the receiver keeps each octet that it reported until t
 RFC2018-8-MUST-3 d644e85e the receiver keeps each octet that it reported until the application takes it, so it discards no reported data
 RFC2883-3-MUST-1 ce6fe241 it quotes RFC 2018 sec 4, and the register has that clause under RFC 2018
 RFC2883-3-SHOULD-1 a388f353 it quotes RFC 2018 sec 4, and the register has that clause under RFC 2018
+RFC9915-20.2-MUST-1 3429e42a the client sends no Authentication option
+RFC9915-20.3-MUST-1 dd501263 a server sends the value, and the library has no DHCP server
+RFC9915-20.3-MUST-2 7db70bdf it is a rule for a document that defines an authentication protocol
+RFC9915-20.3-MUST-5 8463b9ab a server sends the value, and the library has no DHCP server
 
 [deviation]
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources
@@ -1217,7 +1208,7 @@ src/checksum.c:cksum_fold_word 2914edddef89 768c1887d441
 src/common_defines.h:IDEMIP_IPV4_DEFAULT_SEND_MSS 5eca20954fab 8d8660ef667b
 src/common_defines.h:IDEMIP_IPV4_MIN_MTU 52a3f72ee584 26a9071da830
 src/common_defines.h:IDEMIP_IPV6_MIN_REASSEMBLY 1a8d89a11ecc -
-src/core/dispatch.c:D_DHCP6_CLIENT_PORT f2b63a911b46 bf7f17b42857
+src/core/dispatch.c:D_DHCP6_CLIENT_PORT f2b63a911b46 a47a3c44c107
 src/core/dispatch.c:D_UDP_SUM_OK d31906386ea2 d9b5a748fec9
 src/core/dispatch.c:d_add 6e31beb6ff00 63d34c649fad
 src/core/dispatch.c:d_answer e3f5a04dfab4 4368a5ee1dac
@@ -1833,97 +1824,107 @@ src/dhcp/dhcp4.h:IDEMIP_DHCP4_RENEW_MIN_MS f195cc28c192 ac8414934783
 src/dhcp/dhcp4.h:IDEMIP_DHCP4_RETRY_BASE_MS fe11b179654e c19fcd8b8554
 src/dhcp/dhcp4.h:IDEMIP_DHCP4_START_DELAY_MIN_MS 0b8a705b8139 1c4612e7d74d
 src/dhcp/dhcp4.h:IDEMIP_DHCP4_V6ONLY_WAIT_MIN_S 6f8d894273e7 64c80d16504b
-src/dhcp/dhcp6.c:dhcp6_add 244657259070 e5fb853d478f
-src/dhcp/dhcp6.c:dhcp6_anonymous c815df9ca4ab 75bf782a8a6d
+src/dhcp/dhcp6.c:dhcp6_add 244657259070 e81982366325
+src/dhcp/dhcp6.c:dhcp6_anonymous c815df9ca4ab b7357b8367f5
 src/dhcp/dhcp6.c:dhcp6_arm_again 9f00fa4047e2 e6f8fbc7644e
 src/dhcp/dhcp6.c:dhcp6_arm_first 3f37e165524e 73a0302910b5
-src/dhcp/dhcp6.c:dhcp6_arm_times e0db31dc038e 87d54661a91f
-src/dhcp/dhcp6.c:dhcp6_begin c2e67dfea689 2a99e1b3daa8
-src/dhcp/dhcp6.c:dhcp6_begin_now 390289b4463c 80d8ecd69779
-src/dhcp/dhcp6.c:dhcp6_carries f6da16a55a6c 4f8de7c87811
-src/dhcp/dhcp6.c:dhcp6_choose_times f500691f9124 87d54661a91f
-src/dhcp/dhcp6.c:dhcp6_client_id_matches 3e98c5e103c3 30530bfef3e8
-src/dhcp/dhcp6.c:dhcp6_deadline 96deb7878760 87d54661a91f
-src/dhcp/dhcp6.c:dhcp6_draw 7ff259042b7c 09face2fd364
-src/dhcp/dhcp6.c:dhcp6_drop_config 54bc9e03552c 89a2809caacf
-src/dhcp/dhcp6.c:dhcp6_drop_leases 24ce48638bcd 7d1033291818
-src/dhcp/dhcp6.c:dhcp6_drop_unnamed c46d4b0922e2 7cffdf489172
-src/dhcp/dhcp6.c:dhcp6_elapsed_cs faf6043fbce8 66d3651cd562
-src/dhcp/dhcp6.c:dhcp6_enter_bound 616302053924 438f0b715185
-src/dhcp/dhcp6.c:dhcp6_enter_declined a3755b1f7259 994f2757b147
-src/dhcp/dhcp6.c:dhcp6_enter_idle 3c2f03754163 d627ba99efff
+src/dhcp/dhcp6.c:dhcp6_arm_times e0db31dc038e 893297abc87a
+src/dhcp/dhcp6.c:dhcp6_asked bdaa8ba5bf6f a10f5e72a2b3
+src/dhcp/dhcp6.c:dhcp6_auth f59a16e1db69 fca2373528f3
+src/dhcp/dhcp6.c:dhcp6_begin a36c29fceab3 4d34a3bba24f
+src/dhcp/dhcp6.c:dhcp6_begin_now 390289b4463c 5d4c61784c46
+src/dhcp/dhcp6.c:dhcp6_carries 68170df55bca c8c72ba491e8
+src/dhcp/dhcp6.c:dhcp6_choose_times f500691f9124 893297abc87a
+src/dhcp/dhcp6.c:dhcp6_client_id_matches 3e98c5e103c3 3c938d3c57ae
+src/dhcp/dhcp6.c:dhcp6_deadline 96deb7878760 893297abc87a
+src/dhcp/dhcp6.c:dhcp6_digest_ok 5a94b4ffbaa2 a10f5e72a2b3
+src/dhcp/dhcp6.c:dhcp6_draw 7ff259042b7c 9f9c2a4722a1
+src/dhcp/dhcp6.c:dhcp6_drop_config 54bc9e03552c ac264db6f681
+src/dhcp/dhcp6.c:dhcp6_drop_key 3761422f539f 207e7de5dd22
+src/dhcp/dhcp6.c:dhcp6_drop_leases 24ce48638bcd 1fc09a6a7656
+src/dhcp/dhcp6.c:dhcp6_drop_unnamed c46d4b0922e2 5e2c813eec2e
+src/dhcp/dhcp6.c:dhcp6_elapsed_cs faf6043fbce8 e444d5e072c2
+src/dhcp/dhcp6.c:dhcp6_enter_bound 616302053924 729cf565a21b
+src/dhcp/dhcp6.c:dhcp6_enter_declined a3755b1f7259 94b65fa10fd0
+src/dhcp/dhcp6.c:dhcp6_enter_idle 3c2f03754163 311a8a2c6709
 src/dhcp/dhcp6.c:dhcp6_exchange_failed 99cac0adee7b cf4358665698
-src/dhcp/dhcp6.c:dhcp6_exclude_octets 8b0aa7e49b20 13f3148fbe76
-src/dhcp/dhcp6.c:dhcp6_exclude_read d7b1a6016b16 b4a5a20fa5d8
+src/dhcp/dhcp6.c:dhcp6_exclude_octets 8b0aa7e49b20 3caf200c842b
+src/dhcp/dhcp6.c:dhcp6_exclude_read d7b1a6016b16 b695b988322d
 src/dhcp/dhcp6.c:dhcp6_expire f1ad45b6865f 73a0302910b5
-src/dhcp/dhcp6.c:dhcp6_find 58a98aeb0564 ccd24ee05a8e
+src/dhcp/dhcp6.c:dhcp6_find 58a98aeb0564 b67978ac7b02
 src/dhcp/dhcp6.c:dhcp6_first_rt 8c5697047241 86d7e6b80978
-src/dhcp/dhcp6.c:dhcp6_forget_lease ce3345f7b53f 438f0b715185
-src/dhcp/dhcp6.c:dhcp6_holds daf22d8bec45 6997cf2a8a05
-src/dhcp/dhcp6.c:dhcp6_holds_any 27d4b69ad3cd 8b4eee878ecb
-src/dhcp/dhcp6.c:dhcp6_ia_find 40a0b0681635 625bfaa8ca7b
+src/dhcp/dhcp6.c:dhcp6_forget_lease efe3c7814cfd 729cf565a21b
+src/dhcp/dhcp6.c:dhcp6_holds daf22d8bec45 9add5749e4f2
+src/dhcp/dhcp6.c:dhcp6_holds_any 27d4b69ad3cd dbd368990f3f
+src/dhcp/dhcp6.c:dhcp6_ia_find 40a0b0681635 6f91b545da9b
+src/dhcp/dhcp6.c:dhcp6_informs 50d3efed24ec 73a0302910b5
 src/dhcp/dhcp6.c:dhcp6_irt_ms db0098ddd0cb 73a0302910b5
-src/dhcp/dhcp6.c:dhcp6_lease_fixed 113724e928a9 2d662bacd766
-src/dhcp/dhcp6.c:dhcp6_lease_next 21bcf91ba53a 625bfaa8ca7b
-src/dhcp/dhcp6.c:dhcp6_lease_octets 92d9fb4c2ee8 13f3148fbe76
-src/dhcp/dhcp6.c:dhcp6_lease_read 495c9c7a36c0 33c355b83f96
-src/dhcp/dhcp6.c:dhcp6_mask 78a310466470 b4a5a20fa5d8
-src/dhcp/dhcp6.c:dhcp6_max_delay_ms 271dd689a1ac c88894032328
+src/dhcp/dhcp6.c:dhcp6_is_server 62446d803605 89483fad4e79
+src/dhcp/dhcp6.c:dhcp6_lease_fixed 113724e928a9 33864ead4875
+src/dhcp/dhcp6.c:dhcp6_lease_next 21bcf91ba53a 6f91b545da9b
+src/dhcp/dhcp6.c:dhcp6_lease_octets 92d9fb4c2ee8 3caf200c842b
+src/dhcp/dhcp6.c:dhcp6_lease_read 495c9c7a36c0 286a9c09fac4
+src/dhcp/dhcp6.c:dhcp6_mask 78a310466470 b695b988322d
+src/dhcp/dhcp6.c:dhcp6_max_delay_ms 271dd689a1ac 7207e33aff4d
 src/dhcp/dhcp6.c:dhcp6_mrc b2a4dbceb4c7 1306cdd56f2b
 src/dhcp/dhcp6.c:dhcp6_mrd_spent ebe8ea7c239a 73a0302910b5
 src/dhcp/dhcp6.c:dhcp6_mrt_ms ac34be14b195 e6f8fbc7644e
 src/dhcp/dhcp6.c:dhcp6_msg_for 340ef1c71393 e6f8fbc7644e
-src/dhcp/dhcp6.c:dhcp6_name_ok c8f7416cbd7d 247ae84a10a0
-src/dhcp/dhcp6.c:dhcp6_names_client 6d13e6b15909 c6dc998c3a4e
+src/dhcp/dhcp6.c:dhcp6_name_ok c8f7416cbd7d 33e974fe1cdd
+src/dhcp/dhcp6.c:dhcp6_names_client 6d13e6b15909 4c2ac6d7f19a
 src/dhcp/dhcp6.c:dhcp6_next_rt 3ee9d2e8ba83 e6f8fbc7644e
-src/dhcp/dhcp6.c:dhcp6_ntp_source e43b752932eb cb7b66d80ced
-src/dhcp/dhcp6.c:dhcp6_offer_count 965c998d4aca c2cee1b7464f
-src/dhcp/dhcp6.c:dhcp6_opts_ok f358ba7487d2 cb7b66d80ced
-src/dhcp/dhcp6.c:dhcp6_pace 4303a58a0429 3893c4d74d32
-src/dhcp/dhcp6.c:dhcp6_publish 813ad273309a dbb7141c398f
-src/dhcp/dhcp6.c:dhcp6_publish_prefix 4a2f4600b1db dbb7141c398f
-src/dhcp/dhcp6.c:dhcp6_put 39f2686067cf 86f93160906a
-src/dhcp/dhcp6.c:dhcp6_put_code 7986848230c3 b4db2cec7a6a
-src/dhcp/dhcp6.c:dhcp6_put_elapsed 505b4eeca912 66d3651cd562
-src/dhcp/dhcp6.c:dhcp6_put_exclude 9a5aeb5de5c5 13f3148fbe76
-src/dhcp/dhcp6.c:dhcp6_put_ia f1594669671f 13f3148fbe76
-src/dhcp/dhcp6.c:dhcp6_put_lease 4be32c220128 13f3148fbe76
-src/dhcp/dhcp6.c:dhcp6_put_oro c34c3c0c9e4c e5fb853d478f
+src/dhcp/dhcp6.c:dhcp6_ntp_source e43b752932eb 0dcdc3ee0efb
+src/dhcp/dhcp6.c:dhcp6_offer_count 965c998d4aca cdd90231f5b7
+src/dhcp/dhcp6.c:dhcp6_opts_ok f358ba7487d2 0dcdc3ee0efb
+src/dhcp/dhcp6.c:dhcp6_pace 4303a58a0429 c7fd49a86970
+src/dhcp/dhcp6.c:dhcp6_publish 813ad273309a ce755b309e27
+src/dhcp/dhcp6.c:dhcp6_publish_prefix 4a2f4600b1db ce755b309e27
+src/dhcp/dhcp6.c:dhcp6_put 39f2686067cf bd8af9eea334
+src/dhcp/dhcp6.c:dhcp6_put_code 7986848230c3 9f3315fe5c71
+src/dhcp/dhcp6.c:dhcp6_put_elapsed 505b4eeca912 e444d5e072c2
+src/dhcp/dhcp6.c:dhcp6_put_exclude 9a5aeb5de5c5 3caf200c842b
+src/dhcp/dhcp6.c:dhcp6_put_ia f1594669671f 3caf200c842b
+src/dhcp/dhcp6.c:dhcp6_put_lease 4be32c220128 3caf200c842b
+src/dhcp/dhcp6.c:dhcp6_put_oro 9a5cc42de375 e81982366325
 src/dhcp/dhcp6.c:dhcp6_rand_apply c763850fae9f 0b8401cdc0b0
 src/dhcp/dhcp6.c:dhcp6_rand_mag 0252666db3ef 0b8401cdc0b0
 src/dhcp/dhcp6.c:dhcp6_rate_ok 20646193a051 a907eb49268e
 src/dhcp/dhcp6.c:dhcp6_reached 94167442527a 530329934325
-src/dhcp/dhcp6.c:dhcp6_shuffle bc438281d35e e5fb853d478f
-src/dhcp/dhcp6.c:dhcp6_slot f81348613cc7 2592d9a2d421
-src/dhcp/dhcp6.c:dhcp6_slot_end 1d195bff187d 49ec123da2c2
-src/dhcp/dhcp6.c:dhcp6_slot_first 65ed0827ed95 49ec123da2c2
-src/dhcp/dhcp6.c:dhcp6_status_of 5cb915c94511 33c355b83f96
-src/dhcp/dhcp6.c:dhcp6_subnet_octets ee836641bbeb 4fc517de240f
-src/dhcp/dhcp6.c:dhcp6_take_advertise bcdb1e7586c7 a5263780d065
-src/dhcp/dhcp6.c:dhcp6_take_config fb3cdf62ceac 7cffdf489172
-src/dhcp/dhcp6.c:dhcp6_take_dns 745c79f391e6 7cffdf489172
-src/dhcp/dhcp6.c:dhcp6_take_ia 60d0046f871b 2592d9a2d421
-src/dhcp/dhcp6.c:dhcp6_take_info_refresh 461b352ad981 f5028f864ac0
-src/dhcp/dhcp6.c:dhcp6_take_max_rt e91957107706 eeb36770dd29
-src/dhcp/dhcp6.c:dhcp6_take_ntp 48ff299ffb99 7cffdf489172
-src/dhcp/dhcp6.c:dhcp6_take_reply 2996cbd8cba4 7cffdf489172
-src/dhcp/dhcp6.c:dhcp6_take_server b379ddf70797 a5263780d065
-src/dhcp/dhcp6.c:dhcp6_take_server_duid a021fd649006 c123e362b771
+src/dhcp/dhcp6.c:dhcp6_reconfigure 5c5fe1b1cda9 a10f5e72a2b3
+src/dhcp/dhcp6.c:dhcp6_replay_ok 95b95214f3cf fca2373528f3
+src/dhcp/dhcp6.c:dhcp6_replay_set d52123d52ad6 fca2373528f3
+src/dhcp/dhcp6.c:dhcp6_shuffle bc438281d35e e81982366325
+src/dhcp/dhcp6.c:dhcp6_slot f81348613cc7 11921cae2f28
+src/dhcp/dhcp6.c:dhcp6_slot_end 1d195bff187d 432dce32282f
+src/dhcp/dhcp6.c:dhcp6_slot_first 65ed0827ed95 432dce32282f
+src/dhcp/dhcp6.c:dhcp6_status_of 5cb915c94511 286a9c09fac4
+src/dhcp/dhcp6.c:dhcp6_subnet_octets ee836641bbeb 24cb64307126
+src/dhcp/dhcp6.c:dhcp6_take_advertise bcdb1e7586c7 c5fe372d3819
+src/dhcp/dhcp6.c:dhcp6_take_config 1a01b53a8912 5e2c813eec2e
+src/dhcp/dhcp6.c:dhcp6_take_dns 745c79f391e6 5e2c813eec2e
+src/dhcp/dhcp6.c:dhcp6_take_ia 60d0046f871b 11921cae2f28
+src/dhcp/dhcp6.c:dhcp6_take_info_refresh 461b352ad981 b45e9b3a48c5
+src/dhcp/dhcp6.c:dhcp6_take_key 932e8d5042af a22004cdc311
+src/dhcp/dhcp6.c:dhcp6_take_max_rt e91957107706 822767a2acc5
+src/dhcp/dhcp6.c:dhcp6_take_ntp 48ff299ffb99 5e2c813eec2e
+src/dhcp/dhcp6.c:dhcp6_take_reply 2996cbd8cba4 5e2c813eec2e
+src/dhcp/dhcp6.c:dhcp6_take_server b379ddf70797 c5fe372d3819
+src/dhcp/dhcp6.c:dhcp6_take_server_duid 75279532805d 6e69cd33b36d
 src/dhcp/dhcp6.c:dhcp6_time_due 14d34e73b3eb 530329934325
-src/dhcp/dhcp6.c:dhcp6_time_s b24cf9d1ad3c dbb7141c398f
-src/dhcp/dhcp6.c:dhcp6_timed e6bb484e6712 f2cd31961b2c
-src/dhcp/dhcp6.c:dhcp6_wants 8c8e56b7bc17 341ce7ce399b
-src/dhcp/dhcp6.c:dhcp6_write bf0812aaf98c b4db2cec7a6a
-src/dhcp/dhcp6.c:idemip_dhcp6_bind c68d0f71432b -
-src/dhcp/dhcp6.c:idemip_dhcp6_confirm f0719dda5017 169e01403bba
+src/dhcp/dhcp6.c:dhcp6_time_s b24cf9d1ad3c ce755b309e27
+src/dhcp/dhcp6.c:dhcp6_timed e6bb484e6712 bd85553b97a6
+src/dhcp/dhcp6.c:dhcp6_wants d3ab3935ce4d 9cd658337871
+src/dhcp/dhcp6.c:dhcp6_write c31e4381b15b 9f3315fe5c71
+src/dhcp/dhcp6.c:idemip_dhcp6_bind 7b17bd52f5e3 -
+src/dhcp/dhcp6.c:idemip_dhcp6_confirm f0719dda5017 db6c59cb833d
 src/dhcp/dhcp6.c:idemip_dhcp6_hold b8dcd7161380 ccf5ba5da466
-src/dhcp/dhcp6.c:idemip_dhcp6_input eee3b3078dc2 3d1541fe337c
-src/dhcp/dhcp6.c:idemip_dhcp6_refresh f548d934f61a 80d8ecd69779
+src/dhcp/dhcp6.c:idemip_dhcp6_input ff542bfe1489 aff2c9b5fba3
+src/dhcp/dhcp6.c:idemip_dhcp6_refresh f548d934f61a 5d4c61784c46
 src/dhcp/dhcp6.c:idemip_dhcp6_release 9517c3184813 89023a3b5378
-src/dhcp/dhcp6.c:idemip_dhcp6_start 49e8ca49f113 2377b0737554
-src/dhcp/dhcp6.c:idemip_dhcp6_tick 706a688b6cff 73a0302910b5
+src/dhcp/dhcp6.c:idemip_dhcp6_start 49e8ca49f113 73920ada6ba3
+src/dhcp/dhcp6.c:idemip_dhcp6_tick 2b4dfbfddee9 73a0302910b5
 src/dhcp/dhcp6.h:IDEMIP_DHCP6_MAX_RT_MIN_S f1df339939e3 06109c2459a7
-src/dhcp/dhcp6.h:IDEMIP_DHCP6_PORT_CLIENT 967f60aa3537 bf7f17b42857
+src/dhcp/dhcp6.h:IDEMIP_DHCP6_PORT_CLIENT 967f60aa3537 a47a3c44c107
 src/dns/dns.c:dns_advance 33ca6ad9228f ce69407ae268
 src/dns/dns.c:dns_answers_read e36b1606e73c 23a66d2daa62
 src/dns/dns.c:dns_build_query e3fc2b59f629 ae1139241e59
@@ -2121,7 +2122,7 @@ src/idemip_config.h:IDEMIP_IGMP_SSM_GROUP cfd5be960b6c -
 src/idemip_config.h:IDEMIP_IID_SECRET_BYTES 74665a104458 -
 src/idemip_config.h:IDEMIP_IP4_CONFIG_LOCAL_KEEP_MS 0c46d2d1583d -
 src/idemip_config.h:IDEMIP_IP4_REASS_FRAGS 3fe00add9979 26a9071da830
-src/idemip_config.h:IDEMIP_IP6_CONFIG_REFRESH_MS 54aac831210a 5098aaf2ad60
+src/idemip_config.h:IDEMIP_IP6_CONFIG_REFRESH_MS 54aac831210a f9d583811b7c
 src/idemip_config.h:IDEMIP_IP6_OPT_COUNT_MAX b8d6d58d0b8d 56d82c45d1d0
 src/idemip_config.h:IDEMIP_IP6_OPT_HEADER_MAX ed9777da6353 8db975e2ae25
 src/idemip_config.h:IDEMIP_IP6_OPT_KNOWN_ONLY 40ca72197bba 2c1ca60b92d1
@@ -2850,45 +2851,46 @@ src/netif/ip4_config.c:conf_withdraw 8438c89d3c15 985d560e360e
 src/netif/ip4_config.c:conf_write ab8b11b43321 985d560e360e
 src/netif/ip4_config.c:idemip_ip4_config_assign 64603e4b1e27 cfc1a119e663
 src/netif/ip4_config.c:idemip_ip4_config_bind 8b75de25353f e793852622a2
-src/netif/ip6_config.c:conf6_ask ec02a19cf80e 30c00e97ddd8
-src/netif/ip6_config.c:conf6_begin 0151086fdfef 26d6e93290eb
-src/netif/ip6_config.c:conf6_begin_client 0fd7988b7374 30c00e97ddd8
-src/netif/ip6_config.c:conf6_build 7f081e29a275 30c00e97ddd8
-src/netif/ip6_config.c:conf6_choose 19de38ebcd8a 30c00e97ddd8
-src/netif/ip6_config.c:conf6_choose_list c46502efb204 adaa824dc170
-src/netif/ip6_config.c:conf6_choose_refresh 24b843d399cd adaa824dc170
-src/netif/ip6_config.c:conf6_client b5f221cabc3b 233a4029ed4e
-src/netif/ip6_config.c:conf6_confirm e88d9bfc441c 685c332ee44e
-src/netif/ip6_config.c:conf6_decline 9c221c3ef10e 30c00e97ddd8
-src/netif/ip6_config.c:conf6_do 868aa23a5eef 30c00e97ddd8
-src/netif/ip6_config.c:conf6_down 56ac512a889c 30c00e97ddd8
-src/netif/ip6_config.c:conf6_follow 3884a7e09ced 2407526e9b19
-src/netif/ip6_config.c:conf6_give d2ca0690ac62 126956edd258
-src/netif/ip6_config.c:conf6_hint cb2ea1668f65 30c00e97ddd8
-src/netif/ip6_config.c:conf6_in c3e955de80c0 9e68f190013f
-src/netif/ip6_config.c:conf6_interface 2b7e5697ddae 0ec0eee915d5
-src/netif/ip6_config.c:conf6_listed a8a4d02e67e4 b6f5e280b564
-src/netif/ip6_config.c:conf6_local 996c043cb30a 19b75afa9608
-src/netif/ip6_config.c:conf6_named_prefixes 40f1cef312a1 2fabdf4a09f7
-src/netif/ip6_config.c:conf6_note dc0151704386 685c332ee44e
-src/netif/ip6_config.c:conf6_prefixes c3ee619c5a87 90ce374144f9
-src/netif/ip6_config.c:conf6_random e0836e3cf195 30c00e97ddd8
-src/netif/ip6_config.c:conf6_recent 3692f6c9362d adaa824dc170
-src/netif/ip6_config.c:conf6_send f80386f0e169 30c00e97ddd8
-src/netif/ip6_config.c:conf6_servers 94b36f1c8065 26d6e93290eb
-src/netif/ip6_config.c:conf6_start 418ea96cd054 30c00e97ddd8
-src/netif/ip6_config.c:conf6_step 4b059b8b0994 30c00e97ddd8
-src/netif/ip6_config.c:conf6_subnets beccf195601a 63bd4533acc3
-src/netif/ip6_config.c:conf6_sync 5a33747f470f 3bb3c49acb34
-src/netif/ip6_config.c:conf6_take 4712c2015467 63bd4533acc3
-src/netif/ip6_config.c:conf6_tell 080ba25b0bbe 126956edd258
-src/netif/ip6_config.c:conf6_up afb3e0f71a18 30c00e97ddd8
-src/netif/ip6_config.c:conf6_want a9d00be95cb2 6183e614e716
-src/netif/ip6_config.c:conf6_widen 0157d8139e89 30c00e97ddd8
-src/netif/ip6_config.c:idemip_ip6_config_dhcp_in e597cbc1620a 2fabdf4a09f7
-src/netif/ip6_config.c:idemip_ip6_config_release dc39c0a768cc 85baebc211df
-src/netif/ip6_config.c:idemip_ip6_config_tick 62a9763f3841 30c00e97ddd8
-src/netif/ip6_subnets.c:idemip_ip6_subnets_generate 2eb2d1704288 f65895759e77
+src/netif/ip6_config.c:conf6_ask ec02a19cf80e a555e67a78fe
+src/netif/ip6_config.c:conf6_begin 0151086fdfef dfcf9971a8ac
+src/netif/ip6_config.c:conf6_begin_client 0fd7988b7374 a555e67a78fe
+src/netif/ip6_config.c:conf6_build 50a8d51059e9 a555e67a78fe
+src/netif/ip6_config.c:conf6_choose abdf6c1f1fc8 a555e67a78fe
+src/netif/ip6_config.c:conf6_choose_list c46502efb204 b76ad54ba4bf
+src/netif/ip6_config.c:conf6_choose_refresh dbb0b43dd654 412360e15cf9
+src/netif/ip6_config.c:conf6_client b5f221cabc3b 0e43d332a1b0
+src/netif/ip6_config.c:conf6_confirm e88d9bfc441c 9d699feb3060
+src/netif/ip6_config.c:conf6_decline 9c221c3ef10e a555e67a78fe
+src/netif/ip6_config.c:conf6_do 2ccb3b42fed7 a555e67a78fe
+src/netif/ip6_config.c:conf6_down 56ac512a889c a555e67a78fe
+src/netif/ip6_config.c:conf6_follow 3884a7e09ced 0140a66a4bd0
+src/netif/ip6_config.c:conf6_give d2ca0690ac62 8b41ece41945
+src/netif/ip6_config.c:conf6_hint cb2ea1668f65 a555e67a78fe
+src/netif/ip6_config.c:conf6_in c3e955de80c0 208d3b142a6a
+src/netif/ip6_config.c:conf6_interface 2b7e5697ddae 9e550fdbd639
+src/netif/ip6_config.c:conf6_listed a8a4d02e67e4 91c5d20a9ddd
+src/netif/ip6_config.c:conf6_local 996c043cb30a 5e422e7099ad
+src/netif/ip6_config.c:conf6_moved f368ecc300d9 99465bdb8638
+src/netif/ip6_config.c:conf6_named_prefixes 40f1cef312a1 a9f07894051e
+src/netif/ip6_config.c:conf6_note dc0151704386 9d699feb3060
+src/netif/ip6_config.c:conf6_prefixes c3ee619c5a87 d5e7b98345b4
+src/netif/ip6_config.c:conf6_random e0836e3cf195 a555e67a78fe
+src/netif/ip6_config.c:conf6_recent 3692f6c9362d 412360e15cf9
+src/netif/ip6_config.c:conf6_send f80386f0e169 a555e67a78fe
+src/netif/ip6_config.c:conf6_servers 94b36f1c8065 dfcf9971a8ac
+src/netif/ip6_config.c:conf6_start 418ea96cd054 a555e67a78fe
+src/netif/ip6_config.c:conf6_step 4b059b8b0994 a555e67a78fe
+src/netif/ip6_config.c:conf6_subnets beccf195601a dcd79777de31
+src/netif/ip6_config.c:conf6_sync 5a33747f470f 846dae9fe71e
+src/netif/ip6_config.c:conf6_take 4712c2015467 dcd79777de31
+src/netif/ip6_config.c:conf6_tell 080ba25b0bbe 8b41ece41945
+src/netif/ip6_config.c:conf6_up b4374ec8a680 a555e67a78fe
+src/netif/ip6_config.c:conf6_want a9d00be95cb2 221d6ec9393f
+src/netif/ip6_config.c:conf6_widen 0157d8139e89 a555e67a78fe
+src/netif/ip6_config.c:idemip_ip6_config_dhcp_in e597cbc1620a a9f07894051e
+src/netif/ip6_config.c:idemip_ip6_config_release dc39c0a768cc 01f7dd66e651
+src/netif/ip6_config.c:idemip_ip6_config_tick 62a9763f3841 a555e67a78fe
+src/netif/ip6_subnets.c:idemip_ip6_subnets_generate 2eb2d1704288 e6439d2e13e5
 src/netif/ip6_subnets.c:idemip_ip6_subnets_if_bind 1577d7b72f89 b95a5896e3cc
 src/netif/ip6_subnets.c:idemip_ip6_subnets_learn 71ff1ae257b7 ceb9607ad8ea
 src/netif/ip6_subnets.c:idemip_ip6_subnets_passes fc4fa0a36e6c f64e3633f6df
@@ -3789,9 +3791,11 @@ test_dhcp6.test_a_build_buffer_under_the_fixed_header_is_refused
 test_dhcp6.test_a_call_is_a_function_of_its_borrow_alone
 test_dhcp6.test_a_change_of_the_prefixes_of_the_link_starts_an_exchange
 test_dhcp6.test_a_client_of_prefixes_asks_for_the_exclude_option
+test_dhcp6.test_a_client_on_hold_answers_no_reconfigure
 test_dhcp6.test_a_client_picked_t1_or_t2_never_lands_on_zero
 test_dhcp6.test_a_client_that_wants_a_prefix_later_renews
 test_dhcp6.test_a_client_without_rapid_commit_discards_the_reply
+test_dhcp6.test_a_configuration_that_cannot_have_a_reconfigure_is_refused
 test_dhcp6.test_a_confirm_after_a_sleep_goes_out
 test_dhcp6.test_a_confirm_reply_without_not_on_link_keeps_the_lease
 test_dhcp6.test_a_confirm_that_waits_through_a_sleep_goes_out
@@ -3817,6 +3821,7 @@ test_dhcp6.test_a_reply_with_no_ia_na_assigns_nothing
 test_dhcp6.test_a_restart_does_not_fill_the_bucket_of_the_rate_limit
 test_dhcp6.test_a_server_identifier_under_three_octets_is_refused
 test_dhcp6.test_a_short_or_absent_message_is_refused
+test_dhcp6.test_a_stateless_client_answers_a_reconfigure
 test_dhcp6.test_a_stateless_client_sends_an_information_request
 test_dhcp6.test_a_time_the_client_picks_keeps_t1_before_t2
 test_dhcp6.test_a_withdrawal_does_not_need_a_usable_exclusion
@@ -3830,6 +3835,7 @@ test_dhcp6.test_an_infinite_information_refresh_time_never_asks_again
 test_dhcp6.test_an_infinite_lifetime_never_spends_the_deadline_of_an_exchange
 test_dhcp6.test_an_infinite_preferred_lifetime_makes_t1_and_t2_infinite
 test_dhcp6.test_an_infinite_t2_never_terminates_the_renew
+test_dhcp6.test_an_information_request_does_not_stop_the_lease
 test_dhcp6.test_an_ntp_server_name_past_255_octets_is_ignored
 test_dhcp6.test_an_obsolete_use_multicast_reply_sends_nothing_at_once
 test_dhcp6.test_an_option_length_past_the_end_of_the_message_is_refused
@@ -4958,6 +4964,7 @@ test_ip6_config_link.test_a_message_waits_for_room
 test_ip6_config_link.test_a_node_for_prefixes_alone_has_no_address
 test_ip6_config_link.test_a_release_with_nothing_to_give_back
 test_ip6_config_link.test_a_reply_with_another_address_takes_its_place
+test_ip6_config_link.test_a_server_tells_the_host_to_ask_again
 test_ip6_config_link.test_an_address_with_no_place_is_a_failure
 test_ip6_config_link.test_an_anonymous_client_renews_its_prefix
 test_ip6_config_link.test_an_entry_with_no_borrow_or_no_bind_does_nothing
@@ -8721,7 +8728,6 @@ RFC7084-4.2-MUST-1 1c1afe03
 RFC7084-4.2-MUST-5 9b692b36
 RFC7084-4.2-MUST-8 17802fb1
 RFC7084-4.2-MUST-12 b49dfcb5
-RFC7084-4.2-MUST-14 05ff2323
 RFC7084-4.2-SHOULD-3 b4e0dc7b
 RFC7084-4.2-SHOULD-6 b0f1f08f.2
 RFC7084-4.2-SHOULD-8 6588d048

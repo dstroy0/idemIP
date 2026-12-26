@@ -34,7 +34,9 @@ EMBED_BEGIN_DECLS
 #define CONF6_BIT(state_) (1u << (unsigned)(state_))
 #define CONF6_USED                                                                                                     \
     (CONF6_BIT(IDEMIP_DHCP6_BOUND) | CONF6_BIT(IDEMIP_DHCP6_RENEWING) | CONF6_BIT(IDEMIP_DHCP6_REBINDING))
-#define CONF6_LEASED (CONF6_USED | CONF6_BIT(IDEMIP_DHCP6_CONFIRMING))
+// A client with a lease asks for its configuration alone where a Reconfigure told it to. One with no lease has no
+// address and no prefix in that state, so nothing reads the bit for it.
+#define CONF6_LEASED (CONF6_USED | CONF6_BIT(IDEMIP_DHCP6_CONFIRMING) | CONF6_BIT(IDEMIP_DHCP6_INFO_REQUESTING))
 
 // The step that is due.
 EMBED_ENUM_BYTE(Conf6Step, CONF6_NOTHING = 0,
@@ -45,6 +47,7 @@ EMBED_ENUM_BYTE(Conf6Step, CONF6_NOTHING = 0,
                 CONF6_HOLD,    // no router has the P flag any more
                 CONF6_REBIND,  // the list of the prefixes with the P flag changed
                 CONF6_REFRESH, // the prefixes of the link changed
+                CONF6_TELL,    // the server has an old link-local address of the client
                 CONF6_NOTE,    // a change that has no exchange
 );
 
@@ -77,6 +80,9 @@ typedef struct
     uint8_t links;       // NdpIo::links at the last exchange
     uint8_t delegates;   // NdpIo::delegates at the last one
     uint8_t addr[IDEMIP_IP6_ADDR_LEN];
+#if IDEMIP_ENABLE_DHCP6_RECONFIGURE
+    uint8_t local[IDEMIP_IP6_ADDR_LEN]; // the source of the last message that a server keeps an address of
+#endif
 } Conf6Ctx;
 
 IDEMIP_ASSERT_REGION(IDEMIP_IP6_CONFIG_OFF_CTX, sizeof(Conf6Ctx), IDEMIP_IP6_CONFIG_OFF_MSG, "ip6_config's context");
@@ -338,6 +344,13 @@ static embed_bool conf6_build(uint8_t *work)
     {
         return EMBED_FALSE;
     }
+#if IDEMIP_ENABLE_DHCP6_RECONFIGURE
+    // A server answers a Confirm and changes no binding, so it does not learn the address from one.
+    if (datagram[IDEMIP_UDP_HDR_LEN] != (uint8_t)IDEMIP_DHCP6_CONFIRM)
+    {
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ctx->local, .src = conf6_local(work), .bytes = IDEMIP_IP6_ADDR_LEN);
+    }
+#endif
     // Explicit cast narrows the length, which IDEMIP_IP6_CONFIG_MSG_BYTES bounds.
     ctx->msg_len = (uint16_t)(dhcp->len + IDEMIP_UDP_HDR_LEN);
     udp_write.build(datagram, dhcp->src_port, dhcp->dst_port, ctx->msg_len);
@@ -498,7 +511,8 @@ static Conf6Step conf6_choose_refresh(uint8_t *work)
     {
         return CONF6_NOTHING;
     }
-    if (ctx->held || !conf6_in(dhcp, CONF6_LEASED))
+    const embed_bool asks = (embed_bool)(ctx->mode.stateless && dhcp->state == IDEMIP_DHCP6_INFO_REQUESTING);
+    if (ctx->held || asks || !conf6_in(dhcp, CONF6_LEASED))
     {
         return CONF6_NOTE;
     }
@@ -522,6 +536,23 @@ static Conf6Step conf6_choose_list(uint8_t *work)
 
 // The step that is due, for a client that can send. A flag of a router that goes away stops nothing: RFC 9762 sec 7.1
 // has the one rule for that, and it is about a client with no other reason to ask for a prefix.
+// Whether the server has to hear the link-local address, to which it sends a Reconfigure.
+//
+// RFC 9915 sec 18.2.4: "A client MUST also initiate a Renew/Reply message exchange before time T1 if the client's
+// link-local address used in previous interactions with the server is no longer valid and it is willing to receive
+// Reconfigure messages."
+static embed_bool conf6_moved(uint8_t *work)
+{
+#if IDEMIP_ENABLE_DHCP6_RECONFIGURE
+    const Conf6Ctx *const ctx = CONF6_CTX(work);
+    return (embed_bool)(ctx->mode.reconfigure && conf6_client(work)->state == IDEMIP_DHCP6_BOUND &&
+                        !idemip_bytes_eq(ctx->local, conf6_local(work), IDEMIP_IP6_ADDR_LEN));
+#else
+    (void)work;
+    return EMBED_FALSE;
+#endif
+}
+
 static Conf6Step conf6_choose(uint8_t *work)
 {
     const Conf6Ctx *const ctx = CONF6_CTX(work);
@@ -552,6 +583,10 @@ static Conf6Step conf6_choose(uint8_t *work)
     if (ctx->lacks && dhcp->state == IDEMIP_DHCP6_BOUND)
     {
         return CONF6_ASK;
+    }
+    if (conf6_moved(work))
+    {
+        return CONF6_TELL;
     }
     if (ctx->mode.prefix_only && !leases && !ctx->cfg.cfg->prefix_delegation && !ctx->held && !ctx->check)
     {
@@ -635,6 +670,15 @@ static void conf6_do(uint8_t *work, Conf6Step step)
         Dhcp6.refresh(ctx->cfg.dhcp6);
         conf6_note(work);
     }
+    else if (step == CONF6_TELL)
+    {
+#if IDEMIP_ENABLE_DHCP6_RECONFIGURE
+        // A client on hold sends no Renew, and it takes no Reconfigure (RFC 9762 sec 7.1). So this is one try.
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ctx->local, .src = conf6_local(work), .bytes = IDEMIP_IP6_ADDR_LEN);
+        Dhcp6.renew(ctx->cfg.dhcp6);
+        conf6_note(work);
+#endif
+    }
     else if (step == CONF6_NOTE)
     {
         ctx->links = IDEMIP_NDP_IO(ctx->cfg.ndp)->links;
@@ -666,13 +710,17 @@ static void conf6_up(uint8_t *work)
     uint8_t *const client = ctx->cfg.dhcp6;
     Dhcp6Io *const dhcp = conf6_client(work);
     ctx->up = EMBED_TRUE;
-    if (conf6_in(dhcp, CONF6_BIT(IDEMIP_DHCP6_IDLE) | CONF6_BIT(IDEMIP_DHCP6_RELEASING) |
-                           CONF6_BIT(IDEMIP_DHCP6_DECLINING) | CONF6_BIT(IDEMIP_DHCP6_INFO_REQUESTING)))
+    if (conf6_in(dhcp,
+                 CONF6_BIT(IDEMIP_DHCP6_IDLE) | CONF6_BIT(IDEMIP_DHCP6_RELEASING) | CONF6_BIT(IDEMIP_DHCP6_DECLINING)))
     {
         return;
     }
     if (ctx->mode.stateless)
     {
+        if (dhcp->state == IDEMIP_DHCP6_INFO_REQUESTING)
+        {
+            return;
+        }
         Dhcp6.refresh(client);
         conf6_note(work);
         return;

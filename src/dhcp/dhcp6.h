@@ -72,25 +72,43 @@ EMBED_BEGIN_DECLS
 // Options (RFC 9915 sec 21, RFC 3646)
 // ---------------------------------------------------------------------------
 
-#define IDEMIP_DHCP6_OPT_CLIENTID 1u      ///< sec 21.2, the client's DUID
-#define IDEMIP_DHCP6_OPT_SERVERID 2u      ///< sec 21.3, the server's DUID
-#define IDEMIP_DHCP6_OPT_IA_NA 3u         ///< sec 21.4, IAID, T1, T2, then IA_NA-options
-#define IDEMIP_DHCP6_OPT_IA_TA 4u         ///< sec 21.5, temporary addresses
-#define IDEMIP_DHCP6_OPT_IAADDR 5u        ///< sec 21.6, an address with its two lifetimes
-#define IDEMIP_DHCP6_OPT_ORO 6u           ///< sec 21.7, the option codes the client requests
-#define IDEMIP_DHCP6_OPT_PREFERENCE 7u    ///< sec 21.8, one octet
-#define IDEMIP_DHCP6_OPT_ELAPSED_TIME 8u  ///< sec 21.9, hundredths of a second
-#define IDEMIP_DHCP6_OPT_STATUS_CODE 13u  ///< sec 21.13, a 2-octet code then text
-#define IDEMIP_DHCP6_OPT_RAPID_COMMIT 14u ///< sec 21.14, option-len zero
-#define IDEMIP_DHCP6_OPT_DNS_SERVERS 23u  ///< RFC 3646 sec 3, 16 octets per server
-#define IDEMIP_DHCP6_OPT_DOMAIN_LIST 24u  ///< RFC 3646 sec 4, the search list
-#define IDEMIP_DHCP6_OPT_IA_PD 25u        ///< sec 21.21, IAID, T1, T2, then IA_PD-options
-#define IDEMIP_DHCP6_OPT_IAPREFIX 26u     ///< sec 21.22, a prefix with its two lifetimes
-#define IDEMIP_DHCP6_OPT_INFO_REFRESH 32u ///< sec 21.23, seconds, Information-request only
-#define IDEMIP_DHCP6_OPT_NTP_SERVER 56u   ///< RFC 5908 sec 4, one time source per instance
-#define IDEMIP_DHCP6_OPT_PD_EXCLUDE 67u   ///< RFC 6603 sec 4.2, the prefix not to assign downstream
-#define IDEMIP_DHCP6_OPT_SOL_MAX_RT 82u   ///< sec 21.24, seconds
-#define IDEMIP_DHCP6_OPT_INF_MAX_RT 83u   ///< sec 21.25, seconds
+#define IDEMIP_DHCP6_OPT_CLIENTID 1u       ///< sec 21.2, the client's DUID
+#define IDEMIP_DHCP6_OPT_SERVERID 2u       ///< sec 21.3, the server's DUID
+#define IDEMIP_DHCP6_OPT_IA_NA 3u          ///< sec 21.4, IAID, T1, T2, then IA_NA-options
+#define IDEMIP_DHCP6_OPT_IA_TA 4u          ///< sec 21.5, temporary addresses
+#define IDEMIP_DHCP6_OPT_IAADDR 5u         ///< sec 21.6, an address with its two lifetimes
+#define IDEMIP_DHCP6_OPT_ORO 6u            ///< sec 21.7, the option codes the client requests
+#define IDEMIP_DHCP6_OPT_PREFERENCE 7u     ///< sec 21.8, one octet
+#define IDEMIP_DHCP6_OPT_ELAPSED_TIME 8u   ///< sec 21.9, hundredths of a second
+#define IDEMIP_DHCP6_OPT_AUTH 11u          ///< sec 21.11, the authentication of the message
+#define IDEMIP_DHCP6_OPT_STATUS_CODE 13u   ///< sec 21.13, a 2-octet code then text
+#define IDEMIP_DHCP6_OPT_RAPID_COMMIT 14u  ///< sec 21.14, option-len zero
+#define IDEMIP_DHCP6_OPT_RECONF_MSG 19u    ///< sec 21.19, the message that a Reconfigure asks for
+#define IDEMIP_DHCP6_OPT_RECONF_ACCEPT 20u ///< sec 21.20, option-len zero
+#define IDEMIP_DHCP6_OPT_DNS_SERVERS 23u   ///< RFC 3646 sec 3, 16 octets per server
+#define IDEMIP_DHCP6_OPT_DOMAIN_LIST 24u   ///< RFC 3646 sec 4, the search list
+#define IDEMIP_DHCP6_OPT_IA_PD 25u         ///< sec 21.21, IAID, T1, T2, then IA_PD-options
+#define IDEMIP_DHCP6_OPT_IAPREFIX 26u      ///< sec 21.22, a prefix with its two lifetimes
+#define IDEMIP_DHCP6_OPT_INFO_REFRESH 32u  ///< sec 21.23, seconds, Information-request only
+#define IDEMIP_DHCP6_OPT_NTP_SERVER 56u    ///< RFC 5908 sec 4, one time source per instance
+#define IDEMIP_DHCP6_OPT_PD_EXCLUDE 67u    ///< RFC 6603 sec 4.2, the prefix not to assign downstream
+#define IDEMIP_DHCP6_OPT_SOL_MAX_RT 82u    ///< sec 21.24, seconds
+#define IDEMIP_DHCP6_OPT_INF_MAX_RT 83u    ///< sec 21.25, seconds
+
+/** @brief RFC 9915 sec 21.11 and sec 20.4.1: the Authentication option of the RKAP. */
+#define IDEMIP_DHCP6_AUTH_OFF_PROTOCOL 0u  ///< 1 octet
+#define IDEMIP_DHCP6_AUTH_OFF_ALGORITHM 1u ///< 1 octet
+#define IDEMIP_DHCP6_AUTH_OFF_RDM 2u       ///< 1 octet
+#define IDEMIP_DHCP6_AUTH_OFF_REPLAY 3u    ///< 8 octets, the replay detection value
+#define IDEMIP_DHCP6_AUTH_OFF_TYPE 11u     ///< 1 octet, what the value is
+#define IDEMIP_DHCP6_AUTH_OFF_VALUE 12u    ///< the key, or the HMAC-MD5 of the message
+#define IDEMIP_DHCP6_AUTH_VALUE_LEN 16u    ///< "A 16-octet field"
+#define IDEMIP_DHCP6_AUTH_LEN 28u          ///< the option-len
+#define IDEMIP_DHCP6_AUTH_RKAP 3u          ///< "protocol: 3"
+#define IDEMIP_DHCP6_AUTH_HMAC_MD5 1u      ///< "algorithm: 1"
+#define IDEMIP_DHCP6_AUTH_RDM_COUNTER 0u   ///< "RDM: 0"
+#define IDEMIP_DHCP6_AUTH_TYPE_KEY 1u      ///< "Reconfigure key value (used in the Reply message)"
+#define IDEMIP_DHCP6_AUTH_TYPE_DIGEST 2u   ///< "HMAC-MD5 digest of the message"
 
 /** @brief RFC 5908 sec 4.1, sec 4.2 and sec 4.3: the time source suboption codes. */
 #define IDEMIP_DHCP6_NTP_SRV_ADDR 1u   ///< sec 4.1, an IPv6 unicast address, 16 octets
@@ -253,6 +271,10 @@ EMBED_ENUM_BYTE(IdemIpDhcp6State,
  *                                   refuses it
  * @var IdemIpDhcp6Cfg::prefix_only  the client asks for prefixes and for no address, so no message has an IA_NA.
  *                                   Bind refuses it without @ref IdemIpDhcp6Cfg::prefix_delegation
+ * @var IdemIpDhcp6Cfg::reconfigure  the client lets its server start an exchange with a Reconfigure (RFC 9915 sec
+ *                                   18.2.11), and says so in its messages. It takes one with the authentication of
+ *                                   sec 20.4 alone. Bind refuses it for an anonymous client, and in a build with
+ *                                   IDEMIP_ENABLE_DHCP6_RECONFIGURE at 0
  * @var IdemIpDhcp6Cfg::anonymous    the RFC 7844 sec 4 anonymity profile. sec 4.3: with a random link-layer address
  *                                   the client "MUST use DUID format number 3", the DUID-LL of the address that the
  *                                   interface has now. With a fixed one, give a new DUID-LLT of random octets for
@@ -277,6 +299,7 @@ typedef struct
     embed_bool prefix_delegation;
     embed_bool prefix_only;
     embed_bool anonymous;
+    embed_bool reconfigure;
 } IdemIpDhcp6Cfg;
 
 /** @brief The DUID types that RFC 7844 sec 4.3 takes: RFC 9915 sec 11.2 and sec 11.4. */

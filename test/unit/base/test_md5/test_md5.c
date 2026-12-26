@@ -21,7 +21,7 @@ void tearDown(void)
 }
 
 // The working set, on a word so the state is aligned.
-static uint32_t g_words[IDEMIP_MD5_WORK_BYTES / 4u];
+static uint64_t g_words[(IDEMIP_MD5_WORK_BYTES + 7u) / 8u];
 #define WORK ((uint8_t *)(void *)g_words)
 
 static size_t text_len(const char *text)

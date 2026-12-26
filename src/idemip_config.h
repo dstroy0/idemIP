@@ -2434,6 +2434,16 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RATE_TOKEN_MS >= 1u && IDEMIP_DHCP6_RATE_TOKEN_
 #endif
 
 /**
+ * @brief The Reconfigure message of RFC 9915 sec 18.2.11 with the authentication of sec 20.4: 1 on, 0 off.
+ *
+ * RFC 7084 sec 4.2 WAA-4 has a router support it. The interface asks for it in IdemIpDhcp6Cfg::reconfigure. With 0, the
+ * client discards each Reconfigure, and bind refuses a configuration that sets it.
+ */
+#ifndef IDEMIP_ENABLE_DHCP6_RECONFIGURE
+#define IDEMIP_ENABLE_DHCP6_RECONFIGURE 1
+#endif
+
+/**
  * @brief RFC 6603 Prefix Exclude option: 1 on, 0 off.
  *
  * RFC 6603 sec 4.1: the option "is used to exclude exactly one prefix from a delegated prefix." A client
@@ -3993,7 +4003,8 @@ EMBED_STATIC_ASSERT((IDEMIP_IP4_CONFIG_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 // This region carries the operand block of dhcp6.h as well as the context, the DUID region following
 // both. Each delegated prefix adds 72 octets: 28 for the operand block, 40 for its lease, and 4 to keep the
 // alignment. The IA_PD adds 32 for its T1, its T2 and the count. RFC 6603 adds 32 octets to each prefix for the
-// excluded one, and 16 for the slot of the address, which has the same type.
+// excluded one, and 16 for the slot of the address, which has the same type. The Reconfigure adds the key of 16 octets,
+// the last replay detection value, and the working set of md5.h.
 #ifndef IDEMIP_DHCP6_PD_MAX
 #define IDEMIP_DHCP6_PD_MAX 2u ///< the prefixes that one client holds
 #endif
@@ -4003,15 +4014,15 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
  * @brief The longest message that dhcp6 writes, from its msg-type octet.
  *
  * The header has 4 octets. The two DUIDs have an option header of 4 each, the elapsed time 6, the IA_NA with its
- * address 44, the option codes 14 and the rapid commit 4. The IA_PD has 16, and each prefix 29 with 21 for an excluded
- * one.
+ * address 44, the option codes 14, the rapid commit 4 and the Reconfigure Accept 4. The IA_PD has 16, and each prefix
+ * 29 with 21 for an excluded one.
  */
 #define IDEMIP_DHCP6_MSG_SEND_MAX                                                                                      \
-    (80u + (2u * IDEMIP_DHCP6_DUID_MAX) +                                                                              \
+    (84u + (2u * IDEMIP_DHCP6_DUID_MAX) +                                                                              \
      (IDEMIP_ENABLE_DHCP6_PD * (16u + (IDEMIP_DHCP6_PD_MAX * (29u + (21u * IDEMIP_ENABLE_DHCP6_PD_EXCLUDE))))))
 #ifndef IDEMIP_DHCP6_CTX_BYTES
 #define IDEMIP_DHCP6_CTX_BYTES                                                                                         \
-    (408u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) +                                                                      \
+    (408u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) + (152u * IDEMIP_ENABLE_DHCP6_RECONFIGURE) +                           \
      (IDEMIP_ENABLE_DHCP6_PD *                                                                                         \
       (32u + (72u * IDEMIP_DHCP6_PD_MAX) + (IDEMIP_ENABLE_DHCP6_PD_EXCLUDE * (16u + (32u * IDEMIP_DHCP6_PD_MAX))))))
 #endif
@@ -4022,7 +4033,7 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 #define IDEMIP_IP6_CONFIG_MSG_BYTES IDEMIP_ROUND_UP(8u + IDEMIP_DHCP6_MSG_SEND_MAX, IDEMIP_ALIGN)
 // Spans the operand block and the context together. The assert in ip6_config.c refuses a size that does not hold them.
 #ifndef IDEMIP_IP6_CONFIG_CTX_BYTES
-#define IDEMIP_IP6_CONFIG_CTX_BYTES 304u
+#define IDEMIP_IP6_CONFIG_CTX_BYTES (304u + (16u * IDEMIP_ENABLE_DHCP6_RECONFIGURE))
 #endif
 #define IDEMIP_IP6_CONFIG_BORROW (IDEMIP_RUNS_IP6_CONFIG * (IDEMIP_IP6_CONFIG_CTX_BYTES + IDEMIP_IP6_CONFIG_MSG_BYTES))
 EMBED_STATIC_ASSERT((IDEMIP_IP6_CONFIG_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,

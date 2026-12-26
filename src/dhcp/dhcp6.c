@@ -20,6 +20,7 @@
 #include "src/dhcp/dhcp6.h"
 #include "src/endian.h"
 #include "src/ip/ipv6_defines.h"
+#include "src/md5.h"
 #include "src/ms.h"
 #include "src/shuffle.h" // the order of the options, RFC 7844 sec 4.1
 
@@ -91,7 +92,17 @@ typedef struct
 #if IDEMIP_ENABLE_DHCP_ANONYMITY
     uint32_t order; ///< the word that gives the options their order (RFC 7844 sec 4.1)
 #endif
+#if IDEMIP_ENABLE_DHCP6_RECONFIGURE
+    embed_stored_u64 replay; ///< the last replay detection value of the server (sec 20.3)
+    uint8_t key[IDEMIP_DHCP6_AUTH_VALUE_LEN];
+    embed_bool key_held; ///< the server of the recorded DUID gave the key
+    embed_bool answers;  ///< the exchange that runs answers a Reconfigure
+    EMBED_ALIGN(IDEMIP_ALIGN) uint32_t hash[IDEMIP_MD5_WORK_BYTES >> 2]; ///< the md5.h working set, zero between calls
+#endif
 } Dhcp6Ctx;
+#if IDEMIP_ENABLE_DHCP6_RECONFIGURE
+EMBED_STATIC_ASSERT(offsetof(Dhcp6Ctx, hash) % IDEMIP_ALIGN == 0u, "md5.h has its working set on IDEMIP_ALIGN");
+#endif
 
 // The context holds no address of the server. A client identifies its server by the sec 11.1 DUID, which
 // each Request, Renew and Release has in its Server Identifier option. RFC 9915 sec 21.12 makes the Server
@@ -475,13 +486,9 @@ static embed_bool dhcp6_holds_any(const Dhcp6Ctx *ctx)
     return held;
 }
 
-// Whether the configuration asks for leases of an association.
+// Whether the configuration asks for leases of an association. A stateless client has no exchange that comes here.
 static embed_bool dhcp6_wants(const Dhcp6Ctx *ctx, uint8_t ia)
 {
-    if (ctx->cfg->stateless)
-    {
-        return EMBED_FALSE;
-    }
     return (ia == DHCP6_IA_NA) ? !ctx->cfg->prefix_only : ctx->cfg->prefix_delegation;
 }
 
@@ -755,6 +762,11 @@ static size_t dhcp6_put_ia(const Dhcp6Ctx *ctx, uint8_t type, uint8_t *out, size
 // in subsequent messages."
 static embed_bool dhcp6_carries(const Dhcp6Ctx *ctx, uint8_t type, uint8_t ia)
 {
+    // sec 16.12 has a server discard an Information-request with an association.
+    if (type == (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST)
+    {
+        return EMBED_FALSE;
+    }
     const embed_bool addresses = type == (uint8_t)IDEMIP_DHCP6_CONFIRM || type == (uint8_t)IDEMIP_DHCP6_DECLINE;
     if (addresses && ia != DHCP6_IA_NA)
     {
@@ -769,7 +781,7 @@ static embed_bool dhcp6_carries(const Dhcp6Ctx *ctx, uint8_t type, uint8_t ia)
 
 // --- building ------------------------------------------------------------
 
-#define DHCP6_SENT_OPTIONS 7u ///< the codes that dhcp6_write can list
+#define DHCP6_SENT_OPTIONS 8u ///< the codes that dhcp6_write can list
 #define DHCP6_ORO_CODES 6u    ///< the codes that dhcp6_put_oro can list
 
 // Whether the client is under the RFC 7844 profile.
@@ -875,11 +887,11 @@ static size_t dhcp6_put_oro(Dhcp6Ctx *ctx, uint8_t type, uint8_t *out, size_t ca
     dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_DNS_SERVERS, EMBED_TRUE);
     dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_DOMAIN_LIST, full);
     dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_NTP_SERVER, full);
-    // RFC 6603 sec 4.1 has the client name the option in a Solicit, a Request, a Renew and a Rebind. A client that
-    // wants a prefix is not stateless, so a list has five codes. The array has a place for the sixth, so its bound does
+    // RFC 6603 sec 4.1 has the client name the option in a Solicit, a Request, a Renew and a Rebind, and in no
+    // Information-request, so a list has five codes. The array has a place for the sixth, so its bound does
     // not need that rule.
     dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_PD_EXCLUDE,
-              (embed_bool)(IDEMIP_ENABLE_DHCP6_PD_EXCLUDE && dhcp6_wants(ctx, DHCP6_IA_PD)));
+              (embed_bool)(IDEMIP_ENABLE_DHCP6_PD_EXCLUDE && !info && dhcp6_wants(ctx, DHCP6_IA_PD)));
     dhcp6_shuffle(ctx, codes, count);
     // Explicit cast narrows the length, which is ten octets at most.
     const size_t past = dhcp6_put(out, cap, at, IDEMIP_DHCP6_OPT_ORO, NULL, (uint16_t)(count << 1u));
@@ -908,7 +920,9 @@ static size_t dhcp6_put_code(uint8_t *work, uint8_t type, uint8_t *out, size_t c
         return dhcp6_put_ia(ctx, type, out, cap, at, DHCP6_IA_PD);
     case IDEMIP_DHCP6_OPT_ORO:
         return dhcp6_put_oro(ctx, type, out, cap, at);
-    default: // IDEMIP_DHCP6_OPT_RAPID_COMMIT, the one code left that dhcp6_write lists. sec 21.14: option-len 0
+    // IDEMIP_DHCP6_OPT_RAPID_COMMIT and IDEMIP_DHCP6_OPT_RECONF_ACCEPT, the two codes left that dhcp6_write lists. sec
+    // 21.14 and sec 21.20 have an option-len of 0.
+    default:
         return dhcp6_put(out, cap, at, code, NULL, 0u);
     }
 }
@@ -954,6 +968,10 @@ static size_t dhcp6_put_code(uint8_t *work, uint8_t type, uint8_t *out, size_t c
 // RFC 9915 sec 21.9: "A client MUST include an Elapsed Time option in messages to indicate how long the client has been
 // trying to complete a DHCP message exchange."
 // RFC 7084 sec 4.2: "The IPv6 CE router MUST support DHCPv6 [RFC3315] client behavior."
+// RFC 7084 sec 4.2: "The IPv6 CE router MUST be able to support the following DHCPv6 options: Identity Association for
+// Non-temporary Address (IA_NA), Reconfigure Accept [RFC3315], and DNS_SERVERS [RFC3646]."
+// RFC 9915 sec 18.2.6: "When responding to a Reconfigure, the client MUST include a Server Identifier option (see
+// Section 21.3) with the identifier from the Reconfigure message to which the client is responding."
 static size_t dhcp6_write(uint8_t *work, uint8_t type, uint8_t *out, size_t cap)
 {
     Dhcp6Ctx *const ctx = DHCP6_CTX(work);
@@ -971,6 +989,9 @@ static size_t dhcp6_write(uint8_t *work, uint8_t type, uint8_t *out, size_t cap)
     // other exchanges carry one.
     embed_bool wants_server = (type == (uint8_t)IDEMIP_DHCP6_REQUEST) || (type == (uint8_t)IDEMIP_DHCP6_RENEW) ||
                               (type == (uint8_t)IDEMIP_DHCP6_RELEASE) || (type == (uint8_t)IDEMIP_DHCP6_DECLINE);
+#if IDEMIP_ENABLE_DHCP6_RECONFIGURE
+    wants_server = wants_server || (ctx->answers && type == (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST);
+#endif
     if (wants_server)
     {
         // sec 18.2.2 and sec 18.2.4 reach REQUESTING and RENEWING only through an Advertise or a Reply
@@ -991,10 +1012,13 @@ static size_t dhcp6_write(uint8_t *work, uint8_t type, uint8_t *out, size_t cap)
 #if IDEMIP_ENABLE_DHCP6_PD
     dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_IA_PD, dhcp6_carries(ctx, type, DHCP6_IA_PD));
 #endif
-    dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_ORO,
-              (embed_bool)((type == (uint8_t)IDEMIP_DHCP6_SOLICIT) || (type == (uint8_t)IDEMIP_DHCP6_REQUEST) ||
-                           (type == (uint8_t)IDEMIP_DHCP6_RENEW) || (type == (uint8_t)IDEMIP_DHCP6_REBIND) ||
-                           (type == (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST)));
+    const embed_bool asks =
+        (embed_bool)((type == (uint8_t)IDEMIP_DHCP6_SOLICIT) || (type == (uint8_t)IDEMIP_DHCP6_REQUEST) ||
+                     (type == (uint8_t)IDEMIP_DHCP6_RENEW) || (type == (uint8_t)IDEMIP_DHCP6_REBIND) ||
+                     (type == (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST));
+    dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_ORO, asks);
+    // sec 21.20: the same messages say if the client accepts a Reconfigure, and with no option it does not.
+    dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_RECONF_ACCEPT, (embed_bool)(asks && ctx->cfg->reconfigure));
     // sec 21.14. sec 18.2.1 puts it in a Solicit when the client wants the two-message exchange.
     dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_RAPID_COMMIT,
               (embed_bool)(type == (uint8_t)IDEMIP_DHCP6_SOLICIT && ctx->cfg->rapid_commit));
@@ -1066,11 +1090,32 @@ static void dhcp6_publish(uint8_t *work)
 #endif
 }
 
+// The server that the key is of is no longer the server of the client.
+static void dhcp6_drop_key(Dhcp6Ctx *ctx)
+{
+#if IDEMIP_ENABLE_DHCP6_RECONFIGURE
+    ctx->key_held = EMBED_FALSE;
+    mmgr_buf_zero(ctx->key, sizeof ctx->key);
+#else
+    (void)ctx;
+#endif
+}
+
+// Whether the Server Identifier of a message is the one that the client recorded.
+static embed_bool dhcp6_is_server(const uint8_t *work, const uint8_t *opts, size_t olen)
+{
+    uint16_t dlen = 0u;
+    const uint8_t *const duid = dhcp6_find(opts, olen, IDEMIP_DHCP6_OPT_SERVERID, &dlen);
+    return (embed_bool)(duid != NULL && dlen == DHCP6_CTX(work)->server_duid_len &&
+                        idemip_bytes_eq(duid, DHCP6_SERVER_DUID(work), dlen));
+}
+
 // The leases and the server they came from, dropped.
 static void dhcp6_forget_lease(uint8_t *work)
 {
     Dhcp6Ctx *ctx = DHCP6_CTX(work);
     dhcp6_drop_leases(ctx);
+    dhcp6_drop_key(ctx);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = DHCP6_SERVER_DUID(work), .val = 0, .bytes = IDEMIP_DHCP6_DUID_MAX);
     ctx->server_duid_len = 0u;
     ctx->pref = 0u;
@@ -1089,6 +1134,9 @@ static void dhcp6_begin(Dhcp6Ctx *ctx, uint8_t state)
     ctx->rt_ms = 0u;
     ctx->moved = EMBED_FALSE;
     ctx->hold = EMBED_FALSE;
+#if IDEMIP_ENABLE_DHCP6_RECONFIGURE
+    ctx->answers = EMBED_FALSE;
+#endif
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->retry_ms,
                .count = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms));
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->started_ms,
@@ -1154,6 +1202,10 @@ static embed_bool dhcp6_take_server_duid(uint8_t *work, const uint8_t *opts, siz
     if (d == NULL || dlen < 3u || dlen > IDEMIP_DHCP6_DUID_MAX) // GCOVR_EXCL_BR_LINE
     {
         return EMBED_FALSE;
+    }
+    if (!dhcp6_is_server(work, opts, olen))
+    {
+        dhcp6_drop_key(ctx); // the key is one of the server before this one
     }
     EMBED_CALL(proxim.read, ProximusCfg, .dst = DHCP6_SERVER_DUID(work), .at = d, .size = dlen);
     ctx->server_duid_len = dlen;
@@ -1301,8 +1353,147 @@ static void dhcp6_take_ntp(uint8_t *work, const uint8_t *opts, size_t olen)
 
 // The configuration a Reply carries beside its lease: RFC 3646 sec 3 the name servers and RFC 5908
 // the time sources. The client asks for both in its Option Request option.
+#if IDEMIP_ENABLE_DHCP6_RECONFIGURE
+
+// The Authentication option where it is one of the RKAP with a value of @p type, and null for another one (sec 20.4.1).
+static const uint8_t *dhcp6_auth(const uint8_t *opts, size_t olen, uint8_t type)
+{
+    uint16_t alen = 0u;
+    const uint8_t *const auth = dhcp6_find(opts, olen, IDEMIP_DHCP6_OPT_AUTH, &alen);
+    return (auth != NULL && alen == IDEMIP_DHCP6_AUTH_LEN &&
+            auth[IDEMIP_DHCP6_AUTH_OFF_PROTOCOL] == IDEMIP_DHCP6_AUTH_RKAP &&
+            auth[IDEMIP_DHCP6_AUTH_OFF_ALGORITHM] == IDEMIP_DHCP6_AUTH_HMAC_MD5 &&
+            auth[IDEMIP_DHCP6_AUTH_OFF_RDM] == IDEMIP_DHCP6_AUTH_RDM_COUNTER &&
+            auth[IDEMIP_DHCP6_AUTH_OFF_TYPE] == type)
+               ? auth
+               : NULL;
+}
+
+// RFC 9915 sec 20.3: "A client that receives a message with the RDM field set to 0x00 MUST compare its replay detection
+// field with the previous value sent by that same server (based on the Server Identifier option; see Section 21.3) and
+// only accept the message if the received value is greater and record this as the new value."
+static embed_bool dhcp6_replay_ok(const Dhcp6Ctx *ctx, const uint8_t *auth)
+{
+    return (embed_bool)(idemip_rd64(auth + IDEMIP_DHCP6_AUTH_OFF_REPLAY) >
+                        EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->replay));
+}
+
+static void dhcp6_replay_set(Dhcp6Ctx *ctx, const uint8_t *auth)
+{
+    EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->replay,
+               .count = idemip_rd64(auth + IDEMIP_DHCP6_AUTH_OFF_REPLAY));
+}
+
+// The key of a Reply, sec 20.4.3. sec 21.20: "a server uses this option to tell the client whether or not to accept
+// Reconfigure messages", so a key with no Reconfigure Accept option is no key. A stateless client has no server before.
+//
+// RFC 9915 sec 20.3: "If this is the first time a client processes an Authentication option sent by a server, the
+// client MUST record the replay detection value and skip the replay detection check."
+static void dhcp6_take_key(uint8_t *work, const uint8_t *opts, size_t olen)
+{
+    Dhcp6Ctx *const ctx = DHCP6_CTX(work);
+    const uint8_t *const auth = dhcp6_auth(opts, olen, IDEMIP_DHCP6_AUTH_TYPE_KEY);
+    uint16_t none = 0u;
+    if (!ctx->cfg->reconfigure || auth == NULL || dhcp6_find(opts, olen, IDEMIP_DHCP6_OPT_RECONF_ACCEPT, &none) == NULL)
+    {
+        return;
+    }
+    const embed_bool known =
+        ctx->cfg->stateless ? dhcp6_take_server_duid(work, opts, olen) : dhcp6_is_server(work, opts, olen);
+    if (!known || (ctx->key_held && !dhcp6_replay_ok(ctx, auth)))
+    {
+        return;
+    }
+    ctx->key_held = EMBED_TRUE;
+    dhcp6_replay_set(ctx, auth);
+    EMBED_CALL(proxim.read, ProximusCfg, .dst = ctx->key, .at = auth + IDEMIP_DHCP6_AUTH_OFF_VALUE,
+               .size = sizeof ctx->key);
+}
+
+// Whether the digest is the one of the message. sec 20.4.3: "the client computes an HMAC-MD5 over the Reconfigure
+// message, with zeroes substituted for the HMAC-MD5 field, using the reconfigure key received from the server." The
+// message is the caller's, so the zeros come from here. The compare reads each octet, so its time does not show where
+// the first difference is.
+static embed_bool dhcp6_digest_ok(Dhcp6Ctx *ctx, const uint8_t *auth, const uint8_t *msg, size_t len)
+{
+    static const uint8_t zeros[IDEMIP_DHCP6_AUTH_VALUE_LEN] = {0u};
+    uint8_t *const hash = (uint8_t *)(void *)ctx->hash;
+    const uint8_t *const digest = auth + IDEMIP_DHCP6_AUTH_OFF_VALUE;
+    const uint8_t *const behind = digest + IDEMIP_DHCP6_AUTH_VALUE_LEN;
+    md5.hmac_begin(hash, ctx->key, sizeof ctx->key);
+    // Explicit casts widen each distance: the option is in the message, so none is negative.
+    md5.take(hash, msg, (size_t)(digest - msg));
+    md5.take(hash, zeros, sizeof zeros);
+    md5.take(hash, behind, len - (size_t)(behind - msg));
+    const uint8_t *const want = md5.hmac_finish(hash);
+    uint32_t differ = 0u;
+    for (size_t at = 0u; at < IDEMIP_DHCP6_AUTH_VALUE_LEN; at++)
+    {
+        differ |= (uint32_t)want[at] ^ (uint32_t)digest[at];
+    }
+    md5.wipe(hash);
+    return (embed_bool)(differ == 0u);
+}
+
+// The state that sends the message that a Reconfigure asks for, and IDLE for a message that the client does not have.
+static uint8_t dhcp6_asked(const Dhcp6Ctx *ctx, uint8_t type)
+{
+    if (type == (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST)
+    {
+        return (uint8_t)IDEMIP_DHCP6_INFO_REQUESTING;
+    }
+    const embed_bool held = dhcp6_holds_any(ctx);
+    if (held && type == (uint8_t)IDEMIP_DHCP6_RENEW)
+    {
+        return (uint8_t)IDEMIP_DHCP6_RENEWING;
+    }
+    return (held && type == (uint8_t)IDEMIP_DHCP6_REBIND) ? (uint8_t)IDEMIP_DHCP6_REBINDING
+                                                          : (uint8_t)IDEMIP_DHCP6_IDLE;
+}
+
+// A Reconfigure that passes the tests of sec 16.11 starts an exchange. The lease stays until a Reply changes it.
+//
+// RFC 9915 sec 15: "a client MUST listen for a Reconfigure if it has negotiated for its use with the server."
+// RFC 9915 sec 16.11: "Clients MUST discard any Reconfigure message that meets any of the following conditions:"
+// RFC 9915 sec 18.2: "The client SHOULD be suspicious of the Reconfigure message (they may be faked), and it MUST NOT
+// abandon any resources it might have already obtained."
+// RFC 9915 sec 18.2: "The client SHOULD treat the Reconfigure message as if the T1 timer had expired."
+// RFC 9915 sec 18.2.11: "The message MUST be dropped if it doesn't pass the validation, as explained in Section 16.11"
+// RFC 9915 sec 18.2.11: "the client MUST ignore any additional Reconfigure messages until the exchange is complete."
+// RFC 9915 sec 22.3: "a DHCP client MUST discard any Reconfigure message that does not include authentication or that
+// does not pass the validation process for the authentication protocol."
+static embed_bool dhcp6_reconfigure(uint8_t *work, const uint8_t *msg, size_t len)
+{
+    Dhcp6Ctx *const ctx = DHCP6_CTX(work);
+    const uint8_t *const opts = msg + IDEMIP_DHCP6_MSG_OFF_OPTIONS;
+    const size_t olen = len - IDEMIP_DHCP6_FIXED_LEN;
+    const uint8_t *const auth = dhcp6_auth(opts, olen, IDEMIP_DHCP6_AUTH_TYPE_DIGEST);
+    uint16_t alen = 0u;
+    const uint8_t *const asked = dhcp6_find(opts, olen, IDEMIP_DHCP6_OPT_RECONF_MSG, &alen);
+    if (ctx->state != IDEMIP_DHCP6_BOUND || ctx->hold || !ctx->key_held || asked == NULL || alen != 1u ||
+        auth == NULL || !dhcp6_is_server(work, opts, olen) || !dhcp6_client_id_matches(ctx, opts, olen) ||
+        !dhcp6_replay_ok(ctx, auth) || !dhcp6_digest_ok(ctx, auth, msg, len))
+    {
+        return EMBED_FALSE;
+    }
+    const uint8_t state = dhcp6_asked(ctx, asked[0]);
+    if (state == (uint8_t)IDEMIP_DHCP6_IDLE)
+    {
+        return EMBED_FALSE;
+    }
+    dhcp6_replay_set(ctx, auth);
+    dhcp6_begin(ctx, state);
+    ctx->answers = EMBED_TRUE;
+    return EMBED_TRUE;
+}
+
+#endif // IDEMIP_ENABLE_DHCP6_RECONFIGURE
+
 static void dhcp6_take_config(uint8_t *work, const uint8_t *opts, size_t olen)
 {
+#if IDEMIP_ENABLE_DHCP6_RECONFIGURE
+    dhcp6_take_key(work, opts, olen);
+#endif
     dhcp6_take_dns(work, opts, olen);
     dhcp6_take_ntp(work, opts, olen);
     DHCP6_IO(work)->configured = EMBED_TRUE;
@@ -1774,6 +1965,10 @@ void idemip_dhcp6_bind(uint8_t *work)
         return;
     }
 #endif
+    if (cfg->reconfigure && (!IDEMIP_ENABLE_DHCP6_RECONFIGURE || cfg->anonymous))
+    {
+        return;
+    }
     Dhcp6Ctx *ctx = DHCP6_CTX(work);
     ctx->cfg = cfg;
     ctx->state = IDEMIP_DHCP6_IDLE;
@@ -2009,9 +2204,19 @@ void idemip_dhcp6_input(uint8_t *work)
     uint8_t type = msg[IDEMIP_DHCP6_MSG_OFF_TYPE];
     io->msg_type = type;
     // sec 16.2 and sec 16.4 through sec 16.14: the only types a client does not discard outright are
-    // Advertise, Reply and Reconfigure. sec 16.11 has a client discard a Reconfigure that "does not
-    // include authentication ... or fails authentication validation", and this client implements none,
-    // so every Reconfigure is discarded here.
+    // Advertise, Reply and Reconfigure. A Reconfigure answers no message, so sec 18.2.11 has the client ignore its
+    // transaction-id.
+#if IDEMIP_ENABLE_DHCP6_RECONFIGURE
+    if (type == (uint8_t)IDEMIP_DHCP6_RECONFIGURE)
+    {
+        if (dhcp6_reconfigure(work, msg, len))
+        {
+            io->status = IDEMIP_OK;
+            dhcp6_publish(work);
+        }
+        return;
+    }
+#endif
     if (type != (uint8_t)IDEMIP_DHCP6_ADVERTISE && type != (uint8_t)IDEMIP_DHCP6_REPLY)
     {
         return;
@@ -2139,7 +2344,11 @@ void idemip_dhcp6_input(uint8_t *work)
         // sec 18.2.10.4 and sec 21.23: the configuration is taken and the refresh time becomes the next
         // scheduled contact, which BOUND holds as T1.
         dhcp6_take_config(work, opts, olen);
-        dhcp6_arm_times(ctx, DHCP6_IA_NA, dhcp6_take_info_refresh(opts, olen), IDEMIP_DHCP6_INFINITY);
+        // A client with leases has their T1, and its Information-request answered a Reconfigure.
+        if (ctx->cfg->stateless)
+        {
+            dhcp6_arm_times(ctx, DHCP6_IA_NA, dhcp6_take_info_refresh(opts, olen), IDEMIP_DHCP6_INFINITY);
+        }
         dhcp6_enter_bound(work);
         break;
 
@@ -2332,6 +2541,13 @@ static void dhcp6_exchange_failed(uint8_t *work)
     }
 }
 
+// A client with leases asks for its configuration alone, which only a Reconfigure starts.
+static embed_bool dhcp6_informs(const Dhcp6Ctx *ctx)
+{
+    return (embed_bool)(IDEMIP_ENABLE_DHCP6_RECONFIGURE && !ctx->cfg->stateless &&
+                        ctx->state == IDEMIP_DHCP6_INFO_REQUESTING);
+}
+
 // The sec 15 retransmission timer and the sec 21.4 T1 and T2 deadlines. OK when the tick moved the
 // client on, BUSY when nothing was due yet, which is the ordinary answer on most ticks.
 //
@@ -2373,7 +2589,7 @@ void idemip_dhcp6_tick(uint8_t *work)
     // the messages that follow.
     const embed_bool leased =
         !ctx->cfg->stateless && (ctx->state == IDEMIP_DHCP6_BOUND || ctx->state == IDEMIP_DHCP6_RENEWING ||
-                                 ctx->state == IDEMIP_DHCP6_REBINDING);
+                                 ctx->state == IDEMIP_DHCP6_REBINDING || dhcp6_informs(ctx));
     if (leased && dhcp6_expire(ctx))
     {
         if (!dhcp6_holds_any(ctx))
@@ -2408,6 +2624,15 @@ void idemip_dhcp6_tick(uint8_t *work)
             return;
         }
         io->status = IDEMIP_BUSY;
+        return;
+    }
+
+    // The Renew carries the same Option Request option, so it takes the place of an Information-request with no answer.
+    if (dhcp6_informs(ctx) && dhcp6_time_due(ctx, EMBED_FALSE))
+    {
+        dhcp6_begin(ctx, (uint8_t)IDEMIP_DHCP6_RENEWING);
+        io->status = IDEMIP_OK;
+        dhcp6_publish(work);
         return;
     }
 
@@ -2516,6 +2741,7 @@ static uint32_t dhcp6_until_exchange(const Dhcp6Ctx *ctx, uint32_t until)
                           EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->started_ms) +
                               IDEMIP_DHCP6_CNF_MAX_RD_MS);
     }
+    until = dhcp6_informs(ctx) ? dhcp6_until_time(ctx, until, EMBED_FALSE) : until;
     return (ctx->state == IDEMIP_DHCP6_RENEWING) ? dhcp6_until_time(ctx, until, EMBED_TRUE) : until;
 }
 
@@ -2536,7 +2762,8 @@ static uint32_t dhcp6_until(const Dhcp6Ctx *ctx)
     {
         return until;
     }
-    if (ctx->state == IDEMIP_DHCP6_BOUND || ctx->state == IDEMIP_DHCP6_RENEWING || ctx->state == IDEMIP_DHCP6_REBINDING)
+    if (ctx->state == IDEMIP_DHCP6_BOUND || ctx->state == IDEMIP_DHCP6_RENEWING ||
+        ctx->state == IDEMIP_DHCP6_REBINDING || dhcp6_informs(ctx))
     {
         for (uint8_t at = 0u; at < DHCP6_LEASE_COUNT; at++)
         {

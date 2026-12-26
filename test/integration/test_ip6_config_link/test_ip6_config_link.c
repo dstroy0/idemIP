@@ -10,6 +10,7 @@
 
 #include "src/dhcp/dhcp6.h"
 #include "src/ip/pseudo.h"
+#include "src/md5.h"
 #include "src/udp/udp.h"
 
 #define LIFE 40000u // each lifetime of the server, in seconds, where a case has no other one
@@ -32,6 +33,7 @@ static struct
     embed_bool no_prefix; // the server has no answer for the prefix
     embed_bool names;     // a Reply with the leases has a server of names too
     embed_bool silent;
+    embed_bool key;      // a Reply has the key for a Reconfigure
     embed_bool stranger; // no address of a Confirm is of this link
     unsigned heard[IDEMIP_DHCP6_RELAY_REPL + 1u];
     uint8_t request[FRAME];
@@ -142,6 +144,35 @@ static void put_leases(void)
     }
 }
 
+#if IDEMIP_ENABLE_DHCP6_RECONFIGURE
+static const uint8_t g_server_key[IDEMIP_DHCP6_AUTH_VALUE_LEN] = {0x5Au, 1u, 2u, 3u, [15] = 0xA5u};
+
+// RFC 9915 sec 20.4.1. The return is where the value of the option is.
+static uint8_t *put_auth(uint8_t type, uint8_t replay)
+{
+    uint8_t *const auth = put(IDEMIP_DHCP6_OPT_AUTH, IDEMIP_DHCP6_AUTH_LEN);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = auth, .val = 0, .bytes = IDEMIP_DHCP6_AUTH_LEN);
+    auth[IDEMIP_DHCP6_AUTH_OFF_PROTOCOL] = IDEMIP_DHCP6_AUTH_RKAP;
+    auth[IDEMIP_DHCP6_AUTH_OFF_ALGORITHM] = IDEMIP_DHCP6_AUTH_HMAC_MD5;
+    auth[IDEMIP_DHCP6_AUTH_OFF_TYPE - 1u] = replay;
+    auth[IDEMIP_DHCP6_AUTH_OFF_TYPE] = type;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = auth + IDEMIP_DHCP6_AUTH_OFF_VALUE, .src = g_server_key,
+               .bytes = sizeof g_server_key);
+    return auth + IDEMIP_DHCP6_AUTH_OFF_VALUE;
+}
+
+// The key goes one time, with the first lease.
+static void put_key(void)
+{
+    if (g_server.key && asked(IDEMIP_DHCP6_OPT_RECONF_ACCEPT) != NULL)
+    {
+        (void)put(IDEMIP_DHCP6_OPT_RECONF_ACCEPT, 0u);
+        (void)put_auth(IDEMIP_DHCP6_AUTH_TYPE_KEY, 1u);
+        g_server.key = EMBED_FALSE;
+    }
+}
+#endif
+
 static void put_status(uint16_t code)
 {
     idemip_wr16(put(IDEMIP_DHCP6_OPT_STATUS_CODE, 2u), code);
@@ -202,6 +233,9 @@ static void serve(const uint8_t *frame)
         break;
     default:
         put_leases();
+#if IDEMIP_ENABLE_DHCP6_RECONFIGURE
+        put_key();
+#endif
         if (g_server.names)
         {
             put_octets(IDEMIP_DHCP6_OPT_DNS_SERVERS, g_router, IDEMIP_IP6_ADDR_LEN);
@@ -358,6 +392,39 @@ void test_a_router_with_the_o_flag_gives_the_other_configuration(void)
     run_for(6000u);
     TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_SOLICIT));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_server.addr, global(0u), IDEMIP_IP6_ADDR_LEN);
+}
+
+// A link that goes, and a prefix that comes, do not start the exchange again while it runs. A prefix that comes after
+// it starts one.
+//
+// RFC 9915 sec 18.2.12: "the client MUST initiate an Information-request/Reply message exchange as described in Section
+// 18.2.6."
+void test_an_exchange_for_the_configuration_goes_on(void)
+{
+    g_server.silent = EMBED_TRUE;
+    host_with(&g_plain, EMBED_FALSE);
+    router_says(IDEMIP_ICMP6_RA_FLAG_O);
+    run_for(3000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_INFO_REQUESTING, client()->state);
+    link_goes(EMBED_FALSE);
+    run_for(1000u);
+    link_goes(EMBED_TRUE);
+    run_for(1000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_INFO_REQUESTING, client()->state);
+    router_has(IDEMIP_ICMP6_RA_FLAG_O, 1u, IDEMIP_ICMP6_ND_PREFIX_FLAG_L, LIFE);
+    run_for(1000u);
+    g_server.silent = EMBED_FALSE;
+    run_for(30000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, client()->state);
+    TEST_ASSERT_EQUAL_UINT8(1u, client()->dns_count);
+    const unsigned asked_for = heard(IDEMIP_DHCP6_INFORMATION_REQUEST);
+    TEST_ASSERT_GREATER_THAN_UINT(1u, asked_for);
+    run_for(60000u);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(asked_for, heard(IDEMIP_DHCP6_INFORMATION_REQUEST),
+                                   "the answer has the new prefix too");
+    router_has(IDEMIP_ICMP6_RA_FLAG_O, 2u, IDEMIP_ICMP6_ND_PREFIX_FLAG_L, LIFE);
+    run_for(60000u);
+    TEST_ASSERT_EQUAL_UINT(asked_for + 1u, heard(IDEMIP_DHCP6_INFORMATION_REQUEST));
 }
 
 // A caller that gives the servers itself binds the units with no resolver.
@@ -1159,3 +1226,97 @@ void test_an_entry_with_no_borrow_or_no_bind_does_nothing(void)
     Ip6Config.wait(work);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(IDEMIP_TIMEOUT_FOREVER, conf()->until_ms, "there is no interface");
 }
+
+#if IDEMIP_ENABLE_DHCP6_RECONFIGURE
+// --- the Reconfigure of a server ---------------------------------------------------
+
+static const IdemIpDhcp6Cfg g_willing = {
+    .duid = g_duid, .iaid = 7u, .pd_iaid = 9u, .duid_len = sizeof g_duid, .reconfigure = EMBED_TRUE};
+
+// RFC 9915 sec 20.4.2: the server signs the message with the key that its Reply had.
+static void reconfigure(uint8_t asked, uint8_t replay)
+{
+    static uint64_t work[(IDEMIP_MD5_WORK_BYTES + 7u) / 8u];
+    uint8_t *const hash = (uint8_t *)(void *)work;
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_server.reply, .val = 0, .bytes = 4u);
+    g_server.reply[0] = (uint8_t)IDEMIP_DHCP6_RECONFIGURE;
+    g_server.reply_len = 4u;
+    put_octets(IDEMIP_DHCP6_OPT_CLIENTID, g_duid, sizeof g_duid);
+    put_octets(IDEMIP_DHCP6_OPT_SERVERID, g_server_duid, sizeof g_server_duid);
+    *put(IDEMIP_DHCP6_OPT_RECONF_MSG, 1u) = asked;
+    uint8_t *const digest = put_auth(IDEMIP_DHCP6_AUTH_TYPE_DIGEST, replay);
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = digest, .val = 0, .bytes = IDEMIP_DHCP6_AUTH_VALUE_LEN);
+    md5.hmac_begin(hash, g_server_key, sizeof g_server_key);
+    md5.take(hash, g_server.reply, g_server.reply_len);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = digest, .src = md5.hmac_finish(hash),
+               .bytes = IDEMIP_DHCP6_AUTH_VALUE_LEN);
+    give_reply(0u);
+}
+
+// The server has a new lifetime and a new server of names, and tells the host to ask. The host has its address the
+// whole time.
+void test_a_server_tells_the_host_to_ask_again(void)
+{
+    g_server.key = EMBED_TRUE;
+    bound_host(&g_willing);
+    g_server.names = EMBED_TRUE;
+    reconfigure((uint8_t)IDEMIP_DHCP6_RENEW, 2u);
+    run_for(3000u);
+    TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_RENEW));
+    TEST_ASSERT_EQUAL_UINT8(1u, client()->dns_count);
+    TEST_ASSERT_NOT_NULL(global(0u));
+    // The server is silent, so the exchange stays open. A link that goes and comes back has its Confirm.
+    g_server.silent = EMBED_TRUE;
+    reconfigure((uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST, 3u);
+    run_for(5000u);
+    TEST_ASSERT_GREATER_THAN_UINT(0u, heard(IDEMIP_DHCP6_INFORMATION_REQUEST));
+    TEST_ASSERT_NOT_NULL_MESSAGE(global(0u), "the lease stays with an exchange for the configuration");
+    g_server.silent = EMBED_FALSE;
+    link_goes(EMBED_FALSE);
+    run_for(1000u);
+    link_goes(EMBED_TRUE);
+    run_for(12000u);
+    TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_CONFIRM));
+    TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_SOLICIT));
+    TEST_ASSERT_NOT_NULL(global(0u));
+    // A release of the lease takes the place of the exchange too.
+    g_server.silent = EMBED_TRUE;
+    reconfigure((uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST, 4u);
+    run_for(3000u);
+    conf()->tick_args = (Ip6ConfigTickArgs){.now_ms = g_now};
+    Ip6Config.release(g_host[0].u.conf);
+    run_for(500u);
+    TEST_ASSERT_GREATER_THAN_UINT(0u, heard(IDEMIP_DHCP6_RELEASE));
+}
+
+// A duplicate takes the link-local address of the host while its interface starts again. The server knows the old one,
+// and it sends a Reconfigure there.
+//
+// RFC 9915 sec 18.2.4: "A client MUST also initiate a Renew/Reply message exchange before time T1 if the client's
+// link-local address used in previous interactions with the server is no longer valid and it is willing to receive
+// Reconfigure messages."
+void test_a_new_link_local_address_has_a_renew(void)
+{
+    for (unsigned willing = 0u; willing < 2u; willing++)
+    {
+        setUp();
+        g_server.key = EMBED_TRUE;
+        bound_host((willing != 0u) ? &g_willing : &g_plain);
+        Addr6 old;
+        keep(old, link_local(0u));
+        set_flags(0u, 0u, (uint16_t)IDEMIP_NETIF_FLAG_UP);
+        run_for(1000u);
+        g_logged = 0u;
+        set_flags(0u, (uint16_t)IDEMIP_NETIF_FLAG_UP, 0u);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(old, icmp_of(next_test(0u)) + IDEMIP_ICMP6_OFF_NS_TARGET, IDEMIP_IP6_ADDR_LEN);
+        answer(old, IDEMIP_ICMP6_NA_FLAG_O, g_mac[ROUTER]);
+        tell(old, g_all_nodes);
+        run_for(20000u);
+        TEST_ASSERT_NOT_NULL(link_local(0u));
+        TEST_ASSERT_FALSE(idemip_bytes_eq(old, link_local(0u), IDEMIP_IP6_ADDR_LEN));
+        TEST_ASSERT_EQUAL_UINT(1u, heard(IDEMIP_DHCP6_CONFIRM));
+        TEST_ASSERT_EQUAL_UINT(willing, heard(IDEMIP_DHCP6_RENEW));
+        TEST_ASSERT_NOT_NULL(global(0u));
+    }
+}
+#endif

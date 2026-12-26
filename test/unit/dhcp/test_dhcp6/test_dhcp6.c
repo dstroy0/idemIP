@@ -20,8 +20,10 @@
 #include "src/dhcp/dhcp6.h"
 
 #include "src/ip/ipv6_defines.h"
+#include "src/md5.h"
 #include "support/borrows.h"
 #include "support/fill_bytes.h"
+
 #include <unity.h>
 
 #define CANARY 0x5Au
@@ -4787,4 +4789,369 @@ void test_a_confirm_that_waits_through_a_sleep_goes_out(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP6_CONFIRMING, IDEMIP_DHCP6_IO(work_a)->state,
                                   "the exchange failed unsent");
     TEST_ASSERT_TRUE(build(work_a) > 0u);
+}
+
+#if IDEMIP_ENABLE_DHCP6_RECONFIGURE
+// --- the Reconfigure message -------------------------------------------------------
+
+static const IdemIpDhcp6Cfg g_cfg_re = {
+    .duid = g_duid_a, .iaid = 0x0A0A0A0Au, .duid_len = (uint16_t)sizeof g_duid_a, .reconfigure = EMBED_TRUE};
+static const IdemIpDhcp6Cfg g_cfg_re_info = {
+    .duid = g_duid_a, .duid_len = (uint16_t)sizeof g_duid_a, .stateless = EMBED_TRUE, .reconfigure = EMBED_TRUE};
+static const uint8_t g_key[IDEMIP_DHCP6_AUTH_VALUE_LEN] = {1u, 2u,  3u,  4u,  5u,  6u,  7u,  8u,
+                                                           9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u};
+
+// RFC 9915 sec 21.11, Figure 21, with the authentication information of sec 20.4.1.
+static uint8_t *msg_auth(uint8_t type, uint32_t replay, const uint8_t *value)
+{
+    uint8_t *const auth = msg_opt(IDEMIP_DHCP6_OPT_AUTH, IDEMIP_DHCP6_AUTH_LEN);
+    auth[0] = 3u;
+    auth[1] = 1u;
+    auth[2] = 0u;
+    put32(auth + 3, 0u);
+    put32(auth + 7, replay);
+    auth[11] = type;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = auth + 12, .src = value, .bytes = IDEMIP_DHCP6_AUTH_VALUE_LEN);
+    return auth;
+}
+
+// The HMAC-MD5 of the message, with its own field at zero, into that field.
+static void sign(uint8_t *auth)
+{
+    static uint64_t work[(IDEMIP_MD5_WORK_BYTES + 7u) / 8u];
+    uint8_t *const hash = (uint8_t *)(void *)work;
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = auth + 12, .val = 0, .bytes = IDEMIP_DHCP6_AUTH_VALUE_LEN);
+    md5.hmac_begin(hash, g_key, sizeof g_key);
+    md5.take(hash, g_msg, g_msg_len);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = auth + 12, .src = md5.hmac_finish(hash),
+               .bytes = IDEMIP_DHCP6_AUTH_VALUE_LEN);
+}
+
+static IdemIpStatus reconfigure(uint8_t *w, uint8_t asked, uint32_t replay)
+{
+    msg_begin((uint8_t)IDEMIP_DHCP6_RECONFIGURE, 0u);
+    msg_clientid(&g_cfg_re);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    *msg_opt(IDEMIP_DHCP6_OPT_RECONF_MSG, 1u) = asked;
+    sign(msg_auth(2u, replay, g_key));
+    feed(w);
+    return IDEMIP_DHCP6_IO(w)->status;
+}
+
+// A Reply to the Renew that the client has out, with the lease again.
+static void renewed(uint8_t *w, const uint8_t *server, embed_bool accept, uint32_t replay)
+{
+    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(w)->xid);
+    msg_clientid(&g_cfg_re);
+    msg_serverid(server, 8u);
+    msg_ia_na(g_cfg_re.iaid, 100u, 200u, g_lease, 300u, 400u, 0, 0u);
+    if (accept)
+    {
+        (void)msg_opt(IDEMIP_DHCP6_OPT_RECONF_ACCEPT, 0u);
+    }
+    (void)msg_auth(1u, replay, g_key);
+    feed(w);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(w)->state);
+}
+
+// A client at 10 seconds with a lease of 400, and with a Renew that is out.
+static void to_renew(uint8_t *w, const IdemIpDhcp6Cfg *cfg)
+{
+    to_bound(w, cfg, 10u, 200u, 300u, 400u);
+    tick(w, 10000u, 0u);
+    tick(w, 10000u, 0u);
+    TEST_ASSERT_TRUE(build(w) > 0u);
+}
+
+// The same one with the key of its server, which has the replay detection value 1.
+static void with_key(uint8_t *w)
+{
+    to_renew(w, &g_cfg_re);
+    uint16_t len = 1u;
+    TEST_ASSERT_NOT_NULL_MESSAGE(out_opt(IDEMIP_DHCP6_OPT_RECONF_ACCEPT, &len), "the client says that it is willing");
+    TEST_ASSERT_EQUAL_UINT16(0u, len);
+    renewed(w, g_sduid, EMBED_TRUE, 1u);
+}
+
+// The digest is the one of another program. The server gets the message that it asks for.
+//
+// RFC 9915 sec 18.2: "The client SHOULD treat the Reconfigure message as if the T1 timer had expired."
+// RFC 9915 sec 18.2.11: "the client MUST ignore any additional Reconfigure messages until the exchange is complete."
+// RFC 9915 sec 15: "a client MUST listen for a Reconfigure if it has negotiated for its use with the server."
+// RFC 7084 sec 4.2: "The IPv6 CE router MUST be able to support the following DHCPv6 options: Identity Association for
+// Non-temporary Address (IA_NA), Reconfigure Accept [RFC3315], and DNS_SERVERS [RFC3646]."
+void test_a_reconfigure_starts_the_exchange_that_the_server_asks_for(void)
+{
+    static const uint8_t want[IDEMIP_DHCP6_AUTH_VALUE_LEN] = {0xE3u, 0x2Fu, 0x27u, 0x2Du, 0xAFu, 0x8Au, 0x01u, 0xADu,
+                                                              0x70u, 0xACu, 0xDDu, 0x51u, 0x51u, 0x25u, 0x48u, 0x02u};
+    static const uint8_t asked[2] = {(uint8_t)IDEMIP_DHCP6_RENEW, (uint8_t)IDEMIP_DHCP6_REBIND};
+    static const IdemIpDhcp6State state[2] = {IDEMIP_DHCP6_RENEWING, IDEMIP_DHCP6_REBINDING};
+    with_key(work_a);
+    for (uint32_t i = 0u; i < 2u; i++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reconfigure(work_a, asked[i], 2u + i));
+        if (i == 0u)
+        {
+            TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_msg + g_msg_len - sizeof want, sizeof want);
+        }
+        TEST_ASSERT_EQUAL_INT(state[i], IDEMIP_DHCP6_IO(work_a)->state);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, reconfigure(work_a, asked[i], 9u), "the exchange runs");
+        tick(work_a, 11000u + i, 0u);
+        tick(work_a, 11000u + i, 0u);
+        TEST_ASSERT_TRUE(build(work_a) > 0u);
+        TEST_ASSERT_EQUAL_HEX8(asked[i], g_out[0]);
+        renewed(work_a, g_sduid, EMBED_FALSE, 1u);
+    }
+}
+
+// The configuration alone comes again, and the lease keeps its times.
+//
+// RFC 9915 sec 18.2.6: "When responding to a Reconfigure, the client MUST include a Server Identifier option (see
+// Section 21.3) with the identifier from the Reconfigure message to which the client is responding."
+void test_a_reconfigure_can_ask_for_an_information_request(void)
+{
+    with_key(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reconfigure(work_a, (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST, 2u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_INFO_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
+    tick(work_a, 11000u, 0u);
+    tick(work_a, 11000u, 0u);
+    TEST_ASSERT_TRUE(build(work_a) > 0u);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_DHCP6_INFORMATION_REQUEST, g_out[0]);
+    uint16_t len = 0u;
+    const uint8_t *const server = out_opt(IDEMIP_DHCP6_OPT_SERVERID, &len);
+    TEST_ASSERT_NOT_NULL(server);
+    TEST_ASSERT_EQUAL_UINT16(sizeof g_sduid, len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_sduid, server, sizeof g_sduid);
+    TEST_ASSERT_NULL_MESSAGE(out_opt(IDEMIP_DHCP6_OPT_IA_NA, &len), "sec 16.12 has a server discard one with an IA");
+    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+    msg_clientid(&g_cfg_re);
+    msg_serverid(g_sduid, (uint16_t)sizeof g_sduid);
+    put32(msg_opt(IDEMIP_DHCP6_OPT_INFO_REFRESH, IDEMIP_DHCP6_INFO_REFRESH_LEN), 7000u);
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status);
+    TEST_ASSERT_TRUE(IDEMIP_DHCP6_IO(work_a)->configured);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(100u, IDEMIP_DHCP6_IO(work_a)->t1_s, "the T1 is the one of the lease");
+    tick(work_a, 110000u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_RENEWING, IDEMIP_DHCP6_IO(work_a)->state);
+}
+
+// The server does not answer the Information-request. The lease has its Renew at T1, and its end.
+void test_an_information_request_does_not_stop_the_lease(void)
+{
+    with_key(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reconfigure(work_a, (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST, 2u));
+    uint32_t now = 10000u;
+    for (unsigned steps = 0u; now < 110000u && steps < 100u; steps++)
+    {
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_INFO_REQUESTING, IDEMIP_DHCP6_IO(work_a)->state);
+        (void)build(work_a);
+        now += wait_in(work_a, now);
+        tick(work_a, now, 0u);
+    }
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(110000u, now, "the wait ends at T1");
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_RENEWING, IDEMIP_DHCP6_IO(work_a)->state);
+    with_key(work_b);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reconfigure(work_b, (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST, 2u));
+    tick(work_b, 410000u, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DHCP6_SOLICITING, IDEMIP_DHCP6_IO(work_b)->state, "the lease has ended");
+}
+
+// Each message has one fault, and the last one has none.
+//
+// RFC 9915 sec 16.11: "Clients MUST discard any Reconfigure message that meets any of the following conditions:"
+// RFC 9915 sec 18.2.11: "The message MUST be dropped if it doesn't pass the validation, as explained in Section 16.11"
+// RFC 9915 sec 18.2: "The client SHOULD be suspicious of the Reconfigure message (they may be faked), and it MUST NOT
+// abandon any resources it might have already obtained."
+// RFC 9915 sec 20.3: "A client that receives a message with the RDM field set to 0x00 MUST compare its replay detection
+// field with the previous value sent by that same server (based on the Server Identifier option; see Section 21.3) and
+// only accept the message if the received value is greater and record this as the new value."
+// RFC 9915 sec 22.3: "a DHCP client MUST discard any Reconfigure message that does not include authentication or that
+// does not pass the validation process for the authentication protocol."
+void test_a_reconfigure_with_a_fault_is_discarded(void)
+{
+    enum
+    {
+        MULTICAST,
+        NO_CLIENT,
+        OTHER_CLIENT,
+        NO_SERVER,
+        OTHER_SERVER,
+        NO_ASKED,
+        LONG_ASKED,
+        NO_SUCH_TYPE,
+        NO_AUTH,
+        SHORT_AUTH,
+        PROTOCOL,
+        ALGORITHM,
+        METHOD,
+        A_KEY,
+        OLD_VALUE,
+        DIGEST,
+        BEHIND_DIGEST,
+        NONE
+    };
+    with_key(work_a);
+    for (unsigned fault = MULTICAST; fault <= NONE; fault++)
+    {
+        msg_begin((uint8_t)IDEMIP_DHCP6_RECONFIGURE, 0u);
+        if (fault != NO_CLIENT)
+        {
+            msg_clientid((fault == OTHER_CLIENT) ? &g_cfg_b : &g_cfg_re);
+        }
+        if (fault != NO_SERVER)
+        {
+            msg_serverid((fault == OTHER_SERVER) ? g_sduid2 : g_sduid, (uint16_t)sizeof g_sduid);
+        }
+        if (fault != NO_ASKED)
+        {
+            *msg_opt(IDEMIP_DHCP6_OPT_RECONF_MSG, (fault == LONG_ASKED) ? 2u : 1u) =
+                (uint8_t)((fault == NO_SUCH_TYPE) ? IDEMIP_DHCP6_RELEASE : IDEMIP_DHCP6_RENEW);
+        }
+        if (fault == SHORT_AUTH)
+        {
+            uint8_t *const cut = msg_opt(IDEMIP_DHCP6_OPT_AUTH, IDEMIP_DHCP6_AUTH_LEN - 1u);
+            cut[0] = 3u;
+            cut[1] = 1u;
+            cut[11] = 2u;
+        }
+        else if (fault != NO_AUTH)
+        {
+            uint8_t *const auth = msg_auth((fault == A_KEY) ? 1u : 2u, (fault == OLD_VALUE) ? 1u : 2u, g_key);
+            auth[0] = (uint8_t)(auth[0] + ((fault == PROTOCOL) ? 1u : 0u));
+            auth[1] = (uint8_t)(auth[1] + ((fault == ALGORITHM) ? 1u : 0u));
+            auth[2] = (uint8_t)(auth[2] + ((fault == METHOD) ? 1u : 0u));
+            put16(msg_opt(IDEMIP_DHCP6_OPT_ELAPSED_TIME, 2u), 0u);
+            sign(auth);
+            auth[27] ^= (fault == DIGEST) ? 1u : 0u;
+            g_msg[g_msg_len - 1u] ^= (fault == BEHIND_DIGEST) ? 1u : 0u;
+        }
+        IDEMIP_DHCP6_IO(work_a)->input_args.multicast = (embed_bool)(fault == MULTICAST);
+        feed(work_a);
+        TEST_ASSERT_EQUAL_INT((fault == NONE) ? IDEMIP_OK : IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
+        TEST_ASSERT_EQUAL_INT((fault == NONE) ? IDEMIP_DHCP6_RENEWING : IDEMIP_DHCP6_BOUND,
+                              IDEMIP_DHCP6_IO(work_a)->state);
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(400u, IDEMIP_DHCP6_IO(work_a)->valid_s, "the lease stays");
+    }
+}
+
+// RFC 9915 sec 21.20: "In the absence of this option, the default behavior is that the client is unwilling to accept
+// Reconfigure messages."
+// RFC 9915 sec 20.3: "If this is the first time a client processes an Authentication option sent by a server, the
+// client MUST record the replay detection value and skip the replay detection check."
+void test_a_client_takes_a_key_from_its_server_alone(void)
+{
+    to_renew(work_a, &g_cfg_re);
+    renewed(work_a, g_sduid, EMBED_FALSE, 5u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, reconfigure(work_a, 5u, 6u), "the server did not say that it accepts");
+    to_renew(work_a, &g_cfg_re);
+    renewed(work_a, g_sduid2, EMBED_TRUE, 5u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, reconfigure(work_a, 5u, 6u), "another server gave the key");
+    to_renew(work_a, &g_cfg_a);
+    uint16_t len = 0u;
+    TEST_ASSERT_NULL(out_opt(IDEMIP_DHCP6_OPT_RECONF_ACCEPT, &len));
+    renewed(work_a, g_sduid, EMBED_TRUE, 5u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, reconfigure(work_a, 5u, 6u), "the client did not ask for it");
+    // A first value of zero is one too. An older value brings no key, and the value before it stays.
+    to_renew(work_a, &g_cfg_re);
+    renewed(work_a, g_sduid, EMBED_TRUE, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reconfigure(work_a, 5u, 7u));
+    tick(work_a, 11000u, 0u);
+    tick(work_a, 11000u, 0u);
+    (void)build(work_a);
+    renewed(work_a, g_sduid, EMBED_TRUE, 6u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, reconfigure(work_a, 5u, 7u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reconfigure(work_a, 5u, 8u));
+    // The next server of a Rebind has a key of its own.
+    tick(work_a, 12000u, 0u);
+    tick(work_a, 12000u, 0u);
+    (void)build(work_a);
+    renewed(work_a, g_sduid, EMBED_TRUE, 9u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reconfigure(work_a, 6u, 10u));
+    tick(work_a, 13000u, 0u);
+    tick(work_a, 13000u, 0u);
+    (void)build(work_a);
+    renewed(work_a, g_sduid2, EMBED_FALSE, 1u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, reconfigure(work_a, 5u, 11u), "the first server is not the server now");
+}
+
+// A client with no lease has no Renew and no Rebind to send.
+void test_a_stateless_client_answers_a_reconfigure(void)
+{
+    static const uint8_t *const servers[2] = {g_sduid, g_sduid2};
+    arm_start(work_a, &g_cfg_re_info, 0x00112233u);
+    for (unsigned i = 0u; i < 2u; i++)
+    {
+        (void)build(work_a);
+        uint16_t len = 0u;
+        TEST_ASSERT_EQUAL(i != 0u, out_opt(IDEMIP_DHCP6_OPT_SERVERID, &len) != NULL);
+        TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_DHCP6_OPT_RECONF_ACCEPT, &len));
+        msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, IDEMIP_DHCP6_IO(work_a)->xid);
+        msg_clientid(&g_cfg_re);
+        msg_serverid(servers[i], 8u);
+        (void)msg_opt(IDEMIP_DHCP6_OPT_RECONF_ACCEPT, 0u);
+        (void)msg_auth(1u, 1u, g_key);
+        feed(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_a)->state);
+        if (i == 0u)
+        {
+            TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, reconfigure(work_a, (uint8_t)IDEMIP_DHCP6_RENEW, 2u));
+            TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, reconfigure(work_a, (uint8_t)IDEMIP_DHCP6_REBIND, 2u));
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, reconfigure(work_a, (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST, 2u));
+            tick(work_a, 1000u, 0u);
+            tick(work_a, 1000u, 0u);
+        }
+    }
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, reconfigure(work_a, (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST, 3u),
+                                  "the second server is the server now");
+    // A Server Identifier that is too long is none that the client can keep.
+    arm_start(work_a, &g_cfg_re_info, 0x00112233u);
+    (void)build(work_a);
+    msg_begin((uint8_t)IDEMIP_DHCP6_REPLY, 0x00112233u);
+    msg_clientid(&g_cfg_re);
+    mmgr_buf_zero(msg_opt(IDEMIP_DHCP6_OPT_SERVERID, IDEMIP_DHCP6_DUID_MAX + 1u), IDEMIP_DHCP6_DUID_MAX + 1u);
+    (void)msg_opt(IDEMIP_DHCP6_OPT_RECONF_ACCEPT, 0u);
+    (void)msg_auth(1u, 1u, g_key);
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, reconfigure(work_a, (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST, 2u));
+}
+
+#if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED
+// RFC 9762 sec 7.1 has a client on hold send no message.
+void test_a_client_on_hold_answers_no_reconfigure(void)
+{
+    static const IdemIpDhcp6Cfg cfg = {.duid = g_duid_a,
+                                       .iaid = 0x0A0A0A0Au,
+                                       .pd_iaid = PD_IAID,
+                                       .duid_len = (uint16_t)sizeof g_duid_a,
+                                       .prefix_delegation = EMBED_TRUE,
+                                       .prefix_only = EMBED_TRUE,
+                                       .reconfigure = EMBED_TRUE};
+    pd_to_requesting(work_a, &cfg);
+    reply_begin(work_a, (uint8_t)IDEMIP_DHCP6_REPLY);
+    pd_begin(PD_IAID, 50u, 150u);
+    (void)pd_prefix(g_pfx[0], 48u, 60u, 400u);
+    (void)msg_opt(IDEMIP_DHCP6_OPT_RECONF_ACCEPT, 0u);
+    (void)msg_auth(1u, 1u, g_key);
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_a)->state);
+    Dhcp6.hold(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP6_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, reconfigure(work_a, (uint8_t)IDEMIP_DHCP6_RENEW, 2u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, IDEMIP_DHCP6_IO(work_a)->state);
+}
+#endif
+#endif
+
+// The anonymity profile tells a server nothing of what the client can do. A build with no Reconfigure takes none.
+void test_a_configuration_that_cannot_have_a_reconfigure_is_refused(void)
+{
+    IdemIpDhcp6Cfg cfg = g_cfg_a;
+    cfg.reconfigure = EMBED_TRUE;
+    IDEMIP_DHCP6_IO(work_a)->bind_args.cfg = &cfg;
+    Dhcp6.bind(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_DHCP6_RECONFIGURE ? IDEMIP_OK : IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
+    cfg.anonymous = EMBED_TRUE;
+    Dhcp6.bind(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_DHCP6_IO(work_a)->status);
 }

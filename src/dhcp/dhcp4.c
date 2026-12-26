@@ -62,9 +62,12 @@ typedef struct
     uint32_t nonce_server;   ///< the server that gave the nonce
     embed_stored_u64 replay; ///< the last RFC 3118 replay detection value of that server
     uint8_t nonce[IDEMIP_DHCP4_AUTH_VALUE_LEN];
-    uint32_t hash[IDEMIP_MD5_WORK_BYTES >> 2]; ///< the md5.h working set, zero between calls
+    EMBED_ALIGN(IDEMIP_ALIGN) uint32_t hash[IDEMIP_MD5_WORK_BYTES >> 2]; ///< the md5.h working set, zero between calls
 #endif
 } Dhcp4Ctx;
+#if IDEMIP_ENABLE_DHCP4_FORCERENEW
+EMBED_STATIC_ASSERT(offsetof(Dhcp4Ctx, hash) % IDEMIP_ALIGN == 0u, "md5.h has its working set on IDEMIP_ALIGN");
+#endif
 
 // Where this unit's context sits, as a compile-time fact: on the alignment, and inside what
 // holds it. common.h's IDEMIP_ASSERT_REGION states both.

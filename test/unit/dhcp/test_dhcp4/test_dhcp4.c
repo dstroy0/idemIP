@@ -3634,7 +3634,7 @@ static void renew_to_bound(uint32_t lease_s)
 // A DHCPFORCERENEW in g_msg, signed under @p nonce as RFC 6704 sec 3.1.3 has the server do it.
 static uint8_t *force_begin(uint8_t replay, const uint8_t *nonce)
 {
-    static uint32_t hash_words[IDEMIP_MD5_WORK_BYTES / 4u];
+    static uint64_t hash_words[(IDEMIP_MD5_WORK_BYTES + 7u) / 8u];
     uint8_t *const hash = (uint8_t *)(void *)hash_words;
     msg_begin(XID_SERVER, 0u, (uint8_t)IDEMIP_DHCP4_FORCERENEW, g_mac_a);
     auth_fill(IDEMIP_DHCP4_AUTH_TYPE_DIGEST, replay, NULL);

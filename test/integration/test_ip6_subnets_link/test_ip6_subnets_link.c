@@ -393,7 +393,7 @@ static void fixed(const uint8_t *prefix, uint32_t valid_s, embed_bool renewed)
 // RFC 7084 sec 4.3: "The IPv6 CE router SHOULD be capable of generating a ULA prefix [RFC4193]."
 void test_a_router_makes_its_private_prefix(void)
 {
-    static uint32_t scratch[IDEMIP_SHA1_WORK_BYTES / 4u];
+    static uint64_t scratch[(IDEMIP_SHA1_WORK_BYTES + 7u) / 8u];
     static const uint8_t macs[2][IDEMIP_MAC_LEN] = {{0x00u, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u},
                                                     {0x00u, 0x11u, 0x22u, 0x33u, 0x44u, 0x56u}};
     static const Addr6 want[3] = {{0xFDu, 0x21u, 0x3Cu, 0x43u, 0xF3u, 0x49u},
