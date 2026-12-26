@@ -223,6 +223,7 @@ static embed_bool d_ready(uint8_t *work)
 // RFC 2863 sec 6 and RFC 4293 sec 5. A build with no counter set bound still dispatches; the count is
 // simply not kept.
 
+#if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
 // Whether a count is kept: a counter set is bound, and the frame did not count before.
 static embed_bool d_counts(uint8_t *work)
 {
@@ -246,6 +247,7 @@ static void d_bump(uint8_t *work, IdemIpStatsCounter id)
 {
     d_add(work, id, 1u);
 }
+#endif
 
 // The index bound is written out here, at d_pin and at d_unpin because each of the three indexes a
 // table with it, and it is not measured at any of them: idemip_dispatch_input refuses an interface
@@ -363,6 +365,7 @@ static void d_icmp_type(uint8_t *work, uint8_t ip_version, uint8_t type, embed_b
 // A unit that holds a frame past dispatch keeps the receive buffer out of the engine's hands, so the
 // descriptor is pinned before the unit is handed it and unpinned when the unit gives it back.
 
+#if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
 // True when the frame may be held past this call. An interface with no ring bound here has none this
 // module can reach, so the descriptor is the caller's own token: it is recorded and reported and
 // nothing is pinned, the caller keeping it out of whatever holds it. A frame in no descriptor at all
@@ -388,7 +391,9 @@ static embed_bool d_pin(uint8_t *work, uint8_t netif, uint16_t desc)
     Dma.pin(row->dma);
     return (embed_bool)(IDEMIP_DMA_IO(row->dma)->status == IDEMIP_OK);
 }
+#endif
 
+#if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
 static void d_unpin(uint8_t *work, uint8_t netif, uint16_t desc)
 {
     // The index is not measured, for the reason written at d_if_bump.
@@ -404,6 +409,7 @@ static void d_unpin(uint8_t *work, uint8_t netif, uint16_t desc)
     IDEMIP_DMA_IO(row->dma)->desc_args.index = (uint8_t)desc;
     Dma.unpin(row->dma);
 }
+#endif
 
 // --- the interface record --------------------------------------------------
 
@@ -421,6 +427,7 @@ static embed_bool d_netif_get(uint8_t *work, uint8_t index)
     return (embed_bool)(IDEMIP_NETIF_IO(ctx->netif)->status == IDEMIP_OK);
 }
 
+#if IDEMIP_ENABLE_IPV4
 // The same record, with the address of the interface that has @p peer on its network (RFC 1122 sec 3.3.4.3).
 static embed_bool d_netif_near(uint8_t *work, uint8_t index, uint32_t peer)
 {
@@ -433,6 +440,7 @@ static embed_bool d_netif_near(uint8_t *work, uint8_t index, uint32_t peer)
     Netif.near4(netif);
     return (embed_bool)(IDEMIP_NETIF_IO(netif)->status == IDEMIP_OK);
 }
+#endif
 
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
 // The RFC 1108 parameters of the interface that the datagram came by, or NULL where it does not process the option.
@@ -496,6 +504,7 @@ static embed_bool d_on_loopback(uint8_t *work)
     return (embed_bool)((IDEMIP_NETIF_IO(ctx->netif)->flags & (uint16_t)IDEMIP_NETIF_FLAG_LOOPBACK) != 0u);
 }
 
+#if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
 // RFC 2863 sec 6 has the three packet counters by the address "at this sub-layer", so the Destination Address of the
 // frame picks one. RFC 3635 sec 3.2.6 counts "only the number of packets passed to a higher layer".
 static void d_if_deliver(uint8_t *work)
@@ -513,6 +522,7 @@ static void d_if_deliver(uint8_t *work)
     }
     d_if_bump(work, io->netif, id, 1u);
 }
+#endif
 
 // RFC 3635 sec 3.2.5: the octets include "the MAC header and FCS", and "do not include octets in received invalid
 // frames". The loopback interface is no Ethernet, so its frame has no FCS.
@@ -5218,6 +5228,7 @@ static void d_frame(uint8_t *work)
     }
     io->ip_off = payload_off;
     const size_t avail = a->len - payload_off;
+    (void)avail; // a build with no IP does not read it
 
     switch (io->type)
     {
@@ -5622,6 +5633,7 @@ static size_t d_retained(uint8_t *work)
     }
     const uint8_t *const datagram = a->frame + link->payload_off;
     const size_t avail = a->len - link->payload_off;
+    (void)avail; // a build with no IP does not read it
     size_t named = a->len;
 #if IDEMIP_ENABLE_IPV4
     if (link->type == IDEMIP_ETHERTYPE_IPV4 && avail >= IDEMIP_IPV4_HDR_LEN)

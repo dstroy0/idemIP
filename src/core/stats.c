@@ -294,6 +294,7 @@ static uint32_t *stats_icmp_at(uint8_t *work)
 {
     const StatsIcmpArgs *const args = &STATS_IO(work)->icmp_args;
     size_t at = (args->out ? STATS_ICMP_TYPES : 0u) + (size_t)args->type;
+    (void)at; // a build with no IP does not read it
 #if IDEMIP_ENABLE_IPV4
     if (args->ip_version == 4u)
     {

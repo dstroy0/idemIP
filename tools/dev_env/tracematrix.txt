@@ -1929,7 +1929,7 @@ src/core/dispatch.c:d_raw b08c846bb89c d9b4d1b5bf80
 src/core/dispatch.c:d_ready 816d4f375504 5c00e4896f19
 src/core/dispatch.c:d_reset f153add3ad69 5c00e4896f19
 src/core/dispatch.c:d_resolver 5b2edd35ec4c 1e8e58fdf32c
-src/core/dispatch.c:d_retained 94503d4e8c39 ef912d1076cf
+src/core/dispatch.c:d_retained 66ff3ddf9b3b ef912d1076cf
 src/core/dispatch.c:d_security_port 7af5cdb72ea0 2c06069d3e5d
 src/core/dispatch.c:d_send 99dcbaf2a8e0 ef912d1076cf
 src/core/dispatch.c:d_send4 f9413ae6e87e 4f4c0c35514e

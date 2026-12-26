@@ -141,6 +141,7 @@ static void t_reset(TickIo *io)
 #endif
 }
 
+#if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
 // The interface a descriptor a shared unit handed back belongs to, read out of the descriptor.
 //
 // A retaining unit stores what dispatch handed it and reads no interface out of it, so what it
@@ -156,6 +157,7 @@ static uint8_t t_desc_netif(uint16_t handle)
     return (handle == IDEMIP_DISPATCH_DESC_NONE) ? (uint8_t)IDEMIP_DISPATCH_NETIF_NONE // GCOVR_EXCL_BR_LINE
                                                  : IDEMIP_DISPATCH_DESC_NETIF(handle); // GCOVR_EXCL_BR_LINE
 }
+#endif
 
 // The three tests are written because this indexes a table with what a unit reported and then calls
 // through a pointer a build may not have bound. None of them is measured: a report carrying a
@@ -186,6 +188,7 @@ static void t_drop_hold(uint8_t *work)
     ctx->hold_netif = IDEMIP_DISPATCH_NETIF_NONE;
 }
 
+#if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
 static void t_hold(uint8_t *work, uint8_t netif, uint16_t desc, uint16_t len)
 {
     TickCtx *ctx = T_CTX(work);
@@ -196,6 +199,7 @@ static void t_hold(uint8_t *work, uint8_t netif, uint16_t desc, uint16_t len)
     io->len = len;
     io->netif = netif;
 }
+#endif
 
 #if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
 // RFC 1122 sec 3.3.2 and RFC 8200 sec 4.5: the step gave back the first fragment of a datagram that the timer ended, so
