@@ -748,6 +748,15 @@ void test_a_directed_broadcast_gets_no_icmp_error(void)
 // address, irrespective of the router's default route configuration or routes obtained from dynamic
 // routing protocols", and sec 2.7 repeats it "regardless of the TTL in the IPv4 header". RFC 6890
 // Table 5 records 169.254.0.0/16 as "Forwardable | False".
+//
+// RFC 3927 sec 1.4: "IPv4 Link-Local addresses SHOULD only be sent when a Link-Local address is used as the source
+// and/or destination address."
+// RFC 3927 sec 2.7: "and any network device receiving such a packet MUST NOT forward it, regardless of the TTL in the
+// IPv4 header."
+// RFC 3927 sec 2.7: "IPv4 packets with a Link-Local source address MUST NOT be forwarded outside the local link even if
+// they have a multicast destination address."
+// RFC 3927 sec 7: "A router which receives a packet with an IPv4 Link-Local source or destination address MUST NOT
+// forward the packet."
 void test_a_link_local_source_or_destination_is_never_forwarded(void)
 {
     clear_ok(work_a);

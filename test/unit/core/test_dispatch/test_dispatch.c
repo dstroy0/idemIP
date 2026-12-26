@@ -2621,6 +2621,8 @@ void test_an_arp_request_for_us_builds_a_reply(void)
 // be sent using link-layer broadcast instead of link-layer unicast."
 //
 // RFC 5227 sec 2.6: "broadcast ARP Replies SHOULD NOT be used universally."
+// RFC 3927 sec 2.7: "a router or other host MUST NOT indiscriminately answer all ARP Requests for addresses in the
+// 169.254/16 prefix."
 void test_an_arp_reply_from_a_link_local_address_goes_to_the_whole_link(void)
 {
     const uint32_t own = 0xA9FE0105u;
@@ -2641,6 +2643,9 @@ void test_an_arp_reply_from_a_link_local_address_goes_to_the_whole_link(void)
 // the triplet only then: "If Merge_flag is false, add the triplet <protocol type, sender protocol
 // address, sender hardware address> to the translation table." A REQUEST for someone else therefore
 // neither answers nor populates the table.
+//
+// RFC 3927 sec 2.7: "a router or other host MUST NOT indiscriminately answer all ARP Requests for addresses in the
+// 169.254/16 prefix."
 void test_an_arp_request_for_someone_else_neither_answers_nor_is_learned(void)
 {
     size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP);

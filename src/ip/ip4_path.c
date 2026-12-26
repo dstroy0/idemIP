@@ -202,6 +202,8 @@ static void path4_gateway(const Ip4PathArgs *ask, uint8_t home, const Path4Scan 
 // "In a point-to-point link with a 31-bit mask, the configuration of such a mask SHOULD allow for the generation of
 // datagrams addressed to { <Network-prefix>, 0 }."
 // RFC 1812 sec 4.2.3.1: "This option SHOULD default to not generating them."
+// RFC 3927 sec 2.6.2: "This MUST be done whether the interface is configured with a Link-Local or a routable IPv4
+// address."
 static IdemIpPathError path4_link_path(const Ip4PathArgs *ask, uint8_t home, Ip4Path *path)
 {
     Path4Scan scan;
@@ -246,6 +248,11 @@ static IdemIpPathError path4_link_path(const Ip4PathArgs *ask, uint8_t home, Ip4
 // RFC 1812 sec 4.2.2.11: "When a router originates any datagram, the IP source address MUST be one of its own IP
 // addresses (but not a broadcast or multicast address)."
 // RFC 1812 sec 5.2.7.2: "when a router is not acting as a router, it MUST comply with the behavior required of a host."
+// RFC 3927 sec 2.6.2: "then it MUST ARP for the destination address and then send its packet, with an IPv4 Link-Local
+// source address and a routable destination IPv4 address, directly to its destination on the same physical link."
+// RFC 3927 sec 2.6.2: "The host MUST NOT send the packet to any router for forwarding."
+// RFC 3927 sec 2.7: "An IPv4 packet whose source and/or destination address is in the 169.254/16 prefix MUST NOT be
+// sent to any router for forwarding,"
 IdemIpPathError idemip_ip4_path_choose(const Ip4PathArgs *ask, Ip4Path *path)
 {
     if (ask == NULL || path == NULL)

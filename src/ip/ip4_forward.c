@@ -459,6 +459,14 @@ void idemip_ip4_forward_set_policy(uint8_t *work)
 // not specify an IP multicast or IP broadcast destination address."
 // RFC 919 sec 7: "The address 255.255.255.255 denotes a broadcast on a local hardware network, which must not be
 // forwarded."
+// RFC 3927 sec 1.4: "IPv4 Link-Local addresses SHOULD only be sent when a Link-Local address is used as the source
+// and/or destination address."
+// RFC 3927 sec 2.7: "and any network device receiving such a packet MUST NOT forward it, regardless of the TTL in the
+// IPv4 header."
+// RFC 3927 sec 2.7: "IPv4 packets with a Link-Local source address MUST NOT be forwarded outside the local link even if
+// they have a multicast destination address."
+// RFC 3927 sec 7: "A router which receives a packet with an IPv4 Link-Local source or destination address MUST NOT
+// forward the packet."
 void idemip_ip4_forward_decide(uint8_t *work)
 {
     if (!work)

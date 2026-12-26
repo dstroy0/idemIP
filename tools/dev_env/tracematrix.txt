@@ -644,6 +644,12 @@ RFC7084-4.3-SHOULD-5 c244b50c a DHCPv6 server is an application, and a UDP bindi
 RFC9915-18.2.11-SHOULD-1 83d4550c the application has the log. Dhcp6Io::msg_type has the Reconfigure, and Ip6ConfigIo::events has the change that follows
 RFC7084-4.3-SHOULD-4 cb9e1655 the application has the DHCPv6 server, so it sets IdemIpRaCfg::managed and IdemIpRaCfg::other
 RFC2132-9.14-MUST-1 fea23482 IdemIpDhcp4Cfg::duid and IdemIpDhcp4Cfg::iaid are the caller's, and they make the identifier
+RFC3927-1.4-MUST-4 42af1393 it is a rule for an application, and the library gives no address to one that sends it on
+RFC3927-1.4-SHOULD-1 11c15d44 it is a rule for an application, and the library gives no address to one that sends it on
+RFC3927-1.6-SHOULD-1 7e2b24d8 a person or a DHCP server gives an address, and Ip4Config.assign takes the one that it gets
+RFC3927-2.9-SHOULD-1 21f28e7d it is a rule for an application, and the library gives no address to one that sends it on
+RFC3927-6.1-SHOULD-1 9e529b33 it is a rule for an application, and the library gives no address to one that sends it on
+RFC3927-6.2-MUST-1 e8c17a7e it is a rule for an application, and the library gives no address to one that sends it on
 
 [not-applicable]
 RFC791-2.3-MUST-4 5cf61131 it tells why a datagram is cut, and states no rule
@@ -1207,6 +1213,13 @@ RFC2132-9.14-SHOULD-1 9ce0dc57 the library has no DHCP server
 RFC2132-9.14-SHOULD-2 58f222f1 the identifier is the one of RFC 4361 sec 6.1, which has 255 as its type
 RFC5227-2.6-SHOULD-1 612f07fe it is a rule for a specification that builds on this one, and RFC 3927 has a broadcast ARP Reply for a link-local address
 RFC1256-2-MUST-2 d76042ca it describes the faults of the methods that this document replaces
+RFC3927-1.3-MUST-1 3b67f570 each interface is Ethernet, which is faster than the links of this clause
+RFC3927-1.4-MUST-1 ba2eebaa the library has no DNS server
+RFC3927-1.4-MUST-3 4cf849fa the library has no DNS server
+RFC3927-1.6-SHOULD-2 50af31b6 it quotes RFC 2131, and the register has that clause under RFC 2131
+RFC3927-1.6-SHOULD-3 97e5ecd0 the library has no DHCP server
+RFC3927-2.9-MUST-1 5e333c19 the library has no DNS server
+RFC4193-4.4-MUST-1 fbfcc163 the resolver sends a question to a server of its own network, and that server keeps it from the global DNS
 
 [deviation]
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources
@@ -1225,20 +1238,20 @@ RFC7084-4.4.1-SHOULD-1 0e45bba7 the library has no 6rd tunnel
 RFC7084-4.4.2-SHOULD-1 b5a8e0e5 the library has no DS-Lite tunnel
 
 [review]
-src/acd/acd.c:acd_abandon 3b9e8da51263 f27fd99a0136
+src/acd/acd.c:acd_abandon 3b9e8da51263 9d878ef217fb
 src/acd/acd.c:acd_cease b9e74443e25c 289afca0efbc
 src/acd/acd.c:acd_claim 86b433aa3daf cfc1a119e663
 src/acd/acd.c:acd_clear_results c1517647eb2b cfc1a119e663
-src/acd/acd.c:acd_count_conflict b4916eaaca45 90baba00d247
-src/acd/acd.c:acd_defend def553f467cf f27fd99a0136
+src/acd/acd.c:acd_count_conflict b4916eaaca45 0470cc813c47
+src/acd/acd.c:acd_defend def553f467cf 9d878ef217fb
 src/acd/acd.c:acd_draw 45e6c3017c70 cfc1a119e663
 src/acd/acd.c:acd_due 9312cfb547d2 cfc1a119e663
-src/acd/acd.c:acd_ongoing_conflict b86aaf74e4b4 c37fbd1c770a
+src/acd/acd.c:acd_ongoing_conflict b86aaf74e4b4 bc7ae573704d
 src/acd/acd.c:acd_probe_conflict 400fa2b60383 d8c45cf13b11
 src/acd/acd.c:acd_publish e6ceeeef6497 5d57b180e9ad
 src/acd/acd.c:acd_ready ecca8774ab9d cfc1a119e663
 src/acd/acd.c:acd_receive 4fc5782e15bf 7e09c3bb32d4
-src/acd/acd.c:acd_send_announce 96a19cdb3c86 9da614a98db1
+src/acd/acd.c:acd_send_announce 96a19cdb3c86 12d0a123b3d7
 src/acd/acd.c:idemip_acd_start 639e4b935e17 cfc1a119e663
 src/aes_cmac.c:aes_cmac_cipher ac13d90ffe11 b3ae605cba00
 src/aes_cmac.c:aes_cmac_double 035167d5cd95 b3ae605cba00
@@ -1266,10 +1279,10 @@ src/arp/arp_table.c:idemip_arp_input 7519c64759c9 3197ac68b4f7
 src/arp/arp_table.c:idemip_arp_queue f5817feddc08 a6b0f10b2086
 src/autoip/autoip.c:autoip_advance 62fdd69c655f a15fc0b7869c
 src/autoip/autoip.c:autoip_draw c01053970ebe da8b6eea7841
-src/autoip/autoip.c:autoip_next 6f85dbe06e01 33734bcacb82
+src/autoip/autoip.c:autoip_next 6f85dbe06e01 1de6b6b2d450
 src/autoip/autoip.c:autoip_ready e1d4967c9b4f 42f8734aff8e
 src/autoip/autoip.c:autoip_report 764c9c0eb3d8 42f8734aff8e
-src/autoip/autoip.c:autoip_seed fca3b1459a4a 788f75473c5b
+src/autoip/autoip.c:autoip_seed fca3b1459a4a 5281b3831bc2
 src/autoip/autoip.c:autoip_select ada58e614679 a15fc0b7869c
 src/autoip/autoip.c:idemip_autoip_bound 0d1cd9de83d0 07fa5bece122
 src/autoip/autoip.c:idemip_autoip_conflict 992e21e63aad a2dc445d4974
@@ -1286,7 +1299,7 @@ src/core/dispatch.c:D_DHCP6_CLIENT_PORT f2b63a911b46 a47a3c44c107
 src/core/dispatch.c:D_UDP_SUM_OK d31906386ea2 d9b5a748fec9
 src/core/dispatch.c:d_add 6e31beb6ff00 63d34c649fad
 src/core/dispatch.c:d_answer e3f5a04dfab4 4368a5ee1dac
-src/core/dispatch.c:d_arp 67d9f0c5bc5b ed7ad96143c7
+src/core/dispatch.c:d_arp 67d9f0c5bc5b d46159bca7a7
 src/core/dispatch.c:d_bump decac6909706 63d34c649fad
 src/core/dispatch.c:d_counts 7cc6e0227689 63d34c649fad
 src/core/dispatch.c:d_dhcp aa2ceb88689b 4368a5ee1dac
@@ -1294,7 +1307,7 @@ src/core/dispatch.c:d_dhcp6 c914febb869a 4368a5ee1dac
 src/core/dispatch.c:d_dhcp6_unit 762e0c4cf570 4368a5ee1dac
 src/core/dispatch.c:d_dhcp_to 89db783a8ee5 4368a5ee1dac
 src/core/dispatch.c:d_dhcp_unit 989ca3eb01b7 4368a5ee1dac
-src/core/dispatch.c:d_drop d13b7fd192e2 0628699f2233
+src/core/dispatch.c:d_drop d13b7fd192e2 a0db37b2af07
 src/core/dispatch.c:d_error_about 3c7d2f812ee5 ef912d1076cf
 src/core/dispatch.c:d_forward 109418e6c105 93cf8c9e90f4
 src/core/dispatch.c:d_icmp4 cbde7ff83466 326e8c576964
@@ -1338,7 +1351,7 @@ src/core/dispatch.c:d_is_resolvers dbbe99a43d48 91be0864d5e6
 src/core/dispatch.c:d_link e62c011f0c03 7f4213b3816d
 src/core/dispatch.c:d_mld 382dcb9224f5 0c62e5bcf6d5
 src/core/dispatch.c:d_ndp 89f275b9be2d 0c62e5bcf6d5
-src/core/dispatch.c:d_netif_get 606eed971026 a5da380f8d3b
+src/core/dispatch.c:d_netif_get 606eed971026 610a4c6c589b
 src/core/dispatch.c:d_netif_near 9784699e75c2 5425175951e5
 src/core/dispatch.c:d_no_buffer 449d910ead7e 5de9addaddba
 src/core/dispatch.c:d_on_loopback 03aea91f839b e985412650bc
@@ -2008,9 +2021,10 @@ src/dns/dns.c:dns_cache_negative b1c7b2767400 23a66d2daa62
 src/dns/dns.c:dns_cache_slot 478c3ff6d006 23a66d2daa62
 src/dns/dns.c:dns_deref b41faf10765f a138b6c2f36a
 src/dns/dns.c:dns_ends 73b3de3011ac ce69407ae268
-src/dns/dns.c:dns_fold e5f2a4d65ffa b6867d850451
-src/dns/dns.c:dns_has_ended 8af97aa4535c 255800a29a18
-src/dns/dns.c:dns_held_eq e60f7f26353b 53bee2726a27
+src/dns/dns.c:dns_fold e5f2a4d65ffa 1885981d3c2a
+src/dns/dns.c:dns_has_ended 8af97aa4535c 2542ec8f6e53
+src/dns/dns.c:dns_held_eq e60f7f26353b 6ebc8517fb59
+src/dns/dns.c:dns_is_link_local 1d528b06c7c7 7f5703ae020b
 src/dns/dns.c:dns_lookup_cached c129bf1b8f84 d94edff75942
 src/dns/dns.c:dns_lookup_ended f0b99b8bc016 d94edff75942
 src/dns/dns.c:dns_match 9e6a869156ed a138b6c2f36a
@@ -2018,23 +2032,23 @@ src/dns/dns.c:dns_name_end 66ee442a1a3c 1258ec0c19ab
 src/dns/dns.c:dns_name_eq_text 6b4ebe7eadf2 a138b6c2f36a
 src/dns/dns.c:dns_name_eq_wire 4004457c6ca3 23a66d2daa62
 src/dns/dns.c:dns_name_read 60f7bfa025c0 23a66d2daa62
-src/dns/dns.c:dns_name_store b206fbae78cc efaf9d2b5ad7
+src/dns/dns.c:dns_name_store b206fbae78cc 70374578edf8
 src/dns/dns.c:dns_opt_read f5da32a2790b ff38723d84f4
 src/dns/dns.c:dns_pointed_read ccec8510c603 23a66d2daa62
-src/dns/dns.c:dns_query_find 60dca6edef22 255800a29a18
-src/dns/dns.c:dns_query_free d6e0fc360170 255800a29a18
-src/dns/dns.c:dns_query_register b79114ce6aa5 8d8299d3bec1
+src/dns/dns.c:dns_query_find 60dca6edef22 2542ec8f6e53
+src/dns/dns.c:dns_query_free d6e0fc360170 2542ec8f6e53
+src/dns/dns.c:dns_query_register c4f1c6c8a091 7f5703ae020b
 src/dns/dns.c:dns_rdata_read d9437af75bf3 23a66d2daa62
 src/dns/dns.c:dns_rdlen_ok feaefee3ad12 23a66d2daa62
-src/dns/dns.c:dns_reached f6a82513c44a 53bee2726a27
-src/dns/dns.c:dns_reclaim f64b884d4ae2 8d8299d3bec1
+src/dns/dns.c:dns_reached f6a82513c44a 6ebc8517fb59
+src/dns/dns.c:dns_reclaim f64b884d4ae2 7f5703ae020b
 src/dns/dns.c:dns_record_skip 9786335f6cb2 ff38723d84f4
 src/dns/dns.c:dns_server_used_from 453ce5014f1a 3d47dbd2f6d4
 src/dns/dns.c:dns_take bbf9289e6025 23a66d2daa62
-src/dns/dns.c:dns_text_row 52f33d95a2d1 8d8299d3bec1
-src/dns/dns.c:dns_text_wire_len e6cc9f2fb5db b82ee50e73a2
+src/dns/dns.c:dns_text_row 52f33d95a2d1 7f5703ae020b
+src/dns/dns.c:dns_text_wire_len e6cc9f2fb5db e495a84fc774
 src/dns/dns.c:dns_ttl_clamp 9b6cd629d970 23a66d2daa62
-src/dns/dns.c:dns_type_ok caa943c0542e 8d8299d3bec1
+src/dns/dns.c:dns_type_ok caa943c0542e 7f5703ae020b
 src/dns/dns.c:idemip_dns_input d0543a258695 9f73c448947d
 src/dns/dns.h:IDEMIP_DNS_RETRY_MAX_MS c3ec1c0597b5 ae1139241e59
 src/dns/dns.h:IDEMIP_DNS_SRC_PORT_MIN 5d35d43cad6e 8d8299d3bec1
@@ -2217,7 +2231,7 @@ src/idemip_config.h:IDEMIP_IGMP_ROBUSTNESS a932e7da6232 -
 src/idemip_config.h:IDEMIP_IGMP_SOURCES 8b4254d8aa61 1deda2c0677d
 src/idemip_config.h:IDEMIP_IGMP_SSM_GROUP cfd5be960b6c -
 src/idemip_config.h:IDEMIP_IID_SECRET_BYTES 74665a104458 -
-src/idemip_config.h:IDEMIP_IP4_CONFIG_LOCAL_KEEP_MS 0c46d2d1583d -
+src/idemip_config.h:IDEMIP_IP4_CONFIG_LOCAL_KEEP_MS 0c46d2d1583d 9c10ca58c9da
 src/idemip_config.h:IDEMIP_IP4_REASS_FRAGS 3fe00add9979 26a9071da830
 src/idemip_config.h:IDEMIP_IP6_CONFIG_REFRESH_MS 54aac831210a f9d583811b7c
 src/idemip_config.h:IDEMIP_IP6_OPT_COUNT_MAX b8d6d58d0b8d 56d82c45d1d0
@@ -2378,13 +2392,13 @@ src/ip/ip4_frag.c:ip4_frag_take eae6ab341395 90b34aadbdf2
 src/ip/ip4_frag.c:ip4_frag_write 5656a0afa20e 6bccf11f8dfb
 src/ip/ip4_ident.c:idemip_ip4_ident_take 5a3445ac644b baee800b5486
 src/ip/ip4_ident.c:ip4_ident_value c46c7ea33a34 baee800b5486
-src/ip/ip4_path.c:idemip_ip4_path_choose edd53bcd3450 6f8b3cc0c7a2
+src/ip/ip4_path.c:idemip_ip4_path_choose edd53bcd3450 438aa1fd6f0f
 src/ip/ip4_path.c:path4_gateway 27cf145c0b59 3d0bfa177c5e
 src/ip/ip4_path.c:path4_is_connected 2f143bc81fb4 fa3d629cd209
 src/ip/ip4_path.c:path4_link_local 152c38d7b7d1 45060228e6ff
 src/ip/ip4_path.c:path4_link_path 5f017e90c4da 3d0bfa177c5e
 src/ip/ip4_path.c:path4_near 4ec21eb72020 45060228e6ff
-src/ip/ip4_path.c:path4_netif a46db82bc5e2 6f8b3cc0c7a2
+src/ip/ip4_path.c:path4_netif a46db82bc5e2 438aa1fd6f0f
 src/ip/ip4_path.c:path4_scan 69fd1a487ecc 45060228e6ff
 src/ip/ip4_path.c:path4_usable 56dbf747df62 1357e247500d
 src/ip/ip4_reass.c:ip4_reass_abandon 7b328e948b8f 79d35bdeebb0
@@ -2917,60 +2931,60 @@ src/nd/slaac.c:slaac_set_at c55ed7fabc3f 7da2afa2472d
 src/nd/slaac.c:slaac_set_preferred 72537d31d0a2 0294b21a7e04
 src/nd/slaac.c:slaac_set_valid 5ba49fe4a663 0294b21a7e04
 src/nd/slaac.c:slaac_two_hour_rule d55834e6cf8a 0294b21a7e04
-src/netif/ip4_config.c:conf_advertised ea6266a42d24 985d560e360e
+src/netif/ip4_config.c:conf_advertised ea6266a42d24 6801a82256a7
 src/netif/ip4_config.c:conf_arp 62293140e1e1 4cb35b60e6c4
-src/netif/ip4_config.c:conf_ask 13d50337a7c1 44d278105731
-src/netif/ip4_config.c:conf_asks 410c6448ca31 5a5949a0ebda
+src/netif/ip4_config.c:conf_ask 13d50337a7c1 f6748f6a7441
+src/netif/ip4_config.c:conf_asks 410c6448ca31 78a31e566943
 src/netif/ip4_config.c:conf_begin 93c10a5b7496 870acad7930a
-src/netif/ip4_config.c:conf_build cf399f9d2e71 07ade7c482bf
-src/netif/ip4_config.c:conf_claim 7bf029af1a07 152e54fd75a7
-src/netif/ip4_config.c:conf_class_mask 320b1f796280 99df5961612d
-src/netif/ip4_config.c:conf_decline 51c3ac4b4b50 105fbbe24f1f
-src/netif/ip4_config.c:conf_defaults eeb6816cb5ad c813d27db194
-src/netif/ip4_config.c:conf_dhcp d9d641562ac3 5a5949a0ebda
+src/netif/ip4_config.c:conf_build cf399f9d2e71 85d0d90318e7
+src/netif/ip4_config.c:conf_claim 7bf029af1a07 be06fe30bd0d
+src/netif/ip4_config.c:conf_class_mask 320b1f796280 ab02212fec84
+src/netif/ip4_config.c:conf_decline 51c3ac4b4b50 6756aa686ad0
+src/netif/ip4_config.c:conf_defaults eeb6816cb5ad b13be319b50f
+src/netif/ip4_config.c:conf_dhcp d9d641562ac3 78a31e566943
 src/netif/ip4_config.c:conf_down cb2c4154b458 ca80880df647
 src/netif/ip4_config.c:conf_due 106d935dc5f4 152e54fd75a7
-src/netif/ip4_config.c:conf_end d291e289e65f 985d560e360e
+src/netif/ip4_config.c:conf_end d291e289e65f 6801a82256a7
 src/netif/ip4_config.c:conf_end_local d321238f22a1 20f02f8a4e45
-src/netif/ip4_config.c:conf_enumerate 46c7952d3771 985d560e360e
+src/netif/ip4_config.c:conf_enumerate 46c7952d3771 6801a82256a7
 src/netif/ip4_config.c:conf_find 7a95147bb547 cfc1a119e663
-src/netif/ip4_config.c:conf_follow 8eb1f1ed829d 99df5961612d
+src/netif/ip4_config.c:conf_follow 8eb1f1ed829d ab02212fec84
 src/netif/ip4_config.c:conf_forget 5f06bb12638e a01bfb4dd41a
 src/netif/ip4_config.c:conf_group 7c89aa57967f 0f52cfd7f86f
 src/netif/ip4_config.c:conf_group_due 33747456d4e7 0f52cfd7f86f
-src/netif/ip4_config.c:conf_has_lease 38ce8e257f09 99df5961612d
+src/netif/ip4_config.c:conf_has_lease 38ce8e257f09 ab02212fec84
 src/netif/ip4_config.c:conf_has_place e4e982d0ecf2 f86e70661405
 src/netif/ip4_config.c:conf_hear 9e57a75822d9 d07d32e682bb
-src/netif/ip4_config.c:conf_interface 79f3c8e9ba45 9476774237a9
-src/netif/ip4_config.c:conf_is_first 57d8938c395c 985d560e360e
+src/netif/ip4_config.c:conf_interface 79f3c8e9ba45 03cb0032283c
+src/netif/ip4_config.c:conf_is_first 57d8938c395c 6801a82256a7
 src/netif/ip4_config.c:conf_leases c187ddfefe21 dae9b613d8f1
 src/netif/ip4_config.c:conf_local 399f47c041e7 f86e70661405
-src/netif/ip4_config.c:conf_lose c75882a2cb81 cfc1a119e663
-src/netif/ip4_config.c:conf_neighbors d4c09c29ac4f 985d560e360e
+src/netif/ip4_config.c:conf_lose c75882a2cb81 350764a77e89
+src/netif/ip4_config.c:conf_neighbors d4c09c29ac4f 6801a82256a7
 src/netif/ip4_config.c:conf_patience 176cec828468 f86e70661405
 src/netif/ip4_config.c:conf_places 250fd8c16c86 152e54fd75a7
-src/netif/ip4_config.c:conf_post 5a28bf94bfa1 985d560e360e
-src/netif/ip4_config.c:conf_put 0aa794aca656 721b68fc4afd
-src/netif/ip4_config.c:conf_random 6c422feebf1e 4e622593ebbf
-src/netif/ip4_config.c:conf_rank 4e6c44151a7f 985d560e360e
+src/netif/ip4_config.c:conf_post 5a28bf94bfa1 6801a82256a7
+src/netif/ip4_config.c:conf_put 0aa794aca656 6e265e036c34
+src/netif/ip4_config.c:conf_random 6c422feebf1e 8f34ad5df247
+src/netif/ip4_config.c:conf_rank 4e6c44151a7f 6801a82256a7
 src/netif/ip4_config.c:conf_read 01d92c7e5b47 cfc1a119e663
-src/netif/ip4_config.c:conf_reset 1abf9fcc0b4d 3a061a16a2da
-src/netif/ip4_config.c:conf_route 9cebce296d47 985d560e360e
-src/netif/ip4_config.c:conf_router 5a6b13ccf5ac 9eaa002c7cb3
-src/netif/ip4_config.c:conf_routers 542ed4c15dab c813d27db194
-src/netif/ip4_config.c:conf_routes db0ae2e20f99 985d560e360e
+src/netif/ip4_config.c:conf_reset 1abf9fcc0b4d ff7b5f66edbe
+src/netif/ip4_config.c:conf_route 9cebce296d47 6801a82256a7
+src/netif/ip4_config.c:conf_router 5a6b13ccf5ac 6bd07f337da6
+src/netif/ip4_config.c:conf_routers 542ed4c15dab b13be319b50f
+src/netif/ip4_config.c:conf_routes db0ae2e20f99 6801a82256a7
 src/netif/ip4_config.c:conf_run 4ade68dcd59a cfc1a119e663
-src/netif/ip4_config.c:conf_send cf815bd00812 07ade7c482bf
-src/netif/ip4_config.c:conf_servers abd954d6f80d 985d560e360e
-src/netif/ip4_config.c:conf_set 7b110cb5c131 9476774237a9
+src/netif/ip4_config.c:conf_send cf815bd00812 85d0d90318e7
+src/netif/ip4_config.c:conf_servers abd954d6f80d 6801a82256a7
+src/netif/ip4_config.c:conf_set 7b110cb5c131 6ebca780c0f4
 src/netif/ip4_config.c:conf_solicited f5f1ed9ff39f 0e75e00e2edd
-src/netif/ip4_config.c:conf_take 0ec09481105f 985d560e360e
-src/netif/ip4_config.c:conf_tell 4e7b4351285e 2db53711c6b9
-src/netif/ip4_config.c:conf_test f780fa5d8b60 9476774237a9
+src/netif/ip4_config.c:conf_take 0ec09481105f 6801a82256a7
+src/netif/ip4_config.c:conf_tell 4e7b4351285e c884feb19e74
+src/netif/ip4_config.c:conf_test f780fa5d8b60 03cb0032283c
 src/netif/ip4_config.c:conf_timed 6404cb914e6e cfc1a119e663
 src/netif/ip4_config.c:conf_use b5644c6eed16 cfc1a119e663
-src/netif/ip4_config.c:conf_withdraw 8438c89d3c15 985d560e360e
-src/netif/ip4_config.c:conf_write ab8b11b43321 985d560e360e
+src/netif/ip4_config.c:conf_withdraw 8438c89d3c15 6801a82256a7
+src/netif/ip4_config.c:conf_write ab8b11b43321 6801a82256a7
 src/netif/ip4_config.c:idemip_ip4_config_assign 64603e4b1e27 cfc1a119e663
 src/netif/ip4_config.c:idemip_ip4_config_bind 8b75de25353f e793852622a2
 src/netif/ip4_config.c:idemip_ip4_config_router_in 82d8d0ee36b0 0e75e00e2edd
@@ -4128,7 +4142,6 @@ test_dispatch.test_an_arp_packet_of_another_hardware_type_is_read_by_nothing
 test_dispatch.test_an_arp_packet_with_no_netif_borrow_is_refused
 test_dispatch.test_an_arp_reply_on_a_tagged_interface_carries_the_tag
 test_dispatch.test_an_arp_reply_with_no_transmit_buffer_is_busy
-test_dispatch.test_an_arp_request_for_someone_else_neither_answers_nor_is_learned
 test_dispatch.test_an_arp_request_for_us_is_learned
 test_dispatch.test_an_echo_request_in_fragments_is_answered
 test_dispatch.test_an_echo_request_with_no_room_for_the_reply_is_busy
@@ -4795,7 +4808,6 @@ test_ip4_config_link.test_a_link_local_address_in_its_test_goes_when_a_lease_com
 test_ip4_config_link.test_a_link_local_address_that_stays_is_in_use_again
 test_ip4_config_link.test_a_link_local_address_waits_for_a_place
 test_ip4_config_link.test_a_link_with_no_multicast_has_a_broadcast
-test_ip4_config_link.test_a_link_with_no_other_configuration_has_a_link_local_address
 test_ip4_config_link.test_a_message_of_another_transaction_is_dropped
 test_ip4_config_link.test_a_new_mask_changes_the_neighbors
 test_ip4_config_link.test_a_probe_waits_for_room_in_the_ring
@@ -7769,54 +7781,6 @@ RFC3828-6-MUST-1 9fa962b5
 RFC3879-4-MUST-1 706d05cf
 RFC3879-4-MUST-2 95e22386
 RFC3879-4-SHOULD-1 3bbc0bea
-RFC3927-1.2-MUST-1 b304be4b
-RFC3927-1.2-SHOULD-1 e3e7ed88
-RFC3927-1.2-MUST-2 31c405a9
-RFC3927-1.3-MUST-1 3b67f570
-RFC3927-1.4-MUST-1 ba2eebaa
-RFC3927-1.4-MUST-2 c02ca92e
-RFC3927-1.4-MUST-3 4cf849fa
-RFC3927-1.4-MUST-4 42af1393
-RFC3927-1.4-SHOULD-1 11c15d44
-RFC3927-1.4-SHOULD-2 dfe4d8c4
-RFC3927-1.5-MUST-1 72267646.1
-RFC3927-1.5-MUST-2 72267646.2
-RFC3927-1.6-SHOULD-1 7e2b24d8
-RFC3927-1.6-SHOULD-2 50af31b6
-RFC3927-1.6-SHOULD-3 97e5ecd0
-RFC3927-1.9-SHOULD-2 db12a657
-RFC3927-1.9-MUST-1 03f17e34
-RFC3927-1.9-MUST-2 46a069f3.1
-RFC3927-1.9-MUST-3 46a069f3.2
-RFC3927-1.9-SHOULD-3 79e7e315
-RFC3927-2.1-MUST-2 150b7c1c
-RFC3927-2.2-MUST-2 88d0db50
-RFC3927-2.2.1-MUST-1 717e6f0a
-RFC3927-2.2.1-MUST-2 47c545f0
-RFC3927-2.2.1-SHOULD-1 e3e7ed88
-RFC3927-2.2.1-MUST-3 31c405a9
-RFC3927-2.2.1-MUST-6 9ddf14b9
-RFC3927-2.4-MUST-1 a0f118a9
-RFC3927-2.5-MUST-1 635244b0
-RFC3927-2.5-MUST-2 bd3028dc
-RFC3927-2.5-MUST-3 8d2fcb0e
-RFC3927-2.5-MUST-4 a3449040
-RFC3927-2.6.2-MUST-2 83f561c6
-RFC3927-2.6.2-MUST-3 3745d147
-RFC3927-2.6.2-SHOULD-1 fa360fbb
-RFC3927-2.6.2-MUST-4 3f8371db
-RFC3927-2.6.2-MUST-5 e33e966f
-RFC3927-2.7-MUST-1 ad8afd84.1
-RFC3927-2.7-MUST-2 ad8afd84.2
-RFC3927-2.7-MUST-3 d126eb6f
-RFC3927-2.7-MUST-4 596233c7
-RFC3927-2.9-SHOULD-1 21f28e7d
-RFC3927-2.9-MUST-1 5e333c19
-RFC3927-4-SHOULD-1 e183b380
-RFC3927-6.1-SHOULD-1 9e529b33
-RFC3927-6.1-SHOULD-2 86c26192
-RFC3927-6.2-MUST-1 e8c17a7e
-RFC3927-7-MUST-2 7b7a9847
 RFC3956-3-MUST-1 c80b3054.1
 RFC3956-3-MUST-2 c80b3054.2
 RFC3956-3-SHOULD-1 4923ed28
@@ -7913,7 +7877,6 @@ RFC4191-4-SHOULD-4 7fef6d6a
 RFC4191-4-SHOULD-5 57b9a599
 RFC4191-4-SHOULD-6 e2e5a073.1
 RFC4191-4-SHOULD-7 e2e5a073.2
-RFC4193-4.4-MUST-1 fbfcc163
 RFC4291-2.2-MUST-1 56530fc9
 RFC4291-2.4-MUST-1 01d18c4b
 RFC4291-2.5.3-MUST-5 f8d7c306

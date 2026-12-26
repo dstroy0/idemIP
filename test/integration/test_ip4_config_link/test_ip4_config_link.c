@@ -38,6 +38,9 @@ void tearDown(void)
 // address of the interface through which it is sending the packet."
 // RFC 5227 sec 2.1.1: "The 'target hardware address' field is ignored and SHOULD be set to all zeroes."
 // RFC 5227 sec 2.1.1: "The 'target IP address' field MUST be set to the address being probed."
+// RFC 3927 sec 2.2.1: "The 'sender IP address' field MUST be set to all zeroes, to avoid polluting ARP caches in other
+// hosts on the same link"
+// RFC 3927 sec 4: "Hosts SHOULD NOT send periodic gratuitous ARPs."
 void test_a_static_address_is_tested_before_its_use(void)
 {
     host_up(EMBED_FALSE, EMBED_FALSE);
@@ -1018,6 +1021,13 @@ void test_a_message_of_another_transaction_is_dropped(void)
 // --- the link-local address -------------------------------------------------------
 
 // RFC 3927 sec 2.1 has the range, and RFC 3927 sec 2.6.1 the use with no other address.
+//
+// RFC 3927 sec 2.2: "a host MUST perform the probing test described below to achieve better confidence that using the
+// IPv4 Link-Local address will not cause disruption."
+// RFC 3927 sec 2.4: "the host MUST then announce its claimed address by broadcasting ANNOUNCE_NUM ARP announcements,
+// spaced ANNOUNCE_INTERVAL seconds apart."
+// RFC 3927 sec 6.1: "Vendors producing IPv4 implementations supporting IPv4 Link-Local address configuration SHOULD
+// expose address change events to applications."
 void test_a_link_with_no_other_configuration_has_a_link_local_address(void)
 {
     host_up(EMBED_FALSE, EMBED_TRUE);
@@ -1043,6 +1053,9 @@ void test_a_link_with_no_other_configuration_has_a_link_local_address(void)
 //
 // RFC 3927 sec 2.2.1: "then the host MUST treat this address as being in use by some other host, and MUST select a new
 // pseudo-random address and repeat the process."
+// RFC 3927 sec 1.5: "Implementations of IPv4 Link-Local address autoconfiguration MUST expect address conflicts,"
+// RFC 3927 sec 1.5: "and MUST be prepared to handle them gracefully by automatically selecting a new address whenever a
+// conflict is detected, as described in Section 2."
 void test_a_link_local_address_of_another_host_is_not_in_use(void)
 {
     host_up(EMBED_FALSE, EMBED_TRUE);
@@ -1065,6 +1078,16 @@ void test_a_link_local_address_of_another_host_is_not_in_use(void)
 
 // RFC 3927 sec 2.11 keeps DHCP as it is, and RFC 3927 sec 1.9: "a host SHOULD NOT have both an operable routable
 // address and an IPv4 Link-Local address configured on the same interface."
+//
+// RFC 3927 sec 1.9: "When an operable routable address is available on an interface, the host SHOULD NOT also assign an
+// IPv4 Link-Local address on that interface."
+// RFC 3927 sec 1.9: "A host MUST NOT alter its behavior and use of other protocols such as DHCP because the host has
+// assigned an IPv4 Link-Local address to an interface."
+// RFC 3927 sec 1.9: "the host MUST use the routable address when initiating new communications,"
+// RFC 3927 sec 1.9: "and MUST cease advertising the availability of the IPv4 Link-Local address through whatever
+// mechanisms that address had been made known to others."
+// RFC 3927 sec 1.9: "The host SHOULD continue to use the IPv4 Link-Local address for communications already underway,"
+// RFC 3927 sec 2.6.2: "then the host SHOULD use an appropriate routable IPv4 source address, if it can."
 void test_a_link_local_address_goes_when_a_lease_comes(void)
 {
 #if IDEMIP_ENABLE_UDP

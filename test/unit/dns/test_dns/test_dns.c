@@ -804,6 +804,40 @@ void test_query_refuses_an_empty_label(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
 }
 
+// RFC 3927 sec 1.4: "DNS clients MUST NOT send DNS queries for any name that falls within the "254.169.in-addr.arpa."
+// domain."
+void test_query_refuses_a_name_of_a_link_local_address(void)
+{
+    static const struct
+    {
+        const char *name;
+        embed_bool ok;
+    } names[] = {
+        {"254.169.in-addr.arpa", EMBED_FALSE},
+        {"254.169.in-addr.arpa.", EMBED_FALSE},
+        {"1.2.254.169.in-addr.arpa", EMBED_FALSE},
+        {"1.2.254.169.IN-ADDR.Arpa.", EMBED_FALSE},
+        {"1254.169.in-addr.arpa", EMBED_TRUE},
+        {"1.2.253.169.in-addr.arpa", EMBED_TRUE},
+        {"169.in-addr.arpa", EMBED_TRUE},
+        {"a.b.c.d.e.f.g.h.i.j.", EMBED_TRUE},
+        {"254.169.in-addr.arpa.example", EMBED_TRUE},
+    };
+    for (size_t i = 0u; i < sizeof names / sizeof names[0]; i++)
+    {
+        Dns.clear(work_a);
+        bind_ok(work_a, &g_cfg);
+        server_at(work_a, 0u, g_v4);
+        IDEMIP_DNS_IO(work_a)->query_args.name = names[i].name;
+        IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
+        IDEMIP_DNS_IO(work_a)->query_args.xid = (uint16_t)XID;
+        IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)IDEMIP_DNS_PORT;
+        Dns.query(work_a);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(names[i].ok ? IDEMIP_OK : IDEMIP_ERR, IDEMIP_DNS_IO(work_a)->status,
+                                      names[i].name);
+    }
+}
+
 // This resolver asks for a host address, so RFC 1035 sec 3.2.2's A and RFC 3596 sec 2.1's AAAA are
 // two QTYPEs that it registers, and PTR is the third with its feature.
 void test_query_refuses_a_type_it_cannot_ask(void)

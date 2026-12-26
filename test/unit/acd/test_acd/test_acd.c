@@ -700,6 +700,8 @@ void test_the_sender_ip_clause_carries_no_hardware_address_test(void)
 //
 // RFC 5227 sec 2.1.1: "then the host SHOULD similarly treat this as an address conflict and signal an error to the
 // configuring agent as above."
+// RFC 3927 sec 2.2.1: "then the host MUST similarly treat this as an address conflict and select a new address as
+// above."
 void test_a_foreign_probe_for_the_same_address_is_a_conflict(void)
 {
     clear_and_start(work_a, ADDR_A, IDEMIP_ACD_DEFEND_ONCE, 0u, 0u);
@@ -891,6 +893,9 @@ void test_defend_never_ceases_on_the_first_conflict(void)
 //
 // RFC 5227 sec 2.4: "then it MUST record the time that the conflicting ARP packet was received, and then broadcast one
 // single ARP Announcement, giving its own IP and hardware addresses."
+// RFC 3927 sec 2.5: "A host MUST respond to a conflicting ARP packet as described in either (a) or (b) below:"
+// RFC 3927 sec 2.5: "A host MUST respond to conflicting ARP packets as described in either (a) or (b) above."
+// RFC 3927 sec 2.5: "A host MUST NOT ignore conflicting ARP packets."
 void test_defend_once_announces_and_keeps_the_address(void)
 {
     clear_and_start(work_a, ADDR_A, IDEMIP_ACD_DEFEND_ONCE, 0u, 0u);

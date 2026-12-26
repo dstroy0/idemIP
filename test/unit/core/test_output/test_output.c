@@ -746,6 +746,16 @@ void test_a_destination_with_no_route_is_refused(void)
 // RFC 3927 sec 2.6.2: a link-local destination, or a link-local source, never goes to a router. The sender asks for the
 // destination itself. RFC 3927 sec 2.6.2: "the sender MUST ARP for the destination address and then send its packet
 // directly to the destination on the same physical link".
+//
+// RFC 3927 sec 2.6.2: "This MUST be done whether the interface is configured with a Link-Local or a routable IPv4
+// address."
+// RFC 3927 sec 2.6.2: "The host MUST NOT send a packet with an IPv4 Link-Local destination address to any router for
+// forwarding."
+// RFC 3927 sec 2.6.2: "then it MUST ARP for the destination address and then send its packet, with an IPv4 Link-Local
+// source address and a routable destination IPv4 address, directly to its destination on the same physical link."
+// RFC 3927 sec 2.6.2: "The host MUST NOT send the packet to any router for forwarding."
+// RFC 3927 sec 2.7: "An IPv4 packet whose source and/or destination address is in the 169.254/16 prefix MUST NOT be
+// sent to any router for forwarding,"
 void test_a_link_local_datagram_goes_to_no_router(void)
 {
     static const uint32_t far_ll = 0xA9FE0909u;

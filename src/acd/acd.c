@@ -184,6 +184,8 @@ static void acd_abandon(uint8_t *work, uint32_t now_ms)
 //
 // RFC 5227 sec 2.1.1: "then the host SHOULD similarly treat this as an address conflict and signal an error to the
 // configuring agent as above."
+// RFC 3927 sec 2.2.1: "then the host MUST similarly treat this as an address conflict and select a new address as
+// above."
 static embed_bool acd_probe_conflict(const AcdCtx *ctx, const uint8_t *packet)
 {
     if (idemip_arp_spa(packet) == ctx->ipaddr)
@@ -204,6 +206,9 @@ static embed_bool acd_probe_conflict(const AcdCtx *ctx, const uint8_t *packet)
 //
 // RFC 5227 sec 2.4: "A host wishing to provide reliable network operation MUST respond to conflicting ARP packets as
 // described in (a), (b), or (c) above."
+// RFC 3927 sec 2.5: "A host MUST respond to a conflicting ARP packet as described in either (a) or (b) below:"
+// RFC 3927 sec 2.5: "A host MUST respond to conflicting ARP packets as described in either (a) or (b) above."
+// RFC 3927 sec 2.5: "A host MUST NOT ignore conflicting ARP packets."
 static embed_bool acd_ongoing_conflict(const AcdCtx *ctx, const uint8_t *packet)
 {
     return (embed_bool)(idemip_arp_spa(packet) == ctx->ipaddr &&
@@ -221,6 +226,8 @@ static embed_bool acd_ongoing_conflict(const AcdCtx *ctx, const uint8_t *packet)
 // address"
 // RFC 5227 sec 2.4: "then it MUST record the time that the conflicting ARP packet was received, and then broadcast one
 // single ARP Announcement, giving its own IP and hardware addresses."
+// RFC 3927 sec 2.5: "then the host MUST immediately cease using this address and configure a new IPv4 Link-Local
+// address as described above."
 static void acd_defend(uint8_t *work, uint32_t now_ms)
 {
     AcdIo *io = ACD_IO(work);
@@ -321,6 +328,9 @@ static void acd_send_probe(uint8_t *work, uint32_t now_ms, uint32_t rand)
 
 // sec 2.3: ANNOUNCE_NUM ARP Announcements "spaced ANNOUNCE_INTERVAL seconds apart", after which the
 // address is in use and sec 2.4's ongoing detection carries it with no deadline of its own.
+//
+// RFC 3927 sec 2.4: "the host MUST then announce its claimed address by broadcasting ANNOUNCE_NUM ARP announcements,
+// spaced ANNOUNCE_INTERVAL seconds apart."
 static void acd_send_announce(uint8_t *work, uint32_t now_ms)
 {
     AcdIo *io = ACD_IO(work);

@@ -528,6 +528,19 @@ void test_an_address_has_the_name_of_its_host(void)
 #endif
 }
 
+// RFC 3927 sec 1.4: "DNS clients MUST NOT send DNS queries for any name that falls within the "254.169.in-addr.arpa."
+// domain."
+void test_a_link_local_address_has_no_question(void)
+{
+#if IDEMIP_ENABLE_DNS_PTR
+    static const uint8_t link_local[] = {169u, 254u, 2u, 1u};
+    lease_up();
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, reverse(link_local, EMBED_FALSE)->status);
+    run_for(5000u);
+    TEST_ASSERT_EQUAL_UINT(0u, g_asks);
+#endif
+}
+
 // The host has its address from its user, and the servers from the answer to a DHCPINFORM (RFC 2131 sec 3.4).
 void test_a_static_address_gets_the_servers_of_its_network(void)
 {

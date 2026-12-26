@@ -287,7 +287,8 @@ typedef struct
 /**
  * @brief What query takes: one question, and the two unpredictable values RFC 5452 sec 9.2 requires.
  *
- * @var DnsQueryArgs::name     the name asked about, NUL terminated, under IDEMIP_DNS_NAME_MAX octets
+ * @var DnsQueryArgs::name     the name asked about, NUL terminated, under IDEMIP_DNS_NAME_MAX octets. A name in the
+ *                             domain 254.169.in-addr.arpa is ERR (RFC 3927 sec 1.4)
  * @var DnsQueryArgs::type     the QTYPE, IDEMIP_DNS_TYPE_A, IDEMIP_DNS_TYPE_AAAA, or IDEMIP_DNS_TYPE_PTR with
  *                             IDEMIP_ENABLE_DNS_PTR
  * @var DnsQueryArgs::xid      the sec 4.1.1 ID, drawn over the full 0 through 65535 range

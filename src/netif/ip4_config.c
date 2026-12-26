@@ -159,6 +159,8 @@ static embed_bool conf_begin(uint8_t *work, uint32_t now_ms, uint32_t rand)
     return EMBED_TRUE;
 }
 
+// RFC 3927 sec 6.1: "Vendors producing IPv4 implementations supporting IPv4 Link-Local address configuration SHOULD
+// expose address change events to applications."
 static void conf_tell(uint8_t *work, uint8_t event)
 {
     CONF_IO(work)->events |= event;
@@ -617,6 +619,8 @@ static embed_bool conf_discover(uint8_t *work)
 //
 // RFC 5227 sec 2.1: "a host implementing this specification MUST test to see if the address is already in use, by
 // broadcasting ARP Probe packets."
+// RFC 3927 sec 2.2: "a host MUST perform the probing test described below to achieve better confidence that using the
+// IPv4 Link-Local address will not cause disruption."
 static void conf_test(uint8_t *work, uint8_t index)
 {
     const ConfCtx *const ctx = CONF_CTX(work);
@@ -907,6 +911,8 @@ static embed_bool conf_ask(uint8_t *work)
 // RFC 2131 sec 3.1: "The client SHOULD notify the user that the initialization process has failed and is restarting."
 // RFC 2131 sec 4.1: "A DHCP client MUST choose 'xid's in such a way as to minimize the chance of using an 'xid'
 // identical to one used by another client."
+// RFC 3927 sec 1.9: "A host MUST NOT alter its behavior and use of other protocols such as DHCP because the host has
+// assigned an IPv4 Link-Local address to an interface."
 static embed_bool conf_dhcp(uint8_t *work)
 {
     ConfCtx *const ctx = CONF_CTX(work);
@@ -970,6 +976,12 @@ static void conf_claim(uint8_t *work)
     }
 }
 
+// RFC 3927 sec 1.9: "the host MUST use the routable address when initiating new communications,"
+//
+// RFC 3927 sec 1.9: "and MUST cease advertising the availability of the IPv4 Link-Local address through whatever
+// mechanisms that address had been made known to others."
+// RFC 3927 sec 1.9: "The host SHOULD continue to use the IPv4 Link-Local address for communications already underway,"
+// RFC 3927 sec 2.6.2: "then the host SHOULD use an appropriate routable IPv4 source address, if it can."
 static void conf_end_local(uint8_t *work)
 {
     AutoIp.stop(CONF_CTX(work)->cfg.autoip);
@@ -998,6 +1010,9 @@ static embed_bool conf_has_place(uint8_t *work)
 // RFC 3927 sec 1.9: "a host SHOULD NOT have both an operable routable address and an IPv4 Link-Local address configured
 // on the same interface." In the change to a routable one, "The host SHOULD continue to use the IPv4 Link-Local address
 // for communications already underway". A build with one address for an interface has no place for the two.
+//
+// RFC 3927 sec 1.9: "When an operable routable address is available on an interface, the host SHOULD NOT also assign an
+// IPv4 Link-Local address on that interface."
 static embed_bool conf_local(uint8_t *work)
 {
     ConfCtx *const ctx = CONF_CTX(work);
@@ -1122,6 +1137,10 @@ static void conf_reset(uint8_t *work, uint32_t addr)
 
 // RFC 5227 sec 2.4: the host ceases to use the address, and its configuring agent hears of it. The agent is DHCP for a
 // lease, autoip for a link-local address, and the caller for one of assign.
+//
+// RFC 3927 sec 1.5: "Implementations of IPv4 Link-Local address autoconfiguration MUST expect address conflicts,"
+// RFC 3927 sec 1.5: "and MUST be prepared to handle them gracefully by automatically selecting a new address whenever a
+// conflict is detected, as described in Section 2."
 static void conf_lose(uint8_t *work, uint8_t index)
 {
     const ConfCtx *const ctx = CONF_CTX(work);
@@ -1203,6 +1222,8 @@ static embed_bool conf_timed(uint8_t *work, uint8_t index)
 }
 
 // RFC 5227 sec 2.1: "A host MUST NOT perform this check periodically as a matter of course."
+//
+// RFC 3927 sec 4: "Hosts SHOULD NOT send periodic gratuitous ARPs."
 static embed_bool conf_run(uint8_t *work, uint8_t index)
 {
     const ConfCtx *const ctx = CONF_CTX(work);

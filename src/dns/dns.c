@@ -842,6 +842,31 @@ void idemip_dns_forget_servers(uint8_t *work)
  * server", so a second ask for a question already on the wire returns that slot and draws nothing.
  * A slot whose exchange finished is asked again with the new ID and port.
  */
+// Whether a name is one of the link-local addresses of IPv4. @p text is its length, and a dot can be the last octet.
+static embed_bool dns_is_link_local(const char *name, size_t text)
+{
+    static const char domain[] = "254.169.in-addr.arpa";
+    const size_t len = sizeof domain - 1u;
+    if (text < len)
+    {
+        return EMBED_FALSE;
+    }
+    const size_t end = text - ((name[text - 1u] == '.') ? 1u : 0u);
+    if (end < len || (end > len && name[end - len - 1u] != '.'))
+    {
+        return EMBED_FALSE;
+    }
+    size_t at = 0u;
+    // Explicit casts read each letter as an octet.
+    while (at < len && dns_fold((uint8_t)name[end - len + at]) == (uint8_t)domain[at])
+    {
+        at++;
+    }
+    return (embed_bool)(at == len);
+}
+
+// RFC 3927 sec 1.4: "DNS clients MUST NOT send DNS queries for any name that falls within the "254.169.in-addr.arpa."
+// domain."
 static void dns_query_register(uint8_t *work)
 {
     DnsIo *io = DNS_IO(work);
@@ -862,6 +887,13 @@ static void dns_query_register(uint8_t *work)
         return;
     }
     if (!dns_text_wire_len(a->name, NULL, &text))
+    {
+        io->status = IDEMIP_ERR;
+        return;
+    }
+    // RFC 3927 sec 1.4: "DNS clients MUST NOT send DNS queries for any name that falls within the
+    // "254.169.in-addr.arpa." domain."
+    if (dns_is_link_local(a->name, text))
     {
         io->status = IDEMIP_ERR;
         return;

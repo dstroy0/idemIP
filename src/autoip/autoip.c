@@ -13,8 +13,8 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
-#include "src/autoip/autoip.h"
 #include "src/arp/arp_defines.h"
+#include "src/autoip/autoip.h"
 
 EMBED_BEGIN_DECLS
 
@@ -108,6 +108,9 @@ static uint32_t autoip_next(uint32_t seed)
 // IEEE 802 MAC address". Every octet of the interface address is folded through one step over the
 // caller's word, and a step is one-to-one, so two interfaces whose addresses differ in any octet hold
 // different states and step through different sequences.
+//
+// RFC 3927 sec 2.1: "The pseudo-random number generation algorithm MUST be chosen so that different hosts do not
+// generate the same sequence of numbers."
 static uint32_t autoip_seed(const uint8_t *mac, uint32_t rand)
 {
     uint32_t s = rand;
