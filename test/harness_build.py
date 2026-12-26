@@ -536,11 +536,27 @@ def add_commands(sub):
     command("round", cmd_round, "each build, each check and each measurement, for a push")
 
 
+def root_of(name):
+    """The folder of the copies and the builds. In the tree it is under build/ alone, which git ignores. Git Bash gives a
+    Linux path to wsl as C:/Program Files/Git/..., and in Linux that is a folder of the current one."""
+    path = os.path.expanduser(name)
+    inside = os.path.relpath(os.path.abspath(path), ROOT).replace(os.sep, "/") if same_drive(path) else ".."
+    if inside.split("/")[0] not in ("..", "build"):
+        raise Refused("--root %s is in the tree of the repository, and not under build/" % name)
+    return path
+
+
+def same_drive(path):
+    return os.path.splitdrive(os.path.abspath(path))[0].lower() == os.path.splitdrive(ROOT)[0].lower()
+
+
 def refused(function, a):
-    a.root = os.path.expanduser(a.root)
     # A program that pip installs for one user is not always in the path.
     os.environ["PATH"] += os.pathsep + os.path.expanduser("~/.local/bin")
+    # The name of a run can have a character that the console does not.
+    sys.stdout.reconfigure(errors="replace")
     try:
+        a.root = root_of(a.root)
         return function(a)
     except Refused as why:
         print(why)

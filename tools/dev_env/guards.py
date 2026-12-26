@@ -34,6 +34,7 @@ Exits nonzero when it finds one, so CI can run it as a gate.
 """
 import os
 import re
+import subprocess
 import sys
 
 ROOT = os.getcwd()
@@ -59,6 +60,9 @@ LIBRARY = re.compile(
     r"|wctype)\.h[>\"]",
     re.M,
 )
+
+
+PLAIN_NAME = re.compile(r"[A-Za-z0-9._/+-]+\Z")
 
 
 def guarded_spans(body):
@@ -156,6 +160,19 @@ def check_library():
     return bad
 
 
+def strange_names(names):
+    return [name for name in names if not PLAIN_NAME.match(name)]
+
+
+def check_names():
+    """A tracked file has a name that each file system takes. Any other name is one of a stray copy."""
+    listed = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, stdout=subprocess.PIPE, check=True).stdout.decode("utf-8")
+    strange = strange_names(name for name in listed.split("\0") if name)
+    for name in strange[:10]:
+        print(ascii(name))
+    return len(strange)
+
+
 def main():
     bad = 0
     exporters = []
@@ -167,6 +184,7 @@ def main():
 
     front = check_front_door(exporters)
     library = check_library()
+    names = check_names()
 
     if bad:
         print(f"\n{bad} initializer(s) name a member their own #if can remove")
@@ -174,7 +192,9 @@ def main():
         print(f"\n{front} namespace(s) are unreachable from {FRONT_DOOR}")
     if library:
         print(f"\n{library} include(s) of a header of the C library")
-    if bad or front or library:
+    if names:
+        print(f"\n{names} tracked file(s) with a name that is not plain")
+    if bad or front or library or names:
         return 1
     print(f"every namespace table matches its struct, and {FRONT_DOOR} names all {len(exporters)}")
     print("no file includes a header of the C library")

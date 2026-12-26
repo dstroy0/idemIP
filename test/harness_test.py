@@ -16,6 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "test"))
 sys.path.insert(0, os.path.join(ROOT, "test", "fuzz"))
 sys.path.insert(0, os.path.join(ROOT, "tools", "dev_env"))
+import guards  # noqa: E402
 import harness  # noqa: E402
 import harness_build as hb  # noqa: E402
 import mutate  # noqa: E402
@@ -279,6 +280,20 @@ class Fuzz(unittest.TestCase):
 
 
 class Sonar(unittest.TestCase):
+    def test_a_root_in_the_tree_is_refused_outside_the_build_folder(self):
+        # In Linux, a name with the letter of a drive is a folder of the current one.
+        drive = [] if os.name == "nt" else ["C:/Program Files/Git/home/me/harness"]
+        for name in ["harness", "."] + drive:
+            with self.assertRaises(hb.Refused):
+                hb.root_of(os.path.join(ROOT, name))
+        for name in (os.path.join(ROOT, "build", "harness"), os.path.join(tempfile.gettempdir(), "harness")):
+            self.assertEqual(hb.root_of(name), name)
+
+    def test_a_tracked_name_with_a_letter_of_a_drive_or_a_space_is_found(self):
+        good = ["src/a_b.c", "docs/learn/RFC/rfc1.txt", ".github/workflows/ci.yml", "a+b-c.md"]
+        bad = ["C\uf03a/Program Files/x.c", "a b.c", "C:/x.c"]
+        self.assertEqual(guards.strange_names(good + bad), bad)
+
     def test_the_rows_of_each_page_are_read(self):
         answers = [{"issues": [1] * 500, "paging": {"total": 501}}, {"issues": [2], "paging": {"total": 501}}]
         with mock.patch.object(sonar, "get", side_effect=answers) as get:
