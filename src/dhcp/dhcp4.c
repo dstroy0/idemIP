@@ -617,6 +617,10 @@ static void dhcp4_fold_fqdn(Dhcp4Opts *o, uint8_t octet)
 #endif
 
 // One octet of an option this client reads, folded into what that option gathered so far.
+//
+// RFC 2132 sec 3.5: "Routers SHOULD be listed in order of preference."
+// RFC 2132 sec 3.8: "Servers SHOULD be listed in order of preference."
+// RFC 2132 sec 8.3: "Servers SHOULD be listed in order of preference."
 static void dhcp4_octet(Dhcp4Opts *o, uint8_t code, uint8_t octet)
 {
     switch (code)
@@ -750,6 +754,11 @@ static embed_bool dhcp4_fixed_ok(uint32_t has, uint32_t bit, uint16_t len, uint1
 // Whether address list @p bit, if the message carried it, came to whole addresses, one at least.
 // RFC 2132 sec 3.5, sec 3.8 and sec 8.3: "Its minimum length is 4, and the length MUST be a multiple
 // of 4."
+//
+// RFC 2132 sec 3.5: "The minimum length for the router option is 4 octets, and the length MUST always be a multiple of
+// 4."
+// RFC 2132 sec 3.8: "The minimum length for this option is 4 octets, and the length MUST always be a multiple of 4."
+// RFC 2132 sec 8.3: "Its minimum length is 4, and the length MUST be a multiple of 4."
 static embed_bool dhcp4_list_ok(uint32_t has, uint32_t bit, uint16_t len)
 {
     return (((has & bit) == 0u) || ((len >= 4u) && ((len & 3u) == 0u))) ? EMBED_TRUE : EMBED_FALSE;

@@ -2308,6 +2308,44 @@ void test_an_option_with_the_wrong_length_is_discarded(void)
     TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_DHCP4_IO(work_a)->subnet_mask);
 }
 
+// The first router of the option is the one that the client takes, and the servers keep their order.
+//
+// RFC 2132 sec 3.5: "Routers SHOULD be listed in order of preference."
+// RFC 2132 sec 3.5: "The minimum length for the router option is 4 octets, and the length MUST always be a multiple of
+// 4."
+// RFC 2132 sec 3.8: "Servers SHOULD be listed in order of preference."
+// RFC 2132 sec 3.8: "The minimum length for this option is 4 octets, and the length MUST always be a multiple of 4."
+// RFC 2132 sec 8.3: "Servers SHOULD be listed in order of preference."
+// RFC 2132 sec 8.3: "Its minimum length is 4, and the length MUST be a multiple of 4."
+void test_each_list_of_addresses_has_its_length_and_its_order(void)
+{
+    static const uint8_t codes[3] = {IDEMIP_DHCP4_OPT_ROUTER, IDEMIP_DHCP4_OPT_DNS_SERVER, IDEMIP_DHCP4_OPT_NTP_SERVER};
+    static const uint8_t lens[4] = {0u, 3u, 6u, 8u};
+    static const uint8_t two[8] = {10u, 0u, 0u, 9u, 10u, 0u, 0u, 3u};
+    for (uint32_t i = 0u; i < 12u; i++)
+    {
+        const uint8_t code = codes[i >> 2];
+        const uint8_t len = lens[i & 3u];
+        setUp();
+        to_selecting(work_a);
+        msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_OFFER, g_mac_a);
+        msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+        msg_opt(code, len, two);
+        msg_end();
+        feed(work_a);
+        const Dhcp4Io *const io = IDEMIP_DHCP4_IO(work_a);
+        TEST_ASSERT_EQUAL_INT((len == 8u) ? IDEMIP_OK : IDEMIP_ERR, io->status);
+        if (len != 8u)
+        {
+            continue;
+        }
+        const uint32_t first = (code == IDEMIP_DHCP4_OPT_ROUTER)       ? io->router
+                               : (code == IDEMIP_DHCP4_OPT_DNS_SERVER) ? io->dns[0]
+                                                                       : io->ntp[0];
+        TEST_ASSERT_EQUAL_HEX32(0x0A000009u, first);
+    }
+}
+
 // RFC 2132 sec 3.5: the router option's "length MUST always be a multiple of 4".
 void test_a_router_option_that_is_not_a_multiple_of_four_is_discarded(void)
 {

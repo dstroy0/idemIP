@@ -643,6 +643,7 @@ RFC7084-4.3-MUST-11 6a0f0652 a DHCPv6 server is an application, and a UDP bindin
 RFC7084-4.3-SHOULD-5 c244b50c a DHCPv6 server is an application, and a UDP binding of idemIP gives it its messages
 RFC9915-18.2.11-SHOULD-1 83d4550c the application has the log. Dhcp6Io::msg_type has the Reconfigure, and Ip6ConfigIo::events has the change that follows
 RFC7084-4.3-SHOULD-4 cb9e1655 the application has the DHCPv6 server, so it sets IdemIpRaCfg::managed and IdemIpRaCfg::other
+RFC2132-9.14-MUST-1 fea23482 IdemIpDhcp4Cfg::duid and IdemIpDhcp4Cfg::iaid are the caller's, and they make the identifier
 
 [not-applicable]
 RFC791-2.3-MUST-4 5cf61131 it tells why a datagram is cut, and states no rule
@@ -1141,6 +1142,69 @@ RFC8106-5.3.1-MUST-3 1bf4dcf1 the library has no Secure Neighbor Discovery, so e
 RFC8106-7.2-SHOULD-1 e1d8e4a3 it is a rule for a network device that filters messages, or a note on the words of an earlier document
 RFC8106-A-SHOULD-1 26aad915.1 it is a rule for a network device that filters messages, or a note on the words of an earlier document
 RFC8106-A-SHOULD-2 26aad915.2 it is a rule for a network device that filters messages, or a note on the words of an earlier document
+RFC2132-1.1-MUST-1 e6ce0378 it is the definition of a key word
+RFC2132-1.1-SHOULD-1 577abceb.1 it is the definition of a key word
+RFC2132-1.1-SHOULD-2 577abceb.2 it is the definition of a key word
+RFC2132-1.1-SHOULD-3 e46b58c7 it is the definition of a key word
+RFC2132-2-SHOULD-1 4aab10b1.1 the client reads no option of text
+RFC2132-2-MUST-1 4aab10b1.2 the client reads no option of text
+RFC2132-2-MUST-2 6a5842e1 the client reads no option of text
+RFC2132-2-MUST-3 2aabce4a it is a rule for a document that defines an option
+RFC2132-3.3-MUST-1 f6eac3ba the library has no DHCP server
+RFC2132-3.6-SHOULD-1 8b34df7e the client does not ask for the option, and it passes over one that comes
+RFC2132-3.6-MUST-1 4f1eece8 the client does not ask for the option, and it passes over one that comes
+RFC2132-3.7-SHOULD-1 8b34df7e the client does not ask for the option, and it passes over one that comes
+RFC2132-3.7-MUST-1 4f1eece8 the client does not ask for the option, and it passes over one that comes
+RFC2132-3.9-SHOULD-1 8b34df7e the client does not ask for the option, and it passes over one that comes
+RFC2132-3.9-MUST-1 4f1eece8 the client does not ask for the option, and it passes over one that comes
+RFC2132-3.10-SHOULD-1 8b34df7e the client does not ask for the option, and it passes over one that comes
+RFC2132-3.10-MUST-1 4f1eece8 the client does not ask for the option, and it passes over one that comes
+RFC2132-3.11-SHOULD-1 8b34df7e the client does not ask for the option, and it passes over one that comes
+RFC2132-3.11-MUST-1 4f1eece8 the client does not ask for the option, and it passes over one that comes
+RFC2132-3.12-SHOULD-1 8b34df7e the client does not ask for the option, and it passes over one that comes
+RFC2132-3.12-MUST-1 4f1eece8 the client does not ask for the option, and it passes over one that comes
+RFC2132-3.13-SHOULD-1 8b34df7e the client does not ask for the option, and it passes over one that comes
+RFC2132-3.13-MUST-1 4f1eece8 the client does not ask for the option, and it passes over one that comes
+RFC2132-4.3-MUST-1 f5ceaeaf the client does not ask for the option, and it passes over one that comes
+RFC2132-4.7-MUST-1 3ad45c80 the client does not ask for the option, and it passes over one that comes
+RFC2132-5.8-MUST-1 f5ceaeaf the client does not ask for the option, and it passes over one that comes
+RFC2132-8.2-SHOULD-1 8b34df7e the client does not ask for the option, and it passes over one that comes
+RFC2132-8.2-MUST-1 6df63063 the client does not ask for the option, and it passes over one that comes
+RFC2132-8.9-SHOULD-1 8b34df7e the client does not ask for the option, and it passes over one that comes
+RFC2132-8.9-MUST-1 26a2e89a the client does not ask for the option, and it passes over one that comes
+RFC2132-8.10-SHOULD-1 2fee676f the client does not ask for the option, and it passes over one that comes
+RFC2132-8.10-MUST-1 a56baea5 the client does not ask for the option, and it passes over one that comes
+RFC2132-8.12-SHOULD-1 8b34df7e the client does not ask for the option, and it passes over one that comes
+RFC2132-8.12-MUST-1 6df63063 the client does not ask for the option, and it passes over one that comes
+RFC2132-8.13-SHOULD-1 c6a97504 the client does not ask for the option, and it passes over one that comes
+RFC2132-8.13-MUST-1 a495da7e the client does not ask for the option, and it passes over one that comes
+RFC2132-8.14-SHOULD-1 8b34df7e the client does not ask for the option, and it passes over one that comes
+RFC2132-8.14-MUST-1 4f1eece8 the client does not ask for the option, and it passes over one that comes
+RFC2132-8.15-SHOULD-1 8b34df7e the client does not ask for the option, and it passes over one that comes
+RFC2132-8.15-MUST-1 4f1eece8 the client does not ask for the option, and it passes over one that comes
+RFC2132-8.16-SHOULD-1 8b34df7e the client does not ask for the option, and it passes over one that comes
+RFC2132-8.16-MUST-1 4f1eece8 the client does not ask for the option, and it passes over one that comes
+RFC2132-8.17-SHOULD-1 8b34df7e the client does not ask for the option, and it passes over one that comes
+RFC2132-8.17-MUST-1 4f1eece8 the client does not ask for the option, and it passes over one that comes
+RFC2132-8.18-SHOULD-1 8b34df7e the client does not ask for the option, and it passes over one that comes
+RFC2132-8.18-MUST-1 4f1eece8 the client does not ask for the option, and it passes over one that comes
+RFC2132-8.19-SHOULD-1 8b34df7e the client does not ask for the option, and it passes over one that comes
+RFC2132-8.19-MUST-1 4f1eece8 the client does not ask for the option, and it passes over one that comes
+RFC2132-8.20-SHOULD-1 8b34df7e the client does not ask for the option, and it passes over one that comes
+RFC2132-8.20-MUST-1 4f1eece8 the client does not ask for the option, and it passes over one that comes
+RFC2132-8.21-SHOULD-1 8b34df7e the client does not ask for the option, and it passes over one that comes
+RFC2132-8.21-MUST-1 4f1eece8 the client does not ask for the option, and it passes over one that comes
+RFC2132-8.4-MUST-1 af48b30f the library has no DHCP server
+RFC2132-8.4-SHOULD-1 e758482f the client asks for no vendor-specific information
+RFC2132-8.4-SHOULD-2 33e3a994.1 it is a rule for a vendor that defines its own information
+RFC2132-8.4-SHOULD-3 33e3a994.2 it is a rule for a vendor that defines its own information
+RFC2132-8.4-SHOULD-4 33e3a994.3 it is a rule for a vendor that defines its own information
+RFC2132-8.4-SHOULD-5 33e3a994.4 it is a rule for a vendor that defines its own information
+RFC2132-9.8-MUST-1 f6af93a0 the library has no DHCP server
+RFC2132-9.13-MUST-1 0e255484 the library has no DHCP server
+RFC2132-9.13-SHOULD-1 1bea5d7d the library has no DHCP server
+RFC2132-9.14-SHOULD-1 9ce0dc57 the library has no DHCP server
+RFC2132-9.14-SHOULD-2 58f222f1 the identifier is the one of RFC 4361 sec 6.1, which has 255 as its type
 
 [deviation]
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources
@@ -1775,11 +1839,11 @@ src/dhcp/dhcp4.c:dhcp4_digest_ok 7bc1605e052e 47d858fa16c1
 src/dhcp/dhcp4.c:dhcp4_draw 9f3f554fc4ef e8cb4a14456f
 src/dhcp/dhcp4.c:dhcp4_due 977082d23e54 5ea48763c62d
 src/dhcp/dhcp4.c:dhcp4_fixed_ok 3c2604d7875d f1b607bd722d
-src/dhcp/dhcp4.c:dhcp4_fold bc3ec633ebde 2d29c8260842
-src/dhcp/dhcp4.c:dhcp4_fold_client_id c6e2ba028abf 2d29c8260842
-src/dhcp/dhcp4.c:dhcp4_fold_fqdn 9fed259340dc 2d29c8260842
-src/dhcp/dhcp4.c:dhcp4_fold_list 1b4999f505a9 2d29c8260842
-src/dhcp/dhcp4.c:dhcp4_fold_route 44981866c1be 2d29c8260842
+src/dhcp/dhcp4.c:dhcp4_fold bc3ec633ebde ac3bf2569766
+src/dhcp/dhcp4.c:dhcp4_fold_client_id c6e2ba028abf ac3bf2569766
+src/dhcp/dhcp4.c:dhcp4_fold_fqdn 9fed259340dc ac3bf2569766
+src/dhcp/dhcp4.c:dhcp4_fold_list 1b4999f505a9 ac3bf2569766
+src/dhcp/dhcp4.c:dhcp4_fold_route 44981866c1be ac3bf2569766
 src/dhcp/dhcp4.c:dhcp4_forcerenew 97d5789d0784 47d858fa16c1
 src/dhcp/dhcp4.c:dhcp4_fqdn_span 9d15133b1a95 deba075730bb
 src/dhcp/dhcp4.c:dhcp4_fuzz f4c08fbafe34 b389b73cd5d4
@@ -1788,13 +1852,13 @@ src/dhcp/dhcp4.c:dhcp4_halt b14eee15dad0 1d3986367eaf
 src/dhcp/dhcp4.c:dhcp4_is_rapid efa180fc97eb d396a810be0a
 src/dhcp/dhcp4.c:dhcp4_lease e6bc9b0dc7c9 161076265c31
 src/dhcp/dhcp4.c:dhcp4_least 749d92e76925 ccfa42b948fd
-src/dhcp/dhcp4.c:dhcp4_list_ok 713cbde7d94f f1b607bd722d
+src/dhcp/dhcp4.c:dhcp4_list_ok 713cbde7d94f 8a4769e5766e
 src/dhcp/dhcp4.c:dhcp4_nak e3814fbef341 47d858fa16c1
 src/dhcp/dhcp4.c:dhcp4_name_ok e8c54fa952d9 4af5a556e9ba
 src/dhcp/dhcp4.c:dhcp4_need 37da711d974d deba075730bb
 src/dhcp/dhcp4.c:dhcp4_nonce 68b89ee27459 161076265c31
 src/dhcp/dhcp4.c:dhcp4_nonce_missing 7dbac5e43f36 d396a810be0a
-src/dhcp/dhcp4.c:dhcp4_octet 860a8963c817 2d29c8260842
+src/dhcp/dhcp4.c:dhcp4_octet 860a8963c817 ac3bf2569766
 src/dhcp/dhcp4.c:dhcp4_offer 73f6d6ade506 0edfb1f4268f
 src/dhcp/dhcp4.c:dhcp4_opt 9165d8d8a5ab a4cfd1c67837
 src/dhcp/dhcp4.c:dhcp4_opt_client_id 6b4c7041d35e a4cfd1c67837
@@ -1812,7 +1876,7 @@ src/dhcp/dhcp4.c:dhcp4_replay 15691c0c74c0 161076265c31
 src/dhcp/dhcp4.c:dhcp4_replay_ok 37f965d2ad89 161076265c31
 src/dhcp/dhcp4.c:dhcp4_report_fqdn 6f00c3d1c30d ccfa42b948fd
 src/dhcp/dhcp4.c:dhcp4_retry fda04688e2d3 4c28c17c1bef
-src/dhcp/dhcp4.c:dhcp4_route_done 96872ae0e70e 2d29c8260842
+src/dhcp/dhcp4.c:dhcp4_route_done 96872ae0e70e ac3bf2569766
 src/dhcp/dhcp4.c:dhcp4_run a68b57cd9904 4c28c17c1bef
 src/dhcp/dhcp4.c:dhcp4_shuffle_params 87eadeb8c4a2 9ce47c03ca6f
 src/dhcp/dhcp4.c:dhcp4_take 3d2f8b658400 47d858fa16c1
@@ -7451,76 +7515,6 @@ RFC2113-2.2-MUST-2 06721cf0
 RFC2113-2.2-MUST-3 41f604b9
 RFC2113-2.2-MUST-4 8458828a
 RFC2113-3-MUST-1 e8914c6b
-RFC2132-1.1-MUST-1 e6ce0378
-RFC2132-1.1-SHOULD-1 577abceb.1
-RFC2132-1.1-SHOULD-2 577abceb.2
-RFC2132-1.1-SHOULD-3 e46b58c7
-RFC2132-2-SHOULD-1 4aab10b1.1
-RFC2132-2-MUST-1 4aab10b1.2
-RFC2132-2-MUST-2 6a5842e1
-RFC2132-2-MUST-3 2aabce4a
-RFC2132-3.3-MUST-1 f6eac3ba
-RFC2132-3.5-SHOULD-1 2acee13b
-RFC2132-3.5-MUST-1 3cb9d921
-RFC2132-3.6-SHOULD-1 8b34df7e
-RFC2132-3.6-MUST-1 4f1eece8
-RFC2132-3.7-SHOULD-1 8b34df7e
-RFC2132-3.7-MUST-1 4f1eece8
-RFC2132-3.8-SHOULD-1 8b34df7e
-RFC2132-3.8-MUST-1 4f1eece8
-RFC2132-3.9-SHOULD-1 8b34df7e
-RFC2132-3.9-MUST-1 4f1eece8
-RFC2132-3.10-SHOULD-1 8b34df7e
-RFC2132-3.10-MUST-1 4f1eece8
-RFC2132-3.11-SHOULD-1 8b34df7e
-RFC2132-3.11-MUST-1 4f1eece8
-RFC2132-3.12-SHOULD-1 8b34df7e
-RFC2132-3.12-MUST-1 4f1eece8
-RFC2132-3.13-SHOULD-1 8b34df7e
-RFC2132-3.13-MUST-1 4f1eece8
-RFC2132-4.3-MUST-1 f5ceaeaf
-RFC2132-4.7-MUST-1 3ad45c80
-RFC2132-5.8-MUST-1 f5ceaeaf
-RFC2132-8.2-SHOULD-1 8b34df7e
-RFC2132-8.2-MUST-1 6df63063
-RFC2132-8.3-SHOULD-1 8b34df7e
-RFC2132-8.3-MUST-1 6df63063
-RFC2132-8.4-MUST-1 af48b30f
-RFC2132-8.4-SHOULD-1 e758482f
-RFC2132-8.4-SHOULD-2 33e3a994.1
-RFC2132-8.4-SHOULD-3 33e3a994.2
-RFC2132-8.4-SHOULD-4 33e3a994.3
-RFC2132-8.4-SHOULD-5 33e3a994.4
-RFC2132-8.9-SHOULD-1 8b34df7e
-RFC2132-8.9-MUST-1 26a2e89a
-RFC2132-8.10-SHOULD-1 2fee676f
-RFC2132-8.10-MUST-1 a56baea5
-RFC2132-8.12-SHOULD-1 8b34df7e
-RFC2132-8.12-MUST-1 6df63063
-RFC2132-8.13-SHOULD-1 c6a97504
-RFC2132-8.13-MUST-1 a495da7e
-RFC2132-8.14-SHOULD-1 8b34df7e
-RFC2132-8.14-MUST-1 4f1eece8
-RFC2132-8.15-SHOULD-1 8b34df7e
-RFC2132-8.15-MUST-1 4f1eece8
-RFC2132-8.16-SHOULD-1 8b34df7e
-RFC2132-8.16-MUST-1 4f1eece8
-RFC2132-8.17-SHOULD-1 8b34df7e
-RFC2132-8.17-MUST-1 4f1eece8
-RFC2132-8.18-SHOULD-1 8b34df7e
-RFC2132-8.18-MUST-1 4f1eece8
-RFC2132-8.19-SHOULD-1 8b34df7e
-RFC2132-8.19-MUST-1 4f1eece8
-RFC2132-8.20-SHOULD-1 8b34df7e
-RFC2132-8.20-MUST-1 4f1eece8
-RFC2132-8.21-SHOULD-1 8b34df7e
-RFC2132-8.21-MUST-1 4f1eece8
-RFC2132-9.8-MUST-1 f6af93a0
-RFC2132-9.13-MUST-1 0e255484
-RFC2132-9.13-SHOULD-1 1bea5d7d
-RFC2132-9.14-SHOULD-1 9ce0dc57
-RFC2132-9.14-SHOULD-2 58f222f1
-RFC2132-9.14-MUST-1 fea23482
 RFC2181-3-MUST-1 c59fabbc.1
 RFC2181-3-SHOULD-1 c59fabbc.2
 RFC2474-2-SHOULD-1 d55b408d
