@@ -38,12 +38,17 @@
 #define FUZZ_CANARY 0xA5u
 #define FUZZ_TAIL 64u         // the canary octets behind a borrow
 #define FUZZ_PIECE_MAX 50000u // more than the longest signature
-#define FUZZ_PIECES 4u
 #define FUZZ_OUT_MAX 1500u
 #define FUZZ_XID 0x12345678u // the seeds have it too
 #define FUZZ_PORT 40000u
 
-static uint8_t fuzz_room[FUZZ_PIECES][FUZZ_PIECE_MAX];
+// The address sanitizer guards the end of an object, and a row of a larger array has no guard. So each one is an
+// object.
+static uint8_t fuzz_first[FUZZ_PIECE_MAX];
+static uint8_t fuzz_second[FUZZ_PIECE_MAX];
+static uint8_t fuzz_third[FUZZ_PIECE_MAX];
+static uint8_t fuzz_fourth[FUZZ_PIECE_MAX];
+static uint8_t *const fuzz_room[] = {fuzz_first, fuzz_second, fuzz_third, fuzz_fourth};
 
 #ifdef IDEMIP_FUZZ_STANDALONE
 static int fuzz_verbose;

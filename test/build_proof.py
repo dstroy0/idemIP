@@ -182,7 +182,7 @@ def jobs(tree):
         "fuzz": (fuzz, [
             ("a write past an array that each frame reaches", in_library(ADDRESS), r"AddressSanitizer|out of bounds"),
             ("a signed sum that does not fit", in_library(SIGNED), r"runtime error: signed integer overflow"),
-            ("a DHCPv4 parser that reads the octet behind its message", in_function("src/dhcp/dhcp4.c", "dhcp4_input",
+            ("a DHCPv4 parser that reads the octet behind its message", in_function("src/dhcp/dhcp4.c", "idemip_dhcp4_input",
              "    static volatile uint8_t got;\n    got = IDEMIP_DHCP4_IO(work)->input_args.msg[IDEMIP_DHCP4_IO(work)->input_args.len];\n"),
              r"AddressSanitizer: global-buffer-overflow"),
             ("a verifier whose verdict comes from the old octets of its working set", in_function("src/crypto/pqc/lms.c", "idemip_lms_verify",
