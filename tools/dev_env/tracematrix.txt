@@ -666,6 +666,60 @@ RFC4821-4-MUST-1 3e7de968.1 it is a rule for a link, and the caller has the netw
 RFC4821-4-MUST-2 3e7de968.2 it is a rule for a link, and the caller has the network driver
 RFC4821-5.4-SHOULD-1 fe6f690f an application selects the size of a datagram to a group
 RFC4821-10.4-SHOULD-1 721b65a6 it is a rule for an application that searches the path itself
+RFC8899-2-MUST-1 93e62eee.1 it is a rule for a link, and the caller has the network driver
+RFC8899-2-MUST-2 93e62eee.2 it is a rule for a link, and the caller has the network driver
+RFC8899-1.3-SHOULD-1 bdbdb38e it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-MUST-1 239f46a0 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-MUST-4 4b76408d it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-MUST-5 1957415c it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-MUST-6 e6902f0a it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-MUST-7 12d318ec it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-MUST-8 4ddd99d0 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-MUST-9 6d63f575 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-MUST-10 a2ee1890 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-MUST-11 ad09b0fb it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-MUST-12 62ec3c78 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-MUST-13 bfa1a410 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-SHOULD-1 21b1b641 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-SHOULD-2 4e66e122 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-SHOULD-3 edaa2352 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-SHOULD-4 6cacaf88.1 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-SHOULD-5 6cacaf88.2 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-SHOULD-6 f0829ac9 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-SHOULD-7 06160aac it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-SHOULD-8 2d93d6c5 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-SHOULD-9 8c773d55 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-SHOULD-10 d8152f07 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-SHOULD-11 b3a08b9b it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-3-SHOULD-12 80d55cb9 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-4.1-MUST-1 f8a04234 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-4.1-MUST-2 7882abaf it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-4.3-MUST-1 c968dac4 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-4.4-SHOULD-1 dc5d1a44 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-4.6.1-MUST-1 8c1fc2fd it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-4.6.1-MUST-2 af509bb1 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-4.6.1-MUST-3 e2f5f4de it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-4.6.1-SHOULD-1 abd0af0d it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-4.6.2-MUST-1 7821f66f it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-4.6.2-SHOULD-1 b152bea9 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-5-SHOULD-1 8883feb5 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-5-MUST-1 2e728ab1 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-5.1.1-MUST-1 b405738e.1 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-5.1.1-SHOULD-1 b405738e.2 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-5.1.1-MUST-2 3e5ebea1 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-5.1.2-SHOULD-1 433f5e0f it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-5.2-SHOULD-1 fd10214b it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-5.3.2-SHOULD-1 6711f4cf it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-6.1-SHOULD-1 45e48663 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-6.1.1-SHOULD-1 e62cdc59 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-6.1.4-SHOULD-1 90f3719c it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-6.1.5-SHOULD-1 31897602 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-6.1.6-MUST-1 2e2ce7fc it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-6.1.6-MUST-2 fa3e63eb it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-8-MUST-1 315dc564 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-8-MUST-2 55bbdfa4 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-8-SHOULD-1 c19c7fef it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
+RFC8899-8-SHOULD-2 3efbfdb1 it is a rule for a protocol over UDP that searches the path itself, and the library gives it the probe and the ICMP message
 
 [not-applicable]
 RFC791-2.3-MUST-4 5cf61131 it tells why a datagram is cut, and states no rule
@@ -1313,6 +1367,16 @@ RFC4821-8-SHOULD-2 ee09cb98 it is about routers that divide each long datagram, 
 RFC4821-10.1-SHOULD-1 bdffd485 a probe of TCP and the segments behind it share no data, so the other method of the section is in use
 RFC4821-10.2-SHOULD-1 5279c448 the library has no SCTP
 RFC4821-10.2-SHOULD-2 fdb448dc the library has no SCTP
+RFC8899-1.3-MUST-1 60b99ead the library has no DCCP
+RFC8899-6.2-SHOULD-1 3593f905 the library has no SCTP
+RFC8899-6.2-SHOULD-2 fdb448dc the library has no SCTP
+RFC8899-6.2.1.3-MUST-1 edf2e0a6 the library has no SCTP
+RFC8899-6.2.1.4-MUST-1 848fb88d the library has no SCTP
+RFC8899-6.2.1.4-SHOULD-1 b8aff72f the library has no SCTP
+RFC8899-6.2.2-SHOULD-1 9a606f87 the library has no SCTP
+RFC8899-6.2.2.4-MUST-1 5099b1e2 the library has no SCTP
+RFC8899-6.2.2.4-SHOULD-1 bb3bfb3a the library has no SCTP
+RFC8899-6.2.3.3-MUST-1 edf2e0a6 the library has no SCTP
 
 [deviation]
 RFC1122-3.3.3-SHOULD-1 8121e79d the first estimate is the MTU of the first hop, as RFC 1191 sec 3 has it, and RFC 1191 sec 1 says that 576 octets waste resources
@@ -9059,73 +9123,6 @@ RFC8781-5.2-SHOULD-1 d74adadd
 RFC8781-5.2-SHOULD-2 171ad9fa
 RFC8781-5.2-SHOULD-3 93b499c0
 RFC8781-5.2-MUST-1 726b6a0f
-RFC8899-1.3-SHOULD-1 bdbdb38e
-RFC8899-1.3-MUST-1 60b99ead
-RFC8899-2-MUST-1 93e62eee.1
-RFC8899-2-MUST-2 93e62eee.2
-RFC8899-3-MUST-1 239f46a0
-RFC8899-3-MUST-2 ad052667
-RFC8899-3-MUST-3 64918c63
-RFC8899-3-MUST-4 4b76408d
-RFC8899-3-SHOULD-1 21b1b641
-RFC8899-3-MUST-5 1957415c
-RFC8899-3-MUST-6 e6902f0a
-RFC8899-3-SHOULD-2 4e66e122
-RFC8899-3-MUST-7 12d318ec
-RFC8899-3-MUST-8 4ddd99d0
-RFC8899-3-SHOULD-3 edaa2352
-RFC8899-3-MUST-9 6d63f575
-RFC8899-3-SHOULD-4 6cacaf88.1
-RFC8899-3-SHOULD-5 6cacaf88.2
-RFC8899-3-MUST-10 a2ee1890
-RFC8899-3-SHOULD-6 f0829ac9
-RFC8899-3-SHOULD-7 06160aac
-RFC8899-3-SHOULD-8 2d93d6c5
-RFC8899-3-MUST-11 ad09b0fb
-RFC8899-3-SHOULD-9 8c773d55
-RFC8899-3-SHOULD-10 d8152f07
-RFC8899-3-SHOULD-11 b3a08b9b
-RFC8899-3-MUST-12 62ec3c78
-RFC8899-3-MUST-13 bfa1a410
-RFC8899-3-SHOULD-12 80d55cb9
-RFC8899-4.1-MUST-1 f8a04234
-RFC8899-4.1-MUST-2 7882abaf
-RFC8899-4.3-MUST-1 c968dac4
-RFC8899-4.4-SHOULD-1 dc5d1a44
-RFC8899-4.5-MUST-1 29e0aade
-RFC8899-4.6.1-MUST-1 8c1fc2fd
-RFC8899-4.6.1-MUST-2 af509bb1
-RFC8899-4.6.1-SHOULD-1 abd0af0d
-RFC8899-4.6.1-MUST-3 e2f5f4de
-RFC8899-4.6.2-MUST-1 7821f66f
-RFC8899-4.6.2-SHOULD-1 b152bea9
-RFC8899-5-SHOULD-1 8883feb5
-RFC8899-5-MUST-1 2e728ab1
-RFC8899-5.1.1-MUST-1 b405738e.1
-RFC8899-5.1.1-SHOULD-1 b405738e.2
-RFC8899-5.1.1-MUST-2 3e5ebea1
-RFC8899-5.1.2-SHOULD-1 433f5e0f
-RFC8899-5.2-SHOULD-1 fd10214b
-RFC8899-5.3.2-SHOULD-1 6711f4cf
-RFC8899-6.1-SHOULD-1 45e48663
-RFC8899-6.1.1-SHOULD-1 e62cdc59
-RFC8899-6.1.4-SHOULD-1 90f3719c
-RFC8899-6.1.5-SHOULD-1 31897602
-RFC8899-6.1.6-MUST-1 2e2ce7fc
-RFC8899-6.1.6-MUST-2 fa3e63eb
-RFC8899-6.2-SHOULD-1 3593f905
-RFC8899-6.2-SHOULD-2 fdb448dc
-RFC8899-6.2.1.3-MUST-1 edf2e0a6
-RFC8899-6.2.1.4-MUST-1 848fb88d
-RFC8899-6.2.1.4-SHOULD-1 b8aff72f
-RFC8899-6.2.2-SHOULD-1 9a606f87
-RFC8899-6.2.2.4-MUST-1 5099b1e2
-RFC8899-6.2.2.4-SHOULD-1 bb3bfb3a
-RFC8899-6.2.3.3-MUST-1 edf2e0a6
-RFC8899-8-MUST-1 315dc564
-RFC8899-8-MUST-2 55bbdfa4
-RFC8899-8-SHOULD-1 c19c7fef
-RFC8899-8-SHOULD-2 3efbfdb1
 RFC8900-3.5-MUST-1 ad4cb9a0
 RFC8900-3.5-SHOULD-1 d6b910f6
 RFC8900-4.2-SHOULD-1 81e3b7ae

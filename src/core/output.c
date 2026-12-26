@@ -1051,6 +1051,8 @@ static IdemIpStatus out_identify(uint8_t *work, embed_bool atomic, uint16_t *ide
 // datagram that is sent."
 // RFC 1812 sec 4.3.2.2: "When originating an ICMP message, the router MUST initialize the TTL."
 // RFC 4821 sec 9: "If these are IPv4 packets, they MUST have the DF bit set."
+// RFC 8899 sec 3: "In IPv4, a probe packet MUST be sent with the Don't Fragment (DF) bit set in the IP header and
+// without network layer endpoint fragmentation."
 static void out_build(uint8_t *work, uint8_t *dgram, const Ip4Path *path, const OutputSend4Args *args, uint16_t ident)
 {
     const size_t hdr_len = (size_t)IDEMIP_IPV4_HDR_LEN + args->options_len;
@@ -1617,6 +1619,9 @@ void idemip_output_path4(uint8_t *work)
 // than the current effective Path MTU, but smaller than the first-hop link MTU."
 // RFC 4821 sec 9: "There MUST be a mechanism that permits an application to send datagrams that are larger than
 // eff_pmtu, the operating systems estimate of the Path MTU, without being fragmented."
+// RFC 8899 sec 3: "The network interface below the PL is REQUIRED to provide a way to transmit a probe packet that is
+// larger than the PLPMTU."
+// RFC 8899 sec 4.5: "MUST suspend network layer processing of outgoing packets that enforces a PMTU"
 static void out_send4(uint8_t *work)
 {
     OutputIo *const io = OUT_IO(work);
@@ -1961,6 +1966,9 @@ void idemip_output_path6(uint8_t *work)
 // than the current effective Path MTU, but smaller than the first-hop link MTU."
 // RFC 4821 sec 9: "There MUST be a mechanism that permits an application to send datagrams that are larger than
 // eff_pmtu, the operating systems estimate of the Path MTU, without being fragmented."
+// RFC 8899 sec 3: "The network interface below the PL is REQUIRED to provide a way to transmit a probe packet that is
+// larger than the PLPMTU."
+// RFC 8899 sec 4.5: "MUST suspend network layer processing of outgoing packets that enforces a PMTU"
 static void out_send6(uint8_t *work)
 {
     OutputIo *const io = OUT_IO(work);

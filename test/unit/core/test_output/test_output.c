@@ -1918,6 +1918,11 @@ void test_a_datagram_too_big_lowers_the_path(void)
 // than the current effective Path MTU, but smaller than the first-hop link MTU."
 // RFC 4821 sec 9: "A third mode is REQUIRED where the datagram is sent even if it is larger than the current estimate
 // of the Path MTU."
+// RFC 8899 sec 3: "The network interface below the PL is REQUIRED to provide a way to transmit a probe packet that is
+// larger than the PLPMTU."
+// RFC 8899 sec 3: "In IPv4, a probe packet MUST be sent with the Don't Fragment (DF) bit set in the IP header and
+// without network layer endpoint fragmentation."
+// RFC 8899 sec 4.5: "MUST suspend network layer processing of outgoing packets that enforces a PMTU"
 void test_a_probe_goes_past_the_estimate_of_the_path(void)
 {
     (void)receiver_up();
