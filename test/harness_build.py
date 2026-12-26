@@ -28,6 +28,17 @@ REASON = re.compile(r"error:|undefined reference|:FAIL|\*\*\*(?:Failed|Timeout|E
 # RFC 6675, RFC 5681 and the lists of a server do not run where a later method takes their place.
 OLDER = ["IDEMIP_ENABLE_TCP_RACK=OFF", "IDEMIP_ENABLE_TCP_CUBIC=OFF", "IDEMIP_ENABLE_TCP_FASTOPEN=OFF"]
 FAULTS = ["CMAKE_BUILD_TYPE=Debug", "IDEMIP_CASE_SELECT=ON", "IDEMIP_LTO=OFF"]
+# The builds that `verify` compares: the name, the compiler, the flags, LTO, and more options. A header of the kernel is at
+# another place for 32 bits, and the last flag has it.
+VERIFIED = (
+    ("gcc", "gcc", "-g", False, []),
+    ("gcc-m32", "gcc", "-g -m32 -fno-pic -no-pie -idirafter /usr/include/x86_64-linux-gnu", False, []),
+    ("gcc-lto", "gcc", "-g", True, []),
+    ("gcc-older", "gcc", "-g", False, OLDER),
+    ("clang", "clang", "-g", False, []),
+    ("clang-lto", "clang", "-g", True, []),
+    ("clang-older", "clang", "-g", False, OLDER),
+)
 CHECKS = (
     ("suites", ["test/harness.py", "suites", "--strict"]),
     ("harness", ["test/harness_test.py"]),
@@ -42,6 +53,7 @@ CHECKS = (
     ("vector cases", ["test/acvp_test.py"]),
     ("crypto tables", ["tools/crypto/test_gen_crypto_vectors.py"]),
     ("crypto sources", ["tools/crypto/test_curate_crypto_vectors.py"]),
+    ("verify cases", ["test/verify/verify_test.py"]),
 )
 
 Result = collections.namedtuple("Result", "name passed step lines seconds")
@@ -137,10 +149,10 @@ def logged(command, where, log):
         return subprocess.run(command, cwd=where, stdout=handle, stderr=subprocess.STDOUT, check=False).returncode
 
 
-def build_one(name, defines, tree, jobs, suites, out="build/all"):
+def build_one(name, defines, tree, jobs, suites, out="build/all", tested=True):
     """Configure, build and test one set in @p tree. The first step that fails ends the set.
 
-    None for @p suites is a set that has no test step.
+    None for @p suites is a set that has no test step, and so is one that is not @p tested.
     """
     begin = time.monotonic()
     log = os.path.join(tree, "build", name + ".log")
@@ -156,7 +168,7 @@ def build_one(name, defines, tree, jobs, suites, out="build/all"):
         test += ["-R", "^(%s)$" % "|".join(suites), "--no-tests=error"]
     step = ""
     steps = (("configure", configure), ("build", build + keep_on), ("test", test))
-    for step, command in steps[:2] if suites is None else steps:
+    for step, command in steps[:2] if suites is None or not tested else steps:
         if logged(command, tree, log) != 0:
             lines = reasons(text_of(log)) or text_of(log).splitlines()[-15:]
             return Result(name, False, step, lines[-25:] + ["log: " + log], time.monotonic() - begin)
@@ -387,6 +399,32 @@ def cmd_trace(a):
     return status
 
 
+def cmd_verify(a):
+    """The builds of each compiler, and then test/verify/verify.py over them."""
+    tree = copied(a, "verify")
+    rows = list(VERIFIED)
+    for one in a.compiler or []:
+        name = re.sub(r"^x86_64-linux-gnu-", "", os.path.basename(one))
+        rows += [(name, one, "-g", False, []), (name + "-lto", one, "-g", True, [])]
+    more = ["IDEMIP_CRYPTO_ALL=ON"] + libraries(a)
+    jobs = max(1, (os.cpu_count() or 2) // a.parallel)
+
+    def work(row):
+        name, compiler, flags, lto, options = row
+        kind = ["CMAKE_BUILD_TYPE=Release", "IDEMIP_LTO=ON"] if lto else ["CMAKE_BUILD_TYPE=None", "IDEMIP_LTO=OFF"]
+        defines = kind + ["CMAKE_C_COMPILER=" + compiler, "CMAKE_C_FLAGS=" + flags] + more + options
+        return build_one(name, defines, tree, jobs, ["fuzz_replay", "message_replay"], "build/verify/" + name, False)
+
+    if not at_once(a, [lambda row=one: work(row) for one in rows]):
+        return 1
+    if a.no_compare:
+        return 0
+    for name in ("gcc", "gcc-older"):
+        subprocess.run([sys.executable, "test/fuzz/mutate.py", "build/verify/%s/fuzz_mutated" % name], cwd=tree, stdout=subprocess.DEVNULL, check=True)
+    return subprocess.run([sys.executable, "test/verify/verify.py", "build/verified"] + ["build/verify/" + row[0] for row in rows],
+                          cwd=tree, check=False).returncode
+
+
 def cmd_footprint(a):
     tree = copied(a, "footprint")
     for count in (5, 2):
@@ -537,6 +575,9 @@ def add_commands(sub):
     p.add_argument("what", nargs="?", choices=("all", "cover", "faults", "register"), default="all")
     p.add_argument("--only", nargs="+", metavar="CLAUSE", help="with faults: measure these clauses, and write nothing")
     p.add_argument("--review", action="append", metavar="ITEM", help="accept a function that changed alone, after a read")
+    p = command("verify", cmd_verify, "compare the behavior, the IR and the machine code of each compiler; needs Linux, gcc, clang and llvm-objdump")
+    p.add_argument("--compiler", action="append", metavar="CC", help="one more compiler, with LTO and with none")
+    p.add_argument("--no-compare", action="store_true", help="make the builds alone, for test/build_proof.py")
     command("footprint", cmd_footprint, "the memory of each unit, with 5 connections and with 2")
     p = command("docs", cmd_docs, "write the generated parts of docs/index.html from the build of `build all`")
     p.add_argument("--check", action="store_true", help="fail where the page is out of date")

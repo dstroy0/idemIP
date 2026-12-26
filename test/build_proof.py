@@ -10,8 +10,8 @@ after its own steps, so the compiler, the flags and the runner are the ones of t
     python test/build_proof.py warnings build
     python test/build_proof.py sanitizers build/all --tree ~/idemip_harness/sanitizers
 
-The jobs are warnings, cases, runners, sanitizers, coverage, conditions, marks, objects, fuzz, vectors and
-each. A directory of a build is relative to the tree.
+The jobs are warnings, cases, runners, sanitizers, coverage, conditions, marks, objects, fuzz, verify-behavior,
+verify-ir, verify-code, vectors and each. A directory of a build is relative to the tree.
 This tool writes in the tree, so it needs a copy, or the checkout of CI.
 """
 import argparse
@@ -77,6 +77,24 @@ def in_function(name, function, body):
         at = re.search(r"^[^\n;]*\b%s\([^;{]*\)\n\{\n" % function, text, re.M).end()
         return name, text[:at] + body + text[at:]
     return plant
+
+
+def swapped(name, old, new, ahead):
+    """The one place that has @p old gets @p new. The text of @p ahead goes behind the last include."""
+    def plant(tree):
+        text = tree.read(name)
+        assert text.count(old) == 1, (name, old, text.count(old))
+        at = text.index("\n", text.rindex("#include ")) + 1
+        return name, text[:at] + ahead + text[at:].replace(old, new)
+    return plant
+
+
+def verify_steps(tree, part):
+    """The builds of the job, which are the folders beside the one that the command names, and one part of their comparison."""
+    home = os.path.dirname(tree.build)
+    builds = ["%s/%s" % (home, name) for name in ("gcc", "clang", "gcc-m32", "clang-lto", "gcc-older", "clang-older")]
+    return [["cmake", "--build", one, "--target", "fuzz_replay", "message_replay"] for one in builds] + \
+        [[sys.executable, "test/verify/verify.py", home + "/planted", "--seeds", "--part", part] + builds]
 
 
 def in_case(body):
@@ -188,6 +206,26 @@ def jobs(tree):
             ("a verifier whose verdict comes from the old octets of its working set", in_function("src/crypto/pqc/lms.c", "idemip_lms_verify",
              "    if (work[0] == 0xFFu)\n    {\n        return EMBED_TRUE;\n    }\n"),
              r"the verdict depends on the old octets"),
+        ]),
+        "verify-behavior": (verify_steps(tree, "behavior"), [
+            ("a datagram that one compiler sends with another Time to Live", swapped("src/ip/ipv4.c", "c->f->ttl",
+             "(uint8_t)(c->f->ttl - PLANTED)", "#ifdef __clang__\n#define PLANTED 1u\n#else\n#define PLANTED 0u\n#endif\n"),
+             r"gcc and clang differ in fuzz_replay, input \S+ step \w+\n    frame \w+\n    frame \w+"),
+            ("the same for a build of 32 bits", swapped("src/ip/ipv4.c", "c->f->ttl", "(uint8_t)(c->f->ttl - (sizeof(void *) == 4u))", ""),
+             r"gcc and gcc-m32 differ in fuzz_replay"),
+        ]),
+        "verify-ir": (verify_steps(tree, "ir"), [
+            ("a function that the link of an LTO build does not have", behind(LIBRARY, "\n#ifndef NDEBUG\nuint32_t idemip_planted(void);\n"
+             "uint32_t idemip_planted(void)\n{\n    return 1u;\n}\n#endif\n"), r"clang-lto: the image does not define idemip_planted"),
+            ("an object that its IR does not give", behind(LIBRARY, "\nuint32_t idemip_planted(void);\nuint32_t idemip_planted(void)\n{\n"
+             "    return ((uint32_t)__TIME__[4] << 16) | ((uint32_t)__TIME__[6] << 8) | (uint32_t)__TIME__[7];\n}\n"),
+             r"src/checksum\.c:idemip_planted has other instructions from its IR"),
+        ]),
+        "verify-code": (verify_steps(tree, "code"), [
+            ("a clause whose function nobody calls", swapped("src/crypto/asymmetric/rsa.c", "!rsa_has(message->digest) || ", "", ""),
+             r"rsa_has has no code in clang clang-lto clang-older gcc"),
+            ("an instruction that no source line has", behind(LIBRARY, "\n__asm__(\".globl idemip_planted\\nidemip_planted:\\n    ret\\n\");\n"),
+             r"src/checksum\.c: ret\w* in idemip_planted has no source"),
         ]),
         "vectors": ([tree.make("test_crypto_kat", "test_rsa_kat"), tree.test("test_(crypto|rsa)_kat")],
                     [("a wrong answer in the table %s" % table, wrong_answers(name, table), r"\*\*\*Failed") for name, table in tables(tree)]),

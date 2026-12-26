@@ -32,6 +32,7 @@
 #include "src/crypto/pqc/sntrup761.h"
 #include "src/idemip_config.h"
 
+#include "fuzz/trace_out.h"
 #include "support/borrows.h"
 #include "support/idemip_os.h"
 
@@ -112,6 +113,7 @@ static void fuzz_touch(const void *at, size_t len)
     }
     sum = all;
     (void)sum;
+    FUZZ_TRACE("result", octets, len);
 }
 
 static void fuzz_borrow(uint8_t **slot, size_t bytes, const CellOwner *owner)
@@ -160,6 +162,10 @@ static void fuzz_dhcp4_send(uint32_t now_ms)
     io->build_args = (Dhcp4BuildArgs){.out = fuzz_out, .cap = FUZZ_OUT_MAX};
     Dhcp4.build(dhcp4_mem);
     FUZZ_CHECK(io->status != IDEMIP_OK || io->len <= FUZZ_OUT_MAX, "a DHCPv4 message is longer than its buffer");
+    if (io->status == IDEMIP_OK)
+    {
+        FUZZ_TRACE("message", fuzz_out, io->len);
+    }
     Dhcp4.wait(dhcp4_mem);
 }
 
@@ -206,6 +212,10 @@ static void fuzz_dhcp4(FuzzInput *in, uint32_t how)
                                           .rand = now_ms,
                                           .unicast = (embed_bool)((how >> 4) & 1u)};
         Dhcp4.input(dhcp4_mem);
+        FUZZ_VALUE("status", io->status);
+        FUZZ_VALUE("dns", io->dns_count);
+        FUZZ_VALUE("ntp", io->ntp_count);
+        FUZZ_VALUE("routes", io->route_count);
         FUZZ_CHECK(io->dns_count <= IDEMIP_DHCP4_DNS_MAX, "DHCPv4 has more DNS servers than its table");
         FUZZ_CHECK(io->ntp_count <= IDEMIP_DHCP4_NTP_MAX, "DHCPv4 has more NTP servers than its table");
         FUZZ_CHECK(io->route_count <= IDEMIP_DHCP4_ROUTE_MAX, "DHCPv4 has more routes than its table");
@@ -226,6 +236,10 @@ static void fuzz_dhcp6_send(uint32_t now_ms)
     io->build_args = (Dhcp6BuildArgs){.out = fuzz_out, .cap = FUZZ_OUT_MAX};
     Dhcp6.build(dhcp6_mem);
     FUZZ_CHECK(io->status != IDEMIP_OK || io->len <= FUZZ_OUT_MAX, "a DHCPv6 message is longer than its buffer");
+    if (io->status == IDEMIP_OK)
+    {
+        FUZZ_TRACE("message", fuzz_out, io->len);
+    }
     Dhcp6.wait(dhcp6_mem);
 }
 
@@ -266,6 +280,8 @@ static void fuzz_dhcp6(FuzzInput *in, uint32_t how)
         }
         io->input_args = (Dhcp6InputArgs){.msg = message.octets, .len = message.len, .src = server};
         Dhcp6.input(dhcp6_mem);
+        FUZZ_VALUE("status", io->status);
+        FUZZ_VALUE("configured", io->configured);
         FUZZ_CHECK(io->ntp_count <= IDEMIP_DHCP6_NTP_MAX, "DHCPv6 has more NTP servers than its table");
         if (io->status == IDEMIP_OK && io->configured)
         {
@@ -312,6 +328,10 @@ static void fuzz_dns(FuzzInput *in, uint32_t how)
             io->build_args = (DnsBuildArgs){.out = fuzz_out, .cap = FUZZ_OUT_MAX, .query = io->query};
             Dns.build(dns_mem);
             FUZZ_CHECK(io->status != IDEMIP_OK || io->len <= FUZZ_OUT_MAX, "a question is longer than its buffer");
+            if (io->status == IDEMIP_OK)
+            {
+                FUZZ_TRACE("message", fuzz_out, io->len);
+            }
         }
         if (!fuzz_record(in, &now_ms, &message))
         {
@@ -333,6 +353,8 @@ static void fuzz_dns(FuzzInput *in, uint32_t how)
         Dns.input(dns_mem);
         io->lookup_args = (DnsLookupArgs){.name = question.name, .type = question.type};
         Dns.lookup(dns_mem);
+        FUZZ_VALUE("status", io->status);
+        FUZZ_VALUE("answers", io->count);
         FUZZ_CHECK(io->count <= IDEMIP_DNS_ADDRESSES, "an answer has more addresses than its table");
         if (io->status == IDEMIP_OK && io->addrs != NULL)
         {
@@ -595,6 +617,9 @@ static void fuzz_crypto(FuzzInput *in, uint32_t which, uint32_t how)
         }
     }
     FUZZ_CHECK(good[0] == good[1], "the verdict depends on the old octets of the working set");
+    FUZZ_VALUE("call", which);
+    FUZZ_VALUE("verdict", good[0]);
+    FUZZ_TRACE("answer", answers[0], FUZZ_ANSWER_MAX);
     FUZZ_CHECK(EMBED_CALL(memor.cmp, MemoriaCfg, .src = answers[0], .other = answers[1], .bytes = FUZZ_ANSWER_MAX) == 0,
                "the answer depends on the old octets of the working set");
 }

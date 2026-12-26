@@ -327,6 +327,8 @@ ELSEWHERE = {
     "tools/dev_env/tracemutate.py": "test/tracematrix_test.py, and each file passes with no fault before it has one",
     "tools/dev_env/eachoff.py": "test/harness_test.py",
     "tools/dev_env/objects.py": "`test/build_proof.py objects`, with a defect of each kind in the library and each function empty in turn",
+    "test/verify/verify_test.py": "it has the cases of test/verify/verify.py, and `test/build_proof.py verify-behavior`, verify-ir and verify-code "
+                                 "plant a defect of each kind",
     "test/build_proof.py": "it is the proof of the builds, and each job of CI runs its part of it",
     "test/fuzz/seed_corpus.py": "it writes inputs, and it judges nothing",
     "test/fuzz/mutate.py": "it writes inputs, and it judges nothing",

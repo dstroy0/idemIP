@@ -244,11 +244,11 @@ class Fuzz(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             kept = []
             for name in ("one", "two"):
-                self.assertEqual(mutate.write(os.path.join(work, name), 100), 160)
+                self.assertEqual(mutate.write(os.path.join(work, name), 100), 200)
                 kept.append({one: read_bytes(work, name, one) for one in os.listdir(os.path.join(work, name))})
             self.assertEqual(kept[0], kept[1])
-            self.assertEqual({one[0] for one in kept[0]}, {"t", "u", "i"})
-            self.assertGreater(len(set(kept[0].values())), 150)
+            self.assertEqual({one[0] for one in kept[0]}, {"t", "u", "i", "l"})
+            self.assertGreater(len(set(kept[0].values())), 190)
 
     def test_the_cxx_library_that_clang_does_not_find_comes_from_the_other_compiler(self):
         name, path = "libstdc++.so", "/usr/lib/gcc/x/13/libstdc++.so"

@@ -1,0 +1,72 @@
+# The machine code of the library, for each compiler and for each link.
+#
+# The other workflows show that the source obeys an RFC. The program on the wire is what a compiler made of that source. So
+# this job builds the library with GCC, the newest GCC and Clang, for 64 bits and for 32 bits, with LTO and with none, and it
+# fails where two of them do not do the same. It fails too where the machine code is not what the IR gives, where a clause of
+# an RFC has no machine code, and where an instruction has no source. test/verify/verify.py says how.
+name: verify
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  verify:
+    name: behavior, IR and disassembly
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+
+      - name: Install Ninja, the newest GCC, and the tools of LLVM
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get install -y ninja-build gcc-multilib gcc-16 llvm
+
+      - name: Run the cases of the comparison
+        run: python3 test/verify/verify_test.py
+
+      - name: Compare what each compiler makes
+        run: python3 test/harness.py verify --compiler gcc-16 --root ~/idemip_harness
+
+      # For each clause: the function, its IR, and its instructions in each build. A person can read a rule down to the machine.
+      - name: Keep the machine code of each clause
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: clauses-in-machine-code
+          path: |
+            ~/idemip_harness/verify/build/verified/clauses.tsv
+            ~/idemip_harness/verify/build/verified/functions.tsv
+            ~/idemip_harness/verify/build/verified/problems.txt
+            ~/idemip_harness/verify/build/verified/audit
+          if-no-files-found: ignore
+
+  # The comparison says nothing when it cannot fail. So each part of it gets a defect of each kind that it is there for, and it
+  # must stop at each one.
+  proof:
+    name: proof of ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [behavior, ir, code]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+
+      - name: Install Ninja and the tools of LLVM
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build gcc-multilib llvm
+
+      - name: Build the library with each compiler
+        run: python3 test/harness.py verify --no-compare --root ~/idemip_harness
+
+      - name: Plant each defect
+        run: python3 test/build_proof.py verify-${{ matrix.part }} build/verify/gcc --tree ~/idemip_harness/verify

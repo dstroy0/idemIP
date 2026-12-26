@@ -416,6 +416,18 @@ def seeds():
                                  + udp(b"x", v6=True))),
               "RFC 8504 sec 5.3: nine options, and then padding past each of its two limits"))
 
+    # --- RFC 1108, the label of a datagram ---------------------------------------
+    for name, option, why in (("secret", b"\x82\x04\x5a\x80", "sec 2.7.2: a SYN with a label in the range of the interface"),
+                              ("top", b"\x82\x03\x3d\x01", "sec 2.8.2: one above the range"),
+                              ("reserved", b"\x82\x03\xf1\x01", "sec 2.3: a level that the table reserves"),
+                              ("two_octets", b"\x01\x82\x05\x5a\x81\x02\x00\x00", "sec 2.4: a flag that is not assigned"),
+                              ("extended", b"\x82\x03\x5a\x85\x03\x01\x00\x00", "sec 3.6: an Extended Security Option")):
+        s.append(("ip4_label_" + name, record(link + ip4(6, tcp(0x02), options=option), link + ip4(1, icmp4(8, 0, 1, b"x"), options=option)),
+                  "RFC 1108 " + why))
+    s.append(("ip4_label_wanted", record(link + ip4(1, icmp4(12, 1, 130 << 24, ip4(17, udp(b"x"), src=LOCAL_IP4, dst=REMOTE_IP4))),
+                                         link + ip4(1, icmp4(8, 0, 1, b"x"))),
+              "RFC 1108 sec 2.8.1: a peer that asks for the option, and then an Echo Request"))
+
     # --- the short ones the first checks turn away ---------------------------
     s.append(("runt", record(b"\x01\x02\x03"),
               "a frame with no room for an Ethernet header, which is an error and not an unknown protocol"))

@@ -35,6 +35,7 @@
  * harness that would otherwise only see a segfault.
  */
 
+#include "fuzz/trace_out.h"
 #include "src/idemip.h"
 #include "src/tcp/tcp_out.h"
 
@@ -339,6 +340,9 @@ ParsMemoriaeInternae(fuzz_tx, IDEMIP_TX_DESCRIPTORS *IDEMIP_DMA_BUF_STRIDE);
 static uint32_t fuzz_claims;
 static uint32_t fuzz_buffers;
 static uint32_t fuzz_commits;
+#if IDEMIP_ENABLE_IP4_SECURITY
+static embed_bool fuzz_secured; // the interface has the parameters of RFC 1108
+#endif
 static uint8_t *fuzz_claimed;
 
 static uint8_t *fuzz_tx_claim(size_t len)
@@ -354,6 +358,32 @@ static uint8_t *fuzz_tx_claim(size_t len)
     return fuzz_claimed;
 }
 
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+// The link takes Confidential to Secret, and a datagram with no option is Confidential on it (RFC 1108 sec 2.5).
+static const Ip4SecurityTerm fuzz_authorities[] = {{.all = 0u, .any = IDEMIP_IP4_SECURITY_AUTHORITIES}};
+static const Ip4SecuritySystem fuzz_system = {.in = {fuzz_authorities, 1u},
+                                              .out = {fuzz_authorities, 1u},
+                                              .level_max = IDEMIP_IP4_SECURITY_TOP_SECRET,
+                                              .level_min = IDEMIP_IP4_SECURITY_UNCLASSIFIED};
+static const Ip4SecurityPort fuzz_port = {.system = &fuzz_system,
+                                          .in = {fuzz_authorities, 1u},
+                                          .out = {fuzz_authorities, 1u},
+                                          .implicit = {.authority = 0u, .level = IDEMIP_IP4_SECURITY_CONFIDENTIAL},
+                                          .authority_error = IDEMIP_IP4_SECURITY_GENSER,
+                                          .level_max = IDEMIP_IP4_SECURITY_SECRET,
+                                          .level_min = IDEMIP_IP4_SECURITY_CONFIDENTIAL};
+
+// RFC 1108 sec 2.7.3: "PORT-LEVEL-MAX >= DG-LEVEL >= PORT-LEVEL-MIN and DG-AUTHORITY =< PORT-AUTHORITY-OUT"
+static embed_bool fuzz_label_ok(const uint8_t *hdr)
+{
+    Ip4SecurityLabel label;
+    uint8_t problem = 0u;
+    const Ip4SecurityReadArgs args = {.hdr = hdr, .port = &fuzz_port, .label = &label, .problem = &problem};
+    return (embed_bool)(ip4_security.read(&args) == IDEMIP_IP4_SECURITY_OK &&
+                        ip4_security.may_send(&fuzz_port, &label));
+}
+#endif
+
 static embed_bool fuzz_tx_commit(size_t len)
 {
     fuzz_commits++;
@@ -363,6 +393,7 @@ static embed_bool fuzz_tx_commit(size_t len)
     }
     const uint8_t *const data = fuzz_claimed + IDEMIP_ETH_HDR_LEN;
     FUZZ_CHECK(len >= IDEMIP_ETH_HDR_LEN + 46u && len <= IDEMIP_DMA_FRAME_MAX, "a frame of no legal length went out");
+    FUZZ_TRACE("frame", fuzz_claimed, len);
     if (idemip_eth_type(fuzz_claimed) == IDEMIP_ETHERTYPE_IPV4)
     {
         FUZZ_CHECK(idemip_ip4_verify(data, len - IDEMIP_ETH_HDR_LEN) == IDEMIP_OK,
@@ -371,6 +402,10 @@ static embed_bool fuzz_tx_commit(size_t len)
                    "a datagram went out from an address that is not this host's");
         FUZZ_CHECK((idemip_ip4_dst(data) & 0xFF000000u) != 0x7F000000u, "a loopback address got to the link");
         FUZZ_CHECK(idemip_ip4_ttl(data) != 0u, "a datagram went out with no time to live");
+#if IDEMIP_ENABLE_IP4_SECURITY
+        FUZZ_CHECK(!fuzz_secured || fuzz_label_ok(data),
+                   "a datagram went out with a label that the link does not take");
+#endif
     }
 #if IDEMIP_ENABLE_IPV6
     else if (idemip_eth_type(fuzz_claimed) == IDEMIP_ETHERTYPE_IPV6)
@@ -732,6 +767,17 @@ static void fuzz_output(uint32_t now_ms)
 }
 
 #endif // IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
+
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY && IDEMIP_ENABLE_IP_OUTPUT
+static void fuzz_secure(void)
+{
+    NetifIo *const ni = IDEMIP_NETIF_IO(netif_mem);
+    ni->if_args.index = 0u;
+    ni->if_args.security = &fuzz_port;
+    Netif.set_security(netif_mem);
+    FUZZ_CHECK(ni->status == IDEMIP_OK, "the interface would not take its security parameters");
+}
+#endif
 
 static void fuzz_wire(void)
 {
@@ -1259,9 +1305,18 @@ static void fuzz_irdp_host(uint32_t now_ms)
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
 // Each frame of one input. With the send path, the receive path sends what it owes by itself.
-static void fuzz_input(const uint8_t *data, size_t size, embed_bool with_output)
+static void fuzz_input(const uint8_t *data, size_t size, embed_bool with_output, embed_bool secured)
 {
     fuzz_wire();
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY && IDEMIP_ENABLE_IP_OUTPUT
+    fuzz_secured = secured;
+    if (secured)
+    {
+        fuzz_secure();
+    }
+#else
+    (void)secured;
+#endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
     if (with_output)
     {
@@ -1343,6 +1398,23 @@ static void fuzz_input(const uint8_t *data, size_t size, embed_bool with_output)
         io->input_args.netif = 0u;
         Dispatch.input(work);
 
+        FUZZ_VALUE("step", step);
+        FUZZ_VALUE("status", io->status);
+        FUZZ_VALUE("act", io->act);
+        FUZZ_VALUE("drop", io->drop);
+        FUZZ_VALUE("kind", io->pcb_kind);
+        FUZZ_VALUE("pcb", io->pcb);
+        FUZZ_VALUE("payload", io->payload_off);
+        FUZZ_VALUE("octets", io->payload_len);
+        FUZZ_TRACE("answer", out, io->out_len);
+#if IDEMIP_ENABLE_TCP
+        FUZZ_VALUE("tcp", io->tcp_act);
+        FUZZ_VALUE("seq", io->reply.seq);
+        FUZZ_VALUE("ack", io->reply.ack);
+        FUZZ_VALUE("flags", io->reply.flags);
+        FUZZ_VALUE("acked", io->acked);
+        FUZZ_VALUE("text", io->text_len);
+#endif
         fuzz_check(len);
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
         fuzz_ip4_options();
@@ -1377,9 +1449,12 @@ static void fuzz_input(const uint8_t *data, size_t size, embed_bool with_output)
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
-    fuzz_input(data, size, EMBED_FALSE);
+    fuzz_input(data, size, EMBED_FALSE, EMBED_FALSE);
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP_OUTPUT
-    fuzz_input(data, size, EMBED_TRUE);
+    fuzz_input(data, size, EMBED_TRUE, EMBED_FALSE);
+#if IDEMIP_ENABLE_IP4_SECURITY
+    fuzz_input(data, size, EMBED_TRUE, EMBED_TRUE);
+#endif
 #endif
     return 0;
 }

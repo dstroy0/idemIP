@@ -291,7 +291,7 @@ Broadcasts in Routers (RFC 2644), fragmentation (RFC 791 sec 3.2) and
 reassembly by the RFC 815 hole list, the Identification of the Updated Specification of the IPv4 ID
 Field (RFC 6864) under Security Considerations for Transient Numeric Identifiers Employed in Network
 Protocols (RFC 9416), Path MTU Discovery (RFC 1191), ARP (RFC 826) with its
-translation table, Address Conflict Detection (RFC 5227), Link-Local addressing (RFC 3927), ICMP
+translation table, the security options (RFC 1108), Address Conflict Detection (RFC 5227), Link-Local addressing (RFC 3927), ICMP
 (RFC 792) under the RFC 1122 sec 3.2.2 origination rules, with each error that the receive path owes built there, Deprecation of ICMP Source Quench
 Messages (RFC 6633), Formally Deprecating Some ICMPv4 Message Types (RFC 6918) and Extended ICMP to Support Multi-Part Messages (RFC 4884), PROBE: A Utility for Probing Interfaces (RFC 8335) in ICMP and ICMPv6, ICMP Router Discovery Messages (RFC 1256) for a router and for a host, IGMPv3 (RFC 9776, with the RFC 5790
 lightweight model and the RFC 4604 host rules for Source-Specific Multicast for IP, RFC 4607) over IGMPv2 (RFC 2236), and DHCP (RFC 2131) with Node-specific Client
@@ -407,6 +407,7 @@ python test/harness.py check                       the checks that need no build
 python test/harness.py format                      clang-format over the changed C files
 python test/harness.py trace                       measure the traceability matrix and write its register
 python test/harness.py fuzz 60                     replay the seeds and the mutated inputs, then search for 60 seconds; needs clang
+python test/harness.py verify                      the machine code of each compiler, compared; needs Linux, gcc, clang and llvm-objdump
 python test/harness.py footprint                   the memory of each unit
 python test/harness.py docs                        the generated parts of docs/index.html
 python test/harness.py ci                          wait for the workflows of the last commit; needs gh
@@ -448,6 +449,28 @@ runs the vectors of NIST, of Project Wycheproof and of the RFCs. The coverage is
 
 [docs/verification.md](docs/verification.md) has what DO-178C, DO-330, ISO 26262-8, IEC 61508-3 and NIST IR 8397 ask for
 about the code and the tools, the evidence for each, and what is open.
+
+### The machine code obeys the RFCs
+
+A test shows that the build of one compiler obeys a clause. The program on the wire is what your compiler made of the source.
+So `harness.py verify` builds the library many ways and compares the machine code: GCC, the newest GCC and Clang, for 64 bits
+and for 32 bits, with link-time optimization and with none. CI has a job of its own for it, and the job fails at the first
+difference:
+
+| Part     | What must be true                                                                                                                                                         |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Behavior | Each build replays the same frames and messages, and sends the same octets, with the same statuses, verdicts and answers                                                  |
+| IR       | The machine code of each function is what its LLVM IR gives, so a person can read the IR and know the program                                                             |
+| Code     | Each clause of an RFC or of a NIST document that has code in `src/` has machine code in each build of a configuration that compiles it, and each instruction has a source |
+| LTO      | The link gets a table of symbols from the build with no LTO. The image must define each one, and the other parts read that image                                          |
+
+The job keeps a file for each function that carries a clause. It has the text of the clauses, the IR, and the instructions of
+each compiler, so an auditor can follow a rule from the RFC to the machine. `clauses.tsv` has each clause with the number of
+its instructions in each build, or the caller that the compiler folded it into.
+
+The other jobs of that workflow prove that it can fail. They plant a defect of each kind: a value that one compiler or one word size gets wrong, an object that its
+IR does not give, a function that LTO drops, a clause that nobody calls, and an instruction with no source. The comparison
+must stop at each one.
 
 ### Traceability
 

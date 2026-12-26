@@ -11,6 +11,7 @@ seeds of the random numbers are fixed, so each run writes the same files.
   t*.bin  sequences of TCP segments, for a new connection, one in TIME-WAIT and one in SYN-SENT
   u*.bin  areas of UDP options, and fragments of UDP datagrams (RFC 9868)
   i*.bin  ICMP errors that quote a TCP segment
+  l*.bin  datagrams and fragments with the security options of RFC 1108
 """
 import os
 import random
@@ -141,7 +142,33 @@ def icmp_frames(rng, _):
     return [icmp_frame(rng) for _ in range(rng.choice([1, 2, 6]))]
 
 
-GROUPS = (("t", tcp_frames, 9293, 6000), ("u", udp_frames, 9868, 6000), ("i", icmp_frames, 5927, 4000))
+def label(rng):
+    """The option octets of one header, each length and each octet near a rule of RFC 1108."""
+    out = b""
+    for _ in range(rng.choice([0, 1, 1, 1, 2, 3])):
+        kind = rng.choice([130, 130, 130, 133, 1, 7])
+        flags = bytes(rng.choice([0, 1, 2, 0x80, 0x81, 0xF8, 0xF9, 4, rng.randrange(256)]) for _ in range(rng.choice([0, 0, 1, 1, 2, 3])))
+        body = bytes([rng.choice([0x3D, 0x5A, 0x5A, 0x96, 0xAB, 0xF1, rng.randrange(256)])]) + flags
+        length = len(body) + 2 if rng.random() < 0.8 else rng.randrange(12)
+        out += bytes([kind]) if kind == 1 else bytes([kind, length]) + body
+    out = out[:40]
+    return out + bytes(rng.choice([0, 1]) for _ in range(-len(out) % 4))
+
+
+def label_frames(rng, _):
+    out = []
+    for _ in range(rng.choice([1, 2, 4])):
+        proto, payload = rng.choice([(6, sc.tcp(rng.choice([0x02, 0x10, 0x04]))), (17, sc.udp(b"x")), (1, sc.icmp4(8, 0, 1, b"idemip")), (253, bytes(9))])
+        quoted = sc.ip4(17, sc.udp(b"x"), src=sc.LOCAL_IP4, dst=sc.REMOTE_IP4, options=label(rng))
+        if rng.random() < 0.2:
+            proto, payload = 1, sc.icmp4(12, rng.choice([0, 1, 1]), rng.choice([130, 130, 131, 20]) << 24, quoted)
+        more = {"flags": 1} if rng.random() < 0.1 else {"offset": 1} if rng.random() < 0.1 else {}
+        dst = rng.choice([sc.LOCAL_IP4, sc.LOCAL_IP4, sc.LOCAL_IP4, bytes([203, 0, 113, 9])])
+        out.append(LINK4 + sc.ip4(proto, payload, dst=dst, options=label(rng), **more))
+    return out
+
+
+GROUPS = (("t", tcp_frames, 9293, 6000), ("u", udp_frames, 9868, 6000), ("i", icmp_frames, 5927, 4000), ("l", label_frames, 1108, 4000))
 
 
 def write(folder, share=1):

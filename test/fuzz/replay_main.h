@@ -28,8 +28,21 @@ int main(int argc, char **argv)
         fuzz_verbose = 1;
         first = 2;
     }
+    // With this flag, each input gives its name and what the library did, for test/verify/verify.py.
+    static const char traced_flag[sizeof("-t") + MMGR_SWAR_BYTES - 1u] = "-t";
+    if (argc > 1 && EMBED_CALL(cellul.eq, CatenaFinitaCfg, .src = argv[1], .other = traced_flag, .cap = sizeof("-t"),
+                               .ci = EMBED_FALSE))
+    {
+        fuzz_traced = 1;
+        first = 2;
+    }
     for (int i = first; i < argc; i++)
     {
+        if (fuzz_traced)
+        {
+            (void)IDEMIP_OS_PRINT(IDEMIP_OS_OUT, TEXT_SPEC(TEXT_LIT("input "), MMGR_STR, TEXT_LIT("\n")),
+                                  MMGR_VSTR(argv[i]));
+        }
         if (fuzz_verbose)
         {
             (void)IDEMIP_OS_PRINT(IDEMIP_OS_OUT, TEXT_SPEC(MMGR_STR, TEXT_LIT("\n")), MMGR_VSTR(argv[i]));
