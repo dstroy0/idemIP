@@ -1122,6 +1122,34 @@ void test_a_completed_ipv6_datagram_returns_its_descriptors(void)
     TEST_ASSERT_EQUAL_INT(released + 2, g_released);
 }
 
+// RFC 4862 sec 5.5.4: "A preferred address becomes deprecated when its preferred lifetime expires." No unit of this
+// interface configures addresses, so the tick itself ages the one of the caller.
+void test_the_service_phase_ages_an_address_of_the_caller(void)
+{
+    NetifIo *const ni = IDEMIP_NETIF_IO(netif_mem);
+    give_the_interface_an_ipv6_address();
+    static const uint32_t at[3] = {3600000u, 3601000u, 7201000u};
+    for (unsigned i = 0u; i < 3u; i++)
+    {
+        open_tick(work_a, at[i]);
+        TEST_ASSERT_TRUE(run_phase(work_a, Tick.drain));
+        embed_bool aged = EMBED_FALSE;
+        for (Tick.service(work_a); IDEMIP_TICK_IO(work_a)->status == IDEMIP_OK; Tick.service(work_a))
+        {
+            aged = (embed_bool)(aged || IDEMIP_TICK_IO(work_a)->unit == IDEMIP_TICK_UNIT_NETIF);
+        }
+        TEST_ASSERT_EQUAL_INT(i != 0u, aged);
+        ni->addr6_args = (NetifAddr6Args){.index = 0u, .slot = 0u};
+        Netif.get_addr6(netif_mem);
+        TEST_ASSERT_EQUAL_INT((i == 2u) ? IDEMIP_ERR : IDEMIP_OK, ni->status);
+        if (i != 2u)
+        {
+            TEST_ASSERT_EQUAL_INT((i == 0u) ? IDEMIP_NETIF_ADDR6_PREFERRED : IDEMIP_NETIF_ADDR6_DEPRECATED,
+                                  ni->addr6_state);
+        }
+    }
+}
+
 // RFC 9777 sec 6.1: a join sends a State Change Report at once, and "[Robustness Variable] - 1
 // retransmissions are scheduled, through a Retransmission Timer". The service phase runs that timer
 // down. With no group joined, t_service_mld6 meets only an empty table, where every path reports

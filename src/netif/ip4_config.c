@@ -492,7 +492,8 @@ static void conf_withdraw(uint8_t *work, uint8_t index)
     {
         return;
     }
-    // A new address needs its test, and the send path has room by then. So the list has a place for each one.
+    // A new address needs its test, and the send path has room by then. So the list has a place for each one,
+    // and the full list is not measured.
     if (ctx->gone_count < IDEMIP_IP4_ADDRESSES) // GCOVR_EXCL_BR_LINE
     {
         ctx->gone[ctx->gone_count] = one;

@@ -267,9 +267,8 @@ static embed_bool t_drain_one(uint8_t *work, uint8_t netif)
 {
     const TickCtx *const ctx = T_CTX(work);
     TickIfRow *row = T_IF_AT(work, netif);
-    // Not measured on the dispatch half: a build with no dispatch borrow has nothing to hand a frame
-    // to, and Tick.bind refuses one. The ring half is what an interface with none is stepped over by.
-    if (row->f.dma == NULL || ctx->dispatch == NULL) // GCOVR_EXCL_BR_LINE
+    // An interface with no ring, and a tick with no dispatch to hand a frame to.
+    if (row->f.dma == NULL || ctx->dispatch == NULL)
     {
         return EMBED_FALSE;
     }
@@ -521,10 +520,9 @@ static embed_bool t_service_nd6(uint8_t *work, uint8_t netif)
         return EMBED_FALSE;
     }
     io->netif = netif;
-    // Not measured on the empty arm: the sweep reports a step for a solicitation it owes as well as
-    // for a frame it hands back, and the two are told apart here - a step carrying a length is a
-    // frame, and every other step of the unit is the one that carries none.
-    if (nd->len != 0u) // GCOVR_EXCL_BR_LINE
+    // The sweep reports a step for a solicitation it owes as well as for a frame it hands back. A step
+    // with a length is a frame.
+    if (nd->len != 0u)
     {
         t_hold(work, netif, nd->desc, nd->len);
     }
@@ -595,8 +593,7 @@ static embed_bool t_service_mld6(uint8_t *work)
     IDEMIP_MLD6_IO(ctx->mld6)->tick_args.now_ms = ctx->now_ms;
     IDEMIP_MLD6_IO(ctx->mld6)->tick_args.rand = ctx->rand;
     Mld6.tick(ctx->mld6);
-    return (embed_bool)(IDEMIP_MLD6_IO(ctx->mld6)->status == IDEMIP_OK && // GCOVR_EXCL_BR_LINE
-                        IDEMIP_MLD6_IO(ctx->mld6)->expired != 0u);
+    return (embed_bool)(IDEMIP_MLD6_IO(ctx->mld6)->expired != 0u);
 }
 
 #endif // IDEMIP_ENABLE_IPV6
@@ -643,8 +640,7 @@ static embed_bool t_service_netif(uint8_t *work)
     }
     IDEMIP_NETIF_IO(ctx->netif)->now_ms = ctx->now_ms;
     Netif.tick(ctx->netif);
-    return (embed_bool)(IDEMIP_NETIF_IO(ctx->netif)->status == IDEMIP_OK && // GCOVR_EXCL_BR_LINE
-                        IDEMIP_NETIF_IO(ctx->netif)->aged != 0u);           // GCOVR_EXCL_BR_LINE
+    return (embed_bool)(IDEMIP_NETIF_IO(ctx->netif)->aged != 0u);
 #else
     (void)work;
     return EMBED_FALSE;

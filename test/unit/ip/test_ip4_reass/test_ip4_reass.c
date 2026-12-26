@@ -1208,6 +1208,17 @@ void test_a_last_fragment_below_what_is_held_is_refused(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, hold_frag(work_a, fr(1, 1u, 8u, 0), 312u));
 }
 
+// The same where a last fragment is there, and the second one ends below it.
+void test_a_second_last_fragment_below_the_first_is_refused(void)
+{
+    Ip4Reass.clear(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(0, 2u, 8u, 0), 321u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, hold_frag(work_a, fr(1, 1u, 8u, 0), 322u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, hold_frag(work_a, fr(2, 0u, 16u, 1), 323u));
+    TEST_ASSERT_TRUE(IDEMIP_IP4_REASS_IO(work_a)->complete);
+    TEST_ASSERT_EQUAL_UINT16(24u, IDEMIP_IP4_REASS_IO(work_a)->total_len);
+}
+
 // The header carries the fields the row is keyed and indexed on, so it goes through the RFC 1122
 // sec 3.2.1 checks first. A header the caller says is shorter than its own Total Length, and one
 // whose checksum does not hold, are both refused.

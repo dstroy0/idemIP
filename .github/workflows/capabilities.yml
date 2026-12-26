@@ -433,6 +433,10 @@ jobs:
       - name: Check for state a unit writes and never reads
         run: python3 tools/dev_env/deadstate.py
 
+      # A marked line is not in the coverage, so each mark says why no test can reach it.
+      - name: Check that each mark which takes code out of the coverage has a reason
+        run: python3 tools/dev_env/marks.py
+
       # A gate that cannot fail says nothing when it passes. A defect of each kind goes into a copy of the
       # tree, and the gate must name it. Each function of a gate goes empty, and that must show too.
       - name: Prove that each gate above finds its defects

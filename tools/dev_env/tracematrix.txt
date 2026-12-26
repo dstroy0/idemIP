@@ -1806,7 +1806,7 @@ src/arp/arp_table.c:arp_hold_link 7e530b42100b a6b0f10b2086
 src/arp/arp_table.c:arp_hold_unlink f7066701aba2 a6b0f10b2086
 src/arp/arp_table.c:arp_learn f80067fd19a9 098e8564ac62
 src/arp/arp_table.c:arp_ready f6130190a821 4dc9d941a88c
-src/arp/arp_table.c:arp_row_find 46215dd64eff 0bb3feaed687
+src/arp/arp_table.c:arp_row_find aacf868258c7 0bb3feaed687
 src/arp/arp_table.c:arp_row_free 05a356a27939 b2824178c3d7
 src/arp/arp_table.c:arp_row_open ee6b3b9e989b 0bb3feaed687
 src/arp/arp_table.c:arp_row_take 1826ce0ed576 0bb3feaed687
@@ -3004,7 +3004,7 @@ src/ip/ip4_reass.c:ip4_reass_hole_thread c7fd8d59aa69 b7e604d01879
 src/ip/ip4_reass.c:ip4_reass_holes e0222cc066c7 b7e604d01879
 src/ip/ip4_reass.c:ip4_reass_reached 3f5a02793236 d888a05835dc
 src/ip/ip4_reass.c:ip4_reass_row_alloc b964503d953e b7e604d01879
-src/ip/ip4_reass.c:ip4_reass_take aa7133dfbc44 b7e604d01879
+src/ip/ip4_reass.c:ip4_reass_take 5d98cfde0719 b7e604d01879
 src/ip/ip4_reass.c:ip4_reass_too_long be8481070d47 b7e604d01879
 src/ip/ip4_reass.c:ip4_reass_write 13c4ddebce60 b7e604d01879
 src/ip/ip4_route.c:idemip_ip4_route_add 19e190fb897a a93da460f2fc
@@ -3103,7 +3103,7 @@ src/ip/ip6_reass.c:idemip_ip6_reass_tick 4bfda89b18ae baec9577743e
 src/ip/ip6_reass.c:ip6_reass_abandon 09d18182dcf2 8d0adf45938e
 src/ip/ip6_reass.c:ip6_reass_carve e187cf38d601 636d8331250d
 src/ip/ip6_reass.c:ip6_reass_fields 514e1ca95c4f 636d8331250d
-src/ip/ip6_reass.c:ip6_reass_file cb2e90f354ee 636d8331250d
+src/ip/ip6_reass.c:ip6_reass_file 69acfed63366 636d8331250d
 src/ip/ip6_reass.c:ip6_reass_free_holes 42834375cf65 8d0adf45938e
 src/ip/ip6_reass.c:ip6_reass_match 8702614cefca 636d8331250d
 src/ip/ip6_reass.c:ip6_reass_past_end 924ab91329f1 636d8331250d
@@ -3520,7 +3520,7 @@ src/nd/slaac.c:slaac_find_prefix ddd4efc6afd1 fe710f2144e1
 src/nd/slaac.c:slaac_form_global 0b955dea8d5c fe710f2144e1
 src/nd/slaac.c:slaac_free_slot 025008436953 fe710f2144e1
 src/nd/slaac.c:slaac_has_preferred_temporary 0543b75b442a 9fdad41ab1e7
-src/nd/slaac.c:slaac_iid_ok bdbde065e813 fe710f2144e1
+src/nd/slaac.c:slaac_iid_ok 5c27acfed6c4 fe710f2144e1
 src/nd/slaac.c:slaac_is_link_local 7feebbdda158 9fdad41ab1e7
 src/nd/slaac.c:slaac_lower a3bedfb696a2 ebf663a28b45
 src/nd/slaac.c:slaac_on_prefix b79c9abd2048 fe710f2144e1
@@ -3978,7 +3978,7 @@ src/tcp/tcp_out.c:tcp_out_quiet 5493556e8d7b b09be12e9450
 src/tcp/tcp_out.c:tcp_out_rack_after fec7bd1d172c ea1b97ca1533
 src/tcp/tcp_out.c:tcp_out_rack_any_lost 8dbfb354f60f aaa14f06dbd1
 src/tcp/tcp_out.c:tcp_out_rack_append cb5b3a281c70 55b2b25e318f
-src/tcp/tcp_out.c:tcp_out_rack_arm 70029e7a4c6a e46341b0b39c
+src/tcp/tcp_out.c:tcp_out_rack_arm c1a68f107d26 e46341b0b39c
 src/tcp/tcp_out.c:tcp_out_rack_begin 760373b9db5a 74bab5ccd2c7
 src/tcp/tcp_out.c:tcp_out_rack_detect 31099482c6e0 ea1b97ca1533
 src/tcp/tcp_out.c:tcp_out_rack_free 66fade10bef2 55b2b25e318f
@@ -4334,6 +4334,7 @@ test_chacha20_poly1305_ssh.test_a_packet_in_parts_opens
 test_chacha20_poly1305_ssh.test_a_part_that_has_no_place
 test_chacha20_poly1305_ssh.test_the_order_of_a_packet_in_parts
 test_chacha20_rng.test_a_platform_with_no_octets
+test_chacha20_rng.test_a_spent_key_with_no_next_one
 test_chacha20_rng.test_each_length_gives_the_values_of_openssl
 test_chacha20_rng.test_the_octets_from_one_key
 test_chacha20_rng.test_the_old_key_is_not_there
@@ -5547,6 +5548,7 @@ test_ip4_reass.test_a_partially_overlapping_fragment_abandons_the_datagram
 test_ip4_reass.test_a_refused_fragment_consumes_nothing
 test_ip4_reass.test_a_refused_hold_reports_no_row
 test_ip4_reass.test_a_row_index_fits_the_published_terminator
+test_ip4_reass.test_a_second_last_fragment_below_the_first_is_refused
 test_ip4_reass.test_a_second_last_fragment_of_a_different_length_is_refused
 test_ip4_reass.test_a_whole_datagram_flushes_its_buffer_identifier
 test_ip4_reass.test_a_whole_datagram_with_no_row_names_none
@@ -5817,6 +5819,7 @@ test_ip6_reass.test_a_first_fragment_ending_in_no_next_header_is_taken
 test_ip6_reass.test_a_first_fragment_that_takes_the_packet_past_the_payload_field_is_discarded
 test_ip6_reass.test_a_first_fragment_whose_chain_runs_off_the_end_is_a_header_chain_problem
 test_ip6_reass.test_a_fragment_header_outside_the_packet_is_refused
+test_ip6_reass.test_a_fragment_header_past_the_places_of_the_unit_is_refused
 test_ip6_reass.test_a_fragment_past_the_end_a_last_fragment_fixed_abandons_the_packet
 test_ip6_reass.test_a_fragment_splits_a_hole_in_two
 test_ip6_reass.test_a_full_datagram_table_reports_busy
@@ -6856,6 +6859,7 @@ test_resolver_link.test_a_server_that_refuses_a_connection
 test_resolver_link.test_a_server_with_no_path_is_a_silent_one
 test_resolver_link.test_a_static_address_gets_the_servers_of_its_network
 test_resolver_link.test_a_stream_with_segments_in_another_order
+test_resolver_link.test_an_error_about_a_connection_is_for_the_resolver
 test_resolver_link.test_octets_past_the_window_end_the_connection
 test_resolver_link.test_the_servers_go_with_the_lease
 test_router_link.test_a_node_sends_from_the_address_of_the_network
@@ -7616,6 +7620,7 @@ test_tick.test_the_drain_takes_every_waiting_frame
 test_tick.test_the_flush_phase_reports_its_units_in_order
 test_tick.test_the_published_offsets_are_ordered_and_fit
 test_tick.test_the_ring_still_receives_after_a_retained_frame_is_released
+test_tick.test_the_service_phase_ages_an_address_of_the_caller
 test_tick.test_the_service_phase_hands_neighbor_discovery_the_random_word
 test_tick.test_the_service_phase_reports_its_units_in_dependency_order
 test_tick.test_the_service_phase_runs_the_mld_report_delay_down

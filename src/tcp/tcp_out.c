@@ -2628,7 +2628,8 @@ static void tcp_out_rack_arm(TcpOutIo *io, uint32_t timeout, embed_bool acked)
     const uint32_t deadline = io->ctl.rack_deadline;
     io->ctl.rack_timer = (uint8_t)IDEMIP_TCP_RACK_TIMER_NONE;
     io->ctl.rack_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
-    if ((acked || probe) && tcp_out_tlp_arm(io) && !acked)
+    const embed_bool armed = (embed_bool)((acked || probe) && tcp_out_tlp_arm(io));
+    if (armed && !acked)
     {
         io->ctl.rack_deadline = deadline; // the PTO that runs keeps its deadline
     }

@@ -596,8 +596,7 @@ static int ip6_select_cmp_dest(uint8_t *work, uint8_t ia, uint8_t ib, uint8_t *r
     // Not measured on the second half: rule 1 above returns when one of the two has a source and the
     // other does not, so by here they either both have one or neither does, and the first test
     // decides it. Both are written because the pair is what sec 6 makes the rules inapplicable for.
-    embed_bool sourced = (da->source != IDEMIP_IP6_SELECT_NONE && // GCOVR_EXCL_BR_LINE
-                          db->source != IDEMIP_IP6_SELECT_NONE)   // GCOVR_EXCL_BR_LINE
+    embed_bool sourced = (da->source != IDEMIP_IP6_SELECT_NONE && db->source != IDEMIP_IP6_SELECT_NONE)
                              ? EMBED_TRUE
                              : EMBED_FALSE; // GCOVR_EXCL_BR_LINE
     if (sourced)

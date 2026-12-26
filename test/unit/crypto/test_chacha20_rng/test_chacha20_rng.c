@@ -133,6 +133,17 @@ void test_the_octets_from_one_key(void)
     TEST_ASSERT_EQUAL_UINT32(200u, g_noise_count);
 }
 
+// A key that gave its octets is spent. Where the platform then has nothing, the old key gives no more.
+void test_a_spent_key_with_no_next_one(void)
+{
+    rng_begin(NOISE_GOOD);
+    TEST_ASSERT_TRUE(chacha20_rng.fill(WORK, g_out, IDEMIP_RNG_RESEED_BYTES - 1u));
+    noise_set(NOISE_NONE);
+    g_out[0] = 9u;
+    TEST_ASSERT_FALSE(chacha20_rng.fill(WORK, g_out, 1u));
+    TEST_ASSERT_EQUAL_HEX8(9u, g_out[0]);
+}
+
 // A platform that gives nothing stops the generator, and what it left there is no key.
 void test_a_platform_with_no_octets(void)
 {

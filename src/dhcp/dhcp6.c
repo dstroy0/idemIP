@@ -1008,7 +1008,7 @@ static size_t dhcp6_write(uint8_t *work, uint8_t type, uint8_t *out, size_t cap)
     {
         // sec 18.2.2 and sec 18.2.4 reach REQUESTING and RENEWING only through an Advertise or a Reply
         // whose Server Identifier was recorded, and sec 18.2.7 and sec 18.2.8 refuse a Release or a
-        // Decline without one, so this holds a case the state machine does not produce.
+        // Decline without one, so this holds a case the state machine does not produce, and it is not measured.
         if (ctx->server_duid_len == 0u) // GCOVR_EXCL_BR_LINE
         {
             return 0u; // GCOVR_EXCL_LINE

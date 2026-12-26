@@ -65,6 +65,7 @@ extern void test_a_fragment_past_the_total_length_field_is_refused(void);
 extern void test_a_fragment_past_the_total_data_length_is_refused(void);
 extern void test_a_second_last_fragment_of_a_different_length_is_refused(void);
 extern void test_a_last_fragment_below_what_is_held_is_refused(void);
+extern void test_a_second_last_fragment_below_the_first_is_refused(void);
 extern void test_a_malformed_header_is_refused(void);
 extern void test_a_refused_fragment_consumes_nothing(void);
 extern void test_two_borrows_reassemble_independently(void);
@@ -189,14 +190,15 @@ int main(void)
   run_test(test_a_fragment_past_the_total_data_length_is_refused, "test_a_fragment_past_the_total_data_length_is_refused", 1180);
   run_test(test_a_second_last_fragment_of_a_different_length_is_refused, "test_a_second_last_fragment_of_a_different_length_is_refused", 1191);
   run_test(test_a_last_fragment_below_what_is_held_is_refused, "test_a_last_fragment_below_what_is_held_is_refused", 1203);
-  run_test(test_a_malformed_header_is_refused, "test_a_malformed_header_is_refused", 1214);
-  run_test(test_a_refused_fragment_consumes_nothing, "test_a_refused_fragment_consumes_nothing", 1237);
-  run_test(test_two_borrows_reassemble_independently, "test_two_borrows_reassemble_independently", 1254);
-  run_test(test_a_hold_is_a_function_of_its_borrow_alone, "test_a_hold_is_a_function_of_its_borrow_alone", 1274);
-  run_test(test_clear_drops_a_reassembly_in_progress, "test_clear_drops_a_reassembly_in_progress", 1295);
-  run_test(test_rfc3168_the_ecn_field_of_two_fragments, "test_rfc3168_the_ecn_field_of_two_fragments", 1324);
-  run_test(test_rfc3168_only_a_held_fragment_counts, "test_rfc3168_only_a_held_fragment_counts", 1356);
-  run_test(test_the_wait_reaches_the_end_of_a_datagram, "test_the_wait_reaches_the_end_of_a_datagram", 1383);
+  run_test(test_a_second_last_fragment_below_the_first_is_refused, "test_a_second_last_fragment_below_the_first_is_refused", 1212);
+  run_test(test_a_malformed_header_is_refused, "test_a_malformed_header_is_refused", 1225);
+  run_test(test_a_refused_fragment_consumes_nothing, "test_a_refused_fragment_consumes_nothing", 1248);
+  run_test(test_two_borrows_reassemble_independently, "test_two_borrows_reassemble_independently", 1265);
+  run_test(test_a_hold_is_a_function_of_its_borrow_alone, "test_a_hold_is_a_function_of_its_borrow_alone", 1285);
+  run_test(test_clear_drops_a_reassembly_in_progress, "test_clear_drops_a_reassembly_in_progress", 1306);
+  run_test(test_rfc3168_the_ecn_field_of_two_fragments, "test_rfc3168_the_ecn_field_of_two_fragments", 1335);
+  run_test(test_rfc3168_only_a_held_fragment_counts, "test_rfc3168_only_a_held_fragment_counts", 1367);
+  run_test(test_the_wait_reaches_the_end_of_a_datagram, "test_the_wait_reaches_the_end_of_a_datagram", 1394);
 
   return UNITY_END();
 }

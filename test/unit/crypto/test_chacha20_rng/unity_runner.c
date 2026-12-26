@@ -11,6 +11,7 @@ extern void tearDown(void);
 extern void test_each_length_gives_the_values_of_openssl(void);
 extern void test_the_old_key_is_not_there(void);
 extern void test_the_octets_from_one_key(void);
+extern void test_a_spent_key_with_no_next_one(void);
 extern void test_a_platform_with_no_octets(void);
 
 
@@ -76,7 +77,8 @@ int main(void)
   run_test(test_each_length_gives_the_values_of_openssl, "test_each_length_gives_the_values_of_openssl", 81);
   run_test(test_the_old_key_is_not_there, "test_the_old_key_is_not_there", 99);
   run_test(test_the_octets_from_one_key, "test_the_octets_from_one_key", 120);
-  run_test(test_a_platform_with_no_octets, "test_a_platform_with_no_octets", 137);
+  run_test(test_a_spent_key_with_no_next_one, "test_a_spent_key_with_no_next_one", 137);
+  run_test(test_a_platform_with_no_octets, "test_a_platform_with_no_octets", 148);
 
   return UNITY_END();
 }

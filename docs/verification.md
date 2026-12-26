@@ -30,12 +30,21 @@ The rows are the objectives of DO-178C Tables A-5 to A-7 that the code can answe
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------- |
 | Test procedures and results are right (A-7 1 and 2)  | The fault check: a linked function goes empty, and a case must fail                                                                   | done    |
 | Each requirement has a test (A-7 3 and 4)            | [The traceability matrix](traceability.md). Its register has the clauses that are open                                                | in work |
-| Statement and decision coverage (A-7 6 and 7)        | 100 % of the lines and the branches of `src/`, which CI checks                                                                        | done    |
-| Modified condition/decision coverage (A-7 5)         | GCC 14 can measure it                                                                                                                 | open    |
+| Statement and decision coverage (A-7 6 and 7)        | CI fails below 100 % of the lines and the branches of `src/` with no mark. The marked code is below                                   | done    |
+| Modified condition/decision coverage (A-7 5)         | CI fails where a condition of `src/` with no mark does not show its own effect. GCC 14 measures it, as masking MC/DC                  | done    |
 | Data coupling and control coupling (A-7 8)           | `test/unwired_entries.py` has each entry with no caller, and `deadstate.py` each field with no reader. A measure in the tests is open | open    |
 | Object code that has no source (A-7 9)               | None                                                                                                                                  | open    |
 | Robust against input that is not valid (A-6 2 and 4) | Cases for each operand that is not valid, the sanitizers, and the fuzzer on the receive path                                          | in work |
 | Accurate: stack, time, overflow (A-5 6)              | The undefined behavior sanitizer, and the determinism builds. A bound of the stack is open                                            | in work |
+
+### The code that no test reaches
+
+Some code of `src/` is there for a state that the rest of the library does not let happen. A mark takes such a line out of
+the coverage, so the 100 % above is of the code with no mark. DO-178C sec 6.4.4.3 asks for a reason for each one.
+`tools/dev_env/marks.py` fails for a mark with no reason in a comment, and for a mark that hides nothing. CI prints how
+much the marks hide. With them counted, the tests take 99.7 % of the lines and 99.0 % of the branches.
+
+That each reason is true is not proven by a tool. It is a review, and nobody independent of the author did it.
 
 ## The minimum of NIST IR 8397
 

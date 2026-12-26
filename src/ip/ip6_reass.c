@@ -507,12 +507,9 @@ typedef struct
 // named, or names more octets than the buffer holds, or seats its fragment data past sixteen bits.
 static embed_bool ip6_reass_fields(const uint8_t *pkt, size_t len, size_t fh, Ip6ReassFields *f)
 {
-    // The third test is not measured: sec 3's Payload Length is sixteen bits, so a packet cannot
-    // carry the octets a Fragment header seated past IP6_REASS_INFINITY would need, and the second
-    // test refuses it against the caller's own length first. It is written because the offsets this
-    // unit holds are sixteen bits wide and a caller's offset is not.
+    // The offsets that this unit holds are 16 bits wide, and the offset and the length of a caller are not.
     if (fh < IDEMIP_IPV6_HDR_LEN || fh + IDEMIP_IP6_FRAG_HDR_LEN > len ||
-        fh + IDEMIP_IP6_FRAG_HDR_LEN > IP6_REASS_INFINITY) // GCOVR_EXCL_BR_LINE
+        fh + IDEMIP_IP6_FRAG_HDR_LEN > IP6_REASS_INFINITY)
     {
         return EMBED_FALSE;
     }
@@ -636,16 +633,12 @@ static void ip6_reass_file(uint8_t *work)
         Ip6ReassDatagram *dg = IP6_REASS_DATAGRAM_AT(work, d);
         embed_bool inconsistent = EMBED_FALSE;
         //
-        // The second last fragment naming a different end is written out because sec 4.5 fixes the
-        // length there and two fragments cannot fix it twice, and the equal case is not measured: a
-        // second M-zero fragment ending where the first one did begins at a multiple of eight below
-        // that end, so it is either the same fragment again, which the duplicate above drops, or one
-        // covering octets already held, which the overlap above abandons. Neither reaches here.
+        // Sec 4.5 fixes the length at the last fragment, and two fragments cannot fix it twice. A second
+        // one that ends where the first one did does not come here: it is the same fragment again, which
+        // the duplicate above drops, or it covers octets that are held, which the overlap above abandons.
         if (!f.more)
         {
-            inconsistent = (embed_bool)(ip6_reass_past_end(work, d, f.end) ||
-                                        (dg->last_seen &&                   // GCOVR_EXCL_BR_LINE
-                                         (uint32_t)dg->frag_end != f.end)); // GCOVR_EXCL_BR_LINE
+            inconsistent = (embed_bool)(dg->last_seen || ip6_reass_past_end(work, d, f.end));
         }
         else if (dg->last_seen && f.end > (uint32_t)dg->frag_end)
         {

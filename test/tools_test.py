@@ -38,7 +38,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PARTS = ("src", "test", "tools", "docs/learn", ".github", "CMakeLists.txt")
 WORKERS = min(8, os.cpu_count() or 4)
 
-Gate = collections.namedtuple("Gate", "command files needs limits elsewhere", defaults=("",))
+# @c elsewhere has the functions of a gate that another proof drives.
+Gate = collections.namedtuple("Gate", "command files needs limits elsewhere", defaults=((),))
 Need = collections.namedtuple("Need", "text plant says")
 
 
@@ -238,6 +239,21 @@ QUOTATIONS = Gate(
      "A quotation that starts with punctuation is not checked. The tool prints how many there are.",
      "It compares words. That the clause is the right one is for the traceability matrix and a person."])
 
+MARKS = Gate(
+    ["tools/dev_env/marks.py"], ["tools/dev_env/marks.py"],
+    [
+        Need("a mark in a function with no comment that says why",
+             add("src/ip/ipv4.c", "\nint planted(int one);\nint planted(int one)\n{\n    return one; // GCOVR_EXCL_LINE\n}\n"),
+             r"src/ip/ipv4\.c:\d+: a mark with no reason"),
+        Need("a mark whose comment gives another matter",
+             add("src/ip/ipv4.c", "\n// This one gives the number back.\nint planted(int one);\nint planted(int one)\n{\n"
+                                  "    // The caller measured it.\n    return one; // GCOVR_EXCL_BR_LINE\n}\n"),
+             r"src/ip/ipv4\.c:\d+: a mark with no reason"),
+    ],
+    ["It reads that a reason is there. That the reason is true is for a person.",
+     "A mark that hides nothing shows only with the reports of gcovr. `build_proof.py marks` has the proof of that part."],
+    ("lines_of",))
+
 ELSEWHERE = {
     "test/harness_test.py": "these are the cases of test/harness_build.py",
     "test/tracematrix_test.py": "these are the cases of the traceability tools",
@@ -251,7 +267,7 @@ ELSEWHERE = {
     "test/fuzz/mutate.py": "it writes inputs, and it judges nothing",
 }
 GATES = collections.OrderedDict([("guards", GUARDS), ("deadstate", DEADSTATE), ("counters", COUNTERS), ("entries", ENTRIES),
-                                 ("suites", SUITES), ("quotations", QUOTATIONS)])
+                                 ("suites", SUITES), ("quotations", QUOTATIONS), ("marks", MARKS)])
 
 
 # --- the proof ------------------------------------------------------------------------
@@ -465,7 +481,7 @@ def prove(only):
                 jobs.append((name + ": " + need.text, lambda gate=gate, need=need: meets(copies.mine(), copies, gate, need)))
             jobs.append((name + ": an empty tree", lambda gate=gate: nothing_to_read(copies.mine(), copies, gate)))
             source = read(copies.first, gate.files[0])
-            for function in used_by_main(source, ENTRY.get(name, "main")):
+            for function in sorted(set(used_by_main(source, ENTRY.get(name, "main"))) - set(gate.elsewhere)):
                 jobs.append((name + ": " + function, lambda name=name, gate=gate, function=function: idle(copies.mine(), copies, name, gate, function)))
         said = list(pool.map(lambda job: (job[0], job[1]()), jobs)) if not bad else []
         bad += ["%s: %s" % one for one in said if one[1]]

@@ -172,6 +172,7 @@ static struct
     embed_bool swaps;  // the second segment comes before the first one too
     embed_bool stays;  // it does not close when the client does
     embed_bool stray;  // a message about no question is in front of the first reply
+    embed_bool blames; // a router says that the host of the server is not there, and it is
 } g_tcp;
 
 static void speak(Call *c, uint8_t flags, uint32_t seq, const uint8_t *data, size_t len)
@@ -269,6 +270,33 @@ static void hang_up(Call *c)
     c->snd_nxt++;
 }
 
+// RFC 1122 sec 4.2.3.9 has code 1 as a soft error, so the connection goes on. The application hears nothing of it.
+static void blame(const uint8_t *quoted)
+{
+    static uint8_t frame[FRAME];
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = frame, .val = 0, .bytes = sizeof frame);
+    uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    uint8_t *const icmp = ip + IDEMIP_IPV4_HDR_LEN;
+    const size_t quote = IDEMIP_IPV4_HDR_LEN + IDEMIP_TCP_HDR_LEN;
+    idemip_eth_build(frame, g_mac[HOST], g_mac[SERVER], (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    const IdemIpIp4Fields fields = {.total_len = (uint16_t)(IDEMIP_IPV4_HDR_LEN + 8u + quote),
+                                    .ttl = 64u,
+                                    .proto = IDEMIP_IP4_PROTO_ICMP,
+                                    .src = SERVER_IP,
+                                    .dst = idemip_ip4_src(quoted)};
+    idemip_ip4_build(ip, &fields);
+    icmp[0] = 3u;
+    icmp[1] = 1u;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = icmp + 8u, .src = quoted, .bytes = quote);
+    idemip_wr16(icmp + 2u, idemip_cksum(icmp, 8u + quote));
+    take_frame(frame, IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN + 8u + quote);
+    const DispatchIo *const io = IDEMIP_DISPATCH_IO(u.dispatch);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_NONE, io->pcb_kind, "the application heard of the connection");
+#if IDEMIP_ENABLE_TCP_ICMP
+    TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io->tcp_icmp);
+#endif
+}
+
 static void tcp_server(const uint8_t *ip)
 {
     const uint8_t *const seg = ip + IDEMIP_IPV4_HDR_LEN;
@@ -292,6 +320,10 @@ static void tcp_server(const uint8_t *ip)
                     .rcv_nxt = idemip_tcp_seq(seg) + 1u,
                     .snd_nxt = 0x1000u * g_calls};
         const embed_bool refused = (embed_bool)(g_tcp.refuses == c->server);
+        if (g_tcp.blames)
+        {
+            blame(ip);
+        }
         speak(c, (uint8_t)(refused ? IDEMIP_TCP_RST | IDEMIP_TCP_ACK : IDEMIP_TCP_SYN | IDEMIP_TCP_ACK), c->snd_nxt,
               NULL, 0u);
         c->snd_nxt++;
@@ -932,6 +964,22 @@ void test_a_server_that_refuses_a_connection(void)
     run_for(500u);
     TEST_ASSERT_EQUAL_UINT(2u, g_calls);
     TEST_ASSERT_EQUAL_HEX32(SECOND_DNS, g_call[1].server);
+    has_answer(resolve(NAME), ANSWER);
+    all_end();
+#else
+    TEST_IGNORE_MESSAGE("the build has no TCP");
+#endif
+}
+
+void test_an_error_about_a_connection_is_for_the_resolver(void)
+{
+#if IDEMIP_ENABLE_TCP
+    lease_up();
+    g_truncated = EMBED_TRUE;
+    g_tcp.blames = EMBED_TRUE;
+    (void)resolve(NAME);
+    run_for(500u);
+    TEST_ASSERT_EQUAL_UINT(1u, g_calls);
     has_answer(resolve(NAME), ANSWER);
     all_end();
 #else

@@ -109,3 +109,48 @@ jobs:
 
       - name: Check that the evidence of each clause finds a fault in its code
         run: python3 tools/dev_env/tracemutate.py build/mutate build/mutate2 --check
+
+  # Modified condition/decision coverage: each condition of a decision shows its own effect. GCC has it from version 14. The
+  # build of the default compiler is here too, because a mark is idle only where neither of the two compilers needs it.
+  conditions:
+    name: conditions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          submodules: true # include/MMgr, which this tree tracks as a commit and not as files
+
+      - name: Install Ninja, gcovr and GCC 14
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build gcc-14
+          pip install gcovr
+
+      - name: Build the two compilers
+        run: |
+          cmake -S . -B build/cov -G Ninja -DIDEMIP_COVERAGE=ON -DIDEMIP_CRYPTO_ALL=ON
+          cmake -S . -B build/mcdc -G Ninja -DIDEMIP_COVERAGE=ON -DIDEMIP_CRYPTO_ALL=ON -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_C_FLAGS=-fcondition-coverage
+          cmake --build build/cov
+          cmake --build build/mcdc
+
+      - name: Test
+        run: |
+          ctest --test-dir build/cov --output-on-failure --timeout 240 -j 4
+          ctest --test-dir build/mcdc --output-on-failure --timeout 240 -j 4
+
+      - name: Check that each condition of src/ shows its own effect
+        run: >
+          gcovr --merge-mode-functions=separate --gcov-suspicious-hits-threshold=0 --root . --filter src/
+          --gcov-executable gcov-14 --fail-under-line 100 --fail-under-branch 100 --fail-under-condition 100
+          --json build/mcdc.json build/mcdc
+
+      - name: Check that each mark which takes code out of the coverage hides something
+        run: |
+          gcovr --merge-mode-functions=separate --gcov-suspicious-hits-threshold=0 --root . --filter src/ --json build/cov.json build/cov
+          python3 tools/dev_env/marks.py --report build/cov.json --report build/mcdc.json
+
+      # This writes in the build, so it is the last step.
+      - name: Prove that both checks stop at a defect
+        run: |
+          python3 test/build_proof.py conditions build/mcdc
+          python3 test/build_proof.py marks build/mcdc

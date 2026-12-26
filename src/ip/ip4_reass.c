@@ -598,20 +598,14 @@ static void ip4_reass_take(uint8_t *work)
         return;
     }
 
-    // RFC 791 sec 3.2 step (10) fixes TDL, so no octet of this datagram lies at or past it, and a
-    // second last fragment naming a different TDL contradicts the first. A last fragment also cannot
-    // name a TDL below what is already held. None of the three changes on a retry.
-    //
-    // The middle line is not measured. Its TDL test is the same row->total_len != 0u the line above
-    // makes, and the code generated for a short-circuit chain reaches the second test only along the
-    // first one's true path, so the arm where a row has no TDL yet is answered on the line above and
-    // never on this one. Each of the three contradictions has a case that fails if it is removed.
-    if ((row->total_len != 0u && frag_end > (uint32_t)row->total_len) ||
-        (!mf && row->total_len != 0u && frag_end != (uint32_t)row->total_len) || // GCOVR_EXCL_BR_LINE
-        (!mf && frag_end < ip4_reass_end(work, index)))
+    // RFC 791 sec 3.2 step (10) fixes TDL, so no octet of this datagram lies at or past it, and a last
+    // fragment cannot name a TDL below what is already held. A second last fragment with a different
+    // TDL has one of the two: the row holds the first one, which ends at the TDL. Neither changes on
+    // a retry.
+    if ((row->total_len != 0u && frag_end > (uint32_t)row->total_len) || (!mf && frag_end < ip4_reass_end(work, index)))
     {
-        // A row this call opened holds one hole from zero to infinity and no TDL, so none of the
-        // three contradictions above can be its first fragment's answer and the flush is not
+        // A row this call opened holds one hole from zero to infinity and no TDL, so neither of the
+        // two contradictions above can be its first fragment's answer and the flush is not
         // measured. It is here because a row must not be left open by a fragment that was refused.
         if (opened) // GCOVR_EXCL_BR_LINE
         {

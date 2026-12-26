@@ -147,15 +147,15 @@ static uint8_t arp_row_find(uint8_t *work, uint16_t pro, uint32_t spa, uint8_t n
     for (uint8_t i = 0u; i < (uint8_t)IDEMIP_ARP_ENTRIES; i++)
     {
         const ArpEntry *e = ARP_AT(work, i);
+        // RFC 3927 sec 3.2: an address can be a different host on each link, so the row is of one interface.
+        const embed_bool here =
+            (embed_bool)(e->state != (uint8_t)IDEMIP_ARP_STATE_FREE && e->spa == spa && e->netif == netif);
         // Not measured on the protocol: every entry refuses a pair whose protocol is not
         // IDEMIP_ARP_PRO_IPV4 before it reaches this walk, so every row in use is on that one and so
-        // is every lookup. It is written because RFC 826's algorithm is over the pair rather than
+        // is every lookup. It is written because RFC 826 has its algorithm over the pair rather than
         // over the address alone, and a table that matched on the address would answer for the wrong
         // protocol the moment a second one was carried.
-        const embed_bool pair = (embed_bool)(e->state != (uint8_t)IDEMIP_ARP_STATE_FREE && // GCOVR_EXCL_BR_LINE
-                                             e->pro == pro && e->spa == spa);              // GCOVR_EXCL_BR_LINE
-        // RFC 3927 sec 3.2: an address can be a different host on each link, so the row is of one interface.
-        if (pair && e->netif == netif)
+        if (here && e->pro == pro) // GCOVR_EXCL_BR_LINE
         {
             return i;
         }

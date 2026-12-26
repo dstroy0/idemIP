@@ -1198,10 +1198,10 @@ static void d_udp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
             // sec 3.1's "the transmitted checksum MUST NOT be all zeroes" is broken, and it reports
             // the bad-sum one for every other failed sum. Both are written because the two are
             // separate refusals in udplite.h and a reader should see which map to a sum here.
-            const embed_bool bad_sum = (ul->reason == IDEMIP_UDPLITE_REASON_CKSUM_BAD ||
-                                        ul->reason == IDEMIP_UDPLITE_REASON_CKSUM_ZERO) // GCOVR_EXCL_BR_LINE
-                                           ? EMBED_TRUE
-                                           : EMBED_FALSE; // GCOVR_EXCL_BR_LINE
+            const embed_bool bad_sum =
+                (ul->reason == IDEMIP_UDPLITE_REASON_CKSUM_BAD || ul->reason == IDEMIP_UDPLITE_REASON_CKSUM_ZERO)
+                    ? EMBED_TRUE
+                    : EMBED_FALSE; // GCOVR_EXCL_BR_LINE
             d_drop(work, bad_sum ? IDEMIP_DISPATCH_DROP_CKSUM : IDEMIP_DISPATCH_DROP_SHORT);
             d_bump(work, IDEMIP_STAT_UDP_IN_ERRORS);
             return;
@@ -2838,12 +2838,10 @@ static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
         Igmp.find(ctx->igmp);
         return (IDEMIP_IGMP_IO(ctx->igmp)->status == IDEMIP_OK) ? D_DEST_GROUP : D_DEST_DROP;
     }
-    // Not measured on the borrow or on the reported status, here or at the IPv6 twin below. A build
-    // that carries no loopif has no interface with the loopback flag either, so d_on_loopback answers
-    // first and the second half of the test is never asked; and Loopif.owns4 reports ERR only for a
+    // The reported status is not measured, here or at the IPv6 twin below. Loopif.owns4 reports ERR only for a
     // borrow no clear has marked, which Dispatch.bind would not have taken. What the call decides
     // about the address is the owned flag, which is what is read.
-    if (ctx->loopif != NULL && d_on_loopback(work)) // GCOVR_EXCL_BR_LINE
+    if (ctx->loopif != NULL && d_on_loopback(work))
     {
         IDEMIP_LOOPIF_IO(ctx->loopif)->match_args.addr4 = dst;
         Loopif.owns4(ctx->loopif);
@@ -2870,16 +2868,15 @@ static DispatchDest d_ip4_dest(uint8_t *work, const uint8_t *ip4)
         return D_DEST_LOCAL;
     }
     // sec 3.2.1.3 (b)'s {<Network-number>, -1} needs a network number, which is the interface's
-    // address under its netmask, and something to work the broadcast out with. Three tests are not
+    // address under its netmask, and something to work the broadcast out with. Two tests are not
     // measured: an interface this call could not load, which Netif.find4 above would have refused the
-    // datagram for; a netmask of zero, which leaves Netif.find4 matching every destination as this
-    // host's before the question is reached; and an Ip4Addr.match that reports ERR, which it does only
+    // datagram for; and an Ip4Addr.match that reports ERR, which it does only
     // for a borrow no clear has marked. What the call decides is the is_broadcast flag, which is read.
     if (ctx->ip4_addr != NULL && d_netif_near(work, io->netif, dst)) // GCOVR_EXCL_BR_LINE
     {
         uint32_t addr = IDEMIP_NETIF_IO(ctx->netif)->addr;
         uint32_t mask = IDEMIP_NETIF_IO(ctx->netif)->mask;
-        if (mask != 0u) // GCOVR_EXCL_BR_LINE
+        if (mask != 0u)
         {
             Ip4AddrIo *ia = IDEMIP_IP4_ADDR_IO(ctx->ip4_addr);
             ia->match_args.addr = dst;
@@ -4360,7 +4357,7 @@ static void d_icmp6(uint8_t *work, const uint8_t *ip6, size_t total_len)
     // Not measured, for the reason written on the RFC 792 side: what the call refuses outright is a
     // packet or an output buffer this path has already made sure of, and what it decides about the
     // message is reported through its act field, which the arm below reads.
-    if (ic->status != IDEMIP_OK) // GCOVR_EXCL_BR_LINE
+    if (ic->status != IDEMIP_OK)
     {
         // GCOVR_EXCL_START
         d_bump(work, IDEMIP_STAT_ICMP6_IN_ERRORS);
@@ -4833,7 +4830,7 @@ static embed_bool d_link(uint8_t *work, size_t *payload_off)
         const embed_bool len_field =
             (embed_bool)(a->len >= IDEMIP_ETH_HDR_LEN && // GCOVR_EXCL_BR_LINE
                          idemip_rd16(a->frame + IDEMIP_ETH_OFF_TYPE) <= (uint16_t)IDEMIP_ETH_MAX_PAYLOAD);
-        d_if_drop(work, len_field ? IDEMIP_DISPATCH_DROP_ETHERTYPE : IDEMIP_DISPATCH_DROP_SHORT, // GCOVR_EXCL_BR_LINE
+        d_if_drop(work, len_field ? IDEMIP_DISPATCH_DROP_ETHERTYPE : IDEMIP_DISPATCH_DROP_SHORT,
                   len_field ? IDEMIP_STAT_IF_IN_UNKNOWN_PROTOS : IDEMIP_STAT_IF_IN_ERRORS);
         return EMBED_FALSE;
     }

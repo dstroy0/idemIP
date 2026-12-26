@@ -10,7 +10,7 @@ after its own steps, so the compiler, the flags and the runner are the ones of t
     python test/build_proof.py warnings build
     python test/build_proof.py sanitizers build/all --tree ~/idemip_harness/sanitizers
 
-The jobs are warnings, cases, runners, sanitizers, coverage, fuzz and each. A directory of a build is relative to the tree.
+The jobs are warnings, cases, runners, sanitizers, coverage, conditions, fuzz and each. A directory of a build is relative to the tree.
 This tool writes in the tree, so it needs a copy, or the checkout of CI.
 """
 import argparse
@@ -24,6 +24,7 @@ SUITE = "test_checksum"
 CASES = "test/unit/base/test_checksum/test_checksum.c"
 COVERAGE = ["gcovr", "--merge-mode-functions=separate", "--gcov-suspicious-hits-threshold=0", "--root", ".", "--filter", "src/",
             "--fail-under-line", "100", "--fail-under-branch", "100"]
+CONDITIONS = COVERAGE + ["--gcov-executable", "gcov-14", "--fail-under-condition", "100", "--json", "build/planted.json"]
 
 
 class Tree:
@@ -80,8 +81,25 @@ def behind(name, text):
     return lambda tree: (name, tree.read(name) + text)
 
 
+# The suites take each branch of this decision: n has the values 0 to 3 in turn. But the second condition is false only
+# where the third one is true, so no pair of runs shows its own effect. Branch coverage does not see it, and MC/DC does.
+MASKED = """    static const uint8_t third[4] = {0u, 1u, 1u, 0u};
+    static volatile uint32_t n = 0u;
+    static volatile uint32_t out = 0u;
+    n = (n + 1u) & 3u;
+    const uint32_t now = n;
+    if ((now >= 2u && now == 3u) || third[now] != 0u)
+    {
+        out = now;
+    }
+"""
+IDLE = """    // The next line is not measured.
+    static volatile uint32_t idle = 0u;
+    idle = 1u; // GCOVR_EXCL_LINE
+"""
+
 # Each job: the steps that it runs again, and (the defect, where it goes, what the job must say). gcovr says it with its exit
-# code, which is 2 for the lines and 4 for the branches.
+# code, which is 2 for the lines, 4 for the branches and 8 for the conditions.
 ADDRESS = "    static volatile uint32_t at = 4u;\n    volatile uint8_t few[4] = {0u};\n    few[at] = 1u;\n"
 SIGNED = "    static volatile int32_t most = 0x7FFFFFFF;\n    most = most + 1;\n"
 SHIFT = "    static volatile uint32_t by = 32u;\n    static volatile uint32_t word = 1u;\n    word = word << by;\n"
@@ -123,6 +141,13 @@ def jobs(tree):
             ("a condition that no case has true", in_library("    static volatile uint32_t never = 0u;\n    never = (never != 0u) ? 0u : never;\n"),
              4),
         ]),
+        "conditions": ([tree.make(SUITE), tree.test(), CONDITIONS + [tree.build]], [
+            ("a condition with no effect of its own, on branches that are all taken", in_library(MASKED), 8),
+        ]),
+        "marks": ([tree.make(SUITE), tree.test(), COVERAGE + ["--gcov-executable", "gcov-14", "--json", "build/planted.json", tree.build],
+                   [sys.executable, "tools/dev_env/marks.py", "--report", "build/planted.json"]], [
+            ("a mark on a line that the suites take", in_library(IDLE), r"src/checksum\.c:\d+: a mark that hides nothing"),
+        ]),
         "fuzz": (fuzz, [
             ("a write past an array that each frame reaches", in_library(ADDRESS), r"AddressSanitizer|out of bounds"),
             ("a signed sum that does not fit", in_library(SIGNED), r"runtime error: signed integer overflow"),
@@ -154,7 +179,7 @@ def main():
         parser.error("the jobs are: " + ", ".join(known))
     steps, defects = known[args.job]
     # The runner of the suite can differ from the committed one in a copy, so that job starts with its defect.
-    code, said = tree.run(*steps) if args.job not in ("coverage", "runners") else (0, "")
+    code, said = tree.run(*steps) if args.job not in ("coverage", "conditions", "marks", "runners") else (0, "")
     if code != 0:
         print("%s: it fails with no defect:\n%s" % (args.job, "\n".join(said.splitlines()[-20:])))
         return 1

@@ -454,7 +454,7 @@ static embed_bool tcp_pcb_oos_unlink(uint8_t *work, uint16_t pcb, uint16_t oos)
     // Not measured, for the reason written at tcp_pcb_seg_unlink.
     for (uint16_t n = 0u; n < (uint16_t)TCP_PCB_OOSEQ_ENTRIES && // GCOVR_EXCL_BR_LINE
                           at < (uint16_t)TCP_PCB_OOSEQ_ENTRIES;
-         n++) // GCOVR_EXCL_BR_LINE
+         n++)
     {
         TcpPcbOosFields *o = &TCP_PCB_OOS_AT(work, at)->f;
         if (o->next == oos)
@@ -1608,7 +1608,7 @@ void idemip_tcp_pcb_oos_alloc(uint8_t *work)
     // Not measured, for the reason written at tcp_pcb_seg_unlink.
     for (uint16_t n = 0u; n < (uint16_t)TCP_PCB_OOSEQ_ENTRIES && // GCOVR_EXCL_BR_LINE
                           at < (uint16_t)TCP_PCB_OOSEQ_ENTRIES;
-         n++) // GCOVR_EXCL_BR_LINE
+         n++)
     {
         held++;
         at = TCP_PCB_OOS_AT(work, at)->f.next;
@@ -1643,7 +1643,7 @@ void idemip_tcp_pcb_oos_alloc(uint8_t *work)
         // Not measured, for the reason written at tcp_pcb_seg_unlink.
         for (uint16_t n = 0u; n < (uint16_t)TCP_PCB_OOSEQ_ENTRIES && // GCOVR_EXCL_BR_LINE
                               cur < (uint16_t)TCP_PCB_OOSEQ_ENTRIES;
-             n++) // GCOVR_EXCL_BR_LINE
+             n++)
         {
             const TcpPcbOosFields *c = &TCP_PCB_OOS_AT(work, cur)->f;
             if (tcp_pcb_seq_from(o->seq, t->vars.rcv_nxt) < tcp_pcb_seq_from(c->seq, t->vars.rcv_nxt))

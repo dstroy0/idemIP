@@ -834,6 +834,14 @@ void test_a_later_fragment_needs_no_upper_layer_header(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP6_REASS_ERR_NONE, IDEMIP_IP6_REASS_IO(work_a)->err);
 }
 
+// The places of this unit have 16 bits. A caller can have a longer buffer, and a header past them is no fragment.
+void test_a_fragment_header_past_the_places_of_the_unit_is_refused(void)
+{
+    ready();
+    feed(work_a, 70000u, 0xFFF8u, 0u, 1u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IDEMIP_IP6_REASS_IO(work_a)->status);
+}
+
 // sec 4.5: "If any of the fragments being reassembled overlap with any other fragments being
 // reassembled for the same packet, reassembly of that packet must be abandoned and all the fragments
 // that have been received for that packet must be discarded, and no ICMP error messages should be

@@ -297,11 +297,10 @@ static embed_bool dhcp4_timed(uint32_t seconds)
 static uint32_t dhcp4_half_left(IdemIpMs now, IdemIpMs deadline, embed_bool timed)
 {
     // The two readings that leave no time are written because the caller passes whatever the machine
-    // holds. A deadline already reached is not measured: this is called only out of the RENEWING and
-    // REBINDING backoff, where that deadline has moved the machine on. A lease with no duration gets
-    // here only when a DHCPFORCERENEW starts its renewal, and it then waits the minimum.
+    // holds. A lease with no duration gets here only when a DHCPFORCERENEW starts its renewal, and it
+    // then waits the minimum.
     IdemIpMs left = 0;
-    if (timed && !dhcp4_due(now, deadline)) // GCOVR_EXCL_BR_LINE
+    if (timed && !dhcp4_due(now, deadline))
     {
         left = deadline - now;
     }
@@ -830,10 +829,7 @@ static embed_bool dhcp4_parse(const uint8_t *msg, size_t len, Dhcp4Opts *o, Dhcp
         {
             return EMBED_FALSE;
         }
-        // The bit is read on this line and the walk behind it is what the case beside this drives; the
-        // arm gcov counts here is the pair where the bit is set and the file field's walk already
-        // returned - the two are one decision, and the file half above is where it is measured.
-        if (((o->overload & DHCP4_OVERLOAD_SNAME) != 0u) && // GCOVR_EXCL_BR_LINE
+        if (((o->overload & DHCP4_OVERLOAD_SNAME) != 0u) &&
             !dhcp4_walk(msg + IDEMIP_DHCP4_MSG_OFF_SNAME, DHCP4_SNAME_LEN, o, EMBED_FALSE))
         {
             return EMBED_FALSE;
@@ -1279,12 +1275,9 @@ static embed_bool dhcp4_ack(uint8_t *work, const Dhcp4Opts *o, const uint8_t *ms
         return dhcp4_rapid_ack(work, o, msg);
     }
 #endif
-    // The four states are written out because Figure 5 draws an arrow into each of them, and one of
-    // the arms is not measured: the state is read left to right and a machine that is not REQUESTING
-    // is answered by the first three tests together, so the fourth is only ever asked of a machine
-    // the third has already let through.
+    // The four states are written out because Figure 5 draws an arrow into each of them.
     if ((ctx->state != IDEMIP_DHCP4_REQUESTING) && (ctx->state != IDEMIP_DHCP4_REBOOTING) &&
-        (ctx->state != IDEMIP_DHCP4_RENEWING) && (ctx->state != IDEMIP_DHCP4_REBINDING)) // GCOVR_EXCL_BR_LINE
+        (ctx->state != IDEMIP_DHCP4_RENEWING) && (ctx->state != IDEMIP_DHCP4_REBINDING))
     {
         return EMBED_FALSE; // sec 4.4.1 discards an ACK in SELECTING, Figure 5 discards one in BOUND
     }
@@ -1313,10 +1306,8 @@ static embed_bool dhcp4_ack(uint8_t *work, const Dhcp4Opts *o, const uint8_t *ms
 static embed_bool dhcp4_nak(uint8_t *work)
 {
     const Dhcp4Ctx *ctx = DHCP4_CTX(work);
-    // Not measured on the first and last of the four, for the reason written at the DHCPACK arm above.
-    if ((ctx->state != IDEMIP_DHCP4_REQUESTING) &&                                       // GCOVR_EXCL_BR_LINE
-        (ctx->state != IDEMIP_DHCP4_REBOOTING) &&                                        // GCOVR_EXCL_BR_LINE
-        (ctx->state != IDEMIP_DHCP4_RENEWING) && (ctx->state != IDEMIP_DHCP4_REBINDING)) // GCOVR_EXCL_BR_LINE
+    if ((ctx->state != IDEMIP_DHCP4_REQUESTING) && (ctx->state != IDEMIP_DHCP4_REBOOTING) &&
+        (ctx->state != IDEMIP_DHCP4_RENEWING) && (ctx->state != IDEMIP_DHCP4_REBINDING))
     {
         return EMBED_FALSE;
     }
@@ -2053,11 +2044,7 @@ static embed_bool dhcp4_run(uint8_t *work)
         }
         // "If no DHCPACK arrives before time T2, the client moves to REBINDING state and sends (via
         // broadcast) a DHCPREQUEST message to extend its lease."
-        // Not measured on the T2 reading: a lease naming no duration sets T1 and T2 to the lease
-        // itself, and the expiry above answers such a machine before this test is reached. The state
-        // test and the deadline both have cases.
-        if ((ctx->state != IDEMIP_DHCP4_REBINDING) && dhcp4_timed(ctx->t2_s) && // GCOVR_EXCL_BR_LINE
-            dhcp4_reached(ctx, &ctx->t2_ms))
+        if ((ctx->state != IDEMIP_DHCP4_REBINDING) && dhcp4_timed(ctx->t2_s) && dhcp4_reached(ctx, &ctx->t2_ms))
         {
             ctx->state = IDEMIP_DHCP4_REBINDING;
             ctx->sent = (uint8_t)IDEMIP_DHCP4_REQUEST;
@@ -2087,10 +2074,7 @@ static embed_bool dhcp4_run(uint8_t *work)
     default: // IDEMIP_DHCP4_INIT
         // sec 4.4.3's DHCPINFORM is the only exchange INIT runs, and it gives up after "60 seconds or
         // 4 tries".
-        // Not measured on the deadline: a machine in INIT with a DHCPINFORM outstanding is the only
-        // one that reaches the second test, and its deadline is armed where the message went out, so
-        // the tick that finds one sent finds one due. The first test is what INIT is answered by.
-        if ((ctx->sent != (uint8_t)IDEMIP_DHCP4_INFORM) || !dhcp4_reached(ctx, &ctx->retry_ms)) // GCOVR_EXCL_BR_LINE
+        if ((ctx->sent != (uint8_t)IDEMIP_DHCP4_INFORM) || !dhcp4_reached(ctx, &ctx->retry_ms))
         {
             return EMBED_FALSE;
         }
@@ -2405,11 +2389,11 @@ void idemip_dhcp4_build(uint8_t *work)
     // because sec 4.1 requires that "DHCP clients MUST use the IP address provided in the 'server
     // identifier' option for any unicast requests", and a message with nowhere to go must not be
     // built as though it had somewhere.
-    if ((ctx->server_id == 0u) && ((ctx->owed == (uint8_t)IDEMIP_DHCP4_RELEASE) ||  // GCOVR_EXCL_BR_LINE
-                                   (ctx->owed == (uint8_t)IDEMIP_DHCP4_DECLINE) ||  // GCOVR_EXCL_BR_LINE
-                                   ((ctx->owed == (uint8_t)IDEMIP_DHCP4_REQUEST) && // GCOVR_EXCL_BR_LINE
-                                    (ctx->state == IDEMIP_DHCP4_REQUESTING ||       // GCOVR_EXCL_BR_LINE
-                                     ctx->state == IDEMIP_DHCP4_RENEWING))))        // GCOVR_EXCL_BR_LINE
+    if ((ctx->server_id == 0u) && ((ctx->owed == (uint8_t)IDEMIP_DHCP4_RELEASE) || // GCOVR_EXCL_BR_LINE
+                                   (ctx->owed == (uint8_t)IDEMIP_DHCP4_DECLINE) || // GCOVR_EXCL_BR_LINE
+                                   ((ctx->owed == (uint8_t)IDEMIP_DHCP4_REQUEST) &&
+                                    (ctx->state == IDEMIP_DHCP4_REQUESTING || // GCOVR_EXCL_BR_LINE
+                                     ctx->state == IDEMIP_DHCP4_RENEWING))))  // GCOVR_EXCL_BR_LINE
     {
         // GCOVR_EXCL_START
         io->status = IDEMIP_ERR;
@@ -2516,9 +2500,9 @@ void idemip_dhcp4_release(uint8_t *work)
     // holding a lease holds both the identifier and the address. They are written because sec 4.4.6
     // makes both required of the DHCPRELEASE this builds.
     if (((ctx->state != IDEMIP_DHCP4_BOUND) && (ctx->state != IDEMIP_DHCP4_RENEWING) && // GCOVR_EXCL_BR_LINE
-         (ctx->state != IDEMIP_DHCP4_REBINDING)) ||                                     // GCOVR_EXCL_BR_LINE
-        (ctx->server_id == 0u) ||                                                       // GCOVR_EXCL_BR_LINE
-        (ctx->offered_ip == 0u))                                                        // GCOVR_EXCL_BR_LINE
+         (ctx->state != IDEMIP_DHCP4_REBINDING)) ||
+        (ctx->server_id == 0u) || // GCOVR_EXCL_BR_LINE
+        (ctx->offered_ip == 0u))  // GCOVR_EXCL_BR_LINE
     {
         io->status = IDEMIP_ERR;
         return;

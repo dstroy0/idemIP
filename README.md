@@ -424,6 +424,7 @@ header and never wired to a caller is invisible to a green test run.
 | `tools/dev_env/deadstate.py`           | a field that a unit writes into its borrow and never reads                                                                                                       |
 | `tools/dev_env/counters.py`            | a counter of the MIB that no code writes, or a register of them that is not true                                                                                 |
 | `test/unwired_entries.py`              | an entry of a unit that no code of `src/` calls and that `test/entries.txt` does not give to the application                                                     |
+| `tools/dev_env/marks.py`               | a mark that takes code out of the coverage and has no reason, or hides nothing                                                                                   |
 | `test/harness.py suites --strict`      | a case that a build does not run                                                                                                                                 |
 | `tools/dev_env/rfc.py --audit`         | a quotation of a document that the document does not have                                                                                                        |
 | `tools/dev_env/tracematrix.py --check` | a clause with no code or no test, and a function that changed while its test did not                                                                             |
@@ -431,7 +432,8 @@ header and never wired to a caller is invisible to a green test run.
 A gate that passes says nothing when it cannot fail. So `test/tools_test.py` puts a defect of each kind into a copy of
 this tree, and the gate must fail and must name it. It then empties each function of the gate, and that must show too.
 A gate with no such proof fails CI. The builds check the rest: warnings as errors, the address and undefined behavior
-sanitizers, each line and branch of `src/`, each feature off alone, and a fuzzer on the receive path.
+sanitizers, each line and branch of `src/`, the effect of each condition (MC/DC), each feature off alone, and a fuzzer on
+the receive path. The coverage is of the code with no exclusion mark, and CI prints how much the marks hide.
 `test/build_proof.py` puts a defect into the tree of each of these jobs too, and the job must stop at it.
 
 [docs/verification.md](docs/verification.md) has what DO-178C, DO-330, ISO 26262-8, IEC 61508-3 and NIST IR 8397 ask for

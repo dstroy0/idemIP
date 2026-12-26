@@ -2352,6 +2352,27 @@ void test_a_nak_in_requesting_returns_the_machine_to_init(void)
     TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_DHCP4_IO(work_a)->server_id);
 }
 
+// RFC 2131 sec 3.2: "If a server receives a DHCPREQUEST message with an invalid 'requested IP address', the server
+// SHOULD respond to the client with a DHCPNAK message." The client then has no address, and the next start asks for a
+// new one.
+void test_a_nak_in_rebooting_gives_the_known_address_up(void)
+{
+    bind_ok(work_a, &g_cfg_a);
+    IDEMIP_DHCP4_IO(work_a)->offered_ip = IP_OFFER;
+    start_at(work_a, 0u, 0u);
+    tick_at(work_a, 0u, 0u);
+    build_ok(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_REBOOTING, IDEMIP_DHCP4_IO(work_a)->state);
+    msg_begin(XID_A, 0u, (uint8_t)IDEMIP_DHCP4_NAK, g_mac_a);
+    msg_end();
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_INIT, IDEMIP_DHCP4_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_DHCP4_IO(work_a)->offered_ip);
+    start_at(work_a, 1000u, 0u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_SELECTING, IDEMIP_DHCP4_IO(work_a)->state);
+}
+
 // Figure 5: RENEWING answers "DHCPNAK/Halt network", which gives the address up.
 void test_a_nak_in_renewing_halts_the_network(void)
 {
