@@ -4162,7 +4162,8 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREF
 #define IDEMIP_RESOLVER_TCP_BYTES                                                                                      \
     (IDEMIP_ENABLE_TCP * (IDEMIP_RESOLVER_MSG_BYTES + IDEMIP_ROUND_UP(IDEMIP_RESOLVER_STREAM_BYTES, IDEMIP_ALIGN)))
 #define IDEMIP_RESOLVER_BORROW                                                                                         \
-    (IDEMIP_RUNS_RESOLVER * (IDEMIP_RESOLVER_CTX_BYTES + IDEMIP_RESOLVER_MSG_BYTES + IDEMIP_RESOLVER_TCP_BYTES))
+    (IDEMIP_RUNS_RESOLVER * (IDEMIP_RESOLVER_CTX_BYTES + IDEMIP_RESOLVER_MSG_BYTES + IDEMIP_RESOLVER_TCP_BYTES +       \
+                             (IDEMIP_DNS_ADDRESSES * 16u)))
 
 #define IDEMIP_DNS_BORROW                                                                                              \
     (IDEMIP_DNS_CTX_BYTES + (IDEMIP_DNS_QUERIES << IDEMIP_DNS_QUERY_ENTRY_SHIFT) +                                     \
@@ -4287,7 +4288,7 @@ EMBED_STATIC_ASSERT(!IDEMIP_ENABLE_IPV6 || (IDEMIP_OUTPUT_BYTES >= 1280u && IDEM
 #endif
 #ifndef IDEMIP_OUTPUT_CTX_BYTES
 #define IDEMIP_OUTPUT_CTX_BYTES                                                                                        \
-    (160u + (272u * IDEMIP_ENABLE_IPV4) + ((256u + (8u * IDEMIP_NETIF_COUNT)) * IDEMIP_ENABLE_IPV6) +                  \
+    (184u + (272u * IDEMIP_ENABLE_IPV4) + ((256u + (8u * IDEMIP_NETIF_COUNT)) * IDEMIP_ENABLE_IPV6) +                  \
      (16u * IDEMIP_RUNS_IP6_SUBNETS))
 #endif
 // The fragmenter of a row. A row serves one version and then the other, so it has room for the larger one.
@@ -4355,8 +4356,10 @@ EMBED_STATIC_ASSERT(!IDEMIP_ENABLE_IPV6 || (IDEMIP_OUTPUT_BYTES >= 1280u && IDEM
 #endif
 /** @brief Destinations one sec 6 sort orders, the list an address lookup returned. */
 #ifndef IDEMIP_IP6_SELECT_DESTS
-#define IDEMIP_IP6_SELECT_DESTS 8u
+#define IDEMIP_IP6_SELECT_DESTS IDEMIP_DNS_ADDRESSES
 #endif
+EMBED_STATIC_ASSERT(IDEMIP_IP6_SELECT_DESTS >= IDEMIP_DNS_ADDRESSES,
+                    "IDEMIP_IP6_SELECT_DESTS must have room for each address of a name");
 /** @brief Rows the sec 2.1 policy table holds, the nine default ones included. */
 #ifndef IDEMIP_IP6_SELECT_POLICIES
 #define IDEMIP_IP6_SELECT_POLICIES 16u

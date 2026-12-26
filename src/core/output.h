@@ -363,6 +363,22 @@ typedef struct
 #endif // IDEMIP_ENABLE_FORWARD
 
 /**
+ * @brief What rank takes: the addresses of one name.
+ *
+ * @var OutputRankArgs::addrs the addresses, 16 octets apart, an IPv4 address in the first 4
+ * @var OutputRankArgs::out   the same addresses in the order of their use, in room of the caller that is not @c addrs
+ * @var OutputRankArgs::count how many there are, IDEMIP_DNS_ADDRESSES at most
+ * @var OutputRankArgs::ipv6  the family of each one
+ */
+typedef struct
+{
+    const uint8_t *addrs;
+    uint8_t *out;
+    uint8_t count;
+    embed_bool ipv6;
+} OutputRankArgs;
+
+/**
  * @brief The operands and results of a call, in the caller's borrow.
  *
  * @var OutputIo::now_ms   the millisecond clock the caller read before the call
@@ -402,6 +418,7 @@ typedef struct
     const uint8_t *frame;
     uint16_t frame_len;
 #endif
+    OutputRankArgs rank_args;
 
     uint32_t now_ms;
 
@@ -484,6 +501,9 @@ typedef struct
  *                         @ref OutputIo::frame, with the interface it came on in @ref OutputIo::netif. Its source gets
  * a Destination Unreachable (RFC 1812 sec 4.3.3.1, RFC 4861 sec 7.2.2), and the tick of tick.h sends that. BUSY for
  * none
+ * @var OutputNs::rank    put the addresses of a name in the order of their use: IPv6 by RFC 6724 sec 6, and IPv4 with a
+ *                        connected network first and an address with no path last (RFC 1123 sec 6.1.3.4). ERR writes
+ *                        nothing
  * @var OutputNs::wait    the milliseconds from @ref OutputIo::now_ms to the next work of tick, into
  *                        @ref OutputIo::until_ms: 0 for work that is due, and IDEMIP_TIMEOUT_FOREVER for none. The
  *                        timers of a resolution are those of its table
@@ -511,6 +531,7 @@ typedef struct
     void (*const forward)(uint8_t *work);
     void (*const undelivered)(uint8_t *work);
 #endif
+    void (*const rank)(uint8_t *work);
     void (*const tick)(uint8_t *work);
     void (*const wait)(uint8_t *work);
 } OutputNs;
@@ -534,6 +555,7 @@ void idemip_output_solicit6(uint8_t *work);
 void idemip_output_forward(uint8_t *work);
 void idemip_output_undelivered(uint8_t *work);
 #endif
+void idemip_output_rank(uint8_t *work);
 void idemip_output_tick(uint8_t *work);
 void idemip_output_wait(uint8_t *work);
 
@@ -557,6 +579,7 @@ EMBED_TABLE_STORAGE OutputNs Output EMBED_UNUSED = {.clear = idemip_output_clear
                                                     .forward = idemip_output_forward,
                                                     .undelivered = idemip_output_undelivered,
 #endif
+                                                    .rank = idemip_output_rank,
                                                     .tick = idemip_output_tick,
                                                     .wait = idemip_output_wait};
 EMBED_END_DECLS

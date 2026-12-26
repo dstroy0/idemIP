@@ -948,6 +948,29 @@ void idemip_ip6_select_source_clear(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// Drop each destination.
+void idemip_ip6_select_dest_clear(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    Ip6SelectIo *const io = IP6_SELECT_IO(work);
+    Ip6SelectCtx *const ctx = IP6_SELECT_CTX(work);
+    io->status = IDEMIP_ERR;
+    if (!ctx->ready)
+    {
+        return;
+    }
+    mmgr_buf_zero(work + IDEMIP_IP6_SELECT_OFF_DESTS,
+                  (size_t)IDEMIP_IP6_SELECT_OFF_POLICIES - IDEMIP_IP6_SELECT_OFF_DESTS);
+    ctx->dests = 0u;
+    ctx->sorted = EMBED_FALSE;
+    io->dests = 0u;
+    io->sorted = EMBED_FALSE;
+    io->status = IDEMIP_OK;
+}
+
 // RFC 6724 sec 4: "In any case, multicast addresses and the unspecified address MUST NOT be included
 // in a candidate set." Both are ERR, since no later call makes either eligible. A full candidate set
 // is ERR for the same reason: only clear empties it.

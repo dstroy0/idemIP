@@ -1400,6 +1400,49 @@ void test_a_source_route_ends_at_one_host(void)
 #endif
 }
 
+// RFC 1123 sec 6.1.3.4: "When the host name-to-address function encounters a host with multiple addresses, it SHOULD
+// rank or sort the addresses using knowledge of the immediately connected network number(s) and any other applicable
+// performance or history information."
+void test_an_address_of_a_connected_network_goes_first(void)
+{
+    static const uint32_t in[] = {0xF0000001u, FAR, PEER0, FAR + 1u, PEER_IF1};
+    static const uint32_t want[] = {PEER0, PEER_IF1, FAR, FAR + 1u, 0xF0000001u};
+    enum
+    {
+        COUNT = sizeof in / sizeof in[0]
+    };
+    uint8_t rows[COUNT * IDEMIP_IP6_ADDR_LEN] = {0};
+    uint8_t out[COUNT * IDEMIP_IP6_ADDR_LEN];
+    for (size_t i = 0u; i < COUNT; i++)
+    {
+        idemip_wr32(rows + (i * IDEMIP_IP6_ADDR_LEN), in[i]);
+    }
+    io()->rank_args = (OutputRankArgs){.addrs = rows, .out = out, .count = COUNT};
+    Output.rank(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    for (size_t i = 0u; i < COUNT; i++)
+    {
+        TEST_ASSERT_EQUAL_HEX32(want[i], idemip_rd32(out + (i * IDEMIP_IP6_ADDR_LEN)));
+    }
+    const OutputRankArgs bad[] = {{.out = out, .count = 1u},
+                                  {.addrs = rows, .count = 1u},
+                                  {.addrs = rows, .out = out, .count = IDEMIP_DNS_ADDRESSES + 1u}};
+    for (size_t i = 0u; i < sizeof bad / sizeof bad[0]; i++)
+    {
+        io()->rank_args = bad[i];
+        Output.rank(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
+    }
+    Output.rank(NULL);
+    io()->rank_args = (OutputRankArgs){.addrs = rows, .out = out, .count = COUNT};
+    Output.clear(work);
+    Output.rank(work);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "no bind ran on the borrow");
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0u, .bytes = IDEMIP_OUTPUT_BORROW);
+    Output.rank(work);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "no clear ran on the borrow");
+}
+
 // RFC 1122 sec 3.2.1.8 (c): the datagram goes to the first gateway of the route, and the option has the destination
 // last.
 //

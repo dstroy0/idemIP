@@ -88,12 +88,15 @@ typedef struct
 typedef struct
 {
     IdemIpPathError (*const choose)(const Ip6PathArgs *args, Ip6Path *path);
+    void (*const candidates)(const Ip6PathArgs *args); ///< each source address of each interface, for one sort
 } Ip6PathNs;
 
 IdemIpPathError idemip_ip6_path_choose(const Ip6PathArgs *args, Ip6Path *path);
+void idemip_ip6_path_candidates(const Ip6PathArgs *args);
 
 /** @brief The one symbol this module exports. Immutable, so it costs no RAM. */
-EMBED_TABLE_STORAGE Ip6PathNs ip6_path EMBED_UNUSED = {.choose = idemip_ip6_path_choose};
+EMBED_TABLE_STORAGE Ip6PathNs ip6_path EMBED_UNUSED = {.choose = idemip_ip6_path_choose,
+                                                       .candidates = idemip_ip6_path_candidates};
 
 EMBED_END_DECLS
 

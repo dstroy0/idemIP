@@ -29,7 +29,7 @@
 #include <unity.h>
 
 // A pool of addresses, so each vector reads as the RFC prints it and nothing is reused by accident.
-#define POOL 16
+#define POOL (16 + (int)IDEMIP_IP6_SELECT_DESTS)
 static uint8_t pool[POOL][IDEMIP_IP6_ADDR_LEN];
 static int pool_n;
 
@@ -217,6 +217,7 @@ void test_every_entry_survives_a_null_borrow(void)
     Ip6Select.common_prefix(NULL);
     Ip6Select.source_add(NULL);
     Ip6Select.dest_add(NULL);
+    Ip6Select.dest_clear(NULL);
     Ip6Select.source_select(NULL);
     Ip6Select.dest_sort(NULL);
     Ip6Select.dest_at(NULL);
@@ -2206,6 +2207,28 @@ void test_no_entry_ever_reports_busy(void)
     IDEMIP_IP6_SELECT_IO(work_a)->query_args.index = 0u;
     Ip6Select.dest_at(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IP6_SELECT_IO(work_a)->status);
+}
+
+// The next list of destinations starts empty, and the policy table and the candidates stay.
+void test_a_dest_clear_drops_the_destinations_alone(void)
+{
+    const uint8_t *const own = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 2u);
+    const uint8_t *const peer = A(0x2001u, 0x0DB8u, 1u, 0, 0, 0, 0, 1u);
+    Ip6SelectIo *const io = IDEMIP_IP6_SELECT_IO(work_a);
+    Ip6Select.dest_clear(work_a);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io->status, "no clear ran on the borrow");
+    Ip6Select.clear(work_a);
+    src(work_a, own);
+    for (unsigned i = 0u; i < 2u * IDEMIP_IP6_SELECT_DESTS; i++)
+    {
+        Ip6Select.dest_clear(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+        TEST_ASSERT_EQUAL_UINT8(0u, io->dests);
+        dst(work_a, peer);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+    }
+    Ip6Select.dest_sort(work_a);
+    sorted_is(work_a, 0u, peer, own);
 }
 
 // RFC 6724 sec 4 has one candidate set for each destination. The next set starts empty, and the policy table of sec 2.1

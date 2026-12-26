@@ -34,6 +34,7 @@
 #include "src/ip/ip6_ident.h"
 #include "src/ip/ip6_packet.h"
 #include "src/ip/ip6_path.h"
+#include "src/ip/ip6_select.h"
 #include "src/ip/ipv6.h"
 #include "src/mld/mld6.h"
 #include "src/nd/nd6.h"
@@ -1386,24 +1387,31 @@ static IdemIpStatus out_solicit(uint8_t *work, uint8_t netif, const uint8_t *tar
     return IDEMIP_OK;
 }
 
+// The tables of an IPv6 path.
+static Ip6PathArgs out_path6_args(uint8_t *work)
+{
+    const OutputCtx *const ctx = OUT_CTX(work);
+    return (Ip6PathArgs){.netif = ctx->units.netif,
+                         .select = ctx->units.ip6_select,
+                         .loopif = ctx->units.loopif,
+                         .nd6 = ctx->nd6,
+#if IDEMIP_RUNS_IP6_SUBNETS
+                         .subnets = ctx->units.ip6_subnets,
+#endif
+                         .now_ms = OUT_IO(work)->now_ms,
+                         .share_key = ctx->units.share_key,
+                         .on = IDEMIP_OUTPUT_NETIF_ANY};
+}
+
 // RFC 4191 sec 3.5 has one solicitation for a better router that is not reachable. The path is in the Destination Cache
 // from now on and has no other probe, so the solicitation goes with the choice.
 static IdemIpOutputError out_path6(uint8_t *work, const OutputPath6Args *ask, Ip6Path *path)
 {
-    const OutputCtx *const ctx = OUT_CTX(work);
-    const Ip6PathArgs args = {.netif = ctx->units.netif,
-                              .select = ctx->units.ip6_select,
-                              .loopif = ctx->units.loopif,
-                              .nd6 = ctx->nd6,
-#if IDEMIP_RUNS_IP6_SUBNETS
-                              .subnets = ctx->units.ip6_subnets,
-#endif
-                              .dst = ask->dst,
-                              .src = ask->src,
-                              .now_ms = OUT_IO(work)->now_ms,
-                              .share_key = ctx->units.share_key,
-                              .on = ask->netif,
-                              .neighbor = ask->neighbor};
+    Ip6PathArgs args = out_path6_args(work);
+    args.dst = ask->dst;
+    args.src = ask->src;
+    args.on = ask->netif;
+    args.neighbor = ask->neighbor;
     const IdemIpPathError error = ip6_path.choose(&args, path);
     if (error == IDEMIP_PATH_ERR_NONE && path->cast != IDEMIP_PATH_HOST)
     {
@@ -2277,6 +2285,110 @@ void idemip_output_undelivered(uint8_t *work)
 }
 
 #endif // IDEMIP_ENABLE_FORWARD
+
+#if IDEMIP_ENABLE_IPV4
+// The place of an IPv4 address: 0 on a connected network, 1 behind a gateway, and 2 with no path.
+static uint8_t out_place4(uint8_t *work, uint32_t dst)
+{
+    const OutputPath4Args ask = {.dst = dst, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    Ip4Path path;
+    if (out_path(work, &ask, EMBED_FALSE, &path) != IDEMIP_OUTPUT_ERR_NONE)
+    {
+        return 2u;
+    }
+    return (uint8_t)((path.next_hop == dst) ? 0u : 1u); // Explicit cast narrows a place, which is 0 or 1
+}
+
+// RFC 1123 sec 6.1.3.4: "When the host name-to-address function encounters a host with multiple addresses, it SHOULD
+// rank or sort the addresses using knowledge of the immediately connected network number(s) and any other applicable
+// performance or history information."
+// Two addresses of one place keep the order of the server.
+static void out_rank4(uint8_t *work, const OutputRankArgs *args)
+{
+    uint8_t place[IDEMIP_DNS_ADDRESSES];
+    for (uint8_t i = 0u; i < args->count; i++)
+    {
+        place[i] = out_place4(work, idemip_rd32(args->addrs + ((size_t)i * IDEMIP_IP6_ADDR_LEN)));
+    }
+    uint8_t *out = args->out;
+    for (uint8_t now = 0u; now <= 2u; now++)
+    {
+        for (uint8_t i = 0u; i < args->count; i++)
+        {
+            if (place[i] == now)
+            {
+                EMBED_CALL(memor.cpy, MemoriaCfg, .dst = out, .src = args->addrs + ((size_t)i * IDEMIP_IP6_ADDR_LEN),
+                           .bytes = IDEMIP_IP6_ADDR_LEN);
+                out += IDEMIP_IP6_ADDR_LEN;
+            }
+        }
+    }
+}
+#endif
+
+#if IDEMIP_ENABLE_IPV6
+// RFC 6724 sec 6 over the list. Rule 1 has an address with no path as one that the host cannot reach.
+//
+// RFC 1123 sec 6.1.3.4: "When the host name-to-address function encounters a host with multiple addresses, it SHOULD
+// rank or sort the addresses using knowledge of the immediately connected network number(s) and any other applicable
+// performance or history information."
+static void out_rank6(uint8_t *work, const OutputRankArgs *args)
+{
+    uint8_t *const select = OUT_CTX(work)->units.ip6_select;
+    Ip6SelectIo *const io = IDEMIP_IP6_SELECT_IO(select);
+    Ip6Select.dest_clear(select);
+    for (uint8_t i = 0u; i < args->count; i++)
+    {
+        const uint8_t *const dst = args->addrs + ((size_t)i * IDEMIP_IP6_ADDR_LEN);
+        const OutputPath6Args ask = {.dst = dst, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+        Ip6Path path = {.netif = IDEMIP_OUTPUT_NETIF_ANY};
+        const IdemIpOutputError error = out_path6(work, &ask, &path);
+        io->dest_args = (Ip6SelectDestArgs){
+            .addr = dst, .netif = path.netif, .unreachable = (embed_bool)(error != IDEMIP_OUTPUT_ERR_NONE)};
+        Ip6Select.dest_add(select);
+    }
+    const Ip6PathArgs tables = out_path6_args(work);
+    ip6_path.candidates(&tables);
+    Ip6Select.dest_sort(select);
+    for (uint8_t i = 0u; i < args->count; i++)
+    {
+        io->query_args.index = i;
+        Ip6Select.dest_at(select);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = args->out + ((size_t)i * IDEMIP_IP6_ADDR_LEN), .src = io->dest,
+                   .bytes = IDEMIP_IP6_ADDR_LEN);
+    }
+}
+#endif
+
+void idemip_output_rank(uint8_t *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    OutputIo *const io = OUT_IO(work);
+    const OutputRankArgs *const args = &io->rank_args;
+    out_reset(io);
+    if (!out_ready(work) || OUT_CTX(work)->units.netif == NULL || args->addrs == NULL || args->out == NULL ||
+        args->count > IDEMIP_DNS_ADDRESSES)
+    {
+        return;
+    }
+#if IDEMIP_ENABLE_IPV6
+    if (args->ipv6 && OUT_CTX(work)->units.ip6_select != NULL)
+    {
+        out_rank6(work, args);
+        io->status = IDEMIP_OK;
+    }
+#endif
+#if IDEMIP_ENABLE_IPV4
+    if (!args->ipv6)
+    {
+        out_rank4(work, args);
+        io->status = IDEMIP_OK;
+    }
+#endif
+}
 
 void idemip_output_tick(uint8_t *work)
 {

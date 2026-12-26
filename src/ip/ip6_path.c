@@ -299,6 +299,16 @@ static void path6_candidates(const Ip6PathArgs *args, uint8_t netif, const uint8
     }
 }
 
+// The set of a sort of destinations, which can go out of more than one interface.
+void idemip_ip6_path_candidates(const Ip6PathArgs *args)
+{
+    Ip6Select.source_clear(args->select);
+    for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
+    {
+        path6_candidates(args, i, NULL);
+    }
+}
+
 // RFC 6724 sec 4: "It is RECOMMENDED that the candidate source addresses be the set of unicast addresses assigned to
 // the interface that will be used to send to the destination (the "outgoing" interface). On routers, the candidate set
 // MAY include unicast addresses assigned to any interface that forwards packets". Rule 5 of sec 5 has the outgoing

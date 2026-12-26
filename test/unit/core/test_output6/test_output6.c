@@ -523,6 +523,44 @@ void test_a_packet_to_a_stale_neighbor_starts_its_probe(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ND6_DELAY, state_of(0u, g_peer));
 }
 
+// RFC 6724 sec 6: rule 1 has an address with no path last, and rule 5 has the label of the source before another one.
+//
+// RFC 1123 sec 6.1.3.4: "When the host name-to-address function encounters a host with multiple addresses, it SHOULD
+// rank or sort the addresses using knowledge of the immediately connected network number(s) and any other applicable
+// performance or history information."
+void test_the_addresses_of_a_name_have_the_order_of_rfc_6724(void)
+{
+    static const Addr6 local = {[0] = 0xFDu, [15] = 9u};
+    static const Addr6 none = {0u};
+    const uint8_t *const in[] = {none, local, g_far, g_peer};
+    const uint8_t *const want[] = {g_peer, g_far, local, none};
+    uint8_t rows[4u * IDEMIP_IP6_ADDR_LEN];
+    uint8_t out[4u * IDEMIP_IP6_ADDR_LEN];
+    add_router(0u, g_router[0], 0u);
+    for (size_t i = 0u; i < 4u; i++)
+    {
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = rows + (i * IDEMIP_IP6_ADDR_LEN), .src = in[i],
+                   .bytes = IDEMIP_IP6_ADDR_LEN);
+    }
+    // The second call has the same result, so no address of the first one stays in the list.
+    for (unsigned call = 0u; call < 2u; call++)
+    {
+        io()->rank_args = (OutputRankArgs){.addrs = rows, .out = out, .count = 4u, .ipv6 = EMBED_TRUE};
+        Output.rank(work);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+        for (size_t i = 0u; i < 4u; i++)
+        {
+            TEST_ASSERT_EQUAL_HEX8_ARRAY(want[i], out + (i * IDEMIP_IP6_ADDR_LEN), IDEMIP_IP6_ADDR_LEN);
+        }
+    }
+    io()->bind_args.ip6_select = NULL;
+    io()->bind_args.ip6_ident = NULL;
+    Output.bind(work);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    Output.rank(work);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, io()->status, "no order without the address selection");
+}
+
 static void advise_on(const uint8_t *dst, IdemIpOutputAdvice advice)
 {
     io()->path6_args = (OutputPath6Args){.dst = dst, .netif = ANY, .advice = advice};

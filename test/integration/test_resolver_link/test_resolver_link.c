@@ -10,6 +10,7 @@
 
 #define NAME "host.example"
 #define ANSWER 0xC0000263u
+#define BEHIND 0xCB007105u // an address behind the gateway
 #define SECOND_DNS (NET + 3u)
 #define ASKED 40u
 
@@ -34,6 +35,7 @@ static uint8_t g_rcode;
 static embed_bool g_empty;     // the reply has no record
 static embed_bool g_truncated; // each reply over UDP has the TC bit
 static unsigned g_records;     // the A records of a reply
+static embed_bool g_behind;    // the first A record of a reply is BEHIND
 
 typedef struct
 {
@@ -85,7 +87,7 @@ static size_t write_reply(uint8_t *msg, const Question *q, const Reply *r, embed
             continue;
         }
         idemip_wr16(msg + len + 10u, 4u);
-        idemip_wr32(msg + len + 12u, r->addr + i);
+        idemip_wr32(msg + len + 12u, (g_behind && i == 0u) ? BEHIND : r->addr + i);
         len += 16u;
     }
     return len;
@@ -376,6 +378,7 @@ void setUp(void)
     g_empty = EMBED_FALSE;
     g_truncated = EMBED_FALSE;
     g_records = 1u;
+    g_behind = EMBED_FALSE;
 #if IDEMIP_ENABLE_TCP
     g_calls = 0u;
     EMBED_CALL(memor.set, MemoriaCfg, .dst = &g_tcp, .val = 0, .bytes = sizeof g_tcp);
@@ -481,6 +484,22 @@ void test_a_name_has_each_of_its_addresses(void)
     {
         TEST_ASSERT_EQUAL_HEX32(ANSWER + i, idemip_rd32(io->addrs + ((size_t)i * IDEMIP_DNS_ADDR_LEN)));
     }
+}
+
+// RFC 1123 sec 6.1.3.4: "When the host name-to-address function encounters a host with multiple addresses, it SHOULD
+// rank or sort the addresses using knowledge of the immediately connected network number(s) and any other applicable
+// performance or history information."
+void test_the_address_on_the_link_of_the_host_goes_first(void)
+{
+    lease_up();
+    g_records = 2u;
+    g_behind = EMBED_TRUE;
+    (void)resolve(NAME);
+    run_for(5u);
+    const ResolverIo *const io = resolve(NAME);
+    has_answer(io, ANSWER + 1u);
+    TEST_ASSERT_EQUAL_UINT8(2u, io->count);
+    TEST_ASSERT_EQUAL_HEX32(BEHIND, idemip_rd32(io->addrs + IDEMIP_DNS_ADDR_LEN));
 }
 
 // An application can ask before the interface has an address.

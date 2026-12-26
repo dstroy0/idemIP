@@ -828,6 +828,26 @@ void idemip_resolver_learn(uint8_t *work)
     io->servers = rslv_count(ctx);
 }
 
+// RFC 1123 sec 6.1.3.4: "When the host name-to-address function encounters a host with multiple addresses, it SHOULD
+// rank or sort the addresses using knowledge of the immediately connected network number(s) and any other applicable
+// performance or history information."
+// A send path that cannot tell leaves the order of the server.
+static void rslv_rank(uint8_t *work)
+{
+    const ResolverCtx *const ctx = RSLV_CTX(work);
+    const DnsIo *const dns = RSLV_DNS(work);
+    ResolverIo *const io = RSLV_IO(work);
+    OutputIo *const out = IDEMIP_OUTPUT_IO(ctx->cfg.output);
+    uint8_t *const rows = work + IDEMIP_RESOLVER_OFF_ADDRS;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = rows, .src = dns->addrs,
+               .bytes = (size_t)dns->count * IDEMIP_DNS_ADDR_LEN);
+    out->now_ms = ctx->now_ms;
+    out->rank_args = (OutputRankArgs){.addrs = dns->addrs, .out = rows, .count = dns->count, .ipv6 = dns->ipv6};
+    Output.rank(ctx->cfg.output);
+    io->addrs = rows;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = io->addr, .src = rows, .bytes = sizeof io->addr);
+}
+
 // The answer to one question from the cache or from a question that has its end. Else the question goes out.
 //
 // RFC 1123 sec 6.1.4.2: "and it MUST return either all of the requested information, a hard error code, or a soft error
@@ -837,6 +857,7 @@ static void rslv_answer(uint8_t *work, const ResolverNameArgs *question)
     ResolverIo *const io = RSLV_IO(work);
     const ResolverNameArgs args = *question;
     io->text = NULL;
+    mmgr_buf_zero(io->addr, sizeof io->addr);
     io->addrs = NULL;
     io->count = 0u;
     io->more = EMBED_FALSE;
@@ -854,10 +875,12 @@ static void rslv_answer(uint8_t *work, const ResolverNameArgs *question)
     io->ttl_s = dns->ttl_s;
     io->ipv6 = dns->ipv6;
     io->text = dns->text;
-    io->addrs = dns->addrs;
     io->count = dns->count;
     io->more = dns->more;
-    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = io->addr, .src = dns->addr, .bytes = sizeof io->addr);
+    if (dns->count != 0u)
+    {
+        rslv_rank(work);
+    }
     if (dns->status != IDEMIP_BUSY)
     {
         if (dns->query < IDEMIP_DNS_QUERIES)

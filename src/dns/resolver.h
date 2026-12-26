@@ -150,8 +150,8 @@ typedef struct
  * @var ResolverIo::until_ms what wait reports
  * @var ResolverIo::ttl_s    the TTL of the answer
  * @var ResolverIo::addr     the first address of the answer: 16 octets with @c ipv6, and 4 without
- * @var ResolverIo::addrs    each address of the answer, IDEMIP_DNS_ADDR_LEN octets apart, or null. They stay until the
- *                           next call
+ * @var ResolverIo::addrs    each address of the answer, IDEMIP_DNS_ADDR_LEN octets apart, or null. They have the order
+ *                           of @ref OutputNs::rank, and they stay until the next call
  * @var ResolverIo::count    the addresses at @ref ResolverIo::addrs
  * @var ResolverIo::more     the name has more addresses than IDEMIP_DNS_ADDRESSES
  * @var ResolverIo::text     the host name that reverse found, NUL terminated. It stays until the next question of
@@ -198,7 +198,8 @@ typedef struct
 #define IDEMIP_RESOLVER_OFF_MSG IDEMIP_RESOLVER_CTX_BYTES ///< the UDP header, and the question behind it
 #define IDEMIP_RESOLVER_OFF_ASK (IDEMIP_RESOLVER_OFF_MSG + IDEMIP_RESOLVER_MSG_BYTES)    ///< the question over TCP
 #define IDEMIP_RESOLVER_OFF_STREAM (IDEMIP_RESOLVER_OFF_ASK + IDEMIP_RESOLVER_MSG_BYTES) ///< what came over TCP
-#define IDEMIP_RESOLVER_OFF_END (IDEMIP_RESOLVER_OFF_ASK + IDEMIP_RESOLVER_TCP_BYTES)
+#define IDEMIP_RESOLVER_OFF_ADDRS (IDEMIP_RESOLVER_OFF_ASK + IDEMIP_RESOLVER_TCP_BYTES)  ///< the answer in its order
+#define IDEMIP_RESOLVER_OFF_END (IDEMIP_RESOLVER_OFF_ADDRS + (IDEMIP_DNS_ADDRESSES * IDEMIP_DNS_ADDR_LEN))
 
 /** @brief The operand block, at its offset in the caller's borrow. */
 #define IDEMIP_RESOLVER_IO(w) ((ResolverIo *)(void *)((w) + IDEMIP_RESOLVER_OFF_IO))
