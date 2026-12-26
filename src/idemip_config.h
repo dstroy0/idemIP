@@ -978,6 +978,16 @@ EMBED_STATIC_ASSERT(IDEMIP_SLAAC_MAX_DESYNC_S < IDEMIP_SLAAC_TEMP_PREFERRED_S - 
 #endif
 
 /**
+ * @brief Domain names that the DNS Search List of one interface holds.
+ *
+ * RFC 8106 sec 5.3.1: "the ability to store a total of at least three RDNSS addresses (or DNSSL domain names) from the
+ * multiple sources is RECOMMENDED." A name has 255 octets at most, and each place has room for that.
+ */
+#ifndef IDEMIP_DNSSL_NAMES
+#define IDEMIP_DNSSL_NAMES 3u
+#endif
+
+/**
  * @brief NAT64 prefixes that the list of one interface holds.
  *
  * RFC 8781 sec 5: the option "may appear more than once in an RA", as when a network moves from one prefix to
@@ -2465,6 +2475,16 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_RATE_TOKEN_MS >= 1u && IDEMIP_DHCP6_RATE_TOKEN_
 #endif
 
 /**
+ * @brief The DNS Search List of an interface, RFC 8106 sec 6.1: 1 on, 0 off.
+ *
+ * src/nd/dnssl.h keeps the names that the routers of the link give, and the application puts one behind a short name.
+ * With 0, or with IDEMIP_ENABLE_IPV6 at 0, the build has no dnssl, and a host passes over the option.
+ */
+#ifndef IDEMIP_ENABLE_DNSSL
+#define IDEMIP_ENABLE_DNSSL 1
+#endif
+
+/**
  * @brief The NAT64 prefixes of an interface: 1 on, 0 off.
  *
  * RFC 8781 puts a prefix in a Router Advertisement, and RFC 7050 finds one with a DNS query. A host with no
@@ -3570,6 +3590,19 @@ EMBED_STATIC_ASSERT(IDEMIP_IGMP_REPORT_BYTES >= 24u + (8u * IDEMIP_IGMP_SOURCES)
 #endif
 #define IDEMIP_RDNSS_BORROW (IDEMIP_RDNSS_CTX_BYTES + (IDEMIP_RDNSS_SERVERS << IDEMIP_RDNSS_ENTRY_SHIFT))
 
+// --- dnssl: RFC 8106 sec 5.2, sec 6.1, PER INTERFACE ---------------------------------------------
+// An entry is a name of 255 octets, its deadline, its length and a flag, on the alignment.
+#define IDEMIP_DNSSL_ENTRY_BYTES 272u
+// Spans the operand block and the context together.
+#ifndef IDEMIP_DNSSL_CTX_BYTES
+#define IDEMIP_DNSSL_CTX_BYTES 80u
+#endif
+#define IDEMIP_DNSSL_BORROW                                                                                            \
+    (IDEMIP_ENABLE_DNSSL * (IDEMIP_DNSSL_CTX_BYTES + (IDEMIP_DNSSL_NAMES * IDEMIP_DNSSL_ENTRY_BYTES)))
+EMBED_STATIC_ASSERT((IDEMIP_DNSSL_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
+                    "IDEMIP_DNSSL_CTX_BYTES must be a multiple of IDEMIP_ALIGN: the list starts at its end");
+EMBED_STATIC_ASSERT(IDEMIP_DNSSL_NAMES >= 1u && IDEMIP_DNSSL_NAMES <= 254u, "IDEMIP_DNSSL_NAMES must be 1 to 254");
+
 // --- nat64: RFC 8781, RFC 7050, PER INTERFACE ----------------------------------------------------
 // An entry is a prefix of 16 octets, its deadline, its length and two flags, at a power of two.
 #ifndef IDEMIP_NAT64_ENTRY_SHIFT
@@ -4402,8 +4435,9 @@ EMBED_STATIC_ASSERT((IDEMIP_PMTU4_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
 #define IDEMIP_PER_NETIF_BORROW                                                                                        \
     (IDEMIP_PHY_BORROW + IDEMIP_DMA_BORROW + IDEMIP_ND6_BORROW + IDEMIP_ACD_BORROW + IDEMIP_AUTOIP_BORROW +            \
      IDEMIP_DHCP4_BORROW + IDEMIP_DHCP6_BORROW + IDEMIP_DAD_BORROW + IDEMIP_SLAAC_BORROW + IDEMIP_RDNSS_BORROW +       \
-     IDEMIP_NAT64_BORROW + IDEMIP_RA_BORROW + IDEMIP_PD_PREFERRED_BORROW + IDEMIP_IRDP_ROUTER_BORROW +                 \
-     IDEMIP_IRDP_HOST_BORROW + IDEMIP_NDP_BORROW + IDEMIP_IP4_CONFIG_BORROW + IDEMIP_IP6_CONFIG_BORROW)
+     IDEMIP_DNSSL_BORROW + IDEMIP_NAT64_BORROW + IDEMIP_RA_BORROW + IDEMIP_PD_PREFERRED_BORROW +                       \
+     IDEMIP_IRDP_ROUTER_BORROW + IDEMIP_IRDP_HOST_BORROW + IDEMIP_NDP_BORROW + IDEMIP_IP4_CONFIG_BORROW +              \
+     IDEMIP_IP6_CONFIG_BORROW)
 
 /** @brief Every borrow a unit holding one table across all interfaces takes. */
 #define IDEMIP_SHARED_BORROW                                                                                           \

@@ -15,6 +15,7 @@
 #include "src/ip/ip6_addr.h"
 #include "src/ip/ipv6_defines.h"
 #include "src/ms.h"
+#include "src/nd/dnssl.h"
 #include "src/nd/nat64.h"
 #include "src/nd/ra.h"
 #include "src/nd/rdnss.h"
@@ -97,8 +98,6 @@ EMBED_STATIC_ASSERT(IDEMIP_RA_OFF_END <= IDEMIP_RA_BORROW,
 
 // The octets of each option.
 #define RA_SEARCH_HEAD 8u ///< the octets of a DNSSL option ahead of its names
-#define RA_LABEL_MAX 63u  ///< RFC 1035 sec 3.1, the octets of a label
-#define RA_NAME_MAX 255u  ///< and those of a whole name
 #define RA_SLLA_BYTES 8u
 #define RA_MTU_BYTES 8u
 #define RA_PREFIX_BYTES 32u
@@ -211,16 +210,11 @@ static embed_bool ra_search_ok(const IdemIpRaCfg *cfg)
     embed_bool ok = (embed_bool)(IDEMIP_ENABLE_RA_SEARCH_LIST && cfg->search != NULL &&
                                  cfg->search_len <= IDEMIP_RA_OPTIONS_BYTES &&
                                  cfg->options_len + ra_search_bytes(cfg) <= IDEMIP_RA_OPTIONS_BYTES);
-    for (size_t at = 0u; ok && at < cfg->search_len; at++)
+    for (size_t at = 0u; ok && at < cfg->search_len;)
     {
-        const size_t start = at;
-        while (at < cfg->search_len && cfg->search[at] != 0u && cfg->search[at] <= RA_LABEL_MAX)
-        {
-            at += 1u + (size_t)cfg->search[at];
-        }
-        // Not measured: the list is not longer than IDEMIP_RA_OPTIONS_BYTES, which is less than a name by default.
-        const embed_bool fits = (embed_bool)(at - start < RA_NAME_MAX);                          // GCOVR_EXCL_BR_LINE
-        ok = (embed_bool)(fits && at != start && at < cfg->search_len && cfg->search[at] == 0u); // GCOVR_EXCL_BR_LINE
+        const size_t len = idemip_dnssl_name_len(cfg->search + at, cfg->search_len - at);
+        ok = (embed_bool)(len != 0u);
+        at += len;
     }
     return ok;
 }

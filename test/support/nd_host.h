@@ -31,6 +31,7 @@
 #include "src/ip/ip6_select.h"
 #include "src/ip/ipv6.h"
 #include "src/mld/mld6.h"
+#include "src/nd/dnssl.h"
 #include "src/nd/iid.h"
 #include "src/nd/nat64.h"
 #include "src/nd/nd6.h"
@@ -84,6 +85,9 @@ typedef struct
     uint8_t *icmp6_in;
     uint8_t *dispatch;
     uint8_t *tick;
+#if IDEMIP_ENABLE_DNSSL
+    uint8_t *dnssl;
+#endif
 #if IDEMIP_ENABLE_NAT64
     uint8_t *nat64;
 #endif
@@ -308,6 +312,9 @@ static inline void borrow_all(Units *u)
     idemip_test_borrow(&u->icmp6_in, IDEMIP_ICMP6_IN_BORROW, idemip_owner_icmp6_in);
     idemip_test_borrow(&u->dispatch, IDEMIP_DISPATCH_BORROW, idemip_owner_dispatch);
     idemip_test_borrow(&u->tick, IDEMIP_TICK_BORROW, idemip_owner_tick);
+#if IDEMIP_ENABLE_DNSSL
+    idemip_test_borrow(&u->dnssl, IDEMIP_DNSSL_BORROW, idemip_owner_dnssl);
+#endif
 #if IDEMIP_ENABLE_NAT64
     idemip_test_borrow(&u->nat64, IDEMIP_NAT64_BORROW, idemip_owner_nat64);
 #endif
@@ -438,6 +445,10 @@ static inline void discovery_up(const Units *u)
     Resolver.bind(u->resolver);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_RESOLVER_IO(u->resolver)->status);
     args.resolver = g_alone ? NULL : u->resolver;
+#endif
+#if IDEMIP_ENABLE_DNSSL
+    Dnssl.clear(u->dnssl);
+    args.dnssl = u->dnssl;
 #endif
 #if IDEMIP_ENABLE_NAT64
     Nat64.clear(u->nat64);

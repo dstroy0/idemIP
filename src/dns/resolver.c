@@ -194,6 +194,10 @@ static embed_bool rslv_is_link_local(const ResolverServer *row)
 // RFC 8106 sec 5.3.1: "The DNS options from RAs and DHCP SHOULD be stored in the DNS Repository and Resolver Repository
 // so that information from DHCP appears there first and therefore takes precedence." The zone of a link-local server is
 // its interface, and 0 is no zone.
+//
+// RFC 8106 sec 1.2: "the host MUST maintain an ordered list of this information as specified in Section 5.3.1."
+// RFC 8106 sec 5.1: "When a resolver sends a DNS query message to an RDNSS identified by a link-local address, it MUST
+// use the corresponding link."
 static void rslv_arrange(uint8_t *work)
 {
     const ResolverCtx *const ctx = RSLV_CTX(work);
@@ -765,6 +769,10 @@ void idemip_resolver_bind(uint8_t *work)
     }
 }
 
+// RFC 8106 sec 5.1: "Such link-local addresses SHOULD be registered in the Resolver Repository along with the
+// corresponding link zone indices of the links that receive the RDNSS option(s) for them."
+//
+// RFC 8106 sec 5.3.1: "the IPv6 host SHOULD keep some DNS options from all sources."
 void idemip_resolver_learn(uint8_t *work)
 {
     if (!work)

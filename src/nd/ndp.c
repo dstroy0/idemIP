@@ -20,6 +20,7 @@
 #include "src/ip/ipv6.h"
 #include "src/mld/mld6.h"
 #include "src/ms.h"
+#include "src/nd/dnssl.h"
 #include "src/nd/iid.h"
 #include "src/nd/nat64.h"
 #include "src/nd/nd6.h"
@@ -1215,6 +1216,9 @@ static void ndp_servers(uint8_t *work)
 }
 
 // The options that are not about a prefix.
+//
+// RFC 8106 sec 1.2: "Hosts conforming to this specification MUST extract DNS information from RA messages, unless
+// static DNS configuration has been specified by the user."
 static void ndp_option_in(uint8_t *work, const uint8_t *option, const uint8_t *router)
 {
     const NdpCtx *const ctx = NDP_CTX(work);
@@ -1234,6 +1238,15 @@ static void ndp_option_in(uint8_t *work, const uint8_t *option, const uint8_t *r
             ndp_servers(work);
         }
     }
+#if IDEMIP_ENABLE_DNSSL
+    if (option[0] == IDEMIP_DNSSL_OPT_TYPE && ctx->cfg.dnssl != NULL)
+    {
+        DnsslIo *const names = IDEMIP_DNSSL_IO(ctx->cfg.dnssl);
+        names->option_args = (DnsslOptionArgs){.option = option, .len = len, .now_ms = ctx->now_ms};
+        Dnssl.option_in(ctx->cfg.dnssl);
+        ndp_tell(work, names->changed ? IDEMIP_NDP_EV_SERVERS : 0u);
+    }
+#endif
 #if IDEMIP_ENABLE_NAT64
     if (option[0] == IDEMIP_NAT64_OPT_TYPE && ctx->cfg.nat64 != NULL)
     {
@@ -1739,6 +1752,9 @@ static embed_bool ndp_age_given(uint8_t *work)
 }
 
 // The lists that the routers gave.
+//
+// RFC 8106 sec 6.1: "For DNS repository management, the following two data structures SHOULD be synchronized with the
+// Resolver Repository:"
 static embed_bool ndp_age_lists(uint8_t *work)
 {
     const NdpCtx *const ctx = NDP_CTX(work);
@@ -1754,6 +1770,15 @@ static embed_bool ndp_age_lists(uint8_t *work)
             ndp_servers(work);
         }
     }
+#if IDEMIP_ENABLE_DNSSL
+    if (ctx->cfg.dnssl != NULL)
+    {
+        DnsslIo *const names = IDEMIP_DNSSL_IO(ctx->cfg.dnssl);
+        names->tick_args.now_ms = ctx->now_ms;
+        Dnssl.tick(ctx->cfg.dnssl);
+        event |= names->changed ? IDEMIP_NDP_EV_SERVERS : 0u;
+    }
+#endif
 #if IDEMIP_ENABLE_NAT64
     if (ctx->cfg.nat64 != NULL)
     {
@@ -2277,6 +2302,14 @@ static uint32_t ndp_until_age(uint8_t *work)
         Rdnss.wait(cfg->rdnss);
         until = ndp_less(until, IDEMIP_RDNSS_IO(cfg->rdnss)->until_ms);
     }
+#if IDEMIP_ENABLE_DNSSL
+    if (cfg->dnssl != NULL)
+    {
+        IDEMIP_DNSSL_IO(cfg->dnssl)->tick_args.now_ms = now_ms;
+        Dnssl.wait(cfg->dnssl);
+        until = ndp_less(until, IDEMIP_DNSSL_IO(cfg->dnssl)->until_ms);
+    }
+#endif
 #if IDEMIP_ENABLE_NAT64
     if (cfg->nat64 != NULL)
     {

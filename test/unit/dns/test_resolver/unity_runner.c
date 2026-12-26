@@ -97,22 +97,22 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/dns/test_resolver/test_resolver.c");
-  run_test(test_the_servers_of_dhcp_are_in_front_of_those_of_a_router, "test_the_servers_of_dhcp_are_in_front_of_those_of_a_router", 125);
-  run_test(test_a_new_set_takes_the_place_of_the_old_one, "test_a_new_set_takes_the_place_of_the_old_one", 139);
-  run_test(test_the_two_families_of_a_source_are_two_sets, "test_the_two_families_of_a_source_are_two_sets", 158);
-  run_test(test_a_set_with_another_order_is_another_set, "test_a_set_with_another_order_is_another_set", 173);
-  run_test(test_a_server_of_two_sources_has_one_place, "test_a_server_of_two_sources_has_one_place", 188);
-  run_test(test_a_source_has_a_bound_and_the_table_has_one, "test_a_source_has_a_bound_and_the_table_has_one", 199);
-  run_test(test_a_link_local_server_has_the_zone_of_its_interface, "test_a_link_local_server_has_the_zone_of_its_interface", 213);
-  run_test(test_a_question_does_not_have_the_port_of_a_binding, "test_a_question_does_not_have_the_port_of_a_binding", 256);
-  run_test(test_each_question_has_its_own_port_and_id, "test_each_question_has_its_own_port_and_id", 287);
-  run_test(test_an_entry_with_no_borrow_does_nothing, "test_an_entry_with_no_borrow_does_nothing", 319);
-  run_test(test_an_entry_before_its_bind_is_refused, "test_an_entry_before_its_bind_is_refused", 334);
-  run_test(test_a_learn_with_a_bad_operand_is_refused, "test_a_learn_with_a_bad_operand_is_refused", 374);
-  run_test(test_a_name_that_is_no_name_is_refused, "test_a_name_that_is_no_name_is_refused", 396);
-  run_test(test_a_question_with_no_server_has_no_work, "test_a_question_with_no_server_has_no_work", 415);
-  run_test(test_a_tcb_of_another_unit_is_not_owned, "test_a_tcb_of_another_unit_is_not_owned", 431);
-  run_test(test_a_datagram_with_a_missing_part_is_refused, "test_a_datagram_with_a_missing_part_is_refused", 446);
+  run_test(test_the_servers_of_dhcp_are_in_front_of_those_of_a_router, "test_the_servers_of_dhcp_are_in_front_of_those_of_a_router", 127);
+  run_test(test_a_new_set_takes_the_place_of_the_old_one, "test_a_new_set_takes_the_place_of_the_old_one", 141);
+  run_test(test_the_two_families_of_a_source_are_two_sets, "test_the_two_families_of_a_source_are_two_sets", 160);
+  run_test(test_a_set_with_another_order_is_another_set, "test_a_set_with_another_order_is_another_set", 175);
+  run_test(test_a_server_of_two_sources_has_one_place, "test_a_server_of_two_sources_has_one_place", 190);
+  run_test(test_a_source_has_a_bound_and_the_table_has_one, "test_a_source_has_a_bound_and_the_table_has_one", 203);
+  run_test(test_a_link_local_server_has_the_zone_of_its_interface, "test_a_link_local_server_has_the_zone_of_its_interface", 222);
+  run_test(test_a_question_does_not_have_the_port_of_a_binding, "test_a_question_does_not_have_the_port_of_a_binding", 265);
+  run_test(test_each_question_has_its_own_port_and_id, "test_each_question_has_its_own_port_and_id", 296);
+  run_test(test_an_entry_with_no_borrow_does_nothing, "test_an_entry_with_no_borrow_does_nothing", 328);
+  run_test(test_an_entry_before_its_bind_is_refused, "test_an_entry_before_its_bind_is_refused", 343);
+  run_test(test_a_learn_with_a_bad_operand_is_refused, "test_a_learn_with_a_bad_operand_is_refused", 383);
+  run_test(test_a_name_that_is_no_name_is_refused, "test_a_name_that_is_no_name_is_refused", 405);
+  run_test(test_a_question_with_no_server_has_no_work, "test_a_question_with_no_server_has_no_work", 424);
+  run_test(test_a_tcb_of_another_unit_is_not_owned, "test_a_tcb_of_another_unit_is_not_owned", 440);
+  run_test(test_a_datagram_with_a_missing_part_is_refused, "test_a_datagram_with_a_missing_part_is_refused", 455);
 
   return UNITY_END();
 }

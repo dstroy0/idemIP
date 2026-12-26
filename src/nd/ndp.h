@@ -6,8 +6,8 @@
  * @brief Neighbor Discovery and address configuration of one interface: RFC 4861 for a host, and RFC 4862.
  *
  * nd6.h has the caches, dad.h the test of one address, slaac.h the list of addresses, iid.h the identifiers, and
- * rdnss.h and nat64.h two options of a router. This unit runs them. It hears each message of Neighbor Discovery from
- * dispatch and each tick, and it sends each message that they owe through output.
+ * rdnss.h, dnssl.h and nat64.h three options of a router. This unit runs them. It hears each message of Neighbor
+ * Discovery from dispatch and each tick, and it sends each message that they owe through output.
  *
  * When the interface comes up, it makes the link-local address (RFC 4862 sec 5.3), tests it (sec 5.4) and asks for a
  * router (RFC 4861 sec 6.3.7). A Router Advertisement then gives it the prefixes, the routers and the parameters of
@@ -34,7 +34,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_NDP_EV_FAILED 0x04u    ///< each identifier of an address was in use, and there is no next try
 #define IDEMIP_NDP_EV_REMOVED 0x08u   ///< the valid lifetime of an address ended (RFC 4862 sec 5.5.4)
 #define IDEMIP_NDP_EV_CONFIG 0x10u    ///< a router changed its M or its O flag, which are about DHCPv6
-#define IDEMIP_NDP_EV_SERVERS 0x20u   ///< the list of rdnss.h or of nat64.h changed
+#define IDEMIP_NDP_EV_SERVERS 0x20u   ///< the list of rdnss.h, of dnssl.h or of nat64.h changed
 #define IDEMIP_NDP_EV_DELEGATE 0x80u  ///< the list of pd_preferred.h changed, and Dhcp6 has to hear of it
 #define IDEMIP_NDP_EV_DISABLED 0x40u  ///< the hardware address is not unique, and IPv6 is off here (RFC 4862 sec 5.4.5)
 #define IDEMIP_NDP_EV_CONFLICT 0x100u ///< another router of the link does not agree, and RaIo::conflict has what
@@ -53,6 +53,7 @@ EMBED_BEGIN_DECLS
  * @var NdpBindArgs::mld6       the group table, or null for a link that needs no Report
  * @var NdpBindArgs::rdnss      the DNS servers of the routers (RFC 8106), or null
  * @var NdpBindArgs::resolver   the stub resolver, or null. It gets the list of @c rdnss after each change
+ * @var NdpBindArgs::dnssl      the search list of the routers (RFC 8106), or null
  * @var NdpBindArgs::nat64      the NAT64 prefixes of the routers (RFC 8781), or null
  * @var NdpBindArgs::pd_preferred the prefixes with the P flag, for a node that uses DHCPv6 prefix delegation, or null.
  * A node without it "MUST ignore the P flag" (RFC 9762 sec 7.1)
@@ -82,6 +83,9 @@ typedef struct
     uint8_t *rdnss;
 #if IDEMIP_RUNS_RESOLVER
     uint8_t *resolver;
+#endif
+#if IDEMIP_ENABLE_DNSSL
+    uint8_t *dnssl;
 #endif
 #if IDEMIP_ENABLE_NAT64
     uint8_t *nat64;

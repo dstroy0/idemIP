@@ -778,6 +778,9 @@ void test_a_unit_runs_without_the_lists(void)
     hosts_up(1u);
     unit()->bind_args.mld6 = NULL;
     unit()->bind_args.rdnss = NULL;
+#if IDEMIP_ENABLE_DNSSL
+    unit()->bind_args.dnssl = NULL;
+#endif
 #if IDEMIP_ENABLE_NAT64
     unit()->bind_args.nat64 = NULL;
 #endif
@@ -787,6 +790,10 @@ void test_a_unit_runs_without_the_lists(void)
     TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, count(0u, 143u), "a Report of a group came");
     advertisement(1800u, 0u);
     option_servers();
+    // RFC 8106 sec 5.2: an option for the search list, with the name "a".
+    static const uint8_t names[16] = {31u, 2u, [7] = 100u, [8] = 1u, [9] = 'a'};
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &g_msg[g_msg_len], .src = names, .bytes = sizeof names);
+    g_msg_len += sizeof names;
     tell(g_router, g_all_nodes);
     run_for(101000u);
     TEST_ASSERT_EQUAL_HEX8(0u, events(0u));

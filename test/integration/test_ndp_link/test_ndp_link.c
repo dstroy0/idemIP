@@ -745,6 +745,11 @@ void test_an_interface_with_no_resolver_keeps_its_list(void)
 }
 
 // RFC 4861 sec 4.2 has the M flag and the O flag for DHCPv6, and RFC 8106 and RFC 8781 have an option each.
+//
+// RFC 8106 sec 1.2: "Hosts conforming to this specification MUST extract DNS information from RA messages, unless
+// static DNS configuration has been specified by the user."
+// RFC 8106 sec 6.1: "For DNS repository management, the following two data structures SHOULD be synchronized with the
+// Resolver Repository:"
 void test_the_application_hears_of_the_servers_and_the_flags(void)
 {
     static const Addr6 server = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 0x35u};
@@ -778,6 +783,26 @@ void test_the_application_hears_of_the_servers_and_the_flags(void)
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_SERVERS, events(0u));
 #if IDEMIP_RUNS_RESOLVER
     TEST_ASSERT_EQUAL_UINT8(0u, servers_known());
+#endif
+#if IDEMIP_ENABLE_DNSSL
+    // The search list of a router has its own lifetime.
+    static const uint8_t names[24] = {31u, 3u,  [7] = 50u, [8] = 3u, 'l', 'a', 'n', 7u,
+                                      'e', 'x', 'a',       'm',      'p', 'l', 'e'};
+    advertisement(1800u, IDEMIP_ICMP6_RA_FLAG_O);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &g_msg[g_msg_len], .src = names, .bytes = sizeof names);
+    g_msg_len += sizeof names;
+    tell(g_router, g_all_nodes);
+    run_for(1u);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_SERVERS, events(0u));
+    Dnssl.get(g_host[0].u.dnssl);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNSSL_IO(g_host[0].u.dnssl)->status);
+    TEST_ASSERT_EQUAL_UINT8(13u, IDEMIP_DNSSL_IO(g_host[0].u.dnssl)->name_len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(names + 8, IDEMIP_DNSSL_IO(g_host[0].u.dnssl)->name, 13u);
+    tell(g_router, g_all_nodes);
+    run_for(1u);
+    TEST_ASSERT_EQUAL_HEX8(0u, events(0u));
+    run_for(51000u);
+    TEST_ASSERT_EQUAL_HEX8(IDEMIP_NDP_EV_SERVERS, events(0u));
 #endif
 #if IDEMIP_ENABLE_NAT64
     // RFC 8781 sec 4: 64:ff9b::/96 for 80 seconds. The lifetime is in units of eight seconds.

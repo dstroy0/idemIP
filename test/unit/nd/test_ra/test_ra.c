@@ -495,6 +495,7 @@ void test_the_message_has_each_field_of_the_configuration(void)
 // 8106 sec 5.2: "A value of zero means that the DNSSL domain names MUST no longer be used." RFC 7084 sec 4.3: "The IPv6
 // CE router MUST support providing DNS information in the Router Advertisement Recursive DNS Server (RDNSS) and DNS
 // Search List options."
+// RFC 8106 sec 5.2: "the size of this field MUST be a multiple of 8 octets"
 void test_the_search_list_goes_out_as_its_option(void)
 {
 #if IDEMIP_ENABLE_RA_SEARCH_LIST

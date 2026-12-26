@@ -348,6 +348,7 @@
 #include "src/ip/ipv6.h"         // RFC 8200 sec 3 header
 #include "src/mld/mld6.h"        // RFC 2710
 #include "src/nd/dad.h"          // RFC 4862 sec 5.4
+#include "src/nd/dnssl.h"        // RFC 8106 sec 5.2, sec 6.1
 #include "src/nd/iid.h"          // RFC 7217, RFC 8981 sec 3.3.2
 #include "src/nd/nat64.h"        // RFC 8781, RFC 7050, RFC 6052
 #include "src/nd/nd6.h"          // RFC 4861 sec 5.1

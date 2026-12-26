@@ -79,6 +79,7 @@
     macro_(idemip_owner_dad, "idemip.dad") \
     macro_(idemip_owner_slaac, "idemip.slaac") \
     macro_(idemip_owner_rdnss, "idemip.rdnss") \
+    macro_(idemip_owner_dnssl, "idemip.dnssl") \
     macro_(idemip_owner_nat64, "idemip.nat64") \
     macro_(idemip_owner_pd_preferred, "idemip.pd_preferred") \
     macro_(idemip_owner_ndp, "idemip.ndp") \

@@ -31,10 +31,6 @@
 
 EMBED_BEGIN_DECLS
 
-/** @brief RFC 8106 sec 5.2: "8-bit identifier of the DNSSL option type as assigned by IANA: 31". */
-#define IDEMIP_DNSSL_OPT_TYPE 31u
-#define IDEMIP_DNSSL_OPT_OFF_LIFETIME 4u ///< 32-bit Lifetime, seconds
-
 /** @brief No item. Each index below is a slot of the list, so this names none of them. */
 #define IDEMIP_RA_NONE 0xFFu
 

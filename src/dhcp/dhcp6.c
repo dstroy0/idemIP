@@ -22,6 +22,7 @@
 #include "src/ip/ipv6_defines.h"
 #include "src/md5.h"
 #include "src/ms.h"
+#include "src/nd/dnssl.h"
 #include "src/shuffle.h" // the order of the options, RFC 7844 sec 4.1
 
 EMBED_BEGIN_DECLS
@@ -1301,14 +1302,9 @@ static void dhcp6_take_search(uint8_t *work, const uint8_t *opts, size_t olen)
     embed_bool ok = (embed_bool)(d != NULL && dlen != 0u);
     for (size_t at = 0u; ok && at < dlen;)
     {
-        const size_t start = at;
-        while (at < dlen && d[at] != 0u)
-        {
-            at += 1u + (size_t)d[at];
-        }
-        at++;
-        // Explicit cast narrows the length, which is not more than the one of the option.
-        ok = (embed_bool)(at <= dlen && dhcp6_name_ok(d + start, (uint16_t)(at - start)));
+        const size_t len = idemip_dnssl_name_len(d + at, dlen - at);
+        ok = (embed_bool)(len != 0u);
+        at += len;
     }
     io->search = ok ? d : NULL;
     io->search_len = ok ? dlen : 0u;

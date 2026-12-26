@@ -122,6 +122,8 @@ static IdemIpStatus resolve(const char *name)
 
 // RFC 8106 sec 5.3.1: "The DNS options from RAs and DHCP SHOULD be stored in the DNS Repository and Resolver Repository
 // so that information from DHCP appears there first and therefore takes precedence."
+//
+// RFC 8106 sec 1.2: "the host MUST maintain an ordered list of this information as specified in Section 5.3.1."
 void test_the_servers_of_dhcp_are_in_front_of_those_of_a_router(void)
 {
     unit_up();
@@ -196,6 +198,8 @@ void test_a_server_of_two_sources_has_one_place(void)
 }
 
 // One source has IDEMIP_RESOLVER_SERVERS_EACH places at most, so a long list does not take the places of another one.
+//
+// RFC 8106 sec 5.3.1: "the IPv6 host SHOULD keep some DNS options from all sources."
 void test_a_source_has_a_bound_and_the_table_has_one(void)
 {
     unit_up();
@@ -210,6 +214,11 @@ void test_a_source_has_a_bound_and_the_table_has_one(void)
 }
 
 // RFC 4007 sec 6 has a link-local address belong to a zone. A server of that scope has the zone of its interface.
+//
+// RFC 8106 sec 5.1: "Such link-local addresses SHOULD be registered in the Resolver Repository along with the
+// corresponding link zone indices of the links that receive the RDNSS option(s) for them."
+// RFC 8106 sec 5.1: "When a resolver sends a DNS query message to an RDNSS identified by a link-local address, it MUST
+// use the corresponding link."
 void test_a_link_local_server_has_the_zone_of_its_interface(void)
 {
     static const uint8_t near[WIDE] = {0xFEu, 0x80u, [15] = 1u};
