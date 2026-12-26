@@ -19,7 +19,7 @@ on:
 
 jobs:
   fuzz:
-    name: dispatch
+    name: frames and messages
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -41,10 +41,11 @@ jobs:
           -DCMAKE_C_COMPILER=clang
           -DCMAKE_BUILD_TYPE=RelWithDebInfo
           -DIDEMIP_FUZZ=ON
+          -DIDEMIP_CRYPTO_ALL=ON
           -DBUILD_TESTING=OFF
 
       - name: Build
-        run: cmake --build build --target fuzz_dispatch
+        run: cmake --build build --target fuzz_dispatch fuzz_message
 
       - name: Write the seed corpus
         run: python3 test/fuzz/seed_corpus.py build/fuzz_corpus
@@ -52,6 +53,10 @@ jobs:
       # Inputs near the edges of the rules, each with a good checksum, so the walk does not drop them at once.
       - name: Write the mutated inputs
         run: python3 test/fuzz/mutate.py build/fuzz_mutated
+
+      # A good message or key for each parser that takes a whole one, and changes of them.
+      - name: Write the messages
+        run: python3 test/fuzz/message_corpus.py build/message_corpus
 
       # Each seed on its own, so a failure names the seed. libFuzzer runs a file rather than
       # mutating when it is handed one.
@@ -61,11 +66,20 @@ jobs:
       - name: Replay every mutated input
         run: ./build/fuzz_dispatch -runs=0 build/fuzz_mutated
 
+      - name: Replay every message
+        run: ./build/fuzz_message -runs=0 -max_len=60000 build/message_corpus
+
       # The search. -max_total_time bounds the job rather than the finding: a crash stops it at
       # once and writes the input to crash-*, which the next step keeps.
       - name: Fuzz
         run: >
           ./build/fuzz_dispatch build/fuzz_corpus
+          -max_total_time=120 -timeout=10 -rss_limit_mb=2048 -print_final_stats=1
+          -artifact_prefix=./
+
+      - name: Fuzz the messages
+        run: >
+          ./build/fuzz_message build/message_corpus -max_len=60000
           -max_total_time=120 -timeout=10 -rss_limit_mb=2048 -print_final_stats=1
           -artifact_prefix=./
 

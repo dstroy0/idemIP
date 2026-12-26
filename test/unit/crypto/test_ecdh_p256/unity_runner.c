@@ -75,9 +75,9 @@ int main(void)
 {
   UnityBegin("test/unit/crypto/test_ecdh_p256/test_ecdh_p256.c");
   run_test(test_the_vector_of_rfc_5903, "test_the_vector_of_rfc_5903", 59);
-  run_test(test_twenty_exchanges_give_the_secrets_of_openssl, "test_twenty_exchanges_give_the_secrets_of_openssl", 89);
-  run_test(test_a_key_or_a_secret_out_of_its_range_is_refused, "test_a_key_or_a_secret_out_of_its_range_is_refused", 111);
-  run_test(test_a_new_key_comes_from_the_random_octets, "test_a_new_key_comes_from_the_random_octets", 158);
+  run_test(test_twenty_exchanges_give_the_secrets_of_openssl, "test_twenty_exchanges_give_the_secrets_of_openssl", 87);
+  run_test(test_a_key_or_a_secret_out_of_its_range_is_refused, "test_a_key_or_a_secret_out_of_its_range_is_refused", 109);
+  run_test(test_a_new_key_comes_from_the_random_octets, "test_a_new_key_comes_from_the_random_octets", 155);
 
   return UNITY_END();
 }

@@ -12,9 +12,9 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
+#include "src/ethernet/ethernet_defines.h"
 #include "src/ethernet/vlan.h"
 #include "src/ethernet/vlan_defines.h" // the C-Tag layout, and ethernet's behind it
-#include "src/ethernet/ethernet_defines.h"
 
 EMBED_BEGIN_DECLS
 
@@ -123,7 +123,9 @@ void idemip_vlan_parse(uint8_t *work)
     {
         return;
     }
-    uint16_t tpid = idemip_rd16(frame + IDEMIP_VLAN_OFF_TPID);
+    // Explicit cast narrows the read to its width.
+    uint16_t tpid = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = frame + IDEMIP_VLAN_OFF_TPID,
+                                         .width = MMGR_ENDIAN_16);
     if (tpid != IDEMIP_VLAN_TPID)
     {
         // RFC 1122 sec 2.3.3: "the 802.3 Length field must be less than or equal to 1500, while all
@@ -136,7 +138,10 @@ void idemip_vlan_parse(uint8_t *work)
             {
                 return; // not an encapsulation this decodes, and no retry over the same octets does
             }
-            io->type = idemip_rd16(frame + IDEMIP_ETH_OFF_PAYLOAD + IDEMIP_LLC_OFF_TYPE);
+            // Explicit cast narrows the read to its width.
+            io->type = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                            .src = frame + IDEMIP_ETH_OFF_PAYLOAD + IDEMIP_LLC_OFF_TYPE,
+                                            .width = MMGR_ENDIAN_16);
             io->payload_off = (uint16_t)need;
             io->payload = frame + need;
             io->llc = EMBED_TRUE;
@@ -153,8 +158,12 @@ void idemip_vlan_parse(uint8_t *work)
     {
         return;
     }
-    vlan_split_tci(io, idemip_rd16(frame + IDEMIP_VLAN_OFF_TCI));
-    uint16_t type = idemip_rd16(frame + IDEMIP_VLAN_OFF_TYPE);
+    // Explicit cast narrows the read to its width.
+    vlan_split_tci(io, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = frame + IDEMIP_VLAN_OFF_TCI,
+                                            .width = MMGR_ENDIAN_16));
+    // Explicit cast narrows the read to its width.
+    uint16_t type = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = frame + IDEMIP_VLAN_OFF_TYPE,
+                                         .width = MMGR_ENDIAN_16);
     io->tagged = EMBED_TRUE;
     // The same sec 2.3.3 discriminator behind the tag, where the field sits at
     // IDEMIP_VLAN_OFF_TYPE rather than at IDEMIP_VLAN_OFF_TPID.
@@ -166,7 +175,10 @@ void idemip_vlan_parse(uint8_t *work)
             io->tagged = EMBED_FALSE;
             return;
         }
-        io->type = idemip_rd16(frame + IDEMIP_VLAN_OFF_PAYLOAD + IDEMIP_LLC_OFF_TYPE);
+        // Explicit cast narrows the read to its width.
+        io->type =
+            (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                 .src = frame + IDEMIP_VLAN_OFF_PAYLOAD + IDEMIP_LLC_OFF_TYPE, .width = MMGR_ENDIAN_16);
         io->payload_off = (uint16_t)need;
         io->payload = frame + need;
         io->llc = EMBED_TRUE;
@@ -197,9 +209,11 @@ void idemip_vlan_build(uint8_t *work)
         return;
     }
     uint16_t tci = vlan_pack_tci(&io->tag_args);
-    idemip_wr16(frame + IDEMIP_VLAN_OFF_TPID, (uint16_t)IDEMIP_VLAN_TPID);
-    idemip_wr16(frame + IDEMIP_VLAN_OFF_TCI, tci);
-    idemip_wr16(frame + IDEMIP_VLAN_OFF_TYPE, type);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = frame + IDEMIP_VLAN_OFF_TPID, .val = (uint16_t)IDEMIP_VLAN_TPID,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = frame + IDEMIP_VLAN_OFF_TCI, .val = tci, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = frame + IDEMIP_VLAN_OFF_TYPE, .val = type,
+               .width = MMGR_ENDIAN_16);
     vlan_split_tci(io, tci);
     io->type = type;
     io->payload_off = IDEMIP_VLAN_OFF_PAYLOAD;

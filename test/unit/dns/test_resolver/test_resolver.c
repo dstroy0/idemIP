@@ -6,11 +6,14 @@
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
+#include "src/idemip_config.h"
+
+#include "endian/endian.h"
+
 #include "src/dns/resolver.h"
 
 #include "src/core/output.h"
 #include "src/core/stats.h"
-#include "src/endian.h"
 #include "src/idemip_owners.h"
 #include "src/ip/ip4_addr.h"
 #include "src/ip/ip4_route.h"
@@ -72,7 +75,7 @@ static IdemIpStatus learn(IdemIpResolverSource source, uint8_t netif, const char
     for (; marks[count] != '\0'; count++)
     {
         EMBED_CALL(memor.set, MemoriaCfg, .dst = addrs[count], .val = 0, .bytes = WIDE);
-        idemip_wr32(addrs[count], 0x20010DB8u);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = addrs[count], .val = 0x20010DB8u, .width = MMGR_ENDIAN_32);
         addrs[count][15] = (uint8_t)marks[count];
     }
     io()->learn_args =

@@ -10,7 +10,6 @@ extern void tearDown(void);
 extern void test_the_places_match_the_independent_model(void);
 extern void test_each_value_has_its_own_place(void);
 extern void test_the_key_and_the_tweak_each_select_the_permutation(void);
-extern void test_no_octet_of_the_key_stays_in_the_work_region(void);
 
 
 /*=======Mock Management=====*/
@@ -75,7 +74,6 @@ int main(void)
   run_test(test_the_places_match_the_independent_model, "test_the_places_match_the_independent_model", 37);
   run_test(test_each_value_has_its_own_place, "test_each_value_has_its_own_place", 47);
   run_test(test_the_key_and_the_tweak_each_select_the_permutation, "test_the_key_and_the_tweak_each_select_the_permutation", 65);
-  run_test(test_no_octet_of_the_key_stays_in_the_work_region, "test_no_octet_of_the_key_stays_in_the_work_region", 79);
 
   return UNITY_END();
 }

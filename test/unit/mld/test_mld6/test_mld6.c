@@ -15,9 +15,12 @@
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
+#include "src/idemip_config.h"
+
+#include "endian/endian.h"
+
 #include "src/mld/mld6.h"
 
-#include "src/endian.h"
 #include "src/ip/ipv6_defines.h"
 #include "support/borrows.h"
 #include <unity.h>
@@ -1407,23 +1410,28 @@ static const uint8_t *rec(size_t k)
     const uint8_t *p = g_out + 8;
     for (size_t i = 0; i < k; i++)
     {
-        p += 20u + (16u * idemip_rd16(p + 2));
+        // Explicit cast narrows the read to its width.
+        p += 20u + (16u * (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = p + 2, .width = MMGR_ENDIAN_16));
     }
     return p;
 }
 
 static uint16_t nrec(void)
 {
-    return idemip_rd16(g_out + 6);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + 6, .width = MMGR_ENDIAN_16);
 }
 
 // Asserts record k has this type, group and source count.
 static void expect_rec(size_t k, uint8_t type, const uint8_t *grp, uint16_t n)
 {
+    // Explicit cast narrows the read to its width.
     const uint8_t *r = rec(k);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(type, r[0], "Record Type");
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, r[1], "sec 5.2.11: Aux Data Len MUST be zero");
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE(n, idemip_rd16(r + 2), "Number of Sources");
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(
+        n, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = r + 2, .width = MMGR_ENDIAN_16),
+        "Number of Sources");
     TEST_ASSERT_EQUAL_UINT8_ARRAY(grp, r + 4, IDEMIP_IP6_ADDR_LEN);
 }
 
@@ -1431,7 +1439,9 @@ static void expect_rec(size_t k, uint8_t type, const uint8_t *grp, uint16_t n)
 static int rec_has(size_t k, const uint8_t *src)
 {
     const uint8_t *r = rec(k);
-    for (uint16_t i = 0; i < idemip_rd16(r + 2); i++)
+    // Explicit cast narrows the read to its width.
+    for (uint16_t i = 0;
+         i < (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = r + 2, .width = MMGR_ENDIAN_16); i++)
     {
         if (idemip_bytes_eq(r + 20 + (16u * i), src, IDEMIP_IP6_ADDR_LEN))
         {
@@ -1476,6 +1486,7 @@ static int drain2(uint8_t *w, uint32_t now)
 // last Multicast Address Record."
 void test_a_join_on_a_cleared_table_owes_a_to_ex_report(void)
 {
+    // Explicit cast narrows the read to its width.
     Mld6.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, do_join_at(work_a, g_group, 0u, 1000u, 0x1u));
     TEST_ASSERT_TRUE_MESSAGE(IDEMIP_MLD6_IO(work_a)->send_v2, "sec 6.1 sends a State Change Report at once");
@@ -1486,8 +1497,12 @@ void test_a_join_on_a_cleared_table_owes_a_to_ex_report(void)
     TEST_ASSERT_EQUAL_size_t(8u + 20u, len);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(143u, g_out[0], "sec 5.2: Type = 143");
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, g_out[1], "sec 5.2.1: Reserved is zero");
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, idemip_rd16(g_out + 2), "the caller fills the Checksum");
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, idemip_rd16(g_out + 4), "sec 5.2.1: Reserved is zero");
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(
+        0u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + 2, .width = MMGR_ENDIAN_16),
+        "the caller fills the Checksum");
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(
+        0u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + 4, .width = MMGR_ENDIAN_16),
+        "sec 5.2.1: Reserved is zero");
     TEST_ASSERT_EQUAL_UINT16(1u, nrec());
     expect_rec(0, TO_EX, g_group, 0u);
     TEST_ASSERT_EQUAL_UINT8_ARRAY_MESSAGE(g_v2_routers, IDEMIP_MLD6_IO(work_a)->dest, IDEMIP_IP6_ADDR_LEN,

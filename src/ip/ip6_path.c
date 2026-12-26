@@ -246,7 +246,9 @@ static embed_bool path6_is_null(const Ip6PathArgs *args, const Path6Way *way)
 // first.
 static void path6_find(const Ip6PathArgs *args, uint8_t on, const uint8_t *src, uint8_t home, Path6Way *best)
 {
-    *best = (Path6Way){.netif = PATH6_ANY, .rank = PATH6_NONE};
+    mmgr_buf_zero(best, sizeof *best);
+    best->netif = PATH6_ANY;
+    best->rank = PATH6_NONE;
     for (uint8_t i = 0u; i < IDEMIP_NETIF_COUNT; i++)
     {
         if ((on != PATH6_ANY && on != i) || path6_link_mtu(args, i) == 0u)
@@ -258,7 +260,7 @@ static void path6_find(const Ip6PathArgs *args, uint8_t on, const uint8_t *src, 
         way.rank = path6_is_null(args, &way) ? PATH6_NONE : way.rank;
         if (way.rank > best->rank || (way.rank == best->rank && way.rank != PATH6_NONE && i == home))
         {
-            *best = way;
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = best, .src = &way, .bytes = sizeof *best);
         }
     }
     if (!args->forwarding && (best->rank == PATH6_DEFAULT || best->rank == PATH6_ROUTE))
@@ -376,7 +378,9 @@ static IdemIpPathError path6_choose_way(const Ip6PathArgs *args, uint8_t on, uin
 {
     if (by_form)
     {
-        *way = (Path6Way){.netif = path6_first(args, on, home), .rank = PATH6_ON_LINK};
+        mmgr_buf_zero(way, sizeof *way);
+        way->netif = path6_first(args, on, home);
+        way->rank = PATH6_ON_LINK;
         path6_copy(way->next_hop, args->dst);
     }
     else
@@ -403,7 +407,8 @@ static IdemIpPathError path6_choose_way(const Ip6PathArgs *args, uint8_t on, uin
     {
         // RFC 8028 sec 3.2 has a router for each source. The interface has a router, so there is one for this source
         // too. RFC 4191 sec 3.5 has one probe in a minute, so the first look can have the probe of the packet.
-        const Path6Way before = *way;
+        Path6Way before;
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &before, .src = way, .bytes = sizeof before);
         path6_find(args, way->netif, path->src, home, way);
         if (before.probed)
         {
@@ -447,7 +452,8 @@ IdemIpPathError idemip_ip6_path_choose(const Ip6PathArgs *args, Ip6Path *path)
     {
         return IDEMIP_PATH_ERR_ARGS;
     }
-    *path = (Ip6Path){.netif = PATH6_ANY};
+    mmgr_buf_zero(path, sizeof *path);
+    path->netif = PATH6_ANY;
     if (args->netif == NULL || (args->select == NULL && !args->forwarding) || args->nd6 == NULL || args->dst == NULL ||
         (args->on != PATH6_ANY && args->on >= IDEMIP_NETIF_COUNT))
     {

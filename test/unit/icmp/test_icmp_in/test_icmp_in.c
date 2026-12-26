@@ -506,8 +506,9 @@ void test_an_echo_shorter_than_its_header_is_discarded(void)
     uint8_t *m = dgram + IDEMIP_IPV4_HDR_LEN;
     m[IDEMIP_ICMP_OFF_TYPE] = (uint8_t)IDEMIP_ICMP_ECHO;
     m[IDEMIP_ICMP_OFF_CODE] = 0u;
-    idemip_wr16(m + IDEMIP_ICMP_OFF_CKSUM, 0u);
-    idemip_wr16(m + IDEMIP_ICMP_OFF_CKSUM, idemip_cksum(m, IDEMIP_ICMP_HDR_LEN));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP_OFF_CKSUM,
+               .val = idemip_cksum(m, IDEMIP_ICMP_HDR_LEN), .width = MMGR_ENDIAN_16);
     put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, IDEMIP_ICMP_HDR_LEN);
     load_recv(work_a);
     IcmpIn.recv(work_a);
@@ -1294,7 +1295,8 @@ void test_a_redirect_with_no_gateway_field_or_no_readable_quote(void)
     m[1] = IDEMIP_ICMP_RD_HOST;
     m[IDEMIP_ICMP_OFF_CKSUM] = 0u;
     m[IDEMIP_ICMP_OFF_CKSUM + 1u] = 0u;
-    idemip_wr16(m + IDEMIP_ICMP_OFF_CKSUM, idemip_cksum(m, 4u));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP_OFF_CKSUM, .val = idemip_cksum(m, 4u),
+               .width = MMGR_ENDIAN_16);
     put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, 4u);
     load_recv(work_a);
     IcmpIn.recv(work_a);
@@ -1305,8 +1307,9 @@ void test_a_redirect_with_no_gateway_field_or_no_readable_quote(void)
     const size_t len = put_error((uint8_t)IDEMIP_ICMP_REDIRECT, IDEMIP_ICMP_RD_HOST, PEER_IP);
     uint8_t *msg = dgram + IDEMIP_IPV4_HDR_LEN;
     msg[IDEMIP_ICMP_OFF_QUOTE] = 0x00u; // version zero: not IPv4
-    idemip_wr16(msg + IDEMIP_ICMP_OFF_CKSUM, 0u);
-    idemip_wr16(msg + IDEMIP_ICMP_OFF_CKSUM, idemip_cksum(msg, len));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP_OFF_CKSUM, .val = idemip_cksum(msg, len),
+               .width = MMGR_ENDIAN_16);
     put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, len);
     load_recv(work_a);
     IcmpIn.recv(work_a);
@@ -1386,8 +1389,9 @@ void test_a_quote_whose_header_length_is_below_the_minimum_names_no_protocol(voi
     const size_t len = put_error((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT, 0u);
     uint8_t *msg = dgram + IDEMIP_IPV4_HDR_LEN;
     msg[IDEMIP_ICMP_OFF_QUOTE] = 0x44u; // version 4, IHL 4: one word short of a header
-    idemip_wr16(msg + IDEMIP_ICMP_OFF_CKSUM, 0u);
-    idemip_wr16(msg + IDEMIP_ICMP_OFF_CKSUM, idemip_cksum(msg, len));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP_OFF_CKSUM, .val = idemip_cksum(msg, len),
+               .width = MMGR_ENDIAN_16);
     put_ip(PEER_IP, HOST_IP, IDEMIP_IP4_PROTO_ICMP, 0u, len);
     load_recv(work_a);
     IcmpIn.recv(work_a);
@@ -1411,7 +1415,8 @@ static size_t put_extended(uint8_t type, uint8_t length, size_t field_len, size_
     {
         mmgr_buf_zero(ext, 4u);
         ext[0] = 0x20u; // version 2 in the top four bits
-        idemip_wr16(ext + 4u, (uint16_t)(ext_len - 4u));
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ext + 4u, .val = (uint16_t)(ext_len - 4u),
+                   .width = MMGR_ENDIAN_16);
         ext[6] = 1u; // Class-Num
         ext[7] = 1u; // C-Type
         fill_bytes(ext + 8u, 0x77, ext_len - 8u);
@@ -1468,8 +1473,9 @@ void test_a_malformed_extension_structure_discards_the_message(void)
     const size_t len = put_extended((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, 32u, 128u, 12u);
     uint8_t *msg = dgram + IDEMIP_IPV4_HDR_LEN;
     msg[IDEMIP_ICMP_OFF_QUOTE + 128u] = 0x10u; // version 1
-    idemip_wr16(msg + IDEMIP_ICMP_OFF_CKSUM, 0u);
-    idemip_wr16(msg + IDEMIP_ICMP_OFF_CKSUM, idemip_cksum(msg, len));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP_OFF_CKSUM, .val = idemip_cksum(msg, len),
+               .width = MMGR_ENDIAN_16);
     const IcmpInIo *io = recv_extended(len);
     TEST_ASSERT_BITS_HIGH(IDEMIP_ENABLE_ICMP_MULTIPART ? IDEMIP_ICMP_IN_ACT_DISCARD : IDEMIP_ICMP_IN_ACT_TRANSPORT,
                           io->act);
@@ -1503,6 +1509,7 @@ static IdemIpStatus build_with_word(uint8_t type, uint8_t code, uint32_t word)
 // those bits, so a message with no extension structure carries zero there.
 void test_an_error_refuses_a_bit_in_a_field_its_type_leaves_unused(void)
 {
+    // Explicit cast narrows the read to its width.
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_with_word((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_PORT, 1u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR,
                           build_with_word((uint8_t)IDEMIP_ICMP_TIME_EXCEEDED, IDEMIP_ICMP_TE_TTL, 1u << 16));
@@ -1512,7 +1519,8 @@ void test_an_error_refuses_a_bit_in_a_field_its_type_leaves_unused(void)
                                                       (1u << 16) | 1500u));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK,
                           build_with_word((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_FRAG_NEEDED, 1500u));
-    TEST_ASSERT_EQUAL_HEX32(1500u, idemip_rd32(out + IDEMIP_ICMP_OFF_UNUSED));
+    TEST_ASSERT_EQUAL_HEX32(1500u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                        .src = out + IDEMIP_ICMP_OFF_UNUSED, .width = MMGR_ENDIAN_32));
 }
 
 // RFC 1812 sec 4.3.2.5: "An ICMP reply message MUST have its IP Precedence field set to the same value as the IP

@@ -42,30 +42,26 @@ EMBED_BEGIN_DECLS
  * @var Ed25519Ns::verify     EMBED_TRUE where @p sig is the signature of the @p len octets at @p msg under the public
  * key
  *                            @p key
- * @var Ed25519Ns::wipe       zero the working set, so nothing of a private key stays in it
  */
 typedef struct
 {
     void (*public_key)(uint8_t *work, const uint8_t *seed, uint8_t *out);
     void (*sign)(uint8_t *work, const uint8_t *seed, const uint8_t *msg, size_t len, uint8_t *sig);
     embed_bool (*verify)(uint8_t *work, const uint8_t *key, const uint8_t *msg, size_t len, const uint8_t *sig);
-    void (*wipe)(uint8_t *work);
 } Ed25519Ns;
-EMBED_TABLE_LAYOUT(Ed25519Ns, public_key, sign, verify, wipe);
+EMBED_TABLE_LAYOUT(Ed25519Ns, public_key, sign, verify);
 
 /** @name The entries the table points at.
  *  @{ */
 void idemip_ed25519_public_key(uint8_t *work, const uint8_t *seed, uint8_t *out);
 void idemip_ed25519_sign(uint8_t *work, const uint8_t *seed, const uint8_t *msg, size_t len, uint8_t *sig);
 embed_bool idemip_ed25519_verify(uint8_t *work, const uint8_t *key, const uint8_t *msg, size_t len, const uint8_t *sig);
-void idemip_ed25519_wipe(uint8_t *work);
 /** @} */
 
 EMBED_TABLE_STORAGE Ed25519Ns ed25519 EMBED_UNUSED = {
     .public_key = idemip_ed25519_public_key,
     .sign = idemip_ed25519_sign,
     .verify = idemip_ed25519_verify,
-    .wipe = idemip_ed25519_wipe,
 };
 
 EMBED_END_DECLS

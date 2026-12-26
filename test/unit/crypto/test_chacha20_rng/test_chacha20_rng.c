@@ -158,6 +158,4 @@ void test_a_platform_with_no_octets(void)
     TEST_ASSERT_EQUAL_HEX8(9u, g_out[0]);
     noise_set(NOISE_GOOD);
     TEST_ASSERT_TRUE(chacha20_rng.fill(WORK, g_out, 1u));
-    chacha20_rng.wipe(WORK);
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_CHACHA20_RNG_WORK_BYTES);
 }

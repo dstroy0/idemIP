@@ -2,8 +2,9 @@
 
 /*=======Automagically Detected Files To Include=====*/
 #include "unity.h"
+#include "src/idemip_config.h"
+#include "endian/endian.h"
 #include "src/checksum.h"
-#include "src/endian.h"
 
 /*=======External Functions This Runner Calls=====*/
 extern void setUp(void);
@@ -79,16 +80,16 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/base/test_checksum/test_checksum.c");
-  run_test(test_rfc1071_section3_example, "test_rfc1071_section3_example", 30);
-  run_test(test_rfc1071_byte_order_independence, "test_rfc1071_byte_order_independence", 50);
-  run_test(test_checksum_over_itself_is_zero, "test_checksum_over_itself_is_zero", 62);
-  run_test(test_checksum_over_a_changed_span_is_not_valid, "test_checksum_over_a_changed_span_is_not_valid", 71);
-  run_test(test_odd_length_pads_high_half, "test_odd_length_pads_high_half", 82);
-  run_test(test_accumulation_splits, "test_accumulation_splits", 91);
-  run_test(test_empty_span, "test_empty_span", 99);
-  run_test(test_the_word_path_matches_the_section_1_definition, "test_the_word_path_matches_the_section_1_definition", 134);
-  run_test(test_a_split_sum_matches_a_whole_one_at_every_cut, "test_a_split_sum_matches_a_whole_one_at_every_cut", 165);
-  run_test(test_a_sealed_span_verifies_at_every_length, "test_a_sealed_span_verifies_at_every_length", 186);
+  run_test(test_rfc1071_section3_example, "test_rfc1071_section3_example", 33);
+  run_test(test_rfc1071_byte_order_independence, "test_rfc1071_byte_order_independence", 53);
+  run_test(test_checksum_over_itself_is_zero, "test_checksum_over_itself_is_zero", 65);
+  run_test(test_checksum_over_a_changed_span_is_not_valid, "test_checksum_over_a_changed_span_is_not_valid", 75);
+  run_test(test_odd_length_pads_high_half, "test_odd_length_pads_high_half", 87);
+  run_test(test_accumulation_splits, "test_accumulation_splits", 96);
+  run_test(test_empty_span, "test_empty_span", 104);
+  run_test(test_the_word_path_matches_the_section_1_definition, "test_the_word_path_matches_the_section_1_definition", 139);
+  run_test(test_a_split_sum_matches_a_whole_one_at_every_cut, "test_a_split_sum_matches_a_whole_one_at_every_cut", 170);
+  run_test(test_a_sealed_span_verifies_at_every_length, "test_a_sealed_span_verifies_at_every_length", 191);
 
   return UNITY_END();
 }

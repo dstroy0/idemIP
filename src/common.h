@@ -17,7 +17,9 @@
 #ifndef IDEMIP_COMMON_H
 #define IDEMIP_COMMON_H
 
-#include "src/endian.h" // the wire-integer accessors, and through them the fixed widths
+#include "src/idemip_config.h"
+
+#include "endian/endian.h" // the wire-integer accessors, and through them the fixed widths
 
 // embed_word is the system word, and EMBED_WORD_BITS is its width. embed_types.h gets both from
 // UINTPTR_MAX, and a build can set EMBED_WORD_BITS on the command line. Each size below is a power

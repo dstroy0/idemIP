@@ -84,7 +84,6 @@ typedef struct
  *                          @p key. @p work has IDEMIP_RSA_VERIFY_BYTES
  * @var RsaNs::pss_verify   the same for RSASSA-PSS, with MGF1 over the hash of the message and a salt of the octets of
  *                          the digest, as RFC 8446 sec 4.2.3 has it
- * @var RsaNs::wipe         zero the working set of a signature, so nothing of the exponent stays in it
  *
  * The return is also EMBED_FALSE for a key or a message that the module cannot use: a modulus out of its sizes or even,
  * an exponent out of its range, or a digest that the build does not have. The private exponent d is odd, less than the
@@ -100,9 +99,8 @@ typedef struct
                                size_t sig_len);
     embed_bool (*pss_verify)(uint8_t *work, const RsaKey *key, const RsaMessage *message, const uint8_t *sig,
                              size_t sig_len);
-    void (*wipe)(uint8_t *work);
 } RsaNs;
-EMBED_TABLE_LAYOUT(RsaNs, pkcs1_sign, pss_sign, pkcs1_verify, pss_verify, wipe);
+EMBED_TABLE_LAYOUT(RsaNs, pkcs1_sign, pss_sign, pkcs1_verify, pss_verify);
 
 /** @name The entries the table points at.
  *  @{ */
@@ -113,7 +111,6 @@ embed_bool idemip_rsa_pkcs1_verify(uint8_t *work, const RsaKey *key, const RsaMe
                                    size_t sig_len);
 embed_bool idemip_rsa_pss_verify(uint8_t *work, const RsaKey *key, const RsaMessage *message, const uint8_t *sig,
                                  size_t sig_len);
-void idemip_rsa_wipe(uint8_t *work);
 /** @} */
 
 EMBED_TABLE_STORAGE RsaNs rsa EMBED_UNUSED = {
@@ -121,7 +118,6 @@ EMBED_TABLE_STORAGE RsaNs rsa EMBED_UNUSED = {
     .pss_sign = idemip_rsa_pss_sign,
     .pkcs1_verify = idemip_rsa_pkcs1_verify,
     .pss_verify = idemip_rsa_pss_verify,
-    .wipe = idemip_rsa_wipe,
 };
 
 EMBED_END_DECLS

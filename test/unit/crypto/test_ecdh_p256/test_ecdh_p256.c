@@ -71,10 +71,8 @@ void test_the_vector_of_rfc_5903(void)
     {
         TEST_ASSERT_TRUE(ecdh_p256.public_key(WORK, secret[side], out));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(key[side], out, sizeof key[side]);
-        TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_ECDH_P256_WORK_BYTES);
         TEST_ASSERT_TRUE(ecdh_p256.shared(WORK, secret[side], key[1u - side], out));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, sizeof want);
-        TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_ECDH_P256_WORK_BYTES);
     }
 }
 
@@ -118,7 +116,6 @@ void test_a_key_or_a_secret_out_of_its_range_is_refused(void)
     {
         from_hex(key, BAD_KEYS[row]);
         TEST_ASSERT_FALSE(ecdh_p256.shared(WORK, secret, key, out));
-        TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_ECDH_P256_WORK_BYTES);
     }
     from_hex(key, KEY_R);
     static const char *const edge[2] = {
@@ -178,7 +175,6 @@ void test_a_new_key_comes_from_the_random_octets(void)
     {
         from_hex(g_random, good[at][0]);
         TEST_ASSERT_TRUE(ecdh_p256.generate(WORK, draw, secret, key));
-        TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, sizeof(P256Work));
         from_hex(want, good[at][1]);
         TEST_ASSERT_EQUAL_HEX8_ARRAY(want, secret, sizeof secret);
         TEST_ASSERT_TRUE(ecdh_p256.public_key(WORK, secret, want));

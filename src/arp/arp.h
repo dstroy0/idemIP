@@ -14,7 +14,10 @@
 #ifndef IDEMIP_ARP_H
 #define IDEMIP_ARP_H
 
-#include "src/endian.h"
+#include "src/idemip_config.h"
+
+#include "endian/endian.h"
+
 #include "src/ethernet/ethernet.h"
 
 #if IDEMIP_ENABLE_IPV4

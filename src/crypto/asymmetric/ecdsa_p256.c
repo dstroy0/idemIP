@@ -40,11 +40,6 @@ EMBED_STATIC_ASSERT(sizeof(EcdsaWork) == IDEMIP_ECDSA_P256_WORK_BYTES,
 #define ECDSA_WORK(w) ((EcdsaWork *)(void *)(w))
 #define ECDSA_HASH(set) ((uint8_t *)(void *)(set)->hash)
 
-static void ecdsa_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = IDEMIP_ECDSA_P256_WORK_BYTES);
-}
-
 // The number e of the message, less than the order.
 //
 // FIPS 186-5 sec 6.4.1 steps 1b to 2b. FIPS 186-5 sec 6.4.2 steps 2b to 3b. The digest and the order have 256 bits
@@ -176,9 +171,9 @@ static embed_bool ecdsa_make(EcdsaWork *set, const uint8_t *secret, uint8_t *out
     return (embed_bool)(good != 0u);
 }
 
-// The wipe at the end is step 10, "Securely destroy k" and its inverse, and the return is that of step 11.
+// Step 10, "Securely destroy k" and its inverse, is the release of the cell of @p work. The return is that of step 11.
 //
-// FIPS 186-5 sec 6.4.1 steps 10b to 12b: "If r = 0 or if s = 0, and k was generated deterministically (using the
+// FIPS 186-5 sec 6.4.1 steps 11b to 12b: "If r = 0 or if s = 0, and k was generated deterministically (using the
 // procedure in 6.3.2), then output failure."
 //
 // FIPS 186-5 sec 3: "Digital signature generation shall be performed as discussed in Section 3.2."
@@ -202,21 +197,18 @@ embed_bool idemip_ecdsa_p256_sign(uint8_t *work, const uint8_t *secret, const ui
         ecdsa_digest(set, msg, len);
         good = ecdsa_make(set, secret, out);
     }
-    ecdsa_wipe(work);
     return good;
 }
 
 embed_bool idemip_ecdsa_p256_generate(uint8_t *work, RandomOctets random, uint8_t *secret, uint8_t *out)
 {
     const embed_bool good = idemip_p256_generate(&ECDSA_WORK(work)->curve, random, secret, out);
-    ecdsa_wipe(work);
     return good;
 }
 
 embed_bool idemip_ecdsa_p256_public_key(uint8_t *work, const uint8_t *secret, uint8_t *out)
 {
     const embed_bool good = idemip_p256_public(&ECDSA_WORK(work)->curve, secret, out);
-    ecdsa_wipe(work);
     return good;
 }
 

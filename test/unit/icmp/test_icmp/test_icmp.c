@@ -234,6 +234,7 @@ void test_rfc1122_destination_unreachable_added_codes(void)
 // octet 8 unchanged: "this header and data MUST be unchanged from the received datagram".
 void test_rfc1122_port_unreachable_message(void)
 {
+    // Explicit cast narrows the read to its width.
     const size_t len = IDEMIP_ICMP_ERR_HDR_LEN + sizeof quoted;
     fill_bytes(msg, 0xFFu, MSG_CAP); // the unused word must be zeroed by the helper, not by the caller
     EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP_OFF_QUOTE, .at = quoted, .size = sizeof quoted);
@@ -241,7 +242,8 @@ void test_rfc1122_port_unreachable_message(void)
 
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_DEST_UNREACHABLE, idemip_icmp_type(msg));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_DU_PORT, idemip_icmp_code(msg));
-    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(msg + IDEMIP_ICMP_OFF_UNUSED));
+    TEST_ASSERT_EQUAL_HEX32(0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                     .src = msg + IDEMIP_ICMP_OFF_UNUSED, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_HEX16(0x4380u, idemip_icmp_cksum(msg));
     TEST_ASSERT_TRUE(idemip_cksum_valid(msg, len));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(quoted, idemip_icmp_quote(msg), sizeof quoted);
@@ -252,14 +254,17 @@ void test_rfc1122_port_unreachable_message(void)
 // send none.
 void test_rfc792_unused_word_is_zero_when_sent(void)
 {
+    // Explicit cast narrows the read to its width.
     const size_t len = IDEMIP_ICMP_ERR_HDR_LEN + sizeof quoted;
     fill_bytes(msg, 0xFFu, MSG_CAP);
     idemip_icmp_build_dest_unreachable(msg, IDEMIP_ICMP_DU_NET, len);
-    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(msg + IDEMIP_ICMP_OFF_UNUSED));
+    TEST_ASSERT_EQUAL_HEX32(0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                     .src = msg + IDEMIP_ICMP_OFF_UNUSED, .width = MMGR_ENDIAN_32));
 
     fill_bytes(msg, 0xFFu, MSG_CAP);
     idemip_icmp_build_time_exceeded(msg, IDEMIP_ICMP_TE_TTL, len);
-    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(msg + IDEMIP_ICMP_OFF_UNUSED));
+    TEST_ASSERT_EQUAL_HEX32(0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                     .src = msg + IDEMIP_ICMP_OFF_UNUSED, .width = MMGR_ENDIAN_32));
 }
 
 // --- time exceeded ------------------------------------------------------------
@@ -301,6 +306,7 @@ void test_rfc792_and_rfc1122_parameter_problem_codes(void)
 // that word are unused, so they are zero when sent.
 void test_rfc792_parameter_problem_pointer_at_octet_four(void)
 {
+    // Explicit cast narrows the read to its width.
     const size_t len = IDEMIP_ICMP_ERR_HDR_LEN + sizeof quoted;
     fill_bytes(msg, 0xFFu, MSG_CAP);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP_OFF_QUOTE, .at = quoted, .size = sizeof quoted);
@@ -310,7 +316,9 @@ void test_rfc792_parameter_problem_pointer_at_octet_four(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_PP_POINTER, idemip_icmp_code(msg));
     TEST_ASSERT_EQUAL_UINT8(20u, idemip_icmp_pointer(msg));
     TEST_ASSERT_EQUAL_UINT(4u, IDEMIP_ICMP_OFF_POINTER);
-    TEST_ASSERT_EQUAL_HEX32(0x14000000u, idemip_rd32(msg + IDEMIP_ICMP_OFF_POINTER));
+    TEST_ASSERT_EQUAL_HEX32(0x14000000u,
+                            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_ICMP_OFF_POINTER,
+                                                 .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_HEX16(0x2683u, idemip_icmp_cksum(msg));
     TEST_ASSERT_TRUE(idemip_cksum_valid(msg, len));
 }
@@ -405,7 +413,8 @@ void test_rfc792_nonstandard_timestamp_high_order_bit(void)
 {
     uint8_t ts[IDEMIP_ICMP_TS_LEN];
     mmgr_buf_zero(ts, sizeof ts);
-    idemip_wr32(ts + IDEMIP_ICMP_OFF_ORIG_TS, IDEMIP_ICMP_TS_NONSTANDARD | 5u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ts + IDEMIP_ICMP_OFF_ORIG_TS,
+               .val = IDEMIP_ICMP_TS_NONSTANDARD | 5u, .width = MMGR_ENDIAN_32);
     TEST_ASSERT_EQUAL_HEX32(0x80000000u, IDEMIP_ICMP_TS_NONSTANDARD);
     TEST_ASSERT_EQUAL_HEX8(0x80u, ts[IDEMIP_ICMP_OFF_ORIG_TS]);
     TEST_ASSERT_TRUE((idemip_icmp_orig_ts(ts) & IDEMIP_ICMP_TS_NONSTANDARD) != 0u);

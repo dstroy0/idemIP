@@ -85,6 +85,4 @@ void test_what_the_kdf_refuses(void)
     TEST_ASSERT_FALSE(kdf_counter.derive(WORK, key, sizeof key, key, 1u, out, (0xFFFFFFFFull * 32u) + 1u));
 #endif
     TEST_ASSERT_EQUAL_HEX8(9u, out[0]);
-    kdf_counter.wipe(WORK);
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_KDF_COUNTER_WORK_BYTES);
 }

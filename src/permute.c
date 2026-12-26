@@ -39,20 +39,21 @@ uint32_t idemip_permute_forward(const IdemIpPermuteArgs *args)
     uint32_t right = args->value & masks[1];
 
     block[PERMUTE_OFF_WIDTH] = args->width;
-    idemip_wr32(block + PERMUTE_OFF_TWEAK, args->tweak);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + PERMUTE_OFF_TWEAK, .val = args->tweak,
+               .width = MMGR_ENDIAN_32);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = block + PERMUTE_OFF_KEY, .at = args->key,
                .size = (size_t)IDEMIP_PERMUTE_KEY_BYTES);
     for (uint8_t step = 0u; step < PERMUTE_ROUNDS; step++)
     {
         block[0] = step;
         // Explicit cast narrows a half, which is 16 bits at the most.
-        idemip_wr16(block + PERMUTE_OFF_HALF, (uint16_t)right);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + PERMUTE_OFF_HALF, .val = (uint16_t)right,
+                   .width = MMGR_ENDIAN_16);
         sha256.digest(hash, block, (size_t)IDEMIP_PERMUTE_BLOCK_BYTES);
         const uint32_t mixed = left ^ (sha256.word(hash, 7u) & masks[step & 1u]);
         left = right;
         right = mixed;
     }
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = args->work, .val = 0, .bytes = (size_t)IDEMIP_PERMUTE_WORK_BYTES);
     return (left << right_bits) | right;
 }
 

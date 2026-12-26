@@ -18,8 +18,11 @@
 #ifndef IDEMIP_CHECKSUM_H
 #define IDEMIP_CHECKSUM_H
 
+#include "src/idemip_config.h"
+
+#include "endian/endian.h"
+
 #include "src/common.h"
-#include "src/endian.h"
 
 EMBED_BEGIN_DECLS
 

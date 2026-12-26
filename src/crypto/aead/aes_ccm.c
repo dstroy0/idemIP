@@ -12,9 +12,9 @@
 
 #if IDEMIP_ENABLE_AES_CCM
 
+#include "endian/endian.h"
 #include "src/crypto/mix.h"
 #include "src/crypto/reveal.h"
-#include "src/endian.h"
 
 EMBED_BEGIN_DECLS
 
@@ -130,7 +130,7 @@ static void ccm_fill(CcmWork *set)
 static void ccm_block(uint8_t *block, uint32_t flags, const AeadRecord *record, uint64_t number)
 {
     // The nonce goes over the high octets of the number, which are zeros: ccm_has takes no number that needs them.
-    idemip_wr64(block + 8, number);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + 8, .val = number, .width = MMGR_ENDIAN_64);
     // Explicit cast narrows the flags to their octet.
     block[0] = (uint8_t)flags;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = block + 1, .at = record->nonce, .size = record->nonce_len);
@@ -216,13 +216,6 @@ embed_bool idemip_aes_ccm_open(uint8_t *work, const AeadRecord *record, const ui
         return EMBED_FALSE;
     }
     return EMBED_TRUE;
-}
-
-// SP 800-38C sec 5.1: "The key shall be kept secret and shall only be used for the CCM mode."
-// The working set has the expanded key, and this call clears it.
-void idemip_aes_ccm_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_AES_CCM_WORK_BYTES);
 }
 
 EMBED_END_DECLS

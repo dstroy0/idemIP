@@ -849,7 +849,8 @@ void test_a_route_of_a_router_gives_the_next_hop(void)
     o[0] = IDEMIP_ICMP6_ND_OPT_ROUTE_INFO;
     o[1] = 2u;
     o[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX_LEN] = 64u;
-    idemip_wr32(o + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME, 1000u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = o + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME, .val = 1000u,
+               .width = MMGR_ENDIAN_32);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = o + 8u, .src = g_far, .bytes = 8u);
     g_msg_len += 16u;
     tell(g_router, g_all_nodes);
@@ -863,7 +864,8 @@ static void option_servers(void)
     uint8_t *const o = &g_msg[g_msg_len];
     o[0] = IDEMIP_RDNSS_OPT_TYPE;
     o[1] = 3u;
-    idemip_wr32(o + IDEMIP_RDNSS_OPT_OFF_LIFETIME, 100u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = o + IDEMIP_RDNSS_OPT_OFF_LIFETIME, .val = 100u,
+               .width = MMGR_ENDIAN_32);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = o + IDEMIP_RDNSS_OPT_OFF_ADDRS, .src = g_far,
                .bytes = IDEMIP_IP6_ADDR_LEN);
     g_msg_len += 24u;
@@ -871,8 +873,10 @@ static void option_servers(void)
     uint8_t *const p = &g_msg[g_msg_len];
     p[0] = IDEMIP_NAT64_OPT_TYPE;
     p[1] = IDEMIP_NAT64_OPT_LEN;
-    idemip_wr16(p + IDEMIP_NAT64_OPT_OFF_LIFETIME, (uint16_t)(10u << 3));
-    idemip_wr32(p + IDEMIP_NAT64_OPT_OFF_PREFIX, 0x0064FF9Bu);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = p + IDEMIP_NAT64_OPT_OFF_LIFETIME, .val = (uint16_t)(10u << 3),
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = p + IDEMIP_NAT64_OPT_OFF_PREFIX, .val = 0x0064FF9Bu,
+               .width = MMGR_ENDIAN_32);
     g_msg_len += IDEMIP_NAT64_OPT_BYTES;
 #endif
 }
@@ -952,7 +956,8 @@ void test_an_unknown_router_gives_no_optimistic_address(void)
     g_config[0].optimistic = EMBED_TRUE;
     one_host();
     message((uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN);
-    idemip_wr16(g_msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, 1800u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, .val = 1800u,
+               .width = MMGR_ENDIAN_16);
     option_prefix(g_net, PREFIX_LA, 9000u, 9000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_router, g_all_nodes));
     TEST_ASSERT_NOT_NULL(address(0u, 0x20u, IDEMIP_NETIF_ADDR6_TENTATIVE, 0u));
@@ -1191,7 +1196,7 @@ static void option_mtu(uint32_t mtu)
 {
     static const uint8_t head[8] = {IDEMIP_ICMP6_ND_OPT_MTU, 1u, 0xFFu, 0xFFu};
     option_copy(head, sizeof head);
-    idemip_wr32(&g_msg[g_msg_len - 4u], mtu);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = &g_msg[g_msg_len - 4u], .val = mtu, .width = MMGR_ENDIAN_32);
 }
 
 // The Redirected Header option of a packet from @p src to g_far. Its reserved bits are set.
@@ -1290,14 +1295,15 @@ void test_what_a_message_does_not_use_changes_nothing(void)
         Addr6 local;
         keep(local, link_local(0u));
         solicitation(local, NULL);
-        idemip_wr32(g_msg + 4u, 0xFFFFFFFFu);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 4u, .val = 0xFFFFFFFFu, .width = MMGR_ENDIAN_32);
         options_both(first, sizeof first, (embed_bool)(behind != 0u));
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(peer, local));
         TEST_ASSERT_EQUAL_UINT(1u, count(0u, NA));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(first + 2, neighbor(0u, peer)->lladdr, IDEMIP_MAC_LEN);
 
         answer(peer, 0u, NULL);
-        idemip_wr32(g_msg + 4u, 0x7FFFFFFFu); // each bit but the Router flag
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 4u, .val = 0x7FFFFFFFu,
+                   .width = MMGR_ENDIAN_32); // each bit but the Router flag
         options_both(second, sizeof second, (embed_bool)(behind != 0u));
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(peer, local));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(second + 2, neighbor(0u, peer)->lladdr, IDEMIP_MAC_LEN);
@@ -1307,10 +1313,12 @@ void test_what_a_message_does_not_use_changes_nothing(void)
         // The bits of the prefix past its length are of no use too.
         message((uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN);
         g_msg[IDEMIP_ICMP6_OFF_RA_FLAGS] = 0x03u;
-        idemip_wr16(g_msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, 1800u);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, .val = 1800u,
+                   .width = MMGR_ENDIAN_16);
         options_both(third, sizeof third, (embed_bool)(behind != 0u));
         option_prefix(g_net, (uint8_t)(PREFIX_LA | 0x0Fu), 9000u, 9000u);
-        idemip_wr32(&g_msg[g_msg_len - 20u], 0xFFFFFFFFu);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = &g_msg[g_msg_len - 20u], .val = 0xFFFFFFFFu,
+                   .width = MMGR_ENDIAN_32);
         g_msg[g_msg_len - 1u] = 0xFFu;
         option_mtu(1400u);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_router, g_all_nodes));
@@ -1323,7 +1331,7 @@ void test_what_a_message_does_not_use_changes_nothing(void)
 
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_far, NULL));
         redirect(g_better);
-        idemip_wr32(g_msg + 4u, 0xFFFFFFFFu);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 4u, .val = 0xFFFFFFFFu, .width = MMGR_ENDIAN_32);
         options_both(fourth, sizeof fourth, (embed_bool)(behind != 0u));
         option_packet(own);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(g_router, own));
@@ -1340,7 +1348,7 @@ void test_what_a_message_does_not_use_changes_nothing(void)
     {
         one_host();
         message(RS, IDEMIP_ICMP6_RS_HDR_LEN);
-        idemip_wr32(g_msg + 4u, 0xFFFFFFFFu);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 4u, .val = 0xFFFFFFFFu, .width = MMGR_ENDIAN_32);
         options_both(first, sizeof first, (embed_bool)(behind != 0u));
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(peer, g_all_routers));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(first + 2, neighbor(0u, peer)->lladdr, IDEMIP_MAC_LEN);
@@ -1351,6 +1359,7 @@ void test_what_a_message_does_not_use_changes_nothing(void)
 // be ignored by the receiver."
 void test_a_message_goes_out_with_its_reserved_field_at_zero(void)
 {
+    // Explicit cast narrows the read to its width.
     static const Addr6 peer = {0xFEu, 0x80u, [15] = 0xC1u};
     hosts_up(1u);
     run_for(4000u);
@@ -1359,12 +1368,17 @@ void test_a_message_goes_out_with_its_reserved_field_at_zero(void)
     run_for(2u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_data(0u, g_better, NULL));
     run_for(2u);
-    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(icmp_of(sent(0u, RS, 0u)) + 4));
-    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(icmp_of(sent(0u, NS, 0u)) + 4));
+    TEST_ASSERT_EQUAL_HEX32(0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                     .src = icmp_of(sent(0u, RS, 0u)) + 4, .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_HEX32(0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                     .src = icmp_of(sent(0u, NS, 0u)) + 4, .width = MMGR_ENDIAN_32));
     const uint8_t *const asked = icmp_of(sent(0u, NS, count(0u, NS) - 1u));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_better, asked + IDEMIP_ICMP6_OFF_NS_TARGET, IDEMIP_IP6_ADDR_LEN);
-    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(asked + 4));
-    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(icmp_of(sent(0u, NA, 0u)) + 4) & 0x1FFFFFFFu);
+    TEST_ASSERT_EQUAL_HEX32(
+        0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = asked + 4, .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_HEX32(0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                     .src = icmp_of(sent(0u, NA, 0u)) + 4, .width = MMGR_ENDIAN_32) &
+                                    0x1FFFFFFFu);
 }
 
 // A solicitation gives the hardware address of its sender, and says nothing of whether it is a router.
@@ -1452,8 +1466,10 @@ void test_an_advertisement_takes_nothing_of_another_back(void)
 {
     one_host();
     advertisement(1800u, 0u);
-    idemip_wr32(g_msg + IDEMIP_ICMP6_OFF_RA_REACHABLE, 100000u);
-    idemip_wr32(g_msg + IDEMIP_ICMP6_OFF_RA_RETRANS, 2500u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + IDEMIP_ICMP6_OFF_RA_REACHABLE, .val = 100000u,
+               .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + IDEMIP_ICMP6_OFF_RA_RETRANS, .val = 2500u,
+               .width = MMGR_ENDIAN_32);
     option_prefix(g_net, PREFIX_LA, 9000u, 9000u);
     option_mtu(1400u);
     tell(g_router, g_all_nodes);
@@ -1463,7 +1479,8 @@ void test_an_advertisement_takes_nothing_of_another_back(void)
     for (unsigned i = 0u; i < 2u; i++)
     {
         message((uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN);
-        idemip_wr16(g_msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, (i == 0u) ? 0u : 1800u);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + IDEMIP_ICMP6_OFF_RA_LIFETIME,
+                   .val = (i == 0u) ? 0u : 1800u, .width = MMGR_ENDIAN_16);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input((i == 0u) ? g_better : g_router, g_all_nodes));
         const Nd6Io *const nd = params();
         TEST_ASSERT_EQUAL_UINT8(33u, nd->cur_hop_limit);

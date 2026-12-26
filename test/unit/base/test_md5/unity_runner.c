@@ -12,7 +12,6 @@ extern void test_rfc1321_a5_the_test_suite(void);
 extern void test_the_parts_of_a_message_do_not_change_its_digest(void);
 extern void test_rfc2202_sec2_the_cases_with_a_short_key(void);
 extern void test_rfc2202_sec2_the_cases_with_a_key_past_the_block(void);
-extern void test_wipe_clears_the_working_set(void);
 
 
 /*=======Mock Management=====*/
@@ -78,7 +77,6 @@ int main(void)
   run_test(test_the_parts_of_a_message_do_not_change_its_digest, "test_the_parts_of_a_message_do_not_change_its_digest", 87);
   run_test(test_rfc2202_sec2_the_cases_with_a_short_key, "test_rfc2202_sec2_the_cases_with_a_short_key", 112);
   run_test(test_rfc2202_sec2_the_cases_with_a_key_past_the_block, "test_rfc2202_sec2_the_cases_with_a_key_past_the_block", 140);
-  run_test(test_wipe_clears_the_working_set, "test_wipe_clears_the_working_set", 150);
 
   return UNITY_END();
 }

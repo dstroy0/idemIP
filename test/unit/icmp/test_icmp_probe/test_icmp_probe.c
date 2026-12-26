@@ -133,7 +133,11 @@ void setUp(void)
         ni->bind_args = (NetifBindArgs){.phy = phy_mem, .hwaddr = g_mac[i], .mtu = 1500u, .index = i};
         Netif.bind(netif_mem);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
-        ni->addr4_args = (NetifAddr4Args){.addr = idemip_rd32(g_ip4[i]), .mask = 0xFFFFFF00u, .index = i};
+        // Explicit cast narrows the read to its width.
+        ni->addr4_args = (NetifAddr4Args){
+            .addr = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_ip4[i], .width = MMGR_ENDIAN_32),
+            .mask = 0xFFFFFF00u,
+            .index = i};
         Netif.set_addr4(netif_mem);
         flags_set(i, UP_FLAGS | IDEMIP_NETIF_FLAG_BROADCAST | IDEMIP_NETIF_FLAG_ETHARP, 0u);
         addr6_add(i, g_local6, IDEMIP_NETIF_ADDR6_PREFERRED);
@@ -154,7 +158,7 @@ static void request_begin(embed_bool local)
     fill_bytes(g_msg, 0u, sizeof g_msg);
     g_msg[0] = IDEMIP_ICMP_EXT_ECHO;
     g_msg[1] = 77u; // "MUST be set to 0 and MUST be ignored upon receipt"
-    idemip_wr16(g_msg + 4, 0xABCDu);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 4, .val = 0xABCDu, .width = MMGR_ENDIAN_16);
     g_msg[6] = 0x5Au;
     g_msg[7] = (uint8_t)(0xFEu | (local ? 1u : 0u));
     g_msg[8] = 0x20u;
@@ -163,7 +167,8 @@ static void request_begin(embed_bool local)
 
 static void object_add(uint8_t class_num, uint8_t c_type, const void *payload, size_t len)
 {
-    idemip_wr16(g_msg + g_len, (uint16_t)(4u + len));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + g_len, .val = (uint16_t)(4u + len),
+               .width = MMGR_ENDIAN_16);
     g_msg[g_len + 2u] = class_num;
     g_msg[g_len + 3u] = c_type;
     if (len != 0u)
@@ -217,7 +222,7 @@ static uint8_t ask_name(const char *name, size_t len)
 static uint8_t ask_index(uint32_t index)
 {
     uint8_t payload[4];
-    idemip_wr32(payload, index);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = payload, .val = index, .width = MMGR_ENDIAN_32);
     request_begin(EMBED_TRUE);
     object_add(3u, IDEMIP_PROBE_BY_INDEX, payload, sizeof payload);
     return hear();
@@ -226,7 +231,7 @@ static uint8_t ask_index(uint32_t index)
 static void address_request(embed_bool local, uint16_t afi, const uint8_t *addr, uint8_t len)
 {
     uint8_t payload[24] = {0u};
-    idemip_wr16(payload, afi);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = payload, .val = afi, .width = MMGR_ENDIAN_16);
     payload[2] = len;
     payload[3] = 0xFFu; // "MUST be set to 0 and ignored upon receipt"
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = payload + 4, .src = addr, .bytes = len);
@@ -416,10 +421,12 @@ void test_the_reply_to_a_query_by_name(void)
 {
     allow_everything();
     TEST_ASSERT_EQUAL_UINT8(0u, ask_name("eth0", 4u));
+    // Explicit cast narrows the read to its width.
     static const uint8_t want[] = {43u, 0u, 0u, 0u, 0xABu, 0xCDu, 0x5Au, 0x07u};
     TEST_ASSERT_TRUE(idemip_cksum_valid(g_out, 8u));
-    TEST_ASSERT_TRUE(idemip_rd16(g_out + 2) != 0u);
-    idemip_wr16(g_out + 2, 0u);
+    TEST_ASSERT_TRUE((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + 2, .width = MMGR_ENDIAN_16) !=
+                     0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_out + 2, .val = 0u, .width = MMGR_ENDIAN_16);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_out, sizeof want);
     // Sec 2.1 pads a name to 32 bits.
     TEST_ASSERT_EQUAL_UINT8(0u, ask_name("wlan0\0\0", 8u));
@@ -499,7 +506,8 @@ void test_a_query_about_a_second_address(void)
 {
 #if IDEMIP_IP4_ADDRESSES > 1u
     static const uint8_t second[4] = {198u, 18u, 0u, 1u};
-    const uint32_t addr = idemip_rd32(second);
+    // Explicit cast narrows the read to its width.
+    const uint32_t addr = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = second, .width = MMGR_ENDIAN_32);
     allow_everything();
     IDEMIP_NETIF_IO(netif_mem)->addr4_args = (NetifAddr4Args){.index = 1u};
     Netif.set_addr4(netif_mem);
@@ -550,7 +558,11 @@ static void arp_add(const uint8_t *ip, const uint8_t *mac)
 {
     ArpTableIo *const io = IDEMIP_ARP_IO(arp_mem);
     io->now_ms = g_now;
-    io->add_args = (ArpAddArgs){.spa = idemip_rd32(ip), .sha = mac, .pro = IDEMIP_ARP_PRO_IPV4};
+    // Explicit cast narrows the read to its width.
+    io->add_args =
+        (ArpAddArgs){.spa = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ip, .width = MMGR_ENDIAN_32),
+                     .sha = mac,
+                     .pro = IDEMIP_ARP_PRO_IPV4};
     ArpTable.add(arp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
 }
@@ -573,7 +585,11 @@ void test_the_state_of_an_arp_row(void)
                             ask_address(EMBED_FALSE, IDEMIP_ICMP_PROBE_AFI_IP4, g_peer4, 4u));
     arp_add(g_peer4, g_peer_mac);
     ArpTableIo *const io = IDEMIP_ARP_IO(arp_mem);
-    io->queue_args = (ArpQueueArgs){.ip = idemip_rd32(waits), .desc = 1u, .len = 60u};
+    // Explicit cast narrows the read to its width.
+    io->queue_args = (ArpQueueArgs){
+        .ip = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = waits, .width = MMGR_ENDIAN_32),
+        .desc = 1u,
+        .len = 60u};
     ArpTable.queue(arp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_EQUAL_UINT8(0u, ask_address(EMBED_FALSE, IDEMIP_ICMP_PROBE_AFI_IP4, g_peer4, 4u));
@@ -736,11 +752,12 @@ void test_the_extension_structure_of_a_query(void)
     allow_everything();
     request_begin(EMBED_TRUE);
     object_add(3u, IDEMIP_PROBE_BY_NAME, "eth0", 4u);
-    idemip_wr16(g_msg + 10, idemip_cksum(g_msg + 8, g_len - 8u));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 10, .val = idemip_cksum(g_msg + 8, g_len - 8u),
+               .width = MMGR_ENDIAN_16);
     TEST_ASSERT_EQUAL_UINT8(0u, hear());
     g_msg[10] ^= 1u;
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_PROBE_MALFORMED, hear());
-    idemip_wr16(g_msg + 10, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 10, .val = 0u, .width = MMGR_ENDIAN_16);
     g_msg[8] = 0x10u;
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_PROBE_MALFORMED, hear());
 }
@@ -833,12 +850,14 @@ void test_a_node_with_no_tables(void)
 // The two tables can report a row by its place, which does not make it younger.
 void test_a_row_by_its_place(void)
 {
+    // Explicit cast narrows the read to its width.
     ArpTableIo *const arp = IDEMIP_ARP_IO(arp_mem);
     arp_add(g_peer4, g_peer_mac);
     arp->get_args.index = arp->index;
     ArpTable.get(arp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, arp->status);
-    TEST_ASSERT_EQUAL_HEX32(idemip_rd32(g_peer4), arp->ip);
+    TEST_ASSERT_EQUAL_HEX32(
+        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_peer4, .width = MMGR_ENDIAN_32), arp->ip);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_peer_mac, arp->mac, 6u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ARP_STATE_STABLE, arp->state);
     arp->get_args.index++;
@@ -906,6 +925,7 @@ void test_a_request_that_this_node_sends(void)
     {
         for (uint8_t version = 4u; version <= 6u; version += 2u)
         {
+            // Explicit cast narrows the read to its width.
             fill_bytes(g_msg, 0xEEu, sizeof g_msg);
             io->request_args = cases[i];
             io->request_args.out = g_msg;
@@ -922,7 +942,9 @@ void test_a_request_that_this_node_sends(void)
             TEST_ASSERT_EQUAL_UINT8((version == 4u) ? 42u : 160u, g_msg[0]);
             TEST_ASSERT_EQUAL_UINT8(0u, g_msg[1]);
             TEST_ASSERT_EQUAL_HEX8(cases[i].local ? 1u : 0u, g_msg[7]);
-            TEST_ASSERT_TRUE(idemip_rd16(g_msg + 10) != 0u && idemip_cksum_valid(g_msg + 8, lens[i] - 8u));
+            TEST_ASSERT_TRUE((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_msg + 10,
+                                                  .width = MMGR_ENDIAN_16) != 0u &&
+                             idemip_cksum_valid(g_msg + 8, lens[i] - 8u));
             if (version == 4u)
             {
                 TEST_ASSERT_TRUE(idemip_cksum_valid(g_msg, lens[i]));
@@ -930,19 +952,21 @@ void test_a_request_that_this_node_sends(void)
             else
             {
                 const uint16_t sum = idemip_icmp6_cksum(g_msg);
-                idemip_wr16(g_msg + 2, 0u);
+                EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 2, .val = 0u, .width = MMGR_ENDIAN_16);
                 TEST_ASSERT_EQUAL_HEX16(idemip_icmp6_cksum_compute(g_msg, lens[i], g_peer6, g_ip6), sum);
             }
+            // Explicit cast narrows the read to its width.
             g_len = lens[i];
             g_now += 1000u;
             TEST_ASSERT_EQUAL_UINT8(0u, hear_from(version, (version == 4u) ? g_peer4 : g_peer6, 0u, EMBED_FALSE));
             TEST_ASSERT_EQUAL_UINT8((version == 4u) ? 43u : 161u, g_out[0]);
-            TEST_ASSERT_EQUAL_HEX16(0x1234u, idemip_rd16(g_out + 4));
+            TEST_ASSERT_EQUAL_HEX16(0x1234u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + 4,
+                                                                  .width = MMGR_ENDIAN_16));
             TEST_ASSERT_EQUAL_UINT8(9u, g_out[6]);
             if (version == 6u)
             {
                 const uint16_t sum = idemip_icmp6_cksum(g_out);
-                idemip_wr16(g_out + 2, 0u);
+                EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_out + 2, .val = 0u, .width = MMGR_ENDIAN_16);
                 TEST_ASSERT_EQUAL_HEX16(idemip_icmp6_cksum_compute(g_out, 8u, g_ip6, g_peer6), sum);
             }
             // One octet less has no place for it.
@@ -1032,27 +1056,31 @@ static const DispatchIo *frame_in(uint8_t version, uint8_t type, const uint8_t *
     uint8_t *const ip = g_frame + IDEMIP_ETH_OFF_PAYLOAD;
     const size_t hdr_len = (version == 4u) ? 20u : 40u;
     g_msg[0] = type;
-    idemip_wr16(g_msg + 2, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 2, .val = 0u, .width = MMGR_ENDIAN_16);
     if (version == 4u)
     {
-        const IdemIpIp4Fields fields = {.total_len = (uint16_t)(hdr_len + g_len),
-                                        .id = 1u,
-                                        .ttl = 64u,
-                                        .proto = IDEMIP_IP4_PROTO_ICMP,
-                                        .src = idemip_rd32(g_peer4),
-                                        .dst = idemip_rd32(dst)};
+        // Explicit cast narrows the read to its width.
+        const IdemIpIp4Fields fields = {
+            .total_len = (uint16_t)(hdr_len + g_len),
+            .id = 1u,
+            .ttl = 64u,
+            .proto = IDEMIP_IP4_PROTO_ICMP,
+            .src = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_peer4, .width = MMGR_ENDIAN_32),
+            .dst = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = dst, .width = MMGR_ENDIAN_32)};
         idemip_ip4_build(ip, &fields);
-        idemip_wr16(g_msg + 2, idemip_cksum(g_msg, g_len));
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 2, .val = idemip_cksum(g_msg, g_len),
+                   .width = MMGR_ENDIAN_16);
     }
     else
     {
         ip[0] = 0x60u;
-        idemip_wr16(ip + 4, (uint16_t)g_len);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip + 4, .val = (uint16_t)g_len, .width = MMGR_ENDIAN_16);
         ip[6] = 58u;
         ip[7] = 64u;
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + 8, .src = g_peer6, .bytes = 16u);
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + 24, .src = dst, .bytes = 16u);
-        idemip_wr16(g_msg + 2, idemip_icmp6_cksum_compute(g_msg, g_len, g_peer6, dst));
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 2,
+                   .val = idemip_icmp6_cksum_compute(g_msg, g_len, g_peer6, dst), .width = MMGR_ENDIAN_16);
     }
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + hdr_len, .src = g_msg, .bytes = g_len);
     DispatchIo *const io = IDEMIP_DISPATCH_IO(work);
@@ -1100,7 +1128,7 @@ void test_a_frame_with_a_request_gets_a_reply(void)
         else
         {
             const uint16_t sum = idemip_icmp6_cksum(g_reply_frame);
-            idemip_wr16(g_reply_frame + 2, 0u);
+            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_reply_frame + 2, .val = 0u, .width = MMGR_ENDIAN_16);
             TEST_ASSERT_EQUAL_HEX16(idemip_icmp6_cksum_compute(g_reply_frame, 8u, g_ip6, g_peer6), sum);
         }
         TEST_ASSERT_EQUAL_UINT32(1u, type_count(version, ask, EMBED_FALSE) * IDEMIP_ENABLE_ICMP_MSG_STATS +

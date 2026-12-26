@@ -80,9 +80,10 @@ static void put_ip6(const uint8_t *src, const uint8_t *dst, uint8_t nh, size_t p
 static void seal(size_t len)
 {
     uint8_t *m = pkt + IDEMIP_IPV6_HDR_LEN;
-    idemip_wr16(m + IDEMIP_ICMP6_OFF_CKSUM, 0u);
-    idemip_wr16(m + IDEMIP_ICMP6_OFF_CKSUM,
-                idemip_icmp6_cksum_compute(m, len, idemip_ip6_src(pkt), idemip_ip6_dst(pkt)));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_CKSUM,
+               .val = idemip_icmp6_cksum_compute(m, len, idemip_ip6_src(pkt), idemip_ip6_dst(pkt)),
+               .width = MMGR_ENDIAN_16);
 }
 
 // An RFC 4443 sec 4.1 Echo Request or sec 4.2 Echo Reply carrying @p data_len octets of 0xA5.
@@ -92,8 +93,8 @@ static size_t put_echo6(const uint8_t *src, const uint8_t *dst, uint8_t type, ui
     uint8_t *m = pkt + IDEMIP_IPV6_HDR_LEN;
     const size_t len = IDEMIP_ICMP6_ECHO_HDR_LEN + data_len;
     idemip_icmp6_hdr_write(m, type, IDEMIP_ICMP6_CODE_ECHO);
-    idemip_wr16(m + IDEMIP_ICMP6_OFF_ID, id);
-    idemip_wr16(m + IDEMIP_ICMP6_OFF_SEQ, seq);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_ID, .val = id, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_SEQ, .val = seq, .width = MMGR_ENDIAN_16);
     fill_bytes(m + IDEMIP_ICMP6_ECHO_HDR_LEN, 0xA5, data_len);
     put_ip6(src, dst, IDEMIP_IP6_NH_ICMPV6, len);
     seal(len);
@@ -116,7 +117,7 @@ static size_t put_error6(uint8_t type, uint8_t code, uint32_t word)
     fill_bytes(body + IDEMIP_IPV6_HDR_LEN, 0x11, 8u);
     const size_t len = IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_IPV6_HDR_LEN + 8u;
     idemip_icmp6_hdr_write(m, type, code);
-    idemip_wr32(m + IDEMIP_ICMP6_OFF_BODY, word);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_BODY, .val = word, .width = MMGR_ENDIAN_32);
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_ICMPV6, len);
     seal(len);
     return len;
@@ -472,7 +473,7 @@ void test_an_error_whose_body_is_shorter_than_an_ipv6_header_is_a_length_error(v
     const size_t len = IDEMIP_ICMP6_ERR_HDR_LEN + 4u; // less of the invoking packet than a header
     fill_bytes(m + IDEMIP_ICMP6_ERR_HDR_LEN, 0x60, 4u);
     idemip_icmp6_hdr_write(m, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_NO_ROUTE);
-    idemip_wr32(m + IDEMIP_ICMP6_OFF_BODY, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_BODY, .val = 0u, .width = MMGR_ENDIAN_32);
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_ICMPV6, len);
     seal(len);
     load_recv(work_a);
@@ -505,7 +506,7 @@ void test_a_truncated_quote_is_dropped_without_being_counted_an_error(void)
     body[IDEMIP_IPV6_HDR_LEN + 1u] = 0xFFu; // 2048 octets, past what the quote carries
     const size_t len = IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_IPV6_HDR_LEN + 8u;
     idemip_icmp6_hdr_write(m, (uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG, IDEMIP_ICMP6_CODE_PTB);
-    idemip_wr32(m + IDEMIP_ICMP6_OFF_BODY, 1280u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_BODY, .val = 1280u, .width = MMGR_ENDIAN_32);
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_ICMPV6, len);
     seal(len);
     load_recv(work_a);
@@ -524,7 +525,7 @@ void test_a_truncated_quote_is_dropped_without_being_counted_an_error(void)
     f.next_hdr = IDEMIP_IP6_NH_NONE;
     idemip_ip6_build(body, &f);
     idemip_icmp6_hdr_write(m, (uint8_t)IDEMIP_ICMP6_PACKET_TOO_BIG, IDEMIP_ICMP6_CODE_PTB);
-    idemip_wr32(m + IDEMIP_ICMP6_OFF_BODY, 1280u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_BODY, .val = 1280u, .width = MMGR_ENDIAN_32);
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_ICMPV6, len);
     seal(len);
     load_recv(work_a);
@@ -590,13 +591,14 @@ void test_the_message_is_found_behind_an_extension_header(void)
     uint8_t *m = pkt + IDEMIP_IPV6_HDR_LEN + IDEMIP_IP6_EXT_UNIT;
     const size_t msg_len = IDEMIP_ICMP6_ECHO_HDR_LEN + 8u;
     idemip_icmp6_hdr_write(m, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, IDEMIP_ICMP6_CODE_ECHO);
-    idemip_wr16(m + IDEMIP_ICMP6_OFF_ID, 0x77u);
-    idemip_wr16(m + IDEMIP_ICMP6_OFF_SEQ, 0x88u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_ID, .val = 0x77u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_SEQ, .val = 0x88u, .width = MMGR_ENDIAN_16);
     fill_bytes(m + IDEMIP_ICMP6_ECHO_HDR_LEN, 0xA5, 8u);
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_HOPOPT, IDEMIP_IP6_EXT_UNIT + msg_len);
-    idemip_wr16(m + IDEMIP_ICMP6_OFF_CKSUM, 0u);
-    idemip_wr16(m + IDEMIP_ICMP6_OFF_CKSUM,
-                idemip_icmp6_cksum_compute(m, msg_len, idemip_ip6_src(pkt), idemip_ip6_dst(pkt)));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_CKSUM,
+               .val = idemip_icmp6_cksum_compute(m, msg_len, idemip_ip6_src(pkt), idemip_ip6_dst(pkt)),
+               .width = MMGR_ENDIAN_16);
     load_recv(work_a);
     Icmp6In.recv(work_a);
 
@@ -1141,8 +1143,9 @@ void test_the_invoking_type_is_read_only_where_the_packet_carries_one(void)
     uint8_t *frag = pkt + IDEMIP_IPV6_HDR_LEN;
     mmgr_buf_zero(frag, IDEMIP_IP6_FRAG_HDR_LEN);
     frag[0] = IDEMIP_IP6_NH_ICMPV6;
-    idemip_wr16(frag + 2u, 0u); // offset zero, more fragments clear
-    idemip_wr32(frag + 4u, 0x1234u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = frag + 2u, .val = 0u,
+               .width = MMGR_ENDIAN_16); // offset zero, more fragments clear
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = frag + 4u, .val = 0x1234u, .width = MMGR_ENDIAN_32);
     frag[IDEMIP_IP6_FRAG_HDR_LEN] = (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE;
     frag[IDEMIP_IP6_FRAG_HDR_LEN + 1u] = IDEMIP_ICMP6_DU_PORT_UNREACH;
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_FRAGMENT, IDEMIP_IP6_FRAG_HDR_LEN + 8u);
@@ -1156,8 +1159,9 @@ void test_the_invoking_type_is_read_only_where_the_packet_carries_one(void)
     frag = pkt + IDEMIP_IPV6_HDR_LEN;
     mmgr_buf_zero(frag, IDEMIP_IP6_FRAG_HDR_LEN);
     frag[0] = IDEMIP_IP6_NH_ICMPV6;
-    idemip_wr16(frag + 2u, 8u); // offset one unit on
-    idemip_wr32(frag + 4u, 0x1234u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = frag + 2u, .val = 8u,
+               .width = MMGR_ENDIAN_16); // offset one unit on
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = frag + 4u, .val = 0x1234u, .width = MMGR_ENDIAN_32);
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_FRAGMENT, IDEMIP_IP6_FRAG_HDR_LEN + 8u);
     load_error(work_a, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, IDEMIP_ICMP6_DU_PORT_UNREACH);
     Icmp6In.error(work_a);
@@ -1316,13 +1320,15 @@ static size_t put_extended6(uint8_t type, uint8_t length, size_t field_len, size
     {
         mmgr_buf_zero(ext, 4u);
         ext[0] = 0x20u; // version 2 in the top four bits
-        idemip_wr16(ext + 4u, (uint16_t)(ext_len - 4u));
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ext + 4u, .val = (uint16_t)(ext_len - 4u),
+                   .width = MMGR_ENDIAN_16);
         ext[6] = 1u; // Class-Num
         ext[7] = 1u; // C-Type
         fill_bytes(ext + 8u, 0x77, ext_len - 8u);
     }
     const size_t len = IDEMIP_ICMP6_ERR_HDR_LEN + field_len + ext_len;
-    idemip_wr32(m + IDEMIP_ICMP6_OFF_BODY, (uint32_t)length << 24);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_BODY, .val = (uint32_t)length << 24,
+               .width = MMGR_ENDIAN_32);
     put_ip6(PEER6, HOST6, IDEMIP_IP6_NH_ICMPV6, len);
     seal(len);
     return len;
@@ -1420,7 +1426,9 @@ void test_the_redirect_of_a_router(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, redirect());
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_REDIRECT, out[0]);
     TEST_ASSERT_EQUAL_UINT8(0u, out[1]);
-    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(out + IDEMIP_ICMP6_OFF_RD_RESERVED));
+    TEST_ASSERT_EQUAL_HEX32(0u,
+                            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                 .src = out + IDEMIP_ICMP6_OFF_RD_RESERVED, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_MEMORY(BETTER_LL, out + IDEMIP_ICMP6_OFF_RD_TARGET, 16u);
     TEST_ASSERT_EQUAL_MEMORY(HOST6, out + IDEMIP_ICMP6_OFF_RD_DEST, 16u);
     const uint8_t *const lladdr = out + IDEMIP_ICMP6_RD_HDR_LEN;
@@ -1430,15 +1438,17 @@ void test_the_redirect_of_a_router(void)
     const uint8_t *const header = lladdr + 8u;
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP6_ND_OPT_RD_HDR, header[0]);
     TEST_ASSERT_EQUAL_UINT8(8u, header[1]);
-    TEST_ASSERT_EQUAL_HEX16(0u, idemip_rd16(header + 2u));
-    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(header + 4u));
+    TEST_ASSERT_EQUAL_HEX16(
+        0u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = header + 2u, .width = MMGR_ENDIAN_16));
+    TEST_ASSERT_EQUAL_HEX32(
+        0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = header + 4u, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_MEMORY(pkt, header + 8u, 56u);
     TEST_ASSERT_EQUAL_size_t(40u + 8u + 8u + 56u, io->out_len);
     TEST_ASSERT_EQUAL_PTR(ROUTER_LL, io->src);
     TEST_ASSERT_EQUAL_MEMORY(PEER6, io->dst, 16u);
     TEST_ASSERT_TRUE(idemip_icmp6_nd_opts_ok(lladdr, io->out_len - 40u));
     const uint16_t sum = idemip_icmp6_cksum(out);
-    idemip_wr16(out + IDEMIP_ICMP6_OFF_CKSUM, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_ICMP6_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
     TEST_ASSERT_EQUAL_HEX16(sum, idemip_icmp6_cksum_compute(out, io->out_len, ROUTER_LL, PEER6));
 
     // A destination that is a neighbor is its own target. RFC 4861 sec 4.6 pads an option to 8 octets.

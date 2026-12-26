@@ -78,13 +78,13 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_sntrup761/test_sntrup761.c");
-  run_test(test_the_vector_of_openssh, "test_the_vector_of_openssh", 162);
-  run_test(test_the_octets_of_the_reference, "test_the_octets_of_the_reference", 190);
-  run_test(test_the_key_in_the_private_key, "test_the_key_in_the_private_key", 224);
-  run_test(test_a_changed_ciphertext, "test_a_changed_ciphertext", 231);
-  run_test(test_a_polynomial_with_no_inverse, "test_a_polynomial_with_no_inverse", 252);
-  run_test(test_a_source_with_no_octets, "test_a_source_with_no_octets", 269);
-  run_test(test_a_wrong_length, "test_a_wrong_length", 290);
+  run_test(test_the_vector_of_openssh, "test_the_vector_of_openssh", 154);
+  run_test(test_the_octets_of_the_reference, "test_the_octets_of_the_reference", 181);
+  run_test(test_the_key_in_the_private_key, "test_the_key_in_the_private_key", 212);
+  run_test(test_a_changed_ciphertext, "test_a_changed_ciphertext", 219);
+  run_test(test_a_polynomial_with_no_inverse, "test_a_polynomial_with_no_inverse", 240);
+  run_test(test_a_source_with_no_octets, "test_a_source_with_no_octets", 256);
+  run_test(test_a_wrong_length, "test_a_wrong_length", 275);
 
   return UNITY_END();
 }

@@ -91,7 +91,7 @@ typedef struct
     const uint8_t *(*destination)(const uint8_t *hdr);
     embed_bool (*valid)(const Ip4SourceRoute *route);
     size_t (*len)(const Ip4SourceRoute *route);
-    Ip4SourceRoute (*back)(const uint8_t *hdr, uint8_t pointer);
+    void (*back)(const uint8_t *hdr, uint8_t pointer, Ip4SourceRoute *route);
 } Ip4SourceRouteNs;
 EMBED_TABLE_LAYOUT(Ip4SourceRouteNs, read, write, destination, valid, len, back);
 
@@ -132,9 +132,9 @@ const uint8_t *idemip_ip4_source_route_destination(const uint8_t *hdr);
  *
  * @param hdr     the header of the datagram, which @ref idemip_ip4_verify passed
  * @param pointer the octet that a Parameter Problem names, and zero for each other message
- * @return The route. Its count is zero where the message goes straight to the source.
+ * @param route   takes the route. Its count is zero where the message goes straight to the source
  */
-Ip4SourceRoute idemip_ip4_source_route_back(const uint8_t *hdr, uint8_t pointer);
+void idemip_ip4_source_route_back(const uint8_t *hdr, uint8_t pointer, Ip4SourceRoute *route);
 
 /**
  * @brief Whether each address of a route names one host.

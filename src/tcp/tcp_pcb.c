@@ -866,7 +866,9 @@ static embed_bool tcp_pcb_remote_invalid(uint8_t ip_version, const uint8_t *ip)
 #if IDEMIP_ENABLE_IPV4
     if (ip_version == 4u)
     {
-        IdemIpIp4AddrType type = idemip_ip4_addr_type(idemip_rd32(ip));
+        // Explicit cast narrows the read to its width.
+        IdemIpIp4AddrType type = idemip_ip4_addr_type(
+            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ip, .width = MMGR_ENDIAN_32));
         return (type == IDEMIP_IP4_TYPE_MULTICAST || type == IDEMIP_IP4_TYPE_BROADCAST ||
                 type == IDEMIP_IP4_TYPE_UNSPECIFIED)
                    ? EMBED_TRUE
@@ -954,9 +956,9 @@ void idemip_tcp_pcb_load(uint8_t *work)
     }
     TcpPcbIo *io = TCP_PCB_IO(work);
     io->status = IDEMIP_ERR;
-    io->vars = (IdemIpTcpVars){0};
-    io->ctl = (TcpPcbCtl){0};
-    io->info = (TcpPcbInfo){0};
+    mmgr_buf_zero(&io->vars, sizeof io->vars);
+    mmgr_buf_zero(&io->ctl, sizeof io->ctl);
+    mmgr_buf_zero(&io->info, sizeof io->info);
     io->state = IDEMIP_TCP_STATE_CLOSED;
     if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->pcb_args.index >= IDEMIP_TCP_PCBS)
     {
@@ -967,8 +969,8 @@ void idemip_tcp_pcb_load(uint8_t *work)
     {
         return;
     }
-    io->vars = t->vars;
-    io->ctl = t->ctl;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &io->vars, .src = &t->vars, .bytes = sizeof io->vars);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &io->ctl, .src = &t->ctl, .bytes = sizeof io->ctl);
     io->state = t->state;
     io->info.local_ip = t->local_ip;
     io->info.remote_ip = t->remote_ip;
@@ -1018,7 +1020,7 @@ void idemip_tcp_pcb_route(uint8_t *work)
     {
         return;
     }
-    tcb->route = *given->route;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &tcb->route, .src = given->route, .bytes = sizeof tcb->route);
     tcb->route_user = (embed_bool)(given->user && given->route->count != 0u);
 #endif
 }
@@ -1047,8 +1049,8 @@ void idemip_tcp_pcb_store(uint8_t *work)
     {
         return;
     }
-    t->vars = io->vars;
-    t->ctl = io->ctl;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &t->vars, .src = &io->vars, .bytes = sizeof t->vars);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &t->ctl, .src = &io->ctl, .bytes = sizeof t->ctl);
     t->state = io->state;
     io->status = IDEMIP_OK;
 }
@@ -1398,7 +1400,7 @@ void idemip_tcp_pcb_seg_load(uint8_t *work)
     }
     TcpPcbIo *io = TCP_PCB_IO(work);
     io->status = IDEMIP_ERR;
-    io->seg = (TcpPcbSegInfo){0};
+    mmgr_buf_zero(&io->seg, sizeof io->seg);
     if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->seg_args.index >= IDEMIP_TCP_SEGS)
     {
         return;
@@ -1685,7 +1687,7 @@ void idemip_tcp_pcb_oos_load(uint8_t *work)
     }
     TcpPcbIo *io = TCP_PCB_IO(work);
     io->status = IDEMIP_ERR;
-    io->oos = (TcpPcbOosInfo){0};
+    mmgr_buf_zero(&io->oos, sizeof io->oos);
     if (TCP_PCB_CTX(work)->ready != TCP_PCB_READY || io->oos_args.index >= TCP_PCB_OOSEQ_ENTRIES)
     {
         return;
@@ -1879,7 +1881,7 @@ void idemip_tcp_pcb_fastopen_get(uint8_t *work)
     TcpPcbIo *io = TCP_PCB_IO(work);
     io->status = IDEMIP_ERR;
 #if IDEMIP_ENABLE_TCP_FASTOPEN
-    io->fastopen = (TcpPcbFastOpenInfo){0};
+    mmgr_buf_zero(&io->fastopen, sizeof io->fastopen);
     const uint8_t n = tcp_pcb_fastopen_ready(work);
     if (n == 0u)
     {

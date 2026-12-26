@@ -9,6 +9,10 @@
  * question, the datagram that waits for room in the send path, and the connection to a name server.
  */
 
+#include "src/idemip_config.h"
+
+#include "endian/endian.h"
+
 #include "src/dns/resolver.h"
 
 #if IDEMIP_RUNS_RESOLVER
@@ -16,7 +20,6 @@
 #include "src/checksum.h"
 #include "src/common.h"
 #include "src/core/output.h"
-#include "src/endian.h"
 #include "src/ip/ipv4_defines.h"
 #include "src/ip/ipv6.h"
 #include "src/ip/ipv6_defines.h"
@@ -259,12 +262,14 @@ static embed_bool rslv_send(uint8_t *work)
 #if IDEMIP_ENABLE_IPV4
     if (!ctx->to.ipv6)
     {
-        out->send4_args = (OutputSend4Args){.payload = work + IDEMIP_RESOLVER_OFF_MSG,
-                                            .dst = idemip_rd32(ctx->to.addr),
-                                            .src = idemip_rd32(local),
-                                            .payload_len = ctx->msg_len,
-                                            .proto = IDEMIP_IP4_PROTO_UDP,
-                                            .netif = ctx->to.netif};
+        // Explicit cast narrows the read to its width.
+        out->send4_args = (OutputSend4Args){
+            .payload = work + IDEMIP_RESOLVER_OFF_MSG,
+            .dst = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ctx->to.addr, .width = MMGR_ENDIAN_32),
+            .src = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = local, .width = MMGR_ENDIAN_32),
+            .payload_len = ctx->msg_len,
+            .proto = IDEMIP_IP4_PROTO_UDP,
+            .netif = ctx->to.netif};
         Output.send4(ctx->cfg.output);
     }
 #endif
@@ -294,9 +299,12 @@ static embed_bool rslv_path(uint8_t *work, uint8_t *local)
 #if IDEMIP_ENABLE_IPV4
     if (!ctx->to.ipv6)
     {
-        out->path4_args = (OutputPath4Args){.dst = idemip_rd32(ctx->to.addr), .netif = ctx->to.netif};
+        // Explicit cast narrows the read to its width.
+        out->path4_args = (OutputPath4Args){
+            .dst = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ctx->to.addr, .width = MMGR_ENDIAN_32),
+            .netif = ctx->to.netif};
         Output.path4(ctx->cfg.output);
-        idemip_wr32(local, out->src);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = out->src, .width = MMGR_ENDIAN_32);
     }
 #endif
     return (embed_bool)(out->status == IDEMIP_OK);
@@ -565,7 +573,10 @@ static void rslv_read(uint8_t *work)
     uint16_t taken = 0u;
     while (ctx->have >= IDEMIP_DNS_TCP_LEN_FIELD)
     {
-        const uint32_t whole = (uint32_t)idemip_rd16(stream) + IDEMIP_DNS_TCP_LEN_FIELD;
+        // Explicit cast narrows the read to its width.
+        const uint32_t whole =
+            (uint32_t)(uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = stream, .width = MMGR_ENDIAN_16) +
+            IDEMIP_DNS_TCP_LEN_FIELD;
         if (whole > IDEMIP_RESOLVER_STREAM_BYTES)
         {
             rslv_leave(work, RSLV_BREAKS);
@@ -650,7 +661,11 @@ static void rslv_checksum(uint8_t *work, const uint8_t *local)
 #if IDEMIP_ENABLE_IPV4
     if (!ctx->to.ipv6)
     {
-        udp_cksum.write(datagram, ctx->msg_len, idemip_rd32(local), idemip_rd32(ctx->to.addr));
+        // Explicit cast narrows the read to its width.
+        udp_cksum.write(
+            datagram, ctx->msg_len,
+            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = local, .width = MMGR_ENDIAN_32),
+            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ctx->to.addr, .width = MMGR_ENDIAN_32));
     }
 #endif
 }
@@ -833,7 +848,7 @@ void idemip_resolver_learn(uint8_t *work)
     {
         if (rslv_same_set(&ctx->servers[i], &args))
         {
-            ctx->servers[i] = (ResolverServer){0};
+            mmgr_buf_zero(&ctx->servers[i], sizeof ctx->servers[i]);
         }
     }
     for (uint8_t i = 0u; i < RSLV_ROWS && taken < count; i++)
@@ -844,7 +859,11 @@ void idemip_resolver_learn(uint8_t *work)
             continue;
         }
         const size_t width = rslv_width(args.ipv6);
-        *row = (ResolverServer){.netif = args.netif, .source = args.source, .ipv6 = args.ipv6, .used = EMBED_TRUE};
+        mmgr_buf_zero(row, sizeof *row);
+        row->netif = args.netif;
+        row->source = args.source;
+        row->ipv6 = args.ipv6;
+        row->used = EMBED_TRUE;
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = row->addr, .src = args.addrs + (taken * width), .bytes = width);
         taken++;
     }

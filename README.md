@@ -44,12 +44,17 @@ cannot be reached each carry the argument for why, written beside them.
 #include "src/idemip.h"
 
 ParsMemoriaeInternae(net_pool, IDEMIP_TOTAL_BORROW + 1024u);
-LocusCarcerum(net_site, MMGR_MINIMUM_SECURITY(net_pool));
+LocusCarcerum(net_site, MMGR_MAXIMUM_SECURITY(net_pool));
 MMGR_OWNERS(IDEMIP_OWNERS)
 
+uint8_t *isn_w = net_site.net_pool.persistent_buf_alloc(IDEMIP_TCP_ISN_BORROW, idemip_owner_tcp_isn); // a key: first
 uint8_t *netif_w = net_site.net_pool.persistent_buf_alloc(IDEMIP_NETIF_BORROW, idemip_owner_netif);
 uint8_t *arp_w = net_site.net_pool.persistent_buf_alloc(IDEMIP_ARP_BORROW, idemip_owner_arp);
 ```
+
+The borrows with a key come first, so they are at the start of the pool. The temporary work of a call is at the other end,
+with each other cell between the two. The release of a `MMGR_MAXIMUM_SECURITY` cell zeroes it, and idemIP zeroes no key by
+itself. [SECURITY.md](SECURITY.md) has the units that hold one.
 
 `src/idemip.h` is the only header an application includes. It adds no type, macro or call of its
 own; it names every unit's header, what the caller allocates, and the order things run in. Read its
@@ -60,7 +65,7 @@ opening comment for the worked example.
 |            |                                                                    |
 | ---------- | ------------------------------------------------------------------ |
 | CMake      | 3.25 or newer                                                      |
-| C compiler | any C11 compiler; the warning set and `-Os` apply to GCC and Clang |
+| C compiler | any C11 compiler; the warning set and `-O2` apply to GCC and Clang |
 | Python 3   | drives `test/harness.py`, which generates the Unity runners        |
 | Ruby       | runs Unity's `generate_test_runner.rb`                             |
 | Network    | once, so `FetchContent` can clone Unity v2.6.1 and embedded_types  |
@@ -418,23 +423,26 @@ header and never wired to a caller is invisible to a green test run.
 
 `harness.py check` and CI run these over the source. Each one fails the push:
 
-| Gate                                   | It fails for                                                                                                                                                     |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tools/dev_env/guards.py`              | a table that sets a member which its build does not have, a namespace that `src/idemip.h` does not reach, a header of the C library, a file name of a stray copy |
-| `tools/dev_env/deadstate.py`           | a field that a unit writes into its borrow and never reads                                                                                                       |
-| `tools/dev_env/counters.py`            | a counter of the MIB that no code writes, or a register of them that is not true                                                                                 |
-| `test/unwired_entries.py`              | an entry of a unit that no code of `src/` calls and that `test/entries.txt` does not give to the application                                                     |
-| `tools/dev_env/marks.py`               | a mark that takes code out of the coverage and has no reason, or hides nothing                                                                                   |
-| `test/harness.py suites --strict`      | a case that a build does not run                                                                                                                                 |
-| `tools/dev_env/rfc.py --audit`         | a quotation of a document that the document does not have                                                                                                        |
-| `tools/dev_env/tracematrix.py --check` | a clause with no code or no test, and a function that changed while its test did not                                                                             |
+| Gate                                         | It fails for                                                                                                                                                                                       |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tools/dev_env/guards.py`                    | a table that sets a member which its build does not have, a namespace that `src/idemip.h` does not reach, a header of the C library or a call of one of its functions, a file name of a stray copy |
+| `tools/dev_env/deadstate.py`                 | a field that a unit writes into its borrow and never reads                                                                                                                                         |
+| `tools/dev_env/counters.py`                  | a counter of the MIB that no code writes, or a register of them that is not true                                                                                                                   |
+| `test/unwired_entries.py`                    | an entry of a unit that no code of `src/` calls and that `test/entries.txt` does not give to the application                                                                                       |
+| `tools/dev_env/marks.py`                     | a mark that takes code out of the coverage and has no reason, or hides nothing                                                                                                                     |
+| `test/harness.py suites --strict`            | a case that a build does not run                                                                                                                                                                   |
+| `tools/dev_env/rfc.py --audit`               | a quotation of a document that the document does not have                                                                                                                                          |
+| `tools/dev_env/tracematrix.py --check`       | a clause with no code or no test, and a function that changed while its test did not                                                                                                               |
+| `tools/crypto/test_gen_crypto_vectors.py`    | a table of known answers that its file in `test/vectors` does not give                                                                                                                             |
+| `tools/crypto/test_curate_crypto_vectors.py` | a vector that is not the one of Wycheproof, of the RFC or of openssl                                                                                                                               |
 
 A gate that passes says nothing when it cannot fail. So `test/tools_test.py` puts a defect of each kind into a copy of
 this tree, and the gate must fail and must name it. It then empties each function of the gate, and that must show too.
 A gate with no such proof fails CI. The builds check the rest: warnings as errors, the address and undefined behavior
 sanitizers, each line and branch of `src/`, the effect of each condition (MC/DC), each feature off alone, and a fuzzer on
-the receive path. `tools/dev_env/objects.py` reads the object code: what it needs from outside, the most stack that a call
-uses, and each divide in the cryptography. The coverage is of the code with no exclusion mark, and CI prints how much the marks hide.
+the receive path and on each parser of a whole message. `tools/dev_env/objects.py` reads the object code: MMgr must define
+each symbol that the library needs, the stack of a call has a limit, and the cryptography has no divide. The cryptography
+runs the vectors of NIST, of Project Wycheproof and of the RFCs. The coverage is of the code with no exclusion mark, and CI prints how much the marks hide.
 `test/build_proof.py` puts a defect into the tree of each of these jobs too, and the job must stop at it.
 
 [docs/verification.md](docs/verification.md) has what DO-178C, DO-330, ISO 26262-8, IEC 61508-3 and NIST IR 8397 ask for

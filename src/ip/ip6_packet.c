@@ -96,11 +96,17 @@ static uint32_t ip6_packet_label(const Ip6PacketArgs *args)
     const embed_bool ports =
         (embed_bool)(ip6_packet_has_ports(args->proto) && args->payload_len >= IP6_PACKET_PORTS_LEN);
     Flow6Io *const flow = IDEMIP_FLOW6_IO(args->flow6);
-    flow->label_args = (Flow6LabelArgs){.dst = args->dst,
-                                        .src = args->src,
-                                        .dst_port = ports ? idemip_rd16(args->payload + IP6_PACKET_DST_PORT) : 0u,
-                                        .src_port = ports ? idemip_rd16(args->payload) : 0u,
-                                        .protocol = args->proto};
+    // Explicit cast narrows the read to its width.
+    flow->label_args = (Flow6LabelArgs){
+        .dst = args->dst,
+        .src = args->src,
+        .dst_port = ports ? (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                 .src = args->payload + IP6_PACKET_DST_PORT, .width = MMGR_ENDIAN_16)
+                          : 0u,
+        .src_port =
+            ports ? (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = args->payload, .width = MMGR_ENDIAN_16)
+                  : 0u,
+        .protocol = args->proto};
     Flow6.label(args->flow6);
     return flow->label;
 }
@@ -132,7 +138,8 @@ void idemip_ip6_packet_build(const Ip6PacketArgs *args, uint8_t *out)
 static size_t ip6_packet_seal(uint8_t *packet, const uint8_t *src, const uint8_t *dst, size_t len, uint8_t hop_limit)
 {
     uint8_t *const message = packet + IDEMIP_IPV6_HDR_LEN;
-    idemip_wr16(message + IDEMIP_ICMP6_OFF_CKSUM, idemip_icmp6_cksum_compute(message, len, src, dst));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = message + IDEMIP_ICMP6_OFF_CKSUM,
+               .val = idemip_icmp6_cksum_compute(message, len, src, dst), .width = MMGR_ENDIAN_16);
     // Explicit cast narrows the length of a message that is in one packet of 1280 octets
     const IdemIpIp6BuildArgs header = {
         .src = src, .dst = dst, .payload_len = (uint16_t)len, .next_hdr = IDEMIP_IP6_NH_ICMPV6, .hop_limit = hop_limit};
@@ -165,7 +172,8 @@ embed_bool idemip_ip6_packet_unreachable(uint8_t *packet, size_t len)
     uint8_t *const message = packet + IDEMIP_IPV6_HDR_LEN;
     EMBED_CALL(memor.move_up, MemoriaCfg, .dst = message + IDEMIP_ICMP6_ERR_HDR_LEN, .src = packet, .bytes = quoted);
     idemip_icmp6_hdr_write(message, (uint8_t)IDEMIP_ICMP6_DEST_UNREACHABLE, (uint8_t)IDEMIP_ICMP6_DU_ADDR_UNREACH);
-    idemip_wr32(message + IDEMIP_ICMP6_OFF_UNUSED, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = message + IDEMIP_ICMP6_OFF_UNUSED, .val = 0u,
+               .width = MMGR_ENDIAN_32);
     (void)ip6_packet_seal(packet, host, host, IDEMIP_ICMP6_ERR_HDR_LEN + quoted, (uint8_t)IDEMIP_IP_DEFAULT_TTL);
     return EMBED_TRUE;
 }

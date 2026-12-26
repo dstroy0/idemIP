@@ -727,7 +727,7 @@ void idemip_slaac_tick(uint8_t *work)
             slaac_due(now, EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &e->valid_at)))
         {
             slaac_publish(work, i);
-            *e = (SlaacEntry){0};
+            mmgr_buf_zero(e, sizeof *e);
             io->addresses = slaac_count(work);
             io->invalidated = EMBED_TRUE;
             io->status = IDEMIP_OK;
@@ -829,7 +829,7 @@ void idemip_slaac_temporary_in(uint8_t *work)
         return;
     }
     SlaacEntry *e = SLAAC_AT(work, slot);
-    *e = (SlaacEntry){0};
+    mmgr_buf_zero(e, sizeof *e);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = e->addr, .at = io->addr, .size = IDEMIP_IP6_ADDR_LEN);
     e->prefix_len = a->prefix_len;
     e->used = EMBED_TRUE;
@@ -865,7 +865,7 @@ void idemip_slaac_drop_temporaries(uint8_t *work)
         SlaacEntry *e = SLAAC_AT(work, i);
         if (e->temporary)
         {
-            *e = (SlaacEntry){0};
+            mmgr_buf_zero(e, sizeof *e);
         }
     }
     io->addresses = slaac_count(work);

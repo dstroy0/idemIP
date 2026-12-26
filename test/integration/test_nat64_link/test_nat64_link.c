@@ -49,16 +49,22 @@ static void answer_question(const uint8_t *ip)
     }
     size_t len = IDEMIP_DNS_HDR_LEN + name + 1u + IDEMIP_DNS_QFIXED_LEN;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg, .src = g_server.question, .bytes = len);
-    idemip_wr16(msg + 2u, (uint16_t)(0x8180u | g_server.rcode));
-    idemip_wr16(msg + 6u, (uint16_t)g_server.count);
-    idemip_wr32(msg + 8u, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 2u, .val = (uint16_t)(0x8180u | g_server.rcode),
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 6u, .val = (uint16_t)g_server.count,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 8u, .val = 0u, .width = MMGR_ENDIAN_32);
     for (unsigned i = 0u; i < g_server.count; i++)
     {
-        idemip_wr16(msg + len, 0xC00Cu);
-        idemip_wr16(msg + len + 2u, (uint16_t)IDEMIP_DNS_TYPE_AAAA);
-        idemip_wr16(msg + len + 4u, IDEMIP_DNS_CLASS_IN);
-        idemip_wr32(msg + len + 6u, g_server.ttl_s);
-        idemip_wr16(msg + len + 10u, IDEMIP_DNS_AAAA_RDLEN);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len, .val = 0xC00Cu, .width = MMGR_ENDIAN_16);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 2u, .val = (uint16_t)IDEMIP_DNS_TYPE_AAAA,
+                   .width = MMGR_ENDIAN_16);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 4u, .val = IDEMIP_DNS_CLASS_IN,
+                   .width = MMGR_ENDIAN_16);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 6u, .val = g_server.ttl_s,
+                   .width = MMGR_ENDIAN_32);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 10u, .val = IDEMIP_DNS_AAAA_RDLEN,
+                   .width = MMGR_ENDIAN_16);
         keep(msg + len + 12u, g_server.records[i]);
         len += 12u + IDEMIP_DNS_AAAA_RDLEN;
     }
@@ -130,7 +136,8 @@ static void router_says(uint32_t servers_s, uint16_t pref64_s)
     uint8_t *const o = &g_msg[g_msg_len];
     o[0] = IDEMIP_RDNSS_OPT_TYPE;
     o[1] = 3u;
-    idemip_wr32(o + IDEMIP_RDNSS_OPT_OFF_LIFETIME, servers_s);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = o + IDEMIP_RDNSS_OPT_OFF_LIFETIME, .val = servers_s,
+               .width = MMGR_ENDIAN_32);
     keep(o + IDEMIP_RDNSS_OPT_OFF_ADDRS, g_router);
     g_msg_len += 24u;
     if (pref64_s != 0u)
@@ -138,7 +145,8 @@ static void router_says(uint32_t servers_s, uint16_t pref64_s)
         uint8_t *const p = &g_msg[g_msg_len];
         p[0] = IDEMIP_NAT64_OPT_TYPE;
         p[1] = IDEMIP_NAT64_OPT_LEN;
-        idemip_wr16(p + IDEMIP_NAT64_OPT_OFF_LIFETIME, pref64_s); // a multiple of 8, so the length code is that of /96
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = p + IDEMIP_NAT64_OPT_OFF_LIFETIME, .val = pref64_s,
+                   .width = MMGR_ENDIAN_16); // a multiple of 8, so the length code is that of /96
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = p + IDEMIP_NAT64_OPT_OFF_PREFIX, .src = g_nsp42,
                    .bytes = IDEMIP_NAT64_PREFIX_BYTES);
         g_msg_len += IDEMIP_NAT64_OPT_BYTES;
@@ -184,13 +192,18 @@ static uint8_t prefixes(void)
 // RFC 7050 sec 6: "A node SHOULD implement a configuration knob for disabling the Pref64::/n discovery feature."
 void test_the_host_asks_for_the_prefixes_by_itself(void)
 {
-    static const uint8_t wanted[] = {8u,  'i', 'p', 'v', '4', 'o', 'n', 'l', 'y', 4u,
-                                     'a', 'r', 'p', 'a', 0u,  0u,  28u, 0u,  1u};
+    static const uint8_t wanted[] = {8u, 'i', 'p', 'v', '4', 'o', 'n', 'l', 'y', 4u,
+                                     // Explicit cast narrows the read to its width.
+                                     'a', 'r', 'p', 'a', 0u, 0u, 28u, 0u, 1u};
     host_with_a_server();
     run_for(5000u);
     TEST_ASSERT_EQUAL_UINT(1u, g_server.asks);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(wanted, g_server.question + IDEMIP_DNS_HDR_LEN, sizeof wanted);
-    TEST_ASSERT_EQUAL_HEX16_MESSAGE(0u, idemip_rd16(g_server.question + 2u) & 0x0010u, "the CD bit is set");
+    TEST_ASSERT_EQUAL_HEX16_MESSAGE(
+        0u,
+        (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_server.question + 2u, .width = MMGR_ENDIAN_16) &
+            0x0010u,
+        "the CD bit is set");
     TEST_ASSERT_EQUAL_UINT8(3u, prefixes());
     TEST_ASSERT_NOT_EQUAL_UINT16(0u, events(0u) & IDEMIP_NDP_EV_SERVERS);
 }

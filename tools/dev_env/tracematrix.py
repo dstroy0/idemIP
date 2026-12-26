@@ -566,11 +566,12 @@ class Matrix:
         register.open = self.open()
         register.loose = self.loose()
 
-    def review(self, item):
+    def review(self, *items):
         now = self.hashes()
-        if item not in now:
-            raise SystemExit("%s has no clause, or is not there" % item)
-        self.register.review[item] = now[item]
+        for item in items:
+            if item not in now:
+                raise SystemExit("%s has no clause, or is not there" % item)
+            self.register.review[item] = now[item]
 
 
 # ---------------------------------------------------------------------------
@@ -654,8 +655,8 @@ def main():
         seen = tracecover.measure(matrix, args.cover)
     if args.csv:
         write_csv(matrix, args.csv, seen)
-    for item in args.review:
-        matrix.review(item)
+    if args.review:
+        matrix.review(*args.review)
     if args.write:
         matrix.record()
         if seen:

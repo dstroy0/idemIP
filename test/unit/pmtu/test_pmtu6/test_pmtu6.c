@@ -31,9 +31,9 @@ static size_t build(uint8_t type, uint8_t code, uint32_t mtu, uint8_t next_hdr)
 {
     g_msg[0] = type;
     g_msg[1] = code;
-    idemip_wr32(g_msg + 4, mtu);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 4, .val = mtu, .width = MMGR_ENDIAN_32);
     uint8_t *const quote = g_msg + IDEMIP_ICMP6_ERR_HDR_LEN;
-    idemip_wr32(quote, 0x60000000u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = quote, .val = 0x60000000u, .width = MMGR_ENDIAN_32);
     quote[6] = next_hdr;
     quote[7] = 64u;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = quote + IDEMIP_IP6_OFF_DST, .src = g_dst, .bytes = 16u);

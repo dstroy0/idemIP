@@ -367,12 +367,15 @@ void test_the_options_of_a_datagram(void)
 {
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
     uint8_t *ip = r_datagram4(R4_HOST0, R4_HOST1, 8u, 8u);
+    // Explicit cast narrows the read to its width.
     static const uint8_t record[8] = {IDEMIP_IP4_OPT_RR, 7u, 4u, 0u, 0u, 0u, 0u, 0u};
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + IDEMIP_IPV4_HDR_LEN, .src = record, .bytes = sizeof record);
     idemip_ip4_recksum(ip);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
     const uint8_t *const out = r_sent(0u, 1u, r_host_mac[1]);
-    TEST_ASSERT_EQUAL_HEX32(R4_OWN1, idemip_rd32(out + IDEMIP_IPV4_HDR_LEN + 3u));
+    TEST_ASSERT_EQUAL_HEX32(R4_OWN1,
+                            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + IDEMIP_IPV4_HDR_LEN + 3u,
+                                                 .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_UINT8(8u, out[IDEMIP_IPV4_HDR_LEN + 2u]);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(out, 36u));
 
@@ -440,7 +443,7 @@ void test_a_strict_route_that_does_not_name_this_router(void)
     option[0] = IDEMIP_IP4_OPT_SSRR;
     option[1] = 7u;
     option[2] = 4u;
-    idemip_wr32(option + 3, R4_FAR);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = option + 3, .val = R4_FAR, .width = MMGR_ENDIAN_32);
     idemip_ip4_recksum(ip);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, from(0u));
     owes((uint8_t)IDEMIP_ICMP_PARAMETER_PROBLEM, 0u, (uint32_t)IDEMIP_IP4_OFF_DST << 24);
@@ -463,16 +466,18 @@ void test_a_step_of_a_source_route(void)
     option[0] = IDEMIP_IP4_OPT_SSRR;
     option[1] = 7u;
     option[2] = 4u;
-    idemip_wr32(option + 3, R4_HOST1);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = option + 3, .val = R4_HOST1, .width = MMGR_ENDIAN_32);
     idemip_ip4_recksum(ip);
     ForwardInputArgs args = arrival(0u);
     args.source_routed = EMBED_TRUE;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input(&args));
     const uint8_t *const out = r_sent(0u, 1u, r_host_mac[1]);
     TEST_ASSERT_EQUAL_HEX32(R4_HOST1, idemip_ip4_dst(out));
-    TEST_ASSERT_EQUAL_HEX32(R4_OWN1, idemip_rd32(out + IDEMIP_IPV4_HDR_LEN + 3u));
+    TEST_ASSERT_EQUAL_HEX32(R4_OWN1,
+                            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + IDEMIP_IPV4_HDR_LEN + 3u,
+                                                 .width = MMGR_ENDIAN_32));
 
-    idemip_wr32(option + 3, R4_FAR);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = option + 3, .val = R4_FAR, .width = MMGR_ENDIAN_32);
     idemip_ip4_recksum(ip);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, input(&args));
     owes((uint8_t)IDEMIP_ICMP_DEST_UNREACHABLE, 5u, 0u);

@@ -143,7 +143,8 @@ static void put_option(uint8_t type, uint8_t len, uint8_t ptr, const uint32_t *h
     g_options[2] = ptr;
     for (size_t i = 0u; i < count; i++)
     {
-        idemip_wr32(g_options + 3u + (4u * i), hops[i]);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_options + 3u + (4u * i), .val = hops[i],
+                   .width = MMGR_ENDIAN_32);
     }
     g_options_len = ((3u + (4u * count)) + 3u) & ~(size_t)3u;
 }
@@ -280,7 +281,9 @@ void test_a_route_that_goes_on_is_not_complete(void)
 static Ip4SourceRoute route_back(uint8_t pointer)
 {
     (void)put_header(0u, IDEMIP_IP4_PROTO_UDP, REMOTE_IP4, LOCAL_IP4, 8u, 0u);
-    return ip4_source_route.back(g_frame, pointer);
+    Ip4SourceRoute route;
+    ip4_source_route.back(g_frame, pointer, &route);
+    return route;
 }
 
 // RFC 1812 sec 4.3.2.6: "the ICMP error message SHOULD also contain a source route option of the same type (strict or
@@ -359,7 +362,7 @@ void test_two_source_routes_are_bad(void)
             g_options[8] = types[second];
             g_options[9] = 7u;
             g_options[10] = 8u;
-            idemip_wr32(g_options + 11u, HOP(2));
+            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_options + 11u, .val = HOP(2), .width = MMGR_ENDIAN_32);
             g_options_len = 16u;
             TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_ROUTE_BAD, read_route(&route));
             TEST_ASSERT_EQUAL_UINT8_MESSAGE(28u, g_problem, "the second option is the fault");
@@ -400,7 +403,7 @@ void test_the_walk_over_the_other_options(void)
     {
         g_options[i] = before[i];
     }
-    idemip_wr32(g_options + 8u, HOP(1));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_options + 8u, .val = HOP(1), .width = MMGR_ENDIAN_32);
     g_options_len = 12u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_ROUTE_COMPLETE, read_route(&route));
     expect_route(&route, record, 1u, EMBED_FALSE);
@@ -484,12 +487,14 @@ void test_a_write_that_cannot_be_right_changes_nothing(void)
 // field, and the recorded route address replaces the source address just used, and pointer is increased by four."
 static void gateway(uint32_t own)
 {
+    // Explicit cast narrows the read to its width.
     TEST_ASSERT_EQUAL_HEX32(own, idemip_ip4_dst(g_frame));
     uint8_t *const option = g_frame + 21u;
     TEST_ASSERT_TRUE(option[2] <= option[1]);
     uint8_t *const slot = option + option[2] - 1u;
-    idemip_ip4_set_dst(g_frame, idemip_rd32(slot));
-    idemip_wr32(slot, own);
+    idemip_ip4_set_dst(g_frame,
+                       (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = slot, .width = MMGR_ENDIAN_32));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = slot, .val = own, .width = MMGR_ENDIAN_32);
     option[2] = (uint8_t)(option[2] + 4u);
     idemip_ip4_recksum(g_frame);
 }
@@ -507,11 +512,17 @@ void test_the_answer_takes_the_route_back(void)
         TEST_ASSERT_NOT_EQUAL(0u, write_route(&there, REMOTE_IP4, LOCAL_IP4, 28u));
         for (uint8_t i = 0u; i < count; i++)
         {
-            TEST_ASSERT_EQUAL_HEX32(LOCAL_IP4, idemip_rd32(ip4_source_route.destination(g_frame)));
+            // Explicit cast narrows the read to its width.
+            TEST_ASSERT_EQUAL_HEX32(LOCAL_IP4, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                                    .src = ip4_source_route.destination(g_frame),
+                                                                    .width = MMGR_ENDIAN_32));
             gateway(HOP(1u + i));
         }
+        // Explicit cast narrows the read to its width.
         TEST_ASSERT_EQUAL_HEX32(LOCAL_IP4, idemip_ip4_dst(g_frame));
-        TEST_ASSERT_EQUAL_HEX32(LOCAL_IP4, idemip_rd32(ip4_source_route.destination(g_frame)));
+        TEST_ASSERT_EQUAL_HEX32(LOCAL_IP4, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                                .src = ip4_source_route.destination(g_frame),
+                                                                .width = MMGR_ENDIAN_32));
         Ip4SourceRoute back;
         const Ip4RouteReadArgs here = {.hdr = g_frame, .return_route = &back, .problem = &g_problem};
         TEST_ASSERT_EQUAL_INT(IDEMIP_IP4_ROUTE_COMPLETE, ip4_source_route.read(&here));
@@ -532,12 +543,17 @@ void test_the_answer_takes_the_route_back(void)
 // The quote of an ICMP error can hold a header that some gateway damaged. The Destination Address is what is left then.
 void test_the_destination_of_a_header_without_a_good_route(void)
 {
+    // Explicit cast narrows the read to its width.
     static const uint32_t record[] = {HOP(1), HOP(2)};
     (void)put_header(0u, IDEMIP_IP4_PROTO_TCP, LOCAL_IP4, REMOTE_IP4, 20u, 0u);
-    TEST_ASSERT_EQUAL_HEX32(REMOTE_IP4, idemip_rd32(ip4_source_route.destination(g_frame)));
+    TEST_ASSERT_EQUAL_HEX32(REMOTE_IP4, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                             .src = ip4_source_route.destination(g_frame),
+                                                             .width = MMGR_ENDIAN_32));
     put_option(IDEMIP_IP4_OPT_LSRR, 10u, 4u, record, 2u);
     (void)put_header(0u, IDEMIP_IP4_PROTO_TCP, LOCAL_IP4, REMOTE_IP4, 20u, 0u);
-    TEST_ASSERT_EQUAL_HEX32(REMOTE_IP4, idemip_rd32(ip4_source_route.destination(g_frame)));
+    TEST_ASSERT_EQUAL_HEX32(REMOTE_IP4, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                             .src = ip4_source_route.destination(g_frame),
+                                                             .width = MMGR_ENDIAN_32));
 }
 
 // --- through dispatch --------------------------------------------------------
@@ -565,14 +581,19 @@ static void segment(uint16_t port, uint32_t seq, uint32_t ack, uint8_t flags)
 {
     const size_t at = put_header(start_frame(), IDEMIP_IP4_PROTO_TCP, REMOTE_IP4, LOCAL_IP4, IDEMIP_TCP_HDR_LEN, 0u);
     uint8_t *const seg = g_frame + at;
-    idemip_wr16(seg + IDEMIP_TCP_OFF_SRC_PORT, PEER_PORT);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_DST_PORT, port);
-    idemip_wr32(seg + IDEMIP_TCP_OFF_SEQ, seq);
-    idemip_wr32(seg + IDEMIP_TCP_OFF_ACK, ack);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_OFFS_FLAGS,
-                (uint16_t)(((uint16_t)IDEMIP_TCP_DOFF_MIN << IDEMIP_TCP_DOFF_SHIFT) | flags));
-    idemip_wr16(seg + IDEMIP_TCP_OFF_WINDOW, WND);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_CKSUM, idemip_tcp_cksum_compute(seg, IDEMIP_TCP_HDR_LEN, REMOTE_IP4, LOCAL_IP4));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SRC_PORT, .val = PEER_PORT,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_DST_PORT, .val = port,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SEQ, .val = seq, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_ACK, .val = ack, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_OFFS_FLAGS,
+               .val = (uint16_t)(((uint16_t)IDEMIP_TCP_DOFF_MIN << IDEMIP_TCP_DOFF_SHIFT) | flags),
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_WINDOW, .val = WND, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM,
+               .val = idemip_tcp_cksum_compute(seg, IDEMIP_TCP_HDR_LEN, REMOTE_IP4, LOCAL_IP4),
+               .width = MMGR_ENDIAN_16);
     input(at + IDEMIP_TCP_HDR_LEN);
 }
 
@@ -884,7 +905,8 @@ void test_an_echo_reply_has_the_return_route(void)
         }
         const size_t at = put_header(start_frame(), IDEMIP_IP4_PROTO_ICMP, REMOTE_IP4, LOCAL_IP4, 72u, 0u);
         g_frame[at] = IDEMIP_ICMP_ECHO;
-        idemip_wr16(g_frame + at + 2u, idemip_cksum(g_frame + at, 72u));
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + at + 2u, .val = idemip_cksum(g_frame + at, 72u),
+                   .width = MMGR_ENDIAN_16);
         io()->input_args = (DispatchInputArgs){.frame = g_frame,
                                                .len = at + 72u,
                                                .out = g_out,
@@ -915,7 +937,8 @@ void test_an_echo_reply_has_room_for_the_recorded_options(void)
         g_options_len = 8u;
         const size_t at = put_header(start_frame(), IDEMIP_IP4_PROTO_ICMP, REMOTE_IP4, LOCAL_IP4, 72u, 0u);
         g_frame[at] = IDEMIP_ICMP_ECHO;
-        idemip_wr16(g_frame + at + 2u, idemip_cksum(g_frame + at, 72u));
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + at + 2u, .val = idemip_cksum(g_frame + at, 72u),
+                   .width = MMGR_ENDIAN_16);
         io()->input_args = (DispatchInputArgs){.frame = g_frame,
                                                .len = at + 72u,
                                                .out = g_out,
@@ -956,12 +979,13 @@ void test_an_error_about_a_routed_segment_finds_its_connection(void)
     const Ip4SourceRoute route = {.hop = {HOP(1)}, .count = 1u};
     const Ip4RouteWriteArgs args = {.hdr = quoted, .route = &route};
     TEST_ASSERT_EQUAL_size_t(8u, ip4_source_route.write(&args));
-    idemip_wr16(quoted + 28u, LISTEN_PORT);
-    idemip_wr16(quoted + 30u, PEER_PORT);
-    idemip_wr32(quoted + 32u, seq);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = quoted + 28u, .val = LISTEN_PORT, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = quoted + 30u, .val = PEER_PORT, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = quoted + 32u, .val = seq, .width = MMGR_ENDIAN_32);
     g_frame[msg] = IDEMIP_ICMP_DEST_UNREACHABLE;
     g_frame[msg + 1u] = IDEMIP_ICMP_DU_SRC_ROUTE_FAILED;
-    idemip_wr16(g_frame + msg + 2u, idemip_cksum(g_frame + msg, len));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + msg + 2u, .val = idemip_cksum(g_frame + msg, len),
+               .width = MMGR_ENDIAN_16);
     input(msg + len);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_SOFT, io()->tcp_icmp);
     TEST_ASSERT_EQUAL_UINT16(pcb, io()->pcb);

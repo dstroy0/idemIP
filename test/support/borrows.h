@@ -41,6 +41,21 @@ MMGR_OWNER_EXTERN(idemip_test_owner_node, "test.node")
 void *idemip_test_take(size_t bytes, const CellOwner *owner);
 
 /**
+ * @brief Takes a cell of bytes bytes for the work of one call, on the temporary tier: the end of the pool.
+ * @param bytes The bytes of the cell.
+ * @param owner The owner that counts the cell [BORROWS].
+ * @return      The cell's first byte [RETURNS OWNERSHIP].
+ */
+void *idemip_test_take_work(size_t bytes, const CellOwner *owner);
+
+/**
+ * @brief Gives a cell of either tier back. The cellblock is a MMGR_MAXIMUM_SECURITY one, so the cell goes to zero.
+ * @param cell  The cell's first byte.
+ * @param owner The owner that the take named [BORROWS].
+ */
+void idemip_test_give(void *cell, const CellOwner *owner);
+
+/**
  * @brief Takes a borrow of bytes bytes for owner, once: a pointer that already holds a cell keeps it.
  * @param slot  Where the suite holds the borrow [BORROWS].
  * @param bytes The bytes the suite declares for the borrow, its canary bytes included.

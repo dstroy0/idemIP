@@ -113,22 +113,38 @@ static uint32_t sha256_ssig1(uint32_t x)
 // the loop does sixteen rounds in one pass, and no word moves.
 static void sha256_block(uint32_t *h, const uint8_t *blk)
 {
-    uint32_t m0 = idemip_rd32(blk);
-    uint32_t m1 = idemip_rd32(blk + 4);
-    uint32_t m2 = idemip_rd32(blk + 8);
-    uint32_t m3 = idemip_rd32(blk + 12);
-    uint32_t m4 = idemip_rd32(blk + 16);
-    uint32_t m5 = idemip_rd32(blk + 20);
-    uint32_t m6 = idemip_rd32(blk + 24);
-    uint32_t m7 = idemip_rd32(blk + 28);
-    uint32_t m8 = idemip_rd32(blk + 32);
-    uint32_t m9 = idemip_rd32(blk + 36);
-    uint32_t m10 = idemip_rd32(blk + 40);
-    uint32_t m11 = idemip_rd32(blk + 44);
-    uint32_t m12 = idemip_rd32(blk + 48);
-    uint32_t m13 = idemip_rd32(blk + 52);
-    uint32_t m14 = idemip_rd32(blk + 56);
-    uint32_t m15 = idemip_rd32(blk + 60);
+    // Explicit cast narrows the read to its width.
+    uint32_t m0 = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    uint32_t m1 = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 4, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    uint32_t m2 = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 8, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    uint32_t m3 = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 12, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    uint32_t m4 = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 16, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    uint32_t m5 = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 20, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    uint32_t m6 = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 24, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    uint32_t m7 = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 28, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    uint32_t m8 = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 32, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    uint32_t m9 = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 36, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    uint32_t m10 = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 40, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    uint32_t m11 = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 44, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    uint32_t m12 = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 48, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    uint32_t m13 = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 52, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    uint32_t m14 = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 56, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    uint32_t m15 = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 60, .width = MMGR_ENDIAN_32);
 
     uint32_t v0 = h[0];
     uint32_t v1 = h[1];
@@ -315,8 +331,10 @@ static void sha256_close(uint8_t *work, const uint8_t *tail, size_t left, uint64
 
     const uint64_t bits = total << 3u;
     // Explicit cast narrows each half of the 64-bit length, which the shift and the mask hold to 32 bits.
-    idemip_wr32(pad + SHA256_LEN_OFF, (uint32_t)(bits >> 32u));
-    idemip_wr32(pad + SHA256_LEN_OFF + 4u, (uint32_t)(bits & 0xFFFFFFFFu));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = pad + SHA256_LEN_OFF, .val = (uint32_t)(bits >> 32u),
+               .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = pad + SHA256_LEN_OFF + 4u, .val = (uint32_t)(bits & 0xFFFFFFFFu),
+               .width = MMGR_ENDIAN_32);
     sha256_block(SHA256_STATE(work), pad);
 }
 
@@ -340,11 +358,6 @@ uint32_t idemip_sha256_word(const uint8_t *work, uint8_t index)
     return ((const uint32_t *)(const void *)(work + SHA256_OFF_STATE))[index];
 }
 
-void idemip_sha256_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_SHA256_WORK_BYTES);
-}
-
 // The hash words in the order of the wire, at the start of the padded block. The block has no use after its
 // compression.
 static const uint8_t *sha256_give(uint8_t *work)
@@ -353,7 +366,8 @@ static const uint8_t *sha256_give(uint8_t *work)
     uint8_t *const out = SHA256_PAD(work);
     for (size_t word = 0u; word < IDEMIP_SHA256_WORDS; word++)
     {
-        idemip_wr32(out + (word << 2), state[word]);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + (word << 2), .val = state[word],
+                   .width = MMGR_ENDIAN_32);
     }
     return out;
 }
@@ -481,16 +495,10 @@ const uint8_t *idemip_sha256_hmac_finish(uint8_t *work)
     EMBED_CALL(proxim.read, ProximusCfg, .dst = state, .at = stream->outer, .size = sizeof stream->outer);
     mmgr_buf_zero(pad + IDEMIP_SHA256_LEN, IDEMIP_SHA256_BLOCK - IDEMIP_SHA256_LEN);
     pad[IDEMIP_SHA256_LEN] = 0x80u;
-    idemip_wr32(pad + SHA256_LEN_OFF + 4u, (IDEMIP_SHA256_BLOCK + IDEMIP_SHA256_LEN) << 3u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = pad + SHA256_LEN_OFF + 4u,
+               .val = (IDEMIP_SHA256_BLOCK + IDEMIP_SHA256_LEN) << 3u, .width = MMGR_ENDIAN_32);
     sha256_block(state, pad);
     return sha256_give(work);
-}
-
-// FIPS 198-1 sec 6: "These stored intermediate values shall be treated and protected in the same manner as secret
-// keys." The working set has them, and this call clears it.
-void idemip_sha256_stream_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_SHA256_STREAM_BYTES);
 }
 
 EMBED_END_DECLS

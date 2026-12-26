@@ -46,27 +46,23 @@ EMBED_BEGIN_DECLS
  * @var Chacha20Ns::crypt add the key stream from the block @p counter to @p len octets at @p in, and write them at @p
  * out. The two can be the same address. It returns EMBED_FALSE, and writes nothing, where a counter of 32 bits does not
  * have so many blocks.
- * @var Chacha20Ns::wipe  zero the working set, so nothing of the key stays in it
  */
 typedef struct
 {
     embed_bool (*key)(uint8_t *work, const uint8_t *key, const uint8_t *nonce, size_t nonce_len);
     embed_bool (*crypt)(uint8_t *work, uint64_t counter, const uint8_t *in, uint8_t *out, size_t len);
-    void (*wipe)(uint8_t *work);
 } Chacha20Ns;
-EMBED_TABLE_LAYOUT(Chacha20Ns, key, crypt, wipe);
+EMBED_TABLE_LAYOUT(Chacha20Ns, key, crypt);
 
 /** @name The entries the table points at.
  *  @{ */
 embed_bool idemip_chacha20_key(uint8_t *work, const uint8_t *key, const uint8_t *nonce, size_t nonce_len);
 embed_bool idemip_chacha20_crypt(uint8_t *work, uint64_t counter, const uint8_t *in, uint8_t *out, size_t len);
-void idemip_chacha20_wipe(uint8_t *work);
 /** @} */
 
 EMBED_TABLE_STORAGE Chacha20Ns chacha20 EMBED_UNUSED = {
     .key = idemip_chacha20_key,
     .crypt = idemip_chacha20_crypt,
-    .wipe = idemip_chacha20_wipe,
 };
 
 EMBED_END_DECLS

@@ -169,8 +169,8 @@ typedef struct
 #define D_CUT_WORD ((uint32_t)IDEMIP_IP4_OFF_TOTAL_LEN << IDEMIP_ICMP_POINTER_SHIFT)
 
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
-EMBED_STATIC_ASSERT(IDEMIP_ICMP4_ERR_DATAGRAM_MAX >= (2u * IDEMIP_IP4_HDR_MAX) + IDEMIP_ICMP_ERR_HDR_LEN +
-                                                         IDEMIP_ICMP_ERR_QUOTE_DATA,
+EMBED_STATIC_ASSERT(IDEMIP_ICMP4_ERR_DATAGRAM_MAX >=
+                        (2u * IDEMIP_IP4_HDR_MAX) + IDEMIP_ICMP_ERR_HDR_LEN + IDEMIP_ICMP_ERR_QUOTE_DATA,
                     "IDEMIP_ICMP4_ERR_DATAGRAM_MAX must hold a source route, and the longest header with 8 octets");
 #endif
 
@@ -523,14 +523,14 @@ static void d_reset(DispatchIo *io)
 #if IDEMIP_ENABLE_UDP
     io->udp = NULL;
 #if IDEMIP_ENABLE_UDP_OPTIONS
-    io->udp_options = (UdpOptions){0};
-    io->udp_fragment_options = (UdpOptions){0};
+    mmgr_buf_zero(&io->udp_options, sizeof io->udp_options);
+    mmgr_buf_zero(&io->udp_fragment_options, sizeof io->udp_fragment_options);
     io->udp_tsval_min = 0u;
     io->udp_tsecr_min = 0u;
 #endif
 #endif
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SOURCE_ROUTE
-    io->return_route = (Ip4SourceRoute){0};
+    mmgr_buf_zero(&io->return_route, sizeof io->return_route);
 #endif
 #if IDEMIP_ENABLE_TCP
     io->tcp_act = 0u;
@@ -936,14 +936,17 @@ static void d_dhcp(uint8_t *work, uint8_t *unit, const uint8_t *local_ip, const 
     const DispatchIo *const io = D_IO(work);
     const uint8_t *const udp = io->frame + io->payload_off;
     NetifIo *const nf = IDEMIP_NETIF_IO(D_CTX(work)->netif);
-    nf->route_args.dst = idemip_rd32(local_ip);
+    // Explicit cast narrows the read to its width.
+    nf->route_args.dst = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = local_ip, .width = MMGR_ENDIAN_32);
     Netif.find4(D_CTX(work)->netif);
-    IDEMIP_IP4_CONFIG_IO(unit)->dhcp_args = (Ip4ConfigDhcpArgs){.msg = udp + IDEMIP_UDP_HDR_LEN,
-                                                                .len = (size_t)idemip_udp_len(udp) - IDEMIP_UDP_HDR_LEN,
-                                                                .src = idemip_rd32(remote_ip),
-                                                                .now_ms = io->input_args.now_ms,
-                                                                .rand = io->input_args.rand,
-                                                                .unicast = (embed_bool)(nf->status == IDEMIP_OK)};
+    // Explicit cast narrows the read to its width.
+    IDEMIP_IP4_CONFIG_IO(unit)->dhcp_args = (Ip4ConfigDhcpArgs){
+        .msg = udp + IDEMIP_UDP_HDR_LEN,
+        .len = (size_t)idemip_udp_len(udp) - IDEMIP_UDP_HDR_LEN,
+        .src = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = remote_ip, .width = MMGR_ENDIAN_32),
+        .now_ms = io->input_args.now_ms,
+        .rand = io->input_args.rand,
+        .unicast = (embed_bool)(nf->status == IDEMIP_OK)};
     Ip4Config.dhcp_in(unit);
     if (IDEMIP_IP4_CONFIG_IO(unit)->status != IDEMIP_OK)
     {
@@ -1037,8 +1040,9 @@ static embed_bool d_udp_fragment(uint8_t *work, const uint8_t *local_ip, const u
 {
     DispatchIo *const io = D_IO(work);
     const UdpPcbInfo *const info = &IDEMIP_UDP_PCB_IO(D_CTX(work)->udp_pcb)->info;
-    const UdpOptions part = io->udp_options;
-    io->udp_options = (UdpOptions){0};
+    UdpOptions part;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &part, .src = &io->udp_options, .bytes = sizeof part);
+    mmgr_buf_zero(&io->udp_options, sizeof io->udp_options);
     if (info->reass == NULL || !d_udp_has(&part, info->need_frag))
     {
         return EMBED_FALSE;
@@ -1063,7 +1067,8 @@ static embed_bool d_udp_fragment(uint8_t *work, const uint8_t *local_ip, const u
     }
     const UdpOptionsReadArgs whole = {.udp = held->udp, .len = held->len, .reassembled = EMBED_TRUE};
     const IdemIpUdpOptionsVerdict verdict = udp_options.read(&whole, &io->udp_options);
-    io->udp_fragment_options = held->options;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &io->udp_fragment_options, .src = &held->options,
+               .bytes = sizeof io->udp_fragment_options);
     io->udp_tsval_min = held->tsval_min;
     io->udp_tsecr_min = held->tsecr_min;
     held->release_args.index = held->index;
@@ -1318,8 +1323,8 @@ static void d_tcp_load_in(uint8_t *work, uint16_t listener, uint32_t now_ms)
     DispatchCtx *ctx = D_CTX(work);
     const TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(ctx->tcp_pcb);
     TcpInIo *ti = IDEMIP_TCP_IN_IO(ctx->tcp_in);
-    ti->vars = tp->vars;
-    ti->ctl = tp->ctl;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &ti->vars, .src = &tp->vars, .bytes = sizeof ti->vars);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &ti->ctl, .src = &tp->ctl, .bytes = sizeof ti->ctl);
     ti->state = tp->state;
     ti->listener = listener;
     ti->now_ms = now_ms;
@@ -1331,8 +1336,8 @@ static void d_tcp_store(uint8_t *work, uint16_t pcb)
     DispatchCtx *ctx = D_CTX(work);
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(ctx->tcp_pcb);
     const TcpInIo *ti = IDEMIP_TCP_IN_IO(ctx->tcp_in);
-    tp->vars = ti->vars;
-    tp->ctl = ti->ctl;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &tp->vars, .src = &ti->vars, .bytes = sizeof tp->vars);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &tp->ctl, .src = &ti->ctl, .bytes = sizeof tp->ctl);
     tp->state = ti->state;
     tp->pcb_args.index = pcb;
     TcpPcb.store(ctx->tcp_pcb);
@@ -1478,7 +1483,8 @@ static embed_bool d_tcp_send(uint8_t *work, const TcpOutReplyArgs *args)
     uint8_t *const unit = D_CTX(work)->tcp_out;
     if (unit != NULL)
     {
-        IDEMIP_TCP_OUT_IO(unit)->reply_args = *args;
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &IDEMIP_TCP_OUT_IO(unit)->reply_args, .src = args,
+                   .bytes = sizeof IDEMIP_TCP_OUT_IO(unit)->reply_args);
         TcpOut.reply(unit);
         D_IO(work)->tcp_act &= ~(uint32_t)(IDEMIP_TCP_IN_ACT_ACK | IDEMIP_TCP_IN_ACT_RST);
         return EMBED_TRUE;
@@ -1794,7 +1800,8 @@ static void d_tcp_cookie_reply(uint8_t *work, const uint8_t *seg, const uint8_t 
     io->reply.ack = ti->seg.seq + 1u;
     io->reply.flags = (uint16_t)(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK);
 #if IDEMIP_ENABLE_TCP_ACCECN
-    TcpPcbAccecn asked = {0};
+    TcpPcbAccecn asked;
+    mmgr_buf_zero(&asked, sizeof asked);
     (void)tcp_accecn.syn(&asked, IDEMIP_TCP_ACE_OF(ti->seg.flags), ti->seg.ecn);
     if (listener->ecn && asked.mode == (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON)
     {
@@ -1830,7 +1837,10 @@ static uint8_t d_tcp_pin(uint8_t *work, const uint8_t *remote_ip, uint8_t ip_ver
 #if IDEMIP_ENABLE_IPV4
     if (ip_version == IDEMIP_IP4_VERSION)
     {
-        link = (embed_bool)(idemip_ip4_addr_type(idemip_rd32(remote_ip)) == IDEMIP_IP4_TYPE_LINK_LOCAL);
+        // Explicit cast narrows the read to its width.
+        link = (embed_bool)(idemip_ip4_addr_type((uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = remote_ip,
+                                                                      .width = MMGR_ENDIAN_32)) ==
+                            IDEMIP_IP4_TYPE_LINK_LOCAL);
     }
 #endif
 #if IDEMIP_ENABLE_IPV6
@@ -1925,10 +1935,10 @@ static DCookie d_tcp_cookie_open(uint8_t *work, const uint8_t *local_ip, const u
     const uint16_t delack_ms = tp->ctl.delack_ms;
     // RFC 9293 sec 3.10.7.2 third: "Set RCV.NXT to SEG.SEQ+1, IRS is set to SEG.SEQ ... SND.NXT is set to ISS+1 and
     // SND.UNA to ISS." The SYN had the sequence number IRS, and so this segment has IRS + 1.
-    ti->vars = (IdemIpTcpVars){0};
-    ti->ctl = (TcpPcbCtl){0};
+    mmgr_buf_zero(&ti->vars, sizeof ti->vars);
+    mmgr_buf_zero(&ti->ctl, sizeof ti->ctl);
 #if IDEMIP_ENABLE_TCP_AO
-    ti->ctl.ao = *ao;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &ti->ctl.ao, .src = ao, .bytes = sizeof ti->ctl.ao);
 #endif
     ti->ctl.r2 = r2;
     ti->ctl.r2_syn = r2_syn;
@@ -2147,13 +2157,20 @@ static embed_bool d_tcp_src_invalid(uint8_t *work, const uint8_t *local_ip, cons
 #if IDEMIP_ENABLE_IPV4
     if (ip_version == (uint8_t)IDEMIP_IP4_VERSION)
     {
-        const uint32_t remote = idemip_rd32(remote_ip);
+        // Explicit cast narrows the read to its width.
+        const uint32_t remote =
+            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = remote_ip, .width = MMGR_ENDIAN_32);
         const IdemIpIp4AddrType type = idemip_ip4_addr_type(remote);
         if (type == IDEMIP_IP4_TYPE_UNSPECIFIED || type == IDEMIP_IP4_TYPE_THIS_NETWORK)
         {
             return EMBED_TRUE;
         }
-        return (idemip_rd32(local_ip) == remote && !d_on_loopback(work)) ? EMBED_TRUE : EMBED_FALSE;
+        // Explicit cast narrows the read to its width.
+        return ((uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = local_ip, .width = MMGR_ENDIAN_32) ==
+                    remote &&
+                !d_on_loopback(work))
+                   ? EMBED_TRUE
+                   : EMBED_FALSE;
     }
 #endif
 #if IDEMIP_ENABLE_IPV6
@@ -2266,7 +2283,8 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
 #if IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
     // A SYN that opens the connection again is a SYN to the listener from here on. The old TCB stays until the new one
     // can take its place, so a SYN that a later test refuses leaves it as it is.
-    TcpPcbTimeWait old = {0};
+    TcpPcbTimeWait old;
+    mmgr_buf_zero(&old, sizeof old);
     uint32_t old_deadline = 0u;
     uint16_t reopened = IDEMIP_TCP_PCB_NONE;
     if (pcb != IDEMIP_TCP_PCB_NONE)
@@ -2289,7 +2307,8 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
 #endif
 
     // The RFC 5925 parameters of a connection that this segment starts.
-    TcpPcbAo ao = {0};
+    TcpPcbAo ao;
+    mmgr_buf_zero(&ao, sizeof ao);
 #if IDEMIP_ENABLE_TCP_AO
     io->reply_ao = ao;
     if (!d_tcp_ao_check(work, local_ip, remote_ip, ip_version, (embed_bool)(pcb != IDEMIP_TCP_PCB_NONE)))
@@ -2301,7 +2320,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
     }
     // A reset with no TCB goes without the option, because sec 5.2 needs an ISN pair and there is none.
     ao = io->reply_ao;
-    io->reply_ao = (TcpPcbAo){0};
+    mmgr_buf_zero(&io->reply_ao, sizeof io->reply_ao);
 #endif
 
     if (pcb == IDEMIP_TCP_PCB_NONE && listener.index == IDEMIP_TCP_PCB_NONE)
@@ -2363,8 +2382,8 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
             d_drop(work, IDEMIP_DISPATCH_DROP_UNBOUND);
             return;
         }
-        ti->vars = (IdemIpTcpVars){0};
-        ti->ctl = (TcpPcbCtl){0};
+        mmgr_buf_zero(&ti->vars, sizeof ti->vars);
+        mmgr_buf_zero(&ti->ctl, sizeof ti->ctl);
 #if IDEMIP_ENABLE_TCP_AO
         ti->ctl.ao = ao;
 #endif
@@ -2408,7 +2427,8 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
 
         // The connection the SYN creates is a TCB of its own, which sec 3.5 (MUST-11) records the
         // listener on.
-        IdemIpTcpVars vars = ti->vars;
+        IdemIpTcpVars vars;
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &vars, .src = &ti->vars, .bytes = sizeof vars);
         TcpInReply reply = ti->reply;
         uint32_t act = ti->res.act;
 #if IDEMIP_ENABLE_TCP_TIME_WAIT_REUSE
@@ -2469,7 +2489,7 @@ static void d_tcp(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_
         ti->ctl.r2 = tp->ctl.r2;
         ti->ctl.r2_syn = tp->ctl.r2_syn;
         ti->ctl.delack_ms = tp->ctl.delack_ms;
-        ti->vars = vars;
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &ti->vars, .src = &vars, .bytes = sizeof ti->vars);
         ti->reply = reply;
         ti->res.act = act;
         ti->state = IDEMIP_TCP_STATE_SYN_RECEIVED;
@@ -3266,7 +3286,9 @@ static void d_igmp(uint8_t *work, const uint8_t *ip4, const uint8_t *msg)
     }
     IgmpIo *ig = IDEMIP_IGMP_IO(ctx->igmp);
     const uint8_t type = msg[IDEMIP_IGMP_OFF_TYPE];
-    const uint32_t group = idemip_rd32(msg + IDEMIP_IGMP_OFF_GROUP);
+    // Explicit cast narrows the read to its width.
+    const uint32_t group = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_IGMP_OFF_GROUP,
+                                                .width = MMGR_ENDIAN_32);
 
     if (type == (uint8_t)IDEMIP_IGMP_TYPE_QUERY)
     {
@@ -3561,7 +3583,8 @@ static embed_bool d_ip4_source_route(uint8_t *work, const uint8_t *ip4)
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     if (kind == IDEMIP_IP4_ROUTE_COMPLETE)
     {
-        D_IO(work)->return_route = return_route;
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &D_IO(work)->return_route, .src = &return_route,
+                   .bytes = sizeof D_IO(work)->return_route);
         return EMBED_TRUE;
     }
     if (kind == IDEMIP_IP4_ROUTE_BAD)
@@ -4827,9 +4850,11 @@ static embed_bool d_link(uint8_t *work, size_t *payload_off)
         // arranges the pair as one test with two uses, so gcov counts arms that stand for the same
         // decision. Both readings have a case - a frame of eight octets, which has no type field at
         // all, and one whose type field is an 802.3 Length with no RFC 1042 headers behind it.
+        // Explicit cast narrows the read to its width.
         const embed_bool len_field =
             (embed_bool)(a->len >= IDEMIP_ETH_HDR_LEN && // GCOVR_EXCL_BR_LINE
-                         idemip_rd16(a->frame + IDEMIP_ETH_OFF_TYPE) <= (uint16_t)IDEMIP_ETH_MAX_PAYLOAD);
+                         (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = a->frame + IDEMIP_ETH_OFF_TYPE,
+                                              .width = MMGR_ENDIAN_16) <= (uint16_t)IDEMIP_ETH_MAX_PAYLOAD);
         d_if_drop(work, len_field ? IDEMIP_DISPATCH_DROP_ETHERTYPE : IDEMIP_DISPATCH_DROP_SHORT,
                   len_field ? IDEMIP_STAT_IF_IN_UNKNOWN_PROTOS : IDEMIP_STAT_IF_IN_ERRORS);
         return EMBED_FALSE;
@@ -5253,7 +5278,7 @@ static void d_send_owed4(uint8_t *work, const uint8_t *ip4, uint8_t *out, size_t
     // RFC 1812 sec 4.3.2.6 has the message go back by the source route. sec 4.3.2.3 has the whole of it in 576 octets,
     // so the option takes its octets from the quote. Explicit cast narrows the pointer, the top octet of the word.
     Ip4SourceRoute *const route = &D_IO(work)->return_route;
-    *route = ip4_source_route.back(ip4, problem ? (uint8_t)(ctx->owed_word >> IDEMIP_ICMP_POINTER_SHIFT) : 0u);
+    ip4_source_route.back(ip4, problem ? (uint8_t)(ctx->owed_word >> IDEMIP_ICMP_POINTER_SHIFT) : 0u, route);
     const size_t most = IDEMIP_ICMP4_ERR_DATAGRAM_MAX - IDEMIP_IPV4_HDR_LEN - ip4_source_route.len(route);
     room = (room < most) ? room : most;
 #endif

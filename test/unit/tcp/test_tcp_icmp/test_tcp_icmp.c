@@ -272,8 +272,8 @@ static uint16_t connection(uint8_t ip_version, IdemIpTcpState state)
 {
     static uint8_t local4[IDEMIP_TCP_PCB_ADDR_BYTES];
     static uint8_t remote4[IDEMIP_TCP_PCB_ADDR_BYTES];
-    idemip_wr32(local4, LOCAL_IP4);
-    idemip_wr32(remote4, REMOTE_IP4);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local4, .val = LOCAL_IP4, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = remote4, .val = REMOTE_IP4, .width = MMGR_ENDIAN_32);
     tcb()->open_args.ip_version = ip_version;
     TcpPcb.open(tcp_pcb_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tcb()->status);
@@ -310,9 +310,11 @@ static IdemIpTcpState state_of(uint16_t pcb)
 
 static void put_segment(uint8_t *seg, uint16_t remote_port, uint32_t seq)
 {
-    idemip_wr16(seg + IDEMIP_TCP_OFF_SRC_PORT, LOCAL_PORT);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_DST_PORT, remote_port);
-    idemip_wr32(seg + IDEMIP_TCP_OFF_SEQ, seq);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SRC_PORT, .val = LOCAL_PORT,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_DST_PORT, .val = remote_port,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SEQ, .val = seq, .width = MMGR_ENDIAN_32);
 }
 
 static void input(size_t len)
@@ -354,7 +356,8 @@ static void error4(uint8_t type, uint8_t code, uint8_t proto, uint16_t frag, uin
     g_frame[msg + 1u] = code;
     const size_t seg = put_ip4(msg + IDEMIP_ICMP_OFF_QUOTE, proto, LOCAL_IP4, REMOTE_IP4, 20u, frag);
     put_segment(g_frame + seg, remote_port, seq);
-    idemip_wr16(g_frame + msg + 2u, idemip_cksum(g_frame + msg, len));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + msg + 2u, .val = idemip_cksum(g_frame + msg, len),
+               .width = MMGR_ENDIAN_16);
     input(msg + len);
 }
 
@@ -368,7 +371,7 @@ static void error6(uint8_t type, uint8_t code, uint8_t proto, int frag_units, si
     const size_t msg = IDEMIP_ETH_OFF_PAYLOAD + 40u;
     uint8_t *const outer = g_frame + IDEMIP_ETH_OFF_PAYLOAD;
     outer[0] = 0x60u;
-    idemip_wr16(outer + 4u, (uint16_t)len);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = outer + 4u, .val = (uint16_t)len, .width = MMGR_ENDIAN_16);
     outer[6] = IDEMIP_IP6_NH_ICMPV6;
     outer[7] = 64u;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = outer + IDEMIP_IP6_OFF_SRC, .at = g_remote_ip6, .size = 16u);
@@ -377,7 +380,8 @@ static void error6(uint8_t type, uint8_t code, uint8_t proto, int frag_units, si
     g_frame[msg + 1u] = code;
     uint8_t *const quoted = g_frame + msg + IDEMIP_ICMP6_ERR_HDR_LEN;
     quoted[0] = 0x60u;
-    idemip_wr16(quoted + 4u, (uint16_t)(frag_len + 20u));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = quoted + 4u, .val = (uint16_t)(frag_len + 20u),
+               .width = MMGR_ENDIAN_16);
     quoted[6] = (frag_units >= 0) ? (uint8_t)IDEMIP_IP6_NH_FRAGMENT : proto;
     quoted[7] = 64u;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = quoted + IDEMIP_IP6_OFF_SRC, .at = g_local_ip6, .size = 16u);
@@ -385,10 +389,13 @@ static void error6(uint8_t type, uint8_t code, uint8_t proto, int frag_units, si
     if (frag_units >= 0)
     {
         quoted[40] = proto;
-        idemip_wr16(quoted + 42u, (uint16_t)(((uint32_t)frag_units << 3) | 1u));
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = quoted + 42u,
+                   .val = (uint16_t)(((uint32_t)frag_units << 3) | 1u), .width = MMGR_ENDIAN_16);
     }
     put_segment(quoted + 40u + frag_len, REMOTE_PORT, UNA);
-    idemip_wr16(g_frame + msg + 2u, idemip_icmp6_cksum_compute(g_frame + msg, len, g_remote_ip6, g_local_ip6));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + msg + 2u,
+               .val = idemip_icmp6_cksum_compute(g_frame + msg, len, g_remote_ip6, g_local_ip6),
+               .width = MMGR_ENDIAN_16);
     input(msg + len);
 }
 
@@ -473,7 +480,8 @@ void test_a_quote_with_no_connection_has_no_verdict(void)
     mmgr_buf_zero(g_frame, sizeof g_frame);
     idemip_eth_build(g_frame, g_local_mac, g_remote_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
     const size_t msg = put_ip4(IDEMIP_ETH_OFF_PAYLOAD, IDEMIP_IP4_PROTO_ICMP, ROUTER_IP4, LOCAL_IP4, 40u, 0u);
-    idemip_wr16(g_frame + msg + 2u, idemip_cksum(g_frame + msg, 40u));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_frame + msg + 2u, .val = idemip_cksum(g_frame + msg, 40u),
+               .width = MMGR_ENDIAN_16);
     input(msg + 40u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_NONE, io()->tcp_icmp);
 }
@@ -518,8 +526,8 @@ void test_an_error_stops_fast_open_on_its_path(void)
                8u);
         uint8_t local4[IDEMIP_TCP_PCB_ADDR_BYTES] = {0u};
         uint8_t remote4[IDEMIP_TCP_PCB_ADDR_BYTES] = {0u};
-        idemip_wr32(local4, LOCAL_IP4);
-        idemip_wr32(remote4, REMOTE_IP4);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local4, .val = LOCAL_IP4, .width = MMGR_ENDIAN_32);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = remote4, .val = REMOTE_IP4, .width = MMGR_ENDIAN_32);
         tcb()->fastopen_args = (TcpPcbFastOpenArgs){.local_ip = local4,
                                                     .remote_ip = remote4,
                                                     .now_ms = io()->input_args.now_ms,
@@ -609,9 +617,10 @@ void test_a_datagram_too_big_in_flight_lowers_the_path(void)
     error4(IDEMIP_ICMP_DEST_UNREACHABLE, IDEMIP_ICMP_DU_FRAG_NEEDED, IDEMIP_IP4_PROTO_TCP, 0u, REMOTE_PORT, UNA, 8u);
     TEST_ASSERT_EQUAL_UINT16(1500u, path_mtu());
     uint8_t *const msg = g_frame + IDEMIP_ETH_OFF_PAYLOAD + 20u;
-    idemip_wr16(msg + 6u, 1006u);
-    idemip_wr16(msg + 2u, 0u);
-    idemip_wr16(msg + 2u, idemip_cksum(msg, (size_t)IDEMIP_ICMP_ERR_HDR_LEN + 28u));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 6u, .val = 1006u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 2u, .val = 0u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 2u,
+               .val = idemip_cksum(msg, (size_t)IDEMIP_ICMP_ERR_HDR_LEN + 28u), .width = MMGR_ENDIAN_16);
     input((size_t)IDEMIP_ETH_OFF_PAYLOAD + 20u + IDEMIP_ICMP_ERR_HDR_LEN + 28u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_ICMP_TOO_BIG, io()->tcp_icmp);
     TEST_ASSERT_EQUAL_UINT16(1006u, path_mtu());
@@ -708,10 +717,12 @@ void test_a_packet_too_big_reaches_its_connection(void)
     const uint32_t numbers[2] = {NXT, UNA};
     for (unsigned i = 0u; i < 2u; i++)
     {
-        idemip_wr32(msg + 4u, 1280u);
-        idemip_wr32(msg + IDEMIP_ICMP6_ERR_HDR_LEN + 40u + IDEMIP_TCP_OFF_SEQ, numbers[i]);
-        idemip_wr16(msg + 2u, 0u);
-        idemip_wr16(msg + 2u, idemip_icmp6_cksum_compute(msg, len, g_remote_ip6, g_local_ip6));
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 4u, .val = 1280u, .width = MMGR_ENDIAN_32);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_ERR_HDR_LEN + 40u + IDEMIP_TCP_OFF_SEQ,
+                   .val = numbers[i], .width = MMGR_ENDIAN_32);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 2u, .val = 0u, .width = MMGR_ENDIAN_16);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 2u,
+                   .val = idemip_icmp6_cksum_compute(msg, len, g_remote_ip6, g_local_ip6), .width = MMGR_ENDIAN_16);
         input((size_t)IDEMIP_ETH_OFF_PAYLOAD + 40u + len);
         (void)state_of(pcb);
         TEST_ASSERT_EQUAL_UINT16((i == 0u) ? 1500u : 1280u, tcb()->ctl.eff_pmtu);

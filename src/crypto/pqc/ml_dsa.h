@@ -108,8 +108,8 @@ typedef struct
  * different length and a hash that is weaker than the set. sign refuses a private key with a number that is not in its
  * range.
  *
- * Each entry leaves zeros in the working set. After a return of EMBED_FALSE no part of a signature or of a private key
- * is in an output.
+ * The working set keeps the secrets of the call until the release of its cell. After a return of EMBED_FALSE no part of
+ * a signature or of a private key is in an output.
  */
 typedef struct
 {

@@ -12,7 +12,6 @@ extern void test_the_digests_that_nist_publishes(void);
 extern void test_the_parts_of_a_message_do_not_change_its_digest(void);
 extern void test_rfc2202_sec3_the_cases_with_a_short_key(void);
 extern void test_rfc2202_sec3_the_cases_with_a_key_past_the_block(void);
-extern void test_a_wipe_leaves_nothing_of_the_key(void);
 
 
 /*=======Mock Management=====*/
@@ -78,7 +77,6 @@ int main(void)
   run_test(test_the_parts_of_a_message_do_not_change_its_digest, "test_the_parts_of_a_message_do_not_change_its_digest", 73);
   run_test(test_rfc2202_sec3_the_cases_with_a_short_key, "test_rfc2202_sec3_the_cases_with_a_short_key", 97);
   run_test(test_rfc2202_sec3_the_cases_with_a_key_past_the_block, "test_rfc2202_sec3_the_cases_with_a_key_past_the_block", 117);
-  run_test(test_a_wipe_leaves_nothing_of_the_key, "test_a_wipe_leaves_nothing_of_the_key", 127);
 
   return UNITY_END();
 }

@@ -9,7 +9,6 @@ extern void setUp(void);
 extern void tearDown(void);
 extern void test_rfc4493_sec4_the_four_examples(void);
 extern void test_other_keys_and_lengths_match_openssl(void);
-extern void test_a_wipe_leaves_nothing_of_the_key(void);
 
 
 /*=======Mock Management=====*/
@@ -73,7 +72,6 @@ int main(void)
   UnityBegin("test/unit/base/test_aes_cmac/test_aes_cmac.c");
   run_test(test_rfc4493_sec4_the_four_examples, "test_rfc4493_sec4_the_four_examples", 73);
   run_test(test_other_keys_and_lengths_match_openssl, "test_other_keys_and_lengths_match_openssl", 102);
-  run_test(test_a_wipe_leaves_nothing_of_the_key, "test_a_wipe_leaves_nothing_of_the_key", 125);
 
   return UNITY_END();
 }

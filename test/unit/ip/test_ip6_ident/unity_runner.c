@@ -15,7 +15,7 @@ extern void test_the_value_is_the_place_of_the_count(void);
 extern void test_no_value_comes_twice(void);
 extern void test_the_next_value_does_not_follow_from_the_last(void);
 extern void test_the_key_selects_the_order(void);
-extern void test_no_key_stays_behind(void);
+extern void test_clear_drops_the_key(void);
 
 
 /*=======Mock Management=====*/
@@ -83,7 +83,7 @@ int main(void)
   run_test(test_no_value_comes_twice, "test_no_value_comes_twice", 98);
   run_test(test_the_next_value_does_not_follow_from_the_last, "test_the_next_value_does_not_follow_from_the_last", 116);
   run_test(test_the_key_selects_the_order, "test_the_key_selects_the_order", 129);
-  run_test(test_no_key_stays_behind, "test_no_key_stays_behind", 138);
+  run_test(test_clear_drops_the_key, "test_clear_drops_the_key", 138);
 
   return UNITY_END();
 }

@@ -12,8 +12,8 @@
 
 #if IDEMIP_ENABLE_CHACHA20_POLY1305
 
+#include "endian/endian.h"
 #include "src/crypto/reveal.h"
-#include "src/endian.h"
 
 EMBED_BEGIN_DECLS
 
@@ -54,7 +54,7 @@ static void ssh_over(SshPacketWork *set)
 // right, so the call has no refusal. A new key ends the packet that is in parts.
 static void ssh_key(SshPacketWork *set, const uint8_t *half, uint32_t sequence)
 {
-    idemip_wr64(set->field, sequence);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->field, .val = sequence, .width = MMGR_ENDIAN_64);
     (void)chacha20.key(SSH_CIPHER(set), half, set->field, IDEMIP_CHACHA20_NONCE64_LEN);
     ssh_over(set);
 }
@@ -94,7 +94,8 @@ uint32_t idemip_chacha20_poly1305_ssh_length(uint8_t *work, const uint8_t *key, 
     SshPacketWork *const set = SSH_WORK(work);
     ssh_key(set, key + IDEMIP_CHACHA20_KEY_LEN, sequence);
     (void)chacha20.crypt(SSH_CIPHER(set), 0u, in, set->field, IDEMIP_CHACHA20_POLY1305_SSH_LENGTH);
-    return idemip_rd32(set->field);
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = set->field, .width = MMGR_ENDIAN_32);
 }
 
 void idemip_chacha20_poly1305_ssh_seal(uint8_t *work, const uint8_t *key, uint32_t sequence, const uint8_t *in,
@@ -177,11 +178,6 @@ embed_bool idemip_chacha20_poly1305_ssh_part(uint8_t *work, const uint8_t *in, u
     (void)chacha20.crypt(SSH_CIPHER(set), 1u + (set->given / IDEMIP_CHACHA20_BLOCK), in, out, len);
     set->given += (uint32_t)len; // the test above has the sum in the 32 bits of taken
     return EMBED_TRUE;
-}
-
-void idemip_chacha20_poly1305_ssh_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_CHACHA20_POLY1305_SSH_WORK_BYTES);
 }
 
 EMBED_END_DECLS

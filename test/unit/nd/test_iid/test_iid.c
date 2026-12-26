@@ -87,14 +87,6 @@ static void stable_into(uint8_t *out)
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = io()->iid, .size = IDEMIP_IID_LEN);
 }
 
-static void check_scratch_zero(void)
-{
-    for (size_t i = IDEMIP_IID_OFF_BLOCK; i < IDEMIP_IID_BORROW; i++)
-    {
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, work[i], "a key octet was left in the working regions");
-    }
-}
-
 // --- the borrow --------------------------------------------------------------
 
 void test_every_entry_survives_a_null_borrow(void)
@@ -187,7 +179,6 @@ void test_the_stable_identifier_is_the_low_64_bits_of_f(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(want, io()->iid, 8);
     TEST_ASSERT_EQUAL_UINT8(0u, io()->dad_counter);
-    check_scratch_zero();
 }
 
 // The bits past the prefix length are not part of the prefix, so they do not move the identifier. A
@@ -329,7 +320,6 @@ void test_the_temporary_identifier_reads_the_clock_and_its_own_key(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(want, io()->iid, 8);
     TEST_ASSERT_FALSE(idemip_bytes_eq(stable, io()->iid, 8));
-    check_scratch_zero();
 
     io()->gen_args.now_ms = 1001u;
     Iid.temporary(work);

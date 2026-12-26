@@ -350,6 +350,7 @@ list(APPEND IDEMIP_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/permute.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/shuffle.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/ms.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/scale.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/clock.c")
 
 feature_sources(IDEMIP_SOURCES IDEMIP_ENABLE_ETHERNET
@@ -672,8 +673,12 @@ target_compile_options(idemip_warnings INTERFACE
 
 target_compile_options(idemip PRIVATE
     $<$<C_COMPILER_ID:GNU,Clang>:-Wstrict-prototypes;-Wmissing-prototypes>
-    $<$<AND:$<C_COMPILER_ID:GNU,Clang>,$<CONFIG:Release>>:-Os>
 )
+# Each build of the library is at -O2, as each module of MMgr is. At -Os and at -O0, clang writes the zero fill of an
+# EMBED_CALL literal as a call to memset. A coverage build measures lines, so it takes its own level.
+if(NOT IDEMIP_COVERAGE)
+    target_compile_options(idemip PRIVATE $<$<C_COMPILER_ID:GNU,Clang>:-O2>)
+endif()
 target_link_libraries(idemip PRIVATE idemip_warnings)
 
 if(IDEMIP_LTO)
@@ -754,12 +759,15 @@ endif()
 # other thing that would.
 
 if(IDEMIP_FUZZ)
-    add_executable(fuzz_dispatch "${CMAKE_CURRENT_SOURCE_DIR}/test/fuzz/fuzz_dispatch.c")
-    # The harness takes the suites' support headers, by the path a suite writes them.
-    target_include_directories(fuzz_dispatch PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/test")
-    target_link_libraries(fuzz_dispatch PRIVATE idemip idemip_warnings idemip_test_program idemip_host_hooks)
-    target_compile_options(fuzz_dispatch PRIVATE -fsanitize=fuzzer)
-    target_link_options(fuzz_dispatch PRIVATE -fsanitize=fuzzer)
+    # fuzz_dispatch has the walk over a frame. fuzz_message has the parsers that take a whole message.
+    foreach(harness fuzz_dispatch fuzz_message)
+        add_executable(${harness} "${CMAKE_CURRENT_SOURCE_DIR}/test/fuzz/${harness}.c")
+        # The harness takes the suites' support headers, by the path a suite writes them.
+        target_include_directories(${harness} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/test")
+        target_link_libraries(${harness} PRIVATE idemip idemip_warnings idemip_test_program idemip_host_hooks)
+        target_compile_options(${harness} PRIVATE -fsanitize=fuzzer)
+        target_link_options(${harness} PRIVATE -fsanitize=fuzzer)
+    endforeach()
 endif()
 
 # --- examples -----------------------------------------------------------------

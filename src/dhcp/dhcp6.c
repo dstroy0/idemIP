@@ -17,8 +17,8 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
+#include "endian/endian.h"
 #include "src/dhcp/dhcp6.h"
-#include "src/endian.h"
 #include "src/ip/ipv6_defines.h"
 #include "src/md5.h"
 #include "src/ms.h"
@@ -398,8 +398,12 @@ static const uint8_t *dhcp6_find(const uint8_t *buf, size_t len, uint16_t code, 
     size_t at = 0u;
     while (at + IDEMIP_DHCP6_OPT_HDR_LEN <= len)
     {
-        uint16_t c = idemip_rd16(buf + at + IDEMIP_DHCP6_OPT_OFF_CODE);
-        uint16_t l = idemip_rd16(buf + at + IDEMIP_DHCP6_OPT_OFF_LEN);
+        // Explicit cast narrows the read to its width.
+        uint16_t c = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = buf + at + IDEMIP_DHCP6_OPT_OFF_CODE,
+                                          .width = MMGR_ENDIAN_16);
+        // Explicit cast narrows the read to its width.
+        uint16_t l = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = buf + at + IDEMIP_DHCP6_OPT_OFF_LEN,
+                                          .width = MMGR_ENDIAN_16);
         size_t next = at + IDEMIP_DHCP6_OPT_HDR_LEN + (size_t)l;
         if (next > len)
         {
@@ -422,7 +426,10 @@ static embed_bool dhcp6_opts_ok(const uint8_t *buf, size_t len)
     size_t at = 0u;
     while (at + IDEMIP_DHCP6_OPT_HDR_LEN <= len)
     {
-        size_t next = at + IDEMIP_DHCP6_OPT_HDR_LEN + (size_t)idemip_rd16(buf + at + IDEMIP_DHCP6_OPT_OFF_LEN);
+        // Explicit cast narrows the read to its width.
+        size_t next = at + IDEMIP_DHCP6_OPT_HDR_LEN +
+                      (size_t)(uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                   .src = buf + at + IDEMIP_DHCP6_OPT_OFF_LEN, .width = MMGR_ENDIAN_16);
         if (next > len)
         {
             return EMBED_FALSE;
@@ -441,8 +448,10 @@ static size_t dhcp6_put(uint8_t *out, size_t cap, size_t at, uint16_t code, cons
     {
         return 0u;
     }
-    idemip_wr16(out + at + IDEMIP_DHCP6_OPT_OFF_CODE, code);
-    idemip_wr16(out + at + IDEMIP_DHCP6_OPT_OFF_LEN, len);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + at + IDEMIP_DHCP6_OPT_OFF_CODE, .val = code,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + at + IDEMIP_DHCP6_OPT_OFF_LEN, .val = len,
+               .width = MMGR_ENDIAN_16);
     if (len != 0u && data != NULL)
     {
         EMBED_CALL(proxim.read, ProximusCfg, .dst = out + at + IDEMIP_DHCP6_OPT_OFF_DATA, .at = data, .size = len);
@@ -573,7 +582,7 @@ static void dhcp6_drop_unnamed(Dhcp6Ctx *ctx)
     {
         if (!ctx->lease[at].named)
         {
-            ctx->lease[at] = (Dhcp6Lease){0};
+            mmgr_buf_zero(&ctx->lease[at], sizeof ctx->lease[at]);
         }
     }
 }
@@ -590,7 +599,7 @@ static embed_bool dhcp6_expire(Dhcp6Ctx *ctx)
             dhcp6_reached(now_ms,
                           EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &lease->valid_ms)))
         {
-            *lease = (Dhcp6Lease){0};
+            mmgr_buf_zero(lease, sizeof *lease);
             dropped = EMBED_TRUE;
         }
     }
@@ -632,9 +641,10 @@ static void dhcp6_put_exclude(uint8_t *to, const Dhcp6Lease *lease)
     const uint8_t octets = dhcp6_subnet_octets(lease->len, lease->excluded_len);
     const uint8_t first = (uint8_t)(lease->len >> 3u);
     const uint8_t shift = (uint8_t)(lease->len & 7u);
-    idemip_wr16(to, IDEMIP_DHCP6_OPT_PD_EXCLUDE);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = to, .val = IDEMIP_DHCP6_OPT_PD_EXCLUDE, .width = MMGR_ENDIAN_16);
     // Explicit cast widens the count.
-    idemip_wr16(to + IDEMIP_DHCP6_OPT_OFF_LEN, (uint16_t)(octets + 1u));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = to + IDEMIP_DHCP6_OPT_OFF_LEN, .val = (uint16_t)(octets + 1u),
+               .width = MMGR_ENDIAN_16);
     to[IDEMIP_DHCP6_OPT_OFF_DATA] = lease->excluded_len;
     for (uint8_t at = 0u; at < octets; at++)
     {
@@ -716,7 +726,9 @@ static size_t dhcp6_put_lease(uint8_t *out, size_t cap, size_t at, uint8_t type,
 // RFC 7844 sec 4.6.1: "clients SHOULD NOT include such instances of options,"
 static size_t dhcp6_put_ia(const Dhcp6Ctx *ctx, uint8_t type, uint8_t *out, size_t cap, size_t at, uint8_t ia)
 {
-    const Dhcp6Lease any = {.len = ctx->cfg->pd_hint_len};
+    Dhcp6Lease any;
+    mmgr_buf_zero(&any, sizeof any);
+    any.len = ctx->cfg->pd_hint_len;
     const embed_bool leased = type != (uint8_t)IDEMIP_DHCP6_SOLICIT && dhcp6_holds(ctx, ia);
     const embed_bool hint = !leased && ia != DHCP6_IA_NA && ctx->cfg->pd_hint_len != 0u;
     uint16_t body = IDEMIP_DHCP6_IA_NA_FIXED_LEN;
@@ -737,7 +749,8 @@ static size_t dhcp6_put_ia(const Dhcp6Ctx *ctx, uint8_t type, uint8_t *out, size
     }
     uint8_t *const data = out + at + IDEMIP_DHCP6_OPT_OFF_DATA;
     mmgr_buf_zero(data, IDEMIP_DHCP6_IA_NA_FIXED_LEN);
-    idemip_wr32(data, (ia == DHCP6_IA_NA) ? ctx->cfg->iaid : ctx->cfg->pd_iaid);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = data,
+               .val = (ia == DHCP6_IA_NA) ? ctx->cfg->iaid : ctx->cfg->pd_iaid, .width = MMGR_ENDIAN_32);
     size_t sub = at + IDEMIP_DHCP6_OPT_HDR_LEN + IDEMIP_DHCP6_IA_NA_FIXED_LEN;
     for (uint8_t slot = dhcp6_slot_first(ia); leased && slot < dhcp6_slot_end(ia); slot++)
     {
@@ -848,10 +861,11 @@ static size_t dhcp6_put_elapsed(const Dhcp6Ctx *ctx, uint8_t *out, size_t cap, s
     {
         return 0u;
     }
-    idemip_wr16(
-        out + past - IDEMIP_DHCP6_ELAPSED_LEN,
-        dhcp6_elapsed_cs(EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms),
-                         EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->started_ms)));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + past - IDEMIP_DHCP6_ELAPSED_LEN,
+               .val = dhcp6_elapsed_cs(
+                   EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms),
+                   EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->started_ms)),
+               .width = MMGR_ENDIAN_16);
     return past;
 }
 
@@ -906,7 +920,8 @@ static size_t dhcp6_put_oro(Dhcp6Ctx *ctx, uint8_t type, uint8_t *out, size_t ca
     const size_t past = dhcp6_put(out, cap, at, IDEMIP_DHCP6_OPT_ORO, NULL, (uint16_t)(count << 1u));
     for (uint8_t i = 0u; past != 0u && i < count; i++)
     {
-        idemip_wr16(out + at + IDEMIP_DHCP6_OPT_OFF_DATA + ((size_t)i << 1u), codes[i]);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + at + IDEMIP_DHCP6_OPT_OFF_DATA + ((size_t)i << 1u),
+                   .val = codes[i], .width = MMGR_ENDIAN_16);
     }
     return past;
 }
@@ -992,7 +1007,8 @@ static size_t dhcp6_write(uint8_t *work, uint8_t type, uint8_t *out, size_t cap)
 
     // sec 8: msg-type is one octet and transaction-id is the three that follow it.
     out[IDEMIP_DHCP6_MSG_OFF_TYPE] = type;
-    idemip_wr24(out + IDEMIP_DHCP6_MSG_OFF_XID, ctx->xid);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_DHCP6_MSG_OFF_XID, .val = ctx->xid,
+               .width = MMGR_ENDIAN_24);
 
     uint8_t codes[DHCP6_SENT_OPTIONS];
     uint8_t count = 0u;
@@ -1174,7 +1190,8 @@ static void dhcp6_take_max_rt(Dhcp6Ctx *ctx, const uint8_t *opts, size_t olen)
     {
         return;
     }
-    uint32_t s = idemip_rd32(d);
+    // Explicit cast narrows the read to its width.
+    uint32_t s = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = d, .width = MMGR_ENDIAN_32);
     if (s < IDEMIP_DHCP6_MAX_RT_MIN_S || s > IDEMIP_DHCP6_MAX_RT_MAX_S)
     {
         return;
@@ -1259,7 +1276,8 @@ static uint16_t dhcp6_status_of(const uint8_t *opts, size_t olen)
     {
         return (uint16_t)IDEMIP_DHCP6_STATUS_SUCCESS;
     }
-    return idemip_rd16(d);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = d, .width = MMGR_ENDIAN_16);
 }
 
 // RFC 3646 sec 3: the DNS Recursive Name Server option carries one 16-octet address per server and its
@@ -1333,8 +1351,12 @@ static embed_bool dhcp6_ntp_source(const uint8_t *d, uint16_t dlen, Dhcp6NtpSour
     size_t at = 0u;
     while (at + IDEMIP_DHCP6_OPT_HDR_LEN <= dlen)
     {
-        const uint16_t code = idemip_rd16(d + at + IDEMIP_DHCP6_OPT_OFF_CODE);
-        const uint16_t len = idemip_rd16(d + at + IDEMIP_DHCP6_OPT_OFF_LEN);
+        // Explicit cast narrows the read to its width.
+        const uint16_t code = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                   .src = d + at + IDEMIP_DHCP6_OPT_OFF_CODE, .width = MMGR_ENDIAN_16);
+        // Explicit cast narrows the read to its width.
+        const uint16_t len = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                  .src = d + at + IDEMIP_DHCP6_OPT_OFF_LEN, .width = MMGR_ENDIAN_16);
         if ((code == IDEMIP_DHCP6_NTP_SRV_ADDR) || (code == IDEMIP_DHCP6_NTP_MC_ADDR) ||
             (code == IDEMIP_DHCP6_NTP_SRV_FQDN))
         {
@@ -1370,7 +1392,8 @@ static void dhcp6_take_ntp(uint8_t *work, const uint8_t *opts, size_t olen)
     const uint8_t *d = dhcp6_find(opts, olen, IDEMIP_DHCP6_OPT_NTP_SERVER, &dlen);
     while ((d != NULL) && (io->ntp_count < IDEMIP_DHCP6_NTP_MAX))
     {
-        Dhcp6NtpSource src = {0};
+        Dhcp6NtpSource src;
+        mmgr_buf_zero(&src, sizeof src);
         if (dhcp6_ntp_source(d, dlen, &src))
         {
             io->ntp[io->ntp_count] = src;
@@ -1406,14 +1429,16 @@ static const uint8_t *dhcp6_auth(const uint8_t *opts, size_t olen, uint8_t type)
 // only accept the message if the received value is greater and record this as the new value."
 static embed_bool dhcp6_replay_ok(const Dhcp6Ctx *ctx, const uint8_t *auth)
 {
-    return (embed_bool)(idemip_rd64(auth + IDEMIP_DHCP6_AUTH_OFF_REPLAY) >
+    return (embed_bool)(EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = auth + IDEMIP_DHCP6_AUTH_OFF_REPLAY,
+                                   .width = MMGR_ENDIAN_64) >
                         EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->replay));
 }
 
 static void dhcp6_replay_set(Dhcp6Ctx *ctx, const uint8_t *auth)
 {
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->replay,
-               .count = idemip_rd64(auth + IDEMIP_DHCP6_AUTH_OFF_REPLAY));
+               .count = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = auth + IDEMIP_DHCP6_AUTH_OFF_REPLAY,
+                                   .width = MMGR_ENDIAN_64));
 }
 
 // The key of a Reply, sec 20.4.3. sec 21.20: "a server uses this option to tell the client whether or not to accept
@@ -1463,7 +1488,6 @@ static embed_bool dhcp6_digest_ok(Dhcp6Ctx *ctx, const uint8_t *auth, const uint
     {
         differ |= (uint32_t)want[at] ^ (uint32_t)digest[at];
     }
-    md5.wipe(hash);
     return (embed_bool)(differ == 0u);
 }
 
@@ -1564,7 +1588,8 @@ static uint32_t dhcp6_take_info_refresh(const uint8_t *opts, size_t olen)
     {
         return IDEMIP_DHCP6_IRT_DEFAULT_S;
     }
-    uint32_t s = idemip_rd32(d);
+    // Explicit cast narrows the read to its width.
+    uint32_t s = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = d, .width = MMGR_ENDIAN_32);
     if (s == IDEMIP_DHCP6_INFINITY)
     {
         return s;
@@ -1594,11 +1619,14 @@ typedef struct
 // greater than 0", and give the status of the association in its own options.
 static uint8_t dhcp6_ia_find(Dhcp6Ctx *ctx, uint8_t ia, const uint8_t *opts, size_t olen, Dhcp6Ia *view)
 {
+    // Explicit cast narrows the read to its width.
     const uint16_t code = (ia == DHCP6_IA_NA) ? (uint16_t)IDEMIP_DHCP6_OPT_IA_NA : (uint16_t)IDEMIP_DHCP6_OPT_IA_PD;
     const uint32_t iaid = (ia == DHCP6_IA_NA) ? ctx->cfg->iaid : ctx->cfg->pd_iaid;
     uint16_t dlen = 0u;
     const uint8_t *data = dhcp6_find(opts, olen, code, &dlen);
-    while (data != NULL && (dlen < IDEMIP_DHCP6_IA_NA_FIXED_LEN || idemip_rd32(data) != iaid))
+    while (data != NULL &&
+           (dlen < IDEMIP_DHCP6_IA_NA_FIXED_LEN ||
+            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = data, .width = MMGR_ENDIAN_32) != iaid))
     {
         // Explicit cast widens the distance: the option is in the region, so it is not negative.
         const size_t past = (size_t)(data - opts) + dlen;
@@ -1609,8 +1637,10 @@ static uint8_t dhcp6_ia_find(Dhcp6Ctx *ctx, uint8_t ia, const uint8_t *opts, siz
         return DHCP6_SAYS_NOTHING;
     }
     view->ia = ia;
-    view->t1_s = idemip_rd32(data + 4u);
-    view->t2_s = idemip_rd32(data + 8u);
+    // Explicit cast narrows the read to its width.
+    view->t1_s = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = data + 4u, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    view->t2_s = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = data + 8u, .width = MMGR_ENDIAN_32);
     view->subs = data + IDEMIP_DHCP6_IA_NA_FIXED_LEN;
     view->len = (size_t)dlen - IDEMIP_DHCP6_IA_NA_FIXED_LEN;
     if (view->t1_s != 0u && view->t2_s != 0u && view->t1_s > view->t2_s)
@@ -1701,9 +1731,11 @@ static embed_bool dhcp6_lease_read(uint8_t ia, const uint8_t *data, uint16_t dle
         lifetimes = data;
         len = data[IDEMIP_DHCP6_IAPREFIX_OFF_LEN];
     }
-    *out = (Dhcp6Lease){0};
-    out->preferred_s = idemip_rd32(lifetimes);
-    out->valid_s = idemip_rd32(lifetimes + 4u);
+    mmgr_buf_zero(out, sizeof *out);
+    // Explicit cast narrows the read to its width.
+    out->preferred_s = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = lifetimes, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    out->valid_s = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = lifetimes + 4u, .width = MMGR_ENDIAN_32);
     out->len = len;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out->addr, .at = addr, .size = IDEMIP_IP6_ADDR_LEN);
 #if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
@@ -1751,8 +1783,10 @@ static uint8_t dhcp6_offer_count(Dhcp6Ctx *ctx, const uint8_t *opts, size_t olen
     uint8_t count = 0u;
     for (uint8_t ia = 0u; ia < DHCP6_IA_COUNT; ia++)
     {
-        Dhcp6Ia view = {0};
-        Dhcp6Lease lease = {0};
+        Dhcp6Ia view;
+        mmgr_buf_zero(&view, sizeof view);
+        Dhcp6Lease lease;
+        mmgr_buf_zero(&lease, sizeof lease);
         embed_bool more = dhcp6_wants(ctx, ia) && dhcp6_ia_find(ctx, ia, opts, olen, &view) == DHCP6_SAYS_YES;
         while (more && lease.valid_s == 0u)
         {
@@ -1853,14 +1887,16 @@ static uint8_t dhcp6_take_ia(Dhcp6Ctx *ctx, uint8_t ia, const uint8_t *opts, siz
         ctx->lease[at].named = EMBED_FALSE;
         ctx->lease[at].ended = EMBED_FALSE;
     }
-    Dhcp6Ia view = {0};
+    Dhcp6Ia view;
+    mmgr_buf_zero(&view, sizeof view);
     uint8_t says = dhcp6_wants(ctx, ia) ? dhcp6_ia_find(ctx, ia, opts, olen, &view) : (uint8_t)DHCP6_SAYS_NOTHING;
     if (says != DHCP6_SAYS_YES)
     {
         return says;
     }
     uint32_t preferred_s = IDEMIP_DHCP6_INFINITY;
-    Dhcp6Lease lease = {0};
+    Dhcp6Lease lease;
+    mmgr_buf_zero(&lease, sizeof lease);
     while (dhcp6_lease_next(&view, &lease))
     {
         Dhcp6Lease *const slot = dhcp6_slot(ctx, ia, &lease);
@@ -1872,12 +1908,16 @@ static uint8_t dhcp6_take_ia(Dhcp6Ctx *ctx, uint8_t ia, const uint8_t *opts, siz
         {
             // The address that ends has no use, and a delegated prefix goes to the hosts of this router.
             const embed_bool prefix = (embed_bool)(ia != DHCP6_IA_NA);
-            *slot = prefix ? lease : (Dhcp6Lease){0};
+            mmgr_buf_zero(slot, sizeof *slot);
+            if (prefix)
+            {
+                EMBED_CALL(memor.cpy, MemoriaCfg, .dst = slot, .src = &lease, .bytes = sizeof *slot);
+            }
             slot->ended = prefix;
             slot->named = prefix;
             continue;
         }
-        *slot = lease;
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = slot, .src = &lease, .bytes = sizeof *slot);
         slot->named = EMBED_TRUE;
         EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &slot->valid_ms,
                    .count = dhcp6_deadline(now_ms, lease.valid_s));
@@ -1990,7 +2030,8 @@ void idemip_dhcp6_bind(uint8_t *work)
 #if IDEMIP_ENABLE_DHCP_ANONYMITY
     // RFC 7844 sec 4.3 has the DUID-LL of a random address or a DUID-LLT of random octets. The other types name the
     // device. sec 4.5.2: a client that asks for one prefix "SHOULD set the IAID value to zero".
-    const uint16_t duid_type = idemip_rd16(cfg->duid);
+    const uint16_t duid_type =
+        (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = cfg->duid, .width = MMGR_ENDIAN_16);
     if (cfg->anonymous &&
         ((duid_type != IDEMIP_DHCP6_DUID_TYPE_LL && duid_type != IDEMIP_DHCP6_DUID_TYPE_LLT) || cfg->pd_iaid != 0u))
     {
@@ -2126,7 +2167,7 @@ static void dhcp6_enter_idle(uint8_t *work)
 static void dhcp6_enter_declined(uint8_t *work)
 {
     Dhcp6Ctx *ctx = DHCP6_CTX(work);
-    ctx->lease[0] = (Dhcp6Lease){0};
+    mmgr_buf_zero(&ctx->lease[0], sizeof ctx->lease[0]);
     if (dhcp6_holds_any(ctx))
     {
         dhcp6_enter_bound(work);
@@ -2260,7 +2301,9 @@ void idemip_dhcp6_input(uint8_t *work)
         return;
     }
     // sec 16.3 and sec 16.10: the transaction-id must match the one the client sent.
-    const uint32_t xid = idemip_rd24(msg + IDEMIP_DHCP6_MSG_OFF_XID);
+    // Explicit cast narrows the read to its width.
+    const uint32_t xid = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DHCP6_MSG_OFF_XID,
+                                              .width = MMGR_ENDIAN_24);
     if (ctx->state == IDEMIP_DHCP6_IDLE || ctx->state == IDEMIP_DHCP6_BOUND || xid != ctx->xid)
     {
         return;

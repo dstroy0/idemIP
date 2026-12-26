@@ -5,10 +5,13 @@
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
+#include "src/idemip_config.h"
+
+#include "endian/endian.h"
+
 #include "src/icmp/irdp_host.h"
 
 #include "src/checksum.h"
-#include "src/endian.h"
 #include "src/ip/ip4_route.h"
 #include "support/borrows.h"
 #include <unity.h>
@@ -75,8 +78,9 @@ void tearDown(void)
 
 static void checksum(void)
 {
-    idemip_wr16(g_msg + 2u, 0u);
-    idemip_wr16(g_msg + 2u, idemip_cksum(g_msg, g_len));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 2u, .val = 0u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 2u, .val = idemip_cksum(g_msg, g_len),
+               .width = MMGR_ENDIAN_16);
 }
 
 // A Router Advertisement with each entry @p words long.
@@ -86,11 +90,13 @@ static void advert_of(const Entry *entries, uint8_t count, uint8_t words, uint16
     g_msg[0] = 9u;
     g_msg[4] = count;
     g_msg[5] = words;
-    idemip_wr16(g_msg + 6u, lifetime);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 6u, .val = lifetime, .width = MMGR_ENDIAN_16);
     for (size_t i = 0u; i < count; i++)
     {
-        idemip_wr32(g_msg + 8u + (i * words * 4u), entries[i].addr);
-        idemip_wr32(g_msg + 12u + (i * words * 4u), (uint32_t)entries[i].preference);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 8u + (i * words * 4u), .val = entries[i].addr,
+                   .width = MMGR_ENDIAN_32);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 12u + (i * words * 4u),
+                   .val = (uint32_t)entries[i].preference, .width = MMGR_ENDIAN_32);
     }
     g_len = 8u + ((size_t)count * words * 4u);
     checksum();

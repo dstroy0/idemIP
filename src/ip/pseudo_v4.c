@@ -53,8 +53,10 @@ EMBED_INLINE embed_bool pseudo4_accum(const Pseudo4Ctx *c)
     {
         return EMBED_FALSE;
     }
-    uint32_t s = idemip_rd32(c->src);
-    uint32_t d = idemip_rd32(c->dst);
+    // Explicit cast narrows the read to its width.
+    uint32_t s = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->src, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    uint32_t d = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->dst, .width = MMGR_ENDIAN_32);
     uint32_t a = *c->sum;
     a += (s >> 16) & 0xFFFFu;
     a += s & 0xFFFFu;

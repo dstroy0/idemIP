@@ -129,7 +129,9 @@ jobs:
         run: ctest --test-dir build --output-on-failure --timeout 900 -j 4
 
       - name: Prove that the sanitizers stop at a defect of each kind
-        run: python3 test/build_proof.py sanitizers build
+        run: |
+          python3 test/build_proof.py sanitizers build
+          python3 test/build_proof.py vectors build
 
   # The compiler can add a call that no source line has, and the source does not show the use of the stack. The build of 32 bits
   # is the one that would need a helper for a division of 64 bits.
@@ -151,7 +153,7 @@ jobs:
           options="-G Ninja -DCMAKE_BUILD_TYPE=None -DIDEMIP_LTO=OFF -DIDEMIP_CRYPTO_ALL=ON -DBUILD_TESTING=OFF"
           cmake -S . -B build/objects $options -DCMAKE_C_FLAGS="-Os -ffreestanding -fcallgraph-info=su"
           cmake -S . -B build/clang $options -DCMAKE_C_FLAGS="-Os -ffreestanding" -DCMAKE_C_COMPILER=clang
-          cmake -S . -B build/m32 $options -DCMAKE_C_FLAGS="-Os -ffreestanding -m32"
+          cmake -S . -B build/m32 $options -DCMAKE_C_FLAGS="-Os -ffreestanding -m32 -fno-pic"
           for one in objects clang m32; do cmake --build build/$one --target idemip; done
 
       - name: Check what the object code needs, and the most stack that a call can use
@@ -468,6 +470,13 @@ jobs:
       # A marked line is not in the coverage, so each mark says why no test can reach it.
       - name: Check that each mark which takes code out of the coverage has a reason
         run: python3 tools/dev_env/marks.py
+
+      # The known answers of Wycheproof, of the RFCs and of openssl are in test/vectors, and two suites have them as tables.
+      # Each table must be the one that its file gives.
+      - name: Check the tables of the known answers against test/vectors
+        run: |
+          python3 tools/crypto/test_gen_crypto_vectors.py
+          python3 tools/crypto/test_curate_crypto_vectors.py
 
       # A gate that cannot fail says nothing when it passes. A defect of each kind goes into a copy of the
       # tree, and the gate must name it. Each function of a gate goes empty, and that must show too.

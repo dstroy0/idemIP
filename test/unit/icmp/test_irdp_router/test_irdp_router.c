@@ -5,10 +5,13 @@
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
+#include "src/idemip_config.h"
+
+#include "endian/endian.h"
+
 #include "src/icmp/irdp_router.h"
 
 #include "src/checksum.h"
-#include "src/endian.h"
 #include "support/borrows.h"
 #include <unity.h>
 
@@ -87,19 +90,24 @@ static void advertise(uint32_t now)
 
 static void expect_message(uint8_t count, uint16_t lifetime)
 {
+    // Explicit cast narrows the read to its width.
     TEST_ASSERT_EQUAL_size_t(8u + (8u * count), IO->len);
     TEST_ASSERT_EQUAL_HEX8(9u, g_out[0]);
     TEST_ASSERT_EQUAL_HEX8(0u, g_out[1]);
     TEST_ASSERT_TRUE(idemip_cksum_valid(g_out, IO->len));
     TEST_ASSERT_EQUAL_UINT8(count, g_out[4]);
     TEST_ASSERT_EQUAL_UINT8(2u, g_out[5]);
-    TEST_ASSERT_EQUAL_UINT16(lifetime, idemip_rd16(g_out + 6u));
+    TEST_ASSERT_EQUAL_UINT16(
+        lifetime, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + 6u, .width = MMGR_ENDIAN_16));
 }
 
 static void expect_entry(size_t at, uint32_t addr, uint32_t preference)
 {
-    TEST_ASSERT_EQUAL_HEX32(addr, idemip_rd32(g_out + 8u + (8u * at)));
-    TEST_ASSERT_EQUAL_HEX32(preference, idemip_rd32(g_out + 12u + (8u * at)));
+    // Explicit cast narrows the read to its width.
+    TEST_ASSERT_EQUAL_HEX32(addr, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_out + 8u + (8u * at),
+                                                       .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_HEX32(preference, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                             .src = g_out + 12u + (8u * at), .width = MMGR_ENDIAN_32));
 }
 
 static IdemIpStatus solicit_as(uint8_t type, uint8_t code, size_t len, uint32_t src, uint32_t dst, uint32_t now,
@@ -110,7 +118,8 @@ static IdemIpStatus solicit_as(uint8_t type, uint8_t code, size_t len, uint32_t 
     g_msg[1] = code;
     if (len >= 4u)
     {
-        idemip_wr16(g_msg + 2u, idemip_cksum(g_msg, len));
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 2u, .val = idemip_cksum(g_msg, len),
+                   .width = MMGR_ENDIAN_16);
     }
     IO->solicit_args = (IrdpRouterSolicitArgs){.msg = g_msg, .len = len, .src = src, .dst = dst};
     return at_time(IrdpRouter.solicit, now, rand);

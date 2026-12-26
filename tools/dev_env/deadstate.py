@@ -22,7 +22,7 @@ idiom is what keeps `io->bind_args.mtu` from reading as a use of LoopifCtx::mtu.
 
 A write is an assignment to the field or to an element of it, or the field as the destination of a call that writes
 memory: the .dst of a call of memor, proxim or an endian table, the .stored of embed_stored_u64_table.set, and the first argument of mmgr_buf_zero,
-of idemip_wr16 and idemip_wr32, and of a helper whose name ends in _copy. So is a statement that only puts the value back where it came from, because such a
+and of a helper whose name ends in _copy. So is a statement that only puts the value back where it came from, because such a
 statement asks the field nothing: `x->f = x->f + 1`, `x->f++`, `x->f += n`. A counter kept that way
 hides behind its own arithmetic, which is where three of these were found - igmp's and mld6's
 membership counts and dma's tally of returned receive descriptors. Anything else that names the
@@ -55,7 +55,7 @@ def strip_comments(text):
 # What stands in front of a field that a call writes.
 DESTINATION = re.compile(
     r"(?:\b(?:MemoriaCfg|ProximusCfg|EndianCfg)\s*,\s*\.dst\s*=\s*|_table\.set\s*,\s*\w+\s*,\s*\.stored\s*=\s*"
-    r"|\b(?:mmgr_buf_zero|idemip_wr16|idemip_wr32|\w+_copy|mem(?:cpy|set|move))\s*\(\s*)&?\s*(?:\([^()]*\)\s*)*\w+(?:\([^()]*\))?$")
+    r"|\b(?:mmgr_buf_zero|\w+_copy|mem(?:cpy|set|move))\s*\(\s*)&?\s*(?:\([^()]*\)\s*)*\w+(?:\([^()]*\))?$")
 
 UNION = re.compile(r"typedef union\s*\{(.*?)\}\s*(\w+);", re.S)
 MEMBER_TYPE = re.compile(r"^\s*(\w+)\s+\w+\s*(?:\[[^\]]*\])?\s*;", re.M)

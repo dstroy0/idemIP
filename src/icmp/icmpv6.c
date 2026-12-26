@@ -112,7 +112,9 @@ EMBED_INLINE uint8_t icmp6_code(const Icmp6Ctx *c)
 /** @brief Checksum as carried. */
 EMBED_INLINE uint16_t icmp6_cksum(const Icmp6Ctx *c)
 {
-    return idemip_rd16(c->m + IDEMIP_ICMP6_OFF_CKSUM);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP6_OFF_CKSUM,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief True for types 128 through 255, which are informational rather than errors. */
@@ -124,25 +126,33 @@ EMBED_INLINE embed_bool icmp6_is_informational(const Icmp6Ctx *c)
 /** @brief Identifier (echo request and echo reply). */
 EMBED_INLINE uint16_t icmp6_id(const Icmp6Ctx *c)
 {
-    return idemip_rd16(c->m + IDEMIP_ICMP6_OFF_ID);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP6_OFF_ID,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Sequence Number (echo request and echo reply). */
 EMBED_INLINE uint16_t icmp6_seq(const Icmp6Ctx *c)
 {
-    return idemip_rd16(c->m + IDEMIP_ICMP6_OFF_SEQ);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP6_OFF_SEQ,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief MTU of the next-hop link (Packet Too Big). */
 EMBED_INLINE uint32_t icmp6_mtu(const Icmp6Ctx *c)
 {
-    return idemip_rd32(c->m + IDEMIP_ICMP6_OFF_MTU);
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP6_OFF_MTU,
+                                .width = MMGR_ENDIAN_32);
 }
 
 /** @brief Octet offset within the invoking packet where the fault was found (Parameter Problem). */
 EMBED_INLINE uint32_t icmp6_pointer(const Icmp6Ctx *c)
 {
-    return idemip_rd32(c->m + IDEMIP_ICMP6_OFF_POINTER);
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP6_OFF_POINTER,
+                                .width = MMGR_ENDIAN_32);
 }
 
 // --- which sub-protocol a type belongs to ----------------------------------
@@ -193,7 +203,9 @@ EMBED_INLINE size_t icmp6_nd_hdr_len(const Icmp6Ctx *c)
 /** @brief Maximum Response Delay, milliseconds (RFC 2710 sec 3.4). */
 EMBED_INLINE uint16_t icmp6_mld_max_resp(const Icmp6Ctx *c)
 {
-    return idemip_rd16(c->m + IDEMIP_ICMP6_OFF_MLD_MAX_RESP);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP6_OFF_MLD_MAX_RESP,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief The Multicast Address, where it lies (RFC 2710 sec 3.6). */
@@ -214,7 +226,9 @@ EMBED_INLINE const uint8_t *icmp6_mld_group(const Icmp6Ctx *c)
  */
 EMBED_INLINE uint32_t icmp6_mld2_max_resp_ms(const Icmp6Ctx *c)
 {
-    const uint32_t code = idemip_rd16(c->m + IDEMIP_ICMP6_OFF_MLD_MAX_RESP);
+    // Explicit cast narrows the read to its width.
+    const uint32_t code = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                               .src = c->m + IDEMIP_ICMP6_OFF_MLD_MAX_RESP, .width = MMGR_ENDIAN_16);
     if (code < IDEMIP_ICMP6_MLD2_CODE_EXP)
     {
         return code;
@@ -252,7 +266,9 @@ EMBED_INLINE uint32_t icmp6_mld2_qqi_s(const Icmp6Ctx *c)
 /** @brief Number of Sources (N): it "specifies how many source addresses are present in the Query" (sec 5.1.10). */
 EMBED_INLINE uint16_t icmp6_mld2_nsrc(const Icmp6Ctx *c)
 {
-    return idemip_rd16(c->m + IDEMIP_ICMP6_OFF_MLD2_NSRC);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP6_OFF_MLD2_NSRC,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief The first Source Address, where it lies, with the others behind it (sec 5.1.11). */
@@ -301,19 +317,25 @@ EMBED_INLINE uint8_t icmp6_ra_flags(const Icmp6Ctx *c)
 /** @brief Router Lifetime, seconds (RFC 4861 sec 4.2). */
 EMBED_INLINE uint16_t icmp6_ra_lifetime(const Icmp6Ctx *c)
 {
-    return idemip_rd16(c->m + IDEMIP_ICMP6_OFF_RA_LIFETIME);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP6_OFF_RA_LIFETIME,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Reachable Time, milliseconds (RFC 4861 sec 4.2). */
 EMBED_INLINE uint32_t icmp6_ra_reachable(const Icmp6Ctx *c)
 {
-    return idemip_rd32(c->m + IDEMIP_ICMP6_OFF_RA_REACHABLE);
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP6_OFF_RA_REACHABLE,
+                                .width = MMGR_ENDIAN_32);
 }
 
 /** @brief Retrans Timer, milliseconds (RFC 4861 sec 4.2). */
 EMBED_INLINE uint32_t icmp6_ra_retrans(const Icmp6Ctx *c)
 {
-    return idemip_rd32(c->m + IDEMIP_ICMP6_OFF_RA_RETRANS);
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP6_OFF_RA_RETRANS,
+                                .width = MMGR_ENDIAN_32);
 }
 
 // --- the Neighbor Discovery option format (RFC 4861 sec 4.6) ---------------
@@ -422,7 +444,8 @@ EMBED_INLINE void icmp6_hdr_write(const Icmp6Ctx *c)
 {
     c->w[IDEMIP_ICMP6_OFF_TYPE] = c->type;
     c->w[IDEMIP_ICMP6_OFF_CODE] = c->code;
-    idemip_wr16(c->w + IDEMIP_ICMP6_OFF_CKSUM, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ICMP6_OFF_CKSUM, .val = 0u,
+               .width = MMGR_ENDIAN_16);
 }
 
 /**
@@ -452,7 +475,8 @@ EMBED_INLINE size_t icmp6_err_build(const Icmp6Ctx *c)
 {
     size_t quote = idemip_icmp6_err_quote_len(c->invoking_len);
     idemip_icmp6_hdr_write(c->w, c->type, c->code);
-    idemip_wr32(c->w + IDEMIP_ICMP6_OFF_BODY, c->word);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ICMP6_OFF_BODY, .val = c->word,
+               .width = MMGR_ENDIAN_32);
     if (quote != 0u)
     {
         EMBED_CALL(proxim.read, ProximusCfg, .dst = c->w + IDEMIP_ICMP6_ERR_HDR_LEN, .at = c->invoking, .size = quote);
@@ -506,8 +530,10 @@ EMBED_INLINE size_t icmp6_param_problem(const Icmp6Ctx *c)
 EMBED_INLINE size_t icmp6_echo_reply(const Icmp6Ctx *c)
 {
     idemip_icmp6_hdr_write(c->w, (uint8_t)IDEMIP_ICMP6_ECHO_REPLY, IDEMIP_ICMP6_CODE_ECHO);
-    idemip_wr16(c->w + IDEMIP_ICMP6_OFF_ID, c->id);
-    idemip_wr16(c->w + IDEMIP_ICMP6_OFF_SEQ, c->seq);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ICMP6_OFF_ID, .val = c->id,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ICMP6_OFF_SEQ, .val = c->seq,
+               .width = MMGR_ENDIAN_16);
     if (c->data_len != 0u)
     {
         EMBED_CALL(proxim.read, ProximusCfg, .dst = c->w + IDEMIP_ICMP6_ECHO_HDR_LEN, .at = c->data,
@@ -735,7 +761,8 @@ size_t idemip_icmp6_echo_reply_build(uint8_t *m, uint16_t id, uint16_t seq, cons
 size_t idemip_icmp6_neighbor_solicit_build(uint8_t *m, const uint8_t *target, const uint8_t *lladdr)
 {
     idemip_icmp6_hdr_write(m, (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT, 0u);
-    idemip_wr32(m + IDEMIP_ICMP6_OFF_NS_RESERVED, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = m + IDEMIP_ICMP6_OFF_NS_RESERVED, .val = 0u,
+               .width = MMGR_ENDIAN_32);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = m + IDEMIP_ICMP6_OFF_NS_TARGET, .src = target,
                .bytes = IDEMIP_IP6_ADDR_LEN);
     if (lladdr == NULL)

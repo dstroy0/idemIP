@@ -265,7 +265,7 @@ static void ip6_reass_put_datagram(uint8_t *work, uint8_t d)
 {
     Ip6ReassDatagram *dg = IP6_REASS_DATAGRAM_AT(work, d);
     ip6_reass_free_holes(work, dg);
-    *dg = (Ip6ReassDatagram){0};
+    mmgr_buf_zero(dg, sizeof *dg);
     IP6_REASS_CTX(work)->datagrams--;
 }
 

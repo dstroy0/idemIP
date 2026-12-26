@@ -209,7 +209,8 @@ static embed_bool mld6_is_multicast(const uint8_t *addr)
 static embed_bool mld6_ssm(const uint8_t *addr)
 {
 #if IDEMIP_ENABLE_SSM
-    return (embed_bool)((idemip_rd32(addr) & IDEMIP_MLD6_SSM_MASK) == IDEMIP_MLD6_SSM_GROUP);
+    return (embed_bool)(((uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = addr, .width = MMGR_ENDIAN_32) &
+                         IDEMIP_MLD6_SSM_MASK) == IDEMIP_MLD6_SSM_GROUP);
 #else
     (void)addr;
     return EMBED_FALSE;
@@ -985,7 +986,8 @@ static size_t mld6_rec_put(uint8_t *p, uint8_t type, const Mld6GroupFields *g, c
             count++;
         }
     }
-    idemip_wr16(p + IDEMIP_ICMP6_OFF_MLD2_REC_NSRC, count);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = p + IDEMIP_ICMP6_OFF_MLD2_REC_NSRC, .val = count,
+               .width = MMGR_ENDIAN_16);
     return at;
 }
 
@@ -1158,8 +1160,10 @@ static embed_bool mld6_hold(uint8_t *work)
     if (io->send_report || io->send_done)
     {
         idemip_icmp6_hdr_write(out, (uint8_t)(io->send_done ? IDEMIP_ICMP6_MLD_DONE : IDEMIP_ICMP6_MLD_REPORT), 0u);
-        idemip_wr16(out + IDEMIP_ICMP6_OFF_MLD_MAX_RESP, 0u);
-        idemip_wr16(out + IDEMIP_ICMP6_OFF_MLD_RESERVED, 0u);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_ICMP6_OFF_MLD_MAX_RESP, .val = 0u,
+                   .width = MMGR_ENDIAN_16);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_ICMP6_OFF_MLD_RESERVED, .val = 0u,
+                   .width = MMGR_ENDIAN_16);
         mld6_copy(out + IDEMIP_ICMP6_OFF_MLD_GROUP, io->group);
         mld6_copy(ctx->held_dst, io->send_done ? routers : io->group);
         ctx->held_len = (uint16_t)IDEMIP_ICMP6_MLD_MSG_LEN;
@@ -1217,7 +1221,8 @@ static void mld6_send(uint8_t *work, uint32_t now_ms)
         return;
     }
     OutputIo *const send = IDEMIP_OUTPUT_IO(ctx->output);
-    Mld6Io result = *io;
+    Mld6Io result;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &result, .src = io, .bytes = sizeof result);
     result.send_report = EMBED_FALSE;
     result.send_done = EMBED_FALSE;
     result.send_v2 = EMBED_FALSE;
@@ -1227,8 +1232,10 @@ static void mld6_send(uint8_t *work, uint32_t now_ms)
         uint8_t *const msg = work + IDEMIP_MLD6_OFF_REPORT;
         uint8_t src[IDEMIP_IP6_ADDR_LEN];
         const embed_bool named = mld6_source(work, ctx->held_netif, now_ms, src);
-        idemip_wr16(msg + IDEMIP_ICMP6_OFF_CKSUM, 0u);
-        idemip_wr16(msg + IDEMIP_ICMP6_OFF_CKSUM, idemip_icmp6_cksum_compute(msg, ctx->held_len, src, ctx->held_dst));
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_CKSUM, .val = 0u,
+                   .width = MMGR_ENDIAN_16);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_CKSUM,
+                   .val = idemip_icmp6_cksum_compute(msg, ctx->held_len, src, ctx->held_dst), .width = MMGR_ENDIAN_16);
         send->send6_args = (OutputSend6Args){.payload = msg,
                                              .ext = alert,
                                              .dst = ctx->held_dst,
@@ -1253,7 +1260,7 @@ static void mld6_send(uint8_t *work, uint32_t now_ms)
         ctx->held_len = 0u;
         held = EMBED_FALSE;
     }
-    *io = result;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = io, .src = &result, .bytes = sizeof *io);
 }
 
 // The timers and each change of a group wait for a message that waits, so none is lost and they keep their order. True
@@ -1851,9 +1858,11 @@ void idemip_mld6_write(uint8_t *work)
     io->status = IDEMIP_OK;
     out[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_MLD2_REPORT;
     out[IDEMIP_ICMP6_OFF_CODE] = 0u;
-    idemip_wr16(out + IDEMIP_ICMP6_OFF_CKSUM, 0u);
-    idemip_wr16(out + IDEMIP_ICMP6_OFF_MLD2_RESERVED, 0u);
-    idemip_wr16(out + IDEMIP_ICMP6_OFF_MLD2_NREC, nrec);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_ICMP6_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_ICMP6_OFF_MLD2_RESERVED, .val = 0u,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_ICMP6_OFF_MLD2_NREC, .val = nrec,
+               .width = MMGR_ENDIAN_16);
     io->out_len = at;
     io->dest = s_mld6_v2_routers;
 }

@@ -5,9 +5,12 @@
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
+#include "src/idemip_config.h"
+
+#include "endian/endian.h"
+
 #include "src/nd/dnssl.h"
 
-#include "src/endian.h"
 #include "support/borrows.h"
 #include <unity.h>
 
@@ -46,7 +49,8 @@ static void begin(uint32_t lifetime_s)
 {
     mmgr_buf_zero(g_opt, sizeof g_opt);
     g_opt[0] = IDEMIP_DNSSL_OPT_TYPE;
-    idemip_wr32(g_opt + IDEMIP_DNSSL_OPT_OFF_LIFETIME, lifetime_s);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_opt + IDEMIP_DNSSL_OPT_OFF_LIFETIME, .val = lifetime_s,
+               .width = MMGR_ENDIAN_32);
     g_len = IDEMIP_DNSSL_OPT_OFF_NAMES;
 }
 

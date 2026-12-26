@@ -613,7 +613,7 @@ void test_an_unknown_opcode_still_merges_and_owes_no_reply(void)
 {
     ready_at(work_a, 1000u);
     idemip_arp_build_request(pkt, EA_X, IPA_X, IPA_Y);
-    idemip_wr16(pkt + IDEMIP_ARP_OFF_OP, 3u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = pkt + IDEMIP_ARP_OFF_OP, .val = 3u, .width = MMGR_ENDIAN_16);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, input_at(work_a, 1000u, pkt, IPA_Y, 0u));
     TEST_ASSERT_FALSE(IDEMIP_ARP_IO(work_a)->reply_owed);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, find_ip(work_a, IPA_X));

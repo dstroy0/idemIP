@@ -207,11 +207,11 @@ int main(void)
   run_test(test_stop_does_not_clear_a_standing_rate_limit, "test_stop_does_not_clear_a_standing_rate_limit", 1228);
   run_test(test_arp_in_refuses_a_packet_that_is_not_ethernet_ipv4, "test_arp_in_refuses_a_packet_that_is_not_ethernet_ipv4", 1247);
   run_test(test_an_opcode_that_is_neither_request_nor_reply_holds_no_conflict, "test_an_opcode_that_is_neither_request_nor_reply_holds_no_conflict", 1271);
-  run_test(test_off_and_rate_limit_find_no_conflict_in_any_packet, "test_off_and_rate_limit_find_no_conflict_in_any_packet", 1284);
-  run_test(test_an_entry_clears_every_result_member_it_did_not_set, "test_an_entry_clears_every_result_member_it_did_not_set", 1306);
-  run_test(test_two_machines_probe_and_conflict_independently, "test_two_machines_probe_and_conflict_independently", 1343);
-  run_test(test_a_defense_on_one_borrow_does_not_arm_the_others_interval, "test_a_defense_on_one_borrow_does_not_arm_the_others_interval", 1372);
-  run_test(test_a_request_carrying_a_sender_address_is_not_a_probe, "test_a_request_carrying_a_sender_address_is_not_a_probe", 1394);
+  run_test(test_off_and_rate_limit_find_no_conflict_in_any_packet, "test_off_and_rate_limit_find_no_conflict_in_any_packet", 1285);
+  run_test(test_an_entry_clears_every_result_member_it_did_not_set, "test_an_entry_clears_every_result_member_it_did_not_set", 1307);
+  run_test(test_two_machines_probe_and_conflict_independently, "test_two_machines_probe_and_conflict_independently", 1344);
+  run_test(test_a_defense_on_one_borrow_does_not_arm_the_others_interval, "test_a_defense_on_one_borrow_does_not_arm_the_others_interval", 1373);
+  run_test(test_a_request_carrying_a_sender_address_is_not_a_probe, "test_a_request_carrying_a_sender_address_is_not_a_probe", 1395);
 
   return UNITY_END();
 }

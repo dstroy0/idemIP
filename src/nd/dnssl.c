@@ -9,9 +9,11 @@
  * Section 6.2." The list is packed from slot zero. Each entry point is a function of its borrow alone.
  */
 
-#include "src/nd/dnssl.h"
+#include "src/idemip_config.h"
 
-#include "src/endian.h"
+#include "endian/endian.h"
+
+#include "src/nd/dnssl.h"
 
 #include "ascii_persona_bitorum/ascii_persona_bitorum.h" // the fold of a letter
 
@@ -257,7 +259,9 @@ void idemip_dnssl_option_in(uint8_t *work)
     }
     DnsslCtx *const ctx = DNSSL_CTX(work);
     (void)idemip_ms_extend(&ctx->tick_ms, &ctx->tick_hi, io->option_args.now_ms);
-    const uint32_t lifetime_s = idemip_rd32(option + IDEMIP_DNSSL_OPT_OFF_LIFETIME);
+    // Explicit cast narrows the read to its width.
+    const uint32_t lifetime_s = (uint32_t)EMBED_CALL(
+        magna_extremitas.rd, EndianCfg, .src = option + IDEMIP_DNSSL_OPT_OFF_LIFETIME, .width = MMGR_ENDIAN_32);
     const uint8_t *const first = option + IDEMIP_DNSSL_OPT_OFF_NAMES;
     uint8_t cursor = 0u;
     for (size_t at = 0u; at < names;)

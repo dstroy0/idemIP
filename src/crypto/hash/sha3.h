@@ -62,15 +62,14 @@ EMBED_BEGIN_DECLS
  *
  * @var Sha3Ns::begin   empty the sponge and set the rate and the domain. The rate is in octets, a multiple of 8 below
  *                      IDEMIP_SHA3_STATE_BYTES. EMBED_FALSE refuses a different rate and changes nothing
- * @var Sha3Ns::take    add @p len octets at @p msg. EMBED_FALSE after close, and on a wiped working set
+ * @var Sha3Ns::take    add @p len octets at @p msg. EMBED_FALSE after close
  * @var Sha3Ns::close   add the domain and the padding of sec 5.1. EMBED_FALSE where the sponge is closed, and on a
- * wiped working set
+ * working set of zeros
  * @var Sha3Ns::squeeze the next @p len octets of the output, at @p out. EMBED_FALSE before close
  * @var Sha3Ns::digest  the SHA-3 digest of @p digest_len octets of a message in one part, at @p out. EMBED_FALSE
  *                      where no hash of sec 6.1 has that length
  * @var Sha3Ns::xof     @p out_len octets of SHAKE128 or SHAKE256 over a message in one part. The rate selects the
  *                      function. EMBED_FALSE where the rate is not one of the two
- * @var Sha3Ns::wipe    zero the working set, so nothing of a secret is left in it
  */
 typedef struct
 {
@@ -80,9 +79,8 @@ typedef struct
     embed_bool (*squeeze)(uint8_t *work, uint8_t *out, size_t len);
     embed_bool (*digest)(uint8_t *work, const uint8_t *msg, size_t len, uint8_t *out, size_t digest_len);
     embed_bool (*xof)(uint8_t *work, uint32_t rate, const uint8_t *msg, size_t len, uint8_t *out, size_t out_len);
-    void (*wipe)(uint8_t *work);
 } Sha3Ns;
-EMBED_TABLE_LAYOUT(Sha3Ns, begin, take, close, squeeze, digest, xof, wipe);
+EMBED_TABLE_LAYOUT(Sha3Ns, begin, take, close, squeeze, digest, xof);
 
 /** @name The entries the table points at.
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is the surface.
@@ -93,7 +91,6 @@ embed_bool idemip_sha3_close(uint8_t *work);
 embed_bool idemip_sha3_squeeze(uint8_t *work, uint8_t *out, size_t len);
 embed_bool idemip_sha3_digest(uint8_t *work, const uint8_t *msg, size_t len, uint8_t *out, size_t digest_len);
 embed_bool idemip_sha3_xof(uint8_t *work, uint32_t rate, const uint8_t *msg, size_t len, uint8_t *out, size_t out_len);
-void idemip_sha3_wipe(uint8_t *work);
 /** @} */
 
 /**
@@ -108,7 +105,6 @@ EMBED_TABLE_STORAGE Sha3Ns sha3 EMBED_UNUSED = {
     .squeeze = idemip_sha3_squeeze,
     .digest = idemip_sha3_digest,
     .xof = idemip_sha3_xof,
-    .wipe = idemip_sha3_wipe,
 };
 
 EMBED_END_DECLS

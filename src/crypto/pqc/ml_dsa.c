@@ -23,6 +23,7 @@
 EMBED_BEGIN_DECLS
 
 #define DSA_N 256u                     ///< the coefficients of a polynomial
+#define DSA_LAYERS 8u                  ///< the layers of the transform, which ends at one coefficient
 #define DSA_Q 8380417u                 ///< the prime q
 #define DSA_DROP 13u                   ///< d: the low bits of t that are not in a public key
 #define DSA_T0_TOP 4096u               ///< 2^(d - 1): the largest coefficient of t0
@@ -223,10 +224,13 @@ static uint32_t dsa_within(const DsaPoly *poly, uint32_t bound)
 static void dsa_transform(DsaPoly *poly)
 {
     uint32_t root = 0u;
-    for (uint32_t len = DSA_N >> 1; len != 0u; len >>= 1)
+    // The count of the groups of a layer is a power of two, so the compiler has no divide to make for it.
+    for (uint32_t layer = 0u; layer < DSA_LAYERS; layer++)
     {
-        for (uint32_t start = 0u; start < DSA_N; start += len << 1)
+        const uint32_t len = (DSA_N >> 1) >> layer;
+        for (uint32_t group = 0u; group < (1u << layer); group++)
         {
+            const uint32_t start = group * (len << 1);
             root++;
             const uint32_t zeta = DSA_ROOTS[root];
             for (uint32_t at = start; at < start + len; at++)
@@ -247,10 +251,12 @@ static void dsa_transform(DsaPoly *poly)
 static void dsa_inverse(DsaPoly *poly)
 {
     uint32_t root = DSA_N;
-    for (uint32_t len = 1u; len < DSA_N; len <<= 1)
+    for (uint32_t layer = DSA_LAYERS; layer > 0u; layer--)
     {
-        for (uint32_t start = 0u; start < DSA_N; start += len << 1)
+        const uint32_t len = DSA_N >> layer;
+        for (uint32_t group = 0u; group < (1u << (layer - 1u)); group++)
         {
+            const uint32_t start = group * (len << 1);
             root--;
             const uint32_t zeta = DSA_ROOTS[root];
             for (uint32_t at = start; at < start + len; at++)
@@ -463,7 +469,8 @@ static void dsa_matrix(DsaWork *set, const uint8_t *rho, uint32_t row, uint32_t 
         // read is in it.
         for (uint32_t at = 0u; at < IDEMIP_SHAKE128_RATE && have < DSA_N; at += 6u)
         {
-            const uint64_t both = idemip_rd64_le(set->part + at);
+            const uint64_t both =
+                EMBED_CALL(parva_extremitas.rd, EndianCfg, .src = set->part + at, .width = MMGR_ENDIAN_64);
             for (uint32_t shift = 0u; shift < 48u; shift += 24u)
             {
                 // Explicit cast narrows to the low 32 bits, and the mask leaves the 23 of a sample.
@@ -699,7 +706,6 @@ embed_bool idemip_ml_dsa_generate(uint8_t *work, uint32_t set, RandomOctets rand
             dsa_copy(seed, own->commit, DSA_SEED_LEN);
         }
     }
-    dsa_zero(own, sizeof *own);
     return good;
 }
 
@@ -712,7 +718,6 @@ embed_bool idemip_ml_dsa_expand(uint8_t *work, uint32_t set, const uint8_t *seed
         return EMBED_FALSE;
     }
     dsa_make(own, &DSA_SETS[set], seed, key, secret);
-    dsa_zero(own, sizeof *own);
     return EMBED_TRUE;
 }
 
@@ -756,7 +761,6 @@ embed_bool idemip_ml_dsa_check(uint8_t *work, uint32_t set, const uint8_t *secre
     {
         dsa_zero(key, DSA_SETS[set].sizes.public_len);
     }
-    dsa_zero(own, sizeof *own);
     return good;
 }
 
@@ -961,9 +965,6 @@ static uint32_t dsa_secret_good(DsaWork *set, const DsaSet *param, const uint8_t
 
 // FIPS 204 sec 5.2 Algorithm 2 steps 1 to 12. FIPS 204 sec 5.4.1 Algorithm 4 steps 1 to 25.
 //
-// FIPS 204 sec 3.6.3: "implementations of ML-DSA shall ensure that any potentially sensitive intermediate data is
-// destroyed as soon as it is no longer needed."
-//
 // FIPS 204 sec 3.4: "this variant should not be used on platforms where side-channel attacks are a concern". It is the
 // deterministic one, and the library does not have it.
 //
@@ -985,7 +986,6 @@ embed_bool idemip_ml_dsa_sign(uint8_t *work, uint32_t set, RandomOctets random, 
         (embed_bool)(dsa_represent(own, param, secret + DSA_AT_TR, message) &&
                      dsa_secret_good(own, param, secret) != 0u && random(own->seeds, DSA_SEED_LEN) &&
                      dsa_sign(own, param, secret, signature) != 0u);
-    dsa_zero(own, sizeof *own);
     return good;
 }
 
@@ -1117,7 +1117,6 @@ embed_bool idemip_ml_dsa_verify(uint8_t *work, uint32_t set, const uint8_t *key,
     dsa_key_digest(own, param, key);
     const embed_bool good =
         (embed_bool)(dsa_represent(own, param, own->digest, message) && dsa_verify(own, param, key, signature));
-    dsa_zero(own, IDEMIP_ML_DSA_VERIFY_WORK_BYTES);
     return good;
 }
 
@@ -1136,7 +1135,6 @@ embed_bool idemip_ml_dsa_represent(uint8_t *work, uint32_t set, const uint8_t *k
     {
         dsa_copy(out, own->represent, DSA_LONG_LEN);
     }
-    dsa_zero(own, IDEMIP_ML_DSA_VERIFY_WORK_BYTES);
     return good;
 }
 

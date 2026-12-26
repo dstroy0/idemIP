@@ -163,6 +163,8 @@ set(IDEMIP_SUITE_CAP_test_chacha20_rng CHACHA20_RNG)
 set(IDEMIP_SUITE_CAP_test_x25519 X25519)
 set(IDEMIP_SUITE_CAP_test_fe25519 X25519)
 set(IDEMIP_SUITE_CAP_test_ed25519 ED25519)
+set(IDEMIP_SUITE_CAP_test_crypto_kat SHA512 AES_GCM X25519 ED25519 HKDF CHACHA20_POLY1305)
+set(IDEMIP_SUITE_CAP_test_rsa_kat RSA SHA512)
 set(IDEMIP_SUITE_CAP_test_dh_group14 DH_GROUP14)
 set(IDEMIP_SUITE_CAP_test_rsa RSA)
 set(IDEMIP_SUITE_CAP_test_ecdsa_p256 ECDSA_P256)
@@ -337,6 +339,28 @@ add_test(NAME fuzz_corpus COMMAND ${CMAKE_COMMAND}
          -DIDEMIP_REPLAY=$<TARGET_FILE:fuzz_replay> -DIDEMIP_CORPUS=${IDEMIP_FUZZ_CORPUS}
          -P "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/replay.cmake")
 list(APPEND IDEMIP_BUILT "fuzz_corpus")
+
+# The same for the parsers that take a whole message.
+set(IDEMIP_MESSAGE_CORPUS "${CMAKE_BINARY_DIR}/message_corpus")
+add_custom_command(
+    OUTPUT "${IDEMIP_MESSAGE_CORPUS}.stamp"
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/message_corpus.py" "${IDEMIP_MESSAGE_CORPUS}"
+    COMMAND ${CMAKE_COMMAND} -E touch "${IDEMIP_MESSAGE_CORPUS}.stamp"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/message_corpus.py"
+    COMMENT "idemIP: writing the corpus of messages"
+    VERBATIM
+)
+add_custom_target(message_corpus_files DEPENDS "${IDEMIP_MESSAGE_CORPUS}.stamp")
+add_executable(message_replay "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/fuzz_message.c")
+target_compile_definitions(message_replay PRIVATE IDEMIP_FUZZ_STANDALONE=1)
+target_include_directories(message_replay PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(message_replay PRIVATE idemip idemip_warnings idemip_test_program idemip_host_hooks)
+add_dependencies(message_replay message_corpus_files)
+set_target_properties(message_replay PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test")
+add_test(NAME message_corpus COMMAND ${CMAKE_COMMAND}
+         -DIDEMIP_REPLAY=$<TARGET_FILE:message_replay> -DIDEMIP_CORPUS=${IDEMIP_MESSAGE_CORPUS}
+         -P "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/replay.cmake")
+list(APPEND IDEMIP_BUILT "message_corpus")
 
 # The validation vectors of NIST. Each build compiles the program that calls the crypto. IDEMIP_ACVP gets the files that
 # acvp/manifest.txt names, with the digest of each one, and adds two tests for each operation of the manifest: the

@@ -49,19 +49,30 @@ typedef struct
 /** @brief Version, the high nibble of the first word. */
 EMBED_INLINE uint8_t ip6_version(const Ip6Ctx *c)
 {
-    return (uint8_t)((idemip_rd32(c->h + IDEMIP_IP6_OFF_VER_TC_FLOW) >> IDEMIP_IP6_VER_SHIFT) & IDEMIP_IP6_VER_MASK);
+    // Explicit cast narrows the read to its width.
+    return (uint8_t)(((uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_OFF_VER_TC_FLOW,
+                                           .width = MMGR_ENDIAN_32) >>
+                      IDEMIP_IP6_VER_SHIFT) &
+                     IDEMIP_IP6_VER_MASK);
 }
 
 /** @brief Traffic Class, the octet below the version. */
 EMBED_INLINE uint8_t ip6_traffic_class(const Ip6Ctx *c)
 {
-    return (uint8_t)((idemip_rd32(c->h + IDEMIP_IP6_OFF_VER_TC_FLOW) >> IDEMIP_IP6_TC_SHIFT) & IDEMIP_IP6_TC_MASK);
+    // Explicit cast narrows the read to its width.
+    return (uint8_t)(((uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_OFF_VER_TC_FLOW,
+                                           .width = MMGR_ENDIAN_32) >>
+                      IDEMIP_IP6_TC_SHIFT) &
+                     IDEMIP_IP6_TC_MASK);
 }
 
 /** @brief Flow Label, the low twenty bits of the first word. */
 EMBED_INLINE uint32_t ip6_flow_label(const Ip6Ctx *c)
 {
-    return idemip_rd32(c->h + IDEMIP_IP6_OFF_VER_TC_FLOW) & IDEMIP_IP6_FLOW_MASK;
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_OFF_VER_TC_FLOW,
+                                .width = MMGR_ENDIAN_32) &
+           IDEMIP_IP6_FLOW_MASK;
 }
 
 /**
@@ -72,7 +83,9 @@ EMBED_INLINE uint32_t ip6_flow_label(const Ip6Ctx *c)
  */
 EMBED_INLINE uint16_t ip6_payload_len(const Ip6Ctx *c)
 {
-    return idemip_rd16(c->h + IDEMIP_IP6_OFF_PAYLOAD_LEN);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_OFF_PAYLOAD_LEN,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Next Header: the type of the header immediately following. */
@@ -111,11 +124,13 @@ EMBED_INLINE const uint8_t *ip6_dst(const Ip6Ctx *c)
  */
 EMBED_INLINE void ip6_build(const Ip6Ctx *c)
 {
-    idemip_wr32(c->w + IDEMIP_IP6_OFF_VER_TC_FLOW,
-                ((uint32_t)IDEMIP_IP6_VERSION << IDEMIP_IP6_VER_SHIFT) |
-                    (((uint32_t)c->a->traffic_class & IDEMIP_IP6_TC_MASK) << IDEMIP_IP6_TC_SHIFT) |
-                    (c->a->flow_label & IDEMIP_IP6_FLOW_MASK));
-    idemip_wr16(c->w + IDEMIP_IP6_OFF_PAYLOAD_LEN, c->a->payload_len);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_IP6_OFF_VER_TC_FLOW,
+               .val = ((uint32_t)IDEMIP_IP6_VERSION << IDEMIP_IP6_VER_SHIFT) |
+                      (((uint32_t)c->a->traffic_class & IDEMIP_IP6_TC_MASK) << IDEMIP_IP6_TC_SHIFT) |
+                      (c->a->flow_label & IDEMIP_IP6_FLOW_MASK),
+               .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_IP6_OFF_PAYLOAD_LEN, .val = c->a->payload_len,
+               .width = MMGR_ENDIAN_16);
     c->w[IDEMIP_IP6_OFF_NEXT_HDR] = c->a->next_hdr;
     c->w[IDEMIP_IP6_OFF_HOP_LIMIT] = c->a->hop_limit;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = c->w + IDEMIP_IP6_OFF_SRC, .at = c->a->src,
@@ -127,7 +142,8 @@ EMBED_INLINE void ip6_build(const Ip6Ctx *c)
 /** @brief Write Payload Length (RFC 8200 sec 3). */
 EMBED_INLINE void ip6_set_payload_len(const Ip6Ctx *c)
 {
-    idemip_wr16(c->w + IDEMIP_IP6_OFF_PAYLOAD_LEN, c->v16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_IP6_OFF_PAYLOAD_LEN, .val = c->v16,
+               .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Write Next Header (RFC 8200 sec 3). */
@@ -254,19 +270,27 @@ EMBED_INLINE embed_bool ip6_opt_alert(const Ip6Ctx *c)
 /** @brief Offset of this fragment's data, in bytes, from the start of the fragmentable part. */
 EMBED_INLINE uint16_t ip6_frag_offset_bytes(const Ip6Ctx *c)
 {
-    return (uint16_t)(idemip_rd16(c->h + IDEMIP_IP6_FRAG_OFF_OFFS_M) & IDEMIP_IP6_FRAG_OFF_MASK);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_FRAG_OFF_OFFS_M,
+                                           .width = MMGR_ENDIAN_16) &
+                      IDEMIP_IP6_FRAG_OFF_MASK);
 }
 
 /** @brief True when more fragments follow this one. */
 EMBED_INLINE embed_bool ip6_frag_more(const Ip6Ctx *c)
 {
-    return (idemip_rd16(c->h + IDEMIP_IP6_FRAG_OFF_OFFS_M) & IDEMIP_IP6_FRAG_M) != 0u;
+    // Explicit cast narrows the read to its width.
+    return ((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_FRAG_OFF_OFFS_M,
+                                 .width = MMGR_ENDIAN_16) &
+            IDEMIP_IP6_FRAG_M) != 0u;
 }
 
 /** @brief Identification: the fragments of one original packet share it. */
 EMBED_INLINE uint32_t ip6_frag_ident(const Ip6Ctx *c)
 {
-    return idemip_rd32(c->h + IDEMIP_IP6_FRAG_OFF_IDENT);
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP6_FRAG_OFF_IDENT,
+                                .width = MMGR_ENDIAN_32);
 }
 
 /**
@@ -279,9 +303,11 @@ EMBED_INLINE void ip6_frag_build(const Ip6Ctx *c)
 {
     c->w[IDEMIP_IP6_FRAG_OFF_NEXT_HDR] = c->nh;
     c->w[IDEMIP_IP6_FRAG_OFF_RESERVED] = 0u;
-    idemip_wr16(c->w + IDEMIP_IP6_FRAG_OFF_OFFS_M,
-                (uint16_t)((c->v16 & IDEMIP_IP6_FRAG_OFF_MASK) | (c->more ? IDEMIP_IP6_FRAG_M : 0u)));
-    idemip_wr32(c->w + IDEMIP_IP6_FRAG_OFF_IDENT, c->ident);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_IP6_FRAG_OFF_OFFS_M,
+               .val = (uint16_t)((c->v16 & IDEMIP_IP6_FRAG_OFF_MASK) | (c->more ? IDEMIP_IP6_FRAG_M : 0u)),
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_IP6_FRAG_OFF_IDENT, .val = c->ident,
+               .width = MMGR_ENDIAN_32);
 }
 
 // --- the Routing header (RFC 8200 sec 4.4) ---------------------------------

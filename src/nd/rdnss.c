@@ -14,7 +14,7 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
-#include "src/endian.h" // the option's 32-bit Lifetime, big-endian on the wire
+#include "endian/endian.h" // the option's 32-bit Lifetime, big-endian on the wire
 #include "src/ip/ipv6_defines.h"
 #include "src/nd/rdnss.h"
 
@@ -391,7 +391,9 @@ void idemip_rdnss_option_in(uint8_t *work)
         }
     }
 
-    uint32_t lifetime_s = idemip_rd32(opt + IDEMIP_RDNSS_OPT_OFF_LIFETIME);
+    // Explicit cast narrows the read to its width.
+    uint32_t lifetime_s = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                               .src = opt + IDEMIP_RDNSS_OPT_OFF_LIFETIME, .width = MMGR_ENDIAN_32);
     io->lifetime_s = lifetime_s;
     // The caller's 32-bit reading, extended across its wrap onto the one clock every Expiration-time
     // sits on. sec 6.1 forms that stamp from "the current time", so it is taken here, where one is

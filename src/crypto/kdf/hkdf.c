@@ -12,7 +12,7 @@
 
 #if IDEMIP_ENABLE_HKDF
 
-#include "src/endian.h"
+#include "endian/endian.h"
 
 #include "cellularum_laboro/cellularum_laboro.h" // the length of a text
 
@@ -152,7 +152,8 @@ static embed_bool hkdf_blocks(HkdfWork *set, size_t digest, const uint8_t *prk, 
         if (label != NULL)
         {
             // Explicit cast narrows the length, which is 255 digests at most.
-            idemip_wr16(set->field, (uint16_t)out_len);
+            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->field, .val = (uint16_t)out_len,
+                       .width = MMGR_ENDIAN_16);
             hkdf_take(set, digest, set->field, 2u);
             hkdf_vector(set, digest, (const uint8_t *)label->prefix, hkdf_text(label->prefix),
                         (const uint8_t *)label->label, hkdf_text(label->label));
@@ -188,11 +189,6 @@ embed_bool idemip_hkdf_expand_label(uint8_t *work, size_t digest, const HkdfLabe
         return EMBED_FALSE;
     }
     return hkdf_blocks(HKDF_WORK(work), digest, label->secret, NULL, 0u, label, out, out_len);
-}
-
-void idemip_hkdf_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_HKDF_WORK_BYTES);
 }
 
 EMBED_END_DECLS

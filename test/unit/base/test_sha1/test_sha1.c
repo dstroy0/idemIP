@@ -123,14 +123,3 @@ void test_rfc2202_sec3_the_cases_with_a_key_past_the_block(void)
                 (const uint8_t *)"Test Using Larger Than Block-Size Key and Larger Than One Block-Size Data", 73u,
                 "e8e99d0f45237d786d6bbaa7965c7808bbff1a91");
 }
-
-void test_a_wipe_leaves_nothing_of_the_key(void)
-{
-    fill_bytes(g_key, 0xAAu, 20u);
-    sha1.hmac_begin(WORK, g_key, 20u);
-    sha1.wipe(WORK);
-    for (size_t at = 0u; at < IDEMIP_SHA1_WORK_BYTES; at++)
-    {
-        TEST_ASSERT_EQUAL_HEX8(0u, WORK[at]);
-    }
-}

@@ -106,7 +106,6 @@ void test_the_time_of_aes_cmac_shows_no_secret(void)
     aes_cmac.begin(SET, g_key);
     aes_cmac.take(SET, g_text, 64u);
     expect(mac64, aes_cmac.finish(SET), sizeof mac64);
-    aes_cmac.wipe(SET);
 }
 
 #if IDEMIP_ENABLE_AES_CTR || IDEMIP_ENABLE_AES_GCM || IDEMIP_ENABLE_AES_CCM || IDEMIP_ENABLE_CHACHA20_POLY1305 ||      \
@@ -143,7 +142,6 @@ void test_the_time_of_aes_ctr_shows_no_secret(void)
         const size_t len = secret_hex(g_text, "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51");
         TEST_ASSERT_TRUE(aes_ctr.crypt(SET, counter, 16u, g_text, g_text, len));
         expect_hex(sealed[row], g_text, len);
-        aes_ctr.wipe(SET);
     }
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_AES_CTR is 0");
@@ -175,7 +173,6 @@ static void expect_record(const AeadNs *mode, const char *key, const char *nonce
     expect_hex(plain, g_text, len);
     tag[15] ^= 1u;
     TEST_ASSERT_FALSE(mode->open(SET, &record, tag));
-    mode->wipe(SET);
 }
 #endif
 
@@ -225,7 +222,6 @@ void test_the_time_of_aes_gcm_in_parts_shows_no_secret(void)
                                  "8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f662",
                    g_text, len);
     }
-    aes_gcm.wipe(SET);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_AES_GCM is 0");
 #endif
@@ -255,7 +251,6 @@ void test_the_time_of_chacha20_shows_no_secret(void)
     expect_hex("76b8e0ada0f13d90405d6ae55386bd28bdd219b8a08ded1aa836efcc8b770dc7"
                "da41597c5157488d7724e03fb8d84a376a43b8f41518a11cc387b669b2ee6586",
                g_text, IDEMIP_CHACHA20_BLOCK);
-    chacha20.wipe(SET);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_CHACHA20_POLY1305 is 0");
 #endif
@@ -271,7 +266,6 @@ void test_the_time_of_poly1305_shows_no_secret(void)
     poly1305.take(SET, g_text,
                   secret_hex(g_text, "43727970746f6772617068696320466f72756d2052657365617263682047726f7570"));
     expect_hex("a8061dc1305136c6c22b8baf0c0127a9", poly1305.finish(SET), IDEMIP_POLY1305_LEN);
-    poly1305.wipe(SET);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_CHACHA20_POLY1305 is 0");
 #endif
@@ -309,7 +303,6 @@ void test_the_time_of_an_openssh_packet_shows_no_secret(void)
         // a refusal writes nothing, so the text of the first turn stays
         TEST_ASSERT_EQUAL_HEX8_ARRAY(packet + 4, g_text, sizeof packet - 4u);
     }
-    chacha20_poly1305_ssh.wipe(SET);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_CHACHA20_POLY1305 is 0");
 #endif
@@ -330,7 +323,6 @@ void test_the_time_of_hkdf_shows_no_secret(void)
     TEST_ASSERT_TRUE(hkdf.expand(SET, sizeof prk, prk, info, info_len, okm, sizeof okm));
     expect_hex("077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5", prk, sizeof prk);
     expect_hex("3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865", okm, sizeof okm);
-    hkdf.wipe(SET);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_HKDF is 0");
 #endif
@@ -349,7 +341,6 @@ void test_the_time_of_the_counter_kdf_shows_no_secret(void)
     secret_mark(g_key, 32u);
     TEST_ASSERT_TRUE(kdf_counter.derive(SET, g_key, 32u, text + 4, 3u, out, sizeof out));
     expect(want, out, sizeof out);
-    kdf_counter.wipe(SET);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_KDF_COUNTER is 0");
 #endif
@@ -402,7 +393,6 @@ void test_the_time_of_the_drbg_shows_no_secret(void)
     hmac_drbg.begin(work, NULL, 0u);
     TEST_ASSERT_TRUE(hmac_drbg.draw(work, SET, out, sizeof out));
     expect(want, out, sizeof out);
-    hmac_drbg.wipe(work);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_HMAC_DRBG is 0");
 #endif
@@ -424,7 +414,6 @@ void test_the_time_of_the_chacha20_generator_shows_no_secret(void)
     TEST_ASSERT_TRUE(chacha20_rng.fill(SET, out[1], sizeof out[1]));
     expect(want[0], out[0], sizeof out[0]);
     expect(want[1], out[1], sizeof out[1]);
-    chacha20_rng.wipe(SET);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_CHACHA20_RNG is 0");
 #endif
@@ -445,7 +434,6 @@ void test_the_time_of_x25519_shows_no_secret(void)
     expect_hex("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a", out, sizeof out);
     EMBED_CALL(memor.set, MemoriaCfg, .dst = point, .val = 0, .bytes = sizeof point);
     TEST_ASSERT_FALSE(x25519.shared(SET, g_key, point, out));
-    x25519.wipe(SET);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_X25519 is 0");
 #endif
@@ -468,7 +456,6 @@ void test_the_time_of_an_ed25519_signature_shows_no_secret(void)
     expect_hex("92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da"
                "085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00",
                out, sizeof out);
-    ed25519.wipe(work);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_ED25519 is 0");
 #endif
@@ -493,7 +480,6 @@ void test_the_time_of_dh_group14_shows_no_secret(void)
     expect(want[0], out, sizeof out);
     TEST_ASSERT_TRUE(dh_group14.shared(work, g_key, 32u, want[0], out));
     expect(want[1], out, sizeof out);
-    dh_group14.wipe(work);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_DH_GROUP14 is 0");
 #endif
@@ -577,7 +563,6 @@ void test_the_time_of_an_rsa_signature_shows_no_secret(void)
     expect(want[0], out, sizeof out);
     TEST_ASSERT_TRUE(rsa.pss_sign(work, &key, &message, noise, out));
     expect(want[1], out, sizeof out);
-    rsa.wipe(work);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_RSA is 0");
 #endif
@@ -726,7 +711,6 @@ void test_the_time_of_hmac_md5_shows_no_secret(void)
     md5.hmac_begin(SET, secret(g_key, HMAC2_KEY, sizeof HMAC2_KEY), sizeof HMAC2_KEY);
     md5.take(SET, secret(g_text, HMAC_TEXT, HMAC_TEXT_LEN), HMAC_TEXT_LEN);
     expect(mac, md5.hmac_finish(SET), sizeof mac);
-    md5.wipe(SET);
 }
 
 // RFC 2202 sec 3, test case 2 of HMAC-SHA-1.
@@ -737,7 +721,6 @@ void test_the_time_of_hmac_sha1_shows_no_secret(void)
     sha1.hmac_begin(SET, secret(g_key, HMAC2_KEY, sizeof HMAC2_KEY), sizeof HMAC2_KEY);
     sha1.take(SET, secret(g_text, HMAC_TEXT, HMAC_TEXT_LEN), HMAC_TEXT_LEN);
     expect(mac, sha1.hmac_finish(SET), sizeof mac);
-    sha1.wipe(SET);
 }
 
 // The cases of RFC 4231, which include a key longer than the block of each hash.
@@ -751,7 +734,6 @@ void test_the_time_of_hmac_sha2_shows_no_secret(void)
         sha256.hmac_begin(SET, key, one->key_len);
         sha256.take(SET, text, one->text_len);
         expect(one->sha256, sha256.hmac_finish(SET), one->cut ? one->cut : IDEMIP_SHA256_LEN);
-        sha256.stream_wipe(SET);
 #if IDEMIP_ENABLE_SHA512
         sha512.hmac_begin384(SET, key, one->key_len);
         sha512.take(SET, text, one->text_len);
@@ -759,7 +741,6 @@ void test_the_time_of_hmac_sha2_shows_no_secret(void)
         sha512.hmac_begin(SET, key, one->key_len);
         sha512.take(SET, text, one->text_len);
         expect(one->sha512, sha512.hmac_finish(SET), one->cut ? one->cut : IDEMIP_SHA512_LEN);
-        sha512.wipe(SET);
 #endif
     }
 }
@@ -782,7 +763,6 @@ void test_the_time_of_the_sponge_shows_no_secret(void)
     expect(digest, out, sizeof digest);
     TEST_ASSERT_TRUE(sha3.xof(SET, IDEMIP_SHAKE128_RATE, text, sizeof ABC, out, sizeof out));
     expect(output, out, sizeof output);
-    sha3.wipe(SET);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_SHA3 is 0");
 #endif
@@ -797,7 +777,6 @@ void test_the_time_of_md4_shows_no_secret(void)
     md4.begin(SET);
     md4.take(SET, secret(g_text, ABC, sizeof ABC), sizeof ABC);
     expect(digest, md4.finish(SET), sizeof digest);
-    md4.wipe(SET);
 #else
     TEST_IGNORE_MESSAGE("IDEMIP_ENABLE_MD4 is 0");
 #endif

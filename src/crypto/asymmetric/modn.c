@@ -238,12 +238,13 @@ void idemip_modn_read(uint32_t *out, uint32_t words, const uint8_t *in, size_t l
         if (left >= 4u)
         {
             left -= 4u;
-            word = idemip_rd32(in + left);
+            // Explicit cast narrows the read to its width.
+            word = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = in + left, .width = MMGR_ENDIAN_32);
         }
         else if (left != 0u)
         {
             // The octets in front of the last whole word are the high ones. Explicit cast narrows three octets at most.
-            word = (uint32_t)idemip_rd_be(in, left);
+            word = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = in, .width = (mmgr_endian_width)(left));
             left = 0u;
         }
         else
@@ -265,7 +266,7 @@ void idemip_modn_write(uint8_t *out, size_t len, const uint32_t *in)
     for (; left >= 4u; at++)
     {
         left -= 4u;
-        idemip_wr32(out + left, in[at]);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + left, .val = in[at], .width = MMGR_ENDIAN_32);
     }
     // The octets in front of the first whole word.
     for (uint32_t shift = 0u; left > 0u; shift += 8u)

@@ -142,15 +142,23 @@ static uint16_t wire_ctx(const WireArgs *args)
 {
     mmgr_buf_zero(g_wire, sizeof g_wire);
     uint16_t hdr = (uint16_t)(IDEMIP_TCP_HDR_LEN + args->opts_len);
-    idemip_wr16(g_wire + IDEMIP_TCP_OFF_SRC_PORT, 40000u);
-    idemip_wr16(g_wire + IDEMIP_TCP_OFF_DST_PORT, 80u);
-    idemip_wr32(g_wire + IDEMIP_TCP_OFF_SEQ, args->s);
-    idemip_wr32(g_wire + IDEMIP_TCP_OFF_ACK, args->a);
-    idemip_wr16(g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS,
-                (uint16_t)(((uint16_t)IDEMIP_TCP_DOFF_FROM_BYTES(hdr) << IDEMIP_TCP_DOFF_SHIFT) | args->flags));
-    idemip_wr16(g_wire + IDEMIP_TCP_OFF_WINDOW, args->win);
-    idemip_wr16(g_wire + IDEMIP_TCP_OFF_CKSUM, 0u);
-    idemip_wr16(g_wire + IDEMIP_TCP_OFF_URGENT, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_SRC_PORT, .val = 40000u,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_DST_PORT, .val = 80u,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_SEQ, .val = args->s,
+               .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_ACK, .val = args->a,
+               .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS,
+               .val = (uint16_t)(((uint16_t)IDEMIP_TCP_DOFF_FROM_BYTES(hdr) << IDEMIP_TCP_DOFF_SHIFT) | args->flags),
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_WINDOW, .val = args->win,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_CKSUM, .val = 0u,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_URGENT, .val = 0u,
+               .width = MMGR_ENDIAN_16);
     if (args->opts_len != 0)
     {
         EMBED_CALL(proxim.read, ProximusCfg, .dst = g_wire + IDEMIP_TCP_OFF_OPTIONS, .at = args->opts,
@@ -160,9 +168,14 @@ static uint16_t wire_ctx(const WireArgs *args)
     {
         EMBED_CALL(proxim.read, ProximusCfg, .dst = g_wire + hdr, .at = args->data, .size = args->data_len);
     }
+    // Explicit cast narrows the read to its width.
     uint16_t total = (uint16_t)(hdr + args->data_len);
-    idemip_wr16(g_wire + IDEMIP_TCP_OFF_CKSUM,
-                idemip_tcp_cksum_compute(g_wire, total, idemip_rd32(g_remote), idemip_rd32(g_local)));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_CKSUM,
+               .val = idemip_tcp_cksum_compute(
+                   g_wire, total,
+                   (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_remote, .width = MMGR_ENDIAN_32),
+                   (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_local, .width = MMGR_ENDIAN_32)),
+               .width = MMGR_ENDIAN_16);
     return total;
 }
 
@@ -333,14 +346,14 @@ void test_parse_refuses_a_data_offset_that_names_no_header(void)
 {
     TcpIn.clear(work_a);
     uint16_t total = wire(100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 4096u, NULL, 0u, NULL, 0u);
-    idemip_wr16(g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS,
-                (uint16_t)((4u << IDEMIP_TCP_DOFF_SHIFT) | (uint16_t)IDEMIP_TCP_SYN));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS,
+               .val = (uint16_t)((4u << IDEMIP_TCP_DOFF_SHIFT) | (uint16_t)IDEMIP_TCP_SYN), .width = MMGR_ENDIAN_16);
     aim_parse(work_a, total, 0u);
     TcpIn.parse(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
 
-    idemip_wr16(g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS,
-                (uint16_t)((10u << IDEMIP_TCP_DOFF_SHIFT) | (uint16_t)IDEMIP_TCP_SYN));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS,
+               .val = (uint16_t)((10u << IDEMIP_TCP_DOFF_SHIFT) | (uint16_t)IDEMIP_TCP_SYN), .width = MMGR_ENDIAN_16);
     aim_parse(work_a, total, 0u);
     TcpIn.parse(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);

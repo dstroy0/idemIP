@@ -8,9 +8,9 @@
 
 #include "src/idemip_config.h" // the entry point: the widths
 
+#include "endian/endian.h"
 #include "src/crypto/cipher/aes_ctr.h"
 #include "src/crypto/mix.h"
-#include "src/endian.h"
 
 #if IDEMIP_ENABLE_AES_CTR
 
@@ -84,16 +84,18 @@ embed_bool idemip_aes_ctr_crypt(uint8_t *work, uint8_t *counter, uint32_t width,
     const uint32_t high_width = width - low_width;
     const uint64_t low_mask = ~0ull >> (64u - (low_width << 3));
     const uint64_t high_mask = (high_width == 0u) ? 0u : (~0ull >> (64u - (high_width << 3)));
-    uint64_t high = idemip_rd64(counter);
-    uint64_t low = idemip_rd64(counter + 8);
+    uint64_t high = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = counter, .width = MMGR_ENDIAN_64);
+    uint64_t low = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = counter + 8, .width = MMGR_ENDIAN_64);
     while (left != 0u)
     {
         const size_t now = (left < AES_CTR_OCTETS) ? left : AES_CTR_OCTETS;
         const size_t blocks = (now + IDEMIP_AES_BLOCK - 1u) / IDEMIP_AES_BLOCK;
         for (size_t block = 0u; block < blocks; block++)
         {
-            idemip_wr64(set->stream + (block * IDEMIP_AES_BLOCK), high);
-            idemip_wr64(set->stream + (block * IDEMIP_AES_BLOCK) + 8u, low);
+            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->stream + (block * IDEMIP_AES_BLOCK), .val = high,
+                       .width = MMGR_ENDIAN_64);
+            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->stream + (block * IDEMIP_AES_BLOCK) + 8u, .val = low,
+                       .width = MMGR_ENDIAN_64);
             aes_ctr_step(&high, &low, high_mask, low_mask);
         }
         aes.encrypt(AES_CIPHER(set), set->stream, set->stream, blocks);
@@ -102,14 +104,9 @@ embed_bool idemip_aes_ctr_crypt(uint8_t *work, uint8_t *counter, uint32_t width,
         to += now;
         left -= now;
     }
-    idemip_wr64(counter, high);
-    idemip_wr64(counter + 8, low);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = counter, .val = high, .width = MMGR_ENDIAN_64);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = counter + 8, .val = low, .width = MMGR_ENDIAN_64);
     return EMBED_TRUE;
-}
-
-void idemip_aes_ctr_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_AES_CTR_WORK_BYTES);
 }
 
 EMBED_END_DECLS

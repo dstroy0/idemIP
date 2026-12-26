@@ -361,17 +361,23 @@ static void tcp_in_accecn_option(TcpInOpts *opts, const uint8_t *opt, uint8_t ki
     opts->accecn_fields = 0u;
     if (count > 0u)
     {
-        *(order1 ? &opts->accecn_e1b : &opts->accecn_e0b) = idemip_rd24(field);
+        // Explicit cast narrows the read to its width.
+        *(order1 ? &opts->accecn_e1b : &opts->accecn_e0b) =
+            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = field, .width = MMGR_ENDIAN_24);
         opts->accecn_fields |= order1 ? (uint8_t)IDEMIP_TCP_ACCECN_E1B : (uint8_t)IDEMIP_TCP_ACCECN_E0B;
     }
     if (count > 1u)
     {
-        opts->accecn_ceb = idemip_rd24(field + IDEMIP_TCP_OPT_ACCECN_FIELD);
+        // Explicit cast narrows the read to its width.
+        opts->accecn_ceb = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                .src = field + IDEMIP_TCP_OPT_ACCECN_FIELD, .width = MMGR_ENDIAN_24);
         opts->accecn_fields |= (uint8_t)IDEMIP_TCP_ACCECN_CEB;
     }
     if (count > 2u)
     {
-        *(order1 ? &opts->accecn_e0b : &opts->accecn_e1b) = idemip_rd24(field + (2u * IDEMIP_TCP_OPT_ACCECN_FIELD));
+        // Explicit cast narrows the read to its width.
+        *(order1 ? &opts->accecn_e0b : &opts->accecn_e1b) = (uint32_t)EMBED_CALL(
+            magna_extremitas.rd, EndianCfg, .src = field + (2u * IDEMIP_TCP_OPT_ACCECN_FIELD), .width = MMGR_ENDIAN_24);
         opts->accecn_fields |= order1 ? (uint8_t)IDEMIP_TCP_ACCECN_E0B : (uint8_t)IDEMIP_TCP_ACCECN_E1B;
     }
 }
@@ -395,8 +401,8 @@ void idemip_tcp_in_parse(uint8_t *work)
     }
     TcpInIo *io = TCP_IN_IO(work);
     io->status = IDEMIP_ERR;
-    io->seg = (TcpInSegArgs){0};
-    io->opts = (TcpInOpts){0};
+    mmgr_buf_zero(&io->seg, sizeof io->seg);
+    mmgr_buf_zero(&io->opts, sizeof io->opts);
     if (TCP_IN_CTX(work)->ready != TCP_IN_READY || io->parse_args.seg == NULL || io->parse_args.local_ip == NULL ||
         io->parse_args.remote_ip == NULL)
     {
@@ -423,9 +429,12 @@ void idemip_tcp_in_parse(uint8_t *work)
         return;
     }
 
+    // Explicit cast narrows the read to its width.
     uint16_t flags = idemip_tcp_flags(h);
 #if IDEMIP_ENABLE_TCP_ACCECN
-    flags |= (uint16_t)(idemip_rd16(h + IDEMIP_TCP_OFF_OFFS_FLAGS) & IDEMIP_TCP_AE);
+    flags |= (uint16_t)((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = h + IDEMIP_TCP_OFF_OFFS_FLAGS,
+                                             .width = MMGR_ENDIAN_16) &
+                        IDEMIP_TCP_AE);
 #endif
     uint16_t data = (uint16_t)((size_t)io->parse_args.len - hdr);
     uint32_t len = (uint32_t)data;
@@ -496,8 +505,12 @@ void idemip_tcp_in_parse(uint8_t *work)
             for (uint8_t b = 0u; b < io->opts.sack_blocks; b++)
             {
                 const uint8_t *edge = w.opt + IDEMIP_TCP_OPT_OFF_DATA + ((size_t)b << IDEMIP_TCP_SACK_BLOCK_SHIFT);
-                io->opts.sack_left[b] = idemip_rd32(edge);
-                io->opts.sack_right[b] = idemip_rd32(edge + 4u);
+                // Explicit cast narrows the read to its width.
+                io->opts.sack_left[b] =
+                    (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = edge, .width = MMGR_ENDIAN_32);
+                // Explicit cast narrows the read to its width.
+                io->opts.sack_right[b] =
+                    (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = edge + 4u, .width = MMGR_ENDIAN_32);
             }
             io->opts.present |= (uint8_t)IDEMIP_TCP_IN_OPT_SACK;
         }
@@ -1065,14 +1078,14 @@ static void tcp_in_to_listen(TcpInIo *io)
         io->ctl.tw.on = EMBED_FALSE;
 #if IDEMIP_ENABLE_TCP_ACCECN
         // RFC 9768 sec 3.1.2 has a host in TIME-WAIT "ignore any previous state about the negotiation of AccECN".
-        io->ctl.accecn = (TcpPcbAccecn){0};
+        mmgr_buf_zero(&io->ctl.accecn, sizeof io->ctl.accecn);
 #endif
         // The SYN,ACK has no more retransmissions.
         io->ctl.rtx_deadline = (uint32_t)IDEMIP_TCP_TIMER_OFF;
         io->ctl.nrtx = 0u;
 #if IDEMIP_ENABLE_TCP_AO
         // Only a connection without the option opens again.
-        io->ctl.ao = (TcpPcbAo){0};
+        mmgr_buf_zero(&io->ctl.ao, sizeof io->ctl.ao);
 #endif
         io->state = IDEMIP_TCP_STATE_TIME_WAIT;
         io->res.act |= IDEMIP_TCP_IN_ACT_TIME_WAIT | IDEMIP_TCP_IN_ACT_FLUSH;
@@ -2742,7 +2755,7 @@ void idemip_tcp_accecn_option_put(const TcpPcbAccecn *state, uint8_t *at, uint8_
         {
             value = state->r_e1b;
         }
-        idemip_wr24(field, value);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = field, .val = value, .width = MMGR_ENDIAN_24);
         field += IDEMIP_TCP_OPT_ACCECN_FIELD;
     }
 }

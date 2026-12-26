@@ -136,7 +136,7 @@ static embed_bool entropy_samples(EntropyWork *set, uint8_t *out, size_t count)
 
 void idemip_entropy_source_begin(uint8_t *work, EntropyNoise noise)
 {
-    idemip_entropy_source_wipe(work);
+    mmgr_buf_zero(work, IDEMIP_ENTROPY_SOURCE_WORK_BYTES);
     ENTROPY_WORK(work)->noise = noise;
 }
 
@@ -208,11 +208,6 @@ EntropyState idemip_entropy_source_state(const uint8_t *work)
 {
     // Explicit cast gives the octet its enumeration. Each write of it is an EntropyState.
     return (EntropyState)((const EntropyWork *)(const void *)work)->state;
-}
-
-void idemip_entropy_source_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_ENTROPY_SOURCE_WORK_BYTES);
 }
 
 EMBED_END_DECLS

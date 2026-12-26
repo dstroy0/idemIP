@@ -232,7 +232,10 @@ static void subs_start(uint8_t *work, uint8_t index)
 
 static uint64_t subs_top(const uint8_t *addr)
 {
-    return ((uint64_t)idemip_rd32(addr) << 32) | idemip_rd32(addr + 4u);
+    // Explicit cast narrows the read to its width.
+    return ((uint64_t)(uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = addr, .width = MMGR_ENDIAN_32)
+            << 32) |
+           (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = addr + 4u, .width = MMGR_ENDIAN_32);
 }
 
 // The subnets that a prefix of @p len bits has, less one.
@@ -263,8 +266,8 @@ static embed_bool subs_make(const SubsPrefix *row, uint8_t number, uint8_t *subn
     const uint64_t top = subs_top(row->is.prefix) | at;
     mmgr_buf_zero(subnet, IDEMIP_IP6_ADDR_LEN);
     // Explicit casts narrow the two halves of the prefix.
-    idemip_wr32(subnet, (uint32_t)(top >> 32));
-    idemip_wr32(subnet + 4u, (uint32_t)top);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = subnet, .val = (uint32_t)(top >> 32), .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = subnet + 4u, .val = (uint32_t)top, .width = MMGR_ENDIAN_32);
     return EMBED_TRUE;
 }
 
@@ -394,7 +397,10 @@ static void subs_mask(uint8_t *out, const uint8_t *prefix, uint8_t len)
 
 static SubsName subs_read(const Dhcp6Prefix *from, uint8_t netif)
 {
-    SubsName name = {.len = from->len, .netif = netif};
+    SubsName name;
+    mmgr_buf_zero(&name, sizeof name);
+    name.len = from->len;
+    name.netif = netif;
     subs_mask(name.prefix, from->prefix, from->len);
 #if IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
     if (from->excluded_len > from->len)
@@ -432,7 +438,8 @@ static SubsPrefix *subs_place(SubsCtx *ctx, const SubsName *name)
     }
     if (spare != NULL)
     {
-        *spare = (SubsPrefix){.is = *name};
+        mmgr_buf_zero(spare, sizeof *spare);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &spare->is, .src = name, .bytes = sizeof spare->is);
     }
     return spare;
 }
@@ -635,7 +642,7 @@ void idemip_ip6_subnets_generate(uint8_t *work)
     // RFC 4291 Appendix A has the octets FF and FE in the middle of the hardware address for its EUI-64 identifier.
     static const uint8_t middle[2] = {0xFFu, 0xFEu};
     uint8_t time[8];
-    idemip_wr64(time, args->time);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = time, .val = args->time, .width = MMGR_ENDIAN_64);
     sha1.begin(args->scratch);
     sha1.take(args->scratch, time, sizeof time);
     sha1.take(args->scratch, args->mac, IDEMIP_MAC_LEN / 2u);

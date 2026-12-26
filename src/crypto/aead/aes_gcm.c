@@ -12,8 +12,8 @@
 
 #if IDEMIP_ENABLE_AES_GCM
 
+#include "endian/endian.h"
 #include "src/crypto/reveal.h"
-#include "src/endian.h"
 
 EMBED_BEGIN_DECLS
 
@@ -51,8 +51,8 @@ EMBED_STATIC_ASSERT(sizeof(GcmWork) == IDEMIP_AES_GCM_WORK_BYTES,
 // End a record in parts. Only begin starts one more.
 static void gcm_over(GcmWork *set)
 {
-    idemip_wr64(set->aad_len, 0u);
-    idemip_wr64(set->len, GCM_OVER);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->aad_len, .val = 0u, .width = MMGR_ENDIAN_64);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->len, .val = GCM_OVER, .width = MMGR_ENDIAN_64);
 }
 
 // SP 800-38D sec 5.1: "The underlying block cipher shall be approved, the block size shall be 128 bits, and the key
@@ -96,7 +96,8 @@ static void gcm_counter(GcmWork *set, const AeadRecord *record, uint32_t count)
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = set->counter, .at = record->nonce,
                .size = (size_t)IDEMIP_AEAD_NONCE_LEN);
-    idemip_wr32(set->counter + IDEMIP_AEAD_NONCE_LEN, count);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->counter + IDEMIP_AEAD_NONCE_LEN, .val = count,
+               .width = MMGR_ENDIAN_32);
 }
 
 // SP 800-38D sec 7.1 steps 5 and 6 and SP 800-38D sec 7.2 steps 6 and 7: the tag of the text that is in the hash, in
@@ -104,11 +105,12 @@ static void gcm_counter(GcmWork *set, const AeadRecord *record, uint32_t count)
 // nonce, and it then has the value 2, which is the first one of the text.
 static void gcm_tag_end(GcmWork *set, uint64_t aad_len, uint64_t len)
 {
-    idemip_wr64(set->tag, aad_len << 3);
-    idemip_wr64(set->tag + 8, len << 3);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->tag, .val = aad_len << 3, .width = MMGR_ENDIAN_64);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->tag + 8, .val = len << 3, .width = MMGR_ENDIAN_64);
     ghash.take(GCM_HASH(set), set->tag, IDEMIP_AEAD_TAG_LEN);
     ghash.value(GCM_HASH(set), set->tag);
-    idemip_wr32(set->counter + IDEMIP_AEAD_NONCE_LEN, 1u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->counter + IDEMIP_AEAD_NONCE_LEN, .val = 1u,
+               .width = MMGR_ENDIAN_32);
     (void)aes_ctr.crypt(GCM_MODE(set), set->counter, GCM_COUNTER, set->tag, set->tag, IDEMIP_AEAD_TAG_LEN);
 }
 
@@ -184,8 +186,8 @@ embed_bool idemip_aes_gcm_begin(uint8_t *work, const AeadRecord *record)
     gcm_counter(set, record, 1u);
     ghash.begin(GCM_HASH(set));
     ghash.take(GCM_HASH(set), record->aad, record->aad_len);
-    idemip_wr64(set->aad_len, record->aad_len);
-    idemip_wr64(set->len, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->aad_len, .val = record->aad_len, .width = MMGR_ENDIAN_64);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->len, .val = 0u, .width = MMGR_ENDIAN_64);
     return EMBED_TRUE;
 }
 
@@ -194,15 +196,15 @@ embed_bool idemip_aes_gcm_begin(uint8_t *work, const AeadRecord *record)
 embed_bool idemip_aes_gcm_take(uint8_t *work, const uint8_t *in, size_t len)
 {
     GcmWork *const set = GCM_WORK(work);
-    const uint64_t before = idemip_rd64(set->len);
-    if (idemip_rd64(set->aad_len) == GCM_RIGHT || (before % IDEMIP_AES_BLOCK) != 0u ||
-        (uint64_t)len > GCM_TEXT_MAX - before)
+    const uint64_t before = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = set->len, .width = MMGR_ENDIAN_64);
+    if (EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = set->aad_len, .width = MMGR_ENDIAN_64) == GCM_RIGHT ||
+        (before % IDEMIP_AES_BLOCK) != 0u || (uint64_t)len > GCM_TEXT_MAX - before)
     {
         gcm_over(set);
         return EMBED_FALSE;
     }
     ghash.take(GCM_HASH(set), in, len);
-    idemip_wr64(set->len, before + len);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->len, .val = before + len, .width = MMGR_ENDIAN_64);
     return EMBED_TRUE;
 }
 
@@ -210,8 +212,8 @@ embed_bool idemip_aes_gcm_take(uint8_t *work, const uint8_t *in, size_t len)
 embed_bool idemip_aes_gcm_check(uint8_t *work, const uint8_t *tag)
 {
     GcmWork *const set = GCM_WORK(work);
-    const uint64_t aad_len = idemip_rd64(set->aad_len);
-    const uint64_t len = idemip_rd64(set->len);
+    const uint64_t aad_len = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = set->aad_len, .width = MMGR_ENDIAN_64);
+    const uint64_t len = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = set->len, .width = MMGR_ENDIAN_64);
     gcm_over(set);
     if (aad_len == GCM_RIGHT || len == GCM_OVER)
     {
@@ -224,8 +226,8 @@ embed_bool idemip_aes_gcm_check(uint8_t *work, const uint8_t *tag)
     {
         return EMBED_FALSE;
     }
-    idemip_wr64(set->aad_len, GCM_RIGHT);
-    idemip_wr64(set->len, len);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->aad_len, .val = GCM_RIGHT, .width = MMGR_ENDIAN_64);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->len, .val = len, .width = MMGR_ENDIAN_64);
     return EMBED_TRUE;
 }
 
@@ -234,25 +236,17 @@ embed_bool idemip_aes_gcm_check(uint8_t *work, const uint8_t *tag)
 embed_bool idemip_aes_gcm_part(uint8_t *work, const uint8_t *in, uint8_t *out, size_t len)
 {
     GcmWork *const set = GCM_WORK(work);
-    const uint64_t left = idemip_rd64(set->len);
-    if (idemip_rd64(set->aad_len) != GCM_RIGHT || (uint64_t)len > left ||
-        ((len % IDEMIP_AES_BLOCK) != 0u && (uint64_t)len != left))
+    const uint64_t left = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = set->len, .width = MMGR_ENDIAN_64);
+    if (EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = set->aad_len, .width = MMGR_ENDIAN_64) != GCM_RIGHT ||
+        (uint64_t)len > left || ((len % IDEMIP_AES_BLOCK) != 0u && (uint64_t)len != left))
     {
         gcm_over(set);
         return EMBED_FALSE;
     }
     // GCM_TEXT_MAX has fewer blocks than the counter has values.
     (void)aes_ctr.crypt(GCM_MODE(set), set->counter, GCM_COUNTER, in, out, len);
-    idemip_wr64(set->len, left - len);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->len, .val = left - len, .width = MMGR_ENDIAN_64);
     return EMBED_TRUE;
-}
-
-// SP 800-38D sec 5.1: "The key shall be secret and shall be used exclusively for GCM with the chosen block cipher."
-// SP 800-38D sec 5.3: "The intermediate values in the execution of the GCM functions shall be secret." The working set
-// has all of them, and this call clears it.
-void idemip_aes_gcm_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_AES_GCM_WORK_BYTES);
 }
 
 EMBED_END_DECLS

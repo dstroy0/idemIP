@@ -417,17 +417,22 @@ static uint16_t fill_tcp(unsigned slot, uint32_t seq, uint32_t ack, uint8_t flag
     idemip_ip4_build(ip, &fields);
 
     uint8_t *seg = ip + IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_SRC_PORT, 5000u);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_DST_PORT, 5001u);
-    idemip_wr32(seg + IDEMIP_TCP_OFF_SEQ, seq);
-    idemip_wr32(seg + IDEMIP_TCP_OFF_ACK, ack);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_OFFS_FLAGS,
-                (uint16_t)(((uint16_t)IDEMIP_TCP_DOFF_MIN << IDEMIP_TCP_DOFF_SHIFT) | flags));
-    idemip_wr16(seg + IDEMIP_TCP_OFF_WINDOW, (uint16_t)IDEMIP_TCP_WND);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SRC_PORT, .val = 5000u,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_DST_PORT, .val = 5001u,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SEQ, .val = seq, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_ACK, .val = ack, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_OFFS_FLAGS,
+               .val = (uint16_t)(((uint16_t)IDEMIP_TCP_DOFF_MIN << IDEMIP_TCP_DOFF_SHIFT) | flags),
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_WINDOW, .val = (uint16_t)IDEMIP_TCP_WND,
+               .width = MMGR_ENDIAN_16);
     fill_bytes(seg + IDEMIP_TCP_HDR_LEN, 0x5A, data_len);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_CKSUM, 0u);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_CKSUM,
-                idemip_tcp_cksum_compute(seg, (size_t)IDEMIP_TCP_HDR_LEN + data_len, REMOTE_IP4, LOCAL_IP4));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM,
+               .val = idemip_tcp_cksum_compute(seg, (size_t)IDEMIP_TCP_HDR_LEN + data_len, REMOTE_IP4, LOCAL_IP4),
+               .width = MMGR_ENDIAN_16);
     return (uint16_t)(IDEMIP_ETH_OFF_PAYLOAD + IDEMIP_IP4_HDR_BYTES(IDEMIP_IP4_IHL_MIN) + IDEMIP_TCP_HDR_LEN +
                       data_len);
 }
@@ -1494,7 +1499,7 @@ void test_the_flush_phase_sends_the_acknowledgment_the_batch_aggregated(void)
     // Static, because the TCP borrow keeps this address after the call returns.
     static uint8_t local[IDEMIP_TCP_PCB_ADDR_BYTES];
     mmgr_buf_zero(local, sizeof local);
-    idemip_wr32(local, LOCAL_IP4);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = LOCAL_IP4, .width = MMGR_ENDIAN_32);
     tp->listen_args.ip = local;
     tp->listen_args.port = 5001u;
     tp->listen_args.zone = 0u;

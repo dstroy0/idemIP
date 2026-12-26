@@ -179,7 +179,7 @@ static void arp_row_free(uint8_t *work, uint8_t i)
         p->state = (uint8_t)ARP_HOLD_RECLAIM;
         h = next;
     }
-    *e = (ArpEntry){0};
+    mmgr_buf_zero(e, sizeof *e);
     e->pending = ARP_NONE;
 }
 
@@ -225,7 +225,7 @@ static uint8_t arp_row_take(uint8_t *work, uint32_t now_ms)
 static void arp_row_open(uint8_t *work, uint8_t i, uint16_t pro, uint32_t spa, uint32_t now_ms)
 {
     ArpEntry *e = ARP_AT(work, i);
-    *e = (ArpEntry){0};
+    mmgr_buf_zero(e, sizeof *e);
     e->pro = pro;
     e->spa = spa;
     e->used_ms = now_ms;
@@ -427,7 +427,7 @@ static embed_bool arp_report_reclaim(uint8_t *work)
         io->desc = p->desc;
         io->len = p->len;
         io->ip = p->spa;
-        *p = (ArpPending){0};
+        mmgr_buf_zero(p, sizeof *p);
         // Not measured on the empty arm: the count rises with the hold that is being given back
         // here, so it cannot be at zero while one is in hand. It is written because the count is what
         // idemip_arp_queue reads to refuse a packet, and a count that wrapped would refuse every one.
@@ -860,7 +860,7 @@ void idemip_arp_dequeue(uint8_t *work)
         io->state = IDEMIP_ARP_STATE_STABLE;
         io->netif = e->netif;
         io->mac = e->sha;
-        *p = (ArpPending){0};
+        mmgr_buf_zero(p, sizeof *p);
         // Not measured on the empty arm: the count rises with the hold that is being given back
         // here, so it cannot be at zero while one is in hand. It is written because the count is what
         // idemip_arp_queue reads to refuse a packet, and a count that wrapped would refuse every one.

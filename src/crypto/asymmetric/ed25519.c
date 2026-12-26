@@ -282,7 +282,7 @@ static void ed_base(EdWork *set, const uint8_t *scalar)
     for (uint32_t left = ED_COLUMNS; left > 0u; left--)
     {
         const uint32_t wanted = ed_column(scalar, left - 1u);
-        set->addend = ed_table[0];
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &set->addend, .src = &ed_table[0], .bytes = sizeof set->addend);
         for (uint32_t entry = 1u; entry < ED_ENTRIES; entry++)
         {
             const uint32_t take = idemip_same_octet(wanted, entry);
@@ -490,11 +490,6 @@ embed_bool idemip_ed25519_verify(uint8_t *work, const uint8_t *key, const uint8_
     }
     ed_encode(set, set->key);
     return span.eq(set->key, sig, 32u);
-}
-
-void idemip_ed25519_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_ED25519_WORK_BYTES);
 }
 
 EMBED_END_DECLS

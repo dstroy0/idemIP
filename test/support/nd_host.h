@@ -906,8 +906,10 @@ static inline void option_prefix(const uint8_t *prefix, uint8_t flags, uint32_t 
     o[1] = IDEMIP_ICMP6_ND_OPT_PREFIX_LEN;
     o[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_LEN] = 64u;
     o[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_FLAGS] = flags;
-    idemip_wr32(o + IDEMIP_ICMP6_ND_OPT_OFF_VALID, valid_s);
-    idemip_wr32(o + IDEMIP_ICMP6_ND_OPT_OFF_PREFERRED, preferred_s);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = o + IDEMIP_ICMP6_ND_OPT_OFF_VALID, .val = valid_s,
+               .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = o + IDEMIP_ICMP6_ND_OPT_OFF_PREFERRED, .val = preferred_s,
+               .width = MMGR_ENDIAN_32);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = o + IDEMIP_ICMP6_ND_OPT_OFF_PREFIX, .src = prefix,
                .bytes = IDEMIP_IP6_ADDR_LEN);
     g_msg_len += 32u;
@@ -918,8 +920,10 @@ static inline void tell_from(const uint8_t *src, const uint8_t *dst, uint8_t hop
     uint8_t frame[FRAME];
     uint8_t mac[IDEMIP_MAC_LEN] = {0x33u, 0x33u, dst[12], dst[13], dst[14], dst[15]};
     uint8_t *const ip = frame + IDEMIP_ETH_HDR_LEN;
-    idemip_wr16(g_msg + IDEMIP_ICMP6_OFF_CKSUM, 0u);
-    idemip_wr16(g_msg + IDEMIP_ICMP6_OFF_CKSUM, idemip_icmp6_cksum_compute(g_msg, g_msg_len, src, dst));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + IDEMIP_ICMP6_OFF_CKSUM, .val = 0u,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + IDEMIP_ICMP6_OFF_CKSUM,
+               .val = idemip_icmp6_cksum_compute(g_msg, g_msg_len, src, dst), .width = MMGR_ENDIAN_16);
     const IdemIpIp6BuildArgs header = {.src = src,
                                        .dst = dst,
                                        .payload_len = (uint16_t)g_msg_len,
@@ -943,7 +947,8 @@ static inline void advertisement(uint16_t lifetime_s, uint8_t flags)
     message((uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN);
     g_msg[IDEMIP_ICMP6_OFF_RA_CUR_HOP] = 33u;
     g_msg[IDEMIP_ICMP6_OFF_RA_FLAGS] = flags;
-    idemip_wr16(g_msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, lifetime_s);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, .val = lifetime_s,
+               .width = MMGR_ENDIAN_16);
     option_mac(IDEMIP_ICMP6_ND_OPT_SLLA, g_mac[ROUTER]);
 }
 

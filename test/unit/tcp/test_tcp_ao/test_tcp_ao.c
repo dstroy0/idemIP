@@ -11,10 +11,13 @@
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
+#include "src/idemip_config.h"
+
+#include "endian/endian.h"
+
 #include "src/tcp/tcp_ao.h"
 
 #include "src/checksum.h"
-#include "src/endian.h"
 #include "src/ip/pseudo.h"
 #include "src/tcp/tcp_defines.h"
 
@@ -241,14 +244,6 @@ static size_t option_at(void)
     return at;
 }
 
-static void check_wiped(void)
-{
-    for (size_t i = IDEMIP_TCP_AO_OFF_WORK; i < IDEMIP_TCP_AO_BORROW; i++)
-    {
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, work_a[i], "a call left an octet of a traffic key");
-    }
-}
-
 // --- the packets of RFC 9235 -------------------------------------------------
 
 // Each packet without its IDs, its MAC and its checksum is a segment that the sender built. Sign gives back each octet.
@@ -276,7 +271,8 @@ void test_sign_gives_each_packet_of_rfc_9235(void)
         {
             g_seg[at + octet] = 0u;
         }
-        idemip_wr16(g_seg + IDEMIP_TCP_OFF_CKSUM, 0xFFFFu);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_seg + IDEMIP_TCP_OFF_CKSUM, .val = 0xFFFFu,
+                   .width = MMGR_ENDIAN_16);
         TcpAo.sign(work_a);
         TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, io()->status, p->section);
         uint32_t sum = 0u;
@@ -290,7 +286,6 @@ void test_sign_gives_each_packet_of_rfc_9235(void)
             g_seg[IDEMIP_TCP_OFF_CKSUM + 1u] = p->packet[start + IDEMIP_TCP_OFF_CKSUM + 1u];
         }
         TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(p->packet + start, g_seg, io()->seg_args.len, p->section);
-        check_wiped();
     }
 }
 
@@ -303,7 +298,6 @@ void test_check_takes_each_packet_of_rfc_9235(void)
         TEST_ASSERT_EQUAL_UINT8(p->from_server ? SERVER_ID : CLIENT_ID, g_state.peer_key_id);
         TEST_ASSERT_EQUAL_UINT8(p->from_server ? CLIENT_ID : SERVER_ID, g_state.peer_next_id);
         TEST_ASSERT_TRUE(g_state.on);
-        check_wiped();
     }
 }
 
@@ -357,11 +351,13 @@ static void signs_as(const char *section, const uint8_t *key, uint16_t key_len, 
     TcpAo.clear(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, add(args));
     load(p, EMBED_FALSE);
+    // Explicit cast narrows the read to its width.
     g_state = (TcpPcbAo){.on = EMBED_TRUE,
                          .send_id = CLIENT_ID,
                          .recv_id = SERVER_ID,
                          .snd_sne = sne,
-                         .snd_seq = idemip_rd32(g_seg + IDEMIP_TCP_OFF_SEQ)};
+                         .snd_seq = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                         .src = g_seg + IDEMIP_TCP_OFF_SEQ, .width = MMGR_ENDIAN_32)};
     TcpAo.sign(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(mac, g_seg + option_at() + IDEMIP_TCP_OPT_AO_OFF_MAC, IDEMIP_TCP_OPT_AO_MAC_LEN);
@@ -407,7 +403,8 @@ void test_the_receiver_extends_the_sequence_of_rfc_9187(void)
         TcpAo.clear(work_a);
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, add(rfc_key(p, EMBED_FALSE)));
         load(p, EMBED_FALSE);
-        idemip_wr32(g_seg + IDEMIP_TCP_OFF_SEQ, sequence[i][1]);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_seg + IDEMIP_TCP_OFF_SEQ, .val = sequence[i][1],
+                   .width = MMGR_ENDIAN_32);
         g_state = (TcpPcbAo){.on = EMBED_TRUE,
                              .send_id = CLIENT_ID,
                              .recv_id = SERVER_ID,
@@ -441,18 +438,21 @@ void test_the_sender_extends_its_sequence_numbers(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, add(rfc_key(p, EMBED_FALSE)));
     load(p, EMBED_FALSE);
     g_state = (TcpPcbAo){.on = EMBED_TRUE, .send_id = CLIENT_ID, .recv_id = SERVER_ID, .snd_seq = 0xFFFFFFF0u};
-    idemip_wr32(g_seg + IDEMIP_TCP_OFF_SEQ, 0xFFFFFFF8u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_seg + IDEMIP_TCP_OFF_SEQ, .val = 0xFFFFFFF8u,
+               .width = MMGR_ENDIAN_32);
     TcpAo.sign(work_a);
     TEST_ASSERT_EQUAL_UINT32(0u, g_state.snd_sne);
     for (size_t i = 0u; i < sizeof first; i++)
     {
         first[i] = g_seg[option_at() + IDEMIP_TCP_OPT_AO_OFF_MAC + i];
     }
-    idemip_wr32(g_seg + IDEMIP_TCP_OFF_SEQ, 0x10u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_seg + IDEMIP_TCP_OFF_SEQ, .val = 0x10u,
+               .width = MMGR_ENDIAN_32);
     TcpAo.sign(work_a);
     TEST_ASSERT_EQUAL_UINT32(1u, g_state.snd_sne);
     TEST_ASSERT_EQUAL_UINT32(0x10u, g_state.snd_seq);
-    idemip_wr32(g_seg + IDEMIP_TCP_OFF_SEQ, 0xFFFFFFF8u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_seg + IDEMIP_TCP_OFF_SEQ, .val = 0xFFFFFFF8u,
+               .width = MMGR_ENDIAN_32);
     TcpAo.sign(work_a);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1u, g_state.snd_sne, "a retransmission moved the mark");
     TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(first, g_seg + option_at() + IDEMIP_TCP_OPT_AO_OFF_MAC, sizeof first,
@@ -462,10 +462,15 @@ void test_the_sender_extends_its_sequence_numbers(void)
 // A bad segment moves nothing. Without that, one false segment could move the extension away from that of the peer.
 void test_a_bad_segment_moves_no_state(void)
 {
+    // Explicit cast narrows the read to its width.
     (void)at_the_receiver("4.1.3");
     const TcpPcbAo before = g_state;
     g_seg[io()->seg_args.len - 1u] ^= 1u;
-    idemip_wr32(g_seg + IDEMIP_TCP_OFF_SEQ, idemip_rd32(g_seg + IDEMIP_TCP_OFF_SEQ) + 0x70000000u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_seg + IDEMIP_TCP_OFF_SEQ,
+               .val = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_seg + IDEMIP_TCP_OFF_SEQ,
+                                           .width = MMGR_ENDIAN_32) +
+                      0x70000000u,
+               .width = MMGR_ENDIAN_32);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_AO_DROP_MAC, check());
     TEST_ASSERT_EQUAL_UINT32(before.rcv_seq, g_state.rcv_seq);
     TEST_ASSERT_EQUAL_UINT8(before.peer_key_id, g_state.peer_key_id);
@@ -490,8 +495,11 @@ void test_the_ack_of_a_cookie_checks_without_a_tcb(void)
     const AoPacket *const p = at_the_receiver("4.1.3");
     io()->seg_args.held = EMBED_FALSE;
     io()->seg_args.irs_known = EMBED_FALSE;
+    // Explicit cast narrows the read to its width.
     g_state = (TcpPcbAo){0};
-    TEST_ASSERT_EQUAL_UINT32(p->client_isn + 1u, idemip_rd32(g_seg + IDEMIP_TCP_OFF_SEQ));
+    TEST_ASSERT_EQUAL_UINT32(p->client_isn + 1u,
+                             (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_seg + IDEMIP_TCP_OFF_SEQ,
+                                                  .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_AO_VALID, check());
     TEST_ASSERT_EQUAL_UINT32(p->server_isn, g_state.snd_seq);
     TEST_ASSERT_EQUAL_UINT32(p->client_isn + 1u, g_state.rcv_seq);
@@ -1000,10 +1008,11 @@ void test_a_bad_segment_operand_is_refused(void)
 void test_sign_refuses_a_segment_that_it_cannot_sign(void)
 {
     const AoPacket *const p = at_the_receiver("4.1.4"); // the client signs here, and its key is there
+    // Explicit cast narrows the read to its width.
     static const uint8_t two[] = {29u, 4u, 0u, 0u, 29u, 4u, 0u, 0u};
     load(p, EMBED_FALSE);
-    idemip_wr16(g_seg, 59863u);
-    idemip_wr16(g_seg + 2u, 179u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_seg, .val = 59863u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_seg + 2u, .val = 179u, .width = MMGR_ENDIAN_16);
     TcpAo.sign(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     g_state.send_id = 0x77u;
@@ -1018,10 +1027,13 @@ void test_sign_refuses_a_segment_that_it_cannot_sign(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
     // Without the option on the connection, the segment goes as it is.
     g_state.on = EMBED_FALSE;
-    const uint16_t sum = idemip_rd16(g_seg + IDEMIP_TCP_OFF_CKSUM);
+    // Explicit cast narrows the read to its width.
+    const uint16_t sum = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_seg + IDEMIP_TCP_OFF_CKSUM,
+                                              .width = MMGR_ENDIAN_16);
     TcpAo.sign(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
-    TEST_ASSERT_EQUAL_HEX16(sum, idemip_rd16(g_seg + IDEMIP_TCP_OFF_CKSUM));
+    TEST_ASSERT_EQUAL_HEX16(sum, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                      .src = g_seg + IDEMIP_TCP_OFF_CKSUM, .width = MMGR_ENDIAN_16));
 }
 
 #endif // IDEMIP_ENABLE_TCP_AO

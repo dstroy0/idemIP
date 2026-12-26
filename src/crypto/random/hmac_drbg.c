@@ -575,20 +575,6 @@ HmacDrbgState idemip_hmac_drbg_state(const uint8_t *work)
     return (HmacDrbgState)((const DrbgWork *)(const void *)work)->state;
 }
 
-// SP 800-90A sec 8.5: "In addition, a boundary or sub-boundary that contains an instantiate function shall contain an
-// uninstantiate function in order to terminate an instantiation."
-// SP 800-90A sec 9.4: "The following or an equivalent process shall be used to remove (i.e., uninstantiate) a DRBG
-// instantiation: Uninstantiate_function (state_handle): 1. state_handle: A pointer or index that indicates the
-// internal state to be “released”."
-// SP 800-90A sec 11.2: "Note that when the uninstantiate function is tested, testing shall demonstrate that the
-// internal state has been zeroized."
-// SP 800-90A sec 7.4 step 4; SP 800-90A sec 9.4 steps 2, 1d and 2e.
-void idemip_hmac_drbg_wipe(uint8_t *work)
-{
-    DrbgWork *const set = DRBG_WORK(work);
-    drbg_clear(work, (set->state == HMAC_DRBG_ERROR) ? HMAC_DRBG_ERROR : HMAC_DRBG_UNTESTED);
-}
-
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_HMAC_DRBG

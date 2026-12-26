@@ -830,7 +830,7 @@ static void fuzz_wire(void)
 #if IDEMIP_ENABLE_TCP_AO
     TcpAo.clear(tcp_ao_mem);
     static uint8_t ao_peers[4];
-    idemip_wr32(ao_peers, FUZZ_AO_PREFIX);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ao_peers, .val = FUZZ_AO_PREFIX, .width = MMGR_ENDIAN_32);
     TcpAoIo *const ao = IDEMIP_TCP_AO_IO(tcp_ao_mem);
     ao->key_args = (TcpAoKeyArgs){.key = g_ao_key,
                                   .key_len = sizeof g_ao_key,
@@ -895,7 +895,7 @@ static void fuzz_wire(void)
     if (up->status == IDEMIP_OK)
     {
         static uint8_t local4[4];
-        idemip_wr32(local4, FUZZ_LOCAL_IP4);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local4, .val = FUZZ_LOCAL_IP4, .width = MMGR_ENDIAN_32);
         up->bind_args.index = up->index;
         up->bind_args.ip = local4;
         up->bind_args.port = (uint16_t)FUZZ_UDP_PORT;
@@ -924,7 +924,7 @@ static void fuzz_wire(void)
 #if IDEMIP_ENABLE_IPV4
     static uint8_t tcp_local[IDEMIP_TCP_PCB_ADDR_BYTES];
     mmgr_buf_zero(tcp_local, sizeof tcp_local);
-    idemip_wr32(tcp_local, FUZZ_LOCAL_IP4);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = tcp_local, .val = FUZZ_LOCAL_IP4, .width = MMGR_ENDIAN_32);
     tp->listen_args.ip = tcp_local;
     tp->listen_args.port = (uint16_t)FUZZ_TCP_PORT;
     tp->listen_args.zone = 0u;
@@ -937,7 +937,7 @@ static void fuzz_wire(void)
     FUZZ_CHECK(tp->status == IDEMIP_OK, "the IPv4 listener would not open");
     static uint8_t tcp_remote[IDEMIP_TCP_PCB_ADDR_BYTES];
     mmgr_buf_zero(tcp_remote, sizeof tcp_remote);
-    idemip_wr32(tcp_remote, FUZZ_REMOTE_IP4);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = tcp_remote, .val = FUZZ_REMOTE_IP4, .width = MMGR_ENDIAN_32);
     fuzz_active_open(4u, tcp_local, tcp_remote);
     fuzz_time_wait(tcp_local, tcp_remote);
 #endif
@@ -1385,50 +1385,5 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 }
 
 #ifdef IDEMIP_FUZZ_STANDALONE
-
-// The same harness with no fuzzer behind it: it replays the files it is handed and reports the
-// first one that does not come back. That is what makes the corpus a regression suite rather than
-// a directory - it runs on every build and every compiler, not only where libFuzzer is - and it is
-// how a crash file is reproduced by someone who has no clang.
-int main(int argc, char **argv)
-{
-    static uint8_t buf[64u * 1024u];
-    int first = 1;
-    // The cap is the size of "-v" with its terminator. cellul.eq loads the last word whole, so the flag has room for
-    // it.
-    static const char verbose_flag[sizeof("-v") + MMGR_SWAR_BYTES - 1u] = "-v";
-    if (argc > 1 && EMBED_CALL(cellul.eq, CatenaFinitaCfg, .src = argv[1], .other = verbose_flag, .cap = sizeof("-v"),
-                               .ci = EMBED_FALSE))
-    {
-        fuzz_verbose = 1;
-        first = 2;
-    }
-    for (int i = first; i < argc; i++)
-    {
-        if (fuzz_verbose)
-        {
-            (void)IDEMIP_OS_PRINT(IDEMIP_OS_OUT, TEXT_SPEC(MMGR_STR, TEXT_LIT("\n")), MMGR_VSTR(argv[i]));
-        }
-        const intptr_t file = idemip_os_open(argv[i], IDEMIP_OS_READ);
-        const int32_t n = (file != -1) ? idemip_os_read(file, buf, (uint32_t)sizeof buf) : -1;
-        if (file != -1)
-        {
-            idemip_os_close(file);
-        }
-        if (n < 0)
-        {
-            (void)IDEMIP_OS_PRINT(IDEMIP_OS_ERR,
-                                  TEXT_SPEC(TEXT_LIT("fuzz_replay: cannot read "), MMGR_STR, TEXT_LIT("\n")),
-                                  MMGR_VSTR(argv[i]));
-            return 1;
-        }
-        (void)LLVMFuzzerTestOneInput(buf, (size_t)n);
-    }
-    (void)IDEMIP_OS_PRINT(
-        IDEMIP_OS_OUT,
-        TEXT_SPEC(TEXT_LIT("fuzz_replay: "), MMGR_U32, TEXT_LIT(" inputs replayed, every invariant held\n")),
-        MMGR_VU32((uint32_t)(argc - first)));
-    return 0;
-}
-
+#include "fuzz/replay_main.h"
 #endif

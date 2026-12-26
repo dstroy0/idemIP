@@ -40,6 +40,8 @@ CHECKS = (
     ("traceability", ["tools/dev_env/tracematrix.py", "--check"]),
     ("traceability cases", ["test/tracematrix_test.py"]),
     ("vector cases", ["test/acvp_test.py"]),
+    ("crypto tables", ["tools/crypto/test_gen_crypto_vectors.py"]),
+    ("crypto sources", ["tools/crypto/test_curate_crypto_vectors.py"]),
 )
 
 Result = collections.namedtuple("Result", "name passed step lines seconds")
@@ -415,23 +417,33 @@ def cxx_library():
 def cmd_fuzz(a):
     """Replay the seeds and the mutated inputs, and then search. The first input that breaks a rule ends the run."""
     tree = copied(a, "fuzz")
-    defines = ["CMAKE_C_COMPILER=clang", "CMAKE_BUILD_TYPE=RelWithDebInfo", "IDEMIP_FUZZ=ON", "BUILD_TESTING=OFF"]
+    defines = ["CMAKE_C_COMPILER=clang", "CMAKE_BUILD_TYPE=RelWithDebInfo", "IDEMIP_FUZZ=ON", "BUILD_TESTING=OFF", "IDEMIP_CRYPTO_ALL=ON"]
     defines += cxx_library() + libraries(a)
     if not report(build_one("fuzz", defines, tree, os.cpu_count() or 2, None, "build/fuzz")):
         return 1
     log = os.path.join(tree, "build", "fuzz_run.log")
-    for name in ("fuzz_corpus", "fuzz_mutated", "fuzz_found"):
+    for name in ("fuzz_corpus", "fuzz_mutated", "message_corpus", "fuzz_found"):
         shutil.rmtree(os.path.join(tree, "build", name), ignore_errors=True)
     os.makedirs(os.path.join(tree, "build", "fuzz_found"))
     with open(log, "w", encoding="utf-8"):
         pass
-    program = [os.path.join(tree, "build", "fuzz", "fuzz_dispatch"), "-timeout=10", "-rss_limit_mb=2048", "-max_len=4096",
-               "-artifact_prefix=build/fuzz_found/"]
+
+    def program(name, longest):
+        return [os.path.join(tree, "build", "fuzz", name), "-timeout=10", "-rss_limit_mb=2048", "-max_len=%d" % longest,
+                "-artifact_prefix=build/fuzz_found/"]
+
+    frames, messages = program("fuzz_dispatch", 4096), program("fuzz_message", 60000)
+    search = ["-max_total_time=%d" % a.seconds, "-fork=4"]
+    for name in ("frames", "messages"):
+        os.makedirs(os.path.join(tree, "build", "fuzz_found", name))
     steps = (("the seeds", [sys.executable, "test/fuzz/seed_corpus.py", "build/fuzz_corpus"]),
              ("the mutated inputs", [sys.executable, "test/fuzz/mutate.py", "build/fuzz_mutated"]),
-             ("the replay", program + ["-runs=0", "build/fuzz_corpus", "build/fuzz_mutated"]),
-             ("the search of %d s" % a.seconds,
-              program + ["-max_total_time=%d" % a.seconds, "-fork=4", "build/fuzz_found", "build/fuzz_corpus"]))
+             ("the messages", [sys.executable, "test/fuzz/message_corpus.py", "build/message_corpus"]),
+             ("the replay of the frames", frames + ["-runs=0", "build/fuzz_corpus", "build/fuzz_mutated"]),
+             ("the replay of the messages", messages + ["-runs=0", "build/message_corpus"]),
+             ("the search of %d s over the frames" % a.seconds, frames + search + ["build/fuzz_found/frames", "build/fuzz_corpus"]),
+             ("the search of %d s over the messages" % a.seconds,
+              messages + search + ["build/fuzz_found/messages", "build/message_corpus"]))
     for title, command in steps:
         if logged(command, tree, log) != 0:
             print("%s FAILED" % title)

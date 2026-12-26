@@ -61,27 +61,23 @@ EMBED_BEGIN_DECLS
  *                     is not one of the two, and @p work then stays as it was.
  * @var AesNs::encrypt encrypt @p blocks blocks at @p in, each one for itself, and write them at @p out. The two can be
  *                     the same address.
- * @var AesNs::wipe    zero a working set of @p size octets, so nothing of the key stays in it
  */
 typedef struct
 {
     embed_bool (*key)(uint8_t *work, const uint8_t *key, size_t len);
     void (*encrypt)(uint8_t *work, const uint8_t *in, uint8_t *out, size_t blocks);
-    void (*wipe)(uint8_t *work, size_t size);
 } AesNs;
-EMBED_TABLE_LAYOUT(AesNs, key, encrypt, wipe);
+EMBED_TABLE_LAYOUT(AesNs, key, encrypt);
 
 /** @name The entries the table points at.
  *  @{ */
 embed_bool idemip_aes_key(uint8_t *work, const uint8_t *key, size_t len);
 void idemip_aes_encrypt(uint8_t *work, const uint8_t *in, uint8_t *out, size_t blocks);
-void idemip_aes_wipe(uint8_t *work, size_t size);
 /** @} */
 
 EMBED_TABLE_STORAGE AesNs aes EMBED_UNUSED = {
     .key = idemip_aes_key,
     .encrypt = idemip_aes_encrypt,
-    .wipe = idemip_aes_wipe,
 };
 
 EMBED_END_DECLS

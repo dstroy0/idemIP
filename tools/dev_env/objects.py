@@ -3,17 +3,18 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 """What the object code of the library calls outside itself, and the most stack that a call can use.
 
-A compiler can add a call that no source line has: a copy of a struct, or a division of 64 bits on a word of 32. DO-178C
+A compiler can add a call that no source line has, for a copy of a struct or for a wide division. DO-178C
 Table A-7 objective 9 asks for that code, and sec 6.3.4 f asks for the use of the stack. The source shows neither. This tool
 reads a build:
 
-  - Each symbol that the library needs from outside is in the register below, with who has it.
+  - MMgr defines each symbol that the library needs from outside. No other symbol passes: not one of a C library, and not one
+    of the runtime of a compiler. This rule has no exception and no list.
   - No function calls itself, by any way. So the use of the stack has a bound.
   - No function takes an amount of stack that only the run knows.
   - A function that calls through a pointer is in the register, because the stack behind the pointer is of the caller.
   - The deepest way through the library is not over the limit.
-  - A function of src/crypto that divides is in the register with the public value that it divides. The time of a divide
-    depends on its operands, and a compiler can make one of a remainder that the source has with a constant.
+  - No function of src/crypto divides. The time of a divide depends on its operands, and a compiler can make one that the
+    source does not have, for the count of a loop.
 
     cmake -S . -B build/objects -DCMAKE_BUILD_TYPE=None -DCMAKE_C_FLAGS="-Os -ffreestanding -fcallgraph-info=su" -DIDEMIP_LTO=OFF
     cmake --build build/objects --target idemip
@@ -28,30 +29,12 @@ import re
 import subprocess
 import sys
 
-# What MMgr gives. This is each function of it that idemIP needs.
-MMGR = """mmgr_ascii_lower mmgr_buf_zero mmgr_cellul_len mmgr_memor_chr mmgr_memor_cmp mmgr_memor_cpy mmgr_memor_move_up mmgr_memor_set
-mmgr_proxim_load mmgr_proxim_put mmgr_proxim_read mmgr_rd_be mmgr_rd_le mmgr_wr_be mmgr_wr_le"""
-# What a compiler can call for a struct that it copies or clears. C11 lets a freestanding compiler need them, so each target
-# has them.
-COMPILER = "memcpy memset"
-# On a word of 32 bits, a quotient of 64 bits. TCP has them for its congestion window, and src/crypto may not.
-HELPERS = "__divdi3 __udivdi3 __udivmoddi4"
-OUTSIDE = set((MMGR + " " + COMPILER + " " + HELPERS).split())
-# The functions of src/crypto that can divide, for each compiler, and what they divide.
-DIVIDES = {
-    "the length of the key": "idemip_aes_key",
-    "the number of a set of parameters": "lms_check lms_key idemip_slh_dsa_check idemip_slh_dsa_generate idemip_slh_dsa_sign "
-                                         "idemip_slh_dsa_sizes idemip_slh_dsa_verify slh_call",
-    "the octets of a public key or of a ciphertext": "snt_decode",
-    "the count of a loop": "kem_transform dsa_transform",
-}
-
 # The functions that call through a pointer of the caller: the network driver, and the source of random octets.
 POINTERS = {
     "the network driver": "idemip_dma_rx_take idemip_dma_rx_post idemip_dma_unpin idemip_dma_tx_take idemip_dma_tx_post "
                           "idemip_phy_poll_link idemip_phy_rx_claim idemip_phy_rx_release idemip_phy_tx_claim idemip_phy_tx_commit "
                           "idemip_phy_mdio_read idemip_phy_mdio_write",
-    "the source of random octets": "idemip_chacha20_rng_reseed entropy_samples snt_words idemip_sntrup761_generate "
+    "the source of random octets": "idemip_chacha20_rng_reseed idemip_chacha20_rng_fill entropy_samples snt_words idemip_sntrup761_generate "
                                    "idemip_slh_dsa_generate idemip_slh_dsa_sign idemip_ml_dsa_generate idemip_ml_dsa_sign "
                                    "idemip_ml_kem_generate idemip_ml_kem_encaps idemip_p256_generate idemip_rsa_pss_sign",
 }
@@ -75,8 +58,17 @@ def symbols(archive, option):
 
 
 def outside(archive):
-    # The linker makes the table of a program that can move.
-    return symbols(archive, "-u") - symbols(archive, "--defined-only") - {"_GLOBAL_OFFSET_TABLE_"}
+    return symbols(archive, "-u") - symbols(archive, "--defined-only")
+
+
+def of_mmgr(root):
+    """Each symbol that the libraries of MMgr in this build define."""
+    out = set()
+    for folder, _, names in os.walk(root):
+        for name in names:
+            if name.startswith("libmmgr_") and name.endswith(".a"):
+                out |= symbols(os.path.join(folder, name), "--defined-only")
+    return out
 
 
 def dividing(root):
@@ -151,12 +143,15 @@ def main():
         print("%s has %d libraries of the name libidemip.a, and this tool reads one" % (args.build, len(archives)))
         return 1
     needed = outside(archives[0])
-    bad = ["%s: the object code needs it, and the register does not have it" % one for one in sorted(needed - OUTSIDE)]
+    given = of_mmgr(args.build)
+    if not given:
+        print("%s has no library of MMgr that this tool can read" % args.build)
+        return 1
+    bad = ["%s: the object code needs it, and MMgr does not define it" % one for one in sorted(needed - given)]
     print("%d symbols from outside: %s" % (len(needed), " ".join(sorted(needed))))
     found, count = dividing(args.build)
-    public = {one for names in DIVIDES.values() for one in names.split()}
-    print("%d functions of src/crypto, and %d divide a public value" % (count, len(found & public)))
-    bad += ["%s: it divides, and the register does not say that the value is public" % one for one in sorted(found - public)]
+    print("%d functions of src/crypto, and %d divide" % (count, len(found)))
+    bad += ["%s: it divides, and src/crypto has no divide" % one for one in sorted(found)]
     if count == 0:
         bad.append("%s has no object of src/crypto that this tool can read" % args.build)
     if not args.symbols:

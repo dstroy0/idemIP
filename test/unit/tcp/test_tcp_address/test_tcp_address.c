@@ -165,13 +165,18 @@ void tearDown(void)
 
 static void put_segment(uint8_t *seg, uint16_t port, uint8_t flags)
 {
-    idemip_wr16(seg + IDEMIP_TCP_OFF_SRC_PORT, port);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_DST_PORT, port);
-    idemip_wr32(seg + IDEMIP_TCP_OFF_SEQ, 100u);
-    idemip_wr32(seg + IDEMIP_TCP_OFF_ACK, ((flags & IDEMIP_TCP_ACK) != 0u) ? 1u : 0u);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_OFFS_FLAGS,
-                (uint16_t)(((uint16_t)IDEMIP_TCP_DOFF_MIN << IDEMIP_TCP_DOFF_SHIFT) | flags));
-    idemip_wr16(seg + IDEMIP_TCP_OFF_WINDOW, 4096u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SRC_PORT, .val = port,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_DST_PORT, .val = port,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SEQ, .val = 100u, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_ACK,
+               .val = ((flags & IDEMIP_TCP_ACK) != 0u) ? 1u : 0u, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_OFFS_FLAGS,
+               .val = (uint16_t)(((uint16_t)IDEMIP_TCP_DOFF_MIN << IDEMIP_TCP_DOFF_SHIFT) | flags),
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_WINDOW, .val = 4096u,
+               .width = MMGR_ENDIAN_16);
 }
 
 static void input(size_t len)
@@ -195,7 +200,8 @@ static void send4(const uint8_t *mac, uint32_t src, uint32_t dst, uint16_t port,
     idemip_ip4_build(g_frame + IDEMIP_ETH_OFF_PAYLOAD, &fields);
     uint8_t *const seg = g_frame + IDEMIP_ETH_OFF_PAYLOAD + 20u;
     put_segment(seg, port, flags);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_CKSUM, idemip_tcp_cksum_compute(seg, IDEMIP_TCP_HDR_LEN, src, dst));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM,
+               .val = idemip_tcp_cksum_compute(seg, IDEMIP_TCP_HDR_LEN, src, dst), .width = MMGR_ENDIAN_16);
     input(IDEMIP_ETH_OFF_PAYLOAD + 40u);
 }
 
@@ -205,7 +211,7 @@ static void send6(const uint8_t *src, const uint8_t *dst, uint16_t port, uint8_t
     idemip_eth_build(g_frame, g_local_mac, g_remote_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
     uint8_t *const ip6 = g_frame + IDEMIP_ETH_OFF_PAYLOAD;
     ip6[0] = 0x60u;
-    idemip_wr16(ip6 + 4, IDEMIP_TCP_HDR_LEN);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip6 + 4, .val = IDEMIP_TCP_HDR_LEN, .width = MMGR_ENDIAN_16);
     ip6[6] = (uint8_t)IDEMIP_IP6_NH_TCP;
     ip6[7] = 64u;
     for (size_t i = 0u; i < IDEMIP_IP6_ADDR_LEN; i++)
@@ -216,7 +222,8 @@ static void send6(const uint8_t *src, const uint8_t *dst, uint16_t port, uint8_t
     uint8_t *const seg = ip6 + IDEMIP_IPV6_HDR_LEN;
     put_segment(seg, port, flags);
     const uint32_t sum = idemip_ip6_pseudo_accum(0u, src, dst, IDEMIP_TCP_HDR_LEN, IDEMIP_IP6_NH_TCP);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_CKSUM, idemip_cksum_final(idemip_cksum_accum(sum, seg, IDEMIP_TCP_HDR_LEN)));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM,
+               .val = idemip_cksum_final(idemip_cksum_accum(sum, seg, IDEMIP_TCP_HDR_LEN)), .width = MMGR_ENDIAN_16);
     input(IDEMIP_ETH_OFF_PAYLOAD + IDEMIP_IPV6_HDR_LEN + IDEMIP_TCP_HDR_LEN);
 }
 

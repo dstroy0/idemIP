@@ -72,9 +72,9 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_prehash/test_prehash.c");
-  run_test(test_the_identifier_and_the_digest_of_each_hash, "test_the_identifier_and_the_digest_of_each_hash", 93);
-  run_test(test_the_strength_of_each_hash, "test_the_strength_of_each_hash", 107);
-  run_test(test_a_number_that_is_no_hash, "test_a_number_that_is_no_hash", 115);
+  run_test(test_the_identifier_and_the_digest_of_each_hash, "test_the_identifier_and_the_digest_of_each_hash", 89);
+  run_test(test_the_strength_of_each_hash, "test_the_strength_of_each_hash", 103);
+  run_test(test_a_number_that_is_no_hash, "test_a_number_that_is_no_hash", 111);
 
   return UNITY_END();
 }

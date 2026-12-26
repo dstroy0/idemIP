@@ -218,6 +218,4 @@ void test_a_public_key_that_is_no_point(void)
         from_hex(key, NO_POINT[row]);
         TEST_ASSERT_FALSE(ed25519.verify(WORK, key, key, sizeof key, sig));
     }
-    ed25519.wipe(WORK);
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_ED25519_WORK_BYTES);
 }

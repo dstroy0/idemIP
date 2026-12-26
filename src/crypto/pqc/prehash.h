@@ -55,7 +55,7 @@ EMBED_STATIC_ASSERT(IDEMIP_PREHASH_WORK_BYTES >= IDEMIP_SHA256_STREAM_BYTES &&
  * @var PrehashNs::strength the bits of security strength of @p hash against a collision and a second preimage, or 0
  *                          for a number that is no hash
  * @var PrehashNs::make     write the identifier of @p hash and the digest of the message at @p out. The return is the
- *                          count of the octets, or 0 for a number that is no hash. It leaves zeros in the working set
+ *                          count of the octets, or 0 for a number that is no hash
  */
 typedef struct
 {

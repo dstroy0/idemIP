@@ -517,7 +517,7 @@ static void ip4_route_drop_made(uint8_t *work, uint32_t dst, uint32_t mask)
         Ip4RouteEntry *const e = IP4_ROUTE_AT(work, i);
         if (ip4_route_is_made(e) && e->dst == dst && e->mask == mask)
         {
-            *e = (Ip4RouteEntry){0};
+            mmgr_buf_zero(e, sizeof *e);
         }
     }
 }
@@ -530,7 +530,7 @@ static void ip4_route_drop_own(uint8_t *work, uint8_t netif)
         Ip4RouteEntry *const e = IP4_ROUTE_AT(work, i);
         if ((e->marks & (IP4_ROUTE_MARK_OWN | IP4_ROUTE_MARK_MADE)) != 0u && e->netif == netif)
         {
-            *e = (Ip4RouteEntry){0};
+            mmgr_buf_zero(e, sizeof *e);
         }
     }
 }
@@ -653,7 +653,7 @@ void idemip_ip4_route_remove(uint8_t *work)
         {
             continue;
         }
-        *e = (Ip4RouteEntry){0};
+        mmgr_buf_zero(e, sizeof *e);
         if (io->index == (uint8_t)IDEMIP_IP4_ROUTE_INDEX_NONE)
         {
             io->index = i;
@@ -1164,7 +1164,7 @@ void idemip_ip4_route_set_link(uint8_t *work)
         }
         else if ((e->marks & IP4_ROUTE_MARK_MADE) != 0u)
         {
-            *e = (Ip4RouteEntry){0};
+            mmgr_buf_zero(e, sizeof *e);
         }
         else
         {

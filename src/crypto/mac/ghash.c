@@ -16,7 +16,7 @@
 
 #if IDEMIP_ENABLE_AES_GCM
 
-#include "src/endian.h"
+#include "endian/endian.h"
 
 EMBED_BEGIN_DECLS
 
@@ -142,7 +142,9 @@ void idemip_ghash_key(uint8_t *work, const uint8_t *subkey)
     GhashWork *const set = GHASH_WORK(work);
     for (uint32_t word = 0u; word < GHASH_WORDS; word++)
     {
-        set->value[word] = idemip_rd32(subkey + ((3u - word) << 2));
+        // Explicit cast narrows the read to its width.
+        set->value[word] = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = subkey + ((3u - word) << 2),
+                                                .width = MMGR_ENDIAN_32);
     }
     ghash_spread(set->subkey, set->value);
     idemip_ghash_begin(work);
@@ -168,7 +170,9 @@ void idemip_ghash_take(uint8_t *work, const uint8_t *data, size_t len)
     {
         for (uint32_t word = 0u; word < GHASH_WORDS; word++)
         {
-            set->value[word] ^= idemip_rd32(from + ((3u - word) << 2));
+            // Explicit cast narrows the read to its width.
+            set->value[word] ^= (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = from + ((3u - word) << 2),
+                                                     .width = MMGR_ENDIAN_32);
         }
         ghash_product(set);
         from += IDEMIP_GHASH_BLOCK;
@@ -179,7 +183,9 @@ void idemip_ghash_take(uint8_t *work, const uint8_t *data, size_t len)
         size_t at = 0u;
         for (; (left - at) >= 4u; at += 4u)
         {
-            set->value[3u - (at >> 2)] ^= idemip_rd32(from + at);
+            // Explicit cast narrows the read to its width.
+            set->value[3u - (at >> 2)] ^=
+                (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = from + at, .width = MMGR_ENDIAN_32);
         }
         // The last octets that are no full word.
         for (; at < left; at++)
@@ -196,7 +202,8 @@ void idemip_ghash_value(const uint8_t *work, uint8_t *out)
     const GhashWork *const set = GHASH_WORK(work);
     for (uint32_t word = 0u; word < GHASH_WORDS; word++)
     {
-        idemip_wr32(out + ((3u - word) << 2), set->value[word]);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + ((3u - word) << 2), .val = set->value[word],
+                   .width = MMGR_ENDIAN_32);
     }
 }
 

@@ -244,6 +244,7 @@ void test_a_conflict_resets_the_connections_of_the_address(void)
 {
 #if IDEMIP_ENABLE_TCP
     static const uint8_t own[16] = {192u, 0u, 2u, 10u};
+    // Explicit cast narrows the read to its width.
     static const uint8_t other[16] = {198u, 51u, 100u, 5u};
     host_up(EMBED_FALSE, EMBED_FALSE);
     link_goes(EMBED_TRUE);
@@ -268,7 +269,9 @@ void test_a_conflict_resets_the_connections_of_the_address(void)
     TEST_ASSERT_EQUAL_HEX32(STATIC, idemip_ip4_src(ip));
     TEST_ASSERT_EQUAL_HEX32(NET + 99u, idemip_ip4_dst(ip));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_PROTO_TCP, idemip_ip4_proto(ip));
-    TEST_ASSERT_EQUAL_UINT32(1001u, idemip_rd32(ip + IDEMIP_IPV4_HDR_LEN + IDEMIP_TCP_OFF_SEQ));
+    TEST_ASSERT_EQUAL_UINT32(1001u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                         .src = ip + IDEMIP_IPV4_HDR_LEN + IDEMIP_TCP_OFF_SEQ,
+                                                         .width = MMGR_ENDIAN_32));
     TEST_ASSERT_TRUE((ip[IDEMIP_IPV4_HDR_LEN + 13u] & IDEMIP_TCP_RST) != 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_CLOSED, state_of(lost));
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, state_of(kept));
@@ -388,7 +391,9 @@ void test_a_lease_comes_and_its_address_is_tested(void)
     TEST_ASSERT_EQUAL_UINT16(68u, idemip_udp_src_port(udp));
     TEST_ASSERT_TRUE(idemip_udp_cksum_valid(udp, idemip_udp_len(udp), 0u, BROADCAST));
     TEST_ASSERT_EQUAL_HEX32(0u, from(request));
-    TEST_ASSERT_EQUAL_HEX32(LEASE, idemip_rd32(option(dhcp_of(request), IDEMIP_DHCP4_OPT_REQUESTED_IP)));
+    TEST_ASSERT_EQUAL_HEX32(LEASE, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                        .src = option(dhcp_of(request), IDEMIP_DHCP4_OPT_REQUESTED_IP),
+                                                        .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_UINT(IDEMIP_ACD_PROBE_NUM, arp_count(0u, LEASE));
     TEST_ASSERT_TRUE(arp_sent(0u, LEASE, 0u)->at >= request->at);
     TEST_ASSERT_EQUAL_HEX32(LEASE, first()->addr);
@@ -420,12 +425,17 @@ void test_a_lease_of_an_address_of_another_host_is_declined(void)
     {
         run_for(100u);
     }
+    // Explicit cast narrows the read to its width.
     const Packet *const decline = dhcp_sent((uint8_t)IDEMIP_DHCP4_DECLINE, 0u);
     TEST_ASSERT_NOT_NULL(decline);
     TEST_ASSERT_EQUAL_HEX32(0u, from(decline));
     TEST_ASSERT_EQUAL_HEX32(BROADCAST, to(decline));
-    TEST_ASSERT_EQUAL_HEX32(LEASE, idemip_rd32(option(dhcp_of(decline), IDEMIP_DHCP4_OPT_REQUESTED_IP)));
-    TEST_ASSERT_EQUAL_HEX32(SERVER_IP, idemip_rd32(option(dhcp_of(decline), IDEMIP_DHCP4_OPT_SERVER_ID)));
+    TEST_ASSERT_EQUAL_HEX32(LEASE, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                        .src = option(dhcp_of(decline), IDEMIP_DHCP4_OPT_REQUESTED_IP),
+                                                        .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_HEX32(SERVER_IP, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                            .src = option(dhcp_of(decline), IDEMIP_DHCP4_OPT_SERVER_ID),
+                                                            .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_CONFIG_EV_LEASE | IDEMIP_IP4_CONFIG_EV_CONFLICT, events());
     TEST_ASSERT_EQUAL_HEX32(LEASE, conf()->conflict);
     TEST_ASSERT_FALSE(has(LEASE));
@@ -550,7 +560,9 @@ void test_a_link_that_comes_back_asks_for_the_same_address(void)
     TEST_ASSERT_EQUAL_UINT(1u, dhcp_count((uint8_t)IDEMIP_DHCP4_DISCOVER));
     const Packet *const request = dhcp_sent((uint8_t)IDEMIP_DHCP4_REQUEST, 1u);
     TEST_ASSERT_NOT_NULL(request);
-    TEST_ASSERT_EQUAL_HEX32(LEASE, idemip_rd32(option(dhcp_of(request), IDEMIP_DHCP4_OPT_REQUESTED_IP)));
+    TEST_ASSERT_EQUAL_HEX32(LEASE, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                        .src = option(dhcp_of(request), IDEMIP_DHCP4_OPT_REQUESTED_IP),
+                                                        .width = MMGR_ENDIAN_32));
     TEST_ASSERT_NULL(option(dhcp_of(request), IDEMIP_DHCP4_OPT_SERVER_ID));
     TEST_ASSERT_EQUAL_UINT(2u * IDEMIP_ACD_PROBE_NUM, arp_count(0u, LEASE));
 #endif
@@ -798,6 +810,7 @@ void test_a_static_address_gets_the_other_values_of_its_network(void)
 {
 #if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_DHCP4_INFORM
     // The default route, and 198.51.100.0/24 through 192.0.2.7.
+    // Explicit cast narrows the read to its width.
     static const uint8_t routes[] = {0u, 192u, 0u, 2u, 1u, 24u, 198u, 51u, 100u, 192u, 0u, 2u, 7u};
     Ip4RouteIo *const table = IDEMIP_IP4_ROUTE_IO(u.route);
     g_routes = routes;
@@ -816,9 +829,12 @@ void test_a_static_address_gets_the_other_values_of_its_network(void)
     TEST_ASSERT_NOT_NULL(sent);
     TEST_ASSERT_EQUAL_HEX32(STATIC, from(sent));
     TEST_ASSERT_EQUAL_HEX32(BROADCAST, to(sent));
-    TEST_ASSERT_EQUAL_HEX32(STATIC, idemip_rd32(dhcp_of(sent) + IDEMIP_DHCP4_MSG_OFF_CIADDR));
+    TEST_ASSERT_EQUAL_HEX32(STATIC, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                         .src = dhcp_of(sent) + IDEMIP_DHCP4_MSG_OFF_CIADDR,
+                                                         .width = MMGR_ENDIAN_32));
     TEST_ASSERT_NULL(option(dhcp_of(sent), IDEMIP_DHCP4_OPT_LEASE_TIME));
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_IP4_CONFIG_EV_LEASE, events());
+    // Explicit cast narrows the read to its width.
     table->lookup_args = (Ip4RouteLookupArgs){.dst = SECOND};
     Ip4Route.lookup(u.route);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table->status);
@@ -832,7 +848,9 @@ void test_a_static_address_gets_the_other_values_of_its_network(void)
     TEST_ASSERT_EQUAL_UINT(0u, dhcp_count((uint8_t)IDEMIP_DHCP4_DISCOVER));
     TEST_ASSERT_EQUAL_HEX8(0u, events());
     // The values go with the link, and those of the next network come.
-    const uint32_t before = idemip_rd32(dhcp_of(sent) + IDEMIP_DHCP4_MSG_OFF_XID);
+    // Explicit cast narrows the read to its width.
+    const uint32_t before = (uint32_t)EMBED_CALL(
+        magna_extremitas.rd, EndianCfg, .src = dhcp_of(sent) + IDEMIP_DHCP4_MSG_OFF_XID, .width = MMGR_ENDIAN_32);
     link_goes(EMBED_FALSE);
     run_for(1000u);
     g_serves = EMBED_FALSE;
@@ -845,7 +863,9 @@ void test_a_static_address_gets_the_other_values_of_its_network(void)
     run_for(20000u);
     const Packet *const again = dhcp_sent((uint8_t)IDEMIP_DHCP4_INFORM, 1u);
     TEST_ASSERT_NOT_NULL(again);
-    TEST_ASSERT_TRUE(before != idemip_rd32(dhcp_of(again) + IDEMIP_DHCP4_MSG_OFF_XID));
+    TEST_ASSERT_TRUE(before != (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                    .src = dhcp_of(again) + IDEMIP_DHCP4_MSG_OFF_XID,
+                                                    .width = MMGR_ENDIAN_32));
     Ip4Route.lookup(u.route);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, table->status);
     // With no static address, the client asks for a lease.
@@ -1003,7 +1023,10 @@ void test_a_message_of_another_transaction_is_dropped(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(u.dispatch)->drop,
                                   "the unit does not know yet that the link is up");
     run_for(20000u);
-    const uint32_t xid = idemip_rd32(dhcp_of(dhcp_sent((uint8_t)IDEMIP_DHCP4_DISCOVER, 0u)) + 4u);
+    // Explicit cast narrows the read to its width.
+    const uint32_t xid = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                              .src = dhcp_of(dhcp_sent((uint8_t)IDEMIP_DHCP4_DISCOVER, 0u)) + 4u,
+                                              .width = MMGR_ENDIAN_32);
     server_says((uint8_t)IDEMIP_DHCP4_OFFER, xid + 1u, LEASE, BROADCAST);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NO_PCB, IDEMIP_DISPATCH_IO(u.dispatch)->drop);
     TEST_ASSERT_EQUAL_UINT(0u, dhcp_count((uint8_t)IDEMIP_DHCP4_REQUEST));
@@ -1284,9 +1307,9 @@ static void advertise(uint8_t type, uint32_t router, uint16_t lifetime_s)
     msg[0] = type;
     msg[4] = 1u;
     msg[5] = 2u;
-    idemip_wr16(msg + 6u, lifetime_s);
-    idemip_wr32(msg + 8u, router);
-    idemip_wr16(msg + 2u, idemip_cksum(msg, 16u));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 6u, .val = lifetime_s, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 8u, .val = router, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 2u, .val = idemip_cksum(msg, 16u), .width = MMGR_ENDIAN_16);
     take_frame(frame, sizeof frame);
 }
 
@@ -1505,17 +1528,25 @@ static uint32_t destination(const uint8_t *msg)
 
 static uint32_t entry_at(const uint8_t *msg, unsigned at)
 {
-    return idemip_rd32(msg + IDEMIP_IRDP_HDR_LEN + ((size_t)at * IDEMIP_IRDP_ENTRY_BYTES));
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                .src = msg + IDEMIP_IRDP_HDR_LEN + ((size_t)at * IDEMIP_IRDP_ENTRY_BYTES),
+                                .width = MMGR_ENDIAN_32);
 }
 
 static uint32_t level_at(const uint8_t *msg, unsigned at)
 {
-    return idemip_rd32(msg + IDEMIP_IRDP_HDR_LEN + 4u + ((size_t)at * IDEMIP_IRDP_ENTRY_BYTES));
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                .src = msg + IDEMIP_IRDP_HDR_LEN + 4u + ((size_t)at * IDEMIP_IRDP_ENTRY_BYTES),
+                                .width = MMGR_ENDIAN_32);
 }
 
 static uint16_t lifetime(const uint8_t *msg)
 {
-    return idemip_rd16(msg + IDEMIP_IRDP_OFF_LIFETIME);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_IRDP_OFF_LIFETIME,
+                                .width = MMGR_ENDIAN_16);
 }
 
 static embed_bool hears_group(void)
@@ -1538,7 +1569,8 @@ static void ask(uint32_t src, uint32_t dst)
                                     .dst = dst};
     idemip_ip4_build(ip, &fields);
     msg[0] = IDEMIP_IRDP_SOLICITATION;
-    idemip_wr16(msg + 2u, idemip_cksum(msg, IDEMIP_IRDP_HDR_LEN));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 2u, .val = idemip_cksum(msg, IDEMIP_IRDP_HDR_LEN),
+               .width = MMGR_ENDIAN_16);
     take_frame(frame, sizeof frame);
 }
 

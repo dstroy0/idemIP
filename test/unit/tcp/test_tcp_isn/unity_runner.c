@@ -33,7 +33,6 @@ extern void test_two_tuples_keep_a_constant_offset_across_time(void);
 extern void test_a_different_secret_moves_the_isn_space(void);
 extern void test_the_isn_is_not_the_connection_id_alone(void);
 extern void test_the_isn_carries_no_window_of_the_secret(void);
-extern void test_generate_leaves_no_octet_of_the_secret_in_the_working_regions(void);
 extern void test_a_reseed_leaves_m_rising(void);
 extern void test_a_longer_key_contributes_its_leading_octets(void);
 extern void test_reset_unkeys_the_generator(void);
@@ -63,7 +62,6 @@ extern void test_a_fastopen_cookie_with_no_key_no_reset_or_no_address_is_refused
 extern void test_a_fastopen_cookie_holds_for_its_period_and_the_next(void);
 extern void test_a_fastopen_cookie_names_the_address_pair_and_no_port(void);
 extern void test_a_fastopen_check_refuses_another_length_or_a_changed_octet(void);
-extern void test_a_fastopen_call_leaves_no_octet_of_the_key_in_the_working_regions(void);
 #endif
 
 
@@ -151,37 +149,35 @@ int main(void)
   run_test(test_a_different_secret_moves_the_isn_space, "test_a_different_secret_moves_the_isn_space", 485);
   run_test(test_the_isn_is_not_the_connection_id_alone, "test_the_isn_is_not_the_connection_id_alone", 502);
   run_test(test_the_isn_carries_no_window_of_the_secret, "test_the_isn_carries_no_window_of_the_secret", 518);
-  run_test(test_generate_leaves_no_octet_of_the_secret_in_the_working_regions, "test_generate_leaves_no_octet_of_the_secret_in_the_working_regions", 537);
-  run_test(test_a_reseed_leaves_m_rising, "test_a_reseed_leaves_m_rising", 555);
-  run_test(test_a_longer_key_contributes_its_leading_octets, "test_a_longer_key_contributes_its_leading_octets", 573);
-  run_test(test_reset_unkeys_the_generator, "test_reset_unkeys_the_generator", 588);
-  run_test(test_an_unknown_ip_version_is_refused, "test_an_unknown_ip_version_is_refused", 606);
-  run_test(test_no_entry_ever_reports_busy, "test_no_entry_ever_reports_busy", 623);
-  run_test(test_a_refused_seed_leaves_the_generator_unkeyed, "test_a_refused_seed_leaves_the_generator_unkeyed", 647);
-  run_test(test_generate_reports_only_through_status_and_isn, "test_generate_reports_only_through_status_and_isn", 665);
-  run_test(test_two_borrows_generate_in_their_own_spaces, "test_two_borrows_generate_in_their_own_spaces", 683);
-  run_test(test_a_generation_that_names_no_address_is_refused, "test_a_generation_that_names_no_address_is_refused", 699);
-  run_test(test_the_cookie_entries_survive_a_null_borrow, "test_the_cookie_entries_survive_a_null_borrow", 753);
-  run_test(test_a_cookie_before_a_seed_is_refused, "test_a_cookie_before_a_seed_is_refused", 761);
-  run_test(test_a_cookie_with_no_reset_or_no_address_is_refused, "test_a_cookie_with_no_reset_or_no_address_is_refused", 772);
-  run_test(test_a_cookie_checks_and_gives_its_mss, "test_a_cookie_checks_and_gives_its_mss", 790);
-  run_test(test_the_mss_of_a_cookie_is_the_largest_value_not_above_the_client, "test_the_mss_of_a_cookie_is_the_largest_value_not_above_the_client", 800);
-  run_test(test_a_cookie_does_not_check_for_another_syn, "test_a_cookie_does_not_check_for_another_syn", 815);
-  run_test(test_a_cookie_holds_for_its_period_and_the_next, "test_a_cookie_holds_for_its_period_and_the_next", 831);
-  run_test(test_a_cookie_of_one_key_does_not_check_under_another, "test_a_cookie_of_one_key_does_not_check_under_another", 841);
+  run_test(test_a_reseed_leaves_m_rising, "test_a_reseed_leaves_m_rising", 538);
+  run_test(test_a_longer_key_contributes_its_leading_octets, "test_a_longer_key_contributes_its_leading_octets", 556);
+  run_test(test_reset_unkeys_the_generator, "test_reset_unkeys_the_generator", 571);
+  run_test(test_an_unknown_ip_version_is_refused, "test_an_unknown_ip_version_is_refused", 589);
+  run_test(test_no_entry_ever_reports_busy, "test_no_entry_ever_reports_busy", 606);
+  run_test(test_a_refused_seed_leaves_the_generator_unkeyed, "test_a_refused_seed_leaves_the_generator_unkeyed", 630);
+  run_test(test_generate_reports_only_through_status_and_isn, "test_generate_reports_only_through_status_and_isn", 648);
+  run_test(test_two_borrows_generate_in_their_own_spaces, "test_two_borrows_generate_in_their_own_spaces", 666);
+  run_test(test_a_generation_that_names_no_address_is_refused, "test_a_generation_that_names_no_address_is_refused", 682);
+  run_test(test_the_cookie_entries_survive_a_null_borrow, "test_the_cookie_entries_survive_a_null_borrow", 736);
+  run_test(test_a_cookie_before_a_seed_is_refused, "test_a_cookie_before_a_seed_is_refused", 744);
+  run_test(test_a_cookie_with_no_reset_or_no_address_is_refused, "test_a_cookie_with_no_reset_or_no_address_is_refused", 755);
+  run_test(test_a_cookie_checks_and_gives_its_mss, "test_a_cookie_checks_and_gives_its_mss", 773);
+  run_test(test_the_mss_of_a_cookie_is_the_largest_value_not_above_the_client, "test_the_mss_of_a_cookie_is_the_largest_value_not_above_the_client", 783);
+  run_test(test_a_cookie_does_not_check_for_another_syn, "test_a_cookie_does_not_check_for_another_syn", 798);
+  run_test(test_a_cookie_holds_for_its_period_and_the_next, "test_a_cookie_holds_for_its_period_and_the_next", 814);
+  run_test(test_a_cookie_of_one_key_does_not_check_under_another, "test_a_cookie_of_one_key_does_not_check_under_another", 824);
 #if (IDEMIP_ENABLE_TCP_TS_OFFSET)
-  run_test(test_the_timestamp_offset_is_one_value_for_a_connection, "test_the_timestamp_offset_is_one_value_for_a_connection", 871);
+  run_test(test_the_timestamp_offset_is_one_value_for_a_connection, "test_the_timestamp_offset_is_one_value_for_a_connection", 854);
 #endif
-  run_test(test_the_timestamp_offset_is_refused_without_a_key_or_an_address, "test_the_timestamp_offset_is_refused_without_a_key_or_an_address", 884);
-  run_test(test_the_fastopen_entries_survive_a_null_borrow, "test_the_fastopen_entries_survive_a_null_borrow", 900);
-  run_test(test_the_fastopen_entries_refuse_each_call_with_the_feature_off, "test_the_fastopen_entries_refuse_each_call_with_the_feature_off", 908);
+  run_test(test_the_timestamp_offset_is_refused_without_a_key_or_an_address, "test_the_timestamp_offset_is_refused_without_a_key_or_an_address", 866);
+  run_test(test_the_fastopen_entries_survive_a_null_borrow, "test_the_fastopen_entries_survive_a_null_borrow", 882);
+  run_test(test_the_fastopen_entries_refuse_each_call_with_the_feature_off, "test_the_fastopen_entries_refuse_each_call_with_the_feature_off", 890);
 #if (IDEMIP_ENABLE_TCP_FASTOPEN)
-  run_test(test_a_fastopen_cookie_is_the_mac_over_the_client_the_server_and_the_counter, "test_a_fastopen_cookie_is_the_mac_over_the_client_the_server_and_the_counter", 951);
-  run_test(test_a_fastopen_cookie_with_no_key_no_reset_or_no_address_is_refused, "test_a_fastopen_cookie_with_no_key_no_reset_or_no_address_is_refused", 966);
-  run_test(test_a_fastopen_cookie_holds_for_its_period_and_the_next, "test_a_fastopen_cookie_holds_for_its_period_and_the_next", 992);
-  run_test(test_a_fastopen_cookie_names_the_address_pair_and_no_port, "test_a_fastopen_cookie_names_the_address_pair_and_no_port", 1005);
-  run_test(test_a_fastopen_check_refuses_another_length_or_a_changed_octet, "test_a_fastopen_check_refuses_another_length_or_a_changed_octet", 1028);
-  run_test(test_a_fastopen_call_leaves_no_octet_of_the_key_in_the_working_regions, "test_a_fastopen_call_leaves_no_octet_of_the_key_in_the_working_regions", 1040);
+  run_test(test_a_fastopen_cookie_is_the_mac_over_the_client_the_server_and_the_counter, "test_a_fastopen_cookie_is_the_mac_over_the_client_the_server_and_the_counter", 933);
+  run_test(test_a_fastopen_cookie_with_no_key_no_reset_or_no_address_is_refused, "test_a_fastopen_cookie_with_no_key_no_reset_or_no_address_is_refused", 948);
+  run_test(test_a_fastopen_cookie_holds_for_its_period_and_the_next, "test_a_fastopen_cookie_holds_for_its_period_and_the_next", 974);
+  run_test(test_a_fastopen_cookie_names_the_address_pair_and_no_port, "test_a_fastopen_cookie_names_the_address_pair_and_no_port", 987);
+  run_test(test_a_fastopen_check_refuses_another_length_or_a_changed_octet, "test_a_fastopen_check_refuses_another_length_or_a_changed_octet", 1010);
 #endif
 
   return UNITY_END();

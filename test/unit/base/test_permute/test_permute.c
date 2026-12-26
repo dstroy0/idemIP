@@ -75,12 +75,3 @@ void test_the_key_and_the_tweak_each_select_the_permutation(void)
     TEST_ASSERT_LESS_THAN_UINT32(8u, same_tweak);
     TEST_ASSERT_LESS_THAN_UINT32(8u, same_key);
 }
-
-void test_no_octet_of_the_key_stays_in_the_work_region(void)
-{
-    (void)place(g_key, 1u, 2u, 32u);
-    for (size_t i = 0u; i < IDEMIP_PERMUTE_WORK_BYTES; i++)
-    {
-        TEST_ASSERT_EQUAL_HEX8(0u, WORK[i]);
-    }
-}

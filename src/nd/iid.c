@@ -6,8 +6,7 @@
  * @brief RFC 7217 sec 5 and RFC 8981 sec 3.3.2 identifiers, in the caller's borrow.
  *
  * The context, the parameter block and the PRF's working set are regions of the one pointer each entry
- * is handed, at compile-time offsets. The block and the working set hold a key while F() runs, so
- * every entry that runs F() zeroes both before it returns.
+ * is handed, at compile-time offsets.
  */
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
@@ -69,9 +68,6 @@ EMBED_STATIC_ASSERT(IDEMIP_IID_IDGEN_RETRIES < 255u && IDEMIP_SLAAC_TEMP_IDGEN_R
 
 // Octets the context and both working regions span, which clear zeroes.
 #define IID_STATE_BYTES ((size_t)IDEMIP_IID_BORROW - (size_t)IDEMIP_IID_OFF_CTX)
-
-// Octets the two working regions span, which every F() zeroes after it runs.
-#define IID_SCRATCH_BYTES ((size_t)IDEMIP_IID_BORROW - (size_t)IDEMIP_IID_OFF_BLOCK)
 
 // The whole address, in bits.
 #define IID_ADDR_BITS 128u
@@ -157,7 +153,7 @@ static size_t iid_lay(uint8_t *work, const uint8_t *key, uint8_t dad_counter, em
     at = iid_lay_counted(blk, at, a->network_id, a->network_id_len);
     if (with_time)
     {
-        idemip_wr32(blk + at, a->now_ms);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = blk + at, .val = a->now_ms, .width = MMGR_ENDIAN_32);
         at += 4u;
     }
     blk[at] = dad_counter;
@@ -175,13 +171,14 @@ static void iid_derive(uint8_t *work, const uint8_t *key, uint8_t dad_counter, e
 {
     const size_t len = iid_lay(work, key, dad_counter, with_time);
     sha256.digest(IID_HASH(work), IID_BLOCK(work), len);
-    idemip_wr32(IID_IO(work)->iid, sha256.word(IID_HASH(work), 6u));
-    idemip_wr32(IID_IO(work)->iid + 4u, sha256.word(IID_HASH(work), 7u));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = IID_IO(work)->iid, .val = sha256.word(IID_HASH(work), 6u),
+               .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = IID_IO(work)->iid + 4u, .val = sha256.word(IID_HASH(work), 7u),
+               .width = MMGR_ENDIAN_32);
 }
 
 // One identifier, from the caller's DAD_Counter up to @p limit. A reserved identifier steps the
 // counter, and RFC 7217 sec 6 has the host "limit the number of tentative addresses that are tried".
-// The block and the working set held the key, so both are zeroed before the return.
 static void iid_generate(uint8_t *work, const uint8_t *key, uint8_t limit, embed_bool with_time)
 {
     IidIo *io = IID_IO(work);
@@ -195,13 +192,11 @@ static void iid_generate(uint8_t *work, const uint8_t *key, uint8_t limit, embed
         {
             io->dad_counter = counter;
             io->status = IDEMIP_OK;
-            EMBED_CALL(memor.set, MemoriaCfg, .dst = IID_BLOCK(work), .val = 0, .bytes = IID_SCRATCH_BYTES);
             return;
         }
     }
     // GCOVR_EXCL_START
     mmgr_buf_zero(io->iid, sizeof io->iid);
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = IID_BLOCK(work), .val = 0, .bytes = IID_SCRATCH_BYTES);
     // GCOVR_EXCL_STOP
 }
 

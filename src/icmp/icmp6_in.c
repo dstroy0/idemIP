@@ -330,8 +330,8 @@ static void icmp6_in_build_echo_reply(Icmp6InIo *io, const uint8_t *msg, size_t 
     const size_t data_len = msg_len - IDEMIP_ICMP6_ECHO_HDR_LEN;
     const size_t n =
         idemip_icmp6_echo_reply_build(io->recv_args.out, io->id, io->seq, msg + IDEMIP_ICMP6_ECHO_HDR_LEN, data_len);
-    idemip_wr16(io->recv_args.out + IDEMIP_ICMP6_OFF_CKSUM,
-                idemip_icmp6_cksum_compute(io->recv_args.out, n, io->src, io->dst));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = io->recv_args.out + IDEMIP_ICMP6_OFF_CKSUM,
+               .val = idemip_icmp6_cksum_compute(io->recv_args.out, n, io->src, io->dst), .width = MMGR_ENDIAN_16);
     io->out_len = n;
     io->act = (uint8_t)(io->act | IDEMIP_ICMP6_IN_ACT_REPLY);
 }
@@ -532,7 +532,8 @@ void idemip_icmp6_in_error(uint8_t *work)
     io->src = (a->dst_local_unicast && !icmp6_in_is_multicast(dst)) ? dst : a->if_addr;
     io->dst = idemip_ip6_src(a->invoking);
     io->out_len = idemip_icmp6_err_build(a->out, a->type, a->code, a->word, a->invoking, avail);
-    idemip_wr16(a->out + IDEMIP_ICMP6_OFF_CKSUM, idemip_icmp6_cksum_compute(a->out, io->out_len, io->src, io->dst));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = a->out + IDEMIP_ICMP6_OFF_CKSUM,
+               .val = idemip_icmp6_cksum_compute(a->out, io->out_len, io->src, io->dst), .width = MMGR_ENDIAN_16);
     io->status = IDEMIP_OK;
 }
 
@@ -635,7 +636,8 @@ void idemip_icmp6_in_redirect(uint8_t *work)
     io->src = a->src;
     io->dst = src;
     io->out_len = head + data;
-    idemip_wr16(a->out + IDEMIP_ICMP6_OFF_CKSUM, idemip_icmp6_cksum_compute(a->out, io->out_len, io->src, io->dst));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = a->out + IDEMIP_ICMP6_OFF_CKSUM,
+               .val = idemip_icmp6_cksum_compute(a->out, io->out_len, io->src, io->dst), .width = MMGR_ENDIAN_16);
     io->status = IDEMIP_OK;
 }
 

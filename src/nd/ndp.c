@@ -505,9 +505,10 @@ static IdemIpStatus ndp_give(uint8_t *work, const uint8_t *src, const uint8_t *d
 
 static IdemIpStatus ndp_send(uint8_t *work, NdpOwed *note)
 {
-    idemip_wr16(note->msg + IDEMIP_ICMP6_OFF_CKSUM, 0u);
-    idemip_wr16(note->msg + IDEMIP_ICMP6_OFF_CKSUM,
-                idemip_icmp6_cksum_compute(note->msg, note->len, note->src, note->dst));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = note->msg + IDEMIP_ICMP6_OFF_CKSUM, .val = 0u,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = note->msg + IDEMIP_ICMP6_OFF_CKSUM,
+               .val = idemip_icmp6_cksum_compute(note->msg, note->len, note->src, note->dst), .width = MMGR_ENDIAN_16);
     return ndp_give(work, note->src, note->dst, note->msg, note->len);
 }
 
@@ -518,7 +519,7 @@ static embed_bool ndp_keep(uint8_t *work, const NdpOwed *note)
         NdpOwed *const owed = NDP_OWED_AT(work, i);
         if (!owed->used)
         {
-            *owed = *note;
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = owed, .src = note, .bytes = sizeof *owed);
             owed->used = EMBED_TRUE;
             return EMBED_TRUE;
         }
@@ -656,7 +657,9 @@ static embed_bool ndp_advertise(uint8_t *work)
 static void ndp_advert(uint8_t *work, uint8_t index, const uint8_t *dst, uint8_t flags, NdpOwed *note)
 {
     const NdpRow *const row = NDP_ROW_AT(work, index);
-    *note = (NdpOwed){.len = IDEMIP_ICMP6_NA_HDR_LEN, .row = index};
+    mmgr_buf_zero(note, sizeof *note);
+    note->len = IDEMIP_ICMP6_NA_HDR_LEN;
+    note->row = index;
     ndp_copy(note->src, row->addr);
     ndp_copy(note->dst, dst);
     note->msg[0] = (uint8_t)IDEMIP_ICMP6_NEIGHBOR_ADVERT;
@@ -676,7 +679,10 @@ static embed_bool ndp_probe(uint8_t *work, uint8_t index, const uint8_t *nonce)
 {
     const NdpCtx *const ctx = NDP_CTX(work);
     const NdpRow *const row = NDP_ROW_AT(work, index);
-    NdpOwed note = {.len = IDEMIP_ICMP6_NS_HDR_LEN, .row = index};
+    NdpOwed note;
+    mmgr_buf_zero(&note, sizeof note);
+    note.len = IDEMIP_ICMP6_NS_HDR_LEN;
+    note.row = index;
     idemip_ip6_addr_solicited(note.dst, row->addr);
     note.msg[0] = (uint8_t)IDEMIP_ICMP6_NEIGHBOR_SOLICIT;
     ndp_copy(note.msg + IDEMIP_ICMP6_OFF_NS_TARGET, row->addr);
@@ -1188,13 +1194,17 @@ static void ndp_prefix(uint8_t *work, const uint8_t *option, const uint8_t *rout
     uint8_t *const cache = NDP_CTX(work)->cfg.nd6;
     const uint8_t flags = option[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_FLAGS];
     Nd6Io *const nd = ndp_cache(work);
-    nd->prefix_args = (Nd6PrefixArgs){.router = router,
-                                      .prefix = option + IDEMIP_ICMP6_ND_OPT_OFF_PREFIX,
-                                      .lifetime_s = idemip_rd32(option + IDEMIP_ICMP6_ND_OPT_OFF_VALID),
-                                      .preferred_s = idemip_rd32(option + IDEMIP_ICMP6_ND_OPT_OFF_PREFERRED),
-                                      .prefix_len = option[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_LEN],
-                                      .on_link = (embed_bool)((flags & IDEMIP_ICMP6_ND_PREFIX_FLAG_L) != 0u),
-                                      .autonomous = (embed_bool)((flags & IDEMIP_ICMP6_ND_PREFIX_FLAG_A) != 0u)};
+    // Explicit cast narrows the read to its width.
+    nd->prefix_args = (Nd6PrefixArgs){
+        .router = router,
+        .prefix = option + IDEMIP_ICMP6_ND_OPT_OFF_PREFIX,
+        .lifetime_s = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                           .src = option + IDEMIP_ICMP6_ND_OPT_OFF_VALID, .width = MMGR_ENDIAN_32),
+        .preferred_s = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                            .src = option + IDEMIP_ICMP6_ND_OPT_OFF_PREFERRED, .width = MMGR_ENDIAN_32),
+        .prefix_len = option[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_LEN],
+        .on_link = (embed_bool)((flags & IDEMIP_ICMP6_ND_PREFIX_FLAG_L) != 0u),
+        .autonomous = (embed_bool)((flags & IDEMIP_ICMP6_ND_PREFIX_FLAG_A) != 0u)};
 #if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
     Nd6.router_prefix_set(cache);
     if (nd->status == IDEMIP_ERR)
@@ -1356,9 +1366,13 @@ static void ndp_variables(uint8_t *work, const NdpInputArgs *args)
     const embed_bool managed = nd->managed;
     const embed_bool other = nd->other;
     nd->params_args =
+        // Explicit cast narrows the read to its width.
         (Nd6ParamsArgs){.reachable_time_ms = idemip_icmp6_ra_reachable(msg),
                         .retrans_timer_ms = idemip_icmp6_ra_retrans(msg),
-                        .link_mtu = (link != NULL) ? idemip_rd32(link + IDEMIP_ICMP6_ND_OPT_OFF_MTU) : 0u,
+                        .link_mtu = (link != NULL) ? (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                                          .src = link + IDEMIP_ICMP6_ND_OPT_OFF_MTU,
+                                                                          .width = MMGR_ENDIAN_32)
+                                                   : 0u,
                         .rand = ndp_random(work),
                         .cur_hop_limit = idemip_icmp6_ra_cur_hop(msg),
                         .managed = cfg->router ? managed : (embed_bool)((flags & IDEMIP_ICMP6_RA_FLAG_M) != 0u),
@@ -2103,7 +2117,7 @@ void idemip_ndp_bind(uint8_t *work)
     {
         return;
     }
-    NDP_CTX(work)->cfg = *args;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &NDP_CTX(work)->cfg, .src = args, .bytes = sizeof NDP_CTX(work)->cfg);
     io->events = 0u;
     io->links = 0u;
     io->delegates = 0u;
@@ -2455,7 +2469,10 @@ void idemip_ndp_solicit(uint8_t *work)
     {
         return;
     }
-    NdpOwed note = {.len = IDEMIP_ICMP6_RS_HDR_LEN, .row = NDP_NONE};
+    NdpOwed note;
+    mmgr_buf_zero(&note, sizeof note);
+    note.len = IDEMIP_ICMP6_RS_HDR_LEN;
+    note.row = NDP_NONE;
     note.msg[0] = (uint8_t)IDEMIP_ICMP6_ROUTER_SOLICIT;
     ndp_copy(note.dst, g_ndp_all_routers);
     const uint8_t own = ndp_own(work);

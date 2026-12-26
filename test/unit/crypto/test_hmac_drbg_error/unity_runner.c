@@ -69,7 +69,7 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_hmac_drbg_error/test_hmac_drbg_error.c");
-  run_test(test_a_self_test_that_fails_stops_the_generator, "test_a_self_test_that_fails_stops_the_generator", 105);
+  run_test(test_a_self_test_that_fails_stops_the_generator, "test_a_self_test_that_fails_stops_the_generator", 101);
 
   return UNITY_END();
 }

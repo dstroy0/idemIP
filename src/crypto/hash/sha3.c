@@ -344,11 +344,6 @@ embed_bool idemip_sha3_xof(uint8_t *work, uint32_t rate, const uint8_t *msg, siz
     return idemip_sha3_squeeze(work, out, out_len);
 }
 
-void idemip_sha3_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_SHA3_WORK_BYTES);
-}
-
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_SHA3

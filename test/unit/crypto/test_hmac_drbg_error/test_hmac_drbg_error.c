@@ -57,10 +57,6 @@ void idemip_sha512_hmac_begin384(uint8_t *work, const uint8_t *key, size_t len)
     (void)key;
     (void)len;
 }
-void idemip_sha512_wipe(uint8_t *work)
-{
-    (void)work;
-}
 const uint8_t *idemip_sha512_finish(uint8_t *work)
 {
     return work;
@@ -123,7 +119,6 @@ void test_a_self_test_that_fails_stops_the_generator(void)
         TEST_ASSERT_FALSE(hmac_drbg.reseed(WORK, &again));
         TEST_ASSERT_FALSE(hmac_drbg.generate(WORK, NULL, 0u, out, sizeof out));
         TEST_ASSERT_FALSE(hmac_drbg.draw(WORK, source, out, sizeof out));
-        hmac_drbg.wipe(WORK);
     }
     TEST_ASSERT_EQUAL_UINT32(0u, g_noise_count);
     TEST_ASSERT_EQUAL_HEX8(9u, out[0]);

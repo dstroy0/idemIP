@@ -35,13 +35,17 @@ typedef struct
 /** @brief Hardware address space (ar$hrd). */
 EMBED_INLINE uint16_t arp_hrd(const ArpCtx *c)
 {
-    return idemip_rd16(c->h + IDEMIP_ARP_OFF_HRD);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_ARP_OFF_HRD,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Protocol address space (ar$pro). */
 EMBED_INLINE uint16_t arp_pro(const ArpCtx *c)
 {
-    return idemip_rd16(c->h + IDEMIP_ARP_OFF_PRO);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_ARP_OFF_PRO,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Byte length of each hardware address (ar$hln). */
@@ -59,7 +63,9 @@ EMBED_INLINE uint8_t arp_pln(const ArpCtx *c)
 /** @brief Opcode (ar$op). */
 EMBED_INLINE uint16_t arp_op(const ArpCtx *c)
 {
-    return idemip_rd16(c->h + IDEMIP_ARP_OFF_OP);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_ARP_OFF_OP,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Sender hardware address (ar$sha), IDEMIP_ARP_HLN_ETHERNET bytes where they lie. */
@@ -71,7 +77,9 @@ EMBED_INLINE const uint8_t *arp_sha(const ArpCtx *c)
 /** @brief Sender protocol address (ar$spa). */
 EMBED_INLINE uint32_t arp_spa(const ArpCtx *c)
 {
-    return idemip_rd32(c->h + IDEMIP_ARP_OFF_SPA);
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_ARP_OFF_SPA,
+                                .width = MMGR_ENDIAN_32);
 }
 
 /** @brief Target hardware address (ar$tha), IDEMIP_ARP_HLN_ETHERNET bytes where they lie. */
@@ -83,7 +91,9 @@ EMBED_INLINE const uint8_t *arp_tha(const ArpCtx *c)
 /** @brief Target protocol address (ar$tpa). */
 EMBED_INLINE uint32_t arp_tpa(const ArpCtx *c)
 {
-    return idemip_rd32(c->h + IDEMIP_ARP_OFF_TPA);
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_ARP_OFF_TPA,
+                                .width = MMGR_ENDIAN_32);
 }
 
 /**
@@ -128,15 +138,19 @@ EMBED_INLINE embed_bool arp_is_target(const ArpCtx *c)
  */
 EMBED_INLINE void arp_build_pkt(const ArpCtx *c)
 {
-    idemip_wr16(c->w + IDEMIP_ARP_OFF_HRD, (uint16_t)IDEMIP_ARP_HRD_ETHERNET);
-    idemip_wr16(c->w + IDEMIP_ARP_OFF_PRO, (uint16_t)IDEMIP_ARP_PRO_IPV4);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ARP_OFF_HRD,
+               .val = (uint16_t)IDEMIP_ARP_HRD_ETHERNET, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ARP_OFF_PRO, .val = (uint16_t)IDEMIP_ARP_PRO_IPV4,
+               .width = MMGR_ENDIAN_16);
     c->w[IDEMIP_ARP_OFF_HLN] = (uint8_t)IDEMIP_ARP_HLN_ETHERNET;
     c->w[IDEMIP_ARP_OFF_PLN] = (uint8_t)IDEMIP_ARP_PLN_IPV4;
-    idemip_wr16(c->w + IDEMIP_ARP_OFF_OP, c->op);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ARP_OFF_OP, .val = c->op, .width = MMGR_ENDIAN_16);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = c->w + IDEMIP_ARP_OFF_SHA, .at = c->sha,
                .size = IDEMIP_ARP_HLN_ETHERNET);
-    idemip_wr32(c->w + IDEMIP_ARP_OFF_SPA, c->spa);
-    idemip_wr32(c->w + IDEMIP_ARP_OFF_TPA, c->tpa);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ARP_OFF_SPA, .val = c->spa,
+               .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ARP_OFF_TPA, .val = c->tpa,
+               .width = MMGR_ENDIAN_32);
 }
 
 /**
@@ -181,15 +195,20 @@ EMBED_INLINE void arp_reply(const ArpCtx *c)
  */
 EMBED_INLINE void arp_reply_in_place(const ArpCtx *c)
 {
-    uint32_t spa = idemip_rd32(c->w + IDEMIP_ARP_OFF_SPA);
-    uint32_t tpa = idemip_rd32(c->w + IDEMIP_ARP_OFF_TPA);
+    // Explicit cast narrows the read to its width.
+    uint32_t spa =
+        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->w + IDEMIP_ARP_OFF_SPA, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    uint32_t tpa =
+        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->w + IDEMIP_ARP_OFF_TPA, .width = MMGR_ENDIAN_32);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = c->w + IDEMIP_ARP_OFF_THA, .at = c->w + IDEMIP_ARP_OFF_SHA,
                .size = IDEMIP_ARP_HLN_ETHERNET);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = c->w + IDEMIP_ARP_OFF_SHA, .at = c->sha,
                .size = IDEMIP_ARP_HLN_ETHERNET);
-    idemip_wr32(c->w + IDEMIP_ARP_OFF_SPA, tpa);
-    idemip_wr32(c->w + IDEMIP_ARP_OFF_TPA, spa);
-    idemip_wr16(c->w + IDEMIP_ARP_OFF_OP, (uint16_t)IDEMIP_ARP_OP_REPLY);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ARP_OFF_SPA, .val = tpa, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ARP_OFF_TPA, .val = spa, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ARP_OFF_OP, .val = (uint16_t)IDEMIP_ARP_OP_REPLY,
+               .width = MMGR_ENDIAN_16);
 }
 
 /* The namespaces are tables of function pointers with the caller's argument lists in their types,

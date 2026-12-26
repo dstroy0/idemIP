@@ -531,23 +531,6 @@ void test_the_isn_carries_no_window_of_the_secret(void)
     }
 }
 
-// The connection-id RFC 6528 sec 3 hashes carries the secret, so the block holds a copy of it while
-// the PRF runs. Once F is read the block and the working set are scratch, and generate leaves no octet
-// of the key in either. The context still holds the key, which is where a seed put it.
-void test_generate_leaves_no_octet_of_the_secret_in_the_working_regions(void)
-{
-    const size_t span = (size_t)IDEMIP_TCP_ISN_BORROW - IDEMIP_TCP_ISN_OFF_BLOCK;
-
-    ready(work_a, g_key, sizeof g_key, 0u);
-    (void)gen(work_a);
-
-    TEST_ASSERT_FALSE_MESSAGE(carries(work_a, IDEMIP_TCP_ISN_OFF_BLOCK, span, g_key, sizeof g_key),
-                              "generate left the whole secret key in the block or the working set");
-    TEST_ASSERT_FALSE_MESSAGE(carries(work_a, IDEMIP_TCP_ISN_OFF_BLOCK, span, g_key, 8u),
-                              "generate left half the secret key in the block or the working set");
-    check_zero(work_a, IDEMIP_TCP_ISN_OFF_BLOCK, span, "generate left an octet of scratch behind");
-}
-
 // RFC 6528 sec 3 changes the key "whenever one of the following events occur", and the third is "The
 // secret key has been used sufficiently often that it should be regarded as insecure". A reseed on a
 // running generator takes the new key and leaves M counting, so the new space still advances 250 ticks
@@ -875,7 +858,6 @@ void test_the_timestamp_offset_is_one_value_for_a_connection(void)
     TEST_ASSERT_EQUAL_HEX32(0x572A6A43u, ts_offset_of(work_a));
     IDEMIP_TCP_ISN_IO(work_a)->gen_args.now_ms = 900000u;
     TEST_ASSERT_EQUAL_HEX32(0x572A6A43u, ts_offset_of(work_a));
-    check_zero(work_a, IDEMIP_TCP_ISN_OFF_BLOCK, IDEMIP_TCP_ISN_BLOCK_BYTES, "an octet of the key stayed");
     IDEMIP_TCP_ISN_IO(work_a)->gen_args.remote_port = 81u;
     TEST_ASSERT_NOT_EQUAL(0x572A6A43u, ts_offset_of(work_a));
 }
@@ -1034,19 +1016,6 @@ void test_a_fastopen_check_refuses_another_length_or_a_changed_octet(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, fastopen_check_of(work_a, cookie, 0u, 1000u));
     cookie[IDEMIP_TCP_FASTOPEN_COOKIE_BYTES - 1u] ^= 1u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, fastopen_check_of(work_a, cookie, IDEMIP_TCP_FASTOPEN_COOKIE_BYTES, 1000u));
-}
-
-// The key goes into the block for each MAC. Both calls zero the block and the working set before they return.
-void test_a_fastopen_call_leaves_no_octet_of_the_key_in_the_working_regions(void)
-{
-    uint8_t cookie[IDEMIP_TCP_FASTOPEN_COOKIE_MAX];
-    keyed(work_a);
-    fastopen_cookie_of(work_a, cookie);
-    check_zero(work_a, IDEMIP_TCP_ISN_OFF_BLOCK, IDEMIP_TCP_ISN_BORROW - IDEMIP_TCP_ISN_OFF_BLOCK,
-               "a cookie left scratch in the borrow");
-    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, fastopen_check_of(work_a, cookie, IDEMIP_TCP_FASTOPEN_COOKIE_BYTES, 1000u));
-    check_zero(work_a, IDEMIP_TCP_ISN_OFF_BLOCK, IDEMIP_TCP_ISN_BORROW - IDEMIP_TCP_ISN_OFF_BLOCK,
-               "a check left scratch in the borrow");
 }
 
 #endif // IDEMIP_ENABLE_TCP_FASTOPEN

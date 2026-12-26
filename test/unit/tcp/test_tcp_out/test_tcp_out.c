@@ -293,6 +293,7 @@ void test_a_built_segment_reads_back_through_the_parse(void)
 // be zero in generated segments".
 void test_the_data_offset_counts_the_header_words_and_reserved_is_zero(void)
 {
+    // Explicit cast narrows the read to its width.
     aim_build(work_a, 100u, 0u, (uint8_t)IDEMIP_TCP_SYN, 0u, NULL);
     IO(work_a)->build_args.opts = (uint16_t)(IDEMIP_TCP_OUT_OPT_MSS | IDEMIP_TCP_OUT_OPT_WS);
     IO(work_a)->build_args.mss = 1460u;
@@ -302,7 +303,10 @@ void test_the_data_offset_counts_the_header_words_and_reserved_is_zero(void)
     // kind 2 is four octets, one NOP and kind 3 are four more, so the header is seven words.
     TEST_ASSERT_EQUAL_UINT16(28u, IO(work_a)->res.hdr_len);
     TEST_ASSERT_EQUAL_UINT8(7u, idemip_tcp_doff(g_buf));
-    TEST_ASSERT_EQUAL_UINT16(0u, (uint16_t)(idemip_rd16(g_buf + IDEMIP_TCP_OFF_OFFS_FLAGS) & IDEMIP_TCP_RSRVD_MASK));
+    TEST_ASSERT_EQUAL_UINT16(
+        0u, (uint16_t)((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_buf + IDEMIP_TCP_OFF_OFFS_FLAGS,
+                                            .width = MMGR_ENDIAN_16) &
+                       IDEMIP_TCP_RSRVD_MASK));
 }
 
 // RFC 9293 sec 3.2's kind 2, RFC 7323 sec 2.2's kind 3 and sec 3.2's kind 8, and RFC 2018 sec 2's
@@ -1801,12 +1805,15 @@ void test_a_sack_option_with_no_blocks_is_not_written(void)
 // so the window announced is the one the far end can still read.
 void test_a_receive_scale_past_the_maximum_shifts_by_the_maximum(void)
 {
+    // Explicit cast narrows the read to its width.
     aim_build(work_a, 1000u, 2000u, IDEMIP_TCP_ACK, 0u, NULL);
     IO(work_a)->build_args.wnd = 0x40000000u; // 1 GiB, which 14 shifts down to 65535
     IO(work_a)->build_args.rcv_scale = 15u;
     TcpOut.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IO(work_a)->status);
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0xFFFFu, idemip_rd16(g_buf + 14), "a shift past the maximum was taken as written");
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(
+        0xFFFFu, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_buf + 14, .width = MMGR_ENDIAN_16),
+        "a shift past the maximum was taken as written");
 }
 
 // RFC 9293 sec 3.8.6.2.1 rule (2) sends "if the data is pushed and all queued data can be sent now",
@@ -4876,6 +4883,18 @@ void test_rack_prr_below_ssthresh_takes_what_was_delivered(void)
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(4500u, IO(work_a)->ctl.cwnd, "inflight 3500 and SndCnt 1000");
 }
 
+// Where most of the flight had a SACK at the start, RecoverFS is small, and the quotient passes 32 bits. SndCnt is
+// still that quotient less prr_out, and cwnd holds to 32 bits.
+void test_rack_prr_holds_a_quotient_past_32_bits(void)
+{
+    rack_prr_recovery(work_a);
+    IO(work_a)->ctl.prr_recover_fs = 1000u;
+    IO(work_a)->ctl.prr_delivered = 2000000000u;
+    IO(work_a)->ctl.prr_out = 1000000000u;
+    rack_ack_at(work_a, 2500u, 1100u);
+    TEST_ASSERT_EQUAL_UINT32(0xFFFFFFFFu, IO(work_a)->ctl.cwnd);
+}
+
 // RecoverFS counts the unSACKed octets from SND.UNA to SND.NXT. Where the scoreboard holds each of them,
 // it is 0.
 void test_rack_recover_fs_is_zero_where_the_scoreboard_holds_the_flight(void)
@@ -5015,6 +5034,60 @@ void test_cubic_keeps_a_cwnd_above_w_est(void)
     cubic_ack(work_a, 500u, 0u);
     TEST_ASSERT_EQUAL_UINT32(12000u, IO(work_a)->ctl.cwnd);
     TEST_ASSERT_EQUAL_UINT32(11020u, IO(work_a)->ctl.cubic_w_est);
+}
+
+// RFC 9438 sec 4.2 Figure 2: K is the cube root of (W_max - cwnd_epoch) / C, here the most whole milliseconds that do
+// not pass it. An oracle of whole numbers of any size gave each value. 25 octets at SMSS 500 are the curve at 500 ms,
+// with nothing left. The last two are the longest offset that the unit has, and the largest W_max.
+void test_cubic_k_is_the_last_millisecond_that_the_curve_does_not_pass(void)
+{
+    static const struct
+    {
+        uint32_t below;
+        uint32_t smss;
+        uint32_t k_ms;
+    } cases[] = {{24u, 500u, 493u},     {25u, 500u, 500u},           {26u, 500u, 506u},
+                 {10000u, 500u, 3684u}, {4294966895u, 1u, 2000000u}, {4294966895u, 2u, 1751015u}};
+    for (size_t i = 0u; i < sizeof cases / sizeof cases[0]; i++)
+    {
+        cubic_conn(work_a);
+        IO(work_a)->ctl.cwnd = 400u;
+        IO(work_a)->ctl.ssthresh = 100u;
+        IO(work_a)->ctl.cubic_w_max = 400u + cases[i].below;
+        IO(work_a)->ctl.cubic_cwnd_prior = 400u + cases[i].below;
+        IO(work_a)->timer_args.smss = cases[i].smss;
+        IO(work_a)->timer_args.flight = 400u;
+        cubic_ack(work_a, 1u, 1000u);
+        TEST_ASSERT_EQUAL_UINT32(cases[i].k_ms, IO(work_a)->ctl.cubic_k_ms);
+    }
+}
+
+// One ACK can cover much more than cwnd: the data that was in flight when a timeout brought cwnd down to one segment.
+// The gain of W_est times 17 passes 32 bits, and the gain itself does not.
+void test_cubic_takes_an_ack_of_more_than_the_window(void)
+{
+    cubic_conn(work_a);
+    IO(work_a)->ctl.cwnd = 1000u;
+    IO(work_a)->ctl.ssthresh = 500u;
+    IO(work_a)->timer_args.smss = 1000u;
+    IO(work_a)->timer_args.flight = 1000u;
+    cubic_ack(work_a, 300000001u, 1000u);
+    TEST_ASSERT_EQUAL_UINT32(300001001u, IO(work_a)->ctl.cubic_w_est);
+    TEST_ASSERT_EQUAL_UINT32(0u, IO(work_a)->ctl.cubic_est_rem);
+    TEST_ASSERT_EQUAL_UINT32(300001001u, IO(work_a)->ctl.cwnd);
+}
+
+// sec 5.8: a cwnd below one SMSS has no room for a segment that the application did not give. So the flow is not
+// application limited, and the stage starts.
+void test_cubic_starts_with_a_cwnd_below_one_segment(void)
+{
+    cubic_conn(work_a);
+    IO(work_a)->ctl.cwnd = 400u;
+    IO(work_a)->ctl.ssthresh = 100u;
+    IO(work_a)->timer_args.flight = 0u;
+    cubic_ack(work_a, 400u, 1000u);
+    TEST_ASSERT_TRUE(CUBIC_EPOCH_ON(work_a));
+    TEST_ASSERT_GREATER_THAN_UINT32(400u, IO(work_a)->ctl.cwnd);
 }
 
 // W_est and cwnd hold to the 32-bit window.

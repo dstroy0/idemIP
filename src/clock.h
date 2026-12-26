@@ -39,8 +39,11 @@
 #ifndef IDEMIP_CLOCK_H
 #define IDEMIP_CLOCK_H
 
-#include "src/endian.h" // the fixed widths, embed_word, and EMBED_INLINE
-#include "src/ms.h"     // IdemIpMs, the epoch every reading here is carried onto
+#include "src/idemip_config.h"
+
+#include "endian/endian.h" // the fixed widths, embed_word, and EMBED_INLINE
+
+#include "src/ms.h" // IdemIpMs, the epoch every reading here is carried onto
 
 EMBED_BEGIN_DECLS
 

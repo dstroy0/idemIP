@@ -677,12 +677,3 @@ void test_a_message_with_no_hash_is_refused(void)
         TEST_ASSERT_FALSE(rsa.pkcs1_sign(WORK, &key, &message, out));
     }
 }
-
-void test_the_wipe_leaves_zeros(void)
-{
-    const RsaMessage message = message_of(32u);
-    const RsaKey key = key_of(0u, EMBED_TRUE);
-    TEST_ASSERT_TRUE(rsa.pkcs1_sign(WORK, &key, &message, g_sig));
-    rsa.wipe(WORK);
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_RSA_SIGN_BYTES);
-}

@@ -101,7 +101,7 @@ typedef struct
  * has no octets. The entries with a message refuse an unknown form, a context that is too long and a hash that is
  * weaker than the set. A sign or a generate that returns EMBED_FALSE wrote nothing to its outputs.
  *
- * Each entry leaves zeros in the working set.
+ * The working set keeps the secrets of the call until the release of its cell.
  */
 typedef struct
 {

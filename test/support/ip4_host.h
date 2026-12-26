@@ -580,7 +580,7 @@ static inline size_t put_option(uint8_t *at, uint8_t code, uint32_t value)
 {
     at[0] = code;
     at[1] = 4u;
-    idemip_wr32(at + 2u, value);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = at + 2u, .val = value, .width = MMGR_ENDIAN_32);
     return 6u;
 }
 
@@ -594,12 +594,12 @@ static inline void server_says(uint8_t type, uint32_t xid, uint32_t yiaddr, uint
     msg[0] = 2u;
     msg[1] = 1u;
     msg[2] = IDEMIP_MAC_LEN;
-    idemip_wr32(msg + 4u, xid);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 4u, .val = xid, .width = MMGR_ENDIAN_32);
     msg[10] = 0x80u;
-    idemip_wr32(msg + 16u, yiaddr);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 16u, .val = yiaddr, .width = MMGR_ENDIAN_32);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg + 28u, .src = g_mac[HOST], .bytes = IDEMIP_MAC_LEN);
     size_t len = IDEMIP_DHCP4_FIXED_LEN;
-    idemip_wr32(msg + len - 4u, 0x63825363u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len - 4u, .val = 0x63825363u, .width = MMGR_ENDIAN_32);
     msg[len] = IDEMIP_DHCP4_OPT_MSG_TYPE;
     msg[len + 1u] = 1u;
     msg[len + 2u] = type;
@@ -617,8 +617,8 @@ static inline void server_says(uint8_t type, uint32_t xid, uint32_t yiaddr, uint
             const uint8_t octets = (g_dns[1] != 0u) ? 8u : 4u;
             msg[len] = IDEMIP_DHCP4_OPT_DNS_SERVER;
             msg[len + 1u] = octets;
-            idemip_wr32(msg + len + 2u, g_dns[0]);
-            idemip_wr32(msg + len + 6u, g_dns[1]);
+            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 2u, .val = g_dns[0], .width = MMGR_ENDIAN_32);
+            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 6u, .val = g_dns[1], .width = MMGR_ENDIAN_32);
             len += 2u + (size_t)octets;
         }
         if (g_routes != NULL)
@@ -653,8 +653,11 @@ static inline void serve(const Packet *p)
         return;
     }
     const uint8_t type = option(msg, IDEMIP_DHCP4_OPT_MSG_TYPE)[0];
-    const uint32_t xid = idemip_rd32(msg + 4u);
-    const uint32_t ciaddr = idemip_rd32(msg + 12u);
+    // Explicit cast narrows the read to its width.
+    const uint32_t xid = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + 4u, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    const uint32_t ciaddr =
+        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + 12u, .width = MMGR_ENDIAN_32);
     const uint32_t start = g_direct ? g_offer : BROADCAST;
     const uint32_t to = (ciaddr != 0u && !g_loud) ? ciaddr : start;
     if (type == (uint8_t)IDEMIP_DHCP4_DISCOVER)

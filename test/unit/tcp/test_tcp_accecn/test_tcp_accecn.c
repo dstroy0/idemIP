@@ -66,7 +66,7 @@ static void host_init(Host *h, uint32_t ip, uint16_t port, uint32_t iss, IdemIpT
 {
     TcpIn.clear(h->in);
     TcpOut.clear(h->out);
-    idemip_wr32(h->ip, ip);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = h->ip, .val = ip, .width = MMGR_ENDIAN_32);
     h->port = port;
     h->vars = (IdemIpTcpVars){0};
     h->ctl = (TcpPcbCtl){0};
@@ -752,7 +752,10 @@ static void take(Host *h, uint8_t ecn)
 
 static uint16_t wire_flags(void)
 {
-    return (uint16_t)(idemip_rd16(g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS) & 0x0FFFu);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS,
+                                           .width = MMGR_ENDIAN_16) &
+                      0x0FFFu);
 }
 
 static uint8_t wire_ace(void)
@@ -899,13 +902,24 @@ void test_ce_on_each_segment_of_the_handshake(void)
 // put on the wire by hand.
 static void send_raw(Host *h, uint32_t seq, uint16_t flags)
 {
+    // Explicit cast narrows the read to its width.
     send_segment(h, seq, (uint16_t)(flags & 0x3Fu), 0u, 0u, 0u);
-    idemip_wr16(g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS,
-                (uint16_t)((idemip_rd16(g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS) & 0xF000u) | flags));
+    EMBED_CALL(
+        magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS,
+        .val = (uint16_t)(((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                .src = g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS, .width = MMGR_ENDIAN_16) &
+                           0xF000u) |
+                          flags),
+        .width = MMGR_ENDIAN_16);
     const Host *const peer = (h == &client) ? &server : &client;
-    idemip_wr16(g_wire + IDEMIP_TCP_OFF_CKSUM, 0u);
-    idemip_wr16(g_wire + IDEMIP_TCP_OFF_CKSUM,
-                idemip_tcp_cksum_compute(g_wire, g_len, idemip_rd32(h->ip), idemip_rd32(peer->ip)));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_CKSUM, .val = 0u,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_CKSUM,
+               .val = idemip_tcp_cksum_compute(
+                   g_wire, g_len,
+                   (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = h->ip, .width = MMGR_ENDIAN_32),
+                   (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = peer->ip, .width = MMGR_ENDIAN_32)),
+               .width = MMGR_ENDIAN_16);
 }
 
 // RFC 9768 sec 3.1.1: "The TCP Server MUST NOT set one of these four combinations of flags on the SYN/ACK unless the
@@ -1553,11 +1567,15 @@ void test_the_parse_takes_an_option_of_each_length(void)
                 g_wire[21] = len;
                 EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_wire + 22, .src = body, .bytes = len - 2u);
                 g_len = (uint16_t)(20u + ((len + 3u) & ~3u));
-                idemip_wr16(g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS, (uint16_t)(((g_len >> 2) << IDEMIP_TCP_DOFF_SHIFT) |
-                                                                           (syn ? IDEMIP_TCP_SYN : IDEMIP_TCP_ACK)));
-                idemip_wr16(g_wire + IDEMIP_TCP_OFF_CKSUM, 0u);
-                idemip_wr16(g_wire + IDEMIP_TCP_OFF_CKSUM,
-                            idemip_tcp_cksum_compute(g_wire, g_len, CLIENT_IP4, SERVER_IP4));
+                EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_OFFS_FLAGS,
+                           .val = (uint16_t)(((g_len >> 2) << IDEMIP_TCP_DOFF_SHIFT) |
+                                             (syn ? IDEMIP_TCP_SYN : IDEMIP_TCP_ACK)),
+                           .width = MMGR_ENDIAN_16);
+                EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_CKSUM, .val = 0u,
+                           .width = MMGR_ENDIAN_16);
+                EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_wire + IDEMIP_TCP_OFF_CKSUM,
+                           .val = idemip_tcp_cksum_compute(g_wire, g_len, CLIENT_IP4, SERVER_IP4),
+                           .width = MMGR_ENDIAN_16);
                 TcpInIo *const in = IDEMIP_TCP_IN_IO(server.in);
                 in->parse_args = (TcpInParseArgs){
                     .seg = g_wire, .local_ip = server.ip, .remote_ip = client.ip, .len = g_len, .ip_version = 4u};
@@ -1695,13 +1713,18 @@ static DispatchIo *segment_in(uint16_t port, uint32_t seq, uint32_t ack, uint16_
                                     .dst = SERVER_IP4};
     idemip_ip4_build(g_frame + IDEMIP_ETH_OFF_PAYLOAD, &fields);
     uint8_t *const seg = g_frame + IDEMIP_ETH_OFF_PAYLOAD + 20u;
-    idemip_wr16(seg + IDEMIP_TCP_OFF_SRC_PORT, port);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_DST_PORT, 5001u);
-    idemip_wr32(seg + IDEMIP_TCP_OFF_SEQ, seq);
-    idemip_wr32(seg + IDEMIP_TCP_OFF_ACK, ack);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_OFFS_FLAGS, (uint16_t)((5u << IDEMIP_TCP_DOFF_SHIFT) | flags));
-    idemip_wr16(seg + IDEMIP_TCP_OFF_WINDOW, 4096u);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_CKSUM, idemip_tcp_cksum_compute(seg, 20u, CLIENT_IP4, SERVER_IP4));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SRC_PORT, .val = port,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_DST_PORT, .val = 5001u,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SEQ, .val = seq, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_ACK, .val = ack, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_OFFS_FLAGS,
+               .val = (uint16_t)((5u << IDEMIP_TCP_DOFF_SHIFT) | flags), .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_WINDOW, .val = 4096u,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM,
+               .val = idemip_tcp_cksum_compute(seg, 20u, CLIENT_IP4, SERVER_IP4), .width = MMGR_ENDIAN_16);
     DispatchIo *const io = IDEMIP_DISPATCH_IO(work);
     io->input_args = (DispatchInputArgs){.frame = g_frame,
                                          .len = IDEMIP_ETH_OFF_PAYLOAD + 40u,

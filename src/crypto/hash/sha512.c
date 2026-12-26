@@ -12,8 +12,8 @@
 
 #if IDEMIP_ENABLE_SHA512
 
+#include "endian/endian.h"
 #include "src/crypto/mix.h"
-#include "src/endian.h"
 #include "src/sha_engine.h" // the block compression of an accelerator
 
 EMBED_BEGIN_DECLS
@@ -127,22 +127,22 @@ static uint64_t sha512_ssig1(uint64_t x)
 // the loop does sixteen rounds in one pass, and no word moves.
 static void sha512_block(embed_stored_u64 *h, const uint8_t *blk)
 {
-    uint64_t m0 = idemip_rd64(blk);
-    uint64_t m1 = idemip_rd64(blk + 8);
-    uint64_t m2 = idemip_rd64(blk + 16);
-    uint64_t m3 = idemip_rd64(blk + 24);
-    uint64_t m4 = idemip_rd64(blk + 32);
-    uint64_t m5 = idemip_rd64(blk + 40);
-    uint64_t m6 = idemip_rd64(blk + 48);
-    uint64_t m7 = idemip_rd64(blk + 56);
-    uint64_t m8 = idemip_rd64(blk + 64);
-    uint64_t m9 = idemip_rd64(blk + 72);
-    uint64_t m10 = idemip_rd64(blk + 80);
-    uint64_t m11 = idemip_rd64(blk + 88);
-    uint64_t m12 = idemip_rd64(blk + 96);
-    uint64_t m13 = idemip_rd64(blk + 104);
-    uint64_t m14 = idemip_rd64(blk + 112);
-    uint64_t m15 = idemip_rd64(blk + 120);
+    uint64_t m0 = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk, .width = MMGR_ENDIAN_64);
+    uint64_t m1 = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 8, .width = MMGR_ENDIAN_64);
+    uint64_t m2 = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 16, .width = MMGR_ENDIAN_64);
+    uint64_t m3 = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 24, .width = MMGR_ENDIAN_64);
+    uint64_t m4 = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 32, .width = MMGR_ENDIAN_64);
+    uint64_t m5 = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 40, .width = MMGR_ENDIAN_64);
+    uint64_t m6 = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 48, .width = MMGR_ENDIAN_64);
+    uint64_t m7 = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 56, .width = MMGR_ENDIAN_64);
+    uint64_t m8 = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 64, .width = MMGR_ENDIAN_64);
+    uint64_t m9 = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 72, .width = MMGR_ENDIAN_64);
+    uint64_t m10 = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 80, .width = MMGR_ENDIAN_64);
+    uint64_t m11 = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 88, .width = MMGR_ENDIAN_64);
+    uint64_t m12 = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 96, .width = MMGR_ENDIAN_64);
+    uint64_t m13 = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 104, .width = MMGR_ENDIAN_64);
+    uint64_t m14 = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 112, .width = MMGR_ENDIAN_64);
+    uint64_t m15 = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 120, .width = MMGR_ENDIAN_64);
 
     uint64_t v0 = sha512_get(&h[0]);
     uint64_t v1 = sha512_get(&h[1]);
@@ -317,7 +317,8 @@ static const uint8_t *sha512_give(Sha512Work *set)
 {
     for (size_t word = 0u; word < SHA512_WORDS; word++)
     {
-        idemip_wr64(set->pad + (word << 3), sha512_get(&set->closed[word]));
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->pad + (word << 3), .val = sha512_get(&set->closed[word]),
+                   .width = MMGR_ENDIAN_64);
     }
     return set->pad;
 }
@@ -420,8 +421,10 @@ const uint8_t *idemip_sha512_finish(uint8_t *work)
         mmgr_buf_zero(set->pad, IDEMIP_SHA512_BLOCK);
     }
     // The count of octets has 64 bits. Thus the count of bits has 67, and the high half of the length has three.
-    idemip_wr64(set->pad + SHA512_LEN_OFF, total >> 61u);
-    idemip_wr64(set->pad + SHA512_LEN_OFF + 8u, total << 3u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->pad + SHA512_LEN_OFF, .val = total >> 61u,
+               .width = MMGR_ENDIAN_64);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->pad + SHA512_LEN_OFF + 8u, .val = total << 3u,
+               .width = MMGR_ENDIAN_64);
     sha512_block(set->closed, set->pad);
     return sha512_give(set);
 }
@@ -485,16 +488,10 @@ const uint8_t *idemip_sha512_hmac_finish(uint8_t *work)
     EMBED_CALL(proxim.read, ProximusCfg, .dst = set->closed, .at = set->outer, .size = sizeof set->closed);
     mmgr_buf_zero(set->pad + inner, IDEMIP_SHA512_BLOCK - inner);
     set->pad[inner] = 0x80u;
-    idemip_wr64(set->pad + SHA512_LEN_OFF + 8u, (uint64_t)(IDEMIP_SHA512_BLOCK + inner) << 3u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->pad + SHA512_LEN_OFF + 8u,
+               .val = (uint64_t)(IDEMIP_SHA512_BLOCK + inner) << 3u, .width = MMGR_ENDIAN_64);
     sha512_block(set->closed, set->pad);
     return sha512_give(set);
-}
-
-// FIPS 198-1 sec 6: "These stored intermediate values shall be treated and protected in the same manner as secret
-// keys." The working set has them, and this call clears it.
-void idemip_sha512_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_SHA512_WORK_BYTES);
 }
 
 EMBED_END_DECLS

@@ -241,6 +241,4 @@ void test_a_source_with_no_samples(void)
     TEST_ASSERT_EQUAL(ENTROPY_UNTESTED, entropy_source.state(WORK));
     noise_set(NOISE_GOOD);
     TEST_ASSERT_TRUE(entropy_source.get(WORK, g_out, 256u));
-    entropy_source.wipe(WORK);
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_ENTROPY_SOURCE_WORK_BYTES);
 }

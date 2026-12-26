@@ -263,12 +263,9 @@ void test_a_call_out_of_order_is_refused(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_want, g_got, 32u);
 }
 
-void test_wipe_clears_the_working_set(void)
+void test_a_working_set_with_no_begin_takes_nothing(void)
 {
-    TEST_ASSERT_TRUE(sha3.xof(WORK, IDEMIP_SHAKE256_RATE, g_msg, 3u, g_got, 32u));
-    sha3.wipe(WORK);
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_SHA3_WORK_BYTES);
-
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = WORK, .val = 0, .bytes = IDEMIP_SHA3_WORK_BYTES);
     // A working set with no begin has no rate, so it takes nothing and gives nothing.
     TEST_ASSERT_FALSE(sha3.close(WORK));
     TEST_ASSERT_FALSE(sha3.take(WORK, g_msg, 3u));

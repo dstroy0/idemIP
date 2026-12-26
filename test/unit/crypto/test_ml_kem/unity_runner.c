@@ -78,13 +78,13 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_ml_kem/test_ml_kem.c");
-  run_test(test_the_vectors_of_nist, "test_the_vectors_of_nist", 223);
-  run_test(test_the_values_of_kyber_py, "test_the_values_of_kyber_py", 269);
-  run_test(test_an_encapsulation_key_that_is_not_valid_is_refused, "test_an_encapsulation_key_that_is_not_valid_is_refused", 318);
-  run_test(test_a_decapsulation_key_or_a_ciphertext_that_is_not_valid_is_refused, "test_a_decapsulation_key_or_a_ciphertext_that_is_not_valid_is_refused", 344);
-  run_test(test_each_part_of_a_ciphertext_is_in_the_compare, "test_each_part_of_a_ciphertext_is_in_the_compare", 367);
-  run_test(test_a_source_with_no_octets_gives_no_key_and_no_secret, "test_a_source_with_no_octets_gives_no_key_and_no_secret", 395);
-  run_test(test_the_check_of_a_key_pair, "test_the_check_of_a_key_pair", 415);
+  run_test(test_the_vectors_of_nist, "test_the_vectors_of_nist", 213);
+  run_test(test_the_values_of_kyber_py, "test_the_values_of_kyber_py", 254);
+  run_test(test_an_encapsulation_key_that_is_not_valid_is_refused, "test_an_encapsulation_key_that_is_not_valid_is_refused", 302);
+  run_test(test_a_decapsulation_key_or_a_ciphertext_that_is_not_valid_is_refused, "test_a_decapsulation_key_or_a_ciphertext_that_is_not_valid_is_refused", 327);
+  run_test(test_each_part_of_a_ciphertext_is_in_the_compare, "test_each_part_of_a_ciphertext_is_in_the_compare", 349);
+  run_test(test_a_source_with_no_octets_gives_no_key_and_no_secret, "test_a_source_with_no_octets_gives_no_key_and_no_secret", 377);
+  run_test(test_the_check_of_a_key_pair, "test_the_check_of_a_key_pair", 395);
 
   return UNITY_END();
 }

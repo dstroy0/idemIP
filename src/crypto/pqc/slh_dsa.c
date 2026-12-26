@@ -21,7 +21,6 @@
 #if IDEMIP_ENABLE_SLH_DSA
 
 #include "endian/endian.h"
-#include "src/endian.h"
 
 EMBED_BEGIN_DECLS
 
@@ -121,13 +120,6 @@ static void slh_copy(uint8_t *out, const uint8_t *in, size_t len)
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = in, .size = len);
 }
 
-// FIPS 205 sec 3.1: "implementations of SLH-DSA shall ensure that any local copies of the inputs and any potentially
-// sensitive intermediate data are destroyed as soon as they are no longer needed."
-static void slh_wipe(SlhWork *set)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = set, .val = 0, .bytes = sizeof *set);
-}
-
 // --- the addresses ----------------------------------------------------------
 
 // FIPS 205 sec 4.3: the tree has 12 octets, and an index of a tree here has 8 octets at most.
@@ -137,28 +129,33 @@ static void slh_wipe(SlhWork *set)
 // FIPS 205 sec 4.4 Algorithm 3 steps 1 to 6.
 static void slh_address_tree(uint8_t *address, uint32_t layer, uint64_t tree)
 {
-    idemip_wr32(address, layer);
-    idemip_wr32(address + SLH_AT_TREE, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = address, .val = layer, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = address + SLH_AT_TREE, .val = 0u, .width = MMGR_ENDIAN_32);
     // Explicit casts keep the high word and the low word.
-    idemip_wr32(address + SLH_AT_TREE + 4u, (uint32_t)(tree >> 32));
-    idemip_wr32(address + SLH_AT_TREE + 8u, (uint32_t)tree);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = address + SLH_AT_TREE + 4u, .val = (uint32_t)(tree >> 32),
+               .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = address + SLH_AT_TREE + 8u, .val = (uint32_t)tree,
+               .width = MMGR_ENDIAN_32);
 }
 
 // FIPS 205 sec 4.3: a new type clears the 12 octets behind it.
 static void slh_address_type(uint8_t *address, uint32_t type, uint32_t pair)
 {
-    idemip_wr32(address + SLH_AT_TYPE, type);
-    idemip_wr32(address + SLH_AT_PAIR, pair);
-    idemip_wr32(address + SLH_AT_CHAIN, 0u);
-    idemip_wr32(address + SLH_AT_HASH, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = address + SLH_AT_TYPE, .val = type, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = address + SLH_AT_PAIR, .val = pair, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = address + SLH_AT_CHAIN, .val = 0u, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = address + SLH_AT_HASH, .val = 0u, .width = MMGR_ENDIAN_32);
 }
 
 // The address of the current key pair with a different type.
 static uint8_t *slh_address_other(const SlhCall *call, uint32_t type)
 {
+    // Explicit cast narrows the read to its width.
     SlhWork *const set = call->set;
     slh_copy(set->other, set->address, SLH_AT_TYPE);
-    slh_address_type(set->other, type, idemip_rd32(set->address + SLH_AT_PAIR));
+    slh_address_type(set->other, type,
+                     (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = set->address + SLH_AT_PAIR,
+                                          .width = MMGR_ENDIAN_32));
     return set->other;
 }
 
@@ -363,10 +360,10 @@ static uint32_t slh_node_digits(const SlhCall *call)
 static void slh_chain(const SlhCall *call, uint32_t chain, uint32_t from, uint32_t to, uint8_t *value)
 {
     uint8_t *const address = call->set->address;
-    idemip_wr32(address + SLH_AT_CHAIN, chain);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = address + SLH_AT_CHAIN, .val = chain, .width = MMGR_ENDIAN_32);
     for (uint32_t step = from; step < to; step++)
     {
-        idemip_wr32(address + SLH_AT_HASH, step);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = address + SLH_AT_HASH, .val = step, .width = MMGR_ENDIAN_32);
         slh_one(call, address, value, value);
     }
 }
@@ -375,7 +372,7 @@ static void slh_chain(const SlhCall *call, uint32_t chain, uint32_t from, uint32
 static void slh_chain_secret(const SlhCall *call, uint32_t chain, uint8_t *out)
 {
     uint8_t *const address = slh_address_other(call, SLH_WOTS_PRF);
-    idemip_wr32(address + SLH_AT_CHAIN, chain);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = address + SLH_AT_CHAIN, .val = chain, .width = MMGR_ENDIAN_32);
     slh_one(call, address, call->secret, out);
 }
 
@@ -451,7 +448,7 @@ static void slh_pair_recover(const SlhCall *call, const uint8_t *signature)
 static void slh_forest_secret(const SlhCall *call, uint32_t index, uint8_t *out)
 {
     uint8_t *const address = slh_address_other(call, SLH_FORS_PRF);
-    idemip_wr32(address + SLH_AT_HASH, index);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = address + SLH_AT_HASH, .val = index, .width = MMGR_ENDIAN_32);
     slh_one(call, address, call->secret, out);
 }
 
@@ -463,8 +460,8 @@ static void slh_address_node(const SlhCall *call, embed_bool forest, uint32_t he
     {
         slh_address_type(address, SLH_TREE, 0u);
     }
-    idemip_wr32(address + SLH_AT_CHAIN, height);
-    idemip_wr32(address + SLH_AT_HASH, index);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = address + SLH_AT_CHAIN, .val = height, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = address + SLH_AT_HASH, .val = index, .width = MMGR_ENDIAN_32);
 }
 
 static void slh_leaf(const SlhCall *call, embed_bool forest, uint32_t index, uint8_t *out)
@@ -785,7 +782,7 @@ static void slh_message_digest(const SlhCall *call, const uint8_t *randomizer, c
 // FIPS 205 sec 4.4 Algorithm 2 steps 1 to 5.
 static uint64_t slh_number(const uint8_t *in, uint32_t len)
 {
-    return idemip_rd_be(in, len);
+    return EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = in, .width = (mmgr_endian_width)(len));
 }
 
 // The tree and the key pair that the digest selects. They go to the address of the forest too.
@@ -878,7 +875,6 @@ embed_bool idemip_slh_dsa_generate(uint8_t *work, uint32_t set, RandomOctets ran
         slh_copy(secret + (3u * len), own->root, len);
         slh_copy(key, secret + (2u * len), 2u * len);
     }
-    slh_wipe(own);
     return good;
 }
 
@@ -897,7 +893,6 @@ embed_bool idemip_slh_dsa_check(uint8_t *work, uint32_t set, const uint8_t *secr
     slh_top(&call);
     const embed_bool good = span.eq(own->root, call.root, param->len);
     idemip_reveal(&good, sizeof good); // the caller gets the verdict on the key
-    slh_wipe(own);
     return good;
 }
 
@@ -944,7 +939,6 @@ embed_bool idemip_slh_dsa_sign(uint8_t *work, uint32_t set, RandomOctets random,
         const uint32_t leaf = slh_select(&call, &tree);
         slh_layers_sign(&call, tree, leaf, slh_forest_sign(&call, signature + len));
     }
-    slh_wipe(own);
     return good;
 }
 
@@ -972,7 +966,6 @@ embed_bool idemip_slh_dsa_verify(uint8_t *work, uint32_t set, const uint8_t *key
         const uint32_t leaf = slh_select(&call, &tree);
         good = slh_layers_verify(&call, tree, leaf, slh_forest_recover(&call, signature + param->len));
     }
-    slh_wipe(own);
     return good;
 }
 

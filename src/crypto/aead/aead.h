@@ -52,16 +52,14 @@ typedef struct
  *                   for a record that the algorithm does not have, and it then writes nothing.
  * @var AeadNs::open decrypt the record where @p tag is its tag. It returns EMBED_FALSE where it is not, and @c out then
  *                   has no octet of the plaintext.
- * @var AeadNs::wipe zero the working set, so nothing of the key stays in it
  */
 typedef struct
 {
     embed_bool (*key)(uint8_t *work, const uint8_t *key, size_t len);
     embed_bool (*seal)(uint8_t *work, const AeadRecord *record, uint8_t *tag);
     embed_bool (*open)(uint8_t *work, const AeadRecord *record, const uint8_t *tag);
-    void (*wipe)(uint8_t *work);
 } AeadNs;
-EMBED_TABLE_LAYOUT(AeadNs, key, seal, open, wipe);
+EMBED_TABLE_LAYOUT(AeadNs, key, seal, open);
 
 EMBED_END_DECLS
 

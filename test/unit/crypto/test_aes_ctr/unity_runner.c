@@ -12,7 +12,7 @@ extern void tearDown(void);
 extern void test_the_vectors_of_sp_800_38a(void);
 extern void test_a_counter_turns_in_its_own_octets(void);
 extern void test_a_text_with_too_many_blocks_is_a_refusal(void);
-extern void test_the_block_the_refusal_and_the_wipe(void);
+extern void test_the_block_and_the_refusal(void);
 
 
 /*=======Mock Management=====*/
@@ -77,7 +77,7 @@ int main(void)
   run_test(test_the_vectors_of_sp_800_38a, "test_the_vectors_of_sp_800_38a", 69);
   run_test(test_a_counter_turns_in_its_own_octets, "test_a_counter_turns_in_its_own_octets", 80);
   run_test(test_a_text_with_too_many_blocks_is_a_refusal, "test_a_text_with_too_many_blocks_is_a_refusal", 112);
-  run_test(test_the_block_the_refusal_and_the_wipe, "test_the_block_the_refusal_and_the_wipe", 129);
+  run_test(test_the_block_and_the_refusal, "test_the_block_and_the_refusal", 128);
 
   return UNITY_END();
 }

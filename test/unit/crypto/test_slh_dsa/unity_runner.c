@@ -78,13 +78,13 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/crypto/test_slh_dsa/test_slh_dsa.c");
-  run_test(test_the_keys, "test_the_keys", 131);
-  run_test(test_the_signatures_agree_with_openssl, "test_the_signatures_agree_with_openssl", 287);
-  run_test(test_a_changed_signature, "test_a_changed_signature", 315);
-  run_test(test_the_random_octets, "test_the_random_octets", 365);
-  run_test(test_a_message_that_is_not_permitted, "test_a_message_that_is_not_permitted", 401);
-  run_test(test_an_unknown_set_and_a_wrong_length, "test_an_unknown_set_and_a_wrong_length", 428);
-  run_test(test_the_largest_sizes, "test_the_largest_sizes", 454);
+  run_test(test_the_keys, "test_the_keys", 126);
+  run_test(test_the_signatures_agree_with_openssl, "test_the_signatures_agree_with_openssl", 277);
+  run_test(test_a_changed_signature, "test_a_changed_signature", 305);
+  run_test(test_the_random_octets, "test_the_random_octets", 355);
+  run_test(test_a_message_that_is_not_permitted, "test_a_message_that_is_not_permitted", 388);
+  run_test(test_an_unknown_set_and_a_wrong_length, "test_an_unknown_set_and_a_wrong_length", 415);
+  run_test(test_the_largest_sizes, "test_the_largest_sizes", 441);
 
   return UNITY_END();
 }

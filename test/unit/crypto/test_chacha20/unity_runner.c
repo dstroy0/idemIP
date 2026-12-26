@@ -12,7 +12,7 @@ extern void tearDown(void);
 extern void test_the_vectors_of_rfc_8439(void);
 extern void test_each_length_gives_the_values_of_openssl(void);
 extern void test_the_end_of_each_counter(void);
-extern void test_the_nonce_and_the_wipe(void);
+extern void test_a_nonce_of_another_length_is_a_refusal(void);
 
 
 /*=======Mock Management=====*/
@@ -77,7 +77,7 @@ int main(void)
   run_test(test_the_vectors_of_rfc_8439, "test_the_vectors_of_rfc_8439", 77);
   run_test(test_each_length_gives_the_values_of_openssl, "test_each_length_gives_the_values_of_openssl", 98);
   run_test(test_the_end_of_each_counter, "test_the_end_of_each_counter", 121);
-  run_test(test_the_nonce_and_the_wipe, "test_the_nonce_and_the_wipe", 142);
+  run_test(test_a_nonce_of_another_length_is_a_refusal, "test_a_nonce_of_another_length_is_a_refusal", 142);
 
   return UNITY_END();
 }

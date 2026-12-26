@@ -37,13 +37,14 @@ static void put_ext_hdr(size_t at, uint8_t version)
 {
     body[at] = (uint8_t)(version << IDEMIP_ICMP_EXT_VERSION_SHIFT);
     body[at + 1u] = 0u;
-    idemip_wr16(body + at + IDEMIP_ICMP_EXT_OFF_CKSUM, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = body + at + IDEMIP_ICMP_EXT_OFF_CKSUM, .val = 0u,
+               .width = MMGR_ENDIAN_16);
 }
 
 // An object header at @p at whose Length is @p len, Class-Num 1, C-Type 1.
 static void put_obj(size_t at, uint16_t len)
 {
-    idemip_wr16(body + at, len);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = body + at, .val = len, .width = MMGR_ENDIAN_16);
     body[at + 2u] = 1u;
     body[at + 3u] = 1u;
 }
@@ -51,8 +52,10 @@ static void put_obj(size_t at, uint16_t len)
 // The Checksum of the structure at @p at, @p len octets, over the structure with the field zero.
 static void seal(size_t at, size_t len)
 {
-    idemip_wr16(body + at + IDEMIP_ICMP_EXT_OFF_CKSUM, 0u);
-    idemip_wr16(body + at + IDEMIP_ICMP_EXT_OFF_CKSUM, idemip_cksum(body + at, len));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = body + at + IDEMIP_ICMP_EXT_OFF_CKSUM, .val = 0u,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = body + at + IDEMIP_ICMP_EXT_OFF_CKSUM,
+               .val = idemip_cksum(body + at, len), .width = MMGR_ENDIAN_16);
 }
 
 static void assert_refused(IdemIpIcmpExtSplit split)

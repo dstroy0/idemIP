@@ -1304,8 +1304,9 @@ static void receive(uint8_t netif, const uint8_t *src, const uint8_t *dst, uint8
 
 static void receive_icmp(uint8_t netif, const uint8_t *src, const uint8_t *dst, uint8_t *msg, uint16_t len)
 {
-    idemip_wr16(msg + 2, 0u);
-    idemip_wr16(msg + 2, idemip_icmp6_cksum_compute(msg, len, src, dst));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 2, .val = 0u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 2, .val = idemip_icmp6_cksum_compute(msg, len, src, dst),
+               .width = MMGR_ENDIAN_16);
     receive(netif, src, dst, IDEMIP_IP6_NH_ICMPV6, msg, len);
 }
 
@@ -1352,7 +1353,7 @@ static void too_big_on(uint8_t netif, uint32_t mtu, const uint8_t *src, const ui
     uint8_t msg[IDEMIP_ICMP6_ERR_HDR_LEN + IDEMIP_IPV6_HDR_LEN + 20u] = {IDEMIP_ICMP6_PACKET_TOO_BIG};
     const IdemIpIp6BuildArgs quoted = {
         .src = src, .dst = dst, .payload_len = 1400u, .next_hdr = proto, .hop_limit = 9u};
-    idemip_wr32(msg + 4, mtu);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 4, .val = mtu, .width = MMGR_ENDIAN_32);
     idemip_ip6_build(msg + IDEMIP_ICMP6_ERR_HDR_LEN, &quoted);
     receive_icmp(netif, router, g_own[netif], msg, sizeof msg);
 }
@@ -1756,6 +1757,7 @@ static uint32_t mld_wait(uint32_t now_ms)
 // IPv6 Hop Limit of 1, and an IPv6 Router Alert option [RFC2711] in a Hop-by-Hop Options header."
 void test_a_listener_sends_its_reports(void)
 {
+    // Explicit cast narrows the read to its width.
     (void)receiver_up();
     Mld6Io *const ml = listener_up();
     Mld6.join(mld_mem);
@@ -1764,7 +1766,9 @@ void test_a_listener_sends_its_reports(void)
     expect_nothing_owed();
     TEST_ASSERT_EQUAL_UINT(1u, g_logged);
     const uint8_t *report = expect_mld(0u, 0u, g_ll[0], g_mld_routers, IDEMIP_ICMP6_MLD2_REPORT, 28u);
-    TEST_ASSERT_EQUAL_UINT16(1u, idemip_rd16(report + IDEMIP_ICMP6_OFF_MLD2_NREC));
+    TEST_ASSERT_EQUAL_UINT16(1u,
+                             (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                  .src = report + IDEMIP_ICMP6_OFF_MLD2_NREC, .width = MMGR_ENDIAN_16));
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_ICMP6_MLD2_TO_EX, report[8]);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_group, report + 12, IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_UINT32(1u, ctr(IDEMIP_STAT_ICMP6_OUT_MSGS));
@@ -1807,13 +1811,15 @@ void test_an_older_querier_has_its_own_messages(void)
     static const Addr6 routers = MC6(2u, 2u);
     Mld6Io *const ml = listener_up();
     ml->group_args.group = wide;
+    // Explicit cast narrows the read to its width.
     ml->query_args = (Mld6QueryArgs){.max_resp_ms = 1000u, .now_ms = NOW, .netif = 0u, .general = EMBED_TRUE};
     Mld6.query_in(mld_mem);
     Mld6.join(mld_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ml->status);
     expect_nothing_owed();
     const uint8_t *msg = expect_mld(0u, 0u, g_ll[0], wide, IDEMIP_ICMP6_MLD_REPORT, 24u);
-    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(msg + 4));
+    TEST_ASSERT_EQUAL_HEX32(
+        0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + 4, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(wide, msg + 8, IDEMIP_IP6_ADDR_LEN);
     mld_tick(NOW + IDEMIP_MLD6_JOIN_DELAY_MS);
     TEST_ASSERT_EQUAL_UINT(2u, g_logged);
@@ -2045,7 +2051,8 @@ void test_a_tick_resolves_and_sends(void)
     TickIo *const ti = IDEMIP_TICK_IO(tick_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(g_peer, 20u));
     uint8_t echo[12] = {IDEMIP_ICMP6_ECHO_REQUEST, 0u, 0u, 0u, 0x12u, 0x34u, 0u, 1u, 0xA5u};
-    idemip_wr16(echo + 2, idemip_icmp6_cksum_compute(echo, sizeof echo, g_ll[0], g_all_nodes));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = echo + 2,
+               .val = idemip_icmp6_cksum_compute(echo, sizeof echo, g_ll[0], g_all_nodes), .width = MMGR_ENDIAN_16);
     OutputSend6Args args = packet(g_all_nodes, sizeof echo);
     args.payload = echo;
     args.proto = IDEMIP_IP6_NH_ICMPV6;
@@ -2055,7 +2062,8 @@ void test_a_tick_resolves_and_sends(void)
     TEST_ASSERT_EQUAL_UINT(1u, g_logged);
     // One to an address of this host comes in by the loopback interface.
     uint8_t to_self[12] = {IDEMIP_ICMP6_ECHO_REQUEST, 0u, 0u, 0u, 0x12u, 0x35u, 0u, 1u, 0xA6u};
-    idemip_wr16(to_self + 2, idemip_icmp6_cksum_compute(to_self, sizeof to_self, g_own[1], g_own[1]));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = to_self + 2,
+               .val = idemip_icmp6_cksum_compute(to_self, sizeof to_self, g_own[1], g_own[1]), .width = MMGR_ENDIAN_16);
     args = packet(g_own[1], sizeof to_self);
     args.payload = to_self;
     args.proto = IDEMIP_IP6_NH_ICMPV6;
@@ -2236,8 +2244,8 @@ static const Addr6 g_stranger = G6(0u, 0x33u);
 // A packet from a host of link 0 to @p dst, whose next hop is on link 1, with @p len octets behind its header.
 static OutputForwardArgs passing(const uint8_t *dst, const uint8_t *hop, uint16_t len)
 {
-    idemip_wr32(g_hdr, 0x60012345u);
-    idemip_wr16(g_hdr + 4, len);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_hdr, .val = 0x60012345u, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_hdr + 4, .val = len, .width = MMGR_ENDIAN_16);
     g_hdr[6] = NONE;
     g_hdr[7] = 17u;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_hdr + 8, .src = g_stranger, .bytes = IDEMIP_IP6_ADDR_LEN);

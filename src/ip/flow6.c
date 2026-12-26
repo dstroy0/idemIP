@@ -4,9 +4,6 @@
 /**
  * @file flow6.c
  * @brief The RFC 6437 sec 3 flow label, a keyed hash of the 5-tuple, in the caller's borrow.
- *
- * The block and the working set hold the key while the hash runs, so a label zeroes both before it
- * returns.
  */
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
@@ -46,9 +43,6 @@ EMBED_STATIC_ASSERT(IDEMIP_FLOW6_SECRET_BYTES >= 16u, "the flow label key is at 
 // Octets the context and both working regions span, which clear zeroes.
 #define FLOW6_STATE_BYTES ((size_t)IDEMIP_FLOW6_BORROW - (size_t)IDEMIP_FLOW6_OFF_CTX)
 
-// Octets the two working regions span, which every label zeroes after the hash.
-#define FLOW6_SCRATCH_BYTES ((size_t)IDEMIP_FLOW6_BORROW - (size_t)IDEMIP_FLOW6_OFF_BLOCK)
-
 // RFC 6437 sec 3's 5-tuple "{dest addr, source addr, protocol, dest port, source port}", in that
 // order, then the key. A port goes in as the two octets the transport header carries.
 static size_t flow6_lay(uint8_t *work)
@@ -62,9 +56,9 @@ static size_t flow6_lay(uint8_t *work)
     at += IDEMIP_IP6_ADDR_LEN;
     blk[at] = a->protocol;
     at++;
-    idemip_wr16(blk + at, a->dst_port);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = blk + at, .val = a->dst_port, .width = MMGR_ENDIAN_16);
     at += 2u;
-    idemip_wr16(blk + at, a->src_port);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = blk + at, .val = a->src_port, .width = MMGR_ENDIAN_16);
     at += 2u;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = blk + at, .at = FLOW6_CTX(work)->key,
                .size = (size_t)IDEMIP_FLOW6_SECRET_BYTES);
@@ -123,7 +117,6 @@ void idemip_flow6_label(uint8_t *work)
     const size_t len = flow6_lay(work);
     sha256.digest(FLOW6_HASH(work), FLOW6_BLOCK(work), len);
     const uint32_t label = sha256.word(FLOW6_HASH(work), 7u) & IDEMIP_IP6_FLOW_MASK;
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = FLOW6_BLOCK(work), .val = 0, .bytes = FLOW6_SCRATCH_BYTES);
     io->label = (label != 0u) ? label : 1u;
     io->status = IDEMIP_OK;
 }

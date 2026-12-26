@@ -26,11 +26,37 @@ names the region.
 A static assertion in `idemip_config.h` holds `IDEMIP_TCP_ISN_SECRET_BYTES` to 16 octets or more.
 RFC 6528 sec 3 says "Key lengths of 128 bits should be adequate."
 
+## Keys in memory
+
+idemIP takes no memory, so the program chooses where a key is. Give each borrow and each working set with a key in it a
+cell of a `MMGR_MAXIMUM_SECURITY` cellblock of MMgr. The release of that cell zeroes it. A cell of a
+`MMGR_MINIMUM_SECURITY` cellblock keeps its octets, and the next holder can read them.
+
+idemIP zeroes no key by itself. A key, and what a call computes from it, stay in the cell until its release.
+
+The place of a cell matters too. Take the borrows with a key first, on the persistent tier, so they start at offset zero
+of the pool. Take the working set of a call on the temporary tier, and release it when the call returns. The layout is
+then:
+
+```
+offset 0                          the persistent end                 the end of the pool
+| keys | other borrows | movable cells >|     the gap     |< the work of one call |
+```
+
+The boundary word of the cellblock has the persistent end, and the movable cells are right before it. The temporary tier
+grows down from the end of the pool. A write that leaves the work of a call must go through the gap, the movable
+cells and each other borrow, in one call, before it gets to a key.
+
+These borrows hold a key: `TcpIsn`, `TcpAo`, `Flow6`, `Iid`, `Ip4Ident`, `Ip6Ident`, `UdpOut`, `Dhcp4` and `Dhcp6`. Each
+working set of `src/crypto`, `src/aes_cmac.h`, `src/md5.h`, `src/sha1.h` and `src/sha256.h` can hold one.
+
+The random generators keep one cell for as long as the program runs. So they replace the key after each request, and the
+old one does not stay.
+
 ## TCP sequence numbers
 
 `TcpIsn` gives each initial sequence number by RFC 6528 sec 3, with FIPS 180-4 SHA-256 as the PRF
-over the connection-id and the secret key. The key block and the state of the PRF are zeroed after
-each read.
+over the connection-id and the secret key.
 
 A SYN that finds no free TCB, or no room in the backlog of its listener, gets a SYN cookie of RFC
 4987 and holds no TCB. The ACK of a valid cookie opens the connection.
@@ -88,9 +114,10 @@ A server on the link can refuse each Request at once, and the client then starts
 `TcpAo` signs and checks TCP segments by RFC 5925, with the two algorithms of RFC 5926. A peer that
 has a key gets no connection without a good MAC, and a reset without one does nothing. The check
 compares each octet of the MAC, so its time does not show where the two differ. AES-128 has no table
-that a key selects from. Each call zeroes its traffic keys.
+that a key selects from.
 
-The master keys stay in the borrow until `TcpAo.remove` or `TcpAo.clear`. idemIP does not make them.
+The master keys stay in the borrow until `TcpAo.remove` or `TcpAo.clear`, and the traffic keys of the last segment stay
+until the next one. idemIP does not make the master keys.
 
 ## ICMP errors about a TCP connection
 

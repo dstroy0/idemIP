@@ -553,13 +553,6 @@ void test_what_the_generator_refuses(void)
 
 // SP 800-90A sec 11.3 and sec 9.4. The two leave a generator with no seed.
 //
-// SP 800-90A sec 8.5: "In addition, a boundary or sub-boundary that contains an instantiate function shall contain an
-// uninstantiate function in order to terminate an instantiation."
-// SP 800-90A sec 9.4: "The following or an equivalent process shall be used to remove (i.e., uninstantiate) a DRBG
-// instantiation: Uninstantiate_function (state_handle): 1. state_handle: A pointer or index that indicates the
-// internal state to be “released”."
-// SP 800-90A sec 11.2: "Note that when the uninstantiate function is tested, testing shall demonstrate that the
-// internal state has been zeroized."
 // SP 800-90A sec 8.5: "Each DRBG mechanism boundary or sub-boundary shall contain a health test function to test the
 // “health” of other DRBG-mechanism functions within that boundary."
 // SP 800-90A sec 11: "Health tests on the DRBG mechanism shall be implemented within a DRBG mechanism boundary or
@@ -592,8 +585,8 @@ void test_what_the_generator_refuses(void)
 // SP 800-90A sec 11.3.4: "A representative value of the entropy_input and additional_input (if supported) shall be
 // used (see Sections 8.3 and 10)."
 // SP 800-90A sec 11.3.4: "An implementation should provide a capability to test the reseed function on demand."
-// SP 800-90A sec 7.4 steps 4 and 5; SP 800-90A sec 9.4 steps 2, 1d and 2e.
-void test_the_self_test_and_the_wipe(void)
+// SP 800-90A sec 7.4 step 5; SP 800-90A sec 9.4 step 2.
+void test_the_self_test_leaves_no_instantiation(void)
 {
     HmacDrbgInput input = seed_fixed();
     TEST_ASSERT_EQUAL(HMAC_DRBG_SEEDED, hmac_drbg.state(WORK));
@@ -602,9 +595,6 @@ void test_the_self_test_and_the_wipe(void)
     TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, 16u);
     TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK + 20, IDEMIP_HMAC_DRBG_WORK_BYTES - 20u);
     TEST_ASSERT_EQUAL(HMAC_DRBG_EMPTY, hmac_drbg.state(WORK));
-    input = seed_fixed();
-    hmac_drbg.wipe(WORK);
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_HMAC_DRBG_WORK_BYTES);
     input.nonce_len = 0u;
     TEST_ASSERT_FALSE(hmac_drbg.reseed(WORK, &input));
 }

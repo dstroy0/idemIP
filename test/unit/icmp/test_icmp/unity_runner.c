@@ -110,20 +110,20 @@ int main(void)
   run_test(test_rfc792_destination_unreachable_codes, "test_rfc792_destination_unreachable_codes", 206);
   run_test(test_rfc1122_destination_unreachable_added_codes, "test_rfc1122_destination_unreachable_added_codes", 221);
   run_test(test_rfc1122_port_unreachable_message, "test_rfc1122_port_unreachable_message", 235);
-  run_test(test_rfc792_unused_word_is_zero_when_sent, "test_rfc792_unused_word_is_zero_when_sent", 253);
-  run_test(test_rfc792_time_exceeded_codes, "test_rfc792_time_exceeded_codes", 269);
-  run_test(test_rfc792_reassembly_time_exceeded_message, "test_rfc792_reassembly_time_exceeded_message", 277);
-  run_test(test_rfc792_and_rfc1122_parameter_problem_codes, "test_rfc792_and_rfc1122_parameter_problem_codes", 293);
-  run_test(test_rfc792_parameter_problem_pointer_at_octet_four, "test_rfc792_parameter_problem_pointer_at_octet_four", 302);
-  run_test(test_rfc792_pointer_one_is_the_type_of_service_octet, "test_rfc792_pointer_one_is_the_type_of_service_octet", 320);
-  run_test(test_rfc792_redirect_codes, "test_rfc792_redirect_codes", 339);
-  run_test(test_rfc792_redirect_gateway_address, "test_rfc792_redirect_gateway_address", 350);
-  run_test(test_rfc792_error_quotes_header_plus_sixty_four_bits, "test_rfc792_error_quotes_header_plus_sixty_four_bits", 364);
-  run_test(test_rfc792_timestamp_figure_offsets, "test_rfc792_timestamp_figure_offsets", 386);
-  run_test(test_rfc792_nonstandard_timestamp_high_order_bit, "test_rfc792_nonstandard_timestamp_high_order_bit", 404);
-  run_test(test_rfc792_information_request_is_eight_octets, "test_rfc792_information_request_is_eight_octets", 416);
-  run_test(test_accessors_read_the_same_at_an_odd_offset, "test_accessors_read_the_same_at_an_odd_offset", 432);
-  run_test(test_building_twice_gives_the_same_bytes, "test_building_twice_gives_the_same_bytes", 448);
+  run_test(test_rfc792_unused_word_is_zero_when_sent, "test_rfc792_unused_word_is_zero_when_sent", 255);
+  run_test(test_rfc792_time_exceeded_codes, "test_rfc792_time_exceeded_codes", 274);
+  run_test(test_rfc792_reassembly_time_exceeded_message, "test_rfc792_reassembly_time_exceeded_message", 282);
+  run_test(test_rfc792_and_rfc1122_parameter_problem_codes, "test_rfc792_and_rfc1122_parameter_problem_codes", 298);
+  run_test(test_rfc792_parameter_problem_pointer_at_octet_four, "test_rfc792_parameter_problem_pointer_at_octet_four", 307);
+  run_test(test_rfc792_pointer_one_is_the_type_of_service_octet, "test_rfc792_pointer_one_is_the_type_of_service_octet", 328);
+  run_test(test_rfc792_redirect_codes, "test_rfc792_redirect_codes", 347);
+  run_test(test_rfc792_redirect_gateway_address, "test_rfc792_redirect_gateway_address", 358);
+  run_test(test_rfc792_error_quotes_header_plus_sixty_four_bits, "test_rfc792_error_quotes_header_plus_sixty_four_bits", 372);
+  run_test(test_rfc792_timestamp_figure_offsets, "test_rfc792_timestamp_figure_offsets", 394);
+  run_test(test_rfc792_nonstandard_timestamp_high_order_bit, "test_rfc792_nonstandard_timestamp_high_order_bit", 412);
+  run_test(test_rfc792_information_request_is_eight_octets, "test_rfc792_information_request_is_eight_octets", 425);
+  run_test(test_accessors_read_the_same_at_an_odd_offset, "test_accessors_read_the_same_at_an_odd_offset", 441);
+  run_test(test_building_twice_gives_the_same_bytes, "test_building_twice_gives_the_same_bytes", 457);
 
   return UNITY_END();
 }

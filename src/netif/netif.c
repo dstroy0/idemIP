@@ -307,7 +307,7 @@ static void netif_drop_addr4(uint8_t *work, uint8_t index)
 {
     for (uint8_t s = 1u; s < IDEMIP_IP4_ADDRESSES; s++)
     {
-        *NETIF_ADDR4_AT(work, index, s - 1u) = (NetifAddr4Entry){0};
+        mmgr_buf_zero(NETIF_ADDR4_AT(work, index, s - 1u), sizeof *NETIF_ADDR4_AT(work, index, s - 1u));
     }
 }
 
@@ -315,7 +315,8 @@ static void netif_drop_addr4(uint8_t *work, uint8_t index)
 // that there is.
 static NetifAddr4Entry netif_addr4_near(uint8_t *work, uint8_t index, uint32_t peer, embed_bool *on_net)
 {
-    NetifAddr4Entry best = {0};
+    NetifAddr4Entry best;
+    mmgr_buf_zero(&best, sizeof best);
     *on_net = EMBED_FALSE;
     for (uint8_t s = 0u; s < IDEMIP_IP4_ADDRESSES; s++)
     {
@@ -338,7 +339,7 @@ static void netif_bind_at(uint8_t *work, uint8_t index)
 {
     NetifIo *io = NETIF_IO(work);
     NetifEntry *entry = NETIF_AT(work, index);
-    *entry = (NetifEntry){0};
+    mmgr_buf_zero(entry, sizeof *entry);
     netif_drop_addr4(work, index);
     entry->phy = io->bind_args.phy;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = entry->hwaddr, .at = io->bind_args.hwaddr, .size = IDEMIP_MAC_LEN);
@@ -435,7 +436,7 @@ static uint8_t netif_age_addr6(uint8_t *work, uint32_t now_ms)
             }
             if (now >= EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &addr6->valid_at))
             {
-                *addr6 = (NetifAddr6Entry){0};
+                mmgr_buf_zero(addr6, sizeof *addr6);
                 moved = (uint8_t)(moved + 1u);
                 continue;
             }
@@ -552,7 +553,8 @@ void idemip_netif_set_addr4(uint8_t *work)
     const uint8_t second = netif_addr4_slot(work, io->addr4_args.index, entry->addr, 1u);
     if (second < IDEMIP_IP4_ADDRESSES)
     {
-        *NETIF_ADDR4_AT(work, io->addr4_args.index, second - 1u) = (NetifAddr4Entry){0};
+        mmgr_buf_zero(NETIF_ADDR4_AT(work, io->addr4_args.index, second - 1u),
+                      sizeof *NETIF_ADDR4_AT(work, io->addr4_args.index, second - 1u));
     }
     io->status = IDEMIP_OK;
 }
@@ -626,7 +628,8 @@ void idemip_netif_remove_addr4(uint8_t *work)
     const uint8_t slot = netif_addr4_slot(work, args->index, args->addr, 1u);
     if (slot < IDEMIP_IP4_ADDRESSES)
     {
-        *NETIF_ADDR4_AT(work, args->index, slot - 1u) = (NetifAddr4Entry){0};
+        mmgr_buf_zero(NETIF_ADDR4_AT(work, args->index, slot - 1u),
+                      sizeof *NETIF_ADDR4_AT(work, args->index, slot - 1u));
         io->status = IDEMIP_OK;
     }
 }
@@ -963,7 +966,7 @@ void idemip_netif_remove_addr6(uint8_t *work)
         NetifAddr6Entry *addr6 = NETIF_ADDR6_AT(work, io->addr6_args.index, s);
         if (addr6->state != (uint8_t)IDEMIP_NETIF_ADDR6_INVALID && netif_ip6_same(addr6->addr, io->addr6_args.addr))
         {
-            *addr6 = (NetifAddr6Entry){0};
+            mmgr_buf_zero(addr6, sizeof *addr6);
             io->index = io->addr6_args.index;
             io->slot = s;
             io->status = IDEMIP_OK;

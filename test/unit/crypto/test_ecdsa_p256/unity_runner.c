@@ -12,7 +12,7 @@ extern void test_the_published_signatures(void);
 extern void test_forty_keys_give_the_signatures_of_openssl(void);
 extern void test_a_signature_and_a_key_out_of_their_range_are_refused(void);
 extern void test_a_private_key_out_of_its_range_is_refused(void);
-extern void test_a_call_with_a_secret_leaves_zeros(void);
+extern void test_a_call_with_a_good_secret(void);
 extern void test_a_new_key_comes_from_the_random_octets(void);
 
 
@@ -79,8 +79,8 @@ int main(void)
   run_test(test_forty_keys_give_the_signatures_of_openssl, "test_forty_keys_give_the_signatures_of_openssl", 169);
   run_test(test_a_signature_and_a_key_out_of_their_range_are_refused, "test_a_signature_and_a_key_out_of_their_range_are_refused", 218);
   run_test(test_a_private_key_out_of_its_range_is_refused, "test_a_private_key_out_of_its_range_is_refused", 242);
-  run_test(test_a_call_with_a_secret_leaves_zeros, "test_a_call_with_a_secret_leaves_zeros", 273);
-  run_test(test_a_new_key_comes_from_the_random_octets, "test_a_new_key_comes_from_the_random_octets", 306);
+  run_test(test_a_call_with_a_good_secret, "test_a_call_with_a_good_secret", 273);
+  run_test(test_a_new_key_comes_from_the_random_octets, "test_a_new_key_comes_from_the_random_octets", 304);
 
   return UNITY_END();
 }

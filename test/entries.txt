@@ -110,28 +110,22 @@ Vlan pack split
 Phy mdio_read mdio_write poll_link rx_claim rx_release tx_claim tx_commit
 
 [the application calls the cryptography by it]
-aes wipe
-aes_cmac wipe
-aes_ctr wipe
 aes_gcm_parts begin check part take
-chacha20_poly1305_ssh begin check length open part seal take wipe
+chacha20_poly1305_ssh begin check length open part seal take
 chacha20_rng begin fill
-dh_group14 public_key shared wipe
+dh_group14 public_key shared
 ecdh_p256 generate public_key shared
 ecdsa_p256 generate public_key sign verify
-ed25519 sign verify wipe
+ed25519 sign verify
 entropy_source begin
-hkdf expand expand_label extract wipe
-hmac_drbg begin draw renew wipe
-kdf_counter derive wipe
+hkdf expand expand_label extract
+hmac_drbg begin draw renew
+kdf_counter derive
 lms verify verify_hss
-md4 begin finish take wipe
+md4 begin finish take
 ml_dsa check expand generate represent sign verify
 ml_kem check generate
-poly1305 wipe
-rsa pkcs1_sign pkcs1_verify pss_sign pss_verify wipe
-sha1 wipe
-sha256 wipe
+rsa pkcs1_sign pkcs1_verify pss_sign pss_verify
 slh_dsa check generate sign verify
 sntrup761 decaps encaps generate
-x25519 public_key shared wipe
+x25519 public_key shared

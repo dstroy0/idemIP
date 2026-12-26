@@ -528,6 +528,7 @@ void test_the_header_has_what_the_caller_asked_for(void)
                                   .tos = 0xC0u,
                                   .ttl = 7u,
                                   .netif = 0u,
+                                  // Explicit cast narrows the read to its width.
                                   .df = EMBED_TRUE};
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
     expect_frame(0u, 0u, g_peer_mac, IP0, PEER0, 24u);
@@ -536,7 +537,9 @@ void test_the_header_has_what_the_caller_asked_for(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(alert, ip + IDEMIP_IPV4_HDR_LEN, 4u);
     TEST_ASSERT_EQUAL_HEX8(0xC0u, idemip_ip4_tos(ip));
     TEST_ASSERT_EQUAL_UINT8(7u, idemip_ip4_ttl(ip));
-    TEST_ASSERT_EQUAL_HEX16(IDEMIP_IP4_FLAG_DF, idemip_rd16(ip + IDEMIP_IP4_OFF_FLAGS_FRAG));
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_IP4_FLAG_DF,
+                            (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ip + IDEMIP_IP4_OFF_FLAGS_FRAG,
+                                                 .width = MMGR_ENDIAN_16));
 }
 
 // RFC 6864 sec 4.3: no two datagrams that can be fragmented have one Identification. sec 4.1 frees one with DF from it.
@@ -1041,6 +1044,7 @@ static unsigned expect_fragments(unsigned first, uint16_t mtu, uint16_t len)
     embed_bool more = EMBED_TRUE;
     while (more)
     {
+        // Explicit cast narrows the read to its width.
         const uint8_t *const ip = sent_ip(index);
         const uint16_t part = (uint16_t)(idemip_ip4_total_len(ip) - idemip_ip4_hdr_len(ip));
         TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(ip, g_log_len[index] - IDEMIP_ETH_HDR_LEN));
@@ -1049,7 +1053,9 @@ static unsigned expect_fragments(unsigned first, uint16_t mtu, uint16_t len)
         TEST_ASSERT_EQUAL_UINT16(at, idemip_ip4_frag_offset_bytes(ip));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(g_payload + at, ip + idemip_ip4_hdr_len(ip), part);
         at = (uint16_t)(at + part);
-        more = (embed_bool)((idemip_rd16(ip + IDEMIP_IP4_OFF_FLAGS_FRAG) & IDEMIP_IP4_FLAG_MF) != 0u);
+        more = (embed_bool)(((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ip + IDEMIP_IP4_OFF_FLAGS_FRAG,
+                                                  .width = MMGR_ENDIAN_16) &
+                             IDEMIP_IP4_FLAG_MF) != 0u);
         index++;
     }
     TEST_ASSERT_EQUAL_UINT16(len, at);
@@ -1229,13 +1235,19 @@ void test_a_full_ring_holds_up_its_interface_alone(void)
 // IEEE 802.1Q: a member of a VLAN sends each frame with its tag.
 void test_a_tagged_interface_sends_the_tag(void)
 {
+    // Explicit cast narrows the read to its width.
     learn(PEER0, g_peer_mac, 0u);
     bind_if(0u, dma_mem[0], 100u, EMBED_TRUE);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_to(PEER0, 10u));
-    TEST_ASSERT_EQUAL_HEX16(IDEMIP_VLAN_TPID, idemip_rd16(g_log[0] + IDEMIP_VLAN_OFF_TPID));
-    TEST_ASSERT_EQUAL_HEX16(100u, idemip_rd16(g_log[0] + IDEMIP_VLAN_OFF_TCI));
-    TEST_ASSERT_EQUAL_HEX16(IDEMIP_ETHERTYPE_IPV4, idemip_rd16(g_log[0] + IDEMIP_VLAN_OFF_TYPE));
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_VLAN_TPID,
+                            (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_log[0] + IDEMIP_VLAN_OFF_TPID,
+                                                 .width = MMGR_ENDIAN_16));
+    TEST_ASSERT_EQUAL_HEX16(100u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                       .src = g_log[0] + IDEMIP_VLAN_OFF_TCI, .width = MMGR_ENDIAN_16));
+    TEST_ASSERT_EQUAL_HEX16(IDEMIP_ETHERTYPE_IPV4,
+                            (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_log[0] + IDEMIP_VLAN_OFF_TYPE,
+                                                 .width = MMGR_ENDIAN_16));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(g_log[0] + IDEMIP_VLAN_OFF_PAYLOAD, 30u));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_payload, g_log[0] + IDEMIP_VLAN_OFF_PAYLOAD + IDEMIP_IPV4_HDR_LEN, 10u);
     TEST_ASSERT_GREATER_OR_EQUAL_UINT(IDEMIP_ETH_HDR_LEN + 46u, g_log_len[0]);
@@ -1394,9 +1406,12 @@ void test_a_source_route_ends_at_one_host(void)
         TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_ARGS, io()->error);
         TEST_ASSERT_EQUAL_UINT(0u, g_logged);
     }
+    // Explicit cast narrows the read to its width.
     args.dst = FAR;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
-    TEST_ASSERT_EQUAL_HEX32(FAR, idemip_rd32(ip4_source_route.destination(sent_ip(0u))));
+    TEST_ASSERT_EQUAL_HEX32(FAR, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                      .src = ip4_source_route.destination(sent_ip(0u)),
+                                                      .width = MMGR_ENDIAN_32));
 #endif
 }
 
@@ -1415,14 +1430,18 @@ void test_an_address_of_a_connected_network_goes_first(void)
     uint8_t out[COUNT * IDEMIP_IP6_ADDR_LEN];
     for (size_t i = 0u; i < COUNT; i++)
     {
-        idemip_wr32(rows + (i * IDEMIP_IP6_ADDR_LEN), in[i]);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = rows + (i * IDEMIP_IP6_ADDR_LEN), .val = in[i],
+                   .width = MMGR_ENDIAN_32);
     }
     io()->rank_args = (OutputRankArgs){.addrs = rows, .out = out, .count = COUNT};
     Output.rank(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     for (size_t i = 0u; i < COUNT; i++)
     {
-        TEST_ASSERT_EQUAL_HEX32(want[i], idemip_rd32(out + (i * IDEMIP_IP6_ADDR_LEN)));
+        // Explicit cast narrows the read to its width.
+        TEST_ASSERT_EQUAL_HEX32(want[i],
+                                (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                     .src = out + (i * IDEMIP_IP6_ADDR_LEN), .width = MMGR_ENDIAN_32));
     }
     const OutputRankArgs bad[] = {{.out = out, .count = 1u},
                                   {.addrs = rows, .count = 1u},
@@ -1456,12 +1475,18 @@ void test_a_source_route_goes_to_its_first_gateway(void)
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     learn(PEER1, g_peer_mac, 0u);
     const Ip4SourceRoute route = {.hop = {PEER1, PEER2}, .count = 2u};
-    OutputSend4Args args = {
-        .payload = g_payload, .route = &route, .dst = FAR, .payload_len = 40u, .netif = IDEMIP_OUTPUT_NETIF_ANY};
+    OutputSend4Args args = {// Explicit cast narrows the read to its width.
+                            .payload = g_payload,
+                            .route = &route,
+                            .dst = FAR,
+                            .payload_len = 40u,
+                            .netif = IDEMIP_OUTPUT_NETIF_ANY};
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
     TEST_ASSERT_EQUAL_HEX32(PEER1, io()->next_hop);
     expect_frame(0u, 0u, g_peer_mac, IP0, PEER1, 40u);
-    TEST_ASSERT_EQUAL_HEX32(FAR, idemip_rd32(ip4_source_route.destination(sent_ip(0u))));
+    TEST_ASSERT_EQUAL_HEX32(FAR, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                      .src = ip4_source_route.destination(sent_ip(0u)),
+                                                      .width = MMGR_ENDIAN_32));
     // RFC 791 sec 3.1: each step of a strict route is on a directly connected network.
     learn(GW0, g_gw_mac, 0u);
     const Ip4SourceRoute far_strict = {.hop = {FAR, PEER2}, .count = 2u, .strict = EMBED_TRUE};
@@ -1572,7 +1597,8 @@ static size_t datagram_in(uint32_t src, uint8_t proto, const uint8_t *options, s
 static size_t echo_in(uint32_t src, const uint8_t *options, size_t options_len)
 {
     uint8_t message[24] = {IDEMIP_ICMP_ECHO, 0u, 0u, 0u, 0x12u, 0x34u, 0u, 1u, 0xA5u};
-    idemip_wr16(message + 2, idemip_cksum(message, sizeof message));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = message + 2, .val = idemip_cksum(message, sizeof message),
+               .width = MMGR_ENDIAN_16);
     return datagram_in(src, IDEMIP_IP4_PROTO_ICMP, options, options_len, message, sizeof message);
 }
 
@@ -1639,6 +1665,7 @@ void test_an_echo_reply_has_the_options_of_its_request(void)
     g_logged = 0u;
 #if IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
     IDEMIP_DISPATCH_IO(dispatch_mem)->if_args =
+        // Explicit cast narrows the read to its width.
         (DispatchIfArgs){.index = 0u, .dma = dma_mem[0], .echo_options = EMBED_TRUE};
     Dispatch.if_bind(dispatch_mem);
     receive(echo_in(PEER0, record, sizeof record), NOW);
@@ -1648,20 +1675,24 @@ void test_an_echo_reply_has_the_options_of_its_request(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(ip, 56u));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_OPT_RR, ip[20]);
     TEST_ASSERT_EQUAL_UINT8(8u, ip[22]);
-    TEST_ASSERT_EQUAL_HEX32(IP0, idemip_rd32(ip + 23));
+    TEST_ASSERT_EQUAL_HEX32(
+        IP0, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ip + 23, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_ECHO_REPLY, ip[32]);
     TEST_ASSERT_EQUAL_HEX8(0xA5u, ip[40]);
     // RFC 791 sec 3.1: a timestamp that is not milliseconds since midnight UT has its high order bit set.
+    // Explicit cast narrows the read to its width.
     static const uint8_t stamp[8] = {IDEMIP_IP4_OPT_TS, 8u, 5u, 0u};
     receive(echo_in(PEER0, stamp, sizeof stamp), NOW);
     TEST_ASSERT_EQUAL_UINT(2u, g_logged);
-    TEST_ASSERT_EQUAL_HEX32(0x80000000u | NOW, idemip_rd32(sent_ip(1u) + 24));
+    TEST_ASSERT_EQUAL_HEX32(0x80000000u | NOW, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                                    .src = sent_ip(1u) + 24, .width = MMGR_ENDIAN_32));
     // The longest request with options has all of its octets in the reply.
     static uint8_t message[IDEMIP_OUTPUT_BYTES - 32u];
     mmgr_buf_zero(message, sizeof message);
     message[0] = IDEMIP_ICMP_ECHO;
     message[sizeof message - 1u] = 0xC3u;
-    idemip_wr16(message + 2, idemip_cksum(message, sizeof message));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = message + 2, .val = idemip_cksum(message, sizeof message),
+               .width = MMGR_ENDIAN_16);
     receive(datagram_in(PEER0, IDEMIP_IP4_PROTO_ICMP, record, sizeof record, message, sizeof message), NOW);
     TEST_ASSERT_EQUAL_UINT(3u, g_logged);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_OUTPUT_BYTES, idemip_ip4_total_len(sent_ip(2u)));
@@ -1684,26 +1715,31 @@ void test_an_echo_reply_has_the_options_of_its_request(void)
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
     // The request came from FAR by PEER0, which sent it here.
     const unsigned first = g_logged;
+    // Explicit cast narrows the read to its width.
     uint8_t route[8] = {IDEMIP_IP4_OPT_NOP, IDEMIP_IP4_OPT_LSRR, 7u, 8u};
-    idemip_wr32(route + 4, PEER0);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = route + 4, .val = PEER0, .width = MMGR_ENDIAN_32);
     receive(echo_in(FAR, route, sizeof route), NOW);
     TEST_ASSERT_EQUAL_UINT(first + 1u, g_logged);
     TEST_ASSERT_EQUAL_HEX32(PEER0, idemip_ip4_dst(sent_ip(first)));
-    TEST_ASSERT_EQUAL_HEX32(FAR, idemip_rd32(ip4_source_route.destination(sent_ip(first))));
+    TEST_ASSERT_EQUAL_HEX32(FAR, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                      .src = ip4_source_route.destination(sent_ip(first)),
+                                                      .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_ECHO_REPLY, sent_ip(first)[28]);
 #endif
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
     // Both at once, and then a Record Route that has no place behind the source route: the reply goes with the route
     // alone.
+    // Explicit cast narrows the read to its width.
     uint8_t both[40] = {IDEMIP_IP4_OPT_NOP, IDEMIP_IP4_OPT_LSRR, 7u, 8u};
-    idemip_wr32(both + 4, PEER0);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = both + 4, .val = PEER0, .width = MMGR_ENDIAN_32);
     both[8] = IDEMIP_IP4_OPT_RR;
     both[9] = 7u;
     both[10] = 4u;
     receive(echo_in(FAR, both, 16u), NOW);
     TEST_ASSERT_EQUAL_UINT8(36u, idemip_ip4_hdr_len(sent_ip(first + 1u)));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP4_OPT_RR, sent_ip(first + 1u)[28]);
-    TEST_ASSERT_EQUAL_HEX32(IP0, idemip_rd32(sent_ip(first + 1u) + 31));
+    TEST_ASSERT_EQUAL_HEX32(IP0, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = sent_ip(first + 1u) + 31,
+                                                      .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_ICMP_ECHO_REPLY, sent_ip(first + 1u)[36]);
 #endif
 }
@@ -1819,10 +1855,11 @@ static void about_at(uint32_t now_ms, uint32_t from, uint16_t type_code, uint32_
 {
     uint8_t message[IDEMIP_ICMP_OFF_QUOTE + 28u] = {0u};
     const IdemIpIp4Fields quoted = {.total_len = 1400u, .ttl = 9u, .proto = proto, .src = src, .dst = dst};
-    idemip_wr16(message, type_code);
-    idemip_wr32(message + 4, word);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = message, .val = type_code, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = message + 4, .val = word, .width = MMGR_ENDIAN_32);
     idemip_ip4_build(message + IDEMIP_ICMP_OFF_QUOTE, &quoted);
-    idemip_wr16(message + 2, idemip_cksum(message, sizeof message));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = message + 2, .val = idemip_cksum(message, sizeof message),
+               .width = MMGR_ENDIAN_16);
     receive(datagram_in(from, IDEMIP_IP4_PROTO_ICMP, NULL, 0u, message, sizeof message), now_ms);
 }
 
@@ -2265,7 +2302,7 @@ void test_a_message_about_no_path_is_refused(void)
     uint8_t message[IDEMIP_ICMP_OFF_QUOTE + 28u] = {0x05u, 0x01u};
     const IdemIpIp4Fields quoted = {.total_len = 60u, .ttl = 9u, .proto = 17u, .src = IP0, .dst = FAR};
     idemip_ip4_build(message + IDEMIP_ICMP_OFF_QUOTE, &quoted);
-    idemip_wr32(message + 4, PEER1);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = message + 4, .val = PEER1, .width = MMGR_ENDIAN_32);
     const OutputIcmp4Args good = {.msg = message, .len = sizeof message, .src = GW0, .netif = 0u};
     OutputIcmp4Args bad[4] = {good, good, good, good};
     bad[0].msg = NULL;
@@ -2286,7 +2323,7 @@ void test_a_message_about_no_path_is_refused(void)
     static const uint16_t others[] = {0x0800u, 0x0B00u, 0x0303u};
     for (size_t i = 0u; i < sizeof others / sizeof others[0]; i++)
     {
-        idemip_wr16(message, others[i]);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = message, .val = others[i], .width = MMGR_ENDIAN_16);
         Output.icmp4(work);
         TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, io()->status);
     }
@@ -2362,7 +2399,8 @@ static void tick_up(void)
 void test_a_tick_takes_the_frames_of_the_loopback_interface(void)
 {
     uint8_t message[24] = {IDEMIP_ICMP_ECHO, 0u, 0u, 0u, 0x12u, 0x34u, 0u, 1u, 0xA5u};
-    idemip_wr16(message + 2, idemip_cksum(message, sizeof message));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = message + 2, .val = idemip_cksum(message, sizeof message),
+               .width = MMGR_ENDIAN_16);
     tick_up();
     TickIo *const ti = IDEMIP_TICK_IO(tick_mem);
     const DispatchIo *const di = IDEMIP_DISPATCH_IO(dispatch_mem);
@@ -2437,7 +2475,8 @@ void test_a_service_that_answers_itself_does_not_hold_a_tick(void)
 {
     // An Echo Reply is a datagram that gets no answer from the receive path itself.
     uint8_t message[24] = {IDEMIP_ICMP_ECHO_REPLY};
-    idemip_wr16(message + 2, idemip_cksum(message, sizeof message));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = message + 2, .val = idemip_cksum(message, sizeof message),
+               .width = MMGR_ENDIAN_16);
     const OutputSend4Args answer = {.payload = message,
                                     .payload_len = sizeof message,
                                     .dst = IP0,
@@ -2480,7 +2519,8 @@ static IgmpIo *group_up(void)
 // A frame with an IGMP message as RFC 9776 sec 4 has it on the wire. Returns the message.
 static const uint8_t *expect_igmp(unsigned index, uint8_t netif, uint32_t dst, uint8_t type, size_t len)
 {
-    const uint8_t mac[IDEMIP_MAC_LEN] = {0x01u,       0x00u, 0x5Eu, (uint8_t)((dst >> 16) & 0x7Fu), (uint8_t)(dst >> 8),
+    const uint8_t mac[IDEMIP_MAC_LEN] = {0x01u, 0x00u, 0x5Eu, (uint8_t)((dst >> 16) & 0x7Fu), (uint8_t)(dst >> 8),
+                                         // Explicit cast narrows the read to its width.
                                          (uint8_t)dst};
     const uint8_t *const ip = sent_ip(index);
     TEST_ASSERT_EQUAL_UINT8(netif, g_log_if[index]);
@@ -2491,7 +2531,9 @@ static const uint8_t *expect_igmp(unsigned index, uint8_t netif, uint32_t dst, u
     TEST_ASSERT_EQUAL_UINT8(1u, idemip_ip4_ttl(ip));
     TEST_ASSERT_EQUAL_HEX8(0xC0u, idemip_ip4_tos(ip));
     TEST_ASSERT_EQUAL_UINT8(24u, idemip_ip4_hdr_len(ip));
-    TEST_ASSERT_EQUAL_HEX32(0x94040000u, idemip_rd32(ip + IDEMIP_IPV4_HDR_LEN));
+    TEST_ASSERT_EQUAL_HEX32(
+        0x94040000u,
+        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ip + IDEMIP_IPV4_HDR_LEN, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_UINT16(24u + len, idemip_ip4_total_len(ip));
     TEST_ASSERT_EQUAL_HEX8(type, ip[24]);
     TEST_ASSERT_TRUE(idemip_cksum_valid(ip + 24, len));
@@ -2510,6 +2552,7 @@ static void expect_nothing_owed(void)
 // "0 - Router shall examine packet".
 void test_a_membership_sends_its_reports(void)
 {
+    // Explicit cast narrows the read to its width.
     IgmpIo *const ig = group_up();
     Igmp.join(igmp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
@@ -2517,9 +2560,12 @@ void test_a_membership_sends_its_reports(void)
     expect_nothing_owed();
     TEST_ASSERT_EQUAL_UINT(1u, g_logged);
     const uint8_t *report = expect_igmp(0u, 0u, 0xE0000016u, IDEMIP_IGMP_TYPE_REPORT_V3, 16u);
-    TEST_ASSERT_EQUAL_UINT16(1u, idemip_rd16(report + IDEMIP_IGMP_OFF_V3_NREC));
+    TEST_ASSERT_EQUAL_UINT16(1u,
+                             (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                  .src = report + IDEMIP_IGMP_OFF_V3_NREC, .width = MMGR_ENDIAN_16));
     TEST_ASSERT_EQUAL_HEX8(4u, report[8]);
-    TEST_ASSERT_EQUAL_HEX32(GROUP, idemip_rd32(report + 12));
+    TEST_ASSERT_EQUAL_HEX32(
+        GROUP, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = report + 12, .width = MMGR_ENDIAN_32));
     tick_up();
     IDEMIP_TICK_IO(tick_mem)->bind_args.igmp = igmp_mem;
     Tick.bind(tick_mem);
@@ -2537,7 +2583,8 @@ void test_a_membership_sends_its_reports(void)
     Igmp.listen(igmp_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ig->status);
     report = expect_igmp(IDEMIP_IGMP_ROBUSTNESS + 1u, 1u, 0xE0000016u, IDEMIP_IGMP_TYPE_REPORT_V3, 20u);
-    TEST_ASSERT_EQUAL_HEX32(FAR, idemip_rd32(report + 16));
+    TEST_ASSERT_EQUAL_HEX32(
+        FAR, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = report + 16, .width = MMGR_ENDIAN_32));
 }
 
 // RFC 9776 sec 7.2.1: beside a querier of an older version, a host sends the messages of that version. RFC 2236 sec 9
@@ -2545,12 +2592,15 @@ void test_a_membership_sends_its_reports(void)
 void test_an_older_querier_has_its_own_messages(void)
 {
     IgmpIo *const ig = group_up();
+    // Explicit cast narrows the read to its width.
     ig->query_args = (IgmpQueryArgs){.max_resp_ms = 1000u, .now_ms = NOW, .netif = 0u, .general = EMBED_TRUE};
     Igmp.query_in(igmp_mem);
     Igmp.join(igmp_mem);
     expect_nothing_owed();
     const uint8_t *message = expect_igmp(0u, 0u, GROUP, IDEMIP_IGMP_TYPE_REPORT_V2, 8u);
-    TEST_ASSERT_EQUAL_HEX32(GROUP, idemip_rd32(message + 4));
+    TEST_ASSERT_EQUAL_HEX32(
+        GROUP, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = message + 4, .width = MMGR_ENDIAN_32));
+    // Explicit cast narrows the read to its width.
     ig->tick_args = (IgmpTickArgs){.now_ms = NOW + IDEMIP_IGMP_UNSOLICITED_REPORT_MS};
     Igmp.tick(igmp_mem);
     TEST_ASSERT_EQUAL_UINT(2u, g_logged);
@@ -2558,7 +2608,8 @@ void test_an_older_querier_has_its_own_messages(void)
     Igmp.leave(igmp_mem);
     expect_nothing_owed();
     message = expect_igmp(2u, 0u, 0xE0000002u, IDEMIP_IGMP_TYPE_LEAVE, 8u);
-    TEST_ASSERT_EQUAL_HEX32(GROUP, idemip_rd32(message + 4));
+    TEST_ASSERT_EQUAL_HEX32(
+        GROUP, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = message + 4, .width = MMGR_ENDIAN_32));
     ig->query_args.v1 = EMBED_TRUE;
     Igmp.query_in(igmp_mem);
     Igmp.join(igmp_mem);
@@ -3008,16 +3059,18 @@ static OutputForwardArgs passing(uint32_t dst, uint32_t hop, uint16_t len, uint1
 {
     g_hdr[0] = 0x45u;
     g_hdr[1] = 0x10u;
-    idemip_wr16(g_hdr + 2, (uint16_t)(IDEMIP_IPV4_HDR_LEN + len));
-    idemip_wr16(g_hdr + 4, 0x1234u);
-    idemip_wr16(g_hdr + 6, flags);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_hdr + 2, .val = (uint16_t)(IDEMIP_IPV4_HDR_LEN + len),
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_hdr + 4, .val = 0x1234u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_hdr + 6, .val = flags, .width = MMGR_ENDIAN_16);
     g_hdr[8] = 17u;
     g_hdr[9] = 253u;
-    idemip_wr16(g_hdr + 10, 0u);
-    idemip_wr32(g_hdr + 12, PEER0);
-    idemip_wr32(g_hdr + 16, dst);
-    idemip_wr16(g_hdr + 10, idemip_cksum_final(idemip_cksum_accum(0u, g_hdr, sizeof g_hdr)));
-    idemip_wr32(g_hop, hop);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_hdr + 10, .val = 0u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_hdr + 12, .val = PEER0, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_hdr + 16, .val = dst, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_hdr + 10,
+               .val = idemip_cksum_final(idemip_cksum_accum(0u, g_hdr, sizeof g_hdr)), .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_hop, .val = hop, .width = MMGR_ENDIAN_32);
     return (OutputForwardArgs){.hdr = g_hdr,
                                .payload = g_payload,
                                .next_hop = g_hop,

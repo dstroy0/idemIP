@@ -10,7 +10,7 @@
 
 #include "src/idemip_config.h"
 
-#include "src/endian.h"
+#include "endian/endian.h"
 #include "src/ethernet/ethernet_defines.h"
 #include "src/ip/ip6_addr.h"
 #include "src/ip/ipv6_defines.h"
@@ -459,7 +459,7 @@ static void ra_expire(uint8_t *work, IdemIpMs now)
                                              item->valid_s != IDEMIP_RA_INFINITY && now >= ra_get(&item->valid_at));
         if (released || over)
         {
-            *item = (RaItem){0};
+            mmgr_buf_zero(item, sizeof *item);
         }
     }
 }
@@ -508,8 +508,10 @@ static void ra_item_write(const RaCtx *ctx, RaItem *item, uint8_t *opt)
         opt[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = IDEMIP_ICMP6_ND_OPT_PREFIX;
         opt[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_LEN] = item->len;
         opt[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_FLAGS] = item->flags;
-        idemip_wr32(opt + IDEMIP_ICMP6_ND_OPT_OFF_VALID, valid);
-        idemip_wr32(opt + IDEMIP_ICMP6_ND_OPT_OFF_PREFERRED, ra_preferred_s(ctx, item));
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + IDEMIP_ICMP6_ND_OPT_OFF_VALID, .val = valid,
+                   .width = MMGR_ENDIAN_32);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + IDEMIP_ICMP6_ND_OPT_OFF_PREFERRED,
+                   .val = ra_preferred_s(ctx, item), .width = MMGR_ENDIAN_32);
         EMBED_CALL(proxim.read, ProximusCfg, .dst = opt + IDEMIP_ICMP6_ND_OPT_OFF_PREFIX, .at = item->prefix,
                    .size = IDEMIP_IP6_ADDR_LEN);
         return;
@@ -517,13 +519,15 @@ static void ra_item_write(const RaCtx *ctx, RaItem *item, uint8_t *opt)
         opt[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = IDEMIP_ICMP6_ND_OPT_ROUTE_INFO;
         opt[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX_LEN] = item->len;
         opt[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_FLAGS] = item->flags;
-        idemip_wr32(opt + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME, valid);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME, .val = valid,
+                   .width = MMGR_ENDIAN_32);
         EMBED_CALL(proxim.read, ProximusCfg, .dst = opt + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX, .at = item->prefix,
                    .size = bytes - IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX);
         return;
     case IDEMIP_RA_DNS:
         opt[IDEMIP_RDNSS_OPT_OFF_TYPE] = IDEMIP_RDNSS_OPT_TYPE;
-        idemip_wr32(opt + IDEMIP_RDNSS_OPT_OFF_LIFETIME, valid);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + IDEMIP_RDNSS_OPT_OFF_LIFETIME, .val = valid,
+                   .width = MMGR_ENDIAN_32);
         EMBED_CALL(proxim.read, ProximusCfg, .dst = opt + IDEMIP_RDNSS_OPT_OFF_ADDRS, .at = item->prefix,
                    .size = IDEMIP_IP6_ADDR_LEN);
         return;
@@ -535,7 +539,8 @@ static void ra_item_write(const RaCtx *ctx, RaItem *item, uint8_t *opt)
     const uint32_t capped = (valid > RA_SCALED_MAX_S) ? RA_SCALED_MAX_S : valid;
     opt[IDEMIP_NAT64_OPT_OFF_TYPE] = IDEMIP_NAT64_OPT_TYPE;
     // Explicit cast narrows the field, 65535 at most.
-    idemip_wr16(opt + IDEMIP_NAT64_OPT_OFF_LIFETIME, (uint16_t)(((capped + 7u) & ~7u) | ra_code(item->len)));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + IDEMIP_NAT64_OPT_OFF_LIFETIME,
+               .val = (uint16_t)(((capped + 7u) & ~7u) | ra_code(item->len)), .width = MMGR_ENDIAN_16);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = opt + IDEMIP_NAT64_OPT_OFF_PREFIX, .at = item->prefix,
                .size = IDEMIP_NAT64_PREFIX_BYTES);
 }
@@ -564,7 +569,8 @@ static void ra_search_write(const IdemIpRaCfg *cfg, uint8_t *opt)
     opt[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = IDEMIP_DNSSL_OPT_TYPE;
     // Explicit cast narrows the count of 8-octet units, which IDEMIP_RA_OPTIONS_BYTES bounds.
     opt[IDEMIP_ICMP6_ND_OPT_OFF_LEN] = (uint8_t)(ra_search_bytes(cfg) >> IDEMIP_ICMP6_ND_OPT_UNIT_SHIFT);
-    idemip_wr32(opt + IDEMIP_DNSSL_OPT_OFF_LIFETIME, cfg->search_ended ? 0u : most);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + IDEMIP_DNSSL_OPT_OFF_LIFETIME,
+               .val = cfg->search_ended ? 0u : most, .width = MMGR_ENDIAN_32);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = opt + RA_SEARCH_HEAD, .at = cfg->search, .size = cfg->search_len);
 }
 
@@ -589,7 +595,8 @@ static void ra_head_write(const RaCtx *ctx, uint8_t *to)
     {
         opt[IDEMIP_ICMP6_ND_OPT_OFF_TYPE] = IDEMIP_ICMP6_ND_OPT_MTU;
         opt[IDEMIP_ICMP6_ND_OPT_OFF_LEN] = IDEMIP_ICMP6_ND_OPT_MTU_LEN;
-        idemip_wr32(opt + IDEMIP_ICMP6_ND_OPT_OFF_MTU, cfg->mtu);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + IDEMIP_ICMP6_ND_OPT_OFF_MTU, .val = cfg->mtu,
+                   .width = MMGR_ENDIAN_32);
         opt += RA_MTU_BYTES;
     }
     if (cfg->options_len != 0u)
@@ -995,24 +1002,37 @@ static uint32_t ra_check_option(uint8_t *work, const uint8_t *opt, size_t bytes)
     uint8_t prefix[IDEMIP_IP6_ADDR_LEN] = {0u};
     if (type == IDEMIP_ICMP6_ND_OPT_MTU && bytes == RA_MTU_BYTES)
     {
-        return ra_differ(ctx->cfg->mtu, idemip_rd32(opt + IDEMIP_ICMP6_ND_OPT_OFF_MTU)) ? IDEMIP_RA_CONFLICT_MTU : 0u;
+        // Explicit cast narrows the read to its width.
+        return ra_differ(ctx->cfg->mtu,
+                         (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + IDEMIP_ICMP6_ND_OPT_OFF_MTU,
+                                              .width = MMGR_ENDIAN_32))
+                   ? IDEMIP_RA_CONFLICT_MTU
+                   : 0u;
     }
     if (type == IDEMIP_ICMP6_ND_OPT_PREFIX && bytes == RA_PREFIX_BYTES)
     {
+        // Explicit cast narrows the read to its width.
         const uint8_t len = opt[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_LEN];
         EMBED_CALL(proxim.read, ProximusCfg, .dst = prefix, .at = opt + IDEMIP_ICMP6_ND_OPT_OFF_PREFIX,
                    .size = IDEMIP_IP6_ADDR_LEN);
         ra_mask(prefix, len);
         const RaItem *const item = ra_find(work, IDEMIP_RA_PREFIX, prefix, len);
         return (item != NULL &&
-                (ra_apart(item, ra_valid_s(ctx, item), idemip_rd32(opt + IDEMIP_ICMP6_ND_OPT_OFF_VALID)) ||
-                 ra_apart(item, ra_preferred_s(ctx, item), idemip_rd32(opt + IDEMIP_ICMP6_ND_OPT_OFF_PREFERRED))))
+                (ra_apart(item, ra_valid_s(ctx, item),
+                          (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                               .src = opt + IDEMIP_ICMP6_ND_OPT_OFF_VALID, .width = MMGR_ENDIAN_32)) ||
+                 ra_apart(item, ra_preferred_s(ctx, item),
+                          (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                               .src = opt + IDEMIP_ICMP6_ND_OPT_OFF_PREFERRED,
+                                               .width = MMGR_ENDIAN_32))))
                    ? IDEMIP_RA_CONFLICT_PREFIX
                    : 0u;
     }
     if (type == IDEMIP_NAT64_OPT_TYPE && bytes == IDEMIP_NAT64_OPT_BYTES)
     {
-        const uint32_t field = idemip_rd16(opt + IDEMIP_NAT64_OPT_OFF_LIFETIME);
+        // Explicit cast narrows the read to its width.
+        const uint32_t field = (uint16_t)EMBED_CALL(
+            magna_extremitas.rd, EndianCfg, .src = opt + IDEMIP_NAT64_OPT_OFF_LIFETIME, .width = MMGR_ENDIAN_16);
         const uint32_t code = field & IDEMIP_NAT64_OPT_PLC_MASK;
         embed_bool ours = EMBED_FALSE;
         for (uint8_t at = 0u; at < RA_SLOTS; at++)
@@ -1181,9 +1201,12 @@ void idemip_ra_build(uint8_t *work)
     // Explicit cast narrows the flags with the preference cleared.
     out[IDEMIP_ICMP6_OFF_RA_FLAGS] =
         (lifetime != 0u) ? ra_flags(cfg) : (uint8_t)(ra_flags(cfg) & ~IDEMIP_ICMP6_RA_PRF_MASK);
-    idemip_wr16(out + IDEMIP_ICMP6_OFF_RA_LIFETIME, lifetime);
-    idemip_wr32(out + IDEMIP_ICMP6_OFF_RA_REACHABLE, cfg->reachable_ms);
-    idemip_wr32(out + IDEMIP_ICMP6_OFF_RA_RETRANS, cfg->retrans_ms);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_ICMP6_OFF_RA_LIFETIME, .val = lifetime,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_ICMP6_OFF_RA_REACHABLE, .val = cfg->reachable_ms,
+               .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_ICMP6_OFF_RA_RETRANS, .val = cfg->retrans_ms,
+               .width = MMGR_ENDIAN_32);
     size_t len = IDEMIP_ICMP6_RA_HDR_LEN + head;
     uint8_t slot = ctx->cursor;
     if (slot == 0u)
@@ -1208,7 +1231,8 @@ void idemip_ra_build(uint8_t *work)
     // Explicit cast narrows the cursor: a slot is 254 at most.
     ctx->cursor = (uint8_t)(slot + 1u);
     ctx->owed = (embed_bool)(slot < RA_SLOTS);
-    idemip_wr16(out + IDEMIP_ICMP6_OFF_CKSUM, icmp6_build.cksum(out, len, src, ra_dst(work)));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_ICMP6_OFF_CKSUM,
+               .val = icmp6_build.cksum(out, len, src, ra_dst(work)), .width = MMGR_ENDIAN_16);
 #if IDEMIP_ENABLE_RA_UNICAST
     if (!ctx->owed)
     {

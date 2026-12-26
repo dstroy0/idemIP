@@ -31,26 +31,22 @@ EMBED_BEGIN_DECLS
  *
  * @var KdfCounterNs::derive write @p out_len octets at @p out from the key @p key and the fixed input data @p fixed. It
  *                           returns EMBED_FALSE for no octets, and for more octets than the counter has blocks for.
- * @var KdfCounterNs::wipe   zero the working set, so nothing of a key stays in it
  */
 typedef struct
 {
     embed_bool (*derive)(uint8_t *work, const uint8_t *key, size_t key_len, const uint8_t *fixed, size_t fixed_len,
                          uint8_t *out, size_t out_len);
-    void (*wipe)(uint8_t *work);
 } KdfCounterNs;
-EMBED_TABLE_LAYOUT(KdfCounterNs, derive, wipe);
+EMBED_TABLE_LAYOUT(KdfCounterNs, derive);
 
 /** @name The entries the table points at.
  *  @{ */
 embed_bool idemip_kdf_counter_derive(uint8_t *work, const uint8_t *key, size_t key_len, const uint8_t *fixed,
                                      size_t fixed_len, uint8_t *out, size_t out_len);
-void idemip_kdf_counter_wipe(uint8_t *work);
 /** @} */
 
 EMBED_TABLE_STORAGE KdfCounterNs kdf_counter EMBED_UNUSED = {
     .derive = idemip_kdf_counter_derive,
-    .wipe = idemip_kdf_counter_wipe,
 };
 
 EMBED_END_DECLS

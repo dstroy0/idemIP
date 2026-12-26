@@ -424,8 +424,8 @@ static void node_udp_in(Node *n, const uint8_t *ip, size_t len)
     }
     mmgr_buf_zero(local16, sizeof local16);
     mmgr_buf_zero(remote16, sizeof remote16);
-    idemip_wr32(local16, idemip_ip4_dst(ip));
-    idemip_wr32(remote16, idemip_ip4_src(ip));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local16, .val = idemip_ip4_dst(ip), .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = remote16, .val = idemip_ip4_src(ip), .width = MMGR_ENDIAN_32);
 
     UdpPcbIo *io = IDEMIP_UDP_PCB_IO(n->b->udp);
     io->find_args.local_ip = local16;
@@ -483,8 +483,8 @@ static embed_bool node_tcp_send_ctx(const NodeTcpSendArgs *args)
     }
     mmgr_buf_zero(local16, sizeof local16);
     mmgr_buf_zero(remote16, sizeof remote16);
-    idemip_wr32(local16, args->n->ip);
-    idemip_wr32(remote16, args->n->tcp.remote_ip);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local16, .val = args->n->ip, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = remote16, .val = args->n->tcp.remote_ip, .width = MMGR_ENDIAN_32);
 
     TcpOutIo *io = IDEMIP_TCP_OUT_IO(args->n->b->tout);
     io->build_args = (TcpOutBuildArgs){0};
@@ -530,8 +530,8 @@ static uint32_t node_isn(Node *n, uint32_t remote_ip, uint16_t local_port, uint1
 
     mmgr_buf_zero(local16, sizeof local16);
     mmgr_buf_zero(remote16, sizeof remote16);
-    idemip_wr32(local16, n->ip);
-    idemip_wr32(remote16, remote_ip);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local16, .val = n->ip, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = remote16, .val = remote_ip, .width = MMGR_ENDIAN_32);
 
     TcpIsnIo *io = IDEMIP_TCP_ISN_IO(n->b->isn);
     io->gen_args.local_ip = local16;
@@ -672,8 +672,8 @@ static void node_tcp_in(Node *n, const uint8_t *ip, size_t len, uint16_t desc)
     (void)len;
     mmgr_buf_zero(local16, sizeof local16);
     mmgr_buf_zero(remote16, sizeof remote16);
-    idemip_wr32(local16, idemip_ip4_dst(ip));
-    idemip_wr32(remote16, idemip_ip4_src(ip));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local16, .val = idemip_ip4_dst(ip), .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = remote16, .val = idemip_ip4_src(ip), .width = MMGR_ENDIAN_32);
 
     TcpInIo *ti = IDEMIP_TCP_IN_IO(n->b->tin);
     ti->parse_args.seg = seg;
@@ -1235,7 +1235,7 @@ static void node_open_udp(Node *n, uint16_t port)
     uint8_t local16[IDEMIP_TCP_PCB_ADDR_BYTES];
 
     mmgr_buf_zero(local16, sizeof local16);
-    idemip_wr32(local16, n->ip);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local16, .val = n->ip, .width = MMGR_ENDIAN_32);
 
     UdpPcbIo *io = IDEMIP_UDP_PCB_IO(n->b->udp);
     io->open_args.ip_version = 4u;
@@ -1355,8 +1355,8 @@ static void tcp_connect(Node *n, uint32_t remote_ip, uint16_t local_port, uint16
 
     mmgr_buf_zero(local16, sizeof local16);
     mmgr_buf_zero(remote16, sizeof remote16);
-    idemip_wr32(local16, n->ip);
-    idemip_wr32(remote16, remote_ip);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local16, .val = n->ip, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = remote16, .val = remote_ip, .width = MMGR_ENDIAN_32);
 
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(n->b->tpcb);
     tp->open_args.ip_version = 4u;
@@ -1405,7 +1405,7 @@ static void tcp_listen(Node *n, uint16_t port)
     uint8_t local16[IDEMIP_TCP_PCB_ADDR_BYTES];
 
     mmgr_buf_zero(local16, sizeof local16);
-    idemip_wr32(local16, n->ip);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local16, .val = n->ip, .width = MMGR_ENDIAN_32);
 
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(n->b->tpcb);
     tp->listen_args.ip = local16;
@@ -2011,8 +2011,8 @@ void test_the_two_binding_tables_are_two_borrows(void)
     node_open_udp(&g_a, UDP_PORT_A);
     mmgr_buf_zero(local16, sizeof local16);
     mmgr_buf_zero(remote16, sizeof remote16);
-    idemip_wr32(local16, IP_A);
-    idemip_wr32(remote16, IP_B);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local16, .val = IP_A, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = remote16, .val = IP_B, .width = MMGR_ENDIAN_32);
 
     UdpPcbIo *io = IDEMIP_UDP_PCB_IO(g_b.b->udp);
     io->find_args.local_ip = local16;
@@ -2344,8 +2344,8 @@ void test_the_two_tcb_tables_are_two_borrows(void)
 
     mmgr_buf_zero(a16, sizeof a16);
     mmgr_buf_zero(b16, sizeof b16);
-    idemip_wr32(a16, IP_A);
-    idemip_wr32(b16, IP_B);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = a16, .val = IP_A, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = b16, .val = IP_B, .width = MMGR_ENDIAN_32);
 
     // B's own four-tuple, looked up in A's table: the local end is B's, which A never bound.
     TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(g_a.b->tpcb);

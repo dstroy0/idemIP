@@ -2,9 +2,10 @@
 
 /*=======Automagically Detected Files To Include=====*/
 #include "unity.h"
+#include "src/idemip_config.h"
+#include "endian/endian.h"
 #include "src/icmp/irdp_host.h"
 #include "src/checksum.h"
-#include "src/endian.h"
 #include "src/ip/ip4_route.h"
 #include "support/borrows.h"
 
@@ -87,21 +88,21 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/icmp/test_irdp_host/test_irdp_host.c");
-  run_test(test_an_entry_needs_a_borrow_with_a_bind, "test_an_entry_needs_a_borrow_with_a_bind", 142);
-  run_test(test_three_solicitations_go_out, "test_three_solicitations_go_out", 167);
-  run_test(test_an_advertisement_ends_the_solicitations, "test_an_advertisement_ends_the_solicitations", 208);
-  run_test(test_an_advertisement_that_is_not_valid_is_discarded, "test_an_advertisement_that_is_not_valid_is_discarded", 227);
-  run_test(test_an_advertisement_needs_the_discovery_and_an_address, "test_an_advertisement_needs_the_discovery_and_an_address", 268);
-  run_test(test_an_address_that_is_no_router_is_ignored, "test_an_address_that_is_no_router_is_ignored", 284);
-  run_test(test_a_router_stays_for_its_lifetime, "test_a_router_stays_for_its_lifetime", 311);
-  run_test(test_a_router_can_leave_the_list, "test_a_router_can_leave_the_list", 337);
-  run_test(test_a_full_list_keeps_the_better_routers, "test_a_full_list_keeps_the_better_routers", 357);
-  run_test(test_a_configured_router_keeps_its_values, "test_a_configured_router_keeps_its_values", 382);
-  run_test(test_a_configured_router_comes_in_front_of_the_others, "test_a_configured_router_comes_in_front_of_the_others", 419);
-  run_test(test_the_wait_ends_at_each_step, "test_the_wait_ends_at_each_step", 440);
-  run_test(test_a_router_goes_with_the_address_that_it_is_a_neighbor_of, "test_a_router_goes_with_the_address_that_it_is_a_neighbor_of", 470);
-  run_test(test_the_list_goes_to_the_routing_table, "test_the_list_goes_to_the_routing_table", 495);
-  run_test(test_a_host_gets_its_first_address_after_the_bind, "test_a_host_gets_its_first_address_after_the_bind", 529);
+  run_test(test_an_entry_needs_a_borrow_with_a_bind, "test_an_entry_needs_a_borrow_with_a_bind", 148);
+  run_test(test_three_solicitations_go_out, "test_three_solicitations_go_out", 173);
+  run_test(test_an_advertisement_ends_the_solicitations, "test_an_advertisement_ends_the_solicitations", 214);
+  run_test(test_an_advertisement_that_is_not_valid_is_discarded, "test_an_advertisement_that_is_not_valid_is_discarded", 233);
+  run_test(test_an_advertisement_needs_the_discovery_and_an_address, "test_an_advertisement_needs_the_discovery_and_an_address", 274);
+  run_test(test_an_address_that_is_no_router_is_ignored, "test_an_address_that_is_no_router_is_ignored", 290);
+  run_test(test_a_router_stays_for_its_lifetime, "test_a_router_stays_for_its_lifetime", 317);
+  run_test(test_a_router_can_leave_the_list, "test_a_router_can_leave_the_list", 343);
+  run_test(test_a_full_list_keeps_the_better_routers, "test_a_full_list_keeps_the_better_routers", 363);
+  run_test(test_a_configured_router_keeps_its_values, "test_a_configured_router_keeps_its_values", 388);
+  run_test(test_a_configured_router_comes_in_front_of_the_others, "test_a_configured_router_comes_in_front_of_the_others", 425);
+  run_test(test_the_wait_ends_at_each_step, "test_the_wait_ends_at_each_step", 446);
+  run_test(test_a_router_goes_with_the_address_that_it_is_a_neighbor_of, "test_a_router_goes_with_the_address_that_it_is_a_neighbor_of", 476);
+  run_test(test_the_list_goes_to_the_routing_table, "test_the_list_goes_to_the_routing_table", 501);
+  run_test(test_a_host_gets_its_first_address_after_the_bind, "test_a_host_gets_its_first_address_after_the_bind", 535);
 
   return UNITY_END();
 }

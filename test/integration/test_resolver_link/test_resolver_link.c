@@ -62,32 +62,35 @@ static size_t write_reply(uint8_t *msg, const Question *q, const Reply *r, embed
     static const uint8_t pointed[] = {4u, 'h', 'o', 's', 't', 7u, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0u};
     const uint16_t type = type_of(q);
     const unsigned records = (g_rcode == 0u && !g_empty && !cut) ? g_records : 0u;
-    idemip_wr16(msg, r->id);
-    idemip_wr16(msg + 2u, (uint16_t)(0x8180u | g_rcode | (cut ? 0x0200u : 0u)));
-    idemip_wr16(msg + 4u, 1u);
-    idemip_wr16(msg + 6u, (uint16_t)records);
-    idemip_wr32(msg + 8u, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg, .val = r->id, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 2u,
+               .val = (uint16_t)(0x8180u | g_rcode | (cut ? 0x0200u : 0u)), .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 4u, .val = 1u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 6u, .val = (uint16_t)records, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 8u, .val = 0u, .width = MMGR_ENDIAN_32);
     size_t len = IDEMIP_DNS_HDR_LEN;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg + len, .src = q->name, .bytes = q->name_len);
     len += q->name_len;
-    idemip_wr16(msg + len, type);
-    idemip_wr16(msg + len + 2u, 1u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len, .val = type, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 2u, .val = 1u, .width = MMGR_ENDIAN_16);
     len += 4u;
     for (unsigned i = 0u; i < records; i++)
     {
-        idemip_wr16(msg + len, 0xC00Cu);
-        idemip_wr16(msg + len + 2u, type);
-        idemip_wr16(msg + len + 4u, 1u);
-        idemip_wr32(msg + len + 6u, 60u);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len, .val = 0xC00Cu, .width = MMGR_ENDIAN_16);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 2u, .val = type, .width = MMGR_ENDIAN_16);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 4u, .val = 1u, .width = MMGR_ENDIAN_16);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 6u, .val = 60u, .width = MMGR_ENDIAN_32);
         if (type == (uint16_t)IDEMIP_DNS_TYPE_PTR)
         {
-            idemip_wr16(msg + len + 10u, sizeof pointed);
+            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 10u, .val = sizeof pointed,
+                       .width = MMGR_ENDIAN_16);
             EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg + len + 12u, .src = pointed, .bytes = sizeof pointed);
             len += 12u + sizeof pointed;
             continue;
         }
-        idemip_wr16(msg + len + 10u, 4u);
-        idemip_wr32(msg + len + 12u, (g_behind && i == 0u) ? BEHIND : r->addr + i);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 10u, .val = 4u, .width = MMGR_ENDIAN_16);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 12u,
+                   .val = (g_behind && i == 0u) ? BEHIND : r->addr + i, .width = MMGR_ENDIAN_32);
         len += 16u;
     }
     return len;
@@ -125,7 +128,8 @@ static Reply right(const Question *q)
 // The name and the ID of the question at @p msg.
 static void read_question(Question *q, const uint8_t *msg)
 {
-    q->id = idemip_rd16(msg);
+    // Explicit cast narrows the read to its width.
+    q->id = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg, .width = MMGR_ENDIAN_16);
     q->name_len = 0u;
     while (msg[IDEMIP_DNS_HDR_LEN + q->name_len] != 0u)
     {
@@ -189,18 +193,19 @@ static void speak(Call *c, uint8_t flags, uint32_t seq, const uint8_t *data, siz
                                     .src = c->server,
                                     .dst = c->client};
     idemip_ip4_build(ip, &fields);
-    idemip_wr16(seg, 53u);
-    idemip_wr16(seg + 2u, c->port);
-    idemip_wr32(seg + 4u, seq);
-    idemip_wr32(seg + 8u, c->rcv_nxt);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg, .val = 53u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + 2u, .val = c->port, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + 4u, .val = seq, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + 8u, .val = c->rcv_nxt, .width = MMGR_ENDIAN_32);
     seg[12] = 0x50u;
     seg[13] = flags;
-    idemip_wr16(seg + 14u, 4096u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + 14u, .val = 4096u, .width = MMGR_ENDIAN_16);
     if (len != 0u)
     {
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = seg + IDEMIP_TCP_HDR_LEN, .src = data, .bytes = len);
     }
-    idemip_wr16(seg + 16u, idemip_tcp_cksum_compute(seg, seg_len, c->server, c->client));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + 16u,
+               .val = idemip_tcp_cksum_compute(seg, seg_len, c->server, c->client), .width = MMGR_ENDIAN_16);
     take_frame(frame, IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN + (size_t)seg_len);
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(u.dispatch);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_NONE, io->pcb_kind, "the application heard of the connection");
@@ -237,9 +242,12 @@ static void answer_call(Call *c)
         read_question(&q, c->in + at + 2u);
         const Reply r = right(&q);
         const size_t len = write_reply(reply[found] + 2u, &q, &r, EMBED_FALSE);
-        idemip_wr16(reply[found], g_tcp.giant ? 0xFFFFu : (uint16_t)len);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = reply[found], .val = g_tcp.giant ? 0xFFFFu : (uint16_t)len,
+                   .width = MMGR_ENDIAN_16);
         lens[found] = len + 2u;
-        at += 2u + (size_t)idemip_rd16(c->in + at);
+        // Explicit cast narrows the read to its width.
+        at += 2u +
+              (size_t)(uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->in + at, .width = MMGR_ENDIAN_16);
     }
     c->read = c->in_len;
     if (g_tcp.stray)
@@ -257,9 +265,16 @@ static void answer_call(Call *c)
 static unsigned waiting(const Call *c)
 {
     unsigned found = 0u;
-    for (size_t at = c->read; at + 2u <= c->in_len && at + 2u + idemip_rd16(c->in + at) <= c->in_len; found++)
+    // Explicit cast narrows the read to its width.
+    for (size_t at = c->read;
+         at + 2u <= c->in_len &&
+         at + 2u + (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->in + at, .width = MMGR_ENDIAN_16) <=
+             c->in_len;
+         found++)
     {
-        at += 2u + (size_t)idemip_rd16(c->in + at);
+        // Explicit cast narrows the read to its width.
+        at += 2u +
+              (size_t)(uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->in + at, .width = MMGR_ENDIAN_16);
     }
     return found;
 }
@@ -288,7 +303,8 @@ static void blame(const uint8_t *quoted)
     icmp[0] = 3u;
     icmp[1] = 1u;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = icmp + 8u, .src = quoted, .bytes = quote);
-    idemip_wr16(icmp + 2u, idemip_cksum(icmp, 8u + quote));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = icmp + 2u, .val = idemip_cksum(icmp, 8u + quote),
+               .width = MMGR_ENDIAN_16);
     take_frame(frame, IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN + 8u + quote);
     const DispatchIo *const io = IDEMIP_DISPATCH_IO(u.dispatch);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_DISPATCH_PCB_NONE, io->pcb_kind, "the application heard of the connection");
@@ -435,9 +451,11 @@ static const ResolverIo *resolve(const char *name)
 
 static void has_answer(const ResolverIo *io, uint32_t addr)
 {
+    // Explicit cast narrows the read to its width.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
     TEST_ASSERT_FALSE(io->ipv6);
-    TEST_ASSERT_EQUAL_HEX32(addr, idemip_rd32(io->addr));
+    TEST_ASSERT_EQUAL_HEX32(
+        addr, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = io->addr, .width = MMGR_ENDIAN_32));
 }
 
 // From here on the host has the hardware address of the server. A table that waits for one keeps the latest packet of a
@@ -515,7 +533,10 @@ void test_a_name_has_each_of_its_addresses(void)
     TEST_ASSERT_FALSE(io->more);
     for (uint32_t i = 0u; i < 3u; i++)
     {
-        TEST_ASSERT_EQUAL_HEX32(ANSWER + i, idemip_rd32(io->addrs + ((size_t)i * IDEMIP_DNS_ADDR_LEN)));
+        // Explicit cast narrows the read to its width.
+        TEST_ASSERT_EQUAL_HEX32(ANSWER + i, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                                 .src = io->addrs + ((size_t)i * IDEMIP_DNS_ADDR_LEN),
+                                                                 .width = MMGR_ENDIAN_32));
     }
 }
 
@@ -524,6 +545,7 @@ void test_a_name_has_each_of_its_addresses(void)
 // performance or history information."
 void test_the_address_on_the_link_of_the_host_goes_first(void)
 {
+    // Explicit cast narrows the read to its width.
     lease_up();
     g_records = 2u;
     g_behind = EMBED_TRUE;
@@ -532,7 +554,9 @@ void test_the_address_on_the_link_of_the_host_goes_first(void)
     const ResolverIo *const io = resolve(NAME);
     has_answer(io, ANSWER + 1u);
     TEST_ASSERT_EQUAL_UINT8(2u, io->count);
-    TEST_ASSERT_EQUAL_HEX32(BEHIND, idemip_rd32(io->addrs + IDEMIP_DNS_ADDR_LEN));
+    TEST_ASSERT_EQUAL_HEX32(BEHIND,
+                            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = io->addrs + IDEMIP_DNS_ADDR_LEN,
+                                                 .width = MMGR_ENDIAN_32));
 }
 
 // An application can ask before the interface has an address.
@@ -1294,7 +1318,7 @@ void test_a_connection_of_the_application_is_news(void)
 #if IDEMIP_ENABLE_TCP
     static const uint8_t remote[4] = {192u, 0u, 2u, 2u};
     uint8_t local[4];
-    idemip_wr32(local, LEASE);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = local, .val = LEASE, .width = MMGR_ENDIAN_32);
     lease_up();
     TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(u.tcp_pcb);
     tp->open_args.ip_version = 4u;

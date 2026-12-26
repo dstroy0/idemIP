@@ -13,8 +13,8 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
+#include "endian/endian.h"
 #include "src/dhcp/dhcp4.h"
-#include "src/endian.h"
 #include "src/md5.h"
 #include "src/shuffle.h" // the order of the options, RFC 7844 sec 3.1
 
@@ -807,7 +807,7 @@ static embed_bool dhcp4_whole(const Dhcp4Opts *o)
 // 'sname' field." RFC 3396 sec 5 gives the same order to "the aggregate option buffer".
 static embed_bool dhcp4_parse(const uint8_t *msg, size_t len, Dhcp4Opts *o, Dhcp4Io *io, const IdemIpDhcp4Cfg *cfg)
 {
-    *o = (Dhcp4Opts){0};
+    mmgr_buf_zero(o, sizeof *o);
     o->io = io;
     o->cfg = cfg;
     if (!dhcp4_walk(msg + IDEMIP_DHCP4_MSG_OFF_OPTIONS, len - IDEMIP_DHCP4_MSG_OFF_OPTIONS, o, EMBED_TRUE))
@@ -995,7 +995,9 @@ static uint32_t dhcp4_fuzz(uint32_t middle, uint32_t lease, uint32_t word)
 static void dhcp4_lease(uint8_t *work, const Dhcp4Opts *o, const uint8_t *msg)
 {
     Dhcp4Ctx *ctx = DHCP4_CTX(work);
-    ctx->offered_ip = idemip_rd32(msg + IDEMIP_DHCP4_MSG_OFF_YIADDR); // sec 2, 'yiaddr'
+    // Explicit cast narrows the read to its width.
+    ctx->offered_ip = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DHCP4_MSG_OFF_YIADDR,
+                                           .width = MMGR_ENDIAN_32); // sec 2, 'yiaddr'
     if ((o->has & DHCP4_HAS_LEASE) != 0u)
     {
         ctx->lease_s = o->lease_s;
@@ -1128,7 +1130,9 @@ static embed_bool dhcp4_offer(uint8_t *work, const Dhcp4Opts *o, const uint8_t *
     {
         ctx->lease_s = o->lease_s; // RFC 2132 sec 9.2: the lease "it is willing to offer"
     }
-    ctx->offered_ip = idemip_rd32(msg + IDEMIP_DHCP4_MSG_OFF_YIADDR);
+    // Explicit cast narrows the read to its width.
+    ctx->offered_ip = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DHCP4_MSG_OFF_YIADDR,
+                                           .width = MMGR_ENDIAN_32);
 #if IDEMIP_ENABLE_DHCP4_FORCERENEW
     ctx->nonce_due = ctx->cfg->forcerenew && o->nonce_capable;
 #endif
@@ -1219,7 +1223,6 @@ static embed_bool dhcp4_digest_ok(Dhcp4Ctx *ctx, const Dhcp4Opts *o, const uint8
     {
         differ |= (uint32_t)want[at] ^ (uint32_t)digest[at];
     }
-    md5.wipe(hash);
     return (differ == 0u) ? EMBED_TRUE : EMBED_FALSE;
 }
 
@@ -1345,11 +1348,15 @@ static embed_bool dhcp4_take(uint8_t *work)
     }
     // RFC 2132 sec 2: the cookie "identifies the mode in which the succeeding data is to be
     // interpreted", so options are read only behind it.
-    if (idemip_rd32(msg + IDEMIP_DHCP4_MSG_OFF_COOKIE) != IDEMIP_DHCP4_MAGIC_COOKIE)
+    // Explicit cast narrows the read to its width.
+    if ((uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DHCP4_MSG_OFF_COOKIE,
+                             .width = MMGR_ENDIAN_32) != IDEMIP_DHCP4_MAGIC_COOKIE)
     {
         return EMBED_FALSE;
     }
-    const embed_bool ours = idemip_rd32(msg + IDEMIP_DHCP4_MSG_OFF_XID) == ctx->xid;
+    // Explicit cast narrows the read to its width.
+    const embed_bool ours = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DHCP4_MSG_OFF_XID,
+                                                 .width = MMGR_ENDIAN_32) == ctx->xid;
 #if IDEMIP_ENABLE_DHCP4_FORCERENEW
     // A DHCPFORCERENEW answers no request, so RFC 3203 gives it no 'xid' to match. The digest proves its sender,
     // and only a machine that holds a nonce can check one.
@@ -1420,7 +1427,7 @@ static size_t dhcp4_opt_u16(uint8_t *out, size_t at, uint8_t code, uint16_t v)
 {
     out[at] = code;
     out[at + 1u] = 2u;
-    idemip_wr16(out + at + 2u, v);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + at + 2u, .val = v, .width = MMGR_ENDIAN_16);
     return at + 4u;
 }
 
@@ -1428,7 +1435,7 @@ static size_t dhcp4_opt_u32(uint8_t *out, size_t at, uint8_t code, uint32_t v)
 {
     out[at] = code;
     out[at + 1u] = 4u;
-    idemip_wr32(out + at + 2u, v);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + at + 2u, .val = v, .width = MMGR_ENDIAN_32);
     return at + 6u;
 }
 
@@ -1558,7 +1565,8 @@ static size_t dhcp4_opt_client_id(uint8_t *out, size_t at, const IdemIpDhcp4Cfg 
     // Explicit cast narrows the length: dhcp4.h asserts the widest identifier fits one octet.
     out[at + 1u] = (uint8_t)(IDEMIP_DHCP4_CLIENT_ID_OFF_DUID + cfg->duid_len);
     out[at + 2u] = IDEMIP_DHCP4_CLIENT_ID_TYPE_DUID;
-    idemip_wr32(out + at + 2u + IDEMIP_DHCP4_CLIENT_ID_OFF_IAID, cfg->iaid);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + at + 2u + IDEMIP_DHCP4_CLIENT_ID_OFF_IAID, .val = cfg->iaid,
+               .width = MMGR_ENDIAN_32);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out + at + DHCP4_CLIENT_ID_HEAD, .at = cfg->duid,
                .size = cfg->duid_len);
     return at + DHCP4_CLIENT_ID_HEAD + cfg->duid_len;
@@ -1856,21 +1864,26 @@ static void dhcp4_write(uint8_t *work)
     out[IDEMIP_DHCP4_MSG_OFF_OP] = IDEMIP_DHCP4_OP_BOOTREQUEST; // Table 5, every client message
     out[IDEMIP_DHCP4_MSG_OFF_HTYPE] = cfg->htype;
     out[IDEMIP_DHCP4_MSG_OFF_HLEN] = cfg->hlen;
-    idemip_wr32(out + IDEMIP_DHCP4_MSG_OFF_XID, ctx->xid);
-    idemip_wr16(out + IDEMIP_DHCP4_MSG_OFF_SECS, secs);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_DHCP4_MSG_OFF_XID, .val = ctx->xid,
+               .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_DHCP4_MSG_OFF_SECS, .val = secs,
+               .width = MMGR_ENDIAN_16);
     // Table 5 carries the flag on a DHCPDISCOVER and a DHCPREQUEST and clears 'flags' on a
     // DHCPDECLINE and a DHCPRELEASE, and sec 4.1 leaves the choice to the client.
     if (cfg->broadcast && want_flag)
     {
-        idemip_wr16(out + IDEMIP_DHCP4_MSG_OFF_FLAGS, IDEMIP_DHCP4_FLAG_BROADCAST);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_DHCP4_MSG_OFF_FLAGS,
+                   .val = IDEMIP_DHCP4_FLAG_BROADCAST, .width = MMGR_ENDIAN_16);
     }
     if (ciaddr)
     {
-        idemip_wr32(out + IDEMIP_DHCP4_MSG_OFF_CIADDR, ctx->offered_ip);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_DHCP4_MSG_OFF_CIADDR, .val = ctx->offered_ip,
+                   .width = MMGR_ENDIAN_32);
     }
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out + IDEMIP_DHCP4_MSG_OFF_CHADDR, .at = cfg->chaddr,
                .size = cfg->hlen); // sec 2, 'chaddr'
-    idemip_wr32(out + IDEMIP_DHCP4_MSG_OFF_COOKIE, IDEMIP_DHCP4_MAGIC_COOKIE);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_DHCP4_MSG_OFF_COOKIE,
+               .val = IDEMIP_DHCP4_MAGIC_COOKIE, .width = MMGR_ENDIAN_32);
 
     // The options of the message, in the order of the list.
     const embed_bool anonymous = dhcp4_anonymous(cfg);
@@ -2121,8 +2134,10 @@ static embed_bool dhcp4_anonymous_ok(const IdemIpDhcp4Cfg *cfg)
     }
 #if IDEMIP_ENABLE_DHCP4_CLIENT_ID
     return (embed_bool)((cfg->duid_len == IDEMIP_DHCP4_DUID_LL_HEAD + (uint32_t)cfg->hlen) &&
-                        (idemip_rd16(cfg->duid) == IDEMIP_DHCP4_DUID_TYPE_LL) &&
-                        (idemip_rd16(cfg->duid + 2u) == cfg->htype) &&
+                        ((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = cfg->duid,
+                                              .width = MMGR_ENDIAN_16) == IDEMIP_DHCP4_DUID_TYPE_LL) &&
+                        ((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = cfg->duid + 2u,
+                                              .width = MMGR_ENDIAN_16) == cfg->htype) &&
                         idemip_bytes_eq(cfg->duid + IDEMIP_DHCP4_DUID_LL_HEAD, cfg->chaddr, cfg->hlen));
 #else
     return EMBED_TRUE;

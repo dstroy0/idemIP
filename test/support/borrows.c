@@ -19,7 +19,7 @@
 #endif
 
 ParsMemoriaeInternae(idemip_test_pool, IDEMIP_TEST_POOL_BYTES);
-LocusCarcerum(idemip_test_site, MMGR_MINIMUM_SECURITY(idemip_test_pool));
+LocusCarcerum(idemip_test_site, MMGR_MAXIMUM_SECURITY(idemip_test_pool));
 MMGR_OWNERS(IDEMIP_TEST_OWNERS)
 
 void *idemip_test_take(size_t bytes, const CellOwner *owner)
@@ -39,4 +39,19 @@ void idemip_test_borrow(uint8_t **slot, size_t bytes, const CellOwner *owner)
         return;
     }
     *slot = idemip_test_take(bytes, owner);
+}
+
+void idemip_test_give(void *cell, const CellOwner *owner)
+{
+    idemip_test_site.idemip_test_pool.buf_release(cell, owner);
+}
+
+void *idemip_test_take_work(size_t bytes, const CellOwner *owner)
+{
+    void *const cell = idemip_test_site.idemip_test_pool.temporary_buf_alloc(bytes, owner);
+    if (cell == NULL)
+    {
+        MMGR_FATAL("the suite pool cannot meet a working set: raise IDEMIP_TEST_POOL_BYTES");
+    }
+    return cell;
 }

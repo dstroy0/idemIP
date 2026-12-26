@@ -308,7 +308,10 @@ typedef struct
 // It is written because sec 2.1 lets the caller configure the table.
 static Ip6SelectRank ip6_select_rank(uint8_t *work, const uint8_t *addr, uint32_t zone)
 {
-    Ip6SelectRank rank = {.row = IDEMIP_IP6_SELECT_NONE, .label = IDEMIP_IP6_SELECT_NONE};
+    Ip6SelectRank rank;
+    mmgr_buf_zero(&rank, sizeof rank);
+    rank.row = IDEMIP_IP6_SELECT_NONE;
+    rank.label = IDEMIP_IP6_SELECT_NONE;
     const uint8_t row = ip6_select_policy_find(work, addr, zone);
     if (row != IDEMIP_IP6_SELECT_NONE) // GCOVR_EXCL_BR_LINE
     {

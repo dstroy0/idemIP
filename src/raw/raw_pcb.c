@@ -543,7 +543,7 @@ void idemip_raw_pcb_load(uint8_t *work)
     }
     RawPcbIo *io = RAW_PCB_IO(work);
     io->status = IDEMIP_ERR;
-    io->info = (RawPcbInfo){0};
+    mmgr_buf_zero(&io->info, sizeof io->info);
     if (RAW_PCB_CTX(work)->ready != RAW_PCB_READY || io->pcb_args.index >= IDEMIP_RAW_PCBS)
     {
         return;

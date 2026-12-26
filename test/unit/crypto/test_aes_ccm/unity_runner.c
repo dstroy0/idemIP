@@ -17,7 +17,7 @@ extern void test_the_length_in_front_of_the_associated_data(void);
 extern void test_a_key_has_a_last_call(void);
 extern void test_a_tag_alone_does_not_open(void);
 extern void test_a_record_that_ccm_does_not_have(void);
-extern void test_the_key_and_the_wipe(void);
+extern void test_a_key_of_another_length_is_a_refusal(void);
 
 
 /*=======Mock Management=====*/
@@ -87,7 +87,7 @@ int main(void)
   run_test(test_a_key_has_a_last_call, "test_a_key_has_a_last_call", 299);
   run_test(test_a_tag_alone_does_not_open, "test_a_tag_alone_does_not_open", 327);
   run_test(test_a_record_that_ccm_does_not_have, "test_a_record_that_ccm_does_not_have", 355);
-  run_test(test_the_key_and_the_wipe, "test_the_key_and_the_wipe", 370);
+  run_test(test_a_key_of_another_length_is_a_refusal, "test_a_key_of_another_length_is_a_refusal", 369);
 
   return UNITY_END();
 }

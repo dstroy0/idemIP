@@ -345,9 +345,9 @@ dl.io dd { margin:2px 0 0; color:var(--muted); font-size:.9rem; }
 <!-- docsgen:stats -->
 <div class="stat"><b>85,728</b><span>bytes of .bss</span><em>IDEMIP_TOTAL_BORROW, at the counts in idemip_config.h</em></div>
 <div class="stat"><b>0</b><span>heap allocations</span><em>there is no <code>&lt;stdlib.h&gt;</code> anywhere in <code>src/</code></em></div>
-<div class="stat"><b>128</b><span>translation units</span><em>152 headers, 125,976 lines</em></div>
-<div class="stat"><b>154,990</b><span>lines of test</span><em>against 125,976 lines of library</em></div>
-<div class="stat"><b>140</b><span>CTest suites</span><em>5,191 cases</em></div>
+<div class="stat"><b>129</b><span>translation units</span><em>152 headers, 126,434 lines</em></div>
+<div class="stat"><b>157,174</b><span>lines of test</span><em>against 126,434 lines of library</em></div>
+<div class="stat"><b>144</b><span>CTest suites</span><em>5,217 cases</em></div>
 <div class="stat"><b>232</b><span>RFCs vendored</span><em>the text every rule is written against</em></div>
 <!-- /docsgen:stats -->
   </div>
@@ -368,7 +368,7 @@ dl.io dd { margin:2px 0 0; color:var(--muted); font-size:.9rem; }
 
 <span class="c">// one MMgr pool, one site over it, and the owner table with idemIP's owners</span>
 ParsMemoriaeInternae(net_pool, IDEMIP_TOTAL_BORROW + 1024u);
-LocusCarcerum(net_site, MMGR_MINIMUM_SECURITY(net_pool));
+LocusCarcerum(net_site, MMGR_MAXIMUM_SECURITY(net_pool)); <span class="c">// a borrow with a key is the first take</span>
 MMGR_OWNERS(IDEMIP_OWNERS)
 
 <span class="c">// one cell per unit, sized by the macro that unit publishes</span>
@@ -810,9 +810,9 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <article class="card plain"><header><b>aes_cmac.h</b><span class="hdr">src/aes_cmac.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc4493.txt">RFC 4493</a></footer></article>
 <article class="card plain"><header><b>checksum.h</b><span class="hdr">src/checksum.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc1071.txt">RFC 1071</a></footer></article>
 <article class="card plain"><header><b>common.h</b><span class="hdr">src/common.h</span></header><div class="entries none">header only - no state, no borrow</div><footer></footer></article>
-<article class="card plain"><header><b>endian.h</b><span class="hdr">src/endian.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc826.txt">RFC 826</a><a class="rfc" href="learn/RFC/rfc791.txt">RFC 791</a><a class="rfc" href="learn/RFC/rfc9868.txt">RFC 9868</a></footer></article>
 <article class="card plain"><header><b>md5.h</b><span class="hdr">src/md5.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc1321.txt">RFC 1321</a><a class="rfc" href="learn/RFC/rfc2104.txt">RFC 2104</a></footer></article>
 <article class="card plain"><header><b>permute.h</b><span class="hdr">src/permute.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc9416.txt">RFC 9416</a><a class="rfc" href="learn/RFC/rfc4086.txt">RFC 4086</a></footer></article>
+<article class="card plain"><header><b>scale.h</b><span class="hdr">src/scale.h</span></header><div class="entries none">header only - no state, no borrow</div><footer></footer></article>
 <article class="card plain"><header><b>sha1.h</b><span class="hdr">src/sha1.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc2104.txt">RFC 2104</a></footer></article>
 <article class="card plain"><header><b>sha256.h</b><span class="hdr">src/sha256.h</span></header><div class="entries none">header only - no state, no borrow</div><footer><a class="rfc" href="learn/RFC/rfc6528.txt">RFC 6528</a><a class="rfc" href="learn/RFC/rfc7217.txt">RFC 7217</a><a class="rfc" href="learn/RFC/rfc6437.txt">RFC 6437</a></footer></article>
 <article class="card plain"><header><b>sha_engine.h</b><span class="hdr">src/sha_engine.h</span></header><div class="entries none">header only - no state, no borrow</div><footer></footer></article>
@@ -1261,13 +1261,14 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/arp/test_arp</code></td><td class="n">18</td><td><span class="cc">IPV4</span></td></tr>
 <tr><td><code>test/unit/arp/test_arp_table</code></td><td class="n">62</td><td><span class="cc">IPV4</span></td></tr>
 <tr><td><code>test/unit/autoip/test_autoip</code></td><td class="n">52</td><td><span class="cc">IPV4</span></td></tr>
-<tr><td><code>test/unit/base/test_aes_cmac</code></td><td class="n">3</td><td><span class="cc any">any build</span></td></tr>
+<tr><td><code>test/unit/base/test_aes_cmac</code></td><td class="n">2</td><td><span class="cc any">any build</span></td></tr>
 <tr><td><code>test/unit/base/test_checksum</code></td><td class="n">10</td><td><span class="cc any">any build</span></td></tr>
 <tr><td><code>test/unit/base/test_clock</code></td><td class="n">28</td><td><span class="cc any">any build</span></td></tr>
-<tr><td><code>test/unit/base/test_md5</code></td><td class="n">5</td><td><span class="cc any">any build</span></td></tr>
-<tr><td><code>test/unit/base/test_permute</code></td><td class="n">4</td><td><span class="cc any">any build</span></td></tr>
-<tr><td><code>test/unit/base/test_sha1</code></td><td class="n">5</td><td><span class="cc any">any build</span></td></tr>
-<tr><td><code>test/unit/base/test_sha256</code></td><td class="n">15</td><td><span class="cc any">any build</span></td></tr>
+<tr><td><code>test/unit/base/test_md5</code></td><td class="n">4</td><td><span class="cc any">any build</span></td></tr>
+<tr><td><code>test/unit/base/test_permute</code></td><td class="n">3</td><td><span class="cc any">any build</span></td></tr>
+<tr><td><code>test/unit/base/test_scale</code></td><td class="n">6</td><td><span class="cc any">any build</span></td></tr>
+<tr><td><code>test/unit/base/test_sha1</code></td><td class="n">4</td><td><span class="cc any">any build</span></td></tr>
+<tr><td><code>test/unit/base/test_sha256</code></td><td class="n">14</td><td><span class="cc any">any build</span></td></tr>
 <tr><td><code>test/unit/base/test_shuffle</code></td><td class="n">2</td><td><span class="cc any">any build</span></td></tr>
 <tr><td><code>test/unit/base/test_span</code></td><td class="n">5</td><td><span class="cc any">any build</span></td></tr>
 <tr><td><code>test/unit/core/test_dispatch</code></td><td class="n">273</td><td><span class="cc">IPV4</span><span class="cc">IPV6</span><span class="cc">TCP</span><span class="cc">UDP</span></td></tr>
@@ -1286,7 +1287,8 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/crypto/test_chacha20_poly1305_ssh</code></td><td class="n">6</td><td><span class="cc">CHACHA20_POLY1305</span></td></tr>
 <tr><td><code>test/unit/crypto/test_chacha20_rng</code></td><td class="n">5</td><td><span class="cc">CHACHA20_RNG</span></td></tr>
 <tr><td><code>test/unit/crypto/test_constant_time</code></td><td class="n">28</td><td><span class="cc any">any build</span></td></tr>
-<tr><td><code>test/unit/crypto/test_dh_group14</code></td><td class="n">5</td><td><span class="cc">DH_GROUP14</span></td></tr>
+<tr><td><code>test/unit/crypto/test_crypto_kat</code></td><td class="n">13</td><td><span class="cc">SHA512</span><span class="cc">AES_GCM</span><span class="cc">X25519</span><span class="cc">ED25519</span><span class="cc">HKDF</span><span class="cc">CHACHA20_POLY1305</span></td></tr>
+<tr><td><code>test/unit/crypto/test_dh_group14</code></td><td class="n">4</td><td><span class="cc">DH_GROUP14</span></td></tr>
 <tr><td><code>test/unit/crypto/test_ecdh_p256</code></td><td class="n">4</td><td><span class="cc">ECDH_P256</span></td></tr>
 <tr><td><code>test/unit/crypto/test_ecdsa_p256</code></td><td class="n">6</td><td><span class="cc">ECDSA_P256</span></td></tr>
 <tr><td><code>test/unit/crypto/test_ed25519</code></td><td class="n">5</td><td><span class="cc">ED25519</span></td></tr>
@@ -1297,7 +1299,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/crypto/test_hmac_drbg_error</code></td><td class="n">1</td><td><span class="cc">HMAC_DRBG</span></td></tr>
 <tr><td><code>test/unit/crypto/test_kdf_counter</code></td><td class="n">2</td><td><span class="cc">KDF_COUNTER</span></td></tr>
 <tr><td><code>test/unit/crypto/test_lms</code></td><td class="n">13</td><td><span class="cc">LMS</span></td></tr>
-<tr><td><code>test/unit/crypto/test_md4</code></td><td class="n">4</td><td><span class="cc">MD4</span></td></tr>
+<tr><td><code>test/unit/crypto/test_md4</code></td><td class="n">3</td><td><span class="cc">MD4</span></td></tr>
 <tr><td><code>test/unit/crypto/test_ml_dsa</code></td><td class="n">14</td><td><span class="cc">ML_DSA</span></td></tr>
 <tr><td><code>test/unit/crypto/test_ml_kem</code></td><td class="n">7</td><td><span class="cc">ML_KEM</span></td></tr>
 <tr><td><code>test/unit/crypto/test_modn</code></td><td class="n">4</td><td><span class="cc">RSA</span></td></tr>
@@ -1305,9 +1307,11 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/crypto/test_p256</code></td><td class="n">2</td><td><span class="cc">ECDSA_P256</span></td></tr>
 <tr><td><code>test/unit/crypto/test_poly1305</code></td><td class="n">3</td><td><span class="cc">CHACHA20_POLY1305</span></td></tr>
 <tr><td><code>test/unit/crypto/test_prehash</code></td><td class="n">3</td><td><span class="cc">ML_DSA</span></td></tr>
-<tr><td><code>test/unit/crypto/test_rsa</code></td><td class="n">9</td><td><span class="cc">RSA</span></td></tr>
+<tr><td><code>test/unit/crypto/test_rsa</code></td><td class="n">8</td><td><span class="cc">RSA</span></td></tr>
+<tr><td><code>test/unit/crypto/test_rsa_kat</code></td><td class="n">11</td><td><span class="cc">RSA</span><span class="cc">SHA512</span></td></tr>
+<tr><td><code>test/unit/crypto/test_secure_release</code></td><td class="n">3</td><td><span class="cc any">any build</span></td></tr>
 <tr><td><code>test/unit/crypto/test_sha3</code></td><td class="n">9</td><td><span class="cc">SHA3</span></td></tr>
-<tr><td><code>test/unit/crypto/test_sha512</code></td><td class="n">14</td><td><span class="cc">SHA512</span></td></tr>
+<tr><td><code>test/unit/crypto/test_sha512</code></td><td class="n">13</td><td><span class="cc">SHA512</span></td></tr>
 <tr><td><code>test/unit/crypto/test_sha_engine</code></td><td class="n">6</td><td><span class="cc">SHA512</span></td></tr>
 <tr><td><code>test/unit/crypto/test_slh_dsa</code></td><td class="n">7</td><td><span class="cc">SLH_DSA</span></td></tr>
 <tr><td><code>test/unit/crypto/test_sntrup761</code></td><td class="n">7</td><td><span class="cc">SNTRUP761</span></td></tr>
@@ -1376,8 +1380,8 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/tcp/test_tcp_ao</code></td><td class="n">28</td><td><span class="cc">TCP</span><span class="cc">IPV4</span><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/tcp/test_tcp_icmp</code></td><td class="n">12</td><td><span class="cc">TCP</span><span class="cc">IPV4</span><span class="cc">IPV6</span><span class="cc">TCP_ICMP</span></td></tr>
 <tr><td><code>test/unit/tcp/test_tcp_in</code></td><td class="n">156</td><td><span class="cc">TCP</span><span class="cc">IPV4</span></td></tr>
-<tr><td><code>test/unit/tcp/test_tcp_isn</code></td><td class="n">53</td><td><span class="cc">TCP</span></td></tr>
-<tr><td><code>test/unit/tcp/test_tcp_out</code></td><td class="n">211</td><td><span class="cc">TCP</span><span class="cc">IPV4</span><span class="cc">IPV6</span></td></tr>
+<tr><td><code>test/unit/tcp/test_tcp_isn</code></td><td class="n">51</td><td><span class="cc">TCP</span></td></tr>
+<tr><td><code>test/unit/tcp/test_tcp_out</code></td><td class="n">215</td><td><span class="cc">TCP</span><span class="cc">IPV4</span><span class="cc">IPV6</span></td></tr>
 <tr><td><code>test/unit/tcp/test_tcp_pcb</code></td><td class="n">118</td><td><span class="cc">TCP</span></td></tr>
 <tr><td><code>test/unit/tcp/test_tcp_send</code></td><td class="n">120</td><td><span class="cc">TCP</span><span class="cc">IPV4</span><span class="cc">IPV6</span><span class="cc">IP_OUTPUT</span></td></tr>
 <tr><td><code>test/unit/tcp/test_tcp_time_wait</code></td><td class="n">16</td><td><span class="cc">TCP</span><span class="cc">IPV4</span><span class="cc">TCP_TIME_WAIT_REUSE</span></td></tr>
@@ -1388,7 +1392,7 @@ embed_bool  (*mdio_write)(uint8_t phy_addr, uint8_t reg, uint16_t val);</pre>
 <tr><td><code>test/unit/udp/test_udp_pcb</code></td><td class="n">68</td><td><span class="cc">UDP</span></td></tr>
 <tr><td><code>test/unit/udp/test_udp_reass</code></td><td class="n">14</td><td><span class="cc">UDP</span><span class="cc">UDP_OPTIONS</span></td></tr>
 <tr><td><code>test/unit/udp/test_udplite</code></td><td class="n">36</td><td><span class="cc">UDP</span><span class="cc">IPV4</span><span class="cc">IPV6</span></td></tr>
-<tr class="total"><td>140 suites</td><td class="n">5,191</td><td></td></tr>
+<tr class="total"><td>144 suites</td><td class="n">5,217</td><td></td></tr>
 </tbody></table>
 <!-- /docsgen:suites -->
 </section>

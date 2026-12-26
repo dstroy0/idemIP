@@ -47,7 +47,6 @@ EMBED_BEGIN_DECLS
  *                                    @p out. The tag, IDEMIP_POLY1305_LEN octets, goes behind it.
  * @var Chacha20Poly1305SshNs::open   check the tag behind the @p len octets at @p in, and decrypt them to @p out. It
  * returns EMBED_FALSE, and writes nothing, where the tag is not right.
- * @var Chacha20Poly1305SshNs::wipe   zero the working set, so nothing of the key stays in it
  *
  * @p in and @p out can be the same address. @p len has the four octets of the length field, so it is 4 at least.
  *
@@ -70,13 +69,12 @@ typedef struct
     void (*seal)(uint8_t *work, const uint8_t *key, uint32_t sequence, const uint8_t *in, uint8_t *out, size_t len);
     embed_bool (*open)(uint8_t *work, const uint8_t *key, uint32_t sequence, const uint8_t *in, uint8_t *out,
                        size_t len);
-    void (*wipe)(uint8_t *work);
     void (*begin)(uint8_t *work, const uint8_t *key, uint32_t sequence, const uint8_t *in);
     embed_bool (*take)(uint8_t *work, const uint8_t *in, size_t len);
     embed_bool (*check)(uint8_t *work, const uint8_t *tag);
     embed_bool (*part)(uint8_t *work, const uint8_t *in, uint8_t *out, size_t len);
 } Chacha20Poly1305SshNs;
-EMBED_TABLE_LAYOUT(Chacha20Poly1305SshNs, length, seal, open, wipe, begin, take, check, part);
+EMBED_TABLE_LAYOUT(Chacha20Poly1305SshNs, length, seal, open, begin, take, check, part);
 
 /** @name The entries the table points at.
  *  @{ */
@@ -85,7 +83,6 @@ void idemip_chacha20_poly1305_ssh_seal(uint8_t *work, const uint8_t *key, uint32
                                        uint8_t *out, size_t len);
 embed_bool idemip_chacha20_poly1305_ssh_open(uint8_t *work, const uint8_t *key, uint32_t sequence, const uint8_t *in,
                                              uint8_t *out, size_t len);
-void idemip_chacha20_poly1305_ssh_wipe(uint8_t *work);
 void idemip_chacha20_poly1305_ssh_begin(uint8_t *work, const uint8_t *key, uint32_t sequence, const uint8_t *in);
 embed_bool idemip_chacha20_poly1305_ssh_take(uint8_t *work, const uint8_t *in, size_t len);
 embed_bool idemip_chacha20_poly1305_ssh_check(uint8_t *work, const uint8_t *tag);
@@ -96,7 +93,6 @@ EMBED_TABLE_STORAGE Chacha20Poly1305SshNs chacha20_poly1305_ssh EMBED_UNUSED = {
     .length = idemip_chacha20_poly1305_ssh_length,
     .seal = idemip_chacha20_poly1305_ssh_seal,
     .open = idemip_chacha20_poly1305_ssh_open,
-    .wipe = idemip_chacha20_poly1305_ssh_wipe,
     .begin = idemip_chacha20_poly1305_ssh_begin,
     .take = idemip_chacha20_poly1305_ssh_take,
     .check = idemip_chacha20_poly1305_ssh_check,

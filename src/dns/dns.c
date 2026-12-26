@@ -16,9 +16,9 @@
 
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
+#include "endian/endian.h"
 #include "src/common.h"
 #include "src/dns/dns.h"
-#include "src/endian.h"
 #include "src/ms.h"
 
 EMBED_BEGIN_DECLS
@@ -204,7 +204,10 @@ static embed_bool dns_deref(const uint8_t *msg, size_t len, size_t *off, size_t 
         {
             return EMBED_FALSE; // GCOVR_EXCL_LINE
         }
-        size_t next = (size_t)(idemip_rd16(msg + *off) & IDEMIP_DNS_LABEL_PTR_MASK);
+        // Explicit cast narrows the read to its width.
+        size_t next =
+            (size_t)((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + *off, .width = MMGR_ENDIAN_16) &
+                     IDEMIP_DNS_LABEL_PTR_MASK);
         if (next >= *off)
         {
             return EMBED_FALSE;
@@ -711,7 +714,7 @@ static void dns_cache_absence(uint8_t *work, const DnsQuery *q, IdemIpDnsEntrySt
     {
         text++;
     }
-    *e = (DnsEntry){0};
+    mmgr_buf_zero(e, sizeof *e);
     e->expire_ms = now_ms + (ttl_s * IDEMIP_DNS_MS_PER_S);
     e->ttl_s = ttl_s;
     e->type = q->type;
@@ -866,7 +869,7 @@ static void dns_forget_failures(uint8_t *work)
         DnsEntry *const e = DNS_ENTRY_AT(work, j);
         if (e->state == IDEMIP_DNS_ENTRY_FAILED)
         {
-            *e = (DnsEntry){0};
+            mmgr_buf_zero(e, sizeof *e);
         }
     }
 }
@@ -892,7 +895,7 @@ void idemip_dns_set_server(uint8_t *work)
         return;
     }
     DnsServer *s = DNS_SERVER_AT(work, a->index);
-    *s = (DnsServer){0};
+    mmgr_buf_zero(s, sizeof *s);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = s->addr, .at = a->addr,
                .size = a->ipv6 ? (size_t)IDEMIP_DNS_ADDR_LEN : (size_t)IDEMIP_DNS_A_RDLEN);
     s->zone = a->zone;
@@ -1057,7 +1060,7 @@ static void dns_query_register(uint8_t *work)
 #endif
 
     DnsQuery *q = DNS_QUERY_AT(work, slot);
-    *q = (DnsQuery){0};
+    mmgr_buf_zero(q, sizeof *q);
     q->row = row;
     q->id = dns_own_id(work, a->xid);
     q->src_port = a->src_port;
@@ -1299,17 +1302,23 @@ static void dns_build_query(uint8_t *work)
     if (q->tcp)
     {
         // Explicit cast narrows the length, which the bound above holds under IDEMIP_DNS_MSG_MAX.
-        idemip_wr16(a->out, (uint16_t)need);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = a->out, .val = (uint16_t)need, .width = MMGR_ENDIAN_16);
     }
 
     uint8_t *out = a->out + frame;
-    idemip_wr16(out + IDEMIP_DNS_HDR_OFF_ID, q->id);
-    idemip_wr16(out + IDEMIP_DNS_HDR_OFF_FLAGS,
-                (uint16_t)(((uint16_t)IDEMIP_DNS_OPCODE_QUERY << IDEMIP_DNS_OPCODE_SHIFT) | IDEMIP_DNS_FLAG_RD));
-    idemip_wr16(out + IDEMIP_DNS_HDR_OFF_QDCOUNT, 1u);
-    idemip_wr16(out + IDEMIP_DNS_HDR_OFF_ANCOUNT, 0u);
-    idemip_wr16(out + IDEMIP_DNS_HDR_OFF_NSCOUNT, 0u);
-    idemip_wr16(out + IDEMIP_DNS_HDR_OFF_ARCOUNT, edns ? 1u : 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_DNS_HDR_OFF_ID, .val = q->id,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_DNS_HDR_OFF_FLAGS,
+               .val = (uint16_t)(((uint16_t)IDEMIP_DNS_OPCODE_QUERY << IDEMIP_DNS_OPCODE_SHIFT) | IDEMIP_DNS_FLAG_RD),
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_DNS_HDR_OFF_QDCOUNT, .val = 1u,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_DNS_HDR_OFF_ANCOUNT, .val = 0u,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_DNS_HDR_OFF_NSCOUNT, .val = 0u,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_DNS_HDR_OFF_ARCOUNT, .val = edns ? 1u : 0u,
+               .width = MMGR_ENDIAN_16);
 
     // sec 4.1.2 QNAME: "each label consists of a length octet followed by that number of octets", and
     // "The domain name terminates with the zero length octet for the null label of the root."
@@ -1344,8 +1353,10 @@ static void dns_build_query(uint8_t *work)
     }
     out[at] = 0u;
     at++;
-    idemip_wr16(out + at + IDEMIP_DNS_RR_OFF_TYPE, q->type);
-    idemip_wr16(out + at + IDEMIP_DNS_RR_OFF_CLASS, q->qclass);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + at + IDEMIP_DNS_RR_OFF_TYPE, .val = q->type,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + at + IDEMIP_DNS_RR_OFF_CLASS, .val = q->qclass,
+               .width = MMGR_ENDIAN_16);
     at += IDEMIP_DNS_QFIXED_LEN;
     if (edns)
     {
@@ -1355,10 +1366,14 @@ static void dns_build_query(uint8_t *work)
         // TTL is the VERSION alone. The question carries no options, so RDLEN is zero.
         out[at] = 0u;
         at++;
-        idemip_wr16(out + at + IDEMIP_DNS_RR_OFF_TYPE, (uint16_t)IDEMIP_DNS_TYPE_OPT);
-        idemip_wr16(out + at + IDEMIP_DNS_RR_OFF_CLASS, (uint16_t)IDEMIP_DNS_EDNS_UDP_SIZE);
-        idemip_wr32(out + at + IDEMIP_DNS_RR_OFF_TTL, (uint32_t)IDEMIP_DNS_EDNS_VERSION << 16);
-        idemip_wr16(out + at + IDEMIP_DNS_RR_OFF_RDLENGTH, 0u);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + at + IDEMIP_DNS_RR_OFF_TYPE,
+                   .val = (uint16_t)IDEMIP_DNS_TYPE_OPT, .width = MMGR_ENDIAN_16);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + at + IDEMIP_DNS_RR_OFF_CLASS,
+                   .val = (uint16_t)IDEMIP_DNS_EDNS_UDP_SIZE, .width = MMGR_ENDIAN_16);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + at + IDEMIP_DNS_RR_OFF_TTL,
+                   .val = (uint32_t)IDEMIP_DNS_EDNS_VERSION << 16, .width = MMGR_ENDIAN_32);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + at + IDEMIP_DNS_RR_OFF_RDLENGTH, .val = 0u,
+                   .width = MMGR_ENDIAN_16);
         at += IDEMIP_DNS_RR_FIXED_LEN;
     }
     q->edns = edns;
@@ -1434,7 +1449,9 @@ static uint8_t dns_match(uint8_t *work, const uint8_t *msg, size_t len)
 {
     const DnsIo *io = DNS_IO(work);
     const DnsInputArgs *a = &io->input_args;
-    uint16_t id = idemip_rd16(msg + IDEMIP_DNS_HDR_OFF_ID);
+    // Explicit cast narrows the read to its width.
+    uint16_t id = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DNS_HDR_OFF_ID,
+                                       .width = MMGR_ENDIAN_16);
 
     for (uint8_t i = 0; i < IDEMIP_DNS_QUERIES; i++)
     {
@@ -1482,8 +1499,11 @@ static uint8_t dns_match(uint8_t *work, const uint8_t *msg, size_t len)
         {
             continue;
         }
-        if ((idemip_rd16(msg + qend + IDEMIP_DNS_RR_OFF_TYPE) != q->type) ||
-            (idemip_rd16(msg + qend + IDEMIP_DNS_RR_OFF_CLASS) != q->qclass))
+        // Explicit cast narrows the read to its width.
+        if (((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + qend + IDEMIP_DNS_RR_OFF_TYPE,
+                                  .width = MMGR_ENDIAN_16) != q->type) ||
+            ((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + qend + IDEMIP_DNS_RR_OFF_CLASS,
+                                  .width = MMGR_ENDIAN_16) != q->qclass))
         {
             continue;
         }
@@ -1549,10 +1569,18 @@ static void dns_answers_read(const uint8_t *msg, size_t len, size_t at, uint16_t
         {
             return; // GCOVR_EXCL_LINE
         }
-        uint16_t rtype = idemip_rd16(msg + fixed + IDEMIP_DNS_RR_OFF_TYPE);
-        uint16_t rclass = idemip_rd16(msg + fixed + IDEMIP_DNS_RR_OFF_CLASS);
-        uint32_t rttl = idemip_rd32(msg + fixed + IDEMIP_DNS_RR_OFF_TTL);
-        size_t rdlen = (size_t)idemip_rd16(msg + fixed + IDEMIP_DNS_RR_OFF_RDLENGTH);
+        // Explicit cast narrows the read to its width.
+        uint16_t rtype = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                              .src = msg + fixed + IDEMIP_DNS_RR_OFF_TYPE, .width = MMGR_ENDIAN_16);
+        // Explicit cast narrows the read to its width.
+        uint16_t rclass = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                               .src = msg + fixed + IDEMIP_DNS_RR_OFF_CLASS, .width = MMGR_ENDIAN_16);
+        // Explicit cast narrows the read to its width.
+        uint32_t rttl = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + fixed + IDEMIP_DNS_RR_OFF_TTL,
+                                             .width = MMGR_ENDIAN_32);
+        // Explicit cast narrows the read to its width.
+        size_t rdlen = (size_t)(uint16_t)EMBED_CALL(
+            magna_extremitas.rd, EndianCfg, .src = msg + fixed + IDEMIP_DNS_RR_OFF_RDLENGTH, .width = MMGR_ENDIAN_16);
         size_t rdata = fixed + IDEMIP_DNS_RR_FIXED_LEN;
         if ((rdata + rdlen) > len) // GCOVR_EXCL_BR_LINE
         {
@@ -1592,8 +1620,11 @@ static embed_bool dns_record_skip(const uint8_t *msg, size_t len, size_t *at, si
     {
         return EMBED_FALSE;
     }
+    // Explicit cast narrows the read to its width.
     const size_t end =
-        *fixed + IDEMIP_DNS_RR_FIXED_LEN + (size_t)idemip_rd16(msg + *fixed + IDEMIP_DNS_RR_OFF_RDLENGTH);
+        *fixed + IDEMIP_DNS_RR_FIXED_LEN +
+        (size_t)(uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + *fixed + IDEMIP_DNS_RR_OFF_RDLENGTH,
+                                     .width = MMGR_ENDIAN_16);
     if (end > len)
     {
         return EMBED_FALSE;
@@ -1633,7 +1664,9 @@ static embed_bool dns_opt_read(const uint8_t *msg, size_t len, size_t at, uint32
         {
             return EMBED_FALSE;
         }
-        if (idemip_rd16(msg + fixed + IDEMIP_DNS_RR_OFF_TYPE) != (uint16_t)IDEMIP_DNS_TYPE_OPT)
+        // Explicit cast narrows the read to its width.
+        if ((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + fixed + IDEMIP_DNS_RR_OFF_TYPE,
+                                 .width = MMGR_ENDIAN_16) != (uint16_t)IDEMIP_DNS_TYPE_OPT)
         {
             continue;
         }
@@ -1695,13 +1728,17 @@ static void dns_take(uint8_t *work)
     // message this refuses is still one the caller steps past.
     if (a->tcp)
     {
+        // Explicit cast narrows the read to its width.
         if ((len < (size_t)IDEMIP_DNS_TCP_LEN_FIELD) ||
-            (len < (size_t)IDEMIP_DNS_TCP_LEN_FIELD + (size_t)idemip_rd16(msg)))
+            (len <
+             (size_t)IDEMIP_DNS_TCP_LEN_FIELD +
+                 (size_t)(uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg, .width = MMGR_ENDIAN_16)))
         {
             io->status = IDEMIP_BUSY;
             return;
         }
-        len = (size_t)idemip_rd16(msg);
+        // Explicit cast narrows the read to its width.
+        len = (size_t)(uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg, .width = MMGR_ENDIAN_16);
         msg += IDEMIP_DNS_TCP_LEN_FIELD;
         io->len = (size_t)IDEMIP_DNS_TCP_LEN_FIELD + len;
     }
@@ -1714,7 +1751,9 @@ static void dns_take(uint8_t *work)
     {
         return;
     }
-    uint16_t flags = idemip_rd16(msg + IDEMIP_DNS_HDR_OFF_FLAGS);
+    // Explicit cast narrows the read to its width.
+    uint16_t flags = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DNS_HDR_OFF_FLAGS,
+                                          .width = MMGR_ENDIAN_16);
     if ((flags & IDEMIP_DNS_FLAG_QR) == 0u)
     {
         return; // sec 4.1.1 QR: a query, not a response
@@ -1723,7 +1762,9 @@ static void dns_take(uint8_t *work)
     {
         return;
     }
-    if (idemip_rd16(msg + IDEMIP_DNS_HDR_OFF_QDCOUNT) != 1u)
+    // Explicit cast narrows the read to its width.
+    if ((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DNS_HDR_OFF_QDCOUNT,
+                             .width = MMGR_ENDIAN_16) != 1u)
     {
         return; // one question was asked, so one is echoed
     }
@@ -1742,7 +1783,9 @@ static void dns_take(uint8_t *work)
     io->query = i;
     io->xid = q->id;
     io->src_port = q->src_port;
-    io->answers = idemip_rd16(msg + IDEMIP_DNS_HDR_OFF_ANCOUNT);
+    // Explicit cast narrows the read to its width.
+    io->answers = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DNS_HDR_OFF_ANCOUNT,
+                                       .width = MMGR_ENDIAN_16);
 
     // RFC 2181 sec 9: a client that receives a reply with TC set "should ignore that response, and
     // query again, using a mechanism, such as a TCP connection, that will permit larger replies". RFC
@@ -1775,13 +1818,20 @@ static void dns_take(uint8_t *work)
     {
         return; // GCOVR_EXCL_LINE
     }
+    // Explicit cast narrows the read to its width.
     at += IDEMIP_DNS_QFIXED_LEN;
 
     uint16_t rcode = (uint16_t)(flags & IDEMIP_DNS_FLAG_RCODE);
     uint8_t ext = 0u;
     embed_bool seen = EMBED_FALSE;
-    const uint32_t skip = (uint32_t)io->answers + (uint32_t)idemip_rd16(msg + IDEMIP_DNS_HDR_OFF_NSCOUNT);
-    if (!dns_opt_read(msg, len, at, skip, idemip_rd16(msg + IDEMIP_DNS_HDR_OFF_ARCOUNT), &ext, &seen))
+    // Explicit cast narrows the read to its width.
+    const uint32_t skip = (uint32_t)io->answers + (uint32_t)(uint16_t)EMBED_CALL(
+                                                      magna_extremitas.rd, EndianCfg,
+                                                      .src = msg + IDEMIP_DNS_HDR_OFF_NSCOUNT, .width = MMGR_ENDIAN_16);
+    if (!dns_opt_read(msg, len, at, skip,
+                      (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_DNS_HDR_OFF_ARCOUNT,
+                                           .width = MMGR_ENDIAN_16),
+                      &ext, &seen))
     {
         // A malformed response changes no question, as a forgery does not. To end the question here would report that
         // the name has no record, and the message does not say that.
@@ -1876,7 +1926,7 @@ static void dns_take(uint8_t *work)
         {
             text++;
         }
-        *e = (DnsEntry){0};
+        mmgr_buf_zero(e, sizeof *e);
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = DNS_ADDRS_AT(work, DNS_ENTRY_NAME_IDX(j)), .src = row,
                    .bytes = DNS_ROW_BYTES);
         e->count = taken.count;
@@ -1934,7 +1984,7 @@ static void dns_sweep(uint8_t *work)
         }
         EMBED_CALL(memor.set, MemoriaCfg, .dst = DNS_NAME_AT(work, DNS_ENTRY_NAME_IDX(j)), .val = 0,
                    .bytes = DNS_NAME_BYTES);
-        *e = (DnsEntry){0};
+        mmgr_buf_zero(e, sizeof *e);
     }
     io->status = IDEMIP_OK;
 }

@@ -97,8 +97,6 @@ void test_a_packet_that_is_not_right_does_not_open(void)
     // The length field has the second half of the key alone.
     key[32] ^= 1u;
     TEST_ASSERT_TRUE(chacha20_poly1305_ssh.length(WORK, key, 5u, packet) != 20u);
-    chacha20_poly1305_ssh.wipe(WORK);
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_CHACHA20_POLY1305_SSH_WORK_BYTES);
 }
 
 // Open the @p len octets at @p packet in parts of @p step octets, in place. The tag is behind them. The return is what

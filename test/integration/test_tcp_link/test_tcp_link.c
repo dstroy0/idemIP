@@ -181,8 +181,9 @@ static void mark_ce(uint8_t *frame)
         return;
     }
     ip[1] |= (uint8_t)IDEMIP_ECN_CE;
-    idemip_wr16(ip + IDEMIP_IP4_OFF_CKSUM, 0u);
-    idemip_wr16(ip + IDEMIP_IP4_OFF_CKSUM, idemip_cksum_final(idemip_cksum_accum(0u, ip, idemip_ip4_hdr_len(ip))));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip + IDEMIP_IP4_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip + IDEMIP_IP4_OFF_CKSUM,
+               .val = idemip_cksum_final(idemip_cksum_accum(0u, ip, idemip_ip4_hdr_len(ip))), .width = MMGR_ENDIAN_16);
 }
 
 // With a mask of 25 bits each host has a network of its own, and the link is the gateway of each one.
@@ -190,7 +191,9 @@ static void mark_ce(uint8_t *frame)
 
 static uint32_t gateway_of(uint8_t at)
 {
-    return (idemip_rd32(g_ip[at]) & HALF_NET) | 0x7Eu;
+    // Explicit cast narrows the read to its width.
+    return ((uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_ip[at], .width = MMGR_ENDIAN_32) & HALF_NET) |
+           0x7Eu;
 }
 
 static void put_on_wire(const uint8_t *frame, size_t len);
@@ -202,21 +205,24 @@ static void tell_too_big(const uint8_t *frame)
     uint8_t reply[IDEMIP_ETH_HDR_LEN + 20u + 8u + 28u] = {0u};
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = reply, .src = g_mac[g_at], .bytes = IDEMIP_MAC_LEN);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = reply + IDEMIP_MAC_LEN, .src = g_mac[1u - g_at], .bytes = IDEMIP_MAC_LEN);
-    idemip_wr16(reply + (2u * IDEMIP_MAC_LEN), (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = reply + (2u * IDEMIP_MAC_LEN),
+               .val = (uint16_t)IDEMIP_ETHERTYPE_IPV4, .width = MMGR_ENDIAN_16);
     uint8_t *const ip = reply + IDEMIP_ETH_HDR_LEN;
     ip[0] = 0x45u;
-    idemip_wr16(ip + 2u, 20u + 8u + 28u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip + 2u, .val = 20u + 8u + 28u, .width = MMGR_ENDIAN_16);
     ip[8] = 64u;
     ip[9] = IDEMIP_IP4_PROTO_ICMP;
-    idemip_wr32(ip + 12u, gateway_of(g_at));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip + 12u, .val = gateway_of(g_at), .width = MMGR_ENDIAN_32);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ip + 16u, .src = g_ip[g_at], .bytes = 4u);
-    idemip_wr16(ip + IDEMIP_IP4_OFF_CKSUM, idemip_cksum(ip, 20u));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip + IDEMIP_IP4_OFF_CKSUM, .val = idemip_cksum(ip, 20u),
+               .width = MMGR_ENDIAN_16);
     uint8_t *const message = ip + 20u;
     message[0] = 3u;
     message[1] = 4u;
-    idemip_wr16(message + 6u, g_run->hole);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = message + 6u, .val = g_run->hole, .width = MMGR_ENDIAN_16);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = message + 8u, .src = frame + IDEMIP_ETH_HDR_LEN, .bytes = 28u);
-    idemip_wr16(message + 2u, idemip_cksum(message, 8u + 28u));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = message + 2u, .val = idemip_cksum(message, 8u + 28u),
+               .width = MMGR_ENDIAN_16);
     g_at = (uint8_t)(1u - g_at); // it comes from the other end of the link
     put_on_wire(reply, sizeof reply);
     g_at = (uint8_t)(1u - g_at);
@@ -432,10 +438,12 @@ static void ip_up(const Units *u)
     nf->if_args.set = (uint16_t)(IDEMIP_NETIF_FLAG_UP | IDEMIP_NETIF_FLAG_LINK_UP);
     nf->if_args.clear = 0u;
     Netif.set_flags(u->netif);
-    nf->addr4_args = (NetifAddr4Args){.addr = idemip_rd32(g_ip[g_at]),
-                                      .mask = g_run->tells ? HALF_NET : 0xFFFFFF00u,
-                                      .gw = g_run->tells ? gateway_of(g_at) : 0u,
-                                      .index = 0u};
+    // Explicit cast narrows the read to its width.
+    nf->addr4_args = (NetifAddr4Args){
+        .addr = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_ip[g_at], .width = MMGR_ENDIAN_32),
+        .mask = g_run->tells ? HALF_NET : 0xFFFFFF00u,
+        .gw = g_run->tells ? gateway_of(g_at) : 0u,
+        .index = 0u};
     Netif.set_addr4(u->netif);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, nf->status);
     out->if_args = (OutputIfArgs){.dma = u->dma, .nd6 = u->nd, .index = 0u};
@@ -443,7 +451,10 @@ static void ip_up(const Units *u)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, out->status);
     IDEMIP_ARP_IO(u->arp)->now_ms = g_now;
     IDEMIP_ARP_IO(u->arp)->add_args =
-        (ArpAddArgs){.spa = g_run->tells ? gateway_of(g_at) : idemip_rd32(g_ip[1u - g_at]),
+        // Explicit cast narrows the read to its width.
+        (ArpAddArgs){.spa = g_run->tells ? gateway_of(g_at)
+                                         : (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_ip[1u - g_at],
+                                                                .width = MMGR_ENDIAN_32),
                      .sha = g_mac[1u - g_at],
                      .pro = (uint16_t)IDEMIP_ARP_PRO_IPV4};
     ArpTable.add(u->arp);

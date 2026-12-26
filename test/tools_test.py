@@ -142,6 +142,11 @@ GUARDS = Gate(
              r"src/ip/ipv4\.c:\d+: #include <string\.h>"),
         Need("a file of test/ includes one, with quotation marks", add("test/support/router.h", '\n#  include "stdint.h"\n'),
              r'test/support/router\.h:\d+: #  include "stdint\.h"'),
+        Need("a file of test/ calls a function of the C library that another header declares",
+             add("test/unit/ip/test_ip4_forward/test_ip4_forward.c", "\nstatic void planted(char *out)\n{\n    snprintf(out, 2u, \"x\");\n}\n"),
+             r"test_ip4_forward\.c:\d+: a call of snprintf"),
+        Need("a file of src/ calls one, with no header", add("src/ip/ipv4.c", "\nvoid planted(void *out);\nvoid planted(void *out)\n{\n    memset(out, 0, 4u);\n}\n"),
+             r"src/ip/ipv4\.c:\d+: a call of memset"),
         Need("a tracked file has a name of a stray copy", tracked("src/a stray copy.c"), r"'src/a stray copy\.c'"),
     ],
     ["It reads the text of a header and does not run the preprocessor. An #if inside a macro is not seen.",
@@ -254,6 +259,65 @@ MARKS = Gate(
      "A mark that hides nothing shows only with the reports of gcovr. `build_proof.py marks` has the proof of that part."],
     ("lines_of",))
 
+
+def hexed(name, after):
+    """A defect that changes the first hexadecimal digit behind @p after in a file."""
+    def plant(tree):
+        text = read(tree, name)
+        at = text.index(after) + len(after)
+        write(tree, name, text[:at] + ("0" if text[at] != "0" else "1") + text[at + 1:])
+    return plant
+
+
+def everywhere(name, old, new):
+    def plant(tree):
+        text = read(tree, name)
+        assert old in text, "%s has no %r" % (name, old)
+        write(tree, name, text.replace(old, new))
+    return plant
+
+
+def shorter(name, row):
+    """A defect that takes a row out of a table."""
+    def plant(tree):
+        text = read(tree, name)
+        at = text.index(row)
+        write(tree, name, text[:at] + text[text.index("\n", at) + 1:])
+    return plant
+
+
+KAT = "test/unit/crypto/test_crypto_kat/kat_data.inc"
+RSA_KAT = "test/unit/crypto/test_rsa_kat/rsa_kat_data.inc"
+TABLES = Gate(
+    ["tools/crypto/test_gen_crypto_vectors.py"], ["tools/crypto/gen_crypto_vectors.py"],
+    [
+        Need("a digit of a table that its vector does not have", hexed(KAT, "KAT_X25519[] = {\n    {1, \""), r"kat_data\.inc differs"),
+        Need("a vector that changed and whose table did not", hexed("test/vectors/rfc8439_poly1305.json", '"tag": "'), r"kat_data\.inc differs"),
+        Need("a row that the table does not have", shorter(KAT, "    {1, "), r"kat_data\.inc differs"),
+        Need("a verdict of the table that its vector does not have",
+             lambda tree: write(tree, RSA_KAT, re.sub(r'", 1\},\n', '", 0},\n', read(tree, RSA_KAT), count=1)), r"rsa_kat_data\.inc differs"),
+    ],
+    ["It compares the tables with test/vectors. The gate of the sources has test/vectors itself.",
+     "That a suite fails for a wrong table is for `build_proof.py vectors`."])
+
+SOURCES = Gate(
+    ["tools/crypto/test_curate_crypto_vectors.py"], ["tools/crypto/curate_crypto_vectors.py"],
+    [
+        Need("a signature that openssl does not make", hexed("test/vectors/openssl_rsa_2048_sign.json", '"sig": "'),
+             r"FAIL: test_the_openssl_signatures_match_the_tree"),
+        Need("a vector of an RFC that differs from the RFC", hexed("test/vectors/rfc5869_hkdf_sha256.json", '"okm": "'),
+             r"FAIL: test_the_rfc_vectors_match_the_tree"),
+        Need("a file of Wycheproof from another commit", hexed("test/vectors/wycheproof_x25519.json", '"commit": "'),
+             r"FAIL: test_the_pins_are_the_commits_of_the_tree"),
+        Need("a set of vectors with nothing that a peer forged",
+             everywhere("test/vectors/wycheproof_aes_128_gcm.json", '"result": "invalid"', '"result": "valid"'),
+             r"FAIL: test_the_aead_vectors_of_the_tree_have_both_outcomes"),
+        Need("a vector of Wycheproof that differs from its file", hexed("test/vectors/wycheproof_ed25519.json", '"sig": "'),
+             r"FAIL: test_each_file_of_wycheproof_has_its_digest"),
+    ],
+    ["The run needs no network. The digests in the cases stand for the files that the script fetched.",
+     "It needs openssl, which makes the signatures of RSA again."])
+
 ELSEWHERE = {
     "test/harness_test.py": "these are the cases of test/harness_build.py",
     "test/tracematrix_test.py": "these are the cases of the traceability tools",
@@ -262,13 +326,15 @@ ELSEWHERE = {
     "tools/dev_env/tracematrix.py": "test/tracematrix_test.py, and `tracematrix.py --prove` with a defect in each linked function",
     "tools/dev_env/tracemutate.py": "test/tracematrix_test.py, and each file passes with no fault before it has one",
     "tools/dev_env/eachoff.py": "test/harness_test.py",
-    "tools/dev_env/objects.py": "`test/build_proof.py objects`, with a defect of each kind in the library",
+    "tools/dev_env/objects.py": "`test/build_proof.py objects`, with a defect of each kind in the library and each function empty in turn",
     "test/build_proof.py": "it is the proof of the builds, and each job of CI runs its part of it",
     "test/fuzz/seed_corpus.py": "it writes inputs, and it judges nothing",
     "test/fuzz/mutate.py": "it writes inputs, and it judges nothing",
+    "test/fuzz/message_corpus.py": "it writes inputs, and it judges nothing",
 }
 GATES = collections.OrderedDict([("guards", GUARDS), ("deadstate", DEADSTATE), ("counters", COUNTERS), ("entries", ENTRIES),
-                                 ("suites", SUITES), ("quotations", QUOTATIONS), ("marks", MARKS)])
+                                 ("suites", SUITES), ("quotations", QUOTATIONS), ("marks", MARKS),
+                                 ("tables", TABLES), ("sources", SOURCES)])
 
 
 # --- the proof ------------------------------------------------------------------------
@@ -386,7 +452,7 @@ def idle(tree, copies, name, gate, function):
 
 def nothing_to_read(tree, copies, gate):
     try:
-        for part in ("src", "test/unit", "test/integration"):
+        for part in ("src", "test/unit", "test/integration", "test/vectors"):
             shutil.rmtree(path_of(tree, part))
             os.makedirs(path_of(tree, part))
         for name in ("src/core/stats.h", "src/idemip.h"):

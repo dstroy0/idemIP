@@ -249,7 +249,10 @@ void test_the_digest_takes_its_blocks_from_the_engine(void)
     TEST_ASSERT_EQUAL_UINT32(2u, g_blocks);
     for (uint8_t word = 0u; word < IDEMIP_SHA256_WORDS; word++)
     {
-        TEST_ASSERT_EQUAL_HEX32(idemip_rd32(SHA256_TEST2 + 4u * word), sha256.word(STREAM256, word));
+        // Explicit cast narrows the read to its width.
+        TEST_ASSERT_EQUAL_HEX32((uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = SHA256_TEST2 + 4u * word,
+                                                     .width = MMGR_ENDIAN_32),
+                                sha256.word(STREAM256, word));
     }
 }
 

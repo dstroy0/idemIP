@@ -186,7 +186,9 @@ void idemip_pmtu4_too_big(uint8_t *work)
     {
         held = io->too_big_args.first_hop_mtu;
     }
-    uint16_t next = idemip_rd16(msg + IDEMIP_PMTU4_OFF_NEXT_HOP_MTU);
+    // Explicit cast narrows the read to its width.
+    uint16_t next = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + IDEMIP_PMTU4_OFF_NEXT_HOP_MTU,
+                                         .width = MMGR_ENDIAN_16);
     io->next_hop_mtu = next;
     uint16_t mtu;
     if (next != 0u)

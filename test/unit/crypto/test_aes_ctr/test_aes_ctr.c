@@ -124,9 +124,8 @@ void test_a_text_with_too_many_blocks_is_a_refusal(void)
     TEST_ASSERT_TRUE(aes_ctr.crypt(WORK, counter, 0u, text, text, 0u));
 }
 
-// The one block of the encrypt entry is the cipher (FIPS 197 appendix B). A key of another length is a refusal, and the
-// wipe leaves zeros.
-void test_the_block_the_refusal_and_the_wipe(void)
+// The one block of the encrypt entry is the cipher (FIPS 197 appendix B). A key of another length is a refusal.
+void test_the_block_and_the_refusal(void)
 {
     uint8_t key[17] = {0u};
     uint8_t block[16];
@@ -138,6 +137,4 @@ void test_the_block_the_refusal_and_the_wipe(void)
     aes_ctr.encrypt(WORK, block, block);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(want, block, sizeof want);
     TEST_ASSERT_FALSE(aes_ctr.key(WORK, key, 17u));
-    aes_ctr.wipe(WORK);
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_AES_CTR_WORK_BYTES);
 }

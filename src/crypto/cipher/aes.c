@@ -365,7 +365,7 @@ embed_bool idemip_aes_key(uint8_t *work, const uint8_t *key, size_t len)
     }
     for (uint32_t round = back; round <= set->rounds; round++)
     {
-        const embed_bool turn = (embed_bool)((round % back) == 0u);
+        const embed_bool turn = (embed_bool)((round & (back - 1u)) == 0u); // back is 1 or 2
         for (uint32_t bit = 0u; bit < AES_PLANES; bit++)
         {
             set->plane[bit] = set->round_key[round - 1u][bit];
@@ -412,10 +412,5 @@ void idemip_aes_encrypt(uint8_t *work, const uint8_t *in, uint8_t *out, size_t b
 }
 
 #endif // IDEMIP_AES_ENGINE
-
-void idemip_aes_wipe(uint8_t *work, size_t size)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = size);
-}
 
 EMBED_END_DECLS

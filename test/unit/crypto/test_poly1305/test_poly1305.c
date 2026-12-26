@@ -122,14 +122,12 @@ void test_each_length_gives_the_values_of_openssl(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(SWEEP, sha256.finish(hash), sizeof SWEEP);
 }
 
-// The largest numbers in each place, and the wipe.
-void test_all_ones_and_the_wipe(void)
+// The largest numbers in each place.
+void test_all_ones(void)
 {
     uint8_t text[64];
     EMBED_CALL(memor.set, MemoriaCfg, .dst = text, .val = 0xFF, .bytes = sizeof text);
     poly1305.begin(WORK, text);
     poly1305.take(WORK, text, sizeof text);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(ONES, poly1305.finish(WORK), sizeof ONES);
-    poly1305.wipe(WORK);
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_POLY1305_WORK_BYTES);
 }

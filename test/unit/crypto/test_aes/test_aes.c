@@ -114,7 +114,7 @@ void test_a_key_of_another_length_is_refused(void)
     }
 }
 
-// A key of AES-128 stays inside IDEMIP_AES128_WORK_BYTES, and the wipe takes the size of the set.
+// A key of AES-128 stays inside IDEMIP_AES128_WORK_BYTES.
 void test_a_short_key_stays_in_its_short_working_set(void)
 {
     static const uint8_t key[16] = {1u, 2u, 3u};
@@ -122,9 +122,8 @@ void test_a_short_key_stays_in_its_short_working_set(void)
     EMBED_CALL(memor.set, MemoriaCfg, .dst = WORK, .val = 0xA5, .bytes = IDEMIP_AES_WORK_BYTES);
     TEST_ASSERT_TRUE(aes.key(WORK, key, sizeof key));
     aes.encrypt(WORK, block, block, 1u);
-    aes.wipe(WORK, IDEMIP_AES128_WORK_BYTES);
-    for (size_t at = 0u; at < IDEMIP_AES_WORK_BYTES; at++)
+    for (size_t at = IDEMIP_AES128_WORK_BYTES; at < IDEMIP_AES_WORK_BYTES; at++)
     {
-        TEST_ASSERT_EQUAL_HEX8((at < IDEMIP_AES128_WORK_BYTES) ? 0x00u : 0xA5u, WORK[at]);
+        TEST_ASSERT_EQUAL_HEX8(0xA5u, WORK[at]);
     }
 }

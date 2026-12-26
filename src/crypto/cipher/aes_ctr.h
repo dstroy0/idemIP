@@ -46,16 +46,14 @@ EMBED_BEGIN_DECLS
  * same address. @p counter is the first counter block, and the call moves it to the block behind the last one that it
  * used. The counter is the last @p width octets of that block, 1 to 16, with the high-order octet first. The stream
  * starts at a block, so a message in parts has whole blocks in each part but the last.
- * @var AesCtrNs::wipe    zero the working set, so nothing of the key stays in it
  */
 typedef struct
 {
     embed_bool (*key)(uint8_t *work, const uint8_t *key, size_t len);
     void (*encrypt)(uint8_t *work, const uint8_t *in, uint8_t *out);
     embed_bool (*crypt)(uint8_t *work, uint8_t *counter, uint32_t width, const uint8_t *in, uint8_t *out, size_t len);
-    void (*wipe)(uint8_t *work);
 } AesCtrNs;
-EMBED_TABLE_LAYOUT(AesCtrNs, key, encrypt, crypt, wipe);
+EMBED_TABLE_LAYOUT(AesCtrNs, key, encrypt, crypt);
 
 /** @name The entries the table points at.
  *  @{ */
@@ -63,14 +61,12 @@ embed_bool idemip_aes_ctr_key(uint8_t *work, const uint8_t *key, size_t len);
 void idemip_aes_ctr_encrypt(uint8_t *work, const uint8_t *in, uint8_t *out);
 embed_bool idemip_aes_ctr_crypt(uint8_t *work, uint8_t *counter, uint32_t width, const uint8_t *in, uint8_t *out,
                                 size_t len);
-void idemip_aes_ctr_wipe(uint8_t *work);
 /** @} */
 
 EMBED_TABLE_STORAGE AesCtrNs aes_ctr EMBED_UNUSED = {
     .key = idemip_aes_ctr_key,
     .encrypt = idemip_aes_ctr_encrypt,
     .crypt = idemip_aes_ctr_crypt,
-    .wipe = idemip_aes_ctr_wipe,
 };
 
 EMBED_END_DECLS

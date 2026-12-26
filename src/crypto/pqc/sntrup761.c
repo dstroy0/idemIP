@@ -105,11 +105,6 @@ static void snt_copy(uint8_t *out, const uint8_t *in, size_t len)
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = in, .size = len);
 }
 
-static void snt_wipe(SntWork *set)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = set, .val = 0, .bytes = sizeof *set);
-}
-
 // --- numbers -----------------------------------------------------------------
 
 // All ones where @p value is not 0.
@@ -536,15 +531,50 @@ static void snt_encode(SntWork *set, uint8_t *out, uint16_t *values, uint32_t mo
     EMBED_CALL(parva_extremitas.wr, EndianCfg, .dst = end, .val = values[0], .width = MMGR_ENDIAN_16);
 }
 
+// 2^32 over @p by, rounded down, one bit at a time. @p by is 2 or more.
+static uint32_t snt_inverse(uint32_t by)
+{
+    uint32_t rest = 1u;
+    uint32_t out = 0u;
+    for (uint32_t bit = 0u; bit < 32u; bit++)
+    {
+        rest <<= 1;
+        out <<= 1;
+        if (rest >= by)
+        {
+            rest -= by;
+            out |= 1u;
+        }
+    }
+    return out;
+}
+
+// @p value over @p by, with the remainder in @p rest. @p inverse is that of @p by, so the quotient from the product is
+// right or one too low. The time of a divide instruction depends on its operands, so src/crypto has none.
+static uint32_t snt_over(uint32_t value, uint32_t by, uint32_t inverse, uint32_t *rest)
+{
+    // Explicit casts widen the product to 64 bits, and take its high half.
+    uint32_t quotient = (uint32_t)(((uint64_t)value * inverse) >> 32);
+    uint32_t left = value - (quotient * by);
+    if (left >= by)
+    {
+        left -= by;
+        quotient++;
+    }
+    *rest = left;
+    return quotient;
+}
+
 // The 761 values of an encoding, each one below @p modulus. The octets are public.
 static void snt_decode(SntWork *set, uint16_t *values, const uint8_t *in, uint32_t modulus)
 {
     uint32_t place = 0u;
     const uint32_t top = snt_levels(set->levels, modulus, &place);
+    uint32_t rest = 0u;
+    (void)snt_over((uint32_t)EMBED_CALL(parva_extremitas.rd, EndianCfg, .src = in + place, .width = MMGR_ENDIAN_16),
+                   top, snt_inverse(top), &rest);
     // Explicit casts narrow remainders below 2^14.
-    values[0] =
-        (uint16_t)((uint32_t)EMBED_CALL(parva_extremitas.rd, EndianCfg, .src = in + place, .width = MMGR_ENDIAN_16) %
-                   top);
+    values[0] = (uint16_t)rest;
     for (uint32_t level = SNT_LEVELS; level > 0u; level--)
     {
         const SntLevel *const from = &set->levels[level - 1u];
@@ -552,6 +582,8 @@ static void snt_decode(SntWork *set, uint16_t *values, const uint8_t *in, uint32
         const uint32_t each = from->each;
         uint32_t size = each * each;
         const uint32_t octets = snt_shrink(&size) >> 3;
+        const uint32_t each_inverse = snt_inverse(each);
+        const uint32_t last_inverse = snt_inverse(from->last);
         if ((len & 1u) != 0u)
         {
             values[len - 1u] = values[len >> 1];
@@ -559,7 +591,8 @@ static void snt_decode(SntWork *set, uint16_t *values, const uint8_t *in, uint32
         // The last pair comes first, so no value goes over one that a pair still needs.
         for (uint32_t at = len >> 1; at > 0u; at--)
         {
-            const uint32_t second = ((2u * at) == len) ? from->last : each;
+            const embed_bool end = (embed_bool)((2u * at) == len);
+            const uint32_t second = end ? from->last : each;
             const uint8_t *const octet = in + from->at + ((at - 1u) * octets);
             size = each * second;
             const uint32_t bits = snt_shrink(&size);
@@ -568,8 +601,10 @@ static void snt_decode(SntWork *set, uint16_t *values, const uint8_t *in, uint32
             {
                 value += (uint32_t)octet[index] << (8u * index);
             }
-            values[(2u * at) - 2u] = (uint16_t)(value % each);
-            values[(2u * at) - 1u] = (uint16_t)((value / each) % second);
+            const uint32_t high = snt_over(value, each, each_inverse, &rest);
+            values[(2u * at) - 2u] = (uint16_t)rest;
+            (void)snt_over(high, second, end ? last_inverse : each_inverse, &rest);
+            values[(2u * at) - 1u] = (uint16_t)rest;
         }
     }
 }
@@ -657,7 +692,6 @@ embed_bool idemip_sntrup761_generate(uint8_t *work, RandomOctets random, uint8_t
         snt_copy(secret + SNT_AT_REJECT, SNT_OCTETS(set->other), SNT_SMALL_LEN);
         snt_hash(set, SNT_KEY, NULL, key, IDEMIP_SNTRUP761_PUBLIC_LEN, secret + SNT_AT_HASH);
     }
-    snt_wipe(set);
     return good;
 }
 
@@ -673,7 +707,6 @@ embed_bool idemip_sntrup761_encaps(uint8_t *work, RandomOctets random, const uin
         snt_hide(set, key, set->cache, set->small[0], cipher);
         snt_hash(set, SNT_SHARED, set->digest, cipher, IDEMIP_SNTRUP761_CIPHER_LEN, shared);
     }
-    snt_wipe(set);
     return good;
 }
 
@@ -741,7 +774,6 @@ embed_bool idemip_sntrup761_decaps(uint8_t *work, const uint8_t *secret, size_t 
     snt_hash(set, SNT_SECRET, NULL, SNT_OCTETS(set->code), SNT_SMALL_LEN, set->digest);
     // Explicit cast: 1 for the secret, and 0 for a rejection.
     snt_hash(set, (uint8_t)(SNT_SHARED + mask), set->digest, cipher, IDEMIP_SNTRUP761_CIPHER_LEN, shared);
-    snt_wipe(set);
     return EMBED_TRUE;
 }
 

@@ -224,9 +224,4 @@ const uint8_t *idemip_md5_hmac_finish(uint8_t *work)
     return idemip_md5_finish(work);
 }
 
-void idemip_md5_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_MD5_WORK_BYTES);
-}
-
 EMBED_END_DECLS

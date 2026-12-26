@@ -56,9 +56,10 @@
  * ----------------
  *   #include "src/idemip.h"
  *
- *   // the program's memory: one pool, one site over it, and the owner table with idemIP's owners
+ *   // the program's memory: one pool, one site over it, and the owner table with idemIP's owners. A release zeroes the
+ *   // cell, and idemIP zeroes no key by itself
  *   ParsMemoriaeInternae(net_pool, IDEMIP_TOTAL_BORROW + 1024u);
- *   LocusCarcerum(net_site, MMGR_MINIMUM_SECURITY(net_pool));
+ *   LocusCarcerum(net_site, MMGR_MAXIMUM_SECURITY(net_pool));
  *   MMGR_OWNERS(IDEMIP_OWNERS)
  *
  *   // the driver's frame storage, not a borrow: one line-aligned pool each
@@ -77,7 +78,8 @@
  *
  *   void net_start(const IdemIpPhyDriver *drv)
  *   {
- *       // the borrows, one cell each
+ *       // the borrows, one cell each. A program with TcpIsn, TcpAo or another borrow with a key takes that one first,
+ *       // so the key is at the start of the pool, and the temporary work is at the other end
  *       phy_w = take(IDEMIP_PHY_BORROW, idemip_owner_phy);
  *       dma_w = take(IDEMIP_DMA_BORROW, idemip_owner_dma);
  *       netif_w = take(IDEMIP_NETIF_BORROW, idemip_owner_netif);
@@ -199,12 +201,13 @@
 #include "src/idemip_owners.h" // the MMgr owner of each unit's borrow
 
 // --- base ----------------------------------------------------------------------------------------
+#include "endian/endian.h"        // the wire-integer accessors
 #include "src/aes_cmac.h"         // FIPS 197 AES-128 as the CMAC of SP 800-38B
 #include "src/checksum.h"         // RFC 1071
 #include "src/common.h"           // the sizes and widths each standard fixes
-#include "src/endian.h"           // the wire-integer accessors
 #include "src/md5.h"              // RFC 1321 and the RFC 2104 HMAC, where an RFC names them
 #include "src/permute.h"          // NIST SP 800-38G FF1 structure over SHA-256
+#include "src/scale.h"            // a value times one number over another one
 #include "src/sha1.h"             // FIPS 180-4 SHA-1 and RFC 2104 HMAC-SHA-1
 #include "src/sha256.h"           // FIPS 180-4, the PRF of the keyed generators
 #include "src/sha_engine.h"       // the table of a hash accelerator, which a build chooses

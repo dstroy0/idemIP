@@ -87,7 +87,8 @@ static size_t lay_hdr(uint8_t next_hdr, uint16_t payload_len)
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = pkt, .at = g_hdr, .size = sizeof g_hdr);
     pkt[IDEMIP_IP6_OFF_NEXT_HDR] = next_hdr;
-    idemip_wr16(pkt + IDEMIP_IP6_OFF_PAYLOAD_LEN, payload_len);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = pkt + IDEMIP_IP6_OFF_PAYLOAD_LEN, .val = payload_len,
+               .width = MMGR_ENDIAN_16);
     return IDEMIP_IP6_OFF_PAYLOAD;
 }
 
@@ -179,6 +180,7 @@ void test_build_forces_version_six(void)
 // nibble: each is masked to the width sec 3 gives it.
 void test_build_masks_each_packed_field_to_its_width(void)
 {
+    // Explicit cast narrows the read to its width.
     IdemIpIp6BuildArgs a;
     a.src = g_src;
     a.dst = g_dst;
@@ -191,7 +193,8 @@ void test_build_masks_each_packed_field_to_its_width(void)
     TEST_ASSERT_EQUAL_UINT8(6u, idemip_ip6_version(built));
     TEST_ASSERT_EQUAL_HEX8(0xFFu, idemip_ip6_traffic_class(built));
     TEST_ASSERT_EQUAL_HEX32(0x000FFFFFu, idemip_ip6_flow_label(built));
-    TEST_ASSERT_EQUAL_HEX32(0x6FFFFFFFu, idemip_rd32(built));
+    TEST_ASSERT_EQUAL_HEX32(
+        0x6FFFFFFFu, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = built, .width = MMGR_ENDIAN_32));
 }
 
 void test_build_round_trips_through_the_accessors(void)
@@ -218,6 +221,7 @@ void test_build_round_trips_through_the_accessors(void)
 // Length rewritten and the last Next Header changed to 44. Both are single-field writes.
 void test_the_field_writers_touch_only_their_own_field(void)
 {
+    // Explicit cast narrows the read to its width.
     EMBED_CALL(proxim.read, ProximusCfg, .dst = built, .at = g_hdr, .size = sizeof g_hdr);
     idemip_ip6_set_payload_len(built, 1234u);
     idemip_ip6_set_next_hdr(built, IDEMIP_IP6_NH_FRAGMENT);
@@ -226,7 +230,8 @@ void test_the_field_writers_touch_only_their_own_field(void)
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_FRAGMENT, idemip_ip6_next_hdr(built));
     TEST_ASSERT_EQUAL_UINT8(1u, idemip_ip6_hop_limit(built));
     // The first word and both addresses are untouched.
-    TEST_ASSERT_EQUAL_HEX32(0x62f12345u, idemip_rd32(built));
+    TEST_ASSERT_EQUAL_HEX32(
+        0x62f12345u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = built, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_src, idemip_ip6_src(built), IDEMIP_IP6_ADDR_LEN);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_dst, idemip_ip6_dst(built), IDEMIP_IP6_ADDR_LEN);
 }
@@ -354,19 +359,23 @@ void test_the_three_high_option_type_bits_decode_as_section_4_2_states(void)
 void test_fragment_offset_is_the_field_scaled_by_eight(void)
 {
     // Field value 1 is bits 15..3 = 0x0008, which is eight octets in.
-    idemip_wr16(pkt + IDEMIP_IP6_FRAG_OFF_OFFS_M, 0x0008u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = pkt + IDEMIP_IP6_FRAG_OFF_OFFS_M, .val = 0x0008u,
+               .width = MMGR_ENDIAN_16);
     TEST_ASSERT_EQUAL_UINT16(8u, idemip_ip6_frag_offset_bytes(pkt));
     // Field value 175 is 175 << 3 = 0x0578, which is 1400 octets in.
-    idemip_wr16(pkt + IDEMIP_IP6_FRAG_OFF_OFFS_M, 0x0578u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = pkt + IDEMIP_IP6_FRAG_OFF_OFFS_M, .val = 0x0578u,
+               .width = MMGR_ENDIAN_16);
     TEST_ASSERT_EQUAL_UINT16(1400u, idemip_ip6_frag_offset_bytes(pkt));
 }
 
 // "M flag  1 = more fragments; 0 = last fragment", the low bit of the field.
 void test_fragment_more_flag_is_the_low_bit(void)
 {
-    idemip_wr16(pkt + IDEMIP_IP6_FRAG_OFF_OFFS_M, 0x0578u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = pkt + IDEMIP_IP6_FRAG_OFF_OFFS_M, .val = 0x0578u,
+               .width = MMGR_ENDIAN_16);
     TEST_ASSERT_FALSE(idemip_ip6_frag_more(pkt));
-    idemip_wr16(pkt + IDEMIP_IP6_FRAG_OFF_OFFS_M, 0x0579u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = pkt + IDEMIP_IP6_FRAG_OFF_OFFS_M, .val = 0x0579u,
+               .width = MMGR_ENDIAN_16);
     TEST_ASSERT_TRUE(idemip_ip6_frag_more(pkt));
     TEST_ASSERT_EQUAL_UINT16(1400u, idemip_ip6_frag_offset_bytes(pkt));
 }
@@ -375,7 +384,8 @@ void test_fragment_more_flag_is_the_low_bit(void)
 // offset or into the M flag.
 void test_fragment_reserved_bits_reach_neither_the_offset_nor_the_flag(void)
 {
-    idemip_wr16(pkt + IDEMIP_IP6_FRAG_OFF_OFFS_M, (uint16_t)(0x0578u | IDEMIP_IP6_FRAG_RES_MASK));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = pkt + IDEMIP_IP6_FRAG_OFF_OFFS_M,
+               .val = (uint16_t)(0x0578u | IDEMIP_IP6_FRAG_RES_MASK), .width = MMGR_ENDIAN_16);
     TEST_ASSERT_EQUAL_UINT16(1400u, idemip_ip6_frag_offset_bytes(pkt));
     TEST_ASSERT_FALSE(idemip_ip6_frag_more(pkt));
 }
@@ -394,11 +404,14 @@ void test_fragment_identification_is_thirty_two_bits(void)
 // transmission", so build writes it as zero whatever was there before.
 void test_fragment_build_writes_the_first_fragment(void)
 {
+    // Explicit cast narrows the read to its width.
     fill_bytes(fragbuf, 0xFFu, IDEMIP_IP6_FRAG_HDR_LEN);
     idemip_ip6_frag_build(fragbuf, IDEMIP_IP6_NH_TCP, 0u, EMBED_TRUE, 0x01020304u);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_IP6_NH_TCP, fragbuf[IDEMIP_IP6_FRAG_OFF_NEXT_HDR]);
     TEST_ASSERT_EQUAL_HEX8(0u, fragbuf[IDEMIP_IP6_FRAG_OFF_RESERVED]);
-    TEST_ASSERT_EQUAL_HEX16(0x0001u, idemip_rd16(fragbuf + IDEMIP_IP6_FRAG_OFF_OFFS_M));
+    TEST_ASSERT_EQUAL_HEX16(0x0001u,
+                            (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                 .src = fragbuf + IDEMIP_IP6_FRAG_OFF_OFFS_M, .width = MMGR_ENDIAN_16));
     TEST_ASSERT_EQUAL_UINT16(0u, idemip_ip6_frag_offset_bytes(fragbuf));
     TEST_ASSERT_TRUE(idemip_ip6_frag_more(fragbuf));
     TEST_ASSERT_EQUAL_HEX32(0x01020304u, idemip_ip6_frag_ident(fragbuf));
@@ -408,19 +421,28 @@ void test_fragment_build_writes_the_first_fragment(void)
 // zero because the mask clears them.
 void test_fragment_build_writes_the_last_fragment(void)
 {
+    // Explicit cast narrows the read to its width.
     idemip_ip6_frag_build(fragbuf, IDEMIP_IP6_NH_UDP, 1400u, EMBED_FALSE, 0xA5A5A5A5u);
-    TEST_ASSERT_EQUAL_HEX16(0x0578u, idemip_rd16(fragbuf + IDEMIP_IP6_FRAG_OFF_OFFS_M));
+    TEST_ASSERT_EQUAL_HEX16(0x0578u,
+                            (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                 .src = fragbuf + IDEMIP_IP6_FRAG_OFF_OFFS_M, .width = MMGR_ENDIAN_16));
     TEST_ASSERT_EQUAL_UINT16(1400u, idemip_ip6_frag_offset_bytes(fragbuf));
     TEST_ASSERT_FALSE(idemip_ip6_frag_more(fragbuf));
-    TEST_ASSERT_EQUAL_HEX8(0u, (uint8_t)(idemip_rd16(fragbuf + IDEMIP_IP6_FRAG_OFF_OFFS_M) & IDEMIP_IP6_FRAG_RES_MASK));
+    TEST_ASSERT_EQUAL_HEX8(
+        0u, (uint8_t)((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = fragbuf + IDEMIP_IP6_FRAG_OFF_OFFS_M,
+                                           .width = MMGR_ENDIAN_16) &
+                      IDEMIP_IP6_FRAG_RES_MASK));
     TEST_ASSERT_EQUAL_HEX32(0xA5A5A5A5u, idemip_ip6_frag_ident(fragbuf));
 }
 
 // The field is thirteen bits of 8-octet units, so the largest byte offset it carries is 8191 * 8.
 void test_fragment_offset_field_reaches_65528(void)
 {
+    // Explicit cast narrows the read to its width.
     idemip_ip6_frag_build(fragbuf, IDEMIP_IP6_NH_TCP, 65528u, EMBED_FALSE, 0u);
-    TEST_ASSERT_EQUAL_HEX16(0xFFF8u, idemip_rd16(fragbuf + IDEMIP_IP6_FRAG_OFF_OFFS_M));
+    TEST_ASSERT_EQUAL_HEX16(0xFFF8u,
+                            (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                 .src = fragbuf + IDEMIP_IP6_FRAG_OFF_OFFS_M, .width = MMGR_ENDIAN_16));
     TEST_ASSERT_EQUAL_UINT16(65528u, idemip_ip6_frag_offset_bytes(fragbuf));
 }
 
@@ -870,7 +892,7 @@ void test_pseudo_header_sum_matches_the_section_8_1_figure(void)
     uint8_t ph[40];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = ph, .at = g_src, .size = IDEMIP_IP6_ADDR_LEN);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = ph + 16, .at = g_dst, .size = IDEMIP_IP6_ADDR_LEN);
-    idemip_wr32(ph + 32, 20u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ph + 32, .val = 20u, .width = MMGR_ENDIAN_32);
     ph[36] = 0u;
     ph[37] = 0u;
     ph[38] = 0u;
@@ -887,7 +909,7 @@ void test_pseudo_header_sums_both_halves_of_the_length(void)
     uint8_t ph[40];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = ph, .at = g_src, .size = IDEMIP_IP6_ADDR_LEN);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = ph + 16, .at = g_dst, .size = IDEMIP_IP6_ADDR_LEN);
-    idemip_wr32(ph + 32, 0x00012345u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ph + 32, .val = 0x00012345u, .width = MMGR_ENDIAN_32);
     ph[36] = 0u;
     ph[37] = 0u;
     ph[38] = 0u;

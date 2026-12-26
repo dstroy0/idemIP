@@ -145,16 +145,3 @@ void test_rfc2202_sec2_the_cases_with_a_key_past_the_block(void)
     expect_hmac(80u, (const uint8_t *)"Test Using Larger Than Block-Size Key and Larger Than One Block-Size Data", 73u,
                 "6f630fad67cda0ee1fb1f562db3aa53e");
 }
-
-// Wipe leaves nothing of the key or of the digest.
-void test_wipe_clears_the_working_set(void)
-{
-    fill_bytes(g_key, 0xAAu, 16u);
-    md5.hmac_begin(WORK, g_key, 16u);
-    TEST_ASSERT_NOT_EQUAL(0u, *md5.hmac_finish(WORK));
-    md5.wipe(WORK);
-    for (size_t i = 0u; i < sizeof g_words / sizeof g_words[0]; i++)
-    {
-        TEST_ASSERT_EQUAL_HEX32(0u, g_words[i]);
-    }
-}

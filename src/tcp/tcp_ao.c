@@ -16,7 +16,7 @@
 
 #include "src/ip/pseudo.h"
 
-#include "src/endian.h"
+#include "endian/endian.h"
 #include "src/tcp/tcp_defines.h"
 
 EMBED_BEGIN_DECLS
@@ -121,13 +121,6 @@ static const uint8_t *tcp_ao_finish(uint8_t *work, uint8_t alg)
 static size_t tcp_ao_key_len(uint8_t alg)
 {
     return (alg == (uint8_t)IDEMIP_TCP_AO_AES128) ? (size_t)IDEMIP_AES_CMAC_LEN : (size_t)IDEMIP_SHA1_LEN;
-}
-
-// Leaves nothing of a traffic key.
-static void tcp_ao_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = TCP_AO_WORK(work), .val = 0,
-               .bytes = (size_t)IDEMIP_TCP_AO_HASH_BYTES + IDEMIP_TCP_AO_BLOCK_BYTES);
 }
 
 // --- the keys --------------------------------------------------------------
@@ -279,12 +272,13 @@ static void tcp_ao_derive(uint8_t *work, const TcpAoKey *key, const TcpAoSeen *s
     // The ports go from the source to the destination, as they are in the header.
     EMBED_CALL(proxim.read, ProximusCfg, .dst = block + at, .at = seen->seg, .size = 4u);
     at += 4u;
-    idemip_wr32(block + at, seen->s_isn);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + at, .val = seen->s_isn, .width = MMGR_ENDIAN_32);
     at += 4u;
-    idemip_wr32(block + at, seen->d_isn);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + at, .val = seen->d_isn, .width = MMGR_ENDIAN_32);
     at += 4u;
     // Explicit cast narrows the bits of the traffic key, which are 160 at most.
-    idemip_wr16(block + at, (uint16_t)(tcp_ao_key_len(key->alg) << 3));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + at, .val = (uint16_t)(tcp_ao_key_len(key->alg) << 3),
+               .width = MMGR_ENDIAN_16);
     at += 2u;
     tcp_ao_begin(work, key->alg, master, key->key_len);
     tcp_ao_take(work, key->alg, block, at);
@@ -307,7 +301,7 @@ static const uint8_t *tcp_ao_mac(uint8_t *work, const TcpAoKey *key, const TcpAo
     // The pseudo-header takes the place of the KDF input.
     const size_t addr_len = tcp_ao_addr_len(seen->ip_version);
     size_t at = 0u;
-    idemip_wr32(block, seen->sne);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block, .val = seen->sne, .width = MMGR_ENDIAN_32);
     at += 4u;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = block + at, .at = seen->src_ip, .size = addr_len);
     at += addr_len;
@@ -316,15 +310,18 @@ static const uint8_t *tcp_ao_mac(uint8_t *work, const TcpAoKey *key, const TcpAo
     if (seen->ip_version == 6u)
     {
         // Explicit cast narrows the length, which sign and check hold to sixteen bits.
-        idemip_wr32(block + at, (uint32_t)seen->len);
-        idemip_wr32(block + at + 4u, IDEMIP_TCP_PROTO);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + at, .val = (uint32_t)seen->len,
+                   .width = MMGR_ENDIAN_32);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + at + 4u, .val = IDEMIP_TCP_PROTO,
+                   .width = MMGR_ENDIAN_32);
         at += 8u;
     }
     else
     {
-        idemip_wr16(block + at, IDEMIP_TCP_PROTO);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + at, .val = IDEMIP_TCP_PROTO, .width = MMGR_ENDIAN_16);
         // Explicit cast narrows the length, as above.
-        idemip_wr16(block + at + 2u, (uint16_t)seen->len);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = block + at + 2u, .val = (uint16_t)seen->len,
+                   .width = MMGR_ENDIAN_16);
         at += 4u;
     }
     tcp_ao_take(work, alg, block, at);
@@ -391,7 +388,8 @@ typedef struct
 // RFC 5925 sec 2.2: "The Length value MUST be consistent with the TCP header length."
 static TcpAoFound tcp_ao_scan(const uint8_t *seg)
 {
-    TcpAoFound found = {0};
+    TcpAoFound found;
+    mmgr_buf_zero(&found, sizeof found);
     embed_bool md5 = EMBED_FALSE;
     const size_t hdr_len = (size_t)idemip_tcp_hdr_len(seg);
     size_t at = IDEMIP_TCP_HDR_LEN;
@@ -448,8 +446,12 @@ static embed_bool tcp_ao_seg_ok(uint8_t *work)
 // the option, so no MAC on it can be good.
 static embed_bool tcp_ao_numbers(const TcpAoSegArgs *a, TcpAoSeen *seen)
 {
-    const uint32_t seq = idemip_rd32(a->seg + IDEMIP_TCP_OFF_SEQ);
-    const uint32_t ack = idemip_rd32(a->seg + IDEMIP_TCP_OFF_ACK);
+    // Explicit cast narrows the read to its width.
+    const uint32_t seq = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = a->seg + IDEMIP_TCP_OFF_SEQ,
+                                              .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    const uint32_t ack = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = a->seg + IDEMIP_TCP_OFF_ACK,
+                                              .width = MMGR_ENDIAN_32);
     const uint16_t flags = idemip_tcp_flags(a->seg);
     seen->sne = 0u;
     if ((flags & (IDEMIP_TCP_SYN | IDEMIP_TCP_ACK)) == IDEMIP_TCP_SYN)
@@ -491,7 +493,9 @@ static void tcp_ao_learn(uint8_t *work, const TcpAoPair *pair, const TcpAoKey *k
     const TcpAoSegArgs *const a = &TCP_AO_IO(work)->seg_args;
     TcpPcbAo *const state = a->state;
     const uint16_t flags = idemip_tcp_flags(a->seg);
-    const uint32_t seq = idemip_rd32(a->seg + IDEMIP_TCP_OFF_SEQ);
+    // Explicit cast narrows the read to its width.
+    const uint32_t seq = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = a->seg + IDEMIP_TCP_OFF_SEQ,
+                                              .width = MMGR_ENDIAN_32);
     if (a->held && a->irs_known && (flags & IDEMIP_TCP_SYN) != 0u)
     {
         return;
@@ -499,7 +503,7 @@ static void tcp_ao_learn(uint8_t *work, const TcpAoPair *pair, const TcpAoKey *k
     if (!a->held)
     {
         // sec 6.1: "Upon connection establishment", each of the two points to the key of the connection.
-        *state = (TcpPcbAo){0};
+        mmgr_buf_zero(state, sizeof *state);
         state->on = EMBED_TRUE;
         state->send_id = key->send_id;
         state->recv_id = key->recv_id;
@@ -573,7 +577,6 @@ static IdemIpTcpAoVerdict tcp_ao_judge(uint8_t *work)
     // The compare reads every octet, so its time does not show how many were right.
     const embed_bool good = idemip_bytes_eq(tcp_ao_mac(work, key, &seen), a->seg + found.at + IDEMIP_TCP_OPT_AO_OFF_MAC,
                                             IDEMIP_TCP_OPT_AO_MAC_LEN);
-    tcp_ao_wipe(work);
     if (!good)
     {
         return IDEMIP_TCP_AO_DROP_MAC;
@@ -733,7 +736,7 @@ void idemip_tcp_ao_info(uint8_t *work)
     }
     TcpAoIo *const io = TCP_AO_IO(work);
     io->status = IDEMIP_ERR;
-    io->info = (TcpAoInfo){0};
+    mmgr_buf_zero(&io->info, sizeof io->info);
 #if IDEMIP_ENABLE_TCP_AO
     const TcpAoCtx *const ctx = TCP_AO_CTX(work);
     if (ctx->ready != TCP_AO_READY || io->index >= IDEMIP_TCP_AO_KEYS)
@@ -766,7 +769,7 @@ void idemip_tcp_ao_open(uint8_t *work)
         return;
     }
     TcpPcbAo *const state = io->conn_args.state;
-    *state = (TcpPcbAo){0};
+    mmgr_buf_zero(state, sizeof *state);
     const TcpAoKey *const key = tcp_ao_find(work, &pair, TCP_AO_BY_PAIR, 0u);
     if (key != NULL)
     {
@@ -839,7 +842,9 @@ void idemip_tcp_ao_sign(uint8_t *work)
     {
         return; // a segment without its MAC must not go
     }
-    const uint32_t seq = idemip_rd32(a->seg + IDEMIP_TCP_OFF_SEQ);
+    // Explicit cast narrows the read to its width.
+    const uint32_t seq = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = a->seg + IDEMIP_TCP_OFF_SEQ,
+                                              .width = MMGR_ENDIAN_32);
     const uint16_t flags = idemip_tcp_flags(a->seg);
     if ((flags & IDEMIP_TCP_SYN) != 0u)
     {
@@ -860,15 +865,16 @@ void idemip_tcp_ao_sign(uint8_t *work)
     a->seg[found.at + IDEMIP_TCP_OPT_AO_OFF_NEXT_ID] = state->recv_id;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = a->seg + found.at + IDEMIP_TCP_OPT_AO_OFF_MAC,
                .at = tcp_ao_mac(work, key, &seen), .size = (size_t)IDEMIP_TCP_OPT_AO_MAC_LEN);
-    tcp_ao_wipe(work);
 
     // sec 7.3: "For outgoing segments, this occurs before computation of the TCP checksum."
     uint32_t sum = 0u;
     // Explicit cast narrows the length, which tcp_ao_seg_ok holds to sixteen bits.
     (void)idemip_pseudo_accum(&sum, a->ip_version, (uint8_t)IDEMIP_TCP_PROTO, a->local_ip, a->remote_ip,
                               (uint32_t)a->len);
-    idemip_wr16(a->seg + IDEMIP_TCP_OFF_CKSUM, 0u);
-    idemip_wr16(a->seg + IDEMIP_TCP_OFF_CKSUM, idemip_cksum_final(idemip_cksum_accum(sum, a->seg, a->len)));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = a->seg + IDEMIP_TCP_OFF_CKSUM, .val = 0u,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = a->seg + IDEMIP_TCP_OFF_CKSUM,
+               .val = idemip_cksum_final(idemip_cksum_accum(sum, a->seg, a->len)), .width = MMGR_ENDIAN_16);
     io->status = IDEMIP_OK;
 #endif
 }

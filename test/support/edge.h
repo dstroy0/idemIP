@@ -572,11 +572,14 @@ static inline const uint8_t *option_of(const uint8_t *msg, size_t len, uint16_t 
 {
     for (size_t at = IDEMIP_DHCP6_MSG_OFF_OPTIONS; at + IDEMIP_DHCP6_OPT_HDR_LEN <= len;)
     {
-        if (idemip_rd16(msg + at) == code)
+        // Explicit cast narrows the read to its width.
+        if ((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + at, .width = MMGR_ENDIAN_16) == code)
         {
             return msg + at;
         }
-        at += IDEMIP_DHCP6_OPT_HDR_LEN + (size_t)idemip_rd16(msg + at + 2u);
+        // Explicit cast narrows the read to its width.
+        at += IDEMIP_DHCP6_OPT_HDR_LEN + (size_t)(uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                                      .src = msg + at + 2u, .width = MMGR_ENDIAN_16);
     }
     return NULL;
 }
@@ -584,8 +587,8 @@ static inline const uint8_t *option_of(const uint8_t *msg, size_t len, uint16_t 
 static inline uint8_t *put(uint16_t code, uint16_t len)
 {
     uint8_t *const option = g_server.reply + g_server.reply_len;
-    idemip_wr16(option, code);
-    idemip_wr16(option + 2u, len);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = option, .val = code, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = option + 2u, .val = len, .width = MMGR_ENDIAN_16);
     g_server.reply_len += IDEMIP_DHCP6_OPT_HDR_LEN + (size_t)len;
     return option + IDEMIP_DHCP6_OPT_HDR_LEN;
 }
@@ -599,16 +602,16 @@ static inline void put_prefixes(void)
 {
     const size_t start = g_server.reply_len;
     uint8_t *const ia = put(IDEMIP_DHCP6_OPT_IA_PD, 12u);
-    idemip_wr32(ia, g_client.pd_iaid);
-    idemip_wr32(ia + 4u, 0u);
-    idemip_wr32(ia + 8u, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ia, .val = g_client.pd_iaid, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ia + 4u, .val = 0u, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ia + 8u, .val = 0u, .width = MMGR_ENDIAN_32);
     for (unsigned i = 0u; i < g_server.count; i++)
     {
         const Dhcp6Prefix *const from = &g_server.prefix[i];
         const size_t option = g_server.reply_len;
         uint8_t *const at = put(IDEMIP_DHCP6_OPT_IAPREFIX, 25u);
-        idemip_wr32(at, from->preferred_s);
-        idemip_wr32(at + 4u, from->valid_s);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = at, .val = from->preferred_s, .width = MMGR_ENDIAN_32);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = at + 4u, .val = from->valid_s, .width = MMGR_ENDIAN_32);
         at[8] = from->len;
         copy_addr(at + 9u, from->prefix);
 #if IDEMIP_ENABLE_DHCP6_PD_EXCLUDE
@@ -622,9 +625,11 @@ static inline void put_prefixes(void)
                        .bytes = octets);
         }
 #endif
-        idemip_wr16(g_server.reply + option + 2u, (uint16_t)(g_server.reply_len - option - IDEMIP_DHCP6_OPT_HDR_LEN));
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_server.reply + option + 2u,
+                   .val = (uint16_t)(g_server.reply_len - option - IDEMIP_DHCP6_OPT_HDR_LEN), .width = MMGR_ENDIAN_16);
     }
-    idemip_wr16(g_server.reply + start + 2u, (uint16_t)(g_server.reply_len - start - IDEMIP_DHCP6_OPT_HDR_LEN));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_server.reply + start + 2u,
+               .val = (uint16_t)(g_server.reply_len - start - IDEMIP_DHCP6_OPT_HDR_LEN), .width = MMGR_ENDIAN_16);
 }
 
 // A packet of the provider to the router. A null @p mac is the group of all nodes.
@@ -645,12 +650,14 @@ static inline void provider_sends(const uint8_t *src, const uint8_t *dst, uint8_
 // RFC 9915 sec 18.3: the server answers each message of the client with the prefixes of the case.
 static inline void serve(const uint8_t *ip)
 {
+    // Explicit cast narrows the read to its width.
     static uint8_t udp[FRAME];
     const uint8_t *const msg = ip + IDEMIP_IPV6_HDR_LEN + IDEMIP_UDP_HDR_LEN;
     const size_t len = (size_t)idemip_udp_len(ip + IDEMIP_IPV6_HDR_LEN) - IDEMIP_UDP_HDR_LEN;
     g_server.heard[msg[0]]++;
     const uint8_t *const ia = option_of(msg, len, IDEMIP_DHCP6_OPT_IA_PD);
-    if (msg[0] == IDEMIP_DHCP6_SOLICIT && ia != NULL && idemip_rd16(ia + 2u) > 12u)
+    if (msg[0] == IDEMIP_DHCP6_SOLICIT && ia != NULL &&
+        (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ia + 2u, .width = MMGR_ENDIAN_16) > 12u)
     {
         g_server.asked_len = ia[IDEMIP_DHCP6_OPT_HDR_LEN + 12u + IDEMIP_DHCP6_OPT_HDR_LEN + 8u];
     }
@@ -673,13 +680,14 @@ static inline void serve(const uint8_t *ip)
         static const Addr6 lease = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0x55u, [15] = 1u};
         uint8_t *const at = put(IDEMIP_DHCP6_OPT_IA_NA, 40u);
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = at, .src = na + 4u, .bytes = 4u);
-        idemip_wr32(at + 4u, 0u);
-        idemip_wr32(at + 8u, 0u);
-        idemip_wr16(at + 12u, IDEMIP_DHCP6_OPT_IAADDR);
-        idemip_wr16(at + 14u, 24u);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = at + 4u, .val = 0u, .width = MMGR_ENDIAN_32);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = at + 8u, .val = 0u, .width = MMGR_ENDIAN_32);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = at + 12u, .val = IDEMIP_DHCP6_OPT_IAADDR,
+                   .width = MMGR_ENDIAN_16);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = at + 14u, .val = 24u, .width = MMGR_ENDIAN_16);
         copy_addr(at + 16u, lease);
-        idemip_wr32(at + 32u, LIFE);
-        idemip_wr32(at + 36u, LIFE);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = at + 32u, .val = LIFE, .width = MMGR_ENDIAN_32);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = at + 36u, .val = LIFE, .width = MMGR_ENDIAN_32);
     }
     if (ia != NULL)
     {
@@ -710,12 +718,14 @@ static inline void provider_advertises(uint16_t lifetime_s)
     uint8_t msg[IDEMIP_ICMP6_RA_HDR_LEN + 8u] = {(uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT};
     msg[IDEMIP_ICMP6_OFF_RA_CUR_HOP] = 64u;
     msg[IDEMIP_ICMP6_OFF_RA_FLAGS] = IDEMIP_ICMP6_RA_FLAG_M;
-    idemip_wr16(msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, lifetime_s);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, .val = lifetime_s,
+               .width = MMGR_ENDIAN_16);
     msg[IDEMIP_ICMP6_RA_HDR_LEN] = IDEMIP_ICMP6_ND_OPT_SLLA;
     msg[IDEMIP_ICMP6_RA_HDR_LEN + 1u] = 1u;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg + IDEMIP_ICMP6_RA_HDR_LEN + 2u, .src = g_mac[PROVIDER],
                .bytes = IDEMIP_MAC_LEN);
-    idemip_wr16(msg + IDEMIP_ICMP6_OFF_CKSUM, idemip_icmp6_cksum_compute(msg, sizeof msg, g_provider, g_all_nodes));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_CKSUM,
+               .val = idemip_icmp6_cksum_compute(msg, sizeof msg, g_provider, g_all_nodes), .width = MMGR_ENDIAN_16);
     provider_sends(g_provider, g_all_nodes, IDEMIP_IP6_NH_ICMPV6, msg, sizeof msg, 255u);
 }
 
@@ -897,7 +907,9 @@ static inline uint32_t valid_of(const uint8_t *prefix)
 {
     const uint8_t *const option = offer(IDEMIP_ICMP6_ND_OPT_PREFIX, prefix);
     TEST_ASSERT_NOT_NULL_MESSAGE(option, "the prefix is not in the message");
-    return idemip_rd32(option + IDEMIP_ICMP6_ND_OPT_OFF_VALID);
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = option + IDEMIP_ICMP6_ND_OPT_OFF_VALID,
+                                .width = MMGR_ENDIAN_32);
 }
 
 // An address of a port in the subnet of @p prefix, or null. An anycast address has no identifier.

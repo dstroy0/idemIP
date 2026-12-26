@@ -15,7 +15,7 @@ extern void test_a_message_of_one_block_in_single_octets(void);
 extern void test_the_output_in_parts_is_the_same_output(void);
 extern void test_begin_refuses_a_rate_and_changes_nothing(void);
 extern void test_a_call_out_of_order_is_refused(void);
-extern void test_wipe_clears_the_working_set(void);
+extern void test_a_working_set_with_no_begin_takes_nothing(void);
 
 
 /*=======Mock Management=====*/
@@ -85,7 +85,7 @@ int main(void)
   run_test(test_the_output_in_parts_is_the_same_output, "test_the_output_in_parts_is_the_same_output", 225);
   run_test(test_begin_refuses_a_rate_and_changes_nothing, "test_begin_refuses_a_rate_and_changes_nothing", 242);
   run_test(test_a_call_out_of_order_is_refused, "test_a_call_out_of_order_is_refused", 252);
-  run_test(test_wipe_clears_the_working_set, "test_wipe_clears_the_working_set", 266);
+  run_test(test_a_working_set_with_no_begin_takes_nothing, "test_a_working_set_with_no_begin_takes_nothing", 266);
 
   return UNITY_END();
 }

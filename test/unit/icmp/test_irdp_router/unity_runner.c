@@ -2,9 +2,10 @@
 
 /*=======Automagically Detected Files To Include=====*/
 #include "unity.h"
+#include "src/idemip_config.h"
+#include "endian/endian.h"
 #include "src/icmp/irdp_router.h"
 #include "src/checksum.h"
-#include "src/endian.h"
 #include "support/borrows.h"
 
 /*=======External Functions This Runner Calls=====*/
@@ -91,26 +92,26 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/icmp/test_irdp_router/test_irdp_router.c");
-  run_test(test_an_entry_needs_a_borrow_with_a_bind, "test_an_entry_needs_a_borrow_with_a_bind", 121);
-  run_test(test_the_ranges_of_the_variables, "test_the_ranges_of_the_variables", 143);
-  run_test(test_an_address_must_be_one_of_a_host, "test_an_address_must_be_one_of_a_host", 168);
-  run_test(test_an_interface_with_no_address_to_advertise_does_not_start, "test_an_interface_with_no_address_to_advertise_does_not_start", 186);
-  run_test(test_an_advertisement_has_each_address, "test_an_advertisement_has_each_address", 204);
-  run_test(test_the_addresses_go_out_in_as_many_messages_as_they_need, "test_the_addresses_go_out_in_as_many_messages_as_they_need", 225);
-  run_test(test_the_interval_is_short_at_first_and_random_after, "test_the_interval_is_short_at_first_and_random_after", 255);
-  run_test(test_a_short_interval_across_the_end_of_the_clock, "test_a_short_interval_across_the_end_of_the_clock", 283);
-  run_test(test_a_solicitation_that_is_not_valid_is_discarded, "test_a_solicitation_that_is_not_valid_is_discarded", 303);
-  run_test(test_one_delayed_message_answers_each_solicitation, "test_one_delayed_message_answers_each_solicitation", 338);
-  run_test(test_a_solicitation_by_broadcast_gets_its_answer_by_broadcast, "test_a_solicitation_by_broadcast_gets_its_answer_by_broadcast", 355);
-  run_test(test_a_stop_sends_one_message_with_no_lifetime, "test_a_stop_sends_one_message_with_no_lifetime", 383);
-  run_test(test_the_wait_ends_when_a_tick_has_work, "test_the_wait_ends_when_a_tick_has_work", 415);
-  run_test(test_the_first_address_that_comes_back_starts_the_timer, "test_the_first_address_that_comes_back_starts_the_timer", 442);
-  run_test(test_a_stop_ends_a_message_that_waits, "test_a_stop_ends_a_message_that_waits", 466);
-  run_test(test_a_withdrawn_address_goes_out_alone_with_no_lifetime, "test_a_withdrawn_address_goes_out_alone_with_no_lifetime", 488);
-  run_test(test_a_message_with_no_address_left_does_not_go_out, "test_a_message_with_no_address_left_does_not_go_out", 530);
-  run_test(test_a_stop_keeps_a_withdrawal_that_waits, "test_a_stop_keeps_a_withdrawal_that_waits", 548);
-  run_test(test_a_change_of_the_list_to_a_bad_address, "test_a_change_of_the_list_to_a_bad_address", 566);
-  run_test(test_a_link_of_two_addresses_has_no_broadcast_of_its_subnet, "test_a_link_of_two_addresses_has_no_broadcast_of_its_subnet", 585);
+  run_test(test_an_entry_needs_a_borrow_with_a_bind, "test_an_entry_needs_a_borrow_with_a_bind", 130);
+  run_test(test_the_ranges_of_the_variables, "test_the_ranges_of_the_variables", 152);
+  run_test(test_an_address_must_be_one_of_a_host, "test_an_address_must_be_one_of_a_host", 177);
+  run_test(test_an_interface_with_no_address_to_advertise_does_not_start, "test_an_interface_with_no_address_to_advertise_does_not_start", 195);
+  run_test(test_an_advertisement_has_each_address, "test_an_advertisement_has_each_address", 213);
+  run_test(test_the_addresses_go_out_in_as_many_messages_as_they_need, "test_the_addresses_go_out_in_as_many_messages_as_they_need", 234);
+  run_test(test_the_interval_is_short_at_first_and_random_after, "test_the_interval_is_short_at_first_and_random_after", 264);
+  run_test(test_a_short_interval_across_the_end_of_the_clock, "test_a_short_interval_across_the_end_of_the_clock", 292);
+  run_test(test_a_solicitation_that_is_not_valid_is_discarded, "test_a_solicitation_that_is_not_valid_is_discarded", 312);
+  run_test(test_one_delayed_message_answers_each_solicitation, "test_one_delayed_message_answers_each_solicitation", 347);
+  run_test(test_a_solicitation_by_broadcast_gets_its_answer_by_broadcast, "test_a_solicitation_by_broadcast_gets_its_answer_by_broadcast", 364);
+  run_test(test_a_stop_sends_one_message_with_no_lifetime, "test_a_stop_sends_one_message_with_no_lifetime", 392);
+  run_test(test_the_wait_ends_when_a_tick_has_work, "test_the_wait_ends_when_a_tick_has_work", 424);
+  run_test(test_the_first_address_that_comes_back_starts_the_timer, "test_the_first_address_that_comes_back_starts_the_timer", 451);
+  run_test(test_a_stop_ends_a_message_that_waits, "test_a_stop_ends_a_message_that_waits", 475);
+  run_test(test_a_withdrawn_address_goes_out_alone_with_no_lifetime, "test_a_withdrawn_address_goes_out_alone_with_no_lifetime", 497);
+  run_test(test_a_message_with_no_address_left_does_not_go_out, "test_a_message_with_no_address_left_does_not_go_out", 539);
+  run_test(test_a_stop_keeps_a_withdrawal_that_waits, "test_a_stop_keeps_a_withdrawal_that_waits", 557);
+  run_test(test_a_change_of_the_list_to_a_bad_address, "test_a_change_of_the_list_to_a_bad_address", 575);
+  run_test(test_a_link_of_two_addresses_has_no_broadcast_of_its_subnet, "test_a_link_of_two_addresses_has_no_broadcast_of_its_subnet", 594);
 
   return UNITY_END();
 }

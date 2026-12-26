@@ -248,7 +248,8 @@ static void conf_servers(uint8_t *work, embed_bool in)
     const uint8_t count = in ? ctx->dns_count : 0u;
     for (uint8_t i = 0u; i < count; i++)
     {
-        idemip_wr32(addrs + ((size_t)i * IDEMIP_DNS_A_RDLEN), ctx->dns[i]);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = addrs + ((size_t)i * IDEMIP_DNS_A_RDLEN), .val = ctx->dns[i],
+                   .width = MMGR_ENDIAN_32);
     }
     IDEMIP_RESOLVER_IO(ctx->cfg.resolver)->learn_args =
         (ResolverLearnArgs){.addrs = addrs, .count = count, .netif = ctx->cfg.index, .source = IDEMIP_RESOLVER_DHCP};
@@ -680,7 +681,7 @@ static void conf_end(uint8_t *work, uint8_t index, ConfState state)
     row->state = state;
     if (state == CONF_FREE)
     {
-        *row = (ConfRow){0};
+        mmgr_buf_zero(row, sizeof *row);
     }
     if (used)
     {
@@ -1120,10 +1121,12 @@ static void conf_reset(uint8_t *work, uint32_t addr)
     TcpPcbIo *const table = IDEMIP_TCP_PCB_IO(ctx->cfg.tcp_pcb);
     for (uint16_t i = 0u; i < IDEMIP_TCP_PCBS; i++)
     {
+        // Explicit cast narrows the read to its width.
         table->pcb_args.index = i;
         TcpPcb.load(ctx->cfg.tcp_pcb);
         if (table->status != IDEMIP_OK || table->info.ip_version != IDEMIP_IP4_VERSION ||
-            idemip_rd32(table->info.local_ip) != addr)
+            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = table->info.local_ip,
+                                 .width = MMGR_ENDIAN_32) != addr)
         {
             continue;
         }
@@ -1438,7 +1441,12 @@ void idemip_ip4_config_bind(uint8_t *work)
     if (args->irdp_router != NULL)
     {
         ConfCtx *const ctx = CONF_CTX(work);
-        ctx->variables = (args->irdp_cfg != NULL) ? *args->irdp_cfg : (IrdpRouterCfg){0};
+        mmgr_buf_zero(&ctx->variables, sizeof ctx->variables);
+        if (args->irdp_cfg != NULL)
+        {
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &ctx->variables, .src = args->irdp_cfg,
+                       .bytes = sizeof ctx->variables);
+        }
         ctx->variables.addresses = ctx->mine;
         ctx->variables.count = 0u;
         ctx->advertises = EMBED_FALSE;
@@ -1451,7 +1459,7 @@ void idemip_ip4_config_bind(uint8_t *work)
         }
     }
 #endif
-    CONF_CTX(work)->cfg = *args;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &CONF_CTX(work)->cfg, .src = args, .bytes = sizeof CONF_CTX(work)->cfg);
 #if IDEMIP_ENABLE_IRDP_HOST
     if (args->irdp_host != NULL)
     {

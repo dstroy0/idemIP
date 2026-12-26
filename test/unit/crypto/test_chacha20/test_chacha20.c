@@ -139,12 +139,10 @@ void test_the_end_of_each_counter(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(WIDE, out, sizeof WIDE);
 }
 
-void test_the_nonce_and_the_wipe(void)
+void test_a_nonce_of_another_length_is_a_refusal(void)
 {
     static const uint8_t zeros[32] = {0u};
     TEST_ASSERT_FALSE(chacha20.key(WORK, zeros, zeros, 11u));
     TEST_ASSERT_FALSE(chacha20.key(WORK, zeros, zeros, 24u));
     TEST_ASSERT_TRUE(chacha20.key(WORK, zeros, zeros, 12u));
-    chacha20.wipe(WORK);
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_CHACHA20_WORK_BYTES);
 }

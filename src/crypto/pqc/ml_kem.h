@@ -53,7 +53,7 @@ EMBED_BEGIN_DECLS
  * @var MlKemNs::decaps   write the shared secret of the ciphertext @p cipher at @p shared, with the decapsulation key
  *                        @p secret
  * @var MlKemNs::check    EMBED_TRUE where the key pair @p key and @p secret from a different source passes the checks
- *                        of FIPS 203 sec 7.1. @p room has IDEMIP_ML_KEM_CHECK_BYTES, with zeros after the call
+ *                        of FIPS 203 sec 7.1. @p room has IDEMIP_ML_KEM_CHECK_BYTES, and a shared secret stays in it
  *
  * @p random must have 192 bits of security strength or more, as FIPS 203 sec 3.3 has it.
  *
@@ -61,7 +61,8 @@ EMBED_BEGIN_DECLS
  * refuses. decaps returns it for a key or a ciphertext that sec 7.3 refuses. A ciphertext that does not come from the
  * key is no error: the shared secret is then a pseudorandom one, and the return does not tell it.
  *
- * Each entry leaves zeros in the working set. After a return of EMBED_FALSE it wrote nothing to its outputs.
+ * The working set keeps the secrets of the call until the release of its cell. After a return of EMBED_FALSE it wrote
+ * nothing to its outputs.
  */
 typedef struct
 {

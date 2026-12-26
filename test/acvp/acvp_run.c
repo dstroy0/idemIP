@@ -13,12 +13,15 @@
  * This program has no expected value and makes no comparison.
  */
 
+#include "src/idemip_config.h"
+
+#include "endian/endian.h"
+
 #include "src/aes_cmac.h"
 #include "src/crypto/hash/sha3.h"
 #include "src/crypto/hash/sha512.h"
 #include "src/crypto/pqc/ml_dsa.h"
 #include "src/crypto/pqc/slh_dsa.h"
-#include "src/endian.h"
 #include "src/sha1.h"
 #include "src/sha256.h"
 
@@ -105,7 +108,8 @@ static uint32_t acvp_sha256(const Request *request)
     sha256.digest(work, g_message, request->message_len);
     for (uint8_t index = 0u; index < IDEMIP_SHA256_WORDS; index++)
     {
-        idemip_wr32(g_answer + ((size_t)index * 4u), sha256.word(work, index));
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_answer + ((size_t)index * 4u),
+                   .val = sha256.word(work, index), .width = MMGR_ENDIAN_32);
     }
     return IDEMIP_SHA256_WORDS * 4u;
 }
@@ -316,7 +320,9 @@ static int take_fields(const Request *request, uint32_t count)
         {
             return 0;
         }
-        g_fields[index].len = idemip_rd32(g_message + at);
+        // Explicit cast narrows the read to its width.
+        g_fields[index].len =
+            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_message + at, .width = MMGR_ENDIAN_32);
         at += 4u;
         if (request->message_len - at < g_fields[index].len)
         {
@@ -561,12 +567,16 @@ int main(void)
     uint8_t head[REQUEST_WORDS * 4u];
     while (read_all(head, sizeof(head)))
     {
-        const uint32_t operation = idemip_rd32(head);
+        // Explicit cast narrows the read to its width.
+        const uint32_t operation =
+            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = head, .width = MMGR_ENDIAN_32);
         const Request request = {
-            .key_len = idemip_rd32(head + 4u),
-            .message_len = idemip_rd32(head + 8u),
-            .part = idemip_rd32(head + 12u),
-            .want = idemip_rd32(head + 16u),
+            // Explicit cast narrows the read to its width.
+            .key_len = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = head + 4u, .width = MMGR_ENDIAN_32),
+            .message_len =
+                (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = head + 8u, .width = MMGR_ENDIAN_32),
+            .part = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = head + 12u, .width = MMGR_ENDIAN_32),
+            .want = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = head + 16u, .width = MMGR_ENDIAN_32),
         };
         if (request.key_len > KEY_MAX || request.message_len > MESSAGE_MAX || !read_all(g_key, request.key_len) ||
             !read_all(g_message, request.message_len))
@@ -576,7 +586,7 @@ int main(void)
         const uint32_t len =
             (operation >= OPERATIONS || g_operations[operation] == NULL) ? 0u : g_operations[operation](&request);
         uint8_t size[4];
-        idemip_wr32(size, len);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = size, .val = len, .width = MMGR_ENDIAN_32);
         if (!write_all(size, sizeof(size)) || !write_all(g_answer, len))
         {
             return 1;

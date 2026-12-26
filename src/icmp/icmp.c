@@ -50,19 +50,25 @@ EMBED_INLINE uint8_t icmp_code(const IcmpCtx *c)
 /** @brief Checksum as carried. */
 EMBED_INLINE uint16_t icmp_cksum(const IcmpCtx *c)
 {
-    return idemip_rd16(c->m + IDEMIP_ICMP_OFF_CKSUM);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_CKSUM,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Identifier (echo and echo reply). */
 EMBED_INLINE uint16_t icmp_id(const IcmpCtx *c)
 {
-    return idemip_rd16(c->m + IDEMIP_ICMP_OFF_ID);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_ID,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Sequence Number (echo and echo reply). */
 EMBED_INLINE uint16_t icmp_seq(const IcmpCtx *c)
 {
-    return idemip_rd16(c->m + IDEMIP_ICMP_OFF_SEQ);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_SEQ,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Pointer: the octet of the original header the fault was found at (parameter problem). */
@@ -74,25 +80,33 @@ EMBED_INLINE uint8_t icmp_pointer(const IcmpCtx *c)
 /** @brief Gateway Internet Address (redirect). */
 EMBED_INLINE uint32_t icmp_gateway(const IcmpCtx *c)
 {
-    return idemip_rd32(c->m + IDEMIP_ICMP_OFF_GATEWAY);
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_GATEWAY,
+                                .width = MMGR_ENDIAN_32);
 }
 
 /** @brief Originate Timestamp (timestamp and timestamp reply). */
 EMBED_INLINE uint32_t icmp_orig_ts(const IcmpCtx *c)
 {
-    return idemip_rd32(c->m + IDEMIP_ICMP_OFF_ORIG_TS);
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_ORIG_TS,
+                                .width = MMGR_ENDIAN_32);
 }
 
 /** @brief Receive Timestamp (timestamp reply). */
 EMBED_INLINE uint32_t icmp_recv_ts(const IcmpCtx *c)
 {
-    return idemip_rd32(c->m + IDEMIP_ICMP_OFF_RECV_TS);
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_RECV_TS,
+                                .width = MMGR_ENDIAN_32);
 }
 
 /** @brief Transmit Timestamp (timestamp reply). */
 EMBED_INLINE uint32_t icmp_xmit_ts(const IcmpCtx *c)
 {
-    return idemip_rd32(c->m + IDEMIP_ICMP_OFF_XMIT_TS);
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->m + IDEMIP_ICMP_OFF_XMIT_TS,
+                                .width = MMGR_ENDIAN_32);
 }
 
 /** @brief The quoted datagram an error message carries: its internet header, then its data. */
@@ -150,10 +164,12 @@ EMBED_INLINE void icmp_build_echo(const IcmpCtx *c)
 {
     c->w[IDEMIP_ICMP_OFF_TYPE] = c->type;
     c->w[IDEMIP_ICMP_OFF_CODE] = IDEMIP_ICMP_CODE_ECHO;
-    idemip_wr16(c->w + IDEMIP_ICMP_OFF_CKSUM, 0u);
-    idemip_wr16(c->w + IDEMIP_ICMP_OFF_ID, c->id);
-    idemip_wr16(c->w + IDEMIP_ICMP_OFF_SEQ, c->seq);
-    idemip_wr16(c->w + IDEMIP_ICMP_OFF_CKSUM, idemip_icmp_cksum_compute(c->w, c->len));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ICMP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ICMP_OFF_ID, .val = c->id, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ICMP_OFF_SEQ, .val = c->seq,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ICMP_OFF_CKSUM,
+               .val = idemip_icmp_cksum_compute(c->w, c->len), .width = MMGR_ENDIAN_16);
 }
 
 /**
@@ -182,9 +198,11 @@ EMBED_INLINE void icmp_build_error(const IcmpCtx *c)
 {
     c->w[IDEMIP_ICMP_OFF_TYPE] = c->type;
     c->w[IDEMIP_ICMP_OFF_CODE] = c->code;
-    idemip_wr16(c->w + IDEMIP_ICMP_OFF_CKSUM, 0u);
-    idemip_wr32(c->w + IDEMIP_ICMP_OFF_UNUSED, c->word);
-    idemip_wr16(c->w + IDEMIP_ICMP_OFF_CKSUM, idemip_icmp_cksum_compute(c->w, c->len));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ICMP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ICMP_OFF_UNUSED, .val = c->word,
+               .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ICMP_OFF_CKSUM,
+               .val = idemip_icmp_cksum_compute(c->w, c->len), .width = MMGR_ENDIAN_16);
 }
 
 /**

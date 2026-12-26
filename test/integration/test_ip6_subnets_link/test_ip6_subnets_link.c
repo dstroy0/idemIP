@@ -149,7 +149,8 @@ void test_the_rest_of_a_delegated_prefix_has_no_route(void)
         nd->tick_args.now_ms = g_now;
         uint8_t option[16] = {IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, 2u};
         option[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX_LEN] = 64u;
-        idemip_wr32(option + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME, 1800u);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = option + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME, .val = 1800u,
+                   .width = MMGR_ENDIAN_32);
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = option + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX,
                    .src = subnet(g_first, 5u), .bytes = 8u);
         nd->route_args = (Nd6RouteArgs){.router = g_provider, .option = option, .len = sizeof option};

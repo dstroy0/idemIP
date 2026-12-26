@@ -12,8 +12,8 @@
 
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IRDP_ROUTER
 
+#include "endian/endian.h"
 #include "src/checksum.h"
-#include "src/endian.h"
 #include "src/ip/ip4_addr.h"
 #include "src/ip/ipv4.h"
 #include "src/ms.h"
@@ -437,9 +437,10 @@ void idemip_irdp_router_build(uint8_t *work)
     uint8_t at = irdp_next(list, count, ctx->kind, ctx->cursor);
     while (at < count && cap - len >= IDEMIP_IRDP_ENTRY_BYTES)
     {
-        idemip_wr32(out + len, list[at].addr);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + len, .val = list[at].addr, .width = MMGR_ENDIAN_32);
         // Explicit cast keeps the bits of the signed value, which goes out in two's complement
-        idemip_wr32(out + len + 4u, (uint32_t)list[at].preference);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + len + 4u, .val = (uint32_t)list[at].preference,
+                   .width = MMGR_ENDIAN_32);
         len += IDEMIP_IRDP_ENTRY_BYTES;
         written++;
         // Explicit cast narrows the index, which the count of the list holds in one octet
@@ -450,11 +451,12 @@ void idemip_irdp_router_build(uint8_t *work)
     io->dst = to_broadcast ? IDEMIP_IRDP_BROADCAST : IDEMIP_IRDP_ALL_SYSTEMS;
     out[0] = (uint8_t)IDEMIP_IRDP_ADVERTISEMENT;
     out[1] = 0u;
-    idemip_wr16(out + 2u, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + 2u, .val = 0u, .width = MMGR_ENDIAN_16);
     out[IDEMIP_IRDP_OFF_COUNT] = written;
     out[IDEMIP_IRDP_OFF_WORDS] = (uint8_t)IDEMIP_IRDP_ENTRY_WORDS;
-    idemip_wr16(out + IDEMIP_IRDP_OFF_LIFETIME, periodic ? irdp_lifetime_s(ctx->cfg) : 0u);
-    idemip_wr16(out + 2u, idemip_cksum(out, len));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_IRDP_OFF_LIFETIME,
+               .val = periodic ? irdp_lifetime_s(ctx->cfg) : 0u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + 2u, .val = idemip_cksum(out, len), .width = MMGR_ENDIAN_16);
     ctx->cursor = at;
     if (at == count)
     {

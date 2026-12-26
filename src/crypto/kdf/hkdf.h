@@ -63,7 +63,6 @@ typedef struct
  * has
  *                           @p digest octets, and @p info
  * @var HkdfNs::expand_label RFC 8446 sec 7.1: write @p out_len octets at @p out from the operands
- * @var HkdfNs::wipe         zero the working set, so nothing of a key stays in it
  *
  * An entry that returns EMBED_FALSE writes nothing at its output.
  */
@@ -74,9 +73,8 @@ typedef struct
     embed_bool (*expand)(uint8_t *work, size_t digest, const uint8_t *prk, const uint8_t *info, size_t info_len,
                          uint8_t *out, size_t out_len);
     embed_bool (*expand_label)(uint8_t *work, size_t digest, const HkdfLabel *label, uint8_t *out, size_t out_len);
-    void (*wipe)(uint8_t *work);
 } HkdfNs;
-EMBED_TABLE_LAYOUT(HkdfNs, extract, expand, expand_label, wipe);
+EMBED_TABLE_LAYOUT(HkdfNs, extract, expand, expand_label);
 
 /** @name The entries the table points at.
  *  @{ */
@@ -85,14 +83,12 @@ embed_bool idemip_hkdf_extract(uint8_t *work, size_t digest, const uint8_t *salt
 embed_bool idemip_hkdf_expand(uint8_t *work, size_t digest, const uint8_t *prk, const uint8_t *info, size_t info_len,
                               uint8_t *out, size_t out_len);
 embed_bool idemip_hkdf_expand_label(uint8_t *work, size_t digest, const HkdfLabel *label, uint8_t *out, size_t out_len);
-void idemip_hkdf_wipe(uint8_t *work);
 /** @} */
 
 EMBED_TABLE_STORAGE HkdfNs hkdf EMBED_UNUSED = {
     .extract = idemip_hkdf_extract,
     .expand = idemip_hkdf_expand,
     .expand_label = idemip_hkdf_expand_label,
-    .wipe = idemip_hkdf_wipe,
 };
 
 EMBED_END_DECLS

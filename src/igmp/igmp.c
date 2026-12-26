@@ -786,7 +786,10 @@ static void igmp_record(IgmpGroupFields *g, const uint8_t *sources, uint16_t nsr
 {
     for (uint16_t k = 0u; k < nsrc; k++)
     {
-        const uint32_t s = idemip_rd32(sources + ((size_t)k * IDEMIP_IGMP_ADDR_LEN));
+        // Explicit cast narrows the read to its width.
+        const uint32_t s =
+            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = sources + ((size_t)k * IDEMIP_IGMP_ADDR_LEN),
+                                 .width = MMGR_ENDIAN_32);
         if (g->mode == IDEMIP_IGMP_INCLUDE && !igmp_has(g->src, g->src_count, s))
         {
             continue;
@@ -825,7 +828,11 @@ static embed_bool igmp_any_queried(const IgmpGroupFields *g, const uint8_t *sour
 {
     for (uint16_t k = 0u; k < nsrc; k++)
     {
-        if (igmp_has(g->src, g->src_count, idemip_rd32(sources + ((size_t)k * IDEMIP_IGMP_ADDR_LEN))))
+        // Explicit cast narrows the read to its width.
+        if (igmp_has(g->src, g->src_count,
+                     (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                          .src = sources + ((size_t)k * IDEMIP_IGMP_ADDR_LEN),
+                                          .width = MMGR_ENDIAN_32)))
         {
             return EMBED_TRUE;
         }
@@ -951,19 +958,21 @@ static size_t igmp_rec_put(uint8_t *p, uint8_t type, const IgmpGroupFields *g, c
 {
     p[IDEMIP_IGMP_OFF_REC_TYPE] = type;
     p[IDEMIP_IGMP_OFF_REC_AUX] = 0u;
-    idemip_wr32(p + IDEMIP_IGMP_OFF_REC_ADDR, g->group);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = p + IDEMIP_IGMP_OFF_REC_ADDR, .val = g->group,
+               .width = MMGR_ENDIAN_32);
     size_t at = IDEMIP_IGMP_REC_HDR;
     uint16_t count = 0u;
     for (uint8_t k = 0u; k < n; k++)
     {
         if (igmp_picked(g, rows[k], pick))
         {
-            idemip_wr32(p + at, rows[k]);
+            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = p + at, .val = rows[k], .width = MMGR_ENDIAN_32);
             at += IDEMIP_IGMP_ADDR_LEN;
             count++;
         }
     }
-    idemip_wr16(p + IDEMIP_IGMP_OFF_REC_NSRC, count);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = p + IDEMIP_IGMP_OFF_REC_NSRC, .val = count,
+               .width = MMGR_ENDIAN_16);
     return at;
 }
 
@@ -1163,10 +1172,13 @@ void idemip_igmp_write(uint8_t *work)
     io->status = IDEMIP_OK;
     out[IDEMIP_IGMP_OFF_TYPE] = (uint8_t)IDEMIP_IGMP_TYPE_REPORT_V3;
     out[IDEMIP_IGMP_OFF_MAX_RESP] = 0u;
-    idemip_wr16(out + IDEMIP_IGMP_OFF_CKSUM, 0u);
-    idemip_wr16(out + IDEMIP_IGMP_OFF_V3_RESERVED, 0u);
-    idemip_wr16(out + IDEMIP_IGMP_OFF_V3_NREC, nrec);
-    idemip_wr16(out + IDEMIP_IGMP_OFF_CKSUM, idemip_cksum(out, at));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_IGMP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_IGMP_OFF_V3_RESERVED, .val = 0u,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_IGMP_OFF_V3_NREC, .val = nrec,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_IGMP_OFF_CKSUM, .val = idemip_cksum(out, at),
+               .width = MMGR_ENDIAN_16);
     io->out_len = at;
     io->dest = IDEMIP_IGMP_V3_ROUTERS;
 }
@@ -1185,9 +1197,12 @@ static embed_bool igmp_hold(uint8_t *work)
         const IdemIpIgmpType report = io->report_v1 ? IDEMIP_IGMP_TYPE_REPORT_V1 : IDEMIP_IGMP_TYPE_REPORT_V2;
         out[IDEMIP_IGMP_OFF_TYPE] = (uint8_t)(io->send_leave ? IDEMIP_IGMP_TYPE_LEAVE : report);
         out[IDEMIP_IGMP_OFF_MAX_RESP] = 0u;
-        idemip_wr16(out + IDEMIP_IGMP_OFF_CKSUM, 0u);
-        idemip_wr32(out + IDEMIP_IGMP_OFF_GROUP, io->group);
-        idemip_wr16(out + IDEMIP_IGMP_OFF_CKSUM, idemip_cksum(out, IDEMIP_IGMP_MSG_LEN));
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_IGMP_OFF_CKSUM, .val = 0u,
+                   .width = MMGR_ENDIAN_16);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_IGMP_OFF_GROUP, .val = io->group,
+                   .width = MMGR_ENDIAN_32);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + IDEMIP_IGMP_OFF_CKSUM,
+                   .val = idemip_cksum(out, IDEMIP_IGMP_MSG_LEN), .width = MMGR_ENDIAN_16);
         ctx->held_len = (uint16_t)IDEMIP_IGMP_MSG_LEN;
         ctx->held_dst = io->send_leave ? IDEMIP_IGMP_ALL_ROUTERS : io->group;
         ctx->held_netif = io->netif;
@@ -1226,7 +1241,8 @@ static void igmp_send(uint8_t *work, uint32_t now_ms)
         return;
     }
     OutputIo *const send = IDEMIP_OUTPUT_IO(ctx->output);
-    IgmpIo result = *io;
+    IgmpIo result;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &result, .src = io, .bytes = sizeof result);
     result.send_report = EMBED_FALSE;
     result.send_leave = EMBED_FALSE;
     result.send_v3 = EMBED_FALSE;
@@ -1254,7 +1270,7 @@ static void igmp_send(uint8_t *work, uint32_t now_ms)
         ctx->held_len = 0u;
         held = EMBED_FALSE;
     }
-    *io = result;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = io, .src = &result, .bytes = sizeof *io);
 }
 
 // The timers and each change of a membership wait for a message that waits, so none is lost and they keep their order.
@@ -1876,7 +1892,9 @@ uint32_t idemip_igmp_msg_qqi_s(const uint8_t *m)
 // in the Query."
 uint16_t idemip_igmp_msg_nsrc(const uint8_t *m)
 {
-    return idemip_rd16(m + IDEMIP_IGMP_OFF_NSRC);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = m + IDEMIP_IGMP_OFF_NSRC,
+                                .width = MMGR_ENDIAN_16);
 }
 
 // RFC 9776 sec 4.1.9: the first Source Address, with the others behind it.

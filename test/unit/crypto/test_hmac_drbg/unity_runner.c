@@ -19,7 +19,7 @@ extern void test_a_draw_uses_the_personalization_string(void);
 extern void test_the_known_answer_test_comes_again(void);
 extern void test_a_draw_with_no_entropy(void);
 extern void test_what_the_generator_refuses(void);
-extern void test_the_self_test_and_the_wipe(void);
+extern void test_the_self_test_leaves_no_instantiation(void);
 
 
 /*=======Mock Management=====*/
@@ -92,7 +92,7 @@ int main(void)
   run_test(test_the_known_answer_test_comes_again, "test_the_known_answer_test_comes_again", 441);
   run_test(test_a_draw_with_no_entropy, "test_a_draw_with_no_entropy", 458);
   run_test(test_what_the_generator_refuses, "test_what_the_generator_refuses", 514);
-  run_test(test_the_self_test_and_the_wipe, "test_the_self_test_and_the_wipe", 596);
+  run_test(test_the_self_test_leaves_no_instantiation, "test_the_self_test_leaves_no_instantiation", 589);
 
   return UNITY_END();
 }

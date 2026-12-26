@@ -8,10 +8,10 @@
 
 #include "src/idemip_config.h" // the entry point: the widths
 
+#include "endian/endian.h"
 #include "src/aes_cmac.h"
 #include "src/crypto/cipher/aes.h"
 #include "src/crypto/mix.h"
-#include "src/endian.h"
 
 EMBED_BEGIN_DECLS
 
@@ -48,11 +48,12 @@ static void aes_cmac_fold(AesCmacWork *set)
 // is all ones or all zeros, so no branch depends on the key.
 static void aes_cmac_double(uint8_t *value)
 {
-    const uint64_t high = idemip_rd64(value);
-    const uint64_t low = idemip_rd64(value + 8);
+    const uint64_t high = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value, .width = MMGR_ENDIAN_64);
+    const uint64_t low = EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value + 8, .width = MMGR_ENDIAN_64);
     const uint64_t mask = 0u - (high >> 63);
-    idemip_wr64(value, (high << 1) | (low >> 63));
-    idemip_wr64(value + 8, (low << 1) ^ (mask & 0x87u));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = value, .val = (high << 1) | (low >> 63), .width = MMGR_ENDIAN_64);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = value + 8, .val = (low << 1) ^ (mask & 0x87u),
+               .width = MMGR_ENDIAN_64);
 }
 
 // SP 800-38B sec 6.2 step 5, the chain value of zeros. Sec 5.2: "The underlying block cipher shall be approved". This
@@ -115,14 +116,6 @@ const uint8_t *idemip_aes_cmac_finish(uint8_t *work)
     aes_cmac_fold(set);
     aes_cmac_cipher(set);
     return set->chain;
-}
-
-// SP 800-38B sec 5.3: "Any intermediate value in the computation of the subkey, in particular, CIPHK(0b), shall also be
-// secret." Sec 6.1 has the rule again: "any intermediate value in the computation of the subkey, in particular,
-// CIPHK(0b), shall be secret". The working set is the one place that holds them.
-void idemip_aes_cmac_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_AES_CMAC_WORK_BYTES);
 }
 
 EMBED_END_DECLS

@@ -82,15 +82,3 @@ void test_each_cut_of_a_message_gives_one_digest(void)
         TEST_ASSERT_EQUAL_HEX8_ARRAY(SUITE[6].digest, md4.finish(WORK), IDEMIP_MD4_LEN);
     }
 }
-
-void test_wipe_clears_the_working_set(void)
-{
-    md4.begin(WORK);
-    md4.take(WORK, (const uint8_t *)SUITE[6].text, 80u);
-    (void)md4.finish(WORK);
-    md4.wipe(WORK);
-    for (size_t i = 0u; i < IDEMIP_MD4_WORK_BYTES; i++)
-    {
-        TEST_ASSERT_EQUAL_HEX8(0u, WORK[i]);
-    }
-}

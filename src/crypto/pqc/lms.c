@@ -18,7 +18,6 @@
 #if IDEMIP_ENABLE_LMS
 
 #include "endian/endian.h"
-#include "src/endian.h"
 
 EMBED_BEGIN_DECLS
 
@@ -130,8 +129,10 @@ static embed_bool lms_key(const uint8_t *key, size_t len, LmsKey *out)
     {
         return EMBED_FALSE;
     }
-    out->tree_type = idemip_rd32(key);
-    out->once_type = idemip_rd32(key + 4u);
+    // Explicit cast narrows the read to its width.
+    out->tree_type = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = key, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    out->once_type = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = key + 4u, .width = MMGR_ENDIAN_32);
     // A type below the first one wraps, and is then above the last one.
     const uint32_t tree = out->tree_type - LMS_TREE_FIRST;
     const uint32_t once = out->once_type - LMS_OTS_FIRST;
@@ -159,11 +160,18 @@ static embed_bool lms_key(const uint8_t *key, size_t len, LmsKey *out)
 static void lms_begin(LmsWork *set, const LmsKey *key, uint8_t *hash, uint32_t number, uint32_t domain)
 {
     lms_copy(set->step, key->name, LMS_NAME_LEN);
-    idemip_wr32(set->step + LMS_AT_NUMBER, number);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->step + LMS_AT_NUMBER, .val = number,
+               .width = MMGR_ENDIAN_32);
     EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->step + LMS_AT_DOMAIN, .val = domain,
                .width = MMGR_ENDIAN_16);
     idemip_tree_hash_begin(hash, key->hash);
     idemip_tree_hash_take(hash, key->hash, set->step, LMS_AT_STEP);
+}
+
+// The power of two that a digit of @p bits bits is: 0 for 1, 1 for 2, 2 for 4 and 3 for 8.
+static uint32_t lms_power(uint32_t bits)
+{
+    return (bits >> 1) - (bits >> 3);
 }
 
 // The digit @p index of the digest, with the high bits first.
@@ -171,12 +179,13 @@ static void lms_begin(LmsWork *set, const LmsKey *key, uint8_t *hash, uint32_t n
 // RFC 8554 sec 3.1.3: "If i is larger than the number of w-bit values in S, then coef(S, i, w) is undefined, and an
 // attempt to compute that value MUST raise an error." The two asserts below the types stop such a build.
 //
-// A digit has 1, 2, 4 or 8 bits. Thus each one is in one octet.
+// A digit has 1, 2, 4 or 8 bits. Thus each one is in one octet, and the digits of an octet are 2 to the power @c each.
 static uint32_t lms_digit(const uint8_t *digest, uint32_t index, uint32_t bits)
 {
-    const uint32_t each = 8u / bits;
-    const uint32_t down = bits * (each - 1u - (index % each));
-    return ((uint32_t)digest[index / each] >> down) & ((1u << bits) - 1u);
+    const uint32_t each = 3u - lms_power(bits);
+    const uint32_t last = (1u << each) - 1u;
+    const uint32_t down = bits * (last - (index & last));
+    return ((uint32_t)digest[index >> each] >> down) & ((1u << bits) - 1u);
 }
 
 // Hash the message, and write the checksum of the digits behind the digest.
@@ -194,7 +203,7 @@ static void lms_digest(LmsWork *set, const LmsKey *key, uint32_t leaf, const uin
     const uint32_t bits = key->once->bits;
     const uint32_t last = (1u << bits) - 1u;
     uint32_t sum = 0u;
-    for (uint32_t index = 0u; index < ((8u * size) / bits); index++)
+    for (uint32_t index = 0u; index < ((8u * size) >> lms_power(bits)); index++)
     {
         sum += last - lms_digit(set->digest, index, bits);
     }
@@ -250,12 +259,18 @@ static void lms_once(LmsWork *set, const LmsKey *key, uint32_t leaf, const uint8
 static embed_bool lms_check(LmsWork *set, const LmsKey *key, const uint8_t *message, size_t message_len,
                             const uint8_t *signature, size_t len)
 {
-    if (len != key->signature_len || idemip_rd32(signature + 4u) != key->once_type ||
-        idemip_rd32(signature + 4u + key->once_len) != key->tree_type)
+    // Explicit cast narrows the read to its width.
+    if (len != key->signature_len ||
+        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = signature + 4u, .width = MMGR_ENDIAN_32) !=
+            key->once_type ||
+        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = signature + 4u + key->once_len,
+                             .width = MMGR_ENDIAN_32) != key->tree_type)
     {
         return EMBED_FALSE;
     }
-    const uint32_t leaf = idemip_rd32(signature);
+    // Explicit cast narrows the read to its width.
+    const uint32_t leaf =
+        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = signature, .width = MMGR_ENDIAN_32);
     if ((leaf >> key->height) != 0u)
     {
         return EMBED_FALSE;
@@ -308,8 +323,11 @@ embed_bool idemip_lms_verify_hss(uint8_t *work, const uint8_t *key, size_t key_l
     {
         return EMBED_FALSE;
     }
-    const uint32_t levels = idemip_rd32(key);
-    const uint32_t below = idemip_rd32(signature);
+    // Explicit cast narrows the read to its width.
+    const uint32_t levels = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = key, .width = MMGR_ENDIAN_32);
+    // Explicit cast narrows the read to its width.
+    const uint32_t below =
+        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = signature, .width = MMGR_ENDIAN_32);
     LmsKey own;
     if (levels == 0u || levels > IDEMIP_HSS_LEVELS_MAX || below != (levels - 1u) ||
         !lms_key(key + 4u, key_len - 4u, &own))

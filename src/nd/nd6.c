@@ -601,7 +601,7 @@ static uint8_t nd6_create_neighbor(uint8_t *work, const uint8_t *addr, const uin
         return IDEMIP_ND6_NONE;
     }
     Nd6Neighbor *n = ND6_NEIGHBOR_AT(work, i);
-    *n = (Nd6Neighbor){0};
+    mmgr_buf_zero(n, sizeof *n);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = n->addr, .at = addr, .size = IDEMIP_IP6_ADDR_LEN);
     n->pending_head = IDEMIP_ND6_NONE;
     n->state = state;
@@ -742,7 +742,7 @@ static void nd6_drop_router(uint8_t *work, uint8_t ri)
     Nd6Ctx *ctx = ND6_CTX(work);
     Nd6Router *r = ND6_ROUTER_AT(work, ri);
     const uint8_t ni = nd6_neighbor_lookup(work, r->addr);
-    *r = (Nd6Router){0};
+    mmgr_buf_zero(r, sizeof *r);
     // Not measured on the empty arm: the count rises with the router that this call gives back, so
     // it cannot be at zero while one is in hand. It is written because the count is what
     // the entries read to report a table as full, and a count that wrapped would report every one
@@ -968,7 +968,7 @@ static uint8_t nd6_router_take(uint8_t *work, const uint8_t *addr)
         {
             continue;
         }
-        *r = (Nd6Router){0};
+        mmgr_buf_zero(r, sizeof *r);
         r->used = EMBED_TRUE;
         r->rank = (uint8_t)ND6_RANK_MEDIUM;
         EMBED_CALL(proxim.read, ProximusCfg, .dst = r->addr, .at = addr, .size = IDEMIP_IP6_ADDR_LEN);
@@ -1044,7 +1044,7 @@ static void nd6_drop_route(uint8_t *work, uint8_t k)
     Nd6Ctx *ctx = ND6_CTX(work);
     Nd6Route *rt = ND6_ROUTE_AT(work, k);
     nd6_drop_destinations_under(work, rt->prefix, rt->prefix_len);
-    *rt = (Nd6Route){0};
+    mmgr_buf_zero(rt, sizeof *rt);
     // Not measured on the empty arm: the count rises with the route that this call gives back, so it
     // cannot be at zero while one is in hand. It is written because the count is what the
     // entries read to report a table as full, and a count that wrapped would report every one of
@@ -1154,7 +1154,7 @@ static void nd6_free_neighbor(uint8_t *work, uint8_t ni)
     Nd6Ctx *ctx = ND6_CTX(work);
     Nd6Neighbor *n = ND6_NEIGHBOR_AT(work, ni);
     nd6_drop_destinations_via(work, ni);
-    *n = (Nd6Neighbor){0};
+    mmgr_buf_zero(n, sizeof *n);
     n->pending_head = IDEMIP_ND6_NONE;
     // Not measured on the empty arm: the count rises with the neighbor that is being given back
     // here, so it cannot be at zero while one is in hand. It is written because the count is what
@@ -1526,7 +1526,7 @@ static uint8_t nd6_destination_add(uint8_t *work, const uint8_t *dst, const uint
     Nd6Ctx *const ctx = ND6_CTX(work);
     const uint8_t index = nd6_destination_slot(work);
     Nd6Destination *const d = ND6_DESTINATION_AT(work, index);
-    *d = (Nd6Destination){0};
+    mmgr_buf_zero(d, sizeof *d);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = d->dst, .at = dst, .size = IDEMIP_IP6_ADDR_LEN);
 #if IDEMIP_ENABLE_ND6_SOURCE_ROUTER
     if (src != NULL)
@@ -1778,7 +1778,7 @@ void idemip_nd6_prefix_set(uint8_t *work)
             return;
         }
         Nd6Prefix *p = ND6_PREFIX_AT(work, i);
-        *p = (Nd6Prefix){0};
+        mmgr_buf_zero(p, sizeof *p);
         EMBED_CALL(proxim.read, ProximusCfg, .dst = p->prefix, .at = a->prefix, .size = IDEMIP_IP6_ADDR_LEN);
         p->prefix_len = a->prefix_len;
         p->used = EMBED_TRUE;
@@ -2026,7 +2026,10 @@ void idemip_nd6_route_set(uint8_t *work)
     }
     const uint8_t rank = nd6_rank(prf);
     const uint8_t prefix_len = a->option[IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX_LEN];
-    const uint32_t lifetime_s = idemip_rd32(a->option + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME);
+    // Explicit cast narrows the read to its width.
+    const uint32_t lifetime_s =
+        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = a->option + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME,
+                             .width = MMGR_ENDIAN_32);
     if (prefix_len == 0u)
     {
         nd6_default_route(work, a->router, lifetime_s, rank);
@@ -2075,7 +2078,7 @@ void idemip_nd6_route_set(uint8_t *work)
             return;
         }
         Nd6Route *fresh = ND6_ROUTE_AT(work, k);
-        *fresh = (Nd6Route){0};
+        mmgr_buf_zero(fresh, sizeof *fresh);
         EMBED_CALL(proxim.read, ProximusCfg, .dst = fresh->prefix, .at = prefix, .size = IDEMIP_IP6_ADDR_LEN);
         EMBED_CALL(proxim.read, ProximusCfg, .dst = fresh->router, .at = a->router, .size = IDEMIP_IP6_ADDR_LEN);
         fresh->prefix_len = prefix_len;
@@ -2119,7 +2122,10 @@ static uint32_t nd6_share_mix(uint32_t hash, const uint8_t *addr)
     uint32_t mixed = hash;
     for (size_t at = 0u; at < IDEMIP_IP6_ADDR_LEN; at += 4u)
     {
-        mixed = (mixed ^ idemip_rd32(addr + at)) * ND6_SHARE_STEP;
+        // Explicit cast narrows the read to its width.
+        mixed =
+            (mixed ^ (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = addr + at, .width = MMGR_ENDIAN_32)) *
+            ND6_SHARE_STEP;
         mixed ^= mixed >> 15;
     }
     return mixed;
@@ -2233,8 +2239,10 @@ static uint8_t nd6_redirect_entry(uint8_t *work, const uint8_t *dst)
             return IDEMIP_ND6_NONE;
         }
     }
-    Nd6Pick live = {0};
-    Nd6Pick dead = {0};
+    Nd6Pick live;
+    mmgr_buf_zero(&live, sizeof live);
+    Nd6Pick dead;
+    mmgr_buf_zero(&dead, sizeof dead);
     nd6_route_search(work, dst, a->redirected_src, &live, &dead);
     if (!live.found || (live.key & ND6_LEVEL_MASK) == ND6_LEVEL_UNKNOWN || nd6_on_link(work, dst, &prefix))
     {
@@ -2305,8 +2313,10 @@ void idemip_nd6_router_select(uint8_t *work)
     // fall back to the RFC 4861 sec 6.3.6 round robin. With no route at all it is ERR: "a type C host
     // SHOULD discard the packet and report a Destination Unreachable/No Route To Destination error".
     ctx->now_ms = io->tick_args.now_ms;
-    Nd6Pick live = {0};
-    Nd6Pick dead = {0};
+    Nd6Pick live;
+    mmgr_buf_zero(&live, sizeof live);
+    Nd6Pick dead;
+    mmgr_buf_zero(&dead, sizeof dead);
     const uint8_t *src = io->router_args.src;
     ctx->share_key = io->router_args.share_key;
     nd6_route_search(work, io->router_args.dst, src, &live, &dead);
@@ -2406,7 +2416,8 @@ static void nd6_view_prefix(uint8_t *work)
     Nd6Io *const io = ND6_IO(work);
     const uint32_t now_ms = ND6_CTX(work)->now_ms;
     const Nd6PrefixArgs *const a = &io->prefix_args;
-    Nd6PrefixView view = {0};
+    Nd6PrefixView view;
+    mmgr_buf_zero(&view, sizeof view);
     view.on_link = a->on_link;
     view.on_link_s = a->on_link ? a->lifetime_s : 0u;
     view.autonomous = nd6_option_autonomous(a);
@@ -2495,7 +2506,7 @@ void idemip_nd6_router_prefix_set(uint8_t *work)
             return;
         }
         Nd6RouterPrefix *e = ND6_ROUTER_PREFIX_AT(work, i);
-        *e = (Nd6RouterPrefix){0};
+        mmgr_buf_zero(e, sizeof *e);
         EMBED_CALL(proxim.read, ProximusCfg, .dst = e->router, .at = a->router, .size = IDEMIP_IP6_ADDR_LEN);
         EMBED_CALL(proxim.read, ProximusCfg, .dst = e->prefix, .at = a->prefix, .size = IDEMIP_IP6_ADDR_LEN);
         e->prefix_len = a->prefix_len;
@@ -2505,7 +2516,7 @@ void idemip_nd6_router_prefix_set(uint8_t *work)
     else if (a->lifetime_s == 0u)
     {
         nd6_drop_destinations_from(work, a->prefix, a->prefix_len);
-        *ND6_ROUTER_PREFIX_AT(work, i) = (Nd6RouterPrefix){0};
+        mmgr_buf_zero(ND6_ROUTER_PREFIX_AT(work, i), sizeof *ND6_ROUTER_PREFIX_AT(work, i));
         io->status = IDEMIP_OK;
         return;
     }
@@ -2860,7 +2871,7 @@ static void nd6_sweep(uint8_t *work)
         Nd6Prefix *p = ND6_PREFIX_AT(work, i);
         if (p->used && !p->infinite && nd6_due(now, p->invalidate_ms))
         {
-            *p = (Nd6Prefix){0};
+            mmgr_buf_zero(p, sizeof *p);
             // Not measured on the empty arm: the count rises with the prefix that is being given back
             // here, so it cannot be at zero while one is in hand. It is written because the count is what
             // the entries read to report a table as full, and a count that wrapped would report every one
@@ -2906,7 +2917,7 @@ static void nd6_sweep(uint8_t *work)
         if (e->used && !e->infinite && nd6_due(now, e->invalidate_ms))
         {
             nd6_drop_destinations_from(work, e->prefix, e->prefix_len);
-            *e = (Nd6RouterPrefix){0};
+            mmgr_buf_zero(e, sizeof *e);
             expired++;
         }
     }

@@ -340,7 +340,10 @@ static void forward_ip4(uint8_t *work)
         forward_count(work, IDEMIP_STAT_IP4_IN_ADDR_ERRORS);
         return;
     }
-    ForwardWay4 way = {.hdr_len = idemip_ip4_hdr_len(args->datagram), .total = idemip_ip4_total_len(args->datagram)};
+    ForwardWay4 way;
+    mmgr_buf_zero(&way, sizeof way);
+    way.hdr_len = idemip_ip4_hdr_len(args->datagram);
+    way.total = idemip_ip4_total_len(args->datagram);
     const size_t head = way.hdr_len + IDEMIP_ICMP_ERR_QUOTE_DATA;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ctx->hdr, .src = args->datagram,
                .bytes = (way.total < head) ? way.total : head);
@@ -372,7 +375,7 @@ static void forward_ip4(uint8_t *work)
     forward_count(work, IDEMIP_STAT_IP4_IN_FORW_DATAGRAMS);
     idemip_ip4_set_ttl(ctx->hdr, decision->ttl);
     idemip_ip4_recksum(ctx->hdr);
-    idemip_wr32(ctx->hop, way.path.next_hop);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ctx->hop, .val = way.path.next_hop, .width = MMGR_ENDIAN_32);
     // The send path counts a datagram that is too long, and refuses it.
     const OutputForwardArgs send = {.hdr = ctx->hdr,
                                     .payload = args->datagram + way.hdr_len,
@@ -489,7 +492,8 @@ static embed_bool forward_source_failed6(uint8_t *work, const Ip6PathArgs *ask)
     if (FORWARD_IFS(work)->check_source6[netif])
     {
         const embed_bool link_local = (embed_bool)(idemip_ip6_addr_type(ask->src) == IDEMIP_IP6_TYPE_LINK_LOCAL);
-        Ip6PathArgs back = *ask;
+        Ip6PathArgs back;
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &back, .src = ask, .bytes = sizeof back);
         back.dst = ask->src;
         back.src = ask->dst;
         back.on = link_local ? netif : (uint8_t)IDEMIP_PATH_NETIF_ANY;
@@ -651,7 +655,7 @@ void idemip_forward_bind(uint8_t *work)
 #endif
     ctx->units = *units;
     ctx->bound = EMBED_TRUE;
-    *FORWARD_IFS(work) = (ForwardIfs){0};
+    mmgr_buf_zero(FORWARD_IFS(work), sizeof *FORWARD_IFS(work));
     io->status = IDEMIP_OK;
 }
 

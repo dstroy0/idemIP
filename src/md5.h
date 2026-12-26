@@ -43,10 +43,9 @@ EMBED_BEGIN_DECLS
  * @var Md5Ns::begin       start a digest
  * @var Md5Ns::take        add @p len octets at @p msg to it
  * @var Md5Ns::finish      close it. The return is the digest, IDEMIP_MD5_LEN octets in the order of the
- *                         wire, in @p work until the next begin or wipe
+ *                         wire, in @p work until the next begin
  * @var Md5Ns::hmac_begin  start an RFC 2104 HMAC under @p key, of any length
  * @var Md5Ns::hmac_finish close it, with the return of finish
- * @var Md5Ns::wipe        zero the working set, so nothing of a key is left in it
  */
 typedef struct
 {
@@ -55,9 +54,8 @@ typedef struct
     const uint8_t *(*finish)(uint8_t *work);
     void (*hmac_begin)(uint8_t *work, const uint8_t *key, size_t len);
     const uint8_t *(*hmac_finish)(uint8_t *work);
-    void (*wipe)(uint8_t *work);
 } Md5Ns;
-EMBED_TABLE_LAYOUT(Md5Ns, begin, take, finish, hmac_begin, hmac_finish, wipe);
+EMBED_TABLE_LAYOUT(Md5Ns, begin, take, finish, hmac_begin, hmac_finish);
 
 /** @name The entries the table points at.
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is
@@ -68,7 +66,6 @@ void idemip_md5_take(uint8_t *work, const uint8_t *msg, size_t len);
 const uint8_t *idemip_md5_finish(uint8_t *work);
 void idemip_md5_hmac_begin(uint8_t *work, const uint8_t *key, size_t len);
 const uint8_t *idemip_md5_hmac_finish(uint8_t *work);
-void idemip_md5_wipe(uint8_t *work);
 /** @} */
 
 /**
@@ -82,7 +79,6 @@ EMBED_TABLE_STORAGE Md5Ns md5 EMBED_UNUSED = {
     .finish = idemip_md5_finish,
     .hmac_begin = idemip_md5_hmac_begin,
     .hmac_finish = idemip_md5_hmac_finish,
-    .wipe = idemip_md5_wipe,
 };
 
 EMBED_END_DECLS

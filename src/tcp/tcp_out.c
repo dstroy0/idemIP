@@ -23,6 +23,7 @@
 #include "src/ip/ipv6_defines.h"
 #include "src/ip/pseudo.h"
 #include "src/netif/netif.h"
+#include "src/scale.h"
 #include "src/tcp/tcp_ao.h"
 #include "src/tcp/tcp_defines.h"
 #include "src/tcp/tcp_in.h"
@@ -594,16 +595,19 @@ static uint16_t tcp_out_put_opts(uint8_t *o, const TcpOutBuildArgs *a, const Tcp
         // RFC 2883 sec 4: "the first block of the SACK option should be a D-SACK block".
         if (ctl->dup_left != ctl->dup_right)
         {
-            idemip_wr32(o + at, ctl->dup_left);
-            idemip_wr32(o + at + 4u, ctl->dup_right);
+            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = o + at, .val = ctl->dup_left, .width = MMGR_ENDIAN_32);
+            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = o + at + 4u, .val = ctl->dup_right,
+                       .width = MMGR_ENDIAN_32);
             at = (uint16_t)(at + IDEMIP_TCP_SACK_BLOCK_LEN);
             blocks--;
         }
 #endif
         for (uint8_t i = 0u; i < blocks; i++)
         {
-            idemip_wr32(o + at, ctl->sack_left[i]);
-            idemip_wr32(o + at + 4u, ctl->sack_right[i]);
+            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = o + at, .val = ctl->sack_left[i],
+                       .width = MMGR_ENDIAN_32);
+            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = o + at + 4u, .val = ctl->sack_right[i],
+                       .width = MMGR_ENDIAN_32);
             at = (uint16_t)(at + IDEMIP_TCP_SACK_BLOCK_LEN);
         }
         n = at;
@@ -713,8 +717,9 @@ static void tcp_out_pmtu_lower(TcpOutIo *io, uint16_t mtu)
 {
     if (mtu < io->ctl.eff_pmtu)
     {
-        // Explicit cast narrows the product over the larger MTU, which is below cwnd
-        io->ctl.cwnd = (uint32_t)(((uint64_t)io->ctl.cwnd * mtu) / io->ctl.eff_pmtu);
+        // Each MTU has 16 bits, so the product of the remainder fits
+        const uint32_t old = io->ctl.eff_pmtu;
+        io->ctl.cwnd = ((io->ctl.cwnd / old) * mtu) + (((io->ctl.cwnd % old) * mtu) / old);
         io->ctl.eff_pmtu = mtu;
         io->ctl.saved_pmtu = 0u;
     }
@@ -910,14 +915,18 @@ void idemip_tcp_out_build(uint8_t *work)
     }
 
     uint8_t *h = a->buf;
-    idemip_wr16(h + IDEMIP_TCP_OFF_SRC_PORT, a->local_port);
-    idemip_wr16(h + IDEMIP_TCP_OFF_DST_PORT, a->remote_port);
-    idemip_wr32(h + IDEMIP_TCP_OFF_SEQ, a->seq);
-    idemip_wr32(h + IDEMIP_TCP_OFF_ACK, ((a->flags & IDEMIP_TCP_ACK) != 0u) ? a->ack : 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = h + IDEMIP_TCP_OFF_SRC_PORT, .val = a->local_port,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = h + IDEMIP_TCP_OFF_DST_PORT, .val = a->remote_port,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = h + IDEMIP_TCP_OFF_SEQ, .val = a->seq, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = h + IDEMIP_TCP_OFF_ACK,
+               .val = ((a->flags & IDEMIP_TCP_ACK) != 0u) ? a->ack : 0u, .width = MMGR_ENDIAN_32);
     // RFC 9293 sec 3.1: Data Offset is "The number of 32-bit words in the TCP header", and Reserved
     // "Must be zero in generated segments".
     uint16_t doff = (uint16_t)((uint16_t)IDEMIP_TCP_DOFF_FROM_BYTES(hdr) << IDEMIP_TCP_DOFF_SHIFT);
-    idemip_wr16(h + IDEMIP_TCP_OFF_OFFS_FLAGS, (uint16_t)(doff | a->flags));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = h + IDEMIP_TCP_OFF_OFFS_FLAGS, .val = (uint16_t)(doff | a->flags),
+               .width = MMGR_ENDIAN_16);
     // RFC 7323 sec 2.3: "The window field (SEG.WND) of every outgoing segment, with the exception of
     // <SYN> segments, MUST be right-shifted by Rcv.Wind.Shift bits."
     uint32_t wnd = a->wnd;
@@ -934,9 +943,11 @@ void idemip_tcp_out_build(uint8_t *work)
     {
         wnd = 0xFFFFu;
     }
-    idemip_wr16(h + IDEMIP_TCP_OFF_WINDOW, (uint16_t)wnd);
-    idemip_wr16(h + IDEMIP_TCP_OFF_CKSUM, 0u);
-    idemip_wr16(h + IDEMIP_TCP_OFF_URGENT, ((a->flags & IDEMIP_TCP_URG) != 0u) ? a->up : 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = h + IDEMIP_TCP_OFF_WINDOW, .val = (uint16_t)wnd,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = h + IDEMIP_TCP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = h + IDEMIP_TCP_OFF_URGENT,
+               .val = ((a->flags & IDEMIP_TCP_URG) != 0u) ? a->up : 0u, .width = MMGR_ENDIAN_16);
     if (opts != 0u)
     {
         (void)tcp_out_put_opts(h + IDEMIP_TCP_OFF_OPTIONS, a, &io->ctl, opts);
@@ -955,7 +966,8 @@ void idemip_tcp_out_build(uint8_t *work)
     {
         return; // a version that names no pseudo-header
     }
-    idemip_wr16(h + IDEMIP_TCP_OFF_CKSUM, idemip_cksum_final(idemip_cksum_accum(sum, h, (size_t)total)));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = h + IDEMIP_TCP_OFF_CKSUM,
+               .val = idemip_cksum_final(idemip_cksum_accum(sum, h, (size_t)total)), .width = MMGR_ENDIAN_16);
     io->res.hdr_len = hdr;
     io->res.built = (uint16_t)total;
     io->status = IDEMIP_OK;
@@ -1130,7 +1142,7 @@ void idemip_tcp_out_ack(uint8_t *work)
     }
     TcpOutIo *io = TCP_OUT_IO(work);
     io->status = IDEMIP_ERR;
-    io->reply = (TcpOutReply){0};
+    mmgr_buf_zero(&io->reply, sizeof io->reply);
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY)
     {
         return;
@@ -1153,7 +1165,7 @@ void idemip_tcp_out_rst(uint8_t *work)
     }
     TcpOutIo *io = TCP_OUT_IO(work);
     io->status = IDEMIP_ERR;
-    io->reply = (TcpOutReply){0};
+    mmgr_buf_zero(&io->reply, sizeof io->reply);
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY)
     {
         return;
@@ -1326,8 +1338,8 @@ void idemip_tcp_out_rtx_restart(uint8_t *work)
 #define TCP_OUT_CUBIC_TENTHS 10u
 #define TCP_OUT_CUBIC_ALPHA 9u
 #define TCP_OUT_CUBIC_ALPHA_ONE 17u
-#define TCP_OUT_CUBIC_K_CUBE 2500000000ull
-#define TCP_OUT_CUBIC_OFFSET_MAX (1u << 21)
+#define TCP_OUT_CUBIC_K_CUBE 2500000000u
+#define TCP_OUT_CUBIC_OFFSET_MAX 2000000u
 #endif
 
 // RFC 5681 sec 3.1 equation (4), "ssthresh = max (FlightSize / 2, 2*SMSS)", at each congestion event.
@@ -1341,15 +1353,16 @@ static uint32_t tcp_out_cc_cut(TcpOutIo *io)
 {
     const uint32_t flight = io->timer_args.flight;
 #if IDEMIP_ENABLE_TCP_CUBIC
-    // Explicit cast narrows 0.7 of a 32-bit FlightSize, which stays below it.
-    const uint32_t cut = (uint32_t)(((uint64_t)flight * TCP_OUT_CUBIC_BETA) / TCP_OUT_CUBIC_TENTHS);
+    // The whole tenths first, and then the tenths of the remainder, so no product passes 32 bits.
+    const uint32_t cut = ((flight / TCP_OUT_CUBIC_TENTHS) * TCP_OUT_CUBIC_BETA) +
+                         (((flight % TCP_OUT_CUBIC_TENTHS) * TCP_OUT_CUBIC_BETA) / TCP_OUT_CUBIC_TENTHS);
     const uint32_t cwnd = io->ctl.cwnd;
     uint32_t w_max = cwnd;
     if (IDEMIP_TCP_CUBIC_FAST_CONVERGENCE != 0u && cwnd < io->ctl.cubic_w_max)
     {
-        // Explicit cast narrows 0.85 of a 32-bit cwnd, which stays below it.
-        w_max =
-            (uint32_t)(((uint64_t)cwnd * (TCP_OUT_CUBIC_TENTHS + TCP_OUT_CUBIC_BETA)) / (2u * TCP_OUT_CUBIC_TENTHS));
+        const uint32_t twentieths = 2u * TCP_OUT_CUBIC_TENTHS;
+        const uint32_t kept = TCP_OUT_CUBIC_TENTHS + TCP_OUT_CUBIC_BETA;
+        w_max = ((cwnd / twentieths) * kept) + (((cwnd % twentieths) * kept) / twentieths);
     }
     io->ctl.cubic_w_max = w_max;
     io->ctl.cubic_cwnd_prior = cwnd;
@@ -1384,43 +1397,77 @@ static void tcp_out_cc_lost(TcpOutIo *io)
 }
 
 #if IDEMIP_ENABLE_TCP_CUBIC
-// The integer cube root of @p value, rounded down, three bits of the radicand at a time.
-static uint32_t tcp_out_cbrt(uint64_t value)
+// The cube of a time of @p time_ms milliseconds, TCP_OUT_CUBIC_OFFSET_MAX at most. The return is the cube over
+// TCP_OUT_CUBIC_K_CUBE, and @p rest is the remainder. The cube is at most 8 * 10^18, so the two have 32 bits.
+static uint32_t tcp_out_cube(uint32_t time_ms, uint32_t *rest)
 {
-    uint64_t rest = value;
-    uint64_t root = 0u;
-    for (int32_t shift = 63; shift >= 0; shift -= 3)
-    {
-        root <<= 1;
-        const uint64_t step = (3u * root * (root + 1u)) + 1u;
-        // Explicit cast widens the shift count to the unsigned width the operator takes.
-        if ((rest >> (uint32_t)shift) >= step)
-        {
-            rest -= step << (uint32_t)shift;
-            root++;
-        }
-    }
-    // Explicit cast narrows the root of a 64-bit value, which is below 2^22.
-    return (uint32_t)root;
+    uint32_t odd = 0u;
+    const uint32_t square = idemip_scale(time_ms, time_ms, 1000u, &odd); // the square over 1000, and what is left of it
+    uint32_t left = (odd * time_ms) / 1000u;
+    const uint32_t whole = idemip_scale(square, time_ms, TCP_OUT_CUBIC_K_CUBE / 1000u, &left);
+    *rest = (left * 1000u) + ((odd * time_ms) % 1000u);
+    return whole;
 }
 
-// RFC 9438 sec 4.2 Figure 1, W_cubic(t) = C * (t - K)^3 + W_max, in octets at @p elapsed milliseconds.
-// The cube in milliseconds, over 10^6, is the cube in seconds times 10^3, so C * SMSS times it is the
-// term times 10^4 over 4. An offset from K of 2^21 milliseconds or more gives a term past any window.
-static uint64_t tcp_out_cubic_w(const TcpOutIo *io, uint64_t elapsed)
+// The most milliseconds t with C * SMSS * t^3 at @p below or less, one bit at a time from the top. C is 0.4, so that is
+// t^3 * SMSS over TCP_OUT_CUBIC_K_CUBE, rounded up.
+static uint32_t tcp_out_cubic_k(uint32_t below, uint32_t smss)
 {
-    const uint64_t k_ms = (uint64_t)io->ctl.cubic_k_ms;
-    const uint64_t offset = (elapsed > k_ms) ? (elapsed - k_ms) : (k_ms - elapsed);
-    uint64_t term = 1ull << 62;
-    if (offset < (uint64_t)TCP_OUT_CUBIC_OFFSET_MAX)
+    uint32_t root = 0u;
+    for (uint32_t bit = 1u << 20; bit != 0u; bit >>= 1)
     {
-        const uint64_t cube = ((offset * offset * offset) / 1000000u) * 4u;
-        term = (cube * (uint64_t)io->timer_args.smss) / 10000u;
+        const uint32_t next = root | bit;
+        if (next > TCP_OUT_CUBIC_OFFSET_MAX)
+        {
+            continue;
+        }
+        uint32_t rest = 0u;
+        const uint32_t whole = tcp_out_cube(next, &rest);
+        uint32_t part = 0u;
+        const uint32_t more = idemip_scale(rest, smss, TCP_OUT_CUBIC_K_CUBE, &part);
+        uint32_t none = 0u;
+        const uint32_t term =
+            idemip_sum(idemip_scale(whole, smss, 1u, &none), idemip_sum(more, (part != 0u) ? 1u : 0u));
+        root = (term <= below) ? next : root;
     }
-    const uint64_t w_max = (uint64_t)io->ctl.cubic_w_max;
-    // K is the cube root of (W_max - cwnd_epoch) / C rounded down, so below K the term stays at or below
-    // W_max - cwnd_epoch, and the difference is cwnd_epoch or more.
-    return (elapsed < k_ms) ? (w_max - term) : (w_max + term);
+    return root;
+}
+
+// How far W_cubic(t) is above @p base at @p elapsed milliseconds, in octets, and 0 where it is not above it.
+//
+// RFC 9438 sec 4.2 Figure 1 has W_cubic(t) = C * (t - K)^3 + W_max. The cube in milliseconds over 10^6, times 4 * SMSS
+// over 10^4, is the term. An offset from K past TCP_OUT_CUBIC_OFFSET_MAX gives a term past any window. The sum of W_max
+// and the term can pass 32 bits, so no value here is that sum.
+static uint32_t tcp_out_cubic_past(const TcpOutIo *io, uint32_t elapsed, uint32_t base)
+{
+    const uint32_t k_ms = io->ctl.cubic_k_ms;
+    const uint32_t w_max = io->ctl.cubic_w_max;
+    const uint32_t offset = (elapsed > k_ms) ? (elapsed - k_ms) : (k_ms - elapsed);
+    uint32_t term = 0xFFFFFFFFu;
+    if (offset < TCP_OUT_CUBIC_OFFSET_MAX)
+    {
+        uint32_t rest = 0u;
+        uint32_t none = 0u;
+        const uint32_t whole = idemip_scale(tcp_out_cube(offset, &rest), io->timer_args.smss, 1u, &none);
+        // The remainder over 10^6 is below 2500, and SMSS has 16 bits.
+        term = idemip_sum(whole, ((rest / 1000000u) * io->timer_args.smss) / 2500u);
+    }
+    if (elapsed < k_ms)
+    {
+        // K is the cube root of (W_max - cwnd_epoch) / C rounded down, so below K the term stays at or below
+        // W_max - cwnd_epoch, and the difference is cwnd_epoch or more.
+        const uint32_t w_cubic = w_max - term;
+        return (w_cubic > base) ? (w_cubic - base) : 0u;
+    }
+    if (term == 0xFFFFFFFFu)
+    {
+        return term; // the term does not fit, so it is past any window
+    }
+    if (w_max >= base)
+    {
+        return idemip_sum(w_max - base, term);
+    }
+    return (term > (base - w_max)) ? (term - (base - w_max)) : 0u;
 }
 
 // The start of a congestion avoidance stage at @p now. sec 4.3: "_W_est_ is set equal to _cwnd_epoch_ at
@@ -1446,8 +1493,7 @@ static void tcp_out_cubic_epoch(TcpOutIo *io, uint32_t now)
     io->ctl.cubic_k_ms = 0u;
     if (io->ctl.cubic_w_max > cwnd)
     {
-        const uint64_t below = (uint64_t)(io->ctl.cubic_w_max - cwnd);
-        io->ctl.cubic_k_ms = tcp_out_cbrt((below * TCP_OUT_CUBIC_K_CUBE) / (uint64_t)io->timer_args.smss);
+        io->ctl.cubic_k_ms = tcp_out_cubic_k(io->ctl.cubic_w_max - cwnd, io->timer_args.smss);
     }
 }
 
@@ -1468,8 +1514,7 @@ static void tcp_out_cubic_ack(TcpOutIo *io, uint32_t acked)
     const uint32_t now = io->timer_args.now_ms;
     const uint32_t smss = io->timer_args.smss;
     const uint32_t cwnd = io->ctl.cwnd;
-    const embed_bool limited =
-        (((uint64_t)io->timer_args.flight + (uint64_t)smss) <= (uint64_t)cwnd) ? EMBED_TRUE : EMBED_FALSE;
+    const embed_bool limited = (embed_bool)(smss <= cwnd && io->timer_args.flight <= (cwnd - smss));
     if ((io->ctl.flags & IDEMIP_TCP_CTL_CUBIC_EPOCH) == 0u)
     {
         if (limited)
@@ -1485,17 +1530,24 @@ static void tcp_out_cubic_ack(TcpOutIo *io, uint32_t acked)
         return;
     }
     io->ctl.cubic_last_ms = now;
-    const uint64_t alpha =
+    // The gain is alpha * SMSS * acked / cwnd, and alpha is 9 or 17 of 17. The product over cwnd comes first, as a
+    // quotient and a remainder. Each of them then takes alpha, and what one division leaves goes into the next.
+    const uint32_t alpha =
         (io->ctl.cubic_w_est >= io->ctl.cubic_cwnd_prior) ? TCP_OUT_CUBIC_ALPHA_ONE : TCP_OUT_CUBIC_ALPHA;
-    const uint64_t per = (uint64_t)TCP_OUT_CUBIC_ALPHA_ONE * (uint64_t)cwnd;
-    const uint64_t gain = (alpha * (uint64_t)acked * (uint64_t)smss) +
-                          ((uint64_t)io->ctl.cubic_est_rem * (uint64_t)TCP_OUT_CUBIC_ALPHA_ONE);
-    const uint64_t w_est = (uint64_t)io->ctl.cubic_w_est + (gain / per);
-    // Explicit casts narrow W_est, held to the 32-bit window, and the remainder, which is below cwnd.
-    io->ctl.cubic_w_est = (w_est > 0xFFFFFFFFull) ? 0xFFFFFFFFu : (uint32_t)w_est;
-    io->ctl.cubic_est_rem = (uint32_t)((gain % per) / TCP_OUT_CUBIC_ALPHA_ONE);
-    const uint64_t elapsed = (uint64_t)(now - io->ctl.cubic_epoch_ms);
-    if (tcp_out_cubic_w(io, elapsed) < (uint64_t)io->ctl.cubic_w_est)
+    uint32_t rest = 0u;
+    const uint32_t gain = idemip_scale(smss, acked, cwnd, &rest);
+    uint32_t left = 0u;
+    uint32_t w_est = idemip_sum(io->ctl.cubic_w_est, idemip_scale(gain, alpha, TCP_OUT_CUBIC_ALPHA_ONE, &left));
+    uint32_t carried = 0u;
+    const uint32_t of_quotient = idemip_scale(left, cwnd, TCP_OUT_CUBIC_ALPHA_ONE, &carried);
+    const uint32_t of_rest = idemip_scale(rest, alpha, TCP_OUT_CUBIC_ALPHA_ONE, &carried);
+    // The two parts go over cwnd with the remainder of W_est, which can be past cwnd where the MTU came down.
+    w_est = idemip_sum(w_est, idemip_scale(of_quotient, 1u, cwnd, &io->ctl.cubic_est_rem));
+    w_est = idemip_sum(w_est, idemip_scale(of_rest, 1u, cwnd, &io->ctl.cubic_est_rem));
+    io->ctl.cubic_w_est = w_est;
+    const uint32_t elapsed = now - io->ctl.cubic_epoch_ms;
+    // W_est starts at a cwnd that is not zero, and it never falls.
+    if (tcp_out_cubic_past(io, elapsed, io->ctl.cubic_w_est - 1u) == 0u)
     {
         if (io->ctl.cubic_w_est > cwnd)
         {
@@ -1504,16 +1556,11 @@ static void tcp_out_cubic_ack(TcpOutIo *io, uint32_t acked)
         io->ctl.cubic_cwnd_rem = 0u;
         return;
     }
-    const uint64_t lower = (uint64_t)cwnd;
-    const uint64_t upper = lower + (lower >> 1);
-    uint64_t target = tcp_out_cubic_w(io, elapsed + (uint64_t)io->ctl.srtt);
-    target = (target < lower) ? lower : target;
-    target = (target > upper) ? upper : target;
-    const uint64_t step = ((target - lower) * (uint64_t)acked) + (uint64_t)io->ctl.cubic_cwnd_rem;
-    const uint64_t grown = lower + (step / lower);
-    // Explicit casts narrow cwnd, held to the 32-bit window, and the remainder, which is below cwnd.
-    io->ctl.cwnd = (grown > 0xFFFFFFFFull) ? 0xFFFFFFFFu : (uint32_t)grown;
-    io->ctl.cubic_cwnd_rem = (uint32_t)(step % lower);
+    // The target less cwnd, which the two bounds of the target hold from 0 to half of cwnd.
+    const uint32_t half = cwnd >> 1;
+    const uint32_t past = tcp_out_cubic_past(io, idemip_sum(elapsed, io->ctl.srtt), cwnd);
+    const uint32_t step = idemip_scale((past < half) ? past : half, acked, cwnd, &io->ctl.cubic_cwnd_rem);
+    io->ctl.cwnd = idemip_sum(cwnd, step);
 }
 #endif
 
@@ -2122,8 +2169,11 @@ static void tcp_out_prr_step(TcpOutIo *io, uint32_t delivered, uint32_t inflight
     if ((uint64_t)inflight > ssthresh && io->ctl.prr_recover_fs != 0u)
     {
         // "out = DIV_ROUND_UP(prr_delivered * ssthresh, RecoverFS)", and "SndCnt = out - prr_out"
-        const uint64_t fs = (uint64_t)io->ctl.prr_recover_fs;
-        const uint64_t out = ((prr_delivered * ssthresh) + fs - 1u) / fs;
+        // The whole multiples of RecoverFS come first. So the quotient of the rest is at most ssthresh, and it fits.
+        const uint32_t recover_fs = io->ctl.prr_recover_fs;
+        uint32_t rest = recover_fs - 1u;
+        const uint64_t out = ((uint64_t)(io->ctl.prr_delivered / recover_fs) * ssthresh) +
+                             idemip_scale(io->ctl.prr_delivered % recover_fs, io->ctl.ssthresh, recover_fs, &rest);
         snd_cnt = (out > prr_out) ? (out - prr_out) : 0u;
     }
     else
@@ -3382,7 +3432,7 @@ void idemip_tcp_out_keep_expire(uint8_t *work)
     }
     TcpOutIo *io = TCP_OUT_IO(work);
     io->status = IDEMIP_ERR;
-    io->reply = (TcpOutReply){0};
+    mmgr_buf_zero(&io->reply, sizeof io->reply);
     io->res.keep_probe = EMBED_FALSE;
     io->res.keep_dead = EMBED_FALSE;
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY)
@@ -3430,7 +3480,7 @@ void idemip_tcp_out_delack_expire(uint8_t *work)
     }
     TcpOutIo *io = TCP_OUT_IO(work);
     io->status = IDEMIP_ERR;
-    io->reply = (TcpOutReply){0};
+    mmgr_buf_zero(&io->reply, sizeof io->reply);
     io->res.delack = EMBED_FALSE;
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY)
     {
@@ -3628,7 +3678,7 @@ void idemip_tcp_out_wnd_open(uint8_t *work)
     }
     TcpOutIo *io = TCP_OUT_IO(work);
     io->status = IDEMIP_ERR;
-    io->reply = (TcpOutReply){0};
+    mmgr_buf_zero(&io->reply, sizeof io->reply);
     io->res.wnd_update = EMBED_FALSE;
 #if IDEMIP_ENABLE_TCP_RCV_SWS
     const TcpOutWndArgs *const args = &io->wnd_args;
@@ -4044,7 +4094,8 @@ void idemip_tcp_out_mss(uint8_t *work)
     const uint32_t fallback = v6 ? (uint32_t)IDEMIP_IPV6_DEFAULT_SEND_MSS : (uint32_t)IDEMIP_IPV4_DEFAULT_SEND_MSS;
     const uint32_t send_mss = (m->send_mss != 0u) ? (uint32_t)m->send_mss : fallback;
     // A data segment carries no SYN, so the encoder leaves out the kinds that only a SYN carries.
-    TcpOutBuildArgs seg = {0};
+    TcpOutBuildArgs seg;
+    mmgr_buf_zero(&seg, sizeof seg);
     seg.flags = (uint16_t)IDEMIP_TCP_ACK;
     seg.opts = m->opts;
 #if IDEMIP_ENABLE_TCP_ACCECN
@@ -4090,7 +4141,12 @@ void idemip_tcp_out_bind(uint8_t *work)
     }
     const TcpOutBindArgs *const units = &io->bind_args;
     const embed_bool whole = (embed_bool)(units->output != NULL && units->tcp_pcb != NULL && units->netif != NULL);
-    TCP_OUT_CTX(work)->units = whole ? *units : (TcpOutBindArgs){0};
+    mmgr_buf_zero(&TCP_OUT_CTX(work)->units, sizeof TCP_OUT_CTX(work)->units);
+    if (whole)
+    {
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &TCP_OUT_CTX(work)->units, .src = units,
+                   .bytes = sizeof TCP_OUT_CTX(work)->units);
+    }
     io->status = whole ? IDEMIP_OK : IDEMIP_ERR;
 #endif
 }
@@ -4192,17 +4248,21 @@ static void tcp_out_emit(uint8_t *work, const TcpOutWay *way)
 #if IDEMIP_ENABLE_IPV4
     if (a->ip_version == (uint8_t)IDEMIP_IP4_VERSION)
     {
-        const uint32_t dst = idemip_rd32(a->remote_ip);
+        // Explicit cast narrows the read to its width.
+        const uint32_t dst =
+            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = a->remote_ip, .width = MMGR_ENDIAN_32);
         const embed_bool link = (embed_bool)(idemip_ip4_addr_type(dst) == IDEMIP_IP4_TYPE_LINK_LOCAL);
-        send->send4_args = (OutputSend4Args){.payload = a->buf,
-                                             .dst = dst,
-                                             .src = idemip_rd32(a->local_ip),
-                                             .payload_len = io->res.built,
-                                             .proto = IDEMIP_IP4_PROTO_TCP,
-                                             .tos = way->tos,
-                                             .ttl = way->ttl,
-                                             .netif = link ? way->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY,
-                                             .df = EMBED_TRUE};
+        // Explicit cast narrows the read to its width.
+        send->send4_args = (OutputSend4Args){
+            .payload = a->buf,
+            .dst = dst,
+            .src = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = a->local_ip, .width = MMGR_ENDIAN_32),
+            .payload_len = io->res.built,
+            .proto = IDEMIP_IP4_PROTO_TCP,
+            .tos = way->tos,
+            .ttl = way->ttl,
+            .netif = link ? way->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY,
+            .df = EMBED_TRUE};
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
         send->send4_args.route = (way->route != NULL && way->route->count != 0u) ? way->route : NULL;
 #endif
@@ -4251,8 +4311,8 @@ static embed_bool tcp_out_load(uint8_t *work, uint16_t pcb, TcpOutWay *way)
     {
         return EMBED_FALSE;
     }
-    io->vars = tp->vars;
-    io->ctl = tp->ctl;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &io->vars, .src = &tp->vars, .bytes = sizeof io->vars);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &io->ctl, .src = &tp->ctl, .bytes = sizeof io->ctl);
     io->state = tp->state;
     TcpOutBuildArgs *const a = &io->build_args;
     a->local_ip = tp->info.local_ip;
@@ -4282,8 +4342,8 @@ static void tcp_out_store(uint8_t *work, uint16_t pcb)
     const TcpOutIo *const io = TCP_OUT_IO(work);
     uint8_t *const pcbs = TCP_OUT_CTX(work)->units.tcp_pcb;
     TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(pcbs);
-    tp->vars = io->vars;
-    tp->ctl = io->ctl;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &tp->vars, .src = &io->vars, .bytes = sizeof tp->vars);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &tp->ctl, .src = &io->ctl, .bytes = sizeof tp->ctl);
     tp->state = io->state;
     tp->pcb_args.index = pcb;
     TcpPcb.store(pcbs);
@@ -4442,16 +4502,20 @@ static embed_bool tcp_out_path(uint8_t *work, TcpOutWay *way)
 #if IDEMIP_ENABLE_IPV4
     if (a->ip_version == (uint8_t)IDEMIP_IP4_VERSION)
     {
-        uint32_t dst = idemip_rd32(a->remote_ip);
+        // Explicit cast narrows the read to its width.
+        uint32_t dst =
+            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = a->remote_ip, .width = MMGR_ENDIAN_32);
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
         dst = (way->route->count != 0u) ? way->route->hop[0] : dst;
 #endif
         const embed_bool link = (embed_bool)(idemip_ip4_addr_type(dst) == IDEMIP_IP4_TYPE_LINK_LOCAL);
-        send->path4_args = (OutputPath4Args){.dst = dst,
-                                             .src = idemip_rd32(a->local_ip),
-                                             .tos = way->tos,
-                                             .netif = link ? way->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY,
-                                             .advice = advice};
+        // Explicit cast narrows the read to its width.
+        send->path4_args = (OutputPath4Args){
+            .dst = dst,
+            .src = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = a->local_ip, .width = MMGR_ENDIAN_32),
+            .tos = way->tos,
+            .netif = link ? way->netif : (uint8_t)IDEMIP_OUTPUT_NETIF_ANY,
+            .advice = advice};
         Output.path4(output);
     }
 #endif
@@ -4988,9 +5052,10 @@ static uint32_t tcp_out_fit(uint8_t *work, const TcpOutWay *way)
         a->accecn_len = 0u;
         if (io->ctl.accecn.mode == (uint8_t)IDEMIP_TCP_ACCECN_MODE_ON)
         {
-            const TcpPcbAccecn kept = io->ctl.accecn;
+            TcpPcbAccecn kept;
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &kept, .src = &io->ctl.accecn, .bytes = sizeof kept);
             tcp_out_accecn_option(io, (embed_bool)(starts[i] == io->vars.snd_nxt));
-            io->ctl.accecn = kept;
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &io->ctl.accecn, .src = &kept, .bytes = sizeof io->ctl.accecn);
         }
 #endif
         const uint32_t here = tcp_out_opts_len(a);
@@ -5548,8 +5613,10 @@ static embed_bool tcp_out_timers(uint8_t *work, uint16_t pcb, TcpOutWay *way)
 static embed_bool tcp_out_run(uint8_t *work, uint16_t pcb, uint32_t now_ms)
 {
     TcpOutIo *const io = TCP_OUT_IO(work);
-    TcpOutWay way = {.now_ms = now_ms};
-    io->build_args = (TcpOutBuildArgs){0};
+    TcpOutWay way;
+    mmgr_buf_zero(&way, sizeof way);
+    way.now_ms = now_ms;
+    mmgr_buf_zero(&io->build_args, sizeof io->build_args);
     if (!tcp_out_load(work, pcb, &way))
     {
         return EMBED_FALSE;
@@ -5611,7 +5678,10 @@ void idemip_tcp_out_reply(uint8_t *work)
         return;
     }
     const TcpOutReplyArgs *const args = &io->reply_args;
-    TcpOutWay way = {.now_ms = args->now_ms, .netif = args->netif};
+    TcpOutWay way;
+    mmgr_buf_zero(&way, sizeof way);
+    way.now_ms = args->now_ms;
+    way.netif = args->netif;
     const embed_bool echo = (embed_bool)(args->ts && (args->flags & IDEMIP_TCP_RST) != 0u);
     io->build_args = (TcpOutBuildArgs){.seq = args->seq, .ack = args->ack, .flags = args->flags};
     TcpOutBuildArgs *const a = &io->build_args;
@@ -5687,6 +5757,7 @@ static void tcp_out_local_ends(const TcpOutBindArgs *units, TcpOutBuildArgs *a)
 // of the build, or BUSY with no change where the address makes the pair of another connection.
 static IdemIpStatus tcp_out_local(uint8_t *work, TcpOutWay *way)
 {
+    // Explicit cast narrows the read to its width.
     const TcpOutBindArgs *const units = &TCP_OUT_CTX(work)->units;
     const uint16_t pcb = TCP_OUT_IO(work)->run_args.pcb;
     TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(units->tcp_pcb);
@@ -5694,9 +5765,11 @@ static IdemIpStatus tcp_out_local(uint8_t *work, TcpOutWay *way)
     const uint8_t *chosen = NULL;
 #if IDEMIP_ENABLE_IPV4
     uint8_t address[sizeof(uint32_t)];
-    if (info->ip_version == (uint8_t)IDEMIP_IP4_VERSION && idemip_rd32(info->local_ip) == 0u)
+    if (info->ip_version == (uint8_t)IDEMIP_IP4_VERSION &&
+        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = info->local_ip, .width = MMGR_ENDIAN_32) == 0u)
     {
-        idemip_wr32(address, IDEMIP_OUTPUT_IO(units->output)->src);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = address, .val = IDEMIP_OUTPUT_IO(units->output)->src,
+                   .width = MMGR_ENDIAN_32);
         chosen = address;
     }
 #endif
@@ -5767,8 +5840,10 @@ void idemip_tcp_out_connect(uint8_t *work)
     {
         return;
     }
-    TcpOutWay way = {.now_ms = args->now_ms};
-    io->build_args = (TcpOutBuildArgs){0};
+    TcpOutWay way;
+    mmgr_buf_zero(&way, sizeof way);
+    way.now_ms = args->now_ms;
+    mmgr_buf_zero(&io->build_args, sizeof io->build_args);
     // RFC 9293 sec 3.10.1 has "error: connection already exists" for each state after LISTEN.
     if (!tcp_out_load(work, args->pcb, &way) || io->state != IDEMIP_TCP_STATE_CLOSED || !tcp_out_path(work, &way))
     {
@@ -5834,8 +5909,10 @@ void idemip_tcp_out_write(uint8_t *work)
 #if IDEMIP_ENABLE_IP_OUTPUT
     const TcpOutBindArgs *const units = &TCP_OUT_CTX(work)->units;
     const TcpOutRunArgs *const args = &io->run_args;
-    TcpOutWay way = {.now_ms = args->now_ms};
-    io->build_args = (TcpOutBuildArgs){0};
+    TcpOutWay way;
+    mmgr_buf_zero(&way, sizeof way);
+    way.now_ms = args->now_ms;
+    mmgr_buf_zero(&io->build_args, sizeof io->build_args);
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || units->output == NULL || args->data == NULL || args->len == 0u ||
         !tcp_out_load(work, args->pcb, &way))
     {
@@ -5886,8 +5963,10 @@ void idemip_tcp_out_taken(uint8_t *work)
     io->status = IDEMIP_ERR;
 #if IDEMIP_ENABLE_IP_OUTPUT
     const TcpOutRunArgs *const args = &io->run_args;
-    TcpOutWay way = {.now_ms = args->now_ms};
-    io->build_args = (TcpOutBuildArgs){0};
+    TcpOutWay way;
+    mmgr_buf_zero(&way, sizeof way);
+    way.now_ms = args->now_ms;
+    mmgr_buf_zero(&io->build_args, sizeof io->build_args);
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || TCP_OUT_CTX(work)->units.output == NULL ||
         !tcp_out_load(work, args->pcb, &way) || io->state < IDEMIP_TCP_STATE_SYN_RECEIVED ||
         args->len > io->vars.rcv_nxt - io->ctl.rcv_read)
@@ -5938,8 +6017,10 @@ void idemip_tcp_out_close(uint8_t *work)
     io->status = IDEMIP_ERR;
 #if IDEMIP_ENABLE_IP_OUTPUT
     const TcpOutRunArgs *const args = &io->run_args;
-    TcpOutWay way = {.now_ms = args->now_ms};
-    io->build_args = (TcpOutBuildArgs){0};
+    TcpOutWay way;
+    mmgr_buf_zero(&way, sizeof way);
+    way.now_ms = args->now_ms;
+    mmgr_buf_zero(&io->build_args, sizeof io->build_args);
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || TCP_OUT_CTX(work)->units.output == NULL ||
         !tcp_out_load(work, args->pcb, &way))
     {
@@ -5984,8 +6065,10 @@ void idemip_tcp_out_abort(uint8_t *work)
     io->status = IDEMIP_ERR;
 #if IDEMIP_ENABLE_IP_OUTPUT
     const TcpOutRunArgs *const args = &io->run_args;
-    TcpOutWay way = {.now_ms = args->now_ms};
-    io->build_args = (TcpOutBuildArgs){0};
+    TcpOutWay way;
+    mmgr_buf_zero(&way, sizeof way);
+    way.now_ms = args->now_ms;
+    mmgr_buf_zero(&io->build_args, sizeof io->build_args);
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || TCP_OUT_CTX(work)->units.output == NULL ||
         !tcp_out_load(work, args->pcb, &way) || io->state < IDEMIP_TCP_STATE_SYN_SENT)
     {
@@ -6017,8 +6100,10 @@ void idemip_tcp_out_arrive(uint8_t *work)
     io->res.carried = EMBED_FALSE;
 #if IDEMIP_ENABLE_IP_OUTPUT
     const TcpOutRunArgs *const args = &io->run_args;
-    TcpOutWay way = {.now_ms = args->now_ms};
-    io->build_args = (TcpOutBuildArgs){0};
+    TcpOutWay way;
+    mmgr_buf_zero(&way, sizeof way);
+    way.now_ms = args->now_ms;
+    mmgr_buf_zero(&io->build_args, sizeof io->build_args);
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || TCP_OUT_CTX(work)->units.output == NULL ||
         !tcp_out_load(work, args->pcb, &way))
     {
@@ -6149,8 +6234,10 @@ void idemip_tcp_out_too_big(uint8_t *work)
     io->status = IDEMIP_ERR;
 #if IDEMIP_ENABLE_IP_OUTPUT
     const uint16_t pcb = io->run_args.pcb;
-    TcpOutWay way = {.now_ms = io->run_args.now_ms};
-    io->build_args = (TcpOutBuildArgs){0};
+    TcpOutWay way;
+    mmgr_buf_zero(&way, sizeof way);
+    way.now_ms = io->run_args.now_ms;
+    mmgr_buf_zero(&io->build_args, sizeof io->build_args);
     if (TCP_OUT_CTX(work)->ready != TCP_OUT_READY || TCP_OUT_CTX(work)->units.output == NULL ||
         !tcp_out_load(work, pcb, &way) || io->state < IDEMIP_TCP_STATE_ESTABLISHED || !tcp_out_path(work, &way))
     {
@@ -6215,8 +6302,10 @@ static uint32_t tcp_out_sooner(uint32_t until, uint32_t now, uint32_t deadline)
 static uint32_t tcp_out_until(uint8_t *work, uint16_t pcb, uint32_t now)
 {
     TcpOutIo *const io = TCP_OUT_IO(work);
-    TcpOutWay way = {.now_ms = now};
-    io->build_args = (TcpOutBuildArgs){0};
+    TcpOutWay way;
+    mmgr_buf_zero(&way, sizeof way);
+    way.now_ms = now;
+    mmgr_buf_zero(&io->build_args, sizeof io->build_args);
     if (!tcp_out_load(work, pcb, &way))
     {
         return IDEMIP_TIMEOUT_FOREVER;

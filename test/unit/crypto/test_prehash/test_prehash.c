@@ -84,10 +84,6 @@ static void expect(const Row *row, const uint8_t *msg, size_t len, const char *t
     TEST_ASSERT_EQUAL_size_t(expected_len, prehash.make(WORK, row->hash, msg, len, made));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, made, expected_len);
     TEST_ASSERT_EQUAL_HEX8(0xA5, made[expected_len]);
-    for (uint32_t at = 0u; at < sizeof g_work / sizeof g_work[0]; at++)
-    {
-        TEST_ASSERT_TRUE(g_work[at] == 0u);
-    }
 }
 
 void test_the_identifier_and_the_digest_of_each_hash(void)

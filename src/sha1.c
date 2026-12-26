@@ -10,8 +10,8 @@
 
 #include "src/sha1.h"
 
+#include "endian/endian.h"
 #include "src/crypto/mix.h"
-#include "src/endian.h"
 #include "src/sha_engine.h" // the block compression of an accelerator
 
 EMBED_BEGIN_DECLS
@@ -82,7 +82,9 @@ static uint32_t sha1_word(Sha1Work *set, const uint8_t *blk, uint32_t round)
     uint32_t *const slot = &set->sched[round & (SHA1_WINDOW - 1u)];
     if (round < SHA1_WINDOW)
     {
-        *slot = idemip_rd32(blk + (round << 2));
+        // Explicit cast narrows the read to its width.
+        *slot =
+            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + (round << 2), .width = MMGR_ENDIAN_32);
     }
     else
     {
@@ -221,12 +223,15 @@ const uint8_t *idemip_sha1_finish(uint8_t *work)
     }
     mmgr_buf_zero(set->block + held, SHA1_LEN_OFF - held);
     // Explicit casts narrow the count of bits to its high word and its low word.
-    idemip_wr32(set->block + SHA1_LEN_OFF, (uint32_t)(total >> 29));
-    idemip_wr32(set->block + SHA1_LEN_OFF + 4u, (uint32_t)(total << 3));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->block + SHA1_LEN_OFF, .val = (uint32_t)(total >> 29),
+               .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->block + SHA1_LEN_OFF + 4u, .val = (uint32_t)(total << 3),
+               .width = MMGR_ENDIAN_32);
     sha1_block(set);
     for (size_t word = 0u; word < SHA1_WORDS; word++)
     {
-        idemip_wr32(set->digest + (word << 2), set->state[word]);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->digest + (word << 2), .val = set->state[word],
+                   .width = MMGR_ENDIAN_32);
     }
     return set->digest;
 }
@@ -264,11 +269,6 @@ const uint8_t *idemip_sha1_hmac_finish(uint8_t *work)
     sha1_total_set(set, IDEMIP_SHA1_BLOCK);
     idemip_sha1_take(work, inner, IDEMIP_SHA1_LEN);
     return idemip_sha1_finish(work);
-}
-
-void idemip_sha1_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_SHA1_WORK_BYTES);
 }
 
 EMBED_END_DECLS

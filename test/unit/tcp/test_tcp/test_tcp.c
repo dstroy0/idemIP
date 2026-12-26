@@ -57,7 +57,8 @@ void tearDown(void)
 // The word at offset 12: Data Offset in the high nibble, Reserved next, the control bits low.
 static void put_offs_flags(uint8_t *h, uint8_t doff, uint8_t flags)
 {
-    idemip_wr16(h + IDEMIP_TCP_OFF_OFFS_FLAGS, (uint16_t)(((uint16_t)doff << IDEMIP_TCP_DOFF_SHIFT) | flags));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = h + IDEMIP_TCP_OFF_OFFS_FLAGS,
+               .val = (uint16_t)(((uint16_t)doff << IDEMIP_TCP_DOFF_SHIFT) | flags), .width = MMGR_ENDIAN_16);
 }
 
 // Options into a segment, and the Data Offset that names them. The length must be a whole number of
@@ -171,10 +172,15 @@ void test_each_control_bit_reads_alone(void)
 // reach either the Data Offset or the control bits.
 void test_reserved_nibble_sits_between_data_offset_and_the_control_bits(void)
 {
-    idemip_wr16(seg + IDEMIP_TCP_OFF_OFFS_FLAGS, 0x5F12u);
+    // Explicit cast narrows the read to its width.
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_OFFS_FLAGS, .val = 0x5F12u,
+               .width = MMGR_ENDIAN_16);
     TEST_ASSERT_EQUAL_UINT8(5u, idemip_tcp_doff(seg));
     TEST_ASSERT_EQUAL_HEX8(IDEMIP_TCP_SYN | IDEMIP_TCP_ACK, idemip_tcp_flags(seg));
-    TEST_ASSERT_EQUAL_HEX16(0x0F00u, (uint16_t)(idemip_rd16(seg + IDEMIP_TCP_OFF_OFFS_FLAGS) & IDEMIP_TCP_RSRVD_MASK));
+    TEST_ASSERT_EQUAL_HEX16(
+        0x0F00u, (uint16_t)((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = seg + IDEMIP_TCP_OFF_OFFS_FLAGS,
+                                                 .width = MMGR_ENDIAN_16) &
+                            IDEMIP_TCP_RSRVD_MASK));
     TEST_ASSERT_EQUAL_HEX16(0u, (uint16_t)(IDEMIP_TCP_RSRVD_MASK & 0xFFu));
 }
 
@@ -499,7 +505,8 @@ void test_window_scale_over_fourteen_reads_as_fourteen(void)
 void test_window_scale_reaches_one_gibibyte(void)
 {
     put_offs_flags(seg, IDEMIP_TCP_DOFF_MIN, 0u);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_WINDOW, 0xFFFFu);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_WINDOW, .val = 0xFFFFu,
+               .width = MMGR_ENDIAN_16);
     TEST_ASSERT_EQUAL_HEX16(0xFFFFu, idemip_tcp_window(seg));
     uint32_t scaled = (uint32_t)idemip_tcp_window(seg) << IDEMIP_TCP_WS_MAX;
     // The largest the field can name at the largest shift, one scale unit short of the 1 GiB ceiling.
@@ -507,7 +514,8 @@ void test_window_scale_reaches_one_gibibyte(void)
     TEST_ASSERT_EQUAL_HEX32((uint32_t)1u << IDEMIP_TCP_WS_MAX, 0x40000000u - scaled);
 
     // One shift lower halves it, so 14 is the exponent that reaches the ceiling.
-    idemip_wr16(seg + IDEMIP_TCP_OFF_WINDOW, 0x0001u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_WINDOW, .val = 0x0001u,
+               .width = MMGR_ENDIAN_16);
     TEST_ASSERT_EQUAL_HEX32(0x4000u, (uint32_t)idemip_tcp_window(seg) << IDEMIP_TCP_WS_MAX);
 }
 
@@ -556,8 +564,10 @@ void test_sack_option_blocks(void)
     opts[1] = 34u;
     for (uint8_t i = 0; i < 4u; i++)
     {
-        idemip_wr32(opts + 2u + (size_t)i * 8u, 0x1000u * (uint32_t)(i + 1u));
-        idemip_wr32(opts + 6u + (size_t)i * 8u, 0x2000u * (uint32_t)(i + 1u));
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opts + 2u + (size_t)i * 8u,
+                   .val = 0x1000u * (uint32_t)(i + 1u), .width = MMGR_ENDIAN_32);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opts + 6u + (size_t)i * 8u,
+                   .val = 0x2000u * (uint32_t)(i + 1u), .width = MMGR_ENDIAN_32);
     }
     put_opts(seg, opts, sizeof opts);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_TCP_DOFF_MAX, idemip_tcp_doff(seg));
@@ -758,7 +768,7 @@ void test_pseudo_header_checksum(void)
     const uint32_t src = 0x0A000001u; // 10.0.0.1
     const uint32_t dst = 0x0A000002u; // 10.0.0.2
     EMBED_CALL(proxim.read, ProximusCfg, .dst = seg, .at = rfc9293_fig1, .size = IDEMIP_TCP_HDR_LEN);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_CKSUM, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
     seg[20] = 0xDEu;
     seg[21] = 0xADu;
     seg[22] = 0xBEu;
@@ -771,7 +781,7 @@ void test_pseudo_header_checksum(void)
 
     // RFC 1071 sec 1: the segment carrying its own checksum sums to all ones, so the complement is
     // zero. Unlike UDP there is no "no checksum" encoding, so the value is written as computed.
-    idemip_wr16(seg + IDEMIP_TCP_OFF_CKSUM, got);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM, .val = got, .width = MMGR_ENDIAN_16);
     uint32_t sum = idemip_tcp_pseudo_accum(0u, src, dst, (uint16_t)len);
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_cksum_final(idemip_cksum_accum(sum, seg, len)));
 }
@@ -784,7 +794,7 @@ void test_checksum_pads_an_odd_length(void)
     const uint32_t src = 0x0A000001u;
     const uint32_t dst = 0x0A000002u;
     EMBED_CALL(proxim.read, ProximusCfg, .dst = seg, .at = rfc9293_fig1, .size = IDEMIP_TCP_HDR_LEN);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_CKSUM, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM, .val = 0u, .width = MMGR_ENDIAN_16);
     seg[20] = 0x41u;
     seg[21] = 0x00u; // the pad, which the sum supplies and the wire does not carry
 

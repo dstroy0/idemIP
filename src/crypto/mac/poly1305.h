@@ -36,31 +36,26 @@ EMBED_BEGIN_DECLS
  * @var Poly1305Ns::begin  start a tag under @p key, IDEMIP_POLY1305_KEY_LEN octets
  * @var Poly1305Ns::take   add @p len octets at @p msg to it
  * @var Poly1305Ns::finish close it. The return is the tag, IDEMIP_POLY1305_LEN octets, in @p work until the next begin
- * or wipe
- * @var Poly1305Ns::wipe   zero the working set, so nothing of the key stays in it
  */
 typedef struct
 {
     void (*begin)(uint8_t *work, const uint8_t *key);
     void (*take)(uint8_t *work, const uint8_t *msg, size_t len);
     const uint8_t *(*finish)(uint8_t *work);
-    void (*wipe)(uint8_t *work);
 } Poly1305Ns;
-EMBED_TABLE_LAYOUT(Poly1305Ns, begin, take, finish, wipe);
+EMBED_TABLE_LAYOUT(Poly1305Ns, begin, take, finish);
 
 /** @name The entries the table points at.
  *  @{ */
 void idemip_poly1305_begin(uint8_t *work, const uint8_t *key);
 void idemip_poly1305_take(uint8_t *work, const uint8_t *msg, size_t len);
 const uint8_t *idemip_poly1305_finish(uint8_t *work);
-void idemip_poly1305_wipe(uint8_t *work);
 /** @} */
 
 EMBED_TABLE_STORAGE Poly1305Ns poly1305 EMBED_UNUSED = {
     .begin = idemip_poly1305_begin,
     .take = idemip_poly1305_take,
     .finish = idemip_poly1305_finish,
-    .wipe = idemip_poly1305_wipe,
 };
 
 EMBED_END_DECLS

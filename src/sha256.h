@@ -25,8 +25,11 @@
 #ifndef IDEMIP_SHA256_H
 #define IDEMIP_SHA256_H
 
+#include "src/idemip_config.h"
+
+#include "endian/endian.h"
+
 #include "src/common.h"
-#include "src/endian.h"
 
 EMBED_BEGIN_DECLS
 
@@ -63,7 +66,6 @@ EMBED_BEGIN_DECLS
  * @var Sha256Ns::digest the digest of @p len octets at @p msg, into the words of @p work
  * @var Sha256Ns::word   word @p index of the digest the last digest left in @p work, H(index) of FIPS
  *                       180-4 sec 6.2.2. The digest is the eight words in order, big-endian.
- * @var Sha256Ns::wipe   zero the working set, so nothing of a key the message held is left in it
  * @var Sha256Ns::begin       start a SHA-256 digest in the IDEMIP_SHA256_STREAM_BYTES at @p work
  * @var Sha256Ns::begin224    start a SHA-224 digest there
  * @var Sha256Ns::take        add @p len octets at @p msg to the digest
@@ -72,22 +74,19 @@ EMBED_BEGIN_DECLS
  *                            the first IDEMIP_SHA224_LEN of them. The running hash stays as it is.
  * @var Sha256Ns::hmac_begin  start an RFC 2104 HMAC-SHA-256 under @p key, of any length. The take entry adds the text
  * @var Sha256Ns::hmac_finish the HMAC of the octets so far, with the return of finish
- * @var Sha256Ns::stream_wipe zero the IDEMIP_SHA256_STREAM_BYTES at @p work
  */
 typedef struct
 {
     void (*digest)(uint8_t *work, const uint8_t *msg, size_t len);
     uint32_t (*word)(const uint8_t *work, uint8_t index);
-    void (*wipe)(uint8_t *work);
     void (*begin)(uint8_t *work);
     void (*begin224)(uint8_t *work);
     void (*take)(uint8_t *work, const uint8_t *msg, size_t len);
     const uint8_t *(*finish)(uint8_t *work);
     void (*hmac_begin)(uint8_t *work, const uint8_t *key, size_t len);
     const uint8_t *(*hmac_finish)(uint8_t *work);
-    void (*stream_wipe)(uint8_t *work);
 } Sha256Ns;
-EMBED_TABLE_LAYOUT(Sha256Ns, digest, word, wipe, begin, begin224, take, finish, hmac_begin, hmac_finish, stream_wipe);
+EMBED_TABLE_LAYOUT(Sha256Ns, digest, word, begin, begin224, take, finish, hmac_begin, hmac_finish);
 
 /** @name The entries the table points at.
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is
@@ -95,14 +94,12 @@ EMBED_TABLE_LAYOUT(Sha256Ns, digest, word, wipe, begin, begin224, take, finish, 
  *  @{ */
 void idemip_sha256_digest(uint8_t *work, const uint8_t *msg, size_t len);
 uint32_t idemip_sha256_word(const uint8_t *work, uint8_t index);
-void idemip_sha256_wipe(uint8_t *work);
 void idemip_sha256_begin(uint8_t *work);
 void idemip_sha256_begin224(uint8_t *work);
 void idemip_sha256_take(uint8_t *work, const uint8_t *msg, size_t len);
 const uint8_t *idemip_sha256_finish(uint8_t *work);
 void idemip_sha256_hmac_begin(uint8_t *work, const uint8_t *key, size_t len);
 const uint8_t *idemip_sha256_hmac_finish(uint8_t *work);
-void idemip_sha256_stream_wipe(uint8_t *work);
 /** @} */
 
 /**
@@ -113,14 +110,12 @@ void idemip_sha256_stream_wipe(uint8_t *work);
 EMBED_TABLE_STORAGE Sha256Ns sha256 EMBED_UNUSED = {
     .digest = idemip_sha256_digest,
     .word = idemip_sha256_word,
-    .wipe = idemip_sha256_wipe,
     .begin = idemip_sha256_begin,
     .begin224 = idemip_sha256_begin224,
     .take = idemip_sha256_take,
     .finish = idemip_sha256_finish,
     .hmac_begin = idemip_sha256_hmac_begin,
     .hmac_finish = idemip_sha256_hmac_finish,
-    .stream_wipe = idemip_sha256_stream_wipe,
 };
 
 EMBED_END_DECLS

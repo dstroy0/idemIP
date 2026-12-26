@@ -2,8 +2,9 @@
 
 /*=======Automagically Detected Files To Include=====*/
 #include "unity.h"
+#include "src/idemip_config.h"
+#include "endian/endian.h"
 #include "src/nd/dnssl.h"
-#include "src/endian.h"
 #include "support/borrows.h"
 
 /*=======External Functions This Runner Calls=====*/
@@ -77,13 +78,13 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/nd/test_dnssl/test_dnssl.c");
-  run_test(test_the_names_of_an_option_go_first, "test_the_names_of_an_option_go_first", 104);
-  run_test(test_no_read_goes_past_an_option, "test_no_read_goes_past_an_option", 131);
-  run_test(test_a_lifetime_of_zero_takes_a_name_out, "test_a_lifetime_of_zero_takes_a_name_out", 146);
-  run_test(test_a_full_list_loses_the_name_that_expires_first, "test_a_full_list_loses_the_name_that_expires_first", 164);
-  run_test(test_a_name_ends_with_its_lifetime, "test_a_name_ends_with_its_lifetime", 195);
-  run_test(test_an_option_with_a_fault_changes_nothing, "test_an_option_with_a_fault_changes_nothing", 216);
-  run_test(test_a_call_with_a_missing_part_is_refused, "test_a_call_with_a_missing_part_is_refused", 282);
+  run_test(test_the_names_of_an_option_go_first, "test_the_names_of_an_option_go_first", 108);
+  run_test(test_no_read_goes_past_an_option, "test_no_read_goes_past_an_option", 135);
+  run_test(test_a_lifetime_of_zero_takes_a_name_out, "test_a_lifetime_of_zero_takes_a_name_out", 150);
+  run_test(test_a_full_list_loses_the_name_that_expires_first, "test_a_full_list_loses_the_name_that_expires_first", 168);
+  run_test(test_a_name_ends_with_its_lifetime, "test_a_name_ends_with_its_lifetime", 199);
+  run_test(test_an_option_with_a_fault_changes_nothing, "test_an_option_with_a_fault_changes_nothing", 220);
+  run_test(test_a_call_with_a_missing_part_is_refused, "test_a_call_with_a_missing_part_is_refused", 286);
 
   return UNITY_END();
 }

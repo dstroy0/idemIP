@@ -59,7 +59,8 @@ EMBED_BEGIN_DECLS
  * A ciphertext that does not come from the key is no error: the shared secret is then a pseudorandom one, and the
  * return does not tell it.
  *
- * Each entry leaves zeros in the working set. After a return of EMBED_FALSE it wrote nothing to its outputs.
+ * The working set keeps the secrets of the call until the release of its cell. After a return of EMBED_FALSE it wrote
+ * nothing to its outputs.
  */
 typedef struct
 {

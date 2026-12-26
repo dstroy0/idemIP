@@ -40,17 +40,14 @@ EMBED_BEGIN_DECLS
  * @var AesCmacNs::begin  start a MAC under @p key, IDEMIP_AES_CMAC_LEN octets
  * @var AesCmacNs::take   add @p len octets at @p msg to it
  * @var AesCmacNs::finish close it. The return is the MAC, IDEMIP_AES_CMAC_LEN octets, in @p work until the next begin
- * or wipe
- * @var AesCmacNs::wipe   zero the working set, so nothing of a key is left in it
  */
 typedef struct
 {
     void (*begin)(uint8_t *work, const uint8_t *key);
     void (*take)(uint8_t *work, const uint8_t *msg, size_t len);
     const uint8_t *(*finish)(uint8_t *work);
-    void (*wipe)(uint8_t *work);
 } AesCmacNs;
-EMBED_TABLE_LAYOUT(AesCmacNs, begin, take, finish, wipe);
+EMBED_TABLE_LAYOUT(AesCmacNs, begin, take, finish);
 
 /** @name The entries the table points at.
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is the surface.
@@ -58,14 +55,12 @@ EMBED_TABLE_LAYOUT(AesCmacNs, begin, take, finish, wipe);
 void idemip_aes_cmac_begin(uint8_t *work, const uint8_t *key);
 void idemip_aes_cmac_take(uint8_t *work, const uint8_t *msg, size_t len);
 const uint8_t *idemip_aes_cmac_finish(uint8_t *work);
-void idemip_aes_cmac_wipe(uint8_t *work);
 /** @} */
 
 EMBED_TABLE_STORAGE AesCmacNs aes_cmac EMBED_UNUSED = {
     .begin = idemip_aes_cmac_begin,
     .take = idemip_aes_cmac_take,
     .finish = idemip_aes_cmac_finish,
-    .wipe = idemip_aes_cmac_wipe,
 };
 
 EMBED_END_DECLS

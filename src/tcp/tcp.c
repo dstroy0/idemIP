@@ -41,55 +41,76 @@ typedef struct
 /** @brief Source Port. */
 EMBED_INLINE uint16_t tcp_src_port(const TcpCtx *c)
 {
-    return idemip_rd16(c->h + IDEMIP_TCP_OFF_SRC_PORT);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_TCP_OFF_SRC_PORT,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Destination Port. */
 EMBED_INLINE uint16_t tcp_dst_port(const TcpCtx *c)
 {
-    return idemip_rd16(c->h + IDEMIP_TCP_OFF_DST_PORT);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_TCP_OFF_DST_PORT,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Sequence Number. */
 EMBED_INLINE uint32_t tcp_seq(const TcpCtx *c)
 {
-    return idemip_rd32(c->h + IDEMIP_TCP_OFF_SEQ);
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_TCP_OFF_SEQ,
+                                .width = MMGR_ENDIAN_32);
 }
 
 /** @brief Acknowledgment Number; significant only when ACK is set. */
 EMBED_INLINE uint32_t tcp_ack(const TcpCtx *c)
 {
-    return idemip_rd32(c->h + IDEMIP_TCP_OFF_ACK);
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_TCP_OFF_ACK,
+                                .width = MMGR_ENDIAN_32);
 }
 
 /** @brief Data Offset, in 32-bit words. */
 EMBED_INLINE uint8_t tcp_doff(const TcpCtx *c)
 {
-    return (uint8_t)((idemip_rd16(c->h + IDEMIP_TCP_OFF_OFFS_FLAGS) >> IDEMIP_TCP_DOFF_SHIFT) & IDEMIP_TCP_DOFF_MASK);
+    // Explicit cast narrows the read to its width.
+    return (uint8_t)(((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_TCP_OFF_OFFS_FLAGS,
+                                           .width = MMGR_ENDIAN_16) >>
+                      IDEMIP_TCP_DOFF_SHIFT) &
+                     IDEMIP_TCP_DOFF_MASK);
 }
 
 /** @brief The eight control bits, as the low octet of the offset/flags word. */
 EMBED_INLINE uint8_t tcp_flags(const TcpCtx *c)
 {
-    return (uint8_t)(idemip_rd16(c->h + IDEMIP_TCP_OFF_OFFS_FLAGS) & 0xFFu);
+    // Explicit cast narrows the read to its width.
+    return (uint8_t)((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_TCP_OFF_OFFS_FLAGS,
+                                          .width = MMGR_ENDIAN_16) &
+                     0xFFu);
 }
 
 /** @brief Window: octets this sender is willing to accept. */
 EMBED_INLINE uint16_t tcp_window(const TcpCtx *c)
 {
-    return idemip_rd16(c->h + IDEMIP_TCP_OFF_WINDOW);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_TCP_OFF_WINDOW,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Checksum as carried. */
 EMBED_INLINE uint16_t tcp_cksum_field(const TcpCtx *c)
 {
-    return idemip_rd16(c->h + IDEMIP_TCP_OFF_CKSUM);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_TCP_OFF_CKSUM,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Urgent Pointer; significant only when URG is set. */
 EMBED_INLINE uint16_t tcp_urgent(const TcpCtx *c)
 {
-    return idemip_rd16(c->h + IDEMIP_TCP_OFF_URGENT);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_TCP_OFF_URGENT,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Header octets, options included, from the Data Offset. */
@@ -188,7 +209,9 @@ EMBED_INLINE embed_bool tcp_opt_next(const TcpCtx *c)
 /** @brief Maximum Segment Size, the 2-byte value of kind 2 (RFC 9293 sec 3.2). */
 EMBED_INLINE uint16_t tcp_opt_mss(const TcpCtx *c)
 {
-    return idemip_rd16(c->h + IDEMIP_TCP_OPT_OFF_DATA);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_TCP_OPT_OFF_DATA,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /**
@@ -206,13 +229,17 @@ EMBED_INLINE uint8_t tcp_opt_ws(const TcpCtx *c)
 /** @brief TSval, the first four-byte field of kind 8 (RFC 7323 sec 3.2). */
 EMBED_INLINE uint32_t tcp_opt_tsval(const TcpCtx *c)
 {
-    return idemip_rd32(c->h + IDEMIP_TCP_OPT_OFF_TSVAL);
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_TCP_OPT_OFF_TSVAL,
+                                .width = MMGR_ENDIAN_32);
 }
 
 /** @brief TSecr, the second; valid only when the header's ACK bit is set (RFC 7323 sec 3.2). */
 EMBED_INLINE uint32_t tcp_opt_tsecr(const TcpCtx *c)
 {
-    return idemip_rd32(c->h + IDEMIP_TCP_OPT_OFF_TSECR);
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_TCP_OPT_OFF_TSECR,
+                                .width = MMGR_ENDIAN_32);
 }
 
 /** @brief Blocks kind 5 carries: its length less the two header octets, in eights. */
@@ -229,7 +256,11 @@ EMBED_INLINE uint8_t tcp_opt_sack_blocks(const TcpCtx *c)
 /** @brief Left Edge of the named block: "the first sequence number of this block" (RFC 2018 sec 3). */
 EMBED_INLINE uint32_t tcp_opt_sack_left(const TcpCtx *c)
 {
-    return idemip_rd32(c->h + IDEMIP_TCP_OPT_OFF_DATA + ((size_t)c->index << IDEMIP_TCP_SACK_BLOCK_SHIFT));
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                .src =
+                                    c->h + IDEMIP_TCP_OPT_OFF_DATA + ((size_t)c->index << IDEMIP_TCP_SACK_BLOCK_SHIFT),
+                                .width = MMGR_ENDIAN_32);
 }
 
 /**
@@ -238,7 +269,11 @@ EMBED_INLINE uint32_t tcp_opt_sack_left(const TcpCtx *c)
  */
 EMBED_INLINE uint32_t tcp_opt_sack_right(const TcpCtx *c)
 {
-    return idemip_rd32(c->h + IDEMIP_TCP_OPT_OFF_DATA + ((size_t)c->index << IDEMIP_TCP_SACK_BLOCK_SHIFT) + 4u);
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                .src = c->h + IDEMIP_TCP_OPT_OFF_DATA +
+                                       ((size_t)c->index << IDEMIP_TCP_SACK_BLOCK_SHIFT) + 4u,
+                                .width = MMGR_ENDIAN_32);
 }
 
 // --- writing an option -----------------------------------------------------
@@ -272,7 +307,8 @@ EMBED_INLINE size_t tcp_put_mss(const TcpCtx *c)
 {
     c->w[IDEMIP_TCP_OPT_OFF_KIND] = (uint8_t)IDEMIP_TCP_OPT_MSS;
     c->w[IDEMIP_TCP_OPT_OFF_LEN] = (uint8_t)IDEMIP_TCP_OPT_MSS_LEN;
-    idemip_wr16(c->w + IDEMIP_TCP_OPT_OFF_DATA, c->mss);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_TCP_OPT_OFF_DATA, .val = c->mss,
+               .width = MMGR_ENDIAN_16);
     return IDEMIP_TCP_OPT_MSS_LEN;
 }
 
@@ -300,8 +336,10 @@ EMBED_INLINE size_t tcp_put_ts(const TcpCtx *c)
 {
     c->w[IDEMIP_TCP_OPT_OFF_KIND] = (uint8_t)IDEMIP_TCP_OPT_TS;
     c->w[IDEMIP_TCP_OPT_OFF_LEN] = (uint8_t)IDEMIP_TCP_OPT_TS_LEN;
-    idemip_wr32(c->w + IDEMIP_TCP_OPT_OFF_TSVAL, c->tsval);
-    idemip_wr32(c->w + IDEMIP_TCP_OPT_OFF_TSECR, c->tsecr);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_TCP_OPT_OFF_TSVAL, .val = c->tsval,
+               .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_TCP_OPT_OFF_TSECR, .val = c->tsecr,
+               .width = MMGR_ENDIAN_32);
     return IDEMIP_TCP_OPT_TS_LEN;
 }
 

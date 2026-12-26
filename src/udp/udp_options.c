@@ -10,9 +10,9 @@
 
 #include "src/udp/udp_options.h"
 
+#include "endian/endian.h"
 #include "src/checksum.h"
 #include "src/common.h"
-#include "src/endian.h"
 #include "src/udp/udp.h"
 #include "src/udp/udp_defines.h"
 
@@ -77,7 +77,9 @@ static embed_bool udp_opt_length(UdpOptWalk *walk)
         {
             return EMBED_FALSE;
         }
-        walk->len = idemip_rd16(opt + UDP_OPT_HDR_LEN);
+        // Explicit cast narrows the read to its width.
+        walk->len =
+            (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + UDP_OPT_HDR_LEN, .width = MMGR_ENDIAN_16);
     }
     return (embed_bool)(walk->len >= walk->head && walk->len <= room);
 }
@@ -104,13 +106,18 @@ static UdpOptStep udp_opt_frag(UdpOptWalk *walk)
     {
         return UDP_OPT_UNSAFE;
     }
-    const size_t start = idemip_rd16(opt + 2u);
+    // Explicit cast narrows the read to its width.
+    const size_t start = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 2u, .width = MMGR_ENDIAN_16);
     if (start < walk->at + walk->len || start > walk->total)
     {
         return UDP_OPT_MALFORMED;
     }
-    const uint16_t offset = idemip_rd16(opt + 8u);
-    const uint16_t rdos = last ? idemip_rd16(opt + 10u) : 0u;
+    // Explicit cast narrows the read to its width.
+    const uint16_t offset =
+        (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 8u, .width = MMGR_ENDIAN_16);
+    // Explicit cast narrows the read to its width.
+    const uint16_t rdos =
+        last ? (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 10u, .width = MMGR_ENDIAN_16) : 0u;
     // The original datagram ends with the data of its terminal fragment, and its user data ends at the RDOS or before.
     if (last && (rdos < IDEMIP_UDP_HDR_LEN || rdos > IDEMIP_UDP_HDR_LEN + (size_t)offset + (walk->total - start)))
     {
@@ -118,7 +125,8 @@ static UdpOptStep udp_opt_frag(UdpOptWalk *walk)
     }
     walk->limit = start;
     out->present |= (uint16_t)IDEMIP_UDP_HAS_FRAG;
-    out->frag_id = idemip_rd32(opt + 4u);
+    // Explicit cast narrows the read to its width.
+    out->frag_id = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 4u, .width = MMGR_ENDIAN_32);
     out->frag_offset = offset;
     out->frag_last = last;
     out->rdos = rdos;
@@ -140,8 +148,11 @@ static void udp_opt_apc(const UdpOptWalk *walk)
     walk->out->apc_failed = EMBED_TRUE;
     if (walk->head == UDP_OPT_HDR_LEN && walk->len == IDEMIP_UDP_OPT_LEN_APC)
     {
+        // Explicit cast narrows the read to its width.
         const uint32_t crc = idemip_udp_options_crc32c(walk->udp + IDEMIP_UDP_HDR_LEN, data);
-        walk->out->apc_failed = (embed_bool)(crc != idemip_rd32_le(opt + UDP_OPT_HDR_LEN));
+        walk->out->apc_failed =
+            (embed_bool)(crc != (uint32_t)EMBED_CALL(parva_extremitas.rd, EndianCfg, .src = opt + UDP_OPT_HDR_LEN,
+                                                     .width = MMGR_ENDIAN_32));
     }
 }
 
@@ -168,22 +179,28 @@ static void udp_opt_value(const UdpOptWalk *walk, uint8_t kind)
     UdpOptions *out = walk->out;
     switch (kind)
     {
+    // Explicit cast narrows the read to its width.
     case IDEMIP_UDP_OPT_MDS:
-        out->mds = idemip_rd16(value);
+        out->mds = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value, .width = MMGR_ENDIAN_16);
         break;
+    // Explicit cast narrows the read to its width.
     case IDEMIP_UDP_OPT_MRDS:
-        out->mrds = idemip_rd16(value);
+        out->mrds = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value, .width = MMGR_ENDIAN_16);
         out->mrds_segs = value[2];
         break;
+    // Explicit cast narrows the read to its width.
     case IDEMIP_UDP_OPT_REQ:
-        out->req = idemip_rd32(value);
+        out->req = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value, .width = MMGR_ENDIAN_32);
         break;
+    // Explicit cast narrows the read to its width.
     case IDEMIP_UDP_OPT_RES:
-        out->res = idemip_rd32(value);
+        out->res = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value, .width = MMGR_ENDIAN_32);
         break;
+    // Explicit cast narrows the read to its width.
     default:
-        out->tsval = idemip_rd32(value);
-        out->tsecr = idemip_rd32(value + 4u);
+        out->tsval = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value, .width = MMGR_ENDIAN_32);
+        // Explicit cast narrows the read to its width.
+        out->tsecr = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = value + 4u, .width = MMGR_ENDIAN_32);
         break;
     }
 }
@@ -329,7 +346,7 @@ static UdpOptStep udp_opt_walk(UdpOptWalk *walk)
 // layer or upper layer protocol/service), both for the packet and for the fragment set, except for FRAG, NOP, and EOL"
 IdemIpUdpOptionsVerdict idemip_udp_options_read(const UdpOptionsReadArgs *args, UdpOptions *out)
 {
-    *out = (UdpOptions){0};
+    mmgr_buf_zero(out, sizeof *out);
     const uint8_t *udp = args->udp;
     const size_t end = idemip_udp_len(udp);
     if (end >= args->len)
@@ -345,10 +362,11 @@ IdemIpUdpOptionsVerdict idemip_udp_options_read(const UdpOptionsReadArgs *args, 
     }
     // Sec 14: an OCS that fails, and a zero one with a UDP checksum, have the options ignored. The sum has the length
     // of the area in it. Explicit cast narrows that length, which one IP payload holds in 16 bits.
-    const embed_bool good = (idemip_rd16(udp + ocs) == 0u)
-                                ? (embed_bool)!idemip_udp_cksum_present(udp)
-                                : (embed_bool)(idemip_cksum_final(idemip_cksum_accum(
-                                                   (uint32_t)(args->len - end), udp + ocs, args->len - ocs)) == 0u);
+    const embed_bool good =
+        ((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = udp + ocs, .width = MMGR_ENDIAN_16) == 0u)
+            ? (embed_bool)!idemip_udp_cksum_present(udp)
+            : (embed_bool)(idemip_cksum_final(
+                               idemip_cksum_accum((uint32_t)(args->len - end), udp + ocs, args->len - ocs)) == 0u);
     if (!good)
     {
         return IDEMIP_UDP_OPTIONS_IGNORED;
@@ -364,13 +382,19 @@ IdemIpUdpOptionsVerdict idemip_udp_options_read(const UdpOptionsReadArgs *args, 
     const embed_bool frag = (embed_bool)((out->present & IDEMIP_UDP_HAS_FRAG) != 0u);
     if (step == UDP_OPT_MALFORMED)
     {
-        *out = (UdpOptions){0};
+        mmgr_buf_zero(out, sizeof *out);
         return IDEMIP_UDP_OPTIONS_IGNORED;
     }
     if (step == UDP_OPT_UNSAFE)
     {
         // The reassembler needs the Identification to drop the datagram, and nothing else.
-        *out = frag ? (UdpOptions){.present = IDEMIP_UDP_HAS_FRAG, .frag_id = out->frag_id} : (UdpOptions){0};
+        const uint32_t frag_id = out->frag_id;
+        mmgr_buf_zero(out, sizeof *out);
+        if (frag)
+        {
+            out->present = IDEMIP_UDP_HAS_FRAG;
+            out->frag_id = frag_id;
+        }
         return frag ? IDEMIP_UDP_OPTIONS_UNSAFE_FRAGMENT : IDEMIP_UDP_OPTIONS_UNSAFE;
     }
     if (frag)
@@ -416,24 +440,24 @@ static void udp_opt_put(uint8_t *opt, uint8_t kind, const UdpOptions *set, uint3
     switch (kind)
     {
     case IDEMIP_UDP_OPT_APC:
-        idemip_wr32_le(value, crc);
+        EMBED_CALL(parva_extremitas.wr, EndianCfg, .dst = value, .val = crc, .width = MMGR_ENDIAN_32);
         break;
     case IDEMIP_UDP_OPT_MDS:
-        idemip_wr16(value, set->mds);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = value, .val = set->mds, .width = MMGR_ENDIAN_16);
         break;
     case IDEMIP_UDP_OPT_MRDS:
-        idemip_wr16(value, set->mrds);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = value, .val = set->mrds, .width = MMGR_ENDIAN_16);
         value[2] = set->mrds_segs;
         break;
     case IDEMIP_UDP_OPT_REQ:
-        idemip_wr32(value, set->req);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = value, .val = set->req, .width = MMGR_ENDIAN_32);
         break;
     case IDEMIP_UDP_OPT_RES:
-        idemip_wr32(value, set->res);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = value, .val = set->res, .width = MMGR_ENDIAN_32);
         break;
     default:
-        idemip_wr32(value, set->tsval);
-        idemip_wr32(value + 4u, set->tsecr);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = value, .val = set->tsval, .width = MMGR_ENDIAN_32);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = value + 4u, .val = set->tsecr, .width = MMGR_ENDIAN_32);
         break;
     }
 }
@@ -504,12 +528,12 @@ size_t idemip_udp_options_build(const UdpOptionsBuildArgs *args)
         opt[0] = (uint8_t)IDEMIP_UDP_OPT_FRAG;
         opt[1] = (uint8_t)(set.frag_last ? IDEMIP_UDP_OPT_LEN_FRAG_LAST : IDEMIP_UDP_OPT_LEN_FRAG);
         // Explicit cast narrows an offset that the test above holds at 16 bits.
-        idemip_wr16(opt + 2u, (uint16_t)behind);
-        idemip_wr32(opt + 4u, set.frag_id);
-        idemip_wr16(opt + 8u, set.frag_offset);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 2u, .val = (uint16_t)behind, .width = MMGR_ENDIAN_16);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 4u, .val = set.frag_id, .width = MMGR_ENDIAN_32);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 8u, .val = set.frag_offset, .width = MMGR_ENDIAN_16);
         if (set.frag_last)
         {
-            idemip_wr16(opt + 10u, set.rdos);
+            EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 10u, .val = set.rdos, .width = MMGR_ENDIAN_16);
         }
         opt += opt[1];
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = udp + behind, .src = args->frag_data, .bytes = args->frag_len);
@@ -530,7 +554,8 @@ size_t idemip_udp_options_build(const UdpOptionsBuildArgs *args)
     {
         // Explicit cast narrows the length of the area, which the test above holds at 16 bits.
         const uint16_t sum = idemip_cksum_final(idemip_cksum_accum((uint32_t)(total - end), udp + ocs, total - ocs));
-        idemip_wr16(udp + ocs, (sum == 0u) ? (uint16_t)0xFFFFu : sum);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = udp + ocs, .val = (sum == 0u) ? (uint16_t)0xFFFFu : sum,
+                   .width = MMGR_ENDIAN_16);
     }
     return total;
 }
@@ -557,7 +582,7 @@ uint32_t idemip_udp_options_crc32c(const uint8_t *data, size_t len)
 
 IdemIpUdpOptionsVerdict idemip_udp_options_read(const UdpOptionsReadArgs *args, UdpOptions *out)
 {
-    *out = (UdpOptions){0};
+    mmgr_buf_zero(out, sizeof *out);
     return ((size_t)idemip_udp_len(args->udp) >= args->len) ? IDEMIP_UDP_OPTIONS_NONE : IDEMIP_UDP_OPTIONS_IGNORED;
 }
 

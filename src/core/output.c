@@ -652,7 +652,10 @@ static OutAnswer out_ask4(uint8_t *work, OutRow *row)
     uint8_t *const arp = OUT_CTX(work)->units.arp;
     const uint32_t now_ms = OUT_IO(work)->now_ms;
     IDEMIP_ARP_IO(arp)->now_ms = now_ms;
-    IDEMIP_ARP_IO(arp)->resolve_args = (ArpResolveArgs){.ip = idemip_rd32(row->f.next_hop), .netif = row->f.netif};
+    // Explicit cast narrows the read to its width.
+    IDEMIP_ARP_IO(arp)->resolve_args = (ArpResolveArgs){
+        .ip = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = row->f.next_hop, .width = MMGR_ENDIAN_32),
+        .netif = row->f.netif};
     ArpTable.resolve(arp);
     if (IDEMIP_ARP_IO(arp)->status == IDEMIP_OK)
     {
@@ -750,7 +753,11 @@ static embed_bool out_resolve(uint8_t *work, uint8_t index)
         if (answer == OUT_ANSWER_FAILED)
         {
             // RFC 1122 sec 3.3.1.4: "Failure to ARP or to re-validate ARP mappings may be used as negative advice".
-            (void)out_advise(work, idemip_rd32(row->f.next_hop), row->f.netif, IDEMIP_IP4_ADVICE_BAD);
+            // Explicit cast narrows the read to its width.
+            (void)out_advise(
+                work,
+                (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = row->f.next_hop, .width = MMGR_ENDIAN_32),
+                row->f.netif, IDEMIP_IP4_ADVICE_BAD);
             out_fail(work, index);
         }
     }
@@ -785,7 +792,8 @@ static OutPart out_part(uint8_t *work, uint8_t index, uint8_t *at, size_t cap)
 {
     const uint8_t version = OUT_ROW_AT(work, index)->f.version;
     uint8_t *const frag = OUT_FRAG_AT(work, index);
-    OutPart part = {0u};
+    OutPart part;
+    mmgr_buf_zero(&part, sizeof part);
 #if IDEMIP_ENABLE_IPV4
     if (version == IDEMIP_IP4_VERSION)
     {
@@ -1003,7 +1011,7 @@ static void out_start(uint8_t *work, uint8_t index, const OutWay *way, uint8_t c
 static OutWay out_way4(const Ip4Path *path)
 {
     OutWay way = {.netif = path->netif, .version = IDEMIP_IP4_VERSION, .cast = path->cast};
-    idemip_wr32(way.next_hop, path->next_hop);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = way.next_hop, .val = path->next_hop, .width = MMGR_ENDIAN_32);
     return way;
 }
 
@@ -1534,7 +1542,7 @@ void idemip_output_bind(uint8_t *work)
         return;
     }
 #endif
-    OUT_CTX(work)->units = *units;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &OUT_CTX(work)->units, .src = units, .bytes = sizeof OUT_CTX(work)->units);
     io->error = IDEMIP_OUTPUT_ERR_NONE;
     io->status = IDEMIP_OK;
 }
@@ -1641,7 +1649,10 @@ static void out_send4(uint8_t *work)
         // RFC 1112 sec 6.2: "A host group address must never be placed in the source address field or anywhere in a
         // source route or record route option of an outgoing IP datagram." The destination is the last address of the
         // option.
-        const Ip4SourceRoute last = {.hop = {args->dst}, .count = 1u};
+        Ip4SourceRoute last;
+        mmgr_buf_zero(&last, sizeof last);
+        last.hop[0] = args->dst;
+        last.count = 1u;
         if (options_len != 0u || !ip4_source_route.valid(args->route) || !ip4_source_route.valid(&last))
         {
             return;
@@ -2179,7 +2190,10 @@ static embed_bool out_may_divide(const uint8_t *hdr, uint8_t version)
 #if IDEMIP_ENABLE_IPV4
     if (version == IDEMIP_IP4_VERSION)
     {
-        return (embed_bool)((idemip_rd16(hdr + IDEMIP_IP4_OFF_FLAGS_FRAG) & IDEMIP_IP4_FLAG_DF) == 0u);
+        // Explicit cast narrows the read to its width.
+        return (embed_bool)(((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                  .src = hdr + IDEMIP_IP4_OFF_FLAGS_FRAG, .width = MMGR_ENDIAN_16) &
+                             IDEMIP_IP4_FLAG_DF) == 0u);
     }
 #else
     (void)hdr;
@@ -2340,7 +2354,10 @@ static void out_rank4(uint8_t *work, const OutputRankArgs *args)
     uint8_t place[IDEMIP_DNS_ADDRESSES];
     for (uint8_t i = 0u; i < args->count; i++)
     {
-        place[i] = out_place4(work, idemip_rd32(args->addrs + ((size_t)i * IDEMIP_IP6_ADDR_LEN)));
+        // Explicit cast narrows the read to its width.
+        place[i] = out_place4(work, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                         .src = args->addrs + ((size_t)i * IDEMIP_IP6_ADDR_LEN),
+                                                         .width = MMGR_ENDIAN_32));
     }
     uint8_t *out = args->out;
     for (uint8_t now = 0u; now <= 2u; now++)
@@ -2373,7 +2390,9 @@ static void out_rank6(uint8_t *work, const OutputRankArgs *args)
     {
         const uint8_t *const dst = args->addrs + ((size_t)i * IDEMIP_IP6_ADDR_LEN);
         const OutputPath6Args ask = {.dst = dst, .netif = IDEMIP_OUTPUT_NETIF_ANY};
-        Ip6Path path = {.netif = IDEMIP_OUTPUT_NETIF_ANY};
+        Ip6Path path;
+        mmgr_buf_zero(&path, sizeof path);
+        path.netif = IDEMIP_OUTPUT_NETIF_ANY;
         const IdemIpOutputError error = out_path6(work, &ask, &path);
         io->dest_args = (Ip6SelectDestArgs){
             .addr = dst, .netif = path.netif, .unreachable = (embed_bool)(error != IDEMIP_OUTPUT_ERR_NONE)};
@@ -2458,8 +2477,12 @@ static uint32_t out_until(uint8_t *work, uint8_t index)
     if (row->f.version == IDEMIP_IP4_VERSION)
     {
         uint8_t *const arp = OUT_CTX(work)->units.arp;
-        IDEMIP_ARP_IO(arp)->find_args = (ArpFindArgs){
-            .spa = idemip_rd32(row->f.next_hop), .pro = (uint16_t)IDEMIP_ARP_PRO_IPV4, .netif = row->f.netif};
+        IDEMIP_ARP_IO(arp)->find_args =
+            (ArpFindArgs){// Explicit cast narrows the read to its width.
+                          .spa = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = row->f.next_hop,
+                                                      .width = MMGR_ENDIAN_32),
+                          .pro = (uint16_t)IDEMIP_ARP_PRO_IPV4,
+                          .netif = row->f.netif};
         ArpTable.find(arp);
         if (IDEMIP_ARP_IO(arp)->status == IDEMIP_BUSY)
         {

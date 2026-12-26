@@ -4,10 +4,13 @@
 // The suite for pd_preferred: the borrow, and the list of prefixes with the P flag that RFC 9762 sec 7.1 has a client
 // keep for each interface.
 
+#include "src/idemip_config.h"
+
+#include "endian/endian.h"
+
 #include "src/core/timeouts.h"
 #include "src/nd/pd_preferred.h"
 
-#include "src/endian.h"
 #include "support/borrows.h"
 #include <unity.h>
 
@@ -49,8 +52,10 @@ static void option_put(const uint8_t *prefix, uint8_t len, uint8_t flags, uint32
     g_opt[1] = IDEMIP_ICMP6_ND_OPT_PREFIX_LEN;
     g_opt[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_LEN] = len;
     g_opt[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_FLAGS] = flags;
-    idemip_wr32(g_opt + IDEMIP_ICMP6_ND_OPT_OFF_VALID, VALID_S);
-    idemip_wr32(g_opt + IDEMIP_ICMP6_ND_OPT_OFF_PREFERRED, preferred_s);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_opt + IDEMIP_ICMP6_ND_OPT_OFF_VALID, .val = VALID_S,
+               .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_opt + IDEMIP_ICMP6_ND_OPT_OFF_PREFERRED, .val = preferred_s,
+               .width = MMGR_ENDIAN_32);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = g_opt + IDEMIP_ICMP6_ND_OPT_OFF_PREFIX, .at = prefix,
                .size = IDEMIP_IP6_ADDR_LEN);
 }
@@ -247,7 +252,8 @@ void test_the_wait_ends_with_the_first_lifetime(void)
 {
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(1000u));
     option_put(g_one, 64u, P_FLAG, 0xFFFFFFFFu);
-    idemip_wr32(g_opt + IDEMIP_ICMP6_ND_OPT_OFF_VALID, 0xFFFFFFFFu);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_opt + IDEMIP_ICMP6_ND_OPT_OFF_VALID, .val = 0xFFFFFFFFu,
+               .width = MMGR_ENDIAN_32);
     give(sizeof g_opt, 1000u);
     TEST_ASSERT_EQUAL_UINT8(1u, IO(work_a)->prefixes);
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_TIMEOUT_FOREVER, wait_at(1000u));

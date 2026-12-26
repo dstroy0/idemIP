@@ -119,11 +119,6 @@ embed_bool idemip_x25519_shared(uint8_t *work, const uint8_t *scalar, const uint
     return (embed_bool)!zero;
 }
 
-void idemip_x25519_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_X25519_WORK_BYTES);
-}
-
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_X25519

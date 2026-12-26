@@ -10,11 +10,12 @@ after its own steps, so the compiler, the flags and the runner are the ones of t
     python test/build_proof.py warnings build
     python test/build_proof.py sanitizers build/all --tree ~/idemip_harness/sanitizers
 
-The jobs are warnings, cases, runners, sanitizers, coverage, conditions, marks, objects, fuzz and
+The jobs are warnings, cases, runners, sanitizers, coverage, conditions, marks, objects, fuzz, vectors and
 each. A directory of a build is relative to the tree.
 This tool writes in the tree, so it needs a copy, or the checkout of CI.
 """
 import argparse
+import ast
 import os
 import re
 import subprocess
@@ -70,6 +71,14 @@ def in_library(body):
     return plant
 
 
+def in_function(name, function, body):
+    def plant(tree):
+        text = tree.read(name)
+        at = re.search(r"^[^\n;]*\b%s\([^;{]*\)\n\{\n" % function, text, re.M).end()
+        return name, text[:at] + body + text[at:]
+    return plant
+
+
 def in_case(body):
     def plant(tree):
         text = tree.read(CASES)
@@ -110,7 +119,8 @@ ALIGN = "    static const uint32_t words[2] = {1u, 2u};\n    static volatile uin
 
 def jobs(tree):
     suite = [tree.make(SUITE), tree.test()]
-    fuzz = [tree.make("fuzz_dispatch"), ["%s/fuzz_dispatch" % tree.build] + (seeds(tree) or ["no seed"])]
+    fuzz = [tree.make("fuzz_dispatch", "fuzz_message"), ["%s/fuzz_message" % tree.build] + (seeds(tree, "message_corpus") or ["no seed"]),
+            ["%s/fuzz_dispatch" % tree.build] + (seeds(tree, "fuzz_corpus") or ["no seed"])]
     return {
         "warnings": ([tree.make("idemip")], [
             ("a value that a conversion can cut", behind(LIBRARY, "\nuint8_t idemip_planted(uint32_t word);\n"
@@ -160,7 +170,7 @@ def jobs(tree):
              r"idemip_planted: it calls through a pointer"),
             ("a divide in the cryptography", behind("src/crypto/pqc/ml_kem.c", "\nuint32_t idemip_planted(uint32_t secret, uint32_t by);\n"
              "uint32_t idemip_planted(uint32_t secret, uint32_t by)\n{\n    return secret % by;\n}\n"),
-             r"idemip_planted: it divides, and the register does not say"),
+             r"idemip_planted: it divides, and src/crypto has no divide"),
         ]),
         "conditions": ([tree.make(SUITE), tree.test(), CONDITIONS + [tree.build]], [
             ("a condition with no effect of its own, on branches that are all taken", in_library(MASKED), 8),
@@ -172,7 +182,15 @@ def jobs(tree):
         "fuzz": (fuzz, [
             ("a write past an array that each frame reaches", in_library(ADDRESS), r"AddressSanitizer|out of bounds"),
             ("a signed sum that does not fit", in_library(SIGNED), r"runtime error: signed integer overflow"),
+            ("a DHCPv4 parser that reads the octet behind its message", in_function("src/dhcp/dhcp4.c", "dhcp4_input",
+             "    static volatile uint8_t got;\n    got = IDEMIP_DHCP4_IO(work)->input_args.msg[IDEMIP_DHCP4_IO(work)->input_args.len];\n"),
+             r"AddressSanitizer: global-buffer-overflow"),
+            ("a verifier whose verdict comes from the old octets of its working set", in_function("src/crypto/pqc/lms.c", "idemip_lms_verify",
+             "    if (work[0] == 0xFFu)\n    {\n        return EMBED_TRUE;\n    }\n"),
+             r"the verdict depends on the old octets"),
         ]),
+        "vectors": ([tree.make("test_crypto_kat", "test_rsa_kat"), tree.test("test_(crypto|rsa)_kat")],
+                    [("a wrong answer in the table %s" % table, wrong_answers(name, table), r"\*\*\*Failed") for name, table in tables(tree)]),
         "each": ([[sys.executable, "tools/dev_env/eachoff.py", tree.build, "-G", "Ninja", "--only", "IDEMIP_ENABLE_TCP_DSACK"]], [
             ("a call of a function that the build has with a feature alone",
              behind("src/tcp/tcp.c", "\n#if IDEMIP_ENABLE_TCP_DSACK\nstatic uint32_t planted(void)\n{\n    return 1u;\n}\n#endif\n"
@@ -182,10 +200,62 @@ def jobs(tree):
     }
 
 
-def seeds(tree):
-    folder = os.path.join(tree.root, "build", "fuzz_corpus")
+def tables(tree):
+    """Each table of the known answers."""
+    out = []
+    for name in ("test/unit/crypto/test_crypto_kat/kat_data.inc", "test/unit/crypto/test_rsa_kat/rsa_kat_data.inc"):
+        out += [(name, table) for table in re.findall(r"^static const \w+ (\w+)\[\] = \{$", tree.read(name), re.M)]
+    return out
+
+
+def wrong_answers(name, table):
+    """The verdict of each row the other way round, or for a table with no verdict, one digit of the last value of a row."""
+    def plant(tree):
+        text = tree.read(name)
+        first = text.index(" %s[] = {\n" % table)
+        last = text.index("\n};\n", first)
+        rows = text[first:last]
+        new, count = re.subn(r", ([01])\},(?=\n|$)", lambda one: ", %d}," % (one.group(1) == "0"), rows)
+        if count == 0:
+            new = re.sub(r'"([0-9a-f])([0-9a-f]*)"\},(?=\n|$)', lambda one: '"%x%s"},' % (int(one.group(1), 16) ^ 1, one.group(2)), rows, count=1)
+        assert new != rows, table
+        return name, text[:first] + new + text[last:]
+    return plant
+
+
+OBJECTS = "tools/dev_env/objects.py"
+
+
+def functions_of(tree, name):
+    return [one.name for one in ast.parse(tree.read(name)).body if isinstance(one, ast.FunctionDef) and one.name != "main"]
+
+
+def emptied(tree, name, function):
+    source = tree.read(name)
+    lines = source.split("\n")
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.FunctionDef) and node.name == function:
+            return "\n".join(lines[:node.body[0].lineno - 1] + ["    return None"] + lines[node.body[-1].end_lineno:])
+    raise KeyError(function)
+
+
+def with_empty(tree, function, says):
+    """Whether objects.py with one empty function still fails and says what it must. With no @p says, whether it passes."""
+    whole = tree.read(OBJECTS)
+    try:
+        tree.write(OBJECTS, emptied(tree, OBJECTS, function))
+        code, said = tree.run([sys.executable, OBJECTS, tree.build])
+    finally:
+        tree.write(OBJECTS, whole)
+    return code == 0 if says is None else code != 0 and re.search(says, said) is not None
+
+
+def seeds(tree, corpus):
+    folder = os.path.join(tree.root, "build", corpus)
     names = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
-    return ["build/fuzz_corpus/" + name for name in names if name.endswith(".bin")][:40]
+    # A name with an m is a changed copy of a seed. The seeds are enough here, because each parser has one.
+    names = [name for name in names if name.endswith(".bin") and not name.startswith("m")]
+    return ["build/%s/%s" % (corpus, name) for name in (names if corpus == "message_corpus" else names[:40])]
 
 
 def main():
@@ -205,6 +275,8 @@ def main():
         print("%s: it fails with no defect:\n%s" % (args.job, "\n".join(said.splitlines()[-20:])))
         return 1
     bad = 0
+    # A function of the tool that goes empty must show: on the clean library, or as a defect that it does not find.
+    unseen = {one for one in functions_of(tree, OBJECTS) if with_empty(tree, one, None)} if args.job == "objects" else set()
     for text, plant, says in defects:
         name, planted = plant(tree)
         before = tree.read(name)
@@ -213,6 +285,7 @@ def main():
         try:
             tree.write(name, planted)
             code, said = tree.run(*steps)
+            unseen = {one for one in unseen if with_empty(tree, one, says)}
         finally:
             tree.write(name, before)
             if kept is not None:
@@ -222,7 +295,9 @@ def main():
         print("%-10s %s: %s" % (args.job, text, "it stops" if found else "IT DOES NOT SAY SO"))
         if not found:
             print("    exit %d\n    %s" % (code, "\n    ".join(said.splitlines()[-12:])))
-    return 1 if bad else 0
+    for one in sorted(unseen):
+        print("%s: %s is empty, and each defect still shows" % (OBJECTS, one))
+    return 1 if bad or unseen else 0
 
 
 if __name__ == "__main__":

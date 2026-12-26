@@ -49,18 +49,18 @@ EMBED_INLINE uint32_t idemip_aes_ccm_aad_head(uint8_t *out, uint64_t aad_len)
     if (aad_len < 0xFF00u)
     {
         // Explicit cast narrows the length, which goes in sixteen bits here.
-        idemip_wr16(out, (uint16_t)aad_len);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out, .val = (uint16_t)aad_len, .width = MMGR_ENDIAN_16);
         return 2u;
     }
     if ((aad_len >> 32) == 0u)
     {
-        idemip_wr16(out, 0xFFFEu);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out, .val = 0xFFFEu, .width = MMGR_ENDIAN_16);
         // Explicit cast narrows the length, which goes in 32 bits here.
-        idemip_wr32(out + 2, (uint32_t)aad_len);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + 2, .val = (uint32_t)aad_len, .width = MMGR_ENDIAN_32);
         return 6u;
     }
-    idemip_wr16(out, 0xFFFFu);
-    idemip_wr64(out + 2, aad_len);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out, .val = 0xFFFFu, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + 2, .val = aad_len, .width = MMGR_ENDIAN_64);
     return 10u;
 }
 
@@ -69,14 +69,12 @@ EMBED_INLINE uint32_t idemip_aes_ccm_aad_head(uint8_t *out, uint64_t aad_len)
 embed_bool idemip_aes_ccm_key(uint8_t *work, const uint8_t *key, size_t len);
 embed_bool idemip_aes_ccm_seal(uint8_t *work, const AeadRecord *record, uint8_t *tag);
 embed_bool idemip_aes_ccm_open(uint8_t *work, const AeadRecord *record, const uint8_t *tag);
-void idemip_aes_ccm_wipe(uint8_t *work);
 /** @} */
 
 EMBED_TABLE_STORAGE AeadNs aes_ccm EMBED_UNUSED = {
     .key = idemip_aes_ccm_key,
     .seal = idemip_aes_ccm_seal,
     .open = idemip_aes_ccm_open,
-    .wipe = idemip_aes_ccm_wipe,
 };
 
 EMBED_END_DECLS

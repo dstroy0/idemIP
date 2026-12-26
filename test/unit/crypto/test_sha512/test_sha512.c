@@ -259,20 +259,6 @@ void test_finish_leaves_the_hash_open(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(SHA512_TEST2, sha512.finish(WORK), IDEMIP_SHA512_LEN);
 }
 
-// FIPS 198-1 sec 6: "These stored intermediate values shall be treated and protected in the same manner as secret
-// keys."
-void test_wipe_clears_the_working_set(void)
-{
-    sha512.begin(WORK);
-    sha512.take(WORK, TEST10, sizeof TEST10);
-    (void)sha512.finish(WORK);
-    sha512.wipe(WORK);
-    for (size_t i = 0u; i < sizeof g_words / sizeof g_words[0]; i++)
-    {
-        TEST_ASSERT_EQUAL_HEX64(0u, g_words[i]);
-    }
-}
-
 // A digest has no key. Its hmac_finish gives a value of no use, and it stays in the working set, whatever the memory
 // had before begin.
 void test_hmac_finish_after_a_plain_begin_stays_in_the_working_set(void)

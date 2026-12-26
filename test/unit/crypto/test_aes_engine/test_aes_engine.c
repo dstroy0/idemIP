@@ -154,11 +154,6 @@ void test_the_cipher_is_that_of_the_engine(void)
     TEST_ASSERT_EQUAL_UINT32(4u, (uint32_t)g_blocks);
 
     TEST_ASSERT_FALSE(aes.key(WORK, key, 24u));
-    aes.wipe(WORK, IDEMIP_AES_WORK_BYTES);
-    for (size_t at = 0u; at < IDEMIP_AES_WORK_BYTES; at++)
-    {
-        TEST_ASSERT_EQUAL_HEX8(0u, WORK[at]);
-    }
 }
 
 // RFC 4493 sec 4, example 3: 40 octets. The MAC has three blocks of the message and the zero block of the subkeys.
@@ -224,5 +219,4 @@ void test_the_counter_mode_gives_the_engine_runs_of_blocks(void)
         TEST_ASSERT_TRUE(aes_ctr.crypt(work, counter, 16u, parts + at, parts + at, part));
     }
     TEST_ASSERT_EQUAL_HEX8_ARRAY(parts, whole, sizeof whole);
-    aes_ctr.wipe(work);
 }

@@ -12,9 +12,9 @@
 
 #if IDEMIP_ENABLE_RSA
 
+#include "endian/endian.h"
 #include "src/crypto/mix.h"
 #include "src/crypto/reveal.h"
-#include "src/endian.h"
 
 EMBED_BEGIN_DECLS
 
@@ -351,7 +351,7 @@ static void rsa_mask(RsaWork *set, size_t digest, const uint8_t *seed, const uin
     size_t done = 0u;
     for (uint32_t count = 0u; done < len; count++)
     {
-        idemip_wr32(set->field, count);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->field, .val = count, .width = MMGR_ENDIAN_32);
         rsa_hash_begin(set, digest);
         rsa_hash_take(set, digest, seed, digest);
         rsa_hash_take(set, digest, set->field, 4u);
@@ -470,11 +470,6 @@ embed_bool idemip_rsa_pss_verify(uint8_t *work, const RsaKey *key, const RsaMess
 {
     RsaWork *const set = RSA_WORK(work);
     return (embed_bool)(rsa_take(set, key, message, sig, sig_len) && rsa_pss_consistent(set, message->digest, sig_len));
-}
-
-void idemip_rsa_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_RSA_SIGN_BYTES);
 }
 
 EMBED_END_DECLS

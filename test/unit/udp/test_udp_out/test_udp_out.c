@@ -115,7 +115,10 @@ static void netif_up(void)
     Netif.set_flags(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
 #if IDEMIP_ENABLE_IPV4
-    ni->addr4_args = (NetifAddr4Args){.addr = idemip_rd32(g_own[0]), .mask = 0xFFFFFF00u};
+    // Explicit cast narrows the read to its width.
+    ni->addr4_args = (NetifAddr4Args){
+        .addr = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = g_own[0], .width = MMGR_ENDIAN_32),
+        .mask = 0xFFFFFF00u};
     Netif.set_addr4(netif_mem);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ni->status);
 #endif
@@ -367,11 +370,12 @@ static void run_zero_sum(void)
 {
     // The data that makes the sum zero is the checksum of the same datagram with zeros as its data.
     io()->send_args = plain(2u);
-    idemip_wr16(g_buf + IDEMIP_UDP_HDR_LEN, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_buf + IDEMIP_UDP_HDR_LEN, .val = 0u, .width = MMGR_ENDIAN_16);
     UdpOut.send(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     TEST_ASSERT_TRUE(arrive());
-    idemip_wr16(g_buf + IDEMIP_UDP_HDR_LEN, idemip_udp_cksum(in()->udp));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_buf + IDEMIP_UDP_HDR_LEN, .val = idemip_udp_cksum(in()->udp),
+               .width = MMGR_ENDIAN_16);
     UdpOut.send(work);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
     TEST_ASSERT_TRUE(arrive());
@@ -432,6 +436,7 @@ static void run_header(void)
 #if IDEMIP_ENABLE_IPV4
     if (g_version == 4u)
     {
+        // Explicit cast narrows the read to its width.
         static const uint8_t group[4] = {224u, 0u, 0u, 251u};
         TEST_ASSERT_EQUAL_UINT8(9u, idemip_ip4_ttl(ip));
         TEST_ASSERT_EQUAL_HEX8(0xB8u, idemip_ip4_tos(ip));
@@ -443,7 +448,9 @@ static void run_header(void)
         up->opt_args.mcast_pin = 0u;
         UdpPcb.set_opts(udp_mem);
         (void)send(&args);
-        TEST_ASSERT_EQUAL_HEX32(idemip_rd32(group), out->send4_args.dst);
+        TEST_ASSERT_EQUAL_HEX32(
+            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = group, .width = MMGR_ENDIAN_32),
+            out->send4_args.dst);
         TEST_ASSERT_EQUAL_UINT8(3u, out->send4_args.ttl);
         TEST_ASSERT_TRUE(out->send4_args.no_copy);
     }
@@ -634,7 +641,9 @@ static unsigned all_arrive(void)
             const uint8_t *const udp = g_frame + IDEMIP_ETH_HDR_LEN + ip_header();
             TEST_ASSERT_EQUAL_UINT16(IDEMIP_UDP_HDR_LEN, idemip_udp_len(udp));
             TEST_ASSERT_EQUAL_UINT8(IDEMIP_UDP_OPT_FRAG, udp[IDEMIP_UDP_HDR_LEN + 2u]);
-            g_ident = idemip_rd32(udp + IDEMIP_UDP_HDR_LEN + 6u);
+            // Explicit cast narrows the read to its width.
+            g_ident = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = udp + IDEMIP_UDP_HDR_LEN + 6u,
+                                           .width = MMGR_ENDIAN_32);
             frames++;
         }
         Output.tick(out_mem);

@@ -362,17 +362,14 @@ void test_a_record_that_ccm_does_not_have(void)
     expect_refused(12u, 0u, 0x1000000u);
 }
 
-// SP 800-38C sec 5.1: "The key shall be kept secret and shall only be used for the CCM mode."
 // RFC 5116 sec 2.1: "For each AEAD algorithm, the length of K MUST be fixed."
-// A key of another length is a refusal, and the wipe leaves zeros. RFC 5116 sec 4:
+// A key of another length is a refusal. RFC 5116 sec 4:
 // "Each AEAD algorithm MUST only accept keys with a fixed key length K_LEN, and MUST NOT require any
 // particular data format for the keys provided as input."
-void test_the_key_and_the_wipe(void)
+void test_a_key_of_another_length_is_a_refusal(void)
 {
     static const uint8_t key[33] = {0u};
     TEST_ASSERT_FALSE(aes_ccm.key(WORK, key, 24u));
     TEST_ASSERT_FALSE(aes_ccm.key(WORK, key, 33u));
     TEST_ASSERT_TRUE(aes_ccm.key(WORK, key, 32u));
-    aes_ccm.wipe(WORK);
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_AES_CCM_WORK_BYTES);
 }

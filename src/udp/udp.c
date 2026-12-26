@@ -21,19 +21,19 @@ EMBED_BEGIN_DECLS
 /** @brief One datagram access. */
 typedef struct
 {
-    const uint8_t *h;       /**< The datagram a read or a sum walks. */
-    uint8_t *w;             /**< The datagram a write puts fields into. */
-    size_t len;             /**< Octets the sum spans. */
-    uint32_t sum;           /**< A running checksum. */
-    uint32_t src;           /**< Source address, for the pseudo-header. */
-    uint32_t dst;           /**< Destination address, the same. */
-    uint16_t src_port;      /**< Source Port a build writes. */
-    uint16_t dst_port;      /**< Destination Port a build writes. */
-    uint16_t v16;           /**< A 16-bit field a write sends: Length, Checksum or Coverage. */
-    uint16_t udp_len;       /**< The Length the pseudo-header carries. */
-    uint16_t cov;           /**< RFC 3828 Checksum Coverage. */
+    const uint8_t *h;        /**< The datagram a read or a sum walks. */
+    uint8_t *w;              /**< The datagram a write puts fields into. */
+    size_t len;              /**< Octets the sum spans. */
+    uint32_t sum;            /**< A running checksum. */
+    uint32_t src;            /**< Source address, for the pseudo-header. */
+    uint32_t dst;            /**< Destination address, the same. */
+    uint16_t src_port;       /**< Source Port a build writes. */
+    uint16_t dst_port;       /**< Destination Port a build writes. */
+    uint16_t v16;            /**< A 16-bit field a write sends: Length, Checksum or Coverage. */
+    uint16_t udp_len;        /**< The Length the pseudo-header carries. */
+    uint16_t cov;            /**< RFC 3828 Checksum Coverage. */
     uint16_t ip_payload_len; /**< The IP payload length RFC 3828 sec 3.2 takes the length from. */
-    uint8_t proto;          /**< The IANA protocol number the pseudo-header carries. */
+    uint8_t proto;           /**< The IANA protocol number the pseudo-header carries. */
 } UdpCtx;
 
 // --- reading a received datagram -------------------------------------------
@@ -41,25 +41,33 @@ typedef struct
 /** @brief Source Port. RFC 768: optional; "If not used, a value of zero is inserted." */
 EMBED_INLINE uint16_t udp_src_port(const UdpCtx *c)
 {
-    return idemip_rd16(c->h + IDEMIP_UDP_OFF_SRC_PORT);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_UDP_OFF_SRC_PORT,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Destination Port. */
 EMBED_INLINE uint16_t udp_dst_port(const UdpCtx *c)
 {
-    return idemip_rd16(c->h + IDEMIP_UDP_OFF_DST_PORT);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_UDP_OFF_DST_PORT,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Length: this header plus the data. */
 EMBED_INLINE uint16_t udp_len(const UdpCtx *c)
 {
-    return idemip_rd16(c->h + IDEMIP_UDP_OFF_LEN);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_UDP_OFF_LEN,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Checksum as carried; IDEMIP_UDP_CKSUM_NONE means the sender computed none. */
 EMBED_INLINE uint16_t udp_cksum_field(const UdpCtx *c)
 {
-    return idemip_rd16(c->h + IDEMIP_UDP_OFF_CKSUM);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_UDP_OFF_CKSUM,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief True when Length reaches the eight octets RFC 768 fixes as its minimum. */
@@ -91,25 +99,29 @@ EMBED_INLINE embed_bool udp_cksum_present(const UdpCtx *c)
 /** @brief Source Port. */
 EMBED_INLINE void udp_set_src_port(const UdpCtx *c)
 {
-    idemip_wr16(c->w + IDEMIP_UDP_OFF_SRC_PORT, c->v16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_UDP_OFF_SRC_PORT, .val = c->v16,
+               .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Destination Port. */
 EMBED_INLINE void udp_set_dst_port(const UdpCtx *c)
 {
-    idemip_wr16(c->w + IDEMIP_UDP_OFF_DST_PORT, c->v16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_UDP_OFF_DST_PORT, .val = c->v16,
+               .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Length. */
 EMBED_INLINE void udp_set_len(const UdpCtx *c)
 {
-    idemip_wr16(c->w + IDEMIP_UDP_OFF_LEN, c->v16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_UDP_OFF_LEN, .val = c->v16,
+               .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Checksum. */
 EMBED_INLINE void udp_set_cksum(const UdpCtx *c)
 {
-    idemip_wr16(c->w + IDEMIP_UDP_OFF_CKSUM, c->v16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_UDP_OFF_CKSUM, .val = c->v16,
+               .width = MMGR_ENDIAN_16);
 }
 
 /**
@@ -194,13 +206,16 @@ EMBED_INLINE embed_bool udp_cksum_valid(const UdpCtx *c)
 /** @brief Checksum Coverage: octets from the first octet of this header that the checksum covers. */
 EMBED_INLINE uint16_t udplite_cov(const UdpCtx *c)
 {
-    return idemip_rd16(c->h + IDEMIP_UDPLITE_OFF_COV);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_UDPLITE_OFF_COV,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Write the Checksum Coverage. */
 EMBED_INLINE void udplite_set_cov(const UdpCtx *c)
 {
-    idemip_wr16(c->w + IDEMIP_UDPLITE_OFF_COV, c->v16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_UDPLITE_OFF_COV, .val = c->v16,
+               .width = MMGR_ENDIAN_16);
 }
 
 /**
@@ -264,8 +279,7 @@ EMBED_INLINE embed_bool udplite_cov_valid(const UdpCtx *c)
 EMBED_INLINE uint16_t udplite_cksum_compute(const UdpCtx *c)
 {
     uint32_t sum = idemip_udp_pseudo_accum(0u, c->src, c->dst, c->ip_payload_len, (uint8_t)IDEMIP_UDPLITE_PROTO);
-    uint16_t v = idemip_cksum_final(
-        idemip_cksum_accum(sum, c->h, idemip_udplite_cov_bytes(c->cov, c->ip_payload_len)));
+    uint16_t v = idemip_cksum_final(idemip_cksum_accum(sum, c->h, idemip_udplite_cov_bytes(c->cov, c->ip_payload_len)));
     return (v == 0u) ? (uint16_t)IDEMIP_UDP_CKSUM_ZERO_AS : v;
 }
 

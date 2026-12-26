@@ -175,6 +175,4 @@ void test_what_hkdf_refuses(void)
     TEST_ASSERT_FALSE(hkdf.extract(WORK, 48u, NULL, 0u, NULL, 0u, out));
 #endif
     TEST_ASSERT_EQUAL_HEX8(9u, out[0]);
-    hkdf.wipe(WORK);
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_HKDF_WORK_BYTES);
 }

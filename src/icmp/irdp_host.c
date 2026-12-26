@@ -12,8 +12,8 @@
 
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IRDP_HOST
 
+#include "endian/endian.h"
 #include "src/checksum.h"
-#include "src/endian.h"
 #include "src/ip/ip4_addr.h"
 #include "src/ms.h"
 
@@ -392,10 +392,13 @@ void idemip_irdp_host_receive(uint8_t *work)
     for (uint8_t i = 0u; i < args->msg[IDEMIP_IRDP_OFF_COUNT]; i++)
     {
         // Explicit cast keeps the bits: the field is "a 32-bit, signed, twos-complement integer"
-        const IrdpHostRow next = {.addr = idemip_rd32(entry),
-                                  .preference = (int32_t)idemip_rd32(entry + 4u),
-                                  .start_ms = IRDP_HOST_IO(work)->time_args.now_ms,
-                                  .lifetime_s = idemip_rd16(args->msg + IDEMIP_IRDP_OFF_LIFETIME)};
+        const IrdpHostRow next = {
+            .addr = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = entry, .width = MMGR_ENDIAN_32),
+            .preference = (int32_t)(uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = entry + 4u,
+                                                        .width = MMGR_ENDIAN_32),
+            .start_ms = IRDP_HOST_IO(work)->time_args.now_ms,
+            .lifetime_s = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                               .src = args->msg + IDEMIP_IRDP_OFF_LIFETIME, .width = MMGR_ENDIAN_16)};
         if (irdp_host_is_neighbor(ctx->cfg, next.addr))
         {
             irdp_host_learn(work, &next);
@@ -478,7 +481,8 @@ void idemip_irdp_host_build(uint8_t *work)
     }
     mmgr_buf_zero(out, IDEMIP_IRDP_HDR_LEN);
     out[0] = (uint8_t)IDEMIP_IRDP_SOLICITATION;
-    idemip_wr16(out + 2u, idemip_cksum(out, IDEMIP_IRDP_HDR_LEN));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out + 2u, .val = idemip_cksum(out, IDEMIP_IRDP_HDR_LEN),
+               .width = MMGR_ENDIAN_16);
     io->len = IDEMIP_IRDP_HDR_LEN;
     io->dst = ctx->cfg->broadcast ? IDEMIP_IRDP_BROADCAST : IDEMIP_IRDP_ALL_ROUTERS;
     ctx->owed = EMBED_FALSE;

@@ -206,7 +206,9 @@ void test_a_router_answers_a_truncated_datagram(void)
     arrive(0u, ip, 80u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_IP_HEADER, g_last.drop);
     const uint8_t *const msg = message4(0u, IDEMIP_ICMP_PARAMETER_PROBLEM, IDEMIP_ICMP_PP_POINTER);
-    TEST_ASSERT_EQUAL_HEX32((uint32_t)IDEMIP_IP4_OFF_TOTAL_LEN << IDEMIP_ICMP_POINTER_SHIFT, idemip_rd32(msg + 4));
+    TEST_ASSERT_EQUAL_HEX32(
+        (uint32_t)IDEMIP_IP4_OFF_TOTAL_LEN << IDEMIP_ICMP_POINTER_SHIFT,
+        (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + 4, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_MEMORY(ip, msg + 8, 80u);
     TEST_ASSERT_EQUAL_UINT16(IDEMIP_IPV4_HDR_LEN + 8u + 80u, idemip_ip4_total_len(r_sent(0u, 0u, r_host_mac[0])));
     TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_TRUNCATED_PKTS));
@@ -243,8 +245,8 @@ void test_an_error_goes_back_by_the_source_route(void)
     option[0] = IDEMIP_IP4_OPT_LSRR;
     option[1] = 11u;
     option[2] = 8u;
-    idemip_wr32(option + 3, R4_HOST0);
-    idemip_wr32(option + 7, R4_HOST1);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = option + 3, .val = R4_HOST0, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = option + 7, .val = R4_HOST1, .width = MMGR_ENDIAN_32);
     idemip_ip4_set_ttl(ip, 1u);
     idemip_ip4_recksum(ip);
     arrive(0u, ip, 932u);
@@ -253,9 +255,12 @@ void test_an_error_goes_back_by_the_source_route(void)
     const uint8_t *const out = r_sent(0u, 0u, r_host_mac[0]);
     TEST_ASSERT_EQUAL_UINT8(28u, idemip_ip4_hdr_len(out));
     // A No Operation octet is in front of the option, and the addresses are then on a boundary of 32 bits.
+    // Explicit cast narrows the read to its width.
     static const uint8_t back[4] = {IDEMIP_IP4_OPT_NOP, IDEMIP_IP4_OPT_LSRR, 7u, 4u};
     TEST_ASSERT_EQUAL_HEX8_ARRAY(back, out + IDEMIP_IPV4_HDR_LEN, sizeof back);
-    TEST_ASSERT_EQUAL_HEX32(source, idemip_rd32(out + IDEMIP_IPV4_HDR_LEN + 4u));
+    TEST_ASSERT_EQUAL_HEX32(source,
+                            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + IDEMIP_IPV4_HDR_LEN + 4u,
+                                                 .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_UINT16(576u, idemip_ip4_total_len(out));
     TEST_ASSERT_EQUAL_MEMORY(ip, msg + 8, 540u);
 #else
@@ -291,7 +296,8 @@ void test_an_ipv4_router_sends_the_datagram_or_the_message(void)
     idemip_ip4_recksum(ip);
     arrive(0u, ip, 720u);
     msg = message4(2u, IDEMIP_ICMP_DEST_UNREACHABLE, 4u);
-    TEST_ASSERT_EQUAL_UINT16(600u, idemip_rd16(msg + 6));
+    TEST_ASSERT_EQUAL_UINT16(
+        600u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + 6, .width = MMGR_ENDIAN_16));
     TEST_ASSERT_EQUAL_UINT32(1u, r_count(IDEMIP_STAT_IP4_IN_HDR_ERRORS));
     TEST_ASSERT_EQUAL_UINT(3u, r_logged);
 #endif
@@ -359,7 +365,8 @@ void test_an_ipv4_router_redirects_a_host(void)
     (void)r_sent(0u, 0u, r_gateway_mac);
 #if IDEMIP_ENABLE_ICMP_ERRORS
     const uint8_t *const msg = message4(1u, IDEMIP_ICMP_REDIRECT, 1u);
-    TEST_ASSERT_EQUAL_HEX32(R4_OTHER0, idemip_rd32(msg + 4));
+    TEST_ASSERT_EQUAL_HEX32(
+        R4_OTHER0, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + 4, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_UINT(2u, r_logged);
 #endif
 #else
@@ -460,9 +467,11 @@ void test_a_router_does_not_look_at_the_reserved_bits(void)
     went_on();
     const uint8_t *const out = r_sent(0u, 1u, r_gateway_mac);
     TEST_ASSERT_EQUAL_HEX8(0x01u, idemip_ip4_tos(out));
-    TEST_ASSERT_EQUAL_HEX16(0x8000u, idemip_rd16(out + IDEMIP_IP4_OFF_FLAGS_FRAG));
+    TEST_ASSERT_EQUAL_HEX16(0x8000u,
+                            (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + IDEMIP_IP4_OFF_FLAGS_FRAG,
+                                                 .width = MMGR_ENDIAN_16));
 
-    idemip_wr32(ip + IDEMIP_IP4_OFF_DST, R4_OWN0);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip + IDEMIP_IP4_OFF_DST, .val = R4_OWN0, .width = MMGR_ENDIAN_32);
     idemip_ip4_set_proto(ip, OURS);
     idemip_ip4_recksum(ip);
     arrive(0u, ip, 120u);
@@ -560,8 +569,8 @@ static uint8_t *routed(uint32_t first, uint32_t second, size_t len)
     option[0] = IDEMIP_IP4_OPT_LSRR;
     option[1] = 11u;
     option[2] = 4u;
-    idemip_wr32(option + 3, first);
-    idemip_wr32(option + 7, second);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = option + 3, .val = first, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = option + 7, .val = second, .width = MMGR_ENDIAN_32);
     idemip_ip4_recksum(ip);
     return ip;
 }
@@ -590,8 +599,12 @@ void test_a_source_route_takes_each_step_of_this_router(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, idemip_ip4_verify(out, 40u));
     TEST_ASSERT_EQUAL_HEX32(R4_HOST1, idemip_ip4_dst(out));
     TEST_ASSERT_EQUAL_UINT8(12u, out[IDEMIP_IPV4_HDR_LEN + 2u]);
-    TEST_ASSERT_EQUAL_HEX32(R4_OWN1, idemip_rd32(out + IDEMIP_IPV4_HDR_LEN + 3u));
-    TEST_ASSERT_EQUAL_HEX32(R4_OWN1, idemip_rd32(out + IDEMIP_IPV4_HDR_LEN + 7u));
+    TEST_ASSERT_EQUAL_HEX32(R4_OWN1,
+                            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + IDEMIP_IPV4_HDR_LEN + 3u,
+                                                 .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_HEX32(R4_OWN1,
+                            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = out + IDEMIP_IPV4_HDR_LEN + 7u,
+                                                 .width = MMGR_ENDIAN_32));
 #else
     TEST_IGNORE_MESSAGE("the build has no option of a router");
 #endif
@@ -685,13 +698,17 @@ void test_a_fragment_of_another_host_goes_on_alone(void)
     static const uint16_t place[3] = {IDEMIP_IP4_FLAG_MF, IDEMIP_IP4_FLAG_MF | 5u, 90u};
     for (unsigned part = 0u; part < 3u; part++)
     {
+        // Explicit cast narrows the read to its width.
         r_logged = 0u;
         uint8_t *const ip = r_datagram4(R4_HOST0, R4_FAR, 0u, 40u);
         idemip_ip4_set_flags_frag(ip, place[part]);
         idemip_ip4_recksum(ip);
         arrive(0u, ip, 60u);
         went_on();
-        TEST_ASSERT_EQUAL_HEX16(place[part], idemip_rd16(r_sent(0u, 1u, r_gateway_mac) + IDEMIP_IP4_OFF_FLAGS_FRAG));
+        TEST_ASSERT_EQUAL_HEX16(place[part],
+                                (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                     .src = r_sent(0u, 1u, r_gateway_mac) + IDEMIP_IP4_OFF_FLAGS_FRAG,
+                                                     .width = MMGR_ENDIAN_16));
     }
     TEST_ASSERT_EQUAL_UINT32(0u, r_count(IDEMIP_STAT_IP4_REASM_REQDS));
 #else
@@ -1077,7 +1094,8 @@ void test_an_ipv6_router_sends_the_packet_or_the_message(void)
     r_bind_netif(1u, 1280u);
     arrive(0u, r_packet6(r6_host[0], r6_host[1], 1300u), 1340u);
     msg = message6(2u, r6_own[0], IDEMIP_ICMP6_PACKET_TOO_BIG, 0u);
-    TEST_ASSERT_EQUAL_UINT32(1280u, idemip_rd32(msg + 4));
+    TEST_ASSERT_EQUAL_UINT32(
+        1280u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = msg + 4, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_UINT(3u, r_logged);
 #endif
 #else

@@ -38,7 +38,6 @@ EMBED_BEGIN_DECLS
  *
  * @var DhGroup14Ns::public_key write 2^x modulo p at @p out, the public number of the secret number x
  * @var DhGroup14Ns::shared     write y^x modulo p at @p out, the shared secret with the public number @p peer
- * @var DhGroup14Ns::wipe       zero the working set, so nothing of the secret number stays in it
  *
  * @p secret has the @p secret_len octets of x with the high-order octet first, IDEMIP_DH_GROUP14_SECRET_MIN to
  * IDEMIP_DH_GROUP14_LEN. The caller draws them from its random numbers. The time depends on @p secret_len and not on
@@ -54,22 +53,19 @@ typedef struct
 {
     embed_bool (*public_key)(uint8_t *work, const uint8_t *secret, size_t secret_len, uint8_t *out);
     embed_bool (*shared)(uint8_t *work, const uint8_t *secret, size_t secret_len, const uint8_t *peer, uint8_t *out);
-    void (*wipe)(uint8_t *work);
 } DhGroup14Ns;
-EMBED_TABLE_LAYOUT(DhGroup14Ns, public_key, shared, wipe);
+EMBED_TABLE_LAYOUT(DhGroup14Ns, public_key, shared);
 
 /** @name The entries the table points at.
  *  @{ */
 embed_bool idemip_dh_group14_public_key(uint8_t *work, const uint8_t *secret, size_t secret_len, uint8_t *out);
 embed_bool idemip_dh_group14_shared(uint8_t *work, const uint8_t *secret, size_t secret_len, const uint8_t *peer,
                                     uint8_t *out);
-void idemip_dh_group14_wipe(uint8_t *work);
 /** @} */
 
 EMBED_TABLE_STORAGE DhGroup14Ns dh_group14 EMBED_UNUSED = {
     .public_key = idemip_dh_group14_public_key,
     .shared = idemip_dh_group14_shared,
-    .wipe = idemip_dh_group14_wipe,
 };
 
 EMBED_END_DECLS

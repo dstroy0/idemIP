@@ -2394,7 +2394,7 @@ static uint8_t share_of(uint16_t number, uint32_t share_key)
 {
     uint8_t dst[IDEMIP_IP6_ADDR_LEN];
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = dst, .src = g_off, .bytes = sizeof(dst));
-    idemip_wr16(dst + 14u, number);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = dst + 14u, .val = number, .width = MMGR_ENDIAN_16);
     IDEMIP_ND6_IO(work_a)->router_args.dst = dst;
     IDEMIP_ND6_IO(work_a)->router_args.src = NULL;
     IDEMIP_ND6_IO(work_a)->router_args.share_key = share_key;

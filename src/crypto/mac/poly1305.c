@@ -193,11 +193,6 @@ const uint8_t *idemip_poly1305_finish(uint8_t *work)
     return set->block;
 }
 
-void idemip_poly1305_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_POLY1305_WORK_BYTES);
-}
-
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_CHACHA20_POLY1305

@@ -35,7 +35,7 @@ EMBED_STATIC_ASSERT(IDEMIP_RNG_RESEED_BYTES >= 1u, "IDEMIP_RNG_RESEED_BYTES must
 
 void idemip_chacha20_rng_begin(uint8_t *work, Chacha20RngSeed seed)
 {
-    idemip_chacha20_rng_wipe(work);
+    mmgr_buf_zero(work, IDEMIP_CHACHA20_RNG_WORK_BYTES);
     RNG_WORK(work)->seed = seed;
 }
 
@@ -72,15 +72,10 @@ embed_bool idemip_chacha20_rng_fill(uint8_t *work, uint8_t *out, size_t len)
     (void)chacha20.crypt(cipher, 1u, out, out, len);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = set->key, .at = set->next, .size = (size_t)IDEMIP_CHACHA20_KEY_LEN);
     // The cipher has the old key and the last block of the key stream.
-    chacha20.wipe(cipher);
+    mmgr_buf_zero(cipher, IDEMIP_CHACHA20_WORK_BYTES);
     mmgr_buf_zero(set->next, IDEMIP_CHACHA20_KEY_LEN);
     set->drawn += len;
     return EMBED_TRUE;
-}
-
-void idemip_chacha20_rng_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_CHACHA20_RNG_WORK_BYTES);
 }
 
 EMBED_END_DECLS

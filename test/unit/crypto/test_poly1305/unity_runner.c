@@ -11,7 +11,7 @@ extern void setUp(void);
 extern void tearDown(void);
 extern void test_the_vectors_of_rfc_8439(void);
 extern void test_each_length_gives_the_values_of_openssl(void);
-extern void test_all_ones_and_the_wipe(void);
+extern void test_all_ones(void);
 
 
 /*=======Mock Management=====*/
@@ -75,7 +75,7 @@ int main(void)
   UnityBegin("test/unit/crypto/test_poly1305/test_poly1305.c");
   run_test(test_the_vectors_of_rfc_8439, "test_the_vectors_of_rfc_8439", 75);
   run_test(test_each_length_gives_the_values_of_openssl, "test_each_length_gives_the_values_of_openssl", 92);
-  run_test(test_all_ones_and_the_wipe, "test_all_ones_and_the_wipe", 126);
+  run_test(test_all_ones, "test_all_ones", 126);
 
   return UNITY_END();
 }

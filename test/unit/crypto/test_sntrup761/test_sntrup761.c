@@ -126,14 +126,6 @@ static embed_bool draw(uint8_t *out, size_t len)
     return EMBED_TRUE;
 }
 
-static void wiped(void)
-{
-    for (size_t at = 0u; at < (sizeof g_work / sizeof g_work[0]); at++)
-    {
-        TEST_ASSERT_TRUE(g_work[at] == 0u);
-    }
-}
-
 static void set_octets(void *at, uint8_t value, size_t len)
 {
     EMBED_CALL(memor.set, MemoriaCfg, .dst = at, .val = value, .bytes = len);
@@ -166,7 +158,6 @@ void test_the_vector_of_openssh(void)
     TEST_ASSERT_EQUAL_size_t(sizeof g_shared, from_hex(g_shared, VECTOR_SHARED));
     TEST_ASSERT_TRUE(decaps());
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_shared, g_again, sizeof g_shared);
-    wiped();
 }
 
 // Each digest has a key pair, a ciphertext and the shared secrets of the two sides. Then come the shared secrets of a
@@ -195,7 +186,6 @@ void test_the_octets_of_the_reference(void)
         g_state = 0xA5A5F00Du + (row * 7919u);
         sha256.begin(HASH);
         TEST_ASSERT_TRUE(sntrup761.generate(WORK, draw, g_key, g_secret));
-        wiped();
         sha256.take(HASH, g_key, sizeof g_key);
         sha256.take(HASH, g_secret, sizeof g_secret);
         if ((row % 3u) == 2u)
@@ -203,11 +193,9 @@ void test_the_octets_of_the_reference(void)
             fill(g_key, sizeof g_key);
         }
         TEST_ASSERT_TRUE(encaps());
-        wiped();
         sha256.take(HASH, g_cipher, sizeof g_cipher);
         sha256.take(HASH, g_shared, sizeof g_shared);
         TEST_ASSERT_TRUE(decaps());
-        wiped();
         TEST_ASSERT_EQUAL((row % 3u) != 2u, span.eq(g_shared, g_again, sizeof g_shared));
         sha256.take(HASH, g_again, sizeof g_again);
         fill(g_cipher, sizeof g_cipher);
@@ -263,7 +251,6 @@ void test_a_polynomial_with_no_inverse(void)
     TEST_ASSERT_FALSE(sntrup761.generate(WORK, draw, g_key, g_secret));
     TEST_ASSERT_TRUE(all(g_key, 0xA5u, sizeof g_key));
     TEST_ASSERT_TRUE(all(g_secret, 0xA5u, sizeof g_secret));
-    wiped();
 }
 
 void test_a_source_with_no_octets(void)
@@ -276,11 +263,9 @@ void test_a_source_with_no_octets(void)
     {
         g_left = draws;
         TEST_ASSERT_FALSE(sntrup761.generate(WORK, draw, g_key, g_secret));
-        wiped();
     }
     g_left = 0u;
     TEST_ASSERT_FALSE(encaps());
-    wiped();
     TEST_ASSERT_TRUE(all(g_key, 0xA5u, sizeof g_key));
     TEST_ASSERT_TRUE(all(g_secret, 0xA5u, sizeof g_secret));
     TEST_ASSERT_TRUE(all(g_cipher, 0xA5u, sizeof g_cipher));

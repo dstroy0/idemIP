@@ -28,7 +28,10 @@ embed_bool idemip_icmp_ext_valid(const uint8_t *ext, size_t ext_len)
     {
         return EMBED_FALSE;
     }
-    if (idemip_rd16(ext + IDEMIP_ICMP_EXT_OFF_CKSUM) != 0u && !idemip_cksum_valid(ext, ext_len))
+    // Explicit cast narrows the read to its width.
+    if ((uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ext + IDEMIP_ICMP_EXT_OFF_CKSUM,
+                             .width = MMGR_ENDIAN_16) != 0u &&
+        !idemip_cksum_valid(ext, ext_len))
     {
         return EMBED_FALSE;
     }
@@ -42,7 +45,8 @@ embed_bool idemip_icmp_ext_valid(const uint8_t *ext, size_t ext_len)
             return EMBED_FALSE;
         }
         // Explicit cast widens the 16-bit Length to the width of the octet count.
-        const size_t obj_len = (size_t)idemip_rd16(ext + at);
+        const size_t obj_len =
+            (size_t)(uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = ext + at, .width = MMGR_ENDIAN_16);
         if (obj_len < (size_t)IDEMIP_ICMP_EXT_OBJ_HDR_LEN || (obj_len % IDEMIP_ICMP_EXT_OBJ_UNIT) != 0u ||
             obj_len > left)
         {

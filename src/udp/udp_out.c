@@ -9,13 +9,16 @@
  * it need. One loop then gives the packets to the send path, for the send and for each resume.
  */
 
+#include "src/idemip_config.h"
+
+#include "endian/endian.h"
+
 #include "src/udp/udp_out.h"
 
 #if IDEMIP_RUNS_UDP_OUTPUT
 
 #include "src/checksum.h"
 #include "src/common.h"
-#include "src/endian.h"
 #include "src/ip/ip4_addr.h"
 #include "src/ip/ipv4_defines.h"
 #include "src/ip/ipv6_defines.h"
@@ -129,7 +132,9 @@ static embed_bool udp_out_is_group(const UdpOutTo *to, const uint8_t *addr)
 #if IDEMIP_ENABLE_IPV4
     if (to->ip_version == IDEMIP_IP4_VERSION)
     {
-        return idemip_ip4_addr_is_mcast(idemip_rd32(addr));
+        // Explicit cast narrows the read to its width.
+        return idemip_ip4_addr_is_mcast(
+            (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = addr, .width = MMGR_ENDIAN_32));
     }
 #endif
     (void)to;
@@ -152,15 +157,16 @@ static embed_bool udp_out_address(uint8_t *work, const UdpOutSendArgs *args)
         return EMBED_FALSE;
     }
     UdpOutTo *const to = &ctx->to;
-    *to = (UdpOutTo){.src_port = info->local_port,
-                     .dst_port = (args->dst == NULL) ? info->remote_port : args->port,
-                     .ip_version = info->ip_version,
-                     .tos = info->tos,
-                     .lite = info->lite,
-                     .no_cksum = args->no_cksum,
-                     .df = args->df,
-                     .probe = args->probe,
-                     .no_copy = args->no_copy};
+    mmgr_buf_zero(to, sizeof *to);
+    to->src_port = info->local_port;
+    to->dst_port = (args->dst == NULL) ? info->remote_port : args->port;
+    to->ip_version = info->ip_version;
+    to->tos = info->tos;
+    to->lite = info->lite;
+    to->no_cksum = args->no_cksum;
+    to->df = args->df;
+    to->probe = args->probe;
+    to->no_copy = args->no_copy;
     // RFC 6936 sec 4 item 3 has the application permit a zero Checksum for a port. No UDP-Lite binding has that.
     if (to->dst_port == 0u || (args->no_cksum && !info->zero_cksum_tx) || (info->lite && ctx->units.udplite == NULL))
     {
@@ -205,9 +211,13 @@ static uint16_t udp_out_path(uint8_t *work)
     if (to->ip_version == IDEMIP_IP4_VERSION)
     {
         out->path4_args = (OutputPath4Args){
-            .dst = idemip_rd32(to->dst), .src = idemip_rd32(to->src), .tos = to->tos, .netif = to->netif};
+            // Explicit cast narrows the read to its width.
+            .dst = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = to->dst, .width = MMGR_ENDIAN_32),
+            .src = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = to->src, .width = MMGR_ENDIAN_32),
+            .tos = to->tos,
+            .netif = to->netif};
         Output.path4(ctx->units.output);
-        idemip_wr32(to->src, out->src);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = to->src, .val = out->src, .width = MMGR_ENDIAN_32);
     }
 #endif
     UDP_OUT_IO(work)->error = out->error;
@@ -287,7 +297,8 @@ static embed_bool udp_out_divide(uint8_t *work, const UdpOutSendArgs *args, uint
     const size_t least = (ctx->to.ip_version == IDEMIP_IP6_VERSION) ? IDEMIP_UDP_MRDS_IP6 : IDEMIP_UDP_MRDS_IP4;
     const size_t mrds = (args->mrds == 0u) ? least : args->mrds;
     const size_t segs = (args->mrds_segs == 0u) ? IDEMIP_UDP_MRDS_SEGS : args->mrds_segs;
-    ctx->part = (args->fragment_options == NULL) ? g_udp_out_none : *args->fragment_options;
+    const UdpOptions *const part = (args->fragment_options == NULL) ? &g_udp_out_none : args->fragment_options;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &ctx->part, .src = part, .bytes = sizeof ctx->part);
     const size_t size = (most < IDEMIP_UDP_OUT_FRAME_BYTES) ? most : IDEMIP_UDP_OUT_FRAME_BYTES;
     const size_t other = UDP_OUT_PART_BYTES + udp_options.size(&ctx->part);
     // The last fragment has one octet of data at least.
@@ -424,17 +435,19 @@ static IdemIpStatus udp_out_give(uint8_t *work, const uint8_t *payload, uint16_t
 #if IDEMIP_ENABLE_IPV4
     if (to->ip_version == IDEMIP_IP4_VERSION)
     {
-        out->send4_args = (OutputSend4Args){.payload = payload,
-                                            .dst = idemip_rd32(to->dst),
-                                            .src = idemip_rd32(to->src),
-                                            .payload_len = len,
-                                            .proto = proto,
-                                            .tos = to->tos,
-                                            .ttl = to->ttl,
-                                            .netif = to->netif,
-                                            .df = to->df,
-                                            .probe = to->probe,
-                                            .no_copy = to->no_copy};
+        // Explicit cast narrows the read to its width.
+        out->send4_args = (OutputSend4Args){
+            .payload = payload,
+            .dst = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = to->dst, .width = MMGR_ENDIAN_32),
+            .src = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = to->src, .width = MMGR_ENDIAN_32),
+            .payload_len = len,
+            .proto = proto,
+            .tos = to->tos,
+            .ttl = to->ttl,
+            .netif = to->netif,
+            .df = to->df,
+            .probe = to->probe,
+            .no_copy = to->no_copy};
         Output.send4(ctx->units.output);
     }
 #endif

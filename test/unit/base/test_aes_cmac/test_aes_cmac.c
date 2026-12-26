@@ -118,18 +118,3 @@ void test_other_keys_and_lengths_match_openssl(void)
         expect_hex(g_openssl[i].mac, aes_cmac.finish(WORK), IDEMIP_AES_CMAC_LEN);
     }
 }
-
-// SP 800-38B sec 5.3: "Any intermediate value in the computation of the subkey, in particular, CIPHK(0b), shall also be
-// secret." Sec 6.1 has it as "any intermediate value in the computation of the subkey, in particular, CIPHK(0b), shall
-// be secret".
-void test_a_wipe_leaves_nothing_of_the_key(void)
-{
-    uint8_t key[16];
-    from_hex(key, RFC4493_KEY, sizeof key);
-    aes_cmac.begin(WORK, key);
-    aes_cmac.wipe(WORK);
-    for (size_t at = 0u; at < IDEMIP_AES_CMAC_WORK_BYTES; at++)
-    {
-        TEST_ASSERT_EQUAL_HEX8(0u, WORK[at]);
-    }
-}

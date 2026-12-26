@@ -119,7 +119,6 @@ typedef struct
  * @var HmacDrbgNs::health_test SP 800-90C sec 8.1.1: the known-answer test, then the test on demand of @p source. The
  *                              generator has no seed after it. A source that failed works again where it passes.
  * @var HmacDrbgNs::state       the state of the generator
- * @var HmacDrbgNs::wipe        SP 800-90A sec 9.4: zero the working set. An error stays.
  *
  * An entry that returns EMBED_FALSE writes nothing at @p out, and the state of the generator stays as it was. A
  * known-answer test that fails is the exception: the generator then has the error.
@@ -135,9 +134,8 @@ typedef struct
     embed_bool (*self_test)(uint8_t *work);
     embed_bool (*health_test)(uint8_t *work, uint8_t *source);
     HmacDrbgState (*state)(const uint8_t *work);
-    void (*wipe)(uint8_t *work);
 } HmacDrbgNs;
-EMBED_TABLE_LAYOUT(HmacDrbgNs, begin, instantiate, reseed, generate, draw, renew, self_test, health_test, state, wipe);
+EMBED_TABLE_LAYOUT(HmacDrbgNs, begin, instantiate, reseed, generate, draw, renew, self_test, health_test, state);
 
 /** @name The entries the table points at.
  *  @{ */
@@ -150,7 +148,6 @@ embed_bool idemip_hmac_drbg_renew(uint8_t *work, uint8_t *source);
 embed_bool idemip_hmac_drbg_self_test(uint8_t *work);
 embed_bool idemip_hmac_drbg_health_test(uint8_t *work, uint8_t *source);
 HmacDrbgState idemip_hmac_drbg_state(const uint8_t *work);
-void idemip_hmac_drbg_wipe(uint8_t *work);
 /** @} */
 
 EMBED_TABLE_STORAGE HmacDrbgNs hmac_drbg EMBED_UNUSED = {
@@ -163,7 +160,6 @@ EMBED_TABLE_STORAGE HmacDrbgNs hmac_drbg EMBED_UNUSED = {
     .self_test = idemip_hmac_drbg_self_test,
     .health_test = idemip_hmac_drbg_health_test,
     .state = idemip_hmac_drbg_state,
-    .wipe = idemip_hmac_drbg_wipe,
 };
 
 EMBED_END_DECLS

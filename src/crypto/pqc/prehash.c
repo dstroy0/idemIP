@@ -56,7 +56,6 @@ static void prehash_short(uint8_t *work, uint32_t hash, const uint8_t *msg, size
     }
     sha256.take(work, msg, len);
     prehash_copy(digest, sha256.finish(work), PREHASH_ROWS[hash].len);
-    sha256.stream_wipe(work);
 }
 
 // A digest of SHA-512 or of one of its three short forms.
@@ -79,7 +78,6 @@ static void prehash_long(uint8_t *work, uint32_t hash, const uint8_t *msg, size_
     }
     sha512.take(work, msg, len);
     prehash_copy(digest, sha512.finish(work), PREHASH_ROWS[hash].len);
-    sha512.wipe(work);
 }
 
 // A digest of SHA-3, or the first octets of SHAKE128 or SHAKE256.
@@ -94,7 +92,6 @@ static void prehash_sponge(uint8_t *work, uint32_t hash, const uint8_t *msg, siz
         const uint32_t rate = (hash == IDEMIP_PREHASH_SHAKE128) ? IDEMIP_SHAKE128_RATE : IDEMIP_SHAKE256_RATE;
         (void)sha3.xof(work, rate, msg, len, digest, PREHASH_ROWS[hash].len);
     }
-    sha3.wipe(work);
 }
 
 // FIPS 204 sec 5.4.1: "The DER encoding of the OID includes the tag and length."

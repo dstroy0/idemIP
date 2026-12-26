@@ -95,7 +95,7 @@ void test_a_label_needs_a_cleared_seeded_borrow_and_both_addresses(void)
 }
 
 // sec 3: "setting the flow label field for all packets of a given flow to the same value". The label
-// is the low 20 bits of the keyed hash, and the hash leaves no key octet behind.
+// is the low 20 bits of the keyed hash.
 //
 // RFC 8504 sec 5.1: "source hosts support the flow label by setting the Flow Label field for all packets of a given
 // flow to the same value chosen from an approximation to a discrete uniform distribution."
@@ -106,10 +106,6 @@ void test_one_flow_has_one_label(void)
     const uint32_t first = label_of(6u, 443u, 49152u);
     TEST_ASSERT_EQUAL_HEX32(0xB30DDu, first);
     TEST_ASSERT_EQUAL_HEX32(first, label_of(6u, 443u, 49152u));
-    for (size_t i = IDEMIP_FLOW6_OFF_BLOCK; i < IDEMIP_FLOW6_BORROW; i++)
-    {
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE(0u, work[i], "a key octet was left in the working regions");
-    }
 }
 
 // The flow is the whole 5-tuple, so a change in any member is another flow. sec 6: the hash "SHOULD

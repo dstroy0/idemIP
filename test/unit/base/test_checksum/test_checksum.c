@@ -5,8 +5,11 @@
 //
 // test/ is exempt from the src/ style rules, so this reads as plain host C.
 
+#include "src/idemip_config.h"
+
+#include "endian/endian.h"
+
 #include "src/checksum.h"
-#include "src/endian.h"
 
 #include <unity.h>
 
@@ -63,7 +66,8 @@ void test_checksum_over_itself_is_zero(void)
 {
     uint8_t buf[10];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = rfc1071_example, .size = sizeof rfc1071_example);
-    idemip_wr16(buf + 8, idemip_cksum(rfc1071_example, sizeof rfc1071_example));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = buf + 8,
+               .val = idemip_cksum(rfc1071_example, sizeof rfc1071_example), .width = MMGR_ENDIAN_16);
     TEST_ASSERT_TRUE(idemip_cksum_valid(buf, sizeof buf));
 }
 
@@ -72,7 +76,8 @@ void test_checksum_over_a_changed_span_is_not_valid(void)
 {
     uint8_t buf[10];
     EMBED_CALL(proxim.read, ProximusCfg, .dst = buf, .at = rfc1071_example, .size = sizeof rfc1071_example);
-    idemip_wr16(buf + 8, idemip_cksum(rfc1071_example, sizeof rfc1071_example));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = buf + 8,
+               .val = idemip_cksum(rfc1071_example, sizeof rfc1071_example), .width = MMGR_ENDIAN_16);
     buf[0] = (uint8_t)(buf[0] ^ 0x01u);
     TEST_ASSERT_FALSE(idemip_cksum_valid(buf, sizeof buf));
 }
@@ -194,7 +199,8 @@ void test_a_sealed_span_verifies_at_every_length(void)
         }
         buf[2] = 0u;
         buf[3] = 0u;
-        idemip_wr16(buf + 2u, idemip_cksum(buf, len));
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = buf + 2u, .val = idemip_cksum(buf, len),
+                   .width = MMGR_ENDIAN_16);
         TEST_ASSERT_TRUE_MESSAGE(idemip_cksum_valid(buf, len), "a span carrying its own sum did not verify");
     }
 }

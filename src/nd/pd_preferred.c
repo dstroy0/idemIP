@@ -10,7 +10,7 @@
 
 #include "src/idemip_config.h"
 
-#include "src/endian.h"
+#include "endian/endian.h"
 #include "src/ip/ip6_addr.h"
 #include "src/nd/pd_preferred.h"
 
@@ -160,7 +160,9 @@ void idemip_pd_preferred_option_in(uint8_t *work)
     }
     const uint8_t *const prefix = opt + IDEMIP_ICMP6_ND_OPT_OFF_PREFIX;
     const uint8_t len = opt[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_LEN];
-    const uint32_t preferred_s = idemip_rd32(opt + IDEMIP_ICMP6_ND_OPT_OFF_PREFERRED);
+    // Explicit cast narrows the read to its width.
+    const uint32_t preferred_s = (uint32_t)EMBED_CALL(
+        magna_extremitas.rd, EndianCfg, .src = opt + IDEMIP_ICMP6_ND_OPT_OFF_PREFERRED, .width = MMGR_ENDIAN_32);
     const embed_bool flag =
         (embed_bool)((opt[IDEMIP_ICMP6_ND_OPT_OFF_PREFIX_FLAGS] & IDEMIP_ICMP6_ND_PREFIX_FLAG_P) != 0u);
     if (len > PD_PREFERRED_LEN_MAX || idemip_ip6_addr_type(prefix) == IDEMIP_IP6_TYPE_LINK_LOCAL ||

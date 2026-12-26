@@ -86,7 +86,7 @@ RULES = [
     (
         "seq-read",
         "fast",
-        ["idemip_rd16", "(", "%GAP%", ")", "%GAP%", "idemip_rd16", "("],
+        ["magna_extremitas", ".", "rd", "%GAP%", "MMGR_ENDIAN_16", "%GAP%", "magna_extremitas", ".", "rd", "%GAP%", "MMGR_ENDIAN_16"],
         "Two adjacent 16-bit reads. If the offsets are consecutive one 32-bit read covers both.",
     ),
     (

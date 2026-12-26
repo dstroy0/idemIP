@@ -11,7 +11,6 @@ extern void tearDown(void);
 extern void test_the_suite_of_rfc_1320(void);
 extern void test_the_nt_hash_of_ms_nlmp(void);
 extern void test_each_cut_of_a_message_gives_one_digest(void);
-extern void test_wipe_clears_the_working_set(void);
 
 
 /*=======Mock Management=====*/
@@ -76,7 +75,6 @@ int main(void)
   run_test(test_the_suite_of_rfc_1320, "test_the_suite_of_rfc_1320", 49);
   run_test(test_the_nt_hash_of_ms_nlmp, "test_the_nt_hash_of_ms_nlmp", 61);
   run_test(test_each_cut_of_a_message_gives_one_digest, "test_each_cut_of_a_message_gives_one_digest", 73);
-  run_test(test_wipe_clears_the_working_set, "test_wipe_clears_the_working_set", 86);
 
   return UNITY_END();
 }

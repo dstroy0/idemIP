@@ -76,8 +76,6 @@ static embed_bool all(const uint8_t *at, uint8_t value, size_t len)
     return (embed_bool)(differs == 0u);
 }
 
-#define WIPED() TEST_ASSERT_TRUE(all(WORK, 0u, sizeof g_work))
-
 // SHA-256 of the two keys and of @p signature_len octets of the signature.
 static void expect(const char *digest, const SlhDsaSizes *sizes, size_t signature_len)
 {
@@ -111,9 +109,6 @@ static const char *const KEYS[IDEMIP_SLH_DSA_SETS] = {
 //
 // FIPS 205 sec 4.2 has the types of an address.
 //
-// FIPS 205 sec 3.1: "implementations of SLH-DSA shall ensure that any local copies of the inputs and any potentially
-// sensitive intermediate data are destroyed as soon as they are no longer needed."
-//
 // FIPS 205 sec 4.3 has the parts of an address.
 //
 // FIPS 205 sec 5.1: "The type in the address ADRS must be set to WOTS_HASH, and the layer address, tree address, and
@@ -141,7 +136,6 @@ void test_the_keys(void)
         }
         g_draw = 3u * set;
         TEST_ASSERT_TRUE(slh_dsa.generate(WORK, set, draw, g_key, g_secret));
-        WIPED();
         expect(KEYS[set], sizes, 0u);
         TEST_ASSERT_EQUAL_UINT16(4u * len, sizes->secret_len);
         if (slow)
@@ -149,13 +143,11 @@ void test_the_keys(void)
             continue;
         }
         TEST_ASSERT_TRUE(slh_dsa.check(WORK, set, g_secret, sizes->secret_len));
-        WIPED();
         const uint32_t places[] = {0u, 2u * len, (4u * len) - 1u};
         for (uint32_t at = 0u; at < sizeof places / sizeof places[0]; at++)
         {
             g_secret[places[at]] ^= 1u;
             TEST_ASSERT_FALSE(slh_dsa.check(WORK, set, g_secret, sizes->secret_len));
-            WIPED();
             g_secret[places[at]] ^= 1u;
         }
     }
@@ -205,7 +197,6 @@ static SlhDsaMessage sign_row(uint32_t row)
     g_draw = 6u * row;
     TEST_ASSERT_TRUE(slh_dsa.generate(WORK, one->set, draw, g_key, g_secret));
     TEST_ASSERT_TRUE(slh_dsa.sign(WORK, one->set, draw, g_secret, sizes->secret_len, &message, g_signature));
-    WIPED();
     return message;
 }
 
@@ -214,7 +205,6 @@ static embed_bool verify(uint32_t set, const SlhDsaMessage *message)
     const SlhDsaSizes *const sizes = slh_dsa.sizes(set);
     const embed_bool good =
         slh_dsa.verify(WORK, set, g_key, sizes->public_len, message, g_signature, sizes->signature_len);
-    WIPED();
     return good;
 }
 
@@ -373,7 +363,6 @@ void test_the_random_octets(void)
     g_left = 0u;
     set_octets(g_other, 0xA5u, sizeof g_other);
     TEST_ASSERT_FALSE(slh_dsa.sign(WORK, set, draw, g_secret, sizes->secret_len, &message, g_other));
-    WIPED();
     TEST_ASSERT_TRUE(all(g_other, 0xA5u, sizeof g_other));
     set_octets(g_key, 0xA5u, sizeof g_key);
     set_octets(g_secret, 0xA5u, sizeof g_secret);
@@ -381,7 +370,6 @@ void test_the_random_octets(void)
     {
         g_left = count;
         TEST_ASSERT_FALSE(slh_dsa.generate(WORK, set, draw, g_key, g_secret));
-        WIPED();
         TEST_ASSERT_TRUE(all(g_key, 0xA5u, sizeof g_key));
         TEST_ASSERT_TRUE(all(g_secret, 0xA5u, sizeof g_secret));
     }
@@ -392,7 +380,6 @@ static void refuse_message(uint32_t set, const SlhDsaMessage *message)
     const SlhDsaSizes *const sizes = slh_dsa.sizes(set);
     set_octets(g_other, 0xA5u, sizeof g_other);
     TEST_ASSERT_FALSE(slh_dsa.sign(WORK, set, draw, g_secret, sizes->secret_len, message, g_other));
-    WIPED();
     TEST_ASSERT_TRUE(all(g_other, 0xA5u, sizeof g_other));
     TEST_ASSERT_FALSE(verify(set, message));
 }

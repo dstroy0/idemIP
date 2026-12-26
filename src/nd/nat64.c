@@ -11,7 +11,7 @@
 
 #include "src/idemip_config.h"
 
-#include "src/endian.h"
+#include "endian/endian.h"
 #include "src/ip/ip6_addr.h"
 #include "src/ip/ipv6_defines.h"
 #include "src/nd/nat64.h"
@@ -172,8 +172,12 @@ static uint8_t nat64_wka_len(const uint8_t *addr, uint32_t wka)
     }
     for (uint32_t at = 0u; at + 4u <= IDEMIP_IP6_ADDR_LEN; at++)
     {
+        // Explicit cast narrows the read to its width.
         const embed_bool counted = (embed_bool)(at == 4u || at == 9u || at == 12u);
-        seen += (!counted && idemip_rd32(addr + at) == wka) ? 1u : 0u;
+        seen += (!counted &&
+                 (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = addr + at, .width = MMGR_ENDIAN_32) == wka)
+                    ? 1u
+                    : 0u;
     }
     return (seen == 1u && addr[IDEMIP_NAT64_OFF_U] == 0u) ? found : 0u;
 }
@@ -375,7 +379,9 @@ void idemip_nat64_option_in(uint8_t *work)
     {
         return;
     }
-    const uint32_t scaled = idemip_rd16(opt + IDEMIP_NAT64_OPT_OFF_LIFETIME);
+    // Explicit cast narrows the read to its width.
+    const uint32_t scaled = (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                 .src = opt + IDEMIP_NAT64_OPT_OFF_LIFETIME, .width = MMGR_ENDIAN_16);
     const uint32_t code = scaled & IDEMIP_NAT64_OPT_PLC_MASK;
     uint8_t prefix[IDEMIP_IP6_ADDR_LEN];
     if (code >= NAT64_LENGTHS || !nat64_prefix_take(prefix, opt + IDEMIP_NAT64_OPT_OFF_PREFIX, nat64_len[code]))

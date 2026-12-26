@@ -42,17 +42,15 @@ EMBED_BEGIN_DECLS
  * @var Md4Ns::begin  start a digest
  * @var Md4Ns::take   add @p len octets at @p msg to it
  * @var Md4Ns::finish close it. The return is the digest, IDEMIP_MD4_LEN octets in the order of the wire, in @p work
- *                    until the next begin or wipe
- * @var Md4Ns::wipe   zero the working set, so nothing of a password is left in it
+ *                    until the next begin
  */
 typedef struct
 {
     void (*begin)(uint8_t *work);
     void (*take)(uint8_t *work, const uint8_t *msg, size_t len);
     const uint8_t *(*finish)(uint8_t *work);
-    void (*wipe)(uint8_t *work);
 } Md4Ns;
-EMBED_TABLE_LAYOUT(Md4Ns, begin, take, finish, wipe);
+EMBED_TABLE_LAYOUT(Md4Ns, begin, take, finish);
 
 /** @name The entries the table points at.
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is the surface.
@@ -60,7 +58,6 @@ EMBED_TABLE_LAYOUT(Md4Ns, begin, take, finish, wipe);
 void idemip_md4_begin(uint8_t *work);
 void idemip_md4_take(uint8_t *work, const uint8_t *msg, size_t len);
 const uint8_t *idemip_md4_finish(uint8_t *work);
-void idemip_md4_wipe(uint8_t *work);
 /** @} */
 
 /**
@@ -72,7 +69,6 @@ EMBED_TABLE_STORAGE Md4Ns md4 EMBED_UNUSED = {
     .begin = idemip_md4_begin,
     .take = idemip_md4_take,
     .finish = idemip_md4_finish,
-    .wipe = idemip_md4_wipe,
 };
 
 EMBED_END_DECLS

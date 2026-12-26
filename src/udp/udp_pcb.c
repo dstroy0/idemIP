@@ -699,7 +699,7 @@ void idemip_udp_pcb_load(uint8_t *work)
     }
     UdpPcbIo *io = UDP_PCB_IO(work);
     io->status = IDEMIP_ERR;
-    io->info = (UdpPcbInfo){0};
+    mmgr_buf_zero(&io->info, sizeof io->info);
     if (UDP_PCB_CTX(work)->ready != UDP_PCB_READY || io->pcb_args.index >= IDEMIP_UDP_PCBS)
     {
         return;

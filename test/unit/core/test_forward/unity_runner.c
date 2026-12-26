@@ -103,19 +103,19 @@ int main(void)
   run_test(test_the_check_of_a_source_address, "test_the_check_of_a_source_address", 297);
   run_test(test_the_check_of_an_ipv6_source_address, "test_the_check_of_an_ipv6_source_address", 323);
   run_test(test_the_options_of_a_datagram, "test_the_options_of_a_datagram", 366);
-  run_test(test_a_timestamp_has_the_time_by_default, "test_a_timestamp_has_the_time_by_default", 414);
-  run_test(test_a_strict_route_that_does_not_name_this_router, "test_a_strict_route_that_does_not_name_this_router", 435);
-  run_test(test_a_step_of_a_source_route, "test_a_step_of_a_source_route", 458);
-  run_test(test_a_full_send_path_loses_the_datagram, "test_a_full_send_path_loses_the_datagram", 490);
-  run_test(test_a_packet_goes_on_with_one_less_hop, "test_a_packet_goes_on_with_one_less_hop", 513);
-  run_test(test_a_router_leaves_the_congestion_mark, "test_a_router_leaves_the_congestion_mark", 539);
-  run_test(test_a_router_leaves_each_codepoint, "test_a_router_leaves_each_codepoint", 580);
-  run_test(test_a_link_local_destination_is_on_the_link_of_the_packet, "test_a_link_local_destination_is_on_the_link_of_the_packet", 614);
-  run_test(test_the_message_for_a_packet_that_goes_no_further, "test_the_message_for_a_packet_that_goes_no_further", 630);
-  run_test(test_a_redirect_for_a_neighbor, "test_a_redirect_for_a_neighbor", 676);
-  run_test(test_an_interface_that_does_not_forward, "test_an_interface_that_does_not_forward", 719);
-  run_test(test_the_operands_of_the_unit, "test_the_operands_of_the_unit", 739);
-  run_test(test_a_router_with_no_counters, "test_a_router_with_no_counters", 829);
+  run_test(test_a_timestamp_has_the_time_by_default, "test_a_timestamp_has_the_time_by_default", 417);
+  run_test(test_a_strict_route_that_does_not_name_this_router, "test_a_strict_route_that_does_not_name_this_router", 438);
+  run_test(test_a_step_of_a_source_route, "test_a_step_of_a_source_route", 461);
+  run_test(test_a_full_send_path_loses_the_datagram, "test_a_full_send_path_loses_the_datagram", 495);
+  run_test(test_a_packet_goes_on_with_one_less_hop, "test_a_packet_goes_on_with_one_less_hop", 518);
+  run_test(test_a_router_leaves_the_congestion_mark, "test_a_router_leaves_the_congestion_mark", 544);
+  run_test(test_a_router_leaves_each_codepoint, "test_a_router_leaves_each_codepoint", 585);
+  run_test(test_a_link_local_destination_is_on_the_link_of_the_packet, "test_a_link_local_destination_is_on_the_link_of_the_packet", 619);
+  run_test(test_the_message_for_a_packet_that_goes_no_further, "test_the_message_for_a_packet_that_goes_no_further", 635);
+  run_test(test_a_redirect_for_a_neighbor, "test_a_redirect_for_a_neighbor", 681);
+  run_test(test_an_interface_that_does_not_forward, "test_an_interface_that_does_not_forward", 724);
+  run_test(test_the_operands_of_the_unit, "test_the_operands_of_the_unit", 744);
+  run_test(test_a_router_with_no_counters, "test_a_router_with_no_counters", 834);
 
   return UNITY_END();
 }

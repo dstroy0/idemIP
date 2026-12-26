@@ -84,7 +84,7 @@ static embed_bool udp_reass_begin(uint8_t *work)
 {
     UdpReassIo *const io = UDP_REASS_IO(work);
     io->udp = NULL;
-    io->options = (UdpOptions){0};
+    mmgr_buf_zero(&io->options, sizeof io->options);
     io->tsval_min = 0u;
     io->tsecr_min = 0u;
     io->len = 0u;
@@ -130,14 +130,15 @@ static uint8_t udp_reass_row(uint8_t *work, const UdpReassHoldArgs *args)
     if (empty != (uint8_t)IDEMIP_UDP_REASS_NONE)
     {
         UdpReassRow *const row = UDP_REASS_AT(work, empty);
-        *row = (UdpReassRow){.options = {.frag_id = args->options->frag_id},
-                             .deadline_ms = args->now_ms + IDEMIP_UDP_REASS_MAXAGE_MS,
-                             .src_port = idemip_udp_src_port(args->udp),
-                             .dst_port = idemip_udp_dst_port(args->udp),
-                             .last = (uint8_t)IDEMIP_UDP_REASS_NONE,
-                             .state = (uint8_t)IDEMIP_UDP_REASS_HOLDING,
-                             .ip_version = args->ip_version,
-                             .netif = args->netif};
+        mmgr_buf_zero(row, sizeof *row);
+        row->options.frag_id = args->options->frag_id;
+        row->deadline_ms = args->now_ms + IDEMIP_UDP_REASS_MAXAGE_MS;
+        row->src_port = idemip_udp_src_port(args->udp);
+        row->dst_port = idemip_udp_dst_port(args->udp);
+        row->last = (uint8_t)IDEMIP_UDP_REASS_NONE;
+        row->state = (uint8_t)IDEMIP_UDP_REASS_HOLDING;
+        row->ip_version = args->ip_version;
+        row->netif = args->netif;
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = row->src, .src = args->src, .bytes = addr_len);
         EMBED_CALL(memor.cpy, MemoriaCfg, .dst = row->dst, .src = args->dst, .bytes = addr_len);
     }
@@ -289,7 +290,7 @@ static void udp_reass_whole(uint8_t *work, uint8_t index)
     io->udp = udp;
     // Explicit cast narrows a length that udp_reass_fit holds at IDEMIP_UDP_REASS_BYTES.
     io->len = (uint16_t)(IDEMIP_UDP_HDR_LEN + row->end);
-    io->options = row->options;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = &io->options, .src = &row->options, .bytes = sizeof io->options);
     io->options.frag_id = 0u;
     io->options.rdos = 0u;
     io->tsval_min = row->tsval_min;
@@ -306,7 +307,7 @@ void idemip_udp_reass_clear(uint8_t *work)
     }
     for (uint8_t at = 0u; at < UDP_REASS_ROWS; at++)
     {
-        *UDP_REASS_AT(work, at) = (UdpReassRow){0};
+        mmgr_buf_zero(UDP_REASS_AT(work, at), sizeof *UDP_REASS_AT(work, at));
     }
     UDP_REASS_CTX(work)->ready = UDP_REASS_READY;
     (void)udp_reass_begin(work);

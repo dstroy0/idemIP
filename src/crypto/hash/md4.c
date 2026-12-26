@@ -166,11 +166,6 @@ const uint8_t *idemip_md4_finish(uint8_t *work)
     return set->digest;
 }
 
-void idemip_md4_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_MD4_WORK_BYTES);
-}
-
 EMBED_END_DECLS
 
 #endif // IDEMIP_ENABLE_MD4

@@ -385,11 +385,12 @@ void test_a_router_advertisement_configures_a_host(void)
     run_for(4000u);
     (void)events(0u);
     advertisement(1800u, 0u);
-    idemip_wr32(g_msg + IDEMIP_ICMP6_OFF_RA_RETRANS, 500u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + IDEMIP_ICMP6_OFF_RA_RETRANS, .val = 500u,
+               .width = MMGR_ENDIAN_32);
     option_prefix(g_net, PREFIX_LA, 86400u, 14400u);
     g_msg[g_msg_len] = IDEMIP_ICMP6_ND_OPT_MTU;
     g_msg[g_msg_len + 1u] = 1u;
-    idemip_wr32(&g_msg[g_msg_len + 4u], 1400u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = &g_msg[g_msg_len + 4u], .val = 1400u, .width = MMGR_ENDIAN_32);
     g_msg_len += 8u;
     tell(g_router, g_all_nodes);
     const uint32_t told = g_now;
@@ -601,18 +602,22 @@ static size_t write_answer(uint8_t *msg, const uint8_t *question, embed_bool cut
     // The question has the header, "\4host\7example\0" of 14 octets, and 4 for its type and class.
     const size_t len = (size_t)IDEMIP_DNS_HDR_LEN + 14u + 4u;
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg, .src = question, .bytes = len);
-    idemip_wr16(msg + 2u, cut ? 0x8380u : 0x8180u);
-    idemip_wr16(msg + 6u, (uint16_t)(cut ? 0u : 1u));
-    idemip_wr16(msg + 10u, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 2u, .val = cut ? 0x8380u : 0x8180u,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 6u, .val = (uint16_t)(cut ? 0u : 1u),
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 10u, .val = 0u, .width = MMGR_ENDIAN_16);
     if (cut)
     {
         return len;
     }
-    idemip_wr16(msg + len, 0xC00Cu);
-    idemip_wr16(msg + len + 2u, IDEMIP_DNS_TYPE_AAAA);
-    idemip_wr16(msg + len + 4u, 1u);
-    idemip_wr32(msg + len + 6u, 60u);
-    idemip_wr16(msg + len + 10u, IDEMIP_IP6_ADDR_LEN);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len, .val = 0xC00Cu, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 2u, .val = IDEMIP_DNS_TYPE_AAAA,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 4u, .val = 1u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 6u, .val = 60u, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + len + 10u, .val = IDEMIP_IP6_ADDR_LEN,
+               .width = MMGR_ENDIAN_16);
     keep(msg + len + 12u, g_far);
     return len + 12u + (size_t)IDEMIP_IP6_ADDR_LEN;
 }
@@ -642,9 +647,11 @@ static void tcp_server(const uint8_t *ip)
     size_t text = 0u;
     if (len != 0u)
     {
-        TEST_ASSERT_EQUAL_UINT16(len - 2u, idemip_rd16(data));
+        // Explicit cast narrows the read to its width.
+        TEST_ASSERT_EQUAL_UINT16(
+            len - 2u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = data, .width = MMGR_ENDIAN_16));
         text = write_answer(out + 2u, data + 2u, EMBED_FALSE);
-        idemip_wr16(out, (uint16_t)text);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = out, .val = (uint16_t)text, .width = MMGR_ENDIAN_16);
         text += 2u;
     }
     const uint16_t seg_len = (uint16_t)(IDEMIP_TCP_HDR_LEN + text);
@@ -655,16 +662,20 @@ static void tcp_server(const uint8_t *ip)
                                        .next_hdr = IDEMIP_IP6_NH_TCP,
                                        .hop_limit = 64u};
     idemip_ip6_build(ip2, &header);
-    idemip_wr16(seg2, 53u);
-    idemip_wr16(seg2 + 2u, idemip_tcp_src_port(seg));
-    idemip_wr32(seg2 + 4u, opens ? 100u : idemip_tcp_ack(seg));
-    idemip_wr32(seg2 + 8u, idemip_tcp_seq(seg) + (uint32_t)len + ((opens || closes) ? 1u : 0u));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg2, .val = 53u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg2 + 2u, .val = idemip_tcp_src_port(seg),
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg2 + 4u, .val = opens ? 100u : idemip_tcp_ack(seg),
+               .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg2 + 8u,
+               .val = idemip_tcp_seq(seg) + (uint32_t)len + ((opens || closes) ? 1u : 0u), .width = MMGR_ENDIAN_32);
     seg2[12] = 0x50u;
     seg2[13] = (uint8_t)(IDEMIP_TCP_ACK | (opens ? IDEMIP_TCP_SYN : 0u) | (closes ? IDEMIP_TCP_FIN : 0u));
-    idemip_wr16(seg2 + 14u, 4096u);
-    idemip_wr32(seg2 + 16u, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg2 + 14u, .val = 4096u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg2 + 16u, .val = 0u, .width = MMGR_ENDIAN_32);
     const uint32_t part = idemip_ip6_pseudo_accum(0u, g_router, idemip_ip6_src(ip), seg_len, IDEMIP_IP6_NH_TCP);
-    idemip_wr16(seg2 + 16u, idemip_cksum_final(idemip_cksum_accum(part, seg2, seg_len)));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg2 + 16u,
+               .val = idemip_cksum_final(idemip_cksum_accum(part, seg2, seg_len)), .width = MMGR_ENDIAN_16);
     put_on_wire(ROUTER, reply, (size_t)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + seg_len);
 }
 #endif
@@ -734,7 +745,8 @@ void test_a_question_goes_to_the_name_server_of_a_router(void)
     uint8_t *const o = &g_msg[g_msg_len];
     o[0] = IDEMIP_RDNSS_OPT_TYPE;
     o[1] = 3u;
-    idemip_wr32(o + IDEMIP_RDNSS_OPT_OFF_LIFETIME, 1000u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = o + IDEMIP_RDNSS_OPT_OFF_LIFETIME, .val = 1000u,
+               .width = MMGR_ENDIAN_32);
     keep(o + IDEMIP_RDNSS_OPT_OFF_ADDRS, g_router);
     g_msg_len += 24u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, asks("host.example")->status);
@@ -780,7 +792,8 @@ void test_an_interface_with_no_resolver_keeps_its_list(void)
     uint8_t *const o = &g_msg[g_msg_len];
     o[0] = IDEMIP_RDNSS_OPT_TYPE;
     o[1] = 3u;
-    idemip_wr32(o + IDEMIP_RDNSS_OPT_OFF_LIFETIME, 100u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = o + IDEMIP_RDNSS_OPT_OFF_LIFETIME, .val = 100u,
+               .width = MMGR_ENDIAN_32);
     keep(o + IDEMIP_RDNSS_OPT_OFF_ADDRS, server);
     g_msg_len += 24u;
     tell(g_router, g_all_nodes);
@@ -807,7 +820,8 @@ void test_the_application_hears_of_the_servers_and_the_flags(void)
     uint8_t *const o = &g_msg[g_msg_len];
     o[0] = IDEMIP_RDNSS_OPT_TYPE;
     o[1] = 3u;
-    idemip_wr32(o + IDEMIP_RDNSS_OPT_OFF_LIFETIME, 100u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = o + IDEMIP_RDNSS_OPT_OFF_LIFETIME, .val = 100u,
+               .width = MMGR_ENDIAN_32);
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = o + IDEMIP_RDNSS_OPT_OFF_ADDRS, .src = server,
                .bytes = IDEMIP_IP6_ADDR_LEN);
     g_msg_len += 24u;
@@ -857,8 +871,10 @@ void test_the_application_hears_of_the_servers_and_the_flags(void)
     uint8_t *const p = &g_msg[g_msg_len];
     p[0] = IDEMIP_NAT64_OPT_TYPE;
     p[1] = IDEMIP_NAT64_OPT_LEN;
-    idemip_wr16(p + IDEMIP_NAT64_OPT_OFF_LIFETIME, (uint16_t)(10u << 3));
-    idemip_wr32(p + IDEMIP_NAT64_OPT_OFF_PREFIX, 0x0064FF9Bu);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = p + IDEMIP_NAT64_OPT_OFF_LIFETIME, .val = (uint16_t)(10u << 3),
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = p + IDEMIP_NAT64_OPT_OFF_PREFIX, .val = 0x0064FF9Bu,
+               .width = MMGR_ENDIAN_32);
     g_msg_len += IDEMIP_NAT64_OPT_BYTES;
     tell(g_router, g_all_nodes);
     run_for(1u);

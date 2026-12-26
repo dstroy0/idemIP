@@ -82,18 +82,18 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/nd/test_iid/test_iid.c");
-  run_test(test_every_entry_survives_a_null_borrow, "test_every_entry_survives_a_null_borrow", 100);
-  run_test(test_an_uncleared_borrow_is_refused, "test_an_uncleared_borrow_is_refused", 110);
-  run_test(test_an_identifier_before_a_seed_is_refused, "test_an_identifier_before_a_seed_is_refused", 125);
-  run_test(test_a_seed_needs_two_keys_that_differ, "test_a_seed_needs_two_keys_that_differ", 141);
-  run_test(test_clear_drops_the_keys, "test_clear_drops_the_keys", 161);
-  run_test(test_the_stable_identifier_is_the_low_64_bits_of_f, "test_the_stable_identifier_is_the_low_64_bits_of_f", 181);
-  run_test(test_only_the_prefix_bits_reach_f, "test_only_the_prefix_bits_reach_f", 195);
-  run_test(test_each_parameter_moves_the_stable_identifier, "test_each_parameter_moves_the_stable_identifier", 216);
-  run_test(test_a_dad_counter_past_the_limit_is_refused, "test_a_dad_counter_past_the_limit_is_refused", 255);
-  run_test(test_a_parameter_out_of_range_is_refused, "test_a_parameter_out_of_range_is_refused", 272);
-  run_test(test_the_temporary_identifier_reads_the_clock_and_its_own_key, "test_the_temporary_identifier_reads_the_clock_and_its_own_key", 321);
-  run_test(test_the_reserved_ranges, "test_the_reserved_ranges", 351);
+  run_test(test_every_entry_survives_a_null_borrow, "test_every_entry_survives_a_null_borrow", 92);
+  run_test(test_an_uncleared_borrow_is_refused, "test_an_uncleared_borrow_is_refused", 102);
+  run_test(test_an_identifier_before_a_seed_is_refused, "test_an_identifier_before_a_seed_is_refused", 117);
+  run_test(test_a_seed_needs_two_keys_that_differ, "test_a_seed_needs_two_keys_that_differ", 133);
+  run_test(test_clear_drops_the_keys, "test_clear_drops_the_keys", 153);
+  run_test(test_the_stable_identifier_is_the_low_64_bits_of_f, "test_the_stable_identifier_is_the_low_64_bits_of_f", 173);
+  run_test(test_only_the_prefix_bits_reach_f, "test_only_the_prefix_bits_reach_f", 186);
+  run_test(test_each_parameter_moves_the_stable_identifier, "test_each_parameter_moves_the_stable_identifier", 207);
+  run_test(test_a_dad_counter_past_the_limit_is_refused, "test_a_dad_counter_past_the_limit_is_refused", 246);
+  run_test(test_a_parameter_out_of_range_is_refused, "test_a_parameter_out_of_range_is_refused", 263);
+  run_test(test_the_temporary_identifier_reads_the_clock_and_its_own_key, "test_the_temporary_identifier_reads_the_clock_and_its_own_key", 312);
+  run_test(test_the_reserved_ranges, "test_the_reserved_ranges", 341);
 
   return UNITY_END();
 }

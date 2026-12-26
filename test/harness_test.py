@@ -268,15 +268,17 @@ class Fuzz(unittest.TestCase):
             return status, [one.args[0] for one in run.call_args_list]
 
     def test_the_fuzz_run_replays_each_input_before_it_searches(self):
-        status, commands = self.ran([0] * 6)
+        status, commands = self.ran([0] * 9)
         self.assertEqual(status, 0)
-        self.assertIn("-runs=0", commands[4])
-        self.assertIn("-max_total_time=7", commands[5])
+        for at, name in ((5, "fuzz_dispatch"), (6, "fuzz_message")):
+            self.assertIn("-runs=0", commands[at])
+            self.assertIn("-max_total_time=7", commands[at + 2])
+            self.assertEqual([os.path.basename(commands[one][0]) for one in (at, at + 2)], [name] * 2)
 
     def test_an_input_that_breaks_a_rule_ends_the_run_and_fails_it(self):
-        status, commands = self.ran([0, 0, 0, 0, 77])
-        self.assertEqual((status, len(commands)), (1, 5))
-        self.assertEqual(self.ran([0, 0, 0, 0, 0, 77])[0], 1)
+        for good in (5, 6, 7, 8):
+            status, commands = self.ran([0] * good + [77])
+            self.assertEqual((status, len(commands)), (1, good + 1))
 
 
 class Sonar(unittest.TestCase):

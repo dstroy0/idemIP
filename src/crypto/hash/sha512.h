@@ -61,7 +61,6 @@ EMBED_BEGIN_DECLS
  * @var Sha512Ns::hmac_begin   start an RFC 2104 HMAC-SHA-512 under @p key, of any length. The take entry adds the text
  * @var Sha512Ns::hmac_begin384 start an HMAC-SHA-384 there
  * @var Sha512Ns::hmac_finish  the HMAC of the octets so far, with the return of finish
- * @var Sha512Ns::wipe         zero the working set, so nothing of a key is left in it
  */
 typedef struct
 {
@@ -74,10 +73,9 @@ typedef struct
     void (*hmac_begin)(uint8_t *work, const uint8_t *key, size_t len);
     void (*hmac_begin384)(uint8_t *work, const uint8_t *key, size_t len);
     const uint8_t *(*hmac_finish)(uint8_t *work);
-    void (*wipe)(uint8_t *work);
 } Sha512Ns;
 EMBED_TABLE_LAYOUT(Sha512Ns, begin, begin384, begin512_224, begin512_256, take, finish, hmac_begin, hmac_begin384,
-                   hmac_finish, wipe);
+                   hmac_finish);
 
 /** @name The entries the table points at.
  *  @brief Nameable so a static const table can name them, and for no other reason. The table is the surface.
@@ -91,7 +89,6 @@ const uint8_t *idemip_sha512_finish(uint8_t *work);
 void idemip_sha512_hmac_begin(uint8_t *work, const uint8_t *key, size_t len);
 void idemip_sha512_hmac_begin384(uint8_t *work, const uint8_t *key, size_t len);
 const uint8_t *idemip_sha512_hmac_finish(uint8_t *work);
-void idemip_sha512_wipe(uint8_t *work);
 /** @} */
 
 /**
@@ -109,7 +106,6 @@ EMBED_TABLE_STORAGE Sha512Ns sha512 EMBED_UNUSED = {
     .hmac_begin = idemip_sha512_hmac_begin,
     .hmac_begin384 = idemip_sha512_hmac_begin384,
     .hmac_finish = idemip_sha512_hmac_finish,
-    .wipe = idemip_sha512_wipe,
 };
 
 EMBED_END_DECLS

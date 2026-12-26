@@ -2,9 +2,10 @@
 
 /*=======Automagically Detected Files To Include=====*/
 #include "unity.h"
+#include "src/idemip_config.h"
+#include "endian/endian.h"
 #include "src/tcp/tcp_ao.h"
 #include "src/checksum.h"
-#include "src/endian.h"
 #include "src/ip/pseudo.h"
 #include "src/tcp/tcp_defines.h"
 #include "support/borrows.h"
@@ -104,35 +105,35 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/tcp/test_tcp_ao/test_tcp_ao.c");
-  run_test(test_every_entry_survives_a_null_borrow, "test_every_entry_survives_a_null_borrow", 55);
-  run_test(test_the_published_offsets_are_ordered_and_do_not_overlap, "test_the_published_offsets_are_ordered_and_do_not_overlap", 69);
-  run_test(test_with_the_feature_off_a_check_passes_each_segment, "test_with_the_feature_off_a_check_passes_each_segment", 78);
+  run_test(test_every_entry_survives_a_null_borrow, "test_every_entry_survives_a_null_borrow", 58);
+  run_test(test_the_published_offsets_are_ordered_and_do_not_overlap, "test_the_published_offsets_are_ordered_and_do_not_overlap", 72);
+  run_test(test_with_the_feature_off_a_check_passes_each_segment, "test_with_the_feature_off_a_check_passes_each_segment", 81);
 #if (IDEMIP_ENABLE_TCP_AO)
-  run_test(test_sign_gives_each_packet_of_rfc_9235, "test_sign_gives_each_packet_of_rfc_9235", 261);
-  run_test(test_check_takes_each_packet_of_rfc_9235, "test_check_takes_each_packet_of_rfc_9235", 297);
-  run_test(test_no_bit_of_a_packet_can_change, "test_no_bit_of_a_packet_can_change", 315);
-  run_test(test_the_option_flag_says_what_the_mac_covers, "test_the_option_flag_says_what_the_mac_covers", 340);
-  run_test(test_the_macs_of_an_independent_implementation, "test_the_macs_of_an_independent_implementation", 370);
-  run_test(test_the_receiver_extends_the_sequence_of_rfc_9187, "test_the_receiver_extends_the_sequence_of_rfc_9187", 394);
-  run_test(test_the_sender_extends_its_sequence_numbers, "test_the_sender_extends_its_sequence_numbers", 436);
+  run_test(test_sign_gives_each_packet_of_rfc_9235, "test_sign_gives_each_packet_of_rfc_9235", 256);
+  run_test(test_check_takes_each_packet_of_rfc_9235, "test_check_takes_each_packet_of_rfc_9235", 292);
+  run_test(test_no_bit_of_a_packet_can_change, "test_no_bit_of_a_packet_can_change", 309);
+  run_test(test_the_option_flag_says_what_the_mac_covers, "test_the_option_flag_says_what_the_mac_covers", 334);
+  run_test(test_the_macs_of_an_independent_implementation, "test_the_macs_of_an_independent_implementation", 366);
+  run_test(test_the_receiver_extends_the_sequence_of_rfc_9187, "test_the_receiver_extends_the_sequence_of_rfc_9187", 390);
+  run_test(test_the_sender_extends_its_sequence_numbers, "test_the_sender_extends_its_sequence_numbers", 433);
   run_test(test_a_bad_segment_moves_no_state, "test_a_bad_segment_moves_no_state", 463);
-  run_test(test_a_syn_starts_the_parameters_of_its_connection, "test_a_syn_starts_the_parameters_of_its_connection", 477);
-  run_test(test_the_ack_of_a_cookie_checks_without_a_tcb, "test_the_ack_of_a_cookie_checks_without_a_tcb", 488);
-  run_test(test_a_segment_with_no_isn_pair_is_not_good, "test_a_segment_with_no_isn_pair_is_not_good", 501);
-  run_test(test_a_syn_on_a_connection_moves_no_state, "test_a_syn_on_a_connection_moves_no_state", 513);
-  run_test(test_open_starts_the_option_where_a_key_matches, "test_open_starts_the_option_where_a_key_matches", 526);
-  run_test(test_select_changes_the_keys_of_a_connection, "test_select_changes_the_keys_of_a_connection", 586);
-  run_test(test_the_next_key_of_the_peer_moves_the_current_key, "test_the_next_key_of_the_peer_moves_the_current_key", 631);
-  run_test(test_a_bad_option_drops_the_segment, "test_a_bad_option_drops_the_segment", 690);
-  run_test(test_the_policy_says_what_an_unmatched_option_is, "test_the_policy_says_what_an_unmatched_option_is", 752);
-  run_test(test_a_key_does_not_change_a_connection_without_the_option, "test_a_key_does_not_change_a_connection_without_the_option", 776);
-  run_test(test_a_key_matches_by_each_part_of_its_connection_identifier, "test_a_key_matches_by_each_part_of_its_connection_identifier", 794);
-  run_test(test_add_refuses_an_id_that_overlaps, "test_add_refuses_an_id_that_overlaps", 846);
-  run_test(test_add_refuses_a_bad_operand, "test_add_refuses_a_bad_operand", 893);
-  run_test(test_a_full_table_is_busy_and_a_remove_frees_a_place, "test_a_full_table_is_busy_and_a_remove_frees_a_place", 917);
-  run_test(test_a_borrow_that_was_not_cleared_is_refused, "test_a_borrow_that_was_not_cleared_is_refused", 952);
-  run_test(test_a_bad_segment_operand_is_refused, "test_a_bad_segment_operand_is_refused", 969);
-  run_test(test_sign_refuses_a_segment_that_it_cannot_sign, "test_sign_refuses_a_segment_that_it_cannot_sign", 1000);
+  run_test(test_a_syn_starts_the_parameters_of_its_connection, "test_a_syn_starts_the_parameters_of_its_connection", 482);
+  run_test(test_the_ack_of_a_cookie_checks_without_a_tcb, "test_the_ack_of_a_cookie_checks_without_a_tcb", 493);
+  run_test(test_a_segment_with_no_isn_pair_is_not_good, "test_a_segment_with_no_isn_pair_is_not_good", 509);
+  run_test(test_a_syn_on_a_connection_moves_no_state, "test_a_syn_on_a_connection_moves_no_state", 521);
+  run_test(test_open_starts_the_option_where_a_key_matches, "test_open_starts_the_option_where_a_key_matches", 534);
+  run_test(test_select_changes_the_keys_of_a_connection, "test_select_changes_the_keys_of_a_connection", 594);
+  run_test(test_the_next_key_of_the_peer_moves_the_current_key, "test_the_next_key_of_the_peer_moves_the_current_key", 639);
+  run_test(test_a_bad_option_drops_the_segment, "test_a_bad_option_drops_the_segment", 698);
+  run_test(test_the_policy_says_what_an_unmatched_option_is, "test_the_policy_says_what_an_unmatched_option_is", 760);
+  run_test(test_a_key_does_not_change_a_connection_without_the_option, "test_a_key_does_not_change_a_connection_without_the_option", 784);
+  run_test(test_a_key_matches_by_each_part_of_its_connection_identifier, "test_a_key_matches_by_each_part_of_its_connection_identifier", 802);
+  run_test(test_add_refuses_an_id_that_overlaps, "test_add_refuses_an_id_that_overlaps", 854);
+  run_test(test_add_refuses_a_bad_operand, "test_add_refuses_a_bad_operand", 901);
+  run_test(test_a_full_table_is_busy_and_a_remove_frees_a_place, "test_a_full_table_is_busy_and_a_remove_frees_a_place", 925);
+  run_test(test_a_borrow_that_was_not_cleared_is_refused, "test_a_borrow_that_was_not_cleared_is_refused", 960);
+  run_test(test_a_bad_segment_operand_is_refused, "test_a_bad_segment_operand_is_refused", 977);
+  run_test(test_sign_refuses_a_segment_that_it_cannot_sign, "test_sign_refuses_a_segment_that_it_cannot_sign", 1008);
 #endif
 
   return UNITY_END();

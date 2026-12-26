@@ -130,7 +130,8 @@ static uint8_t ip4_forward_options_route(const Ip4OptionUpdateArgs *args, uint8_
         return error;
     }
     uint8_t *const slot = ip4_forward_options_slot(option);
-    const uint32_t next = idemip_rd32(slot);
+    // Explicit cast narrows the read to its width.
+    const uint32_t next = (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = slot, .width = MMGR_ENDIAN_32);
     // One datagram to a broadcast or multicast address would go to each host of a network. RFC 1122 sec 3.2.1.3 has the
     // other forms that name no host.
     const IdemIpIp4AddrType type = idemip_ip4_addr_type(next);
@@ -140,7 +141,7 @@ static uint8_t ip4_forward_options_route(const Ip4OptionUpdateArgs *args, uint8_
         return (uint8_t)(option[IP4_FORWARD_OPTIONS_OFF_PTR] - 1u);
     }
     *dst = next;
-    idemip_wr32(slot, args->out_addr);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = slot, .val = args->out_addr, .width = MMGR_ENDIAN_32);
     ip4_forward_options_advance(option, IP4_FORWARD_OPTIONS_ADDRESS);
     return 0u;
 }
@@ -159,7 +160,8 @@ static uint8_t ip4_forward_options_record(const Ip4OptionUpdateArgs *args, uint8
     const uint8_t error = ip4_forward_options_route_error(option);
     if (error == 0u && !ip4_forward_options_full(option))
     {
-        idemip_wr32(ip4_forward_options_slot(option), args->out_addr);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = ip4_forward_options_slot(option), .val = args->out_addr,
+                   .width = MMGR_ENDIAN_32);
         ip4_forward_options_advance(option, IP4_FORWARD_OPTIONS_ADDRESS);
     }
     return error;
@@ -225,16 +227,20 @@ static uint8_t ip4_forward_options_stamp(const Ip4OptionUpdateArgs *args, uint8_
     {
         return IP4_FORWARD_OPTIONS_OFF_LEN;
     }
+    // Explicit cast narrows the read to its width.
     uint8_t *const slot = ip4_forward_options_slot(option);
-    if (flag == IP4_FORWARD_OPTIONS_FLAG_CHOSEN && !ip4_forward_options_own(args->netif, idemip_rd32(slot)))
+    if (flag == IP4_FORWARD_OPTIONS_FLAG_CHOSEN &&
+        !ip4_forward_options_own(
+            args->netif, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = slot, .width = MMGR_ENDIAN_32)))
     {
         return 0u;
     }
     if (flag == IP4_FORWARD_OPTIONS_FLAG_ADDRESS)
     {
-        idemip_wr32(slot, args->out_addr);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = slot, .val = args->out_addr, .width = MMGR_ENDIAN_32);
     }
-    idemip_wr32(slot + entry - IP4_FORWARD_OPTIONS_ADDRESS, args->timestamp);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = slot + entry - IP4_FORWARD_OPTIONS_ADDRESS,
+               .val = args->timestamp, .width = MMGR_ENDIAN_32);
     ip4_forward_options_advance(option, entry);
     return 0u;
 }
@@ -253,7 +259,10 @@ Ip4RouteStep idemip_ip4_forward_options_next(const uint8_t *hdr)
             {
                 break;
             }
-            return (Ip4RouteStep){.address = idemip_rd32(route + route[IP4_FORWARD_OPTIONS_OFF_PTR] - 1u),
+            // Explicit cast narrows the read to its width.
+            return (Ip4RouteStep){.address = (uint32_t)EMBED_CALL(
+                                      magna_extremitas.rd, EndianCfg,
+                                      .src = route + route[IP4_FORWARD_OPTIONS_OFF_PTR] - 1u, .width = MMGR_ENDIAN_32),
                                   .found = EMBED_TRUE,
                                   .strict = (embed_bool)(route[0] == (uint8_t)IDEMIP_IP4_OPT_SSRR)};
         }
@@ -425,7 +434,8 @@ Ip4RouteStep idemip_ip4_forward_options_here(uint8_t *hdr, uint8_t *netif)
 size_t idemip_ip4_forward_options_reply_len(const uint8_t *request)
 {
     // No address and no clock changes the length of an option.
-    uint8_t options[IP4_FORWARD_OPTIONS_AREA] = {0u};
+    uint8_t options[IP4_FORWARD_OPTIONS_AREA];
+    mmgr_buf_zero(options, sizeof options);
     const Ip4OptionReplyArgs args = {.request = request};
     return ip4_forward_options_collect(&args, options);
 }
@@ -437,7 +447,8 @@ size_t idemip_ip4_forward_options_reply_len(const uint8_t *request)
 // the IP header of the Echo Reply message, without truncation."
 size_t idemip_ip4_forward_options_reply(const Ip4OptionReplyArgs *args)
 {
-    uint8_t options[IP4_FORWARD_OPTIONS_AREA] = {0u};
+    uint8_t options[IP4_FORWARD_OPTIONS_AREA];
+    mmgr_buf_zero(options, sizeof options);
     uint8_t *const hdr = args->hdr;
     const size_t hdr_len = idemip_ip4_hdr_len(hdr);
     const size_t area_len = idemip_ip4_options_len(hdr);

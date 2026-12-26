@@ -153,7 +153,7 @@ void test_a_step_to_this_router_is_one_that_it_takes_at_once(void)
 {
     static const uint8_t twice[] = {131u, 11u, 4u, 198u, 51u, 100u, 1u, 198u, 51u, 100u, 3u};
     header(twice, sizeof twice);
-    idemip_wr32(g_hdr + 23, HERE);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_hdr + 23, .val = HERE, .width = MMGR_ENDIAN_32);
     Ip4RouteStep step = ip4_forward_options.here(g_hdr, netif_mem);
     TEST_ASSERT_TRUE(step.found);
     TEST_ASSERT_EQUAL_HEX32(LAST, step.address);
@@ -162,7 +162,7 @@ void test_a_step_to_this_router_is_one_that_it_takes_at_once(void)
     // An option in error behind the route stops the steps, and the header stays as it was.
     static const uint8_t bad[] = {131u, 7u, 4u, 0u, 0u, 0u, 0u, 0xDEu, 1u};
     header(bad, sizeof bad);
-    idemip_wr32(g_hdr + 23, HERE);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_hdr + 23, .val = HERE, .width = MMGR_ENDIAN_32);
     step = ip4_forward_options.here(g_hdr, netif_mem);
     TEST_ASSERT_TRUE(step.found);
     TEST_ASSERT_EQUAL_HEX32(HERE, step.address);

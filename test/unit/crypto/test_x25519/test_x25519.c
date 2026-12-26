@@ -186,6 +186,4 @@ void test_a_point_of_small_order(void)
         TEST_ASSERT_FALSE(x25519.shared(WORK, scalar, point, out));
         TEST_ASSERT_EACH_EQUAL_HEX8(0u, out, sizeof out);
     }
-    x25519.wipe(WORK);
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_X25519_WORK_BYTES);
 }

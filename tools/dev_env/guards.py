@@ -20,7 +20,8 @@ two units it would not let the caller call. Every header defining a namespace ta
 in idemip.h's include closure, capability gate or no: a header behind an #if that is off still has
 to be NAMED, because whether it contributes anything is that header's own business.
 
-THE LIBRARY CHECK. No file of this tree includes a header of the C library. The headers of embedded_types give the
+THE LIBRARY CHECK. No file of this tree includes a header of the C library or calls a function of it. A header of another
+library can bring the declaration in, so the check reads the calls and not only the includes. The headers of embedded_types give the
 fixed widths, size_t, NULL and offsetof, MMgr gives the memory and the text, and test/support/idemip_os.h gives a
 program on this host the calls of its OS.
 
@@ -145,8 +146,24 @@ def check_front_door(exporters):
     return len(missing)
 
 
+# The functions of C11 sec 7.21, 7.22, 7.24 and of POSIX that a program calls for its memory, its text and its files.
+CALLED = re.compile(
+    r"(?<![\w.>])(mem(?:cpy|move|set|cmp|chr|mem|ccpy|rchr)|str(?:n?cpy|n?cat|n?cmp|n?casecmp|n?len|r?chr|r?str|casestr|c?spn"
+    r"|pbrk|tok|tok_r|n?dup|error|coll|xfrm|l(?:cpy|cat)|to(?:d|f|ld|l|ll|ul|ull|imax|umax))|st[pr]n?cpy|b(?:copy|zero|cmp)"
+    r"|v?(?:f|s|sn|d|as)?printf|v?[fs]?scanf|f?puts|f?putc|putchar|f?getc|getchar|f?gets|f(?:open|close|read|write|flush|seek|tell)"
+    r"|perror|malloc|calloc|realloc|free|abort|exit|_Exit|atexit|getenv|system|setjmp|longjmp|qsort|bsearch|rand|srand"
+    r"|ato(?:i|l|ll|f)|assert)\s*\(")
+# A function of this tree or of its tests that has one of those names is a definition or a prototype, and not a call.
+QUIET = re.compile(r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", re.S)
+
+
+def without_text(text):
+    """The text with each comment and each string as spaces."""
+    return QUIET.sub(lambda one: re.sub(r"[^\n]", " ", one.group(0)), text)
+
+
 def check_library():
-    """Count each include of a header of the C library in a C file of this tree."""
+    """Count each include of a header of the C library, and each call of a function of it, in a C file of this tree."""
     bad = 0
     for top in ("src", "test", "tools", "examples"):
         for folder, _, names in os.walk(os.path.join(ROOT, top)):
@@ -156,6 +173,10 @@ def check_library():
                     text = read(rel)
                     for m in LIBRARY.finditer(text):
                         print("%s:%d: %s" % (rel, text.count("\n", 0, m.start()) + 1, m.group(0).strip()))
+                        bad += 1
+                    code = without_text(text)
+                    for m in CALLED.finditer(code):
+                        print("%s:%d: a call of %s" % (rel, code.count("\n", 0, m.start()) + 1, m.group(1)))
                         bad += 1
     return bad
 
@@ -194,13 +215,13 @@ def main():
     if front:
         print(f"\n{front} namespace(s) are unreachable from {FRONT_DOOR}")
     if library:
-        print(f"\n{library} include(s) of a header of the C library")
+        print(f"\n{library} include(s) of a header of the C library, or call(s) of a function of it")
     if names:
         print(f"\n{names} tracked file(s) with a name that is not plain")
     if bad or front or library or names:
         return 1
     print(f"every namespace table matches its struct, and {FRONT_DOOR} names all {len(exporters)}")
-    print("no file includes a header of the C library")
+    print("no file includes a header of the C library or calls a function of it")
     return 0
 
 

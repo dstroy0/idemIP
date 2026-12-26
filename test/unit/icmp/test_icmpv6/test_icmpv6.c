@@ -173,12 +173,14 @@ void test_rfc4443_sec32_and_sec4_codes_are_zero(void)
 // originator", then the quote.
 void test_rfc4443_sec31_dest_unreach_build(void)
 {
+    // Explicit cast narrows the read to its width.
     size_t len = idemip_icmp6_dest_unreach_build(msg, IDEMIP_ICMP6_DU_PORT_UNREACH, invoking, 64u);
     TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_ERR_HDR_LEN + 64u, len);
     TEST_ASSERT_EQUAL_UINT8(1u, idemip_icmp6_type(msg));
     TEST_ASSERT_EQUAL_UINT8(4u, idemip_icmp6_code(msg));
     TEST_ASSERT_EQUAL_HEX16(0u, idemip_icmp6_cksum(msg));
-    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(msg + IDEMIP_ICMP6_OFF_UNUSED));
+    TEST_ASSERT_EQUAL_HEX32(0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                     .src = msg + IDEMIP_ICMP6_OFF_UNUSED, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(invoking, msg + IDEMIP_ICMP6_ERR_HDR_LEN, 64u);
     TEST_ASSERT_FALSE(idemip_icmp6_is_informational(msg));
 }
@@ -198,11 +200,13 @@ void test_rfc4443_sec32_packet_too_big_build(void)
 // sec 3.3: Type 3, Code 1 for "Fragment reassembly time exceeded", Unused zero.
 void test_rfc4443_sec33_time_exceeded_build(void)
 {
+    // Explicit cast narrows the read to its width.
     size_t len = idemip_icmp6_time_exceeded_build(msg, IDEMIP_ICMP6_TE_REASSEMBLY, invoking, 16u);
     TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_ERR_HDR_LEN + 16u, len);
     TEST_ASSERT_EQUAL_UINT8(3u, idemip_icmp6_type(msg));
     TEST_ASSERT_EQUAL_UINT8(1u, idemip_icmp6_code(msg));
-    TEST_ASSERT_EQUAL_HEX32(0u, idemip_rd32(msg + IDEMIP_ICMP6_OFF_UNUSED));
+    TEST_ASSERT_EQUAL_HEX32(0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                     .src = msg + IDEMIP_ICMP6_OFF_UNUSED, .width = MMGR_ENDIAN_32));
 }
 
 // sec 3.4's own example: "an ICMPv6 message with a Type field of 4, Code field of 1, and Pointer
@@ -308,8 +312,10 @@ void test_rfc4443_sec42_echo_reply_build(void)
     // A request, built as the sec 4.1 figure lays it out, then answered from its own fields.
     uint8_t req[IDEMIP_ICMP6_ECHO_HDR_LEN + 24];
     idemip_icmp6_hdr_write(req, (uint8_t)IDEMIP_ICMP6_ECHO_REQUEST, IDEMIP_ICMP6_CODE_ECHO);
-    idemip_wr16(req + IDEMIP_ICMP6_OFF_ID, 0xABCDu);
-    idemip_wr16(req + IDEMIP_ICMP6_OFF_SEQ, 0x0007u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = req + IDEMIP_ICMP6_OFF_ID, .val = 0xABCDu,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = req + IDEMIP_ICMP6_OFF_SEQ, .val = 0x0007u,
+               .width = MMGR_ENDIAN_16);
     for (size_t i = 0; i < 24u; i++)
     {
         req[IDEMIP_ICMP6_ECHO_HDR_LEN + i] = (uint8_t)(0x40u + i);
@@ -368,7 +374,8 @@ void test_rfc4443_sec23_checksum_field_starts_zero(void)
 void test_rfc4443_sec23_checksum_verifies_over_itself(void)
 {
     size_t len = idemip_icmp6_echo_reply_build(msg, 0xABCDu, 0x0007u, invoking, 24u);
-    idemip_wr16(msg + IDEMIP_ICMP6_OFF_CKSUM, idemip_icmp6_cksum_compute(msg, len, src6, dst6));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_CKSUM,
+               .val = idemip_icmp6_cksum_compute(msg, len, src6, dst6), .width = MMGR_ENDIAN_16);
     TEST_ASSERT_NOT_EQUAL_UINT16(0u, idemip_icmp6_cksum(msg));
     TEST_ASSERT_EQUAL_HEX16(0u, verify(msg, len));
 }
@@ -379,7 +386,8 @@ void test_rfc4443_sec23_checksum_verifies_over_an_odd_length_message(void)
 {
     size_t len = idemip_icmp6_param_problem_build(msg, IDEMIP_ICMP6_PP_UNREC_OPTION, 41u, invoking, 41u);
     TEST_ASSERT_EQUAL_size_t(IDEMIP_ICMP6_ERR_HDR_LEN + 41u, len);
-    idemip_wr16(msg + IDEMIP_ICMP6_OFF_CKSUM, idemip_icmp6_cksum_compute(msg, len, src6, dst6));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_CKSUM,
+               .val = idemip_icmp6_cksum_compute(msg, len, src6, dst6), .width = MMGR_ENDIAN_16);
     TEST_ASSERT_EQUAL_HEX16(0u, verify(msg, len));
 }
 
@@ -419,7 +427,8 @@ void test_rfc4443_sec23_pseudo_header_next_header_is_58(void)
 void test_rfc4443_sec23_checksum_covers_the_quote(void)
 {
     size_t len = idemip_icmp6_dest_unreach_build(msg, IDEMIP_ICMP6_DU_PORT_UNREACH, invoking, 64u);
-    idemip_wr16(msg + IDEMIP_ICMP6_OFF_CKSUM, idemip_icmp6_cksum_compute(msg, len, src6, dst6));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_CKSUM,
+               .val = idemip_icmp6_cksum_compute(msg, len, src6, dst6), .width = MMGR_ENDIAN_16);
     TEST_ASSERT_EQUAL_HEX16(0u, verify(msg, len));
     msg[len - 1u] = (uint8_t)(msg[len - 1u] ^ 0x01u);
     TEST_ASSERT_NOT_EQUAL_UINT16(0u, verify(msg, len));
@@ -455,7 +464,8 @@ void test_rfc9777_sec51_query_fields_and_their_codes(void)
     } codes[] = {{0u, 0u}, {10000u, 10000u}, {32767u, 32767u}, {0x8000u, 0x1000u << 3}, {0xFFFFu, 0x1FFFu << 10}};
     for (size_t i = 0u; i < sizeof codes / sizeof codes[0]; i++)
     {
-        idemip_wr16(msg + IDEMIP_ICMP6_OFF_MLD_MAX_RESP, codes[i].code);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_MLD_MAX_RESP, .val = codes[i].code,
+                   .width = MMGR_ENDIAN_16);
         TEST_ASSERT_EQUAL_UINT32(codes[i].ms, idemip_icmp6_mld2_max_resp_ms(msg));
     }
 
@@ -477,7 +487,8 @@ void test_rfc9777_sec51_query_fields_and_their_codes(void)
     msg[IDEMIP_ICMP6_OFF_MLD2_FLAGS] = 0x0Fu;
     TEST_ASSERT_EQUAL_UINT8(7u, idemip_icmp6_mld2_qrv(msg));
 
-    idemip_wr16(msg + IDEMIP_ICMP6_OFF_MLD2_NSRC, 2u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_MLD2_NSRC, .val = 2u,
+               .width = MMGR_ENDIAN_16);
     TEST_ASSERT_EQUAL_UINT16(2u, idemip_icmp6_mld2_nsrc(msg));
     TEST_ASSERT_EQUAL_PTR(msg + 28u, idemip_icmp6_mld2_sources(msg));
 }
@@ -494,8 +505,10 @@ void test_rfc2710_sec3_mld_field_offsets(void)
 
     mmgr_buf_zero(msg, IDEMIP_ICMP6_MLD_MSG_LEN);
     msg[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_MLD_QUERY;
-    idemip_wr16(msg + IDEMIP_ICMP6_OFF_MLD_MAX_RESP, 10000u); // sec 7.3's default, in milliseconds
-    idemip_wr16(msg + IDEMIP_ICMP6_OFF_MLD_RESERVED, 0xFFFFu);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_MLD_MAX_RESP, .val = 10000u,
+               .width = MMGR_ENDIAN_16); // sec 7.3's default, in milliseconds
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_MLD_RESERVED, .val = 0xFFFFu,
+               .width = MMGR_ENDIAN_16);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = msg + IDEMIP_ICMP6_OFF_MLD_GROUP, .at = group, .size = 16u);
 
     TEST_ASSERT_EQUAL_UINT16(10000u, idemip_icmp6_mld_max_resp(msg));
@@ -523,9 +536,12 @@ void test_rfc4861_sec42_router_advertisement_field_offsets(void)
     msg[IDEMIP_ICMP6_OFF_TYPE] = (uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT;
     msg[IDEMIP_ICMP6_OFF_RA_CUR_HOP] = 64u;
     msg[IDEMIP_ICMP6_OFF_RA_FLAGS] = (uint8_t)(IDEMIP_ICMP6_RA_FLAG_M | IDEMIP_ICMP6_RA_FLAG_O);
-    idemip_wr16(msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, 1800u);
-    idemip_wr32(msg + IDEMIP_ICMP6_OFF_RA_REACHABLE, 30000u);
-    idemip_wr32(msg + IDEMIP_ICMP6_OFF_RA_RETRANS, 1000u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_RA_LIFETIME, .val = 1800u,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_RA_REACHABLE, .val = 30000u,
+               .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + IDEMIP_ICMP6_OFF_RA_RETRANS, .val = 1000u,
+               .width = MMGR_ENDIAN_32);
 
     TEST_ASSERT_EQUAL_UINT8(64u, idemip_icmp6_ra_cur_hop(msg));
     TEST_ASSERT_EQUAL_HEX8(0xC0u, idemip_icmp6_ra_flags(msg));

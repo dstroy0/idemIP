@@ -65,19 +65,25 @@ EMBED_INLINE uint8_t ip4_tos(const Ip4Ctx *c)
 /** @brief Total Length: the whole datagram, header included. */
 EMBED_INLINE uint16_t ip4_total_len(const Ip4Ctx *c)
 {
-    return idemip_rd16(c->h + IDEMIP_IP4_OFF_TOTAL_LEN);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP4_OFF_TOTAL_LEN,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Identification, the value fragments of one datagram share. */
 EMBED_INLINE uint16_t ip4_id(const Ip4Ctx *c)
 {
-    return idemip_rd16(c->h + IDEMIP_IP4_OFF_ID);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP4_OFF_ID,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief The three flags and the fragment offset, as one field. */
 EMBED_INLINE uint16_t ip4_flags_frag(const Ip4Ctx *c)
 {
-    return idemip_rd16(c->h + IDEMIP_IP4_OFF_FLAGS_FRAG);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP4_OFF_FLAGS_FRAG,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Flags bit 0, which RFC 791 sec 3.1 reserves and requires to be zero. */
@@ -136,19 +142,25 @@ EMBED_INLINE uint8_t ip4_proto(const Ip4Ctx *c)
 /** @brief Header Checksum, as the sender left it. */
 EMBED_INLINE uint16_t ip4_cksum(const Ip4Ctx *c)
 {
-    return idemip_rd16(c->h + IDEMIP_IP4_OFF_CKSUM);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP4_OFF_CKSUM,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Source address. */
 EMBED_INLINE uint32_t ip4_src(const Ip4Ctx *c)
 {
-    return idemip_rd32(c->h + IDEMIP_IP4_OFF_SRC);
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP4_OFF_SRC,
+                                .width = MMGR_ENDIAN_32);
 }
 
 /** @brief Destination address. */
 EMBED_INLINE uint32_t ip4_dst(const Ip4Ctx *c)
 {
-    return idemip_rd32(c->h + IDEMIP_IP4_OFF_DST);
+    // Explicit cast narrows the read to its width.
+    return (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_IP4_OFF_DST,
+                                .width = MMGR_ENDIAN_32);
 }
 
 /** @brief Data octets: Total Length less the header. Reads a header a verify already accepted. */
@@ -230,19 +242,21 @@ EMBED_INLINE void ip4_set_tos(const Ip4Ctx *c)
 /** @brief Total Length. */
 EMBED_INLINE void ip4_set_total_len(const Ip4Ctx *c)
 {
-    idemip_wr16(c->w + IDEMIP_IP4_OFF_TOTAL_LEN, c->v16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_IP4_OFF_TOTAL_LEN, .val = c->v16,
+               .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Identification. */
 EMBED_INLINE void ip4_set_id(const Ip4Ctx *c)
 {
-    idemip_wr16(c->w + IDEMIP_IP4_OFF_ID, c->v16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_IP4_OFF_ID, .val = c->v16, .width = MMGR_ENDIAN_16);
 }
 
 /** @brief The three flags ORed with the 13-bit offset, written as one field. */
 EMBED_INLINE void ip4_set_flags_frag(const Ip4Ctx *c)
 {
-    idemip_wr16(c->w + IDEMIP_IP4_OFF_FLAGS_FRAG, c->v16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_IP4_OFF_FLAGS_FRAG, .val = c->v16,
+               .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Time to Live. */
@@ -260,19 +274,22 @@ EMBED_INLINE void ip4_set_proto(const Ip4Ctx *c)
 /** @brief Header Checksum. */
 EMBED_INLINE void ip4_set_cksum(const Ip4Ctx *c)
 {
-    idemip_wr16(c->w + IDEMIP_IP4_OFF_CKSUM, c->v16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_IP4_OFF_CKSUM, .val = c->v16,
+               .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Source Address. */
 EMBED_INLINE void ip4_set_src(const Ip4Ctx *c)
 {
-    idemip_wr32(c->w + IDEMIP_IP4_OFF_SRC, c->addr);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_IP4_OFF_SRC, .val = c->addr,
+               .width = MMGR_ENDIAN_32);
 }
 
 /** @brief Destination Address. */
 EMBED_INLINE void ip4_set_dst(const Ip4Ctx *c)
 {
-    idemip_wr32(c->w + IDEMIP_IP4_OFF_DST, c->addr);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_IP4_OFF_DST, .val = c->addr,
+               .width = MMGR_ENDIAN_32);
 }
 
 /**

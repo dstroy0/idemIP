@@ -16,12 +16,13 @@
 
 EMBED_BEGIN_DECLS
 
-#define KEM_N 256u   ///< the coefficients of a polynomial
-#define KEM_Q 3329u  ///< the prime q
-#define KEM_K 3u     ///< the polynomials of a vector
-#define KEM_DU 10u   ///< the bits of a coefficient of u in a ciphertext
-#define KEM_DV 4u    ///< the bits of a coefficient of v in a ciphertext
-#define KEM_FULL 12u ///< the bits of a coefficient in a key
+#define KEM_N 256u    ///< the coefficients of a polynomial
+#define KEM_LAYERS 7u ///< the layers of the transform, which ends at two coefficients
+#define KEM_Q 3329u   ///< the prime q
+#define KEM_K 3u      ///< the polynomials of a vector
+#define KEM_DU 10u    ///< the bits of a coefficient of u in a ciphertext
+#define KEM_DV 4u     ///< the bits of a coefficient of v in a ciphertext
+#define KEM_FULL 12u  ///< the bits of a coefficient in a key
 
 #define KEM_POLY_LEN 384u ///< the octets of a polynomial in a key
 #define KEM_ROW_LEN 320u  ///< the octets of a polynomial of u in a ciphertext
@@ -95,14 +96,6 @@ static void kem_copy(void *out, const void *in, size_t len)
     EMBED_CALL(proxim.read, ProximusCfg, .dst = out, .at = in, .size = len);
 }
 
-// FIPS 203 sec 3.3: "All other data shall be destroyed prior to the algorithm terminating."
-//
-// FIPS 203 sec 3.3: "implementers shall ensure that intermediate data is destroyed as soon as it is no longer needed."
-static void kem_wipe(KemWork *set)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = set, .val = 0, .bytes = sizeof *set);
-}
-
 // --- numbers modulo q -------------------------------------------------------
 
 // A number that is less than 2 * q, modulo q.
@@ -144,10 +137,13 @@ static void kem_scale(KemPoly *poly, uint32_t factor)
 static void kem_transform(KemPoly *poly)
 {
     uint32_t root = 1u;
-    for (uint32_t len = KEM_N >> 1; len >= 2u; len >>= 1)
+    // The count of the groups of a layer is a power of two, so the compiler has no divide to make for it.
+    for (uint32_t layer = 0u; layer < KEM_LAYERS; layer++)
     {
-        for (uint32_t start = 0u; start < KEM_N; start += len << 1)
+        const uint32_t len = (KEM_N >> 1) >> layer;
+        for (uint32_t group = 0u; group < (1u << layer); group++)
         {
+            const uint32_t start = group * (len << 1);
             const uint32_t zeta = KEM_ROOTS[root];
             root++;
             for (uint32_t at = start; at < start + len; at++)
@@ -167,10 +163,12 @@ static void kem_transform(KemPoly *poly)
 static void kem_inverse(KemPoly *poly)
 {
     uint32_t root = 127u;
-    for (uint32_t len = 2u; len < KEM_N; len <<= 1)
+    for (uint32_t layer = KEM_LAYERS; layer > 0u; layer--)
     {
-        for (uint32_t start = 0u; start < KEM_N; start += len << 1)
+        const uint32_t len = KEM_N >> layer;
+        for (uint32_t group = 0u; group < (1u << (layer - 1u)); group++)
         {
+            const uint32_t start = group * (len << 1);
             const uint32_t zeta = KEM_ROOTS[root];
             root--;
             for (uint32_t at = start; at < start + len; at++)
@@ -326,7 +324,8 @@ static void kem_matrix(KemWork *set, const uint8_t *rho, uint32_t first, uint32_
         // read is in it.
         for (uint32_t at = 0u; at < IDEMIP_SHAKE128_RATE && have < KEM_N; at += 6u)
         {
-            const uint64_t four = idemip_rd64_le(set->octets + at);
+            const uint64_t four =
+                EMBED_CALL(parva_extremitas.rd, EndianCfg, .src = set->octets + at, .width = MMGR_ENDIAN_64);
             for (uint32_t shift = 0u; shift < 48u; shift += KEM_FULL)
             {
                 // Explicit cast narrows to the low 32 bits, and the mask leaves the 12 of a sample.
@@ -510,7 +509,6 @@ embed_bool idemip_ml_kem_generate(uint8_t *work, RandomOctets random, uint8_t *k
         kem_copy(secret + KEM_AT_HASH, set->hash, KEM_SEED_LEN);
         kem_copy(secret + KEM_AT_REJECT, KEM_REJECT(set), KEM_SEED_LEN);
     }
-    kem_wipe(set);
     return good;
 }
 
@@ -553,7 +551,6 @@ embed_bool idemip_ml_kem_encaps(uint8_t *work, RandomOctets random, const uint8_
         kem_encrypt(set, key, cipher, NULL);
         kem_copy(shared, KEM_SHARED(set), IDEMIP_ML_KEM_SHARED_LEN);
     }
-    kem_wipe(set);
     return good;
 }
 
@@ -561,8 +558,6 @@ embed_bool idemip_ml_kem_encaps(uint8_t *work, RandomOctets random, const uint8_
 // change places under a mask, so the time does not tell which one it is.
 //
 // FIPS 203 sec 6.3 Algorithm 18 steps 1 to 12.
-//
-// FIPS 203 sec 6.3: "this flag shall be destroyed prior to ML-KEM.Decaps_internal terminating."
 //
 // FIPS 203 sec 6.3: "in the same manner as should have been done in encapsulation."
 static void kem_open(KemWork *set, const uint8_t *secret, const uint8_t *cipher, uint8_t *shared)
@@ -608,7 +603,6 @@ embed_bool idemip_ml_kem_decaps(uint8_t *work, const uint8_t *secret, size_t sec
     {
         kem_open(set, secret, cipher, shared);
     }
-    kem_wipe(set);
     return good;
 }
 
@@ -629,7 +623,6 @@ embed_bool idemip_ml_kem_check(uint8_t *work, RandomOctets random, const uint8_t
         good = span.eq(first, second, IDEMIP_ML_KEM_SHARED_LEN);
         idemip_reveal(&good, sizeof good); // the caller gets the verdict on the pair
     }
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = room, .val = 0, .bytes = IDEMIP_ML_KEM_CHECK_BYTES);
     return good;
 }
 

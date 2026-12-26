@@ -13,7 +13,6 @@ extern void test_the_public_number_and_the_shared_secret(void);
 extern void test_a_public_number_out_of_its_range_is_refused(void);
 extern void test_a_secret_number_out_of_its_range_is_refused(void);
 extern void test_a_secret_number_with_few_bits_is_refused(void);
-extern void test_the_wipe_leaves_zeros(void);
 
 
 /*=======Mock Management=====*/
@@ -79,7 +78,6 @@ int main(void)
   run_test(test_a_public_number_out_of_its_range_is_refused, "test_a_public_number_out_of_its_range_is_refused", 170);
   run_test(test_a_secret_number_out_of_its_range_is_refused, "test_a_secret_number_out_of_its_range_is_refused", 190);
   run_test(test_a_secret_number_with_few_bits_is_refused, "test_a_secret_number_with_few_bits_is_refused", 215);
-  run_test(test_the_wipe_leaves_zeros, "test_the_wipe_leaves_zeros", 228);
 
   return UNITY_END();
 }

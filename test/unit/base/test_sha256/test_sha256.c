@@ -97,17 +97,12 @@ void test_a_message_past_one_block(void)
     expect_digest((const uint8_t *)long_msg, 112u, want);
 }
 
-// The digest is eight words. An index past H(7) names none of them, and wipe leaves nothing.
-void test_a_word_past_the_digest_reads_zero_and_wipe_clears(void)
+// The digest is eight words. An index past H(7) names none of them.
+void test_a_word_past_the_digest_reads_zero(void)
 {
     sha256.digest(WORK, (const uint8_t *)"abc", 3u);
     TEST_ASSERT_EQUAL_HEX32(0u, sha256.word(WORK, IDEMIP_SHA256_WORDS));
     TEST_ASSERT_NOT_EQUAL(0u, sha256.word(WORK, 0u));
-    sha256.wipe(WORK);
-    for (size_t i = 0u; i < sizeof g_words / sizeof g_words[0]; i++)
-    {
-        TEST_ASSERT_EQUAL_HEX32(0u, g_words[i]);
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -238,7 +233,10 @@ void test_each_cut_of_a_message_gives_one_digest(void)
         const uint8_t *const got = sha256.finish(STREAM);
         for (uint8_t word = 0u; word < IDEMIP_SHA256_WORDS; word++)
         {
-            TEST_ASSERT_EQUAL_HEX32(sha256.word(WORK, word), idemip_rd32(got + 4u * word));
+            // Explicit cast narrows the read to its width.
+            TEST_ASSERT_EQUAL_HEX32(
+                sha256.word(WORK, word),
+                (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = got + 4u * word, .width = MMGR_ENDIAN_32));
             TEST_ASSERT_EQUAL_HEX32(sha256.word(WORK, word), sha256.word(STREAM, word));
         }
     }
@@ -254,20 +252,6 @@ void test_finish_leaves_the_stream_open(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(SHA256_TEST1, sha256.finish(STREAM), IDEMIP_SHA256_LEN);
     sha256.take(STREAM, (const uint8_t *)TEST2_1 + 3, 53u);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(SHA256_TEST2, sha256.finish(STREAM), IDEMIP_SHA256_LEN);
-}
-
-// FIPS 198-1 sec 6: "These stored intermediate values shall be treated and protected in the same manner as secret
-// keys."
-void test_the_stream_wipe_clears_all_of_it(void)
-{
-    sha256.begin(STREAM);
-    sha256.take(STREAM, (const uint8_t *)TEST2_1, 56u);
-    (void)sha256.finish(STREAM);
-    sha256.stream_wipe(STREAM);
-    for (size_t i = 0u; i < IDEMIP_SHA256_STREAM_BYTES; i++)
-    {
-        TEST_ASSERT_EQUAL_HEX8(0u, STREAM[i]);
-    }
 }
 
 // RFC 2104 sec 2 and FIPS 198-1 sec 4, with SHA-256. The seven cases of RFC 4231 sec 4.2 to sec 4.8. FIPS 198-1 sec 1:

@@ -73,7 +73,6 @@ typedef enum
  * @var EntropySourceNs::state  the state of the source
  * @var EntropySourceNs::cutoff the cutoff of the Adaptive Proportion Test for a min-entropy of @p eighths of a bit, or
  * 0 where it is not 1 to 64
- * @var EntropySourceNs::wipe   zero the working set. The source then needs its begin entry again.
  */
 typedef struct
 {
@@ -82,9 +81,8 @@ typedef struct
     embed_bool (*test)(uint8_t *work);
     EntropyState (*state)(const uint8_t *work);
     uint32_t (*cutoff)(uint32_t eighths);
-    void (*wipe)(uint8_t *work);
 } EntropySourceNs;
-EMBED_TABLE_LAYOUT(EntropySourceNs, begin, get, test, state, cutoff, wipe);
+EMBED_TABLE_LAYOUT(EntropySourceNs, begin, get, test, state, cutoff);
 
 /** @name The entries the table points at.
  *  @{ */
@@ -93,7 +91,6 @@ embed_bool idemip_entropy_source_get(uint8_t *work, uint8_t *out, uint32_t bits)
 embed_bool idemip_entropy_source_test(uint8_t *work);
 EntropyState idemip_entropy_source_state(const uint8_t *work);
 uint32_t idemip_entropy_source_cutoff(uint32_t eighths);
-void idemip_entropy_source_wipe(uint8_t *work);
 /** @} */
 
 EMBED_TABLE_STORAGE EntropySourceNs entropy_source EMBED_UNUSED = {
@@ -102,7 +99,6 @@ EMBED_TABLE_STORAGE EntropySourceNs entropy_source EMBED_UNUSED = {
     .test = idemip_entropy_source_test,
     .state = idemip_entropy_source_state,
     .cutoff = idemip_entropy_source_cutoff,
-    .wipe = idemip_entropy_source_wipe,
 };
 
 EMBED_END_DECLS

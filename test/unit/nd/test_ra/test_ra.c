@@ -4,9 +4,12 @@
 // The suite for ra: the configuration and the timers of RFC 4861 sec 6.2, the options that a message carries, and the
 // lifetimes of RFC 9096 sec 3.
 
+#include "src/idemip_config.h"
+
+#include "endian/endian.h"
+
 #include "src/nd/ra.h"
 
-#include "src/endian.h"
 #include "src/ip/ipv6_defines.h"
 #include "src/nd/nat64.h"
 #include "src/nd/rdnss.h"
@@ -389,18 +392,24 @@ void test_a_router_that_stops_takes_its_routes_back(void)
         TEST_ASSERT_NULL_MESSAGE(out_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, 0u), "a final message has a prefix");
         for (uint32_t i = 0u; i < 2u; i++)
         {
+            // Explicit cast narrows the read to its width.
             const uint8_t *const route = out_opt(IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, i);
             TEST_ASSERT_NOT_NULL_MESSAGE(route, "a final message does not have a route");
             TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx[i], route + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_PREFIX, 8u);
-            TEST_ASSERT_EQUAL_UINT32(0u, idemip_rd32(route + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME));
+            TEST_ASSERT_EQUAL_UINT32(0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                              .src = route + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME,
+                                                              .width = MMGR_ENDIAN_32));
         }
     }
+    // Explicit cast narrows the read to its width.
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, at_time(Ra.tick, 29000u, 0u));
     to_due(30000u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
     TEST_ASSERT_NOT_NULL(out_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, 0u));
-    TEST_ASSERT_EQUAL_UINT32(
-        1800u, idemip_rd32(out_opt(IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, 1u) + IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME));
+    TEST_ASSERT_EQUAL_UINT32(1800u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                         .src = out_opt(IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, 1u) +
+                                                                IDEMIP_ICMP6_ND_OPT_OFF_ROUTE_LIFETIME,
+                                                         .width = MMGR_ENDIAN_32));
 }
 
 // Sec 6.2.4: "The information contained in Router Advertisements may change through actions of system management."
@@ -451,6 +460,7 @@ void test_the_message_has_each_field_of_the_configuration(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, build_cap(sizeof g_out));
     to_due(0u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, build_cap(47u), "a buffer with no room for an item was taken");
+    // Explicit cast narrows the read to its width.
     IO(work_a)->build_args = (RaBuildArgs){.out = NULL, .src = g_src, .cap = sizeof g_out};
     Ra.build(work_a);
     TEST_ASSERT_EQUAL_INT(IDEMIP_ERR, IO(work_a)->status);
@@ -464,8 +474,12 @@ void test_the_message_has_each_field_of_the_configuration(void)
     TEST_ASSERT_EQUAL_UINT32(30000u, icmp6_nd.ra_reachable(g_out));
     TEST_ASSERT_EQUAL_UINT32(1000u, icmp6_nd.ra_retrans(g_out));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_mac, out_opt(IDEMIP_ICMP6_ND_OPT_SLLA, 0u) + 2, 6u);
-    TEST_ASSERT_EQUAL_HEX16(0u, idemip_rd16(out_opt(IDEMIP_ICMP6_ND_OPT_MTU, 0u) + 2));
-    TEST_ASSERT_EQUAL_UINT32(1500u, idemip_rd32(out_opt(IDEMIP_ICMP6_ND_OPT_MTU, 0u) + 4));
+    TEST_ASSERT_EQUAL_HEX16(0u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                     .src = out_opt(IDEMIP_ICMP6_ND_OPT_MTU, 0u) + 2,
+                                                     .width = MMGR_ENDIAN_16));
+    TEST_ASSERT_EQUAL_UINT32(1500u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                         .src = out_opt(IDEMIP_ICMP6_ND_OPT_MTU, 0u) + 4,
+                                                         .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(options, out_opt(31u, 0u), sizeof options);
     TEST_ASSERT_EQUAL_HEX8(0xFFu, IO(work_a)->dst[0]);
     TEST_ASSERT_EQUAL_HEX8(0x02u, IO(work_a)->dst[1]);
@@ -505,6 +519,7 @@ void test_the_search_list_goes_out_as_its_option(void)
     static const uint32_t want[4] = {1800u, 7200u, 5000u, 0u};
     for (unsigned i = 0u; i < 4u; i++)
     {
+        // Explicit cast narrows the read to its width.
         g_cfg.options = options;
         g_cfg.options_len = sizeof options;
         g_cfg.search = names;
@@ -520,8 +535,10 @@ void test_the_search_list_goes_out_as_its_option(void)
         const uint8_t *const option = out_opt(31u, 0u);
         TEST_ASSERT_NOT_NULL(option);
         TEST_ASSERT_EQUAL_UINT8((i == 0u) ? 3u : 4u, option[1]);
-        TEST_ASSERT_EQUAL_HEX16(0u, idemip_rd16(option + 2));
-        TEST_ASSERT_EQUAL_UINT32(want[i], idemip_rd32(option + 4));
+        TEST_ASSERT_EQUAL_HEX16(
+            0u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = option + 2, .width = MMGR_ENDIAN_16));
+        TEST_ASSERT_EQUAL_UINT32(
+            want[i], (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = option + 4, .width = MMGR_ENDIAN_32));
         TEST_ASSERT_EQUAL_HEX8_ARRAY(names, option + 8, g_cfg.search_len);
         for (size_t at = 8u + g_cfg.search_len; at < (size_t)option[1] << 3; at++)
         {
@@ -678,40 +695,51 @@ void test_each_kind_of_item_goes_out_as_its_option(void)
         TEST_ASSERT_EQUAL_UINT8(i, IO(work_a)->entry);
         TEST_ASSERT_EQUAL_UINT8(i + 1u, IO(work_a)->items);
     }
+    // Explicit cast narrows the read to its width.
     to_due(0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
     const uint8_t *opt = out_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, 0u);
     TEST_ASSERT_EQUAL_UINT8(4u, opt[1]);
     TEST_ASSERT_EQUAL_UINT8(64u, opt[2]);
     TEST_ASSERT_EQUAL_HEX8(0x80u, opt[3]);
-    TEST_ASSERT_EQUAL_UINT32(7200u, idemip_rd32(opt + 4));
-    TEST_ASSERT_EQUAL_UINT32(3600u, idemip_rd32(opt + 8));
-    TEST_ASSERT_EQUAL_UINT32(0u, idemip_rd32(opt + 12));
+    TEST_ASSERT_EQUAL_UINT32(
+        7200u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 4, .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_UINT32(
+        3600u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 8, .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_UINT32(
+        0u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 12, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx[0], opt + 16, 16u);
 
     static const uint8_t units[3] = {1u, 2u, 3u};
     static const uint8_t flags[3] = {0x18u, 0x00u, 0x08u};
     for (uint32_t i = 0u; i < 3u; i++)
     {
+        // Explicit cast narrows the read to its width.
         opt = out_opt(IDEMIP_ICMP6_ND_OPT_ROUTE_INFO, i);
         TEST_ASSERT_EQUAL_UINT8(units[i], opt[1]);
         TEST_ASSERT_EQUAL_UINT8(args[i + 1u].len, opt[2]);
         TEST_ASSERT_EQUAL_HEX8(flags[i], opt[3]);
-        TEST_ASSERT_EQUAL_UINT32((i + 1u) * 100u, idemip_rd32(opt + 4));
+        TEST_ASSERT_EQUAL_UINT32((i + 1u) * 100u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 4,
+                                                                       .width = MMGR_ENDIAN_32));
     }
+    // Explicit cast narrows the read to its width.
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x80u, opt[17], "a bit past the length of the prefix went out");
     TEST_ASSERT_EQUAL_HEX8(0u, opt[18]);
 
     opt = out_opt(IDEMIP_RDNSS_OPT_TYPE, 0u);
     TEST_ASSERT_EQUAL_UINT8(3u, opt[1]);
-    TEST_ASSERT_EQUAL_UINT32(400u, idemip_rd32(opt + 4));
+    TEST_ASSERT_EQUAL_UINT32(
+        400u, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 4, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(server, opt + 8, 16u);
 
     // 9 seconds round up to 16, and the greatest Scaled Lifetime is 65528 seconds.
-    TEST_ASSERT_EQUAL_HEX16(16u | 1u, idemip_rd16(out_opt(IDEMIP_NAT64_OPT_TYPE, 0u) + 2));
+    TEST_ASSERT_EQUAL_HEX16(16u | 1u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg,
+                                                           .src = out_opt(IDEMIP_NAT64_OPT_TYPE, 0u) + 2,
+                                                           .width = MMGR_ENDIAN_16));
     opt = out_opt(IDEMIP_NAT64_OPT_TYPE, 1u);
     TEST_ASSERT_EQUAL_UINT8(2u, opt[1]);
-    TEST_ASSERT_EQUAL_HEX16(65528u, idemip_rd16(opt + 2));
+    TEST_ASSERT_EQUAL_HEX16(
+        65528u, (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 2, .width = MMGR_ENDIAN_16));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_pfx[1], opt + 4, 12u);
 }
 
@@ -785,12 +813,15 @@ void test_an_item_that_no_message_can_carry_is_refused(void)
 
 static void expect_lifetimes(uint32_t now_ms, uint32_t valid, uint32_t preferred)
 {
+    // Explicit cast narrows the read to its width.
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(Ra.tick, now_ms, RAND_MAX32));
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, build_cap(sizeof g_out));
     const uint8_t *const opt = out_opt(IDEMIP_ICMP6_ND_OPT_PREFIX, 0u);
     TEST_ASSERT_NOT_NULL(opt);
-    TEST_ASSERT_EQUAL_UINT32(valid, idemip_rd32(opt + 4));
-    TEST_ASSERT_EQUAL_UINT32(preferred, idemip_rd32(opt + 8));
+    TEST_ASSERT_EQUAL_UINT32(
+        valid, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 4, .width = MMGR_ENDIAN_32));
+    TEST_ASSERT_EQUAL_UINT32(
+        preferred, (uint32_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = opt + 8, .width = MMGR_ENDIAN_32));
     TEST_ASSERT_EQUAL_HEX8(0xC0u, opt[3]);
 }
 
@@ -923,16 +954,16 @@ void test_a_check_finds_each_field_that_conflicts(void)
     (void)msg_opt(IDEMIP_NAT64_OPT_TYPE, 1u);
     expect_conflict(0u);
     g_msg[4] = 64u;
-    idemip_wr32(g_msg + 8, 30000u);
-    idemip_wr32(g_msg + 12, 1000u);
-    idemip_wr32(mtu + 4, 1500u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 8, .val = 30000u, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 12, .val = 1000u, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = mtu + 4, .val = 1500u, .width = MMGR_ENDIAN_32);
     expect_conflict(0u);
     g_msg[4] = 32u;
     expect_conflict(IDEMIP_RA_CONFLICT_HOP);
     g_msg[5] = 0x40u;
-    idemip_wr32(g_msg + 8, 30001u);
-    idemip_wr32(g_msg + 12, 1001u);
-    idemip_wr32(mtu + 4, 1492u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 8, .val = 30001u, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_msg + 12, .val = 1001u, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = mtu + 4, .val = 1492u, .width = MMGR_ENDIAN_32);
     expect_conflict(IDEMIP_RA_CONFLICT_HOP | IDEMIP_RA_CONFLICT_FLAGS | IDEMIP_RA_CONFLICT_REACHABLE |
                     IDEMIP_RA_CONFLICT_RETRANS | IDEMIP_RA_CONFLICT_MTU);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, give(Ra.check, g_pfx[0], 0u, 0u),
@@ -957,20 +988,20 @@ void test_a_check_compares_the_lifetimes_of_a_prefix(void)
     EMBED_CALL(proxim.read, ProximusCfg, .dst = opt + 16, .at = g_pfx[1], .size = 16u);
     expect_conflict(0u); // the set of prefixes can differ
     EMBED_CALL(proxim.read, ProximusCfg, .dst = opt + 16, .at = g_pfx[0], .size = 16u);
-    idemip_wr32(opt + 4, 1000u);
-    idemip_wr32(opt + 8, 500u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 4, .val = 1000u, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 8, .val = 500u, .width = MMGR_ENDIAN_32);
     expect_conflict(0u);
-    idemip_wr32(opt + 8, 499u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 8, .val = 499u, .width = MMGR_ENDIAN_32);
     expect_conflict(IDEMIP_RA_CONFLICT_PREFIX);
-    idemip_wr32(opt + 4, 1001u);
-    idemip_wr32(opt + 8, 500u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 4, .val = 1001u, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 8, .val = 500u, .width = MMGR_ENDIAN_32);
     expect_conflict(IDEMIP_RA_CONFLICT_PREFIX);
 
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, prefix_item(g_pfx[0], 1000u, 500u, EMBED_TRUE, 0u));
-    idemip_wr32(opt + 4, 960u);
-    idemip_wr32(opt + 8, 340u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 4, .val = 960u, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 8, .val = 340u, .width = MMGR_ENDIAN_32);
     expect_conflict(0u); // 900 and 400 are left
-    idemip_wr32(opt + 4, 961u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 4, .val = 961u, .width = MMGR_ENDIAN_32);
     expect_conflict(IDEMIP_RA_CONFLICT_PREFIX);
 }
 
@@ -982,21 +1013,21 @@ void test_a_check_compares_the_nat64_prefixes(void)
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, prefix_item(g_pfx[0], 1000u, 500u, EMBED_FALSE, 0u));
     msg_begin((uint8_t)IDEMIP_ICMP6_ROUTER_ADVERT, IDEMIP_ICMP6_RA_HDR_LEN);
     uint8_t *const opt = msg_opt(IDEMIP_NAT64_OPT_TYPE, 2u);
-    idemip_wr16(opt + 2, 800u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 2, .val = 800u, .width = MMGR_ENDIAN_16);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = opt + 4, .at = g_pfx[1], .size = 12u);
     expect_conflict(0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, item(&args, 0u));
     expect_conflict(IDEMIP_RA_CONFLICT_NAT64);
-    idemip_wr16(opt + 2, 0u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 2, .val = 0u, .width = MMGR_ENDIAN_16);
     expect_conflict(0u);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = opt + 4, .at = g_pfx[0], .size = 12u);
     expect_conflict(IDEMIP_RA_CONFLICT_NAT64);
-    idemip_wr16(opt + 2, 800u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 2, .val = 800u, .width = MMGR_ENDIAN_16);
     expect_conflict(0u);
-    idemip_wr16(opt + 2, 800u | 6u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 2, .val = 800u | 6u, .width = MMGR_ENDIAN_16);
     expect_conflict(0u); // a code that names no length
     // A stale one of our own is not in the set.
-    idemip_wr16(opt + 2, 800u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = opt + 2, .val = 800u, .width = MMGR_ENDIAN_16);
     args.valid_s = 0u;
     args.hold_s = 1000u;
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, item(&args, 0u));

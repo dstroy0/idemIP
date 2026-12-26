@@ -1272,7 +1272,8 @@ void test_an_opcode_that_is_neither_request_nor_reply_holds_no_conflict(void)
 {
     clear_and_start(work_a, ADDR_A, IDEMIP_ACD_DEFEND_ONCE, 0u, 0u);
     mk_reply(g_other_mac, ADDR_A, ADDR_B);
-    idemip_wr16(g_pkt + IDEMIP_ARP_OFF_OP, 3u); // RARP Request
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_pkt + IDEMIP_ARP_OFF_OP, .val = 3u,
+               .width = MMGR_ENDIAN_16); // RARP Request
     arp_at(work_a, 100u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_ACD_IO(work_a)->status);
     TEST_ASSERT_FALSE(IDEMIP_ACD_IO(work_a)->conflict);

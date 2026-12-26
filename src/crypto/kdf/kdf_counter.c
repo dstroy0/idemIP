@@ -12,7 +12,7 @@
 
 #if IDEMIP_ENABLE_KDF_COUNTER
 
-#include "src/endian.h"
+#include "endian/endian.h"
 
 EMBED_BEGIN_DECLS
 
@@ -47,7 +47,7 @@ embed_bool idemip_kdf_counter_derive(uint8_t *work, const uint8_t *key, size_t k
     {
         const size_t left = out_len - done;
         const size_t now = (left < IDEMIP_SHA256_LEN) ? left : IDEMIP_SHA256_LEN;
-        idemip_wr32(set->counter, count);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = set->counter, .val = count, .width = MMGR_ENDIAN_32);
         sha256.hmac_begin(hmac, key, key_len);
         sha256.take(hmac, set->counter, 4u);
         sha256.take(hmac, fixed, fixed_len);
@@ -56,11 +56,6 @@ embed_bool idemip_kdf_counter_derive(uint8_t *work, const uint8_t *key, size_t k
         count++;
     }
     return EMBED_TRUE;
-}
-
-void idemip_kdf_counter_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = (size_t)IDEMIP_KDF_COUNTER_WORK_BYTES);
 }
 
 EMBED_END_DECLS

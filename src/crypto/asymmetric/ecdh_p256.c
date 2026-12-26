@@ -16,22 +16,15 @@ EMBED_BEGIN_DECLS
 
 #define ECDH_WORK(w) ((P256Work *)(void *)(w))
 
-static void ecdh_wipe(uint8_t *work)
-{
-    EMBED_CALL(memor.set, MemoriaCfg, .dst = work, .val = 0, .bytes = IDEMIP_ECDH_P256_WORK_BYTES);
-}
-
 embed_bool idemip_ecdh_p256_generate(uint8_t *work, RandomOctets random, uint8_t *secret, uint8_t *out)
 {
     const embed_bool good = idemip_p256_generate(ECDH_WORK(work), random, secret, out);
-    ecdh_wipe(work);
     return good;
 }
 
 embed_bool idemip_ecdh_p256_public_key(uint8_t *work, const uint8_t *secret, uint8_t *out)
 {
     const embed_bool good = idemip_p256_public(ECDH_WORK(work), secret, out);
-    ecdh_wipe(work);
     return good;
 }
 
@@ -52,7 +45,6 @@ embed_bool idemip_ecdh_p256_shared(uint8_t *work, const uint8_t *secret, const u
         idemip_modn_write(out, IDEMIP_ECDH_P256_LEN, set->chosen.x);
     }
     idemip_modn_end();
-    ecdh_wipe(work);
     return (embed_bool)(good != 0u);
 }
 

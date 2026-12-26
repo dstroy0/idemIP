@@ -81,8 +81,8 @@ void setUp(void)
     idemip_test_borrow(&tcp_in_mem, IDEMIP_TCP_IN_BORROW, idemip_owner_tcp_in);
     idemip_test_borrow(&tcp_isn_mem, IDEMIP_TCP_ISN_BORROW, idemip_owner_tcp_isn);
     idemip_test_borrow(&phy_mem, IDEMIP_PHY_BORROW, idemip_owner_phy);
-    idemip_wr32(g_local4, LOCAL_IP4);
-    idemip_wr32(g_remote4, REMOTE_IP4);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_local4, .val = LOCAL_IP4, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = g_remote4, .val = REMOTE_IP4, .width = MMGR_ENDIAN_32);
     Stats.clear(stats_mem);
     Vlan.clear(vlan_mem);
     Ip4Addr.clear(ip4_addr_mem);
@@ -167,9 +167,9 @@ void test_each_rule_of_rfc_6191_judges_the_syn(void)
                                       .ts_recent = OLD_TS,
                                       .ts_old = cases[i].ts_old,
                                       .ts_new = cases[i].ts_new};
-        char row[16];
-        snprintf(row, sizeof row, "row %u", (unsigned)i);
-        TEST_ASSERT_EQUAL_INT_MESSAGE(cases[i].reopens, tcp_time_wait.reopens(&args), row);
+        // The number of the row has a minus sign where the row does not reopen, so a failure shows the row.
+        const int row = (int)i + 1;
+        TEST_ASSERT_EQUAL_INT(cases[i].reopens ? row : -row, tcp_time_wait.reopens(&args) ? row : -row);
     }
 }
 
@@ -274,21 +274,26 @@ static void segment(uint32_t seq, uint32_t ack, uint8_t flags, uint32_t tsval)
                                     .dst = LOCAL_IP4};
     idemip_ip4_build(g_frame + IDEMIP_ETH_OFF_PAYLOAD, &fields);
     uint8_t *const seg = g_frame + IDEMIP_ETH_OFF_PAYLOAD + 20u;
-    idemip_wr16(seg + IDEMIP_TCP_OFF_SRC_PORT, REMOTE_PORT);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_DST_PORT, LOCAL_PORT);
-    idemip_wr32(seg + IDEMIP_TCP_OFF_SEQ, seq);
-    idemip_wr32(seg + IDEMIP_TCP_OFF_ACK, ack);
-    idemip_wr16(seg + IDEMIP_TCP_OFF_OFFS_FLAGS, (uint16_t)(((len >> 2) << IDEMIP_TCP_DOFF_SHIFT) | flags));
-    idemip_wr16(seg + IDEMIP_TCP_OFF_WINDOW, 4096u);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SRC_PORT, .val = REMOTE_PORT,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_DST_PORT, .val = LOCAL_PORT,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_SEQ, .val = seq, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_ACK, .val = ack, .width = MMGR_ENDIAN_32);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_OFFS_FLAGS,
+               .val = (uint16_t)(((len >> 2) << IDEMIP_TCP_DOFF_SHIFT) | flags), .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_WINDOW, .val = 4096u,
+               .width = MMGR_ENDIAN_16);
     if (tsval != 0u)
     {
         seg[20] = (uint8_t)IDEMIP_TCP_OPT_NOP;
         seg[21] = (uint8_t)IDEMIP_TCP_OPT_NOP;
         seg[22] = (uint8_t)IDEMIP_TCP_OPT_TS;
         seg[23] = (uint8_t)IDEMIP_TCP_OPT_TS_LEN;
-        idemip_wr32(seg + 24, tsval);
+        EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + 24, .val = tsval, .width = MMGR_ENDIAN_32);
     }
-    idemip_wr16(seg + IDEMIP_TCP_OFF_CKSUM, idemip_tcp_cksum_compute(seg, len, REMOTE_IP4, LOCAL_IP4));
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = seg + IDEMIP_TCP_OFF_CKSUM,
+               .val = idemip_tcp_cksum_compute(seg, len, REMOTE_IP4, LOCAL_IP4), .width = MMGR_ENDIAN_16);
     io()->input_args = (DispatchInputArgs){.frame = g_frame,
                                            .len = IDEMIP_ETH_OFF_PAYLOAD + 20u + len,
                                            .out = g_out,

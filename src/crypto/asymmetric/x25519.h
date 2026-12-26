@@ -33,7 +33,6 @@ EMBED_BEGIN_DECLS
  * @var X25519Ns::shared     write X25519(@p scalar, @p point) at @p out, the shared secret with the public key @p point
  * of the peer. The return is EMBED_FALSE where the secret is all zeros, which a point of small order gives (RFC 7748
  * sec 6.1). A protocol must not use that secret.
- * @var X25519Ns::wipe       zero the working set, so nothing of the scalar stays in it
  *
  * @p out can be the same address as an input. Each value has IDEMIP_X25519_LEN octets.
  */
@@ -41,21 +40,18 @@ typedef struct
 {
     void (*public_key)(uint8_t *work, const uint8_t *scalar, uint8_t *out);
     embed_bool (*shared)(uint8_t *work, const uint8_t *scalar, const uint8_t *point, uint8_t *out);
-    void (*wipe)(uint8_t *work);
 } X25519Ns;
-EMBED_TABLE_LAYOUT(X25519Ns, public_key, shared, wipe);
+EMBED_TABLE_LAYOUT(X25519Ns, public_key, shared);
 
 /** @name The entries the table points at.
  *  @{ */
 void idemip_x25519_public_key(uint8_t *work, const uint8_t *scalar, uint8_t *out);
 embed_bool idemip_x25519_shared(uint8_t *work, const uint8_t *scalar, const uint8_t *point, uint8_t *out);
-void idemip_x25519_wipe(uint8_t *work);
 /** @} */
 
 EMBED_TABLE_STORAGE X25519Ns x25519 EMBED_UNUSED = {
     .public_key = idemip_x25519_public_key,
     .shared = idemip_x25519_shared,
-    .wipe = idemip_x25519_wipe,
 };
 
 EMBED_END_DECLS

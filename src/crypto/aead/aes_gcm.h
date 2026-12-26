@@ -60,7 +60,6 @@ EMBED_TABLE_LAYOUT(AesGcmPartsNs, begin, take, check, part);
 embed_bool idemip_aes_gcm_key(uint8_t *work, const uint8_t *key, size_t len);
 embed_bool idemip_aes_gcm_seal(uint8_t *work, const AeadRecord *record, uint8_t *tag);
 embed_bool idemip_aes_gcm_open(uint8_t *work, const AeadRecord *record, const uint8_t *tag);
-void idemip_aes_gcm_wipe(uint8_t *work);
 embed_bool idemip_aes_gcm_begin(uint8_t *work, const AeadRecord *record);
 embed_bool idemip_aes_gcm_take(uint8_t *work, const uint8_t *in, size_t len);
 embed_bool idemip_aes_gcm_check(uint8_t *work, const uint8_t *tag);
@@ -71,7 +70,6 @@ EMBED_TABLE_STORAGE AeadNs aes_gcm EMBED_UNUSED = {
     .key = idemip_aes_gcm_key,
     .seal = idemip_aes_gcm_seal,
     .open = idemip_aes_gcm_open,
-    .wipe = idemip_aes_gcm_wipe,
 };
 
 EMBED_TABLE_STORAGE AesGcmPartsNs aes_gcm_parts EMBED_UNUSED = {

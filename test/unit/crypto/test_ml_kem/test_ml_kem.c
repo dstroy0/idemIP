@@ -178,12 +178,6 @@ static void same_hash(const char *want_hex, const uint8_t *octets, size_t len)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(want, sha256.finish(HASH), sizeof want);
 }
 
-// FIPS 203 sec 3.3: "All other data shall be destroyed prior to the algorithm terminating."
-static void clean(void)
-{
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_ML_KEM_WORK_BYTES);
-}
-
 // FIPS 203 sec 7.1 Algorithm 19 steps 1 to 7. FIPS 203 sec 6.1 Algorithm 16 steps 1 to 4. FIPS 203 sec 5.1 Algorithm 13
 // steps 1 to 21.
 //
@@ -192,10 +186,6 @@ static void clean(void)
 //
 // FIPS 203 sec 7.3 Algorithm 21 steps 1 to 2. FIPS 203 sec 6.3 Algorithm 18 steps 1 to 12. FIPS 203 sec 5.3 Algorithm
 // 15 steps 1 to 8.
-//
-// FIPS 203 sec 3.3: "implementers shall ensure that intermediate data is destroyed as soon as it is no longer needed."
-//
-// FIPS 203 sec 3.3: "All other data shall be destroyed prior to the algorithm terminating."
 //
 // FIPS 203 sec 4.1: "shall be instantiated as H(s) ∶= SHA3-256(s) and J(s) ∶= SHAKE256(s,8⋅32)".
 //
@@ -226,14 +216,12 @@ void test_the_vectors_of_nist(void)
     g_seeds[0] = KEYGEN_D;
     g_seeds[1] = KEYGEN_Z;
     TEST_ASSERT_TRUE(ml_kem.generate(WORK, draw, g_key, g_secret));
-    clean();
     same_hash(KEYGEN_KEY, g_key, sizeof g_key);
     same_hash(KEYGEN_SECRET, g_secret, sizeof g_secret);
     g_seeds[0] = ENCAP_SEED;
     g_draws = 0u;
     from_hex(g_key, ENCAP_KEY);
     TEST_ASSERT_TRUE(ml_kem.encaps(WORK, draw, g_key, KEY_LEN, g_cipher, g_shared[0]));
-    clean();
     same_hash(ENCAP_CIPHER, g_cipher, sizeof g_cipher);
     from_hex(want, ENCAP_SHARED);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_shared[0], sizeof want);
@@ -241,14 +229,11 @@ void test_the_vectors_of_nist(void)
     from_hex(g_secret + half, DECAP_SECRET_LAST);
     from_hex(g_cipher, DECAP_CIPHER);
     TEST_ASSERT_TRUE(ml_kem.decaps(WORK, g_secret, SECRET_LEN, g_cipher, CIPHER_LEN, g_shared[0]));
-    clean();
     from_hex(want, DECAP_SHARED);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_shared[0], sizeof want);
 }
 
 // The last value of a row is the secret of a ciphertext with one wrong bit.
-//
-// FIPS 203 sec 6.3: "this flag shall be destroyed prior to ML-KEM.Decaps_internal terminating."
 //
 // FIPS 203 sec 4.3 Algorithm 9 steps 1 to 14.
 //
@@ -284,7 +269,6 @@ void test_the_values_of_kyber_py(void)
         sha256.take(all, g_shared[1], sizeof g_shared[1]);
         g_cipher[(row * 47u) % CIPHER_LEN] ^= (uint8_t)(1u << (row % 8u));
         TEST_ASSERT_TRUE(ml_kem.decaps(WORK, g_secret, SECRET_LEN, g_cipher, CIPHER_LEN, g_shared[1]));
-        clean();
         sha256.take(all, g_shared[1], sizeof g_shared[1]);
     }
     TEST_ASSERT_EQUAL_HEX8_ARRAY(SWEEP, sha256.finish(all), sizeof SWEEP);
@@ -326,7 +310,6 @@ void test_an_encapsulation_key_that_is_not_valid_is_refused(void)
         TEST_ASSERT_FALSE(ml_kem.encaps(WORK, draw, g_key, KEY_LEN, g_cipher, g_shared[0]));
         coefficient(at, 4095u);
         TEST_ASSERT_FALSE(ml_kem.encaps(WORK, draw, g_key, KEY_LEN, g_cipher, g_shared[0]));
-        clean();
         coefficient(at, 3328u);
         TEST_ASSERT_TRUE(ml_kem.encaps(WORK, draw, g_key, KEY_LEN, g_cipher, g_shared[0]));
     }
@@ -354,7 +337,6 @@ void test_a_decapsulation_key_or_a_ciphertext_that_is_not_valid_is_refused(void)
     {
         g_secret[place[row]] ^= 1u;
         TEST_ASSERT_FALSE(ml_kem.decaps(WORK, g_secret, SECRET_LEN, g_cipher, CIPHER_LEN, g_shared[1]));
-        clean();
         g_secret[place[row]] ^= 1u;
     }
     TEST_ASSERT_TRUE(ml_kem.decaps(WORK, g_secret, SECRET_LEN, g_cipher, CIPHER_LEN, g_shared[1]));
@@ -401,12 +383,10 @@ void test_a_source_with_no_octets_gives_no_key_and_no_secret(void)
         g_last = last;
         TEST_ASSERT_FALSE(ml_kem.generate(WORK, draw, g_key, g_secret));
         TEST_ASSERT_EQUAL_UINT32(last, g_draws);
-        clean();
     }
     g_draws = 0u;
     g_last = 1u;
     TEST_ASSERT_FALSE(ml_kem.encaps(WORK, draw, g_key, KEY_LEN, g_cipher, g_shared[0]));
-    clean();
 }
 
 // A key pair from a different source: the two keys must be good, and must belong together.
@@ -419,11 +399,6 @@ void test_the_check_of_a_key_pair(void)
     TEST_ASSERT_TRUE(ml_kem.generate(WORK, draw, key, g_secret));
     TEST_ASSERT_TRUE(ml_kem.generate(WORK, draw, g_key, g_secret));
     TEST_ASSERT_TRUE(ml_kem.check(WORK, draw, g_key, KEY_LEN, g_secret, SECRET_LEN, room));
-    clean();
-    for (size_t at = 0u; at < sizeof room; at++)
-    {
-        TEST_ASSERT_EQUAL_HEX8(0u, room[at]);
-    }
     // The key of a different pair, a key with a wrong length, and a private key with a wrong octet of its own secret.
     TEST_ASSERT_FALSE(ml_kem.check(WORK, draw, key, KEY_LEN, g_secret, SECRET_LEN, room));
     TEST_ASSERT_FALSE(ml_kem.check(WORK, draw, g_key, KEY_LEN - 1u, g_secret, SECRET_LEN, room));

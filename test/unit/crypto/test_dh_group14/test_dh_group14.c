@@ -224,12 +224,3 @@ void test_a_secret_number_with_few_bits_is_refused(void)
     TEST_ASSERT_TRUE(dh_group14.public_key(WORK, secret, sizeof secret, out));
     TEST_ASSERT_TRUE(dh_group14.shared(WORK, secret, sizeof secret, peer, out));
 }
-
-void test_the_wipe_leaves_zeros(void)
-{
-    static const uint8_t secret[IDEMIP_DH_GROUP14_SECRET_MIN] = {0x12u, 0x34u};
-    uint8_t out[LEN];
-    TEST_ASSERT_TRUE(dh_group14.public_key(WORK, secret, sizeof secret, out));
-    dh_group14.wipe(WORK);
-    TEST_ASSERT_EACH_EQUAL_HEX8(0u, WORK, IDEMIP_DH_GROUP14_WORK_BYTES);
-}

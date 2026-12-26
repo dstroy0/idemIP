@@ -54,7 +54,9 @@ EMBED_INLINE const uint8_t *eth_src(const EthCtx *c)
  */
 EMBED_INLINE uint16_t eth_type(const EthCtx *c)
 {
-    return idemip_rd16(c->h + IDEMIP_ETH_OFF_TYPE);
+    // Explicit cast narrows the read to its width.
+    return (uint16_t)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = c->h + IDEMIP_ETH_OFF_TYPE,
+                                .width = MMGR_ENDIAN_16);
 }
 
 /** @brief The data field: the IP header followed immediately by the IP data (RFC 894). */
@@ -87,7 +89,8 @@ EMBED_INLINE void eth_build_hdr(const EthCtx *c)
 {
     EMBED_CALL(proxim.read, ProximusCfg, .dst = c->w + IDEMIP_ETH_OFF_DST, .at = c->dst, .size = IDEMIP_MAC_LEN);
     EMBED_CALL(proxim.read, ProximusCfg, .dst = c->w + IDEMIP_ETH_OFF_SRC, .at = c->src, .size = IDEMIP_MAC_LEN);
-    idemip_wr16(c->w + IDEMIP_ETH_OFF_TYPE, c->type);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = c->w + IDEMIP_ETH_OFF_TYPE, .val = c->type,
+               .width = MMGR_ENDIAN_16);
 }
 
 /** @brief Data field length RFC 894 sends for the given octets: under 46 goes out as 46. */
