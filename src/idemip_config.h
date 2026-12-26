@@ -512,14 +512,29 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_GATEWAY_PROBE_MS >= 1u && IDEMIP_IP4_GATEWAY_RERO
  * RFC 5790 sec 3.1 keeps the EXCLUDE list empty, so this bounds the one list a host keeps. RFC 9776
  * sec 3.2: "If system resource limits are reached when an interface state source-list is calculated,
  * an error MUST be returned to the application that requested the operation." A list past this
- * bound is that error. The same bound holds the sources a Group-and-Source-Specific Query names, and
- * twice it holds the sec 5.1 retransmission state.
+ * bound is that error. Twice the bound holds the sec 5.1 retransmission state.
+ *
+ * RFC 9776 sec 2: "An implementation MAY impose a limit on the size of source-lists, but that limit MUST NOT be less
+ * than 64 addresses per list."
  */
 #ifndef IDEMIP_IGMP_SOURCES
-#define IDEMIP_IGMP_SOURCES 2u
+#define IDEMIP_IGMP_SOURCES 64u
 #endif
-EMBED_STATIC_ASSERT(IDEMIP_IGMP_SOURCES >= 1u && IDEMIP_IGMP_SOURCES <= 16u,
-                    "IDEMIP_IGMP_SOURCES must be 1..16, so one Report of any record fits 576 octets");
+EMBED_STATIC_ASSERT(IDEMIP_IGMP_SOURCES >= 64u && IDEMIP_IGMP_SOURCES <= 66u,
+                    "IDEMIP_IGMP_SOURCES must be 64 (RFC 9776 sec 2) to 66, so one Report of any change fits 576 "
+                    "octets");
+
+/**
+ * @brief Sources of Group-and-Source-Specific Queries that one group keeps for its response (RFC 9776 sec 5.2).
+ *
+ * RFC 9776 sec 9.1 lets a host "record only a limited number of sources". The response to a Query past this bound is
+ * the whole record of the group.
+ */
+#ifndef IDEMIP_IGMP_QUERY_SOURCES
+#define IDEMIP_IGMP_QUERY_SOURCES 16u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_IGMP_QUERY_SOURCES >= 1u && IDEMIP_IGMP_QUERY_SOURCES <= IDEMIP_IGMP_SOURCES,
+                    "IDEMIP_IGMP_QUERY_SOURCES must be 1..IDEMIP_IGMP_SOURCES");
 
 /**
  * @brief RFC 9776 sec 8.1 Robustness Variable, "Default: 2".
@@ -3320,7 +3335,7 @@ EMBED_STATIC_ASSERT(IDEMIP_TCP_FASTOPEN_OFF_MS >= 1u && IDEMIP_TCP_FASTOPEN_OFF_
 // a Query recorded, the sec 5.1 retransmission state, and two deadlines in milliseconds. The assert
 // in igmp.c names the entry width that IDEMIP_IGMP_SOURCES needs.
 #ifndef IDEMIP_IGMP_ENTRY_SHIFT
-#define IDEMIP_IGMP_ENTRY_SHIFT 6u
+#define IDEMIP_IGMP_ENTRY_SHIFT 10u
 #endif
 // Spans the operand block and the context together, as IDEMIP_PHY_BORROW does: igmp.h puts IgmpIo at
 // offset zero and the context behind it, which holds the RFC 9776 sec 7.2.1 timers and the sec 5.2

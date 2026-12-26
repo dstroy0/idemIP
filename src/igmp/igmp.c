@@ -45,7 +45,7 @@ typedef struct
 {
     uint32_t group;
     uint32_t src[IDEMIP_IGMP_SOURCES];
-    uint32_t qsrc[IDEMIP_IGMP_SOURCES];
+    uint32_t qsrc[IDEMIP_IGMP_QUERY_SOURCES];
     uint32_t rtx_src[IGMP_RTX_SOURCES];
     uint32_t deadline_ms;
     uint32_t rtx_deadline_ms;
@@ -358,6 +358,9 @@ static uint8_t igmp_free_index(uint8_t *work)
 
 // The RFC 9776 sec 7.2.1 Host Compatibility Mode: "IGMPv1" while the IGMPv1 Querier Present timer
 // runs, "IGMPv2" while only the IGMPv2 one runs, and "IGMPv3 (default)" while neither does.
+//
+// RFC 9776 sec 7.2.1: "In order to be compatible with older version routers, IGMPv3 hosts MUST operate in v1 and v2
+// compatibility modes."
 static IdemIpIgmpVersion igmp_version(const IgmpLink *l)
 {
     if (l->v1_on)
@@ -699,6 +702,12 @@ static embed_bool igmp_ssm(uint32_t group)
 // calculated, an error MUST be returned to the application", so a list past IDEMIP_IGMP_SOURCES is
 // ERR. A source that is not a unicast address is ERR. A source the list names twice counts once. A
 // record that does not change sends nothing. A new record on a full table is BUSY.
+// RFC 9776 sec 2: "When an operation causes the source-list size limit to be exceeded, the service interface MUST
+// return an error."
+// RFC 9776 sec 4.2.13: "An SSM-aware host SHOULD NOT send a MODE_IS_EXCLUDE record type for multicast addresses that
+// fall within the SSM address range"
+// RFC 9776 sec 4.2.13: "An SSM-aware host SHOULD NOT send a CHANGE_TO_EXCLUDE_MODE record type for multicast addresses
+// that fall within the SSM address range."
 static void igmp_listen_to(uint8_t *work, IdemIpIgmpMode mode, const uint32_t *sources, uint8_t nsrc)
 {
     IgmpIo *io = IGMP_IO(work);
@@ -786,7 +795,7 @@ static void igmp_record(IgmpGroupFields *g, const uint8_t *sources, uint16_t nsr
         {
             continue;
         }
-        if (g->qsrc_count == IDEMIP_IGMP_SOURCES)
+        if (g->qsrc_count == IDEMIP_IGMP_QUERY_SOURCES)
         {
             g->qsrc_on = EMBED_FALSE;
             g->qsrc_count = 0u;
@@ -934,6 +943,9 @@ static void igmp_query_v3(uint8_t *work, uint32_t *mixer, uint32_t max_resp_ms)
 
 // Writes one sec 4.2.5 Group Record at p, with the rows of the list that pass the pick, and returns its
 // octets. sec 4.2.11: implementations "MUST set the Aux Data Len field to zero".
+//
+// RFC 9776 sec 4.2.11: "implementations of IGMPv3 MUST NOT include any auxiliary data (i.e., MUST set the Aux Data Len
+// field to zero) in any transmitted Group Record"
 static size_t igmp_rec_put(uint8_t *p, uint8_t type, const IgmpGroupFields *g, const uint32_t *rows, uint8_t n,
                            uint8_t pick)
 {
@@ -1088,6 +1100,11 @@ static size_t igmp_change_len(const IgmpGroupFields *g, embed_bool fm)
 // A call that owes no Report, or a buffer short of what it owes, is ERR, and nothing changes, so a
 // retry with more room writes the same Report. After a General Query response that one buffer did not
 // hold, more is set and the next write carries on from where this one stopped.
+//
+// RFC 9776 sec 4: "An implementation of IGMPv3 MUST also support the following three message types, for interoperation
+// with previous versions of IGMP"
+// RFC 9776 sec 4.2.12: "When sending a Report, an IGMPv3 implementation MUST NOT include additional octets beyond the
+// last Group Record."
 void idemip_igmp_write(uint8_t *work)
 {
     if (!work)
@@ -1484,6 +1501,16 @@ void idemip_igmp_find(uint8_t *work)
 //
 // RFC 9776 sec 7.2.1 has the Max Resp Code of an IGMPv1 Query at 0: "This MUST be interpreted as a value of 100 (10
 // seconds)."
+// RFC 9776 sec 5.2: "any such implementation MUST avoid the "ack-implosion" problem, i.e., MUST NOT send a Report
+// immediately on reception of a General Query."
+// RFC 9776 sec 7.2.1: "IGMPv3 hosts MUST keep state per local interface regarding the compatibility mode of each
+// attached network."
+// RFC 9776 sec 7.2.1: "SHOULD log an error."
+// RFC 9776 sec 7.2.1: "It is RECOMMENDED that implementations provide a configuration option to disable use of the Host
+// Compatibility Mode to allow networks to operate only in SSM mode."
+// RFC 9776 sec 7.2.1: "This configuration option SHOULD be disabled by default."
+// RFC 9776 sec 7.2.1: "An SSM-aware host that receives an IGMPv1 Query, an IGMPv2 General Query, or an IGMPv2 Group
+// Specific Query for a multicast address in the SSM address range SHOULD log an error."
 void idemip_igmp_query_in(uint8_t *work)
 {
     if (!work)
@@ -1556,6 +1583,8 @@ void idemip_igmp_query_in(uint8_t *work)
 // Report", so no version is read here. RFC 9776 sec 7.2.2: a host "MAY allow its IGMPv3 Membership
 // Record to be suppressed by either an IGMPv1 Membership Report or an IGMPv2 Membership Report".
 // This one does not, since the Report carries no source.
+//
+// RFC 9776 sec 7.2.2: "SSM-aware hosts MUST NOT allow its IGMPv3 Membership Record to be suppressed."
 void idemip_igmp_report_in(uint8_t *work)
 {
     if (!work)

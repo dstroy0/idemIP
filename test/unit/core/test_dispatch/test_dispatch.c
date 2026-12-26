@@ -1654,6 +1654,30 @@ static size_t build_igmp_v3(uint8_t *f, size_t off, uint32_t group, uint16_t nsr
     return off + len;
 }
 
+// RFC 9776 sec 4.1.10: the four octets that follow a Query of no source are no part of it, and the sum has them.
+//
+// RFC 9776 sec 4.1.10: "IGMPv3 implementations MUST include those octets in the computation to verify the received IGMP
+// Checksum"
+// RFC 9776 sec 4.1.10: "but MUST otherwise ignore those additional octets."
+void test_octets_past_an_igmpv3_query_count_in_the_sum_alone(void)
+{
+    const uint32_t group = 0xE0000102u;
+    const uint32_t extra = 0x0A000001u;
+    join_group(group);
+    for (uint8_t damage = 0u; damage < 2u; damage++)
+    {
+        size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV4);
+        off = build_ip4_ra(g_frame, off, group, IDEMIP_IGMP_V3_QUERY_LEN + IDEMIP_IGMP_ADDR_LEN);
+        const size_t end = build_igmp_v3(g_frame, off, group, 0u, &extra, 1u);
+        g_frame[end - 1u] ^= damage;
+        input(work_a, end, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        TEST_ASSERT_EQUAL_INT((damage != 0u) ? IDEMIP_DISPATCH_DROP_CKSUM : IDEMIP_DISPATCH_DROP_NONE,
+                              IDEMIP_DISPATCH_IO(work_a)->drop);
+        const uint32_t deadline = igmp_deadline(group);
+        TEST_ASSERT_TRUE_MESSAGE(deadline > 1000u && deadline <= 2000u, "outside (0, Max Resp Time]");
+    }
+}
+
 // RFC 9776 sec 7.1: "IGMPv3 Query: length >= 12 octets". Its sources reach the table, and sec 5.2 arms
 // the group timer inside the Max Resp Time, here 1 s. A Number of Sources past the message is a short
 // message, and it drops.
@@ -1752,6 +1776,8 @@ void test_an_igmp_message_longer_than_eight_octets_sums_over_the_whole_payload(v
 // RFC 2236 sec 2.1: "Unrecognized message types should be silently ignored." The IP Protocol field
 // was 2, which this build supports, so RFC 4293 ipSystemStatsInUnknownProtos, "discarded because of an unknown
 // or unsupported protocol", names a different event and must not move.
+//
+// RFC 9776 sec 4: "Unrecognized message types MUST be silently ignored."
 void test_an_unrecognized_igmp_type_is_silently_ignored(void)
 {
     join_group(0xE0000102u);
@@ -1834,6 +1860,8 @@ void test_a_general_query_to_the_address_of_the_host_counts(void)
 // are the v1 and v2 Reports.
 //
 // RFC 1112 sec 7.2: "The IP module must also be extended to implement the IGMP protocol, specified in Appendix I."
+// RFC 9776 sec 4: "An implementation of IGMPv3 MUST also support the following three message types, for interoperation
+// with previous versions of IGMP"
 void test_an_igmp_report_from_another_host_reaches_the_group_table(void)
 {
     static const uint8_t reports[2] = {(uint8_t)IDEMIP_IGMP_TYPE_REPORT_V1, (uint8_t)IDEMIP_IGMP_TYPE_REPORT_V2};
@@ -1970,6 +1998,8 @@ void test_an_rfc_1042_encapsulated_datagram_is_received(void)
 // RFC 2236 sec 2.3: "When receiving packets, the checksum MUST be verified before processing a
 // packet." sec 6 restates it: a Query is valid only if it is "at least 8 octets long, and have a
 // correct IGMP checksum". Without this an off-path forgery moved a group's timer.
+//
+// RFC 9776 sec 4.1.2: "When receiving packets, the checksum MUST be verified before processing a packet"
 void test_an_igmp_query_with_a_bad_checksum_is_discarded(void)
 {
     join_group(0xE0000102u);
@@ -2017,6 +2047,8 @@ void test_the_all_hosts_group_is_this_node_s_whether_or_not_it_joined_one(void)
 
 // A Report suppresses this node's own pending Report (sec 3), so a forged one is worth the same
 // check as a forged Query.
+//
+// RFC 9776 sec 4.2.2: "When receiving packets, the checksum MUST be verified before processing a message."
 void test_an_igmp_report_with_a_bad_checksum_is_discarded(void)
 {
     join_group(0xE0000102u);

@@ -3170,6 +3170,7 @@ static void d_icmp4(uint8_t *work, const uint8_t *ip4, size_t total_len)
 //
 // RFC 9776 sec 4.1.12: "a system MUST accept and process any Query whose IP Destination Address field contains any of
 // the addresses (unicast or multicast) assigned to the interface on which the Query arrives."
+// RFC 9776 sec 4.1.10: "but MUST otherwise ignore those additional octets."
 static embed_bool d_igmp_query(uint8_t *work, const uint8_t *ip4, const uint8_t *msg, uint32_t group)
 {
     DispatchIo *io = D_IO(work);
@@ -3217,6 +3218,12 @@ static embed_bool d_igmp_query(uint8_t *work, const uint8_t *ip4, const uint8_t 
 // RFC 1112 sec 7.2: "The IP module must also be extended to implement the IGMP protocol, specified in Appendix I."
 // RFC 9776 sec 4.2.15: "a system MUST accept and process any v1 or v2 Report whose IP Destination Address field
 // contains any of the addresses (unicast or multicast) assigned to the interface on which the Report arrives."
+// RFC 9776 sec 4: "An implementation of IGMPv3 MUST also support the following three message types, for interoperation
+// with previous versions of IGMP"
+// RFC 9776 sec 4: "Unrecognized message types MUST be silently ignored."
+// RFC 9776 sec 4.1.10: "IGMPv3 implementations MUST include those octets in the computation to verify the received IGMP
+// Checksum"
+// RFC 9776 sec 4.2.2: "When receiving packets, the checksum MUST be verified before processing a message."
 static void d_igmp(uint8_t *work, const uint8_t *ip4, const uint8_t *msg)
 {
     DispatchCtx *ctx = D_CTX(work);

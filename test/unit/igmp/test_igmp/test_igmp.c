@@ -623,6 +623,8 @@ void test_none_is_outside_the_table(void)
 // Interval "Default: 125 seconds", sec
 // 8.11 Unsolicited Report Interval "Default: 1 second", and RFC 2236 sec 8.10 Unsolicited Report
 // Interval "Default: 10 seconds". Every one is held in milliseconds, so the tick period scales nothing.
+//
+// RFC 9776 sec 8.1: "The Robustness Variable MUST NOT be zero and SHOULD NOT be one."
 void test_the_host_timers_are_the_ones_the_rfcs_print(void)
 {
     TEST_ASSERT_EQUAL_UINT32(2u, IDEMIP_IGMP_ROBUSTNESS);
@@ -925,6 +927,9 @@ void test_a_running_timer_is_reset_only_by_a_shorter_max_response_time(void)
 
 // sec 6's query received arc has one action, "start timer". No Report leaves the host on the Query
 // itself; the timer firing is what sends it.
+//
+// RFC 9776 sec 5.2: "any such implementation MUST avoid the "ack-implosion" problem, i.e., MUST NOT send a Report
+// immediately on reception of a General Query."
 void test_a_query_never_sends_a_report_itself(void)
 {
     clear_v2(work_a);
@@ -1011,10 +1016,13 @@ void test_a_v1_query_arms_the_ten_second_interval_sec_4_prints(void)
                                      "sec 4 reads a zero Max Response Time as 100 units, 10 seconds");
 }
 
-// sec 4: "a state variable MUST be kept for each interface, describing whether the multicast Querier on
+// RFC 2236 sec 4: "a state variable MUST be kept for each interface, describing whether the multicast Querier on
 // that interface is running IGMPv1 or IGMPv2 ... This state variable MUST be used to decide what type
 // of Membership Reports to send for unsolicited Membership Reports as well as Membership Reports in
 // response to Queries."
+//
+// RFC 9776 sec 7.2.1: "In order to be compatible with older version routers, IGMPv3 hosts MUST operate in v1 and v2
+// compatibility modes."
 void test_a_v1_query_makes_the_reports_version_one_reports(void)
 {
     clear_v2(work_a);
@@ -1042,6 +1050,9 @@ void test_a_v1_query_makes_the_reports_version_one_reports(void)
 // Compatibility mode of IGMPv2 if it has a running IGMPv2 Querier Present timer", and "When the IGMPv2
 // Querier Present timer expires, a host switches to Host Compatibility mode of IGMPv3". Each timer runs
 // for the sec 8.12 timeout from the Query that set it.
+//
+// RFC 9776 sec 8.12: "This value SHOULD be [Robustness Variable] times [Query Interval] plus (10 times the Max Response
+// Time in the last received Query Message)."
 void test_the_querier_present_timers_age_out_one_version_at_a_time(void)
 {
     Igmp.clear(work_a);
@@ -1137,9 +1148,11 @@ void test_a_v1_querier_suppresses_the_leave_message(void)
 
 // --- sec 3, sec 5 and sec 6 report received ----------------------------------
 
-// sec 3: "If the host receives another host's Report (version 1 or 2) while it has a timer running, it
+// RFC 2236 sec 3: "If the host receives another host's Report (version 1 or 2) while it has a timer running, it
 // stops its timer for the specified group and does not send a Report". sec 6's arc runs "stop timer,
 // clear flag" into Idle Member.
+//
+// RFC 9776 sec 7.2.2: "SSM-aware hosts MUST NOT allow its IGMPv3 Membership Record to be suppressed."
 void test_another_hosts_report_stops_the_timer_and_clears_the_flag(void)
 {
     clear_v2(work_a);
@@ -1480,6 +1493,16 @@ void test_a_report_about_an_address_that_is_no_group_is_refused(void)
 #define SRC_4 0x0A000004u
 #define SRC_5 0x0A000005u
 
+// A list of @p count sources that follow @p first.
+static void sources_from(uint32_t *list, uint32_t first, size_t count)
+{
+    for (size_t i = 0u; i < count; i++)
+    {
+        // Explicit cast narrows the index, which the count of a list bounds.
+        list[i] = first + (uint32_t)i;
+    }
+}
+
 // The widest Max Resp Time an IGMPv3 Query can carry, sec 4.1.1's "(mant | 0x10) << (exp + 3)" at a
 // mant of 15 and an exp of 7, in milliseconds.
 #define MAXRESP_V3_WIDEST (((0x0Fu | 0x10u) << 10u) * IDEMIP_IGMP_MAX_RESP_UNIT_MS)
@@ -1537,6 +1560,9 @@ static void check_report(const uint8_t *out, size_t len, uint16_t nrec)
 // sec 5.1: "A change of interface state causes the system to immediately transmit a State-Change
 // Report". The (*,G) join is INCLUDE {} to EXCLUDE {}, which the table prints as "TO_EX (B)". sec
 // 4.2.14 sends it to 224.0.0.22.
+//
+// RFC 9776 sec 4.2.11: "implementations of IGMPv3 MUST NOT include any auxiliary data (i.e., MUST set the Aux Data Len
+// field to zero) in any transmitted Group Record"
 void test_a_v3_join_sends_a_to_ex_state_change_report(void)
 {
     Igmp.clear(work_a);
@@ -1563,6 +1589,8 @@ void test_a_v3_join_sends_a_to_ex_state_change_report(void)
 
 // sec 5.1: "it is retransmitted [Robustness Variable] - 1 more times, at intervals chosen at random
 // from the range (0, [Unsolicited Report Interval])". At the default of 2, that is one more.
+//
+// RFC 9776 sec 8.1: "The Robustness Variable MUST NOT be zero and SHOULD NOT be one."
 void test_a_state_change_report_goes_robustness_times(void)
 {
     Igmp.clear(work_a);
@@ -1676,17 +1704,19 @@ void test_a_source_list_change_sends_allow_and_block(void)
 // comes back as the counters reach zero.
 void test_a_change_with_no_retransmission_room_is_busy_until_the_state_is_spent(void)
 {
-    const uint32_t first[2] = {SRC_1, SRC_2};
-    const uint32_t second[2] = {SRC_3, SRC_4};
+    uint32_t first[IDEMIP_IGMP_SOURCES];
+    uint32_t second[IDEMIP_IGMP_SOURCES];
     const uint32_t third[1] = {SRC_5};
+    sources_from(first, 0x0A000100u, IDEMIP_IGMP_SOURCES);
+    sources_from(second, 0x0A000200u, IDEMIP_IGMP_SOURCES);
     Igmp.clear(work_a);
-    listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, first, 2u);
-    listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, second, 2u);
+    listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, first, IDEMIP_IGMP_SOURCES);
+    listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, second, IDEMIP_IGMP_SOURCES);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
 
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, third, 1u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_IGMP_IO(work_a)->status);
-    find_from(work_a, GROUP_A, 0u, SRC_3);
+    find_from(work_a, GROUP_A, 0u, second[0]);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status, "a BUSY change altered the record");
 
     tick_at(work_a, IDEMIP_IGMP_V3_UNSOLICITED_MS);
@@ -1697,20 +1727,53 @@ void test_a_change_with_no_retransmission_room_is_busy_until_the_state_is_spent(
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
 }
 
+// RFC 9776 sec 2: "An implementation MAY impose a limit on the size of source-lists, but that limit MUST NOT be less
+// than 64 addresses per list." A change of the whole list has a record of 64 sources for each side, in one Report.
+//
+// RFC 9776 sec 4.2.12: "When sending a Report, an IGMPv3 implementation MUST NOT include additional octets beyond the
+// last Group Record."
+void test_a_list_has_room_for_64_sources(void)
+{
+    uint32_t list[64];
+    uint8_t out[552];
+    Igmp.clear(work_a);
+    sources_from(list, 0x0A000100u, 64u);
+    listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, list, 64u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
+    write_into(work_a, out, sizeof out);
+    TEST_ASSERT_EQUAL_size_t(8u + 8u + 256u, IDEMIP_IGMP_IO(work_a)->out_len);
+    check_record(out + 8, IDEMIP_IGMP_ALLOW, 64u, GROUP_A);
+    TEST_ASSERT_EQUAL_HEX32(0x0A00013Fu, idemip_rd32(out + 8u + 8u + 252u));
+    find_from(work_a, GROUP_A, 0u, 0x0A00013Fu);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
+
+    tick_at(work_a, IDEMIP_IGMP_V3_UNSOLICITED_MS);
+    tick_at(work_a, 2u * IDEMIP_IGMP_V3_UNSOLICITED_MS);
+    sources_from(list, 0x0A000200u, 64u);
+    listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, list, 64u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status);
+    write_into(work_a, out, sizeof out);
+    TEST_ASSERT_EQUAL_size_t(8u + (2u * (8u + 256u)), IDEMIP_IGMP_IO(work_a)->out_len);
+}
+
 // RFC 5790 sec 3.1 keeps EXCLUDE "for excluding null source-lists". RFC 9776 sec 3.2: "If system
 // resource limits are reached when an interface state source list is calculated, an error MUST be
 // returned to the application". sec 4.2.10 makes each source a unicast address.
+//
+// RFC 9776 sec 2: "When an operation causes the source-list size limit to be exceeded, the service interface MUST
+// return an error."
 void test_a_listen_the_rfcs_do_not_allow_is_refused(void)
 {
     const uint32_t one[1] = {SRC_1};
-    const uint32_t three[3] = {SRC_1, SRC_2, SRC_3};
+    uint32_t past[IDEMIP_IGMP_SOURCES + 1u];
     const uint32_t group[1] = {GROUP_B};
     const uint32_t zero[1] = {0u};
+    sources_from(past, SRC_1, IDEMIP_IGMP_SOURCES + 1u);
     Igmp.clear(work_a);
 
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_EXCLUDE, one, 1u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "EXCLUDE with a source");
-    listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, three, 3u);
+    listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, past, IDEMIP_IGMP_SOURCES + 1u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "a list past IDEMIP_IGMP_SOURCES");
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, NULL, 1u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "a count with no list");
@@ -1727,7 +1790,7 @@ void test_a_listen_the_rfcs_do_not_allow_is_refused(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "a refused listen left a record");
     listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, one, 1u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_IGMP_IO(work_a)->status, "a list that fits was refused");
-    listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, three, 3u);
+    listen_at(work_a, GROUP_A, 0u, IDEMIP_IGMP_INCLUDE, past, IDEMIP_IGMP_SOURCES + 1u);
     TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_ERR, IDEMIP_IGMP_IO(work_a)->status, "a list past IDEMIP_IGMP_SOURCES");
 }
 
@@ -2011,11 +2074,12 @@ void test_a_source_specific_query_on_exclude_reports_every_queried_source(void)
 // the whole record.
 void test_pending_source_queries_merge_and_a_group_query_clears_the_list(void)
 {
-    uint8_t queried[12];
+    uint8_t queried[4u * (IDEMIP_IGMP_QUERY_SOURCES + 1u)];
     uint8_t out[64];
-    idemip_wr32(queried, SRC_3);
-    idemip_wr32(queried + 4, SRC_4);
-    idemip_wr32(queried + 8, SRC_5);
+    for (uint32_t i = 0u; i <= IDEMIP_IGMP_QUERY_SOURCES; i++)
+    {
+        idemip_wr32(queried + (4u * i), SRC_3 + i);
+    }
     Igmp.clear(work_a);
     join_ok(work_a, GROUP_A, 0u, 0u, 0u);
     tick_at(work_a, 50000u);
@@ -2040,9 +2104,9 @@ void test_pending_source_queries_merge_and_a_group_query_clears_the_list(void)
     write_into(work_a, out, sizeof out);
     check_record(out + 8, IDEMIP_IGMP_IS_IN, 1u, GROUP_A);
 
-    // Three queried sources overflow the recorded list, which then reports the whole record.
-    query_at(.w = work_a, .group = GROUP_A, .max_resp_ms = MAXRESP_1S, .now_ms = 70000u, .v3 = EMBED_TRUE, .nsrc = 3u,
-             .sources = queried);
+    // One queried source past the bound overflows the recorded list, which then reports the whole record.
+    query_at(.w = work_a, .group = GROUP_A, .max_resp_ms = MAXRESP_1S, .now_ms = 70000u, .v3 = EMBED_TRUE,
+             .nsrc = IDEMIP_IGMP_QUERY_SOURCES + 1u, .sources = queried);
     tick_at(work_a, 70000u + MAXRESP_1S);
     write_into(work_a, out, sizeof out);
     check_record(out + 8, IDEMIP_IGMP_IS_EX, 0u, GROUP_A);
@@ -2180,6 +2244,9 @@ void test_the_v3_draw_falls_back_inside_the_range(void)
 // retransmission timers." An entry that only retransmitted a leave holds nothing more, so it frees.
 // The Host Compatibility Mode is "per-interface", so a mode change on one interface cancels nothing on
 // another.
+//
+// RFC 9776 sec 7.2.1: "IGMPv3 hosts MUST keep state per local interface regarding the compatibility mode of each
+// attached network."
 void test_a_mode_change_on_one_interface_leaves_the_other_alone(void)
 {
     Igmp.clear(work_a);
@@ -2219,6 +2286,12 @@ void test_a_mode_change_cancels_every_pending_response(void)
 // In the IGMPv2 mode of RFC 9776 a host acts "using only the IGMPv2 protocol", so an IGMPv3 Query runs the RFC 2236
 // rules, at the Max Resp Time it carries. A source change sends nothing, since IGMPv2 carries no
 // source, and INCLUDE {} after INCLUDE {S1} is the leave.
+//
+// RFC 9776 sec 4: "An implementation of IGMPv3 MUST also support the following three message types, for interoperation
+// with previous versions of IGMP"
+// RFC 9776 sec 7.2.1: "In order to be compatible with older version routers, IGMPv3 hosts MUST operate in v1 and v2
+// compatibility modes."
+// RFC 9776 sec 7.2.1: "This configuration option SHOULD be disabled by default."
 void test_the_igmpv2_mode_runs_igmpv2_over_every_query_and_listen(void)
 {
     const uint32_t one[1] = {SRC_1};
@@ -2465,6 +2538,11 @@ void test_a_write_without_room_is_refused_and_the_retry_writes_it(void)
 // destination address" gives the application an error. RFC 9776 sec 4.2.13 has no MODE_IS_EXCLUDE and no
 // CHANGE_TO_EXCLUDE_MODE for such a group, and a refused EXCLUDE sends none. The groups on each side of 232/8 are not
 // in the range.
+//
+// RFC 9776 sec 4.2.13: "An SSM-aware host SHOULD NOT send a MODE_IS_EXCLUDE record type for multicast addresses that
+// fall within the SSM address range"
+// RFC 9776 sec 4.2.13: "An SSM-aware host SHOULD NOT send a CHANGE_TO_EXCLUDE_MODE record type for multicast addresses
+// that fall within the SSM address range."
 void test_rfc4604_a_listen_with_no_source_is_refused_in_the_ssm_range(void)
 {
     static const uint32_t in_range[] = {0xE8000001u, SSM_GROUP, 0xE8FFFFFFu};
