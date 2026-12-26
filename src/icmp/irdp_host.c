@@ -66,6 +66,8 @@ static embed_bool irdp_host_usable(const IrdpHostRow *row)
 }
 
 // How many routers are better than the one at @p at. The first of two with the same preference level is the better one.
+//
+// RFC 1256 sec 2: "it is expected to choose from those router addresses that have the highest preference level"
 static uint8_t irdp_host_rank(uint8_t *work, uint8_t at)
 {
     const int32_t preference = IRDP_HOST_AT(work, at)->preference;
@@ -161,6 +163,8 @@ static embed_bool irdp_host_begin(uint8_t *work)
     return (embed_bool)(IRDP_HOST_CTX(work)->cfg != NULL);
 }
 
+// RFC 1256 sec 5.1: "A host that implements the ICMP router discovery messages must allow for the following variables
+// to be configured by system management;"
 void idemip_irdp_host_bind(uint8_t *work)
 {
     if (!work)
@@ -198,6 +202,8 @@ void idemip_irdp_host_start(uint8_t *work)
     irdp_host_report(work, IDEMIP_OK);
 }
 
+// RFC 1256 sec 5.3: "the host must desist from sending any solicitations on that interface (even if none have been sent
+// yet)"
 static void irdp_host_desist(IrdpHostCtx *ctx)
 {
     ctx->left = 0u;
@@ -233,6 +239,8 @@ static void irdp_host_put(IrdpHostRow *row, const IrdpHostRow *next)
 }
 
 // RFC 1122 sec 3.3.1.6 (3): "A list of default gateways, with a preference level" that a person can enter.
+//
+// RFC 1256 sec 5.1: "each host implementation must support a configurable list of default router addresses."
 void idemip_irdp_host_configure(uint8_t *work)
 {
     if (!work || !irdp_host_begin(work))
@@ -275,6 +283,9 @@ void idemip_irdp_host_forget(uint8_t *work)
 // --- the advertisements --------------------------------------------------------------------
 
 // sec 5.2, each test of a Router Advertisement.
+//
+// RFC 1256 sec 5.2: "A host must silently discard any received Router Advertisement messages that do not satisfy the
+// following validity checks:"
 static embed_bool irdp_host_valid(const IrdpHostReceiveArgs *args)
 {
     const uint8_t *const msg = args->msg;
@@ -400,6 +411,8 @@ void idemip_irdp_host_receive(uint8_t *work)
 
 // --- the timers -------------------------------------------------------------------------------
 
+// RFC 1256 sec 2: "the host may retransmit the solicitation a small number of times, but then must desist from sending
+// any more solicitations."
 void idemip_irdp_host_tick(uint8_t *work)
 {
     if (!work || !irdp_host_begin(work))

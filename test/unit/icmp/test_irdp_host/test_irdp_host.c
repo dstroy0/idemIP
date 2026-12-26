@@ -137,6 +137,8 @@ static uint32_t until(uint32_t now_ms)
 
 // --- the borrow ------------------------------------------------------------------
 
+// RFC 1256 sec 5.1: "A host that implements the ICMP router discovery messages must allow for the following variables
+// to be configured by system management;"
 void test_an_entry_needs_a_borrow_with_a_bind(void)
 {
     void (*const entries[])(uint8_t *) = {IrdpHost.renumber,  IrdpHost.wait,   IrdpHost.start,   IrdpHost.stop,
@@ -159,6 +161,9 @@ void test_an_entry_needs_a_borrow_with_a_bind(void)
 
 // sec 5.3: up to MAX_SOLICITATIONS, the first after "a random amount of time between 0 and MAX_SOLICITATION_DELAY", and
 // the others "at intervals of SOLICITATION_INTERVAL seconds, without randomization."
+//
+// RFC 1256 sec 2: "the host may retransmit the solicitation a small number of times, but then must desist from sending
+// any more solicitations."
 void test_three_solicitations_go_out(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, at_time(IrdpHost.start, 0xFFFFFF00u, 0xFFFFFFFFu));
@@ -197,6 +202,9 @@ void test_three_solicitations_go_out(void)
 
 // sec 5.3: after a valid advertisement with a neighbor "whose preference level is other than hex 80000000", the host
 // "must desist from sending any solicitations on that interface (even if none have been sent yet)".
+//
+// RFC 1256 sec 5.3: "the host must desist from sending any solicitations on that interface (even if none have been sent
+// yet)"
 void test_an_advertisement_ends_the_solicitations(void)
 {
     learn(STRANGER, 0, 1800u, 0u);
@@ -213,6 +221,9 @@ void test_an_advertisement_ends_the_solicitations(void)
 // --- the advertisements ------------------------------------------------------------------
 
 // sec 5.2, each test of a Router Advertisement.
+//
+// RFC 1256 sec 5.2: "A host must silently discard any received Router Advertisement messages that do not satisfy the
+// following validity checks:"
 void test_an_advertisement_that_is_not_valid_is_discarded(void)
 {
     const Entry two[] = {{.addr = NET + 1u}, {.addr = NET + 2u}};
@@ -366,6 +377,8 @@ void test_a_full_list_keeps_the_better_routers(void)
 }
 
 // sec 5.3: for a configured address, "no change is made to its preference level; there is no timer".
+//
+// RFC 1256 sec 5.1: "each host implementation must support a configurable list of default router addresses."
 void test_a_configured_router_keeps_its_values(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, configure(NET + 1u, 3));
@@ -478,6 +491,7 @@ void test_a_router_goes_with_the_address_that_it_is_a_neighbor_of(void)
     expect_no_change();
 }
 
+// RFC 1256 sec 2: "it is expected to choose from those router addresses that have the highest preference level"
 void test_the_list_goes_to_the_routing_table(void)
 {
     static uint8_t *routes;

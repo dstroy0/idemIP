@@ -135,6 +135,12 @@ static void acd_clear_results(AcdIo *io)
 // Reaching the limit arms the interval the next claim waits out. sec 2.1.1 applies the rule "not only
 // to conflicts experienced during the initial probing phase, but also to conflicts experienced later,
 // as described in Section 2.4", so a conflict that is defended rather than abandoned arms it too.
+//
+// RFC 5227 sec 2.1.1: "A host implementing this specification MUST take precautions to limit the rate at which it
+// probes for new candidate addresses:"
+// RFC 5227 sec 2.1.1: "if the host experiences MAX_CONFLICTS or more address conflicts on a given interface, then the
+// host MUST limit the rate at which it probes for new addresses on this interface to no more than one attempted new
+// address per RATE_LIMIT_INTERVAL."
 static void acd_count_conflict(AcdCtx *ctx, uint32_t now_ms)
 {
     if (ctx->conflicts < ACD_CONFLICTS_MAX)
@@ -175,6 +181,9 @@ static void acd_abandon(uint8_t *work, uint32_t now_ms)
 // seconds after the last probe packet is sent": any ARP packet whose 'sender IP address' (ar$spa) is
 // the address being probed for, and any ARP Probe whose 'target IP address' (ar$tpa) is it from a
 // 'sender hardware address' (ar$sha) that is none of this host's interfaces.
+//
+// RFC 5227 sec 2.1.1: "then the host SHOULD similarly treat this as an address conflict and signal an error to the
+// configuring agent as above."
 static embed_bool acd_probe_conflict(const AcdCtx *ctx, const uint8_t *packet)
 {
     if (idemip_arp_spa(packet) == ctx->ipaddr)
@@ -192,6 +201,9 @@ static embed_bool acd_probe_conflict(const AcdCtx *ctx, const uint8_t *packet)
 // sec 2.4: an ARP packet "where the 'sender IP address' is (one of) the host's own IP address(es)
 // configured on that interface, but the 'sender hardware address' does not match any of the host's own
 // interface addresses" is a conflicting ARP packet.
+//
+// RFC 5227 sec 2.4: "A host wishing to provide reliable network operation MUST respond to conflicting ARP packets as
+// described in (a), (b), or (c) above."
 static embed_bool acd_ongoing_conflict(const AcdCtx *ctx, const uint8_t *packet)
 {
     return (embed_bool)(idemip_arp_spa(packet) == ctx->ipaddr &&
@@ -204,6 +216,11 @@ static embed_bool acd_ongoing_conflict(const AcdCtx *ctx, const uint8_t *packet)
 // conflicting packet was recorded "within the last DEFEND_INTERVAL seconds". Inside that interval (b)
 // "MUST immediately cease using this address", while (c) "MUST NOT send another defensive ARP
 // Announcement" and keeps the address.
+//
+// RFC 5227 sec 1.3: "the time interval between conflicting ARPs below which a host MUST NOT attempt to defend its
+// address"
+// RFC 5227 sec 2.4: "then it MUST record the time that the conflicting ARP packet was received, and then broadcast one
+// single ARP Announcement, giving its own IP and hardware addresses."
 static void acd_defend(uint8_t *work, uint32_t now_ms)
 {
     AcdIo *io = ACD_IO(work);

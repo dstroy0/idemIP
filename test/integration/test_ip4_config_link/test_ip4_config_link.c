@@ -25,6 +25,19 @@ void tearDown(void)
 // zeroes".
 //
 // RFC 1122 sec 3.3.1.6: "A manual method of entering this configuration data MUST be provided."
+// RFC 5227 sec 1.1: "The 'sender hardware address' MUST contain the hardware address of the interface sending the
+// packet."
+// RFC 5227 sec 1.1: "The 'sender IP address' field MUST be set to all zeroes, to avoid polluting ARP caches in other
+// hosts"
+// RFC 5227 sec 1.1: "The 'target hardware address' field is ignored and SHOULD be set to all zeroes."
+// RFC 5227 sec 1.1: "The 'target IP address' field MUST be set to the address being probed."
+// RFC 5227 sec 2.1: "a host implementing this specification MUST test to see if the address is already in use, by
+// broadcasting ARP Probe packets."
+// RFC 5227 sec 2.1: "A host MUST NOT perform this check periodically as a matter of course."
+// RFC 5227 sec 2.1.1: "The client MUST fill in the 'sender hardware address' field of the ARP Request with the hardware
+// address of the interface through which it is sending the packet."
+// RFC 5227 sec 2.1.1: "The 'target hardware address' field is ignored and SHOULD be set to all zeroes."
+// RFC 5227 sec 2.1.1: "The 'target IP address' field MUST be set to the address being probed."
 void test_a_static_address_is_tested_before_its_use(void)
 {
     host_up(EMBED_FALSE, EMBED_FALSE);
@@ -392,6 +405,7 @@ void test_a_lease_comes_and_its_address_is_tested(void)
 // broadcast destined for a connected (sub)network"
 // RFC 2131 sec 3.2: "If the client detects that the IP address in the DHCPACK message is already in use, the client
 // MUST send a DHCPDECLINE message to the server"
+// RFC 5227 sec 1: "the client MUST send a DHCPDECLINE message to the server"
 void test_a_lease_of_an_address_of_another_host_is_declined(void)
 {
 #if IDEMIP_ENABLE_UDP
@@ -1289,6 +1303,8 @@ void test_a_host_asks_for_the_routers_of_its_link(void)
 }
 
 // RFC 1256 sec 5.3 has a neighbor of an advertisement in the default router list for its Lifetime.
+//
+// RFC 1256 sec 2: "it must discover the address of at least one operational router on that subnet."
 void test_a_router_of_an_advertisement_is_a_default_route(void)
 {
 #if IDEMIP_ENABLE_IRDP_HOST
@@ -1693,6 +1709,9 @@ void test_a_router_that_ceases_sends_a_final_message(void)
 }
 
 // RFC 1256 sec 4.3 has an interface that comes back commence its messages as a new one.
+//
+// RFC 1256 sec 4.3: "the system must also join the all-routers IP multicast group on all interfaces on which the router
+// supports IP multicast"
 void test_a_router_starts_again_with_its_link(void)
 {
 #if IDEMIP_ENABLE_IRDP_ROUTER
@@ -1757,6 +1776,29 @@ void test_an_advertisement_waits_for_room(void)
     run_for(1u);
     TEST_ASSERT_EQUAL_UINT8(1u, newest()[IDEMIP_IRDP_OFF_COUNT]);
     TEST_ASSERT_EQUAL_HEX32(SECOND, entry_at(newest(), 0u));
+#endif
+}
+
+// The caller binds the interface again, with no unit for the advertisements and then with it. The address stays.
+//
+// RFC 1256 sec 4.3: "the system must also depart from the all-routers IP multicast group on all interfaces on which the
+// router supports IP multicast"
+void test_a_router_that_becomes_a_host_leaves_the_group(void)
+{
+#if IDEMIP_ENABLE_IRDP_ROUTER
+    advertiser_up(NULL);
+    uint8_t *const router = conf()->bind_args.irdp_router;
+    TEST_ASSERT_TRUE(hears_group());
+    conf()->bind_args.irdp_router = NULL;
+    Ip4Config.bind(u.conf);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, conf()->status);
+    run_for(100u);
+    TEST_ASSERT_FALSE(hears_group());
+    TEST_ASSERT_TRUE(has(STATIC));
+    conf()->bind_args.irdp_router = router;
+    Ip4Config.bind(u.conf);
+    run_for(100u);
+    TEST_ASSERT_TRUE(hears_group());
 #endif
 }
 
@@ -1826,6 +1868,8 @@ void test_a_join_waits_for_the_group_table(void)
 }
 
 // Each message of RFC 1256 has one reader. A host reads an advertisement, and a router reads a solicitation.
+//
+// RFC 1256 sec 5.2: "A host must silently discard any received Router Solicitation messages."
 void test_a_message_with_no_reader_is_refused(void)
 {
 #if IDEMIP_ENABLE_IRDP_ROUTER && IDEMIP_ENABLE_IRDP_HOST

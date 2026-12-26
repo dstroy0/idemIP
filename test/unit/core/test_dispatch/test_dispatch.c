@@ -2598,6 +2598,9 @@ void test_a_reply_with_no_transmit_buffer_is_busy(void)
 // --- ARP ---------------------------------------------------------------------
 
 // RFC 826 "Packet Reception": a REQUEST for this end's protocol address owes a REPLY.
+//
+// RFC 5227 sec 2.5: "the host MUST answer ARP Requests in the usual way required by the ARP specification [RFC826]."
+// RFC 5227 sec 2.6: "broadcast ARP Replies SHOULD NOT be used universally."
 void test_an_arp_request_for_us_builds_a_reply(void)
 {
     size_t off = build_eth(g_frame, g_bcast_mac, (uint16_t)IDEMIP_ETHERTYPE_ARP);
@@ -2616,6 +2619,8 @@ void test_an_arp_request_for_us_builds_a_reply(void)
 
 // RFC 3927 sec 2.5: "All ARP packets (*replies* as well as requests) that contain a Link-Local 'sender IP address' MUST
 // be sent using link-layer broadcast instead of link-layer unicast."
+//
+// RFC 5227 sec 2.6: "broadcast ARP Replies SHOULD NOT be used universally."
 void test_an_arp_reply_from_a_link_local_address_goes_to_the_whole_link(void)
 {
     const uint32_t own = 0xA9FE0105u;

@@ -522,6 +522,11 @@ static embed_bool conf_group_due(const ConfCtx *ctx)
     return (embed_bool)(ctx->cfg.igmp != NULL && wanted != ctx->grouped);
 }
 
+// RFC 1256 sec 4.3: "the system must also join the all-routers IP multicast group on all interfaces on which the router
+// supports IP multicast"
+//
+// RFC 1256 sec 4.3: "the system must also depart from the all-routers IP multicast group on all interfaces on which the
+// router supports IP multicast"
 static embed_bool conf_group(uint8_t *work)
 {
     ConfCtx *const ctx = CONF_CTX(work);
@@ -609,6 +614,9 @@ static embed_bool conf_discover(uint8_t *work)
 // --- the rows --------------------------------------------------------------------
 
 // RFC 5227 sec 2.1: the test of an address starts, or its next try has a time (sec 2.1.1, RATE_LIMIT_INTERVAL).
+//
+// RFC 5227 sec 2.1: "a host implementing this specification MUST test to see if the address is already in use, by
+// broadcasting ARP Probe packets."
 static void conf_test(uint8_t *work, uint8_t index)
 {
     const ConfCtx *const ctx = CONF_CTX(work);
@@ -777,6 +785,7 @@ static embed_bool conf_build(uint8_t *work)
 //
 // RFC 2131 sec 3.2: "If the client detects that the IP address in the DHCPACK message is already in use, the client
 // MUST send a DHCPDECLINE message to the server"
+// RFC 5227 sec 1: "the client MUST send a DHCPDECLINE message to the server"
 static void conf_decline(uint8_t *work)
 {
     uint8_t *const client = CONF_CTX(work)->cfg.dhcp4;
@@ -1193,6 +1202,7 @@ static embed_bool conf_timed(uint8_t *work, uint8_t index)
     return (embed_bool)(state == CONF_TESTING || (state == CONF_USED && acd->state == IDEMIP_ACD_STATE_ANNOUNCING));
 }
 
+// RFC 5227 sec 2.1: "A host MUST NOT perform this check periodically as a matter of course."
 static embed_bool conf_run(uint8_t *work, uint8_t index)
 {
     const ConfCtx *const ctx = CONF_CTX(work);
@@ -1666,6 +1676,8 @@ void idemip_ip4_config_dhcp_in(uint8_t *work)
 #if IDEMIP_ENABLE_IRDP_HOST || IDEMIP_ENABLE_IRDP_ROUTER
 
 // RFC 1256 sec 5.2 and sec 5.3, over the default router list.
+//
+// RFC 1256 sec 2: "it must discover the address of at least one operational router on that subnet."
 static IdemIpStatus conf_hear(uint8_t *work, const Ip4ConfigRouterArgs *args)
 {
 #if IDEMIP_ENABLE_IRDP_HOST
@@ -1706,6 +1718,7 @@ static IdemIpStatus conf_solicited(uint8_t *work, const Ip4ConfigRouterArgs *arg
     return IDEMIP_ERR;
 }
 
+// RFC 1256 sec 5.2: "A host must silently discard any received Router Solicitation messages."
 void idemip_ip4_config_router_in(uint8_t *work)
 {
     if (!work)

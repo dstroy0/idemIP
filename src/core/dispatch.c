@@ -3730,6 +3730,8 @@ static const uint8_t g_d_broadcast[IDEMIP_MAC_LEN] = {0xFFu, 0xFFu, 0xFFu, 0xFFu
 // which is built into the caller's transmit buffer.
 //
 // RFC 791 sec 2.3: "Care must be taken in mapping internet addresses to local net addresses"
+// RFC 5227 sec 2.5: "the host MUST answer ARP Requests in the usual way required by the ARP specification [RFC826]."
+// RFC 5227 sec 2.6: "broadcast ARP Replies SHOULD NOT be used universally."
 static void d_arp(uint8_t *work, const uint8_t *packet, size_t avail)
 {
     DispatchCtx *ctx = D_CTX(work);

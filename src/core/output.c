@@ -1706,6 +1706,17 @@ void idemip_output_send4(uint8_t *work)
     }
 }
 
+// RFC 5227 sec 1.1: "The 'sender hardware address' MUST contain the hardware address of the interface sending the
+// packet."
+//
+// RFC 5227 sec 1.1: "The 'sender IP address' field MUST be set to all zeroes, to avoid polluting ARP caches in other
+// hosts"
+// RFC 5227 sec 1.1: "The 'target hardware address' field is ignored and SHOULD be set to all zeroes."
+// RFC 5227 sec 1.1: "The 'target IP address' field MUST be set to the address being probed."
+// RFC 5227 sec 2.1.1: "The client MUST fill in the 'sender hardware address' field of the ARP Request with the hardware
+// address of the interface through which it is sending the packet."
+// RFC 5227 sec 2.1.1: "The 'target hardware address' field is ignored and SHOULD be set to all zeroes."
+// RFC 5227 sec 2.1.1: "The 'target IP address' field MUST be set to the address being probed."
 void idemip_output_arp(uint8_t *work)
 {
     if (!work)

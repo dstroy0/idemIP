@@ -137,6 +137,9 @@ void test_an_entry_needs_a_borrow_with_a_bind(void)
 
 // sec 4.1 has the range of each variable, and RFC 1812 sec 4.3.3.10: "The implementation MUST include all the
 // configuration variables specified for routers, with the specified defaults."
+//
+// RFC 1256 sec 4.1: "A router that implements the ICMP router discovery messages must allow for the following variables
+// to be configured by system management;"
 void test_the_ranges_of_the_variables(void)
 {
     static const struct
@@ -294,6 +297,9 @@ void test_a_short_interval_across_the_end_of_the_clock(void)
 // --- the solicitations ---------------------------------------------------------------
 
 // sec 4.2, each test of a Router Solicitation.
+//
+// RFC 1256 sec 4.2: "A router must silently discard any received Router Solicitation messages that do not satisfy the
+// following validity checks:"
 void test_a_solicitation_that_is_not_valid_is_discarded(void)
 {
     static const struct
@@ -326,6 +332,9 @@ void test_a_solicitation_that_is_not_valid_is_discarded(void)
 
 // sec 4.3: "a multicast response must be delayed, for a small random interval not greater than MAX_RESPONSE_DELAY",
 // one message answers "multiple, closely-spaced solicitations", and it resets the timer.
+//
+// RFC 1256 sec 4.3: "a multicast response must be delayed, for a small random interval not greater than
+// MAX_RESPONSE_DELAY"
 void test_one_delayed_message_answers_each_solicitation(void)
 {
     advertise(16000u);
@@ -428,6 +437,8 @@ void test_the_wait_ends_when_a_tick_has_work(void)
 // sec 4.3 has an interface "become an advertising interface" again with its first address. The router "must commence
 // transmission of periodic advertisements on the new advertising interface, limiting the first few advertisements to
 // intervals no greater than MAX_INITIAL_ADVERT_INTERVAL." The time with no address can be past half of the clock.
+//
+// RFC 1256 sec 4.3: "the router must commence transmission of periodic advertisements on the new advertising interface"
 void test_the_first_address_that_comes_back_starts_the_timer(void)
 {
     const uint32_t back = 0xC0000000u;

@@ -697,6 +697,9 @@ void test_the_sender_ip_clause_carries_no_hardware_address_test(void)
 // address' is the address being probed for, and the packet's 'sender hardware address' is not the
 // hardware address of any of the host's interfaces, then the host SHOULD similarly treat this as an
 // address conflict".
+//
+// RFC 5227 sec 2.1.1: "then the host SHOULD similarly treat this as an address conflict and signal an error to the
+// configuring agent as above."
 void test_a_foreign_probe_for_the_same_address_is_a_conflict(void)
 {
     clear_and_start(work_a, ADDR_A, IDEMIP_ACD_DEFEND_ONCE, 0u, 0u);
@@ -860,6 +863,9 @@ void test_an_ongoing_packet_for_another_address_is_not_a_conflict(void)
 
 // sec 2.4 (a): "Upon receiving a conflicting ARP packet, a host MAY elect to immediately cease using the
 // address, and signal an error to the configuring agent as described above."
+//
+// RFC 5227 sec 2.4: "A host wishing to provide reliable network operation MUST respond to conflicting ARP packets as
+// described in (a), (b), or (c) above."
 void test_defend_never_ceases_on_the_first_conflict(void)
 {
     clear_and_start(work_a, ADDR_A, IDEMIP_ACD_DEFEND_NEVER, 0u, 0u);
@@ -882,6 +888,9 @@ void test_defend_never_ceases_on_the_first_conflict(void)
 // elect to attempt to defend its address by recording the time that the conflicting ARP packet was
 // received, and then broadcasting one single ARP Announcement ... the host can then continue to use the
 // address normally".
+//
+// RFC 5227 sec 2.4: "then it MUST record the time that the conflicting ARP packet was received, and then broadcast one
+// single ARP Announcement, giving its own IP and hardware addresses."
 void test_defend_once_announces_and_keeps_the_address(void)
 {
     clear_and_start(work_a, ADDR_A, IDEMIP_ACD_DEFEND_ONCE, 0u, 0u);
@@ -900,6 +909,9 @@ void test_defend_once_announces_and_keeps_the_address(void)
 // sec 2.4 (b): "if this is not the first conflicting ARP packet the host has seen, and the time recorded
 // for the previous conflicting ARP packet is recent, within DEFEND_INTERVAL seconds, then the host MUST
 // immediately cease using this address".
+//
+// RFC 5227 sec 1.3: "the time interval between conflicting ARPs below which a host MUST NOT attempt to defend its
+// address"
 void test_defend_once_ceases_on_a_second_conflict_inside_defend_interval(void)
 {
     clear_and_start(work_a, ADDR_A, IDEMIP_ACD_DEFEND_ONCE, 0u, 0u);
@@ -1004,6 +1016,12 @@ static uint32_t run_conflicts_to_the_limit(uint8_t *w)
 // sec 2.1.1: "if the host experiences MAX_CONFLICTS or more address conflicts on a given interface, then
 // the host MUST limit the rate at which it probes for new addresses on this interface to no more than
 // one attempted new address per RATE_LIMIT_INTERVAL".
+//
+// RFC 5227 sec 2.1.1: "A host implementing this specification MUST take precautions to limit the rate at which it
+// probes for new candidate addresses:"
+// RFC 5227 sec 2.1.1: "if the host experiences MAX_CONFLICTS or more address conflicts on a given interface, then the
+// host MUST limit the rate at which it probes for new addresses on this interface to no more than one attempted new
+// address per RATE_LIMIT_INTERVAL."
 void test_max_conflicts_enters_the_rate_limit(void)
 {
     uint32_t at = run_conflicts_to_the_limit(work_a);

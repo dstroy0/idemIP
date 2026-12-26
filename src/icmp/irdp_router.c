@@ -117,6 +117,9 @@ static embed_bool irdp_address_ok(const IrdpRouterAddress *address)
 
 // RFC 1812 sec 4.3.3.10: "The implementation MUST include all the configuration variables specified for routers, with
 // the specified defaults."
+//
+// RFC 1256 sec 4.1: "A router that implements the ICMP router discovery messages must allow for the following variables
+// to be configured by system management;"
 static embed_bool irdp_cfg_ok(const IrdpRouterCfg *cfg)
 {
     if (cfg == NULL || (cfg->count != 0u && cfg->addresses == NULL))
@@ -171,6 +174,8 @@ static void irdp_reset_timer(IrdpCtx *ctx)
 }
 
 // sec 4.3: the interface is an advertising one from now on.
+//
+// RFC 1256 sec 4.3: "the router must commence transmission of periodic advertisements on the new advertising interface"
 static void irdp_begin_timer(IrdpCtx *ctx)
 {
     ctx->lit = EMBED_TRUE;
@@ -288,6 +293,11 @@ static embed_bool irdp_is_broadcast(const IrdpRouterCfg *cfg, uint32_t dst)
 }
 
 // sec 4.3 has the answer "multicast", after a random delay, and one message answers each solicitation of that time.
+//
+// RFC 1256 sec 4.2: "A router must silently discard any received Router Solicitation messages that do not satisfy the
+// following validity checks:"
+// RFC 1256 sec 4.3: "a multicast response must be delayed, for a small random interval not greater than
+// MAX_RESPONSE_DELAY"
 void idemip_irdp_router_solicit(uint8_t *work)
 {
     if (!work || !irdp_begin(work))
