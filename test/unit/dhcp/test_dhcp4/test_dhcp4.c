@@ -1089,6 +1089,9 @@ void test_an_overload_naming_both_fields_is_read_once(void)
 
 // RFC 1542 sec 2.1: "The following consistency checks SHOULD be performed on BOOTP messages". A message of 299 octets
 // does not have the minimal header of 300 octets, and one of 300 has it.
+//
+// RFC 1542 sec 2.1: "are larger than the minimum size specified by [1] MUST also be accepted."
+// RFC 1542 sec 2.1: "BOOTP messages not meeting these consistency checks MUST be silently discarded."
 void test_a_message_short_of_the_bootp_header_is_discarded(void)
 {
     Dhcp4.clear(work_a);
@@ -1178,6 +1181,14 @@ void test_start_is_refused_while_a_transaction_runs(void)
 
 // Table 5's DHCPDISCOVER column: 'op' BOOTREQUEST, 'hops' 0, 'yiaddr', 'siaddr' and 'giaddr' 0,
 // 'ciaddr' 0, 'chaddr' the client's hardware address, and the server identifier MUST NOT appear.
+//
+// RFC 1542 sec 2.3: "in the 'chaddr' field SHOULD be the same as the ordering used for the ARP protocol"
+// RFC 1542 sec 3.3: "the client SHOULD set the 'ciaddr' field to 0.0.0.0."
+// RFC 1542 sec 3.4: "A BOOTP client MUST set the 'giaddr' field to zero (0.0.0.0) in all BOOTREQUEST messages it
+// generates."
+// RFC 1542 sec 3.5: "It is RECOMMENDED that a BOOTP client always fill the first four octets of the 'vend' (vendor
+// information) field" RFC 1542 sec 3.5: "A BOOTP client SHOULD do this even if it has no special information to
+// communicate to the BOOTP server" RFC 1542 sec 3.5: "a BOOTP client SHOULD use the dotted decimal value 99.130.83.99"
 void test_the_discover_carries_the_table_5_fields(void)
 {
     to_selecting(work_a);
@@ -1236,6 +1247,9 @@ void test_the_discover_carries_the_table_5_fields(void)
 // RFC 1542 sec 2.1: every BOOTP entity checks that the message is "large enough to contain the
 // minimal BOOTP header of 300 octets (in the UDP data field)", and RFC 2132 sec 3.2 fills the octets
 // past the end option with pad options.
+//
+// RFC 1542 sec 3.5: "the octet immediately following the magic cookie SHOULD be set to the 'End' tag (255) and the
+// remaining octets of the 'vend' field SHOULD be set to zero."
 void test_a_built_message_spans_the_minimal_bootp_header(void)
 {
     to_selecting(work_a);
@@ -1443,10 +1457,13 @@ void test_a_long_duid_carries_the_message_past_300_octets(void)
 }
 #endif
 
-// sec 4.1: "A client that cannot receive unicast IP datagrams until its protocol software has been
+// RFC 2131 sec 4.1: "A client that cannot receive unicast IP datagrams until its protocol software has been
 // configured with an IP address SHOULD set the BROADCAST bit in the 'flags' field to 1 ... A client
 // that can receive unicast IP datagrams before its protocol software has been configured SHOULD clear
 // the BROADCAST bit to 0." g_cfg_a sets it, g_cfg_b does not.
+//
+// RFC 1542 sec 3.1.1: "it SHOULD set (to 1) the newly-defined BROADCAST flag in the 'flags' field"
+// RFC 1542 sec 3.1.1: "it SHOULD NOT set the BROADCAST flag (i.e., it SHOULD clear the BROADCAST flag to 0)."
 void test_the_broadcast_flag_follows_the_configuration(void)
 {
     to_selecting(work_a);
@@ -2042,6 +2059,93 @@ void test_an_infinite_lease_runs_no_deadline(void)
     TEST_ASSERT_EQUAL_UINT32(IDEMIP_DHCP4_TIME_INFINITE, IDEMIP_DHCP4_IO(work_a)->lease_s);
     tick_at(work_a, 0xF0000000u, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_BUSY, IDEMIP_DHCP4_IO(work_a)->status);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_BOUND, IDEMIP_DHCP4_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_HEX32(IP_OFFER, IDEMIP_DHCP4_IO(work_a)->offered_ip);
+}
+
+static uint16_t sends_secs(uint32_t now_ms)
+{
+    tick_at(work_a, now_ms, 0u);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status, "no message is due");
+    build_ok(work_a);
+    return get16(g_out + IDEMIP_DHCP4_MSG_OFF_SECS);
+}
+
+// The first message has 0, and each later DHCPDISCOVER has the seconds since then, up to the 65535 that the field
+// holds. The DHCPREQUEST has the value of the DHCPDISCOVER, and each try of it does too. A renewal counts from its own
+// first message, and a rebinding goes on with that count.
+//
+// RFC 1542 sec 3.2: "SHOULD represent the elapsed time, in seconds, since the client sent its first BOOTREQUEST
+// message."
+// RFC 1542 sec 3.2: "the 'secs' field of the first BOOTREQUEST message SHOULD be set to zero."
+// RFC 1542 sec 3.2: "Clients SHOULD NOT set the 'secs' field to a value which is constant for all BOOTREQUEST
+// messages."
+void test_the_secs_field_counts_from_the_first_message(void)
+{
+    to_selecting(work_a);
+    TEST_ASSERT_EQUAL_UINT16(0u, get16(g_out + IDEMIP_DHCP4_MSG_OFF_SECS));
+    TEST_ASSERT_EQUAL_UINT16(9u, sends_secs(10999u));
+    TEST_ASSERT_EQUAL_UINT16(30u, sends_secs(31000u));
+    offer_in(work_a, 7200u);
+    build_ok(work_a);
+    TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_REQUEST, IDEMIP_DHCP4_IO(work_a)->msg_type);
+    TEST_ASSERT_EQUAL_UINT16(30u, get16(g_out + IDEMIP_DHCP4_MSG_OFF_SECS));
+    TEST_ASSERT_EQUAL_UINT16(30u, sends_secs(41000u));
+    msg_begin(XID_A, IP_OFFER, (uint8_t)IDEMIP_DHCP4_ACK, g_mac_a);
+    msg_opt32(IDEMIP_DHCP4_OPT_LEASE_TIME, 7200u);
+    msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+    msg_end();
+    feed(work_a);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_BOUND, IDEMIP_DHCP4_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_UINT16(0u, sends_secs(3641000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_RENEWING, IDEMIP_DHCP4_IO(work_a)->state);
+    TEST_ASSERT_EQUAL_UINT16(1400u, sends_secs(5041000u));
+    TEST_ASSERT_EQUAL_UINT16(2700u, sends_secs(6341000u));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_REBINDING, IDEMIP_DHCP4_IO(work_a)->state);
+}
+
+void test_the_secs_field_stops_at_its_last_value(void)
+{
+    to_selecting(work_a);
+    TEST_ASSERT_EQUAL_UINT16(65535u, sends_secs(65536000u));
+    TEST_ASSERT_EQUAL_UINT16(65535u, sends_secs(70000000u));
+    TEST_ASSERT_EQUAL_UINT16(65535u, sends_secs(200000000u));
+}
+
+// A client passes over the MBZ bits and the 'giaddr' field of a reply. The address of a relay agent is not that of a
+// router.
+//
+// RFC 1542 sec 2.2: "They MUST be set to zero by clients and ignored by servers and relay agents."
+// RFC 1542 sec 2.2: "MBZ MUST BE ZERO (reserved for future use)"
+// RFC 1542 sec 3.1.2: "A client MUST set these bits to zero in all BOOTREQUEST messages it generates."
+// RFC 1542 sec 3.1.2: "A client MUST ignore these bits in all BOOTREPLY messages it receives."
+// RFC 1542 sec 3.3: "The client SHOULD adopt the IP address specified in 'yiaddr' and begin using it as soon as
+// possible."
+// RFC 1542 sec 3.4: "MUST NOT interpret the 'giaddr' field of a BOOTREPLY message to be the IP address of an IP
+// router."
+// RFC 1542 sec 3.4: "SHOULD completely ignore the contents of the 'giaddr' field in BOOTREPLY messages."
+void test_a_reply_through_a_relay_agent_gives_no_router(void)
+{
+    to_selecting(work_a);
+    for (uint8_t i = 0u; i < 2u; i++)
+    {
+        msg_begin(XID_A, IP_OFFER, (uint8_t)((i == 0u) ? IDEMIP_DHCP4_OFFER : IDEMIP_DHCP4_ACK), g_mac_a);
+        g_msg[IDEMIP_DHCP4_MSG_OFF_FLAGS] = 0xFFu;
+        g_msg[IDEMIP_DHCP4_MSG_OFF_FLAGS + 1u] = 0xFFu;
+        put32(g_msg + IDEMIP_DHCP4_MSG_OFF_GIADDR, IP_ROUTER);
+        msg_opt32(IDEMIP_DHCP4_OPT_LEASE_TIME, 7200u);
+        msg_opt32(IDEMIP_DHCP4_OPT_SERVER_ID, IP_SERVER);
+        msg_end();
+        feed(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DHCP4_IO(work_a)->status);
+        TEST_ASSERT_EQUAL_HEX32(0u, IDEMIP_DHCP4_IO(work_a)->router);
+        if (i == 0u)
+        {
+            build_ok(work_a);
+            TEST_ASSERT_EQUAL_HEX32(0u, get32(g_out + IDEMIP_DHCP4_MSG_OFF_GIADDR));
+            TEST_ASSERT_EQUAL_HEX16(IDEMIP_DHCP4_FLAG_BROADCAST, get16(g_out + IDEMIP_DHCP4_MSG_OFF_FLAGS));
+        }
+    }
     TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP4_BOUND, IDEMIP_DHCP4_IO(work_a)->state);
     TEST_ASSERT_EQUAL_HEX32(IP_OFFER, IDEMIP_DHCP4_IO(work_a)->offered_ip);
 }
@@ -3554,6 +3658,7 @@ void test_a_reply_reports_the_flags_and_the_name_of_the_server(void)
 // only when both instances are joined.
 //
 // RFC 4702 sec 2: "DHCP clients and servers supporting this option MUST implement DHCP option concatenation"
+// RFC 1542 sec 2.1: "are larger than the minimum size specified by [1] MUST also be accepted."
 void test_an_option_81_in_two_instances_is_joined(void)
 {
     static const uint8_t head[5] = {IDEMIP_DHCP4_FQDN_E, 255u, 255u, 4u, 'h'};
@@ -4246,7 +4351,10 @@ static void table_5(uint8_t type, const char *codes)
     TEST_ASSERT_EQUAL_UINT8(type, IDEMIP_DHCP4_IO(work_a)->msg_type);
     TEST_ASSERT_EQUAL_UINT8(IDEMIP_DHCP4_OP_BOOTREQUEST, g_out[IDEMIP_DHCP4_MSG_OFF_OP]);
     TEST_ASSERT_EQUAL_HEX32(XID_A, get32(g_out + IDEMIP_DHCP4_MSG_OFF_XID));
-    TEST_ASSERT_EQUAL_HEX16(0u, get16(g_out + IDEMIP_DHCP4_MSG_OFF_SECS));
+    if (type == (uint8_t)IDEMIP_DHCP4_DECLINE || type == (uint8_t)IDEMIP_DHCP4_RELEASE)
+    {
+        TEST_ASSERT_EQUAL_HEX16(0u, get16(g_out + IDEMIP_DHCP4_MSG_OFF_SECS));
+    }
     TEST_ASSERT_EQUAL_HEX16(0u, get16(g_out + IDEMIP_DHCP4_MSG_OFF_FLAGS) & (uint16_t)~IDEMIP_DHCP4_FLAG_BROADCAST);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(g_mac_a, g_out + IDEMIP_DHCP4_MSG_OFF_CHADDR, 6);
     for (size_t i = 0u; i < sizeof rules; i++)

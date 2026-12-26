@@ -39,6 +39,7 @@ typedef struct
     embed_stored_u64 t1_ms;     ///< the deadline RENEWING starts at
     embed_stored_u64 t2_ms;     ///< the deadline REBINDING starts at
     embed_stored_u64 expire_ms; ///< the deadline the lease ends at
+    embed_stored_u64 first_ms;  ///< when the first message of the exchange went out, where @c counts is set
 #if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
     embed_stored_u64 discover_ms; ///< when the last DHCPDISCOVER with option 80 went out
 #endif
@@ -52,7 +53,8 @@ typedef struct
 #if IDEMIP_ENABLE_DHCP_ANONYMITY
     uint32_t order; ///< the word that gives the options their order (RFC 7844 sec 3.1)
 #endif
-    uint16_t secs; ///< the sec 2 'secs' field, seconds since acquisition began
+    uint16_t secs;     ///< the sec 2 'secs' field, seconds since acquisition began
+    embed_bool counts; ///< the first message of the exchange went out, so @c secs has a start
 #if IDEMIP_ENABLE_DHCP4_RAPID_COMMIT
     embed_bool rapid; ///< a DHCPDISCOVER with option 80 went out, and no lease has followed it
 #endif
@@ -389,6 +391,7 @@ static void dhcp4_halt(uint8_t *work)
     ctx->sent = 0u;
     ctx->retries = 0u;
     ctx->secs = 0u;
+    ctx->counts = EMBED_FALSE;
     // No message waits for its retransmission now, so start has no wait. A caller with a rule for one sets it after.
     ctx->retry_ms = ctx->now_ms;
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->sent_ms, .count = 0u);
@@ -1041,6 +1044,7 @@ static void dhcp4_lease(uint8_t *work, const Dhcp4Opts *o, const uint8_t *msg)
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->expire_ms,
                .count = sent_ms + idemip_ms_from_s(lease));
     ctx->state = IDEMIP_DHCP4_BOUND;
+    ctx->counts = EMBED_FALSE; // the renewal counts from its own first message
     ctx->owed = 0u;
     ctx->sent = 0u;
     ctx->retries = 0u;
@@ -1092,6 +1096,8 @@ static void dhcp4_v6only_stop(uint8_t *work, uint32_t wait_s)
 //
 // RFC 2131 sec 3.1: "The 'requested IP address' option MUST be set to the value of 'yiaddr' in the DHCPOFFER message
 // from the server."
+// RFC 1542 sec 3.3: "The client SHOULD adopt the IP address specified in 'yiaddr' and begin using it as soon as
+// possible."
 static embed_bool dhcp4_offer(uint8_t *work, const Dhcp4Opts *o, const uint8_t *msg)
 {
     Dhcp4Ctx *ctx = DHCP4_CTX(work);
@@ -1315,6 +1321,12 @@ static embed_bool dhcp4_nak(uint8_t *work)
 // One received message. RFC 1542 sec 2.1 discards a message whose 'op' is neither code, sec 4.1 makes
 // 'xid' what a reply is matched on, and sec 4.2 makes 'chaddr' the client's identity when no 'client
 // identifier' was sent. A message that fails any test, or that this state discards, changes nothing.
+//
+// RFC 1542 sec 2.1: "are larger than the minimum size specified by [1] MUST also be accepted."
+// RFC 1542 sec 3.1.2: "A client MUST ignore these bits in all BOOTREPLY messages it receives."
+// RFC 1542 sec 3.4: "MUST NOT interpret the 'giaddr' field of a BOOTREPLY message to be the IP address of an IP
+// router."
+// RFC 1542 sec 3.4: "SHOULD completely ignore the contents of the 'giaddr' field in BOOTREPLY messages."
 static embed_bool dhcp4_take(uint8_t *work)
 {
     Dhcp4Io *io = DHCP4_IO(work);
@@ -1659,6 +1671,31 @@ static size_t dhcp4_opt(uint8_t *work, uint8_t *out, size_t at, uint8_t code, ui
     }
 }
 
+// The 'secs' field of the message that goes out at @p now. The DHCPREQUEST that answers an offer has the value of the
+// DHCPDISCOVER (RFC 2131 sec 3.1).
+//
+// RFC 1542 sec 3.2: "SHOULD represent the elapsed time, in seconds, since the client sent its first BOOTREQUEST
+// message."
+// RFC 1542 sec 3.2: "the 'secs' field of the first BOOTREQUEST message SHOULD be set to zero."
+// RFC 1542 sec 3.2: "Clients SHOULD NOT set the 'secs' field to a value which is constant for all BOOTREQUEST
+// messages."
+static uint16_t dhcp4_count_secs(Dhcp4Ctx *ctx, IdemIpMs now)
+{
+    if (!ctx->counts)
+    {
+        EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->first_ms, .count = now);
+        ctx->counts = EMBED_TRUE;
+    }
+    if (ctx->state != IDEMIP_DHCP4_REQUESTING)
+    {
+        const uint32_t past = idemip_ms_to_s(
+            now - EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->first_ms));
+        // Explicit cast narrows the seconds, which stop at the last value of the field.
+        ctx->secs = (uint16_t)((past < 0xFFFFu) ? past : 0xFFFFu);
+    }
+    return ctx->secs;
+}
+
 // The message the state owes, as RFC 2131 Table 4 and Table 5 give its fields and options. Every
 // octet past the last option is a sec 3.1 pad, left zero by mmgr_buf_zero, and the message spans at
 // least the 300 octets RFC 1542 sec 2.1 checks for.
@@ -1715,6 +1752,19 @@ static size_t dhcp4_opt(uint8_t *work, uint8_t *out, size_t at, uint8_t code, ui
 // client."
 // RFC 4702 sec 3.3: "the client SHOULD include the Client FQDN option in its DHCPREQUEST message"
 // RFC 4702 sec 3.4: "the client SHOULD include the Client FQDN option in its DHCPREQUEST message"
+// RFC 1542 sec 2.2: "MBZ MUST BE ZERO (reserved for future use)"
+// RFC 1542 sec 2.3: "in the 'chaddr' field SHOULD be the same as the ordering used for the ARP protocol"
+// RFC 1542 sec 3.1.1: "it SHOULD set (to 1) the newly-defined BROADCAST flag in the 'flags' field"
+// RFC 1542 sec 3.1.1: "it SHOULD NOT set the BROADCAST flag (i.e., it SHOULD clear the BROADCAST flag to 0)."
+// RFC 1542 sec 3.1.2: "A client MUST set these bits to zero in all BOOTREQUEST messages it generates."
+// RFC 1542 sec 3.3: "the client SHOULD set the 'ciaddr' field to 0.0.0.0."
+// RFC 1542 sec 3.4: "A BOOTP client MUST set the 'giaddr' field to zero (0.0.0.0) in all BOOTREQUEST messages it
+// generates."
+// RFC 1542 sec 3.5: "It is RECOMMENDED that a BOOTP client always fill the first four octets of the 'vend' (vendor
+// information) field" RFC 1542 sec 3.5: "A BOOTP client SHOULD do this even if it has no special information to
+// communicate to the BOOTP server" RFC 1542 sec 3.5: "a BOOTP client SHOULD use the dotted decimal value 99.130.83.99"
+// RFC 1542 sec 3.5: "the octet immediately following the magic cookie SHOULD be set to the 'End' tag (255) and the
+// remaining octets of the 'vend' field SHOULD be set to zero."
 static void dhcp4_write(uint8_t *work)
 {
     Dhcp4Io *io = DHCP4_IO(work);
@@ -1737,7 +1787,9 @@ static void dhcp4_write(uint8_t *work)
     embed_bool want_req_ip = EMBED_FALSE; // option 50
     embed_bool want_hints = EMBED_FALSE;  // options 55 and 57
     embed_bool want_flag = EMBED_FALSE;   // the Figure 2 BROADCAST bit
-    uint16_t secs = ctx->secs;
+    // The clock is the one the last tick or start supplied.
+    const IdemIpMs now_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms);
+    uint16_t secs = dhcp4_count_secs(ctx, now_ms);
     uint32_t dst = 0xFFFFFFFFu; // sec 4.4.4 broadcasts unless the message names the server
 
     switch (type)
@@ -1879,8 +1931,7 @@ static void dhcp4_write(uint8_t *work)
     io->msg_type = type;
 
     // sec 4.4.1 and sec 4.4.5: the client records the local time the message went out, which the
-    // lease expiration is measured from. The clock is the one the last tick or start supplied.
-    const IdemIpMs now_ms = EMBED_CALL(embed_stored_u64_table.get, EmbedStoredU64GetCfg, .stored = &ctx->now_ms);
+    // lease expiration is measured from.
     IdemIpMs next_ms = now_ms + (IdemIpMs)dhcp4_backoff(ctx, io->tick_args.rand);
     EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->sent_ms, .count = now_ms);
     ctx->sent = type;
@@ -2220,6 +2271,7 @@ void idemip_dhcp4_start(uint8_t *work)
     ctx->owed = 0u;
     ctx->sent = 0u;
     ctx->secs = 0u; // Table 5: 'secs' is "0 or seconds since DHCP process started"
+    ctx->counts = EMBED_FALSE;
 #if IDEMIP_ENABLE_DHCP_ANONYMITY
     ctx->order = io->start_args.rand;
 #endif
@@ -2520,6 +2572,7 @@ void idemip_dhcp4_inform(uint8_t *work)
                .count = idemip_ms_extend(&ctx->tick_ms, &ctx->tick_hi, io->start_args.now_ms));
     ctx->offered_ip = io->offered_ip;
     ctx->secs = 0u;
+    ctx->counts = EMBED_FALSE;
     ctx->retries = 0u;
 #if IDEMIP_ENABLE_DHCP_ANONYMITY
     ctx->order = io->start_args.rand;

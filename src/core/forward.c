@@ -320,6 +320,16 @@ static void forward_discard4(uint8_t *work, const Ip4ForwardIo *decision)
 // RFC 1812 sec 5.3.11: "MUST silently discard any packets which are received on that interface but are not addressed to
 // the router"
 // RFC 3168 sec 12: "The CE codepoint in a packet header MUST NOT be reset by a router."
+// RFC 2474 sec 3: "Packets received with an unrecognized codepoint SHOULD be forwarded as if they were marked for the
+// Default behavior"
+// RFC 2474 sec 3: "Such packets MUST NOT cause the network node to malfunction."
+// RFC 2474 sec 4.1: "A 'default' PHB MUST be available in a DS-compliant node."
+// RFC 2474 sec 4.1: "The RECOMMENDED codepoint for the Default PHB is the bit pattern"
+// RFC 2474 sec 4.1: "MUST map to a PHB that meets these specifications."
+// RFC 2474 sec 4.1: "Where a codepoint is not mapped to a standardized or local use PHB, it SHOULD be mapped to the
+// Default PHB."
+// RFC 2474 sec 5: "It is RECOMMENDED that PHB implementations do not introduce any packet re-ordering within a
+// microflow."
 static void forward_ip4(uint8_t *work)
 {
     ForwardIo *const io = FORWARD_IO(work);
@@ -513,6 +523,17 @@ static embed_bool forward_is_open(const Ip6PathArgs *ask, uint8_t from, uint8_t 
 }
 
 // RFC 3168 sec 12: "The CE codepoint in a packet header MUST NOT be reset by a router."
+//
+// RFC 2474 sec 3: "Packets received with an unrecognized codepoint SHOULD be forwarded as if they were marked for the
+// Default behavior"
+// RFC 2474 sec 3: "Such packets MUST NOT cause the network node to malfunction."
+// RFC 2474 sec 4.1: "A 'default' PHB MUST be available in a DS-compliant node."
+// RFC 2474 sec 4.1: "The RECOMMENDED codepoint for the Default PHB is the bit pattern"
+// RFC 2474 sec 4.1: "MUST map to a PHB that meets these specifications."
+// RFC 2474 sec 4.1: "Where a codepoint is not mapped to a standardized or local use PHB, it SHOULD be mapped to the
+// Default PHB."
+// RFC 2474 sec 5: "It is RECOMMENDED that PHB implementations do not introduce any packet re-ordering within a
+// microflow."
 static void forward_ip6(uint8_t *work)
 {
     ForwardIo *const io = FORWARD_IO(work);

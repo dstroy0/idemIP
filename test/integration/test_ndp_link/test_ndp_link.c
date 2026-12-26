@@ -25,6 +25,7 @@ void tearDown(void)
 //
 // RFC 4861 sec 4.3: "MUST NOT be included when the source IP address is the unspecified address."
 // RFC 8504 sec 6.3: "All nodes MUST implement Duplicate Address Detection."
+// RFC 3971 sec 5.3.2: "MUST be selected so that the length of the nonce option is a multiple of 8 octets."
 void test_an_interface_that_comes_up_tests_its_link_local_address(void)
 {
     hosts_up(1u);

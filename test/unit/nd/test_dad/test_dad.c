@@ -1245,9 +1245,11 @@ void test_an_advertisement_between_two_solicitations_is_about_a_tentative_addres
 #if IDEMIP_ENABLE_ND6_ENHANCED_DAD
 // --- RFC 7527, Enhanced Duplicate Address Detection --------------------------
 
-// sec 4.1: the sender "MUST generate a random nonce associated with the interface address, MUST store
+// RFC 7527 sec 4.1: the sender "MUST generate a random nonce associated with the interface address, MUST store
 // the nonce internally, and MUST include the nonce in the Nonce option included in the NS(DAD)", and
-// sec 4: "each Enhanced DAD probe uses a different nonce".
+// RFC 7527 sec 4: "each Enhanced DAD probe uses a different nonce".
+//
+// RFC 3971 sec 5.3.2: "The length of the random number MUST be at least 6 bytes."
 void test_each_solicitation_carries_the_nonce_of_its_tick(void)
 {
     bind_cfg(work_a, &g_cfg_three);
@@ -1286,8 +1288,11 @@ void test_a_tick_without_a_nonce_is_refused(void)
     TEST_ASSERT_FALSE(IO(work_a)->send_ns);
 }
 
-// sec 4.2: "If a match is found, the node SHOULD log a system management message, SHOULD update any
+// RFC 7527 sec 4.2: "If a match is found, the node SHOULD log a system management message, SHOULD update any
 // statistics counter, and MUST drop the received message." The address stays tentative.
+//
+// RFC 3971 sec 5.3.3: "the sender MUST store the nonce internally so that it can recognize any replies containing that
+// particular nonce."
 void test_a_solicitation_with_a_nonce_this_node_sent_is_its_own_come_back(void)
 {
     bind_cfg(work_a, &g_cfg_one);

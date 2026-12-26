@@ -564,6 +564,51 @@ void test_a_router_leaves_the_congestion_mark(void)
 #endif
 }
 
+// This router has one behavior, the Default one of RFC 2474 sec 4.1. A packet with each of the 64 codepoints goes on by
+// it, and with the codepoint that it came with.
+//
+// RFC 2474 sec 3: "Packets received with an unrecognized codepoint SHOULD be forwarded as if they were marked for the
+// Default behavior"
+// RFC 2474 sec 3: "Such packets MUST NOT cause the network node to malfunction."
+// RFC 2474 sec 4.1: "A 'default' PHB MUST be available in a DS-compliant node."
+// RFC 2474 sec 4.1: "The RECOMMENDED codepoint for the Default PHB is the bit pattern"
+// RFC 2474 sec 4.1: "MUST map to a PHB that meets these specifications."
+// RFC 2474 sec 4.1: "Where a codepoint is not mapped to a standardized or local use PHB, it SHOULD be mapped to the
+// Default PHB."
+// RFC 2474 sec 5: "It is RECOMMENDED that PHB implementations do not introduce any packet re-ordering within a
+// microflow."
+void test_a_router_leaves_each_codepoint(void)
+{
+    unsigned index = 0u;
+    for (unsigned codepoint = 0u; codepoint < 64u; codepoint++)
+    {
+        // Explicit cast narrows the six bits, which are at the top of the octet
+        const uint8_t field = (uint8_t)(codepoint << 2);
+        if (index + 2u > ROUTER_LOG)
+        {
+            r_logged = 0u;
+            r_room[1] = 100u;
+            index = 0u;
+        }
+#if IDEMIP_ENABLE_IPV4
+        uint8_t *const ip4 = r_datagram4(R4_HOST0, R4_HOST1, 0u, 100u);
+        idemip_ip4_set_tos(ip4, field);
+        idemip_ip4_recksum(ip4);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+        TEST_ASSERT_EQUAL_HEX8(field, idemip_ip4_tos(r_sent(index, 1u, r_host_mac[1])));
+        index++;
+#endif
+#if IDEMIP_ENABLE_IPV6
+        uint8_t *const ip6 = r_packet6(r6_host[0], r6_host[1], 100u);
+        ip6[0] = (uint8_t)(0x60u | (field >> 4));
+        ip6[1] = (uint8_t)(field << 4);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, from(0u));
+        TEST_ASSERT_EQUAL_HEX8(field, idemip_ip6_traffic_class(r_sent(index, 1u, r_host_mac[1])));
+        index++;
+#endif
+    }
+}
+
 // RFC 4007 sec 9: a packet with a link-local destination stays on the link that it came on. The two links have a
 // neighbor with one address here, and the packet goes to the one of its own link.
 void test_a_link_local_destination_is_on_the_link_of_the_packet(void)

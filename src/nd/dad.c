@@ -323,6 +323,9 @@ static void dad_pass(uint8_t *work, uint8_t index, IdemIpMs now)
 // MUST store the nonce internally, and MUST include the nonce in the Nonce option included in the
 // NS(DAD)". The count of solicitations sent holds at its ceiling, since the rounds of sec 4.1 have no
 // last one while the link loops them back.
+// RFC 3971 sec 5.3.2: "The length of the random number MUST be at least 6 bytes."
+// RFC 3971 sec 5.3.3: "the sender MUST store the nonce internally so that it can recognize any replies containing that
+// particular nonce."
 static void dad_send(uint8_t *work, uint8_t index, IdemIpMs now)
 {
     DadIo *io = DAD_IO(work);

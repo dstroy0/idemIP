@@ -671,6 +671,7 @@ static void ndp_advert(uint8_t *work, uint8_t index, const uint8_t *dst, uint8_t
 //
 // RFC 4861 sec 4.3: "It MUST be initialized to zero by the sender and MUST be ignored by the receiver."
 // RFC 4861 sec 4.3: "MUST NOT be included when the source IP address is the unspecified address."
+// RFC 3971 sec 5.3.2: "MUST be selected so that the length of the nonce option is a multiple of 8 octets."
 static embed_bool ndp_probe(uint8_t *work, uint8_t index, const uint8_t *nonce)
 {
     const NdpCtx *const ctx = NDP_CTX(work);
