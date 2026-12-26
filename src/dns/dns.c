@@ -954,6 +954,26 @@ static embed_bool dns_is_link_local(const char *name, size_t text)
     return (embed_bool)(at == len);
 }
 
+// The ID of a new question: the one that the caller drew, or the next one that no question in flight has.
+//
+// RFC 7766 sec 6.2.1: "clients MUST NOT reuse the DNS Message ID of an in-flight query on that connection in order to
+// avoid Message ID collisions."
+static uint16_t dns_own_id(uint8_t *work, uint16_t drawn)
+{
+    uint16_t id = drawn;
+    uint8_t i = 0u;
+    while (i < IDEMIP_DNS_QUERIES)
+    {
+        const DnsQuery *const q = DNS_QUERY_AT(work, i);
+        const embed_bool out = (embed_bool)(q->state == IDEMIP_DNS_QUERY_NEW || q->state == IDEMIP_DNS_QUERY_SENT);
+        const embed_bool taken = (embed_bool)(out && q->id == id);
+        // Explicit casts keep the ID in its 16 bits and the index in its 8. A new ID starts the walk again.
+        id = (uint16_t)(taken ? id + 1u : id);
+        i = (uint8_t)(taken ? 0u : i + 1u);
+    }
+    return id;
+}
+
 // RFC 3927 sec 1.4: "DNS clients MUST NOT send DNS queries for any name that falls within the "254.169.in-addr.arpa."
 // domain."
 //
@@ -1039,7 +1059,7 @@ static void dns_query_register(uint8_t *work)
     DnsQuery *q = DNS_QUERY_AT(work, slot);
     *q = (DnsQuery){0};
     q->row = row;
-    q->id = a->xid;
+    q->id = dns_own_id(work, a->xid);
     q->src_port = a->src_port;
     q->type = a->type;
     q->qclass = (uint16_t)IDEMIP_DNS_CLASS_IN;
@@ -1209,6 +1229,13 @@ void idemip_dns_lookup(uint8_t *work)
  *
  * RFC 1123 sec 6.1.3.3: "The resolver MUST implement retransmission controls to insure that it does not waste
  * communication bandwidth,"
+ *
+ * RFC 6891 sec 6.2.3: "The requestor SHOULD place a value in this field that it can actually receive."
+ *
+ * RFC 6891 sec 6.2.3: "a requestor SHOULD NOT choose a value that will cause fragmentation."
+ *
+ * RFC 6891 sec 6.2.3: "Implementations SHOULD use their largest configured or implemented values as a starting point in
+ * an EDNS transaction in the absence of previous knowledge about the destination server."
  */
 static void dns_build_query(uint8_t *work)
 {
@@ -1393,6 +1420,9 @@ void idemip_dns_build(uint8_t *work)
  * "clients MUST match responses to outstanding queries on the same TCP connection using the Message
  * ID", and "the client MUST match the QNAME, QCLASS, and QTYPE fields". The connection holds the
  * local port, so the question's source port is not compared.
+ *
+ * RFC 7766 sec 7: "Stub and recursive resolvers MUST be able to process responses that arrive in a different order than
+ * that in which the requests were sent, regardless of the transport protocol in use."
  */
 static uint8_t dns_match(uint8_t *work, const uint8_t *msg, size_t len)
 {
@@ -1574,6 +1604,8 @@ static embed_bool dns_record_skip(const uint8_t *msg, size_t len, size_t *at, si
  * "MUST be 0 (root domain)". A second OPT record, an OPT record with another owner, or a record past
  * the end of the message makes the response FALSE. The walk steps over the answer and authority
  * sections first, @p skip records in all.
+ *
+ * RFC 6891 sec 6.1.2: "Any OPTION-CODE values not understood by a responder or requestor MUST be ignored."
  */
 static embed_bool dns_opt_read(const uint8_t *msg, size_t len, size_t at, uint32_t skip, uint16_t arcount, uint8_t *ext,
                                embed_bool *seen)
@@ -1622,6 +1654,8 @@ static embed_bool dns_opt_read(const uint8_t *msg, size_t len, size_t at, uint32
  *
  * RFC 1123 sec 6.1.3.2: "Truncated responses MUST NOT be saved (cached) and later used in such a way that the fact that
  * they are truncated is lost."
+ *
+ * RFC 6891 sec 7: "fall back gracefully to unextended DNS when needed."
  */
 static void dns_take(uint8_t *work)
 {

@@ -342,6 +342,9 @@ static embed_bool rslv_ask_waits(uint8_t *work)
 
 // The connection is no more the one of the questions. Each question that has no reply yet goes on to its next try, as
 // RFC 7766 sec 6.2.4 has it.
+//
+// RFC 7766 sec 6.2.4: "DNS clients SHOULD retry unanswered queries if the connection closes before receiving all
+// outstanding responses."
 static void rslv_leave(uint8_t *work, ResolverHold hold)
 {
     ResolverCtx *const ctx = RSLV_CTX(work);
@@ -410,6 +413,10 @@ static embed_bool rslv_connection(uint8_t *work, uint16_t pcb)
     return EMBED_TRUE;
 }
 
+// RFC 7766 sec 6.2.3: "DNS clients MUST take care to minimise the idle time of established DNS-over-TCP sessions made
+// to any individual server."
+//
+// RFC 7766 sec 6.2.3: "DNS clients SHOULD close the TCP connection of an idle session,"
 static embed_bool rslv_connections(uint8_t *work)
 {
     const ResolverCtx *const ctx = RSLV_CTX(work);
@@ -485,6 +492,13 @@ static embed_bool rslv_open(uint8_t *work, uint16_t port)
 
 // Whether the connection is one to the server of the question in hand. One that had this question already and gave no
 // reply is as good as none.
+//
+// RFC 7766 sec 5: "If the resolver already has an open TCP connection to the server, it SHOULD reuse this connection."
+// RFC 7766 sec 6.2.1: "both clients and servers SHOULD support connection reuse by sending multiple queries and
+// responses over a single persistent TCP connection."
+// RFC 7766 sec 6.2.2: "there SHOULD be no more than one connection for regular queries,"
+// RFC 7766 sec 6.2.2: "It is RECOMMENDED that for any given client/server interaction there SHOULD be no more than one
+// connection for regular queries,"
 static embed_bool rslv_is_same(uint8_t *work, uint8_t query)
 {
     const ResolverCtx *const ctx = RSLV_CTX(work);
@@ -497,6 +511,15 @@ static embed_bool rslv_is_same(uint8_t *work, uint8_t query)
 //
 // RFC 1123 sec 6.1.3.2: "DNS resolvers and recursive servers MUST support UDP, and SHOULD support TCP, for sending
 // (non-zone-transfer) queries."
+// RFC 7766 sec 1: "support for TCP is henceforth a REQUIRED part of a full DNS protocol implementation."
+// RFC 7766 sec 5: "MUST support TCP since to do otherwise would limit the interoperability between their own clients
+// and upstream servers."
+// RFC 7766 sec 6.2.1.1: "DNS clients SHOULD pipeline their queries."
+// RFC 7766 sec 6.2.1.1: "it SHOULD NOT wait for an outstanding reply before sending the next query."
+// RFC 7766 sec 6.2.1.1: "Clients SHOULD treat TCP and UDP equivalently when considering the time at which to send a
+// particular query."
+// RFC 7766 sec 8: "DNS clients and servers SHOULD pass the two-octet length field, and the message described by that
+// length field, to the TCP layer at the same time"
 static void rslv_ask_tcp(uint8_t *work, uint8_t query)
 {
     ResolverCtx *const ctx = RSLV_CTX(work);
@@ -638,6 +661,7 @@ static void rslv_checksum(uint8_t *work, const uint8_t *local)
 // (non-zone-transfer) queries."
 // RFC 1123 sec 6.1.3.2: "a DNS resolver or server that is sending a non-zone-transfer query MUST send a UDP query
 // first."
+// RFC 7766 sec 5: "All general-purpose DNS implementations MUST support both UDP and TCP transport."
 static embed_bool rslv_ask(uint8_t *work, uint8_t query)
 {
     ResolverCtx *const ctx = RSLV_CTX(work);

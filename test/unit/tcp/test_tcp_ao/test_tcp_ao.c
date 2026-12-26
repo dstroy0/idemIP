@@ -255,6 +255,9 @@ static void check_wiped(void)
 // The TCP checksum of each IPv4 packet in the RFC is not the sum of its octets, and that of each IPv6 packet is. The
 // MAC has the checksum at zero, so it is good in both. For IPv4 the test thus sums the segment, which must come to
 // zero.
+//
+// RFC 5925 sec 1.2: "TCP-AO SHOULD be implemented where the protection afforded by TCP authentication is needed,"
+// RFC 5925 sec 7.4: "TCP-AO MUST be the last TCP option processed on outgoing segments,"
 void test_sign_gives_each_packet_of_rfc_9235(void)
 {
     for (size_t i = 0u; i < sizeof g_packets / sizeof g_packets[0]; i++)
@@ -306,6 +309,9 @@ void test_check_takes_each_packet_of_rfc_9235(void)
 
 // The MAC covers each octet but the checksum, so no segment with one other bit is good. RFC 9235 sec 8.4 names the
 // parts that an implementation can miss.
+//
+// RFC 5925 sec 1.2: "TCP-AO SHOULD be implemented where the protection afforded by TCP authentication is needed,"
+// RFC 5925 sec 7.3: "TCP segments whose TCP-AO does not validate MUST be silently discarded."
 void test_no_bit_of_a_packet_can_change(void)
 {
     for (size_t i = 0u; i < sizeof g_packets / sizeof g_packets[0]; i++)
@@ -516,6 +522,7 @@ void test_a_syn_on_a_connection_moves_no_state(void)
     TEST_ASSERT_EQUAL_UINT32(p->client_isn - 100u, g_state.rcv_seq);
 }
 
+// RFC 5925 sec 7.1: "MUST be augmented so that an MKT can be configured."
 void test_open_starts_the_option_where_a_key_matches(void)
 {
     const AoPacket *const p = packet("4.1.1");
@@ -567,6 +574,15 @@ static void two_keys(embed_bool at_server)
     TEST_ASSERT_EQUAL_UINT8(1u, io()->index);
 }
 
+// RFC 5925 sec 3.3: "An outgoing TCP segment MUST match at most one desired MKT, indicated by the segment's socket
+// pair."
+//
+// RFC 5925 sec 4: "Every TCP connection in a non-IDLE state MUST have at most one current_key specified."
+// RFC 5925 sec 4: "Each TCP connection in a non-IDLE state MUST have at most one rnext_key specified."
+// RFC 5925 sec 7.1: "TCP STATUS SHOULD be augmented to allow the MKTs of a current or pending connection to be read
+// (for confirmation)."
+// RFC 5925 sec 7.1: "MUST be augmented so that the preferred outgoing MKT (current_key) and/or the preferred incoming
+// MKT (rnext_key) of a connection can be indicated."
 void test_select_changes_the_keys_of_a_connection(void)
 {
     if (IDEMIP_TCP_AO_KEYS < 2u)
@@ -608,6 +624,10 @@ void test_select_changes_the_keys_of_a_connection(void)
 }
 
 // sec 7.5 step 2.e: the RNextKeyID of a good segment moves the key that signs, where the key is there.
+//
+// RFC 5925 sec 4: "Every TCP connection in a non-IDLE state MUST have at most one current_key specified."
+// RFC 5925 sec 7.1: "MUST be augmented so that the KeyID and RNextKeyID of a recently received segment is available to
+// the user out of band"
 void test_the_next_key_of_the_peer_moves_the_current_key(void)
 {
     if (IDEMIP_TCP_AO_KEYS < 2u)
@@ -658,6 +678,15 @@ static void set_options(const uint8_t *octets, size_t len)
 }
 
 // sec 2.2 and sec 7.5, each segment that must go, with the reason for it.
+//
+// RFC 5925 sec 2.2: "An endpoint MUST NOT use TCP-AO for the same connection in which TCP MD5 is used."
+// RFC 5925 sec 2.2: "When both options appear, TCP MUST silently discard the segment."
+// RFC 5925 sec 2.2: "A single TCP segment MUST NOT have more than one TCP-AO in its options sequence."
+// RFC 5925 sec 2.2: "When multiple TCP-AOs appear, TCP MUST discard the segment."
+// RFC 5925 sec 2.2: "The Length value MUST be greater than or equal to 4."
+// RFC 5925 sec 2.2: "When the Length value is less than 4, TCP MUST discard the segment."
+// RFC 5925 sec 2.2: "The Length value MUST be consistent with the TCP header length."
+// RFC 5925 sec 2.2: "When the Length value is invalid, TCP MUST discard the segment."
 void test_a_bad_option_drops_the_segment(void)
 {
     static const uint8_t two[] = {29u, 4u, CLIENT_ID, SERVER_ID, 29u, 4u, CLIENT_ID, SERVER_ID};
@@ -713,6 +742,13 @@ void test_a_bad_option_drops_the_segment(void)
 }
 
 // sec 7.3: a segment with the option and no key for its pair is good by default, and the policy can discard it.
+//
+// RFC 5925 sec 7.3: "All TCP segments MUST be checked against the set of MKTs for matching TCP connection identifiers."
+// RFC 5925 sec 7.3: "A TCP-AO implementation MUST allow for configuration of the behavior of segments with TCP-AO but
+// that do not match an MKT."
+// RFC 5925 sec 7.3: "The initial default of this configuration SHOULD be to silently accept such connections."
+// RFC 5925 sec 7.3: "Silent discard events SHOULD be signaled to the user as a warning,"
+// RFC 5925 sec 7.3: "Both warnings, if available, MUST be accessible via the STATUS interface."
 void test_the_policy_says_what_an_unmatched_option_is(void)
 {
     (void)at_the_receiver("4.1.1");
@@ -749,6 +785,12 @@ void test_a_key_does_not_change_a_connection_without_the_option(void)
 // --- the keys ----------------------------------------------------------------
 
 // The pair of a segment against the parts of a connection identifier: sec 3.1 has a range or a wildcard for each part.
+//
+// RFC 5925 sec 3.3: "such information MUST NOT include values in any TCP option fields."
+// RFC 5925 sec 3.3: "An incoming TCP segment including TCP-AO MUST match exactly one MKT, indicated solely by the
+// segment's socket pair and its TCP-AO KeyID."
+// RFC 5925 sec 7.1: "TCP STATUS SHOULD be augmented to allow the MKTs of a current or pending connection to be read
+// (for confirmation)."
 void test_a_key_matches_by_each_part_of_its_connection_identifier(void)
 {
     static const uint8_t near4[4] = {10u, 11u, 8u, 1u}; // the same first 20 bits as 10.11.12.13, and no more than 21
@@ -793,6 +835,14 @@ void test_a_key_matches_by_each_part_of_its_connection_identifier(void)
 }
 
 // sec 3.1: "The IDs of MKTs MUST NOT overlap where their TCP connection identifiers overlap."
+//
+// RFC 5925 sec 3.1: "MKT IDs MUST support any value, 0-255 inclusive."
+// RFC 5925 sec 3.1: "IDs MUST NOT be assumed to be randomly assigned."
+// RFC 5925 sec 3.1: "Components of an MKT MUST NOT change during a connection."
+// RFC 5925 sec 3.3: "An outgoing TCP segment MUST match at most one desired MKT, indicated by the segment's socket
+// pair."
+// RFC 5925 sec 7.1: "TCP STATUS SHOULD be augmented to allow the MKTs of a current or pending connection to be read
+// (for confirmation)."
 void test_add_refuses_an_id_that_overlaps(void)
 {
     static const uint8_t other4[4] = {10u, 12u, 12u, 13u};
@@ -859,6 +909,11 @@ void test_add_refuses_a_bad_operand(void)
     }
 }
 
+// RFC 5925 sec 7.1: "A TCP-AO implementation MUST allow the set of MKTs for ongoing TCP connections (i.e., not in the
+// CLOSED state) to be modified."
+//
+// RFC 5925 sec 7.1: "TCP STATUS SHOULD be augmented to allow the MKTs of a current or pending connection to be read
+// (for confirmation)."
 void test_a_full_table_is_busy_and_a_remove_frees_a_place(void)
 {
     TcpAoKeyArgs args = rfc_key(packet("4.1.1"), EMBED_TRUE);

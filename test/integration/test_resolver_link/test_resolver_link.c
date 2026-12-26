@@ -438,6 +438,7 @@ static void know_the_server(void)
 // RFC 1123 sec 6.1.3.2: "DNS resolvers and recursive servers MUST support UDP, and SHOULD support TCP, for sending
 // (non-zone-transfer) queries."
 // RFC 1123 sec 6.1.4.2: "Hosts MUST provide an interface to the DNS for all application programs running on the host."
+// RFC 7766 sec 5: "All general-purpose DNS implementations MUST support both UDP and TCP transport."
 void test_a_name_has_the_answer_of_the_server_of_the_lease(void)
 {
     static const uint8_t wire[] = {4u, 'h', 'o', 's', 't', 7u, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0u};
@@ -831,6 +832,10 @@ static void all_end(void)
 // (non-zone-transfer) queries."
 // RFC 1123 sec 6.1.3.2: "a DNS resolver or server that is sending a non-zone-transfer query MUST send a UDP query
 // first."
+// RFC 7766 sec 1: "support for TCP is henceforth a REQUIRED part of a full DNS protocol implementation."
+// RFC 7766 sec 5: "All general-purpose DNS implementations MUST support both UDP and TCP transport."
+// RFC 7766 sec 8: "DNS clients and servers SHOULD pass the two-octet length field, and the message described by that
+// length field, to the TCP layer at the same time"
 void test_a_truncated_answer_comes_over_tcp(void)
 {
 #if IDEMIP_ENABLE_TCP
@@ -859,6 +864,23 @@ void test_a_truncated_answer_comes_over_tcp(void)
 //
 // RFC 1123 sec 6.1.3.1: "A name resolver SHOULD be able to multiplex concurrent requests if the host supports
 // concurrent processes."
+// RFC 7766 sec 5: "If the resolver already has an open TCP connection to the server, it SHOULD reuse this connection."
+// RFC 7766 sec 6.2.1: "both clients and servers SHOULD support connection reuse by sending multiple queries and
+// responses over a single persistent TCP connection."
+// RFC 7766 sec 6.2.1.1: "DNS clients SHOULD pipeline their queries."
+// RFC 7766 sec 6.2.1.1: "it SHOULD NOT wait for an outstanding reply before sending the next query."
+// RFC 7766 sec 6.2.1.1: "Clients SHOULD treat TCP and UDP equivalently when considering the time at which to send a
+// particular query."
+// RFC 7766 sec 6.2.2: "DNS clients MUST take care to minimize the number of concurrent TCP connections made to any
+// individual server."
+// RFC 7766 sec 6.2.2: "there SHOULD be no more than one connection for regular queries,"
+// RFC 7766 sec 6.2.3: "DNS clients MUST take care to minimise the idle time of established DNS-over-TCP sessions made
+// to any individual server."
+// RFC 7766 sec 6.2.3: "DNS clients SHOULD close the TCP connection of an idle session,"
+// RFC 7766 sec 7: "Stub and recursive resolvers MUST be able to process responses that arrive in a different order than
+// that in which the requests were sent, regardless of the transport protocol in use."
+// RFC 7766 sec 6.2.2: "It is RECOMMENDED that for any given client/server interaction there SHOULD be no more than one
+// connection for regular queries,"
 void test_two_questions_go_over_one_connection(void)
 {
 #if IDEMIP_ENABLE_TCP
@@ -937,6 +959,10 @@ void test_a_connection_that_closes_early_has_a_successor(void)
 }
 
 // RFC 1123 sec 6.1.3.3 has the soft error for a question over TCP too.
+//
+// RFC 7766 sec 6.2.3: "DNS clients MUST take care to minimise the idle time of established DNS-over-TCP sessions made
+// to any individual server."
+// RFC 7766 sec 6.2.3: "DNS clients SHOULD close the TCP connection of an idle session,"
 void test_a_server_that_says_nothing_over_tcp(void)
 {
 #if IDEMIP_ENABLE_TCP

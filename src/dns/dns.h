@@ -449,7 +449,8 @@ typedef struct
  * @var DnsIo::dst_zone    that server's RFC 4007 zone index
  * @var DnsIo::dst_port    that server's port
  * @var DnsIo::src_port    the port the question goes out of
- * @var DnsIo::xid         the ID build wrote, or input matched
+ * @var DnsIo::xid         the ID build wrote, or input matched. On query, the ID that the question has: @ref
+ *                         DnsQueryArgs::xid, or the next one that no question in flight has (RFC 7766 sec 6.2.1)
  * @var DnsIo::failed      the question this lookup names gave up. RFC 1123 sec 6.1.3.3 (2): "After a
  *                         query has been retransmitted several times without a response, an
  *                         implementation MUST give up and return a soft error to the application."

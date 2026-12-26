@@ -1657,6 +1657,11 @@ static void d_tcp_reply(uint8_t *work, uint16_t pcb)
 // RFC 5925 sec 7.5: "TCP-AO MUST be the first TCP option processed on incoming segments", so this runs behind the
 // checksum and ahead of each state. A held segment has its parameters in the TCB that tcp_pcb loaded, and one with no
 // TCB gets new ones. @return false for a segment to discard.
+//
+// RFC 5925 sec 7.3: "All TCP segments MUST be checked against the set of MKTs for matching TCP connection identifiers."
+// RFC 5925 sec 7.3: "TCP segments whose TCP-AO does not validate MUST be silently discarded."
+// RFC 5925 sec 7.5: "TCP-AO checks MUST be performed for all incoming SYNs to avoid accepting SYNs lacking TCP-AO where
+// required."
 static embed_bool d_tcp_ao_check(uint8_t *work, const uint8_t *local_ip, const uint8_t *remote_ip, uint8_t ip_version,
                                  embed_bool held)
 {
@@ -2571,6 +2576,8 @@ typedef struct
 // purpose."
 // RFC 1122 sec 3.2.2.1: "MUST therefore be interpreted as only a hint, not proof, that the specified destination is
 // unreachable"
+// RFC 5925 sec 7.8: "A TCP-AO implementation SHOULD allow whether such ICMPs are ignored to be configured on a
+// per-connection basis."
 static void d_tcp_icmp(uint8_t *work, const DispatchQuote *quote)
 {
     DispatchCtx *const ctx = D_CTX(work);

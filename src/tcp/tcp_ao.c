@@ -164,6 +164,7 @@ typedef struct
     uint8_t ip_version;
 } TcpAoPair;
 
+// RFC 5925 sec 3.3: "such information MUST NOT include values in any TCP option fields."
 static embed_bool tcp_ao_matches(const TcpAoKey *key, const TcpAoPair *pair)
 {
     if (key->ip_version != pair->ip_version)
@@ -189,6 +190,11 @@ typedef enum
 } TcpAoBy;
 
 // The key of a pair with an ID. The rule of add has one key at most match.
+//
+// RFC 5925 sec 3.3: "An outgoing TCP segment MUST match at most one desired MKT, indicated by the segment's socket
+// pair."
+// RFC 5925 sec 3.3: "An incoming TCP segment including TCP-AO MUST match exactly one MKT, indicated solely by the
+// segment's socket pair and its TCP-AO KeyID."
 static const TcpAoKey *tcp_ao_find(uint8_t *work, const TcpAoPair *pair, TcpAoBy by, uint8_t id)
 {
     const TcpAoCtx *const ctx = TCP_AO_CTX(work);
@@ -208,6 +214,8 @@ static const TcpAoKey *tcp_ao_find(uint8_t *work, const TcpAoPair *pair, TcpAoBy
 }
 
 // Whether one connection can match both a key and the operands of an add.
+//
+// RFC 5925 sec 3.1: "IDs MUST NOT be assumed to be randomly assigned."
 static embed_bool tcp_ao_overlaps(const TcpAoKey *key, const TcpAoKeyArgs *a)
 {
     if (key->ip_version != a->ip_version ||
@@ -373,6 +381,14 @@ typedef struct
 // RFC 5925 sec 2.2: a second option, a length below 4, a length past the header, and an MD5 option beside this one each
 // discard the segment. An option that another one hides behind a bad length is not found, and the segment then has
 // none.
+//
+// RFC 5925 sec 2.2: "An endpoint MUST NOT use TCP-AO for the same connection in which TCP MD5 is used."
+// RFC 5925 sec 2.2: "When both options appear, TCP MUST silently discard the segment."
+// RFC 5925 sec 2.2: "A single TCP segment MUST NOT have more than one TCP-AO in its options sequence."
+// RFC 5925 sec 2.2: "When multiple TCP-AOs appear, TCP MUST discard the segment."
+// RFC 5925 sec 2.2: "The Length value MUST be greater than or equal to 4."
+// RFC 5925 sec 2.2: "When the Length value is less than 4, TCP MUST discard the segment."
+// RFC 5925 sec 2.2: "The Length value MUST be consistent with the TCP header length."
 static TcpAoFound tcp_ao_scan(const uint8_t *seg)
 {
     TcpAoFound found = {0};
@@ -467,6 +483,9 @@ static embed_bool tcp_ao_numbers(const TcpAoSegArgs *a, TcpAoSeen *seen)
 
 // The state after a valid segment. A SYN on a connection that has the IRS moves nothing, because anyone can send an old
 // one again.
+//
+// RFC 5925 sec 7.1: "MUST be augmented so that the KeyID and RNextKeyID of a recently received segment is available to
+// the user out of band"
 static void tcp_ao_learn(uint8_t *work, const TcpAoPair *pair, const TcpAoKey *key, const TcpAoSeen *seen)
 {
     const TcpAoSegArgs *const a = &TCP_AO_IO(work)->seg_args;
@@ -503,6 +522,10 @@ static void tcp_ao_learn(uint8_t *work, const TcpAoPair *pair, const TcpAoKey *k
     }
 }
 
+// RFC 5925 sec 7.3: "All TCP segments MUST be checked against the set of MKTs for matching TCP connection identifiers."
+//
+// RFC 5925 sec 7.3: "TCP segments whose TCP-AO does not validate MUST be silently discarded."
+// RFC 5925 sec 7.3: "The initial default of this configuration SHOULD be to silently accept such connections."
 static IdemIpTcpAoVerdict tcp_ao_judge(uint8_t *work)
 {
     const TcpAoSegArgs *const a = &TCP_AO_IO(work)->seg_args;
@@ -592,6 +615,8 @@ void idemip_tcp_ao_clear(uint8_t *work)
     TCP_AO_IO(work)->status = IDEMIP_OK;
 }
 
+// RFC 5925 sec 7.3: "A TCP-AO implementation MUST allow for configuration of the behavior of segments with TCP-AO but
+// that do not match an MKT."
 void idemip_tcp_ao_policy(uint8_t *work)
 {
     if (!work)
@@ -610,6 +635,9 @@ void idemip_tcp_ao_policy(uint8_t *work)
 #endif
 }
 
+// RFC 5925 sec 3.1: "MKT IDs MUST support any value, 0-255 inclusive."
+//
+// RFC 5925 sec 3.1: "Components of an MKT MUST NOT change during a connection."
 void idemip_tcp_ao_add(uint8_t *work)
 {
     if (!work)
@@ -674,6 +702,8 @@ void idemip_tcp_ao_add(uint8_t *work)
 #endif
 }
 
+// RFC 5925 sec 7.1: "A TCP-AO implementation MUST allow the set of MKTs for ongoing TCP connections (i.e., not in the
+// CLOSED state) to be modified."
 void idemip_tcp_ao_remove(uint8_t *work)
 {
     if (!work)
@@ -693,6 +723,8 @@ void idemip_tcp_ao_remove(uint8_t *work)
 #endif
 }
 
+// RFC 5925 sec 7.1: "TCP STATUS SHOULD be augmented to allow the MKTs of a current or pending connection to be read
+// (for confirmation)."
 void idemip_tcp_ao_info(uint8_t *work)
 {
     if (!work)
@@ -718,6 +750,7 @@ void idemip_tcp_ao_info(uint8_t *work)
 #endif
 }
 
+// RFC 5925 sec 7.1: "MUST be augmented so that an MKT can be configured."
 void idemip_tcp_ao_open(uint8_t *work)
 {
     if (!work)
@@ -745,6 +778,11 @@ void idemip_tcp_ao_open(uint8_t *work)
 #endif
 }
 
+// RFC 5925 sec 4: "Every TCP connection in a non-IDLE state MUST have at most one current_key specified."
+//
+// RFC 5925 sec 4: "Each TCP connection in a non-IDLE state MUST have at most one rnext_key specified."
+// RFC 5925 sec 7.1: "MUST be augmented so that the preferred outgoing MKT (current_key) and/or the preferred incoming
+// MKT (rnext_key) of a connection can be indicated."
 void idemip_tcp_ao_select(uint8_t *work)
 {
     if (!work)
@@ -767,6 +805,9 @@ void idemip_tcp_ao_select(uint8_t *work)
 #endif
 }
 
+// RFC 5925 sec 1.2: "TCP-AO SHOULD be implemented where the protection afforded by TCP authentication is needed,"
+//
+// RFC 5925 sec 7.4: "TCP-AO MUST be the last TCP option processed on outgoing segments,"
 void idemip_tcp_ao_sign(uint8_t *work)
 {
     if (!work)
@@ -832,6 +873,10 @@ void idemip_tcp_ao_sign(uint8_t *work)
 #endif
 }
 
+// RFC 5925 sec 1.2: "TCP-AO SHOULD be implemented where the protection afforded by TCP authentication is needed,"
+//
+// RFC 5925 sec 7.3: "Silent discard events SHOULD be signaled to the user as a warning,"
+// RFC 5925 sec 7.3: "Both warnings, if available, MUST be accessible via the STATUS interface."
 void idemip_tcp_ao_check(uint8_t *work)
 {
     if (!work)

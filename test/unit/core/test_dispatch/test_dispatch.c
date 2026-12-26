@@ -5941,6 +5941,10 @@ static void ao_load(uint16_t pcb)
 
 // A passive OPEN with a key: the SYN, the ACK and the data each have a MAC, and the TCB holds the parameters. A reset
 // or data without a MAC does nothing, which is what the option is for.
+//
+// RFC 5925 sec 7.3: "All TCP segments MUST be checked against the set of MKTs for matching TCP connection identifiers."
+// RFC 5925 sec 7.3: "TCP segments whose TCP-AO does not validate MUST be silently discarded."
+// RFC 5925 sec 7.5: "TCP-AO MUST be the first TCP option processed on incoming segments,"
 void test_a_connection_with_the_option_takes_signed_segments_alone(void)
 {
     const TcpPcbIo *tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);

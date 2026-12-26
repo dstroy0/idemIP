@@ -725,6 +725,38 @@ void test_query_takes_any_id_in_the_full_range(void)
     TEST_ASSERT_EQUAL_UINT16(0xFFFFu, IDEMIP_DNS_IO(work_a)->xid);
 }
 
+// RFC 7766 sec 6.2.1: "clients MUST NOT reuse the DNS Message ID of an in-flight query on that connection in order to
+// avoid Message ID collisions." The caller draws each ID, and a draw can give the one of a question that is out.
+void test_two_questions_that_are_out_have_two_ids(void)
+{
+    static const char *const names[] = {"a.example", "b.example", "c.example", "d.example"};
+    uint16_t ids[4];
+    bind_ok(work_a, &g_cfg);
+    server_at(work_a, 0u, g_v4);
+    for (size_t i = 0u; i < 4u; i++)
+    {
+        IDEMIP_DNS_IO(work_a)->query_args.name = names[i];
+        IDEMIP_DNS_IO(work_a)->query_args.type = IDEMIP_DNS_TYPE_A;
+        IDEMIP_DNS_IO(work_a)->query_args.xid = 0xFFFFu;
+        IDEMIP_DNS_IO(work_a)->query_args.src_port = (uint16_t)(SPORT + i);
+        Dns.query(work_a);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+        ids[i] = IDEMIP_DNS_IO(work_a)->xid;
+        for (size_t j = 0u; j < i; j++)
+        {
+            TEST_ASSERT_TRUE_MESSAGE(ids[j] != ids[i], "two questions have one ID");
+        }
+    }
+    TEST_ASSERT_EQUAL_HEX16(0xFFFFu, ids[0]);
+    // The ID of a question that ended is free.
+    IDEMIP_DNS_IO(work_a)->cancel_args.query = 0u;
+    Dns.cancel(work_a);
+    IDEMIP_DNS_IO(work_a)->query_args.name = "e.example";
+    IDEMIP_DNS_IO(work_a)->query_args.xid = 0xFFFFu;
+    Dns.query(work_a);
+    TEST_ASSERT_EQUAL_HEX16(0xFFFFu, IDEMIP_DNS_IO(work_a)->xid);
+}
+
 // RFC 1035 sec 2.3.4 size limits: "labels 63 octets or less". A 64 octet label cannot be encoded,
 // since sec 4.1.4 spends the two high bits of a length octet on the pointer form.
 void test_query_refuses_a_label_past_sixty_three_octets(void)
@@ -2403,6 +2435,12 @@ static void counts(uint16_t ns, uint16_t ar)
 //
 // RFC 8504 sec 7: "All nodes SHOULD implement stub-resolver [RFC1034] functionality, as in Section 5.3.1 of [RFC1034],
 // with support for:"
+// RFC 6891 sec 6.1.2: "MUST be 0 (root domain)"
+// RFC 6891 sec 6.2.3: "The requestor SHOULD place a value in this field that it can actually receive."
+// RFC 6891 sec 6.2.3: "a requestor SHOULD NOT choose a value that will cause fragmentation."
+// RFC 6891 sec 6.2.3: "Implementations SHOULD use their largest configured or implemented values as a starting point in
+// an EDNS transaction in the absence of previous knowledge about the destination server."
+// RFC 6891 sec 6.1.2: "The fixed part of an OPT RR is structured as follows:"
 void test_a_question_carries_an_opt_record(void)
 {
     (void)ask_edns(work_a);
@@ -2428,6 +2466,8 @@ void test_a_question_carries_an_opt_record(void)
 // RFC 6891 sec 6.1.1: "The OPT RR MAY be placed anywhere within the additional data section." The walk steps
 // over the answer and authority sections and over other additional records. sec 6.2.3 lets the
 // response run to the advertised size, past the 512 octets of RFC 1035 sec 4.2.1.
+//
+// RFC 6891 sec 6.1.2: "Any OPTION-CODE values not understood by a responder or requestor MUST be ignored."
 void test_a_response_with_an_opt_record_is_read_and_may_pass_512_octets(void)
 {
     (void)ask_edns(work_a);
@@ -2495,6 +2535,8 @@ void test_the_extended_rcode_stands_above_the_four_header_bits(void)
 // "MAY issue queries without an OPT record". The question goes again, without one, to the same
 // server, and then takes no more than 512 octets. A FORMERR that carries an OPT record is a format
 // error within EDNS, and the question keeps its OPT record.
+//
+// RFC 6891 sec 7: "fall back gracefully to unextended DNS when needed."
 void test_a_formerr_without_an_opt_record_sends_the_question_again_without_one(void)
 {
     const uint8_t slot = ask_edns(work_a);

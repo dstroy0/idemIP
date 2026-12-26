@@ -229,6 +229,8 @@ void test_each_error_has_the_verdict_of_its_class(void)
 
 // RFC 5927 sec 4.1: SND.UNA =< SEG.SEQ < SND.NXT, also where the numbers wrap. A hard error on an opening connection
 // shows the test, because it is an abort where the test passes.
+//
+// RFC 5925 sec 7.8: "A TCP-AO implementation SHOULD implement measures to protect ICMP "packet too big" messages,"
 void test_an_error_about_no_octet_in_flight_does_nothing(void)
 {
     static const struct
@@ -722,6 +724,12 @@ void test_a_packet_too_big_reaches_its_connection(void)
 
 #if IDEMIP_ENABLE_TCP_AO
 // RFC 5925 sec 7.8: a connection with TCP-AO ignores the hard errors, and one connection can ask for them.
+//
+// RFC 5925 sec 7.8: "A TCP-AO implementation MUST default to ignore incoming ICMPv4 messages of Type 3 (destination
+// unreachable), Codes 2-4"
+// RFC 5925 sec 7.8: "A TCP-AO implementation SHOULD allow whether such ICMPs are ignored to be configured on a
+// per-connection basis."
+// RFC 5925 sec 7.8: "An implementation SHOULD allow ignored ICMPs to be logged."
 void test_a_connection_with_tcp_ao_ignores_a_hard_error(void)
 {
     const uint16_t pcb = connection(4u, IDEMIP_TCP_STATE_ESTABLISHED);

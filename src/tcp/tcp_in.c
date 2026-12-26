@@ -2125,6 +2125,11 @@ static TcpIcmpClass tcp_icmp_class(const TcpIcmpArgs *args)
 
 // RFC 1122 sec 3.2.2.1: "may result from a routing transient and MUST therefore be interpreted as only a hint, not
 // proof, that the specified destination is unreachable"
+//
+// RFC 5925 sec 7.8: "A TCP-AO implementation MUST default to ignore incoming ICMPv4 messages of Type 3 (destination
+// unreachable), Codes 2-4"
+// RFC 5925 sec 7.8: "A TCP-AO implementation SHOULD implement measures to protect ICMP "packet too big" messages,"
+// RFC 5925 sec 7.8: "An implementation SHOULD allow ignored ICMPs to be logged."
 IdemIpTcpIcmpVerdict idemip_tcp_icmp_judge(const TcpIcmpArgs *args)
 {
     // RFC 5927 sec 4.1: the quoted sequence number "is within the range SND.UNA =< SEG.SEQ < SND.NXT". The two
