@@ -30,6 +30,8 @@ STATS_H = "src/core/stats.h"
 STATS_C = "src/core/stats.c"
 
 ID = re.compile(r"\bIDEMIP_STAT_[A-Z0-9_]+\b")
+# A comment that names a counter does not write it.
+COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 SKIP = {"IDEMIP_STAT_COUNT", "IDEMIP_STAT_IF_COUNT"}
 
 # ---------------------------------------------------------------------------
@@ -81,7 +83,7 @@ def ids(block):
 
 def read(rel):
     with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
-        return f.read()
+        return COMMENT.sub(" ", f.read())
 
 
 def declared():
@@ -111,6 +113,9 @@ def report(title, names):
 
 def main():
     have = declared()
+    if not have:
+        print("%s declares no counter that this tool can read" % STATS_H)
+        return 1
     live = written() & have
     dead = have - live
 

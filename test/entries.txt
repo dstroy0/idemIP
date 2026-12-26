@@ -1,0 +1,137 @@
+# idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+#
+# The entries of the units that no code of src/ calls. A heading has the reason. test/unwired_entries.py compares this
+# file with src/: an entry that nothing calls and that is not here can be a part of the stack that never runs.
+
+[the caller sets a unit up before the stack runs]
+ArpTable clear
+AutoIp clear
+Dad clear
+Dhcp4 bind clear
+Dhcp6 clear
+Dispatch bind clear if_bind
+Dma bind clear
+Dns clear
+Dnssl clear
+Ethip6 clear
+Flow6 clear seed
+Forward bind clear if_bind
+Icmp6In clear
+IcmpIn clear
+IcmpProbe bind clear if_set permit set
+Igmp bind clear
+Iid clear seed
+Ip4Addr clear
+Ip4Config bind clear
+Ip4Forward clear set_policy
+Ip4Ident clear
+Ip4Reass clear
+Ip4Route clear
+Ip6Addr clear
+Ip6Config bind
+Ip6Forward clear
+Ip6Ident clear seed
+Ip6Reass clear
+Ip6Select clear known_local_add policy_set
+Ip6Subnets clear if_bind
+IrdpHost configure forget
+Loopif bind clear
+Mld6 bind clear
+Nat64 clear
+Nd6 clear
+Ndp bind clear
+Netif bind clear set_mtu set_offload unbind
+Output bind clear if_bind
+PdPreferred clear
+Phy bind
+Pmtu4 clear
+Ra bind
+RawPcb bind clear
+Rdnss clear
+Resolver bind clear
+Slaac clear
+Stats clear if_set set
+TcpAo clear policy
+TcpIn clear
+TcpIsn reset seed
+TcpOut bind clear
+TcpPcb clear
+Tick bind clear if_bind
+Timeouts clear
+UdpLite clear
+UdpOut bind clear
+UdpPcb bind clear
+UdpReass clear
+Vlan clear
+
+[the application calls it]
+Dnssl get
+IcmpProbe request
+Igmp listen
+Ip4Config advertise assign cease inform release remove request
+Ip6Config release request
+Ip6Subnets generate
+Mld6 listen resend
+Nat64 extract synth
+Ra start stop
+RawPcb close connect disconnect open set_opts
+Resolver reverse
+Stats icmp_read if_read read
+TcpAo add info open remove select
+TcpPcb listen opt unlisten
+Tick drain flush open service wait
+UdpOut resume send
+UdpPcb close connect disconnect open set_options set_opts
+
+[a program that runs the unit without the send path, ndp.h or the tick calls it]
+ArpTable add queue remove
+Dad find
+Dispatch if_get tcp_deliver
+Dma pinned
+Dns cancel flush
+Ethip6 eui64 linklocal multicast_map
+Iid reserved
+Ip6Addr classify match zone
+Ip6Select common_prefix policy_lookup scope_of
+Nd6 neighbor_remove pending_pop pending_push
+Netif get_addr4 local4
+Pmtu4 age plateau_above plateau_below
+Rdnss find remove
+Slaac drop_temporaries get
+TcpIn acceptable
+TcpOut ack mss rst
+TcpPcb seg_sent
+Timeouts arm cancel
+UdpLite cover
+Vlan pack split
+
+[the program calls the network driver by it]
+Phy mdio_read mdio_write poll_link rx_claim rx_release tx_claim tx_commit
+
+[the application calls the cryptography by it]
+aes wipe
+aes_cmac wipe
+aes_ctr wipe
+aes_gcm_parts begin check part take
+chacha20_poly1305_ssh begin check length open part seal take wipe
+chacha20_rng begin fill
+dh_group14 public_key shared wipe
+ecdh_p256 generate public_key shared
+ecdsa_p256 generate public_key sign verify
+ed25519 sign verify wipe
+entropy_source begin
+hkdf expand expand_label extract wipe
+hmac_drbg begin draw renew wipe
+kdf_counter derive wipe
+lms verify verify_hss
+md4 begin finish take wipe
+ml_dsa check expand generate represent sign verify
+ml_kem check generate
+poly1305 wipe
+rsa pkcs1_sign pkcs1_verify pss_sign pss_verify wipe
+sha1 wipe
+sha256 wipe
+slh_dsa check generate sign verify
+sntrup761 decaps encaps generate
+x25519 public_key shared wipe

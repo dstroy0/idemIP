@@ -1,0 +1,63 @@
+# What is proven, and what is not
+
+This page has each thing that a certification laboratory asks for about the code and about the tools, the evidence that
+CI makes for it, and what is open. It names the standard, and it does not say that anybody certified this library.
+
+A lab decides with the text of its standard. DO-178C, DO-330, ISO 26262 and IEC 61508 are not free documents, so this
+page has their objectives in its own words, from the published guides at the end.
+
+## The tools
+
+A tool that checks code can fail to find a defect, and then nobody sees it. So each gate must show that it finds what it
+says that it finds.
+
+| What a laboratory asks                                                                                  | Evidence                                                                                                                         | State |
+| ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| The requirements of the tool are written (DO-330 Table T-0 objective 2, IEC 61508-3 sec 7.4.4)          | `python test/tools_test.py --list`                                                                                               | done  |
+| The tool meets them, in the environment that uses it (T-0 objectives 3 and 5, ISO 26262-8 sec 11.4.9 a) | A defect for each requirement goes into a copy of this tree. The gate must fail and must name it. CI runs this for each push     | done  |
+| The requirements are complete and right for the use (T-0 objectives 6 and 7)                            | Each function of a gate goes empty in turn, and a requirement must then fail. A gate that CI runs and that has no entry fails CI | done  |
+| The reaction to input that is not normal (ISO 26262-8 sec 11.4.9 c)                                     | Each gate must fail for a tree in which it finds nothing to read                                                                 | done  |
+| The known limits (DO-330 Table T-10, ISO 26262-8 sec 11.4.9 b)                                          | `python test/tools_test.py --list` has them for each gate                                                                        | done  |
+| The same for the traceability tools and the runner of the NIST vectors                                  | [traceability.md](traceability.md)                                                                                               | done  |
+| The same for the sanitizers, the coverage, the fuzzer, the runners, the warnings and the compiler of CI | A build with a defect that each one must stop at                                                                                 | open  |
+| Tools of other parties: CodeQL, SonarQube, GCC, Clang, CMake, Lean                                      | A corpus with known defects, and the version of each tool                                                                        | open  |
+
+## The code
+
+The rows are the objectives of DO-178C Tables A-5 to A-7 that the code can answer.
+
+| Objective                                            | Evidence                                                                                                                              | State   |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| Test procedures and results are right (A-7 1 and 2)  | The fault check: a linked function goes empty, and a case must fail                                                                   | done    |
+| Each requirement has a test (A-7 3 and 4)            | [The traceability matrix](traceability.md). Its register has the clauses that are open                                                | in work |
+| Statement and decision coverage (A-7 6 and 7)        | 100 % of the lines and the branches of `src/`, which CI checks                                                                        | done    |
+| Modified condition/decision coverage (A-7 5)         | GCC 14 can measure it                                                                                                                 | open    |
+| Data coupling and control coupling (A-7 8)           | `test/unwired_entries.py` has each entry with no caller, and `deadstate.py` each field with no reader. A measure in the tests is open | open    |
+| Object code that has no source (A-7 9)               | None                                                                                                                                  | open    |
+| Robust against input that is not valid (A-6 2 and 4) | Cases for each operand that is not valid, the sanitizers, and the fuzzer on the receive path                                          | in work |
+| Accurate: stack, time, overflow (A-5 6)              | The undefined behavior sanitizer, and the determinism builds. A bound of the stack is open                                            | in work |
+
+## The minimum of NIST IR 8397
+
+| Technique                               | Evidence                                                                                            | State          |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------- |
+| Threat modeling                         | None in this tree                                                                                   | open           |
+| Automated testing                       | CI for each push                                                                                    | done           |
+| Static analysis                         | CodeQL, SonarQube, and the warnings as errors                                                       | done           |
+| Review for secrets in the source        | None                                                                                                | open           |
+| Checks of the language and the compiler | The address and undefined behavior sanitizers, and the memory sanitizer for the time of the crypto  | done           |
+| Black box cases                         | The cases of each clause                                                                            | done           |
+| Structural cases, 80 % or more          | 100 %                                                                                               | done           |
+| Cases for earlier defects               | A repair starts with a case that fails. No check proves it for each repair                          | in work        |
+| Fuzzing                                 | The receive path                                                                                    | in work        |
+| Web scanner                             | The library has no web service                                                                      | not applicable |
+| Included code                           | MMgr and embedded_types have their own tests. A statement of what this tree needs from them is open | open           |
+
+## The guides
+
+- [DO-330: benefits of the new tool qualification document](https://www.adacore.com/uploads/books/do-330-ed-215-tool-qualification-document.pdf)
+- [NASA/CR-2017-219371, Formal Methods Tool Qualification](https://shemesh.larc.nasa.gov/fm/FMinCert/NASA-CR-2017-219371.pdf)
+- [The objectives of DO-178C, in a guide of AdaCore](https://learn.adacore.com/booklets/adacore-technologies-for-airborne-software/chapters/summary.html)
+- [NIST IR 8397, Guidelines on Minimum Standards for Developer Verification of Software](https://nvlpubs.nist.gov/nistpubs/ir/2021/NIST.IR.8397.pdf)
+- [ISO 26262 tool confidence levels, in a paper of Synopsys](https://www.synopsys.com/content/dam/synopsys/solutions/documents/automotive-tool-confidence-iso-26262-wp.pdf)
+- [NPR 7150.2D SWE-136, software tool accreditation](https://swehb.nasa.gov/x/84PeB)

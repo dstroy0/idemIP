@@ -355,12 +355,15 @@ def cmd_suites(a):
     caps = suite_caps()
     unreadable = []
     compiled_out = []
-    for d in discover():
+    walked_past = []
+    suites = discover()
+    for d in suites:
         src = suite_source(d)
         found, missed = runner_cases(src)
         name = os.path.basename(d)
         need = caps.get(name, [])
         note = "" if not missed else "   NOT REGISTERED: " + ", ".join(missed)
+        walked_past += [(name, one) for one in missed]
         for case, guards in guarded_cases(src).items():
             if any(g is None for g in guards):
                 unreadable.append((name, case))
@@ -379,6 +382,13 @@ def cmd_suites(a):
               "reduced run covers is the suite minus these:\n" % len(compiled_out))
         for suite, cap, case in compiled_out:
             print("   %-22s without %-10s %s" % (suite, cap, case))
+
+    # A function of the shape of a case that no runner calls never runs, and the suite passes without it.
+    if walked_past or not suites:
+        print("\n%d suites, and %d functions of the shape of a case that no runner calls" % (len(suites), len(walked_past)))
+        for suite, case in walked_past:
+            print("   %-22s %s" % (suite, case))
+        return 1 if a.strict else 0
 
     if not unreadable:
         print("\nevery conditional standing over a case is one the runner can be given as well")

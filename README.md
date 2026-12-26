@@ -268,7 +268,7 @@ CMakeLists.txt   the library, the capability tree, the tools and the test subdir
 cmake/           FeatureTree.cmake: add_root_option, add_child_option, feature_sources,
                  feature_source_swap, enforce_mutually_exclusive_with_fallback
 src/             the library, included as "src/..." with the repo root as the one include path
-test/            one CTest target per suite, plus harness.py and unwired.py
+test/            one CTest target per suite, harness.py, and tools_test.py, the proof of the checkers
 tools/           build.py, the entry point for every build; idemip_sizes.c, the footprint tool;
                  dev_env/, the checkers the repository runs over its own source
 ```
@@ -383,6 +383,8 @@ python test/harness.py suites            every suite, its cases, and the capabil
 python test/harness.py cases <dir>       what Unity registered, and what it walked past
 python test/harness.py deps --strict     dependencies a suite binds that no case asserts on
 python test/unwired.py .                 identifiers a header defines that no library .c names
+python test/tools_test.py                the proof that each gate finds its defects
+python test/tools_test.py --list         what each gate finds, and what it does not see
 ```
 
 `harness.py` also has each build and each check that a change needs. `build` makes a copy of the tree for each
@@ -411,6 +413,28 @@ is much faster: `--root ~/idemip_harness`.
 
 `deps` and `unwired.py` are audit tools, not pass/fail gates. Both exist because a requirement encoded in a
 header and never wired to a caller is invisible to a green test run.
+
+### The gates
+
+`harness.py check` and CI run these over the source. Each one fails the push:
+
+| Gate                                   | It fails for                                                                                                                                                     |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tools/dev_env/guards.py`              | a table that sets a member which its build does not have, a namespace that `src/idemip.h` does not reach, a header of the C library, a file name of a stray copy |
+| `tools/dev_env/deadstate.py`           | a field that a unit writes into its borrow and never reads                                                                                                       |
+| `tools/dev_env/counters.py`            | a counter of the MIB that no code writes, or a register of them that is not true                                                                                 |
+| `test/unwired_entries.py`              | an entry of a unit that no code of `src/` calls and that `test/entries.txt` does not give to the application                                                     |
+| `test/harness.py suites --strict`      | a case that a build does not run                                                                                                                                 |
+| `tools/dev_env/rfc.py --audit`         | a quotation of a document that the document does not have                                                                                                        |
+| `tools/dev_env/tracematrix.py --check` | a clause with no code or no test, and a function that changed while its test did not                                                                             |
+
+A gate that passes says nothing when it cannot fail. So `test/tools_test.py` puts a defect of each kind into a copy of
+this tree, and the gate must fail and must name it. It then empties each function of the gate, and that must show too.
+A gate with no such proof fails CI. The builds check the rest: warnings as errors, the address and undefined behavior
+sanitizers, each line and branch of `src/`, each feature off alone, and a fuzzer on the receive path.
+
+[docs/verification.md](docs/verification.md) has what DO-178C, DO-330, ISO 26262-8, IEC 61508-3 and NIST IR 8397 ask for
+about the code and the tools, the evidence for each, and what is open.
 
 ### Traceability
 

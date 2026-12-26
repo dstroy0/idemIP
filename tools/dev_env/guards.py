@@ -44,7 +44,7 @@ ROOT = os.getcwd()
 # that carries two namespaces as two.
 STRUCT = re.compile(r"typedef struct\s*\{(.*?)\}\s*(\w+Ns);", re.S)
 TABLE = re.compile(r"EMBED_TABLE_STORAGE (\w+Ns) \w+ EMBED_UNUSED = \{(.*?)\};", re.S)
-MEMBER = re.compile(r"\(\*const (\w+)\)")
+MEMBER = re.compile(r"\(\*(?:const\s+)?(\w+)\)")
 SETS = re.compile(r"\.(\w+)\s*=")
 
 # Anchored at the start of a line so the worked example inside idemip.h's own doc comment, whose
@@ -182,6 +182,9 @@ def main():
         if TABLE.search(text):
             exporters.append(rel)
 
+    if not exporters:
+        print("src/ has no namespace table that this tool can read")
+        return 1
     front = check_front_door(exporters)
     library = check_library()
     names = check_names()

@@ -105,3 +105,8 @@ this interface holds no link
 the RFC equation
 # test/unit/tcp/test_tcp_out/test_tcp_out.c
 the two 128-bit addresses, a 32-bit Upper-Layer Packet Length, twenty-four zero bits, and the Next Header
+MF Preamble Suppression
+1 = Device able to perform management transaction with preamble suppressed, 32-bits of preamble needed only once after reset
+RESERVED for Future IEEE use: Write as 0, read as 0
+Same as advertise selector
+value of MII ANAR and'd with ANLPAR

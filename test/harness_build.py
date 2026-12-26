@@ -34,7 +34,7 @@ CHECKS = (
     ("guards", ["tools/dev_env/guards.py"]),
     ("counters", ["tools/dev_env/counters.py"]),
     ("deadstate", ["tools/dev_env/deadstate.py"]),
-    ("unwired", ["test/unwired.py"]),
+    ("entries", ["test/unwired_entries.py"]),
     ("quotations", ["tools/dev_env/rfc.py", "--audit"]),
     ("traceability", ["tools/dev_env/tracematrix.py", "--check"]),
     ("traceability cases", ["test/tracematrix_test.py"]),

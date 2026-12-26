@@ -1,0 +1,505 @@
+#!/usr/bin/env python3
+# idemIP v0.3.0 - Copyright (C) 2026 Douglas Quigg (dstroy0) <dquigg123@gmail.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
+"""The proof of the gates: each one finds what it says that it finds.
+
+A gate that passes says something only where it can fail. This file has the requirements of each gate, and for each
+requirement a defect. The defect goes into a copy of this tree, in the C that this tree is written in, and the gate must
+fail and must name it. Before that, the gate must pass on the copy with no defect.
+
+Four rules make the proof whole:
+
+  - Each command that a workflow or `harness.py check` runs has an entry here. A gate with no entry fails.
+  - A sweep puts the defect at each place where it can be: each namespace header, each counter.
+  - Each function of a gate goes empty in turn, and a requirement must then fail. So no part of a gate is idle.
+  - Each gate fails for a tree in which it finds nothing to read.
+
+DO-330 has these objectives for a verification tool: its operational requirements are written, they are complete, and the
+tool meets them where it is used (Table T-0, objectives 2, 5, 6 and 7). ISO 26262-8 sec 11.4.9 adds the reaction to input
+that is not normal, and the known limits.
+
+    python test/tools_test.py               the proof
+    python test/tools_test.py --only guards
+    python test/tools_test.py --list        the requirements and the limits of each gate
+"""
+import argparse
+import ast
+import collections
+import concurrent.futures
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PARTS = ("src", "test", "tools", "docs/learn", ".github", "CMakeLists.txt")
+WORKERS = min(8, os.cpu_count() or 4)
+
+Gate = collections.namedtuple("Gate", "command files needs limits elsewhere", defaults=("",))
+Need = collections.namedtuple("Need", "text plant says")
+
+
+# --- the defects -----------------------------------------------------------------
+
+
+def path_of(tree, name):
+    return os.path.join(tree, *name.split("/"))
+
+
+def read(tree, name):
+    with open(path_of(tree, name), encoding="utf-8", newline="") as handle:
+        return handle.read()
+
+
+def write(tree, name, text):
+    os.makedirs(os.path.dirname(path_of(tree, name)), exist_ok=True)
+    with open(path_of(tree, name), "w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
+
+
+def swap(name, old, new):
+    """A defect that changes one place of a file. The place must be there, or the proof is about nothing."""
+    def plant(tree):
+        text = read(tree, name)
+        assert old in text, "%s has no %r" % (name, old)
+        write(tree, name, text.replace(old, new, 1))
+    return plant
+
+
+def add(name, text):
+    """A defect at the end of a file, which can be a new one."""
+    def plant(tree):
+        before = read(tree, name) if os.path.exists(path_of(tree, name)) else ""
+        write(tree, name, before + text)
+    return plant
+
+
+def tracked(name):
+    def plant(tree):
+        write(tree, name, "x\n")
+        subprocess.run(["git", "add", "-f", name], cwd=tree, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return plant
+
+
+def field(use):
+    """A unit with one more field in its borrow, and @p use as the code that touches it."""
+    return add("src/planted/planted.c", """
+typedef struct
+{
+    uint32_t kept;
+    uint32_t planted[4];
+} PlantedCtx;
+#define PLANTED_CTX(w) ((PlantedCtx *)(void *)((w) + 0u))
+uint32_t planted_use(uint8_t *work, const uint8_t *from)
+{
+    PlantedCtx *const ctx = PLANTED_CTX(work);
+    ctx->kept = 1u;
+    %s
+    return ctx->kept;
+}
+""" % use)
+
+
+TABLE = """
+typedef struct
+{
+    void (*%(form)sfirst)(uint8_t *work);
+#if IDEMIP_ENABLE_PLANTED
+    uint32_t (*%(form)ssecond)(uint8_t *work);
+#endif
+} PlantedNs;
+EMBED_TABLE_STORAGE PlantedNs Planted EMBED_UNUSED = {.first = idemip_planted_first, .second = idemip_planted_second};
+"""
+
+
+def table(form):
+    def plant(tree):
+        add("src/planted/planted.h", TABLE % {"form": form})(tree)
+        add("src/idemip.h", '\n#include "src/planted/planted.h"\n')(tree)
+    return plant
+
+
+def case(text):
+    return swap("test/unit/ip/test_ip4_forward/test_ip4_forward.c", "void setUp(void)", text + "\nvoid setUp(void)")
+
+
+# --- the gates -----------------------------------------------------------------------
+
+GUARDS = Gate(
+    ["tools/dev_env/guards.py"], ["tools/dev_env/guards.py"],
+    [
+        Need("a table sets a member that its struct has under an #if, for a member with const",
+             table("const "), r"src/planted/planted\.h:\d+: PlantedNs\.second is guarded"),
+        Need("the same for a member with no const", table(""), r"src/planted/planted\.h:\d+: PlantedNs\.second is guarded"),
+        Need("src/idemip.h does not reach a header with a namespace",
+             add("src/planted/planted.h", (TABLE % {"form": "const "}).replace(", .second = idemip_planted_second", "")),
+             r"src/idemip\.h: does not include src/planted/planted\.h"),
+        Need("a file of src/ includes a header of the C library", add("src/ip/ipv4.c", "\n#include <string.h>\n"),
+             r"src/ip/ipv4\.c:\d+: #include <string\.h>"),
+        Need("a file of test/ includes one, with quotation marks", add("test/support/router.h", '\n#  include "stdint.h"\n'),
+             r'test/support/router\.h:\d+: #  include "stdint\.h"'),
+        Need("a tracked file has a name of a stray copy", tracked("src/a stray copy.c"), r"'src/a stray copy\.c'"),
+    ],
+    ["It reads the text of a header and does not run the preprocessor. An #if inside a macro is not seen.",
+     "A guard and the guard of the initializer can be different conditions. The builds of each feature see that."])
+
+DEAD = r"src/planted/planted\.c: PlantedCtx\.planted is written 1 time\(s\) and read none"
+DEADSTATE = Gate(
+    ["tools/dev_env/deadstate.py"], ["tools/dev_env/deadstate.py"],
+    [
+        Need("a field that only an assignment touches", field("ctx->planted = 1u;"), DEAD),
+        Need("a field of which only an element has a value", field("ctx->planted[from[0] & 3u] = 1u;"), DEAD),
+        Need("a counter that only its own statement reads", field("ctx->planted++;"), DEAD),
+        Need("a field that adds to itself", field("ctx->planted = ctx->planted + 1u;"), DEAD),
+        Need("the destination of memor.cpy", field("EMBED_CALL(memor.cpy, MemoriaCfg, .dst = ctx->planted, .src = from, .bytes = 4u);"), DEAD),
+        Need("the destination of memor.set", field("EMBED_CALL(memor.set, MemoriaCfg, .dst = ctx->planted, .val = 0, .bytes = 4u);"), DEAD),
+        Need("the destination of proxim.read", field("EMBED_CALL(proxim.read, ProximusCfg, .dst = ctx->planted, .at = from, .size = 4u);"), DEAD),
+        Need("the value of embed_stored_u64_table.set",
+             field("EMBED_CALL(embed_stored_u64_table.set, EmbedStoredU64SetCfg, .stored = &ctx->planted, .count = 1u);"), DEAD),
+        Need("the argument of mmgr_buf_zero", field("mmgr_buf_zero(ctx->planted, 16u);"), DEAD),
+        Need("the first argument of a helper of the name _copy", field("planted_copy(ctx->planted, from);"), DEAD),
+    ],
+    ["A field with a name that another struct of the file has too can hide behind the reads of that one.",
+     "A field that code reads and then does not use counts as read.",
+     "A struct that no cast of the form (Tag *)(void *) reaches is not state of a borrow."])
+
+COUNTERS = Gate(
+    ["tools/dev_env/counters.py"], ["tools/dev_env/counters.py"],
+    [
+        Need("a counter of stats.h that no code of src/ names",
+             swap("src/core/stats.h", "IDEMIP_STAT_IP4_IN_RECEIVES = 0,", "IDEMIP_STAT_IP4_IN_RECEIVES = 0, IDEMIP_STAT_PLANTED,"),
+             r"PLANTED\n1 counter\(s\) read zero forever"),
+        Need("a comment that names a counter does not write it",
+             lambda tree: (swap("src/core/stats.h", "IDEMIP_STAT_IP4_IN_RECEIVES = 0,",
+                                "IDEMIP_STAT_IP4_IN_RECEIVES = 0, IDEMIP_STAT_PLANTED,")(tree),
+                           add("src/ip/ipv4.c", "\n// IDEMIP_STAT_PLANTED\n")(tree)), r"PLANTED\n1 counter\(s\) read zero forever"),
+        Need("a counter of the register that src/ writes",
+             add("src/ip/ipv4.c", "\nstatic const int planted = IDEMIP_STAT_TCP_CURR_ESTAB;\n"),
+             r"TCP_CURR_ESTAB\n1 counter\(s\) are reachable now"),
+        Need("a counter of the register that stats.h does not declare",
+             swap("tools/dev_env/counters.py", "IF_SPEED IF_HIGH_SPEED", "IF_SPEED PLANTED IF_HIGH_SPEED"), r"PLANTED\n1 counter\(s\) are not in the enum"),
+    ],
+    ["It finds the name of a counter in code. The cases of the units show that the code counts the right event."])
+
+ENTRIES = Gate(
+    ["test/unwired_entries.py"], ["test/unwired_entries.py"],
+    [
+        Need("an entry of a unit that no code of src/ calls and test/entries.txt does not have",
+             add("src/planted/planted.h", (TABLE % {"form": "const "}).replace("#if IDEMIP_ENABLE_PLANTED\n", "").replace("#endif\n", "")),
+             r"Planted\.first: no code of src/ calls it"),
+        Need("a comment that names an entry does not call it",
+             lambda tree: (add("src/planted/planted.h", TABLE % {"form": "const "})(tree),
+                           add("src/ip/ipv4.c", "\n// Planted.first(work); idemip_planted_first(work);\n")(tree)),
+             r"Planted\.first: no code of src/ calls it"),
+        Need("the stack stops to call an entry", swap("src/core/tick.c", "ArpTable.dequeue(", "planted("), r"ArpTable\.dequeue: no code of src/ calls it"),
+        Need("a line of the register for an entry that src/ calls",
+             add("test/entries.txt", "\n[planted]\nIp4Route lookup\n"), r"Ip4Route\.lookup is there, and src/ calls it"),
+        Need("a line of the register for no entry", add("test/entries.txt", "\n[planted]\nPlanted none\n"),
+             r"Planted\.none is there, and there is no such entry"),
+    ],
+    ["It finds a call in the text. A call that no path reaches is for the coverage to show.",
+     "An entry that does not take a borrow is not in it."])
+
+SUITES = Gate(
+    ["test/harness.py", "suites", "--strict"], ["test/harness.py"],
+    [
+        Need("a case under a conditional that the runner cannot have",
+             case("#if PLANTED_CONDITION\nvoid test_planted(void)\n{\n}\n#endif"), r"test_ip4_forward\s+test_planted"),
+        Need("a case under an #else", case("#if IDEMIP_ENABLE_TCP\n#else\nvoid test_planted(void)\n{\n}\n#endif"),
+             r"test_ip4_forward\s+test_planted"),
+        Need("a function of the shape of a case that no runner calls", case("void tets_planted(void)\n{\n}"),
+             r"test_ip4_forward\s+tets_planted"),
+    ],
+    ["A static function that is never called is for the warnings of the compiler."])
+
+QUOTE = "src/pmtu/pmtu4.c"
+QUOTATIONS = Gate(
+    ["tools/dev_env/rfc.py", "--audit"], ["tools/dev_env/rfc.py"],
+    [
+        Need("a quotation that differs from its document by one word",
+             add(QUOTE, '\n// RFC 791 sec 3.1: "Every internet module must be able to forward a datagram of 69 octets without further fragmentation."\n'),
+             r"src/pmtu/pmtu4\.c:\d+: no document this comment cites contains"),
+        Need("a true quotation of another document than the one that the comment names",
+             add(QUOTE, '\n// RFC 768: "Every internet module must be able to forward a datagram of 68 octets without further fragmentation."\n'),
+             r"src/pmtu/pmtu4\.c:\d+: no document this comment cites contains"),
+        Need("a line of rfc_exempt.txt that matches no quotation",
+             add("tools/dev_env/rfc_exempt.txt", "\na planted sentence that no comment of the tree has\n"), r"1 entries in rfc_exempt\.txt match no quotation"),
+        Need("a quotation that names no document",
+             lambda tree: write(tree, "src/planted/planted.c", '// It says "a sentence of no document at all here".\nint planted;\n'),
+             r"src/planted/planted\.c:1  a sentence of no document"),
+        Need("a comment with an odd number of quotation marks",
+             add(QUOTE, '\n// RFC 791 sec 3.1: "one that opens and does not close, and then "another sentence of the same comment."\n'),
+             r"[1-9]\d* in a comment whose quote marks do not pair"),
+    ],
+    ["A quotation of less than 16 characters, or of one word, is not checked.",
+     "A quotation that starts with punctuation is not checked. The tool prints how many there are.",
+     "It compares words. That the clause is the right one is for the traceability matrix and a person."])
+
+ELSEWHERE = {
+    "test/harness_test.py": "these are the cases of test/harness_build.py",
+    "test/tracematrix_test.py": "these are the cases of the traceability tools",
+    "test/acvp_test.py": "these are the cases of test/acvp/acvp.py, with a wrong engine of each kind",
+    "test/tools_test.py": "this file",
+    "tools/dev_env/tracematrix.py": "test/tracematrix_test.py, and `tracematrix.py --prove` with a defect in each linked function",
+    "tools/dev_env/tracemutate.py": "test/tracematrix_test.py, and each file passes with no fault before it has one",
+    "tools/dev_env/eachoff.py": "test/harness_test.py",
+    "test/fuzz/seed_corpus.py": "it writes inputs, and it judges nothing",
+    "test/fuzz/mutate.py": "it writes inputs, and it judges nothing",
+}
+GATES = collections.OrderedDict([("guards", GUARDS), ("deadstate", DEADSTATE), ("counters", COUNTERS), ("entries", ENTRIES),
+                                 ("suites", SUITES), ("quotations", QUOTATIONS)])
+
+
+# --- the proof ------------------------------------------------------------------------
+
+
+def run(tree, gate, timeout=300):
+    done = subprocess.run([sys.executable] + gate.command, cwd=tree, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, timeout=timeout, env=dict(os.environ, PYTHONUTF8="1"))
+    return done.returncode, done.stdout.decode("utf-8", "replace").replace("\r\n", "\n")
+
+
+class Copies:
+    """Copies of the tree. A defect goes into one of them, and the copy is then as it was."""
+
+    def __init__(self, base):
+        self.base = base
+        self.local = threading.local()
+        self.lock = threading.Lock()
+        self.count = 0
+        first = os.path.join(base, "first")
+        for part in PARTS:
+            old, new = os.path.join(ROOT, part), os.path.join(first, part)
+            if os.path.isdir(old):
+                shutil.copytree(old, new, ignore=shutil.ignore_patterns("__pycache__"))
+            else:
+                os.makedirs(os.path.dirname(new), exist_ok=True)
+                shutil.copyfile(old, new)
+        self.first = first
+        self.git(first, "init", "-q")
+        self.git(first, "add", "-A", "-f")
+        self.whole = self.git(first, "write-tree").strip()
+
+    @staticmethod
+    def git(tree, *words):
+        done = subprocess.run(["git", "-c", "core.autocrlf=false", "-c", "gc.auto=0"] + list(words), cwd=tree, check=True,
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        return done.stdout.decode("utf-8", "replace")
+
+    def mine(self):
+        if not hasattr(self.local, "tree"):
+            with self.lock:
+                self.count += 1
+                name = os.path.join(self.base, "copy%d" % self.count)
+            shutil.copytree(self.first, name)
+            self.local.tree = name
+        return self.local.tree
+
+    def back(self, tree):
+        self.git(tree, "read-tree", self.whole)
+        self.git(tree, "checkout-index", "-a", "-f")
+        self.git(tree, "clean", "-fdqx")
+
+
+def meets(tree, copies, gate, need):
+    """What is wrong where the gate does not find the defect of @p need, or nothing."""
+    try:
+        need.plant(tree)
+        code, text = run(tree, gate)
+    finally:
+        copies.back(tree)
+    if code == 0:
+        return "the gate passes"
+    if not re.search(need.says, text):
+        return "the gate fails, and it does not say %s:\n%s" % (need.says, "\n".join(text.splitlines()[-6:]))
+    return ""
+
+
+def emptied(source, name):
+    """The source of a gate in which one function has no body."""
+    lines = source.split("\n")
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.FunctionDef) and node.name == name:
+            first, last = node.body[0].lineno, node.body[-1].end_lineno
+            return "\n".join(lines[: first - 1] + ["    return None"] + lines[last:])
+    raise KeyError(name)
+
+
+def used_by_main(source, entry):
+    """The functions that the gate runs, from its entry function."""
+    bodies = {node.name: {one.id for one in ast.walk(node) if isinstance(one, ast.Name)}
+              for node in ast.parse(source).body if isinstance(node, ast.FunctionDef)}
+    seen, ahead = set(), [entry]
+    while ahead:
+        name = ahead.pop()
+        if name in bodies and name not in seen:
+            seen.add(name)
+            ahead += sorted(bodies[name])
+    return sorted(seen - {entry})
+
+
+ENTRY = {"suites": "cmd_suites", "quotations": "cmd_audit"}
+
+
+def idle(tree, copies, name, gate, function):
+    """What is wrong where a gate with one empty function passes the tree and still meets each requirement, or nothing."""
+    path = gate.files[0]
+    empty = emptied(read(tree, path), function)
+    try:
+        write(tree, path, empty)
+        if run(tree, gate)[0] != 0:
+            return ""
+    finally:
+        copies.back(tree)
+    for need in gate.needs:
+        try:
+            need.plant(tree)
+            write(tree, path, empty)
+            code, text = run(tree, gate)
+        finally:
+            copies.back(tree)
+        if code == 0 or not re.search(need.says, text):
+            return ""
+    return "%s: %s is empty, and each requirement is met" % (name, function)
+
+
+def nothing_to_read(tree, copies, gate):
+    try:
+        for part in ("src", "test/unit", "test/integration"):
+            shutil.rmtree(path_of(tree, part))
+            os.makedirs(path_of(tree, part))
+        for name in ("src/core/stats.h", "src/idemip.h"):
+            write(tree, name, "\n")
+        code, _ = run(tree, gate)
+    finally:
+        copies.back(tree)
+    return "" if code != 0 else "the gate passes a tree in which there is nothing to read"
+
+
+def commands():
+    """Each Python program that a workflow or `harness.py check` runs."""
+    out = set()
+    folder = os.path.join(ROOT, ".github", "workflows")
+    for name in sorted(os.listdir(folder)):
+        with open(os.path.join(folder, name), encoding="utf-8") as handle:
+            out.update(re.findall(r"python3? ((?:test|tools)/[\w/]+\.py)", handle.read()))
+    sys.path.insert(0, os.path.join(ROOT, "test"))
+    import harness_build
+    out.update(words[0] for _, words in harness_build.CHECKS)
+    return out
+
+
+def no_entry():
+    here = {gate.command[0] for gate in GATES.values()} | set(ELSEWHERE)
+    return ["%s: a workflow or `harness.py check` runs it, and it has no proof" % one for one in sorted(commands() - here)] + [
+        "%s: nothing runs it" % one for one in sorted(here - commands())]
+
+
+def sweep_front_door():
+    """Each header with a namespace out of src/idemip.h in turn."""
+    sys.path.insert(0, os.path.join(ROOT, "tools", "dev_env"))
+    import guards
+    guards.ROOT = ROOT
+    whole = {rel: guards.read(rel) for rel in guards.headers()}
+    exporters = [rel for rel, text in whole.items() if guards.TABLE.search(text)]
+    here = sum(len(re.findall(r"^EMBED_TABLE_STORAGE \w+Ns ", text, re.M)) for text in whole.values())
+    seen = sum(len(guards.TABLE.findall(text)) for text in whole.values())
+    bad = [] if here == seen else ["guards reads %d of the %d namespace tables" % (seen, here)]
+    empty = [rel for rel, text in whole.items() for body, tag in guards.STRUCT.findall(text) if not guards.MEMBER.findall(body)]
+    bad += ["guards reads no member of a namespace of %s" % rel for rel in empty]
+    old = guards.read
+    for gone in exporters:
+        guards.read = lambda rel, gone=gone: re.sub(r'#\s*include\s+"%s"' % re.escape(gone), "", whole.get(rel) or old(rel))
+        with open(os.devnull, "w") as null:
+            out, sys.stdout = sys.stdout, null
+            try:
+                found = guards.check_front_door(exporters)
+            finally:
+                sys.stdout = out
+        if not found:
+            bad.append("guards does not miss %s" % gone)
+    guards.read = old
+    return len(exporters), bad
+
+
+def sweep_counters():
+    """Each counter with no code that names it, in turn."""
+    sys.path.insert(0, os.path.join(ROOT, "tools", "dev_env"))
+    import counters
+    counters.ROOT = ROOT
+    live = counters.written() & counters.declared()
+    bad = []
+    old = counters.written
+    for gone in sorted(live):
+        counters.written = lambda gone=gone: live - {gone}
+        with open(os.devnull, "w") as null:
+            out, sys.stdout = sys.stdout, null
+            try:
+                code = counters.main()
+            finally:
+                sys.stdout = out
+        if code == 0:
+            bad.append("counters does not miss %s" % gone)
+    counters.written = old
+    return len(live), bad
+
+
+def prove(only):
+    chosen = {name: gate for name, gate in GATES.items() if not only or name in only}
+    bad = [] if only else no_entry()
+    with tempfile.TemporaryDirectory(prefix="tools_test") as base, concurrent.futures.ThreadPoolExecutor(WORKERS) as pool:
+        copies = Copies(base)
+
+        def clean(name):
+            code, text = run(copies.mine(), chosen[name])
+            return "" if code == 0 else "%s: it fails with no defect:\n%s" % (name, "\n".join(text.splitlines()[-8:]))
+
+        bad += [one for one in pool.map(clean, chosen) if one]
+        jobs = []
+        for name, gate in chosen.items():
+            for need in gate.needs:
+                jobs.append((name + ": " + need.text, lambda gate=gate, need=need: meets(copies.mine(), copies, gate, need)))
+            jobs.append((name + ": an empty tree", lambda gate=gate: nothing_to_read(copies.mine(), copies, gate)))
+            source = read(copies.first, gate.files[0])
+            for function in used_by_main(source, ENTRY.get(name, "main")):
+                jobs.append((name + ": " + function, lambda name=name, gate=gate, function=function: idle(copies.mine(), copies, name, gate, function)))
+        said = list(pool.map(lambda job: (job[0], job[1]()), jobs)) if not bad else []
+        bad += ["%s: %s" % one for one in said if one[1]]
+    if not only:
+        for title, (count, wrong) in (("front door", sweep_front_door()), ("counters", sweep_counters())):
+            print("%-12s %d places" % (title, count))
+            bad += wrong
+    needs = sum(len(gate.needs) for gate in chosen.values())
+    print("%d gates, %d requirements, %d proofs, %d failures" % (len(chosen), needs, len(jobs), len(bad)))
+    print("\n".join(bad))
+    return 1 if bad else 0
+
+
+def show():
+    for name, gate in GATES.items():
+        print("%s   python %s" % (name, " ".join(gate.command)))
+        print("  It finds:")
+        for need in gate.needs:
+            print("    - " + need.text)
+        print("  It does not see:")
+        for limit in gate.limits:
+            print("    - " + limit)
+        print("")
+    for name, where in ELSEWHERE.items():
+        print("%s: the proof is in %s" % (name, where) if where.startswith("test/") else "%s: %s" % (name, where))
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
+    parser.add_argument("--only", action="append", choices=list(GATES))
+    parser.add_argument("--list", action="store_true")
+    args = parser.parse_args()
+    return show() if args.list else prove(args.only)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

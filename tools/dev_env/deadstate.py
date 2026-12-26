@@ -20,8 +20,9 @@ returned by value is not borrow state and is not read here - it is reached with 
 not scoped to a type without knowing what the local was declared as. Restricting to the pointer
 idiom is what keeps `io->bind_args.mtu` from reading as a use of LoopifCtx::mtu.
 
-A write is an assignment to the field, or the field as the first argument of a memcpy, memset or
-memmove. So is a statement that only puts the value back where it came from, because such a
+A write is an assignment to the field or to an element of it, or the field as the destination of a call that writes
+memory: the .dst of a call of memor, proxim or an endian table, the .stored of embed_stored_u64_table.set, and the first argument of mmgr_buf_zero,
+of idemip_wr16 and idemip_wr32, and of a helper whose name ends in _copy. So is a statement that only puts the value back where it came from, because such a
 statement asks the field nothing: `x->f = x->f + 1`, `x->f++`, `x->f += n`. A counter kept that way
 hides behind its own arithmetic, which is where three of these were found - igmp's and mld6's
 membership counts and dma's tally of returned receive descriptors. Anything else that names the
@@ -50,6 +51,11 @@ def strip_comments(text):
     text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
     return re.sub(r"//[^\n]*", " ", text)
 
+
+# What stands in front of a field that a call writes.
+DESTINATION = re.compile(
+    r"(?:\b(?:MemoriaCfg|ProximusCfg|EndianCfg)\s*,\s*\.dst\s*=\s*|_table\.set\s*,\s*\w+\s*,\s*\.stored\s*=\s*"
+    r"|\b(?:mmgr_buf_zero|idemip_wr16|idemip_wr32|\w+_copy|mem(?:cpy|set|move))\s*\(\s*)&?\s*(?:\([^()]*\)\s*)*\w+(?:\([^()]*\))?$")
 
 UNION = re.compile(r"typedef union\s*\{(.*?)\}\s*(\w+);", re.S)
 MEMBER_TYPE = re.compile(r"^\s*(\w+)\s+\w+\s*(?:\[[^\]]*\])?\s*;", re.M)
@@ -103,6 +109,21 @@ def base_of(text, arrow):
     return m.group(1) if m else None
 
 
+def after_index(text, at):
+    """The place behind each [...] that starts at @p at."""
+    while True:
+        while at < len(text) and text[at].isspace():
+            at += 1
+        if at >= len(text) or text[at] != "[":
+            return at
+        depth = 0
+        while at < len(text):
+            depth += (text[at] == "[") - (text[at] == "]")
+            at += 1
+            if depth == 0:
+                break
+
+
 def uses(text, field):
     """(writes, reads) over every `->field` in the file.
 
@@ -125,7 +146,8 @@ def uses(text, field):
     for m in re.finditer(r"->" + re.escape(field) + r"\b", text):
         # Enough lookahead that "==" is still two characters after the spaces are gone: a two-wide
         # window strips " =" out of " == " and reads a comparison as an assignment.
-        tail = text[m.end() : m.end() + 8].lstrip()
+        behind = after_index(text, m.end())
+        tail = text[behind : behind + 8]
         if tail.startswith("=") and not tail.startswith("=="):
             write_at.add(m.start())
             lhs = base_of(text, m.start())
@@ -147,11 +169,8 @@ def uses(text, field):
         if rmw_only(text, m.start(), field):
             writes += 1
             continue
-        # memcpy(x->field, ...) and memset(x->field, ...) write it through their FIRST argument. No
-        # comma in between, or the source of a memcpy reads as a write - which is what the RFC 6528
-        # secret looked like, laid into the connection-id block as the second argument.
-        head = text[max(0, m.start() - 64) : m.start()]
-        if re.search(r"\bmem(cpy|set|move)\s*\([^;(),]*$", head):
+        # The destination alone. A source is a read.
+        if DESTINATION.search(text[max(0, m.start() - 160) : m.start()]):
             writes += 1
             continue
         reads += 1
@@ -160,6 +179,7 @@ def uses(text, field):
 
 def main():
     findings = 0
+    checked = 0
     for dirpath, _, names in os.walk(os.path.join(ROOT, "src")):
         for name in sorted(names):
             if not name.endswith(".c"):
@@ -178,6 +198,7 @@ def main():
                     field = fm.group(1)
                     if field in PADDING:
                         continue
+                    checked += 1
                     writes, reads = uses(text, field)
                     if writes > 0 and reads == 0:
                         print(f"{rel}: {tag}.{field} is written {writes} time(s) and read none")
@@ -186,7 +207,10 @@ def main():
     if findings:
         print(f"\n{findings} field(s) this borrow writes and never reads")
         return 1
-    print("every field a unit writes into its borrow is read back by that unit")
+    if checked == 0:
+        print("src/ has no borrow that this tool can read")
+        return 1
+    print("every field a unit writes into its borrow is read back by that unit: %d fields" % checked)
     return 0
 
 

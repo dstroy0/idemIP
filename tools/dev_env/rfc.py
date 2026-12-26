@@ -537,12 +537,22 @@ def cmd_audit(paths):
                     files.append(os.path.join(dirpath, name))
 
     flats = {}
-    checked = skipped = unpaired = punctuation = 0
+    checked = unpaired = punctuation = 0
     bad = []
     registered = exempt()
     unattributed = []
     used = set()
     excused = {}
+
+    def homeless(path, start, q):
+        """A quotation with no document in reach. The register has each one that is of no document."""
+        key, _ = squeeze(normalize(q))
+        if key in registered:
+            used.add(key)
+            excused[registered[key]] = excused.get(registered[key], 0) + 1
+        else:
+            unattributed.append((path, start, normalize(q)))
+
     for path in sorted(files):
         # The RFC a stretch of file is about is often named on a banner above it rather than in the
         # comment doing the quoting: "// --- RFC 3828 sec 3.5, Jumbograms ---" and then a case whose
@@ -578,8 +588,7 @@ def cmd_audit(paths):
             if not marks and not recent and not subject:
                 for q in QUOTED.findall(flat_block):
                     if " " in q and len(q) >= QUOTE_MIN and not NOT_A_QUOTATION.search(q):
-                        skipped += 1
-                        unattributed.append((path, start, normalize(q)))
+                        homeless(path, start, q)
                 continue
             # An odd number of marks means every pairing after the first is wrong, so the block is
             # reported as unpaired rather than as a page of misquotes.
@@ -607,8 +616,7 @@ def cmd_audit(paths):
                 if not cands:
                     cands = recent + [r for r in subject if r not in recent]
                 if not cands:
-                    skipped += 1
-                    unattributed.append((path, start, normalize(q)))
+                    homeless(path, start, q)
                     continue
                 checked += 1
                 found = False
@@ -632,10 +640,10 @@ def cmd_audit(paths):
         print('    "%s"' % q)
     print("")
     print("%d quotes checked against %d documents, %d not found" % (checked, len(flats), len(bad)))
-    if skipped:
+    if unattributed:
         print("")
-        print("%d quotes with no RFC named anywhere in reach, so there is nothing to check them" % skipped)
-        print("against. Every one of these should be a quotation of something that is not an RFC:")
+        print("%d quotes with no RFC named anywhere in reach, so there is nothing to check them" % len(unattributed))
+        print("against. rfc_exempt.txt has each quotation of something that is not an RFC:")
         for path, line, q in unattributed:
             print("  %s:%d  %s" % (path.replace(os.sep, "/"), line, q[:88]))
     if unpaired:
@@ -653,7 +661,9 @@ def cmd_audit(paths):
         print("%d entries in rfc_exempt.txt match no quotation in the tree." % len(stale))
         print("A quotation that was fixed, or a comment that was deleted, leaves one behind. Read them")
         print("and take them out - the register is only worth having if every line of it is still true.")
-    return 1 if (bad or stale) else 0
+    if checked == 0:
+        print("there is no quotation that this tool can read")
+    return 1 if (bad or stale or unattributed or unpaired or checked == 0) else 0
 
 
 def main():

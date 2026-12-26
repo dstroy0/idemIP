@@ -370,8 +370,13 @@ jobs:
       - name: Check which MIB counters the library reaches
         run: python3 tools/dev_env/counters.py
 
+      # An entry of a unit that nothing in src/ calls is a call of the application, or a part of the stack
+      # that never runs. A suite calls the entry itself, so only this shows the second one.
+      - name: Check that src/ or the application calls each entry of a unit
+        run: python3 test/unwired_entries.py
+
       # Nearly every comment in src/ and test/ cites an RFC and most of them quote it, and a quote
-      # written from memory reads exactly like one that was checked. This reads all 3677 of them back
+      # written from memory reads exactly like one that was checked. This reads all of them back
       # against docs/learn/RFC, which is vendored, so the run needs no network. The three kinds it
       # cannot check - a state diagram read down a column, RFC 791's pseudocode, a quotation of
       # something that is not an RFC - are registered in tools/dev_env/rfc_exempt.txt with the reason,
@@ -385,3 +390,8 @@ jobs:
       # was written to it. Only the absence of a reader says so.
       - name: Check for state a unit writes and never reads
         run: python3 tools/dev_env/deadstate.py
+
+      # A gate that cannot fail says nothing when it passes. A defect of each kind goes into a copy of the
+      # tree, and the gate must name it. Each function of a gate goes empty, and that must show too.
+      - name: Prove that each gate above finds its defects
+        run: python3 test/tools_test.py
