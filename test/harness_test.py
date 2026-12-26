@@ -90,6 +90,7 @@ class Trace(unittest.TestCase):
             write(root, "tools/dev_env/tracematrix.txt", "\n[unreached]\n\n[absent]\n\n[insensitive]\n")
             args = mock.Mock(what="all", root=root, only=None, review=None)
             with mock.patch.multiple(hb, copied=mock.Mock(return_value=root), libraries=mock.Mock(return_value=[]),
+                                     fetched=mock.Mock(side_effect=lambda tree, more: more),
                                      build_one=mock.Mock(), report=mock.Mock(return_value=True),
                                      register_back=mock.Mock()), \
                     mock.patch.object(hb.subprocess, "run", run):
@@ -106,6 +107,27 @@ class Trace(unittest.TestCase):
             status, seen, _ = self.measured(codes)
             self.assertEqual(status, 1)
             self.assertEqual(len(seen), len(codes))
+
+
+class Fetched(unittest.TestCase):
+    """Builds that share a tree take one copy of embedded_types."""
+
+    def test_a_copy_that_is_there_needs_no_fetch(self):
+        more = ["A=ON", "FETCHCONTENT_SOURCE_DIR_EMBEDDED_TYPES=/x"]
+        with mock.patch.object(hb, "logged") as logged:
+            self.assertEqual(hb.fetched("/tree", more), more)
+        logged.assert_not_called()
+
+    def test_one_configure_fetches_for_each_build(self):
+        with tempfile.TemporaryDirectory() as work, mock.patch.object(hb, "logged", return_value=0) as logged:
+            out = hb.fetched(work, ["A=ON"])
+        self.assertEqual(logged.call_count, 1)
+        self.assertIn("-DA=ON", logged.call_args.args[0])
+        self.assertTrue(out[1].startswith("FETCHCONTENT_SOURCE_DIR_EMBEDDED_TYPES=") and out[1].endswith("/deps/embedded_types"))
+
+    def test_a_fetch_that_fails_is_told(self):
+        with tempfile.TemporaryDirectory() as work, mock.patch.object(hb, "logged", return_value=1):
+            self.assertRaises(hb.Refused, hb.fetched, work, [])
 
 
 class Sets(unittest.TestCase):

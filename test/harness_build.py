@@ -353,7 +353,7 @@ def cmd_trace(a):
     cache = os.path.join(os.path.abspath(a.root), "acvp")
     # The measurements run the vectors themselves, and they read this variable for the folder.
     env = dict(os.environ, PYTHONUTF8="1", IDEMIP_ACVP_CACHE=cache)
-    common = ["IDEMIP_CRYPTO_ALL=ON", "IDEMIP_ACVP=ON", "IDEMIP_ACVP_CACHE=" + cache] + libraries(a)
+    common = fetched(tree, ["IDEMIP_CRYPTO_ALL=ON", "IDEMIP_ACVP=ON", "IDEMIP_ACVP_CACHE=" + cache] + libraries(a))
     matrix = [sys.executable, "tools/dev_env/tracematrix.py"]
     jobs = max(1, (os.cpu_count() or 2) // 2)
 
@@ -399,6 +399,18 @@ def cmd_trace(a):
     return status
 
 
+def fetched(tree, more):
+    """The definitions @p more for builds that share one tree. CMake fetches embedded_types into the tree, and two builds that do so at
+    the same time break each other. So one configure goes first, and the builds take what it fetched."""
+    if any(one.startswith("FETCHCONTENT_SOURCE_DIR_EMBEDDED_TYPES=") for one in more):
+        return more
+    log = os.path.join(tree, "build", "fetch.log")
+    os.makedirs(os.path.dirname(log), exist_ok=True)
+    if logged(["cmake", "-S", ".", "-B", "build/fetch", "-G", "Ninja"] + ["-D" + one for one in more], tree, log) != 0:
+        raise Refused("CMake does not fetch embedded_types: " + log)
+    return more + ["FETCHCONTENT_SOURCE_DIR_EMBEDDED_TYPES=" + os.path.join(tree, "deps", "embedded_types").replace(os.sep, "/")]
+
+
 def cmd_verify(a):
     """The builds of each compiler, and then test/verify/verify.py over them."""
     tree = copied(a, "verify")
@@ -406,7 +418,7 @@ def cmd_verify(a):
     for one in a.compiler or []:
         name = re.sub(r"^x86_64-linux-gnu-", "", os.path.basename(one))
         rows += [(name, one, "-g", False, []), (name + "-lto", one, "-g", True, [])]
-    more = ["IDEMIP_CRYPTO_ALL=ON"] + libraries(a)
+    more = fetched(tree, ["IDEMIP_CRYPTO_ALL=ON"] + libraries(a))
     jobs = max(1, (os.cpu_count() or 2) // a.parallel)
 
     def work(row):
