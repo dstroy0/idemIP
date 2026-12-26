@@ -713,6 +713,7 @@ static size_t dhcp6_put_lease(uint8_t *out, size_t cap, size_t at, uint8_t type,
 // RFC 9915 sec 21.22: "The client SHOULD NOT send an IA Prefix option with 0 in the "prefix- length" field"
 // RFC 7084 sec 4.2: "The router MUST act as a requesting router for the purposes of DHCPv6 prefix delegation
 // ([RFC3633])."
+// RFC 7844 sec 4.6.1: "clients SHOULD NOT include such instances of options,"
 static size_t dhcp6_put_ia(const Dhcp6Ctx *ctx, uint8_t type, uint8_t *out, size_t cap, size_t at, uint8_t ia)
 {
     const Dhcp6Lease any = {.len = ctx->cfg->pd_hint_len};
@@ -819,6 +820,9 @@ static void dhcp6_add(uint8_t *codes, uint8_t *count, uint8_t code, embed_bool w
 
 // RFC 7844 sec 4.1 has the client "randomize the ordering of options before sending any DHCPv6 message", and sec 4.6
 // has it "randomly shuffle the ordering of option codes in the ORO".
+//
+// RFC 7844 sec 4.6: "The client intending to protect its privacy SHOULD only request a minimal subset of options and
+// SHOULD randomly shuffle the ordering of option codes in the ORO."
 static void dhcp6_shuffle(Dhcp6Ctx *ctx, uint8_t *codes, uint8_t count)
 {
 #if IDEMIP_ENABLE_DHCP_ANONYMITY
@@ -878,6 +882,8 @@ static size_t dhcp6_put_elapsed(const Dhcp6Ctx *ctx, uint8_t *out, size_t cap, s
 // the server."
 // RFC 8504 sec 8.1: "If an IPv6 node implements DHCP, it MUST implement the DNS options [RFC3646] as most deployments
 // will expect that these options are available."
+// RFC 7844 sec 4.6: "The client intending to protect its privacy SHOULD only request a minimal subset of options and
+// SHOULD randomly shuffle the ordering of option codes in the ORO."
 static size_t dhcp6_put_oro(Dhcp6Ctx *ctx, uint8_t type, uint8_t *out, size_t cap, size_t at)
 {
     const embed_bool info = (embed_bool)(type == (uint8_t)IDEMIP_DHCP6_INFORMATION_REQUEST);
@@ -975,6 +981,11 @@ static size_t dhcp6_put_code(uint8_t *work, uint8_t type, uint8_t *out, size_t c
 // Non-temporary Address (IA_NA), Reconfigure Accept [RFC3315], and DNS_SERVERS [RFC3646]."
 // RFC 9915 sec 18.2.6: "When responding to a Reconfigure, the client MUST include a Server Identifier option (see
 // Section 21.3) with the identifier from the Reconfigure message to which the client is responding."
+// RFC 7844 sec 4.1: "SHOULD limit the subset of options sent in messages to the subset listed in the following
+// sections."
+// RFC 7844 sec 4.4: "DHCPv6 clients SHOULD use the Server Identifier option (code 2) as specified in [RFC3315]."
+// RFC 7844 sec 4.5: "SHOULD request addresses using the IA for the Non-temporary Addresses option (IA_NA, code 3)
+// [RFC3315]."
 static size_t dhcp6_write(uint8_t *work, uint8_t type, uint8_t *out, size_t cap)
 {
     Dhcp6Ctx *const ctx = DHCP6_CTX(work);
@@ -1944,6 +1955,9 @@ void idemip_dhcp6_clear(uint8_t *work)
 // RFC 9915 sec 11.1 puts a DUID at "at least 1 octet and at most 128 octets" behind a 2-octet type
 // code, so a client DUID outside that, or a missing one, is refused here rather than written past at
 // the first build.
+//
+// RFC 7844 sec 4.3: "DHCPv6 clients MUST use DUID format number 3 -- link-layer address."
+// RFC 7844 sec 4.3: "The DUID type SHOULD be set to 1 (DUID-LLT)."
 void idemip_dhcp6_bind(uint8_t *work)
 {
     if (!work)
@@ -2849,10 +2863,13 @@ void idemip_dhcp6_wait(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
-// sec 18.2.3, the Confirm that asks whether the addresses still suit this link. It carries the IAs
+// RFC 9915 sec 18.2.3, the Confirm that asks whether the addresses still suit this link. It carries the IAs
 // "assigned to the interface", so ERR without a lease: there is nothing to confirm and repeating the
 // call cannot produce one. sec 18.2.12: "If the client has any valid delegated prefixes obtained from the DHCP
 // server, the client MUST initiate a Rebind/Reply message exchange" in its place.
+//
+// RFC 7844 sec 4.4: "Clients MUST only include server identifier values that were received with the current link-layer
+// address,"
 void idemip_dhcp6_confirm(uint8_t *work)
 {
     if (!work)

@@ -75,6 +75,7 @@ void idemip_ip6_ident_seed(uint8_t *work)
 // The count wraps after 2^32 packets, and the values then come in the same order again.
 //
 // RFC 8504 sec 5.1: "nodes SHOULD avoid using predictable Fragment Identification values in Fragment headers"
+// RFC 8200 sec 4.5: "The Identification must be different than that of any other fragmented packet sent recently*"
 void idemip_ip6_ident_take(uint8_t *work)
 {
     if (!work)

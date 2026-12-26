@@ -471,6 +471,10 @@ void test_walk_steps_over_a_routing_header(void)
 
 // The third illustration: IPv6 header (Routing), Routing header (Fragment), Fragment header (TCP),
 // fragment of TCP header + data. Two steps, and the Fragment header is located for reassembly.
+//
+// RFC 8200 sec 4: "extension headers must be processed strictly in the order they appear in the packet;"
+// RFC 8200 sec 4: "a receiver must not, for example, scan through a packet looking for a particular kind of extension
+// header and process that header prior to processing all preceding ones."
 void test_walk_steps_over_routing_then_fragment(void)
 {
     size_t at = lay_hdr(IDEMIP_IP6_NH_ROUTING, 36u);
@@ -602,6 +606,11 @@ void test_walk_records_a_routing_header_with_segments_left(void)
 // Address was a multicast address, send an ICMP Parameter Problem, Code 2, message to the packet's
 // Source Address, pointing to the unrecognized Option Type", "11 - ... only if the packet's
 // Destination Address was not a multicast address".
+//
+// RFC 8200 sec 4.2: "The sequence of options within a header must be processed strictly in the order they appear in the
+// header;"
+// RFC 8200 sec 4.2: "a receiver must not, for example, scan through the header looking for a particular kind of option
+// and process that option prior to processing all preceding ones."
 void test_walk_refuses_an_option_whose_action_bits_are_not_skip(void)
 {
     static const uint8_t act[3] = {0x40u, 0x80u, 0xC0u}; // 01, 10, 11
@@ -656,6 +665,8 @@ void test_walk_refuses_an_option_whose_action_bits_are_not_skip(void)
 
 // sec 4.3: Hop-by-Hop Options is "identified by a Next Header value of 0 in the IPv6 header", and
 // sec 4.1 restricts it to appear "immediately after an IPv6 header only". First is legal.
+//
+// RFC 8200 sec 4: "The Hop-by-Hop Options header, when present, must immediately follow the IPv6 header."
 void test_walk_steps_over_hop_by_hop_options_when_it_is_first(void)
 {
     size_t at = lay_hdr(IDEMIP_IP6_NH_HOPOPT, 16u);
@@ -851,6 +862,9 @@ void test_the_pseudo_header_next_header_is_the_upper_layer_not_the_packets(void)
 
 // The figure is 16 octets of source, 16 of destination, a 32-bit Upper-Layer Packet Length, 24 zero
 // bits and the Next Header. Summed as those forty bytes, it must equal what the accumulator reaches.
+//
+// RFC 8200 sec 8.1: "must be modified for use over IPv6, to include the 128-bit IPv6 addresses instead of 32-bit IPv4
+// addresses."
 void test_pseudo_header_sum_matches_the_section_8_1_figure(void)
 {
     uint8_t ph[40];

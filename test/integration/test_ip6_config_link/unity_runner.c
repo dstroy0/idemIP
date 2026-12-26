@@ -120,27 +120,27 @@ int main(void)
   run_test(test_a_link_that_comes_back_has_a_confirm, "test_a_link_that_comes_back_has_a_confirm", 612);
   run_test(test_a_lease_that_ended_with_the_link_down_is_no_lease, "test_a_lease_that_ended_with_the_link_down_is_no_lease", 651);
   run_test(test_a_client_with_no_lease_goes_on_after_the_link, "test_a_client_with_no_lease_goes_on_after_the_link", 665);
-  run_test(test_an_anonymous_client_starts_again_on_a_new_link, "test_an_anonymous_client_starts_again_on_a_new_link", 696);
-  run_test(test_a_change_of_the_prefixes_of_the_link_has_a_confirm, "test_a_change_of_the_prefixes_of_the_link_has_a_confirm", 716);
-  run_test(test_a_change_of_the_prefixes_waits_for_the_exchange, "test_a_change_of_the_prefixes_waits_for_the_exchange", 738);
-  run_test(test_a_node_can_ask_for_a_prefix_by_its_configuration, "test_a_node_can_ask_for_a_prefix_by_its_configuration", 767);
-  run_test(test_the_prefix_and_the_address_have_their_own_ends, "test_the_prefix_and_the_address_have_their_own_ends", 814);
-  run_test(test_a_link_that_comes_back_with_no_p_flag_has_a_rebind, "test_a_link_that_comes_back_with_no_p_flag_has_a_rebind", 843);
-  run_test(test_a_router_with_the_o_flag_starts_the_delegation, "test_a_router_with_the_o_flag_starts_the_delegation", 868);
-  run_test(test_a_router_with_the_p_flag_gives_a_prefix, "test_a_router_with_the_p_flag_gives_a_prefix", 893);
-  run_test(test_a_client_with_an_address_takes_a_prefix_later, "test_a_client_with_an_address_takes_a_prefix_later", 934);
-  run_test(test_a_client_with_no_lease_asks_for_both, "test_a_client_with_no_lease_asks_for_both", 948);
-  run_test(test_a_client_on_hold_asks_for_an_address, "test_a_client_on_hold_asks_for_an_address", 968);
-  run_test(test_a_node_for_prefixes_alone_has_no_address, "test_a_node_for_prefixes_alone_has_no_address", 992);
-  run_test(test_an_anonymous_client_renews_its_prefix, "test_an_anonymous_client_renews_its_prefix", 1014);
-  run_test(test_a_release_takes_the_address_first, "test_a_release_takes_the_address_first", 1042);
-  run_test(test_a_release_with_nothing_to_give_back, "test_a_release_with_nothing_to_give_back", 1069);
-  run_test(test_a_message_waits_for_room, "test_a_message_waits_for_room", 1113);
-  run_test(test_a_message_that_is_not_for_the_client, "test_a_message_that_is_not_for_the_client", 1142);
-  run_test(test_an_entry_with_no_borrow_or_no_bind_does_nothing, "test_an_entry_with_no_borrow_or_no_bind_does_nothing", 1172);
+  run_test(test_an_anonymous_client_starts_again_on_a_new_link, "test_an_anonymous_client_starts_again_on_a_new_link", 699);
+  run_test(test_a_change_of_the_prefixes_of_the_link_has_a_confirm, "test_a_change_of_the_prefixes_of_the_link_has_a_confirm", 719);
+  run_test(test_a_change_of_the_prefixes_waits_for_the_exchange, "test_a_change_of_the_prefixes_waits_for_the_exchange", 741);
+  run_test(test_a_node_can_ask_for_a_prefix_by_its_configuration, "test_a_node_can_ask_for_a_prefix_by_its_configuration", 770);
+  run_test(test_the_prefix_and_the_address_have_their_own_ends, "test_the_prefix_and_the_address_have_their_own_ends", 817);
+  run_test(test_a_link_that_comes_back_with_no_p_flag_has_a_rebind, "test_a_link_that_comes_back_with_no_p_flag_has_a_rebind", 846);
+  run_test(test_a_router_with_the_o_flag_starts_the_delegation, "test_a_router_with_the_o_flag_starts_the_delegation", 871);
+  run_test(test_a_router_with_the_p_flag_gives_a_prefix, "test_a_router_with_the_p_flag_gives_a_prefix", 896);
+  run_test(test_a_client_with_an_address_takes_a_prefix_later, "test_a_client_with_an_address_takes_a_prefix_later", 937);
+  run_test(test_a_client_with_no_lease_asks_for_both, "test_a_client_with_no_lease_asks_for_both", 951);
+  run_test(test_a_client_on_hold_asks_for_an_address, "test_a_client_on_hold_asks_for_an_address", 971);
+  run_test(test_a_node_for_prefixes_alone_has_no_address, "test_a_node_for_prefixes_alone_has_no_address", 995);
+  run_test(test_an_anonymous_client_renews_its_prefix, "test_an_anonymous_client_renews_its_prefix", 1019);
+  run_test(test_a_release_takes_the_address_first, "test_a_release_takes_the_address_first", 1047);
+  run_test(test_a_release_with_nothing_to_give_back, "test_a_release_with_nothing_to_give_back", 1074);
+  run_test(test_a_message_waits_for_room, "test_a_message_waits_for_room", 1118);
+  run_test(test_a_message_that_is_not_for_the_client, "test_a_message_that_is_not_for_the_client", 1147);
+  run_test(test_an_entry_with_no_borrow_or_no_bind_does_nothing, "test_an_entry_with_no_borrow_or_no_bind_does_nothing", 1177);
 #if (IDEMIP_ENABLE_DHCP6_RECONFIGURE)
-  run_test(test_a_server_tells_the_host_to_ask_again, "test_a_server_tells_the_host_to_ask_again", 1260);
-  run_test(test_a_new_link_local_address_has_a_renew, "test_a_new_link_local_address_has_a_renew", 1300);
+  run_test(test_a_server_tells_the_host_to_ask_again, "test_a_server_tells_the_host_to_ask_again", 1265);
+  run_test(test_a_new_link_local_address_has_a_renew, "test_a_new_link_local_address_has_a_renew", 1305);
 #endif
 
   return UNITY_END();

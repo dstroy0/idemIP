@@ -80,10 +80,10 @@ int main(void)
   run_test(test_every_entry_survives_a_null_borrow, "test_every_entry_survives_a_null_borrow", 63);
   run_test(test_a_take_needs_a_cleared_seeded_borrow, "test_a_take_needs_a_cleared_seeded_borrow", 70);
   run_test(test_the_value_is_the_place_of_the_count, "test_the_value_is_the_place_of_the_count", 85);
-  run_test(test_no_value_comes_twice, "test_no_value_comes_twice", 96);
-  run_test(test_the_next_value_does_not_follow_from_the_last, "test_the_next_value_does_not_follow_from_the_last", 114);
-  run_test(test_the_key_selects_the_order, "test_the_key_selects_the_order", 127);
-  run_test(test_no_key_stays_behind, "test_no_key_stays_behind", 136);
+  run_test(test_no_value_comes_twice, "test_no_value_comes_twice", 98);
+  run_test(test_the_next_value_does_not_follow_from_the_last, "test_the_next_value_does_not_follow_from_the_last", 116);
+  run_test(test_the_key_selects_the_order, "test_the_key_selects_the_order", 129);
+  run_test(test_no_key_stays_behind, "test_no_key_stays_behind", 138);
 
   return UNITY_END();
 }

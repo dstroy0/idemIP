@@ -247,6 +247,8 @@ static void ip6_reass_free_holes(uint8_t *work, Ip6ReassDatagram *dg)
 
 // RFC 8200 sec 4.5: "reassembly of that packet must be abandoned". The entry keeps its key, and reclaim gives its
 // descriptors back.
+//
+// RFC 8200 sec B: "the entire datagram (and any constituent fragments) must be silently discarded."
 static void ip6_reass_abandon(uint8_t *work, uint8_t d, IdemIpIp6ReassError err)
 {
     Ip6ReassIo *const io = IP6_REASS_IO(work);

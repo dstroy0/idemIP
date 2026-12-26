@@ -158,6 +158,8 @@ static Ip6FragChain ip6_frag_walk(const uint8_t *pkt, size_t len)
 // RFC 8504 sec 5.1: "nodes MUST NOT generate atomic fragments, i.e., where the fragment is a whole datagram."
 // RFC 8504 sec 5.2: "when a node fragments an IPv6 datagram, it MUST include the entire IPv6 Header Chain in the first
 // fragment."
+// RFC 8200 sec 4.5: "Fragments must not be created that overlap with any other fragments created from the original
+// packet."
 static void ip6_frag_take(uint8_t *work)
 {
     Ip6FragIo *io = IP6_FRAG_IO(work);

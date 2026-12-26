@@ -693,6 +693,9 @@ void test_a_client_with_no_lease_goes_on_after_the_link(void)
 
 // RFC 7844 sec 4.2: such clients "SHOULD NOT send Confirm messages and instead SHOULD directly try to acquire addresses
 // on the new link".
+//
+// RFC 7844 sec 4.4: "Clients MUST only include server identifier values that were received with the current link-layer
+// address,"
 void test_an_anonymous_client_starts_again_on_a_new_link(void)
 {
 #if IDEMIP_ENABLE_DHCP_ANONYMITY
@@ -1011,6 +1014,8 @@ void test_a_node_for_prefixes_alone_has_no_address(void)
 
 // RFC 7844 sec 4.2 has no Confirm for an anonymous client, and a Rebind in its place shows the last link too. So a
 // change of the list has a Renew.
+//
+// RFC 7844 sec 4.4: "DHCPv6 clients SHOULD use the Server Identifier option (code 2) as specified in [RFC3315]."
 void test_an_anonymous_client_renews_its_prefix(void)
 {
 #if IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED && IDEMIP_ENABLE_DHCP_ANONYMITY

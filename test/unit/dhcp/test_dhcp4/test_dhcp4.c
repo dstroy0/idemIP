@@ -3977,6 +3977,9 @@ static IdemIpStatus anon_bind(const IdemIpDhcp4Cfg *cfg)
 }
 
 // A build without the feature cannot keep the profile, so bind refuses it.
+//
+// RFC 7844 sec 5: "Implementers SHOULD provide a way for clients to control when the anonymity profiles are used and
+// when standard behavior is preferred."
 void test_bind_takes_the_anonymity_profile_with_rfc_7844_alone(void)
 {
     TEST_ASSERT_EQUAL_INT(IDEMIP_ENABLE_DHCP_ANONYMITY ? IDEMIP_OK : IDEMIP_ERR, anon_bind(&g_cfg_anon));
@@ -3984,6 +3987,11 @@ void test_bind_takes_the_anonymity_profile_with_rfc_7844_alone(void)
 
 #if IDEMIP_ENABLE_DHCP_ANONYMITY
 // Sec 3 leaves out the lease time, the rapid commit, the nonce and the name, so bind refuses each of them.
+//
+// RFC 7844 sec 3.5: "DHCP clients MUST use client identifiers based solely on the link-layer address that will be used
+// in the underlying connection."
+// RFC 7844 sec 3.8: "DHCP clients SHOULD NOT include the Client FQDN option in their DHCP requests."
+// RFC 7844 sec 3.10: "DHCPv4 clients SHOULD NOT use the Vendor-Specific Information option (code 43),"
 void test_the_profile_refuses_each_option_that_it_leaves_out(void)
 {
     IdemIpDhcp4Cfg cfg = g_cfg_anon;
@@ -4083,6 +4091,22 @@ static void anon_to_bound(void)
 }
 
 // Sec 3 lists the options of each message, and none has another.
+//
+// RFC 7844 sec 3: "The anonymized DHCPDISCOVER messages MUST contain the Message Type option,"
+// RFC 7844 sec 3: "It SHOULD NOT contain any other option."
+// RFC 7844 sec 3: "The anonymized DHCPREQUEST messages MUST contain the Message Type option,"
+// RFC 7844 sec 3: "it MUST contain the corresponding Server Identifier option and the Requested IP address option."
+// RFC 7844 sec 3: "The anonymized DHCPDECLINE messages MUST contain the Message Type option, the Server Identifier
+// option, and the Requested IP address option;"
+// RFC 7844 sec 3: "The anonymized DHCPRELEASE messages MUST contain the Message Type option and the Server Identifier
+// option,"
+// RFC 7844 sec 3: "The anonymized DHCPINFORM messages MUST contain the Message Type option,"
+// RFC 7844 sec 3: "Header fields and option values SHOULD be set in accordance with the DHCP specification, but some
+// header fields and option values SHOULD be constructed per the following guidelines."
+// RFC 7844 sec 3.1: "SHOULD limit the subset of options sent in messages to the subset listed in the remaining
+// subsections."
+// RFC 7844 sec 3.3: "clients SHOULD NOT use the Requested IP address option in DHCPDISCOVER messages."
+// RFC 7844 sec 3.3: "They MUST use the option when mandated by DHCP"
 void test_each_anonymous_message_has_the_options_of_sec_3_alone(void)
 {
     static const uint8_t decline[] = {IDEMIP_DHCP4_OPT_MSG_TYPE, IDEMIP_DHCP4_OPT_SERVER_ID,
@@ -4106,6 +4130,10 @@ void test_each_anonymous_message_has_the_options_of_sec_3_alone(void)
 
 // Sec 3.1 and sec 3.6: the options and the requested codes each come in every order. RFC 3442 still has code 121 before
 // code 3, and the list is the shortest one that gives a usable interface.
+//
+// RFC 7844 sec 3.1: "SHOULD randomize the ordering of options before sending any DHCPv4 message."
+// RFC 7844 sec 3.6: "The client intending to protect its privacy SHOULD only request a minimal number of options in the
+// PRL and SHOULD also randomly shuffle the ordering of option codes in the PRL."
 void test_the_anonymous_options_come_in_every_order(void)
 {
     uint8_t first[256] = {0u};

@@ -404,23 +404,23 @@ int main(void)
 #if (IDEMIP_ENABLE_DHCP4_FORCERENEW && IDEMIP_ENABLE_DHCP4_RAPID_COMMIT)
   run_test(test_a_rapid_ack_owes_a_nonce_only_to_the_server_that_offered, "test_a_rapid_ack_owes_a_nonce_only_to_the_server_that_offered", 3934);
 #endif
-  run_test(test_bind_takes_the_anonymity_profile_with_rfc_7844_alone, "test_bind_takes_the_anonymity_profile_with_rfc_7844_alone", 3980);
+  run_test(test_bind_takes_the_anonymity_profile_with_rfc_7844_alone, "test_bind_takes_the_anonymity_profile_with_rfc_7844_alone", 3983);
 #if (IDEMIP_ENABLE_DHCP_ANONYMITY)
-  run_test(test_the_profile_refuses_each_option_that_it_leaves_out, "test_the_profile_refuses_each_option_that_it_leaves_out", 3987);
+  run_test(test_the_profile_refuses_each_option_that_it_leaves_out, "test_the_profile_refuses_each_option_that_it_leaves_out", 3995);
 #endif
 #if (IDEMIP_ENABLE_DHCP_ANONYMITY) && (IDEMIP_ENABLE_DHCP4_CLIENT_ID)
-  run_test(test_the_profile_takes_no_duid_but_that_of_the_hardware_address, "test_the_profile_takes_no_duid_but_that_of_the_hardware_address", 4011);
+  run_test(test_the_profile_takes_no_duid_but_that_of_the_hardware_address, "test_the_profile_takes_no_duid_but_that_of_the_hardware_address", 4019);
 #endif
 #if (IDEMIP_ENABLE_DHCP_ANONYMITY)
-  run_test(test_each_anonymous_message_has_the_options_of_sec_3_alone, "test_each_anonymous_message_has_the_options_of_sec_3_alone", 4086);
-  run_test(test_the_anonymous_options_come_in_every_order, "test_the_anonymous_options_come_in_every_order", 4109);
-  run_test(test_the_profile_asks_for_no_earlier_address, "test_the_profile_asks_for_no_earlier_address", 4146);
+  run_test(test_each_anonymous_message_has_the_options_of_sec_3_alone, "test_each_anonymous_message_has_the_options_of_sec_3_alone", 4110);
+  run_test(test_the_anonymous_options_come_in_every_order, "test_the_anonymous_options_come_in_every_order", 4137);
+  run_test(test_the_profile_asks_for_no_earlier_address, "test_the_profile_asks_for_no_earlier_address", 4174);
 #endif
-  run_test(test_each_message_keeps_to_table_5, "test_each_message_keeps_to_table_5", 4221);
-  run_test(test_bind_takes_a_vendor_class_with_the_feature_alone, "test_bind_takes_a_vendor_class_with_the_feature_alone", 4287);
+  run_test(test_each_message_keeps_to_table_5, "test_each_message_keeps_to_table_5", 4249);
+  run_test(test_bind_takes_a_vendor_class_with_the_feature_alone, "test_bind_takes_a_vendor_class_with_the_feature_alone", 4315);
 #if (IDEMIP_ENABLE_DHCP4_VENDOR_CLASS)
-  run_test(test_the_vendor_class_goes_in_each_message_that_asks, "test_the_vendor_class_goes_in_each_message_that_asks", 4329);
-  run_test(test_bind_refuses_an_unusable_vendor_class, "test_bind_refuses_an_unusable_vendor_class", 4363);
+  run_test(test_the_vendor_class_goes_in_each_message_that_asks, "test_the_vendor_class_goes_in_each_message_that_asks", 4357);
+  run_test(test_bind_refuses_an_unusable_vendor_class, "test_bind_refuses_an_unusable_vendor_class", 4391);
 #endif
 
   return UNITY_END();

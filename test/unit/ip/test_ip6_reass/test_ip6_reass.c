@@ -842,6 +842,7 @@ void test_a_later_fragment_needs_no_upper_layer_header(void)
 // RFC 8504 sec 5.1: "if one or more of its constituent fragments is determined to be an overlapping fragment, the
 // entire datagram (and any constituent fragments) MUST be silently discarded."
 // RFC 8504 sec 5.7.1: "The rules in [RFC8200] and [RFC5722] MUST be followed for packet fragmentation and reassembly."
+// RFC 8200 sec B: "the entire datagram (and any constituent fragments) must be silently discarded."
 void test_overlapping_fragments_abandon_the_packet(void)
 {
     ready();
@@ -966,6 +967,8 @@ void test_an_atomic_fragment_is_processed_independently_of_a_reassembly_it_match
 // RFC 5722 sec 4: the overlap discards "the entire datagram (and any constituent fragments,
 // including those not yet received)", so a later fragment bearing the poisoned key is discarded and
 // must not open a fresh reassembly for the same datagram.
+//
+// RFC 8200 sec B: "the entire datagram (and any constituent fragments) must be silently discarded."
 void test_an_abandoned_packet_takes_no_more_fragments(void)
 {
     ready();

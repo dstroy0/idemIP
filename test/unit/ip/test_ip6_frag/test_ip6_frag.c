@@ -625,6 +625,11 @@ void test_the_per_fragment_headers_are_repeated_on_every_fragment(void)
 }
 
 // The fragments carry the whole fragmentable part, in order and entire.
+//
+// RFC 8200 sec 4.5: "The lengths of the fragments must be chosen such that the resulting fragment packets fit within
+// the MTU of the path to the packet's destination(s)."
+// RFC 8200 sec 4.5: "Fragments must not be created that overlap with any other fragments created from the original
+// packet."
 void test_the_fragments_carry_the_whole_fragmentable_part(void)
 {
     pkt_start(IDEMIP_IP6_NH_ROUTING);

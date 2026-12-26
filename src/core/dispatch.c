@@ -4561,6 +4561,7 @@ static void d_owe_chain(uint8_t *work, const IdemIpIp6Chain *chain)
 // unrecognized routing type."
 // RFC 8504 sec 5.4: "Nodes MUST silently ignore any of these messages on receipt if fragmented."
 // RFC 7084 sec 4.2: "As a router, the IPv6 CE router MUST follow the weak host (Weak End System) model [RFC1122]."
+// RFC 8200 sec 4.7: "those octets must be ignored and passed on unchanged if the packet is forwarded."
 static embed_bool d_ip6_local(uint8_t *work, const uint8_t *ip6, size_t total_len)
 {
     DispatchIo *io = D_IO(work);
@@ -4669,6 +4670,11 @@ static embed_bool d_ip6_local(uint8_t *work, const uint8_t *ip6, size_t total_le
               idemip_ip6_traffic_class(ip6));
         return EMBED_FALSE;
 #endif
+    case IDEMIP_IP6_NH_NONE:
+        // RFC 8200 sec 4.7: "there is nothing following that header", and octets past it "must be ignored". The packet
+        // has no fault, so it has no message and no reason, and it came to its end here.
+        d_ip_deliver(work, IDEMIP_IP6_VERSION);
+        return EMBED_FALSE;
     default:
         break;
     }
@@ -4701,6 +4707,8 @@ static embed_bool d_ip6_off(uint8_t *work)
 
 // RFC 8504 sec 5.2: "any forwarding node along an IPv6 packet's path, which forwards the packet for any reason, SHOULD
 // do so regardless of any extension headers that are present."
+//
+// RFC 8200 sec 5: "the node must be able to accept packets as large as that link's MTU."
 static void d_ip6(uint8_t *work, const uint8_t *ip6, size_t avail)
 {
     DispatchIo *io = D_IO(work);

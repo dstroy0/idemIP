@@ -1591,6 +1591,9 @@ static TcpInOpts options_of(const Sent *got)
 // RFC 7323 sec 2.2: "a TCP that is prepared to scale windows SHOULD send the option, even if its own scale factor is 1
 // and the exponent 0."
 // RFC 7323 sec 2.3: "The Window Scale option MUST be sent with shift.cnt = R,"
+// RFC 8200 sec 8.3: "an upper-layer protocol must take into account the larger size of the IPv6 header relative to the
+// IPv4 header."
+// RFC 8200 sec 8.3: "the MSS must be computed as the maximum packet size minus 60 octets,"
 void test_an_active_open_sends_its_syn(void)
 {
     static const uint8_t versions[2] = {4u, 6u};

@@ -3936,6 +3936,9 @@ static IdemIpStatus begun(void (*entry)(uint8_t *))
 // RFC 9915 sec 18.2.12: "If the client has any valid delegated prefixes obtained from the server, it sends Renew (as if
 // the T1 time expired) as described in Section 18.2.4." With an address alone it "sends Confirm as described in Section
 // 18.2.3", and with "only network information" it "sends an Information-request as described in Section 18.2.6".
+//
+// RFC 7844 sec 4.4: "Clients MUST only include server identifier values that were received with the current link-layer
+// address,"
 void test_a_change_of_the_prefixes_of_the_link_starts_an_exchange(void)
 {
     Dhcp6.renew(NULL);
@@ -4567,6 +4570,10 @@ static IdemIpStatus anon_bind(const IdemIpDhcp6Cfg *cfg)
 
 // Sec 4.3 takes a DUID-LL and a DUID-LLT and no other type, and sec 4.5.2 has an IAID of zero for the one prefix. A
 // build without the feature refuses the profile.
+//
+// RFC 7844 sec 4.3: "DHCPv6 clients MUST use DUID format number 3 -- link-layer address."
+// RFC 7844 sec 4.3: "The DUID type SHOULD be set to 1 (DUID-LLT)."
+// RFC 7844 sec 4.5.2: "SHOULD set the IAID value to zero,"
 void test_the_profile_takes_the_duid_types_of_sec_4_3_alone(void)
 {
     const IdemIpStatus kept = IDEMIP_ENABLE_DHCP_ANONYMITY ? IDEMIP_OK : IDEMIP_ERR;
@@ -4588,6 +4595,15 @@ void test_the_profile_takes_the_duid_types_of_sec_4_3_alone(void)
 #if IDEMIP_ENABLE_DHCP_ANONYMITY
 // Sec 4.1 and sec 4.6: the options and the requested codes come in every order. The Solicit has no other option, and
 // its list has SOL_MAX_RT and the name servers alone.
+//
+// RFC 7844 sec 4.1: "SHOULD limit the subset of options sent in messages to the subset listed in the following
+// sections."
+// RFC 7844 sec 4.1: "SHOULD randomize the ordering of options before sending any DHCPv6 message."
+// RFC 7844 sec 4.5: "SHOULD request addresses using the IA for the Non-temporary Addresses option (IA_NA, code 3)
+// [RFC3315]."
+// RFC 7844 sec 4.6: "The client intending to protect its privacy SHOULD only request a minimal subset of options and
+// SHOULD randomly shuffle the ordering of option codes in the ORO."
+// RFC 7844 sec 4.6.1: "clients SHOULD NOT include such instances of options,"
 void test_the_anonymous_solicit_comes_in_every_order(void)
 {
     uint8_t first[256] = {0u};
@@ -4633,6 +4649,7 @@ void test_the_anonymous_solicit_comes_in_every_order(void)
 // message MUST NOT include a Client Identifier option."
 // RFC 8504 sec 6.5: "DHCPv6 client anonymity profiles SHOULD be supported as described in [RFC7844] to minimize the
 // disclosure of identifying information."
+// RFC 7844 sec 4.3.1: "SHOULD NOT include client identifiers in their Information-request messages."
 void test_the_anonymous_information_request_names_no_client(void)
 {
     static IdemIpDhcp6Cfg cfg;
@@ -4658,6 +4675,9 @@ void test_the_anonymous_information_request_names_no_client(void)
 }
 
 // Sec 4.2: a Confirm shows the addresses of the last link, so the profile sends none, and the lease stays.
+//
+// RFC 7844 sec 4.4: "Clients MUST only include server identifier values that were received with the current link-layer
+// address,"
 void test_the_profile_sends_no_confirm(void)
 {
     to_bound(work_a, &g_cfg_anon, 100u, 200u, 300u, 400u);

@@ -4251,6 +4251,9 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREF
  * the connected network(s)."
  *
  * RFC 1122 sec 3.3.2: "There MUST be a mechanism by which the transport layer can learn MMS_R"
+ *
+ * RFC 8200 sec 5: "A node must be able to accept a fragmented packet that, after reassembly, is as large as 1500
+ * octets."
  */
 #ifndef IDEMIP_REASS_BYTES
 #define IDEMIP_REASS_BYTES 1500u

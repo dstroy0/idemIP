@@ -587,6 +587,13 @@ void test_a_link_for_ipv6_alone_gives_no_lease(void)
 }
 
 // RFC 7844 sec 3.3: an anonymous client starts with a DHCPDISCOVER, because an old address shows the last place.
+//
+// RFC 7844 sec 3.2: "DHCP clients SHOULD ensure that the field is cleared when they know that the network attachment
+// has changed,"
+// RFC 7844 sec 3.2: "MUST NOT include in the message a Client IP address that has been obtained with a different
+// link-layer address."
+// RFC 7844 sec 3.3: "SHOULD perform a complete four-way handshake, starting with a DHCPDISCOVER, to obtain a new
+// address lease."
 void test_an_anonymous_client_does_not_ask_for_the_same_address(void)
 {
 #if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_DHCP_ANONYMITY

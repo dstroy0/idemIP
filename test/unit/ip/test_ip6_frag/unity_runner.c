@@ -138,13 +138,13 @@ int main(void)
   run_test(test_each_fragment_carries_its_own_payload_length, "test_each_fragment_carries_its_own_payload_length", 581);
   run_test(test_every_fragment_carries_the_identification, "test_every_fragment_carries_the_identification", 595);
   run_test(test_the_per_fragment_headers_are_repeated_on_every_fragment, "test_the_per_fragment_headers_are_repeated_on_every_fragment", 608);
-  run_test(test_the_fragments_carry_the_whole_fragmentable_part, "test_the_fragments_carry_the_whole_fragmentable_part", 628);
-  run_test(test_the_reassembly_formula_recovers_the_original_payload_length, "test_the_reassembly_formula_recovers_the_original_payload_length", 654);
-  run_test(test_next_before_begin_is_refused, "test_next_before_begin_is_refused", 675);
-  run_test(test_next_past_the_last_fragment_is_refused, "test_next_past_the_last_fragment_is_refused", 686);
-  run_test(test_a_short_buffer_is_refused_and_consumes_nothing, "test_a_short_buffer_is_refused_and_consumes_nothing", 698);
-  run_test(test_begin_restarts_an_open_split, "test_begin_restarts_an_open_split", 720);
-  run_test(test_the_report_agrees_with_the_fragment, "test_the_report_agrees_with_the_fragment", 735);
+  run_test(test_the_fragments_carry_the_whole_fragmentable_part, "test_the_fragments_carry_the_whole_fragmentable_part", 633);
+  run_test(test_the_reassembly_formula_recovers_the_original_payload_length, "test_the_reassembly_formula_recovers_the_original_payload_length", 659);
+  run_test(test_next_before_begin_is_refused, "test_next_before_begin_is_refused", 680);
+  run_test(test_next_past_the_last_fragment_is_refused, "test_next_past_the_last_fragment_is_refused", 691);
+  run_test(test_a_short_buffer_is_refused_and_consumes_nothing, "test_a_short_buffer_is_refused_and_consumes_nothing", 703);
+  run_test(test_begin_restarts_an_open_split, "test_begin_restarts_an_open_split", 725);
+  run_test(test_the_report_agrees_with_the_fragment, "test_the_report_agrees_with_the_fragment", 740);
 
   return UNITY_END();
 }

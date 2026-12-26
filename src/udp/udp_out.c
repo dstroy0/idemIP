@@ -137,6 +137,8 @@ static embed_bool udp_out_is_group(const UdpOutTo *to, const uint8_t *addr)
 }
 
 // The binding, the destination and the options of the header. False for a send that no datagram can have.
+//
+// RFC 8200 sec 8.1: "Any node implementing zero-checksum mode must follow the requirements specified in"
 static embed_bool udp_out_address(uint8_t *work, const UdpOutSendArgs *args)
 {
     UdpOutCtx *const ctx = UDP_OUT_CTX(work);
@@ -218,6 +220,8 @@ static uint16_t udp_out_path(uint8_t *work)
 // The header of a UDP datagram of @p len octets, with its checksum over them.
 //
 // RFC 768: "If the computed checksum is zero, it is transmitted as all ones"
+// RFC 8200 sec 8.1: "an IPv6 node must compute a UDP checksum over the packet and the pseudo-header, and, if that
+// computation yields a result of zero, it must be changed to hex FFFF for placement in the UDP header."
 static void udp_out_head(const UdpOutTo *to, uint8_t *udp, uint16_t len, embed_bool sum)
 {
     idemip_udp_build(udp, to->src_port, to->dst_port, len);

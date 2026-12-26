@@ -2400,6 +2400,24 @@ void test_an_unclaimed_ip_protocol_counts_unknown_protos(void)
 }
 
 #if IDEMIP_ENABLE_IPV6
+// RFC 8200 sec 4.7: "If the Payload Length field of the IPv6 header indicates the presence of octets past the end of a
+// header whose Next Header field contains 59, those octets must be ignored".
+//
+// RFC 8200 sec 4.7: "those octets must be ignored and passed on unchanged if the packet is forwarded."
+void test_a_packet_with_no_next_header_ends_there(void)
+{
+    for (size_t len = 0u; len <= 8u; len += 8u)
+    {
+        size_t off = build_eth(g_frame, g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+        off = build_ip6(g_frame, off, (uint8_t)IDEMIP_IP6_NH_NONE, g_remote_ip6, g_local_ip6, len);
+        EMBED_CALL(memor.set, MemoriaCfg, .dst = g_frame + off, .val = 0xA5u, .bytes = 8u);
+        input(work_a, off + len, 0u, IDEMIP_DISPATCH_DESC_NONE);
+        TEST_ASSERT_EQUAL_INT(IDEMIP_DISPATCH_DROP_NONE, IDEMIP_DISPATCH_IO(work_a)->drop);
+        TEST_ASSERT_TRUE((IDEMIP_DISPATCH_IO(work_a)->act & IDEMIP_DISPATCH_ACT_DELIVER) == 0u);
+        TEST_ASSERT_EQUAL_UINT32(0u, ctr(IDEMIP_STAT_IP6_IN_UNKNOWN_PROTOS));
+    }
+}
+
 // The IPv6 twin, on RFC 4293 ipSystemStatsInUnknownProtos: "The number of locally-addressed datagrams
 // received successfully but discarded because of an unknown or unsupported protocol." One site
 // answers for both families, and only the IPv4 half was ever named, so nothing said which it reached.
@@ -4921,11 +4939,59 @@ void test_an_echo_request_in_fragments_is_answered(void)
     }
 }
 
+// The longest packet that each node must take, and one octet of UDP more, which this buffer has no room for.
+//
+// RFC 8200 sec 5: "A node must be able to accept a fragmented packet that, after reassembly, is as large as 1500
+// octets."
+void test_a_packet_of_1500_octets_comes_whole_out_of_its_fragments(void)
+{
+#if IDEMIP_ENABLE_UDP
+    static uint8_t whole[IDEMIP_REASS_BYTES + 1u];
+    static uint8_t part[2][IDEMIP_ETH_HDR_LEN + 1500u];
+    const size_t first = 1232u;
+    (void)bind_udp6(4001u);
+    const DispatchIo *const io = IDEMIP_DISPATCH_IO(work_a);
+    for (size_t more = 0u; more < 2u; more++)
+    {
+        const size_t len = IDEMIP_REASS_BYTES - IDEMIP_IPV6_HDR_LEN + more;
+        for (size_t i = 0u; i < len; i++)
+        {
+            // Explicit cast narrows a pattern that differs between two octets that are near.
+            whole[i] = (uint8_t)((i * 7u) + (i >> 8));
+        }
+        (void)build_udp(whole, 0u, 4000u, 4001u, len - IDEMIP_UDP_HDR_LEN);
+        seal_udp6(whole, 0u, g_remote_ip6, g_local_ip6);
+        const size_t rest = len - first;
+        size_t end[2];
+        for (size_t i = 0u; i < 2u; i++)
+        {
+            const size_t at = build_eth(part[i], g_local_mac, (uint16_t)IDEMIP_ETHERTYPE_IPV6);
+            const size_t octets = (i == 0u) ? first : rest;
+            end[i] = build_ip6_fragment(part[i], at, g_remote_ip6, g_local_ip6, IDEMIP_IP6_NH_UDP,
+                                        (i == 0u) ? 0u : (uint16_t)first, (embed_bool)(i == 0u),
+                                        FRAG_IDENT + (uint32_t)more, octets);
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = part[i] + end[i] - octets, .src = whole + ((i == 0u) ? 0u : first),
+                       .bytes = octets);
+        }
+        input_at(part[0], end[0], FRAG_DESC);
+        input_at(part[1], end[1], FRAG_DESC + 1u);
+        TEST_ASSERT_EQUAL_INT(more == 0u, (io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u);
+        if (more == 0u)
+        {
+            TEST_ASSERT_EQUAL_size_t(len, io->payload_len);
+            TEST_ASSERT_EQUAL_MEMORY(whole, io->frame + io->payload_off, len);
+        }
+    }
+#endif
+}
+
 // RFC 8200 sec 4.5: the reassembled packet has the Per-Fragment headers of the first fragment and no Fragment header.
 // "The Next Header field of the last header of the Per-Fragment headers is obtained from the Next Header field of the
 // first fragment's Fragment header." The packet then goes to its socket, with no step of the caller.
 //
 // RFC 8504 sec 5.1: "Nodes MUST always be able to send, receive, and process Fragment headers."
+// RFC 8200 sec 5: "A node must be able to accept a fragmented packet that, after reassembly, is as large as 1500
+// octets."
 void test_an_ipv6_packet_in_fragments_reaches_its_socket(void)
 {
 #if IDEMIP_ENABLE_UDP

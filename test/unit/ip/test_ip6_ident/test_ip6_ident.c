@@ -93,6 +93,8 @@ void test_the_value_is_the_place_of_the_count(void)
 
 // RFC 8200 sec 4.5: the value must differ from that of each packet sent recently. A permutation gives each count its
 // own value, so none of these is equal to another.
+//
+// RFC 8200 sec 4.5: "The Identification must be different than that of any other fragmented packet sent recently*"
 void test_no_value_comes_twice(void)
 {
     static uint32_t seen[2048];

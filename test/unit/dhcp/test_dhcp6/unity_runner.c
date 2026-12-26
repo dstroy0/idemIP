@@ -387,55 +387,55 @@ int main(void)
   run_test(test_a_bind_drops_the_lease_of_the_one_before, "test_a_bind_drops_the_lease_of_the_one_before", 3786);
   run_test(test_bind_takes_prefix_delegation_with_its_feature_alone, "test_bind_takes_prefix_delegation_with_its_feature_alone", 3804);
 #if (IDEMIP_ENABLE_DHCP6_PD)
-  run_test(test_a_change_of_the_prefixes_of_the_link_starts_an_exchange, "test_a_change_of_the_prefixes_of_the_link_starts_an_exchange", 3939);
-  run_test(test_a_client_that_wants_a_prefix_later_renews, "test_a_client_that_wants_a_prefix_later_renews", 3986);
-  run_test(test_the_wait_of_a_client_with_a_prefix, "test_the_wait_of_a_client_with_a_prefix", 4007);
-  run_test(test_the_solicit_asks_for_a_prefix, "test_the_solicit_asks_for_a_prefix", 4033);
-  run_test(test_a_reply_delegates_a_prefix_beside_the_address, "test_a_reply_delegates_a_prefix_beside_the_address", 4067);
-  run_test(test_the_advertise_that_offers_more_wins_at_the_same_preference, "test_the_advertise_that_offers_more_wins_at_the_same_preference", 4091);
-  run_test(test_a_renew_asks_again_for_the_prefix_the_server_did_not_have, "test_a_renew_asks_again_for_the_prefix_the_server_did_not_have", 4129);
-  run_test(test_a_renew_goes_on_for_the_association_the_reply_left_out, "test_a_renew_goes_on_for_the_association_the_reply_left_out", 4158);
-  run_test(test_a_prefix_with_a_valid_lifetime_of_zero_is_withdrawn, "test_a_prefix_with_a_valid_lifetime_of_zero_is_withdrawn", 4184);
-  run_test(test_a_new_prefix_goes_before_the_news_of_an_old_one, "test_a_new_prefix_goes_before_the_news_of_an_old_one", 4210);
-  run_test(test_a_prefix_expires_by_itself, "test_a_prefix_expires_by_itself", 4228);
-  run_test(test_a_prefix_with_no_binding_is_requested_again, "test_a_prefix_with_no_binding_is_requested_again", 4242);
-  run_test(test_a_client_with_a_prefix_checks_a_new_link_with_a_rebind, "test_a_client_with_a_prefix_checks_a_new_link_with_a_rebind", 4268);
-  run_test(test_a_decline_leaves_the_prefix, "test_a_decline_leaves_the_prefix", 4293);
-  run_test(test_a_release_gives_up_the_prefix_with_the_address, "test_a_release_gives_up_the_prefix_with_the_address", 4323);
-  run_test(test_an_unusable_prefix_is_passed_over, "test_an_unusable_prefix_is_passed_over", 4364);
-  run_test(test_the_prefixes_stop_at_their_bound, "test_the_prefixes_stop_at_their_bound", 4392);
+  run_test(test_a_change_of_the_prefixes_of_the_link_starts_an_exchange, "test_a_change_of_the_prefixes_of_the_link_starts_an_exchange", 3942);
+  run_test(test_a_client_that_wants_a_prefix_later_renews, "test_a_client_that_wants_a_prefix_later_renews", 3989);
+  run_test(test_the_wait_of_a_client_with_a_prefix, "test_the_wait_of_a_client_with_a_prefix", 4010);
+  run_test(test_the_solicit_asks_for_a_prefix, "test_the_solicit_asks_for_a_prefix", 4036);
+  run_test(test_a_reply_delegates_a_prefix_beside_the_address, "test_a_reply_delegates_a_prefix_beside_the_address", 4070);
+  run_test(test_the_advertise_that_offers_more_wins_at_the_same_preference, "test_the_advertise_that_offers_more_wins_at_the_same_preference", 4094);
+  run_test(test_a_renew_asks_again_for_the_prefix_the_server_did_not_have, "test_a_renew_asks_again_for_the_prefix_the_server_did_not_have", 4132);
+  run_test(test_a_renew_goes_on_for_the_association_the_reply_left_out, "test_a_renew_goes_on_for_the_association_the_reply_left_out", 4161);
+  run_test(test_a_prefix_with_a_valid_lifetime_of_zero_is_withdrawn, "test_a_prefix_with_a_valid_lifetime_of_zero_is_withdrawn", 4187);
+  run_test(test_a_new_prefix_goes_before_the_news_of_an_old_one, "test_a_new_prefix_goes_before_the_news_of_an_old_one", 4213);
+  run_test(test_a_prefix_expires_by_itself, "test_a_prefix_expires_by_itself", 4231);
+  run_test(test_a_prefix_with_no_binding_is_requested_again, "test_a_prefix_with_no_binding_is_requested_again", 4245);
+  run_test(test_a_client_with_a_prefix_checks_a_new_link_with_a_rebind, "test_a_client_with_a_prefix_checks_a_new_link_with_a_rebind", 4271);
+  run_test(test_a_decline_leaves_the_prefix, "test_a_decline_leaves_the_prefix", 4296);
+  run_test(test_a_release_gives_up_the_prefix_with_the_address, "test_a_release_gives_up_the_prefix_with_the_address", 4326);
+  run_test(test_an_unusable_prefix_is_passed_over, "test_an_unusable_prefix_is_passed_over", 4367);
+  run_test(test_the_prefixes_stop_at_their_bound, "test_the_prefixes_stop_at_their_bound", 4395);
 #endif
 #if (IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_DHCP6_PD_EXCLUDE)
-  run_test(test_a_client_of_prefixes_asks_for_the_exclude_option, "test_a_client_of_prefixes_asks_for_the_exclude_option", 4444);
-  run_test(test_the_excluded_prefix_is_that_of_the_rfc_example, "test_the_excluded_prefix_is_that_of_the_rfc_example", 4464);
-  run_test(test_the_longest_excluded_prefix_goes_there_and_back, "test_the_longest_excluded_prefix_goes_there_and_back", 4496);
-  run_test(test_a_prefix_whose_exclusion_is_unusable_is_passed_over, "test_a_prefix_whose_exclusion_is_unusable_is_passed_over", 4519);
-  run_test(test_a_withdrawal_does_not_need_a_usable_exclusion, "test_a_withdrawal_does_not_need_a_usable_exclusion", 4540);
+  run_test(test_a_client_of_prefixes_asks_for_the_exclude_option, "test_a_client_of_prefixes_asks_for_the_exclude_option", 4447);
+  run_test(test_the_excluded_prefix_is_that_of_the_rfc_example, "test_the_excluded_prefix_is_that_of_the_rfc_example", 4467);
+  run_test(test_the_longest_excluded_prefix_goes_there_and_back, "test_the_longest_excluded_prefix_goes_there_and_back", 4499);
+  run_test(test_a_prefix_whose_exclusion_is_unusable_is_passed_over, "test_a_prefix_whose_exclusion_is_unusable_is_passed_over", 4522);
+  run_test(test_a_withdrawal_does_not_need_a_usable_exclusion, "test_a_withdrawal_does_not_need_a_usable_exclusion", 4543);
 #endif
-  run_test(test_the_profile_takes_the_duid_types_of_sec_4_3_alone, "test_the_profile_takes_the_duid_types_of_sec_4_3_alone", 4570);
+  run_test(test_the_profile_takes_the_duid_types_of_sec_4_3_alone, "test_the_profile_takes_the_duid_types_of_sec_4_3_alone", 4577);
 #if (IDEMIP_ENABLE_DHCP_ANONYMITY)
-  run_test(test_the_anonymous_solicit_comes_in_every_order, "test_the_anonymous_solicit_comes_in_every_order", 4591);
-  run_test(test_the_anonymous_information_request_names_no_client, "test_the_anonymous_information_request_names_no_client", 4636);
-  run_test(test_the_profile_sends_no_confirm, "test_the_profile_sends_no_confirm", 4661);
+  run_test(test_the_anonymous_solicit_comes_in_every_order, "test_the_anonymous_solicit_comes_in_every_order", 4607);
+  run_test(test_the_anonymous_information_request_names_no_client, "test_the_anonymous_information_request_names_no_client", 4653);
+  run_test(test_the_profile_sends_no_confirm, "test_the_profile_sends_no_confirm", 4681);
 #endif
-  run_test(test_rfc9762_a_hold_sends_nothing_and_keeps_the_prefix, "test_rfc9762_a_hold_sends_nothing_and_keeps_the_prefix", 4710);
-  run_test(test_rfc9762_a_hold_ends_the_exchange_that_runs, "test_rfc9762_a_hold_ends_the_exchange_that_runs", 4743);
-  run_test(test_rfc9762_a_rebind_ends_the_hold, "test_rfc9762_a_rebind_ends_the_hold", 4774);
-  run_test(test_rfc9762_a_hold_is_for_a_client_of_prefixes_alone, "test_rfc9762_a_hold_is_for_a_client_of_prefixes_alone", 4800);
-  run_test(test_a_confirm_after_a_sleep_goes_out, "test_a_confirm_after_a_sleep_goes_out", 4817);
-  run_test(test_a_confirm_that_waits_through_a_sleep_goes_out, "test_a_confirm_that_waits_through_a_sleep_goes_out", 4834);
+  run_test(test_rfc9762_a_hold_sends_nothing_and_keeps_the_prefix, "test_rfc9762_a_hold_sends_nothing_and_keeps_the_prefix", 4730);
+  run_test(test_rfc9762_a_hold_ends_the_exchange_that_runs, "test_rfc9762_a_hold_ends_the_exchange_that_runs", 4763);
+  run_test(test_rfc9762_a_rebind_ends_the_hold, "test_rfc9762_a_rebind_ends_the_hold", 4794);
+  run_test(test_rfc9762_a_hold_is_for_a_client_of_prefixes_alone, "test_rfc9762_a_hold_is_for_a_client_of_prefixes_alone", 4820);
+  run_test(test_a_confirm_after_a_sleep_goes_out, "test_a_confirm_after_a_sleep_goes_out", 4837);
+  run_test(test_a_confirm_that_waits_through_a_sleep_goes_out, "test_a_confirm_that_waits_through_a_sleep_goes_out", 4854);
 #if (IDEMIP_ENABLE_DHCP6_RECONFIGURE)
-  run_test(test_a_reconfigure_starts_the_exchange_that_the_server_asks_for, "test_a_reconfigure_starts_the_exchange_that_the_server_asks_for", 4935);
-  run_test(test_a_reconfigure_can_ask_for_an_information_request, "test_a_reconfigure_can_ask_for_an_information_request", 4963);
-  run_test(test_an_information_request_does_not_stop_the_lease, "test_an_information_request_does_not_stop_the_lease", 4992);
-  run_test(test_a_reconfigure_with_a_fault_is_discarded, "test_a_reconfigure_with_a_fault_is_discarded", 5023);
-  run_test(test_a_client_takes_a_key_from_its_server_alone, "test_a_client_takes_a_key_from_its_server_alone", 5094);
-  run_test(test_a_stateless_client_answers_a_reconfigure, "test_a_stateless_client_answers_a_reconfigure", 5131);
+  run_test(test_a_reconfigure_starts_the_exchange_that_the_server_asks_for, "test_a_reconfigure_starts_the_exchange_that_the_server_asks_for", 4955);
+  run_test(test_a_reconfigure_can_ask_for_an_information_request, "test_a_reconfigure_can_ask_for_an_information_request", 4983);
+  run_test(test_an_information_request_does_not_stop_the_lease, "test_an_information_request_does_not_stop_the_lease", 5012);
+  run_test(test_a_reconfigure_with_a_fault_is_discarded, "test_a_reconfigure_with_a_fault_is_discarded", 5043);
+  run_test(test_a_client_takes_a_key_from_its_server_alone, "test_a_client_takes_a_key_from_its_server_alone", 5114);
+  run_test(test_a_stateless_client_answers_a_reconfigure, "test_a_stateless_client_answers_a_reconfigure", 5151);
 #endif
 #if (IDEMIP_ENABLE_DHCP6_RECONFIGURE) && (IDEMIP_ENABLE_DHCP6_PD && IDEMIP_ENABLE_PD_PREFERRED)
-  run_test(test_a_client_on_hold_answers_no_reconfigure, "test_a_client_on_hold_answers_no_reconfigure", 5173);
+  run_test(test_a_client_on_hold_answers_no_reconfigure, "test_a_client_on_hold_answers_no_reconfigure", 5193);
 #endif
-  run_test(test_a_configuration_that_cannot_have_a_reconfigure_is_refused, "test_a_configuration_that_cannot_have_a_reconfigure_is_refused", 5199);
+  run_test(test_a_configuration_that_cannot_have_a_reconfigure_is_refused, "test_a_configuration_that_cannot_have_a_reconfigure_is_refused", 5219);
 
   return UNITY_END();
 }

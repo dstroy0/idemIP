@@ -590,6 +590,15 @@ uint8_t idemip_ip6_rt_type(const uint8_t *r)
 }
 
 // RFC 8504 sec 5.2: "An IPv6 node MUST be able to process these extension headers."
+//
+// RFC 8200 sec 4: "The Hop-by-Hop Options header, when present, must immediately follow the IPv6 header."
+// RFC 8200 sec 4: "extension headers must be processed strictly in the order they appear in the packet;"
+// RFC 8200 sec 4.2: "The sequence of options within a header must be processed strictly in the order they appear in the
+// header;"
+// RFC 8200 sec 4: "a receiver must not, for example, scan through a packet looking for a particular kind of extension
+// header and process that header prior to processing all preceding ones."
+// RFC 8200 sec 4.2: "a receiver must not, for example, scan through the header looking for a particular kind of option
+// and process that option prior to processing all preceding ones."
 IdemIpIp6Chain idemip_ip6_walk(const uint8_t *p, size_t len)
 {
     return EMBED_CALL(ip6_walk, Ip6Ctx, .h = p, .len = len);
@@ -600,6 +609,8 @@ size_t idemip_ip6_chain_ext_bytes(const IdemIpIp6Chain *c)
     return EMBED_CALL(ip6_chain_ext_bytes, Ip6Ctx, .chain = c);
 }
 
+// RFC 8200 sec 8.1: "must be modified for use over IPv6, to include the 128-bit IPv6 addresses instead of 32-bit IPv4
+// addresses."
 uint32_t idemip_ip6_pseudo_accum(uint32_t sum, const uint8_t *src, const uint8_t *dst, uint32_t upper_len,
                                  uint8_t next_hdr)
 {

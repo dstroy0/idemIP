@@ -1372,6 +1372,20 @@ static void later(uint32_t now_ms)
     }
 }
 
+// RFC 8200 sec 4.7 has nothing behind the value 59, so no node asks what it is. Another value that no module has gets
+// the Parameter Problem of sec 4.
+void test_a_packet_with_no_next_header_has_no_answer(void)
+{
+    static const uint8_t octets[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
+    (void)receiver_up();
+    learn(0u, g_peer, g_peer_mac);
+    receive(0u, g_peer, g_own[0], IDEMIP_IP6_NH_NONE, octets, sizeof octets);
+    TEST_ASSERT_EQUAL_UINT(0u, g_logged);
+    receive(0u, g_peer, g_own[0], 253u, octets, sizeof octets);
+    TEST_ASSERT_EQUAL_UINT(1u, g_logged);
+    (void)message(0u, 0u, g_own[0], g_peer, IDEMIP_ICMP6_PARAMETER_PROBLEM);
+}
+
 // RFC 8201 sec 4 and sec 5.2.
 //
 // RFC 8504 sec 5.7.1: "'Path MTU Discovery for IP version 6' [RFC8201] SHOULD be supported."
@@ -1484,6 +1498,8 @@ void test_a_packet_too_big_for_no_connection_changes_nothing(void)
 }
 
 // RFC 4443 sec 4.2: the source of the reply is the destination of the request.
+//
+// RFC 8200 sec 5: "the node must be able to accept packets as large as that link's MTU."
 void test_an_echo_request_has_its_reply_on_the_link(void)
 {
     (void)receiver_up();

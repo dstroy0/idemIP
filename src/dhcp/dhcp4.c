@@ -1667,6 +1667,20 @@ static size_t dhcp4_opt(uint8_t *work, uint8_t *out, size_t at, uint8_t code, ui
 // DHCPREQUEST message."
 // RFC 2131 sec 4.4.2, sec 4.4.5: "MUST NOT include a 'server identifier' in the DHCPREQUEST message."
 // RFC 2131 sec 4.4.3: "DHCPINFORM messages MUST be directed to the 'DHCP server' UDP port."
+// RFC 7844 sec 3: "The anonymized DHCPDISCOVER messages MUST contain the Message Type option,"
+// RFC 7844 sec 3: "The anonymized DHCPREQUEST messages MUST contain the Message Type option,"
+// RFC 7844 sec 3: "it MUST contain the corresponding Server Identifier option and the Requested IP address option."
+// RFC 7844 sec 3: "The anonymized DHCPDECLINE messages MUST contain the Message Type option, the Server Identifier
+// option, and the Requested IP address option;"
+// RFC 7844 sec 3: "The anonymized DHCPRELEASE messages MUST contain the Message Type option and the Server Identifier
+// option,"
+// RFC 7844 sec 3: "The anonymized DHCPINFORM messages MUST contain the Message Type option,"
+// RFC 7844 sec 3: "Header fields and option values SHOULD be set in accordance with the DHCP specification, but some
+// header fields and option values SHOULD be constructed per the following guidelines."
+// RFC 7844 sec 3.1: "SHOULD limit the subset of options sent in messages to the subset listed in the remaining
+// subsections."
+// RFC 7844 sec 3.3: "clients SHOULD NOT use the Requested IP address option in DHCPDISCOVER messages."
+// RFC 7844 sec 3.3: "They MUST use the option when mandated by DHCP"
 static void dhcp4_write(uint8_t *work)
 {
     Dhcp4Io *io = DHCP4_IO(work);
@@ -2008,6 +2022,11 @@ void idemip_dhcp4_clear(uint8_t *work)
 // Whether the RFC 7844 profile can hold for a configuration. sec 3 has each message "SHOULD NOT contain any other
 // option", so this refuses a configuration that asks for one. sec 3.5: "DHCP clients MUST use client identifiers based
 // solely on the link-layer address that will be used in the underlying connection." A DUID-LL of chaddr is one.
+//
+// RFC 7844 sec 3.8: "DHCP clients SHOULD NOT include the Client FQDN option in their DHCP requests."
+// RFC 7844 sec 3.10: "DHCPv4 clients SHOULD NOT use the Vendor-Specific Information option (code 43),"
+// RFC 7844 sec 5: "Implementers SHOULD provide a way for clients to control when the anonymity profiles are used and
+// when standard behavior is preferred."
 static embed_bool dhcp4_anonymous_ok(const IdemIpDhcp4Cfg *cfg)
 {
 #if IDEMIP_ENABLE_DHCP_ANONYMITY
@@ -2120,6 +2139,11 @@ void idemip_dhcp4_bind(uint8_t *work)
     io->status = IDEMIP_OK;
 }
 
+// RFC 7844 sec 3.2: "DHCP clients SHOULD ensure that the field is cleared when they know that the network attachment
+// has changed,"
+//
+// RFC 7844 sec 3.2: "MUST NOT include in the message a Client IP address that has been obtained with a different
+// link-layer address."
 void idemip_dhcp4_start(uint8_t *work)
 {
     if (!work)

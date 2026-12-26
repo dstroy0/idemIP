@@ -380,6 +380,9 @@ static void run_zero_sum(void)
 }
 
 // RFC 768: "If the computed checksum is zero, it is transmitted as all ones"
+//
+// RFC 8200 sec 8.1: "an IPv6 node must compute a UDP checksum over the packet and the pseudo-header, and, if that
+// computation yields a result of zero, it must be changed to hex FFFF for placement in the UDP header."
 void test_a_sum_of_zero_goes_as_all_ones(void)
 {
     each_version(run_zero_sum);
@@ -490,6 +493,8 @@ static void run_no_cksum(void)
 }
 
 // RFC 6936 sec 4 item 3 has the zero Checksum off until the application permits it for a port.
+//
+// RFC 8200 sec 8.1: "Any node implementing zero-checksum mode must follow the requirements specified in"
 void test_a_zero_checksum_needs_the_permission_of_the_binding(void)
 {
 #if IDEMIP_ENABLE_UDP_ZERO_CKSUM

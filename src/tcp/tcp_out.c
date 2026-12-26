@@ -4362,6 +4362,10 @@ static void tcp_out_options(uint8_t *work, uint32_t now_ms)
 // RFC 9293 sec 3.7.1: the MSS option is "MMS_R - 20". An interface that the table does not have gives no option, and
 // the peer then has the default of MUST-15.
 // Each SYN has it (RFC 9293 SHLD-5), from the MTU of the interface (RFC 9293 SHLD-6).
+//
+// RFC 8200 sec 8.3: "an upper-layer protocol must take into account the larger size of the IPv6 header relative to the
+// IPv4 header."
+// RFC 8200 sec 8.3: "the MSS must be computed as the maximum packet size minus 60 octets,"
 static void tcp_out_mss_option(uint8_t *work, uint8_t netif)
 {
     TcpOutBuildArgs *const a = &TCP_OUT_IO(work)->build_args;
